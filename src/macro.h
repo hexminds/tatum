@@ -8,7 +8,8 @@
 typedef enum {
     MK_LAZY,   /* %define / %idefine：用时展开 */
     MK_EAGER,  /* %xdefine / %ixdefine：定义时展开 */
-    MK_NUM     /* %assign 系列：定义时求值为 int64 */
+    MK_NUM,    /* %assign 系列：定义时求值为 int64 */
+    MK_MULTI   /* %macro：多行宏，宏体存于 lines */
 } MacroKind;
 
 typedef struct {
@@ -19,6 +20,9 @@ typedef struct {
     int      paren_decl; /* 定义时是否书写了参数列表() */
     TokVec   body;       /* MK_NUM 时为空 */
     int64_t  value;      /* 仅 MK_NUM */
+    /* 仅 MK_MULTI：%macro 捕获的宏体原始逻辑行（已去行尾，保留缩进） */
+    char   **lines;
+    size_t   n_lines;
 } Macro;
 
 typedef struct MacroStore MacroStore;

@@ -17,6 +17,14 @@ set(GOLDEN_CASES
     ifdef
     ifidn
     iftypes
+    macro_basic
+    macro_args
+    macro_local
+    macro_rotate
+    macro_rep
+    macro_rep_nested
+    macro_nested
+    macro_empty_arg
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -61,6 +69,15 @@ set(GOLDEN_FAIL_CASES
     "fail_unterminated_if:unterminated conditional block"
     "fail_user_error:missing config"
     "fail_if_divzero:division by zero"
+    "fail_macro_unterminated:unterminated %macro"
+    "fail_macro_argcount:expects 2 argument"
+    "fail_rotate_no_macro:outside of a macro"
+    "fail_exitrep:outside of a %rep"
+    "fail_rep_unterminated:unterminated %rep"
+    "fail_macro_param_range:out of range"
+    "fail_endmacro_orphan:without matching"
+    "fail_rep_negative:negative iteration count"
+    "fail_macro_recursive:depth exceeds"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})

@@ -14,6 +14,8 @@
 #define PP_MAX_INCLUDE 64  /* %include 嵌套上限 */
 
 struct CondFrame;
+struct MacroFrame;
+struct RepFrame;
 
 typedef struct {
     MacroStore *macros;
@@ -29,6 +31,10 @@ typedef struct {
     /* 条件指令栈（%if 系列） */
     struct CondFrame *conds;
     size_t  n_cond, cap_cond;
+    /* 多行宏/%rep 执行上下文 */
+    struct MacroFrame *mframe;
+    struct RepFrame *rep;
+    unsigned long macro_serial; /* %% 局部标签序号 */
 } PP;
 
 void pp_init(PP *pp, FILE *out);

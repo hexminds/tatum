@@ -142,6 +142,8 @@ Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
     m->paren_decl = 0;
     tv_init(&m->body);
     m->value = 0;
+    m->lines = NULL;
+    m->n_lines = 0;
     return m;
 }
 
@@ -151,5 +153,9 @@ void macro_free(Macro *m) {
     }
     free(m->name);
     tv_free(&m->body);
+    for (size_t i = 0; i < m->n_lines; i++) {
+        free(m->lines[i]);
+    }
+    free(m->lines);
     free(m);
 }

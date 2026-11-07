@@ -1,4 +1,4 @@
-# tatum 架构说明（M2）
+# tatum 架构说明（M3）
 
 ## 1. 模块划分
 
@@ -112,13 +112,15 @@ pp_expand(tv, depth):
 
 ### 3.2 输出与恒等性质
 
-- `process_line` 维护 `line_changed`：任何展开/拼接/`%dnl` 截断/
+- `exec_line` 维护 `line_changed`：任何展开/拼接/`%dnl` 截断/
   `%%` 转义都会置位。
 - **未修改行快速路径**：`fputs(原文)`，保证字节级恒等（含行首
   空白、注释、行内未知 `%name`）。
 - 修改行 `pp_render`：行首空白按首记号列号保留；其余记号间空白
   归一化为单空格；`TK_MREF` 渲染为 `%`+name；`TK_LITPCT("%%")`
   渲染为单个 `%`；注释原文输出。
+- 多行宏的宏体行**始终**按记号渲染（空白归一化），不存在字节级
+  恒等快速路径。
 - `%dnl` 预扫描在词法后、指令判定前：位于行首则整行（含换行）
   无输出，否则截断该记号起的内容。
 
@@ -145,6 +147,28 @@ pp_expand(tv, depth):
   `ms_find_icase` 查询。
 - `%error`/`%warning` 在活动区展开消息并渲染为诊断；`%error` 计入
   错误计数，影响退出码。
+
+### 3.5 多行宏与循环执行
+
+- `Macro` 增加 `MK_MULTI`，宏体以**原始逻辑行**数组保存（定义时按
+  词法块捕获，同名嵌套按层数配对）。
+- 执行以"行源（`Src`）"为抽象：文件源经 `read_logical_line` 读取；
+  内存源遍历宏体/%rep 行数组。`exec_source` 循环取行并交给
+  `exec_line`；宏调用与 `%rep` 通过递归 `exec_source` 深度优先执行，
+  深度与单行宏共享 `PP_MAX_DEPTH`。
+- 多行宏调用压入 `MacroFrame`：实参列表（可被 `%rotate` 重排）、
+  宏体副本（防止执行期间 `%undef`/重定义导致悬空）、宏名副本、
+  `%%` 局部标签序号。
+- 宏体行执行前做 `body_substitute`：`%0` → 实参个数，
+  `%1..%N` → 实参记号，`%%name` → `..@<序号>.<name>`；生成记号的
+  行号统一指向调用行，诊断因此定位到调用点。
+- `%rep` 经 `capture_block` 捕获正文，求值次数后逐次以内存行源
+  执行；`RepFrame.exit` 实现 `%exitrep`（所属行源在下一行前立即
+  截断）。
+- `pp_expand` 跳过 `MK_MULTI`；多行宏调用仅由 `exec_line` 在行首
+  识别（首个记号是 `TK_IDENT` 且命中 `MK_MULTI`）。
+- `cond_check_base` 统一处理条件块边界：文件、宏调用与 `%rep` 三者
+  结束时都会报告并弹出未闭合的条件帧。
 
 ## 4. 表达式求值（expr）
 
@@ -173,9 +197,9 @@ pp_expand(tv, depth):
 
 - `tests/unit`：5 个可执行文件（strutil/lexer/expr/macro/expand），
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。
-- `tests/golden`：端到端用例（18 正常 + 10 错误），cmake 脚本驱动
-  `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零退出
-  码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。
+- `tests/golden`：端到端用例（26 正常 + 19 错误，共 45），cmake 脚本
+  驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
+  退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。
 
 ## 7. 跨平台约定
 
