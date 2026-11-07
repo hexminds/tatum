@@ -146,8 +146,8 @@ static bool is_two_char_op(const char *p) {
            (p[0] == '+' && p[1] == '+') || (p[0] == '-' && p[1] == '-');
 }
 
-bool lex_line(const char *file, int line_no, const char *text,
-              char prefix, TokVec *out) {
+static bool lex_line_ex(const char *file, int line_no, const char *text,
+                        char prefix, bool quiet, TokVec *out) {
     tv_init(out);
     const char *p = text;
     int sp = 0; /* 当前位置前是否有空白 */
@@ -188,6 +188,12 @@ bool lex_line(const char *file, int line_no, const char *text,
                 p++;
             }
             if (!closed) {
+                if (quiet) {
+                    /* 跳过区：不报错，未闭合串吞到行尾 */
+                    push_tok(out, TK_STRING, start, (size_t)(p - start),
+                             line_no, col, sp);
+                    break;
+                }
                 diag_error(file, line_no, "unterminated string");
                 return false;
             }
@@ -276,4 +282,14 @@ bool lex_line(const char *file, int line_no, const char *text,
         sp = 0;
     }
     return true;
+}
+
+bool lex_line(const char *file, int line_no, const char *text,
+              char prefix, TokVec *out) {
+    return lex_line_ex(file, line_no, text, prefix, false, out);
+}
+
+bool lex_line_quiet(const char *file, int line_no, const char *text,
+                    char prefix, TokVec *out) {
+    return lex_line_ex(file, line_no, text, prefix, true, out);
 }

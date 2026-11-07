@@ -13,6 +13,8 @@
 #define PP_MAX_DEPTH   256 /* 宏展开递归上限 */
 #define PP_MAX_INCLUDE 64  /* %include 嵌套上限 */
 
+struct CondFrame;
+
 typedef struct {
     MacroStore *macros;
     const char *const *include_dirs;
@@ -24,6 +26,9 @@ typedef struct {
     /* 正在展开的宏栈（防止自递归展开） */
     const Macro **exp_stack;
     size_t  n_exp, cap_exp;
+    /* 条件指令栈（%if 系列） */
+    struct CondFrame *conds;
+    size_t  n_cond, cap_cond;
 } PP;
 
 void pp_init(PP *pp, FILE *out);

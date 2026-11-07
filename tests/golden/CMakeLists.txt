@@ -12,6 +12,11 @@ set(GOLDEN_CASES
     undef
     continuation
     include_rel
+    if_basic
+    if_nested
+    ifdef
+    ifidn
+    iftypes
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -51,6 +56,11 @@ set(GOLDEN_FAIL_CASES
     "fail_unknown_directive:unknown directive"
     "fail_argcount:expects 2 argument"
     "fail_include:not found"
+    "fail_endif_unmatched:without matching"
+    "fail_elif_without_if:without matching"
+    "fail_unterminated_if:unterminated conditional block"
+    "fail_user_error:missing config"
+    "fail_if_divzero:division by zero"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})

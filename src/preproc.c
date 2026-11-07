@@ -23,6 +23,9 @@ void pp_init(PP *pp, FILE *out) {
     pp->exp_stack = NULL;
     pp->n_exp = 0;
     pp->cap_exp = 0;
+    pp->conds = NULL;
+    pp->n_cond = 0;
+    pp->cap_cond = 0;
 }
 
 void pp_destroy(PP *pp) {
@@ -31,6 +34,10 @@ void pp_destroy(PP *pp) {
     pp->exp_stack = NULL;
     pp->n_exp = 0;
     pp->cap_exp = 0;
+    free(pp->conds);
+    pp->conds = NULL;
+    pp->n_cond = 0;
+    pp->cap_cond = 0;
 }
 
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
@@ -691,6 +698,378 @@ static void handle_include(PP *pp, const char *file, TokVec *tv) {
     free(name);
 }
 
+/* ================================================================
+ * 条件指令（%if 系列）
+ * ================================================================ */
+
+typedef struct CondFrame {
+    const char *file;
+    int  line;       /* %if 所在行 */
+    bool parent;     /* 外层是否活动 */
+    bool active;     /* 当前分支是否活动 */
+    bool taken;      /* 是否已有分支命中 */
+    bool seen_else;
+} CondFrame;
+
+typedef enum {
+    CD_IF,
+    CD_ELIF,
+    CD_ELSE,
+    CD_ENDIF
+} CondKind;
+
+typedef enum {
+    CA_EXPR,   /* 表达式 */
+    CA_DEF,    /* 宏已定义 */
+    CA_NDEF,   /* 宏未定义 */
+    CA_IDN,    /* 记号序列相同 */
+    CA_IDNI,   /* 记号序列相同（忽略大小写） */
+    CA_NUM,    /* 单个数字字面量 */
+    CA_STR,    /* 单个字符串字面量 */
+    CA_TOKEN,  /* 单个记号 */
+    CA_EMPTY   /* 空参数 */
+} CondArg;
+
+static const struct {
+    const char *name;
+    CondKind kind;
+    CondArg  arg;
+} COND_DIRS[] = {
+    { "if",        CD_IF,    CA_EXPR  },
+    { "ifdef",     CD_IF,    CA_DEF   },
+    { "ifndef",    CD_IF,    CA_NDEF  },
+    { "ifidn",     CD_IF,    CA_IDN   },
+    { "ifidni",    CD_IF,    CA_IDNI  },
+    { "ifnum",     CD_IF,    CA_NUM   },
+    { "ifstr",     CD_IF,    CA_STR   },
+    { "iftoken",   CD_IF,    CA_TOKEN },
+    { "ifempty",   CD_IF,    CA_EMPTY },
+    { "elif",      CD_ELIF,  CA_EXPR  },
+    { "elifdef",   CD_ELIF,  CA_DEF   },
+    { "elifndef",  CD_ELIF,  CA_NDEF  },
+    { "elifidn",   CD_ELIF,  CA_IDN   },
+    { "elifidni",  CD_ELIF,  CA_IDNI  },
+    { "elifnum",   CD_ELIF,  CA_NUM   },
+    { "elifstr",   CD_ELIF,  CA_STR   },
+    { "eliftoken", CD_ELIF,  CA_TOKEN },
+    { "elifempty", CD_ELIF,  CA_EMPTY },
+    { "else",      CD_ELSE,  CA_EXPR  },
+    { "endif",     CD_ENDIF, CA_EXPR  }
+};
+
+#define COND_DIR_COUNT (sizeof COND_DIRS / sizeof COND_DIRS[0])
+
+/* 当前是否处于活动区（未被任何假分支跳过） */
+static bool pp_active(const PP *pp) {
+    return pp->n_cond == 0 || pp->conds[pp->n_cond - 1].active;
+}
+
+static bool cond_lookup(const char *name, CondKind *kind, CondArg *arg) {
+    for (size_t i = 0; i < COND_DIR_COUNT; i++) {
+        if (strcasecmp(name, COND_DIRS[i].name) == 0) {
+            *kind = COND_DIRS[i].kind;
+            *arg = COND_DIRS[i].arg;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool cond_push(PP *pp, const char *file, int line,
+                      bool parent, bool active) {
+    if (pp->n_cond == pp->cap_cond) {
+        size_t cap = pp->cap_cond ? pp->cap_cond * 2 : 8;
+        CondFrame *p = realloc(pp->conds, cap * sizeof *p);
+        if (!p) {
+            diag_error(file, line, "out of memory in conditional stack");
+            return false;
+        }
+        pp->conds = p;
+        pp->cap_cond = cap;
+    }
+    CondFrame *f = &pp->conds[pp->n_cond++];
+    f->file = file;
+    f->line = line;
+    f->parent = parent;
+    f->active = active;
+    f->taken = active;
+    f->seen_else = false;
+    return true;
+}
+
+/* 参数末尾（跳过行尾注释记号） */
+static size_t arg_end(const TokVec *tv) {
+    size_t e = tv->n;
+    while (e > 1 && tv->v[e - 1].kind == TK_COMMENT) {
+        e--;
+    }
+    return e;
+}
+
+static bool macro_defined(const PP *pp, const char *name) {
+    return ms_find(pp->macros, name) != NULL ||
+           ms_find_icase(pp->macros, name) != NULL;
+}
+
+/* %if 表达式：先宏展开，再按 int64 求值 */
+static bool cond_expr(PP *pp, const char *file, TokVec *tv) {
+    TokVec sub;
+    tv_clone(&sub, tv);
+    tv_remove(&sub, 0, 1);
+    if (sub.n > 0 && sub.v[sub.n - 1].kind == TK_COMMENT) {
+        tv_remove(&sub, sub.n - 1, 1);
+    }
+    if (sub.n == 0) {
+        diag_error(file, tv->v[0].line,
+                   "expected expression in conditional directive");
+        tv_free(&sub);
+        return false;
+    }
+    bool ok = pp_expand(pp, file, &sub, 0);
+    int64_t v = 0;
+    if (ok) {
+        ok = expr_eval(&sub, 0, sub.n, &v, file);
+    }
+    tv_free(&sub);
+    return ok && v != 0;
+}
+
+/* %ifdef / %ifndef 的宏名要求恰好一个标识符 */
+static bool cond_defined(PP *pp, const char *file, TokVec *tv,
+                         const char *dir, bool want_defined) {
+    size_t end = arg_end(tv);
+    if (end != 2) {
+        diag_error(file, tv->v[0].line,
+                   "%%%s expects exactly one macro name", dir);
+        return false;
+    }
+    const Tok *t = &tv->v[1];
+    if (t->kind != TK_IDENT && t->kind != TK_MREF) {
+        diag_error(file, t->line, "%%%s expects a macro name", dir);
+        return false;
+    }
+    bool exists = macro_defined(pp, t->text);
+    return want_defined ? exists : !exists;
+}
+
+static void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst) {
+    tv_init(dst);
+    for (size_t i = begin; i < end; i++) {
+        tv_push(dst, tok_clone(&src->v[i]));
+    }
+}
+
+static bool tokvs_equal(const TokVec *a, const TokVec *b, bool icase) {
+    if (a->n != b->n) {
+        return false;
+    }
+    for (size_t i = 0; i < a->n; i++) {
+        if (a->v[i].kind != b->v[i].kind) {
+            return false;
+        }
+        int c = icase ? strcasecmp(a->v[i].text, b->v[i].text)
+                      : strcmp(a->v[i].text, b->v[i].text);
+        if (c != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* %ifidn / %ifidni：顶层逗号分隔两个记号序列，两侧先宏展开再比较 */
+static bool cond_idn(PP *pp, const char *file, TokVec *tv,
+                     const char *dir, bool icase) {
+    size_t end = arg_end(tv);
+    size_t comma = (size_t)-1;
+    int depth = 0;
+    for (size_t i = 1; i < end; i++) {
+        const Tok *t = &tv->v[i];
+        if (t->kind != TK_PUNCT) {
+            continue;
+        }
+        if (strcmp(t->text, "(") == 0 || strcmp(t->text, "[") == 0 ||
+            strcmp(t->text, "{") == 0) {
+            depth++;
+        } else if (strcmp(t->text, ")") == 0 || strcmp(t->text, "]") == 0 ||
+                   strcmp(t->text, "}") == 0) {
+            if (depth > 0) {
+                depth--;
+            }
+        } else if (strcmp(t->text, ",") == 0 && depth == 0) {
+            comma = i;
+            break;
+        }
+    }
+    if (comma == (size_t)-1) {
+        diag_error(file, tv->v[0].line,
+                   "%%%s expects two arguments separated by ','", dir);
+        return false;
+    }
+
+    TokVec left;
+    TokVec right;
+    tv_slice(tv, 1, comma, &left);
+    tv_slice(tv, comma + 1, end, &right);
+    bool ok = pp_expand(pp, file, &left, 0) && pp_expand(pp, file, &right, 0);
+    bool same = ok && tokvs_equal(&left, &right, icase);
+    tv_free(&left);
+    tv_free(&right);
+    return same;
+}
+
+/* %ifnum / %ifstr / %iftoken / %ifempty：参数先宏展开，再判断形状 */
+static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg) {
+    TokVec sub;
+    tv_clone(&sub, tv);
+    tv_remove(&sub, 0, 1);
+    if (sub.n > 0 && sub.v[sub.n - 1].kind == TK_COMMENT) {
+        tv_remove(&sub, sub.n - 1, 1);
+    }
+    bool ok = pp_expand(pp, file, &sub, 0);
+    bool r = false;
+    if (ok) {
+        switch (arg) {
+        case CA_NUM:
+            r = sub.n == 1 && sub.v[0].kind == TK_NUMBER;
+            break;
+        case CA_STR:
+            r = sub.n == 1 && sub.v[0].kind == TK_STRING;
+            break;
+        case CA_TOKEN:
+            r = sub.n == 1;
+            break;
+        case CA_EMPTY:
+            r = sub.n == 0;
+            break;
+        default:
+            break;
+        }
+    }
+    tv_free(&sub);
+    return r;
+}
+
+static bool cond_eval(PP *pp, const char *file, TokVec *tv,
+                      CondArg arg, const char *dir) {
+    switch (arg) {
+    case CA_EXPR:
+        return cond_expr(pp, file, tv);
+    case CA_DEF:
+        return cond_defined(pp, file, tv, dir, true);
+    case CA_NDEF:
+        return cond_defined(pp, file, tv, dir, false);
+    case CA_IDN:
+        return cond_idn(pp, file, tv, dir, false);
+    case CA_IDNI:
+        return cond_idn(pp, file, tv, dir, true);
+    default:
+        return cond_kind(pp, file, tv, arg);
+    }
+}
+
+static void cond_handle(PP *pp, const char *file, TokVec *tv,
+                        CondKind kind, CondArg arg, const char *dir) {
+    int line = tv->v[0].line;
+
+    switch (kind) {
+    case CD_IF: {
+        bool parent = pp_active(pp);
+        bool value = parent && cond_eval(pp, file, tv, arg, dir);
+        cond_push(pp, file, line, parent, value);
+        break;
+    }
+    case CD_ELIF: {
+        if (pp->n_cond == 0) {
+            diag_error(file, line, "%%%s without matching %%if", dir);
+            return;
+        }
+        CondFrame *f = &pp->conds[pp->n_cond - 1];
+        if (f->seen_else) {
+            diag_error(file, line, "%%%s after %%else", dir);
+            return;
+        }
+        if (f->parent && !f->taken) {
+            bool value = cond_eval(pp, file, tv, arg, dir);
+            f->active = value;
+            f->taken = value;
+        } else {
+            f->active = false;
+        }
+        break;
+    }
+    case CD_ELSE: {
+        if (pp->n_cond == 0) {
+            diag_error(file, line, "%%else without matching %%if");
+            return;
+        }
+        CondFrame *f = &pp->conds[pp->n_cond - 1];
+        if (f->seen_else) {
+            diag_error(file, line, "%%else after %%else");
+            return;
+        }
+        f->seen_else = true;
+        f->active = f->parent && !f->taken;
+        f->taken = true;
+        break;
+    }
+    case CD_ENDIF:
+        if (pp->n_cond == 0) {
+            diag_error(file, line, "%%endif without matching %%if");
+            return;
+        }
+        pp->n_cond--;
+        break;
+    }
+}
+
+/* 若首记号是条件指令则处理并返回 true */
+static bool pp_cond_directive(PP *pp, const char *file, TokVec *tv) {
+    if (tv->n == 0 || tv->v[0].kind != TK_MREF) {
+        return false;
+    }
+    CondKind kind;
+    CondArg arg;
+    if (!cond_lookup(tv->v[0].text, &kind, &arg)) {
+        return false;
+    }
+    cond_handle(pp, file, tv, kind, arg, tv->v[0].text);
+    return true;
+}
+
+/* %error / %warning：消息中的宏会被展开，空消息使用默认文本 */
+static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
+                             bool is_error) {
+    int line = tv->v[0].line;
+    TokVec sub;
+    tv_clone(&sub, tv);
+    tv_remove(&sub, 0, 1);
+    size_t end = sub.n;
+    while (end > 0 && sub.v[end - 1].kind == TK_COMMENT) {
+        end--;
+    }
+    tv_remove(&sub, end, sub.n - end);
+    pp_expand(pp, file, &sub, 0);
+
+    SBuf sb;
+    sbuf_init(&sb);
+    pp_render(&sub, pp->prefix, &sb);
+    tv_free(&sub);
+
+    const char *msg = sb.data ? sb.data : "";
+    while (*msg == ' ' || *msg == '\t') {
+        msg++;
+    }
+    if (*msg == '\0') {
+        msg = is_error ? "user error" : "user warning";
+    }
+    if (is_error) {
+        diag_error(file, line, "%s", msg);
+    } else {
+        diag_warn(file, line, "%s", msg);
+    }
+    sbuf_free(&sb);
+}
+
 /* 若首记号为指令则处理并返回 true（未知指令报错并消费），否则返回 false */
 bool pp_directive(PP *pp, const char *file, TokVec *tv) {
     Tok *d = &tv->v[0];
@@ -698,6 +1077,10 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
         return false;
     }
     const char *name = d->text;
+
+    if (pp_cond_directive(pp, file, tv)) {
+        return true;
+    }
 
     if (strcasecmp(name, "define") == 0) {
         handle_define(pp, file, tv, MK_LAZY, false);
@@ -715,6 +1098,10 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
         handle_undef(pp, file, tv);
     } else if (strcasecmp(name, "include") == 0) {
         handle_include(pp, file, tv);
+    } else if (strcasecmp(name, "error") == 0) {
+        handle_user_diag(pp, file, tv, true);
+    } else if (strcasecmp(name, "warning") == 0) {
+        handle_user_diag(pp, file, tv, false);
     } else {
         diag_error(file, d->line, "unknown directive '%s%s'",
                    pp->prefix == '%' ? "%" : "?", name);
@@ -783,6 +1170,17 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start) {
 static void process_line(PP *pp, const char *file, int line_no,
                          const char *text) {
     TokVec tv;
+
+    /* 非活动区：只识别条件指令以跟踪嵌套，其余内容一律忽略且不报错 */
+    if (!pp_active(pp)) {
+        if (!lex_line_quiet(file, line_no, text, pp->prefix, &tv)) {
+            return;
+        }
+        pp_cond_directive(pp, file, &tv);
+        tv_free(&tv);
+        return;
+    }
+
     if (!lex_line(file, line_no, text, pp->prefix, &tv)) {
         return; /* 诊断已报告，跳过本行 */
     }
@@ -844,6 +1242,7 @@ static bool pp_do_file(PP *pp, const char *path) {
 
     SBuf line;
     sbuf_init(&line);
+    size_t base = pp->n_cond;
     int cur = 0;
     for (;;) {
         int start;
@@ -851,6 +1250,13 @@ static bool pp_do_file(PP *pp, const char *path) {
             break;
         }
         process_line(pp, path, start, line.data ? line.data : "");
+    }
+    /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出 */
+    while (pp->n_cond > base) {
+        CondFrame *f = &pp->conds[pp->n_cond - 1];
+        diag_error(f->file, f->line,
+                   "unterminated conditional block (missing %%endif)");
+        pp->n_cond--;
     }
     sbuf_free(&line);
     fclose(fp);

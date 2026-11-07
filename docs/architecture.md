@@ -1,4 +1,4 @@
-# tatum 架构说明（M1）
+# tatum 架构说明（M2）
 
 ## 1. 模块划分
 
@@ -48,6 +48,10 @@
 | `TK_PARAM` | 宏体参数引用（预处理器生成，index 0=%0） |
 
 每个记号带 `line/col/sp_before`（前置空白标记），供渲染与诊断。
+
+`lex_line` 在词法错误（如未闭合字符串）时产生诊断并返回 false；
+`lex_line_quiet` 供条件假分支使用，不产生诊断，未闭合字符串按到
+行尾处理。
 
 ### 2.1 关键歧义消解
 
@@ -124,6 +128,24 @@ pp_expand(tv, depth):
 顺序；用 `fopen` 探测存在性。嵌套上限 64。诊断中的文件名始终
 为打开的实际路径。
 
+### 3.4 条件指令
+
+- `PP` 维护条件栈 `CondFrame{file,line,parent,active,taken,seen_else}`；
+  `pp_active()` 以栈顶 `active` 判断当前行是否参与处理。
+- 活动行：正常词法 → `pp_cond_directive` 优先匹配条件指令 → 其余
+  指令与展开流程。
+- 非活动行：`lex_line_quiet` 后只识别条件指令以跟踪嵌套，其余内容
+  丢弃，因此假分支内的语法错误、未知指令与 `%error` 均不影响编译。
+- 条件块以文件为边界：`pp_do_file` 记录进入时的栈深，结束时仍有
+  未闭合帧则逐条报 `unterminated conditional block` 并弹出，避免
+  条件块跨 `%include` 泄漏。
+- 参数求值：`%if` 先 `pp_expand` 再 `expr_eval`；`%ifidn`/`%ifidni`
+  两侧各自展开后逐记号比较；`%ifnum`/`%ifstr`/`%iftoken`/`%ifempty`
+  展开后判断记号形状；`%ifdef`/`%ifndef` 不展开，经 `ms_find` 与
+  `ms_find_icase` 查询。
+- `%error`/`%warning` 在活动区展开消息并渲染为诊断；`%error` 计入
+  错误计数，影响退出码。
+
 ## 4. 表达式求值（expr）
 
 - 递归下降：`?: → || → && → | → ^ → & → ==/!= → 比较 → 移位 →
@@ -151,7 +173,7 @@ pp_expand(tv, depth):
 
 - `tests/unit`：5 个可执行文件（strutil/lexer/expr/macro/expand），
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。
-- `tests/golden`：端到端用例（12 正常 + 5 错误），cmake 脚本驱动
+- `tests/golden`：端到端用例（18 正常 + 10 错误），cmake 脚本驱动
   `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零退出
   码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。
 

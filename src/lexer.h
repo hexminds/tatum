@@ -47,4 +47,9 @@ void tv_insert(TokVec *tv, size_t pos, TokVec *src);
 bool lex_line(const char *file, int line_no, const char *text,
               char prefix, TokVec *out);
 
+/* 静默词法：用于被跳过的条件区块，不产生任何诊断。
+ * 未闭合字符串按到行尾处理并返回 true。 */
+bool lex_line_quiet(const char *file, int line_no, const char *text,
+                    char prefix, TokVec *out);
+
 #endif /* TATUM_LEXER_H */
