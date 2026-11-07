@@ -13,9 +13,11 @@ typedef enum {
 } MacroKind;
 
 typedef struct {
-    char    *name;       /* i 变体存小写形式 */
+    char    *name;       /* i 变体存小写形式（存储键） */
+    char    *decl_name;  /* 声明时的原始拼写（%?? 引用） */
     MacroKind kind;
     bool     icase;
+    bool     recursive;  /* %rmacro/%irmacro：允许递归调用 */
     int      nparams;    /* 单行宏形参个数；多行宏等于 max_params */
     int      paren_decl; /* 定义时是否书写了参数列表() */
     TokVec   body;       /* MK_NUM 时为空 */

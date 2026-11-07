@@ -35,6 +35,13 @@ static void run_tests(void) {
     check_tok(&tv.v[0], TK_MREF, "12");
     tv_free(&tv);
 
+    /* %? 调用名 / %?? 声明名 / %00 局部标签前缀 */
+    CHECK(lex("%? %?? %00", &tv) == 3);
+    check_tok(&tv.v[0], TK_MREF, "?");
+    check_tok(&tv.v[1], TK_MREF, "??");
+    check_tok(&tv.v[2], TK_MREF, "00");
+    tv_free(&tv);
+
     /* %% 转义保留原文 */
     CHECK(lex("a %% b", &tv) == 3);
     check_tok(&tv.v[1], TK_LITPCT, "%%");

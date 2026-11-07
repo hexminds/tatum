@@ -135,9 +135,11 @@ Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
         fprintf(stderr, "tatum: out of memory\n");
         exit(2);
     }
+    m->decl_name = str_dup(name);
     m->name = icase ? str_lower_dup(name) : str_dup(name);
     m->kind = kind;
     m->icase = icase;
+    m->recursive = false;
     m->nparams = nparams;
     m->paren_decl = 0;
     tv_init(&m->body);
@@ -156,6 +158,7 @@ void macro_free(Macro *m) {
         return;
     }
     free(m->name);
+    free(m->decl_name);
     tv_free(&m->body);
     for (size_t i = 0; i < m->n_lines; i++) {
         free(m->lines[i]);

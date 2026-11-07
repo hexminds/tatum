@@ -213,6 +213,11 @@ static bool lex_line_ex(const char *file, int line_no, const char *text,
             } else if (n == '+') {
                 push_tok(out, TK_CONCAT, p, 2, line_no, col, sp);
                 p += 2;
+            } else if (n == '?') {
+                /* %? 宏调用名 / %?? 宏声明名（仅多行宏体内有语义） */
+                size_t len = p[2] == '?' ? 2 : 1;
+                push_tok(out, TK_MREF, p + 1, len, line_no, col, sp);
+                p += 1 + len;
             } else if (is_id_start((unsigned char)n) || is_digit(n)) {
                 const char *start = p + 1;
                 const char *q = start;

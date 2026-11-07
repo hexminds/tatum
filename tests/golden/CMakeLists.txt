@@ -35,6 +35,11 @@ set(GOLDEN_CASES
     str_substr
     str_str
     define_paren_zero
+    macro_rmacro
+    macro_name_refs
+    macro_label_prefix
+    macro_exitmacro
+    macro_default_expr
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -98,7 +103,7 @@ set(GOLDEN_FAIL_CASES
     "fail_macro_param_range:out of range"
     "fail_endmacro_orphan:without matching"
     "fail_rep_negative:negative iteration count"
-    "fail_macro_recursive:depth exceeds"
+    "fail_macro_recursive:recursive invocation"
     "fail_pop_empty:without matching %push"
     "fail_repl_empty:without matching %push"
     "fail_macro_range:invalid parameter range"
@@ -111,6 +116,9 @@ set(GOLDEN_FAIL_CASES
     "fail_substr_range:out of range"
     "fail_substr_length:negative length"
     "fail_paren_zero_args:expects 0 argument"
+    "fail_rmacro_depth:depth exceeds"
+    "fail_exitmacro:outside of a macro"
+    "fail_default_param_range:out of range"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})

@@ -1,4 +1,4 @@
-# tatum 架构说明（M5）
+# tatum 架构说明（M6）
 
 ## 1. 模块划分
 
@@ -40,7 +40,7 @@
 | `TK_IDENT` | 标识符——单行宏的**调用形态** |
 | `TK_NUMBER` | 数字字面量（原文保留，合法性留给 expr） |
 | `TK_STRING` | 字符串/字符常量（含引号原文） |
-| `TK_MREF` | `%name`——行首为指令候选，行内为元记号 |
+| `TK_MREF` | `%name`——行首为指令候选，行内为元记号；`%?`/`%??`/`%00` 亦为此类 |
 | `TK_CONCAT` | `%+` |
 | `TK_LITPCT` | `%%`（转义）或孤立 `%`（如取模），text 保留原文 |
 | `TK_PUNCT` | 标点/运算符（两字符运算符已合并） |
@@ -160,30 +160,40 @@ pp_expand(tv, depth):
 ### 3.5 多行宏与循环执行
 
 - `Macro` 增加 `MK_MULTI`，宏体以**原始逻辑行**数组保存（定义时按
-  词法块捕获，同名嵌套按层数配对；`%macro` 与 `%imacro` 都计入
-  层数）。
+  词法块捕获，同名嵌套按层数配对；`%macro`/`%imacro`/`%rmacro`/
+  `%irmacro` 都计入层数，`capture_block` 以指令名数组识别开启行）。
 - 宏声明支持精确个数、`最少-最多` 范围与默认值列表：`Macro` 保存
   `min_params`/`max_params` 与 `defaults[]`（默认值以记号序列保存，
-  执行时才展开）；`%imacro` 以 `icase=true` 存小写键。
+  执行时才展开）；`%imacro` 以 `icase=true` 存小写键，原始拼写另存
+  `decl_name` 供 `%??` 使用；`%rmacro`/`%irmacro` 置 `recursive`。
 - 执行以"行源（`Src`）"为抽象：文件源经 `read_logical_line` 读取；
   内存源遍历宏体/%rep 行数组。`exec_source` 循环取行并交给
   `exec_line`；宏调用与 `%rep` 通过递归 `exec_source` 深度优先执行，
   深度与单行宏共享 `PP_MAX_DEPTH`。
 - 多行宏调用压入 `MacroFrame`：实参列表、宏体副本（防止执行期间
-  `%undef`/重定义导致悬空）、宏名副本、`%%` 局部标签序号。
+  `%undef`/重定义导致悬空）、宏名键/声明拼写/调用拼写副本、`%%`
+  局部标签序号与 `exit` 标志。
+- **递归保护**：调用前沿 `mframe` 链比较存储键；普通宏命中自身即报
+  `recursive invocation of macro`，`recursive` 宏放行（仍受深度上限）。
 - 调用时先校验实参个数在 `[min_params, max_params]` 内，再把列表
   补齐到 `max_params`：第 k 个缺省实参取 `defaults[k - min_params]`，
-  无默认值则为空。`%rotate` 作用于补齐后的列表。
+  无默认值则为空。默认值在建立 `MacroFrame` 之后逐项经
+  `body_substitute` 解析，因此其中的 `%N`/`%0`/`%%`/`%00`/`%?`/`%??`
+  可以引用已就位实参与更早的默认值。`%rotate` 作用于补齐后的列表。
 - 宏体行执行前做 `body_substitute`：`%0` → **实际传入**的实参个数，
-  `%1..%N` → 实参记号，`%%name` → `..@<序号>.<name>`；生成记号的
-  行号统一指向调用行，诊断因此定位到调用点。
+  `%1..%N` → 实参记号，`%%name` → `..@<序号>.<name>`，`%00` →
+  `..@<序号>.`，`%?` → 调用拼写，`%??` → 声明拼写；生成记号的行号
+  统一指向调用行，诊断因此定位到调用点。
+- `%exitmacro` 置 `MacroFrame.exit`；`exec_source` 与 `%rep` 循环均在
+  每行/每次迭代前检查，实现当前宏的立即终止（不影响外层宏），宏结束
+  时若已 exit 则静默截断该宏内打开的条件栈。
 - `%rep` 经 `capture_block` 捕获正文，求值次数后逐次以内存行源
   执行；`RepFrame.exit` 实现 `%exitrep`（所属行源在下一行前立即
   截断）。
 - `pp_expand` 跳过 `MK_MULTI`；多行宏调用仅由 `exec_line` 在行首
   识别（首个记号是 `TK_IDENT` 且命中 `MK_MULTI`）。
 - `cond_check_base` 统一处理条件块边界：文件、宏调用与 `%rep` 三者
-  结束时都会报告并弹出未闭合的条件帧。
+  结束时都会报告并弹出未闭合的条件帧（`%exitmacro` 除外）。
 
 ### 3.6 上下文栈
 
@@ -229,7 +239,8 @@ pp_expand(tv, depth):
 
 ## 5. 存储（macro）
 
-- 链式哈希 1024 桶，FNV-1a；键为 `Macro.name`（`i` 变体存小写）。
+- 链式哈希 1024 桶，FNV-1a；键为 `Macro.name`（`i` 变体存小写），
+  `decl_name` 保留声明时的原始拼写（`%??` 使用）。
 - `ms_put`：同键替换（返回 true 供重定义警告）。
 - `ms_find_icase`：只命中 `icase=true` 的宏（大小写敏感宏不参与
   不敏感查找）。
@@ -241,7 +252,7 @@ pp_expand(tv, depth):
 
 - `tests/unit`：5 个可执行文件（strutil/lexer/expr/macro/expand），
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。
-- `tests/golden`：端到端用例（37 正常 + 31 错误，共 68），cmake 脚本
+- `tests/golden`：端到端用例（42 正常 + 34 错误，共 76），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
   用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。

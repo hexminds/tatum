@@ -300,10 +300,13 @@ typedef struct MacroFrame {
     struct MacroFrame *prev;
     StrVec  body;      /* 宏体行副本（避免定义在执行期间被重定义/删除） */
     ArgList args;      /* 补齐到 max_params 的实参列表（供 %N 与 %rotate） */
-    char   *name;      /* 宏名副本 */
+    char   *name;      /* 存储键副本（递归检测与诊断） */
+    char   *declared;  /* 声明拼写副本（%??） */
+    char   *invoked;   /* 调用拼写副本（%?） */
     int     nargs;     /* 形参个数上限（max_params） */
     int     actual_nargs; /* 调用时实际传入的实参个数（%0） */
     unsigned long id;  /* %% 局部标签序号 */
+    bool    exit;      /* %exitmacro 置位后立即结束本次宏展开 */
     const char *file;
     int     line;
 } MacroFrame;
@@ -1427,6 +1430,19 @@ static void handle_exitrep(PP *pp, const char *file, TokVec *tv) {
     pp->rep->exit = true;
 }
 
+/* 当前宏是否已被 %exitmacro 终止 */
+static bool macro_exiting(const PP *pp) {
+    return pp->mframe && pp->mframe->exit;
+}
+
+static void handle_exitmacro(PP *pp, const char *file, TokVec *tv) {
+    if (!pp->mframe) {
+        diag_error(file, tv->v[0].line, "%%exitmacro outside of a macro");
+        return;
+    }
+    pp->mframe->exit = true;
+}
+
 /* ---------------- 上下文栈（%push/%pop/%repl） ---------------- */
 
 static bool ctx_grow(PP *pp, const char *file, int line) {
@@ -1535,6 +1551,8 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
         handle_rotate(pp, file, tv);
     } else if (strcasecmp(name, "exitrep") == 0) {
         handle_exitrep(pp, file, tv);
+    } else if (strcasecmp(name, "exitmacro") == 0) {
+        handle_exitmacro(pp, file, tv);
     } else if (strcasecmp(name, "push") == 0) {
         handle_push(pp, file, tv);
     } else if (strcasecmp(name, "pop") == 0) {
@@ -1679,9 +1697,10 @@ static bool src_next(Src *s, int *line_no, char **out) {
 }
 
 /* 捕获到匹配的结束指令（支持同名嵌套），不包含结束行本身。
+ * opens 中的任一指令名都按同层开启处理。
  * EOF 时报告未闭合并返回 false。 */
 static bool capture_block(PP *pp, Src *src, const char *file, int line,
-                          const char *open, const char *open2,
+                          const char *const *opens, size_t n_opens,
                           const char *close, StrVec *out) {
     int depth = 1;
     for (;;) {
@@ -1689,14 +1708,20 @@ static bool capture_block(PP *pp, Src *src, const char *file, int line,
         char *text = NULL;
         if (!src_next(src, &ln, &text)) {
             diag_error(file, line, "unterminated %%%s block (missing %%%s)",
-                       open, close);
+                       opens[0], close);
             return false;
         }
         TokVec tv;
         lex_line_quiet(file, ln, text, pp->prefix, &tv);
-        bool is_open = tv.n > 0 && tv.v[0].kind == TK_MREF &&
-                       (strcasecmp(tv.v[0].text, open) == 0 ||
-                        (open2 && strcasecmp(tv.v[0].text, open2) == 0));
+        bool is_open = false;
+        if (tv.n > 0 && tv.v[0].kind == TK_MREF) {
+            for (size_t k = 0; k < n_opens; k++) {
+                if (strcasecmp(tv.v[0].text, opens[k]) == 0) {
+                    is_open = true;
+                    break;
+                }
+            }
+        }
         bool is_close = tv.n > 0 && tv.v[0].kind == TK_MREF &&
                         strcasecmp(tv.v[0].text, close) == 0;
         tv_free(&tv);
@@ -2073,6 +2098,37 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             continue;
         }
 
+        if (t->kind == TK_MREF && strcmp(t->text, "00") == 0) {
+            /* %00：%% 局部标签的前缀 ..@<序号>. */
+            SBuf sb;
+            sbuf_init(&sb);
+            sbuf_printf(&sb, "..@%lu.", mf->id);
+            Tok c;
+            c.kind = TK_IDENT;
+            c.text = sbuf_steal(&sb);
+            c.line = line;
+            c.col = t->col;
+            c.sp_before = t->sp_before;
+            c.index = 0;
+            tv_push(out, c);
+            continue;
+        }
+
+        if (t->kind == TK_MREF &&
+            (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0)) {
+            /* %?：调用拼写；%??：声明拼写 */
+            const char *nm = t->text[1] ? mf->declared : mf->invoked;
+            Tok c;
+            c.kind = TK_IDENT;
+            c.text = str_dup(nm);
+            c.line = line;
+            c.col = t->col;
+            c.sp_before = t->sp_before;
+            c.index = 0;
+            tv_push(out, c);
+            continue;
+        }
+
         if (t->kind == TK_MREF && all_digits_str(t->text)) {
             long idx = strtol(t->text, NULL, 10);
             if (idx > mf->nargs) {
@@ -2130,6 +2186,19 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
         return;
     }
 
+    /* 普通 %macro 不得直接或间接递归自身；%rmacro 允许（仍受深度上限约束） */
+    if (!m->recursive) {
+        for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
+            if (strcmp(f->name, m->name) == 0) {
+                diag_error(file, line,
+                           "recursive invocation of macro '%s' "
+                           "(declare with %%rmacro)",
+                           m->name);
+                return;
+            }
+        }
+    }
+
     size_t end = tv->n;
     while (end > 1 && tv->v[end - 1].kind == TK_COMMENT) {
         end--;
@@ -2152,27 +2221,48 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
         return;
     }
     int actual = (int)args.n;
-    /* 补齐可选参数：默认值按 MIN+1 起的参数位置顺序对应，未提供则为空 */
-    while ((int)args.n < m->max_params) {
-        int di = (int)args.n - m->min_params;
-        if (di >= 0 && (size_t)di < m->n_defaults) {
-            arglist_append(&args, &m->defaults[di]);
-        } else {
-            arglist_append(&args, NULL);
-        }
-    }
 
     MacroFrame mf;
     memset(&mf, 0, sizeof mf);
     mf.prev = pp->mframe;
     mf.args = args;
     mf.name = str_dup(m->name);
-    mf.nargs = m->max_params;
+    mf.declared = str_dup(m->decl_name);
+    mf.invoked = str_dup(tv->v[0].text);
+    mf.nargs = actual; /* 默认值解析期间只能引用已就位实参 */
     mf.actual_nargs = actual;
     mf.id = ++pp->macro_serial;
     mf.file = file;
     mf.line = line;
     strvec_init(&mf.body);
+
+    /* 补齐可选参数：默认值按 MIN+1 起的参数位置顺序对应，未提供则为空。
+     * 默认值中的 %N/%?/%??/%00/%% 在代入时按已就位实参解析。 */
+    bool ok = true;
+    while (ok && (int)mf.args.n < m->max_params) {
+        int di = (int)mf.args.n - m->min_params;
+        mf.nargs = (int)mf.args.n; /* 已就位实参数量随补齐递增 */
+        if (di >= 0 && (size_t)di < m->n_defaults) {
+            TokVec resolved;
+            ok = body_substitute(&mf, &m->defaults[di], file, line,
+                                 &resolved);
+            if (ok) {
+                arglist_append(&mf.args, &resolved);
+            }
+            tv_free(&resolved);
+        } else {
+            arglist_append(&mf.args, NULL);
+        }
+    }
+    if (!ok) {
+        args_free(&mf.args);
+        free(mf.name);
+        free(mf.declared);
+        free(mf.invoked);
+        return;
+    }
+    mf.nargs = m->max_params;
+
     for (size_t i = 0; i < m->n_lines; i++) {
         strvec_push(&mf.body, str_dup(m->lines[i]));
     }
@@ -2183,19 +2273,27 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     src_init_lines(&body, mf.body.v, mf.body.n, line, file);
     exec_source(pp, &body, true, depth + 1);
     src_destroy(&body);
-    cond_check_base(pp, base);
+    if (mf.exit) {
+        /* %exitmacro 可能停在未闭合的 %if 中：静默展开该宏的条件栈 */
+        pp->n_cond = base;
+    } else {
+        cond_check_base(pp, base);
+    }
     pp->mframe = mf.prev;
 
     strvec_free(&mf.body);
     args_free(&mf.args);
     free(mf.name);
+    free(mf.declared);
+    free(mf.invoked);
 }
 
-/* %macro/%imacro name <count> | <min>-<max> [default,...]：
+/* %macro/%imacro/%rmacro/%irmacro name <count> | <min>-<max> [default,...]：
  * 定义多行宏，捕获到匹配的 %endmacro。 */
 static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
-                             TokVec *tv, bool icase) {
-    const char *dname = icase ? "imacro" : "macro";
+                             TokVec *tv, bool icase, bool recursive) {
+    const char *dname = recursive ? (icase ? "irmacro" : "rmacro")
+                                  : (icase ? "imacro" : "macro");
     bool sig_ok = true;
     const char *name = NULL;
     int min_params = 0;
@@ -2275,7 +2373,9 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
 
     StrVec body;
     strvec_init(&body);
-    if (!capture_block(pp, src, file, line, "macro", "imacro", "endmacro",
+    static const char *const macro_opens[] = {"macro", "imacro", "rmacro",
+                                              "irmacro"};
+    if (!capture_block(pp, src, file, line, macro_opens, 4, "endmacro",
                        &body)) {
         strvec_free(&body);
         args_free(&defaults);
@@ -2288,6 +2388,7 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     }
 
     Macro *m = macro_new(name, MK_MULTI, icase, max_params);
+    m->recursive = recursive;
     m->min_params = min_params;
     m->max_params = max_params;
     m->defaults = defaults.v;
@@ -2329,7 +2430,8 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
 
     StrVec body;
     strvec_init(&body);
-    if (!capture_block(pp, src, file, line, "rep", NULL, "endrep", &body)) {
+    static const char *const rep_opens[] = {"rep"};
+    if (!capture_block(pp, src, file, line, rep_opens, 1, "endrep", &body)) {
         strvec_free(&body);
         return;
     }
@@ -2355,7 +2457,7 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     rf.prev = pp->rep;
     rf.exit = false;
     pp->rep = &rf;
-    for (int64_t i = 0; i < count && !rf.exit; i++) {
+    for (int64_t i = 0; i < count && !rf.exit && !macro_exiting(pp); i++) {
         Src bs;
         src_init_lines(&bs, body.v, body.n, line, file);
         exec_source(pp, &bs, in_macro_body, depth + 1);
@@ -2368,8 +2470,11 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
 
 static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
     for (;;) {
-        /* %exitrep 立即结束当前迭代：属于该循环的所有行源都停止 */
+        /* %exitrep/%exitmacro 立即结束所属行源 */
         if (pp->rep && pp->rep->exit) {
+            break;
+        }
+        if (macro_exiting(pp)) {
             break;
         }
         int line_no = 0;
@@ -2465,12 +2570,16 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     }
 
     if (tv.v[0].kind == TK_MREF) {
-        /* 指令行：无输出；%macro/%imacro/%rep 需从当前行源捕获正文 */
+        /* 指令行：无输出；%macro 系列与 %rep 需从当前行源捕获正文 */
         const char *dn = tv.v[0].text;
         if (strcasecmp(dn, "macro") == 0) {
-            handle_macro_def(pp, src, file, line_no, &tv, false);
+            handle_macro_def(pp, src, file, line_no, &tv, false, false);
         } else if (strcasecmp(dn, "imacro") == 0) {
-            handle_macro_def(pp, src, file, line_no, &tv, true);
+            handle_macro_def(pp, src, file, line_no, &tv, true, false);
+        } else if (strcasecmp(dn, "rmacro") == 0) {
+            handle_macro_def(pp, src, file, line_no, &tv, false, true);
+        } else if (strcasecmp(dn, "irmacro") == 0) {
+            handle_macro_def(pp, src, file, line_no, &tv, true, true);
         } else if (strcasecmp(dn, "rep") == 0) {
             handle_rep(pp, src, file, line_no, &tv, in_macro_body, depth);
         } else {
