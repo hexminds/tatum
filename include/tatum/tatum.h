@@ -12,7 +12,7 @@ typedef struct TatumOptions {
     int n_include_dirs;
     const char *const *defines;      /* 预定义宏（-D），"name" 或 "name=value" */
     int n_defines;
-    int emit_line_markers;           /* 预留：M4 里程碑，当前忽略 */
+    int emit_line_markers;           /* 非 0：输出行前写出 %line 源位置标记 */
     char prefix;                     /* 指令前缀，默认 '%' */
 } TatumOptions;
 

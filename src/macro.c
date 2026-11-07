@@ -144,6 +144,10 @@ Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
     m->value = 0;
     m->lines = NULL;
     m->n_lines = 0;
+    m->min_params = nparams;
+    m->max_params = nparams;
+    m->defaults = NULL;
+    m->n_defaults = 0;
     return m;
 }
 
@@ -157,5 +161,9 @@ void macro_free(Macro *m) {
         free(m->lines[i]);
     }
     free(m->lines);
+    for (size_t i = 0; i < m->n_defaults; i++) {
+        tv_free(&m->defaults[i]);
+    }
+    free(m->defaults);
     free(m);
 }

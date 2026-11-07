@@ -35,6 +35,14 @@ typedef struct {
     struct MacroFrame *mframe;
     struct RepFrame *rep;
     unsigned long macro_serial; /* %% 局部标签序号 */
+    /* 行标记（--line-markers） */
+    bool    line_markers;
+    bool    have_last_marker;
+    char   *last_marker_file;
+    int     last_marker_line;
+    /* 上下文栈（%push/%pop/%repl） */
+    char  **ctx;
+    size_t  n_ctx, cap_ctx;
 } PP;
 
 void pp_init(PP *pp, FILE *out);

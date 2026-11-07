@@ -25,6 +25,9 @@ set(GOLDEN_CASES
     macro_rep_nested
     macro_nested
     macro_empty_arg
+    ctx_stack
+    macro_imacro
+    macro_range
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -57,6 +60,17 @@ add_test(NAME golden_cmdline_define
         -DARGS=-DWITHDEF=123
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 行标记：期望文件中的路径前缀归一化为 <root>
+add_test(NAME golden_line_markers
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/line_markers.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/line_markers.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/line_markers.out
+        -DARGS=--line-markers
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 错误路径：非零退出码 + stderr 匹配
 set(GOLDEN_FAIL_CASES
     "fail_divzero:division by zero"
@@ -78,6 +92,11 @@ set(GOLDEN_FAIL_CASES
     "fail_endmacro_orphan:without matching"
     "fail_rep_negative:negative iteration count"
     "fail_macro_recursive:depth exceeds"
+    "fail_pop_empty:without matching %push"
+    "fail_repl_empty:without matching %push"
+    "fail_macro_range:invalid parameter range"
+    "fail_macro_defaults:too many default values"
+    "fail_macro_min_args:expects between 2 and 3 argument"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})

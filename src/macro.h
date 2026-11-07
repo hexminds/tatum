@@ -16,13 +16,19 @@ typedef struct {
     char    *name;       /* i 变体存小写形式 */
     MacroKind kind;
     bool     icase;
-    int      nparams;    /* 0 = 无参数 */
+    int      nparams;    /* 单行宏形参个数；多行宏等于 max_params */
     int      paren_decl; /* 定义时是否书写了参数列表() */
     TokVec   body;       /* MK_NUM 时为空 */
     int64_t  value;      /* 仅 MK_NUM */
     /* 仅 MK_MULTI：%macro 捕获的宏体原始逻辑行（已去行尾，保留缩进） */
     char   **lines;
     size_t   n_lines;
+    /* 仅 MK_MULTI：允许的实参个数范围（精确形式时 min == max） */
+    int      min_params;
+    int      max_params;
+    /* 仅 MK_MULTI：可选参数默认值，按 MIN+1 起的参数位置顺序对应 */
+    TokVec  *defaults;
+    size_t   n_defaults;
 } Macro;
 
 typedef struct MacroStore MacroStore;

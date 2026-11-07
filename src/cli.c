@@ -21,6 +21,7 @@ static void usage(FILE *fp) {
         "  -o <file>      write output to <file> (default: stdout)\n"
         "  -I <dir>       add %%include search directory\n"
         "  -D <name[=v]>  predefine macro (default value: 1)\n"
+        "  --line-markers emit %%line markers before output lines\n"
         "  --help         show this help\n"
         "  --version      show version\n"
         "  --             stop option parsing\n");
@@ -45,6 +46,7 @@ int cli_main(int argc, char **argv) {
     const char **defines = NULL;
     int n_defines = 0;
     bool end_opts = false;
+    int line_markers = 0;
     int argi = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -64,6 +66,8 @@ int cli_main(int argc, char **argv) {
                 free(incdirs);
                 free(defines);
                 return 0;
+            } else if (strcmp(arg, "--line-markers") == 0) {
+                line_markers = 1;
             } else if (arg[1] == 'o') {
                 output = opt_value(arg, &i, argc, argv);
                 if (!output) {
@@ -137,7 +141,7 @@ int cli_main(int argc, char **argv) {
     opt.n_include_dirs = n_incdirs;
     opt.defines = defines;
     opt.n_defines = n_defines;
-    opt.emit_line_markers = 0;
+    opt.emit_line_markers = line_markers;
     opt.prefix = '%';
 
     int rc = tatum_run_file(input, output, &opt);
