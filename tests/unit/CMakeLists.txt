@@ -1,5 +1,10 @@
-foreach(t test_strutil test_lexer test_expr test_macro test_expand)
+foreach(t test_strutil test_lexer test_expr test_macro test_expand test_diag)
     add_executable(${t} ${t}.c)
     target_link_libraries(${t} PRIVATE tatum_core)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# 命令行解析模块（独立于核心库，直接编译 opts.c）
+add_executable(test_opts test_opts.c ${PROJECT_SOURCE_DIR}/src/opts.c)
+target_include_directories(test_opts PRIVATE ${PROJECT_SOURCE_DIR}/src)
+add_test(NAME test_opts COMMAND test_opts)

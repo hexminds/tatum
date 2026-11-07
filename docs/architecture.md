@@ -3,9 +3,9 @@
 ## 1. 模块划分
 
 ```
-┌─────────┐   ┌──────────────┐
-│  main   │──▶│    cli       │  参数解析（-o/-I/-D/--line-markers 等）
-└─────────┘   └──────┬───────┘
+┌─────────┐   ┌──────────────┐   ┌──────────┐
+│  main   │──▶│    cli       │──▶│   opts   │  GNU 风格参数解析
+└─────────┘   └──────┬───────┘   └──────────┘
                      ▼
             ┌─────────────────┐      ┌──────────┐
             │  preproc        │─────▶│  diag    │  诊断输出与计数
@@ -20,18 +20,28 @@
 └──────────┘ └────────┘ └───────┘ └─────────┘
 ```
 
-- `include/tatum/tatum.h`：公共 API（库化预留）。`tatum_run_file`
-  是 M1 唯一入口。
+- `include/tatum/tatum.h`：公共 API（库化预留）。提供
+  `tatum_run_file`（按路径）与 `tatum_run_stream`（按已打开流，
+  供标准输入使用）两个入口。
 - `strutil`：动态字符串缓冲区与字符串工具，无依赖。
-- `diag`：`file:line: error|warning: msg` 格式，错误计数供
-  退出码判定。
+- `diag`：诊断上下文（sink 回调 + 错误/警告计数）。每次
+  `tatum_run_*` 创建并绑定独立的 `Diag`，结束后恢复调用方上下文；
+  未绑定时退回 stderr 默认输出。默认格式为
+  `file:line: error|warning: msg`。内存分配失败统一经当前上下文
+  报告 `out of memory` 后以退出码 2 终止。
 - `lexer`：把逻辑行切成记号流（`TokVec`），参数化指令前缀。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
 - `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`。
-- `cli`/`main`：命令行前端。
+- `opts`：独立的 GNU 风格命令行解析器。以 `OptSpec` 声明选项表，
+  `opt_parser_init` 初始化后反复调用 `opt_next`，逐个产出
+  `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖
+  系统 getopt，保持跨平台与零第三方依赖。
+- `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务
+  分发（收集 `-I`/`-D`、选择输入与输出），不实现解析细节。
 
-依赖方向严格单向：cli → preproc → {lexer, macro, expr, diag, strutil}。
+依赖方向严格单向：cli → opts、preproc；
+preproc → {lexer, macro, expr, diag, strutil}。
 
 ## 2. 记号模型（lexer）
 
@@ -131,6 +141,9 @@ pp_expand(tv, depth):
   `%line <行号> "<文件>"`。宏体行沿用调用行位置；指令行不触发标记。
 - `%dnl` 预扫描在词法后、指令判定前：位于行首则整行（含换行）
   无输出，否则截断该记号起的内容。
+- **原子输出**：指定输出文件时先写入同目录临时文件
+  `<output>.tmp`，全部成功后才 `rename` 替换目标；任何错误都会
+  删除临时文件并保留原有输出。输入与输出指向同一文件时直接报错。
 
 ### 3.3 `%include`
 
@@ -250,12 +263,18 @@ pp_expand(tv, depth):
 
 ## 6. 测试
 
-- `tests/unit`：5 个可执行文件（strutil/lexer/expr/macro/expand），
-  覆盖正常路径、错误路径与边界条件；经 ctest 注册。
-- `tests/golden`：端到端用例（42 正常 + 34 错误，共 76），cmake 脚本
+- `tests/unit`：7 个可执行文件
+  （strutil/lexer/expr/macro/expand/diag/opts），覆盖正常路径、错误
+  路径与边界条件；经 ctest 注册。`test_diag` 验证自定义 sink 上报、
+  嵌套绑定恢复与 `tatum_run_stream` 的诊断回调端到端行为；
+  `test_opts` 直接编译 `src/opts.c`，验证短选项聚簇、粘连/分离参数、
+  长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息。
+- `tests/golden`：端到端用例（48 正常 + 38 错误，共 86），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
-  用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。
+  用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。CLI 用例
+  覆盖长选项、前缀缩写、`--include`、`-` 标准输入、选项位于操作数
+  之后（GNU 排列）与未知选项报错。
 
 ## 7. 跨平台约定
 
@@ -264,3 +283,37 @@ pp_expand(tv, depth):
 - `compat.h` 封装 `strcasecmp`（MSVC 为 `_stricmp`）。
 - 路径拼接同时接受 `/` 与 `\`（`dir_of`）。
 - 文件以文本模式读写（Windows 上 `\r\n` 可能归一化）。
+- 可执行文件统一输出到 `build/bin/<Config>/`；Release 额外复制到
+  `build/bin/tatum(.exe)`，便于直接分发。
+- 独立二进制：MSVC 使用静态 C 运行库
+  （`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded...`）；GCC/Clang 在
+  非 macOS 平台附加 `-static`（macOS 不支持，保持系统默认）。
+
+## 8. 公共 API 与诊断
+
+公共头文件 `include/tatum/tatum.h` 提供两个入口：
+
+- `tatum_run_file(input, output, opt)`：按路径读取输入；`output`
+  为 NULL 时写 stdout。
+- `tatum_run_stream(fp, input_name, output, opt)`：处理已打开的输入
+  流，不关闭 `fp`；`input_name` 为 NULL 时按 `<stdin>` 处理。
+
+`TatumOptions` 字段：`include_dirs`/`n_include_dirs`、`defines`/
+`n_defines`、`emit_line_markers`、`prefix`（0 表示默认 `%`）、
+`diag_sink`、`diag_user`。调用方必须初始化所有字段（可用 `{0}`）。
+
+诊断规则：
+
+- `diag_sink` 为 NULL 时诊断写入 stderr，格式
+  `文件:行: error|warning: 消息`；文件无关时写 `tatum: error: 消息`。
+- `diag_sink` 非 NULL 时在调用线程上同步调用，消息不含换行，
+  `file` 可为 NULL，`diag_user` 原样传入。
+- 每次 `tatum_run_*` 创建独立 `Diag` 并绑定到当前线程，返回前恢复
+  之前的上下文；因此可在 sink 中重入调用而不污染调用方状态。
+- 上下文使用线程局部存储（MSVC `__declspec(thread)`，其他
+  `_Thread_local`），不同线程互不影响；未绑定时使用 stderr 回退。
+- 返回值：0 成功；1 出现诊断错误（含无法打开输入、输入输出同文件、
+  语法/宏错误、输出写入失败）。
+- 内存分配失败为致命错误：`diag_oom()` 经当前上下文报告
+  `out of memory` 后以退出码 2 终止进程，不返回。
+

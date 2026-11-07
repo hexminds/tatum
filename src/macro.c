@@ -1,5 +1,6 @@
 #include "macro.h"
 
+#include "diag.h"
 #include "strutil.h"
 
 #include <stdio.h>
@@ -7,6 +8,7 @@
 #include <string.h>
 
 #define MS_BUCKETS 1024
+#define MS_STACK_NAME 128 /* 小写化常用的栈缓冲大小 */
 
 typedef struct MNode {
     struct MNode *next;
@@ -15,7 +17,32 @@ typedef struct MNode {
 
 struct MacroStore {
     MNode *buckets[MS_BUCKETS];
+    bool   has_icase; /* 存在 i 变体宏时才需要小写化查找 */
 };
+
+/* 把 name 的 ASCII 大写字母转为小写。
+ * 名字长度小于 cap 时写入 buf，否则分配堆空间；*is_heap 标识返回值
+ * 是否需要调用方释放。 */
+static char *lower_name(const char *name, char *buf, size_t cap,
+                        bool *is_heap) {
+    size_t n = strlen(name);
+    char *out;
+    if (n < cap) {
+        out = buf;
+        *is_heap = false;
+    } else {
+        out = (char *)malloc(n + 1);
+        if (!out) {
+            diag_oom();
+        }
+        *is_heap = true;
+    }
+    for (size_t i = 0; i <= n; i++) {
+        char c = name[i];
+        out[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+    }
+    return out;
+}
 
 /* FNV-1a */
 static unsigned hash_name(const char *s) {
@@ -30,8 +57,7 @@ static unsigned hash_name(const char *s) {
 MacroStore *ms_new(void) {
     MacroStore *ms = (MacroStore *)calloc(1, sizeof(MacroStore));
     if (!ms) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     return ms;
 }
@@ -53,6 +79,9 @@ void ms_free(MacroStore *ms) {
 }
 
 bool ms_put(MacroStore *ms, Macro *m) {
+    if (m->icase) {
+        ms->has_icase = true;
+    }
     unsigned b = hash_name(m->name);
     for (MNode *n = ms->buckets[b]; n; n = n->next) {
         if (strcmp(n->m->name, m->name) == 0) {
@@ -64,8 +93,7 @@ bool ms_put(MacroStore *ms, Macro *m) {
     }
     MNode *node = (MNode *)malloc(sizeof(MNode));
     if (!node) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     node->m = m;
     node->next = ms->buckets[b];
@@ -84,9 +112,17 @@ const Macro *ms_find(const MacroStore *ms, const char *name) {
 }
 
 const Macro *ms_find_icase(const MacroStore *ms, const char *name) {
-    char *lower = str_lower_dup(name);
+    /* 没有 i 变体宏时无需小写化，避免每次查找分配内存 */
+    if (!ms->has_icase) {
+        return NULL;
+    }
+    char buf[MS_STACK_NAME];
+    bool is_heap = false;
+    char *lower = lower_name(name, buf, sizeof buf, &is_heap);
     const Macro *m = ms_find(ms, lower);
-    free(lower);
+    if (is_heap) {
+        free(lower);
+    }
     /* 大小写敏感宏不参与不敏感查找 */
     if (m && !m->icase) {
         return NULL;
@@ -108,8 +144,14 @@ bool ms_remove(MacroStore *ms, const char *name) {
         }
         link = &(*link)->next;
     }
+    if (!ms->has_icase) {
+        return false;
+    }
     /* 再按不敏感（小写键）匹配 */
-    char *lower = str_lower_dup(name);
+    char buf[MS_STACK_NAME];
+    bool is_heap = false;
+    char *lower = lower_name(name, buf, sizeof buf, &is_heap);
+    bool removed = false;
     if (strcmp(lower, name) != 0) {
         b = hash_name(lower);
         link = &ms->buckets[b];
@@ -119,21 +161,22 @@ bool ms_remove(MacroStore *ms, const char *name) {
                 *link = dead->next;
                 macro_free(dead->m);
                 free(dead);
-                free(lower);
-                return true;
+                removed = true;
+                break;
             }
             link = &(*link)->next;
         }
     }
-    free(lower);
-    return false;
+    if (is_heap) {
+        free(lower);
+    }
+    return removed;
 }
 
 Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
     Macro *m = (Macro *)calloc(1, sizeof(Macro));
     if (!m) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     m->decl_name = str_dup(name);
     m->name = icase ? str_lower_dup(name) : str_dup(name);

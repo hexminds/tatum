@@ -1,0 +1,110 @@
+#include "test.h"
+
+#include "diag.h"
+#include "tatum/tatum.h"
+
+#include <stdio.h>
+
+/* 捕获的诊断记录 */
+typedef struct {
+    int  errors;
+    int  warnings;
+    int  last_line;
+    char last_file[64];
+    char last_msg[128];
+} Capture;
+
+static void capture_sink(void *user, int is_error, const char *file, int line,
+                         const char *message) {
+    Capture *c = (Capture *)user;
+    if (is_error) {
+        c->errors++;
+    } else {
+        c->warnings++;
+    }
+    c->last_line = line;
+    snprintf(c->last_file, sizeof c->last_file, "%s", file ? file : "");
+    snprintf(c->last_msg, sizeof c->last_msg, "%s", message);
+}
+
+static void run_tests(void) {
+    Capture cap = {0, 0, 0, "", ""};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    /* 基本上报与计数 */
+    diag_error("a.s", 3, "boom %d", 7);
+    diag_warn("b.s", 4, "careful");
+
+    CHECK_I64(d.errors, 1);
+    CHECK_I64(d.warnings, 1);
+    CHECK_I64(cap.errors, 1);
+    CHECK_I64(cap.warnings, 1);
+    CHECK_STR(cap.last_file, "b.s");
+    CHECK_I64(cap.last_line, 4);
+    CHECK_STR(cap.last_msg, "careful");
+    CHECK_I64(diag_error_count(), 1);
+
+    /* diag_reset 清零计数但不解除 sink 绑定 */
+    diag_reset();
+    CHECK_I64(diag_error_count(), 0);
+    CHECK_I64(d.errors, 0);
+    CHECK_I64(d.warnings, 0);
+    diag_error("c.s", 5, "again");
+    CHECK_STR(cap.last_msg, "again");
+    CHECK_STR(cap.last_file, "c.s");
+
+    /* 嵌套绑定：内层结束后恢复外层上下文 */
+    Capture inner = {0, 0, 0, "", ""};
+    Diag d2;
+    diag_init(&d2, capture_sink, &inner);
+    Diag *prev2 = diag_bind(&d2);
+    diag_error("d.s", 6, "inner");
+    CHECK_I64(d2.errors, 1);
+    CHECK_I64(inner.errors, 1);
+    CHECK_I64(d.errors, 1);
+    diag_unbind(prev2);
+    diag_error("e.s", 7, "outer");
+    CHECK_I64(d.errors, 2);
+    CHECK_I64(inner.errors, 1);
+    CHECK_STR(cap.last_msg, "outer");
+
+    /* 端到端：tatum_run_stream 通过 TatumOptions.diag_sink 上报，
+     * 返回后恢复调用方的诊断上下文 */
+    FILE *in = tmpfile();
+    CHECK(in != NULL);
+    if (in) {
+        fputs("%error boom\n", in);
+        rewind(in);
+
+        Capture run_cap = {0, 0, 0, "", ""};
+        TatumOptions opt = {0};
+        opt.prefix = '%';
+        opt.diag_sink = capture_sink;
+        opt.diag_user = &run_cap;
+
+        const char *out_name = "test_diag_output.txt";
+        int rc = tatum_run_stream(in, "input.s", out_name, &opt);
+        fclose(in);
+        remove(out_name);
+        remove("test_diag_output.txt.tmp");
+
+        CHECK_I64(rc, 1);
+        CHECK_I64(run_cap.errors, 1);
+        CHECK_I64(run_cap.warnings, 0);
+        CHECK_STR(run_cap.last_file, "input.s");
+        CHECK_I64(run_cap.last_line, 1);
+        CHECK_STR(run_cap.last_msg, "boom");
+
+        /* 运行结束后回到外层上下文 */
+        diag_error("f.s", 8, "restored");
+        CHECK_I64(d.errors, 3);
+        CHECK_STR(cap.last_msg, "restored");
+        CHECK_I64(run_cap.errors, 1);
+    }
+
+    diag_unbind(prev);
+}
+
+TEST_MAIN()

@@ -11,6 +11,24 @@ target_include_directories(tatum_core PUBLIC
     ${PROJECT_SOURCE_DIR}/include
 )
 
-add_executable(tatum main.c cli.c)
+add_executable(tatum main.c cli.c opts.c)
 target_link_libraries(tatum PRIVATE tatum_core)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
+
+# 独立二进制：非 MSVC 平台静态链接；macOS 不支持 -static，保持系统默认。
+if(NOT MSVC AND NOT APPLE)
+    target_link_options(tatum PRIVATE -static)
+endif()
+
+# 统一输出到 build/bin/<Config>/；Release 额外产出 build/bin/tatum(.exe)
+set_target_properties(tatum PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
+add_custom_command(TARGET tatum POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:tatum>"
+        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum${CMAKE_EXECUTABLE_SUFFIX}>"
+    VERBATIM)

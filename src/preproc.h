@@ -10,8 +10,9 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#define PP_MAX_DEPTH   256 /* 宏展开递归上限 */
-#define PP_MAX_INCLUDE 64  /* %include 嵌套上限 */
+#define PP_MAX_DEPTH   256     /* 宏展开递归上限 */
+#define PP_MAX_INCLUDE 64      /* %include 嵌套上限 */
+#define PP_MAX_REP     1000000 /* %rep 单次迭代上限 */
 
 struct CondFrame;
 struct MacroFrame;
@@ -50,6 +51,8 @@ void pp_destroy(PP *pp);
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n);
 bool pp_define_cmdline(PP *pp, const char *def); /* "name" 或 "name=value" */
 bool pp_process_file(PP *pp, const char *path);
+/* 处理已打开的输入流；name 用于诊断与 %include 相对搜索。不关闭 fp。 */
+bool pp_process_stream(PP *pp, FILE *fp, const char *name);
 
 /* 以下接口供单元测试与未来库化使用 */
 

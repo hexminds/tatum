@@ -1,1 +1,166 @@
-# 测试策略和测试规范
+# 测试策略与测试规范
+
+## 1. 目标与范围
+
+测试用于验证 tatum 宏预处理器在以下方面的行为：
+
+- 词法分析与记号分类。
+- 表达式求值与错误检测。
+- 宏存储、单行宏展开与多行宏执行。
+- 条件指令、`%include`、上下文栈与字符串宏指令。
+- 诊断信息的内容与源位置。
+- 命令行解析、输出文件安全与退出码。
+
+任何代码修改都必须按 `AGENTS.md` 第 6 节执行构建与测试，并在
+修改报告中如实说明测试结果。
+
+## 2. 测试目录组织
+
+```
+tests/
+├── unit/                 单元测试（C，链接 tatum_core）
+│   ├── test.h            极简单元测试框架
+│   ├── test_strutil.c
+│   ├── test_lexer.c
+│   ├── test_expr.c
+│   ├── test_macro.c
+│   ├── test_expand.c
+│   ├── test_diag.c
+│   ├── test_opts.c
+│   └── CMakeLists.txt
+├── golden/               Golden 端到端测试
+│   ├── cases/            正常用例输入（*.tasm）
+│   ├── expected/         正常用例期望输出（*.asm）
+│   ├── fail_cases/       错误用例输入（*.tasm）
+│   ├── run_case.cmake    正常用例驱动脚本
+│   ├── run_fail.cmake    错误用例驱动脚本
+│   └── CMakeLists.txt    用例注册
+└── report/
+    └── generate.cmake    HTML 测试报告生成脚本
+```
+
+单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行。
+
+## 3. 单元测试
+
+### 3.1 测试框架
+
+`tests/unit/test.h` 提供单文件极简框架：
+
+- `CHECK(cond)`：断言条件为真。
+- `CHECK_STR(got, want)`：断言字符串相等。
+- `CHECK_I64(got, want)`：断言整数值相等。
+- `TEST_MAIN()`：生成 `main`，运行 `run_tests()` 并汇总
+  “N checks passed” / “M of N checks failed”。
+
+每个单元测试可执行文件是单一翻译单元，失败时返回非零退出码。
+
+### 3.2 用例划分
+
+| 可执行文件 | 覆盖内容 |
+| --- | --- |
+| `test_strutil` | `SBuf` 追加/扩容/`steal`；`str_dup`、`str_dup_n`、`str_trim_dup`、`str_lower_dup` |
+| `test_lexer` | 记号种类、空白与列号、字符串（单/双/反引号）、注释、两字符运算符、前缀相关记号 |
+| `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
+| `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
+| `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用 |
+| `test_diag` | 诊断 sink 回调、计数与 `diag_reset`、嵌套绑定恢复、`tatum_run_stream` 端到端回调与上下文恢复 |
+| `test_opts` | 短选项聚簇、粘连/分离参数、长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息 |
+
+`test_opts` 直接编译 `src/opts.c`，其余单元测试链接 `tatum_core`，
+并通过其 PUBLIC include 目录访问 `src/` 与 `include/`。
+
+## 4. Golden 测试
+
+### 4.1 正常用例
+
+- 输入：`tests/golden/cases/<name>.tasm`。
+- 期望：`tests/golden/expected/<name>.asm`。
+- 驱动：`run_case.cmake`，以 `-o <构建目录>/<name>.out` 运行
+  `tatum`，随后比较输出与期望文件。
+
+驱动脚本支持的参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| `ARGS` | 附加命令行参数（如 `-I<dir>`、`-DNAME=VALUE`） |
+| `ARGS_POST` | 置于操作数之后的参数，验证 GNU 排列语义 |
+| `USE_STDIN` | 以 `-` 为输入，把用例内容经标准输入传入 |
+| `NORMALIZE` | 把实际/期望输出中的路径前缀替换为 `<root>`（行标记用例） |
+
+比较前统一把 `\r\n` 归一化为 `\n`。运行成功后还会检查
+`<output>.tmp` 不存在，确保原子输出不残留临时文件。
+
+### 4.2 错误用例
+
+- 输入：`tests/golden/fail_cases/<name>.tasm`。
+- 驱动：`run_fail.cmake`，要求进程以非零退出码结束，并把捕获的
+  stderr 输出到 stdout，供 CTest 的 `PASS_REGULAR_EXPRESSION`
+  匹配错误消息。
+
+驱动脚本支持的参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| `ARGS` | 附加命令行参数 |
+| `EXPECT_RC` | 精确退出码；未设置时只要求非零 |
+| `COPY_CASE` | 先把用例复制到指定路径，再以副本作为输入 |
+| `ORIGINAL` | 失败后比较副本与原文件，验证源文件未被修改 |
+
+### 4.3 当前规模
+
+- 正常用例 48 个（含 `%include` 搜索路径、`-D` 预定义、长选项、
+  标准输入、GNU 排列与 `--line-markers`）。
+- 错误用例 38 个（含表达式错误、指令错误、宏参数/递归错误、
+  字符串指令错误、`%rep` 迭代上限，以及同文件拒写、重复 `-o` 与
+  输出不可写三个 CLI 安全用例）。
+- 合计 86 个 Golden 用例；加上 7 个单元测试，共 93 个 CTest 用例。
+
+## 5. 报告
+
+`tests/report/generate.cmake` 读取 CTest 的 JUnit 输出，生成自包含
+HTML 报告：
+
+- 主报告：`tests/report/index.html`（统计、类型分布、筛选、分页）。
+- 每个用例的详情页：`tests/report/cases/<name>.html`，包含输入、
+  期望结果与实际输出；失败时附失败信息。
+
+报告即使存在失败用例也会生成，构建目标不会因测试失败而中断。
+
+## 6. 执行方式
+
+Windows（Visual Studio 多配置生成器）：
+
+```powershell
+& cmake -S . -B build
+& cmake --build build --config Debug
+& ctest --test-dir build -C Debug --output-on-failure
+& cmake --build build --config Release
+& ctest --test-dir build -C Release --output-on-failure
+& cmake --build build --target test-report --config Release
+```
+
+单配置生成器（Makefile/Ninja）省略 `--config`/`-C` 即可。
+
+按名称筛选：
+
+```powershell
+& ctest --test-dir build -C Debug -R diag --output-on-failure
+```
+
+## 7. 新增测试的要求
+
+1. 新增功能必须提供对应测试；修复 Bug 必须提供能复现原问题的用例。
+2. 修改已有行为时同步更新受影响的用例与期望文件。
+3. 优先在单元测试中覆盖纯逻辑与边界条件；跨模块、命令行与输出
+   文件行为使用 Golden 用例。
+4. 错误用例必须断言退出码与关键错误消息，不能只断言“非零退出”。
+5. 不得删除测试或修改期望值来规避失败；失败原因必须分析并修复。
+6. 新增源文件或测试文件时必须同步更新 CMake 构建配置。
+
+## 8. 跨平台注意
+
+- 用例文件统一使用 LF；比较前仍会归一化 CRLF。
+- 路径相关期望值通过 `NORMALIZE` 归一化，避免写入绝对路径。
+- 输出文件安全用例依赖同名文件检测与临时文件替换，须在
+  Windows/Linux/macOS 上保持相同语义。

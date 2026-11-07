@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
 
@@ -84,8 +85,7 @@ static void exp_push(PP *pp, const Macro *m) {
         const Macro **ns =
             (const Macro **)realloc(pp->exp_stack, ncap * sizeof(Macro *));
         if (!ns) {
-            fprintf(stderr, "tatum: out of memory\n");
-            exit(2);
+            diag_oom();
         }
         pp->exp_stack = ns;
         pp->cap_exp = ncap;
@@ -270,8 +270,7 @@ static void strvec_push(StrVec *sv, char *line) {
         size_t ncap = sv->cap ? sv->cap * 2 : 8;
         char **nv = (char **)realloc(sv->v, ncap * sizeof(char *));
         if (!nv) {
-            fprintf(stderr, "tatum: out of memory\n");
-            exit(2);
+            diag_oom();
         }
         sv->v = nv;
         sv->cap = ncap;
@@ -362,8 +361,7 @@ static bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
                 size_t ncap = cap ? cap * 2 : 4;
                 TokVec *nv = (TokVec *)realloc(out->v, ncap * sizeof(TokVec));
                 if (!nv) {
-                    fprintf(stderr, "tatum: out of memory\n");
-                    exit(2);
+                    diag_oom();
                 }
                 out->v = nv;
                 cap = ncap;
@@ -391,8 +389,7 @@ static bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
             size_t ncap = cap ? cap * 2 : 4;
             TokVec *nv = (TokVec *)realloc(out->v, ncap * sizeof(TokVec));
             if (!nv) {
-                fprintf(stderr, "tatum: out of memory\n");
-                exit(2);
+                diag_oom();
             }
             out->v = nv;
             cap = ncap;
@@ -1413,8 +1410,7 @@ static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
     }
     TokVec *tmp = (TokVec *)malloc(shift * sizeof(TokVec));
     if (!tmp) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     memcpy(tmp, a->v, shift * sizeof(TokVec));
     memmove(a->v, a->v + shift, (k - shift) * sizeof(TokVec));
@@ -1744,8 +1740,7 @@ static void arglist_push(ArgList *out, TokVec *cur, size_t *cap) {
         size_t ncap = *cap ? *cap * 2 : 4;
         TokVec *nv = (TokVec *)realloc(out->v, ncap * sizeof(TokVec));
         if (!nv) {
-            fprintf(stderr, "tatum: out of memory\n");
-            exit(2);
+            diag_oom();
         }
         out->v = nv;
         *cap = ncap;
@@ -1757,8 +1752,7 @@ static void arglist_push(ArgList *out, TokVec *cur, size_t *cap) {
 static void arglist_append(ArgList *out, const TokVec *src) {
     TokVec *nv = (TokVec *)realloc(out->v, (out->n + 1) * sizeof(TokVec));
     if (!nv) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     out->v = nv;
     if (src) {
@@ -2444,6 +2438,13 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
         strvec_free(&body);
         return;
     }
+    if (count > PP_MAX_REP) {
+        diag_error(file, line,
+                   "%%rep iteration count %lld exceeds limit %d",
+                   (long long)count, PP_MAX_REP);
+        strvec_free(&body);
+        return;
+    }
     if (depth >= PP_MAX_DEPTH) {
         diag_error(file, line,
                    "macro expansion depth exceeds %d (recursive macro?)",
@@ -2620,20 +2621,24 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     return true;
 }
 
+/* 执行一个已打开的输入流（文件或标准输入），不负责关闭 */
+static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
+    size_t base = pp->n_cond;
+    Src src;
+    src_init_file(&src, fp, name);
+    exec_source(pp, &src, false, 0);
+    src_destroy(&src);
+    /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出 */
+    cond_check_base(pp, base);
+}
+
 static bool pp_do_file(PP *pp, const char *path) {
     FILE *fp = fopen(path, "r");
     if (!fp) {
         diag_error(NULL, 0, "cannot open input file '%s'", path);
         return false;
     }
-
-    size_t base = pp->n_cond;
-    Src src;
-    src_init_file(&src, fp, path);
-    exec_source(pp, &src, false, 0);
-    src_destroy(&src);
-    /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出 */
-    cond_check_base(pp, base);
+    pp_do_stream(pp, fp, path);
     fclose(fp);
     return true;
 }
@@ -2643,6 +2648,12 @@ bool pp_process_file(PP *pp, const char *path) {
     if (!pp_do_file(pp, path)) {
         return false;
     }
+    return diag_error_count() == 0;
+}
+
+bool pp_process_stream(PP *pp, FILE *fp, const char *name) {
+    pp->include_depth = 0;
+    pp_do_stream(pp, fp, name);
     return diag_error_count() == 0;
 }
 
@@ -2692,15 +2703,69 @@ bool pp_define_cmdline(PP *pp, const char *def) {
  * 公共入口
  * ================================================================ */
 
-int tatum_run_file(const char *input, const char *output,
-                   const TatumOptions *opt) {
+/* 判断两个路径是否指向同一文件；无法判断时返回 false。 */
+static bool same_file_path(const char *a, const char *b) {
+    if (!a || !b || !*a || !*b) {
+        return false;
+    }
+#ifdef _WIN32
+    /* Windows 的 stat 不提供可靠的 inode，改用规范化路径比较 */
+    struct _stat64 sa;
+    struct _stat64 sb;
+    if (_stat64(a, &sa) != 0 || _stat64(b, &sb) != 0) {
+        return false;
+    }
+    char *fa = _fullpath(NULL, a, 0);
+    char *fb = _fullpath(NULL, b, 0);
+    bool same = fa && fb && _stricmp(fa, fb) == 0;
+    free(fa);
+    free(fb);
+    return same;
+#else
+    struct stat sa;
+    struct stat sb;
+    if (stat(a, &sa) != 0 || stat(b, &sb) != 0) {
+        return false;
+    }
+    return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+#endif
+}
+
+/* 同目录临时输出路径：<output>.tmp */
+static char *make_temp_path(const char *output) {
+    SBuf b;
+    sbuf_init(&b);
+    sbuf_puts(&b, output);
+    sbuf_puts(&b, ".tmp");
+    return sbuf_steal(&b);
+}
+
+/* 用临时文件替换目标文件；Windows 的 rename 不允许覆盖已存在文件 */
+static bool commit_output(const char *temp, const char *output) {
+    if (rename(temp, output) == 0) {
+        return true;
+    }
+#ifdef _WIN32
+    if (remove(output) == 0 && rename(temp, output) == 0) {
+        return true;
+    }
+#endif
+    return false;
+}
+
+/* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索 */
+static int run_stream(FILE *in, const char *input_name, const char *output,
+                      const TatumOptions *opt) {
     diag_reset();
 
     FILE *out = stdout;
+    char *temp_path = NULL;
     if (output) {
-        out = fopen(output, "w");
+        temp_path = make_temp_path(output);
+        out = fopen(temp_path, "w");
         if (!out) {
             diag_error(NULL, 0, "cannot open output file '%s'", output);
+            free(temp_path);
             return 1;
         }
     }
@@ -2718,13 +2783,67 @@ int tatum_run_file(const char *input, const char *output,
         }
     }
 
-    bool ok = pp_process_file(&pp, input);
+    bool ok = pp_process_stream(&pp, in, input_name);
 
     pp_destroy(&pp);
     if (output) {
-        fclose(out);
-    } else {
-        fflush(out);
+        if (ferror(out)) {
+            diag_error(NULL, 0, "cannot write output file '%s'", output);
+            ok = false;
+        }
+        if (fclose(out) != 0) {
+            diag_error(NULL, 0, "cannot write output file '%s'", output);
+            ok = false;
+        }
+        /* 成功后才替换目标文件；失败时保留原有输出 */
+        if (ok && !commit_output(temp_path, output)) {
+            diag_error(NULL, 0, "cannot write output file '%s'", output);
+            ok = false;
+        }
+        if (!ok) {
+            remove(temp_path);
+        }
+        free(temp_path);
+    } else if (fflush(out) != 0) {
+        diag_error(NULL, 0, "cannot write to standard output");
+        return 1;
     }
     return ok ? 0 : 1;
+}
+
+/* 按调用方配置创建并绑定诊断上下文；返回之前绑定的上下文 */
+static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
+    diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL,
+              opt ? opt->diag_user : NULL);
+    return diag_bind(d);
+}
+
+int tatum_run_file(const char *input, const char *output,
+                   const TatumOptions *opt) {
+    Diag diag;
+    Diag *prev = bind_diag(opt, &diag);
+    if (input && output && same_file_path(input, output)) {
+        diag_error(NULL, 0, "input and output are the same file '%s'", output);
+        diag_unbind(prev);
+        return 1;
+    }
+    FILE *in = fopen(input, "r");
+    if (!in) {
+        diag_error(NULL, 0, "cannot open input file '%s'", input);
+        diag_unbind(prev);
+        return 1;
+    }
+    int rc = run_stream(in, input, output, opt);
+    fclose(in);
+    diag_unbind(prev);
+    return rc;
+}
+
+int tatum_run_stream(FILE *input, const char *input_name, const char *output,
+                     const TatumOptions *opt) {
+    Diag diag;
+    Diag *prev = bind_diag(opt, &diag);
+    int rc = run_stream(input, input_name ? input_name : "<stdin>", output, opt);
+    diag_unbind(prev);
+    return rc;
 }

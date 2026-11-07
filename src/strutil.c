@@ -1,5 +1,7 @@
 #include "strutil.h"
 
+#include "diag.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,8 +32,7 @@ static void sbuf_reserve(SBuf *b, size_t extra) {
     }
     char *nd = (char *)realloc(b->data, ncap);
     if (!nd) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     b->data = nd;
     b->cap = ncap;
@@ -75,8 +76,7 @@ char *sbuf_steal(SBuf *b) {
         /* 空缓冲区也返回可释放的字符串 */
         char *s = (char *)malloc(1);
         if (!s) {
-            fprintf(stderr, "tatum: out of memory\n");
-            exit(2);
+            diag_oom();
         }
         s[0] = '\0';
         return s;
@@ -95,8 +95,7 @@ char *str_dup(const char *s) {
 char *str_dup_n(const char *s, size_t n) {
     char *d = (char *)malloc(n + 1);
     if (!d) {
-        fprintf(stderr, "tatum: out of memory\n");
-        exit(2);
+        diag_oom();
     }
     memcpy(d, s, n);
     d[n] = '\0';

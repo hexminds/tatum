@@ -72,6 +72,77 @@ add_test(NAME golden_cmdline_define
         -DARGS=-DWITHDEF=123
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 长选项 --define=value
+add_test(NAME golden_cmdline_define_long
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_define_long.out
+        -DARGS=--define=WITHDEF=123
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 长选项唯一前缀缩写 --def=value
+add_test(NAME golden_cmdline_define_abbrev
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_define_abbrev.out
+        -DARGS=--def=WITHDEF=123
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 长选项 --include=dir
+add_test(NAME golden_include_long
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/include_path.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/include_path.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_long.out
+        -DARGS=--include=${GOLDEN_DIR}/cases/libdir
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# "-" 从标准输入读取源文件
+add_test(NAME golden_cmdline_stdin
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/define_basic.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_stdin.out
+        -DUSE_STDIN=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 选项位于操作数之后（GNU 排列语义）
+add_test(NAME golden_cmdline_permute
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/cmdline_define.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmdline_permute.out
+        -DARGS_POST=-DWITHDEF=123
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 未知长选项：非零退出码 + 错误消息
+add_test(NAME golden_cli_unknown_option
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DARGS=--bogus
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_unknown_option PROPERTIES
+    PASS_REGULAR_EXPRESSION "unrecognized option")
+
+# 重复 -o：视为用法错误
+add_test(NAME golden_cli_duplicate_output
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        "-DARGS=-o;${CMAKE_CURRENT_BINARY_DIR}/dup1.out;-o;${CMAKE_CURRENT_BINARY_DIR}/dup2.out"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_duplicate_output PROPERTIES
+    PASS_REGULAR_EXPRESSION "duplicate output option")
+
 # 行标记：期望文件中的路径前缀归一化为 <root>
 add_test(NAME golden_line_markers
     COMMAND ${CMAKE_COMMAND}
@@ -103,6 +174,7 @@ set(GOLDEN_FAIL_CASES
     "fail_macro_param_range:out of range"
     "fail_endmacro_orphan:without matching"
     "fail_rep_negative:negative iteration count"
+    "fail_rep_too_large:exceeds limit"
     "fail_macro_recursive:recursive invocation"
     "fail_pop_empty:without matching %push"
     "fail_repl_empty:without matching %push"
@@ -133,3 +205,28 @@ foreach(spec ${GOLDEN_FAIL_CASES})
     set_tests_properties(golden_${c} PROPERTIES
         PASS_REGULAR_EXPRESSION "${re}")
 endforeach()
+
+# 输出安全：输入与输出为同一文件时必须拒绝，且不得修改源文件
+set(SAME_FILE_COPY ${CMAKE_CURRENT_BINARY_DIR}/same_file_input.tasm)
+add_test(NAME golden_cli_same_file
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        "-DARGS=-o;${SAME_FILE_COPY}"
+        -DCOPY_CASE=${SAME_FILE_COPY}
+        -DORIGINAL=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_same_file PROPERTIES
+    PASS_REGULAR_EXPRESSION "input and output are the same file")
+
+# 输出目标不可替换（目录）：应报错、清理临时文件
+add_test(NAME golden_cli_output_unwritable
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        "-DARGS=-o;${CMAKE_CURRENT_BINARY_DIR}"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_output_unwritable PROPERTIES
+    PASS_REGULAR_EXPRESSION "cannot write output file")

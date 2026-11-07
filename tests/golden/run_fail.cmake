@@ -1,7 +1,25 @@
-# 运行 tatum 处理 CASE，预期非零退出码；stderr 打印到 stdout
+# 运行 tatum 处理 CASE，预期失败；stderr 打印到 stdout
 # 供 ctest PASS_REGULAR_EXPRESSION 匹配。
+# 可选：ARGS（额外命令行参数，按 CMake 列表给出）。
+# 可选：EXPECT_RC（精确退出码；未设置时只要求非零）。
+# 可选：COPY_CASE（先把 CASE 复制到该路径，再以该副本作为输入）。
+# 可选：ORIGINAL（与失败后的输入文件比较，验证源文件未被修改）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
+endif()
+if(NOT DEFINED EXPECT_RC)
+    set(EXPECT_RC "")
+endif()
+if(NOT DEFINED COPY_CASE)
+    set(COPY_CASE "")
+endif()
+if(NOT DEFINED ORIGINAL)
+    set(ORIGINAL "")
+endif()
+
+if(NOT COPY_CASE STREQUAL "")
+    configure_file("${CASE}" "${COPY_CASE}" COPYONLY)
+    set(CASE "${COPY_CASE}")
 endif()
 
 execute_process(
@@ -10,8 +28,20 @@ execute_process(
     OUTPUT_VARIABLE stdout
     ERROR_VARIABLE stderr)
 
-if(rc EQUAL 0)
-    message(FATAL_ERROR "expected failure but tatum exited 0")
+if(EXPECT_RC STREQUAL "")
+    if(rc EQUAL 0)
+        message(FATAL_ERROR "expected failure but tatum exited 0")
+    endif()
+elseif(NOT rc EQUAL EXPECT_RC)
+    message(FATAL_ERROR "expected exit code ${EXPECT_RC}, got ${rc}\n${stderr}")
+endif()
+
+if(NOT ORIGINAL STREQUAL "")
+    file(READ "${ORIGINAL}" before)
+    file(READ "${CASE}" after)
+    if(NOT before STREQUAL after)
+        message(FATAL_ERROR "input file '${CASE}' was modified by failing run")
+    endif()
 endif()
 
 execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${stderr}")

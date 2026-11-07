@@ -1,8 +1,9 @@
 #include "cli.h"
 
+#include "diag.h"
+#include "opts.h"
 #include "tatum/tatum.h"
 
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,15 @@
 #define TATUM_VERSION "0.1.0"
 #endif
 
+static const OptSpec OPTIONS[] = {
+    {"output", 'o', true},
+    {"include", 'I', true},
+    {"define", 'D', true},
+    {"line-markers", 0, false},
+    {"help", 'h', false},
+    {"version", 'V', false},
+};
+
 static void usage(FILE *fp) {
     fprintf(fp,
         "tatum " TATUM_VERSION " - macro preprocessor for assembly\n"
@@ -18,24 +28,31 @@ static void usage(FILE *fp) {
         "usage: tatum [options] <input>\n"
         "\n"
         "options:\n"
-        "  -o <file>      write output to <file> (default: stdout)\n"
-        "  -I <dir>       add %%include search directory\n"
-        "  -D <name[=v]>  predefine macro (default value: 1)\n"
-        "  --line-markers emit %%line markers before output lines\n"
-        "  --help         show this help\n"
-        "  --version      show version\n"
-        "  --             stop option parsing\n");
+        "  -o, --output <file>      write output to <file>"
+        " (default: stdout, '-' = stdout)\n"
+        "  -I, --include <dir>      add %%include search directory"
+        " (repeatable)\n"
+        "  -D, --define <name[=v]>  predefine macro"
+        " (default value: 1, repeatable)\n"
+        "      --line-markers       emit %%line markers before output lines\n"
+        "  -h, --help               show this help\n"
+        "  -V, --version            show version\n"
+        "  --                       stop option parsing\n"
+        "\n"
+        "Use '-' as <input> to read from standard input. Short options may\n"
+        "be combined (-hV) and take attached arguments (-Ifoo, -DFOO=1);\n"
+        "long options accept --name=value and unambiguous prefixes.\n");
 }
 
-/* 取选项参数：支持粘连（-Ifoo）与分离（-I foo）两种形式 */
-static const char *opt_value(const char *arg, int *i, int argc, char **argv) {
-    if (arg[2]) {
-        return arg + 2;
+/* 追加一个字符串元素（借用 argv 指针，不复制） */
+static void push_str(const char ***arr, int *n, const char *value) {
+    const char **na = (const char **)realloc(
+        *arr, (size_t)(*n + 1) * sizeof(char *));
+    if (!na) {
+        diag_oom();
     }
-    if (*i + 1 < argc) {
-        return argv[++(*i)];
-    }
-    return NULL;
+    na[(*n)++] = value;
+    *arr = na;
 }
 
 int cli_main(int argc, char **argv) {
@@ -45,95 +62,89 @@ int cli_main(int argc, char **argv) {
     int n_incdirs = 0;
     const char **defines = NULL;
     int n_defines = 0;
-    bool end_opts = false;
-    int line_markers = 0;
-    int argi = 0;
+    bool line_markers = false;
+    bool show_help = false;
+    bool show_version = false;
+    int rc = 0;
 
-    for (int i = 1; i < argc; i++) {
-        const char *arg = argv[i];
-        argi = i;
+    OptParser parser;
+    opt_parser_init(&parser, argc, argv, OPTIONS,
+                    (int)(sizeof OPTIONS / sizeof OPTIONS[0]));
 
-        if (!end_opts && arg[0] == '-' && arg[1]) {
-            if (strcmp(arg, "--") == 0) {
-                end_opts = true;
-            } else if (strcmp(arg, "--help") == 0) {
-                usage(stdout);
-                free(incdirs);
-                free(defines);
-                return 0;
-            } else if (strcmp(arg, "--version") == 0) {
-                printf("tatum " TATUM_VERSION "\n");
-                free(incdirs);
-                free(defines);
-                return 0;
-            } else if (strcmp(arg, "--line-markers") == 0) {
-                line_markers = 1;
-            } else if (arg[1] == 'o') {
-                output = opt_value(arg, &i, argc, argv);
-                if (!output) {
-                    fprintf(stderr, "tatum: option '-o' requires an argument\n");
-                    free(incdirs);
-                    free(defines);
-                    return 2;
-                }
-            } else if (arg[1] == 'I') {
-                const char *v = opt_value(arg, &i, argc, argv);
-                if (!v) {
-                    fprintf(stderr, "tatum: option '-I' requires an argument\n");
-                    free(incdirs);
-                    free(defines);
-                    return 2;
-                }
-                const char **nd = (const char **)realloc(
-                    incdirs, (size_t)(n_incdirs + 1) * sizeof(char *));
-                if (!nd) {
-                    fprintf(stderr, "tatum: out of memory\n");
-                    exit(2);
-                }
-                incdirs = nd;
-                incdirs[n_incdirs++] = v;
-            } else if (arg[1] == 'D') {
-                const char *v = opt_value(arg, &i, argc, argv);
-                if (!v) {
-                    fprintf(stderr, "tatum: option '-D' requires an argument\n");
-                    free(incdirs);
-                    free(defines);
-                    return 2;
-                }
-                const char **nd = (const char **)realloc(
-                    defines, (size_t)(n_defines + 1) * sizeof(char *));
-                if (!nd) {
-                    fprintf(stderr, "tatum: out of memory\n");
-                    exit(2);
-                }
-                defines = nd;
-                defines[n_defines++] = v;
-            } else {
-                fprintf(stderr, "tatum: unknown option '%s'\n", arg);
-                usage(stderr);
-                free(incdirs);
-                free(defines);
-                return 2;
-            }
-        } else {
+    OptResult r;
+    for (;;) {
+        OptEvent ev = opt_next(&parser, &r);
+        if (ev == OPT_END) {
+            break;
+        }
+        if (ev == OPT_ERROR) {
+            fprintf(stderr, "tatum: %s\n", r.error);
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        if (ev == OPT_OPERAND) {
             if (input) {
                 fprintf(stderr, "tatum: multiple input files given\n");
                 usage(stderr);
-                free(incdirs);
-                free(defines);
-                return 2;
+                rc = 2;
+                goto done;
             }
-            input = arg;
+            input = r.operand;
+            continue;
         }
-        (void)argi;
+
+        /* OPT_OPTION：按规范短选项字符分发（纯长选项为 'line-markers'） */
+        switch (r.opt) {
+        case 'o':
+            if (output) {
+                fprintf(stderr, "tatum: duplicate output option\n");
+                usage(stderr);
+                rc = 2;
+                goto done;
+            }
+            output = r.arg;
+            break;
+        case 'I':
+            push_str(&incdirs, &n_incdirs, r.arg);
+            break;
+        case 'D':
+            push_str(&defines, &n_defines, r.arg);
+            break;
+        case 'h':
+            show_help = true;
+            break;
+        case 'V':
+            show_version = true;
+            break;
+        default:
+            if (r.name && strcmp(r.name, "line-markers") == 0) {
+                line_markers = true;
+            }
+            break;
+        }
     }
 
+    if (show_help) {
+        usage(stdout);
+        rc = 0;
+        goto done;
+    }
+    if (show_version) {
+        printf("tatum " TATUM_VERSION "\n");
+        rc = 0;
+        goto done;
+    }
     if (!input) {
         fprintf(stderr, "tatum: no input file\n");
         usage(stderr);
-        free(incdirs);
-        free(defines);
-        return 2;
+        rc = 2;
+        goto done;
+    }
+
+    /* GNU 惯例：-o - 表示 stdout */
+    if (output && strcmp(output, "-") == 0) {
+        output = NULL;
     }
 
     TatumOptions opt;
@@ -141,10 +152,18 @@ int cli_main(int argc, char **argv) {
     opt.n_include_dirs = n_incdirs;
     opt.defines = defines;
     opt.n_defines = n_defines;
-    opt.emit_line_markers = line_markers;
+    opt.emit_line_markers = line_markers ? 1 : 0;
     opt.prefix = '%';
+    opt.diag_sink = NULL;
+    opt.diag_user = NULL;
 
-    int rc = tatum_run_file(input, output, &opt);
+    if (strcmp(input, "-") == 0) {
+        rc = tatum_run_stream(stdin, "<stdin>", output, &opt);
+    } else {
+        rc = tatum_run_file(input, output, &opt);
+    }
+
+done:
     free(incdirs);
     free(defines);
     return rc;

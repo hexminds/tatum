@@ -30,8 +30,7 @@ void tv_push(TokVec *tv, Tok t) {
         size_t ncap = tv->cap ? tv->cap * 2 : 16;
         Tok *nv = (Tok *)realloc(tv->v, ncap * sizeof(Tok));
         if (!nv) {
-            fprintf(stderr, "tatum: out of memory\n");
-            exit(2);
+            diag_oom();
         }
         tv->v = nv;
         tv->cap = ncap;
@@ -82,8 +81,7 @@ void tv_insert(TokVec *tv, size_t pos, TokVec *src) {
         }
         Tok *nv = (Tok *)realloc(tv->v, ncap * sizeof(Tok));
         if (!nv) {
-            fprintf(stderr, "tatum: out of memory\n");
-            exit(2);
+            diag_oom();
         }
         tv->v = nv;
         tv->cap = ncap;

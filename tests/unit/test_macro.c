@@ -25,6 +25,15 @@ static void run_tests(void) {
     CHECK(ms_find_icase(ms, "INSEN") != NULL);
     CHECK(ms_find_icase(ms, "InSeN") != NULL);
 
+    /* 超长名字：小写化走堆缓冲路径 */
+    char longname[200];
+    for (int i = 0; i < 199; i++) {
+        longname[i] = (char)('A' + (i % 26));
+    }
+    longname[199] = '\0';
+    ms_put(ms, macro_new(longname, MK_LAZY, true, 0));
+    CHECK(ms_find_icase(ms, longname) != NULL);
+
     /* 重定义返回 true（替换语义） */
     Macro *m2 = macro_new("foo", MK_NUM, false, 0);
     m2->value = 42;
