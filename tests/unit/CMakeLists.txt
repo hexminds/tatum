@@ -1,0 +1,5 @@
+foreach(t test_strutil test_lexer test_expr test_macro test_expand)
+    add_executable(${t} ${t}.c)
+    target_link_libraries(${t} PRIVATE tatum_core)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()

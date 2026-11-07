@@ -1,0 +1,44 @@
+#ifndef TATUM_PREPROC_H
+#define TATUM_PREPROC_H
+
+#include "lexer.h"
+#include "macro.h"
+#include "strutil.h"
+#include "tatum/tatum.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+
+#define PP_MAX_DEPTH   256 /* 宏展开递归上限 */
+#define PP_MAX_INCLUDE 64  /* %include 嵌套上限 */
+
+typedef struct {
+    MacroStore *macros;
+    const char *const *include_dirs;
+    int     n_include_dirs;
+    char    prefix;        /* 指令前缀，默认 '%' */
+    FILE   *out;
+    int     include_depth;
+    bool    line_changed;  /* 当前行是否被展开修改（内部状态） */
+    /* 正在展开的宏栈（防止自递归展开） */
+    const Macro **exp_stack;
+    size_t  n_exp, cap_exp;
+} PP;
+
+void pp_init(PP *pp, FILE *out);
+void pp_destroy(PP *pp);
+void pp_set_include_dirs(PP *pp, const char *const *dirs, int n);
+bool pp_define_cmdline(PP *pp, const char *def); /* "name" 或 "name=value" */
+bool pp_process_file(PP *pp, const char *path);
+
+/* 以下接口供单元测试与未来库化使用 */
+
+/* 对记号流原地展开；depth 传 0 */
+bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth);
+/* 若首记号为指令则处理并返回 true（未知指令报错并消费），否则返回 false */
+bool pp_directive(PP *pp, const char *file, TokVec *tv);
+/* 渲染记号流到字符串（不含换行） */
+void pp_render(const TokVec *tv, char prefix, SBuf *out);
+
+#endif /* TATUM_PREPROC_H */

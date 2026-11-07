@@ -1,0 +1,39 @@
+#ifndef TATUM_MACRO_H
+#define TATUM_MACRO_H
+
+#include "lexer.h"
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum {
+    MK_LAZY,   /* %define / %idefine：用时展开 */
+    MK_EAGER,  /* %xdefine / %ixdefine：定义时展开 */
+    MK_NUM     /* %assign 系列：定义时求值为 int64 */
+} MacroKind;
+
+typedef struct {
+    char    *name;       /* i 变体存小写形式 */
+    MacroKind kind;
+    bool     icase;
+    int      nparams;    /* 0 = 无参数 */
+    int      paren_decl; /* 定义时是否书写了参数列表() */
+    TokVec   body;       /* MK_NUM 时为空 */
+    int64_t  value;      /* 仅 MK_NUM */
+} Macro;
+
+typedef struct MacroStore MacroStore;
+
+MacroStore *ms_new(void);
+void        ms_free(MacroStore *ms);
+
+/* 定义/替换宏（取得 m 的所有权）。返回 true 表示替换了旧定义。 */
+bool ms_put(MacroStore *ms, Macro *m);
+const Macro *ms_find(const MacroStore *ms, const char *name);
+const Macro *ms_find_icase(const MacroStore *ms, const char *name);
+/* 删除（先精确匹配后不敏感匹配），未找到返回 false */
+bool ms_remove(MacroStore *ms, const char *name);
+
+Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams);
+void   macro_free(Macro *m);
+
+#endif /* TATUM_MACRO_H */
