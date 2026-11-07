@@ -145,6 +145,97 @@ void pp_render(const TokVec *tv, char prefix, SBuf *out) {
 }
 
 /* ================================================================
+ * 字符串工具（%defstr/%deftok/%strcat/%strlen/%substr/%str 共用）
+ * ================================================================ */
+
+/* 取出字符串字面量的内容（去掉两侧引号）。
+ * 单/双引号串按原文；反引号串处理反斜杠转义对：
+ * \\ ` \' \" \n \t \r，其余 \x 取 x。 */
+static char *string_decode(const Tok *t, size_t *len_out) {
+    SBuf b;
+    sbuf_init(&b);
+    const char *s = t->text;
+    size_t n = strlen(s);
+    size_t end = n >= 2 ? n - 1 : 1;
+    char quote = n >= 1 ? s[0] : '\'';
+    size_t i = 1;
+    while (i < end) {
+        if (quote == '`' && s[i] == '\\' && i + 1 < end) {
+            char e = s[i + 1];
+            switch (e) {
+            case 'n':
+                sbuf_putc(&b, '\n');
+                break;
+            case 't':
+                sbuf_putc(&b, '\t');
+                break;
+            case 'r':
+                sbuf_putc(&b, '\r');
+                break;
+            default:
+                sbuf_putc(&b, e);
+                break;
+            }
+            i += 2;
+            continue;
+        }
+        sbuf_putc(&b, s[i++]);
+    }
+    *len_out = b.len;
+    return sbuf_steal(&b);
+}
+
+/* 把字节序列编码为反引号字符串字面量（\ 与 ` 加反斜杠转义） */
+static char *string_encode(const char *data, size_t len) {
+    SBuf b;
+    sbuf_init(&b);
+    sbuf_putc(&b, '`');
+    for (size_t i = 0; i < len; i++) {
+        char c = data[i];
+        if (c == '\\' || c == '`') {
+            sbuf_putc(&b, '\\');
+        }
+        sbuf_putc(&b, c);
+    }
+    sbuf_putc(&b, '`');
+    return sbuf_steal(&b);
+}
+
+/* 把记号序列渲染为字符串内容：注释及其后内容丢弃，
+ * 记号间空白归一化为单个空格，首尾空白不保留。 */
+static void stringize_tokens(const TokVec *tv, char prefix, SBuf *out) {
+    bool first = true;
+    for (size_t i = 0; i < tv->n; i++) {
+        const Tok *t = &tv->v[i];
+        if (t->kind == TK_COMMENT) {
+            break;
+        }
+        if (!first && t->sp_before) {
+            sbuf_putc(out, ' ');
+        }
+        render_token(t, prefix, out);
+        first = false;
+    }
+}
+
+/* 定义展开为字符串常量的单行宏（无参、大小写敏感） */
+static void define_str_macro(PP *pp, const char *file, int line,
+                             const char *name, const char *data, size_t len) {
+    Macro *m = macro_new(name, MK_LAZY, false, 0);
+    Tok t;
+    t.kind = TK_STRING;
+    t.text = string_encode(data, len);
+    t.line = line;
+    t.col = 1;
+    t.sp_before = 0;
+    t.index = 0;
+    tv_push(&m->body, t);
+    if (ms_put(pp->macros, m)) {
+        diag_warn(file, line, "macro '%s' redefined", name);
+    }
+}
+
+/* ================================================================
  * 宏参数解析与代入
  * ================================================================ */
 
@@ -400,6 +491,76 @@ static bool handle_concat(PP *pp, const char *file, TokVec *tv,
     return true;
 }
 
+/* %str(tokens)：括号内记号先展开，再字符串化为字符串常量。
+ * 非紧邻 "(" 时按普通行内 %name 透传。 */
+static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
+                          int depth) {
+    size_t i = *pi;
+    if (i + 1 >= tv->n) {
+        (*pi)++;
+        return true;
+    }
+    const Tok *lp = &tv->v[i + 1];
+    if (lp->kind != TK_PUNCT || strcmp(lp->text, "(") != 0 || lp->sp_before) {
+        (*pi)++;
+        return true;
+    }
+
+    int d = 1;
+    size_t j = i + 2;
+    for (; j < tv->n; j++) {
+        const Tok *t = &tv->v[j];
+        if (t->kind != TK_PUNCT) {
+            continue;
+        }
+        if (strcmp(t->text, "(") == 0) {
+            d++;
+        } else if (strcmp(t->text, ")") == 0) {
+            d--;
+            if (d == 0) {
+                break;
+            }
+        }
+    }
+    if (j >= tv->n) {
+        diag_error(file, tv->v[i].line, "unterminated %%str argument list");
+        return false;
+    }
+
+    TokVec inner;
+    tv_init(&inner);
+    for (size_t k = i + 2; k < j; k++) {
+        tv_push(&inner, tok_clone(&tv->v[k]));
+    }
+    if (!pp_expand(pp, file, &inner, depth + 1)) {
+        tv_free(&inner);
+        return false;
+    }
+
+    SBuf content;
+    sbuf_init(&content);
+    stringize_tokens(&inner, pp->prefix, &content);
+    tv_free(&inner);
+
+    Tok st;
+    st.kind = TK_STRING;
+    st.text = string_encode(content.data ? content.data : "", content.len);
+    st.line = tv->v[i].line;
+    st.col = tv->v[i].col;
+    st.sp_before = tv->v[i].sp_before;
+    st.index = 0;
+    sbuf_free(&content);
+
+    TokVec repl;
+    tv_init(&repl);
+    tv_push(&repl, st);
+    tv_remove(tv, i, j + 1 - i);
+    tv_insert(tv, i, &repl);
+    pp->line_changed = true;
+    *pi = i;
+    return true;
+}
+
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     if (depth > PP_MAX_DEPTH) {
         diag_error(file, tv->n > 0 ? tv->v[0].line : 0,
@@ -428,6 +589,13 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
             continue;
         }
 
+        if (t->kind == TK_MREF && strcasecmp(t->text, "str") == 0) {
+            if (!expand_str_op(pp, file, tv, &i, depth)) {
+                return false;
+            }
+            continue;
+        }
+
         if (t->kind == TK_IDENT) {
             const Macro *m = ms_find(pp->macros, t->text);
             if (!m) {
@@ -448,6 +616,20 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     return true;
 }
 
+/* 生成 MK_NUM 宏的数值替换记号 */
+static void push_num_repl(TokVec *repl, const Tok *calltok, int64_t v) {
+    Tok t;
+    t.kind = TK_NUMBER;
+    char buf[24];
+    snprintf(buf, sizeof buf, "%lld", (long long)v);
+    t.text = str_dup(buf);
+    t.line = calltok->line;
+    t.col = calltok->col;
+    t.sp_before = calltok->sp_before;
+    t.index = 0;
+    tv_push(repl, t);
+}
+
 /* 展开 tv[pos] 处的宏调用。成功时 *next_i 为重扫描位置。 */
 static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                             const Macro *m, int depth, size_t *next_i) {
@@ -456,23 +638,17 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     TokVec repl;
     tv_init(&repl);
 
-    if (m->nparams == 0) {
+    /* 函数式形态：有参宏，或定义时写了空参数列表的 %define NAME() */
+    bool fn_form = m->nparams > 0 || m->paren_decl;
+
+    if (!fn_form) {
         if (m->kind == MK_NUM) {
-            Tok t;
-            t.kind = TK_NUMBER;
-            char buf[24];
-            snprintf(buf, sizeof buf, "%lld", (long long)m->value);
-            t.text = str_dup(buf);
-            t.line = calltok->line;
-            t.col = calltok->col;
-            t.sp_before = calltok->sp_before;
-            t.index = 0;
-            tv_push(&repl, t);
+            push_num_repl(&repl, calltok, m->value);
         } else {
             tv_clone(&repl, &m->body);
         }
     } else {
-        /* 有参宏：要求紧邻无空格的 "("，否则按字面量保留 */
+        /* 要求紧邻无空格的 "("，否则按字面量保留 */
         if (pos + 1 >= tv->n || tv->v[pos + 1].kind != TK_PUNCT ||
             strcmp(tv->v[pos + 1].text, "(") != 0 ||
             tv->v[pos + 1].sp_before) {
@@ -490,15 +666,20 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
             args_free(&args);
             return false;
         }
-        /* m4 式实参预展开（此时本宏尚未压栈，允许实参递归调用本宏） */
-        for (size_t k = 0; k < args.n; k++) {
-            if (!pp_expand(pp, file, &args.v[k], depth + 1)) {
-                args_free(&args);
-                return false;
+        if (m->kind == MK_NUM) {
+            push_num_repl(&repl, calltok, m->value);
+            args_free(&args);
+        } else {
+            /* m4 式实参预展开（此时本宏尚未压栈，允许实参递归调用本宏） */
+            for (size_t k = 0; k < args.n; k++) {
+                if (!pp_expand(pp, file, &args.v[k], depth + 1)) {
+                    args_free(&args);
+                    return false;
+                }
             }
+            substitute_args(m, &args, calltok, &repl);
+            args_free(&args);
         }
-        substitute_args(m, &args, calltok, &repl);
-        args_free(&args);
     }
 
     /* 行首空白/列号继承 */
@@ -532,7 +713,8 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                 tm = ms_find_icase(pp->macros, tail->text);
             }
             const Tok *lp = &tv->v[pos + repl_n];
-            if (tm && tm->kind != MK_MULTI && tm->nparams > 0 &&
+            if (tm && tm->kind != MK_MULTI &&
+                (tm->nparams > 0 || tm->paren_decl) &&
                 !exp_in_progress(pp, tm) &&
                 lp->kind == TK_PUNCT && strcmp(lp->text, "(") == 0 &&
                 !lp->sp_before) {
@@ -1310,6 +1492,13 @@ static void handle_repl(PP *pp, const char *file, TokVec *tv) {
     pp->ctx[pp->n_ctx - 1] = nname;
 }
 
+/* 字符串宏指令（实现位于宏执行引擎一节，因依赖实参切分工具） */
+static void handle_defstr(PP *pp, const char *file, TokVec *tv);
+static void handle_deftok(PP *pp, const char *file, TokVec *tv);
+static void handle_strcat(PP *pp, const char *file, TokVec *tv);
+static void handle_strlen(PP *pp, const char *file, TokVec *tv);
+static void handle_substr(PP *pp, const char *file, TokVec *tv);
+
 /* 若首记号为指令则处理并返回 true（未知指令报错并消费），否则返回 false */
 bool pp_directive(PP *pp, const char *file, TokVec *tv) {
     Tok *d = &tv->v[0];
@@ -1352,6 +1541,16 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
         handle_pop(pp, file, tv);
     } else if (strcasecmp(name, "repl") == 0) {
         handle_repl(pp, file, tv);
+    } else if (strcasecmp(name, "defstr") == 0) {
+        handle_defstr(pp, file, tv);
+    } else if (strcasecmp(name, "deftok") == 0) {
+        handle_deftok(pp, file, tv);
+    } else if (strcasecmp(name, "strcat") == 0) {
+        handle_strcat(pp, file, tv);
+    } else if (strcasecmp(name, "strlen") == 0) {
+        handle_strlen(pp, file, tv);
+    } else if (strcasecmp(name, "substr") == 0) {
+        handle_substr(pp, file, tv);
     } else if (strcasecmp(name, "endmacro") == 0) {
         diag_error(file, d->line, "%%endmacro without matching %%macro");
     } else if (strcasecmp(name, "endrep") == 0) {
@@ -1586,6 +1785,262 @@ static void split_args(const TokVec *tv, size_t begin, size_t end,
         tv_push(&cur, tok_clone(t));
     }
     arglist_push(out, &cur, &cap);
+}
+
+/* ---------------- 字符串宏指令 ---------------- */
+
+/* 取指令的宏名参数；失败时报错并返回 false */
+static bool str_cmd_name(const char *dname, TokVec *tv, const char *file,
+                         const char **name, int *line) {
+    *line = tv->v[0].line;
+    if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
+        diag_error(file, *line, "%%%s requires a macro name", dname);
+        return false;
+    }
+    *name = tv->v[1].text;
+    return true;
+}
+
+/* 展开 [begin,end) 后要求恰好一个字符串常量，并解码其内容 */
+static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
+                            size_t end, const char *dname, char **data,
+                            size_t *len) {
+    TokVec sub;
+    tv_slice(tv, begin, end, &sub);
+    bool ok = pp_expand(pp, file, &sub, 0);
+    if (ok && (sub.n != 1 || sub.v[0].kind != TK_STRING)) {
+        diag_error(file, tv->v[0].line, "%%%s expects a string constant",
+                   dname);
+        ok = false;
+    }
+    if (ok) {
+        *data = string_decode(&sub.v[0], len);
+    }
+    tv_free(&sub);
+    return ok;
+}
+
+/* %defstr NAME tokens...：定义展开为字符串常量的宏 */
+static void handle_defstr(PP *pp, const char *file, TokVec *tv) {
+    const char *name = NULL;
+    int line = 0;
+    if (!str_cmd_name("defstr", tv, file, &name, &line)) {
+        return;
+    }
+    size_t end = arg_end(tv);
+    TokVec sub;
+    tv_slice(tv, 2, end, &sub);
+    for (size_t i = 0; i < sub.n; i++) {
+        if (sub.v[i].kind == TK_MREF &&
+            strcasecmp(sub.v[i].text, "dnl") == 0) {
+            tv_remove(&sub, i, sub.n - i);
+            break;
+        }
+    }
+    if (!pp_expand(pp, file, &sub, 0)) {
+        tv_free(&sub);
+        return;
+    }
+    SBuf content;
+    sbuf_init(&content);
+    stringize_tokens(&sub, pp->prefix, &content);
+    tv_free(&sub);
+    define_str_macro(pp, file, line, name,
+                     content.data ? content.data : "", content.len);
+    sbuf_free(&content);
+}
+
+/* %deftok NAME string：定义展开为记号序列的宏 */
+static void handle_deftok(PP *pp, const char *file, TokVec *tv) {
+    const char *name = NULL;
+    int line = 0;
+    if (!str_cmd_name("deftok", tv, file, &name, &line)) {
+        return;
+    }
+    size_t end = arg_end(tv);
+    char *data = NULL;
+    size_t len = 0;
+    if (!str_arg_content(pp, file, tv, 2, end, "deftok", &data, &len)) {
+        return;
+    }
+    TokVec body;
+    if (!lex_line(file, line, data, pp->prefix, &body)) {
+        tv_free(&body);
+        free(data);
+        return;
+    }
+    free(data);
+    for (size_t i = 0; i < body.n; i++) {
+        if (body.v[i].kind == TK_COMMENT ||
+            (body.v[i].kind == TK_MREF &&
+             strcasecmp(body.v[i].text, "dnl") == 0)) {
+            tv_remove(&body, i, body.n - i);
+            break;
+        }
+    }
+    Macro *m = macro_new(name, MK_LAZY, false, 0);
+    tv_free(&m->body);
+    m->body = body;
+    if (ms_put(pp->macros, m)) {
+        diag_warn(file, line, "macro '%s' redefined", name);
+    }
+}
+
+/* %strcat NAME str1, str2, ...：连接字符串常量 */
+static void handle_strcat(PP *pp, const char *file, TokVec *tv) {
+    const char *name = NULL;
+    int line = 0;
+    if (!str_cmd_name("strcat", tv, file, &name, &line)) {
+        return;
+    }
+    size_t end = arg_end(tv);
+    ArgList args;
+    split_args(tv, 2, end, &args);
+    if (args.n == 0) {
+        diag_error(file, line,
+                   "%%strcat expects at least one string constant");
+        args_free(&args);
+        return;
+    }
+
+    SBuf cat;
+    sbuf_init(&cat);
+    bool ok = true;
+    for (size_t k = 0; k < args.n && ok; k++) {
+        if (!pp_expand(pp, file, &args.v[k], 0)) {
+            ok = false;
+            break;
+        }
+        if (args.v[k].n != 1 || args.v[k].v[0].kind != TK_STRING) {
+            diag_error(file, line,
+                       "%%strcat argument %lu is not a string constant",
+                       (unsigned long)(k + 1));
+            ok = false;
+            break;
+        }
+        size_t len = 0;
+        char *d = string_decode(&args.v[k].v[0], &len);
+        sbuf_putn(&cat, d, len);
+        free(d);
+    }
+    if (ok) {
+        define_str_macro(pp, file, line, name,
+                         cat.data ? cat.data : "", cat.len);
+    }
+    sbuf_free(&cat);
+    args_free(&args);
+}
+
+/* %strlen NAME string：定义展开为字符串字节长度的宏 */
+static void handle_strlen(PP *pp, const char *file, TokVec *tv) {
+    const char *name = NULL;
+    int line = 0;
+    if (!str_cmd_name("strlen", tv, file, &name, &line)) {
+        return;
+    }
+    size_t end = arg_end(tv);
+    char *data = NULL;
+    size_t len = 0;
+    if (!str_arg_content(pp, file, tv, 2, end, "strlen", &data, &len)) {
+        return;
+    }
+    free(data);
+    Macro *m = macro_new(name, MK_NUM, false, 0);
+    m->value = (int64_t)len;
+    if (ms_put(pp->macros, m)) {
+        diag_warn(file, line, "macro '%s' redefined", name);
+    }
+}
+
+/* %substr NAME string start[, length]：1 起始，负数从末尾计数 */
+static void handle_substr(PP *pp, const char *file, TokVec *tv) {
+    const char *name = NULL;
+    int line = 0;
+    if (!str_cmd_name("substr", tv, file, &name, &line)) {
+        return;
+    }
+    size_t end = arg_end(tv);
+    ArgList args;
+    split_args(tv, 2, end, &args);
+    if (args.n < 2 || args.n > 3) {
+        diag_error(file, line,
+                   "%%substr expects a string, a start index and an "
+                   "optional length");
+        args_free(&args);
+        return;
+    }
+
+    bool has_count = args.n == 3;
+    char *data = NULL;
+    size_t len = 0;
+    int64_t start = 0;
+    int64_t count = 0;
+    bool ok = pp_expand(pp, file, &args.v[0], 0);
+    if (ok && (args.v[0].n != 1 || args.v[0].v[0].kind != TK_STRING)) {
+        diag_error(file, line, "%%substr expects a string constant");
+        ok = false;
+    }
+    if (ok) {
+        data = string_decode(&args.v[0].v[0], &len);
+        bool e = pp_expand(pp, file, &args.v[1], 0);
+        if (e && args.v[1].n == 0) {
+            diag_error(file, line, "%%substr expects a start expression");
+            e = false;
+        }
+        if (e) {
+            e = expr_eval(&args.v[1], 0, args.v[1].n, &start, file);
+        }
+        ok = e;
+    }
+    if (ok && has_count) {
+        bool e = pp_expand(pp, file, &args.v[2], 0);
+        if (e && args.v[2].n == 0) {
+            diag_error(file, line, "%%substr expects a length expression");
+            e = false;
+        }
+        if (e) {
+            e = expr_eval(&args.v[2], 0, args.v[2].n, &count, file);
+        }
+        ok = e;
+    }
+
+    if (ok) {
+        int64_t idx;
+        if (start > 0) {
+            idx = start - 1;
+        } else if (start < 0) {
+            idx = (int64_t)len + start;
+        } else {
+            diag_error(file, line,
+                       "%%substr start index must not be 0 (indices start "
+                       "at 1)");
+            ok = false;
+            idx = 0;
+        }
+        if (ok && (idx < 0 || idx >= (int64_t)len)) {
+            diag_error(file, line, "%%substr start index out of range");
+            ok = false;
+        }
+        if (ok) {
+            int64_t maxlen = (int64_t)len - idx;
+            if (has_count) {
+                if (count < 0) {
+                    diag_error(file, line, "negative length in %%substr");
+                    ok = false;
+                } else if (count > maxlen) {
+                    count = maxlen;
+                }
+            } else {
+                count = maxlen;
+            }
+            if (ok) {
+                define_str_macro(pp, file, line, name, data + idx,
+                                 (size_t)count);
+            }
+        }
+    }
+    free(data);
+    args_free(&args);
 }
 
 /* 宏体行代入：%0/%1..%N → 实参，%%name → 唯一的局部标签。

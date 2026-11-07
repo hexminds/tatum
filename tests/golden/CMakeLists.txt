@@ -28,6 +28,13 @@ set(GOLDEN_CASES
     ctx_stack
     macro_imacro
     macro_range
+    str_defstr
+    str_deftok
+    str_strcat
+    str_strlen
+    str_substr
+    str_str
+    define_paren_zero
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -97,6 +104,13 @@ set(GOLDEN_FAIL_CASES
     "fail_macro_range:invalid parameter range"
     "fail_macro_defaults:too many default values"
     "fail_macro_min_args:expects between 2 and 3 argument"
+    "fail_defstr_name:requires a macro name"
+    "fail_str_argtype:expects a string constant"
+    "fail_strcat_type:is not a string constant"
+    "fail_substr_index:must not be 0"
+    "fail_substr_range:out of range"
+    "fail_substr_length:negative length"
+    "fail_paren_zero_args:expects 0 argument"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})

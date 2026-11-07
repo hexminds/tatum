@@ -1,4 +1,4 @@
-# tatum 架构说明（M4）
+# tatum 架构说明（M5）
 
 ## 1. 模块划分
 
@@ -78,23 +78,27 @@ pp_expand(tv, depth):
   for i in [0, n):
     TK_CONCAT   → handle_concat：合并左右记号文本 → 重新词法 →
                   递归展开 → 替换 [i-1, i+2)，从 i-1 重扫
+    TK_MREF("str") → expand_str_op：%str(...) 展开并字符串化
     TK_IDENT    → 查宏（精确 → 不敏感）；未命中或"进行中"则跳过
                   命中 → expand_macro_at
 ```
 
 `expand_macro_at`：
 
-1. **无参宏**：替换体 = 宏体克隆（`MK_NUM` 为十进制数值记号）。
-2. **有参宏**：要求紧邻无空格 `(`（否则按字面量保留，不报错）。
+1. **无参宏**（`nparams == 0` 且非 `paren_decl`）：替换体 = 宏体克隆
+   （`MK_NUM` 为十进制数值记号）。
+2. **函数式宏**（`nparams > 0` 或 `paren_decl`，后者的零参形态即
+   `%define NAME()`）：要求紧邻无空格 `(`（否则按字面量保留，不报错）。
    `parse_args` 按顶层逗号切分（花括号分组并剥离）；
    实参与形参个数必须一致；**实参先各自递归展开**（m4 式预展开，
    此时本宏未压栈，实参可递归调用本宏）；再代入 `TK_PARAM`
    （`%0` → 计数，`%k` → 第 k 个实参克隆，首记号继承空白/列号）。
+   `MK_NUM` 不克隆宏体，直接生成数值记号。
 3. 替换体先与本宏压栈后递归 `pp_expand`（**防自递归**：
    `%define foo foo` 展开为字面量 `foo` 并终止），再替换原调用
    区间。
 4. 扫描位置：默认跳过已完全展开的替换区间；**特例**——替换体
-   尾记号是有参宏且原文紧随其后有无空格 `(` 时，从替换起点重扫
+   尾记号是函数式宏且原文紧随其后有无空格 `(` 时，从替换起点重扫
    （覆盖 `%define f g` 后 `f(1)` 的别名调用场景）。
 
 深度上限 `PP_MAX_DEPTH = 256`。
@@ -102,7 +106,8 @@ pp_expand(tv, depth):
 ### 3.1 定义时处理（handle_define）
 
 - 名字必须是 `TK_IDENT`；紧邻无空格 `(` 才解析参数列表（名字仅
-  计数校验）。
+  计数校验），并置 `paren_decl=true`。`%define NAME()` 因此是
+  **零参函数式宏**：调用必须写 `NAME()`，裸 `NAME` 不展开。
 - 宏体克隆时：丢弃注释与 `%dnl` 之后内容；`%N` 转 `TK_PARAM`
   并在**定义时**校验 N ≤ 形参数。
 - `MK_LAZY`（%define）：存原文；`MK_EAGER`（%xdefine）：定义时
@@ -188,6 +193,27 @@ pp_expand(tv, depth):
 - 上下文名大小写敏感，栈在文件、`%include` 与宏调用之间共享；文件
   结束时允许残留上下文，不报错。
 
+### 3.7 字符串指令
+
+- 共用工具（`preproc.c` 顶部）：`string_decode` 取字符串常量内容
+  （反引号串解释转义对，单/双引号串取原文）；`string_encode` 把
+  字节序列写成反引号字面量（`\` 与 `` ` `` 加反斜杠）； 
+  `stringize_tokens` 按渲染规则把记号序列拼为文本（注释截断、
+  空白归一化）。
+- `%defstr NAME tokens...`：把 [2, arg_end) 切片，按 `%define` 规则
+  截断 `%dnl`，`pp_expand` 后字符串化，定义 `MK_LAZY` 单字符串宏。
+- `%deftok NAME string`：展开并解码字符串，用 `lex_line` 重新切分
+  为记号作为宏体（丢弃注释与 `%dnl` 之后内容），按 `MK_LAZY` 存储。
+- `%strcat`：`split_args` 切分实参，逐个展开并要求单字符串常量，
+  解码后拼接，定义为字符串宏。
+- `%strlen`：展开并解码单字符串，`MK_NUM` 存字节数。
+- `%substr`：实参为“字符串, 起始[, 长度]”；起始 1 起始、负数从
+  末尾计，长度非负并截断到末尾，结果定义为字符串宏。
+- `%str(...)`：在 `pp_expand` 的扫描循环中作为 `TK_MREF("str")` 处理
+  （`expand_str_op`）。要求紧邻 `(`，括号内记号递归 `pp_expand` 后
+  字符串化，替换整个 `%str(...)` 区间并置 `line_changed`；括号
+  不配对时报 `unterminated %str argument list`。
+
 ## 4. 表达式求值（expr）
 
 - 递归下降：`?: → || → && → | → ^ → & → ==/!= → 比较 → 移位 →
@@ -215,7 +241,7 @@ pp_expand(tv, depth):
 
 - `tests/unit`：5 个可执行文件（strutil/lexer/expr/macro/expand），
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。
-- `tests/golden`：端到端用例（30 正常 + 24 错误，共 54），cmake 脚本
+- `tests/golden`：端到端用例（37 正常 + 31 错误，共 68），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
   用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。
