@@ -86,6 +86,28 @@ add_test(NAME golden_pathsearch
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# %ifenv/%ifnenv/%elifenv：运行前设置环境变量 TATUM_TEST_ENV
+add_test(NAME golden_cond_env
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cond_env.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/cond_env.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cond_env.out
+        -DENV_NAME=TATUM_TEST_ENV
+        -DENV_VALUE=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 空环境变量按“不存在”处理；%elifnenv 命中
+add_test(NAME golden_cond_env_empty
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cond_env_empty.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/cond_env_empty.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cond_env_empty.out
+        -DENV_NAME=TATUM_TEST_EMPTY_ENV
+        -DENV_VALUE=
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # %depend + -M：依赖规则输出到 stdout（相对路径；以 GOLDEN_DIR 为工作目录）
 add_test(NAME golden_depend
     COMMAND ${CMAKE_COMMAND}
@@ -266,6 +288,7 @@ set(GOLDEN_FAIL_CASES
     "fail_rotate_no_macro:outside of a macro"
     "fail_local_outside:outside of a macro"
     "fail_local_dup:already declared"
+    "fail_ifenv_args:environment variable name"
     "fail_exitrep:outside of a %rep"
     "fail_rep_unterminated:unterminated %rep"
     "fail_macro_param_range:out of range"

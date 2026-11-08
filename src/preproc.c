@@ -1160,7 +1160,9 @@ typedef enum {
     CA_TOKEN,  /* 单个记号 */
     CA_EMPTY,  /* 空参数 */
     CA_CTX,    /* 当前上下文名相同 */
-    CA_NCTX    /* 当前上下文名不同（或无上下文） */
+    CA_NCTX,   /* 当前上下文名不同（或无上下文） */
+    CA_ENV,    /* 环境变量存在且非空 */
+    CA_NENV    /* 环境变量不存在或为空 */
 } CondArg;
 
 static const struct {
@@ -1179,6 +1181,8 @@ static const struct {
     { "ifempty",   CD_IF,    CA_EMPTY },
     { "ifctx",     CD_IF,    CA_CTX   },
     { "ifnctx",    CD_IF,    CA_NCTX  },
+    { "ifenv",     CD_IF,    CA_ENV   },
+    { "ifnenv",    CD_IF,    CA_NENV  },
     { "elif",      CD_ELIF,  CA_EXPR  },
     { "elifdef",   CD_ELIF,  CA_DEF   },
     { "elifndef",  CD_ELIF,  CA_NDEF  },
@@ -1190,6 +1194,8 @@ static const struct {
     { "elifempty", CD_ELIF,  CA_EMPTY },
     { "elifctx",   CD_ELIF,  CA_CTX   },
     { "elifnctx",  CD_ELIF,  CA_NCTX  },
+    { "elifenv",   CD_ELIF,  CA_ENV   },
+    { "elifnenv",  CD_ELIF,  CA_NENV  },
     { "else",      CD_ELSE,  CA_EXPR  },
     { "endif",     CD_ENDIF, CA_EXPR  }
 };
@@ -1341,6 +1347,23 @@ static bool cond_ctx(PP *pp, const char *file, TokVec *tv,
     return want_same ? same : !same;
 }
 
+/* %ifenv / %ifnenv：判断环境变量存在且非空。名字必须是单个标识符，
+ * 不做宏展开；存在性由平台 getenv 决定。 */
+static bool cond_env(const char *file, TokVec *tv, const char *dir,
+                     bool want_set) {
+    size_t end = arg_end(tv);
+    if (end != 2 ||
+        (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
+        diag_error(file, tv->v[0].line,
+                   "%%%s expects exactly one environment variable name",
+                   dir);
+        return false;
+    }
+    const char *val = getenv(tv->v[1].text);
+    bool set = val != NULL && val[0] != '\0';
+    return want_set ? set : !set;
+}
+
 static void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst) {
     tv_init(dst);
     for (size_t i = begin; i < end; i++) {
@@ -1455,6 +1478,10 @@ static bool cond_eval(PP *pp, const char *file, TokVec *tv,
         return cond_ctx(pp, file, tv, dir, true);
     case CA_NCTX:
         return cond_ctx(pp, file, tv, dir, false);
+    case CA_ENV:
+        return cond_env(file, tv, dir, true);
+    case CA_NENV:
+        return cond_env(file, tv, dir, false);
     default:
         return cond_kind(pp, file, tv, arg);
     }

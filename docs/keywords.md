@@ -555,18 +555,22 @@ show            ; → db show, Show
 | `%ifempty <arg>` | 展开后为空 |
 | `%ifctx <name>` | 上下文栈顶名字相同 |
 | `%ifnctx <name>` | 上下文栈顶名字不同或无上下文 |
+| `%ifenv <name>` | 环境变量存在且值非空 |
+| `%ifnenv <name>` | 环境变量不存在或值为空 |
 
 - `%elif` 与对应 `%if` 形式一一对应（`%elif`、`%elifdef`、
   `%elifndef`、`%elifidn`、`%elifidni`、`%elifnum`、`%elifstr`、
-  `%eliftoken`、`%elifempty`、`%elifctx`、`%elifnctx`），用于串联
-  分支；`%else` 与 `%endif` 结束条件块。
+  `%eliftoken`、`%elifempty`、`%elifctx`、`%elifnctx`、`%elifenv`、
+  `%elifnenv`），用于串联分支；`%else` 与 `%endif` 结束条件块。
 - 分支按书写顺序求值，第一个为真的分支活动，其余跳过。`%elif`/
   `%else` 只在之前分支均未命中且外层活动时才参与求值。
 - `%if` 表达式先对整行做宏展开，再按第 2 节规则以 int64 求值；
   展开后残留的标识符报错。
 - `%ifdef`/`%ifndef` 的参数是宏名，不做展开；`%idefine` 等不敏感宏
   按不敏感方式匹配。`%ifctx`/`%ifnctx` 的参数是上下文名，不做展开，
-  且大小写敏感。其余条件的参数都会先宏展开。
+  且大小写敏感。`%ifenv`/`%ifnenv` 的参数是环境变量名，不做展开；
+  变量的存在性与大小写规则由平台 `getenv` 决定（Windows 不区分
+  大小写，POSIX 区分）。其余条件的参数都会先宏展开。
 - `%ifidn`/`%ifidni` 的两个参数以顶层逗号分隔（括号、方括号、花括号
   内的逗号不切分），比较展开后的记号种类与文本，空白不参与比较。
 - 假分支内的内容**不解析、不展开、不报错**，仅识别条件指令以跟踪
@@ -577,8 +581,9 @@ show            ; → db show, Show
   该错误定位到开启条件块的行。
 - 无匹配 `%if` 的 `%endif`/`%else`/`%elif` 报错；`%else` 之后再出现
   `%elif` 或 `%else` 也报错。
-- `%ifdef`/`%ifndef`/`%ifctx`/`%ifnctx` 的参数不合法时只报告该参数
-  错误，不再压入条件帧，避免在行源末尾产生未闭合的级联错误。
+- `%ifdef`/`%ifndef`/`%ifctx`/`%ifnctx`/`%ifenv`/`%ifnenv` 的参数不合法时
+  只报告该参数错误，不再压入条件帧，避免在行源末尾产生未闭合的
+  级联错误。
 - 条件指令所在行不产生输出；被跳过的行不产生输出（包括其中的空行）。
 
 ### 6.1 用户诊断
