@@ -228,7 +228,7 @@ function(case_type name out_var)
 endfunction()
 
 # 单个用例的独立详情页正文（点击用例后在新标签页打开）
-function(case_page_body out_var name status tsec detail stdout)
+function(case_page_body out_var name status tsec detail stdout ctest_cmd run_cmd)
     html_escape("${name}" name_html)
     seconds_to_ms("${tsec}" ms)
     format_ms("${ms}" time_html)
@@ -247,6 +247,36 @@ function(case_page_body out_var name status tsec detail stdout)
         set(status_text "失败")
     endif()
 
+    # 测试命令面板：ctest 重跑命令 + 实际执行的命令
+    set(cmd_rows "")
+    if(NOT ctest_cmd STREQUAL "")
+        html_escape("${ctest_cmd}" cmd_html)
+        string(APPEND cmd_rows
+            "      <div class=\"fname\">重新运行本用例（ctest）</div>\n"
+            "      <div class=\"cmdrow\">\n"
+            "        <pre class=\"code cmd\" id=\"cmd-ctest\">${cmd_html}</pre>\n"
+            "        <div class=\"cmdbtns\">\n"
+            "          <button type=\"button\" class=\"cmdbtn\" data-cmd=\"cmd-ctest\">复制命令</button>\n"
+            "        </div>\n"
+            "      </div>\n")
+    endif()
+    if(NOT run_cmd STREQUAL "")
+        html_escape("${run_cmd}" cmd_html)
+        string(APPEND cmd_rows
+            "      <div class=\"fname\">实际执行的命令</div>\n"
+            "      <div class=\"cmdrow\">\n"
+            "        <pre class=\"code cmd\" id=\"cmd-run\">${cmd_html}</pre>\n"
+            "        <div class=\"cmdbtns\">\n"
+            "          <button type=\"button\" class=\"cmdbtn\" data-cmd=\"cmd-run\">复制命令</button>\n"
+            "        </div>\n"
+            "      </div>\n")
+    endif()
+    set(cmd_panel "")
+    if(NOT cmd_rows STREQUAL "")
+        set(cmd_panel
+            "  <section class=\"panel\">\n    <h2>测试命令</h2>\n    <div class=\"detail-body\">\n${cmd_rows}    </div>\n  </section>\n")
+    endif()
+
     set(fail_panel "")
     if(NOT status STREQUAL "pass")
         if(detail STREQUAL "")
@@ -261,7 +291,7 @@ function(case_page_body out_var name status tsec detail stdout)
   <p class=\"meta\">类型：${type_html} · 耗时：${time_html} · <a class=\"back\" href=\"../index.html\">返回测试报告</a></p>
 </header>
 <main class=\"wrap\">
-  <section class=\"panel\">
+${cmd_panel}  <section class=\"panel\">
     <h2>输入文件</h2>
     <div class=\"detail-body\">
 ${input_html}    </div>
@@ -308,6 +338,184 @@ function(build_row out_var name status tsec detail)
     set(${out_var}
         "<tbody class=\"case-group\" data-type=\"${type_html}\" data-status=\"${status}\" data-ms=\"${ms}\">\n${row}</tbody>\n"
         PARENT_SCOPE)
+endfunction()
+
+# ---------------- 每个用例的命令行 ----------------
+
+# 经 ctest --show-only=json-v1 取得每个测试展开生成器表达式后的完整
+# 命令行，供详情页展示「重新运行」与「实际执行的命令」。获取失败时
+# 仅不展示命令面板，不影响报告其余部分。
+set(show_args --test-dir "${BUILD_DIR}")
+if(NOT CONFIG STREQUAL "")
+    list(APPEND show_args -C "${CONFIG}")
+endif()
+execute_process(
+    COMMAND "${CTEST}" ${show_args} --show-only=json-v1
+    RESULT_VARIABLE show_rc
+    OUTPUT_VARIABLE show_json
+    ERROR_QUIET)
+
+set(have_commands 0)
+if(show_rc EQUAL 0 AND NOT show_json STREQUAL "")
+    string(JSON test_count ERROR_VARIABLE json_err LENGTH "${show_json}" tests)
+    if(NOT json_err AND test_count GREATER 0)
+        set(have_commands 1)
+    endif()
+endif()
+
+if(have_commands)
+    math(EXPR last_test "${test_count} - 1")
+    foreach(ti RANGE 0 ${last_test})
+        string(JSON show_name GET "${show_json}" tests ${ti} name)
+        string(JSON show_cmd_len LENGTH "${show_json}" tests ${ti} command)
+        set("cmdc_${show_name}" "${show_cmd_len}")
+        if(show_cmd_len GREATER 0)
+            math(EXPR last_arg "${show_cmd_len} - 1")
+            foreach(ai RANGE 0 ${last_arg})
+                string(JSON show_arg GET "${show_json}" tests ${ti} command ${ai})
+                set("cmd_${show_name}_${ai}" "${show_arg}")
+            endforeach()
+        endif()
+    endforeach()
+endif()
+
+# 命令行参数加引号：为空或含空白、引号、shell 特殊字符时加双引号
+function(shell_quote arg out_var)
+    if(arg STREQUAL "" OR arg MATCHES "[ \"&|<>^]")
+        string(REPLACE "\"" "\\\"" s "${arg}")
+        set(${out_var} "\"${s}\"" PARENT_SCOPE)
+    else()
+        set(${out_var} "${arg}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# 把 ctest 命令数组拼成单行命令字符串
+function(join_command name out_var)
+    set(line "")
+    set(n "${cmdc_${name}}")
+    if(n GREATER 0)
+        math(EXPR last "${n} - 1")
+        foreach(i RANGE 0 ${last})
+            shell_quote("${cmd_${name}_${i}}" q)
+            string(APPEND line " ${q}")
+        endforeach()
+        string(STRIP "${line}" line)
+    endif()
+    set(${out_var} "${line}" PARENT_SCOPE)
+endfunction()
+
+# 重跑单个用例的 ctest 命令
+function(ctest_command name out_var)
+    shell_quote("${CTEST}" q)
+    set(line "${q} --test-dir")
+    shell_quote("${BUILD_DIR}" q)
+    string(APPEND line " ${q}")
+    if(NOT CONFIG STREQUAL "")
+        string(APPEND line " -C ${CONFIG}")
+    endif()
+    string(APPEND line " -R \"^${name}$\" --output-on-failure")
+    set(${out_var} "${line}" PARENT_SCOPE)
+endfunction()
+
+# 从 ctest 命令数组推导详情页展示的「实际执行的命令」
+function(run_command name out_var)
+    if(NOT DEFINED cmdc_${name})
+        set(${out_var} "" PARENT_SCOPE)
+        return()
+    endif()
+    set(n "${cmdc_${name}}")
+    math(EXPR last "${n} - 1")
+
+    # 驱动脚本（run_case/run_fail/run_deps）经 -P 给出
+    set(script "")
+    foreach(i RANGE 0 ${last})
+        if("${cmd_${name}_${i}}" STREQUAL "-P")
+            math(EXPR j "${i} + 1")
+            if(j LESS n)
+                get_filename_component(script "${cmd_${name}_${j}}" NAME)
+            endif()
+        endif()
+    endforeach()
+
+    if(script STREQUAL "")
+        # 直接运行可执行文件（单元/宏测试、直接调 tatum 的 CLI 用例）
+        join_command("${name}" line)
+        set(${out_var} "${line}" PARENT_SCOPE)
+        return()
+    endif()
+
+    # 收集 -DKEY=VALUE 形式的驱动参数
+    foreach(i RANGE 0 ${last})
+        if("${cmd_${name}_${i}}" MATCHES "^-D([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+            set("drv_${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+        endif()
+    endforeach()
+
+    # 环境变量与工作目录前缀（仅部分 golden 用例使用）
+    set(prefix "")
+    if(DEFINED drv_ENV_NAME AND NOT "${drv_ENV_NAME}" STREQUAL "")
+        if(WIN32)
+            set(prefix "set \"${drv_ENV_NAME}=${drv_ENV_VALUE}\" && ")
+        else()
+            set(prefix "${drv_ENV_NAME}=${drv_ENV_VALUE} ")
+        endif()
+    endif()
+    if(DEFINED drv_WORKING_DIR AND NOT "${drv_WORKING_DIR}" STREQUAL "")
+        if(WIN32)
+            string(APPEND prefix "cd /d \"${drv_WORKING_DIR}\" && ")
+        else()
+            string(APPEND prefix "cd \"${drv_WORKING_DIR}\" && ")
+        endif()
+    endif()
+
+    set(line "")
+    if(script STREQUAL "run_case.cmake" OR script STREQUAL "run_fail.cmake")
+        set(case "${drv_CASE}")
+        if(DEFINED drv_COPY_CASE AND NOT "${drv_COPY_CASE}" STREQUAL "")
+            set(case "${drv_COPY_CASE}")
+        endif()
+        shell_quote("${drv_EXE}" line)
+        foreach(a IN LISTS drv_ARGS)
+            shell_quote("${a}" q)
+            string(APPEND line " ${q}")
+        endforeach()
+        if(script STREQUAL "run_case.cmake")
+            string(APPEND line " -o")
+            shell_quote("${drv_OUT}" q)
+            string(APPEND line " ${q}")
+        endif()
+        if(DEFINED drv_USE_STDIN AND NOT "${drv_USE_STDIN}" STREQUAL "")
+            string(APPEND line " -")
+            shell_quote("${case}" q)
+            string(APPEND line " < ${q}")
+        else()
+            shell_quote("${case}" q)
+            string(APPEND line " ${q}")
+        endif()
+        if(script STREQUAL "run_case.cmake")
+            foreach(a IN LISTS drv_ARGS_POST)
+                shell_quote("${a}" q)
+                string(APPEND line " ${q}")
+            endforeach()
+        endif()
+    elseif(script STREQUAL "run_deps.cmake")
+        shell_quote("${drv_EXE}" line)
+        string(APPEND line " -M")
+        foreach(a IN LISTS drv_ARGS)
+            shell_quote("${a}" q)
+            string(APPEND line " ${q}")
+        endforeach()
+        if(DEFINED drv_DEPS_OUT AND NOT "${drv_DEPS_OUT}" STREQUAL "")
+            string(APPEND line " -o")
+            shell_quote("${drv_DEPS_OUT}" q)
+            string(APPEND line " ${q}")
+        endif()
+        shell_quote("${drv_CASE}" q)
+        string(APPEND line " ${q}")
+    else()
+        join_command("${name}" line)
+    endif()
+    set(${out_var} "${prefix}${line}" PARENT_SCOPE)
 endfunction()
 
 # ---------------- 解析 JUnit XML ----------------
@@ -416,7 +624,10 @@ while(TRUE)
         math(EXPR count_golden_fail "${count_golden_fail} + 1")
     endif()
 
-    case_page_body(case_body "${tname}" "${status}" "${tsec}" "${detail}" "${stdout}")
+    ctest_command("${tname}" ctest_cmd)
+    run_command("${tname}" run_cmd)
+    case_page_body(case_body "${tname}" "${status}" "${tsec}" "${detail}"
+                   "${stdout}" "${ctest_cmd}" "${run_cmd}")
     set("casebody_${tname}" "${case_body}")
     list(APPEND case_names "${tname}")
 
@@ -787,6 +998,20 @@ set(template [=[
     white-space: pre-wrap;
   }
   .empty { color: var(--muted); }
+  pre.code.cmd { margin-bottom: 4px; }
+  .cmdrow { margin-bottom: 12px; }
+  .cmdrow:last-child { margin-bottom: 0; }
+  .cmdbtns { display: flex; gap: 8px; margin-top: 4px; }
+  .cmdbtn {
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text);
+  }
+  .cmdbtn:hover { border-color: #c7d2fe; color: #1d4ed8; }
   footer { text-align: center; font-size: 12px; color: var(--muted); }
 </style>
 </head>
@@ -1038,7 +1263,46 @@ foreach(n ${case_names})
 ${style_block}
 </head>
 <body>
-${page_body}</body>
+${page_body}<script>
+(function () {
+  function mark(btn) {
+    if (btn.dataset.busy) { return; }
+    btn.dataset.busy = '1';
+    var old = btn.textContent;
+    btn.textContent = '已复制';
+    setTimeout(function () {
+      btn.textContent = old;
+      delete btn.dataset.busy;
+    }, 1500);
+  }
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* 无可用剪贴板 API 时忽略 */ }
+    document.body.removeChild(ta);
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(function () { legacyCopy(text); });
+    } else {
+      legacyCopy(text);
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.cmdbtn');
+    if (!btn) { return; }
+    var pre = document.getElementById(btn.dataset.cmd);
+    if (!pre) { return; }
+    copyText(pre.textContent);
+    mark(btn);
+  });
+})();
+</script>
+</body>
 </html>
 ")
 endforeach()
