@@ -27,7 +27,10 @@
 - `diag`：诊断上下文（sink 回调 + 错误/警告计数）。每次
   `tatum_run_*` 创建并绑定独立的 `Diag`，结束后恢复调用方上下文；
   未绑定时退回 stderr 默认输出。默认格式为
-  `file:line: error|warning: msg`。内存分配失败统一经当前上下文
+  `file:line: error|warning|note: msg`；note 是附加说明（如宏展开
+  回溯链），不计入错误/警告计数。错误/警告上报后触发线程局部
+  回溯钩子（`diag_set_trace`，由 `preproc` 在 PP 存活期间注册）。
+  内存分配失败统一经当前上下文
   报告 `out of memory` 后以退出码 2 终止。
 - `lexer`：把逻辑行切成记号流（`TokVec`），参数化指令前缀。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
@@ -218,6 +221,10 @@ pp_expand(tv, depth):
   `..@<序号>.`，`%?` → 调用拼写，`%??` → 声明拼写，`%local` 声明的
   名字 → `..@<序号>.<名字>`；生成记号的行号统一指向调用行，诊断
   因此定位到调用点。
+- 宏体内的错误/警告附带回溯链：`diag` 的回溯钩子沿 `mframe` 链
+  由内向外逐帧输出 `note: in macro '名字' invoked from here`
+  （位置为各级宏的调用点）；note 不计入错误/警告数。单行宏与
+  `%rep` 不建立帧，不出现在链中。
 - `%exitmacro` 置 `MacroFrame.exit`；`exec_source` 与 `%rep` 循环均在
   每行/每次迭代前检查，实现当前宏的立即终止（不影响外层宏），宏结束
   时若已 exit 则静默截断该宏内打开的条件栈。

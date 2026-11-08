@@ -21,6 +21,7 @@
 #endif
 
 static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
+static void pp_diag_trace(void *user);
 
 /* ================================================================
  * PP 生命周期
@@ -68,9 +69,12 @@ void pp_init(PP *pp, FILE *out) {
     (void)ms_put(pp->macros, pp_builtin_new("__FILE__", BUILTIN_FILE));
     (void)ms_put(pp->macros, pp_builtin_new("__LINE__", BUILTIN_LINE));
     (void)ms_put(pp->macros, pp_builtin_new("__COUNTER__", BUILTIN_COUNTER));
+    /* 宏体内诊断附带回溯链（PP 存活期间占用钩子） */
+    diag_set_trace(pp_diag_trace, pp);
 }
 
 void pp_destroy(PP *pp) {
+    diag_set_trace(NULL, NULL);
     ms_free(pp->macros);
     ms_free(pp->mmacros);
     pp->mmacros = NULL;
@@ -378,6 +382,16 @@ typedef struct MacroFrame {
     const char *file;
     int     line;
 } MacroFrame;
+
+/* 诊断回溯钩子：宏体内发生错误/警告时，由内向外逐帧输出宏调用链。
+ * 单行宏（%define 系列）与 %rep 不建立帧，不出现在链中。 */
+static void pp_diag_trace(void *user) {
+    PP *pp = (PP *)user;
+    for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
+        diag_note(f->file, f->line, "in macro '%s' invoked from here",
+                  f->invoked);
+    }
+}
 
 /* 从 tv[lparen]（"(" 记号）解析实参列表。
  * 逗号在顶层（圆括号深度 1 且不在花括号内）切分；

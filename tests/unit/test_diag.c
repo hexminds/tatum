@@ -9,26 +9,37 @@
 typedef struct {
     int  errors;
     int  warnings;
+    int  notes;
     int  last_line;
     char last_file[64];
     char last_msg[2048];
 } Capture;
 
-static void capture_sink(void *user, int is_error, const char *file, int line,
+static void capture_sink(void *user, int level, const char *file, int line,
                          const char *message) {
     Capture *c = (Capture *)user;
-    if (is_error) {
+    if (level > 0) {
         c->errors++;
-    } else {
+    } else if (level == 0) {
         c->warnings++;
+    } else {
+        c->notes++;
     }
     c->last_line = line;
     snprintf(c->last_file, sizeof c->last_file, "%s", file ? file : "");
     snprintf(c->last_msg, sizeof c->last_msg, "%s", message);
 }
 
+/* 回溯钩子测试：记录触发次数并输出一条 note */
+static void trace_cb(void *user) {
+    int *count = (int *)user;
+    (*count)++;
+    diag_note("t.s", 1, "trace note");
+}
+
 static void run_tests(void) {
-    Capture cap = {0, 0, 0, "", ""};
+    int trace_calls = 0;
+    Capture cap = {0, 0, 0, 0, "", ""};
     Diag d;
     diag_init(&d, capture_sink, &cap);
     Diag *prev = diag_bind(&d);
@@ -56,7 +67,7 @@ static void run_tests(void) {
     CHECK_STR(cap.last_file, "c.s");
 
     /* 嵌套绑定：内层结束后恢复外层上下文 */
-    Capture inner = {0, 0, 0, "", ""};
+    Capture inner = {0, 0, 0, 0, "", ""};
     Diag d2;
     diag_init(&d2, capture_sink, &inner);
     Diag *prev2 = diag_bind(&d2);
@@ -70,6 +81,33 @@ static void run_tests(void) {
     CHECK_I64(inner.errors, 1);
     CHECK_STR(cap.last_msg, "outer");
 
+    /* note 附注：经 sink 送达但不计入错误/警告 */
+    diag_note("n.s", 9, "detail %d", 1);
+    CHECK_I64(d.errors, 2);
+    CHECK_I64(d.warnings, 0);
+    CHECK_I64(cap.notes, 1);
+    CHECK_STR(cap.last_msg, "detail 1");
+    CHECK_STR(cap.last_file, "n.s");
+    CHECK_I64(cap.last_line, 9);
+
+    /* 回溯钩子：错误后触发一次（钩子内的 note 不再触发钩子） */
+    diag_set_trace(trace_cb, &trace_calls);
+    diag_error("h.s", 11, "with trace");
+    CHECK_I64(trace_calls, 1);
+    CHECK_I64(cap.notes, 2);
+    CHECK_STR(cap.last_msg, "trace note");
+    CHECK_I64(d.errors, 3);
+    diag_note("n2.s", 12, "no trigger");
+    CHECK_I64(trace_calls, 1);
+    CHECK_I64(cap.notes, 3);
+
+    /* 清除钩子后不再触发 */
+    diag_set_trace(NULL, NULL);
+    diag_error("i.s", 13, "no trace");
+    CHECK_I64(trace_calls, 1);
+    CHECK_I64(d.errors, 4);
+    CHECK_STR(cap.last_msg, "no trace");
+
     /* 端到端：tatum_run_stream 通过 TatumOptions.diag_sink 上报，
      * 返回后恢复调用方的诊断上下文 */
     FILE *in = tmpfile();
@@ -78,7 +116,7 @@ static void run_tests(void) {
         fputs("%error boom\n", in);
         rewind(in);
 
-        Capture run_cap = {0, 0, 0, "", ""};
+        Capture run_cap = {0, 0, 0, 0, "", ""};
         TatumOptions opt = {0};
         opt.prefix = '%';
         opt.diag_sink = capture_sink;
@@ -93,13 +131,14 @@ static void run_tests(void) {
         CHECK_I64(rc, 1);
         CHECK_I64(run_cap.errors, 1);
         CHECK_I64(run_cap.warnings, 0);
+        CHECK_I64(run_cap.notes, 0); /* 顶层 %error 不在宏内：无附注 */
         CHECK_STR(run_cap.last_file, "input.s");
         CHECK_I64(run_cap.last_line, 1);
         CHECK_STR(run_cap.last_msg, "boom");
 
         /* 运行结束后回到外层上下文 */
         diag_error("f.s", 8, "restored");
-        CHECK_I64(d.errors, 3);
+        CHECK_I64(d.errors, 5);
         CHECK_STR(cap.last_msg, "restored");
         CHECK_I64(run_cap.errors, 1);
     }

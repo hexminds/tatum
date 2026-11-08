@@ -9,10 +9,11 @@
 extern "C" {
 #endif
 
-/* 诊断接收器：is_error 非 0 表示错误，否则为警告。
+/* 诊断接收器：level 为 1（错误）/ 0（警告）/ -1（附注 note，如宏展开
+ * 回溯链；不计入错误/警告计数）。
  * file 可为 NULL（表示与具体文件无关）；message 不含换行。
  * 回调在调用 tatum_run_* 的线程上同步调用。 */
-typedef void (*TatumDiagSink)(void *user, int is_error, const char *file,
+typedef void (*TatumDiagSink)(void *user, int level, const char *file,
                               int line, const char *message);
 
 typedef struct TatumOptions {

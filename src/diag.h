@@ -1,9 +1,16 @@
 #ifndef TATUM_DIAG_H
 #define TATUM_DIAG_H
 
-/* 诊断接收器：is_error 非 0 表示错误，否则为警告。
+/* 诊断级别：note 是附加说明（如宏展开回溯链），不计入错误/警告计数。 */
+enum {
+    DIAG_NOTE = -1,
+    DIAG_WARNING = 0,
+    DIAG_ERROR = 1
+};
+
+/* 诊断接收器：level 为 DIAG_ERROR / DIAG_WARNING / DIAG_NOTE 之一。
  * file 可为 NULL；message 不含换行。 */
-typedef void (*DiagSink)(void *user, int is_error, const char *file,
+typedef void (*DiagSink)(void *user, int level, const char *file,
                          int line, const char *message);
 
 /* 诊断上下文。每次 tatum_run_* 调用使用独立实例，避免全局状态。 */
@@ -20,11 +27,18 @@ void diag_init(Diag *d, DiagSink sink, void *user);
 Diag *diag_bind(Diag *d);
 void diag_unbind(Diag *prev);
 
-/* 诊断输出：file:line: error/warning: message */
+/* 诊断输出：file:line: error/warning/note: message（note 不计数） */
 void diag_error(const char *file, int line, const char *fmt, ...);
 void diag_warn(const char *file, int line, const char *fmt, ...);
+void diag_note(const char *file, int line, const char *fmt, ...);
 int  diag_error_count(void);
 void diag_reset(void);
+
+/* 回溯钩子：每次错误/警告上报之后调用（note 不触发），用于输出宏展开
+ * 回溯链等附加上下文；钩子内可调用 diag_note。线程局部，传 NULL 清除。
+ * 预处理器在 PP 存活期间占用该钩子（pp_init 注册，pp_destroy 清除）。 */
+typedef void (*DiagTraceFn)(void *user);
+void diag_set_trace(DiagTraceFn fn, void *user);
 
 /* 内存分配失败：经当前诊断上下文报告后以退出码 2 终止（不返回）。 */
 void diag_oom(void);

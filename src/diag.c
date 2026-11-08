@@ -12,21 +12,33 @@
 #  define DIAG_TLS _Thread_local
 #endif
 
-static void default_sink(void *user, int is_error, const char *file, int line,
+static const char *level_label(int level) {
+    switch (level) {
+    case DIAG_ERROR:
+        return "error";
+    case DIAG_WARNING:
+        return "warning";
+    default:
+        return "note";
+    }
+}
+
+static void default_sink(void *user, int level, const char *file, int line,
                          const char *message) {
     (void)user;
     if (file) {
-        fprintf(stderr, "%s:%d: %s: %s\n", file, line,
-                is_error ? "error" : "warning", message);
-    } else {
-        fprintf(stderr, "tatum: %s: %s\n", is_error ? "error" : "warning",
+        fprintf(stderr, "%s:%d: %s: %s\n", file, line, level_label(level),
                 message);
+    } else {
+        fprintf(stderr, "tatum: %s: %s\n", level_label(level), message);
     }
 }
 
 static DIAG_TLS Diag *t_current;
 static DIAG_TLS Diag t_fallback;
 static DIAG_TLS int t_fallback_ready;
+static DIAG_TLS DiagTraceFn t_trace_fn;
+static DIAG_TLS void *t_trace_user;
 
 static Diag *current_diag(void) {
     if (t_current) {
@@ -56,7 +68,12 @@ void diag_unbind(Diag *prev) {
     t_current = prev;
 }
 
-static void report(int is_error, const char *file, int line, const char *fmt,
+void diag_set_trace(DiagTraceFn fn, void *user) {
+    t_trace_fn = fn;
+    t_trace_user = user;
+}
+
+static void report(int level, const char *file, int line, const char *fmt,
                    va_list ap) {
     /* 先写入栈缓冲；消息超长时按需要长度分配堆缓冲，避免截断。 */
     char stack_buf[1024];
@@ -83,30 +100,42 @@ static void report(int is_error, const char *file, int line, const char *fmt,
     }
 
     Diag *d = current_diag();
-    if (is_error) {
+    if (level == DIAG_ERROR) {
         d->errors++;
-    } else {
+    } else if (level == DIAG_WARNING) {
         d->warnings++;
     }
     DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, is_error, file, line, buf);
+    sink(d->user, level, file, line, buf);
 
     if (buf != stack_buf) {
         free(buf);
+    }
+
+    /* 错误/警告上报后输出附加上下文（如宏展开回溯链）；note 不触发 */
+    if (level != DIAG_NOTE && t_trace_fn) {
+        t_trace_fn(t_trace_user);
     }
 }
 
 void diag_error(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(1, file, line, fmt, ap);
+    report(DIAG_ERROR, file, line, fmt, ap);
     va_end(ap);
 }
 
 void diag_warn(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(0, file, line, fmt, ap);
+    report(DIAG_WARNING, file, line, fmt, ap);
+    va_end(ap);
+}
+
+void diag_note(const char *file, int line, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_NOTE, file, line, fmt, ap);
     va_end(ap);
 }
 
@@ -124,6 +153,6 @@ void diag_oom(void) {
     Diag *d = current_diag();
     d->errors++;
     DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, 1, NULL, 0, "out of memory");
+    sink(d->user, DIAG_ERROR, NULL, 0, "out of memory");
     exit(2);
 }

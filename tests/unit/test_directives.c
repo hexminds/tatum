@@ -35,11 +35,13 @@ static int env_unset(const char *name) {
 
 #define OUT_MAX 16384
 
-/* 捕获的诊断：计数与最后一条消息 */
+/* 捕获的诊断：计数与最后一条消息；附注（note）按顺序累积 */
 typedef struct {
     int  errors;
     int  warnings;
+    int  notes;              /* 附注数量（不计入错误/警告） */
     char last_msg[1024];
+    char notes_text[4096];   /* 全部附注，"file:line: msg\n" 逐条追加 */
 } Cap;
 
 /* 一次完整运行的结果 */
@@ -50,12 +52,18 @@ typedef struct {
     char out[OUT_MAX];        /* 输出文件全部字节 */
 } Run;
 
-static void cap_sink(void *user, int is_error, const char *file, int line,
+static void cap_sink(void *user, int level, const char *file, int line,
                      const char *message) {
     Cap *c = (Cap *)user;
-    (void)file;
-    (void)line;
-    if (is_error) {
+    if (level < 0) {
+        /* note 附注：不计数、不改写 last_msg，按顺序累积供回溯链断言 */
+        c->notes++;
+        size_t used = strlen(c->notes_text);
+        snprintf(c->notes_text + used, sizeof c->notes_text - used,
+                 "%s:%d: %s\n", file ? file : "", line, message);
+        return;
+    }
+    if (level > 0) {
         c->errors++;
     } else {
         c->warnings++;
@@ -134,6 +142,18 @@ static void run_warn(const char *src, const char *want, const char *want_msg) {
     CHECK(r.cap.warnings > 0);
     CHECK_STR(r.out, want);
     CHECK_STR(r.cap.last_msg, want_msg);
+}
+
+/* 期望：返回 false、错误数精确、输出精确匹配、最后一条错误匹配、
+ * 附注链（宏回溯，含位置）精确匹配 */
+static void run_err_bt(const char *src, const char *want, const char *want_msg,
+                       int want_errors, const char *want_notes) {
+    Run r = do_run(src, '%', NULL, 0);
+    CHECK(!r.ok);
+    CHECK_I64(r.cap.errors, want_errors);
+    CHECK_STR(r.out, want);
+    CHECK_STR(r.cap.last_msg, want_msg);
+    CHECK_STR(r.cap.notes_text, want_notes);
 }
 
 /* 带包含目录的 run_ok */
@@ -1500,6 +1520,101 @@ static void run_tests(void) {
            "M\n",
            "db 0\n"
            "db 1\n");
+
+    /* ================================================================
+     * 13. 宏展开回溯链（宏体内诊断附带 note，由内向外）
+     * ================================================================ */
+
+    /* 隐藏特性：多行宏体内的错误附带 note，指出错误来自哪个宏调用；
+     * note 位置为该宏的调用点（宏体行号统一指向调用行）。 */
+    run_err_bt("%macro m 0\n"
+               "%bogus\n"
+               "%endmacro\n"
+               "db 1\n"
+               "m\n",
+               "db 1\n",
+               "unknown directive '%bogus'", 1,
+               "in.s:5: in macro 'm' invoked from here\n");
+
+    /* 隐藏特性：嵌套宏的回溯链由内向外逐帧列出。 */
+    run_err_bt("%macro outer 0\n"
+               "inner\n"
+               "%endmacro\n"
+               "%macro inner 0\n"
+               "%bogus\n"
+               "%endmacro\n"
+               "outer\n",
+               "",
+               "unknown directive '%bogus'", 1,
+               "in.s:7: in macro 'inner' invoked from here\n"
+               "in.s:7: in macro 'outer' invoked from here\n");
+
+    /* 隐藏特性：顶层（不在任何宏内）的错误不附带 note。 */
+    run_err_bt("%bogus\n",
+               "",
+               "unknown directive '%bogus'", 1,
+               "");
+
+    /* 隐藏特性：每条错误各自附带一份回溯链（不是每行合并一次）。 */
+    run_err_bt("%macro m 0\n"
+               "%bogus\n"
+               "%bogus2\n"
+               "%endmacro\n"
+               "m\n",
+               "",
+               "unknown directive '%bogus2'", 2,
+               "in.s:5: in macro 'm' invoked from here\n"
+               "in.s:5: in macro 'm' invoked from here\n");
+
+    /* 隐藏特性：宏体内的警告同样附带回溯 note，且 note 不计入警告数。 */
+    {
+        Run r = do_run("%macro m 0\n"
+                       "%warning careful\n"
+                       "%endmacro\n"
+                       "m\n",
+                       '%', NULL, 0);
+        CHECK(r.ok);
+        CHECK_I64(r.cap.errors, 0);
+        CHECK_I64(r.cap.warnings, 1);
+        CHECK_I64(r.cap.notes, 1);
+        CHECK_STR(r.cap.last_msg, "careful");
+        CHECK_STR(r.cap.notes_text,
+                  "in.s:4: in macro 'm' invoked from here\n");
+    }
+
+    /* 隐藏特性：%rep 不建立回溯帧——宏内 %rep 体的错误只列出宏链。 */
+    run_err_bt("%macro m 0\n"
+               "%rep 1\n"
+               "%bogus\n"
+               "%endrep\n"
+               "%endmacro\n"
+               "m\n",
+               "",
+               "unknown directive '%bogus'", 1,
+               "in.s:6: in macro 'm' invoked from here\n");
+
+    /* 隐藏特性：单行宏（%define）不建立回溯帧——展开单行宏出错的
+     * note 只列出外围多行宏。 */
+    run_err_bt("%define s %str(abc\n"
+               "%macro m 0\n"
+               "db s\n"
+               "%endmacro\n"
+               "m\n",
+               "",
+               "unterminated %str argument list", 1,
+               "in.s:5: in macro 'm' invoked from here\n");
+
+    /* 隐藏特性：宏在 %include 文件中调用时，note 位置指向包含文件。 */
+    CHECK(write_file("unit_inc_bt.inc",
+                     "%macro m 0\n"
+                     "%bogus\n"
+                     "%endmacro\n"
+                     "m\n"));
+    run_err_bt("%include \"unit_inc_bt.inc\"\n",
+               "",
+               "unknown directive '%bogus'", 1,
+               "./unit_inc_bt.inc:4: in macro 'm' invoked from here\n");
+    remove("unit_inc_bt.inc");
 }
 
 TEST_MAIN()

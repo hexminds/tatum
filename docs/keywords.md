@@ -692,8 +692,12 @@ tatum [options] <input>
 - 自定义前缀只改变源文件侧的指令/元记号识别与输出渲染；`-D`
   预定义宏、`%include` 搜索等命令行语义不变，`--line-markers`
   仍固定输出 `%line`。
-- 诊断输出到 stderr，格式：`文件:行: error|warning: 消息`；命令行
+- 诊断输出到 stderr，格式：`文件:行: error|warning|note: 消息`；命令行
   错误输出 `tatum: <消息>` 并附带用法。
+- 多行宏体内发生的错误/警告附带回溯链：紧随该诊断之后按由内向外
+  的顺序逐帧输出 `文件:行: note: in macro '名字' invoked from here`，
+  位置为各级宏的调用点；note 不计入错误/警告数。单行宏与 `%rep`
+  不产生回溯帧。
 - 退出码：0 成功；1 处理错误；2 命令行用法错误。
 - 内存分配失败属致命错误：输出一条 `tatum: error: out of memory`
   后立即以退出码 2 终止。
