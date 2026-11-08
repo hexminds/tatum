@@ -630,6 +630,7 @@ set(template [=[
     padding: 2px 9px;
     border-radius: 999px;
     font-size: 12px;
+    white-space: nowrap;
     cursor: pointer;
     color: var(--muted);
     background: var(--skip-bg);
@@ -677,6 +678,22 @@ set(template [=[
     font-size: 12px;
   }
   .pager button:disabled { opacity: .45; cursor: default; }
+  .empty-hint {
+    padding: 28px 18px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .empty-hint[hidden] { display: none; }
+  .empty-hint button {
+    margin-left: 8px;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+  }
   a.case-link { color: #1d4ed8; text-decoration: none; }
   a.case-link:hover { text-decoration: underline; }
   tbody.case-group tr { cursor: pointer; }
@@ -783,7 +800,7 @@ set(template [=[
     <button class="card" type="button" data-action="all" title="显示全部用例"><div class="label">测试总数</div><div class="value">@total@</div></button>
     <button class="card" type="button" data-action="pass" title="仅显示通过的用例"><div class="label">通过</div><div class="value ok">@passed@</div></button>
     <button class="card" type="button" data-action="fail" title="仅显示失败的用例"><div class="label">失败</div><div class="value bad">@failed@</div></button>
-    <button class="card" type="button" data-action="sort" title="按耗时从长到短排序，再次点击恢复"><div class="label">总耗时</div><div class="value">@duration_html@</div></button>
+    <div class="card"><div class="label">总耗时</div><div class="value">@duration_html@</div></div>
   </div>
   <div class="typebar">
     <div class="typebar-head"><span>测试类型分布</span><span>共 @total@ 个用例 · @type_kinds@ 类</span></div>
@@ -805,10 +822,11 @@ set(template [=[
   <section class="panel">
     <table class="cases">
       <thead>
-        <tr><th style="width:90px">状态</th><th style="width:110px">类型</th><th>测试</th><th style="width:110px;text-align:right">耗时</th></tr>
+        <tr><th style="width:90px">状态</th><th style="width:130px">类型</th><th>测试</th><th style="width:110px;text-align:right">耗时</th></tr>
       </thead>
 <!--ROWS_ALL-->
     </table>
+    <div class="empty-hint" hidden>没有匹配的用例：当前筛选条件下共 0 个用例。<button class="filter-clear" type="button">显示全部</button></div>
     <div class="pager">
       <button class="pg-prev" type="button">上一页</button>
       <span class="pg-info">第 1 / 1 页</span>
@@ -822,7 +840,6 @@ set(template [=[
   var PAGE_SIZE = 20;
   var activeType = null;
   var activeStatus = null;
-  var sortDesc = false;
 
   function allTables() {
     return Array.prototype.slice.call(document.querySelectorAll('table.cases'));
@@ -871,6 +888,8 @@ set(template [=[
         '第 ' + page + ' / ' + totalPages + ' 页（共 ' + visible.length + ' 个用例）';
       panel.querySelector('.pg-prev').disabled = page <= 1;
       panel.querySelector('.pg-next').disabled = page >= totalPages;
+      /* 筛选结果为 0 时给出空状态提示，避免表格区空白看起来像渲染失败 */
+      panel.querySelector('.empty-hint').hidden = visible.length > 0;
     });
 
     var bar = document.getElementById('filterbar');
@@ -901,28 +920,8 @@ set(template [=[
         active = !activeType && !activeStatus;
       } else if (action === 'pass' || action === 'fail') {
         active = activeStatus === action;
-      } else if (action === 'sort') {
-        active = sortDesc;
       }
       el.classList.toggle('active', active);
-    });
-  }
-
-  function applySort() {
-    allTables().forEach(function (table) {
-      var groups = allGroups(table);
-      if (sortDesc) {
-        groups.sort(function (a, b) {
-          return parseFloat(b.dataset.ms || '0') - parseFloat(a.dataset.ms || '0');
-        });
-      } else {
-        groups.sort(function (a, b) {
-          return parseInt(a.dataset.idx, 10) - parseInt(b.dataset.idx, 10);
-        });
-      }
-      groups.forEach(function (g) {
-        table.appendChild(g);
-      });
     });
   }
 
@@ -936,8 +935,6 @@ set(template [=[
 
   function resetAll() {
     setFilter(null, null);
-    sortDesc = false;
-    applySort();
   }
 
   function turnPage(btn, delta) {
@@ -953,14 +950,10 @@ set(template [=[
       if (action === 'all') {
         resetAll();
       } else if (action === 'pass' || action === 'fail') {
-        if (activeStatus === action) {
-          setFilter(null, null);
-        } else {
-          setFilter(null, action);
-        }
-      } else if (action === 'sort') {
-        sortDesc = !sortDesc;
-        applySort();
+        /* 状态筛选与类型筛选是两个独立维度，切换状态时保留类型；
+         * 单选语义：重复点击同一状态保持不变，清除筛选用
+         * 「测试总数」卡片或「显示全部」按钮 */
+        setFilter(activeType, action);
       }
       render();
       return;
@@ -968,23 +961,23 @@ set(template [=[
 
     var tab = ev.target.closest('.tab');
     if (tab) {
-      setFilter(tab.dataset.type || null, null);
+      /* 切换类型标签时保留状态筛选（与类型列、类型条的行为一致） */
+      setFilter(tab.dataset.type || null, activeStatus);
       render();
       return;
     }
 
     var typeEl = ev.target.closest('.type');
     if (typeEl) {
-      setFilter(activeType === typeEl.dataset.type ? null : typeEl.dataset.type,
-                activeStatus);
+      /* 单选语义：重复点击同一类型保持不变，清除类型筛选用「全部」标签 */
+      setFilter(typeEl.dataset.type, activeStatus);
       render();
       return;
     }
 
     var typeSeg = ev.target.closest('.seg[data-type], .typebar-legend .item[data-type]');
     if (typeSeg) {
-      setFilter(activeType === typeSeg.dataset.type ? null : typeSeg.dataset.type,
-                activeStatus);
+      setFilter(typeSeg.dataset.type, activeStatus);
       render();
       return;
     }
