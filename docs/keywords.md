@@ -293,6 +293,30 @@ db %str(1, 2)    ; → db `1, 2`
 db %str()        ; → db ``
 ```
 
+### 3.14 预定义宏 `__FILE__` / `__LINE__`
+
+预处理器内置两个单行宏，采用 C 传统命名：
+
+```
+__FILE__    ; 当前行源文件名，展开为反引号字符串常量
+__LINE__    ; 当前执行的逻辑行号，展开为十进制数值
+```
+
+- 二者在**展开时**按当前位置动态求值，而不是定义时固定：经单行宏
+  包装后 `__LINE__` 仍取调用点行号。
+- 多行宏体内的 `__LINE__` 取调用点行号（宏体行以调用位置执行）；
+  `%assign` 则在定义时冻结其值（见 3.5）。
+- `%include` 文件中 `__FILE__` 为实际打开的路径。
+- 宏名大小写敏感：`__file__` 不是预定义宏，按普通标识符处理。
+- 可被 `%undef` 删除，也可被重定义（走统一的重定义警告）；删除或
+  覆盖后不再恢复。
+
+```
+db __LINE__          ; 第 1 行 → db 1
+%define L __LINE__
+db L                 ; 第 3 行 → db 3（调用行，不是定义行）
+```
+
 ## 4. 多行宏与循环
 
 ### 4.1 `%macro` / `%endmacro`
@@ -554,11 +578,17 @@ show            ; → db show, Show
 | `%ifdef <name>` | 宏已定义 |
 | `%ifndef <name>` | 宏未定义 |
 | `%ifidn <a>, <b>` | 两侧展开后的记号序列相同 |
-| `%ifidni <a>, <b>` | 同上，忽略大小写 |
+| `%ifnidn <a>, <b>` | 两侧展开后的记号序列不同 |
+| `%ifidni <a>, <b>` | 同 `%ifidn`，忽略大小写 |
+| `%ifnidni <a>, <b>` | 同 `%ifnidn`，忽略大小写 |
 | `%ifnum <arg>` | 展开后是单个数字字面量 |
+| `%ifnnum <arg>` | 展开后不是单个数字字面量 |
 | `%ifstr <arg>` | 展开后是单个字符串字面量 |
+| `%ifnstr <arg>` | 展开后不是单个字符串字面量 |
 | `%iftoken <arg>` | 展开后恰好一个记号 |
+| `%ifntoken <arg>` | 展开后不是恰好一个记号 |
 | `%ifempty <arg>` | 展开后为空 |
+| `%ifnempty <arg>` | 展开后非空 |
 | `%ifctx <name>` | 上下文栈顶名字相同 |
 | `%ifnctx <name>` | 上下文栈顶名字不同或无上下文 |
 | `%ifenv <name>` | 环境变量存在且值非空 |
@@ -567,10 +597,11 @@ show            ; → db show, Show
 | `%ifnmacro <name>` | 多行宏未定义 |
 
 - `%elif` 与对应 `%if` 形式一一对应（`%elif`、`%elifdef`、
-  `%elifndef`、`%elifidn`、`%elifidni`、`%elifnum`、`%elifstr`、
-  `%eliftoken`、`%elifempty`、`%elifctx`、`%elifnctx`、`%elifenv`、
-  `%elifnenv`、`%elifmacro`、`%elifnmacro`），用于串联分支；`%else`
-  与 `%endif` 结束条件块。
+  `%elifndef`、`%elifidn`、`%elifnidn`、`%elifidni`、`%elifnidni`、
+  `%elifnum`、`%elifnnum`、`%elifstr`、`%elifnstr`、`%eliftoken`、
+  `%elifntoken`、`%elifempty`、`%elifnempty`、`%elifctx`、
+  `%elifnctx`、`%elifenv`、`%elifnenv`、`%elifmacro`、
+  `%elifnmacro`），用于串联分支；`%else` 与 `%endif` 结束条件块。
 - 分支按书写顺序求值，第一个为真的分支活动，其余跳过。`%elif`/
   `%else` 只在之前分支均未命中且外层活动时才参与求值。
 - `%if` 表达式先对整行做宏展开，再按第 2 节规则以 int64 求值；
@@ -582,8 +613,9 @@ show            ; → db show, Show
   大小写，POSIX 区分）。`%ifmacro`/`%ifnmacro` 的参数是宏名，不做
   展开，只在多行宏命名空间中查询（含 `%imacro` 的不敏感定义）。
   其余条件的参数都会先宏展开。
-- `%ifidn`/`%ifidni` 的两个参数以顶层逗号分隔（括号、方括号、花括号
-  内的逗号不切分），比较展开后的记号种类与文本，空白不参与比较。
+- `%ifidn`/`%ifnidn`/`%ifidni`/`%ifnidni` 的两个参数以顶层逗号分隔
+  （括号、方括号、花括号内的逗号不切分），比较展开后的记号种类与
+  文本，空白不参与比较；参数不合法或展开失败时一律按条件为假处理。
 - 假分支内的内容**不解析、不展开、不报错**，仅识别条件指令以跟踪
   嵌套。因此假分支中的语法错误、未知指令、未定义宏、`%error`、
   `%warning` 与 `%fatal` 都不会触发。条件指令本身仍有例外：在多行

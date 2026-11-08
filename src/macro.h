@@ -9,13 +9,22 @@ typedef enum {
     MK_LAZY,   /* %define / %idefine：用时展开 */
     MK_EAGER,  /* %xdefine / %ixdefine：定义时展开 */
     MK_NUM,    /* %assign 系列：定义时求值为 int64 */
-    MK_MULTI   /* %macro：多行宏，宏体存于 lines */
+    MK_MULTI,  /* %macro：多行宏，宏体存于 lines */
+    MK_BUILTIN /* 预定义宏（__FILE__/__LINE__）：展开时按当前位置生成 */
 } MacroKind;
+
+/* MK_BUILTIN 的具体内建项（0 表示非内建） */
+typedef enum {
+    BUILTIN_NONE = 0,
+    BUILTIN_FILE = 1, /* __FILE__：当前行源文件名，字符串 */
+    BUILTIN_LINE = 2  /* __LINE__：当前执行的逻辑行号，数值 */
+} MacroBuiltin;
 
 typedef struct {
     char    *name;       /* i 变体存小写形式（存储键） */
     char    *decl_name;  /* 声明时的原始拼写（%?? 引用） */
     MacroKind kind;
+    int      builtin;    /* 仅 MK_BUILTIN：MacroBuiltin */
     bool     icase;
     bool     recursive;  /* %rmacro/%irmacro：允许递归调用 */
     int      nparams;    /* 单行宏形参个数；多行宏等于 max_params */

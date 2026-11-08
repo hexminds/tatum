@@ -908,6 +908,116 @@ static void run_tests(void) {
            "db 5\n"
            "db 7\n");
 
+    /* 隐藏特性：%ifnidn/%ifnidni 是 %ifidn/%ifidni 的负向形式：两侧同样
+     * 先宏展开、括号内逗号不切分；两侧不同才为真。 */
+    run_ok("%define NAME alpha\n"
+           "%ifnidn alpha, beta\n"
+           "db 1\n"
+           "%endif\n"
+           "%ifnidn alpha, alpha\n"
+           "db bad\n"
+           "%endif\n"
+           "%ifnidn NAME, beta\n"
+           "db 2\n"
+           "%endif\n"
+           "%ifnidni Alpha, ALPHA\n"
+           "db bad2\n"
+           "%endif\n"
+           "%ifnidni Alpha, beta\n"
+           "db 3\n"
+           "%endif\n"
+           "%ifnidn (a, b), (a, b)\n"
+           "db bad3\n"
+           "%endif\n"
+           "%ifnidn (a, b), (a, c)\n"
+           "db 4\n"
+           "%endif\n",
+           "db 1\n"
+           "db 2\n"
+           "db 3\n"
+           "db 4\n");
+
+    /* 隐藏特性：%ifnnum/%ifnstr/%ifntoken/%ifnempty 仍先展开再判形状：
+     * 多记号不是数字（%ifnnum 为真），空宏对 %ifntoken 为真、对
+     * %ifnempty 为假；行尾注释不参与形状判断。 */
+    run_ok("%define NUM 42\n"
+           "%define EMPTY\n"
+           "%ifnnum 4 + 2\n"
+           "db 1\n"
+           "%endif\n"
+           "%ifnnum NUM\n"
+           "db bad\n"
+           "%endif\n"
+           "%ifnstr foo\n"
+           "db 2\n"
+           "%endif\n"
+           "%ifnstr 'x'\n"
+           "db bad2\n"
+           "%endif\n"
+           "%ifntoken foo bar\n"
+           "db 3\n"
+           "%endif\n"
+           "%ifntoken EMPTY\n"
+           "db 4\n"
+           "%endif\n"
+           "%ifntoken foo ; comment\n"
+           "db bad3\n"
+           "%endif\n"
+           "%ifnempty foo\n"
+           "db 5\n"
+           "%endif\n"
+           "%ifnempty EMPTY\n"
+           "db bad4\n"
+           "%endif\n",
+           "db 1\n"
+           "db 2\n"
+           "db 3\n"
+           "db 4\n"
+           "db 5\n");
+
+    /* 隐藏特性：%elifnidn 等负向 elif 形式与 %ifn* 一一对应，仍只在
+     * 前序分支均未命中时求值。 */
+    run_ok("%if 0\n"
+           "db 0\n"
+           "%elifnidn a, b\n"
+           "db 1\n"
+           "%else\n"
+           "db 2\n"
+           "%endif\n"
+           "%if 0\n"
+           "db 3\n"
+           "%elifnidn a, a\n"
+           "db 4\n"
+           "%elifnnum x y\n"
+           "db 5\n"
+           "%else\n"
+           "db 6\n"
+           "%endif\n",
+           "db 1\n"
+           "db 5\n");
+
+    /* 隐藏特性：非活动分支中的负向条件指令同样先做宏参数代入再求值
+     * （与正向 %elif 相同的代入例外）。 */
+    run_ok("%macro pick 1\n"
+           "%if 0\n"
+           "%elifnidn %1, foo\n"
+           "db 0\n"
+           "%else\n"
+           "db 1\n"
+           "%endif\n"
+           "%endmacro\n"
+           "pick foo\n"
+           "pick bar\n",
+           "db 1\n"
+           "db 0\n");
+
+    /* 隐藏特性：负向条件参数不合法时报错且不压帧，文件末尾不会再报
+     * 未闭合条件块（极性不影响错误路径）。 */
+    run_err("%ifnidn foo\n"
+            "db 1\n",
+            "db 1\n",
+            "%ifnidn expects two arguments separated by ','", 1);
+
     /* 隐藏特性：%ifmacro/%ifnmacro 只看多行宏命名空间（同名单行宏不算）。 */
     run_ok("%define single 1\n"
            "%macro multi 0\n"
@@ -1284,6 +1394,69 @@ static void run_tests(void) {
         CHECK_STR(r.out, "db 1\n");
         CHECK_STR(r.cap.last_msg, "unknown directive '!bogus'");
     }
+
+    /* ================================================================
+     * 12. 预定义宏 __FILE__ / __LINE__
+     * ================================================================ */
+
+    /* 隐藏特性：__LINE__ 展开为当前执行的逻辑行号（MK_BUILTIN，展开时求值）。 */
+    run_ok("db __LINE__\n"
+           "db __LINE__\n",
+           "db 1\n"
+           "db 2\n");
+
+    /* 隐藏特性：__FILE__ 展开为反引号字符串字面量，内容是当前行源文件名。 */
+    run_ok("db __FILE__\n",
+           "db `in.s`\n");
+
+    /* 隐藏特性：单行宏包装后仍取调用行（C 语义）——__LINE__ 在展开时按
+     * 当前执行行求值，而不是 %define 定义处的行号。 */
+    run_ok("%define L __LINE__\n"
+           "db L\n",
+           "db 2\n");
+
+    /* 隐藏特性：多行宏体内的 __LINE__ 取调用点行号（宏体行以调用位置执行）。 */
+    run_ok("%macro M 0\n"
+           "db __LINE__\n"
+           "%endmacro\n"
+           "M\n",
+           "db 4\n");
+
+    /* 隐藏特性：%assign 在定义时冻结 __LINE__ 的值（MK_NUM），
+     * 与 %define 的调用时求值形成对照。 */
+    run_ok("%assign L __LINE__\n"
+           "db L\n",
+           "db 1\n");
+
+    /* 隐藏特性：__LINE__ 可参与 %if 表达式（条件行也是正在执行的行）。 */
+    run_ok("db 0\n"
+           "%if __LINE__ == 2\n"
+           "db 1\n"
+           "%endif\n",
+           "db 0\n"
+           "db 1\n");
+
+    /* 隐藏特性：预定义宏可被 %undef 删除，之后按普通未知标识符原样透传。 */
+    run_ok("%undef __LINE__\n"
+           "db __LINE__\n",
+           "db __LINE__\n");
+
+    /* 隐藏特性：预定义宏可被重定义，走统一的重定义警告。 */
+    run_warn("%define __FILE__ \"user\"\n"
+             "db __FILE__\n",
+             "db \"user\"\n",
+             "macro '__FILE__' redefined");
+
+    /* 隐藏特性：宏名大小写敏感，__file__ 不是预定义宏，原样透传。 */
+    run_ok("db __file__\n",
+           "db __file__\n");
+
+    /* 隐藏特性：%include 文件中 __FILE__ 为实际打开的路径（相对路径经
+     * 当前文件目录拼接后为 "./name" 形式）。 */
+    CHECK(write_file("inc_builtin.s", "db __FILE__\n"));
+    run_ok("%include \"inc_builtin.s\"\n",
+           "db `./inc_builtin.s`\n");
+    remove("inc_builtin.s");
 }
 
 TEST_MAIN()

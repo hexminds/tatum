@@ -38,6 +38,7 @@ typedef struct {
     struct MacroFrame *mframe;
     struct RepFrame *rep;
     unsigned long macro_serial; /* %% 局部标签序号 */
+    int     cur_line;    /* 当前执行的逻辑行号（__LINE__ 预定义宏） */
     /* 行标记（--line-markers） */
     bool    line_markers;
     bool    have_last_marker;

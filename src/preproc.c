@@ -26,6 +26,13 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
  * PP 生命周期
  * ================================================================ */
 
+/* 创建预定义宏条目（MK_BUILTIN，展开时按当前位置求值） */
+static Macro *pp_builtin_new(const char *name, MacroBuiltin which) {
+    Macro *m = macro_new(name, MK_BUILTIN, false, 0);
+    m->builtin = which;
+    return m;
+}
+
 void pp_init(PP *pp, FILE *out) {
     pp->macros = ms_new();
     pp->mmacros = ms_new();
@@ -55,6 +62,10 @@ void pp_init(PP *pp, FILE *out) {
     pp->deps = NULL;
     pp->n_deps = 0;
     pp->cap_deps = 0;
+    pp->cur_line = 0;
+    /* 预定义宏（C 传统风格）：可 %undef 删除、可重定义（走重定义警告） */
+    (void)ms_put(pp->macros, pp_builtin_new("__FILE__", BUILTIN_FILE));
+    (void)ms_put(pp->macros, pp_builtin_new("__LINE__", BUILTIN_LINE));
 }
 
 void pp_destroy(PP *pp) {
@@ -698,7 +709,21 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     bool fn_form = m->nparams > 0 || m->paren_decl;
 
     if (!fn_form) {
-        if (m->kind == MK_NUM) {
+        if (m->kind == MK_BUILTIN) {
+            /* __FILE__/__LINE__：按当前展开位置生成记号 */
+            if (m->builtin == BUILTIN_LINE) {
+                push_num_repl(&repl, calltok, pp->cur_line);
+            } else {
+                Tok t;
+                t.kind = TK_STRING;
+                t.text = string_encode(file, strlen(file));
+                t.line = calltok->line;
+                t.col = calltok->col;
+                t.sp_before = calltok->sp_before;
+                t.index = 0;
+                tv_push(&repl, t);
+            }
+        } else if (m->kind == MK_NUM) {
             push_num_repl(&repl, calltok, m->value);
         } else {
             tv_clone(&repl, &m->body);
@@ -1167,11 +1192,17 @@ typedef enum {
     CA_DEF,    /* 宏已定义 */
     CA_NDEF,   /* 宏未定义 */
     CA_IDN,    /* 记号序列相同 */
+    CA_NIDN,   /* 记号序列不同 */
     CA_IDNI,   /* 记号序列相同（忽略大小写） */
+    CA_NIDNI,  /* 记号序列不同（忽略大小写） */
     CA_NUM,    /* 单个数字字面量 */
+    CA_NNUM,   /* 不是单个数字字面量 */
     CA_STR,    /* 单个字符串字面量 */
+    CA_NSTR,   /* 不是单个字符串字面量 */
     CA_TOKEN,  /* 单个记号 */
+    CA_NTOKEN, /* 不是单个记号 */
     CA_EMPTY,  /* 空参数 */
+    CA_NEMPTY, /* 非空参数 */
     CA_CTX,    /* 当前上下文名相同 */
     CA_NCTX,   /* 当前上下文名不同（或无上下文） */
     CA_ENV,    /* 环境变量存在且非空 */
@@ -1189,11 +1220,17 @@ static const struct {
     { "ifdef",     CD_IF,    CA_DEF   },
     { "ifndef",    CD_IF,    CA_NDEF  },
     { "ifidn",     CD_IF,    CA_IDN   },
+    { "ifnidn",    CD_IF,    CA_NIDN  },
     { "ifidni",    CD_IF,    CA_IDNI  },
+    { "ifnidni",   CD_IF,    CA_NIDNI },
     { "ifnum",     CD_IF,    CA_NUM   },
+    { "ifnnum",    CD_IF,    CA_NNUM  },
     { "ifstr",     CD_IF,    CA_STR   },
+    { "ifnstr",    CD_IF,    CA_NSTR  },
     { "iftoken",   CD_IF,    CA_TOKEN },
+    { "ifntoken",  CD_IF,    CA_NTOKEN },
     { "ifempty",   CD_IF,    CA_EMPTY },
+    { "ifnempty",  CD_IF,    CA_NEMPTY },
     { "ifctx",     CD_IF,    CA_CTX   },
     { "ifnctx",    CD_IF,    CA_NCTX  },
     { "ifenv",     CD_IF,    CA_ENV   },
@@ -1204,11 +1241,17 @@ static const struct {
     { "elifdef",   CD_ELIF,  CA_DEF   },
     { "elifndef",  CD_ELIF,  CA_NDEF  },
     { "elifidn",   CD_ELIF,  CA_IDN   },
+    { "elifnidn",  CD_ELIF,  CA_NIDN  },
     { "elifidni",  CD_ELIF,  CA_IDNI  },
+    { "elifnidni", CD_ELIF,  CA_NIDNI },
     { "elifnum",   CD_ELIF,  CA_NUM   },
+    { "elifnnum",  CD_ELIF,  CA_NNUM  },
     { "elifstr",   CD_ELIF,  CA_STR   },
+    { "elifnstr",  CD_ELIF,  CA_NSTR  },
     { "eliftoken", CD_ELIF,  CA_TOKEN },
+    { "elifntoken", CD_ELIF, CA_NTOKEN },
     { "elifempty", CD_ELIF,  CA_EMPTY },
+    { "elifnempty", CD_ELIF, CA_NEMPTY },
     { "elifctx",   CD_ELIF,  CA_CTX   },
     { "elifnctx",  CD_ELIF,  CA_NCTX  },
     { "elifenv",   CD_ELIF,  CA_ENV   },
@@ -1423,9 +1466,10 @@ static bool tokvs_equal(const TokVec *a, const TokVec *b, bool icase) {
     return true;
 }
 
-/* %ifidn / %ifidni：顶层逗号分隔两个记号序列，两侧先宏展开再比较 */
+/* %ifidn / %ifnidn / %ifidni / %ifnidni：顶层逗号分隔两个记号序列，
+ * 两侧先宏展开再按 want_same 极性比较；参数不合法或展开失败一律为假 */
 static bool cond_idn(PP *pp, const char *file, TokVec *tv,
-                     const char *dir, bool icase) {
+                     const char *dir, bool icase, bool want_same) {
     size_t end = arg_end(tv);
     size_t comma = (size_t)-1;
     int depth = 0;
@@ -1461,11 +1505,13 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
     bool same = ok && tokvs_equal(&left, &right, icase);
     tv_free(&left);
     tv_free(&right);
-    return same;
+    return ok && same == want_same;
 }
 
-/* %ifnum / %ifstr / %iftoken / %ifempty：参数先宏展开，再判断形状 */
-static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg) {
+/* %ifnum / %ifstr / %iftoken / %ifempty（及各自负向形式）：参数先宏展开，
+ * 再判断形状，negate 取反结果；展开失败一律为假（与极性无关） */
+static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
+                      bool negate) {
     TokVec sub;
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
@@ -1491,6 +1537,9 @@ static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg) {
         default:
             break;
         }
+        if (negate) {
+            r = !r;
+        }
     }
     tv_free(&sub);
     return r;
@@ -1506,9 +1555,29 @@ static bool cond_eval(PP *pp, const char *file, TokVec *tv,
     case CA_NDEF:
         return cond_defined(pp, file, tv, dir, false);
     case CA_IDN:
-        return cond_idn(pp, file, tv, dir, false);
+        return cond_idn(pp, file, tv, dir, false, true);
+    case CA_NIDN:
+        return cond_idn(pp, file, tv, dir, false, false);
     case CA_IDNI:
-        return cond_idn(pp, file, tv, dir, true);
+        return cond_idn(pp, file, tv, dir, true, true);
+    case CA_NIDNI:
+        return cond_idn(pp, file, tv, dir, true, false);
+    case CA_NUM:
+        return cond_kind(pp, file, tv, CA_NUM, false);
+    case CA_NNUM:
+        return cond_kind(pp, file, tv, CA_NUM, true);
+    case CA_STR:
+        return cond_kind(pp, file, tv, CA_STR, false);
+    case CA_NSTR:
+        return cond_kind(pp, file, tv, CA_STR, true);
+    case CA_TOKEN:
+        return cond_kind(pp, file, tv, CA_TOKEN, false);
+    case CA_NTOKEN:
+        return cond_kind(pp, file, tv, CA_TOKEN, true);
+    case CA_EMPTY:
+        return cond_kind(pp, file, tv, CA_EMPTY, false);
+    case CA_NEMPTY:
+        return cond_kind(pp, file, tv, CA_EMPTY, true);
     case CA_CTX:
         return cond_ctx(pp, file, tv, dir, true);
     case CA_NCTX:
@@ -1521,9 +1590,8 @@ static bool cond_eval(PP *pp, const char *file, TokVec *tv,
         return cond_macro(pp, file, tv, dir, true);
     case CA_NMDEF:
         return cond_macro(pp, file, tv, dir, false);
-    default:
-        return cond_kind(pp, file, tv, arg);
     }
+    return false;
 }
 
 static void cond_handle(PP *pp, const char *file, TokVec *tv,
@@ -2944,6 +3012,9 @@ static const Macro *find_multi_macro(PP *pp, const char *name) {
 static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
                       const char *text, bool in_macro_body, int depth) {
     TokVec tv;
+
+    /* __LINE__ 预定义宏取当前执行的逻辑行号：宏体行沿用调用点行号 */
+    pp->cur_line = line_no;
 
     /* 非活动区：只识别条件指令以跟踪嵌套，其余内容一律忽略且不报错 */
     if (!pp_active(pp)) {

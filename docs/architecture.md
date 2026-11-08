@@ -177,9 +177,12 @@ pp_expand(tv, depth):
 - 条件块以文件为边界：`pp_do_file` 记录进入时的栈深，结束时仍有
   未闭合帧则逐条报 `unterminated conditional block` 并弹出，避免
   条件块跨 `%include` 泄漏。
-- 参数求值：`%if` 先 `pp_expand` 再 `expr_eval`；`%ifidn`/`%ifidni`
-  两侧各自展开后逐记号比较；`%ifnum`/`%ifstr`/`%iftoken`/`%ifempty`
-  展开后判断记号形状；`%ifdef`/`%ifndef` 不展开，在单行与多行两个
+- 参数求值：`%if` 先 `pp_expand` 再 `expr_eval`；`%ifidn`/`%ifnidn`/
+  `%ifidni`/`%ifnidni` 两侧各自展开后逐记号比较（负向形式由
+  `cond_idn` 的极性参数取反，参数不合法或展开失败一律为假）；
+  `%ifnum`/`%ifstr`/`%iftoken`/`%ifempty` 及各自负向形式展开后判断
+  记号形状（`cond_kind` 的极性参数取反，展开失败一律为假）；
+  `%ifdef`/`%ifndef` 不展开，在单行与多行两个
   宏存储中查询；`%ifctx`/`%ifnctx` 不展开，与上下文栈顶
   名字做大小写敏感比较（无上下文时前者为假、后者为真）；
   `%ifenv`/`%ifnenv` 不展开，按平台 `getenv` 判断变量存在且值非空；
@@ -269,6 +272,17 @@ pp_expand(tv, depth):
 - 依赖文本为一行 Make 规则 `目标: 依赖...`；路径中 `\` 转 `/`，
   空格、`#`、非盘符 `:` 与 `$`（→ `$$`）按 Make 规则转义。
 - 有 `-o` 时依赖同样经 `<output>.tmp` 原子替换；否则写 stdout。
+
+### 3.9 预定义宏
+
+- `pp_init` 向单行宏存储注册 `__FILE__` 与 `__LINE__`，种类为
+  `MK_BUILTIN`（`Macro.builtin` 记录 `BUILTIN_FILE`/`BUILTIN_LINE`）。
+- 二者经正常的存储查找进入 `expand_macro_at`，在展开时生成记号：
+  `__FILE__` 生成当前行源文件名的反引号字符串常量，`__LINE__`
+  生成 `PP.cur_line` 的数值记号。`exec_line` 在每行入口更新
+  `cur_line`；宏体行以调用点行号执行，单行宏包装因此取调用行。
+- 作为普通存储条目，二者支持 `%undef` 删除与重定义（走统一的
+  重定义警告），删除或覆盖后不再恢复。
 
 ## 4. 表达式求值（expr）
 
