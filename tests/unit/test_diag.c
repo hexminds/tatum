@@ -11,7 +11,7 @@ typedef struct {
     int  warnings;
     int  last_line;
     char last_file[64];
-    char last_msg[128];
+    char last_msg[2048];
 } Capture;
 
 static void capture_sink(void *user, int is_error, const char *file, int line,
@@ -103,6 +103,15 @@ static void run_tests(void) {
         CHECK_STR(cap.last_msg, "restored");
         CHECK_I64(run_cap.errors, 1);
     }
+
+    /* 超过 1024 字节的消息完整上报（堆缓冲路径） */
+    char longmsg[1300];
+    memset(longmsg, 'x', sizeof longmsg - 1);
+    longmsg[sizeof longmsg - 1] = '\0';
+    diag_error("long.s", 10, "%s", longmsg);
+    CHECK_I64((int)strlen(cap.last_msg), 1299);
+    CHECK_STR(cap.last_file, "long.s");
+    CHECK_I64(cap.last_line, 10);
 
     diag_unbind(prev);
 }

@@ -58,8 +58,29 @@ void diag_unbind(Diag *prev) {
 
 static void report(int is_error, const char *file, int line, const char *fmt,
                    va_list ap) {
-    char buf[1024];
-    vsnprintf(buf, sizeof(buf), fmt, ap);
+    /* 先写入栈缓冲；消息超长时按需要长度分配堆缓冲，避免截断。 */
+    char stack_buf[1024];
+    size_t size = sizeof stack_buf;
+    char *buf = stack_buf;
+
+    va_list ap2;
+    va_copy(ap2, ap);
+    int n = vsnprintf(stack_buf, size, fmt, ap2);
+    va_end(ap2);
+
+    if (n < 0 || (size_t)n >= size) {
+        /* 旧版 MSVC 截断时返回 -1，按双倍缓冲重试 */
+        size = n < 0 ? size * 2 : (size_t)n + 1;
+        buf = (char *)malloc(size);
+        if (buf) {
+            va_list ap3;
+            va_copy(ap3, ap);
+            vsnprintf(buf, size, fmt, ap3);
+            va_end(ap3);
+        } else {
+            buf = stack_buf; /* 分配失败时退回截断消息 */
+        }
+    }
 
     Diag *d = current_diag();
     if (is_error) {
@@ -69,6 +90,10 @@ static void report(int is_error, const char *file, int line, const char *fmt,
     }
     DiagSink sink = d->sink ? d->sink : default_sink;
     sink(d->user, is_error, file, line, buf);
+
+    if (buf != stack_buf) {
+        free(buf);
+    }
 }
 
 void diag_error(const char *file, int line, const char *fmt, ...) {

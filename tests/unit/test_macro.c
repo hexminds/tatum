@@ -61,6 +61,19 @@ static void run_tests(void) {
         CHECK(ms_find(ms, name) != NULL);
     }
 
+    /* i 变体计数：删除最后一个 i 变体后不再走不敏感查找 */
+    MacroStore *ms2 = ms_new();
+    ms_put(ms2, macro_new("FOO", MK_LAZY, true, 0)); /* 存储键为 foo */
+    CHECK(ms_find_icase(ms2, "foo") != NULL);
+    CHECK(ms_remove(ms2, "FOO") == true);
+    CHECK(ms_find_icase(ms2, "foo") == NULL);
+    /* 同键覆盖为大小写敏感定义后计数同样归零 */
+    ms_put(ms2, macro_new("FOO", MK_LAZY, true, 0));
+    CHECK(ms_find_icase(ms2, "foo") != NULL);
+    ms_put(ms2, macro_new("foo", MK_LAZY, false, 0));
+    CHECK(ms_find_icase(ms2, "FOO") == NULL);
+    ms_free(ms2);
+
     ms_free(ms);
 }
 

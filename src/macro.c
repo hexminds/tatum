@@ -17,7 +17,7 @@ typedef struct MNode {
 
 struct MacroStore {
     MNode *buckets[MS_BUCKETS];
-    bool   has_icase; /* 存在 i 变体宏时才需要小写化查找 */
+    size_t n_icase; /* i 变体宏数量；为 0 时跳过不敏感查找 */
 };
 
 /* 把 name 的 ASCII 大写字母转为小写。
@@ -79,17 +79,22 @@ void ms_free(MacroStore *ms) {
 }
 
 bool ms_put(MacroStore *ms, Macro *m) {
-    if (m->icase) {
-        ms->has_icase = true;
-    }
     unsigned b = hash_name(m->name);
     for (MNode *n = ms->buckets[b]; n; n = n->next) {
         if (strcmp(n->m->name, m->name) == 0) {
-            /* 替换旧定义 */
+            /* 替换旧定义；同步维护 i 变体计数 */
+            if (n->m->icase && !m->icase) {
+                ms->n_icase--;
+            } else if (!n->m->icase && m->icase) {
+                ms->n_icase++;
+            }
             macro_free(n->m);
             n->m = m;
             return true;
         }
+    }
+    if (m->icase) {
+        ms->n_icase++;
     }
     MNode *node = (MNode *)malloc(sizeof(MNode));
     if (!node) {
@@ -113,7 +118,7 @@ const Macro *ms_find(const MacroStore *ms, const char *name) {
 
 const Macro *ms_find_icase(const MacroStore *ms, const char *name) {
     /* 没有 i 变体宏时无需小写化，避免每次查找分配内存 */
-    if (!ms->has_icase) {
+    if (ms->n_icase == 0) {
         return NULL;
     }
     char buf[MS_STACK_NAME];
@@ -138,13 +143,16 @@ bool ms_remove(MacroStore *ms, const char *name) {
         if (strcmp((*link)->m->name, name) == 0) {
             MNode *dead = *link;
             *link = dead->next;
+            if (dead->m->icase) {
+                ms->n_icase--;
+            }
             macro_free(dead->m);
             free(dead);
             return true;
         }
         link = &(*link)->next;
     }
-    if (!ms->has_icase) {
+    if (ms->n_icase == 0) {
         return false;
     }
     /* 再按不敏感（小写键）匹配 */
@@ -159,6 +167,9 @@ bool ms_remove(MacroStore *ms, const char *name) {
             if (strcmp((*link)->m->name, lower) == 0) {
                 MNode *dead = *link;
                 *link = dead->next;
+                if (dead->m->icase) {
+                    ms->n_icase--;
+                }
                 macro_free(dead->m);
                 free(dead);
                 removed = true;

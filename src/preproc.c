@@ -10,6 +10,16 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#endif
+
 static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
 
 /* ================================================================
@@ -253,29 +263,38 @@ static void args_free(ArgList *a) {
     a->n = 0;
 }
 
-/* 拥有所有权的字符串行集合（%macro/%rep 的宏体） */
+/* 拥有所有权的字符串行集合（%macro/%rep 的宏体），并记录每行原始行号 */
 typedef struct {
     char  **v;
+    int    *ln;
     size_t  n, cap;
 } StrVec;
 
 static void strvec_init(StrVec *sv) {
     sv->v = NULL;
+    sv->ln = NULL;
     sv->n = 0;
     sv->cap = 0;
 }
 
-static void strvec_push(StrVec *sv, char *line) {
+static void strvec_push(StrVec *sv, char *line, int line_no) {
     if (sv->n == sv->cap) {
         size_t ncap = sv->cap ? sv->cap * 2 : 8;
         char **nv = (char **)realloc(sv->v, ncap * sizeof(char *));
         if (!nv) {
             diag_oom();
         }
+        int *nl = (int *)realloc(sv->ln, ncap * sizeof(int));
+        if (!nl) {
+            diag_oom();
+        }
         sv->v = nv;
+        sv->ln = nl;
         sv->cap = ncap;
     }
-    sv->v[sv->n++] = line;
+    sv->v[sv->n] = line;
+    sv->ln[sv->n] = line_no;
+    sv->n++;
 }
 
 static void strvec_free(StrVec *sv) {
@@ -283,7 +302,9 @@ static void strvec_free(StrVec *sv) {
         free(sv->v[i]);
     }
     free(sv->v);
+    free(sv->ln);
     sv->v = NULL;
+    sv->ln = NULL;
     sv->n = 0;
     sv->cap = 0;
 }
@@ -562,7 +583,7 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
 }
 
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
-    if (depth > PP_MAX_DEPTH) {
+    if (depth >= PP_MAX_DEPTH) {
         diag_error(file, tv->n > 0 ? tv->v[0].line : 0,
                    "macro expansion depth exceeds %d (recursive macro?)",
                    PP_MAX_DEPTH);
@@ -745,7 +766,7 @@ static bool all_digits_str(const char *s) {
 
 /* 处理 %define 全家桶（define/xdefine/idefine/ixdefine/assign/iassign） */
 static void handle_define(PP *pp, const char *file, TokVec *tv,
-                          MacroKind kind, bool icase) {
+                          MacroKind kind, bool icase, int depth) {
     const char *dname = tv->v[0].text;
     int line = tv->v[0].line;
 
@@ -755,10 +776,13 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     }
     const char *name = tv->v[1].text;
 
-    /* 紧邻无空格的参数列表（名字仅作计数校验） */
+    /* 紧邻无空格的参数列表：记录形参名，供宏体中的裸标识符引用。
+     * 名字借用 tv 的存储，在本函数结束前有效。 */
     int nparams = 0;
     int paren_decl = 0;
     size_t bi = 2;
+    const char **pnames = NULL;
+    size_t cap_names = 0;
     if (bi < tv->n && tv->v[bi].kind == TK_PUNCT &&
         strcmp(tv->v[bi].text, "(") == 0 && !tv->v[bi].sp_before) {
         paren_decl = 1;
@@ -768,6 +792,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             if (bi >= tv->n || tv->v[bi].kind == TK_COMMENT) {
                 diag_error(file, line,
                            "unterminated parameter list in %%%s", dname);
+                free(pnames);
                 return;
             }
             Tok *t = &tv->v[bi];
@@ -775,6 +800,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                 if (expect_name && nparams > 0) {
                     diag_error(file, line,
                                "expected parameter name in %%%s", dname);
+                    free(pnames);
                     return;
                 }
                 bi++;
@@ -787,19 +813,41 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                 }
                 diag_error(file, line,
                            "expected ',' or ')' in parameter list");
+                free(pnames);
                 return;
             }
             if (t->kind != TK_IDENT) {
                 diag_error(file, line,
                            "expected parameter name in %%%s", dname);
+                free(pnames);
                 return;
             }
-            nparams++;
+            for (int k = 0; k < nparams; k++) {
+                if (strcmp(pnames[k], t->text) == 0) {
+                    diag_error(file, line,
+                               "duplicate parameter name '%s' in macro '%s'",
+                               t->text, name);
+                    free(pnames);
+                    return;
+                }
+            }
+            if ((size_t)nparams == cap_names) {
+                size_t ncap = cap_names ? cap_names * 2 : 4;
+                const char **np =
+                    (const char **)realloc(pnames, ncap * sizeof *np);
+                if (!np) {
+                    free(pnames);
+                    diag_oom();
+                }
+                pnames = np;
+                cap_names = ncap;
+            }
+            pnames[nparams++] = t->text;
             expect_name = false;
         }
     }
 
-    /* 构建宏体：丢弃注释与 %dnl 之后的内容；%N 转为 TK_PARAM */
+    /* 构建宏体：丢弃注释与 %dnl 之后的内容；%N 与形参名转为 TK_PARAM */
     TokVec body;
     tv_init(&body);
     for (size_t i = bi; i < tv->n; i++) {
@@ -818,6 +866,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                            "(%d parameter(s))",
                            idx, name, nparams);
                 tv_free(&body);
+                free(pnames);
                 return;
             }
             Tok p;
@@ -830,8 +879,31 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             tv_push(&body, p);
             continue;
         }
+        /* 形参名（大小写敏感）在宏体中以裸标识符出现时按参数引用处理；
+         * 字符串字面量是 TK_STRING，不受影响。 */
+        if (t->kind == TK_IDENT) {
+            bool converted = false;
+            for (int k = 0; k < nparams; k++) {
+                if (strcmp(pnames[k], t->text) == 0) {
+                    Tok p;
+                    p.kind = TK_PARAM;
+                    p.text = str_dup(t->text);
+                    p.line = t->line;
+                    p.col = t->col;
+                    p.sp_before = t->sp_before;
+                    p.index = k + 1;
+                    tv_push(&body, p);
+                    converted = true;
+                    break;
+                }
+            }
+            if (converted) {
+                continue;
+            }
+        }
         tv_push(&body, tok_clone(t));
     }
+    free(pnames);
 
     Macro *m = macro_new(name, kind, icase, nparams);
     m->paren_decl = paren_decl;
@@ -839,14 +911,14 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     m->body = body;
 
     if (kind == MK_EAGER) {
-        /* %xdefine：定义时展开 */
-        if (!pp_expand(pp, file, &m->body, 0)) {
+        /* %xdefine：定义时展开（沿用当前嵌套深度） */
+        if (!pp_expand(pp, file, &m->body, depth)) {
             macro_free(m);
             return;
         }
     } else if (kind == MK_NUM) {
         /* %assign：展开后求值，仅存数值 */
-        if (!pp_expand(pp, file, &m->body, 0)) {
+        if (!pp_expand(pp, file, &m->body, depth)) {
             macro_free(m);
             return;
         }
@@ -900,8 +972,28 @@ static bool file_exists(const char *path) {
     return true;
 }
 
-/* 搜索顺序：当前文件目录 → -I 目录 */
+/* 是否为绝对路径：POSIX 以 / 开头；Windows 另接受 \ 与盘符形式 */
+static bool is_absolute_path(const char *path) {
+    if (!path || !*path) {
+        return false;
+    }
+#ifdef _WIN32
+    if (path[0] == '/' || path[0] == '\\') {
+        return true;
+    }
+    if (((path[0] >= 'A' && path[0] <= 'Z') ||
+         (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':') {
+        return true;
+    }
+#endif
+    return path[0] == '/';
+}
+
+/* 搜索顺序：绝对路径直接使用；相对路径按当前文件目录 → -I 目录 */
 static char *find_include(PP *pp, const char *cur_file, const char *name) {
+    if (is_absolute_path(name)) {
+        return file_exists(name) ? str_dup(name) : NULL;
+    }
     char *dir = dir_of(cur_file);
     SBuf cand;
     sbuf_init(&cand);
@@ -1270,8 +1362,18 @@ static void cond_handle(PP *pp, const char *file, TokVec *tv,
     switch (kind) {
     case CD_IF: {
         bool parent = pp_active(pp);
-        bool value = parent && cond_eval(pp, file, tv, arg, dir);
-        cond_push(pp, file, line, parent, value);
+        bool value = false;
+        if (parent) {
+            int before = diag_error_count();
+            value = cond_eval(pp, file, tv, arg, dir);
+            if (diag_error_count() > before) {
+                /* 条件参数非法：不压帧，避免 EOF 处再报未闭合的级联错误 */
+                return;
+            }
+        }
+        if (!cond_push(pp, file, line, parent, value)) {
+            return;
+        }
         break;
     }
     case CD_ELIF: {
@@ -1344,7 +1446,11 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
         end--;
     }
     tv_remove(&sub, end, sub.n - end);
-    pp_expand(pp, file, &sub, 0);
+    if (!pp_expand(pp, file, &sub, 0)) {
+        /* 宏展开失败已报告：不再渲染或追加用户诊断 */
+        tv_free(&sub);
+        return;
+    }
 
     SBuf sb;
     sbuf_init(&sb);
@@ -1512,7 +1618,8 @@ static void handle_strlen(PP *pp, const char *file, TokVec *tv);
 static void handle_substr(PP *pp, const char *file, TokVec *tv);
 
 /* 若首记号为指令则处理并返回 true（未知指令报错并消费），否则返回 false */
-bool pp_directive(PP *pp, const char *file, TokVec *tv) {
+static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
+                               int depth) {
     Tok *d = &tv->v[0];
     if (d->kind != TK_MREF) {
         return false;
@@ -1524,17 +1631,17 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
     }
 
     if (strcasecmp(name, "define") == 0) {
-        handle_define(pp, file, tv, MK_LAZY, false);
+        handle_define(pp, file, tv, MK_LAZY, false, depth);
     } else if (strcasecmp(name, "xdefine") == 0) {
-        handle_define(pp, file, tv, MK_EAGER, false);
+        handle_define(pp, file, tv, MK_EAGER, false, depth);
     } else if (strcasecmp(name, "idefine") == 0) {
-        handle_define(pp, file, tv, MK_LAZY, true);
+        handle_define(pp, file, tv, MK_LAZY, true, depth);
     } else if (strcasecmp(name, "ixdefine") == 0) {
-        handle_define(pp, file, tv, MK_EAGER, true);
+        handle_define(pp, file, tv, MK_EAGER, true, depth);
     } else if (strcasecmp(name, "assign") == 0) {
-        handle_define(pp, file, tv, MK_NUM, false);
+        handle_define(pp, file, tv, MK_NUM, false, depth);
     } else if (strcasecmp(name, "iassign") == 0) {
-        handle_define(pp, file, tv, MK_NUM, true);
+        handle_define(pp, file, tv, MK_NUM, true, depth);
     } else if (strcasecmp(name, "undef") == 0) {
         handle_undef(pp, file, tv);
     } else if (strcasecmp(name, "include") == 0) {
@@ -1574,6 +1681,10 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
                    pp->prefix == '%' ? "%" : "?", name);
     }
     return true;
+}
+
+bool pp_directive(PP *pp, const char *file, TokVec *tv) {
+    return pp_directive_depth(pp, file, tv, 0);
 }
 
 /* ================================================================
@@ -1645,9 +1756,10 @@ typedef struct {
     int  cur;               /* 已读物理行数 */
     SBuf buf;               /* 文件源复用缓冲 */
     char *const *lines;     /* 内存源 */
+    const int *line_nums;   /* 内存源逐行行号；NULL 表示统一使用 mem_line */
     size_t nlines;
     size_t ip;
-    int  mem_line;          /* 内存源的行号（调用点） */
+    int  mem_line;          /* 内存源的默认行号（调用点） */
     const char *file;       /* 诊断文件名 */
 } Src;
 
@@ -1659,10 +1771,11 @@ static void src_init_file(Src *s, FILE *fp, const char *path) {
     sbuf_init(&s->buf);
 }
 
-static void src_init_lines(Src *s, char *const *lines, size_t n,
-                           int line, const char *file) {
+static void src_init_lines(Src *s, char *const *lines, const int *line_nums,
+                           size_t n, int line, const char *file) {
     memset(s, 0, sizeof *s);
     s->lines = lines;
+    s->line_nums = line_nums;
     s->nlines = n;
     s->mem_line = line;
     s->file = file;
@@ -1687,7 +1800,7 @@ static bool src_next(Src *s, int *line_no, char **out) {
     if (s->ip >= s->nlines) {
         return false;
     }
-    *line_no = s->mem_line;
+    *line_no = s->line_nums ? s->line_nums[s->ip] : s->mem_line;
     *out = str_dup(s->lines[s->ip++]);
     return true;
 }
@@ -1731,7 +1844,7 @@ static bool capture_block(PP *pp, Src *src, const char *file, int line,
                 return true;
             }
         }
-        strvec_push(out, text);
+        strvec_push(out, text, ln);
     }
 }
 
@@ -2258,13 +2371,13 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     mf.nargs = m->max_params;
 
     for (size_t i = 0; i < m->n_lines; i++) {
-        strvec_push(&mf.body, str_dup(m->lines[i]));
+        strvec_push(&mf.body, str_dup(m->lines[i]), line);
     }
 
     pp->mframe = &mf;
     size_t base = pp->n_cond;
     Src body;
-    src_init_lines(&body, mf.body.v, mf.body.n, line, file);
+    src_init_lines(&body, mf.body.v, NULL, mf.body.n, line, file);
     exec_source(pp, &body, true, depth + 1);
     src_destroy(&body);
     if (mf.exit) {
@@ -2460,12 +2573,18 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     pp->rep = &rf;
     for (int64_t i = 0; i < count && !rf.exit && !macro_exiting(pp); i++) {
         Src bs;
-        src_init_lines(&bs, body.v, body.n, line, file);
+        src_init_lines(&bs, body.v, body.ln, body.n, line, file);
         exec_source(pp, &bs, in_macro_body, depth + 1);
         src_destroy(&bs);
     }
     pp->rep = rf.prev;
-    cond_check_base(pp, base);
+    /* %exitrep/%exitmacro 属主动终止：本层循环内打开的未闭合条件帧
+     * 被静默丢弃；正常结束后才检查并报告未闭合块。 */
+    if (rf.exit || macro_exiting(pp)) {
+        pp->n_cond = base;
+    } else {
+        cond_check_base(pp, base);
+    }
     strvec_free(&body);
 }
 
@@ -2522,6 +2641,15 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     pp->last_marker_line = line;
 }
 
+/* 先大小写敏感、再 i 变体查找宏 */
+static const Macro *find_any_macro(PP *pp, const char *name) {
+    const Macro *m = ms_find(pp->macros, name);
+    if (!m) {
+        m = ms_find_icase(pp->macros, name);
+    }
+    return m;
+}
+
 static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
                       const char *text, bool in_macro_body, int depth) {
     TokVec tv;
@@ -2570,6 +2698,45 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         return true;
     }
 
+    /* 行首标签后的多行宏调用：label: MACRO args
+     * 标签按调用点单独成行输出，宏体随后展开（NASM 语义）。 */
+    if (tv.v[0].kind == TK_IDENT) {
+        size_t k = 1;
+        if (k < tv.n && tv.v[k].kind == TK_PUNCT &&
+            strcmp(tv.v[k].text, ":") == 0) {
+            k++;
+            /* 接受 :: 形式 */
+            if (k < tv.n && tv.v[k].kind == TK_PUNCT &&
+                strcmp(tv.v[k].text, ":") == 0) {
+                k++;
+            }
+            if (k < tv.n && tv.v[k].kind == TK_IDENT) {
+                const Macro *lm = find_any_macro(pp, tv.v[k].text);
+                if (lm && lm->kind == MK_MULTI) {
+                    TokVec pre;
+                    tv_slice(&tv, 0, k, &pre);
+                    mark_output_line(pp, file, line_no);
+                    SBuf r;
+                    sbuf_init(&r);
+                    pp_render(&pre, pp->prefix, &r);
+                    if (r.data) {
+                        fputs(r.data, pp->out);
+                    }
+                    sbuf_free(&r);
+                    fputc('\n', pp->out);
+                    tv_free(&pre);
+
+                    TokVec rest;
+                    tv_slice(&tv, k, tv.n, &rest);
+                    invoke_multiline(pp, file, line_no, &rest, lm, depth);
+                    tv_free(&rest);
+                    tv_free(&tv);
+                    return true;
+                }
+            }
+        }
+    }
+
     if (tv.v[0].kind == TK_MREF) {
         /* 指令行：无输出；%macro 系列与 %rep 需从当前行源捕获正文 */
         const char *dn = tv.v[0].text;
@@ -2584,17 +2751,14 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         } else if (strcasecmp(dn, "rep") == 0) {
             handle_rep(pp, src, file, line_no, &tv, in_macro_body, depth);
         } else {
-            pp_directive(pp, file, &tv);
+            pp_directive_depth(pp, file, &tv, depth);
         }
         tv_free(&tv);
         return true;
     }
 
     if (tv.v[0].kind == TK_IDENT) {
-        const Macro *m = ms_find(pp->macros, tv.v[0].text);
-        if (!m) {
-            m = ms_find_icase(pp->macros, tv.v[0].text);
-        }
+        const Macro *m = find_any_macro(pp, tv.v[0].text);
         if (m && m->kind == MK_MULTI) {
             invoke_multiline(pp, file, line_no, &tv, m, depth);
             tv_free(&tv);
@@ -2661,12 +2825,20 @@ bool pp_process_stream(PP *pp, FILE *fp, const char *name) {
  * 命令行 -D 预定义
  * ================================================================ */
 
+/* -D 宏名合法性：首字符遵循 lexer 的标识符起始规则，后续字符额外允许
+ * ? 与 ~（与 lexer 的 is_id_char 保持一致）。 */
 static bool is_ident_name(const char *s) {
     if (!*s) {
         return false;
     }
-    for (const char *p = s; *p; p++) {
-        char c = *p;
+    char c = s[0];
+    bool start_ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                    c == '_' || c == '.' || c == '@' || c == '$' || c == '#';
+    if (!start_ok) {
+        return false;
+    }
+    for (const char *p = s + 1; *p; p++) {
+        c = *p;
         bool okc = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
                    (c >= '0' && c <= '9') || c == '_' || c == '.' ||
                    c == '?' || c == '@' || c == '$' || c == '~' || c == '#';
@@ -2740,17 +2912,41 @@ static char *make_temp_path(const char *output) {
     return sbuf_steal(&b);
 }
 
-/* 用临时文件替换目标文件；Windows 的 rename 不允许覆盖已存在文件 */
-static bool commit_output(const char *temp, const char *output) {
-    if (rename(temp, output) == 0) {
-        return true;
-    }
 #ifdef _WIN32
-    if (remove(output) == 0 && rename(temp, output) == 0) {
-        return true;
+/* 将窄路径转换为宽路径；失败返回 NULL。 */
+static wchar_t *win_wide_path(const char *path) {
+    int n = MultiByteToWideChar(CP_ACP, 0, path, -1, NULL, 0);
+    if (n <= 0) {
+        return NULL;
     }
+    wchar_t *w = (wchar_t *)malloc((size_t)n * sizeof(wchar_t));
+    if (!w) {
+        diag_oom();
+    }
+    if (MultiByteToWideChar(CP_ACP, 0, path, -1, w, n) <= 0) {
+        free(w);
+        return NULL;
+    }
+    return w;
+}
 #endif
-    return false;
+
+/* 用临时文件替换目标文件。Windows 使用 MoveFileExW 原子替换；POSIX 的
+ * rename 本身即为原子替换。失败时不删除目标文件。 */
+static bool commit_output(const char *temp, const char *output) {
+#ifdef _WIN32
+    wchar_t *wt = win_wide_path(temp);
+    wchar_t *wo = win_wide_path(output);
+    bool ok = false;
+    if (wt && wo) {
+        ok = MoveFileExW(wt, wo, MOVEFILE_REPLACE_EXISTING) != 0;
+    }
+    free(wt);
+    free(wo);
+    return ok;
+#else
+    return rename(temp, output) == 0;
+#endif
 }
 
 /* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索 */

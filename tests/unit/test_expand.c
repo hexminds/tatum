@@ -41,6 +41,21 @@ static void run_tests(void) {
     def(&pp, "%define count(a,b,c) %0");
     expand_to(&pp, "db count(x, y, z)", "db 3");
 
+    /* 形参名引用：裸标识符按参数代入，仍可与 %N 混用 */
+    def(&pp, "%define add(a,b) a + b");
+    expand_to(&pp, "db add(1, 2)", "db 1 + 2");
+    def(&pp, "%define mixed(p,q) p + q + %1");
+    expand_to(&pp, "db mixed(3, 4)", "db 3 + 4 + 3");
+
+    /* 形参名大小写敏感 */
+    def(&pp, "%define casesens(P) P");
+    expand_to(&pp, "db casesens(9)", "db 9");
+    expand_to(&pp, "db casesens(p)", "db p");
+
+    /* 字符串字面量内的形参名不替换 */
+    def(&pp, "%define strpar(x) `x`");
+    expand_to(&pp, "db strpar(v)", "db `x`");
+
     /* 参数为复杂表达式、花括号分组 */
     def(&pp, "%define twice(x) (%1) + (%1)");
     expand_to(&pp, "db twice(1 + 2)", "db (1 + 2) + (1 + 2)");

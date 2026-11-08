@@ -3,6 +3,7 @@
 # 可选：ARGS_POST（置于操作数之后的参数，用于验证 GNU 排列语义）。
 # 可选：USE_STDIN（非空时以 "-" 作为输入，CASE 内容经标准输入传入）。
 # 可选：NORMALIZE（路径前缀，实际/期望输出中的该前缀替换为 <root>）。
+# 可选：PREEXISTING（非空时先写入目标输出文件，验证替换已存在文件的路径）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
@@ -14,6 +15,9 @@ if(NOT DEFINED USE_STDIN)
 endif()
 if(NOT DEFINED NORMALIZE)
     set(NORMALIZE "")
+endif()
+if(DEFINED PREEXISTING AND NOT PREEXISTING STREQUAL "")
+    file(WRITE "${OUT}" "stale\n")
 endif()
 
 if(USE_STDIN)

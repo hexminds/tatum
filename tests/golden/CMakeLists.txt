@@ -40,6 +40,8 @@ set(GOLDEN_CASES
     macro_label_prefix
     macro_exitmacro
     macro_default_expr
+    macro_label_call
+    exit_cond_cleanup
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -60,6 +62,17 @@ add_test(NAME golden_include_path
         -DEXPECTED=${GOLDEN_DIR}/expected/include_path.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_path.out
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# %include 绝对路径（配置期把 GOLDEN_DIR 展开为绝对路径）
+configure_file(${GOLDEN_DIR}/cases/include_abs.tasm.in
+               ${CMAKE_CURRENT_BINARY_DIR}/include_abs.tasm @ONLY)
+add_test(NAME golden_include_abs
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${CMAKE_CURRENT_BINARY_DIR}/include_abs.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/include_abs.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_abs.out
         -P ${GOLDEN_DIR}/run_case.cmake)
 
 # 命令行 -D 预定义
@@ -154,6 +167,17 @@ add_test(NAME golden_line_markers
         -DNORMALIZE=${GOLDEN_DIR}
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# %rep 正文各行保留原始行号（诊断与行标记均指向正文实际所在行）
+add_test(NAME golden_rep_line_markers
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/rep_line_markers.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/rep_line_markers.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rep_line_markers.out
+        -DARGS=--line-markers
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # -h/--help 立即生效：其后的非法选项不再报错
 add_test(NAME golden_cli_help
     COMMAND $<TARGET_FILE:tatum> -h --bogus)
@@ -216,6 +240,7 @@ set(GOLDEN_FAIL_CASES
     "fail_rmacro_depth:depth exceeds"
     "fail_exitmacro:outside of a macro"
     "fail_default_param_range:out of range"
+    "fail_define_dup_param:duplicate parameter name"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})
@@ -230,6 +255,16 @@ foreach(spec ${GOLDEN_FAIL_CASES})
     set_tests_properties(golden_${c} PROPERTIES
         PASS_REGULAR_EXPRESSION "${re}")
 endforeach()
+
+# %ifdef 条件参数非法：只报告参数错误，不得在文件尾级联报告未闭合块
+add_test(NAME golden_fail_ifdef_badarg
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_ifdef_badarg.tasm
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_fail_ifdef_badarg PROPERTIES
+    PASS_REGULAR_EXPRESSION "expects exactly one macro name"
+    FAIL_REGULAR_EXPRESSION "unterminated conditional block")
 
 # 输出安全：输入与输出为同一文件时必须拒绝，且不得修改源文件
 set(SAME_FILE_COPY ${CMAKE_CURRENT_BINARY_DIR}/same_file_input.tasm)
@@ -255,3 +290,24 @@ add_test(NAME golden_cli_output_unwritable
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_output_unwritable PROPERTIES
     PASS_REGULAR_EXPRESSION "cannot write output file")
+
+# 目标输出文件已存在：应原子替换，且不残留临时文件
+add_test(NAME golden_cli_replace_existing
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/define_basic.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/replace_existing.out
+        -DPREEXISTING=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 命令行 -D 宏名非法（数字起始）：应报错并失败
+add_test(NAME golden_cli_invalid_define
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DARGS=-D1FOO=1
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_invalid_define PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid macro name")
