@@ -38,9 +38,9 @@
   `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖
   系统 getopt，保持跨平台与零第三方依赖。
 - `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务
-  分发（收集 `-I`/`-D`、选择输入与输出），不实现解析细节；
-  `-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出
-  文件名按用法错误处理。
+  分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀），
+  不实现解析细节；`-h/--help` 与 `-V/--version` 一经识别即输出并
+  结束解析，空输出文件名按用法错误处理。
 
 依赖方向严格单向：cli → opts、preproc；
 preproc → {lexer, macro, expr, diag, strutil}。
@@ -180,7 +180,8 @@ pp_expand(tv, depth):
   展开后判断记号形状；`%ifdef`/`%ifndef` 不展开，在单行与多行两个
   宏存储中查询；`%ifctx`/`%ifnctx` 不展开，与上下文栈顶
   名字做大小写敏感比较（无上下文时前者为假、后者为真）；
-  `%ifenv`/`%ifnenv` 不展开，按平台 `getenv` 判断变量存在且值非空。
+  `%ifenv`/`%ifnenv` 不展开，按平台 `getenv` 判断变量存在且值非空；
+  `%ifmacro`/`%ifnmacro` 不展开，只在多行宏存储中查询。
 - `%error`/`%warning` 在活动区展开消息并渲染为诊断；`%error` 计入
   错误计数，影响退出码。`%fatal` 同样计入错误，并立即终止处理。
 

@@ -44,6 +44,7 @@ set(GOLDEN_CASES
     macro_label_call
     exit_cond_cleanup
     namespace
+    unmacro
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -106,6 +107,16 @@ add_test(NAME golden_cond_env_empty
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cond_env_empty.out
         -DENV_NAME=TATUM_TEST_EMPTY_ENV
         -DENV_VALUE=
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# -p 自定义指令前缀（'!'）：指令分发、条件与展开均使用新前缀
+add_test(NAME golden_prefix
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/prefix.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/prefix.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/prefix.out
+        -DARGS=-p!
         -P ${GOLDEN_DIR}/run_case.cmake)
 
 # %depend + -M：依赖规则输出到 stdout（相对路径；以 GOLDEN_DIR 为工作目录）
@@ -314,6 +325,8 @@ set(GOLDEN_FAIL_CASES
     "fail_define_dup_param:duplicate parameter name"
     "fail_pathsearch:not found"
     "fail_depend:depend file"
+    "fail_unmacro_args:requires a macro name"
+    "fail_ifmacro_args:expects exactly one macro name"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})
@@ -396,6 +409,38 @@ add_test(NAME golden_cli_invalid_define
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_invalid_define PROPERTIES
     PASS_REGULAR_EXPRESSION "invalid macro name")
+
+# -p 前缀必须是单个合法标点字符：多字符与字母/数字均按用法错误拒绝
+add_test(NAME golden_cli_prefix_multichar
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=-pab
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_prefix_multichar PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid prefix character")
+
+add_test(NAME golden_cli_prefix_alnum
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=-p1
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_prefix_alnum PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid prefix character")
+
+# 自定义前缀下的未知指令诊断使用实际前缀字符
+add_test(NAME golden_fail_prefix_unknown
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_prefix_unknown.tasm
+        -DARGS=-p!
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_fail_prefix_unknown PROPERTIES
+    PASS_REGULAR_EXPRESSION "unknown directive '!bogus'")
 
 # -M 且输入为 stdin、未给 -o：无法推导依赖目标，按用法错误拒绝
 add_test(NAME golden_cli_depend_stdin

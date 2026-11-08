@@ -16,6 +16,7 @@ static const OptSpec OPTIONS[] = {
     {"output", 'o', true},
     {"include", 'I', true},
     {"define", 'D', true},
+    {"prefix", 'p', true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
     {"help", 'h', false},
@@ -35,6 +36,8 @@ static void usage(FILE *fp) {
         " (repeatable)\n"
         "  -D, --define <name[=v]>  predefine macro"
         " (default value: 1, repeatable)\n"
+        "  -p, --prefix <char>      set directive prefix character"
+        " (default: '%%')\n"
         "      --line-markers       emit %%line markers before output lines\n"
         "  -M, --dependencies       emit a Make dependency rule instead of output\n"
         "  -h, --help               show this help\n"
@@ -44,6 +47,35 @@ static void usage(FILE *fp) {
         "Use '-' as <input> to read from standard input. Short options may\n"
         "be combined (-hV) and take attached arguments (-Ifoo, -DFOO=1);\n"
         "long options accept --name=value and unambiguous prefixes.\n");
+}
+
+/* 指令前缀必须是单个可打印 ASCII 标点字符。
+ * 字母/数字/标识符字符（_ . @ $ # ? ~）会与记号语法冲突；
+ * 引号与反引号会破坏字符串，分号会破坏注释。 */
+static bool prefix_char_ok(char c) {
+    if (c < 0x21 || c > 0x7e) {
+        return false;
+    }
+    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+        (c >= 'a' && c <= 'z')) {
+        return false;
+    }
+    switch (c) {
+    case '_':
+    case '.':
+    case '@':
+    case '$':
+    case '#':
+    case '?':
+    case '~':
+    case ';':
+    case '\'':
+    case '"':
+    case '`':
+        return false;
+    default:
+        return true;
+    }
 }
 
 /* 追加一个字符串元素（借用 argv 指针，不复制） */
@@ -66,6 +98,7 @@ int cli_main(int argc, char **argv) {
     int n_defines = 0;
     bool line_markers = false;
     bool dependencies = false;
+    char prefix = '%';
     int rc = 0;
 
     OptParser parser;
@@ -111,6 +144,16 @@ int cli_main(int argc, char **argv) {
             break;
         case 'D':
             push_str(&defines, &n_defines, r.arg);
+            break;
+        case 'p':
+            if (strlen(r.arg) != 1 || !prefix_char_ok(r.arg[0])) {
+                fprintf(stderr, "tatum: invalid prefix character '%s'\n",
+                        r.arg);
+                usage(stderr);
+                rc = 2;
+                goto done;
+            }
+            prefix = r.arg[0];
             break;
         case 'M':
             dependencies = true;
@@ -173,7 +216,7 @@ int cli_main(int argc, char **argv) {
     opt.n_defines = n_defines;
     opt.emit_line_markers = line_markers ? 1 : 0;
     opt.emit_dependencies = dependencies ? 1 : 0;
-    opt.prefix = '%';
+    opt.prefix = prefix;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

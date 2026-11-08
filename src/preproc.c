@@ -987,6 +987,19 @@ static void handle_undef(PP *pp, const char *file, TokVec *tv) {
     }
 }
 
+/* %unmacro：只删除多行宏命名空间中的定义（与 %undef 的联合删除区分） */
+static void handle_unmacro(PP *pp, const char *file, TokVec *tv) {
+    int line = tv->v[0].line;
+    if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
+        diag_error(file, line, "%%unmacro requires a macro name");
+        return;
+    }
+    if (!ms_remove(pp->mmacros, tv->v[1].text)) {
+        diag_warn(file, line, "multi-line macro '%s' is not defined",
+                  tv->v[1].text);
+    }
+}
+
 /* ---------------- %include ---------------- */
 
 /* 取路径的目录部分（最后一个 / 或 \ 之前），无分隔符时返回 "." */
@@ -1162,7 +1175,9 @@ typedef enum {
     CA_CTX,    /* 当前上下文名相同 */
     CA_NCTX,   /* 当前上下文名不同（或无上下文） */
     CA_ENV,    /* 环境变量存在且非空 */
-    CA_NENV    /* 环境变量不存在或为空 */
+    CA_NENV,   /* 环境变量不存在或为空 */
+    CA_MDEF,   /* 多行宏已定义 */
+    CA_NMDEF   /* 多行宏未定义 */
 } CondArg;
 
 static const struct {
@@ -1183,6 +1198,8 @@ static const struct {
     { "ifnctx",    CD_IF,    CA_NCTX  },
     { "ifenv",     CD_IF,    CA_ENV   },
     { "ifnenv",    CD_IF,    CA_NENV  },
+    { "ifmacro",   CD_IF,    CA_MDEF  },
+    { "ifnmacro",  CD_IF,    CA_NMDEF },
     { "elif",      CD_ELIF,  CA_EXPR  },
     { "elifdef",   CD_ELIF,  CA_DEF   },
     { "elifndef",  CD_ELIF,  CA_NDEF  },
@@ -1196,6 +1213,8 @@ static const struct {
     { "elifnctx",  CD_ELIF,  CA_NCTX  },
     { "elifenv",   CD_ELIF,  CA_ENV   },
     { "elifnenv",  CD_ELIF,  CA_NENV  },
+    { "elifmacro", CD_ELIF,  CA_MDEF  },
+    { "elifnmacro", CD_ELIF, CA_NMDEF },
     { "else",      CD_ELSE,  CA_EXPR  },
     { "endif",     CD_ENDIF, CA_EXPR  }
 };
@@ -1364,6 +1383,22 @@ static bool cond_env(const char *file, TokVec *tv, const char *dir,
     return want_set ? set : !set;
 }
 
+/* %ifmacro / %ifnmacro：判断多行宏是否存在（含 %imacro 的不敏感定义）。
+ * 参数恰好一个标识符；不展开。 */
+static bool cond_macro(const PP *pp, const char *file, TokVec *tv,
+                       const char *dir, bool want_defined) {
+    size_t end = arg_end(tv);
+    if (end != 2 ||
+        (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
+        diag_error(file, tv->v[0].line,
+                   "%%%s expects exactly one macro name", dir);
+        return false;
+    }
+    bool exists = ms_find(pp->mmacros, tv->v[1].text) != NULL ||
+                  ms_find_icase(pp->mmacros, tv->v[1].text) != NULL;
+    return want_defined ? exists : !exists;
+}
+
 static void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst) {
     tv_init(dst);
     for (size_t i = begin; i < end; i++) {
@@ -1482,6 +1517,10 @@ static bool cond_eval(PP *pp, const char *file, TokVec *tv,
         return cond_env(file, tv, dir, true);
     case CA_NENV:
         return cond_env(file, tv, dir, false);
+    case CA_MDEF:
+        return cond_macro(pp, file, tv, dir, true);
+    case CA_NMDEF:
+        return cond_macro(pp, file, tv, dir, false);
     default:
         return cond_kind(pp, file, tv, arg);
     }
@@ -1840,6 +1879,8 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
         handle_define(pp, file, tv, MK_NUM, true, depth);
     } else if (strcasecmp(name, "undef") == 0) {
         handle_undef(pp, file, tv);
+    } else if (strcasecmp(name, "unmacro") == 0) {
+        handle_unmacro(pp, file, tv);
     } else if (strcasecmp(name, "include") == 0) {
         handle_include(pp, file, tv, depth);
     } else if (strcasecmp(name, "depend") == 0) {
@@ -1882,8 +1923,8 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
     } else if (strcasecmp(name, "endrep") == 0) {
         diag_error(file, d->line, "%%endrep without matching %%rep");
     } else {
-        diag_error(file, d->line, "unknown directive '%s%s'",
-                   pp->prefix == '%' ? "%" : "?", name);
+        diag_error(file, d->line, "unknown directive '%c%s'",
+                   pp->prefix, name);
     }
     return true;
 }
