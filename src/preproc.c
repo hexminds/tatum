@@ -360,6 +360,8 @@ typedef struct MacroFrame {
     int     actual_nargs; /* 调用时实际传入的实参个数（%0） */
     unsigned long id;  /* %% 局部标签序号 */
     bool    exit;      /* %exitmacro 置位后立即结束本次宏展开 */
+    char  **locals;    /* %local 声明的局部标识符（strdup 拥有） */
+    size_t  n_locals, cap_locals;
     const char *file;
     int     line;
 } MacroFrame;
@@ -1575,6 +1577,70 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
     sbuf_free(&sb);
 }
 
+/* 当前宏调用是否已用 %local 声明该名字 */
+static bool is_local_name(const MacroFrame *mf, const char *name) {
+    for (size_t i = 0; i < mf->n_locals; i++) {
+        if (strcmp(mf->locals[i], name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* %local name1, name2, ...：声明当前多行宏调用内的局部标识符。
+ * 声明只影响后续宏体行；同一调用中重复声明报错。 */
+static void handle_local(PP *pp, const char *file, TokVec *tv) {
+    int line = tv->v[0].line;
+    MacroFrame *mf = pp->mframe;
+    if (!mf) {
+        diag_error(file, line, "%%local outside of a macro");
+        return;
+    }
+
+    size_t end = tv->n;
+    while (end > 1 && tv->v[end - 1].kind == TK_COMMENT) {
+        end--;
+    }
+    if (end < 2) {
+        diag_error(file, line, "%%local requires at least one name");
+        return;
+    }
+    if (tv->v[end - 1].kind == TK_PUNCT &&
+        strcmp(tv->v[end - 1].text, ",") == 0) {
+        diag_error(file, line, "%%local expects identifier names");
+        return;
+    }
+
+    size_t start = 1;
+    while (start < end) {
+        size_t stop = start;
+        while (stop < end && !(tv->v[stop].kind == TK_PUNCT &&
+                               strcmp(tv->v[stop].text, ",") == 0)) {
+            stop++;
+        }
+        if (stop - start != 1 || tv->v[start].kind != TK_IDENT) {
+            diag_error(file, line, "%%local expects identifier names");
+            return;
+        }
+        const char *nm = tv->v[start].text;
+        if (is_local_name(mf, nm)) {
+            diag_error(file, line, "local name '%s' already declared", nm);
+            return;
+        }
+        if (mf->n_locals == mf->cap_locals) {
+            size_t ncap = mf->cap_locals ? mf->cap_locals * 2 : 4;
+            char **nv = (char **)realloc(mf->locals, ncap * sizeof(char *));
+            if (!nv) {
+                diag_oom();
+            }
+            mf->locals = nv;
+            mf->cap_locals = ncap;
+        }
+        mf->locals[mf->n_locals++] = str_dup(nm);
+        start = stop + 1;
+    }
+}
+
 /* %rotate：把当前宏的实参列表左移 n 位（n 可为负，等价右移） */
 static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
@@ -1762,6 +1828,8 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
         handle_pathsearch(pp, file, tv);
     } else if (strcasecmp(name, "rotate") == 0) {
         handle_rotate(pp, file, tv);
+    } else if (strcasecmp(name, "local") == 0) {
+        handle_local(pp, file, tv);
     } else if (strcasecmp(name, "exitrep") == 0) {
         handle_exitrep(pp, file, tv);
     } else if (strcasecmp(name, "exitmacro") == 0) {
@@ -2285,12 +2353,24 @@ static void handle_substr(PP *pp, const char *file, TokVec *tv) {
     args_free(&args);
 }
 
-/* 宏体行代入：%0/%1..%N → 实参，%%name → 唯一的局部标签。
+/* 宏体行代入：%0/%1..%N → 实参，%%name → 唯一的局部标签，
+ * %local 声明的名字 → ..@<序号>.<名字>。
  * 生成记号的 line 统一指向调用行，便于诊断。 */
 static bool body_substitute(const MacroFrame *mf, const TokVec *in,
                             const char *file, int line, TokVec *out) {
     tv_init(out);
     bool ok = true;
+
+    /* %local 的参数是声明名而非代码，不做代入 */
+    if (in->n > 0 && in->v[0].kind == TK_MREF &&
+        strcasecmp(in->v[0].text, "local") == 0) {
+        for (size_t i = 0; i < in->n; i++) {
+            Tok c = tok_clone(&in->v[i]);
+            c.line = line;
+            tv_push(out, c);
+        }
+        return true;
+    }
 
     for (size_t i = 0; i < in->n; i++) {
         const Tok *t = &in->v[i];
@@ -2312,6 +2392,22 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             c.index = 0;
             tv_push(out, c);
             i++;
+            continue;
+        }
+
+        /* %local 声明的名字：整次调用内替换为 ..@<序号>.<名字> */
+        if (t->kind == TK_IDENT && is_local_name(mf, t->text)) {
+            SBuf sb;
+            sbuf_init(&sb);
+            sbuf_printf(&sb, "..@%lu.%s", mf->id, t->text);
+            Tok c;
+            c.kind = TK_IDENT;
+            c.text = sbuf_steal(&sb);
+            c.line = line;
+            c.col = t->col;
+            c.sp_before = t->sp_before;
+            c.index = 0;
+            tv_push(out, c);
             continue;
         }
 
@@ -2392,6 +2488,17 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
 static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth);
 static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
                       const char *text, bool in_macro_body, int depth);
+
+/* 释放 %local 声明的局部标识符 */
+static void mframe_locals_free(MacroFrame *mf) {
+    for (size_t i = 0; i < mf->n_locals; i++) {
+        free(mf->locals[i]);
+    }
+    free(mf->locals);
+    mf->locals = NULL;
+    mf->n_locals = 0;
+    mf->cap_locals = 0;
+}
 
 /* 调用多行宏：建立宏上下文并逐行执行宏体 */
 static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
@@ -2476,6 +2583,7 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
         free(mf.name);
         free(mf.declared);
         free(mf.invoked);
+        mframe_locals_free(&mf);
         return;
     }
     mf.nargs = m->max_params;
@@ -2503,6 +2611,7 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     free(mf.name);
     free(mf.declared);
     free(mf.invoked);
+    mframe_locals_free(&mf);
 }
 
 /* %macro/%imacro/%rmacro/%irmacro name <count> | <min>-<max> [default,...]：

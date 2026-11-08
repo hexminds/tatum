@@ -20,6 +20,7 @@ set(GOLDEN_CASES
     macro_basic
     macro_args
     macro_local
+    macro_local_name
     macro_rotate
     macro_rep
     macro_rep_nested
@@ -263,6 +264,8 @@ set(GOLDEN_FAIL_CASES
     "fail_macro_unterminated:unterminated %macro"
     "fail_macro_argcount:expects 2 argument"
     "fail_rotate_no_macro:outside of a macro"
+    "fail_local_outside:outside of a macro"
+    "fail_local_dup:already declared"
     "fail_exitrep:outside of a %rep"
     "fail_rep_unterminated:unterminated %rep"
     "fail_macro_param_range:out of range"
