@@ -275,13 +275,15 @@ pp_expand(tv, depth):
 
 ### 3.9 预定义宏
 
-- `pp_init` 向单行宏存储注册 `__FILE__` 与 `__LINE__`，种类为
-  `MK_BUILTIN`（`Macro.builtin` 记录 `BUILTIN_FILE`/`BUILTIN_LINE`）。
-- 二者经正常的存储查找进入 `expand_macro_at`，在展开时生成记号：
+- `pp_init` 向单行宏存储注册 `__FILE__`、`__LINE__` 与 `__COUNTER__`，
+  种类为 `MK_BUILTIN`（`Macro.builtin` 记录
+  `BUILTIN_FILE`/`BUILTIN_LINE`/`BUILTIN_COUNTER`）。
+- 三者经正常的存储查找进入 `expand_macro_at`，在展开时生成记号：
   `__FILE__` 生成当前行源文件名的反引号字符串常量，`__LINE__`
-  生成 `PP.cur_line` 的数值记号。`exec_line` 在每行入口更新
-  `cur_line`；宏体行以调用点行号执行，单行宏包装因此取调用行。
-- 作为普通存储条目，二者支持 `%undef` 删除与重定义（走统一的
+  生成 `PP.cur_line` 的数值记号，`__COUNTER__` 生成 `PP.counter++`
+  的数值记号。`exec_line` 在每行入口更新 `cur_line`；宏体行以调用点
+  行号执行，单行宏包装因此取调用行。
+- 作为普通存储条目，三者支持 `%undef` 删除与重定义（走统一的
   重定义警告），删除或覆盖后不再恢复。
 
 ## 4. 表达式求值（expr）

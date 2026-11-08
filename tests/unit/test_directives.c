@@ -1457,6 +1457,49 @@ static void run_tests(void) {
     run_ok("%include \"inc_builtin.s\"\n",
            "db `./inc_builtin.s`\n");
     remove("inc_builtin.s");
+
+    /* 隐藏特性：__COUNTER__ 每次展开递增，从 0 开始。 */
+    run_ok("db __COUNTER__\n"
+           "db __COUNTER__\n"
+           "db __COUNTER__\n",
+           "db 0\n"
+           "db 1\n"
+           "db 2\n");
+
+    /* 隐藏特性：同一行多次展开各自计数。 */
+    run_ok("dw __COUNTER__ + __COUNTER__\n",
+           "dw 0 + 1\n");
+
+    /* 隐藏特性：%define 包装后每次调用各计一次（懒展开，调用时求值）。 */
+    run_ok("%define C __COUNTER__\n"
+           "db C\n"
+           "db C\n",
+           "db 0\n"
+           "db 1\n");
+
+    /* 隐藏特性：%xdefine 在定义时展开并冻结，计数只发生一次。 */
+    run_ok("%xdefine C __COUNTER__\n"
+           "db C\n"
+           "db C\n",
+           "db 0\n"
+           "db 0\n");
+
+    /* 隐藏特性：实参预展开只计一次——%define P(x) x + x 中同一实参的
+     * __COUNTER__ 展开结果被代入两处，值相同。 */
+    run_ok("%define P(x) x + x\n"
+           "db P(__COUNTER__)\n"
+           "db __COUNTER__\n",
+           "db 0 + 0\n"
+           "db 1\n");
+
+    /* 隐藏特性：计数跨多行宏调用持续递增，不会因调用而重置。 */
+    run_ok("%macro M 0\n"
+           "db __COUNTER__\n"
+           "%endmacro\n"
+           "M\n"
+           "M\n",
+           "db 0\n"
+           "db 1\n");
 }
 
 TEST_MAIN()

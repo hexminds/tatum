@@ -63,9 +63,11 @@ void pp_init(PP *pp, FILE *out) {
     pp->n_deps = 0;
     pp->cap_deps = 0;
     pp->cur_line = 0;
+    pp->counter = 0;
     /* 预定义宏（C 传统风格）：可 %undef 删除、可重定义（走重定义警告） */
     (void)ms_put(pp->macros, pp_builtin_new("__FILE__", BUILTIN_FILE));
     (void)ms_put(pp->macros, pp_builtin_new("__LINE__", BUILTIN_LINE));
+    (void)ms_put(pp->macros, pp_builtin_new("__COUNTER__", BUILTIN_COUNTER));
 }
 
 void pp_destroy(PP *pp) {
@@ -710,9 +712,11 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
 
     if (!fn_form) {
         if (m->kind == MK_BUILTIN) {
-            /* __FILE__/__LINE__：按当前展开位置生成记号 */
+            /* __FILE__/__LINE__/__COUNTER__：按当前展开位置生成记号 */
             if (m->builtin == BUILTIN_LINE) {
                 push_num_repl(&repl, calltok, pp->cur_line);
+            } else if (m->builtin == BUILTIN_COUNTER) {
+                push_num_repl(&repl, calltok, pp->counter++);
             } else {
                 Tok t;
                 t.kind = TK_STRING;

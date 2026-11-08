@@ -10,14 +10,15 @@ typedef enum {
     MK_EAGER,  /* %xdefine / %ixdefine：定义时展开 */
     MK_NUM,    /* %assign 系列：定义时求值为 int64 */
     MK_MULTI,  /* %macro：多行宏，宏体存于 lines */
-    MK_BUILTIN /* 预定义宏（__FILE__/__LINE__）：展开时按当前位置生成 */
+    MK_BUILTIN /* 预定义宏（__FILE__/__LINE__/__COUNTER__）：展开时生成 */
 } MacroKind;
 
 /* MK_BUILTIN 的具体内建项（0 表示非内建） */
 typedef enum {
     BUILTIN_NONE = 0,
-    BUILTIN_FILE = 1, /* __FILE__：当前行源文件名，字符串 */
-    BUILTIN_LINE = 2  /* __LINE__：当前执行的逻辑行号，数值 */
+    BUILTIN_FILE = 1,    /* __FILE__：当前行源文件名，字符串 */
+    BUILTIN_LINE = 2,    /* __LINE__：当前执行的逻辑行号，数值 */
+    BUILTIN_COUNTER = 3  /* __COUNTER__：每次展开递增的计数，数值 */
 } MacroBuiltin;
 
 typedef struct {
