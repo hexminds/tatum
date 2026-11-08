@@ -1,0 +1,1289 @@
+/* 逐指令单元测试：通过内存源驱动 pp_process_stream，覆盖每条预处理指令。
+ * 每个 CHECK 之前的注释说明该用例针对的隐藏特性（易被忽略的语义细节）。 */
+#include "test.h"
+
+#include "diag.h"
+#include "preproc.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#  include <direct.h>
+#  define MKDIR(path) _mkdir(path)
+#  define RMDIR(path) _rmdir(path)
+static int env_set(const char *name, const char *value) {
+    return _putenv_s(name, value);
+}
+static int env_unset(const char *name) {
+    return _putenv_s(name, "");
+}
+#else
+#  include <sys/stat.h>
+#  include <sys/types.h>
+#  include <unistd.h>
+#  define MKDIR(path) mkdir((path), 0777)
+#  define RMDIR(path) rmdir(path)
+static int env_set(const char *name, const char *value) {
+    return setenv(name, value, 1);
+}
+static int env_unset(const char *name) {
+    return unsetenv(name);
+}
+#endif
+
+#define OUT_MAX 16384
+
+/* 捕获的诊断：计数与最后一条消息 */
+typedef struct {
+    int  errors;
+    int  warnings;
+    char last_msg[1024];
+} Cap;
+
+/* 一次完整运行的结果 */
+typedef struct {
+    bool ok;                  /* pp_process_stream 返回值 */
+    Cap  cap;                 /* 诊断计数与最后消息 */
+    int  ndeps;               /* PP 记录的依赖数量（%depend/%include） */
+    char out[OUT_MAX];        /* 输出文件全部字节 */
+} Run;
+
+static void cap_sink(void *user, int is_error, const char *file, int line,
+                     const char *message) {
+    Cap *c = (Cap *)user;
+    (void)file;
+    (void)line;
+    if (is_error) {
+        c->errors++;
+    } else {
+        c->warnings++;
+    }
+    snprintf(c->last_msg, sizeof c->last_msg, "%s", message);
+}
+
+/* 以 "in.s" 为输入名处理内存源码；src 必须自带行尾 '\n' */
+static Run do_run(const char *src, char prefix, const char *const *dirs,
+                  int ndirs) {
+    Run r;
+    memset(&r, 0, sizeof r);
+    FILE *in = tmpfile();
+    FILE *out = tmpfile();
+    if (!in || !out) {
+        if (in) {
+            fclose(in);
+        }
+        if (out) {
+            fclose(out);
+        }
+        return r;
+    }
+    fputs(src, in);
+    rewind(in);
+
+    PP pp;
+    pp_init(&pp, out);
+    pp.prefix = prefix;
+    if (dirs && ndirs > 0) {
+        pp_set_include_dirs(&pp, dirs, ndirs);
+    }
+
+    Diag d;
+    diag_init(&d, cap_sink, &r.cap);
+    Diag *prev = diag_bind(&d);
+    r.ok = pp_process_stream(&pp, in, "in.s");
+    diag_unbind(prev);
+    r.ndeps = (int)pp.n_deps;
+
+    fflush(out);
+    rewind(out);
+    size_t n = fread(r.out, 1, sizeof r.out - 1, out);
+    r.out[n] = '\0';
+
+    pp_destroy(&pp);
+    fclose(in);
+    fclose(out);
+    return r;
+}
+
+/* 期望：返回 true、无任何诊断、输出精确匹配 */
+static void run_ok(const char *src, const char *want) {
+    Run r = do_run(src, '%', NULL, 0);
+    CHECK(r.ok);
+    CHECK_I64(r.cap.errors, 0);
+    CHECK_I64(r.cap.warnings, 0);
+    CHECK_STR(r.out, want);
+}
+
+/* 期望：返回 false、输出精确匹配、最后一条诊断匹配、错误数精确 */
+static void run_err(const char *src, const char *want, const char *want_msg,
+                    int want_errors) {
+    Run r = do_run(src, '%', NULL, 0);
+    CHECK(!r.ok);
+    CHECK_I64(r.cap.errors, want_errors);
+    CHECK_STR(r.out, want);
+    CHECK_STR(r.cap.last_msg, want_msg);
+}
+
+/* 期望：返回 true、零错误、至少一条警告、输出精确匹配、最后一条警告匹配 */
+static void run_warn(const char *src, const char *want, const char *want_msg) {
+    Run r = do_run(src, '%', NULL, 0);
+    CHECK(r.ok);
+    CHECK_I64(r.cap.errors, 0);
+    CHECK(r.cap.warnings > 0);
+    CHECK_STR(r.out, want);
+    CHECK_STR(r.cap.last_msg, want_msg);
+}
+
+/* 带包含目录的 run_ok */
+static void run_ok_dirs(const char *src, const char *const *dirs, int ndirs,
+                        const char *want) {
+    Run r = do_run(src, '%', dirs, ndirs);
+    CHECK(r.ok);
+    CHECK_I64(r.cap.errors, 0);
+    CHECK_STR(r.out, want);
+}
+
+/* 自定义指令前缀 */
+static void run_prefix(const char *src, char prefix, const char *want) {
+    Run r = do_run(src, prefix, NULL, 0);
+    CHECK(r.ok);
+    CHECK_I64(r.cap.errors, 0);
+    CHECK_STR(r.out, want);
+}
+
+/* 测试辅助：写入临时文件（位于测试运行目录） */
+static int write_file(const char *path, const char *content) {
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        return 0;
+    }
+    fputs(content, f);
+    fclose(f);
+    return 1;
+}
+
+static void run_tests(void) {
+    /* ================================================================
+     * 1. 单行宏：%define / %idefine / %xdefine / %ixdefine
+     * ================================================================ */
+
+    /* 隐藏特性：裸标识符即调用形态；宏名大小写敏感（与指令名不敏感不同）。 */
+    run_ok("%define WIDTH 32\n"
+           "db WIDTH\n"
+           "db width\n",
+           "db 32\n"
+           "db width\n");
+
+    /* 隐藏特性：%N 与形参名等价混用；%0 是实参个数；
+     * 函数式宏要求宏名后紧邻无空格的 '('。 */
+    run_ok("%define AREA(w,h) (%1) * (%2)\n"
+           "%define count(a,b,c) %0\n"
+           "%define mixed(p,q) p + q + %1\n"
+           "db AREA(2, 3)\n"
+           "db count(x, y, z)\n"
+           "db mixed(3, 4)\n",
+           "db (2) * (3)\n"
+           "db 3\n"
+           "db 3 + 4 + 3\n");
+
+    /* 隐藏特性：与 '('% 之间有空格则不构成调用，按字面量透传。 */
+    run_ok("%define AREA(w,h) (%1) * (%2)\n"
+           "db AREA (2, 3)\n",
+           "db AREA (2, 3)\n");
+
+    /* 隐藏特性：形参名大小写敏感；字符串字面量内的同名文本不参与替换。 */
+    run_ok("%define casesens(P) P\n"
+           "%define strpar(x) `x`\n"
+           "db casesens(9)\n"
+           "db casesens(p)\n"
+           "db strpar(v)\n",
+           "db 9\n"
+           "db p\n"
+           "db `x`\n");
+
+    /* 隐藏特性：形参名在定义时即完成识别，优先于同名全局宏。 */
+    run_ok("%define p 9\n"
+           "%define m(p) p\n"
+           "db m(1)\n",
+           "db 1\n");
+
+    /* 隐藏特性：实参为复杂表达式时按原文代入；花括号分组自身被剥离。 */
+    run_ok("%define twice(x) (%1) + (%1)\n"
+           "db twice(1 + 2)\n"
+           "db twice({1, 2})\n",
+           "db (1 + 2) + (1 + 2)\n"
+           "db (1, 2) + (1, 2)\n");
+
+    /* 隐藏特性：实参先各自独立展开（m4 式预展开）再代入宏体。 */
+    run_ok("%define V 9\n"
+           "%define twice(x) (%1) + (%1)\n"
+           "db twice(V)\n",
+           "db (9) + (9)\n");
+
+    /* 隐藏特性：空宏体合法，展开为空（调用点其余记号保持原间距）。 */
+    run_ok("%define nothing\n"
+           "db nothing 1\n",
+           "db 1\n");
+
+    /* 隐藏特性：%define NAME()（空参数列表）是零参函数式宏，必须写 NAME()；
+     * 单独的 NAME 与非紧邻 '(' 都不展开。 */
+    run_ok("%define f() 1\n"
+           "db f()\n"
+           "db f\n"
+           "db f ( )\n",
+           "db 1\n"
+           "db f\n"
+           "db f ( )\n");
+
+    /* 隐藏特性：别名尾调用——f 定义为无参宏 g 时 f(1) 转发为 g(1)。 */
+    run_ok("%define f g\n"
+           "%define g(x) %1 + %1\n"
+           "db f(1)\n",
+           "db 1 + 1\n");
+
+    /* 隐藏特性：同一形参名重复声明在定义时报错，且不建立宏。 */
+    run_err("%define m(a,a) a\n"
+            "db 1\n",
+            "db 1\n",
+            "duplicate parameter name 'a' in macro 'm'", 1);
+
+    /* 隐藏特性：%N 超出形参个数在定义时（而非调用时）报错。 */
+    run_err("%define m(a,b) %3\n"
+            "db 1\n",
+            "db 1\n",
+            "parameter %3 out of range in macro 'm' (2 parameter(s))", 1);
+
+    /* 隐藏特性：%define 缺少宏名时报错。 */
+    run_err("%define\n"
+            "db 1\n",
+            "db 1\n",
+            "%define requires a macro name", 1);
+
+    /* 隐藏特性：重定义同名宏只警告并替换，后定义生效。 */
+    run_warn("%define X 1\n"
+             "%define X 2\n"
+             "db X\n",
+             "db 2\n",
+             "macro 'X' redefined");
+
+    /* 隐藏特性：%idefine 定义大小写不敏感的单行宏。 */
+    run_ok("%idefine LOWER 5\n"
+           "db LOWER Lower lower\n",
+           "db 5 5 5\n");
+
+    /* 隐藏特性：%xdefine 在定义点展开，之后重定义依赖宏不影响已存内容。 */
+    run_ok("%define a 1\n"
+           "%define lazy a + 1\n"
+           "%xdefine eager a + 1\n"
+           "%undef a\n"
+           "%define a 2\n"
+           "db lazy\n"
+           "db eager\n",
+           "db 2 + 1\n"
+           "db 1 + 1\n");
+
+    /* 隐藏特性：%ixdefine 是大小写不敏感的"定义时展开"变体。 */
+    run_ok("%idefine b 3\n"
+           "%ixdefine EAGER b\n"
+           "%undef b\n"
+           "%idefine b 4\n"
+           "db EAGER eager\n",
+           "db 3 3\n");
+
+    /* 隐藏特性：%assign 存数值；多字节字符常量按小端打包（'ab' = 0x6261）。 */
+    run_ok("%assign TOTAL 1 + 2 * 3\n"
+           "%assign CH 'ab'\n"
+           "db TOTAL, CH\n",
+           "db 7, 25185\n");
+
+    /* 隐藏特性：%iassign 大小写不敏感。 */
+    run_ok("%iassign NUM 6 * 7\n"
+           "db num\n",
+           "db 42\n");
+
+    /* 隐藏特性：%assign 重定义同样只警告。 */
+    run_warn("%assign N 1\n"
+             "%assign N 2\n"
+             "db N\n",
+             "db 2\n",
+             "macro 'N' redefined");
+
+    /* 隐藏特性：%undef 分别删除单行与多行两个命名空间；
+     * 删除后多行宏调用退化为普通标识符行。 */
+    run_ok("%define temp 1\n"
+           "%macro same 0\n"
+           "db 2\n"
+           "%endmacro\n"
+           "%undef temp\n"
+           "%undef same\n"
+           "db temp\n"
+           "same\n",
+           "db temp\n"
+           "same\n");
+
+    /* 隐藏特性：%undef 目标在两个命名空间都不存在时只警告不报错。 */
+    run_warn("%undef nope\n"
+             "db 1\n",
+             "db 1\n",
+             "macro 'nope' is not defined");
+
+    /* 隐藏特性：%unmacro 只删除多行宏，单行同名宏继续可用。 */
+    run_ok("%define m 1\n"
+           "%macro m 0\n"
+           "db 2\n"
+           "%endmacro\n"
+           "%unmacro m\n"
+           "db m\n"
+           "m\n",
+           "db 1\n"
+           "1\n");
+
+    /* ================================================================
+     * 2. 字符串指令：%defstr / %deftok / %strcat / %strlen / %substr
+     * ================================================================ */
+
+    /* 隐藏特性：%defstr 先展开记号再字符串化；空记号序列得到空字符串。 */
+    run_ok("%define VER 3\n"
+           "%defstr S VER\n"
+           "%defstr M hello world\n"
+           "%define X foo\n"
+           "%defstr C X + 1\n"
+           "db S\n"
+           "db M\n"
+           "db C\n",
+           "db `3`\n"
+           "db `hello world`\n"
+           "db `foo + 1`\n");
+
+    /* 隐藏特性：%defstr 在定义时截断注释及其后内容。 */
+    run_ok("%defstr A a b ; comment\n"
+           "%defstr B\n"
+           "db A\n"
+           "db B\n",
+           "db `a b`\n"
+           "db ``\n");
+
+    /* 隐藏特性：%deftok 先解码字符串再重新词法切分为宏体（惰性展开）；
+     * 空字符串得到空宏体。 */
+    run_ok("%deftok T `mov eax, 1`\n"
+           "%deftok E \"\"\n"
+           "db T\n"
+           "db E 0\n",
+           "db mov eax, 1\n"
+           "db 0\n");
+
+    /* 隐藏特性：%strcat 各实参先展开、须恰好一个字符串常量，解码后拼接。 */
+    run_ok("%strcat A \"foo\", \"bar\"\n"
+           "%define X \"x\"\n"
+           "%strcat B \"\", X, \"y\"\n"
+           "db A\n"
+           "db B\n",
+           "db `foobar`\n"
+           "db `xy`\n");
+
+    /* 隐藏特性：%strcat 的参数不是字符串常量时报错（含实参序号）。 */
+    run_err("%strcat C 1, \"b\"\n"
+            "db 1\n",
+            "db 1\n",
+            "%strcat argument 1 is not a string constant", 1);
+
+    /* 隐藏特性：%strlen 按解码后的字节数计（`a\nb` 中的转义算一个换行字节）。 */
+    run_ok("%strlen L1 \"hello\"\n"
+           "%strlen L2 `a\\nb`\n"
+           "%strlen L3 \"\"\n"
+           "db L1, L2, L3\n",
+           "db 5, 3, 0\n");
+
+    /* 隐藏特性：%substr 索引 1 基、负数从末尾计、超长长度截断到末尾、长度 0 合法。 */
+    run_ok("%substr P1 \"abcdef\", 2\n"
+           "%substr P2 \"abcdef\", 2, 3\n"
+           "%substr P3 \"abcdef\", -2\n"
+           "%substr P4 \"abcdef\", -3, 2\n"
+           "%substr P5 \"abcdef\", 1, 99\n"
+           "%substr P6 \"abcdef\", 6, 0\n"
+           "db P1, P2, P3, P4, P5, P6\n",
+           "db `bcdef`, `bcd`, `ef`, `de`, `abcdef`, ``\n");
+
+    /* 隐藏特性：%substr 起始索引 0 非法（索引从 1 开始）。 */
+    run_err("%substr S \"abc\", 0\n"
+            "db 1\n",
+            "db 1\n",
+            "%substr start index must not be 0 (indices start at 1)", 1);
+
+    /* 隐藏特性：%substr 负长度非法。 */
+    run_err("%substr S \"abc\", 1, -1\n"
+            "db 1\n",
+            "db 1\n",
+            "negative length in %substr", 1);
+
+    /* 隐藏特性：%str 内部先展开；括号按嵌套深度配对；逗号保留；
+     * 空参数为空串；内层字符串化产生的反引号会被再次转义；
+     * 字符串化时反斜杠同样被转义。 */
+    run_ok("%define X foo\n"
+           "%define Y bar\n"
+           "db %str(X)\n"
+           "db %str( X + Y )\n"
+           "db %str(1, 2)\n"
+           "db %str()\n"
+           "db %str(%str(a))\n"
+           "db %str(a(b))\n"
+           "db %str(\"a\\b\")\n"
+           "db %str(X) %str(Y)\n",
+           "db `foo`\n"
+           "db `foo + bar`\n"
+           "db `1, 2`\n"
+           "db ``\n"
+           "db `\\`a\\``\n"
+           "db `a(b)`\n"
+           "db `\"a\\\\b\"`\n"
+           "db `foo` `bar`\n");
+
+    /* 隐藏特性：%str 与 '(' 之间有空格时不构成运算符，%str 原样透传，
+     * 括号内内容仍照常展开。 */
+    run_ok("%define X foo\n"
+           "db %str (X)\n",
+           "db %str (foo)\n");
+
+    /* 隐藏特性：%str 内部空白归一化为单个空格并去掉首尾空白；
+     * 裸 % 与 %% 分别渲染为运算符与单个 %。 */
+    run_ok("db %str(  a   b  )\n"
+           "db %str(a %% b)\n"
+           "db %str(a % b)\n",
+           "db `a b`\n"
+           "db `a % b`\n"
+           "db `a % b`\n");
+
+    /* 隐藏特性：%str 不能出现在行首，按未知指令报错。 */
+    run_err("%str(a)\n"
+            "db 1\n",
+            "db 1\n",
+            "unknown directive '%str'", 1);
+
+    /* 隐藏特性：%str 括号未闭合时报专门的未闭合错误。 */
+    run_err("db %str(a\n"
+            "db 1\n",
+            "db 1\n",
+            "unterminated %str argument list", 1);
+
+    /* ================================================================
+     * 3. %+ 记号拼接
+     * ================================================================ */
+
+    /* 隐藏特性：行首 %+ 静默丢弃（无左操作数），但该行已被标记修改，
+     * 因此仍输出一个空行；行尾 %+ 丢弃后正常输出其余内容。 */
+    run_ok("%+\n"
+           "db 1 %+\n"
+           "db 2\n",
+           "\n"
+           "db 1\n"
+           "db 2\n");
+
+    /* 隐藏特性：拼接结果重新词法分析并再次展开（0x + ff 变成十六进制数）。 */
+    run_ok("%define PRE 0x\n"
+           "db PRE %+ ff\n",
+           "db 0xff\n");
+
+    /* 隐藏特性：%name 参与拼接时还原前缀（%e %+ ax 得 %eax）。 */
+    run_ok("db %e %+ ax\n",
+           "db %eax\n");
+
+    /* 隐藏特性：参数代入后仍是 %name 形态，拼接后可形成新的指令记号。 */
+    run_ok("%define cat(a,b) %1 %+ %2\n"
+           "db cat(%e, ax)\n",
+           "db %eax\n");
+
+    /* ================================================================
+     * 4. 多行宏：%macro / %imacro / %rmacro / %irmacro / %endmacro
+     * ================================================================ */
+
+    /* 隐藏特性：宏定义行与 %endmacro 行都不产生输出；调用行由宏体逐行替换。 */
+    run_ok("%macro emit 1\n"
+           "db %1\n"
+           "%endmacro\n"
+           "emit 7\n",
+           "db 7\n");
+
+    /* 隐藏特性：行首标签后的宏调用——标签按调用点单独成行输出。 */
+    run_ok("%macro m 1\n"
+           "db %1\n"
+           "%endmacro\n"
+           "label: m 3\n",
+           "label:\n"
+           "db 3\n");
+
+    /* 隐藏特性：%imacro 定义大小写不敏感的多行宏。 */
+    run_ok("%imacro Shout 1\n"
+           "db %1\n"
+           "%endmacro\n"
+           "shout 7\n",
+           "db 7\n");
+
+    /* 隐藏特性：%rmacro 允许直接递归，受统一展开深度上限约束。 */
+    run_ok("%rmacro nest 1\n"
+           "db %1\n"
+           "%if %1 < 3\n"
+           "nest (%1 + 1)\n"
+           "%endif\n"
+           "%endmacro\n"
+           "nest 1\n",
+           "db 1\n"
+           "db (1 + 1)\n"
+           "db ((1 + 1) + 1)\n");
+
+    /* 隐藏特性：%irmacro 同时具备大小写不敏感与可递归。 */
+    run_ok("%irmacro loop 1\n"
+           "db %1\n"
+           "%if %1 < 2\n"
+           "LOOP (%1 + 1)\n"
+           "%endif\n"
+           "%endmacro\n"
+           "loop 1\n",
+           "db 1\n"
+           "db (1 + 1)\n");
+
+    /* 隐藏特性：普通 %macro 直接调用自身报递归错误，并提示改用 %rmacro。 */
+    run_err("%macro bad 0\n"
+            "bad\n"
+            "%endmacro\n"
+            "bad\n",
+            "",
+            "recursive invocation of macro 'bad' (declare with %rmacro)", 1);
+
+    /* 隐藏特性：孤立的 %endmacro 报错（不产生输出）。 */
+    run_err("%endmacro\n"
+            "db 1\n",
+            "db 1\n",
+            "%endmacro without matching %macro", 1);
+
+    /* 隐藏特性：范围形式 MIN-MAX 与默认值按位置对应（第 k 个缺省取列表第
+     * k-min 项）；%0 是实际传入个数（含空实参）。 */
+    run_ok("%macro opt 1-3 30,40\n"
+           "db %0, %1, %2, %3\n"
+           "%endmacro\n"
+           "opt 1\n"
+           "opt 1, 2\n"
+           "opt 1, 2, 3\n",
+           "db 1, 1, 30, 40\n"
+           "db 2, 1, 2, 40\n"
+           "db 3, 1, 2, 3\n");
+
+    /* 隐藏特性：默认值中的 %N 按已就位实参解析（可引用更早的参数）。 */
+    run_ok("%macro two 0-2 a, %1\n"
+           "db %0, %1, %2\n"
+           "%endmacro\n"
+           "two 5\n",
+           "db 1, 5, 5\n");
+
+    /* 隐藏特性：实参个数不在声明范围内时报错（范围形式给出区间）。 */
+    run_err("%macro opt 1-3\n"
+            "db %1\n"
+            "%endmacro\n"
+            "opt\n",
+            "",
+            "macro 'opt' expects between 1 and 3 argument(s), got 0", 1);
+
+    /* 隐藏特性：精确个数形式的参数个数错误消息不同。 */
+    run_err("%macro one 1\n"
+            "db %1\n"
+            "%endmacro\n"
+            "one\n",
+            "",
+            "macro 'one' expects 1 argument(s), got 0", 1);
+
+    /* 隐藏特性：重定义多行宏只警告并替换。 */
+    run_warn("%macro m 0\n"
+             "db 1\n"
+             "%endmacro\n"
+             "%macro m 0\n"
+             "db 2\n"
+             "%endmacro\n"
+             "m\n",
+             "db 2\n",
+             "macro 'm' redefined");
+
+    /* 隐藏特性：%macro 定义体内可嵌套 %macro（按词法块同名/异名配对）。 */
+    run_ok("%macro outer 0\n"
+           "%macro inner 0\n"
+           "db 1\n"
+           "%endmacro\n"
+           "inner\n"
+           "%endmacro\n"
+           "outer\n",
+           "db 1\n");
+
+    /* 隐藏特性：%rotate 把实参列表左移，移位量按补齐后的列表长度取模；
+     * %rep 循环体不建立新宏上下文，可在循环中遍历实参。 */
+    run_ok("%macro pair 2\n"
+           "%rep 2\n"
+           "db %1\n"
+           "%rotate 1\n"
+           "%endrep\n"
+           "%endmacro\n"
+           "pair 10, 20\n",
+           "db 10\n"
+           "db 20\n");
+
+    /* 隐藏特性：负的 rotate 等价右移（-1 于长度 3 即左移 2）。 */
+    run_ok("%macro r 3\n"
+           "db %1 %2 %3\n"
+           "%rotate -1\n"
+           "db %1 %2 %3\n"
+           "%endmacro\n"
+           "r 1, 2, 3\n",
+           "db 1 2 3\n"
+           "db 3 1 2\n");
+
+    /* 隐藏特性：%rotate 在宏外报错。 */
+    run_err("%rotate 1\n"
+            "db 1\n",
+            "db 1\n",
+            "%rotate outside of a macro", 1);
+
+    /* 隐藏特性：%local 只影响其后的宏体行（声明前的同名标识符不替换）；
+     * 局部名与 %% 共用 ..@<序号>.<名> 命名空间。 */
+    run_ok("%macro m 0\n"
+           "db x\n"
+           "%local x\n"
+           "db x\n"
+           "%endmacro\n"
+           "m\n",
+           "db x\n"
+           "db ..@1.x\n");
+
+    /* 隐藏特性：%local 在宏外报错。 */
+    run_err("%local x\n"
+            "db 1\n",
+            "db 1\n",
+            "%local outside of a macro", 1);
+
+    /* 隐藏特性：同一调用中重复 %local 报错。 */
+    run_err("%macro m 0\n"
+            "%local x, x\n"
+            "%endmacro\n"
+            "m\n",
+            "",
+            "local name 'x' already declared", 1);
+
+    /* 隐藏特性：%%name 展开为 ..@<序号>.<name>；不同调用序号不同。 */
+    run_ok("%macro spin 1\n"
+           "%%top:\n"
+           "dec %1\n"
+           "jnz %%top\n"
+           "%endmacro\n"
+           "spin 3\n"
+           "spin 5\n",
+           "..@1.top:\n"
+           "dec 3\n"
+           "jnz ..@1.top\n"
+           "..@2.top:\n"
+           "dec 5\n"
+           "jnz ..@2.top\n");
+
+    /* 隐藏特性：%? 是调用拼写、%?? 是声明拼写；对大小写不敏感宏两者可不同。 */
+    run_ok("%imacro Show 0\n"
+           "db %?, %??\n"
+           "%endmacro\n"
+           "Show\n"
+           "show\n",
+           "db Show, Show\n"
+           "db show, Show\n");
+
+    /* 隐藏特性：%00 是 %% 局部标签前缀（含尾点），与 %%name 同序号。 */
+    run_ok("%macro pair 0\n"
+           "%%here:\n"
+           "db %00 %+ lo\n"
+           "%endmacro\n"
+           "pair\n",
+           "..@1.here:\n"
+           "db ..@1.lo\n");
+
+    /* 隐藏特性：%?/%??/%00 只在多行宏体内展开；位于文件顶层按行内 %name 透传。 */
+    run_ok("db %?, %??, %00\n",
+           "db %?, %??, %00\n");
+
+    /* 隐藏特性：%exitmacro 只结束最内层宏，内层退出不影响外层继续执行。 */
+    run_ok("%macro inner 0\n"
+           "%exitmacro\n"
+           "db dead\n"
+           "%endmacro\n"
+           "%macro outer 0\n"
+           "inner\n"
+           "db alive\n"
+           "%endmacro\n"
+           "outer\n",
+           "db alive\n");
+
+    /* 隐藏特性：%exitmacro 会跳过该宏内尚未执行完的 %rep 迭代及循环后语句。 */
+    run_ok("%macro once 0\n"
+           "%rep 5\n"
+           "db 1\n"
+           "%exitmacro\n"
+           "%endrep\n"
+           "db 0\n"
+           "%endmacro\n"
+           "once\n",
+           "db 1\n");
+
+    /* 隐藏特性：%exitmacro 停在未闭合 %if 中时，条件帧被静默丢弃，不报未闭合。 */
+    run_ok("%macro early 0\n"
+           "%if 1\n"
+           "%exitmacro\n"
+           "%endmacro\n"
+           "early\n",
+           "");
+
+    /* 隐藏特性：%exitmacro 在宏外报错。 */
+    run_err("%exitmacro\n"
+            "db 1\n",
+            "db 1\n",
+            "%exitmacro outside of a macro", 1);
+
+    /* ================================================================
+     * 5. 循环：%rep / %endrep / %exitrep
+     * ================================================================ */
+
+    /* 隐藏特性：%rep 正文按词法块捕获，执行 expr 次（指令行自身无输出）。 */
+    run_ok("%rep 3\n"
+           "db 1\n"
+           "%endrep\n",
+           "db 1\n"
+           "db 1\n"
+           "db 1\n");
+
+    /* 隐藏特性：0 次迭代仍完整捕获正文（正文内容不执行）。 */
+    run_ok("%rep 0\n"
+           "db 1\n"
+           "%endrep\n"
+           "db 2\n",
+           "db 2\n");
+
+    /* 隐藏特性：%rep 可嵌套，内层 %endrep 只结束最内层。 */
+    run_ok("%rep 2\n"
+           "%rep 2\n"
+           "db 1\n"
+           "%endrep\n"
+           "%endrep\n",
+           "db 1\n"
+           "db 1\n"
+           "db 1\n"
+           "db 1\n");
+
+    /* 隐藏特性：单次迭代上限 PP_MAX_REP(1000000)，超过在循环前报错。 */
+    run_err("%rep 1000001\n"
+            "db 1\n"
+            "%endrep\n"
+            "db 2\n",
+            "db 2\n",
+            "%rep iteration count 1000001 exceeds limit 1000000", 1);
+
+    /* 隐藏特性：负迭代次数报错，正文不执行。 */
+    run_err("%rep -1\n"
+            "db 1\n"
+            "%endrep\n"
+            "db 2\n",
+            "db 2\n",
+            "negative iteration count in %rep", 1);
+
+    /* 隐藏特性：%exitrep 立即结束当前及后续迭代，循环后的语句仍执行。 */
+    run_ok("%rep 3\n"
+           "db 1\n"
+           "%exitrep\n"
+           "%endrep\n"
+           "db 2\n",
+           "db 1\n"
+           "db 2\n");
+
+    /* 隐藏特性：孤立 %endrep 报错。 */
+    run_err("%endrep\n"
+            "db 1\n",
+            "db 1\n",
+            "%endrep without matching %rep", 1);
+
+    /* 隐藏特性：未闭合的 %rep 在行源结束时报告，定位到 %rep 行。 */
+    run_err("%rep 2\n"
+            "db 1\n",
+            "",
+            "unterminated %rep block (missing %endrep)", 1);
+
+    /* 隐藏特性：%exitrep 在 %rep 之外报错。 */
+    run_err("%exitrep\n"
+            "db 1\n",
+            "db 1\n",
+            "%exitrep outside of a %rep block", 1);
+
+    /* ================================================================
+     * 6. 条件指令：%if / %ifdef / %ifidn / %ifnum / ... / %elif / %else / %endif
+     * ================================================================ */
+
+    /* 隐藏特性：%if 表达式按 int64 求值，非零进入活动分支。 */
+    run_ok("%if 1 + 2 * 3 == 7\n"
+           "db 1\n"
+           "%endif\n",
+           "db 1\n");
+
+    /* 隐藏特性：假分支内容不解析、不展开、不报错；%error/%fatal 同样被抑制。 */
+    run_ok("%if 0\n"
+           "%bogus\n"
+           "%error nope\n"
+           "%fatal dead\n"
+           "db skipped\n"
+           "%endif\n"
+           "db 1\n",
+           "db 1\n");
+
+    /* 隐藏特性：%ifdef/%ifndef 同时在单行宏与多行宏两个命名空间查询。 */
+    run_ok("%define one 1\n"
+           "%macro two 0\n"
+           "db 2\n"
+           "%endmacro\n"
+           "%ifdef one\n"
+           "db a\n"
+           "%endif\n"
+           "%ifdef two\n"
+           "db b\n"
+           "%endif\n"
+           "%ifndef three\n"
+           "db c\n"
+           "%endif\n",
+           "db a\n"
+           "db b\n"
+           "db c\n");
+
+    /* 隐藏特性：%ifidn 比较展开后的记号种类与文本；%ifidni 忽略大小写；
+     * 括号内的逗号不切分参数。 */
+    run_ok("%define NAME alpha\n"
+           "%ifidn alpha, alpha\n"
+           "db 1\n"
+           "%endif\n"
+           "%ifidn alpha, beta\n"
+           "db 2\n"
+           "%endif\n"
+           "%ifidni Alpha, ALPHA\n"
+           "db 3\n"
+           "%endif\n"
+           "%ifidn NAME, alpha\n"
+           "db 4\n"
+           "%endif\n"
+           "%ifidn (a, b), (a, b)\n"
+           "db 5\n"
+           "%endif\n",
+           "db 1\n"
+           "db 3\n"
+           "db 4\n"
+           "db 5\n");
+
+    /* 隐藏特性：%ifnum/%ifstr/%iftoken/%ifempty 都是先展开参数再判断形状：
+     * 多记号表达式不算数字，多记号不算单 token，空宏算 empty。 */
+    run_ok("%define NUM 42\n"
+           "%define EMPTY\n"
+           "%ifnum 42\n"
+           "db 1\n"
+           "%endif\n"
+           "%ifnum NUM\n"
+           "db 2\n"
+           "%endif\n"
+           "%ifnum 4 + 2\n"
+           "db 3\n"
+           "%endif\n"
+           "%ifstr 'x'\n"
+           "db 4\n"
+           "%endif\n"
+           "%iftoken foo\n"
+           "db 5\n"
+           "%endif\n"
+           "%iftoken foo bar\n"
+           "db 6\n"
+           "%endif\n"
+           "%ifempty EMPTY\n"
+           "db 7\n"
+           "%endif\n"
+           "%ifempty foo\n"
+           "db 8\n"
+           "%endif\n",
+           "db 1\n"
+           "db 2\n"
+           "db 4\n"
+           "db 5\n"
+           "db 7\n");
+
+    /* 隐藏特性：%ifmacro/%ifnmacro 只看多行宏命名空间（同名单行宏不算）。 */
+    run_ok("%define single 1\n"
+           "%macro multi 0\n"
+           "db 9\n"
+           "%endmacro\n"
+           "%ifmacro single\n"
+           "db bad\n"
+           "%endif\n"
+           "%ifmacro multi\n"
+           "db ok\n"
+           "%endif\n"
+           "%ifnmacro single\n"
+           "db single_not_multi\n"
+           "%endif\n"
+           "%ifnmacro multi\n"
+           "db bad2\n"
+           "%endif\n",
+           "db ok\n"
+           "db single_not_multi\n");
+
+    /* 隐藏特性：%elif 只在前序分支均未命中时求值；%else 捕获其余情况。 */
+    run_ok("%if 0\n"
+           "db 0\n"
+           "%elif 1\n"
+           "db 1\n"
+           "%else\n"
+           "db 2\n"
+           "%endif\n",
+           "db 1\n");
+
+    /* 隐藏特性：%elifdef 等系列形式与 %ifdef 一一对应。 */
+    run_ok("%define a 1\n"
+           "%ifdef nope\n"
+           "db 0\n"
+           "%elifdef a\n"
+           "db 1\n"
+           "%else\n"
+           "db 2\n"
+           "%endif\n",
+           "db 1\n");
+
+    /* 隐藏特性：已命中分支后，后续 %elif 参数即使非法也不求值、不报错。 */
+    run_ok("%if 1\n"
+           "db 1\n"
+           "%elifenv a b\n"
+           "db 2\n"
+           "%endif\n",
+           "db 1\n");
+
+    /* 隐藏特性：无匹配 %if 的 %endif/%else/%elif 分别报错。 */
+    run_err("%endif\n"
+            "db 1\n",
+            "db 1\n",
+            "%endif without matching %if", 1);
+    run_err("%else\n"
+            "db 1\n",
+            "db 1\n",
+            "%else without matching %if", 1);
+    run_err("%elif 1\n"
+            "db 1\n",
+            "db 1\n",
+            "%elif without matching %if", 1);
+
+    /* 隐藏特性：%else 之后再出现 %else 报错（第一个 else 仍生效）。 */
+    run_err("%if 0\n"
+            "%else\n"
+            "%else\n"
+            "%endif\n"
+            "db 1\n",
+            "db 1\n",
+            "%else after %else", 1);
+
+    /* 隐藏特性：%else 之后再出现 %elif 报错。 */
+    run_err("%if 0\n"
+            "%else\n"
+            "%elif 1\n"
+            "%endif\n"
+            "db 1\n",
+            "db 1\n",
+            "%elif after %else", 1);
+
+    /* 隐藏特性：文件结束时未闭合条件块报错，且错误定位到 %if 所在行（消息不含行号）。 */
+    run_err("%if 1\n"
+            "db 1\n",
+            "db 1\n",
+            "unterminated conditional block (missing %endif)", 1);
+
+    /* 隐藏特性：%if 缺少表达式时报错，且不压入条件帧（避免产生级联未闭合）。 */
+    run_err("%if\n"
+            "db 1\n",
+            "db 1\n",
+            "expected expression in conditional directive", 1);
+
+    /* ================================================================
+     * 7. 上下文栈：%push / %pop / %repl / %ifctx / %ifnctx
+     * ================================================================ */
+
+    /* 隐藏特性：%push 可省略名字（空名上下文），仍可嵌套 %ifnctx 判断。 */
+    run_ok("%push\n"
+           "%ifnctx x\n"
+           "db 1\n"
+           "%endif\n"
+           "%pop\n",
+           "db 1\n");
+
+    /* 隐藏特性：上下文栈后进先出，%pop 只弹出栈顶。 */
+    run_ok("%push a\n"
+           "%push b\n"
+           "%ifctx b\n"
+           "db 1\n"
+           "%endif\n"
+           "%pop\n"
+           "%ifctx a\n"
+           "db 2\n"
+           "%endif\n"
+           "%pop\n",
+           "db 1\n"
+           "db 2\n");
+
+    /* 隐藏特性：%repl 替换栈顶上下文名，不改变层次。 */
+    run_ok("%push a\n"
+           "%repl b\n"
+           "%ifctx b\n"
+           "db 1\n"
+           "%endif\n"
+           "%ifnctx a\n"
+           "db 2\n"
+           "%endif\n"
+           "%pop\n",
+           "db 1\n"
+           "db 2\n");
+
+    /* 隐藏特性：%ifctx 上下文名比较大小写敏感。 */
+    run_ok("%push Alpha\n"
+           "%ifctx alpha\n"
+           "db bad\n"
+           "%endif\n"
+           "%ifctx Alpha\n"
+           "db good\n"
+           "%endif\n"
+           "%pop\n",
+           "db good\n");
+
+    /* 隐藏特性：文件结束时未 %pop 的上下文不报错（不会产生未闭合诊断）。 */
+    run_ok("%push a\n"
+           "db 1\n",
+           "db 1\n");
+
+    /* 隐藏特性：%pop 空栈报错。 */
+    run_err("%pop\n"
+            "db 1\n",
+            "db 1\n",
+            "%pop without matching %push", 1);
+
+    /* 隐藏特性：%repl 空栈报错（与 %repl 缺名字是不同消息）。 */
+    run_err("%repl b\n"
+            "db 1\n",
+            "db 1\n",
+            "%repl without matching %push", 1);
+
+    /* 隐藏特性：%repl 缺少上下文名时报错。 */
+    run_err("%push a\n"
+            "%repl\n"
+            "db 1\n",
+            "db 1\n",
+            "%repl requires a single context name", 1);
+
+    /* ================================================================
+     * 8. 环境变量条件：%ifenv / %ifnenv
+     * ================================================================ */
+
+    /* 隐藏特性：非空值视为真；空值视为假（%ifnenv 为真）；
+     * 不存在的变量视为假。 */
+    CHECK(env_set("TATUM_UNIT_ENV_ON", "1") == 0);
+    CHECK(env_set("TATUM_UNIT_ENV_EMPTY", "") == 0);
+    (void)env_unset("TATUM_UNIT_ENV_NONE");
+    run_ok("%ifenv TATUM_UNIT_ENV_ON\n"
+           "db 1\n"
+           "%endif\n"
+           "%ifenv TATUM_UNIT_ENV_EMPTY\n"
+           "db bad\n"
+           "%endif\n"
+           "%ifnenv TATUM_UNIT_ENV_EMPTY\n"
+           "db 2\n"
+           "%endif\n"
+           "%ifnenv TATUM_UNIT_ENV_NONE\n"
+           "db 3\n"
+           "%endif\n",
+           "db 1\n"
+           "db 2\n"
+           "db 3\n");
+    (void)env_unset("TATUM_UNIT_ENV_ON");
+    (void)env_unset("TATUM_UNIT_ENV_EMPTY");
+    (void)env_unset("TATUM_UNIT_ENV_NONE");
+
+    /* 隐藏特性：%ifenv 缺少变量名时报错。 */
+    run_err("%ifenv\n"
+            "db 1\n",
+            "db 1\n",
+            "%ifenv expects exactly one environment variable name", 1);
+
+    /* ================================================================
+     * 9. 文件指令：%include / %pathsearch / %depend
+     * ================================================================ */
+
+    /* 隐藏特性：%include 先相对"当前文件所在目录"搜索（输入名 in.s 即当前目录）。 */
+    CHECK(write_file("unit_inc_a.inc", "db from_include\n"));
+    run_ok("%include \"unit_inc_a.inc\"\n"
+           "db after\n",
+           "db from_include\n"
+           "db after\n");
+    remove("unit_inc_a.inc");
+
+    /* 隐藏特性：当前目录找不到时按 pp_set_include_dirs 的 -I 目录顺序搜索。 */
+    (void)MKDIR("unit_incdir");
+    CHECK(write_file("unit_incdir/unit_inc_b.inc", "db from_I\n"));
+    {
+        const char *dirs[] = {"unit_incdir"};
+        run_ok_dirs("%include \"unit_inc_b.inc\"\n", dirs, 1, "db from_I\n");
+    }
+
+    /* 隐藏特性：搜索顺序为当前目录优先于 -I 目录（同名文件取当前目录）。 */
+    CHECK(write_file("unit_order.inc", "db cwd\n"));
+    CHECK(write_file("unit_incdir/unit_order.inc", "db idir\n"));
+    {
+        const char *dirs[] = {"unit_incdir"};
+        run_ok_dirs("%include \"unit_order.inc\"\n", dirs, 1, "db cwd\n");
+    }
+    remove("unit_order.inc");
+    remove("unit_incdir/unit_order.inc");
+
+    /* 隐藏特性：%include 的文件名参数可以是展开后得到单个字符串常量的宏。 */
+    CHECK(write_file("unit_inc_c.inc", "db via_macro\n"));
+    run_ok("%define INC \"unit_inc_c.inc\"\n"
+           "%include INC\n",
+           "db via_macro\n");
+    remove("unit_inc_c.inc");
+
+    /* 隐藏特性：%include 找不到文件时报错，后续行继续处理。 */
+    run_err("%include \"unit_missing.inc\"\n"
+            "db 1\n",
+            "db 1\n",
+            "include file 'unit_missing.inc' not found", 1);
+
+    /* 隐藏特性：自包含文件在 PP_MAX_INCLUDE(64) 层触发嵌套上限错误。 */
+    CHECK(write_file("unit_self.inc", "%include \"unit_self.inc\"\n"));
+    run_err("%include \"unit_self.inc\"\n",
+            "",
+            "%include nesting exceeds 64 levels", 1);
+    remove("unit_self.inc");
+
+    /* 隐藏特性：Windows 下反斜杠路径分隔符同样可用于 %include。 */
+#ifdef _WIN32
+    CHECK(write_file("unit_incdir/unit_inc_b.inc", "db from_I\n"));
+    run_ok("%include \"unit_incdir\\unit_inc_b.inc\"\n",
+           "db from_I\n");
+#endif
+    remove("unit_incdir/unit_inc_b.inc");
+
+    /* 隐藏特性：%pathsearch 找到文件后把"完整路径"以反引号字符串宏定义；
+     * 路径由当前文件目录与实参拼接（无目录时前缀 ./）。 */
+    CHECK(write_file("unit_path.inc", "db ignored\n"));
+    run_ok("%pathsearch PS \"unit_path.inc\"\n"
+           "db PS\n",
+           "db `./unit_path.inc`\n");
+    remove("unit_path.inc");
+
+    /* 隐藏特性：%pathsearch 找不到时只报错、不定义宏。 */
+    run_err("%pathsearch PS \"unit_no_path.inc\"\n"
+            "db PS\n",
+            "db PS\n",
+            "pathsearch file 'unit_no_path.inc' not found", 1);
+
+    /* 隐藏特性：%depend 只登记依赖不输出内容；同一文件多次 %depend/%include 去重。 */
+    CHECK(write_file("unit_dep_a.inc", "db dep\n"));
+    {
+        Run r = do_run("%depend \"unit_dep_a.inc\"\n"
+                       "%depend \"unit_dep_a.inc\"\n"
+                       "%include \"unit_dep_a.inc\"\n",
+                       '%', NULL, 0);
+        CHECK(r.ok);
+        CHECK_I64(r.cap.errors, 0);
+        CHECK_I64(r.cap.warnings, 0);
+        CHECK_STR(r.out, "db dep\n");
+        CHECK_I64(r.ndeps, 1);
+    }
+    remove("unit_dep_a.inc");
+
+    /* 隐藏特性：%depend 文件不存在时报错。 */
+    run_err("%depend \"unit_missing_dep.inc\"\n"
+            "db 1\n",
+            "db 1\n",
+            "depend file 'unit_missing_dep.inc' not found", 1);
+
+    RMDIR("unit_incdir");
+
+    /* ================================================================
+     * 10. 诊断与终止：%error / %warning / %fatal / %dnl
+     * ================================================================ */
+
+    /* 隐藏特性：%error 的消息参数先展开；错误不终止后续行处理。 */
+    run_err("%define WHY boom\n"
+            "%error WHY\n"
+            "db 1\n",
+            "db 1\n",
+            "boom", 1);
+
+    /* 隐藏特性：%error 无消息时使用默认文本 "user error"。 */
+    run_err("%error\n"
+            "db 1\n",
+            "db 1\n",
+            "user error", 1);
+
+    /* 隐藏特性：%warning 无消息时使用默认文本 "user warning"；警告不影响返回值。 */
+    run_warn("%warning\n"
+             "db 1\n",
+             "db 1\n",
+             "user warning");
+
+    /* 隐藏特性：%warning 的消息参数同样先展开。 */
+    run_warn("%define W careful\n"
+             "%warning W\n"
+             "db 1\n",
+             "db 1\n",
+             "careful");
+
+    /* 隐藏特性：%fatal 立即终止全部处理（后续行不输出、未闭合 %if 不级联报错）。 */
+    run_err("%if 1\n"
+            "%fatal stop\n"
+            "db dead\n"
+            "%endif\n"
+            "db dead2\n",
+            "",
+            "stop", 1);
+
+    /* 隐藏特性：行首 %dnl 丢弃整行（连换行一起），不影响后续行。 */
+    run_ok("%dnl\n"
+           "db 1\n",
+           "db 1\n");
+
+    /* 隐藏特性：行内 %dnl 截断其后内容，其前内容照常输出。 */
+    run_ok("db 1 %dnl db 2\n"
+           "db 3\n",
+           "db 1\n"
+           "db 3\n");
+
+    /* 隐藏特性：%dnl 在 %define 体内同样截断宏体。 */
+    run_ok("%define D db 1 %dnl db 2\n"
+           "D\n",
+           "db 1\n");
+
+    /* ================================================================
+     * 11. 未知指令与自定义前缀
+     * ================================================================ */
+
+    /* 隐藏特性：未知 %bogus 按未知指令报错，且不影响后续行。 */
+    run_err("%bogus\n"
+            "db 1\n",
+            "db 1\n",
+            "unknown directive '%bogus'", 1);
+
+    /* 隐藏特性：自定义前缀 '!' 下指令名照常识别。 */
+    run_prefix("!define X 7\n"
+               "db X\n",
+               '!', "db 7\n");
+
+    /* 隐藏特性：未知指令的诊断消息使用实际生效的前缀字符。 */
+    {
+        Run r = do_run("!bogus\n"
+                       "db 1\n",
+                       '!', NULL, 0);
+        CHECK(!r.ok);
+        CHECK_I64(r.cap.errors, 1);
+        CHECK_STR(r.out, "db 1\n");
+        CHECK_STR(r.cap.last_msg, "unknown directive '!bogus'");
+    }
+}
+
+TEST_MAIN()

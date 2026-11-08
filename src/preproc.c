@@ -2950,6 +2950,24 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         if (!lex_line_quiet(file, line_no, text, pp->prefix, &tv)) {
             return true;
         }
+        /* 条件指令即使位于假分支也需代入宏参数：前面的 %if 为假后，
+         * 后续 %elif 的条件仍要按本次调用的实参求值。 */
+        if (in_macro_body) {
+            CondKind kind;
+            CondArg arg;
+            if (tv.n > 0 && tv.v[0].kind == TK_MREF &&
+                cond_lookup(tv.v[0].text, &kind, &arg)) {
+                TokVec sub;
+                bool ok =
+                    body_substitute(pp->mframe, &tv, file, line_no, &sub);
+                tv_free(&tv);
+                if (!ok) {
+                    tv_free(&sub);
+                    return true;
+                }
+                tv = sub;
+            }
+        }
         pp_cond_directive(pp, file, &tv);
         tv_free(&tv);
         return true;

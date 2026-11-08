@@ -1,4 +1,4 @@
-foreach(t test_strutil test_lexer test_expr test_macro test_expand test_diag)
+foreach(t test_strutil test_lexer test_expr test_macro test_expand test_diag test_directives)
     add_executable(${t} ${t}.c)
     target_link_libraries(${t} PRIVATE tatum_core)
     add_test(NAME ${t} COMMAND ${t})
@@ -8,3 +8,6 @@ endforeach()
 add_executable(test_opts test_opts.c ${PROJECT_SOURCE_DIR}/src/opts.c)
 target_include_directories(test_opts PRIVATE ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME test_opts COMMAND test_opts)
+
+# NASM 测试套件移植的宏/预处理器用例（CTest 分类标签 macro）
+add_subdirectory(nasm_macros)

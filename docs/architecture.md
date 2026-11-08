@@ -169,6 +169,8 @@ pp_expand(tv, depth):
   指令与展开流程。
 - 非活动行：`lex_line_quiet` 后只识别条件指令以跟踪嵌套，其余内容
   丢弃，因此假分支内的语法错误、未知指令与 `%error` 均不影响编译。
+  多行宏体内的条件指令行例外：会先经 `body_substitute` 代入 `%N`/`%%`
+  再求值，保证 `%elif` 的条件使用本次调用的实参。
 - `%fatal` 置位 `PP.fatal`：`exec_source` 各层循环在看到该标志后
   立即停止；宏/`%rep`/文件结束时不再检查未闭合条件块，避免级联
   诊断。
@@ -294,13 +296,21 @@ pp_expand(tv, depth):
 
 ## 6. 测试
 
-- `tests/unit`：7 个可执行文件
-  （strutil/lexer/expr/macro/expand/diag/opts），覆盖正常路径、错误
-  路径与边界条件；经 ctest 注册。`test_diag` 验证自定义 sink 上报、
-  嵌套绑定恢复与 `tatum_run_stream` 的诊断回调端到端行为；
-  `test_opts` 直接编译 `src/opts.c`，验证短选项聚簇、粘连/分离参数、
-  长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息。
-- `tests/golden`：端到端用例（59 正常 + 48 错误，共 107），cmake 脚本
+- `tests/unit`：9 个可执行文件
+  （strutil/lexer/expr/macro/expand/directives/diag/opts/nasm_macros），
+  覆盖正常路径、错误路径与边界条件；经 ctest 注册。`test_directives` 以
+  内存源驱动每条预处理指令，并在用例注释中标注所验证的隐藏特性（如
+  `%str` 的括号配对与转义、宏命名空间分离、条件栈边界、`%include` 搜索
+  顺序）；`test_diag` 验证自定义 sink 上报、嵌套绑定恢复与
+  `tatum_run_stream` 的诊断回调端到端行为；`test_opts` 直接编译
+  `src/opts.c`，验证短选项聚簇、粘连/分离参数、长选项
+  `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息。
+  `nasm_macros/test_nasm_macros` 把 NASM 测试套件（BSD-2-Clause）中的
+  宏/预处理器用例按 tatum 语义改写为只验证预处理输出文本的单元测试
+  （`%macro` 参数范围与默认值、`%rotate`/`%rep`/`%exitrep`、条件族、
+  `%+`、`%xdefine` 时机、嵌套 `%include`），并以 CTest 用例名
+  `macro_nasm_macros`（标签 `macro`）独立分类。
+- `tests/golden`：端到端用例（64 正常 + 56 错误，共 120），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
   用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。CLI 用例

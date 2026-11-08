@@ -27,6 +27,9 @@ tests/
 │   ├── test_expand.c
 │   ├── test_diag.c
 │   ├── test_opts.c
+│   ├── nasm_macros/      NASM 测试套件移植的宏/预处理器用例（CTest 标签 macro）
+│   │   ├── test_nasm_macros.c
+│   │   └── CMakeLists.txt
 │   └── CMakeLists.txt
 ├── golden/               Golden 端到端测试
 │   ├── cases/            正常用例输入（*.tasm）
@@ -65,7 +68,9 @@ tests/
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
 | `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用 |
+| `test_directives` | 逐指令单元测试：经内存源驱动 `%define`/`%macro` 族、字符串指令、`%str`/`%+`、条件与上下文、`%include`/`%pathsearch`/`%depend`、`%rep`/`%exitrep`、`%error`/`%warning`/`%fatal`、`%dnl` 等；每个用例注释标明所验证的隐藏特性（转义、嵌套配对、命名空间分离、条件栈边界等） |
 | `test_diag` | 诊断 sink 回调、计数与 `diag_reset`、嵌套绑定恢复、`tatum_run_stream` 端到端回调与上下文恢复 |
+| `test_nasm_macros` | 由 NASM 测试套件（`nasm/test/*.asm`，BSD-2-Clause）改写：`%imacro`、`%macro` 参数范围/默认值/`%0`、空实参与 `%rotate`、`%ifmacro`/`%ifnmacro`、`%if`/`%elif`/`%ifidn`、`%iftoken`/`%ifempty`、`%ifenv`、`%+` 拼接、`%rep`/`%exitrep`、`%xdefine` 时机、嵌套 `%include`；以 CTest 标签 `macro` 独立分类 |
 | `test_opts` | 短选项聚簇、粘连/分离参数、长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息 |
 
 `test_opts` 直接编译 `src/opts.c`，其余单元测试链接 `tatum_core`，
@@ -135,7 +140,10 @@ tests/
   前缀、自定义前缀下的未知指令、`%fatal` 立即终止、字符串指令错误、
   `%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖，以及
   同文件拒写、重复 `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 120 个 Golden 用例；加上 7 个单元测试，共 127 个 CTest 用例。
+- 合计 120 个 Golden 用例；加上 9 个单元测试，共 129 个 CTest 用例。
+  其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
+  （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
+  在报告中也会以 `macro_` 前缀显示。
 
 ## 5. 报告
 

@@ -161,6 +161,10 @@ function(case_files name out_var)
     elseif(name MATCHES "^test_")
         code_block("${TESTS_DIR}/unit/${name}.c" block)
         string(APPEND blocks "${block}")
+    elseif(name MATCHES "^macro_(.+)$")
+        code_block("${TESTS_DIR}/unit/nasm_macros/test_${CMAKE_MATCH_1}.c"
+                   block)
+        string(APPEND blocks "${block}")
     endif()
     set(${out_var} "${blocks}" PARENT_SCOPE)
 endfunction()
@@ -180,7 +184,7 @@ function(expected_html name out_var)
                         reason)
             set(html "<pre class=\"code reason\">${reason}</pre>\n")
         endif()
-    elseif(name MATCHES "^test_")
+    elseif(name MATCHES "^test_" OR name MATCHES "^macro_")
         set(html "<pre class=\"code reason\">单元测试内部断言，期望全部检查通过</pre>\n")
     endif()
     set(${out_var} "${html}" PARENT_SCOPE)
@@ -210,7 +214,9 @@ endfunction()
 
 # 用例类型（用于类型列与筛选）
 function(case_type name out_var)
-    if(name MATCHES "^golden_fail_")
+    if(name MATCHES "^macro_")
+        set(${out_var} "宏" PARENT_SCOPE)
+    elseif(name MATCHES "^golden_fail_")
         set(${out_var} "Golden 错误" PARENT_SCOPE)
     elseif(name MATCHES "^golden_")
         set(${out_var} "Golden 正常" PARENT_SCOPE)
@@ -318,6 +324,7 @@ set(case_names "")
 set(count_unit 0)
 set(count_golden_ok 0)
 set(count_golden_fail 0)
+set(count_macro 0)
 set(pos 0)
 
 while(TRUE)
@@ -401,6 +408,8 @@ while(TRUE)
     case_type("${tname}" type_label)
     if(type_label STREQUAL "单元")
         math(EXPR count_unit "${count_unit} + 1")
+    elseif(type_label STREQUAL "宏")
+        math(EXPR count_macro "${count_macro} + 1")
     elseif(type_label STREQUAL "Golden 正常")
         math(EXPR count_golden_ok "${count_golden_ok} + 1")
     elseif(type_label STREQUAL "Golden 错误")
@@ -426,6 +435,7 @@ set(type_tabs "")
 set(type_kinds 0)
 set(type_items
     "单元|unit|${count_unit}"
+    "宏|macro|${count_macro}"
     "Golden 正常|golden|${count_golden_ok}"
     "Golden 错误|fail|${count_golden_fail}")
 foreach(item ${type_items})
@@ -696,6 +706,7 @@ set(template [=[
   .seg.unit { background: #3b82f6; }
   .seg.golden { background: #10b981; }
   .seg.fail { background: #ef4444; }
+  .seg.macro { background: #f59e0b; }
   .typebar-legend {
     display: flex;
     flex-wrap: wrap;
@@ -715,6 +726,7 @@ set(template [=[
   .dot.unit { background: #3b82f6; }
   .dot.golden { background: #10b981; }
   .dot.fail { background: #ef4444; }
+  .dot.macro { background: #f59e0b; }
   .seg[data-type], .typebar-legend .item[data-type] { cursor: pointer; }
   .typebar-legend .item:hover { color: var(--text); }
   .seg.active { outline: 2px solid #1d4ed8; outline-offset: -2px; }
