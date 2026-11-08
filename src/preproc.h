@@ -19,12 +19,14 @@ struct MacroFrame;
 struct RepFrame;
 
 typedef struct {
-    MacroStore *macros;
+    MacroStore *macros;  /* 单行宏命名空间（%define 系列、字符串指令） */
+    MacroStore *mmacros; /* 多行宏命名空间（%macro 系列） */
     const char *const *include_dirs;
     int     n_include_dirs;
     char    prefix;        /* 指令前缀，默认 '%' */
     FILE   *out;
     int     include_depth;
+    bool    fatal;         /* %fatal 置位：立即终止后续处理 */
     bool    line_changed;  /* 当前行是否被展开修改（内部状态） */
     /* 正在展开的宏栈（防止自递归展开） */
     const Macro **exp_stack;

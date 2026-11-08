@@ -42,6 +42,7 @@ set(GOLDEN_CASES
     macro_default_expr
     macro_label_call
     exit_cond_cleanup
+    namespace
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -61,6 +62,26 @@ add_test(NAME golden_include_path
         -DCASE=${GOLDEN_DIR}/cases/include_path.tasm
         -DEXPECTED=${GOLDEN_DIR}/expected/include_path.asm
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_path.out
+        -DARGS=-I${GOLDEN_DIR}/cases/libdir
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# %include 参数为展开后得到字符串常量的宏
+add_test(NAME golden_include_macro
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/include_macro.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/include_macro.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/include_macro.out
+        -DARGS=-I${GOLDEN_DIR}/cases/libdir
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# %pathsearch 定位文件并定义路径宏，%include 展开该宏
+add_test(NAME golden_pathsearch
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/pathsearch.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/pathsearch.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pathsearch.out
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
         -P ${GOLDEN_DIR}/run_case.cmake)
 
@@ -241,6 +262,7 @@ set(GOLDEN_FAIL_CASES
     "fail_exitmacro:outside of a macro"
     "fail_default_param_range:out of range"
     "fail_define_dup_param:duplicate parameter name"
+    "fail_pathsearch:not found"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})
@@ -255,6 +277,18 @@ foreach(spec ${GOLDEN_FAIL_CASES})
     set_tests_properties(golden_${c} PROPERTIES
         PASS_REGULAR_EXPRESSION "${re}")
 endforeach()
+
+# %fatal 立即终止：后续行不输出，且不级联报告未闭合条件块
+add_test(NAME golden_fail_fatal
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_fatal.tasm
+        -DEXPECT_STDOUT=${GOLDEN_DIR}/fail_cases/fail_fatal.stdout
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_fail_fatal PROPERTIES
+    PASS_REGULAR_EXPRESSION "stop here"
+    FAIL_REGULAR_EXPRESSION "unterminated conditional block")
 
 # %ifdef 条件参数非法：只报告参数错误，不得在文件尾级联报告未闭合块
 add_test(NAME golden_fail_ifdef_badarg

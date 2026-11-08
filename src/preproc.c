@@ -28,11 +28,13 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
 
 void pp_init(PP *pp, FILE *out) {
     pp->macros = ms_new();
+    pp->mmacros = ms_new();
     pp->include_dirs = NULL;
     pp->n_include_dirs = 0;
     pp->prefix = '%';
     pp->out = out;
     pp->include_depth = 0;
+    pp->fatal = false;
     pp->line_changed = false;
     pp->exp_stack = NULL;
     pp->n_exp = 0;
@@ -54,6 +56,8 @@ void pp_init(PP *pp, FILE *out) {
 
 void pp_destroy(PP *pp) {
     ms_free(pp->macros);
+    ms_free(pp->mmacros);
+    pp->mmacros = NULL;
     free(pp->exp_stack);
     pp->exp_stack = NULL;
     pp->n_exp = 0;
@@ -622,7 +626,7 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
             if (!m) {
                 m = ms_find_icase(pp->macros, t->text);
             }
-            if (!m || m->kind == MK_MULTI || exp_in_progress(pp, m)) {
+            if (!m || exp_in_progress(pp, m)) {
                 i++;
                 continue;
             }
@@ -734,8 +738,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                 tm = ms_find_icase(pp->macros, tail->text);
             }
             const Tok *lp = &tv->v[pos + repl_n];
-            if (tm && tm->kind != MK_MULTI &&
-                (tm->nparams > 0 || tm->paren_decl) &&
+            if (tm && (tm->nparams > 0 || tm->paren_decl) &&
                 !exp_in_progress(pp, tm) &&
                 lp->kind == TK_PUNCT && strcmp(lp->text, "(") == 0 &&
                 !lp->sp_before) {
@@ -943,7 +946,12 @@ static void handle_undef(PP *pp, const char *file, TokVec *tv) {
         diag_error(file, line, "%%undef requires a macro name");
         return;
     }
-    if (!ms_remove(pp->macros, tv->v[1].text)) {
+    /* 两个命名空间独立存储，同名定义分别删除 */
+    bool removed = ms_remove(pp->macros, tv->v[1].text);
+    if (ms_remove(pp->mmacros, tv->v[1].text)) {
+        removed = true;
+    }
+    if (!removed) {
         diag_warn(file, line, "macro '%s' is not defined", tv->v[1].text);
     }
 }
@@ -1018,20 +1026,30 @@ static char *find_include(PP *pp, const char *cur_file, const char *name) {
 }
 
 static bool pp_do_file(PP *pp, const char *path);
+static void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst);
 
-static void handle_include(PP *pp, const char *file, TokVec *tv) {
+static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
     int line = tv->v[0].line;
-    if (tv->n < 2 || tv->v[1].kind != TK_STRING) {
+    if (tv->n < 2) {
         diag_error(file, line, "%%include requires a quoted file name");
         return;
     }
-    const char *raw = tv->v[1].text;
-    size_t len = strlen(raw);
-    if (len < 2) {
-        diag_error(file, line, "%%include requires a quoted file name");
+    /* 参数可以是字符串常量，或展开后得到单个字符串常量的宏
+     * （%pathsearch 定义的路径宏即为此形式）。 */
+    TokVec arg;
+    tv_slice(tv, 1, 2, &arg);
+    if (arg.v[0].kind != TK_STRING && !pp_expand(pp, file, &arg, depth)) {
+        tv_free(&arg);
         return;
     }
-    char *name = str_dup_n(raw + 1, len - 2); /* 去引号 */
+    if (arg.n != 1 || arg.v[0].kind != TK_STRING) {
+        diag_error(file, line, "%%include requires a quoted file name");
+        tv_free(&arg);
+        return;
+    }
+    size_t len = 0;
+    char *name = string_decode(&arg.v[0], &len);
+    tv_free(&arg);
 
     if (pp->include_depth >= PP_MAX_INCLUDE) {
         diag_error(file, line, "%%include nesting exceeds %d levels",
@@ -1176,9 +1194,37 @@ static size_t arg_end(const TokVec *tv) {
     return e;
 }
 
+/* ---------------- %pathsearch ---------------- */
+
+/* %pathsearch NAME "file"：按 %include 的顺序查找文件，
+ * 定义单行宏 NAME 为找到的完整路径（反引号字符串常量）。 */
+static void handle_pathsearch(PP *pp, const char *file, TokVec *tv) {
+    int line = tv->v[0].line;
+    size_t end = arg_end(tv);
+    if (end != 3 || tv->v[1].kind != TK_IDENT ||
+        tv->v[2].kind != TK_STRING) {
+        diag_error(file, line,
+                   "%%pathsearch expects a macro name and a quoted file name");
+        return;
+    }
+    size_t len = 0;
+    char *name = string_decode(&tv->v[2], &len);
+    char *path = find_include(pp, file, name);
+    if (!path) {
+        diag_error(file, line, "pathsearch file '%s' not found", name);
+        free(name);
+        return;
+    }
+    define_str_macro(pp, file, line, tv->v[1].text, path, strlen(path));
+    free(path);
+    free(name);
+}
+
 static bool macro_defined(const PP *pp, const char *name) {
     return ms_find(pp->macros, name) != NULL ||
-           ms_find_icase(pp->macros, name) != NULL;
+           ms_find_icase(pp->macros, name) != NULL ||
+           ms_find(pp->mmacros, name) != NULL ||
+           ms_find_icase(pp->mmacros, name) != NULL;
 }
 
 /* %if 表达式：先宏展开，再按 int64 求值 */
@@ -1436,7 +1482,7 @@ static bool pp_cond_directive(PP *pp, const char *file, TokVec *tv) {
 
 /* %error / %warning：消息中的宏会被展开，空消息使用默认文本 */
 static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
-                             bool is_error) {
+                             bool is_error, const char *fallback) {
     int line = tv->v[0].line;
     TokVec sub;
     tv_clone(&sub, tv);
@@ -1462,7 +1508,7 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
         msg++;
     }
     if (*msg == '\0') {
-        msg = is_error ? "user error" : "user warning";
+        msg = fallback;
     }
     if (is_error) {
         diag_error(file, line, "%s", msg);
@@ -1645,11 +1691,16 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
     } else if (strcasecmp(name, "undef") == 0) {
         handle_undef(pp, file, tv);
     } else if (strcasecmp(name, "include") == 0) {
-        handle_include(pp, file, tv);
+        handle_include(pp, file, tv, depth);
     } else if (strcasecmp(name, "error") == 0) {
-        handle_user_diag(pp, file, tv, true);
+        handle_user_diag(pp, file, tv, true, "user error");
     } else if (strcasecmp(name, "warning") == 0) {
-        handle_user_diag(pp, file, tv, false);
+        handle_user_diag(pp, file, tv, false, "user warning");
+    } else if (strcasecmp(name, "fatal") == 0) {
+        handle_user_diag(pp, file, tv, true, "user fatal");
+        pp->fatal = true;
+    } else if (strcasecmp(name, "pathsearch") == 0) {
+        handle_pathsearch(pp, file, tv);
     } else if (strcasecmp(name, "rotate") == 0) {
         handle_rotate(pp, file, tv);
     } else if (strcasecmp(name, "exitrep") == 0) {
@@ -2380,8 +2431,8 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     src_init_lines(&body, mf.body.v, NULL, mf.body.n, line, file);
     exec_source(pp, &body, true, depth + 1);
     src_destroy(&body);
-    if (mf.exit) {
-        /* %exitmacro 可能停在未闭合的 %if 中：静默展开该宏的条件栈 */
+    if (mf.exit || pp->fatal) {
+        /* %exitmacro/%fatal 可能停在未闭合的 %if 中：静默丢弃宏的条件栈 */
         pp->n_cond = base;
     } else {
         cond_check_base(pp, base);
@@ -2509,7 +2560,7 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     body.n = 0;
     body.cap = 0;
 
-    if (ms_put(pp->macros, m)) {
+    if (ms_put(pp->mmacros, m)) {
         diag_warn(file, line, "macro '%s' redefined", m->name);
     }
 }
@@ -2580,7 +2631,7 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     pp->rep = rf.prev;
     /* %exitrep/%exitmacro 属主动终止：本层循环内打开的未闭合条件帧
      * 被静默丢弃；正常结束后才检查并报告未闭合块。 */
-    if (rf.exit || macro_exiting(pp)) {
+    if (rf.exit || macro_exiting(pp) || pp->fatal) {
         pp->n_cond = base;
     } else {
         cond_check_base(pp, base);
@@ -2590,6 +2641,10 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
 
 static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
     for (;;) {
+        /* %fatal 立即终止全部处理 */
+        if (pp->fatal) {
+            break;
+        }
         /* %exitrep/%exitmacro 立即结束所属行源 */
         if (pp->rep && pp->rep->exit) {
             break;
@@ -2641,11 +2696,11 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     pp->last_marker_line = line;
 }
 
-/* 先大小写敏感、再 i 变体查找宏 */
-static const Macro *find_any_macro(PP *pp, const char *name) {
-    const Macro *m = ms_find(pp->macros, name);
+/* 先大小写敏感、再 i 变体查找多行宏 */
+static const Macro *find_multi_macro(PP *pp, const char *name) {
+    const Macro *m = ms_find(pp->mmacros, name);
     if (!m) {
-        m = ms_find_icase(pp->macros, name);
+        m = ms_find_icase(pp->mmacros, name);
     }
     return m;
 }
@@ -2711,8 +2766,8 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
                 k++;
             }
             if (k < tv.n && tv.v[k].kind == TK_IDENT) {
-                const Macro *lm = find_any_macro(pp, tv.v[k].text);
-                if (lm && lm->kind == MK_MULTI) {
+                const Macro *lm = find_multi_macro(pp, tv.v[k].text);
+                if (lm) {
                     TokVec pre;
                     tv_slice(&tv, 0, k, &pre);
                     mark_output_line(pp, file, line_no);
@@ -2758,8 +2813,8 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     }
 
     if (tv.v[0].kind == TK_IDENT) {
-        const Macro *m = find_any_macro(pp, tv.v[0].text);
-        if (m && m->kind == MK_MULTI) {
+        const Macro *m = find_multi_macro(pp, tv.v[0].text);
+        if (m) {
             invoke_multiline(pp, file, line_no, &tv, m, depth);
             tv_free(&tv);
             return true;
@@ -2792,8 +2847,13 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     src_init_file(&src, fp, name);
     exec_source(pp, &src, false, 0);
     src_destroy(&src);
-    /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出 */
-    cond_check_base(pp, base);
+    /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出；
+     * %fatal 已终止处理时静默丢弃并保留栈一致。 */
+    if (pp->fatal) {
+        pp->n_cond = base;
+    } else {
+        cond_check_base(pp, base);
+    }
 }
 
 static bool pp_do_file(PP *pp, const char *path) {
