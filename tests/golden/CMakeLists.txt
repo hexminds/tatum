@@ -154,6 +154,31 @@ add_test(NAME golden_line_markers
         -DNORMALIZE=${GOLDEN_DIR}
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# -h/--help 立即生效：其后的非法选项不再报错
+add_test(NAME golden_cli_help
+    COMMAND $<TARGET_FILE:tatum> -h --bogus)
+set_tests_properties(golden_cli_help PROPERTIES
+    PASS_REGULAR_EXPRESSION "usage:"
+    FAIL_REGULAR_EXPRESSION "unrecognized option|invalid option")
+
+# -V/--version 立即生效：其后的非法选项不再报错
+add_test(NAME golden_cli_version
+    COMMAND $<TARGET_FILE:tatum> -V --bogus)
+set_tests_properties(golden_cli_version PROPERTIES
+    PASS_REGULAR_EXPRESSION "tatum [0-9]"
+    FAIL_REGULAR_EXPRESSION "unrecognized option|invalid option")
+
+# 空输出文件名：按用法错误拒绝，而不是落入运行时输出错误
+add_test(NAME golden_cli_empty_output
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/cmdline_define.tasm
+        -DARGS=--output=
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_empty_output PROPERTIES
+    PASS_REGULAR_EXPRESSION "empty output file name")
+
 # 错误路径：非零退出码 + stderr 匹配
 set(GOLDEN_FAIL_CASES
     "fail_divzero:division by zero"

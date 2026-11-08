@@ -63,8 +63,6 @@ int cli_main(int argc, char **argv) {
     const char **defines = NULL;
     int n_defines = 0;
     bool line_markers = false;
-    bool show_help = false;
-    bool show_version = false;
     int rc = 0;
 
     OptParser parser;
@@ -112,29 +110,28 @@ int cli_main(int argc, char **argv) {
             push_str(&defines, &n_defines, r.arg);
             break;
         case 'h':
-            show_help = true;
-            break;
+            /* 帮助立即生效，不再校验其后的参数 */
+            usage(stdout);
+            rc = 0;
+            goto done;
         case 'V':
-            show_version = true;
-            break;
+            /* 版本立即生效，不再校验其后的参数 */
+            printf("tatum " TATUM_VERSION "\n");
+            rc = 0;
+            goto done;
         default:
             if (r.name && strcmp(r.name, "line-markers") == 0) {
                 line_markers = true;
+                break;
             }
-            break;
+            /* 选项表新增了未分发的选项：属于实现错误，明确报错而非静默忽略 */
+            fprintf(stderr, "tatum: internal error: unhandled option '%s'\n",
+                    r.name ? r.name : "");
+            rc = 2;
+            goto done;
         }
     }
 
-    if (show_help) {
-        usage(stdout);
-        rc = 0;
-        goto done;
-    }
-    if (show_version) {
-        printf("tatum " TATUM_VERSION "\n");
-        rc = 0;
-        goto done;
-    }
     if (!input) {
         fprintf(stderr, "tatum: no input file\n");
         usage(stderr);
@@ -145,6 +142,12 @@ int cli_main(int argc, char **argv) {
     /* GNU 惯例：-o - 表示 stdout */
     if (output && strcmp(output, "-") == 0) {
         output = NULL;
+    }
+    if (output && output[0] == '\0') {
+        fprintf(stderr, "tatum: empty output file name\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
     }
 
     TatumOptions opt;

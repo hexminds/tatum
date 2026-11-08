@@ -38,7 +38,9 @@
   `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖
   系统 getopt，保持跨平台与零第三方依赖。
 - `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务
-  分发（收集 `-I`/`-D`、选择输入与输出），不实现解析细节。
+  分发（收集 `-I`/`-D`、选择输入与输出），不实现解析细节；
+  `-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出
+  文件名按用法错误处理。
 
 依赖方向严格单向：cli → opts、preproc；
 preproc → {lexer, macro, expr, diag, strutil}。
