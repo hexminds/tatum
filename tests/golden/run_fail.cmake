@@ -5,8 +5,16 @@
 # 可选：COPY_CASE（先把 CASE 复制到该路径，再以该副本作为输入）。
 # 可选：ORIGINAL（与失败后的输入文件比较，验证源文件未被修改）。
 # 可选：EXPECT_STDOUT（期望的标准输出文件；设置时先比较 stdout）。
+# 可选：USE_STDIN（非空时以 "-" 作为输入，CASE 内容经标准输入传入）。
+# 可选：EXPECT_EMPTY_STDOUT（非空时要求标准输出为空）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
+endif()
+if(NOT DEFINED USE_STDIN)
+    set(USE_STDIN "")
+endif()
+if(NOT DEFINED EXPECT_EMPTY_STDOUT)
+    set(EXPECT_EMPTY_STDOUT "")
 endif()
 if(NOT DEFINED EXPECT_STDOUT)
     set(EXPECT_STDOUT "")
@@ -26,11 +34,20 @@ if(NOT COPY_CASE STREQUAL "")
     set(CASE "${COPY_CASE}")
 endif()
 
-execute_process(
-    COMMAND "${EXE}" ${ARGS} "${CASE}"
-    RESULT_VARIABLE rc
-    OUTPUT_VARIABLE stdout
-    ERROR_VARIABLE stderr)
+if(USE_STDIN)
+    execute_process(
+        COMMAND "${EXE}" ${ARGS} -
+        INPUT_FILE "${CASE}"
+        RESULT_VARIABLE rc
+        OUTPUT_VARIABLE stdout
+        ERROR_VARIABLE stderr)
+else()
+    execute_process(
+        COMMAND "${EXE}" ${ARGS} "${CASE}"
+        RESULT_VARIABLE rc
+        OUTPUT_VARIABLE stdout
+        ERROR_VARIABLE stderr)
+endif()
 
 if(EXPECT_RC STREQUAL "")
     if(rc EQUAL 0)
@@ -48,6 +65,10 @@ if(NOT EXPECT_STDOUT STREQUAL "")
         message(FATAL_ERROR
             "stdout mismatch\nexpected:\n${want}\ngot:\n${got}")
     endif()
+endif()
+
+if(NOT EXPECT_EMPTY_STDOUT STREQUAL "" AND NOT stdout STREQUAL "")
+    message(FATAL_ERROR "expected empty stdout, got:\n${stdout}")
 endif()
 
 if(NOT ORIGINAL STREQUAL "")

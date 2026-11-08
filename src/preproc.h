@@ -46,6 +46,9 @@ typedef struct {
     /* 上下文栈（%push/%pop/%repl） */
     char  **ctx;
     size_t  n_ctx, cap_ctx;
+    /* 依赖列表（主输入、%include 与 %depend），保持首次出现顺序并去重 */
+    char  **deps;
+    size_t  n_deps, cap_deps;
 } PP;
 
 void pp_init(PP *pp, FILE *out);

@@ -32,7 +32,7 @@
 - `lexer`：把逻辑行切成记号流（`TokVec`），参数化指令前缀。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
-- `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`。
+- `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
 - `opts`：独立的 GNU 风格命令行解析器。以 `OptSpec` 声明选项表，
   `opt_parser_init` 初始化后反复调用 `opt_next`，逐个产出
   `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖
@@ -147,7 +147,7 @@ pp_expand(tv, depth):
   `<output>.tmp`，全部成功后才 `rename` 替换目标；任何错误都会
   删除临时文件并保留原有输出。输入与输出指向同一文件时直接报错。
 
-### 3.3 `%include` 与 `%pathsearch`
+### 3.3 `%include`、`%pathsearch` 与 `%depend`
 
 搜索顺序：绝对路径直接探测；相对路径按当前文件目录（`dir_of` 取
 最后一个 `/` 或 `\`）→ `-I` 顺序；用 `fopen` 探测存在性。嵌套上限
@@ -156,6 +156,10 @@ pp_expand(tv, depth):
 
 `%pathsearch` 复用同一搜索函数，但不打开文件：找到后向单行宏
 存储写入一个反引号编码的路径字符串宏；未找到报错。
+
+`%depend` 同样复用该搜索函数，只把解析后的路径加入 `PP` 的依赖
+列表（按字符串去重、保持首次出现顺序），不读取文件内容；未找到
+报 `depend file '...' not found`。
 
 ### 3.4 条件指令
 
@@ -246,6 +250,21 @@ pp_expand(tv, depth):
   字符串化，替换整个 `%str(...)` 区间并置 `line_changed`；括号
   不配对时报 `unterminated %str argument list`。
 
+### 3.8 依赖收集与 `-M` 输出
+
+- `PP` 维护 `deps` 字符串数组；`dep_add` 按字符串去重并保持首次
+  出现顺序。主输入文件（非 `<stdin>`）在 `run_stream` 中记录，
+  `%include` 在 `pp_do_file` 成功打开后记录，`%depend` 在解析成功
+  后记录。
+- `-M`（`TatumOptions.emit_dependencies`）时展开文本写入
+  `tmpfile()` 后丢弃，不产生普通输出；只有处理完全成功才生成依赖
+  规则，出现诊断错误时退出码 1 且不写依赖。
+- 依赖目标：有 `-o` 用其值；否则取输入 basename 去扩展名加 `.o`。
+  输入为标准输入且未给 `-o` 时由 CLI 按用法错误拒绝（退出码 2）。
+- 依赖文本为一行 Make 规则 `目标: 依赖...`；路径中 `\` 转 `/`，
+  空格、`#`、非盘符 `:` 与 `$`（→ `$$`）按 Make 规则转义。
+- 有 `-o` 时依赖同样经 `<output>.tmp` 原子替换；否则写 stdout。
+
 ## 4. 表达式求值（expr）
 
 - 递归下降：`?: → || → && → | → ^ → & → ==/!= → 比较 → 移位 →
@@ -278,12 +297,13 @@ pp_expand(tv, depth):
   嵌套绑定恢复与 `tatum_run_stream` 的诊断回调端到端行为；
   `test_opts` 直接编译 `src/opts.c`，验证短选项聚簇、粘连/分离参数、
   长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息。
-- `tests/golden`：端到端用例（48 正常 + 38 错误，共 86），cmake 脚本
+- `tests/golden`：端到端用例（59 正常 + 48 错误，共 107），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
   用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。CLI 用例
   覆盖长选项、前缀缩写、`--include`、`-` 标准输入、选项位于操作数
-  之后（GNU 排列）与未知选项报错。
+  之后（GNU 排列）与未知选项报错；`-M` 依赖用例由 `run_deps.cmake`
+  驱动（stdout 或 `-o` 文件输出）。
 
 ## 7. 跨平台约定
 
@@ -308,8 +328,9 @@ pp_expand(tv, depth):
   流，不关闭 `fp`；`input_name` 为 NULL 时按 `<stdin>` 处理。
 
 `TatumOptions` 字段：`include_dirs`/`n_include_dirs`、`defines`/
-`n_defines`、`emit_line_markers`、`prefix`（0 表示默认 `%`）、
-`diag_sink`、`diag_user`。调用方必须初始化所有字段（可用 `{0}`）。
+`n_defines`、`emit_line_markers`、`emit_dependencies`、`prefix`
+（0 表示默认 `%`）、`diag_sink`、`diag_user`。调用方必须初始化所有
+字段（可用 `{0}`）。
 
 诊断规则：
 

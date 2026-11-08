@@ -85,6 +85,30 @@ add_test(NAME golden_pathsearch
         -DARGS=-I${GOLDEN_DIR}/cases/libdir
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# %depend + -M：依赖规则输出到 stdout（相对路径；以 GOLDEN_DIR 为工作目录）
+add_test(NAME golden_depend
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DWORKING_DIR=${GOLDEN_DIR}
+        -DCASE=cases/depend.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/depend.deps
+        -DARGS=-Icases/libdir
+        -P ${GOLDEN_DIR}/run_deps.cmake)
+
+# %depend + -M -o：依赖写入 -o 指定的文件；目标路径含空格时转义
+set(DEP_OUT_PATH "${CMAKE_CURRENT_BINARY_DIR}/dep dir/depend.o")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/dep dir")
+add_test(NAME golden_depend_output
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DWORKING_DIR=${GOLDEN_DIR}
+        -DCASE=cases/depend.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/depend_o.deps
+        -DARGS=-Icases/libdir
+        -DDEPS_OUT=${DEP_OUT_PATH}
+        -DNORMALIZE=${CMAKE_CURRENT_BINARY_DIR}
+        -P ${GOLDEN_DIR}/run_deps.cmake)
+
 # %include 绝对路径（配置期把 GOLDEN_DIR 展开为绝对路径）
 configure_file(${GOLDEN_DIR}/cases/include_abs.tasm.in
                ${CMAKE_CURRENT_BINARY_DIR}/include_abs.tasm @ONLY)
@@ -263,6 +287,7 @@ set(GOLDEN_FAIL_CASES
     "fail_default_param_range:out of range"
     "fail_define_dup_param:duplicate parameter name"
     "fail_pathsearch:not found"
+    "fail_depend:depend file"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})
@@ -345,3 +370,27 @@ add_test(NAME golden_cli_invalid_define
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_invalid_define PROPERTIES
     PASS_REGULAR_EXPRESSION "invalid macro name")
+
+# -M 且输入为 stdin、未给 -o：无法推导依赖目标，按用法错误拒绝
+add_test(NAME golden_cli_depend_stdin
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=-M
+        -DUSE_STDIN=1
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_depend_stdin PROPERTIES
+    PASS_REGULAR_EXPRESSION "dependency output requires an output file")
+
+# -M 时源文件出错：不输出依赖规则，退出码 1
+add_test(NAME golden_depend_error
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_include.tasm
+        -DARGS=-M
+        -DEXPECT_RC=1
+        -DEXPECT_EMPTY_STDOUT=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_depend_error PROPERTIES
+    PASS_REGULAR_EXPRESSION "not found")

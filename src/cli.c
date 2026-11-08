@@ -17,6 +17,7 @@ static const OptSpec OPTIONS[] = {
     {"include", 'I', true},
     {"define", 'D', true},
     {"line-markers", 0, false},
+    {"dependencies", 'M', false},
     {"help", 'h', false},
     {"version", 'V', false},
 };
@@ -35,6 +36,7 @@ static void usage(FILE *fp) {
         "  -D, --define <name[=v]>  predefine macro"
         " (default value: 1, repeatable)\n"
         "      --line-markers       emit %%line markers before output lines\n"
+        "  -M, --dependencies       emit a Make dependency rule instead of output\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -63,6 +65,7 @@ int cli_main(int argc, char **argv) {
     const char **defines = NULL;
     int n_defines = 0;
     bool line_markers = false;
+    bool dependencies = false;
     int rc = 0;
 
     OptParser parser;
@@ -109,6 +112,9 @@ int cli_main(int argc, char **argv) {
         case 'D':
             push_str(&defines, &n_defines, r.arg);
             break;
+        case 'M':
+            dependencies = true;
+            break;
         case 'h':
             /* 帮助立即生效，不再校验其后的参数 */
             usage(stdout);
@@ -150,12 +156,23 @@ int cli_main(int argc, char **argv) {
         goto done;
     }
 
+    /* -M 且无 -o 时依赖目标由输入文件名推导；标准输入没有文件名 */
+    if (dependencies && !output && strcmp(input, "-") == 0) {
+        fprintf(stderr,
+                "tatum: dependency output requires an output file "
+                "when reading from standard input\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+
     TatumOptions opt;
     opt.include_dirs = incdirs;
     opt.n_include_dirs = n_incdirs;
     opt.defines = defines;
     opt.n_defines = n_defines;
     opt.emit_line_markers = line_markers ? 1 : 0;
+    opt.emit_dependencies = dependencies ? 1 : 0;
     opt.prefix = '%';
     opt.diag_sink = NULL;
     opt.diag_user = NULL;

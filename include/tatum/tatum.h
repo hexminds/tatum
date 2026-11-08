@@ -21,6 +21,7 @@ typedef struct TatumOptions {
     const char *const *defines;      /* 预定义宏（-D），"name" 或 "name=value" */
     int n_defines;
     int emit_line_markers;           /* 非 0：输出行前写出 %line 源位置标记 */
+    int emit_dependencies;           /* 非 0：只输出 Make 依赖规则，不输出展开文本 */
     char prefix;                     /* 指令前缀，默认 '%' */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */

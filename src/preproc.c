@@ -52,6 +52,9 @@ void pp_init(PP *pp, FILE *out) {
     pp->ctx = NULL;
     pp->n_ctx = 0;
     pp->cap_ctx = 0;
+    pp->deps = NULL;
+    pp->n_deps = 0;
+    pp->cap_deps = 0;
 }
 
 void pp_destroy(PP *pp) {
@@ -75,6 +78,13 @@ void pp_destroy(PP *pp) {
     pp->ctx = NULL;
     pp->n_ctx = 0;
     pp->cap_ctx = 0;
+    for (size_t i = 0; i < pp->n_deps; i++) {
+        free(pp->deps[i]);
+    }
+    free(pp->deps);
+    pp->deps = NULL;
+    pp->n_deps = 0;
+    pp->cap_deps = 0;
     free(pp->last_marker_file);
     pp->last_marker_file = NULL;
 }
@@ -82,6 +92,25 @@ void pp_destroy(PP *pp) {
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
     pp->include_dirs = dirs;
     pp->n_include_dirs = n;
+}
+
+/* 记录一个依赖路径：按字符串去重，保持首次出现顺序 */
+static void dep_add(PP *pp, const char *path) {
+    for (size_t i = 0; i < pp->n_deps; i++) {
+        if (strcmp(pp->deps[i], path) == 0) {
+            return;
+        }
+    }
+    if (pp->n_deps == pp->cap_deps) {
+        size_t ncap = pp->cap_deps ? pp->cap_deps * 2 : 8;
+        char **nd = (char **)realloc(pp->deps, ncap * sizeof(char *));
+        if (!nd) {
+            diag_oom();
+        }
+        pp->deps = nd;
+        pp->cap_deps = ncap;
+    }
+    pp->deps[pp->n_deps++] = str_dup(path);
 }
 
 static bool exp_in_progress(const PP *pp, const Macro *m) {
@@ -1028,28 +1057,38 @@ static char *find_include(PP *pp, const char *cur_file, const char *name) {
 static bool pp_do_file(PP *pp, const char *path);
 static void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst);
 
-static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
+/* 解析文件类指令的单个字符串参数：字符串常量，或展开为单个字符串常量的
+ * 宏。成功时 *name_out 为解码后的文件名（调用方负责 free）。 */
+static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,
+                           const char *dir_name, char **name_out) {
     int line = tv->v[0].line;
     if (tv->n < 2) {
-        diag_error(file, line, "%%include requires a quoted file name");
-        return;
+        diag_error(file, line, "%%%s requires a quoted file name", dir_name);
+        return false;
     }
-    /* 参数可以是字符串常量，或展开后得到单个字符串常量的宏
-     * （%pathsearch 定义的路径宏即为此形式）。 */
     TokVec arg;
     tv_slice(tv, 1, 2, &arg);
     if (arg.v[0].kind != TK_STRING && !pp_expand(pp, file, &arg, depth)) {
         tv_free(&arg);
-        return;
+        return false;
     }
     if (arg.n != 1 || arg.v[0].kind != TK_STRING) {
-        diag_error(file, line, "%%include requires a quoted file name");
+        diag_error(file, line, "%%%s requires a quoted file name", dir_name);
         tv_free(&arg);
-        return;
+        return false;
     }
     size_t len = 0;
-    char *name = string_decode(&arg.v[0], &len);
+    *name_out = string_decode(&arg.v[0], &len);
     tv_free(&arg);
+    return true;
+}
+
+static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
+    int line = tv->v[0].line;
+    char *name = NULL;
+    if (!parse_file_arg(pp, file, tv, depth, "include", &name)) {
+        return;
+    }
 
     if (pp->include_depth >= PP_MAX_INCLUDE) {
         diag_error(file, line, "%%include nesting exceeds %d levels",
@@ -1066,6 +1105,24 @@ static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
     pp->include_depth++;
     pp_do_file(pp, path);
     pp->include_depth--;
+    free(path);
+    free(name);
+}
+
+/* %depend：按 %include 的搜索顺序定位文件并记录依赖，但不包含其内容 */
+static void handle_depend(PP *pp, const char *file, TokVec *tv, int depth) {
+    int line = tv->v[0].line;
+    char *name = NULL;
+    if (!parse_file_arg(pp, file, tv, depth, "depend", &name)) {
+        return;
+    }
+    char *path = find_include(pp, file, name);
+    if (!path) {
+        diag_error(file, line, "depend file '%s' not found", name);
+        free(name);
+        return;
+    }
+    dep_add(pp, path);
     free(path);
     free(name);
 }
@@ -1692,6 +1749,8 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
         handle_undef(pp, file, tv);
     } else if (strcasecmp(name, "include") == 0) {
         handle_include(pp, file, tv, depth);
+    } else if (strcasecmp(name, "depend") == 0) {
+        handle_depend(pp, file, tv, depth);
     } else if (strcasecmp(name, "error") == 0) {
         handle_user_diag(pp, file, tv, true, "user error");
     } else if (strcasecmp(name, "warning") == 0) {
@@ -2862,6 +2921,7 @@ static bool pp_do_file(PP *pp, const char *path) {
         diag_error(NULL, 0, "cannot open input file '%s'", path);
         return false;
     }
+    dep_add(pp, path);
     pp_do_stream(pp, fp, path);
     fclose(fp);
     return true;
@@ -3009,14 +3069,93 @@ static bool commit_output(const char *temp, const char *output) {
 #endif
 }
 
+/* 将路径转写为 Make 规则中的安全形式：反斜杠统一为 '/'，空格、'#' 与
+ * 非盘符的 ':' 加反斜杠转义，'$' 转义为 '$$'。 */
+static void dep_escape(const char *path, SBuf *out) {
+    for (size_t i = 0; path[i]; i++) {
+        char c = path[i];
+        switch (c) {
+        case '\\':
+            sbuf_putc(out, '/');
+            break;
+        case ' ':
+            sbuf_puts(out, "\\ ");
+            break;
+        case '#':
+            sbuf_puts(out, "\\#");
+            break;
+        case '$':
+            sbuf_puts(out, "$$");
+            break;
+        case ':':
+            /* 保留 Windows 盘符后的冒号（C:/...），其余冒号转义 */
+            if (i == 1 && ((path[0] >= 'A' && path[0] <= 'Z') ||
+                           (path[0] >= 'a' && path[0] <= 'z'))) {
+                sbuf_putc(out, ':');
+            } else {
+                sbuf_puts(out, "\\:");
+            }
+            break;
+        default:
+            sbuf_putc(out, c);
+            break;
+        }
+    }
+}
+
+/* 无 -o 时由输入文件名推导依赖目标：取 basename，去掉最后一个扩展名
+ * （不以 '.' 开头的部分），追加 ".o"。 */
+static char *dep_default_target(const char *input) {
+    const char *base = input;
+    for (const char *p = input; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    size_t len = (dot && dot != base) ? (size_t)(dot - base) : strlen(base);
+    SBuf b;
+    sbuf_init(&b);
+    sbuf_putn(&b, base, len);
+    sbuf_puts(&b, ".o");
+    return sbuf_steal(&b);
+}
+
+/* 生成一条 Make 依赖规则："target: dep1 dep2\n" */
+static void build_dep_rule(const PP *pp, const char *target, SBuf *out) {
+    dep_escape(target, out);
+    sbuf_putc(out, ':');
+    for (size_t i = 0; i < pp->n_deps; i++) {
+        sbuf_putc(out, ' ');
+        dep_escape(pp->deps[i], out);
+    }
+    sbuf_putc(out, '\n');
+}
+
 /* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索 */
 static int run_stream(FILE *in, const char *input_name, const char *output,
                       const TatumOptions *opt) {
     diag_reset();
 
+    bool emit_deps = opt && opt->emit_dependencies != 0;
+    if (emit_deps && !output &&
+        (!input_name || strcmp(input_name, "<stdin>") == 0)) {
+        diag_error(NULL, 0,
+                   "dependency output requires an output file "
+                   "when reading from standard input");
+        return 1;
+    }
+
     FILE *out = stdout;
     char *temp_path = NULL;
-    if (output) {
+    if (emit_deps) {
+        /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
+        out = tmpfile();
+        if (!out) {
+            diag_error(NULL, 0, "cannot create temporary file");
+            return 1;
+        }
+    } else if (output) {
         temp_path = make_temp_path(output);
         out = fopen(temp_path, "w");
         if (!out) {
@@ -3039,9 +3178,71 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         }
     }
 
+    if (emit_deps && input_name && strcmp(input_name, "<stdin>") != 0) {
+        /* 主输入文件本身也是依赖项；%include 另由 pp_do_file 记录 */
+        dep_add(&pp, input_name);
+    }
     bool ok = pp_process_stream(&pp, in, input_name);
 
+    /* 依赖规则必须在 pp_destroy 之前生成（依赖列表属于 PP） */
+    SBuf rule;
+    sbuf_init(&rule);
+    if (emit_deps && ok) {
+        if (output) {
+            build_dep_rule(&pp, output, &rule);
+        } else {
+            char *target = dep_default_target(input_name);
+            build_dep_rule(&pp, target, &rule);
+            free(target);
+        }
+    }
+
     pp_destroy(&pp);
+
+    if (emit_deps) {
+        (void)fclose(out); /* 预处理结果丢弃 */
+        if (ok) {
+            if (output) {
+                temp_path = make_temp_path(output);
+                FILE *df = fopen(temp_path, "w");
+                if (!df) {
+                    diag_error(NULL, 0, "cannot open output file '%s'",
+                               output);
+                    ok = false;
+                } else {
+                    if (rule.len > 0 &&
+                        fwrite(rule.data, 1, rule.len, df) != rule.len) {
+                        diag_error(NULL, 0, "cannot write output file '%s'",
+                                   output);
+                        ok = false;
+                    }
+                    if (fclose(df) != 0) {
+                        diag_error(NULL, 0, "cannot write output file '%s'",
+                                   output);
+                        ok = false;
+                    }
+                    if (ok && !commit_output(temp_path, output)) {
+                        diag_error(NULL, 0, "cannot write output file '%s'",
+                                   output);
+                        ok = false;
+                    }
+                }
+                if (!ok) {
+                    remove(temp_path);
+                }
+                free(temp_path);
+            } else if ((rule.len > 0 &&
+                        fwrite(rule.data, 1, rule.len, stdout) != rule.len) ||
+                       fflush(stdout) != 0) {
+                diag_error(NULL, 0, "cannot write to standard output");
+                ok = false;
+            }
+        }
+        sbuf_free(&rule);
+        return ok ? 0 : 1;
+    }
+    sbuf_free(&rule);
+
     if (output) {
         if (ferror(out)) {
             diag_error(NULL, 0, "cannot write output file '%s'", output);
