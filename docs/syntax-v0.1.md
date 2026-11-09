@@ -433,13 +433,34 @@ dq 0x1234
   超出时报 `value out of range`。
 - 伪指令名大小写不敏感；标签与符号名大小写敏感。
 
-### 9.3 org 与 section
+### 9.3 org、section 与 cpu
 
 - `org expr`：设置起始地址（默认为 0）。它必须是程序的第一条汇编
-  语句（其前不允许标签、数据或 `section`），至多出现一次；表达式
-  只含常量（此时尚无任何符号定义）。
+  语句（其前不允许标签、数据、`section` 或其他产生输出的语句），
+  至多出现一次；表达式只含常量（此时尚无任何符号定义）。`cpu` 不
+  产生输出，可以出现在 `org` 之前。
 - `section name` / `section .name`：切换当前段，不存在则创建。
   默认段为 `.text`。段切换本身不产生字节。
+- `cpu name`：设置从该语句起后续指令允许使用的 CPU 能力，不产生
+  字节。默认（未出现 `cpu`）不做任何限制；后续 `cpu` 覆盖此前设置，
+  只影响其后的语句。名称大小写不敏感，比较时忽略 `-`、`_` 与 `.`
+  （因此 `sse4.1` 与 `sse41` 等价）。
+  - 指令集级别（累积，较高级别包含较低级别）：`sse`、`sse2`、
+    `sse3`、`ssse3`、`sse4.1`、`sse4.2`、`avx`、`avx2`、`avx512f`。
+  - x86-64 基线：`x86-64`、`x64`、`generic64`、`baseline`（包含
+    SSE2）。
+  - CPU 型号：`k8`、`k10`、`core2`、`penryn`、`nehalem`、`westmere`、
+    `sandybridge`、`ivybridge`、`haswell`、`broadwell`、`skylake`、
+    `kabylake`、`coffeelake`、`cometlake`、`alderlake`、`raptorlake`、
+    `skylake-avx512`、`cascadelake`、`icelake`、`tigerlake`、
+    `sapphirerapids`、`bulldozer`、`piledriver`、`steamroller`、
+    `excavator`、`zen`、`zen2`、`zen3`、`zen4`。
+  - `cpu all`：取消限制。
+  - 指令所需扩展不在当前能力集合内时报错，例如
+    `instruction 'roundss' requires SSE4.1, which is not enabled by cpu 'x86-64'`。
+  - 型号名与指令最低扩展要求的数据表由 `tools/gen_cpu_tables.py`
+    生成（`src/lang_cpu_tables.h`）；新增型号或调整指令扩展要求时
+    需同步更新生成器数据与本节的型号列表。
 - flat binary 输出：各段按首次出现的顺序拼接，段内按语句顺序，
   段间无对齐填充。
 
@@ -476,14 +497,24 @@ dq 0x1234
   `ah`/`ch`/`dh`/`bh` 与低字节寄存器 `spl`/`bpl`/`sil`/`dil`；
   SSE 寄存器 `xmm0`–`xmm15`；x87 栈寄存器 `st`（等价 `st(0)`）与
   `st(0)`–`st(7)`；名字大小写不敏感。
-- 浮点（SSE）：`movss`/`movsd`/`movaps`/`movups`、
-  `addss`/`addsd`、`subss`/`subsd`、`mulss`/`mulsd`、`divss`/`divsd`、
+- 浮点（SSE 标量）：`movss`/`movsd`、`addss`/`addsd`、
+  `subss`/`subsd`、`mulss`/`mulsd`、`divss`/`divsd`、
   `sqrtss`/`sqrtsd`、`minss`/`minsd`、`maxss`/`maxsd`、
-  `comiss`/`comisd`、`ucomiss`/`ucomisd`、`andps`/`andnps`/`orps`/
-  `xorps`、`roundss`/`roundsd`（第三操作数为 imm8 舍入模式）、
+  `comiss`/`comisd`、`ucomiss`/`ucomisd`、
+  `roundss`/`roundsd`（第三操作数为 imm8 舍入模式）、
   `cvtsi2ss`/`cvtsi2sd`、`cvttss2si`/`cvttsd2si`、
-  `cvtss2si`/`cvtsd2si`、`cvtss2sd`/`cvtsd2ss`。内存操作数的浮点/
-  整数宽度由助记符或显式宽度前缀决定。
+  `cvtss2si`/`cvtsd2si`、`cvtss2sd`/`cvtsd2ss`。
+- 浮点（SSE/SSE2 打包）：`movaps`/`movups`/`movapd`/`movupd`、
+  `addps`/`addpd`、`subps`/`subpd`、`mulps`/`mulpd`、
+  `divps`/`divpd`、`sqrtps`/`sqrtpd`、`minps`/`minpd`、
+  `maxps`/`maxpd`、`andps`/`andnps`/`orps`/`xorps`、
+  `andpd`/`andnpd`/`orpd`/`xorpd`、`unpcklps`/`unpckhps`/
+  `unpcklpd`/`unpckhpd`，以及带 imm8 的比较/洗牌形式
+  `cmpps`/`cmppd`/`cmpss`/`cmpsd`、`shufps`/`shufpd`，
+  `movmskps`/`movmskpd`（目标为 32 位通用寄存器），以及打包转换
+  `cvtps2pd`/`cvtpd2ps`/`cvtdq2ps`/`cvtps2dq`/`cvttps2dq`/
+  `cvtdq2pd`/`cvtpd2dq`/`cvttpd2dq`。内存操作数的浮点/整数宽度由
+  助记符或显式宽度前缀决定。
 - 浮点（x87）：`fld`/`fst`/`fstp`/`fild`/`fist`/`fistp`，
   `fadd`/`fsub`/`fsubr`/`fmul`/`fdiv`/`fdivr` 及其 `p` 变体，
   `fiadd`/`fisub`/`fisubr`/`fimul`/`fidiv`/`fidivr`，
@@ -496,6 +527,10 @@ dq 0x1234
   `finit`/`fninit`/`fclex`/`fnclex`/`fwait`/`fnop`/`fdecstp`/
   `fincstp`。x87 内存操作数必须书写宽度前缀（浮点
   `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`）。
+- SSE 标量/打包指令带有最低扩展要求（`movss`、`addps` 等为 SSE，
+  `movsd`、`addpd`、打包转换等为 SSE2，`roundss`/`roundsd` 为
+  SSE4.1）。`cpu` 伪指令设置当前允许的扩展，未启用的指令报错；
+  整数与 x87 指令不受该检查限制。
 - 操作数形态：
   - 立即数：任意汇编期表达式（按 8.3 求值）；
   - 寄存器；
@@ -524,8 +559,10 @@ dq 0x1234
 ### 9.7 本期限制
 
 - 字符串操作数、`$` 当前位置、`align` 等未纳入，见第 11 节。
-- 指令编码覆盖常用整数子集与常用 SSE 标量/x87 浮点指令；SSE 打包
-  浮点、AVX、字符串指令、`movsx` 等扩展暂不支持。
+- 指令编码覆盖常用整数子集、SSE/SSE2 标量与打包浮点指令及常用
+  x87 指令；SSE 打包整数（`movdqa` 等）、AVX、字符串指令、
+  `movsx` 等扩展暂不支持。`cpu` 只能检查已实现指令的扩展要求，
+  未实现的扩展指令仍报 `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 

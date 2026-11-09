@@ -2,6 +2,7 @@
 
 #include "compat.h"
 #include "diag.h"
+#include "lang_cpu_tables.h"
 #include "lang_eval.h"
 #include "lang_parser.h"
 #include "lang_symbol.h"
@@ -25,6 +26,9 @@ typedef struct {
     SBuf     bytes;    /* 第二趟写出的字节 */
 } Section;
 
+/* CPU 能力位、CPU 型号表与指令 -> 扩展映射由 lang_cpu_tables.h 提供，
+ * 该文件由 tools/gen_cpu_tables.py 生成。 */
+
 /* 直接分支记录：用于第一趟布局后的松弛判定。 */
 typedef struct {
     size_t    stmt;   /* 语句下标，对应 branch_near 数组 */
@@ -46,6 +50,10 @@ typedef struct {
     int         pass;       /* 1 或 2 */
     bool        seen_org;
     bool        seen_stmt;  /* 已处理过汇编语句（org 位置检查用） */
+
+    bool        cpu_restricted; /* 是否由 cpu 伪指令限制能力 */
+    unsigned    cpu_feat;       /* 当前允许的指令集扩展位 */
+    const char *cpu_name;       /* 当前 cpu 名（静态表项或 "all"） */
 
     int        *branch_near; /* 每条语句的分支是否固定 near（1） */
     size_t      cur_index;   /* 当前语句下标（编码分支时使用） */
@@ -1353,6 +1361,66 @@ static bool emit_mov_reg_imm(Asm *a, SBuf *b, int width, const Operand *reg,
 }
 
 /* ================================================================
+ * cpu 能力设置
+ * ================================================================ */
+
+/* 把该语句剩余记号拼接并转小写；点为语句位置后的全部记号，允许
+ * sse4.1、skylake-avx512 这类带标点的写法。 */
+static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
+                               size_t cap) {
+    size_t k = 0;
+
+    for (size_t i = body; i < s->n; i++) {
+        const char *t = s->v[i].text;
+        for (size_t j = 0; t[j]; j++) {
+            if (k + 1 >= cap) {
+                return false;
+            }
+            buf[k++] = cpu_fold(t[j]);
+        }
+    }
+    buf[k] = '\0';
+    return k > 0;
+}
+
+/* 检查指令所需扩展是否被当前 cpu 允许；未限制时一律通过。 */
+static bool cpu_allows(const Asm *a, unsigned feat, const char *mn, int line,
+                       int col) {
+    if (feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat) {
+        return true;
+    }
+    diag_error_at(a->file, line, col,
+                  "instruction '%s' requires %s, which is not enabled by cpu "
+                  "'%s'",
+                  mn, cpu_feat_name(feat), a->cpu_name);
+    return false;
+}
+
+static bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
+    char name[64];
+
+    if (!cpu_name_from_stmt(s, body, name, sizeof name)) {
+        diag_error_at(a->file, s->line, s->col, "cpu requires a name");
+        return false;
+    }
+    if (cpu_name_eq(name, "all")) {
+        a->cpu_restricted = false;
+        a->cpu_feat = 0;
+        a->cpu_name = "all";
+        return true;
+    }
+    const CpuDef *d = cpu_lookup(name);
+    if (!d) {
+        diag_error_at(a->file, s->line, s->col, "unknown cpu name '%s'", name);
+        return false;
+    }
+    a->cpu_restricted = true;
+    a->cpu_feat = d->feat;
+    a->cpu_name = d->name;
+    return true;
+}
+
+/* ================================================================
  * 指令编码
  * ================================================================ */
 
@@ -2010,18 +2078,63 @@ typedef struct {
 } SseBinDef;
 
 static const SseBinDef SSE_BIN[] = {
-    {"addss", 0xF3, 0x58, 4}, {"addsd", 0xF2, 0x58, 8},
-    {"subss", 0xF3, 0x5C, 4}, {"subsd", 0xF2, 0x5C, 8},
-    {"mulss", 0xF3, 0x59, 4}, {"mulsd", 0xF2, 0x59, 8},
-    {"divss", 0xF3, 0x5E, 4}, {"divsd", 0xF2, 0x5E, 8},
-    {"sqrtss", 0xF3, 0x51, 4}, {"sqrtsd", 0xF2, 0x51, 8},
-    {"minss", 0xF3, 0x5D, 4}, {"minsd", 0xF2, 0x5D, 8},
-    {"maxss", 0xF3, 0x5F, 4}, {"maxsd", 0xF2, 0x5F, 8},
-    {"comiss", 0x00, 0x2F, 4}, {"comisd", 0x66, 0x2F, 8},
-    {"ucomiss", 0x00, 0x2E, 4}, {"ucomisd", 0x66, 0x2E, 8},
-    {"andps", 0x00, 0x54, 0}, {"andnps", 0x00, 0x55, 0},
-    {"orps", 0x00, 0x56, 0},  {"xorps", 0x00, 0x57, 0},
-    {"cvtss2sd", 0xF3, 0x5A, 4}, {"cvtsd2ss", 0xF2, 0x5A, 8},
+    {"addss", 0xF3, 0x58, 4},
+    {"addsd", 0xF2, 0x58, 8},
+    {"subss", 0xF3, 0x5C, 4},
+    {"subsd", 0xF2, 0x5C, 8},
+    {"mulss", 0xF3, 0x59, 4},
+    {"mulsd", 0xF2, 0x59, 8},
+    {"divss", 0xF3, 0x5E, 4},
+    {"divsd", 0xF2, 0x5E, 8},
+    {"sqrtss", 0xF3, 0x51, 4},
+    {"sqrtsd", 0xF2, 0x51, 8},
+    {"minss", 0xF3, 0x5D, 4},
+    {"minsd", 0xF2, 0x5D, 8},
+    {"maxss", 0xF3, 0x5F, 4},
+    {"maxsd", 0xF2, 0x5F, 8},
+    {"comiss", 0x00, 0x2F, 4},
+    {"comisd", 0x66, 0x2F, 8},
+    {"ucomiss", 0x00, 0x2E, 4},
+    {"ucomisd", 0x66, 0x2E, 8},
+    {"andps", 0x00, 0x54, 16},
+    {"andnps", 0x00, 0x55, 16},
+    {"orps", 0x00, 0x56, 16},
+    {"xorps", 0x00, 0x57, 16},
+    {"andpd", 0x66, 0x54, 16},
+    {"andnpd", 0x66, 0x55, 16},
+    {"orpd", 0x66, 0x56, 16},
+    {"xorpd", 0x66, 0x57, 16},
+    {"cvtss2sd", 0xF3, 0x5A, 4},
+    {"cvtsd2ss", 0xF2, 0x5A, 8},
+    /* 打包单精度 */
+    {"addps", 0x00, 0x58, 16},
+    {"subps", 0x00, 0x5C, 16},
+    {"mulps", 0x00, 0x59, 16},
+    {"divps", 0x00, 0x5E, 16},
+    {"sqrtps", 0x00, 0x51, 16},
+    {"minps", 0x00, 0x5D, 16},
+    {"maxps", 0x00, 0x5F, 16},
+    {"unpcklps", 0x00, 0x14, 16},
+    {"unpckhps", 0x00, 0x15, 16},
+    /* 打包双精度 */
+    {"addpd", 0x66, 0x58, 16},
+    {"subpd", 0x66, 0x5C, 16},
+    {"mulpd", 0x66, 0x59, 16},
+    {"divpd", 0x66, 0x5E, 16},
+    {"sqrtpd", 0x66, 0x51, 16},
+    {"minpd", 0x66, 0x5D, 16},
+    {"maxpd", 0x66, 0x5F, 16},
+    {"unpcklpd", 0x66, 0x14, 16},
+    {"unpckhpd", 0x66, 0x15, 16},
+    /* 打包整数/浮点转换 */
+    {"cvtps2pd", 0x00, 0x5A, 8},
+    {"cvtpd2ps", 0x66, 0x5A, 16},
+    {"cvtdq2ps", 0x00, 0x5B, 16},
+    {"cvtps2dq", 0x66, 0x5B, 16},
+    {"cvttps2dq", 0xF3, 0x5B, 16},
+    {"cvtdq2pd", 0xF3, 0xE6, 8},
+    {"cvtpd2dq", 0xF2, 0xE6, 16},
+    {"cvttpd2dq", 0x66, 0xE6, 16},
 };
 
 static const SseBinDef *sse_bin_lookup(const char *mn) {
@@ -2062,6 +2175,8 @@ static const SseMovDef SSE_MOV[] = {
     {"movsd", 0xF2, 0x10, 0x11, 8},
     {"movaps", 0x00, 0x28, 0x29, 16},
     {"movups", 0x00, 0x10, 0x11, 16},
+    {"movapd", 0x66, 0x28, 0x29, 16},
+    {"movupd", 0x66, 0x10, 0x11, 16},
 };
 
 static const SseMovDef *sse_mov_lookup(const char *mn) {
@@ -2109,10 +2224,10 @@ static bool enc_sse_mov(Asm *a, OperandList *ol, const SseMovDef *d, SBuf *b,
                           true, d->mn, line, col);
 }
 
-/* roundss/roundsd xmm, xmm/m, imm8 */
-static bool enc_sse_round(Asm *a, OperandList *ol, const char *mn,
-                          unsigned opc, int mem_w, SBuf *b, int line,
-                          int col) {
+/* SSE 带 imm8 的三操作数形式：xmm, xmm/m, imm8。 */
+static bool enc_sse_imm(Asm *a, OperandList *ol, const char *mn, unsigned pfx,
+                        const unsigned char *opc, int nopc, int mem_w, SBuf *b,
+                        int line, int col) {
     if (!expect_nops(a, mn, ol->n, 3, line, col)) {
         return false;
     }
@@ -2125,21 +2240,84 @@ static bool enc_sse_round(Asm *a, OperandList *ol, const char *mn,
     }
     if (imm->kind != OP_IMM) {
         diag_error_at(a->file, imm->line, imm->col,
-                      "'%s' requires an immediate rounding mode", mn);
+                      "'%s' requires an 8-bit immediate", mn);
         return false;
     }
     int64_t v;
     if (!eval_maybe_symbol(a, imm->imm, &v) ||
-        !check_value(a, v, 8, false, line, col, "rounding mode")) {
+        !check_value(a, v, 8, false, line, col, "immediate")) {
         return false;
     }
-    unsigned char opc3[3] = {0x0F, 0x3A, (unsigned char)opc};
-    if (!emit_sse_modrm(a, b, 0x66, false, opc3, 3, dst->reg->code, src, true,
+    if (!emit_sse_modrm(a, b, pfx, false, opc, nopc, dst->reg->code, src, true,
                         mn, line, col)) {
         return false;
     }
     put8(b, (unsigned)v);
     return true;
+}
+
+typedef struct {
+    const char *mn;
+    unsigned    pfx;
+    unsigned    opc;
+    int         mem_w;
+} SseImmDef;
+
+static const SseImmDef SSE_IMM[] = {
+    {"cmpps", 0x00, 0xC2, 16},
+    {"cmppd", 0x66, 0xC2, 16},
+    {"cmpss", 0xF3, 0xC2, 4},
+    {"cmpsd", 0xF2, 0xC2, 8},
+    {"shufps", 0x00, 0xC6, 16},
+    {"shufpd", 0x66, 0xC6, 16},
+};
+
+static const SseImmDef *sse_imm_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof SSE_IMM / sizeof SSE_IMM[0]; i++) {
+        if (strcasecmp(SSE_IMM[i].mn, mn) == 0) {
+            return &SSE_IMM[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_sse_imm_def(Asm *a, OperandList *ol, const SseImmDef *d,
+                            SBuf *b, int line, int col) {
+    unsigned char opc[2] = {0x0F, (unsigned char)d->opc};
+    return enc_sse_imm(a, ol, d->mn, d->pfx, opc, 2, d->mem_w, b, line, col);
+}
+
+/* roundss/roundsd xmm, xmm/m, imm8 */
+static bool enc_sse_round(Asm *a, OperandList *ol, const char *mn,
+                          unsigned opc, int mem_w, SBuf *b, int line,
+                          int col) {
+    unsigned char opc3[3] = {0x0F, 0x3A, (unsigned char)opc};
+    return enc_sse_imm(a, ol, mn, 0x66, opc3, 3, mem_w, b, line, col);
+}
+
+/* movmskps/movmskpd r32, xmm */
+static bool enc_sse_movmsk(Asm *a, OperandList *ol, const char *mn,
+                           unsigned pfx, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg) ||
+        dst->reg->width != 4) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "destination of '%s' must be a 32-bit general register",
+                      mn);
+        return false;
+    }
+    if (src->kind != OP_REG || src->reg->width != 16) {
+        diag_error_at(a->file, src->line, src->col,
+                      "source of '%s' must be an xmm register", mn);
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, 0x50};
+    return emit_sse_modrm(a, b, pfx, false, opc, 2, dst->reg->code, src, true,
+                          mn, line, col);
 }
 
 /* cvtsi2ss/cvtsi2sd xmm, r/m32|64 */
@@ -2782,6 +2960,10 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                           OperandList *ol, SBuf *b) {
     int line = mline, col = mcol;
 
+    /* CPU 能力检查统一在此完成；所需扩展由生成的指令表提供。 */
+    if (!cpu_allows(a, cpu_insn_feat(mn), mn, line, col)) {
+        return false;
+    }
     if (strcasecmp(mn, "mov") == 0) {
         return enc_mov(a, ol, mn, b, line, col);
     }
@@ -2845,6 +3027,16 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     const SseMovDef *smv = sse_mov_lookup(mn);
     if (smv) {
         return enc_sse_mov(a, ol, smv, b, line, col);
+    }
+    const SseImmDef *sie = sse_imm_lookup(mn);
+    if (sie) {
+        return enc_sse_imm_def(a, ol, sie, b, line, col);
+    }
+    if (strcasecmp(mn, "movmskps") == 0) {
+        return enc_sse_movmsk(a, ol, mn, 0x00, b, line, col);
+    }
+    if (strcasecmp(mn, "movmskpd") == 0) {
+        return enc_sse_movmsk(a, ol, mn, 0x66, b, line, col);
     }
     if (strcasecmp(mn, "roundss") == 0) {
         return enc_sse_round(a, ol, mn, 0x0A, 4, b, line, col);
@@ -3212,6 +3404,9 @@ static void asm_init(Asm *a, const char *file, int *branch_near) {
     a->pass = 1;
     a->seen_org = false;
     a->seen_stmt = false;
+    a->cpu_restricted = false;
+    a->cpu_feat = 0;
+    a->cpu_name = "all";
     a->branch_near = branch_near;
     a->cur_index = 0;
     a->collect_branches = false;
@@ -3286,6 +3481,13 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
         bool ok2 = asm_section(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
+    }
+    if (strcasecmp(head->text, "cpu") == 0) {
+        /* cpu 不产生输出；带标签前缀时仍按普通语句参与 org 位置检查。 */
+        if (body > 0) {
+            a->seen_stmt = true;
+        }
+        return asm_cpu(a, s, body + 1);
     }
 
     int sec = sec_current(a);
@@ -3399,6 +3601,10 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.cur = -1;
         free(a.last_label);
         a.last_label = NULL;
+        /* cpu 设置只在单趟内按语句顺序生效，第二趟必须从头开始。 */
+        a.cpu_restricted = false;
+        a.cpu_feat = 0;
+        a.cpu_name = "all";
         a.pass = 2;
         ok = asm_pass(&a, ir);
     }

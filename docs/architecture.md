@@ -78,13 +78,21 @@
   消费语句 IR：第一趟收集标签并累计语句大小（直接分支在 `auto` 模式
   下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并小端写出
   字节；各段按首次出现顺序拼接为 flat binary。支持 `db`/`dw`/`dd`/
-  `dq`、`float`/`double`（IEEE-754 位模式）、`org`、`section`、标签
-  定义，以及 x86-64 常用整数子集指令
+  `dq`、`float`/`double`（IEEE-754 位模式）、`org`、`section`、`cpu`
+  能力设置、标签定义，以及 x86-64 常用整数子集指令
   （`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/
-  `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用 SSE
-  标量/x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、立即数、
-  `[base+index*scale+disp]` 与 `[rel expr]` 操作数。
+  `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用
+  SSE/SSE2 标量打包浮点及 x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、
+  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。SSE
+  指令按 `cpu` 设置的型号或指令集能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
+- `lang_cpu_tables.h`：CPU 能力数据（能力位、累积级别、CPU 型号与
+  指令集名、指令 → 所需最低扩展），由 `tools/gen_cpu_tables.py`
+  生成并纳入源码树。`lang_asm` 只保留 `cpu` 伪指令的解析、校验与
+  诊断逻辑，指令的扩展要求统一在 `dispatch_insn` 入口按生成表检查。
+  新增或调整 CPU 型号、指令扩展要求时只需修改生成器数据并运行
+  `python tools/gen_cpu_tables.py`（或构建目标 `gen-cpu-tables`），
+  编译器 C 源码无需改动。
 - `lang_eval`：int64 表达式求值原语（数字字面量解析、一元/二元
   运算），由 `lang_exec` 与 `lang_asm` 共享，保证编译期与汇编期
   表达式语义一致。
@@ -129,8 +137,8 @@
 preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；
 lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm,
 outfile, diag}；
-lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, diag,
-strutil}；
+lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables,
+diag, strutil}；
 lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval,
 lexer（记号/表达式工具）, diag, strutil}。
 

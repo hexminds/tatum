@@ -252,6 +252,72 @@ static void run_tests(void) {
     asm_fail("section\n");
     asm_fail("section .text extra\n");
 
+    /* ---------------- cpu ---------------- */
+
+    /* cpu 不产生输出，可位于 org 之前 */
+    {
+        const unsigned char w[] = {0x00, 0x01};
+        asm_ok("cpu haswell\norg 0x100\nx: dw x\n", w, sizeof w);
+    }
+    /* 型号隐含指令集：haswell（AVX2）包含 SSE4.1 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0A, 0xC1, 0x03};
+        asm_ok("cpu haswell\nroundss xmm0, xmm1, 3\n", w, sizeof w);
+    }
+    /* 指令集名可带点，大小写不敏感 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0B, 0xC1, 0x00};
+        asm_ok("cpu SSE4.1\nroundsd xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    /* 带标点的型号名 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0A, 0xC1, 0x01};
+        asm_ok("cpu skylake-avx512\nroundss xmm0, xmm1, 1\n", w, sizeof w);
+    }
+    /* 从该指令起向后生效：之前的指令不受限制 */
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x58, 0xC1, 0xF3,
+                                   0x0F, 0x58, 0xC1};
+        asm_ok("addsd xmm0, xmm1\ncpu sse\naddss xmm0, xmm1\n", w,
+               sizeof w);
+    }
+    /* cpu all 恢复不受限 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0A, 0xC1, 0x00};
+        asm_ok("cpu x86-64\ncpu all\nroundss xmm0, xmm1, 0\n", w,
+               sizeof w);
+    }
+    /* 后续 cpu 覆盖此前设置 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0B, 0xC1, 0x00};
+        asm_ok("cpu sse2\ncpu sse4.1\nroundsd xmm0, xmm1, 0\n", w,
+               sizeof w);
+    }
+    /* 能力检查对助记符大小写不敏感 */
+    {
+        const unsigned char w[] = {0x0F, 0x58, 0xC1};
+        asm_ok("cpu sse2\nADDPS xmm0, xmm1\n", w, sizeof w);
+    }
+    /* 指令表覆盖掩码提取指令 */
+    {
+        const unsigned char w[] = {0x0F, 0x50, 0xC0};
+        asm_ok("cpu sse\nmovmskps eax, xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x50, 0xC0};
+        asm_ok("cpu sse2\nmovmskpd eax, xmm0\n", w, sizeof w);
+    }
+    asm_fail("cpu\n");                                 /* 缺少名字 */
+    asm_fail("cpu bogus\n");                           /* 未知名字 */
+    asm_fail("cpu x86-64\nroundss xmm0, xmm1, 0\n");   /* 基线无 SSE4.1 */
+    asm_fail("cpu sse2\nroundsd xmm0, xmm1, 0\n");
+    asm_fail("cpu sse\nmovsd xmm0, xmm1\n");           /* movsd 需要 SSE2 */
+    asm_fail("cpu core2\nroundss xmm0, xmm1, 0\n");    /* core2 只有 SSSE3 */
+    asm_fail("cpu sse4.1\nroundss xmm0, xmm1, 0\n"
+             "cpu sse2\nroundsd xmm0, xmm1, 0\n");     /* 再次限制 */
+    asm_fail("cpu x86-64\nROUNDSS xmm0, xmm1, 0\n");   /* 大写助记符 */
+    asm_fail("cpu sse\nmovmskpd eax, xmm0\n");         /* movmskpd 需要 SSE2 */
+
     /* ---------------- 指令编码 ---------------- */
 
     {
@@ -673,6 +739,156 @@ static void run_tests(void) {
         const unsigned char w[] = {0xF2, 0x0F, 0x5A, 0xC1};
         asm_ok("cvtsd2ss xmm0, xmm1\n", w, sizeof w);
     }
+
+    /* ---------------- SSE2 打包浮点指令 ---------------- */
+
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x28, 0xC1};
+        asm_ok("movapd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x10, 0x00};
+        asm_ok("movupd xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x29, 0x08};
+        asm_ok("movapd [rax], xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x58, 0xD3};
+        asm_ok("addpd xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x58, 0xD3};
+        asm_ok("addps xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x5C, 0x00};
+        asm_ok("subpd xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x59, 0xC1};
+        asm_ok("mulps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x5E, 0xC1};
+        asm_ok("divpd xmm8, xmm9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x51, 0xC1};
+        asm_ok("sqrtpd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x51, 0xC1};
+        asm_ok("sqrtps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x5D, 0xC1};
+        asm_ok("minpd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x5F, 0xC1};
+        asm_ok("maxps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x54, 0xC1};
+        asm_ok("andpd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x57, 0xC0};
+        asm_ok("xorpd xmm0, xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x14, 0xC1};
+        asm_ok("unpcklpd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x15, 0xC1};
+        asm_ok("unpckhps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xC2, 0xC1, 0x02};
+        asm_ok("cmppd xmm0, xmm1, 2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC2, 0xC1, 0x01};
+        asm_ok("cmpps xmm0, xmm1, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xC2, 0xC1, 0x00};
+        asm_ok("cmpss xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0xC2, 0xC1, 0x03};
+        asm_ok("cmpsd xmm0, xmm1, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC6, 0xC1, 0x1B};
+        asm_ok("shufps xmm0, xmm1, 0x1B\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xC6, 0xD3, 0x01};
+        asm_ok("shufpd xmm2, xmm3, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x5A, 0xC1};
+        asm_ok("cvtps2pd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x5A, 0x00};
+        asm_ok("cvtps2pd xmm0, qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x5A, 0xC1};
+        asm_ok("cvtpd2ps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x5B, 0xC1};
+        asm_ok("cvtdq2ps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x5B, 0xC1};
+        asm_ok("cvtps2dq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x5B, 0xC1};
+        asm_ok("cvttps2dq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xE6, 0xC1};
+        asm_ok("cvtdq2pd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0xE6, 0xC1};
+        asm_ok("cvtpd2dq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xE6, 0xC1};
+        asm_ok("cvttpd2dq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x50, 0xC0};
+        asm_ok("movmskps eax, xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x44, 0x0F, 0x50, 0xC1};
+        asm_ok("movmskpd r8d, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x41, 0x0F, 0x50, 0xC1};
+        asm_ok("movmskpd eax, xmm9\n", w, sizeof w);
+    }
+
+    /* 打包浮点错误路径 */
+    asm_fail("movapd xmm0, qword [rax]\n");
+    asm_fail("movupd xmm0, eax\n");
+    asm_fail("addps xmm0, eax\n");
+    asm_fail("cmppd xmm0, xmm1\n");
+    asm_fail("shufpd xmm0, xmm1, 256\n");
+    asm_fail("movmskps rax, xmm0\n");
+    asm_fail("movmskpd eax, [rax]\n");
+    asm_fail("cvtps2pd xmm0, dword [rax]\n");
+    asm_fail("cmpsd xmm0, xmm1, 4, 5\n");
 
     /* ---------------- x87 指令 ---------------- */
 

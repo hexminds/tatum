@@ -801,9 +801,10 @@ tatum [options] <input>
   取值非法按用法错误拒绝（退出码 2）。
 - `--frontend` 只接受 `preproc` 或 `lang`（默认 `preproc`），取值非法
   按用法错误拒绝（退出码 2）。`lang` 前端默认把程序汇编为
-  flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`、标签与
-  符号解析、x86-64 常用整数子集与常用 SSE 标量/x87 浮点指令编码，
-  见 `docs/syntax-v0.1.md` 第 9 节），
+  flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`、
+  `org`/`section`/`cpu` 伪指令、标签与符号解析、x86-64 常用整数子集与
+  常用 SSE/SSE2 标量打包浮点及 x87 浮点指令编码，见
+  `docs/syntax-v0.1.md` 第 9 节），
   与 `-M/--dependencies` 互斥；
   给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
   记号之间单空格），不生成二进制；`--emit-asm` 用于其他前端按

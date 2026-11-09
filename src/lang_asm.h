@@ -7,10 +7,10 @@
  * auto 模式下迭代松弛），第二趟求值操作数表达式并写出字节。输出为
  * flat binary：各段按首次出现顺序拼接，段内按语句顺序，段间无填充。
  *
- * 支持 db/dw/dd/dq、org、section、标签定义，以及 x86-64 常用整数
- * 子集指令（mov/add/sub/and/or/xor/cmp/test/inc/dec/neg/not/lea/
- * push/pop/jmp/jcc/call/ret/nop/int/syscall 等）。诊断经当前绑定的
- * Diag 上下文上报。 */
+ * 支持 db/dw/dd/dq、float/double、org、section、cpu 能力设置、
+ * 标签定义，以及 x86-64 常用整数子集指令（mov/add/sub/and/or/xor/
+ * cmp/test/inc/dec/neg/not/lea/push/pop/jmp/jcc/call/ret/nop/int/
+ * syscall 等）。诊断经当前绑定的 Diag 上下文上报。 */
 
 #include "lang_ir.h"
 #include "strutil.h"
