@@ -18,7 +18,8 @@
 typedef struct LangExpr LangExpr;
 
 typedef enum {
-    LANG_EXPR_NUMBER, /* 数字字面量（原文） */
+    LANG_EXPR_NUMBER, /* 整数字面量（原文） */
+    LANG_EXPR_FLOAT,  /* 浮点字面量（原文；仅数据伪指令接受） */
     LANG_EXPR_STRING, /* 字符串字面量（含引号原文） */
     LANG_EXPR_IDENT,  /* 标识符 */
     LANG_EXPR_CALL,   /* NAME(args)；零参调用写作 NAME() */
@@ -31,7 +32,7 @@ struct LangExpr {
     int          line;
     int          col;
     union {
-        char *text; /* NUMBER / STRING / IDENT */
+        char *text; /* NUMBER / FLOAT / STRING / IDENT */
         struct {
             char      *name;
             LangExpr **args;

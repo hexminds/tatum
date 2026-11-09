@@ -173,6 +173,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
     const char *p = lx->p;
+    bool        is_float = false;
 
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         p += 2;
@@ -205,16 +206,37 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
         while (is_digit((unsigned char)*p)) {
             p++;
         }
+        if (*p == '.' && is_digit((unsigned char)p[1])) {
+            is_float = true;
+            p++;
+            while (is_digit((unsigned char)*p)) {
+                p++;
+            }
+        }
+        if (*p == 'e' || *p == 'E') {
+            const char *q = p + 1;
+            if (*q == '+' || *q == '-') {
+                q++;
+            }
+            if (is_digit((unsigned char)*q)) {
+                is_float = true;
+                p = q;
+                while (is_digit((unsigned char)*p)) {
+                    p++;
+                }
+            }
+        }
     }
 
-    /* 数字后紧跟标识符字符：非法后缀（如 12ab、0x1G、1_000） */
+    /* 数字后紧跟标识符字符：非法后缀（如 12ab、0x1G、1_000、1.5e） */
     if (is_id_char((unsigned char)*p)) {
         diag_error_at(lx->file, line, col, "invalid numeric literal");
         return false;
     }
 
     lx->p = p;
-    push_tok(out, LANG_TOK_NUMBER, s, (size_t)(p - s), line, col);
+    push_tok(out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
+             (size_t)(p - s), line, col);
     return true;
 }
 

@@ -6,6 +6,8 @@
 #include "lang_parser.h"
 #include "lang_symbol.h"
 
+#include <errno.h>
+#include <float.h>
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -198,6 +200,12 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
             return false;
         }
         return true;
+
+    case LANG_EXPR_FLOAT:
+        diag_error_at(a->file, e->line, e->col,
+                      "floating-point literal is only allowed in float/double "
+                      "initializers");
+        return false;
 
     case LANG_EXPR_STRING:
         diag_error_at(a->file, e->line, e->col,
@@ -495,6 +503,25 @@ static const RegDef REGS[] = {
     {"r14b", 14, 1, false, false}, {"r15b", 15, 1, false, false},
     {"ah", 4, 1, true, false},   {"ch", 5, 1, true, false},
     {"dh", 6, 1, true, false},   {"bh", 7, 1, true, false},
+
+    /* SSE 寄存器：width = 16，仅用于浮点/SIMD 指令，不能出现在地址中 */
+    {"xmm0", 0, 16, false, false},  {"xmm1", 1, 16, false, false},
+    {"xmm2", 2, 16, false, false},  {"xmm3", 3, 16, false, false},
+    {"xmm4", 4, 16, false, false},  {"xmm5", 5, 16, false, false},
+    {"xmm6", 6, 16, false, false},  {"xmm7", 7, 16, false, false},
+    {"xmm8", 8, 16, false, false},  {"xmm9", 9, 16, false, false},
+    {"xmm10", 10, 16, false, false}, {"xmm11", 11, 16, false, false},
+    {"xmm12", 12, 16, false, false}, {"xmm13", 13, 16, false, false},
+    {"xmm14", 14, 16, false, false}, {"xmm15", 15, 16, false, false},
+};
+
+/* x87 栈寄存器 st / st(i)。width 0 表示非通用宽度，仅由 x87 编码
+ * 逻辑解释。不经 reg_lookup 查找，避免被当作地址寄存器或普通操作数。 */
+static const RegDef ST_REGS[8] = {
+    {"st(0)", 0, 0, false, false}, {"st(1)", 1, 0, false, false},
+    {"st(2)", 2, 0, false, false}, {"st(3)", 3, 0, false, false},
+    {"st(4)", 4, 0, false, false}, {"st(5)", 5, 0, false, false},
+    {"st(6)", 6, 0, false, false}, {"st(7)", 7, 0, false, false},
 };
 
 static const RegDef *reg_lookup(const char *name) {
@@ -506,16 +533,22 @@ static const RegDef *reg_lookup(const char *name) {
     return NULL;
 }
 
+/* 通用寄存器：宽度 1/2/4/8。xmm（16）与 st（0）不是地址寄存器。 */
+static bool reg_is_gpr(const RegDef *r) {
+    return r && r->width >= 1 && r->width <= 8;
+}
+
 /* ================================================================
  * 操作数模型与解析
  * ================================================================ */
 
-typedef enum { OP_REG, OP_MEM, OP_IMM } OpKind;
+typedef enum { OP_REG, OP_MEM, OP_IMM, OP_ST } OpKind;
 
 typedef struct {
     OpKind        kind;
     int           width;   /* 显式宽度前缀（字节），0 表示未给 */
     const RegDef *reg;     /* OP_REG */
+    int           st;      /* OP_ST：x87 栈寄存器下标 0..7 */
     bool          rip_rel; /* [rel ...] */
     const RegDef *base;
     const RegDef *index;
@@ -557,13 +590,16 @@ static int width_prefix(const char *s) {
     if (strcasecmp(s, "qword") == 0) {
         return 8;
     }
+    if (strcasecmp(s, "tword") == 0) {
+        return 10;
+    }
     return 0;
 }
 
 static bool slice_single_reg(const LangTok *v, size_t n, const RegDef **out) {
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
         const RegDef *r = reg_lookup(v[0].text);
-        if (r) {
+        if (reg_is_gpr(r)) {
             if (out) {
                 *out = r;
             }
@@ -575,7 +611,7 @@ static bool slice_single_reg(const LangTok *v, size_t n, const RegDef **out) {
 
 static bool slice_has_reg(const LangTok *v, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        if (v[i].kind == LANG_TOK_IDENT && reg_lookup(v[i].text)) {
+        if (v[i].kind == LANG_TOK_IDENT && reg_is_gpr(reg_lookup(v[i].text))) {
             return true;
         }
     }
@@ -885,6 +921,29 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                       "size prefix requires a memory operand");
         return false;
     }
+    /* x87 栈寄存器：st 等价于 st(0)，st(i) 的 i 为 0..7。 */
+    if (v[i].kind == LANG_TOK_IDENT && strcasecmp(v[i].text, "st") == 0) {
+        int idx = 0;
+        if (i + 1 < n) {
+            int64_t iv;
+            if (i + 4 != n || !is_punct(&v[i + 1], "(") ||
+                v[i + 2].kind != LANG_TOK_NUMBER || !is_punct(&v[i + 3], ")")) {
+                diag_error_at(a->file, v[i].line, v[i].col,
+                              "invalid x87 register; expected st or st(0) to "
+                              "st(7)");
+                return false;
+            }
+            if (!lang_parse_int(v[i + 2].text, &iv) || iv < 0 || iv > 7) {
+                diag_error_at(a->file, v[i + 2].line, v[i + 2].col,
+                              "x87 stack register index must be 0..7");
+                return false;
+            }
+            idx = (int)iv;
+        }
+        op->kind = OP_ST;
+        op->st = idx;
+        return true;
+    }
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
         const RegDef *r = reg_lookup(v[0].text);
         if (r) {
@@ -1026,6 +1085,13 @@ static bool operand_width(Asm *a, const Operand *ops, int n, int *width,
     int w = 0;
     for (int i = 0; i < n; i++) {
         if (ops[i].kind == OP_REG) {
+            if (!reg_is_gpr(ops[i].reg)) {
+                diag_error_at(a->file, line, col,
+                              "instruction '%s' requires general-purpose "
+                              "registers",
+                              mn);
+                return false;
+            }
             if (w && w != ops[i].reg->width) {
                 diag_error_at(a->file, line, col,
                               "operand size mismatch in '%s'", mn);
@@ -1298,6 +1364,11 @@ static bool enc_mov(Asm *a, OperandList *ol, const char *mn, SBuf *b,
     Operand *x = &ol->ops[0];
     Operand *y = &ol->ops[1];
 
+    if (x->kind == OP_REG && !reg_is_gpr(x->reg)) {
+        diag_error_at(a->file, x->line, x->col,
+                      "'mov' requires general-purpose registers");
+        return false;
+    }
     if (x->kind == OP_IMM) {
         diag_error_at(a->file, x->line, x->col,
                       "destination of 'mov' cannot be an immediate");
@@ -1382,6 +1453,11 @@ static bool enc_lea(Asm *a, OperandList *ol, const char *mn, SBuf *b, int line,
     if (x->kind != OP_REG || y->kind != OP_MEM) {
         diag_error_at(a->file, line, col,
                       "'lea' requires a register and a memory operand");
+        return false;
+    }
+    if (!reg_is_gpr(x->reg)) {
+        diag_error_at(a->file, x->line, x->col,
+                      "'lea' requires a general-purpose register");
         return false;
     }
     int width = x->reg->width;
@@ -1848,6 +1924,860 @@ static bool enc_syscall(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
     return true;
 }
 
+/* ================================================================
+ * 浮点指令编码：SSE 标量 / 打包逻辑
+ * ================================================================ */
+
+/* 内存操作数的显式宽度检查；expect 为 0 表示不检查。 */
+static bool check_mem_width(Asm *a, const Operand *op, int expect,
+                            const char *mn, int line, int col) {
+    if (op->kind != OP_MEM || op->width == 0 || expect == 0) {
+        return true;
+    }
+    if (op->width != expect) {
+        diag_error_at(a->file, line, col, "operand size mismatch in '%s'", mn);
+        return false;
+    }
+    return true;
+}
+
+static bool need_xmm_reg(Asm *a, const Operand *op, const char *mn, int line,
+                         int col, const char *what) {
+    if (op->kind != OP_REG || op->reg->width != 16) {
+        diag_error_at(a->file, line, col, "%s of '%s' must be an xmm register",
+                      what, mn);
+        return false;
+    }
+    return true;
+}
+
+/* xmm/m 形式的 SSE 编码：强制前缀 + REX + 1..3 字节操作码 + ModRM。 */
+static bool emit_sse_modrm(Asm *a, SBuf *b, unsigned pfx, bool rexw,
+                           const unsigned char *opc, int nopc, int reg_field,
+                           const Operand *rm, bool rm_xmm, const char *mn,
+                           int line, int col) {
+    if (rm->kind == OP_REG) {
+        if (rm_xmm && rm->reg->width != 16) {
+            diag_error_at(a->file, rm->line, rm->col,
+                          "'%s' requires an xmm register or memory operand",
+                          mn);
+            return false;
+        }
+        if (!rm_xmm && !reg_is_gpr(rm->reg)) {
+            diag_error_at(a->file, rm->line, rm->col,
+                          "'%s' requires a general-purpose register or memory "
+                          "operand",
+                          mn);
+            return false;
+        }
+    } else if (rm->kind != OP_MEM) {
+        diag_error_at(a->file, rm->line, rm->col,
+                      "'%s' requires a register or memory operand", mn);
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (rm->kind == OP_MEM && !rm->rip_rel) {
+        if (!mem_analyze(a, rm, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, rexw, reg_field, rm, use_me ? &me : NULL, rm, 1, line,
+                   col, &rex, &need)) {
+        return false;
+    }
+    if (pfx) {
+        put8(b, pfx);
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    for (int i = 0; i < nopc; i++) {
+        put8(b, opc[i]);
+    }
+    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL);
+}
+
+typedef struct {
+    const char *mn;
+    unsigned    pfx;  /* 0、0x66、0xF2 或 0xF3 */
+    unsigned    opc;  /* 0F 后的操作码 */
+    int         mem_w; /* 期望内存宽度，0 表示不检查 */
+} SseBinDef;
+
+static const SseBinDef SSE_BIN[] = {
+    {"addss", 0xF3, 0x58, 4}, {"addsd", 0xF2, 0x58, 8},
+    {"subss", 0xF3, 0x5C, 4}, {"subsd", 0xF2, 0x5C, 8},
+    {"mulss", 0xF3, 0x59, 4}, {"mulsd", 0xF2, 0x59, 8},
+    {"divss", 0xF3, 0x5E, 4}, {"divsd", 0xF2, 0x5E, 8},
+    {"sqrtss", 0xF3, 0x51, 4}, {"sqrtsd", 0xF2, 0x51, 8},
+    {"minss", 0xF3, 0x5D, 4}, {"minsd", 0xF2, 0x5D, 8},
+    {"maxss", 0xF3, 0x5F, 4}, {"maxsd", 0xF2, 0x5F, 8},
+    {"comiss", 0x00, 0x2F, 4}, {"comisd", 0x66, 0x2F, 8},
+    {"ucomiss", 0x00, 0x2E, 4}, {"ucomisd", 0x66, 0x2E, 8},
+    {"andps", 0x00, 0x54, 0}, {"andnps", 0x00, 0x55, 0},
+    {"orps", 0x00, 0x56, 0},  {"xorps", 0x00, 0x57, 0},
+    {"cvtss2sd", 0xF3, 0x5A, 4}, {"cvtsd2ss", 0xF2, 0x5A, 8},
+};
+
+static const SseBinDef *sse_bin_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof SSE_BIN / sizeof SSE_BIN[0]; i++) {
+        if (strcasecmp(SSE_BIN[i].mn, mn) == 0) {
+            return &SSE_BIN[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_sse_bin(Asm *a, OperandList *ol, const SseBinDef *d, SBuf *b,
+                        int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (!need_xmm_reg(a, dst, d->mn, line, col, "destination") ||
+        !check_mem_width(a, src, d->mem_w, d->mn, line, col)) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, (unsigned char)d->opc};
+    return emit_sse_modrm(a, b, d->pfx, false, opc, 2, dst->reg->code, src,
+                          true, d->mn, line, col);
+}
+
+typedef struct {
+    const char *mn;
+    unsigned    pfx;
+    unsigned    load;  /* xmm, xmm/m */
+    unsigned    store; /* xmm/m, xmm */
+    int         mem_w;
+} SseMovDef;
+
+static const SseMovDef SSE_MOV[] = {
+    {"movss", 0xF3, 0x10, 0x11, 4},
+    {"movsd", 0xF2, 0x10, 0x11, 8},
+    {"movaps", 0x00, 0x28, 0x29, 16},
+    {"movups", 0x00, 0x10, 0x11, 16},
+};
+
+static const SseMovDef *sse_mov_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof SSE_MOV / sizeof SSE_MOV[0]; i++) {
+        if (strcasecmp(SSE_MOV[i].mn, mn) == 0) {
+            return &SSE_MOV[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_sse_mov(Asm *a, OperandList *ol, const SseMovDef *d, SBuf *b,
+                        int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+
+    if (dst->kind == OP_MEM && src->kind == OP_MEM) {
+        diag_error_at(a->file, line, col,
+                      "'%s' does not support memory-to-memory operands",
+                      d->mn);
+        return false;
+    }
+    if (dst->kind == OP_MEM) {
+        unsigned char opc[2];
+        if (!need_xmm_reg(a, src, d->mn, line, col, "source") ||
+            !check_mem_width(a, dst, d->mem_w, d->mn, line, col)) {
+            return false;
+        }
+        opc[0] = 0x0F;
+        opc[1] = (unsigned char)d->store;
+        return emit_sse_modrm(a, b, d->pfx, false, opc, 2, src->reg->code, dst,
+                              true, d->mn, line, col);
+    }
+    unsigned char opc[2];
+    if (!need_xmm_reg(a, dst, d->mn, line, col, "destination") ||
+        !check_mem_width(a, src, d->mem_w, d->mn, line, col)) {
+        return false;
+    }
+    opc[0] = 0x0F;
+    opc[1] = (unsigned char)d->load;
+    return emit_sse_modrm(a, b, d->pfx, false, opc, 2, dst->reg->code, src,
+                          true, d->mn, line, col);
+}
+
+/* roundss/roundsd xmm, xmm/m, imm8 */
+static bool enc_sse_round(Asm *a, OperandList *ol, const char *mn,
+                          unsigned opc, int mem_w, SBuf *b, int line,
+                          int col) {
+    if (!expect_nops(a, mn, ol->n, 3, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    Operand *imm = &ol->ops[2];
+    if (!need_xmm_reg(a, dst, mn, line, col, "destination") ||
+        !check_mem_width(a, src, mem_w, mn, line, col)) {
+        return false;
+    }
+    if (imm->kind != OP_IMM) {
+        diag_error_at(a->file, imm->line, imm->col,
+                      "'%s' requires an immediate rounding mode", mn);
+        return false;
+    }
+    int64_t v;
+    if (!eval_maybe_symbol(a, imm->imm, &v) ||
+        !check_value(a, v, 8, false, line, col, "rounding mode")) {
+        return false;
+    }
+    unsigned char opc3[3] = {0x0F, 0x3A, (unsigned char)opc};
+    if (!emit_sse_modrm(a, b, 0x66, false, opc3, 3, dst->reg->code, src, true,
+                        mn, line, col)) {
+        return false;
+    }
+    put8(b, (unsigned)v);
+    return true;
+}
+
+/* cvtsi2ss/cvtsi2sd xmm, r/m32|64 */
+static bool enc_cvt_to_fp(Asm *a, OperandList *ol, const char *mn,
+                          unsigned pfx, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (!need_xmm_reg(a, dst, mn, line, col, "destination")) {
+        return false;
+    }
+    int w = 0;
+    if (src->kind == OP_REG && reg_is_gpr(src->reg)) {
+        w = src->reg->width;
+    } else if (src->kind == OP_MEM) {
+        w = src->width;
+        if (!w) {
+            diag_error_at(a->file, line, col,
+                          "operand size required for '%s' "
+                          "(add dword or qword)",
+                          mn);
+            return false;
+        }
+    }
+    if (w != 4 && w != 8) {
+        diag_error_at(a->file, src->line, src->col,
+                      "'%s' requires a 32- or 64-bit integer operand", mn);
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, 0x2A};
+    return emit_sse_modrm(a, b, pfx, w == 8, opc, 2, dst->reg->code, src, false,
+                          mn, line, col);
+}
+
+/* cvttss2si/cvttsd2si/cvtss2si/cvtsd2si r32|64, xmm/m */
+static bool enc_cvt_from_fp(Asm *a, OperandList *ol, const char *mn,
+                            unsigned pfx, unsigned opc, int src_w, SBuf *b,
+                            int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg) ||
+        (dst->reg->width != 4 && dst->reg->width != 8)) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "destination of '%s' must be a 32- or 64-bit general "
+                      "register",
+                      mn);
+        return false;
+    }
+    if (!check_mem_width(a, src, src_w, mn, line, col)) {
+        return false;
+    }
+    unsigned char opc2[2] = {0x0F, (unsigned char)opc};
+    return emit_sse_modrm(a, b, pfx, dst->reg->width == 8, opc2, 2,
+                          dst->reg->code, src, true, mn, line, col);
+}
+
+/* ================================================================
+ * 浮点指令编码：x87
+ * ================================================================ */
+
+/* 检查 x87 内存操作数宽度；allowed 为允许宽度（字节）的位掩码。 */
+static bool x87_check_width(Asm *a, const Operand *m, unsigned allowed,
+                            const char *mn, int line, int col) {
+    if (m->kind != OP_MEM || m->width == 0) {
+        diag_error_at(a->file, line, col,
+                      "operand size required for '%s' (add a size prefix)",
+                      mn);
+        return false;
+    }
+    if (m->width > 16 || (allowed & (1u << m->width)) == 0) {
+        diag_error_at(a->file, line, col, "invalid operand size for '%s'", mn);
+        return false;
+    }
+    return true;
+}
+
+/* x87 内存形式：esc 转义字节 + ModRM（ext 为 /digit）。 */
+static bool x87_mem(Asm *a, SBuf *b, const Operand *m, unsigned esc, int ext,
+                    const char *mn, int line, int col) {
+    if (m->kind != OP_MEM) {
+        diag_error_at(a->file, line, col, "'%s' requires a memory operand", mn);
+        return false;
+    }
+    MemEnc me;
+    bool   use_me = false;
+    if (!m->rip_rel) {
+        if (!mem_analyze(a, m, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, false, ext, m, use_me ? &me : NULL, NULL, 0, line, col,
+                   &rex, &need)) {
+        return false;
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, esc);
+    return emit_modrm(a, b, m, ext, use_me ? &me : NULL);
+}
+
+static bool enc_x87_fld(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "fld", ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (x->kind == OP_ST) {
+        put8(b, 0xD9);
+        put8(b, (unsigned)(0xC0 + x->st));
+        return true;
+    }
+    if (!x87_check_width(a, x, (1u << 4) | (1u << 8) | (1u << 10), "fld", line,
+                         col)) {
+        return false;
+    }
+    unsigned esc = x->width == 4 ? 0xD9 : (x->width == 8 ? 0xDD : 0xDB);
+    int      ext = x->width == 10 ? 5 : 0;
+    return x87_mem(a, b, x, esc, ext, "fld", line, col);
+}
+
+static bool enc_x87_fst(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "fst", ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (x->kind == OP_ST) {
+        put8(b, 0xDD);
+        put8(b, (unsigned)(0xD0 + x->st));
+        return true;
+    }
+    if (!x87_check_width(a, x, (1u << 4) | (1u << 8), "fst", line, col)) {
+        return false;
+    }
+    return x87_mem(a, b, x, x->width == 4 ? 0xD9 : 0xDD, 2, "fst", line, col);
+}
+
+static bool enc_x87_fstp(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "fstp", ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (x->kind == OP_ST) {
+        put8(b, 0xDD);
+        put8(b, (unsigned)(0xD8 + x->st));
+        return true;
+    }
+    if (!x87_check_width(a, x, (1u << 4) | (1u << 8) | (1u << 10), "fstp",
+                         line, col)) {
+        return false;
+    }
+    unsigned esc = x->width == 4 ? 0xD9 : (x->width == 8 ? 0xDD : 0xDB);
+    int      ext = x->width == 10 ? 7 : 3;
+    return x87_mem(a, b, x, esc, ext, "fstp", line, col);
+}
+
+static bool enc_x87_fild(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "fild", ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (!x87_check_width(a, x, (1u << 2) | (1u << 4) | (1u << 8), "fild",
+                         line, col)) {
+        return false;
+    }
+    unsigned esc = x->width == 2 ? 0xDF : (x->width == 4 ? 0xDB : 0xDF);
+    int      ext = x->width == 8 ? 5 : 0;
+    return x87_mem(a, b, x, esc, ext, "fild", line, col);
+}
+
+static bool enc_x87_fist(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "fist", ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (!x87_check_width(a, x, (1u << 2) | (1u << 4), "fist", line, col)) {
+        return false;
+    }
+    return x87_mem(a, b, x, x->width == 2 ? 0xDF : 0xDB, 2, "fist", line, col);
+}
+
+static bool enc_x87_fistp(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "fistp", ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (!x87_check_width(a, x, (1u << 2) | (1u << 4) | (1u << 8), "fistp",
+                         line, col)) {
+        return false;
+    }
+    unsigned esc = x->width == 2 ? 0xDF : (x->width == 4 ? 0xDB : 0xDF);
+    int      ext = x->width == 8 ? 7 : 3;
+    return x87_mem(a, b, x, esc, ext, "fistp", line, col);
+}
+
+typedef struct {
+    const char *mn;
+    int         mext; /* D8/DC（m32/m64）扩展号 */
+    int         iext; /* DA/DE（m32/m16 整数）扩展号 */
+    int         d8;   /* st(0) op st(i) */
+    int         dc;   /* st(i) op st(0) */
+    int         de;   /* st(i) op st(0)，并弹出 */
+} X87ArithDef;
+
+static const X87ArithDef X87_ARITH[] = {
+    {"fadd", 0, 0, 0xC0, 0xC0, 0xC0},  {"fmul", 1, 1, 0xC8, 0xC8, 0xC8},
+    {"fsub", 4, 4, 0xE0, 0xE8, 0xE8},  {"fsubr", 5, 5, 0xE8, 0xE0, 0xE0},
+    {"fdiv", 6, 6, 0xF0, 0xF8, 0xF8},  {"fdivr", 7, 7, 0xF8, 0xF0, 0xF0},
+};
+
+static const X87ArithDef *x87_arith_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof X87_ARITH / sizeof X87_ARITH[0]; i++) {
+        if (strcasecmp(X87_ARITH[i].mn, mn) == 0) {
+            return &X87_ARITH[i];
+        }
+    }
+    return NULL;
+}
+
+/* fadd/fsub/... 的内存或寄存器形式（不含 p 变体）。 */
+static bool enc_x87_arith(Asm *a, OperandList *ol, const X87ArithDef *d,
+                          const char *mn, SBuf *b, int line, int col) {
+    if (ol->n == 1) {
+        Operand *x = &ol->ops[0];
+        if (x->kind == OP_MEM) {
+            if (!x87_check_width(a, x, (1u << 4) | (1u << 8), mn, line, col)) {
+                return false;
+            }
+            return x87_mem(a, b, x, x->width == 4 ? 0xD8 : 0xDC, d->mext, mn,
+                           line, col);
+        }
+        if (x->kind == OP_ST) {
+            put8(b, 0xD8);
+            put8(b, (unsigned)(d->d8 + x->st));
+            return true;
+        }
+        diag_error_at(a->file, line, col, "invalid operand for '%s'", mn);
+        return false;
+    }
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    Operand *y = &ol->ops[1];
+    if (x->kind != OP_ST || y->kind != OP_ST) {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires x87 stack registers or a memory operand",
+                      mn);
+        return false;
+    }
+    if (x->st == 0) {
+        put8(b, 0xD8);
+        put8(b, (unsigned)(d->d8 + y->st));
+        return true;
+    }
+    if (y->st == 0) {
+        put8(b, 0xDC);
+        put8(b, (unsigned)(d->dc + x->st));
+        return true;
+    }
+    diag_error_at(a->file, line, col,
+                  "'%s' requires one of the operands to be st(0)", mn);
+    return false;
+}
+
+/* p 变体：faddp/fmulp/fsubp/fsubrp/fdivp/fdivrp [st(i)[, st(0)]] */
+static bool enc_x87_arith_p(Asm *a, OperandList *ol, const X87ArithDef *d,
+                            const char *mn, SBuf *b, int line, int col) {
+    int idx = 1;
+    if (ol->n == 1) {
+        if (ol->ops[0].kind != OP_ST) {
+            diag_error_at(a->file, line, col, "invalid operand for '%s'", mn);
+            return false;
+        }
+        idx = ol->ops[0].st;
+    } else if (ol->n == 2) {
+        if (ol->ops[0].kind != OP_ST || ol->ops[1].kind != OP_ST ||
+            ol->ops[1].st != 0) {
+            diag_error_at(a->file, line, col,
+                          "'%s' requires st(i), st(0)", mn);
+            return false;
+        }
+        idx = ol->ops[0].st;
+    } else if (ol->n != 0) {
+        diag_error_at(a->file, line, col,
+                      "instruction '%s' expects at most 2 operands, got %d", mn,
+                      ol->n);
+        return false;
+    }
+    put8(b, 0xDE);
+    put8(b, (unsigned)(d->de + idx));
+    return true;
+}
+
+typedef struct {
+    const char *mn;
+    int         ext;
+} X87IArithDef;
+
+static const X87IArithDef X87_IARITH[] = {
+    {"fiadd", 0}, {"fimul", 1}, {"fisub", 4},
+    {"fisubr", 5}, {"fidiv", 6}, {"fidivr", 7},
+};
+
+static const X87IArithDef *x87_iarith_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof X87_IARITH / sizeof X87_IARITH[0]; i++) {
+        if (strcasecmp(X87_IARITH[i].mn, mn) == 0) {
+            return &X87_IARITH[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_x87_iarith(Asm *a, OperandList *ol, const X87IArithDef *d,
+                           const char *mn, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (!x87_check_width(a, x, (1u << 2) | (1u << 4), mn, line, col)) {
+        return false;
+    }
+    return x87_mem(a, b, x, x->width == 2 ? 0xDE : 0xDA, d->ext, mn, line, col);
+}
+
+/* fcom/fcomp/fucom/fucomp [st(i)] 或浮点内存形式。 */
+static bool enc_x87_compare(Asm *a, OperandList *ol, const char *mn, SBuf *b,
+                            int line, int col) {
+    bool fu = strcasecmp(mn, "fucom") == 0 || strcasecmp(mn, "fucomp") == 0;
+    bool pop = strcasecmp(mn, "fcomp") == 0 || strcasecmp(mn, "fucomp") == 0;
+
+    if (ol->n > 1) {
+        return expect_nops(a, mn, ol->n, 1, line, col);
+    }
+    if (ol->n == 0) {
+        if (fu) {
+            put8(b, 0xDD);
+            put8(b, pop ? 0xE9 : 0xE1);
+        } else {
+            put8(b, 0xD8);
+            put8(b, pop ? 0xD9 : 0xD1);
+        }
+        return true;
+    }
+    Operand *x = &ol->ops[0];
+    if (x->kind == OP_ST) {
+        if (fu) {
+            put8(b, 0xDD);
+            put8(b, (unsigned)((pop ? 0xE8 : 0xE0) + x->st));
+        } else {
+            put8(b, 0xD8);
+            put8(b, (unsigned)((pop ? 0xD8 : 0xD0) + x->st));
+        }
+        return true;
+    }
+    if (fu) {
+        diag_error_at(a->file, line, col,
+                      "'%s' does not support a memory operand", mn);
+        return false;
+    }
+    if (!x87_check_width(a, x, (1u << 4) | (1u << 8), mn, line, col)) {
+        return false;
+    }
+    return x87_mem(a, b, x, x->width == 4 ? 0xD8 : 0xDC, pop ? 3 : 2, mn, line,
+                   col);
+}
+
+static bool enc_x87_compp(Asm *a, OperandList *ol, const char *mn, SBuf *b,
+                          int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 0, line, col)) {
+        return false;
+    }
+    bool fu = strcasecmp(mn, "fucompp") == 0;
+    put8(b, fu ? 0xDA : 0xDE);
+    put8(b, fu ? 0xE9 : 0xD9);
+    return true;
+}
+
+/* fcomi/fcomip/fucomi/fucomip [st(0),] st(i) */
+static bool enc_x87_comi(Asm *a, OperandList *ol, const char *mn, SBuf *b,
+                         int line, int col) {
+    bool fu = strcasecmp(mn, "fucomi") == 0 || strcasecmp(mn, "fucomip") == 0;
+    bool pop = strcasecmp(mn, "fcomip") == 0 || strcasecmp(mn, "fucomip") == 0;
+    int  idx;
+
+    if (ol->n == 1) {
+        if (ol->ops[0].kind != OP_ST) {
+            diag_error_at(a->file, line, col, "invalid operand for '%s'", mn);
+            return false;
+        }
+        idx = ol->ops[0].st;
+    } else if (ol->n == 2) {
+        if (ol->ops[0].kind != OP_ST || ol->ops[0].st != 0 ||
+            ol->ops[1].kind != OP_ST) {
+            diag_error_at(a->file, line, col,
+                          "'%s' requires st(0), st(i)", mn);
+            return false;
+        }
+        idx = ol->ops[1].st;
+    } else {
+        diag_error_at(a->file, line, col,
+                      "instruction '%s' expects 1 or 2 operands, got %d", mn,
+                      ol->n);
+        return false;
+    }
+    put8(b, pop ? 0xDF : 0xDB);
+    put8(b, (unsigned)((fu ? 0xE8 : 0xF0) + idx));
+    return true;
+}
+
+typedef struct {
+    const char *mn;
+    unsigned    b0, b1;
+} X87Fixed;
+
+static const X87Fixed X87_FIXED[] = {
+    {"fchs", 0xD9, 0xE0},    {"fabs", 0xD9, 0xE1},    {"fsqrt", 0xD9, 0xFA},
+    {"frndint", 0xD9, 0xFC}, {"fprem", 0xD9, 0xF8},   {"fprem1", 0xD9, 0xF5},
+    {"fscale", 0xD9, 0xFD},  {"fsin", 0xD9, 0xFE},    {"fcos", 0xD9, 0xFF},
+    {"fsincos", 0xD9, 0xFB}, {"fpatan", 0xD9, 0xF3},  {"f2xm1", 0xD9, 0xF0},
+    {"fyl2x", 0xD9, 0xF1},   {"fyl2xp1", 0xD9, 0xF9}, {"fld1", 0xD9, 0xE8},
+    {"fldz", 0xD9, 0xEE},    {"fldpi", 0xD9, 0xEB},   {"fldl2e", 0xD9, 0xEA},
+    {"fldl2t", 0xD9, 0xE9},  {"fldlg2", 0xD9, 0xEC},  {"fldln2", 0xD9, 0xED},
+    {"fnop", 0xD9, 0xD0},    {"fdecstp", 0xD9, 0xF6}, {"fincstp", 0xD9, 0xF7},
+};
+
+static const X87Fixed *x87_fixed_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof X87_FIXED / sizeof X87_FIXED[0]; i++) {
+        if (strcasecmp(X87_FIXED[i].mn, mn) == 0) {
+            return &X87_FIXED[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_x87_fixed(Asm *a, OperandList *ol, const X87Fixed *d, SBuf *b,
+                          int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 0, line, col)) {
+        return false;
+    }
+    put8(b, d->b0);
+    put8(b, d->b1);
+    return true;
+}
+
+static bool enc_x87_fxch(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    int idx = 1;
+    if (ol->n == 1) {
+        if (ol->ops[0].kind != OP_ST) {
+            diag_error_at(a->file, line, col, "invalid operand for 'fxch'");
+            return false;
+        }
+        idx = ol->ops[0].st;
+    } else if (ol->n != 0) {
+        return expect_nops(a, "fxch", ol->n, 1, line, col);
+    }
+    put8(b, 0xD9);
+    put8(b, (unsigned)(0xC8 + idx));
+    return true;
+}
+
+static bool enc_x87_ffree(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "ffree", ol->n, 1, line, col)) {
+        return false;
+    }
+    if (ol->ops[0].kind != OP_ST) {
+        diag_error_at(a->file, line, col, "invalid operand for 'ffree'");
+        return false;
+    }
+    put8(b, 0xDD);
+    put8(b, (unsigned)(0xC0 + ol->ops[0].st));
+    return true;
+}
+
+/* fnstsw/fstsw 的操作数：ax 或 16 位内存。 */
+static bool enc_x87_stsw(Asm *a, OperandList *ol, const char *mn,
+                         bool wait, SBuf *b, int line, int col) {
+    if (ol->n == 0) {
+        if (wait) {
+            put8(b, 0x9B);
+        }
+        put8(b, 0xDF);
+        put8(b, 0xE0);
+        return true;
+    }
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (x->kind == OP_REG) {
+        if (x->reg->width != 2 || x->reg->code != 0 ||
+            strcasecmp(x->reg->name, "ax") != 0) {
+            diag_error_at(a->file, line, col,
+                          "'%s' requires 'ax' or a 16-bit memory operand", mn);
+            return false;
+        }
+        if (wait) {
+            put8(b, 0x9B);
+        }
+        put8(b, 0xDF);
+        put8(b, 0xE0);
+        return true;
+    }
+    if (!x87_check_width(a, x, 1u << 2, mn, line, col)) {
+        return false;
+    }
+    if (wait) {
+        put8(b, 0x9B);
+    }
+    return x87_mem(a, b, x, 0xDD, 7, mn, line, col);
+}
+
+/* fnstcw/fldcw 的 16 位内存操作数。 */
+static bool enc_x87_cw(Asm *a, OperandList *ol, const char *mn, int ext,
+                       SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (!x87_check_width(a, x, 1u << 2, mn, line, col)) {
+        return false;
+    }
+    return x87_mem(a, b, x, 0xD9, ext, mn, line, col);
+}
+
+/* finit/fninit、fclex/fnclex、fwait。 */
+static bool enc_x87_misc(Asm *a, OperandList *ol, const char *mn, SBuf *b,
+                         int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 0, line, col)) {
+        return false;
+    }
+    if (strcasecmp(mn, "fwait") == 0) {
+        put8(b, 0x9B);
+        return true;
+    }
+    bool wait = strcasecmp(mn, "finit") == 0 || strcasecmp(mn, "fclex") == 0;
+    bool clex = strcasecmp(mn, "fclex") == 0 || strcasecmp(mn, "fnclex") == 0;
+    if (wait) {
+        put8(b, 0x9B);
+    }
+    put8(b, 0xDB);
+    put8(b, clex ? 0xE2 : 0xE3);
+    return true;
+}
+
+/* 返回 true 表示是 x87 指令；*known 表示助记符是否已识别。 */
+static bool dispatch_x87(Asm *a, const char *mn, OperandList *ol, SBuf *b,
+                         int line, int col, bool *known) {
+    *known = true;
+
+    if (strcasecmp(mn, "fld") == 0) {
+        return enc_x87_fld(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "fst") == 0) {
+        return enc_x87_fst(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "fstp") == 0) {
+        return enc_x87_fstp(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "fild") == 0) {
+        return enc_x87_fild(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "fist") == 0) {
+        return enc_x87_fist(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "fistp") == 0) {
+        return enc_x87_fistp(a, ol, b, line, col);
+    }
+
+    const X87ArithDef *ar = x87_arith_lookup(mn);
+    if (ar) {
+        return enc_x87_arith(a, ol, ar, mn, b, line, col);
+    }
+    /* p 变体：去掉末尾的 'p' 后按基础助记符查找。 */
+    size_t len = strlen(mn);
+    if (len > 2 && (mn[len - 1] == 'p' || mn[len - 1] == 'P')) {
+        char base[8];
+        if (len - 1 < sizeof base) {
+            memcpy(base, mn, len - 1);
+            base[len - 1] = '\0';
+            const X87ArithDef *pd = x87_arith_lookup(base);
+            if (pd) {
+                return enc_x87_arith_p(a, ol, pd, mn, b, line, col);
+            }
+        }
+    }
+    const X87IArithDef *iar = x87_iarith_lookup(mn);
+    if (iar) {
+        return enc_x87_iarith(a, ol, iar, mn, b, line, col);
+    }
+    if (strcasecmp(mn, "fcom") == 0 || strcasecmp(mn, "fcomp") == 0 ||
+        strcasecmp(mn, "fucom") == 0 || strcasecmp(mn, "fucomp") == 0) {
+        return enc_x87_compare(a, ol, mn, b, line, col);
+    }
+    if (strcasecmp(mn, "fcompp") == 0 || strcasecmp(mn, "fucompp") == 0) {
+        return enc_x87_compp(a, ol, mn, b, line, col);
+    }
+    if (strcasecmp(mn, "fcomi") == 0 || strcasecmp(mn, "fcomip") == 0 ||
+        strcasecmp(mn, "fucomi") == 0 || strcasecmp(mn, "fucomip") == 0) {
+        return enc_x87_comi(a, ol, mn, b, line, col);
+    }
+    const X87Fixed *fx = x87_fixed_lookup(mn);
+    if (fx) {
+        return enc_x87_fixed(a, ol, fx, b, line, col);
+    }
+    if (strcasecmp(mn, "fxch") == 0) {
+        return enc_x87_fxch(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "ffree") == 0) {
+        return enc_x87_ffree(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "fnstsw") == 0 || strcasecmp(mn, "fstsw") == 0) {
+        return enc_x87_stsw(a, ol, mn, strcasecmp(mn, "fstsw") == 0, b, line,
+                            col);
+    }
+    if (strcasecmp(mn, "fnstcw") == 0) {
+        return enc_x87_cw(a, ol, mn, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "fldcw") == 0) {
+        return enc_x87_cw(a, ol, mn, 5, b, line, col);
+    }
+    if (strcasecmp(mn, "finit") == 0 || strcasecmp(mn, "fninit") == 0 ||
+        strcasecmp(mn, "fclex") == 0 || strcasecmp(mn, "fnclex") == 0 ||
+        strcasecmp(mn, "fwait") == 0) {
+        return enc_x87_misc(a, ol, mn, b, line, col);
+    }
+
+    *known = false;
+    return false;
+}
+
 static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                           OperandList *ol, SBuf *b) {
     int line = mline, col = mcol;
@@ -1908,6 +2838,45 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     if (strcasecmp(mn, "syscall") == 0) {
         return enc_syscall(a, ol, b, line, col);
     }
+    const SseBinDef *sbe = sse_bin_lookup(mn);
+    if (sbe) {
+        return enc_sse_bin(a, ol, sbe, b, line, col);
+    }
+    const SseMovDef *smv = sse_mov_lookup(mn);
+    if (smv) {
+        return enc_sse_mov(a, ol, smv, b, line, col);
+    }
+    if (strcasecmp(mn, "roundss") == 0) {
+        return enc_sse_round(a, ol, mn, 0x0A, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "roundsd") == 0) {
+        return enc_sse_round(a, ol, mn, 0x0B, 8, b, line, col);
+    }
+    if (strcasecmp(mn, "cvtsi2ss") == 0) {
+        return enc_cvt_to_fp(a, ol, mn, 0xF3, b, line, col);
+    }
+    if (strcasecmp(mn, "cvtsi2sd") == 0) {
+        return enc_cvt_to_fp(a, ol, mn, 0xF2, b, line, col);
+    }
+    if (strcasecmp(mn, "cvttss2si") == 0) {
+        return enc_cvt_from_fp(a, ol, mn, 0xF3, 0x2C, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "cvttsd2si") == 0) {
+        return enc_cvt_from_fp(a, ol, mn, 0xF2, 0x2C, 8, b, line, col);
+    }
+    if (strcasecmp(mn, "cvtss2si") == 0) {
+        return enc_cvt_from_fp(a, ol, mn, 0xF3, 0x2D, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "cvtsd2si") == 0) {
+        return enc_cvt_from_fp(a, ol, mn, 0xF2, 0x2D, 8, b, line, col);
+    }
+
+    bool x87_known = false;
+    bool x87_ok = dispatch_x87(a, mn, ol, b, line, col, &x87_known);
+    if (x87_known) {
+        return x87_ok;
+    }
+
     diag_error_at(a->file, mline, mcol, "unsupported instruction '%s'", mn);
     return false;
 }
@@ -2035,6 +3004,128 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
                 free(slices);
                 return false;
             }
+        }
+    }
+    free(slices);
+    return true;
+}
+
+/* ---------------- float / double ---------------- */
+
+/* 把浮点字面量原文转换为 IEEE 位模式；接受可带一元 + 或 - 的字面量。
+ * 其他表达式按整数位模式求值（与 NASM 的整数位模式写法一致），此时
+ * 浮点字面量出现在表达式中会由 asm_eval 报错。 */
+static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
+                            uint64_t *out) {
+    const LangExpr *lit = e;
+    bool            neg = false;
+
+    if (lit->kind == LANG_EXPR_UNARY &&
+        (strcmp(lit->u.unary.op, "+") == 0 ||
+         strcmp(lit->u.unary.op, "-") == 0)) {
+        neg = strcmp(lit->u.unary.op, "-") == 0;
+        lit = lit->u.unary.operand;
+    }
+
+    if (lit->kind == LANG_EXPR_FLOAT) {
+        char *end = NULL;
+        errno = 0;
+        if (width == 4) {
+            float f = strtof(lit->u.text, &end);
+            if (end == lit->u.text || *end != '\0' || errno == ERANGE ||
+                !(f <= FLT_MAX && f >= -FLT_MAX)) {
+                diag_error_at(a->file, lit->line, lit->col,
+                              "floating-point constant '%s' out of range for "
+                              "float",
+                              lit->u.text);
+                return false;
+            }
+            if (neg) {
+                f = -f;
+            }
+            uint32_t u;
+            memcpy(&u, &f, sizeof u);
+            *out = u;
+        } else {
+            double d = strtod(lit->u.text, &end);
+            if (end == lit->u.text || *end != '\0' || errno == ERANGE ||
+                !(d <= DBL_MAX && d >= -DBL_MAX)) {
+                diag_error_at(a->file, lit->line, lit->col,
+                              "floating-point constant '%s' out of range for "
+                              "double",
+                              lit->u.text);
+                return false;
+            }
+            if (neg) {
+                d = -d;
+            }
+            uint64_t u;
+            memcpy(&u, &d, sizeof u);
+            *out = u;
+        }
+        return true;
+    }
+
+    int64_t v;
+    if (!asm_eval(a, e, &v)) {
+        return false;
+    }
+    *out = width == 4 ? (uint32_t)v : (uint64_t)v;
+    return true;
+}
+
+static bool eval_float_operand(Asm *a, const LangTok *v, size_t n, int width,
+                               uint64_t *out) {
+    LangTok *merged = NULL;
+    size_t   m = 0;
+
+    if (!merge_local_refs(a, v, n, &merged, &m)) {
+        return false;
+    }
+    LangExpr *expr = NULL;
+    bool      ok = lang_parse_expr_tokens(a->file, merged, m, &expr);
+    lang_toklist_free(merged, m);
+    if (!ok) {
+        return false;
+    }
+    ok = eval_float_bits(a, expr, width, out);
+    lang_expr_free(expr);
+    return ok;
+}
+
+static void emit_raw(Asm *a, uint64_t bits, int width) {
+    SBuf *bytes = &a->secs[a->cur].bytes;
+    for (int k = 0; k < width; k++) {
+        sbuf_putc(bytes, (char)((bits >> (8 * k)) & 0xFF));
+    }
+}
+
+static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
+                           const char *dir) {
+    Slice *slices = NULL;
+    size_t count = 0;
+
+    if (body >= s->n) {
+        diag_error_at(a->file, s->line, s->col,
+                      "%s requires at least one operand", dir);
+        return false;
+    }
+    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
+                        &count)) {
+        return false;
+    }
+    int sec = sec_current(a);
+    if (a->pass == 1) {
+        a->secs[sec].size += (uint64_t)(count * (size_t)width);
+    } else {
+        for (size_t k = 0; k < count; k++) {
+            uint64_t bits;
+            if (!eval_float_operand(a, s->v + slices[k].start,
+                                    slices[k].len, width, &bits)) {
+                free(slices);
+                return false;
+            }
+            emit_raw(a, bits, width);
         }
     }
     free(slices);
@@ -2173,6 +3264,16 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
         canon[1] = (char)(head->text[1] | 0x20);
         canon[2] = '\0';
         bool ok2 = asm_data(a, s, body + 1, canon, data_width(head->text));
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "float") == 0) {
+        bool ok2 = asm_float_data(a, s, body + 1, 4, "float");
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "double") == 0) {
+        bool ok2 = asm_float_data(a, s, body + 1, 8, "double");
         a->seen_stmt = true;
         return ok2;
     }

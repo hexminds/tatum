@@ -15,6 +15,7 @@ void lang_expr_free(LangExpr *e) {
     }
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
+    case LANG_EXPR_FLOAT:
     case LANG_EXPR_STRING:
     case LANG_EXPR_IDENT:
         free(e->u.text);

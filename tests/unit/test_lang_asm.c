@@ -513,6 +513,572 @@ static void run_tests(void) {
     asm_fail("ret 1, 2\n");
     asm_fail("mov rax, 0x100000000\n");
 
+    /* ---------------- 浮点数据伪指令 ---------------- */
+
+    {
+        const unsigned char w[] = {0x00, 0x00, 0xC0, 0x3F};
+        asm_ok("float 1.5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0xC0};
+        asm_ok("float -2.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x7A, 0x44};
+        asm_ok("float 1e3\n", w, sizeof w);
+    }
+    /* 整数按位模式写入 */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x80, 0x3F};
+        asm_ok("float 0x3f800000\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x18, 0x2D, 0x44, 0x54,
+                                   0xFB, 0x21, 0x09, 0x40};
+        asm_ok("double 3.141592653589793\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x80, 0x3F,
+                                   0x00, 0x00, 0x00, 0x40};
+        asm_ok("float 1.0, 2.0\n", w, sizeof w);
+    }
+    /* 浮点字面量只在 float/double 初始化中合法 */
+    asm_fail("dd 1.5\n");
+    asm_fail("db 1.5\n");
+    asm_fail("mov eax, 1.5\n");
+    asm_fail("float\n");
+    asm_fail("double\n");
+    asm_fail("float 1.0e999\n");
+
+    /* ---------------- SSE 指令 ---------------- */
+
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x10, 0xC1};
+        asm_ok("movss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x10, 0xC1};
+        asm_ok("movsd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x10, 0x00};
+        asm_ok("movsd xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x11, 0x08};
+        asm_ok("movss [rax], xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x58, 0xD3};
+        asm_ok("addss xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x45, 0x0F, 0x58, 0xC1};
+        asm_ok("addsd xmm8, xmm9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x59, 0x43, 0x04};
+        asm_ok("mulss xmm0, dword [rbx + 4]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x5C, 0x4D, 0xF8};
+        asm_ok("subsd xmm1, [rbp - 8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x5E, 0xC1};
+        asm_ok("divss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x51, 0xC1};
+        asm_ok("sqrtss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x51, 0xD3};
+        asm_ok("sqrtsd xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x5D, 0xC1};
+        asm_ok("minss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x5F, 0xC1};
+        asm_ok("maxsd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x2F, 0xC1};
+        asm_ok("comiss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x2E, 0xC1};
+        asm_ok("ucomisd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x54, 0xC1};
+        asm_ok("andps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x57, 0xC0};
+        asm_ok("xorps xmm0, xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x28, 0xC1};
+        asm_ok("movaps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x10, 0x00};
+        asm_ok("movups xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0A, 0xC1, 0x03};
+        asm_ok("roundss xmm0, xmm1, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x0B, 0xD3, 0x00};
+        asm_ok("roundsd xmm2, xmm3, 0\n", w, sizeof w);
+    }
+    /* 整数与浮点转换 */
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2A, 0xC0};
+        asm_ok("cvtsi2ss xmm0, eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x48, 0x0F, 0x2A, 0xC0};
+        asm_ok("cvtsi2sd xmm0, rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2A, 0x08};
+        asm_ok("cvtsi2ss xmm1, dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x48, 0x0F, 0x2A, 0x08};
+        asm_ok("cvtsi2sd xmm1, qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2C, 0xC0};
+        asm_ok("cvttss2si eax, xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x48, 0x0F, 0x2C, 0xC1};
+        asm_ok("cvttsd2si rax, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x44, 0x0F, 0x2D, 0xC0};
+        asm_ok("cvtss2si r8d, xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x5A, 0xC1};
+        asm_ok("cvtss2sd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x5A, 0xC1};
+        asm_ok("cvtsd2ss xmm0, xmm1\n", w, sizeof w);
+    }
+
+    /* ---------------- x87 指令 ---------------- */
+
+    {
+        const unsigned char w[] = {0xD9, 0x00};
+        asm_ok("fld dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x00};
+        asm_ok("fld qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0x28};
+        asm_ok("fld tword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xC1};
+        asm_ok("fld st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xC0};
+        asm_ok("fld st\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x10};
+        asm_ok("fst dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x10};
+        asm_ok("fst qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xD2};
+        asm_ok("fst st(2)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x18};
+        asm_ok("fstp qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0x38};
+        asm_ok("fstp tword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xD9};
+        asm_ok("fstp st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0x00};
+        asm_ok("fild word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0x00};
+        asm_ok("fild dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0x28};
+        asm_ok("fild qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0x10};
+        asm_ok("fist word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0x10};
+        asm_ok("fist dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0x38};
+        asm_ok("fistp qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0x00};
+        asm_ok("fadd dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDC, 0x00};
+        asm_ok("fadd qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xC1};
+        asm_ok("fadd st(0), st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDC, 0xC1};
+        asm_ok("fadd st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xCA};
+        asm_ok("fmul st(2)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xE1};
+        asm_ok("fsub st(0), st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDC, 0xE9};
+        asm_ok("fsub st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xE9};
+        asm_ok("fsubr st(0), st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDC, 0xE1};
+        asm_ok("fsubr st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xF1};
+        asm_ok("fdiv st(0), st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDC, 0xF1};
+        asm_ok("fdivr st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xC1};
+        asm_ok("faddp\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xC2};
+        asm_ok("faddp st(2), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xC9};
+        asm_ok("fmulp st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xE9};
+        asm_ok("fsubp st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xE1};
+        asm_ok("fsubrp st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xF9};
+        asm_ok("fdivp st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xF1};
+        asm_ok("fdivrp st(1), st(0)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0x00};
+        asm_ok("fiadd dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0x00};
+        asm_ok("fiadd word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0x08};
+        asm_ok("fimul dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0x20};
+        asm_ok("fisub dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0x30};
+        asm_ok("fidiv word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xD1};
+        asm_ok("fcom\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xD1};
+        asm_ok("fcom st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xD9};
+        asm_ok("fcomp st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0x10};
+        asm_ok("fcom dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDC, 0x10};
+        asm_ok("fcom qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0x18};
+        asm_ok("fcomp dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xD9};
+        asm_ok("fcompp\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xE1};
+        asm_ok("fucom st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xE9};
+        asm_ok("fucomp st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0xE9};
+        asm_ok("fucompp\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xF1};
+        asm_ok("fcomi st(0), st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xF1};
+        asm_ok("fcomi st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0xF1};
+        asm_ok("fcomip st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xE9};
+        asm_ok("fucomi st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0xE9};
+        asm_ok("fucomip st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xE0};
+        asm_ok("fchs\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xE1};
+        asm_ok("fabs\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xFA};
+        asm_ok("fsqrt\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xFC};
+        asm_ok("frndint\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF8};
+        asm_ok("fprem\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF5};
+        asm_ok("fprem1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xFD};
+        asm_ok("fscale\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xFE};
+        asm_ok("fsin\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xFF};
+        asm_ok("fcos\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xFB};
+        asm_ok("fsincos\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF3};
+        asm_ok("fpatan\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF0};
+        asm_ok("f2xm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF1};
+        asm_ok("fyl2x\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF9};
+        asm_ok("fyl2xp1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xE8};
+        asm_ok("fld1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xEE};
+        asm_ok("fldz\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xEB};
+        asm_ok("fldpi\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xEA};
+        asm_ok("fldl2e\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xE9};
+        asm_ok("fldl2t\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xEC};
+        asm_ok("fldlg2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xED};
+        asm_ok("fldln2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xC9};
+        asm_ok("fxch\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xCA};
+        asm_ok("fxch st(2)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xC1};
+        asm_ok("ffree st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0xE0};
+        asm_ok("fnstsw ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0xE0};
+        asm_ok("fnstsw\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDF, 0xE0};
+        asm_ok("fstsw ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x38};
+        asm_ok("fnstsw word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDD, 0x38};
+        asm_ok("fstsw word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x38};
+        asm_ok("fnstcw word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x28};
+        asm_ok("fldcw word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xE3};
+        asm_ok("fninit\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDB, 0xE3};
+        asm_ok("finit\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xE2};
+        asm_ok("fnclex\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDB, 0xE2};
+        asm_ok("fclex\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B};
+        asm_ok("fwait\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xD0};
+        asm_ok("fnop\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF6};
+        asm_ok("fdecstp\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xF7};
+        asm_ok("fincstp\n", w, sizeof w);
+    }
+    /* x87 内存形式的 REX 扩展 */
+    {
+        const unsigned char w[] = {0x41, 0xD9, 0x00};
+        asm_ok("fld dword [r8]\n", w, sizeof w);
+    }
+
+    /* 浮点指令错误路径 */
+    asm_fail("movss xmm0, eax\n");
+    asm_fail("addsd xmm0, eax\n");
+    asm_fail("mov rax, xmm0\n");
+    asm_fail("mov xmm0, rax\n");
+    asm_fail("cvtsi2ss xmm0, [rax]\n");
+    asm_fail("cvttss2si al, xmm0\n");
+    asm_fail("roundss xmm0, xmm1\n");
+    asm_fail("movaps xmm0, dword [rax]\n");
+    asm_fail("movss xmm0, xmm1, xmm2\n");
+    asm_fail("fld [rax]\n");
+    asm_fail("fadd st(1), st(2)\n");
+    asm_fail("fld st(8)\n");
+    asm_fail("fst tword [rax]\n");
+    asm_fail("fucom [rax]\n");
+    asm_fail("fnstsw bx\n");
+    asm_fail("fadd xmm0\n");
+    asm_fail("fld st(1), st(0)\n");
+    asm_fail("fcompp st(1)\n");
+    asm_fail("faddp st(1), st(1)\n");
+
     /* ---------------- 与宏系统集成 ---------------- */
 
     /* #local 新鲜名作为标签定义与引用 */

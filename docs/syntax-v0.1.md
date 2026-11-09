@@ -58,6 +58,10 @@
     如 `0x1F`、`0b1010`、`0o17`；
   - 不支持 `_` 分隔符，也不支持 `$` 前缀；
   - 数字后紧跟标识符字符（如 `12ab`、`0x1G`）按非法数字字面量报错。
+  - 浮点字面量：`digits '.' digits [e/E [符号] digits]` 或
+    `digits e/E [符号] digits`，如 `1.5`、`1e3`、`2.5E-4`；只在
+    `float`/`double` 数据伪指令中合法（见 9.2），出现在其他表达式
+    中报错。
 - 字符串：
   - 单引号 `'...'` 与双引号 `"..."` 两种写法；
   - 反斜杠转义下一个字符（如 `\"`、`\\`、`\n`）；
@@ -417,6 +421,11 @@ dq 0x1234
 
 - `db`/`dw`/`dd`/`dq`：每个操作数宽度分别为 1/2/4/8 字节，按小端
   写出。
+- `float`/`double`：每个操作数宽度分别为 4/8 字节，按 IEEE-754
+  位模式小端写出。操作数可以是浮点字面量（可带一元 `+`/`-`）、整数
+  表达式（取其低 32/64 位作为位模式），或整数位模式字面量（如
+  `float 0x3f800000`）；浮点值超出目标宽度可表示范围时报错。浮点
+  字面量只在此处合法。
 - 操作数是逗号分隔的表达式，至少一个；在汇编期按第 8.3 节规则求值
   为 int64。表达式原子只允许数字与标识符（符号引用）：字符串字面量
   报错（转义语义未决，见第 11 节），调用形式报错。
@@ -452,7 +461,8 @@ dq 0x1234
 
 ### 9.6 指令编码
 
-汇编器支持 x86-64 常用整数子集，操作数顺序为目标在前（`mov dst, src`）。
+汇编器支持 x86-64 常用整数与浮点子集，操作数顺序为目标在前
+（`mov dst, src`）。
 
 - 数据传送：`mov`、`movabs`、`lea`、`push`、`pop`。
 - 算术/逻辑：`add`、`sub`、`and`、`or`、`xor`、`cmp`、`test`、
@@ -464,7 +474,28 @@ dq 0x1234
   `jg`/`jnle`。
 - 寄存器：8/16/32/64 位通用寄存器，包括高字节寄存器
   `ah`/`ch`/`dh`/`bh` 与低字节寄存器 `spl`/`bpl`/`sil`/`dil`；
-  名字大小写不敏感。
+  SSE 寄存器 `xmm0`–`xmm15`；x87 栈寄存器 `st`（等价 `st(0)`）与
+  `st(0)`–`st(7)`；名字大小写不敏感。
+- 浮点（SSE）：`movss`/`movsd`/`movaps`/`movups`、
+  `addss`/`addsd`、`subss`/`subsd`、`mulss`/`mulsd`、`divss`/`divsd`、
+  `sqrtss`/`sqrtsd`、`minss`/`minsd`、`maxss`/`maxsd`、
+  `comiss`/`comisd`、`ucomiss`/`ucomisd`、`andps`/`andnps`/`orps`/
+  `xorps`、`roundss`/`roundsd`（第三操作数为 imm8 舍入模式）、
+  `cvtsi2ss`/`cvtsi2sd`、`cvttss2si`/`cvttsd2si`、
+  `cvtss2si`/`cvtsd2si`、`cvtss2sd`/`cvtsd2ss`。内存操作数的浮点/
+  整数宽度由助记符或显式宽度前缀决定。
+- 浮点（x87）：`fld`/`fst`/`fstp`/`fild`/`fist`/`fistp`，
+  `fadd`/`fsub`/`fsubr`/`fmul`/`fdiv`/`fdivr` 及其 `p` 变体，
+  `fiadd`/`fisub`/`fisubr`/`fimul`/`fidiv`/`fidivr`，
+  `fcom`/`fcomp`/`fcompp`/`fucom`/`fucomp`/`fucompp`，
+  `fcomi`/`fcomip`/`fucomi`/`fucomip`，
+  `fchs`/`fabs`/`fsqrt`/`frndint`/`fprem`/`fprem1`/`fscale`/`fxch`/
+  `ffree`，常量与超越函数（`fld1`/`fldz`/`fldpi`/`fldl2e`/`fldl2t`/
+  `fldlg2`/`fldln2`、`f2xm1`/`fyl2x`/`fyl2xp1`/`fsin`/`fcos`/
+  `fsincos`/`fpatan`），以及 `fnstsw`/`fstsw`/`fnstcw`/`fldcw`/
+  `finit`/`fninit`/`fclex`/`fnclex`/`fwait`/`fnop`/`fdecstp`/
+  `fincstp`。x87 内存操作数必须书写宽度前缀（浮点
+  `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`）。
 - 操作数形态：
   - 立即数：任意汇编期表达式（按 8.3 求值）；
   - 寄存器；
@@ -473,7 +504,9 @@ dq 0x1234
     寻址，`disp` 在第二趟按指令末尾计算。
 - 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
   时（如 `inc [rax]`、`mov [rax], 1`），必须书写 `byte`/`word`/
-  `dword`/`qword` 前缀，缺失时报 `operand size required`。
+  `dword`/`qword`/`tword` 前缀，缺失时报 `operand size required`。
+  浮点助记符可由助记符推导内存宽度；`cvtsi2ss`/`cvtsi2sd` 的内存
+  源与所有 x87 内存操作数仍必须显式书写宽度前缀。
 - `mov reg64, imm` 编码为符号扩展的 imm32；需要完整 64 位立即数时
   使用 `movabs`。ALU 立即数统一使用 `0x81`/`0x80` 形式，不使用
   `0x83`，以保证语句大小与立即数值无关。
@@ -491,8 +524,10 @@ dq 0x1234
 ### 9.7 本期限制
 
 - 字符串操作数、`$` 当前位置、`align` 等未纳入，见第 11 节。
-- 指令编码仅覆盖常用整数子集；浮点/SIMD、字符串指令、`movsx` 等
-  扩展暂不支持。
+- 指令编码覆盖常用整数子集与常用 SSE 标量/x87 浮点指令；SSE 打包
+  浮点、AVX、字符串指令、`movsx` 等扩展暂不支持。
+- 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
+  不支持在表达式中对浮点值做算术。
 
 ## 10. 与现有实现的差异
 

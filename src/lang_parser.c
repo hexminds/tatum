@@ -242,10 +242,15 @@ static bool parse_call_args(Parser *p, LangExpr ***out_args,
 static bool parse_atom(Parser *p, LangExpr **out) {
     const LangTok *t = cur(p);
 
-    if (t->kind == LANG_TOK_NUMBER || t->kind == LANG_TOK_STRING) {
-        LangExpr *e = new_expr(t->kind == LANG_TOK_NUMBER ? LANG_EXPR_NUMBER
-                                                          : LANG_EXPR_STRING,
-                               t->line, t->col);
+    if (t->kind == LANG_TOK_NUMBER || t->kind == LANG_TOK_FLOAT ||
+        t->kind == LANG_TOK_STRING) {
+        LangExprKind kind = LANG_EXPR_NUMBER;
+        if (t->kind == LANG_TOK_FLOAT) {
+            kind = LANG_EXPR_FLOAT;
+        } else if (t->kind == LANG_TOK_STRING) {
+            kind = LANG_EXPR_STRING;
+        }
+        LangExpr *e = new_expr(kind, t->line, t->col);
         e->u.text = str_dup(t->text);
         p->i++;
         *out = e;

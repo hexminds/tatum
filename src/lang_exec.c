@@ -378,6 +378,11 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
         }
         return true;
 
+    case LANG_EXPR_FLOAT:
+        return exec_fail(ex, e->line, e->col,
+                         "floating-point literal is only allowed in data "
+                         "initializers");
+
     case LANG_EXPR_STRING:
         return exec_fail(ex, e->line, e->col,
                          "string literal is not a compile-time value");
