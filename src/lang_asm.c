@@ -2134,6 +2134,54 @@ static const SseBinDef SSE_BIN[] = {
     {"cvtdq2pd", 0xF3, 0xE6, 8},
     {"cvtpd2dq", 0xF2, 0xE6, 16},
     {"cvttpd2dq", 0x66, 0xE6, 16},
+    /* SSE2 打包整数：算术 */
+    {"paddb", 0x66, 0xFC, 16},
+    {"paddw", 0x66, 0xFD, 16},
+    {"paddd", 0x66, 0xFE, 16},
+    {"paddq", 0x66, 0xD4, 16},
+    {"psubb", 0x66, 0xF8, 16},
+    {"psubw", 0x66, 0xF9, 16},
+    {"psubd", 0x66, 0xFA, 16},
+    {"psubq", 0x66, 0xFB, 16},
+    {"paddsb", 0x66, 0xEC, 16},
+    {"paddsw", 0x66, 0xED, 16},
+    {"paddusb", 0x66, 0xDC, 16},
+    {"paddusw", 0x66, 0xDD, 16},
+    {"psubsb", 0x66, 0xE8, 16},
+    {"psubsw", 0x66, 0xE9, 16},
+    {"psubusb", 0x66, 0xD8, 16},
+    {"psubusw", 0x66, 0xD9, 16},
+    {"pmullw", 0x66, 0xD5, 16},
+    {"pmulhw", 0x66, 0xE5, 16},
+    {"pmulhuw", 0x66, 0xE4, 16},
+    {"pmuludq", 0x66, 0xF4, 16},
+    {"pmaddwd", 0x66, 0xF5, 16},
+    {"psadbw", 0x66, 0xF6, 16},
+    /* SSE2 打包整数：逻辑 */
+    {"pand", 0x66, 0xDB, 16},
+    {"pandn", 0x66, 0xDF, 16},
+    {"por", 0x66, 0xEB, 16},
+    {"pxor", 0x66, 0xEF, 16},
+    /* SSE2 打包整数：比较 */
+    {"pcmpeqb", 0x66, 0x74, 16},
+    {"pcmpeqw", 0x66, 0x75, 16},
+    {"pcmpeqd", 0x66, 0x76, 16},
+    {"pcmpgtb", 0x66, 0x64, 16},
+    {"pcmpgtw", 0x66, 0x65, 16},
+    {"pcmpgtd", 0x66, 0x66, 16},
+    /* SSE2 打包整数：解包 */
+    {"punpcklbw", 0x66, 0x60, 16},
+    {"punpcklwd", 0x66, 0x61, 16},
+    {"punpckldq", 0x66, 0x62, 16},
+    {"punpcklqdq", 0x66, 0x6C, 16},
+    {"punpckhbw", 0x66, 0x68, 16},
+    {"punpckhwd", 0x66, 0x69, 16},
+    {"punpckhdq", 0x66, 0x6A, 16},
+    {"punpckhqdq", 0x66, 0x6D, 16},
+    /* SSE2 打包整数：打包 */
+    {"packsswb", 0x66, 0x63, 16},
+    {"packssdw", 0x66, 0x6B, 16},
+    {"packuswb", 0x66, 0x67, 16},
 };
 
 static const SseBinDef *sse_bin_lookup(const char *mn) {
@@ -2176,6 +2224,8 @@ static const SseMovDef SSE_MOV[] = {
     {"movups", 0x00, 0x10, 0x11, 16},
     {"movapd", 0x66, 0x28, 0x29, 16},
     {"movupd", 0x66, 0x10, 0x11, 16},
+    {"movdqa", 0x66, 0x6F, 0x7F, 16},
+    {"movdqu", 0xF3, 0x6F, 0x7F, 16},
 };
 
 static const SseMovDef *sse_mov_lookup(const char *mn) {
@@ -2269,6 +2319,9 @@ static const SseImmDef SSE_IMM[] = {
     {"cmpsd", 0xF2, 0xC2, 8},
     {"shufps", 0x00, 0xC6, 16},
     {"shufpd", 0x66, 0xC6, 16},
+    {"pshufd", 0x66, 0x70, 16},
+    {"pshuflw", 0xF2, 0x70, 16},
+    {"pshufhw", 0xF3, 0x70, 16},
 };
 
 static const SseImmDef *sse_imm_lookup(const char *mn) {
@@ -2284,6 +2337,187 @@ static bool enc_sse_imm_def(Asm *a, OperandList *ol, const SseImmDef *d,
                             SBuf *b, int line, int col) {
     unsigned char opc[2] = {0x0F, (unsigned char)d->opc};
     return enc_sse_imm(a, ol, d->mn, d->pfx, opc, 2, d->mem_w, b, line, col);
+}
+
+/* ---------------- SSE2 打包整数 ---------------- */
+
+/* 打包整数移位：xmm, xmm/m 与 xmm, imm8 两种形式。 */
+typedef struct {
+    const char *mn;
+    unsigned    opc_rm;   /* xmm, xmm/m：66 0F xx /r */
+    unsigned    opc_grp;  /* xmm, imm8：66 0F 71/72/73 /ext ib */
+    int         ext;      /* 组形式的 /digit */
+} PShiftDef;
+
+static const PShiftDef PSHIFT[] = {
+    {"psllw", 0xF1, 0x71, 6}, {"pslld", 0xF2, 0x72, 6},
+    {"psllq", 0xF3, 0x73, 6}, {"psrlw", 0xD1, 0x71, 2},
+    {"psrld", 0xD2, 0x72, 2}, {"psrlq", 0xD3, 0x73, 2},
+    {"psraw", 0xE1, 0x71, 4}, {"psrad", 0xE2, 0x72, 4},
+};
+
+static const PShiftDef *pshift_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof PSHIFT / sizeof PSHIFT[0]; i++) {
+        if (strcasecmp(PSHIFT[i].mn, mn) == 0) {
+            return &PSHIFT[i];
+        }
+    }
+    return NULL;
+}
+
+/* 求 imm8 并写出组形式的 ModRM（rm 为目标 xmm）。 */
+static bool pshift_emit_imm(Asm *a, SBuf *b, const Operand *dst,
+                            const Operand *imm, const char *mn, unsigned grp,
+                            int ext, int line, int col) {
+    if (imm->kind != OP_IMM) {
+        diag_error_at(a->file, imm->line, imm->col,
+                      "'%s' requires an 8-bit immediate", mn);
+        return false;
+    }
+    int64_t v;
+    if (!eval_maybe_symbol(a, imm->imm, &v) ||
+        !check_value(a, v, 8, false, line, col, "immediate")) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, (unsigned char)grp};
+    if (!emit_sse_modrm(a, b, 0x66, false, opc, 2, ext, dst, true, mn, line,
+                        col)) {
+        return false;
+    }
+    put8(b, (unsigned)v);
+    return true;
+}
+
+static bool enc_pshift(Asm *a, OperandList *ol, const PShiftDef *d, SBuf *b,
+                       int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (!need_xmm_reg(a, dst, d->mn, line, col, "destination")) {
+        return false;
+    }
+    if (src->kind == OP_IMM) {
+        return pshift_emit_imm(a, b, dst, src, d->mn, d->opc_grp, d->ext,
+                               line, col);
+    }
+    if (!check_mem_width(a, src, 16, d->mn, line, col)) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, (unsigned char)d->opc_rm};
+    return emit_sse_modrm(a, b, 0x66, false, opc, 2, dst->reg->code, src, true,
+                          d->mn, line, col);
+}
+
+/* pslldq/psrldq xmm, imm8：66 0F 73 /ext ib。 */
+static bool enc_pshift_dq(Asm *a, OperandList *ol, const char *mn, int ext,
+                          SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *imm = &ol->ops[1];
+    if (!need_xmm_reg(a, dst, mn, line, col, "destination")) {
+        return false;
+    }
+    return pshift_emit_imm(a, b, dst, imm, mn, 0x73, ext, line, col);
+}
+
+/* movd/movq：xmm 与通用寄存器/内存之间的 32/64 位传送。 */
+static bool enc_movd_xmm(Asm *a, OperandList *ol, const char *mn, int width,
+                         SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    unsigned char opc[2] = {0x0F, 0x6E};
+
+    if (dst->kind == OP_REG && dst->reg->width == 16) {
+        if (src->kind == OP_REG && src->reg->width == 16) {
+            if (width != 8) {
+                diag_error_at(a->file, src->line, src->col,
+                              "'%s' source must be a 32-bit general-purpose "
+                              "register or memory operand",
+                              mn);
+                return false;
+            }
+            /* movq xmm, xmm：F3 0F 7E */
+            opc[1] = 0x7E;
+            return emit_sse_modrm(a, b, 0xF3, false, opc, 2, dst->reg->code,
+                                  src, true, mn, line, col);
+        }
+        if (src->kind == OP_REG) {
+            if (!reg_is_gpr(src->reg) || src->reg->width != width) {
+                diag_error_at(a->file, src->line, src->col,
+                              "'%s' source must be a %d-bit general-purpose "
+                              "register or memory operand",
+                              mn, width * 8);
+                return false;
+            }
+        } else if (src->kind == OP_MEM) {
+            if (width == 8) {
+                /* movq xmm, m64：F3 0F 7E */
+                if (!check_mem_width(a, src, 8, mn, line, col)) {
+                    return false;
+                }
+                opc[1] = 0x7E;
+                return emit_sse_modrm(a, b, 0xF3, false, opc, 2,
+                                      dst->reg->code, src, true, mn, line,
+                                      col);
+            }
+            if (!check_mem_width(a, src, 4, mn, line, col)) {
+                return false;
+            }
+        } else {
+            diag_error_at(a->file, src->line, src->col,
+                          "'%s' source must be a general-purpose register or "
+                          "memory operand",
+                          mn);
+            return false;
+        }
+        return emit_sse_modrm(a, b, 0x66, width == 8, opc, 2, dst->reg->code,
+                              src, false, mn, line, col);
+    }
+
+    /* 目标是通用寄存器或内存，源必须是 xmm。 */
+    if (src->kind != OP_REG || src->reg->width != 16) {
+        diag_error_at(a->file, src->line, src->col,
+                      "'%s' source must be an xmm register", mn);
+        return false;
+    }
+    if (dst->kind == OP_MEM) {
+        if (width == 8) {
+            /* movq m64, xmm：66 0F D6 */
+            if (!check_mem_width(a, dst, 8, mn, line, col)) {
+                return false;
+            }
+            opc[1] = 0xD6;
+            return emit_sse_modrm(a, b, 0x66, false, opc, 2, src->reg->code,
+                                  dst, true, mn, line, col);
+        }
+        if (!check_mem_width(a, dst, 4, mn, line, col)) {
+            return false;
+        }
+    } else if (dst->kind == OP_REG) {
+        if (!reg_is_gpr(dst->reg) || dst->reg->width != width) {
+            diag_error_at(a->file, dst->line, dst->col,
+                          "'%s' destination must be a %d-bit general-purpose "
+                          "register or memory operand",
+                          mn, width * 8);
+            return false;
+        }
+    } else {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'%s' destination must be a general-purpose register or "
+                      "memory operand",
+                      mn);
+        return false;
+    }
+    opc[1] = 0x7E;
+    return emit_sse_modrm(a, b, 0x66, width == 8, opc, 2, src->reg->code, dst,
+                          false, mn, line, col);
 }
 
 /* roundss/roundsd xmm, xmm/m, imm8 */
@@ -3474,6 +3708,22 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     const SseImmDef *sie = sse_imm_lookup(mn);
     if (sie) {
         return enc_sse_imm_def(a, ol, sie, b, line, col);
+    }
+    const PShiftDef *ps = pshift_lookup(mn);
+    if (ps) {
+        return enc_pshift(a, ol, ps, b, line, col);
+    }
+    if (strcasecmp(mn, "pslldq") == 0) {
+        return enc_pshift_dq(a, ol, mn, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "psrldq") == 0) {
+        return enc_pshift_dq(a, ol, mn, 3, b, line, col);
+    }
+    if (strcasecmp(mn, "movd") == 0) {
+        return enc_movd_xmm(a, ol, mn, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "movq") == 0) {
+        return enc_movd_xmm(a, ol, mn, 8, b, line, col);
     }
     if (strcasecmp(mn, "movmskps") == 0) {
         return enc_sse_movmsk(a, ol, mn, 0x00, b, line, col);

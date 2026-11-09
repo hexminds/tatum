@@ -520,6 +520,19 @@ dq 0x1234
   `cvtps2pd`/`cvtpd2ps`/`cvtdq2ps`/`cvtps2dq`/`cvttps2dq`/
   `cvtdq2pd`/`cvtpd2dq`/`cvttpd2dq`。内存操作数的浮点/整数宽度由
   助记符或显式宽度前缀决定。
+- 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、
+  `movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、
+  `paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/
+  `psubq`、`paddsb`/`paddsw`/`paddusb`/`paddusw`、`psubsb`/
+  `psubsw`/`psubusb`/`psubusw`、`pmullw`/`pmulhw`/`pmulhuw`/
+  `pmuludq`/`pmaddwd`/`psadbw`、`pand`/`pandn`/`por`/`pxor`、
+  `pcmpeqb`/`pcmpeqw`/`pcmpeqd`、`pcmpgtb`/`pcmpgtw`/`pcmpgtd`、
+  `punpcklbw`/`punpcklwd`/`punpckldq`/`punpcklqdq` 与
+  `punpckhbw`/`punpckhwd`/`punpckhdq`/`punpckhqdq`、
+  `packsswb`/`packssdw`/`packuswb`、`psllw`/`pslld`/`psllq`、
+  `psrlw`/`psrld`/`psrlq`、`psraw`/`psrad`（第二操作数为
+  xmm/m128 或 imm8）、`pslldq`/`psrldq`（第二操作数为 imm8）、
+  `pshufd`/`pshuflw`/`pshufhw`（第三操作数为 imm8）。
 - 浮点（x87）：`fld`/`fst`/`fstp`/`fild`/`fist`/`fistp`，
   `fadd`/`fsub`/`fsubr`/`fmul`/`fdiv`/`fdivr` 及其 `p` 变体，
   `fiadd`/`fisub`/`fisubr`/`fimul`/`fidiv`/`fidivr`，
@@ -533,9 +546,9 @@ dq 0x1234
   `fincstp`。x87 内存操作数必须书写宽度前缀（浮点
   `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`）。
 - SSE 标量/打包指令带有最低扩展要求（`movss`、`addps` 等为 SSE，
-  `movsd`、`addpd`、打包转换等为 SSE2，`roundss`/`roundsd` 为
-  SSE4.1）。`cpu` 伪指令设置当前允许的扩展，未启用的指令报错；
-  整数与 x87 指令不受该检查限制。
+  `movsd`、`addpd`、打包转换与打包整数指令为 SSE2，`roundss`/
+  `roundsd` 为 SSE4.1）。`cpu` 伪指令设置当前允许的扩展，未启用的
+  指令报错；整数与 x87 指令不受该检查限制。
 - 操作数形态：
   - 立即数：任意汇编期表达式（按 8.3 求值）；
   - 寄存器；
@@ -567,10 +580,9 @@ dq 0x1234
 - 字符串操作数、`$` 当前位置、`align` 等未纳入，见第 11 节。
 - 指令编码覆盖常用整数子集（含 `movsx`/`movzx`、`imul`、
   `mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、`xchg`、
-  `bswap`）、SSE/SSE2 标量与打包浮点指令及常用 x87 指令；SSE 打包
-  整数（`movdqa` 等）、AVX、字符串指令暂不支持。`cpu` 只能检查已
-  实现指令的扩展要求，未实现的扩展指令仍报 `unsupported
-  instruction`。
+  `bswap`）、SSE/SSE2 标量、打包浮点与打包整数指令及常用 x87
+  指令；AVX、字符串指令暂不支持。`cpu` 只能检查已实现指令的扩展
+  要求，未实现的扩展指令仍报 `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 

@@ -82,7 +82,7 @@
   能力设置、标签定义，以及 x86-64 常用整数子集指令
   （`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/
   `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用
-  SSE/SSE2 标量打包浮点及 x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、
+  SSE/SSE2 标量打包浮点、打包整数及 x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、
   立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。SSE
   指令按 `cpu` 设置的型号或指令集能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。

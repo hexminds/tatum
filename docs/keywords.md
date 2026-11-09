@@ -803,7 +803,7 @@ tatum [options] <input>
   按用法错误拒绝（退出码 2）。`lang` 前端默认把程序汇编为
   flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`、
   `org`/`section`/`cpu` 伪指令、标签与符号解析、x86-64 常用整数子集与
-  常用 SSE/SSE2 标量打包浮点及 x87 浮点指令编码，见
+  常用 SSE/SSE2 标量打包浮点、打包整数及 x87 浮点指令编码，见
   `docs/syntax-v0.1.md` 第 9 节），
   与 `-M/--dependencies` 互斥；
   给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
