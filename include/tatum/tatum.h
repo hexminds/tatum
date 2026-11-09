@@ -19,6 +19,11 @@ extern "C" {
 #define TATUM_MAX_COMMENTS       8
 #define TATUM_COMMENT_DELIM_MAX  4
 
+/* 预处理上限的内置默认值（可由配置键与 TatumOptions 覆盖） */
+#define TATUM_DEFAULT_MAX_DEPTH   256     /* 宏展开递归上限 */
+#define TATUM_DEFAULT_MAX_INCLUDE 64      /* %include 嵌套上限 */
+#define TATUM_DEFAULT_MAX_REP     1000000 /* %rep 单次迭代上限 */
+
 typedef struct {
     int  is_block;                     /* 0：行注释；1：块注释 */
     int  keep;                         /* 非 0：保留原文；0：移除 */
@@ -53,6 +58,12 @@ typedef struct TatumOptions {
                                       * 0：记号间空白归一化为单空格（默认） */
     int comment_nesting;             /* 非 0：块注释支持嵌套，内层起始/结束符
                                       * 成对匹配；0：块注释不嵌套（默认） */
+    int max_depth;                   /* 宏展开递归上限；0 表示内置默认
+                                      * （TATUM_DEFAULT_MAX_DEPTH） */
+    int max_include;                 /* %include 嵌套上限；0 表示内置默认
+                                      * （TATUM_DEFAULT_MAX_INCLUDE） */
+    int max_rep;                     /* %rep 单次迭代上限；0 表示内置默认
+                                      * （TATUM_DEFAULT_MAX_REP） */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

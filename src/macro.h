@@ -45,13 +45,31 @@ typedef struct {
 
 typedef struct MacroStore MacroStore;
 
+/* ms_put_multi 的结果 */
+typedef enum {
+    MS_PUT_ADDED = 0,       /* 新增一个重载定义 */
+    MS_PUT_REPLACED,        /* 同参数范围重定义：替换旧定义 */
+    MS_PUT_OVERLAP,         /* 参数范围与已有重载重叠：拒绝定义 */
+    MS_PUT_CASE_CONFLICT    /* 同名重载的大小写敏感性不一致：拒绝定义 */
+} MsPutMultiResult;
+
 MacroStore *ms_new(void);
 void        ms_free(MacroStore *ms);
 
 /* 定义/替换宏（取得 m 的所有权）。返回 true 表示替换了旧定义。 */
 bool ms_put(MacroStore *ms, Macro *m);
+/* 定义或追加多行宏重载（取得 m 的所有权；拒绝时由调用方释放）。
+ * 同一存储键下参数范围相同的定义替换旧定义，范围不重叠的定义作为
+ * 重载共存；范围重叠返回 MS_PUT_OVERLAP（conflict_* 可选出冲突的
+ * 已有范围），大小写敏感性不一致返回 MS_PUT_CASE_CONFLICT。 */
+MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
+                              int *conflict_max);
 const Macro *ms_find(const MacroStore *ms, const char *name);
 const Macro *ms_find_icase(const MacroStore *ms, const char *name);
+/* 在 name 的多行宏定义中查找接受 nargs 个实参的版本。
+ * *n_defs 返回同名定义数量（含精确与不敏感匹配；0 表示无定义）。 */
+const Macro *ms_find_multi_args(const MacroStore *ms, const char *name,
+                                int nargs, int *n_defs);
 /* 删除（先精确匹配后不敏感匹配），未找到返回 false */
 bool ms_remove(MacroStore *ms, const char *name);
 

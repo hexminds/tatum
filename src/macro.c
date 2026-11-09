@@ -106,6 +106,141 @@ bool ms_put(MacroStore *ms, Macro *m) {
     return false;
 }
 
+/* 两个名字忽略 ASCII 大小写是否相同 */
+static bool same_lower_name(const char *a, const char *b) {
+    char abuf[MS_STACK_NAME];
+    char bbuf[MS_STACK_NAME];
+    bool aheap = false;
+    bool bheap = false;
+    char *al = lower_name(a, abuf, sizeof abuf, &aheap);
+    char *bl = lower_name(b, bbuf, sizeof bbuf, &bheap);
+    bool same = strcmp(al, bl) == 0;
+    if (aheap) {
+        free(al);
+    }
+    if (bheap) {
+        free(bl);
+    }
+    return same;
+}
+
+MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
+                              int *conflict_max) {
+    if (conflict_min) {
+        *conflict_min = 0;
+    }
+    if (conflict_max) {
+        *conflict_max = 0;
+    }
+
+    /* 同一存储键：相同范围视为重定义并替换；范围重叠视为歧义 */
+    unsigned b = hash_name(m->name);
+    for (MNode *n = ms->buckets[b]; n; n = n->next) {
+        if (strcmp(n->m->name, m->name) != 0) {
+            continue;
+        }
+        if (n->m->min_params == m->min_params &&
+            n->m->max_params == m->max_params) {
+            if (n->m->icase && !m->icase) {
+                ms->n_icase--;
+            } else if (!n->m->icase && m->icase) {
+                ms->n_icase++;
+            }
+            macro_free(n->m);
+            n->m = m;
+            return MS_PUT_REPLACED;
+        }
+        if (n->m->min_params <= m->max_params &&
+            m->min_params <= n->m->max_params) {
+            if (conflict_min) {
+                *conflict_min = n->m->min_params;
+            }
+            if (conflict_max) {
+                *conflict_max = n->m->max_params;
+            }
+            return MS_PUT_OVERLAP;
+        }
+    }
+
+    /* 同名但拼写不同：大小写敏感性必须一致，否则同一调用可能命中
+     * 多个大小写规则不同的定义。 */
+    for (int i = 0; i < MS_BUCKETS; i++) {
+        for (MNode *n = ms->buckets[i]; n; n = n->next) {
+            if (n->m->icase != m->icase &&
+                same_lower_name(n->m->name, m->name)) {
+                return MS_PUT_CASE_CONFLICT;
+            }
+        }
+    }
+
+    if (m->icase) {
+        ms->n_icase++;
+    }
+    MNode *node = (MNode *)malloc(sizeof(MNode));
+    if (!node) {
+        diag_oom();
+    }
+    node->m = m;
+    node->next = ms->buckets[b];
+    ms->buckets[b] = node;
+    return MS_PUT_ADDED;
+}
+
+/* 在指定存储键下按实参个数选择定义；*count 返回该键的定义数量 */
+static const Macro *find_by_arity(const MacroStore *ms, const char *key,
+                                  int nargs, int *count) {
+    unsigned b = hash_name(key);
+    const Macro *found = NULL;
+    int n = 0;
+    for (MNode *node = ms->buckets[b]; node; node = node->next) {
+        if (strcmp(node->m->name, key) != 0) {
+            continue;
+        }
+        n++;
+        if (nargs >= node->m->min_params && nargs <= node->m->max_params) {
+            found = node->m;
+        }
+    }
+    *count = n;
+    return found;
+}
+
+const Macro *ms_find_multi_args(const MacroStore *ms, const char *name,
+                                int nargs, int *n_defs) {
+    int n = 0;
+    const Macro *m = find_by_arity(ms, name, nargs, &n);
+    if (n > 0) {
+        *n_defs = n;
+        return m;
+    }
+    if (ms->n_icase == 0) {
+        *n_defs = 0;
+        return NULL;
+    }
+
+    /* 大小写不敏感回退：只统计 i 变体定义 */
+    char buf[MS_STACK_NAME];
+    bool is_heap = false;
+    char *lower = lower_name(name, buf, sizeof buf, &is_heap);
+    unsigned b = hash_name(lower);
+    const Macro *found = NULL;
+    int ni = 0;
+    for (MNode *node = ms->buckets[b]; node; node = node->next) {
+        if (!node->m->icase || strcmp(node->m->name, lower) != 0) {
+            continue;
+        }
+        ni++;
+        if (nargs >= node->m->min_params && nargs <= node->m->max_params) {
+            found = node->m;
+        }
+    }
+    if (is_heap) {
+        free(lower);
+    }
+    *n_defs = ni;
+    return found;
+}
+
 const Macro *ms_find(const MacroStore *ms, const char *name) {
     unsigned b = hash_name(name);
     for (MNode *n = ms->buckets[b]; n; n = n->next) {
@@ -135,12 +270,13 @@ const Macro *ms_find_icase(const MacroStore *ms, const char *name) {
     return m;
 }
 
-bool ms_remove(MacroStore *ms, const char *name) {
-    /* 先精确匹配 */
-    unsigned b = hash_name(name);
+/* 删除指定存储键下的全部定义（重载一次清除），返回是否删除过 */
+static bool remove_key(MacroStore *ms, const char *key) {
+    unsigned b = hash_name(key);
     MNode **link = &ms->buckets[b];
+    bool removed = false;
     while (*link) {
-        if (strcmp((*link)->m->name, name) == 0) {
+        if (strcmp((*link)->m->name, key) == 0) {
             MNode *dead = *link;
             *link = dead->next;
             if (dead->m->icase) {
@@ -148,9 +284,18 @@ bool ms_remove(MacroStore *ms, const char *name) {
             }
             macro_free(dead->m);
             free(dead);
-            return true;
+            removed = true;
+        } else {
+            link = &(*link)->next;
         }
-        link = &(*link)->next;
+    }
+    return removed;
+}
+
+bool ms_remove(MacroStore *ms, const char *name) {
+    /* 先精确匹配：同名重载全部删除 */
+    if (remove_key(ms, name)) {
+        return true;
     }
     if (ms->n_icase == 0) {
         return false;
@@ -161,22 +306,7 @@ bool ms_remove(MacroStore *ms, const char *name) {
     char *lower = lower_name(name, buf, sizeof buf, &is_heap);
     bool removed = false;
     if (strcmp(lower, name) != 0) {
-        b = hash_name(lower);
-        link = &ms->buckets[b];
-        while (*link) {
-            if (strcmp((*link)->m->name, lower) == 0) {
-                MNode *dead = *link;
-                *link = dead->next;
-                if (dead->m->icase) {
-                    ms->n_icase--;
-                }
-                macro_free(dead->m);
-                free(dead);
-                removed = true;
-                break;
-            }
-            link = &(*link)->next;
-        }
+        removed = remove_key(ms, lower);
     }
     if (is_heap) {
         free(lower);

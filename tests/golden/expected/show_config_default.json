@@ -9,5 +9,8 @@
   "line-markers": false,
   "comment-priority": "discard",
   "whitespace": "normalize",
-  "comment-nesting": false
+  "comment-nesting": false,
+  "max-depth": 256,
+  "max-include": 64,
+  "max-rep": 1000000
 }

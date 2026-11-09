@@ -50,6 +50,7 @@
   `config_load_file`、`config_parse_text`、注释规则表解析
   （`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、
   `whitespace` 空白模式键、`comment-nesting` 块注释嵌套开关、
+  `max-depth`/`max-include`/`max-rep` 预处理器上限键（正整数），
   `config_comments_valid`（起始符重复、
   起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON
   输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元
@@ -58,7 +59,8 @@
   分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与
   `--comment`（改写首条行注释规则）、`--comment-priority`（冲突
   保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与
-  `--comment-nesting`（块注释嵌套开关）；按
+  `--comment-nesting`（块注释嵌套开关）与
+  `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；按
   命令行 > 配置文件 > 内置的优先级合并配置），
   不实现解析细节；`--show-config default|actual` 用 `config_print`
   输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；
@@ -148,7 +150,8 @@ pp_expand(tv, depth):
    尾记号是函数式宏且原文紧随其后有无空格 `(` 时，从替换起点重扫
    （覆盖 `%define f g` 后 `f(1)` 的别名调用场景）。
 
-深度上限 `PP_MAX_DEPTH = 256`。
+深度上限内置默认 `TATUM_DEFAULT_MAX_DEPTH = 256`（配置键
+`max-depth` / 命令行 `--max-depth` 可覆盖）。
 
 ### 3.1 定义时处理（handle_define）
 
@@ -196,7 +199,8 @@ pp_expand(tv, depth):
 
 搜索顺序：绝对路径直接探测；相对路径按当前文件目录（`dir_of` 取
 最后一个 `/` 或 `\`）→ `-I` 顺序；用 `fopen` 探测存在性。嵌套上限
-64。诊断中的文件名始终为打开的实际路径。参数为字符串常量，或
+内置默认 64（配置键 `max-include` / 命令行 `--max-include` 可覆盖）。
+诊断中的文件名始终为打开的实际路径。参数为字符串常量，或
 先展开为单个字符串常量的宏。
 
 `%pathsearch` 复用同一搜索函数，但不打开文件：找到后向单行宏
@@ -251,13 +255,14 @@ pp_expand(tv, depth):
   闭合为止，因此跨行块注释被组装为单条记录交给 `exec_line`；记录内
   的 `\n` 使行号按实际增长。`exec_source` 循环取行并交给
   `exec_line`；宏调用与 `%rep` 通过递归 `exec_source` 深度优先执行，
-  深度与单行宏共享 `PP_MAX_DEPTH`。
+  深度与单行宏共享 `TATUM_DEFAULT_MAX_DEPTH`（可配置）。
 - 多行宏调用压入 `MacroFrame`：实参列表、宏体副本（防止执行期间
   `%undef`/重定义导致悬空）、宏名键/声明拼写/调用拼写副本、`%%`
   局部标签序号与 `exit` 标志。
-- **递归保护**：调用前沿 `mframe` 链比较存储键；普通宏命中自身即报
-  `recursive invocation of macro`，`recursive` 宏放行（仍受深度上限）。
-- 调用时先校验实参个数在 `[min_params, max_params]` 内，再把列表
+- **递归保护**：调用前沿 `mframe` 链比较存储键与参数范围；普通宏命中
+  同一重载即报 `recursive invocation of macro`，不同参数范围的重载可
+  相互调用，`recursive` 宏放行（仍受深度上限）。
+- 调用时先按实参个数选择参数范围匹配的重载（无匹配则报错），再把列表
   补齐到 `max_params`：第 k 个缺省实参取 `defaults[k - min_params]`，
   无默认值则为空。默认值在建立 `MacroFrame` 之后逐项经
   `body_substitute` 解析，因此其中的 `%N`/`%0`/`%%`/`%00`/`%?`/`%??`
@@ -279,7 +284,8 @@ pp_expand(tv, depth):
   执行；`RepFrame.exit` 实现 `%exitrep`（所属行源在下一行前立即
   截断）。
 - `pp_expand` 跳过 `MK_MULTI`；多行宏调用仅由 `exec_line` 在行首
-  识别（首个记号是 `TK_IDENT` 且命中 `MK_MULTI`）。
+  识别：首个记号是 `TK_IDENT` 且命中 `MK_MULTI`，或位于行首连续
+  标签链（`IDENT:`/`IDENT::`）之后；标签链中每个标签单独渲染成行。
 - `cond_check_base` 统一处理条件块边界：文件、宏调用与 `%rep` 三者
   结束时都会报告并弹出未闭合的条件帧（`%exitmacro` 除外）。
 
@@ -357,17 +363,23 @@ pp_expand(tv, depth):
 
 - 链式哈希 1024 桶，FNV-1a；键为 `Macro.name`（`i` 变体存小写），
   `decl_name` 保留声明时的原始拼写（`%??` 使用）。
-- `ms_put`：同键替换（返回 true 供重定义警告）。
+- `ms_put`：同键替换（返回 true 供单行宏重定义警告）。
+- `ms_put_multi`：多行宏按参数范围重载——同范围替换，不重叠追加，
+  重叠或大小写敏感性冲突拒绝定义（`MS_PUT_OVERLAP`/
+  `MS_PUT_CASE_CONFLICT`）。
+- `ms_find_multi_args`：按实参个数选择重载，回传同名定义数量供诊断
+  区分“无匹配重载”与“无定义”。
 - `ms_find_icase`：只命中 `icase=true` 的宏（大小写敏感宏不参与
   不敏感查找）。
-- `ms_remove`：先精确后不敏感。
-- 同一名字的大小写敏感与不敏感定义共享存储键，后定义者覆盖
-  前者。
+- `ms_remove`：先精确后不敏感；同名多行宏重载全部删除。
+- 同一名字的大小写敏感与不敏感定义共享存储键；单行宏同键后定义者
+  覆盖前者，多行宏同键可保存多个不重叠范围的定义。
 
 ## 6. 测试
 
-- `tests/unit`：9 个可执行文件
-  （strutil/lexer/expr/macro/expand/directives/diag/opts/nasm_macros），
+- `tests/unit`：10 个可执行文件
+  （strutil/lexer/expr/macro/expand/directives/diag/opts/config/
+  nasm_macros），
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。`test_directives` 以
   内存源驱动每条预处理指令，并在用例注释中标注所验证的隐藏特性（如
   `%str` 的括号配对与转义、宏命名空间分离、条件栈边界、`%include` 搜索
@@ -380,7 +392,8 @@ pp_expand(tv, depth):
   （`%macro` 参数范围与默认值、`%rotate`/`%rep`/`%exitrep`、条件族、
   `%+`、`%xdefine` 时机、嵌套 `%include`），并以 CTest 用例名
   `macro_nasm_macros`（标签 `macro`）独立分类。
-- `tests/golden`：端到端用例（64 正常 + 56 错误，共 120），cmake 脚本
+- `tests/golden`：端到端用例（85 个正常用例文件 + 76 个错误用例文件，
+  共注册 164 个 Golden CTest 用例），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
   用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。CLI 用例

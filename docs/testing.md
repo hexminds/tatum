@@ -73,7 +73,7 @@ tests/
 | `test_diag` | 诊断 sink 回调、计数与 `diag_reset`、嵌套绑定恢复、`tatum_run_stream` 端到端回调与上下文恢复 |
 | `test_nasm_macros` | 由 NASM 测试套件（`nasm/test/*.asm`，BSD-2-Clause）改写：`%imacro`、`%macro` 参数范围/默认值/`%0`、空实参与 `%rotate`、`%ifmacro`/`%ifnmacro`、`%if`/`%elif`/`%ifidn`、`%iftoken`/`%ifempty`、`%ifenv`、`%+` 拼接、`%rep`/`%exitrep`、`%xdefine` 时机、嵌套 `%include`；以 CTest 标签 `macro` 独立分类 |
 | `test_opts` | 短选项聚簇、粘连/分离参数、长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息 |
-| `test_config` | JSONC 默认值、`comments` 规则表（行/块 × 保留/不保留四种组合、`keep` 缺省、空数组、互斥键、重复起始符）、旧键 `comment`、`comment-priority`（合法值、非法值、重复键、类型错误）、`whitespace`（`normalize`/`preserve`、非法值、重复键、类型错误）、`comment-nesting`（布尔值、非法值、重复键）、`config_print` 输出（默认/自定义/空规则 JSON 可被重新解析且字段一致）、尾逗号、BOM、转义、未知键/重复键/类型错误、非法字符值、注释符与前缀相同、文件读取与不存在 |
+| `test_config` | JSONC 默认值、`comments` 规则表（行/块 × 保留/不保留四种组合、`keep` 缺省、空数组、互斥键、重复起始符）、旧键 `comment`、`comment-priority`（合法值、非法值、重复键、类型错误）、`whitespace`（`normalize`/`preserve`、非法值、重复键、类型错误）、`comment-nesting`（布尔值、非法值、重复键）、`max-depth`/`max-include`/`max-rep`（正整数、边界 1 与 1000000000、0/负数/小数/字符串/超上限非法值、重复键）、`config_print` 输出（默认/自定义/空规则 JSON 可被重新解析且字段一致）、尾逗号、BOM、转义、未知键/重复键/类型错误、非法字符值、注释符与前缀相同、文件读取与不存在 |
 
 `test_opts` 与 `test_config` 直接编译 `src/opts.c`、`src/config.c`，
 其余单元测试链接 `tatum_core`，并通过其 PUBLIC include 目录访问
@@ -134,10 +134,12 @@ tests/
 
 ### 4.3 当前规模
 
-- 正常用例 81 个（含 `%include` 搜索路径与字符串宏参数、
+- 正常用例 85 个（含 `%include` 搜索路径与字符串宏参数、
   `%pathsearch`、`%depend`/`-M` 依赖输出、`%local` 局部标识符、
-  `%unmacro` 与 `%ifmacro`/`%ifnmacro`、`%ifenv` 环境变量条件
-  （含空值场景）、`-p` 自定义前缀、命名空间、`-D` 预定义、长选项、
+  `%unmacro` 与 `%ifmacro`/`%ifnmacro`、多行宏重载
+  （`macro_overload`）、行首标签链调用（`macro_label_chain`）、
+  `%ifenv` 环境变量条件（含空值场景）、`-p` 自定义前缀、命名空间、
+  `-D` 预定义、长选项、
   标准输入、GNU 排列、`--line-markers`，以及 `--config`、
   默认配置与 `--no-config` 的配置加载用例）。
 - 注释相关正常用例：`comment_block`（`/** **/` 不可保留块注释被
@@ -158,16 +160,22 @@ tests/
   `show_config_actual_default`、`show_config_actual_merged` 分别验证
   `--show-config default` 的内置默认值、`--show-config actual
   --no-config` 的默认合并结果，以及配置文件 + 命令行覆盖后的实际
-  配置 JSON 输出。
-- 错误用例 67 个（含表达式错误、指令错误、宏参数/递归错误、
+  配置 JSON 输出；`max_rep_cli` 与 `max_rep_config` 分别验证
+  命令行 `--max-rep=5` 与配置文件 `"max-rep": 5` 下迭代次数等于
+  上限时允许（边界值）。
+- 错误用例 76 个（含表达式错误、指令错误、宏参数/递归错误、
+  宏重载范围重叠、无匹配重载、重载大小写敏感性冲突、
   `%pathsearch`/`%depend` 未找到、`%local` 在宏外或重复声明、
   `%unmacro`/`%ifmacro` 缺少参数、`%ifenv` 缺少参数、非法 `-p`
   前缀、自定义前缀下的未知指令、`%fatal` 立即终止、字符串指令错误、
   `%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖、
   配置文件缺失/非法/互斥参数/非法注释符、`--comment-priority`、
-  `--whitespace`、`--comment-nesting` 与 `--show-config` 非法取值，以及同文件拒写、重复
+  `--whitespace`、`--comment-nesting`、`--show-config` 与
+  `--max-depth`/`--max-include`/`--max-rep` 非法取值，以及
+  `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
+  `--max-include=1` 自包含超限，同文件拒写、重复
   `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 151 个 Golden 用例；加上 10 个单元测试，共 161 个 CTest 用例。
+- 合计 164 个 Golden 用例；加上 10 个单元测试，共 174 个 CTest 用例。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。

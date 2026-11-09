@@ -221,11 +221,12 @@ db cat(12, 34)      ; → db 1234
 ```
 
 删除宏定义：单行宏与多行宏命名空间中的同名定义分别删除（每个
-命名空间内先精确匹配，再大小写不敏感匹配）。两个命名空间都没有
-该宏时给出警告。
+命名空间内先精确匹配，再大小写不敏感匹配）。多行宏的同名**全部
+重载**一并删除。两个命名空间都没有该宏时给出警告。
 
-`%unmacro NAME` 只删除**多行宏**命名空间中的定义，不影响单行宏；
-未找到时给出警告（`multi-line macro 'NAME' is not defined`）。
+`%unmacro NAME` 只删除**多行宏**命名空间中的定义（含同名全部
+重载），不影响单行宏；未找到时给出警告
+（`multi-line macro 'NAME' is not defined`）。
 
 ### 3.7 字符串常量与字符串化
 
@@ -389,8 +390,20 @@ db L                 ; 第 3 行 → db 3（调用行，不是定义行）
 - 定义时按**词法块**捕获 `%macro`/`%imacro`/`%rmacro`/`%irmacro`
   与匹配的 `%endmacro` 之间的全部逻辑行（同名嵌套按层数配对，四种
   形式都计入层数）；两端的指令行不属于宏体，也不产生输出。
-- 宏定义本身不产生输出。同一命名空间内重定义同名宏：警告后替换；
-  与单行宏同名不构成重定义。
+- 宏定义本身不产生输出。同名多行宏按**参数范围重载**：
+  - 参数范围完全相同：视为重定义，警告后替换旧定义（沿用旧行为）。
+  - 参数范围不重叠（如 `1` 与 `2-3`）：两个定义共存，调用时按实际
+    实参个数选择唯一匹配的定义。
+  - 参数范围重叠但并非完全相同（如已有 `1`，再定义 `1-2`）：定义
+    时报错 `overlaps existing definition`，新定义被丢弃；定义时即
+    拒绝重叠，因此调用时不会出现歧义。
+  - 同一名字（忽略大小写）的重载必须使用相同的大小写敏感性：
+    `%macro` 与 `%imacro` 混合定义同一名字时报错
+    `must agree on case sensitivity`。
+  - 与单行宏同名不构成重定义（独立命名空间）。
+- 调用时若没有任何重载接受实际实参个数：只有一个定义时沿用
+  `expects ... argument(s)` 的精确诊断；存在多个重载时报
+  `no overload of macro ... accepts ... argument(s)`。
 - 宏体在调用时逐行执行，因此宏体内可包含其他指令（`%if`、
   `%define`、`%include`、`%rotate`、`%rep` 等）、宏调用以及嵌套的
   `%macro` 定义。
@@ -401,9 +414,10 @@ db L                 ; 第 3 行 → db 3（调用行，不是定义行）
 名字 实参1, 实参2, ...
 ```
 
-- 调用必须位于行首：首个记号是宏名；或在行首标签之后（`label:`
-  或 `label::` 加空白，再跟宏名）。标签按调用点单独成行输出，宏体
-  随后展开。
+- 调用必须位于行首：首个记号是宏名；或在行首**标签链**之后
+  （连续多个 `label:`/`label::`，再跟宏名）。每个标签按调用点单独
+  成行输出，宏体随后展开；标签链之后若不是多行宏，整行按普通行
+  原样处理。
 - 实参以顶层逗号分隔；`()`、`[]` 内的逗号不切分；花括号 `{...}`
   用于分组（内部逗号不切分，花括号本身被剥离），与单行宏调用一致。
 - 实参个数必须落在声明的范围内，否则报错；实参可以为空（`m 1,`
@@ -716,6 +730,9 @@ tatum [options] <input>
       --whitespace <normalize|preserve>
                            记号间空白归一化为单空格，或保留原始数量
                            （默认 normalize）
+      --max-depth <n>      宏展开递归上限（默认 256）
+      --max-include <n>    %include 嵌套上限（默认 64）
+      --max-rep <n>        %rep 单次迭代上限（默认 1000000）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
@@ -761,6 +778,12 @@ tatum [options] <input>
 - `--comment-nesting` 只接受 `on` 或 `off`：`on` 表示块注释支持嵌套，
   `off` 表示遇到首个结束符即终止（默认）。取值非法按用法错误拒绝
   （退出码 2）。多个 `--comment-nesting` 以最后一次为准。
+- `--max-depth`/`--max-include`/`--max-rep` 只接受十进制正整数
+  （1–1000000000）：分别设置宏展开递归上限（默认 256）、`%include`
+  嵌套上限（默认 64）与 `%rep` 单次迭代上限（默认 1000000）。取值
+  非法按用法错误拒绝（退出码 2）。多个同名选项以最后一次为准。
+  达到上限的判定为“实际值 ≥ 上限”：例如 `--max-rep=5` 时 5 次迭代
+  允许，6 次报错。
 - `--show-config default` 输出当前版本的内置默认配置，
   `--show-config actual` 输出按“命令行 > 配置文件 > 内置默认”合并后
   的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要
@@ -817,7 +840,13 @@ tatum [options] <input>
     `"normalize"`；被修改行的记号间空白为单空格还是保留原始空白字节，
     等价于命令行 `--whitespace`；
   - `"comment-nesting"`：布尔，默认 `false`；块注释是否支持嵌套，
-    等价于命令行 `--comment-nesting on`。
+    等价于命令行 `--comment-nesting on`；
+  - `"max-depth"`：正整数，默认 `256`；宏展开递归上限，等价于命令行
+    `--max-depth`；
+  - `"max-include"`：正整数，默认 `64`；`%include` 嵌套上限，等价于
+    命令行 `--max-include`；
+  - `"max-rep"`：正整数，默认 `1000000`；`%rep` 单次迭代上限，等价于
+    命令行 `--max-rep`。三者取值范围均为 1–1000000000。
 - `comments` 数组最多 8 条规则（允许空数组与尾逗号）。每条规则是
   一个对象，支持以下键：
   - `"line"`：行注释起始符；块注释规则不得使用；
@@ -841,7 +870,9 @@ tatum [options] <input>
   文件中的指令前缀，`--comment` 按上条规则改写首条行注释规则，
   `--comment-priority` 覆盖配置文件中的 `comment-priority`，
   `--whitespace` 覆盖配置文件中的 `whitespace`，
-  `--comment-nesting` 覆盖配置文件中的 `comment-nesting`；
+  `--comment-nesting` 覆盖配置文件中的 `comment-nesting`，
+  `--max-depth`/`--max-include`/`--max-rep` 分别覆盖配置文件中的
+  `max-depth`/`max-include`/`max-rep`；
   `--line-markers` 与配置文件中的 `line-markers` 取逻辑或（任一为
   真即启用）。
 
@@ -850,8 +881,8 @@ tatum [options] <input>
 `tatum --show-config default` 输出内置默认配置，`--show-config actual`
 输出实际生效配置（已合并命令行与配置文件）。输出为 JSON，字段与
 配置文件键一一对应：`comments`（注释规则表）、`directive-prefix`、
-`line-markers`、`comment-priority`、`whitespace`、`comment-nesting`；
-每条注释规则输出
+`line-markers`、`comment-priority`、`whitespace`、`comment-nesting`、
+`max-depth`、`max-include`、`max-rep`；每条注释规则输出
 `line`（行注释）或 `start`/`end`（块注释）以及 `keep`。该输出可被
 `--config` 重新读取。修改任何配置项时，必须同步更新默认配置、实际
 配置的合并逻辑、本文档与测试。
@@ -881,7 +912,8 @@ tatum [options] <input>
 
 - 单行宏展开期间该宏处于"进行中"状态，其名在自身展开结果的重扫描
   中不再触发展开（`%define foo foo` 输出字面量 `foo` 而非死循环）。
-- 单行宏展开与多行宏/%rep 嵌套共用递归深度上限 256，超出报错。
+- 单行宏展开与多行宏/%rep 嵌套共用递归深度上限（默认 256，可用
+  `max-depth`/`--max-depth` 调整），超出报错。
 - 多行宏：普通 `%macro`/`%imacro` 在展开期间再次（直接或间接）
   调用自身时报 `recursive invocation of macro`；`%rmacro`/`%irmacro`
   允许递归，受同一深度上限约束。
@@ -892,6 +924,9 @@ tatum [options] <input>
   开启，最多 32 层）；行注释与字符串都不跨行，未闭合的字符串与块
   注释报 `unterminated` 错误。
 - 注释规则表最多 8 条规则。
+- `%include` 嵌套上限 64、`%rep` 单次迭代上限 1000000、宏展开递归
+  上限 256 均为内置默认值，可用配置键 `max-include`/`max-rep`/
+  `max-depth` 或对应命令行选项调整。
 - 默认值仅支持与 `最少-最多` 形式配合。
 - `%?`/`%??` 只在多行宏体（含默认值）中展开，单行宏体内的
   `%?`/`%??` 按普通行内 `%name` 原样输出。

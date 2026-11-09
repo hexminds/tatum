@@ -47,6 +47,8 @@ set(GOLDEN_CASES
     exit_cond_cleanup
     namespace
     unmacro
+    macro_overload
+    macro_label_chain
 )
 
 foreach(c ${GOLDEN_CASES})
@@ -215,7 +217,7 @@ add_test(NAME golden_show_config_actual_merged
         -DEXE=$<TARGET_FILE:tatum>
         -DEXPECTED=${GOLDEN_DIR}/expected/show_config_actual.json
         -DCAPTURE_STDOUT=1
-        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--comment-priority=keep;--comment-nesting=off"
+        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--comment-priority=keep;--comment-nesting=off;--max-depth=64;--max-rep=1000"
         -P ${GOLDEN_DIR}/run_case.cmake)
 
 # --show-config 取值非法：按用法错误拒绝
@@ -228,6 +230,87 @@ add_test(NAME golden_cli_show_config_invalid
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_show_config_invalid PROPERTIES
     PASS_REGULAR_EXPRESSION "invalid show-config")
+
+# --max-rep=5：迭代次数等于上限时允许（边界值）
+add_test(NAME golden_max_rep_cli
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/max_limits.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/max_limits.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/max_rep_cli.out
+        -DARGS=--max-rep=5
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 配置文件 max-rep：与命令行 --max-rep 等价
+add_test(NAME golden_max_rep_config
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/max_limits.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/max_limits.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/max_rep_config.out
+        -DARGS=--config=${GOLDEN_DIR}/configdir/max_rep.jsonc
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --max-rep 调低后超过上限报错
+add_test(NAME golden_max_rep_exceeded
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_rep_too_large.tasm
+        -DARGS=--max-rep=10
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_max_rep_exceeded PROPERTIES
+    PASS_REGULAR_EXPRESSION "exceeds limit")
+
+# --max-depth 调低后递归宏触发深度上限
+add_test(NAME golden_max_depth_cli
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_rmacro_depth.tasm
+        -DARGS=--max-depth=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_max_depth_cli PROPERTIES
+    PASS_REGULAR_EXPRESSION "depth exceeds")
+
+# --max-include 调低后自包含文件触发嵌套上限
+add_test(NAME golden_max_include_cli
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_include_depth.tasm
+        -DARGS=--max-include=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_max_include_cli PROPERTIES
+    PASS_REGULAR_EXPRESSION "nesting exceeds")
+
+# 上限取值非法：按用法错误拒绝（退出码 2）
+add_test(NAME golden_cli_max_rep_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--max-rep=0
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_max_rep_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid max-rep")
+
+add_test(NAME golden_cli_max_depth_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--max-depth=abc
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_max_depth_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid max-depth")
+
+add_test(NAME golden_cli_max_include_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--max-include=-1
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_max_include_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid max-include")
 
 # %include 经 -I 搜索路径
 add_test(NAME golden_include_path
@@ -499,6 +582,9 @@ set(GOLDEN_FAIL_CASES
     "fail_depend:depend file"
     "fail_unmacro_args:requires a macro name"
     "fail_ifmacro_args:expects exactly one macro name"
+    "fail_macro_overload_overlap:overlaps existing definition"
+    "fail_macro_overload_nomatch:no overload of macro"
+    "fail_macro_overload_case:must agree on case sensitivity"
 )
 
 foreach(spec ${GOLDEN_FAIL_CASES})

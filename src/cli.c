@@ -24,6 +24,9 @@ static const OptSpec OPTIONS[] = {
     {"comment-priority", 0, true},
     {"comment-nesting", 0, true},
     {"whitespace", 0, true},
+    {"max-depth", 0, true},
+    {"max-include", 0, true},
+    {"max-rep", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
@@ -60,6 +63,12 @@ static void usage(FILE *fp) {
         "      --whitespace <normalize|preserve>\n"
         "                           collapse whitespace between tokens, or"
         " keep the original spacing (default: normalize)\n"
+        "      --max-depth <n>      set the macro expansion recursion limit"
+        " (default: 256)\n"
+        "      --max-include <n>    set the %%include nesting limit"
+        " (default: 64)\n"
+        "      --max-rep <n>        set the %%rep iteration limit"
+        " (default: 1000000)\n"
         "      --show-config <default|actual>\n"
         "                           print the built-in default configuration"
         " or the effective configuration as JSON\n"
@@ -72,6 +81,30 @@ static void usage(FILE *fp) {
         "Use '-' as <input> to read from standard input. Short options may\n"
         "be combined (-hV) and take attached arguments (-Ifoo, -DFOO=1);\n"
         "long options accept --name=value and unambiguous prefixes.\n");
+}
+
+/* 预处理器上限的取值范围：与配置文件一致（1..1000000000） */
+#define CLI_LIMIT_MAX 1000000000
+
+static bool parse_limit(const char *arg, int *out) {
+    if (!arg || !*arg) {
+        return false;
+    }
+    long value = 0;
+    for (const char *p = arg; *p; p++) {
+        if (*p < '0' || *p > '9') {
+            return false;
+        }
+        value = value * 10 + (*p - '0');
+        if (value > CLI_LIMIT_MAX) {
+            return false;
+        }
+    }
+    if (value < 1) {
+        return false;
+    }
+    *out = (int)value;
+    return true;
 }
 
 /* 追加一个字符串元素（借用 argv 指针，不复制） */
@@ -99,6 +132,9 @@ int cli_main(int argc, char **argv) {
     int comment_keep_priority = -1; /* -1 表示命令行未指定 */
     int whitespace_preserve = -1;   /* -1 表示命令行未指定 */
     int comment_nesting = -1;       /* -1 表示命令行未指定 */
+    int max_depth = 0;              /* 0 表示命令行未指定 */
+    int max_include = 0;            /* 0 表示命令行未指定 */
+    int max_rep = 0;                /* 0 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     const char *config_path = NULL;
     bool no_config = false;
@@ -240,6 +276,39 @@ int cli_main(int argc, char **argv) {
                 }
                 break;
             }
+            if (r.name && strcmp(r.name, "max-depth") == 0) {
+                if (!parse_limit(r.arg, &max_depth)) {
+                    fprintf(stderr,
+                            "tatum: invalid max-depth '%s' "
+                            "(expected 1..%d)\n", r.arg, CLI_LIMIT_MAX);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "max-include") == 0) {
+                if (!parse_limit(r.arg, &max_include)) {
+                    fprintf(stderr,
+                            "tatum: invalid max-include '%s' "
+                            "(expected 1..%d)\n", r.arg, CLI_LIMIT_MAX);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "max-rep") == 0) {
+                if (!parse_limit(r.arg, &max_rep)) {
+                    fprintf(stderr,
+                            "tatum: invalid max-rep '%s' (expected 1..%d)\n",
+                            r.arg, CLI_LIMIT_MAX);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
             if (r.name && strcmp(r.name, "show-config") == 0) {
                 if (strcmp(r.arg, "default") == 0) {
                     show_config = 1;
@@ -374,6 +443,15 @@ int cli_main(int argc, char **argv) {
     if (comment_nesting >= 0) {
         cfg.comment_nesting = comment_nesting;
     }
+    if (max_depth > 0) {
+        cfg.max_depth = max_depth;
+    }
+    if (max_include > 0) {
+        cfg.max_include = max_include;
+    }
+    if (max_rep > 0) {
+        cfg.max_rep = max_rep;
+    }
     if (!config_comments_valid(&cfg, &cfg_err)) {
         fprintf(stderr, "tatum: %s\n", cfg_err.message);
         rc = 2;
@@ -406,6 +484,9 @@ int cli_main(int argc, char **argv) {
     opt.comment_keep_priority = cfg.comment_keep_priority;
     opt.whitespace_preserve = cfg.whitespace_preserve;
     opt.comment_nesting = cfg.comment_nesting;
+    opt.max_depth = cfg.max_depth;
+    opt.max_include = cfg.max_include;
+    opt.max_rep = cfg.max_rep;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

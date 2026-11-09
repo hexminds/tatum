@@ -10,9 +10,8 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#define PP_MAX_DEPTH   256     /* 宏展开递归上限 */
-#define PP_MAX_INCLUDE 64      /* %include 嵌套上限 */
-#define PP_MAX_REP     1000000 /* %rep 单次迭代上限 */
+/* 内置默认上限见 tatum.h 的 TATUM_DEFAULT_MAX_*（可由配置键
+ * max-depth/max-include/max-rep 与命令行覆盖） */
 
 struct CondFrame;
 struct MacroFrame;
@@ -30,6 +29,9 @@ typedef struct {
     int     comment_keep_priority; /* 非 0：注释冲突时保留性优先 */
     int     whitespace_preserve;   /* 非 0：原地替换，保留原始空白 */
     int     comment_nesting;       /* 非 0：块注释支持嵌套 */
+    int     max_depth;             /* 宏展开递归上限 */
+    int     max_include;           /* %include 嵌套上限 */
+    int     max_rep;               /* %rep 单次迭代上限 */
     FILE   *out;
     int     include_depth;
     bool    fatal;         /* %fatal 置位：立即终止后续处理 */

@@ -44,6 +44,9 @@ void pp_init(PP *pp, FILE *out) {
     pp->comment_keep_priority = 0;
     pp->whitespace_preserve = 0;
     pp->comment_nesting = 0;
+    pp->max_depth = TATUM_DEFAULT_MAX_DEPTH;
+    pp->max_include = TATUM_DEFAULT_MAX_INCLUDE;
+    pp->max_rep = TATUM_DEFAULT_MAX_REP;
     pp->out = out;
     pp->include_depth = 0;
     pp->fatal = false;
@@ -497,6 +500,8 @@ typedef struct MacroFrame {
     char   *invoked;   /* 调用拼写副本（%?） */
     int     nargs;     /* 形参个数上限（max_params） */
     int     actual_nargs; /* 调用时实际传入的实参个数（%0） */
+    int     min_params;   /* 本次调用命中的定义范围（重载/递归检测） */
+    int     max_params;
     unsigned long id;  /* %% 局部标签序号 */
     bool    exit;      /* %exitmacro 置位后立即结束本次宏展开 */
     char  **locals;    /* %local 声明的局部标识符（strdup 拥有） */
@@ -795,10 +800,10 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
 }
 
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
-    if (depth >= PP_MAX_DEPTH) {
+    if (depth >= pp->max_depth) {
         diag_error_at(file, tv->n > 0 ? tv->v[0].line : 0, tv_col(tv, 0),
                       "macro expansion depth exceeds %d (recursive macro?)",
-                      PP_MAX_DEPTH);
+                      pp->max_depth);
         return false;
     }
 
@@ -1329,9 +1334,9 @@ static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
         return;
     }
 
-    if (pp->include_depth >= PP_MAX_INCLUDE) {
+    if (pp->include_depth >= pp->max_include) {
         diag_error(file, line, "%%include nesting exceeds %d levels",
-                   PP_MAX_INCLUDE);
+                   pp->max_include);
         free(name);
         return;
     }
@@ -2885,27 +2890,14 @@ static void mframe_locals_free(MacroFrame *mf) {
     mf->cap_locals = 0;
 }
 
-/* 调用多行宏：建立宏上下文并逐行执行宏体 */
+/* 调用多行宏：按实参个数选择重载，建立宏上下文并逐行执行宏体 */
 static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
-                             const Macro *m, int depth) {
-    if (depth >= PP_MAX_DEPTH) {
+                             const char *name, int depth) {
+    if (depth >= pp->max_depth) {
         diag_error_at(file, line, tv_col(tv, 0),
                       "macro expansion depth exceeds %d (recursive macro?)",
-                      PP_MAX_DEPTH);
+                      pp->max_depth);
         return;
-    }
-
-    /* 普通 %macro 不得直接或间接递归自身；%rmacro 允许（仍受深度上限约束） */
-    if (!m->recursive) {
-        for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
-            if (strcmp(f->name, m->name) == 0) {
-                diag_error_at(file, line, tv_col(tv, 0),
-                              "recursive invocation of macro '%s' "
-                              "(declare with %%rmacro)",
-                              m->name);
-                return;
-            }
-        }
     }
 
     size_t end = tv->n;
@@ -2914,20 +2906,57 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     }
     ArgList args;
     split_args(tv, 1, end, &args);
-    if ((int)args.n < m->min_params || (int)args.n > m->max_params) {
-        if (m->min_params == m->max_params) {
-            diag_error_at(file, line, tv_col(tv, 0),
-                          "macro '%s' expects %d argument(s), got %lu",
-                          m->name, m->nparams, (unsigned long)args.n);
+    int n_defs = 0;
+    const Macro *m =
+        ms_find_multi_args(pp->mmacros, name, (int)args.n, &n_defs);
+    if (!m) {
+        int col = tv_col(tv, 0);
+        if (n_defs == 0) {
+            diag_error_at(file, line, col, "macro '%s' is not defined", name);
+        } else if (n_defs == 1) {
+            /* 单一定义沿用既有的精确诊断文字 */
+            const Macro *only = ms_find(pp->mmacros, name);
+            if (!only) {
+                only = ms_find_icase(pp->mmacros, name);
+            }
+            if (only && only->min_params == only->max_params) {
+                diag_error_at(file, line, col,
+                              "macro '%s' expects %d argument(s), got %lu",
+                              only->name, only->nparams,
+                              (unsigned long)args.n);
+            } else {
+                diag_error_at(file, line, col,
+                              "macro '%s' expects between %d and %d "
+                              "argument(s), got %lu",
+                              only ? only->name : name,
+                              only ? only->min_params : 0,
+                              only ? only->max_params : 0,
+                              (unsigned long)args.n);
+            }
         } else {
-            diag_error_at(file, line, tv_col(tv, 0),
-                          "macro '%s' expects between %d and %d argument(s), "
-                          "got %lu",
-                          m->name, m->min_params, m->max_params,
-                          (unsigned long)args.n);
+            diag_error_at(file, line, col,
+                          "no overload of macro '%s' accepts %lu argument(s)",
+                          name, (unsigned long)args.n);
         }
         args_free(&args);
         return;
+    }
+
+    /* 普通 %macro 不得直接或间接递归自身；不同参数范围的重载视为
+     * 不同定义，允许相互调用（%rmacro 允许任意递归，仍受深度上限约束）。 */
+    if (!m->recursive) {
+        for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
+            if (strcmp(f->name, m->name) == 0 &&
+                f->min_params == m->min_params &&
+                f->max_params == m->max_params) {
+                diag_error_at(file, line, tv_col(tv, 0),
+                              "recursive invocation of macro '%s' "
+                              "(declare with %%rmacro)",
+                              m->name);
+                args_free(&args);
+                return;
+            }
+        }
     }
     int actual = (int)args.n;
 
@@ -2940,6 +2969,8 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     mf.invoked = str_dup(tv->v[0].text);
     mf.nargs = actual; /* 默认值解析期间只能引用已就位实参 */
     mf.actual_nargs = actual;
+    mf.min_params = m->min_params;
+    mf.max_params = m->max_params;
     mf.id = ++pp->macro_serial;
     mf.file = file;
     mf.line = line;
@@ -3123,8 +3154,25 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     body.n = 0;
     body.cap = 0;
 
-    if (ms_put(pp->mmacros, m)) {
+    int conflict_min = 0;
+    int conflict_max = 0;
+    MsPutMultiResult res =
+        ms_put_multi(pp->mmacros, m, &conflict_min, &conflict_max);
+    if (res == MS_PUT_REPLACED) {
         diag_warn(file, line, "macro '%s' redefined", m->name);
+    } else if (res == MS_PUT_OVERLAP) {
+        diag_error(file, line,
+                   "macro '%s' overload %d-%d overlaps existing definition "
+                   "%d-%d",
+                   m->name, m->min_params, m->max_params, conflict_min,
+                   conflict_max);
+        macro_free(m);
+    } else if (res == MS_PUT_CASE_CONFLICT) {
+        diag_error(file, line,
+                   "macro '%s' overloads must agree on case sensitivity "
+                   "(%%macro vs %%imacro)",
+                   m->name);
+        macro_free(m);
     }
 }
 
@@ -3166,17 +3214,17 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
         strvec_free(&body);
         return;
     }
-    if (count > PP_MAX_REP) {
+    if (count > pp->max_rep) {
         diag_error(file, line,
                    "%%rep iteration count %lld exceeds limit %d",
-                   (long long)count, PP_MAX_REP);
+                   (long long)count, pp->max_rep);
         strvec_free(&body);
         return;
     }
-    if (depth >= PP_MAX_DEPTH) {
+    if (depth >= pp->max_depth) {
         diag_error_at(file, line, tv_col(tv, 0),
                       "macro expansion depth exceeds %d (recursive macro?)",
-                      PP_MAX_DEPTH);
+                      pp->max_depth);
         strvec_free(&body);
         return;
     }
@@ -3271,13 +3319,10 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     pp->last_marker_line = line;
 }
 
-/* 先大小写敏感、再 i 变体查找多行宏 */
-static const Macro *find_multi_macro(PP *pp, const char *name) {
-    const Macro *m = ms_find(pp->mmacros, name);
-    if (!m) {
-        m = ms_find_icase(pp->mmacros, name);
-    }
-    return m;
+/* 该名字是否存在任意多行宏定义（先大小写敏感、再 i 变体） */
+static bool has_multi_macro(PP *pp, const char *name) {
+    return ms_find(pp->mmacros, name) != NULL ||
+           ms_find_icase(pp->mmacros, name) != NULL;
 }
 
 static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
@@ -3355,47 +3400,70 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         return true;
     }
 
-    /* 行首标签后的多行宏调用：label: MACRO args
-     * 标签按调用点单独成行输出，宏体随后展开（NASM 语义）。 */
+    /* 行首标签链后的多行宏调用：label1: label2: ... MACRO args
+     * 每个标签按调用点单独成行输出，宏体随后展开；标签链仅限行首连续
+     * 的 `IDENT:`（可接受 `::`）。 */
     if (sig < tv.n && tv.v[sig].kind == TK_IDENT) {
-        size_t k = sig + 1;
-        if (k < tv.n && tv.v[k].kind == TK_PUNCT &&
-            strcmp(tv.v[k].text, ":") == 0) {
-            k++;
+        size_t k = sig;
+        bool have_label = false;
+        for (;;) {
+            if (k >= tv.n || tv.v[k].kind != TK_IDENT) {
+                break;
+            }
+            if (k + 1 >= tv.n || tv.v[k + 1].kind != TK_PUNCT ||
+                strcmp(tv.v[k + 1].text, ":") != 0) {
+                break;
+            }
+            size_t next = k + 2;
             /* 接受 :: 形式 */
-            if (k < tv.n && tv.v[k].kind == TK_PUNCT &&
-                strcmp(tv.v[k].text, ":") == 0) {
-                k++;
+            if (next < tv.n && tv.v[next].kind == TK_PUNCT &&
+                strcmp(tv.v[next].text, ":") == 0) {
+                next++;
             }
-            if (k < tv.n && tv.v[k].kind == TK_IDENT) {
-                const Macro *lm = find_multi_macro(pp, tv.v[k].text);
-                if (lm) {
-                    TokVec pre;
-                    tv_slice(&tv, 0, k, &pre);
-                    mark_output_line(pp, file, line_no);
-                    SBuf r;
-                    sbuf_init(&r);
-                    if (pp->whitespace_preserve) {
-                        pp_render_preserve(&pre, pp->prefix, &r);
-                    } else {
-                        pp_render(&pre, pp->prefix, &r);
-                    }
-                    if (r.data) {
-                        fputs(r.data, pp->out);
-                    }
-                    sbuf_free(&r);
-                    fputc('\n', pp->out);
-                    tv_free(&pre);
-
-                    TokVec rest;
-                    tv_slice(&tv, k, tv.n, &rest);
-                    tv_strip_comments(&rest);
-                    invoke_multiline(pp, file, line_no, &rest, lm, depth);
-                    tv_free(&rest);
-                    tv_free(&tv);
-                    return true;
+            k = next;
+            have_label = true;
+        }
+        if (have_label && k < tv.n && tv.v[k].kind == TK_IDENT &&
+            has_multi_macro(pp, tv.v[k].text)) {
+            mark_output_line(pp, file, line_no);
+            size_t start = 0;
+            size_t p = sig;
+            while (p < k) {
+                size_t end = p + 2;
+                if (end < tv.n && tv.v[end].kind == TK_PUNCT &&
+                    strcmp(tv.v[end].text, ":") == 0) {
+                    end++;
                 }
+                TokVec seg;
+                tv_slice(&tv, start, end, &seg);
+                /* 后续标签单独成行时从第 1 列开始 */
+                if (start > 0 && seg.n > 0) {
+                    seg.v[0].sp_before = false;
+                }
+                SBuf r;
+                sbuf_init(&r);
+                if (pp->whitespace_preserve) {
+                    pp_render_preserve(&seg, pp->prefix, &r);
+                } else {
+                    pp_render(&seg, pp->prefix, &r);
+                }
+                if (r.data) {
+                    fputs(r.data, pp->out);
+                }
+                sbuf_free(&r);
+                fputc('\n', pp->out);
+                tv_free(&seg);
+                start = end;
+                p = end;
             }
+
+            TokVec rest;
+            tv_slice(&tv, k, tv.n, &rest);
+            tv_strip_comments(&rest);
+            invoke_multiline(pp, file, line_no, &rest, tv.v[k].text, depth);
+            tv_free(&rest);
+            tv_free(&tv);
+            return true;
         }
     }
 
@@ -3424,13 +3492,13 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     }
 
     if (sig < tv.n && tv.v[sig].kind == TK_IDENT) {
-        const Macro *m = find_multi_macro(pp, tv.v[sig].text);
-        if (m) {
+        const char *name = tv.v[sig].text;
+        if (has_multi_macro(pp, name)) {
             if (sig > 0) {
                 tv_remove(&tv, 0, sig);
             }
             tv_strip_comments(&tv);
-            invoke_multiline(pp, file, line_no, &tv, m, depth);
+            invoke_multiline(pp, file, line_no, &tv, name, depth);
             tv_free(&tv);
             return true;
         }
@@ -3766,6 +3834,15 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         pp.comment_keep_priority = opt->comment_keep_priority;
         pp.whitespace_preserve = opt->whitespace_preserve;
         pp.comment_nesting = opt->comment_nesting;
+        if (opt->max_depth > 0) {
+            pp.max_depth = opt->max_depth;
+        }
+        if (opt->max_include > 0) {
+            pp.max_include = opt->max_include;
+        }
+        if (opt->max_rep > 0) {
+            pp.max_rep = opt->max_rep;
+        }
         pp_set_include_dirs(&pp, opt->include_dirs, opt->n_include_dirs);
         pp.line_markers = opt->emit_line_markers != 0;
         for (int i = 0; i < opt->n_defines; i++) {

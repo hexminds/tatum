@@ -2,5 +2,8 @@
   "directive-prefix": "!",
   "line-markers": true,
   "whitespace": "normalize",
-  "comment-nesting": true
+  "comment-nesting": true,
+  "max-depth": 128,
+  "max-include": 32,
+  "max-rep": 200000
 }

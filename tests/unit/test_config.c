@@ -36,7 +36,9 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->line_markers != b->line_markers ||
         a->comment_keep_priority != b->comment_keep_priority ||
         a->whitespace_preserve != b->whitespace_preserve ||
-        a->comment_nesting != b->comment_nesting) {
+        a->comment_nesting != b->comment_nesting ||
+        a->max_depth != b->max_depth || a->max_include != b->max_include ||
+        a->max_rep != b->max_rep) {
         return false;
     }
     for (int i = 0; i < a->n_comments; i++) {
@@ -91,6 +93,9 @@ static void run_tests(void) {
     CHECK_I64(cfg.comment_keep_priority, 0);
     CHECK_I64(cfg.whitespace_preserve, 0);
     CHECK_I64(cfg.comment_nesting, 0);
+    CHECK_I64(cfg.max_depth, TATUM_DEFAULT_MAX_DEPTH);
+    CHECK_I64(cfg.max_include, TATUM_DEFAULT_MAX_INCLUDE);
+    CHECK_I64(cfg.max_rep, TATUM_DEFAULT_MAX_REP);
 
     /* 空对象：全部使用默认值 */
     expect_ok("{}", &cfg);
@@ -101,6 +106,9 @@ static void run_tests(void) {
     CHECK_I64(cfg.comment_keep_priority, 0);
     CHECK_I64(cfg.whitespace_preserve, 0);
     CHECK_I64(cfg.comment_nesting, 0);
+    CHECK_I64(cfg.max_depth, TATUM_DEFAULT_MAX_DEPTH);
+    CHECK_I64(cfg.max_include, TATUM_DEFAULT_MAX_INCLUDE);
+    CHECK_I64(cfg.max_rep, TATUM_DEFAULT_MAX_REP);
 
     /* 注释优先级 */
     expect_ok("{\"comment-priority\": \"keep\"}", &cfg);
@@ -136,6 +144,26 @@ static void run_tests(void) {
     expect_error("{\n  \"comment-nesting\": true,\n"
                  "  \"comment-nesting\": false\n}\n",
                  3, "duplicate key 'comment-nesting'");
+
+    /* 预处理器上限：正整数，1..1000000000 */
+    expect_ok("{\"max-depth\": 64, \"max-include\": 8, \"max-rep\": 100}",
+              &cfg);
+    CHECK_I64(cfg.max_depth, 64);
+    CHECK_I64(cfg.max_include, 8);
+    CHECK_I64(cfg.max_rep, 100);
+    expect_ok("{\"max-depth\": 1000000000}", &cfg);
+    CHECK_I64(cfg.max_depth, 1000000000);
+    expect_error("{\"max-depth\": 0}", 1, "between 1 and");
+    expect_error("{\"max-include\": -1}", 1, "must be an integer");
+    expect_error("{\"max-rep\": 1.5}", 1, "must be an integer");
+    expect_error("{\"max-rep\": \"100\"}", 1, "must be an integer");
+    expect_error("{\"max-depth\": 1000000001}", 1, "between 1 and");
+    expect_error("{\n  \"max-depth\": 1,\n  \"max-depth\": 2\n}\n", 3,
+                 "duplicate key 'max-depth'");
+    expect_error("{\n  \"max-include\": 1,\n  \"max-include\": 2\n}\n", 3,
+                 "duplicate key 'max-include'");
+    expect_error("{\n  \"max-rep\": 1,\n  \"max-rep\": 2\n}\n", 3,
+                 "duplicate key 'max-rep'");
 
     /* 完整配置：旧键 comment、指令前缀与尾逗号 */
     expect_ok("// header\n"
@@ -283,6 +311,9 @@ static void run_tests(void) {
     CHECK(strstr(json, "\"comment-priority\": \"discard\"") != NULL);
     CHECK(strstr(json, "\"whitespace\": \"normalize\"") != NULL);
     CHECK(strstr(json, "\"comment-nesting\": false") != NULL);
+    CHECK(strstr(json, "\"max-depth\": 256") != NULL);
+    CHECK(strstr(json, "\"max-include\": 64") != NULL);
+    CHECK(strstr(json, "\"max-rep\": 1000000") != NULL);
     CHECK(config_parse_text(json, &cfg, &err) == CONFIG_OK);
     CHECK(same_config(&def, &cfg));
 
@@ -296,7 +327,10 @@ static void run_tests(void) {
               "\"line-markers\": true,"
               "\"comment-priority\": \"keep\","
               "\"whitespace\": \"preserve\","
-              "\"comment-nesting\": true}",
+              "\"comment-nesting\": true,"
+              "\"max-depth\": 32,"
+              "\"max-include\": 4,"
+              "\"max-rep\": 500}",
               &cfg);
     print_to_buf(&cfg, json, sizeof json);
     CHECK(config_parse_text(json, &def, &err) == CONFIG_OK);

@@ -534,6 +534,22 @@ static void run_tests(void) {
            "label:\n"
            "db 3\n");
 
+    /* 隐藏特性：行首标签链后的宏调用——每个标签单独成行输出。 */
+    run_ok("%macro m 1\n"
+           "db %1\n"
+           "%endmacro\n"
+           "first: second: m 3\n",
+           "first:\n"
+           "second:\n"
+           "db 3\n");
+
+    /* 标签链后不是多行宏时，整行按普通行输出。 */
+    run_ok("%macro m 1\n"
+           "db %1\n"
+           "%endmacro\n"
+           "first: second: nop\n",
+           "first: second: nop\n");
+
     /* 隐藏特性：%imacro 定义大小写不敏感的多行宏。 */
     run_ok("%imacro Shout 1\n"
            "db %1\n"

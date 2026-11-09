@@ -74,6 +74,64 @@ static void run_tests(void) {
     CHECK(ms_find_icase(ms2, "FOO") == NULL);
     ms_free(ms2);
 
+    /* 多行宏重载：按参数范围共存、按实参个数选择 */
+    MacroStore *mm = ms_new();
+    Macro *a = macro_new("ov", MK_MULTI, false, 1);
+    CHECK(ms_put_multi(mm, a, NULL, NULL) == MS_PUT_ADDED);
+    Macro *b = macro_new("ov", MK_MULTI, false, 3);
+    b->min_params = 2;
+    b->max_params = 3;
+    CHECK(ms_put_multi(mm, b, NULL, NULL) == MS_PUT_ADDED);
+
+    int n = 0;
+    CHECK(ms_find_multi_args(mm, "ov", 1, &n) == a);
+    CHECK_I64(n, 2);
+    CHECK(ms_find_multi_args(mm, "ov", 2, &n) == b);
+    CHECK(ms_find_multi_args(mm, "ov", 3, &n) == b);
+    CHECK(ms_find_multi_args(mm, "ov", 0, &n) == NULL);
+    CHECK_I64(n, 2);
+    CHECK(ms_find_multi_args(mm, "ov", 4, &n) == NULL);
+
+    /* 同范围内重定义：替换旧定义并警告 */
+    Macro *c = macro_new("ov", MK_MULTI, false, 1);
+    CHECK(ms_put_multi(mm, c, NULL, NULL) == MS_PUT_REPLACED);
+    CHECK(ms_find_multi_args(mm, "ov", 1, &n) == c);
+    CHECK_I64(n, 2);
+
+    /* 范围重叠：拒绝定义，返回冲突的已有范围 */
+    Macro *d = macro_new("ov", MK_MULTI, false, 2);
+    d->min_params = 1;
+    d->max_params = 2;
+    int cmin = 0;
+    int cmax = 0;
+    CHECK(ms_put_multi(mm, d, &cmin, &cmax) == MS_PUT_OVERLAP);
+    CHECK_I64(cmin, 2); /* 已有定义 2-3 与 1-2 在 2 处重叠 */
+    CHECK_I64(cmax, 3);
+    macro_free(d);
+
+    /* 同一名字的大小写敏感性必须一致 */
+    Macro *e = macro_new("OV", MK_MULTI, true, 4);
+    CHECK(ms_put_multi(mm, e, NULL, NULL) == MS_PUT_CASE_CONFLICT);
+    macro_free(e);
+    CHECK(ms_find_multi_args(mm, "ov", 4, &n) == NULL);
+    CHECK_I64(n, 2);
+
+    /* %unmacro：一次删除同名全部重载 */
+    CHECK(ms_remove(mm, "ov") == true);
+    CHECK(ms_find_multi_args(mm, "ov", 1, &n) == NULL);
+    CHECK_I64(n, 0);
+    ms_free(mm);
+
+    /* i 变体多行宏：调用拼写不同也按实参个数命中 */
+    MacroStore *mi = ms_new();
+    Macro *iv = macro_new("IVar", MK_MULTI, true, 2);
+    CHECK(ms_put_multi(mi, iv, NULL, NULL) == MS_PUT_ADDED);
+    CHECK(ms_find_multi_args(mi, "ivar", 2, &n) == iv);
+    CHECK(ms_find_multi_args(mi, "IVAR", 2, &n) == iv);
+    CHECK(ms_find_multi_args(mi, "IVAR", 1, &n) == NULL);
+    CHECK_I64(n, 1);
+    ms_free(mi);
+
     ms_free(ms);
 }
 

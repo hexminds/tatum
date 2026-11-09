@@ -52,6 +52,9 @@ void config_defaults(TatumConfig *cfg) {
     cfg->comment_keep_priority = 0;
     cfg->whitespace_preserve = 0;
     cfg->comment_nesting = 0;
+    cfg->max_depth = TATUM_DEFAULT_MAX_DEPTH;
+    cfg->max_include = TATUM_DEFAULT_MAX_INCLUDE;
+    cfg->max_rep = TATUM_DEFAULT_MAX_REP;
 }
 
 static bool is_alnum(char c) {
@@ -265,6 +268,36 @@ static bool match_word(const char *p, const char *word) {
     }
     char next = p[n];
     return !(next == '_' || is_alnum(next));
+}
+
+/* 配置中的正整数上限：至少 1，最多 1000000000（避免 int 溢出） */
+#define CONFIG_INT_MAX 1000000000
+
+static bool parse_positive_int(Cursor *c, const char *key, int *out) {
+    int value_line = c->line;
+    if (!(*c->p >= '0' && *c->p <= '9')) {
+        return fail(c, value_line, "value of '%s' must be an integer", key);
+    }
+    long long value = 0;
+    while (*c->p >= '0' && *c->p <= '9') {
+        value = value * 10 + (*c->p - '0');
+        if (value > CONFIG_INT_MAX) {
+            return fail(c, value_line,
+                        "value of '%s' must be between 1 and %d", key,
+                        CONFIG_INT_MAX);
+        }
+        c->p++;
+    }
+    char next = *c->p;
+    if (next == '.' || next == '+' || next == '-' || is_alnum(next)) {
+        return fail(c, value_line, "value of '%s' must be an integer", key);
+    }
+    if (value < 1) {
+        return fail(c, value_line, "value of '%s' must be between 1 and %d",
+                    key, CONFIG_INT_MAX);
+    }
+    *out = (int)value;
+    return true;
 }
 
 static bool parse_bool(Cursor *c, bool *out) {
@@ -505,6 +538,9 @@ typedef enum {
     KEY_COMMENT_PRIORITY,
     KEY_WHITESPACE,
     KEY_COMMENT_NESTING,
+    KEY_MAX_DEPTH,
+    KEY_MAX_INCLUDE,
+    KEY_MAX_REP,
     KEY_UNKNOWN
 } KeyKind;
 
@@ -529,6 +565,15 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "comment-nesting") == 0) {
         return KEY_COMMENT_NESTING;
+    }
+    if (strcmp(key, "max-depth") == 0) {
+        return KEY_MAX_DEPTH;
+    }
+    if (strcmp(key, "max-include") == 0) {
+        return KEY_MAX_INCLUDE;
+    }
+    if (strcmp(key, "max-rep") == 0) {
+        return KEY_MAX_REP;
     }
     return KEY_UNKNOWN;
 }
@@ -576,6 +621,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_priority = false;
     bool seen_whitespace = false;
     bool seen_nesting = false;
+    bool seen_max_depth = false;
+    bool seen_max_include = false;
+    bool seen_max_rep = false;
     int comment_line = 0; /* 注释表相关的最近一行，用于前缀冲突诊断 */
 
     if (!skip_ws(c)) {
@@ -625,6 +673,15 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_COMMENT_NESTING && seen_nesting) {
             return fail(c, key_line, "duplicate key 'comment-nesting'");
+        }
+        if (kind == KEY_MAX_DEPTH && seen_max_depth) {
+            return fail(c, key_line, "duplicate key 'max-depth'");
+        }
+        if (kind == KEY_MAX_INCLUDE && seen_max_include) {
+            return fail(c, key_line, "duplicate key 'max-include'");
+        }
+        if (kind == KEY_MAX_REP && seen_max_rep) {
+            return fail(c, key_line, "duplicate key 'max-rep'");
         }
         if ((kind == KEY_COMMENT && seen_comments) ||
             (kind == KEY_COMMENTS && seen_comment)) {
@@ -724,6 +781,21 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             }
             cfg->comment_nesting = value ? 1 : 0;
             seen_nesting = true;
+        } else if (kind == KEY_MAX_DEPTH) {
+            if (!parse_positive_int(c, "max-depth", &cfg->max_depth)) {
+                return false;
+            }
+            seen_max_depth = true;
+        } else if (kind == KEY_MAX_INCLUDE) {
+            if (!parse_positive_int(c, "max-include", &cfg->max_include)) {
+                return false;
+            }
+            seen_max_include = true;
+        } else if (kind == KEY_MAX_REP) {
+            if (!parse_positive_int(c, "max-rep", &cfg->max_rep)) {
+                return false;
+            }
+            seen_max_rep = true;
         } else {
             char value[CONFIG_KEY_MAX];
             size_t vlen = 0;
@@ -920,5 +992,7 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fputs(cfg->whitespace_preserve ? "\"preserve\"" : "\"normalize\"", fp);
     fputs(",\n  \"comment-nesting\": ", fp);
     fputs(cfg->comment_nesting ? "true" : "false", fp);
-    fputs("\n}\n", fp);
+    fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth,
+            cfg->max_include);
+    fprintf(fp, ",\n  \"max-rep\": %d\n}\n", cfg->max_rep);
 }
