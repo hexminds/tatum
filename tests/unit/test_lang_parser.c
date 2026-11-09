@@ -130,6 +130,12 @@ static void run_tests(void) {
     check_raw(m.v[2], 1, "nop", "nop");
     lang_module_free(&m);
 
+    /* 分组内的 ';' 不结束普通语句（交给调用点按 stmt 实参校验） */
+    m = parse_ok("emit(mov rax; mov rbx)\n");
+    CHECK(m.n == 1);
+    check_raw(m.v[0], 8, "emit", ")");
+    lang_module_free(&m);
+
     /* 源位置来自语句首记号 */
     m = parse_ok("nop\n  hlt\n");
     CHECK(m.v[1]->line == 2);

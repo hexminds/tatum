@@ -17,4 +17,13 @@
  * 返回 false。 */
 bool lang_parse(const char *file, const LangTokVec *toks, LangModule *out);
 
+/* 把一段记号切片解析为单个表达式 / 单条语句，供执行器处理宏实参与
+ * 默认值使用。切片必须在语法上完整（表达式必须吃掉全部记号；语句同理），
+ * 空切片报错。成功时 *out 由调用方用 lang_expr_free / lang_stmt_free
+ * 释放；失败时保持 NULL 并经 diag 上报。 */
+bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
+                            LangExpr **out);
+bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n,
+                            LangStmt **out);
+
 #endif /* TATUM_LANG_PARSER_H */

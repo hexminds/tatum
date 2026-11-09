@@ -1,0 +1,86 @@
+#include "lang_run.h"
+
+#include "diag.h"
+#include "lang_exec.h"
+#include "lang_lexer.h"
+#include "lang_parser.h"
+#include "outfile.h"
+#include "strutil.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static bool read_all(FILE *in, const char *name, SBuf *out) {
+    char   buf[4096];
+    size_t n;
+
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        sbuf_putn(out, buf, n);
+    }
+    if (ferror(in)) {
+        diag_error(NULL, 0, "cannot read input file '%s'", name);
+        return false;
+    }
+    return true;
+}
+
+int lang_run_stream(FILE *in, const char *input_name, const char *output,
+                    const TatumOptions *opt) {
+    const char *name = input_name ? input_name : "<stdin>";
+
+    diag_reset();
+
+    if (!opt || !opt->emit_asm) {
+        diag_error(NULL, 0,
+                   "the lang frontend requires --emit-asm "
+                   "(instruction encoding is not implemented yet)");
+        return 1;
+    }
+    if (opt->emit_dependencies) {
+        diag_error(NULL, 0,
+                   "--dependencies is not supported by the lang frontend");
+        return 1;
+    }
+
+    SBuf src;
+    sbuf_init(&src);
+    if (!read_all(in, name, &src)) {
+        sbuf_free(&src);
+        return 1;
+    }
+
+    LangTokVec toks;
+    lang_tokvec_init(&toks);
+    LangLexOptions lopt;
+    lang_lex_options_init(&lopt);
+    bool ok = lang_lex(name, src.data ? src.data : "", &lopt, &toks);
+    sbuf_free(&src);
+    if (!ok) {
+        lang_tokvec_free(&toks);
+        return 1;
+    }
+
+    LangModule mod;
+    ok = lang_parse(name, &toks, &mod);
+    lang_tokvec_free(&toks);
+    if (!ok) {
+        lang_module_free(&mod);
+        return 1;
+    }
+
+    LangIr ir;
+    lang_ir_init(&ir);
+    ok = lang_exec(name, &mod, opt, &ir);
+
+    SBuf rendered;
+    sbuf_init(&rendered);
+    if (ok) {
+        lang_ir_render(&ir, &rendered);
+        ok = outfile_write_text(output, rendered.data ? rendered.data : "",
+                                rendered.len);
+    }
+    sbuf_free(&rendered);
+    lang_ir_free(&ir);
+    lang_module_free(&mod);
+    return ok ? 0 : 1;
+}

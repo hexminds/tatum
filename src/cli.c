@@ -30,6 +30,8 @@ static const OptSpec OPTIONS[] = {
     {"show-config", 0, true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
+    {"frontend", 0, true},
+    {"emit-asm", 0, false},
     {"help", 'h', false},
     {"version", 'V', false},
 };
@@ -74,6 +76,12 @@ static void usage(FILE *fp) {
         " or the effective configuration as JSON\n"
         "      --line-markers       emit %%line markers before output lines\n"
         "  -M, --dependencies       emit a Make dependency rule instead of output\n"
+        "      --frontend <preproc|lang>\n"
+        "                           select the processing frontend"
+        " (default: preproc)\n"
+        "      --emit-asm           lang frontend: render the statement IR as"
+        " normalized assembly\n"
+        "                           (required by --frontend=lang)\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -136,6 +144,8 @@ int cli_main(int argc, char **argv) {
     int max_include = 0;            /* 0 表示命令行未指定 */
     int max_rep = 0;                /* 0 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
+    int frontend = TATUM_FRONTEND_PREPROC;
+    bool emit_asm = false;
     const char *config_path = NULL;
     bool no_config = false;
     int rc = 0;
@@ -210,6 +220,25 @@ int cli_main(int argc, char **argv) {
         default:
             if (r.name && strcmp(r.name, "line-markers") == 0) {
                 line_markers = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "emit-asm") == 0) {
+                emit_asm = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "frontend") == 0) {
+                if (strcmp(r.arg, "preproc") == 0) {
+                    frontend = TATUM_FRONTEND_PREPROC;
+                } else if (strcmp(r.arg, "lang") == 0) {
+                    frontend = TATUM_FRONTEND_LANG;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid frontend '%s' "
+                            "(expected 'preproc' or 'lang')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
                 break;
             }
             if (r.name && strcmp(r.name, "config") == 0) {
@@ -470,6 +499,29 @@ int cli_main(int argc, char **argv) {
         goto done;
     }
 
+    /* 前端选项校验：新语言前端当前只输出语句 IR，必须显式请求 --emit-asm */
+    if (frontend == TATUM_FRONTEND_LANG && !emit_asm) {
+        fprintf(stderr,
+                "tatum: --frontend=lang requires --emit-asm "
+                "(instruction encoding is not implemented yet)\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (frontend != TATUM_FRONTEND_LANG && emit_asm) {
+        fprintf(stderr, "tatum: --emit-asm requires --frontend=lang\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (frontend == TATUM_FRONTEND_LANG && dependencies) {
+        fprintf(stderr,
+                "tatum: --dependencies is not supported by the lang frontend\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+
     TatumOptions opt;
     opt.include_dirs = incdirs;
     opt.n_include_dirs = n_incdirs;
@@ -487,6 +539,8 @@ int cli_main(int argc, char **argv) {
     opt.max_depth = cfg.max_depth;
     opt.max_include = cfg.max_include;
     opt.max_rep = cfg.max_rep;
+    opt.frontend = frontend;
+    opt.emit_asm = emit_asm ? 1 : 0;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

@@ -910,11 +910,18 @@ static LangStmt *parse_raw(Parser *p) {
     LangTok       *v = NULL;
     size_t         n = 0;
     size_t         cap = 0;
+    int            depth = 0; /* () / [] 嵌套深度 */
 
     for (;;) {
         const LangTok *t = cur(p);
 
-        if (t->kind == LANG_TOK_EOF || is_sep(t) || is_punct(t, "}")) {
+        if (t->kind == LANG_TOK_EOF) {
+            break;
+        }
+        /* 分隔符只在分组之外结束普通语句；与词法层对括号内换行的
+         * 处理保持一致，使宏调用的 `stmt` 实参可作为完整记号序列
+         * 交给调用点校验。 */
+        if (depth == 0 && (is_sep(t) || is_punct(t, "}"))) {
             break;
         }
         if (is_punct(t, "{")) {
@@ -922,6 +929,11 @@ static LangStmt *parse_raw(Parser *p) {
             lang_stmt_free(s);
             fail(p, t, "unexpected '{' in statement");
             return NULL;
+        }
+        if (is_punct(t, "(") || is_punct(t, "[")) {
+            depth++;
+        } else if (depth > 0 && (is_punct(t, ")") || is_punct(t, "]"))) {
+            depth--;
         }
         tokvec_push(&v, &n, &cap, t);
         p->i++;
@@ -1051,5 +1063,87 @@ bool lang_parse(const char *file, const LangTokVec *toks, LangModule *out) {
 
     out->v = vec.v;
     out->n = vec.n;
+    return true;
+}
+
+/* ---------------- 记号切片入口（执行器使用） ---------------- */
+
+/* 构造以 EOF 结尾的临时记号数组；只做浅拷贝，解析器不释放记号。 */
+static void init_slice_parser(const char *file, const LangTok *v, size_t n,
+                              LangTok *buf, Parser *p) {
+    for (size_t i = 0; i < n; i++) {
+        buf[i] = v[i];
+    }
+    buf[n].kind = LANG_TOK_EOF;
+    buf[n].text = (char *)"";
+    buf[n].line = n ? v[n - 1].line : 1;
+    buf[n].col = n ? v[n - 1].col : 1;
+    p->file = file ? file : "<input>";
+    p->v = buf;
+    p->n = n + 1;
+    p->i = 0;
+}
+
+bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
+                            LangExpr **out) {
+    LangTok *buf;
+    Parser   p;
+    LangExpr *e = NULL;
+
+    *out = NULL;
+    if (n == 0) {
+        diag_error_at(file, 1, 1, "expected expression");
+        return false;
+    }
+    buf = (LangTok *)malloc((n + 1) * sizeof *buf);
+    if (!buf) {
+        diag_oom();
+    }
+    init_slice_parser(file, v, n, buf, &p);
+    if (!parse_expr(&p, &e)) {
+        free(buf);
+        return false;
+    }
+    if (cur(&p)->kind != LANG_TOK_EOF) {
+        fail(&p, cur(&p), "unexpected token '%s' after expression",
+             cur(&p)->text);
+        lang_expr_free(e);
+        free(buf);
+        return false;
+    }
+    free(buf);
+    *out = e;
+    return true;
+}
+
+bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n,
+                            LangStmt **out) {
+    LangTok *buf;
+    Parser   p;
+    LangStmt *s = NULL;
+
+    *out = NULL;
+    if (n == 0) {
+        diag_error_at(file, 1, 1, "expected statement");
+        return false;
+    }
+    buf = (LangTok *)malloc((n + 1) * sizeof *buf);
+    if (!buf) {
+        diag_oom();
+    }
+    init_slice_parser(file, v, n, buf, &p);
+    if (!parse_stmt(&p, &s)) {
+        free(buf);
+        return false;
+    }
+    if (cur(&p)->kind != LANG_TOK_EOF) {
+        fail(&p, cur(&p), "unexpected token '%s' after statement",
+             cur(&p)->text);
+        lang_stmt_free(s);
+        free(buf);
+        return false;
+    }
+    free(buf);
+    *out = s;
     return true;
 }

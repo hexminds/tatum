@@ -5,6 +5,10 @@ add_library(tatum_core STATIC
     lang_lexer.c
     lang_ast.c
     lang_parser.c
+    lang_ir.c
+    lang_exec.c
+    lang_run.c
+    outfile.c
     macro.c
     expr.c
     preproc.c

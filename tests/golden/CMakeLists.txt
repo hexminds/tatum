@@ -840,3 +840,94 @@ add_test(NAME golden_config_same_char
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_config_same_char PROPERTIES
     PASS_REGULAR_EXPRESSION "must differ")
+
+# ================================================================
+# 新语言前端（--frontend=lang）
+# ================================================================
+
+# 正常路径：常量、表达式、变量、循环、宏与 #local 的规范化汇编输出
+add_test(NAME golden_lang_basic
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_basic.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_basic.out
+        "-DARGS=--frontend=lang;--emit-asm"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# lang 前端缺 --emit-asm：按用法错误拒绝
+add_test(NAME golden_lang_cli_missing_emit
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DARGS=--frontend=lang
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_cli_missing_emit PROPERTIES
+    PASS_REGULAR_EXPRESSION "--frontend=lang requires --emit-asm")
+
+# --emit-asm 只适用于 lang 前端
+add_test(NAME golden_lang_cli_emit_without_lang
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DARGS=--emit-asm
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_cli_emit_without_lang PROPERTIES
+    PASS_REGULAR_EXPRESSION "--emit-asm requires --frontend=lang")
+
+# --frontend 取值非法
+add_test(NAME golden_lang_cli_invalid_frontend
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DARGS=--frontend=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_cli_invalid_frontend PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid frontend")
+
+# lang 前端不支持 -M
+add_test(NAME golden_lang_cli_dependencies
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        "-DARGS=--frontend=lang;--emit-asm;-M"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_cli_dependencies PROPERTIES
+    PASS_REGULAR_EXPRESSION "--dependencies is not supported")
+
+# 执行期错误：同一作用域重复定义
+add_test(NAME golden_lang_redefinition
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_redefinition.tasm
+        "-DARGS=--frontend=lang;--emit-asm"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_redefinition PROPERTIES
+    PASS_REGULAR_EXPRESSION "redefinition of 'a'")
+
+# 执行期错误：#break 不在循环内
+add_test(NAME golden_lang_break_outside
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_break_outside.tasm
+        "-DARGS=--frontend=lang;--emit-asm"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_break_outside PROPERTIES
+    PASS_REGULAR_EXPRESSION "#break outside loop")
+
+# 宏展开链回溯：错误附注包含正在展开的宏
+add_test(NAME golden_lang_trace
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_trace.tasm
+        "-DARGS=--frontend=lang;--emit-asm"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_trace PROPERTIES
+    PASS_REGULAR_EXPRESSION "in expansion of #macro 'inner'")

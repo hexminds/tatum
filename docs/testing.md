@@ -22,6 +22,9 @@ tests/
 │   ├── test.h            极简单元测试框架
 │   ├── test_strutil.c
 │   ├── test_lexer.c
+│   ├── test_lang_lexer.c
+│   ├── test_lang_parser.c
+│   ├── test_lang_exec.c
 │   ├── test_expr.c
 │   ├── test_macro.c
 │   ├── test_expand.c
@@ -67,7 +70,8 @@ tests/
 | `test_strutil` | `SBuf` 追加/扩容/`steal`；`str_dup`、`str_dup_n`、`str_trim_dup`、`str_lower_dup` |
 | `test_lexer` | 记号种类、空白与列号、字符串（单/双/反引号）、行/块注释规则、四种默认注释表示方式（`;`/`;;`/`/* */`/`/** **/`）、保留性优先级冲突解析、块注释跨行与保留性、块注释嵌套（默认关闭与开启后逐层配对、跨行）、注释起始符最长匹配、注释剥离辅助函数、两字符运算符、前缀相关记号 |
 | `test_lang_lexer` | 新语言词法：标识符与数字字面量规则、字符串反斜杠转义、`//` 与 `/* */` 注释、换行与 `;` 语句边界、`()`/`[]` 内换行抑制、`{}` 内不抑制、元语句前缀（默认与自定义）、CRLF、BOM、源位置、多字符运算符与变参后缀 `...`、词法错误 |
-| `test_lang_parser` | 新语言语法：普通语句边界与 `}` 规则、`#const`/`#var`/赋值、`#local`、`#expr`/`#macro` 形参类别/默认值/变参、`#if`/`#elseif`/`#else` 嵌套、`#while`/`#repeat`/`#for`（列表/范围/step/表达式序列）、`#break`/`#continue`/`#return`、表达式优先级与结合性、调用与零参 `NAME()`、语法错误诊断与源位置 |
+| `test_lang_parser` | 新语言语法：普通语句边界（含分组内 `;` 不结束语句）与 `}` 规则、`#const`/`#var`/赋值、`#local`、`#expr`/`#macro` 形参类别/默认值/变参、`#if`/`#elseif`/`#else` 嵌套、`#while`/`#repeat`/`#for`（列表/范围/step/表达式序列）、`#break`/`#continue`/`#return`、表达式优先级与结合性、调用与零参 `NAME()`、语法错误诊断与源位置 |
+| `test_lang_exec` | 新语言执行器（经 lex→parse→exec→IR 渲染）：作用域链与块内遮蔽、同作用域重定义报错、int64 运算/回绕/短路/除零/移位/字面量溢出、`#var` 与赋值、`#repeat`/`#while`/`#for`（列表/范围/`tokens` 序列）、`#break`/`#continue`、`#return` 跳出嵌套循环、`#expr` 默认参数与重定义、`defined`/`is_macro`、`#macro` 四类形参/默认值/变参/`stmt` 吞剩余记号、宏卫生与形参遮蔽、`#local` 新鲜名与位置校验、嵌套宏禁止、未定义函数/宏实参错误、`max-rep`/`max-depth` 上限 |
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
 | `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并） |
@@ -136,7 +140,8 @@ tests/
 
 ### 4.3 当前规模
 
-- 正常用例 85 个（含 `%include` 搜索路径与字符串宏参数、
+- 正常用例 86 个（新增 `lang_basic`：新语言前端的常量、表达式、
+  变量、循环、宏与 `#local` 规范化输出；其余含 `%include` 搜索路径与字符串宏参数、
   `%pathsearch`、`%depend`/`-M` 依赖输出、`%local` 局部标识符、
   `%unmacro` 与 `%ifmacro`/`%ifnmacro`、多行宏重载
   （`macro_overload`）、行首标签链调用（`macro_label_chain`）、
@@ -165,7 +170,9 @@ tests/
   配置 JSON 输出；`max_rep_cli` 与 `max_rep_config` 分别验证
   命令行 `--max-rep=5` 与配置文件 `"max-rep": 5` 下迭代次数等于
   上限时允许（边界值）。
-- 错误用例 76 个（含表达式错误、指令错误、宏参数/递归错误、
+- 错误用例 79 个（新增新语言前端的用法错误：缺 `--emit-asm`、
+  `--emit-asm` 非 lang、非法 `--frontend`、lang 与 `-M` 互斥；执行期
+  错误：同作用域重定义、循环外 `#break`、宏展开链回溯；其余含表达式错误、指令错误、宏参数/递归错误、
   宏重载范围重叠、无匹配重载、重载大小写敏感性冲突、
   `%pathsearch`/`%depend` 未找到、`%local` 在宏外或重复声明、
   `%unmacro`/`%ifmacro` 缺少参数、`%ifenv` 缺少参数、非法 `-p`
@@ -177,7 +184,7 @@ tests/
   `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
   `--max-include=1` 自包含超限，同文件拒写、重复
   `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 164 个 Golden 用例；加上 12 个单元测试，共 176 个 CTest 用例。
+- 合计 172 个 Golden 用例；加上 13 个单元测试，共 185 个 CTest 用例。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。

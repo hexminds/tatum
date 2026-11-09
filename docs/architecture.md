@@ -22,7 +22,9 @@
 
 - `include/tatum/tatum.h`：公共 API（库化预留）。提供
   `tatum_run_file`（按路径）与 `tatum_run_stream`（按已打开流，
-  供标准输入使用）两个入口。
+  供标准输入使用）两个入口；`TatumOptions.frontend` 选择 `%` 预处理器
+  （`TATUM_FRONTEND_PREPROC`，默认）或新语言前端
+  （`TATUM_FRONTEND_LANG`）。
 - `strutil`：动态字符串缓冲区与字符串工具，无依赖。
 - `diag`：诊断上下文（sink 回调 + 错误/警告计数）。每次
   `tatum_run_*` 创建并绑定独立的 `Diag`，结束后恢复调用方上下文；
@@ -43,14 +45,33 @@
   换行是语句边界，`;` 是同行分隔符，注释 `//` 与 `/* */` 按空白处理；
   标识符限定 ASCII，数字支持 0x/0b/0o，字符串支持反斜杠转义，多字符
   运算符包含 `..`、`<<`、`>>`、`<=`、`>=`、`==`、`!=`、`&&`、`||`
-  与变参后缀 `...`。当前只提供 `lang_lex`，尚未接入 CLI。
+  与变参后缀 `...`。
 - `lang_ast`：新语言的语法树与生命周期管理（`LangExpr`、`LangStmt`、
   `LangParam`、`LangSeq`、`LangModule`）。所有字符串与记号文本由节点
   拥有，`lang_module_free` 递归释放。
 - `lang_parser`：新语言的语法分析，把 `LangTokVec` 解析为模块级语法
   树。表达式使用优先级爬升，采用 C 风格优先级；`#elseif` 表示为
   `#else` 体中的嵌套 `LangStmt`。语法错误经 `diag` 上报并携带源位置，
-  失败时释放已构建的部分语法树。尚未接入 CLI，也不执行语句。
+  失败时释放已构建的部分语法树。普通语句只按记号序列保存，分组
+  `()`/`[]` 内的 `;` 不结束语句。另提供记号切片入口
+  （`lang_parse_expr_tokens`、`lang_parse_stmt_tokens`）供执行器解析
+  宏实参与默认值。
+- `lang_ir`：新语言的语句 IR（`LangIrStmt` 保存带源位置的记号序列）
+  与渲染。`lang_ir_render` 每条语句一行，记号之间用一个空格分隔，
+  `--emit-asm` 使用该文本。
+- `lang_exec`：新语言执行器。`lang_exec(file, mod, opt, ir)` 执行模块
+  语句并产出 IR：作用域链与 `#const`/`#var`/赋值、int64 表达式、
+  `#expr`/`#macro` 展开、`#local` 新鲜名（`..@<序号>.<名字>`）、
+  `#if`/`#while`/`#repeat`/`#for` 与 `#break`/`#continue`/`#return`。
+  普通语句中的编译期名字按记号文本替换，但不解析表达式。宏展开帧的
+  父作用域是全局作用域；`max-depth`/`max-rep` 分别约束展开深度与
+  循环迭代，超限报错并附展开链。
+- `lang_run`：新语言前端入口 `lang_run_stream`，串联
+  `lang_lex` → `lang_parse` → `lang_exec` → `lang_ir_render` →
+  `outfile_write_text`；要求 `emit_asm`，失败时不写输出。
+- `outfile`：共享的原子输出工具（`outfile_same`、
+  `outfile_temp_path`、`outfile_commit`、`outfile_write_text`），
+  供 `%` 预处理器与新语言前端复用；写 `<output>.tmp` 后替换目标。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
 - `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
@@ -78,10 +99,15 @@
   不实现解析细节；`--show-config default|actual` 用 `config_print`
   输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；
   `-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出
-  文件名按用法错误处理。
+  文件名按用法错误处理。`--frontend preproc|lang` 选择前端；
+  `--emit-asm` 只用于 lang 前端并为其必需，lang 前端与 `-M` 互斥；
+  违反这些约束按用法错误（退出码 2）拒绝。
 
 依赖方向严格单向：cli → opts、config、preproc；
-preproc → {lexer, macro, expr, diag, strutil}。
+preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；
+lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, outfile, diag}；
+lang_exec → {lang_ast, lang_ir, lang_parser, lexer（记号/表达式工具）,
+diag, strutil}。
 
 ## 2. 记号模型（lexer）
 
@@ -390,9 +416,9 @@ pp_expand(tv, depth):
 
 ## 6. 测试
 
-- `tests/unit`：11 个可执行文件
-  （strutil/lexer/lang_lexer/expr/macro/expand/directives/diag/opts/
-  config/nasm_macros），
+- `tests/unit`：12 个可执行文件
+  （strutil/lexer/lang_lexer/lang_parser/lang_exec/expr/macro/expand/
+  directives/diag/opts/config），另加 `nasm_macros`，
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。`test_directives` 以
   内存源驱动每条预处理指令，并在用例注释中标注所验证的隐藏特性（如
   `%str` 的括号配对与转义、宏命名空间分离、条件栈边界、`%include` 搜索
@@ -405,8 +431,8 @@ pp_expand(tv, depth):
   （`%macro` 参数范围与默认值、`%rotate`/`%rep`/`%exitrep`、条件族、
   `%+`、`%xdefine` 时机、嵌套 `%include`），并以 CTest 用例名
   `macro_nasm_macros`（标签 `macro`）独立分类。
-- `tests/golden`：端到端用例（85 个正常用例文件 + 76 个错误用例文件，
-  共注册 164 个 Golden CTest 用例），cmake 脚本
+- `tests/golden`：端到端用例（共注册 172 个 Golden CTest 用例，
+  其中 8 个覆盖新语言前端及其用法/执行错误），cmake 脚本
   驱动 `tatum` 可执行文件，行尾归一化后文本比较；错误用例以非零
   退出码 + stderr 正则（`PASS_REGULAR_EXPRESSION`）校验。行标记
   用例通过 `NORMALIZE` 把用例目录前缀归一化为 `<root>`。CLI 用例
@@ -439,7 +465,8 @@ pp_expand(tv, depth):
 `TatumOptions` 字段：`include_dirs`/`n_include_dirs`、`defines`/
 `n_defines`、`emit_line_markers`、`emit_dependencies`、`prefix`
 （0 表示默认 `%`）、`comment`（0 表示默认 `;`）、`diag_sink`、
-`diag_user`。调用方必须初始化所有字段（可用 `{0}`）。
+`diag_user`、`frontend`（`TATUM_FRONTEND_*`）、`emit_asm`
+（lang 前端必需）。调用方必须初始化所有字段（可用 `{0}`）。
 
 诊断规则：
 

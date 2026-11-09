@@ -737,6 +737,10 @@ tatum [options] <input>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
   -M, --dependencies       输出 Make 依赖规则，不输出展开文本
+      --frontend <preproc|lang>
+                           选择前端（默认 preproc）
+      --emit-asm           lang 前端：把语句 IR 渲染为规范化汇编
+                           （--frontend=lang 必需）
   -h, --help               帮助
   -V, --version            版本
   --                       结束选项解析
@@ -789,6 +793,11 @@ tatum [options] <input>
   的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要
   输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。
   取值非法按用法错误拒绝（退出码 2）。
+- `--frontend` 只接受 `preproc` 或 `lang`（默认 `preproc`），取值非法
+  按用法错误拒绝（退出码 2）。`lang` 前端要求同时给出 `--emit-asm`，
+  且与 `-M/--dependencies` 互斥；`--emit-asm` 用于其他前端同样按
+  用法错误拒绝（退出码 2）。lang 前端输出语句 IR 的规范化文本
+  （一条语句一行，记号之间单空格），不生成机器码。
 - 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`
   （列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带
   用法。
