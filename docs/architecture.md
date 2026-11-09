@@ -67,11 +67,26 @@
   父作用域是全局作用域；`max-depth`/`max-rep` 分别约束展开深度与
   循环迭代，超限报错并附展开链。
 - `lang_run`：新语言前端入口 `lang_run_stream`，串联
-  `lang_lex` → `lang_parse` → `lang_exec` → `lang_ir_render` →
-  `outfile_write_text`；要求 `emit_asm`，失败时不写输出。
+  `lang_lex` → `lang_parse` → `lang_exec`，然后按模式分派：
+  `--emit-asm` 时 `lang_ir_render` → `outfile_write_text`（诊断转储）；
+  默认时 `lang_asm_assemble` → `outfile_write_binary`（flat binary）。
+  失败时不写输出。
+- `lang_symbol`：新语言的汇编符号表（链式哈希，1024 桶，FNV-1a）。
+  符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、
+  org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
+- `lang_asm`：新语言汇编器（`docs/syntax-v0.1.md` 第 9 节）。两趟
+  消费语句 IR：第一趟收集标签并累计语句大小，第二趟求值数据伪指令
+  的操作数表达式并小端写出字节；各段按首次出现顺序拼接为
+  flat binary。本期只支持 `db`/`dw`/`dd`/`dq`、`org`、`section` 与
+  标签定义，指令语句报 `unsupported instruction`。
+- `lang_eval`：int64 表达式求值原语（数字字面量解析、一元/二元
+  运算），由 `lang_exec` 与 `lang_asm` 共享，保证编译期与汇编期
+  表达式语义一致。
 - `outfile`：共享的原子输出工具（`outfile_same`、
-  `outfile_temp_path`、`outfile_commit`、`outfile_write_text`），
-  供 `%` 预处理器与新语言前端复用；写 `<output>.tmp` 后替换目标。
+  `outfile_temp_path`、`outfile_commit`、`outfile_write_text`、
+  `outfile_write_binary`），供 `%` 预处理器与新语言前端复用；
+  写 `<output>.tmp` 后替换目标；二进制写出在 Windows 下把标准输出
+  切换为二进制模式。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
 - `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
@@ -100,14 +115,18 @@
   输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；
   `-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出
   文件名按用法错误处理。`--frontend preproc|lang` 选择前端；
-  `--emit-asm` 只用于 lang 前端并为其必需，lang 前端与 `-M` 互斥；
-  违反这些约束按用法错误（退出码 2）拒绝。
+  lang 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化
+  语句 IR 文本（诊断转储），只适用于 lang 前端；lang 前端与 `-M`
+  互斥；违反这些约束按用法错误（退出码 2）拒绝。
 
 依赖方向严格单向：cli → opts、config、preproc；
 preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；
-lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, outfile, diag}；
-lang_exec → {lang_ast, lang_ir, lang_parser, lexer（记号/表达式工具）,
-diag, strutil}。
+lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm,
+outfile, diag}；
+lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, diag,
+strutil}；
+lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval,
+lexer（记号/表达式工具）, diag, strutil}。
 
 ## 2. 记号模型（lexer）
 
@@ -416,9 +435,10 @@ pp_expand(tv, depth):
 
 ## 6. 测试
 
-- `tests/unit`：12 个可执行文件
-  （strutil/lexer/lang_lexer/lang_parser/lang_exec/expr/macro/expand/
-  directives/diag/opts/config），另加 `nasm_macros`，
+- `tests/unit`：14 个可执行文件
+  （strutil/lexer/lang_lexer/lang_parser/lang_exec/lang_symbol/
+  lang_asm/expr/macro/expand/directives/diag/opts/config），另加
+  `nasm_macros`，
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。`test_directives` 以
   内存源驱动每条预处理指令，并在用例注释中标注所验证的隐藏特性（如
   `%str` 的括号配对与转义、宏命名空间分离、条件栈边界、`%include` 搜索

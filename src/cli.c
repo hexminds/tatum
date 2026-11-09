@@ -79,9 +79,10 @@ static void usage(FILE *fp) {
         "      --frontend <preproc|lang>\n"
         "                           select the processing frontend"
         " (default: preproc)\n"
-        "      --emit-asm           lang frontend: render the statement IR as"
-        " normalized assembly\n"
-        "                           (required by --frontend=lang)\n"
+        "      --emit-asm           lang frontend: dump the statement IR as"
+        " normalized\n"
+        "                           assembly text instead of assembling to"
+        " a flat binary\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -499,15 +500,7 @@ int cli_main(int argc, char **argv) {
         goto done;
     }
 
-    /* 前端选项校验：新语言前端当前只输出语句 IR，必须显式请求 --emit-asm */
-    if (frontend == TATUM_FRONTEND_LANG && !emit_asm) {
-        fprintf(stderr,
-                "tatum: --frontend=lang requires --emit-asm "
-                "(instruction encoding is not implemented yet)\n");
-        usage(stderr);
-        rc = 2;
-        goto done;
-    }
+    /* 前端选项校验：--emit-asm 只适用于 lang 前端 */
     if (frontend != TATUM_FRONTEND_LANG && emit_asm) {
         fprintf(stderr, "tatum: --emit-asm requires --frontend=lang\n");
         usage(stderr);

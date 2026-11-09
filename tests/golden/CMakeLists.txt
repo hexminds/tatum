@@ -855,16 +855,25 @@ add_test(NAME golden_lang_basic
         "-DARGS=--frontend=lang;--emit-asm"
         -P ${GOLDEN_DIR}/run_case.cmake)
 
-# lang 前端缺 --emit-asm：按用法错误拒绝
-add_test(NAME golden_lang_cli_missing_emit
+# flat binary 输出：数据伪指令、标签、局部标签、前向引用、org 与 section
+add_test(NAME golden_lang_bin
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_bin.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_bin.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+add_test(NAME golden_lang_cli_default_asm
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
         -DARGS=--frontend=lang
-        -DEXPECT_RC=2
+        -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
-set_tests_properties(golden_lang_cli_missing_emit PROPERTIES
-    PASS_REGULAR_EXPRESSION "--frontend=lang requires --emit-asm")
+set_tests_properties(golden_lang_cli_default_asm PROPERTIES
+    PASS_REGULAR_EXPRESSION "unsupported instruction 'mov'")
 
 # --emit-asm 只适用于 lang 前端
 add_test(NAME golden_lang_cli_emit_without_lang
@@ -931,3 +940,36 @@ add_test(NAME golden_lang_trace
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_trace PROPERTIES
     PASS_REGULAR_EXPRESSION "in expansion of #macro 'inner'")
+
+# 汇编期错误：未定义符号
+add_test(NAME golden_lang_asm_undefined
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_undefined.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_asm_undefined PROPERTIES
+    PASS_REGULAR_EXPRESSION "undefined symbol 'nowhere'")
+
+# 汇编期错误：重复定义同一标签
+add_test(NAME golden_lang_asm_duplicate
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_duplicate.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_asm_duplicate PROPERTIES
+    PASS_REGULAR_EXPRESSION "duplicate symbol 'x'")
+
+# 汇编期错误：值超出 db 的取值范围
+add_test(NAME golden_lang_asm_range
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_range.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_asm_range PROPERTIES
+    PASS_REGULAR_EXPRESSION "out of range for db")

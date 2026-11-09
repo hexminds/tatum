@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 
 #ifdef _WIN32
+#  include <fcntl.h>
+#  include <io.h>
 #  ifndef NOMINMAX
 #    define NOMINMAX
 #  endif
@@ -100,6 +102,42 @@ bool outfile_write_text(const char *output, const char *data, size_t len) {
 
     char *temp = outfile_temp_path(output);
     FILE *f = fopen(temp, "w");
+    if (!f) {
+        diag_error(NULL, 0, "cannot open output file '%s'", output);
+        free(temp);
+        return false;
+    }
+    bool ok = len == 0 || fwrite(data, 1, len, f) == len;
+    if (fclose(f) != 0) {
+        ok = false;
+    }
+    if (ok && !outfile_commit(temp, output)) {
+        ok = false;
+    }
+    if (!ok) {
+        diag_error(NULL, 0, "cannot write output file '%s'", output);
+        remove(temp);
+    }
+    free(temp);
+    return ok;
+}
+
+bool outfile_write_binary(const char *output, const void *data, size_t len) {
+    if (!output) {
+#ifdef _WIN32
+        /* 标准输出默认为文本模式，会把 \n 转换为 \r\n */
+        _setmode(_fileno(stdout), _O_BINARY);
+#endif
+        if ((len > 0 && fwrite(data, 1, len, stdout) != len) ||
+            fflush(stdout) != 0) {
+            diag_error(NULL, 0, "cannot write to standard output");
+            return false;
+        }
+        return true;
+    }
+
+    char *temp = outfile_temp_path(output);
+    FILE *f = fopen(temp, "wb");
     if (!f) {
         diag_error(NULL, 0, "cannot open output file '%s'", output);
         free(temp);

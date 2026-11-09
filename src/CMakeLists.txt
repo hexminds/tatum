@@ -6,6 +6,9 @@ add_library(tatum_core STATIC
     lang_ast.c
     lang_parser.c
     lang_ir.c
+    lang_eval.c
+    lang_symbol.c
+    lang_asm.c
     lang_exec.c
     lang_run.c
     outfile.c

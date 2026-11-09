@@ -739,8 +739,8 @@ tatum [options] <input>
   -M, --dependencies       输出 Make 依赖规则，不输出展开文本
       --frontend <preproc|lang>
                            选择前端（默认 preproc）
-      --emit-asm           lang 前端：把语句 IR 渲染为规范化汇编
-                           （--frontend=lang 必需）
+      --emit-asm           lang 前端：把语句 IR 转储为规范化汇编文本，
+                           而不是汇编为 flat binary
   -h, --help               帮助
   -V, --version            版本
   --                       结束选项解析
@@ -794,10 +794,12 @@ tatum [options] <input>
   输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。
   取值非法按用法错误拒绝（退出码 2）。
 - `--frontend` 只接受 `preproc` 或 `lang`（默认 `preproc`），取值非法
-  按用法错误拒绝（退出码 2）。`lang` 前端要求同时给出 `--emit-asm`，
-  且与 `-M/--dependencies` 互斥；`--emit-asm` 用于其他前端同样按
-  用法错误拒绝（退出码 2）。lang 前端输出语句 IR 的规范化文本
-  （一条语句一行，记号之间单空格），不生成机器码。
+  按用法错误拒绝（退出码 2）。`lang` 前端默认把程序汇编为
+  flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`、标签与符号解析，
+  指令语句的编码尚未实现，汇编时报错），与 `-M/--dependencies` 互斥；
+  给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
+  记号之间单空格），不生成二进制；`--emit-asm` 用于其他前端按
+  用法错误拒绝（退出码 2）。
 - 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`
   （列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带
   用法。

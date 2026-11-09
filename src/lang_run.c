@@ -1,6 +1,7 @@
 #include "lang_run.h"
 
 #include "diag.h"
+#include "lang_asm.h"
 #include "lang_exec.h"
 #include "lang_lexer.h"
 #include "lang_parser.h"
@@ -30,13 +31,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
 
     diag_reset();
 
-    if (!opt || !opt->emit_asm) {
-        diag_error(NULL, 0,
-                   "the lang frontend requires --emit-asm "
-                   "(instruction encoding is not implemented yet)");
-        return 1;
-    }
-    if (opt->emit_dependencies) {
+    if (opt && opt->emit_dependencies) {
         diag_error(NULL, 0,
                    "--dependencies is not supported by the lang frontend");
         return 1;
@@ -72,14 +67,23 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     lang_ir_init(&ir);
     ok = lang_exec(name, &mod, opt, &ir);
 
-    SBuf rendered;
-    sbuf_init(&rendered);
-    if (ok) {
+    if (ok && opt && opt->emit_asm) {
+        /* 诊断转储：规范化语句 IR 文本 */
+        SBuf rendered;
+        sbuf_init(&rendered);
         lang_ir_render(&ir, &rendered);
         ok = outfile_write_text(output, rendered.data ? rendered.data : "",
                                 rendered.len);
+        sbuf_free(&rendered);
+    } else if (ok) {
+        /* 默认：汇编为 flat binary */
+        SBuf bin;
+        sbuf_init(&bin);
+        ok = lang_asm_assemble(name, &ir, &bin) &&
+             outfile_write_binary(output, bin.data ? bin.data : "", bin.len);
+        sbuf_free(&bin);
     }
-    sbuf_free(&rendered);
+
     lang_ir_free(&ir);
     lang_module_free(&mod);
     return ok ? 0 : 1;

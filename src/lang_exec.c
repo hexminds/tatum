@@ -1,6 +1,7 @@
 #include "lang_exec.h"
 
 #include "diag.h"
+#include "lang_eval.h"
 #include "lang_parser.h"
 #include "strutil.h"
 
@@ -334,52 +335,7 @@ static const ExprDef *find_expr(const Exec *ex, const char *name) {
 }
 
 /* ================================================================
- * 数字解析
- * ================================================================ */
-
-static bool parse_int_text(const char *s, int64_t *out) {
-    int          base = 10;
-    const char  *p = s;
-    uint64_t     acc = 0;
-
-    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
-        base = 16;
-        p += 2;
-    } else if (p[0] == '0' && (p[1] == 'b' || p[1] == 'B')) {
-        base = 2;
-        p += 2;
-    } else if (p[0] == '0' && (p[1] == 'o' || p[1] == 'O')) {
-        base = 8;
-        p += 2;
-    }
-    if (!*p) {
-        return false;
-    }
-    for (; *p; p++) {
-        int d;
-        if (*p >= '0' && *p <= '9') {
-            d = *p - '0';
-        } else if (*p >= 'a' && *p <= 'f') {
-            d = *p - 'a' + 10;
-        } else if (*p >= 'A' && *p <= 'F') {
-            d = *p - 'A' + 10;
-        } else {
-            return false;
-        }
-        if (d >= base) {
-            return false;
-        }
-        if (acc > (UINT64_MAX - (uint64_t)d) / (uint64_t)base) {
-            return false;
-        }
-        acc = acc * (uint64_t)base + (uint64_t)d;
-    }
-    *out = (int64_t)acc;
-    return true;
-}
-
-/* ================================================================
- * 表达式求值
+ * 表达式求值（运算语义见 lang_eval.c，与汇编器共享）
  * ================================================================ */
 
 static bool binding_as_value(Exec *ex, const Binding *b, int line, int col,
@@ -416,7 +372,7 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
                       int64_t *out) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
-        if (!parse_int_text(e->u.text, out)) {
+        if (!lang_parse_int(e->u.text, out)) {
             return exec_fail(ex, e->line, e->col, "invalid integer literal '%s'",
                              e->u.text);
         }
@@ -443,16 +399,7 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
         if (!eval_expr(ex, e->u.unary.operand, scope, &v)) {
             return false;
         }
-        if (strcmp(e->u.unary.op, "+") == 0) {
-            *out = v;
-        } else if (strcmp(e->u.unary.op, "-") == 0) {
-            *out = (int64_t)(0u - (uint64_t)v);
-        } else if (strcmp(e->u.unary.op, "~") == 0) {
-            *out = ~v;
-        } else { /* "!" */
-            *out = v == 0 ? 1 : 0;
-        }
-        return true;
+        return lang_eval_unary(e->u.unary.op, v, out);
     }
 
     case LANG_EXPR_BINARY: {
@@ -488,78 +435,7 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
         if (!eval_expr(ex, e->u.binary.rhs, scope, &r)) {
             return false;
         }
-
-        if (strcmp(op, "+") == 0) {
-            *out = (int64_t)((uint64_t)l + (uint64_t)r);
-            return true;
-        }
-        if (strcmp(op, "-") == 0) {
-            *out = (int64_t)((uint64_t)l - (uint64_t)r);
-            return true;
-        }
-        if (strcmp(op, "*") == 0) {
-            *out = (int64_t)((uint64_t)l * (uint64_t)r);
-            return true;
-        }
-        if (strcmp(op, "/") == 0 || strcmp(op, "%") == 0) {
-            if (r == 0) {
-                return exec_fail(ex, e->line, e->col, "division by zero");
-            }
-            if (l == INT64_MIN && r == -1) {
-                return exec_fail(ex, e->line, e->col,
-                                 "integer overflow in division");
-            }
-            *out = strcmp(op, "/") == 0 ? l / r : l % r;
-            return true;
-        }
-        if (strcmp(op, "<<") == 0 || strcmp(op, ">>") == 0) {
-            if (r < 0 || r >= 64) {
-                return exec_fail(ex, e->line, e->col,
-                                 "shift count out of range (0..63)");
-            }
-            if (strcmp(op, "<<") == 0) {
-                *out = (int64_t)((uint64_t)l << (unsigned)r);
-            } else if (l >= 0) {
-                *out = (int64_t)((uint64_t)l >> (unsigned)r);
-            } else {
-                /* 算术右移：显式补符号位，避免实现相关行为 */
-                *out = (int64_t)~(((uint64_t)~l) >> (unsigned)r);
-            }
-            return true;
-        }
-        if (strcmp(op, "&") == 0) {
-            *out = l & r;
-            return true;
-        }
-        if (strcmp(op, "|") == 0) {
-            *out = l | r;
-            return true;
-        }
-        if (strcmp(op, "^") == 0) {
-            *out = l ^ r;
-            return true;
-        }
-        if (strcmp(op, "==") == 0 || strcmp(op, "!=") == 0 ||
-            strcmp(op, "<") == 0 || strcmp(op, "<=") == 0 ||
-            strcmp(op, ">") == 0 || strcmp(op, ">=") == 0) {
-            bool res;
-            if (strcmp(op, "==") == 0) {
-                res = l == r;
-            } else if (strcmp(op, "!=") == 0) {
-                res = l != r;
-            } else if (strcmp(op, "<") == 0) {
-                res = l < r;
-            } else if (strcmp(op, "<=") == 0) {
-                res = l <= r;
-            } else if (strcmp(op, ">") == 0) {
-                res = l > r;
-            } else {
-                res = l >= r;
-            }
-            *out = res ? 1 : 0;
-            return true;
-        }
-        return exec_fail(ex, e->line, e->col, "unsupported operator '%s'", op);
+        return lang_eval_binary(ex->file, e->line, e->col, op, l, r, out);
     }
     }
 

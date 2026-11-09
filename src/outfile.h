@@ -21,4 +21,8 @@ bool outfile_commit(const char *temp, const char *output);
  * 失败时经 diag 上报并返回 false；成功后才替换已有目标文件。 */
 bool outfile_write_text(const char *output, const char *data, size_t len);
 
+/* 与 outfile_write_text 相同，但按二进制写出：文件以 "wb" 打开，
+ * Windows 下标准输出先切换为二进制模式，避免换行转换破坏内容。 */
+bool outfile_write_binary(const char *output, const void *data, size_t len);
+
 #endif /* TATUM_OUTFILE_H */
