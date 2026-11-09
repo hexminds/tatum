@@ -7,3 +7,6 @@
 
 # 工具截图
 /.screenshots/
+
+# IDE 生成的报告分享压缩包缓存
+/.trae-html-share-packages/
