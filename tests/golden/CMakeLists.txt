@@ -865,6 +865,28 @@ add_test(NAME golden_lang_bin
         "-DARGS=--frontend=lang"
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 汇编期设施：$、align、res*、字符串与字符常量
+add_test(NAME golden_lang_facilities
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_facilities.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_facilities.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_facilities.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# align 参数不是 2 的幂：汇编期报错
+add_test(NAME golden_lang_align_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_align_invalid.tasm
+        "-DARGS=--frontend=lang"
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_align_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "align argument must be a positive power of two")
+
 # 默认输出（未指定 --emit-asm）为 flat binary，包含指令编码
 add_test(NAME golden_lang_cli_default_asm
     COMMAND ${CMAKE_COMMAND}
@@ -1006,4 +1028,4 @@ add_test(NAME golden_lang_asm_insn
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_asm_insn PROPERTIES
-    PASS_REGULAR_EXPRESSION "unsupported instruction 'hlt'")
+    PASS_REGULAR_EXPRESSION "unsupported instruction 'invept'")

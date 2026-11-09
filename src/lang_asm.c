@@ -196,6 +196,123 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
 }
 
 /* ================================================================
+ * 引号字面量
+ * ================================================================ */
+
+static int hex_val(int c) {
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+/* 解码带引号的字面量（text 含首尾引号）。成功时 *bytes 为 malloc 分配
+ * 的字节串（长度 0 时为 NULL），*n 为字节数，*quote 为引号字符。
+ * 支持的转义：\\ \' \" \n \r \t \0 \xHH；其他转义报错。 */
+static bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
+                          size_t *n, char *quote) {
+    const char *s = t->text;
+    size_t      len = strlen(s);
+    SBuf        buf;
+
+    sbuf_init(&buf);
+    *quote = s[0];
+    for (size_t i = 1; i + 1 < len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c != '\\') {
+            sbuf_putc(&buf, (char)c);
+            continue;
+        }
+        i++;
+        if (i + 1 >= len) {
+            diag_error_at(a->file, t->line, t->col,
+                          "unterminated escape sequence in string literal");
+            sbuf_free(&buf);
+            return false;
+        }
+        char e = s[i];
+        switch (e) {
+        case '\\':
+            c = '\\';
+            break;
+        case '\'':
+            c = '\'';
+            break;
+        case '"':
+            c = '"';
+            break;
+        case 'n':
+            c = '\n';
+            break;
+        case 'r':
+            c = '\r';
+            break;
+        case 't':
+            c = '\t';
+            break;
+        case '0':
+            c = 0;
+            break;
+        case 'x': {
+            int hi = (i + 2 < len) ? hex_val((unsigned char)s[i + 1]) : -1;
+            int lo = (i + 3 < len) ? hex_val((unsigned char)s[i + 2]) : -1;
+            if (hi < 0 || lo < 0) {
+                diag_error_at(a->file, t->line, t->col,
+                              "invalid \\x escape in string literal");
+                sbuf_free(&buf);
+                return false;
+            }
+            c = (unsigned char)(hi * 16 + lo);
+            i += 2;
+            break;
+        }
+        default:
+            diag_error_at(a->file, t->line, t->col,
+                          "unknown escape sequence '\\%c' in string literal",
+                          e);
+            sbuf_free(&buf);
+            return false;
+        }
+        sbuf_putc(&buf, (char)c);
+    }
+    *n = buf.len;
+    *bytes = (unsigned char *)sbuf_steal(&buf);
+    return true;
+}
+
+/* 单引号字符常量：必须恰好解码出一个字节，返回其值。 */
+static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
+    unsigned char *bytes = NULL;
+    size_t         n = 0;
+    char           quote = 0;
+
+    if (!decode_quoted(a, t, &bytes, &n, &quote)) {
+        return false;
+    }
+    if (quote != '\'') {
+        free(bytes);
+        diag_error_at(a->file, t->line, t->col,
+                      "string literal is only allowed in db");
+        return false;
+    }
+    if (n != 1) {
+        free(bytes);
+        diag_error_at(a->file, t->line, t->col,
+                      "character constant must contain exactly one byte");
+        return false;
+    }
+    *out = (int64_t)bytes[0];
+    free(bytes);
+    return true;
+}
+
+/* ================================================================
  * 汇编期表达式求值（原子只允许数字与符号引用）
  * ================================================================ */
 
@@ -215,10 +332,23 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
                       "initializers");
         return false;
 
-    case LANG_EXPR_STRING:
-        diag_error_at(a->file, e->line, e->col,
-                      "string literal is not supported in assembly operands");
-        return false;
+    case LANG_EXPR_STRING: {
+        /* asm_eval 只持有字面量原文，借用临时记号交给解码器。 */
+        LangTok t;
+        t.kind = LANG_TOK_STRING;
+        t.text = e->u.text;
+        t.line = e->line;
+        t.col = e->col;
+        return decode_char_const(a, &t, out);
+    }
+
+    case LANG_EXPR_CURRENT: {
+        int      sec = sec_current(a);
+        uint64_t off =
+            (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
+        *out = (int64_t)(a->org_base + a->secs[sec].file_off + off);
+        return true;
+    }
 
     case LANG_EXPR_IDENT: {
         const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
@@ -289,6 +419,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
 static bool expr_has_symbol(const LangExpr *e) {
     switch (e->kind) {
     case LANG_EXPR_IDENT:
+    case LANG_EXPR_CURRENT:
     case LANG_EXPR_CALL:
         return true;
     case LANG_EXPR_UNARY:
@@ -1293,6 +1424,175 @@ static bool emit_imm_rm(Asm *a, SBuf *b, int width, const Operand *dst,
     return true;
 }
 
+/* 双字节操作码（0F xx）的 r/m, reg 编码。 */
+static bool emit_0f_binary(Asm *a, SBuf *b, int width, const Operand *rmop,
+                           int reg_field, unsigned opcode, const Operand *ops,
+                           int nops, int line, int col) {
+    if (rmop->kind != OP_REG && rmop->kind != OP_MEM) {
+        diag_error_at(a->file, rmop->line, rmop->col,
+                      "expected register or memory operand");
+        return false;
+    }
+    MemEnc me;
+    bool   use_me = false;
+    if (rmop->kind == OP_MEM && !rmop->rip_rel) {
+        if (!mem_analyze(a, rmop, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, width == 8, reg_field, rmop, use_me ? &me : NULL, ops,
+                   nops, line, col, &rex, &need)) {
+        return false;
+    }
+    if (width == 2) {
+        put8(b, 0x66);
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, opcode);
+    return emit_modrm(a, b, rmop, reg_field, use_me ? &me : NULL);
+}
+
+/* 0F xx /ext ib 形式，用于 bt/bts/btr/btc 的立即数形式。 */
+static bool emit_0f_imm_rm(Asm *a, SBuf *b, int width, const Operand *dst,
+                           int ext, const LangExpr *imm, unsigned opcode,
+                           const char *mn, int line, int col) {
+    if (dst->kind != OP_REG && dst->kind != OP_MEM) {
+        diag_error_at(a->file, dst->line, dst->col, "invalid destination");
+        return false;
+    }
+    MemEnc me;
+    bool   use_me = false;
+    if (dst->kind == OP_MEM && !dst->rip_rel) {
+        if (!mem_analyze(a, dst, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, width == 8, ext, dst, use_me ? &me : NULL, dst, 1, line,
+                   col, &rex, &need)) {
+        return false;
+    }
+    if (width == 2) {
+        put8(b, 0x66);
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, opcode);
+    if (!emit_modrm(a, b, dst, ext, use_me ? &me : NULL)) {
+        return false;
+    }
+    int64_t v;
+    if (!eval_maybe_symbol(a, imm, &v) ||
+        !check_value(a, v, 8, false, line, col, mn)) {
+        return false;
+    }
+    put8(b, (unsigned)v);
+    return true;
+}
+
+/* bt/bts/btr/btc：r/m, reg 与 r/m, imm8 两种形式（16/32/64 位）。 */
+static bool enc_bit_test(Asm *a, OperandList *ol, const char *mn,
+                         unsigned opc_reg, int ext, SBuf *b, int line,
+                         int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    int      width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+    if (width == 1) {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires a 16-, 32- or 64-bit operand", mn);
+        return false;
+    }
+    if (dst->kind == OP_IMM) {
+        diag_error_at(a->file, line, col,
+                      "destination cannot be an immediate");
+        return false;
+    }
+    if (src->kind == OP_IMM) {
+        return emit_0f_imm_rm(a, b, width, dst, ext, src->imm, 0xBA, mn, line,
+                              col);
+    }
+    if (src->kind != OP_REG || !reg_is_gpr(src->reg)) {
+        diag_error_at(a->file, src->line, src->col,
+                      "'%s' source must be a general-purpose register or an "
+                      "immediate",
+                      mn);
+        return false;
+    }
+    return emit_0f_binary(a, b, width, dst, src->reg->code, opc_reg, ol->ops,
+                          2, line, col);
+}
+
+/* bsf/bsr：reg, r/m（16/32/64 位）。 */
+static bool enc_bit_scan(Asm *a, OperandList *ol, const char *mn,
+                         unsigned opcode, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    int      width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+    if (width == 1) {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires a 16-, 32- or 64-bit operand", mn);
+        return false;
+    }
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg)) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'%s' destination must be a general-purpose register",
+                      mn);
+        return false;
+    }
+    return emit_0f_binary(a, b, width, src, dst->reg->code, opcode, ol->ops, 2,
+                          line, col);
+}
+
+/* popcnt/lzcnt/tzcnt reg, r/m：F3 前缀 + 0F 8x。 */
+static bool enc_bit_count(Asm *a, OperandList *ol, const char *mn,
+                          unsigned opcode, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    int      width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+    if (width == 1) {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires a 16-, 32- or 64-bit operand", mn);
+        return false;
+    }
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg)) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'%s' destination must be a general-purpose register",
+                      mn);
+        return false;
+    }
+    put8(b, 0xF3);
+    return emit_0f_binary(a, b, width, src, dst->reg->code, opcode, ol->ops, 2,
+                          line, col);
+}
+
 /* mov reg, imm：8/16/32 位用 B0/B8+rd，64 位用 C7 /0 符号扩展 imm32。 */
 static bool emit_mov_reg_imm(Asm *a, SBuf *b, int width, const Operand *reg,
                              const LangExpr *imm, int line, int col) {
@@ -1551,6 +1851,8 @@ typedef struct {
 static const AluDef ALU[] = {
     {"add", 0x00, 0x01, 0x02, 0x03, 0},
     {"or", 0x08, 0x09, 0x0A, 0x0B, 1},
+    {"adc", 0x10, 0x11, 0x12, 0x13, 2},
+    {"sbb", 0x18, 0x19, 0x1A, 0x1B, 3},
     {"and", 0x20, 0x21, 0x22, 0x23, 4},
     {"sub", 0x28, 0x29, 0x2A, 0x2B, 5},
     {"xor", 0x30, 0x31, 0x32, 0x33, 6},
@@ -1991,6 +2293,210 @@ static bool enc_syscall(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
     return true;
 }
 
+/* 无操作数、固定字节的指令。 */
+typedef struct {
+    const char   *mn;
+    unsigned char bytes[3];
+    int           n;
+} FixedDef;
+
+static const FixedDef FIXED[] = {
+    {"leave", {0xC9}, 1},
+    {"int3", {0xCC}, 1},
+    {"hlt", {0xF4}, 1},
+    {"ud2", {0x0F, 0x0B}, 2},
+    {"clc", {0xF8}, 1},
+    {"stc", {0xF9}, 1},
+    {"cmc", {0xF5}, 1},
+    {"cld", {0xFC}, 1},
+    {"std", {0xFD}, 1},
+    {"lahf", {0x9F}, 1},
+    {"sahf", {0x9E}, 1},
+    {"cbw", {0x66, 0x98}, 2},
+    {"cwde", {0x98}, 1},
+    {"cdqe", {0x48, 0x98}, 2},
+    {"cwd", {0x66, 0x99}, 2},
+    {"cdq", {0x99}, 1},
+    {"cqo", {0x48, 0x99}, 2},
+    {"pause", {0xF3, 0x90}, 2},
+    {"lfence", {0x0F, 0xAE, 0xE8}, 3},
+    {"mfence", {0x0F, 0xAE, 0xF0}, 3},
+    {"sfence", {0x0F, 0xAE, 0xF8}, 3},
+    {"cpuid", {0x0F, 0xA2}, 2},
+    {"rdtsc", {0x0F, 0x31}, 2},
+    {"rdtscp", {0x0F, 0x01, 0xF9}, 3},
+    {"rdpmc", {0x0F, 0x33}, 2},
+    {"xgetbv", {0x0F, 0x01, 0xD0}, 3},
+    {"xsetbv", {0x0F, 0x01, 0xD1}, 3},
+    {"rdmsr", {0x0F, 0x32}, 2},
+    {"wrmsr", {0x0F, 0x30}, 2},
+    {"sysenter", {0x0F, 0x34}, 2},
+    {"sysexit", {0x0F, 0x35}, 2},
+    {"swapgs", {0x0F, 0x01, 0xF8}, 3},
+    {"rdpkru", {0x0F, 0x01, 0xEE}, 3},
+    {"wrpkru", {0x0F, 0x01, 0xEF}, 3},
+    {"invd", {0x0F, 0x08}, 2},
+    {"wbinvd", {0x0F, 0x09}, 2},
+    {"clts", {0x0F, 0x06}, 2},
+    {"cli", {0xFA}, 1},
+    {"sti", {0xFB}, 1},
+};
+
+static const FixedDef *fixed_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof FIXED / sizeof FIXED[0]; i++) {
+        if (strcasecmp(FIXED[i].mn, mn) == 0) {
+            return &FIXED[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_fixed(Asm *a, OperandList *ol, const FixedDef *d, SBuf *b,
+                      int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 0, line, col)) {
+        return false;
+    }
+    for (int i = 0; i < d->n; i++) {
+        put8(b, d->bytes[i]);
+    }
+    return true;
+}
+
+/* ================================================================
+ * 字符串指令与串前缀
+ * ================================================================ */
+
+/* cond 表示该指令与 repe/repne（F3/F2）搭配，否则只与 rep（F3）搭配。
+ * movsd/cmpsd 与 SSE 指令同名：仅无操作数形式按字符串指令处理。 */
+typedef struct {
+    const char   *mn;
+    int           width;
+    unsigned char opc;
+    bool          cond;
+} StrInsnDef;
+
+static const StrInsnDef STR_INSNS[] = {
+    {"movsb", 1, 0xA4, false}, {"movsw", 2, 0xA5, false},
+    {"movsd", 4, 0xA5, false}, {"movsq", 8, 0xA5, false},
+    {"stosb", 1, 0xAA, false}, {"stosw", 2, 0xAB, false},
+    {"stosd", 4, 0xAB, false}, {"stosq", 8, 0xAB, false},
+    {"lodsb", 1, 0xAC, false}, {"lodsw", 2, 0xAD, false},
+    {"lodsd", 4, 0xAD, false}, {"lodsq", 8, 0xAD, false},
+    {"cmpsb", 1, 0xA6, true},  {"cmpsw", 2, 0xA7, true},
+    {"cmpsd", 4, 0xA7, true},  {"cmpsq", 8, 0xA7, true},
+    {"scasb", 1, 0xAE, true},  {"scasw", 2, 0xAF, true},
+    {"scasd", 4, 0xAF, true},  {"scasq", 8, 0xAF, true},
+};
+
+static const StrInsnDef *string_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof STR_INSNS / sizeof STR_INSNS[0]; i++) {
+        if (strcasecmp(STR_INSNS[i].mn, mn) == 0) {
+            return &STR_INSNS[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
+                       int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 0, line, col)) {
+        return false;
+    }
+    if (d->width == 2) {
+        put8(b, 0x66);
+    } else if (d->width == 8) {
+        put8(b, 0x48);
+    }
+    put8(b, d->opc);
+    return true;
+}
+
+typedef enum { PFX_NONE, PFX_REP, PFX_REPE, PFX_REPNE, PFX_LOCK } PrefixKind;
+
+static bool prefix_kind(const char *mn, PrefixKind *out) {
+    if (strcasecmp(mn, "rep") == 0) {
+        *out = PFX_REP;
+    } else if (strcasecmp(mn, "repe") == 0) {
+        *out = PFX_REPE;
+    } else if (strcasecmp(mn, "repne") == 0) {
+        *out = PFX_REPNE;
+    } else if (strcasecmp(mn, "lock") == 0) {
+        *out = PFX_LOCK;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static const char *prefix_name(PrefixKind pfx) {
+    switch (pfx) {
+    case PFX_REP:
+        return "rep";
+    case PFX_REPE:
+        return "repe";
+    case PFX_REPNE:
+        return "repne";
+    default:
+        return "lock";
+    }
+}
+
+/* lock 允许的指令集合。 */
+static bool lock_allowed_mnemonic(const char *mn) {
+    static const char *const ALLOWED[] = {
+        "add",  "adc",  "and",        "btc",        "btr",
+        "bts",  "cmpxchg", "cmpxchg8b", "cmpxchg16b", "dec",
+        "inc",  "neg",  "not",        "or",         "sbb",
+        "sub",  "xadd", "xchg",       "xor",
+    };
+
+    for (size_t i = 0; i < sizeof ALLOWED / sizeof ALLOWED[0]; i++) {
+        if (strcasecmp(ALLOWED[i], mn) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 前缀与指令组合的合法性检查。operands 已完成解析。 */
+static bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
+                            const OperandList *ol, int line, int col) {
+    if (pfx == PFX_LOCK) {
+        if (!lock_allowed_mnemonic(mn->text)) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' cannot be used with 'lock'",
+                          mn->text);
+            return false;
+        }
+        if (ol->n < 1 || ol->ops[0].kind != OP_MEM) {
+            diag_error_at(a->file, line, col,
+                          "'lock' requires a memory destination operand");
+            return false;
+        }
+        return true;
+    }
+
+    const StrInsnDef *d = string_lookup(mn->text);
+    if (ol->n != 0) {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires a string instruction without operands",
+                      prefix_name(pfx));
+        return false;
+    }
+    if (!d || (pfx == PFX_REP) == d->cond) {
+        diag_error_at(a->file, line, col,
+                      "'%s' cannot be used with instruction '%s'",
+                      prefix_name(pfx), mn->text);
+        return false;
+    }
+    return true;
+}
+
+/* 写出串前缀字节；rep/repe 均编码为 F3。 */
+static unsigned prefix_byte(PrefixKind pfx) {
+    return pfx == PFX_REPNE ? 0xF2 : (pfx == PFX_LOCK ? 0xF0 : 0xF3);
+}
+
 /* ================================================================
  * 浮点指令编码：SSE 标量 / 打包逻辑
  * ================================================================ */
@@ -2182,6 +2688,13 @@ static const SseBinDef SSE_BIN[] = {
     {"packsswb", 0x66, 0x63, 16},
     {"packssdw", 0x66, 0x6B, 16},
     {"packuswb", 0x66, 0x67, 16},
+    /* SSE2 打包整数：均值与最值 */
+    {"pavgb", 0x66, 0xE0, 16},
+    {"pavgw", 0x66, 0xE3, 16},
+    {"pminsw", 0x66, 0xEA, 16},
+    {"pmaxsw", 0x66, 0xEE, 16},
+    {"pminub", 0x66, 0xDA, 16},
+    {"pmaxub", 0x66, 0xDE, 16},
 };
 
 static const SseBinDef *sse_bin_lookup(const char *mn) {
@@ -2518,6 +3031,206 @@ static bool enc_movd_xmm(Asm *a, OperandList *ol, const char *mn, int width,
     opc[1] = 0x7E;
     return emit_sse_modrm(a, b, 0x66, width == 8, opc, 2, src->reg->code, dst,
                           false, mn, line, col);
+}
+
+/* movlps/movhps/movlpd/movhpd：xmm 与 m64 之间的半宽传送。 */
+typedef struct {
+    const char *mn;
+    unsigned    pfx;
+    unsigned    load_opc;  /* xmm, m64 */
+    unsigned    store_opc; /* m64, xmm */
+} SseHalfDef;
+
+static const SseHalfDef SSE_HALF[] = {
+    {"movlps", 0x00, 0x12, 0x13},
+    {"movhps", 0x00, 0x16, 0x17},
+    {"movlpd", 0x66, 0x12, 0x13},
+    {"movhpd", 0x66, 0x16, 0x17},
+};
+
+static const SseHalfDef *sse_half_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof SSE_HALF / sizeof SSE_HALF[0]; i++) {
+        if (strcasecmp(SSE_HALF[i].mn, mn) == 0) {
+            return &SSE_HALF[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_sse_half(Asm *a, OperandList *ol, const SseHalfDef *d,
+                         SBuf *b, int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand      *dst = &ol->ops[0];
+    Operand      *src = &ol->ops[1];
+    unsigned char opc[2] = {0x0F, 0};
+
+    if (dst->kind == OP_MEM) {
+        if (!need_xmm_reg(a, src, d->mn, line, col, "source")) {
+            return false;
+        }
+        if (!check_mem_width(a, dst, 8, d->mn, line, col)) {
+            return false;
+        }
+        opc[1] = (unsigned char)d->store_opc;
+        return emit_sse_modrm(a, b, d->pfx, false, opc, 2, src->reg->code,
+                              dst, true, d->mn, line, col);
+    }
+    if (!need_xmm_reg(a, dst, d->mn, line, col, "destination")) {
+        return false;
+    }
+    if (src->kind != OP_MEM) {
+        diag_error_at(a->file, src->line, src->col,
+                      "'%s' requires a memory source", d->mn);
+        return false;
+    }
+    if (!check_mem_width(a, src, 8, d->mn, line, col)) {
+        return false;
+    }
+    opc[1] = (unsigned char)d->load_opc;
+    return emit_sse_modrm(a, b, d->pfx, false, opc, 2, dst->reg->code, src,
+                          true, d->mn, line, col);
+}
+
+/* movhlps/movlhps xmm, xmm */
+typedef struct {
+    const char *mn;
+    unsigned    opc;
+} SseHlDef;
+
+static const SseHlDef SSE_HL[] = {
+    {"movhlps", 0x12},
+    {"movlhps", 0x16},
+};
+
+static const SseHlDef *sse_hl_lookup(const char *mn) {
+    for (size_t i = 0; i < sizeof SSE_HL / sizeof SSE_HL[0]; i++) {
+        if (strcasecmp(SSE_HL[i].mn, mn) == 0) {
+            return &SSE_HL[i];
+        }
+    }
+    return NULL;
+}
+
+static bool enc_sse_hl(Asm *a, OperandList *ol, const SseHlDef *d, SBuf *b,
+                       int line, int col) {
+    if (!expect_nops(a, d->mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (!need_xmm_reg(a, dst, d->mn, line, col, "destination") ||
+        !need_xmm_reg(a, src, d->mn, line, col, "source")) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, (unsigned char)d->opc};
+    return emit_sse_modrm(a, b, 0x00, false, opc, 2, dst->reg->code, src, true,
+                          d->mn, line, col);
+}
+
+/* movntdq m128, xmm：仅存储形式。 */
+static bool enc_sse_store_only(Asm *a, OperandList *ol, const char *mn,
+                               unsigned pfx, unsigned opcode, int mem_w,
+                               SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (!need_xmm_reg(a, src, mn, line, col, "source")) {
+        return false;
+    }
+    if (dst->kind != OP_MEM) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'%s' destination must be a memory operand", mn);
+        return false;
+    }
+    if (!check_mem_width(a, dst, mem_w, mn, line, col)) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, (unsigned char)opcode};
+    return emit_sse_modrm(a, b, pfx, false, opc, 2, src->reg->code, dst, true,
+                          mn, line, col);
+}
+
+/* movnti m32|m64, r32|r64 */
+static bool enc_movnti(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    if (!expect_nops(a, "movnti", ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (src->kind != OP_REG || !reg_is_gpr(src->reg) ||
+        (src->reg->width != 4 && src->reg->width != 8)) {
+        diag_error_at(a->file, src->line, src->col,
+                      "'movnti' source must be a 32- or 64-bit general "
+                      "register");
+        return false;
+    }
+    if (dst->kind != OP_MEM) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'movnti' destination must be a memory operand");
+        return false;
+    }
+    int width = src->reg->width;
+    if (!check_mem_width(a, dst, width, "movnti", line, col)) {
+        return false;
+    }
+    return emit_0f_binary(a, b, width, dst, src->reg->code, 0xC3, ol->ops, 2,
+                          line, col);
+}
+
+/* maskmovdqu xmm, xmm */
+static bool enc_maskmovdqu(Asm *a, OperandList *ol, SBuf *b, int line,
+                           int col) {
+    if (!expect_nops(a, "maskmovdqu", ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    if (!need_xmm_reg(a, dst, "maskmovdqu", line, col, "destination") ||
+        !need_xmm_reg(a, src, "maskmovdqu", line, col, "source")) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, 0xF7};
+    return emit_sse_modrm(a, b, 0x66, false, opc, 2, dst->reg->code, src, true,
+                          "maskmovdqu", line, col);
+}
+
+/* 0F xx /ext 的内存单操作数形式：clflush 与 prefetch*。 */
+static bool enc_mem_group(Asm *a, OperandList *ol, const char *mn,
+                          unsigned opcode, int ext, SBuf *b, int line,
+                          int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *m = &ol->ops[0];
+    if (m->kind != OP_MEM) {
+        diag_error_at(a->file, m->line, m->col,
+                      "'%s' requires a memory operand", mn);
+        return false;
+    }
+    MemEnc me;
+    bool   use_me = false;
+    if (!m->rip_rel) {
+        if (!mem_analyze(a, m, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, false, ext, m, use_me ? &me : NULL, ol->ops, 1, line,
+                   col, &rex, &need)) {
+        return false;
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, opcode);
+    return emit_modrm(a, b, m, ext, use_me ? &me : NULL);
 }
 
 /* roundss/roundsd xmm, xmm/m, imm8 */
@@ -3497,6 +4210,409 @@ static bool enc_xchg(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
                        line, col);
 }
 
+/* xadd/cmpxchg r/m, reg：0F C0/C1 与 0F B0/B1。 */
+static bool enc_rm_reg_0f(Asm *a, OperandList *ol, const char *mn,
+                          unsigned opc8, unsigned opcw, SBuf *b, int line,
+                          int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+
+    if (dst->kind != OP_REG && dst->kind != OP_MEM) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'%s' destination must be a register or memory operand",
+                      mn);
+        return false;
+    }
+    if (src->kind != OP_REG || !reg_is_gpr(src->reg)) {
+        diag_error_at(a->file, src->line, src->col,
+                      "'%s' source must be a general-purpose register", mn);
+        return false;
+    }
+    int width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+    return emit_0f_binary(a, b, width, dst, src->reg->code,
+                          width == 1 ? opc8 : opcw, ol->ops, 2, line, col);
+}
+
+/* cmpxchg8b m64 / cmpxchg16b m128：0F C7 /1，后者带 REX.W。 */
+static bool enc_cmpxchgxb(Asm *a, OperandList *ol, const char *mn, bool wide,
+                          SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *m = &ol->ops[0];
+    if (m->kind != OP_MEM) {
+        diag_error_at(a->file, m->line, m->col,
+                      "'%s' requires a memory operand", mn);
+        return false;
+    }
+    /* 128 位没有可写出的宽度前缀，因此 cmpxchg16b 不接受显式宽度。 */
+    if (m->width != 0 && m->width != (wide ? 16 : 8)) {
+        diag_error_at(a->file, line, col, "operand size mismatch in '%s'", mn);
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (!m->rip_rel) {
+        if (!mem_analyze(a, m, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, wide, 1, m, use_me ? &me : NULL, m, 1, line, col, &rex,
+                   &need)) {
+        return false;
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, 0xC7);
+    return emit_modrm(a, b, m, 1, use_me ? &me : NULL);
+}
+
+/* crc32：F2 0F 38 F0/F1，目的为 32/64 位通用寄存器。 */
+static bool enc_crc32(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    const char *mn = "crc32";
+
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg) ||
+        (dst->reg->width != 4 && dst->reg->width != 8)) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'crc32' destination must be a 32- or 64-bit "
+                      "general-purpose register");
+        return false;
+    }
+
+    int sw;
+    if (src->kind == OP_REG) {
+        if (!reg_is_gpr(src->reg)) {
+            diag_error_at(a->file, src->line, src->col,
+                          "'crc32' source must be a general-purpose register "
+                          "or memory operand");
+            return false;
+        }
+        sw = src->reg->width;
+    } else if (src->kind == OP_MEM) {
+        if (src->width && src->width != 1 && src->width != 2 &&
+            src->width != 4 && src->width != 8) {
+            diag_error_at(a->file, line, col,
+                          "operand size mismatch in 'crc32'");
+            return false;
+        }
+        sw = src->width ? src->width : dst->reg->width;
+    } else {
+        diag_error_at(a->file, src->line, src->col,
+                      "'crc32' source must be a general-purpose register or "
+                      "memory operand");
+        return false;
+    }
+
+    /* 64 位目的只接受 8 或 1 位源；32 位目的不接受 64 位源。 */
+    if (dst->reg->width == 8) {
+        if (sw == 2 || sw == 4) {
+            diag_error_at(a->file, line, col,
+                          "operand size mismatch in 'crc32'");
+            return false;
+        }
+    } else if (sw == 8) {
+        diag_error_at(a->file, line, col, "operand size mismatch in 'crc32'");
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (src->kind == OP_MEM && !src->rip_rel) {
+        if (!mem_analyze(a, src, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, dst->reg->width == 8, dst->reg->code, src,
+                   use_me ? &me : NULL, ol->ops, 2, line, col, &rex, &need)) {
+        return false;
+    }
+    if (sw == 2) {
+        put8(b, 0x66);
+    }
+    put8(b, 0xF2);
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, 0x38);
+    put8(b, sw == 1 ? 0xF0 : 0xF1);
+    return emit_modrm(a, b, src, dst->reg->code, use_me ? &me : NULL);
+}
+
+/* movbe reg, mem 或 mem, reg：0F 38 F0/F1，宽度由寄存器决定。 */
+static bool enc_movbe(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    const char *mn = "movbe";
+
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+    Operand *reg;
+    Operand *mem;
+    bool     load;
+
+    if (dst->kind == OP_REG && src->kind == OP_MEM) {
+        load = true;
+        reg = dst;
+        mem = src;
+    } else if (dst->kind == OP_MEM && src->kind == OP_REG) {
+        load = false;
+        reg = src;
+        mem = dst;
+    } else {
+        diag_error_at(a->file, line, col,
+                      "'movbe' requires one register operand and one memory "
+                      "operand");
+        return false;
+    }
+    if (!reg_is_gpr(reg->reg) ||
+        (reg->reg->width != 2 && reg->reg->width != 4 &&
+         reg->reg->width != 8)) {
+        diag_error_at(a->file, reg->line, reg->col,
+                      "'movbe' requires a 16-, 32- or 64-bit register");
+        return false;
+    }
+    if (mem->width && mem->width != reg->reg->width) {
+        diag_error_at(a->file, line, col, "operand size mismatch in 'movbe'");
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (!mem->rip_rel) {
+        if (!mem_analyze(a, mem, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, reg->reg->width == 8, reg->reg->code, mem,
+                   use_me ? &me : NULL, ol->ops, 2, line, col, &rex, &need)) {
+        return false;
+    }
+    if (reg->reg->width == 2) {
+        put8(b, 0x66);
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, 0x38);
+    put8(b, load ? 0xF0 : 0xF1);
+    return emit_modrm(a, b, mem, reg->reg->code, use_me ? &me : NULL);
+}
+
+/* rdrand/rdseed：0F C7 /6 与 0F C7 /7，寄存器目的操作数。 */
+static bool enc_random(Asm *a, OperandList *ol, const char *mn, int ext,
+                       SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *op = &ol->ops[0];
+    if (op->kind != OP_REG || !reg_is_gpr(op->reg)) {
+        diag_error_at(a->file, op->line, op->col,
+                      "'%s' requires a general-purpose register", mn);
+        return false;
+    }
+    if (op->reg->width != 2 && op->reg->width != 4 && op->reg->width != 8) {
+        diag_error_at(a->file, op->line, op->col,
+                      "'%s' requires a 16-, 32- or 64-bit register", mn);
+        return false;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, op->reg->width == 8, ext, op, NULL, ol->ops, 1, line,
+                   col, &rex, &need)) {
+        return false;
+    }
+    if (op->reg->width == 2) {
+        put8(b, 0x66);
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, 0xC7);
+    return emit_modrm(a, b, op, ext, NULL);
+}
+
+/* in/out：累加器固定为 al/ax/eax，端口为 dx 或 8 位立即数。 */
+static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
+                       int line, int col) {
+    bool is_in = strcasecmp(mn, "in") == 0;
+
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *acc = is_in ? &ol->ops[0] : &ol->ops[1];
+    Operand *port = is_in ? &ol->ops[1] : &ol->ops[0];
+
+    if (acc->kind != OP_REG || !reg_is_gpr(acc->reg) ||
+        acc->reg->code != 0 || acc->reg->high8 ||
+        (acc->reg->width != 1 && acc->reg->width != 2 &&
+         acc->reg->width != 4)) {
+        diag_error_at(a->file, acc->line, acc->col,
+                      "'%s' accumulator must be al, ax or eax", mn);
+        return false;
+    }
+    int w = acc->reg->width;
+
+    if (port->kind == OP_REG) {
+        if (!reg_is_gpr(port->reg) || port->reg->code != 2 ||
+            port->reg->width != 2) {
+            diag_error_at(a->file, port->line, port->col,
+                          "'%s' port register must be dx", mn);
+            return false;
+        }
+        if (w == 2) {
+            put8(b, 0x66);
+        }
+        put8(b, is_in ? (w == 1 ? 0xEC : 0xED)
+                      : (w == 1 ? 0xEE : 0xEF));
+        return true;
+    }
+    if (port->kind == OP_IMM) {
+        int64_t v;
+        if (!eval_maybe_symbol(a, port->imm, &v)) {
+            return false;
+        }
+        if (!check_value(a, v, 8, false, line, col, "an 8-bit port number")) {
+            return false;
+        }
+        if (w == 2) {
+            put8(b, 0x66);
+        }
+        put8(b, is_in ? (w == 1 ? 0xE4 : 0xE5)
+                      : (w == 1 ? 0xE6 : 0xE7));
+        put_le(b, (uint64_t)v, 1);
+        return true;
+    }
+    diag_error_at(a->file, port->line, port->col,
+                  "'%s' port operand must be dx or an 8-bit immediate", mn);
+    return false;
+}
+
+/* sgdt/sidt/lgdt/lidt/invlpg：0F 01 /ext，仅内存操作数。 */
+static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
+                         int want_width, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *m = &ol->ops[0];
+    if (m->kind != OP_MEM) {
+        diag_error_at(a->file, m->line, m->col,
+                      "'%s' requires a memory operand", mn);
+        return false;
+    }
+    if (m->width && want_width && m->width != want_width) {
+        diag_error_at(a->file, line, col, "operand size mismatch in '%s'", mn);
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (!m->rip_rel) {
+        if (!mem_analyze(a, m, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, false, ext, m, use_me ? &me : NULL, ol->ops, 1, line,
+                   col, &rex, &need)) {
+        return false;
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, 0x01);
+    return emit_modrm(a, b, m, ext, use_me ? &me : NULL);
+}
+
+/* sldt/str/lldt/ltr/verr/verw（0F 00 /ext）与 smsw/lmsw（0F 01 /ext）。 */
+static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
+                        int ext, bool allow_wide, SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *op = &ol->ops[0];
+    int      w = 2;
+
+    if (op->kind == OP_REG) {
+        if (!reg_is_gpr(op->reg)) {
+            diag_error_at(a->file, op->line, op->col,
+                          "'%s' requires a 16-bit register or memory operand",
+                          mn);
+            return false;
+        }
+        w = op->reg->width;
+        if (w != 2 && !(allow_wide && (w == 4 || w == 8))) {
+            diag_error_at(a->file, op->line, op->col,
+                          allow_wide
+                              ? "'%s' requires a 16-, 32- or 64-bit register"
+                              : "'%s' requires a 16-bit register",
+                          mn);
+            return false;
+        }
+    } else if (op->kind == OP_MEM) {
+        if (op->width && op->width != 2) {
+            diag_error_at(a->file, line, col,
+                          "operand size mismatch in '%s'", mn);
+            return false;
+        }
+    } else {
+        diag_error_at(a->file, op->line, op->col,
+                      "'%s' requires a 16-bit register or memory operand", mn);
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (op->kind == OP_MEM && !op->rip_rel) {
+        if (!mem_analyze(a, op, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, w == 8, ext, op, use_me ? &me : NULL, ol->ops, 1, line,
+                   col, &rex, &need)) {
+        return false;
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, 0x0F);
+    put8(b, map01 ? 0x01 : 0x00);
+    return emit_modrm(a, b, op, ext, use_me ? &me : NULL);
+}
+
 /* bswap：0F C8+rd，仅 32/64 位通用寄存器。 */
 static bool enc_bswap(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
     const char *mn = "bswap";
@@ -3590,6 +4706,14 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                           OperandList *ol, SBuf *b) {
     int line = mline, col = mcol;
 
+    /* 字符串指令属于基线能力，不受 cpu 限制；只接受无操作数形式。
+     * movsd/cmpsd 带操作数时继续按同名 SSE 指令处理。 */
+    const StrInsnDef *str = string_lookup(mn);
+    if (str && (ol->n == 0 || (strcasecmp(mn, "movsd") != 0 &&
+                               strcasecmp(mn, "cmpsd") != 0))) {
+        return enc_string(a, ol, str, b, line, col);
+    }
+
     /* CPU 能力检查统一在此完成；所需扩展由生成的指令表提供。 */
     if (!cpu_allows(a, cpu_insn_feat(mn), mn, line, col)) {
         return false;
@@ -3650,6 +4774,10 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     if (strcasecmp(mn, "syscall") == 0) {
         return enc_syscall(a, ol, b, line, col);
     }
+    const FixedDef *fx = fixed_lookup(mn);
+    if (fx) {
+        return enc_fixed(a, ol, fx, b, line, col);
+    }
     if (strcasecmp(mn, "movsx") == 0) {
         return enc_movx(a, ol, mn, true, b, line, col);
     }
@@ -3686,8 +4814,101 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     if (strcasecmp(mn, "xchg") == 0) {
         return enc_xchg(a, ol, b, line, col);
     }
+    if (strcasecmp(mn, "xadd") == 0) {
+        return enc_rm_reg_0f(a, ol, mn, 0xC0, 0xC1, b, line, col);
+    }
+    if (strcasecmp(mn, "cmpxchg") == 0) {
+        return enc_rm_reg_0f(a, ol, mn, 0xB0, 0xB1, b, line, col);
+    }
+    if (strcasecmp(mn, "cmpxchg8b") == 0) {
+        return enc_cmpxchgxb(a, ol, mn, false, b, line, col);
+    }
+    if (strcasecmp(mn, "cmpxchg16b") == 0) {
+        return enc_cmpxchgxb(a, ol, mn, true, b, line, col);
+    }
     if (strcasecmp(mn, "bswap") == 0) {
         return enc_bswap(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "bt") == 0) {
+        return enc_bit_test(a, ol, mn, 0xA3, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "bts") == 0) {
+        return enc_bit_test(a, ol, mn, 0xAB, 5, b, line, col);
+    }
+    if (strcasecmp(mn, "btr") == 0) {
+        return enc_bit_test(a, ol, mn, 0xB3, 6, b, line, col);
+    }
+    if (strcasecmp(mn, "btc") == 0) {
+        return enc_bit_test(a, ol, mn, 0xBB, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "bsf") == 0) {
+        return enc_bit_scan(a, ol, mn, 0xBC, b, line, col);
+    }
+    if (strcasecmp(mn, "bsr") == 0) {
+        return enc_bit_scan(a, ol, mn, 0xBD, b, line, col);
+    }
+    if (strcasecmp(mn, "popcnt") == 0) {
+        return enc_bit_count(a, ol, mn, 0xB8, b, line, col);
+    }
+    if (strcasecmp(mn, "lzcnt") == 0) {
+        return enc_bit_count(a, ol, mn, 0xBD, b, line, col);
+    }
+    if (strcasecmp(mn, "tzcnt") == 0) {
+        return enc_bit_count(a, ol, mn, 0xBC, b, line, col);
+    }
+    if (strcasecmp(mn, "crc32") == 0) {
+        return enc_crc32(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "movbe") == 0) {
+        return enc_movbe(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "rdrand") == 0) {
+        return enc_random(a, ol, mn, 6, b, line, col);
+    }
+    if (strcasecmp(mn, "rdseed") == 0) {
+        return enc_random(a, ol, mn, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "in") == 0 || strcasecmp(mn, "out") == 0) {
+        return enc_in_out(a, ol, mn, b, line, col);
+    }
+    if (strcasecmp(mn, "sgdt") == 0) {
+        return enc_desc_mem(a, ol, mn, 0, 10, b, line, col);
+    }
+    if (strcasecmp(mn, "sidt") == 0) {
+        return enc_desc_mem(a, ol, mn, 1, 10, b, line, col);
+    }
+    if (strcasecmp(mn, "lgdt") == 0) {
+        return enc_desc_mem(a, ol, mn, 2, 10, b, line, col);
+    }
+    if (strcasecmp(mn, "lidt") == 0) {
+        return enc_desc_mem(a, ol, mn, 3, 10, b, line, col);
+    }
+    if (strcasecmp(mn, "invlpg") == 0) {
+        return enc_desc_mem(a, ol, mn, 7, 1, b, line, col);
+    }
+    if (strcasecmp(mn, "sldt") == 0) {
+        return enc_desc_rm(a, ol, mn, false, 0, true, b, line, col);
+    }
+    if (strcasecmp(mn, "str") == 0) {
+        return enc_desc_rm(a, ol, mn, false, 1, true, b, line, col);
+    }
+    if (strcasecmp(mn, "lldt") == 0) {
+        return enc_desc_rm(a, ol, mn, false, 2, false, b, line, col);
+    }
+    if (strcasecmp(mn, "ltr") == 0) {
+        return enc_desc_rm(a, ol, mn, false, 3, false, b, line, col);
+    }
+    if (strcasecmp(mn, "verr") == 0) {
+        return enc_desc_rm(a, ol, mn, false, 4, false, b, line, col);
+    }
+    if (strcasecmp(mn, "verw") == 0) {
+        return enc_desc_rm(a, ol, mn, false, 5, false, b, line, col);
+    }
+    if (strcasecmp(mn, "smsw") == 0) {
+        return enc_desc_rm(a, ol, mn, true, 4, true, b, line, col);
+    }
+    if (strcasecmp(mn, "lmsw") == 0) {
+        return enc_desc_rm(a, ol, mn, true, 6, false, b, line, col);
     }
     int cmov_cc = cond_code_from_insn(mn, "cmov");
     if (cmov_cc >= 0) {
@@ -3724,6 +4945,38 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     }
     if (strcasecmp(mn, "movq") == 0) {
         return enc_movd_xmm(a, ol, mn, 8, b, line, col);
+    }
+    const SseHalfDef *sh = sse_half_lookup(mn);
+    if (sh) {
+        return enc_sse_half(a, ol, sh, b, line, col);
+    }
+    const SseHlDef *shl = sse_hl_lookup(mn);
+    if (shl) {
+        return enc_sse_hl(a, ol, shl, b, line, col);
+    }
+    if (strcasecmp(mn, "movntdq") == 0) {
+        return enc_sse_store_only(a, ol, mn, 0x66, 0xE7, 16, b, line, col);
+    }
+    if (strcasecmp(mn, "movnti") == 0) {
+        return enc_movnti(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "maskmovdqu") == 0) {
+        return enc_maskmovdqu(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "clflush") == 0) {
+        return enc_mem_group(a, ol, mn, 0xAE, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "prefetchnta") == 0) {
+        return enc_mem_group(a, ol, mn, 0x18, 0, b, line, col);
+    }
+    if (strcasecmp(mn, "prefetcht0") == 0) {
+        return enc_mem_group(a, ol, mn, 0x18, 1, b, line, col);
+    }
+    if (strcasecmp(mn, "prefetcht1") == 0) {
+        return enc_mem_group(a, ol, mn, 0x18, 2, b, line, col);
+    }
+    if (strcasecmp(mn, "prefetcht2") == 0) {
+        return enc_mem_group(a, ol, mn, 0x18, 3, b, line, col);
     }
     if (strcasecmp(mn, "movmskps") == 0) {
         return enc_sse_movmsk(a, ol, mn, 0x00, b, line, col);
@@ -3808,12 +5061,45 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
 
 static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     const LangTok *head = &s->v[body];
-    OperandList    ol;
+    PrefixKind     pfx = PFX_NONE;
+
+    if (prefix_kind(head->text, &pfx)) {
+        if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
+            diag_error_at(a->file, head->line, head->col,
+                          "'%s' must be followed by an instruction",
+                          head->text);
+            return false;
+        }
+        head = &s->v[body + 1];
+        body++;
+        PrefixKind nested;
+        if (prefix_kind(head->text, &nested)) {
+            diag_error_at(a->file, head->line, head->col,
+                          "'%s' cannot follow instruction prefix '%s'",
+                          head->text, prefix_name(pfx));
+            return false;
+        }
+    }
+
+    OperandList ol;
     ol.n = 0;
     bool ok = parse_operands(a, s, body + 1, &ol);
-    if (ok) {
-        ok = dispatch_insn(a, head->text, head->line, head->col, &ol, b);
+    if (ok && pfx != PFX_NONE) {
+        ok = validate_prefix(a, pfx, head, &ol, head->line, head->col);
     }
+
+    SBuf tmp;
+    sbuf_init(&tmp);
+    if (ok) {
+        ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp);
+    }
+    if (ok && pfx != PFX_NONE) {
+        put8(b, prefix_byte(pfx));
+    }
+    if (ok && tmp.len > 0) {
+        sbuf_putn(b, tmp.data, tmp.len);
+    }
+    sbuf_free(&tmp);
     for (int i = 0; i < ol.n; i++) {
         operand_free(&ol.ops[i]);
     }
@@ -3863,6 +5149,19 @@ static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
     return true;
 }
 
+/* 向缓冲区追加 n 个相同字节（预留空间与对齐填充共用）。 */
+static void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
+    char chunk[256];
+    memset(chunk, v, sizeof chunk);
+    while (n > 0) {
+        size_t k = n > sizeof chunk ? sizeof chunk : (size_t)n;
+        sbuf_putn(b, chunk, k);
+        n -= k;
+    }
+}
+
+/* 数据伪指令：db 额外接受双引号字符串（逐字节输出，不追加 NUL），
+ * 单引号按字符常量参与表达式求值。字符串只允许用于 db。 */
 static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
                      int width) {
     Slice *slices = NULL;
@@ -3877,22 +5176,184 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
                         &count)) {
         return false;
     }
-    int sec = sec_current(a);
-    if (a->pass == 1) {
-        a->secs[sec].size += (uint64_t)(count * (size_t)width);
-    } else {
-        for (size_t k = 0; k < count; k++) {
-            int64_t val;
-            if (!eval_operand(a, s->v + slices[k].start, slices[k].len,
-                              &val) ||
-                !emit_value(a, val, width, dir, s->line, s->col)) {
-                free(slices);
-                return false;
+    int  sec = sec_current(a);
+    bool ok = true;
+    for (size_t k = 0; ok && k < count; k++) {
+        const LangTok *first = &s->v[slices[k].start];
+        if (slices[k].len == 1 && first->kind == LANG_TOK_STRING &&
+            first->text[0] == '"') {
+            if (width != 1) {
+                diag_error_at(a->file, first->line, first->col,
+                              "string literal is only allowed in db");
+                ok = false;
+                break;
             }
+            unsigned char *str = NULL;
+            size_t         n = 0;
+            char           quote = 0;
+            if (!decode_quoted(a, first, &str, &n, &quote)) {
+                ok = false;
+                break;
+            }
+            if (a->pass == 1) {
+                a->secs[sec].size += (uint64_t)n;
+            } else if (n > 0) {
+                sbuf_putn(&a->secs[sec].bytes, (const char *)str, n);
+            }
+            free(str);
+            continue;
+        }
+        if (a->pass == 1) {
+            a->secs[sec].size += (uint64_t)width;
+            continue;
+        }
+        int64_t val;
+        if (!eval_operand(a, s->v + slices[k].start, slices[k].len, &val) ||
+            !emit_value(a, val, width, dir, s->line, s->col)) {
+            ok = false;
         }
     }
     free(slices);
+    return ok;
+}
+
+/* resb/resw/resd/resq：预留指定数量的零字节；数量必须是第一趟可确定
+ * 的常量表达式（不含符号与 $）。 */
+static int res_width(const char *head) {
+    switch (head[3] | 0x20) {
+    case 'b':
+        return 1;
+    case 'w':
+        return 2;
+    case 'd':
+        return 4;
+    default:
+        return 8; /* q */
+    }
+}
+
+static bool is_res_directive(const char *head) {
+    return strcasecmp(head, "resb") == 0 || strcasecmp(head, "resw") == 0 ||
+           strcasecmp(head, "resd") == 0 || strcasecmp(head, "resq") == 0;
+}
+
+static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
+                    int width) {
+    if (body >= s->n) {
+        diag_error_at(a->file, s->line, s->col, "%s requires a count", dir);
+        return false;
+    }
+    LangExpr *expr = NULL;
+    if (!lang_parse_expr_tokens(a->file, s->v + body, s->n - body, &expr)) {
+        return false;
+    }
+    if (expr_has_symbol(expr)) {
+        diag_error_at(a->file, s->line, s->col,
+                      "%s count must be a constant expression", dir);
+        lang_expr_free(expr);
+        return false;
+    }
+    int64_t count;
+    bool    ok = asm_eval(a, expr, &count);
+    lang_expr_free(expr);
+    if (!ok) {
+        return false;
+    }
+    if (count < 0) {
+        diag_error_at(a->file, s->line, s->col, "negative %s count", dir);
+        return false;
+    }
+    if ((uint64_t)count > UINT64_MAX / (uint64_t)width) {
+        diag_error_at(a->file, s->line, s->col, "%s count is too large", dir);
+        return false;
+    }
+    uint64_t total = (uint64_t)count * (uint64_t)width;
+    int      sec = sec_current(a);
+    if (a->pass == 1) {
+        a->secs[sec].size += total;
+    } else if (total > 0) {
+        sbuf_fill(&a->secs[sec].bytes, 0, total);
+    }
     return true;
+}
+
+/* align <n>[, <fill>]：按段内偏移对齐到 2 的幂；默认填充 0x00。 */
+static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body >= s->n) {
+        diag_error_at(a->file, s->line, s->col,
+                      "align requires an alignment");
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t count = 0;
+    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
+                        &count)) {
+        return false;
+    }
+    if (count > 2) {
+        diag_error_at(a->file, s->line, s->col,
+                      "align takes at most two operands");
+        free(slices);
+        return false;
+    }
+    LangExpr *nexpr = NULL;
+    LangExpr *fexpr = NULL;
+    bool      ok = false;
+
+    if (!lang_parse_expr_tokens(a->file, s->v + slices[0].start,
+                                slices[0].len, &nexpr)) {
+        goto done;
+    }
+    if (expr_has_symbol(nexpr)) {
+        diag_error_at(a->file, s->line, s->col,
+                      "align argument must be a constant power of two");
+        goto done;
+    }
+    int64_t n;
+    if (!asm_eval(a, nexpr, &n)) {
+        goto done;
+    }
+    if (n <= 0 || (n & (n - 1)) != 0) {
+        diag_error_at(a->file, s->line, s->col,
+                      "align argument must be a positive power of two");
+        goto done;
+    }
+
+    int64_t fill = 0;
+    if (count == 2) {
+        if (!lang_parse_expr_tokens(a->file, s->v + slices[1].start,
+                                    slices[1].len, &fexpr)) {
+            goto done;
+        }
+        if (!eval_maybe_symbol(a, fexpr, &fill)) {
+            goto done;
+        }
+        if (a->pass == 2 && !value_fits(fill, 8, false)) {
+            diag_error_at(a->file, s->line, s->col,
+                          "align fill value %" PRId64
+                          " out of range for byte",
+                          fill);
+            goto done;
+        }
+    }
+
+    int      sec = sec_current(a);
+    uint64_t off =
+        (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
+    uint64_t align = (uint64_t)n;
+    uint64_t pad = (align - off % align) % align;
+    if (a->pass == 1) {
+        a->secs[sec].size += pad;
+    } else if (pad > 0) {
+        sbuf_fill(&a->secs[sec].bytes, (unsigned char)fill, pad);
+    }
+    ok = true;
+
+done:
+    lang_expr_free(nexpr);
+    lang_expr_free(fexpr);
+    free(slices);
+    return ok;
 }
 
 /* ---------------- float / double ---------------- */
@@ -4043,6 +5504,12 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     if (!lang_parse_expr_tokens(a->file, s->v + body, s->n - body, &expr)) {
         return false;
     }
+    if (expr_has_symbol(expr)) {
+        diag_error_at(a->file, s->line, s->col,
+                      "org requires a constant expression");
+        lang_expr_free(expr);
+        return false;
+    }
     int64_t val;
     bool    ok = asm_eval(a, expr, &val);
     lang_expr_free(expr);
@@ -4172,6 +5639,18 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
     }
     if (strcasecmp(head->text, "section") == 0) {
         bool ok2 = asm_section(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "align") == 0) {
+        bool ok2 = asm_align(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (is_res_directive(head->text)) {
+        char canon[5];
+        snprintf(canon, sizeof canon, "res%c", (char)(head->text[3] | 0x20));
+        bool ok2 = asm_res(a, s, body + 1, canon, res_width(head->text));
         a->seen_stmt = true;
         return ok2;
     }

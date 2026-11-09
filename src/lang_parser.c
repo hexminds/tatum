@@ -278,6 +278,13 @@ static bool parse_atom(Parser *p, LangExpr **out) {
         }
     }
 
+    if (is_punct(t, "$")) {
+        LangExpr *e = new_expr(LANG_EXPR_CURRENT, t->line, t->col);
+        p->i++;
+        *out = e;
+        return true;
+    }
+
     if (is_punct(t, "(")) {
         LangExpr *inner = NULL;
         p->i++;

@@ -77,7 +77,16 @@ static void run_tests(void) {
     check_fail("0o8");
     check_fail("1_000");
     check_fail("123abc");
-    check_fail("$ff");
+
+    /* `$`：当前位置记号（不再作为数字前缀） */
+    CHECK(lex("$", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, "$");
+    lang_tokvec_free(&tv);
+    CHECK(lex("$ + 1", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, "$");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "+");
+    check_tok(&tv.v[2], LANG_TOK_NUMBER, "1");
+    lang_tokvec_free(&tv);
 
     /* 字符串：单双引号、反斜杠转义、原文保留 */
     CHECK(lex("\"abc\" 'x'", &tv) == 3);

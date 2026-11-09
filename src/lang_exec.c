@@ -387,6 +387,10 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
         return exec_fail(ex, e->line, e->col,
                          "string literal is not a compile-time value");
 
+    case LANG_EXPR_CURRENT:
+        return exec_fail(ex, e->line, e->col,
+                         "'$' is only available during assembly");
+
     case LANG_EXPR_IDENT: {
         const Binding *b = scope_lookup(scope, e->u.text);
         if (!b) {

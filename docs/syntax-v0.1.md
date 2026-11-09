@@ -62,12 +62,14 @@
     `digits e/E [符号] digits`，如 `1.5`、`1e3`、`2.5E-4`；只在
     `float`/`double` 数据伪指令中合法（见 9.2），出现在其他表达式
     中报错。
-- 字符串：
-  - 单引号 `'...'` 与双引号 `"..."` 两种写法；
-  - 反斜杠转义下一个字符（如 `\"`、`\\`、`\n`）；
+- 字符串字面量：
+  - 双引号 `"..."` 表示字节串，只在 `db` 中作为操作数（见 9.2）；
+  - 单引号 `'...'` 表示单字节字符常量，按整数参与汇编期表达式；
+  - 两者都支持转义：`\\`、`\'`、`\"`、`\n`、`\r`、`\t`、`\0`、
+    `\xHH`（两位十六进制）；其他转义报错；
   - 不允许跨行，未闭合时报 `unterminated string literal`；
-  - 词法阶段保留原文（含引号与转义序列），转义解码与字符常量的
-    区分留待求值阶段。
+  - 词法阶段保留原文（含引号与转义序列），解码在汇编期进行；
+    单引号必须恰好解码出一个字节，否则报错。
 
 ## 3. 语句与块
 
@@ -109,7 +111,11 @@
 
 #### 4.2.1 表达式
 
-- 原子：数字、字符串、标识符、调用 `NAME(args)`、括号 `(expr)`。
+- 原子：数字、字符串、标识符、`$`、调用 `NAME(args)`、括号 `(expr)`。
+- `$` 表示当前位置，值为 `org 基址 + 段输出偏移 + 段内偏移`；只能在
+  汇编期求值（见 9.2），出现在执行期表达式中报错。
+- 字符串字面量不产生执行期值：单引号字符常量在汇编期按字节值参与
+  表达式，双引号字符串只允许作为 `db` 操作数。
 - 调用参数是表达式，按顶层逗号分隔；零参调用写作 `NAME()`。
 - 一元运算符：`+` `-` `~` `!`。
 - 二元运算符按 C 风格优先级从低到高：
@@ -378,7 +384,7 @@ call_helper()          // 执行时 helper 已存在，展开成功
 - 整数为 64 位有符号（int64）；加减乘按无符号回绕。
 - 除零、`INT64_MIN / -1`、移位位数不在 `0..63` 内均报错。
 - `>>` 为算术右移；`&&` / `||` 短路求值，结果为 `0` 或 `1`。
-- 字符串字面量不是编译期值，出现在表达式中报错。
+- 字符串字面量与 `$` 不是编译期值，出现在执行期表达式中报错。
 - 字面量超出 64 位范围报 `invalid integer literal`。
 
 ### 8.4 上限与诊断
@@ -427,8 +433,19 @@ dq 0x1234
   `float 0x3f800000`）；浮点值超出目标宽度可表示范围时报错。浮点
   字面量只在此处合法。
 - 操作数是逗号分隔的表达式，至少一个；在汇编期按第 8.3 节规则求值
-  为 int64。表达式原子只允许数字与标识符（符号引用）：字符串字面量
-  报错（转义语义未决，见第 11 节），调用形式报错。
+  为 int64。表达式原子允许数字、标识符（符号引用）、`$` 与单引号
+  字符常量；双引号字符串只在 `db` 中逐字节输出（不追加 NUL），出现
+  在其他宽度或指令操作数中报错；调用形式报错。
+- `db` 的字符串操作数按解码后的字节原样写出，可与其他表达式混用；
+  空字符串不产生字节。
+- `$`：当前位置，值为 `org 基址 + 段输出偏移 + 段内偏移`；同一语句内
+  按操作数写出的先后顺序逐个求值。
+- `resb`/`resw`/`resd`/`resq count`：预留 count 个 1/2/4/8 字节元素，
+  flat binary 中写零。count 必须是第一趟可确定的常量表达式，不得
+  引用符号或 `$`，不得为负。重复语句使用 `#repeat`。
+- `align n[, fill]`：把当前段的段内偏移对齐到 n 字节，n 必须是正的
+  2 的幂。填充字节默认为 0，第二操作数可指定（按 `db` 的值域）。
+  对齐只影响当前段，不改变其他段。
 - 值域：N 位宽度接受 `[-(2^(N-1)), 2^N - 1]` 内的值，写出其低 N 位；
   超出时报 `value out of range`。
 - 伪指令名大小写不敏感；标签与符号名大小写敏感。
@@ -437,7 +454,7 @@ dq 0x1234
 
 - `org expr`：设置起始地址（默认为 0）。它必须是程序的第一条汇编
   语句（其前不允许标签、数据、`section` 或其他产生输出的语句），
-  至多出现一次；表达式只含常量（此时尚无任何符号定义）。`cpu` 不
+  至多出现一次；表达式只含常量（不含符号与 `$`）。`cpu` 不
   产生输出，可以出现在 `org` 之前。
 - `section name` / `section .name`：切换当前段，不存在则创建。
   默认段为 `.text`。段切换本身不产生字节。
@@ -445,8 +462,10 @@ dq 0x1234
   字节。默认（未出现 `cpu`）不做任何限制；后续 `cpu` 覆盖此前设置，
   只影响其后的语句。名称大小写不敏感，比较时忽略 `-`、`_` 与 `.`
   （因此 `sse4.1` 与 `sse41` 等价）。
-  - 指令集级别（累积，较高级别包含较低级别）：`sse`、`sse2`、
-    `sse3`、`ssse3`、`sse4.1`、`sse4.2`、`avx`、`avx2`、`avx512f`。
+  - 指令集级别（累积，较高级别包含较低级别）：`cx8`、`cx16`、`sse`、
+    `sse2`、`sse3`、`ssse3`、`sse4.1`、`sse4.2`、`rdtscp`、`popcnt`、
+    `movbe`、`abm`、`avx`、`xsave`、`rdrand`、`bmi1`、`avx2`、`rdseed`、
+    `pku`、`avx512f`。
   - x86-64 基线：`x86-64`、`x64`、`generic64`、`baseline`（包含
     SSE2）。
   - CPU 型号：`k8`、`k10`、`core2`、`penryn`、`nehalem`、`westmere`、
@@ -486,13 +505,18 @@ dq 0x1234
 （`mov dst, src`）。
 
 - 数据传送：`mov`、`movabs`、`lea`、`push`、`pop`。
-- 算术/逻辑：`add`、`sub`、`and`、`or`、`xor`、`cmp`、`test`、
-  `inc`、`dec`、`neg`、`not`。
+- 算术/逻辑：`add`、`adc`、`sub`、`sbb`、`and`、`or`、`xor`、`cmp`、
+  `test`、`inc`、`dec`、`neg`、`not`。
 - 整数扩展：`movsx`/`movzx`（源宽度由寄存器或内存宽度前缀决定，
   `movsx` 的 dword 源只支持 64 位目标）、`imul`（单、双、三操作数）、
   `mul`/`div`/`idiv`、`shl`/`shr`/`sar`/`rol`/`ror`（计数为 `cl`
   或 imm8）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、
   `bswap`。
+- 位操作与转换：`bt`/`bts`/`btr`/`btc`（位索引为寄存器或 imm8，
+  支持 16/32/64 位）、`bsf`/`bsr`、`cbw`/`cwde`/`cdqe`、
+  `cwd`/`cdq`/`cqo`。
+- 无操作数指令：`leave`、`int3`、`hlt`、`ud2`、`clc`/`stc`/`cmc`、
+  `cld`/`std`、`lahf`/`sahf`。
 - 控制转移：`jmp`、`call`、`ret`、`nop`、`int`、`syscall`，以及条件
   跳转：`jo`/`jno`、`jb`/`jc`/`jnae`、`jae`/`jnb`/`jnc`、
   `je`/`jz`、`jne`/`jnz`、`jbe`/`jna`、`ja`/`jnbe`、`js`/`jns`、
@@ -529,10 +553,46 @@ dq 0x1234
   `pcmpeqb`/`pcmpeqw`/`pcmpeqd`、`pcmpgtb`/`pcmpgtw`/`pcmpgtd`、
   `punpcklbw`/`punpcklwd`/`punpckldq`/`punpcklqdq` 与
   `punpckhbw`/`punpckhwd`/`punpckhdq`/`punpckhqdq`、
-  `packsswb`/`packssdw`/`packuswb`、`psllw`/`pslld`/`psllq`、
+  `packsswb`/`packssdw`/`packuswb`、`pavgb`/`pavgw`、`pminsw`/
+  `pmaxsw`、`pminub`/`pmaxub`、`psllw`/`pslld`/`psllq`、
   `psrlw`/`psrld`/`psrlq`、`psraw`/`psrad`（第二操作数为
   xmm/m128 或 imm8）、`pslldq`/`psrldq`（第二操作数为 imm8）、
   `pshufd`/`pshuflw`/`pshufhw`（第三操作数为 imm8）。
+- 浮点/整数传送（SSE/SSE2）：`movlps`/`movhps`/`movhlps`/`movlhps`
+  （SSE）、`movlpd`/`movhpd`（SSE2），以及非临时存储
+  `movntdq`/`movnti` 与 `maskmovdqu`；`clflush`、`prefetchnta`/
+  `prefetcht0`/`prefetcht1`/`prefetcht2` 要求内存操作数。
+- 内存屏障与等待：`lfence`/`mfence`/`sfence`、`pause`。
+- 字符串指令（仅无操作数形式）：`movsb`/`movsw`/`movsd`/`movsq`、
+  `stosb`/`stosw`/`stosd`/`stosq`、`lodsb`/`lodsw`/`lodsd`/`lodsq`、
+  `cmpsb`/`cmpsw`/`cmpsd`/`cmpsq`、`scasb`/`scasw`/`scasd`/`scasq`。
+  宽度由助记符后缀决定：`b` 无前缀，`w` 为 `66`，`d` 无前缀，`q`
+  为 REX.W。`movsd`/`cmpsd` 带操作数时仍按同名 SSE 指令编码。
+- 指令前缀：`rep <insn>`（`F3`）用于 movs/stos/lods；`repe <insn>`
+  （`F3`）与 `repne <insn>`（`F2`）用于 cmps/scas；其他组合报错。
+  `lock <insn>`（`F0`）要求目的操作数为内存，且指令限于
+  `add`/`adc`/`and`/`btc`/`btr`/`bts`/`cmpxchg`/`cmpxchg8b`/
+  `cmpxchg16b`/`dec`/`inc`/`neg`/`not`/`or`/`sbb`/`sub`/`xadd`/
+  `xchg`/`xor`。前缀字节写在指令自身的 `66`/REX 之前。
+- 原子指令：`xadd r/m, reg`（`0F C0`/`0F C1`）、
+  `cmpxchg r/m, reg`（`0F B0`/`0F B1`）、`cmpxchg8b m64` 与
+  `cmpxchg16b m128`（`0F C7 /1`，后者带 REX.W）。
+- 系统信息（无操作数）：`cpuid`（`0F A2`）、`rdtsc`（`0F 31`）、
+  `rdtscp`（`0F 01 F9`）、`rdpmc`（`0F 33`）、`xgetbv`（`0F 01 D0`）
+  与 `xsetbv`（`0F 01 D1`）。
+- 位计数与字节序：`popcnt`（`F3 0F B8`）、`lzcnt`（`F3 0F BD`）、
+  `tzcnt`（`F3 0F BC`）、`crc32`（`F2 0F 38 F0/F1`，目的为 32/64
+  位通用寄存器）与 `movbe`（`0F 38 F0/F1`）；均支持 16/32/64 位宽度
+  （`crc32` 来源另有字节形式）。
+- 随机数：`rdrand`（`0F C7 /6`）与 `rdseed`（`0F C7 /7`），支持
+  16/32/64 位寄存器目的操作数。
+- 端口 I/O：`in al/ax/eax, dx|imm8` 与 `out dx|imm8, al/ax/eax`；
+  累加器只能是 `al`/`ax`/`eax`，端口为 `dx` 或 8 位立即数。
+- 系统寄存器与描述符：`rdmsr`/`wrmsr`、`sysenter`/`sysexit`、
+  `swapgs`、`rdpkru`/`wrpkru`、`invd`/`wbinvd`、`clts`、`cli`/`sti`；
+  `sgdt`/`sidt`/`lgdt`/`lidt`（内存操作数，可用 `tword`）、
+  `invlpg`（内存操作数）、`sldt`/`str`/`lldt`/`ltr`/`verr`/`verw`
+  （`0F 00 /ext`）与 `smsw`/`lmsw`（`0F 01 /ext`）。
 - 浮点（x87）：`fld`/`fst`/`fstp`/`fild`/`fist`/`fistp`，
   `fadd`/`fsub`/`fsubr`/`fmul`/`fdiv`/`fdivr` 及其 `p` 变体，
   `fiadd`/`fisub`/`fisubr`/`fimul`/`fidiv`/`fidivr`，
@@ -547,8 +607,16 @@ dq 0x1234
   `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`）。
 - SSE 标量/打包指令带有最低扩展要求（`movss`、`addps` 等为 SSE，
   `movsd`、`addpd`、打包转换与打包整数指令为 SSE2，`roundss`/
-  `roundsd` 为 SSE4.1）。`cpu` 伪指令设置当前允许的扩展，未启用的
-  指令报错；整数与 x87 指令不受该检查限制。
+  `roundsd` 为 SSE4.1）；`movlps`/`movhps`/`movhlps`/`movlhps` 与
+  `prefetch*` 为 SSE，`movlpd`/`movhpd`、`movntdq`/`movnti`、
+  `maskmovdqu`、`clflush`、`lfence`/`mfence`/`sfence`、`pause`
+  为 SSE2。`cmpxchg8b` 要求 CX8，`cmpxchg16b` 要求 CX16，
+  `rdtscp` 要求 RDTSCP，`xgetbv`/`xsetbv` 要求 XSAVE，`popcnt` 要求
+  POPCNT，`lzcnt` 要求 ABM，`tzcnt` 要求 BMI1，`crc32` 要求 SSE4.2，
+  `movbe` 要求 MOVBE，`rdrand`/`rdseed` 分别要求 RDRAND/RDSEED，
+  `rdpkru`/`wrpkru` 要求 PKU。`cpu` 伪指令
+  设置当前允许的扩展，未启用的指令报错；整数、x87、字符串指令以及
+  `cpuid`/`rdtsc`/`rdpmc` 等基线系统指令不受该检查限制。
 - 操作数形态：
   - 立即数：任意汇编期表达式（按 8.3 求值）；
   - 寄存器；
@@ -577,12 +645,17 @@ dq 0x1234
 
 ### 9.7 本期限制
 
-- 字符串操作数、`$` 当前位置、`align` 等未纳入，见第 11 节。
-- 指令编码覆盖常用整数子集（含 `movsx`/`movzx`、`imul`、
-  `mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、`xchg`、
-  `bswap`）、SSE/SSE2 标量、打包浮点与打包整数指令及常用 x87
-  指令；AVX、字符串指令暂不支持。`cpu` 只能检查已实现指令的扩展
-  要求，未实现的扩展指令仍报 `unsupported instruction`。
+- 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
+- 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
+  `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
+  `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、
+  `cbw`/`cwde`/`cdqe`、`cwd`/`cdq`/`cqo` 与无操作数标志指令）、
+  SSE/SSE2 标量、打包浮点、打包整数、半宽/非临时传送、缓存控制
+  指令、字符串指令与串前缀、原子指令、系统信息指令、位计数/CRC/
+  字节序、随机数、端口 I/O、系统寄存器与描述符指令及常用 x87
+  指令；AVX 与 MMX 暂不支持。`cpu` 只能
+  检查已实现指令的扩展要求，未实现的扩展指令仍报
+  `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 
@@ -603,7 +676,6 @@ dq 0x1234
 
 ## 11. 未决事项
 
-以下内容尚未决定，实现前必须逐项确定：
-
-- 转义序列的具体语义（各转义对应的字节）与字符常量的定义。
-- `$` 当前位置、`align` 对齐等汇编期设施。
+本节新语言语法范围内暂无未决事项。转义序列、字符常量、`$`、`align`
+与 `res*` 已在第 2.4、4.2.1 与 9.2 节定案。第 10 节表中标注 TBD 的
+项目属于与旧 `%` 前缀语法的对齐范围，尚未纳入本草案。

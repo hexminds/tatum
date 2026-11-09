@@ -78,13 +78,23 @@
   消费语句 IR：第一趟收集标签并累计语句大小（直接分支在 `auto` 模式
   下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并小端写出
   字节；各段按首次出现顺序拼接为 flat binary。支持 `db`/`dw`/`dd`/
-  `dq`、`float`/`double`（IEEE-754 位模式）、`org`、`section`、`cpu`
+  `dq`（`db` 接受双引号字节串，单引号为字符常量）、`float`/`double`
+  （IEEE-754 位模式）、`resb`/`resw`/`resd`/`resq` 预留空间、`align`
+  对齐、`$` 当前位置、`org`、`section`、`cpu`
   能力设置、标签定义，以及 x86-64 常用整数子集指令
   （`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/
   `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用
-  SSE/SSE2 标量打包浮点、打包整数及 x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、
-  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。SSE
-  指令按 `cpu` 设置的型号或指令集能力检查扩展要求，未启用时报错。
+  SSE/SSE2 标量打包浮点、打包整数、字符串指令（movs/stos/lods/cmps/
+  scas 的 b/w/d/q 形式及 `rep`/`repe`/`repne` 前缀）、`lock` 前缀与
+  原子指令（xadd/cmpxchg/cmpxchg8b/cmpxchg16b）、系统信息指令
+  （cpuid/rdtsc/rdtscp/rdpmc/xgetbv/xsetbv）、位计数与字节序指令
+  （popcnt/lzcnt/tzcnt/crc32/movbe）、随机数（rdrand/rdseed）、端口
+  I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、
+  sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及 x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、
+  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。前缀在
+  `encode_insn` 中解析并校验组合合法性，其字节写在指令自身的
+  `66`/REX 之前。SSE、原子、系统与扩展指令按 `cpu` 设置的型号或指令集
+  能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
 - `lang_cpu_tables.h`：CPU 能力数据（能力位、累积级别、CPU 型号与
   指令集名、指令 → 所需最低扩展），由 `tools/gen_cpu_tables.py`

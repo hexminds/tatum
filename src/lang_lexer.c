@@ -75,7 +75,7 @@ static bool is_punct(int c) {
     case '&': case '|': case '^': case '~': case '!':
     case '<': case '>': case '=': case '?': case ':':
     case ',': case '.': case '{': case '}': case '(':
-    case ')': case '[': case ']':
+    case ')': case '[': case ']': case '$':
         return true;
     default:
         return false;

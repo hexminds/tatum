@@ -75,7 +75,7 @@ tests/
 | `test_lang_parser` | 新语言语法：普通语句边界（含分组内 `;` 不结束语句）与 `}` 规则、`#const`/`#var`/赋值、`#local`、`#expr`/`#macro` 形参类别/默认值/变参、`#if`/`#elseif`/`#else` 嵌套、`#while`/`#repeat`/`#for`（列表/范围/step/表达式序列）、`#break`/`#continue`/`#return`、表达式优先级与结合性、调用与零参 `NAME()`、语法错误诊断与源位置 |
 | `test_lang_exec` | 新语言执行器（经 lex→parse→exec→IR 渲染）：作用域链与块内遮蔽、同作用域重定义报错、int64 运算/回绕/短路/除零/移位/字面量溢出、`#var` 与赋值、`#repeat`/`#while`/`#for`（列表/范围/`tokens` 序列）、`#break`/`#continue`、`#return` 跳出嵌套循环、`#expr` 默认参数与重定义、`defined`/`is_macro`、`#macro` 四类形参/默认值/变参/`stmt` 吞剩余记号、宏卫生与形参遮蔽、`#local` 新鲜名与位置校验、嵌套宏禁止、未定义函数/宏实参错误、`max-rep`/`max-depth` 上限 |
 | `test_lang_symbol` | 汇编符号表：定义/查找、完整名（含 `.` 与 `..@` 拼写）、大小写敏感、重复定义诊断（错误计数、保留原值）、批量定义的哈希散布 |
-| `test_lang_asm` | 新语言汇编器（经 lex→parse→exec→assemble 全路径）：`db`/`dw`/`dd`/`dq` 宽度与小端、`float`/`double` IEEE-754 位模式与浮点字面量规则、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、标签/局部标签/标签链/前向引用、重复定义与未定义符号、`org`（基址、位置与重复限制、常量表达式）、`section`（拼接顺序、默认段、段名形式）、`cpu`（型号/指令集能力、向后生效、`cpu all` 取消限制、未知名称与未启用扩展报错）、指令编码（mov/movabs/lea/ALU/test/inc/dec/neg/not/push/pop/jmp/jcc/call/ret/nop/int/syscall、movsx/movzx、imul（单/双/三操作数）、mul/div/idiv、shl/shr/sar/rol/ror（cl 与 imm8）、cmovcc/setcc、xchg/bswap、寄存器与立即数宽度选择、ModRM/SIB/disp、RIP 相对、REX 与高字节寄存器约束、间接分支、自动放松与 `branch-relax=none`）、SSE 标量/打包逻辑与转换指令、SSE2 打包单双精度算术/比较/洗牌/转换指令、movmsk 掩码提取、SSE2 打包整数（movdqa/movdqu、movd/movq、padd/psub/pmul 系列、逻辑与比较、解包/打包、xmm 与 imm8 移位、pslldq/psrldq、pshufd/pshuflw/pshufhw）、x87 装载/存储/四则/比较/常量/控制指令、浮点操作数与宽度校验、指令错误路径（未知助记符、缺少宽度前缀、内存到内存、未定义分支目标、立即数越界）、`#local` 新鲜名标签与编译期名字替换的端到端集成 |
+| `test_lang_asm` | 新语言汇编器（经 lex→parse→exec→assemble 全路径）：`db`/`dw`/`dd`/`dq` 宽度与小端、`float`/`double` IEEE-754 位模式与浮点字面量规则、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、`$` 当前位置（org/段偏移/前向引用）、`align`（默认与自定义填充、非 2 的幂与非常量报错）、`resb`/`resw`/`resd`/`resq`（零填充、负值/符号/溢出报错）、`db` 字符串与转义（`\n`/`\t`/`\xHH`/`\\`）、单引号字符常量、字符串只允许 `db`、标签/局部标签/标签链/前向引用、重复定义与未定义符号、`org`（基址、位置与重复限制、常量表达式）、`section`（拼接顺序、默认段、段名形式）、`cpu`（型号/指令集能力、向后生效、`cpu all` 取消限制、未知名称与未启用扩展报错）、指令编码（mov/movabs/lea/ALU（含 adc/sbb）/test/inc/dec/neg/not/push/pop/jmp/jcc/call/ret/nop/int/syscall、movsx/movzx、imul（单/双/三操作数）、mul/div/idiv、shl/shr/sar/rol/ror（cl 与 imm8）、cmovcc/setcc、xchg/bswap、bt/bts/btr/btc、bsf/bsr、cbw/cwde/cdqe、cwd/cdq/cqo、无操作数标志指令、寄存器与立即数宽度选择、ModRM/SIB/disp、RIP 相对、REX 与高字节寄存器约束、间接分支、自动放松与 `branch-relax=none`）、SSE 标量/打包逻辑与转换指令、SSE2 打包单双精度算术/比较/洗牌/转换指令、movmsk 掩码提取、SSE2 打包整数（movdqa/movdqu、movd/movq、padd/psub/pmul 系列、逻辑与比较、解包/打包、pavg/pmin/pmax、xmm 与 imm8 移位、pslldq/psrldq、pshufd/pshuflw/pshufhw）、SSE 半宽传送（movlps/movhps/movhlps/movlhps/movlpd/movhpd）、非临时存储（movntdq/movnti/maskmovdqu）、缓存控制与屏障（clflush/prefetch*/lfence/mfence/sfence/pause）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q 形式）与 `rep`/`repe`/`repne` 前缀、`lock` 前缀与原子指令（xadd/cmpxchg/cmpxchg8b/cmpxchg16b）、系统信息指令（cpuid/rdtsc/rdtscp/rdpmc/xgetbv/xsetbv）、前缀组合与 lock 约束错误、cpu 能力对原子/系统指令的检查、位计数（popcnt/lzcnt/tzcnt）、crc32、movbe、rdrand/rdseed、端口 I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及其 cpu 能力检查、x87 装载/存储/四则/比较/常量/控制指令、浮点操作数与宽度校验、指令错误路径（未知助记符、缺少宽度前缀、内存到内存、未定义分支目标、立即数越界）、`#local` 新鲜名标签与编译期名字替换的端到端集成 |
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
 | `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并） |
@@ -145,9 +145,11 @@ tests/
 
 ### 4.3 当前规模
 
-- 正常用例 87 个（新增 `lang_bin`：新语言前端的 flat binary 输出——
-  数据伪指令、标签、局部标签、前向引用、`org`/`section`，经 `HEX`
-  参数按十六进制比较；`lang_basic`：常量、表达式、
+- 正常用例 88 个（新增 `lang_facilities`：`$` 当前位置、`align`
+  对齐与填充、`res*` 预留空间、`db` 字符串与字符常量，经 `HEX`
+  参数按十六进制比较；`lang_bin`：新语言前端的 flat binary 输出——
+  数据伪指令、标签、局部标签、前向引用、`org`/`section`；`lang_basic`：
+  常量、表达式、
   变量、循环、宏与 `#local` 规范化输出；其余含 `%include` 搜索路径与字符串宏参数、
   `%pathsearch`、`%depend`/`-M` 依赖输出、`%local` 局部标识符、
   `%unmacro` 与 `%ifmacro`/`%ifnmacro`、多行宏重载
@@ -177,7 +179,8 @@ tests/
   配置 JSON 输出；`max_rep_cli` 与 `max_rep_config` 分别验证
   命令行 `--max-rep=5` 与配置文件 `"max-rep": 5` 下迭代次数等于
   上限时允许（边界值）。
-- 错误用例 82 个（新增新语言前端的用法错误：默认模式遇指令语句报
+- 错误用例 83 个（新增 `lang_align_invalid`：`align 3` 不是 2 的幂；
+  新语言前端的用法错误：默认模式遇指令语句报
   `unsupported instruction`（替代原缺 `--emit-asm` 用例——
   `--frontend=lang` 现在默认汇编为 flat binary）、
   `--emit-asm` 非 lang、非法 `--frontend`、lang 与 `-M` 互斥；执行期
@@ -194,7 +197,7 @@ tests/
   `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
   `--max-include=1` 自包含超限，同文件拒写、重复
   `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 176 个 Golden 用例；加上 15 个单元测试，共 191 个 CTest 用例。
+- 合计 181 个 Golden 用例；加上 15 个单元测试，共 196 个 CTest 用例。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。

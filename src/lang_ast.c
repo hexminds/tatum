@@ -20,6 +20,8 @@ void lang_expr_free(LangExpr *e) {
     case LANG_EXPR_IDENT:
         free(e->u.text);
         break;
+    case LANG_EXPR_CURRENT:
+        break;
     case LANG_EXPR_CALL:
         free(e->u.call.name);
         for (size_t i = 0; i < e->u.call.n_args; i++) {
