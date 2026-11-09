@@ -38,7 +38,7 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->whitespace_preserve != b->whitespace_preserve ||
         a->comment_nesting != b->comment_nesting ||
         a->max_depth != b->max_depth || a->max_include != b->max_include ||
-        a->max_rep != b->max_rep) {
+        a->max_rep != b->max_rep || a->branch_relax != b->branch_relax) {
         return false;
     }
     for (int i = 0; i < a->n_comments; i++) {
@@ -96,6 +96,7 @@ static void run_tests(void) {
     CHECK_I64(cfg.max_depth, TATUM_DEFAULT_MAX_DEPTH);
     CHECK_I64(cfg.max_include, TATUM_DEFAULT_MAX_INCLUDE);
     CHECK_I64(cfg.max_rep, TATUM_DEFAULT_MAX_REP);
+    CHECK_I64(cfg.branch_relax, TATUM_BRANCH_RELAX_AUTO);
 
     /* 空对象：全部使用默认值 */
     expect_ok("{}", &cfg);
@@ -109,6 +110,7 @@ static void run_tests(void) {
     CHECK_I64(cfg.max_depth, TATUM_DEFAULT_MAX_DEPTH);
     CHECK_I64(cfg.max_include, TATUM_DEFAULT_MAX_INCLUDE);
     CHECK_I64(cfg.max_rep, TATUM_DEFAULT_MAX_REP);
+    CHECK_I64(cfg.branch_relax, TATUM_BRANCH_RELAX_AUTO);
 
     /* 注释优先级 */
     expect_ok("{\"comment-priority\": \"keep\"}", &cfg);
@@ -164,6 +166,17 @@ static void run_tests(void) {
                  "duplicate key 'max-include'");
     expect_error("{\n  \"max-rep\": 1,\n  \"max-rep\": 2\n}\n", 3,
                  "duplicate key 'max-rep'");
+
+    /* 分支位移策略：auto / none */
+    expect_ok("{\"branch-relax\": \"none\"}", &cfg);
+    CHECK_I64(cfg.branch_relax, TATUM_BRANCH_RELAX_NONE);
+    expect_ok("{\"branch-relax\": \"auto\"}", &cfg);
+    CHECK_I64(cfg.branch_relax, TATUM_BRANCH_RELAX_AUTO);
+    expect_error("{\"branch-relax\": \"short\"}", 1,
+                 "expected 'auto' or 'none'");
+    expect_error("{\n  \"branch-relax\": \"auto\",\n"
+                 "  \"branch-relax\": \"none\"\n}\n",
+                 3, "duplicate key 'branch-relax'");
 
     /* 完整配置：旧键 comment、指令前缀与尾逗号 */
     expect_ok("// header\n"
@@ -314,6 +327,7 @@ static void run_tests(void) {
     CHECK(strstr(json, "\"max-depth\": 256") != NULL);
     CHECK(strstr(json, "\"max-include\": 64") != NULL);
     CHECK(strstr(json, "\"max-rep\": 1000000") != NULL);
+    CHECK(strstr(json, "\"branch-relax\": \"auto\"") != NULL);
     CHECK(config_parse_text(json, &cfg, &err) == CONFIG_OK);
     CHECK(same_config(&def, &cfg));
 

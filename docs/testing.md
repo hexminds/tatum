@@ -75,7 +75,7 @@ tests/
 | `test_lang_parser` | 新语言语法：普通语句边界（含分组内 `;` 不结束语句）与 `}` 规则、`#const`/`#var`/赋值、`#local`、`#expr`/`#macro` 形参类别/默认值/变参、`#if`/`#elseif`/`#else` 嵌套、`#while`/`#repeat`/`#for`（列表/范围/step/表达式序列）、`#break`/`#continue`/`#return`、表达式优先级与结合性、调用与零参 `NAME()`、语法错误诊断与源位置 |
 | `test_lang_exec` | 新语言执行器（经 lex→parse→exec→IR 渲染）：作用域链与块内遮蔽、同作用域重定义报错、int64 运算/回绕/短路/除零/移位/字面量溢出、`#var` 与赋值、`#repeat`/`#while`/`#for`（列表/范围/`tokens` 序列）、`#break`/`#continue`、`#return` 跳出嵌套循环、`#expr` 默认参数与重定义、`defined`/`is_macro`、`#macro` 四类形参/默认值/变参/`stmt` 吞剩余记号、宏卫生与形参遮蔽、`#local` 新鲜名与位置校验、嵌套宏禁止、未定义函数/宏实参错误、`max-rep`/`max-depth` 上限 |
 | `test_lang_symbol` | 汇编符号表：定义/查找、完整名（含 `.` 与 `..@` 拼写）、大小写敏感、重复定义诊断（错误计数、保留原值）、批量定义的哈希散布 |
-| `test_lang_asm` | 新语言汇编器（经 lex→parse→exec→assemble 全路径）：`db`/`dw`/`dd`/`dq` 宽度与小端、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、标签/局部标签/标签链/前向引用、重复定义与未定义符号、`org`（基址、位置与重复限制、常量表达式）、`section`（拼接顺序、默认段、段名形式）、指令语句与字符串操作数报错、`#local` 新鲜名标签与编译期名字替换的端到端集成 |
+| `test_lang_asm` | 新语言汇编器（经 lex→parse→exec→assemble 全路径）：`db`/`dw`/`dd`/`dq` 宽度与小端、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、标签/局部标签/标签链/前向引用、重复定义与未定义符号、`org`（基址、位置与重复限制、常量表达式）、`section`（拼接顺序、默认段、段名形式）、指令编码（mov/movabs/lea/ALU/test/inc/dec/neg/not/push/pop/jmp/jcc/call/ret/nop/int/syscall、寄存器与立即数宽度选择、ModRM/SIB/disp、RIP 相对、REX 与高字节寄存器约束、间接分支、自动放松与 `branch-relax=none`）、指令错误路径（未知助记符、缺少宽度前缀、内存到内存、未定义分支目标、立即数越界）、`#local` 新鲜名标签与编译期名字替换的端到端集成 |
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
 | `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并） |
@@ -83,7 +83,7 @@ tests/
 | `test_diag` | 诊断 sink 回调、计数与 `diag_reset`、嵌套绑定恢复、`tatum_run_stream` 端到端回调与上下文恢复 |
 | `test_nasm_macros` | 由 NASM 测试套件（`nasm/test/*.asm`，BSD-2-Clause）改写：`%imacro`、`%macro` 参数范围/默认值/`%0`、空实参与 `%rotate`、`%ifmacro`/`%ifnmacro`、`%if`/`%elif`/`%ifidn`、`%iftoken`/`%ifempty`、`%ifenv`、`%+` 拼接、`%rep`/`%exitrep`、`%xdefine` 时机、嵌套 `%include`；以 CTest 标签 `macro` 独立分类 |
 | `test_opts` | 短选项聚簇、粘连/分离参数、长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息 |
-| `test_config` | JSONC 默认值、`comments` 规则表（行/块 × 保留/不保留四种组合、`keep` 缺省、空数组、互斥键、重复起始符）、旧键 `comment`、`comment-priority`（合法值、非法值、重复键、类型错误）、`whitespace`（`normalize`/`preserve`、非法值、重复键、类型错误）、`comment-nesting`（布尔值、非法值、重复键）、`max-depth`/`max-include`/`max-rep`（正整数、边界 1 与 1000000000、0/负数/小数/字符串/超上限非法值、重复键）、`config_print` 输出（默认/自定义/空规则 JSON 可被重新解析且字段一致）、尾逗号、BOM、转义、未知键/重复键/类型错误、非法字符值、注释符与前缀相同、文件读取与不存在 |
+| `test_config` | JSONC 默认值、`comments` 规则表（行/块 × 保留/不保留四种组合、`keep` 缺省、空数组、互斥键、重复起始符）、旧键 `comment`、`comment-priority`（合法值、非法值、重复键、类型错误）、`whitespace`（`normalize`/`preserve`、非法值、重复键、类型错误）、`comment-nesting`（布尔值、非法值、重复键）、`max-depth`/`max-include`/`max-rep`（正整数、边界 1 与 1000000000、0/负数/小数/字符串/超上限非法值、重复键）、`branch-relax`（`auto`/`none`、非法值、重复键）、`config_print` 输出（默认/自定义/空规则 JSON 可被重新解析且字段一致）、尾逗号、BOM、转义、未知键/重复键/类型错误、非法字符值、注释符与前缀相同、文件读取与不存在 |
 
 `test_opts` 与 `test_config` 直接编译 `src/opts.c`、`src/config.c`，
 其余单元测试链接 `tatum_core`，并通过其 PUBLIC include 目录访问

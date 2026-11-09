@@ -75,10 +75,14 @@
   符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、
   org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
 - `lang_asm`：新语言汇编器（`docs/syntax-v0.1.md` 第 9 节）。两趟
-  消费语句 IR：第一趟收集标签并累计语句大小，第二趟求值数据伪指令
-  的操作数表达式并小端写出字节；各段按首次出现顺序拼接为
-  flat binary。本期只支持 `db`/`dw`/`dd`/`dq`、`org`、`section` 与
-  标签定义，指令语句报 `unsupported instruction`。
+  消费语句 IR：第一趟收集标签并累计语句大小（直接分支在 `auto` 模式
+  下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并小端写出
+  字节；各段按首次出现顺序拼接为 flat binary。支持 `db`/`dw`/`dd`/
+  `dq`、`org`、`section`、标签定义，以及 x86-64 常用整数子集指令
+  （`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/
+  `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`），包括寄存器、
+  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。
+  不支持的助记符报 `unsupported instruction`。
 - `lang_eval`：int64 表达式求值原语（数字字面量解析、一元/二元
   运算），由 `lang_exec` 与 `lang_asm` 共享，保证编译期与汇编期
   表达式语义一致。

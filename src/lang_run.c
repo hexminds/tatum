@@ -79,7 +79,11 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         /* 默认：汇编为 flat binary */
         SBuf bin;
         sbuf_init(&bin);
-        ok = lang_asm_assemble(name, &ir, &bin) &&
+        LangAsmOptions aopt;
+        aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
+                                ? 1
+                                : 0;
+        ok = lang_asm_assemble(name, &ir, &aopt, &bin) &&
              outfile_write_binary(output, bin.data ? bin.data : "", bin.len);
         sbuf_free(&bin);
     }

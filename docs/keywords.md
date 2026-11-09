@@ -733,6 +733,8 @@ tatum [options] <input>
       --max-depth <n>      宏展开递归上限（默认 256）
       --max-include <n>    %include 嵌套上限（默认 64）
       --max-rep <n>        %rep 单次迭代上限（默认 1000000）
+      --branch-relax <auto|none>
+                           lang 前端直接分支位移策略（默认 auto）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
@@ -793,10 +795,15 @@ tatum [options] <input>
   的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要
   输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。
   取值非法按用法错误拒绝（退出码 2）。
+- `--branch-relax` 只接受 `auto` 或 `none`（默认 `auto`），仅作用于
+  `--frontend=lang`：`auto` 把直接 `jmp`/`jcc` 迭代松弛到可行的最短
+  位移（rel8，必要时升级为 rel32）；`none` 不做松弛，固定使用 rel32。
+  取值非法按用法错误拒绝（退出码 2）。
 - `--frontend` 只接受 `preproc` 或 `lang`（默认 `preproc`），取值非法
   按用法错误拒绝（退出码 2）。`lang` 前端默认把程序汇编为
-  flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`、标签与符号解析，
-  指令语句的编码尚未实现，汇编时报错），与 `-M/--dependencies` 互斥；
+  flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`、标签与符号解析、
+  x86-64 常用整数子集指令编码，见 `docs/syntax-v0.1.md` 第 9 节），
+  与 `-M/--dependencies` 互斥；
   给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
   记号之间单空格），不生成二进制；`--emit-asm` 用于其他前端按
   用法错误拒绝（退出码 2）。
@@ -858,6 +865,8 @@ tatum [options] <input>
     命令行 `--max-include`；
   - `"max-rep"`：正整数，默认 `1000000`；`%rep` 单次迭代上限，等价于
     命令行 `--max-rep`。三者取值范围均为 1–1000000000。
+  - `"branch-relax"`：字符串 `"auto"` 或 `"none"`，默认 `"auto"`；
+    lang 前端直接分支的位移策略，等价于命令行 `--branch-relax`。
 - `comments` 数组最多 8 条规则（允许空数组与尾逗号）。每条规则是
   一个对象，支持以下键：
   - `"line"`：行注释起始符；块注释规则不得使用；
@@ -883,7 +892,8 @@ tatum [options] <input>
   `--whitespace` 覆盖配置文件中的 `whitespace`，
   `--comment-nesting` 覆盖配置文件中的 `comment-nesting`，
   `--max-depth`/`--max-include`/`--max-rep` 分别覆盖配置文件中的
-  `max-depth`/`max-include`/`max-rep`；
+  `max-depth`/`max-include`/`max-rep`，`--branch-relax` 覆盖配置文件
+  中的 `branch-relax`；
   `--line-markers` 与配置文件中的 `line-markers` 取逻辑或（任一为
   真即启用）。
 
@@ -893,7 +903,7 @@ tatum [options] <input>
 输出实际生效配置（已合并命令行与配置文件）。输出为 JSON，字段与
 配置文件键一一对应：`comments`（注释规则表）、`directive-prefix`、
 `line-markers`、`comment-priority`、`whitespace`、`comment-nesting`、
-`max-depth`、`max-include`、`max-rep`；每条注释规则输出
+`max-depth`、`max-include`、`max-rep`、`branch-relax`；每条注释规则输出
 `line`（行注释）或 `start`/`end`（块注释）以及 `keep`。该输出可被
 `--config` 重新读取。修改任何配置项时，必须同步更新默认配置、实际
 配置的合并逻辑、本文档与测试。

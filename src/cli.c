@@ -27,6 +27,7 @@ static const OptSpec OPTIONS[] = {
     {"max-depth", 0, true},
     {"max-include", 0, true},
     {"max-rep", 0, true},
+    {"branch-relax", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
@@ -71,6 +72,9 @@ static void usage(FILE *fp) {
         " (default: 64)\n"
         "      --max-rep <n>        set the %%rep iteration limit"
         " (default: 1000000)\n"
+        "      --branch-relax <auto|none>\n"
+        "                           let lang branches relax to the shortest form,"
+        " or fix them near (default: auto)\n"
         "      --show-config <default|actual>\n"
         "                           print the built-in default configuration"
         " or the effective configuration as JSON\n"
@@ -144,6 +148,7 @@ int cli_main(int argc, char **argv) {
     int max_depth = 0;              /* 0 表示命令行未指定 */
     int max_include = 0;            /* 0 表示命令行未指定 */
     int max_rep = 0;                /* 0 表示命令行未指定 */
+    int branch_relax = -1;          /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     int frontend = TATUM_FRONTEND_PREPROC;
     bool emit_asm = false;
@@ -339,6 +344,21 @@ int cli_main(int argc, char **argv) {
                 }
                 break;
             }
+            if (r.name && strcmp(r.name, "branch-relax") == 0) {
+                if (strcmp(r.arg, "auto") == 0) {
+                    branch_relax = TATUM_BRANCH_RELAX_AUTO;
+                } else if (strcmp(r.arg, "none") == 0) {
+                    branch_relax = TATUM_BRANCH_RELAX_NONE;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid branch relaxation mode '%s' "
+                            "(expected 'auto' or 'none')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
             if (r.name && strcmp(r.name, "show-config") == 0) {
                 if (strcmp(r.arg, "default") == 0) {
                     show_config = 1;
@@ -482,6 +502,9 @@ int cli_main(int argc, char **argv) {
     if (max_rep > 0) {
         cfg.max_rep = max_rep;
     }
+    if (branch_relax >= 0) {
+        cfg.branch_relax = branch_relax;
+    }
     if (!config_comments_valid(&cfg, &cfg_err)) {
         fprintf(stderr, "tatum: %s\n", cfg_err.message);
         rc = 2;
@@ -532,6 +555,7 @@ int cli_main(int argc, char **argv) {
     opt.max_depth = cfg.max_depth;
     opt.max_include = cfg.max_include;
     opt.max_rep = cfg.max_rep;
+    opt.branch_relax = cfg.branch_relax;
     opt.frontend = frontend;
     opt.emit_asm = emit_asm ? 1 : 0;
     opt.diag_sink = NULL;

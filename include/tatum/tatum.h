@@ -24,6 +24,11 @@ extern "C" {
 #define TATUM_DEFAULT_MAX_INCLUDE 64      /* %include 嵌套上限 */
 #define TATUM_DEFAULT_MAX_REP     1000000 /* %rep 单次迭代上限 */
 
+/* 分支位移策略（TatumOptions.branch_relax / 配置键 branch-relax）。
+ * AUTO：迭代收敛到最短可行形式（rel8）；NONE：不做松弛，固定 near（rel32）。 */
+#define TATUM_BRANCH_RELAX_AUTO 0
+#define TATUM_BRANCH_RELAX_NONE 1
+
 /* 前端选择（TatumOptions.frontend）。默认使用 % 前缀预处理前端。 */
 #define TATUM_FRONTEND_PREPROC 0
 #define TATUM_FRONTEND_LANG    1
@@ -68,17 +73,19 @@ typedef struct TatumOptions {
                                       * （TATUM_DEFAULT_MAX_INCLUDE） */
     int max_rep;                     /* %rep 单次迭代上限；0 表示内置默认
                                       * （TATUM_DEFAULT_MAX_REP） */
+    int branch_relax;                /* TATUM_BRANCH_RELAX_AUTO（0，默认）或
+                                      * TATUM_BRANCH_RELAX_NONE，仅 lang 前端 */
     int frontend;                    /* TATUM_FRONTEND_PREPROC（默认）或
                                       * TATUM_FRONTEND_LANG */
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化
-                                      * 汇编文本；lang 前端当前必须开启 */
+                                      * 汇编文本；0：汇编为 flat binary（默认） */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;
 
 /* 处理 input 源文件，宏展开结果写入 output（NULL 表示 stdout）。
  * opt->frontend 选择前端：默认 % 前缀预处理器；TATUM_FRONTEND_LANG
- * 使用新语言前端（要求 opt->emit_asm 非 0）。
+ * 使用新语言前端（emit_asm 非 0 时渲染 IR，否则汇编为 flat binary）。
  * 输出先写入同目录临时文件，成功后才替换 output；失败时不会破坏已有
  * 的 output。input 与 output 指向同一文件时直接报错。
  * 返回 0 表示成功；非 0 表示出现诊断错误。

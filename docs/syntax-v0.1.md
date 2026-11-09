@@ -2,14 +2,13 @@
 
 > 状态：设计草案；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、
 > `src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、
-> `src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）与
-> CLI 接入已实现；指令编码尚未实现。
+> `src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）、
+> x86-64 常用整数子集指令编码与 CLI 接入已实现。
 >
 > 本文描述 `exp/modern-macro` 分支上的目标语言。仓库同时保留 `%` 前缀的
 > 宏预处理器（见 `docs/keywords.md`），两者互相独立；新语言前端需显式
 > 指定 `--frontend=lang`，默认把程序汇编为 flat binary，`--emit-asm`
-> 输出语句 IR 的规范化文本（诊断转储）。指令语句的编码尚未实现，
-> 汇编时遇到指令语句会报错，不得视为完整编译器。
+> 输出语句 IR 的规范化文本（诊断转储）。
 >
 > 本文只记录已经确定的设计；尚未确定的部分集中列在第 11 节，并以
 > `TBD` 标注，不得在实现中自行选择。
@@ -439,8 +438,11 @@ dq 0x1234
 
 - 两趟：第一趟计算每条语句的大小并收集符号定义；第二趟求值表达式
   并写出字节。允许前向引用。
-- 语句大小只依赖数据伪指令的操作数个数与宽度，与表达式的值无关，
-  因此全部符号值在第一趟结束后即确定。
+- 数据伪指令的大小只依赖操作数个数与宽度，与表达式的值无关。指令的
+  大小由助记符与操作数形态（寄存器宽度、显式宽度前缀、直接/间接
+  分支）决定；直接分支在自动松弛模式下需要迭代布局，使每条分支在
+  rel8 与 rel32 之间稳定后再固定符号值（见 9.6）。
+- 符号值在第一趟布局稳定后确定，第二趟不再改变任何语句的大小。
 
 ### 9.5 输出与 CLI
 
@@ -448,12 +450,49 @@ dq 0x1234
   文件，缺省写标准输出）。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 
-### 9.6 本期限制
+### 9.6 指令编码
 
-- 指令语句（`mov`、`jmp` 等）不编码；汇编时遇到报
-  `unsupported instruction 'mov' (instruction encoding is not
-  implemented)`。`--emit-asm` 转储不受影响。
+汇编器支持 x86-64 常用整数子集，操作数顺序为目标在前（`mov dst, src`）。
+
+- 数据传送：`mov`、`movabs`、`lea`、`push`、`pop`。
+- 算术/逻辑：`add`、`sub`、`and`、`or`、`xor`、`cmp`、`test`、
+  `inc`、`dec`、`neg`、`not`。
+- 控制转移：`jmp`、`call`、`ret`、`nop`、`int`、`syscall`，以及条件
+  跳转：`jo`/`jno`、`jb`/`jc`/`jnae`、`jae`/`jnb`/`jnc`、
+  `je`/`jz`、`jne`/`jnz`、`jbe`/`jna`、`ja`/`jnbe`、`js`/`jns`、
+  `jp`/`jpe`、`jnp`/`jpo`、`jl`/`jnge`、`jge`/`jnl`、`jle`/`jng`、
+  `jg`/`jnle`。
+- 寄存器：8/16/32/64 位通用寄存器，包括高字节寄存器
+  `ah`/`ch`/`dh`/`bh` 与低字节寄存器 `spl`/`bpl`/`sil`/`dil`；
+  名字大小写不敏感。
+- 操作数形态：
+  - 立即数：任意汇编期表达式（按 8.3 求值）；
+  - 寄存器；
+  - 内存：`[base + index*scale + disp]`，`scale` 为 1/2/4/8，
+    `base`/`index`/`disp` 均可省略；`[rel expr]` 表示 RIP 相对
+    寻址，`disp` 在第二趟按指令末尾计算。
+- 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
+  时（如 `inc [rax]`、`mov [rax], 1`），必须书写 `byte`/`word`/
+  `dword`/`qword` 前缀，缺失时报 `operand size required`。
+- `mov reg64, imm` 编码为符号扩展的 imm32；需要完整 64 位立即数时
+  使用 `movabs`。ALU 立即数统一使用 `0x81`/`0x80` 形式，不使用
+  `0x83`，以保证语句大小与立即数值无关。
+- 高字节寄存器不能与需要 REX 前缀的寄存器同时出现；`spl`/`bpl`/
+  `sil`/`dil` 总是带 REX 前缀。
+- 直接分支（`jmp`/`jcc`/`call`）的目标是标签或表达式。`call` 固定
+  rel32；`jmp` 与 `jcc` 在自动松弛模式下从 rel8 开始，目标超出
+  rel8 范围时升级为 rel32。配置键 `branch-relax`（命令行
+  `--branch-relax <auto|none>`）选择策略：`auto`（默认，迭代松弛到
+  最短可行形式）或 `none`（不做松弛，固定 rel32）。
+- 间接分支：`jmp reg/mem`、`call reg/mem`。
+- `ret` 可带可选 imm16；`int` 接受 imm8；`syscall` 与 `nop` 无操作数。
+- 不支持的助记符报 `unsupported instruction '<name>'`。
+
+### 9.7 本期限制
+
 - 字符串操作数、`$` 当前位置、`align` 等未纳入，见第 11 节。
+- 指令编码仅覆盖常用整数子集；浮点/SIMD、字符串指令、`movsx` 等
+  扩展暂不支持。
 
 ## 10. 与现有实现的差异
 
@@ -475,5 +514,4 @@ dq 0x1234
 以下内容尚未决定，实现前必须逐项确定：
 
 - 转义序列的具体语义（各转义对应的字节）与字符常量的定义。
-- 指令编码与指令操作数形态（寄存器/内存/立即数的写法），以及
-  `$` 当前位置、`align` 对齐等汇编期设施。
+- `$` 当前位置、`align` 对齐等汇编期设施。

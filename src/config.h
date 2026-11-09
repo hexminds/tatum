@@ -22,6 +22,8 @@ typedef struct {
     int  max_depth;                            /* 宏展开递归上限 */
     int  max_include;                          /* %include 嵌套上限 */
     int  max_rep;                              /* %rep 单次迭代上限 */
+    int  branch_relax;                         /* 分支位移策略：
+                                                * TATUM_BRANCH_RELAX_AUTO/NONE */
 } TatumConfig;
 
 typedef enum {

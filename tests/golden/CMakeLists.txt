@@ -865,15 +865,38 @@ add_test(NAME golden_lang_bin
         "-DARGS=--frontend=lang"
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
+# 默认输出（未指定 --emit-asm）为 flat binary，包含指令编码
 add_test(NAME golden_lang_cli_default_asm
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
-        -DARGS=--frontend=lang
-        -DEXPECT_RC=1
-        -P ${GOLDEN_DIR}/run_fail.cmake)
-set_tests_properties(golden_lang_cli_default_asm PROPERTIES
-    PASS_REGULAR_EXPRESSION "unsupported instruction 'mov'")
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_basic.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_basic.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 直接分支位移：默认 auto 松弛到 rel8
+add_test(NAME golden_lang_cli_branch_auto
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_branch.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_branch_auto.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_branch_auto.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --branch-relax=none：固定 rel32
+add_test(NAME golden_lang_cli_branch_none
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_branch.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_branch_none.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_branch_none.bin
+        "-DARGS=--frontend=lang;--branch-relax=none"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
 
 # --emit-asm 只适用于 lang 前端
 add_test(NAME golden_lang_cli_emit_without_lang
@@ -973,3 +996,14 @@ add_test(NAME golden_lang_asm_range
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_asm_range PROPERTIES
     PASS_REGULAR_EXPRESSION "out of range for db")
+
+# 汇编期错误：不支持的指令助记符
+add_test(NAME golden_lang_asm_insn
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_asm_insn.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_asm_insn PROPERTIES
+    PASS_REGULAR_EXPRESSION "unsupported instruction 'hlt'")
