@@ -38,6 +38,11 @@
   `LexRules.keep_priority` 选择保留性，再在选定保留性内按最长起始符
   匹配（默认不可保留优先）。`LexRules.block_nesting` 开启后块注释
   可嵌套：内层起始符按最长匹配压栈，由对应结束符逐层关闭。
+- `lang_lexer`：新语言（`docs/syntax-v0.1.md`）的词法模块，与上面的
+  `lexer` 完全独立。按换行敏感规则产出 `LangTok`：`()`/`[]` 之外的
+  换行是语句边界，`;` 是同行分隔符，注释 `//` 与 `/* */` 按空白处理；
+  标识符限定 ASCII，数字支持 0x/0b/0o，字符串支持反斜杠转义。当前
+  只提供 `lang_lex`，尚未接入 CLI。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
 - `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
@@ -377,9 +382,9 @@ pp_expand(tv, depth):
 
 ## 6. 测试
 
-- `tests/unit`：10 个可执行文件
-  （strutil/lexer/expr/macro/expand/directives/diag/opts/config/
-  nasm_macros），
+- `tests/unit`：11 个可执行文件
+  （strutil/lexer/lang_lexer/expr/macro/expand/directives/diag/opts/
+  config/nasm_macros），
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。`test_directives` 以
   内存源驱动每条预处理指令，并在用例注释中标注所验证的隐藏特性（如
   `%str` 的括号配对与转义、宏命名空间分离、条件栈边界、`%include` 搜索

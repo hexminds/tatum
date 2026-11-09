@@ -1,0 +1,230 @@
+#include "test.h"
+
+#include "diag.h"
+#include "lang_lexer.h"
+
+#include <string.h>
+
+static int lex(const char *src, LangTokVec *tv) {
+    LangLexOptions opt;
+
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(tv);
+    return lang_lex("<test>", src, &opt, tv) ? (int)tv->n : -1;
+}
+
+static int lex_with_prefix(const char *src, char prefix, LangTokVec *tv) {
+    LangLexOptions opt;
+
+    lang_lex_options_init(&opt);
+    opt.meta_prefix = prefix;
+    lang_tokvec_init(tv);
+    return lang_lex("<test>", src, &opt, tv) ? (int)tv->n : -1;
+}
+
+static void check_tok(const LangTok *t, LangTokKind kind, const char *text) {
+    CHECK(t->kind == kind);
+    CHECK_STR(t->text, text);
+}
+
+/* 断言源码产生且只产生一个词法错误 */
+static void check_fail(const char *src) {
+    LangLexOptions opt;
+    LangTokVec tv;
+
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(&tv);
+    diag_reset();
+    CHECK(!lang_lex("<test>", src, &opt, &tv));
+    CHECK(diag_error_count() == 1);
+    diag_reset();
+    lang_tokvec_free(&tv);
+}
+
+static void run_tests(void) {
+    LangTokVec tv;
+
+    /* 空输入：只有 EOF */
+    CHECK(lex("", &tv) == 1);
+    check_tok(&tv.v[0], LANG_TOK_EOF, "");
+    lang_tokvec_free(&tv);
+
+    /* 标识符字符集：字母数字下划线，首字符不能是数字 */
+    CHECK(lex("abc _x A1", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "abc");
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "_x");
+    check_tok(&tv.v[2], LANG_TOK_IDENT, "A1");
+    check_tok(&tv.v[3], LANG_TOK_EOF, "");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("a-b", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "a");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "-");
+    check_tok(&tv.v[2], LANG_TOK_IDENT, "b");
+    lang_tokvec_free(&tv);
+
+    /* 数字字面量：十进制与 0x/0b/0o */
+    CHECK(lex("123 0x1F 0b1010 0o17", &tv) == 5);
+    check_tok(&tv.v[0], LANG_TOK_NUMBER, "123");
+    check_tok(&tv.v[1], LANG_TOK_NUMBER, "0x1F");
+    check_tok(&tv.v[2], LANG_TOK_NUMBER, "0b1010");
+    check_tok(&tv.v[3], LANG_TOK_NUMBER, "0o17");
+    lang_tokvec_free(&tv);
+
+    check_fail("0x");
+    check_fail("0x1G");
+    check_fail("0b12");
+    check_fail("0o8");
+    check_fail("1_000");
+    check_fail("123abc");
+    check_fail("$ff");
+
+    /* 字符串：单双引号、反斜杠转义、原文保留 */
+    CHECK(lex("\"abc\" 'x'", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_STRING, "\"abc\"");
+    check_tok(&tv.v[1], LANG_TOK_STRING, "'x'");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("\"a\\\"b\"", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_STRING, "\"a\\\"b\"");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("\"a\\nb\"", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_STRING, "\"a\\nb\"");
+    lang_tokvec_free(&tv);
+
+    check_fail("\"abc");
+    check_fail("'ab\ncd'");
+    check_fail("\"a\\");
+
+    /* 注释：行注释到行尾；块注释可跨行且不产生语句边界 */
+    CHECK(lex("db 1 // note", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "db");
+    check_tok(&tv.v[1], LANG_TOK_NUMBER, "1");
+    check_tok(&tv.v[2], LANG_TOK_EOF, "");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("a /* x */ b", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "a");
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "b");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("a /* x\n y */ b", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "a");
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "b");
+    CHECK(tv.v[1].line == 2);
+    lang_tokvec_free(&tv);
+
+    check_fail("a /* x");
+
+    /* 语句边界：换行与分号 */
+    CHECK(lex("a\nb; c\n", &tv) == 7);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "a");
+    check_tok(&tv.v[1], LANG_TOK_NEWLINE, "\n");
+    check_tok(&tv.v[2], LANG_TOK_IDENT, "b");
+    check_tok(&tv.v[3], LANG_TOK_SEMI, ";");
+    check_tok(&tv.v[4], LANG_TOK_IDENT, "c");
+    check_tok(&tv.v[5], LANG_TOK_NEWLINE, "\n");
+    check_tok(&tv.v[6], LANG_TOK_EOF, "");
+    lang_tokvec_free(&tv);
+
+    /* () 与 [] 内部换行不结束语句 */
+    CHECK(lex("f(1,\n2)\n", &tv) == 8);
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "(");
+    check_tok(&tv.v[5], LANG_TOK_PUNCT, ")");
+    check_tok(&tv.v[6], LANG_TOK_NEWLINE, "\n");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("[a,\nb] x", &tv) == 7);
+    check_tok(&tv.v[4], LANG_TOK_PUNCT, "]");
+    check_tok(&tv.v[5], LANG_TOK_IDENT, "x");
+    lang_tokvec_free(&tv);
+
+    /* {} 内部换行仍然结束语句 */
+    CHECK(lex("{ a\nb }", &tv) == 6);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, "{");
+    check_tok(&tv.v[2], LANG_TOK_NEWLINE, "\n");
+    check_tok(&tv.v[3], LANG_TOK_IDENT, "b");
+    lang_tokvec_free(&tv);
+
+    /* 运算符最长匹配 */
+    CHECK(lex(".. << >> <= >= == != && ||", &tv) == 10);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, "..");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "<<");
+    check_tok(&tv.v[2], LANG_TOK_PUNCT, ">>");
+    check_tok(&tv.v[3], LANG_TOK_PUNCT, "<=");
+    check_tok(&tv.v[4], LANG_TOK_PUNCT, ">=");
+    check_tok(&tv.v[5], LANG_TOK_PUNCT, "==");
+    check_tok(&tv.v[6], LANG_TOK_PUNCT, "!=");
+    check_tok(&tv.v[7], LANG_TOK_PUNCT, "&&");
+    check_tok(&tv.v[8], LANG_TOK_PUNCT, "||");
+    lang_tokvec_free(&tv);
+
+    /* 元语句前缀 */
+    CHECK(lex("#const x = 1", &tv) == 6);
+    check_tok(&tv.v[0], LANG_TOK_META, "#");
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "const");
+    check_tok(&tv.v[3], LANG_TOK_PUNCT, "=");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex_with_prefix("@macro m() {}", '@', &tv) == 8);
+    check_tok(&tv.v[0], LANG_TOK_META, "@");
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "macro");
+    lang_tokvec_free(&tv);
+
+    /* 前缀之外的 # 是非法字符 */
+    {
+        LangLexOptions opt;
+        lang_lex_options_init(&opt);
+        opt.meta_prefix = '@';
+        lang_tokvec_init(&tv);
+        diag_reset();
+        CHECK(!lang_lex("<test>", "#x", &opt, &tv));
+        CHECK(diag_error_count() == 1);
+        diag_reset();
+        lang_tokvec_free(&tv);
+    }
+
+    /* meta_prefix 为 0 时使用默认 '#' */
+    {
+        LangLexOptions opt;
+        memset(&opt, 0, sizeof opt);
+        lang_tokvec_init(&tv);
+        CHECK(lang_lex("<test>", "#x", &opt, &tv));
+        check_tok(&tv.v[0], LANG_TOK_META, "#");
+        lang_tokvec_free(&tv);
+    }
+
+    /* 源位置 */
+    CHECK(lex("ab\n  cd", &tv) == 4);
+    check_tok(&tv.v[2], LANG_TOK_IDENT, "cd");
+    CHECK(tv.v[2].line == 2);
+    CHECK(tv.v[2].col == 3);
+    lang_tokvec_free(&tv);
+
+    /* CRLF 按一个换行处理 */
+    CHECK(lex("a\r\nb", &tv) == 4);
+    check_tok(&tv.v[1], LANG_TOK_NEWLINE, "\n");
+    CHECK(tv.v[2].line == 2);
+    CHECK(tv.v[2].col == 1);
+    lang_tokvec_free(&tv);
+
+    /* 块注释内部换行计入行号 */
+    CHECK(lex("/*\n\n*/ x", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "x");
+    CHECK(tv.v[0].line == 3);
+    CHECK(tv.v[0].col == 4);
+    lang_tokvec_free(&tv);
+
+    /* UTF-8 BOM 被跳过 */
+    CHECK(lex("\xEF\xBB\xBF" "abc", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "abc");
+    CHECK(tv.v[0].col == 1);
+    lang_tokvec_free(&tv);
+
+    /* 非法字符 */
+    check_fail("@");
+    check_fail("\\");
+}
+
+TEST_MAIN()
