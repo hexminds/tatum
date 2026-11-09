@@ -24,11 +24,16 @@ static const char *level_label(int level) {
 }
 
 static void default_sink(void *user, int level, const char *file, int line,
-                         const char *message) {
+                         int col, const char *message) {
     (void)user;
     if (file) {
-        fprintf(stderr, "%s:%d: %s: %s\n", file, line, level_label(level),
-                message);
+        if (col > 0) {
+            fprintf(stderr, "%s:%d:%d: %s: %s\n", file, line, col,
+                    level_label(level), message);
+        } else {
+            fprintf(stderr, "%s:%d: %s: %s\n", file, line, level_label(level),
+                    message);
+        }
     } else {
         fprintf(stderr, "tatum: %s: %s\n", level_label(level), message);
     }
@@ -73,8 +78,8 @@ void diag_set_trace(DiagTraceFn fn, void *user) {
     t_trace_user = user;
 }
 
-static void report(int level, const char *file, int line, const char *fmt,
-                   va_list ap) {
+static void report(int level, const char *file, int line, int col,
+                   const char *fmt, va_list ap) {
     /* 先写入栈缓冲；消息超长时按需要长度分配堆缓冲，避免截断。 */
     char stack_buf[1024];
     size_t size = sizeof stack_buf;
@@ -106,7 +111,7 @@ static void report(int level, const char *file, int line, const char *fmt,
         d->warnings++;
     }
     DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, level, file, line, buf);
+    sink(d->user, level, file, line, col, buf);
 
     if (buf != stack_buf) {
         free(buf);
@@ -121,21 +126,42 @@ static void report(int level, const char *file, int line, const char *fmt,
 void diag_error(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_ERROR, file, line, fmt, ap);
+    report(DIAG_ERROR, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
 void diag_warn(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_WARNING, file, line, fmt, ap);
+    report(DIAG_WARNING, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
 void diag_note(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_NOTE, file, line, fmt, ap);
+    report(DIAG_NOTE, file, line, 0, fmt, ap);
+    va_end(ap);
+}
+
+void diag_error_at(const char *file, int line, int col, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_ERROR, file, line, col, fmt, ap);
+    va_end(ap);
+}
+
+void diag_warn_at(const char *file, int line, int col, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_WARNING, file, line, col, fmt, ap);
+    va_end(ap);
+}
+
+void diag_note_at(const char *file, int line, int col, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_NOTE, file, line, col, fmt, ap);
     va_end(ap);
 }
 
@@ -153,6 +179,6 @@ void diag_oom(void) {
     Diag *d = current_diag();
     d->errors++;
     DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, DIAG_ERROR, NULL, 0, "out of memory");
+    sink(d->user, DIAG_ERROR, NULL, 0, 0, "out of memory");
     exit(2);
 }

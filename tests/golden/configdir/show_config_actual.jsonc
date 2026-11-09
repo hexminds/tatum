@@ -1,5 +1,6 @@
 {
   "directive-prefix": "!",
   "line-markers": true,
-  "whitespace": "normalize"
+  "whitespace": "normalize",
+  "comment-nesting": true
 }

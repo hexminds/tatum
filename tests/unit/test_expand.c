@@ -135,6 +135,10 @@ static void run_tests(void) {
     /* 未展开修改的记号仍按原始空白数量输出 */
     expand_to_preserve(&pp, "db   1", "db   1");
     expand_to_preserve(&pp, "    db 1", "    db 1");
+    /* preserve：制表符按原字节保留，不替换为空格 */
+    expand_to_preserve(&pp, "\tdb\tWIDTHP", "\tdb\t32");
+    expand_to_preserve(&pp, "\tdb\tEMPTYP\t7", "\tdb\t\t7");
+    expand_to_preserve(&pp, "db\t\t1", "db\t\t1");
 
     pp_destroy(&pp);
 }

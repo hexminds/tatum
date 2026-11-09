@@ -27,16 +27,17 @@
 - `diag`：诊断上下文（sink 回调 + 错误/警告计数）。每次
   `tatum_run_*` 创建并绑定独立的 `Diag`，结束后恢复调用方上下文；
   未绑定时退回 stderr 默认输出。默认格式为
-  `file:line: error|warning|note: msg`；note 是附加说明（如宏展开
-  回溯链），不计入错误/警告计数。错误/警告上报后触发线程局部
-  回溯钩子（`diag_set_trace`，由 `preproc` 在 PP 存活期间注册）。
-  内存分配失败统一经当前上下文
-  报告 `out of memory` 后以退出码 2 终止。
+  `file:line:col: error|warning|note: msg`（列号未知时省略 `:col`）；
+  note 是附加说明（如宏展开回溯链），不计入错误/警告计数。错误/
+  警告上报后触发线程局部回溯钩子（`diag_set_trace`，由 `preproc`
+  在 PP 存活期间注册）。内存分配失败统一经当前上下文报告
+  `out of memory` 后以退出码 2 终止。
 - `lexer`：逐字符扫描一段文本并产出记号流（`TokVec`），参数化指令
   前缀与注释规则表。行注释到行尾结束，块注释由可配置的起止符界定
   且可以跨行；注释按保留性附上 `Tok.keep` 标记。起始符冲突时先按
   `LexRules.keep_priority` 选择保留性，再在选定保留性内按最长起始符
-  匹配（默认不可保留优先）。
+  匹配（默认不可保留优先）。`LexRules.block_nesting` 开启后块注释
+  可嵌套：内层起始符按最长匹配压栈，由对应结束符逐层关闭。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
 - `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
@@ -48,14 +49,16 @@
   与 BOM；拒绝 `\u` 转义）。提供 `config_defaults`、
   `config_load_file`、`config_parse_text`、注释规则表解析
   （`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、
-  `whitespace` 空白模式键、`config_comments_valid`（起始符重复、
+  `whitespace` 空白模式键、`comment-nesting` 块注释嵌套开关、
+  `config_comments_valid`（起始符重复、
   起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON
   输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元
   测试复用。
 - `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务
   分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与
   `--comment`（改写首条行注释规则）、`--comment-priority`（冲突
-  保留性优先级）与 `--whitespace`（normalize/preserve 空白模式）；按
+  保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与
+  `--comment-nesting`（块注释嵌套开关）；按
   命令行 > 配置文件 > 内置的优先级合并配置），
   不实现解析细节；`--show-config default|actual` 用 `config_print`
   输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；
@@ -80,17 +83,19 @@ preproc → {lexer, macro, expr, diag, strutil}。
 | `TK_BCOMMENT` | 块注释（含起止符原文，可跨行；`Tok.keep` 表示保留性） |
 | `TK_PARAM` | 宏体参数引用（预处理器生成，index 0=%0） |
 
-每个记号带 `line/col/sp_before/sp_count`（前置空白标记与原始空白
-字符数）与 `keep`（注释的保留性），供渲染与诊断；`sp_count` 只在
-`preserve` 渲染模式下使用。`TokVec` 的注释处理辅助函数把注释视为
-语义空白：`tv_strip_comments` 移除全部注释（移除后若与后继记号粘连则
-补一个前置空白），`tv_first_significant` 定位首个非注释记号，
+每个记号带 `line/col/sp_before/sp_count/ws`（前置空白标记、原始空白
+字符数与原始空白文本）与 `keep`（注释的保留性），供渲染与诊断；
+`sp_count` 与 `ws` 只在 `preserve` 渲染模式下使用。`TokVec` 的注释
+处理辅助函数把注释视为语义空白：`tv_strip_comments` 移除全部注释
+（移除后若与后继记号粘连则补一个前置空白），`tv_first_significant` 定位首个非注释记号，
 `tv_has_discarded_comment` 判断是否存在不可保留注释。
 
 词法核心是增量接口：`lex_text` 一次扫描整段文本；`lexer_feed`
-以 `LexState{in_block, rule}` 跨段续接，块注释未闭合时返回 false
-并保留部分 `TK_BCOMMENT`，下一次调用先把 `\n` 追加到该记号文本再
-继续寻找结束符。注释起始符按最长匹配消解；字符串内不开启注释；
+以 `LexState{in_block, rule, depth, stack}` 跨段续接，块注释未闭合时
+返回 false 并保留部分 `TK_BCOMMENT`，下一次调用先把 `\n` 追加到该
+记号文本再继续寻找结束符。`depth` 与 `stack` 记录嵌套层与每层的
+规则下标（`block_nesting` 开启时使用，上限 `LEX_MAX_NEST`）。
+注释起始符按最长匹配消解；字符串内不开启注释；
 未闭合块注释在非 quiet 模式报告 `unterminated block comment`，
 `quiet` 供条件假分支使用（不产生诊断）。`lex_line`/`lex_line_quiet`
 保留为单行规则的兼容包装。
@@ -164,12 +169,13 @@ pp_expand(tv, depth):
 - **未修改行快速路径**：`fputs(原文)`，保证字节级恒等（含行首
   空白、注释、行内未知 `%name`）。含不可保留注释的行不走快速路径。
 - 修改行 `pp_render`（`normalize`）：行首空白按首记号列号保留；其余
-  记号间空白归一化为单空格；`pp_render_preserve`（`preserve`）改为按
-  `Tok.sp_count` 输出原始空白数量。`TK_MREF` 渲染为 `%`+name；
-  `TK_LITPCT("%%")` 渲染为单个 `%`。
-- 空宏展开：`expand_macro_at` 删除调用记号后，把其前导空白数量并入
-  下一个记号，使 `preserve` 下 `db EMPTY 7` 输出 `db  7`（两个空格）。
-  宏替换不改变后继记号的原始 `sp_count`（`db WIDTH + 1` → `db 32 + 1`）。
+  记号间空白归一化为单空格；`pp_render_preserve`（`preserve`）改为输出
+  `Tok.ws` 保存的原始空白字节（无 `ws` 时退回 `sp_count` 个空格）。
+  `TK_MREF` 渲染为 `%`+name；`TK_LITPCT("%%")` 渲染为单个 `%`。
+- 空宏展开：`expand_macro_at` 删除调用记号后，把其前导空白数量与原始
+  空白文本并入下一个记号，使 `preserve` 下 `db EMPTY 7` 输出
+  `db  7`（两个空格）。宏替换不改变后继记号的原始空白
+  （`db WIDTH + 1` → `db 32 + 1`）。
 - 注释渲染：`TK_COMMENT` 保留时输出原文，不可保留时不输出；
   `TK_BCOMMENT` 保留时输出原文，不可保留时输出其内部 `\n` 的
   个数（`normalize` 下无内部换行时再输出一个空格，`preserve` 下不
@@ -261,10 +267,11 @@ pp_expand(tv, depth):
   `..@<序号>.`，`%?` → 调用拼写，`%??` → 声明拼写，`%local` 声明的
   名字 → `..@<序号>.<名字>`；生成记号的行号统一指向调用行，诊断
   因此定位到调用点。
-- 宏体内的错误/警告附带回溯链：`diag` 的回溯钩子沿 `mframe` 链
-  由内向外逐帧输出 `note: in macro '名字' invoked from here`
-  （位置为各级宏的调用点）；note 不计入错误/警告数。单行宏与
-  `%rep` 不建立帧，不出现在链中。
+- 宏展开/执行体与 `%rep` 迭代中的错误/警告附带回溯链：`diag` 的
+  回溯钩子沿统一的 `TraceFrame` 链由内向外逐帧输出 note（位置为
+  各帧的调用/执行点）；note 不计入错误/警告数。多行宏、单行宏
+  展开与 `%rep` 迭代均建立帧，消息分别为 `invoked from here`、
+  `expanded from here` 与 `in %rep body (iteration N) from here`。
 - `%exitmacro` 置 `MacroFrame.exit`；`exec_source` 与 `%rep` 循环均在
   每行/每次迭代前检查，实现当前宏的立即终止（不影响外层宏），宏结束
   时若已 exit 则静默截断该宏内打开的条件栈。
@@ -411,9 +418,11 @@ pp_expand(tv, depth):
 诊断规则：
 
 - `diag_sink` 为 NULL 时诊断写入 stderr，格式
-  `文件:行: error|warning: 消息`；文件无关时写 `tatum: error: 消息`。
+  `文件:行:列: error|warning: 消息`（列号未知时省略 `:列`）；文件
+  无关时写 `tatum: error: 消息`。
 - `diag_sink` 非 NULL 时在调用线程上同步调用，消息不含换行，
-  `file` 可为 NULL，`diag_user` 原样传入。
+  `file` 可为 NULL，`line`/`col` 为源位置（`col` 为 0 表示未知），
+  `diag_user` 原样传入。
 - 每次 `tatum_run_*` 创建独立 `Diag` 并绑定到当前线程，返回前恢复
   之前的上下文；因此可在 sink 中重入调用而不污染调用方状态。
 - 上下文使用线程局部存储（MSVC `__declspec(thread)`，其他

@@ -11,12 +11,13 @@ typedef struct {
     int  warnings;
     int  notes;
     int  last_line;
+    int  last_col;
     char last_file[64];
     char last_msg[2048];
 } Capture;
 
 static void capture_sink(void *user, int level, const char *file, int line,
-                         const char *message) {
+                         int col, const char *message) {
     Capture *c = (Capture *)user;
     if (level > 0) {
         c->errors++;
@@ -26,6 +27,7 @@ static void capture_sink(void *user, int level, const char *file, int line,
         c->notes++;
     }
     c->last_line = line;
+    c->last_col = col;
     snprintf(c->last_file, sizeof c->last_file, "%s", file ? file : "");
     snprintf(c->last_msg, sizeof c->last_msg, "%s", message);
 }
@@ -39,7 +41,7 @@ static void trace_cb(void *user) {
 
 static void run_tests(void) {
     int trace_calls = 0;
-    Capture cap = {0, 0, 0, 0, "", ""};
+    Capture cap = {0};
     Diag d;
     diag_init(&d, capture_sink, &cap);
     Diag *prev = diag_bind(&d);
@@ -67,7 +69,7 @@ static void run_tests(void) {
     CHECK_STR(cap.last_file, "c.s");
 
     /* 嵌套绑定：内层结束后恢复外层上下文 */
-    Capture inner = {0, 0, 0, 0, "", ""};
+    Capture inner = {0};
     Diag d2;
     diag_init(&d2, capture_sink, &inner);
     Diag *prev2 = diag_bind(&d2);
@@ -108,6 +110,13 @@ static void run_tests(void) {
     CHECK_I64(d.errors, 4);
     CHECK_STR(cap.last_msg, "no trace");
 
+    /* 带列号的诊断：sink 收到 col 并计入错误 */
+    diag_error_at("j.s", 14, 7, "at column");
+    CHECK_I64(cap.last_col, 7);
+    CHECK_STR(cap.last_file, "j.s");
+    CHECK_I64(cap.last_line, 14);
+    CHECK_I64(d.errors, 5);
+
     /* 端到端：tatum_run_stream 通过 TatumOptions.diag_sink 上报，
      * 返回后恢复调用方的诊断上下文 */
     FILE *in = tmpfile();
@@ -116,7 +125,7 @@ static void run_tests(void) {
         fputs("%error boom\n", in);
         rewind(in);
 
-        Capture run_cap = {0, 0, 0, 0, "", ""};
+        Capture run_cap = {0};
         TatumOptions opt = {0};
         opt.prefix = '%';
         opt.diag_sink = capture_sink;
@@ -134,11 +143,12 @@ static void run_tests(void) {
         CHECK_I64(run_cap.notes, 0); /* 顶层 %error 不在宏内：无附注 */
         CHECK_STR(run_cap.last_file, "input.s");
         CHECK_I64(run_cap.last_line, 1);
+        CHECK_I64(run_cap.last_col, 1);
         CHECK_STR(run_cap.last_msg, "boom");
 
         /* 运行结束后回到外层上下文 */
         diag_error("f.s", 8, "restored");
-        CHECK_I64(d.errors, 5);
+        CHECK_I64(d.errors, 6);
         CHECK_STR(cap.last_msg, "restored");
         CHECK_I64(run_cap.errors, 1);
     }

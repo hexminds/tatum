@@ -43,6 +43,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->n_comments = (int)lexer_default_comments(pp->comments);
     pp->comment_keep_priority = 0;
     pp->whitespace_preserve = 0;
+    pp->comment_nesting = 0;
     pp->out = out;
     pp->include_depth = 0;
     pp->fatal = false;
@@ -55,6 +56,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->cap_cond = 0;
     pp->mframe = NULL;
     pp->rep = NULL;
+    pp->trace = NULL;
     pp->macro_serial = 0;
     pp->line_markers = false;
     pp->have_last_marker = false;
@@ -91,6 +93,7 @@ void pp_destroy(PP *pp) {
     pp->cap_cond = 0;
     pp->mframe = NULL;
     pp->rep = NULL;
+    pp->trace = NULL;
     for (size_t i = 0; i < pp->n_ctx; i++) {
         free(pp->ctx[i]);
     }
@@ -121,6 +124,7 @@ static LexRules pp_rules(const PP *pp) {
     r.comments = pp->comments;
     r.n_comments = pp->n_comments > 0 ? (size_t)pp->n_comments : 0;
     r.keep_priority = pp->comment_keep_priority != 0;
+    r.block_nesting = pp->comment_nesting != 0;
     return r;
 }
 
@@ -235,6 +239,39 @@ static void render_token(const Tok *t, char prefix, bool preserve,
     }
 }
 
+/* 用 ws 替换记号的前导空白文本（复制所有权） */
+static void tok_set_ws(Tok *t, const char *ws) {
+    char *dup = ws ? str_dup(ws) : NULL;
+    free(t->ws);
+    t->ws = dup;
+}
+
+/* 把 ws 拼到记号现有前导空白文本之前 */
+static void tok_prepend_ws(Tok *t, const char *ws) {
+    if (!ws || !*ws) {
+        return;
+    }
+    if (!t->ws) {
+        t->ws = str_dup(ws);
+        return;
+    }
+    size_t a = strlen(ws);
+    size_t b = strlen(t->ws);
+    char *n = (char *)malloc(a + b + 1);
+    if (!n) {
+        diag_oom();
+    }
+    memcpy(n, ws, a);
+    memcpy(n + a, t->ws, b + 1);
+    free(t->ws);
+    t->ws = n;
+}
+
+/* 取记号列号；越界或 tv 为空时返回 0（表示列号未知） */
+static int tv_col(const TokVec *tv, size_t i) {
+    return (tv && i < tv->n) ? tv->v[i].col : 0;
+}
+
 static void pp_render_mode(const TokVec *tv, char prefix, bool preserve,
                            SBuf *out) {
     for (size_t i = 0; i < tv->n; i++) {
@@ -246,21 +283,29 @@ static void pp_render_mode(const TokVec *tv, char prefix, bool preserve,
         if (i == 0) {
             /* 行首空白按首记号列号原样保留 */
             if (t->sp_before) {
-                int n = preserve ? t->sp_count : t->col - 1;
-                if (n < 1) {
-                    n = 1;
+                if (preserve && t->ws) {
+                    sbuf_puts(out, t->ws);
+                } else {
+                    int n = preserve ? t->sp_count : t->col - 1;
+                    if (n < 1) {
+                        n = 1;
+                    }
+                    for (int k = 0; k < n; k++) {
+                        sbuf_putc(out, ' ');
+                    }
+                }
+            }
+        } else if (t->sp_before) {
+            if (preserve && t->ws) {
+                sbuf_puts(out, t->ws);
+            } else {
+                int n = 1;
+                if (preserve && t->sp_count > 0) {
+                    n = t->sp_count;
                 }
                 for (int k = 0; k < n; k++) {
                     sbuf_putc(out, ' ');
                 }
-            }
-        } else if (t->sp_before) {
-            int n = 1;
-            if (preserve && t->sp_count > 0) {
-                n = t->sp_count;
-            }
-            for (int k = 0; k < n; k++) {
-                sbuf_putc(out, ' ');
             }
         }
         render_token(t, prefix, preserve, out);
@@ -359,14 +404,13 @@ static void stringize_tokens(const TokVec *tv, char prefix, SBuf *out) {
 static void define_str_macro(PP *pp, const char *file, int line,
                              const char *name, const char *data, size_t len) {
     Macro *m = macro_new(name, MK_LAZY, false, 0);
-    Tok t;
+    Tok t = {0};
     t.kind = TK_STRING;
     t.text = string_encode(data, len);
     t.line = line;
     t.col = 1;
     t.sp_before = 0;
     t.sp_count = 0;
-    t.index = 0;
     tv_push(&m->body, t);
     if (ms_put(pp->macros, m)) {
         diag_warn(file, line, "macro '%s' redefined", name);
@@ -461,13 +505,32 @@ typedef struct MacroFrame {
     int     line;
 } MacroFrame;
 
-/* 诊断回溯钩子：宏体内发生错误/警告时，由内向外逐帧输出宏调用链。
- * 单行宏（%define 系列）与 %rep 不建立帧，不出现在链中。 */
+typedef struct TraceFrame {
+    struct TraceFrame *prev;
+    const char *name;  /* 宏名；%rep 帧不使用 */
+    const char *file;
+    int line;
+    int col;
+    int iteration;     /* > 0 表示 %rep 帧（当前迭代序号） */
+    bool single;       /* true：单行宏展开；false：多行宏调用 */
+} TraceFrame;
+
+/* 诊断回溯钩子：宏展开/执行体中发生错误/警告时，由内向外逐帧输出
+ * 调用链。多行宏、单行宏展开与 %rep 迭代都建立帧。 */
 static void pp_diag_trace(void *user) {
     PP *pp = (PP *)user;
-    for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
-        diag_note(f->file, f->line, "in macro '%s' invoked from here",
-                  f->invoked);
+    for (const TraceFrame *f = pp->trace; f; f = f->prev) {
+        if (f->iteration > 0) {
+            diag_note_at(f->file, f->line, f->col,
+                         "in %%rep body (iteration %d) from here",
+                         f->iteration);
+        } else if (f->single) {
+            diag_note_at(f->file, f->line, f->col,
+                         "in macro '%s' expanded from here", f->name);
+        } else {
+            diag_note_at(f->file, f->line, f->col,
+                         "in macro '%s' invoked from here", f->name);
+        }
     }
 }
 
@@ -537,8 +600,8 @@ static bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
     }
 
     if (depth != 0) {
-        diag_error(file, tv->v[lparen].line,
-                   "unterminated macro argument list");
+        diag_error_at(file, tv->v[lparen].line, tv_col(tv, lparen),
+                      "unterminated macro argument list");
         tv_free(&cur);
         args_free(out);
         return false;
@@ -571,7 +634,7 @@ static void substitute_args(const Macro *m, const ArgList *args,
         const Tok *bt = &m->body.v[i];
         if (bt->kind == TK_PARAM) {
             if (bt->index == 0) {
-                Tok t;
+                Tok t = {0};
                 t.kind = TK_NUMBER;
                 char buf[24];
                 snprintf(buf, sizeof buf, "%llu",
@@ -581,6 +644,7 @@ static void substitute_args(const Macro *m, const ArgList *args,
                 t.col = bt->col;
                 t.sp_before = bt->sp_before;
                 t.sp_count = bt->sp_count;
+                t.ws = bt->ws ? str_dup(bt->ws) : NULL;
                 t.index = 0;
                 tv_push(out, t);
             } else {
@@ -591,6 +655,7 @@ static void substitute_args(const Macro *m, const ArgList *args,
                         c.sp_before = bt->sp_before;
                         c.sp_count = bt->sp_count;
                         c.col = bt->col;
+                        tok_set_ws(&c, bt->ws);
                     }
                     tv_push(out, c);
                 }
@@ -643,6 +708,7 @@ static bool handle_concat(PP *pp, const char *file, TokVec *tv,
         mt.v[0].sp_before = sp;
         mt.v[0].sp_count = spc;
         mt.v[0].col = col;
+        tok_set_ws(&mt.v[0], tv->v[i - 1].ws);
     }
     if (!pp_expand(pp, file, &mt, depth + 1)) {
         tv_free(&mt);
@@ -688,7 +754,8 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
         }
     }
     if (j >= tv->n) {
-        diag_error(file, tv->v[i].line, "unterminated %%str argument list");
+        diag_error_at(file, tv->v[i].line, tv_col(tv, i),
+                      "unterminated %%str argument list");
         return false;
     }
 
@@ -707,14 +774,14 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
     stringize_tokens(&inner, pp->prefix, &content);
     tv_free(&inner);
 
-    Tok st;
+    Tok st = {0};
     st.kind = TK_STRING;
     st.text = string_encode(content.data ? content.data : "", content.len);
     st.line = tv->v[i].line;
     st.col = tv->v[i].col;
     st.sp_before = tv->v[i].sp_before;
     st.sp_count = tv->v[i].sp_count;
-    st.index = 0;
+    st.ws = tv->v[i].ws ? str_dup(tv->v[i].ws) : NULL;
     sbuf_free(&content);
 
     TokVec repl;
@@ -729,9 +796,9 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
 
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     if (depth >= PP_MAX_DEPTH) {
-        diag_error(file, tv->n > 0 ? tv->v[0].line : 0,
-                   "macro expansion depth exceeds %d (recursive macro?)",
-                   PP_MAX_DEPTH);
+        diag_error_at(file, tv->n > 0 ? tv->v[0].line : 0, tv_col(tv, 0),
+                      "macro expansion depth exceeds %d (recursive macro?)",
+                      PP_MAX_DEPTH);
         return false;
     }
 
@@ -784,7 +851,7 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
 
 /* 生成 MK_NUM 宏的数值替换记号 */
 static void push_num_repl(TokVec *repl, const Tok *calltok, int64_t v) {
-    Tok t;
+    Tok t = {0};
     t.kind = TK_NUMBER;
     char buf[24];
     snprintf(buf, sizeof buf, "%lld", (long long)v);
@@ -793,7 +860,7 @@ static void push_num_repl(TokVec *repl, const Tok *calltok, int64_t v) {
     t.col = calltok->col;
     t.sp_before = calltok->sp_before;
     t.sp_count = calltok->sp_count;
-    t.index = 0;
+    t.ws = calltok->ws ? str_dup(calltok->ws) : NULL;
     tv_push(repl, t);
 }
 
@@ -816,14 +883,14 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
             } else if (m->builtin == BUILTIN_COUNTER) {
                 push_num_repl(&repl, calltok, pp->counter++);
             } else {
-                Tok t;
+                Tok t = {0};
                 t.kind = TK_STRING;
                 t.text = string_encode(file, strlen(file));
                 t.line = calltok->line;
                 t.col = calltok->col;
                 t.sp_before = calltok->sp_before;
                 t.sp_count = calltok->sp_count;
-                t.index = 0;
+                t.ws = calltok->ws ? str_dup(calltok->ws) : NULL;
                 tv_push(&repl, t);
             }
         } else if (m->kind == MK_NUM) {
@@ -844,9 +911,9 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
             return false;
         }
         if (args.n != (size_t)m->nparams) {
-            diag_error(file, calltok->line,
-                       "macro '%s' expects %d argument(s), got %lu",
-                       m->name, m->nparams, (unsigned long)args.n);
+            diag_error_at(file, calltok->line, calltok->col,
+                          "macro '%s' expects %d argument(s), got %lu",
+                          m->name, m->nparams, (unsigned long)args.n);
             args_free(&args);
             return false;
         }
@@ -871,11 +938,22 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
         repl.v[0].sp_before = calltok->sp_before;
         repl.v[0].sp_count = calltok->sp_count;
         repl.v[0].col = calltok->col;
+        tok_set_ws(&repl.v[0], calltok->ws);
     }
 
     /* 防自递归：展开替换体期间本宏保持压栈 */
     exp_push(pp, m);
+    TraceFrame tf;
+    tf.prev = pp->trace;
+    tf.name = m->name;
+    tf.file = file;
+    tf.line = calltok->line;
+    tf.col = calltok->col;
+    tf.iteration = 0;
+    tf.single = true;
+    pp->trace = &tf;
     bool ok = pp_expand(pp, file, &repl, depth + 1);
+    pp->trace = tf.prev;
     exp_pop(pp);
     if (!ok) {
         tv_free(&repl);
@@ -886,13 +964,16 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     /* 调用点前的空白先保存：tv_remove 后 calltok 指向的记号已改变 */
     int call_sp = calltok->sp_count;
     int call_sb = calltok->sp_before;
+    char *call_ws = (repl_n == 0 && calltok->ws) ? str_dup(calltok->ws) : NULL;
     tv_remove(tv, pos, end - pos);
     tv_insert(tv, pos, &repl);
     if (repl_n == 0 && pos < tv->n && call_sb) {
         /* 空替换：调用点前的空白并入下一个记号，保留原有间距 */
         tv->v[pos].sp_before = 1;
         tv->v[pos].sp_count += call_sp;
+        tok_prepend_ws(&tv->v[pos], call_ws);
     }
+    free(call_ws);
     pp->line_changed = true;
 
     /* 特例：替换体尾记号是有参宏且调用点紧随其后无空格 "(" 时，
@@ -1034,21 +1115,22 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
         if (t->kind == TK_MREF && all_digits_str(t->text)) {
             long idx = strtol(t->text, NULL, 10);
             if (idx > nparams) {
-                diag_error(file, t->line,
-                           "parameter %%%ld out of range in macro '%s' "
-                           "(%d parameter(s))",
-                           idx, name, nparams);
+                diag_error_at(file, t->line, t->col,
+                              "parameter %%%ld out of range in macro '%s' "
+                              "(%d parameter(s))",
+                              idx, name, nparams);
                 tv_free(&body);
                 free(pnames);
                 return;
             }
-            Tok p;
+            Tok p = {0};
             p.kind = TK_PARAM;
             p.text = str_dup(t->text);
             p.line = t->line;
             p.col = t->col;
             p.sp_before = t->sp_before;
             p.sp_count = t->sp_count;
+            p.ws = t->ws ? str_dup(t->ws) : NULL;
             p.index = (int)idx;
             tv_push(&body, p);
             continue;
@@ -1059,13 +1141,14 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             bool converted = false;
             for (int k = 0; k < nparams; k++) {
                 if (strcmp(pnames[k], t->text) == 0) {
-                    Tok p;
+                    Tok p = {0};
                     p.kind = TK_PARAM;
                     p.text = str_dup(t->text);
                     p.line = t->line;
                     p.col = t->col;
                     p.sp_before = t->sp_before;
                     p.sp_count = t->sp_count;
+                    p.ws = t->ws ? str_dup(t->ws) : NULL;
                     p.index = k + 1;
                     tv_push(&body, p);
                     converted = true;
@@ -1477,8 +1560,8 @@ static bool cond_expr(PP *pp, const char *file, TokVec *tv) {
     tv_remove(&sub, 0, 1);
     tv_strip_comments(&sub);
     if (sub.n == 0) {
-        diag_error(file, tv->v[0].line,
-                   "expected expression in conditional directive");
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "expected expression in conditional directive");
         tv_free(&sub);
         return false;
     }
@@ -1496,13 +1579,13 @@ static bool cond_defined(PP *pp, const char *file, TokVec *tv,
                          const char *dir, bool want_defined) {
     size_t end = arg_end(tv);
     if (end != 2) {
-        diag_error(file, tv->v[0].line,
-                   "%%%s expects exactly one macro name", dir);
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "%%%s expects exactly one macro name", dir);
         return false;
     }
     const Tok *t = &tv->v[1];
     if (t->kind != TK_IDENT && t->kind != TK_MREF) {
-        diag_error(file, t->line, "%%%s expects a macro name", dir);
+        diag_error_at(file, t->line, t->col, "%%%s expects a macro name", dir);
         return false;
     }
     bool exists = macro_defined(pp, t->text);
@@ -1514,8 +1597,8 @@ static bool cond_ctx(PP *pp, const char *file, TokVec *tv,
                      const char *dir, bool want_same) {
     size_t end = arg_end(tv);
     if (end != 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, tv->v[0].line,
-                   "%%%s expects exactly one context name", dir);
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "%%%s expects exactly one context name", dir);
         return false;
     }
     const char *cur = pp->n_ctx > 0 ? pp->ctx[pp->n_ctx - 1] : NULL;
@@ -1530,9 +1613,9 @@ static bool cond_env(const char *file, TokVec *tv, const char *dir,
     size_t end = arg_end(tv);
     if (end != 2 ||
         (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
-        diag_error(file, tv->v[0].line,
-                   "%%%s expects exactly one environment variable name",
-                   dir);
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "%%%s expects exactly one environment variable name",
+                      dir);
         return false;
     }
     const char *val = getenv(tv->v[1].text);
@@ -1547,8 +1630,8 @@ static bool cond_macro(const PP *pp, const char *file, TokVec *tv,
     size_t end = arg_end(tv);
     if (end != 2 ||
         (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
-        diag_error(file, tv->v[0].line,
-                   "%%%s expects exactly one macro name", dir);
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "%%%s expects exactly one macro name", dir);
         return false;
     }
     bool exists = ms_find(pp->mmacros, tv->v[1].text) != NULL ||
@@ -1606,8 +1689,8 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
         }
     }
     if (comma == (size_t)-1) {
-        diag_error(file, tv->v[0].line,
-                   "%%%s expects two arguments separated by ','", dir);
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "%%%s expects two arguments separated by ','", dir);
         return false;
     }
 
@@ -1789,6 +1872,7 @@ static bool pp_cond_directive(PP *pp, const char *file, TokVec *tv) {
 static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
                              bool is_error, const char *fallback) {
     int line = tv->v[0].line;
+    int col = tv->v[0].col;
     TokVec sub;
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
@@ -1816,9 +1900,9 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
         msg = fallback;
     }
     if (is_error) {
-        diag_error(file, line, "%s", msg);
+        diag_error_at(file, line, col, "%s", msg);
     } else {
-        diag_warn(file, line, "%s", msg);
+        diag_warn_at(file, line, col, "%s", msg);
     }
     sbuf_free(&sb);
 }
@@ -1942,7 +2026,7 @@ static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
 
 static void handle_exitrep(PP *pp, const char *file, TokVec *tv) {
     if (!pp->rep) {
-        diag_error(file, tv->v[0].line, "%%exitrep outside of a %%rep block");
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0), "%%exitrep outside of a %%rep block");
         return;
     }
     pp->rep->exit = true;
@@ -1955,7 +2039,7 @@ static bool macro_exiting(const PP *pp) {
 
 static void handle_exitmacro(PP *pp, const char *file, TokVec *tv) {
     if (!pp->mframe) {
-        diag_error(file, tv->v[0].line, "%%exitmacro outside of a macro");
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0), "%%exitmacro outside of a macro");
         return;
     }
     pp->mframe->exit = true;
@@ -2100,12 +2184,12 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
     } else if (strcasecmp(name, "substr") == 0) {
         handle_substr(pp, file, tv);
     } else if (strcasecmp(name, "endmacro") == 0) {
-        diag_error(file, d->line, "%%endmacro without matching %%macro");
+        diag_error_at(file, d->line, d->col, "%%endmacro without matching %%macro");
     } else if (strcasecmp(name, "endrep") == 0) {
-        diag_error(file, d->line, "%%endrep without matching %%rep");
+        diag_error_at(file, d->line, d->col, "%%endrep without matching %%rep");
     } else {
-        diag_error(file, d->line, "unknown directive '%c%s'",
-                   pp->prefix, name);
+        diag_error_at(file, d->line, d->col, "unknown directive '%c%s'",
+                      pp->prefix, name);
     }
     return true;
 }
@@ -2231,8 +2315,7 @@ static bool src_next(Src *s, int *line_no, char **out) {
         TokVec probe;
         tv_init(&probe);
         LexState st;
-        st.in_block = false;
-        st.rule = 0;
+        memset(&st, 0, sizeof st);
         bool complete = lexer_feed(&st, s->rules, s->path, start,
                                    rec.data ? rec.data : "", true, &probe);
         while (!complete) {
@@ -2413,8 +2496,8 @@ static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
     tv_strip_comments(&sub);
     bool ok = pp_expand(pp, file, &sub, 0);
     if (ok && (sub.n != 1 || sub.v[0].kind != TK_STRING)) {
-        diag_error(file, tv->v[0].line, "%%%s expects a string constant",
-                   dname);
+        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
+                      "%%%s expects a string constant", dname);
         ok = false;
     }
     if (ok) {
@@ -2678,14 +2761,14 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             SBuf sb;
             sbuf_init(&sb);
             sbuf_printf(&sb, "..@%lu.%s", mf->id, nm->text);
-            Tok c;
+            Tok c = {0};
             c.kind = TK_IDENT;
             c.text = sbuf_steal(&sb);
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
             c.sp_count = t->sp_count;
-            c.index = 0;
+            c.ws = t->ws ? str_dup(t->ws) : NULL;
             tv_push(out, c);
             i++;
             continue;
@@ -2696,14 +2779,14 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             SBuf sb;
             sbuf_init(&sb);
             sbuf_printf(&sb, "..@%lu.%s", mf->id, t->text);
-            Tok c;
+            Tok c = {0};
             c.kind = TK_IDENT;
             c.text = sbuf_steal(&sb);
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
             c.sp_count = t->sp_count;
-            c.index = 0;
+            c.ws = t->ws ? str_dup(t->ws) : NULL;
             tv_push(out, c);
             continue;
         }
@@ -2713,14 +2796,14 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             SBuf sb;
             sbuf_init(&sb);
             sbuf_printf(&sb, "..@%lu.", mf->id);
-            Tok c;
+            Tok c = {0};
             c.kind = TK_IDENT;
             c.text = sbuf_steal(&sb);
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
             c.sp_count = t->sp_count;
-            c.index = 0;
+            c.ws = t->ws ? str_dup(t->ws) : NULL;
             tv_push(out, c);
             continue;
         }
@@ -2729,14 +2812,14 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0)) {
             /* %?：调用拼写；%??：声明拼写 */
             const char *nm = t->text[1] ? mf->declared : mf->invoked;
-            Tok c;
+            Tok c = {0};
             c.kind = TK_IDENT;
             c.text = str_dup(nm);
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
             c.sp_count = t->sp_count;
-            c.index = 0;
+            c.ws = t->ws ? str_dup(t->ws) : NULL;
             tv_push(out, c);
             continue;
         }
@@ -2752,7 +2835,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
                 continue;
             }
             if (idx == 0) {
-                Tok c;
+                Tok c = {0};
                 char buf[24];
                 snprintf(buf, sizeof buf, "%d", mf->actual_nargs);
                 c.kind = TK_NUMBER;
@@ -2761,7 +2844,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
                 c.col = t->col;
                 c.sp_before = t->sp_before;
                 c.sp_count = t->sp_count;
-                c.index = 0;
+                c.ws = t->ws ? str_dup(t->ws) : NULL;
                 tv_push(out, c);
             } else {
                 const TokVec *a = &mf->args.v[idx - 1];
@@ -2772,6 +2855,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
                         c.sp_before = t->sp_before;
                         c.sp_count = t->sp_count;
                         c.col = t->col;
+                        tok_set_ws(&c, t->ws);
                     }
                     tv_push(out, c);
                 }
@@ -2805,9 +2889,9 @@ static void mframe_locals_free(MacroFrame *mf) {
 static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
                              const Macro *m, int depth) {
     if (depth >= PP_MAX_DEPTH) {
-        diag_error(file, line,
-                   "macro expansion depth exceeds %d (recursive macro?)",
-                   PP_MAX_DEPTH);
+        diag_error_at(file, line, tv_col(tv, 0),
+                      "macro expansion depth exceeds %d (recursive macro?)",
+                      PP_MAX_DEPTH);
         return;
     }
 
@@ -2815,10 +2899,10 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     if (!m->recursive) {
         for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
             if (strcmp(f->name, m->name) == 0) {
-                diag_error(file, line,
-                           "recursive invocation of macro '%s' "
-                           "(declare with %%rmacro)",
-                           m->name);
+                diag_error_at(file, line, tv_col(tv, 0),
+                              "recursive invocation of macro '%s' "
+                              "(declare with %%rmacro)",
+                              m->name);
                 return;
             }
         }
@@ -2832,15 +2916,15 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     split_args(tv, 1, end, &args);
     if ((int)args.n < m->min_params || (int)args.n > m->max_params) {
         if (m->min_params == m->max_params) {
-            diag_error(file, line,
-                       "macro '%s' expects %d argument(s), got %lu",
-                       m->name, m->nparams, (unsigned long)args.n);
+            diag_error_at(file, line, tv_col(tv, 0),
+                          "macro '%s' expects %d argument(s), got %lu",
+                          m->name, m->nparams, (unsigned long)args.n);
         } else {
-            diag_error(file, line,
-                       "macro '%s' expects between %d and %d argument(s), "
-                       "got %lu",
-                       m->name, m->min_params, m->max_params,
-                       (unsigned long)args.n);
+            diag_error_at(file, line, tv_col(tv, 0),
+                          "macro '%s' expects between %d and %d argument(s), "
+                          "got %lu",
+                          m->name, m->min_params, m->max_params,
+                          (unsigned long)args.n);
         }
         args_free(&args);
         return;
@@ -2894,11 +2978,21 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     }
 
     pp->mframe = &mf;
+    TraceFrame tf;
+    tf.prev = pp->trace;
+    tf.name = mf.invoked;
+    tf.file = file;
+    tf.line = line;
+    tf.col = tv_col(tv, 0);
+    tf.iteration = 0;
+    tf.single = false;
+    pp->trace = &tf;
     size_t base = pp->n_cond;
     Src body;
     src_init_lines(&body, mf.body.v, NULL, mf.body.n, line, file);
     exec_source(pp, &body, true, depth + 1);
     src_destroy(&body);
+    pp->trace = tf.prev;
     if (mf.exit || pp->fatal) {
         /* %exitmacro/%fatal 可能停在未闭合的 %if 中：静默丢弃宏的条件栈 */
         pp->n_cond = base;
@@ -3080,9 +3174,9 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
         return;
     }
     if (depth >= PP_MAX_DEPTH) {
-        diag_error(file, line,
-                   "macro expansion depth exceeds %d (recursive macro?)",
-                   PP_MAX_DEPTH);
+        diag_error_at(file, line, tv_col(tv, 0),
+                      "macro expansion depth exceeds %d (recursive macro?)",
+                      PP_MAX_DEPTH);
         strvec_free(&body);
         return;
     }
@@ -3092,12 +3186,23 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     rf.prev = pp->rep;
     rf.exit = false;
     pp->rep = &rf;
+    TraceFrame tf;
+    tf.prev = pp->trace;
+    tf.name = NULL;
+    tf.file = file;
+    tf.line = line;
+    tf.col = tv_col(tv, 0);
+    tf.iteration = 0;
+    tf.single = false;
+    pp->trace = &tf;
     for (int64_t i = 0; i < count && !rf.exit && !macro_exiting(pp); i++) {
+        tf.iteration = (int)i + 1;
         Src bs;
         src_init_lines(&bs, body.v, body.ln, body.n, line, file);
         exec_source(pp, &bs, in_macro_body, depth + 1);
         src_destroy(&bs);
     }
+    pp->trace = tf.prev;
     pp->rep = rf.prev;
     /* %exitrep/%exitmacro 属主动终止：本层循环内打开的未闭合条件帧
      * 被静默丢弃；正常结束后才检查并报告未闭合块。 */
@@ -3660,6 +3765,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         }
         pp.comment_keep_priority = opt->comment_keep_priority;
         pp.whitespace_preserve = opt->whitespace_preserve;
+        pp.comment_nesting = opt->comment_nesting;
         pp_set_include_dirs(&pp, opt->include_dirs, opt->n_include_dirs);
         pp.line_markers = opt->emit_line_markers != 0;
         for (int i = 0; i < opt->n_defines; i++) {

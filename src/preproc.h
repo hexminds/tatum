@@ -17,6 +17,7 @@
 struct CondFrame;
 struct MacroFrame;
 struct RepFrame;
+struct TraceFrame;
 
 typedef struct {
     MacroStore *macros;  /* 单行宏命名空间（%define 系列、字符串指令） */
@@ -28,6 +29,7 @@ typedef struct {
     int     n_comments;    /* 注释规则条数 */
     int     comment_keep_priority; /* 非 0：注释冲突时保留性优先 */
     int     whitespace_preserve;   /* 非 0：原地替换，保留原始空白 */
+    int     comment_nesting;       /* 非 0：块注释支持嵌套 */
     FILE   *out;
     int     include_depth;
     bool    fatal;         /* %fatal 置位：立即终止后续处理 */
@@ -41,6 +43,8 @@ typedef struct {
     /* 多行宏/%rep 执行上下文 */
     struct MacroFrame *mframe;
     struct RepFrame *rep;
+    /* 诊断回溯帧（多行宏、单行宏展开与 %rep 迭代） */
+    struct TraceFrame *trace;
     unsigned long macro_serial; /* %% 局部标签序号 */
     int     cur_line;    /* 当前执行的逻辑行号（__LINE__ 预定义宏） */
     int64_t counter;     /* 单调递增计数（__COUNTER__ 预定义宏） */

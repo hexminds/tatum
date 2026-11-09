@@ -8,5 +8,6 @@
   "directive-prefix": "%",
   "line-markers": false,
   "comment-priority": "discard",
-  "whitespace": "normalize"
+  "whitespace": "normalize",
+  "comment-nesting": false
 }

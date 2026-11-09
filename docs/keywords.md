@@ -43,8 +43,12 @@ tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义�
   源行号。
 - 同一位置可匹配多条规则时：先按**保留性优先级**筛选（默认不可
   保留优先，可用 `comment-priority`/`--comment-priority` 改为可保留
-  优先），再在选定的保留性内按**最长起始符**匹配。块注释不嵌套，
-  遇到本规则的结束符即终止。
+  优先），再在选定的保留性内按**最长起始符**匹配。
+- 块注释默认**不嵌套**：遇到匹配的结束符即终止。可通过配置键
+  `comment-nesting` 或命令行 `--comment-nesting on` 开启嵌套；开启
+  后内层的块注释起始符会按最长匹配压入嵌套栈，并由对应结束符逐层
+  关闭（最多 32 层），内层可换用另一条块注释规则（如 `/**` 与
+  `**/`）。
 - 字符串内部的注释起始符不开启注释（字符串优先），字符串本身仍
   不可跨行，未闭合时报错。
 - 注释对语义层完全透明：指令参数、宏定义体、宏调用实参与表达式
@@ -707,6 +711,8 @@ tatum [options] <input>
       --comment-priority <keep|discard>
                            起始符冲突时优先可保留或不可保留注释
                            （默认 discard）
+      --comment-nesting <on|off>
+                           块注释是否支持嵌套（默认 off）
       --whitespace <normalize|preserve>
                            记号间空白归一化为单空格，或保留原始数量
                            （默认 normalize）
@@ -750,19 +756,26 @@ tatum [options] <input>
 - `--whitespace` 只接受 `normalize` 或 `preserve`：`normalize` 表示
   被修改的行按记号重新渲染时把相邻记号之间的空白归一化为单个空格
   （默认）；`preserve` 表示原地替换，删除/替换宏文本时保留其余记号
-  之间的原始空白数量（以空格输出，制表符按一个字符计）。取值非法按
-  用法错误拒绝（退出码 2）。多个 `--whitespace` 以最后一次为准。
+  之间的原始空白字节（空格与制表符均原样输出）。取值非法按用法错误
+  拒绝（退出码 2）。多个 `--whitespace` 以最后一次为准。
+- `--comment-nesting` 只接受 `on` 或 `off`：`on` 表示块注释支持嵌套，
+  `off` 表示遇到首个结束符即终止（默认）。取值非法按用法错误拒绝
+  （退出码 2）。多个 `--comment-nesting` 以最后一次为准。
 - `--show-config default` 输出当前版本的内置默认配置，
   `--show-config actual` 输出按“命令行 > 配置文件 > 内置默认”合并后
   的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要
   输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。
   取值非法按用法错误拒绝（退出码 2）。
-- 诊断输出到 stderr，格式：`文件:行: error|warning|note: 消息`；命令行
-  错误输出 `tatum: <消息>` 并附带用法。
-- 多行宏体内发生的错误/警告附带回溯链：紧随该诊断之后按由内向外
-  的顺序逐帧输出 `文件:行: note: in macro '名字' invoked from here`，
-  位置为各级宏的调用点；note 不计入错误/警告数。单行宏与 `%rep`
-  不产生回溯帧。
+- 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`
+  （列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带
+  用法。
+- 宏展开/执行体与 `%rep` 迭代中发生的错误/警告附带回溯链：紧随该
+  诊断之后按由内向外顺序逐帧输出 note，note 不计入错误/警告数：
+  - 多行宏：`文件:行: note: in macro '名字' invoked from here`
+  - 单行宏展开：`文件:行: note: in macro '名字' expanded from here`
+  - `%rep` 体：`文件:行: note: in %rep body (iteration N) from here`
+
+  位置为各帧的调用/执行点；宏体行沿用调用行号。
 - 退出码：0 成功；1 处理错误；2 命令行用法错误或配置文件错误。
 - 内存分配失败属致命错误：输出一条 `tatum: error: out of memory`
   后立即以退出码 2 终止。
@@ -801,8 +814,10 @@ tatum [options] <input>
     `"discard"`；起始符冲突时优先选择对应保留性的规则，等价于命令行
     `--comment-priority`；
   - `"whitespace"`：字符串 `"normalize"` 或 `"preserve"`，默认
-    `"normalize"`；被修改行的记号间空白为单空格还是保留原始数量，
-    等价于命令行 `--whitespace`。
+    `"normalize"`；被修改行的记号间空白为单空格还是保留原始空白字节，
+    等价于命令行 `--whitespace`；
+  - `"comment-nesting"`：布尔，默认 `false`；块注释是否支持嵌套，
+    等价于命令行 `--comment-nesting on`。
 - `comments` 数组最多 8 条规则（允许空数组与尾逗号）。每条规则是
   一个对象，支持以下键：
   - `"line"`：行注释起始符；块注释规则不得使用；
@@ -825,7 +840,8 @@ tatum [options] <input>
 - 生效优先级：命令行 > 配置文件 > 内置默认。命令行 `-p` 覆盖配置
   文件中的指令前缀，`--comment` 按上条规则改写首条行注释规则，
   `--comment-priority` 覆盖配置文件中的 `comment-priority`，
-  `--whitespace` 覆盖配置文件中的 `whitespace`；
+  `--whitespace` 覆盖配置文件中的 `whitespace`，
+  `--comment-nesting` 覆盖配置文件中的 `comment-nesting`；
   `--line-markers` 与配置文件中的 `line-markers` 取逻辑或（任一为
   真即启用）。
 
@@ -834,7 +850,8 @@ tatum [options] <input>
 `tatum --show-config default` 输出内置默认配置，`--show-config actual`
 输出实际生效配置（已合并命令行与配置文件）。输出为 JSON，字段与
 配置文件键一一对应：`comments`（注释规则表）、`directive-prefix`、
-`line-markers`、`comment-priority`、`whitespace`；每条注释规则输出
+`line-markers`、`comment-priority`、`whitespace`、`comment-nesting`；
+每条注释规则输出
 `line`（行注释）或 `start`/`end`（块注释）以及 `keep`。该输出可被
 `--config` 重新读取。修改任何配置项时，必须同步更新默认配置、实际
 配置的合并逻辑、本文档与测试。
@@ -845,9 +862,9 @@ tatum [options] <input>
   空白与注释）。
 - 被修改的行按记号重新渲染。`normalize` 模式（默认）下行首空白按原
   列号保留，其余记号间空白归一化为单个空格；`preserve` 模式下按每个
-  记号前的原始空白数量输出（原地替换：宏调用文本被删除/替换，其余
-  空白不动，空宏删除后其前导空白并入下一个记号）。两种模式下
-  `%name` 均渲染为 `%` + 名字，`%%` 渲染为单个 `%`。
+  记号前的原始空白字节输出（空格与制表符原样保留；原地替换：宏调用
+  文本被删除/替换，其余空白不动，空宏删除后其前导空白并入下一个
+  记号）。两种模式下 `%name` 均渲染为 `%` + 名字，`%%` 渲染为单个 `%`。
 - 可保留注释按原文输出（含其内部空白与换行）。
 - 不可保留的行注释从输出中删除。不可保留的块注释被删除但保留其
   内部换行，输出行数与输入行数一致；归一化模式下内部无换行时输出
@@ -871,7 +888,8 @@ tatum [options] <input>
 
 ## 10. 当前限制（M6）
 
-- 块注释不支持嵌套；行注释与字符串都不跨行，未闭合的字符串与块
+- 块注释默认不嵌套（可用 `comment-nesting`/`--comment-nesting on`
+  开启，最多 32 层）；行注释与字符串都不跨行，未闭合的字符串与块
   注释报 `unterminated` 错误。
 - 注释规则表最多 8 条规则。
 - 默认值仅支持与 `最少-最多` 形式配合。

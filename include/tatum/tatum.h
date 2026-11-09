@@ -28,10 +28,11 @@ typedef struct {
 
 /* 诊断接收器：level 为 1（错误）/ 0（警告）/ -1（附注 note，如宏展开
  * 回溯链；不计入错误/警告计数）。
- * file 可为 NULL（表示与具体文件无关）；message 不含换行。
+ * file 可为 NULL（表示与具体文件无关）；line/col 为源位置，col 为 0
+ * 表示列号未知；message 不含换行。
  * 回调在调用 tatum_run_* 的线程上同步调用。 */
 typedef void (*TatumDiagSink)(void *user, int level, const char *file,
-                              int line, const char *message);
+                              int line, int col, const char *message);
 
 typedef struct TatumOptions {
     const char *const *include_dirs; /* %include 搜索目录（-I） */
@@ -50,6 +51,8 @@ typedef struct TatumOptions {
                                       * 0：优先不可保留规则（默认） */
     int whitespace_preserve;         /* 非 0：原地替换，保留记号间原始空白；
                                       * 0：记号间空白归一化为单空格（默认） */
+    int comment_nesting;             /* 非 0：块注释支持嵌套，内层起始/结束符
+                                      * 成对匹配；0：块注释不嵌套（默认） */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

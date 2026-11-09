@@ -23,6 +23,7 @@ static int lex_def(const char *src, TokVec *tv) {
     lr.comments = rules;
     lr.n_comments = n;
     lr.keep_priority = false;
+    lr.block_nesting = false;
     return lex_text(&lr, "<test>", 1, src, false, tv, NULL) ? (int)tv->n : -1;
 }
 
@@ -35,6 +36,20 @@ static int lex_def_keep(const char *src, TokVec *tv) {
     lr.comments = rules;
     lr.n_comments = n;
     lr.keep_priority = true;
+    lr.block_nesting = false;
+    return lex_text(&lr, "<test>", 1, src, false, tv, NULL) ? (int)tv->n : -1;
+}
+
+/* 默认注释表 + 块注释嵌套的整段词法分析 */
+static int lex_def_nest(const char *src, TokVec *tv) {
+    TatumComment rules[TATUM_MAX_COMMENTS];
+    size_t n = lexer_default_comments(rules);
+    LexRules lr;
+    lr.prefix = '%';
+    lr.comments = rules;
+    lr.n_comments = n;
+    lr.keep_priority = false;
+    lr.block_nesting = true;
     return lex_text(&lr, "<test>", 1, src, false, tv, NULL) ? (int)tv->n : -1;
 }
 
@@ -143,6 +158,39 @@ static void run_tests(void) {
     CHECK(tv.v[3].line == 2);
     tv_free(&tv);
 
+    /* 嵌套关闭（默认）：首个结束符终止块注释，其后按普通记号解析 */
+    CHECK(lex_def("a /* x /* y */ z */ b", &tv) == 6);
+    check_tok(&tv.v[1], TK_BCOMMENT, "/* x /* y */");
+    check_tok(&tv.v[2], TK_IDENT, "z");
+    check_tok(&tv.v[3], TK_PUNCT, "*");
+    check_tok(&tv.v[4], TK_PUNCT, "/");
+    check_tok(&tv.v[5], TK_IDENT, "b");
+    tv_free(&tv);
+
+    /* 嵌套开启：内层起始/结束符成对匹配，整段为一个块注释 */
+    CHECK(lex_def_nest("a /* x /* y */ z */ b", &tv) == 3);
+    check_tok(&tv.v[1], TK_BCOMMENT, "/* x /* y */ z */");
+    CHECK(tv.v[1].keep == 1);
+    check_tok(&tv.v[2], TK_IDENT, "b");
+    tv_free(&tv);
+
+    /* 嵌套开启：内层可换用其他块注释规则（/** **\/ 丢弃规则） */
+    CHECK(lex_def_nest("a /* x /** y **/ z */ b", &tv) == 3);
+    check_tok(&tv.v[1], TK_BCOMMENT, "/* x /** y **/ z */");
+    tv_free(&tv);
+
+    /* 嵌套开启且跨行：内层与外层跨行配对，后续记号行号正确 */
+    CHECK(lex_def_nest("a /* x\n/* y */ z */ b", &tv) == 3);
+    check_tok(&tv.v[1], TK_BCOMMENT, "/* x\n/* y */ z */");
+    CHECK(tv.v[1].line == 1);
+    check_tok(&tv.v[2], TK_IDENT, "b");
+    CHECK(tv.v[2].line == 2);
+    tv_free(&tv);
+
+    /* 嵌套开启时未闭合（外层缺结束符）仍报错误 */
+    CHECK(lex_def_nest("a /* x /* y */ z", &tv) == -1);
+    tv_free(&tv);
+
     /* 字符串内的 /* 不开启注释 */
     CHECK(lex_def("db \"/*\", 'x'", &tv) == 4);
     check_tok(&tv.v[1], TK_STRING, "\"/*\"");
@@ -157,6 +205,8 @@ static void run_tests(void) {
         lr.prefix = '%';
         lr.comments = rules;
         lr.n_comments = n;
+        lr.keep_priority = false;
+        lr.block_nesting = false;
         TokVec bv;
         bool open = false;
         CHECK(!lex_text(&lr, "<test>", 1, "db 1 /* x", false, &bv, &open));
@@ -184,6 +234,7 @@ static void run_tests(void) {
         lr.comments = rules;
         lr.n_comments = 2;
         lr.keep_priority = false;
+        lr.block_nesting = false;
         CHECK(lex_text(&lr, "<test>", 1,
                        "a // x\nb /* y */ c", false, &tv, NULL));
         CHECK(tv.n == 5);

@@ -35,7 +35,8 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->directive_prefix != b->directive_prefix ||
         a->line_markers != b->line_markers ||
         a->comment_keep_priority != b->comment_keep_priority ||
-        a->whitespace_preserve != b->whitespace_preserve) {
+        a->whitespace_preserve != b->whitespace_preserve ||
+        a->comment_nesting != b->comment_nesting) {
         return false;
     }
     for (int i = 0; i < a->n_comments; i++) {
@@ -89,6 +90,7 @@ static void run_tests(void) {
     CHECK_I64(cfg.line_markers, 0);
     CHECK_I64(cfg.comment_keep_priority, 0);
     CHECK_I64(cfg.whitespace_preserve, 0);
+    CHECK_I64(cfg.comment_nesting, 0);
 
     /* 空对象：全部使用默认值 */
     expect_ok("{}", &cfg);
@@ -98,6 +100,7 @@ static void run_tests(void) {
     CHECK_I64(cfg.line_markers, 0);
     CHECK_I64(cfg.comment_keep_priority, 0);
     CHECK_I64(cfg.whitespace_preserve, 0);
+    CHECK_I64(cfg.comment_nesting, 0);
 
     /* 注释优先级 */
     expect_ok("{\"comment-priority\": \"keep\"}", &cfg);
@@ -123,6 +126,16 @@ static void run_tests(void) {
                  "  \"whitespace\": \"normalize\"\n}\n",
                  3, "duplicate key 'whitespace'");
     expect_error("{\"whitespace\": 1}", 1, "must be a string");
+
+    /* 块注释嵌套：布尔值 */
+    expect_ok("{\"comment-nesting\": true}", &cfg);
+    CHECK_I64(cfg.comment_nesting, 1);
+    expect_ok("{\"comment-nesting\": false}", &cfg);
+    CHECK_I64(cfg.comment_nesting, 0);
+    expect_error("{\"comment-nesting\": \"yes\"}", 1, "must be a boolean");
+    expect_error("{\n  \"comment-nesting\": true,\n"
+                 "  \"comment-nesting\": false\n}\n",
+                 3, "duplicate key 'comment-nesting'");
 
     /* 完整配置：旧键 comment、指令前缀与尾逗号 */
     expect_ok("// header\n"
@@ -269,6 +282,7 @@ static void run_tests(void) {
     CHECK(strstr(json, "\"line-markers\": false") != NULL);
     CHECK(strstr(json, "\"comment-priority\": \"discard\"") != NULL);
     CHECK(strstr(json, "\"whitespace\": \"normalize\"") != NULL);
+    CHECK(strstr(json, "\"comment-nesting\": false") != NULL);
     CHECK(config_parse_text(json, &cfg, &err) == CONFIG_OK);
     CHECK(same_config(&def, &cfg));
 
@@ -281,7 +295,8 @@ static void run_tests(void) {
               "\"directive-prefix\": \"!\","
               "\"line-markers\": true,"
               "\"comment-priority\": \"keep\","
-              "\"whitespace\": \"preserve\"}",
+              "\"whitespace\": \"preserve\","
+              "\"comment-nesting\": true}",
               &cfg);
     print_to_buf(&cfg, json, sizeof json);
     CHECK(config_parse_text(json, &def, &err) == CONFIG_OK);

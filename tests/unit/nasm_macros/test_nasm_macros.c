@@ -60,10 +60,11 @@ typedef struct {
 } Run;
 
 static void cap_sink(void *user, int level, const char *file, int line,
-                     const char *message) {
+                     int col, const char *message) {
     Cap *c = (Cap *)user;
     (void)file;
     (void)line;
+    (void)col;
     if (level < 0) {
         return; /* note 附注（宏回溯链）：不计数、不改写 last_msg */
     }

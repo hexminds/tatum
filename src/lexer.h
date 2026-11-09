@@ -27,6 +27,7 @@ typedef struct {
     int     col;
     int     sp_before; /* 前面是否有空白 */
     int     sp_count;  /* 前面原始空白字符数（preserve 渲染模式使用） */
+    char   *ws;        /* 前面的原始空白文本（preserve 渲染模式使用；可为 NULL） */
     int     index;     /* 仅 TK_PARAM 使用 */
     int     keep;      /* 仅行/块注释：非 0 表示原文透传到输出 */
 } Tok;
@@ -66,12 +67,17 @@ typedef struct {
     const TatumComment *comments;
     size_t n_comments;
     bool keep_priority;
+    bool block_nesting; /* 块注释是否支持嵌套（默认 false） */
 } LexRules;
 
-/* 增量词法状态：记录当前是否位于块注释内部及其规则下标 */
+#define LEX_MAX_NEST 32
+
+/* 增量词法状态：记录当前块注释的嵌套层与各层规则下标 */
 typedef struct {
     bool   in_block;
-    size_t rule;
+    size_t rule;                 /* 最外层块注释规则下标 */
+    int    depth;                /* 当前嵌套深度；0 表示不在块注释中 */
+    size_t stack[LEX_MAX_NEST];  /* 各层块注释规则下标 */
 } LexState;
 
 /* 内置默认注释表（4 条）：

@@ -22,6 +22,7 @@ static const OptSpec OPTIONS[] = {
     {"no-config", 0, false},
     {"comment", 0, true},
     {"comment-priority", 0, true},
+    {"comment-nesting", 0, true},
     {"whitespace", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
@@ -53,6 +54,9 @@ static void usage(FILE *fp) {
         "      --comment-priority <keep|discard>\n"
         "                           prefer keepable or discardable comments"
         " on delimiter conflict (default: discard)\n"
+        "      --comment-nesting <on|off>\n"
+        "                           let block comments nest"
+        " (default: off)\n"
         "      --whitespace <normalize|preserve>\n"
         "                           collapse whitespace between tokens, or"
         " keep the original spacing (default: normalize)\n"
@@ -94,6 +98,7 @@ int cli_main(int argc, char **argv) {
     char comment = 0;       /* 0 表示命令行未指定 */
     int comment_keep_priority = -1; /* -1 表示命令行未指定 */
     int whitespace_preserve = -1;   /* -1 表示命令行未指定 */
+    int comment_nesting = -1;       /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     const char *config_path = NULL;
     bool no_config = false;
@@ -199,6 +204,21 @@ int cli_main(int argc, char **argv) {
                     fprintf(stderr,
                             "tatum: invalid comment priority '%s' "
                             "(expected 'keep' or 'discard')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "comment-nesting") == 0) {
+                if (strcmp(r.arg, "on") == 0) {
+                    comment_nesting = 1;
+                } else if (strcmp(r.arg, "off") == 0) {
+                    comment_nesting = 0;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid comment nesting mode '%s' "
+                            "(expected 'on' or 'off')\n", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -351,6 +371,9 @@ int cli_main(int argc, char **argv) {
     if (whitespace_preserve >= 0) {
         cfg.whitespace_preserve = whitespace_preserve;
     }
+    if (comment_nesting >= 0) {
+        cfg.comment_nesting = comment_nesting;
+    }
     if (!config_comments_valid(&cfg, &cfg_err)) {
         fprintf(stderr, "tatum: %s\n", cfg_err.message);
         rc = 2;
@@ -382,6 +405,7 @@ int cli_main(int argc, char **argv) {
     opt.n_comments = cfg.n_comments;
     opt.comment_keep_priority = cfg.comment_keep_priority;
     opt.whitespace_preserve = cfg.whitespace_preserve;
+    opt.comment_nesting = cfg.comment_nesting;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

@@ -53,8 +53,9 @@ typedef struct {
 } Run;
 
 static void cap_sink(void *user, int level, const char *file, int line,
-                     const char *message) {
+                     int col, const char *message) {
     Cap *c = (Cap *)user;
+    (void)col;
     if (level < 0) {
         /* note 附注：不计数、不改写 last_msg，按顺序累积供回溯链断言 */
         c->notes++;
@@ -1582,7 +1583,7 @@ static void run_tests(void) {
                   "in.s:4: in macro 'm' invoked from here\n");
     }
 
-    /* 隐藏特性：%rep 不建立回溯帧——宏内 %rep 体的错误只列出宏链。 */
+    /* %rep 迭代建立回溯帧：先列出 %rep 帧，再列出外围宏链。 */
     run_err_bt("%macro m 0\n"
                "%rep 1\n"
                "%bogus\n"
@@ -1591,10 +1592,10 @@ static void run_tests(void) {
                "m\n",
                "",
                "unknown directive '%bogus'", 1,
+               "in.s:6: in %rep body (iteration 1) from here\n"
                "in.s:6: in macro 'm' invoked from here\n");
 
-    /* 隐藏特性：单行宏（%define）不建立回溯帧——展开单行宏出错的
-     * note 只列出外围多行宏。 */
+    /* 单行宏展开建立回溯帧：先列出单行宏帧，再列出外围多行宏。 */
     run_err_bt("%define s %str(abc\n"
                "%macro m 0\n"
                "db s\n"
@@ -1602,7 +1603,18 @@ static void run_tests(void) {
                "m\n",
                "",
                "unterminated %str argument list", 1,
+               "in.s:5: in macro 's' expanded from here\n"
                "in.s:5: in macro 'm' invoked from here\n");
+
+    /* 嵌套单行宏：由内向外列出各展开帧。 */
+    run_err_bt("%define C() 1\n"
+               "%define F(x) C(x)\n"
+               "%define G F(1)\n"
+               "G\n",
+               "",
+               "macro 'C' expects 0 argument(s), got 1", 1,
+               "in.s:3: in macro 'F' expanded from here\n"
+               "in.s:4: in macro 'G' expanded from here\n");
 
     /* 隐藏特性：宏在 %include 文件中调用时，note 位置指向包含文件。 */
     CHECK(write_file("unit_inc_bt.inc",

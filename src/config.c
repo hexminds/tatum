@@ -51,6 +51,7 @@ void config_defaults(TatumConfig *cfg) {
     cfg->line_markers = 0;
     cfg->comment_keep_priority = 0;
     cfg->whitespace_preserve = 0;
+    cfg->comment_nesting = 0;
 }
 
 static bool is_alnum(char c) {
@@ -503,6 +504,7 @@ typedef enum {
     KEY_LINE_MARKERS,
     KEY_COMMENT_PRIORITY,
     KEY_WHITESPACE,
+    KEY_COMMENT_NESTING,
     KEY_UNKNOWN
 } KeyKind;
 
@@ -524,6 +526,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "whitespace") == 0) {
         return KEY_WHITESPACE;
+    }
+    if (strcmp(key, "comment-nesting") == 0) {
+        return KEY_COMMENT_NESTING;
     }
     return KEY_UNKNOWN;
 }
@@ -570,6 +575,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_markers = false;
     bool seen_priority = false;
     bool seen_whitespace = false;
+    bool seen_nesting = false;
     int comment_line = 0; /* 注释表相关的最近一行，用于前缀冲突诊断 */
 
     if (!skip_ws(c)) {
@@ -616,6 +622,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_WHITESPACE && seen_whitespace) {
             return fail(c, key_line, "duplicate key 'whitespace'");
+        }
+        if (kind == KEY_COMMENT_NESTING && seen_nesting) {
+            return fail(c, key_line, "duplicate key 'comment-nesting'");
         }
         if ((kind == KEY_COMMENT && seen_comments) ||
             (kind == KEY_COMMENTS && seen_comment)) {
@@ -707,6 +716,14 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             }
             cfg->whitespace_preserve = strcmp(value, "preserve") == 0;
             seen_whitespace = true;
+        } else if (kind == KEY_COMMENT_NESTING) {
+            bool value = false;
+            if (!parse_bool(c, &value)) {
+                return fail(c, value_line,
+                            "value of 'comment-nesting' must be a boolean");
+            }
+            cfg->comment_nesting = value ? 1 : 0;
+            seen_nesting = true;
         } else {
             char value[CONFIG_KEY_MAX];
             size_t vlen = 0;
@@ -901,5 +918,7 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fputs(cfg->comment_keep_priority ? "\"keep\"" : "\"discard\"", fp);
     fputs(",\n  \"whitespace\": ", fp);
     fputs(cfg->whitespace_preserve ? "\"preserve\"" : "\"normalize\"", fp);
+    fputs(",\n  \"comment-nesting\": ", fp);
+    fputs(cfg->comment_nesting ? "true" : "false", fp);
     fputs("\n}\n", fp);
 }

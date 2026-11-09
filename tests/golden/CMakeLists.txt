@@ -122,6 +122,46 @@ add_test(NAME golden_cli_comment_priority_invalid
 set_tests_properties(golden_cli_comment_priority_invalid PROPERTIES
     PASS_REGULAR_EXPRESSION "invalid comment priority")
 
+# 块注释嵌套：默认关闭（首个结束符终止注释）
+add_test(NAME golden_comment_nesting_default
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_nesting_off.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_nesting_default.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --comment-nesting=on：内层起止符成对匹配
+add_test(NAME golden_comment_nesting_cli
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_nesting_on.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_nesting_cli.out
+        -DARGS=--comment-nesting=on
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 配置文件 comment-nesting=true：与命令行 --comment-nesting=on 等价
+add_test(NAME golden_comment_nesting_config
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_nesting.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_nesting_on.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_nesting_config.out
+        -DARGS=--config=${GOLDEN_DIR}/configdir/comment_nesting.jsonc
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --comment-nesting 取值非法：按用法错误拒绝
+add_test(NAME golden_cli_comment_nesting_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--comment-nesting=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_comment_nesting_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid comment nesting mode")
+
 # --whitespace=preserve：原地替换，保留记号间原始空白
 add_test(NAME golden_whitespace_preserve
     COMMAND ${CMAKE_COMMAND}
@@ -175,7 +215,7 @@ add_test(NAME golden_show_config_actual_merged
         -DEXE=$<TARGET_FILE:tatum>
         -DEXPECTED=${GOLDEN_DIR}/expected/show_config_actual.json
         -DCAPTURE_STDOUT=1
-        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--comment-priority=keep"
+        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--comment-priority=keep;--comment-nesting=off"
         -P ${GOLDEN_DIR}/run_case.cmake)
 
 # --show-config 取值非法：按用法错误拒绝
@@ -473,6 +513,16 @@ foreach(spec ${GOLDEN_FAIL_CASES})
     set_tests_properties(golden_${c} PROPERTIES
         PASS_REGULAR_EXPRESSION "${re}")
 endforeach()
+
+# 诊断位置格式：file:line:col: error（未知指令位于第 1 行第 1 列）
+add_test(NAME golden_fail_location
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/fail_unknown_directive.tasm
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_fail_location PROPERTIES
+    PASS_REGULAR_EXPRESSION
+    "fail_unknown_directive.tasm:1:1: error: unknown directive")
 
 # %fatal 立即终止：后续行不输出，且不级联报告未闭合条件块
 add_test(NAME golden_fail_fatal

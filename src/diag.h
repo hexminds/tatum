@@ -9,9 +9,10 @@ enum {
 };
 
 /* 诊断接收器：level 为 DIAG_ERROR / DIAG_WARNING / DIAG_NOTE 之一。
- * file 可为 NULL；message 不含换行。 */
+ * file 可为 NULL；line/col 为源位置（col 为 0 表示未知）；message
+ * 不含换行。 */
 typedef void (*DiagSink)(void *user, int level, const char *file,
-                         int line, const char *message);
+                         int line, int col, const char *message);
 
 /* 诊断上下文。每次 tatum_run_* 调用使用独立实例，避免全局状态。 */
 typedef struct Diag {
@@ -27,10 +28,14 @@ void diag_init(Diag *d, DiagSink sink, void *user);
 Diag *diag_bind(Diag *d);
 void diag_unbind(Diag *prev);
 
-/* 诊断输出：file:line: error/warning/note: message（note 不计数） */
+/* 诊断输出：file:line:col: error/warning/note: message（col 为 0 时
+ * 省略列号；note 不计数） */
 void diag_error(const char *file, int line, const char *fmt, ...);
 void diag_warn(const char *file, int line, const char *fmt, ...);
 void diag_note(const char *file, int line, const char *fmt, ...);
+void diag_error_at(const char *file, int line, int col, const char *fmt, ...);
+void diag_warn_at(const char *file, int line, int col, const char *fmt, ...);
+void diag_note_at(const char *file, int line, int col, const char *fmt, ...);
 int  diag_error_count(void);
 void diag_reset(void);
 
