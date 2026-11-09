@@ -160,6 +160,17 @@ static void run_tests(void) {
     check_tok(&tv.v[8], LANG_TOK_PUNCT, "||");
     lang_tokvec_free(&tv);
 
+    /* 变参后缀 ... 优先于区间运算符 .. */
+    CHECK(lex("a... b", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "a");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "...");
+    check_tok(&tv.v[2], LANG_TOK_IDENT, "b");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("0..8", &tv) == 4);
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "..");
+    lang_tokvec_free(&tv);
+
     /* 元语句前缀 */
     CHECK(lex("#const x = 1", &tv) == 6);
     check_tok(&tv.v[0], LANG_TOK_META, "#");

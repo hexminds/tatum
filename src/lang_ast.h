@@ -1,0 +1,188 @@
+#ifndef TATUM_LANG_AST_H
+#define TATUM_LANG_AST_H
+
+/* tatum 新语言（docs/syntax-v0.1.md）的抽象语法树。
+ *
+ * 由解析器（lang_parser.c）产出；执行与编码阶段尚未实现。所有字符串
+ * 与记号文本都由节点拥有，lang_module_free 释放整棵树。新增节点时
+ * 必须同步更新 lang_ast.c 中的释放逻辑。
+ */
+
+#include "lang_lexer.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/* ---------------- 表达式 ---------------- */
+
+typedef struct LangExpr LangExpr;
+
+typedef enum {
+    LANG_EXPR_NUMBER, /* 数字字面量（原文） */
+    LANG_EXPR_STRING, /* 字符串字面量（含引号原文） */
+    LANG_EXPR_IDENT,  /* 标识符 */
+    LANG_EXPR_CALL,   /* NAME(args)；零参调用写作 NAME() */
+    LANG_EXPR_UNARY,  /* 一元 + - ~ ! */
+    LANG_EXPR_BINARY  /* 二元运算，u.binary.op 保存运算符原文 */
+} LangExprKind;
+
+struct LangExpr {
+    LangExprKind kind;
+    int          line;
+    int          col;
+    union {
+        char *text; /* NUMBER / STRING / IDENT */
+        struct {
+            char      *name;
+            LangExpr **args;
+            size_t     n_args;
+        } call;
+        struct {
+            char     *op;
+            LangExpr *operand;
+        } unary;
+        struct {
+            char     *op;
+            LangExpr *lhs;
+            LangExpr *rhs;
+        } binary;
+    } u;
+};
+
+/* ---------------- 语句 ---------------- */
+
+typedef struct LangStmt LangStmt;
+
+typedef enum {
+    LANG_STMT_CONST,     /* #const NAME = expr */
+    LANG_STMT_EXPR_DEF,  /* #expr NAME(params) = expr */
+    LANG_STMT_MACRO_DEF, /* #macro NAME(params) { ... } */
+    LANG_STMT_VAR,       /* #var NAME = expr */
+    LANG_STMT_ASSIGN,    /* NAME = expr */
+    LANG_STMT_LOCAL,     /* #local NAME, ... */
+    LANG_STMT_IF,        /* #if / #elseif / #else */
+    LANG_STMT_WHILE,     /* #while (cond) { ... } */
+    LANG_STMT_REPEAT,    /* #repeat (n) { ... } */
+    LANG_STMT_FOR,       /* #for (x in seq) { ... } */
+    LANG_STMT_BREAK,     /* #break */
+    LANG_STMT_CONTINUE,  /* #continue */
+    LANG_STMT_RETURN,    /* #return（不带值） */
+    LANG_STMT_RAW        /* 普通语句：记号序列 */
+} LangStmtKind;
+
+/* 参数类别（docs/syntax-v0.1.md 4.4）；未标注为 tokens。 */
+typedef enum {
+    LANG_PARAM_TOKENS,
+    LANG_PARAM_IDENT,
+    LANG_PARAM_VALUE,
+    LANG_PARAM_STMT
+} LangParamClass;
+
+typedef struct {
+    char          *name;
+    LangParamClass cls;
+    bool           variadic;
+    LangTok       *defaults; /* 默认值记号序列；无默认值时为 NULL */
+    size_t         n_defaults;
+    int            line;
+    int            col;
+} LangParam;
+
+typedef struct {
+    LangStmt **v;
+    size_t     n;
+} LangStmtList;
+
+/* #for 的序列来源。 */
+typedef enum {
+    LANG_SEQ_LIST,  /* [a, b, c]：元素为记号序列 */
+    LANG_SEQ_RANGE, /* a..b [step n]：元素为整数 */
+    LANG_SEQ_SOURCE /* 表达式，执行时按顶层逗号切分 */
+} LangSeqKind;
+
+typedef struct {
+    LangTok *v;
+    size_t   n;
+} LangTokSeq;
+
+typedef struct {
+    LangSeqKind kind;
+    /* LANG_SEQ_LIST */
+    LangTokSeq *elems;
+    size_t      n_elems;
+    /* LANG_SEQ_RANGE */
+    LangExpr *start;
+    LangExpr *stop;
+    LangExpr *step; /* 未写 step 时为 NULL */
+    /* LANG_SEQ_SOURCE */
+    LangExpr *source;
+} LangSeq;
+
+struct LangStmt {
+    LangStmtKind kind;
+    int          line;
+    int          col;
+    union {
+        struct { /* CONST / VAR / ASSIGN */
+            char     *name;
+            LangExpr *value;
+        } binding;
+        struct { /* EXPR_DEF */
+            char       *name;
+            LangParam  *params;
+            size_t      n_params;
+            LangExpr   *value;
+        } expr_def;
+        struct { /* MACRO_DEF */
+            char      *name;
+            LangParam *params;
+            size_t     n_params;
+            LangStmtList body;
+        } macro_def;
+        struct { /* LOCAL */
+            char **names;
+            size_t n_names;
+        } local;
+        struct { /* IF */
+            LangExpr     *cond;
+            LangStmtList  then_body;
+            LangStmtList  else_body; /* #elseif 是 else_body 中的嵌套 IF */
+        } if_stmt;
+        struct { /* WHILE */
+            LangExpr     *cond;
+            LangStmtList  body;
+        } while_stmt;
+        struct { /* REPEAT */
+            LangExpr     *count;
+            LangStmtList  body;
+        } repeat_stmt;
+        struct { /* FOR */
+            char         *var;
+            LangSeq       seq;
+            LangStmtList  body;
+        } for_stmt;
+        struct { /* RAW */
+            LangTok *v;
+            size_t   n;
+        } raw;
+    } u;
+};
+
+typedef struct {
+    LangStmt **v;
+    size_t     n;
+} LangModule;
+
+/* ---------------- 生命周期 ---------------- */
+
+void lang_module_init(LangModule *m);
+void lang_module_free(LangModule *m);
+
+void lang_expr_free(LangExpr *e);
+void lang_stmt_free(LangStmt *s);
+void lang_params_free(LangParam *params, size_t n);
+
+/* 释放记号序列中每个记号的文本与数组本身。 */
+void lang_toklist_free(LangTok *v, size_t n);
+
+#endif /* TATUM_LANG_AST_H */

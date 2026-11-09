@@ -1,0 +1,346 @@
+#include "test.h"
+
+#include "diag.h"
+#include "lang_ast.h"
+#include "lang_lexer.h"
+#include "lang_parser.h"
+#include "strutil.h"
+
+static Diag g_diag;
+
+static void quiet_sink(void *user, int level, const char *file, int line,
+                       int col, const char *message) {
+    (void)user;
+    (void)level;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
+}
+
+/* 词法成功后解析；解析失败时返回空模块并由 CHECK 报错。 */
+static LangModule parse_ok(const char *src) {
+    LangLexOptions opt;
+    LangTokVec     tv;
+    LangModule     m;
+
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(&tv);
+    CHECK(lang_lex("<test>", src, &opt, &tv));
+    diag_reset();
+    CHECK(lang_parse("<test>", &tv, &m));
+    lang_tokvec_free(&tv);
+    return m;
+}
+
+/* 断言源码产生且只产生一个语法错误。 */
+static void check_parse_fail(const char *src) {
+    LangLexOptions opt;
+    LangTokVec     tv;
+    LangModule     m;
+
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(&tv);
+    CHECK(lang_lex("<test>", src, &opt, &tv));
+    diag_reset();
+    CHECK(!lang_parse("<test>", &tv, &m));
+    CHECK(diag_error_count() == 1);
+    lang_module_free(&m);
+    lang_tokvec_free(&tv);
+    diag_reset();
+}
+
+/* 把表达式渲染为规范文本，便于整体比较结构。 */
+static void render_expr(const LangExpr *e, SBuf *b) {
+    switch (e->kind) {
+    case LANG_EXPR_NUMBER:
+    case LANG_EXPR_STRING:
+    case LANG_EXPR_IDENT:
+        sbuf_puts(b, e->u.text);
+        break;
+    case LANG_EXPR_CALL:
+        sbuf_puts(b, e->u.call.name);
+        sbuf_putc(b, '(');
+        for (size_t i = 0; i < e->u.call.n_args; i++) {
+            if (i) {
+                sbuf_putc(b, ',');
+            }
+            render_expr(e->u.call.args[i], b);
+        }
+        sbuf_putc(b, ')');
+        break;
+    case LANG_EXPR_UNARY:
+        sbuf_putc(b, '(');
+        sbuf_puts(b, e->u.unary.op);
+        sbuf_putc(b, ' ');
+        render_expr(e->u.unary.operand, b);
+        sbuf_putc(b, ')');
+        break;
+    case LANG_EXPR_BINARY:
+        sbuf_putc(b, '(');
+        sbuf_puts(b, e->u.binary.op);
+        sbuf_putc(b, ' ');
+        render_expr(e->u.binary.lhs, b);
+        sbuf_putc(b, ' ');
+        render_expr(e->u.binary.rhs, b);
+        sbuf_putc(b, ')');
+        break;
+    }
+}
+
+static void check_expr(const LangExpr *e, const char *want) {
+    SBuf b;
+
+    sbuf_init(&b);
+    render_expr(e, &b);
+    CHECK_STR(b.data ? b.data : "", want);
+    sbuf_free(&b);
+}
+
+static void check_raw(const LangStmt *s, size_t n, const char *first,
+                      const char *last) {
+    CHECK(s->kind == LANG_STMT_RAW);
+    CHECK(s->u.raw.n == n);
+    if (s->u.raw.n == n && n > 0) {
+        CHECK_STR(s->u.raw.v[0].text, first);
+        CHECK_STR(s->u.raw.v[n - 1].text, last);
+    }
+}
+
+static void run_tests(void) {
+    LangModule m;
+
+    diag_init(&g_diag, quiet_sink, NULL);
+    diag_bind(&g_diag);
+
+    /* 空输入与只有分隔符的输入不产生语句 */
+    m = parse_ok("");
+    CHECK(m.n == 0);
+    lang_module_free(&m);
+
+    m = parse_ok("\n\n;;\n");
+    CHECK(m.n == 0);
+    lang_module_free(&m);
+
+    /* 普通语句：RAW 记号序列，以换行 / ';' 结束 */
+    m = parse_ok("mov rax, 1\ndb 2; nop\n");
+    CHECK(m.n == 3);
+    check_raw(m.v[0], 4, "mov", "1");
+    check_raw(m.v[1], 2, "db", "2");
+    check_raw(m.v[2], 1, "nop", "nop");
+    lang_module_free(&m);
+
+    /* 源位置来自语句首记号 */
+    m = parse_ok("nop\n  hlt\n");
+    CHECK(m.v[1]->line == 2);
+    CHECK(m.v[1]->col == 3);
+    lang_module_free(&m);
+
+    /* #const 与 #var；赋值语句以 IDENT '=' 识别，'==' 仍是普通语句 */
+    m = parse_ok("#const x = 1\n#var n = 0\nn = n + 1\nn == 1\n");
+    CHECK(m.n == 4);
+    CHECK(m.v[0]->kind == LANG_STMT_CONST);
+    CHECK_STR(m.v[0]->u.binding.name, "x");
+    check_expr(m.v[0]->u.binding.value, "1");
+    CHECK(m.v[1]->kind == LANG_STMT_VAR);
+    CHECK_STR(m.v[1]->u.binding.name, "n");
+    CHECK(m.v[2]->kind == LANG_STMT_ASSIGN);
+    CHECK_STR(m.v[2]->u.binding.name, "n");
+    check_expr(m.v[2]->u.binding.value, "(+ n 1)");
+    check_raw(m.v[3], 3, "n", "1");
+    lang_module_free(&m);
+
+    /* 表达式优先级与结合性 */
+    m = parse_ok("#const x = 1 + 2 * 3\n");
+    check_expr(m.v[0]->u.binding.value, "(+ 1 (* 2 3))");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = 1 - 2 - 3\n");
+    check_expr(m.v[0]->u.binding.value, "(- (- 1 2) 3)");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = (1 + 2) * 3\n");
+    check_expr(m.v[0]->u.binding.value, "(* (+ 1 2) 3)");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = 1 | 2 ^ 3 & 4\n");
+    check_expr(m.v[0]->u.binding.value, "(| 1 (^ 2 (& 3 4)))");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = a == b || c != d\n");
+    check_expr(m.v[0]->u.binding.value, "(|| (== a b) (!= c d))");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = 1 << 2 + 3\n");
+    check_expr(m.v[0]->u.binding.value, "(<< 1 (+ 2 3))");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = a < b && c >= d\n");
+    check_expr(m.v[0]->u.binding.value, "(&& (< a b) (>= c d))");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = -a * !b\n");
+    check_expr(m.v[0]->u.binding.value, "(* (- a) (! b))");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = ~a + +b\n");
+    check_expr(m.v[0]->u.binding.value, "(+ (~ a) (+ b))");
+    lang_module_free(&m);
+
+    /* 调用：零参必须写 ()，普通标识符不是调用 */
+    m = parse_ok("#const a = f\n#const b = f()\n#const c = f(1, g(2), \"s\")\n");
+    CHECK(m.v[0]->u.binding.value->kind == LANG_EXPR_IDENT);
+    check_expr(m.v[0]->u.binding.value, "f");
+    CHECK(m.v[1]->u.binding.value->kind == LANG_EXPR_CALL);
+    CHECK(m.v[1]->u.binding.value->u.call.n_args == 0);
+    check_expr(m.v[2]->u.binding.value, "f(1,g(2),\"s\")");
+    lang_module_free(&m);
+
+    m = parse_ok("#const x = align_up(v, 8) * 2\n");
+    check_expr(m.v[0]->u.binding.value, "(* align_up(v,8) 2)");
+    lang_module_free(&m);
+
+    /* #local */
+    m = parse_ok("#local a, b\n");
+    CHECK(m.v[0]->kind == LANG_STMT_LOCAL);
+    CHECK(m.v[0]->u.local.n_names == 2);
+    CHECK_STR(m.v[0]->u.local.names[0], "a");
+    CHECK_STR(m.v[0]->u.local.names[1], "b");
+    lang_module_free(&m);
+
+    /* #expr：参数类别、默认值与零参 */
+    m = parse_ok("#expr f() = 1\n");
+    CHECK(m.v[0]->kind == LANG_STMT_EXPR_DEF);
+    CHECK_STR(m.v[0]->u.expr_def.name, "f");
+    CHECK(m.v[0]->u.expr_def.n_params == 0);
+    check_expr(m.v[0]->u.expr_def.value, "1");
+    lang_module_free(&m);
+
+    m = parse_ok("#expr align_up(v: value, a: value) = ((v) + (a) - 1)\n");
+    CHECK(m.v[0]->u.expr_def.n_params == 2);
+    CHECK_STR(m.v[0]->u.expr_def.params[0].name, "v");
+    CHECK(m.v[0]->u.expr_def.params[0].cls == LANG_PARAM_VALUE);
+    CHECK(m.v[0]->u.expr_def.params[1].cls == LANG_PARAM_VALUE);
+    check_expr(m.v[0]->u.expr_def.value, "(- (+ v a) 1)");
+    lang_module_free(&m);
+
+    /* #macro：参数默认值必须位于尾部、变参必须最后 */
+    m = parse_ok("#macro m(a, b: ident, c: value = 1 + 2, rest...) {\n"
+                 "    mov a, b\n"
+                 "#local tmp\n"
+                 "}\n");
+    CHECK(m.v[0]->kind == LANG_STMT_MACRO_DEF);
+    CHECK_STR(m.v[0]->u.macro_def.name, "m");
+    CHECK(m.v[0]->u.macro_def.n_params == 4);
+    CHECK_STR(m.v[0]->u.macro_def.params[0].name, "a");
+    CHECK(m.v[0]->u.macro_def.params[0].cls == LANG_PARAM_TOKENS);
+    CHECK(m.v[0]->u.macro_def.params[0].n_defaults == 0);
+    CHECK(m.v[0]->u.macro_def.params[1].cls == LANG_PARAM_IDENT);
+    CHECK(m.v[0]->u.macro_def.params[2].cls == LANG_PARAM_VALUE);
+    CHECK(m.v[0]->u.macro_def.params[2].n_defaults == 3);
+    CHECK_STR(m.v[0]->u.macro_def.params[2].defaults[0].text, "1");
+    CHECK(m.v[0]->u.macro_def.params[3].variadic);
+    CHECK(m.v[0]->u.macro_def.body.n == 2);
+    check_raw(m.v[0]->u.macro_def.body.v[0], 4, "mov", "b");
+    CHECK(m.v[0]->u.macro_def.body.v[1]->kind == LANG_STMT_LOCAL);
+    lang_module_free(&m);
+
+    m = parse_ok("#macro empty() {}\n");
+    CHECK(m.v[0]->u.macro_def.n_params == 0);
+    CHECK(m.v[0]->u.macro_def.body.n == 0);
+    lang_module_free(&m);
+
+    /* #if / #elseif / #else：#elseif 是 else 体中的嵌套 IF */
+    m = parse_ok("#if (a) {\n"
+                 "    nop\n"
+                 "} #elseif (b) {\n"
+                 "    hlt\n"
+                 "} #else {\n"
+                 "    ret\n"
+                 "}\n");
+    CHECK(m.n == 1);
+    CHECK(m.v[0]->kind == LANG_STMT_IF);
+    check_expr(m.v[0]->u.if_stmt.cond, "a");
+    CHECK(m.v[0]->u.if_stmt.then_body.n == 1);
+    CHECK(m.v[0]->u.if_stmt.else_body.n == 1);
+    CHECK(m.v[0]->u.if_stmt.else_body.v[0]->kind == LANG_STMT_IF);
+    check_expr(m.v[0]->u.if_stmt.else_body.v[0]->u.if_stmt.cond, "b");
+    check_raw(m.v[0]->u.if_stmt.else_body.v[0]->u.if_stmt.then_body.v[0], 1,
+              "hlt", "hlt");
+    check_raw(m.v[0]->u.if_stmt.else_body.v[0]->u.if_stmt.else_body.v[0], 1,
+              "ret", "ret");
+    lang_module_free(&m);
+
+    /* 头部与 '{' 之间、'}' 与 #elseif/#else 之间允许换行 */
+    m = parse_ok("#if (a)\n{\n    nop\n}\n#else\n{\n    hlt\n}\n");
+    CHECK(m.v[0]->u.if_stmt.then_body.n == 1);
+    CHECK(m.v[0]->u.if_stmt.else_body.n == 1);
+    lang_module_free(&m);
+
+    /* #while / #repeat */
+    m = parse_ok("#while (n < 8) {\n    n = n + 1\n}\n#repeat (3) {\n    nop\n}\n");
+    CHECK(m.v[0]->kind == LANG_STMT_WHILE);
+    check_expr(m.v[0]->u.while_stmt.cond, "(< n 8)");
+    CHECK(m.v[0]->u.while_stmt.body.n == 1);
+    CHECK(m.v[0]->u.while_stmt.body.v[0]->kind == LANG_STMT_ASSIGN);
+    CHECK(m.v[1]->kind == LANG_STMT_REPEAT);
+    check_expr(m.v[1]->u.repeat_stmt.count, "3");
+    CHECK(m.v[1]->u.repeat_stmt.body.n == 1);
+    lang_module_free(&m);
+
+    /* #for：列表、范围（含 step）与表达式序列 */
+    m = parse_ok("#for (i in [a, b, c]) {\n    db i\n}\n"
+                 "#for (j in 0..8 step 2) {\n    db j\n}\n"
+                 "#for (k in xs) {\n    db k\n}\n");
+    CHECK(m.v[0]->kind == LANG_STMT_FOR);
+    CHECK_STR(m.v[0]->u.for_stmt.var, "i");
+    CHECK(m.v[0]->u.for_stmt.seq.kind == LANG_SEQ_LIST);
+    CHECK(m.v[0]->u.for_stmt.seq.n_elems == 3);
+    CHECK_STR(m.v[0]->u.for_stmt.seq.elems[1].v[0].text, "b");
+    CHECK(m.v[0]->u.for_stmt.body.n == 1);
+    CHECK(m.v[1]->u.for_stmt.seq.kind == LANG_SEQ_RANGE);
+    check_expr(m.v[1]->u.for_stmt.seq.start, "0");
+    check_expr(m.v[1]->u.for_stmt.seq.stop, "8");
+    check_expr(m.v[1]->u.for_stmt.seq.step, "2");
+    CHECK(m.v[2]->u.for_stmt.seq.kind == LANG_SEQ_SOURCE);
+    check_expr(m.v[2]->u.for_stmt.seq.source, "xs");
+    lang_module_free(&m);
+
+    m = parse_ok("#for (i in []) {\n}\n#for (j in 8..0) {\n}\n");
+    CHECK(m.v[0]->u.for_stmt.seq.kind == LANG_SEQ_LIST);
+    CHECK(m.v[0]->u.for_stmt.seq.n_elems == 0);
+    CHECK(m.v[1]->u.for_stmt.seq.step == NULL);
+    lang_module_free(&m);
+
+    /* 跳转语句；#return 不带值 */
+    m = parse_ok("#while (1) {\n#break\n#continue\n}\n#macro m() {\n#return\n}\n");
+    CHECK(m.v[0]->u.while_stmt.body.v[0]->kind == LANG_STMT_BREAK);
+    CHECK(m.v[0]->u.while_stmt.body.v[1]->kind == LANG_STMT_CONTINUE);
+    CHECK(m.v[1]->u.macro_def.body.v[0]->kind == LANG_STMT_RETURN);
+    lang_module_free(&m);
+
+    /* 语法错误 */
+    check_parse_fail("#bogus x\n");
+    check_parse_fail("#const x 1\n");
+    check_parse_fail("#const x = \n");
+    check_parse_fail("#return 1\n");
+    check_parse_fail("#local\n");
+    check_parse_fail("#local a b\n");
+    check_parse_fail("#expr f = 1\n");
+    check_parse_fail("#macro m(a = 1, b) {\n}\n");
+    check_parse_fail("#macro m(a..., b) {\n}\n");
+    check_parse_fail("#macro m(a...: value) {\n}\n");
+    check_parse_fail("#macro m(a... = 1) {\n}\n");
+    check_parse_fail("#if a {\n}\n");
+    check_parse_fail("#if (a) {\n    nop\n");
+    check_parse_fail("#else {\n}\n");
+    check_parse_fail("#for (i 0..8) {\n}\n");
+    check_parse_fail("#for (i in 0..) {\n}\n");
+    check_parse_fail("#for (i in 0..8 step) {\n}\n");
+    check_parse_fail("#for (i in [a,]) {\n}\n");
+    check_parse_fail("{ nop\n");
+    check_parse_fail("}\n");
+    check_parse_fail("#const x = f(1,)\n");
+}
+
+TEST_MAIN()

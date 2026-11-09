@@ -3,6 +3,8 @@ add_library(tatum_core STATIC
     diag.c
     lexer.c
     lang_lexer.c
+    lang_ast.c
+    lang_parser.c
     macro.c
     expr.c
     preproc.c

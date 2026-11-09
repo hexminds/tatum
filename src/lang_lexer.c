@@ -361,6 +361,13 @@ static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
             continue;
         }
 
+        /* 变参后缀 ... 优先于区间运算符 .. */
+        if (lx.p[0] == '.' && lx.p[1] == '.' && lx.p[2] == '.') {
+            push_tok(out, LANG_TOK_PUNCT, lx.p, 3, line, col);
+            lx.p += 3;
+            continue;
+        }
+
         size_t op_len = 0;
         if (match_two_char(lx.p, &op_len)) {
             push_tok(out, LANG_TOK_PUNCT, lx.p, op_len, line, col);
