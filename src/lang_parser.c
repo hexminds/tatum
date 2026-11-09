@@ -1,0 +1,1161 @@
+#include "lang_parser.h"
+
+#include "diag.h"
+#include "strutil.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---------------- 解析器状态与内部向量 ---------------- */
+
+typedef struct {
+    const char    *file;
+    const LangTok *v;
+    size_t         n;
+    size_t         i;
+} Parser;
+
+typedef struct {
+    LangStmt **v;
+    size_t     n;
+    size_t     cap;
+} StmtVec;
+
+typedef struct {
+    LangExpr **v;
+    size_t     n;
+    size_t     cap;
+} ExprVec;
+
+static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block);
+static bool parse_block(Parser *p, LangStmtList *out);
+static bool parse_expr(Parser *p, LangExpr **out);
+static bool parse_params(Parser *p, LangParam **out, size_t *out_n);
+static bool parse_if_tail(Parser *p, LangStmt *node);
+
+/* ---------------- 记号访问与诊断 ---------------- */
+
+static const LangTok *cur(const Parser *p) {
+    return &p->v[p->i];
+}
+
+/* 前看 k 个记号；越界时返回末尾的 EOF 记号。 */
+static const LangTok *peek(const Parser *p, size_t k) {
+    size_t j = p->i + k;
+    return j < p->n ? &p->v[j] : &p->v[p->n - 1];
+}
+
+static bool is_punct(const LangTok *t, const char *text) {
+    return t->kind == LANG_TOK_PUNCT && strcmp(t->text, text) == 0;
+}
+
+static bool is_ident(const LangTok *t, const char *text) {
+    return t->kind == LANG_TOK_IDENT && strcmp(t->text, text) == 0;
+}
+
+static bool is_sep(const LangTok *t) {
+    return t->kind == LANG_TOK_NEWLINE || t->kind == LANG_TOK_SEMI;
+}
+
+static void skip_seps(Parser *p) {
+    while (is_sep(cur(p))) {
+        p->i++;
+    }
+}
+
+/* 普通语句的结束位置：换行、';' 或所在块的 '}'。 */
+static bool at_stmt_end(const Parser *p) {
+    const LangTok *t = cur(p);
+    return t->kind == LANG_TOK_EOF || is_sep(t) || is_punct(t, "}");
+}
+
+static bool fail(const Parser *p, const LangTok *t, const char *fmt, ...) {
+    char    buf[256];
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    diag_error_at(p->file, t->line, t->col, "%s", buf);
+    return false;
+}
+
+static bool expect_punct(Parser *p, const char *text) {
+    if (!is_punct(cur(p), text)) {
+        return fail(p, cur(p), "expected '%s'", text);
+    }
+    p->i++;
+    return true;
+}
+
+static bool expect_stmt_end(Parser *p) {
+    if (at_stmt_end(p)) {
+        return true;
+    }
+    return fail(p, cur(p), "unexpected token '%s' after statement",
+                cur(p)->text);
+}
+
+/* ---------------- 节点与记号构造 ---------------- */
+
+static LangExpr *new_expr(LangExprKind kind, int line, int col) {
+    LangExpr *e = (LangExpr *)calloc(1, sizeof *e);
+    if (!e) {
+        diag_oom();
+    }
+    e->kind = kind;
+    e->line = line;
+    e->col = col;
+    return e;
+}
+
+static LangStmt *new_stmt(LangStmtKind kind, int line, int col) {
+    LangStmt *s = (LangStmt *)calloc(1, sizeof *s);
+    if (!s) {
+        diag_oom();
+    }
+    s->kind = kind;
+    s->line = line;
+    s->col = col;
+    return s;
+}
+
+static void clone_tok(LangTok *dst, const LangTok *src) {
+    dst->kind = src->kind;
+    dst->text = str_dup(src->text);
+    dst->line = src->line;
+    dst->col = src->col;
+}
+
+static void tokvec_push(LangTok **v, size_t *n, size_t *cap,
+                        const LangTok *src) {
+    if (*n == *cap) {
+        size_t   ncap = *cap ? *cap * 2 : 8;
+        LangTok *nv = (LangTok *)realloc(*v, ncap * sizeof *nv);
+        if (!nv) {
+            diag_oom();
+        }
+        *v = nv;
+        *cap = ncap;
+    }
+    clone_tok(&(*v)[*n], src);
+    (*n)++;
+}
+
+static void stmtvec_push(StmtVec *vec, LangStmt *s) {
+    if (vec->n == vec->cap) {
+        size_t     ncap = vec->cap ? vec->cap * 2 : 8;
+        LangStmt **nv = (LangStmt **)realloc(vec->v, ncap * sizeof *nv);
+        if (!nv) {
+            diag_oom();
+        }
+        vec->v = nv;
+        vec->cap = ncap;
+    }
+    vec->v[vec->n++] = s;
+}
+
+static void stmtvec_free(StmtVec *vec) {
+    for (size_t i = 0; i < vec->n; i++) {
+        lang_stmt_free(vec->v[i]);
+    }
+    free(vec->v);
+    vec->v = NULL;
+    vec->n = 0;
+    vec->cap = 0;
+}
+
+static void exprvec_push(ExprVec *vec, LangExpr *e) {
+    if (vec->n == vec->cap) {
+        size_t     ncap = vec->cap ? vec->cap * 2 : 4;
+        LangExpr **nv = (LangExpr **)realloc(vec->v, ncap * sizeof *nv);
+        if (!nv) {
+            diag_oom();
+        }
+        vec->v = nv;
+        vec->cap = ncap;
+    }
+    vec->v[vec->n++] = e;
+}
+
+static void exprvec_free(ExprVec *vec) {
+    for (size_t i = 0; i < vec->n; i++) {
+        lang_expr_free(vec->v[i]);
+    }
+    free(vec->v);
+    vec->v = NULL;
+    vec->n = 0;
+    vec->cap = 0;
+}
+
+static bool stmtlist_append(LangStmtList *list, LangStmt *s) {
+    LangStmt **nv = (LangStmt **)realloc(list->v, (list->n + 1) * sizeof *nv);
+    if (!nv) {
+        diag_oom();
+    }
+    list->v = nv;
+    list->v[list->n++] = s;
+    return true;
+}
+
+/* ---------------- 表达式 ---------------- */
+
+static bool parse_call_args(Parser *p, LangExpr ***out_args,
+                            size_t *out_n) {
+    ExprVec vec = {NULL, 0, 0};
+
+    if (is_punct(cur(p), ")")) {
+        p->i++;
+        *out_args = NULL;
+        *out_n = 0;
+        return true;
+    }
+    for (;;) {
+        LangExpr *arg = NULL;
+        if (!parse_expr(p, &arg)) {
+            exprvec_free(&vec);
+            return false;
+        }
+        exprvec_push(&vec, arg);
+        if (is_punct(cur(p), ",")) {
+            p->i++;
+            if (is_punct(cur(p), ")")) {
+                exprvec_free(&vec);
+                return fail(p, cur(p), "expected expression");
+            }
+            continue;
+        }
+        if (is_punct(cur(p), ")")) {
+            p->i++;
+            break;
+        }
+        exprvec_free(&vec);
+        return fail(p, cur(p), "expected ',' or ')'");
+    }
+    *out_args = vec.v;
+    *out_n = vec.n;
+    return true;
+}
+
+static bool parse_atom(Parser *p, LangExpr **out) {
+    const LangTok *t = cur(p);
+
+    if (t->kind == LANG_TOK_NUMBER || t->kind == LANG_TOK_FLOAT ||
+        t->kind == LANG_TOK_STRING) {
+        LangExprKind kind = LANG_EXPR_NUMBER;
+        if (t->kind == LANG_TOK_FLOAT) {
+            kind = LANG_EXPR_FLOAT;
+        } else if (t->kind == LANG_TOK_STRING) {
+            kind = LANG_EXPR_STRING;
+        }
+        LangExpr *e = new_expr(kind, t->line, t->col);
+        e->u.text = str_dup(t->text);
+        p->i++;
+        *out = e;
+        return true;
+    }
+
+    if (t->kind == LANG_TOK_IDENT) {
+        if (is_punct(peek(p, 1), "(")) {
+            LangExpr *e = new_expr(LANG_EXPR_CALL, t->line, t->col);
+            e->u.call.name = str_dup(t->text);
+            p->i += 2; /* 标识符与 '(' */
+            if (!parse_call_args(p, &e->u.call.args, &e->u.call.n_args)) {
+                lang_expr_free(e);
+                return false;
+            }
+            *out = e;
+            return true;
+        }
+        {
+            LangExpr *e = new_expr(LANG_EXPR_IDENT, t->line, t->col);
+            e->u.text = str_dup(t->text);
+            p->i++;
+            *out = e;
+            return true;
+        }
+    }
+
+    if (is_punct(t, "$")) {
+        LangExpr *e = new_expr(LANG_EXPR_CURRENT, t->line, t->col);
+        p->i++;
+        *out = e;
+        return true;
+    }
+
+    if (is_punct(t, "(")) {
+        LangExpr *inner = NULL;
+        p->i++;
+        if (!parse_expr(p, &inner)) {
+            return false;
+        }
+        if (!is_punct(cur(p), ")")) {
+            lang_expr_free(inner);
+            return fail(p, cur(p), "expected ')'");
+        }
+        p->i++;
+        *out = inner;
+        return true;
+    }
+
+    return fail(p, t, "expected expression");
+}
+
+static bool is_unary_op(const LangTok *t) {
+    return t->kind == LANG_TOK_PUNCT &&
+           (!strcmp(t->text, "+") || !strcmp(t->text, "-") ||
+            !strcmp(t->text, "~") || !strcmp(t->text, "!"));
+}
+
+static bool parse_unary(Parser *p, LangExpr **out) {
+    const LangTok *t = cur(p);
+
+    if (is_unary_op(t)) {
+        LangExpr *e = new_expr(LANG_EXPR_UNARY, t->line, t->col);
+        e->u.unary.op = str_dup(t->text);
+        p->i++;
+        if (!parse_unary(p, &e->u.unary.operand)) {
+            lang_expr_free(e);
+            return false;
+        }
+        *out = e;
+        return true;
+    }
+    return parse_atom(p, out);
+}
+
+/* C 风格优先级：|| < && < | < ^ < & < 相等 < 关系 < 移位 < 加减 < 乘除模。 */
+static int bin_prec(const char *op) {
+    if (!strcmp(op, "||")) {
+        return 1;
+    }
+    if (!strcmp(op, "&&")) {
+        return 2;
+    }
+    if (!strcmp(op, "|")) {
+        return 3;
+    }
+    if (!strcmp(op, "^")) {
+        return 4;
+    }
+    if (!strcmp(op, "&")) {
+        return 5;
+    }
+    if (!strcmp(op, "==") || !strcmp(op, "!=")) {
+        return 6;
+    }
+    if (!strcmp(op, "<") || !strcmp(op, "<=") || !strcmp(op, ">") ||
+        !strcmp(op, ">=")) {
+        return 7;
+    }
+    if (!strcmp(op, "<<") || !strcmp(op, ">>")) {
+        return 8;
+    }
+    if (!strcmp(op, "+") || !strcmp(op, "-")) {
+        return 9;
+    }
+    if (!strcmp(op, "*") || !strcmp(op, "/") || !strcmp(op, "%")) {
+        return 10;
+    }
+    return 0;
+}
+
+static bool parse_expr_prec(Parser *p, int min_prec, LangExpr **out) {
+    LangExpr *lhs = NULL;
+
+    if (!parse_unary(p, &lhs)) {
+        return false;
+    }
+    for (;;) {
+        const LangTok *t = cur(p);
+        int            prec;
+
+        if (t->kind != LANG_TOK_PUNCT) {
+            break;
+        }
+        prec = bin_prec(t->text);
+        if (prec < min_prec) {
+            break;
+        }
+        p->i++;
+        {
+            LangExpr *rhs = NULL;
+            LangExpr *e;
+
+            if (!parse_expr_prec(p, prec + 1, &rhs)) {
+                lang_expr_free(lhs);
+                return false;
+            }
+            e = new_expr(LANG_EXPR_BINARY, t->line, t->col);
+            e->u.binary.op = str_dup(t->text);
+            e->u.binary.lhs = lhs;
+            e->u.binary.rhs = rhs;
+            lhs = e;
+        }
+    }
+    *out = lhs;
+    return true;
+}
+
+static bool parse_expr(Parser *p, LangExpr **out) {
+    return parse_expr_prec(p, 1, out);
+}
+
+/* 解析必须带括号的头部条件：'(' expr ')'。 */
+static bool parse_paren_expr(Parser *p, LangExpr **out) {
+    if (!expect_punct(p, "(")) {
+        return false;
+    }
+    if (!parse_expr(p, out)) {
+        return false;
+    }
+    return expect_punct(p, ")");
+}
+
+/* ---------------- 形参列表 ---------------- */
+
+static bool param_class(const char *name, LangParamClass *out) {
+    if (!strcmp(name, "tokens")) {
+        *out = LANG_PARAM_TOKENS;
+        return true;
+    }
+    if (!strcmp(name, "ident")) {
+        *out = LANG_PARAM_IDENT;
+        return true;
+    }
+    if (!strcmp(name, "value")) {
+        *out = LANG_PARAM_VALUE;
+        return true;
+    }
+    if (!strcmp(name, "stmt")) {
+        *out = LANG_PARAM_STMT;
+        return true;
+    }
+    return false;
+}
+
+/* 收集默认值记号，直到顶层 ',' 或 ')'；括号类记号内的逗号不结束。 */
+static bool parse_default_tokens(Parser *p, LangTok **out, size_t *out_n) {
+    LangTok *v = NULL;
+    size_t   n = 0;
+    size_t   cap = 0;
+    int      depth = 0;
+
+    *out = NULL;
+    *out_n = 0;
+
+    for (;;) {
+        const LangTok *t = cur(p);
+
+        if (t->kind == LANG_TOK_EOF || is_sep(t)) {
+            lang_toklist_free(v, n);
+            return fail(p, t, "unterminated parameter list");
+        }
+        if (depth == 0 && (is_punct(t, ",") || is_punct(t, ")"))) {
+            break;
+        }
+        if (is_punct(t, "(") || is_punct(t, "[") || is_punct(t, "{")) {
+            depth++;
+        } else if ((is_punct(t, ")") || is_punct(t, "]") ||
+                    is_punct(t, "}")) &&
+                   depth > 0) {
+            depth--;
+        }
+        tokvec_push(&v, &n, &cap, t);
+        p->i++;
+    }
+
+    if (n == 0) {
+        lang_toklist_free(v, n);
+        return fail(p, cur(p), "expected default value");
+    }
+    *out = v;
+    *out_n = n;
+    return true;
+}
+
+static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
+    LangParam *arr = NULL;
+    size_t     n = 0;
+    bool       seen_default = false;
+    bool       seen_variadic = false;
+
+    if (!expect_punct(p, "(")) {
+        return false;
+    }
+    if (is_punct(cur(p), ")")) {
+        p->i++;
+        *out = NULL;
+        *out_n = 0;
+        return true;
+    }
+
+    for (;;) {
+        const LangTok *name_tok = cur(p);
+        LangParam      prm;
+
+        memset(&prm, 0, sizeof prm);
+        if (name_tok->kind != LANG_TOK_IDENT) {
+            lang_params_free(arr, n);
+            return fail(p, name_tok, "expected parameter name");
+        }
+        prm.name = str_dup(name_tok->text);
+        prm.cls = LANG_PARAM_TOKENS;
+        prm.line = name_tok->line;
+        prm.col = name_tok->col;
+        p->i++;
+
+        if (is_punct(cur(p), "...")) {
+            p->i++;
+            prm.variadic = true;
+            seen_variadic = true;
+            if (is_punct(cur(p), ":") || is_punct(cur(p), "=")) {
+                free(prm.name);
+                lang_params_free(arr, n);
+                return fail(p, cur(p),
+                            "variadic parameter cannot have a class or "
+                            "default");
+            }
+        } else {
+            if (is_punct(cur(p), ":")) {
+                const LangTok *cls_tok;
+                p->i++;
+                cls_tok = cur(p);
+                if (cls_tok->kind != LANG_TOK_IDENT ||
+                    !param_class(cls_tok->text, &prm.cls)) {
+                    free(prm.name);
+                    lang_params_free(arr, n);
+                    return fail(p, cls_tok, "unknown parameter class '%s'",
+                                cls_tok->text);
+                }
+                p->i++;
+            }
+            if (is_punct(cur(p), "=")) {
+                p->i++;
+                if (!parse_default_tokens(p, &prm.defaults,
+                                          &prm.n_defaults)) {
+                    free(prm.name);
+                    lang_params_free(arr, n);
+                    return false;
+                }
+                seen_default = true;
+            } else if (seen_default) {
+                free(prm.name);
+                lang_params_free(arr, n);
+                return fail(p, name_tok,
+                            "parameter without default follows parameter "
+                            "with default");
+            }
+        }
+
+        {
+            LangParam *nv = (LangParam *)realloc(
+                arr, (n + 1) * sizeof *nv);
+            if (!nv) {
+                diag_oom();
+            }
+            arr = nv;
+            arr[n++] = prm;
+        }
+
+        if (is_punct(cur(p), ",")) {
+            if (seen_variadic) {
+                lang_params_free(arr, n);
+                return fail(p, cur(p), "variadic parameter must be last");
+            }
+            p->i++;
+            continue;
+        }
+        if (is_punct(cur(p), ")")) {
+            p->i++;
+            break;
+        }
+        lang_params_free(arr, n);
+        return fail(p, cur(p), "expected ',' or ')' in parameter list");
+    }
+
+    *out = arr;
+    *out_n = n;
+    return true;
+}
+
+/* ---------------- 语句 ---------------- */
+
+static bool parse_block(Parser *p, LangStmtList *out) {
+    StmtVec vec = {NULL, 0, 0};
+
+    out->v = NULL;
+    out->n = 0;
+    skip_seps(p);
+    if (!expect_punct(p, "{")) {
+        return false;
+    }
+    if (!parse_stmt_list(p, &vec, true)) {
+        stmtvec_free(&vec);
+        return false;
+    }
+    p->i++; /* 消费 '}' */
+    out->v = vec.v;
+    out->n = vec.n;
+    return true;
+}
+
+/* 处理 '}' 之后的 #elseif / #else；#elseif 表示为 else 体中的嵌套 IF。 */
+static bool parse_if_tail(Parser *p, LangStmt *node) {
+    skip_seps(p);
+    if (cur(p)->kind == LANG_TOK_META &&
+        peek(p, 1)->kind == LANG_TOK_IDENT) {
+        const LangTok *meta = cur(p);
+        const char    *kw = peek(p, 1)->text;
+
+        if (!strcmp(kw, "elseif")) {
+            LangStmt *child = new_stmt(LANG_STMT_IF, meta->line, meta->col);
+            p->i += 2;
+            if (!parse_paren_expr(p, &child->u.if_stmt.cond) ||
+                !parse_block(p, &child->u.if_stmt.then_body) ||
+                !parse_if_tail(p, child)) {
+                lang_stmt_free(child);
+                return false;
+            }
+            return stmtlist_append(&node->u.if_stmt.else_body, child);
+        }
+        if (!strcmp(kw, "else")) {
+            p->i += 2;
+            skip_seps(p);
+            return parse_block(p, &node->u.if_stmt.else_body);
+        }
+    }
+    return true;
+}
+
+static LangStmt *parse_if(Parser *p, const LangTok *kw) {
+    LangStmt *s = new_stmt(LANG_STMT_IF, kw->line, kw->col);
+
+    if (!parse_paren_expr(p, &s->u.if_stmt.cond) ||
+        !parse_block(p, &s->u.if_stmt.then_body) || !parse_if_tail(p, s)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_while(Parser *p, const LangTok *kw) {
+    LangStmt *s = new_stmt(LANG_STMT_WHILE, kw->line, kw->col);
+
+    if (!parse_paren_expr(p, &s->u.while_stmt.cond) ||
+        !parse_block(p, &s->u.while_stmt.body)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_repeat(Parser *p, const LangTok *kw) {
+    LangStmt *s = new_stmt(LANG_STMT_REPEAT, kw->line, kw->col);
+
+    if (!parse_paren_expr(p, &s->u.repeat_stmt.count) ||
+        !parse_block(p, &s->u.repeat_stmt.body)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static void seq_push(LangSeq *seq, LangTokSeq elem) {
+    LangTokSeq *nv =
+        (LangTokSeq *)realloc(seq->elems, (seq->n_elems + 1) * sizeof *nv);
+    if (!nv) {
+        diag_oom();
+    }
+    seq->elems = nv;
+    seq->elems[seq->n_elems++] = elem;
+}
+
+/* 解析 #for 的序列：列表字面量、范围或普通表达式。 */
+static bool parse_seq(Parser *p, LangSeq *seq) {
+    if (is_punct(cur(p), "[")) {
+        seq->kind = LANG_SEQ_LIST;
+        p->i++;
+        if (is_punct(cur(p), "]")) {
+            p->i++;
+            return true;
+        }
+        for (;;) {
+            LangTok  *v = NULL;
+            size_t    n = 0;
+            size_t    cap = 0;
+            int       depth = 0;
+            LangTokSeq elem;
+
+            for (;;) {
+                const LangTok *t = cur(p);
+
+                if (t->kind == LANG_TOK_EOF || is_sep(t)) {
+                    lang_toklist_free(v, n);
+                    return fail(p, t, "unterminated sequence list");
+                }
+                if (depth == 0 && (is_punct(t, ",") || is_punct(t, "]"))) {
+                    break;
+                }
+                if (is_punct(t, "(") || is_punct(t, "[") ||
+                    is_punct(t, "{")) {
+                    depth++;
+                } else if ((is_punct(t, ")") || is_punct(t, "]") ||
+                            is_punct(t, "}")) &&
+                           depth > 0) {
+                    depth--;
+                }
+                tokvec_push(&v, &n, &cap, t);
+                p->i++;
+            }
+            if (n == 0) {
+                lang_toklist_free(v, n);
+                return fail(p, cur(p), "expected sequence element");
+            }
+            elem.v = v;
+            elem.n = n;
+            seq_push(seq, elem);
+
+            if (is_punct(cur(p), ",")) {
+                p->i++;
+                if (is_punct(cur(p), "]")) {
+                    return fail(p, cur(p), "expected sequence element");
+                }
+                continue;
+            }
+            if (is_punct(cur(p), "]")) {
+                p->i++;
+                return true;
+            }
+            return fail(p, cur(p), "expected ',' or ']' in sequence list");
+        }
+    }
+
+    seq->kind = LANG_SEQ_RANGE;
+    {
+        LangExpr *first = NULL;
+
+        if (!parse_expr(p, &first)) {
+            return false;
+        }
+        if (is_punct(cur(p), "..")) {
+            p->i++;
+            seq->start = first;
+            if (!parse_expr(p, &seq->stop)) {
+                return false;
+            }
+            if (is_ident(cur(p), "step")) {
+                p->i++;
+                if (!parse_expr(p, &seq->step)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        seq->kind = LANG_SEQ_SOURCE;
+        seq->source = first;
+        return true;
+    }
+}
+
+static LangStmt *parse_for(Parser *p, const LangTok *kw) {
+    LangStmt       *s = new_stmt(LANG_STMT_FOR, kw->line, kw->col);
+    const LangTok  *var;
+
+    if (!expect_punct(p, "(")) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    var = cur(p);
+    if (var->kind != LANG_TOK_IDENT) {
+        lang_stmt_free(s);
+        fail(p, var, "expected identifier");
+        return NULL;
+    }
+    s->u.for_stmt.var = str_dup(var->text);
+    p->i++;
+    if (!is_ident(cur(p), "in")) {
+        lang_stmt_free(s);
+        fail(p, cur(p), "expected 'in'");
+        return NULL;
+    }
+    p->i++;
+    if (!parse_seq(p, &s->u.for_stmt.seq) || !expect_punct(p, ")") ||
+        !parse_block(p, &s->u.for_stmt.body)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_local(Parser *p, const LangTok *kw) {
+    LangStmt *s = new_stmt(LANG_STMT_LOCAL, kw->line, kw->col);
+
+    for (;;) {
+        const LangTok *t = cur(p);
+        char         **nv;
+        size_t         n;
+
+        if (t->kind != LANG_TOK_IDENT) {
+            lang_stmt_free(s);
+            fail(p, t, "expected identifier");
+            return NULL;
+        }
+        n = s->u.local.n_names;
+        nv = (char **)realloc(s->u.local.names, (n + 1) * sizeof *nv);
+        if (!nv) {
+            diag_oom();
+        }
+        s->u.local.names = nv;
+        nv[n] = str_dup(t->text);
+        s->u.local.n_names = n + 1;
+        p->i++;
+
+        if (is_punct(cur(p), ",")) {
+            p->i++;
+            continue;
+        }
+        break;
+    }
+
+    if (!expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_binding(Parser *p, const LangTok *kw,
+                               LangStmtKind kind) {
+    const LangTok *name_tok = cur(p);
+    LangStmt      *s;
+
+    if (name_tok->kind != LANG_TOK_IDENT) {
+        fail(p, name_tok, "expected identifier");
+        return NULL;
+    }
+    p->i++;
+    if (!expect_punct(p, "=")) {
+        return NULL;
+    }
+    s = new_stmt(kind, kw->line, kw->col);
+    s->u.binding.name = str_dup(name_tok->text);
+    if (!parse_expr(p, &s->u.binding.value) || !expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_expr_def(Parser *p, const LangTok *kw) {
+    const LangTok *name_tok = cur(p);
+    LangStmt      *s;
+
+    if (name_tok->kind != LANG_TOK_IDENT) {
+        fail(p, name_tok, "expected identifier");
+        return NULL;
+    }
+    p->i++;
+    s = new_stmt(LANG_STMT_EXPR_DEF, kw->line, kw->col);
+    s->u.expr_def.name = str_dup(name_tok->text);
+    if (!parse_params(p, &s->u.expr_def.params,
+                      &s->u.expr_def.n_params) ||
+        !expect_punct(p, "=") ||
+        !parse_expr(p, &s->u.expr_def.value) || !expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_macro_def(Parser *p, const LangTok *kw) {
+    const LangTok *name_tok = cur(p);
+    LangStmt      *s;
+
+    if (name_tok->kind != LANG_TOK_IDENT) {
+        fail(p, name_tok, "expected identifier");
+        return NULL;
+    }
+    p->i++;
+    s = new_stmt(LANG_STMT_MACRO_DEF, kw->line, kw->col);
+    s->u.macro_def.name = str_dup(name_tok->text);
+    if (!parse_params(p, &s->u.macro_def.params,
+                      &s->u.macro_def.n_params) ||
+        !parse_block(p, &s->u.macro_def.body)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_simple(Parser *p, const LangTok *kw,
+                              LangStmtKind kind) {
+    LangStmt *s = new_stmt(kind, kw->line, kw->col);
+
+    if (!expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_assign(Parser *p) {
+    const LangTok *name_tok = cur(p);
+    LangStmt      *s;
+
+    p->i++; /* 标识符 */
+    p->i++; /* '='（调用方已确认） */
+    s = new_stmt(LANG_STMT_ASSIGN, name_tok->line, name_tok->col);
+    s->u.binding.name = str_dup(name_tok->text);
+    if (!parse_expr(p, &s->u.binding.value) || !expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+static LangStmt *parse_raw(Parser *p) {
+    const LangTok *first = cur(p);
+    LangStmt      *s = new_stmt(LANG_STMT_RAW, first->line, first->col);
+    LangTok       *v = NULL;
+    size_t         n = 0;
+    size_t         cap = 0;
+    int            depth = 0; /* () / [] 嵌套深度 */
+
+    for (;;) {
+        const LangTok *t = cur(p);
+
+        if (t->kind == LANG_TOK_EOF) {
+            break;
+        }
+        /* 分隔符只在分组之外结束普通语句；与词法层对括号内换行的
+         * 处理保持一致，使宏调用的 `stmt` 实参可作为完整记号序列
+         * 交给调用点校验。 */
+        if (depth == 0 && (is_sep(t) || is_punct(t, "}"))) {
+            break;
+        }
+        if (is_punct(t, "{")) {
+            lang_toklist_free(v, n);
+            lang_stmt_free(s);
+            fail(p, t, "unexpected '{' in statement");
+            return NULL;
+        }
+        if (is_punct(t, "(") || is_punct(t, "[")) {
+            depth++;
+        } else if (depth > 0 && (is_punct(t, ")") || is_punct(t, "]"))) {
+            depth--;
+        }
+        tokvec_push(&v, &n, &cap, t);
+        p->i++;
+    }
+
+    s->u.raw.v = v;
+    s->u.raw.n = n;
+    return s;
+}
+
+static bool parse_meta_stmt(Parser *p, LangStmt **out) {
+    const LangTok *meta = cur(p);
+    const LangTok *kw;
+    LangStmt      *s = NULL;
+
+    p->i++;
+    kw = cur(p);
+    if (kw->kind != LANG_TOK_IDENT) {
+        return fail(p, kw, "expected directive name after '%s'", meta->text);
+    }
+    p->i++; /* 消费指令名 */
+
+    if (!strcmp(kw->text, "const")) {
+        s = parse_binding(p, kw, LANG_STMT_CONST);
+    } else if (!strcmp(kw->text, "var")) {
+        s = parse_binding(p, kw, LANG_STMT_VAR);
+    } else if (!strcmp(kw->text, "expr")) {
+        s = parse_expr_def(p, kw);
+    } else if (!strcmp(kw->text, "macro")) {
+        s = parse_macro_def(p, kw);
+    } else if (!strcmp(kw->text, "local")) {
+        s = parse_local(p, kw);
+    } else if (!strcmp(kw->text, "if")) {
+        s = parse_if(p, kw);
+    } else if (!strcmp(kw->text, "while")) {
+        s = parse_while(p, kw);
+    } else if (!strcmp(kw->text, "repeat")) {
+        s = parse_repeat(p, kw);
+    } else if (!strcmp(kw->text, "for")) {
+        s = parse_for(p, kw);
+    } else if (!strcmp(kw->text, "break")) {
+        s = parse_simple(p, kw, LANG_STMT_BREAK);
+    } else if (!strcmp(kw->text, "continue")) {
+        s = parse_simple(p, kw, LANG_STMT_CONTINUE);
+    } else if (!strcmp(kw->text, "return")) {
+        s = parse_simple(p, kw, LANG_STMT_RETURN);
+    } else {
+        return fail(p, kw, "unknown directive '%s'", kw->text);
+    }
+
+    if (!s) {
+        return false;
+    }
+    *out = s;
+    return true;
+}
+
+static bool parse_stmt(Parser *p, LangStmt **out) {
+    const LangTok *t = cur(p);
+
+    if (t->kind == LANG_TOK_META) {
+        return parse_meta_stmt(p, out);
+    }
+    if (t->kind == LANG_TOK_IDENT && is_punct(peek(p, 1), "=")) {
+        LangStmt *s = parse_assign(p);
+        if (!s) {
+            return false;
+        }
+        *out = s;
+        return true;
+    }
+    {
+        LangStmt *s = parse_raw(p);
+        if (!s) {
+            return false;
+        }
+        *out = s;
+        return true;
+    }
+}
+
+static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block) {
+    for (;;) {
+        const LangTok *t;
+        LangStmt      *s = NULL;
+
+        skip_seps(p);
+        t = cur(p);
+        if (t->kind == LANG_TOK_EOF) {
+            if (in_block) {
+                return fail(p, t, "missing '}' at end of input");
+            }
+            return true;
+        }
+        if (is_punct(t, "}")) {
+            if (!in_block) {
+                return fail(p, t, "unexpected '}'");
+            }
+            return true;
+        }
+        if (!parse_stmt(p, &s)) {
+            return false;
+        }
+        stmtvec_push(out, s);
+    }
+}
+
+bool lang_parse(const char *file, const LangTokVec *toks, LangModule *out) {
+    Parser   p;
+    StmtVec  vec = {NULL, 0, 0};
+
+    lang_module_init(out);
+    if (!toks || toks->n == 0) {
+        diag_error_at(file, 1, 1, "empty token stream");
+        return false;
+    }
+
+    p.file = file ? file : "<input>";
+    p.v = toks->v;
+    p.n = toks->n;
+    p.i = 0;
+
+    if (!parse_stmt_list(&p, &vec, false)) {
+        stmtvec_free(&vec);
+        return false;
+    }
+
+    out->v = vec.v;
+    out->n = vec.n;
+    return true;
+}
+
+/* ---------------- 记号切片入口（执行器使用） ---------------- */
+
+/* 构造以 EOF 结尾的临时记号数组；只做浅拷贝，解析器不释放记号。 */
+static void init_slice_parser(const char *file, const LangTok *v, size_t n,
+                              LangTok *buf, Parser *p) {
+    for (size_t i = 0; i < n; i++) {
+        buf[i] = v[i];
+    }
+    buf[n].kind = LANG_TOK_EOF;
+    buf[n].text = (char *)"";
+    buf[n].line = n ? v[n - 1].line : 1;
+    buf[n].col = n ? v[n - 1].col : 1;
+    p->file = file ? file : "<input>";
+    p->v = buf;
+    p->n = n + 1;
+    p->i = 0;
+}
+
+bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
+                            LangExpr **out) {
+    LangTok *buf;
+    Parser   p;
+    LangExpr *e = NULL;
+
+    *out = NULL;
+    if (n == 0) {
+        diag_error_at(file, 1, 1, "expected expression");
+        return false;
+    }
+    buf = (LangTok *)malloc((n + 1) * sizeof *buf);
+    if (!buf) {
+        diag_oom();
+    }
+    init_slice_parser(file, v, n, buf, &p);
+    if (!parse_expr(&p, &e)) {
+        free(buf);
+        return false;
+    }
+    if (cur(&p)->kind != LANG_TOK_EOF) {
+        fail(&p, cur(&p), "unexpected token '%s' after expression",
+             cur(&p)->text);
+        lang_expr_free(e);
+        free(buf);
+        return false;
+    }
+    free(buf);
+    *out = e;
+    return true;
+}
+
+bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n,
+                            LangStmt **out) {
+    LangTok *buf;
+    Parser   p;
+    LangStmt *s = NULL;
+
+    *out = NULL;
+    if (n == 0) {
+        diag_error_at(file, 1, 1, "expected statement");
+        return false;
+    }
+    buf = (LangTok *)malloc((n + 1) * sizeof *buf);
+    if (!buf) {
+        diag_oom();
+    }
+    init_slice_parser(file, v, n, buf, &p);
+    if (!parse_stmt(&p, &s)) {
+        free(buf);
+        return false;
+    }
+    if (cur(&p)->kind != LANG_TOK_EOF) {
+        fail(&p, cur(&p), "unexpected token '%s' after statement",
+             cur(&p)->text);
+        lang_stmt_free(s);
+        free(buf);
+        return false;
+    }
+    free(buf);
+    *out = s;
+    return true;
+}

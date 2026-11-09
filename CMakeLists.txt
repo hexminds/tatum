@@ -18,3 +18,16 @@ enable_testing()
 
 add_subdirectory(src)
 add_subdirectory(tests)
+
+# src/lang_cpu_tables.h 由 tools/gen_cpu_tables.py 生成，已纳入源码树，
+# 正常构建不依赖 Python。修改生成器数据后运行：
+#   cmake --build build --target gen-cpu-tables
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_custom_target(gen-cpu-tables
+        COMMAND ${Python3_EXECUTABLE}
+                ${PROJECT_SOURCE_DIR}/tools/gen_cpu_tables.py
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        COMMENT "Generating src/lang_cpu_tables.h"
+        VERBATIM)
+endif()

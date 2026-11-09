@@ -55,6 +55,7 @@ void config_defaults(TatumConfig *cfg) {
     cfg->max_depth = TATUM_DEFAULT_MAX_DEPTH;
     cfg->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     cfg->max_rep = TATUM_DEFAULT_MAX_REP;
+    cfg->branch_relax = TATUM_BRANCH_RELAX_AUTO;
 }
 
 static bool is_alnum(char c) {
@@ -541,6 +542,7 @@ typedef enum {
     KEY_MAX_DEPTH,
     KEY_MAX_INCLUDE,
     KEY_MAX_REP,
+    KEY_BRANCH_RELAX,
     KEY_UNKNOWN
 } KeyKind;
 
@@ -574,6 +576,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "max-rep") == 0) {
         return KEY_MAX_REP;
+    }
+    if (strcmp(key, "branch-relax") == 0) {
+        return KEY_BRANCH_RELAX;
     }
     return KEY_UNKNOWN;
 }
@@ -624,6 +629,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_max_depth = false;
     bool seen_max_include = false;
     bool seen_max_rep = false;
+    bool seen_branch_relax = false;
     int comment_line = 0; /* 注释表相关的最近一行，用于前缀冲突诊断 */
 
     if (!skip_ws(c)) {
@@ -682,6 +688,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_MAX_REP && seen_max_rep) {
             return fail(c, key_line, "duplicate key 'max-rep'");
+        }
+        if (kind == KEY_BRANCH_RELAX && seen_branch_relax) {
+            return fail(c, key_line, "duplicate key 'branch-relax'");
         }
         if ((kind == KEY_COMMENT && seen_comments) ||
             (kind == KEY_COMMENTS && seen_comment)) {
@@ -796,6 +805,27 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
                 return false;
             }
             seen_max_rep = true;
+        } else if (kind == KEY_BRANCH_RELAX) {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || (strcmp(value, "auto") != 0 &&
+                         strcmp(value, "none") != 0)) {
+                return fail(c, value_line,
+                            "invalid value of 'branch-relax' "
+                            "(expected 'auto' or 'none')");
+            }
+            cfg->branch_relax =
+                strcmp(value, "none") == 0 ? TATUM_BRANCH_RELAX_NONE
+                                           : TATUM_BRANCH_RELAX_AUTO;
+            seen_branch_relax = true;
         } else {
             char value[CONFIG_KEY_MAX];
             size_t vlen = 0;
@@ -994,5 +1024,7 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fputs(cfg->comment_nesting ? "true" : "false", fp);
     fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth,
             cfg->max_include);
-    fprintf(fp, ",\n  \"max-rep\": %d\n}\n", cfg->max_rep);
+    fprintf(fp, ",\n  \"max-rep\": %d", cfg->max_rep);
+    fprintf(fp, ",\n  \"branch-relax\": \"%s\"\n}\n",
+            cfg->branch_relax == TATUM_BRANCH_RELAX_NONE ? "none" : "auto");
 }

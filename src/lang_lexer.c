@@ -1,0 +1,437 @@
+#include "lang_lexer.h"
+
+#include "diag.h"
+#include "strutil.h"
+
+#include <stdlib.h>
+
+/* ---------------- 记号向量 ---------------- */
+
+void lang_tokvec_init(LangTokVec *tv) {
+    tv->v = NULL;
+    tv->n = 0;
+    tv->cap = 0;
+}
+
+void lang_tokvec_free(LangTokVec *tv) {
+    for (size_t i = 0; i < tv->n; i++) {
+        free(tv->v[i].text);
+    }
+    free(tv->v);
+    tv->v = NULL;
+    tv->n = 0;
+    tv->cap = 0;
+}
+
+static void lang_tokvec_push(LangTokVec *tv, LangTok t) {
+    if (tv->n == tv->cap) {
+        size_t ncap = tv->cap ? tv->cap * 2 : 16;
+        LangTok *nv = (LangTok *)realloc(tv->v, ncap * sizeof(LangTok));
+        if (!nv) {
+            diag_oom();
+        }
+        tv->v = nv;
+        tv->cap = ncap;
+    }
+    tv->v[tv->n++] = t;
+}
+
+static void push_tok(LangTokVec *out, LangTokKind kind, const char *s,
+                     size_t n, int line, int col) {
+    LangTok t;
+    t.kind = kind;
+    t.text = str_dup_n(s, n);
+    t.line = line;
+    t.col = col;
+    lang_tokvec_push(out, t);
+}
+
+void lang_lex_options_init(LangLexOptions *opt) {
+    opt->meta_prefix = '#';
+}
+
+/* ---------------- 字符分类 ---------------- */
+
+static bool is_digit(int c) { return c >= '0' && c <= '9'; }
+
+static bool is_hexdig(int c) {
+    return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+static bool is_bindig(int c) { return c == '0' || c == '1'; }
+
+static bool is_octdig(int c) { return c >= '0' && c <= '7'; }
+
+static bool is_id_start(int c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+static bool is_id_char(int c) { return is_id_start(c) || is_digit(c); }
+
+/* 单字符标点与运算符 */
+static bool is_punct(int c) {
+    switch (c) {
+    case '+': case '-': case '*': case '/': case '%':
+    case '&': case '|': case '^': case '~': case '!':
+    case '<': case '>': case '=': case '?': case ':':
+    case ',': case '.': case '{': case '}': case '(':
+    case ')': case '[': case ']': case '$':
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* 两字符运算符（含区间运算符 ..），全部为定长 2 */
+static bool match_two_char(const char *p, size_t *len) {
+    switch (p[0]) {
+    case '.':
+        if (p[1] == '.') {
+            *len = 2;
+            return true;
+        }
+        break;
+    case '<':
+        if (p[1] == '<' || p[1] == '=') {
+            *len = 2;
+            return true;
+        }
+        break;
+    case '>':
+        if (p[1] == '>' || p[1] == '=') {
+            *len = 2;
+            return true;
+        }
+        break;
+    case '=':
+        if (p[1] == '=') {
+            *len = 2;
+            return true;
+        }
+        break;
+    case '!':
+        if (p[1] == '=') {
+            *len = 2;
+            return true;
+        }
+        break;
+    case '&':
+        if (p[1] == '&') {
+            *len = 2;
+            return true;
+        }
+        break;
+    case '|':
+        if (p[1] == '|') {
+            *len = 2;
+            return true;
+        }
+        break;
+    default:
+        break;
+    }
+    *len = 0;
+    return false;
+}
+
+/* ---------------- 词法扫描 ---------------- */
+
+typedef struct {
+    const char *p;          /* 当前字符 */
+    const char *line_start; /* 当前行首字符 */
+    int         line;       /* 当前行号，从 1 开始 */
+    int         depth;      /* () 与 [] 的嵌套深度 */
+    const char *file;
+} Lexer;
+
+/* 换行后的行号与行首更新；CRLF 与孤立 CR 都按一个换行处理 */
+static const char *advance_newline(Lexer *lx, const char *p) {
+    if (*p == '\r' && p[1] == '\n') {
+        p += 2;
+    } else {
+        p += 1;
+    }
+    lx->line++;
+    lx->line_start = p;
+    return p;
+}
+
+static bool scan_ident(Lexer *lx, LangTokVec *out) {
+    const char *s = lx->p;
+    int line = lx->line;
+    int col = (int)(lx->p - lx->line_start) + 1;
+
+    while (is_id_char((unsigned char)*lx->p)) {
+        lx->p++;
+    }
+    push_tok(out, LANG_TOK_IDENT, s, (size_t)(lx->p - s), line, col);
+    return true;
+}
+
+static bool scan_number(Lexer *lx, LangTokVec *out) {
+    const char *s = lx->p;
+    int line = lx->line;
+    int col = (int)(lx->p - lx->line_start) + 1;
+    const char *p = lx->p;
+    bool        is_float = false;
+
+    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
+        p += 2;
+        if (!is_hexdig((unsigned char)*p)) {
+            diag_error_at(lx->file, line, col, "invalid numeric literal");
+            return false;
+        }
+        while (is_hexdig((unsigned char)*p)) {
+            p++;
+        }
+    } else if (p[0] == '0' && (p[1] == 'b' || p[1] == 'B')) {
+        p += 2;
+        if (!is_bindig((unsigned char)*p)) {
+            diag_error_at(lx->file, line, col, "invalid numeric literal");
+            return false;
+        }
+        while (is_bindig((unsigned char)*p)) {
+            p++;
+        }
+    } else if (p[0] == '0' && (p[1] == 'o' || p[1] == 'O')) {
+        p += 2;
+        if (!is_octdig((unsigned char)*p)) {
+            diag_error_at(lx->file, line, col, "invalid numeric literal");
+            return false;
+        }
+        while (is_octdig((unsigned char)*p)) {
+            p++;
+        }
+    } else {
+        while (is_digit((unsigned char)*p)) {
+            p++;
+        }
+        if (*p == '.' && is_digit((unsigned char)p[1])) {
+            is_float = true;
+            p++;
+            while (is_digit((unsigned char)*p)) {
+                p++;
+            }
+        }
+        if (*p == 'e' || *p == 'E') {
+            const char *q = p + 1;
+            if (*q == '+' || *q == '-') {
+                q++;
+            }
+            if (is_digit((unsigned char)*q)) {
+                is_float = true;
+                p = q;
+                while (is_digit((unsigned char)*p)) {
+                    p++;
+                }
+            }
+        }
+    }
+
+    /* 数字后紧跟标识符字符：非法后缀（如 12ab、0x1G、1_000、1.5e） */
+    if (is_id_char((unsigned char)*p)) {
+        diag_error_at(lx->file, line, col, "invalid numeric literal");
+        return false;
+    }
+
+    lx->p = p;
+    push_tok(out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
+             (size_t)(p - s), line, col);
+    return true;
+}
+
+static bool scan_string(Lexer *lx, LangTokVec *out) {
+    const char *s = lx->p;
+    int line = lx->line;
+    int col = (int)(lx->p - lx->line_start) + 1;
+    const char quote = *lx->p;
+    const char *p = lx->p + 1;
+
+    while (*p) {
+        if (*p == '\\') {
+            /* 反斜杠转义下一个字符；行尾之前必须有字符 */
+            if (p[1] == '\0' || p[1] == '\n' || p[1] == '\r') {
+                break;
+            }
+            p += 2;
+            continue;
+        }
+        if (*p == quote) {
+            p++;
+            lx->p = p;
+            push_tok(out, LANG_TOK_STRING, s, (size_t)(p - s), line, col);
+            return true;
+        }
+        if (*p == '\n' || *p == '\r') {
+            break;
+        }
+        p++;
+    }
+
+    diag_error_at(lx->file, line, col, "unterminated string literal");
+    return false;
+}
+
+static bool scan_line_comment(Lexer *lx) {
+    const char *p = lx->p + 2;
+
+    while (*p && *p != '\n' && *p != '\r') {
+        p++;
+    }
+    lx->p = p;
+    return true;
+}
+
+static bool scan_block_comment(Lexer *lx) {
+    int line = lx->line;
+    int col = (int)(lx->p - lx->line_start) + 1;
+    const char *p = lx->p + 2;
+
+    while (*p) {
+        if (p[0] == '*' && p[1] == '/') {
+            lx->p = p + 2;
+            return true;
+        }
+        if (*p == '\n' || *p == '\r') {
+            p = advance_newline(lx, p);
+            continue;
+        }
+        p++;
+    }
+
+    diag_error_at(lx->file, line, col, "unterminated block comment");
+    return false;
+}
+
+static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
+                        const char *file, const char *text) {
+    Lexer lx;
+    lx.p = text;
+    lx.line_start = text;
+    lx.line = 1;
+    lx.depth = 0;
+    lx.file = file;
+
+    /* 跳过 UTF-8 BOM，避免把 BOM 当作非法字符 */
+    if ((unsigned char)lx.p[0] == 0xEF && (unsigned char)lx.p[1] == 0xBB &&
+        (unsigned char)lx.p[2] == 0xBF) {
+        lx.p += 3;
+        lx.line_start = lx.p;
+    }
+
+    while (*lx.p) {
+        const char c = *lx.p;
+        const int line = lx.line;
+        const int col = (int)(lx.p - lx.line_start) + 1;
+
+        if (c == '\n' || c == '\r') {
+            if (lx.depth == 0) {
+                push_tok(out, LANG_TOK_NEWLINE, "\n", 1, line, col);
+            }
+            lx.p = advance_newline(&lx, lx.p);
+            continue;
+        }
+
+        if (c == ' ' || c == '\t') {
+            lx.p++;
+            continue;
+        }
+
+        if (c == '/' && lx.p[1] == '/') {
+            if (!scan_line_comment(&lx)) {
+                return false;
+            }
+            continue;
+        }
+        if (c == '/' && lx.p[1] == '*') {
+            if (!scan_block_comment(&lx)) {
+                return false;
+            }
+            continue;
+        }
+
+        if (is_id_start((unsigned char)c)) {
+            if (!scan_ident(&lx, out)) {
+                return false;
+            }
+            continue;
+        }
+
+        if (is_digit((unsigned char)c)) {
+            if (!scan_number(&lx, out)) {
+                return false;
+            }
+            continue;
+        }
+
+        if (c == '\'' || c == '"') {
+            if (!scan_string(&lx, out)) {
+                return false;
+            }
+            continue;
+        }
+
+        if (c == opt->meta_prefix) {
+            push_tok(out, LANG_TOK_META, lx.p, 1, line, col);
+            lx.p++;
+            continue;
+        }
+
+        if (c == ';') {
+            push_tok(out, LANG_TOK_SEMI, lx.p, 1, line, col);
+            lx.p++;
+            continue;
+        }
+
+        /* 变参后缀 ... 优先于区间运算符 .. */
+        if (lx.p[0] == '.' && lx.p[1] == '.' && lx.p[2] == '.') {
+            push_tok(out, LANG_TOK_PUNCT, lx.p, 3, line, col);
+            lx.p += 3;
+            continue;
+        }
+
+        size_t op_len = 0;
+        if (match_two_char(lx.p, &op_len)) {
+            push_tok(out, LANG_TOK_PUNCT, lx.p, op_len, line, col);
+            lx.p += op_len;
+            continue;
+        }
+
+        if (is_punct((unsigned char)c)) {
+            if (c == '(' || c == '[') {
+                lx.depth++;
+            } else if ((c == ')' || c == ']') && lx.depth > 0) {
+                lx.depth--;
+            }
+            push_tok(out, LANG_TOK_PUNCT, lx.p, 1, line, col);
+            lx.p++;
+            continue;
+        }
+
+        diag_error_at(file, line, col, "unexpected character '%c'", c);
+        return false;
+    }
+
+    push_tok(out, LANG_TOK_EOF, "", 0, lx.line,
+             (int)(lx.p - lx.line_start) + 1);
+    return true;
+}
+
+bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
+              LangTokVec *out) {
+    LangLexOptions defaults;
+
+    if (!text) {
+        text = "";
+    }
+    if (!opt) {
+        lang_lex_options_init(&defaults);
+        opt = &defaults;
+    } else if (opt->meta_prefix == 0) {
+        /* 0 表示使用默认前缀 */
+        defaults = *opt;
+        defaults.meta_prefix = '#';
+        opt = &defaults;
+    }
+    return scan_source(opt, out, file, text);
+}

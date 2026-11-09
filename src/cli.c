@@ -27,9 +27,12 @@ static const OptSpec OPTIONS[] = {
     {"max-depth", 0, true},
     {"max-include", 0, true},
     {"max-rep", 0, true},
+    {"branch-relax", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
+    {"frontend", 0, true},
+    {"emit-asm", 0, false},
     {"help", 'h', false},
     {"version", 'V', false},
 };
@@ -69,11 +72,21 @@ static void usage(FILE *fp) {
         " (default: 64)\n"
         "      --max-rep <n>        set the %%rep iteration limit"
         " (default: 1000000)\n"
+        "      --branch-relax <auto|none>\n"
+        "                           let lang branches relax to the shortest form,"
+        " or fix them near (default: auto)\n"
         "      --show-config <default|actual>\n"
         "                           print the built-in default configuration"
         " or the effective configuration as JSON\n"
         "      --line-markers       emit %%line markers before output lines\n"
         "  -M, --dependencies       emit a Make dependency rule instead of output\n"
+        "      --frontend <preproc|lang>\n"
+        "                           select the processing frontend"
+        " (default: preproc)\n"
+        "      --emit-asm           lang frontend: dump the statement IR as"
+        " normalized\n"
+        "                           assembly text instead of assembling to"
+        " a flat binary\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -135,7 +148,10 @@ int cli_main(int argc, char **argv) {
     int max_depth = 0;              /* 0 表示命令行未指定 */
     int max_include = 0;            /* 0 表示命令行未指定 */
     int max_rep = 0;                /* 0 表示命令行未指定 */
+    int branch_relax = -1;          /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
+    int frontend = TATUM_FRONTEND_PREPROC;
+    bool emit_asm = false;
     const char *config_path = NULL;
     bool no_config = false;
     int rc = 0;
@@ -210,6 +226,25 @@ int cli_main(int argc, char **argv) {
         default:
             if (r.name && strcmp(r.name, "line-markers") == 0) {
                 line_markers = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "emit-asm") == 0) {
+                emit_asm = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "frontend") == 0) {
+                if (strcmp(r.arg, "preproc") == 0) {
+                    frontend = TATUM_FRONTEND_PREPROC;
+                } else if (strcmp(r.arg, "lang") == 0) {
+                    frontend = TATUM_FRONTEND_LANG;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid frontend '%s' "
+                            "(expected 'preproc' or 'lang')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
                 break;
             }
             if (r.name && strcmp(r.name, "config") == 0) {
@@ -303,6 +338,21 @@ int cli_main(int argc, char **argv) {
                     fprintf(stderr,
                             "tatum: invalid max-rep '%s' (expected 1..%d)\n",
                             r.arg, CLI_LIMIT_MAX);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "branch-relax") == 0) {
+                if (strcmp(r.arg, "auto") == 0) {
+                    branch_relax = TATUM_BRANCH_RELAX_AUTO;
+                } else if (strcmp(r.arg, "none") == 0) {
+                    branch_relax = TATUM_BRANCH_RELAX_NONE;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid branch relaxation mode '%s' "
+                            "(expected 'auto' or 'none')\n", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -452,6 +502,9 @@ int cli_main(int argc, char **argv) {
     if (max_rep > 0) {
         cfg.max_rep = max_rep;
     }
+    if (branch_relax >= 0) {
+        cfg.branch_relax = branch_relax;
+    }
     if (!config_comments_valid(&cfg, &cfg_err)) {
         fprintf(stderr, "tatum: %s\n", cfg_err.message);
         rc = 2;
@@ -467,6 +520,21 @@ int cli_main(int argc, char **argv) {
     if (show_config == 2) {
         config_print(stdout, &cfg);
         rc = 0;
+        goto done;
+    }
+
+    /* 前端选项校验：--emit-asm 只适用于 lang 前端 */
+    if (frontend != TATUM_FRONTEND_LANG && emit_asm) {
+        fprintf(stderr, "tatum: --emit-asm requires --frontend=lang\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (frontend == TATUM_FRONTEND_LANG && dependencies) {
+        fprintf(stderr,
+                "tatum: --dependencies is not supported by the lang frontend\n");
+        usage(stderr);
+        rc = 2;
         goto done;
     }
 
@@ -487,6 +555,9 @@ int cli_main(int argc, char **argv) {
     opt.max_depth = cfg.max_depth;
     opt.max_include = cfg.max_include;
     opt.max_rep = cfg.max_rep;
+    opt.branch_relax = cfg.branch_relax;
+    opt.frontend = frontend;
+    opt.emit_asm = emit_asm ? 1 : 0;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

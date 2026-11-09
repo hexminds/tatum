@@ -3,22 +3,13 @@
 #include "compat.h"
 #include "diag.h"
 #include "expr.h"
+#include "lang_run.h"
+#include "outfile.h"
 
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <windows.h>
-#endif
 
 static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
 static void pp_diag_trace(void *user);
@@ -3626,80 +3617,6 @@ bool pp_define_cmdline(PP *pp, const char *def) {
  * 公共入口
  * ================================================================ */
 
-/* 判断两个路径是否指向同一文件；无法判断时返回 false。 */
-static bool same_file_path(const char *a, const char *b) {
-    if (!a || !b || !*a || !*b) {
-        return false;
-    }
-#ifdef _WIN32
-    /* Windows 的 stat 不提供可靠的 inode，改用规范化路径比较 */
-    struct _stat64 sa;
-    struct _stat64 sb;
-    if (_stat64(a, &sa) != 0 || _stat64(b, &sb) != 0) {
-        return false;
-    }
-    char *fa = _fullpath(NULL, a, 0);
-    char *fb = _fullpath(NULL, b, 0);
-    bool same = fa && fb && _stricmp(fa, fb) == 0;
-    free(fa);
-    free(fb);
-    return same;
-#else
-    struct stat sa;
-    struct stat sb;
-    if (stat(a, &sa) != 0 || stat(b, &sb) != 0) {
-        return false;
-    }
-    return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
-#endif
-}
-
-/* 同目录临时输出路径：<output>.tmp */
-static char *make_temp_path(const char *output) {
-    SBuf b;
-    sbuf_init(&b);
-    sbuf_puts(&b, output);
-    sbuf_puts(&b, ".tmp");
-    return sbuf_steal(&b);
-}
-
-#ifdef _WIN32
-/* 将窄路径转换为宽路径；失败返回 NULL。 */
-static wchar_t *win_wide_path(const char *path) {
-    int n = MultiByteToWideChar(CP_ACP, 0, path, -1, NULL, 0);
-    if (n <= 0) {
-        return NULL;
-    }
-    wchar_t *w = (wchar_t *)malloc((size_t)n * sizeof(wchar_t));
-    if (!w) {
-        diag_oom();
-    }
-    if (MultiByteToWideChar(CP_ACP, 0, path, -1, w, n) <= 0) {
-        free(w);
-        return NULL;
-    }
-    return w;
-}
-#endif
-
-/* 用临时文件替换目标文件。Windows 使用 MoveFileExW 原子替换；POSIX 的
- * rename 本身即为原子替换。失败时不删除目标文件。 */
-static bool commit_output(const char *temp, const char *output) {
-#ifdef _WIN32
-    wchar_t *wt = win_wide_path(temp);
-    wchar_t *wo = win_wide_path(output);
-    bool ok = false;
-    if (wt && wo) {
-        ok = MoveFileExW(wt, wo, MOVEFILE_REPLACE_EXISTING) != 0;
-    }
-    free(wt);
-    free(wo);
-    return ok;
-#else
-    return rename(temp, output) == 0;
-#endif
-}
-
 /* 将路径转写为 Make 规则中的安全形式：反斜杠统一为 '/'，空格、'#' 与
  * 非盘符的 ':' 加反斜杠转义，'$' 转义为 '$$'。 */
 static void dep_escape(const char *path, SBuf *out) {
@@ -3787,7 +3704,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
             return 1;
         }
     } else if (output) {
-        temp_path = make_temp_path(output);
+        temp_path = outfile_temp_path(output);
         out = fopen(temp_path, "w");
         if (!out) {
             diag_error(NULL, 0, "cannot open output file '%s'", output);
@@ -3875,7 +3792,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         (void)fclose(out); /* 预处理结果丢弃 */
         if (ok) {
             if (output) {
-                temp_path = make_temp_path(output);
+                temp_path = outfile_temp_path(output);
                 FILE *df = fopen(temp_path, "w");
                 if (!df) {
                     diag_error(NULL, 0, "cannot open output file '%s'",
@@ -3893,7 +3810,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
                                    output);
                         ok = false;
                     }
-                    if (ok && !commit_output(temp_path, output)) {
+                    if (ok && !outfile_commit(temp_path, output)) {
                         diag_error(NULL, 0, "cannot write output file '%s'",
                                    output);
                         ok = false;
@@ -3925,7 +3842,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
             ok = false;
         }
         /* 成功后才替换目标文件；失败时保留原有输出 */
-        if (ok && !commit_output(temp_path, output)) {
+        if (ok && !outfile_commit(temp_path, output)) {
             diag_error(NULL, 0, "cannot write output file '%s'", output);
             ok = false;
         }
@@ -3951,7 +3868,7 @@ int tatum_run_file(const char *input, const char *output,
                    const TatumOptions *opt) {
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
-    if (input && output && same_file_path(input, output)) {
+    if (input && output && outfile_same(input, output)) {
         diag_error(NULL, 0, "input and output are the same file '%s'", output);
         diag_unbind(prev);
         return 1;
@@ -3962,7 +3879,9 @@ int tatum_run_file(const char *input, const char *output,
         diag_unbind(prev);
         return 1;
     }
-    int rc = run_stream(in, input, output, opt);
+    int rc = (opt && opt->frontend == TATUM_FRONTEND_LANG)
+                 ? lang_run_stream(in, input, output, opt)
+                 : run_stream(in, input, output, opt);
     fclose(in);
     diag_unbind(prev);
     return rc;
@@ -3972,7 +3891,10 @@ int tatum_run_stream(FILE *input, const char *input_name, const char *output,
                      const TatumOptions *opt) {
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
-    int rc = run_stream(input, input_name ? input_name : "<stdin>", output, opt);
+    const char *name = input_name ? input_name : "<stdin>";
+    int rc = (opt && opt->frontend == TATUM_FRONTEND_LANG)
+                 ? lang_run_stream(input, name, output, opt)
+                 : run_stream(input, name, output, opt);
     diag_unbind(prev);
     return rc;
 }
