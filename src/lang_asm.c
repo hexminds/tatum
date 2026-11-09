@@ -567,8 +567,7 @@ typedef struct {
     int           line, col;
 } Operand;
 
-/* 一条指令的操作数列表；最多三个（用于 x87 风格的预留，当前指令
- * 子集最多两个）。 */
+/* 一条指令的操作数列表；最多三个（imul 三操作数形式与 x87 预留）。 */
 typedef struct {
     Operand ops[3];
     int     n;
@@ -2956,6 +2955,403 @@ static bool dispatch_x87(Asm *a, const char *mn, OperandList *ol, SBuf *b,
     return false;
 }
 
+/* ================================================================
+ * 整数扩展指令编码
+ * ================================================================ */
+
+/* 判断助记符是否以前缀开头（大小写不敏感），返回后缀起始位置。 */
+static const char *insn_suffix(const char *mn, const char *prefix) {
+    size_t i = 0;
+    for (; prefix[i]; i++) {
+        char c = mn[i];
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if (c != prefix[i]) {
+            return NULL;
+        }
+    }
+    return mn + i;
+}
+
+/* cmovcc/setcc 的条件码：复用 jcc 的条件表。 */
+static int cond_code_from_insn(const char *mn, const char *prefix) {
+    const char *suffix = insn_suffix(mn, prefix);
+    char        name[16];
+
+    if (!suffix || !*suffix || strlen(suffix) + 2 > sizeof name) {
+        return -1;
+    }
+    name[0] = 'j';
+    strcpy(name + 1, suffix);
+    return jcc_code(name);
+}
+
+/* movsx/movzx：目标为 16/32/64 位通用寄存器，源宽度由寄存器或内存
+ * 宽度前缀决定。movsx 的 dword 源仅支持 64 位目标（0x63）。 */
+static bool enc_movx(Asm *a, OperandList *ol, const char *mn, bool sign,
+                     SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg)) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "%s destination must be a general-purpose register", mn);
+        return false;
+    }
+    int dw = dst->reg->width;
+    if (dw == 1) {
+        diag_error_at(a->file, line, col,
+                      "%s destination must be 16, 32 or 64 bits", mn);
+        return false;
+    }
+
+    int sw;
+    if (src->kind == OP_REG) {
+        if (!reg_is_gpr(src->reg)) {
+            diag_error_at(a->file, src->line, src->col,
+                          "%s source must be a general-purpose register or "
+                          "memory operand",
+                          mn);
+            return false;
+        }
+        sw = src->reg->width;
+    } else if (src->kind == OP_MEM) {
+        sw = src->width;
+        if (!sw) {
+            diag_error_at(a->file, line, col,
+                          "operand size required for '%s' source "
+                          "(add byte/word prefix)",
+                          mn);
+            return false;
+        }
+    } else {
+        diag_error_at(a->file, src->line, src->col,
+                      "invalid source operand for '%s'", mn);
+        return false;
+    }
+
+    unsigned char opc[2];
+    int           nopc;
+    if (sw == 4) {
+        if (!sign || dw != 8) {
+            diag_error_at(a->file, line, col,
+                          "invalid operand sizes for '%s'", mn);
+            return false;
+        }
+        opc[0] = 0x63;
+        nopc = 1;
+    } else if (sw == 1 || sw == 2) {
+        if (dw <= sw) {
+            diag_error_at(a->file, line, col, "operand size mismatch in '%s'",
+                          mn);
+            return false;
+        }
+        opc[0] = 0x0F;
+        opc[1] = (unsigned char)(sw == 1 ? (sign ? 0xBE : 0xB6)
+                                         : (sign ? 0xBF : 0xB7));
+        nopc = 2;
+    } else {
+        diag_error_at(a->file, line, col, "invalid source operand for '%s'",
+                      mn);
+        return false;
+    }
+
+    unsigned pfx = dw == 2 ? 0x66 : 0;
+    return emit_sse_modrm(a, b, pfx, dw == 8, opc, nopc, dst->reg->code, src,
+                          false, mn, line, col);
+}
+
+/* imul：单操作数（F6/F7 /5）、双操作数寄存器形式（0F AF）与
+ * 双/三操作数立即数形式（0x69，固定 imm16/imm32）。 */
+static bool enc_imul(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    const char *mn = "imul";
+
+    if (ol->n == 1) {
+        if (ol->ops[0].kind == OP_IMM) {
+            diag_error_at(a->file, line, col,
+                          "'imul' requires a register or memory operand");
+            return false;
+        }
+        return enc_unary(a, ol, mn, 0xF6, 0xF7, 5, b, line, col);
+    }
+    if (ol->n != 2 && ol->n != 3) {
+        return expect_nops(a, mn, ol->n, 2, line, col);
+    }
+
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg) ||
+        dst->reg->width == 1) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'imul' destination must be a 16, 32 or 64-bit "
+                      "general-purpose register");
+        return false;
+    }
+    int width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+
+    bool has_imm = ol->n == 3 || src->kind == OP_IMM;
+    if (has_imm) {
+        const Operand  *target = ol->n == 3 ? src : dst;
+        const LangExpr *imm = ol->n == 3 ? ol->ops[2].imm : src->imm;
+        if (ol->n == 3 && ol->ops[2].kind != OP_IMM) {
+            diag_error_at(a->file, line, col,
+                          "third operand of 'imul' must be an immediate");
+            return false;
+        }
+        if (target->kind == OP_IMM) {
+            diag_error_at(a->file, line, col,
+                          "invalid source operand for 'imul'");
+            return false;
+        }
+        return emit_imm_rm(a, b, width, target, dst->reg->code, imm, 0x6B,
+                           0x69, mn, line, col);
+    }
+
+    if (src->kind != OP_REG && src->kind != OP_MEM) {
+        diag_error_at(a->file, line, col, "invalid source operand for 'imul'");
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, 0xAF};
+    return emit_sse_modrm(a, b, width == 2 ? 0x66 : 0, width == 8, opc, 2,
+                          dst->reg->code, src, false, mn, line, col);
+}
+
+/* mul/div/idiv：单操作数，F6/F7 的 /4、/6、/7。 */
+static bool enc_muldiv(Asm *a, OperandList *ol, const char *mn, int ext,
+                       SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    if (ol->ops[0].kind == OP_IMM) {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires a register or memory operand", mn);
+        return false;
+    }
+    return enc_unary(a, ol, mn, 0xF6, 0xF7, ext, b, line, col);
+}
+
+/* 移位/循环移位：第二操作数为 cl（D2/D3）或 imm8（C0/C1）。 */
+static bool enc_shift(Asm *a, OperandList *ol, const char *mn, int ext,
+                      SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *cnt = &ol->ops[1];
+
+    if (dst->kind == OP_IMM) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "destination of '%s' cannot be an immediate", mn);
+        return false;
+    }
+    int width;
+    if (!operand_width(a, ol->ops, 1, &width, mn, line, col)) {
+        return false;
+    }
+    if (dst->kind != OP_REG && dst->kind != OP_MEM) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "invalid destination for '%s'", mn);
+        return false;
+    }
+
+    const LangExpr *imm = NULL;
+    unsigned        opc8, opcw;
+    if (cnt->kind == OP_REG) {
+        if (!reg_is_gpr(cnt->reg) || cnt->reg->code != 1 ||
+            cnt->reg->width != 1 || cnt->reg->high8) {
+            diag_error_at(a->file, cnt->line, cnt->col,
+                          "shift count of '%s' must be cl or an immediate",
+                          mn);
+            return false;
+        }
+        opc8 = 0xD2;
+        opcw = 0xD3;
+    } else if (cnt->kind == OP_IMM) {
+        imm = cnt->imm;
+        opc8 = 0xC0;
+        opcw = 0xC1;
+    } else {
+        diag_error_at(a->file, cnt->line, cnt->col,
+                      "shift count of '%s' must be cl or an immediate", mn);
+        return false;
+    }
+
+    MemEnc me;
+    bool   use_me = false;
+    if (dst->kind == OP_MEM && !dst->rip_rel) {
+        if (!mem_analyze(a, dst, &me)) {
+            return false;
+        }
+        use_me = true;
+    }
+    int  rex = 0;
+    bool need = false;
+    if (!build_rex(a, width == 8, ext, dst, use_me ? &me : NULL, ol->ops, 2,
+                   line, col, &rex, &need)) {
+        return false;
+    }
+    if (width == 2) {
+        put8(b, 0x66);
+    }
+    if (need) {
+        put8(b, rex);
+    }
+    put8(b, width == 1 ? opc8 : opcw);
+    if (!emit_modrm(a, b, dst, ext, use_me ? &me : NULL)) {
+        return false;
+    }
+    if (imm) {
+        int64_t v;
+        if (!eval_maybe_symbol(a, imm, &v)) {
+            return false;
+        }
+        if (!check_value(a, v, 8, false, line, col, mn)) {
+            return false;
+        }
+        if (a->pass == 2 && v < 0) {
+            diag_error_at(a->file, line, col,
+                          "shift count %" PRId64 " out of range for '%s'", v,
+                          mn);
+            return false;
+        }
+        put_le(b, (uint64_t)v, 1);
+    }
+    return true;
+}
+
+/* xchg：0x86/0x87，两个操作数中至多一个是内存。 */
+static bool enc_xchg(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    const char *mn = "xchg";
+
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    Operand *y = &ol->ops[1];
+
+    if (x->kind == OP_IMM || y->kind == OP_IMM) {
+        diag_error_at(a->file, line, col,
+                      "'xchg' requires register or memory operands");
+        return false;
+    }
+    if (x->kind == OP_MEM && y->kind == OP_MEM) {
+        diag_error_at(a->file, line, col,
+                      "'xchg' does not support memory-to-memory operands");
+        return false;
+    }
+    int width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+    if (x->kind == OP_MEM) {
+        return emit_binary(a, b, width, x, y->reg->code, 0x86, 0x87, ol->ops,
+                           2, line, col);
+    }
+    if (y->kind == OP_MEM) {
+        return emit_binary(a, b, width, y, x->reg->code, 0x86, 0x87, ol->ops,
+                           2, line, col);
+    }
+    return emit_binary(a, b, width, x, y->reg->code, 0x86, 0x87, ol->ops, 2,
+                       line, col);
+}
+
+/* bswap：0F C8+rd，仅 32/64 位通用寄存器。 */
+static bool enc_bswap(Asm *a, OperandList *ol, SBuf *b, int line, int col) {
+    const char *mn = "bswap";
+
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+    if (x->kind != OP_REG || !reg_is_gpr(x->reg) ||
+        (x->reg->width != 4 && x->reg->width != 8)) {
+        diag_error_at(a->file, line, col,
+                      "'bswap' requires a 32 or 64-bit general-purpose "
+                      "register");
+        return false;
+    }
+    int code = x->reg->code;
+    if (x->reg->width == 8) {
+        put8(b, 0x48 | (code >= 8 ? 1 : 0));
+    } else if (code >= 8) {
+        put8(b, 0x41);
+    }
+    put8(b, 0x0F);
+    put8(b, 0xC8 | (unsigned)(code & 7));
+    return true;
+}
+
+/* cmovcc：0F 40+cc /r，目标为 16/32/64 位通用寄存器。 */
+static bool enc_cmovcc(Asm *a, OperandList *ol, int cc, const char *mn,
+                       SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+        return false;
+    }
+    Operand *dst = &ol->ops[0];
+    Operand *src = &ol->ops[1];
+
+    if (dst->kind != OP_REG || !reg_is_gpr(dst->reg) ||
+        dst->reg->width == 1) {
+        diag_error_at(a->file, dst->line, dst->col,
+                      "'%s' destination must be a 16, 32 or 64-bit "
+                      "general-purpose register",
+                      mn);
+        return false;
+    }
+    int width;
+    if (!operand_width(a, ol->ops, 2, &width, mn, line, col)) {
+        return false;
+    }
+    unsigned char opc[2] = {0x0F, (unsigned char)(0x40 + cc)};
+    return emit_sse_modrm(a, b, width == 2 ? 0x66 : 0, width == 8, opc, 2,
+                          dst->reg->code, src, false, mn, line, col);
+}
+
+/* setcc：0F 90+cc /r，目标为 8 位寄存器或内存；内存需显式宽度。 */
+static bool enc_setcc(Asm *a, OperandList *ol, int cc, const char *mn,
+                      SBuf *b, int line, int col) {
+    if (!expect_nops(a, mn, ol->n, 1, line, col)) {
+        return false;
+    }
+    Operand *x = &ol->ops[0];
+
+    if (x->kind == OP_REG) {
+        if (!reg_is_gpr(x->reg) || x->reg->width != 1) {
+            diag_error_at(a->file, line, col,
+                          "'%s' requires an 8-bit register or memory operand",
+                          mn);
+            return false;
+        }
+    } else if (x->kind == OP_MEM) {
+        if (!x->width) {
+            diag_error_at(a->file, line, col,
+                          "operand size required for '%s' (add byte prefix)",
+                          mn);
+            return false;
+        }
+        if (x->width != 1) {
+            diag_error_at(a->file, line, col, "operand size mismatch in '%s'",
+                          mn);
+            return false;
+        }
+    } else {
+        diag_error_at(a->file, line, col,
+                      "'%s' requires an 8-bit register or memory operand", mn);
+        return false;
+    }
+
+    unsigned char opc[2] = {0x0F, (unsigned char)(0x90 + cc)};
+    return emit_sse_modrm(a, b, 0, false, opc, 2, 0, x, false, mn, line, col);
+}
+
 static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                           OperandList *ol, SBuf *b) {
     int line = mline, col = mcol;
@@ -3019,6 +3415,53 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     }
     if (strcasecmp(mn, "syscall") == 0) {
         return enc_syscall(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "movsx") == 0) {
+        return enc_movx(a, ol, mn, true, b, line, col);
+    }
+    if (strcasecmp(mn, "movzx") == 0) {
+        return enc_movx(a, ol, mn, false, b, line, col);
+    }
+    if (strcasecmp(mn, "imul") == 0) {
+        return enc_imul(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "mul") == 0) {
+        return enc_muldiv(a, ol, mn, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "div") == 0) {
+        return enc_muldiv(a, ol, mn, 6, b, line, col);
+    }
+    if (strcasecmp(mn, "idiv") == 0) {
+        return enc_muldiv(a, ol, mn, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "shl") == 0) {
+        return enc_shift(a, ol, mn, 4, b, line, col);
+    }
+    if (strcasecmp(mn, "shr") == 0) {
+        return enc_shift(a, ol, mn, 5, b, line, col);
+    }
+    if (strcasecmp(mn, "sar") == 0) {
+        return enc_shift(a, ol, mn, 7, b, line, col);
+    }
+    if (strcasecmp(mn, "rol") == 0) {
+        return enc_shift(a, ol, mn, 0, b, line, col);
+    }
+    if (strcasecmp(mn, "ror") == 0) {
+        return enc_shift(a, ol, mn, 1, b, line, col);
+    }
+    if (strcasecmp(mn, "xchg") == 0) {
+        return enc_xchg(a, ol, b, line, col);
+    }
+    if (strcasecmp(mn, "bswap") == 0) {
+        return enc_bswap(a, ol, b, line, col);
+    }
+    int cmov_cc = cond_code_from_insn(mn, "cmov");
+    if (cmov_cc >= 0) {
+        return enc_cmovcc(a, ol, cmov_cc, mn, b, line, col);
+    }
+    int set_cc = cond_code_from_insn(mn, "set");
+    if (set_cc >= 0) {
+        return enc_setcc(a, ol, set_cc, mn, b, line, col);
     }
     const SseBinDef *sbe = sse_bin_lookup(mn);
     if (sbe) {

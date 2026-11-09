@@ -488,6 +488,11 @@ dq 0x1234
 - 数据传送：`mov`、`movabs`、`lea`、`push`、`pop`。
 - 算术/逻辑：`add`、`sub`、`and`、`or`、`xor`、`cmp`、`test`、
   `inc`、`dec`、`neg`、`not`。
+- 整数扩展：`movsx`/`movzx`（源宽度由寄存器或内存宽度前缀决定，
+  `movsx` 的 dword 源只支持 64 位目标）、`imul`（单、双、三操作数）、
+  `mul`/`div`/`idiv`、`shl`/`shr`/`sar`/`rol`/`ror`（计数为 `cl`
+  或 imm8）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、
+  `bswap`。
 - 控制转移：`jmp`、`call`、`ret`、`nop`、`int`、`syscall`，以及条件
   跳转：`jo`/`jno`、`jb`/`jc`/`jnae`、`jae`/`jnb`/`jnc`、
   `je`/`jz`、`jne`/`jnz`、`jbe`/`jna`、`ja`/`jnbe`、`js`/`jns`、
@@ -544,7 +549,8 @@ dq 0x1234
   源与所有 x87 内存操作数仍必须显式书写宽度前缀。
 - `mov reg64, imm` 编码为符号扩展的 imm32；需要完整 64 位立即数时
   使用 `movabs`。ALU 立即数统一使用 `0x81`/`0x80` 形式，不使用
-  `0x83`，以保证语句大小与立即数值无关。
+  `0x83`；`imul` 的立即数形式统一使用 `0x69`（imm16/imm32），不使用
+  `0x6B`。这些选择保证语句大小与立即数值无关。
 - 高字节寄存器不能与需要 REX 前缀的寄存器同时出现；`spl`/`bpl`/
   `sil`/`dil` 总是带 REX 前缀。
 - 直接分支（`jmp`/`jcc`/`call`）的目标是标签或表达式。`call` 固定
@@ -559,10 +565,12 @@ dq 0x1234
 ### 9.7 本期限制
 
 - 字符串操作数、`$` 当前位置、`align` 等未纳入，见第 11 节。
-- 指令编码覆盖常用整数子集、SSE/SSE2 标量与打包浮点指令及常用
-  x87 指令；SSE 打包整数（`movdqa` 等）、AVX、字符串指令、
-  `movsx` 等扩展暂不支持。`cpu` 只能检查已实现指令的扩展要求，
-  未实现的扩展指令仍报 `unsupported instruction`。
+- 指令编码覆盖常用整数子集（含 `movsx`/`movzx`、`imul`、
+  `mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、`xchg`、
+  `bswap`）、SSE/SSE2 标量与打包浮点指令及常用 x87 指令；SSE 打包
+  整数（`movdqa` 等）、AVX、字符串指令暂不支持。`cpu` 只能检查已
+  实现指令的扩展要求，未实现的扩展指令仍报 `unsupported
+  instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 

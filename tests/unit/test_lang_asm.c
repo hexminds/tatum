@@ -579,6 +579,214 @@ static void run_tests(void) {
     asm_fail("ret 1, 2\n");
     asm_fail("mov rax, 0x100000000\n");
 
+    /* ---------------- 整数扩展指令 ---------------- */
+
+    /* movsx / movzx：源宽度由寄存器或内存宽度前缀决定 */
+    {
+        const unsigned char w[] = {0x0F, 0xB6, 0xC0};
+        asm_ok("movzx eax, al\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xB6, 0x00};
+        asm_ok("movzx rax, byte [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xBF, 0xC0};
+        asm_ok("movsx eax, ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x44, 0x0F, 0xBE, 0xC0};
+        asm_ok("movsx r8d, al\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x63, 0xC0};
+        asm_ok("movsx rax, eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x63, 0x00};
+        asm_ok("movsx rax, dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x41, 0x0F, 0xB6, 0x00};
+        asm_ok("movzx ax, byte [r8]\n", w, sizeof w);
+    }
+    asm_fail("movzx rax, eax\n");     /* movzx 无 32 位源 */
+    asm_fail("movsx eax, eax\n");     /* movsx 32 位源仅支持 64 位目标 */
+    asm_fail("movzx ax, ax\n");       /* 目标宽度必须大于源 */
+    asm_fail("movsx al, byte [rax]\n");
+    asm_fail("movzx eax, [rax]\n");   /* 内存源缺少宽度前缀 */
+    asm_fail("movzx eax, 1\n");
+
+    /* imul：单操作数 / 双操作数 / 三操作数（立即数固定 0x69） */
+    {
+        const unsigned char w[] = {0x48, 0xF7, 0xE8};
+        asm_ok("imul rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xAF, 0xD9};
+        asm_ok("imul rbx, rcx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x69, 0xC3, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("imul eax, ebx, 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x69, 0xC3, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("imul rax, rbx, 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x69, 0x00, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("imul eax, dword [rax], 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x69, 0xC0, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("imul rax, 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0xF7, 0x28};
+        asm_ok("imul word [rax]\n", w, sizeof w);
+    }
+    asm_fail("imul al, bl\n");        /* 无 8 位双操作数形式 */
+    asm_fail("imul rax, eax, 5\n");
+    asm_fail("imul rax, rbx, rcx\n"); /* 第三操作数必须是立即数 */
+    asm_fail("imul 1\n");
+
+    /* mul / div / idiv：F6/F7 的 /4、/6、/7 */
+    {
+        const unsigned char w[] = {0x48, 0xF7, 0xE3};
+        asm_ok("mul rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF7, 0xF1};
+        asm_ok("div ecx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0xF7, 0xFA};
+        asm_ok("idiv rdx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF6, 0x20};
+        asm_ok("mul byte [rax]\n", w, sizeof w);
+    }
+    asm_fail("mul 1\n");
+    asm_fail("div rax, rbx\n");
+
+    /* 移位/循环移位：cl（D2/D3）与 imm8（C0/C1） */
+    {
+        const unsigned char w[] = {0x48, 0xC1, 0xE0, 0x01};
+        asm_ok("shl rax, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD3, 0xE8};
+        asm_ok("shr eax, cl\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0xC1, 0xFB, 0x03};
+        asm_ok("sar rbx, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC0, 0xC0, 0x01};
+        asm_ok("rol al, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD2, 0x08};
+        asm_ok("ror byte [rax], cl\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0xC1, 0xE0, 0x02};
+        asm_ok("shl ax, 2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x49, 0xD3, 0xE0};
+        asm_ok("shl r8, cl\n", w, sizeof w);
+    }
+    asm_fail("shl rax, dl\n");    /* 计数只能是 cl */
+    asm_fail("shl rax\n");
+    asm_fail("shl 1, 2\n");
+    asm_fail("shl rax, -1\n");    /* 计数不能为负 */
+
+    /* cmovcc：0F 40+cc */
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0x44, 0xC3};
+        asm_ok("cmovz rax, rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x45, 0xC1};
+        asm_ok("cmovne eax, ecx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x4F, 0xC3};
+        asm_ok("cmovg ax, bx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x4D, 0x0F, 0x42, 0xC1};
+        asm_ok("cmovb r8, r9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x4C, 0x00};
+        asm_ok("cmovl eax, [rax]\n", w, sizeof w);
+    }
+    asm_fail("cmovz al, bl\n");
+    asm_fail("cmovz eax, xmm0\n");
+    asm_fail("cmovz eax, 1\n");
+
+    /* setcc：0F 90+cc */
+    {
+        const unsigned char w[] = {0x0F, 0x94, 0xC0};
+        asm_ok("setz al\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0x0F, 0x95, 0xC0};
+        asm_ok("setne r8b\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x97, 0x00};
+        asm_ok("seta byte [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x98, 0x43, 0x01};
+        asm_ok("sets byte [rbx + 1]\n", w, sizeof w);
+    }
+    asm_fail("setz eax\n");
+    asm_fail("setz [rax]\n");     /* 内存目标缺少宽度前缀 */
+    asm_fail("setz al, bl\n");
+
+    /* xchg / bswap */
+    {
+        const unsigned char w[] = {0x48, 0x87, 0xD8};
+        asm_ok("xchg rax, rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x86, 0x08};
+        asm_ok("xchg byte [rax], cl\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x44, 0x87, 0xC0};
+        asm_ok("xchg eax, r8d\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC8};
+        asm_ok("bswap eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xC8};
+        asm_ok("bswap rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0x0F, 0xC8};
+        asm_ok("bswap r8d\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x49, 0x0F, 0xC9};
+        asm_ok("bswap r9\n", w, sizeof w);
+    }
+    asm_fail("xchg [rax], [rbx]\n");
+    asm_fail("xchg eax, 1\n");
+    asm_fail("xchg ah, r8b\n");     /* 高字节寄存器与 REX 冲突 */
+    asm_fail("bswap ax\n");
+    asm_fail("bswap byte [rax]\n");
+    asm_fail("bswap\n");
+
     /* ---------------- 浮点数据伪指令 ---------------- */
 
     {
