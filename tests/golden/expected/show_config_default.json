@@ -1,0 +1,12 @@
+{
+  "comments": [
+    { "line": ";", "keep": true },
+    { "line": ";;", "keep": false },
+    { "start": "/*", "end": "*/", "keep": true },
+    { "start": "/**", "end": "**/", "keep": false }
+  ],
+  "directive-prefix": "%",
+  "line-markers": false,
+  "comment-priority": "discard",
+  "whitespace": "normalize"
+}

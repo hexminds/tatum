@@ -5,7 +5,7 @@
 /* 通过指令行定义宏（等价于源文件中的 %define 行） */
 static void def(PP *pp, const char *line) {
     TokVec tv;
-    CHECK(lex_line("<test>", 1, line, '%', &tv));
+    CHECK(lex_line("<test>", 1, line, '%', ';', &tv));
     CHECK(pp_directive(pp, "<test>", &tv));
     tv_free(&tv);
 }
@@ -13,11 +13,24 @@ static void def(PP *pp, const char *line) {
 /* 展开一行并渲染，与期望比较 */
 static void expand_to(PP *pp, const char *src, const char *want) {
     TokVec tv;
-    CHECK(lex_line("<test>", 1, src, '%', &tv));
+    CHECK(lex_line("<test>", 1, src, '%', ';', &tv));
     CHECK(pp_expand(pp, "<test>", &tv, 0));
     SBuf b;
     sbuf_init(&b);
     pp_render(&tv, '%', &b);
+    CHECK_STR(b.data ? b.data : "", want);
+    sbuf_free(&b);
+    tv_free(&tv);
+}
+
+/* 原地替换模式：保留记号间原始空白 */
+static void expand_to_preserve(PP *pp, const char *src, const char *want) {
+    TokVec tv;
+    CHECK(lex_line("<test>", 1, src, '%', ';', &tv));
+    CHECK(pp_expand(pp, "<test>", &tv, 0));
+    SBuf b;
+    sbuf_init(&b);
+    pp_render_preserve(&tv, '%', &b);
     CHECK_STR(b.data ? b.data : "", want);
     sbuf_free(&b);
     tv_free(&tv);
@@ -111,6 +124,17 @@ static void run_tests(void) {
     /* 无参宏空体 */
     def(&pp, "%define nothing");
     expand_to(&pp, "db nothing 1", "db 1");
+
+    /* preserve：空宏删除后其前导空白并入下一个记号 */
+    def(&pp, "%define EMPTYP");
+    expand_to_preserve(&pp, "db EMPTYP 7", "db  7");
+    expand_to_preserve(&pp, "    db EMPTYP 7", "    db  7");
+    def(&pp, "%define WIDTHP 32");
+    expand_to_preserve(&pp, "db WIDTHP", "db 32");
+    expand_to_preserve(&pp, "db WIDTHP + 1", "db 32 + 1");
+    /* 未展开修改的记号仍按原始空白数量输出 */
+    expand_to_preserve(&pp, "db   1", "db   1");
+    expand_to_preserve(&pp, "    db 1", "    db 1");
 
     pp_destroy(&pp);
 }

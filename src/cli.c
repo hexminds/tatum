@@ -1,5 +1,6 @@
 #include "cli.h"
 
+#include "config.h"
 #include "diag.h"
 #include "opts.h"
 #include "tatum/tatum.h"
@@ -17,6 +18,12 @@ static const OptSpec OPTIONS[] = {
     {"include", 'I', true},
     {"define", 'D', true},
     {"prefix", 'p', true},
+    {"config", 0, true},
+    {"no-config", 0, false},
+    {"comment", 0, true},
+    {"comment-priority", 0, true},
+    {"whitespace", 0, true},
+    {"show-config", 0, true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
     {"help", 'h', false},
@@ -38,6 +45,20 @@ static void usage(FILE *fp) {
         " (default value: 1, repeatable)\n"
         "  -p, --prefix <char>      set directive prefix character"
         " (default: '%%')\n"
+        "      --config <file>      load configuration from <file>"
+        " (default: ./" CONFIG_DEFAULT_FILE ")\n"
+        "      --no-config          do not load the default configuration file\n"
+        "      --comment <char>     set source line comment character"
+        " (default: ';')\n"
+        "      --comment-priority <keep|discard>\n"
+        "                           prefer keepable or discardable comments"
+        " on delimiter conflict (default: discard)\n"
+        "      --whitespace <normalize|preserve>\n"
+        "                           collapse whitespace between tokens, or"
+        " keep the original spacing (default: normalize)\n"
+        "      --show-config <default|actual>\n"
+        "                           print the built-in default configuration"
+        " or the effective configuration as JSON\n"
         "      --line-markers       emit %%line markers before output lines\n"
         "  -M, --dependencies       emit a Make dependency rule instead of output\n"
         "  -h, --help               show this help\n"
@@ -47,35 +68,6 @@ static void usage(FILE *fp) {
         "Use '-' as <input> to read from standard input. Short options may\n"
         "be combined (-hV) and take attached arguments (-Ifoo, -DFOO=1);\n"
         "long options accept --name=value and unambiguous prefixes.\n");
-}
-
-/* 指令前缀必须是单个可打印 ASCII 标点字符。
- * 字母/数字/标识符字符（_ . @ $ # ? ~）会与记号语法冲突；
- * 引号与反引号会破坏字符串，分号会破坏注释。 */
-static bool prefix_char_ok(char c) {
-    if (c < 0x21 || c > 0x7e) {
-        return false;
-    }
-    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
-        (c >= 'a' && c <= 'z')) {
-        return false;
-    }
-    switch (c) {
-    case '_':
-    case '.':
-    case '@':
-    case '$':
-    case '#':
-    case '?':
-    case '~':
-    case ';':
-    case '\'':
-    case '"':
-    case '`':
-        return false;
-    default:
-        return true;
-    }
 }
 
 /* 追加一个字符串元素（借用 argv 指针，不复制） */
@@ -98,7 +90,13 @@ int cli_main(int argc, char **argv) {
     int n_defines = 0;
     bool line_markers = false;
     bool dependencies = false;
-    char prefix = '%';
+    char prefix = 0;        /* 0 表示命令行未指定，沿用配置文件/默认 */
+    char comment = 0;       /* 0 表示命令行未指定 */
+    int comment_keep_priority = -1; /* -1 表示命令行未指定 */
+    int whitespace_preserve = -1;   /* -1 表示命令行未指定 */
+    int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
+    const char *config_path = NULL;
+    bool no_config = false;
     int rc = 0;
 
     OptParser parser;
@@ -146,7 +144,7 @@ int cli_main(int argc, char **argv) {
             push_str(&defines, &n_defines, r.arg);
             break;
         case 'p':
-            if (strlen(r.arg) != 1 || !prefix_char_ok(r.arg[0])) {
+            if (strlen(r.arg) != 1 || !config_prefix_char_ok(r.arg[0])) {
                 fprintf(stderr, "tatum: invalid prefix character '%s'\n",
                         r.arg);
                 usage(stderr);
@@ -173,7 +171,70 @@ int cli_main(int argc, char **argv) {
                 line_markers = true;
                 break;
             }
-            /* 选项表新增了未分发的选项：属于实现错误，明确报错而非静默忽略 */
+            if (r.name && strcmp(r.name, "config") == 0) {
+                config_path = r.arg;
+                break;
+            }
+            if (r.name && strcmp(r.name, "no-config") == 0) {
+                no_config = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "comment") == 0) {
+                if (strlen(r.arg) != 1 || !config_comment_char_ok(r.arg[0])) {
+                    fprintf(stderr, "tatum: invalid comment character '%s'\n",
+                            r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                comment = r.arg[0];
+                break;
+            }
+            if (r.name && strcmp(r.name, "comment-priority") == 0) {
+                if (strcmp(r.arg, "keep") == 0) {
+                    comment_keep_priority = 1;
+                } else if (strcmp(r.arg, "discard") == 0) {
+                    comment_keep_priority = 0;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid comment priority '%s' "
+                            "(expected 'keep' or 'discard')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "whitespace") == 0) {
+                if (strcmp(r.arg, "normalize") == 0) {
+                    whitespace_preserve = 0;
+                } else if (strcmp(r.arg, "preserve") == 0) {
+                    whitespace_preserve = 1;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid whitespace mode '%s' "
+                            "(expected 'normalize' or 'preserve')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "show-config") == 0) {
+                if (strcmp(r.arg, "default") == 0) {
+                    show_config = 1;
+                } else if (strcmp(r.arg, "actual") == 0) {
+                    show_config = 2;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid show-config mode '%s' "
+                            "(expected 'default' or 'actual')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
             fprintf(stderr, "tatum: internal error: unhandled option '%s'\n",
                     r.name ? r.name : "");
             rc = 2;
@@ -181,7 +242,23 @@ int cli_main(int argc, char **argv) {
         }
     }
 
-    if (!input) {
+    if (no_config && config_path) {
+        fprintf(stderr,
+                "tatum: --config and --no-config are mutually exclusive\n");
+        rc = 2;
+        goto done;
+    }
+
+    /* --show-config default：输出内置默认配置，不读取配置文件/输入文件 */
+    if (show_config == 1) {
+        TatumConfig def;
+        config_defaults(&def);
+        config_print(stdout, &def);
+        rc = 0;
+        goto done;
+    }
+
+    if (!input && !show_config) {
         fprintf(stderr, "tatum: no input file\n");
         usage(stderr);
         rc = 2;
@@ -200,12 +277,95 @@ int cli_main(int argc, char **argv) {
     }
 
     /* -M 且无 -o 时依赖目标由输入文件名推导；标准输入没有文件名 */
-    if (dependencies && !output && strcmp(input, "-") == 0) {
+    if (dependencies && !output && input && strcmp(input, "-") == 0) {
         fprintf(stderr,
                 "tatum: dependency output requires an output file "
                 "when reading from standard input\n");
         usage(stderr);
         rc = 2;
+        goto done;
+    }
+
+    /* 配置优先级：命令行 > 配置文件 > 内置默认 */
+    TatumConfig cfg;
+    config_defaults(&cfg);
+    ConfigError cfg_err = {0, {0}};
+    const char *active_config = NULL;
+    ConfigStatus cfg_status = CONFIG_NOT_FOUND;
+    if (config_path) {
+        active_config = config_path;
+        cfg_status = config_load_file(config_path, &cfg, &cfg_err);
+        if (cfg_status == CONFIG_NOT_FOUND) {
+            fprintf(stderr, "tatum: cannot open configuration file '%s'\n",
+                    config_path);
+            rc = 2;
+            goto done;
+        }
+    } else if (!no_config) {
+        active_config = CONFIG_DEFAULT_FILE;
+        cfg_status = config_load_file(CONFIG_DEFAULT_FILE, &cfg, &cfg_err);
+    }
+    if (cfg_status == CONFIG_ERROR) {
+        if (cfg_err.line > 0) {
+            fprintf(stderr, "tatum: %s:%d: error: %s\n", active_config,
+                    cfg_err.line, cfg_err.message);
+        } else {
+            fprintf(stderr, "tatum: %s: error: %s\n", active_config,
+                    cfg_err.message);
+        }
+        rc = 2;
+        goto done;
+    }
+
+    if (prefix) {
+        cfg.directive_prefix = prefix;
+    }
+    if (comment) {
+        /* --comment 改写首条行注释规则；没有行注释规则时追加一条（保留原文） */
+        int idx = -1;
+        for (int i = 0; i < cfg.n_comments; i++) {
+            if (!cfg.comments[i].is_block) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) {
+            if (cfg.n_comments >= TATUM_MAX_COMMENTS) {
+                fprintf(stderr,
+                        "tatum: too many comment entries (at most %d)\n",
+                        TATUM_MAX_COMMENTS);
+                rc = 2;
+                goto done;
+            }
+            idx = cfg.n_comments++;
+            memset(&cfg.comments[idx], 0, sizeof cfg.comments[idx]);
+            cfg.comments[idx].is_block = 0;
+            cfg.comments[idx].keep = 1;
+        }
+        cfg.comments[idx].start[0] = comment;
+        cfg.comments[idx].start[1] = '\0';
+    }
+    if (comment_keep_priority >= 0) {
+        cfg.comment_keep_priority = comment_keep_priority;
+    }
+    if (whitespace_preserve >= 0) {
+        cfg.whitespace_preserve = whitespace_preserve;
+    }
+    if (!config_comments_valid(&cfg, &cfg_err)) {
+        fprintf(stderr, "tatum: %s\n", cfg_err.message);
+        rc = 2;
+        goto done;
+    }
+    if (cfg.line_markers) {
+        line_markers = true;
+    } else if (line_markers) {
+        cfg.line_markers = 1;
+    }
+
+    /* --show-config actual：输出命令行与配置文件合并后的实际配置 */
+    if (show_config == 2) {
+        config_print(stdout, &cfg);
+        rc = 0;
         goto done;
     }
 
@@ -216,7 +376,12 @@ int cli_main(int argc, char **argv) {
     opt.n_defines = n_defines;
     opt.emit_line_markers = line_markers ? 1 : 0;
     opt.emit_dependencies = dependencies ? 1 : 0;
-    opt.prefix = prefix;
+    opt.prefix = cfg.directive_prefix;
+    opt.comment = 0; /* 注释规则统一经 comments 传递 */
+    opt.comments = cfg.comments;
+    opt.n_comments = cfg.n_comments;
+    opt.comment_keep_priority = cfg.comment_keep_priority;
+    opt.whitespace_preserve = cfg.whitespace_preserve;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

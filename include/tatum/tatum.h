@@ -9,6 +9,23 @@
 extern "C" {
 #endif
 
+/* 源文件注释规则。
+ * 注释有两种正交划分：
+ *   - 形态：行注释（is_block = 0，start 开始直到行尾）与
+ *     块注释（is_block = 1，start 开始直到 end 结束，可跨行）；
+ *   - 保留性：keep = 1 时注释原文透传到输出；keep = 0 时移除注释。
+ * "行注释"并不等同于"可保留注释"。
+ * start/end 为 1-3 个可打印 ASCII 字符，以 NUL 结尾（故数组长度 4）。 */
+#define TATUM_MAX_COMMENTS       8
+#define TATUM_COMMENT_DELIM_MAX  4
+
+typedef struct {
+    int  is_block;                     /* 0：行注释；1：块注释 */
+    int  keep;                         /* 非 0：保留原文；0：移除 */
+    char start[TATUM_COMMENT_DELIM_MAX]; /* 注释起始符 */
+    char end[TATUM_COMMENT_DELIM_MAX];   /* 块注释结束符（行注释为空串） */
+} TatumComment;
+
 /* 诊断接收器：level 为 1（错误）/ 0（警告）/ -1（附注 note，如宏展开
  * 回溯链；不计入错误/警告计数）。
  * file 可为 NULL（表示与具体文件无关）；message 不含换行。
@@ -24,6 +41,15 @@ typedef struct TatumOptions {
     int emit_line_markers;           /* 非 0：输出行前写出 %line 源位置标记 */
     int emit_dependencies;           /* 非 0：只输出 Make 依赖规则，不输出展开文本 */
     char prefix;                     /* 指令前缀，默认 '%' */
+    char comment;                    /* 源文件行注释符，默认 ';'（0 表示默认）
+                                      * 仅改写首条行注释规则；与 comments 同用时
+                                      * comments 优先 */
+    const TatumComment *comments;    /* 注释规则表；NULL 时使用内置默认 */
+    int n_comments;                  /* 规则表条数（最多 TATUM_MAX_COMMENTS） */
+    int comment_keep_priority;       /* 非 0：起始符冲突时优先可保留规则；
+                                      * 0：优先不可保留规则（默认） */
+    int whitespace_preserve;         /* 非 0：原地替换，保留记号间原始空白；
+                                      * 0：记号间空白归一化为单空格（默认） */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

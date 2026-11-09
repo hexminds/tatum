@@ -7,6 +7,7 @@
 # 可选：EXPECT_STDOUT（期望的标准输出文件；设置时先比较 stdout）。
 # 可选：USE_STDIN（非空时以 "-" 作为输入，CASE 内容经标准输入传入）。
 # 可选：EXPECT_EMPTY_STDOUT（非空时要求标准输出为空）。
+# 可选：WORKING_DIR（进程工作目录，用于验证默认配置文件查找；默认 "."）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
@@ -28,6 +29,9 @@ endif()
 if(NOT DEFINED ORIGINAL)
     set(ORIGINAL "")
 endif()
+if(NOT DEFINED WORKING_DIR)
+    set(WORKING_DIR ".")
+endif()
 
 if(NOT COPY_CASE STREQUAL "")
     configure_file("${CASE}" "${COPY_CASE}" COPYONLY)
@@ -37,6 +41,7 @@ endif()
 if(USE_STDIN)
     execute_process(
         COMMAND "${EXE}" ${ARGS} -
+        WORKING_DIRECTORY "${WORKING_DIR}"
         INPUT_FILE "${CASE}"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE stdout
@@ -44,6 +49,7 @@ if(USE_STDIN)
 else()
     execute_process(
         COMMAND "${EXE}" ${ARGS} "${CASE}"
+        WORKING_DIRECTORY "${WORKING_DIR}"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE stdout
         ERROR_VARIABLE stderr)

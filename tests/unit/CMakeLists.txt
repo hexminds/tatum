@@ -9,5 +9,11 @@ add_executable(test_opts test_opts.c ${PROJECT_SOURCE_DIR}/src/opts.c)
 target_include_directories(test_opts PRIVATE ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME test_opts COMMAND test_opts)
 
+# 配置解析模块（独立于核心库，直接编译 config.c）
+add_executable(test_config test_config.c ${PROJECT_SOURCE_DIR}/src/config.c)
+target_include_directories(test_config PRIVATE ${PROJECT_SOURCE_DIR}/src
+                                                ${PROJECT_SOURCE_DIR}/include)
+add_test(NAME test_config COMMAND test_config)
+
 # NASM 测试套件移植的宏/预处理器用例（CTest 分类标签 macro）
 add_subdirectory(nasm_macros)

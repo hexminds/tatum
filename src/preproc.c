@@ -40,6 +40,9 @@ void pp_init(PP *pp, FILE *out) {
     pp->include_dirs = NULL;
     pp->n_include_dirs = 0;
     pp->prefix = '%';
+    pp->n_comments = (int)lexer_default_comments(pp->comments);
+    pp->comment_keep_priority = 0;
+    pp->whitespace_preserve = 0;
     pp->out = out;
     pp->include_depth = 0;
     pp->fatal = false;
@@ -111,6 +114,23 @@ void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
     pp->n_include_dirs = n;
 }
 
+/* 由 PP 的当前配置构造词法规则 */
+static LexRules pp_rules(const PP *pp) {
+    LexRules r;
+    r.prefix = pp->prefix;
+    r.comments = pp->comments;
+    r.n_comments = pp->n_comments > 0 ? (size_t)pp->n_comments : 0;
+    r.keep_priority = pp->comment_keep_priority != 0;
+    return r;
+}
+
+/* 对完整记录做词法分析；quiet 不产生诊断 */
+static bool pp_lex(const PP *pp, const char *file, int line, const char *text,
+                   bool quiet, TokVec *out) {
+    LexRules r = pp_rules(pp);
+    return lex_text(&r, file, line, text, quiet, out, NULL);
+}
+
 /* 记录一个依赖路径：按字符串去重，保持首次出现顺序 */
 static void dep_add(PP *pp, const char *path) {
     for (size_t i = 0; i < pp->n_deps; i++) {
@@ -163,7 +183,8 @@ static void exp_pop(PP *pp) {
  * 渲染
  * ================================================================ */
 
-static void render_token(const Tok *t, char prefix, SBuf *out) {
+static void render_token(const Tok *t, char prefix, bool preserve,
+                         SBuf *out) {
     switch (t->kind) {
     case TK_MREF:
         sbuf_putc(out, prefix);
@@ -181,27 +202,77 @@ static void render_token(const Tok *t, char prefix, SBuf *out) {
         sbuf_putc(out, prefix);
         sbuf_printf(out, "%d", t->index);
         break;
+    case TK_COMMENT:
+        /* 行注释：保则原样输出，弃则整段移除 */
+        if (t->keep) {
+            sbuf_puts(out, t->text);
+        }
+        break;
+    case TK_BCOMMENT:
+        if (t->keep) {
+            sbuf_puts(out, t->text);
+        } else {
+            /* 不可保留的块注释：保留内部换行以维持输出行数一致；
+             * 归一化模式下无内部换行时输出一个空格，避免两侧记号粘连；
+             * 保留模式下原地移除，不额外插入空格 */
+            int nl = 0;
+            for (const char *s = t->text; *s; s++) {
+                if (*s == '\n') {
+                    nl++;
+                }
+            }
+            if (nl == 0 && !preserve) {
+                sbuf_putc(out, ' ');
+            }
+            for (int k = 0; k < nl; k++) {
+                sbuf_putc(out, '\n');
+            }
+        }
+        break;
     default:
         sbuf_puts(out, t->text);
         break;
     }
 }
 
-void pp_render(const TokVec *tv, char prefix, SBuf *out) {
+static void pp_render_mode(const TokVec *tv, char prefix, bool preserve,
+                           SBuf *out) {
     for (size_t i = 0; i < tv->n; i++) {
         const Tok *t = &tv->v[i];
+        if (t->kind == TK_COMMENT && !t->keep) {
+            /* 被丢弃的行注释不留下前置空白（避免行尾空格） */
+            continue;
+        }
         if (i == 0) {
             /* 行首空白按首记号列号原样保留 */
             if (t->sp_before) {
-                for (int k = 1; k < t->col; k++) {
+                int n = preserve ? t->sp_count : t->col - 1;
+                if (n < 1) {
+                    n = 1;
+                }
+                for (int k = 0; k < n; k++) {
                     sbuf_putc(out, ' ');
                 }
             }
         } else if (t->sp_before) {
-            sbuf_putc(out, ' ');
+            int n = 1;
+            if (preserve && t->sp_count > 0) {
+                n = t->sp_count;
+            }
+            for (int k = 0; k < n; k++) {
+                sbuf_putc(out, ' ');
+            }
         }
-        render_token(t, prefix, out);
+        render_token(t, prefix, preserve, out);
     }
+}
+
+void pp_render(const TokVec *tv, char prefix, SBuf *out) {
+    pp_render_mode(tv, prefix, false, out);
+}
+
+void pp_render_preserve(const TokVec *tv, char prefix, SBuf *out) {
+    pp_render_mode(tv, prefix, true, out);
 }
 
 /* ================================================================
@@ -261,20 +332,26 @@ static char *string_encode(const char *data, size_t len) {
     return sbuf_steal(&b);
 }
 
-/* 把记号序列渲染为字符串内容：注释及其后内容丢弃，
+/* 把记号序列渲染为字符串内容：行注释及其后内容丢弃，块注释按空白处理，
  * 记号间空白归一化为单个空格，首尾空白不保留。 */
 static void stringize_tokens(const TokVec *tv, char prefix, SBuf *out) {
     bool first = true;
+    bool pending_space = false;
     for (size_t i = 0; i < tv->n; i++) {
         const Tok *t = &tv->v[i];
         if (t->kind == TK_COMMENT) {
             break;
         }
-        if (!first && t->sp_before) {
+        if (t->kind == TK_BCOMMENT) {
+            pending_space = true;
+            continue;
+        }
+        if (!first && (t->sp_before || pending_space)) {
             sbuf_putc(out, ' ');
         }
-        render_token(t, prefix, out);
+        render_token(t, prefix, false, out);
         first = false;
+        pending_space = false;
     }
 }
 
@@ -288,6 +365,7 @@ static void define_str_macro(PP *pp, const char *file, int line,
     t.line = line;
     t.col = 1;
     t.sp_before = 0;
+    t.sp_count = 0;
     t.index = 0;
     tv_push(&m->body, t);
     if (ms_put(pp->macros, m)) {
@@ -502,6 +580,7 @@ static void substitute_args(const Macro *m, const ArgList *args,
                 t.line = calltok->line;
                 t.col = bt->col;
                 t.sp_before = bt->sp_before;
+                t.sp_count = bt->sp_count;
                 t.index = 0;
                 tv_push(out, t);
             } else {
@@ -510,6 +589,7 @@ static void substitute_args(const Macro *m, const ArgList *args,
                     Tok c = tok_clone(&a->v[k]);
                     if (k == 0) {
                         c.sp_before = bt->sp_before;
+                        c.sp_count = bt->sp_count;
                         c.col = bt->col;
                     }
                     tv_push(out, c);
@@ -544,22 +624,24 @@ static bool handle_concat(PP *pp, const char *file, TokVec *tv,
 
     SBuf merged;
     sbuf_init(&merged);
-    render_token(&tv->v[i - 1], pp->prefix, &merged);
-    render_token(&tv->v[i + 1], pp->prefix, &merged);
+    render_token(&tv->v[i - 1], pp->prefix, false, &merged);
+    render_token(&tv->v[i + 1], pp->prefix, false, &merged);
     char *text = sbuf_steal(&merged);
 
     int line = tv->v[i].line;
     int col = tv->v[i - 1].col;
     int sp = tv->v[i - 1].sp_before;
+    int spc = tv->v[i - 1].sp_count;
 
     TokVec mt;
-    bool ok = lex_line(file, line, text, pp->prefix, &mt);
+    bool ok = pp_lex(pp, file, line, text, false, &mt);
     free(text);
     if (!ok) {
         return false;
     }
     if (mt.n > 0) {
         mt.v[0].sp_before = sp;
+        mt.v[0].sp_count = spc;
         mt.v[0].col = col;
     }
     if (!pp_expand(pp, file, &mt, depth + 1)) {
@@ -631,6 +713,7 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
     st.line = tv->v[i].line;
     st.col = tv->v[i].col;
     st.sp_before = tv->v[i].sp_before;
+    st.sp_count = tv->v[i].sp_count;
     st.index = 0;
     sbuf_free(&content);
 
@@ -709,6 +792,7 @@ static void push_num_repl(TokVec *repl, const Tok *calltok, int64_t v) {
     t.line = calltok->line;
     t.col = calltok->col;
     t.sp_before = calltok->sp_before;
+    t.sp_count = calltok->sp_count;
     t.index = 0;
     tv_push(repl, t);
 }
@@ -738,6 +822,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                 t.line = calltok->line;
                 t.col = calltok->col;
                 t.sp_before = calltok->sp_before;
+                t.sp_count = calltok->sp_count;
                 t.index = 0;
                 tv_push(&repl, t);
             }
@@ -784,6 +869,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     /* 行首空白/列号继承 */
     if (repl.n > 0) {
         repl.v[0].sp_before = calltok->sp_before;
+        repl.v[0].sp_count = calltok->sp_count;
         repl.v[0].col = calltok->col;
     }
 
@@ -797,8 +883,16 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     }
 
     size_t repl_n = repl.n;
+    /* 调用点前的空白先保存：tv_remove 后 calltok 指向的记号已改变 */
+    int call_sp = calltok->sp_count;
+    int call_sb = calltok->sp_before;
     tv_remove(tv, pos, end - pos);
     tv_insert(tv, pos, &repl);
+    if (repl_n == 0 && pos < tv->n && call_sb) {
+        /* 空替换：调用点前的空白并入下一个记号，保留原有间距 */
+        tv->v[pos].sp_before = 1;
+        tv->v[pos].sp_count += call_sp;
+    }
     pp->line_changed = true;
 
     /* 特例：替换体尾记号是有参宏且调用点紧随其后无空格 "(" 时，
@@ -844,6 +938,8 @@ static bool all_digits_str(const char *s) {
 /* 处理 %define 全家桶（define/xdefine/idefine/ixdefine/assign/iassign） */
 static void handle_define(PP *pp, const char *file, TokVec *tv,
                           MacroKind kind, bool icase, int depth) {
+    /* 注释对语义透明：定义行中的行/块注释均不参与形参与宏体解析 */
+    tv_strip_comments(tv);
     const char *dname = tv->v[0].text;
     int line = tv->v[0].line;
 
@@ -952,6 +1048,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             p.line = t->line;
             p.col = t->col;
             p.sp_before = t->sp_before;
+            p.sp_count = t->sp_count;
             p.index = (int)idx;
             tv_push(&body, p);
             continue;
@@ -968,6 +1065,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                     p.line = t->line;
                     p.col = t->col;
                     p.sp_before = t->sp_before;
+                    p.sp_count = t->sp_count;
                     p.index = k + 1;
                     tv_push(&body, p);
                     converted = true;
@@ -1330,10 +1428,10 @@ static void cond_check_base(PP *pp, size_t base) {
     }
 }
 
-/* 参数末尾（跳过行尾注释记号） */
+/* 参数末尾（跳过行尾注释记号，行/块注释均视为空白） */
 static size_t arg_end(const TokVec *tv) {
     size_t e = tv->n;
-    while (e > 1 && tv->v[e - 1].kind == TK_COMMENT) {
+    while (e > 1 && tok_is_comment(&tv->v[e - 1])) {
         e--;
     }
     return e;
@@ -1377,9 +1475,7 @@ static bool cond_expr(PP *pp, const char *file, TokVec *tv) {
     TokVec sub;
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
-    if (sub.n > 0 && sub.v[sub.n - 1].kind == TK_COMMENT) {
-        tv_remove(&sub, sub.n - 1, 1);
-    }
+    tv_strip_comments(&sub);
     if (sub.n == 0) {
         diag_error(file, tv->v[0].line,
                    "expected expression in conditional directive");
@@ -1533,9 +1629,7 @@ static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
     TokVec sub;
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
-    if (sub.n > 0 && sub.v[sub.n - 1].kind == TK_COMMENT) {
-        tv_remove(&sub, sub.n - 1, 1);
-    }
+    tv_strip_comments(&sub);
     bool ok = pp_expand(pp, file, &sub, 0);
     bool r = false;
     if (ok) {
@@ -1699,7 +1793,7 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
     size_t end = sub.n;
-    while (end > 0 && sub.v[end - 1].kind == TK_COMMENT) {
+    while (end > 0 && tok_is_comment(&sub.v[end - 1])) {
         end--;
     }
     tv_remove(&sub, end, sub.n - end);
@@ -1750,7 +1844,7 @@ static void handle_local(PP *pp, const char *file, TokVec *tv) {
     }
 
     size_t end = tv->n;
-    while (end > 1 && tv->v[end - 1].kind == TK_COMMENT) {
+    while (end > 1 && tok_is_comment(&tv->v[end - 1])) {
         end--;
     }
     if (end < 2) {
@@ -1802,11 +1896,12 @@ static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
     }
 
     size_t end = tv->n;
-    while (end > 1 && tv->v[end - 1].kind == TK_COMMENT) {
+    while (end > 1 && tok_is_comment(&tv->v[end - 1])) {
         end--;
     }
     TokVec sub;
     tv_slice(tv, 1, end, &sub);
+    tv_strip_comments(&sub);
     if (sub.n == 0) {
         diag_error(file, line, "%%rotate requires a count");
         tv_free(&sub);
@@ -2093,13 +2188,16 @@ typedef struct {
     size_t ip;
     int  mem_line;          /* 内存源的默认行号（调用点） */
     const char *file;       /* 诊断文件名 */
+    const LexRules *rules;  /* 文件源多行记录组装所用的词法规则 */
 } Src;
 
-static void src_init_file(Src *s, FILE *fp, const char *path) {
+static void src_init_file(Src *s, FILE *fp, const char *path,
+                          const LexRules *rules) {
     memset(s, 0, sizeof *s);
     s->fp = fp;
     s->path = path;
     s->file = path;
+    s->rules = rules;
     sbuf_init(&s->buf);
 }
 
@@ -2125,8 +2223,33 @@ static bool src_next(Src *s, int *line_no, char **out) {
         if (!read_logical_line(s->fp, &s->buf, &s->cur, &start)) {
             return false;
         }
+        SBuf rec;
+        sbuf_init(&rec);
+        sbuf_putn(&rec, s->buf.data ? s->buf.data : "", s->buf.len);
+
+        /* 逐字符探询：块注释跨行时把后续逻辑行并入同一记录 */
+        TokVec probe;
+        tv_init(&probe);
+        LexState st;
+        st.in_block = false;
+        st.rule = 0;
+        bool complete = lexer_feed(&st, s->rules, s->path, start,
+                                   rec.data ? rec.data : "", true, &probe);
+        while (!complete) {
+            int nstart = 0;
+            if (!read_logical_line(s->fp, &s->buf, &s->cur, &nstart)) {
+                break; /* EOF：交给上层报告未闭合块注释 */
+            }
+            sbuf_putc(&rec, '\n');
+            sbuf_putn(&rec, s->buf.data ? s->buf.data : "", s->buf.len);
+            complete = lexer_feed(&st, s->rules, s->path, nstart,
+                                  s->buf.data ? s->buf.data : "", true,
+                                  &probe);
+        }
+        tv_free(&probe);
         *line_no = start;
-        *out = str_dup(s->buf.data ? s->buf.data : "");
+        *out = str_dup(rec.data ? rec.data : "");
+        sbuf_free(&rec);
         return true;
     }
     if (s->ip >= s->nlines) {
@@ -2153,18 +2276,19 @@ static bool capture_block(PP *pp, Src *src, const char *file, int line,
             return false;
         }
         TokVec tv;
-        lex_line_quiet(file, ln, text, pp->prefix, &tv);
+        pp_lex(pp, file, ln, text, true, &tv);
+        size_t sig = tv_first_significant(&tv);
         bool is_open = false;
-        if (tv.n > 0 && tv.v[0].kind == TK_MREF) {
+        if (sig < tv.n && tv.v[sig].kind == TK_MREF) {
             for (size_t k = 0; k < n_opens; k++) {
-                if (strcasecmp(tv.v[0].text, opens[k]) == 0) {
+                if (strcasecmp(tv.v[sig].text, opens[k]) == 0) {
                     is_open = true;
                     break;
                 }
             }
         }
-        bool is_close = tv.n > 0 && tv.v[0].kind == TK_MREF &&
-                        strcasecmp(tv.v[0].text, close) == 0;
+        bool is_close = sig < tv.n && tv.v[sig].kind == TK_MREF &&
+                        strcasecmp(tv.v[sig].text, close) == 0;
         tv_free(&tv);
         if (is_open) {
             depth++;
@@ -2223,8 +2347,14 @@ static void split_args(const TokVec *tv, size_t begin, size_t end,
     tv_init(&cur);
     int depth = 0;
     int brace = 0;
+    bool pending_space = false;
     for (size_t i = begin; i < end; i++) {
         const Tok *t = &tv->v[i];
+        if (tok_is_comment(t)) {
+            /* 注释视为空白 */
+            pending_space = true;
+            continue;
+        }
         if (t->kind == TK_PUNCT) {
             if (strcmp(t->text, "(") == 0 || strcmp(t->text, "[") == 0) {
                 depth++;
@@ -2235,18 +2365,27 @@ static void split_args(const TokVec *tv, size_t begin, size_t end,
                 }
             } else if (strcmp(t->text, "{") == 0) {
                 brace++;
+                pending_space = false;
                 continue;
             } else if (strcmp(t->text, "}") == 0 && brace > 0) {
                 brace--;
+                pending_space = false;
                 continue;
             } else if (strcmp(t->text, ",") == 0 && depth == 0 &&
                        brace == 0) {
                 arglist_push(out, &cur, &cap);
                 tv_init(&cur);
+                pending_space = false;
                 continue;
             }
         }
-        tv_push(&cur, tok_clone(t));
+        Tok c = tok_clone(t);
+        if (pending_space && c.sp_before == 0) {
+            c.sp_before = 1;
+            c.sp_count = 1;
+        }
+        pending_space = false;
+        tv_push(&cur, c);
     }
     arglist_push(out, &cur, &cap);
 }
@@ -2271,6 +2410,7 @@ static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
                             size_t *len) {
     TokVec sub;
     tv_slice(tv, begin, end, &sub);
+    tv_strip_comments(&sub);
     bool ok = pp_expand(pp, file, &sub, 0);
     if (ok && (sub.n != 1 || sub.v[0].kind != TK_STRING)) {
         diag_error(file, tv->v[0].line, "%%%s expects a string constant",
@@ -2328,16 +2468,17 @@ static void handle_deftok(PP *pp, const char *file, TokVec *tv) {
         return;
     }
     TokVec body;
-    if (!lex_line(file, line, data, pp->prefix, &body)) {
+    if (!pp_lex(pp, file, line, data, false, &body)) {
         tv_free(&body);
         free(data);
         return;
     }
     free(data);
+    /* 注释不进入记号流；%dnl 截断其后内容 */
+    tv_strip_comments(&body);
     for (size_t i = 0; i < body.n; i++) {
-        if (body.v[i].kind == TK_COMMENT ||
-            (body.v[i].kind == TK_MREF &&
-             strcasecmp(body.v[i].text, "dnl") == 0)) {
+        if (body.v[i].kind == TK_MREF &&
+            strcasecmp(body.v[i].text, "dnl") == 0) {
             tv_remove(&body, i, body.n - i);
             break;
         }
@@ -2543,6 +2684,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
+            c.sp_count = t->sp_count;
             c.index = 0;
             tv_push(out, c);
             i++;
@@ -2560,6 +2702,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
+            c.sp_count = t->sp_count;
             c.index = 0;
             tv_push(out, c);
             continue;
@@ -2576,6 +2719,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
+            c.sp_count = t->sp_count;
             c.index = 0;
             tv_push(out, c);
             continue;
@@ -2591,6 +2735,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
             c.line = line;
             c.col = t->col;
             c.sp_before = t->sp_before;
+            c.sp_count = t->sp_count;
             c.index = 0;
             tv_push(out, c);
             continue;
@@ -2615,6 +2760,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
                 c.line = line;
                 c.col = t->col;
                 c.sp_before = t->sp_before;
+                c.sp_count = t->sp_count;
                 c.index = 0;
                 tv_push(out, c);
             } else {
@@ -2624,6 +2770,7 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
                     c.line = line;
                     if (k == 0) {
                         c.sp_before = t->sp_before;
+                        c.sp_count = t->sp_count;
                         c.col = t->col;
                     }
                     tv_push(out, c);
@@ -2678,7 +2825,7 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     }
 
     size_t end = tv->n;
-    while (end > 1 && tv->v[end - 1].kind == TK_COMMENT) {
+    while (end > 1 && tok_is_comment(&tv->v[end - 1])) {
         end--;
     }
     ArgList args;
@@ -2891,11 +3038,12 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
 static void handle_rep(PP *pp, Src *src, const char *file, int line,
                        TokVec *tv, bool in_macro_body, int depth) {
     size_t end = tv->n;
-    while (end > 1 && tv->v[end - 1].kind == TK_COMMENT) {
+    while (end > 1 && tok_is_comment(&tv->v[end - 1])) {
         end--;
     }
     TokVec sub;
     tv_slice(tv, 1, end, &sub);
+    tv_strip_comments(&sub);
     bool ok = sub.n > 0;
     if (!ok) {
         diag_error(file, line, "expected expression in %%rep");
@@ -3036,16 +3184,20 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 
     /* 非活动区：只识别条件指令以跟踪嵌套，其余内容一律忽略且不报错 */
     if (!pp_active(pp)) {
-        if (!lex_line_quiet(file, line_no, text, pp->prefix, &tv)) {
+        if (!pp_lex(pp, file, line_no, text, true, &tv)) {
             return true;
         }
         /* 条件指令即使位于假分支也需代入宏参数：前面的 %if 为假后，
          * 后续 %elif 的条件仍要按本次调用的实参求值。 */
-        if (in_macro_body) {
-            CondKind kind;
-            CondArg arg;
-            if (tv.n > 0 && tv.v[0].kind == TK_MREF &&
-                cond_lookup(tv.v[0].text, &kind, &arg)) {
+        size_t sig = tv_first_significant(&tv);
+        CondKind kind;
+        CondArg arg;
+        if (sig < tv.n && tv.v[sig].kind == TK_MREF &&
+            cond_lookup(tv.v[sig].text, &kind, &arg)) {
+            if (sig > 0) {
+                tv_remove(&tv, 0, sig);
+            }
+            if (in_macro_body) {
                 TokVec sub;
                 bool ok =
                     body_substitute(pp->mframe, &tv, file, line_no, &sub);
@@ -3062,7 +3214,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         return true;
     }
 
-    if (!lex_line(file, line_no, text, pp->prefix, &tv)) {
+    if (!pp_lex(pp, file, line_no, text, false, &tv)) {
         return true; /* 诊断已报告，跳过本行 */
     }
 
@@ -3085,6 +3237,8 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         return true;
     }
 
+    size_t sig = tv_first_significant(&tv);
+
     if (tv.n == 0) {
         /* 空行/纯空白行：文件行原样输出；宏体行输出空行 */
         mark_output_line(pp, file, line_no);
@@ -3098,8 +3252,8 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 
     /* 行首标签后的多行宏调用：label: MACRO args
      * 标签按调用点单独成行输出，宏体随后展开（NASM 语义）。 */
-    if (tv.v[0].kind == TK_IDENT) {
-        size_t k = 1;
+    if (sig < tv.n && tv.v[sig].kind == TK_IDENT) {
+        size_t k = sig + 1;
         if (k < tv.n && tv.v[k].kind == TK_PUNCT &&
             strcmp(tv.v[k].text, ":") == 0) {
             k++;
@@ -3116,7 +3270,11 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
                     mark_output_line(pp, file, line_no);
                     SBuf r;
                     sbuf_init(&r);
-                    pp_render(&pre, pp->prefix, &r);
+                    if (pp->whitespace_preserve) {
+                        pp_render_preserve(&pre, pp->prefix, &r);
+                    } else {
+                        pp_render(&pre, pp->prefix, &r);
+                    }
                     if (r.data) {
                         fputs(r.data, pp->out);
                     }
@@ -3126,6 +3284,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 
                     TokVec rest;
                     tv_slice(&tv, k, tv.n, &rest);
+                    tv_strip_comments(&rest);
                     invoke_multiline(pp, file, line_no, &rest, lm, depth);
                     tv_free(&rest);
                     tv_free(&tv);
@@ -3135,8 +3294,12 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         }
     }
 
-    if (tv.v[0].kind == TK_MREF) {
-        /* 指令行：无输出；%macro 系列与 %rep 需从当前行源捕获正文 */
+    if (sig < tv.n && tv.v[sig].kind == TK_MREF) {
+        /* 指令行：注释对语义透明（指令行本身无输出） */
+        if (sig > 0) {
+            tv_remove(&tv, 0, sig);
+        }
+        tv_strip_comments(&tv);
         const char *dn = tv.v[0].text;
         if (strcasecmp(dn, "macro") == 0) {
             handle_macro_def(pp, src, file, line_no, &tv, false, false);
@@ -3155,9 +3318,13 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         return true;
     }
 
-    if (tv.v[0].kind == TK_IDENT) {
-        const Macro *m = find_multi_macro(pp, tv.v[0].text);
+    if (sig < tv.n && tv.v[sig].kind == TK_IDENT) {
+        const Macro *m = find_multi_macro(pp, tv.v[sig].text);
         if (m) {
+            if (sig > 0) {
+                tv_remove(&tv, 0, sig);
+            }
+            tv_strip_comments(&tv);
             invoke_multiline(pp, file, line_no, &tv, m, depth);
             tv_free(&tv);
             return true;
@@ -3166,12 +3333,17 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 
     if (pp_expand(pp, file, &tv, depth)) {
         mark_output_line(pp, file, line_no);
-        if (!pp->line_changed && !in_macro_body) {
+        if (!pp->line_changed && !in_macro_body &&
+            !tv_has_discarded_comment(&tv)) {
             fputs(text, pp->out); /* 快速路径：字节级恒等 */
         } else {
             SBuf r;
             sbuf_init(&r);
-            pp_render(&tv, pp->prefix, &r);
+            if (pp->whitespace_preserve) {
+                pp_render_preserve(&tv, pp->prefix, &r);
+            } else {
+                pp_render(&tv, pp->prefix, &r);
+            }
             if (r.data) {
                 fputs(r.data, pp->out);
             }
@@ -3187,7 +3359,8 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     size_t base = pp->n_cond;
     Src src;
-    src_init_file(&src, fp, name);
+    LexRules rules = pp_rules(pp);
+    src_init_file(&src, fp, name, &rules);
     exec_source(pp, &src, false, 0);
     src_destroy(&src);
     /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出；
@@ -3265,11 +3438,12 @@ bool pp_define_cmdline(PP *pp, const char *def) {
     }
 
     Macro *m = macro_new(name, MK_LAZY, false, 0);
-    if (!lex_line("<command-line>", 0, value, pp->prefix, &m->body)) {
+    if (!pp_lex(pp, "<command-line>", 0, value, false, &m->body)) {
         macro_free(m);
         free(name);
         return false;
     }
+    tv_strip_comments(&m->body);
     ms_put(pp->macros, m);
     free(name);
     return true;
@@ -3455,6 +3629,37 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         if (opt->prefix) {
             pp.prefix = opt->prefix;
         }
+        if (opt->comments && opt->n_comments > 0) {
+            int n = opt->n_comments;
+            if (n > TATUM_MAX_COMMENTS) {
+                n = TATUM_MAX_COMMENTS;
+            }
+            for (int i = 0; i < n; i++) {
+                pp.comments[i] = opt->comments[i];
+            }
+            pp.n_comments = n;
+        } else if (opt->comment) {
+            /* 仅改写首条行注释规则（库调用方的兼容入口） */
+            int idx = -1;
+            for (int i = 0; i < pp.n_comments; i++) {
+                if (!pp.comments[i].is_block) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0 && pp.n_comments < TATUM_MAX_COMMENTS) {
+                idx = pp.n_comments++;
+                memset(&pp.comments[idx], 0, sizeof pp.comments[idx]);
+                pp.comments[idx].is_block = 0;
+                pp.comments[idx].keep = 1;
+            }
+            if (idx >= 0) {
+                pp.comments[idx].start[0] = opt->comment;
+                pp.comments[idx].start[1] = '\0';
+            }
+        }
+        pp.comment_keep_priority = opt->comment_keep_priority;
+        pp.whitespace_preserve = opt->whitespace_preserve;
         pp_set_include_dirs(&pp, opt->include_dirs, opt->n_include_dirs);
         pp.line_markers = opt->emit_line_markers != 0;
         for (int i = 0; i < opt->n_defines; i++) {

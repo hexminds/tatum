@@ -2,9 +2,40 @@
 
 #include "lexer.h"
 
+#include <string.h>
+
 /* 对一行做词法分析，返回记号数（失败返回 -1） */
 static int lex(const char *src, TokVec *tv) {
-    return lex_line("<test>", 1, src, '%', tv) ? (int)tv->n : -1;
+    return lex_line("<test>", 1, src, '%', ';', tv) ? (int)tv->n : -1;
+}
+
+/* 自定义前缀与注释符的词法分析 */
+static int lex_with(const char *src, char prefix, char comment, TokVec *tv) {
+    return lex_line("<test>", 1, src, prefix, comment, tv) ? (int)tv->n : -1;
+}
+
+/* 默认注释表（四种注释表示方式）的整段词法分析 */
+static int lex_def(const char *src, TokVec *tv) {
+    TatumComment rules[TATUM_MAX_COMMENTS];
+    size_t n = lexer_default_comments(rules);
+    LexRules lr;
+    lr.prefix = '%';
+    lr.comments = rules;
+    lr.n_comments = n;
+    lr.keep_priority = false;
+    return lex_text(&lr, "<test>", 1, src, false, tv, NULL) ? (int)tv->n : -1;
+}
+
+/* 默认注释表 + 保留性优先的整段词法分析 */
+static int lex_def_keep(const char *src, TokVec *tv) {
+    TatumComment rules[TATUM_MAX_COMMENTS];
+    size_t n = lexer_default_comments(rules);
+    LexRules lr;
+    lr.prefix = '%';
+    lr.comments = rules;
+    lr.n_comments = n;
+    lr.keep_priority = true;
+    return lex_text(&lr, "<test>", 1, src, false, tv, NULL) ? (int)tv->n : -1;
 }
 
 static void check_tok(const Tok *t, TokKind kind, const char *text) {
@@ -63,6 +94,119 @@ static void run_tests(void) {
     /* 注释到行尾 */
     CHECK(lex("db 1 ; note %define", &tv) == 3);
     check_tok(&tv.v[2], TK_COMMENT, "; note %define");
+    tv_free(&tv);
+
+    /* 自定义注释符：'#' 到行尾；默认 ';' 变成普通标点 */
+    CHECK(lex_with("db 1 # note", '%', '#', &tv) == 3);
+    check_tok(&tv.v[2], TK_COMMENT, "# note");
+    tv_free(&tv);
+    CHECK(lex_with("db 1 ; note", '%', '#', &tv) == 4);
+    check_tok(&tv.v[2], TK_PUNCT, ";");
+    check_tok(&tv.v[3], TK_IDENT, "note");
+    tv_free(&tv);
+
+    /* 四种注释表示方式：';' 保留行、';;' 丢弃行、"/ *" 保留块、"/ **" 丢弃块 */
+    CHECK(lex_def("db 1 ; note", &tv) == 3);
+    check_tok(&tv.v[2], TK_COMMENT, "; note");
+    CHECK(tv.v[2].keep == 1);
+    tv_free(&tv);
+    CHECK(lex_def("db 1 ;; note", &tv) == 3);
+    check_tok(&tv.v[2], TK_COMMENT, ";; note");
+    CHECK(tv.v[2].keep == 0);
+    tv_free(&tv);
+    CHECK(lex_def("db 1 /* note */ db 2", &tv) == 5);
+    check_tok(&tv.v[0], TK_IDENT, "db");
+    check_tok(&tv.v[2], TK_BCOMMENT, "/* note */");
+    CHECK(tv.v[2].keep == 1);
+    check_tok(&tv.v[3], TK_IDENT, "db");
+    tv_free(&tv);
+    CHECK(lex_def("db 1 /** note **/ db 2", &tv) == 5);
+    check_tok(&tv.v[2], TK_BCOMMENT, "/** note **/");
+    CHECK(tv.v[2].keep == 0);
+    tv_free(&tv);
+
+    /* 保留性优先：冲突时 ';;' 按 ';' 解析、"/ **" 按 "/ *" 解析 */
+    CHECK(lex_def_keep("db 1 ;; note", &tv) == 3);
+    check_tok(&tv.v[2], TK_COMMENT, ";; note");
+    CHECK(tv.v[2].keep == 1);
+    tv_free(&tv);
+    CHECK(lex_def_keep("db 1 /** note **/ db 2", &tv) == 5);
+    check_tok(&tv.v[2], TK_BCOMMENT, "/** note **/");
+    CHECK(tv.v[2].keep == 1);
+    tv_free(&tv);
+
+    /* 块注释跨行：文本保留内部换行，行号随换行递增 */
+    CHECK(lex_def("db 1 /* a\nb */ db 2", &tv) == 5);
+    check_tok(&tv.v[2], TK_BCOMMENT, "/* a\nb */");
+    CHECK(tv.v[2].line == 1);
+    check_tok(&tv.v[3], TK_IDENT, "db");
+    CHECK(tv.v[3].line == 2);
+    tv_free(&tv);
+
+    /* 字符串内的 /* 不开启注释 */
+    CHECK(lex_def("db \"/*\", 'x'", &tv) == 4);
+    check_tok(&tv.v[1], TK_STRING, "\"/*\"");
+    check_tok(&tv.v[2], TK_PUNCT, ",");
+    tv_free(&tv);
+
+    /* 未闭合块注释：非 quiet 报错；quiet 不报错但返回未闭合 */
+    {
+        TatumComment rules[TATUM_MAX_COMMENTS];
+        size_t n = lexer_default_comments(rules);
+        LexRules lr;
+        lr.prefix = '%';
+        lr.comments = rules;
+        lr.n_comments = n;
+        TokVec bv;
+        bool open = false;
+        CHECK(!lex_text(&lr, "<test>", 1, "db 1 /* x", false, &bv, &open));
+        CHECK(open);
+        tv_free(&bv);
+        CHECK(!lex_text(&lr, "<test>", 1, "db 1 /* x", true, &bv, &open));
+        CHECK(open);
+        CHECK(bv.n == 3 && bv.v[2].kind == TK_BCOMMENT);
+        tv_free(&bv);
+    }
+
+    /* 最长匹配：行注释 "//" 与块注释 "/*" 共存 */
+    {
+        TatumComment rules[2];
+        memset(rules, 0, sizeof rules);
+        rules[0].is_block = 0;
+        rules[0].keep = 0;
+        strcpy(rules[0].start, "//");
+        rules[1].is_block = 1;
+        rules[1].keep = 1;
+        strcpy(rules[1].start, "/*");
+        strcpy(rules[1].end, "*/");
+        LexRules lr;
+        lr.prefix = '%';
+        lr.comments = rules;
+        lr.n_comments = 2;
+        lr.keep_priority = false;
+        CHECK(lex_text(&lr, "<test>", 1,
+                       "a // x\nb /* y */ c", false, &tv, NULL));
+        CHECK(tv.n == 5);
+        CHECK(tv.v[1].kind == TK_COMMENT && tv.v[1].keep == 0);
+        CHECK(tv.v[3].kind == TK_BCOMMENT && tv.v[3].keep == 1);
+        CHECK(tv.v[3].line == 2);
+        tv_free(&tv);
+    }
+
+    /* 注释剥离辅助函数 */
+    CHECK(lex_def("a /** x **/ b", &tv) == 3);
+    tv_strip_comments(&tv);
+    CHECK(tv.n == 2);
+    check_tok(&tv.v[0], TK_IDENT, "a");
+    check_tok(&tv.v[1], TK_IDENT, "b");
+    CHECK(tv.v[1].sp_before == 1); /* 注释被当作空白，防止 a、b 粘连 */
+    CHECK(tv_first_significant(&tv) == 0);
+    CHECK(!tv_has_discarded_comment(&tv));
+    tv_free(&tv);
+
+    CHECK(lex_def("/** x **/ a", &tv) == 2);
+    CHECK(tv_first_significant(&tv) == 1);
+    CHECK(tv_has_discarded_comment(&tv));
     tv_free(&tv);
 
     /* 数字字面量各种进制 */

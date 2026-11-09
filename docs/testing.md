@@ -27,6 +27,7 @@ tests/
 │   ├── test_expand.c
 │   ├── test_diag.c
 │   ├── test_opts.c
+│   ├── test_config.c
 │   ├── nasm_macros/      NASM 测试套件移植的宏/预处理器用例（CTest 标签 macro）
 │   │   ├── test_nasm_macros.c
 │   │   └── CMakeLists.txt
@@ -64,17 +65,19 @@ tests/
 | 可执行文件 | 覆盖内容 |
 | --- | --- |
 | `test_strutil` | `SBuf` 追加/扩容/`steal`；`str_dup`、`str_dup_n`、`str_trim_dup`、`str_lower_dup` |
-| `test_lexer` | 记号种类、空白与列号、字符串（单/双/反引号）、注释、两字符运算符、前缀相关记号 |
+| `test_lexer` | 记号种类、空白与列号、字符串（单/双/反引号）、行/块注释规则、四种默认注释表示方式（`;`/`;;`/`/* */`/`/** **/`）、保留性优先级冲突解析、块注释跨行与保留性、注释起始符最长匹配、注释剥离辅助函数、两字符运算符、前缀相关记号 |
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
-| `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用 |
+| `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并） |
 | `test_directives` | 逐指令单元测试：经内存源驱动 `%define`/`%macro` 族、字符串指令、`%str`/`%+`、条件与上下文、`%include`/`%pathsearch`/`%depend`、`%rep`/`%exitrep`、`%error`/`%warning`/`%fatal`、`%dnl` 等；每个用例注释标明所验证的隐藏特性（转义、嵌套配对、命名空间分离、条件栈边界等） |
 | `test_diag` | 诊断 sink 回调、计数与 `diag_reset`、嵌套绑定恢复、`tatum_run_stream` 端到端回调与上下文恢复 |
 | `test_nasm_macros` | 由 NASM 测试套件（`nasm/test/*.asm`，BSD-2-Clause）改写：`%imacro`、`%macro` 参数范围/默认值/`%0`、空实参与 `%rotate`、`%ifmacro`/`%ifnmacro`、`%if`/`%elif`/`%ifidn`、`%iftoken`/`%ifempty`、`%ifenv`、`%+` 拼接、`%rep`/`%exitrep`、`%xdefine` 时机、嵌套 `%include`；以 CTest 标签 `macro` 独立分类 |
 | `test_opts` | 短选项聚簇、粘连/分离参数、长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息 |
+| `test_config` | JSONC 默认值、`comments` 规则表（行/块 × 保留/不保留四种组合、`keep` 缺省、空数组、互斥键、重复起始符）、旧键 `comment`、`comment-priority`（合法值、非法值、重复键、类型错误）、`whitespace`（`normalize`/`preserve`、非法值、重复键、类型错误）、`config_print` 输出（默认/自定义/空规则 JSON 可被重新解析且字段一致）、尾逗号、BOM、转义、未知键/重复键/类型错误、非法字符值、注释符与前缀相同、文件读取与不存在 |
 
-`test_opts` 直接编译 `src/opts.c`，其余单元测试链接 `tatum_core`，
-并通过其 PUBLIC include 目录访问 `src/` 与 `include/`。
+`test_opts` 与 `test_config` 直接编译 `src/opts.c`、`src/config.c`，
+其余单元测试链接 `tatum_core`，并通过其 PUBLIC include 目录访问
+`src/` 与 `include/`。
 
 ## 4. Golden 测试
 
@@ -126,21 +129,42 @@ tests/
 | `EXPECT_STDOUT` | 比较失败运行的标准输出（如 `%fatal` 终止前的部分输出） |
 | `USE_STDIN` | 以 `-` 为输入，把用例内容经标准输入传入（如 CLI 用法错误） |
 | `EXPECT_EMPTY_STDOUT` | 非空时要求标准输出为空（如 `-M` 出错时不写依赖） |
+| `WORKING_DIR` | 进程工作目录（用于验证默认配置文件 `tatum.jsonc` 查找） |
+| `CAPTURE_STDOUT` | 非空时不传 `-o` 与输入文件，直接比较可执行文件标准输出（用于 `--show-config`） |
 
 ### 4.3 当前规模
 
-- 正常用例 64 个（含 `%include` 搜索路径与字符串宏参数、
+- 正常用例 81 个（含 `%include` 搜索路径与字符串宏参数、
   `%pathsearch`、`%depend`/`-M` 依赖输出、`%local` 局部标识符、
   `%unmacro` 与 `%ifmacro`/`%ifnmacro`、`%ifenv` 环境变量条件
   （含空值场景）、`-p` 自定义前缀、命名空间、`-D` 预定义、长选项、
-  标准输入、GNU 排列与 `--line-markers`）。
-- 错误用例 56 个（含表达式错误、指令错误、宏参数/递归错误、
+  标准输入、GNU 排列、`--line-markers`，以及 `--config`、
+  默认配置与 `--no-config` 的配置加载用例）。
+- 注释相关正常用例：`comment_block`（`/** **/` 不可保留块注释被
+  移除且保留行数）、`comment_block_scope`（字符串内与 `%if`/`%macro`
+  体内的块注释不干扰伪指令识别）、`comment_block_keep`（默认表中的
+  `;;` 丢弃行注释与 `/* */` 保留块注释）；另有四种默认表示方式的
+  独立用例 `comment_keep_line`（`;`）、`comment_drop_line`（`;;`）、
+  `comment_keep_block`（`/* */`）、`comment_drop_block`（`/** **/`），
+  均使用默认配置；`comment_priority_keep` 通过
+  `--comment-priority=keep` 验证冲突时优先可保留规则；
+  `whitespace_preserve` 通过 `--whitespace=preserve` 验证原地替换时
+  记号间原始空白的保留（空宏删除后空白并入下一记号）；
+  `config_whitespace_preserve` 验证配置文件 `"whitespace":
+  "preserve"` 与命令行等价；`show_config_default`、
+  `show_config_actual_default`、`show_config_actual_merged` 分别验证
+  `--show-config default` 的内置默认值、`--show-config actual
+  --no-config` 的默认合并结果，以及配置文件 + 命令行覆盖后的实际
+  配置 JSON 输出。
+- 错误用例 65 个（含表达式错误、指令错误、宏参数/递归错误、
   `%pathsearch`/`%depend` 未找到、`%local` 在宏外或重复声明、
   `%unmacro`/`%ifmacro` 缺少参数、`%ifenv` 缺少参数、非法 `-p`
   前缀、自定义前缀下的未知指令、`%fatal` 立即终止、字符串指令错误、
-  `%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖，以及
-  同文件拒写、重复 `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 120 个 Golden 用例；加上 9 个单元测试，共 129 个 CTest 用例。
+  `%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖、
+  配置文件缺失/非法/互斥参数/非法注释符、`--comment-priority`、
+  `--whitespace` 与 `--show-config` 非法取值，以及同文件拒写、重复
+  `-o` 与输出不可写三个 CLI 安全用例）。
+- 合计 146 个 Golden 用例；加上 10 个单元测试，共 156 个 CTest 用例。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。

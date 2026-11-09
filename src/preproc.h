@@ -24,6 +24,10 @@ typedef struct {
     const char *const *include_dirs;
     int     n_include_dirs;
     char    prefix;        /* 指令前缀，默认 '%' */
+    TatumComment comments[TATUM_MAX_COMMENTS]; /* 注释规则表 */
+    int     n_comments;    /* 注释规则条数 */
+    int     comment_keep_priority; /* 非 0：注释冲突时保留性优先 */
+    int     whitespace_preserve;   /* 非 0：原地替换，保留原始空白 */
     FILE   *out;
     int     include_depth;
     bool    fatal;         /* %fatal 置位：立即终止后续处理 */
@@ -67,7 +71,9 @@ bool pp_process_stream(PP *pp, FILE *fp, const char *name);
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth);
 /* 若首记号为指令则处理并返回 true（未知指令报错并消费），否则返回 false */
 bool pp_directive(PP *pp, const char *file, TokVec *tv);
-/* 渲染记号流到字符串（不含换行） */
+/* 渲染记号流到字符串（不含换行），记号间空白归一化为单空格 */
 void pp_render(const TokVec *tv, char prefix, SBuf *out);
+/* 渲染记号流到字符串（不含换行），按记号的原始空白数量输出（原地替换） */
+void pp_render_preserve(const TokVec *tv, char prefix, SBuf *out);
 
 #endif /* TATUM_PREPROC_H */

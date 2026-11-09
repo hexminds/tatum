@@ -6,7 +6,7 @@
 /* 求值整个字符串为表达式；成功时写 *out */
 static bool eval(const char *src, int64_t *out) {
     TokVec tv;
-    if (!lex_line("<test>", 1, src, '%', &tv)) {
+    if (!lex_line("<test>", 1, src, '%', ';', &tv)) {
         return false;
     }
     bool ok = expr_eval(&tv, 0, tv.n, out, "<test>");

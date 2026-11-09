@@ -1,0 +1,5 @@
+{
+  "directive-prefix": "!",
+  "line-markers": true,
+  "whitespace": "normalize"
+}

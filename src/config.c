@@ -1,0 +1,905 @@
+#include "config.h"
+
+#include <errno.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CONFIG_KEY_MAX 64
+
+/* ---------------- 默认值与字符校验 ---------------- */
+
+/* 默认注释表：行注释 ';'（保留原文）、块注释（起始 "/ *"、结束 "* /"，
+ * 移除原文）。必须与 lexer.c 的 lexer_default_comments 保持一致。 */
+void config_defaults(TatumConfig *cfg) {
+    memset(cfg, 0, sizeof *cfg);
+    /* 与 lexer_default_comments 保持一致：四种注释表示方式 */
+    cfg->comments[0].is_block = 0;
+    cfg->comments[0].keep = 1;
+    cfg->comments[0].start[0] = ';';
+    cfg->comments[0].start[1] = '\0';
+
+    cfg->comments[1].is_block = 0;
+    cfg->comments[1].keep = 0;
+    cfg->comments[1].start[0] = ';';
+    cfg->comments[1].start[1] = ';';
+    cfg->comments[1].start[2] = '\0';
+
+    cfg->comments[2].is_block = 1;
+    cfg->comments[2].keep = 1;
+    cfg->comments[2].start[0] = '/';
+    cfg->comments[2].start[1] = '*';
+    cfg->comments[2].start[2] = '\0';
+    cfg->comments[2].end[0] = '*';
+    cfg->comments[2].end[1] = '/';
+    cfg->comments[2].end[2] = '\0';
+
+    cfg->comments[3].is_block = 1;
+    cfg->comments[3].keep = 0;
+    cfg->comments[3].start[0] = '/';
+    cfg->comments[3].start[1] = '*';
+    cfg->comments[3].start[2] = '*';
+    cfg->comments[3].start[3] = '\0';
+    cfg->comments[3].end[0] = '*';
+    cfg->comments[3].end[1] = '*';
+    cfg->comments[3].end[2] = '/';
+    cfg->comments[3].end[3] = '\0';
+
+    cfg->n_comments = 4;
+    cfg->directive_prefix = '%';
+    cfg->line_markers = 0;
+    cfg->comment_keep_priority = 0;
+    cfg->whitespace_preserve = 0;
+}
+
+static bool is_alnum(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+           (c >= 'a' && c <= 'z');
+}
+
+bool config_comment_char_ok(char c) {
+    if (c < 0x21 || c > 0x7e) {
+        return false;
+    }
+    if (is_alnum(c)) {
+        return false;
+    }
+    switch (c) {
+    case '_':
+    case '.':
+    case '@':
+    case '$':
+    case '?':
+    case '~':
+    case '\'':
+    case '"':
+    case '`':
+    case '\\':
+        return false;
+    default:
+        return true;
+    }
+}
+
+/* 与命令行 -p/--prefix 的既有校验保持一致 */
+bool config_prefix_char_ok(char c) {
+    if (c < 0x21 || c > 0x7e) {
+        return false;
+    }
+    if (is_alnum(c)) {
+        return false;
+    }
+    switch (c) {
+    case '_':
+    case '.':
+    case '@':
+    case '$':
+    case '#':
+    case '?':
+    case '~':
+    case ';':
+    case '\'':
+    case '"':
+    case '`':
+        return false;
+    default:
+        return true;
+    }
+}
+
+/* 注释起始/结束符：1-3 个可打印 ASCII 字符 */
+static bool delim_ok(const char *s) {
+    size_t n = strlen(s);
+    if (n < 1 || n > TATUM_COMMENT_DELIM_MAX - 1) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (!config_comment_char_ok(s[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void set_error(ConfigError *err, int line, const char *message) {
+    if (err) {
+        err->line = line;
+        (void)snprintf(err->message, sizeof err->message, "%s", message);
+    }
+}
+
+bool config_comments_valid(const TatumConfig *cfg, ConfigError *err) {
+    for (int i = 0; i < cfg->n_comments; i++) {
+        if (cfg->comments[i].start[0] == cfg->directive_prefix) {
+            set_error(err, 0,
+                      "comment delimiter and directive prefix must differ");
+            return false;
+        }
+        for (int j = 0; j < i; j++) {
+            if (strcmp(cfg->comments[i].start, cfg->comments[j].start) == 0) {
+                set_error(err, 0, "duplicate comment delimiter");
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/* ---------------- JSONC 解析 ---------------- */
+
+typedef struct {
+    const char *p;
+    int line;
+    ConfigError *err;
+} Cursor;
+
+static bool fail(Cursor *c, int line, const char *fmt, ...) {
+    if (c->err) {
+        va_list ap;
+        c->err->line = line;
+        va_start(ap, fmt);
+        (void)vsnprintf(c->err->message, sizeof c->err->message, fmt, ap);
+        va_end(ap);
+    }
+    return false;
+}
+
+/* 跳过空白与注释；同时维护行号 */
+static bool skip_ws(Cursor *c) {
+    for (;;) {
+        char ch = *c->p;
+        if (ch == '\n') {
+            c->line++;
+            c->p++;
+            continue;
+        }
+        if (ch == ' ' || ch == '\t' || ch == '\r') {
+            c->p++;
+            continue;
+        }
+        if (ch == '/' && c->p[1] == '/') {
+            c->p += 2;
+            while (*c->p && *c->p != '\n') {
+                c->p++;
+            }
+            continue;
+        }
+        if (ch == '/' && c->p[1] == '*') {
+            int start_line = c->line;
+            c->p += 2;
+            while (*c->p && !(*c->p == '*' && c->p[1] == '/')) {
+                if (*c->p == '\n') {
+                    c->line++;
+                }
+                c->p++;
+            }
+            if (!*c->p) {
+                return fail(c, start_line, "unterminated block comment");
+            }
+            c->p += 2;
+            continue;
+        }
+        break;
+    }
+    return true;
+}
+
+/* 解析一个 JSON 字符串，内容写入 buf（cap 含结尾 NUL）。
+ * *overflow 表示内容超长（buf 仍以 NUL 结束）。 */
+static bool parse_string(Cursor *c, char *buf, size_t cap, size_t *len_out,
+                         bool *overflow) {
+    int start_line = c->line;
+    if (*c->p != '"') {
+        return fail(c, c->line, "expected a string");
+    }
+    c->p++;
+    size_t len = 0;
+    bool ovf = false;
+    for (;;) {
+        char ch = *c->p;
+        if (!ch || ch == '\n') {
+            return fail(c, start_line, "unterminated string");
+        }
+        if (ch == '"') {
+            c->p++;
+            break;
+        }
+        char out;
+        if (ch == '\\') {
+            char esc = c->p[1];
+            if (esc == '"' || esc == '\\' || esc == '/') {
+                out = esc;
+            } else if (esc == 'u') {
+                return fail(c, c->line, "\\u escape is not supported");
+            } else if (!esc) {
+                return fail(c, start_line, "unterminated string");
+            } else {
+                return fail(c, c->line, "invalid escape sequence '\\%c'",
+                            esc);
+            }
+            c->p += 2;
+        } else {
+            out = ch;
+            c->p++;
+        }
+        if (len + 1 < cap) {
+            buf[len] = out;
+        } else {
+            ovf = true;
+        }
+        len++;
+    }
+    buf[len < cap ? len : cap - 1] = '\0';
+    *len_out = len;
+    *overflow = ovf;
+    return true;
+}
+
+/* 匹配关键字且其后不是标识符字符（true/false 值） */
+static bool match_word(const char *p, const char *word) {
+    size_t n = strlen(word);
+    if (strncmp(p, word, n) != 0) {
+        return false;
+    }
+    char next = p[n];
+    return !(next == '_' || is_alnum(next));
+}
+
+static bool parse_bool(Cursor *c, bool *out) {
+    if (match_word(c->p, "true")) {
+        c->p += 4;
+        *out = true;
+        return true;
+    }
+    if (match_word(c->p, "false")) {
+        c->p += 5;
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+/* 解析注释起始/结束符字符串值 */
+static bool parse_delim(Cursor *c, const char *key,
+                        char out[TATUM_COMMENT_DELIM_MAX]) {
+    int value_line = c->line;
+    char value[CONFIG_KEY_MAX];
+    size_t vlen = 0;
+    bool vovf = false;
+    if (*c->p != '"') {
+        return fail(c, value_line, "value of '%s' must be a string", key);
+    }
+    if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+        return false;
+    }
+    if (vovf || !delim_ok(value)) {
+        return fail(c, value_line,
+                    "value of '%s' must be 1-3 comment characters", key);
+    }
+    (void)snprintf(out, TATUM_COMMENT_DELIM_MAX, "%s", value);
+    return true;
+}
+
+/* 解析 comments 数组中的单个规则对象 */
+static bool parse_comment_entry(Cursor *c, TatumConfig *cfg) {
+    int entry_line = c->line;
+    if (*c->p != '{') {
+        return fail(c, entry_line, "comment entry must be an object");
+    }
+    c->p++;
+
+    bool have_line = false;
+    bool have_start = false;
+    bool have_end = false;
+    bool have_keep = false;
+    bool keep = false;
+    char linech[TATUM_COMMENT_DELIM_MAX] = {0};
+    char start[TATUM_COMMENT_DELIM_MAX] = {0};
+    char end[TATUM_COMMENT_DELIM_MAX] = {0};
+
+    if (!skip_ws(c)) {
+        return false;
+    }
+    if (*c->p == '}') {
+        c->p++;
+        return fail(c, entry_line,
+                    "comment entry requires 'line' or 'start' and 'end'");
+    }
+
+    for (;;) {
+        char key[CONFIG_KEY_MAX];
+        size_t klen = 0;
+        bool kovf = false;
+        int key_line = c->line;
+
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (!parse_string(c, key, sizeof key, &klen, &kovf)) {
+            return false;
+        }
+        if (kovf) {
+            return fail(c, key_line, "key is too long");
+        }
+
+        bool is_line_key = strcmp(key, "line") == 0;
+        bool is_start_key = strcmp(key, "start") == 0;
+        bool is_end_key = strcmp(key, "end") == 0;
+        bool is_keep_key = strcmp(key, "keep") == 0;
+        if (!is_line_key && !is_start_key && !is_end_key && !is_keep_key) {
+            return fail(c, key_line, "unknown key '%s' in comment entry",
+                        key);
+        }
+        if ((is_line_key && have_line) || (is_start_key && have_start) ||
+            (is_end_key && have_end) || (is_keep_key && have_keep)) {
+            return fail(c, key_line, "duplicate key '%s' in comment entry",
+                        key);
+        }
+
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (*c->p != ':') {
+            return fail(c, c->line, "expected ':' after key");
+        }
+        c->p++;
+        if (!skip_ws(c)) {
+            return false;
+        }
+
+        if (is_keep_key) {
+            bool value = false;
+            int value_line = c->line;
+            if (!parse_bool(c, &value)) {
+                return fail(c, value_line,
+                            "value of 'keep' must be a boolean");
+            }
+            keep = value;
+            have_keep = true;
+        } else {
+            char *dst = is_line_key ? linech : (is_start_key ? start : end);
+            if (!parse_delim(c, key, dst)) {
+                return false;
+            }
+            if (is_line_key) {
+                have_line = true;
+            } else if (is_start_key) {
+                have_start = true;
+            } else {
+                have_end = true;
+            }
+        }
+
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (*c->p == ',') {
+            c->p++;
+            if (!skip_ws(c)) {
+                return false;
+            }
+            if (*c->p == '}') {
+                c->p++; /* 允许尾逗号 */
+                break;
+            }
+            continue;
+        }
+        if (*c->p == '}') {
+            c->p++;
+            break;
+        }
+        return fail(c, c->line, "expected ',' or '}'");
+    }
+
+    TatumComment rule;
+    memset(&rule, 0, sizeof rule);
+    if (have_line && have_start) {
+        return fail(c, entry_line,
+                    "comment entry must use either 'line' or 'start'");
+    }
+    if (have_line) {
+        if (have_end) {
+            return fail(c, entry_line,
+                        "line comment entry must not have 'end'");
+        }
+        rule.is_block = 0;
+        rule.keep = have_keep ? (keep ? 1 : 0) : 1;
+        memcpy(rule.start, linech, sizeof rule.start);
+    } else if (have_start) {
+        if (!have_end) {
+            return fail(c, entry_line,
+                        "block comment entry requires 'end'");
+        }
+        rule.is_block = 1;
+        rule.keep = have_keep ? (keep ? 1 : 0) : 0;
+        memcpy(rule.start, start, sizeof rule.start);
+        memcpy(rule.end, end, sizeof rule.end);
+    } else {
+        return fail(c, entry_line,
+                    "comment entry requires 'line' or 'start' and 'end'");
+    }
+
+    for (int i = 0; i < cfg->n_comments; i++) {
+        if (strcmp(cfg->comments[i].start, rule.start) == 0) {
+            return fail(c, entry_line, "duplicate comment delimiter '%s'",
+                        rule.start);
+        }
+    }
+    if (cfg->n_comments >= TATUM_MAX_COMMENTS) {
+        return fail(c, entry_line,
+                    "too many comment entries (at most %d)",
+                    TATUM_MAX_COMMENTS);
+    }
+    cfg->comments[cfg->n_comments++] = rule;
+    return true;
+}
+
+/* 解析 comments 数组（允许空数组） */
+static bool parse_comments_array(Cursor *c, TatumConfig *cfg, int key_line) {
+    if (*c->p != '[') {
+        return fail(c, key_line, "value of 'comments' must be an array");
+    }
+    c->p++;
+    cfg->n_comments = 0;
+    if (!skip_ws(c)) {
+        return false;
+    }
+    if (*c->p == ']') {
+        c->p++;
+        return true;
+    }
+    for (;;) {
+        if (!parse_comment_entry(c, cfg)) {
+            return false;
+        }
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (*c->p == ',') {
+            c->p++;
+            if (!skip_ws(c)) {
+                return false;
+            }
+            if (*c->p == ']') {
+                c->p++; /* 允许尾逗号 */
+                break;
+            }
+            continue;
+        }
+        if (*c->p == ']') {
+            c->p++;
+            break;
+        }
+        return fail(c, c->line, "expected ',' or ']'");
+    }
+    return true;
+}
+
+typedef enum {
+    KEY_COMMENT,
+    KEY_COMMENTS,
+    KEY_PREFIX,
+    KEY_LINE_MARKERS,
+    KEY_COMMENT_PRIORITY,
+    KEY_WHITESPACE,
+    KEY_UNKNOWN
+} KeyKind;
+
+static KeyKind key_kind(const char *key) {
+    if (strcmp(key, "comment") == 0) {
+        return KEY_COMMENT;
+    }
+    if (strcmp(key, "comments") == 0) {
+        return KEY_COMMENTS;
+    }
+    if (strcmp(key, "directive-prefix") == 0) {
+        return KEY_PREFIX;
+    }
+    if (strcmp(key, "line-markers") == 0) {
+        return KEY_LINE_MARKERS;
+    }
+    if (strcmp(key, "comment-priority") == 0) {
+        return KEY_COMMENT_PRIORITY;
+    }
+    if (strcmp(key, "whitespace") == 0) {
+        return KEY_WHITESPACE;
+    }
+    return KEY_UNKNOWN;
+}
+
+/* 旧键 "comment"：改写首条行注释规则（不存在时追加一条保留的行注释） */
+static bool apply_comment_char(Cursor *c, TatumConfig *cfg, int value_line,
+                               char ch) {
+    if (!config_comment_char_ok(ch)) {
+        return fail(c, value_line, "invalid comment character '%c'", ch);
+    }
+    for (int i = 0; i < cfg->n_comments; i++) {
+        if (!cfg->comments[i].is_block) {
+            cfg->comments[i].start[0] = ch;
+            cfg->comments[i].start[1] = '\0';
+            return true;
+        }
+    }
+    if (cfg->n_comments >= TATUM_MAX_COMMENTS) {
+        return fail(c, value_line,
+                    "too many comment entries (at most %d)",
+                    TATUM_MAX_COMMENTS);
+    }
+    TatumComment *r = &cfg->comments[cfg->n_comments++];
+    memset(r, 0, sizeof *r);
+    r->is_block = 0;
+    r->keep = 1;
+    r->start[0] = ch;
+    r->start[1] = '\0';
+    return true;
+}
+
+static bool parse_object(Cursor *c, TatumConfig *cfg) {
+    if (!skip_ws(c)) {
+        return false;
+    }
+    if (*c->p != '{') {
+        return fail(c, c->line, "expected '{'");
+    }
+    c->p++;
+
+    bool seen_comment = false;
+    bool seen_comments = false;
+    bool seen_prefix = false;
+    bool seen_markers = false;
+    bool seen_priority = false;
+    bool seen_whitespace = false;
+    int comment_line = 0; /* 注释表相关的最近一行，用于前缀冲突诊断 */
+
+    if (!skip_ws(c)) {
+        return false;
+    }
+    if (*c->p == '}') {
+        c->p++;
+        goto finish;
+    }
+
+    for (;;) {
+        char key[CONFIG_KEY_MAX];
+        size_t klen = 0;
+        bool kovf = false;
+        int key_line = c->line;
+
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (!parse_string(c, key, sizeof key, &klen, &kovf)) {
+            return false;
+        }
+        if (kovf) {
+            return fail(c, key_line, "key is too long");
+        }
+        KeyKind kind = key_kind(key);
+        if (kind == KEY_UNKNOWN) {
+            return fail(c, key_line, "unknown key '%s'", key);
+        }
+        if (kind == KEY_COMMENT && seen_comment) {
+            return fail(c, key_line, "duplicate key 'comment'");
+        }
+        if (kind == KEY_COMMENTS && seen_comments) {
+            return fail(c, key_line, "duplicate key 'comments'");
+        }
+        if (kind == KEY_PREFIX && seen_prefix) {
+            return fail(c, key_line, "duplicate key 'directive-prefix'");
+        }
+        if (kind == KEY_LINE_MARKERS && seen_markers) {
+            return fail(c, key_line, "duplicate key 'line-markers'");
+        }
+        if (kind == KEY_COMMENT_PRIORITY && seen_priority) {
+            return fail(c, key_line, "duplicate key 'comment-priority'");
+        }
+        if (kind == KEY_WHITESPACE && seen_whitespace) {
+            return fail(c, key_line, "duplicate key 'whitespace'");
+        }
+        if ((kind == KEY_COMMENT && seen_comments) ||
+            (kind == KEY_COMMENTS && seen_comment)) {
+            return fail(c, key_line,
+                        "'comment' and 'comments' are mutually exclusive");
+        }
+
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (*c->p != ':') {
+            return fail(c, c->line, "expected ':' after key");
+        }
+        c->p++;
+        if (!skip_ws(c)) {
+            return false;
+        }
+        int value_line = c->line;
+
+        if (kind == KEY_LINE_MARKERS) {
+            bool value = false;
+            if (!parse_bool(c, &value)) {
+                return fail(c, value_line,
+                            "value of 'line-markers' must be a boolean");
+            }
+            cfg->line_markers = value ? 1 : 0;
+            seen_markers = true;
+        } else if (kind == KEY_COMMENTS) {
+            if (!parse_comments_array(c, cfg, key_line)) {
+                return false;
+            }
+            seen_comments = true;
+            comment_line = key_line;
+        } else if (kind == KEY_COMMENT) {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || vlen != 1) {
+                return fail(c, value_line,
+                            "value of '%s' must be a single character", key);
+            }
+            if (!apply_comment_char(c, cfg, value_line, value[0])) {
+                return false;
+            }
+            seen_comment = true;
+            comment_line = value_line;
+        } else if (kind == KEY_COMMENT_PRIORITY) {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || (strcmp(value, "keep") != 0 &&
+                         strcmp(value, "discard") != 0)) {
+                return fail(c, value_line,
+                            "invalid value of 'comment-priority' "
+                            "(expected 'keep' or 'discard')");
+            }
+            cfg->comment_keep_priority = strcmp(value, "keep") == 0;
+            seen_priority = true;
+        } else if (kind == KEY_WHITESPACE) {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || (strcmp(value, "normalize") != 0 &&
+                         strcmp(value, "preserve") != 0)) {
+                return fail(c, value_line,
+                            "invalid value of 'whitespace' "
+                            "(expected 'normalize' or 'preserve')");
+            }
+            cfg->whitespace_preserve = strcmp(value, "preserve") == 0;
+            seen_whitespace = true;
+        } else {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || vlen != 1) {
+                return fail(c, value_line,
+                            "value of '%s' must be a single character", key);
+            }
+            if (!config_prefix_char_ok(value[0])) {
+                return fail(c, value_line,
+                            "invalid directive prefix character '%c'",
+                            value[0]);
+            }
+            cfg->directive_prefix = value[0];
+            seen_prefix = true;
+        }
+
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (*c->p == ',') {
+            c->p++;
+            if (!skip_ws(c)) {
+                return false;
+            }
+            if (*c->p == '}') {
+                c->p++; /* 允许尾逗号 */
+                break;
+            }
+            continue;
+        }
+        if (*c->p == '}') {
+            c->p++;
+            break;
+        }
+        return fail(c, c->line, "expected ',' or '}'");
+    }
+
+finish:
+    for (int i = 0; i < cfg->n_comments; i++) {
+        if (cfg->comments[i].start[0] == cfg->directive_prefix) {
+            return fail(c, comment_line,
+                        "comment delimiter and directive prefix must differ");
+        }
+    }
+
+    if (!skip_ws(c)) {
+        return false;
+    }
+    if (*c->p != '\0') {
+        return fail(c, c->line, "unexpected trailing characters");
+    }
+    return true;
+}
+
+ConfigStatus config_parse_text(const char *text, TatumConfig *cfg,
+                               ConfigError *err) {
+    if (err) {
+        err->line = 0;
+        err->message[0] = '\0';
+    }
+
+    /* 可选 UTF-8 BOM */
+    if (text[0] == '\xEF' && text[1] == '\xBB' && text[2] == '\xBF') {
+        text += 3;
+    }
+
+    TatumConfig tmp;
+    config_defaults(&tmp);
+    Cursor c;
+    c.p = text;
+    c.line = 1;
+    c.err = err;
+    if (!parse_object(&c, &tmp)) {
+        return CONFIG_ERROR;
+    }
+    *cfg = tmp;
+    return CONFIG_OK;
+}
+
+ConfigStatus config_load_file(const char *path, TatumConfig *cfg,
+                              ConfigError *err) {
+    if (err) {
+        err->line = 0;
+        err->message[0] = '\0';
+    }
+
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        if (errno == ENOENT) {
+            return CONFIG_NOT_FOUND;
+        }
+        set_error(err, 0, "cannot open configuration file");
+        return CONFIG_ERROR;
+    }
+
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) {
+        (void)fclose(fp);
+        set_error(err, 0, "out of memory");
+        return CONFIG_ERROR;
+    }
+
+    for (;;) {
+        if (len == cap) {
+            size_t ncap = cap * 2;
+            char *nb = (char *)realloc(buf, ncap);
+            if (!nb) {
+                free(buf);
+                (void)fclose(fp);
+                set_error(err, 0, "out of memory");
+                return CONFIG_ERROR;
+            }
+            buf = nb;
+            cap = ncap;
+        }
+        size_t got = fread(buf + len, 1, cap - len, fp);
+        len += got;
+        if (got == 0) {
+            if (ferror(fp)) {
+                free(buf);
+                (void)fclose(fp);
+                set_error(err, 0, "cannot read configuration file");
+                return CONFIG_ERROR;
+            }
+            break;
+        }
+    }
+    (void)fclose(fp);
+    buf[len] = '\0';
+
+    ConfigStatus status = config_parse_text(buf, cfg, err);
+    free(buf);
+    return status;
+}
+
+/* ---------------- 配置输出 ---------------- */
+
+/* 输出 JSON 字符串字面量；配置字符限可打印 ASCII，控制字符做防御性转义 */
+static void print_json_str(FILE *fp, const char *s) {
+    fputc('"', fp);
+    for (const char *p = s; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c == '"' || c == '\\') {
+            fputc('\\', fp);
+            fputc((int)c, fp);
+        } else if (c < 0x20) {
+            fprintf(fp, "\\u%04x", c);
+        } else {
+            fputc((int)c, fp);
+        }
+    }
+    fputc('"', fp);
+}
+
+void config_print(FILE *fp, const TatumConfig *cfg) {
+    fputs("{\n  \"comments\": [", fp);
+    for (int i = 0; i < cfg->n_comments; i++) {
+        const TatumComment *c = &cfg->comments[i];
+        fputs(i ? ",\n    " : "\n    ", fp);
+        if (c->is_block) {
+            fputs("{ \"start\": ", fp);
+            print_json_str(fp, c->start);
+            fputs(", \"end\": ", fp);
+            print_json_str(fp, c->end);
+        } else {
+            fputs("{ \"line\": ", fp);
+            print_json_str(fp, c->start);
+        }
+        fputs(", \"keep\": ", fp);
+        fputs(c->keep ? "true" : "false", fp);
+        fputs(" }", fp);
+    }
+    fputs(cfg->n_comments > 0 ? "\n  ],\n" : "],\n", fp);
+    char prefix[2];
+    prefix[0] = cfg->directive_prefix;
+    prefix[1] = '\0';
+    fputs("  \"directive-prefix\": ", fp);
+    print_json_str(fp, prefix);
+    fputs(",\n  \"line-markers\": ", fp);
+    fputs(cfg->line_markers ? "true" : "false", fp);
+    fputs(",\n  \"comment-priority\": ", fp);
+    fputs(cfg->comment_keep_priority ? "\"keep\"" : "\"discard\"", fp);
+    fputs(",\n  \"whitespace\": ", fp);
+    fputs(cfg->whitespace_preserve ? "\"preserve\"" : "\"normalize\"", fp);
+    fputs("\n}\n", fp);
+}

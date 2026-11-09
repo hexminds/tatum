@@ -5,6 +5,9 @@
 # 可选：NORMALIZE（路径前缀，实际/期望输出中的该前缀替换为 <root>）。
 # 可选：PREEXISTING（非空时先写入目标输出文件，验证替换已存在文件的路径）。
 # 可选：ENV_NAME/ENV_VALUE（运行前把环境变量设为指定值，用于 %ifenv 用例）。
+# 可选：WORKING_DIR（进程工作目录，用于验证默认配置文件查找；默认 "."）。
+# 可选：CAPTURE_STDOUT（非空时不传 -o 与输入文件，直接比较可执行文件的
+#       标准输出，用于 --show-config 等只打印配置的用例）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
@@ -23,6 +26,9 @@ endif()
 if(NOT DEFINED ENV_VALUE)
     set(ENV_VALUE "")
 endif()
+if(NOT DEFINED WORKING_DIR)
+    set(WORKING_DIR ".")
+endif()
 if(NOT ENV_NAME STREQUAL "")
     set(ENV{${ENV_NAME}} "${ENV_VALUE}")
 endif()
@@ -30,31 +36,47 @@ if(DEFINED PREEXISTING AND NOT PREEXISTING STREQUAL "")
     file(WRITE "${OUT}" "stale\n")
 endif()
 
-if(USE_STDIN)
+if(DEFINED CAPTURE_STDOUT AND NOT CAPTURE_STDOUT STREQUAL "")
     execute_process(
-        COMMAND "${EXE}" ${ARGS} -o "${OUT}" - ${ARGS_POST}
-        INPUT_FILE "${CASE}"
+        COMMAND "${EXE}" ${ARGS} ${ARGS_POST}
+        WORKING_DIRECTORY "${WORKING_DIR}"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE stdout
         ERROR_VARIABLE stderr)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "tatum exited with ${rc}\n${stderr}")
+    endif()
+    set(actual "${stdout}")
+    file(READ "${EXPECTED}" expected)
 else()
-    execute_process(
-        COMMAND "${EXE}" ${ARGS} -o "${OUT}" "${CASE}" ${ARGS_POST}
-        RESULT_VARIABLE rc
-        OUTPUT_VARIABLE stdout
-        ERROR_VARIABLE stderr)
-endif()
+    if(USE_STDIN)
+        execute_process(
+            COMMAND "${EXE}" ${ARGS} -o "${OUT}" - ${ARGS_POST}
+            WORKING_DIRECTORY "${WORKING_DIR}"
+            INPUT_FILE "${CASE}"
+            RESULT_VARIABLE rc
+            OUTPUT_VARIABLE stdout
+            ERROR_VARIABLE stderr)
+    else()
+        execute_process(
+            COMMAND "${EXE}" ${ARGS} -o "${OUT}" "${CASE}" ${ARGS_POST}
+            WORKING_DIRECTORY "${WORKING_DIR}"
+            RESULT_VARIABLE rc
+            OUTPUT_VARIABLE stdout
+            ERROR_VARIABLE stderr)
+    endif()
 
-if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "tatum exited with ${rc}\n${stderr}")
-endif()
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "tatum exited with ${rc}\n${stderr}")
+    endif()
 
-if(EXISTS "${OUT}.tmp")
-    message(FATAL_ERROR "temporary output left behind: ${OUT}.tmp")
-endif()
+    if(EXISTS "${OUT}.tmp")
+        message(FATAL_ERROR "temporary output left behind: ${OUT}.tmp")
+    endif()
 
-file(READ "${OUT}" actual)
-file(READ "${EXPECTED}" expected)
+    file(READ "${OUT}" actual)
+    file(READ "${EXPECTED}" expected)
+endif()
 string(REPLACE "\r\n" "\n" actual "${actual}")
 string(REPLACE "\r\n" "\n" expected "${expected}")
 

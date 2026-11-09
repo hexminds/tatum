@@ -1,0 +1,315 @@
+#include "test.h"
+
+#include "config.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static char first_line_comment(const TatumConfig *cfg) {
+    for (int i = 0; i < cfg->n_comments; i++) {
+        if (!cfg->comments[i].is_block) {
+            return cfg->comments[i].start[0];
+        }
+    }
+    return 0;
+}
+
+/* 把 config_print 的输出读入缓冲区（未截断时以 '\0' 结尾） */
+static size_t print_to_buf(const TatumConfig *cfg, char *buf, size_t cap) {
+    FILE *fp = tmpfile();
+    CHECK(fp != NULL);
+    if (!fp) {
+        return 0;
+    }
+    config_print(fp, cfg);
+    rewind(fp);
+    size_t n = fread(buf, 1, cap - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    return n;
+}
+
+/* 逐字段比较两份配置（用于 config_print → config_parse_text 回读校验） */
+static bool same_config(const TatumConfig *a, const TatumConfig *b) {
+    if (a->n_comments != b->n_comments ||
+        a->directive_prefix != b->directive_prefix ||
+        a->line_markers != b->line_markers ||
+        a->comment_keep_priority != b->comment_keep_priority ||
+        a->whitespace_preserve != b->whitespace_preserve) {
+        return false;
+    }
+    for (int i = 0; i < a->n_comments; i++) {
+        const TatumComment *ca = &a->comments[i];
+        const TatumComment *cb = &b->comments[i];
+        if (ca->is_block != cb->is_block || ca->keep != cb->keep ||
+            strcmp(ca->start, cb->start) != 0 ||
+            strcmp(ca->end, cb->end) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void expect_ok(const char *text, TatumConfig *cfg) {
+    ConfigError err;
+    CHECK(config_parse_text(text, cfg, &err) == CONFIG_OK);
+}
+
+static void expect_error(const char *text, int want_line,
+                         const char *want_msg) {
+    TatumConfig cfg;
+    ConfigError err;
+    ConfigStatus st = config_parse_text(text, &cfg, &err);
+    CHECK(st == CONFIG_ERROR);
+    CHECK_I64(err.line, want_line);
+    if (want_msg) {
+        CHECK(strstr(err.message, want_msg) != NULL);
+    }
+}
+
+static void run_tests(void) {
+    TatumConfig cfg;
+    ConfigError err;
+
+    /* 内置默认：四种注释表示方式，冲突时不可保留注释优先 */
+    config_defaults(&cfg);
+    CHECK_I64(cfg.n_comments, 4);
+    CHECK(first_line_comment(&cfg) == ';');
+    CHECK(cfg.comments[0].is_block == 0 && cfg.comments[0].keep == 1);
+    CHECK(strcmp(cfg.comments[0].start, ";") == 0);
+    CHECK(cfg.comments[1].is_block == 0 && cfg.comments[1].keep == 0);
+    CHECK(strcmp(cfg.comments[1].start, ";;") == 0);
+    CHECK(cfg.comments[2].is_block == 1 && cfg.comments[2].keep == 1);
+    CHECK(strcmp(cfg.comments[2].start, "/*") == 0);
+    CHECK(strcmp(cfg.comments[2].end, "*/") == 0);
+    CHECK(cfg.comments[3].is_block == 1 && cfg.comments[3].keep == 0);
+    CHECK(strcmp(cfg.comments[3].start, "/**") == 0);
+    CHECK(strcmp(cfg.comments[3].end, "**/") == 0);
+    CHECK(cfg.directive_prefix == '%');
+    CHECK_I64(cfg.line_markers, 0);
+    CHECK_I64(cfg.comment_keep_priority, 0);
+    CHECK_I64(cfg.whitespace_preserve, 0);
+
+    /* 空对象：全部使用默认值 */
+    expect_ok("{}", &cfg);
+    CHECK_I64(cfg.n_comments, 4);
+    CHECK(first_line_comment(&cfg) == ';');
+    CHECK(cfg.directive_prefix == '%');
+    CHECK_I64(cfg.line_markers, 0);
+    CHECK_I64(cfg.comment_keep_priority, 0);
+    CHECK_I64(cfg.whitespace_preserve, 0);
+
+    /* 注释优先级 */
+    expect_ok("{\"comment-priority\": \"keep\"}", &cfg);
+    CHECK_I64(cfg.comment_keep_priority, 1);
+    expect_ok("{\"comment-priority\": \"discard\"}", &cfg);
+    CHECK_I64(cfg.comment_keep_priority, 0);
+    expect_error("{\"comment-priority\": \"bogus\"}", 1,
+                 "invalid value of 'comment-priority'");
+    expect_error("{\n  \"comment-priority\": \"keep\",\n"
+                 "  \"comment-priority\": \"discard\"\n}\n",
+                 3, "duplicate key 'comment-priority'");
+    expect_error("{\"comment-priority\": 1}", 1,
+                 "must be a string");
+
+    /* 空白模式：normalize（默认）/ preserve */
+    expect_ok("{\"whitespace\": \"preserve\"}", &cfg);
+    CHECK_I64(cfg.whitespace_preserve, 1);
+    expect_ok("{\"whitespace\": \"normalize\"}", &cfg);
+    CHECK_I64(cfg.whitespace_preserve, 0);
+    expect_error("{\"whitespace\": \"bogus\"}", 1,
+                 "invalid value of 'whitespace'");
+    expect_error("{\n  \"whitespace\": \"preserve\",\n"
+                 "  \"whitespace\": \"normalize\"\n}\n",
+                 3, "duplicate key 'whitespace'");
+    expect_error("{\"whitespace\": 1}", 1, "must be a string");
+
+    /* 完整配置：旧键 comment、指令前缀与尾逗号 */
+    expect_ok("// header\n"
+              "{\n"
+              "  /* block */\n"
+              "  \"comment\": \"#\",\n"
+              "  \"directive-prefix\": \"!\",\n"
+              "  \"line-markers\": true,\n"
+              "}\n",
+              &cfg);
+    CHECK(first_line_comment(&cfg) == '#');
+    CHECK(cfg.directive_prefix == '!');
+    CHECK_I64(cfg.line_markers, 1);
+
+    /* line-markers 关闭 */
+    expect_ok("{\"comment\": \";\", \"line-markers\": false}", &cfg);
+    CHECK_I64(cfg.line_markers, 0);
+
+    /* 转义：\/ 解码为 '/' */
+    expect_ok("{\"comment\": \"\\/\"}", &cfg);
+    CHECK(first_line_comment(&cfg) == '/');
+
+    /* 可选 UTF-8 BOM（八进制转义避免编译器对超范围十六进制转义告警） */
+    expect_ok("\357\273\277{\"directive-prefix\": \"!\"}", &cfg);
+    CHECK(cfg.directive_prefix == '!');
+
+    /* comments 数组：行/块 × 保留/丢弃 四种组合 */
+    expect_ok("{\"comments\": ["
+              "{\"line\": \";\"},"
+              "{\"start\": \"/*\", \"end\": \"*/\"},"
+              "{\"line\": \"//\", \"keep\": false},"
+              "{\"start\": \"<#\", \"end\": \"#>\", \"keep\": true}"
+              "]}",
+              &cfg);
+    CHECK_I64(cfg.n_comments, 4);
+    CHECK(cfg.comments[0].is_block == 0 && cfg.comments[0].keep == 1);
+    CHECK(strcmp(cfg.comments[1].start, "/*") == 0);
+    CHECK(strcmp(cfg.comments[1].end, "*/") == 0);
+    CHECK(cfg.comments[1].is_block == 1 && cfg.comments[1].keep == 0);
+    CHECK(strcmp(cfg.comments[2].start, "//") == 0);
+    CHECK(cfg.comments[2].is_block == 0 && cfg.comments[2].keep == 0);
+    CHECK(strcmp(cfg.comments[3].start, "<#") == 0);
+    CHECK(strcmp(cfg.comments[3].end, "#>") == 0);
+    CHECK(cfg.comments[3].is_block == 1 && cfg.comments[3].keep == 1);
+
+    /* 空 comments 数组：无任何注释规则 */
+    expect_ok("{\"comments\": []}", &cfg);
+    CHECK_I64(cfg.n_comments, 0);
+
+    /* 未知键 */
+    expect_error("{\n  \"bogus\": 1\n}\n", 2, "unknown key 'bogus'");
+
+    /* 重复键 */
+    expect_error("{\n  \"comment\": \";\",\n  \"comment\": \"#\"\n}\n", 3,
+                 "duplicate key 'comment'");
+    expect_error("{\n  \"comments\": [],\n  \"comments\": []\n}\n", 3,
+                 "duplicate key 'comments'");
+
+    /* 类型错误 */
+    expect_error("{\n  \"line-markers\": \"yes\"\n}\n", 2,
+                 "must be a boolean");
+    expect_error("{\n  \"line-markers\": 1\n}\n", 2,
+                 "must be a boolean");
+    expect_error("{\n  \"comment\": true\n}\n", 2, "must be a string");
+    expect_error("{\n  \"comments\": \"/*\"\n}\n", 2, "must be an array");
+
+    /* 字符值错误 */
+    expect_error("{\"comment\": \"ab\"}", 1, "single character");
+    expect_error("{\"comment\": \"a\"}", 1, "invalid comment character");
+    expect_error("{\"directive-prefix\": \"#\"}", 1,
+                 "invalid directive prefix character");
+
+    /* \u 转义明确拒绝 */
+    expect_error("{\"comment\": \"\\u003b\"}", 1, "\\u escape");
+
+    /* 注释符与前缀不得相同 */
+    expect_error("{\"comment\": \"%\"}", 1, "must differ");
+    expect_error("{\"directive-prefix\": \";\"}", 1, "invalid directive");
+    expect_error("{\"comment\": \"!\", \"directive-prefix\": \"!\"}", 1,
+                 "must differ");
+    expect_error("{\"directive-prefix\": \"/\","
+                 " \"comments\": [{\"start\": \"/*\", \"end\": \"*/\"}]}",
+                 1, "must differ");
+
+    /* comments 条目合法性 */
+    expect_error("{\"comment\": \";\", \"comments\": []}", 1,
+                 "mutually exclusive");
+    expect_error("{\"comments\": [{\"bogus\": \"x\"}]}", 1, "unknown key");
+    expect_error("{\"comments\": [{\"line\": \";\", \"start\": \"//\"}]}", 1,
+                 "either 'line' or 'start'");
+    expect_error("{\"comments\": [{\"line\": \";\", \"end\": \"*/\"}]}", 1,
+                 "must not have 'end'");
+    expect_error("{\"comments\": [{\"start\": \"/*\"}]}", 1,
+                 "requires 'end'");
+    expect_error("{\"comments\": [{\"start\": \"/***\", \"end\": \"*/\"}]}", 1,
+                 "1-3 comment characters");
+    expect_error("{\"comments\": [{\"line\": \";\"}, {\"line\": \";\"}]}", 1,
+                 "duplicate comment delimiter");
+    expect_error("{\"comments\": [{\"line\": \";\", \"keep\": 1}]}", 1,
+                 "must be a boolean");
+
+    /* 语法错误 */
+    expect_error("{", 1, "expected");
+    expect_error("{\"comment\" \"x\"}", 1, "expected ':'");
+    expect_error("{\"comment\": ", 1, "must be a string");
+    expect_error("{/* x", 1, "unterminated block comment");
+    expect_error("}x", 1, "expected '{'");
+    expect_error("{} x", 1, "unexpected trailing characters");
+    expect_error("{\"comment\": \";\",,\"x\": 1}", 1, "expected a string");
+
+    /* 字符校验函数 */
+    CHECK(config_comment_char_ok(';'));
+    CHECK(config_comment_char_ok('#'));
+    CHECK(!config_comment_char_ok('a'));
+    CHECK(!config_comment_char_ok('_'));
+    CHECK(!config_comment_char_ok('\\'));
+    CHECK(!config_comment_char_ok(' '));
+    CHECK(config_prefix_char_ok('%'));
+    CHECK(config_prefix_char_ok('!'));
+    CHECK(!config_prefix_char_ok(';'));
+    CHECK(!config_prefix_char_ok('#'));
+    CHECK(!config_prefix_char_ok('1'));
+
+    /* config_comments_valid：前缀冲突与重复起始符 */
+    config_defaults(&cfg);
+    CHECK(config_comments_valid(&cfg, &err));
+    cfg.comments[0].start[0] = '%';
+    CHECK(!config_comments_valid(&cfg, &err));
+    CHECK(strstr(err.message, "must differ") != NULL);
+    config_defaults(&cfg);
+    cfg.comments[1].start[0] = ';';
+    cfg.comments[1].start[1] = '\0';
+    CHECK(!config_comments_valid(&cfg, &err));
+    CHECK(strstr(err.message, "duplicate") != NULL);
+
+    /* config_print：默认配置 JSON 输出可被重新解析且字段一致 */
+    char json[1024];
+    TatumConfig def;
+    config_defaults(&def);
+    size_t jlen = print_to_buf(&def, json, sizeof json);
+    CHECK(jlen > 0);
+    CHECK(strstr(json, "\"comments\"") != NULL);
+    CHECK(strstr(json, "\"directive-prefix\": \"%\"") != NULL);
+    CHECK(strstr(json, "\"line-markers\": false") != NULL);
+    CHECK(strstr(json, "\"comment-priority\": \"discard\"") != NULL);
+    CHECK(strstr(json, "\"whitespace\": \"normalize\"") != NULL);
+    CHECK(config_parse_text(json, &cfg, &err) == CONFIG_OK);
+    CHECK(same_config(&def, &cfg));
+
+    /* config_print：自定义配置（前缀/行标记/优先级/空白/规则表）回读一致 */
+    expect_ok("{\"comments\": ["
+              "{\"line\": \";\"},"
+              "{\"line\": \"//\", \"keep\": false},"
+              "{\"start\": \"<#\", \"end\": \"#>\", \"keep\": true}"
+              "],"
+              "\"directive-prefix\": \"!\","
+              "\"line-markers\": true,"
+              "\"comment-priority\": \"keep\","
+              "\"whitespace\": \"preserve\"}",
+              &cfg);
+    print_to_buf(&cfg, json, sizeof json);
+    CHECK(config_parse_text(json, &def, &err) == CONFIG_OK);
+    CHECK(same_config(&cfg, &def));
+
+    /* config_print：空注释规则表输出 \"comments\": [] 并可回读 */
+    expect_ok("{\"comments\": []}", &cfg);
+    print_to_buf(&cfg, json, sizeof json);
+    CHECK(strstr(json, "\"comments\": []") != NULL);
+    CHECK(config_parse_text(json, &def, &err) == CONFIG_OK);
+    CHECK_I64(def.n_comments, 0);
+
+    /* 文件读取：不存在 → NOT_FOUND；存在则解析 */
+    const char *tmp = "test_config_tmp.jsonc";
+    CHECK(config_load_file("test_config_missing.jsonc", &cfg, &err) ==
+          CONFIG_NOT_FOUND);
+
+    FILE *fp = fopen(tmp, "wb");
+    CHECK(fp != NULL);
+    if (fp) {
+        fputs("{\"comment\": \"#\", \"line-markers\": true}\n", fp);
+        CHECK(fclose(fp) == 0);
+        config_defaults(&cfg);
+        CHECK(config_load_file(tmp, &cfg, &err) == CONFIG_OK);
+        CHECK(first_line_comment(&cfg) == '#');
+        CHECK_I64(cfg.line_markers, 1);
+        CHECK(remove(tmp) == 0);
+    }
+}
+
+TEST_MAIN()

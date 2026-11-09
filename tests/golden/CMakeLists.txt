@@ -9,6 +9,8 @@ set(GOLDEN_CASES
     concat
     escape
     comment
+    comment_block
+    comment_block_scope
     undef
     continuation
     include_rel
@@ -56,6 +58,136 @@ foreach(c ${GOLDEN_CASES})
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${c}.out
             -P ${GOLDEN_DIR}/run_case.cmake)
 endforeach()
+
+# 默认注释表：块注释保留、丢行注释
+add_test(NAME golden_comment_block_keep
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_block_keep.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_block_keep.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_block_keep.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 四种注释表示方式：';' 保留行、';;' 丢弃行、"/ *" 保留块、"/ **" 丢弃块
+add_test(NAME golden_comment_keep_line
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_keep_line.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_keep_line.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_keep_line.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+add_test(NAME golden_comment_drop_line
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_drop_line.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_drop_line.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_drop_line.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+add_test(NAME golden_comment_keep_block
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_keep_block.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_keep_block.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_keep_block.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+add_test(NAME golden_comment_drop_block
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_drop_block.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_drop_block.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_drop_block.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --comment-priority=keep：起始符冲突时优先可保留规则
+add_test(NAME golden_comment_priority_keep
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/comment_priority_keep.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/comment_priority_keep.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/comment_priority_keep.out
+        -DARGS=--comment-priority=keep
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --comment-priority 取值非法：按用法错误拒绝
+add_test(NAME golden_cli_comment_priority_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--comment-priority=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_comment_priority_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid comment priority")
+
+# --whitespace=preserve：原地替换，保留记号间原始空白
+add_test(NAME golden_whitespace_preserve
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/whitespace_preserve.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/whitespace_preserve.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/whitespace_preserve.out
+        -DARGS=--whitespace=preserve
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --whitespace 取值非法：按用法错误拒绝
+add_test(NAME golden_cli_whitespace_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--whitespace=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_whitespace_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid whitespace mode")
+
+# 配置文件 whitespace=preserve：与命令行 --whitespace=preserve 等价
+add_test(NAME golden_config_whitespace_preserve
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/whitespace_preserve.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/whitespace_preserve.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_whitespace_preserve.out
+        -DARGS=--config=${GOLDEN_DIR}/configdir/whitespace_preserve.jsonc
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --show-config default/actual：输出默认配置与合并后的实际配置（JSON）
+add_test(NAME golden_show_config_default
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DEXPECTED=${GOLDEN_DIR}/expected/show_config_default.json
+        -DCAPTURE_STDOUT=1
+        -DARGS=--show-config=default
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+add_test(NAME golden_show_config_actual_default
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DEXPECTED=${GOLDEN_DIR}/expected/show_config_default.json
+        -DCAPTURE_STDOUT=1
+        "-DARGS=--show-config=actual;--no-config"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+add_test(NAME golden_show_config_actual_merged
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DEXPECTED=${GOLDEN_DIR}/expected/show_config_actual.json
+        -DCAPTURE_STDOUT=1
+        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--comment-priority=keep"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --show-config 取值非法：按用法错误拒绝
+add_test(NAME golden_cli_show_config_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--show-config=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_show_config_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid show-config")
 
 # %include 经 -I 搜索路径
 add_test(NAME golden_include_path
@@ -465,3 +597,110 @@ add_test(NAME golden_depend_error
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_depend_error PROPERTIES
     PASS_REGULAR_EXPRESSION "not found")
+
+# 配置文件：--config 指定 JSONC 文件，注释符与指令前缀随配置改变
+add_test(NAME golden_config_file
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/config_comment.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/config_comment.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_file.out
+        -DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 默认配置文件：工作目录中的 tatum.jsonc 被自动读取
+add_test(NAME golden_config_default
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DWORKING_DIR=${GOLDEN_DIR}/configdir
+        -DCASE=${GOLDEN_DIR}/cases/config_comment.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/config_comment.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_default.out
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 命令行 --comment 覆盖配置文件的注释符
+add_test(NAME golden_config_cli_comment
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/config_comment.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/config_comment_cli.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_cli_comment.out
+        "-DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc;--comment=/"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --no-config 跳过工作目录中的默认配置文件（恢复内置 '%' / ';'）
+add_test(NAME golden_config_no_config
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DWORKING_DIR=${GOLDEN_DIR}/configdir
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/define_basic.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_no_config.out
+        -DARGS=--no-config
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --config 指定的文件不存在：用法错误
+add_test(NAME golden_config_missing
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--config=no_such_config.jsonc
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_config_missing PROPERTIES
+    PASS_REGULAR_EXPRESSION "cannot open configuration file")
+
+# --config 指定的文件内容非法：报告行号与原因
+add_test(NAME golden_config_bad
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--config=${GOLDEN_DIR}/configdir/bad.jsonc
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_config_bad PROPERTIES
+    PASS_REGULAR_EXPRESSION "unknown key")
+
+# 默认配置文件存在但内容非法：同样报错，不静默退回内置配置
+add_test(NAME golden_config_bad_default
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DWORKING_DIR=${GOLDEN_DIR}/configdir_bad
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_config_bad_default PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid directive prefix character")
+
+# --config 与 --no-config 互斥
+add_test(NAME golden_config_conflict
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        "-DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc;--no-config"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_config_conflict PROPERTIES
+    PASS_REGULAR_EXPRESSION "mutually exclusive")
+
+# --comment 参数非法：按用法错误拒绝
+add_test(NAME golden_cli_comment_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--comment=ab
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_comment_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid comment character")
+
+# 最终注释符与指令前缀相同：拒绝
+add_test(NAME golden_config_same_char
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        "-DARGS=--config=${GOLDEN_DIR}/configdir/tatum.jsonc;--comment=!"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_config_same_char PROPERTIES
+    PASS_REGULAR_EXPRESSION "must differ")

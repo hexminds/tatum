@@ -441,6 +441,7 @@ static void build_work_copy(const TokVec *tv, size_t begin, size_t end,
             num.kind = TK_NUMBER;
             num.text = str_dup(t->text);
             num.sp_before = 0;
+            num.sp_count = 0;
             tv_push(out, num);
         } else {
             tv_push(out, tok_clone(t));

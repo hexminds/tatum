@@ -32,7 +32,11 @@
   回溯钩子（`diag_set_trace`，由 `preproc` 在 PP 存活期间注册）。
   内存分配失败统一经当前上下文
   报告 `out of memory` 后以退出码 2 终止。
-- `lexer`：把逻辑行切成记号流（`TokVec`），参数化指令前缀。
+- `lexer`：逐字符扫描一段文本并产出记号流（`TokVec`），参数化指令
+  前缀与注释规则表。行注释到行尾结束，块注释由可配置的起止符界定
+  且可以跨行；注释按保留性附上 `Tok.keep` 标记。起始符冲突时先按
+  `LexRules.keep_priority` 选择保留性，再在选定保留性内按最长起始符
+  匹配（默认不可保留优先）。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
 - `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
@@ -40,12 +44,25 @@
   `opt_parser_init` 初始化后反复调用 `opt_next`，逐个产出
   `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖
   系统 getopt，保持跨平台与零第三方依赖。
+- `config`：JSONC 配置文件解析（扁平对象，支持 `//`、块注释、尾逗号
+  与 BOM；拒绝 `\u` 转义）。提供 `config_defaults`、
+  `config_load_file`、`config_parse_text`、注释规则表解析
+  （`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、
+  `whitespace` 空白模式键、`config_comments_valid`（起始符重复、
+  起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON
+  输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元
+  测试复用。
 - `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务
-  分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀），
-  不实现解析细节；`-h/--help` 与 `-V/--version` 一经识别即输出并
-  结束解析，空输出文件名按用法错误处理。
+  分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与
+  `--comment`（改写首条行注释规则）、`--comment-priority`（冲突
+  保留性优先级）与 `--whitespace`（normalize/preserve 空白模式）；按
+  命令行 > 配置文件 > 内置的优先级合并配置），
+  不实现解析细节；`--show-config default|actual` 用 `config_print`
+  输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；
+  `-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出
+  文件名按用法错误处理。
 
-依赖方向严格单向：cli → opts、preproc；
+依赖方向严格单向：cli → opts、config、preproc；
 preproc → {lexer, macro, expr, diag, strutil}。
 
 ## 2. 记号模型（lexer）
@@ -59,14 +76,24 @@ preproc → {lexer, macro, expr, diag, strutil}。
 | `TK_CONCAT` | `%+` |
 | `TK_LITPCT` | `%%`（转义）或孤立 `%`（如取模），text 保留原文 |
 | `TK_PUNCT` | 标点/运算符（两字符运算符已合并） |
-| `TK_COMMENT` | `;` 到行尾 |
+| `TK_COMMENT` | 行注释（起始符到行尾，`text` 保留原文） |
+| `TK_BCOMMENT` | 块注释（含起止符原文，可跨行；`Tok.keep` 表示保留性） |
 | `TK_PARAM` | 宏体参数引用（预处理器生成，index 0=%0） |
 
-每个记号带 `line/col/sp_before`（前置空白标记），供渲染与诊断。
+每个记号带 `line/col/sp_before/sp_count`（前置空白标记与原始空白
+字符数）与 `keep`（注释的保留性），供渲染与诊断；`sp_count` 只在
+`preserve` 渲染模式下使用。`TokVec` 的注释处理辅助函数把注释视为
+语义空白：`tv_strip_comments` 移除全部注释（移除后若与后继记号粘连则
+补一个前置空白），`tv_first_significant` 定位首个非注释记号，
+`tv_has_discarded_comment` 判断是否存在不可保留注释。
 
-`lex_line` 在词法错误（如未闭合字符串）时产生诊断并返回 false；
-`lex_line_quiet` 供条件假分支使用，不产生诊断，未闭合字符串按到
-行尾处理。
+词法核心是增量接口：`lex_text` 一次扫描整段文本；`lexer_feed`
+以 `LexState{in_block, rule}` 跨段续接，块注释未闭合时返回 false
+并保留部分 `TK_BCOMMENT`，下一次调用先把 `\n` 追加到该记号文本再
+继续寻找结束符。注释起始符按最长匹配消解；字符串内不开启注释；
+未闭合块注释在非 quiet 模式报告 `unterminated block comment`，
+`quiet` 供条件假分支使用（不产生诊断）。`lex_line`/`lex_line_quiet`
+保留为单行规则的兼容包装。
 
 ### 2.1 关键歧义消解
 
@@ -135,12 +162,21 @@ pp_expand(tv, depth):
 - `exec_line` 维护 `line_changed`：任何展开/拼接/`%dnl` 截断/
   `%%` 转义都会置位。
 - **未修改行快速路径**：`fputs(原文)`，保证字节级恒等（含行首
-  空白、注释、行内未知 `%name`）。
-- 修改行 `pp_render`：行首空白按首记号列号保留；其余记号间空白
-  归一化为单空格；`TK_MREF` 渲染为 `%`+name；`TK_LITPCT("%%")`
-  渲染为单个 `%`；注释原文输出。
-- 多行宏的宏体行**始终**按记号渲染（空白归一化），不存在字节级
-  恒等快速路径。
+  空白、注释、行内未知 `%name`）。含不可保留注释的行不走快速路径。
+- 修改行 `pp_render`（`normalize`）：行首空白按首记号列号保留；其余
+  记号间空白归一化为单空格；`pp_render_preserve`（`preserve`）改为按
+  `Tok.sp_count` 输出原始空白数量。`TK_MREF` 渲染为 `%`+name；
+  `TK_LITPCT("%%")` 渲染为单个 `%`。
+- 空宏展开：`expand_macro_at` 删除调用记号后，把其前导空白数量并入
+  下一个记号，使 `preserve` 下 `db EMPTY 7` 输出 `db  7`（两个空格）。
+  宏替换不改变后继记号的原始 `sp_count`（`db WIDTH + 1` → `db 32 + 1`）。
+- 注释渲染：`TK_COMMENT` 保留时输出原文，不可保留时不输出；
+  `TK_BCOMMENT` 保留时输出原文，不可保留时输出其内部 `\n` 的
+  个数（`normalize` 下无内部换行时再输出一个空格，`preserve` 下不
+  额外插入），保证输出行数与输入一致且相邻记号不粘连。指令行与宏
+  调用行在语义处理前剥离注释。
+- 多行宏的宏体行**始终**按记号渲染，不存在字节级恒等快速路径；
+  其空白按当前 `whitespace` 模式处理。
 - `--line-markers`：`PP` 记录上次输出位置（文件副本 + 行号）；每次
   输出行前调用 `mark_output_line`，位置变化时先写
   `%line <行号> "<文件>"`。宏体行沿用调用行位置；指令行不触发标记。
@@ -170,8 +206,9 @@ pp_expand(tv, depth):
   `pp_active()` 以栈顶 `active` 判断当前行是否参与处理。
 - 活动行：正常词法 → `pp_cond_directive` 优先匹配条件指令 → 其余
   指令与展开流程。
-- 非活动行：`lex_line_quiet` 后只识别条件指令以跟踪嵌套，其余内容
-  丢弃，因此假分支内的语法错误、未知指令与 `%error` 均不影响编译。
+- 非活动行：quiet 词法（`pp_lex(...quiet=true)`）后只识别条件指令
+  以跟踪嵌套，其余内容丢弃，因此假分支内的语法错误、未知指令与
+  `%error` 均不影响编译。
   多行宏体内的条件指令行例外：会先经 `body_substitute` 代入 `%N`/`%%`
   再求值，保证 `%elif` 的条件使用本次调用的实参。
 - `%fatal` 置位 `PP.fatal`：`exec_source` 各层循环在看到该标志后
@@ -202,8 +239,11 @@ pp_expand(tv, depth):
   `min_params`/`max_params` 与 `defaults[]`（默认值以记号序列保存，
   执行时才展开）；`%imacro` 以 `icase=true` 存小写键，原始拼写另存
   `decl_name` 供 `%??` 使用；`%rmacro`/`%irmacro` 置 `recursive`。
-- 执行以"行源（`Src`）"为抽象：文件源经 `read_logical_line` 读取；
-  内存源遍历宏体/%rep 行数组。`exec_source` 循环取行并交给
+- 执行以"行源（`Src`）"为抽象：文件源经 `read_logical_line` 读取，
+  内存源遍历宏体/%rep 行数组。文件源读取一行后先用 `lexer_feed`
+  探测块注释是否闭合：未闭合则继续读取下一行、以 `\n` 连接，直到
+  闭合为止，因此跨行块注释被组装为单条记录交给 `exec_line`；记录内
+  的 `\n` 使行号按实际增长。`exec_source` 循环取行并交给
   `exec_line`；宏调用与 `%rep` 通过递归 `exec_source` 深度优先执行，
   深度与单行宏共享 `PP_MAX_DEPTH`。
 - 多行宏调用压入 `MacroFrame`：实参列表、宏体副本（防止执行期间
@@ -253,7 +293,7 @@ pp_expand(tv, depth):
   空白归一化）。
 - `%defstr NAME tokens...`：把 [2, arg_end) 切片，按 `%define` 规则
   截断 `%dnl`，`pp_expand` 后字符串化，定义 `MK_LAZY` 单字符串宏。
-- `%deftok NAME string`：展开并解码字符串，用 `lex_line` 重新切分
+- `%deftok NAME string`：展开并解码字符串，用 `pp_lex` 重新切分
   为记号作为宏体（丢弃注释与 `%dnl` 之后内容），按 `MK_LAZY` 存储。
 - `%strcat`：`split_args` 切分实参，逐个展开并要求单字符串常量，
   解码后拼接，定义为字符串宏。
@@ -365,8 +405,8 @@ pp_expand(tv, depth):
 
 `TatumOptions` 字段：`include_dirs`/`n_include_dirs`、`defines`/
 `n_defines`、`emit_line_markers`、`emit_dependencies`、`prefix`
-（0 表示默认 `%`）、`diag_sink`、`diag_user`。调用方必须初始化所有
-字段（可用 `{0}`）。
+（0 表示默认 `%`）、`comment`（0 表示默认 `;`）、`diag_sink`、
+`diag_user`。调用方必须初始化所有字段（可用 `{0}`）。
 
 诊断规则：
 

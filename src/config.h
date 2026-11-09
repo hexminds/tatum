@@ -1,0 +1,62 @@
+#ifndef TATUM_CONFIG_H
+#define TATUM_CONFIG_H
+
+#include "tatum/tatum.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+
+/* 未指定 --config/--no-config 时在当前目录尝试读取的默认配置文件 */
+#define CONFIG_DEFAULT_FILE "tatum.jsonc"
+
+/* 配置文件内容（扁平 JSONC 对象）。字段均为内置默认值。 */
+typedef struct {
+    TatumComment comments[TATUM_MAX_COMMENTS]; /* 注释规则表 */
+    int  n_comments;                           /* 规则条数 */
+    char directive_prefix;                     /* 指令前缀，默认 '%' */
+    int  line_markers;                         /* 非 0：输出行前写出 %line 标记 */
+    int  comment_keep_priority;                /* 非 0：注释冲突时优先可保留规则 */
+    int  whitespace_preserve;                  /* 非 0：保留原始空白（原地替换） */
+} TatumConfig;
+
+typedef enum {
+    CONFIG_OK = 0,
+    CONFIG_NOT_FOUND, /* 文件不存在（仅 load_file 返回） */
+    CONFIG_ERROR      /* 文件无法读取或内容非法 */
+} ConfigStatus;
+
+/* 配置错误：line 为 1 起始的行号；与具体行无关时为 0。 */
+typedef struct {
+    int  line;
+    char message[256];
+} ConfigError;
+
+/* 恢复内置默认配置 */
+void config_defaults(TatumConfig *cfg);
+
+/* 读取并解析配置文件。
+ * 返回 CONFIG_NOT_FOUND 表示文件不存在（cfg 保持调用前的值）；
+ * 返回 CONFIG_ERROR 时 err 中为具体原因。 */
+ConfigStatus config_load_file(const char *path, TatumConfig *cfg,
+                              ConfigError *err);
+
+/* 解析 JSONC 文本（供单元测试）。text 须以 '\0' 结尾。
+ * 支持 // 行注释、块注释、尾逗号与 UTF-8 BOM；不允许 \u 转义。 */
+ConfigStatus config_parse_text(const char *text, TatumConfig *cfg,
+                               ConfigError *err);
+
+/* 校验注释表：起始符不得重复，起始符首字符不得等于指令前缀。
+ * 供命令行覆盖配置后复检。 */
+bool config_comments_valid(const TatumConfig *cfg, ConfigError *err);
+
+/* 字符校验：可为单个可打印 ASCII 字符。
+ * 注释符额外允许 '#'；指令前缀沿用既有命令行规则。 */
+bool config_comment_char_ok(char c);
+bool config_prefix_char_ok(char c);
+
+/* 以 JSON 形式输出配置到 fp（格式可被 config_parse_text 重新读取）。
+ * 用于 --show-config default/actual。 */
+void config_print(FILE *fp, const TatumConfig *cfg);
+
+#endif /* TATUM_CONFIG_H */
