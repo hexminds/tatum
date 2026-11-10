@@ -551,6 +551,23 @@ static void test_data_reloc_errors(void) {
     lang_obj_free(&obj);
 }
 
+static void test_dollar_reloc_second_section(void) {
+    /* `$` 的加数必须是节内偏移（设计 §4：file_off=0），
+     * 不含前序节的输出偏移 */
+    LangObj obj;
+    elf64_ok("section .text\nnop\n"
+             "section .data\ndb 0xAA\ndq $\n",
+             &obj);
+    CHECK_I64(obj.n_secs, 2);
+    CHECK_I64(obj.secs[1].n_relocs, 1);
+    const LangObjReloc *r = &obj.secs[1].relocs[0];
+    CHECK_I64(r->offset, 1);
+    CHECK_I64(r->addend, 1); /* 节内偏移，而非 .text(1B) + 1 = 2 */
+    CHECK(obj.syms[r->sym].section_sym);
+    CHECK_I64(obj.syms[r->sym].section, 1);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -565,4 +582,5 @@ static void run_tests(void) {
     test_dollar_reloc();
     test_same_section_diff();
     test_data_reloc_errors();
+    test_dollar_reloc_second_section();
 }

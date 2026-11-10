@@ -4626,11 +4626,12 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
     return true;
 }
 
-/* 分配段输出偏移（按首次出现顺序拼接）。 */
+/* 分配段输出偏移：bin 按首次出现顺序拼接；elf64 节偏移从 0 开始
+ * （地址由链接器决定，符号值 = 节内偏移）。 */
 static void assign_file_off(Asm *a) {
     uint64_t off = 0;
     for (size_t k = 0; k < a->n_secs; k++) {
-        a->secs[k].file_off = off;
+        a->secs[k].file_off = (a->format == LANG_FMT_ELF64) ? 0 : off;
         off += a->secs[k].size;
     }
 }
