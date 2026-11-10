@@ -148,6 +148,23 @@ static int sec_find(const Asm *a, const char *name) {
     return -1;
 }
 
+/* 公认默认属性（D5）：.text→exec+alloc、.data→write+alloc、
+ * .bss→nobits+write+alloc；其余 alloc/progbits/noexec/nowrite/align=1。 */
+static void sec_default_attrs(const char *name, LangSecType *type,
+                              uint32_t *flags, uint64_t *align) {
+    *type = LANG_SEC_PROGBITS;
+    *flags = ELF64_SHF_ALLOC;
+    *align = 1;
+    if (strcmp(name, ".text") == 0) {
+        *flags |= ELF64_SHF_EXECINSTR;
+    } else if (strcmp(name, ".data") == 0) {
+        *flags |= ELF64_SHF_WRITE;
+    } else if (strcmp(name, ".bss") == 0) {
+        *type = LANG_SEC_NOBITS;
+        *flags |= ELF64_SHF_WRITE;
+    }
+}
+
 static int sec_ensure(Asm *a, const char *name) {
     int idx = sec_find(a, name);
     if (idx >= 0) {
@@ -165,9 +182,13 @@ static int sec_ensure(Asm *a, const char *name) {
     s->size = 0;
     s->file_off = 0;
     sbuf_init(&s->bytes);
-    s->type = LANG_SEC_PROGBITS;
-    s->flags = ELF64_SHF_ALLOC;
-    s->attr_align = 1;
+    LangSecType stype;
+    uint32_t    sflags;
+    uint64_t    salign;
+    sec_default_attrs(name, &stype, &sflags, &salign);
+    s->type = stype;
+    s->flags = sflags;
+    s->attr_align = salign;
     s->max_align = 1;
     s->attrs_declared = false;
     s->relocs = NULL;
@@ -3394,6 +3415,17 @@ static void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
     }
 }
 
+/* nobits 节不允许产生文件字节（D10；resb/align 填充除外，已特殊处理）。 */
+static bool check_nobits_write(Asm *a, int line, int col) {
+    if (a->pass == 2 && a->secs[a->cur].type == LANG_SEC_NOBITS) {
+        diag_error_at(a->file, line, col,
+                      "cannot emit data in nobits section '%s'",
+                      a->secs[a->cur].name);
+        return false;
+    }
+    return true;
+}
+
 /* 数据伪指令：db 额外接受双引号字符串（逐字节输出，不追加 NUL），
  * 单引号按字符常量参与表达式求值。字符串只允许用于 db。 */
 static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
@@ -3411,6 +3443,10 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     int  sec = sec_current(a);
+    if (!check_nobits_write(a, s->line, s->col)) {
+        free(slices);
+        return false;
+    }
     bool ok = true;
     for (size_t k = 0; ok && k < count; k++) {
         const LangTok *first = &s->v[slices[k].start];
@@ -3505,7 +3541,7 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     int      sec = sec_current(a);
     if (a->pass == 1) {
         a->secs[sec].size += total;
-    } else if (total > 0) {
+    } else if (total > 0 && a->secs[sec].type != LANG_SEC_NOBITS) {
         sbuf_fill(&a->secs[sec].bytes, 0, total);
     }
     return true;
@@ -3572,13 +3608,16 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
     }
 
     int      sec = sec_current(a);
+    if ((uint64_t)n > a->secs[sec].max_align) {
+        a->secs[sec].max_align = (uint64_t)n;
+    }
     uint64_t off =
         (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
     uint64_t align = (uint64_t)n;
     uint64_t pad = (align - off % align) % align;
     if (a->pass == 1) {
         a->secs[sec].size += pad;
-    } else if (pad > 0) {
+    } else if (pad > 0 && a->secs[sec].type != LANG_SEC_NOBITS) {
         sbuf_fill(&a->secs[sec].bytes, (unsigned char)fill, pad);
     }
     ok = true;
@@ -3695,6 +3734,10 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
         return false;
     }
     int sec = sec_current(a);
+    if (!check_nobits_write(a, s->line, s->col)) {
+        free(slices);
+        return false;
+    }
     if (a->pass == 1) {
         a->secs[sec].size += (uint64_t)(count * (size_t)width);
     } else {
@@ -3755,6 +3798,78 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
+/* 解析单个属性切片：exec/write/alloc/progbits/nobits 或 align=N。 */
+static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
+                           LangSecType *type, uint32_t *flags, uint64_t *align,
+                           bool *seen_type, bool *seen_align, bool *seen_exec,
+                           bool *seen_write, bool *seen_alloc, int line,
+                           int col) {
+    if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
+        const char *t = v[0].text;
+        if (strcasecmp(t, "exec") == 0) {
+            if (*seen_exec) {
+                goto dup;
+            }
+            *seen_exec = true;
+            *flags |= ELF64_SHF_EXECINSTR;
+            return true;
+        }
+        if (strcasecmp(t, "write") == 0) {
+            if (*seen_write) {
+                goto dup;
+            }
+            *seen_write = true;
+            *flags |= ELF64_SHF_WRITE;
+            return true;
+        }
+        if (strcasecmp(t, "alloc") == 0) {
+            if (*seen_alloc) {
+                goto dup;
+            }
+            *seen_alloc = true;
+            *flags |= ELF64_SHF_ALLOC;
+            return true;
+        }
+        if (strcasecmp(t, "progbits") == 0 || strcasecmp(t, "nobits") == 0) {
+            if (*seen_type) {
+                diag_error_at(a->file, line, col,
+                              "section type attributes 'progbits' and "
+                              "'nobits' are mutually exclusive");
+                return false;
+            }
+            *seen_type = true;
+            *type = strcasecmp(t, "progbits") == 0 ? LANG_SEC_PROGBITS
+                                                   : LANG_SEC_NOBITS;
+            return true;
+        }
+        diag_error_at(a->file, line, col, "unknown section attribute '%s'",
+                      v[0].text);
+        return false;
+    }
+    if (n == 3 && v[0].kind == LANG_TOK_IDENT &&
+        strcasecmp(v[0].text, "align") == 0 && is_punct(&v[1], "=") &&
+        v[2].kind == LANG_TOK_NUMBER) {
+        if (*seen_align) {
+            goto dup;
+        }
+        int64_t av;
+        if (!lang_parse_int(v[2].text, &av) || av <= 0 || (av & (av - 1)) != 0) {
+            diag_error_at(a->file, line, col,
+                          "section align must be a positive power of two");
+            return false;
+        }
+        *seen_align = true;
+        *align = (uint64_t)av;
+        return true;
+    }
+    diag_error_at(a->file, line, col, "unknown section attribute");
+    return false;
+dup:
+    diag_error_at(a->file, line, col, "duplicate section attribute '%s'",
+                  v[0].text);
+    return false;
+}
+
 static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *v = s->v;
     size_t         n = s->n;
@@ -3773,12 +3888,77 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         diag_error_at(a->file, s->line, s->col, "section requires a name");
         return false;
     }
-    if (body != n) {
+
+    LangSecType atype;
+    uint32_t    aflags;
+    uint64_t    aalign;
+    sec_default_attrs(name, &atype, &aflags, &aalign);
+    bool has_attrs = body < n && is_punct(&v[body], "(");
+    if (has_attrs) {
+        if (a->format != LANG_FMT_ELF64) {
+            diag_error_at(a->file, s->line, s->col,
+                          "section attributes require elf64 output");
+            return false;
+        }
+        size_t close = body + 1;
+        int    depth = 1;
+        for (; close < n; close++) {
+            if (is_punct(&v[close], "(")) {
+                depth++;
+            } else if (is_punct(&v[close], ")")) {
+                if (--depth == 0) {
+                    break;
+                }
+            }
+        }
+        if (close == n) {
+            diag_error_at(a->file, s->line, s->col,
+                          "unterminated section attribute list");
+            return false;
+        }
+        Slice *slices = NULL;
+        size_t count = 0;
+        if (!split_operands(a, v, close, body + 1, s->line, s->col, &slices,
+                            &count)) {
+            return false;
+        }
+        bool seen_type = false, seen_align = false;
+        bool seen_exec = false, seen_write = false, seen_alloc = false;
+        bool ok = true;
+        for (size_t k = 0; ok && k < count; k++) {
+            ok = parse_sec_attr(a, v + slices[k].start, slices[k].len, &atype,
+                                &aflags, &aalign, &seen_type, &seen_align,
+                                &seen_exec, &seen_write, &seen_alloc, s->line,
+                                s->col);
+        }
+        free(slices);
+        if (!ok) {
+            return false;
+        }
+        if (close + 1 != n) {
+            diag_error_at(a->file, v[close + 1].line, v[close + 1].col,
+                          "unexpected token after section attributes");
+            return false;
+        }
+    } else if (body != n) {
         diag_error_at(a->file, v[body].line, v[body].col,
                       "unexpected token after section name");
         return false;
     }
-    a->cur = sec_ensure(a, name);
+
+    int idx = sec_find(a, name);
+    if (idx < 0) {
+        idx = sec_ensure(a, name);
+        a->secs[idx].type = atype;
+        a->secs[idx].flags = aflags;
+        a->secs[idx].attr_align = aalign;
+        a->secs[idx].attrs_declared = has_attrs;
+    } else if (has_attrs && a->pass == 1) {
+        diag_error_at(a->file, s->line, s->col,
+                      "section '%s' attributes already declared", name);
+        return false;
+    }
+    a->cur = idx;
     return true;
 }
 
@@ -4059,6 +4239,9 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
     }
 
     int sec = sec_current(a);
+    if (!check_nobits_write(a, s->line, s->col)) {
+        return false;
+    }
     SBuf tmp;
     sbuf_init(&tmp);
     bool ok2 = encode_insn(a, s, body, &tmp);

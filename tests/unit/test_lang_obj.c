@@ -207,9 +207,99 @@ static void test_global_extern_errors(void) {
     lang_obj_free(&obj4);
 }
 
+/* ---------- 节属性与 nobits ---------- */
+
+static void test_section_attrs(void) {
+    /* 默认属性（D5） */
+    LangObj obj;
+    elf64_ok("section .text\nnop\n"
+             "section .data\ndb 1\n"
+             "section .bss\nresb 8\n"
+             "section .rodata\ndb 2\n",
+             &obj);
+    CHECK_I64(obj.n_secs, 4);
+    CHECK(obj.secs[0].type == LANG_SEC_PROGBITS);
+    CHECK_I64(obj.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+    CHECK_I64(obj.secs[1].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+    CHECK(obj.secs[2].type == LANG_SEC_NOBITS);
+    CHECK_I64(obj.secs[2].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+    CHECK_I64(obj.secs[2].size, 8);
+    CHECK_I64(obj.secs[2].bytes.len, 0); /* nobits：resb 不写字节 */
+    CHECK_I64(obj.secs[3].flags, ELF64_SHF_ALLOC);
+
+    /* 显式属性独立覆盖默认 */
+    LangObj obj2;
+    elf64_ok("section .text(exec, write, align=16)\n"
+             "section .bss(progbits)\nresb 4\n"
+             "section .data(nobits, exec)\n",
+             &obj2);
+    CHECK_I64(obj2.secs[0].flags,
+              ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR | ELF64_SHF_WRITE);
+    CHECK_I64(obj2.secs[0].align, 16);
+    CHECK(obj2.secs[1].type == LANG_SEC_PROGBITS);
+    CHECK_I64(obj2.secs[1].bytes.len, 4); /* progbits：resb 写零 */
+    CHECK_I64(obj2.secs[1].bytes.data[0], 0);
+    CHECK(obj2.secs[2].type == LANG_SEC_NOBITS);
+    CHECK_I64(obj2.secs[2].flags,
+              ELF64_SHF_ALLOC | ELF64_SHF_WRITE | ELF64_SHF_EXECINSTR);
+
+    /* 节内 align 计入 sh_addralign */
+    LangObj obj3;
+    elf64_ok("section .text\nalign 64\nnop\n", &obj3);
+    CHECK_I64(obj3.secs[0].align, 64);
+
+    /* 隐式默认节即 .text */
+    LangObj obj4;
+    elf64_ok("nop\n", &obj4);
+    CHECK_I64(obj4.n_secs, 1);
+    CHECK_STR(obj4.secs[0].name, ".text");
+    CHECK_I64(obj4.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+
+    /* 属性只在首次出现时声明；重开不带属性 = 纯切换 */
+    LangObj obj5;
+    elf64_ok("section .text\ndb 1\nsection .data\ndb 2\nsection .text\ndb 3\n",
+             &obj5);
+    CHECK_I64(obj5.n_secs, 2);
+    CHECK_I64(obj5.secs[0].bytes.len, 2);
+    lang_obj_free(&obj);
+    lang_obj_free(&obj2);
+    lang_obj_free(&obj3);
+    lang_obj_free(&obj4);
+    lang_obj_free(&obj5);
+}
+
+static void test_section_attr_errors(void) {
+    /* bin 模式报错 */
+    LangObj obj;
+    bool ok = asm_obj("section .text(exec)\nnop\n", &obj);
+    CHECK(!ok);
+    lang_obj_free(&obj);
+
+    /* 重开已有节再写属性 */
+    elf64_fail("section .text\nsection .text(exec)\n");
+    /* 未知属性 */
+    elf64_fail("section .text(frobnicate)\n");
+    /* 重复属性 */
+    elf64_fail("section .text(exec, exec)\n");
+    /* progbits/nobits 互斥 */
+    elf64_fail("section .text(progbits, nobits)\n");
+    /* align 非 2 的幂 */
+    elf64_fail("section .text(align=3)\n");
+    elf64_fail("section .text(align=0)\n");
+    /* 属性表未闭合 */
+    elf64_fail("section .text(exec\n");
+    /* 属性后有多余记号 */
+    elf64_fail("section .text(exec) nop\n");
+    /* D10：nobits 节内数据报错 */
+    elf64_fail("section .bss\ndb 1\n");
+    elf64_fail("section .bss\nnop\n");
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
     test_global_extern_basic();
     test_global_extern_errors();
+    test_section_attrs();
+    test_section_attr_errors();
 }
