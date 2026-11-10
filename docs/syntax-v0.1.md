@@ -742,7 +742,16 @@ dq 0x1234
   变量计数移位 `vpsllvq`/`vpsrlvq`/`vpsravq`（EVEX.NDS.W）、旋转
   `vprold`/`vprord`/`vprolq`/`vprorq`（imm8 与变量计数两种形式，
   qword 为 W1；以上均要求 avx512f，变量计数形式含
-  `{1to8}`/`{1to16}` 广播形式）、掩码目标比较/测试
+  `{1to8}`/`{1to16}` 广播形式）、三目逻辑 `vpternlogd`/`vpternlogq`
+  （EVEX.NDS，三操作数加末位 imm8 真值表，qword 为 W1）、洗牌
+  `vshufi32x4`/`vshufi64x2`（EVEX.NDS，仅 ymm/zmm，三操作数加
+  末位 imm8，qword 为 W1）、排列 `vpermd`/`vpermq`/`vpermps`/
+  `vpermpd` 的 EVEX 形式（变量计数 NDS 形式仅 ymm/zmm；`vpermq`/
+  `vpermpd` 另有 imm8 形式；qword 为 W1）、双源排列 `vpermi2d`/
+  `vpermi2q`/`vpermi2ps`/`vpermi2pd` 与 `vpermt2d`/`vpermt2q`/
+  `vpermt2ps`/`vpermt2pd`（EVEX.NDS，xmm/ymm/zmm 等宽；qword 为
+  W1；以上均要求 avx512f，含 `{1to4}`/`{1to8}`/`{1to16}` 广播
+  形式）、掩码目标比较/测试
   `vpcmpeqd`/`vpcmpeqq`/`vpcmpgtd`/`vpcmpgtq`/`vptestmd`/`vptestmq`
   （目的为 k0..k7，编码进 ModRM.reg；`{kN}` 写掩码编码进 aaa，
   k 目的不允许 `{z}`）、转换 `vcvtdq2ps`（等宽）/`vcvtps2pd`
@@ -892,8 +901,9 @@ dq 0x1234
   指令、字符串指令与串前缀、原子指令、系统信息指令、位计数/CRC/
   字节序、随机数、端口 I/O、系统寄存器与描述符指令及常用 x87
   指令；MMX 暂不支持。AVX/AVX2 仅覆盖上述子集。AVX-512 已支持
-  EVEX 首批指令（算术与位逻辑、掩码传送、移位、掩码目标比较/测试、
-  转换、标量舍入），装饰符 `{k}{z}`/`{1toN}`/`{rn-sae}` 等；
+  EVEX 首批指令（算术与位逻辑、掩码传送、移位与旋转、掩码目标
+  比较/测试、转换、标量舍入、三目逻辑/洗牌/排列），装饰符
+  `{k}{z}`/`{1toN}`/`{rn-sae}` 等；
   剩余缺口为：更多 AVX-512 指令族（BW/DQ/CD/VL）、掩码寄存器指令、
   gather/scatter、融合乘加（FMA）。`cpu` 只能
   检查已实现指令的扩展要求，未实现的扩展指令仍报

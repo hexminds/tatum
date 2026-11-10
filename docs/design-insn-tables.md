@@ -114,6 +114,30 @@ tatum 占优：
 
 ## 5. 实施记录
 
+### 2026-11-10：B1.3 AVX-512 三目逻辑与洗牌（P8）
+
+- **数据**：新增 52 行（`vpternlogd`/`vpternlogq` 的 EVEX.NDS+imm8
+  形式，W0/W1；`vshufi32x4`/`vshufi64x2` 仅 ymm/zmm，NDS+imm8；
+  `vpermd`/`vpermq`/`vpermps`/`vpermpd` 的 EVEX 变量计数 NDS 形式
+  （仅 ymm/zmm）与 `vpermq`/`vpermpd` 的 imm8 形式；
+  `vpermi2d/q/ps/pd`、`vpermt2d/q/ps/pd` 的 EVEX.NDS 形式；全部含
+  `m32bcst`/`m64bcst` 广播形式），要求 avx512f；qword 形式 W1。
+  内存操作数均为全向量元组（TFV），广播按元素宽度压缩（T4/T8），
+  无需新类型词或元组。形式总数 1083→1135、助记符 722→734。
+- **行序**：`vpermd`/`vpermps`/`vpermq`(imm8)/`vpermpd`(imm8) 的
+  ymm EVEX 形式与既有 VEX 形式同签名并存（A2 kind 例外），VEX 行
+  在前——无装饰符命中 VEX、出现装饰符命中 EVEX（交叉验证覆盖两条
+  路径）。
+- **测试**：31 个正例 + 8 个负例（先确认失败再实现；全部经本机
+  NASM 3.02 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、
+  disp8×16/32/64 正负边界、广播 `{1to8}`/`{1to16}`、VEX/EVEX
+  自动选择与错误路径：缺 imm8、imm8 越界、无 xmm 形式、广播 N
+  不符、cpu 门控、操作数个数）；test_lang_asm 2744→2822 项检查；
+  完整套件 Debug/Release 204/204。
+- **已知缺口（留给 B3）**：xmm/ymm 的 EVEX 形式仍未按 avx512vl
+  门控（沿用 B1.2 约定，vzx 行只登记 avx512f）；NASM 交叉核对时
+  xmm/ymm EVEX 形式以 `cpu avx512vl` 汇编，字节与 tatum 一致。
+
 ### 2026-11-10：B1.2 AVX-512 移位与旋转（P8）
 
 - **数据**：新增 21 行（`vpsllq`/`vpsrlq`/`vpsraq` 的 EVEX.NDD.W

@@ -509,6 +509,14 @@ vcmpss      xmm,xmm,xmm/m32,imm8 VEX.NDS.F3.0F:C2/r+ib avx
 vcmpsd      xmm,xmm,xmm/m64,imm8 VEX.NDS.F2.0F:C2/r+ib avx
 vshufps     vx,vx,vx/mvx,imm8   VEX.NDS.NP.0F:C6/r+ib avx
 vshufpd     vx,vx,vx/mvx,imm8   VEX.NDS.66.0F:C6/r+ib avx
+vshufi32x4  ymm,ymm,ymm/m256,imm8 EVEX.NDS.66.0F3A:43/r+ib.TFV avx512f
+vshufi32x4  zmm,zmm,zmm/m512,imm8 EVEX.NDS.66.0F3A:43/r+ib.TFV avx512f
+vshufi32x4  ymm,ymm,m32bcst,imm8  EVEX.NDS.66.0F3A:43/r+ib.T4  avx512f
+vshufi32x4  zmm,zmm,m32bcst,imm8  EVEX.NDS.66.0F3A:43/r+ib.T4  avx512f
+vshufi64x2  ymm,ymm,ymm/m256,imm8 EVEX.NDS.W.66.0F3A:43/r+ib.TFV avx512f
+vshufi64x2  zmm,zmm,zmm/m512,imm8 EVEX.NDS.W.66.0F3A:43/r+ib.TFV avx512f
+vshufi64x2  ymm,ymm,m64bcst,imm8  EVEX.NDS.W.66.0F3A:43/r+ib.T8  avx512f
+vshufi64x2  zmm,zmm,m64bcst,imm8  EVEX.NDS.W.66.0F3A:43/r+ib.T8  avx512f
 
 # ---------------- AVX 掩码移动：载入（vx, vx, mvx）与存储（mvx, vx, vx） ----------------
 
@@ -544,10 +552,54 @@ vpermilps   vx,vx/mvx,imm8  VEX.66.0F3A:04/r+ib  avx
 vpermilps   vx,vx,vx/mvx    VEX.NDS.66.0F38:0C/r avx
 vpermilpd   vx,vx/mvx,imm8  VEX.66.0F3A:05/r+ib  avx
 vpermilpd   vx,vx,vx/mvx    VEX.NDS.66.0F38:0D/r avx
-vpermps     ymm,ymm,ymm/m256 VEX.NDS.66.0F38:16/r avx2
 vpermd      ymm,ymm,ymm/m256 VEX.NDS.66.0F38:36/r avx2
-vpermq      ymm,ymm/m256,imm8 VEX.W.66.0F3A:00/r+ib avx2
+vpermd      ymm,ymm,ymm/m256 EVEX.NDS.66.0F38:36/r.TFV avx512f
+vpermd      zmm,zmm,zmm/m512 EVEX.NDS.66.0F38:36/r.TFV avx512f
+vpermd      ymm,ymm,m32bcst   EVEX.NDS.66.0F38:36/r.T4  avx512f
+vpermd      zmm,zmm,m32bcst   EVEX.NDS.66.0F38:36/r.T4  avx512f
+vpermi2d    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:76/r.TFV avx512f
+vpermi2d    vzx,vzx,m32bcst  EVEX.NDS.66.0F38:76/r.T4  avx512f
+vpermi2pd   vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:77/r.TFV avx512f
+vpermi2pd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:77/r.T8  avx512f
+vpermi2ps   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:77/r.TFV avx512f
+vpermi2ps   vzx,vzx,m32bcst  EVEX.NDS.66.0F38:77/r.T4  avx512f
+vpermi2q    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:76/r.TFV avx512f
+vpermi2q    vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:76/r.T8  avx512f
 vpermpd     ymm,ymm/m256,imm8 VEX.W.66.0F3A:01/r+ib avx2
+vpermpd     ymm,ymm,ymm/m256 EVEX.NDS.W.66.0F38:16/r.TFV avx512f
+vpermpd     zmm,zmm,zmm/m512 EVEX.NDS.W.66.0F38:16/r.TFV avx512f
+vpermpd     ymm,ymm,m64bcst   EVEX.NDS.W.66.0F38:16/r.T8  avx512f
+vpermpd     zmm,zmm,m64bcst   EVEX.NDS.W.66.0F38:16/r.T8  avx512f
+vpermpd     ymm,ymm/m256,imm8 EVEX.W.66.0F3A:01/r+ib.TFV  avx512f
+vpermpd     zmm,zmm/m512,imm8 EVEX.W.66.0F3A:01/r+ib.TFV  avx512f
+vpermpd     ymm,m64bcst,imm8  EVEX.W.66.0F3A:01/r+ib.T8   avx512f
+vpermpd     zmm,m64bcst,imm8  EVEX.W.66.0F3A:01/r+ib.T8   avx512f
+vpermps     ymm,ymm,ymm/m256 VEX.NDS.66.0F38:16/r avx2
+vpermps     ymm,ymm,ymm/m256 EVEX.NDS.66.0F38:16/r.TFV avx512f
+vpermps     zmm,zmm,zmm/m512 EVEX.NDS.66.0F38:16/r.TFV avx512f
+vpermps     ymm,ymm,m32bcst   EVEX.NDS.66.0F38:16/r.T4  avx512f
+vpermps     zmm,zmm,m32bcst   EVEX.NDS.66.0F38:16/r.T4  avx512f
+vpermq      ymm,ymm/m256,imm8 VEX.W.66.0F3A:00/r+ib avx2
+vpermq      ymm,ymm,ymm/m256 EVEX.NDS.W.66.0F38:36/r.TFV avx512f
+vpermq      zmm,zmm,zmm/m512 EVEX.NDS.W.66.0F38:36/r.TFV avx512f
+vpermq      ymm,ymm,m64bcst   EVEX.NDS.W.66.0F38:36/r.T8  avx512f
+vpermq      zmm,zmm,m64bcst   EVEX.NDS.W.66.0F38:36/r.T8  avx512f
+vpermq      ymm,ymm/m256,imm8 EVEX.W.66.0F3A:00/r+ib.TFV  avx512f
+vpermq      zmm,zmm/m512,imm8 EVEX.W.66.0F3A:00/r+ib.TFV  avx512f
+vpermq      ymm,m64bcst,imm8  EVEX.W.66.0F3A:00/r+ib.T8   avx512f
+vpermq      zmm,m64bcst,imm8  EVEX.W.66.0F3A:00/r+ib.T8   avx512f
+vpermt2d    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:7E/r.TFV avx512f
+vpermt2d    vzx,vzx,m32bcst  EVEX.NDS.66.0F38:7E/r.T4  avx512f
+vpermt2pd   vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:7F/r.TFV avx512f
+vpermt2pd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:7F/r.T8  avx512f
+vpermt2ps   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:7F/r.TFV avx512f
+vpermt2ps   vzx,vzx,m32bcst  EVEX.NDS.66.0F38:7F/r.T4  avx512f
+vpermt2q    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:7E/r.TFV avx512f
+vpermt2q    vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:7E/r.T8  avx512f
+vpternlogd  vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:25/r+ib.TFV avx512f
+vpternlogd  vzx,vzx,m32bcst,imm8  EVEX.NDS.66.0F3A:25/r+ib.T4  avx512f
+vpternlogq  vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:25/r+ib.TFV avx512f
+vpternlogq  vzx,vzx,m64bcst,imm8  EVEX.NDS.W.66.0F3A:25/r+ib.T8  avx512f
 
 # ---------------- SSE/SSE2 打包与标量浮点 ----------------
 
