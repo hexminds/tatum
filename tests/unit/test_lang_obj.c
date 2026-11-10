@@ -295,6 +295,26 @@ static void test_section_attr_errors(void) {
     elf64_fail("section .bss\nnop\n");
 }
 
+/* bin 模式下节属性（含 D5 默认）不生效：.bss 仍为 progbits，
+ * resb/db 与旧行为一致地写出字节。 */
+static void test_section_bin_mode_unchanged(void) {
+    LangObj obj;
+    bool    ok = asm_obj("section .bss\nresb 4\n", &obj);
+    CHECK(ok);
+    CHECK_I64(obj.n_secs, 1);
+    CHECK(obj.secs[0].type == LANG_SEC_PROGBITS);
+    CHECK_I64(obj.secs[0].bytes.len, 4);
+    CHECK_I64(obj.secs[0].bytes.data[0], 0);
+    lang_obj_free(&obj);
+
+    LangObj obj2;
+    ok = asm_obj("section .bss\ndb 1\n", &obj2);
+    CHECK(ok);
+    CHECK_I64(obj2.secs[0].bytes.len, 1);
+    CHECK_I64(obj2.secs[0].bytes.data[0], 1);
+    lang_obj_free(&obj2);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -302,4 +322,5 @@ static void run_tests(void) {
     test_global_extern_errors();
     test_section_attrs();
     test_section_attr_errors();
+    test_section_bin_mode_unchanged();
 }

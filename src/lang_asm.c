@@ -182,13 +182,20 @@ static int sec_ensure(Asm *a, const char *name) {
     s->size = 0;
     s->file_off = 0;
     sbuf_init(&s->bytes);
-    LangSecType stype;
-    uint32_t    sflags;
-    uint64_t    salign;
-    sec_default_attrs(name, &stype, &sflags, &salign);
-    s->type = stype;
-    s->flags = sflags;
-    s->attr_align = salign;
+    if (a->format == LANG_FMT_ELF64) {
+        LangSecType stype;
+        uint32_t    sflags;
+        uint64_t    salign;
+        sec_default_attrs(name, &stype, &sflags, &salign);
+        s->type = stype;
+        s->flags = sflags;
+        s->attr_align = salign;
+    } else {
+        /* bin 模式无节属性：保持 flat binary 的旧行为（全 progbits）。 */
+        s->type = LANG_SEC_PROGBITS;
+        s->flags = ELF64_SHF_ALLOC;
+        s->attr_align = 1;
+    }
     s->max_align = 1;
     s->attrs_declared = false;
     s->relocs = NULL;
@@ -3949,10 +3956,13 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     int idx = sec_find(a, name);
     if (idx < 0) {
         idx = sec_ensure(a, name);
-        a->secs[idx].type = atype;
-        a->secs[idx].flags = aflags;
-        a->secs[idx].attr_align = aalign;
-        a->secs[idx].attrs_declared = has_attrs;
+        /* 节属性（含 D5 默认）仅在 elf64 模式生效；bin 模式保持纯切换。 */
+        if (a->format == LANG_FMT_ELF64) {
+            a->secs[idx].type = atype;
+            a->secs[idx].flags = aflags;
+            a->secs[idx].attr_align = aalign;
+            a->secs[idx].attrs_declared = has_attrs;
+        }
     } else if (has_attrs && a->pass == 1) {
         diag_error_at(a->file, s->line, s->col,
                       "section '%s' attributes already declared", name);
