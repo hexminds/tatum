@@ -390,6 +390,23 @@ static void run_tests(void) {
         asm_ok("mov spl, 1\n", w, sizeof w);
     }
     {
+        const unsigned char w[] = {0x49, 0xC7, 0xC1, 0x01, 0x00, 0x00, 0x00};
+        asm_ok("mov r9, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0xB9, 0x01, 0x00, 0x00, 0x00};
+        asm_ok("mov r9d, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x41, 0xB9, 0x01, 0x00};
+        asm_ok("mov r9w, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0xB0, 0x01};
+        asm_ok("mov r8b, 1\n", w, sizeof w);
+    }
+    asm_fail("mov qword [rax], 0x100000000\n"); /* qword 立即数仅 imm32 */
+    {
         const unsigned char w[] = {0x48, 0xB8, 0x88, 0x77, 0x66, 0x55,
                                    0x44, 0x33, 0x22, 0x11};
         asm_ok("movabs rax, 0x1122334455667788\n", w, sizeof w);
@@ -431,6 +448,23 @@ static void run_tests(void) {
                                    0,    0,    0};
         asm_ok("mov rax, [rel table]\nret\ntable: dq 0\n", w, sizeof w);
     }
+    /* RIP 相对：位移按指令末尾计算，尾随立即数不得计入 */
+    {
+        const unsigned char w[] = {0xC7, 0x05, 0, 0, 0, 0, 1, 0, 0, 0,
+                                   0,    0,    0, 0};
+        asm_ok("mov dword [rel b], 1\nb: dd 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF9, 0x70, 0x05, 0, 0, 0, 0, 0,
+                                   0,    0,    0,    0};
+        asm_ok("vpshufd xmm0, [rel f], 0\nf: dd 0\n", w, sizeof w);
+    }
+    /* RIP 相对：lock 前缀写在指令体外，位移计算必须覆盖它 */
+    {
+        const unsigned char w[] = {0xF0, 0x01, 0x05, 0, 0, 0, 0,
+                                   0,    0,    0,    0};
+        asm_ok("lock add dword [rel a], eax\na: dd 0\n", w, sizeof w);
+    }
     /* 地址模式：base + index*scale + disp */
     {
         const unsigned char w[] = {0x48, 0x8D, 0x44, 0x8B, 0x08};
@@ -464,17 +498,30 @@ static void run_tests(void) {
         const unsigned char w[] = {0x48, 0x8B, 0x04, 0x24};
         asm_ok("mov rax, [rsp]\n", w, sizeof w);
     }
-    /* ALU：寄存器/立即数（立即数固定 0x81，不使用 0x83） */
+        /* ALU：寄存器/立即数。常量立即数按值域自动选择 83 /N ib 短形式
+     * （-128..127 内），超出值域或含符号引用时使用 81 /N iz 宽形式 */
     {
         const unsigned char w[] = {0x48, 0x01, 0xD8};
         asm_ok("add rax, rbx\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x81, 0xC0, 0x01, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x48, 0x83, 0xC0, 0x01};
         asm_ok("add rax, 1\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x81, 0xEC, 0x08, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x83, 0xC0, 0x05};
+        asm_ok("add eax, 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x81, 0xC0, 0x2C, 0x01, 0x00, 0x00};
+        asm_ok("add eax, 300\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x81, 0xC0, 0x07, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("add rax, sym\nsym: dd 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x83, 0xEC, 0x08};
         asm_ok("sub rsp, 8\n", w, sizeof w);
     }
     {
@@ -482,9 +529,38 @@ static void run_tests(void) {
         asm_ok("and eax, 0xFF\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x83, 0xE0, 0x7F};
+        asm_ok("and eax, 0x7F\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x83, 0xF8, 0x00};
         asm_ok("cmp rax, 0\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x48, 0x83, 0xF8, 0x80};
+        asm_ok("cmp rax, -128\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x81, 0xF8, 0x7F, 0xFF, 0xFF, 0xFF};
+        asm_ok("cmp rax, -129\n", w, sizeof w);
+    }
+    /* strict：强制指定立即数编码宽度（跳过短形式自动选择） */
+    {
+        const unsigned char w[] = {0x48, 0x83, 0xC0, 0x04, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("add rax, strict byte sym\nsym: dd 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x81, 0xC0, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("add rax, strict dword 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x83, 0xC0, 0x04, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("add rax, strict byte sym\nsym: dd 5\n", w, sizeof w);
+    }
+    asm_fail("add rax, strict byte 300\n");
+    asm_fail("add rax, strict word 5\n");
+    asm_fail("add rax, strict 5\n");
+    asm_fail("add strict byte rax, 5\n");
     {
         const unsigned char w[] = {0x48, 0x31, 0xC0};
         asm_ok("xor rax, rax\n", w, sizeof w);
@@ -520,13 +596,70 @@ static void run_tests(void) {
         asm_ok("pop rbx\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x68, 0x01, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x6A, 0x01};
         asm_ok("push 1\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x68, 0x2C, 0x01, 0x00, 0x00};
+        asm_ok("push 300\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x68, 0x05, 0x00, 0x00, 0x00, 0x21, 0x00, 0x00, 0x00};
+        asm_ok("push sym\nsym: dd 33\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x6A, 0x21};
+        asm_ok("push strict byte 33\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x68, 0x21, 0x00, 0x00, 0x00};
+        asm_ok("push strict dword 33\n", w, sizeof w);
+    }
+    asm_fail("push strict byte 300\n");
     {
         const unsigned char w[] = {0xFF, 0x30};
         asm_ok("push qword [rax]\n", w, sizeof w);
     }
+    /* push/pop：16 位、扩展寄存器与默认 64 位（D64）形式 */
+    {
+        const unsigned char w[] = {0x41, 0x50};
+        asm_ok("push r8\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x50};
+        asm_ok("push ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0x58};
+        asm_ok("pop r8\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x58};
+        asm_ok("pop ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0xFF, 0x30};
+        asm_ok("push word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0x8F, 0x00};
+        asm_ok("pop qword [r8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x6A, 0xFF};
+        asm_ok("push -1\n", w, sizeof w);
+    }
+    asm_fail("push 0x100000000\n"); /* 仅接受符号扩展的 imm32 */
+    asm_fail("push eax\n");
+    asm_fail("pop eax\n");
+    asm_fail("pop 1\n");
+    /* ret/int 的立即数域 */
+    {
+        const unsigned char w[] = {0xC2, 0xFF, 0xFF};
+        asm_ok("ret 0xFFFF\n", w, sizeof w);
+    }
+    asm_fail("ret 0x10000\n");
+    asm_fail("int 0x100\n");
     /* 直接分支：默认自动松弛到 rel8 */
     {
         const unsigned char w[] = {0xEB, 0xFE};
@@ -576,6 +709,19 @@ static void run_tests(void) {
         const unsigned char w[] = {0xFF, 0xD0};
         asm_ok("call rax\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x41, 0xFF, 0x20};
+        asm_ok("jmp qword [r8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0xFF, 0x10};
+        asm_ok("call qword [r8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xFF, 0x20};
+        asm_ok("jmp [rax]\n", w, sizeof w);
+    }
+    asm_fail("jmp dword [rax]\n"); /* 间接分支仅接受 64 位操作数 */
     /* branch-relax=none：直接分支固定 rel32 */
     {
         LangAsmOptions aopt;
@@ -590,6 +736,15 @@ static void run_tests(void) {
                                    0xC3, 0xC3};
         aopt.branch_relax = 1;
         asm_ok_opt("je done\nret\ndone: ret\n", &aopt, w, sizeof w);
+    }
+    /* `$` 目标：松弛阶段必须按分支自身位置求值 `$` */
+    {
+        const unsigned char w[] = {0xE9, 0x7C, 0xFF, 0xFF, 0xFF};
+        asm_ok("jmp $-127\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xEB, 0x03};
+        asm_ok("jmp $+5\n", w, sizeof w);
     }
 
     /* 指令错误路径 */
@@ -651,15 +806,23 @@ static void run_tests(void) {
         asm_ok("imul rbx, rcx\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x69, 0xC3, 0x05, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x6B, 0xC3, 0x05};
         asm_ok("imul eax, ebx, 5\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x69, 0xC3, 0x05, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x48, 0x6B, 0xC3, 0x05};
         asm_ok("imul rax, rbx, 5\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x69, 0x00, 0x05, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x69, 0xC3, 0x2C, 0x01, 0x00, 0x00};
+        asm_ok("imul eax, ebx, 300\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x69, 0xC3, 0x07, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00};
+        asm_ok("imul rax, rbx, sym\nsym: dd 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x6B, 0x00, 0x05};
         asm_ok("imul eax, dword [rax], 5\n", w, sizeof w);
     }
     {
@@ -774,6 +937,23 @@ static void run_tests(void) {
     asm_fail("setz eax\n");
     asm_fail("setz [rax]\n");     /* 内存目标缺少宽度前缀 */
     asm_fail("setz al, bl\n");
+    {
+        const unsigned char w[] = {0x0F, 0x42, 0xC3}; /* cmovc = cmovb */
+        asm_ok("cmovc eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x92, 0xC0}; /* setc = setb */
+        asm_ok("setc al\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x94, 0xC4};
+        asm_ok("setz ah\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x40, 0x0F, 0x94, 0xC4}; /* spl 强制 REX */
+        asm_ok("setz spl\n", w, sizeof w);
+    }
+    asm_fail("cmovz eax, word [rax]\n");
 
     /* xchg / bswap */
     {
@@ -1346,6 +1526,15 @@ static void run_tests(void) {
         const unsigned char w[] = {0xF3, 0x0F, 0x7F, 0x00};
         asm_ok("movdqu [rax], xmm0\n", w, sizeof w);
     }
+    /* 传统 SSE 存储形式的 REX.R/B 高位编码 */
+    {
+        const unsigned char w[] = {0x45, 0x0F, 0x29, 0x08};
+        asm_ok("movaps [r8], xmm9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0x22, 0x00};
+        asm_ok("pmovsxbq xmm0, [rax]\n", w, sizeof w);
+    }
     {
         const unsigned char w[] = {0x66, 0x0F, 0x6E, 0xC0};
         asm_ok("movd xmm0, eax\n", w, sizeof w);
@@ -1421,11 +1610,11 @@ static void run_tests(void) {
         asm_ok("adc al, bl\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x81, 0xD8, 0x01, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x83, 0xD8, 0x01};
         asm_ok("sbb eax, 1\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x66, 0x81, 0x18, 0x01, 0x00};
+        const unsigned char w[] = {0x66, 0x83, 0x18, 0x01};
         asm_ok("sbb word [rax], 1\n", w, sizeof w);
     }
     /* 符号扩展 / 累加器转换 */
@@ -1524,6 +1713,23 @@ static void run_tests(void) {
         const unsigned char w[] = {0x45, 0x0F, 0xBC, 0xC1};
         asm_ok("bsf r8d, r9d\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xBA, 0xE8, 0x03};
+        asm_ok("bts ax, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xBA, 0xE0, 0xFF};
+        asm_ok("bt rax, 0xFF\n", w, sizeof w);
+    }
+    asm_fail("bt rax, 0x100\n"); /* 位索引为 imm8 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xBC, 0xC3};
+        asm_ok("bsf ax, bx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0xBD, 0xC1};
+        asm_ok("bsr r8w, r9w\n", w, sizeof w);
+    }
     /* pavg/pmin/pmax */
     {
         const unsigned char w[] = {0x66, 0x0F, 0xE0, 0xC1};
@@ -1604,6 +1810,10 @@ static void run_tests(void) {
         asm_ok("movnti qword [rax], rcx\n", w, sizeof w);
     }
     {
+        const unsigned char w[] = {0x0F, 0xC3, 0x08};
+        asm_ok("movnti dword [rax], ecx\n", w, sizeof w);
+    }
+    {
         const unsigned char w[] = {0x66, 0x0F, 0xF7, 0xC1};
         asm_ok("maskmovdqu xmm0, xmm1\n", w, sizeof w);
     }
@@ -1611,6 +1821,10 @@ static void run_tests(void) {
     {
         const unsigned char w[] = {0x0F, 0xAE, 0x38};
         asm_ok("clflush [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x38};
+        asm_ok("clflush dword [rax]\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x0F, 0x18, 0x00};
@@ -1648,6 +1862,8 @@ static void run_tests(void) {
     asm_fail("bsf [rax], ecx\n");
     asm_fail("bsf al, bl\n");
     asm_fail("movlps xmm0, xmm1\n");
+    asm_fail("movaps [rax], [rbx]\n"); /* 传统 SSE 无内存到内存形式 */
+    asm_fail("movaps xmm0, rax\n");
     asm_fail("movhlps xmm0, [rax]\n");
     asm_fail("movntdq xmm0, xmm1\n");
     asm_fail("movnti eax, ecx\n");
@@ -1658,6 +1874,11 @@ static void run_tests(void) {
     asm_fail("cpu sse\npavgb xmm0, xmm1\n");
     asm_fail("cpu sse\nmovlpd xmm0, [rax]\n");
     asm_fail("cpu sse\npause\n");
+    asm_fail("cpu sse\nlfence\n"); /* lfence/mfence/sfence 需要 SSE2 */
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0xE8};
+        asm_ok("cpu sse2\nlfence\n", w, sizeof w);
+    }
     {
         const unsigned char w[] = {0x66, 0x0F, 0xE0, 0xC1};
         asm_ok("cpu sse2\npavgb xmm0, xmm1\n", w, sizeof w);
@@ -2050,6 +2271,54 @@ static void run_tests(void) {
         const unsigned char w[] = {0x41, 0xD9, 0x00};
         asm_ok("fld dword [r8]\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x41, 0xDF, 0x28};
+        asm_ok("fild qword [r8]\n", w, sizeof w);
+    }
+    /* WAIT 前缀位于 REX 之前：9B 41 DD /7 */
+    {
+        const unsigned char w[] = {0x9B, 0x41, 0xDD, 0x38};
+        asm_ok("fstsw word [r8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x18};
+        asm_ok("fstp dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0x18};
+        asm_ok("fistp word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0x18};
+        asm_ok("fistp dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xE1};
+        asm_ok("fsub st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xF9};
+        asm_ok("fdivr st(0), st(1)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xC2};
+        asm_ok("faddp st(2)\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0x28};
+        asm_ok("fisubr word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0x38};
+        asm_ok("fidivr dword [rax]\n", w, sizeof w);
+    }
+    asm_fail("fld [rax]\n");
+    asm_fail("fld word [rax]\n");
+    asm_fail("fadd st(1), st(2)\n");
+    asm_fail("fadd eax\n");
+    asm_fail("fstsw bx\n");
+    asm_fail("fucom dword [rax]\n");
+    asm_fail("cpu sse2\nfisttp dword [rax]\n"); /* fisttp 需要 SSE3 */
 
     /* 浮点指令错误路径 */
     asm_fail("movss xmm0, eax\n");
@@ -2527,6 +2796,8 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x01, 0xD0};
         asm_ok("cpu sandybridge\nxgetbv\n", w, sizeof w);
     }
+    asm_fail("cpu sse2\nrdtscp\n");  /* rdtscp 需要 RDTSCP */
+    asm_fail("cpu sse2\nxgetbv\n");  /* xgetbv 需要 XSAVE */
     {
         const unsigned char w[] = {0x48, 0x0F, 0xC7, 0x08};
         asm_ok("cpu x86-64\ncmpxchg16b [rax]\n", w, sizeof w);
@@ -2607,6 +2878,19 @@ static void run_tests(void) {
         const unsigned char w[] = {0xF2, 0x0F, 0x38, 0xF0, 0x00};
         asm_ok("crc32 eax, byte [rax]\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x66, 0xF2, 0x0F, 0x38, 0xF1, 0x00};
+        asm_ok("crc32 eax, word [rax]\n", w, sizeof w);
+    }
+    /* 字节源允许 high8 寄存器（无 REX），高位寄存器则需 REX.R/B */
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x38, 0xF0, 0xC4};
+        asm_ok("crc32 eax, ah\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x4D, 0x0F, 0x38, 0xF0, 0xCA};
+        asm_ok("crc32 r9, r10b\n", w, sizeof w);
+    }
     asm_fail("crc32 rax, ebx\n");
     asm_fail("crc32 eax, rbx\n");
     asm_fail("crc32 ax, bx\n");
@@ -2623,6 +2907,10 @@ static void run_tests(void) {
     {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF0, 0x00};
         asm_ok("movbe ax, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x38, 0xF1, 0x08};
+        asm_ok("movbe [r8], r9w\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x48, 0x0F, 0x38, 0xF0, 0x00};
@@ -2644,6 +2932,10 @@ static void run_tests(void) {
     {
         const unsigned char w[] = {0x66, 0x0F, 0xC7, 0xF0};
         asm_ok("rdrand ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x41, 0x0F, 0xC7, 0xF1};
+        asm_ok("rdrand r9w\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x48, 0x0F, 0xC7, 0xF0};
@@ -2735,6 +3027,11 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x01, 0xEF};
         asm_ok("wrpkru\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0xEE};
+        asm_ok("cpu tigerlake\nrdpkru\n", w, sizeof w);
+    }
+    asm_fail("cpu sandybridge\nrdpkru\n"); /* rdpkru/wrpkru 需要 PKU */
     {
         const unsigned char w[] = {0x0F, 0x08};
         asm_ok("invd\n", w, sizeof w);
@@ -2952,6 +3249,8 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x01, 0xC9};
         asm_ok("mwait\n", w, sizeof w);
     }
+    asm_fail("cpu sse2\nmonitor\n"); /* monitor/mwait 需要 SSE3 */
+    asm_fail("cpu sse2\nmwait\n");
     asm_fail("lddqu xmm0, xmm1\n");
     asm_fail("lddqu xmm0, qword [rax]\n");
     asm_fail("fisttp [rax]\n");
@@ -3206,11 +3505,38 @@ static void run_tests(void) {
         const unsigned char w[] = {0x66, 0x48, 0x0F, 0x3A, 0x22, 0xC0, 0x01};
         asm_ok("pinsrq xmm0, rax, 1\n", w, sizeof w);
     }
+    /* 提取到内存（m8/m32/m64）与省略宽度前缀 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x14, 0x08, 0x03};
+        asm_ok("pextrb byte [rax], xmm1, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x14, 0x08, 0x00};
+        asm_ok("pextrb [rax], xmm1, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x16, 0x08, 0x00};
+        asm_ok("pextrd dword [rax], xmm1, 0\n", w, sizeof w);
+    }
+    /* 插入自内存，以及 xmm8-r15 的 REX.R/B 组合 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x22, 0x00, 0x02};
+        asm_ok("pinsrd xmm0, dword [rax], 2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x4D, 0x0F, 0x3A, 0x16, 0x08, 0x01};
+        asm_ok("pextrq [r8], xmm9, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x4D, 0x0F, 0x3A, 0x22, 0x08, 0x00};
+        asm_ok("pinsrq xmm9, [r8], 0\n", w, sizeof w);
+    }
     asm_fail("movntdqa xmm0, xmm1\n");
     asm_fail("pmovzxbw xmm0, dword [rax]\n");
     asm_fail("extractps rax, xmm1, 0\n");
     asm_fail("pextrb al, xmm1, 0\n");
     asm_fail("pextrq eax, xmm1, 0\n");
+    asm_fail("pextrq dword [rax], xmm1, 0\n"); /* 内存宽度必须为 64 位 */
     asm_fail("pinsrb xmm0, al, 0\n");
     asm_fail("pinsrd xmm0, al, 0\n");
     asm_fail("ptest xmm0, xmm1, 0\n");
@@ -3332,6 +3658,12 @@ static void run_tests(void) {
         const unsigned char w[] = {0xC5, 0xEA, 0x10, 0xCB};
         asm_ok("vmovss xmm1, xmm2, xmm3\n", w, sizeof w);
     }
+    /* vmovss/vmovsd：两操作数 load 只接受内存，三操作数 merge 只接受
+     * 寄存器；错误形式必须被拒绝而不是编出 #UD 或隐式 xmm0 merge */
+    asm_fail("vmovss xmm1, xmm2\n");
+    asm_fail("vmovss xmm1, xmm2, [rax]\n");
+    asm_fail("vmovsd xmm1, xmm2\n");
+    asm_fail("vmovsd xmm1, xmm2, [rax]\n");
     {
         const unsigned char w[] = {0xC5, 0xFB, 0x12, 0xCA};
         asm_ok("vmovddup xmm1, xmm2\n", w, sizeof w);
@@ -3616,9 +3948,13 @@ static void run_tests(void) {
         asm_ok("vpsllw ymm1, ymm2, [rax]\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xC5, 0xED, 0x72, 0x33, 0x04};
-        asm_ok("vpslld ymm2, [rbx], 4\n", w, sizeof w);
+        const unsigned char w[] = {0xC5, 0xF5, 0x72, 0xF2, 0x04};
+        asm_ok("vpslld ymm1, ymm2, 4\n", w, sizeof w);
     }
+    /* VEX 移位立即数形式只有寄存器源（Intel 无内存编码） */
+    asm_fail("vpslld ymm2, [rbx], 4\n");
+    asm_fail("vpsllw xmm0, [rax], 3\n");
+    asm_fail("vpsrldq xmm1, [rax], 1\n");
     {
         const unsigned char w[] = {0xC5, 0xF1, 0x73, 0xFA, 0x07};
         asm_ok("vpslldq xmm1, xmm2, 7\n", w, sizeof w);
@@ -4010,6 +4346,317 @@ static void run_tests(void) {
 
     /* 头记号不是标识符 */
     asm_fail("123\n");
+    /* ---------------- AVX-512（EVEX） ----------------
+     * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。 */
+    /* 基础算术：reg/reg、mem、掩码/零合并 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0xC9, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddps zmm1{k1}{z}, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x4B, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddps zmm1{k3}, zmm2, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x75, 0x48, 0xFE, 0xC2};
+        asm_ok("cpu avx512f\nvpaddd zmm0, zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x4D, 0xCA, 0xDB, 0xEF};
+        asm_ok("cpu avx512f\nvpandd zmm5{k2}{z}, zmm6, zmm7\n", w, sizeof w);
+    }
+    /* 移位立即数（EVEX.NDD：dest 在 vvvv、src 在 rm） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x75, 0x48, 0x72, 0xF2, 0x04};
+        asm_ok("cpu avx512f\nvpslld zmm1, zmm2, 4\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x65, 0x4F, 0x72, 0xD4, 0x01};
+        asm_ok("cpu avx512f\nvpsrld zmm3{k7}, zmm4, 1\n", w, sizeof w);
+    }
+    /* 掩码传送（load/store） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x48, 0x6F, 0x00};
+        asm_ok("cpu avx512f\nvmovdqu32 zmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x48, 0x7F, 0x00};
+        asm_ok("cpu avx512f\nvmovdqu32 [rax], zmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7F, 0x48, 0x6F, 0x00};
+        asm_ok("cpu avx512bw\nvmovdqu8 zmm0, [rax]\n", w, sizeof w);
+    }
+    /* disp8×64 压缩：位移为 64 的倍数时编为 disp8（值/64），
+     * 否则使用 disp32 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0x58, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0x58, 0x48, 0x02};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, [rax+128]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0x58, 0x48, 0xFF};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, [rax-64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0x58, 0x88,
+                                   0x41, 0x00, 0x00, 0x00};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, [rax+65]\n", w, sizeof w);
+    }
+    /* 高寄存器（16..31）与 R'/V'/B' 扩展位 */
+    {
+        const unsigned char w[] = {0x62, 0xA1, 0x74, 0x40, 0x58, 0xC2};
+        asm_ok("cpu avx512f\nvaddps zmm16, zmm17, zmm18\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x01, 0x0C, 0x40, 0x58, 0xFD};
+        asm_ok("cpu avx512f\nvaddps zmm31, zmm30, zmm29\n", w, sizeof w);
+    }
+    /* 装饰符强制 EVEX：xmm/ymm 亦用 EVEX 编码（LL=0/1） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x89, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddps xmm1{k1}{z}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x29, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddps ymm1{k1}, ymm2, ymm3\n", w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu avx512f\nvaddps zmm0, ymm1, zmm2\n");       /* 宽度不一致 */
+    asm_fail("cpu avx512f\nvaddps zmm0, zmm1, zmm2, zmm3\n"); /* 操作数数量 */
+    asm_fail("cpu avx\nvaddps zmm0, zmm1, zmm2\n");           /* 未启用 avx512f */
+    asm_fail("cpu avx512f\nvmovdqu8 zmm0, [rax]\n");          /* 未启用 avx512bw */
+    asm_fail("cpu avx512f\nvaddps zmm0{k0}, zmm1, zmm2\n");   /* k0 非法 */
+    asm_fail("cpu avx512f\nvaddps zmm0{z}, zmm1, zmm2\n");    /* {z} 需要掩码 */
+    asm_fail("cpu avx\nvaddps xmm0{k1}, xmm1, xmm2\n");       /* 装饰符仅 EVEX */
+    asm_fail("cpu avx512f\nvaddps zmm0, zmm1{k2}, zmm3\n");   /* 掩码仅目标操作数 */
+    /* ---------------- AVX-512 第二批：掩码目标比较/测试、转换、TFV ----------------
+     * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。 */
+    /* 掩码目标：k 目的编码进 ModRM.reg，{kN} 装饰符编码进 aaa */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x48, 0x76, 0xCB};
+        asm_ok("cpu avx512f\nvpcmpeqd k1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x4A, 0x76, 0xCB};
+        asm_ok("cpu avx512f\nvpcmpeqd k1{k2}, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x48, 0x76, 0x18};
+        asm_ok("cpu avx512f\nvpcmpeqd k3, zmm2, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xCD, 0x4F, 0x29, 0xEF};
+        asm_ok("cpu avx512f\nvpcmpeqq k5{k7}, zmm6, zmm7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x4A, 0x66, 0xCB};
+        asm_ok("cpu avx512f\nvpcmpgtd k1{k2}, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x48, 0x37, 0xC2};
+        asm_ok("cpu avx512f\nvpcmpgtq k0, zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x65, 0x49, 0x27, 0x50, 0x02};
+        asm_ok("cpu avx512f\nvptestmd k2{k1}, zmm3, [rax+128]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x48, 0x27, 0xFA};
+        asm_ok("cpu avx512f\nvptestmq k7, zmm1, zmm2\n", w, sizeof w);
+    }
+    /* 转换：vcvtps2pd（HV 元组 disp8×32）、vcvtpd2ps（L2 强制 512） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x48, 0x5B, 0xCA};
+        asm_ok("cpu avx512f\nvcvtdq2ps zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x48, 0x5B, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvcvtdq2ps zmm1, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x48, 0x5A, 0xCA};
+        asm_ok("cpu avx512f\nvcvtps2pd zmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x48, 0x5A, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvcvtps2pd zmm1, [rax+32]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x29, 0x5A, 0xCA};
+        asm_ok("cpu avx512f\nvcvtps2pd ymm1{k1}, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x48, 0x5A, 0xCA};
+        asm_ok("cpu avx512f\nvcvtpd2ps ymm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x48, 0x5A, 0x48, 0x02};
+        asm_ok("cpu avx512f\nvcvtpd2ps ymm1, [rax+128]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x89, 0x5A, 0xCA};
+        asm_ok("cpu avx512f\nvcvtpd2ps xmm1{k1}{z}, xmm2\n", w, sizeof w);
+    }
+    /* TFV 全向量元组：N 随形式宽度（xmm→16、ymm→32、zmm→64） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x09, 0x58, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvaddps xmm1{k1}, xmm2, [rax+16]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x29, 0x58, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvaddps ymm1{k1}, ymm2, [rax+32]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0xCA, 0x58, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvaddps zmm1{k2}{z}, zmm2, [rax+64]\n", w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu avx512f\nvpcmpeqd k1{k2}{z}, zmm2, zmm3\n"); /* k 目的无 {z} */
+    asm_fail("cpu avx512f\nvpcmpeqd zmm1, zmm2, zmm3\n");    /* 目的必须是 k */
+    asm_fail("cpu avx512f\nvpcmpeqd k1, zmm2, ymm3\n");      /* 宽度不一致 */
+    asm_fail("cpu avx\nvpcmpeqd k1, zmm2, zmm3\n");          /* 未启用 avx512f */
+    /* ---------------- AVX-512 第三批：广播 {1toN} 与 W1 修正 ----------------
+     * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。 */
+    /* pd/q 形式的 EVEX.W1（批 1 数据修正） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddpd zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0x5C, 0xCB};
+        asm_ok("cpu avx512f\nvsubpd zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0x59, 0xCB};
+        asm_ok("cpu avx512f\nvmulpd zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0xD4, 0xCB};
+        asm_ok("cpu avx512f\nvpaddq zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    /* 广播 {1toN}：EVEX.b=1，disp8 按元素大小压缩（T4/T8） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x58, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, dword [rax]{1to16}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0xD9, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddps zmm1{k1}{z}, zmm2, [rax]{1to16}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x38, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddps ymm1, ymm2, dword [rax]{1to8}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddps xmm1, xmm2, dword [rax]{1to4}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x58, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddpd zmm1, zmm2, qword [rax]{1to8}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x58, 0x59, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvmulps zmm1, zmm2, dword [rax+4]{1to16}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x58, 0xFE, 0x48, 0x20};
+        asm_ok("cpu avx512f\nvpaddd zmm1, zmm2, dword [rax+128]{1to16}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x58, 0xD4, 0x08};
+        asm_ok("cpu avx512f\nvpaddq zmm1, zmm2, qword [rax]{1to8}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0xDA, 0xDB, 0x08};
+        asm_ok("cpu avx512f\nvpandd zmm1{k2}{z}, zmm2, dword [rax]{1to16}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x5A, 0x76, 0x08};
+        asm_ok("cpu avx512f\nvpcmpeqd k1{k2}, zmm2, dword [rax]{1to16}\n",
+               w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu avx512f\nvaddps zmm1, zmm2, dword [rax]{1to8}\n");  /* N 不符 */
+    asm_fail("cpu avx512f\nvaddps zmm1, zmm2, dword [rax]\n");        /* 广播词需装饰符 */
+    asm_fail("cpu avx512f\nvaddps zmm1, zmm2{k1}, dword [rax]\n");    /* 装饰符仅目的 */
+    asm_fail("cpu avx512f\nvaddps zmm1{k1}, zmm2, qword [rax]{1to8}\n"); /* 元素不符 */
+    /* ---------------- AVX-512 第四批：标量形式与嵌入式舍入/SAE ----------------
+     * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。
+     * 装饰符挂在目标操作数上（与 NASM 的尾部独立装饰符等价）。 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x18, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddss xmm1{rn-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x78, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddss xmm1{rz-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x89, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddss xmm1{k1}{z}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x39, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddss xmm1{k1}{rd-sae}, xmm2, xmm3\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x58, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddsd xmm1{ru-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x89, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddsd xmm1{k1}{z}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x18, 0x5E, 0xCB};
+        asm_ok("cpu avx512f\nvdivss xmm1{rn-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x78, 0x5E, 0xCB};
+        asm_ok("cpu avx512f\nvdivsd xmm1{rz-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x18, 0x51, 0xCB};
+        asm_ok("cpu avx512f\nvsqrtss xmm1{rn-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x18, 0x51, 0xCB};
+        asm_ok("cpu avx512f\nvsqrtsd xmm1{rn-sae}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x0B, 0x5C, 0x08};
+        asm_ok("cpu avx512f\nvsubsd xmm1{k3}, xmm2, qword [rax]\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x8A, 0x58, 0x08};
+        asm_ok("cpu avx512f\nvaddss xmm1{k2}{z}, xmm2, dword [rax]\n",
+               w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu avx512f\nvaddps zmm1{rn-sae}, zmm2, zmm3\n");   /* 舍入仅标量 */
+    asm_fail("cpu avx512f\nvaddss xmm1{rn-sae}, xmm2, dword [rax]{1to4}\n"); /* 舍入+广播 */
+    asm_fail("cpu avx\nvaddss xmm1{rn-sae}, xmm2, xmm3\n");       /* 装饰符仅 EVEX */
+    asm_fail("cpu avx512f\nvaddss xmm1{rd-sae}{ru-sae}, xmm2, xmm3\n"); /* 重复 */
 }
 
 TEST_MAIN()

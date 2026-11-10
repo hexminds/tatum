@@ -1,0 +1,1 @@
+depend.o: cases/depend.tasm cases/libdir/libdir.inc

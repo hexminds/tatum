@@ -93,41 +93,91 @@
   （popcnt/lzcnt/tzcnt/crc32/movbe）、随机数（rdrand/rdseed）、端口
   I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、
   sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及 x87 浮点指令，包括寄存器、xmm/ymm/x87 栈寄存器、
-  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。AVX/AVX2
-  指令由统一的 VEX 前缀发射器编码（自动选择 2 字节或 3 字节 VEX，
-  并校验 xmm/ymm 宽度一致）。前缀在
+  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。通用寄存器
+  整数指令（`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/
+  `movsx`/`movzx`/`imul`/`mul`/`div`/`idiv`/移位/`xchg`/`xadd`/
+  `cmpxchg`/`bswap`/`bt` 族/`bsf`/`bsr`/`push`/`pop`/`ret`/`nop`/
+  `int`）、直接与间接分支（`jmp`/`jcc`/`call`）、`cmovcc`/`setcc`
+  及固定字节指令均已迁移到统一模式引擎（`GPR.`、`BR.` 与
+  `FIXED.` 规格）；`in`/`out`、描述符指令与字符串指令
+  （movs/stos/lods/cmps/scas 的 b/w/d/q 形式）仍由手写编码器处理。
+  直接分支的短/近形式按 `branch_near`
+  布局松弛结果选择，间接分支只接受 64 位寄存器或内存。已迁移的
+  AVX/AVX2 与 SSE/SSE2/SSE3/SSSE3/SSE4.1/SSE4.2 的 xmm/ymm 形式
+  由统一模式引擎编码：VEX 形式自动选择 2 字节或 3 字节前缀并校验
+  xmm/ymm 宽度一致，传统 SSE 形式按强制前缀与 0F/0F38/0F3A 转义
+  发射（含 movd/movq、打包移位、pextr/pinsr、舍入、整数/浮点转换、
+  movnti 与 clflush/prefetch 等）。x87 浮点指令的固定项、内存形式与
+  栈寄存器形式同样由模式引擎编码（`X87.` 规格 + `st`/`st0` 操作数）。
+  前缀在
   `encode_insn` 中解析并校验组合合法性，其字节写在指令自身的
   `66`/REX 之前。SSE/AVX/AVX2、原子、系统与扩展指令按 `cpu` 设置的型号或指令集
   能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
 - `lang_cpu_tables.h`：CPU 能力数据（64 位能力位掩码、通过 `parent`
-  链累积的指令集级别、CPU 型号与别名、指令 → 所需最低扩展），由
-  `tools/gen_cpu_tables.py` 读取 `tools/cpus.dat` 的 `[isa]` 与 `[cpu]`
-  两表生成，并纳入源码树。`[isa]` 的位序即声明顺序，扩展只允许追加
-  到末尾；`[cpu]` 每行记录型号、别名、厂商、年份、最大位宽、数据总线、
-  地址总线与指令集键列表。`lang_asm` 只保留 `cpu` 伪指令的解析、校验
-  与诊断逻辑，指令的扩展要求统一在 `dispatch_insn` 入口按生成表检查。
-  新增或调整 CPU 型号、指令扩展要求时只需修改 `tools/cpus.dat` 并运行
-  `python tools/gen_cpu_tables.py`（或构建目标 `gen-cpu-tables`），
+  链累积的指令集级别、CPU 型号与别名）与寄存器表（`RegDef`/`REGS[]`），
+  由 `tools/gen_cpu_tables.py` 读取 `tools/cpus.dat` 的 `[isa]` 与
+  `[cpu]` 两表及 `tools/regs.dat` 生成，并纳入源码树。`[isa]` 的位序
+  即声明顺序，扩展只允许追加到末尾；`[cpu]` 每行记录型号、别名、厂商、
+  年份、最大位宽、数据总线、地址总线与指令集键列表。`lang_asm` 只保留
+  `cpu` 伪指令的解析、校验与诊断逻辑，指令的扩展要求在 `dispatch_insn`
+  入口按 `lang_insn_tables.h` 的模式数据检查；寄存器按声明顺序经
+  `reg_lookup` 线性查找（宽度 1/2/4/8 为通用寄存器，16/32 为向量
+  寄存器）。
+  新增或调整 CPU 型号与寄存器时只需修改 `tools/cpus.dat` 或
+  `tools/regs.dat` 并运行 `python tools/gen_cpu_tables.py`（或构建目标
+  `gen-cpu-tables`）；指令自身的扩展要求记在 `tools/insns.dat`。
   编译器 C 源码无需改动。数据表收录 8086 以来的完整型号，但当前输出
   只有 64 位，`max_bits` 小于 64 的型号在 `cpu` 伪指令处被拒绝。
-- `lang_insn_tables.h`：指令模式数据（操作数形式、VEX 编码规格、
-  所需最低扩展），由 `tools/gen_insn_tables.py` 依据
+- `lang_insn_tables.h`：指令模式数据（操作数形式、VEX/SSE/FIXED/x87/
+  GPR/BR 编码规格、所需最低扩展），由 `tools/gen_insn_tables.py` 依据
   `tools/insns.dat` 生成并纳入源码树。`lang_asm` 中的模式引擎按
   声明顺序匹配各形式并统一编码，CPU 能力要求随模式数据在
-  `dispatch_insn` 入口检查。新增或调整已迁移指令的形式时只需
+  `dispatch_insn` 入口检查。新增或调整指令形式时只需
   修改 `tools/insns.dat` 并运行 `python tools/gen_insn_tables.py`，
-  编译器 C 源码无需改动。模式数据与 `gen_cpu_tables.py` 的
-  `INSTRUCTIONS` 不得重叠（生成器强制校验），指令族迁移完成后
-  从后者删除。DSL 语法规范见 `tools/insns.dat` 文件头注释：操作数
-  类型词涵盖共享宽度族（`vx`、`vx/mvx`）、仅内存形式（`mvx`、
-  `m32`/`m64`，以及要求显式宽度前缀的 `m32!`/`m64!`）、定宽寄存器
+  编译器 C 源码无需改动。DSL 语法规范见 `tools/insns.dat` 文件头注释：
+  操作数类型词涵盖共享宽度族（`vx`、`vx/mvx`）、仅内存形式（`mvx`、
+  `m8`/`m16`/`m32`/`m64`/`m128`、不限宽度的 `m`，以及要求显式宽度前缀的
+  `m16!`/`m32!`/`m64!`/`m80!`）、定宽寄存器
   与内存（`xmm`、`ymm`、`xmm/m16` 至 `xmm/m128`、`ymm/m256`）、通用
-  寄存器（`r32`、`r64`、`r32/m32`、`r64/m64`）及 `imm8`；同一助记符
+  寄存器（`r8`、`r16`、`r32`、`r64` 及其组合形式）、GPR 形式词
+  （`gpr8`/`gpr16`/`gpr32`/`gpr64`、`gprW`、`gprm8`/`gprmW`、仅内存的
+  `memg`、固定源宽度的 `rm8`/`rm16`/`rm32`、仅 64 位的 `rm64`、`cl`、
+  `imm`）、x87 栈寄存器
+  （`st`、`st0`）、固定累加器 `ax` 及 `imm8`；同一助记符
   可声明多条连续形式（如寄存器计数与立即数计数两种移位形式），
-  匹配按声明顺序取第一条完全匹配者；编码规格支持 NDS/NDD 角色、
-  `W` 与 `L0`/`L1` 标志、组扩展 `/N`、存储布局 `/s`、无 ModRM 的
-  `/n`（零操作数形式，须显式给出 `L0`/`L1`）与立即数后缀 `+ib`。
+  匹配按声明顺序取第一条完全匹配者；编码规格分六类：`VEX.` 前缀
+  形式支持 NDS/NDD 角色、`W` 与 `L0`/`L1` 标志，`SSE.` 传统前缀
+  形式（`66`/`F3`/`F2` 强制前缀 + `0F`/`0F38`/`0F3A` 转义）支持
+  `W`（REX.W）；两类均支持组扩展 `/N`、存储布局 `/s`、无 ModRM 的
+  `/n`（零操作数形式，仅 VEX，须显式给出 `L0`/`L1`）与立即数
+  后缀 `+ib`；`FIXED.` 发射固定字节序列（操作数为 `void` 或单个
+  `ax`）；`X87.` 支持 `D8`–`DF` 转义的内存形式（`/m`，组号作
+  ModRM.reg）与栈寄存器形式（`+st`，基字节加 `st(i)`），并可用
+  `WAIT` 发射前置 `9B`；`GPR.` 通用寄存器形式按宽度共享推导操作数
+  宽度（宽度 2 发 `66`，宽度 8 发 REX.W，`D64` 表示默认 64 位且
+  不发 REX.W），支持 `/r`、`/N`、`/s`、`/o`（操作码低 3 位编码
+  寄存器）与 `/n`，立即数后缀包括 `ib`/`ibu`/`iw`/`id`/`is`/`iz`/`io`；
+  `BR.` 直接分支形式（`jcc` 的近/短操作码为 `80+cc`/`70+cc`，`jmp`
+  为 `E9`/`EB`，`call` 仅有 `E8`）的操作数表恰为单个 `imm`，短形式在
+  布局松弛不满足 rel8 时自动升级为近形式。操作数类型词的匹配与诊断
+  语义由 `INSN_OP_DESCS` 描述符表驱动（生成器 `TYPE_WORDS` 词汇表，
+  含宽度约束、共享宽度与诊断类别），新增类型词只需改词汇表；数据
+  文件支持 `$group` 组宏（成员 × 模板展开，`{p}` 算术替换，见
+  `tools/insns.dat` 头部注释）。AVX-512 的 `EVEX.` 规格为第六类编码
+  形式（kind=6）：支持 NDS/NDD 角色、L0/L1/L2（128/256/512 位）、
+  `{k1}..{k7}{z}` 掩码/零合并装饰符（只允许目标操作数，出现装饰符
+  时强制 EVEX 编码）与 `T4`/`T8`/`T16`/`T32`/`T64` disp8 压缩元组
+  （disp8×N，按形式登记）；寄存器表含 zmm0..31 与 k0..7（不可作
+  地址寄存器）。每形式登记自身所需最低扩展（`InsnForm.feat`），
+  同一助记符的 VEX/EVEX 形式按宽度与装饰符自动选择、能力按形式
+  独立检查。`INSN_DEFS` 按助记符（忽略
+  大小写）排序，助记符查找为二分搜索；形式与助记符表以 C99 designated
+  initializers 输出，字段增删不会静默错位。生成物与数据源的一致性、
+  生成器对非法数据行（角色错误、未知类型词、同签名歧义/乱序形式等）
+  的拒绝路径由 `tests/check_insn_tables.py`（CTest 用例
+  `insn_tables_gen`）校验。架构演进分析与改进计划见
+  `docs/design-insn-tables.md`。
 - `lang_eval`：int64 表达式求值原语（数字字面量解析、一元/二元
   运算），由 `lang_exec` 与 `lang_asm` 共享，保证编译期与汇编期
   表达式语义一致。

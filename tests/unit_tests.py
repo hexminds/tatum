@@ -1,0 +1,1346 @@
+#!/usr/bin/env python3
+"""tatum 的黑盒单元测试（Python 版）。
+
+自动发现并运行 tests/golden 目录下全部 golden 测试用例，同时保留
+原有的 11 个内联单元测试，总用例数超过 100 个。忠实复现 CMake
+侧的全部运行语义，包括命令行参数、环境变量、工作目录、十六进制
+比对、路径前缀归一化等，确保与现有 CTest 行为完全一致。
+
+用法：
+
+    python tests/unit_tests.py --tatum build/bin/tatum.exe
+    python tests/unit_tests.py -t build/tatum -v
+    python tests/unit_tests.py -t build/tatum -k "macro|rep"
+    python tests/unit_tests.py -t build/tatum -q
+
+启动时会在终端顶部打印 tests/Logo 中的 ASCII Logo（着色时呈苔藓绿）。
+默认逐个显示测试状态，-q 切换为简洁的进度点模式。
+
+二进制查找顺序：--tatum 参数 > TATUM_BIN 环境变量 > 项目目录下
+build*/out* 等常见构建目录（含 bin/<Config> 多配置布局）。
+
+只依赖标准库。彩色输出在非 TTY 或 NO_COLOR 环境下自动关闭，
+可用 --color / --no-color 显式控制。
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import os
+import re
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+from typing import Callable
+
+ROOT = Path(__file__).resolve().parent.parent
+GOLDEN_DIR = ROOT / "tests" / "golden"
+
+# ---- ANSI 颜色 ----
+RESET = "\033[0m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+RED = "\033[31m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+CYAN = "\033[36m"
+
+# 全局状态：tatum 可执行文件路径与是否着色，由 main() 设置。
+BINARY: str | None = None
+USE_COLOR = False
+
+
+def _candidate_paths(exe: str) -> list[Path]:
+    """枚举常见 CMake 输出位置，覆盖单/多配置生成器的目录布局。"""
+    paths: list[Path] = []
+    configs = ("Debug", "Release", "RelWithDebInfo", "MinSizeRel")
+    bases = (
+        sorted(ROOT.glob("build*"))
+        + sorted(ROOT.glob("out*"))
+        + sorted(ROOT.glob("cmake-build-*"))
+    )
+    for d in bases:
+        paths.append(d / exe)                      # <build>/tatum(.exe)
+        for cfg in configs:
+            paths.append(d / cfg / exe)            # <build>/<Config>/...
+            paths.append(d / "bin" / cfg / exe)    # <build>/bin/<Config>/...
+    return paths
+
+
+def find_binary(explicit: str | None) -> str | None:
+    """按优先级查找 tatum 可执行文件，找不到返回 None。"""
+    exe = "tatum.exe" if os.name == "nt" else "tatum"
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit))
+    env = os.environ.get("TATUM_BIN")
+    if env:
+        candidates.append(Path(env))
+    candidates.extend(_candidate_paths(exe))
+
+    for p in candidates:
+        if p.is_file():
+            return str(p)
+        # Windows 上允许省略 .exe 后缀
+        if os.name == "nt" and p.suffix.lower() != ".exe":
+            pe = p.with_suffix(".exe")
+            if pe.is_file():
+                return str(pe)
+    return None
+
+
+LOGO_PATH = Path(__file__).resolve().parent / "Logo"
+
+
+def print_logo() -> None:
+    """打印 tests/Logo 中的 ASCII Logo（着色时呈苔藓绿）。"""
+    if not LOGO_PATH.is_file():
+        return
+    text = LOGO_PATH.read_text(encoding="utf-8").rstrip("\n")
+    for line in text.splitlines():
+        print(f"{GREEN}{line}{RESET}" if USE_COLOR else line)
+    print()
+    sys.stdout.flush()
+
+
+def _normalize_line_endings(text: str) -> str:
+    """把 CRLF 统一转为 LF，行尾归一化。"""
+    return text.replace("\r\n", "\n")
+
+
+def _read_normalized_text(path: Path) -> str:
+    """读取文件并归一化行尾。"""
+    return _normalize_line_endings(path.read_text(encoding="utf-8", errors="replace"))
+
+
+def _replace_prefix(text: str, prefix: str, repl: str) -> str:
+    """把文本中的指定路径前缀替换为目标字符串（用于行标记归一化）。"""
+    return text.replace(prefix, repl)
+
+
+def _file_to_hex(path: Path) -> str:
+    """把二进制文件读为小写十六进制字符串。"""
+    data = path.read_bytes()
+    return "".join(f"{b:02x}" for b in data)
+
+
+class TatumTestCase(unittest.TestCase):
+    """黑盒测试基类：经 stdin 送入源码，捕获 stdout/stderr。"""
+
+    def run_tatum(self, source: str, *args: str) -> subprocess.CompletedProcess:
+        assert BINARY is not None, "BINARY 未初始化"
+        cmd = [BINARY, "--no-config", *args, "-"]
+        return subprocess.run(
+            cmd,
+            input=source,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    def assert_output(self, source: str, expected: str, *args: str) -> None:
+        """运行并断言退出码为 0 且 stdout 与期望逐行相等。"""
+        proc = self.run_tatum(source, *args)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            "tatum 退出码 %d\nstderr:\n%s" % (proc.returncode, proc.stderr),
+        )
+        self.assertEqual(proc.stdout.splitlines(), expected.splitlines())
+
+    def assert_error(self, source: str, message: str, *args: str) -> None:
+        """运行并断言退出码非零、stderr 含指定片段。"""
+        proc = self.run_tatum(source, *args)
+        self.assertNotEqual(proc.returncode, 0, "预期非零退出码")
+        self.assertIn(message, proc.stderr)
+
+
+# ============================================================================
+# 原有的 11 个手工内联用例，作为快速回归保留
+# ============================================================================
+
+class TestDefine(TatumTestCase):
+    def test_substitution(self):
+        self.assert_output(
+            "%define WIDTH 32\n"
+            "%define HEIGHT 16\n"
+            "    db WIDTH\n"
+            "    db HEIGHT + WIDTH\n",
+            "    db 32\n"
+            "    db 16 + 32\n",
+        )
+
+    def test_empty_define_collapses(self):
+        self.assert_output(
+            "%define EMPTY\n"
+            "    db EMPTY 7\n",
+            "    db 7\n",
+        )
+
+
+class TestMacro(TatumTestCase):
+    def test_multiline_parameterized(self):
+        self.assert_output(
+            "%macro emit 2\n"
+            "    db %1 ; first\n"
+            "    db %2\n"
+            "%endmacro\n"
+            "emit 1, 2\n"
+            "emit 3, 4\n",
+            "    db 1 ; first\n"
+            "    db 2\n"
+            "    db 3 ; first\n"
+            "    db 4\n",
+        )
+
+
+class TestConditional(TatumTestCase):
+    def test_if_elif_else(self):
+        self.assert_output(
+            "%define LEVEL 2\n"
+            "%if LEVEL > 3\n"
+            "db 1\n"
+            "%elif LEVEL == 2\n"
+            "db 2\n"
+            "%else\n"
+            "db 3\n"
+            "%endif\n"
+            "%if 0\n"
+            "db 4\n"
+            "%endif\n"
+            "db 5\n",
+            "db 2\n"
+            "db 5\n",
+        )
+
+    def test_ifdef_ifndef_undef(self):
+        self.assert_output(
+            "%define FOO 1\n"
+            "%ifdef FOO\n"
+            "db 1\n"
+            "%endif\n"
+            "%ifndef FOO\n"
+            "db 2\n"
+            "%endif\n"
+            "%undef FOO\n"
+            "%ifndef FOO\n"
+            "db 3\n"
+            "%endif\n",
+            "db 1\n"
+            "db 3\n",
+        )
+
+
+class TestExpression(TatumTestCase):
+    def test_assign_arithmetic(self):
+        self.assert_output(
+            "%assign TOTAL 1 + 2 * 3\n"
+            "%assign NEG -5\n"
+            "%assign SHIFTED 1 << 4\n"
+            "%assign NEXT TOTAL + 1\n"
+            "    db TOTAL, NEG, SHIFTED, NEXT\n",
+            "    db 7, -5, 16, 8\n",
+        )
+
+
+class TestRepetition(TatumTestCase):
+    def test_rep_with_assign(self):
+        self.assert_output(
+            "%assign i 0\n"
+            "%rep 3\n"
+            "%assign i i + 1\n"
+            "    db i\n"
+            "%endrep\n",
+            "    db 1\n"
+            "    db 2\n"
+            "    db 3\n",
+        )
+
+
+class TestString(TatumTestCase):
+    def test_strlen(self):
+        self.assert_output(
+            '%strlen L1 "hello"\n'
+            '%strlen L2 "ab"\n'
+            "    db L1, L2\n",
+            "    db 5, 2\n",
+        )
+
+
+class TestErrors(TatumTestCase):
+    def test_division_by_zero(self):
+        self.assert_error("%assign x 1 / 0\n", "division by zero")
+
+    def test_unknown_directive(self):
+        self.assert_error("%bogus stuff here\n", "unknown directive")
+
+    def test_user_error(self):
+        self.assert_error(
+            "%define REASON missing config\n"
+            "%if 1\n"
+            "%error build failed: REASON\n"
+            "%endif\n",
+            "build failed: missing config",
+        )
+
+
+INLINE_TEST_CLASSES = [
+    TestDefine,
+    TestMacro,
+    TestConditional,
+    TestExpression,
+    TestRepetition,
+    TestString,
+    TestErrors,
+]
+
+
+# ============================================================================
+# Golden 测试用例的描述与动态生成
+# ============================================================================
+
+def _make_golden_pass_method(
+    case_relpath: str,
+    expected_relpath: str,
+    args: list[str] | None = None,
+    args_post: list[str] | None = None,
+    use_stdin: bool = False,
+    normalize_prefix: str | None = None,
+    env_name: str | None = None,
+    env_value: str | None = None,
+    working_dir: Path | None = None,
+    capture_stdout: bool = False,
+    hex_output: bool = False,
+) -> Callable[[unittest.TestCase], None]:
+    """生成一个 golden 通过测试方法。"""
+
+    def test_golden_pass(self: unittest.TestCase) -> None:
+        assert BINARY is not None, "BINARY 未初始化"
+
+        case_path = GOLDEN_DIR / case_relpath
+        expected_path = GOLDEN_DIR / expected_relpath
+        temp_out = GOLDEN_DIR / f"_temp_{os.urandom(8).hex()}.tmp"
+
+        try:
+            environ = os.environ.copy()
+            if env_name is not None:
+                environ[env_name] = env_value or ""
+
+            cmd_args = [BINARY]
+            cmd_args.extend(args or [])
+            if not capture_stdout:
+                cmd_args.extend(["-o", str(temp_out)])
+            if use_stdin:
+                cmd_args.append("-")
+            else:
+                cmd_args.append(str(case_path))
+            cmd_args.extend(args_post or [])
+
+            cwd = str(working_dir) if working_dir else str(GOLDEN_DIR)
+
+            if use_stdin:
+                input_text = case_path.read_bytes()
+                proc = subprocess.run(
+                    cmd_args,
+                    input=input_text,
+                    capture_output=True,
+                    cwd=cwd,
+                    env=environ,
+                )
+            else:
+                proc = subprocess.run(
+                    cmd_args,
+                    capture_output=True,
+                    cwd=cwd,
+                    env=environ,
+                )
+
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"tatum 退出码 {proc.returncode}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}",
+            )
+
+            if capture_stdout:
+                actual = _normalize_line_endings(proc.stdout.decode("utf-8", errors="replace"))
+            else:
+                temp_residue = Path(str(temp_out) + ".tmp")
+                self.assertFalse(
+                    temp_residue.exists(),
+                    f"临时文件残留: {temp_residue}",
+                )
+                if hex_output:
+                    actual = _file_to_hex(temp_out)
+                    expected_raw = expected_path.read_text(encoding="utf-8", errors="replace")
+                    expected_clean = re.sub(r"[ \t\r\n]+", "", expected_raw).lower()
+                    self.assertEqual(actual, expected_clean, f"二进制输出不匹配: {case_relpath}")
+                    return
+                else:
+                    actual = _read_normalized_text(temp_out)
+
+            expected = _read_normalized_text(expected_path)
+
+            if normalize_prefix is not None:
+                # Windows: 先把实际输出中的反斜杠归一化为正斜杠，再替换前缀
+                actual = actual.replace("\\", "/")
+                normalized_prefix = normalize_prefix.replace("\\", "/")
+                actual = _replace_prefix(actual, normalized_prefix, "<root>")
+                expected = _replace_prefix(expected, normalized_prefix, "<root>")
+
+            self.assertEqual(actual, expected, f"输出不匹配: {case_relpath}")
+        finally:
+            if temp_out.exists():
+                temp_out.unlink()
+
+    return test_golden_pass
+
+
+def _make_golden_fail_method(
+    case_relpath: str,
+    expected_regex: str,
+    args: list[str] | None = None,
+    expect_rc: int | None = None,
+    use_stdin: bool = False,
+    expected_stdout_relpath: str | None = None,
+    expect_empty_stdout: bool = False,
+    working_dir: Path | None = None,
+) -> Callable[[unittest.TestCase], None]:
+    """生成一个 golden 失败测试方法。"""
+
+    def test_golden_fail(self: unittest.TestCase) -> None:
+        assert BINARY is not None, "BINARY 未初始化"
+
+        case_path = GOLDEN_DIR / case_relpath
+
+        environ = os.environ.copy()
+        cmd_args = [BINARY]
+        cmd_args.extend(args or [])
+        if use_stdin:
+            cmd_args.append("-")
+        else:
+            cmd_args.append(str(case_path))
+
+        cwd = str(working_dir) if working_dir else str(GOLDEN_DIR)
+
+        if use_stdin:
+            input_text = case_path.read_bytes()
+            proc = subprocess.run(
+                cmd_args,
+                input=input_text,
+                capture_output=True,
+                cwd=cwd,
+                env=environ,
+            )
+        else:
+            proc = subprocess.run(
+                cmd_args,
+                capture_output=True,
+                cwd=cwd,
+                env=environ,
+            )
+
+        if expect_rc is None:
+            self.assertNotEqual(
+                proc.returncode,
+                0,
+                f"预期失败但 tatum 退出码为 0\nstdout:\n{proc.stdout.decode('utf-8', errors='replace')}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}",
+            )
+        else:
+            self.assertEqual(
+                proc.returncode,
+                expect_rc,
+                f"预期退出码 {expect_rc}, 实际得到 {proc.returncode}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}",
+            )
+
+        stderr_text = proc.stderr.decode("utf-8", errors="replace")
+        self.assertRegex(stderr_text, re.compile(expected_regex, re.MULTILINE))
+
+        if expected_stdout_relpath is not None:
+            expected_stdout_path = GOLDEN_DIR / expected_stdout_relpath
+            actual_stdout = _normalize_line_endings(proc.stdout.decode("utf-8", errors="replace"))
+            expected_stdout = _read_normalized_text(expected_stdout_path)
+            self.assertEqual(actual_stdout, expected_stdout, "stdout 不匹配")
+
+        if expect_empty_stdout:
+            self.assertEqual(
+                proc.stdout.decode("utf-8", errors="replace"),
+                "",
+                "预期 stdout 为空",
+            )
+
+    return test_golden_fail
+
+
+def generate_golden_test_class() -> type[unittest.TestCase]:
+    """动态生成包含全部 golden 用例的测试类。"""
+    tests: dict[str, Callable] = {}
+
+    # ------------------------------
+    # 基础正常用例：GOLDEN_CASES 循环
+    # ------------------------------
+    basic_cases = [
+        "define_basic", "define_param", "xdefine", "assign", "icase", "concat",
+        "escape", "comment", "comment_block", "comment_block_scope", "undef",
+        "continuation", "include_rel", "if_basic", "if_nested", "ifdef",
+        "ifidn", "iftypes", "macro_basic", "macro_args", "macro_local",
+        "macro_local_name", "macro_rotate", "macro_rep", "macro_rep_nested",
+        "macro_nested", "macro_empty_arg", "ctx_stack", "macro_imacro",
+        "macro_range", "str_defstr", "str_deftok", "str_strcat", "str_strlen",
+        "str_substr", "str_str", "define_paren_zero", "macro_rmacro",
+        "macro_name_refs", "macro_label_prefix", "macro_exitmacro",
+        "macro_default_expr", "macro_label_call", "exit_cond_cleanup",
+        "namespace", "unmacro", "macro_overload", "macro_label_chain",
+    ]
+    for name in basic_cases:
+        method = _make_golden_pass_method(
+            f"cases/{name}.tasm",
+            f"expected/{name}.asm",
+        )
+        method_name = f"test_pass_{name}"
+        method.__name__ = method_name
+        tests[method_name] = method
+
+    # 各种注释相关用例
+    tests["test_pass_comment_block_keep"] = _make_golden_pass_method(
+        "cases/comment_block_keep.tasm",
+        "expected/comment_block_keep.asm",
+    )
+    tests["test_pass_comment_keep_line"] = _make_golden_pass_method(
+        "cases/comment_keep_line.tasm",
+        "expected/comment_keep_line.asm",
+    )
+    tests["test_pass_comment_drop_line"] = _make_golden_pass_method(
+        "cases/comment_drop_line.tasm",
+        "expected/comment_drop_line.asm",
+    )
+    tests["test_pass_comment_keep_block"] = _make_golden_pass_method(
+        "cases/comment_keep_block.tasm",
+        "expected/comment_keep_block.asm",
+    )
+    tests["test_pass_comment_drop_block"] = _make_golden_pass_method(
+        "cases/comment_drop_block.tasm",
+        "expected/comment_drop_block.asm",
+    )
+    tests["test_pass_comment_priority_keep"] = _make_golden_pass_method(
+        "cases/comment_priority_keep.tasm",
+        "expected/comment_priority_keep.asm",
+        args=["--comment-priority=keep"],
+    )
+
+    # 嵌套注释
+    tests["test_pass_comment_nesting_default"] = _make_golden_pass_method(
+        "cases/comment_nesting.tasm",
+        "expected/comment_nesting_off.asm",
+    )
+    tests["test_pass_comment_nesting_cli"] = _make_golden_pass_method(
+        "cases/comment_nesting.tasm",
+        "expected/comment_nesting_on.asm",
+        args=["--comment-nesting=on"],
+    )
+    tests["test_pass_comment_nesting_config"] = _make_golden_pass_method(
+        "cases/comment_nesting.tasm",
+        "expected/comment_nesting_on.asm",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'comment_nesting.jsonc'}"],
+    )
+
+    # 空白保留
+    tests["test_pass_whitespace_preserve"] = _make_golden_pass_method(
+        "cases/whitespace_preserve.tasm",
+        "expected/whitespace_preserve.asm",
+        args=["--whitespace=preserve"],
+    )
+    tests["test_pass_config_whitespace_preserve"] = _make_golden_pass_method(
+        "cases/whitespace_preserve.tasm",
+        "expected/whitespace_preserve.asm",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'whitespace_preserve.jsonc'}"],
+    )
+
+    # show-config
+    tests["test_pass_show_config_default"] = _make_golden_pass_method(
+        "", "expected/show_config_default.json",
+        args=["--show-config=default"],
+        capture_stdout=True,
+    )
+    tests["test_pass_show_config_actual_default"] = _make_golden_pass_method(
+        "", "expected/show_config_default.json",
+        args=["--show-config=actual", "--no-config"],
+        capture_stdout=True,
+    )
+    tests["test_pass_show_config_actual_merged"] = _make_golden_pass_method(
+        "", "expected/show_config_actual.json",
+        args=[
+            "--show-config=actual",
+            f"--config={GOLDEN_DIR / 'configdir' / 'show_config_actual.jsonc'}",
+            "--whitespace=preserve",
+            "--comment-priority=keep",
+            "--comment-nesting=off",
+            "--max-depth=64",
+            "--max-rep=1000",
+        ],
+        capture_stdout=True,
+    )
+
+    # max-limits
+    tests["test_pass_max_rep_cli"] = _make_golden_pass_method(
+        "cases/max_limits.tasm",
+        "expected/max_limits.asm",
+        args=["--max-rep=5"],
+    )
+    tests["test_pass_max_rep_config"] = _make_golden_pass_method(
+        "cases/max_limits.tasm",
+        "expected/max_limits.asm",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'max_rep.jsonc'}"],
+    )
+
+    # include 路径
+    tests["test_pass_include_path"] = _make_golden_pass_method(
+        "cases/include_path.tasm",
+        "expected/include_path.asm",
+        args=[f"-I{GOLDEN_DIR / 'cases' / 'libdir'}"],
+    )
+    tests["test_pass_include_macro"] = _make_golden_pass_method(
+        "cases/include_macro.tasm",
+        "expected/include_macro.asm",
+        args=[f"-I{GOLDEN_DIR / 'cases' / 'libdir'}"],
+    )
+    tests["test_pass_pathsearch"] = _make_golden_pass_method(
+        "cases/pathsearch.tasm",
+        "expected/pathsearch.asm",
+        args=[f"-I{GOLDEN_DIR / 'cases' / 'libdir'}"],
+    )
+
+    # 环境变量
+    tests["test_pass_cond_env"] = _make_golden_pass_method(
+        "cases/cond_env.tasm",
+        "expected/cond_env.asm",
+        env_name="TATUM_TEST_ENV",
+        env_value="1",
+    )
+    tests["test_pass_cond_env_empty"] = _make_golden_pass_method(
+        "cases/cond_env_empty.tasm",
+        "expected/cond_env_empty.asm",
+        env_name="TATUM_TEST_EMPTY_ENV",
+        env_value="",
+    )
+
+    # 自定义前缀
+    tests["test_pass_prefix"] = _make_golden_pass_method(
+        "cases/prefix.tasm",
+        "expected/prefix.asm",
+        args=["-p!"],
+    )
+
+    # include 绝对路径：动态替换 @GOLDEN_DIR@ 后临时生成
+    def _gen_test_include_abs(self):
+        include_abs_in = GOLDEN_DIR / "cases" / "include_abs.tasm.in"
+        include_abs_content = include_abs_in.read_text(encoding="utf-8")
+        include_abs_content = include_abs_content.replace("@GOLDEN_DIR@", str(GOLDEN_DIR).replace("\\", "/"))
+        temp_include_abs = GOLDEN_DIR / f"_temp_inc_abs_{os.urandom(8).hex()}.tasm"
+        temp_include_abs.write_text(include_abs_content, encoding="utf-8")
+        temp_out = GOLDEN_DIR / f"_temp_out_{os.urandom(8).hex()}.tmp"
+        try:
+            assert BINARY is not None, "BINARY 未初始化"
+            proc = subprocess.run(
+                [BINARY, "-o", str(temp_out), str(temp_include_abs)],
+                capture_output=True,
+                cwd=str(GOLDEN_DIR),
+            )
+            self.assertEqual(proc.returncode, 0, f"退出码 {proc.returncode}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}")
+            actual = _read_normalized_text(temp_out)
+            expected = _read_normalized_text(GOLDEN_DIR / "expected" / "include_abs.asm")
+            self.assertEqual(actual, expected, "输出不匹配")
+        finally:
+            temp_include_abs.unlink(missing_ok=True)
+            temp_out.unlink(missing_ok=True)
+    tests["test_pass_include_abs"] = _gen_test_include_abs
+
+    # 命令行 -D
+    tests["test_pass_cmdline_define"] = _make_golden_pass_method(
+        "cases/cmdline_define.tasm",
+        "expected/cmdline_define.asm",
+        args=["-DWITHDEF=123"],
+    )
+    tests["test_pass_cmdline_define_long"] = _make_golden_pass_method(
+        "cases/cmdline_define.tasm",
+        "expected/cmdline_define.asm",
+        args=["--define=WITHDEF=123"],
+    )
+    tests["test_pass_cmdline_define_abbrev"] = _make_golden_pass_method(
+        "cases/cmdline_define.tasm",
+        "expected/cmdline_define.asm",
+        args=["--def=WITHDEF=123"],
+    )
+    tests["test_pass_include_long"] = _make_golden_pass_method(
+        "cases/include_path.tasm",
+        "expected/include_path.asm",
+        args=[f"--include={GOLDEN_DIR / 'cases' / 'libdir'}"],
+    )
+
+    # stdin
+    tests["test_pass_cmdline_stdin"] = _make_golden_pass_method(
+        "cases/define_basic.tasm",
+        "expected/define_basic.asm",
+        use_stdin=True,
+    )
+
+    # 参数排列
+    tests["test_pass_cmdline_permute"] = _make_golden_pass_method(
+        "cases/cmdline_define.tasm",
+        "expected/cmdline_define.asm",
+        args_post=["-DWITHDEF=123"],
+    )
+
+    # 行标记
+    tests["test_pass_line_markers"] = _make_golden_pass_method(
+        "cases/line_markers.tasm",
+        "expected/line_markers.asm",
+        args=["--line-markers"],
+        normalize_prefix=str(GOLDEN_DIR),
+    )
+    tests["test_pass_rep_line_markers"] = _make_golden_pass_method(
+        "cases/rep_line_markers.tasm",
+        "expected/rep_line_markers.asm",
+        args=["--line-markers"],
+        normalize_prefix=str(GOLDEN_DIR),
+    )
+
+    # 替换已存在输出文件：先预写 stale 内容到目标输出路径，再运行 tatum
+    def _gen_test_preexist(self):
+        assert BINARY is not None, "BINARY 未初始化"
+        case_path = GOLDEN_DIR / "cases" / "define_basic.tasm"
+        expected_path = GOLDEN_DIR / "expected" / "define_basic.asm"
+        temp_out = GOLDEN_DIR / f"_temp_preexist_{os.urandom(8).hex()}.out"
+        temp_out.write_text("stale\n", encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [BINARY, "-o", str(temp_out), str(case_path)],
+                capture_output=True,
+                cwd=str(GOLDEN_DIR),
+            )
+            self.assertEqual(proc.returncode, 0, f"退出码 {proc.returncode}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}")
+            actual = _read_normalized_text(temp_out)
+            expected = _read_normalized_text(expected_path)
+            self.assertEqual(actual, expected, "输出不匹配（预存文件替换失败）")
+        finally:
+            temp_out.unlink(missing_ok=True)
+    tests["test_pass_cli_replace_existing"] = _gen_test_preexist
+
+    # 配置文件相关
+    tests["test_pass_config_file"] = _make_golden_pass_method(
+        "cases/config_comment.tasm",
+        "expected/config_comment.asm",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}"],
+    )
+    tests["test_pass_config_default"] = _make_golden_pass_method(
+        "cases/config_comment.tasm",
+        "expected/config_comment.asm",
+        working_dir=GOLDEN_DIR / "configdir",
+    )
+    tests["test_pass_config_cli_comment"] = _make_golden_pass_method(
+        "cases/config_comment.tasm",
+        "expected/config_comment_cli.asm",
+        args=[
+            f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}",
+            "--comment=/",
+        ],
+    )
+    tests["test_pass_config_no_config"] = _make_golden_pass_method(
+        "cases/define_basic.tasm",
+        "expected/define_basic.asm",
+        args=["--no-config"],
+        working_dir=GOLDEN_DIR / "configdir",
+    )
+
+    # lang 前端
+    tests["test_pass_lang_basic"] = _make_golden_pass_method(
+        "cases/lang_basic.tasm",
+        "expected/lang_basic.asm",
+        args=["--frontend=lang", "--emit-asm"],
+    )
+    tests["test_pass_lang_bin"] = _make_golden_pass_method(
+        "cases/lang_bin.tasm",
+        "expected/lang_bin.hex",
+        args=["--frontend=lang"],
+        hex_output=True,
+    )
+    tests["test_pass_lang_facilities"] = _make_golden_pass_method(
+        "cases/lang_facilities.tasm",
+        "expected/lang_facilities.hex",
+        args=["--frontend=lang"],
+        hex_output=True,
+    )
+    tests["test_pass_lang_cli_default_asm"] = _make_golden_pass_method(
+        "cases/lang_basic.tasm",
+        "expected/lang_basic.hex",
+        args=["--frontend=lang"],
+        hex_output=True,
+    )
+    tests["test_pass_lang_cli_branch_auto"] = _make_golden_pass_method(
+        "cases/lang_branch.tasm",
+        "expected/lang_branch_auto.hex",
+        args=["--frontend=lang"],
+        hex_output=True,
+    )
+    tests["test_pass_lang_cli_branch_none"] = _make_golden_pass_method(
+        "cases/lang_branch.tasm",
+        "expected/lang_branch_none.hex",
+        args=["--frontend=lang", "--branch-relax=none"],
+        hex_output=True,
+    )
+
+    # ------------------------------
+    # 失败用例：全部 GOLDEN_FAIL_CASES
+    # ------------------------------
+    fail_specs = [
+        ("fail_divzero", "division by zero"),
+        ("fail_param_range", "out of range"),
+        ("fail_unknown_directive", "unknown directive"),
+        ("fail_argcount", "expects 2 argument"),
+        ("fail_include", "not found"),
+        ("fail_endif_unmatched", "without matching"),
+        ("fail_elif_without_if", "without matching"),
+        ("fail_unterminated_if", "unterminated conditional block"),
+        ("fail_user_error", "missing config"),
+        ("fail_if_divzero", "division by zero"),
+        ("fail_macro_unterminated", "unterminated %macro"),
+        ("fail_macro_argcount", "expects 2 argument"),
+        ("fail_rotate_no_macro", "outside of a macro"),
+        ("fail_local_outside", "outside of a macro"),
+        ("fail_local_dup", "already declared"),
+        ("fail_ifenv_args", "environment variable name"),
+        ("fail_exitrep", "outside of a %rep"),
+        ("fail_rep_unterminated", "unterminated %rep"),
+        ("fail_macro_param_range", "out of range"),
+        ("fail_endmacro_orphan", "without matching"),
+        ("fail_rep_negative", "negative iteration count"),
+        ("fail_rep_too_large", "exceeds limit"),
+        ("fail_macro_recursive", "recursive invocation"),
+        ("fail_pop_empty", "without matching %push"),
+        ("fail_repl_empty", "without matching %push"),
+        ("fail_macro_range", "invalid parameter range"),
+        ("fail_macro_defaults", "too many default values"),
+        ("fail_macro_min_args", "expects between 2 and 3 argument"),
+        ("fail_defstr_name", "requires a macro name"),
+        ("fail_str_argtype", "expects a string constant"),
+        ("fail_strcat_type", "is not a string constant"),
+        ("fail_substr_index", "must not be 0"),
+        ("fail_substr_range", "out of range"),
+        ("fail_substr_length", "negative length"),
+        ("fail_paren_zero_args", "expects 0 argument"),
+        ("fail_rmacro_depth", "depth exceeds"),
+        ("fail_exitmacro", "outside of a macro"),
+        ("fail_default_param_range", "out of range"),
+        ("fail_define_dup_param", "duplicate parameter name"),
+        ("fail_pathsearch", "not found"),
+        ("fail_depend", "depend file"),
+        ("fail_unmacro_args", "requires a macro name"),
+        ("fail_ifmacro_args", "expects exactly one macro name"),
+        ("fail_macro_overload_overlap", "overlaps existing definition"),
+        ("fail_macro_overload_nomatch", "no overload of macro"),
+        ("fail_macro_overload_case", "must agree on case sensitivity"),
+    ]
+    for name, regex in fail_specs:
+        method = _make_golden_fail_method(f"fail_cases/{name}.tasm", regex)
+        method_name = f"test_fail_{name}"
+        method.__name__ = method_name
+        tests[method_name] = method
+
+    # 失败位置格式
+    tests["test_fail_location"] = _make_golden_fail_method(
+        "fail_cases/fail_unknown_directive.tasm",
+        r"fail_unknown_directive.tasm:1:1: error: unknown directive",
+    )
+
+    # fail_fatal
+    tests["test_fail_fatal"] = _make_golden_fail_method(
+        "fail_cases/fail_fatal.tasm",
+        r"stop here",
+        expected_stdout_relpath="fail_cases/fail_fatal.stdout",
+        expect_rc=1,
+    )
+
+    # fail_ifdef_badarg
+    tests["test_fail_ifdef_badarg"] = _make_golden_fail_method(
+        "fail_cases/fail_ifdef_badarg.tasm",
+        r"expects exactly one macro name",
+    )
+
+    # 各种 CLI 参数非法用例
+    tests["test_fail_cli_comment_priority_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid comment priority",
+        args=["--comment-priority=bogus"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_comment_nesting_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid comment nesting mode",
+        args=["--comment-nesting=bogus"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_whitespace_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid whitespace mode",
+        args=["--whitespace=bogus"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_show_config_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid show-config",
+        args=["--show-config=bogus"],
+        expect_rc=2,
+    )
+    tests["test_fail_max_rep_exceeded"] = _make_golden_fail_method(
+        "fail_cases/fail_rep_too_large.tasm",
+        r"exceeds limit",
+        args=["--max-rep=10"],
+    )
+    tests["test_fail_max_depth_cli"] = _make_golden_fail_method(
+        "fail_cases/fail_rmacro_depth.tasm",
+        r"depth exceeds",
+        args=["--max-depth=1"],
+    )
+    tests["test_fail_max_include_cli"] = _make_golden_fail_method(
+        "fail_cases/fail_include_depth.tasm",
+        r"nesting exceeds",
+        args=["--max-include=1"],
+    )
+    tests["test_fail_cli_max_rep_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid max-rep",
+        args=["--max-rep=0"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_max_depth_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid max-depth",
+        args=["--max-depth=abc"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_max_include_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid max-include",
+        args=["--max-include=-1"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_unknown_option"] = _make_golden_fail_method(
+        "cases/cmdline_define.tasm",
+        r"unrecognized option",
+        args=["--bogus"],
+    )
+    tests["test_fail_cli_duplicate_output"] = _make_golden_fail_method(
+        "cases/cmdline_define.tasm",
+        r"duplicate output option",
+        args=["-o", "/tmp/dup1", "-o", "/tmp/dup2"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_empty_output"] = _make_golden_fail_method(
+        "cases/cmdline_define.tasm",
+        r"empty output file name",
+        args=["--output="],
+        expect_rc=2,
+    )
+
+    # 同一文件输入输出：先复制源文件到临时路径，输入输出完全相同
+    def _gen_test_same_file(self):
+        assert BINARY is not None, "BINARY 未初始化"
+        orig_src = GOLDEN_DIR / "cases" / "define_basic.tasm"
+        temp_both = GOLDEN_DIR / f"_temp_same_{os.urandom(8).hex()}.tasm"
+        import shutil
+        shutil.copy2(orig_src, temp_both)
+        try:
+            proc = subprocess.run(
+                [BINARY, "-o", str(temp_both), str(temp_both)],
+                capture_output=True,
+                cwd=str(GOLDEN_DIR),
+            )
+            self.assertNotEqual(proc.returncode, 0, f"预期失败但退出码为 0\nstdout:\n{proc.stdout.decode('utf-8', errors='replace')}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}")
+            self.assertRegex(
+                proc.stderr.decode("utf-8", errors="replace"),
+                re.compile(r"input and output are the same file", re.MULTILINE),
+            )
+            # 验证源文件未被修改
+            after = temp_both.read_bytes()
+            before = orig_src.read_bytes()
+            self.assertEqual(before, after, "源文件被修改了！")
+        finally:
+            temp_both.unlink(missing_ok=True)
+    tests["test_fail_cli_same_file"] = _gen_test_same_file
+
+    # 输出目录不可写
+    tests["test_fail_cli_output_unwritable"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"cannot write output file",
+        args=["-o", str(GOLDEN_DIR)],
+        expect_rc=1,
+    )
+
+    tests["test_fail_cli_invalid_define"] = _make_golden_fail_method(
+        "cases/cmdline_define.tasm",
+        r"invalid macro name",
+        args=["-D1FOO=1"],
+        expect_rc=1,
+    )
+    tests["test_fail_cli_prefix_multichar"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid prefix character",
+        args=["-pab"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_prefix_alnum"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid prefix character",
+        args=["-p1"],
+        expect_rc=2,
+    )
+    tests["test_fail_prefix_unknown"] = _make_golden_fail_method(
+        "fail_cases/fail_prefix_unknown.tasm",
+        r"unknown directive.*bogus",
+        args=["-p!"],
+        expect_rc=1,
+    )
+    tests["test_fail_cli_depend_stdin"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"dependency output requires an output file",
+        args=["-M"],
+        use_stdin=True,
+        expect_rc=2,
+    )
+    tests["test_fail_depend_error"] = _make_golden_fail_method(
+        "fail_cases/fail_include.tasm",
+        r"not found",
+        args=["-M"],
+        expect_rc=1,
+        expect_empty_stdout=True,
+    )
+
+    # 配置文件错误
+    tests["test_fail_config_missing"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"cannot open configuration file",
+        args=["--config=no_such_config.jsonc"],
+        expect_rc=2,
+    )
+    tests["test_fail_config_bad"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"unknown key",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'bad.jsonc'}"],
+        expect_rc=2,
+    )
+    tests["test_fail_config_bad_default"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid directive prefix character",
+        working_dir=GOLDEN_DIR / "configdir_bad",
+        expect_rc=2,
+    )
+    tests["test_fail_config_conflict"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"mutually exclusive",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}", "--no-config"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_comment_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid comment character",
+        args=["--comment=ab"],
+        expect_rc=2,
+    )
+    tests["test_fail_config_same_char"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"must differ",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'tatum.jsonc'}", "--comment=!"],
+        expect_rc=2,
+    )
+
+    # lang 前端失败用例
+    tests["test_fail_lang_align_invalid"] = _make_golden_fail_method(
+        "fail_cases/lang_align_invalid.tasm",
+        r"align argument must be a positive power of two",
+        args=["--frontend=lang"],
+    )
+    tests["test_fail_lang_cli_emit_without_lang"] = _make_golden_fail_method(
+        "cases/lang_basic.tasm",
+        r"--emit-asm requires --frontend=lang",
+        args=["--emit-asm"],
+        expect_rc=2,
+    )
+    tests["test_fail_lang_cli_invalid_frontend"] = _make_golden_fail_method(
+        "cases/lang_basic.tasm",
+        r"invalid frontend",
+        args=["--frontend=bogus"],
+        expect_rc=2,
+    )
+    tests["test_fail_lang_cli_dependencies"] = _make_golden_fail_method(
+        "cases/lang_basic.tasm",
+        r"--dependencies is not supported",
+        args=["--frontend=lang", "--emit-asm", "-M"],
+        expect_rc=2,
+    )
+    tests["test_fail_lang_redefinition"] = _make_golden_fail_method(
+        "fail_cases/lang_redefinition.tasm",
+        r"redefinition of .a.",
+        args=["--frontend=lang", "--emit-asm"],
+        expect_rc=1,
+    )
+    tests["test_fail_lang_break_outside"] = _make_golden_fail_method(
+        "fail_cases/lang_break_outside.tasm",
+        r"#break outside loop",
+        args=["--frontend=lang", "--emit-asm"],
+        expect_rc=1,
+    )
+    tests["test_fail_lang_trace"] = _make_golden_fail_method(
+        "fail_cases/lang_trace.tasm",
+        r"in expansion of #macro .inner.",
+        args=["--frontend=lang", "--emit-asm"],
+        expect_rc=1,
+    )
+    tests["test_fail_lang_asm_undefined"] = _make_golden_fail_method(
+        "fail_cases/lang_asm_undefined.tasm",
+        r"undefined symbol .nowhere.",
+        args=["--frontend=lang"],
+        expect_rc=1,
+    )
+    tests["test_fail_lang_asm_duplicate"] = _make_golden_fail_method(
+        "fail_cases/lang_asm_duplicate.tasm",
+        r"duplicate symbol .x.",
+        args=["--frontend=lang"],
+        expect_rc=1,
+    )
+    tests["test_fail_lang_asm_range"] = _make_golden_fail_method(
+        "fail_cases/lang_asm_range.tasm",
+        r"out of range for db",
+        args=["--frontend=lang"],
+        expect_rc=1,
+    )
+    tests["test_fail_lang_asm_insn"] = _make_golden_fail_method(
+        "fail_cases/lang_asm_insn.tasm",
+        r"unsupported instruction .invept.",
+        args=["--frontend=lang"],
+        expect_rc=1,
+    )
+
+    # 组装动态类
+    klass = type("TestGolden", (unittest.TestCase,), tests)
+    return klass
+
+
+# ============================================================================
+# 测试运行器基础设施
+# ============================================================================
+
+class _WritelnStream:
+    """包装缺少 writeln 的文本流，补齐 unittest 3.13+ 所需的 writeln。"""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, s: str) -> int:
+        return self._stream.write(s)
+
+    def writeln(self, s: str = "") -> None:
+        self._stream.write(s + "\n")
+
+    def flush(self) -> None:
+        self._stream.flush()
+
+    def isatty(self) -> bool:
+        return self._stream.isatty()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+class ColorTextTestResult(unittest.TextTestResult):
+    """带 ANSI 着色的 TextTestResult，统一自己控制状态输出。"""
+
+    def __init__(self, stream, descriptions, verbosity, use_color=False):
+        super().__init__(stream, descriptions, verbosity)
+        self.use_color = use_color
+
+    def _paint(self, text: str, color: str) -> str:
+        return f"{color}{text}{RESET}" if self.use_color else text
+
+    def _mark(self, short: str, word: str, color: str) -> None:
+        if self.showAll:
+            self.stream.writeln(self._paint(word, color))
+        else:
+            self.stream.write(self._paint(short, color))
+        self.stream.flush()
+
+    def startTest(self, test):
+        unittest.result.TestResult.startTest(self, test)
+        if self.showAll:
+            self.stream.write(
+                self._paint("test ", CYAN) + self.getDescription(test) + " ... "
+            )
+            self.stream.flush()
+
+    def addSuccess(self, test):
+        unittest.result.TestResult.addSuccess(self, test)
+        self._mark(".", "ok", GREEN)
+
+    def addFailure(self, test, err):
+        unittest.result.TestResult.addFailure(self, test, err)
+        self._mark("F", "FAIL", RED)
+
+    def addError(self, test, err):
+        unittest.result.TestResult.addError(self, test, err)
+        self._mark("E", "ERROR", YELLOW)
+
+    def addSkip(self, test, reason):
+        unittest.result.TestResult.addSkip(self, test, reason)
+        self._mark("s", f"skipped ({reason})", YELLOW)
+
+    def addExpectedFailure(self, test, err):
+        unittest.result.TestResult.addExpectedFailure(self, test, err)
+        self._mark("x", "expected failure", YELLOW)
+
+    def addUnexpectedSuccess(self, test):
+        unittest.result.TestResult.addUnexpectedSuccess(self, test)
+        self._mark("u", "unexpected success", RED)
+
+    def printErrorList(self, flavour: str, errors) -> None:
+        colour = RED if flavour == "FAIL" else YELLOW
+        for test, err in errors:
+            self.stream.writeln(self.separator1)
+            self.stream.writeln(
+                self._paint(f"{flavour}: {self.getDescription(test)}", colour)
+            )
+            self.stream.writeln(self.separator2)
+            self.stream.writeln(self._paint(str(err), colour))
+
+
+def filter_suite(suite: unittest.TestSuite, pattern: str) -> unittest.TestSuite:
+    """按 id 正则过滤测试套件（对应 -k 参数）。"""
+    rx = re.compile(pattern)
+    out = unittest.TestSuite()
+
+    def walk(node) -> None:
+        for t in node:
+            if isinstance(t, unittest.TestSuite):
+                walk(t)
+            elif rx.search(t.id()):
+                out.addTest(t)
+
+    walk(suite)
+    return out
+
+
+def print_summary(result: ColorTextTestResult, elapsed: float) -> None:
+    """输出带颜色的汇总行。"""
+
+    def p(text: str, color: str) -> str:
+        return f"{color}{text}{RESET}" if USE_COLOR else text
+
+    fails = len(result.failures)
+    errors = len(result.errors)
+    skipped = len(result.skipped)
+    expected = len(result.expectedFailures)
+    unexpected = len(result.unexpectedSuccesses)
+    ok = not fails and not errors and not unexpected
+
+    sys.stdout.write("\n")
+    sys.stdout.write(p("─" * 56, DIM) + "\n")
+    sys.stdout.write(f"Ran {result.testsRun} tests in {elapsed:.3f}s\n")
+
+    bits = []
+    if fails:
+        bits.append(p(f"{fails} failed", RED))
+    if errors:
+        bits.append(p(f"{errors} errors", YELLOW))
+    if unexpected:
+        bits.append(p(f"{unexpected} unexpected", RED))
+    if expected:
+        bits.append(p(f"{expected} expected-fail", YELLOW))
+    if skipped:
+        bits.append(p(f"{skipped} skipped", YELLOW))
+
+    line = p("OK", GREEN) if ok else p("FAILED", RED)
+    if bits:
+        line += "  (" + ", ".join(bits) + ")"
+    sys.stdout.write(line + "\n")
+
+
+def decide_color(args) -> bool:
+    if args.no_color:
+        return False
+    if args.color:
+        return True
+    if os.environ.get("NO_COLOR"):
+        return False
+    return sys.stdout.isatty()
+
+
+def build_suite() -> unittest.TestSuite:
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite()
+    for cls in INLINE_TEST_CLASSES:
+        suite.addTests(loader.loadTestsFromTestCase(cls))
+    suite.addTests(loader.loadTestsFromTestCase(generate_golden_test_class()))
+    return suite
+
+
+def main(argv=None) -> int:
+    global BINARY, USE_COLOR
+
+    parser = argparse.ArgumentParser(
+        description="tatum 黑盒单元测试（彩色输出，含全部 golden 用例）",
+        add_help=True,
+    )
+    parser.add_argument("--tatum", "-t", help="tatum 可执行文件路径")
+    parser.add_argument("--color", action="store_true", help="强制彩色输出")
+    parser.add_argument("--no-color", action="store_true", help="禁用彩色输出")
+    parser.add_argument("-v", "--verbose", action="store_true", help="逐个显示测试（默认开启）")
+    parser.add_argument("-q", "--quiet", action="store_true", help="简洁模式：仅显示进度点")
+    parser.add_argument("-k", "--pattern", help="只运行名称匹配（正则）的测试")
+    args = parser.parse_args(argv)
+
+    USE_COLOR = decide_color(args)
+
+    print_logo()
+
+    BINARY = find_binary(args.tatum)
+    if BINARY is None:
+        msg = (
+            f"{RED}错误：未找到 tatum 可执行文件。{RESET}"
+            if USE_COLOR
+            else "错误：未找到 tatum 可执行文件。"
+        )
+        print(msg, file=sys.stderr)
+        print(
+            "请用 --tatum PATH 或环境变量 TATUM_BIN 指定，或先在 build/ 下编译。",
+            file=sys.stderr,
+        )
+        return 2
+
+    suite = build_suite()
+    if args.pattern:
+        suite = filter_suite(suite, args.pattern)
+
+    verbosity = 1 if args.quiet else 2
+    result = ColorTextTestResult(
+        _WritelnStream(sys.stdout), True, verbosity, use_color=USE_COLOR
+    )
+    start = time.perf_counter()
+    result.startTestRun()
+    try:
+        suite.run(result)
+    finally:
+        result.stopTestRun()
+    elapsed = time.perf_counter() - start
+
+    result.printErrors()
+    print_summary(result, elapsed)
+
+    fails = len(result.failures)
+    errors = len(result.errors)
+    unexpected = len(result.unexpectedSuccesses)
+    return 0 if not (fails or errors or unexpected) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,7 @@
+%strcat A "foo", "bar"
+%strcat B "a", "", "b"
+%define X "x"
+%strcat C X, "y"
+    db A
+    db B
+    db C

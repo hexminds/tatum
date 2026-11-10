@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from gen_cpu_tables import FEATURES, INSTRUCTIONS, feat_ident
+from gen_cpu_tables import FEATURES, feat_ident
 
 TOOLS_DIR = Path(__file__).resolve().parent
 DAT_PATH = TOOLS_DIR / "insns.dat"
@@ -27,42 +27,194 @@ OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
 # 词汇表
 # ---------------------------------------------------------------------------
 
-# 操作数类型词 -> 生成的枚举名。
-OPERAND_TYPES = {
-    "vx": "INSN_OP_VX",
-    "vx/mvx": "INSN_OP_VX_MEM",
-    "mvx": "INSN_OP_MEM_VX",
-    "xmm": "INSN_OP_XMM",
-    "ymm": "INSN_OP_YMM",
-    "xmm/m16": "INSN_OP_XMM_M16",
-    "xmm/m32": "INSN_OP_XMM_M32",
-    "xmm/m64": "INSN_OP_XMM_M64",
-    "xmm/m128": "INSN_OP_XMM_M128",
-    "ymm/m256": "INSN_OP_YMM_M256",
-    "m32": "INSN_OP_M32",
-    "m64": "INSN_OP_M64",
-    "m32!": "INSN_OP_M32_REQ",
-    "m64!": "INSN_OP_M64_REQ",
-    "r32": "INSN_OP_R32",
-    "r64": "INSN_OP_R64",
-    "r32/m32": "INSN_OP_R32_M32",
-    "r64/m64": "INSN_OP_R64_M64",
-    "imm8": "INSN_OP_IMM8",
+# ---------------------------------------------------------------------------
+# 操作数类型词词汇表
+#
+# 每个类型词的匹配与诊断语义全部由描述符驱动：生成
+# lang_insn_tables.h 中的 InsnOpDesc 表，lang_asm.c 的模式引擎查表
+# 匹配与报错。新增类型词只需在 TYPE_WORDS 中登记并重新生成，
+# C 源码无需改动。
+#
+# 描述符字段（与生成头文件中的 InsnOpDesc 一一对应）：
+#   kind：     K_VPATH 寄存器/内存（字段 reg_w/mem_w）；K_GPATH gpr 族
+#              （共享宽度语义）；K_FIXREG 固定寄存器（cl/ax）；
+#              K_ST / K_ST0 / K_IMM 特殊种类。
+#   flags：    F_VEC 寄存器必须是向量寄存器；F_REG_ONLY 不允许内存；
+#              F_MEM_ONLY 不允许寄存器；F_FIXED_SRC 内存必须显式宽度且
+#              不参与共享（rm8/rm16/rm32）；F_NO_BYTE 拒绝 8 位；
+#              F_MEM_REQ 内存缺显式宽度报 NEED_SIZE（mK! 族）。
+#   reg_w：    VPATH 固定寄存器宽度（0=共享向量宽度 vx 族）；GPATH 的
+#              期望宽度 want（0=无）；FIXREG 的寄存器宽度。
+#   reg_code： FIXREG 的固定编码（cl=1、ax=0）。
+#   mem_w：    0=不允许内存；-1=随 L 的向量宽度；-2=任意；>0=固定宽度。
+#   err_kind/err_width：MATCH_KIND/MATCH_WIDTH 时的诊断类别（E_*），
+#              C 侧按类别格式化，保证新增词不需要新文案分支。
+#   size_hint：MATCH_NEED_SIZE 的宽度提示（H_*）。
+# ---------------------------------------------------------------------------
+
+K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG = \
+    0, 1, 2, 3, 4, 5, 6
+F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
+    F_VEC_ANY, F_BCST = 1, 2, 4, 8, 16, 32, 64, 128
+E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
+    E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
+    E_CL, E_IMM, E_VEC_REGMEM, E_VEC3 = range(17)
+H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
+
+# 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
+#            err_kind, err_width, size_hint)。
+# 声明顺序即生成枚举的取值顺序：已生成的表依赖数值稳定，只允许追加、
+# 不得重排或删除已有词条。
+TYPE_WORDS = {
+    "vx":      ("INSN_OP_VX", "xmm/ymm；同一形式内所有 vx 等宽",
+                K_VPATH, F_VEC, 0, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
+    "vx/mvx":  ("INSN_OP_VX_MEM", "等宽向量寄存器，或内存",
+                K_VPATH, F_VEC, 0, 0, -1, E_VEC_REGMEM, E_VEC, H_DWQ),
+    "mvx":     ("INSN_OP_MEM_VX", "仅内存，宽度随形式的向量宽度",
+                K_VPATH, F_MEM_ONLY, -1, 0, -1, E_MEM, E_VEC_ANY, H_DWQ),
+    "xmm":     ("INSN_OP_XMM", "固定 xmm 寄存器",
+                K_VPATH, F_VEC, 16, 0, 0, E_VEC, E_VEC, H_DWQ),
+    "ymm":     ("INSN_OP_YMM", "固定 ymm 寄存器",
+                K_VPATH, F_VEC, 32, 0, 0, E_VEC, E_VEC, H_DWQ),
+    "xmm/m16": ("INSN_OP_XMM_M16", "xmm 或 16 位内存",
+                K_VPATH, F_VEC, 16, 0, 2, E_VEC_MEM, E_VEC, H_DWQ),
+    "xmm/m32": ("INSN_OP_XMM_M32", "xmm 或 32 位内存",
+                K_VPATH, F_VEC, 16, 0, 4, E_VEC_MEM, E_VEC, H_DWQ),
+    "xmm/m64": ("INSN_OP_XMM_M64", "xmm 或 64 位内存",
+                K_VPATH, F_VEC, 16, 0, 8, E_VEC_MEM, E_VEC, H_DWQ),
+    "xmm/m128": ("INSN_OP_XMM_M128", "xmm 或 128 位内存",
+                 K_VPATH, F_VEC, 16, 0, 16, E_VEC_MEM, E_VEC, H_DWQ),
+    "ymm/m256": ("INSN_OP_YMM_M256", "ymm 或 256 位内存",
+                 K_VPATH, F_VEC, 32, 0, 32, E_VEC_MEM, E_VEC, H_DWQ),
+    "m32":     ("INSN_OP_M32", "仅 32 位内存，宽度前缀可省略",
+                K_VPATH, F_MEM_ONLY, -1, 0, 4, E_MEM, E_VEC_ANY, H_DWQ),
+    "m64":     ("INSN_OP_M64", "仅 64 位内存，宽度前缀可省略",
+                K_VPATH, F_MEM_ONLY, -1, 0, 8, E_MEM, E_VEC_ANY, H_DWQ),
+    "m128":    ("INSN_OP_M128", "仅 128 位内存",
+                K_VPATH, F_MEM_ONLY, -1, 0, 16, E_MEM, E_VEC_ANY, H_DWQ),
+    "m8":      ("INSN_OP_M8", "仅 8 位内存",
+                K_VPATH, F_MEM_ONLY, -1, 0, 1, E_MEM, E_VEC_ANY, H_DWQ),
+    "m16":     ("INSN_OP_M16", "仅 16 位内存",
+                K_VPATH, F_MEM_ONLY, -1, 0, 2, E_MEM, E_VEC_ANY, H_DWQ),
+    "m":       ("INSN_OP_MEM", "仅内存，不限制宽度",
+                K_VPATH, F_MEM_ONLY, -1, 0, -2, E_MEM, E_VEC_ANY, H_DWQ),
+    "m32!":    ("INSN_OP_M32_REQ", "仅 32 位内存，必须写宽度前缀",
+                K_VPATH, F_MEM_ONLY | F_MEM_REQ, -1, 0, 4,
+                E_MEM, E_VEC_ANY, H_DWQ),
+    "m64!":    ("INSN_OP_M64_REQ", "仅 64 位内存，必须写宽度前缀",
+                K_VPATH, F_MEM_ONLY | F_MEM_REQ, -1, 0, 8,
+                E_MEM, E_VEC_ANY, H_DWQ),
+    "m16!":    ("INSN_OP_M16_REQ", "仅 16 位内存，必须写宽度前缀",
+                K_VPATH, F_MEM_ONLY | F_MEM_REQ, -1, 0, 2,
+                E_MEM, E_VEC_ANY, H_WORD),
+    "m80!":    ("INSN_OP_M80_REQ", "仅 80 位内存，必须写宽度前缀",
+                K_VPATH, F_MEM_ONLY | F_MEM_REQ, -1, 0, 10,
+                E_MEM, E_VEC_ANY, H_TWORD),
+    "st":      ("INSN_OP_ST", "x87 栈寄存器 st(0)..st(7)",
+                K_ST, 0, 0, 0, 0, E_ST, E_ST, H_DWQ),
+    "st0":     ("INSN_OP_ST0", "仅 x87 栈顶 st(0)",
+                K_ST0, 0, 0, 0, 0, E_ST0, E_ST0, H_DWQ),
+    "ax":      ("INSN_OP_AX", "固定 16 位累加器 ax（不参与编码）",
+                K_FIXREG, 0, 2, 0, 0, E_AX, E_AX, H_DWQ),
+    "r8":      ("INSN_OP_R8", "8 位通用寄存器",
+                K_VPATH, 0, 1, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
+    "r16":     ("INSN_OP_R16", "16 位通用寄存器",
+                K_VPATH, 0, 2, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
+    "r32":     ("INSN_OP_R32", "32 位通用寄存器",
+                K_VPATH, 0, 4, 0, 0, E_GPR, E_GPR, H_DWQ),
+    "r64":     ("INSN_OP_R64", "64 位通用寄存器",
+                K_VPATH, 0, 8, 0, 0, E_GPR, E_GPR, H_DWQ),
+    "r16/m16": ("INSN_OP_R16_M16", "16 位通用寄存器或 16 位内存",
+                K_VPATH, 0, 2, 0, 2, E_VEC_MEM, E_VEC, H_WORD),
+    "r32/m8":  ("INSN_OP_R32_M8", "32 位通用寄存器或 8 位内存",
+                K_VPATH, 0, 4, 0, 1, E_VEC_MEM, E_VEC, H_DWQ),
+    "r32/m16": ("INSN_OP_R32_M16", "32 位通用寄存器或 16 位内存",
+                K_VPATH, 0, 4, 0, 2, E_VEC_MEM, E_VEC, H_DWQ),
+    "r64/m8":  ("INSN_OP_R64_M8", "64 位通用寄存器或 8 位内存",
+                K_VPATH, 0, 8, 0, 1, E_VEC_MEM, E_VEC, H_DWQ),
+    "r32/m32": ("INSN_OP_R32_M32", "32 位通用寄存器或 32 位内存",
+                K_VPATH, 0, 4, 0, 4, E_GPR_REGMEM, E_GPR, H_DWQ),
+    "r64/m64": ("INSN_OP_R64_M64", "64 位通用寄存器或 64 位内存",
+                K_VPATH, 0, 8, 0, 8, E_GPR_REGMEM, E_GPR, H_DWQ),
+    "imm8":    ("INSN_OP_IMM8", "8 位立即数（值域在编码阶段检查）",
+                K_IMM, 0, 0, 0, 0, E_IMM8, E_IMM8, H_DWQ),
+    "gpr8":    ("INSN_OP_GPR8", "8 位通用寄存器",
+                K_GPATH, F_REG_ONLY, 1, 0, 0, E_GPR, E_GPR, H_DWQ),
+    "gpr16":   ("INSN_OP_GPR16", "16 位通用寄存器",
+                K_GPATH, F_REG_ONLY, 2, 0, 0, E_GPR, E_GPR, H_DWQ),
+    "gpr32":   ("INSN_OP_GPR32", "32 位通用寄存器",
+                K_GPATH, F_REG_ONLY, 4, 0, 0, E_GPR, E_GPR, H_DWQ),
+    "gpr64":   ("INSN_OP_GPR64", "64 位通用寄存器",
+                K_GPATH, F_REG_ONLY, 8, 0, 0, E_GPR, E_GPR, H_DWQ),
+    "gprW":    ("INSN_OP_GPRW", "16/32/64 位通用寄存器",
+                K_GPATH, F_REG_ONLY | F_NO_BYTE, 0, 0, 0,
+                E_GPR_RANGE, E_GPR_RANGE, H_DWQ),
+    "gprm8":   ("INSN_OP_GPRM8", "8 位通用寄存器或内存（共享宽度）",
+                K_GPATH, 0, 1, 0, 0, E_GPR_REGMEM, E_VEC, H_DWQ),
+    "gprmW":   ("INSN_OP_GPRMW", "16/32/64 位通用寄存器或内存（共享宽度）",
+                K_GPATH, F_NO_BYTE, 0, 0, 0,
+                E_GPR_REGMEM_RANGE, E_VEC, H_DWQ),
+    "memg":    ("INSN_OP_MEMG", "仅内存，宽度与另一操作数共享",
+                K_GPATH, F_MEM_ONLY, 0, 0, 0, E_MEM, E_VEC_ANY, H_DWQ),
+    "rm8":     ("INSN_OP_RM8", "8 位通用寄存器或 8 位内存（固定宽度源）",
+                K_GPATH, F_FIXED_SRC, 1, 0, 0,
+                E_GPR_REGMEM_EXPL, E_VEC, H_BYTE),
+    "rm16":    ("INSN_OP_RM16", "16 位通用寄存器或 16 位内存",
+                K_GPATH, F_FIXED_SRC, 2, 0, 0,
+                E_GPR_REGMEM_EXPL, E_VEC, H_WORD),
+    "rm32":    ("INSN_OP_RM32", "32 位通用寄存器或 32 位内存",
+                K_GPATH, F_FIXED_SRC, 4, 0, 0,
+                E_GPR_REGMEM_EXPL, E_VEC, H_DWORD),
+    "rm64":    ("INSN_OP_RM64", "64 位通用寄存器或 64 位内存（分支间接）",
+                K_GPATH, 0, 8, 0, 0, E_GPR_REGMEM, E_GPR, H_DWQ),
+    "cl":      ("INSN_OP_CL", "固定 8 位寄存器 cl",
+                K_FIXREG, 0, 1, 1, 0, E_CL, E_VEC_ANY, H_DWQ),
+    "imm":     ("INSN_OP_IMM", "立即数（宽度由编码后缀决定）",
+                K_IMM, 0, 0, 0, 0, E_IMM, E_VEC_ANY, H_DWQ),
+    "vzx":     ("INSN_OP_VZX", "xmm/ymm/zmm；同一形式内等宽",
+                K_VPATH, F_VEC_ANY, 0, 0, 0, E_VEC3, E_VEC, H_DWQ),
+    "vzx/mvzx": ("INSN_OP_VZX_MEM", "等宽向量寄存器（含 zmm），或内存",
+                 K_VPATH, F_VEC_ANY, 0, 0, -1, E_VEC_REGMEM, E_VEC, H_DWQ),
+    "mvzx":    ("INSN_OP_MEM_VZX", "仅内存，宽度随形式的向量宽度",
+                K_VPATH, F_MEM_ONLY, -1, 0, -1, E_MEM, E_VEC_ANY, H_DWQ),
+    "zmm":     ("INSN_OP_ZMM", "固定 zmm 寄存器",
+                K_VPATH, F_VEC_ANY, 64, 0, 0, E_VEC, E_VEC, H_DWQ),
+    "zmm/m512": ("INSN_OP_ZMM_M512", "zmm 或 512 位内存",
+                 K_VPATH, F_VEC_ANY, 64, 0, 64, E_VEC_MEM, E_VEC, H_DWQ),
+    "k":       ("INSN_OP_K", "掩码寄存器 k0..k7（比较/测试类目的）",
+                K_KREG, 0, 0, 0, 0, E_VEC3, E_VEC_ANY, H_DWQ),
+    "m32bcst": ("INSN_OP_M32_BCST", "32 位内存，{1toN} 广播（EVEX.b）",
+                K_VPATH, F_MEM_ONLY | F_BCST, -1, 0, 4,
+                E_MEM, E_VEC_ANY, H_DWQ),
+    "m64bcst": ("INSN_OP_M64_BCST", "64 位内存，{1toN} 广播（EVEX.b）",
+                K_VPATH, F_MEM_ONLY | F_BCST, -1, 0, 8,
+                E_MEM, E_VEC_ANY, H_DWQ),
 }
 
-# 可作为 ModRM.reg / VEX.vvvv 角色的纯寄存器类型词。
-REG_TYPES = {"vx", "xmm", "ymm", "r32", "r64", "r32/m32", "r64/m64"}
+# 操作数类型词 -> 生成的枚举名（其余代码沿用）。
+OPERAND_TYPES = {w: t[0] for w, t in TYPE_WORDS.items()}
 
-# 可作为 ModRM.rm 角色的类型词：除立即数外的全部类型。
-RM_TYPES = set(OPERAND_TYPES) - {"imm8"}
+# 可作为 ModRM.reg / VEX.vvvv 角色的纯寄存器类型词。编码器在这些位置
+# 直接解引用寄存器（不检查内存），因此内存兼容类型词一律不允许。
+REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "r8", "r16",
+             "r32", "r64", "gpr8", "gpr16", "gpr32", "gpr64", "gprW"}
+
+# 可作为 ModRM.rm 角色的类型词：除立即数与 cl 外的全部类型。
+RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl", "k"}
 
 # 仅内存、或寄存器/内存皆可的类型词（存储形式的首操作数必须属于此集合）。
 MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
-             "xmm/m128", "ymm/m256", "m32", "m64", "m32!", "m64!",
-             "r32/m32", "r64/m64"}
+             "xmm/m128", "ymm/m256", "m8", "m16", "m32", "m64", "m128",
+             "m", "m32!", "m64!", "m16!", "m80!", "vzx/mvzx", "mvzx",
+             "zmm/m512", "r16", "r32", "r64",
+             "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
+             "gprm8", "gprmW", "memg"}
+
+# x87 内存形式允许的操作数类型词（必须显式写出宽度前缀）。
+X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
-MAP = {"0F": 1, "0F38": 2, "0F3A": 3}
+MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3}
 ROLE = {None: 0, "NDS": 1, "NDD": 2}  # 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)
 
 L_AUTO = 0xFF
@@ -72,7 +224,83 @@ ENC_RE = re.compile(
     r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib)?$"
 )
 
-FLAGS = {"NDS", "NDD", "W", "L0", "L1"}
+# EVEX 前缀形式（AVX-512）：EVEX.[flag.]*<pp>.<映射>:<操作码>
+#                    (/r|/N|/s)[+ib][.TN]。
+#   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）；
+#   TN    内存操作数的 disp8 压缩元组：实际位移 = disp8 × N
+#         （T4/T8/T16/T32/T64，缺省表示不压缩，恒用 disp32）。
+#   TFV   全向量元组：N 随形式的向量宽度（128/256/512 -> 16/32/64），
+#         用于 vzx 等宽度共享行；固定宽度行请使用字面 TN。
+ENC_EVEX_RE = re.compile(
+    r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib)?(?:\.(T4|T8|T16|T32|T64|TFV))?$"
+)
+
+# 传统（非 VEX）前缀形式：SSE.<强制前缀>.<映射>:<操作码><ModRM>[+ib]，
+# 可选 W 标志表示 REX.W；强制前缀可写两个（如 F3+66），按书写顺序发出。
+ENC_LEGACY_RE = re.compile(
+    r"^SSE\.((?:W\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
+    r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib)?$"
+)
+
+# 固定字节形式：FIXED.<十六进制字节串>[.rep|.repc]，无操作数、无 ModRM，
+# 按序发射；.rep 表示仅允许 rep，.repc 表示允许 repe/repne（cmps/scas）。
+ENC_FIXED_RE = re.compile(
+    r"^FIXED\.((?:[0-9A-Fa-f]{2}){1,4})(?:\.(rep|repc))?$"
+)
+
+# x87 形式：X87.[WAIT.]<转义字节>:<基字节>(/m|+st)。
+#   /m  内存形式：ModRM.reg=<基字节>（组号 0..7），rm=内存操作数；
+#   +st 栈寄存器形式：ModRM=<基字节>+st(i).code（基字节低 3 位为 0）。
+# WAIT 表示先发射 0x9B（如 fstsw）。
+ENC_X87_RE = re.compile(
+    r"^X87\.((?:WAIT\.)?)([Dd][89A-Fa-f]):([0-9A-Fa-f]{1,2})(/m|\+st)$"
+)
+
+# 通用寄存器形式：GPR.[D64.][N66.]<映射>:<操作码>
+#                    (/r|/N|/n|/o|/s)[+立即数]。
+#   /r  ModRM.reg = 第一操作数，rm = 最后一个非立即数操作数；
+#   /s  存储形式：ModRM.reg = 最后一个非立即数操作数，rm = 第一操作数；
+#   /N  ModRM.reg = 固定组号 N（0..7）；
+#   /o  寄存器编码进操作码低 3 位（B0/B8/50/58/C8+rd），无 ModRM；
+#   /n  无 ModRM、无寄存器，可带一个立即数。
+# D64 表示默认操作数宽度为 64（不发射 REX.W），push/pop 等使用；
+# N66 表示宽度为 2 时也不发射 0x66（描述符指令使用）。
+ENC_GPR_RE = re.compile(
+    r"^GPR\.((?:D64\.|N66\.)*)(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
+    r"(/r|/[0-7]|/n|/o|/s)(\+(ib|ibu|ibs|iw|id|is|iz|io))?$"
+)
+
+# GPR 立即数后缀 -> 编码：长度与值域在 lang_asm.c 的 emit_gpr_form 中处理。
+# ibs（值 3）为符号扩展 imm8 短形式：仅常量且值域满足时匹配，
+# 含符号引用时由 lang_asm.c 跳过（见 insn_imm_selectable）。
+# 值越小=值域越窄（同签名形式的排序契约与 A2 校验依赖此顺序）。
+IMM_CODES = {"ib": 1, "ibu": 2, "ibs": 3, "iw": 4, "id": 5, "is": 6,
+             "iz": 7, "io": 8}
+
+# 直接分支形式：BR.<jmp|jcc|call>:<近操作码>[:<短操作码>]。
+# jmp 的短/近操作码为 EB/E9，jcc 为 70+cc/80+cc，call 仅有 E8。
+ENC_BR_RE = re.compile(
+    r"^BR\.(jmp|jcc|call):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
+)
+
+FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2"}
+
+
+def legacy_pp(text: str, line: int) -> int:
+    """把 SSE 强制前缀文本转为编码值：低 2 位为第一个前缀，
+    第 2..3 位为第二个前缀（0 表示无），前缀按书写顺序发出。"""
+    parts = text.split("+")
+    if len(parts) > 2:
+        fail(line, "at most two mandatory prefixes are supported")
+    codes = [PP[p] for p in parts]
+    if len(codes) == 1:
+        return codes[0]
+    if codes[0] == 0 or codes[1] == 0:
+        fail(line, "NP cannot be combined with another prefix")
+    if codes[0] == codes[1]:
+        fail(line, "duplicate mandatory prefix in '%s'" % text)
+    return codes[0] | (codes[1] << 2)
 
 
 def fail(line: int, msg: str) -> None:
@@ -84,7 +312,11 @@ def fail(line: int, msg: str) -> None:
 class Form:
     def __init__(self, mn: str, ops: list[str], role: int, pp: int,
                  map_: int, opc: int, ext: int, ib: bool, w: int, l: int,
-                 store: bool, feat: str | None, line: int) -> None:
+                 store: bool, kind: int, fix: bytes, feat: str | None,
+                 line: int, esc: int = 0, x87mode: int = 0,
+                 wait: bool = False, d64: int = 0, no66: int = 0,
+                 imm: int = 0, modrm: int = 1, br: int = 0, opc2: int = 0,
+                 strkind: int = 0, tuple: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -96,8 +328,130 @@ class Form:
         self.w = w
         self.l = l
         self.store = store
+        self.kind = kind
+        self.fix = fix
         self.feat = feat
         self.line = line
+        self.esc = esc
+        self.x87mode = x87mode
+        self.wait = wait
+        self.d64 = d64
+        self.no66 = no66
+        self.imm = imm
+        self.modrm = modrm
+        self.br = br
+        self.opc2 = opc2
+        self.tuple = tuple
+
+
+# ---------------------------------------------------------------------------
+# 组宏展开
+# ---------------------------------------------------------------------------
+#
+# insns.dat 支持"组宏"减少重复数据（语义见 insns.dat 头部注释）：
+#
+#   $group <名称> {<助记符>:<值>, <助记符>:<值>, ...}
+#   $<名称> <操作数表> <编码模板> <扩展>
+#
+# 模板行必须紧跟 $group 行之后（允许空行与注释行穿插）；展开顺序为
+# 每个成员 × 全部模板（保证同一助记符的形式连续）。模板中的 {p}
+# 替换为成员值：{p}、{p+8} 按两位十六进制格式化，{p:X} 按最少位
+# 十六进制（用于 /N 组号），支持 //、+、-、*、% 单步算术。
+# ---------------------------------------------------------------------------
+
+GROUP_RE = re.compile(r"^\$group\s+([a-z0-9]+)\s+\{(.*)\}$")
+TEMPLATE_RE = re.compile(r"^\$([a-z0-9]+)\s+(\S+)\s+(\S+)\s+(\S+)$")
+GROUP_SUBST_RE = re.compile(r"\{p(?:(//|[-+*%])(\d+))?(?::(X))?\}")
+
+
+def group_subst(text: str, pval: int) -> str:
+    def rep(m) -> str:
+        op, n, fmt = m.group(1), m.group(2), m.group(3)
+        v = pval
+        if op is not None:
+            n = int(n)
+            if op == "//":
+                v = v // n
+            elif op == "+":
+                v = v + n
+            elif op == "-":
+                v = v - n
+            elif op == "*":
+                v = v * n
+            elif op == "/":
+                v = v // n
+            else:
+                v = v % n
+        return ("%X" if fmt == "X" else "%02X") % v
+    return GROUP_SUBST_RE.sub(rep, text)
+
+
+def expand_groups(raw_lines: list[str]) -> list[tuple[int, str]]:
+    """在四字段解析前展开 $group 定义与 $name 模板行。"""
+    groups: dict[str, list[tuple[str, int, int]]] = {}
+    out: list[tuple[int, str]] = []
+    pending: tuple[str, list[tuple[int, str, str, str]]] | None = None
+
+    def flush() -> None:
+        nonlocal pending
+        if pending is None:
+            return
+        name, tmpls = pending
+        if not tmpls:
+            fail(groups[name][0][2], "group '$%s' has no template lines"
+                 % name)
+        for mn, pval, _mline in groups[name]:
+            for tline, tops, tenc, tfeat in tmpls:
+                out.append((tline, "%s %s %s %s"
+                            % (mn, group_subst(tops, pval),
+                               group_subst(tenc, pval),
+                               group_subst(tfeat, pval))))
+        pending = None
+
+    for lineno, raw in enumerate(raw_lines, 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            if not pending:  # 组块内的空行保留，块外原样通过
+                out.append((lineno, raw))
+            continue
+        m = GROUP_RE.match(line)
+        if m:
+            flush()
+            name = m.group(1)
+            if name in groups:
+                fail(lineno, "duplicate group '$%s'" % name)
+            members = []
+            for part in m.group(2).split(","):
+                k, sep, v = part.strip().partition(":")
+                if not sep or not k or not v:
+                    fail(lineno, "group member must be mnemonic:value, "
+                         "got '%s'" % part.strip())
+                try:
+                    pval = int(v.strip(), 16)
+                except ValueError:
+                    fail(lineno, "group value '%s' of member '%s' must be "
+                         "hexadecimal" % (v.strip(), k))
+                members.append((k, pval, lineno))
+            groups[name] = members
+            pending = (name, [])
+            continue
+        m = TEMPLATE_RE.match(line)
+        if m:
+            name = m.group(1)
+            if name not in groups:
+                fail(lineno, "unknown group '$%s'" % name)
+            if pending is None or pending[0] != name:
+                fail(lineno, "templates of group '$%s' must immediately "
+                     "follow its $group line" % name)
+            pending[1].append(
+                (lineno, m.group(2), m.group(3), m.group(4)))
+            continue
+        if line.startswith("$"):
+            fail(lineno, "unknown group directive '%s'" % line.split()[0])
+        flush()
+        out.append((lineno, raw))
+    flush()
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -107,10 +461,9 @@ class Form:
 def parse() -> list[Form]:
     forms: list[Form] = []
     feat_keys = {k for k, _ in FEATURES}
-    legacy_mns = {mn for mn, _ in INSTRUCTIONS}
 
-    for lineno, raw in enumerate(DAT_PATH.read_text(encoding="utf-8")
-                                 .splitlines(), 1):
+    raw_lines = DAT_PATH.read_text(encoding="utf-8").splitlines()
+    for lineno, raw in expand_groups(raw_lines):
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
@@ -122,9 +475,6 @@ def parse() -> list[Form]:
 
         if mn != mn.lower() or not mn.isalnum():
             fail(lineno, "mnemonic '%s' must be lowercase alphanumeric" % mn)
-        if mn in legacy_mns:
-            fail(lineno, "'%s' is still registered in gen_cpu_tables.py "
-                 "INSTRUCTIONS; remove it there to avoid double-sourcing" % mn)
 
         if ops_text == "void":
             ops: list[str] = []
@@ -136,33 +486,199 @@ def parse() -> list[Form]:
             if op not in OPERAND_TYPES:
                 fail(lineno, "unknown operand type '%s'" % op)
 
+        kind = 0
+        fix = b""
+        esc = 0
+        x87mode = 0
+        wait = False
+        d64 = 0
+        no66 = 0
+        tuple_n = 0
+        imm = 0
+        modrm = 1
+        br = 0
+        opc2 = 0
         m = ENC_RE.match(enc)
-        if not m:
-            fail(lineno, "unsupported encoding spec '%s'" % enc)
-        flag_text = m.group(1)
-        flags = [s for s in flag_text.split(".") if s]
-        for flag in flags:
-            if flag not in FLAGS:
-                fail(lineno, "unknown encoding flag '%s'" % flag)
-        if len(flags) != len(set(flags)):
-            fail(lineno, "duplicate encoding flag in '%s'" % enc)
-        if "NDS" in flags and "NDD" in flags:
-            fail(lineno, "NDS and NDD are mutually exclusive")
-        if "L0" in flags and "L1" in flags:
-            fail(lineno, "L0 and L1 are mutually exclusive")
+        if m:
+            flag_text = m.group(1)
+            flags = [s for s in flag_text.split(".") if s]
+            for flag in flags:
+                if flag not in FLAGS:
+                    fail(lineno, "unknown encoding flag '%s'" % flag)
+            if len(flags) != len(set(flags)):
+                fail(lineno, "duplicate encoding flag in '%s'" % enc)
+            if "NDS" in flags and "NDD" in flags:
+                fail(lineno, "NDS and NDD are mutually exclusive")
+            if "L0" in flags and "L1" in flags:
+                fail(lineno, "L0 and L1 are mutually exclusive")
+            if "L2" in flags:
+                fail(lineno, "L2 is only valid for EVEX forms")
+            pp = PP[m.group(2)]
+            map_ = MAP[m.group(3)]
+            opc = int(m.group(4), 16)
+            rm_token = m.group(5)
+            store = rm_token == "/s"
+            nomodrm = rm_token == "/n"
+            ext = 0xFF if rm_token == "/r" else (
+                0 if (store or nomodrm) else int(rm_token[1:]))
+            ib = m.group(6) is not None
+            w = 1 if "W" in flags else 0
+            l = 1 if "L1" in flags else (0 if "L0" in flags else L_AUTO)
+        else:
+            m = ENC_EVEX_RE.match(enc)
+            if m:
+                kind = 6
+                flag_text = m.group(1)
+                flags = [f for f in flag_text.split(".") if f]
+                for flag in flags:
+                    if flag not in FLAGS:
+                        fail(lineno, "unknown encoding flag '%s'" % flag)
+                if len(flags) != len(set(flags)):
+                    fail(lineno, "duplicate encoding flag in '%s'" % enc)
+                if "NDS" in flags and "NDD" in flags:
+                    fail(lineno, "NDS and NDD are mutually exclusive")
+                if sum(1 for f in ("L0", "L1", "L2") if f in flags) > 1:
+                    fail(lineno, "L0/L1/L2 are mutually exclusive")
+                pp = PP[m.group(2)]
+                map_ = MAP[m.group(3)]
+                opc = int(m.group(4), 16)
+                rm_token = m.group(5)
+                store = rm_token == "/s"
+                nomodrm = False
+                ext = 0xFF if rm_token == "/r" else (
+                    0 if store else int(rm_token[1:]))
+                ib = m.group(6) is not None
+                w = 1 if "W" in flags else 0
+                l = 2 if "L2" in flags else (
+                    1 if "L1" in flags else (0 if "L0" in flags else L_AUTO))
+                tuple_n = 0xFF if m.group(7) == "TFV" else (
+                    int(m.group(7)[1:]) if m.group(7) else 0)
+            else:
+                m = ENC_LEGACY_RE.match(enc)
+                if m:
+                    kind = 1
+                    flags = [s for s in m.group(1).split(".") if s]
+                    if len(flags) != len(set(flags)):
+                        fail(lineno, "duplicate encoding flag in '%s'" % enc)
+                    pp = legacy_pp(m.group(2), lineno)
+                    map_ = MAP[m.group(3)]
+                    opc = int(m.group(4), 16)
+                    rm_token = m.group(5)
+                    store = rm_token == "/s"
+                    nomodrm = False
+                    ext = 0xFF if rm_token == "/r" else (
+                        0 if store else int(rm_token[1:]))
+                    ib = m.group(6) is not None
+                    w = 1 if "W" in flags else 0
+                    l = L_AUTO
+                else:
+                    m = ENC_FIXED_RE.match(enc)
+                    if m:
+                        kind = 2
+                        fix = bytes.fromhex(m.group(1))
+                        flags = []
+                        pp = map_ = opc = 0
+                        store = nomodrm = ib = False
+                        ext = 0xFF
+                        w = 0
+                        l = L_AUTO
+                    else:
+                        m = ENC_X87_RE.match(enc)
+                        if m:
+                            kind = 3
+                            wait = m.group(1) != ""
+                            esc = int(m.group(2), 16)
+                            opc = int(m.group(3), 16)
+                            x87mode = 1 if m.group(4) == "+st" else 0
+                            flags = []
+                            pp = map_ = 0
+                            store = nomodrm = ib = False
+                            ext = 0xFF
+                            w = 0
+                            l = L_AUTO
+                        else:
+                            m = ENC_BR_RE.match(enc)
+                            if m:
+                                kind = 5
+                                brname = m.group(1)
+                                opc = int(m.group(2), 16)
+                                opc2 = int(m.group(3), 16) if m.group(3) else 0
+                                if brname == "jmp":
+                                    if opc != 0xE9 or opc2 != 0xEB:
+                                        fail(lineno,
+                                             "jmp branch spec must be "
+                                             "BR.jmp:E9:EB")
+                                    br = 1
+                                    map_ = 0
+                                elif brname == "jcc":
+                                    if not 0x80 <= opc <= 0x8F or \
+                                            opc2 != opc - 0x10:
+                                        fail(lineno,
+                                             "jcc branch spec must be "
+                                             "BR.jcc:8x:7x")
+                                    br = 2
+                                    map_ = 1
+                                else:
+                                    if opc != 0xE8 or opc2:
+                                        fail(lineno,
+                                             "call branch spec must be "
+                                             "BR.call:E8")
+                                    br = 3
+                                    map_ = 0
+                                flags = []
+                                pp = 0
+                                store = nomodrm = ib = False
+                                ext = 0xFF
+                                w = 0
+                                l = L_AUTO
+                            else:
+                                m = ENC_GPR_RE.match(enc)
+                                if not m:
+                                    fail(lineno,
+                                         "unsupported encoding spec '%s'" % enc)
+                                kind = 4
+                                gflags = [s for s in m.group(1).split(".") if s]
+                                for flag in gflags:
+                                    if flag not in ("D64", "N66"):
+                                        fail(lineno,
+                                             "unknown GPR flag '%s' in '%s'"
+                                             % (flag, enc))
+                                if len(gflags) != len(set(gflags)):
+                                    fail(lineno,
+                                         "duplicate GPR flag in '%s'" % enc)
+                                d64 = 1 if "D64" in gflags else 0
+                                no66 = 1 if "N66" in gflags else 0
+                                map_ = MAP[m.group(2)]
+                                if map_ not in (0, 1):
+                                    fail(lineno,
+                                         "GPR forms only support NONE or 0F maps")
+                                opc = int(m.group(3), 16)
+                                rm_token = m.group(4)
+                                store = rm_token == "/s"
+                                nomodrm = rm_token == "/n"
+                                if rm_token == "/r":
+                                    ext = 0xFF
+                                    modrm = 1
+                                elif rm_token == "/o":
+                                    ext = 0
+                                    modrm = 4
+                                elif rm_token == "/n":
+                                    ext = 0
+                                    modrm = 0
+                                elif store:
+                                    ext = 0
+                                    modrm = 3
+                                else:
+                                    ext = int(rm_token[1:])
+                                    modrm = 2
+                                imm = IMM_CODES[m.group(6)] if m.group(6) else 0
+                                flags = []
+                                pp = 0
+                                ib = False
+                                w = 0
+                                l = L_AUTO
         role = ROLE["NDS"] if "NDS" in flags else (
             ROLE["NDD"] if "NDD" in flags else 0)
-        pp = PP[m.group(2)]
-        map_ = MAP[m.group(3)]
-        opc = int(m.group(4), 16)
-        rm_token = m.group(5)
-        store = rm_token == "/s"
-        nomodrm = rm_token == "/n"
-        ext = 0xFF if rm_token == "/r" else (
-            0 if (store or nomodrm) else int(rm_token[1:]))
-        ib = m.group(6) is not None
-        w = 1 if "W" in flags else 0
-        l = 1 if "L1" in flags else (0 if "L0" in flags else L_AUTO)
 
         # 角色约定：
         #   /r 时 ModRM.reg = 第一操作数；/s（存储形式）时 ModRM.reg =
@@ -170,7 +686,82 @@ def parse() -> list[Form]:
         #   NDS/NDD 时 vvvv 分别取第二/第一操作数，否则为保留值。
         #   其余形式 ModRM.rm = 最后一个非 imm8 操作数。
         #   /n 表示无 ModRM（零操作数形式）。
-        if nomodrm:
+        #   FIXED 形式发射固定字节序列，只允许无操作数或单个 ax。
+        #   X87 /m 形式只有一个内存操作数，基字节为组号 0..7；
+        #   X87 +st 形式以 st 操作数取下标，其余操作数必须是 st0。
+        if kind == 2:
+            if ops and ops != ["ax"]:
+                fail(lineno, "FIXED forms accept only 'void' or a single 'ax'")
+        elif kind == 3:
+            if not ops:
+                fail(lineno, "X87 forms need at least one operand")
+            if x87mode == 0:
+                if len(ops) != 1 or ops[0] not in X87_MEM_TYPES:
+                    fail(lineno, "X87 /m forms need exactly one memory operand "
+                         "with an explicit width (m16!/m32!/m64!/m80!)")
+                if opc > 7:
+                    fail(lineno, "X87 /m group digit must be 0..7")
+            else:
+                if len(ops) > 2:
+                    fail(lineno, "X87 +st forms take at most two operands")
+                if ops.count("st") != 1:
+                    fail(lineno, "X87 +st forms need exactly one 'st' operand")
+                for op in ops:
+                    if op not in ("st", "st0"):
+                        fail(lineno, "X87 +st forms only accept st/st0 operands")
+                if opc & 7:
+                    fail(lineno, "X87 +st base byte must have zero low 3 bits")
+        elif kind == 5:
+            if ops != ["imm"]:
+                fail(lineno, "branch forms need exactly one 'imm' operand")
+        elif kind == 4:
+            if ops.count("imm") > 1:
+                fail(lineno, "at most one immediate operand is supported")
+            if modrm == 0:
+                if ops and ops != ["imm"]:
+                    fail(lineno, "/n GPR forms accept no operands or a "
+                         "single 'imm'")
+                if bool(ops) != bool(imm):
+                    fail(lineno, "/n GPR forms need an immediate suffix "
+                         "exactly when they declare 'imm'")
+            elif modrm == 4:
+                if not ops or ops[0] not in REG_TYPES:
+                    fail(lineno, "/o GPR forms require a register first "
+                         "operand")
+                if len(ops) > 2 or (len(ops) == 2 and ops[1] != "imm"):
+                    fail(lineno, "/o GPR forms accept one register and an "
+                         "optional immediate")
+                if (len(ops) == 2) != bool(imm):
+                    fail(lineno, "/o GPR forms need an immediate suffix "
+                         "exactly when they declare 'imm'")
+            else:
+                if not ops:
+                    fail(lineno, "each form needs at least one operand")
+                if imm and ops[-1] != "imm":
+                    fail(lineno, "an immediate suffix requires the last "
+                         "operand to be 'imm'")
+                if not imm and ops[-1] == "imm":
+                    fail(lineno, "'imm' requires an immediate suffix")
+                last = len(ops) - 1
+                while last >= 0 and ops[last] in ("imm", "cl"):
+                    last -= 1
+                if store:
+                    if ops[0] not in MEM_TYPES:
+                        fail(lineno, "store form (/s) requires the first "
+                             "operand to be memory-capable")
+                    if last < 0 or ops[last] not in REG_TYPES:
+                        fail(lineno, "store form (/s) requires a register "
+                             "source")
+                elif modrm == 1:
+                    if ops[0] not in REG_TYPES:
+                        fail(lineno, "/r GPR forms require a register first "
+                             "operand")
+                    if last < 0 or ops[last] not in RM_TYPES:
+                        fail(lineno, "no operand can serve as ModRM.rm")
+                else:
+                    if last < 0 or ops[last] not in RM_TYPES:
+                        fail(lineno, "no operand can serve as ModRM.rm")
+        elif nomodrm:
             if ops:
                 fail(lineno, "/n forms must not declare operands")
             if "NDS" in flags or "NDD" in flags:
@@ -181,7 +772,7 @@ def parse() -> list[Form]:
                 fail(lineno, "/n forms must specify L0 or L1")
         else:
             if not ops:
-                fail(lineno, "VEX forms need at least one operand")
+                fail(lineno, "each form needs at least one operand")
             reg_idx = (len(ops) - 1 - (1 if ib else 0)) if store else 0
             if store and ops[0] not in MEM_TYPES:
                 fail(lineno, "store form (/s) requires the first operand to "
@@ -208,7 +799,9 @@ def parse() -> list[Form]:
             feat_key = feat
 
         forms.append(Form(mn, ops, role, pp, map_, opc, ext, ib, w, l,
-                          store, feat_key, lineno))
+                          store, kind, fix, feat_key, lineno, esc, x87mode,
+                          wait, d64, no66, imm, modrm, br, opc2, 0,
+                          tuple_n))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -219,6 +812,45 @@ def parse() -> list[Form]:
                 fail(f.line, "forms of '%s' must be consecutive" % f.mn)
             seen.add(f.mn)
             prev = f.mn
+
+    # 同一助记符下操作数签名相同的形式：匹配按声明顺序取首条完全匹配
+    # 者（见 insns.dat 头部注释），值域窄的形式必须声明在前，否则窄形式
+    # 永远匹配不上、宽形式被抢占；签名与立即数后缀都相同的两行互为
+    # 歧义，直接拒绝。目前只有 GPR 立即数后缀（IMM_CODES）有值域宽窄。
+    sig_line: dict[str, Form] = {}
+    prev = None
+    for f in forms:
+        if f.mn != prev:
+            sig_line = {}
+            prev = f.mn
+        sig = ",".join(f.ops)
+        if sig in sig_line:
+            earlier = sig_line[sig]
+            if f.imm == earlier.imm:
+                # 不同 kind 的形式允许同签名并存（如 VEX 与 EVEX 的
+                # xmm/ymm 转换形式）：无装饰符时按声明顺序取前者，
+                # 装饰符（{k}/{z}）只允许 EVEX 形式，后者可达。
+                # EVEX 形式必须声明在非 EVEX 形式之后。
+                if f.kind != earlier.kind:
+                    if earlier.kind == 6:
+                        fail(f.line,
+                             "EVEX form of '%s' with operand list '%s' must "
+                             "follow the non-EVEX form on line %d"
+                             % (f.mn, sig, earlier.line))
+                else:
+                    fail(f.line,
+                         "form of '%s' with operand list '%s' duplicates "
+                         "line %d (ambiguous: identical signature and "
+                         "immediate)"
+                         % (f.mn, sig, earlier.line))
+            if f.imm < earlier.imm:
+                fail(f.line,
+                     "form of '%s' with operand list '%s' has a narrower "
+                     "immediate than line %d; declare narrower forms first "
+                     "(first complete match wins)"
+                     % (f.mn, sig, earlier.line))
+        else:
+            sig_line[sig] = f
     return forms
 
 
@@ -240,29 +872,6 @@ HEADER = """\
 
 #include "lang_cpu_tables.h"
 
-/* 操作数类型词：与 tools/insns.dat 中的词汇一一对应。 */
-enum {
-    INSN_OP_VX,       /* vx：xmm/ymm；同一形式内所有 vx 等宽 */
-    INSN_OP_VX_MEM,   /* vx/mvx：等宽向量寄存器，或内存 */
-    INSN_OP_MEM_VX,   /* mvx：仅内存，宽度随形式的向量宽度 */
-    INSN_OP_XMM,      /* xmm：固定 xmm 寄存器 */
-    INSN_OP_YMM,      /* ymm：固定 ymm 寄存器 */
-    INSN_OP_XMM_M16,  /* xmm/m16：xmm 或 16 位内存 */
-    INSN_OP_XMM_M32,  /* xmm/m32：xmm 或 32 位内存 */
-    INSN_OP_XMM_M64,  /* xmm/m64：xmm 或 64 位内存 */
-    INSN_OP_XMM_M128, /* xmm/m128：xmm 或 128 位内存 */
-    INSN_OP_YMM_M256, /* ymm/m256：ymm 或 256 位内存 */
-    INSN_OP_M32,      /* m32：仅 32 位内存，宽度前缀可省略 */
-    INSN_OP_M64,      /* m64：仅 64 位内存，宽度前缀可省略 */
-    INSN_OP_M32_REQ,  /* m32!：仅 32 位内存，必须写宽度前缀 */
-    INSN_OP_M64_REQ,  /* m64!：仅 64 位内存，必须写宽度前缀 */
-    INSN_OP_R32,      /* r32：32 位通用寄存器 */
-    INSN_OP_R64,      /* r64：64 位通用寄存器 */
-    INSN_OP_R32_M32,  /* r32/m32：32 位通用寄存器或 32 位内存 */
-    INSN_OP_R64_M64,  /* r64/m64：64 位通用寄存器或 64 位内存 */
-    INSN_OP_IMM8,     /* imm8：8 位立即数（值域在编码阶段检查） */
-};
-
 typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
@@ -275,11 +884,29 @@ typedef struct {
     unsigned char w;      /* VEX.W */
     unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
+    unsigned char kind;   /* 0=VEX 前缀、1=传统 SSE 前缀（pp 为强制前缀）、
+                           * 2=固定字节序列（无 ModRM）、3=x87、
+                           * 4=通用寄存器（宽度由操作数推导）、
+                           * 5=直接分支（BR.） */
+    unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
+    unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
+    unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */
+    unsigned char x87mode;/* kind=3：0=/m（内存），1=+st（栈寄存器） */
+    unsigned char wait;   /* kind=3：非 0 时先发射 0x9B */
+    unsigned char d64;    /* kind=4：默认 64 位操作数（不发射 REX.W） */
+    unsigned char no66;   /* kind=4：宽度为 2 时不发射 0x66（描述符指令） */
+    unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=iw、4=id、5=is、
+                           * 6=iz（随宽度）、7=io（操作数宽度） */
+    unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o */
+    unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call */
+    unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
+    unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
+    CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
 typedef struct {
     const char    *mn;
-    unsigned       feat;       /* CPU_FEAT_*；0 表示不限制 */
+    CpuFeat        feat;       /* CPU_FEAT_*；0 表示不限制 */
     unsigned short first_form; /* 该助记符在 INSN_FORMS 中的起始下标 */
     unsigned char  n_forms;
 } InsnDef;
@@ -290,17 +917,68 @@ typedef struct {
 def generate(forms: list[Form]) -> str:
     lines = [HEADER]
 
+    # 操作数类型词枚举：取值顺序即 TYPE_WORDS 声明顺序（表数据依赖
+    # 数值稳定，只允许追加词条）。
+    lines.append("/* 操作数类型词：与 tools/insns.dat 中的词汇一一对应。\n"
+                 " * 声明顺序即取值顺序，只允许追加、不得重排或删除。 */\n")
+    lines.append("enum {\n")
+    for word, (ident, comment, *_rest) in TYPE_WORDS.items():
+        lines.append("    %s, /* %s：%s */\n" % (ident, word, comment))
+    lines.append("    INSN_OP_MAX\n};\n\n")
+
+    # 操作数类型描述符：匹配与诊断全部由本表驱动；新增类型词只需在
+    # 生成器词汇表（TYPE_WORDS）中登记并重新生成，lang_asm.c 无需改动。
+    lines.append("/* 操作数类型描述符。kind/flags/err 取值的含义与匹配、"
+                 "诊断行为见 lang_asm.c 的 match_insn_op 与\n"
+                 " * report_match_error 注释。 */\n")
+    lines.append("typedef struct {\n"
+                 "    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、"
+                 "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器 */\n"
+                 "    unsigned char flags;     /* 1=向量寄存器、2=仅寄存器、"
+                 "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度 */\n"
+                 "    signed char   reg_w;     /* 固定寄存器宽度（0=共享向量"
+                 "宽度；gpr 族的期望宽度；-1=不允许寄存器） */\n"
+                 "    unsigned char reg_code;  /* 固定寄存器编码 */\n"
+                 "    signed char   mem_w;     /* 0=不允许内存；-1=随 L；"
+                 "-2=任意；>0=固定宽度 */\n"
+                 "    unsigned char err_kind;  /* MATCH_KIND 诊断类别 */\n"
+                 "    unsigned char err_width; /* MATCH_WIDTH 诊断类别 */\n"
+                 "    unsigned char size_hint; /* MATCH_NEED_SIZE 宽度提示 */\n"
+                 "} InsnOpDesc;\n\n")
+    lines.append("static const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX] = {\n")
+    for word, (_ident, _comment, kind, flags, reg_w, reg_code, mem_w,
+               err_kind, err_width, size_hint) in TYPE_WORDS.items():
+        lines.append("    { %d, %d, %d, %d, %d, %d, %d, %d }, /* %s */\n"
+                     % (kind, flags, reg_w, reg_code, mem_w, err_kind,
+                        err_width, size_hint, word))
+    lines.append("};\n\n")
+
     lines.append("static const InsnForm INSN_FORMS[] = {\n")
     for f in forms:
         ops = [OPERAND_TYPES[o] for o in f.ops] + ["0"] * (4 - len(f.ops))
-        lines.append("    {%d, {%s}, %d, %d, 0x%02X, %d, 0x%02X, %d, %d, "
-                     "0x%02X, %d}, /* %s */\n"
+        fix = ["0x%02X" % b for b in f.fix] + ["0"] * (4 - len(f.fix))
+        # C99 designated initializers：字段按名字绑定，新增/删除字段不会
+        # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
+        lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
+                     ".opc = 0x%02X, .role = %d, .ext = 0x%02X, .ib = %d, "
+                     ".w = %d, .l = 0x%02X, .store = %d, .kind = %d, "
+                     ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
+                     ".wait = %d, .d64 = %d, .no66 = %d, .imm = %d, "
+                     ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
+                     ".tuple = %d, .feat = %s },"
+                     " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
                         f.role, f.ext, 1 if f.ib else 0, f.w, f.l,
-                        1 if f.store else 0, f.mn))
+                        1 if f.store else 0, f.kind, len(f.fix),
+                        ", ".join(fix), f.esc, f.x87mode,
+                        1 if f.wait else 0, f.d64, f.no66, f.imm, f.modrm,
+                        f.br, f.opc2, f.tuple,
+                        feat_ident(f.feat) if f.feat else "0", f.mn))
     lines.append("};\n\n")
 
-    lines.append("static const InsnDef INSN_DEFS[] = {\n")
+    # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍
+    # 指向 INSN_FORMS 中该助记符的起始下标（形式顺序不变）。
+    defs = []
     index = 0
     i = 0
     while i < len(forms):
@@ -309,18 +987,53 @@ def generate(forms: list[Form]) -> str:
         while i + n < len(forms) and forms[i + n].mn == mn:
             n += 1
         feat = feat_ident(forms[i].feat) if forms[i].feat else "0"
-        lines.append('    {"%s", %s, %d, %d},\n'
-                     % (mn, feat, index, n))
+        defs.append((mn, feat, index, n))
         index += n
         i += n
+    defs.sort(key=lambda d: d[0].lower())
+    lines.append("static const InsnDef INSN_DEFS[] = {\n")
+    for mn, feat, index, n in defs:
+        lines.append('    { .mn = "%s", .feat = %s, .first_form = %d, '
+                     ".n_forms = %d },\n" % (mn, feat, index, n))
     lines.append("};\n\n")
 
     lines.append("""\
-/* 助记符查找：忽略大小写。cpu_mn_eq 由 lang_cpu_tables.h 提供。 */
+/* 助记符比较：忽略大小写，返回 <0 / 0 / >0。 */
+static int insn_mn_cmp(const char *a, const char *b) {
+    for (;;) {
+        char ca = *a;
+        char cb = *b;
+
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = (char)(ca - 'A' + 'a');
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = (char)(cb - 'A' + 'a');
+        }
+        if (ca != cb || !ca) {
+            return (int)(unsigned char)ca - (int)(unsigned char)cb;
+        }
+        a++;
+        b++;
+    }
+}
+
+/* 助记符查找：INSN_DEFS 按助记符（忽略大小写）排序，生成器保证
+ * 无重复，二分查找。 */
 static const InsnDef *insn_db_lookup(const char *mn) {
-    for (size_t i = 0; i < sizeof INSN_DEFS / sizeof INSN_DEFS[0]; i++) {
-        if (cpu_mn_eq(INSN_DEFS[i].mn, mn)) {
-            return &INSN_DEFS[i];
+    size_t lo = 0;
+    size_t hi = sizeof INSN_DEFS / sizeof INSN_DEFS[0];
+
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int    c = insn_mn_cmp(INSN_DEFS[mid].mn, mn);
+
+        if (c < 0) {
+            lo = mid + 1;
+        } else if (c > 0) {
+            hi = mid;
+        } else {
+            return &INSN_DEFS[mid];
         }
     }
     return NULL;

@@ -2,15 +2,16 @@
 """生成 CPU 能力表（src/lang_cpu_tables.h）。
 
 数据模型参考 NASM 的 insns.dat（每行指令标注所需 CPU 指令集）：
-指令只声明“所需的最低扩展”，处理器型号与指令集级别则映射到
-“已启用的扩展集合”。
+处理器型号与指令集级别映射到“已启用的扩展集合”。指令自身所需的
+最低扩展由 tools/insns.dat 的第四个字段声明，本脚本不再维护指令表。
+寄存器表（RegDef/REGS[]）由 tools/regs.dat 生成。
 
 维护方式：
 
 1. 新增或调整指令集扩展、CPU 型号：修改 tools/cpus.dat。
-2. 新增指令的扩展要求：修改本脚本的 INSTRUCTIONS（迁移后改为
-   tools/insns.dat）。
-3. 运行 `python tools/gen_cpu_tables.py` 重新生成头文件。
+2. 新增或调整寄存器：修改 tools/regs.dat。
+3. 新增指令的扩展要求：修改 tools/insns.dat（见 gen_insn_tables.py）。
+4. 运行 `python tools/gen_cpu_tables.py` 重新生成头文件。
 
 生成文件纳入源码树，正常构建不依赖 Python；只有修改数据时才需要
 重新生成。生成结果使用 LF 换行，保证跨平台一致。
@@ -24,19 +25,21 @@ from pathlib import Path
 OUT_PATH = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.h"
 
 # ---------------------------------------------------------------------------
-# 数据加载：tools/cpus.dat
+# 数据加载：tools/cpus.dat 与 tools/regs.dat
 # ---------------------------------------------------------------------------
 
 # 数据来源：tools/cpus.dat 的 [isa] 与 [cpu] 两个小节。
 TOOLS_DIR = Path(__file__).resolve().parent
 DAT_PATH = TOOLS_DIR / "cpus.dat"
+REGS_PATH = TOOLS_DIR / "regs.dat"
 
 # max_bits -> 该模式下的基线键；型号闭包必须包含它。
 BASE_KEY = {16: "i8086", 32: "i386", 64: "x86-64"}
 
 
-def fail(msg: str, lineno: int = 0) -> None:
-    where = "%s:%d" % (DAT_PATH.name, lineno) if lineno else DAT_PATH.name
+def fail(msg: str, lineno: int = 0, path: Path | None = None) -> None:
+    p = path if path is not None else DAT_PATH
+    where = "%s:%d" % (p.name, lineno) if lineno else p.name
     sys.stderr.write("gen_cpu_tables.py: %s: %s\n" % (where, msg))
     sys.exit(1)
 
@@ -135,6 +138,56 @@ def load_dat() -> tuple[dict[str, dict], list[str], list[dict]]:
     return isa, order, cpus
 
 
+def load_regs() -> list[dict]:
+    """解析 regs.dat，返回寄存器记录列表（保持声明顺序）。"""
+    regs: list[dict] = []
+    seen: dict[str, int] = {}
+
+    for lineno, raw in enumerate(
+            REGS_PATH.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        fields = line.split()
+        if len(fields) not in (3, 4):
+            fail("regs.dat expects name width code [flags]", lineno,
+                 REGS_PATH)
+        name, width, code, flags = (fields + [""])[:4]
+        if not name.islower() or not all(c.isalnum() for c in name):
+            fail("register name '%s' must be lowercase alphanumeric"
+                 % name, lineno, REGS_PATH)
+        w = parse_count(width, lineno, "register width")
+        c = parse_count(code, lineno, "register code")
+        if not 0 <= c <= 31:
+            fail("register code of '%s' must be 0..31" % name, lineno,
+                 REGS_PATH)
+        if w not in (0, 1, 2, 4, 8, 16, 32, 64):
+            fail("register width of '%s' must be 0/1/2/4/8/16/32/64" % name,
+                 lineno, REGS_PATH)
+        if flags not in ("", "h", "r"):
+            fail("unknown register flag '%s' for '%s'" % (flags, name),
+                 lineno, REGS_PATH)
+        if name in seen:
+            fail("duplicate register name '%s' (first on line %d)"
+                 % (name, seen[name]), lineno, REGS_PATH)
+        seen[name] = lineno
+        regs.append({
+            "name": name,
+            "width": w,
+            "code": c,
+            "high8": flags == "h",
+            "force_rex": flags == "r",
+            "line": lineno,
+        })
+
+    if not regs:
+        fail("no registers in regs.dat", path=REGS_PATH)
+    return regs
+
+
+REGS = load_regs()
+
+
 def closure(key: str, isa: dict[str, dict]) -> set[str]:
     """沿 parent 链收集 key 及其全部祖先。"""
     out: set[str] = set()
@@ -214,289 +267,6 @@ def build_cpus() -> list[dict]:
 
 CPUS = build_cpus()
 
-# 指令：(助记符, 所需最低扩展键)。未列出的指令不检查 cpu 能力。
-INSTRUCTIONS = [
-    # SSE 标量单精度
-    ("addss", "sse"),
-    ("subss", "sse"),
-    ("mulss", "sse"),
-    ("divss", "sse"),
-    ("sqrtss", "sse"),
-    ("minss", "sse"),
-    ("maxss", "sse"),
-    ("comiss", "sse"),
-    ("ucomiss", "sse"),
-    ("cvtss2si", "sse"),
-    ("cvttss2si", "sse"),
-    ("cvtsi2ss", "sse"),
-    # SSE 打包单精度与逻辑
-    ("addps", "sse"),
-    ("subps", "sse"),
-    ("mulps", "sse"),
-    ("divps", "sse"),
-    ("sqrtps", "sse"),
-    ("minps", "sse"),
-    ("maxps", "sse"),
-    ("unpcklps", "sse"),
-    ("unpckhps", "sse"),
-    ("andps", "sse"),
-    ("andnps", "sse"),
-    ("orps", "sse"),
-    ("xorps", "sse"),
-    # SSE 传送、比较与洗牌
-    ("movss", "sse"),
-    ("movaps", "sse"),
-    ("movups", "sse"),
-    ("movmskps", "sse"),
-    ("cmpps", "sse"),
-    ("cmpss", "sse"),
-    ("shufps", "sse"),
-    # SSE 半宽传送与预取
-    ("movlps", "sse"),
-    ("movhps", "sse"),
-    ("movhlps", "sse"),
-    ("movlhps", "sse"),
-    ("prefetchnta", "sse"),
-    ("prefetcht0", "sse"),
-    ("prefetcht1", "sse"),
-    ("prefetcht2", "sse"),
-    # SSE2 标量双精度
-    ("addsd", "sse2"),
-    ("subsd", "sse2"),
-    ("mulsd", "sse2"),
-    ("divsd", "sse2"),
-    ("sqrtsd", "sse2"),
-    ("minsd", "sse2"),
-    ("maxsd", "sse2"),
-    ("comisd", "sse2"),
-    ("ucomisd", "sse2"),
-    ("cvtsd2si", "sse2"),
-    ("cvttsd2si", "sse2"),
-    ("cvtsi2sd", "sse2"),
-    # SSE2 打包双精度与逻辑
-    ("addpd", "sse2"),
-    ("subpd", "sse2"),
-    ("mulpd", "sse2"),
-    ("divpd", "sse2"),
-    ("sqrtpd", "sse2"),
-    ("minpd", "sse2"),
-    ("maxpd", "sse2"),
-    ("unpcklpd", "sse2"),
-    ("unpckhpd", "sse2"),
-    ("andpd", "sse2"),
-    ("andnpd", "sse2"),
-    ("orpd", "sse2"),
-    ("xorpd", "sse2"),
-    # SSE2 传送、比较与洗牌
-    ("movsd", "sse2"),
-    ("movapd", "sse2"),
-    ("movupd", "sse2"),
-    ("movmskpd", "sse2"),
-    ("cmppd", "sse2"),
-    ("cmpsd", "sse2"),
-    ("shufpd", "sse2"),
-    # SSE2 半宽传送、非临时存储与掩码存储
-    ("movlpd", "sse2"),
-    ("movhpd", "sse2"),
-    ("movntdq", "sse2"),
-    ("movnti", "sse2"),
-    ("maskmovdqu", "sse2"),
-    # SSE2 内存屏障与缓存控制
-    ("lfence", "sse2"),
-    ("mfence", "sse2"),
-    ("sfence", "sse2"),
-    ("pause", "sse2"),
-    ("clflush", "sse2"),
-    # SSE2 转换
-    ("cvtss2sd", "sse2"),
-    ("cvtsd2ss", "sse2"),
-    ("cvtps2pd", "sse2"),
-    ("cvtpd2ps", "sse2"),
-    ("cvtdq2ps", "sse2"),
-    ("cvtps2dq", "sse2"),
-    ("cvttps2dq", "sse2"),
-    ("cvtdq2pd", "sse2"),
-    ("cvtpd2dq", "sse2"),
-    ("cvttpd2dq", "sse2"),
-    # SSE2 打包整数：传送
-    ("movdqa", "sse2"),
-    ("movdqu", "sse2"),
-    ("movd", "sse2"),
-    ("movq", "sse2"),
-    # SSE2 打包整数：算术
-    ("paddb", "sse2"),
-    ("paddw", "sse2"),
-    ("paddd", "sse2"),
-    ("paddq", "sse2"),
-    ("psubb", "sse2"),
-    ("psubw", "sse2"),
-    ("psubd", "sse2"),
-    ("psubq", "sse2"),
-    ("paddsb", "sse2"),
-    ("paddsw", "sse2"),
-    ("paddusb", "sse2"),
-    ("paddusw", "sse2"),
-    ("psubsb", "sse2"),
-    ("psubsw", "sse2"),
-    ("psubusb", "sse2"),
-    ("psubusw", "sse2"),
-    ("pmullw", "sse2"),
-    ("pmulhw", "sse2"),
-    ("pmulhuw", "sse2"),
-    ("pmuludq", "sse2"),
-    ("pmaddwd", "sse2"),
-    ("psadbw", "sse2"),
-    # SSE2 打包整数：均值与最值
-    ("pavgb", "sse2"),
-    ("pavgw", "sse2"),
-    ("pminsw", "sse2"),
-    ("pmaxsw", "sse2"),
-    ("pminub", "sse2"),
-    ("pmaxub", "sse2"),
-    # SSE2 打包整数：逻辑与比较
-    ("pand", "sse2"),
-    ("pandn", "sse2"),
-    ("por", "sse2"),
-    ("pxor", "sse2"),
-    ("pcmpeqb", "sse2"),
-    ("pcmpeqw", "sse2"),
-    ("pcmpeqd", "sse2"),
-    ("pcmpgtb", "sse2"),
-    ("pcmpgtw", "sse2"),
-    ("pcmpgtd", "sse2"),
-    # SSE2 打包整数：解包与打包
-    ("punpcklbw", "sse2"),
-    ("punpcklwd", "sse2"),
-    ("punpckldq", "sse2"),
-    ("punpcklqdq", "sse2"),
-    ("punpckhbw", "sse2"),
-    ("punpckhwd", "sse2"),
-    ("punpckhdq", "sse2"),
-    ("punpckhqdq", "sse2"),
-    ("packsswb", "sse2"),
-    ("packssdw", "sse2"),
-    ("packuswb", "sse2"),
-    # SSE2 打包整数：移位与洗牌
-    ("psllw", "sse2"),
-    ("pslld", "sse2"),
-    ("psllq", "sse2"),
-    ("psrlw", "sse2"),
-    ("psrld", "sse2"),
-    ("psrlq", "sse2"),
-    ("psraw", "sse2"),
-    ("psrad", "sse2"),
-    ("pslldq", "sse2"),
-    ("psrldq", "sse2"),
-    ("pshufd", "sse2"),
-    ("pshuflw", "sse2"),
-    ("pshufhw", "sse2"),
-    # SSE3
-    ("addsubps", "sse3"),
-    ("addsubpd", "sse3"),
-    ("haddps", "sse3"),
-    ("haddpd", "sse3"),
-    ("hsubps", "sse3"),
-    ("hsubpd", "sse3"),
-    ("lddqu", "sse3"),
-    ("movddup", "sse3"),
-    ("movshdup", "sse3"),
-    ("movsldup", "sse3"),
-    ("fisttp", "sse3"),
-    ("monitor", "sse3"),
-    ("mwait", "sse3"),
-    # SSSE3
-    ("pshufb", "ssse3"),
-    ("phaddw", "ssse3"),
-    ("phaddd", "ssse3"),
-    ("phaddsw", "ssse3"),
-    ("pmaddubsw", "ssse3"),
-    ("phsubw", "ssse3"),
-    ("phsubd", "ssse3"),
-    ("phsubsw", "ssse3"),
-    ("psignb", "ssse3"),
-    ("psignw", "ssse3"),
-    ("psignd", "ssse3"),
-    ("pmulhrsw", "ssse3"),
-    ("pabsb", "ssse3"),
-    ("pabsw", "ssse3"),
-    ("pabsd", "ssse3"),
-    ("palignr", "ssse3"),
-    # SSE4.1
-    ("roundss", "sse41"),
-    ("roundsd", "sse41"),
-    ("roundps", "sse41"),
-    ("roundpd", "sse41"),
-    ("blendps", "sse41"),
-    ("blendpd", "sse41"),
-    ("blendvps", "sse41"),
-    ("blendvpd", "sse41"),
-    ("pblendvb", "sse41"),
-    ("pblendw", "sse41"),
-    ("dpps", "sse41"),
-    ("dppd", "sse41"),
-    ("extractps", "sse41"),
-    ("insertps", "sse41"),
-    ("movntdqa", "sse41"),
-    ("mpsadbw", "sse41"),
-    ("packusdw", "sse41"),
-    ("pcmpeqq", "sse41"),
-    ("pextrb", "sse41"),
-    ("pextrd", "sse41"),
-    ("pextrq", "sse41"),
-    ("phminposuw", "sse41"),
-    ("pinsrb", "sse41"),
-    ("pinsrd", "sse41"),
-    ("pinsrq", "sse41"),
-    ("pmaxsb", "sse41"),
-    ("pmaxsd", "sse41"),
-    ("pmaxuw", "sse41"),
-    ("pmaxud", "sse41"),
-    ("pminsb", "sse41"),
-    ("pminsd", "sse41"),
-    ("pminuw", "sse41"),
-    ("pminud", "sse41"),
-    ("pmovsxbw", "sse41"),
-    ("pmovsxbd", "sse41"),
-    ("pmovsxbq", "sse41"),
-    ("pmovsxwd", "sse41"),
-    ("pmovsxwq", "sse41"),
-    ("pmovsxdq", "sse41"),
-    ("pmovzxbw", "sse41"),
-    ("pmovzxbd", "sse41"),
-    ("pmovzxbq", "sse41"),
-    ("pmovzxwd", "sse41"),
-    ("pmovzxwq", "sse41"),
-    ("pmovzxdq", "sse41"),
-    ("pmuldq", "sse41"),
-    ("pmulld", "sse41"),
-    ("ptest", "sse41"),
-    # SSE4.2
-    ("pcmpestri", "sse42"),
-    ("pcmpestrm", "sse42"),
-    ("pcmpistri", "sse42"),
-    ("pcmpistrm", "sse42"),
-    # 原子与系统信息指令
-    ("cmpxchg8b", "cx8"),
-    ("cmpxchg16b", "cx16"),
-    ("rdtscp", "rdtscp"),
-    ("xgetbv", "xsave"),
-    ("xsetbv", "xsave"),
-    # 位计数、字节序与随机数指令
-    ("popcnt", "popcnt"),
-    ("lzcnt", "abm"),
-    ("tzcnt", "bmi1"),
-    ("crc32", "sse42"),
-    ("movbe", "movbe"),
-    ("rdrand", "rdrand"),
-    ("rdseed", "rdseed"),
-    ("rdpkru", "pku"),
-    ("wrpkru", "pku"),
-
-    # AVX/AVX2：全部 VEX 编码指令（浮点、传送、转换、比较、打包整数、
-    # 洗牌/排列、广播与零化等）已迁移至 tools/insns.dat，由
-    # gen_insn_tables.py 统一提供能力映射。
-]
-
 
 # ---------------------------------------------------------------------------
 # 校验
@@ -508,17 +278,6 @@ def validate() -> None:
     for key in ISA_ORDER:
         feat_ident(key)
 
-    seen: set[str] = set()
-    for mn, feat in INSTRUCTIONS:
-        if feat not in ISA:
-            fail("instruction '%s' refers to unknown feature '%s'"
-                 % (mn, feat))
-        if mn != mn.lower() or not mn.isalnum():
-            fail("instruction '%s' must be lowercase alphanumeric" % mn)
-        if mn in seen:
-            fail("instruction '%s' duplicates an earlier entry" % mn)
-        seen.add(mn)
-
 
 # ---------------------------------------------------------------------------
 # 代码生成
@@ -526,12 +285,13 @@ def validate() -> None:
 
 HEADER = """\
 /* 自动生成文件，请勿手工编辑。
- * 生成器：tools/gen_cpu_tables.py（数据源：tools/cpus.dat）
+ * 生成器：tools/gen_cpu_tables.py（数据源：tools/cpus.dat、tools/regs.dat）
  * 重新生成：python tools/gen_cpu_tables.py
  *
  * [isa] 指令集词表与 [cpu] 型号表由 cpus.dat 提供，型号的能力掩码由
  * 扩展闭包展开。max_bits 小于 64 的型号在 64 位输出下会被 cpu 伪指令
  * 拒绝；data_bus/addr_bus 等参考字段只存在于数据文件，不参与判断。
+ * 寄存器表（RegDef/REGS[]）由 regs.dat 提供。
  */
 #ifndef TATUM_LANG_CPU_TABLES_H
 #define TATUM_LANG_CPU_TABLES_H
@@ -559,10 +319,6 @@ def generate() -> str:
                  "    CpuFeat     feat;\n"
                  "    unsigned    max_bits;\n"
                  "} CpuDef;\n\n")
-    lines.append("typedef struct {\n"
-                 "    const char *mn;\n"
-                 "    CpuFeat     feat;\n"
-                 "} InsnCpuDef;\n\n")
 
     lines.append("/* 处理器型号（含别名行）。查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
     lines.append("static const CpuDef CPU_DEFS[] = {\n")
@@ -578,10 +334,23 @@ def generate() -> str:
         lines.append('    {"%s", 0x%016Xull, 64},\n' % (key, isa_mask(key)))
     lines.append("};\n\n")
 
-    lines.append("/* 指令 -> 所需最低扩展；未列出的指令不做 cpu 限制。 */\n")
-    lines.append("static const InsnCpuDef INSN_CPU_DEFS[] = {\n")
-    for mn, feat in INSTRUCTIONS:
-        lines.append('    {"%s", %s},\n' % (mn, feat_ident(feat)))
+    lines.append("typedef struct {\n"
+                 "    const char *name;\n"
+                 "    int         code;      /* 0..31（16..31 仅 EVEX 编码可用） */\n"
+                 "    int         width;     /* 字节数：1/2/4/8 通用；16/32/64 向量；0 特殊（掩码等）"
+                 "向量 */\n"
+                 "    bool        high8;     /* ah/ch/dh/bh：不允许 REX */\n"
+                 "    bool        force_rex; /* spl/bpl/sil/dil：必须带 "
+                 "REX */\n"
+                 "} RegDef;\n\n")
+
+    lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序查找。 */\n")
+    lines.append("static const RegDef REGS[] = {\n")
+    for r in REGS:
+        lines.append('    {"%s", %d, %d, %s, %s},\n'
+                     % (r["name"], r["code"], r["width"],
+                        "true" if r["high8"] else "false",
+                        "true" if r["force_rex"] else "false"))
     lines.append("};\n\n")
 
     lines.append(r"""static char cpu_fold(char c) {
@@ -611,23 +380,6 @@ static bool cpu_name_eq(const char *a, const char *b) {
         }
         i++;
         j++;
-    }
-}
-
-/* 助记符比较：只忽略大小写。 */
-static bool cpu_mn_eq(const char *a, const char *b) {
-    for (;;) {
-        char ca = cpu_fold(*a);
-        char cb = cpu_fold(*b);
-
-        if (ca != cb) {
-            return false;
-        }
-        if (!ca) {
-            return true;
-        }
-        a++;
-        b++;
     }
 }
 
@@ -664,17 +416,6 @@ static const char *cpu_feat_name(CpuFeat feat) {
     }
 }
 
-/* 返回助记符所需的最低扩展；不在表中时返回 0（不限制）。 */
-static CpuFeat cpu_insn_feat(const char *mn) {
-    for (size_t i = 0; i < sizeof INSN_CPU_DEFS / sizeof INSN_CPU_DEFS[0];
-         i++) {
-        if (cpu_mn_eq(INSN_CPU_DEFS[i].mn, mn)) {
-            return INSN_CPU_DEFS[i].feat;
-        }
-    }
-    return 0;
-}
-
 #endif /* TATUM_LANG_CPU_TABLES_H */
 """)
 
@@ -685,9 +426,8 @@ def main() -> int:
     validate()
     text = generate()
     OUT_PATH.write_text(text, encoding="utf-8", newline="\n")
-    print("generated %s: %d features, %d cpus, %d instructions"
-          % (OUT_PATH.as_posix(), len(FEATURES), len(CPUS),
-             len(INSTRUCTIONS)))
+    print("generated %s: %d features, %d cpus, %d registers"
+          % (OUT_PATH.as_posix(), len(FEATURES), len(CPUS), len(REGS)))
     return 0
 
 

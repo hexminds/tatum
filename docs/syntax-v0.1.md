@@ -652,6 +652,26 @@ dq 0x1234
   imm8）、`vpermps`/`vpermd`（`dst, indices, data`，仅 ymm）、
   `vpermq`/`vpermpd`（`dst, src, imm8`，仅 ymm，VEX.W=1）、
   `vpmaskmovd`/`vpmaskmovq`（装载/存储形式同 `vmaskmovps`）。
+- AVX-512（EVEX 编码）：算术与位逻辑 `vaddps`/`vaddpd`/`vsubps`/
+  `vsubpd`/`vmulps`/`vmulpd`/`vpaddd`/`vpsubd`/`vpandd`/`vpord`/
+  `vpxord`（EVEX.NDS，xmm/ymm/zmm 等宽，要求 avx512f）、掩码传送
+  `vmovdqu32`（avx512f）/`vmovdqu8`（avx512bw）的装载/存储形式、
+  移位立即数 `vpslld`/`vpsrld`（EVEX.NDD：目标在 vvvv、源在
+  ModRM.rm）、掩码目标比较/测试 `vpcmpeqd`/`vpcmpeqq`/`vpcmpgtd`/
+  `vpcmpgtq`/`vptestmd`/`vptestmq`（目的为 k0..k7，编码进
+  ModRM.reg；`{kN}` 写掩码编码进 aaa，k 目的不允许 `{z}`）、转换
+  `vcvtdq2ps`（等宽）/`vcvtps2pd`（源宽为目标一半，HV 元组
+  disp8×32）/`vcvtpd2ps`（目标宽为源一半，L2 强制 512 形式）。
+  标量算术 `vaddss`/`vaddsd`/`vsubss`/`vsubsd`/`vmulss`/`vmulsd`/`vdivss`/`vdivsd`/`vsqrtss`/`vsqrtsd` 的 EVEX
+  形式（L0 强制，支持掩码/零合并与嵌入式舍入；ss 为 W0、
+  sd 为 W1）。
+  内存 disp8 压缩元组按形式登记：全向量元组（TFV）的 N 随形式
+  宽度（128/256/512 → 16/32/64），固定宽度行使用字面 T4..T64，
+  广播形式按元素大小压缩（dword→T4、qword→T8）；值非 N 倍数时
+  用 disp32。广播形式（`{1toN}`）编码 EVEX.b=1。同一助记符的 VEX 与 EVEX 形式按操作数
+  宽度与装饰符自动选择（无装饰符时优先声明在前的非 EVEX 形式），
+  扩展要求按形式独立检查。
+
 - 浮点/整数传送（SSE/SSE2）：`movlps`/`movhps`/`movhlps`/`movlhps`
   （SSE）、`movlpd`/`movhpd`（SSE2），以及非临时存储
   `movntdq`/`movnti` 与 `maskmovdqu`；`clflush`、`prefetchnta`/
@@ -724,7 +744,17 @@ dq 0x1234
   `cpuid`/`rdtsc`/`rdpmc` 等基线系统指令不受该检查限制。
 - 操作数形态：
   - 立即数：任意汇编期表达式（按 8.3 求值）；
-  - 寄存器；
+  - 寄存器（通用、xmm/ymm/zmm、掩码 k0..k7；zmm 与 k 寄存器不可作
+    地址寄存器）；
+  - EVEX 装饰符：寄存器/内存操作数后可跟掩码 `{k1}`..`{k7}` 与
+    可选零合并 `{z}`（必须与掩码同时出现）；内存操作数可跟广播
+    `{1toN}`（N 为元素个数，N × 元素字节数必须等于向量宽度，如
+    zmm 的 dword 元素为 `{1to16}`、qword 为 `{1to8}`）；标量
+    128 位形式的目标操作数可跟嵌入式舍入 `{rn-sae}`/`{rd-sae}`/
+    `{ru-sae}`/`{rz-sae}` 或 `{sae}`（编码进 EVEX.b 与 LL 位，
+    仅标量形式有效、与广播互斥）。装饰符只允许 EVEX（AVX-512）
+    形式的目标操作数（广播必须出现在内存操作数上）；出现装饰符
+    时即使操作数为 xmm/ymm 也强制使用 EVEX 编码。
   - 内存：`[base + index*scale + disp]`，`scale` 为 1/2/4/8，
     `base`/`index`/`disp` 均可省略；`[rel expr]` 表示 RIP 相对
     寻址，`disp` 在第二趟按指令末尾计算。
@@ -735,10 +765,18 @@ dq 0x1234
   `vcvtsi2ss`/`vcvtsi2sd` 的内存源及所有 x87 内存操作数仍必须显式
   书写宽度前缀。`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的内存源按
   256 位处理（无 128/256 位宽度前缀可写）。
+- 立即数形式选择：ALU 立即数同时支持 `83 /N ib` 短形式与
+  `81 /N iz` 宽形式，`imul` 支持 `6B /r ib` 与 `69 /r id`，
+  `push` 支持 `6A ib` 与 `68 iz`。**常量**立即数按值域自动选择：
+  值落在有符号 8 位范围（-128..127）内时使用短形式，否则使用宽
+  形式；**含符号引用**的立即数一律使用宽形式，不参与值域回退
+  （语句大小与符号值无关，两趟长度稳定）。`strict byte|word|dword|
+  qword` 前缀强制指定立即数编码宽度：`strict byte` 只匹配 1 字节
+  立即数形式（值域在编码阶段检查），`strict dword` 只匹配 4 字节
+  形式，无对应宽度的形式时报错；`strict` 只允许出现在立即数操作数
+  上，单独出现的 `strict` 标识符按普通符号处理。
 - `mov reg64, imm` 编码为符号扩展的 imm32；需要完整 64 位立即数时
-  使用 `movabs`。ALU 立即数统一使用 `0x81`/`0x80` 形式，不使用
-  `0x83`；`imul` 的立即数形式统一使用 `0x69`（imm16/imm32），不使用
-  `0x6B`。这些选择保证语句大小与立即数值无关。
+  使用 `movabs`。
 - 高字节寄存器不能与需要 REX 前缀的寄存器同时出现；`spl`/`bpl`/
   `sil`/`dil` 总是带 REX 前缀。
 - 直接分支（`jmp`/`jcc`/`call`）的目标是标签或表达式。`call` 固定

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>测试报告 · tatum</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap"
+      rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="report.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="logo">
+        <span class="mark">t</span>
+        tatum
+        <small>test report</small>
+      </div>
+      <nav class="topnav">
+        <a href="index.html">← 返回文档</a>
+      </nav>
+    </header>
+
+    <main class="report">
+      <section class="report-hero">
+        <span class="kicker"><span class="dot"></span> Test Report</span>
+        <h1>测试报告 <span class="report-badge" id="badge"></span></h1>
+        <p class="lead">tatum 的 CTest 运行结果快照 —— 数据源自 <code>tests/report/index.html</code>，随测试结果生成。</p>
+        <p class="report-meta" id="meta"></p>
+      </section>
+
+      <section class="summary" id="summary"></section>
+
+      <section class="rpanel">
+        <h2 class="rpanel-title">测试类型分布</h2>
+        <div class="typebar-track" id="typebar"></div>
+        <div class="typebar-legend" id="legend"></div>
+      </section>
+
+      <section class="rpanel">
+        <h2 class="rpanel-title">通过率</h2>
+        <div class="rate-top"><span id="rate-label"></span><span id="rate-value"></span></div>
+        <div class="rate-bar"><span id="rate-fill"></span></div>
+      </section>
+
+      <section class="rpanel">
+        <div class="rpanel-head">
+          <h2 class="rpanel-title">用例明细</h2>
+          <div class="search">
+            <input type="search" id="search" placeholder="搜索用例名…" />
+          </div>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-status">状态</th>
+                <th class="col-type">类型</th>
+                <th>测试</th>
+                <th class="col-time">耗时</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="count-line" id="count-line"></div>
+      </section>
+    </main>
+
+    <footer>
+      <p>tatum · 测试报告 —— 数据源自 <code>tests/report/index.html</code>，随 CTest 运行结果生成。</p>
+      <p style="margin-top:6px;">© 2026 tatum project</p>
+    </footer>
+
+    <script src="report-data.js"></script>
+    <script src="report.js"></script>
+  </body>
+</html>

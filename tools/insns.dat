@@ -7,7 +7,21 @@
 # 规则：
 # - '#' 起始为注释（可整行或行尾），空行忽略。
 # - 同一助记符的多个形式必须连续书写；匹配按声明顺序，第一条完全
-#   匹配的形式胜出（值域敏感的形式应写在前面）。
+#   匹配的形式胜出（值域敏感的形式应写在前面）。生成器会校验此契约：
+#   同签名重复/歧义行、值域窄的形式声明在后都会报错。
+# - 组宏（$group/$name）可以把同构的指令族压缩成少量模板行，在
+#   解析前展开为普通四字段行（展开结果同样参与上述全部校验）：
+#
+#     $group <名称> {<助记符>:<值>, <助记符>:<值>, ...}
+#     $<名称> <操作数表> <编码模板> <扩展>
+#
+#   <值> 为十六进制整数；模板行必须紧跟 $group 行（允许空行与注释
+#   行穿插），展开顺序为每个成员 × 全部模板（保证同一助记符的形式
+#   连续）。模板中的 {p} 替换为成员值：
+#     {p}        两位十六进制（操作码字节）
+#     {p:X}      最少位十六进制（/N 组号等单个数字）
+#     支持单步算术：{p+8}、{p-16}、{p//8}、{p*2}、{p%4}。
+#   展开只作用于普通四字段行，不提供条件或嵌套。
 # - 操作数表：void 或逗号分隔的类型词，至多 4 个。已实现的类型词：
 #     vx      xmm/ymm 向量寄存器；同一形式内所有 vx 必须等宽，
 #             其宽度决定 VEX.L（16→L=0，32→L=1）。
@@ -18,14 +32,29 @@
 #     xmm     固定 xmm 寄存器；ymm 固定 ymm 寄存器。
 #     xmm/mK  xmm 寄存器，或宽度恰为 K 位的内存（K ∈ 16/32/64/128；
 #             允许省略宽度前缀）；ymm/m256 为 ymm 或 256 位内存。
-#     mK      仅 K 位内存（K ∈ 32/64），宽度前缀可省略。
-#     mK!     仅 K 位内存（K ∈ 32/64），必须写宽度前缀（用于无法从
-#             其他操作数推断 VEX.W 的场景）。
+#     mK      仅 K 位内存（K ∈ 8/16/32/64/128），宽度前缀可省略。
+#     m       仅内存操作数，不限制宽度（用于 clflush/prefetch 等）。
+#     mK!     仅 K 位内存（K ∈ 16/32/64/80），必须写宽度前缀（用于
+#             无法从其他操作数推断宽度或大小写法的场景）。
 #     r32    32 位通用寄存器；r64 为 64 位通用寄存器。
 #     r32/m32 32 位通用寄存器，或 32 位内存（前缀可省略）；r64/m64
 #             同理。
 #     imm8    8 位立即数；值域在编码阶段统一检查（匹配只看种类）。
-# - 编码规格：VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib]
+#     st      x87 栈寄存器 st(0)..st(7)（源码中 st 即 st(0)）。
+#     st0     仅 x87 栈顶 st(0)。
+#     ax      固定 16 位累加器 ax，不参与编码（用于 fstsw ax 等）。
+#     gpr8/gpr16/gpr32/gpr64  固定宽度通用寄存器（仅寄存器）。
+#     gprW    16/32/64 位通用寄存器（仅寄存器）。
+#     gprm8   8 位通用寄存器，或内存（共享宽度；内存前缀可省略）。
+#     gprmW   16/32/64 位通用寄存器，或内存（共享宽度）。
+#     memg    仅内存，宽度与另一操作数共享（用于 lea）。
+#     rm8/rm16/rm32  固定宽度源：对应宽度的通用寄存器，或必须显式
+#             写出宽度的内存（用于 movsx/movzx）。
+#     cl      固定寄存器 cl（用于移位计数）。
+#     rm64    64 位通用寄存器，或 64 位内存（用于 jmp/call 间接形式）。
+#     imm     立即数；编码宽度由 GPR 规格的立即数后缀决定。
+# - 编码规格分六类：
+#   VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s|/n)[+ib]
 #     flag    NDS | NDD | W | L0 | L1，可组合、顺序无关：
 #             NDS 第二操作数写入 VEX.vvvv；NDD 第一操作数写入
 #             VEX.vvvv；两者都缺省时 vvvv 为保留值。
@@ -40,6 +69,40 @@
 #             imm8 操作数）。
 #     /n      无 ModRM、无操作数（如 vzeroupper/vzeroall），须显式给出 L0 或 L1。
 #     +ib     末尾追加 imm8 操作数的字节。
+#   SSE.[W.]<pp>.<map>:<操作码>(/r|/N|/s)[+ib]
+#     传统（非 VEX）形式：<pp> 为强制前缀（无则 NP），map
+#     同 VEX；W 表示 REX.W；无 vvvv，角色约定与 VEX 相同。
+#     <pp> 可写两个前缀并用 + 连接（如 F3+66、66+F2），按书写
+#     顺序发出（例：popcnt ax,bx 为 F3 66，crc32 eax,bx 为 66 F2）。
+#     NP 不能与其他前缀组合。
+#   FIXED.<十六进制字节串>
+#     固定字节形式：无 ModRM，字节串为 2..8 位偶数十六进制
+#     （1..4 字节），按书写顺序原样发射（如 pause 为 FIXED.F390，
+#     rdtscp 为 FIXED.0F01F9）。操作数表为 void，或单个 ax。
+#   X87.[WAIT.]<转义字节>:<基字节>(/m|+st)
+#     x87 形式：转义字节为 D8..DF。
+#     /m  内存形式：ModRM.reg = 基字节（组号 0..7），rm = 内存
+#         操作数；操作数必须是 m16!/m32!/m64!/m80! 之一。
+#     +st 栈寄存器形式：ModRM = 基字节 + st(i).code（基字节低 3
+#         位必须为 0）；操作数表须恰有一个 st，其余为 st0。
+#     WAIT 表示先发射 0x9B（如 fstsw 的 9B DF E0）。
+#   GPR.[D64.]<map>:<操作码>(/r|/N|/n|/o|/s)[+立即数]
+#     通用寄存器形式：操作数宽度由 gpr/gprm 族或固定宽度类型推导，
+#     宽度 2 发射 0x66，宽度 8 发射 REX.W；D64 表示默认 64 位操作数
+#     （不发射 REX.W，用于 push/pop 等）。
+#     map     NONE | 0F。
+#     /r      ModRM.reg = 第一操作数；/N（N 为 0..7）ModRM.reg = N。
+#     /s      存储形式：ModRM.reg = 最后一个非立即数操作数，
+#             ModRM.rm = 第一操作数。
+#     /o      寄存器编码进操作码低 3 位（B0/B8/50/58/C8+rd），无 ModRM。
+#     /n      无 ModRM、无寄存器；操作数表为空，或单个 imm 并带后缀。
+#     立即数  ib=1 字节、ibu=1 字节且非负、iw=2 字节、id=4 字节、
+#             is=4 字节有符号、iz=随宽度（2 或 4 字节）、
+#             io=操作数宽度（1/2/4/8 字节）。
+#   BR.<jmp|jcc|call>:<近操作码>[:<短操作码>]
+#     直接分支形式：操作数表必须恰为 imm（标签或常量目标）。
+#     jmp 的近/短操作码为 E9/EB；jcc 为 80+cc/70+cc；call 仅有 E8。
+#     短分支在布局松弛不满足 rel8 时自动改用近分支。
 # - 所需扩展：gen_cpu_tables.py FEATURES 中的键，或 - 表示不限制。
 #
 # 修改后运行 python tools/gen_insn_tables.py 重新生成
@@ -50,10 +113,15 @@
 vpaddb      vx,vx,vx/mvx  VEX.NDS.66.0F:FC/r    avx2
 vpaddw      vx,vx,vx/mvx  VEX.NDS.66.0F:FD/r    avx2
 vpaddd      vx,vx,vx/mvx  VEX.NDS.66.0F:FE/r    avx2
+vpaddd      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FE/r.TFV avx512f
+vpaddd      vzx,vzx,m32bcst  EVEX.NDS.66.0F:FE/r.T4  avx512f
 vpaddq      vx,vx,vx/mvx  VEX.NDS.66.0F:D4/r    avx2
+vpaddq      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:D4/r.TFV avx512f
+vpaddq      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:D4/r.T8  avx512f
 vpsubb      vx,vx,vx/mvx  VEX.NDS.66.0F:F8/r    avx2
 vpsubw      vx,vx,vx/mvx  VEX.NDS.66.0F:F9/r    avx2
 vpsubd      vx,vx,vx/mvx  VEX.NDS.66.0F:FA/r    avx2
+vpsubd      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FA/r.TFV avx512f
 vpsubq      vx,vx,vx/mvx  VEX.NDS.66.0F:FB/r    avx2
 
 vpaddsb     vx,vx,vx/mvx  VEX.NDS.66.0F:EC/r    avx2
@@ -73,9 +141,12 @@ vpxor       vx,vx,vx/mvx  VEX.NDS.66.0F:EF/r    avx2
 vpcmpeqb    vx,vx,vx/mvx  VEX.NDS.66.0F:74/r    avx2
 vpcmpeqw    vx,vx,vx/mvx  VEX.NDS.66.0F:75/r    avx2
 vpcmpeqd    vx,vx,vx/mvx  VEX.NDS.66.0F:76/r    avx2
+vpcmpeqd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F:76/r.TFV   avx512f
+vpcmpeqd    k,vzx,m32bcst    EVEX.NDS.66.0F:76/r.T4  avx512f
 vpcmpgtb    vx,vx,vx/mvx  VEX.NDS.66.0F:64/r    avx2
 vpcmpgtw    vx,vx,vx/mvx  VEX.NDS.66.0F:65/r    avx2
 vpcmpgtd    vx,vx,vx/mvx  VEX.NDS.66.0F:66/r    avx2
+vpcmpgtd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F:66/r.TFV   avx512f
 
 vpminub     vx,vx,vx/mvx  VEX.NDS.66.0F:DA/r    avx2
 vpmaxub     vx,vx,vx/mvx  VEX.NDS.66.0F:DE/r    avx2
@@ -119,6 +190,7 @@ vpshufb     vx,vx,vx/mvx  VEX.NDS.66.0F38:00/r  avx2
 
 vpmuldq     vx,vx,vx/mvx  VEX.NDS.66.0F38:28/r  avx2
 vpcmpeqq    vx,vx,vx/mvx  VEX.NDS.66.0F38:29/r  avx2
+vpcmpeqq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:29/r.TFV avx512f
 vpackusdw   vx,vx,vx/mvx  VEX.NDS.66.0F38:2B/r  avx2
 
 vpminsb     vx,vx,vx/mvx  VEX.NDS.66.0F38:38/r  avx2
@@ -176,46 +248,65 @@ vpshufhw    vx,vx/mvx,imm8  VEX.F3.0F:70/r+ib   avx2
 # ---------------- 移位：寄存器计数（NDS）与立即数计数（NDD 组形式） ----------------
 
 vpsllw      vx,vx,xmm/m128  VEX.NDS.66.0F:F1/r    avx2
-vpsllw      vx,vx/mvx,imm8  VEX.NDD.66.0F:71/6+ib avx2
+vpsllw      vx,vx,imm8  VEX.NDD.66.0F:71/6+ib avx2
 vpslld      vx,vx,xmm/m128  VEX.NDS.66.0F:F2/r    avx2
-vpslld      vx,vx/mvx,imm8  VEX.NDD.66.0F:72/6+ib avx2
+vpslld      vx,vx,imm8  VEX.NDD.66.0F:72/6+ib avx2
+vpslld      vzx,vzx,imm8  EVEX.NDD.66.0F:72/6+ib  avx512f
 vpsllq      vx,vx,xmm/m128  VEX.NDS.66.0F:F3/r    avx2
-vpsllq      vx,vx/mvx,imm8  VEX.NDD.66.0F:73/6+ib avx2
+vpsllq      vx,vx,imm8  VEX.NDD.66.0F:73/6+ib avx2
 vpsrlw      vx,vx,xmm/m128  VEX.NDS.66.0F:D1/r    avx2
-vpsrlw      vx,vx/mvx,imm8  VEX.NDD.66.0F:71/2+ib avx2
+vpsrlw      vx,vx,imm8  VEX.NDD.66.0F:71/2+ib avx2
 vpsrld      vx,vx,xmm/m128  VEX.NDS.66.0F:D2/r    avx2
-vpsrld      vx,vx/mvx,imm8  VEX.NDD.66.0F:72/2+ib avx2
+vpsrld      vx,vx,imm8  VEX.NDD.66.0F:72/2+ib avx2
+vpsrld      vzx,vzx,imm8  EVEX.NDD.66.0F:72/2+ib  avx512f
 vpsrlq      vx,vx,xmm/m128  VEX.NDS.66.0F:D3/r    avx2
-vpsrlq      vx,vx/mvx,imm8  VEX.NDD.66.0F:73/2+ib avx2
+vpsrlq      vx,vx,imm8  VEX.NDD.66.0F:73/2+ib avx2
 vpsraw      vx,vx,xmm/m128  VEX.NDS.66.0F:E1/r    avx2
-vpsraw      vx,vx/mvx,imm8  VEX.NDD.66.0F:71/4+ib avx2
+vpsraw      vx,vx,imm8  VEX.NDD.66.0F:71/4+ib avx2
 vpsrad      vx,vx,xmm/m128  VEX.NDS.66.0F:E2/r    avx2
-vpsrad      vx,vx/mvx,imm8  VEX.NDD.66.0F:72/4+ib avx2
+vpsrad      vx,vx,imm8  VEX.NDD.66.0F:72/4+ib avx2
 
-vpslldq     vx,vx/mvx,imm8  VEX.NDD.66.0F:73/7+ib avx2
-vpsrldq     vx,vx/mvx,imm8  VEX.NDD.66.0F:73/3+ib avx2
+vpslldq     vx,vx,imm8  VEX.NDD.66.0F:73/7+ib avx2
+vpsrldq     vx,vx,imm8  VEX.NDD.66.0F:73/3+ib avx2
 
 # ---------------- AVX 浮点：三操作数（vx, vx, vx/mvx） ----------------
 
 vaddps      vx,vx,vx/mvx  VEX.NDS.NP.0F:58/r  avx
+vaddps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:58/r.TFV avx512f
+vaddps      vzx,vzx,m32bcst  EVEX.NDS.NP.0F:58/r.T4  avx512f
 vaddpd      vx,vx,vx/mvx  VEX.NDS.66.0F:58/r  avx
+vaddpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:58/r.TFV avx512f
+vaddpd      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:58/r.T8  avx512f
 vaddss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:58/r avx
+vaddss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:58/r avx512f
 vaddsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:58/r avx
+vaddsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:58/r avx512f
 
 vsubps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5C/r  avx
+vsubps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:5C/r.TFV avx512f
 vsubpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5C/r  avx
+vsubpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:5C/r.TFV avx512f
 vsubss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5C/r avx
+vsubss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:5C/r avx512f
 vsubsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5C/r avx
+vsubsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:5C/r avx512f
 
 vmulps      vx,vx,vx/mvx  VEX.NDS.NP.0F:59/r  avx
+vmulps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:59/r.TFV avx512f
+vmulps      vzx,vzx,m32bcst  EVEX.NDS.NP.0F:59/r.T4  avx512f
 vmulpd      vx,vx,vx/mvx  VEX.NDS.66.0F:59/r  avx
+vmulpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:59/r.TFV avx512f
 vmulss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:59/r avx
+vmulss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:59/r avx512f
 vmulsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:59/r avx
+vmulsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:59/r avx512f
 
 vdivps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5E/r  avx
 vdivpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5E/r  avx
 vdivss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5E/r avx
+vdivss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:5E/r avx512f
 vdivsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5E/r avx
+vdivsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:5E/r avx512f
 
 vminps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5D/r  avx
 vminpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5D/r  avx
@@ -230,7 +321,9 @@ vmaxsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5F/r avx
 vsqrtps     vx,vx/mvx     VEX.NP.0F:51/r      avx
 vsqrtpd     vx,vx/mvx     VEX.66.0F:51/r      avx
 vsqrtss     xmm,xmm,xmm/m32 VEX.NDS.F3.0F:51/r avx
+vsqrtss     xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:51/r avx512f
 vsqrtsd     xmm,xmm,xmm/m64 VEX.NDS.F2.0F:51/r avx
+vsqrtsd     xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:51/r avx512f
 
 vandps      vx,vx,vx/mvx  VEX.NDS.NP.0F:54/r  avx
 vandpd      vx,vx,vx/mvx  VEX.NDS.66.0F:54/r  avx
@@ -275,11 +368,11 @@ vmovddup    vx,vx/mvx     VEX.F2.0F:12/r      avx
 vmovsldup   vx,vx/mvx     VEX.F3.0F:12/r      avx
 vmovshdup   vx,vx/mvx     VEX.F3.0F:16/r      avx
 
-vmovss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:10/r avx
-vmovss      xmm,xmm/m32   VEX.F3.0F:10/r      avx
+vmovss      xmm,xmm,xmm VEX.NDS.F3.0F:10/r avx
+vmovss      xmm,m32       VEX.F3.0F:10/r      avx
 vmovss      m32,xmm       VEX.F3.0F:11/s      avx
-vmovsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:10/r avx
-vmovsd      xmm,xmm/m64   VEX.F2.0F:10/r      avx
+vmovsd      xmm,xmm,xmm VEX.NDS.F2.0F:10/r avx
+vmovsd      xmm,m64       VEX.F2.0F:10/r      avx
 vmovsd      m64,xmm       VEX.F2.0F:11/s      avx
 
 vmovd       xmm,r32/m32   VEX.66.0F:6E/r      avx
@@ -296,12 +389,17 @@ vmovntdq    mvx,vx        VEX.66.0F:E7/s      avx
 
 vcvtps2pd   xmm,xmm/m64   VEX.NP.0F:5A/r      avx
 vcvtps2pd   ymm,xmm/m128  VEX.NP.0F:5A/r      avx
+vcvtps2pd   zmm,ymm/m256    EVEX.NP.0F:5A/r.T32    avx512f
+vcvtps2pd   ymm,xmm/m128    EVEX.L1.NP.0F:5A/r.T16 avx512f
+vcvtps2pd   xmm,xmm/m64     EVEX.L0.NP.0F:5A/r.T8  avx512f
 vcvtdq2pd   xmm,xmm/m64   VEX.F3.0F:E6/r      avx
 vcvtdq2pd   ymm,xmm/m128  VEX.F3.0F:E6/r      avx
 
 vcvtpd2ps   xmm,xmm       VEX.66.0F:5A/r      avx
 vcvtpd2ps   xmm,ymm       VEX.L1.66.0F:5A/r   avx
 vcvtpd2ps   xmm,mvx       VEX.L1.66.0F:5A/r   avx
+vcvtpd2ps   ymm,zmm/m512    EVEX.W.L2.66.0F:5A/r.T64 avx512f
+vcvtpd2ps   xmm,xmm/m128    EVEX.W.L0.66.0F:5A/r.T16 avx512f
 vcvtpd2dq   xmm,xmm       VEX.F2.0F:E6/r      avx
 vcvtpd2dq   xmm,ymm       VEX.L1.F2.0F:E6/r   avx
 vcvtpd2dq   xmm,mvx       VEX.L1.F2.0F:E6/r   avx
@@ -310,6 +408,7 @@ vcvttpd2dq  xmm,ymm       VEX.L1.66.0F:E6/r   avx
 vcvttpd2dq  xmm,mvx       VEX.L1.66.0F:E6/r   avx
 
 vcvtdq2ps   vx,vx/mvx     VEX.NP.0F:5B/r      avx
+vcvtdq2ps   vzx,vzx/mvzx    EVEX.NP.0F:5B/r.TFV    avx512f
 vcvtps2dq   vx,vx/mvx     VEX.66.0F:5B/r      avx
 vcvttps2dq  vx,vx/mvx     VEX.F3.0F:5B/r      avx
 
@@ -385,3 +484,725 @@ vpermps     ymm,ymm,ymm/m256 VEX.NDS.66.0F38:16/r avx2
 vpermd      ymm,ymm,ymm/m256 VEX.NDS.66.0F38:36/r avx2
 vpermq      ymm,ymm/m256,imm8 VEX.W.66.0F3A:00/r+ib avx2
 vpermpd     ymm,ymm/m256,imm8 VEX.W.66.0F3A:01/r+ib avx2
+
+# ---------------- SSE/SSE2 打包与标量浮点 ----------------
+
+addss            xmm,xmm/m32            SSE.F3.0F:58/r                     sse
+addsd            xmm,xmm/m64            SSE.F2.0F:58/r                     sse2
+subss            xmm,xmm/m32            SSE.F3.0F:5C/r                     sse
+subsd            xmm,xmm/m64            SSE.F2.0F:5C/r                     sse2
+mulss            xmm,xmm/m32            SSE.F3.0F:59/r                     sse
+mulsd            xmm,xmm/m64            SSE.F2.0F:59/r                     sse2
+divss            xmm,xmm/m32            SSE.F3.0F:5E/r                     sse
+divsd            xmm,xmm/m64            SSE.F2.0F:5E/r                     sse2
+sqrtss           xmm,xmm/m32            SSE.F3.0F:51/r                     sse
+sqrtsd           xmm,xmm/m64            SSE.F2.0F:51/r                     sse2
+minss            xmm,xmm/m32            SSE.F3.0F:5D/r                     sse
+minsd            xmm,xmm/m64            SSE.F2.0F:5D/r                     sse2
+maxss            xmm,xmm/m32            SSE.F3.0F:5F/r                     sse
+maxsd            xmm,xmm/m64            SSE.F2.0F:5F/r                     sse2
+comiss           xmm,xmm/m32            SSE.NP.0F:2F/r                     sse
+comisd           xmm,xmm/m64            SSE.66.0F:2F/r                     sse2
+ucomiss          xmm,xmm/m32            SSE.NP.0F:2E/r                     sse
+ucomisd          xmm,xmm/m64            SSE.66.0F:2E/r                     sse2
+andps            xmm,xmm/m128           SSE.NP.0F:54/r                     sse
+andnps           xmm,xmm/m128           SSE.NP.0F:55/r                     sse
+orps             xmm,xmm/m128           SSE.NP.0F:56/r                     sse
+xorps            xmm,xmm/m128           SSE.NP.0F:57/r                     sse
+andpd            xmm,xmm/m128           SSE.66.0F:54/r                     sse2
+andnpd           xmm,xmm/m128           SSE.66.0F:55/r                     sse2
+orpd             xmm,xmm/m128           SSE.66.0F:56/r                     sse2
+xorpd            xmm,xmm/m128           SSE.66.0F:57/r                     sse2
+cvtss2sd         xmm,xmm/m32            SSE.F3.0F:5A/r                     sse2
+cvtsd2ss         xmm,xmm/m64            SSE.F2.0F:5A/r                     sse2
+addps            xmm,xmm/m128           SSE.NP.0F:58/r                     sse
+subps            xmm,xmm/m128           SSE.NP.0F:5C/r                     sse
+mulps            xmm,xmm/m128           SSE.NP.0F:59/r                     sse
+divps            xmm,xmm/m128           SSE.NP.0F:5E/r                     sse
+sqrtps           xmm,xmm/m128           SSE.NP.0F:51/r                     sse
+minps            xmm,xmm/m128           SSE.NP.0F:5D/r                     sse
+maxps            xmm,xmm/m128           SSE.NP.0F:5F/r                     sse
+unpcklps         xmm,xmm/m128           SSE.NP.0F:14/r                     sse
+unpckhps         xmm,xmm/m128           SSE.NP.0F:15/r                     sse
+addpd            xmm,xmm/m128           SSE.66.0F:58/r                     sse2
+subpd            xmm,xmm/m128           SSE.66.0F:5C/r                     sse2
+mulpd            xmm,xmm/m128           SSE.66.0F:59/r                     sse2
+divpd            xmm,xmm/m128           SSE.66.0F:5E/r                     sse2
+sqrtpd           xmm,xmm/m128           SSE.66.0F:51/r                     sse2
+minpd            xmm,xmm/m128           SSE.66.0F:5D/r                     sse2
+maxpd            xmm,xmm/m128           SSE.66.0F:5F/r                     sse2
+unpcklpd         xmm,xmm/m128           SSE.66.0F:14/r                     sse2
+unpckhpd         xmm,xmm/m128           SSE.66.0F:15/r                     sse2
+cvtps2pd         xmm,xmm/m64            SSE.NP.0F:5A/r                     sse2
+cvtpd2ps         xmm,xmm/m128           SSE.66.0F:5A/r                     sse2
+cvtdq2ps         xmm,xmm/m128           SSE.NP.0F:5B/r                     sse2
+cvtps2dq         xmm,xmm/m128           SSE.66.0F:5B/r                     sse2
+cvttps2dq        xmm,xmm/m128           SSE.F3.0F:5B/r                     sse2
+cvtdq2pd         xmm,xmm/m64            SSE.F3.0F:E6/r                     sse2
+cvtpd2dq         xmm,xmm/m128           SSE.F2.0F:E6/r                     sse2
+cvttpd2dq        xmm,xmm/m128           SSE.66.0F:E6/r                     sse2
+paddb            xmm,xmm/m128           SSE.66.0F:FC/r                     sse2
+paddw            xmm,xmm/m128           SSE.66.0F:FD/r                     sse2
+paddd            xmm,xmm/m128           SSE.66.0F:FE/r                     sse2
+paddq            xmm,xmm/m128           SSE.66.0F:D4/r                     sse2
+psubb            xmm,xmm/m128           SSE.66.0F:F8/r                     sse2
+psubw            xmm,xmm/m128           SSE.66.0F:F9/r                     sse2
+psubd            xmm,xmm/m128           SSE.66.0F:FA/r                     sse2
+psubq            xmm,xmm/m128           SSE.66.0F:FB/r                     sse2
+paddsb           xmm,xmm/m128           SSE.66.0F:EC/r                     sse2
+paddsw           xmm,xmm/m128           SSE.66.0F:ED/r                     sse2
+paddusb          xmm,xmm/m128           SSE.66.0F:DC/r                     sse2
+paddusw          xmm,xmm/m128           SSE.66.0F:DD/r                     sse2
+psubsb           xmm,xmm/m128           SSE.66.0F:E8/r                     sse2
+psubsw           xmm,xmm/m128           SSE.66.0F:E9/r                     sse2
+psubusb          xmm,xmm/m128           SSE.66.0F:D8/r                     sse2
+psubusw          xmm,xmm/m128           SSE.66.0F:D9/r                     sse2
+pmullw           xmm,xmm/m128           SSE.66.0F:D5/r                     sse2
+pmulhw           xmm,xmm/m128           SSE.66.0F:E5/r                     sse2
+pmulhuw          xmm,xmm/m128           SSE.66.0F:E4/r                     sse2
+pmuludq          xmm,xmm/m128           SSE.66.0F:F4/r                     sse2
+pmaddwd          xmm,xmm/m128           SSE.66.0F:F5/r                     sse2
+psadbw           xmm,xmm/m128           SSE.66.0F:F6/r                     sse2
+pand             xmm,xmm/m128           SSE.66.0F:DB/r                     sse2
+pandn            xmm,xmm/m128           SSE.66.0F:DF/r                     sse2
+por              xmm,xmm/m128           SSE.66.0F:EB/r                     sse2
+pxor             xmm,xmm/m128           SSE.66.0F:EF/r                     sse2
+pcmpeqb          xmm,xmm/m128           SSE.66.0F:74/r                     sse2
+pcmpeqw          xmm,xmm/m128           SSE.66.0F:75/r                     sse2
+pcmpeqd          xmm,xmm/m128           SSE.66.0F:76/r                     sse2
+pcmpgtb          xmm,xmm/m128           SSE.66.0F:64/r                     sse2
+pcmpgtw          xmm,xmm/m128           SSE.66.0F:65/r                     sse2
+pcmpgtd          xmm,xmm/m128           SSE.66.0F:66/r                     sse2
+punpcklbw        xmm,xmm/m128           SSE.66.0F:60/r                     sse2
+punpcklwd        xmm,xmm/m128           SSE.66.0F:61/r                     sse2
+punpckldq        xmm,xmm/m128           SSE.66.0F:62/r                     sse2
+punpcklqdq       xmm,xmm/m128           SSE.66.0F:6C/r                     sse2
+punpckhbw        xmm,xmm/m128           SSE.66.0F:68/r                     sse2
+punpckhwd        xmm,xmm/m128           SSE.66.0F:69/r                     sse2
+punpckhdq        xmm,xmm/m128           SSE.66.0F:6A/r                     sse2
+punpckhqdq       xmm,xmm/m128           SSE.66.0F:6D/r                     sse2
+packsswb         xmm,xmm/m128           SSE.66.0F:63/r                     sse2
+packssdw         xmm,xmm/m128           SSE.66.0F:6B/r                     sse2
+packuswb         xmm,xmm/m128           SSE.66.0F:67/r                     sse2
+pavgb            xmm,xmm/m128           SSE.66.0F:E0/r                     sse2
+pavgw            xmm,xmm/m128           SSE.66.0F:E3/r                     sse2
+pminsw           xmm,xmm/m128           SSE.66.0F:EA/r                     sse2
+pmaxsw           xmm,xmm/m128           SSE.66.0F:EE/r                     sse2
+pminub           xmm,xmm/m128           SSE.66.0F:DA/r                     sse2
+pmaxub           xmm,xmm/m128           SSE.66.0F:DE/r                     sse2
+addsubps         xmm,xmm/m128           SSE.F2.0F:D0/r                     sse3
+addsubpd         xmm,xmm/m128           SSE.66.0F:D0/r                     sse3
+haddps           xmm,xmm/m128           SSE.F2.0F:7C/r                     sse3
+haddpd           xmm,xmm/m128           SSE.66.0F:7C/r                     sse3
+hsubps           xmm,xmm/m128           SSE.F2.0F:7D/r                     sse3
+hsubpd           xmm,xmm/m128           SSE.66.0F:7D/r                     sse3
+movsldup         xmm,xmm/m128           SSE.F3.0F:12/r                     sse3
+movshdup         xmm,xmm/m128           SSE.F3.0F:16/r                     sse3
+movddup          xmm,xmm/m64            SSE.F2.0F:12/r                     sse3
+
+# ---------------- SSSE3/SSE4.1 的 66 0F 38 形式 ----------------
+
+pshufb           xmm,xmm/m128           SSE.66.0F38:00/r                   ssse3
+phaddw           xmm,xmm/m128           SSE.66.0F38:01/r                   ssse3
+phaddd           xmm,xmm/m128           SSE.66.0F38:02/r                   ssse3
+phaddsw          xmm,xmm/m128           SSE.66.0F38:03/r                   ssse3
+pmaddubsw        xmm,xmm/m128           SSE.66.0F38:04/r                   ssse3
+phsubw           xmm,xmm/m128           SSE.66.0F38:05/r                   ssse3
+phsubd           xmm,xmm/m128           SSE.66.0F38:06/r                   ssse3
+phsubsw          xmm,xmm/m128           SSE.66.0F38:07/r                   ssse3
+psignb           xmm,xmm/m128           SSE.66.0F38:08/r                   ssse3
+psignw           xmm,xmm/m128           SSE.66.0F38:09/r                   ssse3
+psignd           xmm,xmm/m128           SSE.66.0F38:0A/r                   ssse3
+pmulhrsw         xmm,xmm/m128           SSE.66.0F38:0B/r                   ssse3
+pabsb            xmm,xmm/m128           SSE.66.0F38:1C/r                   ssse3
+pabsw            xmm,xmm/m128           SSE.66.0F38:1D/r                   ssse3
+pabsd            xmm,xmm/m128           SSE.66.0F38:1E/r                   ssse3
+pblendvb         xmm,xmm/m128           SSE.66.0F38:10/r                   sse41
+blendvps         xmm,xmm/m128           SSE.66.0F38:14/r                   sse41
+blendvpd         xmm,xmm/m128           SSE.66.0F38:15/r                   sse41
+ptest            xmm,xmm/m128           SSE.66.0F38:17/r                   sse41
+pmovsxbw         xmm,xmm/m64            SSE.66.0F38:20/r                   sse41
+pmovsxbd         xmm,xmm/m32            SSE.66.0F38:21/r                   sse41
+pmovsxbq         xmm,xmm/m16            SSE.66.0F38:22/r                   sse41
+pmovsxwd         xmm,xmm/m64            SSE.66.0F38:23/r                   sse41
+pmovsxwq         xmm,xmm/m32            SSE.66.0F38:24/r                   sse41
+pmovsxdq         xmm,xmm/m64            SSE.66.0F38:25/r                   sse41
+pmuldq           xmm,xmm/m128           SSE.66.0F38:28/r                   sse41
+pcmpeqq          xmm,xmm/m128           SSE.66.0F38:29/r                   sse41
+packusdw         xmm,xmm/m128           SSE.66.0F38:2B/r                   sse41
+pmovzxbw         xmm,xmm/m64            SSE.66.0F38:30/r                   sse41
+pmovzxbd         xmm,xmm/m32            SSE.66.0F38:31/r                   sse41
+pmovzxbq         xmm,xmm/m16            SSE.66.0F38:32/r                   sse41
+pmovzxwd         xmm,xmm/m64            SSE.66.0F38:33/r                   sse41
+pmovzxwq         xmm,xmm/m32            SSE.66.0F38:34/r                   sse41
+pmovzxdq         xmm,xmm/m64            SSE.66.0F38:35/r                   sse41
+pminsb           xmm,xmm/m128           SSE.66.0F38:38/r                   sse41
+pminsd           xmm,xmm/m128           SSE.66.0F38:39/r                   sse41
+pminuw           xmm,xmm/m128           SSE.66.0F38:3A/r                   sse41
+pminud           xmm,xmm/m128           SSE.66.0F38:3B/r                   sse41
+pmaxsb           xmm,xmm/m128           SSE.66.0F38:3C/r                   sse41
+pmaxsd           xmm,xmm/m128           SSE.66.0F38:3D/r                   sse41
+pmaxuw           xmm,xmm/m128           SSE.66.0F38:3E/r                   sse41
+pmaxud           xmm,xmm/m128           SSE.66.0F38:3F/r                   sse41
+pmulld           xmm,xmm/m128           SSE.66.0F38:40/r                   sse41
+phminposuw       xmm,xmm/m128           SSE.66.0F38:41/r                   sse41
+
+# ---------------- SSE/SSE2 传送（载入与存储） ----------------
+
+movss            xmm,xmm/m32            SSE.F3.0F:10/r                     sse
+movss            xmm/m32,xmm            SSE.F3.0F:11/s                     sse
+movsd            xmm,xmm/m64            SSE.F2.0F:10/r                     sse2
+movsd            xmm/m64,xmm            SSE.F2.0F:11/s                     sse2
+movaps           xmm,xmm/m128           SSE.NP.0F:28/r                     sse
+movaps           xmm/m128,xmm           SSE.NP.0F:29/s                     sse
+movups           xmm,xmm/m128           SSE.NP.0F:10/r                     sse
+movups           xmm/m128,xmm           SSE.NP.0F:11/s                     sse
+movapd           xmm,xmm/m128           SSE.66.0F:28/r                     sse2
+movapd           xmm/m128,xmm           SSE.66.0F:29/s                     sse2
+movupd           xmm,xmm/m128           SSE.66.0F:10/r                     sse2
+movupd           xmm/m128,xmm           SSE.66.0F:11/s                     sse2
+movdqa           xmm,xmm/m128           SSE.66.0F:6F/r                     sse2
+movdqa           xmm/m128,xmm           SSE.66.0F:7F/s                     sse2
+movdqu           xmm,xmm/m128           SSE.F3.0F:6F/r                     sse2
+movdqu           xmm/m128,xmm           SSE.F3.0F:7F/s                     sse2
+
+# ---------------- SSE/SSE2 带 imm8 的三操作数形式 ----------------
+
+cmpps            xmm,xmm/m128,imm8      SSE.NP.0F:C2/r+ib                  sse
+cmppd            xmm,xmm/m128,imm8      SSE.66.0F:C2/r+ib                  sse2
+cmpss            xmm,xmm/m32,imm8       SSE.F3.0F:C2/r+ib                  sse
+cmpsd            xmm,xmm/m64,imm8       SSE.F2.0F:C2/r+ib                  sse2
+shufps           xmm,xmm/m128,imm8      SSE.NP.0F:C6/r+ib                  sse
+shufpd           xmm,xmm/m128,imm8      SSE.66.0F:C6/r+ib                  sse2
+pshufd           xmm,xmm/m128,imm8      SSE.66.0F:70/r+ib                  sse2
+pshuflw          xmm,xmm/m128,imm8      SSE.F2.0F:70/r+ib                  sse2
+pshufhw          xmm,xmm/m128,imm8      SSE.F3.0F:70/r+ib                  sse2
+
+# ---------------- SSSE3/SSE4 的 66 0F 3A 形式 ----------------
+
+palignr          xmm,xmm/m128,imm8      SSE.66.0F3A:0F/r+ib                ssse3
+roundps          xmm,xmm/m128,imm8      SSE.66.0F3A:08/r+ib                sse41
+roundpd          xmm,xmm/m128,imm8      SSE.66.0F3A:09/r+ib                sse41
+blendps          xmm,xmm/m128,imm8      SSE.66.0F3A:0C/r+ib                sse41
+blendpd          xmm,xmm/m128,imm8      SSE.66.0F3A:0D/r+ib                sse41
+pblendw          xmm,xmm/m128,imm8      SSE.66.0F3A:0E/r+ib                sse41
+insertps         xmm,xmm/m32,imm8       SSE.66.0F3A:21/r+ib                sse41
+dpps             xmm,xmm/m128,imm8      SSE.66.0F3A:40/r+ib                sse41
+dppd             xmm,xmm/m128,imm8      SSE.66.0F3A:41/r+ib                sse41
+mpsadbw          xmm,xmm/m128,imm8      SSE.66.0F3A:42/r+ib                sse41
+pcmpestrm        xmm,xmm/m128,imm8      SSE.66.0F3A:60/r+ib                sse42
+pcmpestri        xmm,xmm/m128,imm8      SSE.66.0F3A:61/r+ib                sse42
+pcmpistrm        xmm,xmm/m128,imm8      SSE.66.0F3A:62/r+ib                sse42
+pcmpistri        xmm,xmm/m128,imm8      SSE.66.0F3A:63/r+ib                sse42
+
+# ---------------- SSE/SSE2 半宽与通道传送 ----------------
+
+movlps           xmm,m64                SSE.NP.0F:12/r                     sse
+movlps           m64,xmm                SSE.NP.0F:13/s                     sse
+movhps           xmm,m64                SSE.NP.0F:16/r                     sse
+movhps           m64,xmm                SSE.NP.0F:17/s                     sse
+movlpd           xmm,m64                SSE.66.0F:12/r                     sse2
+movlpd           m64,xmm                SSE.66.0F:13/s                     sse2
+movhpd           xmm,m64                SSE.66.0F:16/r                     sse2
+movhpd           m64,xmm                SSE.66.0F:17/s                     sse2
+movhlps          xmm,xmm                SSE.NP.0F:12/r                     sse
+movlhps          xmm,xmm                SSE.NP.0F:16/r                     sse
+lddqu            xmm,m128               SSE.F2.0F:F0/r                     sse3
+movntdqa         xmm,m128               SSE.66.0F38:2A/r                   sse41
+movntdq          m128,xmm               SSE.66.0F:E7/s                     sse2
+# ---------------- SSE/SSE2 移位（寄存器计数与立即数计数） ----------------
+
+psllw  xmm,xmm/m128  SSE.66.0F:F1/r  sse2
+psllw  xmm,imm8      SSE.66.0F:71/6+ib sse2
+pslld  xmm,xmm/m128  SSE.66.0F:F2/r  sse2
+pslld  xmm,imm8      SSE.66.0F:72/6+ib sse2
+psllq  xmm,xmm/m128  SSE.66.0F:F3/r  sse2
+psllq  xmm,imm8      SSE.66.0F:73/6+ib sse2
+psrlw  xmm,xmm/m128  SSE.66.0F:D1/r  sse2
+psrlw  xmm,imm8      SSE.66.0F:71/2+ib sse2
+psrld  xmm,xmm/m128  SSE.66.0F:D2/r  sse2
+psrld  xmm,imm8      SSE.66.0F:72/2+ib sse2
+psrlq  xmm,xmm/m128  SSE.66.0F:D3/r  sse2
+psrlq  xmm,imm8      SSE.66.0F:73/2+ib sse2
+psraw  xmm,xmm/m128  SSE.66.0F:E1/r  sse2
+psraw  xmm,imm8      SSE.66.0F:71/4+ib sse2
+psrad  xmm,xmm/m128  SSE.66.0F:E2/r  sse2
+psrad  xmm,imm8      SSE.66.0F:72/4+ib sse2
+pslldq xmm,imm8      SSE.66.0F:73/7+ib sse2
+psrldq xmm,imm8      SSE.66.0F:73/3+ib sse2
+
+# ---------------- SSE2 movd/movq 传送 ----------------
+
+movd  xmm,r32/m32     SSE.66.0F:6E/r sse2
+movd  r32/m32,xmm     SSE.66.0F:7E/s sse2
+movq  xmm,r64         SSE.W.66.0F:6E/r sse2
+movq  xmm,xmm         SSE.F3.0F:7E/r sse2
+movq  xmm,m64         SSE.F3.0F:7E/r sse2
+movq  r64,xmm         SSE.W.66.0F:7E/s sse2
+movq  m64,xmm         SSE.66.0F:D6/s sse2
+
+# ---------------- SSE2 非临时存储与掩码传送 ----------------
+
+movnti m32,r32        SSE.NP.0F:C3/s sse2
+movnti m64,r64        SSE.W.NP.0F:C3/s sse2
+maskmovdqu xmm,xmm    SSE.66.0F:F7/r sse2
+
+# ---------------- SSE4.1 提取与插入 ----------------
+
+extractps r32,xmm,imm8 SSE.66.0F3A:17/s+ib sse41
+extractps m32,xmm,imm8 SSE.66.0F3A:17/s+ib sse41
+pextrb    r32,xmm,imm8 SSE.66.0F3A:14/s+ib sse41
+pextrb    m8,xmm,imm8  SSE.66.0F3A:14/s+ib sse41
+pextrd    r32,xmm,imm8 SSE.66.0F3A:16/s+ib sse41
+pextrd    m32,xmm,imm8 SSE.66.0F3A:16/s+ib sse41
+pextrq    r64,xmm,imm8 SSE.W.66.0F3A:16/s+ib sse41
+pextrq    m64,xmm,imm8 SSE.W.66.0F3A:16/s+ib sse41
+pinsrb    xmm,r32,imm8 SSE.66.0F3A:20/r+ib sse41
+pinsrb    xmm,m8,imm8  SSE.66.0F3A:20/r+ib sse41
+pinsrd    xmm,r32,imm8 SSE.66.0F3A:22/r+ib sse41
+pinsrd    xmm,m32,imm8 SSE.66.0F3A:22/r+ib sse41
+pinsrq    xmm,r64,imm8 SSE.W.66.0F3A:22/r+ib sse41
+pinsrq    xmm,m64,imm8 SSE.W.66.0F3A:22/r+ib sse41
+
+# ---------------- SSE/SSE2 掩码与舍入 ----------------
+
+movmskps r32,xmm  SSE.NP.0F:50/r sse
+movmskpd r32,xmm  SSE.66.0F:50/r sse2
+roundss  xmm,xmm/m32,imm8 SSE.66.0F3A:0A/r+ib sse41
+roundsd  xmm,xmm/m64,imm8 SSE.66.0F3A:0B/r+ib sse41
+
+# ---------------- SSE/SSE2 整数与浮点转换 ----------------
+
+cvtsi2ss xmm,r32      SSE.F3.0F:2A/r sse
+cvtsi2ss xmm,r64      SSE.W.F3.0F:2A/r sse
+cvtsi2ss xmm,m32!     SSE.F3.0F:2A/r sse
+cvtsi2ss xmm,m64!     SSE.W.F3.0F:2A/r sse
+cvtsi2sd xmm,r32      SSE.F2.0F:2A/r sse2
+cvtsi2sd xmm,r64      SSE.W.F2.0F:2A/r sse2
+cvtsi2sd xmm,m32!     SSE.F2.0F:2A/r sse2
+cvtsi2sd xmm,m64!     SSE.W.F2.0F:2A/r sse2
+cvtss2si r32,xmm/m32  SSE.F3.0F:2D/r sse
+cvtss2si r64,xmm/m32  SSE.W.F3.0F:2D/r sse
+cvttss2si r32,xmm/m32 SSE.F3.0F:2C/r sse
+cvttss2si r64,xmm/m32 SSE.W.F3.0F:2C/r sse
+cvtsd2si r32,xmm/m64  SSE.F2.0F:2D/r sse2
+cvtsd2si r64,xmm/m64  SSE.W.F2.0F:2D/r sse2
+cvttsd2si r32,xmm/m64 SSE.F2.0F:2C/r sse2
+cvttsd2si r64,xmm/m64 SSE.W.F2.0F:2C/r sse2
+
+# ---------------- SSE 内存组与预取 ----------------
+
+clflush    m  SSE.NP.0F:AE/7 sse2
+prefetchnta m SSE.NP.0F:18/0 sse
+prefetcht0  m SSE.NP.0F:18/1 sse
+prefetcht1  m SSE.NP.0F:18/2 sse
+prefetcht2  m SSE.NP.0F:18/3 sse
+# ---------------- SSE4.2/ABM/BMI 位计数 ----------------
+
+popcnt r16,r16/m16 SSE.F3+66.0F:B8/r popcnt
+popcnt r32,r32/m32 SSE.F3.0F:B8/r  popcnt
+popcnt r64,r64/m64 SSE.W.F3.0F:B8/r popcnt
+lzcnt  r16,r16/m16 SSE.F3+66.0F:BD/r abm
+lzcnt  r32,r32/m32 SSE.F3.0F:BD/r  abm
+lzcnt  r64,r64/m64 SSE.W.F3.0F:BD/r abm
+tzcnt  r16,r16/m16 SSE.F3+66.0F:BC/r bmi1
+tzcnt  r32,r32/m32 SSE.F3.0F:BC/r  bmi1
+tzcnt  r64,r64/m64 SSE.W.F3.0F:BC/r bmi1
+
+# ---------------- SSE4.2 CRC32 ----------------
+
+crc32 r32,r32/m32 SSE.F2.0F38:F1/r   sse42
+crc32 r32,r8      SSE.F2.0F38:F0/r   sse42
+crc32 r32,m8      SSE.F2.0F38:F0/r   sse42
+crc32 r32,r16     SSE.66+F2.0F38:F1/r sse42
+crc32 r32,m16     SSE.66+F2.0F38:F1/r sse42
+crc32 r64,r64/m64 SSE.W.F2.0F38:F1/r sse42
+crc32 r64,r8      SSE.W.F2.0F38:F0/r sse42
+crc32 r64,m8      SSE.W.F2.0F38:F0/r sse42
+
+# ---------------- MOVBE ----------------
+
+movbe r16,m16 SSE.66.0F38:F0/r    movbe
+movbe r32,m32 SSE.NP.0F38:F0/r    movbe
+movbe r64,m64 SSE.W.NP.0F38:F0/r  movbe
+movbe m16,r16 SSE.66.0F38:F1/s    movbe
+movbe m32,r32 SSE.NP.0F38:F1/s    movbe
+movbe m64,r64 SSE.W.NP.0F38:F1/s  movbe
+
+# ---------------- RDRAND/RDSEED 与 CMPXCHG8B/16B ----------------
+
+rdrand r16 SSE.66.0F:C7/6    rdrand
+rdrand r32 SSE.NP.0F:C7/6    rdrand
+rdrand r64 SSE.W.NP.0F:C7/6  rdrand
+rdseed r16 SSE.66.0F:C7/7    rdseed
+rdseed r32 SSE.NP.0F:C7/7    rdseed
+rdseed r64 SSE.W.NP.0F:C7/7  rdseed
+cmpxchg8b  m64  SSE.NP.0F:C7/1  cx8
+cmpxchg16b m128 SSE.W.NP.0F:C7/1 cx16
+
+# ---------------- 固定字节指令（无操作数） ----------------
+
+pause   void FIXED.F390   sse2
+lfence  void FIXED.0FAEE8 sse2
+mfence  void FIXED.0FAEF0 sse2
+sfence  void FIXED.0FAEF8 sse2
+monitor void FIXED.0F01C8 sse3
+mwait   void FIXED.0F01C9 sse3
+rdtscp  void FIXED.0F01F9 rdtscp
+xgetbv  void FIXED.0F01D0 xsave
+xsetbv  void FIXED.0F01D1 xsave
+rdpkru  void FIXED.0F01EE pku
+wrpkru  void FIXED.0F01EF pku
+
+# ---------------- x87 固定形式（无操作数） ----------------
+
+f2xm1     void FIXED.D9F0 -
+fabs      void FIXED.D9E1 -
+fchs      void FIXED.D9E0 -
+fcos      void FIXED.D9FF -
+fdecstp   void FIXED.D9F6 -
+fincstp   void FIXED.D9F7 -
+fld1      void FIXED.D9E8 -
+fldl2e    void FIXED.D9EA -
+fldl2t    void FIXED.D9E9 -
+fldlg2    void FIXED.D9EC -
+fldln2    void FIXED.D9ED -
+fldpi     void FIXED.D9EB -
+fldz      void FIXED.D9EE -
+fnop      void FIXED.D9D0 -
+fpatan    void FIXED.D9F3 -
+fprem     void FIXED.D9F8 -
+fprem1    void FIXED.D9F5 -
+frndint   void FIXED.D9FC -
+fscale    void FIXED.D9FD -
+fsin      void FIXED.D9FE -
+fsincos   void FIXED.D9FB -
+fsqrt     void FIXED.D9FA -
+fyl2x     void FIXED.D9F1 -
+fyl2xp1   void FIXED.D9F9 -
+fcompp    void FIXED.DED9 -
+fucompp   void FIXED.DAE9 -
+fninit    void FIXED.DBE3 -
+fnclex    void FIXED.DBE2 -
+finit     void FIXED.9BDBE3 -
+fclex     void FIXED.9BDBE2 -
+fwait     void FIXED.9B -
+
+# ---------------- x87 装载与存储 ----------------
+
+fld       st     X87.D9:C0+st -
+fld       m32!   X87.D9:0/m -
+fld       m64!   X87.DD:0/m -
+fld       m80!   X87.DB:5/m -
+fst       st     X87.DD:D0+st -
+fst       m32!   X87.D9:2/m -
+fst       m64!   X87.DD:2/m -
+fstp      st     X87.DD:D8+st -
+fstp      m32!   X87.D9:3/m -
+fstp      m64!   X87.DD:3/m -
+fstp      m80!   X87.DB:7/m -
+fild      m16!   X87.DF:0/m -
+fild      m32!   X87.DB:0/m -
+fild      m64!   X87.DF:5/m -
+fist      m16!   X87.DF:2/m -
+fist      m32!   X87.DB:2/m -
+fistp     m16!   X87.DF:3/m -
+fistp     m32!   X87.DB:3/m -
+fistp     m64!   X87.DF:7/m -
+fisttp    m16!   X87.DF:1/m sse3
+fisttp    m32!   X87.DB:1/m sse3
+fisttp    m64!   X87.DD:1/m sse3
+
+# ---------------- x87 算术（寄存器与内存，含 p 变体） ----------------
+
+fadd      st0,st X87.D8:C0+st -
+fadd      st,st0 X87.DC:C0+st -
+fadd      st     X87.D8:C0+st -
+fadd      m32!   X87.D8:0/m -
+fadd      m64!   X87.DC:0/m -
+fmul      st0,st X87.D8:C8+st -
+fmul      st,st0 X87.DC:C8+st -
+fmul      st     X87.D8:C8+st -
+fmul      m32!   X87.D8:1/m -
+fmul      m64!   X87.DC:1/m -
+fsub      st0,st X87.D8:E0+st -
+fsub      st,st0 X87.DC:E8+st -
+fsub      st     X87.D8:E0+st -
+fsub      m32!   X87.D8:4/m -
+fsub      m64!   X87.DC:4/m -
+fsubr     st0,st X87.D8:E8+st -
+fsubr     st,st0 X87.DC:E0+st -
+fsubr     st     X87.D8:E8+st -
+fsubr     m32!   X87.D8:5/m -
+fsubr     m64!   X87.DC:5/m -
+fdiv      st0,st X87.D8:F0+st -
+fdiv      st,st0 X87.DC:F8+st -
+fdiv      st     X87.D8:F0+st -
+fdiv      m32!   X87.D8:6/m -
+fdiv      m64!   X87.DC:6/m -
+fdivr     st0,st X87.D8:F8+st -
+fdivr     st,st0 X87.DC:F0+st -
+fdivr     st     X87.D8:F8+st -
+fdivr     m32!   X87.D8:7/m -
+fdivr     m64!   X87.DC:7/m -
+faddp     void   FIXED.DEC1 -
+faddp     st,st0 X87.DE:C0+st -
+faddp     st     X87.DE:C0+st -
+fmulp     void   FIXED.DEC9 -
+fmulp     st,st0 X87.DE:C8+st -
+fmulp     st     X87.DE:C8+st -
+fsubp     void   FIXED.DEE9 -
+fsubp     st,st0 X87.DE:E8+st -
+fsubp     st     X87.DE:E8+st -
+fsubrp    void   FIXED.DEE1 -
+fsubrp    st,st0 X87.DE:E0+st -
+fsubrp    st     X87.DE:E0+st -
+fdivp     void   FIXED.DEF9 -
+fdivp     st,st0 X87.DE:F8+st -
+fdivp     st     X87.DE:F8+st -
+fdivrp    void   FIXED.DEF1 -
+fdivrp    st,st0 X87.DE:F0+st -
+fdivrp    st     X87.DE:F0+st -
+fiadd     m16!   X87.DE:0/m -
+fiadd     m32!   X87.DA:0/m -
+fimul     m16!   X87.DE:1/m -
+fimul     m32!   X87.DA:1/m -
+fisub     m16!   X87.DE:4/m -
+fisub     m32!   X87.DA:4/m -
+fisubr    m16!   X87.DE:5/m -
+fisubr    m32!   X87.DA:5/m -
+fidiv     m16!   X87.DE:6/m -
+fidiv     m32!   X87.DA:6/m -
+fidivr    m16!   X87.DE:7/m -
+fidivr    m32!   X87.DA:7/m -
+
+# ---------------- x87 比较与控制 ----------------
+
+fcom      void   FIXED.D8D1 -
+fcom      st     X87.D8:D0+st -
+fcom      m32!   X87.D8:2/m -
+fcom      m64!   X87.DC:2/m -
+fcomp     void   FIXED.D8D9 -
+fcomp     st     X87.D8:D8+st -
+fcomp     m32!   X87.D8:3/m -
+fcomp     m64!   X87.DC:3/m -
+fucom     void   FIXED.DDE1 -
+fucom     st     X87.DD:E0+st -
+fucomp    void   FIXED.DDE9 -
+fucomp    st     X87.DD:E8+st -
+fcomi     st0,st X87.DB:F0+st -
+fcomi     st     X87.DB:F0+st -
+fcomip    st0,st X87.DF:F0+st -
+fcomip    st     X87.DF:F0+st -
+fucomi    st0,st X87.DB:E8+st -
+fucomi    st     X87.DB:E8+st -
+fucomip   st0,st X87.DF:E8+st -
+fucomip   st     X87.DF:E8+st -
+fxch      void   FIXED.D9C9 -
+fxch      st     X87.D9:C8+st -
+ffree     st     X87.DD:C0+st -
+fnstsw    void   FIXED.DFE0 -
+fnstsw    ax     FIXED.DFE0 -
+fnstsw    m16!   X87.DD:7/m -
+fstsw     void   FIXED.9BDFE0 -
+fstsw     ax     FIXED.9BDFE0 -
+fstsw     m16!   X87.WAIT.DD:7/m -
+fnstcw    m16!   X87.D9:7/m -
+fldcw     m16!   X87.D9:5/m -
+
+# ---------------- 通用寄存器：数据传送 ----------------
+
+mov         gprm8,gpr8        GPR.NONE:88/s            -
+mov         gprmW,gprW        GPR.NONE:89/s            -
+mov         gpr8,gprm8        GPR.NONE:8A/r            -
+mov         gprW,gprmW        GPR.NONE:8B/r            -
+mov         gpr8,imm          GPR.NONE:B0/o+ib         -
+mov         gpr16,imm         GPR.NONE:B8/o+iw         -
+mov         gpr32,imm         GPR.NONE:B8/o+id         -
+mov         gpr64,imm         GPR.NONE:C7/0+iz         -
+mov         gprm8,imm         GPR.NONE:C6/0+ib         -
+mov         gprmW,imm         GPR.NONE:C7/0+iz         -
+
+movabs      gpr64,imm         GPR.NONE:B8/o+io         -
+
+lea         gprW,memg         GPR.NONE:8D/r            -
+
+xchg        gprm8,gpr8        GPR.NONE:86/s            -
+xchg        gprmW,gprW        GPR.NONE:87/s            -
+xchg        gpr8,gprm8        GPR.NONE:86/r            -
+xchg        gprW,gprmW        GPR.NONE:87/r            -
+
+xadd        gprm8,gpr8        GPR.0F:C0/s              -
+xadd        gprmW,gprW        GPR.0F:C1/s              -
+cmpxchg     gprm8,gpr8        GPR.0F:B0/s              -
+cmpxchg     gprmW,gprW        GPR.0F:B1/s              -
+
+bswap       gpr32             GPR.0F:C8/o              -
+bswap       gpr64             GPR.0F:C8/o              -
+
+movsx       gpr16,rm8         GPR.0F:BE/r              -
+movsx       gpr32,rm8         GPR.0F:BE/r              -
+movsx       gpr32,rm16        GPR.0F:BF/r              -
+movsx       gpr64,rm8         GPR.0F:BE/r              -
+movsx       gpr64,rm16        GPR.0F:BF/r              -
+movsx       gpr64,rm32        GPR.NONE:63/r            -
+
+movzx       gpr16,rm8         GPR.0F:B6/r              -
+movzx       gpr32,rm8         GPR.0F:B6/r              -
+movzx       gpr32,rm16        GPR.0F:B7/r              -
+movzx       gpr64,rm8         GPR.0F:B6/r              -
+movzx       gpr64,rm16        GPR.0F:B7/r              -
+
+# ---------------- 通用寄存器：算术与逻辑 ----------------
+
+$group arith {add:00, or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
+$arith gprm8,gpr8   GPR.NONE:{p}/s        -
+$arith gprmW,gprW   GPR.NONE:{p+1}/s      -
+$arith gpr8,gprm8   GPR.NONE:{p+2}/r      -
+$arith gprW,gprmW   GPR.NONE:{p+3}/r      -
+$arith gprm8,imm    GPR.NONE:80/{p//8:X}+ib -
+$arith gprmW,imm    GPR.NONE:83/{p//8:X}+ibs -
+$arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
+
+
+test        gprm8,gpr8        GPR.NONE:84/s            -
+test        gprmW,gprW        GPR.NONE:85/s            -
+test        gprm8,imm         GPR.NONE:F6/0+ib         -
+test        gprmW,imm         GPR.NONE:F7/0+iz         -
+
+$group incdec {inc:0, dec:1}
+$incdec gprm8  GPR.NONE:FE/{p:X} -
+$incdec gprmW  GPR.NONE:FF/{p:X} -
+
+$group negnot {neg:3, not:2}
+$negnot gprm8  GPR.NONE:F6/{p:X} -
+$negnot gprmW  GPR.NONE:F7/{p:X} -
+
+
+imul        gprm8             GPR.NONE:F6/5            -
+imul        gprmW             GPR.NONE:F7/5            -
+imul        gprW,gprmW        GPR.0F:AF/r              -
+imul        gprW,gprmW,imm    GPR.NONE:6B/r+ibs        -
+imul        gprW,gprmW,imm    GPR.NONE:69/r+iz         -
+imul        gprW,imm          GPR.NONE:69/r+iz         -
+
+mul         gprm8             GPR.NONE:F6/4            -
+mul         gprmW             GPR.NONE:F7/4            -
+div         gprm8             GPR.NONE:F6/6            -
+div         gprmW             GPR.NONE:F7/6            -
+idiv        gprm8             GPR.NONE:F6/7            -
+idiv        gprmW             GPR.NONE:F7/7            -
+
+$group shift4 {shl:4, shr:5, sar:7}
+$shift4 gprm8,cl   GPR.NONE:D2/{p:X}     -
+$shift4 gprmW,cl   GPR.NONE:D3/{p:X}     -
+$shift4 gprm8,imm  GPR.NONE:C0/{p:X}+ibu -
+$shift4 gprmW,imm  GPR.NONE:C1/{p:X}+ibu -
+
+$group rot {rol:0, ror:1}
+$rot gprm8,cl   GPR.NONE:D2/{p:X}     -
+$rot gprmW,cl   GPR.NONE:D3/{p:X}     -
+$rot gprm8,imm  GPR.NONE:C0/{p:X}+ibu -
+$rot gprmW,imm  GPR.NONE:C1/{p:X}+ibu -
+
+
+bt          gprmW,gprW        GPR.0F:A3/s              -
+bt          gprmW,imm         GPR.0F:BA/4+ib           -
+bts         gprmW,gprW        GPR.0F:AB/s              -
+bts         gprmW,imm         GPR.0F:BA/5+ib           -
+btr         gprmW,gprW        GPR.0F:B3/s              -
+btr         gprmW,imm         GPR.0F:BA/6+ib           -
+btc         gprmW,gprW        GPR.0F:BB/s              -
+btc         gprmW,imm         GPR.0F:BA/7+ib           -
+
+bsf         gprW,gprmW        GPR.0F:BC/r              -
+bsr         gprW,gprmW        GPR.0F:BD/r              -
+
+# ---------------- 通用寄存器：栈与流程 ----------------
+
+push        gpr16             GPR.NONE:50/o            -
+push        gpr64             GPR.D64.NONE:50/o         -
+push        imm               GPR.NONE:6A/n+ibs        -
+push        imm               GPR.NONE:68/n+is         -
+push        m64               GPR.D64.NONE:FF/6        -
+push        m16               GPR.NONE:FF/6            -
+
+pop         gpr16             GPR.NONE:58/o            -
+pop         gpr64             GPR.D64.NONE:58/o         -
+pop         m64               GPR.D64.NONE:8F/0        -
+pop         m16               GPR.NONE:8F/0            -
+
+ret         void              FIXED.C3                 -
+ret         imm               GPR.NONE:C2/n+iw         -
+
+int         imm               GPR.NONE:CD/n+ib         -
+nop         void              FIXED.90                 -
+syscall     void              FIXED.0F05               -
+
+# ---------------- 固定字节（通用寄存器族） ----------------
+
+leave       void              FIXED.C9                 -
+int3        void              FIXED.CC                 -
+hlt         void              FIXED.F4                 -
+ud2         void              FIXED.0F0B               -
+clc         void              FIXED.F8                 -
+stc         void              FIXED.F9                 -
+cmc         void              FIXED.F5                 -
+cld         void              FIXED.FC                 -
+std         void              FIXED.FD                 -
+lahf        void              FIXED.9F                 -
+sahf        void              FIXED.9E                 -
+cbw         void              FIXED.6698               -
+cwde        void              FIXED.98                 -
+cdqe        void              FIXED.4898               -
+cwd         void              FIXED.6699               -
+cdq         void              FIXED.99                 -
+cqo         void              FIXED.4899               -
+cpuid       void              FIXED.0FA2               -
+rdtsc       void              FIXED.0F31               -
+rdpmc       void              FIXED.0F33               -
+rdmsr       void              FIXED.0F32               -
+wrmsr       void              FIXED.0F30               -
+sysenter    void              FIXED.0F34               -
+sysexit     void              FIXED.0F35               -
+swapgs      void              FIXED.0F01F8             -
+invd        void              FIXED.0F08               -
+wbinvd      void              FIXED.0F09               -
+clts        void              FIXED.0F06               -
+cli         void              FIXED.FA                 -
+sti         void              FIXED.FB                 -
+
+# ---------------- 分支与条件传送 ----------------
+
+jmp         imm               BR.jmp:E9:EB             -
+jmp         rm64              GPR.D64.NONE:FF/4        -
+call        imm               BR.call:E8               -
+call        rm64              GPR.D64.NONE:FF/2        -
+$group jcc {jo:80, jno:81, jb:82, jc:82, jnae:82, jae:83, jnb:83, jnc:83, je:84, jz:84, jne:85, jnz:85, jbe:86, jna:86, ja:87, jnbe:87, js:88, jns:89, jp:8A, jpe:8A, jnp:8B, jpo:8B, jl:8C, jnge:8C, jge:8D, jnl:8D, jle:8E, jng:8E, jg:8F, jnle:8F}
+$jcc imm BR.jcc:{p}:{p-16} -
+
+
+$group cmovcc {cmovo:40, cmovno:41, cmovb:42, cmovc:42, cmovnae:42, cmovae:43, cmovnb:43, cmovnc:43, cmove:44, cmovz:44, cmovne:45, cmovnz:45, cmovbe:46, cmovna:46, cmova:47, cmovnbe:47, cmovs:48, cmovns:49, cmovp:4A, cmovpe:4A, cmovnp:4B, cmovpo:4B, cmovl:4C, cmovnge:4C, cmovge:4D, cmovnl:4D, cmovle:4E, cmovng:4E, cmovg:4F, cmovnle:4F}
+$cmovcc gprW,gprmW  GPR.0F:{p}/r -
+
+
+$group setcc {seto:0, setno:1, setb:2, setc:2, setnae:2, setae:3, setnb:3, setnc:3, sete:4, setz:4, setne:5, setnz:5, setbe:6, setna:6, seta:7, setnbe:7, sets:8, setns:9, setp:A, setpe:A, setnp:B, setpo:B, setl:C, setnge:C, setge:D, setnl:D, setle:E, setng:E, setg:F, setnle:F}
+$setcc gprm8  GPR.0F:9{p:X}/0 -
+
+# ---------------- AVX-512 基础：位逻辑、掩码传送 ----------------
+# EVEX.NDS 打包整数位逻辑（vzx 族：xmm/ymm/zmm 等宽）
+vpandd      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:DB/r.TFV avx512f
+vpandd      vzx,vzx,m32bcst  EVEX.NDS.66.0F:DB/r.T4  avx512f
+vpord       vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EB/r.TFV avx512f
+vpxord      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EF/r.TFV avx512f
+# EVEX 掩码传送（load/store，FV 元组 disp8×64）
+vmovdqu32   vzx,mvzx        EVEX.F3.0F:6F/r.TFV   avx512f
+vmovdqu32   mvzx,vzx        EVEX.F3.0F:7F/s.TFV   avx512f
+vmovdqu8    vzx,mvzx        EVEX.F2.0F:6F/r.TFV   avx512bw
+vmovdqu8    mvzx,vzx        EVEX.F2.0F:7F/s.TFV   avx512bw
+
+
+# ---------------- AVX-512：掩码目标比较/测试、转换（新助记符） ----------------
+vpcmpgtq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:37/r.TFV avx512f
+vptestmd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F38:27/r.TFV avx512f
+vptestmq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:27/r.TFV avx512f

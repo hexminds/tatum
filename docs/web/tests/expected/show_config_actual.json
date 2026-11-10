@@ -1,0 +1,17 @@
+{
+  "comments": [
+    { "line": ";", "keep": true },
+    { "line": ";;", "keep": false },
+    { "start": "/*", "end": "*/", "keep": true },
+    { "start": "/**", "end": "**/", "keep": false }
+  ],
+  "directive-prefix": "!",
+  "line-markers": true,
+  "comment-priority": "keep",
+  "whitespace": "preserve",
+  "comment-nesting": false,
+  "max-depth": 64,
+  "max-include": 32,
+  "max-rep": 1000,
+  "branch-relax": "auto"
+}

@@ -1,0 +1,5 @@
+// golden 测试用默认配置：注释符 '#'，指令前缀 '!'
+{
+  "comment": "#",
+  "directive-prefix": "!",
+}

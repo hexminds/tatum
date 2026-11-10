@@ -11,29 +11,6 @@
 
 #include "lang_cpu_tables.h"
 
-/* 操作数类型词：与 tools/insns.dat 中的词汇一一对应。 */
-enum {
-    INSN_OP_VX,       /* vx：xmm/ymm；同一形式内所有 vx 等宽 */
-    INSN_OP_VX_MEM,   /* vx/mvx：等宽向量寄存器，或内存 */
-    INSN_OP_MEM_VX,   /* mvx：仅内存，宽度随形式的向量宽度 */
-    INSN_OP_XMM,      /* xmm：固定 xmm 寄存器 */
-    INSN_OP_YMM,      /* ymm：固定 ymm 寄存器 */
-    INSN_OP_XMM_M16,  /* xmm/m16：xmm 或 16 位内存 */
-    INSN_OP_XMM_M32,  /* xmm/m32：xmm 或 32 位内存 */
-    INSN_OP_XMM_M64,  /* xmm/m64：xmm 或 64 位内存 */
-    INSN_OP_XMM_M128, /* xmm/m128：xmm 或 128 位内存 */
-    INSN_OP_YMM_M256, /* ymm/m256：ymm 或 256 位内存 */
-    INSN_OP_M32,      /* m32：仅 32 位内存，宽度前缀可省略 */
-    INSN_OP_M64,      /* m64：仅 64 位内存，宽度前缀可省略 */
-    INSN_OP_M32_REQ,  /* m32!：仅 32 位内存，必须写宽度前缀 */
-    INSN_OP_M64_REQ,  /* m64!：仅 64 位内存，必须写宽度前缀 */
-    INSN_OP_R32,      /* r32：32 位通用寄存器 */
-    INSN_OP_R64,      /* r64：64 位通用寄存器 */
-    INSN_OP_R32_M32,  /* r32/m32：32 位通用寄存器或 32 位内存 */
-    INSN_OP_R64_M64,  /* r64/m64：64 位通用寄存器或 64 位内存 */
-    INSN_OP_IMM8,     /* imm8：8 位立即数（值域在编码阶段检查） */
-};
-
 typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
@@ -46,513 +23,1981 @@ typedef struct {
     unsigned char w;      /* VEX.W */
     unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
+    unsigned char kind;   /* 0=VEX 前缀、1=传统 SSE 前缀（pp 为强制前缀）、
+                           * 2=固定字节序列（无 ModRM）、3=x87、
+                           * 4=通用寄存器（宽度由操作数推导）、
+                           * 5=直接分支（BR.） */
+    unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
+    unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
+    unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */
+    unsigned char x87mode;/* kind=3：0=/m（内存），1=+st（栈寄存器） */
+    unsigned char wait;   /* kind=3：非 0 时先发射 0x9B */
+    unsigned char d64;    /* kind=4：默认 64 位操作数（不发射 REX.W） */
+    unsigned char no66;   /* kind=4：宽度为 2 时不发射 0x66（描述符指令） */
+    unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=iw、4=id、5=is、
+                           * 6=iz（随宽度）、7=io（操作数宽度） */
+    unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o */
+    unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call */
+    unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
+    unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
+    CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
 typedef struct {
     const char    *mn;
-    unsigned       feat;       /* CPU_FEAT_*；0 表示不限制 */
+    CpuFeat        feat;       /* CPU_FEAT_*；0 表示不限制 */
     unsigned short first_form; /* 该助记符在 INSN_FORMS 中的起始下标 */
     unsigned char  n_forms;
 } InsnDef;
 
+/* 操作数类型词：与 tools/insns.dat 中的词汇一一对应。
+ * 声明顺序即取值顺序，只允许追加、不得重排或删除。 */
+enum {
+    INSN_OP_VX, /* vx：xmm/ymm；同一形式内所有 vx 等宽 */
+    INSN_OP_VX_MEM, /* vx/mvx：等宽向量寄存器，或内存 */
+    INSN_OP_MEM_VX, /* mvx：仅内存，宽度随形式的向量宽度 */
+    INSN_OP_XMM, /* xmm：固定 xmm 寄存器 */
+    INSN_OP_YMM, /* ymm：固定 ymm 寄存器 */
+    INSN_OP_XMM_M16, /* xmm/m16：xmm 或 16 位内存 */
+    INSN_OP_XMM_M32, /* xmm/m32：xmm 或 32 位内存 */
+    INSN_OP_XMM_M64, /* xmm/m64：xmm 或 64 位内存 */
+    INSN_OP_XMM_M128, /* xmm/m128：xmm 或 128 位内存 */
+    INSN_OP_YMM_M256, /* ymm/m256：ymm 或 256 位内存 */
+    INSN_OP_M32, /* m32：仅 32 位内存，宽度前缀可省略 */
+    INSN_OP_M64, /* m64：仅 64 位内存，宽度前缀可省略 */
+    INSN_OP_M128, /* m128：仅 128 位内存 */
+    INSN_OP_M8, /* m8：仅 8 位内存 */
+    INSN_OP_M16, /* m16：仅 16 位内存 */
+    INSN_OP_MEM, /* m：仅内存，不限制宽度 */
+    INSN_OP_M32_REQ, /* m32!：仅 32 位内存，必须写宽度前缀 */
+    INSN_OP_M64_REQ, /* m64!：仅 64 位内存，必须写宽度前缀 */
+    INSN_OP_M16_REQ, /* m16!：仅 16 位内存，必须写宽度前缀 */
+    INSN_OP_M80_REQ, /* m80!：仅 80 位内存，必须写宽度前缀 */
+    INSN_OP_ST, /* st：x87 栈寄存器 st(0)..st(7) */
+    INSN_OP_ST0, /* st0：仅 x87 栈顶 st(0) */
+    INSN_OP_AX, /* ax：固定 16 位累加器 ax（不参与编码） */
+    INSN_OP_R8, /* r8：8 位通用寄存器 */
+    INSN_OP_R16, /* r16：16 位通用寄存器 */
+    INSN_OP_R32, /* r32：32 位通用寄存器 */
+    INSN_OP_R64, /* r64：64 位通用寄存器 */
+    INSN_OP_R16_M16, /* r16/m16：16 位通用寄存器或 16 位内存 */
+    INSN_OP_R32_M8, /* r32/m8：32 位通用寄存器或 8 位内存 */
+    INSN_OP_R32_M16, /* r32/m16：32 位通用寄存器或 16 位内存 */
+    INSN_OP_R64_M8, /* r64/m8：64 位通用寄存器或 8 位内存 */
+    INSN_OP_R32_M32, /* r32/m32：32 位通用寄存器或 32 位内存 */
+    INSN_OP_R64_M64, /* r64/m64：64 位通用寄存器或 64 位内存 */
+    INSN_OP_IMM8, /* imm8：8 位立即数（值域在编码阶段检查） */
+    INSN_OP_GPR8, /* gpr8：8 位通用寄存器 */
+    INSN_OP_GPR16, /* gpr16：16 位通用寄存器 */
+    INSN_OP_GPR32, /* gpr32：32 位通用寄存器 */
+    INSN_OP_GPR64, /* gpr64：64 位通用寄存器 */
+    INSN_OP_GPRW, /* gprW：16/32/64 位通用寄存器 */
+    INSN_OP_GPRM8, /* gprm8：8 位通用寄存器或内存（共享宽度） */
+    INSN_OP_GPRMW, /* gprmW：16/32/64 位通用寄存器或内存（共享宽度） */
+    INSN_OP_MEMG, /* memg：仅内存，宽度与另一操作数共享 */
+    INSN_OP_RM8, /* rm8：8 位通用寄存器或 8 位内存（固定宽度源） */
+    INSN_OP_RM16, /* rm16：16 位通用寄存器或 16 位内存 */
+    INSN_OP_RM32, /* rm32：32 位通用寄存器或 32 位内存 */
+    INSN_OP_RM64, /* rm64：64 位通用寄存器或 64 位内存（分支间接） */
+    INSN_OP_CL, /* cl：固定 8 位寄存器 cl */
+    INSN_OP_IMM, /* imm：立即数（宽度由编码后缀决定） */
+    INSN_OP_VZX, /* vzx：xmm/ymm/zmm；同一形式内等宽 */
+    INSN_OP_VZX_MEM, /* vzx/mvzx：等宽向量寄存器（含 zmm），或内存 */
+    INSN_OP_MEM_VZX, /* mvzx：仅内存，宽度随形式的向量宽度 */
+    INSN_OP_ZMM, /* zmm：固定 zmm 寄存器 */
+    INSN_OP_ZMM_M512, /* zmm/m512：zmm 或 512 位内存 */
+    INSN_OP_K, /* k：掩码寄存器 k0..k7（比较/测试类目的） */
+    INSN_OP_M32_BCST, /* m32bcst：32 位内存，{1toN} 广播（EVEX.b） */
+    INSN_OP_M64_BCST, /* m64bcst：64 位内存，{1toN} 广播（EVEX.b） */
+    INSN_OP_MAX
+};
+
+/* 操作数类型描述符。kind/flags/err 取值的含义与匹配、诊断行为见 lang_asm.c 的 match_insn_op 与
+ * report_match_error 注释。 */
+typedef struct {
+    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器 */
+    unsigned char flags;     /* 1=向量寄存器、2=仅寄存器、4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度 */
+    signed char   reg_w;     /* 固定寄存器宽度（0=共享向量宽度；gpr 族的期望宽度；-1=不允许寄存器） */
+    unsigned char reg_code;  /* 固定寄存器编码 */
+    signed char   mem_w;     /* 0=不允许内存；-1=随 L；-2=任意；>0=固定宽度 */
+    unsigned char err_kind;  /* MATCH_KIND 诊断类别 */
+    unsigned char err_width; /* MATCH_WIDTH 诊断类别 */
+    unsigned char size_hint; /* MATCH_NEED_SIZE 宽度提示 */
+} InsnOpDesc;
+
+static const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX] = {
+    { 0, 1, 0, 0, 0, 11, 10, 4 }, /* vx */
+    { 0, 1, 0, 0, -1, 15, 10, 4 }, /* vx/mvx */
+    { 0, 4, -1, 0, -1, 4, 11, 4 }, /* mvx */
+    { 0, 1, 16, 0, 0, 10, 10, 4 }, /* xmm */
+    { 0, 1, 32, 0, 0, 10, 10, 4 }, /* ymm */
+    { 0, 1, 16, 0, 2, 12, 10, 4 }, /* xmm/m16 */
+    { 0, 1, 16, 0, 4, 12, 10, 4 }, /* xmm/m32 */
+    { 0, 1, 16, 0, 8, 12, 10, 4 }, /* xmm/m64 */
+    { 0, 1, 16, 0, 16, 12, 10, 4 }, /* xmm/m128 */
+    { 0, 1, 32, 0, 32, 12, 10, 4 }, /* ymm/m256 */
+    { 0, 4, -1, 0, 4, 4, 11, 4 }, /* m32 */
+    { 0, 4, -1, 0, 8, 4, 11, 4 }, /* m64 */
+    { 0, 4, -1, 0, 16, 4, 11, 4 }, /* m128 */
+    { 0, 4, -1, 0, 1, 4, 11, 4 }, /* m8 */
+    { 0, 4, -1, 0, 2, 4, 11, 4 }, /* m16 */
+    { 0, 4, -1, 0, -2, 4, 11, 4 }, /* m */
+    { 0, 36, -1, 0, 4, 4, 11, 4 }, /* m32! */
+    { 0, 36, -1, 0, 8, 4, 11, 4 }, /* m64! */
+    { 0, 36, -1, 0, 2, 4, 11, 0 }, /* m16! */
+    { 0, 36, -1, 0, 10, 4, 11, 1 }, /* m80! */
+    { 3, 0, 0, 0, 0, 1, 1, 4 }, /* st */
+    { 4, 0, 0, 0, 0, 2, 2, 4 }, /* st0 */
+    { 2, 0, 2, 0, 0, 3, 3, 4 }, /* ax */
+    { 0, 0, 1, 0, 0, 11, 10, 4 }, /* r8 */
+    { 0, 0, 2, 0, 0, 11, 10, 4 }, /* r16 */
+    { 0, 0, 4, 0, 0, 5, 5, 4 }, /* r32 */
+    { 0, 0, 8, 0, 0, 5, 5, 4 }, /* r64 */
+    { 0, 0, 2, 0, 2, 12, 10, 0 }, /* r16/m16 */
+    { 0, 0, 4, 0, 1, 12, 10, 4 }, /* r32/m8 */
+    { 0, 0, 4, 0, 2, 12, 10, 4 }, /* r32/m16 */
+    { 0, 0, 8, 0, 1, 12, 10, 4 }, /* r64/m8 */
+    { 0, 0, 4, 0, 4, 7, 5, 4 }, /* r32/m32 */
+    { 0, 0, 8, 0, 8, 7, 5, 4 }, /* r64/m64 */
+    { 5, 0, 0, 0, 0, 0, 0, 4 }, /* imm8 */
+    { 1, 2, 1, 0, 0, 5, 5, 4 }, /* gpr8 */
+    { 1, 2, 2, 0, 0, 5, 5, 4 }, /* gpr16 */
+    { 1, 2, 4, 0, 0, 5, 5, 4 }, /* gpr32 */
+    { 1, 2, 8, 0, 0, 5, 5, 4 }, /* gpr64 */
+    { 1, 18, 0, 0, 0, 6, 6, 4 }, /* gprW */
+    { 1, 0, 1, 0, 0, 7, 10, 4 }, /* gprm8 */
+    { 1, 16, 0, 0, 0, 8, 10, 4 }, /* gprmW */
+    { 1, 4, 0, 0, 0, 4, 11, 4 }, /* memg */
+    { 1, 8, 1, 0, 0, 9, 10, 2 }, /* rm8 */
+    { 1, 8, 2, 0, 0, 9, 10, 0 }, /* rm16 */
+    { 1, 8, 4, 0, 0, 9, 10, 3 }, /* rm32 */
+    { 1, 0, 8, 0, 0, 7, 5, 4 }, /* rm64 */
+    { 2, 0, 1, 1, 0, 13, 11, 4 }, /* cl */
+    { 5, 0, 0, 0, 0, 14, 11, 4 }, /* imm */
+    { 0, 64, 0, 0, 0, 16, 10, 4 }, /* vzx */
+    { 0, 64, 0, 0, -1, 15, 10, 4 }, /* vzx/mvzx */
+    { 0, 4, -1, 0, -1, 4, 11, 4 }, /* mvzx */
+    { 0, 64, 64, 0, 0, 10, 10, 4 }, /* zmm */
+    { 0, 64, 64, 0, 64, 12, 10, 4 }, /* zmm/m512 */
+    { 6, 0, 0, 0, 0, 16, 11, 4 }, /* k */
+    { 0, 132, -1, 0, 4, 4, 11, 4 }, /* m32bcst */
+    { 0, 132, -1, 0, 8, 4, 11, 4 }, /* m64bcst */
+};
+
 static const InsnForm INSN_FORMS[] = {
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xFC, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xFD, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xFE, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xD4, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xF8, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xF9, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xFA, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xFB, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xEC, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddsb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xED, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xDC, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddusb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xDD, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpaddusw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xE8, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubsb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xE9, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xD8, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubusb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xD9, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsubusw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xDB, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpand */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xDF, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpandn */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xEB, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpor */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xEF, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpxor */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x74, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpeqb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x75, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpeqw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x76, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpeqd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x64, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpgtb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x65, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpgtw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x66, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpgtd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xDA, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpminub */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xDE, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaxub */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xEA, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpminsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xEE, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaxsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xE0, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpavgb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xE3, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpavgw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xD5, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmullw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xE5, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmulhw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xE4, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmulhuw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xF4, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmuludq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xF5, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaddwd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xF6, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsadbw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x60, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpcklbw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x61, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpcklwd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x62, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpckldq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x6C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpcklqdq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x68, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpckhbw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x69, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpckhwd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x6A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpckhdq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x6D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpunpckhqdq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x63, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpacksswb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x6B, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpackssdw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x67, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpackuswb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x01, 1, 0xFF, 0, 0, 0xFF, 0}, /* vphaddw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x02, 1, 0xFF, 0, 0, 0xFF, 0}, /* vphaddd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x03, 1, 0xFF, 0, 0, 0xFF, 0}, /* vphaddsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x05, 1, 0xFF, 0, 0, 0xFF, 0}, /* vphsubw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x06, 1, 0xFF, 0, 0, 0xFF, 0}, /* vphsubd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x07, 1, 0xFF, 0, 0, 0xFF, 0}, /* vphsubsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x04, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaddubsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x08, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsignb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x09, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsignw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x0A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsignd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x0B, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmulhrsw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x00, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpshufb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x28, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmuldq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x29, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpcmpeqq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x2B, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpackusdw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x38, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpminsb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x39, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpminsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x3A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpminuw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x3B, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpminud */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x3C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaxsb */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x3D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaxsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x3E, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaxuw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x3F, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaxud */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x40, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmulld */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 2, 0x1C, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpabsb */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 2, 0x1D, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpabsw */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 2, 0x1E, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpabsd */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 2, 0x17, 0, 0xFF, 0, 0, 0xFF, 0}, /* vptest */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 2, 0x0E, 0, 0xFF, 0, 0, 0xFF, 0}, /* vtestps */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 2, 0x0F, 0, 0xFF, 0, 0, 0xFF, 0}, /* vtestpd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x20, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxbw */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x20, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxbw */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 1, 2, 0x21, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxbd */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x21, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxbd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M16, 0, 0}, 1, 2, 0x22, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxbq */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x22, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxbq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x23, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxwd */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x23, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxwd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 1, 2, 0x24, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxwq */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x24, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxwq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x25, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxdq */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x25, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovsxdq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x30, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxbw */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x30, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxbw */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 1, 2, 0x31, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxbd */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x31, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxbd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M16, 0, 0}, 1, 2, 0x32, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxbq */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x32, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxbq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x33, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxwd */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x33, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxwd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 1, 2, 0x34, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxwq */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x34, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxwq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x35, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxdq */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 1, 2, 0x35, 0, 0xFF, 0, 0, 0xFF, 0}, /* vpmovzxdq */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x70, 0, 0xFF, 1, 0, 0xFF, 0}, /* vpshufd */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 3, 1, 0x70, 0, 0xFF, 1, 0, 0xFF, 0}, /* vpshuflw */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 2, 1, 0x70, 0, 0xFF, 1, 0, 0xFF, 0}, /* vpshufhw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xF1, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsllw */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x71, 2, 0x06, 1, 0, 0xFF, 0}, /* vpsllw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xF2, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpslld */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x72, 2, 0x06, 1, 0, 0xFF, 0}, /* vpslld */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xF3, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsllq */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x73, 2, 0x06, 1, 0, 0xFF, 0}, /* vpsllq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xD1, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsrlw */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x71, 2, 0x02, 1, 0, 0xFF, 0}, /* vpsrlw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xD2, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsrld */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x72, 2, 0x02, 1, 0, 0xFF, 0}, /* vpsrld */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xD3, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsrlq */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x73, 2, 0x02, 1, 0, 0xFF, 0}, /* vpsrlq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xE1, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsraw */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x71, 2, 0x04, 1, 0, 0xFF, 0}, /* vpsraw */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, 1, 1, 0xE2, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpsrad */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x72, 2, 0x04, 1, 0, 0xFF, 0}, /* vpsrad */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x73, 2, 0x07, 1, 0, 0xFF, 0}, /* vpslldq */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 1, 0x73, 2, 0x03, 1, 0, 0xFF, 0}, /* vpsrldq */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x58, 1, 0xFF, 0, 0, 0xFF, 0}, /* vaddps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x58, 1, 0xFF, 0, 0, 0xFF, 0}, /* vaddpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x58, 1, 0xFF, 0, 0, 0xFF, 0}, /* vaddss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x58, 1, 0xFF, 0, 0, 0xFF, 0}, /* vaddsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x5C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vsubps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x5C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vsubpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x5C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vsubss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x5C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vsubsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x59, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmulps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x59, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmulpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x59, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmulss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x59, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmulsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x5E, 1, 0xFF, 0, 0, 0xFF, 0}, /* vdivps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x5E, 1, 0xFF, 0, 0, 0xFF, 0}, /* vdivpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x5E, 1, 0xFF, 0, 0, 0xFF, 0}, /* vdivss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x5E, 1, 0xFF, 0, 0, 0xFF, 0}, /* vdivsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x5D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vminps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x5D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vminpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x5D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vminss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x5D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vminsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x5F, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmaxps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x5F, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmaxpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x5F, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmaxss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x5F, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmaxsd */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 0, 1, 0x51, 0, 0xFF, 0, 0, 0xFF, 0}, /* vsqrtps */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 1, 0x51, 0, 0xFF, 0, 0, 0xFF, 0}, /* vsqrtpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x51, 1, 0xFF, 0, 0, 0xFF, 0}, /* vsqrtss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x51, 1, 0xFF, 0, 0, 0xFF, 0}, /* vsqrtsd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x54, 1, 0xFF, 0, 0, 0xFF, 0}, /* vandps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x54, 1, 0xFF, 0, 0, 0xFF, 0}, /* vandpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x55, 1, 0xFF, 0, 0, 0xFF, 0}, /* vandnps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x55, 1, 0xFF, 0, 0, 0xFF, 0}, /* vandnpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x56, 1, 0xFF, 0, 0, 0xFF, 0}, /* vorps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x56, 1, 0xFF, 0, 0, 0xFF, 0}, /* vorpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x57, 1, 0xFF, 0, 0, 0xFF, 0}, /* vxorps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x57, 1, 0xFF, 0, 0, 0xFF, 0}, /* vxorpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 3, 1, 0xD0, 1, 0xFF, 0, 0, 0xFF, 0}, /* vaddsubps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0xD0, 1, 0xFF, 0, 0, 0xFF, 0}, /* vaddsubpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 3, 1, 0x7C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vhaddps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x7C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vhaddpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 3, 1, 0x7D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vhsubps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x7D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vhsubpd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x5A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vcvtss2sd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x5A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vcvtsd2ss */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x14, 1, 0xFF, 0, 0, 0xFF, 0}, /* vunpcklps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 0, 1, 0x15, 1, 0xFF, 0, 0, 0xFF, 0}, /* vunpckhps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x14, 1, 0xFF, 0, 0, 0xFF, 0}, /* vunpcklpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 1, 0x15, 1, 0xFF, 0, 0, 0xFF, 0}, /* vunpckhpd */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 0, 1, 0x28, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovaps */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 0, 1, 0x29, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovaps */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 1, 0x28, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovapd */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 1, 1, 0x29, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovapd */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 0, 1, 0x10, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovups */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 0, 1, 0x11, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovups */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 1, 0x10, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovupd */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 1, 1, 0x11, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovupd */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 1, 0x6F, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovdqa */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 1, 1, 0x7F, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovdqa */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 2, 1, 0x6F, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovdqu */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 2, 1, 0x7F, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovdqu */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 3, 1, 0x12, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovddup */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 2, 1, 0x12, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovsldup */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 2, 1, 0x16, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovshdup */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, 2, 1, 0x10, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmovss */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 2, 1, 0x10, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovss */
-    {2, {INSN_OP_M32, INSN_OP_XMM, 0, 0}, 2, 1, 0x11, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, 3, 1, 0x10, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmovsd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 3, 1, 0x10, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovsd */
-    {2, {INSN_OP_M64, INSN_OP_XMM, 0, 0}, 3, 1, 0x11, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovsd */
-    {2, {INSN_OP_XMM, INSN_OP_R32_M32, 0, 0}, 1, 1, 0x6E, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovd */
-    {2, {INSN_OP_R32_M32, INSN_OP_XMM, 0, 0}, 1, 1, 0x7E, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, 2, 1, 0x7E, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovq */
-    {2, {INSN_OP_XMM, INSN_OP_R64_M64, 0, 0}, 1, 1, 0x6E, 0, 0xFF, 0, 1, 0xFF, 0}, /* vmovq */
-    {2, {INSN_OP_R64_M64, INSN_OP_XMM, 0, 0}, 1, 1, 0x7E, 0, 0x00, 0, 1, 0xFF, 1}, /* vmovq */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 0, 1, 0x2B, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovntps */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 1, 1, 0x2B, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovntpd */
-    {2, {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, 1, 1, 0xE7, 0, 0x00, 0, 0, 0xFF, 1}, /* vmovntdq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 0, 1, 0x5A, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtps2pd */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 0, 1, 0x5A, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtps2pd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 2, 1, 0xE6, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtdq2pd */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, 2, 1, 0xE6, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtdq2pd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, 1, 1, 0x5A, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtpd2ps */
-    {2, {INSN_OP_XMM, INSN_OP_YMM, 0, 0}, 1, 1, 0x5A, 0, 0xFF, 0, 0, 0x01, 0}, /* vcvtpd2ps */
-    {2, {INSN_OP_XMM, INSN_OP_MEM_VX, 0, 0}, 1, 1, 0x5A, 0, 0xFF, 0, 0, 0x01, 0}, /* vcvtpd2ps */
-    {2, {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, 3, 1, 0xE6, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtpd2dq */
-    {2, {INSN_OP_XMM, INSN_OP_YMM, 0, 0}, 3, 1, 0xE6, 0, 0xFF, 0, 0, 0x01, 0}, /* vcvtpd2dq */
-    {2, {INSN_OP_XMM, INSN_OP_MEM_VX, 0, 0}, 3, 1, 0xE6, 0, 0xFF, 0, 0, 0x01, 0}, /* vcvtpd2dq */
-    {2, {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, 1, 1, 0xE6, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvttpd2dq */
-    {2, {INSN_OP_XMM, INSN_OP_YMM, 0, 0}, 1, 1, 0xE6, 0, 0xFF, 0, 0, 0x01, 0}, /* vcvttpd2dq */
-    {2, {INSN_OP_XMM, INSN_OP_MEM_VX, 0, 0}, 1, 1, 0xE6, 0, 0xFF, 0, 0, 0x01, 0}, /* vcvttpd2dq */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 0, 1, 0x5B, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtdq2ps */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 1, 1, 0x5B, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtps2dq */
-    {2, {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, 2, 1, 0x5B, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvttps2dq */
-    {2, {INSN_OP_R32, INSN_OP_XMM_M32, 0, 0}, 2, 1, 0x2D, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtss2si */
-    {2, {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, 2, 1, 0x2D, 0, 0xFF, 0, 1, 0xFF, 0}, /* vcvtss2si */
-    {2, {INSN_OP_R32, INSN_OP_XMM_M32, 0, 0}, 2, 1, 0x2C, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvttss2si */
-    {2, {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, 2, 1, 0x2C, 0, 0xFF, 0, 1, 0xFF, 0}, /* vcvttss2si */
-    {2, {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, 3, 1, 0x2D, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvtsd2si */
-    {2, {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, 3, 1, 0x2D, 0, 0xFF, 0, 1, 0xFF, 0}, /* vcvtsd2si */
-    {2, {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, 3, 1, 0x2C, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcvttsd2si */
-    {2, {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, 3, 1, 0x2C, 0, 0xFF, 0, 1, 0xFF, 0}, /* vcvttsd2si */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M32_REQ, 0}, 2, 1, 0x2A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vcvtsi2ss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R32, 0}, 2, 1, 0x2A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vcvtsi2ss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M64_REQ, 0}, 2, 1, 0x2A, 1, 0xFF, 0, 1, 0xFF, 0}, /* vcvtsi2ss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R64, 0}, 2, 1, 0x2A, 1, 0xFF, 0, 1, 0xFF, 0}, /* vcvtsi2ss */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M32_REQ, 0}, 3, 1, 0x2A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vcvtsi2sd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R32, 0}, 3, 1, 0x2A, 1, 0xFF, 0, 0, 0xFF, 0}, /* vcvtsi2sd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M64_REQ, 0}, 3, 1, 0x2A, 1, 0xFF, 0, 1, 0xFF, 0}, /* vcvtsi2sd */
-    {3, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R64, 0}, 3, 1, 0x2A, 1, 0xFF, 0, 1, 0xFF, 0}, /* vcvtsi2sd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 0, 1, 0x2F, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcomiss */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, 0, 1, 0x2E, 0, 0xFF, 0, 0, 0xFF, 0}, /* vucomiss */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 1, 0x2F, 0, 0xFF, 0, 0, 0xFF, 0}, /* vcomisd */
-    {2, {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, 1, 1, 0x2E, 0, 0xFF, 0, 0, 0xFF, 0}, /* vucomisd */
-    {4, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, 0, 1, 0xC2, 1, 0xFF, 1, 0, 0xFF, 0}, /* vcmpps */
-    {4, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, 1, 1, 0xC2, 1, 0xFF, 1, 0, 0xFF, 0}, /* vcmppd */
-    {4, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, INSN_OP_IMM8}, 2, 1, 0xC2, 1, 0xFF, 1, 0, 0xFF, 0}, /* vcmpss */
-    {4, {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, INSN_OP_IMM8}, 3, 1, 0xC2, 1, 0xFF, 1, 0, 0xFF, 0}, /* vcmpsd */
-    {4, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, 0, 1, 0xC6, 1, 0xFF, 1, 0, 0xFF, 0}, /* vshufps */
-    {4, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, 1, 1, 0xC6, 1, 0xFF, 1, 0, 0xFF, 0}, /* vshufpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, 1, 2, 0x2C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmaskmovps */
-    {3, {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, 1, 2, 0x2E, 1, 0x00, 0, 0, 0xFF, 1}, /* vmaskmovps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, 1, 2, 0x2D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vmaskmovpd */
-    {3, {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, 1, 2, 0x2F, 1, 0x00, 0, 0, 0xFF, 1}, /* vmaskmovpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, 1, 2, 0x8C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpmaskmovd */
-    {3, {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, 1, 2, 0x8E, 1, 0x00, 0, 0, 0xFF, 1}, /* vpmaskmovd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, 1, 2, 0x8C, 1, 0xFF, 0, 1, 0xFF, 0}, /* vpmaskmovq */
-    {3, {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, 1, 2, 0x8E, 1, 0x00, 0, 1, 0xFF, 1}, /* vpmaskmovq */
-    {2, {INSN_OP_VX, INSN_OP_MEM_VX, 0, 0}, 3, 1, 0xF0, 0, 0xFF, 0, 0, 0xFF, 0}, /* vlddqu */
-    {0, {0, 0, 0, 0}, 0, 1, 0x77, 0, 0x00, 0, 0, 0x00, 0}, /* vzeroupper */
-    {0, {0, 0, 0, 0}, 0, 1, 0x77, 0, 0x00, 0, 0, 0x01, 0}, /* vzeroall */
-    {2, {INSN_OP_R32, INSN_OP_VX, 0, 0}, 0, 1, 0x50, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovmskps */
-    {2, {INSN_OP_R32, INSN_OP_VX, 0, 0}, 1, 1, 0x50, 0, 0xFF, 0, 0, 0xFF, 0}, /* vmovmskpd */
-    {2, {INSN_OP_VX, INSN_OP_XMM_M32, 0, 0}, 1, 2, 0x18, 0, 0xFF, 0, 0, 0xFF, 0}, /* vbroadcastss */
-    {2, {INSN_OP_YMM, INSN_OP_XMM_M64, 0, 0}, 1, 2, 0x19, 0, 0xFF, 0, 0, 0xFF, 0}, /* vbroadcastsd */
-    {4, {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_XMM_M128, INSN_OP_IMM8}, 1, 3, 0x18, 1, 0xFF, 1, 0, 0xFF, 0}, /* vinsertf128 */
-    {4, {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_XMM_M128, INSN_OP_IMM8}, 1, 3, 0x38, 1, 0xFF, 1, 0, 0xFF, 0}, /* vinserti128 */
-    {3, {INSN_OP_XMM_M128, INSN_OP_YMM, INSN_OP_IMM8, 0}, 1, 3, 0x19, 0, 0x00, 1, 0, 0xFF, 1}, /* vextractf128 */
-    {3, {INSN_OP_XMM_M128, INSN_OP_YMM, INSN_OP_IMM8, 0}, 1, 3, 0x39, 0, 0x00, 1, 0, 0xFF, 1}, /* vextracti128 */
-    {4, {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8}, 1, 3, 0x06, 1, 0xFF, 1, 0, 0xFF, 0}, /* vperm2f128 */
-    {4, {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8}, 1, 3, 0x46, 1, 0xFF, 1, 0, 0xFF, 0}, /* vperm2i128 */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 3, 0x04, 0, 0xFF, 1, 0, 0xFF, 0}, /* vpermilps */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x0C, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpermilps */
-    {3, {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, 1, 3, 0x05, 0, 0xFF, 1, 0, 0xFF, 0}, /* vpermilpd */
-    {3, {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, 1, 2, 0x0D, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpermilpd */
-    {3, {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, 0}, 1, 2, 0x16, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpermps */
-    {3, {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, 0}, 1, 2, 0x36, 1, 0xFF, 0, 0, 0xFF, 0}, /* vpermd */
-    {3, {INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8, 0}, 1, 3, 0x00, 0, 0xFF, 1, 1, 0xFF, 0}, /* vpermq */
-    {3, {INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8, 0}, 1, 3, 0x01, 0, 0xFF, 1, 1, 0xFF, 0}, /* vpermpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFC, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFD, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFE, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFE, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpaddd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M32_BCST, 0}, .pp = 1, .map = 1, .opc = 0xFE, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 4, .feat = CPU_FEAT_AVX512F }, /* vpaddd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xD4, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddq */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xD4, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpaddq */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M64_BCST, 0}, .pp = 1, .map = 1, .opc = 0xD4, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 8, .feat = CPU_FEAT_AVX512F }, /* vpaddq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xF8, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xF9, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFA, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFA, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpsubd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xFB, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEC, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddsb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xED, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDC, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddusb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDD, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpaddusw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xE8, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubsb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xE9, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xD8, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubusb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xD9, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsubusw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDB, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpand */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDF, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpandn */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEB, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpor */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEF, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpxor */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x74, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpeqb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x75, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpeqw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x76, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpeqd */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x76, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpcmpeqd */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_M32_BCST, 0}, .pp = 1, .map = 1, .opc = 0x76, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 4, .feat = CPU_FEAT_AVX512F }, /* vpcmpeqd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x64, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpgtb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x65, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpgtw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x66, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpgtd */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x66, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpcmpgtd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDA, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpminub */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDE, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaxub */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEA, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpminsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEE, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaxsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xE0, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpavgb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xE3, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpavgw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xD5, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmullw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xE5, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmulhw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xE4, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmulhuw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xF4, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmuludq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xF5, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaddwd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xF6, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsadbw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x60, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpcklbw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x61, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpcklwd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x62, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpckldq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x6C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpcklqdq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x68, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpckhbw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x69, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpckhwd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x6A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpckhdq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x6D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpunpckhqdq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x63, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpacksswb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x6B, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpackssdw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x67, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpackuswb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x01, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vphaddw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x02, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vphaddd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x03, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vphaddsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x05, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vphsubw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x06, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vphsubd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x07, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vphsubsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x04, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaddubsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x08, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsignb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x09, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsignw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x0A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsignd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x0B, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmulhrsw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x00, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpshufb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x28, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmuldq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x29, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpcmpeqq */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x29, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpcmpeqq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x2B, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpackusdw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x38, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpminsb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x39, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpminsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x3A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpminuw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x3B, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpminud */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x3C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaxsb */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x3D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaxsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x3E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaxuw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x3F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaxud */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x40, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmulld */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 2, .opc = 0x1C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpabsb */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 2, .opc = 0x1D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpabsw */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 2, .opc = 0x1E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpabsd */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 2, .opc = 0x17, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vptest */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 2, .opc = 0x0E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vtestps */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 2, .opc = 0x0F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vtestpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x20, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxbw */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x20, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x21, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxbd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x21, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxbd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M16, 0, 0}, .pp = 1, .map = 2, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxbq */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxbq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x23, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxwd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x23, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x24, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxwq */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x24, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxwq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x25, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxdq */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x25, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovsxdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x30, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxbw */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x30, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x31, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxbd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x31, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxbd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M16, 0, 0}, .pp = 1, .map = 2, .opc = 0x32, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxbq */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x32, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxbq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x33, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxwd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x33, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x34, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxwq */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x34, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxwq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x35, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxdq */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x35, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmovzxdq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpshufd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, .pp = 3, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpshuflw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, .pp = 2, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpshufhw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xF1, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsllw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x71, .role = 2, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsllw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xF2, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpslld */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 2, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpslld */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 2, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vpslld */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xF3, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsllq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 2, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsllq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xD1, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrlw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x71, .role = 2, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrlw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xD2, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrld */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 2, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrld */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 2, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vpsrld */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xD3, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrlq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 2, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrlq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xE1, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsraw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x71, .role = 2, .ext = 0x04, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsraw */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_XMM_M128, 0}, .pp = 1, .map = 1, .opc = 0xE2, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrad */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 2, .ext = 0x04, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrad */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 2, .ext = 0x07, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpslldq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 2, .ext = 0x03, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpsrldq */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vaddps */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vaddps */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M32_BCST, 0}, .pp = 0, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 4, .feat = CPU_FEAT_AVX512F }, /* vaddps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vaddpd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vaddpd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M64_BCST, 0}, .pp = 1, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 8, .feat = CPU_FEAT_AVX512F }, /* vaddpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vaddss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vaddss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vaddsd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vaddsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsubps */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vsubps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsubpd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vsubpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsubss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vsubss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsubsd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vsubsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmulps */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vmulps */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M32_BCST, 0}, .pp = 0, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 4, .feat = CPU_FEAT_AVX512F }, /* vmulps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmulpd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vmulpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmulss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vmulss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmulsd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vmulsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vdivps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vdivpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vdivss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vdivss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vdivsd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vdivsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vminps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vminpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vminss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vminsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaxps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaxpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaxss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaxsd */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 0, .map = 1, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsqrtps */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 1, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsqrtpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x51, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsqrtss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x51, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vsqrtss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x51, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vsqrtsd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x51, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX512F }, /* vsqrtsd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x54, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vandps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x54, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vandpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x55, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vandnps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x55, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vandnpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x56, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vorps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x56, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vorpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x57, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vxorps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x57, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vxorpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 3, .map = 1, .opc = 0xD0, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vaddsubps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xD0, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vaddsubpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 3, .map = 1, .opc = 0x7C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vhaddps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x7C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vhaddpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 3, .map = 1, .opc = 0x7D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vhsubps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x7D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vhsubpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, 0}, .pp = 2, .map = 1, .opc = 0x5A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtss2sd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, 0}, .pp = 3, .map = 1, .opc = 0x5A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsd2ss */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x14, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vunpcklps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 0, .map = 1, .opc = 0x15, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vunpckhps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x14, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vunpcklpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 1, .opc = 0x15, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vunpckhpd */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 0, .map = 1, .opc = 0x28, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovaps */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 0, .map = 1, .opc = 0x29, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovaps */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 1, .opc = 0x28, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovapd */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0x29, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovapd */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 0, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovups */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 0, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovups */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovupd */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovupd */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 1, .opc = 0x6F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovdqa */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0x7F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovdqa */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 2, .map = 1, .opc = 0x6F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovdqu */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 2, .map = 1, .opc = 0x7F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovdqu */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 3, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovddup */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 2, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovsldup */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 2, .map = 1, .opc = 0x16, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovshdup */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM, 0}, .pp = 2, .map = 1, .opc = 0x10, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovss */
+    { .nops = 2, .ops = {INSN_OP_M32, INSN_OP_XMM, 0, 0}, .pp = 2, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM, 0}, .pp = 3, .map = 1, .opc = 0x10, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovsd */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 3, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R32_M32, 0, 0}, .pp = 1, .map = 1, .opc = 0x6E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovd */
+    { .nops = 2, .ops = {INSN_OP_R32_M32, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x7E, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 2, .map = 1, .opc = 0x7E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R64_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x6E, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovq */
+    { .nops = 2, .ops = {INSN_OP_R64_M64, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x7E, .role = 0, .ext = 0x00, .ib = 0, .w = 1, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovq */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 0, .map = 1, .opc = 0x2B, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovntps */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0x2B, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovntpd */
+    { .nops = 2, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0xE7, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovntdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtps2pd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtps2pd */
+    { .nops = 2, .ops = {INSN_OP_ZMM, INSN_OP_YMM_M256, 0, 0}, .pp = 0, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 32, .feat = CPU_FEAT_AVX512F }, /* vcvtps2pd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 16, .feat = CPU_FEAT_AVX512F }, /* vcvtps2pd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 8, .feat = CPU_FEAT_AVX512F }, /* vcvtps2pd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 2, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtdq2pd */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M128, 0, 0}, .pp = 2, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtdq2pd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtpd2ps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_YMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtpd2ps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_MEM_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtpd2ps */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_ZMM_M512, 0, 0}, .pp = 1, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x02, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 64, .feat = CPU_FEAT_AVX512F }, /* vcvtpd2ps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 16, .feat = CPU_FEAT_AVX512F }, /* vcvtpd2ps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 3, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_YMM, 0, 0}, .pp = 3, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_MEM_VX, 0, 0}, .pp = 3, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_YMM, 0, 0}, .pp = 1, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_MEM_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttpd2dq */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 0, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtdq2ps */
+    { .nops = 2, .ops = {INSN_OP_VZX, INSN_OP_VZX_MEM, 0, 0}, .pp = 0, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vcvtdq2ps */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 1, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtps2dq */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, 0, 0}, .pp = 2, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttps2dq */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtss2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtss2si */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttss2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttss2si */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsd2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsd2si */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttsd2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvttsd2si */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M32_REQ, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2ss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R32, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2ss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M64_REQ, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2ss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R64, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2ss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M32_REQ, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2sd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R32, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2sd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_M64_REQ, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2sd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_R64, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcvtsi2sd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 0, .map = 1, .opc = 0x2F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcomiss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 0, .map = 1, .opc = 0x2E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vucomiss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x2F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcomisd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x2E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vucomisd */
+    { .nops = 4, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, .pp = 0, .map = 1, .opc = 0xC2, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcmpps */
+    { .nops = 4, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, .pp = 1, .map = 1, .opc = 0xC2, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcmppd */
+    { .nops = 4, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M32, INSN_OP_IMM8}, .pp = 2, .map = 1, .opc = 0xC2, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcmpss */
+    { .nops = 4, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M64, INSN_OP_IMM8}, .pp = 3, .map = 1, .opc = 0xC2, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vcmpsd */
+    { .nops = 4, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, .pp = 0, .map = 1, .opc = 0xC6, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vshufps */
+    { .nops = 4, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8}, .pp = 1, .map = 1, .opc = 0xC6, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vshufpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, .pp = 1, .map = 2, .opc = 0x2C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaskmovps */
+    { .nops = 3, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, .pp = 1, .map = 2, .opc = 0x2E, .role = 1, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaskmovps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, .pp = 1, .map = 2, .opc = 0x2D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaskmovpd */
+    { .nops = 3, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, .pp = 1, .map = 2, .opc = 0x2F, .role = 1, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmaskmovpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, .pp = 1, .map = 2, .opc = 0x8C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaskmovd */
+    { .nops = 3, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, .pp = 1, .map = 2, .opc = 0x8E, .role = 1, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaskmovd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_MEM_VX, 0}, .pp = 1, .map = 2, .opc = 0x8C, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaskmovq */
+    { .nops = 3, .ops = {INSN_OP_MEM_VX, INSN_OP_VX, INSN_OP_VX, 0}, .pp = 1, .map = 2, .opc = 0x8E, .role = 1, .ext = 0x00, .ib = 0, .w = 1, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpmaskmovq */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_MEM_VX, 0, 0}, .pp = 3, .map = 1, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vlddqu */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x77, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vzeroupper */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x77, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0x01, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vzeroall */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_VX, 0, 0}, .pp = 0, .map = 1, .opc = 0x50, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovmskps */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_VX, 0, 0}, .pp = 1, .map = 1, .opc = 0x50, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vmovmskpd */
+    { .nops = 2, .ops = {INSN_OP_VX, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x18, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vbroadcastss */
+    { .nops = 2, .ops = {INSN_OP_YMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x19, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vbroadcastsd */
+    { .nops = 4, .ops = {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_XMM_M128, INSN_OP_IMM8}, .pp = 1, .map = 3, .opc = 0x18, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vinsertf128 */
+    { .nops = 4, .ops = {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_XMM_M128, INSN_OP_IMM8}, .pp = 1, .map = 3, .opc = 0x38, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vinserti128 */
+    { .nops = 3, .ops = {INSN_OP_XMM_M128, INSN_OP_YMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x19, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vextractf128 */
+    { .nops = 3, .ops = {INSN_OP_XMM_M128, INSN_OP_YMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x39, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vextracti128 */
+    { .nops = 4, .ops = {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8}, .pp = 1, .map = 3, .opc = 0x06, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vperm2f128 */
+    { .nops = 4, .ops = {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8}, .pp = 1, .map = 3, .opc = 0x46, .role = 1, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vperm2i128 */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x04, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vpermilps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x0C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vpermilps */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX_MEM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vpermilpd */
+    { .nops = 3, .ops = {INSN_OP_VX, INSN_OP_VX, INSN_OP_VX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x0D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX }, /* vpermilpd */
+    { .nops = 3, .ops = {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, 0}, .pp = 1, .map = 2, .opc = 0x16, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpermps */
+    { .nops = 3, .ops = {INSN_OP_YMM, INSN_OP_YMM, INSN_OP_YMM_M256, 0}, .pp = 1, .map = 2, .opc = 0x36, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpermd */
+    { .nops = 3, .ops = {INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 1, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpermq */
+    { .nops = 3, .ops = {INSN_OP_YMM, INSN_OP_YMM_M256, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 1, .w = 1, .l = 0xFF, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_AVX2 }, /* vpermpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x58, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* addss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x58, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* addsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x5C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* subss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x5C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* subsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x59, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* mulss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x59, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* mulsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x5E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* divss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x5E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* divsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* sqrtss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* sqrtsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x5D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* minss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x5D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* minsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x5F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* maxss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x5F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* maxsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 0, .map = 1, .opc = 0x2F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* comiss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x2F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* comisd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 0, .map = 1, .opc = 0x2E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* ucomiss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x2E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* ucomisd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x54, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* andps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x55, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* andnps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x56, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* orps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x57, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* xorps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x54, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* andpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x55, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* andnpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x56, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* orpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x57, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* xorpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtss2sd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsd2ss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x58, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* addps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* subps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x59, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* mulps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* divps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* sqrtps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* minps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* maxps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x14, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* unpcklps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x15, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* unpckhps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x58, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* addpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* subpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x59, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* mulpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* divpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* sqrtpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* minpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* maxpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x14, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* unpcklpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x15, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* unpckhpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtps2pd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtpd2ps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtdq2ps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtps2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 2, .map = 1, .opc = 0x5B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvttps2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 2, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtdq2pd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 3, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvttpd2dq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xFC, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xFD, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xFE, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD4, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF9, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xFA, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xFB, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xEC, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddsb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xED, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xDC, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddusb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xDD, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* paddusw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubsb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE9, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubusb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD9, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psubusw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD5, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmullw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE5, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmulhw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE4, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmulhuw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF4, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmuludq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF5, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmaddwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psadbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xDB, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pand */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xDF, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pandn */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xEB, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* por */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xEF, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pxor */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x74, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pcmpeqb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x75, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pcmpeqw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x76, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pcmpeqd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x64, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pcmpgtb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x65, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pcmpgtw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x66, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pcmpgtd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x60, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpcklbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x61, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpcklwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x62, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpckldq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x6C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpcklqdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x68, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpckhbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x69, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpckhwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x6A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpckhdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x6D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* punpckhqdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x63, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* packsswb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x6B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* packssdw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x67, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* packuswb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pavgb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE3, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pavgw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xEA, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pminsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xEE, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmaxsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xDA, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pminub */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xDE, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pmaxub */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 3, .map = 1, .opc = 0xD0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* addsubps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* addsubpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 3, .map = 1, .opc = 0x7C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* haddps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x7C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* haddpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 3, .map = 1, .opc = 0x7D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* hsubps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x7D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* hsubpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 2, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* movsldup */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 2, .map = 1, .opc = 0x16, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* movshdup */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* movddup */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* pshufb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* phaddw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* phaddd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* phaddsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x04, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* pmaddubsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* phsubw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x06, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* phsubd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* phsubsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x08, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* psignb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x09, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* psignw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x0A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* psignd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x0B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* pmulhrsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x1C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* pabsb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x1D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* pabsw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x1E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* pabsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pblendvb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x14, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* blendvps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x15, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* blendvpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x17, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* ptest */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x20, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovsxbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x21, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovsxbd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M16, 0, 0}, .pp = 1, .map = 2, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovsxbq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x23, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovsxwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x24, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovsxwq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x25, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovsxdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x28, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmuldq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x29, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pcmpeqq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x2B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* packusdw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x30, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovzxbw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x31, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovzxbd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M16, 0, 0}, .pp = 1, .map = 2, .opc = 0x32, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovzxbq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x33, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovzxwd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 1, .map = 2, .opc = 0x34, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovzxwq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 1, .map = 2, .opc = 0x35, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmovzxdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x38, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pminsb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x39, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pminsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x3A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pminuw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x3B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pminud */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x3C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmaxsb */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x3D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmaxsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x3E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmaxuw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x3F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmaxud */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x40, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pmulld */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x41, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* phminposuw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movss */
+    { .nops = 2, .ops = {INSN_OP_XMM_M32, INSN_OP_XMM, 0, 0}, .pp = 2, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movsd */
+    { .nops = 2, .ops = {INSN_OP_XMM_M64, INSN_OP_XMM, 0, 0}, .pp = 3, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x28, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movaps */
+    { .nops = 2, .ops = {INSN_OP_XMM_M128, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x29, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movaps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 0, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movups */
+    { .nops = 2, .ops = {INSN_OP_XMM_M128, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movups */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x28, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movapd */
+    { .nops = 2, .ops = {INSN_OP_XMM_M128, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x29, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movapd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x10, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movupd */
+    { .nops = 2, .ops = {INSN_OP_XMM_M128, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movupd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0x6F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movdqa */
+    { .nops = 2, .ops = {INSN_OP_XMM_M128, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x7F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movdqa */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 2, .map = 1, .opc = 0x6F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movdqu */
+    { .nops = 2, .ops = {INSN_OP_XMM_M128, INSN_OP_XMM, 0, 0}, .pp = 2, .map = 1, .opc = 0x7F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movdqu */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 0, .map = 1, .opc = 0xC2, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cmpps */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0xC2, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cmppd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, INSN_OP_IMM8, 0}, .pp = 2, .map = 1, .opc = 0xC2, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cmpss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, INSN_OP_IMM8, 0}, .pp = 3, .map = 1, .opc = 0xC2, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cmpsd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 0, .map = 1, .opc = 0xC6, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* shufps */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0xC6, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* shufpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pshufd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 3, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pshuflw */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 2, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pshufhw */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x0F, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSSE3 }, /* palignr */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x08, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* roundps */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x09, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* roundpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x0C, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* blendps */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x0D, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* blendpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x0E, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pblendw */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x21, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* insertps */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x40, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* dpps */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x41, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* dppd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x42, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* mpsadbw */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x60, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* pcmpestrm */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x61, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* pcmpestri */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x62, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* pcmpistrm */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x63, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* pcmpistri */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movlps */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x13, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movlps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x16, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movhps */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x17, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movhps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movlpd */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x13, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movlpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64, 0, 0}, .pp = 1, .map = 1, .opc = 0x16, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movhpd */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x17, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movhpd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movhlps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x16, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movlhps */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M128, 0, 0}, .pp = 3, .map = 1, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* lddqu */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M128, 0, 0}, .pp = 1, .map = 2, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* movntdqa */
+    { .nops = 2, .ops = {INSN_OP_M128, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0xE7, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movntdq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF1, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psllw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x71, .role = 0, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psllw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF2, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pslld */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 0, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pslld */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xF3, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psllq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 0, .ext = 0x06, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psllq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD1, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrlw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x71, .role = 0, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrlw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD2, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrld */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 0, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrld */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xD3, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrlq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 0, .ext = 0x02, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrlq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE1, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psraw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x71, .role = 0, .ext = 0x04, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psraw */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM_M128, 0, 0}, .pp = 1, .map = 1, .opc = 0xE2, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrad */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x72, .role = 0, .ext = 0x04, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrad */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 0, .ext = 0x07, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pslldq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_IMM8, 0, 0}, .pp = 1, .map = 1, .opc = 0x73, .role = 0, .ext = 0x03, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* psrldq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R32_M32, 0, 0}, .pp = 1, .map = 1, .opc = 0x6E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movd */
+    { .nops = 2, .ops = {INSN_OP_R32_M32, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x7E, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R64, 0, 0}, .pp = 1, .map = 1, .opc = 0x6E, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 2, .map = 1, .opc = 0x7E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64, 0, 0}, .pp = 2, .map = 1, .opc = 0x7E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movq */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x7E, .role = 0, .ext = 0x00, .ib = 0, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movq */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0xD6, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movq */
+    { .nops = 2, .ops = {INSN_OP_M32, INSN_OP_R32, 0, 0}, .pp = 0, .map = 1, .opc = 0xC3, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movnti */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_R64, 0, 0}, .pp = 0, .map = 1, .opc = 0xC3, .role = 0, .ext = 0x00, .ib = 0, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movnti */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0xF7, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* maskmovdqu */
+    { .nops = 3, .ops = {INSN_OP_R32, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x17, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* extractps */
+    { .nops = 3, .ops = {INSN_OP_M32, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x17, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* extractps */
+    { .nops = 3, .ops = {INSN_OP_R32, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x14, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pextrb */
+    { .nops = 3, .ops = {INSN_OP_M8, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x14, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pextrb */
+    { .nops = 3, .ops = {INSN_OP_R32, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x16, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pextrd */
+    { .nops = 3, .ops = {INSN_OP_M32, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x16, .role = 0, .ext = 0x00, .ib = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pextrd */
+    { .nops = 3, .ops = {INSN_OP_R64, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x16, .role = 0, .ext = 0x00, .ib = 1, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pextrq */
+    { .nops = 3, .ops = {INSN_OP_M64, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x16, .role = 0, .ext = 0x00, .ib = 1, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pextrq */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_R32, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x20, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pinsrb */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_M8, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x20, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pinsrb */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_R32, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pinsrd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_M32, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pinsrd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_R64, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 1, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pinsrq */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_M64, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 1, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* pinsrq */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM, 0, 0}, .pp = 0, .map = 1, .opc = 0x50, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* movmskps */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x50, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* movmskpd */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M32, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x0A, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* roundss */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM_M64, INSN_OP_IMM8, 0}, .pp = 1, .map = 3, .opc = 0x0B, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE41 }, /* roundsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvtsi2ss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R64, 0, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvtsi2ss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M32_REQ, 0, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvtsi2ss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64_REQ, 0, 0}, .pp = 2, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvtsi2ss */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R32, 0, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsi2sd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_R64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsi2sd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M32_REQ, 0, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsi2sd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_M64_REQ, 0, 0}, .pp = 3, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsi2sd */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvtss2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvtss2si */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvttss2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* cvttss2si */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsd2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvtsd2si */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvttsd2si */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x2C, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* cvttsd2si */
+    { .nops = 1, .ops = {INSN_OP_MEM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xAE, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* clflush */
+    { .nops = 1, .ops = {INSN_OP_MEM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x18, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* prefetchnta */
+    { .nops = 1, .ops = {INSN_OP_MEM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x18, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* prefetcht0 */
+    { .nops = 1, .ops = {INSN_OP_MEM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x18, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* prefetcht1 */
+    { .nops = 1, .ops = {INSN_OP_MEM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x18, .role = 0, .ext = 0x03, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE }, /* prefetcht2 */
+    { .nops = 2, .ops = {INSN_OP_R16, INSN_OP_R16_M16, 0, 0}, .pp = 6, .map = 1, .opc = 0xB8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_POPCNT }, /* popcnt */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_R32_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0xB8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_POPCNT }, /* popcnt */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64_M64, 0, 0}, .pp = 2, .map = 1, .opc = 0xB8, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_POPCNT }, /* popcnt */
+    { .nops = 2, .ops = {INSN_OP_R16, INSN_OP_R16_M16, 0, 0}, .pp = 6, .map = 1, .opc = 0xBD, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_ABM }, /* lzcnt */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_R32_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0xBD, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_ABM }, /* lzcnt */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64_M64, 0, 0}, .pp = 2, .map = 1, .opc = 0xBD, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_ABM }, /* lzcnt */
+    { .nops = 2, .ops = {INSN_OP_R16, INSN_OP_R16_M16, 0, 0}, .pp = 6, .map = 1, .opc = 0xBC, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_BMI1 }, /* tzcnt */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_R32_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0xBC, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_BMI1 }, /* tzcnt */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64_M64, 0, 0}, .pp = 2, .map = 1, .opc = 0xBC, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_BMI1 }, /* tzcnt */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_R32_M32, 0, 0}, .pp = 3, .map = 2, .opc = 0xF1, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_R8, 0, 0}, .pp = 3, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_M8, 0, 0}, .pp = 3, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_R16, 0, 0}, .pp = 13, .map = 2, .opc = 0xF1, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_M16, 0, 0}, .pp = 13, .map = 2, .opc = 0xF1, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64_M64, 0, 0}, .pp = 3, .map = 2, .opc = 0xF1, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R8, 0, 0}, .pp = 3, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_M8, 0, 0}, .pp = 3, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE42 }, /* crc32 */
+    { .nops = 2, .ops = {INSN_OP_R16, INSN_OP_M16, 0, 0}, .pp = 1, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_MOVBE }, /* movbe */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_M32, 0, 0}, .pp = 0, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_MOVBE }, /* movbe */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_M64, 0, 0}, .pp = 0, .map = 2, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_MOVBE }, /* movbe */
+    { .nops = 2, .ops = {INSN_OP_M16, INSN_OP_R16, 0, 0}, .pp = 1, .map = 2, .opc = 0xF1, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_MOVBE }, /* movbe */
+    { .nops = 2, .ops = {INSN_OP_M32, INSN_OP_R32, 0, 0}, .pp = 0, .map = 2, .opc = 0xF1, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_MOVBE }, /* movbe */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_R64, 0, 0}, .pp = 0, .map = 2, .opc = 0xF1, .role = 0, .ext = 0x00, .ib = 0, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_MOVBE }, /* movbe */
+    { .nops = 1, .ops = {INSN_OP_R16, 0, 0, 0}, .pp = 1, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDRAND }, /* rdrand */
+    { .nops = 1, .ops = {INSN_OP_R32, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDRAND }, /* rdrand */
+    { .nops = 1, .ops = {INSN_OP_R64, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x06, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDRAND }, /* rdrand */
+    { .nops = 1, .ops = {INSN_OP_R16, 0, 0, 0}, .pp = 1, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDSEED }, /* rdseed */
+    { .nops = 1, .ops = {INSN_OP_R32, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDSEED }, /* rdseed */
+    { .nops = 1, .ops = {INSN_OP_R64, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x07, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDSEED }, /* rdseed */
+    { .nops = 1, .ops = {INSN_OP_M64, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_CX8 }, /* cmpxchg8b */
+    { .nops = 1, .ops = {INSN_OP_M128, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC7, .role = 0, .ext = 0x01, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_CX16 }, /* cmpxchg16b */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xF3, 0x90, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* pause */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0xAE, 0xE8, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* lfence */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0xAE, 0xF0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* mfence */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0xAE, 0xF8, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE2 }, /* sfence */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xC8, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* monitor */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xC9, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* mwait */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xF9, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_RDTSCP }, /* rdtscp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xD0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_XSAVE }, /* xgetbv */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xD1, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_XSAVE }, /* xsetbv */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xEE, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_PKU }, /* rdpkru */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xEF, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_PKU }, /* wrpkru */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* f2xm1 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xE1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fabs */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xE0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fchs */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xFF, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcos */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF6, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdecstp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF7, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fincstp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xE8, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fld1 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xEA, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldl2e */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xE9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldl2t */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xEC, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldlg2 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xED, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldln2 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xEB, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldpi */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xEE, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldz */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xD0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fnop */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF3, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fpatan */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF8, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fprem */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF5, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fprem1 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xFC, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* frndint */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xFD, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fscale */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xFE, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsin */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xFB, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsincos */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xFA, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsqrt */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fyl2x */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xF9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fyl2xp1 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xD9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcompp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDA, 0xE9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucompp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDB, 0xE3, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fninit */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDB, 0xE2, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fnclex */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x9B, 0xDB, 0xE3, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* finit */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x9B, 0xDB, 0xE2, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fclex */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0x9B, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fwait */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fld */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fld */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fld */
+    { .nops = 1, .ops = {INSN_OP_M80_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fld */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xD0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fst */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fst */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fst */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xD8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstp */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstp */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstp */
+    { .nops = 1, .ops = {INSN_OP_M80_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstp */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fild */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fild */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fild */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fist */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fist */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fistp */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fistp */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fistp */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* fisttp */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* fisttp */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = CPU_FEAT_SSE3 }, /* fisttp */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fadd */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fadd */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fadd */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fadd */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fadd */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xC8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmul */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmul */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmul */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmul */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmul */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsub */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsub */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsub */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x04, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsub */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x04, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsub */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubr */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubr */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubr */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubr */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubr */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdiv */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdiv */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdiv */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x06, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdiv */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x06, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdiv */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xF8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivr */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivr */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivr */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivr */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivr */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xC1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* faddp */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* faddp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* faddp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xC9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmulp */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmulp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fmulp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xE9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubp */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xE1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubrp */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubrp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fsubrp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xF9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivp */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDE, 0xF1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivrp */
+    { .nops = 2, .ops = {INSN_OP_ST, INSN_OP_ST0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivrp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fdivrp */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fiadd */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDA, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fiadd */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fimul */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDA, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fimul */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x04, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fisub */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x04, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDA, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fisub */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fisubr */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDA, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fisubr */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x06, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fidiv */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x06, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDA, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fidiv */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDE, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fidivr */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDA, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fidivr */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD8, 0xD1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcom */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xD0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcom */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcom */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcom */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD8, 0xD9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xD8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomp */
+    { .nops = 1, .ops = {INSN_OP_M32_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD8, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomp */
+    { .nops = 1, .ops = {INSN_OP_M64_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDC, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomp */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDD, 0xE1, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucom */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucom */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDD, 0xE9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucomp */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucomp */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomi */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomi */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomip */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fcomip */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucomi */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDB, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucomi */
+    { .nops = 2, .ops = {INSN_OP_ST0, INSN_OP_ST, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucomip */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDF, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fucomip */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xD9, 0xC9, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fxch */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fxch */
+    { .nops = 1, .ops = {INSN_OP_ST, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 1, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ffree */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDF, 0xE0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fnstsw */
+    { .nops = 1, .ops = {INSN_OP_AX, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0xDF, 0xE0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fnstsw */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fnstsw */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x9B, 0xDF, 0xE0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstsw */
+    { .nops = 1, .ops = {INSN_OP_AX, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x9B, 0xDF, 0xE0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstsw */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xDD, .x87mode = 0, .wait = 1, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fstsw */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x07, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fnstcw */
+    { .nops = 1, .ops = {INSN_OP_M16_REQ, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x05, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 3, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0xD9, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* fldcw */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x88, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x89, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x8A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x8B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xB0, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPR16, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xB8, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 4, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPR32, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xB8, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 5, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC7, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC6, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC7, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mov */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xB8, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 8, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movabs */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_MEMG, 0, 0}, .pp = 0, .map = 0, .opc = 0x8D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* lea */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x86, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xchg */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x87, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xchg */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x86, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xchg */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x87, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xchg */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 1, .opc = 0xC0, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xadd */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 1, .opc = 0xC1, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xadd */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 1, .opc = 0xB0, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmpxchg */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 1, .opc = 0xB1, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmpxchg */
+    { .nops = 1, .ops = {INSN_OP_GPR32, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC8, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bswap */
+    { .nops = 1, .ops = {INSN_OP_GPR64, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0xC8, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bswap */
+    { .nops = 2, .ops = {INSN_OP_GPR16, INSN_OP_RM8, 0, 0}, .pp = 0, .map = 1, .opc = 0xBE, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movsx */
+    { .nops = 2, .ops = {INSN_OP_GPR32, INSN_OP_RM8, 0, 0}, .pp = 0, .map = 1, .opc = 0xBE, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movsx */
+    { .nops = 2, .ops = {INSN_OP_GPR32, INSN_OP_RM16, 0, 0}, .pp = 0, .map = 1, .opc = 0xBF, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movsx */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_RM8, 0, 0}, .pp = 0, .map = 1, .opc = 0xBE, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movsx */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_RM16, 0, 0}, .pp = 0, .map = 1, .opc = 0xBF, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movsx */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_RM32, 0, 0}, .pp = 0, .map = 0, .opc = 0x63, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movsx */
+    { .nops = 2, .ops = {INSN_OP_GPR16, INSN_OP_RM8, 0, 0}, .pp = 0, .map = 1, .opc = 0xB6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movzx */
+    { .nops = 2, .ops = {INSN_OP_GPR32, INSN_OP_RM8, 0, 0}, .pp = 0, .map = 1, .opc = 0xB6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movzx */
+    { .nops = 2, .ops = {INSN_OP_GPR32, INSN_OP_RM16, 0, 0}, .pp = 0, .map = 1, .opc = 0xB7, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movzx */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_RM8, 0, 0}, .pp = 0, .map = 1, .opc = 0xB6, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movzx */
+    { .nops = 2, .ops = {INSN_OP_GPR64, INSN_OP_RM16, 0, 0}, .pp = 0, .map = 1, .opc = 0xB7, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* movzx */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x01, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x02, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x03, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* add */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x08, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x09, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x0A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x0B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* or */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x10, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x11, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x12, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x13, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* adc */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x18, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x19, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x1A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x1B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x03, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x03, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x03, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sbb */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x20, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x21, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x22, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x23, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* and */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x28, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x29, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x2B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sub */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x30, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x31, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x32, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x33, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* xor */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x38, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x39, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPR8, INSN_OP_GPRM8, 0, 0}, .pp = 0, .map = 0, .opc = 0x3A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 0, .opc = 0x3B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x80, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x83, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x81, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmp */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_GPR8, 0, 0}, .pp = 0, .map = 0, .opc = 0x84, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* test */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 0, .opc = 0x85, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* test */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* test */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* test */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFE, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* inc */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFF, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* inc */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFE, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* dec */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFF, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* dec */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x03, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* neg */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x03, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* neg */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* not */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* not */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* imul */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* imul */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0xAF, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* imul */
+    { .nops = 3, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, INSN_OP_IMM, 0}, .pp = 0, .map = 0, .opc = 0x6B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* imul */
+    { .nops = 3, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, INSN_OP_IMM, 0}, .pp = 0, .map = 0, .opc = 0x69, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* imul */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0x69, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 7, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* imul */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mul */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* mul */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* div */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* div */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF6, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* idiv */
+    { .nops = 1, .ops = {INSN_OP_GPRMW, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xF7, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* idiv */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD2, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shl */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD3, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shl */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shl */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC1, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shl */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD2, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shr */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD3, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shr */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shr */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC1, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* shr */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD2, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sar */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD3, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sar */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sar */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC1, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sar */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD2, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rol */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD3, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rol */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rol */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC1, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rol */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD2, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ror */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_CL, 0, 0}, .pp = 0, .map = 0, .opc = 0xD3, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ror */
+    { .nops = 2, .ops = {INSN_OP_GPRM8, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC0, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ror */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 0, .opc = 0xC1, .role = 0, .ext = 0x01, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 2, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ror */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 1, .opc = 0xA3, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bt */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 1, .opc = 0xBA, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bt */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 1, .opc = 0xAB, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bts */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 1, .opc = 0xBA, .role = 0, .ext = 0x05, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bts */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 1, .opc = 0xB3, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* btr */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 1, .opc = 0xBA, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* btr */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_GPRW, 0, 0}, .pp = 0, .map = 1, .opc = 0xBB, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 3, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* btc */
+    { .nops = 2, .ops = {INSN_OP_GPRMW, INSN_OP_IMM, 0, 0}, .pp = 0, .map = 1, .opc = 0xBA, .role = 0, .ext = 0x07, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* btc */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0xBC, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bsf */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0xBD, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* bsr */
+    { .nops = 1, .ops = {INSN_OP_GPR16, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x50, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* push */
+    { .nops = 1, .ops = {INSN_OP_GPR64, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x50, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 1, .no66 = 0, .imm = 0, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* push */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x6A, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 3, .modrm = 0, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* push */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x68, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 6, .modrm = 0, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* push */
+    { .nops = 1, .ops = {INSN_OP_M64, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFF, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 1, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* push */
+    { .nops = 1, .ops = {INSN_OP_M16, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFF, .role = 0, .ext = 0x06, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* push */
+    { .nops = 1, .ops = {INSN_OP_GPR16, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x58, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* pop */
+    { .nops = 1, .ops = {INSN_OP_GPR64, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x58, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 1, .no66 = 0, .imm = 0, .modrm = 4, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* pop */
+    { .nops = 1, .ops = {INSN_OP_M64, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x8F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 1, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* pop */
+    { .nops = 1, .ops = {INSN_OP_M16, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x8F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* pop */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xC3, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ret */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xC2, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 4, .modrm = 0, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ret */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xCD, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 1, .modrm = 0, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* int */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0x90, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* nop */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x05, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* syscall */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xC9, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* leave */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xCC, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* int3 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xF4, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* hlt */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x0B, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* ud2 */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xF8, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* clc */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xF9, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* stc */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xF5, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmc */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xFC, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cld */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xFD, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* std */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0x9F, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* lahf */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0x9E, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sahf */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x66, 0x98, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cbw */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0x98, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cwde */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x48, 0x98, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cdqe */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x66, 0x99, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cwd */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0x99, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cdq */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x48, 0x99, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cqo */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0xA2, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cpuid */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x31, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rdtsc */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x33, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rdpmc */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x32, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* rdmsr */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x30, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* wrmsr */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x34, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sysenter */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x35, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sysexit */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 3, .fix = {0x0F, 0x01, 0xF8, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* swapgs */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x08, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* invd */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x09, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* wbinvd */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 2, .fix = {0x0F, 0x06, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* clts */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xFA, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cli */
+    { .nops = 0, .ops = {0, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0x00, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 2, .nfix = 1, .fix = {0xFB, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sti */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE9, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 1, .opc2 = 0xEB, .tuple = 0, .feat = 0 }, /* jmp */
+    { .nops = 1, .ops = {INSN_OP_RM64, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFF, .role = 0, .ext = 0x04, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 1, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* jmp */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xE8, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 3, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* call */
+    { .nops = 1, .ops = {INSN_OP_RM64, 0, 0, 0}, .pp = 0, .map = 0, .opc = 0xFF, .role = 0, .ext = 0x02, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 1, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* call */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x80, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x70, .tuple = 0, .feat = 0 }, /* jo */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x81, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x71, .tuple = 0, .feat = 0 }, /* jno */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x82, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x72, .tuple = 0, .feat = 0 }, /* jb */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x82, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x72, .tuple = 0, .feat = 0 }, /* jc */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x82, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x72, .tuple = 0, .feat = 0 }, /* jnae */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x83, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x73, .tuple = 0, .feat = 0 }, /* jae */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x83, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x73, .tuple = 0, .feat = 0 }, /* jnb */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x83, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x73, .tuple = 0, .feat = 0 }, /* jnc */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x84, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x74, .tuple = 0, .feat = 0 }, /* je */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x84, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x74, .tuple = 0, .feat = 0 }, /* jz */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x85, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x75, .tuple = 0, .feat = 0 }, /* jne */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x85, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x75, .tuple = 0, .feat = 0 }, /* jnz */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x86, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x76, .tuple = 0, .feat = 0 }, /* jbe */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x86, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x76, .tuple = 0, .feat = 0 }, /* jna */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x87, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x77, .tuple = 0, .feat = 0 }, /* ja */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x87, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x77, .tuple = 0, .feat = 0 }, /* jnbe */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x88, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x78, .tuple = 0, .feat = 0 }, /* js */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x89, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x79, .tuple = 0, .feat = 0 }, /* jns */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7A, .tuple = 0, .feat = 0 }, /* jp */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7A, .tuple = 0, .feat = 0 }, /* jpe */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7B, .tuple = 0, .feat = 0 }, /* jnp */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7B, .tuple = 0, .feat = 0 }, /* jpo */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7C, .tuple = 0, .feat = 0 }, /* jl */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7C, .tuple = 0, .feat = 0 }, /* jnge */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7D, .tuple = 0, .feat = 0 }, /* jge */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7D, .tuple = 0, .feat = 0 }, /* jnl */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7E, .tuple = 0, .feat = 0 }, /* jle */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7E, .tuple = 0, .feat = 0 }, /* jng */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7F, .tuple = 0, .feat = 0 }, /* jg */
+    { .nops = 1, .ops = {INSN_OP_IMM, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x8F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 5, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 2, .opc2 = 0x7F, .tuple = 0, .feat = 0 }, /* jnle */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x40, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovo */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x41, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovno */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x42, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovb */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x42, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovc */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x42, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnae */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x43, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovae */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x43, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnb */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x43, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnc */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x44, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmove */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x44, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovz */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x45, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovne */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x45, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnz */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x46, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovbe */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x46, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovna */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x47, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmova */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x47, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnbe */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x48, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovs */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x49, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovns */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovp */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovpe */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnp */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4B, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovpo */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovl */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4C, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnge */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovge */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnl */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovle */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4E, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovng */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovg */
+    { .nops = 2, .ops = {INSN_OP_GPRW, INSN_OP_GPRMW, 0, 0}, .pp = 0, .map = 1, .opc = 0x4F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* cmovnle */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x90, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* seto */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x91, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setno */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x92, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setb */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x92, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setc */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x92, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnae */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x93, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setae */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x93, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnb */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x93, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnc */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x94, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sete */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x94, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setz */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x95, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setne */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x95, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnz */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x96, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setbe */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x96, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setna */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x97, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* seta */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x97, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnbe */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x98, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* sets */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x99, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setns */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9A, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setp */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9A, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setpe */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9B, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnp */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9B, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setpo */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9C, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setl */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9C, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnge */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9D, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setge */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9D, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnl */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9E, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setle */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9E, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setng */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setg */
+    { .nops = 1, .ops = {INSN_OP_GPRM8, 0, 0, 0}, .pp = 0, .map = 1, .opc = 0x9F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 4, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 2, .br = 0, .opc2 = 0x00, .tuple = 0, .feat = 0 }, /* setnle */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xDB, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpandd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M32_BCST, 0}, .pp = 1, .map = 1, .opc = 0xDB, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 4, .feat = CPU_FEAT_AVX512F }, /* vpandd */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEB, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpord */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 1, .opc = 0xEF, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpxord */
+    { .nops = 2, .ops = {INSN_OP_VZX, INSN_OP_MEM_VZX, 0, 0}, .pp = 2, .map = 1, .opc = 0x6F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vmovdqu32 */
+    { .nops = 2, .ops = {INSN_OP_MEM_VZX, INSN_OP_VZX, 0, 0}, .pp = 2, .map = 1, .opc = 0x7F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vmovdqu32 */
+    { .nops = 2, .ops = {INSN_OP_VZX, INSN_OP_MEM_VZX, 0, 0}, .pp = 3, .map = 1, .opc = 0x6F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512BW }, /* vmovdqu8 */
+    { .nops = 2, .ops = {INSN_OP_MEM_VZX, INSN_OP_VZX, 0, 0}, .pp = 3, .map = 1, .opc = 0x7F, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512BW }, /* vmovdqu8 */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x37, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vpcmpgtq */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x27, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vptestmd */
+    { .nops = 3, .ops = {INSN_OP_K, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 1, .map = 2, .opc = 0x27, .role = 1, .ext = 0xFF, .ib = 0, .w = 1, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 255, .feat = CPU_FEAT_AVX512F }, /* vptestmq */
 };
 
 static const InsnDef INSN_DEFS[] = {
-    {"vpaddb", CPU_FEAT_AVX2, 0, 1},
-    {"vpaddw", CPU_FEAT_AVX2, 1, 1},
-    {"vpaddd", CPU_FEAT_AVX2, 2, 1},
-    {"vpaddq", CPU_FEAT_AVX2, 3, 1},
-    {"vpsubb", CPU_FEAT_AVX2, 4, 1},
-    {"vpsubw", CPU_FEAT_AVX2, 5, 1},
-    {"vpsubd", CPU_FEAT_AVX2, 6, 1},
-    {"vpsubq", CPU_FEAT_AVX2, 7, 1},
-    {"vpaddsb", CPU_FEAT_AVX2, 8, 1},
-    {"vpaddsw", CPU_FEAT_AVX2, 9, 1},
-    {"vpaddusb", CPU_FEAT_AVX2, 10, 1},
-    {"vpaddusw", CPU_FEAT_AVX2, 11, 1},
-    {"vpsubsb", CPU_FEAT_AVX2, 12, 1},
-    {"vpsubsw", CPU_FEAT_AVX2, 13, 1},
-    {"vpsubusb", CPU_FEAT_AVX2, 14, 1},
-    {"vpsubusw", CPU_FEAT_AVX2, 15, 1},
-    {"vpand", CPU_FEAT_AVX2, 16, 1},
-    {"vpandn", CPU_FEAT_AVX2, 17, 1},
-    {"vpor", CPU_FEAT_AVX2, 18, 1},
-    {"vpxor", CPU_FEAT_AVX2, 19, 1},
-    {"vpcmpeqb", CPU_FEAT_AVX2, 20, 1},
-    {"vpcmpeqw", CPU_FEAT_AVX2, 21, 1},
-    {"vpcmpeqd", CPU_FEAT_AVX2, 22, 1},
-    {"vpcmpgtb", CPU_FEAT_AVX2, 23, 1},
-    {"vpcmpgtw", CPU_FEAT_AVX2, 24, 1},
-    {"vpcmpgtd", CPU_FEAT_AVX2, 25, 1},
-    {"vpminub", CPU_FEAT_AVX2, 26, 1},
-    {"vpmaxub", CPU_FEAT_AVX2, 27, 1},
-    {"vpminsw", CPU_FEAT_AVX2, 28, 1},
-    {"vpmaxsw", CPU_FEAT_AVX2, 29, 1},
-    {"vpavgb", CPU_FEAT_AVX2, 30, 1},
-    {"vpavgw", CPU_FEAT_AVX2, 31, 1},
-    {"vpmullw", CPU_FEAT_AVX2, 32, 1},
-    {"vpmulhw", CPU_FEAT_AVX2, 33, 1},
-    {"vpmulhuw", CPU_FEAT_AVX2, 34, 1},
-    {"vpmuludq", CPU_FEAT_AVX2, 35, 1},
-    {"vpmaddwd", CPU_FEAT_AVX2, 36, 1},
-    {"vpsadbw", CPU_FEAT_AVX2, 37, 1},
-    {"vpunpcklbw", CPU_FEAT_AVX2, 38, 1},
-    {"vpunpcklwd", CPU_FEAT_AVX2, 39, 1},
-    {"vpunpckldq", CPU_FEAT_AVX2, 40, 1},
-    {"vpunpcklqdq", CPU_FEAT_AVX2, 41, 1},
-    {"vpunpckhbw", CPU_FEAT_AVX2, 42, 1},
-    {"vpunpckhwd", CPU_FEAT_AVX2, 43, 1},
-    {"vpunpckhdq", CPU_FEAT_AVX2, 44, 1},
-    {"vpunpckhqdq", CPU_FEAT_AVX2, 45, 1},
-    {"vpacksswb", CPU_FEAT_AVX2, 46, 1},
-    {"vpackssdw", CPU_FEAT_AVX2, 47, 1},
-    {"vpackuswb", CPU_FEAT_AVX2, 48, 1},
-    {"vphaddw", CPU_FEAT_AVX2, 49, 1},
-    {"vphaddd", CPU_FEAT_AVX2, 50, 1},
-    {"vphaddsw", CPU_FEAT_AVX2, 51, 1},
-    {"vphsubw", CPU_FEAT_AVX2, 52, 1},
-    {"vphsubd", CPU_FEAT_AVX2, 53, 1},
-    {"vphsubsw", CPU_FEAT_AVX2, 54, 1},
-    {"vpmaddubsw", CPU_FEAT_AVX2, 55, 1},
-    {"vpsignb", CPU_FEAT_AVX2, 56, 1},
-    {"vpsignw", CPU_FEAT_AVX2, 57, 1},
-    {"vpsignd", CPU_FEAT_AVX2, 58, 1},
-    {"vpmulhrsw", CPU_FEAT_AVX2, 59, 1},
-    {"vpshufb", CPU_FEAT_AVX2, 60, 1},
-    {"vpmuldq", CPU_FEAT_AVX2, 61, 1},
-    {"vpcmpeqq", CPU_FEAT_AVX2, 62, 1},
-    {"vpackusdw", CPU_FEAT_AVX2, 63, 1},
-    {"vpminsb", CPU_FEAT_AVX2, 64, 1},
-    {"vpminsd", CPU_FEAT_AVX2, 65, 1},
-    {"vpminuw", CPU_FEAT_AVX2, 66, 1},
-    {"vpminud", CPU_FEAT_AVX2, 67, 1},
-    {"vpmaxsb", CPU_FEAT_AVX2, 68, 1},
-    {"vpmaxsd", CPU_FEAT_AVX2, 69, 1},
-    {"vpmaxuw", CPU_FEAT_AVX2, 70, 1},
-    {"vpmaxud", CPU_FEAT_AVX2, 71, 1},
-    {"vpmulld", CPU_FEAT_AVX2, 72, 1},
-    {"vpabsb", CPU_FEAT_AVX2, 73, 1},
-    {"vpabsw", CPU_FEAT_AVX2, 74, 1},
-    {"vpabsd", CPU_FEAT_AVX2, 75, 1},
-    {"vptest", CPU_FEAT_AVX, 76, 1},
-    {"vtestps", CPU_FEAT_AVX, 77, 1},
-    {"vtestpd", CPU_FEAT_AVX, 78, 1},
-    {"vpmovsxbw", CPU_FEAT_AVX2, 79, 2},
-    {"vpmovsxbd", CPU_FEAT_AVX2, 81, 2},
-    {"vpmovsxbq", CPU_FEAT_AVX2, 83, 2},
-    {"vpmovsxwd", CPU_FEAT_AVX2, 85, 2},
-    {"vpmovsxwq", CPU_FEAT_AVX2, 87, 2},
-    {"vpmovsxdq", CPU_FEAT_AVX2, 89, 2},
-    {"vpmovzxbw", CPU_FEAT_AVX2, 91, 2},
-    {"vpmovzxbd", CPU_FEAT_AVX2, 93, 2},
-    {"vpmovzxbq", CPU_FEAT_AVX2, 95, 2},
-    {"vpmovzxwd", CPU_FEAT_AVX2, 97, 2},
-    {"vpmovzxwq", CPU_FEAT_AVX2, 99, 2},
-    {"vpmovzxdq", CPU_FEAT_AVX2, 101, 2},
-    {"vpshufd", CPU_FEAT_AVX2, 103, 1},
-    {"vpshuflw", CPU_FEAT_AVX2, 104, 1},
-    {"vpshufhw", CPU_FEAT_AVX2, 105, 1},
-    {"vpsllw", CPU_FEAT_AVX2, 106, 2},
-    {"vpslld", CPU_FEAT_AVX2, 108, 2},
-    {"vpsllq", CPU_FEAT_AVX2, 110, 2},
-    {"vpsrlw", CPU_FEAT_AVX2, 112, 2},
-    {"vpsrld", CPU_FEAT_AVX2, 114, 2},
-    {"vpsrlq", CPU_FEAT_AVX2, 116, 2},
-    {"vpsraw", CPU_FEAT_AVX2, 118, 2},
-    {"vpsrad", CPU_FEAT_AVX2, 120, 2},
-    {"vpslldq", CPU_FEAT_AVX2, 122, 1},
-    {"vpsrldq", CPU_FEAT_AVX2, 123, 1},
-    {"vaddps", CPU_FEAT_AVX, 124, 1},
-    {"vaddpd", CPU_FEAT_AVX, 125, 1},
-    {"vaddss", CPU_FEAT_AVX, 126, 1},
-    {"vaddsd", CPU_FEAT_AVX, 127, 1},
-    {"vsubps", CPU_FEAT_AVX, 128, 1},
-    {"vsubpd", CPU_FEAT_AVX, 129, 1},
-    {"vsubss", CPU_FEAT_AVX, 130, 1},
-    {"vsubsd", CPU_FEAT_AVX, 131, 1},
-    {"vmulps", CPU_FEAT_AVX, 132, 1},
-    {"vmulpd", CPU_FEAT_AVX, 133, 1},
-    {"vmulss", CPU_FEAT_AVX, 134, 1},
-    {"vmulsd", CPU_FEAT_AVX, 135, 1},
-    {"vdivps", CPU_FEAT_AVX, 136, 1},
-    {"vdivpd", CPU_FEAT_AVX, 137, 1},
-    {"vdivss", CPU_FEAT_AVX, 138, 1},
-    {"vdivsd", CPU_FEAT_AVX, 139, 1},
-    {"vminps", CPU_FEAT_AVX, 140, 1},
-    {"vminpd", CPU_FEAT_AVX, 141, 1},
-    {"vminss", CPU_FEAT_AVX, 142, 1},
-    {"vminsd", CPU_FEAT_AVX, 143, 1},
-    {"vmaxps", CPU_FEAT_AVX, 144, 1},
-    {"vmaxpd", CPU_FEAT_AVX, 145, 1},
-    {"vmaxss", CPU_FEAT_AVX, 146, 1},
-    {"vmaxsd", CPU_FEAT_AVX, 147, 1},
-    {"vsqrtps", CPU_FEAT_AVX, 148, 1},
-    {"vsqrtpd", CPU_FEAT_AVX, 149, 1},
-    {"vsqrtss", CPU_FEAT_AVX, 150, 1},
-    {"vsqrtsd", CPU_FEAT_AVX, 151, 1},
-    {"vandps", CPU_FEAT_AVX, 152, 1},
-    {"vandpd", CPU_FEAT_AVX, 153, 1},
-    {"vandnps", CPU_FEAT_AVX, 154, 1},
-    {"vandnpd", CPU_FEAT_AVX, 155, 1},
-    {"vorps", CPU_FEAT_AVX, 156, 1},
-    {"vorpd", CPU_FEAT_AVX, 157, 1},
-    {"vxorps", CPU_FEAT_AVX, 158, 1},
-    {"vxorpd", CPU_FEAT_AVX, 159, 1},
-    {"vaddsubps", CPU_FEAT_AVX, 160, 1},
-    {"vaddsubpd", CPU_FEAT_AVX, 161, 1},
-    {"vhaddps", CPU_FEAT_AVX, 162, 1},
-    {"vhaddpd", CPU_FEAT_AVX, 163, 1},
-    {"vhsubps", CPU_FEAT_AVX, 164, 1},
-    {"vhsubpd", CPU_FEAT_AVX, 165, 1},
-    {"vcvtss2sd", CPU_FEAT_AVX, 166, 1},
-    {"vcvtsd2ss", CPU_FEAT_AVX, 167, 1},
-    {"vunpcklps", CPU_FEAT_AVX, 168, 1},
-    {"vunpckhps", CPU_FEAT_AVX, 169, 1},
-    {"vunpcklpd", CPU_FEAT_AVX, 170, 1},
-    {"vunpckhpd", CPU_FEAT_AVX, 171, 1},
-    {"vmovaps", CPU_FEAT_AVX, 172, 2},
-    {"vmovapd", CPU_FEAT_AVX, 174, 2},
-    {"vmovups", CPU_FEAT_AVX, 176, 2},
-    {"vmovupd", CPU_FEAT_AVX, 178, 2},
-    {"vmovdqa", CPU_FEAT_AVX, 180, 2},
-    {"vmovdqu", CPU_FEAT_AVX, 182, 2},
-    {"vmovddup", CPU_FEAT_AVX, 184, 1},
-    {"vmovsldup", CPU_FEAT_AVX, 185, 1},
-    {"vmovshdup", CPU_FEAT_AVX, 186, 1},
-    {"vmovss", CPU_FEAT_AVX, 187, 3},
-    {"vmovsd", CPU_FEAT_AVX, 190, 3},
-    {"vmovd", CPU_FEAT_AVX, 193, 2},
-    {"vmovq", CPU_FEAT_AVX, 195, 3},
-    {"vmovntps", CPU_FEAT_AVX, 198, 1},
-    {"vmovntpd", CPU_FEAT_AVX, 199, 1},
-    {"vmovntdq", CPU_FEAT_AVX, 200, 1},
-    {"vcvtps2pd", CPU_FEAT_AVX, 201, 2},
-    {"vcvtdq2pd", CPU_FEAT_AVX, 203, 2},
-    {"vcvtpd2ps", CPU_FEAT_AVX, 205, 3},
-    {"vcvtpd2dq", CPU_FEAT_AVX, 208, 3},
-    {"vcvttpd2dq", CPU_FEAT_AVX, 211, 3},
-    {"vcvtdq2ps", CPU_FEAT_AVX, 214, 1},
-    {"vcvtps2dq", CPU_FEAT_AVX, 215, 1},
-    {"vcvttps2dq", CPU_FEAT_AVX, 216, 1},
-    {"vcvtss2si", CPU_FEAT_AVX, 217, 2},
-    {"vcvttss2si", CPU_FEAT_AVX, 219, 2},
-    {"vcvtsd2si", CPU_FEAT_AVX, 221, 2},
-    {"vcvttsd2si", CPU_FEAT_AVX, 223, 2},
-    {"vcvtsi2ss", CPU_FEAT_AVX, 225, 4},
-    {"vcvtsi2sd", CPU_FEAT_AVX, 229, 4},
-    {"vcomiss", CPU_FEAT_AVX, 233, 1},
-    {"vucomiss", CPU_FEAT_AVX, 234, 1},
-    {"vcomisd", CPU_FEAT_AVX, 235, 1},
-    {"vucomisd", CPU_FEAT_AVX, 236, 1},
-    {"vcmpps", CPU_FEAT_AVX, 237, 1},
-    {"vcmppd", CPU_FEAT_AVX, 238, 1},
-    {"vcmpss", CPU_FEAT_AVX, 239, 1},
-    {"vcmpsd", CPU_FEAT_AVX, 240, 1},
-    {"vshufps", CPU_FEAT_AVX, 241, 1},
-    {"vshufpd", CPU_FEAT_AVX, 242, 1},
-    {"vmaskmovps", CPU_FEAT_AVX, 243, 2},
-    {"vmaskmovpd", CPU_FEAT_AVX, 245, 2},
-    {"vpmaskmovd", CPU_FEAT_AVX2, 247, 2},
-    {"vpmaskmovq", CPU_FEAT_AVX2, 249, 2},
-    {"vlddqu", CPU_FEAT_AVX, 251, 1},
-    {"vzeroupper", CPU_FEAT_AVX, 252, 1},
-    {"vzeroall", CPU_FEAT_AVX, 253, 1},
-    {"vmovmskps", CPU_FEAT_AVX, 254, 1},
-    {"vmovmskpd", CPU_FEAT_AVX, 255, 1},
-    {"vbroadcastss", CPU_FEAT_AVX, 256, 1},
-    {"vbroadcastsd", CPU_FEAT_AVX, 257, 1},
-    {"vinsertf128", CPU_FEAT_AVX, 258, 1},
-    {"vinserti128", CPU_FEAT_AVX2, 259, 1},
-    {"vextractf128", CPU_FEAT_AVX, 260, 1},
-    {"vextracti128", CPU_FEAT_AVX2, 261, 1},
-    {"vperm2f128", CPU_FEAT_AVX, 262, 1},
-    {"vperm2i128", CPU_FEAT_AVX2, 263, 1},
-    {"vpermilps", CPU_FEAT_AVX, 264, 2},
-    {"vpermilpd", CPU_FEAT_AVX, 266, 2},
-    {"vpermps", CPU_FEAT_AVX2, 268, 1},
-    {"vpermd", CPU_FEAT_AVX2, 269, 1},
-    {"vpermq", CPU_FEAT_AVX2, 270, 1},
-    {"vpermpd", CPU_FEAT_AVX2, 271, 1},
+    { .mn = "adc", .feat = 0, .first_form = 816, .n_forms = 7 },
+    { .mn = "add", .feat = 0, .first_form = 802, .n_forms = 7 },
+    { .mn = "addpd", .feat = CPU_FEAT_SSE2, .first_form = 345, .n_forms = 1 },
+    { .mn = "addps", .feat = CPU_FEAT_SSE, .first_form = 336, .n_forms = 1 },
+    { .mn = "addsd", .feat = CPU_FEAT_SSE2, .first_form = 309, .n_forms = 1 },
+    { .mn = "addss", .feat = CPU_FEAT_SSE, .first_form = 308, .n_forms = 1 },
+    { .mn = "addsubpd", .feat = CPU_FEAT_SSE3, .first_form = 412, .n_forms = 1 },
+    { .mn = "addsubps", .feat = CPU_FEAT_SSE3, .first_form = 411, .n_forms = 1 },
+    { .mn = "and", .feat = 0, .first_form = 830, .n_forms = 7 },
+    { .mn = "andnpd", .feat = CPU_FEAT_SSE2, .first_form = 331, .n_forms = 1 },
+    { .mn = "andnps", .feat = CPU_FEAT_SSE, .first_form = 327, .n_forms = 1 },
+    { .mn = "andpd", .feat = CPU_FEAT_SSE2, .first_form = 330, .n_forms = 1 },
+    { .mn = "andps", .feat = CPU_FEAT_SSE, .first_form = 326, .n_forms = 1 },
+    { .mn = "blendpd", .feat = CPU_FEAT_SSE41, .first_form = 493, .n_forms = 1 },
+    { .mn = "blendps", .feat = CPU_FEAT_SSE41, .first_form = 492, .n_forms = 1 },
+    { .mn = "blendvpd", .feat = CPU_FEAT_SSE41, .first_form = 437, .n_forms = 1 },
+    { .mn = "blendvps", .feat = CPU_FEAT_SSE41, .first_form = 436, .n_forms = 1 },
+    { .mn = "bsf", .feat = 0, .first_form = 910, .n_forms = 1 },
+    { .mn = "bsr", .feat = 0, .first_form = 911, .n_forms = 1 },
+    { .mn = "bswap", .feat = 0, .first_form = 789, .n_forms = 2 },
+    { .mn = "bt", .feat = 0, .first_form = 902, .n_forms = 2 },
+    { .mn = "btc", .feat = 0, .first_form = 908, .n_forms = 2 },
+    { .mn = "btr", .feat = 0, .first_form = 906, .n_forms = 2 },
+    { .mn = "bts", .feat = 0, .first_form = 904, .n_forms = 2 },
+    { .mn = "call", .feat = 0, .first_form = 959, .n_forms = 2 },
+    { .mn = "cbw", .feat = 0, .first_form = 938, .n_forms = 1 },
+    { .mn = "cdq", .feat = 0, .first_form = 942, .n_forms = 1 },
+    { .mn = "cdqe", .feat = 0, .first_form = 940, .n_forms = 1 },
+    { .mn = "clc", .feat = 0, .first_form = 931, .n_forms = 1 },
+    { .mn = "cld", .feat = 0, .first_form = 934, .n_forms = 1 },
+    { .mn = "clflush", .feat = CPU_FEAT_SSE2, .first_form = 578, .n_forms = 1 },
+    { .mn = "cli", .feat = 0, .first_form = 955, .n_forms = 1 },
+    { .mn = "clts", .feat = 0, .first_form = 954, .n_forms = 1 },
+    { .mn = "cmc", .feat = 0, .first_form = 933, .n_forms = 1 },
+    { .mn = "cmova", .feat = 0, .first_form = 1005, .n_forms = 1 },
+    { .mn = "cmovae", .feat = 0, .first_form = 996, .n_forms = 1 },
+    { .mn = "cmovb", .feat = 0, .first_form = 993, .n_forms = 1 },
+    { .mn = "cmovbe", .feat = 0, .first_form = 1003, .n_forms = 1 },
+    { .mn = "cmovc", .feat = 0, .first_form = 994, .n_forms = 1 },
+    { .mn = "cmove", .feat = 0, .first_form = 999, .n_forms = 1 },
+    { .mn = "cmovg", .feat = 0, .first_form = 1019, .n_forms = 1 },
+    { .mn = "cmovge", .feat = 0, .first_form = 1015, .n_forms = 1 },
+    { .mn = "cmovl", .feat = 0, .first_form = 1013, .n_forms = 1 },
+    { .mn = "cmovle", .feat = 0, .first_form = 1017, .n_forms = 1 },
+    { .mn = "cmovna", .feat = 0, .first_form = 1004, .n_forms = 1 },
+    { .mn = "cmovnae", .feat = 0, .first_form = 995, .n_forms = 1 },
+    { .mn = "cmovnb", .feat = 0, .first_form = 997, .n_forms = 1 },
+    { .mn = "cmovnbe", .feat = 0, .first_form = 1006, .n_forms = 1 },
+    { .mn = "cmovnc", .feat = 0, .first_form = 998, .n_forms = 1 },
+    { .mn = "cmovne", .feat = 0, .first_form = 1001, .n_forms = 1 },
+    { .mn = "cmovng", .feat = 0, .first_form = 1018, .n_forms = 1 },
+    { .mn = "cmovnge", .feat = 0, .first_form = 1014, .n_forms = 1 },
+    { .mn = "cmovnl", .feat = 0, .first_form = 1016, .n_forms = 1 },
+    { .mn = "cmovnle", .feat = 0, .first_form = 1020, .n_forms = 1 },
+    { .mn = "cmovno", .feat = 0, .first_form = 992, .n_forms = 1 },
+    { .mn = "cmovnp", .feat = 0, .first_form = 1011, .n_forms = 1 },
+    { .mn = "cmovns", .feat = 0, .first_form = 1008, .n_forms = 1 },
+    { .mn = "cmovnz", .feat = 0, .first_form = 1002, .n_forms = 1 },
+    { .mn = "cmovo", .feat = 0, .first_form = 991, .n_forms = 1 },
+    { .mn = "cmovp", .feat = 0, .first_form = 1009, .n_forms = 1 },
+    { .mn = "cmovpe", .feat = 0, .first_form = 1010, .n_forms = 1 },
+    { .mn = "cmovpo", .feat = 0, .first_form = 1012, .n_forms = 1 },
+    { .mn = "cmovs", .feat = 0, .first_form = 1007, .n_forms = 1 },
+    { .mn = "cmovz", .feat = 0, .first_form = 1000, .n_forms = 1 },
+    { .mn = "cmp", .feat = 0, .first_form = 851, .n_forms = 7 },
+    { .mn = "cmppd", .feat = CPU_FEAT_SSE2, .first_form = 481, .n_forms = 1 },
+    { .mn = "cmpps", .feat = CPU_FEAT_SSE, .first_form = 480, .n_forms = 1 },
+    { .mn = "cmpsd", .feat = CPU_FEAT_SSE2, .first_form = 483, .n_forms = 1 },
+    { .mn = "cmpss", .feat = CPU_FEAT_SSE, .first_form = 482, .n_forms = 1 },
+    { .mn = "cmpxchg", .feat = 0, .first_form = 787, .n_forms = 2 },
+    { .mn = "cmpxchg16b", .feat = CPU_FEAT_CX16, .first_form = 613, .n_forms = 1 },
+    { .mn = "cmpxchg8b", .feat = CPU_FEAT_CX8, .first_form = 612, .n_forms = 1 },
+    { .mn = "comisd", .feat = CPU_FEAT_SSE2, .first_form = 323, .n_forms = 1 },
+    { .mn = "comiss", .feat = CPU_FEAT_SSE, .first_form = 322, .n_forms = 1 },
+    { .mn = "cpuid", .feat = 0, .first_form = 944, .n_forms = 1 },
+    { .mn = "cqo", .feat = 0, .first_form = 943, .n_forms = 1 },
+    { .mn = "crc32", .feat = CPU_FEAT_SSE42, .first_form = 592, .n_forms = 8 },
+    { .mn = "cvtdq2pd", .feat = CPU_FEAT_SSE2, .first_form = 359, .n_forms = 1 },
+    { .mn = "cvtdq2ps", .feat = CPU_FEAT_SSE2, .first_form = 356, .n_forms = 1 },
+    { .mn = "cvtpd2dq", .feat = CPU_FEAT_SSE2, .first_form = 360, .n_forms = 1 },
+    { .mn = "cvtpd2ps", .feat = CPU_FEAT_SSE2, .first_form = 355, .n_forms = 1 },
+    { .mn = "cvtps2dq", .feat = CPU_FEAT_SSE2, .first_form = 357, .n_forms = 1 },
+    { .mn = "cvtps2pd", .feat = CPU_FEAT_SSE2, .first_form = 354, .n_forms = 1 },
+    { .mn = "cvtsd2si", .feat = CPU_FEAT_SSE2, .first_form = 574, .n_forms = 2 },
+    { .mn = "cvtsd2ss", .feat = CPU_FEAT_SSE2, .first_form = 335, .n_forms = 1 },
+    { .mn = "cvtsi2sd", .feat = CPU_FEAT_SSE2, .first_form = 566, .n_forms = 4 },
+    { .mn = "cvtsi2ss", .feat = CPU_FEAT_SSE, .first_form = 562, .n_forms = 4 },
+    { .mn = "cvtss2sd", .feat = CPU_FEAT_SSE2, .first_form = 334, .n_forms = 1 },
+    { .mn = "cvtss2si", .feat = CPU_FEAT_SSE, .first_form = 570, .n_forms = 2 },
+    { .mn = "cvttpd2dq", .feat = CPU_FEAT_SSE2, .first_form = 361, .n_forms = 1 },
+    { .mn = "cvttps2dq", .feat = CPU_FEAT_SSE2, .first_form = 358, .n_forms = 1 },
+    { .mn = "cvttsd2si", .feat = CPU_FEAT_SSE2, .first_form = 576, .n_forms = 2 },
+    { .mn = "cvttss2si", .feat = CPU_FEAT_SSE, .first_form = 572, .n_forms = 2 },
+    { .mn = "cwd", .feat = 0, .first_form = 941, .n_forms = 1 },
+    { .mn = "cwde", .feat = 0, .first_form = 939, .n_forms = 1 },
+    { .mn = "dec", .feat = 0, .first_form = 864, .n_forms = 2 },
+    { .mn = "div", .feat = 0, .first_form = 878, .n_forms = 2 },
+    { .mn = "divpd", .feat = CPU_FEAT_SSE2, .first_form = 348, .n_forms = 1 },
+    { .mn = "divps", .feat = CPU_FEAT_SSE, .first_form = 339, .n_forms = 1 },
+    { .mn = "divsd", .feat = CPU_FEAT_SSE2, .first_form = 315, .n_forms = 1 },
+    { .mn = "divss", .feat = CPU_FEAT_SSE, .first_form = 314, .n_forms = 1 },
+    { .mn = "dppd", .feat = CPU_FEAT_SSE41, .first_form = 497, .n_forms = 1 },
+    { .mn = "dpps", .feat = CPU_FEAT_SSE41, .first_form = 496, .n_forms = 1 },
+    { .mn = "extractps", .feat = CPU_FEAT_SSE41, .first_form = 544, .n_forms = 2 },
+    { .mn = "f2xm1", .feat = 0, .first_form = 625, .n_forms = 1 },
+    { .mn = "fabs", .feat = 0, .first_form = 626, .n_forms = 1 },
+    { .mn = "fadd", .feat = 0, .first_form = 678, .n_forms = 5 },
+    { .mn = "faddp", .feat = 0, .first_form = 708, .n_forms = 3 },
+    { .mn = "fchs", .feat = 0, .first_form = 627, .n_forms = 1 },
+    { .mn = "fclex", .feat = 0, .first_form = 654, .n_forms = 1 },
+    { .mn = "fcom", .feat = 0, .first_form = 738, .n_forms = 4 },
+    { .mn = "fcomi", .feat = 0, .first_form = 750, .n_forms = 2 },
+    { .mn = "fcomip", .feat = 0, .first_form = 752, .n_forms = 2 },
+    { .mn = "fcomp", .feat = 0, .first_form = 742, .n_forms = 4 },
+    { .mn = "fcompp", .feat = 0, .first_form = 649, .n_forms = 1 },
+    { .mn = "fcos", .feat = 0, .first_form = 628, .n_forms = 1 },
+    { .mn = "fdecstp", .feat = 0, .first_form = 629, .n_forms = 1 },
+    { .mn = "fdiv", .feat = 0, .first_form = 698, .n_forms = 5 },
+    { .mn = "fdivp", .feat = 0, .first_form = 720, .n_forms = 3 },
+    { .mn = "fdivr", .feat = 0, .first_form = 703, .n_forms = 5 },
+    { .mn = "fdivrp", .feat = 0, .first_form = 723, .n_forms = 3 },
+    { .mn = "ffree", .feat = 0, .first_form = 760, .n_forms = 1 },
+    { .mn = "fiadd", .feat = 0, .first_form = 726, .n_forms = 2 },
+    { .mn = "fidiv", .feat = 0, .first_form = 734, .n_forms = 2 },
+    { .mn = "fidivr", .feat = 0, .first_form = 736, .n_forms = 2 },
+    { .mn = "fild", .feat = 0, .first_form = 667, .n_forms = 3 },
+    { .mn = "fimul", .feat = 0, .first_form = 728, .n_forms = 2 },
+    { .mn = "fincstp", .feat = 0, .first_form = 630, .n_forms = 1 },
+    { .mn = "finit", .feat = 0, .first_form = 653, .n_forms = 1 },
+    { .mn = "fist", .feat = 0, .first_form = 670, .n_forms = 2 },
+    { .mn = "fistp", .feat = 0, .first_form = 672, .n_forms = 3 },
+    { .mn = "fisttp", .feat = CPU_FEAT_SSE3, .first_form = 675, .n_forms = 3 },
+    { .mn = "fisub", .feat = 0, .first_form = 730, .n_forms = 2 },
+    { .mn = "fisubr", .feat = 0, .first_form = 732, .n_forms = 2 },
+    { .mn = "fld", .feat = 0, .first_form = 656, .n_forms = 4 },
+    { .mn = "fld1", .feat = 0, .first_form = 631, .n_forms = 1 },
+    { .mn = "fldcw", .feat = 0, .first_form = 768, .n_forms = 1 },
+    { .mn = "fldl2e", .feat = 0, .first_form = 632, .n_forms = 1 },
+    { .mn = "fldl2t", .feat = 0, .first_form = 633, .n_forms = 1 },
+    { .mn = "fldlg2", .feat = 0, .first_form = 634, .n_forms = 1 },
+    { .mn = "fldln2", .feat = 0, .first_form = 635, .n_forms = 1 },
+    { .mn = "fldpi", .feat = 0, .first_form = 636, .n_forms = 1 },
+    { .mn = "fldz", .feat = 0, .first_form = 637, .n_forms = 1 },
+    { .mn = "fmul", .feat = 0, .first_form = 683, .n_forms = 5 },
+    { .mn = "fmulp", .feat = 0, .first_form = 711, .n_forms = 3 },
+    { .mn = "fnclex", .feat = 0, .first_form = 652, .n_forms = 1 },
+    { .mn = "fninit", .feat = 0, .first_form = 651, .n_forms = 1 },
+    { .mn = "fnop", .feat = 0, .first_form = 638, .n_forms = 1 },
+    { .mn = "fnstcw", .feat = 0, .first_form = 767, .n_forms = 1 },
+    { .mn = "fnstsw", .feat = 0, .first_form = 761, .n_forms = 3 },
+    { .mn = "fpatan", .feat = 0, .first_form = 639, .n_forms = 1 },
+    { .mn = "fprem", .feat = 0, .first_form = 640, .n_forms = 1 },
+    { .mn = "fprem1", .feat = 0, .first_form = 641, .n_forms = 1 },
+    { .mn = "frndint", .feat = 0, .first_form = 642, .n_forms = 1 },
+    { .mn = "fscale", .feat = 0, .first_form = 643, .n_forms = 1 },
+    { .mn = "fsin", .feat = 0, .first_form = 644, .n_forms = 1 },
+    { .mn = "fsincos", .feat = 0, .first_form = 645, .n_forms = 1 },
+    { .mn = "fsqrt", .feat = 0, .first_form = 646, .n_forms = 1 },
+    { .mn = "fst", .feat = 0, .first_form = 660, .n_forms = 3 },
+    { .mn = "fstp", .feat = 0, .first_form = 663, .n_forms = 4 },
+    { .mn = "fstsw", .feat = 0, .first_form = 764, .n_forms = 3 },
+    { .mn = "fsub", .feat = 0, .first_form = 688, .n_forms = 5 },
+    { .mn = "fsubp", .feat = 0, .first_form = 714, .n_forms = 3 },
+    { .mn = "fsubr", .feat = 0, .first_form = 693, .n_forms = 5 },
+    { .mn = "fsubrp", .feat = 0, .first_form = 717, .n_forms = 3 },
+    { .mn = "fucom", .feat = 0, .first_form = 746, .n_forms = 2 },
+    { .mn = "fucomi", .feat = 0, .first_form = 754, .n_forms = 2 },
+    { .mn = "fucomip", .feat = 0, .first_form = 756, .n_forms = 2 },
+    { .mn = "fucomp", .feat = 0, .first_form = 748, .n_forms = 2 },
+    { .mn = "fucompp", .feat = 0, .first_form = 650, .n_forms = 1 },
+    { .mn = "fwait", .feat = 0, .first_form = 655, .n_forms = 1 },
+    { .mn = "fxch", .feat = 0, .first_form = 758, .n_forms = 2 },
+    { .mn = "fyl2x", .feat = 0, .first_form = 647, .n_forms = 1 },
+    { .mn = "fyl2xp1", .feat = 0, .first_form = 648, .n_forms = 1 },
+    { .mn = "haddpd", .feat = CPU_FEAT_SSE3, .first_form = 414, .n_forms = 1 },
+    { .mn = "haddps", .feat = CPU_FEAT_SSE3, .first_form = 413, .n_forms = 1 },
+    { .mn = "hlt", .feat = 0, .first_form = 929, .n_forms = 1 },
+    { .mn = "hsubpd", .feat = CPU_FEAT_SSE3, .first_form = 416, .n_forms = 1 },
+    { .mn = "hsubps", .feat = CPU_FEAT_SSE3, .first_form = 415, .n_forms = 1 },
+    { .mn = "idiv", .feat = 0, .first_form = 880, .n_forms = 2 },
+    { .mn = "imul", .feat = 0, .first_form = 870, .n_forms = 6 },
+    { .mn = "inc", .feat = 0, .first_form = 862, .n_forms = 2 },
+    { .mn = "insertps", .feat = CPU_FEAT_SSE41, .first_form = 495, .n_forms = 1 },
+    { .mn = "int", .feat = 0, .first_form = 924, .n_forms = 1 },
+    { .mn = "int3", .feat = 0, .first_form = 928, .n_forms = 1 },
+    { .mn = "invd", .feat = 0, .first_form = 952, .n_forms = 1 },
+    { .mn = "ja", .feat = 0, .first_form = 975, .n_forms = 1 },
+    { .mn = "jae", .feat = 0, .first_form = 966, .n_forms = 1 },
+    { .mn = "jb", .feat = 0, .first_form = 963, .n_forms = 1 },
+    { .mn = "jbe", .feat = 0, .first_form = 973, .n_forms = 1 },
+    { .mn = "jc", .feat = 0, .first_form = 964, .n_forms = 1 },
+    { .mn = "je", .feat = 0, .first_form = 969, .n_forms = 1 },
+    { .mn = "jg", .feat = 0, .first_form = 989, .n_forms = 1 },
+    { .mn = "jge", .feat = 0, .first_form = 985, .n_forms = 1 },
+    { .mn = "jl", .feat = 0, .first_form = 983, .n_forms = 1 },
+    { .mn = "jle", .feat = 0, .first_form = 987, .n_forms = 1 },
+    { .mn = "jmp", .feat = 0, .first_form = 957, .n_forms = 2 },
+    { .mn = "jna", .feat = 0, .first_form = 974, .n_forms = 1 },
+    { .mn = "jnae", .feat = 0, .first_form = 965, .n_forms = 1 },
+    { .mn = "jnb", .feat = 0, .first_form = 967, .n_forms = 1 },
+    { .mn = "jnbe", .feat = 0, .first_form = 976, .n_forms = 1 },
+    { .mn = "jnc", .feat = 0, .first_form = 968, .n_forms = 1 },
+    { .mn = "jne", .feat = 0, .first_form = 971, .n_forms = 1 },
+    { .mn = "jng", .feat = 0, .first_form = 988, .n_forms = 1 },
+    { .mn = "jnge", .feat = 0, .first_form = 984, .n_forms = 1 },
+    { .mn = "jnl", .feat = 0, .first_form = 986, .n_forms = 1 },
+    { .mn = "jnle", .feat = 0, .first_form = 990, .n_forms = 1 },
+    { .mn = "jno", .feat = 0, .first_form = 962, .n_forms = 1 },
+    { .mn = "jnp", .feat = 0, .first_form = 981, .n_forms = 1 },
+    { .mn = "jns", .feat = 0, .first_form = 978, .n_forms = 1 },
+    { .mn = "jnz", .feat = 0, .first_form = 972, .n_forms = 1 },
+    { .mn = "jo", .feat = 0, .first_form = 961, .n_forms = 1 },
+    { .mn = "jp", .feat = 0, .first_form = 979, .n_forms = 1 },
+    { .mn = "jpe", .feat = 0, .first_form = 980, .n_forms = 1 },
+    { .mn = "jpo", .feat = 0, .first_form = 982, .n_forms = 1 },
+    { .mn = "js", .feat = 0, .first_form = 977, .n_forms = 1 },
+    { .mn = "jz", .feat = 0, .first_form = 970, .n_forms = 1 },
+    { .mn = "lahf", .feat = 0, .first_form = 936, .n_forms = 1 },
+    { .mn = "lddqu", .feat = CPU_FEAT_SSE3, .first_form = 513, .n_forms = 1 },
+    { .mn = "lea", .feat = 0, .first_form = 780, .n_forms = 1 },
+    { .mn = "leave", .feat = 0, .first_form = 927, .n_forms = 1 },
+    { .mn = "lfence", .feat = CPU_FEAT_SSE2, .first_form = 615, .n_forms = 1 },
+    { .mn = "lzcnt", .feat = CPU_FEAT_ABM, .first_form = 586, .n_forms = 3 },
+    { .mn = "maskmovdqu", .feat = CPU_FEAT_SSE2, .first_form = 543, .n_forms = 1 },
+    { .mn = "maxpd", .feat = CPU_FEAT_SSE2, .first_form = 351, .n_forms = 1 },
+    { .mn = "maxps", .feat = CPU_FEAT_SSE, .first_form = 342, .n_forms = 1 },
+    { .mn = "maxsd", .feat = CPU_FEAT_SSE2, .first_form = 321, .n_forms = 1 },
+    { .mn = "maxss", .feat = CPU_FEAT_SSE, .first_form = 320, .n_forms = 1 },
+    { .mn = "mfence", .feat = CPU_FEAT_SSE2, .first_form = 616, .n_forms = 1 },
+    { .mn = "minpd", .feat = CPU_FEAT_SSE2, .first_form = 350, .n_forms = 1 },
+    { .mn = "minps", .feat = CPU_FEAT_SSE, .first_form = 341, .n_forms = 1 },
+    { .mn = "minsd", .feat = CPU_FEAT_SSE2, .first_form = 319, .n_forms = 1 },
+    { .mn = "minss", .feat = CPU_FEAT_SSE, .first_form = 318, .n_forms = 1 },
+    { .mn = "monitor", .feat = CPU_FEAT_SSE3, .first_form = 618, .n_forms = 1 },
+    { .mn = "mov", .feat = 0, .first_form = 769, .n_forms = 10 },
+    { .mn = "movabs", .feat = 0, .first_form = 779, .n_forms = 1 },
+    { .mn = "movapd", .feat = CPU_FEAT_SSE2, .first_form = 472, .n_forms = 2 },
+    { .mn = "movaps", .feat = CPU_FEAT_SSE, .first_form = 468, .n_forms = 2 },
+    { .mn = "movbe", .feat = CPU_FEAT_MOVBE, .first_form = 600, .n_forms = 6 },
+    { .mn = "movd", .feat = CPU_FEAT_SSE2, .first_form = 534, .n_forms = 2 },
+    { .mn = "movddup", .feat = CPU_FEAT_SSE3, .first_form = 419, .n_forms = 1 },
+    { .mn = "movdqa", .feat = CPU_FEAT_SSE2, .first_form = 476, .n_forms = 2 },
+    { .mn = "movdqu", .feat = CPU_FEAT_SSE2, .first_form = 478, .n_forms = 2 },
+    { .mn = "movhlps", .feat = CPU_FEAT_SSE, .first_form = 511, .n_forms = 1 },
+    { .mn = "movhpd", .feat = CPU_FEAT_SSE2, .first_form = 509, .n_forms = 2 },
+    { .mn = "movhps", .feat = CPU_FEAT_SSE, .first_form = 505, .n_forms = 2 },
+    { .mn = "movlhps", .feat = CPU_FEAT_SSE, .first_form = 512, .n_forms = 1 },
+    { .mn = "movlpd", .feat = CPU_FEAT_SSE2, .first_form = 507, .n_forms = 2 },
+    { .mn = "movlps", .feat = CPU_FEAT_SSE, .first_form = 503, .n_forms = 2 },
+    { .mn = "movmskpd", .feat = CPU_FEAT_SSE2, .first_form = 559, .n_forms = 1 },
+    { .mn = "movmskps", .feat = CPU_FEAT_SSE, .first_form = 558, .n_forms = 1 },
+    { .mn = "movntdq", .feat = CPU_FEAT_SSE2, .first_form = 515, .n_forms = 1 },
+    { .mn = "movntdqa", .feat = CPU_FEAT_SSE41, .first_form = 514, .n_forms = 1 },
+    { .mn = "movnti", .feat = CPU_FEAT_SSE2, .first_form = 541, .n_forms = 2 },
+    { .mn = "movq", .feat = CPU_FEAT_SSE2, .first_form = 536, .n_forms = 5 },
+    { .mn = "movsd", .feat = CPU_FEAT_SSE2, .first_form = 466, .n_forms = 2 },
+    { .mn = "movshdup", .feat = CPU_FEAT_SSE3, .first_form = 418, .n_forms = 1 },
+    { .mn = "movsldup", .feat = CPU_FEAT_SSE3, .first_form = 417, .n_forms = 1 },
+    { .mn = "movss", .feat = CPU_FEAT_SSE, .first_form = 464, .n_forms = 2 },
+    { .mn = "movsx", .feat = 0, .first_form = 791, .n_forms = 6 },
+    { .mn = "movupd", .feat = CPU_FEAT_SSE2, .first_form = 474, .n_forms = 2 },
+    { .mn = "movups", .feat = CPU_FEAT_SSE, .first_form = 470, .n_forms = 2 },
+    { .mn = "movzx", .feat = 0, .first_form = 797, .n_forms = 5 },
+    { .mn = "mpsadbw", .feat = CPU_FEAT_SSE41, .first_form = 498, .n_forms = 1 },
+    { .mn = "mul", .feat = 0, .first_form = 876, .n_forms = 2 },
+    { .mn = "mulpd", .feat = CPU_FEAT_SSE2, .first_form = 347, .n_forms = 1 },
+    { .mn = "mulps", .feat = CPU_FEAT_SSE, .first_form = 338, .n_forms = 1 },
+    { .mn = "mulsd", .feat = CPU_FEAT_SSE2, .first_form = 313, .n_forms = 1 },
+    { .mn = "mulss", .feat = CPU_FEAT_SSE, .first_form = 312, .n_forms = 1 },
+    { .mn = "mwait", .feat = CPU_FEAT_SSE3, .first_form = 619, .n_forms = 1 },
+    { .mn = "neg", .feat = 0, .first_form = 866, .n_forms = 2 },
+    { .mn = "nop", .feat = 0, .first_form = 925, .n_forms = 1 },
+    { .mn = "not", .feat = 0, .first_form = 868, .n_forms = 2 },
+    { .mn = "or", .feat = 0, .first_form = 809, .n_forms = 7 },
+    { .mn = "orpd", .feat = CPU_FEAT_SSE2, .first_form = 332, .n_forms = 1 },
+    { .mn = "orps", .feat = CPU_FEAT_SSE, .first_form = 328, .n_forms = 1 },
+    { .mn = "pabsb", .feat = CPU_FEAT_SSSE3, .first_form = 432, .n_forms = 1 },
+    { .mn = "pabsd", .feat = CPU_FEAT_SSSE3, .first_form = 434, .n_forms = 1 },
+    { .mn = "pabsw", .feat = CPU_FEAT_SSSE3, .first_form = 433, .n_forms = 1 },
+    { .mn = "packssdw", .feat = CPU_FEAT_SSE2, .first_form = 403, .n_forms = 1 },
+    { .mn = "packsswb", .feat = CPU_FEAT_SSE2, .first_form = 402, .n_forms = 1 },
+    { .mn = "packusdw", .feat = CPU_FEAT_SSE41, .first_form = 447, .n_forms = 1 },
+    { .mn = "packuswb", .feat = CPU_FEAT_SSE2, .first_form = 404, .n_forms = 1 },
+    { .mn = "paddb", .feat = CPU_FEAT_SSE2, .first_form = 362, .n_forms = 1 },
+    { .mn = "paddd", .feat = CPU_FEAT_SSE2, .first_form = 364, .n_forms = 1 },
+    { .mn = "paddq", .feat = CPU_FEAT_SSE2, .first_form = 365, .n_forms = 1 },
+    { .mn = "paddsb", .feat = CPU_FEAT_SSE2, .first_form = 370, .n_forms = 1 },
+    { .mn = "paddsw", .feat = CPU_FEAT_SSE2, .first_form = 371, .n_forms = 1 },
+    { .mn = "paddusb", .feat = CPU_FEAT_SSE2, .first_form = 372, .n_forms = 1 },
+    { .mn = "paddusw", .feat = CPU_FEAT_SSE2, .first_form = 373, .n_forms = 1 },
+    { .mn = "paddw", .feat = CPU_FEAT_SSE2, .first_form = 363, .n_forms = 1 },
+    { .mn = "palignr", .feat = CPU_FEAT_SSSE3, .first_form = 489, .n_forms = 1 },
+    { .mn = "pand", .feat = CPU_FEAT_SSE2, .first_form = 384, .n_forms = 1 },
+    { .mn = "pandn", .feat = CPU_FEAT_SSE2, .first_form = 385, .n_forms = 1 },
+    { .mn = "pause", .feat = CPU_FEAT_SSE2, .first_form = 614, .n_forms = 1 },
+    { .mn = "pavgb", .feat = CPU_FEAT_SSE2, .first_form = 405, .n_forms = 1 },
+    { .mn = "pavgw", .feat = CPU_FEAT_SSE2, .first_form = 406, .n_forms = 1 },
+    { .mn = "pblendvb", .feat = CPU_FEAT_SSE41, .first_form = 435, .n_forms = 1 },
+    { .mn = "pblendw", .feat = CPU_FEAT_SSE41, .first_form = 494, .n_forms = 1 },
+    { .mn = "pcmpeqb", .feat = CPU_FEAT_SSE2, .first_form = 388, .n_forms = 1 },
+    { .mn = "pcmpeqd", .feat = CPU_FEAT_SSE2, .first_form = 390, .n_forms = 1 },
+    { .mn = "pcmpeqq", .feat = CPU_FEAT_SSE41, .first_form = 446, .n_forms = 1 },
+    { .mn = "pcmpeqw", .feat = CPU_FEAT_SSE2, .first_form = 389, .n_forms = 1 },
+    { .mn = "pcmpestri", .feat = CPU_FEAT_SSE42, .first_form = 500, .n_forms = 1 },
+    { .mn = "pcmpestrm", .feat = CPU_FEAT_SSE42, .first_form = 499, .n_forms = 1 },
+    { .mn = "pcmpgtb", .feat = CPU_FEAT_SSE2, .first_form = 391, .n_forms = 1 },
+    { .mn = "pcmpgtd", .feat = CPU_FEAT_SSE2, .first_form = 393, .n_forms = 1 },
+    { .mn = "pcmpgtw", .feat = CPU_FEAT_SSE2, .first_form = 392, .n_forms = 1 },
+    { .mn = "pcmpistri", .feat = CPU_FEAT_SSE42, .first_form = 502, .n_forms = 1 },
+    { .mn = "pcmpistrm", .feat = CPU_FEAT_SSE42, .first_form = 501, .n_forms = 1 },
+    { .mn = "pextrb", .feat = CPU_FEAT_SSE41, .first_form = 546, .n_forms = 2 },
+    { .mn = "pextrd", .feat = CPU_FEAT_SSE41, .first_form = 548, .n_forms = 2 },
+    { .mn = "pextrq", .feat = CPU_FEAT_SSE41, .first_form = 550, .n_forms = 2 },
+    { .mn = "phaddd", .feat = CPU_FEAT_SSSE3, .first_form = 422, .n_forms = 1 },
+    { .mn = "phaddsw", .feat = CPU_FEAT_SSSE3, .first_form = 423, .n_forms = 1 },
+    { .mn = "phaddw", .feat = CPU_FEAT_SSSE3, .first_form = 421, .n_forms = 1 },
+    { .mn = "phminposuw", .feat = CPU_FEAT_SSE41, .first_form = 463, .n_forms = 1 },
+    { .mn = "phsubd", .feat = CPU_FEAT_SSSE3, .first_form = 426, .n_forms = 1 },
+    { .mn = "phsubsw", .feat = CPU_FEAT_SSSE3, .first_form = 427, .n_forms = 1 },
+    { .mn = "phsubw", .feat = CPU_FEAT_SSSE3, .first_form = 425, .n_forms = 1 },
+    { .mn = "pinsrb", .feat = CPU_FEAT_SSE41, .first_form = 552, .n_forms = 2 },
+    { .mn = "pinsrd", .feat = CPU_FEAT_SSE41, .first_form = 554, .n_forms = 2 },
+    { .mn = "pinsrq", .feat = CPU_FEAT_SSE41, .first_form = 556, .n_forms = 2 },
+    { .mn = "pmaddubsw", .feat = CPU_FEAT_SSSE3, .first_form = 424, .n_forms = 1 },
+    { .mn = "pmaddwd", .feat = CPU_FEAT_SSE2, .first_form = 382, .n_forms = 1 },
+    { .mn = "pmaxsb", .feat = CPU_FEAT_SSE41, .first_form = 458, .n_forms = 1 },
+    { .mn = "pmaxsd", .feat = CPU_FEAT_SSE41, .first_form = 459, .n_forms = 1 },
+    { .mn = "pmaxsw", .feat = CPU_FEAT_SSE2, .first_form = 408, .n_forms = 1 },
+    { .mn = "pmaxub", .feat = CPU_FEAT_SSE2, .first_form = 410, .n_forms = 1 },
+    { .mn = "pmaxud", .feat = CPU_FEAT_SSE41, .first_form = 461, .n_forms = 1 },
+    { .mn = "pmaxuw", .feat = CPU_FEAT_SSE41, .first_form = 460, .n_forms = 1 },
+    { .mn = "pminsb", .feat = CPU_FEAT_SSE41, .first_form = 454, .n_forms = 1 },
+    { .mn = "pminsd", .feat = CPU_FEAT_SSE41, .first_form = 455, .n_forms = 1 },
+    { .mn = "pminsw", .feat = CPU_FEAT_SSE2, .first_form = 407, .n_forms = 1 },
+    { .mn = "pminub", .feat = CPU_FEAT_SSE2, .first_form = 409, .n_forms = 1 },
+    { .mn = "pminud", .feat = CPU_FEAT_SSE41, .first_form = 457, .n_forms = 1 },
+    { .mn = "pminuw", .feat = CPU_FEAT_SSE41, .first_form = 456, .n_forms = 1 },
+    { .mn = "pmovsxbd", .feat = CPU_FEAT_SSE41, .first_form = 440, .n_forms = 1 },
+    { .mn = "pmovsxbq", .feat = CPU_FEAT_SSE41, .first_form = 441, .n_forms = 1 },
+    { .mn = "pmovsxbw", .feat = CPU_FEAT_SSE41, .first_form = 439, .n_forms = 1 },
+    { .mn = "pmovsxdq", .feat = CPU_FEAT_SSE41, .first_form = 444, .n_forms = 1 },
+    { .mn = "pmovsxwd", .feat = CPU_FEAT_SSE41, .first_form = 442, .n_forms = 1 },
+    { .mn = "pmovsxwq", .feat = CPU_FEAT_SSE41, .first_form = 443, .n_forms = 1 },
+    { .mn = "pmovzxbd", .feat = CPU_FEAT_SSE41, .first_form = 449, .n_forms = 1 },
+    { .mn = "pmovzxbq", .feat = CPU_FEAT_SSE41, .first_form = 450, .n_forms = 1 },
+    { .mn = "pmovzxbw", .feat = CPU_FEAT_SSE41, .first_form = 448, .n_forms = 1 },
+    { .mn = "pmovzxdq", .feat = CPU_FEAT_SSE41, .first_form = 453, .n_forms = 1 },
+    { .mn = "pmovzxwd", .feat = CPU_FEAT_SSE41, .first_form = 451, .n_forms = 1 },
+    { .mn = "pmovzxwq", .feat = CPU_FEAT_SSE41, .first_form = 452, .n_forms = 1 },
+    { .mn = "pmuldq", .feat = CPU_FEAT_SSE41, .first_form = 445, .n_forms = 1 },
+    { .mn = "pmulhrsw", .feat = CPU_FEAT_SSSE3, .first_form = 431, .n_forms = 1 },
+    { .mn = "pmulhuw", .feat = CPU_FEAT_SSE2, .first_form = 380, .n_forms = 1 },
+    { .mn = "pmulhw", .feat = CPU_FEAT_SSE2, .first_form = 379, .n_forms = 1 },
+    { .mn = "pmulld", .feat = CPU_FEAT_SSE41, .first_form = 462, .n_forms = 1 },
+    { .mn = "pmullw", .feat = CPU_FEAT_SSE2, .first_form = 378, .n_forms = 1 },
+    { .mn = "pmuludq", .feat = CPU_FEAT_SSE2, .first_form = 381, .n_forms = 1 },
+    { .mn = "pop", .feat = 0, .first_form = 918, .n_forms = 4 },
+    { .mn = "popcnt", .feat = CPU_FEAT_POPCNT, .first_form = 583, .n_forms = 3 },
+    { .mn = "por", .feat = CPU_FEAT_SSE2, .first_form = 386, .n_forms = 1 },
+    { .mn = "prefetchnta", .feat = CPU_FEAT_SSE, .first_form = 579, .n_forms = 1 },
+    { .mn = "prefetcht0", .feat = CPU_FEAT_SSE, .first_form = 580, .n_forms = 1 },
+    { .mn = "prefetcht1", .feat = CPU_FEAT_SSE, .first_form = 581, .n_forms = 1 },
+    { .mn = "prefetcht2", .feat = CPU_FEAT_SSE, .first_form = 582, .n_forms = 1 },
+    { .mn = "psadbw", .feat = CPU_FEAT_SSE2, .first_form = 383, .n_forms = 1 },
+    { .mn = "pshufb", .feat = CPU_FEAT_SSSE3, .first_form = 420, .n_forms = 1 },
+    { .mn = "pshufd", .feat = CPU_FEAT_SSE2, .first_form = 486, .n_forms = 1 },
+    { .mn = "pshufhw", .feat = CPU_FEAT_SSE2, .first_form = 488, .n_forms = 1 },
+    { .mn = "pshuflw", .feat = CPU_FEAT_SSE2, .first_form = 487, .n_forms = 1 },
+    { .mn = "psignb", .feat = CPU_FEAT_SSSE3, .first_form = 428, .n_forms = 1 },
+    { .mn = "psignd", .feat = CPU_FEAT_SSSE3, .first_form = 430, .n_forms = 1 },
+    { .mn = "psignw", .feat = CPU_FEAT_SSSE3, .first_form = 429, .n_forms = 1 },
+    { .mn = "pslld", .feat = CPU_FEAT_SSE2, .first_form = 518, .n_forms = 2 },
+    { .mn = "pslldq", .feat = CPU_FEAT_SSE2, .first_form = 532, .n_forms = 1 },
+    { .mn = "psllq", .feat = CPU_FEAT_SSE2, .first_form = 520, .n_forms = 2 },
+    { .mn = "psllw", .feat = CPU_FEAT_SSE2, .first_form = 516, .n_forms = 2 },
+    { .mn = "psrad", .feat = CPU_FEAT_SSE2, .first_form = 530, .n_forms = 2 },
+    { .mn = "psraw", .feat = CPU_FEAT_SSE2, .first_form = 528, .n_forms = 2 },
+    { .mn = "psrld", .feat = CPU_FEAT_SSE2, .first_form = 524, .n_forms = 2 },
+    { .mn = "psrldq", .feat = CPU_FEAT_SSE2, .first_form = 533, .n_forms = 1 },
+    { .mn = "psrlq", .feat = CPU_FEAT_SSE2, .first_form = 526, .n_forms = 2 },
+    { .mn = "psrlw", .feat = CPU_FEAT_SSE2, .first_form = 522, .n_forms = 2 },
+    { .mn = "psubb", .feat = CPU_FEAT_SSE2, .first_form = 366, .n_forms = 1 },
+    { .mn = "psubd", .feat = CPU_FEAT_SSE2, .first_form = 368, .n_forms = 1 },
+    { .mn = "psubq", .feat = CPU_FEAT_SSE2, .first_form = 369, .n_forms = 1 },
+    { .mn = "psubsb", .feat = CPU_FEAT_SSE2, .first_form = 374, .n_forms = 1 },
+    { .mn = "psubsw", .feat = CPU_FEAT_SSE2, .first_form = 375, .n_forms = 1 },
+    { .mn = "psubusb", .feat = CPU_FEAT_SSE2, .first_form = 376, .n_forms = 1 },
+    { .mn = "psubusw", .feat = CPU_FEAT_SSE2, .first_form = 377, .n_forms = 1 },
+    { .mn = "psubw", .feat = CPU_FEAT_SSE2, .first_form = 367, .n_forms = 1 },
+    { .mn = "ptest", .feat = CPU_FEAT_SSE41, .first_form = 438, .n_forms = 1 },
+    { .mn = "punpckhbw", .feat = CPU_FEAT_SSE2, .first_form = 398, .n_forms = 1 },
+    { .mn = "punpckhdq", .feat = CPU_FEAT_SSE2, .first_form = 400, .n_forms = 1 },
+    { .mn = "punpckhqdq", .feat = CPU_FEAT_SSE2, .first_form = 401, .n_forms = 1 },
+    { .mn = "punpckhwd", .feat = CPU_FEAT_SSE2, .first_form = 399, .n_forms = 1 },
+    { .mn = "punpcklbw", .feat = CPU_FEAT_SSE2, .first_form = 394, .n_forms = 1 },
+    { .mn = "punpckldq", .feat = CPU_FEAT_SSE2, .first_form = 396, .n_forms = 1 },
+    { .mn = "punpcklqdq", .feat = CPU_FEAT_SSE2, .first_form = 397, .n_forms = 1 },
+    { .mn = "punpcklwd", .feat = CPU_FEAT_SSE2, .first_form = 395, .n_forms = 1 },
+    { .mn = "push", .feat = 0, .first_form = 912, .n_forms = 6 },
+    { .mn = "pxor", .feat = CPU_FEAT_SSE2, .first_form = 387, .n_forms = 1 },
+    { .mn = "rdmsr", .feat = 0, .first_form = 947, .n_forms = 1 },
+    { .mn = "rdpkru", .feat = CPU_FEAT_PKU, .first_form = 623, .n_forms = 1 },
+    { .mn = "rdpmc", .feat = 0, .first_form = 946, .n_forms = 1 },
+    { .mn = "rdrand", .feat = CPU_FEAT_RDRAND, .first_form = 606, .n_forms = 3 },
+    { .mn = "rdseed", .feat = CPU_FEAT_RDSEED, .first_form = 609, .n_forms = 3 },
+    { .mn = "rdtsc", .feat = 0, .first_form = 945, .n_forms = 1 },
+    { .mn = "rdtscp", .feat = CPU_FEAT_RDTSCP, .first_form = 620, .n_forms = 1 },
+    { .mn = "ret", .feat = 0, .first_form = 922, .n_forms = 2 },
+    { .mn = "rol", .feat = 0, .first_form = 894, .n_forms = 4 },
+    { .mn = "ror", .feat = 0, .first_form = 898, .n_forms = 4 },
+    { .mn = "roundpd", .feat = CPU_FEAT_SSE41, .first_form = 491, .n_forms = 1 },
+    { .mn = "roundps", .feat = CPU_FEAT_SSE41, .first_form = 490, .n_forms = 1 },
+    { .mn = "roundsd", .feat = CPU_FEAT_SSE41, .first_form = 561, .n_forms = 1 },
+    { .mn = "roundss", .feat = CPU_FEAT_SSE41, .first_form = 560, .n_forms = 1 },
+    { .mn = "sahf", .feat = 0, .first_form = 937, .n_forms = 1 },
+    { .mn = "sar", .feat = 0, .first_form = 890, .n_forms = 4 },
+    { .mn = "sbb", .feat = 0, .first_form = 823, .n_forms = 7 },
+    { .mn = "seta", .feat = 0, .first_form = 1035, .n_forms = 1 },
+    { .mn = "setae", .feat = 0, .first_form = 1026, .n_forms = 1 },
+    { .mn = "setb", .feat = 0, .first_form = 1023, .n_forms = 1 },
+    { .mn = "setbe", .feat = 0, .first_form = 1033, .n_forms = 1 },
+    { .mn = "setc", .feat = 0, .first_form = 1024, .n_forms = 1 },
+    { .mn = "sete", .feat = 0, .first_form = 1029, .n_forms = 1 },
+    { .mn = "setg", .feat = 0, .first_form = 1049, .n_forms = 1 },
+    { .mn = "setge", .feat = 0, .first_form = 1045, .n_forms = 1 },
+    { .mn = "setl", .feat = 0, .first_form = 1043, .n_forms = 1 },
+    { .mn = "setle", .feat = 0, .first_form = 1047, .n_forms = 1 },
+    { .mn = "setna", .feat = 0, .first_form = 1034, .n_forms = 1 },
+    { .mn = "setnae", .feat = 0, .first_form = 1025, .n_forms = 1 },
+    { .mn = "setnb", .feat = 0, .first_form = 1027, .n_forms = 1 },
+    { .mn = "setnbe", .feat = 0, .first_form = 1036, .n_forms = 1 },
+    { .mn = "setnc", .feat = 0, .first_form = 1028, .n_forms = 1 },
+    { .mn = "setne", .feat = 0, .first_form = 1031, .n_forms = 1 },
+    { .mn = "setng", .feat = 0, .first_form = 1048, .n_forms = 1 },
+    { .mn = "setnge", .feat = 0, .first_form = 1044, .n_forms = 1 },
+    { .mn = "setnl", .feat = 0, .first_form = 1046, .n_forms = 1 },
+    { .mn = "setnle", .feat = 0, .first_form = 1050, .n_forms = 1 },
+    { .mn = "setno", .feat = 0, .first_form = 1022, .n_forms = 1 },
+    { .mn = "setnp", .feat = 0, .first_form = 1041, .n_forms = 1 },
+    { .mn = "setns", .feat = 0, .first_form = 1038, .n_forms = 1 },
+    { .mn = "setnz", .feat = 0, .first_form = 1032, .n_forms = 1 },
+    { .mn = "seto", .feat = 0, .first_form = 1021, .n_forms = 1 },
+    { .mn = "setp", .feat = 0, .first_form = 1039, .n_forms = 1 },
+    { .mn = "setpe", .feat = 0, .first_form = 1040, .n_forms = 1 },
+    { .mn = "setpo", .feat = 0, .first_form = 1042, .n_forms = 1 },
+    { .mn = "sets", .feat = 0, .first_form = 1037, .n_forms = 1 },
+    { .mn = "setz", .feat = 0, .first_form = 1030, .n_forms = 1 },
+    { .mn = "sfence", .feat = CPU_FEAT_SSE2, .first_form = 617, .n_forms = 1 },
+    { .mn = "shl", .feat = 0, .first_form = 882, .n_forms = 4 },
+    { .mn = "shr", .feat = 0, .first_form = 886, .n_forms = 4 },
+    { .mn = "shufpd", .feat = CPU_FEAT_SSE2, .first_form = 485, .n_forms = 1 },
+    { .mn = "shufps", .feat = CPU_FEAT_SSE, .first_form = 484, .n_forms = 1 },
+    { .mn = "sqrtpd", .feat = CPU_FEAT_SSE2, .first_form = 349, .n_forms = 1 },
+    { .mn = "sqrtps", .feat = CPU_FEAT_SSE, .first_form = 340, .n_forms = 1 },
+    { .mn = "sqrtsd", .feat = CPU_FEAT_SSE2, .first_form = 317, .n_forms = 1 },
+    { .mn = "sqrtss", .feat = CPU_FEAT_SSE, .first_form = 316, .n_forms = 1 },
+    { .mn = "stc", .feat = 0, .first_form = 932, .n_forms = 1 },
+    { .mn = "std", .feat = 0, .first_form = 935, .n_forms = 1 },
+    { .mn = "sti", .feat = 0, .first_form = 956, .n_forms = 1 },
+    { .mn = "sub", .feat = 0, .first_form = 837, .n_forms = 7 },
+    { .mn = "subpd", .feat = CPU_FEAT_SSE2, .first_form = 346, .n_forms = 1 },
+    { .mn = "subps", .feat = CPU_FEAT_SSE, .first_form = 337, .n_forms = 1 },
+    { .mn = "subsd", .feat = CPU_FEAT_SSE2, .first_form = 311, .n_forms = 1 },
+    { .mn = "subss", .feat = CPU_FEAT_SSE, .first_form = 310, .n_forms = 1 },
+    { .mn = "swapgs", .feat = 0, .first_form = 951, .n_forms = 1 },
+    { .mn = "syscall", .feat = 0, .first_form = 926, .n_forms = 1 },
+    { .mn = "sysenter", .feat = 0, .first_form = 949, .n_forms = 1 },
+    { .mn = "sysexit", .feat = 0, .first_form = 950, .n_forms = 1 },
+    { .mn = "test", .feat = 0, .first_form = 858, .n_forms = 4 },
+    { .mn = "tzcnt", .feat = CPU_FEAT_BMI1, .first_form = 589, .n_forms = 3 },
+    { .mn = "ucomisd", .feat = CPU_FEAT_SSE2, .first_form = 325, .n_forms = 1 },
+    { .mn = "ucomiss", .feat = CPU_FEAT_SSE, .first_form = 324, .n_forms = 1 },
+    { .mn = "ud2", .feat = 0, .first_form = 930, .n_forms = 1 },
+    { .mn = "unpckhpd", .feat = CPU_FEAT_SSE2, .first_form = 353, .n_forms = 1 },
+    { .mn = "unpckhps", .feat = CPU_FEAT_SSE, .first_form = 344, .n_forms = 1 },
+    { .mn = "unpcklpd", .feat = CPU_FEAT_SSE2, .first_form = 352, .n_forms = 1 },
+    { .mn = "unpcklps", .feat = CPU_FEAT_SSE, .first_form = 343, .n_forms = 1 },
+    { .mn = "vaddpd", .feat = CPU_FEAT_AVX, .first_form = 138, .n_forms = 3 },
+    { .mn = "vaddps", .feat = CPU_FEAT_AVX, .first_form = 135, .n_forms = 3 },
+    { .mn = "vaddsd", .feat = CPU_FEAT_AVX, .first_form = 143, .n_forms = 2 },
+    { .mn = "vaddss", .feat = CPU_FEAT_AVX, .first_form = 141, .n_forms = 2 },
+    { .mn = "vaddsubpd", .feat = CPU_FEAT_AVX, .first_form = 191, .n_forms = 1 },
+    { .mn = "vaddsubps", .feat = CPU_FEAT_AVX, .first_form = 190, .n_forms = 1 },
+    { .mn = "vandnpd", .feat = CPU_FEAT_AVX, .first_form = 185, .n_forms = 1 },
+    { .mn = "vandnps", .feat = CPU_FEAT_AVX, .first_form = 184, .n_forms = 1 },
+    { .mn = "vandpd", .feat = CPU_FEAT_AVX, .first_form = 183, .n_forms = 1 },
+    { .mn = "vandps", .feat = CPU_FEAT_AVX, .first_form = 182, .n_forms = 1 },
+    { .mn = "vbroadcastsd", .feat = CPU_FEAT_AVX, .first_form = 293, .n_forms = 1 },
+    { .mn = "vbroadcastss", .feat = CPU_FEAT_AVX, .first_form = 292, .n_forms = 1 },
+    { .mn = "vcmppd", .feat = CPU_FEAT_AVX, .first_form = 274, .n_forms = 1 },
+    { .mn = "vcmpps", .feat = CPU_FEAT_AVX, .first_form = 273, .n_forms = 1 },
+    { .mn = "vcmpsd", .feat = CPU_FEAT_AVX, .first_form = 276, .n_forms = 1 },
+    { .mn = "vcmpss", .feat = CPU_FEAT_AVX, .first_form = 275, .n_forms = 1 },
+    { .mn = "vcomisd", .feat = CPU_FEAT_AVX, .first_form = 271, .n_forms = 1 },
+    { .mn = "vcomiss", .feat = CPU_FEAT_AVX, .first_form = 269, .n_forms = 1 },
+    { .mn = "vcvtdq2pd", .feat = CPU_FEAT_AVX, .first_form = 236, .n_forms = 2 },
+    { .mn = "vcvtdq2ps", .feat = CPU_FEAT_AVX, .first_form = 249, .n_forms = 2 },
+    { .mn = "vcvtpd2dq", .feat = CPU_FEAT_AVX, .first_form = 243, .n_forms = 3 },
+    { .mn = "vcvtpd2ps", .feat = CPU_FEAT_AVX, .first_form = 238, .n_forms = 5 },
+    { .mn = "vcvtps2dq", .feat = CPU_FEAT_AVX, .first_form = 251, .n_forms = 1 },
+    { .mn = "vcvtps2pd", .feat = CPU_FEAT_AVX, .first_form = 231, .n_forms = 5 },
+    { .mn = "vcvtsd2si", .feat = CPU_FEAT_AVX, .first_form = 257, .n_forms = 2 },
+    { .mn = "vcvtsd2ss", .feat = CPU_FEAT_AVX, .first_form = 197, .n_forms = 1 },
+    { .mn = "vcvtsi2sd", .feat = CPU_FEAT_AVX, .first_form = 265, .n_forms = 4 },
+    { .mn = "vcvtsi2ss", .feat = CPU_FEAT_AVX, .first_form = 261, .n_forms = 4 },
+    { .mn = "vcvtss2sd", .feat = CPU_FEAT_AVX, .first_form = 196, .n_forms = 1 },
+    { .mn = "vcvtss2si", .feat = CPU_FEAT_AVX, .first_form = 253, .n_forms = 2 },
+    { .mn = "vcvttpd2dq", .feat = CPU_FEAT_AVX, .first_form = 246, .n_forms = 3 },
+    { .mn = "vcvttps2dq", .feat = CPU_FEAT_AVX, .first_form = 252, .n_forms = 1 },
+    { .mn = "vcvttsd2si", .feat = CPU_FEAT_AVX, .first_form = 259, .n_forms = 2 },
+    { .mn = "vcvttss2si", .feat = CPU_FEAT_AVX, .first_form = 255, .n_forms = 2 },
+    { .mn = "vdivpd", .feat = CPU_FEAT_AVX, .first_form = 163, .n_forms = 1 },
+    { .mn = "vdivps", .feat = CPU_FEAT_AVX, .first_form = 162, .n_forms = 1 },
+    { .mn = "vdivsd", .feat = CPU_FEAT_AVX, .first_form = 166, .n_forms = 2 },
+    { .mn = "vdivss", .feat = CPU_FEAT_AVX, .first_form = 164, .n_forms = 2 },
+    { .mn = "vextractf128", .feat = CPU_FEAT_AVX, .first_form = 296, .n_forms = 1 },
+    { .mn = "vextracti128", .feat = CPU_FEAT_AVX2, .first_form = 297, .n_forms = 1 },
+    { .mn = "vhaddpd", .feat = CPU_FEAT_AVX, .first_form = 193, .n_forms = 1 },
+    { .mn = "vhaddps", .feat = CPU_FEAT_AVX, .first_form = 192, .n_forms = 1 },
+    { .mn = "vhsubpd", .feat = CPU_FEAT_AVX, .first_form = 195, .n_forms = 1 },
+    { .mn = "vhsubps", .feat = CPU_FEAT_AVX, .first_form = 194, .n_forms = 1 },
+    { .mn = "vinsertf128", .feat = CPU_FEAT_AVX, .first_form = 294, .n_forms = 1 },
+    { .mn = "vinserti128", .feat = CPU_FEAT_AVX2, .first_form = 295, .n_forms = 1 },
+    { .mn = "vlddqu", .feat = CPU_FEAT_AVX, .first_form = 287, .n_forms = 1 },
+    { .mn = "vmaskmovpd", .feat = CPU_FEAT_AVX, .first_form = 281, .n_forms = 2 },
+    { .mn = "vmaskmovps", .feat = CPU_FEAT_AVX, .first_form = 279, .n_forms = 2 },
+    { .mn = "vmaxpd", .feat = CPU_FEAT_AVX, .first_form = 173, .n_forms = 1 },
+    { .mn = "vmaxps", .feat = CPU_FEAT_AVX, .first_form = 172, .n_forms = 1 },
+    { .mn = "vmaxsd", .feat = CPU_FEAT_AVX, .first_form = 175, .n_forms = 1 },
+    { .mn = "vmaxss", .feat = CPU_FEAT_AVX, .first_form = 174, .n_forms = 1 },
+    { .mn = "vminpd", .feat = CPU_FEAT_AVX, .first_form = 169, .n_forms = 1 },
+    { .mn = "vminps", .feat = CPU_FEAT_AVX, .first_form = 168, .n_forms = 1 },
+    { .mn = "vminsd", .feat = CPU_FEAT_AVX, .first_form = 171, .n_forms = 1 },
+    { .mn = "vminss", .feat = CPU_FEAT_AVX, .first_form = 170, .n_forms = 1 },
+    { .mn = "vmovapd", .feat = CPU_FEAT_AVX, .first_form = 204, .n_forms = 2 },
+    { .mn = "vmovaps", .feat = CPU_FEAT_AVX, .first_form = 202, .n_forms = 2 },
+    { .mn = "vmovd", .feat = CPU_FEAT_AVX, .first_form = 223, .n_forms = 2 },
+    { .mn = "vmovddup", .feat = CPU_FEAT_AVX, .first_form = 214, .n_forms = 1 },
+    { .mn = "vmovdqa", .feat = CPU_FEAT_AVX, .first_form = 210, .n_forms = 2 },
+    { .mn = "vmovdqu", .feat = CPU_FEAT_AVX, .first_form = 212, .n_forms = 2 },
+    { .mn = "vmovdqu32", .feat = CPU_FEAT_AVX512F, .first_form = 1055, .n_forms = 2 },
+    { .mn = "vmovdqu8", .feat = CPU_FEAT_AVX512BW, .first_form = 1057, .n_forms = 2 },
+    { .mn = "vmovmskpd", .feat = CPU_FEAT_AVX, .first_form = 291, .n_forms = 1 },
+    { .mn = "vmovmskps", .feat = CPU_FEAT_AVX, .first_form = 290, .n_forms = 1 },
+    { .mn = "vmovntdq", .feat = CPU_FEAT_AVX, .first_form = 230, .n_forms = 1 },
+    { .mn = "vmovntpd", .feat = CPU_FEAT_AVX, .first_form = 229, .n_forms = 1 },
+    { .mn = "vmovntps", .feat = CPU_FEAT_AVX, .first_form = 228, .n_forms = 1 },
+    { .mn = "vmovq", .feat = CPU_FEAT_AVX, .first_form = 225, .n_forms = 3 },
+    { .mn = "vmovsd", .feat = CPU_FEAT_AVX, .first_form = 220, .n_forms = 3 },
+    { .mn = "vmovshdup", .feat = CPU_FEAT_AVX, .first_form = 216, .n_forms = 1 },
+    { .mn = "vmovsldup", .feat = CPU_FEAT_AVX, .first_form = 215, .n_forms = 1 },
+    { .mn = "vmovss", .feat = CPU_FEAT_AVX, .first_form = 217, .n_forms = 3 },
+    { .mn = "vmovupd", .feat = CPU_FEAT_AVX, .first_form = 208, .n_forms = 2 },
+    { .mn = "vmovups", .feat = CPU_FEAT_AVX, .first_form = 206, .n_forms = 2 },
+    { .mn = "vmulpd", .feat = CPU_FEAT_AVX, .first_form = 156, .n_forms = 2 },
+    { .mn = "vmulps", .feat = CPU_FEAT_AVX, .first_form = 153, .n_forms = 3 },
+    { .mn = "vmulsd", .feat = CPU_FEAT_AVX, .first_form = 160, .n_forms = 2 },
+    { .mn = "vmulss", .feat = CPU_FEAT_AVX, .first_form = 158, .n_forms = 2 },
+    { .mn = "vorpd", .feat = CPU_FEAT_AVX, .first_form = 187, .n_forms = 1 },
+    { .mn = "vorps", .feat = CPU_FEAT_AVX, .first_form = 186, .n_forms = 1 },
+    { .mn = "vpabsb", .feat = CPU_FEAT_AVX2, .first_form = 82, .n_forms = 1 },
+    { .mn = "vpabsd", .feat = CPU_FEAT_AVX2, .first_form = 84, .n_forms = 1 },
+    { .mn = "vpabsw", .feat = CPU_FEAT_AVX2, .first_form = 83, .n_forms = 1 },
+    { .mn = "vpackssdw", .feat = CPU_FEAT_AVX2, .first_form = 55, .n_forms = 1 },
+    { .mn = "vpacksswb", .feat = CPU_FEAT_AVX2, .first_form = 54, .n_forms = 1 },
+    { .mn = "vpackusdw", .feat = CPU_FEAT_AVX2, .first_form = 72, .n_forms = 1 },
+    { .mn = "vpackuswb", .feat = CPU_FEAT_AVX2, .first_form = 56, .n_forms = 1 },
+    { .mn = "vpaddb", .feat = CPU_FEAT_AVX2, .first_form = 0, .n_forms = 1 },
+    { .mn = "vpaddd", .feat = CPU_FEAT_AVX2, .first_form = 2, .n_forms = 3 },
+    { .mn = "vpaddq", .feat = CPU_FEAT_AVX2, .first_form = 5, .n_forms = 3 },
+    { .mn = "vpaddsb", .feat = CPU_FEAT_AVX2, .first_form = 13, .n_forms = 1 },
+    { .mn = "vpaddsw", .feat = CPU_FEAT_AVX2, .first_form = 14, .n_forms = 1 },
+    { .mn = "vpaddusb", .feat = CPU_FEAT_AVX2, .first_form = 15, .n_forms = 1 },
+    { .mn = "vpaddusw", .feat = CPU_FEAT_AVX2, .first_form = 16, .n_forms = 1 },
+    { .mn = "vpaddw", .feat = CPU_FEAT_AVX2, .first_form = 1, .n_forms = 1 },
+    { .mn = "vpand", .feat = CPU_FEAT_AVX2, .first_form = 21, .n_forms = 1 },
+    { .mn = "vpandd", .feat = CPU_FEAT_AVX512F, .first_form = 1051, .n_forms = 2 },
+    { .mn = "vpandn", .feat = CPU_FEAT_AVX2, .first_form = 22, .n_forms = 1 },
+    { .mn = "vpavgb", .feat = CPU_FEAT_AVX2, .first_form = 38, .n_forms = 1 },
+    { .mn = "vpavgw", .feat = CPU_FEAT_AVX2, .first_form = 39, .n_forms = 1 },
+    { .mn = "vpcmpeqb", .feat = CPU_FEAT_AVX2, .first_form = 25, .n_forms = 1 },
+    { .mn = "vpcmpeqd", .feat = CPU_FEAT_AVX2, .first_form = 27, .n_forms = 3 },
+    { .mn = "vpcmpeqq", .feat = CPU_FEAT_AVX2, .first_form = 70, .n_forms = 2 },
+    { .mn = "vpcmpeqw", .feat = CPU_FEAT_AVX2, .first_form = 26, .n_forms = 1 },
+    { .mn = "vpcmpgtb", .feat = CPU_FEAT_AVX2, .first_form = 30, .n_forms = 1 },
+    { .mn = "vpcmpgtd", .feat = CPU_FEAT_AVX2, .first_form = 32, .n_forms = 2 },
+    { .mn = "vpcmpgtq", .feat = CPU_FEAT_AVX512F, .first_form = 1059, .n_forms = 1 },
+    { .mn = "vpcmpgtw", .feat = CPU_FEAT_AVX2, .first_form = 31, .n_forms = 1 },
+    { .mn = "vperm2f128", .feat = CPU_FEAT_AVX, .first_form = 298, .n_forms = 1 },
+    { .mn = "vperm2i128", .feat = CPU_FEAT_AVX2, .first_form = 299, .n_forms = 1 },
+    { .mn = "vpermd", .feat = CPU_FEAT_AVX2, .first_form = 305, .n_forms = 1 },
+    { .mn = "vpermilpd", .feat = CPU_FEAT_AVX, .first_form = 302, .n_forms = 2 },
+    { .mn = "vpermilps", .feat = CPU_FEAT_AVX, .first_form = 300, .n_forms = 2 },
+    { .mn = "vpermpd", .feat = CPU_FEAT_AVX2, .first_form = 307, .n_forms = 1 },
+    { .mn = "vpermps", .feat = CPU_FEAT_AVX2, .first_form = 304, .n_forms = 1 },
+    { .mn = "vpermq", .feat = CPU_FEAT_AVX2, .first_form = 306, .n_forms = 1 },
+    { .mn = "vphaddd", .feat = CPU_FEAT_AVX2, .first_form = 58, .n_forms = 1 },
+    { .mn = "vphaddsw", .feat = CPU_FEAT_AVX2, .first_form = 59, .n_forms = 1 },
+    { .mn = "vphaddw", .feat = CPU_FEAT_AVX2, .first_form = 57, .n_forms = 1 },
+    { .mn = "vphsubd", .feat = CPU_FEAT_AVX2, .first_form = 61, .n_forms = 1 },
+    { .mn = "vphsubsw", .feat = CPU_FEAT_AVX2, .first_form = 62, .n_forms = 1 },
+    { .mn = "vphsubw", .feat = CPU_FEAT_AVX2, .first_form = 60, .n_forms = 1 },
+    { .mn = "vpmaddubsw", .feat = CPU_FEAT_AVX2, .first_form = 63, .n_forms = 1 },
+    { .mn = "vpmaddwd", .feat = CPU_FEAT_AVX2, .first_form = 44, .n_forms = 1 },
+    { .mn = "vpmaskmovd", .feat = CPU_FEAT_AVX2, .first_form = 283, .n_forms = 2 },
+    { .mn = "vpmaskmovq", .feat = CPU_FEAT_AVX2, .first_form = 285, .n_forms = 2 },
+    { .mn = "vpmaxsb", .feat = CPU_FEAT_AVX2, .first_form = 77, .n_forms = 1 },
+    { .mn = "vpmaxsd", .feat = CPU_FEAT_AVX2, .first_form = 78, .n_forms = 1 },
+    { .mn = "vpmaxsw", .feat = CPU_FEAT_AVX2, .first_form = 37, .n_forms = 1 },
+    { .mn = "vpmaxub", .feat = CPU_FEAT_AVX2, .first_form = 35, .n_forms = 1 },
+    { .mn = "vpmaxud", .feat = CPU_FEAT_AVX2, .first_form = 80, .n_forms = 1 },
+    { .mn = "vpmaxuw", .feat = CPU_FEAT_AVX2, .first_form = 79, .n_forms = 1 },
+    { .mn = "vpminsb", .feat = CPU_FEAT_AVX2, .first_form = 73, .n_forms = 1 },
+    { .mn = "vpminsd", .feat = CPU_FEAT_AVX2, .first_form = 74, .n_forms = 1 },
+    { .mn = "vpminsw", .feat = CPU_FEAT_AVX2, .first_form = 36, .n_forms = 1 },
+    { .mn = "vpminub", .feat = CPU_FEAT_AVX2, .first_form = 34, .n_forms = 1 },
+    { .mn = "vpminud", .feat = CPU_FEAT_AVX2, .first_form = 76, .n_forms = 1 },
+    { .mn = "vpminuw", .feat = CPU_FEAT_AVX2, .first_form = 75, .n_forms = 1 },
+    { .mn = "vpmovsxbd", .feat = CPU_FEAT_AVX2, .first_form = 90, .n_forms = 2 },
+    { .mn = "vpmovsxbq", .feat = CPU_FEAT_AVX2, .first_form = 92, .n_forms = 2 },
+    { .mn = "vpmovsxbw", .feat = CPU_FEAT_AVX2, .first_form = 88, .n_forms = 2 },
+    { .mn = "vpmovsxdq", .feat = CPU_FEAT_AVX2, .first_form = 98, .n_forms = 2 },
+    { .mn = "vpmovsxwd", .feat = CPU_FEAT_AVX2, .first_form = 94, .n_forms = 2 },
+    { .mn = "vpmovsxwq", .feat = CPU_FEAT_AVX2, .first_form = 96, .n_forms = 2 },
+    { .mn = "vpmovzxbd", .feat = CPU_FEAT_AVX2, .first_form = 102, .n_forms = 2 },
+    { .mn = "vpmovzxbq", .feat = CPU_FEAT_AVX2, .first_form = 104, .n_forms = 2 },
+    { .mn = "vpmovzxbw", .feat = CPU_FEAT_AVX2, .first_form = 100, .n_forms = 2 },
+    { .mn = "vpmovzxdq", .feat = CPU_FEAT_AVX2, .first_form = 110, .n_forms = 2 },
+    { .mn = "vpmovzxwd", .feat = CPU_FEAT_AVX2, .first_form = 106, .n_forms = 2 },
+    { .mn = "vpmovzxwq", .feat = CPU_FEAT_AVX2, .first_form = 108, .n_forms = 2 },
+    { .mn = "vpmuldq", .feat = CPU_FEAT_AVX2, .first_form = 69, .n_forms = 1 },
+    { .mn = "vpmulhrsw", .feat = CPU_FEAT_AVX2, .first_form = 67, .n_forms = 1 },
+    { .mn = "vpmulhuw", .feat = CPU_FEAT_AVX2, .first_form = 42, .n_forms = 1 },
+    { .mn = "vpmulhw", .feat = CPU_FEAT_AVX2, .first_form = 41, .n_forms = 1 },
+    { .mn = "vpmulld", .feat = CPU_FEAT_AVX2, .first_form = 81, .n_forms = 1 },
+    { .mn = "vpmullw", .feat = CPU_FEAT_AVX2, .first_form = 40, .n_forms = 1 },
+    { .mn = "vpmuludq", .feat = CPU_FEAT_AVX2, .first_form = 43, .n_forms = 1 },
+    { .mn = "vpor", .feat = CPU_FEAT_AVX2, .first_form = 23, .n_forms = 1 },
+    { .mn = "vpord", .feat = CPU_FEAT_AVX512F, .first_form = 1053, .n_forms = 1 },
+    { .mn = "vpsadbw", .feat = CPU_FEAT_AVX2, .first_form = 45, .n_forms = 1 },
+    { .mn = "vpshufb", .feat = CPU_FEAT_AVX2, .first_form = 68, .n_forms = 1 },
+    { .mn = "vpshufd", .feat = CPU_FEAT_AVX2, .first_form = 112, .n_forms = 1 },
+    { .mn = "vpshufhw", .feat = CPU_FEAT_AVX2, .first_form = 114, .n_forms = 1 },
+    { .mn = "vpshuflw", .feat = CPU_FEAT_AVX2, .first_form = 113, .n_forms = 1 },
+    { .mn = "vpsignb", .feat = CPU_FEAT_AVX2, .first_form = 64, .n_forms = 1 },
+    { .mn = "vpsignd", .feat = CPU_FEAT_AVX2, .first_form = 66, .n_forms = 1 },
+    { .mn = "vpsignw", .feat = CPU_FEAT_AVX2, .first_form = 65, .n_forms = 1 },
+    { .mn = "vpslld", .feat = CPU_FEAT_AVX2, .first_form = 117, .n_forms = 3 },
+    { .mn = "vpslldq", .feat = CPU_FEAT_AVX2, .first_form = 133, .n_forms = 1 },
+    { .mn = "vpsllq", .feat = CPU_FEAT_AVX2, .first_form = 120, .n_forms = 2 },
+    { .mn = "vpsllw", .feat = CPU_FEAT_AVX2, .first_form = 115, .n_forms = 2 },
+    { .mn = "vpsrad", .feat = CPU_FEAT_AVX2, .first_form = 131, .n_forms = 2 },
+    { .mn = "vpsraw", .feat = CPU_FEAT_AVX2, .first_form = 129, .n_forms = 2 },
+    { .mn = "vpsrld", .feat = CPU_FEAT_AVX2, .first_form = 124, .n_forms = 3 },
+    { .mn = "vpsrldq", .feat = CPU_FEAT_AVX2, .first_form = 134, .n_forms = 1 },
+    { .mn = "vpsrlq", .feat = CPU_FEAT_AVX2, .first_form = 127, .n_forms = 2 },
+    { .mn = "vpsrlw", .feat = CPU_FEAT_AVX2, .first_form = 122, .n_forms = 2 },
+    { .mn = "vpsubb", .feat = CPU_FEAT_AVX2, .first_form = 8, .n_forms = 1 },
+    { .mn = "vpsubd", .feat = CPU_FEAT_AVX2, .first_form = 10, .n_forms = 2 },
+    { .mn = "vpsubq", .feat = CPU_FEAT_AVX2, .first_form = 12, .n_forms = 1 },
+    { .mn = "vpsubsb", .feat = CPU_FEAT_AVX2, .first_form = 17, .n_forms = 1 },
+    { .mn = "vpsubsw", .feat = CPU_FEAT_AVX2, .first_form = 18, .n_forms = 1 },
+    { .mn = "vpsubusb", .feat = CPU_FEAT_AVX2, .first_form = 19, .n_forms = 1 },
+    { .mn = "vpsubusw", .feat = CPU_FEAT_AVX2, .first_form = 20, .n_forms = 1 },
+    { .mn = "vpsubw", .feat = CPU_FEAT_AVX2, .first_form = 9, .n_forms = 1 },
+    { .mn = "vptest", .feat = CPU_FEAT_AVX, .first_form = 85, .n_forms = 1 },
+    { .mn = "vptestmd", .feat = CPU_FEAT_AVX512F, .first_form = 1060, .n_forms = 1 },
+    { .mn = "vptestmq", .feat = CPU_FEAT_AVX512F, .first_form = 1061, .n_forms = 1 },
+    { .mn = "vpunpckhbw", .feat = CPU_FEAT_AVX2, .first_form = 50, .n_forms = 1 },
+    { .mn = "vpunpckhdq", .feat = CPU_FEAT_AVX2, .first_form = 52, .n_forms = 1 },
+    { .mn = "vpunpckhqdq", .feat = CPU_FEAT_AVX2, .first_form = 53, .n_forms = 1 },
+    { .mn = "vpunpckhwd", .feat = CPU_FEAT_AVX2, .first_form = 51, .n_forms = 1 },
+    { .mn = "vpunpcklbw", .feat = CPU_FEAT_AVX2, .first_form = 46, .n_forms = 1 },
+    { .mn = "vpunpckldq", .feat = CPU_FEAT_AVX2, .first_form = 48, .n_forms = 1 },
+    { .mn = "vpunpcklqdq", .feat = CPU_FEAT_AVX2, .first_form = 49, .n_forms = 1 },
+    { .mn = "vpunpcklwd", .feat = CPU_FEAT_AVX2, .first_form = 47, .n_forms = 1 },
+    { .mn = "vpxor", .feat = CPU_FEAT_AVX2, .first_form = 24, .n_forms = 1 },
+    { .mn = "vpxord", .feat = CPU_FEAT_AVX512F, .first_form = 1054, .n_forms = 1 },
+    { .mn = "vshufpd", .feat = CPU_FEAT_AVX, .first_form = 278, .n_forms = 1 },
+    { .mn = "vshufps", .feat = CPU_FEAT_AVX, .first_form = 277, .n_forms = 1 },
+    { .mn = "vsqrtpd", .feat = CPU_FEAT_AVX, .first_form = 177, .n_forms = 1 },
+    { .mn = "vsqrtps", .feat = CPU_FEAT_AVX, .first_form = 176, .n_forms = 1 },
+    { .mn = "vsqrtsd", .feat = CPU_FEAT_AVX, .first_form = 180, .n_forms = 2 },
+    { .mn = "vsqrtss", .feat = CPU_FEAT_AVX, .first_form = 178, .n_forms = 2 },
+    { .mn = "vsubpd", .feat = CPU_FEAT_AVX, .first_form = 147, .n_forms = 2 },
+    { .mn = "vsubps", .feat = CPU_FEAT_AVX, .first_form = 145, .n_forms = 2 },
+    { .mn = "vsubsd", .feat = CPU_FEAT_AVX, .first_form = 151, .n_forms = 2 },
+    { .mn = "vsubss", .feat = CPU_FEAT_AVX, .first_form = 149, .n_forms = 2 },
+    { .mn = "vtestpd", .feat = CPU_FEAT_AVX, .first_form = 87, .n_forms = 1 },
+    { .mn = "vtestps", .feat = CPU_FEAT_AVX, .first_form = 86, .n_forms = 1 },
+    { .mn = "vucomisd", .feat = CPU_FEAT_AVX, .first_form = 272, .n_forms = 1 },
+    { .mn = "vucomiss", .feat = CPU_FEAT_AVX, .first_form = 270, .n_forms = 1 },
+    { .mn = "vunpckhpd", .feat = CPU_FEAT_AVX, .first_form = 201, .n_forms = 1 },
+    { .mn = "vunpckhps", .feat = CPU_FEAT_AVX, .first_form = 199, .n_forms = 1 },
+    { .mn = "vunpcklpd", .feat = CPU_FEAT_AVX, .first_form = 200, .n_forms = 1 },
+    { .mn = "vunpcklps", .feat = CPU_FEAT_AVX, .first_form = 198, .n_forms = 1 },
+    { .mn = "vxorpd", .feat = CPU_FEAT_AVX, .first_form = 189, .n_forms = 1 },
+    { .mn = "vxorps", .feat = CPU_FEAT_AVX, .first_form = 188, .n_forms = 1 },
+    { .mn = "vzeroall", .feat = CPU_FEAT_AVX, .first_form = 289, .n_forms = 1 },
+    { .mn = "vzeroupper", .feat = CPU_FEAT_AVX, .first_form = 288, .n_forms = 1 },
+    { .mn = "wbinvd", .feat = 0, .first_form = 953, .n_forms = 1 },
+    { .mn = "wrmsr", .feat = 0, .first_form = 948, .n_forms = 1 },
+    { .mn = "wrpkru", .feat = CPU_FEAT_PKU, .first_form = 624, .n_forms = 1 },
+    { .mn = "xadd", .feat = 0, .first_form = 785, .n_forms = 2 },
+    { .mn = "xchg", .feat = 0, .first_form = 781, .n_forms = 4 },
+    { .mn = "xgetbv", .feat = CPU_FEAT_XSAVE, .first_form = 621, .n_forms = 1 },
+    { .mn = "xor", .feat = 0, .first_form = 844, .n_forms = 7 },
+    { .mn = "xorpd", .feat = CPU_FEAT_SSE2, .first_form = 333, .n_forms = 1 },
+    { .mn = "xorps", .feat = CPU_FEAT_SSE, .first_form = 329, .n_forms = 1 },
+    { .mn = "xsetbv", .feat = CPU_FEAT_XSAVE, .first_form = 622, .n_forms = 1 },
 };
 
-/* 助记符查找：忽略大小写。cpu_mn_eq 由 lang_cpu_tables.h 提供。 */
+/* 助记符比较：忽略大小写，返回 <0 / 0 / >0。 */
+static int insn_mn_cmp(const char *a, const char *b) {
+    for (;;) {
+        char ca = *a;
+        char cb = *b;
+
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = (char)(ca - 'A' + 'a');
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = (char)(cb - 'A' + 'a');
+        }
+        if (ca != cb || !ca) {
+            return (int)(unsigned char)ca - (int)(unsigned char)cb;
+        }
+        a++;
+        b++;
+    }
+}
+
+/* 助记符查找：INSN_DEFS 按助记符（忽略大小写）排序，生成器保证
+ * 无重复，二分查找。 */
 static const InsnDef *insn_db_lookup(const char *mn) {
-    for (size_t i = 0; i < sizeof INSN_DEFS / sizeof INSN_DEFS[0]; i++) {
-        if (cpu_mn_eq(INSN_DEFS[i].mn, mn)) {
-            return &INSN_DEFS[i];
+    size_t lo = 0;
+    size_t hi = sizeof INSN_DEFS / sizeof INSN_DEFS[0];
+
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int    c = insn_mn_cmp(INSN_DEFS[mid].mn, mn);
+
+        if (c < 0) {
+            lo = mid + 1;
+        } else if (c > 0) {
+            hi = mid;
+        } else {
+            return &INSN_DEFS[mid];
         }
     }
     return NULL;
