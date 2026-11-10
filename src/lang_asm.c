@@ -67,6 +67,12 @@ typedef struct {
     int       line, col;
 } RipFix;
 
+/* global/extern 声明项：符号名（拥有所有权）与声明位置（诊断用）。 */
+typedef struct {
+    char *name;
+    int   line, col;
+} DeclEntry;
+
 typedef struct {
     const char *file;
     Section    *secs;
@@ -81,6 +87,11 @@ typedef struct {
     /* 第一趟按定义/声明顺序收集的符号（finalize 时映射为 LangObj.syms） */
     LangObjSym   *sym_order;
     size_t        n_sym_order, cap_sym_order;
+
+    /* global/extern 声明（第一趟收集；校验在第一趟末） */
+    DeclEntry   *global_decls, *extern_decls;
+    size_t       n_globals, cap_globals;
+    size_t       n_externs, cap_externs;
 
     bool        seen_org;
     bool        seen_stmt;  /* 已处理过汇编语句（org 位置检查用） */
@@ -3790,6 +3801,10 @@ static void asm_init(Asm *a, const char *file, int *branch_near,
     a->sym_order = NULL;
     a->n_sym_order = 0;
     a->cap_sym_order = 0;
+    a->global_decls = NULL;
+    a->extern_decls = NULL;
+    a->n_globals = a->cap_globals = 0;
+    a->n_externs = a->cap_externs = 0;
     a->seen_org = false;
     a->seen_stmt = false;
     a->cpu_restricted = false;
@@ -3826,6 +3841,18 @@ static void asm_dispose(Asm *a) {
     free(a->sym_order);
     a->sym_order = NULL;
     a->n_sym_order = a->cap_sym_order = 0;
+    for (size_t k = 0; k < a->n_globals; k++) {
+        free(a->global_decls[k].name);
+    }
+    free(a->global_decls);
+    a->global_decls = NULL;
+    a->n_globals = a->cap_globals = 0;
+    for (size_t k = 0; k < a->n_externs; k++) {
+        free(a->extern_decls[k].name);
+    }
+    free(a->extern_decls);
+    a->extern_decls = NULL;
+    a->n_externs = a->cap_externs = 0;
     for (size_t k = 0; k < a->n_branches; k++) {
         lang_expr_free(a->branches[k].target);
     }
@@ -3841,6 +3868,116 @@ static void asm_dispose(Asm *a) {
     a->n_branches = a->cap_branches = 0;
     a->rip_fixes = NULL;
     a->n_rip_fixes = a->cap_rip_fixes = 0;
+}
+
+/* 在声明数组中查找（线性；声明数小）。 */
+static bool decl_find(const DeclEntry *decls, size_t n, const char *name) {
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(decls[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* global/extern 语句：逗号分隔的符号名列表（.name 先归属当前归属基）。
+ * 第一趟收集声明；第二趟为空操作（语法已在第一趟校验）。 */
+static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
+                              bool is_global) {
+    const char *dir = is_global ? "global" : "extern";
+
+    if (a->format != LANG_FMT_ELF64) {
+        diag_error_at(a->file, s->line, s->col, "'%s' requires elf64 output",
+                      dir);
+        return false;
+    }
+    if (a->pass == 2) {
+        return true;
+    }
+    if (body >= s->n) {
+        diag_error_at(a->file, s->line, s->col,
+                      "%s requires a list of symbol names", dir);
+        return false;
+    }
+    LangTok *merged = NULL;
+    size_t   m = 0;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m)) {
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t count = 0;
+    bool   ok = split_operands(a, merged, m, 0, s->line, s->col, &slices,
+                               &count);
+    for (size_t k = 0; ok && k < count; k++) {
+        const LangTok *t = &merged[slices[k].start];
+        if (slices[k].len != 1 || t->kind != LANG_TOK_IDENT) {
+            diag_error_at(a->file, t->line, t->col,
+                          "%s requires a list of symbol names", dir);
+            ok = false;
+            break;
+        }
+        DeclEntry *arr = is_global ? a->global_decls : a->extern_decls;
+        size_t    *np = is_global ? &a->n_globals : &a->n_externs;
+        size_t    *cap = is_global ? &a->cap_globals : &a->cap_externs;
+        if (decl_find(arr, *np, t->text)) {
+            continue; /* 重复声明幂等 */
+        }
+        if (*np == *cap) {
+            size_t ncap = *cap ? *cap * 2 : 8;
+            arr = (DeclEntry *)xrealloc(arr, ncap * sizeof *arr);
+            *cap = ncap;
+            if (is_global) {
+                a->global_decls = arr;
+            } else {
+                a->extern_decls = arr;
+            }
+        }
+        arr[*np].name = (char *)xmalloc(strlen(t->text) + 1);
+        strcpy(arr[*np].name, t->text);
+        arr[*np].line = t->line;
+        arr[*np].col = t->col;
+        (*np)++;
+        if (!is_global) {
+            /* extern 即进符号表（SHN_UNDEF），即使从未被引用 */
+            LangObjSym *rec = asm_sym_order_append(a, t->text);
+            rec->section = -1;
+            rec->global = true;
+        }
+    }
+    free(slices);
+    lang_toklist_free(merged, m);
+    return ok;
+}
+
+/* 第一趟末校验 global/extern 与定义的一致性（设计 3.1 规则 1-3）。 */
+static bool asm_validate_decls(Asm *a) {
+    for (size_t i = 0; i < a->n_globals; i++) {
+        const char *name = a->global_decls[i].name;
+        if (decl_find(a->extern_decls, a->n_externs, name)) {
+            diag_error_at(a->file, a->global_decls[i].line,
+                          a->global_decls[i].col,
+                          "symbol '%s' is declared both global and extern",
+                          name);
+            return false;
+        }
+        if (!lang_symtab_find(&a->syms, name)) {
+            diag_error_at(a->file, a->global_decls[i].line,
+                          a->global_decls[i].col,
+                          "global symbol '%s' is not defined", name);
+            return false;
+        }
+    }
+    for (size_t i = 0; i < a->n_externs; i++) {
+        const char *name = a->extern_decls[i].name;
+        if (lang_symtab_find(&a->syms, name)) {
+            diag_error_at(a->file, a->extern_decls[i].line,
+                          a->extern_decls[i].col,
+                          "extern symbol '%s' is also defined in this file",
+                          name);
+            return false;
+        }
+    }
+    return true;
 }
 
 static bool asm_stmt(Asm *a, const LangIrStmt *s) {
@@ -3860,6 +3997,16 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
                       "expected label, directive or instruction, got '%s'",
                       head->text);
         return false;
+    }
+    if (strcasecmp(head->text, "global") == 0) {
+        bool ok2 = asm_global_extern(a, s, body + 1, true);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "extern") == 0) {
+        bool ok2 = asm_global_extern(a, s, body + 1, false);
+        a->seen_stmt = true;
+        return ok2;
     }
     if (is_data_directive(head->text)) {
         /* 错误信息使用小写规范名 */
@@ -4078,6 +4225,18 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         ok = asm_pass(&a, ir);
     }
     if (ok) {
+        ok = asm_validate_decls(&a);
+    }
+    if (ok) {
+        /* global 声明应用到出现序符号 */
+        for (size_t i = 0; i < a.n_globals; i++) {
+            for (size_t k = 0; k < a.n_sym_order; k++) {
+                if (strcmp(a.sym_order[k].name, a.global_decls[i].name) == 0) {
+                    a.sym_order[k].global = true;
+                    break;
+                }
+            }
+        }
         assign_file_off(&a);
         a.cur = -1;
         free(a.last_label);
