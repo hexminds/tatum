@@ -2600,6 +2600,8 @@ git commit -m "P9: 数据伪指令与 $ 的重定位（引用感知表达式求�
 
 ### Task 8: 内存操作数（默认 RIP-relative、[abs]、PC32/32S）
 
+> **实施记录（2026-11-10，审查通过）：** 测试草稿有 3 处算术笔误，实现时按本任务 Interfaces 的语义修正（commit 3ab3e5f）：(1) 三指令样例总长 22 字节（`[abs ext]` = 48 8B 04 25 + disp32 共 8 字节，SIB 必需）；(2) `[ext+8]` 的 disp 首字节在 10（断言 b[10]==8）；(3) bin 检查 `a: nop` 占第 0 字节，`mov rax,[abs a]` 的 8B/04/25 在 2..4。另新增 `test_mem_prefix_reloc` 覆盖 lock/rep 前缀偏移修正路径（AGENTS.md 测试规则要求）。**语义（Interfaces 块）为权威。**
+
 **Files:**
 - Modify: `src/lang_asm.c`、`tests/unit/test_lang_obj.c`
 
