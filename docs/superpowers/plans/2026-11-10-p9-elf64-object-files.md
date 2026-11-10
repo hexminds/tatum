@@ -1520,6 +1520,8 @@ git commit -m "P9: 新增节属性语法（section name(...)）与 nobits 节行
 
 ### Task 6: ELF64 writer
 
+> **实施记录（2026-11-10，审查通过）：** 下方草稿代码/测试算术存在 4 处计划 bug，实现时按本任务"布局规则"块修正（实现见 commit 298d8c2）：(1) strtab 不得为 NULL 符号重复追加空名；(2) shstrtab 尾缀 `.symtab\0.strtab\0.shstrtab\0` = 26 字节（草稿 29 误）；(3) rela 节名经 `sbuf_puts(".rela")+节名+putc('\0')` 拼接；(4) 手构 golden 的 sh_info = 首个 GLOBAL 下标 = 2（草稿断言 3 误）。Step 5 的 CLI readelf 检查时序有误（`-f` 在 Task 10、重定位在 Task 7），实施时以 harness 版验证替代，端到端在 Task 10/11 复验。**布局规则块为权威，代码与测试均以规则为准。**
+
 **Files:**
 - Modify: `src/lang_obj.h`（声明 `lang_obj_write_elf64`）、`src/lang_obj.c`（实现）、`tests/unit/test_lang_obj.c`
 
