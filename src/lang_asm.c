@@ -20,11 +20,29 @@
  * 数据结构与工具
  * ================================================================ */
 
+/* 重定位项：offset 为被重定位字段在节内的起始偏移；sec_idx == -1 为
+ * 普通/外部符号（name 拥有所有权），>= 0 为第 sec_idx 节的 SECTION
+ * 符号（name 为 NULL）。 */
+typedef struct {
+    uint32_t offset;
+    uint32_t type; /* LANG_R_X86_64_* */
+    int64_t  addend;
+    char    *name;
+    int      sec_idx;
+} AsmReloc;
+
 typedef struct {
     char    *name;     /* 段名，拥有所有权 */
     uint64_t size;     /* 第一趟累计的字节数 */
     uint64_t file_off; /* 输出拼接偏移（第二趟开始前分配） */
     SBuf     bytes;    /* 第二趟写出的字节 */
+    LangSecType type;            /* 节类型（sh_type 映射） */
+    uint32_t    flags;           /* SHF_* 位 */
+    uint64_t    attr_align;      /* align 伪指令声明的对齐（2 的幂） */
+    uint64_t    max_align;       /* 节内最大数据/指令对齐 */
+    bool        attrs_declared;  /* 是否显式声明过节属性 */
+    AsmReloc   *relocs;          /* 重定位表 */
+    size_t      n_relocs, cap_relocs;
 } Section;
 
 /* CPU 能力位、CPU 型号表与指令 -> 扩展映射由 lang_cpu_tables.h 提供，
@@ -58,6 +76,12 @@ typedef struct {
     char       *last_label; /* 局部标签归属基，拥有所有权 */
     LangSymtab  syms;
     int         pass;       /* 1 或 2 */
+    LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
+
+    /* 第一趟按定义/声明顺序收集的符号（finalize 时映射为 LangObj.syms） */
+    LangObjSym   *sym_order;
+    size_t        n_sym_order, cap_sym_order;
+
     bool        seen_org;
     bool        seen_stmt;  /* 已处理过汇编语句（org 位置检查用） */
 
@@ -130,6 +154,13 @@ static int sec_ensure(Asm *a, const char *name) {
     s->size = 0;
     s->file_off = 0;
     sbuf_init(&s->bytes);
+    s->type = LANG_SEC_PROGBITS;
+    s->flags = ELF64_SHF_ALLOC;
+    s->attr_align = 1;
+    s->max_align = 1;
+    s->attrs_declared = false;
+    s->relocs = NULL;
+    s->n_relocs = s->cap_relocs = 0;
     return (int)a->n_secs++;
 }
 
@@ -150,6 +181,21 @@ static void set_last_label(Asm *a, const char *name) {
     strcpy(copy, name);
     free(a->last_label);
     a->last_label = copy;
+}
+
+/* 向符号出现序追加一项并复制 name；返回新表项。 */
+static LangObjSym *asm_sym_order_append(Asm *a, const char *name) {
+    if (a->n_sym_order == a->cap_sym_order) {
+        size_t ncap = a->cap_sym_order ? a->cap_sym_order * 2 : 8;
+        a->sym_order = (LangObjSym *)xrealloc(a->sym_order,
+                                              ncap * sizeof *a->sym_order);
+        a->cap_sym_order = ncap;
+    }
+    LangObjSym *rec = &a->sym_order[a->n_sym_order++];
+    memset(rec, 0, sizeof *rec);
+    rec->name = (char *)xmalloc(strlen(name) + 1);
+    strcpy(rec->name, name);
+    return rec;
 }
 
 /* 处理语句的标签前缀链，返回首个非标签记号的下标。两趟都会更新
@@ -173,6 +219,15 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                                         v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
+                }
+                /* 记录符号出现序（elf64 符号表顺序用；bin 模式无害） */
+                {
+                    LangObjSym *rec = asm_sym_order_append(a, name);
+                    rec->section = sec;
+                    rec->offset = a->secs[sec].size;
+                    rec->global = false;
+                    rec->section_sym = false;
+                    /* name 由 asm_sym_order_append 复制 */
                 }
             }
             if (!fresh) {
@@ -202,6 +257,15 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                     free(full);
                     *ok = false;
                     return i;
+                }
+                /* 记录符号出现序（elf64 符号表顺序用；bin 模式无害） */
+                {
+                    LangObjSym *rec = asm_sym_order_append(a, full);
+                    rec->section = sec;
+                    rec->offset = a->secs[sec].size;
+                    rec->global = false;
+                    rec->section_sym = false;
+                    /* name 由 asm_sym_order_append 复制 */
                 }
             }
             free(full);
@@ -3711,7 +3775,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
  * 两趟汇编
  * ================================================================ */
 
-static void asm_init(Asm *a, const char *file, int *branch_near) {
+static void asm_init(Asm *a, const char *file, int *branch_near,
+                     LangAsmFormat format) {
     a->file = file;
     a->secs = NULL;
     a->n_secs = 0;
@@ -3721,6 +3786,10 @@ static void asm_init(Asm *a, const char *file, int *branch_near) {
     a->last_label = NULL;
     lang_symtab_init(&a->syms);
     a->pass = 1;
+    a->format = format;
+    a->sym_order = NULL;
+    a->n_sym_order = 0;
+    a->cap_sym_order = 0;
     a->seen_org = false;
     a->seen_stmt = false;
     a->cpu_restricted = false;
@@ -3743,10 +3812,20 @@ static void asm_dispose(Asm *a) {
     for (size_t k = 0; k < a->n_secs; k++) {
         free(a->secs[k].name);
         sbuf_free(&a->secs[k].bytes);
+        for (size_t r = 0; r < a->secs[k].n_relocs; r++) {
+            free(a->secs[k].relocs[r].name);
+        }
+        free(a->secs[k].relocs);
     }
     free(a->secs);
     free(a->last_label);
     lang_symtab_free(&a->syms);
+    for (size_t k = 0; k < a->n_sym_order; k++) {
+        free(a->sym_order[k].name);
+    }
+    free(a->sym_order);
+    a->sym_order = NULL;
+    a->n_sym_order = a->cap_sym_order = 0;
     for (size_t k = 0; k < a->n_branches; k++) {
         lang_expr_free(a->branches[k].target);
     }
@@ -3867,13 +3946,67 @@ static void assign_file_off(Asm *a) {
     }
 }
 
+/* 重定位项 -> 最终符号下标：sec_idx >= 0 时为节符号（下标 1+sec_idx），
+ * 否则按名线性查找（初版重定位数小，线性扫描足够）。 */
+static uint32_t asm_reloc_sym_index(const LangObj *obj, const AsmReloc *r,
+                                    const Asm *a) {
+    (void)a; /* Task 7 引入外部符号时使用 */
+    if (r->sec_idx >= 0) {
+        return (uint32_t)(1 + r->sec_idx);
+    }
+    for (size_t k = 0; k < obj->n_syms; k++) {
+        if (strcmp(obj->syms[k].name, r->name) == 0) {
+            return (uint32_t)k;
+        }
+    }
+    return 0; /* 不可达：名字必然来自定义/声明表 */
+}
+
+/* 把汇编状态转换为目标对象 IR。
+ * 符号表顺序：NULL → 节符号（按节序）→ 用户 LOCAL 符号（按出现序）
+ * → 用户 GLOBAL 符号（按出现序）。 */
+static void asm_finalize_obj(Asm *a, LangObj *obj) {
+    for (size_t k = 0; k < a->n_secs; k++) {
+        Section  *s = &a->secs[k];
+        int       idx = lang_obj_add_section(obj, s->name);
+        LangObjSection *os = &obj->secs[(size_t)idx];
+        os->type = s->type;
+        os->flags = s->flags;
+        os->align = s->attr_align > s->max_align ? s->attr_align
+                                                 : s->max_align;
+        os->size = s->size;
+        os->bytes = s->bytes;
+        sbuf_init(&s->bytes); /* 所有权移交，asm_dispose 不再释放内容 */
+        /* 重定位（Task 7 起非空） */
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            lang_obj_add_reloc(obj, idx, s->relocs[r].offset,
+                               s->relocs[r].type, s->relocs[r].addend,
+                               asm_reloc_sym_index(obj, &s->relocs[r], a));
+        }
+    }
+    lang_obj_add_sym(obj, "", -1, 0, false, false); /* NULL 符号 */
+    for (size_t k = 0; k < a->n_secs; k++) {
+        lang_obj_add_sym(obj, a->secs[k].name, (int)k, 0, false, true);
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t k = 0; k < a->n_sym_order; k++) {
+            LangObjSym *rec = &a->sym_order[k];
+            if ((pass == 0) == rec->global) { /* pass0=LOCAL, pass1=GLOBAL */
+                continue;
+            }
+            lang_obj_add_sym(obj, rec->name, rec->section, rec->offset,
+                             rec->global, false);
+        }
+    }
+}
+
 /* 松弛一轮：按当前 branch_near 布局，再检查每个 short 分支的位移是否
  * 落在 rel8 内；放不下则标记 near（单调增长，保证收敛）。成功时
  * *changed 表示本轮是否新增了 near 分支。 */
 static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
-                       bool *changed) {
+                       LangAsmFormat format, bool *changed) {
     Asm a;
-    asm_init(&a, file, branch_near);
+    asm_init(&a, file, branch_near, format);
     a.collect_branches = true;
     a.pass = 1;
 
@@ -3912,13 +4045,14 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
 }
 
 bool lang_asm_assemble(const char *file, const LangIr *ir,
-                       const LangAsmOptions *opt, SBuf *out) {
+                       const LangAsmOptions *opt, LangObj *obj) {
     size_t nstmt = ir->n ? ir->n : 1;
     int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
     memset(branch_near, 0, nstmt * sizeof *branch_near);
 
-    bool relax = !(opt && opt->branch_relax == 1);
-    bool ok = true;
+    bool          relax = !(opt && opt->branch_relax == 1);
+    LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
+    bool          ok = true;
 
     if (relax) {
         bool changed = false;
@@ -3929,7 +4063,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
                 ok = false;
                 break;
             }
-            if (!relax_step(file, ir, branch_near, &changed)) {
+            if (!relax_step(file, ir, branch_near, format, &changed)) {
                 ok = false;
                 break;
             }
@@ -3937,7 +4071,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     }
 
     Asm a;
-    asm_init(&a, file, relax ? branch_near : NULL);
+    asm_init(&a, file, relax ? branch_near : NULL, format);
 
     if (ok) {
         a.pass = 1;
@@ -3956,11 +4090,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         ok = asm_pass(&a, ir);
     }
     if (ok) {
-        for (size_t k = 0; k < a.n_secs; k++) {
-            if (a.secs[k].bytes.len > 0) {
-                sbuf_putn(out, a.secs[k].bytes.data, a.secs[k].bytes.len);
-            }
-        }
+        asm_finalize_obj(&a, obj);
     }
 
     asm_dispose(&a);

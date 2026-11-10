@@ -12,6 +12,7 @@
 #include "lang_exec.h"
 #include "lang_ir.h"
 #include "lang_lexer.h"
+#include "lang_obj.h"
 #include "lang_parser.h"
 #include "strutil.h"
 
@@ -38,6 +39,7 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
     LangModule     mod;
     LangIr         ir;
     TatumOptions   opt;
+    LangObj        obj;
     bool           ok;
 
     memset(&opt, 0, sizeof opt);
@@ -59,7 +61,12 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
     lang_ir_init(&ir);
     ok = lang_exec("<test>", &mod, &opt, &ir);
     if (ok) {
-        ok = lang_asm_assemble("<test>", &ir, aopt, out);
+        lang_obj_init(&obj);
+        ok = lang_asm_assemble("<test>", &ir, aopt, &obj);
+        if (ok) {
+            lang_obj_write_bin(&obj, out);
+        }
+        lang_obj_free(&obj);
     }
     lang_ir_free(&ir);
     lang_module_free(&mod);
@@ -728,6 +735,7 @@ static void run_tests(void) {
         const unsigned char w[] = {0xE9, 0x01, 0x00, 0x00,
                                    0x00, 0xC3, 0xC3};
         aopt.branch_relax = 1;
+        aopt.format = LANG_FMT_BIN;
         asm_ok_opt("jmp done\nret\ndone: ret\n", &aopt, w, sizeof w);
     }
     {
@@ -735,6 +743,7 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x84, 0x01, 0x00, 0x00, 0x00,
                                    0xC3, 0xC3};
         aopt.branch_relax = 1;
+        aopt.format = LANG_FMT_BIN;
         asm_ok_opt("je done\nret\ndone: ret\n", &aopt, w, sizeof w);
     }
     /* `$` 目标：松弛阶段必须按分支自身位置求值 `$` */

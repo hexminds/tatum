@@ -4,6 +4,7 @@
 #include "lang_asm.h"
 #include "lang_exec.h"
 #include "lang_lexer.h"
+#include "lang_obj.h"
 #include "lang_parser.h"
 #include "outfile.h"
 #include "strutil.h"
@@ -76,16 +77,24 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                                 rendered.len);
         sbuf_free(&rendered);
     } else if (ok) {
-        /* 默认：汇编为 flat binary */
-        SBuf bin;
-        sbuf_init(&bin);
+        /* 默认：汇编为目标对象，按格式写出（bin / elf64） */
+        LangObj obj;
+        lang_obj_init(&obj);
         LangAsmOptions aopt;
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
-        ok = lang_asm_assemble(name, &ir, &aopt, &bin) &&
-             outfile_write_binary(output, bin.data ? bin.data : "", bin.len);
-        sbuf_free(&bin);
+        aopt.format = LANG_FMT_BIN; /* Task 10 起由 opt->format 驱动 */
+        ok = lang_asm_assemble(name, &ir, &aopt, &obj);
+        if (ok) {
+            SBuf bin;
+            sbuf_init(&bin);
+            lang_obj_write_bin(&obj, &bin);
+            ok = outfile_write_binary(output, bin.data ? bin.data : "",
+                                      bin.len);
+            sbuf_free(&bin);
+        }
+        lang_obj_free(&obj);
     }
 
     lang_ir_free(&ir);
