@@ -69,18 +69,24 @@
 - `lang_run`：新语言前端入口 `lang_run_stream`，串联
   `lang_lex` → `lang_parse` → `lang_exec`，然后按模式分派：
   `--emit-asm` 时 `lang_ir_render` → `outfile_write_text`（诊断转储）；
-  默认时 `lang_asm_assemble` → `outfile_write_binary`（flat binary）。
-  失败时不写输出。
+  默认时 `lang_asm_assemble` 产出 `LangObj` 目标对象中间表示，再按
+  `-f/--format` 交给 `lang_obj_write_bin`（flat binary）或
+  `lang_obj_write_elf64`（ELF64 ET_REL）写出。失败时不写输出。
 - `lang_symbol`：新语言的汇编符号表（链式哈希，1024 桶，FNV-1a）。
   符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、
   org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
 - `lang_asm`：新语言汇编器（`docs/syntax-v0.1.md` 第 9 节）。两趟
   消费语句 IR：第一趟收集标签并累计语句大小（直接分支在 `auto` 模式
-  下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并小端写出
-  字节；各段按首次出现顺序拼接为 flat binary。支持 `db`/`dw`/`dd`/
+  下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并把节
+  字节、符号与重定位收集进 `LangObj` 中间表示（flat binary/elf64
+  输出由 `lang_obj` 的 writer 完成；elf64 下表达式求值升级为
+  "常量 + 符号引用集"，符号引用按 9.4 规则生成重定位）。支持
+  `db`/`dw`/`dd`/
   `dq`（`db` 接受双引号字节串，单引号为字符常量）、`float`/`double`
   （IEEE-754 位模式）、`resb`/`resw`/`resd`/`resq` 预留空间、`align`
-  对齐、`$` 当前位置、`org`、`section`、`cpu`
+  对齐、`$` 当前位置、`org`、`section`（含 elf64 节属性
+  `(exec, write, alloc, progbits|nobits, align=N)`）、
+  `global`/`extern`、`cpu`
   能力设置、标签定义，以及 x86-64 常用整数子集指令
   （`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/
   `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用
@@ -93,7 +99,8 @@
   （popcnt/lzcnt/tzcnt/crc32/movbe）、随机数（rdrand/rdseed）、端口
   I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、
   sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及 x87 浮点指令，包括寄存器、xmm/ymm/x87 栈寄存器、
-  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。通用寄存器
+  立即数、`[base+index*scale+disp]` 与 `[rel expr]`/`[abs expr]`
+  操作数（elf64 下内存默认 RIP-relative）。通用寄存器
   整数指令（`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/
   `movsx`/`movzx`/`imul`/`mul`/`div`/`idiv`/移位/`xchg`/`xadd`/
   `cmpxchg`/`bswap`/`bt` 族/`bsf`/`bsr`/`push`/`pop`/`ret`/`nop`/
@@ -114,6 +121,15 @@
   `66`/REX 之前。SSE/AVX/AVX2、原子、系统与扩展指令按 `cpu` 设置的型号或指令集
   能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
+- `lang_obj`：目标对象输出模块（`docs/design-object-files.md` 第
+  4/5 节）。定义 `LangObj` 中间表示——节数组（名称、字节、属性、
+  重定位表）、符号表（名称、(节, 偏移) | UNDEF、绑定）与各节
+  SECTION 符号——及两个 writer：`lang_obj_write_bin`（节按首现
+  顺序拼接，字节与 flat binary 现状一致）与
+  `lang_obj_write_elf64`（ELF64 ET_REL：header、NULL 节 → 用户节
+  按首现顺序 → `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab`
+  → `.shstrtab`；`LANG_R_X86_64_*` 数值与 System V ABI 一致）。
+  `lang_asm` 填充中间表示，`lang_run` 按格式选择 writer。
 - `lang_cpu_tables.h`：CPU 能力数据（64 位能力位掩码、通过 `parent`
   链累积的指令集级别、CPU 型号与别名）与寄存器表（`RegDef`/`REGS[]`），
   由 `tools/gen_cpu_tables.py` 读取 `tools/cpus.dat` 的 `[isa]` 与
@@ -221,9 +237,9 @@
 依赖方向严格单向：cli → opts、config、preproc；
 preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；
 lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm,
-outfile, diag}；
+lang_obj, outfile, diag}；
 lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables,
-diag, strutil}；
+lang_obj, diag, strutil}；
 lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval,
 lexer（记号/表达式工具）, diag, strutil}。
 
@@ -534,10 +550,10 @@ pp_expand(tv, depth):
 
 ## 6. 测试
 
-- `tests/unit`：14 个可执行文件
+- `tests/unit`：15 个可执行文件
   （strutil/lexer/lang_lexer/lang_parser/lang_exec/lang_symbol/
-  lang_asm/expr/macro/expand/directives/diag/opts/config），另加
-  `nasm_macros`，
+  lang_asm/lang_obj/expr/macro/expand/directives/diag/opts/config），
+  另加 `nasm_macros`，
   覆盖正常路径、错误路径与边界条件；经 ctest 注册。`test_directives` 以
   内存源驱动每条预处理指令，并在用例注释中标注所验证的隐藏特性（如
   `%str` 的括号配对与转义、宏命名空间分离、条件栈边界、`%include` 搜索

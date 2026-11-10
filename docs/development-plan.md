@@ -390,10 +390,11 @@ V'；disp8×N 按索引元素宽度压缩；无基址 + 向量索引 = VSIB，�
 
 以下为方向性预告，不承诺时间；启动前需各自先补设计文档：
 
-- **P9 目标文件输出**：ELF64 为首选（COFF/Mach-O 随后），重定位项
-  与外部符号。语法层面需先设计（`language-spec.md` 第 1 节已预告
-  "机器码编码与目标文件生成"为规范性条款的待补部分；涉及
-  `section` 属性、`global`/`extern` 声明等新语法）。
+- **P9 目标文件输出**：已实施（2026-11-10，exp/elf64 分支）：ELF64
+  ET_REL、global/extern、节属性、重定位。设计见
+  `docs/design-object-files.md`（定稿），语言行为见
+  `docs/syntax-v0.1.md` 第 9 节；COFF/Mach-O 与符号 `type` 指令
+  留待后续。
 - **P10 16/32 位输出**：`cpus.dat` 已备 `max_bits` 数据；需要操作数
   默认宽度、`67` 地址前缀、段寄存器等，规模大。
 - **P11 MMX / 3DNow!**：若 D6 结论为延后。
