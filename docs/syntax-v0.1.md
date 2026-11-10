@@ -966,6 +966,10 @@ dq 0x1234
   `vsubpd`/`vmulps`/`vmulpd`/`vpaddd`/`vpsubd`/`vpandd`/`vpord`/
   `vpxord`（EVEX.NDS，xmm/ymm/zmm 等宽，要求 avx512f）、掩码传送
   `vmovdqu32`（avx512f）/`vmovdqu8`（avx512bw）的装载/存储形式、
+  `vmovdqa32`/`vmovdqa64`（qword 为 W1）与 `vmovdqu16`（avx512bw）/
+  `vmovdqu64`（W1）的装载/存储形式、广播 `vpbroadcastd`/
+  `vpbroadcastq`（内存源按 T1S 压缩，另有 xmm 寄存器源与 r32/r64
+  源形式）、
   移位立即数 `vpslld`/`vpsrld`（EVEX.NDD：目标在 vvvv、源在
   ModRM.rm）及 qword 形式 `vpsllq`/`vpsrlq`/`vpsraq`（EVEX.NDD.W）、
   变量计数移位 `vpsllvq`/`vpsrlvq`/`vpsravq`（EVEX.NDS.W）、旋转
@@ -992,14 +996,26 @@ dq 0x1234
   （目的为 k0..k7，编码进 ModRM.reg；`{kN}` 写掩码编码进 aaa，
   k 目的不允许 `{z}`）、转换 `vcvtdq2ps`（等宽）/`vcvtps2pd`
   （源宽为目标一半，HV 元组 disp8×32）/`vcvtpd2ps`（目标宽为源
-  一半，L2 强制 512 形式）。
+  一半，L2 强制 512 形式）、压缩/扩展 `vcompressps`/`vcompresspd`
+  与 `vexpandps`/`vexpandpd`（目的可为寄存器或内存，内存形式按
+  T1S 元素宽度压缩；`{z}` 只允许寄存器目的）、窄化存储
+  `vpmovdb`/`vpmovdw`/`vpmovqb`/`vpmovqd`/`vpmovqw`（avx512f）与
+  `vpmovwb`（avx512bw）及饱和变体 `vpmovsdb`/`vpmovsdw`/
+  `vpmovsqb`/`vpmovsqd`/`vpmovsqw`/`vpmovswb` 与无符号饱和变体
+  `vpmovusdb`/`vpmovusdw`/`vpmovusqb`/`vpmovusqd`/`vpmovusqw`/
+  `vpmovuswb`（目的可为寄存器或内存，目的内存宽度随源向量宽度
+  收窄；逐宽度登记 QV/HV/OV 元组的字面值）。
   标量算术 `vaddss`/`vaddsd`/`vsubss`/`vsubsd`/`vmulss`/`vmulsd`/`vdivss`/`vdivsd`/`vsqrtss`/`vsqrtsd` 的 EVEX
   形式（L0 强制，支持掩码/零合并与嵌入式舍入；ss 为 W0、
-  sd 为 W1）。
+  sd 为 W1；内存源按 T1S 元素宽度压缩，ss→T4、sd→T8）。
   内存 disp8 压缩元组按形式登记：全向量元组（TFV）的 N 随形式
-  宽度（128/256/512 → 16/32/64），固定宽度行使用字面 T4..T64，
-  广播形式按元素大小压缩（dword→T4、qword→T8）；值非 N 倍数时
-  用 disp32。广播形式（`{1toN}`）编码 EVEX.b=1。同一助记符的 VEX 与 EVEX 形式按操作数
+  宽度（128/256/512 → 16/32/64），固定宽度行使用字面 T2..T64，
+  广播形式按元素大小压缩（dword→T4、qword→T8）；QV/HV/OV/T1S
+  等按行可确定 N 的元组直接写对应字面 Tn，不引入随 L 变化的
+  元组词；值非 N 倍数时用 disp32。广播形式（`{1toN}`）编码
+  EVEX.b=1。存储形式（如 `vmovdqu32`、`vpmov*`、`vcompress*`）
+  的掩码 `{kN}` 挂在作为目的的 ModRM.rm 内存操作数上；内存目的
+  不允许 `{z}`。同一助记符的 VEX 与 EVEX 形式按操作数
   宽度与装饰符自动选择（无装饰符时优先声明在前的非 EVEX 形式），
   扩展要求按形式独立检查。
 
@@ -1078,14 +1094,16 @@ dq 0x1234
   - 寄存器（通用、xmm/ymm/zmm、掩码 k0..k7；zmm 与 k 寄存器不可作
     地址寄存器）；
   - EVEX 装饰符：寄存器/内存操作数后可跟掩码 `{k1}`..`{k7}` 与
-    可选零合并 `{z}`（必须与掩码同时出现）；内存操作数可跟广播
+    可选零合并 `{z}`（必须与掩码同时出现；`{z}` 只允许寄存器
+    目的，内存目的无零合并语义）；内存操作数可跟广播
     `{1toN}`（N 为元素个数，N × 元素字节数必须等于向量宽度，如
     zmm 的 dword 元素为 `{1to16}`、qword 为 `{1to8}`）；标量
     128 位形式的目标操作数可跟嵌入式舍入 `{rn-sae}`/`{rd-sae}`/
     `{ru-sae}`/`{rz-sae}` 或 `{sae}`（编码进 EVEX.b 与 LL 位，
     仅标量形式有效、与广播互斥）。装饰符只允许 EVEX（AVX-512）
-    形式的目标操作数（广播必须出现在内存操作数上）；出现装饰符
-    时即使操作数为 xmm/ymm 也强制使用 EVEX 编码。
+    形式的目标操作数（存储形式的目标为第一个内存操作数；广播
+    必须出现在内存操作数上）；出现装饰符时即使操作数为 xmm/ymm
+    也强制使用 EVEX 编码。
   - 内存：`[base + index*scale + disp]`，`scale` 为 1/2/4/8，
     `base`/`index`/`disp` 均可省略；`[rel expr]` 表示 RIP 相对
     寻址，`disp` 在第二趟按指令末尾计算；`[abs expr]` 表示显式
@@ -1139,9 +1157,10 @@ dq 0x1234
   指令；MMX 暂不支持。AVX/AVX2 仅覆盖上述子集。AVX-512 已支持
   EVEX 首批指令（算术与位逻辑、掩码传送、移位与旋转、掩码目标
   比较/测试、转换、标量舍入、三目逻辑/洗牌/排列、算术扩展与 CD
-  计数/冲突检测），装饰符 `{k}{z}`/`{1toN}`/`{rn-sae}` 等；
-  剩余缺口为：更多 AVX-512 指令族（BW/DQ/VL）、掩码寄存器指令、
-  gather/scatter、融合乘加（FMA）。`cpu` 只能
+  计数/冲突检测、传送与广播、压缩/扩展与窄化存储），装饰符
+  `{k}{z}`/`{1toN}`/`{rn-sae}` 等；剩余缺口为：AVX-512 BW/DQ/VL
+  指令族的完整覆盖、掩码寄存器指令、gather/scatter、融合乘加
+  （FMA）。`cpu` 只能
   检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

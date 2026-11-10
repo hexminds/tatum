@@ -3354,11 +3354,16 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 return false;
             }
         }
+        /* 目的操作数：/s 存储形式的目的在 ModRM.rm（第一操作数），
+         * 其余形式在 ModRM.reg（第一操作数）。{k}/{z} 只允许挂在
+         * 目的上。 */
+        int dest_idx = f->store ? rm_idx : reg_idx;
         /* 掩码目的（比较/测试类）：{z} 无意义，与 NASM 一致拒绝。 */
-        if (ol->ops[reg_idx].kind == OP_REG &&
-            ol->ops[reg_idx].reg->width == 0 &&
-            ol->ops[reg_idx].zeroing) {
-            diag_error_at(a->file, ol->ops[reg_idx].line, ol->ops[reg_idx].col,
+        if (ol->ops[dest_idx].kind == OP_REG &&
+            ol->ops[dest_idx].reg->width == 0 &&
+            ol->ops[dest_idx].zeroing) {
+            diag_error_at(a->file, ol->ops[dest_idx].line,
+                          ol->ops[dest_idx].col,
                           "'{z}' is not valid with a mask destination");
             return false;
         }
@@ -3366,10 +3371,18 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         bool z = false;
         for (int i = 0; i < (int)ol->n; i++) {
             if (ol->ops[i].mask || ol->ops[i].zeroing) {
-                if (i != reg_idx) {
+                if (i != dest_idx) {
                     diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
                                   "mask decorator is only allowed on the "
                                   "destination operand");
+                    return false;
+                }
+                /* 零合并只对寄存器目的有效（内存目的写回无零合并
+                 * 语义），与 NASM 一致拒绝。 */
+                if (ol->ops[i].zeroing && ol->ops[i].kind == OP_MEM) {
+                    diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
+                                  "'{z}' is not valid with a memory "
+                                  "destination");
                     return false;
                 }
                 mask = ol->ops[i].mask;

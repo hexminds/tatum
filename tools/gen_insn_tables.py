@@ -189,6 +189,8 @@ TYPE_WORDS = {
     "m64bcst": ("INSN_OP_M64_BCST", "64 位内存，{1toN} 广播（EVEX.b）",
                 K_VPATH, F_MEM_ONLY | F_BCST, -1, 0, 8,
                 E_MEM, E_VEC_ANY, H_DWQ),
+    "m256":    ("INSN_OP_M256", "仅 256 位内存，宽度前缀可省略",
+                K_VPATH, F_MEM_ONLY, -1, 0, 32, E_MEM, E_VEC_ANY, H_DWQ),
 }
 
 # 操作数类型词 -> 生成的枚举名（其余代码沿用）。
@@ -202,13 +204,15 @@ REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "r8", "r16",
 # 可作为 ModRM.rm 角色的类型词：除立即数与 cl 外的全部类型。
 RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl", "k"}
 
-# 仅内存、或寄存器/内存皆可的类型词（存储形式的首操作数必须属于此集合）。
+# 存储形式（/s）首操作数（ModRM.rm 目的）可用的类型词。除仅内存/内存
+# 兼容词外，还包括固定向量寄存器：窄化存储（vpmovdb 等）与 compress 的
+# 目的操作数编码在 ModRM.rm，寄存器与内存两种形式共用同一 /s 行。
 MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "xmm/m128", "ymm/m256", "m8", "m16", "m32", "m64", "m128",
-             "m", "m32!", "m64!", "m16!", "m80!", "vzx/mvzx", "mvzx",
-             "zmm/m512", "r16", "r32", "r64",
+             "m256", "m", "m32!", "m64!", "m16!", "m80!", "vzx/mvzx",
+             "mvzx", "zmm/m512", "r16", "r32", "r64",
              "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
-             "gprm8", "gprmW", "memg"}
+             "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm"}
 
 # x87 内存形式允许的操作数类型词（必须显式写出宽度前缀）。
 X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!"}
@@ -228,12 +232,14 @@ ENC_RE = re.compile(
 #                    (/r|/N|/s)[+ib][.TN]。
 #   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）；
 #   TN    内存操作数的 disp8 压缩元组：实际位移 = disp8 × N
-#         （T4/T8/T16/T32/T64，缺省表示不压缩，恒用 disp32）。
+#         （T2/T4/T8/T16/T32/T64，缺省表示不压缩，恒用 disp32）。
 #   TFV   全向量元组：N 随形式的向量宽度（128/256/512 -> 16/32/64），
 #         用于 vzx 等宽度共享行；固定宽度行请使用字面 TN。
+#   宽度固定的窄化/压缩形式（QV/HV/OV/T1S）按行使用字面 TN 精确
+#   表达，无需引入随 L 变化的元组词。
 ENC_EVEX_RE = re.compile(
     r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib)?(?:\.(T4|T8|T16|T32|T64|TFV))?$"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib)?(?:\.(T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
 # 传统（非 VEX）前缀形式：SSE.<强制前缀>.<映射>:<操作码><ModRM>[+ib]，
