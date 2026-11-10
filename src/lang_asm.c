@@ -2185,6 +2185,12 @@ static unsigned prefix_byte(PrefixKind pfx) {
 /* 提取 8 位立即数并校验范围；成功时 *v 为值。 */
 static bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col,
                              int64_t *v) {
+    if (a->format == LANG_FMT_ELF64 && imm->kind == OP_IMM &&
+        expr_has_symbol(imm->imm)) {
+        diag_error_at(a->file, imm->line, imm->col,
+                      "symbol reference is not allowed in an 8-bit immediate");
+        return false;
+    }
     if (imm->kind != OP_IMM) {
         diag_error_at(a->file, imm->line, imm->col,
                       "instruction requires an 8-bit immediate operand");
@@ -2241,6 +2247,12 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
         return true;
     }
     if (port->kind == OP_IMM) {
+        if (a->format == LANG_FMT_ELF64 && expr_has_symbol(port->imm)) {
+            diag_error_at(a->file, port->line, port->col,
+                          "symbol reference is not allowed in an 8-bit "
+                          "immediate");
+            return false;
+        }
         int64_t v;
         if (!eval_maybe_symbol(a, port->imm, &v)) {
             return false;
@@ -2973,6 +2985,38 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         return false;
     }
 
+    /* elf64：mov r64, sym 强制 movabs（REX.W+B8+rd+imm64），
+     * 不用 C7 imm32sx；两趟长度一致（10 字节）。内存目的操作数不满足
+     * “r64” 条件，落到下方立即数符号检查（D7 报错）。 */
+    if (a->format == LANG_FMT_ELF64 && f->imm == 7 && width == 8 &&
+        ol->ops[0].kind == OP_REG && strcasecmp(d->mn, "mov") == 0 &&
+        !ol->ops[imm_idx].strict &&
+        ol->ops[imm_idx].kind == OP_IMM &&
+        expr_has_symbol(ol->ops[imm_idx].imm)) {
+        const RegDef *r = ol->ops[0].reg;
+        put8(b, (unsigned)(0x48 | ((r->code & 8) ? 1 : 0)));
+        put8(b, (unsigned)(0xB8 | (r->code & 7)));
+        if (a->pass == 2) {
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc,
+                            &name, &sec_idx)) {
+                return false;
+            }
+            if (has_reloc) {
+                reloc_add(a, a->cur,
+                          (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                          LANG_R_X86_64_64, name, sec_idx, field);
+            }
+            put_le(b, (uint64_t)field, 8);
+        } else {
+            put_le(b, 0, 8);
+        }
+        return true;
+    }
+
     int            reg_field = 0;
     const Operand *rmop = NULL;
     if (f->modrm == 1 || f->modrm == 3) {
@@ -3025,6 +3069,45 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
 
     if (f->imm) {
         const Operand *iop = &ol->ops[imm_idx];
+        bool sym_imm = a->format == LANG_FMT_ELF64 && iop->kind == OP_IMM &&
+                       expr_has_symbol(iop->imm);
+        if (sym_imm) {
+            /* 仅 mov r64（B8 io）与 mov r32（B8 id）允许符号立即数，
+             * 产生绝对重定位；其余指令一律拒绝（D7）。 */
+            bool is_mov = strcasecmp(d->mn, "mov") == 0 ||
+                          strcasecmp(d->mn, "movabs") == 0;
+            bool allowed = is_mov && ((width == 8 && f->imm == 8) ||
+                                      (width == 4 && f->imm == 5));
+            if (!allowed) {
+                diag_error_at(a->file, iop->line, iop->col,
+                              "symbol reference is not allowed in the "
+                              "immediate operand of '%s'",
+                              d->mn);
+                return false;
+            }
+            int len = width == 8 ? 8 : 4;
+            if (a->pass == 2) {
+                int64_t     field = 0;
+                bool        has_reloc = false;
+                const char *name = NULL;
+                int         sec_idx = -1;
+                if (!eval_write(a, iop->imm, &field, &has_reloc, &name,
+                                &sec_idx)) {
+                    return false;
+                }
+                if (has_reloc) {
+                    reloc_add(a, a->cur,
+                              (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                              width == 8 ? LANG_R_X86_64_64
+                                         : LANG_R_X86_64_32,
+                              name, sec_idx, field);
+                }
+                put_le(b, (uint64_t)field, (unsigned)len);
+            } else {
+                put_le(b, 0, (unsigned)len);
+            }
+            return true;
+        }
         int64_t        v;
         if (!eval_maybe_symbol(a, iop->imm, &v)) {
             return false;
@@ -3105,17 +3188,45 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
 
     int64_t disp = 0;
     if (a->pass == 2) {
-        int64_t target;
-        if (!asm_eval(a, ol->ops[0].imm, &target)) {
-            return false;
-        }
+        bool     has_sym = expr_has_symbol(ol->ops[0].imm);
         uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
                              a->secs[a->cur].bytes.len;
-        int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
-        disp = target - next;
-        if (!value_fits(disp, rel == 1 ? 8 : 32, true)) {
-            diag_error_at(a->file, line, col, "branch target out of range");
-            return false;
+        if (a->format == LANG_FMT_ELF64 && rel == 4 && has_sym) {
+            /* 引用符号的 near 分支：交给链接器（PLT32，加数 = 字段值
+             * − 4）；本地标签同样产生重定位，不在此消解。 */
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, ol->ops[0].imm, &field, &has_reloc, &name,
+                            &sec_idx)) {
+                return false;
+            }
+            if (has_reloc) {
+                disp = field;
+                reloc_add(a, a->cur,
+                          (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                          LANG_R_X86_64_PLT32, name, sec_idx, field - 4);
+            } else {
+                int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
+                disp = field - next;
+                if (!value_fits(disp, 32, true)) {
+                    diag_error_at(a->file, line, col,
+                                  "branch target out of range");
+                    return false;
+                }
+            }
+        } else {
+            int64_t target;
+            if (!asm_eval(a, ol->ops[0].imm, &target)) {
+                return false;
+            }
+            int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
+            disp = target - next;
+            if (!value_fits(disp, rel == 1 ? 8 : 32, true)) {
+                diag_error_at(a->file, line, col, "branch target out of range");
+                return false;
+            }
         }
     }
     put_le(b, (uint64_t)disp, rel);
@@ -4794,6 +4905,21 @@ static void asm_finalize_obj(Asm *a, LangObj *obj) {
     }
 }
 
+/* 表达式是否引用 extern（符号不在定义表；非法符号由正式趟报错）。 */
+static bool expr_refs_extern(const Asm *a, const LangExpr *e) {
+    switch (e->kind) {
+    case LANG_EXPR_IDENT:
+        return lang_symtab_find(&a->syms, e->u.text) == NULL;
+    case LANG_EXPR_UNARY:
+        return expr_refs_extern(a, e->u.unary.operand);
+    case LANG_EXPR_BINARY:
+        return expr_refs_extern(a, e->u.binary.lhs) ||
+               expr_refs_extern(a, e->u.binary.rhs);
+    default:
+        return false;
+    }
+}
+
 /* 松弛一轮：按当前 branch_near 布局，再检查每个 short 分支的位移是否
  * 落在 rel8 内；放不下则标记 near（单调增长，保证收敛）。成功时
  * *changed 表示本轮是否新增了 near 分支。 */
@@ -4816,6 +4942,12 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
     for (size_t k = 0; ok && k < a.n_branches; k++) {
         const BranchRec *rec = &a.branches[k];
         if (branch_near[rec->stmt]) {
+            continue;
+        }
+        /* elf64：extern 目标固定 near（链接期才知距离） */
+        if (a.format == LANG_FMT_ELF64 && expr_refs_extern(&a, rec->target)) {
+            branch_near[rec->stmt] = 1;
+            *changed = true;
             continue;
         }
         a.cur_override =

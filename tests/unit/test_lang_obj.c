@@ -668,6 +668,93 @@ static void test_mem_prefix_reloc(void) {
     lang_obj_free(&obj);
 }
 
+/* ---------- 指令立即数与分支 ---------- */
+
+static void test_mov_imm_relocs(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "mov rax, ext\n"
+             "mov eax, ext\n"
+             "movabs r8, ext\n"
+             "call ext\n",
+             &obj);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    /* mov rax, ext：48 B8 + 8B */
+    CHECK_I64(obj.secs[0].bytes.len, 10 + 5 + 10 + 5);
+    CHECK(b[0] == 0x48 && b[1] == 0xB8);
+    /* mov eax, ext：B8 + 4B */
+    CHECK(b[10] == 0xB8);
+    /* movabs r8, ext：49 B8 + 8B */
+    CHECK(b[15] == 0x49 && b[16] == 0xB8);
+    /* call ext：E8 + 4B */
+    CHECK(b[25] == 0xE8);
+
+    CHECK_I64(obj.secs[0].n_relocs, 4);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_64);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 2);
+    CHECK_I64(obj.secs[0].relocs[0].addend, 0);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_32);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 11);
+    CHECK_I64(obj.secs[0].relocs[2].type, LANG_R_X86_64_64);
+    CHECK_I64(obj.secs[0].relocs[2].offset, 17); /* 49 B8 后 imm64 起于 17 */
+    CHECK_I64(obj.secs[0].relocs[3].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[3].offset, 26);
+    CHECK_I64(obj.secs[0].relocs[3].addend, -4);
+    lang_obj_free(&obj);
+}
+
+static void test_branch_relocs(void) {
+    /* near 本地标签同样产生 PLT32（不消解） */
+    LangObj obj;
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_ELF64;
+    aopt.branch_relax = 1; /* 固定 near */
+    bool ok = asm_obj_opt("section .text\na: jmp a\n", &aopt, &obj);
+    CHECK(ok);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 1);
+    CHECK_I64(obj.secs[0].relocs[0].addend, -4);
+    lang_obj_free(&obj);
+
+    /* extern 目标自动固定 near（自动松弛下） */
+    LangObj obj2;
+    elf64_ok("extern ext\njmp ext\n", &obj2);
+    CHECK_I64(obj2.secs[0].bytes.len, 5); /* E9 rel32，非 EB rel8 */
+    CHECK_I64(obj2.secs[0].n_relocs, 1);
+    CHECK_I64(obj2.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    lang_obj_free(&obj2);
+
+    /* 本地短分支：直接编码，无重定位 */
+    LangObj obj3;
+    elf64_ok("a: nop\njmp a\n", &obj3);
+    CHECK_I64(obj3.secs[0].bytes.len, 3);
+    CHECK_I64(obj3.secs[0].n_relocs, 0);
+    lang_obj_free(&obj3);
+}
+
+static void test_imm_reloc_errors(void) {
+    elf64_fail("extern e\nadd rax, e\n");
+    elf64_fail("extern e\npush e\n");
+    elf64_fail("extern e\ncmp rax, e\n");
+    elf64_fail("extern e\nmov [qword 0], e\n");
+    elf64_fail("extern e\nint e\n");          /* imm8 */
+    elf64_fail("extern e\nadd rax, byte e\n"); /* imm8 */
+    elf64_fail("extern e\nmov rax, strict dword e\n"); /* strict + 符号 */
+    /* 内存目的操作数不适用 mov r64 覆写，仍属 D7 报错 */
+    elf64_fail("extern e\nmov qword [0], e\n");
+    /* imm8 端口与 SSE imm8：符号引用一律拒绝 */
+    elf64_fail("extern e\nin al, e\n");
+    elf64_fail("extern e\npshufd xmm0, xmm1, e\n");
+    /* 常量立即数不受影响 */
+    LangObj obj;
+    elf64_ok("add rax, 5\npush 7\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 0);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -687,4 +774,7 @@ static void run_tests(void) {
     test_mem_local_and_rel();
     test_mem_errors();
     test_mem_prefix_reloc();
+    test_mov_imm_relocs();
+    test_branch_relocs();
+    test_imm_reloc_errors();
 }
