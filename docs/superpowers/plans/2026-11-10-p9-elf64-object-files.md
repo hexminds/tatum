@@ -3362,7 +3362,7 @@ Task 3 的 `aopt.format = LANG_FMT_BIN;` 改为：
 `tests/golden/cases/lang_elf64_basic.tasm`：
 
 ```asm
-; ELF64 端到端：节属性、global/extern、数据/立即数/内存/分支重定位
+// ELF64 端到端：节属性、global/extern、数据/立即数/内存/分支重定位
 section .text(exec)
 global _start
 extern puts
@@ -3483,7 +3483,7 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-预期：新增 4 个 golden 用例通过；全量（此时 205 个）不回归。
+预期：新增 4 个 golden 用例通过；全量（此时 204 个）不回归。
 
 - [ ] **Step 8: 提交**
 
@@ -3624,7 +3624,7 @@ build/bin/Debug/tatum.exe --frontend=lang --format=elf64 -o /tmp/link_t.o \
 
 `docs/development-plan.md`：第 10 节 P9 条目从"展望"改写为"已实施（2026-11-10，exp/elf64 分支）：ELF64 ET_REL、global/extern、节属性、重定位；COFF/Mach-O 与符号 `type` 指令留待后续"。
 
-`docs/testing.md`：测试规模数字同步（205 个用例）；测试目录组织补 `test_lang_obj` 与 `tests/manual/check_elf64_cross.py` 说明。
+`docs/testing.md`：测试规模数字同步（204 个用例）；测试目录组织补 `test_lang_obj` 与 `tests/manual/check_elf64_cross.py` 说明。
 
 - [ ] **Step 5: 全量回归 + Release 构建**
 
