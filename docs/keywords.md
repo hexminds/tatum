@@ -805,7 +805,10 @@ tatum [options] <input>
   （`db` 接受双引号字符串，单引号为字符常量）、`resb`/`resw`/`resd`/
   `resq` 预留空间、`align` 对齐、`$` 当前位置、
   `org`/`section`/`cpu` 伪指令、标签与符号解析、x86-64 常用整数子集、
-  常用 SSE/SSE2 标量打包浮点、打包整数、字符串指令与 rep/repe/repne
+  常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、
+  AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送与打包
+  整数子集、
+  字符串指令与 rep/repe/repne
   前缀、lock 与原子指令、系统信息指令、位计数/CRC/字节序、随机数、
   端口 I/O、系统寄存器与描述符指令及 x87 浮点指令编码，见
   `docs/syntax-v0.1.md` 第 9 节），

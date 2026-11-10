@@ -84,25 +84,50 @@
   能力设置、标签定义，以及 x86-64 常用整数子集指令
   （`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/
   `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用
-  SSE/SSE2 标量打包浮点、打包整数、字符串指令（movs/stos/lods/cmps/
+  SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4.1/SSE4.2 扩展
+  指令、AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送
+  与打包整数子集、字符串指令（movs/stos/lods/cmps/
   scas 的 b/w/d/q 形式及 `rep`/`repe`/`repne` 前缀）、`lock` 前缀与
   原子指令（xadd/cmpxchg/cmpxchg8b/cmpxchg16b）、系统信息指令
   （cpuid/rdtsc/rdtscp/rdpmc/xgetbv/xsetbv）、位计数与字节序指令
   （popcnt/lzcnt/tzcnt/crc32/movbe）、随机数（rdrand/rdseed）、端口
   I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、
-  sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及 x87 浮点指令，包括寄存器、xmm/x87 栈寄存器、
-  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。前缀在
+  sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及 x87 浮点指令，包括寄存器、xmm/ymm/x87 栈寄存器、
+  立即数、`[base+index*scale+disp]` 与 `[rel expr]` 操作数。AVX/AVX2
+  指令由统一的 VEX 前缀发射器编码（自动选择 2 字节或 3 字节 VEX，
+  并校验 xmm/ymm 宽度一致）。前缀在
   `encode_insn` 中解析并校验组合合法性，其字节写在指令自身的
-  `66`/REX 之前。SSE、原子、系统与扩展指令按 `cpu` 设置的型号或指令集
+  `66`/REX 之前。SSE/AVX/AVX2、原子、系统与扩展指令按 `cpu` 设置的型号或指令集
   能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
-- `lang_cpu_tables.h`：CPU 能力数据（能力位、累积级别、CPU 型号与
-  指令集名、指令 → 所需最低扩展），由 `tools/gen_cpu_tables.py`
-  生成并纳入源码树。`lang_asm` 只保留 `cpu` 伪指令的解析、校验与
-  诊断逻辑，指令的扩展要求统一在 `dispatch_insn` 入口按生成表检查。
-  新增或调整 CPU 型号、指令扩展要求时只需修改生成器数据并运行
+- `lang_cpu_tables.h`：CPU 能力数据（64 位能力位掩码、通过 `parent`
+  链累积的指令集级别、CPU 型号与别名、指令 → 所需最低扩展），由
+  `tools/gen_cpu_tables.py` 读取 `tools/cpus.dat` 的 `[isa]` 与 `[cpu]`
+  两表生成，并纳入源码树。`[isa]` 的位序即声明顺序，扩展只允许追加
+  到末尾；`[cpu]` 每行记录型号、别名、厂商、年份、最大位宽、数据总线、
+  地址总线与指令集键列表。`lang_asm` 只保留 `cpu` 伪指令的解析、校验
+  与诊断逻辑，指令的扩展要求统一在 `dispatch_insn` 入口按生成表检查。
+  新增或调整 CPU 型号、指令扩展要求时只需修改 `tools/cpus.dat` 并运行
   `python tools/gen_cpu_tables.py`（或构建目标 `gen-cpu-tables`），
-  编译器 C 源码无需改动。
+  编译器 C 源码无需改动。数据表收录 8086 以来的完整型号，但当前输出
+  只有 64 位，`max_bits` 小于 64 的型号在 `cpu` 伪指令处被拒绝。
+- `lang_insn_tables.h`：指令模式数据（操作数形式、VEX 编码规格、
+  所需最低扩展），由 `tools/gen_insn_tables.py` 依据
+  `tools/insns.dat` 生成并纳入源码树。`lang_asm` 中的模式引擎按
+  声明顺序匹配各形式并统一编码，CPU 能力要求随模式数据在
+  `dispatch_insn` 入口检查。新增或调整已迁移指令的形式时只需
+  修改 `tools/insns.dat` 并运行 `python tools/gen_insn_tables.py`，
+  编译器 C 源码无需改动。模式数据与 `gen_cpu_tables.py` 的
+  `INSTRUCTIONS` 不得重叠（生成器强制校验），指令族迁移完成后
+  从后者删除。DSL 语法规范见 `tools/insns.dat` 文件头注释：操作数
+  类型词涵盖共享宽度族（`vx`、`vx/mvx`）、仅内存形式（`mvx`、
+  `m32`/`m64`，以及要求显式宽度前缀的 `m32!`/`m64!`）、定宽寄存器
+  与内存（`xmm`、`ymm`、`xmm/m16` 至 `xmm/m128`、`ymm/m256`）、通用
+  寄存器（`r32`、`r64`、`r32/m32`、`r64/m64`）及 `imm8`；同一助记符
+  可声明多条连续形式（如寄存器计数与立即数计数两种移位形式），
+  匹配按声明顺序取第一条完全匹配者；编码规格支持 NDS/NDD 角色、
+  `W` 与 `L0`/`L1` 标志、组扩展 `/N`、存储布局 `/s`、无 ModRM 的
+  `/n`（零操作数形式，须显式给出 `L0`/`L1`）与立即数后缀 `+ib`。
 - `lang_eval`：int64 表达式求值原语（数字字面量解析、一元/二元
   运算），由 `lang_exec` 与 `lang_asm` 共享，保证编译期与汇编期
   表达式语义一致。

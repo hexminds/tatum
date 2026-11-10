@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """生成 CPU 能力表（src/lang_cpu_tables.h）。
 
-数据模型参考 NASM 的 insns.dat（每行指令标注所需 CPU 指令集）与
-insns x86 的 CPU 型号表：指令只声明“所需的最低扩展”，CPU 型号与
-指令集名则映射到“已启用的扩展集合”。
+数据模型参考 NASM 的 insns.dat（每行指令标注所需 CPU 指令集）：
+指令只声明“所需的最低扩展”，处理器型号与指令集级别则映射到
+“已启用的扩展集合”。
 
 维护方式：
 
-1. 新增或调整 CPU 型号：修改 CPUS。
-2. 新增指令的扩展要求：修改 INSTRUCTIONS。
+1. 新增或调整指令集扩展、CPU 型号：修改 tools/cpus.dat。
+2. 新增指令的扩展要求：修改本脚本的 INSTRUCTIONS（迁移后改为
+   tools/insns.dat）。
 3. 运行 `python tools/gen_cpu_tables.py` 重新生成头文件。
 
 生成文件纳入源码树，正常构建不依赖 Python；只有修改数据时才需要
@@ -23,96 +24,195 @@ from pathlib import Path
 OUT_PATH = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.h"
 
 # ---------------------------------------------------------------------------
-# 数据表
+# 数据加载：tools/cpus.dat
 # ---------------------------------------------------------------------------
 
-# 能力位：(键, 显示名)。键用于表内引用，显示名用于诊断信息。
-# 顺序即累积顺序：靠后的扩展隐含前面所有扩展。
-FEATURES = [
-    ("cx8", "CX8"),
-    ("cx16", "CX16"),
-    ("sse", "SSE"),
-    ("sse2", "SSE2"),
-    ("sse3", "SSE3"),
-    ("ssse3", "SSSE3"),
-    ("sse41", "SSE4.1"),
-    ("sse42", "SSE4.2"),
-    ("rdtscp", "RDTSCP"),
-    ("popcnt", "POPCNT"),
-    ("movbe", "MOVBE"),
-    ("abm", "ABM"),
-    ("avx", "AVX"),
-    ("xsave", "XSAVE"),
-    ("rdrand", "RDRAND"),
-    ("bmi1", "BMI1"),
-    ("avx2", "AVX2"),
-    ("rdseed", "RDSEED"),
-    ("pku", "PKU"),
-    ("avx512f", "AVX-512F"),
-]
+# 数据来源：tools/cpus.dat 的 [isa] 与 [cpu] 两个小节。
+TOOLS_DIR = Path(__file__).resolve().parent
+DAT_PATH = TOOLS_DIR / "cpus.dat"
 
-# CPU 型号与指令集名：(名称, 最高级别键)。
-# 级别键必须出现在 FEATURES 中；该名称启用此级别及全部更低级别。
-CPUS = [
-    # 指令集级别
-    ("cx8", "cx8"),
-    ("cx16", "cx16"),
-    ("sse", "sse"),
-    ("sse2", "sse2"),
-    ("sse3", "sse3"),
-    ("ssse3", "ssse3"),
-    ("sse4.1", "sse41"),
-    ("sse4.2", "sse42"),
-    ("rdtscp", "rdtscp"),
-    ("popcnt", "popcnt"),
-    ("movbe", "movbe"),
-    ("abm", "abm"),
-    ("avx", "avx"),
-    ("xsave", "xsave"),
-    ("rdrand", "rdrand"),
-    ("bmi1", "bmi1"),
-    ("avx2", "avx2"),
-    ("rdseed", "rdseed"),
-    ("pku", "pku"),
-    ("avx512f", "avx512f"),
+# max_bits -> 该模式下的基线键；型号闭包必须包含它。
+BASE_KEY = {16: "i8086", 32: "i386", 64: "x86-64"}
 
-    # x86-64 基线（含 SSE2）
-    ("x86-64", "sse2"),
-    ("x64", "sse2"),
-    ("generic64", "sse2"),
-    ("baseline", "sse2"),
 
-    # CPU 型号
-    ("k8", "sse2"),
-    ("k10", "sse3"),
-    ("core2", "ssse3"),
-    ("penryn", "sse41"),
-    ("nehalem", "popcnt"),
-    ("westmere", "popcnt"),
-    ("sandybridge", "xsave"),
-    ("ivybridge", "rdrand"),
-    ("haswell", "avx2"),
-    ("broadwell", "rdseed"),
-    ("skylake", "pku"),
-    ("kabylake", "pku"),
-    ("coffeelake", "pku"),
-    ("cometlake", "pku"),
-    ("alderlake", "pku"),
-    ("raptorlake", "pku"),
-    ("skylake-avx512", "avx512f"),
-    ("cascadelake", "avx512f"),
-    ("icelake", "avx512f"),
-    ("tigerlake", "avx512f"),
-    ("sapphirerapids", "avx512f"),
-    ("bulldozer", "xsave"),
-    ("piledriver", "xsave"),
-    ("steamroller", "xsave"),
-    ("excavator", "xsave"),
-    ("zen", "avx2"),
-    ("zen2", "avx2"),
-    ("zen3", "avx2"),
-    ("zen4", "avx512f"),
-]
+def fail(msg: str, lineno: int = 0) -> None:
+    where = "%s:%d" % (DAT_PATH.name, lineno) if lineno else DAT_PATH.name
+    sys.stderr.write("gen_cpu_tables.py: %s: %s\n" % (where, msg))
+    sys.exit(1)
+
+
+def normalize(name: str) -> str:
+    """名称规范化：忽略大小写、'-'、'_' 与 '.'。"""
+    return "".join(c for c in name.lower() if c not in "-_.")
+
+
+def feat_ident(key: str) -> str:
+    ident = "".join(c for c in key.upper() if c.isalnum())
+    if not ident or ident[0].isdigit():
+        fail("isa key '%s' would produce an invalid C identifier" % key)
+    return "CPU_FEAT_" + ident
+
+
+def parse_count(text: str, lineno: int, what: str) -> int:
+    try:
+        return int(text, 10)
+    except ValueError:
+        fail("%s must be an integer, got '%s'" % (what, text), lineno)
+        return 0
+
+
+def load_dat() -> tuple[dict[str, dict], list[str], list[dict]]:
+    """解析 cpus.dat，返回 (isa 表, isa 声明顺序, 型号原始记录)。"""
+    isa: dict[str, dict] = {}
+    order: list[str] = []
+    cpus: list[dict] = []
+    section = ""
+
+    for lineno, raw in enumerate(
+            DAT_PATH.read_text(encoding="utf-8-sig").splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("["):
+            if line not in ("[isa]", "[cpu]"):
+                fail("unknown section '%s'" % line, lineno)
+            section = line[1:-1]
+            continue
+        if not section:
+            fail("entry before any section header", lineno)
+        fields = line.split()
+
+        if section == "isa":
+            if len(fields) != 5:
+                fail("[isa] expects key display parent class min_bits",
+                     lineno)
+            key, display, parent, cls, bits = fields
+            if key != key.lower() or not all(
+                    c.isalnum() or c == "-" for c in key):
+                fail("isa key '%s' must be lowercase alphanumeric or '-'"
+                     % key, lineno)
+            if key in isa:
+                fail("duplicate isa key '%s'" % key, lineno)
+            if cls not in ("base", "ext", "ortho"):
+                fail("class of '%s' must be base, ext or ortho" % key,
+                     lineno)
+            isa[key] = {
+                "key": key,
+                "display": display,
+                "parent": parent,
+                "class": cls,
+                "min_bits": parse_count(bits, lineno, "min_bits"),
+                "line": lineno,
+            }
+            order.append(key)
+            continue
+
+        if len(fields) != 8:
+            fail("[cpu] expects name alias vendor year max_bits data_bus "
+                 "addr_bus isa", lineno)
+        name, alias, vendor, year, bits, data_bus, addr_bus, isa_text = fields
+        if isa_text == "-":
+            fail("cpu '%s' must list at least one isa key" % name, lineno)
+        cpus.append({
+            "name": name,
+            "aliases": [] if alias == "-" else alias.split(","),
+            "vendor": vendor,
+            "year": year,
+            "max_bits": parse_count(bits, lineno, "max_bits"),
+            "data_bus": data_bus,
+            "addr_bus": addr_bus,
+            "isa": isa_text.split(","),
+            "line": lineno,
+        })
+
+    if not order:
+        fail("no [isa] entries")
+    for key in order:
+        parent = isa[key]["parent"]
+        if parent != "-" and parent not in isa:
+            fail("parent '%s' of '%s' is not defined" % (parent, key),
+                 isa[key]["line"])
+    return isa, order, cpus
+
+
+def closure(key: str, isa: dict[str, dict]) -> set[str]:
+    """沿 parent 链收集 key 及其全部祖先。"""
+    out: set[str] = set()
+    cur = key
+    while cur != "-":
+        if cur in out:
+            fail("parent chain of '%s' forms a cycle at '%s'" % (key, cur))
+        out.add(cur)
+        cur = isa[cur]["parent"]
+    return out
+
+
+ISA, ISA_ORDER, RAW_CPUS = load_dat()
+FEATURES = [(key, ISA[key]["display"]) for key in ISA_ORDER]
+BIT = {key: i for i, key in enumerate(ISA_ORDER)}
+
+
+def isa_mask(key: str) -> int:
+    mask = 0
+    for k in closure(key, ISA):
+        mask |= 1 << BIT[k]
+    return mask
+
+
+def build_cpus() -> list[dict]:
+    """展开型号闭包并校验：基线键、模式上限、名称唯一。"""
+    seen: dict[str, str] = {}
+    models: list[dict] = []
+
+    for c in RAW_CPUS:
+        name = c["name"]
+        if name != name.lower() or not all(
+                ch.isalnum() or ch == "-" for ch in name):
+            fail("cpu name '%s' must be lowercase alphanumeric or '-'"
+                 % name, c["line"])
+        if c["max_bits"] not in BASE_KEY:
+            fail("cpu '%s' has unsupported max_bits %d"
+                 % (name, c["max_bits"]), c["line"])
+
+        feat: set[str] = set()
+        for op in c["isa"]:
+            if op not in ISA:
+                fail("cpu '%s' refers to unknown isa key '%s'"
+                     % (name, op), c["line"])
+            feat |= closure(op, ISA)
+
+        base = BASE_KEY[c["max_bits"]]
+        if base not in feat:
+            fail("cpu '%s' closure lacks base key '%s'" % (name, base),
+                 c["line"])
+        for k in sorted(feat):
+            if ISA[k]["min_bits"] > c["max_bits"]:
+                fail("cpu '%s' (max %d bits) closure contains '%s' "
+                     "(needs %d bits)"
+                     % (name, c["max_bits"], k, ISA[k]["min_bits"]),
+                     c["line"])
+
+        c["feat"] = 0
+        for k in feat:
+            c["feat"] |= 1 << BIT[k]
+
+        for alias in [name] + c["aliases"]:
+            if normalize(alias) == "all":
+                fail("cpu name 'all' is reserved", c["line"])
+            if normalize(alias) in seen:
+                fail("cpu name '%s' duplicates '%s'"
+                     % (alias, seen[normalize(alias)]), c["line"])
+            seen[normalize(alias)] = alias
+        models.append(c)
+
+    for key in ISA_ORDER:
+        if normalize(key) in seen:
+            fail("isa key '%s' collides with cpu name '%s'"
+                 % (key, seen[normalize(key)]), ISA[key]["line"])
+    return models
+
+
+CPUS = build_cpus()
 
 # 指令：(助记符, 所需最低扩展键)。未列出的指令不检查 cpu 能力。
 INSTRUCTIONS = [
@@ -290,9 +390,91 @@ INSTRUCTIONS = [
     ("pshufd", "sse2"),
     ("pshuflw", "sse2"),
     ("pshufhw", "sse2"),
+    # SSE3
+    ("addsubps", "sse3"),
+    ("addsubpd", "sse3"),
+    ("haddps", "sse3"),
+    ("haddpd", "sse3"),
+    ("hsubps", "sse3"),
+    ("hsubpd", "sse3"),
+    ("lddqu", "sse3"),
+    ("movddup", "sse3"),
+    ("movshdup", "sse3"),
+    ("movsldup", "sse3"),
+    ("fisttp", "sse3"),
+    ("monitor", "sse3"),
+    ("mwait", "sse3"),
+    # SSSE3
+    ("pshufb", "ssse3"),
+    ("phaddw", "ssse3"),
+    ("phaddd", "ssse3"),
+    ("phaddsw", "ssse3"),
+    ("pmaddubsw", "ssse3"),
+    ("phsubw", "ssse3"),
+    ("phsubd", "ssse3"),
+    ("phsubsw", "ssse3"),
+    ("psignb", "ssse3"),
+    ("psignw", "ssse3"),
+    ("psignd", "ssse3"),
+    ("pmulhrsw", "ssse3"),
+    ("pabsb", "ssse3"),
+    ("pabsw", "ssse3"),
+    ("pabsd", "ssse3"),
+    ("palignr", "ssse3"),
     # SSE4.1
     ("roundss", "sse41"),
     ("roundsd", "sse41"),
+    ("roundps", "sse41"),
+    ("roundpd", "sse41"),
+    ("blendps", "sse41"),
+    ("blendpd", "sse41"),
+    ("blendvps", "sse41"),
+    ("blendvpd", "sse41"),
+    ("pblendvb", "sse41"),
+    ("pblendw", "sse41"),
+    ("dpps", "sse41"),
+    ("dppd", "sse41"),
+    ("extractps", "sse41"),
+    ("insertps", "sse41"),
+    ("movntdqa", "sse41"),
+    ("mpsadbw", "sse41"),
+    ("packusdw", "sse41"),
+    ("pcmpeqq", "sse41"),
+    ("pextrb", "sse41"),
+    ("pextrd", "sse41"),
+    ("pextrq", "sse41"),
+    ("phminposuw", "sse41"),
+    ("pinsrb", "sse41"),
+    ("pinsrd", "sse41"),
+    ("pinsrq", "sse41"),
+    ("pmaxsb", "sse41"),
+    ("pmaxsd", "sse41"),
+    ("pmaxuw", "sse41"),
+    ("pmaxud", "sse41"),
+    ("pminsb", "sse41"),
+    ("pminsd", "sse41"),
+    ("pminuw", "sse41"),
+    ("pminud", "sse41"),
+    ("pmovsxbw", "sse41"),
+    ("pmovsxbd", "sse41"),
+    ("pmovsxbq", "sse41"),
+    ("pmovsxwd", "sse41"),
+    ("pmovsxwq", "sse41"),
+    ("pmovsxdq", "sse41"),
+    ("pmovzxbw", "sse41"),
+    ("pmovzxbd", "sse41"),
+    ("pmovzxbq", "sse41"),
+    ("pmovzxwd", "sse41"),
+    ("pmovzxwq", "sse41"),
+    ("pmovzxdq", "sse41"),
+    ("pmuldq", "sse41"),
+    ("pmulld", "sse41"),
+    ("ptest", "sse41"),
+    # SSE4.2
+    ("pcmpestri", "sse42"),
+    ("pcmpestrm", "sse42"),
+    ("pcmpistri", "sse42"),
+    ("pcmpistrm", "sse42"),
     # 原子与系统信息指令
     ("cmpxchg8b", "cx8"),
     ("cmpxchg16b", "cx16"),
@@ -309,59 +491,33 @@ INSTRUCTIONS = [
     ("rdseed", "rdseed"),
     ("rdpkru", "pku"),
     ("wrpkru", "pku"),
+
+    # AVX/AVX2：全部 VEX 编码指令（浮点、传送、转换、比较、打包整数、
+    # 洗牌/排列、广播与零化等）已迁移至 tools/insns.dat，由
+    # gen_insn_tables.py 统一提供能力映射。
 ]
 
 
 # ---------------------------------------------------------------------------
-# 校验与辅助
+# 校验
 # ---------------------------------------------------------------------------
 
-def normalize(name: str) -> str:
-    """名称规范化：忽略大小写、'-'、'_' 与 '.'。"""
-    return "".join(c for c in name.lower() if c not in "-_.")
-
-
-def feat_ident(key: str) -> str:
-    return "CPU_FEAT_" + "".join(c for c in key.upper() if c.isalnum())
-
-
-def fail(msg: str) -> None:
-    sys.stderr.write("gen_cpu_tables.py: %s\n" % msg)
-    sys.exit(1)
-
-
 def validate() -> None:
-    feat_keys = [k for k, _ in FEATURES]
-    if len(set(feat_keys)) != len(feat_keys):
-        fail("duplicate feature key")
-    if len(FEATURES) >= 32:
-        fail("too many features for a 32-bit mask")
+    if len(ISA_ORDER) > 64:
+        fail("too many isa keys for a 64-bit mask")
+    for key in ISA_ORDER:
+        feat_ident(key)
 
-    seen = {}
-    for name, level in CPUS:
-        if level not in feat_keys:
-            fail("cpu '%s' refers to unknown level '%s'" % (name, level))
-        if normalize(name) == "all":
-            fail("cpu name 'all' is reserved")
-        key = normalize(name)
-        if key in seen:
-            fail("cpu '%s' duplicates '%s'" % (name, seen[key]))
-        seen[key] = name
-
-    seen = {}
+    seen: set[str] = set()
     for mn, feat in INSTRUCTIONS:
-        if feat not in feat_keys:
-            fail("instruction '%s' refers to unknown feature '%s'" % (mn, feat))
+        if feat not in ISA:
+            fail("instruction '%s' refers to unknown feature '%s'"
+                 % (mn, feat))
         if mn != mn.lower() or not mn.isalnum():
             fail("instruction '%s' must be lowercase alphanumeric" % mn)
         if mn in seen:
             fail("instruction '%s' duplicates an earlier entry" % mn)
-        seen[mn] = mn
-
-
-def level_mask(index: int) -> str:
-    names = [feat_ident(k) for k, _ in FEATURES[: index + 1]]
-    return "(" + " | ".join(names) + ")"
+        seen.add(mn)
 
 
 # ---------------------------------------------------------------------------
@@ -370,22 +526,24 @@ def level_mask(index: int) -> str:
 
 HEADER = """\
 /* 自动生成文件，请勿手工编辑。
- * 生成器：tools/gen_cpu_tables.py
+ * 生成器：tools/gen_cpu_tables.py（数据源：tools/cpus.dat）
  * 重新生成：python tools/gen_cpu_tables.py
  *
- * 数据模型参考 NASM insns.dat：指令只声明所需的最低指令集扩展，
- * CPU 型号与指令集名映射到已启用的扩展集合。新增指令或 CPU 型号时
- * 只需修改生成器数据并重新运行，无需改动编译器源码。
+ * [isa] 指令集词表与 [cpu] 型号表由 cpus.dat 提供，型号的能力掩码由
+ * 扩展闭包展开。max_bits 小于 64 的型号在 64 位输出下会被 cpu 伪指令
+ * 拒绝；data_bus/addr_bus 等参考字段只存在于数据文件，不参与判断。
  */
 #ifndef TATUM_LANG_CPU_TABLES_H
 #define TATUM_LANG_CPU_TABLES_H
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
-/* 指令集扩展能力位。x86-64 基线（整数、x87、SSE2）始终视为可用，
- * 因此表中只列出可能被 cpu 伪指令限制的扩展。 */
-enum {
+/* 指令集扩展能力位，位序与 cpus.dat 中 [isa] 的声明顺序一致。
+ * 使用宏而非 enum：枚举底层类型是 int，超过 31 位会被截断。 */
+typedef uint64_t CpuFeat;
+
 """
 
 
@@ -393,30 +551,31 @@ def generate() -> str:
     lines = [HEADER]
 
     for i, (key, _) in enumerate(FEATURES):
-        lines.append("    %s = 1u << %d,\n" % (feat_ident(key), i))
-    lines.append("};\n\n")
-
-    lines.append("/* 指令集级别是累积能力：较高级别包含所有较低级别。 */\n")
-    for i, (key, _) in enumerate(FEATURES):
-        lines.append("#define CPU_SET_%s %s\n"
-                     % ("".join(c for c in key.upper() if c.isalnum()),
-                        level_mask(i)))
+        lines.append("#define %s (1ull << %d)\n" % (feat_ident(key), i))
     lines.append("\n")
 
     lines.append("typedef struct {\n"
                  "    const char *name;\n"
-                 "    unsigned    feat;\n"
+                 "    CpuFeat     feat;\n"
+                 "    unsigned    max_bits;\n"
                  "} CpuDef;\n\n")
     lines.append("typedef struct {\n"
                  "    const char *mn;\n"
-                 "    unsigned    feat;\n"
+                 "    CpuFeat     feat;\n"
                  "} InsnCpuDef;\n\n")
 
-    lines.append("/* CPU 型号与指令集名；查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
+    lines.append("/* 处理器型号（含别名行）。查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
     lines.append("static const CpuDef CPU_DEFS[] = {\n")
-    for name, level in CPUS:
-        lines.append('    {"%s", CPU_SET_%s},\n'
-                     % (name, "".join(c for c in level.upper() if c.isalnum())))
+    for c in CPUS:
+        for name in [c["name"]] + c["aliases"]:
+            lines.append('    {"%s", 0x%016Xull, %d},\n'
+                         % (name, c["feat"], c["max_bits"]))
+    lines.append("};\n\n")
+
+    lines.append("/* 指令集级别：与处理器模式无关，max_bits 恒为 64。 */\n")
+    lines.append("static const CpuDef ISA_DEFS[] = {\n")
+    for key in ISA_ORDER:
+        lines.append('    {"%s", 0x%016Xull, 64},\n' % (key, isa_mask(key)))
     lines.append("};\n\n")
 
     lines.append("/* 指令 -> 所需最低扩展；未列出的指令不做 cpu 限制。 */\n")
@@ -472,6 +631,7 @@ static bool cpu_mn_eq(const char *a, const char *b) {
     }
 }
 
+/* 处理器型号查找（含别名）。 */
 static const CpuDef *cpu_lookup(const char *name) {
     for (size_t i = 0; i < sizeof CPU_DEFS / sizeof CPU_DEFS[0]; i++) {
         if (cpu_name_eq(CPU_DEFS[i].name, name)) {
@@ -481,7 +641,17 @@ static const CpuDef *cpu_lookup(const char *name) {
     return NULL;
 }
 
-static const char *cpu_feat_name(unsigned feat) {
+/* 指令集级别查找；级别与处理器模式无关，可用于任意输出模式。 */
+static const CpuDef *cpu_isa_lookup(const char *name) {
+    for (size_t i = 0; i < sizeof ISA_DEFS / sizeof ISA_DEFS[0]; i++) {
+        if (cpu_name_eq(ISA_DEFS[i].name, name)) {
+            return &ISA_DEFS[i];
+        }
+    }
+    return NULL;
+}
+
+static const char *cpu_feat_name(CpuFeat feat) {
     switch (feat) {
 """)
 
@@ -495,7 +665,7 @@ static const char *cpu_feat_name(unsigned feat) {
 }
 
 /* 返回助记符所需的最低扩展；不在表中时返回 0（不限制）。 */
-static unsigned cpu_insn_feat(const char *mn) {
+static CpuFeat cpu_insn_feat(const char *mn) {
     for (size_t i = 0; i < sizeof INSN_CPU_DEFS / sizeof INSN_CPU_DEFS[0];
          i++) {
         if (cpu_mn_eq(INSN_CPU_DEFS[i].mn, mn)) {

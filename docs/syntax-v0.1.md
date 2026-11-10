@@ -462,24 +462,52 @@ dq 0x1234
   字节。默认（未出现 `cpu`）不做任何限制；后续 `cpu` 覆盖此前设置，
   只影响其后的语句。名称大小写不敏感，比较时忽略 `-`、`_` 与 `.`
   （因此 `sse4.1` 与 `sse41` 等价）。
-  - 指令集级别（累积，较高级别包含较低级别）：`cx8`、`cx16`、`sse`、
-    `sse2`、`sse3`、`ssse3`、`sse4.1`、`sse4.2`、`rdtscp`、`popcnt`、
-    `movbe`、`abm`、`avx`、`xsave`、`rdrand`、`bmi1`、`avx2`、`rdseed`、
-    `pku`、`avx512f`。
+  - 名称解析：先按型号名或别名查找 `[cpu]` 表，再按 `[isa]` 键查找。
+    指令集级别名称（如 `sse4.1`、`avx2`、`x86-64`）没有模式上限，
+    可跨模式使用；型号名则受 `max_bits` 约束（见下）。
+  - 指令集级别（`[isa]`，按 `parent` 链累积，较高级别包含较低级别）：
+    `cx8`、`cx16`、`sse`、`sse2`、`sse3`、`ssse3`、`sse4.1`、`sse4.2`、
+    `rdtscp`、`popcnt`、`movbe`、`abm`、`avx`、`xsave`、`rdrand`、
+    `bmi1`、`avx2`、`rdseed`、`pku`、`avx512f`；正交扩展（不挂在这条
+    链条上，需型号显式启用）：`amd3dnow`（3DNow!）、`sse4a`、`fma`、
+    `f16c`、`bmi2`、`aes`、`avx512cd`、`avx512bw`、`avx512dq`、
+    `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
+    `i8086`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独使用。
   - x86-64 基线：`x86-64`、`x64`、`generic64`、`baseline`（包含
     SSE2）。
-  - CPU 型号：`k8`、`k10`、`core2`、`penryn`、`nehalem`、`westmere`、
-    `sandybridge`、`ivybridge`、`haswell`、`broadwell`、`skylake`、
-    `kabylake`、`coffeelake`、`cometlake`、`alderlake`、`raptorlake`、
-    `skylake-avx512`、`cascadelake`、`icelake`、`tigerlake`、
-    `sapphirerapids`、`bulldozer`、`piledriver`、`steamroller`、
-    `excavator`、`zen`、`zen2`、`zen3`、`zen4`。
+  - CPU 型号：`[cpu]` 表共 61 条条目，含 58 个实际型号与上列 3 个
+    x86-64 基线名；部分型号带别名（如 `386`、`p4`、`athlon64`）。
+    - 16 位：`8086`、`8088`、`80186`、`80188`、`80286`。
+    - 32 位：`386dx`、`386sx`、`486dx`、`486sx`、`486dx2`、`486dx4`、
+      `pentium`、`pentium-pro`、`pentium-mmx`、`pentium2`、`pentium3`、
+      `pentium4`、`pentium-m`、`am386`、`am486`、`am5x86`、`k5`、`k6`、
+      `k6-2`、`k6-3`、`athlon`、`athlon-xp`。
+    - 64 位：`prescott`、`core`、`core2`、`penryn`、`nehalem`、`westmere`、
+      `sandybridge`、`ivybridge`、`haswell`、`broadwell`、`skylake`、
+      `kabylake`、`coffeelake`、`icelake`、`cometlake`、`tigerlake`、
+      `alderlake`、`raptorlake`、`skylake-avx512`、`cascadelake`、
+      `sapphirerapids`、`k8`、`k10`、`bulldozer`、`piledriver`、
+      `steamroller`、`excavator`、`zen`、`zen2`、`zen3`、`zen4`。
+    - 其中 `386dx`、`386sx`、`486dx`、`486sx`、`486dx2`、`486dx4`
+      的规范名以数字开头且含字母，词法分析会把它当作数字字面量而报
+      `invalid numeric literal`，`cpu` 指令须改用字母别名：`i386dx`、
+      `i386sx`、`i486dx`、`i486sx`、`i486dx2`、`i486dx4`。
+  - 模式限制：本汇编器只产生 64 位输出，`max_bits` 小于 64 的型号
+    （上述 16/32 位型号）会报错 `cpu '...' cannot execute 64-bit
+    code; this assembler only emits 64-bit output`。这些行保留在数据
+    表中，作为总线宽度与能力信息的记录，并为将来支持 16/32 位输出
+    做准备。
+  - `data_bus` 与 `addr_bus` 仅作参考信息，不参与能力门控（例如
+    386SX 与 386DX 的指令编码相同）。
   - `cpu all`：取消限制。
   - 指令所需扩展不在当前能力集合内时报错，例如
     `instruction 'roundss' requires SSE4.1, which is not enabled by cpu 'x86-64'`。
-  - 型号名与指令最低扩展要求的数据表由 `tools/gen_cpu_tables.py`
-    生成（`src/lang_cpu_tables.h`）；新增型号或调整指令扩展要求时
-    需同步更新生成器数据与本节的型号列表。
+  - 数据来源：`tools/cpus.dat` 的 `[isa]`（键、显示名、父键、类别、
+    最低位宽）与 `[cpu]`（型号、别名、厂商、年份、最大位宽、数据总线、
+    地址总线、指令集键列表）两张表；`tools/gen_cpu_tables.py` 生成
+    `src/lang_cpu_tables.h`。已迁移至模式数据库的指令（见
+    `tools/insns.dat`）的扩展要求随指令数据登记。新增型号或调整扩展
+    只需修改数据文件并重新生成。
 - flat binary 输出：各段按首次出现的顺序拼接，段内按语句顺序，
   段间无对齐填充。
 
@@ -524,8 +552,8 @@ dq 0x1234
   `jg`/`jnle`。
 - 寄存器：8/16/32/64 位通用寄存器，包括高字节寄存器
   `ah`/`ch`/`dh`/`bh` 与低字节寄存器 `spl`/`bpl`/`sil`/`dil`；
-  SSE 寄存器 `xmm0`–`xmm15`；x87 栈寄存器 `st`（等价 `st(0)`）与
-  `st(0)`–`st(7)`；名字大小写不敏感。
+  SSE 寄存器 `xmm0`–`xmm15`；AVX 寄存器 `ymm0`–`ymm15`；x87 栈寄存器
+  `st`（等价 `st(0)`）与 `st(0)`–`st(7)`；名字大小写不敏感。
 - 浮点（SSE 标量）：`movss`/`movsd`、`addss`/`addsd`、
   `subss`/`subsd`、`mulss`/`mulsd`、`divss`/`divsd`、
   `sqrtss`/`sqrtsd`、`minss`/`minsd`、`maxss`/`maxsd`、
@@ -558,6 +586,72 @@ dq 0x1234
   `psrlw`/`psrld`/`psrlq`、`psraw`/`psrad`（第二操作数为
   xmm/m128 或 imm8）、`pslldq`/`psrldq`（第二操作数为 imm8）、
   `pshufd`/`pshuflw`/`pshufhw`（第三操作数为 imm8）。
+- 打包浮点与重复传送（SSE3）：`addsubps`/`addsubpd`、
+  `haddps`/`haddpd`、`hsubps`/`hsubpd`、`movsldup`/`movshdup`/
+  `movddup`、`lddqu`（仅内存源）、`fisttp`（x87 截断存储整数）、
+  `monitor`/`mwait`。
+- 打包整数（SSSE3）：`pshufb`、`phaddw`/`phaddd`/`phaddsw`、
+  `phsubw`/`phsubd`/`phsubsw`、`pmaddubsw`/`pmulhrsw`、
+  `psignb`/`psignw`/`psignd`、`pabsb`/`pabsw`/`pabsd`、
+  `palignr`（第三操作数为 imm8）。
+- 打包整数与浮点（SSE4.1）：`blendps`/`blendpd`/`pblendw`、
+  `blendvps`/`blendvpd`/`pblendvb`、`dpps`/`dppd`、`mpsadbw`、
+  `roundps`/`roundpd`（以上立即数形式第三操作数为 imm8）、
+  `extractps`/`insertps`、`pextrb`/`pextrd`/`pextrq`、
+  `pinsrb`/`pinsrd`/`pinsrq`（寄存器形式为 r32/r64，内存形式为
+  m8/m32/m64）、`movntdqa`（仅内存源）、`packusdw`、`pcmpeqq`、
+  `phminposuw`、`pminsb`/`pminsd`/`pminuw`/`pminud`、
+  `pmaxsb`/`pmaxsd`/`pmaxuw`/`pmaxud`、`pmuldq`/`pmulld`、
+  `pmovsxbw`/`pmovsxbd`/`pmovsxbq`/`pmovsxwd`/`pmovsxwq`/
+  `pmovsxdq`、`pmovzxbw`/`pmovzxbd`/`pmovzxbq`/`pmovzxwd`/
+  `pmovzxwq`/`pmovzxdq`、`ptest`。
+- 字符串比较（SSE4.2）：`pcmpestri`/`pcmpestrm`、`pcmpistri`/
+  `pcmpistrm`（第三操作数为 imm8）。
+- AVX（VEX 编码浮点/传送子集）：`vmovaps`/`vmovapd`/`vmovups`/
+  `vmovupd`、`vmovdqa`/`vmovdqu`（xmm/ymm 与 xmm/ymm/m128/m256）、
+  `vmovss`/`vmovsd`（两操作数装载/存储，或三操作数寄存器合并形式）、
+  `vmovd`/`vmovq`（xmm 与 r32/r64/m32/m64 之间）、`vmovddup`/
+  `vmovsldup`/`vmovshdup`、`vmovntps`/`vmovntpd`/`vmovntdq`（仅存储）、
+  `vlddqu`（仅内存源）、`vaddps`/`vaddpd`/`vaddss`/`vaddsd` 等
+  `vadd`/`vsub`/`vmul`/`vdiv`/`vmin`/`vmax` 的 `ps`/`pd`/`ss`/`sd`
+  三操作数形式、`vandps`/`vandpd`/`vandnps`/`vandnpd`/`vorps`/`vorpd`/
+  `vxorps`/`vxorpd`、`vaddsubps`/`vaddsubpd`、`vhaddps`/`vhaddpd`/
+  `vhsubps`/`vhsubpd`、`vsqrtps`/`vsqrtpd`（两操作数）与
+  `vsqrtss`/`vsqrtsd`（三操作数）、`vmovmskps`/`vmovmskpd`、
+  `vbroadcastss`/`vbroadcastsd`、`vinsertf128`/`vextractf128`
+  （末位为 imm8）、`vzeroupper`/`vzeroall`、`vptest`。
+  转换：`vcvtps2pd`/`vcvtdq2pd`（扩宽：目标 xmm/ymm 决定 128/256
+  位形式，寄存器源为 xmm，内存源为半宽 m64/m128）、`vcvtpd2ps`/
+  `vcvtpd2dq`/`vcvttpd2dq`（收窄：目标恒为 xmm，寄存器源为
+  xmm/ymm；内存源没有 128/256 位宽度前缀可写，裸内存一律按 256
+  位处理）、`vcvtdq2ps`/`vcvtps2dq`/`vcvttps2dq`（同宽）、
+  `vcvtss2sd`/`vcvtsd2ss`（三操作数标量）、`vcvtss2si`/`vcvttss2si`/
+  `vcvtsd2si`/`vcvttsd2si`（目的 r32/r64，源 xmm/m32|m64）、
+  `vcvtsi2ss`/`vcvtsi2sd`（三操作数，整数源为 r32/r64 或
+  dword/qword 内存）。比较：`vcomiss`/`vucomiss`/`vcomisd`/
+  `vucomisd`（两操作数标量，设置标志）、`vcmpps`/`vcmppd`/
+  `vcmpss`/`vcmpsd`（三操作数加末位 imm8 谓词）。洗牌与解包：
+  `vshufps`/`vshufpd`（三操作数加末位 imm8）、`vunpcklps`/
+  `vunpckhps`/`vunpcklpd`/`vunpckhpd`。位测试：`vtestps`/`vtestpd`。
+  排列与掩码传送：`vperm2f128`（三操作数加末位 imm8）、
+  `vpermilps`/`vpermilpd`（imm8 形式 `dst, src, imm8` 或寄存器
+  控制形式 `dst, controls, data`，按第三操作数是否为立即数选择）、
+  `vmaskmovps`/`vmaskmovpd`（装载形式 `dst, mask, mem`，存储形式
+  `mem, mask, src`）。128 位与 256 位形式分别使用 xmm 与 ymm；
+  同一条指令内所有向量操作数宽度必须一致，标量形式只接受 xmm。
+- AVX2（VEX 打包整数子集）：`vpadd*`/`vpsub*`（`b`/`w`/`d`/`q` 及
+  饱和变体）、`vpand`/`vpandn`/`vpor`/`vpxor`、`vpcmpeq*`/`vpcmpgt*`、
+  `vpmin*`/`vpmax*`（`ub`/`sw`/`sb`/`sd`/`uw`/`ud`）、`vpavg*`、
+  `vpmullw`/`vpmulhw`/`vpmulhuw`/`vpmuludq`/`vpmaddwd`/`vpsadbw`、
+  `vpunpck*`、`vpacksswb`/`vpackssdw`/`vpackuswb`/`vpackusdw`、
+  `vphadd*`/`vphsub*`、`vpmaddubsw`/`vpmulhrsw`、`vpsign*`、`vpabs*`、
+  `vpshufb`/`vpshufd`/`vpshuflw`/`vpshufhw`、`vpsll*`/`vpsrl*`/`vpsra*`
+  （计数为 xmm/m128 或 imm8）、`vpslldq`/`vpsrldq`、`vpmovsx*`/
+  `vpmovzx*`、`vpmuldq`/`vpmulld`、`vpcmpeqq`、`vinserti128`/
+  `vextracti128`（末位为 imm8）、`vperm2i128`（三操作数加末位
+  imm8）、`vpermps`/`vpermd`（`dst, indices, data`，仅 ymm）、
+  `vpermq`/`vpermpd`（`dst, src, imm8`，仅 ymm，VEX.W=1）、
+  `vpmaskmovd`/`vpmaskmovq`（装载/存储形式同 `vmaskmovps`）。
 - 浮点/整数传送（SSE/SSE2）：`movlps`/`movhps`/`movhlps`/`movlhps`
   （SSE）、`movlpd`/`movhpd`（SSE2），以及非临时存储
   `movntdq`/`movnti` 与 `maskmovdqu`；`clflush`、`prefetchnta`/
@@ -607,14 +701,25 @@ dq 0x1234
   `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`）。
 - SSE 标量/打包指令带有最低扩展要求（`movss`、`addps` 等为 SSE，
   `movsd`、`addpd`、打包转换与打包整数指令为 SSE2，`roundss`/
-  `roundsd` 为 SSE4.1）；`movlps`/`movhps`/`movhlps`/`movlhps` 与
+  `roundsd`/`roundps`/`roundpd`、`blend*`、`pblend*`、`dpps`/`dppd`、
+  `extractps`/`insertps`、`pextr*`/`pinsr*`、`movntdqa`、`mpsadbw`、
+  `packusdw`、`pcmpeqq`、`phminposuw`、`pmins*`/`pmax*`、`pmovsx*`/
+  `pmovzx*`、`pmuldq`/`pmulld`、`ptest` 为 SSE4.1，`pcmpestri`/
+  `pcmpestrm`/`pcmpistri`/`pcmpistrm` 与 `crc32` 为 SSE4.2，
+  `addsubps`/`addsubpd`、`haddps`/`haddpd`、`hsubps`/`hsubpd`、
+  `movsldup`/`movshdup`/`movddup`、`lddqu`、`fisttp` 与 `monitor`/
+  `mwait` 为 SSE3，`pshufb`、`phadd*`/`phsub*`、`pmaddubsw`/
+  `pmulhrsw`、`psign*`、`pabs*`、`palignr` 为 SSSE3）；
+  `movlps`/`movhps`/`movhlps`/`movlhps` 与
   `prefetch*` 为 SSE，`movlpd`/`movhpd`、`movntdq`/`movnti`、
   `maskmovdqu`、`clflush`、`lfence`/`mfence`/`sfence`、`pause`
   为 SSE2。`cmpxchg8b` 要求 CX8，`cmpxchg16b` 要求 CX16，
   `rdtscp` 要求 RDTSCP，`xgetbv`/`xsetbv` 要求 XSAVE，`popcnt` 要求
   POPCNT，`lzcnt` 要求 ABM，`tzcnt` 要求 BMI1，`crc32` 要求 SSE4.2，
   `movbe` 要求 MOVBE，`rdrand`/`rdseed` 分别要求 RDRAND/RDSEED，
-  `rdpkru`/`wrpkru` 要求 PKU。`cpu` 伪指令
+  `rdpkru`/`wrpkru` 要求 PKU；AVX 浮点/传送形式（`vaddps`、
+  `vmovaps`、`vzeroupper` 等）要求 AVX，本实现把所有 `vp*` 打包
+  整数 VEX 形式（含 128 位）的最低要求统一记为 AVX2。`cpu` 伪指令
   设置当前允许的扩展，未启用的指令报错；整数、x87、字符串指令以及
   `cpuid`/`rdtsc`/`rdpmc` 等基线系统指令不受该检查限制。
 - 操作数形态：
@@ -626,8 +731,10 @@ dq 0x1234
 - 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
   时（如 `inc [rax]`、`mov [rax], 1`），必须书写 `byte`/`word`/
   `dword`/`qword`/`tword` 前缀，缺失时报 `operand size required`。
-  浮点助记符可由助记符推导内存宽度；`cvtsi2ss`/`cvtsi2sd` 的内存
-  源与所有 x87 内存操作数仍必须显式书写宽度前缀。
+  浮点助记符可由助记符推导内存宽度；`cvtsi2ss`/`cvtsi2sd` 与
+  `vcvtsi2ss`/`vcvtsi2sd` 的内存源及所有 x87 内存操作数仍必须显式
+  书写宽度前缀。`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的内存源按
+  256 位处理（无 128/256 位宽度前缀可写）。
 - `mov reg64, imm` 编码为符号扩展的 imm32；需要完整 64 位立即数时
   使用 `movabs`。ALU 立即数统一使用 `0x81`/`0x80` 形式，不使用
   `0x83`；`imul` 的立即数形式统一使用 `0x69`（imm16/imm32），不使用
@@ -650,10 +757,13 @@ dq 0x1234
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、
   `cbw`/`cwde`/`cdqe`、`cwd`/`cdq`/`cqo` 与无操作数标志指令）、
-  SSE/SSE2 标量、打包浮点、打包整数、半宽/非临时传送、缓存控制
+  SSE/SSE2 标量、打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、
+  AVX/AVX2 的 VEX 浮点、传送与打包整数子集、半宽/非临时传送、
+  缓存控制
   指令、字符串指令与串前缀、原子指令、系统信息指令、位计数/CRC/
   字节序、随机数、端口 I/O、系统寄存器与描述符指令及常用 x87
-  指令；AVX 与 MMX 暂不支持。`cpu` 只能
+  指令；MMX 暂不支持。AVX/AVX2 仅覆盖上述子集，融合乘加、
+  gather/scatter 及 AVX-512 编码尚未实现。`cpu` 只能
   检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

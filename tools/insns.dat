@@ -1,0 +1,387 @@
+# tools/insns.dat — 指令模式数据库
+#
+# 每行声明一条指令的一个操作数形式，四个空白分隔字段：
+#
+#   助记符  操作数表  编码规格  所需扩展
+#
+# 规则：
+# - '#' 起始为注释（可整行或行尾），空行忽略。
+# - 同一助记符的多个形式必须连续书写；匹配按声明顺序，第一条完全
+#   匹配的形式胜出（值域敏感的形式应写在前面）。
+# - 操作数表：void 或逗号分隔的类型词，至多 4 个。已实现的类型词：
+#     vx      xmm/ymm 向量寄存器；同一形式内所有 vx 必须等宽，
+#             其宽度决定 VEX.L（16→L=0，32→L=1）。
+#     vx/mvx  等宽向量寄存器，或内存操作数（无显式宽度前缀；
+#             共享宽度为 16 时允许显式 16 字节前缀）。
+#     mvx     仅内存操作数，宽度随形式的向量宽度（规则同 vx/mvx
+#             的内存部分），用于存储形式。
+#     xmm     固定 xmm 寄存器；ymm 固定 ymm 寄存器。
+#     xmm/mK  xmm 寄存器，或宽度恰为 K 位的内存（K ∈ 16/32/64/128；
+#             允许省略宽度前缀）；ymm/m256 为 ymm 或 256 位内存。
+#     mK      仅 K 位内存（K ∈ 32/64），宽度前缀可省略。
+#     mK!     仅 K 位内存（K ∈ 32/64），必须写宽度前缀（用于无法从
+#             其他操作数推断 VEX.W 的场景）。
+#     r32    32 位通用寄存器；r64 为 64 位通用寄存器。
+#     r32/m32 32 位通用寄存器，或 32 位内存（前缀可省略）；r64/m64
+#             同理。
+#     imm8    8 位立即数；值域在编码阶段统一检查（匹配只看种类）。
+# - 编码规格：VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib]
+#     flag    NDS | NDD | W | L0 | L1，可组合、顺序无关：
+#             NDS 第二操作数写入 VEX.vvvv；NDD 第一操作数写入
+#             VEX.vvvv；两者都缺省时 vvvv 为保留值。
+#             W 置 VEX.W=1（缺省为 0）。
+#             L0/L1 强制 VEX.L（缺省由形式的向量宽度决定）。
+#     pp      NP | 66 | F3 | F2。
+#     map     0F | 0F38 | 0F3A。
+#     操作码  冒号后的两位十六进制。
+#     /r      ModRM.reg = 第一操作数；/N（N 为 0..7）ModRM.reg = N。
+#     /s      存储形式：ModRM.reg = 最后一个非 imm8 操作数，
+#             ModRM.rm = 第一操作数（其余形式 rm = 最后一个非
+#             imm8 操作数）。
+#     /n      无 ModRM、无操作数（如 vzeroupper/vzeroall），须显式给出 L0 或 L1。
+#     +ib     末尾追加 imm8 操作数的字节。
+# - 所需扩展：gen_cpu_tables.py FEATURES 中的键，或 - 表示不限制。
+#
+# 修改后运行 python tools/gen_insn_tables.py 重新生成
+# src/lang_insn_tables.h；生成文件纳入源码树，正常构建不依赖 Python。
+
+# ---------------- AVX2 打包整数：三操作数（vx, vx, vx/mvx） ----------------
+
+vpaddb      vx,vx,vx/mvx  VEX.NDS.66.0F:FC/r    avx2
+vpaddw      vx,vx,vx/mvx  VEX.NDS.66.0F:FD/r    avx2
+vpaddd      vx,vx,vx/mvx  VEX.NDS.66.0F:FE/r    avx2
+vpaddq      vx,vx,vx/mvx  VEX.NDS.66.0F:D4/r    avx2
+vpsubb      vx,vx,vx/mvx  VEX.NDS.66.0F:F8/r    avx2
+vpsubw      vx,vx,vx/mvx  VEX.NDS.66.0F:F9/r    avx2
+vpsubd      vx,vx,vx/mvx  VEX.NDS.66.0F:FA/r    avx2
+vpsubq      vx,vx,vx/mvx  VEX.NDS.66.0F:FB/r    avx2
+
+vpaddsb     vx,vx,vx/mvx  VEX.NDS.66.0F:EC/r    avx2
+vpaddsw     vx,vx,vx/mvx  VEX.NDS.66.0F:ED/r    avx2
+vpaddusb    vx,vx,vx/mvx  VEX.NDS.66.0F:DC/r    avx2
+vpaddusw    vx,vx,vx/mvx  VEX.NDS.66.0F:DD/r    avx2
+vpsubsb     vx,vx,vx/mvx  VEX.NDS.66.0F:E8/r    avx2
+vpsubsw     vx,vx,vx/mvx  VEX.NDS.66.0F:E9/r    avx2
+vpsubusb    vx,vx,vx/mvx  VEX.NDS.66.0F:D8/r    avx2
+vpsubusw    vx,vx,vx/mvx  VEX.NDS.66.0F:D9/r    avx2
+
+vpand       vx,vx,vx/mvx  VEX.NDS.66.0F:DB/r    avx2
+vpandn      vx,vx,vx/mvx  VEX.NDS.66.0F:DF/r    avx2
+vpor        vx,vx,vx/mvx  VEX.NDS.66.0F:EB/r    avx2
+vpxor       vx,vx,vx/mvx  VEX.NDS.66.0F:EF/r    avx2
+
+vpcmpeqb    vx,vx,vx/mvx  VEX.NDS.66.0F:74/r    avx2
+vpcmpeqw    vx,vx,vx/mvx  VEX.NDS.66.0F:75/r    avx2
+vpcmpeqd    vx,vx,vx/mvx  VEX.NDS.66.0F:76/r    avx2
+vpcmpgtb    vx,vx,vx/mvx  VEX.NDS.66.0F:64/r    avx2
+vpcmpgtw    vx,vx,vx/mvx  VEX.NDS.66.0F:65/r    avx2
+vpcmpgtd    vx,vx,vx/mvx  VEX.NDS.66.0F:66/r    avx2
+
+vpminub     vx,vx,vx/mvx  VEX.NDS.66.0F:DA/r    avx2
+vpmaxub     vx,vx,vx/mvx  VEX.NDS.66.0F:DE/r    avx2
+vpminsw     vx,vx,vx/mvx  VEX.NDS.66.0F:EA/r    avx2
+vpmaxsw     vx,vx,vx/mvx  VEX.NDS.66.0F:EE/r    avx2
+vpavgb      vx,vx,vx/mvx  VEX.NDS.66.0F:E0/r    avx2
+vpavgw      vx,vx,vx/mvx  VEX.NDS.66.0F:E3/r    avx2
+
+vpmullw     vx,vx,vx/mvx  VEX.NDS.66.0F:D5/r    avx2
+vpmulhw     vx,vx,vx/mvx  VEX.NDS.66.0F:E5/r    avx2
+vpmulhuw    vx,vx,vx/mvx  VEX.NDS.66.0F:E4/r    avx2
+vpmuludq    vx,vx,vx/mvx  VEX.NDS.66.0F:F4/r    avx2
+vpmaddwd    vx,vx,vx/mvx  VEX.NDS.66.0F:F5/r    avx2
+vpsadbw     vx,vx,vx/mvx  VEX.NDS.66.0F:F6/r    avx2
+
+vpunpcklbw  vx,vx,vx/mvx  VEX.NDS.66.0F:60/r    avx2
+vpunpcklwd  vx,vx,vx/mvx  VEX.NDS.66.0F:61/r    avx2
+vpunpckldq  vx,vx,vx/mvx  VEX.NDS.66.0F:62/r    avx2
+vpunpcklqdq vx,vx,vx/mvx  VEX.NDS.66.0F:6C/r    avx2
+vpunpckhbw  vx,vx,vx/mvx  VEX.NDS.66.0F:68/r    avx2
+vpunpckhwd  vx,vx,vx/mvx  VEX.NDS.66.0F:69/r    avx2
+vpunpckhdq  vx,vx,vx/mvx  VEX.NDS.66.0F:6A/r    avx2
+vpunpckhqdq vx,vx,vx/mvx  VEX.NDS.66.0F:6D/r    avx2
+
+vpacksswb   vx,vx,vx/mvx  VEX.NDS.66.0F:63/r    avx2
+vpackssdw   vx,vx,vx/mvx  VEX.NDS.66.0F:6B/r    avx2
+vpackuswb   vx,vx,vx/mvx  VEX.NDS.66.0F:67/r    avx2
+
+vphaddw     vx,vx,vx/mvx  VEX.NDS.66.0F38:01/r  avx2
+vphaddd     vx,vx,vx/mvx  VEX.NDS.66.0F38:02/r  avx2
+vphaddsw    vx,vx,vx/mvx  VEX.NDS.66.0F38:03/r  avx2
+vphsubw     vx,vx,vx/mvx  VEX.NDS.66.0F38:05/r  avx2
+vphsubd     vx,vx,vx/mvx  VEX.NDS.66.0F38:06/r  avx2
+vphsubsw    vx,vx,vx/mvx  VEX.NDS.66.0F38:07/r  avx2
+vpmaddubsw  vx,vx,vx/mvx  VEX.NDS.66.0F38:04/r  avx2
+vpsignb     vx,vx,vx/mvx  VEX.NDS.66.0F38:08/r  avx2
+vpsignw     vx,vx,vx/mvx  VEX.NDS.66.0F38:09/r  avx2
+vpsignd     vx,vx,vx/mvx  VEX.NDS.66.0F38:0A/r  avx2
+vpmulhrsw   vx,vx,vx/mvx  VEX.NDS.66.0F38:0B/r  avx2
+vpshufb     vx,vx,vx/mvx  VEX.NDS.66.0F38:00/r  avx2
+
+vpmuldq     vx,vx,vx/mvx  VEX.NDS.66.0F38:28/r  avx2
+vpcmpeqq    vx,vx,vx/mvx  VEX.NDS.66.0F38:29/r  avx2
+vpackusdw   vx,vx,vx/mvx  VEX.NDS.66.0F38:2B/r  avx2
+
+vpminsb     vx,vx,vx/mvx  VEX.NDS.66.0F38:38/r  avx2
+vpminsd     vx,vx,vx/mvx  VEX.NDS.66.0F38:39/r  avx2
+vpminuw     vx,vx,vx/mvx  VEX.NDS.66.0F38:3A/r  avx2
+vpminud     vx,vx,vx/mvx  VEX.NDS.66.0F38:3B/r  avx2
+vpmaxsb     vx,vx,vx/mvx  VEX.NDS.66.0F38:3C/r  avx2
+vpmaxsd     vx,vx,vx/mvx  VEX.NDS.66.0F38:3D/r  avx2
+vpmaxuw     vx,vx,vx/mvx  VEX.NDS.66.0F38:3E/r  avx2
+vpmaxud     vx,vx,vx/mvx  VEX.NDS.66.0F38:3F/r  avx2
+vpmulld     vx,vx,vx/mvx  VEX.NDS.66.0F38:40/r  avx2
+
+# ---------------- AVX/AVX2 打包整数：二操作数（vx, vx/mvx，vvvv 保留） ----------------
+
+vpabsb      vx,vx/mvx     VEX.66.0F38:1C/r      avx2
+vpabsw      vx,vx/mvx     VEX.66.0F38:1D/r      avx2
+vpabsd      vx,vx/mvx     VEX.66.0F38:1E/r      avx2
+vptest      vx,vx/mvx     VEX.66.0F38:17/r      avx
+vtestps     vx,vx/mvx     VEX.66.0F38:0E/r      avx
+vtestpd     vx,vx/mvx     VEX.66.0F38:0F/r      avx
+
+# ---------------- vpmovsx/vpmovzx：目标 xmm 与 ymm 分两行声明 ----------------
+
+vpmovsxbw   xmm,xmm/m64   VEX.66.0F38:20/r      avx2
+vpmovsxbw   ymm,xmm/m128  VEX.66.0F38:20/r      avx2
+vpmovsxbd   xmm,xmm/m32   VEX.66.0F38:21/r      avx2
+vpmovsxbd   ymm,xmm/m128  VEX.66.0F38:21/r      avx2
+vpmovsxbq   xmm,xmm/m16   VEX.66.0F38:22/r      avx2
+vpmovsxbq   ymm,xmm/m128  VEX.66.0F38:22/r      avx2
+vpmovsxwd   xmm,xmm/m64   VEX.66.0F38:23/r      avx2
+vpmovsxwd   ymm,xmm/m128  VEX.66.0F38:23/r      avx2
+vpmovsxwq   xmm,xmm/m32   VEX.66.0F38:24/r      avx2
+vpmovsxwq   ymm,xmm/m128  VEX.66.0F38:24/r      avx2
+vpmovsxdq   xmm,xmm/m64   VEX.66.0F38:25/r      avx2
+vpmovsxdq   ymm,xmm/m128  VEX.66.0F38:25/r      avx2
+vpmovzxbw   xmm,xmm/m64   VEX.66.0F38:30/r      avx2
+vpmovzxbw   ymm,xmm/m128  VEX.66.0F38:30/r      avx2
+vpmovzxbd   xmm,xmm/m32   VEX.66.0F38:31/r      avx2
+vpmovzxbd   ymm,xmm/m128  VEX.66.0F38:31/r      avx2
+vpmovzxbq   xmm,xmm/m16   VEX.66.0F38:32/r      avx2
+vpmovzxbq   ymm,xmm/m128  VEX.66.0F38:32/r      avx2
+vpmovzxwd   xmm,xmm/m64   VEX.66.0F38:33/r      avx2
+vpmovzxwd   ymm,xmm/m128  VEX.66.0F38:33/r      avx2
+vpmovzxwq   xmm,xmm/m32   VEX.66.0F38:34/r      avx2
+vpmovzxwq   ymm,xmm/m128  VEX.66.0F38:34/r      avx2
+vpmovzxdq   xmm,xmm/m64   VEX.66.0F38:35/r      avx2
+vpmovzxdq   ymm,xmm/m128  VEX.66.0F38:35/r      avx2
+
+# ---------------- 洗牌（vvvv 保留，imm8） ----------------
+
+vpshufd     vx,vx/mvx,imm8  VEX.66.0F:70/r+ib   avx2
+vpshuflw    vx,vx/mvx,imm8  VEX.F2.0F:70/r+ib   avx2
+vpshufhw    vx,vx/mvx,imm8  VEX.F3.0F:70/r+ib   avx2
+
+# ---------------- 移位：寄存器计数（NDS）与立即数计数（NDD 组形式） ----------------
+
+vpsllw      vx,vx,xmm/m128  VEX.NDS.66.0F:F1/r    avx2
+vpsllw      vx,vx/mvx,imm8  VEX.NDD.66.0F:71/6+ib avx2
+vpslld      vx,vx,xmm/m128  VEX.NDS.66.0F:F2/r    avx2
+vpslld      vx,vx/mvx,imm8  VEX.NDD.66.0F:72/6+ib avx2
+vpsllq      vx,vx,xmm/m128  VEX.NDS.66.0F:F3/r    avx2
+vpsllq      vx,vx/mvx,imm8  VEX.NDD.66.0F:73/6+ib avx2
+vpsrlw      vx,vx,xmm/m128  VEX.NDS.66.0F:D1/r    avx2
+vpsrlw      vx,vx/mvx,imm8  VEX.NDD.66.0F:71/2+ib avx2
+vpsrld      vx,vx,xmm/m128  VEX.NDS.66.0F:D2/r    avx2
+vpsrld      vx,vx/mvx,imm8  VEX.NDD.66.0F:72/2+ib avx2
+vpsrlq      vx,vx,xmm/m128  VEX.NDS.66.0F:D3/r    avx2
+vpsrlq      vx,vx/mvx,imm8  VEX.NDD.66.0F:73/2+ib avx2
+vpsraw      vx,vx,xmm/m128  VEX.NDS.66.0F:E1/r    avx2
+vpsraw      vx,vx/mvx,imm8  VEX.NDD.66.0F:71/4+ib avx2
+vpsrad      vx,vx,xmm/m128  VEX.NDS.66.0F:E2/r    avx2
+vpsrad      vx,vx/mvx,imm8  VEX.NDD.66.0F:72/4+ib avx2
+
+vpslldq     vx,vx/mvx,imm8  VEX.NDD.66.0F:73/7+ib avx2
+vpsrldq     vx,vx/mvx,imm8  VEX.NDD.66.0F:73/3+ib avx2
+
+# ---------------- AVX 浮点：三操作数（vx, vx, vx/mvx） ----------------
+
+vaddps      vx,vx,vx/mvx  VEX.NDS.NP.0F:58/r  avx
+vaddpd      vx,vx,vx/mvx  VEX.NDS.66.0F:58/r  avx
+vaddss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:58/r avx
+vaddsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:58/r avx
+
+vsubps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5C/r  avx
+vsubpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5C/r  avx
+vsubss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5C/r avx
+vsubsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5C/r avx
+
+vmulps      vx,vx,vx/mvx  VEX.NDS.NP.0F:59/r  avx
+vmulpd      vx,vx,vx/mvx  VEX.NDS.66.0F:59/r  avx
+vmulss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:59/r avx
+vmulsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:59/r avx
+
+vdivps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5E/r  avx
+vdivpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5E/r  avx
+vdivss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5E/r avx
+vdivsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5E/r avx
+
+vminps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5D/r  avx
+vminpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5D/r  avx
+vminss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5D/r avx
+vminsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5D/r avx
+
+vmaxps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5F/r  avx
+vmaxpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5F/r  avx
+vmaxss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5F/r avx
+vmaxsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5F/r avx
+
+vsqrtps     vx,vx/mvx     VEX.NP.0F:51/r      avx
+vsqrtpd     vx,vx/mvx     VEX.66.0F:51/r      avx
+vsqrtss     xmm,xmm,xmm/m32 VEX.NDS.F3.0F:51/r avx
+vsqrtsd     xmm,xmm,xmm/m64 VEX.NDS.F2.0F:51/r avx
+
+vandps      vx,vx,vx/mvx  VEX.NDS.NP.0F:54/r  avx
+vandpd      vx,vx,vx/mvx  VEX.NDS.66.0F:54/r  avx
+vandnps     vx,vx,vx/mvx  VEX.NDS.NP.0F:55/r  avx
+vandnpd     vx,vx,vx/mvx  VEX.NDS.66.0F:55/r  avx
+vorps       vx,vx,vx/mvx  VEX.NDS.NP.0F:56/r  avx
+vorpd       vx,vx,vx/mvx  VEX.NDS.66.0F:56/r  avx
+vxorps      vx,vx,vx/mvx  VEX.NDS.NP.0F:57/r  avx
+vxorpd      vx,vx,vx/mvx  VEX.NDS.66.0F:57/r  avx
+
+vaddsubps   vx,vx,vx/mvx  VEX.NDS.F2.0F:D0/r  avx
+vaddsubpd   vx,vx,vx/mvx  VEX.NDS.66.0F:D0/r  avx
+vhaddps     vx,vx,vx/mvx  VEX.NDS.F2.0F:7C/r  avx
+vhaddpd     vx,vx,vx/mvx  VEX.NDS.66.0F:7C/r  avx
+vhsubps     vx,vx,vx/mvx  VEX.NDS.F2.0F:7D/r  avx
+vhsubpd     vx,vx,vx/mvx  VEX.NDS.66.0F:7D/r  avx
+
+vcvtss2sd   xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5A/r avx
+vcvtsd2ss   xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5A/r avx
+
+vunpcklps   vx,vx,vx/mvx  VEX.NDS.NP.0F:14/r  avx
+vunpckhps   vx,vx,vx/mvx  VEX.NDS.NP.0F:15/r  avx
+vunpcklpd   vx,vx,vx/mvx  VEX.NDS.66.0F:14/r  avx
+vunpckhpd   vx,vx,vx/mvx  VEX.NDS.66.0F:15/r  avx
+
+# ---------------- AVX 数据移动：载入（vx, vx/mvx）与存储（mvx, vx） ----------------
+
+vmovaps     vx,vx/mvx     VEX.NP.0F:28/r      avx
+vmovaps     mvx,vx        VEX.NP.0F:29/s      avx
+vmovapd     vx,vx/mvx     VEX.66.0F:28/r      avx
+vmovapd     mvx,vx        VEX.66.0F:29/s      avx
+vmovups     vx,vx/mvx     VEX.NP.0F:10/r      avx
+vmovups     mvx,vx        VEX.NP.0F:11/s      avx
+vmovupd     vx,vx/mvx     VEX.66.0F:10/r      avx
+vmovupd     mvx,vx        VEX.66.0F:11/s      avx
+vmovdqa     vx,vx/mvx     VEX.66.0F:6F/r      avx
+vmovdqa     mvx,vx        VEX.66.0F:7F/s      avx
+vmovdqu     vx,vx/mvx     VEX.F3.0F:6F/r      avx
+vmovdqu     mvx,vx        VEX.F3.0F:7F/s      avx
+
+vmovddup    vx,vx/mvx     VEX.F2.0F:12/r      avx
+vmovsldup   vx,vx/mvx     VEX.F3.0F:12/r      avx
+vmovshdup   vx,vx/mvx     VEX.F3.0F:16/r      avx
+
+vmovss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:10/r avx
+vmovss      xmm,xmm/m32   VEX.F3.0F:10/r      avx
+vmovss      m32,xmm       VEX.F3.0F:11/s      avx
+vmovsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:10/r avx
+vmovsd      xmm,xmm/m64   VEX.F2.0F:10/r      avx
+vmovsd      m64,xmm       VEX.F2.0F:11/s      avx
+
+vmovd       xmm,r32/m32   VEX.66.0F:6E/r      avx
+vmovd       r32/m32,xmm   VEX.66.0F:7E/s      avx
+vmovq       xmm,xmm       VEX.F3.0F:7E/r      avx
+vmovq       xmm,r64/m64   VEX.W.66.0F:6E/r    avx
+vmovq       r64/m64,xmm   VEX.W.66.0F:7E/s    avx
+
+vmovntps    mvx,vx        VEX.NP.0F:2B/s      avx
+vmovntpd    mvx,vx        VEX.66.0F:2B/s      avx
+vmovntdq    mvx,vx        VEX.66.0F:E7/s      avx
+
+# ---------------- AVX 类型转换 ----------------
+
+vcvtps2pd   xmm,xmm/m64   VEX.NP.0F:5A/r      avx
+vcvtps2pd   ymm,xmm/m128  VEX.NP.0F:5A/r      avx
+vcvtdq2pd   xmm,xmm/m64   VEX.F3.0F:E6/r      avx
+vcvtdq2pd   ymm,xmm/m128  VEX.F3.0F:E6/r      avx
+
+vcvtpd2ps   xmm,xmm       VEX.66.0F:5A/r      avx
+vcvtpd2ps   xmm,ymm       VEX.L1.66.0F:5A/r   avx
+vcvtpd2ps   xmm,mvx       VEX.L1.66.0F:5A/r   avx
+vcvtpd2dq   xmm,xmm       VEX.F2.0F:E6/r      avx
+vcvtpd2dq   xmm,ymm       VEX.L1.F2.0F:E6/r   avx
+vcvtpd2dq   xmm,mvx       VEX.L1.F2.0F:E6/r   avx
+vcvttpd2dq  xmm,xmm       VEX.66.0F:E6/r      avx
+vcvttpd2dq  xmm,ymm       VEX.L1.66.0F:E6/r   avx
+vcvttpd2dq  xmm,mvx       VEX.L1.66.0F:E6/r   avx
+
+vcvtdq2ps   vx,vx/mvx     VEX.NP.0F:5B/r      avx
+vcvtps2dq   vx,vx/mvx     VEX.66.0F:5B/r      avx
+vcvttps2dq  vx,vx/mvx     VEX.F3.0F:5B/r      avx
+
+vcvtss2si   r32,xmm/m32   VEX.F3.0F:2D/r      avx
+vcvtss2si   r64,xmm/m32   VEX.W.F3.0F:2D/r    avx
+vcvttss2si  r32,xmm/m32   VEX.F3.0F:2C/r      avx
+vcvttss2si  r64,xmm/m32   VEX.W.F3.0F:2C/r    avx
+vcvtsd2si   r32,xmm/m64   VEX.F2.0F:2D/r      avx
+vcvtsd2si   r64,xmm/m64   VEX.W.F2.0F:2D/r    avx
+vcvttsd2si  r32,xmm/m64   VEX.F2.0F:2C/r      avx
+vcvttsd2si  r64,xmm/m64   VEX.W.F2.0F:2C/r    avx
+
+vcvtsi2ss   xmm,xmm,m32!  VEX.NDS.F3.0F:2A/r  avx
+vcvtsi2ss   xmm,xmm,r32   VEX.NDS.F3.0F:2A/r  avx
+vcvtsi2ss   xmm,xmm,m64!  VEX.NDS.W.F3.0F:2A/r avx
+vcvtsi2ss   xmm,xmm,r64   VEX.NDS.W.F3.0F:2A/r avx
+vcvtsi2sd   xmm,xmm,m32!  VEX.NDS.F2.0F:2A/r  avx
+vcvtsi2sd   xmm,xmm,r32   VEX.NDS.F2.0F:2A/r  avx
+vcvtsi2sd   xmm,xmm,m64!  VEX.NDS.W.F2.0F:2A/r avx
+vcvtsi2sd   xmm,xmm,r64   VEX.NDS.W.F2.0F:2A/r avx
+
+# ---------------- AVX 比较（标志寄存器结果） ----------------
+
+vcomiss     xmm,xmm/m32   VEX.NP.0F:2F/r      avx
+vucomiss    xmm,xmm/m32   VEX.NP.0F:2E/r      avx
+vcomisd     xmm,xmm/m64   VEX.66.0F:2F/r      avx
+vucomisd    xmm,xmm/m64   VEX.66.0F:2E/r      avx
+
+# ---------------- AVX 浮点立即数（末操作数 imm8） ----------------
+
+vcmpps      vx,vx,vx/mvx,imm8   VEX.NDS.NP.0F:C2/r+ib avx
+vcmppd      vx,vx,vx/mvx,imm8   VEX.NDS.66.0F:C2/r+ib avx
+vcmpss      xmm,xmm,xmm/m32,imm8 VEX.NDS.F3.0F:C2/r+ib avx
+vcmpsd      xmm,xmm,xmm/m64,imm8 VEX.NDS.F2.0F:C2/r+ib avx
+vshufps     vx,vx,vx/mvx,imm8   VEX.NDS.NP.0F:C6/r+ib avx
+vshufpd     vx,vx,vx/mvx,imm8   VEX.NDS.66.0F:C6/r+ib avx
+
+# ---------------- AVX 掩码移动：载入（vx, vx, mvx）与存储（mvx, vx, vx） ----------------
+
+vmaskmovps  vx,vx,mvx     VEX.NDS.66.0F38:2C/r  avx
+vmaskmovps  mvx,vx,vx     VEX.NDS.66.0F38:2E/s  avx
+vmaskmovpd  vx,vx,mvx     VEX.NDS.66.0F38:2D/r  avx
+vmaskmovpd  mvx,vx,vx     VEX.NDS.66.0F38:2F/s  avx
+vpmaskmovd  vx,vx,mvx     VEX.NDS.66.0F38:8C/r  avx2
+vpmaskmovd  mvx,vx,vx     VEX.NDS.66.0F38:8E/s  avx2
+vpmaskmovq  vx,vx,mvx     VEX.NDS.W.66.0F38:8C/r avx2
+vpmaskmovq  mvx,vx,vx     VEX.NDS.W.66.0F38:8E/s avx2
+
+# ---------------- AVX 杂项：载入、零化、掩码提取与广播 ----------------
+
+vlddqu      vx,mvx        VEX.F2.0F:F0/r      avx
+vzeroupper  void          VEX.L0.NP.0F:77/n   avx
+vzeroall    void          VEX.L1.NP.0F:77/n   avx
+vmovmskps   r32,vx        VEX.NP.0F:50/r      avx
+vmovmskpd   r32,vx        VEX.66.0F:50/r      avx
+vbroadcastss vx,xmm/m32   VEX.66.0F38:18/r    avx
+vbroadcastsd ymm,xmm/m64  VEX.66.0F38:19/r    avx
+
+# ---------------- AVX/AVX2 128 位通道插入、提取与排列 ----------------
+
+vinsertf128 ymm,ymm,xmm/m128,imm8  VEX.NDS.66.0F3A:18/r+ib avx
+vinserti128 ymm,ymm,xmm/m128,imm8  VEX.NDS.66.0F3A:38/r+ib avx2
+vextractf128 xmm/m128,ymm,imm8     VEX.66.0F3A:19/s+ib avx
+vextracti128 xmm/m128,ymm,imm8     VEX.66.0F3A:39/s+ib avx2
+vperm2f128  ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:06/r+ib avx
+vperm2i128  ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:46/r+ib avx2
+
+vpermilps   vx,vx/mvx,imm8  VEX.66.0F3A:04/r+ib  avx
+vpermilps   vx,vx,vx/mvx    VEX.NDS.66.0F38:0C/r avx
+vpermilpd   vx,vx/mvx,imm8  VEX.66.0F3A:05/r+ib  avx
+vpermilpd   vx,vx,vx/mvx    VEX.NDS.66.0F38:0D/r avx
+vpermps     ymm,ymm,ymm/m256 VEX.NDS.66.0F38:16/r avx2
+vpermd      ymm,ymm,ymm/m256 VEX.NDS.66.0F38:36/r avx2
+vpermq      ymm,ymm/m256,imm8 VEX.W.66.0F3A:00/r+ib avx2
+vpermpd     ymm,ymm/m256,imm8 VEX.W.66.0F3A:01/r+ib avx2
