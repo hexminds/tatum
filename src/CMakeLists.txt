@@ -11,6 +11,7 @@ add_library(tatum_core STATIC
     lang_asm.c
     lang_exec.c
     lang_run.c
+    lang_obj.c
     outfile.c
     macro.c
     expr.c
