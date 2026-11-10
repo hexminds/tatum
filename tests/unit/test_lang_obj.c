@@ -460,6 +460,97 @@ static void test_elf64_writer_handbuilt_golden(void) {
     lang_obj_free(&obj);
 }
 
+/* ---------- 数据伪指令与 $ 的重定位 ---------- */
+
+static void test_data_relocs(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "dq ext+8\n"
+             "dd ext\n"
+             "db ext\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 3);
+    const LangObjReloc *r0 = &obj.secs[0].relocs[0];
+    CHECK_I64(r0->offset, 0);
+    CHECK_I64(r0->type, LANG_R_X86_64_64);
+    CHECK_I64(r0->addend, 8);
+    CHECK((unsigned char)obj.secs[0].bytes.data[0] == 8);
+    CHECK_I64(obj.syms[r0->sym].section, -1); /* extern */
+    CHECK(obj.syms[r0->sym].global);
+
+    const LangObjReloc *r1 = &obj.secs[0].relocs[1];
+    CHECK_I64(r1->offset, 8);
+    CHECK_I64(r1->type, LANG_R_X86_64_32);
+    CHECK_I64(r1->addend, 0);
+    CHECK_I64(obj.syms[r1->sym].section, -1);
+
+    const LangObjReloc *r2 = &obj.secs[0].relocs[2];
+    CHECK_I64(r2->offset, 12);
+    CHECK_I64(r2->type, LANG_R_X86_64_8);
+    CHECK_I64(r2->addend, 0);
+    lang_obj_free(&obj);
+}
+
+static void test_dollar_reloc(void) {
+    LangObj obj;
+    elf64_ok("section .text\n"
+             "db 0x90\n"
+             "dq $\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    const LangObjReloc *r = &obj.secs[0].relocs[0];
+    CHECK_I64(r->offset, 1);
+    CHECK_I64(r->type, LANG_R_X86_64_64);
+    CHECK_I64(r->addend, 1); /* `$` 的偏移值 */
+    CHECK(obj.syms[r->sym].section_sym);
+    CHECK_I64(obj.syms[r->sym].section, 0);
+    /* 字段字节 = 偏移值 1 */
+    CHECK_I64((unsigned char)obj.secs[0].bytes.data[1], 1);
+    lang_obj_free(&obj);
+}
+
+static void test_same_section_diff(void) {
+    LangObj obj;
+    elf64_ok("section .text\n"
+             "a: nop\n"
+             "b: nop\n"
+             "dq b - a\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 0);
+    /* 字段 = 1（同节差消解为常量） */
+    CHECK_I64((unsigned char)obj.secs[0].bytes.data[2], 1);
+    lang_obj_free(&obj);
+
+    /* `$` 与同节标签之差同样消解 */
+    LangObj obj2;
+    elf64_ok("section .text\na: nop\ndq $ - a\n", &obj2);
+    CHECK_I64(obj2.secs[0].n_relocs, 0);
+    CHECK_I64((unsigned char)obj2.secs[0].bytes.data[1], 1);
+    lang_obj_free(&obj2);
+}
+
+static void test_data_reloc_errors(void) {
+    /* 跨节差 */
+    elf64_fail("section .text\na: nop\nsection .data\ndq a - here\nhere: nop\n");
+    /* extern 参与差 */
+    elf64_fail("extern e\ndq a - e\na: nop\n");
+    /* sym1 + sym2 */
+    elf64_fail("a: nop\nb: nop\ndq a + b\n");
+    /* 含符号乘除 */
+    elf64_fail("extern e\ndq e * 2\n");
+    /* float/double 含符号引用 */
+    elf64_fail("extern e\nfloat e\n");
+    elf64_fail("a: nop\nfloat a\n");
+    /* 常量 − sym 按设计表字面：加数 = 常量部分 */
+    LangObj obj;
+    elf64_ok("extern e\ndq 5 - e\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    CHECK_I64(obj.secs[0].relocs[0].addend, 5);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_64);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -470,4 +561,8 @@ static void run_tests(void) {
     test_section_bin_mode_unchanged();
     test_elf64_writer_minimal();
     test_elf64_writer_handbuilt_golden();
+    test_data_relocs();
+    test_dollar_reloc();
+    test_same_section_diff();
+    test_data_reloc_errors();
 }
