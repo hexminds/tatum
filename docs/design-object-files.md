@@ -1,0 +1,214 @@
+# tatum 目标文件输出设计（P9：ELF64）
+
+> 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核
+> 对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构
+> 另行实施。语言行为以本文档与 `docs/syntax-v0.1.md`（实施后同步
+> 更新）为准。状态：**已定稿**。
+
+- 更新日期：2026-11-10
+- 依据：`docs/development-plan.md` 第 10 节（P9）、`docs/architecture.md`、
+  `docs/syntax-v0.1.md` 第 9 节、ELF64 System V ABI 规范。
+
+## 1. 范围与验收基准
+
+- **目标**：产出标准 ELF64 ET_REL 目标文件，可被 GNU ld / lld 链接成
+  可执行文件或共享库。
+- **验收基准**：
+  1. 与 NASM `-f elf64` 输出做结构交叉核对（节/符号/重定位语义一致，
+     文件布局不必逐字节相同）；
+  2. 实际链接冒烟测试（ld 或 lld 链接本汇编器产出的目标文件）；
+  3. 全部既有测试不回归（flat binary 字节行为不变）。
+- **不纳入本阶段**：ET_EXEC 可执行输出、COFF/Mach-O、elf32、
+  16/32 位输出、符号 `type` 指令（STT_FUNC 等）、common 符号、TLS。
+
+## 2. 已定设计决策（用户已确认）
+
+| # | 决策 | 内容 | 理由 |
+| --- | --- | --- | --- |
+| D1 | 验收基准 | 可被真实链接器（ld/lld）链接的 ET_REL | 用户选择 |
+| D2 | 语法方向 | 语义自研 + 普适关键词（保留 `global`/`extern` 与 `section` 名字） | 与 `#` 语言"明确优于隐式"原则一致；交叉核对双写成本小 |
+| D3 | 节属性语法 | 括号参数表：`section .text(exec, align=16)`，旗标裸词、键值 `name=value` | 与 `#macro`/`#expr` 参数表风格同构 |
+| D4 | `org` 与 elf64 | elf64 下报错 `org requires flat binary output`；flat binary 不变 | ET_REL 节偏移从 0 开始、地址由链接器决定；`$` 仍可用 |
+| D5 | 默认节属性 | `.text`→exec+alloc、`.data`→write+alloc、`.bss`→nobits+write+alloc；其余节名统一默认 alloc/progbits/noexec/nowrite/align=1；显式属性独立覆盖 | 生态共识（GAS/LLVM 同款），防 segfault 与 bss 静默陷阱 |
+| D6 | 实现架构 | 第二趟产出"节缓冲 + 符号表 + 重定位表"中间表示；`bin`/`elf64` 两个 writer 消费；表达式求值升级为 `(常量, 符号引用集)` | 职责边界清晰，flat binary 行为由既有测试锁定，后续格式只增 writer |
+
+## 3. 语言语法与语义设计（已定稿）
+
+### 3.1 `global` / `extern`
+
+- 语法：`global name[, name...]`、`extern name[, name...]`，逗号分隔
+  标识符列表；`.name` 形式按 9.4 引用规则先归属到当前归属基。
+- **声明与引用的顺序**：
+  - `global x` 允许写在 `x:` 定义之前（前置声明）；第一趟末校验
+    `x` 在文件中有定义。
+  - `extern` 是文件作用域声明：对符号的引用可以出现在 `extern`
+    声明之前；声明顺序不影响输出（符号表与重定位与顺序无关）。
+  - 两趟架构下 `undefined symbol` 在第一趟末统一判定：符号既无
+    定义、也无 extern 声明才报错（与现有标签前向引用规则一致）。
+- 校验规则（第一趟末统一执行）：
+  1. `global x` 且 `x` 未在文件中定义 → 报
+     `global symbol 'x' is not defined`。
+  2. `extern x` 且 `x` 在文件中有定义 → 报错（extern 与定义冲突）。
+  3. 同一符号同时 `global` 和 `extern` → 报错。
+  4. 重复 `extern x` / 重复 `global x` → 幂等，允许。
+  5. 无隐式 extern：未定义且未声明 extern 的符号引用维持现有
+     `undefined symbol` 报错。
+- 符号表：声明的 extern 即进符号表（`SHN_UNDEF`），即使从未被
+  引用；被引用时按 3.3 规则生成重定位。
+- `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL；
+  所有符号 type=STT_NOTYPE（初版不做 `type` 指令）。
+- flat binary 下 `global`/`extern` 一律报错
+  （`'global' requires elf64 output` 风格，与 D4 的 org 报错一致）。
+
+### 3.2 节属性语义
+
+- 属性集（初版）：
+  - 类型：`progbits`（默认，有文件内容）| `nobits`（无文件内容，
+    仅占大小）；互斥，同现报错。
+  - 旗标：`exec`、`write`、`alloc`；布尔，独立覆盖默认值。
+  - `align=N`：N 为正的 2 的幂，默认 1。
+- 规则：
+  1. 属性只在节首次出现时声明；重开已有节时再写属性报错
+     `section '.x' attributes already declared`（防静默覆盖）；
+     重开时不写属性 = 纯切换（现状行为不变）。
+  2. 公认默认（D5）：精确拼写 `.text`→exec+alloc、`.data`→
+     write+alloc、`.bss`→nobits+write+alloc，均 progbits/align=1；
+     其余节名（节名区分大小写，与现状一致）统一默认 alloc/
+     progbits/noexec/nowrite/align=1。显式属性独立覆盖。
+  3. 隐式默认节（从不写 `section`）即 `.text`，沿用其公认默认：
+     零属性源文件用 `-f elf64` 汇编即得可链接、可运行的代码节。
+  4. `resb` 系列：`nobits` 节中不写文件字节、仅增大 `sh_size`；
+     `progbits` 节中写零（与 flat binary 现状一致）；`align` 的填充
+     字节在 `nobits` 节中同样不写文件字节。
+  5. 节内 `align n`：elf64 下 `sh_addralign` 取节内最大对齐值；
+     文件内仍填 fill 字节。
+  6. flat binary 下写节属性报错
+     `section attributes require elf64 output`（与 D4 同风格）。
+
+### 3.3 寻址默认与重定位产生规则
+
+表达式求值器升级为产出"常量值 + 符号引用集"。
+
+**A. 表达式级规则**：
+
+| 表达式形态 | elf64 下的结果 |
+| --- | --- |
+| 纯常量（数字、同节标签差、`$` 与同节标签之差） | 常量，无重定位 |
+| `sym`、`sym±常量`、`常量±sym`（sym 为标签或 extern） | 重定位：对 sym，加数=常量部分 |
+| `$`、`$`±常量（作为写入值） | 对节符号的重定位，类型按写入宽度 |
+| `sym1 - sym2`（均定义且**同节**） | 常量（汇编期可算差），无重定位 |
+| `sym1 - sym2`（跨节） | 报错（初版不支持，ET_REL 无对应重定位语义） |
+| `sym1 + sym2`、`ext1 - ext2`、含符号的乘除等 | 报错（extern 只能 ± 纯常量） |
+
+**B. 写入形态 → 重定位类型表**：
+
+| 写入形态 | 重定位 | 加数 |
+| --- | --- | --- |
+| `db`/`dw`/`dd`/`dq sym+off` | `R_X86_64_8/16/32/64` | off |
+| `mov r64, sym`（64 位目标立即数） | `R_X86_64_64`（强制 movabs 形式，不用 C7 imm32sx） | 0 |
+| `mov r32, sym` | `R_X86_64_32` | 0 |
+| 直接 `call`/`jmp`/`jcc sym` | `R_X86_64_PLT32`（本地标签同样产生，不消解） | `disp字段值 − 4` |
+| 内存 `[sym+off]`（默认 RIP-relative） | `R_X86_64_PC32` | `off − 4` |
+| `[abs sym]`（显式绝对） | `R_X86_64_32S` | 0 |
+| `$` 写入数据/立即数 | 对节符号（SECTION 符号）重定位，类型按宽度 | 偏移值 |
+
+- elf64 下**任何**符号引用（含本地标签）都产生重定位，不消解
+  （NASM/GAS 同款行为）；唯一消解语境是"同节标签差"。
+- 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有
+  值域检查。
+- `float`/`double`、指令 imm8 等含符号引用一律报错。
+- PC 相关公式：`addend = 字段值 − 4`（disp 字段写用户位移，addend
+  补偿 RIP 的 +4）。
+- rel8 短分支：本地标签松弛照旧（两趟后距离确定 → 直接编码，无
+  重定位）；extern 目标固定 near。
+
+**C. 寻址默认**：
+
+- elf64 下内存操作数默认 RIP-relative（`mov rax, [sym]` 即
+  `[rel sym]`），显式覆盖 `[rel ...]`/`[abs ...]`；flat binary 保持
+  现有绝对寻址不变。
+- 与 NASM/GAS 默认 abs 不同：SysV x86-64 惯例（PIE 友好、代码更
+  小）；交叉核对时 NASM 侧写 `default rel`。此差异写入规范。
+
+## 4. 输出生成架构（方案 D6 展开）
+
+- `lang_asm_assemble` 增加格式参数（`opt->format`: `BIN`/`ELF64`）。
+  两趟期间地址计算处区分格式：elf64 下符号值 = 节内偏移
+  （`org_base=0`、`file_off=0`），bin 模式保持现状。
+- 第二趟产出中间表示：
+  - 节数组：`{名称, 字节, 属性, 重定位表}`；
+  - 符号表：`{名称, (节, 偏移) | UNDEF, 绑定}`；
+  - 每节的 SECTION 符号。
+- 新模块 `src/lang_obj.h/.c`（输出生成独立模块，符合 AGENTS.md
+  模块职责）：中间表示类型 + `bin` writer（节按首现顺序拼接，字节
+  与现状一致）+ `elf64` writer。
+- 新语法的解析位置（不动 parser/IR）：
+  - `section name(...)` 属性在 `asm_section` 解析（lang_asm.c 内
+    直接消费语句 IR token，与现状 `section`/`cpu` 分发一致）；
+  - `global`/`extern` 在语句分发处新增分支；
+  - `[rel]/[abs]` 前缀加在内存操作数解析处。
+- 重定位收集点：第二趟各"写值"处（数据伪指令、指令立即数、分支、
+  内存操作数）检查表达式是否带符号引用并记录
+  `{节内偏移, 类型, 符号, 加数}`；侵入面全部在 lang_asm.c 内。
+
+## 5. ELF64 writer 细节
+
+- ELF header：ET_REL、EM_X86_64、ELFCLASS64、LSB、无程序头。
+- 节布局（自定，与 NASM 不必逐字节一致）：NULL → 用户节按首现
+  顺序（含空节与 nobits 节，全部输出）→ `.rela.<name>` 紧随对应
+  节 → `.symtab` → `.strtab` → `.shstrtab`。
+- 属性映射：`progbits/nobits` → `SHT_PROGBITS/NOBITS`；
+  `exec/write/alloc` → `SHF_EXECINSTR/WRITE/ALLOC`；
+  `sh_addralign` = max(属性 `align=N`, 节内 `align` 指令值)；
+  `.rela.*` 为 SHT_RELA（entsize 24）、`.symtab` SHT_SYMTAB
+  （entsize 24）；sh_link/sh_info 按 ELF 规则。
+- 符号表顺序（NASM 风格）：NULL 符号 → 各节 SECTION 符号 → 用户
+  符号按出现序（binding：global 标签=GLOBAL、其余=LOCAL、
+  extern=GLOBAL+SHN_UNDEF）；`st_value`=节内偏移，`st_size=0`
+  （初版不算标签距离，链接器不依赖），`st_other=STV_DEFAULT`。
+- `nobits` 节字节不写入文件（resb 只增长 sh_size）。
+- 字符串表初版不去重，直接追加。
+
+## 6. 测试方案与 CLI
+
+**CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；
+`--format=elf64` 要求 `--frontend=lang`（`%` 预处理器输出文本，
+不能产目标文件），与 `--emit-asm` 互斥报错。
+
+**测试组成**：
+
+1. **单元测试**（新增 `test_lang_obj.c`）：elf64 writer 字节级
+   golden（布局确定，可精确断言）；错误路径负例全覆盖：`org` 在
+   elf64 下报错、节属性在 flat 下报错、跨节差、extern 与定义冲突、
+   global 未定义、extern 参与算术、`float`/指令 imm8 带符号引用、
+   rel8 遇 extern 强制 near 等。
+2. **交叉核对**：等价源码分别用 tatum `-f elf64` 与 NASM `-f elf64`
+   汇编（NASM 侧写 `default rel`），用 MSYS2 `readelf -S/-s/-r` 输出
+   对比节（名/类型/旗标/对齐）、符号（名/绑定/shndx/值）、重定位
+   （偏移/类型/目标符号/加数）语义一致。
+3. **链接冒烟**：MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 tatum
+   产出的目标文件，验收 = 成功产出 ET_EXEC 且无错误（已用 NASM
+   对象验证本机工具链可用；Windows 无法运行 ELF 可执行，运行验证
+   留 Linux 侧）。
+4. **CTest golden 用例** + 既有 199 项全量回归（flat binary 字节
+   行为不变）。
+
+**工具路径**（本机已验证）：
+
+- NASM：`C:/Users/marcv/github/netwide-assembler/nasm/build/Release/nasm.exe`
+- readelf/objdump：`C:/Users/marcv/Tools/msys64/usr/bin/readelf.exe` 等
+- 链接器：`C:/Users/marcv/Tools/msys64/clang64/bin/ld.lld.exe`
+  （`-m elf_x86_64`）
+
+**文档同步清单**（AGENTS.md 第 9 节，实施时随代码更新）：
+
+- `docs/syntax-v0.1.md`：§9.3 节属性语法与默认规则、§9.4 符号解析
+  （global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与
+  flat 的边界）。
+- `docs/architecture.md`：模块列表新增 `lang_obj`（输出生成）。
+- `docs/development-plan.md`：P9 从"展望"转为进行中/完成记录。
+- `docs/testing.md`：测试规模数字同步。
+
+## 7. 未决事项
+
+- 无（CLI、测试方案已随第 6 节定稿）
