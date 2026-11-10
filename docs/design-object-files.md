@@ -31,6 +31,10 @@
 | D4 | `org` 与 elf64 | elf64 下报错 `org requires flat binary output`；flat binary 不变 | ET_REL 节偏移从 0 开始、地址由链接器决定；`$` 仍可用 |
 | D5 | 默认节属性 | `.text`→exec+alloc、`.data`→write+alloc、`.bss`→nobits+write+alloc；其余节名统一默认 alloc/progbits/noexec/nowrite/align=1；显式属性独立覆盖 | 生态共识（GAS/LLVM 同款），防 segfault 与 bss 静默陷阱 |
 | D6 | 实现架构 | 第二趟产出"节缓冲 + 符号表 + 重定位表"中间表示；`bin`/`elf64` 两个 writer 消费；表达式求值升级为 `(常量, 符号引用集)` | 职责边界清晰，flat binary 行为由既有测试锁定，后续格式只增 writer |
+| D7 | 非 mov 指令立即数引用符号 | elf64 下报错（初版只支持表 B 形态：db 系列、mov r64/r32、分支、内存操作数、`$`） | 范围最小、语义明确；后续阶段扩展 |
+| D8 | 基址/变址寄存器 + 符号位移 | elf64 下 `[rbx+sym]` 等报错（只支持纯符号地址 `[sym+off]` 与 `[abs sym]`） | 初版只覆盖表 B 形态 |
+| D9 | `常量 − sym` 语义 | 加数 = 常量部分，链接结果 = S + addend（符号恒以正号参与；`-sym`、`5 - sym` 均如此）。与 NASM 行为一致，便于交叉核对 | 重定位公式只有 S + A |
+| D10 | nobits 节内数据 | db/dw/dd/dq/float/double 与指令在 nobits 节中报错 `cannot emit data in nobits section '<name>'`（resb 与 align 填充除外） | NASM/GAS 同款行为，防静默丢失数据 |
 
 ## 3. 语言语法与语义设计（已定稿）
 
@@ -168,6 +172,12 @@
   （初版不算标签距离，链接器不依赖），`st_other=STV_DEFAULT`。
 - `nobits` 节字节不写入文件（resb 只增长 sh_size）。
 - 字符串表初版不去重，直接追加。
+- 符号表分组（对"用户符号按出现序"的澄清）：NULL → 各节 SECTION 符号
+  → 用户 LOCAL 符号按出现序 → 用户 GLOBAL 符号按出现序。
+  sh_info = 首个 GLOBAL 符号下标（ELF 要求 LOCAL 符号连续在前，
+  NASM 同款分组）。
+- `.rela.<name>` 仅在该节存在重定位项时输出（NASM 同款）；
+  节布局序列中"紧随对应节"指相对顺序。
 
 ## 6. 测试方案与 CLI
 
