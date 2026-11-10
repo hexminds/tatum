@@ -13,20 +13,23 @@
  * syscall 等）。诊断经当前绑定的 Diag 上下文上报。 */
 
 #include "lang_ir.h"
+#include "lang_obj.h"
 #include "strutil.h"
 
 #include <stdbool.h>
 
 typedef struct {
     /* 分支位移策略：0 = 自动松弛到最短形式（默认）；1 = 固定 near。 */
-    int branch_relax;
+    int          branch_relax;
+    /* 输出格式：LANG_FMT_BIN（默认）或 LANG_FMT_ELF64。 */
+    LangAsmFormat format;
 } LangAsmOptions;
 
-/* 汇编 ir，把 flat binary 字节追加到 out（out 由调用方初始化）。
- * opt 为 NULL 时按默认选项（自动松弛）处理。
- * 失败时经 diag 上报并返回 false，out 中已写入的部分内容无效，
- * 仍由调用方释放。 */
+/* 汇编 ir，产出目标对象中间表示 obj（obj 由调用方初始化；成功时由
+ * 调用方用 lang_obj_free 释放，失败时 obj 保持为空状态）。
+ * opt 为 NULL 时按默认选项（bin、自动松弛）处理。
+ * flat binary 字节经 lang_obj_write_bin 得到，与既有输出逐字节一致。 */
 bool lang_asm_assemble(const char *file, const LangIr *ir,
-                       const LangAsmOptions *opt, SBuf *out);
+                       const LangAsmOptions *opt, LangObj *obj);
 
 #endif /* TATUM_LANG_ASM_H */

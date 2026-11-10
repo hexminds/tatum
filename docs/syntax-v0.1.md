@@ -395,8 +395,9 @@ call_helper()          // 执行时 helper 已存在，展开成功
 
 ## 9. 汇编语句与符号解析
 
-执行器产出的语句 IR 由汇编器消费，生成 flat binary。每条普通语句
-按以下规则分类：先剥离开头的标签前缀链，再按语句体首记号判定。
+执行器产出的语句 IR 由汇编器消费，按输出格式生成 flat binary
+（默认）或 ELF64 目标文件（`-f elf64`，见 9.5）。每条普通语句按
+以下规则分类：先剥离开头的标签前缀链，再按语句体首记号判定。
 
 ### 9.1 标签
 
@@ -456,6 +457,10 @@ dq 0x1234
   语句（其前不允许标签、数据、`section` 或其他产生输出的语句），
   至多出现一次；表达式只含常量（不含符号与 `$`）。`cpu` 不
   产生输出，可以出现在 `org` 之前。
+- `-f elf64` 下 `org` 报错 `org requires flat binary output`
+  （ET_REL 的节地址由链接器决定，节内地址从 0 起）；elf64 下符号
+  值为节内偏移（flat binary 下仍为 `org 基址 + 段输出偏移 +
+  段内偏移`）。
 - `section name` / `section .name`：切换当前段，不存在则创建。
   默认段为 `.text`。段切换本身不产生字节。
 - `cpu name`：设置从该语句起后续指令允许使用的 CPU 能力，不产生
@@ -510,6 +515,26 @@ dq 0x1234
     只需修改数据文件并重新生成。
 - flat binary 输出：各段按首次出现的顺序拼接，段内按语句顺序，
   段间无对齐填充。
+- 节属性（`-f elf64` 专用）：`section name(exec, write, alloc,
+  progbits|nobits, align=N)`，括号内为逗号分隔的属性表——类型
+  `progbits`（默认，有文件内容）| `nobits`（无文件内容，仅占
+  大小），互斥，同现报错；旗标 `exec`、`write`、`alloc`（布尔，
+  独立覆盖默认值）；`align=N`（N 为正的 2 的幂，默认 1）。
+- 公认默认：精确拼写 `.text`→exec+alloc、`.data`→write+alloc、
+  `.bss`→nobits+write+alloc（`.text`/`.data` 为 progbits 类型），
+  均 align=1；其余节名统一默认 alloc/progbits/noexec/nowrite/
+  align=1。显式属性独立覆盖。从不写 `section` 时的隐式默认节即
+  `.text`，沿用其公认默认。
+- 属性只在节首次出现时声明；重开已有节时再写属性报错
+  `section '<name>' attributes already declared`（防静默覆盖）；
+  重开时不写属性 = 纯切换。
+- `resb` 系列在 `nobits` 节中不写文件字节、仅增大节大小；
+  `progbits` 节中写零（与 flat binary 现状一致）；`align` 的
+  填充字节在 `nobits` 节中同样不写文件字节。节内 `align n` 的
+  elf64 下 `sh_addralign` 取 max(属性 `align=N`, 节内 `align`
+  指令值)，文件内仍填 fill 字节。
+- flat binary 下写节属性报错
+  `section attributes require elf64 output`。
 
 ### 9.4 符号解析
 
@@ -520,11 +545,67 @@ dq 0x1234
   分支）决定；直接分支在自动松弛模式下需要迭代布局，使每条分支在
   rel8 与 rel32 之间稳定后再固定符号值（见 9.6）。
 - 符号值在第一趟布局稳定后确定，第二趟不再改变任何语句的大小。
+- `global name[, ...]` / `extern name[, ...]`：逗号分隔标识符
+  列表；`.name` 形式按 9.1 的引用规则先归属到当前归属基。
+  - `global x` 允许写在 `x:` 定义之前（前置声明）；第一趟末校验
+    `x` 在文件中有定义。
+  - `extern` 是文件作用域声明：对符号的引用可以出现在 `extern`
+    声明之前；声明与引用的顺序无关——绑定与重定位与顺序无关
+    （符号表内的先后顺序仍按声明顺序，extern 依次排在 GLOBAL
+    组内）。
+  - 校验规则（第一趟末统一执行）：(1) `global x` 且 `x` 未定义 →
+    报 `global symbol 'x' is not defined`；(2) `extern x` 且
+    `x` 在文件中有定义 → 报错（extern 与定义冲突）；(3) 同一符号
+    同时 `global` 与 `extern` → 报错；(4) 重复 `extern x` /
+    重复 `global x` → 幂等，允许；(5) 无隐式 extern：未定义且
+    未声明 extern 的符号引用维持 `undefined symbol` 报错。
+  - 声明的 extern 即进符号表（SHN_UNDEF），即使从未被引用。
+  - elf64 下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL；
+    所有符号 type=STT_NOTYPE。flat binary 下 `global`/`extern`
+    一律报错（`'global' requires elf64 output` 风格，与 org 报错
+    一致）。
+- 表达式级规则（elf64）：纯常量（数字、同节标签差、`$` 与同节
+  标签之差）无重定位；`sym`、`sym±常量`、`常量±sym` 对 sym 产生
+  重定位，加数 = 常量部分；`$` 作为写入值对节符号产生重定位，
+  类型按写入宽度；同节标签差是唯一消解语境（汇编期可算差）；
+  跨节差、`sym1 + sym2`、`ext1 - ext2`、含符号的乘除等报错
+  （extern 只能 ± 纯常量）。
+- elf64 下任何符号引用（含本地标签）都产生重定位，不消解；
+  例外是直接分支的本地短分支照旧松弛（两趟后距离确定 → 直接
+  编码，无重定位），extern 目标固定 near。
+- 写入形态 → 重定位类型表（加数为该字段的写入值）：
+
+  | 写入形态 | 重定位 | 加数 |
+  | --- | --- | --- |
+  | `db`/`dw`/`dd`/`dq sym+off` | `R_X86_64_8/16/32/64` | off |
+  | `mov r64, sym`（64 位目标立即数） | `R_X86_64_64`（强制 movabs 形式，不用 C7 imm32sx） | 0 |
+  | `mov r32, sym` | `R_X86_64_32` | 0 |
+  | 直接 `call`/`jmp`/`jcc sym`（近分支且含符号引用；本地标签同样产生） | `R_X86_64_PLT32` | `disp字段值 − 4` |
+  | 内存 `[sym+off]`（默认 RIP-relative） | `R_X86_64_PC32` | `off − 4` |
+  | `[abs sym]`（显式绝对） | `R_X86_64_32S` | 0 |
+  | `$` 写入数据/立即数 | 对节符号（SECTION 符号）重定位，类型按宽度 | 节内偏移（字段写入值） |
+
+- `常量 − sym` 语义：加数 = 常量部分，链接结果 = S + addend
+  （符号恒以正号参与；`-sym`、`5 - sym` 均如此），与 NASM 一致，
+  便于交叉核对。
+- 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有
+  值域检查。`float`/`double` 与指令 imm8 等含符号引用一律报错。
+- 寻址默认：elf64 下内存操作数默认 RIP-relative
+  （`mov rax, [sym]` 即 `[rel sym]`），`[rel ...]`/`[abs ...]`
+  显式覆盖；flat binary 保持绝对寻址不变。
 
 ### 9.5 输出与 CLI
 
 - `--frontend=lang` 默认把程序汇编为 flat binary（`-o` 指定输出
   文件，缺省写标准输出）。
+- `-f, --format <bin|elf64>`：lang 前端输出格式，默认 bin。
+  `--format=elf64` 产出 ELF64 ET_REL 目标文件，要求
+  `--frontend=lang`（否则报
+  `tatum: --format=elf64 requires --frontend=lang`），且与
+  `--emit-asm` 互斥（报 `tatum: --format=elf64 and --emit-asm
+  are mutually exclusive`）；非法值报 `tatum: invalid format '<值>'
+  (expected 'bin' or 'elf64')`。目标文件同样经 `-o` 或标准输出写出
+  （Windows 下为二进制模式）。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 
 ### 9.6 指令编码
@@ -757,7 +838,12 @@ dq 0x1234
     时即使操作数为 xmm/ymm 也强制使用 EVEX 编码。
   - 内存：`[base + index*scale + disp]`，`scale` 为 1/2/4/8，
     `base`/`index`/`disp` 均可省略；`[rel expr]` 表示 RIP 相对
-    寻址，`disp` 在第二趟按指令末尾计算。
+    寻址，`disp` 在第二趟按指令末尾计算；`[abs expr]` 表示显式
+    绝对寻址（`disp32`，elf64 下对符号产生 `R_X86_64_32S`）。
+    elf64 下内存操作数默认 RIP-relative（`[sym]` 等价
+    `[rel sym]`），`[rel ...]`/`[abs ...]` 显式覆盖；flat binary
+    保持绝对寻址不变。elf64 下 `[base+sym]`/`[index*scale+sym]`
+    （带基址/变址寄存器的符号位移）报错（见 9.7）。
 - 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
   时（如 `inc [rax]`、`mov [rax], 1`），必须书写 `byte`/`word`/
   `dword`/`qword`/`tword` 前缀，缺失时报 `operand size required`。
@@ -806,6 +892,14 @@ dq 0x1234
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
+- elf64 目标文件（P9）限制：跨节标签差、extern 参与的差、
+  `sym1 + sym2`、非 mov 指令立即数引用符号、基址/变址寄存器 +
+  符号位移、nobits 节内数据伪指令与指令（`resb`/`align` 除外，
+  报 `cannot emit data in nobits section '<name>'`）均报错；
+  `float`/`double` 与指令 imm8 含符号引用报错；不生成 GOT/PLT
+  节，符号 `st_size` 恒 0，字符串表不去重；无符号 `type` 指令
+  （符号恒 STT_NOTYPE）、无 common/TLS。相关设计见
+  `docs/design-object-files.md`。
 
 ## 10. 与现有实现的差异
 

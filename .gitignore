@@ -1,6 +1,9 @@
 # 构建产物
 /build/
 
+# 临时文件夹
+/temp/
+
 # 生成的 HTML 测试报告（由 test-report 目标生成）
 /tests/report/index.html
 /tests/report/cases/

@@ -20,11 +20,29 @@
  * 数据结构与工具
  * ================================================================ */
 
+/* 重定位项：offset 为被重定位字段在节内的起始偏移；sec_idx == -1 为
+ * 普通/外部符号（name 拥有所有权），>= 0 为第 sec_idx 节的 SECTION
+ * 符号（name 为 NULL）。 */
+typedef struct {
+    uint32_t offset;
+    uint32_t type; /* LANG_R_X86_64_* */
+    int64_t  addend;
+    char    *name;
+    int      sec_idx;
+} AsmReloc;
+
 typedef struct {
     char    *name;     /* 段名，拥有所有权 */
     uint64_t size;     /* 第一趟累计的字节数 */
     uint64_t file_off; /* 输出拼接偏移（第二趟开始前分配） */
     SBuf     bytes;    /* 第二趟写出的字节 */
+    LangSecType type;            /* 节类型（sh_type 映射） */
+    uint32_t    flags;           /* SHF_* 位 */
+    uint64_t    attr_align;      /* align 伪指令声明的对齐（2 的幂） */
+    uint64_t    max_align;       /* 节内最大数据/指令对齐 */
+    bool        attrs_declared;  /* 是否显式声明过节属性 */
+    AsmReloc   *relocs;          /* 重定位表 */
+    size_t      n_relocs, cap_relocs;
 } Section;
 
 /* CPU 能力位、CPU 型号表与指令 -> 扩展映射由 lang_cpu_tables.h 提供，
@@ -49,6 +67,12 @@ typedef struct {
     int       line, col;
 } RipFix;
 
+/* global/extern 声明项：符号名（拥有所有权）与声明位置（诊断用）。 */
+typedef struct {
+    char *name;
+    int   line, col;
+} DeclEntry;
+
 typedef struct {
     const char *file;
     Section    *secs;
@@ -58,6 +82,17 @@ typedef struct {
     char       *last_label; /* 局部标签归属基，拥有所有权 */
     LangSymtab  syms;
     int         pass;       /* 1 或 2 */
+    LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
+
+    /* 第一趟按定义/声明顺序收集的符号（finalize 时映射为 LangObj.syms） */
+    LangObjSym   *sym_order;
+    size_t        n_sym_order, cap_sym_order;
+
+    /* global/extern 声明（第一趟收集；校验在第一趟末） */
+    DeclEntry   *global_decls, *extern_decls;
+    size_t       n_globals, cap_globals;
+    size_t       n_externs, cap_externs;
+
     bool        seen_org;
     bool        seen_stmt;  /* 已处理过汇编语句（org 位置检查用） */
 
@@ -113,6 +148,23 @@ static int sec_find(const Asm *a, const char *name) {
     return -1;
 }
 
+/* 公认默认属性（D5）：.text→exec+alloc、.data→write+alloc、
+ * .bss→nobits+write+alloc；其余 alloc/progbits/noexec/nowrite/align=1。 */
+static void sec_default_attrs(const char *name, LangSecType *type,
+                              uint32_t *flags, uint64_t *align) {
+    *type = LANG_SEC_PROGBITS;
+    *flags = ELF64_SHF_ALLOC;
+    *align = 1;
+    if (strcmp(name, ".text") == 0) {
+        *flags |= ELF64_SHF_EXECINSTR;
+    } else if (strcmp(name, ".data") == 0) {
+        *flags |= ELF64_SHF_WRITE;
+    } else if (strcmp(name, ".bss") == 0) {
+        *type = LANG_SEC_NOBITS;
+        *flags |= ELF64_SHF_WRITE;
+    }
+}
+
 static int sec_ensure(Asm *a, const char *name) {
     int idx = sec_find(a, name);
     if (idx >= 0) {
@@ -130,6 +182,24 @@ static int sec_ensure(Asm *a, const char *name) {
     s->size = 0;
     s->file_off = 0;
     sbuf_init(&s->bytes);
+    if (a->format == LANG_FMT_ELF64) {
+        LangSecType stype;
+        uint32_t    sflags;
+        uint64_t    salign;
+        sec_default_attrs(name, &stype, &sflags, &salign);
+        s->type = stype;
+        s->flags = sflags;
+        s->attr_align = salign;
+    } else {
+        /* bin 模式无节属性：保持 flat binary 的旧行为（全 progbits）。 */
+        s->type = LANG_SEC_PROGBITS;
+        s->flags = ELF64_SHF_ALLOC;
+        s->attr_align = 1;
+    }
+    s->max_align = 1;
+    s->attrs_declared = false;
+    s->relocs = NULL;
+    s->n_relocs = s->cap_relocs = 0;
     return (int)a->n_secs++;
 }
 
@@ -150,6 +220,21 @@ static void set_last_label(Asm *a, const char *name) {
     strcpy(copy, name);
     free(a->last_label);
     a->last_label = copy;
+}
+
+/* 向符号出现序追加一项并复制 name；返回新表项。 */
+static LangObjSym *asm_sym_order_append(Asm *a, const char *name) {
+    if (a->n_sym_order == a->cap_sym_order) {
+        size_t ncap = a->cap_sym_order ? a->cap_sym_order * 2 : 8;
+        a->sym_order = (LangObjSym *)xrealloc(a->sym_order,
+                                              ncap * sizeof *a->sym_order);
+        a->cap_sym_order = ncap;
+    }
+    LangObjSym *rec = &a->sym_order[a->n_sym_order++];
+    memset(rec, 0, sizeof *rec);
+    rec->name = (char *)xmalloc(strlen(name) + 1);
+    strcpy(rec->name, name);
+    return rec;
 }
 
 /* 处理语句的标签前缀链，返回首个非标签记号的下标。两趟都会更新
@@ -173,6 +258,15 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                                         v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
+                }
+                /* 记录符号出现序（elf64 符号表顺序用；bin 模式无害） */
+                {
+                    LangObjSym *rec = asm_sym_order_append(a, name);
+                    rec->section = sec;
+                    rec->offset = a->secs[sec].size;
+                    rec->global = false;
+                    rec->section_sym = false;
+                    /* name 由 asm_sym_order_append 复制 */
                 }
             }
             if (!fresh) {
@@ -202,6 +296,15 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                     free(full);
                     *ok = false;
                     return i;
+                }
+                /* 记录符号出现序（elf64 符号表顺序用；bin 模式无害） */
+                {
+                    LangObjSym *rec = asm_sym_order_append(a, full);
+                    rec->section = sec;
+                    rec->offset = a->secs[sec].size;
+                    rec->global = false;
+                    rec->section_sym = false;
+                    /* name 由 asm_sym_order_append 复制 */
                 }
             }
             free(full);
@@ -439,6 +542,315 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
     return false;
 }
 
+/* ---------------- 引用感知求值（elf64 重定位产生） ---------------- */
+
+/* 表达式中的一个符号引用：coef 为累计系数，contrib 为 `$` 的位置
+ * 偏移（IDENT 恒 0），is_section 标记 `$` 的 SECTION 符号引用。 */
+typedef struct {
+    char   *name; /* 借用表达式原文（IDENT）；`$` 为 NULL */
+    int64_t coef;
+    int64_t contrib;
+    bool    is_section;
+} SymRef;
+
+/* 表达式求值结果：value 为常量部分，refs 为符号引用集合。 */
+typedef struct {
+    int64_t value;
+    SymRef  refs[8];
+    int     n_refs;
+} SymRefs;
+
+/* 定义见下方 global/extern 声明区。 */
+static bool decl_find(const DeclEntry *decls, size_t n, const char *name);
+
+/* 引用感知表达式求值（仅 elf64 使用；eval_write 的底层）。
+ * 符号按 0 参与整数运算，由 coef/contrib 记录；合并与重定位决策由
+ * eval_write 完成。 */
+static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
+    memset(out, 0, sizeof *out);
+    switch (e->kind) {
+    case LANG_EXPR_NUMBER:
+        if (!lang_parse_int(e->u.text, &out->value)) {
+            diag_error_at(a->file, e->line, e->col,
+                          "invalid integer literal '%s'", e->u.text);
+            return false;
+        }
+        return true;
+
+    case LANG_EXPR_FLOAT:
+        diag_error_at(a->file, e->line, e->col,
+                      "floating-point literal is only allowed in float/double "
+                      "initializers");
+        return false;
+
+    case LANG_EXPR_STRING: {
+        LangTok t;
+        t.kind = LANG_TOK_STRING;
+        t.text = e->u.text;
+        t.line = e->line;
+        t.col = e->col;
+        return decode_char_const(a, &t, &out->value);
+    }
+
+    case LANG_EXPR_CURRENT: {
+        int      sec = sec_current(a);
+        uint64_t off =
+            (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
+        out->refs[0].is_section = true;
+        out->refs[0].coef = 1;
+        out->refs[0].contrib =
+            (int64_t)(a->org_base + a->secs[sec].file_off + off);
+        out->n_refs = 1;
+        return true;
+    }
+
+    case LANG_EXPR_IDENT:
+        if (!lang_symtab_find(&a->syms, e->u.text) &&
+            !decl_find(a->extern_decls, a->n_externs, e->u.text)) {
+            diag_error_at(a->file, e->line, e->col, "undefined symbol '%s'",
+                          e->u.text);
+            return false;
+        }
+        out->refs[0].name = e->u.text; /* 借用表达式原文 */
+        out->refs[0].coef = 1;
+        out->n_refs = 1;
+        return true;
+
+    case LANG_EXPR_CALL:
+        diag_error_at(a->file, e->line, e->col,
+                      "function calls are not supported in assembly operands");
+        return false;
+
+    case LANG_EXPR_UNARY: {
+        if (!asm_eval_refs(a, e->u.unary.operand, out)) {
+            return false;
+        }
+        const char *op = e->u.unary.op;
+        if (strcmp(op, "+") == 0) {
+            return true;
+        }
+        if (strcmp(op, "-") == 0) {
+            out->value = (int64_t)(0u - (uint64_t)out->value);
+            for (int i = 0; i < out->n_refs; i++) {
+                out->refs[i].coef = -out->refs[i].coef;
+            }
+            return true;
+        }
+        if (out->n_refs > 0) {
+            diag_error_at(a->file, e->line, e->col,
+                          "symbol reference cannot be used with operator "
+                          "'%s'",
+                          op);
+            return false;
+        }
+        return lang_eval_unary(op, out->value, &out->value);
+    }
+
+    case LANG_EXPR_BINARY: {
+        const char *op = e->u.binary.op;
+        SymRefs     l, r;
+
+        if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
+            if (!asm_eval_refs(a, e->u.binary.lhs, &l)) {
+                return false;
+            }
+            if (l.n_refs > 0) {
+                diag_error_at(a->file, e->line, e->col,
+                              "symbol reference cannot be used with operator "
+                              "'%s'",
+                              op);
+                return false;
+            }
+            bool sc = strcmp(op, "&&") == 0 ? l.value == 0 : l.value != 0;
+            if (sc) {
+                out->value = strcmp(op, "&&") == 0 ? 0 : 1;
+                return true;
+            }
+            if (!asm_eval_refs(a, e->u.binary.rhs, &r)) {
+                return false;
+            }
+            if (r.n_refs > 0) {
+                diag_error_at(a->file, e->line, e->col,
+                              "symbol reference cannot be used with operator "
+                              "'%s'",
+                              op);
+                return false;
+            }
+            out->value = r.value != 0 ? 1 : 0;
+            return true;
+        }
+
+        if (!asm_eval_refs(a, e->u.binary.lhs, &l)) {
+            return false;
+        }
+        if (!asm_eval_refs(a, e->u.binary.rhs, &r)) {
+            return false;
+        }
+        if (strcmp(op, "+") == 0 || strcmp(op, "-") == 0) {
+            int64_t rv = r.value;
+            if (strcmp(op, "-") == 0) {
+                for (int i = 0; i < r.n_refs; i++) {
+                    r.refs[i].coef = -r.refs[i].coef;
+                }
+                rv = (int64_t)(0u - (uint64_t)rv);
+            }
+            if (l.n_refs + r.n_refs > 8) {
+                diag_error_at(a->file, e->line, e->col,
+                              "too many symbol references in expression");
+                return false;
+            }
+            out->value = (int64_t)((uint64_t)l.value + (uint64_t)rv);
+            memcpy(out->refs, l.refs, (size_t)l.n_refs * sizeof l.refs[0]);
+            memcpy(out->refs + l.n_refs, r.refs,
+                   (size_t)r.n_refs * sizeof r.refs[0]);
+            out->n_refs = l.n_refs + r.n_refs;
+            return true;
+        }
+        if (l.n_refs > 0 || r.n_refs > 0) {
+            diag_error_at(a->file, e->line, e->col,
+                          "symbol reference cannot be used with operator "
+                          "'%s'",
+                          op);
+            return false;
+        }
+        return lang_eval_binary(a->file, e->line, e->col, op, l.value,
+                                r.value, &out->value);
+    }
+    }
+    diag_error_at(a->file, e->line, e->col, "unsupported expression");
+    return false;
+}
+
+/* 合并同名引用（coef 求和），返回独立符号数。合并后 refs[0..*n-1]
+ * 为各独立符号的累计 coef。 */
+static int refs_merge(SymRefs *r) {
+    int n = 0;
+    for (int i = 0; i < r->n_refs; i++) {
+        SymRef *x = &r->refs[i];
+        bool    found = false;
+        for (int k = 0; k < n; k++) {
+            SymRef *y = &r->refs[k];
+            bool    same = x->is_section == y->is_section &&
+                        ((x->is_section) ||
+                         strcmp(x->name ? x->name : "",
+                                y->name ? y->name : "") == 0);
+            if (same) {
+                y->coef += x->coef;
+                y->contrib += x->contrib;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            r->refs[n++] = *x;
+        }
+    }
+    r->n_refs = n;
+    return n;
+}
+
+/* 求值写入表达式（elf64 第二趟）：产出字段常量值与至多一个重定位
+ * 目标。*name 指向表达式原文或节名（调用方复制）；*sec_idx == -1 为
+ * 普通/外部符号，>= 0 为 SECTION 符号。 */
+static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
+                       bool *has_reloc, const char **name, int *sec_idx) {
+    SymRefs r;
+    if (!asm_eval_refs(a, e, &r)) {
+        return false;
+    }
+    int n = refs_merge(&r);
+    *field = r.value;
+    *has_reloc = false;
+    if (n == 0) {
+        return true;
+    }
+    if (n > 2) {
+        diag_error_at(a->file, e->line, e->col,
+                      "too many symbol references in expression");
+        return false;
+    }
+    if (n == 2) {
+        int64_t c0 = r.refs[0].coef, c1 = r.refs[1].coef;
+        if ((c0 == 1 && c1 == -1) || (c0 == -1 && c1 == 1)) {
+            /* 唯一消解语境：同节标签差（含 `$` 与同节标签之差） */
+            const LangSymbol *s0 = r.refs[0].is_section
+                                       ? NULL
+                                       : lang_symtab_find(&a->syms,
+                                                          r.refs[0].name);
+            const LangSymbol *s1 = r.refs[1].is_section
+                                       ? NULL
+                                       : lang_symtab_find(&a->syms,
+                                                          r.refs[1].name);
+            int sec0 = r.refs[0].is_section ? sec_current(a)
+                                            : (s0 ? s0->section : -1);
+            int sec1 = r.refs[1].is_section ? sec_current(a)
+                                            : (s1 ? s1->section : -1);
+            if (sec0 < 0 || sec1 < 0 || sec0 != sec1) {
+                diag_error_at(
+                    a->file, e->line, e->col,
+                    "symbol difference requires both symbols to be defined "
+                    "in the same section");
+                return false;
+            }
+            *field = 0;
+            if (!asm_eval(a, e, field)) { /* 全量解析（同节，必可求值） */
+                return false;
+            }
+            return true;
+        }
+        diag_error_at(a->file, e->line, e->col,
+                      "sum of symbol references is not supported");
+        return false;
+    }
+    /* n == 1 */
+    const SymRef *x = &r.refs[0];
+    if (x->coef == 0) {
+        return true; /* 如 sym - sym：消解为常量 */
+    }
+    if (x->coef != 1 && x->coef != -1) {
+        diag_error_at(a->file, e->line, e->col,
+                      "unsupported symbol reference combination");
+        return false;
+    }
+    *field = r.value + x->coef * x->contrib;
+    *has_reloc = true;
+    *name = x->is_section ? a->secs[sec_current(a)].name : x->name;
+    *sec_idx = x->is_section ? sec_current(a) : -1;
+    return true;
+}
+
+/* 数据宽度 -> 绝对重定位类型（db/dw/dd/dq）。 */
+static uint32_t reloc_type_for_width(int w) {
+    switch (w) {
+    case 1:
+        return LANG_R_X86_64_8;
+    case 2:
+        return LANG_R_X86_64_16;
+    case 4:
+        return LANG_R_X86_64_32;
+    default:
+        return LANG_R_X86_64_64;
+    }
+}
+
+/* 记录重定位（仅 elf64 第二趟）。offset 为字段在节内的起始偏移。 */
+static void reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
+                      const char *name, int sec_idx, int64_t addend) {
+    Section *s = &a->secs[sec];
+    if (s->n_relocs == s->cap_relocs) {
+        size_t ncap = s->cap_relocs ? s->cap_relocs * 2 : 8;
+        s->relocs = (AsmReloc *)xrealloc(s->relocs, ncap * sizeof *s->relocs);
+        s->cap_relocs = ncap;
+    }
+    AsmReloc *r = &s->relocs[s->n_relocs++];
+    r->offset = off;
+    r->type = type;
+    r->addend = addend;
+    r->name = (char *)xmalloc(strlen(name) + 1);
+    strcpy(r->name, name);
+    r->sec_idx = sec_idx;
+}
+
 /* 判断表达式是否引用符号：引用时第一趟无法求值，只能按最宽形式估计。 */
 static bool expr_has_symbol(const LangExpr *e) {
     switch (e->kind) {
@@ -596,24 +1008,6 @@ static bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
     *out = nv;
     *out_n = m;
     return true;
-}
-
-/* 求值一段操作数表达式（数据伪指令使用）。 */
-static bool eval_operand(Asm *a, const LangTok *v, size_t n, int64_t *out) {
-    LangTok *merged = NULL;
-    size_t   m = 0;
-    if (!merge_local_refs(a, v, n, &merged, &m)) {
-        return false;
-    }
-    LangExpr *expr = NULL;
-    bool      ok = lang_parse_expr_tokens(a->file, merged, m, &expr);
-    lang_toklist_free(merged, m);
-    if (!ok) {
-        return false;
-    }
-    ok = asm_eval(a, expr, out);
-    lang_expr_free(expr);
-    return ok;
 }
 
 /* ================================================================
@@ -805,6 +1199,29 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         return true;
     }
 
+    if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "abs") == 0) {
+        if (n == 1) {
+            diag_error_at(a->file, v[0].line, v[0].col,
+                          "'abs' requires an address expression");
+            return false;
+        }
+        for (size_t k = 1; k < n; k++) {
+            if (v[k].kind == LANG_TOK_IDENT && reg_lookup(v[k].text)) {
+                diag_error_at(a->file, v[k].line, v[k].col,
+                              "registers are not allowed with 'abs'");
+                return false;
+            }
+        }
+        LangExpr *e = NULL;
+        if (!lang_parse_expr_tokens(a->file, v + 1, n - 1, &e)) {
+            return false;
+        }
+        op->rip_rel = false; /* 显式绝对 */
+        op->disp = e;
+        op->disp_has_symbol = expr_has_symbol(e);
+        return true;
+    }
+
     Term *terms = (Term *)xmalloc((n + 1) * sizeof *terms);
     size_t nt = 0, ts = 0;
     int    sign = 1, depth = 0;
@@ -982,6 +1399,22 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
         op->disp = e;
         op->disp_has_symbol = expr_has_symbol(e);
+    }
+    /* elf64：无基址/变址且位移含符号 → 默认 RIP-relative。 */
+    if (a->format == LANG_FMT_ELF64 && !op->base && !op->index &&
+        op->disp_has_symbol) {
+        op->rip_rel = true;
+    } else if (a->format == LANG_FMT_ELF64 && (op->base || op->index) &&
+               op->disp_has_symbol) {
+        /* D8：带寄存器的符号位移不支持。 */
+        diag_error_at(a->file, op->line, op->col,
+                      "symbol displacement with a base or index register is "
+                      "not supported");
+        lang_expr_free(op->disp);
+        op->disp = NULL;
+        free(dt);
+        free(terms);
+        return false;
     }
     free(dt);
     free(terms);
@@ -1237,6 +1670,9 @@ typedef struct {
     int      disp_len;
     uint64_t disp;
     bool     rex_x, rex_b;
+    bool        has_reloc;    /* elf64：disp 含符号引用（绝对 disp32） */
+    const char *reloc_name;   /* 目标符号名（借用表达式原文） */
+    int         reloc_sec_idx; /* -1 或节下标（SECTION 符号） */
 } MemEnc;
 
 /* 解析 [base + index*scale + disp]，确定 ModRM/SIB 形态与位移长度。
@@ -1251,7 +1687,22 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     int64_t v = 0;
 
     if (m->disp) {
-        if (!has_sym || pass2) {
+        if (a->format == LANG_FMT_ELF64 && pass2 && has_sym) {
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, m->disp, &field, &has_reloc, &name,
+                            &sec_idx)) {
+                return false;
+            }
+            v = field;
+            if (has_reloc) {
+                me->has_reloc = true;
+                me->reloc_name = name;
+                me->reloc_sec_idx = sec_idx;
+            }
+        } else if (!has_sym || pass2) {
             if (!asm_eval(a, m->disp, &v)) {
                 return false;
             }
@@ -1271,7 +1722,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         me->sib_scale = m->scale ? m->scale : 1;
         me->disp_len = 4;
         me->disp = (uint64_t)v;
-        if (pass2 || !has_sym) {
+        if (!me->has_reloc && (pass2 || !has_sym)) {
             if (!value_fits(v, 32, true)) {
                 diag_error_at(a->file, m->line, m->col,
                               "address %" PRId64 " is not 32-bit", v);
@@ -1305,7 +1756,8 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
                       "displacement %" PRId64 " out of range for disp8", v);
         return false;
     }
-    if (dl == 4 && (!has_sym || pass2) && !value_fits(v, 32, true)) {
+    if (dl == 4 && !me->has_reloc && (!has_sym || pass2) &&
+        !value_fits(v, 32, true)) {
         diag_error_at(a->file, m->line, m->col,
                       "displacement %" PRId64 " out of range for disp32", v);
         return false;
@@ -1437,6 +1889,13 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
                     (me->sib_base & 7));
     }
     put_le(b, me->disp, me->disp_len);
+    if (me->has_reloc) {
+        /* [abs sym]：disp32 绝对 → R_X86_64_32S，加数 = 字段值 */
+        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len -
+                                  me->disp_len);
+        reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name,
+                  me->reloc_sec_idx, (int64_t)me->disp);
+    }
     return true;
 }
 
@@ -1445,22 +1904,54 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
 static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
     for (size_t i = 0; i < a->n_rip_fixes; i++) {
         RipFix *fx = &a->rip_fixes[i];
-        int64_t target;
-        if (!asm_eval(a, fx->expr, &target)) {
-            return false;
+        int64_t disp;
+        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len +
+                                  (size_t)pfx_len + fx->off);
+        if (a->format == LANG_FMT_ELF64 && expr_has_symbol(fx->expr)) {
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, fx->expr, &field, &has_reloc, &name,
+                            &sec_idx)) {
+                return false;
+            }
+            if (has_reloc) {
+                /* 字段写用户位移；加数 = 字段值 − 4。 */
+                reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name, sec_idx,
+                          field - 4);
+                disp = field;
+            } else {
+                /* 纯常量 / 同节差消解：与旧路径一致按位移写出。 */
+                uint64_t insn_addr = a->org_base +
+                                     a->secs[a->cur].file_off +
+                                     a->secs[a->cur].bytes.len;
+                int64_t next = (int64_t)insn_addr + (int64_t)b->len;
+                disp = field - next;
+                if (!value_fits(disp, 32, true)) {
+                    diag_error_at(a->file, fx->line, fx->col,
+                                  "RIP-relative displacement out of range");
+                    return false;
+                }
+            }
+        } else {
+            int64_t target;
+            if (!asm_eval(a, fx->expr, &target)) {
+                return false;
+            }
+            uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
+                                 a->secs[a->cur].bytes.len;
+            int64_t next = (int64_t)insn_addr + (int64_t)b->len;
+            disp = target - next;
+            if (!value_fits(disp, 32, true)) {
+                diag_error_at(a->file, fx->line, fx->col,
+                              "RIP-relative displacement out of range");
+                return false;
+            }
         }
-        uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
-                             a->secs[a->cur].bytes.len;
-        int64_t next = (int64_t)insn_addr + (int64_t)b->len;
-        int64_t disp = target - next;
-        if (!value_fits(disp, 32, true)) {
-            diag_error_at(a->file, fx->line, fx->col,
-                          "RIP-relative displacement out of range");
-            return false;
-        }
-        size_t off = (size_t)pfx_len + fx->off;
+        size_t off2 = (size_t)pfx_len + fx->off;
         for (int k = 0; k < 4; k++) {
-            b->data[off + (size_t)k] =
+            b->data[off2 + (size_t)k] =
                 (char)(((uint32_t)disp >> (8 * k)) & 0xFF);
         }
     }
@@ -1694,6 +2185,12 @@ static unsigned prefix_byte(PrefixKind pfx) {
 /* 提取 8 位立即数并校验范围；成功时 *v 为值。 */
 static bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col,
                              int64_t *v) {
+    if (a->format == LANG_FMT_ELF64 && imm->kind == OP_IMM &&
+        expr_has_symbol(imm->imm)) {
+        diag_error_at(a->file, imm->line, imm->col,
+                      "symbol reference is not allowed in an 8-bit immediate");
+        return false;
+    }
     if (imm->kind != OP_IMM) {
         diag_error_at(a->file, imm->line, imm->col,
                       "instruction requires an 8-bit immediate operand");
@@ -1750,6 +2247,12 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
         return true;
     }
     if (port->kind == OP_IMM) {
+        if (a->format == LANG_FMT_ELF64 && expr_has_symbol(port->imm)) {
+            diag_error_at(a->file, port->line, port->col,
+                          "symbol reference is not allowed in an 8-bit "
+                          "immediate");
+            return false;
+        }
         int64_t v;
         if (!eval_maybe_symbol(a, port->imm, &v)) {
             return false;
@@ -2482,6 +2985,38 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         return false;
     }
 
+    /* elf64：mov r64, sym 强制 movabs（REX.W+B8+rd+imm64），
+     * 不用 C7 imm32sx；两趟长度一致（10 字节）。内存目的操作数不满足
+     * “r64” 条件，落到下方立即数符号检查（D7 报错）。 */
+    if (a->format == LANG_FMT_ELF64 && f->imm == 7 && width == 8 &&
+        ol->ops[0].kind == OP_REG && strcasecmp(d->mn, "mov") == 0 &&
+        !ol->ops[imm_idx].strict &&
+        ol->ops[imm_idx].kind == OP_IMM &&
+        expr_has_symbol(ol->ops[imm_idx].imm)) {
+        const RegDef *r = ol->ops[0].reg;
+        put8(b, (unsigned)(0x48 | ((r->code & 8) ? 1 : 0)));
+        put8(b, (unsigned)(0xB8 | (r->code & 7)));
+        if (a->pass == 2) {
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc,
+                            &name, &sec_idx)) {
+                return false;
+            }
+            if (has_reloc) {
+                reloc_add(a, a->cur,
+                          (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                          LANG_R_X86_64_64, name, sec_idx, field);
+            }
+            put_le(b, (uint64_t)field, 8);
+        } else {
+            put_le(b, 0, 8);
+        }
+        return true;
+    }
+
     int            reg_field = 0;
     const Operand *rmop = NULL;
     if (f->modrm == 1 || f->modrm == 3) {
@@ -2534,6 +3069,49 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
 
     if (f->imm) {
         const Operand *iop = &ol->ops[imm_idx];
+        bool sym_imm = a->format == LANG_FMT_ELF64 && iop->kind == OP_IMM &&
+                       expr_has_symbol(iop->imm);
+        if (sym_imm) {
+            /* 仅 mov r64（B8 io）与 mov r32（B8 id）允许符号立即数，
+             * 产生绝对重定位；其余指令一律拒绝（D7）。 */
+            bool is_mov = strcasecmp(d->mn, "mov") == 0 ||
+                          strcasecmp(d->mn, "movabs") == 0;
+            bool allowed = is_mov && ((width == 8 && f->imm == 8) ||
+                                      (width == 4 && f->imm == 5));
+            if (!allowed) {
+                diag_error_at(a->file, iop->line, iop->col,
+                              "symbol reference is not allowed in the "
+                              "immediate operand of '%s'",
+                              d->mn);
+                return false;
+            }
+            int len = width == 8 ? 8 : 4;
+            if (a->pass == 2) {
+                int64_t     field = 0;
+                bool        has_reloc = false;
+                const char *name = NULL;
+                int         sec_idx = -1;
+                if (!eval_write(a, iop->imm, &field, &has_reloc, &name,
+                                &sec_idx)) {
+                    return false;
+                }
+                if (has_reloc) {
+                    reloc_add(a, a->cur,
+                              (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                              width == 8 ? LANG_R_X86_64_64
+                                         : LANG_R_X86_64_32,
+                              name, sec_idx, field);
+                } else if (!check_value(a, field, width * 8, false,
+                                        iop->line, iop->col, d->mn)) {
+                    /* 同节差消解为常量：与纯常量路径一样保持值域检查 */
+                    return false;
+                }
+                put_le(b, (uint64_t)field, (unsigned)len);
+            } else {
+                put_le(b, 0, (unsigned)len);
+            }
+            return true;
+        }
         int64_t        v;
         if (!eval_maybe_symbol(a, iop->imm, &v)) {
             return false;
@@ -2614,17 +3192,45 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
 
     int64_t disp = 0;
     if (a->pass == 2) {
-        int64_t target;
-        if (!asm_eval(a, ol->ops[0].imm, &target)) {
-            return false;
-        }
+        bool     has_sym = expr_has_symbol(ol->ops[0].imm);
         uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
                              a->secs[a->cur].bytes.len;
-        int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
-        disp = target - next;
-        if (!value_fits(disp, rel == 1 ? 8 : 32, true)) {
-            diag_error_at(a->file, line, col, "branch target out of range");
-            return false;
+        if (a->format == LANG_FMT_ELF64 && rel == 4 && has_sym) {
+            /* 引用符号的 near 分支：交给链接器（PLT32，加数 = 字段值
+             * − 4）；本地标签同样产生重定位，不在此消解。 */
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, ol->ops[0].imm, &field, &has_reloc, &name,
+                            &sec_idx)) {
+                return false;
+            }
+            if (has_reloc) {
+                disp = field;
+                reloc_add(a, a->cur,
+                          (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                          LANG_R_X86_64_PLT32, name, sec_idx, field - 4);
+            } else {
+                int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
+                disp = field - next;
+                if (!value_fits(disp, 32, true)) {
+                    diag_error_at(a->file, line, col,
+                                  "branch target out of range");
+                    return false;
+                }
+            }
+        } else {
+            int64_t target;
+            if (!asm_eval(a, ol->ops[0].imm, &target)) {
+                return false;
+            }
+            int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
+            disp = target - next;
+            if (!value_fits(disp, rel == 1 ? 8 : 32, true)) {
+                diag_error_at(a->file, line, col, "branch target out of range");
+                return false;
+            }
         }
     }
     put_le(b, (uint64_t)disp, rel);
@@ -3246,11 +3852,17 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
 
     SBuf tmp;
     sbuf_init(&tmp);
+    Section *cur_sec = &a->secs[a->cur];
+    size_t   reloc_base = cur_sec->n_relocs;
     if (ok) {
         ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp);
     }
     if (ok && pfx != PFX_NONE) {
         put8(b, prefix_byte(pfx));
+        /* 指令体内记录的重定位偏移加前缀字节数。 */
+        for (size_t k = reloc_base; k < cur_sec->n_relocs; k++) {
+            cur_sec->relocs[k].offset += 1;
+        }
     }
     if (ok && tmp.len > 0) {
         sbuf_putn(b, tmp.data, tmp.len);
@@ -3308,6 +3920,40 @@ static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
     return true;
 }
 
+/* 写出数据伪指令表达式操作数（db/dw/dd/dq）。
+ * elf64：符号引用按宽度产生绝对重定位，字段写常量部分，加数 = 字段
+ * 值，跳过值域检查；纯常量（含同节差消解）保持原值域检查。
+ * bin：原路径（全量解析，行为不变）。 */
+static bool emit_data_value(Asm *a, const LangExpr *e, int width,
+                            const char *dir, int line, int col) {
+    if (a->format == LANG_FMT_ELF64 && a->pass == 2 && expr_has_symbol(e)) {
+        int64_t     field = 0;
+        bool        has_reloc = false;
+        const char *name = NULL;
+        int         sec_idx = -1;
+        if (!eval_write(a, e, &field, &has_reloc, &name, &sec_idx)) {
+            return false;
+        }
+        Section *s = &a->secs[a->cur];
+        if (has_reloc) {
+            reloc_add(a, a->cur, (uint32_t)s->bytes.len,
+                      reloc_type_for_width(width), name, sec_idx, field);
+        } else if (!emit_value(a, field, width, dir, line, col)) {
+            return false;
+        } else {
+            return true;
+        }
+        /* 写字段字节（带重定位的字段不做值域检查） */
+        uint64_t u = (uint64_t)field;
+        for (int k = 0; k < width; k++) {
+            sbuf_putc(&s->bytes, (char)((u >> (8 * k)) & 0xFF));
+        }
+        return true;
+    }
+    int64_t val;
+    return asm_eval(a, e, &val) && emit_value(a, val, width, dir, line, col);
+}
+
 /* 向缓冲区追加 n 个相同字节（预留空间与对齐填充共用）。 */
 static void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
     char chunk[256];
@@ -3317,6 +3963,17 @@ static void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
         sbuf_putn(b, chunk, k);
         n -= k;
     }
+}
+
+/* nobits 节不允许产生文件字节（D10；resb/align 填充除外，已特殊处理）。 */
+static bool check_nobits_write(Asm *a, int line, int col) {
+    if (a->pass == 2 && a->secs[a->cur].type == LANG_SEC_NOBITS) {
+        diag_error_at(a->file, line, col,
+                      "cannot emit data in nobits section '%s'",
+                      a->secs[a->cur].name);
+        return false;
+    }
+    return true;
 }
 
 /* 数据伪指令：db 额外接受双引号字符串（逐字节输出，不追加 NUL），
@@ -3336,6 +3993,10 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     int  sec = sec_current(a);
+    if (!check_nobits_write(a, s->line, s->col)) {
+        free(slices);
+        return false;
+    }
     bool ok = true;
     for (size_t k = 0; ok && k < count; k++) {
         const LangTok *first = &s->v[slices[k].start];
@@ -3366,11 +4027,22 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
             a->secs[sec].size += (uint64_t)width;
             continue;
         }
-        int64_t val;
-        if (!eval_operand(a, s->v + slices[k].start, slices[k].len, &val) ||
-            !emit_value(a, val, width, dir, s->line, s->col)) {
+        LangTok *merged = NULL;
+        size_t   m = 0;
+        if (!merge_local_refs(a, s->v + slices[k].start, slices[k].len,
+                              &merged, &m)) {
             ok = false;
+            break;
         }
+        LangExpr *expr = NULL;
+        bool      pe = lang_parse_expr_tokens(a->file, merged, m, &expr);
+        lang_toklist_free(merged, m);
+        if (!pe) {
+            ok = false;
+            break;
+        }
+        ok = emit_data_value(a, expr, width, dir, s->line, s->col);
+        lang_expr_free(expr);
     }
     free(slices);
     return ok;
@@ -3430,7 +4102,7 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     int      sec = sec_current(a);
     if (a->pass == 1) {
         a->secs[sec].size += total;
-    } else if (total > 0) {
+    } else if (total > 0 && a->secs[sec].type != LANG_SEC_NOBITS) {
         sbuf_fill(&a->secs[sec].bytes, 0, total);
     }
     return true;
@@ -3497,13 +4169,16 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
     }
 
     int      sec = sec_current(a);
+    if ((uint64_t)n > a->secs[sec].max_align) {
+        a->secs[sec].max_align = (uint64_t)n;
+    }
     uint64_t off =
         (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
     uint64_t align = (uint64_t)n;
     uint64_t pad = (align - off % align) % align;
     if (a->pass == 1) {
         a->secs[sec].size += pad;
-    } else if (pad > 0) {
+    } else if (pad > 0 && a->secs[sec].type != LANG_SEC_NOBITS) {
         sbuf_fill(&a->secs[sec].bytes, (unsigned char)fill, pad);
     }
     ok = true;
@@ -3522,6 +4197,12 @@ done:
  * 浮点字面量出现在表达式中会由 asm_eval 报错。 */
 static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
                             uint64_t *out) {
+    if (a->format == LANG_FMT_ELF64 && expr_has_symbol(e)) {
+        diag_error_at(a->file, e->line, e->col,
+                      "symbol reference is not allowed in float/double "
+                      "initializers");
+        return false;
+    }
     const LangExpr *lit = e;
     bool            neg = false;
 
@@ -3620,6 +4301,10 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
         return false;
     }
     int sec = sec_current(a);
+    if (!check_nobits_write(a, s->line, s->col)) {
+        free(slices);
+        return false;
+    }
     if (a->pass == 1) {
         a->secs[sec].size += (uint64_t)(count * (size_t)width);
     } else {
@@ -3642,6 +4327,11 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
  * ================================================================ */
 
 static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->format == LANG_FMT_ELF64) {
+        diag_error_at(a->file, s->line, s->col,
+                      "org requires flat binary output");
+        return false;
+    }
     if (a->pass == 2) {
         return true; /* org 已在第一趟处理 */
     }
@@ -3680,6 +4370,78 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
+/* 解析单个属性切片：exec/write/alloc/progbits/nobits 或 align=N。 */
+static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
+                           LangSecType *type, uint32_t *flags, uint64_t *align,
+                           bool *seen_type, bool *seen_align, bool *seen_exec,
+                           bool *seen_write, bool *seen_alloc, int line,
+                           int col) {
+    if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
+        const char *t = v[0].text;
+        if (strcasecmp(t, "exec") == 0) {
+            if (*seen_exec) {
+                goto dup;
+            }
+            *seen_exec = true;
+            *flags |= ELF64_SHF_EXECINSTR;
+            return true;
+        }
+        if (strcasecmp(t, "write") == 0) {
+            if (*seen_write) {
+                goto dup;
+            }
+            *seen_write = true;
+            *flags |= ELF64_SHF_WRITE;
+            return true;
+        }
+        if (strcasecmp(t, "alloc") == 0) {
+            if (*seen_alloc) {
+                goto dup;
+            }
+            *seen_alloc = true;
+            *flags |= ELF64_SHF_ALLOC;
+            return true;
+        }
+        if (strcasecmp(t, "progbits") == 0 || strcasecmp(t, "nobits") == 0) {
+            if (*seen_type) {
+                diag_error_at(a->file, line, col,
+                              "section type attributes 'progbits' and "
+                              "'nobits' are mutually exclusive");
+                return false;
+            }
+            *seen_type = true;
+            *type = strcasecmp(t, "progbits") == 0 ? LANG_SEC_PROGBITS
+                                                   : LANG_SEC_NOBITS;
+            return true;
+        }
+        diag_error_at(a->file, line, col, "unknown section attribute '%s'",
+                      v[0].text);
+        return false;
+    }
+    if (n == 3 && v[0].kind == LANG_TOK_IDENT &&
+        strcasecmp(v[0].text, "align") == 0 && is_punct(&v[1], "=") &&
+        v[2].kind == LANG_TOK_NUMBER) {
+        if (*seen_align) {
+            goto dup;
+        }
+        int64_t av;
+        if (!lang_parse_int(v[2].text, &av) || av <= 0 || (av & (av - 1)) != 0) {
+            diag_error_at(a->file, line, col,
+                          "section align must be a positive power of two");
+            return false;
+        }
+        *seen_align = true;
+        *align = (uint64_t)av;
+        return true;
+    }
+    diag_error_at(a->file, line, col, "unknown section attribute");
+    return false;
+dup:
+    diag_error_at(a->file, line, col, "duplicate section attribute '%s'",
+                  v[0].text);
+    return false;
+}
+
 static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *v = s->v;
     size_t         n = s->n;
@@ -3698,12 +4460,80 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         diag_error_at(a->file, s->line, s->col, "section requires a name");
         return false;
     }
-    if (body != n) {
+
+    LangSecType atype;
+    uint32_t    aflags;
+    uint64_t    aalign;
+    sec_default_attrs(name, &atype, &aflags, &aalign);
+    bool has_attrs = body < n && is_punct(&v[body], "(");
+    if (has_attrs) {
+        if (a->format != LANG_FMT_ELF64) {
+            diag_error_at(a->file, s->line, s->col,
+                          "section attributes require elf64 output");
+            return false;
+        }
+        size_t close = body + 1;
+        int    depth = 1;
+        for (; close < n; close++) {
+            if (is_punct(&v[close], "(")) {
+                depth++;
+            } else if (is_punct(&v[close], ")")) {
+                if (--depth == 0) {
+                    break;
+                }
+            }
+        }
+        if (close == n) {
+            diag_error_at(a->file, s->line, s->col,
+                          "unterminated section attribute list");
+            return false;
+        }
+        Slice *slices = NULL;
+        size_t count = 0;
+        if (!split_operands(a, v, close, body + 1, s->line, s->col, &slices,
+                            &count)) {
+            return false;
+        }
+        bool seen_type = false, seen_align = false;
+        bool seen_exec = false, seen_write = false, seen_alloc = false;
+        bool ok = true;
+        for (size_t k = 0; ok && k < count; k++) {
+            ok = parse_sec_attr(a, v + slices[k].start, slices[k].len, &atype,
+                                &aflags, &aalign, &seen_type, &seen_align,
+                                &seen_exec, &seen_write, &seen_alloc, s->line,
+                                s->col);
+        }
+        free(slices);
+        if (!ok) {
+            return false;
+        }
+        if (close + 1 != n) {
+            diag_error_at(a->file, v[close + 1].line, v[close + 1].col,
+                          "unexpected token after section attributes");
+            return false;
+        }
+    } else if (body != n) {
         diag_error_at(a->file, v[body].line, v[body].col,
                       "unexpected token after section name");
         return false;
     }
-    a->cur = sec_ensure(a, name);
+
+    int idx = sec_find(a, name);
+    if (idx < 0) {
+        idx = sec_ensure(a, name);
+        /* 节属性（含 D5 默认）仅在 elf64 模式生效；bin 模式保持纯切换。 */
+        if (a->format == LANG_FMT_ELF64) {
+            a->secs[idx].type = atype;
+            a->secs[idx].flags = aflags;
+            a->secs[idx].attr_align = aalign;
+            a->secs[idx].attrs_declared = has_attrs;
+        }
+    } else if (has_attrs && a->pass == 1) {
+        diag_error_at(a->file, s->line, s->col,
+                      "section '%s' attributes already declared", name);
+        return false;
+    }
+    a->cur = idx;
     return true;
 }
 
@@ -3711,7 +4541,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
  * 两趟汇编
  * ================================================================ */
 
-static void asm_init(Asm *a, const char *file, int *branch_near) {
+static void asm_init(Asm *a, const char *file, int *branch_near,
+                     LangAsmFormat format) {
     a->file = file;
     a->secs = NULL;
     a->n_secs = 0;
@@ -3721,6 +4552,14 @@ static void asm_init(Asm *a, const char *file, int *branch_near) {
     a->last_label = NULL;
     lang_symtab_init(&a->syms);
     a->pass = 1;
+    a->format = format;
+    a->sym_order = NULL;
+    a->n_sym_order = 0;
+    a->cap_sym_order = 0;
+    a->global_decls = NULL;
+    a->extern_decls = NULL;
+    a->n_globals = a->cap_globals = 0;
+    a->n_externs = a->cap_externs = 0;
     a->seen_org = false;
     a->seen_stmt = false;
     a->cpu_restricted = false;
@@ -3739,14 +4578,43 @@ static void asm_init(Asm *a, const char *file, int *branch_near) {
     a->cap_rip_fixes = 0;
 }
 
+/* 释放节的汇编期重定位表（name 为 reloc_add 的副本）。 */
+static void asm_dispose_relocs(Section *s) {
+    for (size_t r = 0; r < s->n_relocs; r++) {
+        free(s->relocs[r].name);
+    }
+    free(s->relocs);
+    s->relocs = NULL;
+    s->n_relocs = s->cap_relocs = 0;
+}
+
 static void asm_dispose(Asm *a) {
     for (size_t k = 0; k < a->n_secs; k++) {
         free(a->secs[k].name);
         sbuf_free(&a->secs[k].bytes);
+        asm_dispose_relocs(&a->secs[k]);
     }
     free(a->secs);
     free(a->last_label);
     lang_symtab_free(&a->syms);
+    for (size_t k = 0; k < a->n_sym_order; k++) {
+        free(a->sym_order[k].name);
+    }
+    free(a->sym_order);
+    a->sym_order = NULL;
+    a->n_sym_order = a->cap_sym_order = 0;
+    for (size_t k = 0; k < a->n_globals; k++) {
+        free(a->global_decls[k].name);
+    }
+    free(a->global_decls);
+    a->global_decls = NULL;
+    a->n_globals = a->cap_globals = 0;
+    for (size_t k = 0; k < a->n_externs; k++) {
+        free(a->extern_decls[k].name);
+    }
+    free(a->extern_decls);
+    a->extern_decls = NULL;
+    a->n_externs = a->cap_externs = 0;
     for (size_t k = 0; k < a->n_branches; k++) {
         lang_expr_free(a->branches[k].target);
     }
@@ -3762,6 +4630,116 @@ static void asm_dispose(Asm *a) {
     a->n_branches = a->cap_branches = 0;
     a->rip_fixes = NULL;
     a->n_rip_fixes = a->cap_rip_fixes = 0;
+}
+
+/* 在声明数组中查找（线性；声明数小）。 */
+static bool decl_find(const DeclEntry *decls, size_t n, const char *name) {
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(decls[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* global/extern 语句：逗号分隔的符号名列表（.name 先归属当前归属基）。
+ * 第一趟收集声明；第二趟为空操作（语法已在第一趟校验）。 */
+static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
+                              bool is_global) {
+    const char *dir = is_global ? "global" : "extern";
+
+    if (a->format != LANG_FMT_ELF64) {
+        diag_error_at(a->file, s->line, s->col, "'%s' requires elf64 output",
+                      dir);
+        return false;
+    }
+    if (a->pass == 2) {
+        return true;
+    }
+    if (body >= s->n) {
+        diag_error_at(a->file, s->line, s->col,
+                      "%s requires a list of symbol names", dir);
+        return false;
+    }
+    LangTok *merged = NULL;
+    size_t   m = 0;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m)) {
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t count = 0;
+    bool   ok = split_operands(a, merged, m, 0, s->line, s->col, &slices,
+                               &count);
+    for (size_t k = 0; ok && k < count; k++) {
+        const LangTok *t = &merged[slices[k].start];
+        if (slices[k].len != 1 || t->kind != LANG_TOK_IDENT) {
+            diag_error_at(a->file, t->line, t->col,
+                          "%s requires a list of symbol names", dir);
+            ok = false;
+            break;
+        }
+        DeclEntry *arr = is_global ? a->global_decls : a->extern_decls;
+        size_t    *np = is_global ? &a->n_globals : &a->n_externs;
+        size_t    *cap = is_global ? &a->cap_globals : &a->cap_externs;
+        if (decl_find(arr, *np, t->text)) {
+            continue; /* 重复声明幂等 */
+        }
+        if (*np == *cap) {
+            size_t ncap = *cap ? *cap * 2 : 8;
+            arr = (DeclEntry *)xrealloc(arr, ncap * sizeof *arr);
+            *cap = ncap;
+            if (is_global) {
+                a->global_decls = arr;
+            } else {
+                a->extern_decls = arr;
+            }
+        }
+        arr[*np].name = (char *)xmalloc(strlen(t->text) + 1);
+        strcpy(arr[*np].name, t->text);
+        arr[*np].line = t->line;
+        arr[*np].col = t->col;
+        (*np)++;
+        if (!is_global) {
+            /* extern 即进符号表（SHN_UNDEF），即使从未被引用 */
+            LangObjSym *rec = asm_sym_order_append(a, t->text);
+            rec->section = -1;
+            rec->global = true;
+        }
+    }
+    free(slices);
+    lang_toklist_free(merged, m);
+    return ok;
+}
+
+/* 第一趟末校验 global/extern 与定义的一致性（设计 3.1 规则 1-3）。 */
+static bool asm_validate_decls(Asm *a) {
+    for (size_t i = 0; i < a->n_globals; i++) {
+        const char *name = a->global_decls[i].name;
+        if (decl_find(a->extern_decls, a->n_externs, name)) {
+            diag_error_at(a->file, a->global_decls[i].line,
+                          a->global_decls[i].col,
+                          "symbol '%s' is declared both global and extern",
+                          name);
+            return false;
+        }
+        if (!lang_symtab_find(&a->syms, name)) {
+            diag_error_at(a->file, a->global_decls[i].line,
+                          a->global_decls[i].col,
+                          "global symbol '%s' is not defined", name);
+            return false;
+        }
+    }
+    for (size_t i = 0; i < a->n_externs; i++) {
+        const char *name = a->extern_decls[i].name;
+        if (lang_symtab_find(&a->syms, name)) {
+            diag_error_at(a->file, a->extern_decls[i].line,
+                          a->extern_decls[i].col,
+                          "extern symbol '%s' is also defined in this file",
+                          name);
+            return false;
+        }
+    }
+    return true;
 }
 
 static bool asm_stmt(Asm *a, const LangIrStmt *s) {
@@ -3781,6 +4759,16 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
                       "expected label, directive or instruction, got '%s'",
                       head->text);
         return false;
+    }
+    if (strcasecmp(head->text, "global") == 0) {
+        bool ok2 = asm_global_extern(a, s, body + 1, true);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "extern") == 0) {
+        bool ok2 = asm_global_extern(a, s, body + 1, false);
+        a->seen_stmt = true;
+        return ok2;
     }
     if (is_data_directive(head->text)) {
         /* 错误信息使用小写规范名 */
@@ -3833,6 +4821,9 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
     }
 
     int sec = sec_current(a);
+    if (!check_nobits_write(a, s->line, s->col)) {
+        return false;
+    }
     SBuf tmp;
     sbuf_init(&tmp);
     bool ok2 = encode_insn(a, s, body, &tmp);
@@ -3858,12 +4849,88 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
     return true;
 }
 
-/* 分配段输出偏移（按首次出现顺序拼接）。 */
+/* 分配段输出偏移：bin 按首次出现顺序拼接；elf64 节偏移从 0 开始
+ * （地址由链接器决定，符号值 = 节内偏移）。 */
 static void assign_file_off(Asm *a) {
     uint64_t off = 0;
     for (size_t k = 0; k < a->n_secs; k++) {
-        a->secs[k].file_off = off;
+        a->secs[k].file_off = (a->format == LANG_FMT_ELF64) ? 0 : off;
         off += a->secs[k].size;
+    }
+}
+
+/* 重定位项 -> 最终符号下标：sec_idx >= 0 时为节符号（下标 1+sec_idx），
+ * 否则按名线性查找（初版重定位数小，线性扫描足够）。
+ * 名字查找跳过 SECTION 符号：节名可能与用户符号同名，而节符号只经
+ * sec_idx 引用，按名解析必须命中用户/extern 符号。 */
+static uint32_t asm_reloc_sym_index(const LangObj *obj, const AsmReloc *r) {
+    if (r->sec_idx >= 0) {
+        return (uint32_t)(1 + r->sec_idx);
+    }
+    for (size_t k = 0; k < obj->n_syms; k++) {
+        if (obj->syms[k].section_sym) {
+            continue;
+        }
+        if (strcmp(obj->syms[k].name, r->name) == 0) {
+            return (uint32_t)k;
+        }
+    }
+    return 0; /* 不可达：名字必然来自定义/声明表 */
+}
+
+/* 把汇编状态转换为目标对象 IR。
+ * 符号表顺序：NULL → 节符号（按节序）→ 用户 LOCAL 符号（按出现序）
+ * → 用户 GLOBAL 符号（按出现序）。 */
+static void asm_finalize_obj(Asm *a, LangObj *obj) {
+    for (size_t k = 0; k < a->n_secs; k++) {
+        Section  *s = &a->secs[k];
+        int       idx = lang_obj_add_section(obj, s->name);
+        LangObjSection *os = &obj->secs[(size_t)idx];
+        os->type = s->type;
+        os->flags = s->flags;
+        os->align = s->attr_align > s->max_align ? s->attr_align
+                                                 : s->max_align;
+        os->size = s->size;
+        os->bytes = s->bytes;
+        sbuf_init(&s->bytes); /* 所有权移交，asm_dispose 不再释放内容 */
+    }
+    lang_obj_add_sym(obj, "", -1, 0, false, false); /* NULL 符号 */
+    for (size_t k = 0; k < a->n_secs; k++) {
+        lang_obj_add_sym(obj, a->secs[k].name, (int)k, 0, false, true);
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t k = 0; k < a->n_sym_order; k++) {
+            LangObjSym *rec = &a->sym_order[k];
+            if ((pass == 0) == rec->global) { /* pass0=LOCAL, pass1=GLOBAL */
+                continue;
+            }
+            lang_obj_add_sym(obj, rec->name, rec->section, rec->offset,
+                             rec->global, false);
+        }
+    }
+    /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。 */
+    for (size_t k = 0; k < a->n_secs; k++) {
+        Section *s = &a->secs[k];
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            lang_obj_add_reloc(obj, (int)k, s->relocs[r].offset,
+                               s->relocs[r].type, s->relocs[r].addend,
+                               asm_reloc_sym_index(obj, &s->relocs[r]));
+        }
+    }
+}
+
+/* 表达式是否引用 extern（符号不在定义表；非法符号由正式趟报错）。 */
+static bool expr_refs_extern(const Asm *a, const LangExpr *e) {
+    switch (e->kind) {
+    case LANG_EXPR_IDENT:
+        return lang_symtab_find(&a->syms, e->u.text) == NULL;
+    case LANG_EXPR_UNARY:
+        return expr_refs_extern(a, e->u.unary.operand);
+    case LANG_EXPR_BINARY:
+        return expr_refs_extern(a, e->u.binary.lhs) ||
+               expr_refs_extern(a, e->u.binary.rhs);
+    default:
+        return false;
     }
 }
 
@@ -3871,9 +4938,9 @@ static void assign_file_off(Asm *a) {
  * 落在 rel8 内；放不下则标记 near（单调增长，保证收敛）。成功时
  * *changed 表示本轮是否新增了 near 分支。 */
 static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
-                       bool *changed) {
+                       LangAsmFormat format, bool *changed) {
     Asm a;
-    asm_init(&a, file, branch_near);
+    asm_init(&a, file, branch_near, format);
     a.collect_branches = true;
     a.pass = 1;
 
@@ -3889,6 +4956,12 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
     for (size_t k = 0; ok && k < a.n_branches; k++) {
         const BranchRec *rec = &a.branches[k];
         if (branch_near[rec->stmt]) {
+            continue;
+        }
+        /* elf64：extern 目标固定 near（链接期才知距离） */
+        if (a.format == LANG_FMT_ELF64 && expr_refs_extern(&a, rec->target)) {
+            branch_near[rec->stmt] = 1;
+            *changed = true;
             continue;
         }
         a.cur_override =
@@ -3912,13 +4985,14 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
 }
 
 bool lang_asm_assemble(const char *file, const LangIr *ir,
-                       const LangAsmOptions *opt, SBuf *out) {
+                       const LangAsmOptions *opt, LangObj *obj) {
     size_t nstmt = ir->n ? ir->n : 1;
     int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
     memset(branch_near, 0, nstmt * sizeof *branch_near);
 
-    bool relax = !(opt && opt->branch_relax == 1);
-    bool ok = true;
+    bool          relax = !(opt && opt->branch_relax == 1);
+    LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
+    bool          ok = true;
 
     if (relax) {
         bool changed = false;
@@ -3929,7 +5003,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
                 ok = false;
                 break;
             }
-            if (!relax_step(file, ir, branch_near, &changed)) {
+            if (!relax_step(file, ir, branch_near, format, &changed)) {
                 ok = false;
                 break;
             }
@@ -3937,13 +5011,25 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     }
 
     Asm a;
-    asm_init(&a, file, relax ? branch_near : NULL);
+    asm_init(&a, file, relax ? branch_near : NULL, format);
 
     if (ok) {
         a.pass = 1;
         ok = asm_pass(&a, ir);
     }
     if (ok) {
+        ok = asm_validate_decls(&a);
+    }
+    if (ok) {
+        /* global 声明应用到出现序符号 */
+        for (size_t i = 0; i < a.n_globals; i++) {
+            for (size_t k = 0; k < a.n_sym_order; k++) {
+                if (strcmp(a.sym_order[k].name, a.global_decls[i].name) == 0) {
+                    a.sym_order[k].global = true;
+                    break;
+                }
+            }
+        }
         assign_file_off(&a);
         a.cur = -1;
         free(a.last_label);
@@ -3956,11 +5042,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         ok = asm_pass(&a, ir);
     }
     if (ok) {
-        for (size_t k = 0; k < a.n_secs; k++) {
-            if (a.secs[k].bytes.len > 0) {
-                sbuf_putn(out, a.secs[k].bytes.data, a.secs[k].bytes.len);
-            }
-        }
+        asm_finalize_obj(&a, obj);
     }
 
     asm_dispose(&a);

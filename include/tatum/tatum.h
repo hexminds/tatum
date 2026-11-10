@@ -33,6 +33,10 @@ extern "C" {
 #define TATUM_FRONTEND_PREPROC 0
 #define TATUM_FRONTEND_LANG    1
 
+/* 输出格式（TatumOptions.format / -f/--format）。仅 lang 前端有效。 */
+#define TATUM_FORMAT_BIN   0
+#define TATUM_FORMAT_ELF64 1
+
 typedef struct {
     int  is_block;                     /* 0：行注释；1：块注释 */
     int  keep;                         /* 非 0：保留原文；0：移除 */
@@ -79,6 +83,8 @@ typedef struct TatumOptions {
                                       * TATUM_FRONTEND_LANG */
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化
                                       * 汇编文本；0：汇编为 flat binary（默认） */
+    int format;                      /* TATUM_FORMAT_BIN（默认）或
+                                      * TATUM_FORMAT_ELF64（仅 lang 前端） */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

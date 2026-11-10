@@ -1,0 +1,810 @@
+/* 目标对象中间表示与 bin/elf64 writer 单元测试。
+ * 直接构建 IR 或经 lex -> parse -> exec -> assemble 全链路。 */
+
+#include "test.h"
+
+#include "diag.h"
+#include "lang_asm.h"
+#include "lang_ast.h"
+#include "lang_exec.h"
+#include "lang_ir.h"
+#include "lang_lexer.h"
+#include "lang_obj.h"
+#include "lang_parser.h"
+#include "strutil.h"
+
+#include <string.h>
+
+static Diag g_diag;
+
+static void quiet_sink(void *user, int level, const char *file, int line,
+                       int col, const char *message) {
+    (void)user; (void)level; (void)file; (void)line; (void)col; (void)message;
+}
+
+static void run_tests(void);
+
+int main(void) {
+    memset(&g_diag, 0, sizeof g_diag);
+    g_diag.sink = quiet_sink;
+    diag_bind(&g_diag);
+    run_tests();
+    if (g_failures) {
+        fprintf(stderr, "%d of %d checks failed\n", g_failures, g_checks);
+        return 1;
+    }
+    printf("%d checks passed\n", g_checks);
+    return 0;
+}
+
+static void test_bin_writer_concat(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    int s0 = lang_obj_add_section(&obj, ".text");
+    int s1 = lang_obj_add_section(&obj, ".data");
+    CHECK_I64(s0, 0);
+    CHECK_I64(s1, 1);
+    sbuf_putn(&obj.secs[s0].bytes, "\x90\x90", 2);
+    sbuf_putn(&obj.secs[s1].bytes, "\x41\x42", 2);
+
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_bin(&obj, &out);
+    CHECK_I64(out.len, 4);
+    CHECK(memcmp(out.data, "\x90\x90\x41\x42", 4) == 0);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_bin_writer_empty(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_bin(&obj, &out);
+    CHECK_I64(out.len, 0);
+    sbuf_free(&out);
+    lang_obj_free(&obj); /* 空对象释放不崩溃 */
+    CHECK(1);
+}
+
+/* ---------- 全链路 harness：lex -> parse -> exec -> assemble ---------- */
+
+/* 汇编源码为 LangObj；aopt 为 NULL 时默认 bin。 */
+static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
+                        LangObj *obj) {
+    LangLexOptions lex_opt;
+    LangTokVec     tv;
+    LangModule     mod;
+    LangIr         ir;
+    TatumOptions   opt;
+    bool           ok;
+
+    memset(&opt, 0, sizeof opt);
+    lang_obj_init(obj);
+    lang_lex_options_init(&lex_opt);
+    lang_tokvec_init(&tv);
+    diag_reset();
+    if (!lang_lex("<test>", src, &lex_opt, &tv)) {
+        lang_tokvec_free(&tv);
+        return false;
+    }
+    if (!lang_parse("<test>", &tv, &mod)) {
+        lang_module_free(&mod);
+        lang_tokvec_free(&tv);
+        return false;
+    }
+    lang_tokvec_free(&tv);
+
+    lang_ir_init(&ir);
+    ok = lang_exec("<test>", &mod, &opt, &ir);
+    if (ok) {
+        ok = lang_asm_assemble("<test>", &ir, aopt, obj);
+    }
+    lang_ir_free(&ir);
+    lang_module_free(&mod);
+    return ok;
+}
+
+static bool asm_obj(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static bool asm_obj_elf64(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_ELF64;
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static void elf64_ok(const char *src, LangObj *obj) {
+    bool ok = asm_obj_elf64(src, obj);
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  source:\n%s\n", src);
+    }
+}
+
+static void elf64_fail(const char *src) {
+    LangObj obj;
+    bool ok = asm_obj_elf64(src, &obj);
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+}
+
+/* 按名查找符号；未找到返回 NULL。 */
+static const LangObjSym *find_sym(const LangObj *obj, const char *name) {
+    for (size_t i = 0; i < obj->n_syms; i++) {
+        if (strcmp(obj->syms[i].name, name) == 0) {
+            return &obj->syms[i];
+        }
+    }
+    return NULL;
+}
+
+/* ---------- global/extern ---------- */
+
+static void test_global_extern_basic(void) {
+    LangObj obj;
+    elf64_ok("global main\n"
+             "extern ext\n"
+             "section .text\n"
+             "main: nop\n",
+             &obj);
+    const LangObjSym *m = find_sym(&obj, "main");
+    CHECK(m != NULL);
+    CHECK(m->global);
+    CHECK(!m->section_sym);
+    CHECK_I64(m->section, 0);
+    CHECK_I64(m->offset, 0);
+    const LangObjSym *e = find_sym(&obj, "ext");
+    CHECK(e != NULL);
+    CHECK(e->global);
+    CHECK_I64(e->section, -1); /* SHN_UNDEF */
+    lang_obj_free(&obj);
+}
+
+static void test_global_extern_errors(void) {
+    /* bin 模式一律报错 */
+    LangObj obj;
+    bool ok = asm_obj("global x\nx: nop\n", &obj);
+    CHECK(!ok);
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+    ok = asm_obj("extern x\n", &obj);
+    CHECK(!ok);
+    lang_obj_free(&obj);
+
+    /* global 未定义 */
+    elf64_fail("global x\n");
+    /* extern 与定义冲突 */
+    elf64_fail("extern x\nx: nop\n");
+    /* global 与 extern 冲突 */
+    elf64_fail("global x\nextern x\n");
+    /* 声明引用顺序无关：extern 可后置 */
+    LangObj obj2;
+    elf64_ok("dq 0\n"
+             "extern ext\n",
+             &obj2);
+    lang_obj_free(&obj2);
+    /* 重复声明幂等 */
+    LangObj obj3;
+    elf64_ok("global x\nglobal x\nextern e\nextern e\nx: nop\n", &obj3);
+    CHECK_I64(obj3.n_syms, 4); /* NULL + 节符号 + x + e */
+    lang_obj_free(&obj3);
+    /* 局部标签归属 */
+    LangObj obj4;
+    elf64_ok("base:\n.l1: nop\nglobal .l1\n", &obj4);
+    const LangObjSym *l = find_sym(&obj4, "base.l1");
+    CHECK(l != NULL);
+    CHECK(l->global);
+    lang_obj_free(&obj4);
+}
+
+/* ---------- 节属性与 nobits ---------- */
+
+static void test_section_attrs(void) {
+    /* 默认属性（D5） */
+    LangObj obj;
+    elf64_ok("section .text\nnop\n"
+             "section .data\ndb 1\n"
+             "section .bss\nresb 8\n"
+             "section .rodata\ndb 2\n",
+             &obj);
+    CHECK_I64(obj.n_secs, 4);
+    CHECK(obj.secs[0].type == LANG_SEC_PROGBITS);
+    CHECK_I64(obj.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+    CHECK_I64(obj.secs[1].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+    CHECK(obj.secs[2].type == LANG_SEC_NOBITS);
+    CHECK_I64(obj.secs[2].flags, ELF64_SHF_ALLOC | ELF64_SHF_WRITE);
+    CHECK_I64(obj.secs[2].size, 8);
+    CHECK_I64(obj.secs[2].bytes.len, 0); /* nobits：resb 不写字节 */
+    CHECK_I64(obj.secs[3].flags, ELF64_SHF_ALLOC);
+
+    /* 显式属性独立覆盖默认 */
+    LangObj obj2;
+    elf64_ok("section .text(exec, write, align=16)\n"
+             "section .bss(progbits)\nresb 4\n"
+             "section .data(nobits, exec)\n",
+             &obj2);
+    CHECK_I64(obj2.secs[0].flags,
+              ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR | ELF64_SHF_WRITE);
+    CHECK_I64(obj2.secs[0].align, 16);
+    CHECK(obj2.secs[1].type == LANG_SEC_PROGBITS);
+    CHECK_I64(obj2.secs[1].bytes.len, 4); /* progbits：resb 写零 */
+    CHECK_I64(obj2.secs[1].bytes.data[0], 0);
+    CHECK(obj2.secs[2].type == LANG_SEC_NOBITS);
+    CHECK_I64(obj2.secs[2].flags,
+              ELF64_SHF_ALLOC | ELF64_SHF_WRITE | ELF64_SHF_EXECINSTR);
+
+    /* 节内 align 计入 sh_addralign */
+    LangObj obj3;
+    elf64_ok("section .text\nalign 64\nnop\n", &obj3);
+    CHECK_I64(obj3.secs[0].align, 64);
+
+    /* 隐式默认节即 .text */
+    LangObj obj4;
+    elf64_ok("nop\n", &obj4);
+    CHECK_I64(obj4.n_secs, 1);
+    CHECK_STR(obj4.secs[0].name, ".text");
+    CHECK_I64(obj4.secs[0].flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+
+    /* 属性只在首次出现时声明；重开不带属性 = 纯切换 */
+    LangObj obj5;
+    elf64_ok("section .text\ndb 1\nsection .data\ndb 2\nsection .text\ndb 3\n",
+             &obj5);
+    CHECK_I64(obj5.n_secs, 2);
+    CHECK_I64(obj5.secs[0].bytes.len, 2);
+    lang_obj_free(&obj);
+    lang_obj_free(&obj2);
+    lang_obj_free(&obj3);
+    lang_obj_free(&obj4);
+    lang_obj_free(&obj5);
+}
+
+static void test_section_attr_errors(void) {
+    /* bin 模式报错 */
+    LangObj obj;
+    bool ok = asm_obj("section .text(exec)\nnop\n", &obj);
+    CHECK(!ok);
+    lang_obj_free(&obj);
+
+    /* 重开已有节再写属性 */
+    elf64_fail("section .text\nsection .text(exec)\n");
+    /* 未知属性 */
+    elf64_fail("section .text(frobnicate)\n");
+    /* 重复属性 */
+    elf64_fail("section .text(exec, exec)\n");
+    /* progbits/nobits 互斥 */
+    elf64_fail("section .text(progbits, nobits)\n");
+    /* align 非 2 的幂 */
+    elf64_fail("section .text(align=3)\n");
+    elf64_fail("section .text(align=0)\n");
+    /* 属性表未闭合 */
+    elf64_fail("section .text(exec\n");
+    /* 属性后有多余记号 */
+    elf64_fail("section .text(exec) nop\n");
+    /* D10：nobits 节内数据报错 */
+    elf64_fail("section .bss\ndb 1\n");
+    elf64_fail("section .bss\nnop\n");
+}
+
+/* bin 模式下节属性（含 D5 默认）不生效：.bss 仍为 progbits，
+ * resb/db 与旧行为一致地写出字节。 */
+static void test_section_bin_mode_unchanged(void) {
+    LangObj obj;
+    bool    ok = asm_obj("section .bss\nresb 4\n", &obj);
+    CHECK(ok);
+    CHECK_I64(obj.n_secs, 1);
+    CHECK(obj.secs[0].type == LANG_SEC_PROGBITS);
+    CHECK_I64(obj.secs[0].bytes.len, 4);
+    CHECK_I64(obj.secs[0].bytes.data[0], 0);
+    lang_obj_free(&obj);
+
+    LangObj obj2;
+    ok = asm_obj("section .bss\ndb 1\n", &obj2);
+    CHECK(ok);
+    CHECK_I64(obj2.secs[0].bytes.len, 1);
+    CHECK_I64(obj2.secs[0].bytes.data[0], 1);
+    lang_obj_free(&obj2);
+}
+
+/* ---------- ELF64 writer ---------- */
+
+static uint16_t rd_u16(const unsigned char *p) {
+    return (uint16_t)(p[0] | (p[1] << 8));
+}
+static uint32_t rd_u32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+static uint64_t rd_u64(const unsigned char *p) {
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; i--) {
+        v = (v << 8) | p[i];
+    }
+    return v;
+}
+
+/* 从 ELF 映像读取第 i 个节头。 */
+static Elf64Shdr read_shdr(const unsigned char *img, uint64_t shoff, int i) {
+    Elf64Shdr h;
+    const unsigned char *p = img + shoff + (uint64_t)i * 64;
+    h.sh_name = rd_u32(p + 0);
+    h.sh_type = rd_u32(p + 4);
+    h.sh_flags = rd_u64(p + 8);
+    h.sh_addr = rd_u64(p + 16);
+    h.sh_offset = rd_u64(p + 24);
+    h.sh_size = rd_u64(p + 32);
+    h.sh_link = rd_u32(p + 40);
+    h.sh_info = rd_u32(p + 44);
+    h.sh_addralign = rd_u64(p + 48);
+    h.sh_entsize = rd_u64(p + 56);
+    return h;
+}
+
+static void test_elf64_writer_minimal(void) {
+    LangObj obj;
+    elf64_ok("nop\n", &obj); /* 单节 .text，1 字节 0x90，无符号无重定位 */
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_elf64(&obj, &out);
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* ehdr */
+    CHECK_I64(out.len, 480); /* 64 + 1 + 24*2 + 7 + 33 + 5*64 对齐后 */
+    CHECK(p[0] == 0x7F && p[1] == 'E' && p[2] == 'L' && p[3] == 'F');
+    CHECK_I64(p[4], 2); /* ELFCLASS64 */
+    CHECK_I64(p[5], 1); /* LSB */
+    CHECK_I64(p[6], 1); /* EV_CURRENT */
+    CHECK_I64(rd_u16(p + 16), ELF64_ET_REL);
+    CHECK_I64(rd_u16(p + 18), ELF64_EM_X86_64);
+    CHECK_I64(rd_u64(p + 24), 0); /* e_entry */
+    CHECK_I64(rd_u64(p + 32), 0); /* e_phoff */
+    CHECK_I64(rd_u64(p + 40), 160); /* e_shoff：64+1=65 → symtab@72+48=120
+                                     * → strtab 7B → shstrtab 33B → 160 */
+    CHECK_I64(rd_u16(p + 52), 64); /* e_ehsize */
+    CHECK_I64(rd_u16(p + 58), 64); /* e_shentsize */
+    CHECK_I64(rd_u16(p + 60), 5); /* e_shnum */
+    CHECK_I64(rd_u16(p + 62), 4); /* e_shstrndx */
+
+    Elf64Shdr h1 = read_shdr(p, 160, 1); /* .text */
+    CHECK_I64(h1.sh_type, ELF64_SHT_PROGBITS);
+    CHECK_I64(h1.sh_flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+    CHECK_I64(h1.sh_offset, 64);
+    CHECK_I64(h1.sh_size, 1);
+    CHECK_I64(h1.sh_addralign, 1);
+    CHECK_I64(p[64], 0x90);
+
+    Elf64Shdr h2 = read_shdr(p, 160, 2); /* .symtab */
+    CHECK_I64(h2.sh_type, ELF64_SHT_SYMTAB);
+    CHECK_I64(h2.sh_offset, 72);
+    CHECK_I64(h2.sh_size, 48); /* 2 项 */
+    CHECK_I64(h2.sh_link, 3); /* strtab */
+    CHECK_I64(h2.sh_info, 2); /* 无 GLOBAL：= n_syms */
+    CHECK_I64(h2.sh_entsize, 24);
+    /* 符号 [1] = .text 节符号 */
+    const unsigned char *sym1 = p + 72 + 24;
+    CHECK_I64(rd_u32(sym1), 1); /* st_name：strtab 中 ".text" */
+    CHECK_I64(sym1[4], 3); /* STB_LOCAL|STT_SECTION */
+    CHECK_I64(rd_u16(sym1 + 6), 1); /* st_shndx */
+    CHECK_I64(rd_u64(sym1 + 8), 0); /* st_value */
+
+    Elf64Shdr h4 = read_shdr(p, 160, 4); /* .shstrtab */
+    CHECK_I64(h4.sh_type, ELF64_SHT_STRTAB);
+    /* shstrtab 内容：\0.text\0.symtab\0.strtab\0.shstrtab\0 */
+    const unsigned char *shstr = p + h4.sh_offset;
+    CHECK_STR((const char *)shstr + 1, ".text");
+    CHECK_STR((const char *)shstr + 7, ".symtab");
+    CHECK_STR((const char *)shstr + 15, ".strtab");
+    CHECK_STR((const char *)shstr + 23, ".shstrtab");
+    /* 节头 sh_name 指向正确偏移 */
+    CHECK_I64(h1.sh_name, 1);
+    CHECK_I64(h2.sh_name, 7);
+    CHECK_I64(read_shdr(p, 160, 3).sh_name, 15);
+    CHECK_I64(h4.sh_name, 23);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_elf64_writer_handbuilt_golden(void) {
+    /* 手构 IR：一节 3 字节 + 一条 R_X86_64_64 重定位 + 用户符号，
+     * 对最终字节做全量 golden（布局确定，可精确断言）。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int s0 = lang_obj_add_section(&obj, ".text");
+    obj.secs[s0].size = 3;
+    sbuf_putn(&obj.secs[s0].bytes, "\x00\x00\x00", 3);
+    lang_obj_add_reloc(&obj, s0, 0, LANG_R_X86_64_64, 0, 2);
+    lang_obj_add_sym(&obj, "", -1, 0, false, false);
+    lang_obj_add_sym(&obj, ".text", 0, 0, false, true);
+    lang_obj_add_sym(&obj, "foo", 0, 0, true, false); /* GLOBAL */
+
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_elf64(&obj, &out);
+    /* 布局：64 | .text 3B → 67 | pad → .rela.text@72(24B) → 96 |
+     * .symtab@96(3×24=72B) → 168 | strtab 11B("\0.text\0foo\0") → 179 |
+     * shstrtab 44B → 223 | shoff = align8(223) = 224 → 6×64 shdr →
+     * 总长 224 + 384 = 608 */
+    CHECK_I64(out.len, 608);
+    const unsigned char *p = (const unsigned char *)out.data;
+    CHECK_I64(rd_u64(p + 40), 224); /* e_shoff */
+    CHECK_I64(rd_u16(p + 60), 6); /* e_shnum */
+    CHECK_I64(rd_u16(p + 62), 5); /* e_shstrndx */
+
+    Elf64Shdr hr = read_shdr(p, 224, 2); /* .rela.text */
+    CHECK_I64(hr.sh_type, ELF64_SHT_RELA);
+    CHECK_I64(hr.sh_offset, 72);
+    CHECK_I64(hr.sh_size, 24);
+    CHECK_I64(hr.sh_link, 3); /* symtab */
+    CHECK_I64(hr.sh_info, 1); /* 目标节 .text */
+    CHECK_I64(rd_u64(p + 72), 0); /* r_offset */
+    CHECK_I64(rd_u64(p + 80), ((uint64_t)2 << 32) | LANG_R_X86_64_64);
+    CHECK_I64((int64_t)rd_u64(p + 88), 0); /* r_addend */
+
+    Elf64Shdr hs = read_shdr(p, 224, 3); /* .symtab */
+    CHECK_I64(hs.sh_info, 2); /* 首个 GLOBAL 下标（NULL=0、节符号=1、foo=2） */
+    /* foo：strtab "\0.text\0foo\0" 中偏移 7，GLOBAL|NOTYPE，shndx=1 */
+    const unsigned char *sym2 = p + hs.sh_offset + 2 * 24;
+    CHECK_I64(rd_u32(sym2), 7);
+    CHECK_I64(sym2[4], (ELF64_STB_GLOBAL << 4) | ELF64_STT_NOTYPE);
+    CHECK_I64(rd_u16(sym2 + 6), 1);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+/* ---------- 数据伪指令与 $ 的重定位 ---------- */
+
+static void test_data_relocs(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "dq ext+8\n"
+             "dd ext\n"
+             "db ext\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 3);
+    const LangObjReloc *r0 = &obj.secs[0].relocs[0];
+    CHECK_I64(r0->offset, 0);
+    CHECK_I64(r0->type, LANG_R_X86_64_64);
+    CHECK_I64(r0->addend, 8);
+    CHECK((unsigned char)obj.secs[0].bytes.data[0] == 8);
+    CHECK_I64(obj.syms[r0->sym].section, -1); /* extern */
+    CHECK(obj.syms[r0->sym].global);
+
+    const LangObjReloc *r1 = &obj.secs[0].relocs[1];
+    CHECK_I64(r1->offset, 8);
+    CHECK_I64(r1->type, LANG_R_X86_64_32);
+    CHECK_I64(r1->addend, 0);
+    CHECK_I64(obj.syms[r1->sym].section, -1);
+
+    const LangObjReloc *r2 = &obj.secs[0].relocs[2];
+    CHECK_I64(r2->offset, 12);
+    CHECK_I64(r2->type, LANG_R_X86_64_8);
+    CHECK_I64(r2->addend, 0);
+    lang_obj_free(&obj);
+}
+
+static void test_dollar_reloc(void) {
+    LangObj obj;
+    elf64_ok("section .text\n"
+             "db 0x90\n"
+             "dq $\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    const LangObjReloc *r = &obj.secs[0].relocs[0];
+    CHECK_I64(r->offset, 1);
+    CHECK_I64(r->type, LANG_R_X86_64_64);
+    CHECK_I64(r->addend, 1); /* `$` 的偏移值 */
+    CHECK(obj.syms[r->sym].section_sym);
+    CHECK_I64(obj.syms[r->sym].section, 0);
+    /* 字段字节 = 偏移值 1 */
+    CHECK_I64((unsigned char)obj.secs[0].bytes.data[1], 1);
+    lang_obj_free(&obj);
+}
+
+static void test_same_section_diff(void) {
+    LangObj obj;
+    elf64_ok("section .text\n"
+             "a: nop\n"
+             "b: nop\n"
+             "dq b - a\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 0);
+    /* 字段 = 1（同节差消解为常量） */
+    CHECK_I64((unsigned char)obj.secs[0].bytes.data[2], 1);
+    lang_obj_free(&obj);
+
+    /* `$` 与同节标签之差同样消解 */
+    LangObj obj2;
+    elf64_ok("section .text\na: nop\ndq $ - a\n", &obj2);
+    CHECK_I64(obj2.secs[0].n_relocs, 0);
+    CHECK_I64((unsigned char)obj2.secs[0].bytes.data[1], 1);
+    lang_obj_free(&obj2);
+}
+
+static void test_data_reloc_errors(void) {
+    /* 跨节差 */
+    elf64_fail("section .text\na: nop\nsection .data\ndq a - here\nhere: nop\n");
+    /* extern 参与差 */
+    elf64_fail("extern e\ndq a - e\na: nop\n");
+    /* sym1 + sym2 */
+    elf64_fail("a: nop\nb: nop\ndq a + b\n");
+    /* 含符号乘除 */
+    elf64_fail("extern e\ndq e * 2\n");
+    /* float/double 含符号引用 */
+    elf64_fail("extern e\nfloat e\n");
+    elf64_fail("a: nop\nfloat a\n");
+    /* 常量 − sym 按设计表字面：加数 = 常量部分 */
+    LangObj obj;
+    elf64_ok("extern e\ndq 5 - e\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    CHECK_I64(obj.secs[0].relocs[0].addend, 5);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_64);
+    lang_obj_free(&obj);
+}
+
+static void test_dollar_reloc_second_section(void) {
+    /* `$` 的加数必须是节内偏移（设计 §4：file_off=0），
+     * 不含前序节的输出偏移 */
+    LangObj obj;
+    elf64_ok("section .text\nnop\n"
+             "section .data\ndb 0xAA\ndq $\n",
+             &obj);
+    CHECK_I64(obj.n_secs, 2);
+    CHECK_I64(obj.secs[1].n_relocs, 1);
+    const LangObjReloc *r = &obj.secs[1].relocs[0];
+    CHECK_I64(r->offset, 1);
+    CHECK_I64(r->addend, 1); /* 节内偏移，而非 .text(1B) + 1 = 2 */
+    CHECK(obj.syms[r->sym].section_sym);
+    CHECK_I64(obj.syms[r->sym].section, 1);
+    lang_obj_free(&obj);
+}
+
+/* ---------- 内存操作数 ---------- */
+
+static void test_mem_default_rel(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "mov rax, [ext]\n"
+             "mov rax, [ext+8]\n"
+             "mov rax, [abs ext]\n",
+             &obj);
+    /* mov rax,[ext]：48 8B 05 + disp32(0) */
+    CHECK_I64(obj.secs[0].bytes.len, 22);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    CHECK(b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x05);
+    /* [ext+8]：disp 字段 = 8（小端首字节） */
+    CHECK(b[7] == 0x48 && b[8] == 0x8B && b[9] == 0x05);
+    CHECK(b[10] == 8);
+    /* [abs ext]：48 8B 04 25 + disp32(0) */
+    CHECK(b[14] == 0x48 && b[15] == 0x8B && b[16] == 0x04 && b[17] == 0x25);
+
+    CHECK_I64(obj.secs[0].n_relocs, 3);
+    const LangObjReloc *r0 = &obj.secs[0].relocs[0];
+    CHECK_I64(r0->offset, 3);
+    CHECK_I64(r0->type, LANG_R_X86_64_PC32);
+    CHECK_I64(r0->addend, -4);
+    const LangObjReloc *r1 = &obj.secs[0].relocs[1];
+    CHECK_I64(r1->offset, 10);
+    CHECK_I64(r1->type, LANG_R_X86_64_PC32);
+    CHECK_I64(r1->addend, 4); /* 字段 8 − 4 */
+    const LangObjReloc *r2 = &obj.secs[0].relocs[2];
+    CHECK_I64(r2->offset, 18);
+    CHECK_I64(r2->type, LANG_R_X86_64_32S);
+    CHECK_I64(r2->addend, 0);
+    lang_obj_free(&obj);
+}
+
+static void test_mem_local_and_rel(void) {
+    /* 本地标签同样产生重定位（不消解） */
+    LangObj obj;
+    elf64_ok("section .text\na: nop\nmov rax, [a]\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PC32);
+    CHECK_I64(obj.secs[0].relocs[0].addend, -4);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 4);
+    lang_obj_free(&obj);
+
+    /* 显式 [rel ...] 在 elf64 等价；纯常量地址维持绝对 */
+    LangObj obj2;
+    elf64_ok("mov rax, [rel 0x1000]\n", &obj2);
+    CHECK_I64(obj2.secs[0].n_relocs, 0);
+    CHECK_I64(obj2.secs[0].bytes.len, 7); /* 48 8B 05 + disp */
+    /* disp = 0x1000 − next(=7) = 0xFF9 */
+    const unsigned char *b2 = (const unsigned char *)obj2.secs[0].bytes.data;
+    CHECK(b2[3] == 0xF9 && b2[4] == 0x0F && b2[5] == 0x00 && b2[6] == 0x00);
+    lang_obj_free(&obj2);
+
+    /* bin 模式：默认绝对寻址不变（既有测试已覆盖；此处抽查 abs 无操作） */
+    LangObj obj3;
+    bool ok = asm_obj("a: nop\nmov rax, [abs a]\n", &obj3);
+    CHECK(ok);
+    /* mov rax,[abs a]：绝对 SIB disp32，a 的地址 = 0 */
+    const unsigned char *b3 = (const unsigned char *)obj3.secs[0].bytes.data;
+    CHECK(b3[2] == 0x8B && b3[3] == 0x04 && b3[4] == 0x25);
+    lang_obj_free(&obj3);
+}
+
+static void test_mem_errors(void) {
+    /* D8：基址/变址 + 符号位移 */
+    elf64_fail("extern e\nmov rax, [rbx+e]\n");
+    elf64_fail("extern e\nmov rax, [rax+rcx*4+e]\n");
+    elf64_fail("a: nop\nmov rax, [rbx+a]\n");
+    /* `$` 同理 */
+    elf64_fail("mov rax, [rbx+$]\n");
+    /* abs 语法错误 */
+    elf64_fail("mov rax, [abs]\n");
+    elf64_fail("mov rax, [abs rbx]\n");
+}
+
+/* lock/rep 前缀写在指令体外，重定位偏移必须包含前缀字节。 */
+static void test_mem_prefix_reloc(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "lock inc qword [abs ext]\n"
+             "lock inc qword [ext]\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    /* F0 48 FF 04 25 + disp32：disp 字段从节内偏移 5 开始 */
+    CHECK(b[0] == 0xF0 && b[1] == 0x48 && b[2] == 0xFF && b[3] == 0x04 &&
+          b[4] == 0x25);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 5);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_32S);
+    /* 第二句：F0 48 FF 05 + disp32，disp 字段在 9+1+3 = 13 */
+    CHECK(b[9] == 0xF0 && b[10] == 0x48 && b[11] == 0xFF && b[12] == 0x05);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 13);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_PC32);
+    CHECK_I64(obj.secs[0].relocs[1].addend, -4);
+    lang_obj_free(&obj);
+}
+
+/* ---------- 指令立即数与分支 ---------- */
+
+static void test_mov_imm_relocs(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "mov rax, ext\n"
+             "mov eax, ext\n"
+             "movabs r8, ext\n"
+             "call ext\n",
+             &obj);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    /* mov rax, ext：48 B8 + 8B */
+    CHECK_I64(obj.secs[0].bytes.len, 10 + 5 + 10 + 5);
+    CHECK(b[0] == 0x48 && b[1] == 0xB8);
+    /* mov eax, ext：B8 + 4B */
+    CHECK(b[10] == 0xB8);
+    /* movabs r8, ext：49 B8 + 8B */
+    CHECK(b[15] == 0x49 && b[16] == 0xB8);
+    /* call ext：E8 + 4B */
+    CHECK(b[25] == 0xE8);
+
+    CHECK_I64(obj.secs[0].n_relocs, 4);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_64);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 2);
+    CHECK_I64(obj.secs[0].relocs[0].addend, 0);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_32);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 11);
+    CHECK_I64(obj.secs[0].relocs[2].type, LANG_R_X86_64_64);
+    CHECK_I64(obj.secs[0].relocs[2].offset, 17); /* 49 B8 后 imm64 起于 17 */
+    CHECK_I64(obj.secs[0].relocs[3].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[3].offset, 26);
+    CHECK_I64(obj.secs[0].relocs[3].addend, -4);
+    lang_obj_free(&obj);
+}
+
+static void test_branch_relocs(void) {
+    /* near 本地标签同样产生 PLT32（不消解） */
+    LangObj obj;
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_ELF64;
+    aopt.branch_relax = 1; /* 固定 near */
+    bool ok = asm_obj_opt("section .text\na: jmp a\n", &aopt, &obj);
+    CHECK(ok);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 1);
+    CHECK_I64(obj.secs[0].relocs[0].addend, -4);
+    lang_obj_free(&obj);
+
+    /* extern 目标自动固定 near（自动松弛下） */
+    LangObj obj2;
+    elf64_ok("extern ext\njmp ext\n", &obj2);
+    CHECK_I64(obj2.secs[0].bytes.len, 5); /* E9 rel32，非 EB rel8 */
+    CHECK_I64(obj2.secs[0].n_relocs, 1);
+    CHECK_I64(obj2.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    lang_obj_free(&obj2);
+
+    /* 本地短分支：直接编码，无重定位 */
+    LangObj obj3;
+    elf64_ok("a: nop\njmp a\n", &obj3);
+    CHECK_I64(obj3.secs[0].bytes.len, 3);
+    CHECK_I64(obj3.secs[0].n_relocs, 0);
+    lang_obj_free(&obj3);
+}
+
+static void test_imm_reloc_errors(void) {
+    elf64_fail("extern e\nadd rax, e\n");
+    elf64_fail("extern e\npush e\n");
+    elf64_fail("extern e\ncmp rax, e\n");
+    elf64_fail("extern e\nmov [qword 0], e\n");
+    elf64_fail("extern e\nint e\n");          /* imm8 */
+    elf64_fail("extern e\nadd rax, byte e\n"); /* imm8 */
+    elf64_fail("extern e\nmov rax, strict dword e\n"); /* strict + 符号 */
+    /* 内存目的操作数不适用 mov r64 覆写，仍属 D7 报错 */
+    elf64_fail("extern e\nmov qword [0], e\n");
+    /* imm8 端口与 SSE imm8：符号引用一律拒绝 */
+    elf64_fail("extern e\nin al, e\n");
+    elf64_fail("extern e\npshufd xmm0, xmm1, e\n");
+    /* 常量立即数不受影响 */
+    LangObj obj;
+    elf64_ok("add rax, 5\npush 7\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 0);
+    lang_obj_free(&obj);
+}
+
+static void test_section_symbol_name_collision(void) {
+    /* 节名与用户符号同名：重定位必须指向标签，而非 SECTION 符号 */
+    LangObj obj;
+    elf64_ok("section foo\nfoo: nop\ndq foo\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    const LangObjReloc *r = &obj.secs[0].relocs[0];
+    CHECK(!obj.syms[r->sym].section_sym);
+    CHECK_STR(obj.syms[r->sym].name, "foo");
+    CHECK_I64(obj.syms[r->sym].section, 0); /* 用户符号：所在节 */
+    CHECK_I64(obj.syms[r->sym].offset, 0);
+    lang_obj_free(&obj);
+
+    /* 节名与 extern 同名：重定位必须指向 extern（SHN_UNDEF） */
+    LangObj obj2;
+    elf64_ok("section bar\nextern bar\ndq bar\n", &obj2);
+    CHECK_I64(obj2.secs[0].n_relocs, 1);
+    const LangObjReloc *r2 = &obj2.secs[0].relocs[0];
+    CHECK(!obj2.syms[r2->sym].section_sym);
+    CHECK_STR(obj2.syms[r2->sym].name, "bar");
+    CHECK_I64(obj2.syms[r2->sym].section, -1);
+    lang_obj_free(&obj2);
+}
+
+static void test_mov_imm_resolved_const_range(void) {
+    /* 同节差消解为常量后必须保持值域检查 */
+    elf64_fail("section .text\na: nop\nmov eax, (a - a) + 0x100000000\n");
+}
+
+static void run_tests(void) {
+    test_bin_writer_concat();
+    test_bin_writer_empty();
+    test_global_extern_basic();
+    test_global_extern_errors();
+    test_section_attrs();
+    test_section_attr_errors();
+    test_section_bin_mode_unchanged();
+    test_elf64_writer_minimal();
+    test_elf64_writer_handbuilt_golden();
+    test_data_relocs();
+    test_dollar_reloc();
+    test_same_section_diff();
+    test_data_reloc_errors();
+    test_dollar_reloc_second_section();
+    test_mem_default_rel();
+    test_mem_local_and_rel();
+    test_mem_errors();
+    test_mem_prefix_reloc();
+    test_mov_imm_relocs();
+    test_branch_relocs();
+    test_imm_reloc_errors();
+    test_section_symbol_name_collision();
+    test_mov_imm_resolved_const_range();
+}

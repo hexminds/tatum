@@ -32,6 +32,9 @@ SECTION = "### 9.3"
 NOT_NAMES = {
     "parent", "max_bits", "data_bus", "addr_bus",
     "cpu", "section", "org", "all",
+    # 节属性与 elf64 目标文件（P9）：属性关键字、伪指令名与字段名
+    "exec", "write", "alloc", "progbits", "nobits",
+    "align", "resb", "sh_addralign",
 }
 
 # 单个记号：以反引号包围、由字母数字开头的名称。含 '/' 或空格的

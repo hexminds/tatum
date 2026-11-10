@@ -171,7 +171,8 @@
             <div class="card">
               <div class="ic">#</div>
               <h5><code>#</code> 新语言前端（<code>--frontend=lang</code>）</h5>
-              <p>全解析语句模型：先词法、语法解析，再执行产出<strong>语句 IR</strong>，直接交给编码器汇编为 flat binary。</p>
+              <p>全解析语句模型：先词法、语法解析，再执行产出<strong>语句 IR</strong>，汇编为目标对象中间表示后按
+              <code>-f bin</code>（默认 flat binary）或 <code>-f elf64</code>（ELF64 目标文件）写出。</p>
             </div>
           </div>
           <div class="note highlight">
@@ -206,6 +207,7 @@
 │    · % 宏预处理前端   preproc macro         │
 │    · # 新语言前端     lang_lexer lang_parser│
 │                      lang_exec lang_asm     │
+│                      lang_obj               │
 └──────────────────────────────────────────────┘</pre>
 
           <h3 class="sub">公共 API 与前端切换</h3>
@@ -236,18 +238,22 @@
             </li>
             <li>
               <code>#</code> 前端：<code>lang_lex</code> → <code>lang_parse</code> → <code>lang_exec</code> →
-              <code>lang_asm</code>（或 <code>--emit-asm</code> 时 <code>lang_ir_render</code> 转储），
-              对应「词法 → 语法 → 执行 → 汇编」四级。
+              <code>lang_asm</code> → <code>lang_obj</code>（或 <code>--emit-asm</code> 时
+              <code>lang_ir_render</code> 转储），对应「词法 → 语法 → 执行 → 汇编 → 输出」五级：
+              <code>lang_asm</code> 产出目标对象中间表示（节/符号/重定位），<code>lang_obj</code> 按
+              <code>-f bin|elf64</code> 分别写出 flat binary 或 ELF64 目标文件。
             </li>
           </ul>
           <pre><span class="c">// lang_run_stream 的串联顺序</span>
 lang_lex(...)              <span class="c">// 词法 → LangTokVec</span>
 lang_parse(...)            <span class="c">// 语法 → LangModule（AST）</span>
 lang_exec(...)             <span class="c">// 执行 → LangIr（语句 IR）</span>
-lang_asm_assemble(...)     <span class="c">// 汇编 → flat binary</span></pre>
+lang_asm_assemble(...)     <span class="c">// 汇编 → LangObj（节/符号/重定位）</span>
+lang_obj_write_bin(...)    <span class="c">// 写出 flat binary（默认 -f bin）</span>
+lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf64）</span></pre>
           <p>
             概括地说：<code>%</code> 前端是「行循环 + 不动点重扫」的预处理器；
-            <code>#</code> 前端是「词法 → 语法 → 执行 → 汇编」的四级编译管线。
+            <code>#</code> 前端是「词法 → 语法 → 执行 → 汇编 → 输出」的五级编译管线。
           </p>
 
           <h3 class="sub">共享基础设施</h3>
@@ -321,7 +327,11 @@ lang_asm_assemble(...)     <span class="c">// 汇编 → flat binary</span></pre
                 </tr>
                 <tr>
                   <td><code>lang_asm</code></td>
-                  <td>两趟汇编器，产出 flat binary，含 x86-64 指令编码与 VEX 前缀发射</td>
+                  <td>两趟汇编器，产出目标对象中间表示（节/符号/重定位），含 x86-64 指令编码与 VEX 前缀发射</td>
+                </tr>
+                <tr>
+                  <td><code>lang_obj</code></td>
+                  <td>输出生成：bin writer（flat binary 拼接）与 elf64 writer（ELF64 ET_REL）</td>
                 </tr>
                 <tr>
                   <td><code>outfile</code></td>
@@ -339,8 +349,8 @@ lang_asm_assemble(...)     <span class="c">// 汇编 → flat binary</span></pre
           <pre><span class="c">// 严格单向，无循环依赖</span>
 cli        → opts、config、preproc
 preproc    → lexer、macro、expr、diag、strutil、outfile、lang_run
-lang_run   → lang_lexer、lang_parser、lang_exec、lang_ir、lang_asm、outfile、diag
-lang_asm   → lang_ir、lang_symbol、lang_eval、lang_parser、lang_cpu_tables、diag、strutil
+lang_run   → lang_lexer、lang_parser、lang_exec、lang_ir、lang_asm、lang_obj、outfile、diag
+lang_asm   → lang_ir、lang_symbol、lang_eval、lang_parser、lang_cpu_tables、lang_obj、diag、strutil
 lang_exec  → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、strutil</pre>
 
           <h3 class="sub">数据驱动的指令与 CPU 能力</h3>
@@ -912,6 +922,7 @@ nest 1   <span class="c">; → db 1 / db (1 + 1) / db ((1 + 1) + 1)</span></pre>
       --max-rep &lt;n&gt;          %rep 单次迭代上限（默认 1000000）
       --show-config &lt;d|a&gt;    default / actual 输出 JSON 配置
       --frontend &lt;p|l&gt;       preproc / lang 选择前端
+  <span class="o">-f</span>, --format &lt;bin|elf64&gt;   lang 前端输出格式（默认 bin）
       --emit-asm             语句 IR 转储（仅 lang 前端）
   <span class="o">-M</span>, --dependencies       输出 Make 依赖规则
   <span class="o">-h</span>, --help    <span class="o">-V</span>, --version</pre>
@@ -929,7 +940,8 @@ nest 1   <span class="c">; → db 1 / db (1 + 1) / db ((1 + 1) + 1)</span></pre>
           <h2 class="sec-title">新语言前端 v0.1</h2>
           <p class="sec-lead">
             <code>--frontend=lang</code> 启用目标语言：全解析语句模型，默认把程序汇编为 flat binary，
-            <code>--emit-asm</code> 输出语句 IR 的规范化文本。
+            <code>-f elf64</code> 产出 ELF64 目标文件（<code>global</code>/<code>extern</code>、
+            节属性与重定位），<code>--emit-asm</code> 输出语句 IR 的规范化文本。
           </p>
 
           <h3 class="sub">语法要点</h3>
@@ -1029,8 +1041,9 @@ n = n + 1</pre>
 
           <h3 class="sub">汇编语句与指令编码</h3>
           <p>
-            语句 IR 由 <code>lang_asm</code> 两趟汇编为 flat binary：第一趟构建符号表，第二趟编码并回填重定位。
-            x86-64 指令编码走数据驱动表，支持 Rex 前缀与 VEX 前缀发射。
+            语句 IR 由 <code>lang_asm</code> 两趟汇编为目标对象中间表示：第一趟构建符号表，第二趟编码并收集
+            重定位，<code>lang_obj</code> 按 <code>-f bin</code>（flat binary）或 <code>-f elf64</code>
+            （ELF64 ET_REL）写出。x86-64 指令编码走数据驱动表，支持 Rex 前缀与 VEX 前缀发射。
           </p>
           <pre><span class="d">#macro</span> putc(ch: value) {
     <span class="k">mov</span> rax, 1
