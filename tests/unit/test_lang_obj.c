@@ -755,6 +755,34 @@ static void test_imm_reloc_errors(void) {
     lang_obj_free(&obj);
 }
 
+static void test_section_symbol_name_collision(void) {
+    /* 节名与用户符号同名：重定位必须指向标签，而非 SECTION 符号 */
+    LangObj obj;
+    elf64_ok("section foo\nfoo: nop\ndq foo\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    const LangObjReloc *r = &obj.secs[0].relocs[0];
+    CHECK(!obj.syms[r->sym].section_sym);
+    CHECK_STR(obj.syms[r->sym].name, "foo");
+    CHECK_I64(obj.syms[r->sym].section, 0); /* 用户符号：所在节 */
+    CHECK_I64(obj.syms[r->sym].offset, 0);
+    lang_obj_free(&obj);
+
+    /* 节名与 extern 同名：重定位必须指向 extern（SHN_UNDEF） */
+    LangObj obj2;
+    elf64_ok("section bar\nextern bar\ndq bar\n", &obj2);
+    CHECK_I64(obj2.secs[0].n_relocs, 1);
+    const LangObjReloc *r2 = &obj2.secs[0].relocs[0];
+    CHECK(!obj2.syms[r2->sym].section_sym);
+    CHECK_STR(obj2.syms[r2->sym].name, "bar");
+    CHECK_I64(obj2.syms[r2->sym].section, -1);
+    lang_obj_free(&obj2);
+}
+
+static void test_mov_imm_resolved_const_range(void) {
+    /* 同节差消解为常量后必须保持值域检查 */
+    elf64_fail("section .text\na: nop\nmov eax, (a - a) + 0x100000000\n");
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -777,4 +805,6 @@ static void run_tests(void) {
     test_mov_imm_relocs();
     test_branch_relocs();
     test_imm_reloc_errors();
+    test_section_symbol_name_collision();
+    test_mov_imm_resolved_const_range();
 }

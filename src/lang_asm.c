@@ -3101,6 +3101,10 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                               width == 8 ? LANG_R_X86_64_64
                                          : LANG_R_X86_64_32,
                               name, sec_idx, field);
+                } else if (!check_value(a, field, width * 8, false,
+                                        iop->line, iop->col, d->mn)) {
+                    /* 同节差消解为常量：与纯常量路径一样保持值域检查 */
+                    return false;
                 }
                 put_le(b, (uint64_t)field, (unsigned)len);
             } else {
@@ -4856,12 +4860,17 @@ static void assign_file_off(Asm *a) {
 }
 
 /* 重定位项 -> 最终符号下标：sec_idx >= 0 时为节符号（下标 1+sec_idx），
- * 否则按名线性查找（初版重定位数小，线性扫描足够）。 */
+ * 否则按名线性查找（初版重定位数小，线性扫描足够）。
+ * 名字查找跳过 SECTION 符号：节名可能与用户符号同名，而节符号只经
+ * sec_idx 引用，按名解析必须命中用户/extern 符号。 */
 static uint32_t asm_reloc_sym_index(const LangObj *obj, const AsmReloc *r) {
     if (r->sec_idx >= 0) {
         return (uint32_t)(1 + r->sec_idx);
     }
     for (size_t k = 0; k < obj->n_syms; k++) {
+        if (obj->syms[k].section_sym) {
+            continue;
+        }
         if (strcmp(obj->syms[k].name, r->name) == 0) {
             return (uint32_t)k;
         }

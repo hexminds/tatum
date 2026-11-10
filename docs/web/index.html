@@ -253,7 +253,7 @@ lang_obj_write_bin(...)    <span class="c">// 写出 flat binary（默认 -f bin
 lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf64）</span></pre>
           <p>
             概括地说：<code>%</code> 前端是「行循环 + 不动点重扫」的预处理器；
-            <code>#</code> 前端是「词法 → 语法 → 执行 → 汇编」的四级编译管线。
+            <code>#</code> 前端是「词法 → 语法 → 执行 → 汇编 → 输出」的五级编译管线。
           </p>
 
           <h3 class="sub">共享基础设施</h3>
