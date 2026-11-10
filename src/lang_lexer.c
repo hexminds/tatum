@@ -206,6 +206,15 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
         while (is_digit((unsigned char)*p)) {
             p++;
         }
+        /* {1toN} 广播装饰符：1to16 等按整体数字记号处理，由操作数
+         * 解析器识别；出现在普通表达式中的 1toN 在求值时另行报错。 */
+        if ((*p == 't' || *p == 'T') && (p[1] == 'o' || p[1] == 'O') &&
+            is_digit((unsigned char)p[2])) {
+            p += 2;
+            while (is_digit((unsigned char)*p)) {
+                p++;
+            }
+        }
         if (*p == '.' && is_digit((unsigned char)p[1])) {
             is_float = true;
             p++;

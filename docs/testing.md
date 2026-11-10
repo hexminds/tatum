@@ -18,6 +18,7 @@
 
 ```
 tests/
+├── check_doc_cpu_names.py  文档 cpu 名称与 cpus.dat 一致性检查（CTest: doc_cpu_names）
 ├── unit/                 单元测试（C，链接 tatum_core）
 │   ├── test.h            极简单元测试框架
 │   ├── test_strutil.c
@@ -49,7 +50,8 @@ tests/
     └── generate.cmake    HTML 测试报告生成脚本
 ```
 
-单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行。
+单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行；
+`check_doc_cpu_names.py` 为只读的文档一致性脚本，同样由 CTest 注册。
 
 ## 3. 单元测试
 
@@ -75,7 +77,7 @@ tests/
 | `test_lang_parser` | 新语言语法：普通语句边界（含分组内 `;` 不结束语句）与 `}` 规则、`#const`/`#var`/赋值、`#local`、`#expr`/`#macro` 形参类别/默认值/变参、`#if`/`#elseif`/`#else` 嵌套、`#while`/`#repeat`/`#for`（列表/范围/step/表达式序列）、`#break`/`#continue`/`#return`、表达式优先级与结合性、调用与零参 `NAME()`、语法错误诊断与源位置 |
 | `test_lang_exec` | 新语言执行器（经 lex→parse→exec→IR 渲染）：作用域链与块内遮蔽、同作用域重定义报错、int64 运算/回绕/短路/除零/移位/字面量溢出、`#var` 与赋值、`#repeat`/`#while`/`#for`（列表/范围/`tokens` 序列）、`#break`/`#continue`、`#return` 跳出嵌套循环、`#expr` 默认参数与重定义、`defined`/`is_macro`、`#macro` 四类形参/默认值/变参/`stmt` 吞剩余记号、宏卫生与形参遮蔽、`#local` 新鲜名与位置校验、嵌套宏禁止、未定义函数/宏实参错误、`max-rep`/`max-depth` 上限 |
 | `test_lang_symbol` | 汇编符号表：定义/查找、完整名（含 `.` 与 `..@` 拼写）、大小写敏感、重复定义诊断（错误计数、保留原值）、批量定义的哈希散布 |
-| `test_lang_asm` | 新语言汇编器（经 lex→parse→exec→assemble 全路径）：`db`/`dw`/`dd`/`dq` 宽度与小端、`float`/`double` IEEE-754 位模式与浮点字面量规则、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、`$` 当前位置（org/段偏移/前向引用）、`align`（默认与自定义填充、非 2 的幂与非常量报错）、`resb`/`resw`/`resd`/`resq`（零填充、负值/符号/溢出报错）、`db` 字符串与转义（`\n`/`\t`/`\xHH`/`\\`）、单引号字符常量、字符串只允许 `db`、标签/局部标签/标签链/前向引用、重复定义与未定义符号、`org`（基址、位置与重复限制、常量表达式）、`section`（拼接顺序、默认段、段名形式）、`cpu`（型号/指令集能力、向后生效、`cpu all` 取消限制、未知名称与未启用扩展报错）、指令编码（mov/movabs/lea/ALU（含 adc/sbb）/test/inc/dec/neg/not/push/pop/jmp/jcc/call/ret/nop/int/syscall、movsx/movzx、imul（单/双/三操作数）、mul/div/idiv、shl/shr/sar/rol/ror（cl 与 imm8）、cmovcc/setcc、xchg/bswap、bt/bts/btr/btc、bsf/bsr、cbw/cwde/cdqe、cwd/cdq/cqo、无操作数标志指令、寄存器与立即数宽度选择、ModRM/SIB/disp、RIP 相对、REX 与高字节寄存器约束、间接分支、自动放松与 `branch-relax=none`）、SSE 标量/打包逻辑与转换指令、SSE2 打包单双精度算术/比较/洗牌/转换指令、movmsk 掩码提取、SSE2 打包整数（movdqa/movdqu、movd/movq、padd/psub/pmul 系列、逻辑与比较、解包/打包、pavg/pmin/pmax、xmm 与 imm8 移位、pslldq/psrldq、pshufd/pshuflw/pshufhw）、SSE 半宽传送（movlps/movhps/movhlps/movlhps/movlpd/movhpd）、非临时存储（movntdq/movnti/maskmovdqu）、缓存控制与屏障（clflush/prefetch*/lfence/mfence/sfence/pause）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q 形式）与 `rep`/`repe`/`repne` 前缀、`lock` 前缀与原子指令（xadd/cmpxchg/cmpxchg8b/cmpxchg16b）、系统信息指令（cpuid/rdtsc/rdtscp/rdpmc/xgetbv/xsetbv）、前缀组合与 lock 约束错误、cpu 能力对原子/系统指令的检查、位计数（popcnt/lzcnt/tzcnt）、crc32、movbe、rdrand/rdseed、端口 I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及其 cpu 能力检查、x87 装载/存储/四则/比较/常量/控制指令、浮点操作数与宽度校验、指令错误路径（未知助记符、缺少宽度前缀、内存到内存、未定义分支目标、立即数越界）、`#local` 新鲜名标签与编译期名字替换的端到端集成 |
+| `test_lang_asm` | 新语言汇编器（经 lex→parse→exec→assemble 全路径）：`db`/`dw`/`dd`/`dq` 宽度与小端、`float`/`double` IEEE-754 位模式与浮点字面量规则、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、`$` 当前位置（org/段偏移/前向引用）、`align`（默认与自定义填充、非 2 的幂与非常量报错）、`resb`/`resw`/`resd`/`resq`（零填充、负值/符号/溢出报错）、`db` 字符串与转义（`\n`/`\t`/`\xHH`/`\\`）、单引号字符常量、字符串只允许 `db`、标签/局部标签/标签链/前向引用、重复定义与未定义符号、`org`（基址、位置与重复限制、常量表达式）、`section`（拼接顺序、默认段、段名形式）、`cpu`（型号/指令集能力、向后生效、`cpu all` 取消限制、未知名称与未启用扩展报错、16/32 位型号在 64 位输出下被拒绝、型号别名与指令集键解析）、指令编码（mov/movabs/lea/ALU（含 adc/sbb）/test/inc/dec/neg/not/push/pop/jmp/jcc/call/ret/nop/int/syscall、movsx/movzx、imul（单/双/三操作数）、mul/div/idiv、shl/shr/sar/rol/ror（cl 与 imm8）、cmovcc/setcc、xchg/bswap、bt/bts/btr/btc、bsf/bsr、cbw/cwde/cdqe、cwd/cdq/cqo、无操作数标志指令、寄存器与立即数宽度选择、ModRM/SIB/disp、RIP 相对、REX 与高字节寄存器约束、间接分支、自动放松与 `branch-relax=none`）、SSE 标量/打包逻辑与转换指令、SSE2 打包单双精度算术/比较/洗牌/转换指令、movmsk 掩码提取、SSE2 打包整数（movdqa/movdqu、movd/movq、padd/psub/pmul 系列、逻辑与比较、解包/打包、pavg/pmin/pmax、xmm 与 imm8 移位、pslldq/psrldq、pshufd/pshuflw/pshufhw）、SSE3（addsub/hadd/hsub、movsldup/movshdup/movddup、lddqu、fisttp、monitor/mwait）、SSSE3（pshufb、phadd/phsub、pmaddubsw/pmulhrsw、psign、pabs、palignr）、SSE4.1（blend/pblend/blendv、dpps/dppd、mpsadbw、roundps/roundpd、extractps/insertps、pextr/pinsr、movntdqa、packusdw、pcmpeqq、phminposuw、pmins/pmaxs、pmovsx/pmovzx、pmuldq/pmulld、ptest）、SSE4.2（pcmpestri/pcmpestrm/pcmpistri/pcmpistrm）、AVX（VEX 两/三操作数浮点算术、vmovaps/vmovups/vmovdqa/vmovdqu/vmovss/vmovsd/vmovd/vmovq 传送、vmovntps/vmovntpd/vmovntdq、vlddqu、vmovmskps/vmovmskpd、vbroadcastss/vbroadcastsd、vinsertf128/vextractf128、vzeroupper/vzeroall、vptest、转换（vcvtps2pd/vcvtpd2ps/vcvtdq2pd/vcvtpd2dq 等扩宽/收窄/同宽、vcvtss2sd/vcvtsd2ss 标量、vcvt*2si 与 vcvtsi2s* 整数互转的 W 位与显式内存宽度）、比较（vcomiss/vucomiss/vcomisd/vucomisd、vcmpps/vcmppd/vcmpss/vcmpsd 的 imm8 谓词）、洗牌与解包（vshufps/vshufpd/vunpcklps/vunpckhps/vunpcklpd/vunpckhpd）、vtestps/vtestpd、排列（vperm2f128、vpermilps/vpermilpd 的 imm8 与寄存器控制双形式）、掩码传送（vmaskmovps/vmaskmovpd 装载与存储形式））、AVX2（vpadd/vpsub、vpand/vpor/vpxor、vpcmpeq/vpcmpgt、vpmin/vpmax、vpmul 系列、vpunpck/vpack、vphadd/vphsub、vpsign/vpabs、vpshufb/vpshufd、vpsll/vpsrl/vpsra 的寄存器与 imm8 形式、vpmovsx/vpmovzx、vinserti128/vextracti128、vperm2i128、vpermps/vpermd、vpermq/vpermpd、vpmaskmovd/vpmaskmovq）、AVX/AVX2 的 xmm/ymm 宽度一致性与操作数错误、SSE 半宽传送（movlps/movhps/movhlps/movlhps/movlpd/movhpd）、非临时存储（movntdq/movnti/maskmovdqu）、缓存控制与屏障（clflush/prefetch*/lfence/mfence/sfence/pause）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q 形式）与 `rep`/`repe`/`repne` 前缀、`lock` 前缀与原子指令（xadd/cmpxchg/cmpxchg8b/cmpxchg16b）、系统信息指令（cpuid/rdtsc/rdtscp/rdpmc/xgetbv/xsetbv）、前缀组合与 lock 约束错误、cpu 能力对原子/系统指令的检查、位计数（popcnt/lzcnt/tzcnt）、crc32、movbe、rdrand/rdseed、端口 I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及其 cpu 能力检查、x87 装载/存储/四则/比较/常量/控制指令、浮点操作数与宽度校验、指令错误路径（未知助记符、缺少宽度前缀、内存到内存、未定义分支目标、立即数越界）、`#local` 新鲜名标签与编译期名字替换的端到端集成 |
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
 | `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并） |
@@ -197,10 +199,32 @@ tests/
   `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
   `--max-include=1` 自包含超限，同文件拒写、重复
   `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 181 个 Golden 用例；加上 15 个单元测试，共 196 个 CTest 用例。
+- 合计 181 个 Golden 用例；加上 15 个单元测试与 1 个文档一致性
+  检查，共 197 个 CTest 用例。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。
+
+### 4.4 附加脚本检查：文档与数据一致性
+
+`doc_cpu_names`（[check_doc_cpu_names.py](../tests/check_doc_cpu_names.py)）
+校验 `docs/syntax-v0.1.md` 的 9.3 节与 `tools/cpus.dat` 一致，防止
+文档写出数据表并不接受的 cpu/isa 键名，或新增型号后漏写文档：
+
+- 正向：文档中以反引号书写的每个 cpu/isa 名称都必须能在 `[isa]`、
+  `[cpu]` 表及其 `alias` 中解析（名称比较忽略大小写与 `-`、`_`、`.`）。
+  典型回归：把键名 `amd3dnow` 写成 `3dnow`，后者会被词法分析当作
+  数字字面量，`cpu 3dnow` 报 `invalid numeric literal`。
+- 反向：`[isa]` 的每个键与 `[cpu]` 的每个型号都必须出现在文档中
+  （底层键 `x87`、`mmx`、`i8086`…`i686` 逐项列出，避免用区间省略）。
+- 可用性：每个型号与 ISA 键至少要有一个词法上可用的写法。以数字开头
+  且含字母的记号（如 `386dx`）会被当作数字字面量而报
+  `invalid numeric literal`，因此 `cpus.dat` 为这类型号补充字母别名
+  （`i386dx`、`i386sx`、`i486dx`、`i486sx`、`i486dx2`、`i486dx4`），
+  文档同时注明该写法。
+
+该用例只读、不依赖构建产物，由 `tests/CMakeLists.txt` 在找到 Python
+解释器时注册；未找到 Python 时跳过并在配置阶段给出提示。
 
 ## 5. 报告
 

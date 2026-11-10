@@ -286,11 +286,16 @@ function(case_page_body out_var name status tsec detail stdout ctest_cmd run_cmd
         set(fail_panel "  <section class=\"panel\">\n    <h2>失败信息</h2>\n    <div class=\"detail-body\">\n<pre>${detail_html}</pre>    </div>\n  </section>\n")
     endif()
 
-    set(body "<header class=\"hero\">
-  <h1>${name_html}<span class=\"badge\">${status_text}</span></h1>
+    set(status_cls "")
+    if(NOT status STREQUAL "pass" AND NOT status STREQUAL "skip")
+        set(status_cls " bad")
+    endif()
+
+    set(body "<main class=\"wrap\">
+<header class=\"hero\">
+  <h1>${name_html}<span class=\"badge${status_cls}\">${status_text}</span></h1>
   <p class=\"meta\">类型：${type_html} · 耗时：${time_html} · <a class=\"back\" href=\"../index.html\">返回测试报告</a></p>
 </header>
-<main class=\"wrap\">
 ${cmd_panel}  <section class=\"panel\">
     <h2>输入文件</h2>
     <div class=\"detail-body\">
@@ -683,6 +688,14 @@ else()
     set(result_text "存在失败")
 endif()
 
+if(failed GREATER 0)
+    set(badge_cls " bad")
+    set(fail_cls " bad")
+else()
+    set(badge_cls "")
+    set(fail_cls "")
+endif()
+
 # ---------------- 渲染 HTML ----------------
 
 set(template [=[
@@ -692,43 +705,163 @@ set(template [=[
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tatum 测试报告</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f5f6f8;
-    --panel: #ffffff;
-    --text: #1d2129;
-    --muted: #6b7280;
-    --line: #e5e7eb;
-    --pass: #16a34a;
-    --pass-bg: #e8f7ee;
-    --fail: #dc2626;
-    --fail-bg: #fdecec;
-    --skip: #6b7280;
-    --skip-bg: #eef1f5;
+    --bg: #f6f3ec;
+    --bg-elev: #fbf9f4;
+    --surface: #fbf9f4;
+    --surface-2: #ede8dc;
+    --border: #e6e0d3;
+    --border-strong: #d8d1c1;
+    --text: #1c1f1b;
+    --text-dim: #4f534a;
+    --text-faint: #676b60;
+    --cyan: #2f4a3a;
+    --ok: #2f4a3a;
+    --amber: #7c5715;
+    --bad: #a3432f;
+    --unit: #4a6889;
+    --grad: linear-gradient(120deg, #2f4a3a 0%, #3f6250 60%, #9a6b1f 100%);
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", "Consolas", "Liberation Mono", monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --serif: "Newsreader", Georgia, "Times New Roman", "Songti SC", "SimSun", serif;
+    --radius: 14px;
+    --radius-sm: 9px;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    margin: 0;
+    font-family: var(--sans);
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(900px 480px at 12% -6%, rgba(47, 74, 58, 0.08), transparent 60%),
+      radial-gradient(900px 560px at 88% 4%, rgba(154, 107, 31, 0.07), transparent 60%),
+      radial-gradient(1000px 700px at 50% 110%, rgba(47, 74, 58, 0.05), transparent 55%);
+  }
+  a { color: inherit; text-decoration: none; }
+
+  /* ---------- 顶部导航 ---------- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 28px;
+    height: 62px;
+    background: rgba(246, 243, 236, 0.85);
+    backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 0.2px;
+  }
+  .logo .mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--grad);
+    display: grid;
+    place-items: center;
+    color: #f6f3ec;
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .logo small {
+    font-weight: 500;
+    color: var(--text-faint);
+    font-size: 12px;
+    margin-left: 2px;
+  }
+  .topnav { margin-left: auto; display: flex; gap: 4px; }
+  .topnav a {
+    font-size: 13px;
+    color: var(--text-dim);
+    padding: 6px 11px;
+    border-radius: 8px;
+    transition: color .15s, background .15s;
+    white-space: nowrap;
+  }
+  .topnav a:hover { color: var(--text); background: rgba(47, 74, 58, 0.08); }
+
+  /* ---------- 报告主区 ---------- */
+  .report { max-width: 1100px; margin: 0 auto; padding: 40px 28px 80px; }
+
+  /* ---------- Hero ---------- */
   .hero {
-    padding: 28px 32px 22px;
-    background: linear-gradient(135deg, #1e3a8a, #2563eb);
-    color: #fff;
+    padding: 26px 4px 34px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 30px;
   }
-  .hero h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; letter-spacing: .5px; }
-  .hero .meta { margin: 0; font-size: 13px; opacity: .88; }
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 12px;
+  }
+  .kicker .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--grad);
+    box-shadow: 0 0 10px rgba(47, 74, 58, 0.35);
+  }
+  .hero h1 {
+    font-family: var(--serif);
+    font-size: 42px;
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.6px;
+    margin-bottom: 10px;
+  }
   .hero .badge {
     display: inline-block;
-    margin-left: 10px;
-    padding: 2px 10px;
+    vertical-align: middle;
+    margin-left: 12px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: #f6f3ec;
+    background: var(--ok);
+    padding: 3px 12px;
     border-radius: 999px;
-    font-size: 12px;
-    background: rgba(255, 255, 255, .18);
+    letter-spacing: 0;
   }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px 40px; }
+  .hero .badge.bad { background: var(--bad); }
+  .hero .meta {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--text-faint);
+  }
+  .hero .meta a.back { color: var(--cyan); }
+  .hero .meta a.back:hover { text-decoration: underline; }
+
+  /* ---------- 概要卡片 ---------- */
   .cards {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -736,329 +869,379 @@ set(template [=[
     margin-bottom: 20px;
   }
   .card {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 16px 18px;
-  }
-  .card .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-  .card .value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .card .value.ok { color: var(--pass); }
-  .card .value.bad { color: var(--fail); }
-  button.card {
     font: inherit;
-    color: inherit;
     text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    transition: border-color .15s, transform .15s, box-shadow .15s;
+  }
+  .card:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(47, 74, 58, 0.08);
+  }
+  .card.active {
+    border-color: var(--cyan);
+    box-shadow: inset 0 0 0 1px var(--cyan);
+  }
+  button.card { cursor: pointer; }
+  .card .label { display: block; font-size: 12px; color: var(--text-faint); margin-bottom: 6px; }
+  .card .value {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .card .value.ok { color: var(--ok); }
+  .card .value.bad { color: var(--bad); }
+
+  /* ---------- 面板 ---------- */
+  .typebar, .rate, .typetabs, section.panel, .filterbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .typebar { padding: 18px 22px; margin-bottom: 16px; }
+  .typebar-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-faint);
+    margin-bottom: 12px;
+  }
+  .typebar-track {
+    display: flex;
+    height: 16px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .seg { display: block; height: 100%; cursor: pointer; }
+  .seg.unit { background: var(--unit); }
+  .seg.golden { background: var(--ok); }
+  .seg.fail { background: var(--bad); }
+  .seg.macro { background: var(--amber); }
+  .seg.active { outline: 2px solid var(--cyan); outline-offset: -2px; }
+  .typebar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 14px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+  .typebar-legend .item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     cursor: pointer;
   }
-  button.card:hover { border-color: #c7d2fe; box-shadow: 0 2px 10px rgba(29, 78, 216, .08); }
-  button.card.active { border-color: #1d4ed8; box-shadow: inset 0 0 0 1px #1d4ed8; }
-  .rate {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 14px 18px;
-    margin-bottom: 20px;
+  .typebar-legend .item:hover, .typebar-legend .item.active { color: var(--text); }
+  .typebar-legend .item.active { font-weight: 600; }
+  .typebar-legend b { color: var(--text); font-weight: 600; }
+  .dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
   }
+  .dot.unit { background: var(--unit); }
+  .dot.golden { background: var(--ok); }
+  .dot.fail { background: var(--bad); }
+  .dot.macro { background: var(--amber); }
+
+  .rate { padding: 16px 22px; margin-bottom: 16px; }
   .rate .top {
     display: flex;
     justify-content: space-between;
     font-size: 13px;
+    color: var(--text-dim);
     margin-bottom: 8px;
-    color: var(--muted);
   }
-  .bar { height: 8px; background: #eef1f5; border-radius: 999px; overflow: hidden; }
-  .bar > span {
-    display: block;
-    height: 100%;
-    background: linear-gradient(90deg, #22c55e, #16a34a);
-  }
-  section.panel {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-    margin-bottom: 20px;
-  }
-  section.panel > h2 {
-    margin: 0;
-    padding: 14px 18px;
-    font-size: 14px;
-    font-weight: 600;
-    border-bottom: 1px solid var(--line);
-  }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th {
-    text-align: left;
-    padding: 10px 18px;
-    color: var(--muted);
-    font-weight: 500;
-    background: #fafbfc;
-    border-bottom: 1px solid var(--line);
-  }
-  td { padding: 10px 18px; border-bottom: 1px solid var(--line); }
-  tr:last-child td { border-bottom: none; }
-  td.name { font-family: "Cascadia Mono", Consolas, monospace; }
-  td.num {
-    text-align: right;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .pill {
-    display: inline-block;
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .pill.pass { color: var(--pass); background: var(--pass-bg); }
-  .pill.fail { color: var(--fail); background: var(--fail-bg); }
-  .pill.skip { color: var(--skip); background: var(--skip-bg); }
-  tr.fail td { background: #fffafa; }
-  tr.fail td[colspan] { padding-top: 0; }
-  details { margin: 0; }
-  summary { cursor: pointer; color: var(--fail); font-size: 12px; }
-  .fname {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    color: var(--muted);
-    font-family: "Cascadia Mono", Consolas, monospace;
-  }
-  pre.code { margin: 0 0 10px; white-space: pre; }
-  pre.code.reason { color: var(--muted); }
-  .diff {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    margin-top: 10px;
-  }
-  .col { min-width: 0; }
-  .colhead { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-  @media (max-width: 760px) { .diff { grid-template-columns: 1fr; } }
-  tbody.case-group[hidden] { display: none; }
-  .type {
-    display: inline-block;
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 12px;
-    white-space: nowrap;
-    cursor: pointer;
-    color: var(--muted);
-    background: var(--skip-bg);
-  }
-  .type.active { color: #1d4ed8; background: #e0ecff; }
+  .bar { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--grad); transition: width .3s; }
+
   .filterbar {
     display: flex;
     align-items: center;
     gap: 10px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 10px 16px;
+    padding: 12px 18px;
     margin-bottom: 16px;
     font-size: 13px;
-    color: var(--muted);
+    color: var(--text-dim);
   }
   .filterbar[hidden] { display: none; }
   .filterbar strong { color: var(--text); }
-  .filterbar button {
-    margin-left: auto;
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    background: #fff;
-    border-radius: 6px;
+  .filterbar button, .pager button {
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 14px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    border-radius: 8px;
     cursor: pointer;
-    font-size: 12px;
+    color: var(--text-dim);
   }
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 18px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
-    color: var(--muted);
+  .filterbar button { margin-left: auto; }
+  .filterbar button:hover, .pager button:hover { color: var(--cyan); border-color: var(--cyan); }
+  .card:focus-visible, .tab:focus-visible, .filterbar button:focus-visible,
+  .pager button:focus-visible, .cmdbtn:focus-visible, .type:focus-visible,
+  .seg:focus-visible, .typebar-legend .item:focus-visible,
+  .empty-hint button:focus-visible, .topnav a:focus-visible,
+  a.case-link:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
   }
-  .pager button {
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    background: #fff;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 12px;
-  }
-  .pager button:disabled { opacity: .45; cursor: default; }
-  .empty-hint {
-    padding: 28px 18px;
-    text-align: center;
-    font-size: 13px;
-    color: var(--muted);
-  }
-  .empty-hint[hidden] { display: none; }
-  .empty-hint button {
-    margin-left: 8px;
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    background: #fff;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 12px;
-  }
-  a.case-link { color: #1d4ed8; text-decoration: none; }
-  a.case-link:hover { text-decoration: underline; }
-  tbody.case-group tr { cursor: pointer; }
-  .detail-body { padding: 14px 18px; }
-  .hero .meta a.back { color: #fff; }
-  .typebar {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 16px 18px;
-    margin-bottom: 16px;
-  }
-  .typebar-head {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--muted);
-    margin-bottom: 10px;
-  }
-  .typebar-track {
-    display: flex;
-    height: 14px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: #eef2f7;
-  }
-  .seg.unit { background: #3b82f6; }
-  .seg.golden { background: #10b981; }
-  .seg.fail { background: #ef4444; }
-  .seg.macro { background: #f59e0b; }
-  .typebar-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 18px;
-    margin-top: 12px;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .typebar-legend b { color: var(--text); }
-  .dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 6px;
-  }
-  .dot.unit { background: #3b82f6; }
-  .dot.golden { background: #10b981; }
-  .dot.fail { background: #ef4444; }
-  .dot.macro { background: #f59e0b; }
-  .seg[data-type], .typebar-legend .item[data-type] { cursor: pointer; }
-  .typebar-legend .item:hover { color: var(--text); }
-  .seg.active { outline: 2px solid #1d4ed8; outline-offset: -2px; }
-  .typebar-legend .item.active { color: var(--text); font-weight: 600; }
+
   .typetabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    gap: 8px;
     padding: 14px 18px;
     margin-bottom: 16px;
   }
   .tab {
     font: inherit;
     font-size: 13px;
-    padding: 7px 14px;
-    border: 1px solid var(--line);
+    padding: 6px 14px;
+    border: 1px solid var(--border);
     border-radius: 999px;
-    background: var(--panel);
-    color: var(--muted);
+    background: var(--bg-elev);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .tab b { color: var(--text); font-weight: 600; }
+  .tab:hover { border-color: var(--border-strong); color: var(--text); }
+  .tab.active { background: var(--cyan); border-color: var(--cyan); color: #f6f3ec; }
+  .tab.active b { color: #f6f3ec; }
+
+  /* ---------- 表格 ---------- */
+  section.panel { overflow: hidden; margin-bottom: 20px; }
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 560px; }
+  thead th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-dim);
+    background: var(--surface-2);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-strong);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: rgba(47, 74, 58, 0.04); }
+  tbody.case-group[hidden] { display: none; }
+  tbody.case-group tr { cursor: pointer; }
+  td.name { font-family: var(--mono); font-size: 13px; color: var(--text); }
+  td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  a.case-link { color: var(--cyan); }
+  a.case-link:hover { text-decoration: underline; }
+  tr.fail td { background: rgba(163, 67, 47, 0.04); }
+  tr.fail td[colspan] { padding-top: 0; }
+  details { margin: 0; }
+  summary { cursor: pointer; color: var(--bad); font-size: 12px; }
+
+  .pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pill.pass { color: var(--ok); background: rgba(47, 74, 58, 0.10); }
+  .pill.fail { color: var(--bad); background: rgba(163, 67, 47, 0.10); }
+  .pill.skip { color: var(--text-faint); background: rgba(139, 143, 131, 0.12); }
+  .type {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .tab b { color: var(--text); }
-  .tab:hover { border-color: #c7d2fe; }
-  .tab.active {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
-    color: #fff;
-  }
-  .tab.active b { color: #fff; }
-  pre {
-    margin: 8px 0 12px;
-    padding: 10px 12px;
-    background: #f8fafc;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    overflow-x: auto;
+  .type[data-type="单元"] { color: var(--unit); background: rgba(92, 122, 153, 0.10); }
+  .type[data-type="宏"] { color: var(--amber); background: rgba(154, 107, 31, 0.10); }
+  .type[data-type="Golden 正常"] { color: var(--ok); background: rgba(47, 74, 58, 0.10); }
+  .type[data-type="Golden 错误"] { color: var(--bad); background: rgba(163, 67, 47, 0.10); }
+  .type.active { outline: 1px solid var(--cyan); outline-offset: 1px; }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
     font-size: 12px;
+    color: var(--text-faint);
+  }
+  .pager button:disabled { opacity: .45; cursor: default; }
+  .empty-hint {
+    padding: 28px 18px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-faint);
+  }
+  .empty-hint[hidden] { display: none; }
+  .empty-hint button {
+    margin-left: 8px;
+    padding: 4px 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .empty-hint button:hover { color: var(--cyan); border-color: var(--cyan); }
+  .empty { color: var(--text-faint); }
+
+  /* ---------- 代码块 ---------- */
+  pre {
+    margin: 10px 0 14px;
+    background: #1c1f1b;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: #ece9df;
     white-space: pre-wrap;
   }
-  .empty { color: var(--muted); }
+  pre::-webkit-scrollbar { height: 6px; }
+  pre::-webkit-scrollbar-thumb { background: rgba(236, 233, 223, 0.20); border-radius: 4px; }
+  pre.code.reason { color: var(--text-faint); background: var(--bg-elev); border-color: var(--border); }
   pre.code.cmd { margin-bottom: 4px; }
-  .cmdrow { margin-bottom: 12px; }
-  .cmdrow:last-child { margin-bottom: 0; }
-  .cmdbtns { display: flex; gap: 8px; margin-top: 4px; }
-  .cmdbtn {
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    background: #fff;
-    border-radius: 6px;
-    cursor: pointer;
+  .fname {
+    margin: 14px 0 6px;
+    font-family: var(--mono);
     font-size: 12px;
-    color: var(--text);
+    color: var(--text-faint);
   }
-  .cmdbtn:hover { border-color: #c7d2fe; color: #1d4ed8; }
-  footer { text-align: center; font-size: 12px; color: var(--muted); }
+  .cmdrow { margin-bottom: 14px; }
+  .cmdrow:last-child { margin-bottom: 0; }
+  .cmdbtns { display: flex; gap: 8px; margin-top: 6px; }
+  .cmdbtn {
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 14px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--text-dim);
+  }
+  .cmdbtn:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* ---------- 详情页 ---------- */
+  .wrap { max-width: 960px; margin: 0 auto; padding: 30px 28px 70px; }
+  section.panel > h2 {
+    margin: 0;
+    padding: 14px 18px;
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-body { padding: 14px 18px; }
+  .diff {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .col { min-width: 0; }
+  .colhead { font-size: 12px; color: var(--text-faint); margin-bottom: 6px; }
+  @media (max-width: 760px) {
+    .cards { grid-template-columns: repeat(2, 1fr); }
+    .diff { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 32px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition: none !important;
+      animation: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  footer { text-align: center; font-size: 12.5px; color: var(--text-faint); padding: 26px 0 10px; }
+  footer code { color: var(--text-dim); }
 </style>
 </head>
 <body>
-<header class="hero">
-  <h1>tatum 测试报告<span class="badge">@result_text@</span></h1>
-  <p class="meta">构建配置：@CONFIG@ · 生成时间：@generated@</p>
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">t</span>
+    tatum
+    <small>test report</small>
+  </div>
+  <nav class="topnav">
+    <a href="../../docs/web/index.html">← 返回文档</a>
+  </nav>
 </header>
-<main class="wrap">
-  <div class="cards">
-    <button class="card" type="button" data-action="all" title="显示全部用例"><div class="label">测试总数</div><div class="value">@total@</div></button>
-    <button class="card" type="button" data-action="pass" title="仅显示通过的用例"><div class="label">通过</div><div class="value ok">@passed@</div></button>
-    <button class="card" type="button" data-action="fail" title="仅显示失败的用例"><div class="label">失败</div><div class="value bad">@failed@</div></button>
-    <div class="card"><div class="label">总耗时</div><div class="value">@duration_html@</div></div>
-  </div>
-  <div class="typebar">
-    <div class="typebar-head"><span>测试类型分布</span><span>共 @total@ 个用例 · @type_kinds@ 类</span></div>
-    <div class="typebar-track">
-@type_segments@    </div>
-    <div class="typebar-legend">
-@type_legend@    </div>
-  </div>
-  <div class="rate">
-    <div class="top"><span>通过率</span><span>@rate@%</span></div>
-    <div class="bar"><span style="width: @rate@%"></span></div>
-  </div>
-  <div class="filterbar" id="filterbar" hidden>
-    <span>筛选：<strong id="filter-name"></strong></span>
-    <button class="filter-clear" type="button">显示全部</button>
-  </div>
-  <div class="typetabs" role="tablist" aria-label="按测试类型查看">
-@type_tabs@  </div>
-  <section class="panel">
-    <table class="cases">
-      <thead>
-        <tr><th style="width:90px">状态</th><th style="width:130px">类型</th><th>测试</th><th style="width:110px;text-align:right">耗时</th></tr>
-      </thead>
+<main class="report">
+<header class="hero">
+  <span class="kicker"><span class="dot"></span>Test Report</span>
+  <h1>测试报告<span class="badge@badge_cls@">@result_text@</span></h1>
+  <p class="meta">构建配置：@CONFIG@ · 生成时间：@generated@ · 由 tests/report/generate.cmake 生成</p>
+</header>
+<div class="cards">
+  <button class="card" type="button" data-action="all" title="显示全部用例"><span class="label">测试总数</span><span class="value">@total@</span></button>
+  <button class="card" type="button" data-action="pass" title="仅显示通过的用例"><span class="label">通过</span><span class="value ok">@passed@</span></button>
+  <button class="card" type="button" data-action="fail" title="仅显示失败的用例"><span class="label">失败</span><span class="value@fail_cls@">@failed@</span></button>
+  <div class="card"><span class="label">总耗时</span><span class="value">@duration_html@</span></div>
+</div>
+<div class="typebar">
+  <div class="typebar-head"><span>测试类型分布</span><span>共 @total@ 个用例 · @type_kinds@ 类</span></div>
+  <div class="typebar-track">
+@type_segments@  </div>
+  <div class="typebar-legend">
+@type_legend@  </div>
+</div>
+<div class="rate">
+  <div class="top"><span>通过率</span><span>@rate@%</span></div>
+  <div class="bar"><span style="width: @rate@%"></span></div>
+</div>
+<div class="filterbar" id="filterbar" hidden>
+  <span>筛选：<strong id="filter-name"></strong></span>
+  <button class="filter-clear" type="button">显示全部</button>
+</div>
+<div class="typetabs" role="tablist" aria-label="按测试类型查看">
+@type_tabs@</div>
+<section class="panel">
+  <div class="tbl-wrap">
+  <table class="cases">
+    <thead>
+      <tr><th style="width:90px">状态</th><th style="width:130px">类型</th><th>测试</th><th style="width:110px;text-align:right">耗时</th></tr>
+    </thead>
 <!--ROWS_ALL-->
-    </table>
-    <div class="empty-hint" hidden>没有匹配的用例：当前筛选条件下共 0 个用例。<button class="filter-clear" type="button">显示全部</button></div>
-    <div class="pager">
-      <button class="pg-prev" type="button">上一页</button>
-      <span class="pg-info">第 1 / 1 页</span>
-      <button class="pg-next" type="button">下一页</button>
-    </div>
-  </section>
-  <footer>由 tests/report/generate.cmake 生成</footer>
+  </table>
+  </div>
+  <div class="empty-hint" hidden>没有匹配的用例：当前筛选条件下共 0 个用例。<button class="filter-clear" type="button">显示全部</button></div>
+  <div class="pager">
+    <button class="pg-prev" type="button">上一页</button>
+    <span class="pg-info">第 1 / 1 页</span>
+    <button class="pg-next" type="button">下一页</button>
+  </div>
+</section>
+<footer>tatum · 测试报告 —— 数据源自 CTest JUnit 结果，随构建生成</footer>
 </main>
 <script>
 (function () {
@@ -1238,6 +1421,7 @@ set(template [=[
 </script>
 </body>
 </html>
+
 ]=])
 
 string(CONFIGURE "${template}" html @ONLY)
@@ -1263,6 +1447,16 @@ foreach(n ${case_names})
 ${style_block}
 </head>
 <body>
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">t</span>
+    tatum
+    <small>test report</small>
+  </div>
+  <nav class="topnav">
+    <a href="../index.html">← 返回测试报告</a>
+  </nav>
+</header>
 ${page_body}<script>
 (function () {
   function mark(btn) {

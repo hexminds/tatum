@@ -1,0 +1,149 @@
+# tools/cpus.dat — CPU 型号与指令集数据库
+#
+# 两个小节，由 tools/gen_cpu_tables.py 解析并生成 src/lang_cpu_tables.h。
+# 修改后运行 python tools/gen_cpu_tables.py 重新生成。
+#
+# [isa] 指令集 / 扩展词表。五列（空白分隔，顺序固定）：
+#   key       内部标识；供本文件 [cpu] 小节与 tools/insns.dat 引用。
+#             只允许小写字母、数字与 '-'；比较时忽略大小写、'-'、'_'、'.'。
+#   display   诊断信息中的显示名。
+#   parent    语义上包含的父级键；'-' 表示不包含其他扩展。
+#             生成器按 parent 求闭包：列出高级扩展即自动获得全部父级。
+#   class     base（模式基线）/ ext（扩展）/ ortho（不被父级包含的正交特性）。
+#   min_bits  该扩展首次可用的最小模式（16/32/64），用于一致性校验。
+#
+# [cpu] 处理器型号表。八列：
+#   name      规范名。
+#   alias     逗号分隔的别名；'-' 表示无。别名与规范名共用同一命名空间。
+#   vendor    厂商。
+#   year      发布年；'?' 表示未核实。
+#   max_bits  可执行的最高模式（16/32/64）。
+#   data_bus  外部数据总线位宽 —— 仅作参考，不参与能力判断。
+#   addr_bus  地址总线位宽 —— 仅作参考，不参与能力判断。
+#   isa       叶子扩展键（逗号分隔）；生成器求闭包得到能力掩码。
+#
+# 约束：
+# - 型号闭包必须包含其 max_bits 对应的基线键（16→i8086、32→i386、
+#   64→x86-64），且不得包含 min_bits 更高的扩展。
+# - 能力是「祖先闭包」，无法表达「祖先集合的减法」。因此型号行按
+#   「该型号具备的最高扩展」书写，个别型号的缺失特性（如早期 AVX-512
+#   处理器没有 AVX-512BW）通过不列对应键表达。
+# - 本汇编器只生成 64 位代码，max_bits < 64 的型号在 cpu 伪指令中会被
+#   拒绝；这些数据用于完整记录历史型号，并为将来的 16/32 位输出模式
+#   做准备。
+# - 扩展只允许追加到 [isa] 末尾：位序即声明顺序，插入会改变已生成的
+#   掩码值。
+# - 数据来源：Intel SDM Vol.1、AMD APM、各厂商数据手册。未收录的型号
+#   （Xeon Phi、Cyrix、VIA、Transmeta 等）不作推测性补录。
+# - 个别特性按产品线而非微架构归属，不能按代号统一推断。典型例子：
+#   PKU 自服务器 Skylake（skylake-avx512）、客户端 Tiger Lake 起可用；
+#   客户端 Skylake/Kaby Lake/Coffee Lake/Ice Lake/Comet Lake 不支持，
+#   AMD 至 Zen 4 尚未提供。故 pku 只写在对应型号行上。
+
+[isa]
+# key         display     parent      class   min_bits
+i8086         8086        -           base    16
+i286          i286        i8086       base    16
+i386          i386        i286        base    32
+i486          i486        i386        base    32
+i586          Pentium     i486        base    32
+i686          P6          i586        base    32
+x86-64        x86-64      sse2        base    64
+x87           x87         -           ext     16
+mmx           MMX         -           ext     32
+cx8           CX8         i686        ext     32
+cx16          CX16        cx8         ext     32
+sse           SSE         cx16        ext     32
+sse2          SSE2        sse         ext     32
+sse3          SSE3        sse2        ext     32
+ssse3         SSSE3       sse3        ext     32
+sse41         SSE4.1      ssse3       ext     32
+sse42         SSE4.2      sse41       ext     32
+rdtscp        RDTSCP      sse42       ext     32
+popcnt        POPCNT      rdtscp      ext     32
+movbe         MOVBE       popcnt      ext     32
+abm           ABM         movbe       ext     32
+avx           AVX         abm         ext     32
+xsave         XSAVE       avx         ext     32
+rdrand        RDRAND      xsave       ext     32
+bmi1          BMI1        rdrand      ext     32
+avx2          AVX2        bmi1        ext     32
+avx512f       AVX-512F    avx2        ext     64
+amd3dnow      3DNow!      mmx         ext     32
+sse4a         SSE4a       sse3        ext     32
+fma           FMA         avx         ext     32
+f16c          F16C        avx         ext     32
+bmi2          BMI2        bmi1        ext     32
+aes           AES-NI      sse42       ext     32
+rdseed        RDSEED      avx2        ext     32
+pku           PKU         rdseed      ext     32
+avx512cd      AVX-512CD   avx512f     ortho   64
+avx512bw      AVX-512BW   avx512f     ortho   64
+avx512dq      AVX-512DQ   avx512f     ortho   64
+avx512vl      AVX-512VL   avx512f     ortho   64
+avx512er      AVX-512ER   avx512f     ortho   64
+avx512pf      AVX-512PF   avx512f     ortho   64
+
+[cpu]
+# name          alias            vendor   year  bits  data  addr  isa
+8086            -                intel    1978  16    16    20    i8086
+8088            -                intel    1979  16    8     20    i8086
+80186           i186             intel    1982  16    16    20    i8086
+80188           i188             intel    1982  16    8     20    i8086
+80286           286              intel    1982  16    16    24    i286
+386dx           80386,386,i386dx intel    1985  32    32    32    i386
+386sx           i386sx           intel    1988  32    16    24    i386
+486dx           80486,486,i486dx intel    1989  32    32    32    i486,x87
+486sx           i486sx           intel    1991  32    32    32    i486
+486dx2          i486dx2          intel    1992  32    32    32    i486,x87
+486dx4          i486dx4          intel    1994  32    32    32    i486,x87
+pentium         p5               intel    1993  32    64    32    i586,x87,cx8
+pentium-pro     p6               intel    1995  32    64    36    i686,x87,cx8
+pentium-mmx     p5-mmx           intel    1996  32    64    32    i586,x87,cx8,mmx
+pentium2        pii              intel    1997  32    64    36    i686,x87,cx8,mmx
+pentium3        piii             intel    1999  32    64    36    i686,x87,cx8,mmx,sse
+pentium4        p4               intel    2000  32    64    36    i686,x87,cx8,mmx,sse,sse2
+pentium-m       banias           intel    2003  32    64    32    i686,x87,cx8,mmx,sse,sse2
+prescott        pentium4-em64t   intel    2004  64    64    36    x86-64,x87,mmx,sse3
+core            -                intel    2006  64    64    32    x86-64,x87,mmx,ssse3
+core2           -                intel    2006  64    64    36    x86-64,x87,mmx,ssse3
+penryn          -                intel    2008  64    64    36    x86-64,x87,mmx,sse41
+nehalem         -                intel    2008  64    64    36    x86-64,x87,mmx,sse42,popcnt
+westmere        -                intel    2010  64    64    36    x86-64,x87,mmx,sse42,popcnt
+sandybridge     -                intel    2011  64    64    36    x86-64,x87,mmx,avx,xsave
+ivybridge       -                intel    2012  64    64    36    x86-64,x87,mmx,avx,xsave,rdrand
+haswell         -                intel    2013  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe
+broadwell       -                intel    2014  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed
+skylake         -                intel    2015  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed
+kabylake        -                intel    2016  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed
+coffeelake      -                intel    2017  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed
+icelake         -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl
+cometlake       -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed
+tigerlake       -                intel    2020  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl
+alderlake       -                intel    2021  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku
+raptorlake      -                intel    2022  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku
+skylake-avx512  avx512           intel    2017  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl
+cascadelake     -                intel    2019  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl
+sapphirerapids  -                intel    2023  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl
+am386           -                amd      1991  32    32    32    i386
+am486           -                amd      1993  32    32    32    i486,x87
+am5x86          -                amd      1995  32    32    32    i486,x87
+k5              -                amd      1996  32    64    32    i586,x87
+k6              -                amd      1997  32    64    32    i586,x87,mmx
+k6-2            -                amd      1998  32    64    32    i586,x87,mmx,amd3dnow
+k6-3            -                amd      1999  32    64    32    i586,x87,mmx,amd3dnow
+athlon          k7               amd      1999  32    64    36    i686,x87,mmx,amd3dnow
+athlon-xp       -                amd      2001  32    64    36    i686,x87,mmx,amd3dnow,sse
+k8              athlon64         amd      2003  64    64    40    x86-64,x87,mmx,amd3dnow,sse
+k10             phenom           amd      2007  64    64    48    x86-64,x87,mmx,amd3dnow,sse3,sse4a
+bulldozer       fx               amd      2011  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes
+piledriver      -                amd      2012  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1
+steamroller     -                amd      2014  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1
+excavator       -                amd      2015  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1
+zen             -                amd      2017  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed
+zen2            -                amd      2019  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed
+zen3            -                amd      2020  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed
+zen4            -                amd      2022  64    64    52    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl
+x64             -                generic  ?     64    ?     ?     x86-64
+generic64       -                generic  ?     64    ?     ?     x86-64
+baseline        -                generic  ?     64    ?     ?     x86-64

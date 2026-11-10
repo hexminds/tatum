@@ -5,6 +5,9 @@
 /tests/report/index.html
 /tests/report/cases/
 
+# Python 字节码缓存（生成脚本相互导入产生）
+__pycache__/
+
 # 工具截图
 /.screenshots/
 

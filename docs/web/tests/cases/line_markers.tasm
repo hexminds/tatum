@@ -1,0 +1,9 @@
+; header
+%define X 1
+db X
+db 2
+%macro m 1
+    db %1
+%endmacro
+m 3
+db 4

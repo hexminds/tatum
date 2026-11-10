@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""校验两个生成器（tools/gen_insn_tables.py、tools/gen_cpu_tables.py）
+及其产物。
+
+检查内容：
+
+1. 一致性：在临时目录用当前数据（insns.dat、cpus.dat、regs.dat）
+   重新生成指令表与 CPU 能力表，分别与 src/lang_insn_tables.h、
+   src/lang_cpu_tables.h 逐字节比较。防止生成器修改后忘记重新生成，
+   也防止重新生成命令静默产生损坏的表（如 Form 构造参数错位导致
+   GPR/分支行字段整体移位、头文件仍可编译的情况）。
+2. 校验路径：对若干非法数据行，生成器必须以干净的错误消息退出
+   （非零退出码、无 Python traceback），而不是接受后产出损坏头文件
+   或直接崩溃：
+   - ModRM.reg / VEX.vvvv 角色只允许纯寄存器类型词；
+   - 未知操作数类型词必须被拒绝；
+   - 未实现的编码规格必须被拒绝；
+   - 同签名重复/乱序形式必须被拒绝。
+
+全部检查在临时目录中进行，不修改源码树。由 CTest 用例
+insn_tables_gen 调用。
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+HEADER = ROOT / "src" / "lang_insn_tables.h"
+CPU_HEADER = ROOT / "src" / "lang_cpu_tables.h"
+
+GEN_FILES = ("gen_insn_tables.py", "gen_cpu_tables.py", "insns.dat",
+             "cpus.dat", "regs.dat")
+
+# (描述, 追加到 insns.dat 末尾的数据行, 期望出现在错误消息中的片段；
+#  片段为 None 时只要求干净失败)
+# 行必须使用唯一的助记符：追加在文件末尾会破坏"同一助记符的形式必须
+# 连续"的检查，会先于目标校验报错。row 可包含多行（\n 分隔），用于
+# 构造需要前后文的用例（如重复签名）。
+BAD_ROWS = [
+    ("VEX /r 的 ModRM.reg 位置出现内存类型词",
+     "vfoo r32/m32,vx VEX.NDS.66.0F:10/r avx",
+     "register type"),
+    ("VEX NDS 的 vvvv 位置出现内存类型词",
+     "vfoo vx,r32/m32 VEX.NDS.66.0F:10/r avx",
+     "register type"),
+    ("GPR /r 的第一操作数出现内存类型词",
+     "vfoo r32/m32,r32 GPR.NONE:01/r -",
+     "register first operand"),
+    ("未知操作数类型词被拒绝",
+     "vfoo al GPR.NONE:90/n -",
+     "unknown operand type"),
+    ("未实现的 /i 编码规格被拒绝",
+     "vfoo imm8 GPR.NONE:E4/i -",
+     None),
+    ("同签名同立即数后缀的重复形式被拒绝",
+     "vfoo gpr32,gpr32 GPR.NONE:01/r -\n"
+     "vfoo gpr32,gpr32 GPR.NONE:01/r -",
+     "ambiguous"),
+    ("同签名值域窄的形式声明在后被拒绝",
+     "vfoo gpr32,imm GPR.NONE:B8/o+io -\n"
+     "vfoo gpr32,imm GPR.NONE:B8/o+ib -",
+     "narrower"),
+    ("引用未定义的组被拒绝",
+     "$vfoo imm BR.jmp:E9:EB -",
+     "unknown group"),
+    ("模板行未紧跟组定义被拒绝",
+     "$group vg {a:0}\n"
+     "$vg imm GPR.NONE:90/n -\n"
+     "vgx imm GPR.NONE:90/n -\n"
+     "$vg imm GPR.NONE:90/n -",
+     "immediately"),
+]
+
+# 正向用例：(描述, 追加的数据行, 期望出现在生成输出中的片段；
+# 片段为 None 时只要求生成成功)。防止校验过严或标志位解析回归。
+GOOD_ROWS = [
+    ("同签名值域窄的形式在前被接受",
+     "vfoo gpr32,imm GPR.NONE:B8/o+ib -\n"
+     "vfoo gpr32,imm GPR.NONE:B8/o+io -",
+     None),
+    ("N66 标志被解析并写入 no66 字段",
+     "vfoo gpr16 GPR.N66.NONE:90/o -",
+     ".no66 = 1"),
+    ("组宏展开为成员 × 模板的普通行",
+     "$group vg {va:0, vb:8}\n"
+     "$vg gprmW,gprW  GPR.NONE:{p}/s    -\n"
+     "$vg gprmW,imm   GPR.NONE:{p+1}/0+iz -",
+     "/* vb */"),
+]
+
+
+def _copy_tools(dest: Path) -> None:
+    tools = dest / "tools"
+    tools.mkdir(parents=True)
+    for name in GEN_FILES:
+        shutil.copy2(TOOLS / name, tools / name)
+    # 生成器把输出写到脚本目录的 ../src/ 下，目录必须预先存在。
+    (dest / "src").mkdir()
+
+
+def _run_gen(tools_dir: Path,
+             script: str = "gen_insn_tables.py") -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(tools_dir / script)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def check_regen(gen_name: str, committed: Path, out_name: str,
+                regen_cmd: str) -> list[str]:
+    """在临时目录用真实数据运行生成器，与已提交头文件逐字节比较。"""
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        _copy_tools(t)
+        proc = _run_gen(t / "tools", gen_name)
+        if proc.returncode != 0:
+            return ["%s failed on %s:\n%s" % (gen_name, TOOLS.name, proc.stderr)]
+        generated = (t / "src" / out_name).read_bytes()
+        if generated != committed.read_bytes():
+            return [
+                "regenerated output of %s differs from %s; run '%s' and "
+                "commit the result" % (gen_name, committed.name, regen_cmd)
+            ]
+    return []
+
+
+def check_insn_consistency() -> list[str]:
+    return check_regen("gen_insn_tables.py", HEADER, "lang_insn_tables.h",
+                       "python tools/gen_insn_tables.py")
+
+
+def check_cpu_consistency() -> list[str]:
+    return check_regen("gen_cpu_tables.py", CPU_HEADER, "lang_cpu_tables.h",
+                       "python tools/gen_cpu_tables.py")
+
+
+def _gen_with_rows(rows: str, t: Path) -> subprocess.CompletedProcess:
+    """在临时目录 t 中用追加了 rows 的 insns.dat 运行生成器。"""
+    data = (TOOLS / "insns.dat").read_text(encoding="utf-8") + "\n" + rows + "\n"
+    (t / "tools" / "insns.dat").write_text(data, encoding="utf-8")
+    return _run_gen(t / "tools")
+
+
+def check_bad_row(desc: str, row: str, expect: str | None) -> list[str]:
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        _copy_tools(t)
+        proc = _gen_with_rows(row, t)
+
+        problems = []
+        if proc.returncode == 0:
+            problems.append("%s: generator accepted invalid row '%s'"
+                            % (desc, row))
+        if "Traceback" in proc.stderr:
+            problems.append(
+                "%s: generator crashed with traceback for '%s'\n%s"
+                % (desc, row, proc.stderr))
+        if expect is not None and expect not in proc.stderr:
+            problems.append(
+                "%s: expected error '%s' for '%s', got: %s"
+                % (desc, expect, row, proc.stderr.strip()))
+    return problems
+
+
+def check_good_row(desc: str, row: str, expect: str | None) -> list[str]:
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        _copy_tools(t)
+        proc = _gen_with_rows(row, t)
+
+        problems = []
+        if proc.returncode != 0:
+            problems.append("%s: generator rejected valid row '%s': %s"
+                            % (desc, row, proc.stderr.strip()))
+        if expect is not None and proc.returncode == 0:
+            generated = (t / "src" / "lang_insn_tables.h").read_text(
+                encoding="utf-8")
+            if expect not in generated:
+                problems.append("%s: output lacks '%s'" % (desc, expect))
+    return problems
+
+
+def main() -> int:
+    problems = check_insn_consistency()
+    problems += check_cpu_consistency()
+    for desc, row, expect in BAD_ROWS:
+        problems.extend(check_bad_row(desc, row, expect))
+    for desc, row, expect in GOOD_ROWS:
+        problems.extend(check_good_row(desc, row, expect))
+
+    for problem in problems:
+        sys.stderr.write("check_insn_tables: %s\n" % problem)
+    if problems:
+        return 1
+    print("generated tables: both headers match, %d invalid rows rejected, "
+          "%d valid rows accepted" % (len(BAD_ROWS), len(GOOD_ROWS)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

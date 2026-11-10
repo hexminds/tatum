@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tatum · 汇编语言与宏预处理器技术文档</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap"
+      rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+
+    <!-- ===================== 顶部导航 ===================== -->
+    <header class="topbar">
+      <div class="logo">
+        <span class="mark">t</span>
+        tatum
+        <small>assembler · macro processor</small>
+      </div>
+      <nav class="topnav">
+        <a href="#design">设计思想</a>
+        <a href="#architecture">实现模式</a>
+        <a href="#strategy">实现策略</a>
+        <a href="#macro">宏系统</a>
+        <a href="#reference">语言参考</a>
+        <a href="#lang">新语言前端</a>
+        <a href="#testing">测试</a>
+        <a href="report.html">测试报告</a>
+      </nav>
+    </header>
+
+    <div class="layout">
+      <!-- ===================== 侧边栏 ===================== -->
+      <aside class="sidebar">
+        <nav class="toc">
+          <div class="toc-group">
+            <div class="grp">概览</div>
+            <a href="#hero">项目总览</a>
+            <a href="#design">设计思想</a>
+          </div>
+          <div class="toc-group">
+            <div class="grp">实现</div>
+            <a href="#architecture">架构与实现模式</a>
+            <a href="#strategy">实现策略</a>
+          </div>
+          <div class="toc-group">
+            <div class="grp">宏系统 · 重点</div>
+            <a href="#macro" class="hot">宏系统总览</a>
+            <a href="#macro-data" class="hot">数据结构</a>
+            <a href="#macro-single" class="hot">单行宏</a>
+            <a href="#macro-multi" class="hot">多行宏</a>
+            <a href="#macro-rep" class="hot">%rep 与循环</a>
+            <a href="#macro-recur" class="hot">递归与卫生</a>
+            <a href="#macro-limits" class="hot">常量与上限</a>
+          </div>
+          <div class="toc-group">
+            <div class="grp">参考</div>
+            <a href="#reference">语言参考（% 前端）</a>
+            <a href="#reference-cli">命令行与配置</a>
+            <a href="#lang">新语言前端 v0.1</a>
+          </div>
+          <div class="toc-group">
+            <div class="grp">质量</div>
+            <a href="#testing">测试策略与用例</a>
+          </div>
+        </nav>
+      </aside>
+
+      <!-- ===================== 主内容 ===================== -->
+      <main class="content">
+
+        <!-- HERO -->
+        <div class="hero" id="hero">
+          <div class="tag">◆ 一门语法清晰、可扩展的汇编语言及其工具链</div>
+          <h1>tatum<br /><span class="grad">现代汇编语言 &amp; 宏预处理器</span></h1>
+          <p class="lead">
+            tatum 是面向汇编的宏预处理器与汇编语言前端。它借鉴 m4 与 NASM 的宏语义，
+            输出规范文本或 flat binary，供下游汇编器消费；内置一套完整的宏系统、
+            条件汇编、文件包含、字符串处理与 int64 表达式求值。
+          </p>
+          <div>
+            <a class="cta" href="#macro">深入宏系统 →</a>
+            <a class="ghost" href="#architecture">查看架构</a>
+          </div>
+          <div class="stat-strip">
+            <div class="stat">
+              <div class="num">2</div>
+              <div class="lbl">前端（% 预处理器 / 新语言）</div>
+            </div>
+            <div class="stat">
+              <div class="num">4</div>
+              <div class="lbl">宏种类（LAZY / EAGER / NUM / MULTI）</div>
+            </div>
+            <div class="stat">
+              <div class="num">197</div>
+              <div class="lbl">CTest 用例（181 Golden + 15 单元 + 1 文档校验）</div>
+            </div>
+            <div class="stat">
+              <div class="num">0</div>
+              <div class="lbl">第三方运行时依赖</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== 设计思想 ===================== -->
+        <section class="block" id="design">
+          <div class="kicker"><span class="dot"></span>Design Philosophy</div>
+          <h2 class="sec-title">设计思想</h2>
+          <p class="sec-lead">
+            tatum 的设计由一组明确原则驱动：正确性优先于实现便利、简单优先于不必要的抽象、
+            明确行为优先于隐式行为，并始终在语言特性之间保持一致性。
+          </p>
+
+          <div class="grid cols-3">
+            <div class="card">
+              <div class="ic">◎</div>
+              <h5>正确性优先</h5>
+              <p>语言规范、代码实现与测试用例三者必须保持一致；任何修改都必须经过构建与测试验证，测试通过才是判断修改正确的重要依据。</p>
+            </div>
+            <div class="card">
+              <div class="ic">▦</div>
+              <h5>模块边界清晰</h5>
+              <p>词法、语法、宏处理、表达式、符号管理、编码、输出与诊断各司其职，依赖方向严格单向，避免职责混杂。</p>
+            </div>
+            <div class="card">
+              <div class="ic">⇄</div>
+              <h5>语义明确优先</h5>
+              <p>每个宏行为、运算符优先级、注释规则都有明确语义定义，不允许「为了实现方便」引入无定义的隐式行为。</p>
+            </div>
+            <div class="card">
+              <div class="ic">⌘</div>
+              <h5>跨平台</h5>
+              <p>C11、零第三方依赖，支持 Windows / Linux / macOS；平台相关代码隔离在统一接口之后。</p>
+            </div>
+            <div class="card">
+              <div class="ic">◈</div>
+              <h5>不盲目兼容</h5>
+              <p>可参考 NASM 等成熟汇编器，但不要求兼容其语法与行为；每个行为以本项目的规范为准。</p>
+            </div>
+            <div class="card">
+              <div class="ic">⤴</div>
+              <h5>逐决策点推进</h5>
+              <p>新语言设计采用「先列候选 + 具体例子，再选择」的方法，保留被否决的理由，便于复查。</p>
+            </div>
+          </div>
+
+          <h3 class="sub">十个核心原则</h3>
+          <ol>
+            <li><strong>正确性优先于实现便利性</strong>；</li>
+            <li><strong>简单优先于不必要的抽象</strong>；</li>
+            <li><strong>明确的行为优先于隐式行为</strong>；</li>
+            <li>保持语言特性之间的<strong>一致性</strong>；</li>
+            <li>尽可能采用<strong>跨平台实现</strong>；</li>
+            <li>遵循现有项目架构与代码约定；</li>
+            <li>严格控制修改范围，避免无关代码变更；</li>
+            <li>不引入不必要的第三方依赖；</li>
+            <li>不得擅自改变已有语言特性的行为；</li>
+            <li>未经验证，不得声称功能已实现或修改已完成。</li>
+          </ol>
+
+          <h3 class="sub">两个前端，一条工具链</h3>
+          <div class="grid cols-2">
+            <div class="card">
+              <div class="ic">%</div>
+              <h5><code>%</code> 前缀宏预处理器（默认）</h5>
+              <p>行透传 + 字节恒等快速路径。只识别 <code>%</code> 指令与宏调用，其余行按输入原文输出，产出<strong>文本</strong>交给下游汇编器。</p>
+            </div>
+            <div class="card">
+              <div class="ic">#</div>
+              <h5><code>#</code> 新语言前端（<code>--frontend=lang</code>）</h5>
+              <p>全解析语句模型：先词法、语法解析，再执行产出<strong>语句 IR</strong>，直接交给编码器汇编为 flat binary。</p>
+            </div>
+          </div>
+          <div class="note highlight">
+            <strong>关键取舍（决策 1）</strong>：<code>%</code> 前端选择「行透传」保证字节恒等，代价是无法在解析层校验操作数；
+            新语言前端选择「全解析」，放弃字节恒等，换来结构化语句与早期校验。二者互相独立，按需选择。
+          </div>
+        </section>
+
+        <!-- ===================== 架构与实现模式 ===================== -->
+        <section class="block" id="architecture">
+          <div class="kicker"><span class="dot"></span>Implementation Patterns</div>
+          <h2 class="sec-title">架构与实现模式</h2>
+          <p class="sec-lead">
+            汇编器采用模块化设计，各模块保持明确的职责边界，依赖方向严格单向。
+          </p>
+
+          <h3 class="sub">整体分层</h3>
+          <p>
+            从构建产物看，代码划分为三层，边界清晰。<code>src/CMakeLists.txt</code> 把编译逻辑收敛为
+            <code>tatum_core</code> 静态库（17 个翻译单元），可执行文件 <code>tatum</code> 只包含
+            <code>main.c</code>、<code>cli.c</code>、<code>opts.c</code>、<code>config.c</code> 四个文件。
+            核心库不感知命令行，命令行不实现编译逻辑，二者仅通过公共 API 衔接。
+          </p>
+          <pre>┌──────────────────────────────────────────────┐
+│  CLI 层     main · cli · opts · config      │  参数解析 / 配置合并 / 选项校验
+├──────────────────────────────────────────────┤
+│  公共 API   include/tatum/tatum.h           │  tatum_run_file / tatum_run_stream
+├──────────────────────────────────────────────┤
+│  核心库 tatum_core（静态库）                 │
+│    · 共享基础设施   strutil diag outfile    │
+│                    expr  lexer              │
+│    · % 宏预处理前端   preproc macro         │
+│    · # 新语言前端     lang_lexer lang_parser│
+│                      lang_exec lang_asm     │
+└──────────────────────────────────────────────┘</pre>
+
+          <h3 class="sub">公共 API 与前端切换</h3>
+          <p>
+            两个前端共用同一个入口与同一份配置结构，差异收敛到
+            <code>TatumOptions.frontend</code> 一个字段：
+          </p>
+          <pre><span class="c">// 前端选择：默认 % 前缀预处理器</span>
+<span class="k">#define</span> TATUM_FRONTEND_PREPROC 0
+<span class="k">#define</span> TATUM_FRONTEND_LANG    1</pre>
+          <p>分发出现在 <code>tatum_run_file</code> / <code>tatum_run_stream</code>：</p>
+          <pre><span class="k">int</span> rc = (opt &amp;&amp; opt-&gt;frontend == TATUM_FRONTEND_LANG)
+             ? lang_run_stream(in, input, output, opt)
+             : run_stream(in, input, output, opt);</pre>
+          <p>
+            两个前端因此共享同一套诊断上下文、同一套原子输出与同一份
+            <code>TatumOptions</code>，而不是各自维护独立的程序入口。
+          </p>
+
+          <h3 class="sub">两条处理管线</h3>
+          <p><code>%</code> 前端与 <code>#</code> 前端的数据流层级不同：</p>
+          <ul>
+            <li>
+              <code>%</code> 前端：<code>lexer</code> 分词 → <code>preproc</code> 逐行识别指令并展开 → 输出。
+              <code>preproc</code> 维护多组状态：宏命名空间（<code>macros</code> 单行 / <code>mmacros</code> 多行）、
+              条件指令栈、<code>%rep</code>/宏执行上下文、宏展开回溯栈（供诊断输出展开链）、
+              上下文栈（<code>%push</code>/<code>%pop</code>/<code>%repl</code>）。
+            </li>
+            <li>
+              <code>#</code> 前端：<code>lang_lex</code> → <code>lang_parse</code> → <code>lang_exec</code> →
+              <code>lang_asm</code>（或 <code>--emit-asm</code> 时 <code>lang_ir_render</code> 转储），
+              对应「词法 → 语法 → 执行 → 汇编」四级。
+            </li>
+          </ul>
+          <pre><span class="c">// lang_run_stream 的串联顺序</span>
+lang_lex(...)              <span class="c">// 词法 → LangTokVec</span>
+lang_parse(...)            <span class="c">// 语法 → LangModule（AST）</span>
+lang_exec(...)             <span class="c">// 执行 → LangIr（语句 IR）</span>
+lang_asm_assemble(...)     <span class="c">// 汇编 → flat binary</span></pre>
+          <p>
+            概括地说：<code>%</code> 前端是「行循环 + 不动点重扫」的预处理器；
+            <code>#</code> 前端是「词法 → 语法 → 执行 → 汇编」的四级编译管线。
+          </p>
+
+          <h3 class="sub">共享基础设施</h3>
+          <p>两个前端不各自实现横切能力，而是复用四块基础设施：</p>
+          <ul>
+            <li><code>diag</code>：诊断上下文，线程局部绑定，<code>error</code>/<code>warning</code>/<code>note</code>
+              三级，<code>note</code> 承载宏展开回溯链；</li>
+            <li><code>outfile</code>：原子输出（临时文件 + 替换），Windows 用 <code>MoveFileExW</code>、POSIX 用 <code>rename</code>；
+            </li>
+            <li><code>expr</code>：int64 表达式求值，回绕算术；</li>
+            <li><code>strutil</code>：动态字符串缓冲。</li>
+          </ul>
+          <p>
+            <code>lexer</code> 被 <code>%</code> 前端与 <code>lang_exec</code> 共用，
+            但 <code>#</code> 前端的词法由独立的 <code>lang_lexer</code> 承担。
+          </p>
+
+          <pre>┌─────────┐   ┌──────────────┐   ┌──────────┐
+│  main   │──▶│    cli       │──▶│   opts   │  GNU 风格参数解析
+└─────────┘   └──────┬───────┘   └──────────┘
+                     ▼
+            ┌─────────────────┐      ┌──────────┐
+            │  preproc        │─────▶│  diag    │  诊断输出与计数
+            │ （展开引擎）     │      └──────────┘
+            └──┬───┬───┬───┬──┘
+               │   │   │   │
+      ┌────────┘   │   │   └────────┐
+      ▼            ▼   ▼            ▼
+┌──────────┐ ┌────────┐ ┌───────┐ ┌─────────┐
+│  lexer   │ │ macro  │ │ expr  │ │ strutil │
+│ 词法分析  │ │ 宏存储  │ │ 求值  │ │ 字符串   │
+└──────────┘ └────────┘ └───────┘ └─────────┘</pre>
+
+          <h3 class="sub">核心模块职责</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>模块</th>
+                  <th>职责</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>lexer</code></td>
+                  <td>逐字符扫描文本产出记号流，参数化指令前缀与注释规则表；支持块注释跨行与嵌套</td>
+                </tr>
+                <tr>
+                  <td><code>lang_lexer</code></td>
+                  <td>新语言词法，换行敏感，识别 <code>()</code>/<code>[]</code> 内的换行不结束语句</td>
+                </tr>
+                <tr>
+                  <td><code>parser / lang_parser</code></td>
+                  <td>语法分析；新语言用优先级爬升解析表达式，<code>#elseif</code> 表示为 <code>#else</code> 体中的嵌套</td>
+                </tr>
+                <tr>
+                  <td><code>macro</code></td>
+                  <td>链式哈希（1024 桶，FNV-1a）存储宏定义，支持多行宏按参数范围重载</td>
+                </tr>
+                <tr>
+                  <td><code>preproc</code></td>
+                  <td>行循环、指令分发、宏展开引擎、渲染、<code>%include</code>/<code>%depend</code></td>
+                </tr>
+                <tr>
+                  <td><code>expr</code></td>
+                  <td>int64 表达式递归下降求值（uint64 回绕、无未定义行为）</td>
+                </tr>
+                <tr>
+                  <td><code>lang_exec</code></td>
+                  <td>新语言执行器：作用域链、<code>#const</code>/<code>#var</code>、宏展开、控制流</td>
+                </tr>
+                <tr>
+                  <td><code>lang_asm</code></td>
+                  <td>两趟汇编器，产出 flat binary，含 x86-64 指令编码与 VEX 前缀发射</td>
+                </tr>
+                <tr>
+                  <td><code>outfile</code></td>
+                  <td>共享的原子输出工具（临时文件 + 替换）</td>
+                </tr>
+                <tr>
+                  <td><code>diag</code></td>
+                  <td>诊断上下文：sink 回调 + 错误/警告计数，线程局部存储</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">依赖方向</h3>
+          <pre><span class="c">// 严格单向，无循环依赖</span>
+cli        → opts、config、preproc
+preproc    → lexer、macro、expr、diag、strutil、outfile、lang_run
+lang_run   → lang_lexer、lang_parser、lang_exec、lang_ir、lang_asm、outfile、diag
+lang_asm   → lang_ir、lang_symbol、lang_eval、lang_parser、lang_cpu_tables、diag、strutil
+lang_exec  → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、strutil</pre>
+
+          <h3 class="sub">数据驱动的指令与 CPU 能力</h3>
+          <p>
+            指令编码模式与 CPU 能力不硬编码在 C 源码中，而是由
+            <code>tools/gen_insn_tables.py</code> 读取 <code>tools/insns.dat</code>、
+            <code>tools/gen_cpu_tables.py</code> 读取 <code>tools/cpus.dat</code>，
+            生成 <code>lang_insn_tables.h</code> 与 <code>lang_cpu_tables.h</code>。
+            新增指令形式或 CPU 型号时只需修改数据文件并重新生成，编译器 C 源码无需改动。
+          </p>
+          <div class="note">
+            <strong>模式匹配策略</strong>：同一助记符可声明多条连续形式（如寄存器计数与立即数计数两种移位），
+            匹配按声明顺序取第一条完全匹配者；DSL 支持 NDS/NDD 角色、<code>W</code>/<code>L0</code>/<code>L1</code> 标志、
+            组扩展 <code>/N</code>、存储布局 <code>/s</code> 与立即数后缀 <code>+ib</code>。
+          </div>
+        </section>
+
+        <!-- ===================== 实现策略 ===================== -->
+        <section class="block" id="strategy">
+          <div class="kicker"><span class="dot"></span>Implementation Strategies</div>
+          <h2 class="sec-title">实现策略</h2>
+          <p class="sec-lead">若干关键工程决策保证了正确性、性能与可维护性。</p>
+
+          <h3 class="sub">不动点重扫（Fixed-Point Rescanning）</h3>
+          <p>
+            单行宏展开引擎借鉴 m4 的「不动点重扫」：克隆替换体 → 压栈递归展开 → 用展开结果替换原调用区间 →
+            扫描位置跳过已完全展开的替换区间，避免无限重扫。
+          </p>
+          <pre><span class="d">%define</span> <span class="f">foo</span> <span class="f">foo</span>
+<span class="c">; foo 展开为字面量 foo 并终止，而不是死循环</span></pre>
+          <p>特例：替换体尾记号是函数式宏且原文紧随其后有无空格 <code>(</code> 时，从替换起点重扫，覆盖「宏别名后紧跟调用括号」的场景。</p>
+
+          <h3 class="sub">字节级恒等快速路径</h3>
+          <p>
+            未修改的行（不含不可保留注释、未发生任何展开/拼接/转义）直接 <code>fputs(原文)</code> 输出，
+            保证<strong>字节级恒等</strong>，包括行首空白、注释与行内未知 <code>%name</code>。
+            被修改的行才按记号重新渲染（<code>normalize</code> 归一化空白，<code>preserve</code> 保留原始空白）。
+          </p>
+
+          <h3 class="sub">原子输出与文件安全</h3>
+          <ul>
+            <li>指定输出文件时先写 <code>&lt;output&gt;.tmp</code>，全部成功后才 <code>rename</code> 替换目标；任何错误都会删除临时文件并保留原有输出。</li>
+            <li>输入与输出指向同一文件时直接报错（退出码 1），不截断源文件。</li>
+            <li>Windows 下把标准输出切换为二进制模式，保证二进制写出不被破坏。</li>
+          </ul>
+
+          <h3 class="sub">词法歧义消解</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>歧义点</th>
+                  <th>规则</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>%</code> 与取模</td>
+                  <td><code>%</code> 后跟标识符首字符/数字 → <code>TK_MREF</code>；<code>%%</code> → 转义；<code>%+</code> → 拼接；其余 →
+                    孤立 <code>%</code></td>
+                </tr>
+                <tr>
+                  <td>宏调用形态</td>
+                  <td>裸标识符（m4 式）；<code>%name</code> 仅用于指令与元记号</td>
+                </tr>
+                <tr>
+                  <td>大小写</td>
+                  <td>指令名大小写不敏感；宏名大小写敏感（<code>i</code> 变体除外）</td>
+                </tr>
+                <tr>
+                  <td><code>?</code>/<code>~</code></td>
+                  <td>是标识符内部字符但不是首字符，使 <code>~5</code>、<code>a ? b : c</code> 正确词法化</td>
+                </tr>
+                <tr>
+                  <td><code>$</code></td>
+                  <td>后接十六进制数字 → 数字字面量；否则标识符首字符</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">递归保护与深度上限</h3>
+          <p>
+            单行宏展开期间被压入展开栈（<code>exp_stack</code>），其名字在自身展开结果的重扫中不再触发展开。
+            单行宏、多行宏与 <code>%rep</code> 共享深度上限（默认 256），超出报错并附展开链。
+          </p>
+
+          <h3 class="sub">配置优先级</h3>
+          <pre>命令行  &gt;  配置文件  &gt;  内置默认
+<span class="c">// 例外：--line-markers 与配置 line-markers 取逻辑或（任一为真即启用）</span></pre>
+        </section>
+
+        <!-- ===================== 宏系统 ===================== -->
+        <section class="block" id="macro">
+          <div class="kicker"><span class="dot"></span>Macro System · 重点</div>
+          <h2 class="sec-title">宏系统设计</h2>
+          <p class="sec-lead">
+            宏系统是 tatum 的核心。它在 <code>%</code> 前端采用 m4/NASM 式宏语义，
+            在新语言前端演化为类型标注的 <code>#macro</code>/<code>#expr</code> 体系。
+            本页重点展开 <code>%</code> 前端的宏系统，覆盖数据结构、单行宏、多行宏、<code>%rep</code> 与递归保护。
+          </p>
+
+          <div class="pill-row">
+            <span class="pill">种类 <b>4</b></span>
+            <span class="pill">哈希桶 <b>1024</b></span>
+            <span class="pill">哈希函数 <b>FNV-1a</b></span>
+            <span class="pill">展开深度 <b>256</b></span>
+            <span class="pill">命名空间 <b>2</b></span>
+            <span class="pill">递归 <b>%rmacro</b></span>
+          </div>
+
+          <!-- 数据结构 -->
+          <h3 class="sub" id="macro-data">数据结构</h3>
+          <p><code>Macro</code> 结构体按 <code>kind</code> 区分四种宏：</p>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>kind</th>
+                  <th>含义</th>
+                  <th>对应指令</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>MK_LAZY</code></td>
+                  <td>惰性展开，保存宏体原文</td>
+                  <td><code>%define</code> / <code>%idefine</code></td>
+                </tr>
+                <tr>
+                  <td><code>MK_EAGER</code></td>
+                  <td>定义时展开，保存结果</td>
+                  <td><code>%xdefine</code> / <code>%ixdefine</code></td>
+                </tr>
+                <tr>
+                  <td><code>MK_NUM</code></td>
+                  <td>定义时求值为 int64，只存数值</td>
+                  <td><code>%assign</code> / <code>%iassign</code></td>
+                </tr>
+                <tr>
+                  <td><code>MK_MULTI</code></td>
+                  <td>多行宏，宏体以原始逻辑行数组保存</td>
+                  <td><code>%macro</code> 一族</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>字段</th>
+                  <th>含义</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>name / decl_name</code></td>
+                  <td>存储键（<code>i</code> 变体已小写化）/ 声明时原始拼写（供 <code>%??</code>）</td>
+                </tr>
+                <tr>
+                  <td><code>icase</code></td>
+                  <td>是否大小写不敏感（<code>%idefine</code>、<code>%imacro</code> 等）</td>
+                </tr>
+                <tr>
+                  <td><code>recursive</code></td>
+                  <td>是否允许递归（<code>%rmacro</code>/<code>%irmacro</code>）</td>
+                </tr>
+                <tr>
+                  <td><code>nparams</code></td>
+                  <td>单行宏形参个数；多行宏等于 <code>max_params</code></td>
+                </tr>
+                <tr>
+                  <td><code>paren_decl</code></td>
+                  <td>定义时是否书写了 <code>()</code>，决定零参函数式宏</td>
+                </tr>
+                <tr>
+                  <td><code>body / value</code></td>
+                  <td>替换体记号；<code>MK_NUM</code> 时 body 为空，value 存 int64</td>
+                </tr>
+                <tr>
+                  <td><code>lines / n_lines</code></td>
+                  <td>仅 <code>MK_MULTI</code>：捕获的宏体原始逻辑行</td>
+                </tr>
+                <tr>
+                  <td><code>min/max_params</code></td>
+                  <td>仅 <code>MK_MULTI</code>：实参个数范围</td>
+                </tr>
+                <tr>
+                  <td><code>defaults / n_defaults</code></td>
+                  <td>仅 <code>MK_MULTI</code>：可选参数默认值</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="sub4">MacroStore 与命名空间</h4>
+          <ul>
+            <li><code>MacroStore</code> 为链式哈希表（1024 桶，FNV-1a）；大小写敏感与不敏感定义共享存储键。</li>
+            <li><code>PP</code> 持有两个独立存储：<code>macros</code>（单行宏）与 <code>mmacros</code>（多行宏），键空间互不影响。</li>
+            <li><code>ms_put</code> 同键替换；<code>ms_put_multi</code> 按参数范围重载：同范围替换、不重叠追加、重叠拒绝。</li>
+            <li><code>ms_find_icase</code> 只命中 <code>icase==true</code> 的宏；<code>n_icase</code> 为 0 时跳过不敏感查找。</li>
+          </ul>
+          <div class="note">
+            <strong>命名空间分离</strong>：<code>%define</code> 与 <code>%macro</code> 同名定义可共存，互不覆盖、不产生重定义警告。
+            展开时按位置选择：行首标识符优先按多行宏调用解析，未命中再走单行宏展开。
+          </div>
+
+          <!-- 单行宏 -->
+          <h3 class="sub" id="macro-single">单行宏</h3>
+          <h4 class="sub4">定义时处理</h4>
+          <p>
+            定义时丢弃宏体中的注释与 <code>%dnl</code> 之后的内容；<code>%N</code> 转换为参数记号并在<strong>定义时</strong>校验
+            N 不超过形参个数。形参名在定义时完成识别与替换，存储时不再保留形参名。
+          </p>
+          <h4 class="sub4">调用识别</h4>
+          <ul>
+            <li>无括号声明（<code>%define NAME ...</code>）：宏名以裸标识符出现即视为调用。</li>
+            <li>有括号声明（<code>%define NAME(p1,...)</code> 或 <code>%define NAME()</code>）：必须紧邻无空格的 <code>(</code>
+              才视为调用，否则按字面量保留且不报错。</li>
+            <li>实参个数必须与声明一致，否则报错。</li>
+          </ul>
+          <h4 class="sub4">实参处理与展开</h4>
+          <ul>
+            <li>实参按顶层逗号切分；圆括号内逗号不切分；花括号 <code>{...}</code> 用于分组，内部逗号不切分、花括号被剥离。</li>
+            <li>实参在代入前<strong>各自递归展开</strong>（m4 式预展开），此时被调用宏尚未压栈，实参可再次调用该宏。</li>
+            <li><code>%0</code> 为实参个数；<code>%1..%N</code> 与形参名引用为对应实参的记号克隆。</li>
+          </ul>
+          <pre><span class="d">%define</span> <span class="f">add</span>(a, b) (a + b)
+<span class="n">db</span> add(1, 2)          <span class="c">; → db (1 + 2)</span>
+
+<span class="d">%define</span> <span class="f">lazy</span>  a + 1      <span class="c">; 惰性：调用时才展开</span>
+<span class="d">%xdefine</span> <span class="f">eager</span> a + 1     <span class="c">; 定义时展开</span>
+<span class="d">%assign</span> <span class="f">TOTAL</span> 1 + 2 * 3  <span class="c">; 定义时求值 → 7</span></pre>
+
+          <h4 class="sub4">自递归保护</h4>
+          <p>
+            展开期间当前宏被压入 <code>exp_stack</code>；其名字在自身展开结果的重扫中再次命中时跳过展开、输出字面量，
+            因此 <code>%define foo foo</code> 不会死循环。
+          </p>
+
+          <!-- 多行宏 -->
+          <h3 class="sub" id="macro-multi">多行宏</h3>
+          <pre><span class="d">%macro</span> <span class="f">push_all</span> 1-3      <span class="c">; 参数范围 1-3</span>
+    <span class="k">push</span> <span class="p">%1</span>
+<span class="d">%endmacro</span></pre>
+
+          <h4 class="sub4">定义捕获与重载</h4>
+          <ul>
+            <li>按<strong>词法块</strong>捕获两端指令行之间的全部逻辑行；同名嵌套按层数配对（四种形式都计入层数）。</li>
+            <li>同名定义按参数范围重载：范围相同视为重定义并替换；范围不重叠共存；范围重叠定义时报错。</li>
+            <li>同一名字（忽略大小写）的重载必须大小写敏感性一致，否则报 <code>must agree on case sensitivity</code>。</li>
+          </ul>
+          <h4 class="sub4">参数替换表（body_substitute）</h4>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>记号</th>
+                  <th>替换为</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>%0</code></td>
+                  <td>实际传入的实参个数</td>
+                </tr>
+                <tr>
+                  <td><code>%1..%N</code></td>
+                  <td>第 N 个实参的记号</td>
+                </tr>
+                <tr>
+                  <td><code>%%name</code></td>
+                  <td>唯一局部标签 <code>..@&lt;序号&gt;.name</code></td>
+                </tr>
+                <tr>
+                  <td><code>%00</code></td>
+                  <td>局部标签前缀 <code>..@&lt;序号&gt;.</code></td>
+                </tr>
+                <tr>
+                  <td><code>%local</code> 声明的名字</td>
+                  <td>唯一局部标识符 <code>..@&lt;序号&gt;.&lt;名字&gt;</code></td>
+                </tr>
+                <tr>
+                  <td><code>%?</code></td>
+                  <td>调用时的名字拼写</td>
+                </tr>
+                <tr>
+                  <td><code>%??</code></td>
+                  <td>声明时的名字拼写</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="sub4">执行模型</h4>
+          <ul>
+            <li>执行以「行源（<code>Src</code>）」为抽象：文件源按逻辑行读取；宏体与 <code>%rep</code> 正文是内存行源。</li>
+            <li>宏调用与 <code>%rep</code> 通过递归执行行源实现深度优先执行。</li>
+            <li>宏帧保存宏体副本、实参列表、名字副本、局部标签序号与退出标志，避免执行期间 <code>%undef</code>/重定义导致悬空引用。</li>
+            <li>宏体行<strong>始终</strong>按记号渲染输出，不存在字节级恒等快速路径。</li>
+          </ul>
+
+          <h4 class="sub4">%rotate、%exitmacro 与 %local</h4>
+          <pre><span class="d">%rotate</span> 1            <span class="c">; 实参列表左移 1 位（负数为右移，按长度取模）</span>
+<span class="d">%exitmacro</span>           <span class="c">; 立即结束当前宏，跳过剩余行</span>
+<span class="d">%local</span> tmp, done      <span class="c">; 声明本次调用独有的局部标识符</span></pre>
+
+          <!-- %rep -->
+          <h3 class="sub" id="macro-rep">%rep 与循环</h3>
+          <pre><span class="d">%rep</span> 8
+    <span class="n">db</span> 0
+<span class="d">%endrep</span></pre>
+          <ul>
+            <li>次数先宏展开再求值，必须非负，否则报错；单次迭代上限 1000000。</li>
+            <li>正文按词法块捕获，逐次以内存行源执行；循环体不建立新的宏上下文，可配合 <code>%rotate</code> 遍历实参。</li>
+            <li>正文保留原始行号，诊断与 <code>--line-markers</code> 指向正文实际所在行。</li>
+            <li><code>%exitrep</code> 立即结束最内层循环。</li>
+          </ul>
+
+          <!-- 递归与卫生 -->
+          <h3 class="sub" id="macro-recur">递归保护与卫生</h3>
+          <div class="grid cols-2">
+            <div class="card">
+              <h5>普通宏禁止自递归</h5>
+              <p><code>%macro</code>/<code>%imacro</code> 在展开期间再次直接或间接调用自身时报
+                <code>recursive invocation of macro</code>，提示改用 <code>%rmacro</code> 声明。
+              </p>
+            </div>
+            <div class="card">
+              <h5><code>%rmacro</code> 允许递归</h5>
+              <p>仍受深度上限（256）约束，超出报错并附展开链。递归检测基于宏帧链上的存储键与参数范围比较：不同参数范围的重载视为不同定义，允许相互调用。</p>
+            </div>
+          </div>
+          <pre><span class="d">%rmacro</span> <span class="f">nest</span> 1
+    <span class="n">db</span> <span class="p">%1</span>
+    <span class="d">%if</span> <span class="p">%1</span> &lt; 3
+        nest (<span class="p">%1</span> + 1)
+    <span class="d">%endif</span>
+<span class="d">%endmacro</span>
+nest 1   <span class="c">; → db 1 / db (1 + 1) / db ((1 + 1) + 1)</span></pre>
+
+          <!-- 常量与上限 -->
+          <h3 class="sub" id="macro-limits">常量与上限</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>常量</th>
+                  <th>值</th>
+                  <th>说明</th>
+                  <th>配置键</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>MS_BUCKETS</code></td>
+                  <td>1024</td>
+                  <td>宏存储哈希桶数量</td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td><code>TATUM_DEFAULT_MAX_DEPTH</code></td>
+                  <td>256</td>
+                  <td>宏展开与行源递归深度上限</td>
+                  <td><code>max-depth</code></td>
+                </tr>
+                <tr>
+                  <td><code>TATUM_DEFAULT_MAX_INCLUDE</code></td>
+                  <td>64</td>
+                  <td><code>%include</code> 嵌套上限</td>
+                  <td><code>max-include</code></td>
+                </tr>
+                <tr>
+                  <td><code>TATUM_DEFAULT_MAX_REP</code></td>
+                  <td>1000000</td>
+                  <td><code>%rep</code> 单次迭代上限</td>
+                  <td><code>max-rep</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note highlight">
+            <strong>新语言前端的宏演进</strong>：在 <code>#</code> 前端，宏被拆分为 <code>#const</code> / <code>#expr</code> /
+            <code>#macro</code> 三类，
+            引入参数类别（<code>tokens</code>/<code>ident</code>/<code>value</code>/<code>stmt</code>）、块作用域
+            <code>#local</code>、
+            <code>#var</code> 可变状态与默认允许递归。详见下方「新语言前端」章节。
+          </div>
+        </section>
+
+        <!-- ===================== 语言参考 ===================== -->
+        <section class="block" id="reference">
+          <div class="kicker"><span class="dot"></span>Language Reference</div>
+          <h2 class="sec-title">语言参考（% 前端）</h2>
+          <p class="sec-lead">
+            默认 <code>%</code> 前缀预处理器：输出为纯文本，供下游汇编器消费。
+          </p>
+
+          <h3 class="sub">词法规则</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>要素</th>
+                  <th>规则</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>指令前缀</td>
+                  <td><code>%</code>（可 <code>-p</code> 改为其他单字符标点）</td>
+                </tr>
+                <tr>
+                  <td>标识符首字符</td>
+                  <td><code>A-Z a-z _ . @ # $</code></td>
+                </tr>
+                <tr>
+                  <td>标识符内部字符</td>
+                  <td>首字符集 + <code>0-9 ? ~</code></td>
+                </tr>
+                <tr>
+                  <td>数字字面量</td>
+                  <td>十进制 / <code>0x</code> / <code>0b</code> / <code>0o</code> / <code>$hex</code>，支持 <code>_</code> 分隔
+                  </td>
+                </tr>
+                <tr>
+                  <td>字符串</td>
+                  <td><code>'...'</code>、<code>"..."</code> 原文保留；<code>`...`</code> 反引号串支持反斜杠转义</td>
+                </tr>
+                <tr>
+                  <td>续行</td>
+                  <td>物理行以 <code>\</code> 结尾时与下一物理行拼接为逻辑行</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="sub4">注释四元组</h4>
+          <p>注释按「形态 × 保留性」两个正交维度划分：</p>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>形态</th>
+                  <th>起始符</th>
+                  <th>结束符</th>
+                  <th>保留性</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>行注释</td>
+                  <td><code>;</code></td>
+                  <td>行尾</td>
+                  <td>可保留</td>
+                </tr>
+                <tr>
+                  <td>行注释</td>
+                  <td><code>;;</code></td>
+                  <td>行尾</td>
+                  <td>不可保留</td>
+                </tr>
+                <tr>
+                  <td>块注释</td>
+                  <td><code>/*</code></td>
+                  <td><code>*/</code></td>
+                  <td>可保留</td>
+                </tr>
+                <tr>
+                  <td>块注释</td>
+                  <td><code>/**</code></td>
+                  <td><code>**/</code></td>
+                  <td>不可保留</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">表达式（int64）</h3>
+          <p>
+            递归下降，优先级从高到低：一元 <code>+ - ~ !</code> → <code>* / %</code> → <code>+ -</code> →
+            <code>&lt;&lt; &gt;&gt;</code> → <code>&lt; &gt; &lt;= &gt;=</code> → <code>== !=</code> →
+            <code>&amp;</code> → <code>^</code> → <code>|</code> → <code>&amp;&amp;</code> → <code>||</code> →
+            <code>?:</code>。
+            所有算术在 <strong>uint64</strong> 上进行（回绕、无未定义行为），对外解释为 int64；
+            <code>&amp;&amp;</code>/<code>||</code>/<code>?:</code> 双侧求值（对齐 NASM，表达式无副作用）。
+          </p>
+
+          <h3 class="sub">条件指令族</h3>
+          <div class="pill-row">
+            <span class="pill"><b>%if</b> expr</span>
+            <span class="pill"><b>%ifdef</b>/<b>%ifndef</b></span>
+            <span class="pill"><b>%ifidn</b>/<b>%ifnidn</b></span>
+            <span class="pill"><b>%ifidni</b>/<b>%ifnidni</b></span>
+            <span class="pill"><b>%ifnum</b>/<b>%ifnnum</b></span>
+            <span class="pill"><b>%ifstr</b>/<b>%ifnstr</b></span>
+            <span class="pill"><b>%iftoken</b>/<b>%ifntoken</b></span>
+            <span class="pill"><b>%ifempty</b>/<b>%ifnempty</b></span>
+            <span class="pill"><b>%ifctx</b>/<b>%ifnctx</b></span>
+            <span class="pill"><b>%ifenv</b>/<b>%ifnenv</b></span>
+            <span class="pill"><b>%ifmacro</b>/<b>%ifnmacro</b></span>
+          </div>
+          <p>对应 <code>%elif*</code> 形式一一存在，<code>%else</code> 与 <code>%endif</code> 结束条件块。假分支内的内容不解析、不展开、不报错。</p>
+
+          <h3 class="sub">字符串宏指令</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>指令</th>
+                  <th>作用</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>%defstr</code></td>
+                  <td>定义展开为字符串常量的宏</td>
+                </tr>
+                <tr>
+                  <td><code>%deftok</code></td>
+                  <td>解码字符串后重新词法切分为记号宏体</td>
+                </tr>
+                <tr>
+                  <td><code>%strcat</code></td>
+                  <td>拼接多个字符串常量</td>
+                </tr>
+                <tr>
+                  <td><code>%strlen</code></td>
+                  <td>求字节数，定义为数值宏</td>
+                </tr>
+                <tr>
+                  <td><code>%substr</code></td>
+                  <td>按字节切片（1 起始，负数从末尾计）</td>
+                </tr>
+                <tr>
+                  <td><code>%str(...)</code></td>
+                  <td>行内字符串化运算符</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">预定义宏</h3>
+          <p>
+            <code>__FILE__</code>（当前文件名）、<code>__LINE__</code>（当前逻辑行号）、<code>__COUNTER__</code>（递增计数）在展开时动态求值，
+            可被 <code>%undef</code> 删除或重定义。
+          </p>
+        </section>
+
+        <!-- ===================== 命令行与配置 ===================== -->
+        <section class="block" id="reference-cli">
+          <div class="kicker"><span class="dot"></span>CLI &amp; Config</div>
+          <h2 class="sec-title">命令行与配置</h2>
+          <p class="sec-lead">GNU 风格参数解析（短选项聚簇、长选项前缀缩写、GNU 排列语义），JSONC 配置文件。</p>
+
+          <pre>tatum [options] &lt;input&gt;
+
+  <span class="o">-o</span>, --output &lt;file&gt;       输出文件（默认 stdout）
+  <span class="o">-I</span>, --include &lt;dir&gt;       %include 搜索目录（可多次）
+  <span class="o">-D</span>, --define &lt;name[=v]&gt;   预定义宏（默认值 1）
+  <span class="o">-p</span>, --prefix &lt;char&gt;       指令前缀（默认 '%'）
+      --config &lt;file&gt;        指定 JSONC 配置文件
+      --comment &lt;char&gt;       首条行注释起始符（默认 ';'）
+      --whitespace &lt;n|p&gt;     normalize / preserve 空白模式
+      --max-depth &lt;n&gt;        宏展开递归上限（默认 256）
+      --max-include &lt;n&gt;      %include 嵌套上限（默认 64）
+      --max-rep &lt;n&gt;          %rep 单次迭代上限（默认 1000000）
+      --show-config &lt;d|a&gt;    default / actual 输出 JSON 配置
+      --frontend &lt;p|l&gt;       preproc / lang 选择前端
+      --emit-asm             语句 IR 转储（仅 lang 前端）
+  <span class="o">-M</span>, --dependencies       输出 Make 依赖规则
+  <span class="o">-h</span>, --help    <span class="o">-V</span>, --version</pre>
+
+          <p>退出码：<code>0</code> 成功；<code>1</code> 处理错误；<code>2</code> 命令行用法错误或内存分配失败。</p>
+          <div class="note">
+            <strong>配置优先级</strong>：命令行 &gt; 配置文件 &gt; 内置默认。
+            <code>--show-config actual</code> 输出合并后的实际生效配置，且格式可被配置文件解析器重新读取。
+          </div>
+        </section>
+
+        <!-- ===================== 新语言前端 ===================== -->
+        <section class="block" id="lang">
+          <div class="kicker"><span class="dot"></span>Modern Frontend</div>
+          <h2 class="sec-title">新语言前端 v0.1</h2>
+          <p class="sec-lead">
+            <code>--frontend=lang</code> 启用目标语言：全解析语句模型，默认把程序汇编为 flat binary，
+            <code>--emit-asm</code> 输出语句 IR 的规范化文本。
+          </p>
+
+          <h3 class="sub">语法要点</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>要素</th>
+                  <th>规则</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>元语句前缀</td>
+                  <td><code>#</code>（可配置），宏调用是裸标识符</td>
+                </tr>
+                <tr>
+                  <td>语句边界</td>
+                  <td>换行结束；<code>;</code> 分隔同行多语句；<code>()</code>/<code>[]</code> 内换行不结束语句</td>
+                </tr>
+                <tr>
+                  <td>注释</td>
+                  <td><code>//</code> 行注释、<code>/* */</code> 块注释（不嵌套）</td>
+                </tr>
+                <tr>
+                  <td>标识符</td>
+                  <td><code>[A-Za-z_][A-Za-z0-9_]*</code>，仅 ASCII</td>
+                </tr>
+                <tr>
+                  <td>数字</td>
+                  <td>十进制 / <code>0x</code> / <code>0b</code> / <code>0o</code>，浮点仅在
+                    <code>float</code>/<code>double</code> 中合法
+                  </td>
+                </tr>
+                <tr>
+                  <td>块</td>
+                  <td>花括号 <code>{}</code> 必选，无悬挂 <code>#else</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">三类构造</h3>
+          <pre><span class="d">#const</span> MAX = 0x100                          <span class="c">// 定义时求值，不可赋值</span>
+<span class="d">#expr</span>  align_up(v: value, a: value) = ((v)+(a)-1) &amp; ~((a)-1)
+<span class="d">#macro</span> push_all(regs: tokens) { ... }         <span class="c">// 语句块</span>
+
+<span class="d">#var</span> n = 0                                   <span class="c">// 可变绑定，帧隔离</span>
+n = n + 1</pre>
+
+          <h3 class="sub">参数类别（调用点契约）</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>类别</th>
+                  <th>调用点校验</th>
+                  <th>替换语义</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>tokens</code>（默认）</td>
+                  <td>不校验</td>
+                  <td>任意记号序列按原文替换</td>
+                </tr>
+                <tr>
+                  <td><code>ident</code></td>
+                  <td>恰好一个标识符</td>
+                  <td>使用调用点名字，不做幂等改名</td>
+                </tr>
+                <tr>
+                  <td><code>value</code></td>
+                  <td>一个表达式</td>
+                  <td>调用点求值，宏体按值使用</td>
+                </tr>
+                <tr>
+                  <td><code>stmt</code></td>
+                  <td>恰好一条语句</td>
+                  <td>按语句结构替换</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">控制流</h3>
+          <pre><span class="d">#if</span> (cond) { ... } <span class="d">#elseif</span> (cond) { ... } <span class="d">#else</span> { ... }
+<span class="d">#while</span> (cond) { ... }
+<span class="d">#do</span> { ... } <span class="d">#while</span> (cond)
+<span class="d">#for</span> (init; cond; step) { ... }</pre>
+          <div class="note">
+            <strong>作用域模型</strong>：<code>#var</code> 与 <code>#const</code>/<code>#expr</code>/<code>#macro</code> 均可
+            <code>#undef</code>；
+            每个宏调用建立新帧，<code>#var</code> 帧间隔离（递归宏因此安全）。<code>#include</code> 文本插入，
+            不建立新作用域；宏在调用点展开，具备良好卫生性（名称可 <code>#local</code>）。
+          </div>
+
+          <h3 class="sub">汇编语句与指令编码</h3>
+          <p>
+            语句 IR 由 <code>lang_asm</code> 两趟汇编为 flat binary：第一趟构建符号表，第二趟编码并回填重定位。
+            x86-64 指令编码走数据驱动表，支持 Rex 前缀与 VEX 前缀发射。
+          </p>
+          <pre><span class="d">#macro</span> putc(ch: value) {
+    <span class="k">mov</span> rax, 1
+    <span class="k">mov</span> rsi, buf
+    <span class="k">mov</span> rdx, 1
+    <span class="k">syscall</span>
+}
+<span class="d">#macro</span> crc32(c: value, v: value) = ((c) &gt;&gt; 8) ^ table[((c) ^ (v)) &amp; 0xFF]</pre>
+        </section>
+
+        <!-- ===================== 测试 ===================== -->
+        <section class="block" id="testing">
+          <div class="kicker"><span class="dot"></span>Quality &amp; Testing</div>
+          <h2 class="sec-title">测试策略与用例</h2>
+          <p class="sec-lead">
+            测试是正确性的直接证据：Golden 测试保证输出字节级正确，单元测试锁定内部不变量，
+            文档示例校验保证技术文档与实现永不脱节。
+          </p>
+
+          <div class="grid cols-3">
+            <div class="card">
+              <div class="ic">◉</div>
+              <h5>Golden 测试</h5>
+              <p>读取 <code>test/</code> 目录源文件，比较预处理输出与 <code>.expect</code> 期望文件，逐字节精确比对。</p>
+            </div>
+            <div class="card">
+              <div class="ic">□</div>
+              <h5>单元测试</h5>
+              <p>覆盖词法、表达式、宏、配置解析等模块，直接断言边界行为与错误诊断。</p>
+            </div>
+            <div class="card">
+              <div class="ic">≡</div>
+              <h5>文档校验</h5>
+              <p>抽取 Markdown 中标注的示例块，喂给预处理器验证输出，保证文档代码真实可运行。</p>
+            </div>
+          </div>
+
+          <h3 class="sub">Golden 测试组织</h3>
+          <p>
+            每个测试源文件对应一个期望输出文件；<code>%if 1</code> 表示无依赖；需要引用的测试文件放
+            <code>test/inc/</code> 子目录；依赖文件用 <code>%depend</code> 指令声明。
+            所有 test 源文件中的输出行都无缩进，避免空格差异导致误报。
+          </p>
+
+          <h3 class="sub">单元测试用例一览</h3>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>测试目标</th>
+                  <th>关键覆盖</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>词法分析（lexer）</td>
+                  <td>注释、嵌套块注释、<code>%%</code> 转义、<code>%+</code> 拼接、十六进制数字</td>
+                </tr>
+                <tr>
+                  <td>表达式求值（expr）</td>
+                  <td>完整运算符优先级、一元、位移、位运算、短路逻辑与 uint64 回绕</td>
+                </tr>
+                <tr>
+                  <td>宏存储（macro）</td>
+                  <td>大小写敏感/不敏感查找、多行宏按范围重载、同键替换</td>
+                </tr>
+                <tr>
+                  <td>单行宏展开</td>
+                  <td>惰性/立即/数值宏、函数式调用括号、花括号分组、实参预展开</td>
+                </tr>
+                <tr>
+                  <td>多行宏执行</td>
+                  <td>参数替换、<code>%rotate</code>、<code>%local</code>、<code>%exitmacro</code>、递归宏</td>
+                </tr>
+                <tr>
+                  <td>配置解析</td>
+                  <td>JSONC 注释、合并优先级、非法类型报错</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">规模与门禁</h3>
+          <ul>
+            <li>CTest 注册 <strong>197</strong> 个用例：<strong>181</strong> 个 Golden + <strong>15</strong> 个单元测试 +
+              <strong>1</strong> 个文档校验。
+            </li>
+            <li>运行方式：<code>ctest --test-dir build</code>；也可 <code>ctest -R golden_</code> 只跑 Golden 子集。</li>
+            <li>新增特性需同步更新：语言规范 → 测试用例 → 技术文档，三者一致方可合并。</li>
+          </ul>
+          <pre><span class="c"># 全量测试</span>
+cmake -S . -B build &amp;&amp; cmake --build build
+ctest --test-dir build --output-on-failure</pre>
+        </section>
+      </main>
+    </div>
+
+    <footer>
+      <p>tatum · 现代汇编语言与宏预处理器技术文档 —— 基于 <code>docs/</code> 下设计文档与源码整理。</p>
+      <p style="margin-top:6px;">© 2026 tatum project</p>
+    </footer>
+
+    <script src="script.js" defer></script>
+  </body>
+</html>

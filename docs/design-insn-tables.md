@@ -1,0 +1,316 @@
+# 指令模式表设计演进记录
+
+> 本文档记录指令模式数据驱动架构的设计分析、与 NASM 实现的对比结论，
+> 以及改进计划的实施状态，为后续设计改进提供痕迹。只陈述事实与已明确
+> 的决策；未实施条目一律标注为"计划"，不得当作已实现功能引用。
+
+- 记录日期：2026-11-10
+- 参考：`docs/architecture.md`（模块说明）、`tools/insns.dat`（数据格式）、
+  NASM 源码（`C:\Users\marcv\github\netwide-assembler\nasm`）与
+  NASM 用户手册（`C:\Users\marcv\技术资料\NASM\nasmdoc.pdf`）
+
+## 1. 背景
+
+最早的汇编逻辑固化在 `src/lang_asm.c` 中（手写编码函数族，迁移前该文件
+约 4500+ 行）。后来改为数据驱动：`tools/insns.dat` 描述指令形式，
+`tools/gen_insn_tables.py` 生成 `src/lang_insn_tables.h`（操作数类型枚举、
+`InsnForm` 模式表、`InsnDef` 助记符表），`lang_asm.c` 中的模式引擎负责
+匹配与编码。目标是**增加指令尽量不修改 C 源码**。
+
+## 2. 当前架构与"三层边界"
+
+数据流：`insns.dat`（约 1278 行 / 1005 个形式）→ `gen_insn_tables.py`
+→ `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
+`emit_*_form` 发射）。编码规格分 6 类（VEX / SSE / FIXED / X87 / GPR /
+BR），操作数类型词 48 个。
+
+"增加指令不改 C"只在第一层成立，实际是三层边界：
+
+| 层 | 场景 | 需要改动的文件 |
+|---|---|---|
+| ① 纯数据 | 新指令可用现有类型词 + 现有编码种类表达 | 只改 `insns.dat` + 重新生成 |
+| ② 新类型词 | 需要新的操作数类别（如 AVX-512 的 `kreg`） | `OPERAND_TYPES`（py）+ HEADER 枚举（py）+ `match_gpr_op`/`op_type_reg_w`/`op_type_mem_w`（C）+ 错误诊断链（C，`lang_asm.c:2624` 起按类型词硬编码）——共 4 处 |
+| ③ 新编码种类 | 新前缀/新 ModRM 语义（如 EVEX） | 生成器新增 kind + `lang_asm.c` 新增 `emit_*_form` + `InsnForm` 加字段 |
+
+寄存器表（`RegDef`，`lang_asm.c` 原手写）不属于上述任何一层：加新寄存器
+类（zmm/k）必须改 C 源码（见 4 节 A4，已解决）。
+
+## 3. 与 NASM 的对比
+
+NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、
+`asm/assemble.c`）：
+
+1. **数据文件的组宏展开**：`$bwdq`、`$arith`、`$shift` 等组宏经
+   `x86/preinsns.pl` 展开成具体行，6005 行数据覆盖 8086 至 APX/AVX-512
+   全部指令，数据密度远高于逐行书写。
+2. **操作数布局字母 + 前缀描述符**：`MOV reg#,rm# [rm: o# 8a# /r]`
+   声明哪个操作数进 ModRM.reg/rm/立即数位；`evex.nf0.nd0.l0.m4.o#` 把
+   前缀本身也写成数据，由通用编码器解释，新前缀类（rex2）只需扩展词汇。
+3. **字节码中间表示**：`insns.pl` 把编码字符串编译成压缩字节码
+   （`insnsb.c`），`assemble.c` 中的解释器执行——编码可以是任意字节
+   序列，不受固定字段约束。
+4. **评分匹配而非首匹配**：`matches()` 对全部模板打分（`MOK_GOOD`/
+   `MOK_FUZZYn`），配合 `OPT`/`SM`/`ND`/`SDWORD` 旗标做选择；短立即数
+   形式靠 `ib,s` 声明，`-O0/-O1/-Ox` + `strict` 关键字控制（手册
+   2.1.24、3.7 节）。
+5. **寄存器数据驱动**：`x86/regs.dat` 声明寄存器及类别（含范围展开
+   `r8-31b`）。
+6. **伪指令也在数据里**：DB/DW/RESB/INCBIN/EQU 都是 `insns.dat` 的行。
+7. **单一数据源双产物**：同一数据生成汇编器与反汇编器两套表；
+   助记符查找用生成的完美哈希（`perllib/phash.ph`），非线性扫描。
+
+### 优劣对比
+
+NASM 占优：
+
+- **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；tatum
+  48 个类型词的语义散在 C 的匹配函数与诊断链里，每加一个词动 4 处文件。
+  `al/eax/dx`（in/out 隐式累加器）正因 C 侧缺支持而被移除。
+- **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），
+  tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选
+  movabs，tatum 直接报值域错误。tatum 的松弛只覆盖分支，无立即数
+  缩短、无 `strict`。
+- **数据密度**：组宏展开，维护成本低。
+- **查找性能**：完美哈希 vs tatum 的 702 个助记符线性扫描（每个指令
+  语句一次；`reg_lookup` 同理）。
+- **前瞻性**：EVEX/APX 在 NASM 已是纯数据；tatum 到 AVX-512 需要第
+  ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
+
+tatum 占优：
+
+- **简单性与构建独立性**：无 Perl、无字节码解释器、构建期不依赖代码
+  生成；生成物入库，`tests/check_insn_tables.py` 在 CI 里校验重新生成
+  与入库文件逐字节一致，并验证生成器对非法数据的拒绝路径。
+- **诊断质量**：最佳匹配错误链给出"operand N of 'x' must be …"级别
+  的定制信息；NASM 只有 `MERR_OPSIZEMISMATCH` 类笼统错误。
+- **引擎规模与历史包袱**：NASM `assemble.c` 4197 行承载三十年特殊
+  旗标（HLE/ZU/NF!/APX/…）；tatum 匹配/发射分层清晰。
+- **数据校验更主动**：生成器校验角色约定（ModRM.reg/vvvv 必须纯
+  寄存器等）并拒绝非法行；NASM 的很多约束只在运行时暴露。
+
+设计取舍：
+
+- **首匹配 vs 评分匹配**：tatum 用数据排序表达优先级（`insns.dat`
+  头部注释"第一条完全匹配的形式胜出，值域敏感的形式应写在前面"），
+  简单但排序错误会静默改变编码；NASM 用旗标 + 评分，稳健但复杂。
+- **固定字段 vs 字节码**：`InsnForm` 的 21 个字段标签联合简单直白，
+  但字段增删脆弱（2026-11-10 修复的 `Form()` 构造参数错位即此类：
+  头文件仍能编译、损坏静默入库）；NASM 字节码规避了结构漂移，代价
+  是一个解释器。
+
+## 4. 改进计划与状态
+
+| 编号 | 内容 | 状态 |
+|---|---|---|
+| A1 | 生成排序助记符表 + 二分查找（替换 `insn_db_lookup` 线性扫描） | ✅ 已实施（2026-11-10） |
+| A2 | 生成器形式重叠检测：同签名多行必须值域窄者在前，否则报错 | ✅ 已实施（2026-11-10） |
+| A3 | 生成器改用 C11 designated initializers 输出 `InsnForm`/`InsnDef` | ✅ 已实施（2026-11-10） |
+| A4 | 寄存器表数据化：新增 `tools/regs.dat`，由 `gen_cpu_tables.py` 生成 `RegDef`/`REGS[]` | ✅ 已实施（2026-11-10） |
+| B5 | 类型词语义表驱动化：生成 per-type 描述符，`match_gpr_op` 与诊断链改查表，新类型词不再改 C | ✅ 已实施（2026-11-10） |
+| B6 | 组宏展开（仿 `$bwdq/$arith/$shift`），降低数据冗余 | ✅ 已实施（2026-11-10） |
+| C7 | 短立即数形式 + 值域回退 + `strict` 关键字（对齐 NASM `-O1` 语义） | ✅ 已实施（2026-11-10） |
+| C8 | 前缀描述符化 + EVEX（AVX-512）：含 `{k}{z}` 装饰符解析、disp8×N 压缩、新寄存器类 | ✅ 首批实施（2026-11-10，后续扩展见实施记录） |
+| D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | 计划 |
+
+## 5. 实施记录
+
+### 2026-11-10：C8 第四批（标量 EVEX 与嵌入式舍入/SAE）
+
+- **嵌入式舍入/SAE**：`{rn-sae}`/`{rd-sae}`/`{ru-sae}`/`{rz-sae}`/
+  `{sae}` 装饰符（目标操作数，tatum 语法与 NASM 的尾部独立装饰符
+  等价）；`Operand.rc`（1..4=RC 值、5=sae）；编码进 EVEX.b=1 与
+  LL 位（rn=00..rz=11，sae=00）；仅标量（l==0）形式、与广播互斥。
+  `parse_decorators` 重构为多记号装饰符（`rn-sae` 词法上是
+  IDENT '-' IDENT 三个记号，按拼接文本识别）。
+- **标量 EVEX 行**（10 行，L0 强制）：vaddss/vaddsd/vsubss/vsubsd/
+  vmulss/vmulsd/vdivss/vdivsd/vsqrtss/vsqrtsd——同签名与 VEX 行并存
+  （A2 kind 例外），装饰符（含舍入）强制 EVEX。交叉验证发现 sd 族
+  EVEX 为 W1（5 行补 W 标志）。
+- **测试**：新增 16 个单元用例（舍入四种模式、sae、掩码/零合并
+  组合、内存形式；全部经 NASM/iced 核对 + 4 个错误路径），
+  test_lang_asm 2648 → 2680 项检查；完整套件 199/199。
+- **文档**：syntax-v0.1.md（SAE 装饰符、标量 EVEX 形式）；本记录
+  归档。
+
+### 2026-11-10：C8 第三批（广播 {1toN}、W1 修正）
+
+- **广播 `{1toN}`**：新类型词 `m32bcst`/`m64bcst`（`F_BCST` 标志：
+  广播词与 `{1toN}` 装饰符互为前提，普通内存不匹配广播词、装饰过
+  的内存不匹配普通向量词）；`Operand.bcst` 记录 N；EVEX 发射增加
+  b 位（P2 bit4）；N × 元素字节数必须等于形式向量宽度（128/256/512
+  → 1to4/8/16 等），不符报错；disp8 按元素大小压缩（T4/T8 字面
+  元组）。词法器为 `1to16` 增加整体记号扫描（1toN 以数字开头，
+  原实现按"数字后跟标识符"直接报错）。新增 7 行（vaddps/vaddpd/
+  vmulps/vpaddd/vpaddq/vpandd/vpcmpeqd 的广播形式）。
+- **W1 修正**：交叉验证发现批 1 的 EVEX pd/q 形式缺 W 标志
+  （vaddpd/vsubpd/vmulpd 修正；vpaddq 的 EVEX 行整体缺失，补上）。
+- **测试**：新增 18 个单元用例（广播全部经 NASM/iced 核对 + 4 个
+  错误路径：N 不符、广播词缺装饰符、装饰符位置错误、元素不符），
+  test_lang_asm 2612 → 2648 项检查；完整套件 199/199。
+- **文档**：syntax-v0.1.md 补充 `{1toN}` 语法与广播元组规则；
+  本记录归档。
+
+### 2026-11-10：C8 第二批（掩码目标、转换、TFV 元组）
+
+- **掩码目标形式**：新类型词 `k`（K_KREG 匹配类别：宽度 0 的特殊
+  寄存器，k0..k7，不可作 ModRM.rm/vvvv）；比较/测试类指令
+  （vpcmpeqd/vpcmpeqq/vpcmpgtd/vpcmpgtq/vptestmd/vptestmq）的 k 目的
+  编码进 ModRM.reg、写掩码 `{kN}` 进 aaa；k 目的与 `{z}` 互斥
+  （与 NASM 一致）。新增 8 行。
+- **TFV 全向量元组**：修复批 1 的隐患——宽度共享行（vzx）固定
+  T64 会使 xmm/ymm 形式的 disp8 按错误元组压缩（`[rax+64]` 误编为
+  disp8×64）。新增 `TFV` 后缀（tuple=0xFF），发射时按形式宽度缩放
+  （N=16<<l）；全部 vzx 行改 TFV。交叉验证含 xmm/ymm/zmm 三种宽度
+  的 disp8 压缩。
+- **转换指令**：vcvtdq2ps（等宽 TFV）、vcvtps2pd（源半宽：T32 的
+  512 形式 + L0/T8、L1/T16 的 128/256 形式）、vcvtpd2ps（目的半宽：
+  L2 强制 512 的 EVEX.W1 形式 + L0/T16 的 128 形式）。新增 4 行。
+- **A2 规则细化**：同签名但不同 kind 的形式允许并存（VEX 与 EVEX
+  的 xmm/ymm 转换形式），非 EVEX 形式必须在前——无装饰符时按顺序
+  取前者，装饰符只允许 EVEX 使后者可达。校验器正确拦截了初次添加
+  时的"歧义"冲突，规则随语义细化。
+- **测试**：新增 23 个单元用例（字节全部经 NASM/iced 核对 + 4 个
+  错误路径），test_lang_asm 2566 → 2612 项检查；完整套件 199/199。
+- **文档**：syntax-v0.1.md 的 AVX-512 段重写（掩码目标、转换、
+  TFV/元组规则、VEX/EVEX 自动选择语义）；本记录归档。
+
+### 2026-11-10：C8 首批 EVEX/AVX-512
+
+- **寄存器**：`regs.dat` 增加 zmm0..31（宽度 64）与 k0..7（宽度 0，
+  不可作地址寄存器）；寄存器编码范围放宽到 0..31。
+- **新类型词**：`vzx`/`vzx/mvzx`/`mvzx`/`zmm`/`zmm/m512`（
+  `F_VEC_ANY` 标志：xmm/ymm/zmm 等宽族）+ 新诊断类别 `E_VEC3`。
+- **EVEX 编码规格**（kind=6）：`EVEX.[NDS|NDD|W|L0|L1|L2]<pp>.
+  <map>:<opc>(/r|/N|/s)[+ib][.T4|T8|T16|T32|T64]`，`InsnForm` 增加
+  `tuple` 字段；EVEX 前缀发射按 NASM/Intel 权威位布局（P0 的
+  R3/X3/B3/R4 补码位、向量 rm 的 B4 占用 X3 槽、索引 X4 在 P1
+  bit2、vvvv V4 在 P2 bit3），全部期望字节经本机 NASM + iced-x86
+  双重核对（20 个交叉验证用例逐字节一致，含 zmm16..31 高寄存器）。
+- **装饰符**：`{k1}..{k7}{z}`（`{z}` 必须与掩码同时出现，`{k0}`
+  拒绝）；lang 解析器允许语句内平衡的 `{..}` 分组（未闭合报错）；
+  装饰符只允许 EVEX 形式的目标操作数，出现装饰符时 xmm/ymm 也强制
+  EVEX 编码。
+- **disp8×N 压缩**：`mem_analyze` 增加 `disp8_scale` 参数，disp8 仅
+  当位移为 N 的倍数且商落在有符号 8 位时选用，写入压缩值；符号
+  引用恒用 disp32（两趟长度稳定）。
+- **逐形式能力检查**：`InsnForm` 增加 `feat` 字段（生成器发射），
+  `enc_insn_db` 在匹配成功后按形式检查扩展要求——修复了同一助记符
+  混有 VEX/EVEX 形式时 `InsnDef.feat`（只取首形式）漏检的设计缺陷。
+- **数据**：首批 17 行 AVX-512 指令（`vaddps`/`vaddpd`/`vsubps`/
+  `vsubpd`/`vmulps`/`vmulpd`/`vpaddd`/`vpsubd`/`vpandd`/`vpord`/
+  `vpxord`/`vmovdqu32`/`vmovdqu8`/`vpslld`/`vpsrld`），形式总数
+  1015 → 1032；`avx512f`/`avx512bw` 键在 cpus.dat 中已存在。
+- **测试**：新增 26 个单元用例（编码字节全部经 NASM/iced 验证 +
+  错误路径），test_lang_asm 2514 → 2566 项检查；完整套件 199/199。
+- **后续扩展**（本阶段未含）：EVEX 广播 `{1toN}`、嵌入式舍入/SAE
+  （b 位）、掩码目标形式（比较类指令的 k 目的）、`avx512vl` 等更多
+  指令与元组类型（HV/QV/T1S…）——机制均已就位，逐批加数据行即可。
+- **文档**：syntax-v0.1.md（装饰符/寄存器/AVX-512 首批指令）、
+  architecture.md（EVEX 形式说明）同步；本记录归档。
+
+### 2026-11-10：C7 短立即数形式 + 值域回退 + `strict`
+
+- **数据**：`IMM_CODES` 重编号（按值域宽窄排序，新增 `ibs`=符号扩展
+  imm8 短形式，值 3）；`insns.dat` 新增 10 行短形式（`$arith` 组的
+  `83/N+ibs` 模板 ×8、`push 6A/n+ibs`、`imul 6B/r+ibs`），形式总数
+  1005 → 1015。
+- **匹配语义**（`insn_imm_selectable`，文档见 syntax-v0.1.md 9.6）：
+  - `ibs` 短形式仅当立即数为**常量**且值域满足时匹配；含符号引用
+    （含 `$`）一律跳过 → 宽形式恒可用，两趟长度稳定、语句大小与
+    符号值无关；
+  - `strict byte/word/dword/qword`（解析于 `parse_operand`，新增
+    `Operand.strict`）只匹配对应编码宽度的立即数形式，`strict` 仅
+    允许立即数操作数；单独出现的 `strict` 标识符仍按普通符号处理。
+- **语义变化**（计划内）：`add eax, 5` → `83 C0 05`（原 `81`）、
+  `push 33` → `6A 21`（原 `68`）、`imul eax, ebx, 5` → `6B C3 05`
+  （原 `69`）；符号立即数行为不变（恒用宽形式）。既有测试与 golden
+  期望（lang_basic.hex）按新语义更新并逐字节核对。
+- **测试**：新增/更新 27 个单元用例（短形式选择、超值域回退、符号
+  立即数确定性、strict 全组合与错误路径），先确认失败再实现；
+  `tests/check_insn_tables.py` 与完整套件（199/199）保障无回归。
+- **文档**：`docs/syntax-v0.1.md` 9.6 节重写立即数形式选择规则并
+  新增 `strict` 说明；本记录同步。
+
+### 2026-11-10：B5 类型词语义表驱动化 + B6 组宏展开
+
+- **B5**：`gen_insn_tables.py` 的 `OPERAND_TYPES` 重构为 `TYPE_WORDS`
+  词汇表（每个词条带 kind/flags/reg_w/reg_code/mem_w/err_kind/
+  err_width/size_hint 八个语义字段），生成 `INSN_OP_DESCS` 描述符表
+  （`InsnOpDesc`）与枚举；`lang_asm.c` 的 `match_gpr_op`/
+  `match_insn_op`/`op_type_is_vec`/`op_type_reg_w`/`op_type_mem_w`/
+  `op_type_is_mem_only` 删除，替换为描述符驱动的
+  `match_gpr_desc`/`match_vpath_desc`/`match_insn_op`；约 130 行的
+  按类型词硬编码诊断链替换为 `report_match_error`（按 `err_kind`/
+  `err_width` 类别格式化，消息文本逐字不变——GPR 类消息按位宽显示、
+  宽度值取自描述符）。**新增类型词 = 只改 `TYPE_WORDS` 登记 + 重新
+  生成，`lang_asm.c` 零改动**（第 ② 层边界消除）。
+- **B6**：生成器新增组宏预处理器（`expand_groups`）：
+  `$group <名称> {<助记符>:<十六进制值>, ...}` 定义成员，
+  `$<名称> <操作数表> <编码模板> <扩展>` 模板行按"成员 × 模板"展开，
+  `{p}`/`{p:X}`/`{p+8}`/`{p//8}` 等单步算术替换；展开在四字段解析前
+  完成，产物参与既有全部校验。数据文件转换 6 个指令族：
+  `$arith`（8 大算术）、`$jcc`（含全部别名，30 成员）、`$cmovcc`、
+  `$setcc`、`$shift4`/`$rot`、`$incdec`/`$negnot`——`insns.dat` 从
+  1278 行降至 1152 行，展开后仍为 702 助记符/1005 形式（与转换前
+  逐行等价；期间 `sub`/`xor` 值写反被单元测试当场捕获并修正）。
+- **测试**：`tests/check_insn_tables.py` 新增 2 个组宏拒绝用例（未知
+  组、模板未紧跟定义）与 1 个正向用例（展开产物校验），连同
+  B5 的语义等价性由完整测试套件保障（199/199，含既有指令字节级
+  断言与诊断消息回归）。
+- **文档**：`tools/insns.dat` 头部新增组宏语法说明；本记录同步。
+
+### 2026-11-10：审查发现修复 + 回归测试补强
+
+对 2026-11-10 代码审查发现的剩余问题逐项修复，并为每个问题补上
+回归测试（先写测试确认失败、再修复、确认通过）：
+
+- **RIP 相对位移**（`[rel]` + 尾随立即数/前缀）：`emit_modrm` 改为记录
+  `RipFix` 回填项（disp32 占位），`encode_insn` 在指令完整拼装后
+  （含 lock/rep 前缀）统一求值并回填，`resolve_rip_fixes` 负责值域
+  检查与错误定位。回归测试：`mov dword [rel b], 1`、`vpshufd xmm0,
+  [rel f], 0`、`lock add dword [rel a], eax`（修复前分别编出 disp=4/1/1）。
+- **分支松弛 `$` 求值**：`Asm` 增加 `cur_override`/`has_cur_override`，
+  `relax_step` 对每个 `BranchRec` 按分支自身位置覆盖 `$`。回归测试：
+  `jmp $-127`（此前被错误拒绝）与 `jmp $+5`。
+- **VEX 移位立即数形式**：10 行数据 `vx,vx/mvx,imm8` 改为 `vx,vx,imm8`
+  （Intel 无内存编码；此前 `vpslld ymm2, [rbx], 4` 编出 #UD 字节）。
+  回归测试：内存源全部 asm_fail + 寄存器源正例 `vpslld ymm1, ymm2, 4`
+  = `C5 F5 72 F2 04`。
+- **vmovss/vmovsd 操作数模型**：三操作数 merge 改 `xmm,xmm,xmm`、
+  两操作数 load 改 `xmm,m32|m64`（此前内存 merge 编出 #UD、寄存器
+  load 编出隐式 xmm0 merge）。回归测试：四种错误形式全部 asm_fail。
+- **孤儿文档注释**：删除 `lang_asm.c` 中描述已删除手写编码器的注释。
+- **生成器正向用例**：`tests/check_insn_tables.py` 增加 2 个正向用例
+  （同签名值域窄在前被接受、N66 标志写入 `.no66 = 1`），防止校验
+  过严或标志解析回归。
+- **验证**：Debug/Release 零警告，完整 ctest 199/199 通过，
+  test_lang_asm 单测 2474 项检查全部通过。
+
+### 2026-11-10：A1–A4
+
+- **A1 排序助记符表 + 二分查找**：`gen_insn_tables.py` 的 `generate()`
+  按助记符（忽略大小写）排序 `INSN_DEFS`；生成头文件中的
+  `insn_mn_eq` + 线性扫描替换为 `insn_mn_cmp` + 二分查找。形式顺序
+  不变，匹配语义不变（纯性能重构，无行为测试新增）。
+- **A2 形式重叠检测**：`gen_insn_tables.py` 的 `parse()` 新增同签名
+  校验：签名与立即数后缀都相同 → 报"ambiguous"；值域窄的形式声明在
+  后 → 报"narrower … declare narrower forms first"。
+  `tests/check_insn_tables.py` 新增 2 个拒绝用例（先写测试、确认失败、
+  再实现）。
+- **A3 designated initializers**：`INSN_FORMS`/`INSN_DEFS` 全部改为
+  C99 designated initializers 输出，字段增删不再静默错位（背景：
+  2026-11-10 修复的 `Form()` 构造参数错位事故，正是位置绑定的后果）。
+- **A4 寄存器表数据化**：新增 `tools/regs.dat`（名称/宽度/编码/标志，
+  100 个寄存器，含 high8 与 force_rex 标志），`gen_cpu_tables.py` 读取
+  并生成 `RegDef`/`REGS[]` 到 `lang_cpu_tables.h`；`lang_asm.c` 删除
+  手写 `RegDef`/`REGS[]`（约 60 行），保留 `ST_REGS` 与 `reg_lookup`。
+  寄存器语义与顺序完全不变（原有 100 个寄存器逐一对应）。
+- **测试基础设施**：`tests/check_insn_tables.py` 扩展为同时校验
+  `lang_insn_tables.h` 与 `lang_cpu_tables.h` 的重新生成一致性（临时
+  目录执行、不修改源码树），非法数据行拒绝用例增至 7 个。
+- **验证**：Debug 构建零警告，完整 ctest 199/199 通过（含新增
+  `insn_tables_gen` 用例）。
+- **文档**：`docs/architecture.md` 同步更新（寄存器表来源、排序查找、
+  生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的
+  过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充
+  生成器对排序契约的校验说明。

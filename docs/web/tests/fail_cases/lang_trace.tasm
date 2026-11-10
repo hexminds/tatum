@@ -1,0 +1,7 @@
+#macro inner() {
+    #const x = missing + 1
+}
+#macro outer() {
+    inner()
+}
+outer()

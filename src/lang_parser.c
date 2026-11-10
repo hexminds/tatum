@@ -936,19 +936,25 @@ static LangStmt *parse_raw(Parser *p) {
         if (depth == 0 && (is_sep(t) || is_punct(t, "}"))) {
             break;
         }
-        if (is_punct(t, "{")) {
-            lang_toklist_free(v, n);
-            lang_stmt_free(s);
-            fail(p, t, "unexpected '{' in statement");
-            return NULL;
-        }
-        if (is_punct(t, "(") || is_punct(t, "[")) {
+        /* 大括号作为分组参与深度配对：允许 {k1}{z} 等操作数装饰符
+         * 出现在语句内（由汇编器的操作数解析处理）。 */
+        if (is_punct(t, "(") || is_punct(t, "[") || is_punct(t, "{")) {
             depth++;
-        } else if (depth > 0 && (is_punct(t, ")") || is_punct(t, "]"))) {
+        } else if (depth > 0 &&
+                   (is_punct(t, ")") || is_punct(t, "]") ||
+                    is_punct(t, "}"))) {
             depth--;
         }
         tokvec_push(&v, &n, &cap, t);
         p->i++;
+    }
+
+    /* 语句内允许平衡的 {..} 分组（操作数装饰符），未闭合时报错。 */
+    if (depth > 0) {
+        lang_toklist_free(v, n);
+        lang_stmt_free(s);
+        fail(p, first, "unterminated '{' in statement");
+        return NULL;
     }
 
     s->u.raw.v = v;
