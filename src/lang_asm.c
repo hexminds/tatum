@@ -3559,6 +3559,29 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                           " operand", d->mn, iop->width * 8);
             return false;
         }
+        /* 装饰符把同个数（且唯一同个数）的非 EVEX 形式全部过滤掉时，
+         * expect_nops 会静默返回 true（got==want），导致语句不报错、
+         * 零字节输出。此路径必须报装饰符错误。 */
+        bool same_nops = false;
+        for (unsigned k = 0; k < d->n_forms; k++) {
+            if (INSN_FORMS[d->first_form + k].nops == ol->n) {
+                same_nops = true;
+                break;
+            }
+        }
+        if (same_nops) {
+            for (int p = 0; p < (int)ol->n; p++) {
+                if (ol->ops[p].mask || ol->ops[p].zeroing ||
+                    ol->ops[p].bcst || ol->ops[p].rc) {
+                    diag_error_at(a->file, ol->ops[p].line, ol->ops[p].col,
+                                  "decorator is only valid on EVEX forms; "
+                                  "instruction '%s' has no matching EVEX "
+                                  "form",
+                                  d->mn);
+                    return false;
+                }
+            }
+        }
         return expect_nops(a, d->mn, ol->n,
                            INSN_FORMS[d->first_form].nops, line, col);
     }

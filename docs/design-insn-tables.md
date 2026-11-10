@@ -114,6 +114,23 @@ tatum 占优：
 
 ## 5. 实施记录
 
+### 2026-11-10：B1.2 AVX-512 移位与旋转（P8）
+
+- **数据**：新增 21 行（`vpsllq`/`vpsrlq`/`vpsraq` 的 EVEX.NDD.W
+  imm8 形式；`vpsllvq`/`vpsrlvq`/`vpsravq` 与 `vprolvd`/`vprorvd`/
+  `vprolvq`/`vprorvq` 的 EVEX.NDS 形式及 `m32bcst`/`m64bcst` 广播
+  形式；`vprold`/`vprord`/`vprolq`/`vprorq` 的 EVEX.NDD imm8
+  形式），全部要求 avx512f；形式总数 1062→1083、助记符 710→722。
+- **修复既有 bug**：装饰符把同个数的非 EVEX 形式全部过滤掉、且无
+  匹配 EVEX 形式时（如 `vpsllq xmm0, xmm1{k1}, xmm2`），
+  `expect_nops` 因 got==want 静默返回 true——语句不报错、零字节
+  输出。现在报 `decorator is only valid on EVEX forms...` 错误。
+- **测试**：24 个正例 + 6 个负例（先确认失败再实现；全部经本机
+  NASM 2.16+ 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、
+  disp8×64 边界、广播 `{1to8}`/`{1to16}`、VEX/EVEX 自动选择与
+  装饰符错误路径）；test_lang_asm 2721→2744 项检查；完整套件
+  204/204。
+
 ### 2026-11-10：D9 `insns.dat` 头部"新增指令涉及改动范围"指引
 
 - 在 `insns.dat` 头部新增改动范围小节，按三层边界写明：①纯数据只改

@@ -738,11 +738,16 @@ dq 0x1234
   `vpxord`（EVEX.NDS，xmm/ymm/zmm 等宽，要求 avx512f）、掩码传送
   `vmovdqu32`（avx512f）/`vmovdqu8`（avx512bw）的装载/存储形式、
   移位立即数 `vpslld`/`vpsrld`（EVEX.NDD：目标在 vvvv、源在
-  ModRM.rm）、掩码目标比较/测试 `vpcmpeqd`/`vpcmpeqq`/`vpcmpgtd`/
-  `vpcmpgtq`/`vptestmd`/`vptestmq`（目的为 k0..k7，编码进
-  ModRM.reg；`{kN}` 写掩码编码进 aaa，k 目的不允许 `{z}`）、转换
-  `vcvtdq2ps`（等宽）/`vcvtps2pd`（源宽为目标一半，HV 元组
-  disp8×32）/`vcvtpd2ps`（目标宽为源一半，L2 强制 512 形式）。
+  ModRM.rm）及 qword 形式 `vpsllq`/`vpsrlq`/`vpsraq`（EVEX.NDD.W）、
+  变量计数移位 `vpsllvq`/`vpsrlvq`/`vpsravq`（EVEX.NDS.W）、旋转
+  `vprold`/`vprord`/`vprolq`/`vprorq`（imm8 与变量计数两种形式，
+  qword 为 W1；以上均要求 avx512f，变量计数形式含
+  `{1to8}`/`{1to16}` 广播形式）、掩码目标比较/测试
+  `vpcmpeqd`/`vpcmpeqq`/`vpcmpgtd`/`vpcmpgtq`/`vptestmd`/`vptestmq`
+  （目的为 k0..k7，编码进 ModRM.reg；`{kN}` 写掩码编码进 aaa，
+  k 目的不允许 `{z}`）、转换 `vcvtdq2ps`（等宽）/`vcvtps2pd`
+  （源宽为目标一半，HV 元组 disp8×32）/`vcvtpd2ps`（目标宽为源
+  一半，L2 强制 512 形式）。
   标量算术 `vaddss`/`vaddsd`/`vsubss`/`vsubsd`/`vmulss`/`vmulsd`/`vdivss`/`vdivsd`/`vsqrtss`/`vsqrtsd` 的 EVEX
   形式（L0 强制，支持掩码/零合并与嵌入式舍入；ss 为 W0、
   sd 为 W1）。

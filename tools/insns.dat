@@ -291,6 +291,7 @@ vpslld      vx,vx,imm8  VEX.NDD.66.0F:72/6+ib avx2
 vpslld      vzx,vzx,imm8  EVEX.NDD.66.0F:72/6+ib  avx512f
 vpsllq      vx,vx,xmm/m128  VEX.NDS.66.0F:F3/r    avx2
 vpsllq      vx,vx,imm8  VEX.NDD.66.0F:73/6+ib avx2
+vpsllq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:73/6+ib  avx512f
 vpsrlw      vx,vx,xmm/m128  VEX.NDS.66.0F:D1/r    avx2
 vpsrlw      vx,vx,imm8  VEX.NDD.66.0F:71/2+ib avx2
 vpsrld      vx,vx,xmm/m128  VEX.NDS.66.0F:D2/r    avx2
@@ -298,10 +299,36 @@ vpsrld      vx,vx,imm8  VEX.NDD.66.0F:72/2+ib avx2
 vpsrld      vzx,vzx,imm8  EVEX.NDD.66.0F:72/2+ib  avx512f
 vpsrlq      vx,vx,xmm/m128  VEX.NDS.66.0F:D3/r    avx2
 vpsrlq      vx,vx,imm8  VEX.NDD.66.0F:73/2+ib avx2
+vpsrlq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:73/2+ib  avx512f
 vpsraw      vx,vx,xmm/m128  VEX.NDS.66.0F:E1/r    avx2
 vpsraw      vx,vx,imm8  VEX.NDD.66.0F:71/4+ib avx2
 vpsrad      vx,vx,xmm/m128  VEX.NDS.66.0F:E2/r    avx2
 vpsrad      vx,vx,imm8  VEX.NDD.66.0F:72/4+ib avx2
+
+# ---------------- AVX-512 移位与旋转（B1.2） ----------------
+
+vpsraq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:72/4+ib  avx512f
+
+vpsllvq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:47/r.TFV avx512f
+vpsllvq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:47/r.T8  avx512f
+vpsrlvq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:45/r.TFV avx512f
+vpsrlvq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:45/r.T8  avx512f
+vpsravq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:46/r.TFV avx512f
+vpsravq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:46/r.T8  avx512f
+
+vprold      vzx,vzx,imm8  EVEX.NDD.66.0F:72/1+ib  avx512f
+vprord      vzx,vzx,imm8  EVEX.NDD.66.0F:72/0+ib  avx512f
+vprolq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:72/1+ib  avx512f
+vprorq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:72/0+ib  avx512f
+
+vprolvd     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:15/r.TFV avx512f
+vprolvd     vzx,vzx,m32bcst  EVEX.NDS.66.0F38:15/r.T4  avx512f
+vprorvd     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:14/r.TFV avx512f
+vprorvd     vzx,vzx,m32bcst  EVEX.NDS.66.0F38:14/r.T4  avx512f
+vprolvq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:15/r.TFV avx512f
+vprolvq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:15/r.T8  avx512f
+vprorvq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:14/r.TFV avx512f
+vprorvq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:14/r.T8  avx512f
 
 vpslldq     vx,vx,imm8  VEX.NDD.66.0F:73/7+ib avx2
 vpsrldq     vx,vx,imm8  VEX.NDD.66.0F:73/3+ib avx2
