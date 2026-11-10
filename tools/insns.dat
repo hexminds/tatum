@@ -131,6 +131,17 @@
 #     短分支在布局松弛不满足 rel8 时自动改用近分支。
 # - 所需扩展：gen_cpu_tables.py FEATURES 中的键，或 - 表示不限制。
 #
+# 新增指令涉及的改动范围（三层边界，详见 docs/design-insn-tables.md
+# 第 2 节）：
+#   ① 纯数据：新指令可用现有类型词与编码种类表达时，只改本文件并
+#      重新生成 lang_insn_tables.h。
+#   ② 新类型词：在 tools/gen_insn_tables.py 的 TYPE_WORDS 词汇表中
+#      登记（语义、匹配类别与诊断类别随词声明），C 源码零改动。
+#   ③ 新编码种类：生成器新增 kind 解析与校验，并在 src/lang_asm.c
+#      新增对应的 emit_*_form 发射函数与 InsnForm 字段。
+#   寄存器类独立于三层：新寄存器类别（如 zmm/k）只改 tools/regs.dat
+#   并重新生成寄存器表。
+#
 # 修改后运行 python tools/gen_insn_tables.py 重新生成
 # src/lang_insn_tables.h；生成文件纳入源码树，正常构建不依赖 Python。
 
