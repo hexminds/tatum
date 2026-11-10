@@ -877,6 +877,49 @@ add_test(NAME golden_lang_facilities
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# ELF64 ET_REL 端到端：节属性、global/extern、数据/立即数/内存/分支重定位
+add_test(NAME golden_lang_elf64_basic
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_elf64_basic.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_elf64_basic.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_elf64_basic.o
+        -DHEX=1
+        "-DARGS=--frontend=lang;--format=elf64"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# org 仅适用于 flat binary：ELF64 输出时拒绝
+add_test(NAME golden_lang_elf64_org
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_org.tasm
+        "-DARGS=--frontend=lang;--format=elf64"
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_elf64_org PROPERTIES
+    PASS_REGULAR_EXPRESSION "org requires flat binary output")
+
+# 外部符号不能作为立即数操作数
+add_test(NAME golden_lang_elf64_imm_sym
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_imm_sym.tasm
+        "-DARGS=--frontend=lang;--format=elf64"
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_elf64_imm_sym PROPERTIES
+    PASS_REGULAR_EXPRESSION
+        "symbol reference is not allowed in the immediate operand")
+
+# 跨节符号差：无法表示为单一重定位
+add_test(NAME golden_lang_elf64_cross_diff
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_elf64_cross_diff.tasm
+        "-DARGS=--frontend=lang;--format=elf64"
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_elf64_cross_diff PROPERTIES
+    PASS_REGULAR_EXPRESSION
+        "symbol difference requires both symbols to be defined in the same section")
+
 # align 参数不是 2 的幂：汇编期报错
 add_test(NAME golden_lang_align_invalid
     COMMAND ${CMAKE_COMMAND}

@@ -84,15 +84,23 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
-        aopt.format = LANG_FMT_BIN; /* Task 10 起由 opt->format 驱动 */
+        aopt.format = (opt && opt->format == TATUM_FORMAT_ELF64)
+                          ? LANG_FMT_ELF64
+                          : LANG_FMT_BIN;
         ok = lang_asm_assemble(name, &ir, &aopt, &obj);
         if (ok) {
-            SBuf bin;
-            sbuf_init(&bin);
-            lang_obj_write_bin(&obj, &bin);
-            ok = outfile_write_binary(output, bin.data ? bin.data : "",
-                                      bin.len);
-            sbuf_free(&bin);
+            SBuf out;
+            sbuf_init(&out);
+            if (aopt.format == LANG_FMT_ELF64) {
+                ok = lang_obj_write_elf64(&obj, &out);
+            } else {
+                lang_obj_write_bin(&obj, &out);
+            }
+            if (ok) {
+                ok = outfile_write_binary(output, out.data ? out.data : "",
+                                          out.len);
+            }
+            sbuf_free(&out);
         }
         lang_obj_free(&obj);
     }

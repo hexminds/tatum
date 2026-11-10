@@ -4323,6 +4323,11 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
  * ================================================================ */
 
 static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->format == LANG_FMT_ELF64) {
+        diag_error_at(a->file, s->line, s->col,
+                      "org requires flat binary output");
+        return false;
+    }
     if (a->pass == 2) {
         return true; /* org 已在第一趟处理 */
     }

@@ -33,6 +33,7 @@ static const OptSpec OPTIONS[] = {
     {"dependencies", 'M', false},
     {"frontend", 0, true},
     {"emit-asm", 0, false},
+    {"format", 'f', true},
     {"help", 'h', false},
     {"version", 'V', false},
 };
@@ -87,6 +88,10 @@ static void usage(FILE *fp) {
         " normalized\n"
         "                           assembly text instead of assembling to"
         " a flat binary\n"
+        "  -f, --format <bin|elf64>   lang frontend output format"
+        " (default: bin)\n"
+        "                           elf64 produces a linkable ELF64 ET_REL"
+        " object file\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -152,6 +157,7 @@ int cli_main(int argc, char **argv) {
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     int frontend = TATUM_FRONTEND_PREPROC;
     bool emit_asm = false;
+    int format = TATUM_FORMAT_BIN;
     const char *config_path = NULL;
     bool no_config = false;
     int rc = 0;
@@ -193,6 +199,20 @@ int cli_main(int argc, char **argv) {
                 goto done;
             }
             output = r.arg;
+            break;
+        case 'f':
+            if (strcmp(r.arg, "bin") == 0) {
+                format = TATUM_FORMAT_BIN;
+            } else if (strcmp(r.arg, "elf64") == 0) {
+                format = TATUM_FORMAT_ELF64;
+            } else {
+                fprintf(stderr,
+                        "tatum: invalid format '%s' "
+                        "(expected 'bin' or 'elf64')\n", r.arg);
+                usage(stderr);
+                rc = 2;
+                goto done;
+            }
             break;
         case 'I':
             push_str(&incdirs, &n_incdirs, r.arg);
@@ -530,6 +550,20 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
+    if (format == TATUM_FORMAT_ELF64 && frontend != TATUM_FRONTEND_LANG) {
+        fprintf(stderr, "tatum: --format=elf64 requires --frontend=lang\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (format == TATUM_FORMAT_ELF64 && emit_asm) {
+        fprintf(stderr,
+                "tatum: --format=elf64 and --emit-asm are mutually "
+                "exclusive\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
     if (frontend == TATUM_FRONTEND_LANG && dependencies) {
         fprintf(stderr,
                 "tatum: --dependencies is not supported by the lang frontend\n");
@@ -558,6 +592,7 @@ int cli_main(int argc, char **argv) {
     opt.branch_relax = cfg.branch_relax;
     opt.frontend = frontend;
     opt.emit_asm = emit_asm ? 1 : 0;
+    opt.format = format;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 
