@@ -730,6 +730,22 @@ static uint32_t asm_reloc_sym_index(const LangObj *obj, const AsmReloc *r,
 
 `asm_init` 的最终调用处（第 3940 行）改为 `asm_init(&a, file, relax ? branch_near : NULL, opt ? opt->format : LANG_FMT_BIN);`，`relax_step` 调用处（第 3932 行）相应传 format。
 
+- [ ] **Step 5b: `assign_file_off` 按格式区分（本步骤与 Step 6 同属 Task 3 交付）**
+
+```c
+/* 分配段输出偏移：bin 按首次出现顺序拼接；elf64 节偏移从 0 开始
+ * （地址由链接器决定，符号值 = 节内偏移）。 */
+static void assign_file_off(Asm *a) {
+    uint64_t off = 0;
+    for (size_t k = 0; k < a->n_secs; k++) {
+        a->secs[k].file_off = (a->format == LANG_FMT_ELF64) ? 0 : off;
+        off += a->secs[k].size;
+    }
+}
+```
+
+（设计 §4；`$` 的加数与非首节符号值据此为节内偏移。Task 7 的回归测试 `test_dollar_reloc_second_section` 锁定该行为。）
+
 - [ ] **Step 6: 全量回归——bin 字节恒等**
 
 ```bash
