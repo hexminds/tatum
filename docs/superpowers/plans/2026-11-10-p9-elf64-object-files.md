@@ -1241,16 +1241,18 @@ static void run_tests(void) {
 
 - [ ] **Step 3: 扩展 Section 与 Asm**
 
-Section 的 P9 字段与 `AsmReloc` 已在 Task 3 声明——**确认存在即可，不再追加字段**。本任务只改 `sec_ensure`（第 116–134 行）的新节初始化：把 Task 3 的硬编码常量改为经 `sec_default_attrs` 计算（D5 规则 3：隐式默认节 `.text` 必须带 exec+alloc）：
+Section 的 P9 字段与 `AsmReloc` 已在 Task 3 声明——**确认存在即可，不再追加字段**。本任务只改 `sec_ensure`（第 116–134 行）的新节初始化：**仅在 elf64 模式**经 `sec_default_attrs` 计算（D5 规则 3：隐式默认节 `.text` 必须带 exec+alloc；bin 模式保持 Task 3 的硬编码 PROGBITS/ALLOC/1，flat binary 行为不变）：
 
 ```c
-    LangSecType stype;
-    uint32_t    sflags;
-    uint64_t    salign;
-    sec_default_attrs(name, &stype, &sflags, &salign);
-    s->type = stype;
-    s->flags = sflags;
-    s->attr_align = salign;
+    if (a->format == LANG_FMT_ELF64) {
+        LangSecType stype;
+        uint32_t    sflags;
+        uint64_t    salign;
+        sec_default_attrs(name, &stype, &sflags, &salign);
+        s->type = stype;
+        s->flags = sflags;
+        s->attr_align = salign;
+    }
     s->max_align = 1;
     s->attrs_declared = false;
 ```
@@ -1401,7 +1403,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         }
         Slice *slices = NULL;
         size_t count = 0;
-        if (!split_operands(a, v, n, body + 1, s->line, s->col, &slices,
+        if (!split_operands(a, v, close, body + 1, s->line, s->col, &slices,
                             &count)) {
             return false;
         }
@@ -1432,11 +1434,17 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     int idx = sec_find(a, name);
     if (idx < 0) {
         idx = sec_ensure(a, name);
-        a->secs[idx].type = atype;
-        a->secs[idx].flags = aflags;
-        a->secs[idx].attr_align = aalign;
+        if (a->format == LANG_FMT_ELF64) {
+            /* 节属性（含默认）只在 elf64 模式存在；bin 模式保持
+             * Task 3 的 PROGBITS/ALLOC/1 初始化（flat binary 行为不变） */
+            a->secs[idx].type = atype;
+            a->secs[idx].flags = aflags;
+            a->secs[idx].attr_align = aalign;
+        }
         a->secs[idx].attrs_declared = has_attrs;
-    } else if (has_attrs) {
+    } else if (has_attrs && a->pass == 1) {
+        /* 只在第一趟报错：第二趟重开同一 Asm 实例时，创建节的首次
+         * 声明也会命中 idx >= 0 */
         diag_error_at(a->file, s->line, s->col,
                       "section '%s' attributes already declared", name);
         return false;
@@ -1447,6 +1455,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
 ```
 
 - [ ] **Step 6: nobits 行为（resb/align/数据）**
+
+（注：`sec_ensure` 的默认属性初始化同样只应在 elf64 模式应用；bin 模式沿用 Task 3 的硬编码初始化。asm_res/asm_align/check_nobits_write 的 `type != LANG_SEC_NOBITS` 条件由此自动成为 elf64 专属，无需再加格式判断。）
 
 `asm_res`（第 3434 行）：
 
