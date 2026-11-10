@@ -40,12 +40,10 @@
 - `lang_asm.c` 中仍由手写编码器处理的指令：`in`/`out`、描述符指令
   （sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、
   smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）。
-- `design-insn-tables.md` 改进计划仅剩 **D9**（`insns.dat` 头部补充
-  "新增指令涉及改动范围"指引）未实施。
-- 已知文档滞后：`insns.dat` 头部未记录 EVEX 规格与 AVX-512 类型词
-  （仍写"编码规格分六类"）；`syntax-v0.1.md` 9.7 仍写"AVX-512 编码
-  尚未实现"。
-- 测试基线：完整 ctest 199/199 通过；`test_lang_asm` 2680 项检查。
+- `design-insn-tables.md` 改进计划（A1–A4、B5、B6、C7、C8、D9）已
+  全部实施。
+- 测试基线：完整 ctest 204/204 通过（P9 之后）；`test_lang_asm`
+  2680 项检查。
 
 ## 2. 当前阶段（P8）：指令集覆盖扩展与指令表基础设施收尾
 
@@ -106,7 +104,7 @@ C3 风险最高，应最后做并先写设计说明。
 **涉及文件**：`tools/insns.dat`（头部注释）、`docs/design-insn-tables.md`、
 `docs/syntax-v0.1.md`（9.7）、`tests/golden/`（清理）。
 
-- [ ] **A1：`insns.dat` 头部补全 EVEX 规格与新类型词说明**
+- [x] **A1：`insns.dat` 头部补全 EVEX 规格与新类型词说明**
   - 在编码规格说明中新增第七类 `EVEX.` 的语法与语义（flag：NDS/NDD/W/
     L0/L1/L2；`+ib`；`.T4/T8/T16/T32/T64/TFV` 元组；装饰符
     `{k}{z}`/`{1toN}`/舍入 SAE 与编码位的关系），并把"编码规格分六类"
@@ -117,7 +115,7 @@ C3 风险最高，应最后做并先写设计说明。
   - 验收：重新运行 `python tools/gen_insn_tables.py` 后生成物与入库
     文件逐字节一致（纯注释改动）；`check_insn_tables.py` 通过。
 
-- [ ] **A2：实施 D9——"新增指令涉及改动范围"指引**
+- [x] **A2：实施 D9——"新增指令涉及改动范围"指引**
   - 在 `insns.dat` 头部新增一小节，按
     `docs/design-insn-tables.md` 第 2 节的"三层边界"写明：①纯数据
     （只改 `insns.dat` + 重新生成）；②新类型词（改 `TYPE_WORDS`
@@ -127,7 +125,7 @@ C3 风险最高，应最后做并先写设计说明。
   - 同步把 `docs/design-insn-tables.md` 第 4 节状态表中 D9 从"计划"
     改为"✅ 已实施"并补实施记录条目。
 
-- [ ] **A3：修正 `syntax-v0.1.md` 9.7 的过时表述**
+- [x] **A3：修正 `syntax-v0.1.md` 9.7 的过时表述**
   - 删除/改写"AVX-512 编码尚未实现"一句，改为：AVX-512 已支持
     EVEX 首批指令（算术/位逻辑/掩码传送/移位/掩码目标比较/转换/标量
     舍入），装饰符 `{k}{z}`/`{1toN}`/`{rn-sae}` 等；剩余缺口为：更多
@@ -136,16 +134,22 @@ C3 风险最高，应最后做并先写设计说明。
   - 注意 `tests/check_doc_cpu_names.py` 只校验 9.3 节 cpu 名称，本项
     修改不触发它，但改动后必须重新通读 9.6/9.7 保证与实现一致。
 
-- [ ] **A4：清理 golden 目录遗留临时文件**
+- [x] **A4：清理 golden 目录遗留临时文件**
   - 删除 `tests/golden/` 下三个未跟踪的临时文件
     （`_temp_include_abs.tasm`、`_temp_preexist.out`、
     `_temp_same_input.tasm`，为测试运行中断的遗留物）。
   - 核对 `run_case.cmake`/`run_fail.cmake`/`run_deps.cmake` 在正常与
     失败路径都会清理自建临时文件；若存在失败路径不清理的情况，修复
     驱动脚本。
+  - 实施结果（2026-11-10）：三个临时文件已不存在（工作区干净）；
+    核对发现临时文件的实际创建者是 `tests/unit_tests.py`（4 处均用
+    `try/finally` + `unlink(missing_ok=True)` 清理，正常与失败路径
+    均覆盖；遗留物来自进程被强杀的运行）；三个 cmake 驱动不自建
+    临时文件、且断言 tatum 不残留 `.tmp`（run_case/run_deps），
+    run_fail 不产生输出文件。无需修复。
 
 **测试**：本组为文档/清理改动，无行为变化预期；执行完整 ctest
-（Debug + Release）确认 199/199，并确认 `git status` 无新增
+（Debug + Release）确认 204/204，并确认 `git status` 无新增
 未跟踪文件。
 
 ## 4. 任务组 B：AVX-512 纯数据批次
