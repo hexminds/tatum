@@ -2924,6 +2924,8 @@ git commit -m "P9: 内存操作数重定位（默认 RIP-relative、[abs]、PC32
 
 ### Task 9: 指令立即数与分支重定位（mov r64/r32、PLT32、extern 固定 near）
 
+> **实施记录（2026-11-10，审查通过）：** 3 处计划缺陷按语义修正（commit 07ab026）：(1) mov r64 覆写条件补 `ol->ops[0].kind == OP_REG` 守卫（草稿对 `mov [mem], e` 解引用 NULL reg；语义要求走 D7 报错）；(2) `mov [qword 0], e` 为语法错误（`unexpected token '0'`）永不触达 D7——保留原文并另补 `mov qword [0], e` 真实覆盖；(3) `add rax, byte e` 为语法错误（`size prefix requires a memory operand`）——imm8 覆盖由 `in al, e`（enc_in_out）与 `pshufd xmm0, xmm1, e`（sse_imm8_operand）承担。**语义（Interfaces 块）为权威。**
+
 **Files:**
 - Modify: `src/lang_asm.c`、`tests/unit/test_lang_obj.c`
 
