@@ -1199,6 +1199,29 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         return true;
     }
 
+    if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "abs") == 0) {
+        if (n == 1) {
+            diag_error_at(a->file, v[0].line, v[0].col,
+                          "'abs' requires an address expression");
+            return false;
+        }
+        for (size_t k = 1; k < n; k++) {
+            if (v[k].kind == LANG_TOK_IDENT && reg_lookup(v[k].text)) {
+                diag_error_at(a->file, v[k].line, v[k].col,
+                              "registers are not allowed with 'abs'");
+                return false;
+            }
+        }
+        LangExpr *e = NULL;
+        if (!lang_parse_expr_tokens(a->file, v + 1, n - 1, &e)) {
+            return false;
+        }
+        op->rip_rel = false; /* 显式绝对 */
+        op->disp = e;
+        op->disp_has_symbol = expr_has_symbol(e);
+        return true;
+    }
+
     Term *terms = (Term *)xmalloc((n + 1) * sizeof *terms);
     size_t nt = 0, ts = 0;
     int    sign = 1, depth = 0;
@@ -1376,6 +1399,22 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
         op->disp = e;
         op->disp_has_symbol = expr_has_symbol(e);
+    }
+    /* elf64：无基址/变址且位移含符号 → 默认 RIP-relative。 */
+    if (a->format == LANG_FMT_ELF64 && !op->base && !op->index &&
+        op->disp_has_symbol) {
+        op->rip_rel = true;
+    } else if (a->format == LANG_FMT_ELF64 && (op->base || op->index) &&
+               op->disp_has_symbol) {
+        /* D8：带寄存器的符号位移不支持。 */
+        diag_error_at(a->file, op->line, op->col,
+                      "symbol displacement with a base or index register is "
+                      "not supported");
+        lang_expr_free(op->disp);
+        op->disp = NULL;
+        free(dt);
+        free(terms);
+        return false;
     }
     free(dt);
     free(terms);
@@ -1631,6 +1670,9 @@ typedef struct {
     int      disp_len;
     uint64_t disp;
     bool     rex_x, rex_b;
+    bool        has_reloc;    /* elf64：disp 含符号引用（绝对 disp32） */
+    const char *reloc_name;   /* 目标符号名（借用表达式原文） */
+    int         reloc_sec_idx; /* -1 或节下标（SECTION 符号） */
 } MemEnc;
 
 /* 解析 [base + index*scale + disp]，确定 ModRM/SIB 形态与位移长度。
@@ -1645,7 +1687,22 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     int64_t v = 0;
 
     if (m->disp) {
-        if (!has_sym || pass2) {
+        if (a->format == LANG_FMT_ELF64 && pass2 && has_sym) {
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, m->disp, &field, &has_reloc, &name,
+                            &sec_idx)) {
+                return false;
+            }
+            v = field;
+            if (has_reloc) {
+                me->has_reloc = true;
+                me->reloc_name = name;
+                me->reloc_sec_idx = sec_idx;
+            }
+        } else if (!has_sym || pass2) {
             if (!asm_eval(a, m->disp, &v)) {
                 return false;
             }
@@ -1665,7 +1722,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         me->sib_scale = m->scale ? m->scale : 1;
         me->disp_len = 4;
         me->disp = (uint64_t)v;
-        if (pass2 || !has_sym) {
+        if (!me->has_reloc && (pass2 || !has_sym)) {
             if (!value_fits(v, 32, true)) {
                 diag_error_at(a->file, m->line, m->col,
                               "address %" PRId64 " is not 32-bit", v);
@@ -1699,7 +1756,8 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
                       "displacement %" PRId64 " out of range for disp8", v);
         return false;
     }
-    if (dl == 4 && (!has_sym || pass2) && !value_fits(v, 32, true)) {
+    if (dl == 4 && !me->has_reloc && (!has_sym || pass2) &&
+        !value_fits(v, 32, true)) {
         diag_error_at(a->file, m->line, m->col,
                       "displacement %" PRId64 " out of range for disp32", v);
         return false;
@@ -1831,6 +1889,13 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
                     (me->sib_base & 7));
     }
     put_le(b, me->disp, me->disp_len);
+    if (me->has_reloc) {
+        /* [abs sym]：disp32 绝对 → R_X86_64_32S，加数 = 字段值 */
+        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len -
+                                  me->disp_len);
+        reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name,
+                  me->reloc_sec_idx, (int64_t)me->disp);
+    }
     return true;
 }
 
@@ -1839,22 +1904,54 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
 static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
     for (size_t i = 0; i < a->n_rip_fixes; i++) {
         RipFix *fx = &a->rip_fixes[i];
-        int64_t target;
-        if (!asm_eval(a, fx->expr, &target)) {
-            return false;
+        int64_t disp;
+        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len +
+                                  (size_t)pfx_len + fx->off);
+        if (a->format == LANG_FMT_ELF64 && expr_has_symbol(fx->expr)) {
+            int64_t     field = 0;
+            bool        has_reloc = false;
+            const char *name = NULL;
+            int         sec_idx = -1;
+            if (!eval_write(a, fx->expr, &field, &has_reloc, &name,
+                            &sec_idx)) {
+                return false;
+            }
+            if (has_reloc) {
+                /* 字段写用户位移；加数 = 字段值 − 4。 */
+                reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name, sec_idx,
+                          field - 4);
+                disp = field;
+            } else {
+                /* 纯常量 / 同节差消解：与旧路径一致按位移写出。 */
+                uint64_t insn_addr = a->org_base +
+                                     a->secs[a->cur].file_off +
+                                     a->secs[a->cur].bytes.len;
+                int64_t next = (int64_t)insn_addr + (int64_t)b->len;
+                disp = field - next;
+                if (!value_fits(disp, 32, true)) {
+                    diag_error_at(a->file, fx->line, fx->col,
+                                  "RIP-relative displacement out of range");
+                    return false;
+                }
+            }
+        } else {
+            int64_t target;
+            if (!asm_eval(a, fx->expr, &target)) {
+                return false;
+            }
+            uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
+                                 a->secs[a->cur].bytes.len;
+            int64_t next = (int64_t)insn_addr + (int64_t)b->len;
+            disp = target - next;
+            if (!value_fits(disp, 32, true)) {
+                diag_error_at(a->file, fx->line, fx->col,
+                              "RIP-relative displacement out of range");
+                return false;
+            }
         }
-        uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
-                             a->secs[a->cur].bytes.len;
-        int64_t next = (int64_t)insn_addr + (int64_t)b->len;
-        int64_t disp = target - next;
-        if (!value_fits(disp, 32, true)) {
-            diag_error_at(a->file, fx->line, fx->col,
-                          "RIP-relative displacement out of range");
-            return false;
-        }
-        size_t off = (size_t)pfx_len + fx->off;
+        size_t off2 = (size_t)pfx_len + fx->off;
         for (int k = 0; k < 4; k++) {
-            b->data[off + (size_t)k] =
+            b->data[off2 + (size_t)k] =
                 (char)(((uint32_t)disp >> (8 * k)) & 0xFF);
         }
     }
@@ -3640,11 +3737,17 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
 
     SBuf tmp;
     sbuf_init(&tmp);
+    Section *cur_sec = &a->secs[a->cur];
+    size_t   reloc_base = cur_sec->n_relocs;
     if (ok) {
         ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp);
     }
     if (ok && pfx != PFX_NONE) {
         put8(b, prefix_byte(pfx));
+        /* 指令体内记录的重定位偏移加前缀字节数。 */
+        for (size_t k = reloc_base; k < cur_sec->n_relocs; k++) {
+            cur_sec->relocs[k].offset += 1;
+        }
     }
     if (ok && tmp.len > 0) {
         sbuf_putn(b, tmp.data, tmp.len);

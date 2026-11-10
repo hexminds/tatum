@@ -568,6 +568,106 @@ static void test_dollar_reloc_second_section(void) {
     lang_obj_free(&obj);
 }
 
+/* ---------- 内存操作数 ---------- */
+
+static void test_mem_default_rel(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "mov rax, [ext]\n"
+             "mov rax, [ext+8]\n"
+             "mov rax, [abs ext]\n",
+             &obj);
+    /* mov rax,[ext]：48 8B 05 + disp32(0) */
+    CHECK_I64(obj.secs[0].bytes.len, 22);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    CHECK(b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x05);
+    /* [ext+8]：disp 字段 = 8（小端首字节） */
+    CHECK(b[7] == 0x48 && b[8] == 0x8B && b[9] == 0x05);
+    CHECK(b[10] == 8);
+    /* [abs ext]：48 8B 04 25 + disp32(0) */
+    CHECK(b[14] == 0x48 && b[15] == 0x8B && b[16] == 0x04 && b[17] == 0x25);
+
+    CHECK_I64(obj.secs[0].n_relocs, 3);
+    const LangObjReloc *r0 = &obj.secs[0].relocs[0];
+    CHECK_I64(r0->offset, 3);
+    CHECK_I64(r0->type, LANG_R_X86_64_PC32);
+    CHECK_I64(r0->addend, -4);
+    const LangObjReloc *r1 = &obj.secs[0].relocs[1];
+    CHECK_I64(r1->offset, 10);
+    CHECK_I64(r1->type, LANG_R_X86_64_PC32);
+    CHECK_I64(r1->addend, 4); /* 字段 8 − 4 */
+    const LangObjReloc *r2 = &obj.secs[0].relocs[2];
+    CHECK_I64(r2->offset, 18);
+    CHECK_I64(r2->type, LANG_R_X86_64_32S);
+    CHECK_I64(r2->addend, 0);
+    lang_obj_free(&obj);
+}
+
+static void test_mem_local_and_rel(void) {
+    /* 本地标签同样产生重定位（不消解） */
+    LangObj obj;
+    elf64_ok("section .text\na: nop\nmov rax, [a]\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 1);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PC32);
+    CHECK_I64(obj.secs[0].relocs[0].addend, -4);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 4);
+    lang_obj_free(&obj);
+
+    /* 显式 [rel ...] 在 elf64 等价；纯常量地址维持绝对 */
+    LangObj obj2;
+    elf64_ok("mov rax, [rel 0x1000]\n", &obj2);
+    CHECK_I64(obj2.secs[0].n_relocs, 0);
+    CHECK_I64(obj2.secs[0].bytes.len, 7); /* 48 8B 05 + disp */
+    /* disp = 0x1000 − next(=7) = 0xFF9 */
+    const unsigned char *b2 = (const unsigned char *)obj2.secs[0].bytes.data;
+    CHECK(b2[3] == 0xF9 && b2[4] == 0x0F && b2[5] == 0x00 && b2[6] == 0x00);
+    lang_obj_free(&obj2);
+
+    /* bin 模式：默认绝对寻址不变（既有测试已覆盖；此处抽查 abs 无操作） */
+    LangObj obj3;
+    bool ok = asm_obj("a: nop\nmov rax, [abs a]\n", &obj3);
+    CHECK(ok);
+    /* mov rax,[abs a]：绝对 SIB disp32，a 的地址 = 0 */
+    const unsigned char *b3 = (const unsigned char *)obj3.secs[0].bytes.data;
+    CHECK(b3[2] == 0x8B && b3[3] == 0x04 && b3[4] == 0x25);
+    lang_obj_free(&obj3);
+}
+
+static void test_mem_errors(void) {
+    /* D8：基址/变址 + 符号位移 */
+    elf64_fail("extern e\nmov rax, [rbx+e]\n");
+    elf64_fail("extern e\nmov rax, [rax+rcx*4+e]\n");
+    elf64_fail("a: nop\nmov rax, [rbx+a]\n");
+    /* `$` 同理 */
+    elf64_fail("mov rax, [rbx+$]\n");
+    /* abs 语法错误 */
+    elf64_fail("mov rax, [abs]\n");
+    elf64_fail("mov rax, [abs rbx]\n");
+}
+
+/* lock/rep 前缀写在指令体外，重定位偏移必须包含前缀字节。 */
+static void test_mem_prefix_reloc(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "lock inc qword [abs ext]\n"
+             "lock inc qword [ext]\n",
+             &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    /* F0 48 FF 04 25 + disp32：disp 字段从节内偏移 5 开始 */
+    CHECK(b[0] == 0xF0 && b[1] == 0x48 && b[2] == 0xFF && b[3] == 0x04 &&
+          b[4] == 0x25);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 5);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_32S);
+    /* 第二句：F0 48 FF 05 + disp32，disp 字段在 9+1+3 = 13 */
+    CHECK(b[9] == 0xF0 && b[10] == 0x48 && b[11] == 0xFF && b[12] == 0x05);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 13);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_PC32);
+    CHECK_I64(obj.secs[0].relocs[1].addend, -4);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -583,4 +683,8 @@ static void run_tests(void) {
     test_same_section_diff();
     test_data_reloc_errors();
     test_dollar_reloc_second_section();
+    test_mem_default_rel();
+    test_mem_local_and_rel();
+    test_mem_errors();
+    test_mem_prefix_reloc();
 }
