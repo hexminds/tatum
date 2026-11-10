@@ -315,6 +315,151 @@ static void test_section_bin_mode_unchanged(void) {
     lang_obj_free(&obj2);
 }
 
+/* ---------- ELF64 writer ---------- */
+
+static uint16_t rd_u16(const unsigned char *p) {
+    return (uint16_t)(p[0] | (p[1] << 8));
+}
+static uint32_t rd_u32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+static uint64_t rd_u64(const unsigned char *p) {
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; i--) {
+        v = (v << 8) | p[i];
+    }
+    return v;
+}
+
+/* 从 ELF 映像读取第 i 个节头。 */
+static Elf64Shdr read_shdr(const unsigned char *img, uint64_t shoff, int i) {
+    Elf64Shdr h;
+    const unsigned char *p = img + shoff + (uint64_t)i * 64;
+    h.sh_name = rd_u32(p + 0);
+    h.sh_type = rd_u32(p + 4);
+    h.sh_flags = rd_u64(p + 8);
+    h.sh_addr = rd_u64(p + 16);
+    h.sh_offset = rd_u64(p + 24);
+    h.sh_size = rd_u64(p + 32);
+    h.sh_link = rd_u32(p + 40);
+    h.sh_info = rd_u32(p + 44);
+    h.sh_addralign = rd_u64(p + 48);
+    h.sh_entsize = rd_u64(p + 56);
+    return h;
+}
+
+static void test_elf64_writer_minimal(void) {
+    LangObj obj;
+    elf64_ok("nop\n", &obj); /* 单节 .text，1 字节 0x90，无符号无重定位 */
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_elf64(&obj, &out);
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* ehdr */
+    CHECK_I64(out.len, 480); /* 64 + 1 + 24*2 + 7 + 33 + 5*64 对齐后 */
+    CHECK(p[0] == 0x7F && p[1] == 'E' && p[2] == 'L' && p[3] == 'F');
+    CHECK_I64(p[4], 2); /* ELFCLASS64 */
+    CHECK_I64(p[5], 1); /* LSB */
+    CHECK_I64(p[6], 1); /* EV_CURRENT */
+    CHECK_I64(rd_u16(p + 16), ELF64_ET_REL);
+    CHECK_I64(rd_u16(p + 18), ELF64_EM_X86_64);
+    CHECK_I64(rd_u64(p + 24), 0); /* e_entry */
+    CHECK_I64(rd_u64(p + 32), 0); /* e_phoff */
+    CHECK_I64(rd_u64(p + 40), 160); /* e_shoff：64+1=65 → symtab@72+48=120
+                                     * → strtab 7B → shstrtab 33B → 160 */
+    CHECK_I64(rd_u16(p + 52), 64); /* e_ehsize */
+    CHECK_I64(rd_u16(p + 58), 64); /* e_shentsize */
+    CHECK_I64(rd_u16(p + 60), 5); /* e_shnum */
+    CHECK_I64(rd_u16(p + 62), 4); /* e_shstrndx */
+
+    Elf64Shdr h1 = read_shdr(p, 160, 1); /* .text */
+    CHECK_I64(h1.sh_type, ELF64_SHT_PROGBITS);
+    CHECK_I64(h1.sh_flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+    CHECK_I64(h1.sh_offset, 64);
+    CHECK_I64(h1.sh_size, 1);
+    CHECK_I64(h1.sh_addralign, 1);
+    CHECK_I64(p[64], 0x90);
+
+    Elf64Shdr h2 = read_shdr(p, 160, 2); /* .symtab */
+    CHECK_I64(h2.sh_type, ELF64_SHT_SYMTAB);
+    CHECK_I64(h2.sh_offset, 72);
+    CHECK_I64(h2.sh_size, 48); /* 2 项 */
+    CHECK_I64(h2.sh_link, 3); /* strtab */
+    CHECK_I64(h2.sh_info, 2); /* 无 GLOBAL：= n_syms */
+    CHECK_I64(h2.sh_entsize, 24);
+    /* 符号 [1] = .text 节符号 */
+    const unsigned char *sym1 = p + 72 + 24;
+    CHECK_I64(rd_u32(sym1), 1); /* st_name：strtab 中 ".text" */
+    CHECK_I64(sym1[4], 3); /* STB_LOCAL|STT_SECTION */
+    CHECK_I64(rd_u16(sym1 + 6), 1); /* st_shndx */
+    CHECK_I64(rd_u64(sym1 + 8), 0); /* st_value */
+
+    Elf64Shdr h4 = read_shdr(p, 160, 4); /* .shstrtab */
+    CHECK_I64(h4.sh_type, ELF64_SHT_STRTAB);
+    /* shstrtab 内容：\0.text\0.symtab\0.strtab\0.shstrtab\0 */
+    const unsigned char *shstr = p + h4.sh_offset;
+    CHECK_STR((const char *)shstr + 1, ".text");
+    CHECK_STR((const char *)shstr + 7, ".symtab");
+    CHECK_STR((const char *)shstr + 15, ".strtab");
+    CHECK_STR((const char *)shstr + 23, ".shstrtab");
+    /* 节头 sh_name 指向正确偏移 */
+    CHECK_I64(h1.sh_name, 1);
+    CHECK_I64(h2.sh_name, 7);
+    CHECK_I64(read_shdr(p, 160, 3).sh_name, 15);
+    CHECK_I64(h4.sh_name, 23);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_elf64_writer_handbuilt_golden(void) {
+    /* 手构 IR：一节 3 字节 + 一条 R_X86_64_64 重定位 + 用户符号，
+     * 对最终字节做全量 golden（布局确定，可精确断言）。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int s0 = lang_obj_add_section(&obj, ".text");
+    obj.secs[s0].size = 3;
+    sbuf_putn(&obj.secs[s0].bytes, "\x00\x00\x00", 3);
+    lang_obj_add_reloc(&obj, s0, 0, LANG_R_X86_64_64, 0, 2);
+    lang_obj_add_sym(&obj, "", -1, 0, false, false);
+    lang_obj_add_sym(&obj, ".text", 0, 0, false, true);
+    lang_obj_add_sym(&obj, "foo", 0, 0, true, false); /* GLOBAL */
+
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_elf64(&obj, &out);
+    /* 布局：64 | .text 3B → 67 | pad → .rela.text@72(24B) → 96 |
+     * .symtab@96(3×24=72B) → 168 | strtab 11B("\0.text\0foo\0") → 179 |
+     * shstrtab 44B → 223 | shoff = align8(223) = 224 → 6×64 shdr →
+     * 总长 224 + 384 = 608 */
+    CHECK_I64(out.len, 608);
+    const unsigned char *p = (const unsigned char *)out.data;
+    CHECK_I64(rd_u64(p + 40), 224); /* e_shoff */
+    CHECK_I64(rd_u16(p + 60), 6); /* e_shnum */
+    CHECK_I64(rd_u16(p + 62), 5); /* e_shstrndx */
+
+    Elf64Shdr hr = read_shdr(p, 224, 2); /* .rela.text */
+    CHECK_I64(hr.sh_type, ELF64_SHT_RELA);
+    CHECK_I64(hr.sh_offset, 72);
+    CHECK_I64(hr.sh_size, 24);
+    CHECK_I64(hr.sh_link, 3); /* symtab */
+    CHECK_I64(hr.sh_info, 1); /* 目标节 .text */
+    CHECK_I64(rd_u64(p + 72), 0); /* r_offset */
+    CHECK_I64(rd_u64(p + 80), ((uint64_t)2 << 32) | LANG_R_X86_64_64);
+    CHECK_I64((int64_t)rd_u64(p + 88), 0); /* r_addend */
+
+    Elf64Shdr hs = read_shdr(p, 224, 3); /* .symtab */
+    CHECK_I64(hs.sh_info, 2); /* 首个 GLOBAL 下标（NULL=0、节符号=1、foo=2） */
+    /* foo：strtab "\0.text\0foo\0" 中偏移 7，GLOBAL|NOTYPE，shndx=1 */
+    const unsigned char *sym2 = p + hs.sh_offset + 2 * 24;
+    CHECK_I64(rd_u32(sym2), 7);
+    CHECK_I64(sym2[4], (ELF64_STB_GLOBAL << 4) | ELF64_STT_NOTYPE);
+    CHECK_I64(rd_u16(sym2 + 6), 1);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -323,4 +468,6 @@ static void run_tests(void) {
     test_section_attrs();
     test_section_attr_errors();
     test_section_bin_mode_unchanged();
+    test_elf64_writer_minimal();
+    test_elf64_writer_handbuilt_golden();
 }
