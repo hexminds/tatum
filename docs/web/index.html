@@ -24,6 +24,7 @@
         <a href="#design">设计思想</a>
         <a href="#architecture">实现模式</a>
         <a href="#strategy">实现策略</a>
+        <a href="#lexer-dfa">词法自动机</a>
         <a href="#macro">宏系统</a>
         <a href="#reference">语言参考</a>
         <a href="#lang">新语言前端</a>
@@ -45,6 +46,7 @@
             <div class="grp">实现</div>
             <a href="#architecture">架构与实现模式</a>
             <a href="#strategy">实现策略</a>
+            <a href="#lexer-dfa">词法自动机</a>
           </div>
           <div class="toc-group">
             <div class="grp">宏系统 · 重点</div>
@@ -95,8 +97,8 @@
               <div class="lbl">宏种类（LAZY / EAGER / NUM / MULTI）</div>
             </div>
             <div class="stat">
-              <div class="num">197</div>
-              <div class="lbl">CTest 用例（181 Golden + 15 单元 + 1 文档校验）</div>
+              <div class="num">214</div>
+              <div class="lbl">CTest 用例（192 Golden + 16 单元 + 6 检查脚本）</div>
             </div>
             <div class="stat">
               <div class="num">0</div>
@@ -196,19 +198,8 @@
             <code>main.c</code>、<code>cli.c</code>、<code>opts.c</code>、<code>config.c</code> 四个文件。
             核心库不感知命令行，命令行不实现编译逻辑，二者仅通过公共 API 衔接。
           </p>
-          <pre>┌──────────────────────────────────────────────┐
-│  CLI 层     main · cli · opts · config      │  参数解析 / 配置合并 / 选项校验
-├──────────────────────────────────────────────┤
-│  公共 API   include/tatum/tatum.h           │  tatum_run_file / tatum_run_stream
-├──────────────────────────────────────────────┤
-│  核心库 tatum_core（静态库）                 │
-│    · 共享基础设施   strutil diag outfile    │
-│                    expr  lexer              │
-│    · % 宏预处理前端   preproc macro         │
-│    · # 新语言前端     lang_lexer lang_parser│
-│                      lang_exec lang_asm     │
-│                      lang_obj               │
-└──────────────────────────────────────────────┘</pre>
+          <img class="diagram" src="img/architecture-layers.svg"
+               alt="三层架构：CLI 层 / 公共 API / 核心库 tatum_core" />
 
           <h3 class="sub">公共 API 与前端切换</h3>
           <p>
@@ -271,21 +262,8 @@ lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf
             但 <code>#</code> 前端的词法由独立的 <code>lang_lexer</code> 承担。
           </p>
 
-          <pre>┌─────────┐   ┌──────────────┐   ┌──────────┐
-│  main   │──▶│    cli       │──▶│   opts   │  GNU 风格参数解析
-└─────────┘   └──────┬───────┘   └──────────┘
-                     ▼
-            ┌─────────────────┐      ┌──────────┐
-            │  preproc        │─────▶│  diag    │  诊断输出与计数
-            │ （展开引擎）     │      └──────────┘
-            └──┬───┬───┬───┬──┘
-               │   │   │   │
-      ┌────────┘   │   │   └────────┐
-      ▼            ▼   ▼            ▼
-┌──────────┐ ┌────────┐ ┌───────┐ ┌─────────┐
-│  lexer   │ │ macro  │ │ expr  │ │ strutil │
-│ 词法分析  │ │ 宏存储  │ │ 求值  │ │ 字符串   │
-└──────────┘ └────────┘ └───────┘ └─────────┘</pre>
+          <img class="diagram" src="img/architecture-deps.svg"
+               alt="模块依赖流：main→cli→opts，cli→preproc，preproc→diag/lexer/macro/expr/strutil" />
 
           <h3 class="sub">核心模块职责</h3>
           <div class="tbl-wrap">
@@ -441,6 +419,77 @@ lang_exec  → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、str
           <h3 class="sub">配置优先级</h3>
           <pre>命令行  &gt;  配置文件  &gt;  内置默认
 <span class="c">// 例外：--line-markers 与配置 line-markers 取逻辑或（任一为真即启用）</span></pre>
+        </section>
+
+        <!-- ===================== 词法自动机 ===================== -->
+        <section class="block" id="lexer-dfa">
+          <div class="kicker"><span class="dot"></span>Lexer Automaton</div>
+          <h2 class="sec-title">词法自动机（lang_lexer 形式化 DFA）</h2>
+          <p class="sec-lead">
+            <code>#</code> 前端的词法分析器被形式化为<strong>单计数器确定性自动机</strong>：
+            有限状态集 + 唯一的无界分量——<code>()</code>/<code>[]</code> 深度计数器 d。
+            状态表与 δ 转移表由 <code>tools/lexer-dfa.json</code> 单一数据源生成，
+            规范（syntax-v0.1.md §2.5）、本页演示器与 C 实现经语料差分测试
+            （<code>--dump-tokens</code>）保证三方一致。
+          </p>
+
+          <h3 class="sub">转移图</h3>
+          <p>
+            转移数组顺序即分派优先级；红色边为错误转移（发出诊断并终止扫描，
+            已扫记号保留）。点击任意状态可查看其全部转移。
+          </p>
+          <img class="diagram" src="../img/lexer-dfa.svg"
+               alt="lang_lexer 词法 DFA 转移图" />
+
+          <h3 class="sub">交互演示器</h3>
+          <p>
+            输入源码片段，逐字符步进观察自动机走向、记号流与诊断——
+            输出与 <code>tatum --frontend=lang --dump-tokens</code> 逐字节一致。
+          </p>
+          <div class="sim" id="lexer-sim">
+            <div class="sim-top">
+              <textarea id="sim-input" rows="4" spellcheck="false">#const x = 0x1F
+f(1,
+  2);</textarea>
+              <div class="sim-controls">
+                <select id="sim-preset"><option value="">示例输入…</option></select>
+                <button id="sim-reset" type="button">重置</button>
+                <button id="sim-step" type="button">步进</button>
+                <button id="sim-run" type="button" class="primary">自动播放</button>
+              </div>
+            </div>
+            <div class="sim-main">
+              <div class="sim-graph-wrap">
+                <div id="sim-graph"></div>
+                <div class="sim-state">
+                  <span class="sim-state-name" id="sim-state-name">START</span>
+                  <span class="sim-depth" id="sim-depth">d=0</span>
+                </div>
+              </div>
+              <div class="sim-side">
+                <div class="sim-panel">
+                  <h6>记号流</h6>
+                  <ol id="sim-tokens"></ol>
+                </div>
+                <div class="sim-panel sim-error" id="sim-error-panel" hidden>
+                  <h6>诊断</h6>
+                  <p id="sim-error"></p>
+                </div>
+                <div class="sim-panel">
+                  <h6>状态转移</h6>
+                  <ul id="sim-trans"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="note highlight">
+            <strong>数据同源与差分验证</strong>：本页状态图、δ 解释器与差分语料均由
+            <code>tools/gen_lexer_dfa.py</code> 从 <code>tools/lexer-dfa.json</code> 生成；
+            CTest 用例 <code>lexer_dfa_diff</code> 用覆盖全部转移边与错误路径的见证语料，
+            把 JS 引擎输出与真 tatum 逐字节比对，<code>lexer_dfa_gen</code> 校验再生成
+            一致性。修改词法行为时必须同步更新数据源并重新生成。
+          </div>
         </section>
 
         <!-- ===================== 宏系统 ===================== -->
@@ -924,6 +973,7 @@ nest 1   <span class="c">; → db 1 / db (1 + 1) / db ((1 + 1) + 1)</span></pre>
       --frontend &lt;p|l&gt;       preproc / lang 选择前端
   <span class="o">-f</span>, --format &lt;bin|elf64&gt;   lang 前端输出格式（默认 bin）
       --emit-asm             语句 IR 转储（仅 lang 前端）
+      --dump-tokens          词法记号流转储（仅 lang 前端，调试）
   <span class="o">-M</span>, --dependencies       输出 Make 依赖规则
   <span class="o">-h</span>, --help    <span class="o">-V</span>, --version</pre>
 
@@ -1128,8 +1178,8 @@ n = n + 1</pre>
 
           <h3 class="sub">规模与门禁</h3>
           <ul>
-            <li>CTest 注册 <strong>197</strong> 个用例：<strong>181</strong> 个 Golden + <strong>15</strong> 个单元测试 +
-              <strong>1</strong> 个文档校验。
+            <li>CTest 注册 <strong>214</strong> 个用例：<strong>192</strong> 个 Golden + <strong>16</strong> 个单元测试 +
+              <strong>6</strong> 个检查脚本（含词法 DFA 生成器一致性与语料差分测试）。
             </li>
             <li>运行方式：<code>ctest --test-dir build</code>；也可 <code>ctest -R golden_</code> 只跑 Golden 子集。</li>
             <li>新增特性需同步更新：语言规范 → 测试用例 → 技术文档，三者一致方可合并。</li>
@@ -1146,6 +1196,8 @@ ctest --test-dir build --output-on-failure</pre>
       <p style="margin-top:6px;">© 2026 tatum project</p>
     </footer>
 
+    <script src="js/lexer-dfa.js" defer></script>
+    <script src="js/lexer-sim.js" defer></script>
     <script src="script.js" defer></script>
   </body>
 </html>

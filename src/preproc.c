@@ -34,6 +34,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->n_comments = (int)lexer_default_comments(pp->comments);
     pp->comment_keep_priority = 0;
     pp->whitespace_preserve = 0;
+    pp->empty_ws_drop = 0;
     pp->comment_nesting = 0;
     pp->max_depth = TATUM_DEFAULT_MAX_DEPTH;
     pp->max_include = TATUM_DEFAULT_MAX_INCLUDE;
@@ -964,10 +965,17 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     tv_remove(tv, pos, end - pos);
     tv_insert(tv, pos, &repl);
     if (repl_n == 0 && pos < tv->n && call_sb) {
-        /* 空替换：调用点前的空白并入下一个记号，保留原有间距 */
-        tv->v[pos].sp_before = 1;
-        tv->v[pos].sp_count += call_sp;
-        tok_prepend_ws(&tv->v[pos], call_ws);
+        if (pp->empty_ws_drop && tv->v[pos].sp_before) {
+            /* 空替换：前后均有空白时删除后继空白，只保留前导空白 */
+            tv->v[pos].sp_before = 1;
+            tv->v[pos].sp_count = call_sp > 0 ? call_sp : 1;
+            tok_set_ws(&tv->v[pos], call_ws);
+        } else {
+            /* 空替换：调用点前的空白并入下一个记号，保留原有间距 */
+            tv->v[pos].sp_before = 1;
+            tv->v[pos].sp_count += call_sp;
+            tok_prepend_ws(&tv->v[pos], call_ws);
+        }
     }
     free(call_ws);
     pp->line_changed = true;
@@ -3750,6 +3758,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         }
         pp.comment_keep_priority = opt->comment_keep_priority;
         pp.whitespace_preserve = opt->whitespace_preserve;
+        pp.empty_ws_drop = opt->empty_ws_drop;
         pp.comment_nesting = opt->comment_nesting;
         if (opt->max_depth > 0) {
             pp.max_depth = opt->max_depth;

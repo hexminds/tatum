@@ -140,6 +140,18 @@ static void run_tests(void) {
     expand_to_preserve(&pp, "\tdb\tEMPTYP\t7", "\tdb\t\t7");
     expand_to_preserve(&pp, "db\t\t1", "db\t\t1");
 
+    /* drop：前后均有空白时保留前导空白、删除后继空白 */
+    pp.empty_ws_drop = 1;
+    expand_to_preserve(&pp, "db EMPTYP 7", "db 7");
+    expand_to_preserve(&pp, "    db EMPTYP 7", "    db 7");
+    expand_to_preserve(&pp, "\tdb\tEMPTYP\t7", "\tdb\t7");
+    expand_to_preserve(&pp, "db  EMPTYP  7", "db  7");
+    /* 仅后侧有空白（前侧无空白）时不受 drop 影响 */
+    expand_to_preserve(&pp, "db,EMPTYP 7", "db, 7");
+    pp.empty_ws_drop = 0;
+    /* 恢复默认 keep：前导与后继空白都保留 */
+    expand_to_preserve(&pp, "db EMPTYP 7", "db  7");
+
     pp_destroy(&pp);
 }
 

@@ -130,6 +130,32 @@ if(EXISTS "${golden_cmake}")
     endforeach()
 endif()
 
+# 用例说明数据（tests/test-cases.cmake）：每个 CTest 用例一条
+# tatum_case_descr，写入 GLOBAL 属性 tcd:<name>:<field>，由
+# description_html() 渲染到用例详情页。
+include("${TESTS_DIR}/test-cases.cmake")
+
+# 用例说明面板（数据缺失时输出空串，不影响报告其余部分）
+function(description_html name out_var)
+    get_property(p GLOBAL PROPERTY "tcd:${name}:purpose")
+    if(p STREQUAL "")
+        set(${out_var} "" PARENT_SCOPE)
+        return()
+    endif()
+    get_property(g GLOBAL PROPERTY "tcd:${name}:group")
+    get_property(c GLOBAL PROPERTY "tcd:${name}:conditions")
+    get_property(r GLOBAL PROPERTY "tcd:${name}:results")
+    html_escape("${p}" p)
+    html_escape("${c}" c)
+    html_escape("${r}" r)
+    set(panel "  <section class=\"panel\">\n    <h2>用例说明</h2>\n    <div class=\"detail-body\">\n")
+    string(APPEND panel "      <p class=\"desc\"><strong>测试目的：</strong>${p}</p>\n")
+    string(APPEND panel "      <p class=\"desc\"><strong>测试条件：</strong>${c}</p>\n")
+    string(APPEND panel "      <p class=\"desc\"><strong>可能出现的测试结果：</strong>${r}</p>\n")
+    string(APPEND panel "    </div>\n  </section>\n")
+    set(${out_var} "${panel}" PARENT_SCOPE)
+endfunction()
+
 # 读取文件并转成带标题的代码块；文件不存在时输出空串
 function(code_block path out_var)
     if(NOT EXISTS "${path}")
@@ -239,6 +265,7 @@ function(case_page_body out_var name status tsec detail stdout ctest_cmd run_cmd
     case_files("${name}" input_html)
     expected_html("${name}" expect_html)
     actual_html("${name}" "${stdout}" actual_out_html)
+    description_html("${name}" desc_panel)
 
     set(status_text "通过")
     if(status STREQUAL "skip")
@@ -296,7 +323,7 @@ function(case_page_body out_var name status tsec detail stdout ctest_cmd run_cmd
   <h1>${name_html}<span class=\"badge${status_cls}\">${status_text}</span></h1>
   <p class=\"meta\">类型：${type_html} · 耗时：${time_html} · <a class=\"back\" href=\"../index.html\">返回测试报告</a></p>
 </header>
-${cmd_panel}  <section class=\"panel\">
+${desc_panel}${cmd_panel}  <section class=\"panel\">
     <h2>输入文件</h2>
     <div class=\"detail-body\">
 ${input_html}    </div>

@@ -685,3 +685,77 @@
         }
       }
     
+      /* ===================== 结构图与词法自动机演示器 ===================== */
+
+      .diagram {
+        width: 100%;
+        max-width: 940px;
+        height: auto;
+        margin: 18px auto 6px;
+        display: block;
+      }
+
+      .sim { margin: 18px 0 8px; }
+      .sim-top { display: flex; gap: 14px; align-items: stretch; flex-wrap: wrap; }
+      .sim-top textarea {
+        flex: 1 1 320px; min-height: 96px; resize: vertical;
+        font-family: var(--mono); font-size: 13px; line-height: 1.5;
+        color: var(--text); background: var(--surface);
+        border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+        padding: 10px 12px;
+      }
+      .sim-controls { display: flex; flex-direction: column; gap: 8px; }
+      .sim-controls select {
+        font: inherit; color: var(--text); background: var(--surface);
+        border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+        padding: 6px 8px; max-width: 340px;
+      }
+      .sim-controls button {
+        font: inherit; font-size: 13px; font-weight: 600;
+        color: var(--text); background: var(--surface);
+        border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+        padding: 7px 14px; cursor: pointer; transition: background .15s;
+      }
+      .sim-controls button:hover { background: var(--surface-2); }
+      .sim-controls button.primary { background: var(--cyan); color: #f6f3ec; border-color: var(--cyan); }
+      .sim-controls button.primary:hover { filter: brightness(1.15); }
+      .sim-main { display: flex; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+      .sim-graph-wrap {
+        flex: 2 1 480px; background: var(--surface);
+        border: 1px solid var(--border); border-radius: var(--radius);
+        padding: 12px; position: relative; overflow: auto; max-height: 640px;
+      }
+      .sim-graph-wrap svg { display: block; margin: 0 auto; }
+      .sim-node { cursor: pointer; }
+      .sim-node:hover rect { stroke: var(--cyan) !important; stroke-width: 2.5 !important; }
+      .sim-edge { stroke: #7a8275; }
+      .sim-edge-err { stroke: #a3432f; }
+      .sim-edge-hot { stroke: #9a6b1f !important; stroke-width: 2.4 !important; }
+      .sim-edge-label { fill: #5d6158; pointer-events: none; }
+      .sim-state {
+        position: absolute; bottom: 16px; left: 20px; display: inline-flex;
+        gap: 10px; background: var(--bg-elev);
+        border: 1px solid var(--border-strong); border-radius: 999px;
+        padding: 6px 14px; font-size: 13px;
+      }
+      .sim-state-name { font-weight: 700; color: var(--cyan); font-family: var(--mono); }
+      .sim-depth { color: var(--text-dim); font-family: var(--mono); }
+      .sim-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; min-width: 240px; }
+      .sim-panel {
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius); padding: 12px 14px;
+      }
+      .sim-panel h6 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 8px; }
+      .sim-panel ol, .sim-panel ul { list-style: none; }
+      .sim-panel ol { max-height: 200px; overflow: auto; }
+      .sim-panel li {
+        font-family: var(--mono); font-size: 12px; line-height: 1.7;
+        color: var(--text-dim); border-bottom: 1px dashed var(--border);
+        padding: 3px 0;
+      }
+      .sim-panel li:last-child { border-bottom: none; }
+      .sim-kind { color: var(--cyan); font-weight: 600; }
+      .sim-trans-hint { font-family: var(--sans) !important; color: var(--text-faint); font-size: 12px !important; }
+      .sim-error { border-color: var(--rose); background: #faf0ec; }
+      .sim-error h6 { color: var(--rose); }
+      .sim-error p { color: var(--rose); font-family: var(--mono); font-size: 13px; }

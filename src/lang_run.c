@@ -51,6 +51,17 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     lang_lex_options_init(&lopt);
     bool ok = lang_lex(name, src.data ? src.data : "", &lopt, &toks);
     sbuf_free(&src);
+    if (opt && opt->dump_tokens) {
+        /* 调试转储：词法后立即输出记号流（词法失败也转储已扫到的部分），
+         * 不继续解析与汇编 */
+        SBuf d;
+        sbuf_init(&d);
+        lang_lex_dump_tokens(&toks, &d);
+        bool wok = outfile_write_text(output, d.data ? d.data : "", d.len);
+        sbuf_free(&d);
+        lang_tokvec_free(&toks);
+        return (ok && wok) ? 0 : 1;
+    }
     if (!ok) {
         lang_tokvec_free(&toks);
         return 1;

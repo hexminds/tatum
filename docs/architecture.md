@@ -213,7 +213,8 @@
   与 BOM；拒绝 `\u` 转义）。提供 `config_defaults`、
   `config_load_file`、`config_parse_text`、注释规则表解析
   （`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、
-  `whitespace` 空白模式键、`comment-nesting` 块注释嵌套开关、
+  `whitespace` 空白模式键、`empty-ws` 空宏空白处理键、
+  `comment-nesting` 块注释嵌套开关、
   `max-depth`/`max-include`/`max-rep` 预处理器上限键（正整数），
   `config_comments_valid`（起始符重复、
   起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON
@@ -223,6 +224,7 @@
   分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与
   `--comment`（改写首条行注释规则）、`--comment-priority`（冲突
   保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与
+  `--empty-ws`（空宏后继空白 keep/drop）与
   `--comment-nesting`（块注释嵌套开关）与
   `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；按
   命令行 > 配置文件 > 内置的优先级合并配置），
@@ -345,12 +347,14 @@ pp_expand(tv, depth):
 - **未修改行快速路径**：`fputs(原文)`，保证字节级恒等（含行首
   空白、注释、行内未知 `%name`）。含不可保留注释的行不走快速路径。
 - 修改行 `pp_render`（`normalize`）：行首空白按首记号列号保留；其余
-  记号间空白归一化为单空格；`pp_render_preserve`（`preserve`）改为输出
-  `Tok.ws` 保存的原始空白字节（无 `ws` 时退回 `sp_count` 个空格）。
+  记号间空白归一化为单空格；`pp_render_preserve`（`preserve`，默认）
+  改为输出 `Tok.ws` 保存的原始空白字节（无 `ws` 时退回 `sp_count`
+  个空格）。
   `TK_MREF` 渲染为 `%`+name；`TK_LITPCT("%%")` 渲染为单个 `%`。
 - 空宏展开：`expand_macro_at` 删除调用记号后，把其前导空白数量与原始
   空白文本并入下一个记号，使 `preserve` 下 `db EMPTY 7` 输出
-  `db  7`（两个空格）。宏替换不改变后继记号的原始空白
+  `db  7`（两个空格；`--empty-ws=drop` 时只保留前导空白，输出
+  `db 7`）。宏替换不改变后继记号的原始空白
   （`db WIDTH + 1` → `db 32 + 1`）。
 - 注释渲染：`TK_COMMENT` 保留时输出原文，不可保留时不输出；
   `TK_BCOMMENT` 保留时输出原文，不可保留时输出其内部 `\n` 的

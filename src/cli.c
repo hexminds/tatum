@@ -24,6 +24,7 @@ static const OptSpec OPTIONS[] = {
     {"comment-priority", 0, true},
     {"comment-nesting", 0, true},
     {"whitespace", 0, true},
+    {"empty-ws", 0, true},
     {"max-depth", 0, true},
     {"max-include", 0, true},
     {"max-rep", 0, true},
@@ -33,6 +34,7 @@ static const OptSpec OPTIONS[] = {
     {"dependencies", 'M', false},
     {"frontend", 0, true},
     {"emit-asm", 0, false},
+    {"dump-tokens", 0, false},
     {"format", 'f', true},
     {"help", 'h', false},
     {"version", 'V', false},
@@ -66,7 +68,10 @@ static void usage(FILE *fp) {
         " (default: off)\n"
         "      --whitespace <normalize|preserve>\n"
         "                           collapse whitespace between tokens, or"
-        " keep the original spacing (default: normalize)\n"
+        " keep the original spacing (default: preserve)\n"
+        "      --empty-ws <keep|drop>\n"
+        "                           keep or drop the whitespace after an"
+        " empty macro expansion (default: keep)\n"
         "      --max-depth <n>      set the macro expansion recursion limit"
         " (default: 256)\n"
         "      --max-include <n>    set the %%include nesting limit"
@@ -88,6 +93,8 @@ static void usage(FILE *fp) {
         " normalized\n"
         "                           assembly text instead of assembling to"
         " a flat binary\n"
+        "      --dump-tokens        lang frontend: dump the token stream"
+        " after lexing\n"
         "  -f, --format <bin|elf64>   lang frontend output format"
         " (default: bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
@@ -149,6 +156,7 @@ int cli_main(int argc, char **argv) {
     char comment = 0;       /* 0 表示命令行未指定 */
     int comment_keep_priority = -1; /* -1 表示命令行未指定 */
     int whitespace_preserve = -1;   /* -1 表示命令行未指定 */
+    int empty_ws_drop = -1;         /* -1 表示命令行未指定 */
     int comment_nesting = -1;       /* -1 表示命令行未指定 */
     int max_depth = 0;              /* 0 表示命令行未指定 */
     int max_include = 0;            /* 0 表示命令行未指定 */
@@ -157,6 +165,7 @@ int cli_main(int argc, char **argv) {
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     int frontend = TATUM_FRONTEND_PREPROC;
     bool emit_asm = false;
+    bool dump_tokens = false;
     int format = TATUM_FORMAT_BIN;
     const char *config_path = NULL;
     bool no_config = false;
@@ -252,6 +261,10 @@ int cli_main(int argc, char **argv) {
                 emit_asm = true;
                 break;
             }
+            if (r.name && strcmp(r.name, "dump-tokens") == 0) {
+                dump_tokens = true;
+                break;
+            }
             if (r.name && strcmp(r.name, "frontend") == 0) {
                 if (strcmp(r.arg, "preproc") == 0) {
                     frontend = TATUM_FRONTEND_PREPROC;
@@ -325,6 +338,21 @@ int cli_main(int argc, char **argv) {
                     fprintf(stderr,
                             "tatum: invalid whitespace mode '%s' "
                             "(expected 'normalize' or 'preserve')\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "empty-ws") == 0) {
+                if (strcmp(r.arg, "keep") == 0) {
+                    empty_ws_drop = 0;
+                } else if (strcmp(r.arg, "drop") == 0) {
+                    empty_ws_drop = 1;
+                } else {
+                    fprintf(stderr,
+                            "tatum: invalid empty whitespace mode '%s' "
+                            "(expected 'keep' or 'drop')\n", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -510,6 +538,9 @@ int cli_main(int argc, char **argv) {
     if (whitespace_preserve >= 0) {
         cfg.whitespace_preserve = whitespace_preserve;
     }
+    if (empty_ws_drop >= 0) {
+        cfg.empty_ws_drop = empty_ws_drop;
+    }
     if (comment_nesting >= 0) {
         cfg.comment_nesting = comment_nesting;
     }
@@ -550,6 +581,12 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
+    if (frontend != TATUM_FRONTEND_LANG && dump_tokens) {
+        fprintf(stderr, "tatum: --dump-tokens requires --frontend=lang\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
     if (format == TATUM_FORMAT_ELF64 && frontend != TATUM_FRONTEND_LANG) {
         fprintf(stderr, "tatum: --format=elf64 requires --frontend=lang\n");
         usage(stderr);
@@ -585,6 +622,7 @@ int cli_main(int argc, char **argv) {
     opt.n_comments = cfg.n_comments;
     opt.comment_keep_priority = cfg.comment_keep_priority;
     opt.whitespace_preserve = cfg.whitespace_preserve;
+    opt.empty_ws_drop = cfg.empty_ws_drop;
     opt.comment_nesting = cfg.comment_nesting;
     opt.max_depth = cfg.max_depth;
     opt.max_include = cfg.max_include;
@@ -592,6 +630,7 @@ int cli_main(int argc, char **argv) {
     opt.branch_relax = cfg.branch_relax;
     opt.frontend = frontend;
     opt.emit_asm = emit_asm ? 1 : 0;
+    opt.dump_tokens = dump_tokens ? 1 : 0;
     opt.format = format;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;

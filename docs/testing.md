@@ -19,6 +19,8 @@
 ```
 tests/
 ├── check_doc_cpu_names.py  文档 cpu 名称与 cpus.dat 一致性检查（CTest: doc_cpu_names）
+├── test-cases.cmake      每个 CTest 用例的说明数据（单一数据源，见 §4.5）
+├── gen_test_docs.py      生成 docs/test-cases.md；--check 校验（CTest: test_docs_sync）
 ├── unit/                 单元测试（C，链接 tatum_core）
 │   ├── test.h            极简单元测试框架
 │   ├── test_strutil.c
@@ -86,7 +88,7 @@ tests/
 | `test_lang_obj` | 目标对象中间表示与 elf64 writer：bin writer 节拼接与空输出；`global`/`extern` 基本流程与错误路径（extern 与定义冲突、global 未定义等）；节属性默认表/显式覆盖/align 合并/隐式默认节、属性错误（重开再写、flat 下写属性、progbits|nobits 互斥）；nobits 节 resb 不写字节、progbits 写零；elf64 writer 最小输出与手工构造的字节级 golden（header/节表/.rela.*/符号表/字符串表）；数据重定位（db/dw/dd/dq 的类型与加数）、`$` 对节符号重定位、同节差消解、数据重定位错误（extern 参与算术、跨节差、float 含符号引用）；内存操作数默认 RIP-relative（PC32）、`[rel]`/`[abs]` 覆盖（32S）与错误路径（基址/变址 + 符号位移）；mov r64/r32 立即数重定位（R_X86_64_64/32）；分支 PLT32 与本地短分支松弛；imm8 含符号引用报错 |
 | `test_expr` | 优先级与结合性、各进制字面量、字符常量、除零/溢出/移位等错误 |
 | `test_macro` | 哈希存储的插入/查找/替换/删除、大小写规则 |
-| `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并） |
+| `test_expand` | 单行宏展开、`%N`/`%0`、实参预展开、花括号分组、`%xdefine`/`%assign` 的定义时机、`i` 变体、`%undef`、`%+`、`%%`、未知 `%name` 透传、自递归保护与别名尾调用、`preserve` 空白渲染（空宏删除与空白合并、`empty-ws` 的 keep/drop） |
 | `test_directives` | 逐指令单元测试：经内存源驱动 `%define`/`%macro` 族、字符串指令、`%str`/`%+`、条件与上下文、`%include`/`%pathsearch`/`%depend`、`%rep`/`%exitrep`、`%error`/`%warning`/`%fatal`、`%dnl` 等；每个用例注释标明所验证的隐藏特性（转义、嵌套配对、命名空间分离、条件栈边界等） |
 | `test_diag` | 诊断 sink 回调、计数与 `diag_reset`、嵌套绑定恢复、`tatum_run_stream` 端到端回调与上下文恢复 |
 | `test_nasm_macros` | 由 NASM 测试套件（`nasm/test/*.asm`，BSD-2-Clause）改写：`%imacro`、`%macro` 参数范围/默认值/`%0`、空实参与 `%rotate`、`%ifmacro`/`%ifnmacro`、`%if`/`%elif`/`%ifidn`、`%iftoken`/`%ifempty`、`%ifenv`、`%+` 拼接、`%rep`/`%exitrep`、`%xdefine` 时机、嵌套 `%include`；以 CTest 标签 `macro` 独立分类 |
@@ -183,14 +185,17 @@ tests/
   `whitespace_preserve` 通过 `--whitespace=preserve` 验证原地替换时
   记号间原始空白的保留（空宏删除后空白并入下一记号）；
   `config_whitespace_preserve` 验证配置文件 `"whitespace":
-  "preserve"` 与命令行等价；`show_config_default`、
+  "preserve"` 与命令行等价；`empty_ws_keep` 与 `empty_ws_drop`
+  分别验证空宏前后均有空白时默认保留后继空白、`--empty-ws=drop`
+  只保留前导空白；`config_empty_ws_drop` 验证配置文件
+  `"empty-ws": "drop"` 与命令行等价；`show_config_default`、
   `show_config_actual_default`、`show_config_actual_merged` 分别验证
   `--show-config default` 的内置默认值、`--show-config actual
   --no-config` 的默认合并结果，以及配置文件 + 命令行覆盖后的实际
   配置 JSON 输出；`max_rep_cli` 与 `max_rep_config` 分别验证
   命令行 `--max-rep=5` 与配置文件 `"max-rep": 5` 下迭代次数等于
   上限时允许（边界值）。
-- 错误用例 90 个（新增 `lang_align_invalid`：`align 3` 不是 2 的幂；
+- 错误用例 93 个（新增 `lang_align_invalid`：`align 3` 不是 2 的幂；
   elf64 负例：`lang_elf64_org`（elf64 下 `org` 报错）、
   `lang_elf64_imm_sym`（非 mov 指令立即数引用符号报错）、
   `lang_elf64_cross_diff`（跨节标签差报错）；
@@ -206,14 +211,15 @@ tests/
   前缀、自定义前缀下的未知指令、`%fatal` 立即终止、字符串指令错误、
   `%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖、
   配置文件缺失/非法/互斥参数/非法注释符、`--comment-priority`、
-  `--whitespace`、`--comment-nesting`、`--show-config` 与
+  `--whitespace`、`--empty-ws`、`--comment-nesting`、`--show-config` 与
   `--max-depth`/`--max-include`/`--max-rep` 非法取值，以及
   `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
   `--max-include=1` 自包含超限，同文件拒写、重复
   `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 185 个 Golden 用例；加上 16 个单元测试（含 `test_lang_obj`）
-  与 3 个 Python/文档检查（`doc_cpu_names`、`insn_tables_gen`、
-  `unit_python`），共 204 个 CTest 用例。
+- 合计 192 个 Golden 用例；加上 16 个单元测试（含 `test_lang_obj`）
+  与 6 个 Python/文档检查（`doc_cpu_names`、`insn_tables_gen`、
+  `lexer_dfa_gen`、`lexer_dfa_diff`、`unit_python`、`test_docs_sync`），
+  共 214 个 CTest 用例。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。
@@ -245,6 +251,34 @@ tests/
 
 该用例只读、不依赖构建产物，由 `tests/CMakeLists.txt` 在找到 Python
 解释器时注册；未找到 Python 时跳过并在配置阶段给出提示。
+
+`lexer_dfa_gen`（[check_lexer_dfa.py](../tests/check_lexer_dfa.py)）
+校验词法 DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json`
+重新生成，必须与已提交的 `docs/web/js/lexer-dfa.js`、
+`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg` 及
+`docs/syntax-v0.1.md` §2.5 的 AUTOGEN 区域逐字节一致；未知字符类、
+缺少见证、孤立状态等非法数据必须被干净拒绝。
+
+`lexer_dfa_diff`（[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）
+是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误
+路径），真 `tatum --frontend=lang --dump-tokens` 的输出必须与
+`lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），
+保证规范文档、网站演示器与 C 实现三方同步。依赖 Node 运行 JS 侧；
+未找到 Node 时以 77 退出按跳过处理。
+
+### 4.5 用例说明文档
+
+每个 CTest 用例的说明（测试目的、测试条件、可能出现的测试结果）以
+[`tests/test-cases.cmake`](../tests/test-cases.cmake) 为单一数据源，
+每用例一条 `tatum_case_descr()` 记录。数据由两个消费方读取：
+
+- [`docs/test-cases.md`](test-cases.md)：逐用例说明文档，由
+  `python tests/gen_test_docs.py` 重新生成，请勿手工编辑；
+- `tests/report/generate.cmake`：把同一说明渲染到 HTML 测试报告
+  （`test-report` 目标）的用例详情页「用例说明」面板。
+
+CTest 用例 `test_docs_sync` 校验：数据文件覆盖全部注册用例且无多余
+条目、分组合法、重新生成的文档与已提交版本逐字节一致。
 
 ## 5. 报告
 
@@ -287,6 +321,10 @@ Windows（Visual Studio 多配置生成器）：
 4. 错误用例必须断言退出码与关键错误消息，不能只断言“非零退出”。
 5. 不得删除测试或修改期望值来规避失败；失败原因必须分析并修复。
 6. 新增源文件或测试文件时必须同步更新 CMake 构建配置。
+7. 新增、改名或删除 CTest 用例时，必须同步维护
+   `tests/test-cases.cmake` 中的用例说明，并运行
+   `python tests/gen_test_docs.py` 重新生成 `docs/test-cases.md`
+   （`test_docs_sync` 强制校验覆盖与同步，见 §4.5）。
 
 ## 8. 跨平台注意
 

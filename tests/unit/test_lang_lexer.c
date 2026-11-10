@@ -78,6 +78,70 @@ static void run_tests(void) {
     check_fail("1_000");
     check_fail("123abc");
 
+    /* 1toN 广播装饰符：整体并入单个数字记号（供 {1to16} 使用） */
+    CHECK(lex("1to16 {1to8}", &tv) == 5);
+    check_tok(&tv.v[0], LANG_TOK_NUMBER, "1to16");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "{");
+    check_tok(&tv.v[2], LANG_TOK_NUMBER, "1to8");
+    check_tok(&tv.v[3], LANG_TOK_PUNCT, "}");
+    lang_tokvec_free(&tv);
+
+    /* 广播段后可接小数段：1to16.5 是单个 FLOAT（与实现一致） */
+    CHECK(lex("1to16.5", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_FLOAT, "1to16.5");
+    lang_tokvec_free(&tv);
+
+    check_fail("1to");
+    check_fail("1t2");
+    check_fail("1to16x");
+
+    /* 浮点形态：小数与指数（含符号） */
+    CHECK(lex("1.5 1e3 2.5E-4", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_FLOAT, "1.5");
+    check_tok(&tv.v[1], LANG_TOK_FLOAT, "1e3");
+    check_tok(&tv.v[2], LANG_TOK_FLOAT, "2.5E-4");
+    lang_tokvec_free(&tv);
+
+    check_fail("1.5e");
+    check_fail("1e");
+    check_fail("1e+");
+
+    /* () 与 [] 共用一个深度计数器：不匹配的闭合括号互相抵消 */
+    CHECK(lex("(]\n", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, "(");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "]");
+    check_tok(&tv.v[2], LANG_TOK_NEWLINE, "\n");
+    lang_tokvec_free(&tv);
+
+    /* 深度为 0 时的闭合括号：照常发记号，深度不为负 */
+    CHECK(lex(")\n", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, ")");
+    check_tok(&tv.v[1], LANG_TOK_NEWLINE, "\n");
+    lang_tokvec_free(&tv);
+
+    /* 孤立 CR 也按一个换行处理 */
+    CHECK(lex("a\rb", &tv) == 4);
+    check_tok(&tv.v[1], LANG_TOK_NEWLINE, "\n");
+    CHECK(tv.v[2].line == 2);
+    lang_tokvec_free(&tv);
+
+    /* 块注释以 * 结尾但未闭合 */
+    check_fail("/*/");
+    check_fail("/*x*");
+
+    /* 两个连续元前缀是两条 META 记号 */
+    CHECK(lex("##", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_META, "#");
+    check_tok(&tv.v[1], LANG_TOK_META, "#");
+    lang_tokvec_free(&tv);
+
+    /* 数字后接双点：拆分为数字与区间运算符 */
+    CHECK(lex("1..5", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_NUMBER, "1");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, "..");
+    check_tok(&tv.v[2], LANG_TOK_NUMBER, "5");
+    lang_tokvec_free(&tv);
+
     /* `$`：当前位置记号（不再作为数字前缀） */
     CHECK(lex("$", &tv) == 2);
     check_tok(&tv.v[0], LANG_TOK_PUNCT, "$");

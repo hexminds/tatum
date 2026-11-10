@@ -1,0 +1,1319 @@
+{
+  "description": "tatum lang 前端（src/lang_lexer.c）词法分析器的形式化 DFA 数据源。由 tools/gen_lexer_dfa.py 生成 docs/syntax-v0.1.md §2.5 转移表、docs/web/js/lexer-dfa.js（数据+解释器）、tests/lexer_diff/corpus.json（差分语料）与 docs/img/lexer-dfa.svg。转移语义逐条对应 lang_lexer.c 的 scan_source/scan_number/scan_string/scan_line_comment/scan_block_comment；转移数组顺序即分派优先级。见证（witness）不得包含 \\r（C 文件输入为文本模式，CRLF 会被 CRT 翻译；CRLF 行为由 C 单元测试覆盖）。见证仅用 ASCII 与 BOM（\\uFEFF），保证 JS 码元列号与 C 字节列号一致。",
+  "meta_prefix": "#",
+  "extra_witnesses": [
+    "﻿abc",
+    "",
+    "\\",
+    "0x1.5",
+    "/**/",
+    "1_000",
+    "12ab",
+    "1.5e",
+    "'a\nb'",
+    "(1,\n2)",
+    "{ a\nb }",
+    "\"a\\"
+  ],
+  "states": [
+    {
+      "id": "START",
+      "name": "主分派",
+      "group": "main",
+      "x": 380,
+      "y": 330,
+      "desc": "按优先级分派：换行→空白→注释→标识符→数字→字符串→元前缀→分号→...→双字符→单字符标点→错误"
+    },
+    {
+      "id": "SLASH",
+      "name": "斜杠后",
+      "group": "main",
+      "x": 150,
+      "y": 150,
+      "desc": "已消费 '/'，判定 // 注释、/* 注释或单字符标点"
+    },
+    {
+      "id": "LCOMM",
+      "name": "行注释",
+      "group": "comment",
+      "x": 60,
+      "y": 60,
+      "desc": "吞字符直到换行或 EOF（不消费换行），不产生记号"
+    },
+    {
+      "id": "BCOMM",
+      "name": "块注释",
+      "group": "comment",
+      "x": 170,
+      "y": 60,
+      "desc": "吞字符直到 */（不嵌套）；内部换行推进行号、不产生语句边界"
+    },
+    {
+      "id": "BCOMM_STAR",
+      "name": "块注释星号",
+      "group": "comment",
+      "x": 280,
+      "y": 60,
+      "desc": "块注释内已见 '*'，等待 '/' 闭合"
+    },
+    {
+      "id": "IDENT",
+      "name": "标识符",
+      "group": "main",
+      "x": 150,
+      "y": 500,
+      "desc": "[A-Za-z_][A-Za-z0-9_]*，仅 ASCII"
+    },
+    {
+      "id": "STR",
+      "name": "字符串",
+      "group": "string",
+      "x": 60,
+      "y": 220,
+      "desc": "'...' 或 \"...\"；原文保留（含引号与转义序列），不可跨行"
+    },
+    {
+      "id": "STR_ESC",
+      "name": "字符串转义",
+      "group": "string",
+      "x": 170,
+      "y": 220,
+      "desc": "已见反斜杠：跳过下一字符；下一字符为行尾或 EOF 时报未闭合"
+    },
+    {
+      "id": "ZERO",
+      "name": "前导 0",
+      "group": "number",
+      "x": 500,
+      "y": 170,
+      "desc": "数字记号以 '0' 开头：按次字符分派 0x/0b/0o 或十进制"
+    },
+    {
+      "id": "DIGITS",
+      "name": "十进制整数",
+      "group": "number",
+      "x": 500,
+      "y": 330,
+      "desc": "十进制整数位；可接 1toN 广播段、小数段或指数段"
+    },
+    {
+      "id": "D_T",
+      "name": "广播 t",
+      "group": "number",
+      "x": 600,
+      "y": 330,
+      "desc": "整数后已见 t/T：必须接 o/O，否则非法数字字面量"
+    },
+    {
+      "id": "D_TO",
+      "name": "广播 to",
+      "group": "number",
+      "x": 700,
+      "y": 330,
+      "desc": "已见 t/T o/O：必须接数字，否则非法数字字面量"
+    },
+    {
+      "id": "D_BROAD",
+      "name": "广播数字",
+      "group": "number",
+      "x": 800,
+      "y": 330,
+      "desc": "1toN 广播段数字（整体并入 NUMBER 记号，供 {1to16} 装饰符）；其后仍可接小数/指数段"
+    },
+    {
+      "id": "D_DOT",
+      "name": "小数点",
+      "group": "number",
+      "x": 600,
+      "y": 430,
+      "desc": "已消费 '.'（前瞻保证次字符为数字）：进入小数段"
+    },
+    {
+      "id": "D_FRAC",
+      "name": "小数部分",
+      "group": "number",
+      "x": 700,
+      "y": 430,
+      "desc": "小数位；记号升级为 FLOAT；其后可接指数段"
+    },
+    {
+      "id": "D_EXP",
+      "name": "指数 e",
+      "group": "number",
+      "x": 600,
+      "y": 530,
+      "desc": "已消费 e/E：必须接数字或符号+数字，否则非法数字字面量"
+    },
+    {
+      "id": "D_EXP_SIGN",
+      "name": "指数符号",
+      "group": "number",
+      "x": 700,
+      "y": 530,
+      "desc": "指数符号后必须接数字，否则非法数字字面量"
+    },
+    {
+      "id": "D_EXP_D",
+      "name": "指数数字",
+      "group": "number",
+      "x": 800,
+      "y": 530,
+      "desc": "指数位；记号升级为 FLOAT"
+    },
+    {
+      "id": "HEX0",
+      "name": "0x 后",
+      "group": "number",
+      "x": 600,
+      "y": 120,
+      "desc": "已消费 0x/0X：至少一位十六进制数字，否则非法数字字面量"
+    },
+    {
+      "id": "HEX",
+      "name": "十六进制",
+      "group": "number",
+      "x": 700,
+      "y": 120,
+      "desc": "十六进制数字；尾随标识符字符（如 0x1G）报非法数字字面量"
+    },
+    {
+      "id": "BIN0",
+      "name": "0b 后",
+      "group": "number",
+      "x": 600,
+      "y": 180,
+      "desc": "已消费 0b/0B：至少一位二进制数字，否则非法数字字面量"
+    },
+    {
+      "id": "BIN",
+      "name": "二进制",
+      "group": "number",
+      "x": 700,
+      "y": 180,
+      "desc": "二进制数字；尾随标识符字符（如 0b12）报非法数字字面量"
+    },
+    {
+      "id": "OCT0",
+      "name": "0o 后",
+      "group": "number",
+      "x": 600,
+      "y": 240,
+      "desc": "已消费 0o/0O：至少一位八进制数字，否则非法数字字面量"
+    },
+    {
+      "id": "OCT",
+      "name": "八进制",
+      "group": "number",
+      "x": 700,
+      "y": 240,
+      "desc": "八进制数字；尾随标识符字符（如 0o8）报非法数字字面量"
+    },
+    {
+      "id": "DOT1",
+      "name": "点",
+      "group": "op",
+      "x": 350,
+      "y": 60,
+      "desc": "已消费 '.'：再一个 '.' 为区间 ..，否则单字符标点"
+    },
+    {
+      "id": "DOT2",
+      "name": "双点",
+      "group": "op",
+      "x": 450,
+      "y": 60,
+      "desc": "已消费 '..'：第三个 '.' 为变参后缀 ...（优先于 ..），否则区间运算符"
+    },
+    {
+      "id": "LT",
+      "name": "<",
+      "group": "op",
+      "x": 560,
+      "y": 60,
+      "desc": "已消费 '<'：<< 或 <= 或单字符"
+    },
+    {
+      "id": "GT",
+      "name": ">",
+      "group": "op",
+      "x": 660,
+      "y": 60,
+      "desc": "已消费 '>'：>> 或 >= 或单字符"
+    },
+    {
+      "id": "EQ",
+      "name": "=",
+      "group": "op",
+      "x": 760,
+      "y": 60,
+      "desc": "已消费 '='：== 或单字符"
+    },
+    {
+      "id": "BANG",
+      "name": "!",
+      "group": "op",
+      "x": 860,
+      "y": 60,
+      "desc": "已消费 '!'：!= 或单字符"
+    },
+    {
+      "id": "AMP",
+      "name": "&",
+      "group": "op",
+      "x": 960,
+      "y": 60,
+      "desc": "已消费 '&'：&& 或单字符"
+    },
+    {
+      "id": "PIPE",
+      "name": "|",
+      "group": "op",
+      "x": 1060,
+      "y": 60,
+      "desc": "已消费 '|'：|| 或单字符"
+    },
+    {
+      "id": "ERR",
+      "name": "错误",
+      "group": "error",
+      "x": 1080,
+      "y": 500,
+      "desc": "错误汇（图示用）：发出诊断、终止扫描，已扫记号保留"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "START",
+      "to": "START",
+      "on": "newline",
+      "depth": "0",
+      "action": {
+        "emit": "NEWLINE"
+      },
+      "record": true,
+      "witness": "\n"
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "newline",
+      "depth": ">0",
+      "action": {},
+      "witness": "(\n)"
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "ws",
+      "action": {},
+      "witness": "a b"
+    },
+    {
+      "from": "START",
+      "to": "SLASH",
+      "on": "slash",
+      "action": {},
+      "record": true,
+      "witness": "/"
+    },
+    {
+      "from": "START",
+      "to": "IDENT",
+      "on": "id_start",
+      "action": {},
+      "record": true,
+      "witness": "abc"
+    },
+    {
+      "from": "START",
+      "to": "ZERO",
+      "on": "digit0",
+      "action": {},
+      "record": true,
+      "witness": "0"
+    },
+    {
+      "from": "START",
+      "to": "DIGITS",
+      "on": "digit_nonzero",
+      "action": {},
+      "record": true,
+      "witness": "9"
+    },
+    {
+      "from": "START",
+      "to": "STR",
+      "on": "quote",
+      "action": {},
+      "record": true,
+      "witness": "\"a\""
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "meta",
+      "action": {
+        "emit": "META"
+      },
+      "record": true,
+      "witness": "#x"
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "semi",
+      "action": {
+        "emit": "SEMI"
+      },
+      "record": true,
+      "witness": ";"
+    },
+    {
+      "from": "START",
+      "to": "DOT1",
+      "on": "dot",
+      "action": {},
+      "record": true,
+      "witness": "."
+    },
+    {
+      "from": "START",
+      "to": "LT",
+      "on": "lt",
+      "action": {},
+      "record": true,
+      "witness": "<"
+    },
+    {
+      "from": "START",
+      "to": "GT",
+      "on": "gt",
+      "action": {},
+      "record": true,
+      "witness": ">"
+    },
+    {
+      "from": "START",
+      "to": "EQ",
+      "on": "eq",
+      "action": {},
+      "record": true,
+      "witness": "="
+    },
+    {
+      "from": "START",
+      "to": "BANG",
+      "on": "bang",
+      "action": {},
+      "record": true,
+      "witness": "!"
+    },
+    {
+      "from": "START",
+      "to": "AMP",
+      "on": "amp",
+      "action": {},
+      "record": true,
+      "witness": "&"
+    },
+    {
+      "from": "START",
+      "to": "PIPE",
+      "on": "pipe",
+      "action": {},
+      "record": true,
+      "witness": "|"
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "punct_open",
+      "action": {
+        "emit": "PUNCT",
+        "counter": "+1"
+      },
+      "record": true,
+      "witness": "("
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "punct_close",
+      "depth": ">0",
+      "action": {
+        "emit": "PUNCT",
+        "counter": "-1"
+      },
+      "record": true,
+      "witness": "(]"
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "punct_close",
+      "depth": "0",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "record": true,
+      "witness": ")"
+    },
+    {
+      "from": "START",
+      "to": "START",
+      "on": "punct",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "record": true,
+      "witness": "$"
+    },
+    {
+      "from": "START",
+      "to": "ERR",
+      "on": "other",
+      "action": {
+        "error": "unexpected character '%c'",
+        "at": "here"
+      },
+      "witness": "@"
+    },
+    {
+      "from": "SLASH",
+      "to": "LCOMM",
+      "on": "slash",
+      "action": {},
+      "witness": "//x\n"
+    },
+    {
+      "from": "SLASH",
+      "to": "BCOMM",
+      "on": "star",
+      "action": {},
+      "witness": "/*x*/"
+    },
+    {
+      "from": "SLASH",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "/"
+    },
+    {
+      "from": "LCOMM",
+      "to": "START",
+      "on": "newline",
+      "action": {},
+      "peek": true,
+      "witness": "//x\n"
+    },
+    {
+      "from": "LCOMM",
+      "to": "START",
+      "on": "eof",
+      "action": {},
+      "peek": true,
+      "witness": "//x"
+    },
+    {
+      "from": "LCOMM",
+      "to": "LCOMM",
+      "on": "any",
+      "action": {},
+      "witness": "//x\n"
+    },
+    {
+      "from": "BCOMM",
+      "to": "BCOMM_STAR",
+      "on": "star",
+      "action": {},
+      "witness": "/*x*/"
+    },
+    {
+      "from": "BCOMM",
+      "to": "BCOMM",
+      "on": "newline",
+      "action": {},
+      "witness": "/*\n*/"
+    },
+    {
+      "from": "BCOMM",
+      "to": "ERR",
+      "on": "eof",
+      "action": {
+        "error": "unterminated block comment",
+        "at": "start"
+      },
+      "witness": "/*x"
+    },
+    {
+      "from": "BCOMM",
+      "to": "BCOMM",
+      "on": "any",
+      "action": {},
+      "witness": "/*x*/"
+    },
+    {
+      "from": "BCOMM_STAR",
+      "to": "START",
+      "on": "slash",
+      "action": {},
+      "witness": "/*x*/"
+    },
+    {
+      "from": "BCOMM_STAR",
+      "to": "BCOMM",
+      "on": "newline",
+      "action": {},
+      "witness": "/*x*\ny*/"
+    },
+    {
+      "from": "BCOMM_STAR",
+      "to": "ERR",
+      "on": "eof",
+      "action": {
+        "error": "unterminated block comment",
+        "at": "start"
+      },
+      "witness": "/*x*"
+    },
+    {
+      "from": "BCOMM_STAR",
+      "to": "BCOMM",
+      "on": "any",
+      "action": {},
+      "peek": true,
+      "witness": "/*x*y*/"
+    },
+    {
+      "from": "IDENT",
+      "to": "IDENT",
+      "on": "id_char",
+      "action": {},
+      "witness": "ab"
+    },
+    {
+      "from": "IDENT",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "IDENT"
+      },
+      "peek": true,
+      "witness": "ab"
+    },
+    {
+      "from": "STR",
+      "to": "START",
+      "on": "quote",
+      "action": {
+        "emit": "STRING"
+      },
+      "witness": "\"a\""
+    },
+    {
+      "from": "STR",
+      "to": "STR_ESC",
+      "on": "backslash",
+      "action": {},
+      "witness": "\"a\\nb\""
+    },
+    {
+      "from": "STR",
+      "to": "ERR",
+      "on": "newline",
+      "action": {
+        "error": "unterminated string literal",
+        "at": "start"
+      },
+      "witness": "\"ab\n"
+    },
+    {
+      "from": "STR",
+      "to": "ERR",
+      "on": "eof",
+      "action": {
+        "error": "unterminated string literal",
+        "at": "start"
+      },
+      "witness": "\"ab"
+    },
+    {
+      "from": "STR",
+      "to": "STR",
+      "on": "any",
+      "action": {},
+      "witness": "\"ab\""
+    },
+    {
+      "from": "STR_ESC",
+      "to": "ERR",
+      "on": "newline",
+      "action": {
+        "error": "unterminated string literal",
+        "at": "start"
+      },
+      "witness": "\"a\\\n"
+    },
+    {
+      "from": "STR_ESC",
+      "to": "ERR",
+      "on": "eof",
+      "action": {
+        "error": "unterminated string literal",
+        "at": "start"
+      },
+      "witness": "\"a\\"
+    },
+    {
+      "from": "STR_ESC",
+      "to": "STR",
+      "on": "any",
+      "action": {},
+      "witness": "\"a\\nb\""
+    },
+    {
+      "from": "ZERO",
+      "to": "HEX0",
+      "on": "xX",
+      "action": {},
+      "witness": "0x1"
+    },
+    {
+      "from": "ZERO",
+      "to": "BIN0",
+      "on": "bB",
+      "action": {},
+      "witness": "0b1"
+    },
+    {
+      "from": "ZERO",
+      "to": "OCT0",
+      "on": "oO",
+      "action": {},
+      "witness": "0o1"
+    },
+    {
+      "from": "ZERO",
+      "to": "DIGITS",
+      "on": "digit",
+      "action": {},
+      "witness": "05"
+    },
+    {
+      "from": "ZERO",
+      "to": "D_T",
+      "on": "tT",
+      "action": {},
+      "witness": "0t2"
+    },
+    {
+      "from": "ZERO",
+      "to": "D_DOT",
+      "on": "dot",
+      "next": [
+        "digit"
+      ],
+      "action": {},
+      "witness": "0.5"
+    },
+    {
+      "from": "ZERO",
+      "to": "START",
+      "on": "dot",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "0."
+    },
+    {
+      "from": "ZERO",
+      "to": "D_EXP",
+      "on": "eE",
+      "action": {},
+      "witness": "0e3"
+    },
+    {
+      "from": "ZERO",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0a"
+    },
+    {
+      "from": "ZERO",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "0"
+    },
+    {
+      "from": "DIGITS",
+      "to": "DIGITS",
+      "on": "digit",
+      "action": {},
+      "witness": "12"
+    },
+    {
+      "from": "DIGITS",
+      "to": "D_T",
+      "on": "tT",
+      "action": {},
+      "witness": "1t"
+    },
+    {
+      "from": "DIGITS",
+      "to": "D_DOT",
+      "on": "dot",
+      "next": [
+        "digit"
+      ],
+      "action": {},
+      "witness": "1.5"
+    },
+    {
+      "from": "DIGITS",
+      "to": "START",
+      "on": "dot",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "1.."
+    },
+    {
+      "from": "DIGITS",
+      "to": "D_EXP",
+      "on": "eE",
+      "action": {},
+      "witness": "1e3"
+    },
+    {
+      "from": "DIGITS",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1a"
+    },
+    {
+      "from": "DIGITS",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "1"
+    },
+    {
+      "from": "D_T",
+      "to": "D_TO",
+      "on": "oO",
+      "action": {},
+      "witness": "1to2"
+    },
+    {
+      "from": "D_T",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1t2"
+    },
+    {
+      "from": "D_TO",
+      "to": "D_BROAD",
+      "on": "digit",
+      "action": {},
+      "witness": "1to2"
+    },
+    {
+      "from": "D_TO",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1to"
+    },
+    {
+      "from": "D_BROAD",
+      "to": "D_BROAD",
+      "on": "digit",
+      "action": {},
+      "witness": "1to23"
+    },
+    {
+      "from": "D_BROAD",
+      "to": "D_DOT",
+      "on": "dot",
+      "next": [
+        "digit"
+      ],
+      "action": {},
+      "witness": "1to16.5"
+    },
+    {
+      "from": "D_BROAD",
+      "to": "START",
+      "on": "dot",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "1to2."
+    },
+    {
+      "from": "D_BROAD",
+      "to": "D_EXP",
+      "on": "eE",
+      "action": {},
+      "witness": "1to2e3"
+    },
+    {
+      "from": "D_BROAD",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1to2x"
+    },
+    {
+      "from": "D_BROAD",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "1to2"
+    },
+    {
+      "from": "D_DOT",
+      "to": "D_FRAC",
+      "on": "digit",
+      "action": {},
+      "witness": "1.5"
+    },
+    {
+      "from": "D_FRAC",
+      "to": "D_FRAC",
+      "on": "digit",
+      "action": {},
+      "witness": "1.55"
+    },
+    {
+      "from": "D_FRAC",
+      "to": "D_EXP",
+      "on": "eE",
+      "action": {},
+      "witness": "1.5e2"
+    },
+    {
+      "from": "D_FRAC",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1.5x"
+    },
+    {
+      "from": "D_FRAC",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "FLOAT"
+      },
+      "peek": true,
+      "witness": "1.5"
+    },
+    {
+      "from": "D_EXP",
+      "to": "D_EXP_D",
+      "on": "digit",
+      "action": {},
+      "witness": "1e5"
+    },
+    {
+      "from": "D_EXP",
+      "to": "D_EXP_SIGN",
+      "on": "plusminus",
+      "action": {},
+      "witness": "1e-5"
+    },
+    {
+      "from": "D_EXP",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1e"
+    },
+    {
+      "from": "D_EXP_SIGN",
+      "to": "D_EXP_D",
+      "on": "digit",
+      "action": {},
+      "witness": "1e-5"
+    },
+    {
+      "from": "D_EXP_SIGN",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1e+"
+    },
+    {
+      "from": "D_EXP_D",
+      "to": "D_EXP_D",
+      "on": "digit",
+      "action": {},
+      "witness": "1e55"
+    },
+    {
+      "from": "D_EXP_D",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "1e5e"
+    },
+    {
+      "from": "D_EXP_D",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "FLOAT"
+      },
+      "peek": true,
+      "witness": "1e5"
+    },
+    {
+      "from": "HEX0",
+      "to": "HEX",
+      "on": "hexdig",
+      "action": {},
+      "witness": "0x1"
+    },
+    {
+      "from": "HEX0",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0x"
+    },
+    {
+      "from": "HEX",
+      "to": "HEX",
+      "on": "hexdig",
+      "action": {},
+      "witness": "0x1F"
+    },
+    {
+      "from": "HEX",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0x1G"
+    },
+    {
+      "from": "HEX",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "0x1"
+    },
+    {
+      "from": "BIN0",
+      "to": "BIN",
+      "on": "bindig",
+      "action": {},
+      "witness": "0b1"
+    },
+    {
+      "from": "BIN0",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0b2"
+    },
+    {
+      "from": "BIN",
+      "to": "BIN",
+      "on": "bindig",
+      "action": {},
+      "witness": "0b10"
+    },
+    {
+      "from": "BIN",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0b12"
+    },
+    {
+      "from": "BIN",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "0b1"
+    },
+    {
+      "from": "OCT0",
+      "to": "OCT",
+      "on": "octdig",
+      "action": {},
+      "witness": "0o1"
+    },
+    {
+      "from": "OCT0",
+      "to": "ERR",
+      "on": "else",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0o8"
+    },
+    {
+      "from": "OCT",
+      "to": "OCT",
+      "on": "octdig",
+      "action": {},
+      "witness": "0o17"
+    },
+    {
+      "from": "OCT",
+      "to": "ERR",
+      "on": "id_char",
+      "action": {
+        "error": "invalid numeric literal",
+        "at": "start"
+      },
+      "witness": "0o18"
+    },
+    {
+      "from": "OCT",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "NUMBER"
+      },
+      "peek": true,
+      "witness": "0o1"
+    },
+    {
+      "from": "DOT1",
+      "to": "DOT2",
+      "on": "dot",
+      "action": {},
+      "witness": ".."
+    },
+    {
+      "from": "DOT1",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "."
+    },
+    {
+      "from": "DOT2",
+      "to": "START",
+      "on": "dot",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "..."
+    },
+    {
+      "from": "DOT2",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": ".."
+    },
+    {
+      "from": "LT",
+      "to": "START",
+      "on": "lt",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "<<"
+    },
+    {
+      "from": "LT",
+      "to": "START",
+      "on": "eq",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "<="
+    },
+    {
+      "from": "LT",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "<"
+    },
+    {
+      "from": "GT",
+      "to": "START",
+      "on": "gt",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": ">>"
+    },
+    {
+      "from": "GT",
+      "to": "START",
+      "on": "eq",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": ">="
+    },
+    {
+      "from": "GT",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": ">"
+    },
+    {
+      "from": "EQ",
+      "to": "START",
+      "on": "eq",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "=="
+    },
+    {
+      "from": "EQ",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "="
+    },
+    {
+      "from": "BANG",
+      "to": "START",
+      "on": "eq",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "!="
+    },
+    {
+      "from": "BANG",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "!"
+    },
+    {
+      "from": "AMP",
+      "to": "START",
+      "on": "amp",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "&&"
+    },
+    {
+      "from": "AMP",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "&"
+    },
+    {
+      "from": "PIPE",
+      "to": "START",
+      "on": "pipe",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "witness": "||"
+    },
+    {
+      "from": "PIPE",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": "|"
+    }
+  ]
+}

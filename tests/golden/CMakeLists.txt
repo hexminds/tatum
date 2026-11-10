@@ -195,6 +195,47 @@ add_test(NAME golden_config_whitespace_preserve
         -DARGS=--config=${GOLDEN_DIR}/configdir/whitespace_preserve.jsonc
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# --empty-ws=keep：空宏前后均有空白时保留后继空白（默认）
+add_test(NAME golden_empty_ws_keep
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/empty_ws.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/empty_ws_keep.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/empty_ws_keep.out
+        "-DARGS=--whitespace=preserve;--empty-ws=keep"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --empty-ws=drop：空宏前后均有空白时删除后继空白，保留前导空白
+add_test(NAME golden_empty_ws_drop
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/empty_ws.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/empty_ws_drop.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/empty_ws_drop.out
+        "-DARGS=--whitespace=preserve;--empty-ws=drop"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 配置文件 empty-ws=drop：与命令行 --empty-ws=drop 等价
+add_test(NAME golden_config_empty_ws_drop
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/empty_ws.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/empty_ws_drop.asm
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/config_empty_ws_drop.out
+        -DARGS=--config=${GOLDEN_DIR}/configdir/empty_ws.jsonc
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# --empty-ws 取值非法：按用法错误拒绝
+add_test(NAME golden_cli_empty_ws_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--empty-ws=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_empty_ws_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid empty whitespace mode")
+
 # --show-config default/actual：输出默认配置与合并后的实际配置（JSON）
 add_test(NAME golden_show_config_default
     COMMAND ${CMAKE_COMMAND}
@@ -217,7 +258,7 @@ add_test(NAME golden_show_config_actual_merged
         -DEXE=$<TARGET_FILE:tatum>
         -DEXPECTED=${GOLDEN_DIR}/expected/show_config_actual.json
         -DCAPTURE_STDOUT=1
-        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--comment-priority=keep;--comment-nesting=off;--max-depth=64;--max-rep=1000"
+        "-DARGS=--show-config=actual;--config=${GOLDEN_DIR}/configdir/show_config_actual.jsonc;--whitespace=preserve;--empty-ws=drop;--comment-priority=keep;--comment-nesting=off;--max-depth=64;--max-rep=1000"
         -P ${GOLDEN_DIR}/run_case.cmake)
 
 # --show-config 取值非法：按用法错误拒绝
@@ -1072,3 +1113,36 @@ add_test(NAME golden_lang_asm_insn
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_asm_insn PROPERTIES
     PASS_REGULAR_EXPRESSION "unsupported instruction 'invept'")
+
+# --dump-tokens：词法后转储记号流（kind、原文、行列）
+add_test(NAME golden_lang_dump_tokens
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_dump_tokens.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_dump_tokens.dump
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_dump_tokens.dump
+        "-DARGS=--frontend=lang;--dump-tokens"
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 词法错误时 --dump-tokens 仍输出已扫到的部分记号（stdout），再报错退出
+add_test(NAME golden_lang_dump_tokens_err
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_dump_tokens_err.tasm
+        "-DARGS=--frontend=lang;--dump-tokens"
+        -DEXPECT_STDOUT=${GOLDEN_DIR}/expected/lang_dump_tokens_err.dump
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_dump_tokens_err PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid numeric literal")
+
+# --dump-tokens 只适用于 lang 前端
+add_test(NAME golden_lang_cli_dump_without_lang
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
+        -DARGS=--dump-tokens
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_cli_dump_without_lang PROPERTIES
+    PASS_REGULAR_EXPRESSION "--dump-tokens requires --frontend=lang")

@@ -16,6 +16,21 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/check_insn_tables.py)
 
+    # 词法 DFA 生成器一致性：tools/lexer-dfa.json 重新生成必须与
+    # 已提交制品（lexer-dfa.js/corpus.json/lexer-dfa.svg/§2.5 表）一致，
+    # 非法数据必须被干净拒绝。
+    add_test(NAME lexer_dfa_gen
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/check_lexer_dfa.py)
+
+    # 词法 DFA 语料差分：真 tatum（C 实现）与 lexer-dfa.js（δ 解释器）
+    # 对语料逐见证比对记号转储（逐字节）与诊断；未找到 Node 时跳过。
+    add_test(NAME lexer_dfa_diff
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/lexer_diff/diff_lexer_dfa.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(lexer_dfa_diff PROPERTIES SKIP_RETURN_CODE 77)
+
     # Python 黑盒单元测试：调用 tatum 可执行文件做断言式测试。
     # 交互运行时支持彩色输出并逐个显示测试状态；CTest 下 stdout 非 TTY
     # 自动关闭着色，这里显式 --no-color --quiet 保持日志干净简洁。
@@ -25,6 +40,12 @@ if(Python3_Interpreter_FOUND)
                 --no-color
                 --quiet
                 --tatum $<TARGET_FILE:tatum>)
+
+    # 测试用例说明一致性：test-cases.cmake 必须覆盖全部注册的 CTest
+    # 用例，且重新生成的 docs/test-cases.md 必须与已提交文档一致。
+    add_test(NAME test_docs_sync
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/gen_test_docs.py --check)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

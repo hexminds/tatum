@@ -68,7 +68,11 @@ typedef struct TatumOptions {
     int comment_keep_priority;       /* 非 0：起始符冲突时优先可保留规则；
                                       * 0：优先不可保留规则（默认） */
     int whitespace_preserve;         /* 非 0：原地替换，保留记号间原始空白；
-                                      * 0：记号间空白归一化为单空格（默认） */
+                                      * 0：记号间空白归一化为单空格。
+                                      * 命令行/配置默认 preserve（1） */
+    int empty_ws_drop;               /* 非 0：空宏展开且前后均有空白时删除其后
+                                      * 的空白（保留前导空白）；0：两者都保留
+                                      * （默认） */
     int comment_nesting;             /* 非 0：块注释支持嵌套，内层起始/结束符
                                       * 成对匹配；0：块注释不嵌套（默认） */
     int max_depth;                   /* 宏展开递归上限；0 表示内置默认
@@ -83,6 +87,8 @@ typedef struct TatumOptions {
                                       * TATUM_FRONTEND_LANG */
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化
                                       * 汇编文本；0：汇编为 flat binary（默认） */
+    int dump_tokens;                 /* 非 0：lang 前端词法后转储记号流
+                                      * （调试），不继续解析与汇编 */
     int format;                      /* TATUM_FORMAT_BIN（默认）或
                                       * TATUM_FORMAT_ELF64（仅 lang 前端） */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */

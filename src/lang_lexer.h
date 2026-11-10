@@ -4,22 +4,27 @@
 /* tatum 新语言（docs/syntax-v0.1.md）的词法分析。
  *
  * 本模块与现有 % 前缀预处理器使用的 lexer 模块完全独立：它按新语言
- * 的语句边界规则产出记号，供后续解析器使用。当前尚未接入 CLI。
+ * 的语句边界规则产出记号，供解析器使用（经 --frontend=lang 接入 CLI）。
+ * 形式化 DFA（单计数器自动机）见 docs/syntax-v0.1.md §2.5。
  *
  * 词法约定：
  *   - 标识符：[A-Za-z_][A-Za-z0-9_]*。
  *   - 数字：十进制，或 0x/0X、0b/0B、0o/0O 前缀；不支持分隔符与 $ 前缀；
- *     数字后紧跟标识符字符按非法数字字面量报错。浮点数写作
- *     `digits '.' digits [exp]` 或 `digits exp`（exp 为 e/E 加可选符号
- *     与十进制数字），单独产生 LANG_TOK_FLOAT。
+ *     数字后紧跟标识符字符按非法数字字面量报错。十进制整数可带 1toN
+ *     广播后缀（如 1to16，供 {1to16} 装饰符使用），整体收为单个数字
+ *     记号。浮点数写作 `digits '.' digits [exp]` 或 `digits exp`
+ *     （exp 为 e/E 加可选符号与十进制数字），单独产生 LANG_TOK_FLOAT。
  *   - 字符串：'...' 与 "..."，反斜杠转义下一个字符，不允许跨行；
  *     原文（含引号）保留，转义解码留待求值阶段。
  *   - 注释：// 到行尾；/ * ... * / 可跨行且不嵌套。注释按空白处理，
  *     块注释内部的换行不产生语句边界记号。
- *   - 语句边界：() 与 [] 之外的换行产生 LANG_TOK_NEWLINE；; 产生
- *     LANG_TOK_SEMI；{} 内部的换行仍然产生边界记号。
+ *   - 语句边界：() 与 [] 共用一个深度计数器 d；d==0 时换行产生
+ *     LANG_TOK_NEWLINE（() 与 [] 内换行不产生）；; 产生 LANG_TOK_SEMI；
+ *     {} 不参与计数，内部换行仍然产生边界记号。
  *   - 多字符运算符：.. << >> <= >= == != && ||，以及变参后缀 ...。
  */
+
+#include "strutil.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -63,5 +68,11 @@ void lang_lex_options_init(LangLexOptions *opt);
  * 返回 false，此时 out 中保留已扫描到的记号，调用方仍需释放。 */
 bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
               LangTokVec *out);
+
+/* 调试转储：把记号流渲染为每记号一行的文本（--dump-tokens）。
+ * 格式：<line>:<col> <KIND> "<escaped text>"；KIND 取 IDENT / NUMBER /
+ * FLOAT / STRING / META / SEMI / PUNCT / NEWLINE / EOF；转义 \\ \"
+ * \n \r \t，其余字节原样。EOF 行形如 "<line>:<col> EOF \"\""。 */
+void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out);
 
 #endif /* TATUM_LANG_LEXER_H */

@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 680" width="1180" height="680" font-family="sans-serif">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#666"/></marker><marker id="arw-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#c33"/></marker></defs>
+<path d="M398,304 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="380" y="292" font-size="9" fill="#555" text-anchor="middle"><tspan x="380" dy="0">newline | d0 发:NEWLINE</tspan><tspan x="380" dy="11">newline | d&gt;0</tspan><tspan x="380" dy="11">ws | —</tspan><tspan x="380" dy="11">meta | 发:META</tspan><tspan x="380" dy="11">semi | 发:SEMI</tspan><tspan x="380" dy="11">punct_open | 发:PUNCT d+1</tspan><tspan x="380" dy="11">punct_close | d&gt;0 发:PUNCT d-1</tspan><tspan x="380" dy="11">punct_close | d0 发:PUNCT</tspan><tspan x="380" dy="11">punct | 发:PUNCT</tspan></text>
+<line x1="380" y1="330" x2="150" y2="150" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="265" y="234" font-size="9" fill="#555" text-anchor="middle"><tspan x="265" dy="0">slash | —</tspan></text>
+<line x1="380" y1="330" x2="150" y2="500" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="265" y="409" font-size="9" fill="#555" text-anchor="middle"><tspan x="265" dy="0">id_start | —</tspan></text>
+<line x1="380" y1="330" x2="500" y2="170" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="440" y="244" font-size="9" fill="#555" text-anchor="middle"><tspan x="440" dy="0">digit0 | —</tspan></text>
+<line x1="380" y1="330" x2="500" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="440" y="324" font-size="9" fill="#555" text-anchor="middle"><tspan x="440" dy="0">digit_nonzero | —</tspan></text>
+<line x1="380" y1="330" x2="60" y2="220" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="220" y="269" font-size="9" fill="#555" text-anchor="middle"><tspan x="220" dy="0">quote | —</tspan></text>
+<line x1="380" y1="330" x2="350" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="365" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="365" dy="0">dot | —</tspan></text>
+<line x1="380" y1="330" x2="560" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="470" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="470" dy="0">lt | —</tspan></text>
+<line x1="380" y1="330" x2="660" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="520" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="520" dy="0">gt | —</tspan></text>
+<line x1="380" y1="330" x2="760" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="570" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="570" dy="0">eq | —</tspan></text>
+<line x1="380" y1="330" x2="860" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="620" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="620" dy="0">bang | —</tspan></text>
+<line x1="380" y1="330" x2="960" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="670" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="670" dy="0">amp | —</tspan></text>
+<line x1="380" y1="330" x2="1060" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="720" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="720" dy="0">pipe | —</tspan></text>
+<line x1="380" y1="330" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="730" y="409" font-size="9" fill="#c33" text-anchor="middle"><tspan x="730" dy="0">other | 错:unexpected character '%c'</tspan></text>
+<line x1="150" y1="150" x2="60" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="105" y="99" font-size="9" fill="#555" text-anchor="middle"><tspan x="105" dy="0">slash | —</tspan></text>
+<line x1="150" y1="150" x2="170" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="160" y="99" font-size="9" fill="#555" text-anchor="middle"><tspan x="160" dy="0">star | —</tspan></text>
+<line x1="150" y1="150" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="265" y="234" font-size="9" fill="#555" text-anchor="middle"><tspan x="265" dy="0">else | 发:PUNCT 不消费</tspan></text>
+<line x1="60" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="220" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="220" dy="0">newline | 不消费</tspan><tspan x="220" dy="11">eof | 不消费</tspan></text>
+<path d="M78,34 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="60" y="22" font-size="9" fill="#555" text-anchor="middle"><tspan x="60" dy="0">any | —</tspan></text>
+<line x1="170" y1="60" x2="280" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="225" y="54" font-size="9" fill="#555" text-anchor="middle"><tspan x="225" dy="0">star | —</tspan></text>
+<path d="M188,34 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="170" y="22" font-size="9" fill="#555" text-anchor="middle"><tspan x="170" dy="0">newline | —</tspan><tspan x="170" dy="11">any | —</tspan></text>
+<line x1="170" y1="60" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="625" y="274" font-size="9" fill="#c33" text-anchor="middle"><tspan x="625" dy="0">eof | 错:unterminated block comment</tspan></text>
+<line x1="280" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="330" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="330" dy="0">slash | —</tspan></text>
+<line x1="280" y1="60" x2="170" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="225" y="54" font-size="9" fill="#555" text-anchor="middle"><tspan x="225" dy="0">newline | —</tspan><tspan x="225" dy="11">any | 不消费</tspan></text>
+<line x1="280" y1="60" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="680" y="274" font-size="9" fill="#c33" text-anchor="middle"><tspan x="680" dy="0">eof | 错:unterminated block comment</tspan></text>
+<path d="M168,474 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="150" y="462" font-size="9" fill="#555" text-anchor="middle"><tspan x="150" dy="0">id_char | —</tspan></text>
+<line x1="150" y1="500" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="265" y="409" font-size="9" fill="#555" text-anchor="middle"><tspan x="265" dy="0">else | 发:IDENT 不消费</tspan></text>
+<line x1="60" y1="220" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="220" y="269" font-size="9" fill="#555" text-anchor="middle"><tspan x="220" dy="0">quote | 发:STRING</tspan></text>
+<line x1="60" y1="220" x2="170" y2="220" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="115" y="214" font-size="9" fill="#555" text-anchor="middle"><tspan x="115" dy="0">backslash | —</tspan></text>
+<line x1="60" y1="220" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="570" y="354" font-size="9" fill="#c33" text-anchor="middle"><tspan x="570" dy="0">newline | 错:unterminated string literal</tspan><tspan x="570" dy="11">eof | 错:unterminated string literal</tspan></text>
+<path d="M78,194 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="60" y="182" font-size="9" fill="#555" text-anchor="middle"><tspan x="60" dy="0">any | —</tspan></text>
+<line x1="170" y1="220" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="625" y="354" font-size="9" fill="#c33" text-anchor="middle"><tspan x="625" dy="0">newline | 错:unterminated string literal</tspan><tspan x="625" dy="11">eof | 错:unterminated string literal</tspan></text>
+<line x1="170" y1="220" x2="60" y2="220" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="115" y="214" font-size="9" fill="#555" text-anchor="middle"><tspan x="115" dy="0">any | —</tspan></text>
+<line x1="500" y1="170" x2="600" y2="120" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="139" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">xX | —</tspan></text>
+<line x1="500" y1="170" x2="600" y2="180" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="169" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">bB | —</tspan></text>
+<line x1="500" y1="170" x2="600" y2="240" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="199" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">oO | —</tspan></text>
+<line x1="500" y1="170" x2="500" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="500" y="244" font-size="9" fill="#555" text-anchor="middle"><tspan x="500" dy="0">digit | —</tspan></text>
+<line x1="500" y1="170" x2="600" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="244" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">tT | —</tspan></text>
+<line x1="500" y1="170" x2="600" y2="430" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="294" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">dot | 前瞻:digit</tspan></text>
+<line x1="500" y1="170" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="440" y="244" font-size="9" fill="#555" text-anchor="middle"><tspan x="440" dy="0">dot | 发:NUMBER 不消费</tspan><tspan x="440" dy="11">else | 发:NUMBER 不消费</tspan></text>
+<line x1="500" y1="170" x2="600" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="344" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">eE | —</tspan></text>
+<line x1="500" y1="170" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="790" y="329" font-size="9" fill="#c33" text-anchor="middle"><tspan x="790" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<path d="M518,304 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="500" y="292" font-size="9" fill="#555" text-anchor="middle"><tspan x="500" dy="0">digit | —</tspan></text>
+<line x1="500" y1="330" x2="600" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="324" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">tT | —</tspan></text>
+<line x1="500" y1="330" x2="600" y2="430" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="374" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">dot | 前瞻:digit</tspan></text>
+<line x1="500" y1="330" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="440" y="324" font-size="9" fill="#555" text-anchor="middle"><tspan x="440" dy="0">dot | 发:NUMBER 不消费</tspan><tspan x="440" dy="11">else | 发:NUMBER 不消费</tspan></text>
+<line x1="500" y1="330" x2="600" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="550" y="424" font-size="9" fill="#555" text-anchor="middle"><tspan x="550" dy="0">eE | —</tspan></text>
+<line x1="500" y1="330" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="790" y="409" font-size="9" fill="#c33" text-anchor="middle"><tspan x="790" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="600" y1="330" x2="700" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="324" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">oO | —</tspan></text>
+<line x1="600" y1="330" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="840" y="409" font-size="9" fill="#c33" text-anchor="middle"><tspan x="840" dy="0">else | 错:invalid numeric literal</tspan></text>
+<line x1="700" y1="330" x2="800" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="750" y="324" font-size="9" fill="#555" text-anchor="middle"><tspan x="750" dy="0">digit | —</tspan></text>
+<line x1="700" y1="330" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="890" y="409" font-size="9" fill="#c33" text-anchor="middle"><tspan x="890" dy="0">else | 错:invalid numeric literal</tspan></text>
+<path d="M818,304 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="800" y="292" font-size="9" fill="#555" text-anchor="middle"><tspan x="800" dy="0">digit | —</tspan></text>
+<line x1="800" y1="330" x2="600" y2="430" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="374" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">dot | 前瞻:digit</tspan></text>
+<line x1="800" y1="330" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="590" y="324" font-size="9" fill="#555" text-anchor="middle"><tspan x="590" dy="0">dot | 发:NUMBER 不消费</tspan><tspan x="590" dy="11">else | 发:NUMBER 不消费</tspan></text>
+<line x1="800" y1="330" x2="600" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="424" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">eE | —</tspan></text>
+<line x1="800" y1="330" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="940" y="409" font-size="9" fill="#c33" text-anchor="middle"><tspan x="940" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="600" y1="430" x2="700" y2="430" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="424" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">digit | —</tspan></text>
+<path d="M718,404 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="392" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">digit | —</tspan></text>
+<line x1="700" y1="430" x2="600" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="474" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">eE | —</tspan></text>
+<line x1="700" y1="430" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="890" y="459" font-size="9" fill="#c33" text-anchor="middle"><tspan x="890" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="700" y1="430" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="540" y="374" font-size="9" fill="#555" text-anchor="middle"><tspan x="540" dy="0">else | 发:FLOAT 不消费</tspan></text>
+<line x1="600" y1="530" x2="800" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="524" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">digit | —</tspan></text>
+<line x1="600" y1="530" x2="700" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="524" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">plusminus | —</tspan></text>
+<line x1="600" y1="530" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="840" y="509" font-size="9" fill="#c33" text-anchor="middle"><tspan x="840" dy="0">else | 错:invalid numeric literal</tspan></text>
+<line x1="700" y1="530" x2="800" y2="530" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="750" y="524" font-size="9" fill="#555" text-anchor="middle"><tspan x="750" dy="0">digit | —</tspan></text>
+<line x1="700" y1="530" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="890" y="509" font-size="9" fill="#c33" text-anchor="middle"><tspan x="890" dy="0">else | 错:invalid numeric literal</tspan></text>
+<path d="M818,504 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="800" y="492" font-size="9" fill="#555" text-anchor="middle"><tspan x="800" dy="0">digit | —</tspan></text>
+<line x1="800" y1="530" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="940" y="509" font-size="9" fill="#c33" text-anchor="middle"><tspan x="940" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="800" y1="530" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="590" y="424" font-size="9" fill="#555" text-anchor="middle"><tspan x="590" dy="0">else | 发:FLOAT 不消费</tspan></text>
+<line x1="600" y1="120" x2="700" y2="120" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="114" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">hexdig | —</tspan></text>
+<line x1="600" y1="120" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="840" y="304" font-size="9" fill="#c33" text-anchor="middle"><tspan x="840" dy="0">else | 错:invalid numeric literal</tspan></text>
+<path d="M718,94 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="82" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">hexdig | —</tspan></text>
+<line x1="700" y1="120" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="890" y="304" font-size="9" fill="#c33" text-anchor="middle"><tspan x="890" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="700" y1="120" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="540" y="219" font-size="9" fill="#555" text-anchor="middle"><tspan x="540" dy="0">else | 发:NUMBER 不消费</tspan></text>
+<line x1="600" y1="180" x2="700" y2="180" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="174" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">bindig | —</tspan></text>
+<line x1="600" y1="180" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="840" y="334" font-size="9" fill="#c33" text-anchor="middle"><tspan x="840" dy="0">else | 错:invalid numeric literal</tspan></text>
+<path d="M718,154 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="142" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">bindig | —</tspan></text>
+<line x1="700" y1="180" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="890" y="334" font-size="9" fill="#c33" text-anchor="middle"><tspan x="890" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="700" y1="180" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="540" y="249" font-size="9" fill="#555" text-anchor="middle"><tspan x="540" dy="0">else | 发:NUMBER 不消费</tspan></text>
+<line x1="600" y1="240" x2="700" y2="240" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="650" y="234" font-size="9" fill="#555" text-anchor="middle"><tspan x="650" dy="0">octdig | —</tspan></text>
+<line x1="600" y1="240" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="840" y="364" font-size="9" fill="#c33" text-anchor="middle"><tspan x="840" dy="0">else | 错:invalid numeric literal</tspan></text>
+<path d="M718,214 a18,18 0 1,1 -36,0" fill="none" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="700" y="202" font-size="9" fill="#555" text-anchor="middle"><tspan x="700" dy="0">octdig | —</tspan></text>
+<line x1="700" y1="240" x2="1080" y2="500" stroke="#c33" stroke-width="1.2" marker-end="url(#arw-red)"/>
+<text x="890" y="364" font-size="9" fill="#c33" text-anchor="middle"><tspan x="890" dy="0">id_char | 错:invalid numeric literal</tspan></text>
+<line x1="700" y1="240" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="540" y="279" font-size="9" fill="#555" text-anchor="middle"><tspan x="540" dy="0">else | 发:NUMBER 不消费</tspan></text>
+<line x1="350" y1="60" x2="450" y2="60" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="400" y="54" font-size="9" fill="#555" text-anchor="middle"><tspan x="400" dy="0">dot | —</tspan></text>
+<line x1="350" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="365" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="365" dy="0">else | 发:PUNCT 不消费</tspan></text>
+<line x1="450" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="415" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="415" dy="0">dot | 发:PUNCT</tspan><tspan x="415" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<line x1="560" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="470" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="470" dy="0">lt | 发:PUNCT</tspan><tspan x="470" dy="11">eq | 发:PUNCT</tspan><tspan x="470" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<line x1="660" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="520" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="520" dy="0">gt | 发:PUNCT</tspan><tspan x="520" dy="11">eq | 发:PUNCT</tspan><tspan x="520" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<line x1="760" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="570" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="570" dy="0">eq | 发:PUNCT</tspan><tspan x="570" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<line x1="860" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="620" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="620" dy="0">eq | 发:PUNCT</tspan><tspan x="620" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<line x1="960" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="670" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="670" dy="0">amp | 发:PUNCT</tspan><tspan x="670" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<line x1="1060" y1="60" x2="380" y2="330" stroke="#555" stroke-width="1.2" marker-end="url(#arw)"/>
+<text x="720" y="189" font-size="9" fill="#555" text-anchor="middle"><tspan x="720" dy="0">pipe | 发:PUNCT</tspan><tspan x="720" dy="11">else | 发:PUNCT 不消费</tspan></text>
+<rect x="321" y="308" width="118" height="44" rx="12" fill="#e8e8ff" stroke="#303060" stroke-width="1.4"/>
+<text x="380" y="323" font-size="13" font-weight="bold" fill="#303060" text-anchor="middle" dominant-baseline="middle">START</text>
+<text x="380" y="339" font-size="10" fill="#303060" text-anchor="middle" dominant-baseline="middle">主分派</text>
+<rect x="91" y="128" width="118" height="44" rx="12" fill="#e8e8ff" stroke="#303060" stroke-width="1.4"/>
+<text x="150" y="143" font-size="13" font-weight="bold" fill="#303060" text-anchor="middle" dominant-baseline="middle">SLASH</text>
+<text x="150" y="159" font-size="10" fill="#303060" text-anchor="middle" dominant-baseline="middle">斜杠后</text>
+<rect x="1" y="38" width="118" height="44" rx="12" fill="#dff5df" stroke="#1f4d1f" stroke-width="1.4"/>
+<text x="60" y="53" font-size="13" font-weight="bold" fill="#1f4d1f" text-anchor="middle" dominant-baseline="middle">LCOMM</text>
+<text x="60" y="69" font-size="10" fill="#1f4d1f" text-anchor="middle" dominant-baseline="middle">行注释</text>
+<rect x="111" y="38" width="118" height="44" rx="12" fill="#dff5df" stroke="#1f4d1f" stroke-width="1.4"/>
+<text x="170" y="53" font-size="13" font-weight="bold" fill="#1f4d1f" text-anchor="middle" dominant-baseline="middle">BCOMM</text>
+<text x="170" y="69" font-size="10" fill="#1f4d1f" text-anchor="middle" dominant-baseline="middle">块注释</text>
+<rect x="221" y="38" width="118" height="44" rx="12" fill="#dff5df" stroke="#1f4d1f" stroke-width="1.4"/>
+<text x="280" y="53" font-size="13" font-weight="bold" fill="#1f4d1f" text-anchor="middle" dominant-baseline="middle">BCOMM_STAR</text>
+<text x="280" y="69" font-size="10" fill="#1f4d1f" text-anchor="middle" dominant-baseline="middle">块注释星号</text>
+<rect x="91" y="478" width="118" height="44" rx="12" fill="#e8e8ff" stroke="#303060" stroke-width="1.4"/>
+<text x="150" y="493" font-size="13" font-weight="bold" fill="#303060" text-anchor="middle" dominant-baseline="middle">IDENT</text>
+<text x="150" y="509" font-size="10" fill="#303060" text-anchor="middle" dominant-baseline="middle">标识符</text>
+<rect x="1" y="198" width="118" height="44" rx="12" fill="#ffe4cd" stroke="#6b3410" stroke-width="1.4"/>
+<text x="60" y="213" font-size="13" font-weight="bold" fill="#6b3410" text-anchor="middle" dominant-baseline="middle">STR</text>
+<text x="60" y="229" font-size="10" fill="#6b3410" text-anchor="middle" dominant-baseline="middle">字符串</text>
+<rect x="111" y="198" width="118" height="44" rx="12" fill="#ffe4cd" stroke="#6b3410" stroke-width="1.4"/>
+<text x="170" y="213" font-size="13" font-weight="bold" fill="#6b3410" text-anchor="middle" dominant-baseline="middle">STR_ESC</text>
+<text x="170" y="229" font-size="10" fill="#6b3410" text-anchor="middle" dominant-baseline="middle">字符串转义</text>
+<rect x="441" y="148" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="500" y="163" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">ZERO</text>
+<text x="500" y="179" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">前导 0</text>
+<rect x="441" y="308" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="500" y="323" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">DIGITS</text>
+<text x="500" y="339" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">十进制整数</text>
+<rect x="541" y="308" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="600" y="323" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_T</text>
+<text x="600" y="339" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">广播 t</text>
+<rect x="641" y="308" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="700" y="323" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_TO</text>
+<text x="700" y="339" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">广播 to</text>
+<rect x="741" y="308" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="800" y="323" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_BROAD</text>
+<text x="800" y="339" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">广播数字</text>
+<rect x="541" y="408" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="600" y="423" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_DOT</text>
+<text x="600" y="439" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">小数点</text>
+<rect x="641" y="408" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="700" y="423" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_FRAC</text>
+<text x="700" y="439" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">小数部分</text>
+<rect x="541" y="508" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="600" y="523" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_EXP</text>
+<text x="600" y="539" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">指数 e</text>
+<rect x="641" y="508" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="700" y="523" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_EXP_SIGN</text>
+<text x="700" y="539" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">指数符号</text>
+<rect x="741" y="508" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="800" y="523" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">D_EXP_D</text>
+<text x="800" y="539" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">指数数字</text>
+<rect x="541" y="98" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="600" y="113" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">HEX0</text>
+<text x="600" y="129" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">0x 后</text>
+<rect x="641" y="98" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="700" y="113" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">HEX</text>
+<text x="700" y="129" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">十六进制</text>
+<rect x="541" y="158" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="600" y="173" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">BIN0</text>
+<text x="600" y="189" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">0b 后</text>
+<rect x="641" y="158" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="700" y="173" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">BIN</text>
+<text x="700" y="189" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">二进制</text>
+<rect x="541" y="218" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="600" y="233" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">OCT0</text>
+<text x="600" y="249" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">0o 后</text>
+<rect x="641" y="218" width="118" height="44" rx="12" fill="#d6eaff" stroke="#103a6b" stroke-width="1.4"/>
+<text x="700" y="233" font-size="13" font-weight="bold" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">OCT</text>
+<text x="700" y="249" font-size="10" fill="#103a6b" text-anchor="middle" dominant-baseline="middle">八进制</text>
+<rect x="291" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="350" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">DOT1</text>
+<text x="350" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">点</text>
+<rect x="391" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="450" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">DOT2</text>
+<text x="450" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">双点</text>
+<rect x="501" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="560" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">LT</text>
+<text x="560" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">&lt;</text>
+<rect x="601" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="660" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">GT</text>
+<text x="660" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">&gt;</text>
+<rect x="701" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="760" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">EQ</text>
+<text x="760" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">=</text>
+<rect x="801" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="860" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">BANG</text>
+<text x="860" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">!</text>
+<rect x="901" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="960" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">AMP</text>
+<text x="960" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">&amp;</text>
+<rect x="1001" y="38" width="118" height="44" rx="12" fill="#f5ecd2" stroke="#5c4a10" stroke-width="1.4"/>
+<text x="1060" y="53" font-size="13" font-weight="bold" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">PIPE</text>
+<text x="1060" y="69" font-size="10" fill="#5c4a10" text-anchor="middle" dominant-baseline="middle">|</text>
+<rect x="1021" y="478" width="118" height="44" rx="12" fill="#ffd9d9" stroke="#6b1010" stroke-width="1.4"/>
+<text x="1080" y="493" font-size="13" font-weight="bold" fill="#6b1010" text-anchor="middle" dominant-baseline="middle">ERR</text>
+<text x="1080" y="509" font-size="10" fill="#6b1010" text-anchor="middle" dominant-baseline="middle">错误</text>
+</svg>

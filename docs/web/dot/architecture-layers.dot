@@ -1,0 +1,46 @@
+digraph layers {
+  rankdir=TB;
+  bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#fbf9f4", color="#2f4a3a",
+        fontcolor="#1c1f1b", fontname="Microsoft YaHei", fontsize=12];
+  edge [color="#2f4a3a", fontcolor="#5d6158", fontname="Microsoft YaHei", fontsize=10];
+  subgraph cluster_cli {
+    label="CLI 层";
+    labelloc="t"; labeljust="l";
+    fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
+    cli [label="main · cli · opts · config\n参数解析 / 配置合并 / 选项校验"];
+  }
+  subgraph cluster_api {
+    label="公共 API";
+    labelloc="t"; labeljust="l";
+    fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
+    api [label="include/tatum/tatum.h\ntatum_run_file / tatum_run_stream"];
+  }
+  subgraph cluster_core {
+    label="核心库 tatum_core（静态库）";
+    labelloc="t"; labeljust="l";
+    fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
+    subgraph cluster_shared {
+      label="共享基础设施";
+      labelloc="t"; labeljust="l";
+      fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
+      shared [label="strutil · diag · outfile\n expr · lexer"];
+    }
+    subgraph cluster_preproc {
+      label="% 宏预处理前端";
+      labelloc="t"; labeljust="l";
+      fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
+      preproc [label="preproc · macro"];
+    }
+    subgraph cluster_lang {
+      label="# 新语言前端";
+      labelloc="t"; labeljust="l";
+      fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
+      lang [label="lang_lexer · lang_parser · lang_exec\nlang_asm · lang_obj"];
+    }
+  }
+  cli -> api [style=invis];
+  api -> shared [style=invis];
+  api -> preproc [style=invis];
+  api -> lang [style=invis];
+}

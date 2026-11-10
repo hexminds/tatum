@@ -4,6 +4,7 @@
 #include "strutil.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 /* ---------------- 记号向量 ---------------- */
 
@@ -424,6 +425,46 @@ static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
     push_tok(out, LANG_TOK_EOF, "", 0, lx.line,
              (int)(lx.p - lx.line_start) + 1);
     return true;
+}
+
+static const char *lang_tok_kind_name(LangTokKind kind) {
+    switch (kind) {
+    case LANG_TOK_EOF:     return "EOF";
+    case LANG_TOK_NEWLINE: return "NEWLINE";
+    case LANG_TOK_SEMI:    return "SEMI";
+    case LANG_TOK_IDENT:   return "IDENT";
+    case LANG_TOK_NUMBER:  return "NUMBER";
+    case LANG_TOK_FLOAT:   return "FLOAT";
+    case LANG_TOK_STRING:  return "STRING";
+    case LANG_TOK_META:    return "META";
+    case LANG_TOK_PUNCT:   return "PUNCT";
+    }
+    return "?";
+}
+
+static void sbuf_put_escaped(SBuf *out, const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        switch (c) {
+        case '\\': sbuf_putn(out, "\\\\", 2); break;
+        case '"':  sbuf_putn(out, "\\\"", 2); break;
+        case '\n': sbuf_putn(out, "\\n", 2); break;
+        case '\r': sbuf_putn(out, "\\r", 2); break;
+        case '\t': sbuf_putn(out, "\\t", 2); break;
+        default:   sbuf_putc(out, c); break;
+        }
+    }
+}
+
+void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out) {
+    for (size_t i = 0; i < tv->n; i++) {
+        const LangTok *t = &tv->v[i];
+        sbuf_printf(out, "%d:%d %s \"", t->line, t->col,
+                    lang_tok_kind_name(t->kind));
+        sbuf_put_escaped(out, t->text, strlen(t->text));
+        sbuf_putc(out, '"');
+        sbuf_putc(out, '\n');
+    }
 }
 
 bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,

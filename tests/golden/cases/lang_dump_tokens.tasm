@@ -1,0 +1,9 @@
+#const X = 0x1F
+db 1, 0b1010, 0o17, 1.5, 2.5E-4, 1to16
+str "a\"b" 'x'
+a /* multi
+line */ b
+f(1,
+  2);
+arr[0..8] tail...
+$ + 1

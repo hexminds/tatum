@@ -178,7 +178,7 @@ class TestDefine(TatumTestCase):
         self.assert_output(
             "%define EMPTY\n"
             "    db EMPTY 7\n",
-            "    db 7\n",
+            "    db  7\n",
         )
 
 
@@ -558,6 +558,21 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         "expected/whitespace_preserve.asm",
         args=[f"--config={GOLDEN_DIR / 'configdir' / 'whitespace_preserve.jsonc'}"],
     )
+    tests["test_pass_empty_ws_keep"] = _make_golden_pass_method(
+        "cases/empty_ws.tasm",
+        "expected/empty_ws_keep.asm",
+        args=["--whitespace=preserve", "--empty-ws=keep"],
+    )
+    tests["test_pass_empty_ws_drop"] = _make_golden_pass_method(
+        "cases/empty_ws.tasm",
+        "expected/empty_ws_drop.asm",
+        args=["--whitespace=preserve", "--empty-ws=drop"],
+    )
+    tests["test_pass_config_empty_ws_drop"] = _make_golden_pass_method(
+        "cases/empty_ws.tasm",
+        "expected/empty_ws_drop.asm",
+        args=[f"--config={GOLDEN_DIR / 'configdir' / 'empty_ws.jsonc'}"],
+    )
 
     # show-config
     tests["test_pass_show_config_default"] = _make_golden_pass_method(
@@ -576,6 +591,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
             "--show-config=actual",
             f"--config={GOLDEN_DIR / 'configdir' / 'show_config_actual.jsonc'}",
             "--whitespace=preserve",
+            "--empty-ws=drop",
             "--comment-priority=keep",
             "--comment-nesting=off",
             "--max-depth=64",
@@ -886,6 +902,12 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         "cases/define_basic.tasm",
         r"invalid whitespace mode",
         args=["--whitespace=bogus"],
+        expect_rc=2,
+    )
+    tests["test_fail_cli_empty_ws_invalid"] = _make_golden_fail_method(
+        "cases/define_basic.tasm",
+        r"invalid empty whitespace mode",
+        args=["--empty-ws=bogus"],
         expect_rc=2,
     )
     tests["test_fail_cli_show_config_invalid"] = _make_golden_fail_method(

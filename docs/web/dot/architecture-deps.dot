@@ -1,0 +1,25 @@
+digraph deps {
+  rankdir=LR;
+  bgcolor="transparent";
+  node [shape=box, style="rounded,filled", fillcolor="#fbf9f4", color="#2f4a3a",
+        fontcolor="#1c1f1b", fontname="Microsoft YaHei", fontsize=12];
+  edge [color="#2f4a3a", fontcolor="#5d6158", fontname="Microsoft YaHei", fontsize=10];
+
+  main   [label="main"];
+  cli    [label="cli"];
+  opts   [label="opts\nGNU 风格参数解析"];
+  preproc [label="preproc\n（展开引擎）"];
+  diag   [label="diag\n诊断输出与计数"];
+  lexer  [label="lexer\n词法分析"];
+  macro  [label="macro\n宏存储"];
+  expr   [label="expr\n求值"];
+  strutil [label="strutil\n字符串"];
+
+  main -> cli -> opts;
+  cli -> preproc;
+  preproc -> diag;
+  preproc -> lexer;
+  preproc -> macro;
+  preproc -> expr;
+  preproc -> strutil;
+}

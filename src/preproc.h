@@ -28,6 +28,7 @@ typedef struct {
     int     n_comments;    /* 注释规则条数 */
     int     comment_keep_priority; /* 非 0：注释冲突时保留性优先 */
     int     whitespace_preserve;   /* 非 0：原地替换，保留原始空白 */
+    int     empty_ws_drop;         /* 非 0：空宏展开后删除其后的空白 */
     int     comment_nesting;       /* 非 0：块注释支持嵌套 */
     int     max_depth;             /* 宏展开递归上限 */
     int     max_include;           /* %include 嵌套上限 */

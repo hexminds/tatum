@@ -36,6 +36,7 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->line_markers != b->line_markers ||
         a->comment_keep_priority != b->comment_keep_priority ||
         a->whitespace_preserve != b->whitespace_preserve ||
+        a->empty_ws_drop != b->empty_ws_drop ||
         a->comment_nesting != b->comment_nesting ||
         a->max_depth != b->max_depth || a->max_include != b->max_include ||
         a->max_rep != b->max_rep || a->branch_relax != b->branch_relax) {
@@ -91,7 +92,8 @@ static void run_tests(void) {
     CHECK(cfg.directive_prefix == '%');
     CHECK_I64(cfg.line_markers, 0);
     CHECK_I64(cfg.comment_keep_priority, 0);
-    CHECK_I64(cfg.whitespace_preserve, 0);
+    CHECK_I64(cfg.whitespace_preserve, 1);
+    CHECK_I64(cfg.empty_ws_drop, 0);
     CHECK_I64(cfg.comment_nesting, 0);
     CHECK_I64(cfg.max_depth, TATUM_DEFAULT_MAX_DEPTH);
     CHECK_I64(cfg.max_include, TATUM_DEFAULT_MAX_INCLUDE);
@@ -105,7 +107,8 @@ static void run_tests(void) {
     CHECK(cfg.directive_prefix == '%');
     CHECK_I64(cfg.line_markers, 0);
     CHECK_I64(cfg.comment_keep_priority, 0);
-    CHECK_I64(cfg.whitespace_preserve, 0);
+    CHECK_I64(cfg.whitespace_preserve, 1);
+    CHECK_I64(cfg.empty_ws_drop, 0);
     CHECK_I64(cfg.comment_nesting, 0);
     CHECK_I64(cfg.max_depth, TATUM_DEFAULT_MAX_DEPTH);
     CHECK_I64(cfg.max_include, TATUM_DEFAULT_MAX_INCLUDE);
@@ -125,7 +128,7 @@ static void run_tests(void) {
     expect_error("{\"comment-priority\": 1}", 1,
                  "must be a string");
 
-    /* 空白模式：normalize（默认）/ preserve */
+    /* 空白模式：preserve（默认）/ normalize */
     expect_ok("{\"whitespace\": \"preserve\"}", &cfg);
     CHECK_I64(cfg.whitespace_preserve, 1);
     expect_ok("{\"whitespace\": \"normalize\"}", &cfg);
@@ -136,6 +139,18 @@ static void run_tests(void) {
                  "  \"whitespace\": \"normalize\"\n}\n",
                  3, "duplicate key 'whitespace'");
     expect_error("{\"whitespace\": 1}", 1, "must be a string");
+
+    /* 空宏空白：keep（默认）/ drop */
+    expect_ok("{\"empty-ws\": \"drop\"}", &cfg);
+    CHECK_I64(cfg.empty_ws_drop, 1);
+    expect_ok("{\"empty-ws\": \"keep\"}", &cfg);
+    CHECK_I64(cfg.empty_ws_drop, 0);
+    expect_error("{\"empty-ws\": \"bogus\"}", 1,
+                 "invalid value of 'empty-ws'");
+    expect_error("{\n  \"empty-ws\": \"keep\",\n"
+                 "  \"empty-ws\": \"drop\"\n}\n",
+                 3, "duplicate key 'empty-ws'");
+    expect_error("{\"empty-ws\": 1}", 1, "must be a string");
 
     /* 块注释嵌套：布尔值 */
     expect_ok("{\"comment-nesting\": true}", &cfg);
@@ -322,7 +337,8 @@ static void run_tests(void) {
     CHECK(strstr(json, "\"directive-prefix\": \"%\"") != NULL);
     CHECK(strstr(json, "\"line-markers\": false") != NULL);
     CHECK(strstr(json, "\"comment-priority\": \"discard\"") != NULL);
-    CHECK(strstr(json, "\"whitespace\": \"normalize\"") != NULL);
+    CHECK(strstr(json, "\"whitespace\": \"preserve\"") != NULL);
+    CHECK(strstr(json, "\"empty-ws\": \"keep\"") != NULL);
     CHECK(strstr(json, "\"comment-nesting\": false") != NULL);
     CHECK(strstr(json, "\"max-depth\": 256") != NULL);
     CHECK(strstr(json, "\"max-include\": 64") != NULL);
@@ -341,6 +357,7 @@ static void run_tests(void) {
               "\"line-markers\": true,"
               "\"comment-priority\": \"keep\","
               "\"whitespace\": \"preserve\","
+              "\"empty-ws\": \"drop\","
               "\"comment-nesting\": true,"
               "\"max-depth\": 32,"
               "\"max-include\": 4,"

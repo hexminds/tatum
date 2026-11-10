@@ -50,7 +50,8 @@ void config_defaults(TatumConfig *cfg) {
     cfg->directive_prefix = '%';
     cfg->line_markers = 0;
     cfg->comment_keep_priority = 0;
-    cfg->whitespace_preserve = 0;
+    cfg->whitespace_preserve = 1;
+    cfg->empty_ws_drop = 0;
     cfg->comment_nesting = 0;
     cfg->max_depth = TATUM_DEFAULT_MAX_DEPTH;
     cfg->max_include = TATUM_DEFAULT_MAX_INCLUDE;
@@ -538,6 +539,7 @@ typedef enum {
     KEY_LINE_MARKERS,
     KEY_COMMENT_PRIORITY,
     KEY_WHITESPACE,
+    KEY_EMPTY_WS,
     KEY_COMMENT_NESTING,
     KEY_MAX_DEPTH,
     KEY_MAX_INCLUDE,
@@ -564,6 +566,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "whitespace") == 0) {
         return KEY_WHITESPACE;
+    }
+    if (strcmp(key, "empty-ws") == 0) {
+        return KEY_EMPTY_WS;
     }
     if (strcmp(key, "comment-nesting") == 0) {
         return KEY_COMMENT_NESTING;
@@ -625,6 +630,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_markers = false;
     bool seen_priority = false;
     bool seen_whitespace = false;
+    bool seen_empty_ws = false;
     bool seen_nesting = false;
     bool seen_max_depth = false;
     bool seen_max_include = false;
@@ -676,6 +682,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_WHITESPACE && seen_whitespace) {
             return fail(c, key_line, "duplicate key 'whitespace'");
+        }
+        if (kind == KEY_EMPTY_WS && seen_empty_ws) {
+            return fail(c, key_line, "duplicate key 'empty-ws'");
         }
         if (kind == KEY_COMMENT_NESTING && seen_nesting) {
             return fail(c, key_line, "duplicate key 'comment-nesting'");
@@ -782,6 +791,25 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             }
             cfg->whitespace_preserve = strcmp(value, "preserve") == 0;
             seen_whitespace = true;
+        } else if (kind == KEY_EMPTY_WS) {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || (strcmp(value, "keep") != 0 &&
+                         strcmp(value, "drop") != 0)) {
+                return fail(c, value_line,
+                            "invalid value of 'empty-ws' "
+                            "(expected 'keep' or 'drop')");
+            }
+            cfg->empty_ws_drop = strcmp(value, "drop") == 0;
+            seen_empty_ws = true;
         } else if (kind == KEY_COMMENT_NESTING) {
             bool value = false;
             if (!parse_bool(c, &value)) {
@@ -1020,6 +1048,8 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fputs(cfg->comment_keep_priority ? "\"keep\"" : "\"discard\"", fp);
     fputs(",\n  \"whitespace\": ", fp);
     fputs(cfg->whitespace_preserve ? "\"preserve\"" : "\"normalize\"", fp);
+    fputs(",\n  \"empty-ws\": ", fp);
+    fputs(cfg->empty_ws_drop ? "\"drop\"" : "\"keep\"", fp);
     fputs(",\n  \"comment-nesting\": ", fp);
     fputs(cfg->comment_nesting ? "true" : "false", fp);
     fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth,
