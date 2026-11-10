@@ -114,6 +114,27 @@ tatum 占优：
 
 ## 5. 实施记录
 
+### 2026-11-10：B1.5/B1.6 AVX-512 算术扩展与 CD 计数/冲突检测（P8）
+
+- **数据**：B1.5 新增 24 行（`vscalefps/pd` 的 EVEX.NDS 三操作数
+  形式；`vgetexpps/pd`、`vrcp14ps/pd`、`vrsqrt14ps/pd` 的两操作数
+  形式（vvvv 保留）；`vgetmantps/pd` 两操作数 + imm8；`valignd/q`
+  NDS + imm8；qword 形式 W1，全部含 `m32bcst`/`m64bcst` 广播形式，
+  要求 avx512f）。B1.6 新增 8 行（`vplzcntd/q`、`vpconflictd/q`
+  两操作数，qword W1，含广播形式，要求 avx512cd——`avx512cd` 键
+  首个使用者）。两批均为纯数据：全向量 TFV 元组 + 广播 T4/T8，
+  无需新类型词。形式总数 1135→1167、助记符 734→750。
+- **测试**：B1.5 18 正例 + 6 负例、B1.6 10 正例 + 4 负例（全部先
+  确认失败再实现；经本机 NASM 3.02 与 iced-x86 双重核对，覆盖
+  xmm/ymm/zmm 三种宽度、disp8×32/64 边界、广播 `{1to4}`/`{1to8}`/
+  `{1to16}`、两操作数 vvvv 保留、错误路径：缺 imm8、imm8 越界、
+  广播 N 不符、cpu 门控（avx512cd 单独启用）、操作数个数）；
+  test_lang_asm 2822→2898 项检查；完整套件 Debug/Release
+  204/204。
+- **提交方式**：B1.5 与 B1.6 两个小组并为一个提交（数据行与生成
+  头已交织，拆分需两次临时回退与重生成，成本高于收益；消息中
+  明确注明两个小组）。
+
 ### 2026-11-10：B1.3 AVX-512 三目逻辑与洗牌（P8）
 
 - **数据**：新增 52 行（`vpternlogd`/`vpternlogq` 的 EVEX.NDS+imm8

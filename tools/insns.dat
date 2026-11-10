@@ -1322,3 +1322,39 @@ vmovdqu8    mvzx,vzx        EVEX.F2.0F:7F/s.TFV   avx512bw
 vpcmpgtq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:37/r.TFV avx512f
 vptestmd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F38:27/r.TFV avx512f
 vptestmq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:27/r.TFV avx512f
+
+# ---------------- AVX-512 B1.5：算术扩展（全向量元组 + 广播） ----------------
+valignd     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:03/r+ib.TFV avx512f
+valignd     vzx,vzx,m32bcst,imm8  EVEX.NDS.66.0F3A:03/r+ib.T4  avx512f
+valignq     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:03/r+ib.TFV avx512f
+valignq     vzx,vzx,m64bcst,imm8  EVEX.NDS.W.66.0F3A:03/r+ib.T8  avx512f
+vgetexpps   vzx,vzx/mvzx EVEX.66.0F38:42/r.TFV avx512f
+vgetexpps   vzx,m32bcst  EVEX.66.0F38:42/r.T4  avx512f
+vgetexppd   vzx,vzx/mvzx EVEX.W.66.0F38:42/r.TFV avx512f
+vgetexppd   vzx,m64bcst  EVEX.W.66.0F38:42/r.T8  avx512f
+vgetmantps  vzx,vzx/mvzx,imm8 EVEX.66.0F3A:26/r+ib.TFV avx512f
+vgetmantps  vzx,m32bcst,imm8  EVEX.66.0F3A:26/r+ib.T4  avx512f
+vgetmantpd  vzx,vzx/mvzx,imm8 EVEX.W.66.0F3A:26/r+ib.TFV avx512f
+vgetmantpd  vzx,m64bcst,imm8  EVEX.W.66.0F3A:26/r+ib.T8  avx512f
+vrcp14ps    vzx,vzx/mvzx EVEX.66.0F38:4C/r.TFV avx512f
+vrcp14ps    vzx,m32bcst  EVEX.66.0F38:4C/r.T4  avx512f
+vrcp14pd    vzx,vzx/mvzx EVEX.W.66.0F38:4C/r.TFV avx512f
+vrcp14pd    vzx,m64bcst  EVEX.W.66.0F38:4C/r.T8  avx512f
+vrsqrt14ps  vzx,vzx/mvzx EVEX.66.0F38:4E/r.TFV avx512f
+vrsqrt14ps  vzx,m32bcst  EVEX.66.0F38:4E/r.T4  avx512f
+vrsqrt14pd  vzx,vzx/mvzx EVEX.W.66.0F38:4E/r.TFV avx512f
+vrsqrt14pd  vzx,m64bcst  EVEX.W.66.0F38:4E/r.T8  avx512f
+vscalefps   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:2C/r.TFV avx512f
+vscalefps   vzx,vzx,m32bcst  EVEX.NDS.66.0F38:2C/r.T4  avx512f
+vscalefpd   vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:2C/r.TFV avx512f
+vscalefpd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:2C/r.T8  avx512f
+
+# ---------------- AVX-512 B1.6：CD 前导零计数/冲突检测 ----------------
+vpconflictd vzx,vzx/mvzx EVEX.66.0F38:C4/r.TFV avx512cd
+vpconflictd vzx,m32bcst  EVEX.66.0F38:C4/r.T4  avx512cd
+vpconflictq vzx,vzx/mvzx EVEX.W.66.0F38:C4/r.TFV avx512cd
+vpconflictq vzx,m64bcst  EVEX.W.66.0F38:C4/r.T8  avx512cd
+vplzcntd    vzx,vzx/mvzx EVEX.66.0F38:44/r.TFV avx512cd
+vplzcntd    vzx,m32bcst  EVEX.66.0F38:44/r.T4  avx512cd
+vplzcntq    vzx,vzx/mvzx EVEX.W.66.0F38:44/r.TFV avx512cd
+vplzcntq    vzx,m64bcst  EVEX.W.66.0F38:44/r.T8  avx512cd

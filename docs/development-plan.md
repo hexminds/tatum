@@ -31,19 +31,19 @@
 
 现状关键数字（2026-11-10）：
 
-- `tools/insns.dat` 991 个数据行（组宏展开后 1135 个形式、734 个
+- `tools/insns.dat` 1023 个数据行（组宏展开后 1167 个形式、750 个
   助记符）；类型词 56 个；编码规格七类（VEX / SSE / FIXED / X87 /
   GPR / BR / EVEX）。
 - `tools/cpus.dat` 中**尚无任何指令使用**的扩展键：`mmx`、
-  `amd3dnow`、`sse4a`、`fma`、`f16c`、`bmi2`、`aes`、`avx512cd`、
-  `avx512dq`、`avx512vl`、`avx512er`、`avx512pf`（12 个）。
+  `amd3dnow`、`sse4a`、`fma`、`f16c`、`bmi2`、`aes`、`avx512dq`、
+  `avx512vl`、`avx512er`、`avx512pf`（11 个）。
 - `lang_asm.c` 中仍由手写编码器处理的指令：`in`/`out`、描述符指令
   （sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、
   smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）。
 - `design-insn-tables.md` 改进计划（A1–A4、B5、B6、C7、C8、D9）已
   全部实施。
 - 测试基线：完整 ctest 204/204 通过（P9 之后）；`test_lang_asm`
-  2822 项检查。
+  2898 项检查。
 
 ## 2. 当前阶段（P8）：指令集覆盖扩展与指令表基础设施收尾
 

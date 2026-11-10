@@ -751,6 +751,13 @@ dq 0x1234
   `vpermi2q`/`vpermi2ps`/`vpermi2pd` 与 `vpermt2d`/`vpermt2q`/
   `vpermt2ps`/`vpermt2pd`（EVEX.NDS，xmm/ymm/zmm 等宽；qword 为
   W1；以上均要求 avx512f，含 `{1to4}`/`{1to8}`/`{1to16}` 广播
+  形式）、算术扩展 `vscalefps`/`vscalefpd`（EVEX.NDS 三操作数）、
+  `vgetexpps`/`vgetexppd` 与 `vrcp14ps`/`vrcp14pd`/`vrsqrt14ps`/
+  `vrsqrt14pd`（两操作数）、`vgetmantps`/`vgetmantpd`（两操作数
+  加末位 imm8 规格化控制）、`valignd`/`valignq`（EVEX.NDS 三操作数
+  加末位 imm8；以上 qword 形式均为 W1，要求 avx512f，含广播形式）、
+  前导零计数 `vplzcntd`/`vplzcntq` 与冲突检测 `vpconflictd`/
+  `vpconflictq`（两操作数，qword 为 W1，要求 avx512cd，含广播
   形式）、掩码目标比较/测试
   `vpcmpeqd`/`vpcmpeqq`/`vpcmpgtd`/`vpcmpgtq`/`vptestmd`/`vptestmq`
   （目的为 k0..k7，编码进 ModRM.reg；`{kN}` 写掩码编码进 aaa，
@@ -902,9 +909,9 @@ dq 0x1234
   字节序、随机数、端口 I/O、系统寄存器与描述符指令及常用 x87
   指令；MMX 暂不支持。AVX/AVX2 仅覆盖上述子集。AVX-512 已支持
   EVEX 首批指令（算术与位逻辑、掩码传送、移位与旋转、掩码目标
-  比较/测试、转换、标量舍入、三目逻辑/洗牌/排列），装饰符
-  `{k}{z}`/`{1toN}`/`{rn-sae}` 等；
-  剩余缺口为：更多 AVX-512 指令族（BW/DQ/CD/VL）、掩码寄存器指令、
+  比较/测试、转换、标量舍入、三目逻辑/洗牌/排列、算术扩展与 CD
+  计数/冲突检测），装饰符 `{k}{z}`/`{1toN}`/`{rn-sae}` 等；
+  剩余缺口为：更多 AVX-512 指令族（BW/DQ/VL）、掩码寄存器指令、
   gather/scatter、融合乘加（FMA）。`cpu` 只能
   检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
