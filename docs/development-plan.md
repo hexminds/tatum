@@ -3,17 +3,21 @@
 > 本文档记录项目的阶段式开发计划：已完成阶段的历史摘要、当前阶段的
 > 目标、任务组与验收标准，以及后续阶段的展望。开发与测试的强制规范见
 > `AGENTS.md`（第 6 节测试流程、第 12 节工作流程）与 `docs/testing.md`；
-> 指令表架构演进与实施记录见 `docs/design-insn-tables.md`。
+> 指令表架构与批次细节见 `docs/design-insn-tables.md`。
+>
+> 运行状态与实施记录不写在本文件中：当前快照见
+> `docs/development-status.md`，完整编年见 `docs/development-log.md`。
 >
 > 约定：每个任务组是一个独立的开发会话单元（按项目惯例"按阶段拆分
 > 会话"）；组内批次按顺序推进，每批次以独立提交结束。本计划是工作安排
 > 文档，不构成语言规范；语言行为以 `docs/syntax-v0.1.md` 等设计文档
 > 为准。
 
-- 更新日期：2026-11-10
+- 更新日期：2026-11-11
 - 依据：`docs/architecture.md`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`tools/insns.dat`、`tools/cpus.dat`
-  与 git 历史（截至 commit 78f6d8d）
+  `docs/design-insn-tables.md`、`docs/development-log.md`、
+  `docs/development-status.md`、`tools/insns.dat`、`tools/cpus.dat`
+  与 git 历史
 
 ## 1. 阶段回顾与现状
 
@@ -29,21 +33,9 @@
 | P6 | 统一指令模式数据库：`insns.dat` → `lang_insn_tables.h`，六类编码规格、类型词语义表驱动（B5）、组宏（B6）、短立即数形式（C7）、A1–A4 | ✅ 已稳定 |
 | P7 | AVX-512（EVEX）四批（C8）：EVEX 编码、`{k}{z}` 装饰符、disp8×N 压缩、广播 `{1toN}`、嵌入式舍入/SAE、掩码目标、转换指令；审查修复 | ✅ 已稳定 |
 
-现状关键数字（2026-11-10）：
-
-- `tools/insns.dat` 1023 个数据行（组宏展开后 1167 个形式、750 个
-  助记符）；类型词 56 个；编码规格七类（VEX / SSE / FIXED / X87 /
-  GPR / BR / EVEX）。
-- `tools/cpus.dat` 中**尚无任何指令使用**的扩展键：`mmx`、
-  `amd3dnow`、`sse4a`、`fma`、`f16c`、`bmi2`、`aes`、`avx512dq`、
-  `avx512vl`、`avx512er`、`avx512pf`（11 个）。
-- `lang_asm.c` 中仍由手写编码器处理的指令：`in`/`out`、描述符指令
-  （sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、
-  smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）。
-- `design-insn-tables.md` 改进计划（A1–A4、B5、B6、C7、C8、D9）已
-  全部实施。
-- 测试基线：完整 ctest 204/204 通过（P9 之后）；`test_lang_asm`
-  2898 项检查。
+现状关键数字、当前批次与遗留问题以 `docs/development-status.md` 为准；
+完整开发编年见 `docs/development-log.md`。本文件只维护阶段计划与范围，
+不复制易漂移的运行数字。
 
 ## 2. 当前阶段（P8）：指令集覆盖扩展与指令表基础设施收尾
 
@@ -427,19 +419,7 @@ V'；disp8×N 按索引元素宽度压缩；无基址 + 向量索引 = VSIB，�
 
 ## 12. 实施记录
 
-阶段 P8 期间逐批归档（批次详细记录在 `docs/design-insn-tables.md`
-第 5 节；AGENTS.md §6.4 报告中的遗留问题一并记录在“遗留问题”列）：
-
-| 日期 | 任务组/批次 | 内容摘要 | 测试结果 | 状态 | 遗留问题 |
-| --- | --- | --- | --- | --- | --- |
-| 2026-11-10 | A1–A4 | `insns.dat` 头部 EVEX 规格/类型词、D9 改动范围指引、`syntax-v0.1.md` 9.7 表述、golden 临时文件核对 | ctest 204/204 | 完成 | 无 |
-| 2026-11-10 | B1.2 | 移位与旋转 21 行（imm8/变量计数/广播）；修复装饰符静默成功 bug | test_lang_asm 2721→2744；204/204 | 完成 | xmm/ymm 的 EVEX 形式未按 `avx512vl` 门控（留 B3）；纯 avx512f 下可编出需 VL 的指令 |
-| 2026-11-10 | B1.3 | 三目逻辑、洗牌、双源排列 52 行 | 2744→2822；204/204 | 完成 | 同上（VL 门控留 B3） |
-| 2026-11-10 | B1.5/B1.6 | 算术扩展 24 行 + CD 计数/冲突 8 行 | 2822→2898；204/204 | 完成 | 同上（VL 门控留 B3）；B1.5 与 B1.6 合为一个提交 |
-| 2026-11-11 | C2 + B1.1 + B1.4 | 新元组 T2/`m256`、`/s` 掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播 12 行、压缩/扩展与窄化存储 112 行 | 2898→3018；Debug/Release 214/214；NASM 3.02 + iced-x86 69 用例逐字节一致 | 完成 | EW 元组未登记（NASM 实测为 FVM/TFV）；T1S4/T1S8 待 B2 按需；`vpmovsx/zx` 的 EVEX 形式未纳入本批；VL 门控留 B3 |
-
-前置批次（非 P8）：`empty_ws`（空宏空白删除、`whitespace` 默认
-preserve）与词法 DFA 文档/`--dump-tokens` 计划同于
-`70a21bc` 入库；后者完整实施记录、最终审查修复与 4 条 deferred
-minors 见 `docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md`
-末尾「实施记录」。
+逐批实施记录（AGENTS.md §6.4 格式，含测试结果与遗留问题）见
+`docs/development-log.md`；当前批次、下一步与未完成事项见
+`docs/development-status.md`。指令编码的技术细节仍在
+`docs/design-insn-tables.md` 第 5 节。本文件不再维护重复的批次表。

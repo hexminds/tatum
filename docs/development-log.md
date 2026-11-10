@@ -1,0 +1,146 @@
+# 开发记录（完整编年）
+
+本文件是项目的**完整开发编年记录**，供回溯、审计与经验分析使用。
+
+- **append-only**：每个阶段/批次完成后在末尾追加一节，不修改历史条目；
+  勘误以新增「勘误」小节说明。
+- 当前状态快照见 `docs/development-status.md`（每批完成后整体重写）。
+- 阶段计划与范围边界见 `docs/development-plan.md`。
+- 指令编码的技术细节见 `docs/design-insn-tables.md` 第 5 节；语言规范见
+  `docs/syntax-v0.1.md`；独立计划见 `docs/superpowers/plans/`。
+- 每条记录按 AGENTS.md §6.4 的字段给出：修改内容、范围、新增测试、
+  执行命令与结果、遗留问题；并注明提交哈希。
+
+---
+
+## 历史阶段摘要（P1–P9 与独立计划）
+
+以下阶段早于本记录的建立，按 `docs/development-plan.md` §1 与 git 历史
+归纳：
+
+| 阶段 | 内容 | 状态 | 参考 |
+| --- | --- | --- | --- |
+| P1 | `%` 宏预处理器：词法/表达式/宏系统/条件/include/上下文栈/字符串指令、诊断与展开回溯、CLI 与原子输出 | 已稳定 | git 历史 |
+| P2 | 配置管理：JSONC 配置文件、`--show-config`、注释规则表、空白模式、上限键 | 已稳定 | `docs/architecture.md`、`docs/keywords.md` |
+| P3 | 新语言前端：词法/语法分析/执行器/语句 IR | 已稳定 | `docs/syntax-v0.1.md` 第 1–8 节 |
+| P4 | 新语言汇编器：flat binary、符号表、两趟布局与分支松弛、org/section/cpu | 已稳定 | `docs/architecture.md` |
+| P5 | 指令编码逐族推进：x86-64 整数、SSE/x87、SSE2 打包整数、整数扩展、字符串/系统指令、CPU 能力表 | 已稳定 | `docs/design-insn-tables.md` |
+| P6 | 统一指令模式数据库：`insns.dat` → `lang_insn_tables.h`，类型词语义表驱动、组宏、短立即数形式 | 已稳定 | `docs/design-insn-tables.md` |
+| P7 | AVX-512（EVEX）四批（C8）：EVEX 编码、`{k}{z}`、disp8×N、广播、嵌入式舍入/SAE、掩码目标、转换 | 已稳定 | `docs/design-insn-tables.md` §5 |
+| P9 | ELF64 ET_REL 目标文件输出：IR 双 writer、global/extern、节属性、重定位、NASM/readelf 交叉核对 | 已合并（`ae8b4e4`） | `docs/design-object-files.md`、`docs/superpowers/plans/2026-11-10-p9-elf64-object-files.md` |
+| — | `empty_ws`：空宏空白删除配置、`whitespace` 默认改为 preserve | 已提交（`70a21bc`） | `docs/macro-system.md` §3.7、`docs/keywords.md` |
+| — | 词法 DFA 文档 / `--dump-tokens` 计划（独立计划，6 个任务） | 已完成（`70a21bc`） | `docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md` 末尾「实施记录」 |
+
+---
+
+## P8：指令集覆盖扩展与指令表基础设施收尾
+
+### 2026-11-10 任务组 A：文档与数据一致性收尾（A1–A4）
+
+- **提交**：`72171ae`（A1）、`c1eb2a6`（A2）、`54e7266`（A3）、`45b2083`（A4）。
+- **修改内容**：`insns.dat` 头部补全 EVEX 规格与 AVX-512 类型词；实施 D9
+  “新增指令涉及改动范围”指引；更新 `syntax-v0.1.md` 9.7 的过时表述；
+  核对 golden 临时文件清理路径与既有临时文件。
+- **修改范围**：`tools/insns.dat`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`tests/golden/`、`tests/unit_tests.py`。
+- **新增测试**：无行为变化；完整 ctest 204/204。
+- **执行命令/结果**：`python tools/gen_insn_tables.py` 生成物逐字节一致；
+  `ctest -C Debug` 204/204。
+- **遗留问题**：无（A4 核对确认临时文件由测试中断遗留，驱动已自行清理）。
+- **详情**：`docs/design-insn-tables.md` §5「D9」条；`docs/development-plan.md` §3。
+
+### 2026-11-10 P8-B1.2：AVX-512 移位与旋转（21 行）
+
+- **提交**：`584f25a`。
+- **修改内容**：`vpsllq`/`vpsrlq`/`vpsraq`（EVEX.NDD + imm8）、
+  `vpsllvq`/`vpsrlvq`/`vpsravq`、`vprold`/`vprord`/`vprolq`/`vprorq`
+  （imm8 与变量计数形式），含广播形式；修复装饰符把同个数非 EVEX 形式
+  全部过滤后“静默成功、零字节输出”的 bug。
+- **修改范围**：`tools/insns.dat`、生成头、`src/lang_asm.c`、单元测试。
+- **新增测试**：24 正例 + 6 负例；NASM 2.16+ 与 iced-x86 双重核对；
+  `test_lang_asm` 2721→2744；完整套件 204/204。
+- **遗留问题**：xmm/ymm 的 EVEX 形式未按 `avx512vl` 门控（B3 统一处理）。
+- **详情**：`docs/design-insn-tables.md` §5「B1.2」条。
+
+### 2026-11-10 P8-B1.3：AVX-512 三目逻辑与洗牌（52 行）
+
+- **提交**：`b3b6c89`。
+- **修改内容**：`vpternlogd/q`；`vshufi32x4`/`vshufi64x2`；
+  `vpermd/q/ps/pd` 的 EVEX 形式；`vpermi2*`/`vpermt2*`；含广播形式。
+- **修改范围**：`tools/insns.dat`、生成头、单元测试、文档。
+- **新增测试**：31 正例 + 8 负例；NASM 3.02 与 iced-x86 双重核对；
+  `test_lang_asm` 2744→2822；完整套件 204/204。
+- **遗留问题**：xmm/ymm EVEX 未按 VL 门控（B3）。
+- **详情**：`docs/design-insn-tables.md` §5「B1.3」条。
+
+### 2026-11-10 P8-B1.5/B1.6：算术扩展与 CD 计数/冲突（32 行）
+
+- **提交**：`c9bfd26`（两个小组合并为一个提交：数据与生成头已交织）。
+- **修改内容**：`vscalefps/pd`、`vgetexpps/pd`、`vgetmantps/pd`、
+  `vrcp14ps/pd`、`vrsqrt14ps/pd`、`valignd/q`；`vplzcntd/q`、
+  `vpconflictd/q`（`avx512cd` 首个使用者）；含广播形式。
+- **修改范围**：`tools/insns.dat`、生成头、单元测试、文档。
+- **新增测试**：38 正例 + 10 负例；NASM 3.02 与 iced-x86 双重核对；
+  `test_lang_asm` 2822→2898；完整套件 Debug/Release 204/204。
+- **遗留问题**：xmm/ymm EVEX 未按 VL 门控（B3）。
+- **详情**：`docs/design-insn-tables.md` §5「B1.5/B1.6」条。
+
+### 2026-11-11 词法 DFA 文档 / `--dump-tokens` 与 `empty_ws`
+
+- **提交**：`70a21bc`（词法 DFA 独立计划 + 更早的 `empty_ws` 改动；共享
+  文件已交织，合并为一个提交）。
+- **修改内容**：
+  - 词法 DFA：`--dump-tokens` 调试选项与 golden；`tools/lexer-dfa.json`
+    单一数据源与生成器；UMD JS 引擎与 Node CLI；C/JS 语料差分测试；
+    `syntax-v0.1.md` §2.5 形式化自动机与 AUTOGEN 转移表；网站交互
+    演示器与 Graphviz 架构图。
+  - `empty_ws`：空宏展开且前后均有空白时删除其后空白；`whitespace`
+    默认改为 preserve；golden 期望同步。
+- **修改范围**：C 词法/CLI/运行路径、`tools/`、`docs/`、`tests/`
+  （含 golden 与独立检查脚本）。
+- **新增测试**：3 个 golden dump-tokens/CLI 用例；`lexer_dfa_gen`；
+  `lexer_dfa_diff`（Node 缺失时 SKIP 77）；`empty_ws` golden；差分语料
+  100 条逐字节一致。
+- **执行命令/结果**：`ctest -C Debug/Release` 214/214；最终审查修复
+  11 项（1 Critical + 7 Important 等）后复验通过。
+- **遗留问题**：4 条 deferred minors（行注释覆盖声明、演示器 EOF 重复、
+  转移标签挤行、Moore/Mealy 术语）；差分测试依赖 Node；corpus 不含
+  `\r`；浏览器视觉需人工确认。完整列表见计划文档末尾「实施记录」。
+- **详情**：`docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md`。
+
+### 2026-11-11 P8-C2 + B1.1 + B1.4（124 行数据 + 3 处编码能力）
+
+- **提交**：`ebff9a0`。
+- **修改内容**：
+  - C2：新增 `.T2` 元组与 `m256` 类型词（57 个类型词）；`/s` 存储
+    形式的掩码改挂 ModRM.rm 目的；内存目的 `{z}` 明确报错；标量 EVEX
+    10 行补 T1S 元组（此前恒 disp32）。
+  - B1.1：`vmovdqa32/64`、`vmovdqu16/64` 装载/存储；`vpbroadcastd/q`
+    （内存/xmm/r32/r64 源）。
+  - B1.4：`vcompressps/pd`、`vexpandps/pd`；18 个 `vpmov*` 窄化存储
+    助记符（寄存器/内存目的；QV/HV/OV/T1S 按行用字面 Tn）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、
+  `src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`。
+- **新增测试**：51 正例 + 9 负例；NASM 3.02 + iced-x86 交叉核对 69 用例
+  逐字节一致；`test_lang_asm` 2898→3018；形式 1167→1291、助记符
+  750→778。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`、
+  `python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；
+  `ctest -C Debug/Release` 214/214。
+- **遗留问题**：EW 元组未登记（NASM 实测为 FVM/TFV）；T1S4/T1S8 待 B2
+  按需；`vpmovsx/zx` 的 EVEX 形式未纳入；VL 门控留 B3。
+- **详情**：`docs/design-insn-tables.md` §5「2026-11-11」条。
+
+### 2026-11-11 文档归档：实施记录与遗留问题入库
+
+- **提交**：`4d8adaa`。
+- **修改内容**：`development-plan.md` §12 改为逐批归档并补 P8 各批摘要与
+  遗留问题；词法 DFA 计划末尾补「实施记录」（最终审查修复、deferred
+  minors、已知限制）；`design-insn-tables.md` C2 记录补「遗留/后续」。
+- **修改范围**：`docs/development-plan.md`、`docs/design-insn-tables.md`、
+  `docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md`。
+- **新增测试**：无（文档改动）；`gen_test_docs.py --check`、
+  `check_doc_cpu_names.py` 与完整 ctest 214/214 复验通过。
+- **遗留问题**：无。
+- **详情**：本次提交。
