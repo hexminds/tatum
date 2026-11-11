@@ -28,7 +28,8 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 1. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
-   `.git-blame-ignore-revs` 记录归一化提交。Debug/Release 214/214。
+   `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
+   跳过行尾噪声）。Debug/Release 214/214。
 2. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
 3. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`

@@ -270,7 +270,7 @@
 ### 2026-11-11 仓库：文本文件换行统一为 LF
 
 - **提交**：`6e4573c`（归一化提交 A）；策略条款、`.git-blame-ignore-revs`
-  与状态更新见本批第二个提交（`git log` 顶部）。
+  与状态更新见本批后续提交（`git log` 顶部）。
 - **修改内容**：
   - 新增根目录 `.gitattributes`（`* text=auto eol=lf`）、
     `.editorconfig`（`root = true`，`end_of_line = lf`）与
@@ -278,7 +278,8 @@
     `files.encoding = "utf8"`）。
   - 将 14 个 CRLF/混合行尾的跟踪文件一次性归一化为 LF；上述文件的
     `git diff --cached --ignore-cr-at-eol` 为空，确认内容零变化。
-  - 新增 `.git-blame-ignore-revs`，记录归一化提交，避免 blame 噪声。
+  - 新增 `.git-blame-ignore-revs`，记录归一化提交；本地 `git blame -w`
+    可完整跳过纯行尾改动（实测归一化提交归属 0 行）。
   - `AGENTS.md` §8 记录换行策略；`docs/testing.md` §8 注明用例文件
     由 `.gitattributes` 强制 LF。
 - **修改范围**：`.gitattributes`、`.editorconfig`、`.vscode/settings.json`、
@@ -288,7 +289,8 @@
   `tests/unit_tests.py`）；同步本日志与 `docs/development-status.md`。
 - **新增测试**：无新增 CTest；本批为仓库/编辑器配置改动，归一化仅改
   行尾。验证项：`git diff --cached --ignore-cr-at-eol` 为空、
-  `git ls-files --eol` 无 CRLF/混合文本文件。
+  `git ls-files --eol` 无 CRLF/混合文本文件、`git blame -w` 对
+  归一化提交的归属行数为 0。
 - **执行命令/结果**：`python tests/check_insn_tables.py`、
   `python tests/gen_test_docs.py --check`、
   `python tests/check_lexer_dfa.py`、
@@ -306,4 +308,5 @@
   项目）；项目级 `.editorconfig` 的 `root = true` 仅在本仓库覆盖。
   用户级 `core.autocrlf=false` 保持不变，`.gitattributes` 优先于该
   配置。`.git-blame-ignore-revs` 中的哈希对应提交 A；若日后
-  rebase/amend 该提交，需同步更新。
+  rebase/amend 该提交，需同步更新。本地已配置
+  `blame.ignoreRevsFile`，并按需使用 `git blame -w`。

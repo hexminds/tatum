@@ -1,2 +1,4 @@
-# 仓库换行归一化（CRLF → LF），无内容变化
+# 仓库换行归一化（CRLF → LF），无内容变化。
+# 本地查看历史用 `git blame -w` 跳过纯行尾改动；本文件供支持
+# blame.ignoreRevsFile 的工具使用。
 6e4573c04f9231d0b24ed22ca293d45f24a396c0
