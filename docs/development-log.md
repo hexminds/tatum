@@ -194,3 +194,34 @@
 - P8-C1 批次（上一节）的提交哈希为 `2d162de`；该提交同时包含代码、
   测试与文档。`docs/development-status.md` 的“最近完成”条目已补注
   该哈希。
+
+### 2026-11-11 P8-B1.7：掩码↔向量传送（EVEX k-rm/reg 位置能力）
+
+- **提交**：本批提交（提交信息含“P8-B1.7”；哈希见 `git log` 顶部）。
+- **修改内容**：
+  - 能力：EVEX 发射路径新增 k 在 ModRM.rm 的校验与编码
+    （`emit_evex_modrm` 的 `kreg_rm`；`vpmovm2*` 的 k 源），k 在
+    ModRM.reg 的既有路径用于 `vpmov*2m` 的 k 目的。k0..k7 直接
+    编码进 3 位字段，P0 扩展位保持“未扩展”保留值。
+  - 新 EVEX 形式标志 `NM` → `InsnForm.nomask`：该形式不接受任何
+    装饰符（VPMOVM2*/VPMOV*2M 的 EVEX.aaa 必须为 0，NASM 拒绝、
+    iced-x86 判定非零 aaa 无效）；`NM` 仅允许 EVEX 形式。
+  - 数据：`vpmovm2d`/`vpmovm2q`（`vzx,k`，F3.0F38:38，D→W0、
+    Q→W1）与 `vpmovd2m`/`vpmovq2m`（`k,vzx`，F3.0F38:39），
+    LL 随向量宽度，要求 avx512dq。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
+  生成头、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
+  `docs/syntax-v0.1.md`、`docs/architecture.md`、
+  `docs/design-insn-tables.md`。
+- **新增测试**：14 正例 + 11 负例（先确认失败再实现）；14 个正向
+  形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对
+  （xmm/ymm/zmm、zmm16/zmm31、k0..k7）；负例覆盖扩展门控、
+  操作数种类/数量、无内存形式与装饰符拒绝。`test_lang_asm`
+  3246→3296 项检查；形式 1358→1362、助记符 829→833。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`、
+  `python tests/check_insn_tables.py` 通过；Debug/Release 构建
+  0 警告；`ctest -C Debug/Release` 均 214/214。
+- **遗留问题**：xmm/ymm 的 EVEX 形式仍未按 avx512vl 门控（本批
+  按既有约定登记 avx512dq，留给 B3）；B2 需补 `vpmovm2b/w` 与
+  `vpmovb2m/w2m`（avx512bw）。
+- **详情**：`docs/design-insn-tables.md` §5「2026-11-11 B1.7」条。

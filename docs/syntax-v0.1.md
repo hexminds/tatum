@@ -1014,6 +1014,11 @@ dq 0x1234
   KMOV/KAND/KOR/KXOR/KXNOR/KNOT/KSHIFT/KORTEST 的 B→avx512dq、
   W→avx512f、D/Q→avx512bw；KADD 与 KTEST 的 B/W→avx512dq、
   D/Q→avx512bw；KUNPCKBW→avx512f、KUNPCKWD/DQ→avx512bw。
+  掩码↔向量传送 `vpmovm2d`/`vpmovm2q`（k→向量，k 源编码进
+  ModRM.rm）与 `vpmovd2m`/`vpmovq2m`（向量→k，k 目的编码进
+  ModRM.reg）的 EVEX 形式（D 为 W0、Q 为 W1，LL 随向量操作数
+  宽度，要求 avx512dq）；两族指令不支持任何装饰符，`{k}`/`{z}`/
+  `{1toN}`/舍入修饰一律报错。
   标量算术 `vaddss`/`vaddsd`/`vsubss`/`vsubsd`/`vmulss`/`vmulsd`/`vdivss`/`vdivsd`/`vsqrtss`/`vsqrtsd` 的 EVEX
   形式（L0 强制，支持掩码/零合并与嵌入式舍入；ss 为 W0、
   sd 为 W1；内存源按 T1S 元素宽度压缩，ss→T4、sd→T8）。
@@ -1166,11 +1171,11 @@ dq 0x1234
   指令；MMX 暂不支持。AVX/AVX2 仅覆盖上述子集。AVX-512 已支持
   EVEX 首批指令（算术与位逻辑、掩码传送、移位与旋转、掩码目标
   比较/测试、转换、标量舍入、三目逻辑/洗牌/排列、算术扩展与 CD
-  计数/冲突检测、传送与广播、压缩/扩展与窄化存储）以及掩码寄存器
-  指令（VEX 编码的 `kand`/`kmov`/`kshift`/`ktest` 等），装饰符
+  计数/冲突检测、传送与广播、压缩/扩展与窄化存储、掩码↔向量传送
+  `vpmovm2*`/`vpmov*2m`）以及掩码寄存器指令（VEX 编码的
+  `kand`/`kmov`/`kshift`/`ktest` 等），装饰符
   `{k}{z}`/`{1toN}`/`{rn-sae}` 等；剩余缺口为：AVX-512 BW/DQ/VL
-  指令族的完整覆盖、gather/scatter、融合乘加（FMA）、掩码↔向量
-  传送 `vpmovm2*`/`vpmov*2m`（待 EVEX k-rm 支持）。`cpu` 只能
+  指令族的完整覆盖、gather/scatter、融合乘加（FMA）。`cpu` 只能
   检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

@@ -231,7 +231,8 @@ ENC_RE = re.compile(
 
 # EVEX 前缀形式（AVX-512）：EVEX.[flag.]*<pp>.<映射>:<操作码>
 #                    (/r|/N|/s)[+ib][.TN]。
-#   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）；
+#   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）
+#         与 NM（该形式不接受任何装饰符，EVEX.aaa 等字段须为保留值）；
 #   TN    内存操作数的 disp8 压缩元组：实际位移 = disp8 × N
 #         （T2/T4/T8/T16/T32/T64，缺省表示不压缩，恒用 disp32）。
 #   TFV   全向量元组：N 随形式的向量宽度（128/256/512 -> 16/32/64），
@@ -291,7 +292,9 @@ ENC_BR_RE = re.compile(
     r"^BR\.(jmp|jcc|call):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
 )
 
-FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2"}
+# NM（EVEX 专用）：该形式不接受任何装饰符（VPMOVM2*/VPMOV*2M 的
+# EVEX.aaa 等字段必须为保留值）。
+FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2", "NM"}
 
 
 def legacy_pp(text: str, line: int) -> int:
@@ -323,7 +326,7 @@ class Form:
                  line: int, esc: int = 0, x87mode: int = 0,
                  wait: bool = False, d64: int = 0, no66: int = 0,
                  imm: int = 0, modrm: int = 1, br: int = 0, opc2: int = 0,
-                 strkind: int = 0, tuple: int = 0) -> None:
+                 strkind: int = 0, tuple: int = 0, nomask: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -349,6 +352,7 @@ class Form:
         self.br = br
         self.opc2 = opc2
         self.tuple = tuple
+        self.nomask = nomask
 
 
 # ---------------------------------------------------------------------------
@@ -501,6 +505,7 @@ def parse() -> list[Form]:
         d64 = 0
         no66 = 0
         tuple_n = 0
+        nomask = 0
         imm = 0
         modrm = 1
         br = 0
@@ -520,6 +525,8 @@ def parse() -> list[Form]:
                 fail(lineno, "L0 and L1 are mutually exclusive")
             if "L2" in flags:
                 fail(lineno, "L2 is only valid for EVEX forms")
+            if "NM" in flags:
+                fail(lineno, "NM is only valid for EVEX forms")
             pp = PP[m.group(2)]
             map_ = MAP[m.group(3)]
             opc = int(m.group(4), 16)
@@ -560,6 +567,7 @@ def parse() -> list[Form]:
                     1 if "L1" in flags else (0 if "L0" in flags else L_AUTO))
                 tuple_n = 0xFF if m.group(7) == "TFV" else (
                     int(m.group(7)[1:]) if m.group(7) else 0)
+                nomask = 1 if "NM" in flags else 0
             else:
                 m = ENC_LEGACY_RE.match(enc)
                 if m:
@@ -808,7 +816,7 @@ def parse() -> list[Form]:
         forms.append(Form(mn, ops, role, pp, map_, opc, ext, ib, w, l,
                           store, kind, fix, feat_key, lineno, esc, x87mode,
                           wait, d64, no66, imm, modrm, br, opc2, 0,
-                          tuple_n))
+                          tuple_n, nomask))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -908,6 +916,7 @@ typedef struct {
     unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call */
     unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
     unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
+    unsigned char nomask; /* kind=6：非 0 时禁止装饰符（EVEX.aaa 必须为 0） */
     CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
@@ -972,14 +981,14 @@ def generate(forms: list[Form]) -> str:
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .imm = %d, "
                      ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
-                     ".tuple = %d, .feat = %s },"
+                     ".tuple = %d, .nomask = %d, .feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
                         f.role, f.ext, 1 if f.ib else 0, f.w, f.l,
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.imm, f.modrm,
-                        f.br, f.opc2, f.tuple,
+                        f.br, f.opc2, f.tuple, f.nomask,
                         feat_ident(f.feat) if f.feat else "0", f.mn))
     lines.append("};\n\n")
 

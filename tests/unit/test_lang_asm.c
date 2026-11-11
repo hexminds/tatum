@@ -5764,6 +5764,78 @@ static void run_tests(void) {
     asm_fail("cpu avx512f\nkmovw [rax], k1, k2\n");   /* 操作数个数 */
     asm_fail("cpu avx512f\nmov rax, [k1]\n");         /* k 不可作地址
                                                          寄存器 */
+    /* ---------------- P8 B1.7：掩码↔向量传送 ----------------
+     * VPMOVM2D/Q（k→向量）的 k 在 ModRM.rm；VPMOVD2M/Q2M（向量→k）
+     * 的 k 在 ModRM.reg。两者均为 EVEX，且不支持装饰符（aaa 必须为 0）。
+     * 全部期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对。 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7E, 0x08, 0x38, 0xC1};
+        asm_ok("cpu avx512dq\nvpmovm2d xmm0, k1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7E, 0x28, 0x38, 0xD3};
+        asm_ok("cpu avx512dq\nvpmovm2d ymm2, k3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7E, 0x48, 0x38, 0xE7};
+        asm_ok("cpu avx512dq\nvpmovm2d zmm4, k7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE2, 0x7E, 0x48, 0x38, 0xC1};
+        asm_ok("cpu avx512dq\nvpmovm2d zmm16, k1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x62, 0x7E, 0x48, 0x38, 0xFF};
+        asm_ok("cpu avx512dq\nvpmovm2d zmm31, k7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFE, 0x28, 0x38, 0xD3};
+        asm_ok("cpu avx512dq\nvpmovm2q ymm2, k3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x62, 0xFE, 0x48, 0x38, 0xFF};
+        asm_ok("cpu avx512dq\nvpmovm2q zmm31, k7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7E, 0x08, 0x39, 0xD3};
+        asm_ok("cpu avx512dq\nvpmovd2m k2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7E, 0x28, 0x39, 0xE5};
+        asm_ok("cpu avx512dq\nvpmovd2m k4, ymm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7E, 0x48, 0x39, 0xF7};
+        asm_ok("cpu avx512dq\nvpmovd2m k6, zmm7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x92, 0x7E, 0x48, 0x39, 0xCF};
+        asm_ok("cpu avx512dq\nvpmovd2m k1, zmm31\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFE, 0x48, 0x39, 0xEE};
+        asm_ok("cpu avx512dq\nvpmovq2m k5, zmm6\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xB2, 0xFE, 0x48, 0x39, 0xF8};
+        asm_ok("cpu avx512dq\nvpmovq2m k7, zmm16\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFE, 0x08, 0x39, 0xCA};
+        asm_ok("cpu avx512dq\nvpmovq2m k1, xmm2\n", w, sizeof w);
+    }
+    /* 错误路径：扩展门控、操作数种类/数量、无内存形式、装饰符 */
+    asm_fail("cpu avx512f\nvpmovm2d xmm0, k1\n");   /* 需 avx512dq */
+    asm_fail("cpu avx512f\nvpmovd2m k1, xmm2\n");   /* 需 avx512dq */
+    asm_fail("cpu avx512dq\nvpmovm2d xmm0, xmm1\n"); /* 源必须是 k */
+    asm_fail("cpu avx512dq\nvpmovm2d k1, k2\n");     /* 目的必须是向量 */
+    asm_fail("cpu avx512dq\nvpmovd2m xmm0, xmm1\n"); /* 目的必须是 k */
+    asm_fail("cpu avx512dq\nvpmovd2m k1, k2\n");     /* 源必须是向量 */
+    asm_fail("cpu avx512dq\nvpmovm2d xmm0, [rax]\n"); /* 无内存源 */
+    asm_fail("cpu avx512dq\nvpmovd2m k1, [rax]\n");  /* 无内存源 */
+    asm_fail("cpu avx512dq\nvpmovm2d zmm1{k2}{z}, k3\n"); /* 不支持装饰符 */
+    asm_fail("cpu avx512dq\nvpmovd2m k1{k2}, zmm3\n");    /* 不支持装饰符 */
+    asm_fail("cpu avx512dq\nvpmovm2d xmm0, k1, k2\n"); /* 操作数数量 */
 }
 
 TEST_MAIN()

@@ -2519,19 +2519,27 @@ static void emit_evex_prefix(SBuf *b, int map, int pp, bool w, int ll,
                        (v4 ? 0x08 : 0x00) | (aaa & 7)));
 }
 
-/* EVEX 前缀 + 操作码 + ModRM。disp8 按元组 N 压缩（N=0 时恒 disp32）。 */
+/* EVEX 前缀 + 操作码 + ModRM。disp8 按元组 N 压缩（N=0 时恒 disp32）。
+ * vec_rm：rm 必须是向量寄存器；kreg_rm：rm 必须是掩码寄存器。 */
 static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
                             int vvvv, int reg_field, const unsigned char *opc,
                             int nopc, const Operand *rm, bool vec_rm,
-                            int rm_vec_w, int mem_w, int tuple_n, bool z,
-                            int aaa, bool br, const char *mn, int line,
+                            bool kreg_rm, int rm_vec_w, int mem_w, int tuple_n,
+                            bool z, int aaa, bool br, const char *mn, int line,
                             int col) {
     if (reg_field < 0 || reg_field > 31 || vvvv < 0 || vvvv > 31) {
         diag_error_at(a->file, line, col, "invalid EVEX register encoding");
         return false;
     }
     if (rm->kind == OP_REG) {
-        if (vec_rm) {
+        if (kreg_rm) {
+            /* 掩码寄存器 k0..k7 直接编码在 ModRM.rm 的 3 位中，无扩展位。 */
+            if (!rm->reg || rm->reg->width != 0 || rm->reg->code > 7) {
+                diag_error_at(a->file, rm->line, rm->col,
+                              "'%s' requires a mask register", mn);
+                return false;
+            }
+        } else if (vec_rm) {
             if (!is_vec_reg_any(rm)) {
                 diag_error_at(a->file, rm->line, rm->col,
                               "'%s' requires an xmm, ymm or zmm register or "
@@ -3350,6 +3358,20 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     if (f->kind == 6) {
         /* EVEX 形式：LL 随 l（0/1/2）；{k}/{z} 装饰符只允许出现在
          * 目标操作数上（Intel 约定），内存 disp8 按元组 N 压缩。 */
+        /* 部分 EVEX 形式（VPMOVM2* / VPMOV*2M）不支持任何装饰符，
+         * EVEX.aaa 等字段必须为保留值；数据行以 NM 标志声明。 */
+        if (f->nomask) {
+            for (int i = 0; i < (int)ol->n; i++) {
+                if (ol->ops[i].mask || ol->ops[i].zeroing ||
+                    ol->ops[i].bcst || ol->ops[i].rc) {
+                    diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
+                                  "instruction '%s' does not accept "
+                                  "decorators",
+                                  d->mn);
+                    return false;
+                }
+            }
+        }
         /* vvvv 源必须是向量寄存器。掩码指令是 VEX 编码（k 源走 VEX
          * 路径），EVEX 形式不把掩码寄存器放在 vvvv。 */
         if (f->role == 1 || f->role == 2) {
@@ -3434,8 +3456,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
             if (!emit_evex_modrm(a, b, f->map, f->pp, f->w != 0, ll, vvvv,
                                  reg_field, opc, 1, rm,
                                  (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
-                                 rm_vec_w, rm_mem_w, f->tuple, z, mask, br,
-                                 d->mn, line, col)) {
+                                 f->ops[rm_idx] == INSN_OP_K, rm_vec_w,
+                                 rm_mem_w, f->tuple, z, mask, br, d->mn, line,
+                                 col)) {
                 return false;
             }
         }

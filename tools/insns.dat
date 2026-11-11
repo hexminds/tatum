@@ -80,8 +80,9 @@
 #     +ib     末尾追加 imm8 操作数的字节。
 #   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib][.TN]
 #     AVX-512 形式（4 字节 62 前缀）。flag：NDS/NDD/W/L0/L1 与
-#     VEX 相同，另加 L2（强制 512 位，LL=10）；均缺省时 LL 由
-#     形式的向量宽度决定（128→0，256→1，512→2）。
+#     VEX 相同，另加 L2（强制 512 位，LL=10）与 NM（该形式不
+#     接受任何装饰符，EVEX.aaa 等字段必须为保留值）；均缺省时 LL
+#     由形式的向量宽度决定（128→0，256→1，512→2）。
 #     TN      disp8×N 压缩元组：T4/T8/T16/T32/T64 要求位移为
 #             N 的倍数且商落在有符号 8 位，否则用 disp32；TFV
 #             表示 N 随形式的向量宽度缩放（128/256/512 →
@@ -1434,6 +1435,17 @@ kortestb    k,k       VEX.L0.66.0F:98/r      avx512dq
 kortestw    k,k       VEX.L0.NP.0F:98/r      avx512f
 kortestd    k,k       VEX.L0.W.66.0F:98/r    avx512bw
 kortestq    k,k       VEX.L0.W.NP.0F:98/r    avx512bw
+
+# ---------------- AVX-512 B1.7：掩码↔向量传送 ----------------
+# VPMOVM2D/Q（k→向量）的 k 源在 ModRM.rm；VPMOVD2M/Q2M（向量→k）
+# 的 k 目的在 ModRM.reg。D/Q 由 W 位区分（D→W0、Q→W1）；LL 随
+# 向量操作数宽度。两族指令均不支持装饰符（EVEX.aaa 等字段必须为
+# 保留值），数据行以 NM 标志声明。xmm/ymm 形式在真实硬件上还需
+# avx512vl，本批按既有约定统一登记 avx512dq（VL 门控见 B3）。
+vpmovm2d    vzx,k   EVEX.NM.F3.0F38:38/r     avx512dq
+vpmovm2q    vzx,k   EVEX.NM.W.F3.0F38:38/r   avx512dq
+vpmovd2m    k,vzx   EVEX.NM.F3.0F38:39/r     avx512dq
+vpmovq2m    k,vzx   EVEX.NM.W.F3.0F38:39/r   avx512dq
 
 # ---------------- AVX-512 C2 + B1.1：传送与广播 ----------------
 # vmovdqu16/32/64、vmovdqa32/64 使用 FVM 全向量元组（TFV）；

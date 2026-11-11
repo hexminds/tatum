@@ -19,7 +19,7 @@
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（1605 行 / 1358 个形式）→ `gen_insn_tables.py`
+数据流：`insns.dat`（1617 行 / 1362 个形式）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。
@@ -71,7 +71,7 @@ NASM 占优：
   movabs，tatum 直接报值域错误。tatum 的松弛只覆盖分支，无立即数
   缩短、无 `strict`。
 - **数据密度**：组宏展开，维护成本低。
-- **查找性能**：完美哈希 vs tatum 的 829 个助记符二分查找（每个指令
+- **查找性能**：完美哈希 vs tatum 的 833 个助记符二分查找（每个指令
   语句一次；`reg_lookup` 同理，仍为线性）。
 - **前瞻性**：EVEX/APX 在 NASM 已是纯数据；tatum 到 AVX-512 需要第
   ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
@@ -113,6 +113,33 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 
 ## 5. 实施记录
+
+### 2026-11-11：B1.7 掩码↔向量传送（P8）
+
+- **能力**：EVEX 发射路径支持 k 在 ModRM.rm（`vpmovm2*` 的 k 源）
+  与 ModRM.reg（`vpmov*2m` 的 k 目的）；k0..k7 直接编码进 3 位
+  rm/reg 字段，P0 的 B3/B4、R3/R4 保持"未扩展"保留值。
+  `emit_evex_modrm` 新增 `kreg_rm` 校验（复用 VEX 路径的
+  "requires a mask register" 文案）。
+- **新形式标志 `NM`**：VPMOVM2*/VPMOV*2M 不支持装饰符（EVEX.aaa
+  等字段必须为保留值，NASM 拒绝、iced-x86 判定非零 aaa 为无效）。
+  生成器新增 EVEX flag `NM` → `InsnForm.nomask`，发射期对任何
+  `{k}`/`{z}`/`{1toN}`/舍入装饰报
+  "instruction 'x' does not accept decorators"；`NM` 仅允许 EVEX
+  形式（VEX. 使用时报错）。
+- **数据**：4 行——`vpmovm2d`/`vpmovm2q`（`vzx,k`，操作码 38）、
+  `vpmovd2m`/`vpmovq2m`（`k,vzx`，操作码 39）；F3.0F38，D→W0、
+  Q→W1；LL 随向量操作数宽度（xmm/ymm/zmm）；要求 avx512dq。
+  形式 1358→1362、助记符 829→833、类型词仍 57。
+- **xmm/ymm 门控**：两族 xmm/ymm 形式在真实硬件上还需 avx512vl；
+  本批按既有约定统一登记 avx512dq，VL 门控留给 B3。
+- **测试**：14 正例 + 11 负例（先确认失败再实现）；全部 14 个正向
+  形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对
+  （覆盖 xmm/ymm/zmm、zmm16/zmm31 与 k0..k7）；负例覆盖扩展门控、
+  操作数种类/数量、无内存形式与装饰符拒绝。test_lang_asm
+  3246→3296 项检查；完整套件 Debug/Release 214/214。
+- **文档**：`syntax-v0.1.md` 9.6/9.7 与 `architecture.md` 同步。
+- **后续**：B2 补 `vpmovm2b/w` 与 `vpmovb2m/w2m`（avx512bw）。
 
 ### 2026-11-11：C1 掩码寄存器指令（P8）
 
