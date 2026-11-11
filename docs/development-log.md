@@ -188,3 +188,9 @@
   留待 B1.7；EVEX vvvv 仍限向量寄存器（当前无 EVEX 指令需要 k 作
   vvvv）。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-11 C1」条。
+
+### 2026-11-11 勘误：P8-C1 提交哈希
+
+- P8-C1 批次（上一节）的提交哈希为 `2d162de`；该提交同时包含代码、
+  测试与文档。`docs/development-status.md` 的“最近完成”条目已补注
+  该哈希。
