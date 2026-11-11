@@ -328,7 +328,8 @@ Windows（Visual Studio 多配置生成器）：
 
 ## 8. 跨平台注意
 
-- 用例文件统一使用 LF；比较前仍会归一化 CRLF。
+- 用例文件统一使用 LF（由仓库根 `.gitattributes` 强制）；比较前仍会
+  归一化 CRLF。
 - 路径相关期望值通过 `NORMALIZE` 归一化，避免写入绝对路径。
 - 输出文件安全用例依赖同名文件检测与临时文件替换，须在
   Windows/Linux/macOS 上保持相同语义。

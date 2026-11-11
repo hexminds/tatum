@@ -326,6 +326,11 @@ CLI 行为必须覆盖 stdout、stderr 与退出码三条契约；诊断文案�
 - 系统调用和平台 API 差异。
 - 动态库和目标文件格式差异。
 
+仓库文本文件统一使用 LF 换行，由根目录 `.gitattributes`
+（`* text=auto eol=lf`）与 `.editorconfig`（`end_of_line = lf`）
+强制，不依赖个人 `core.autocrlf` 或编辑器默认值；确需 CRLF 的
+文件（如将来的 `.bat`/`.cmd`）必须在两处显式豁免。
+
 不得将某个平台的特定行为视为所有平台的通用行为。
 
 平台相关代码应尽可能通过统一接口进行封装。
