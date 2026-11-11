@@ -1,0 +1,6 @@
+# 文本文件统一以 LF 存储与签出；不依赖个人 core.autocrlf 设置。
+* text=auto eol=lf
+
+# 将来若加入 Windows 批处理，再按需例外：
+# *.bat text eol=crlf
+# *.cmd text eol=crlf
