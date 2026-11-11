@@ -19,55 +19,64 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 - `tools/cpus.dat` 中**尚无任何指令使用**的扩展键：`mmx`、`amd3dnow`、
   `sse4a`、`fma`、`f16c`、`bmi2`、`aes`、`avx512er`、`avx512pf`
-  （9 个；`avx512f/bw/dq/vl/cd` 已被使用）。
+  （9 个；`avx512f/bw/dq/cd` 已被使用，`avx512vl` 尚未单独使用）。
 - `lang_asm.c` 中仍由手写编码器处理的指令：`in`/`out`、描述符指令
   （sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、
   smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）。
 - `design-insn-tables.md` 改进计划（A1–A4、B5、B6、C7、C8、D9）已
-  全部实施；C1 掩码寄存器指令已完成（VEX 编码）；B1.7 掩码↔向量
-  传送已完成（EVEX k 在 ModRM.rm/reg、`NM` 无装饰符形式标志）。
-- AVX-512F 的 B1.1–B1.7 小组均已实施；下一批为 B2（BW/DQ）。
+  全部实施；B1.1–B1.7 与 C1/C2 已完成；B2.1–B2.4（BW/DQ 数据）
+  已完成，下一步先做 B2.5（半宽转换/广播宽度模型），再做 B3
+  （VL 门控/形式）。
+- AVX-512 的 BW/DQ 基础族已覆盖；xmm/ymm EVEX 形式仍按基础扩展
+  登记，尚未按 `avx512vl` 单独门控。
 
 ## 最近完成（倒序）
 
-1. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
+1. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
+   打包 47 行（含复核补测的 6 个广播行）、BW 移位与掩码传送 13 行、
+   DQ 位逻辑/分类/抽取插入/范围 28 行、DQ 全宽 W1 转换 12 行；
+   形式 1362→1462、助记符 833→853；测试 52+25+33+16 正例与
+   12+14+18+10 负例，复核补测另加 28 正例 + 7 负例；NASM 3.02 +
+   iced-x86 1.22.0 双重核对；test_lang_asm 3296→3726 项检查；
+   Debug/Release 214/214。
+2. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
    增加阅读分级与标题定位命令，§5.1 禁止整读生成物/大型数据文件；
    status 顶部加阅读提示与摘要模式命令；log 顶部加禁止整读说明。
    纯文档，`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-2. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
+3. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
    `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
    跳过行尾噪声）。Debug/Release 214/214。
-3. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
+4. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
-4. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
+5. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
-5. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
+6. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
    EVEX ModRM.rm）与 `vpmovd2m/q2m`（k 在 ModRM.reg）4 行；新增
-   `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833；测试
-   3246→3296 项检查。
-6. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
+   `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833。
+7. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
    为 ModRM.reg/rm 与 VEX.vvvv 源；新增 `E_KREG` 诊断；形式 1291→1358、
    助记符 778→829。修正计划预设：掩码指令是 VEX 编码而非 EVEX。
-7. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
+8. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
    掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播、压缩/扩展、
    18 个窄化存储助记符。
-8. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
+9. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
    （`70a21bc`）：独立计划 6 个任务完成；差分语料 100 条。
-9. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
-10. **2026-11-10 B1.3**（`b3b6c89`）：三目逻辑、洗牌、排列。
+10. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
 
 ## 下一步（建议顺序）
 
-1. **B2 AVX-512BW/DQ**：BW 打包整数/字节字传送、DQ 的 W1 逻辑与转换；
-   包含 `vpmovm2b/w` 与 `vpmovb2m/w2m`（B1.7 的 k 位置能力已就位）；
-   按需登记 T1S4/T1S8 等元组。
-2. **B3 AVX-512VL 形式**：为 B1/B2 的 512 位指令补 xmm/ymm 形式，并
-   引入 `avx512vl` 门控（当前已知缺口）。
+1. **B2.5 半宽转换与 vfpclass 广播**：先解决“固定 xmm 目的在 L0/L1
+   间区分内存宽度”与“无向量操作数时由广播 N 推断宽度”的形式模型
+   问题，再补 `vcvttpd2udq`/`vcvtpd2udq`/`vcvtqq2ps`/`vcvtuqq2ps`
+   与半宽源转换（`vcvttps2qq` 等）、`vfpclass` 广播。
+2. **B3 AVX-512VL 形式**：为已实现的 512 位指令补 `avx512vl` 门控；
+   xmm/ymm EVEX 形式不得在仅启用基础扩展时被接受。B2 新形式同样需要
+   纳入门控审查。
 3. **C3 gather/scatter（VSIB）**：本阶段最大改造，动手前先补设计说明。
-4. **B4 ER/PF**（可选，PF 依赖 C3）。
+4. **B4 ER/PF**（可选，PF 依赖 C3）、`vrangess/sd`、打包形式 SAE/ER。
 5. **D1–D5 VEX 时代缺口**（FMA3/F16C/AES-NI/BMI2/SSE4a）、**D6 MMX
    评估**、**E 手写编码器迁移评估**、**F 性能改进**（可选）。
 
@@ -75,31 +84,32 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 | 事项 | 状态/影响 | 去向 |
 | --- | --- | --- |
-| `vpmovm2b/w`、`vpmovb2m/w2m` | B1.7 只做 d/q；b/w 需 avx512bw | B2 |
-| xmm/ymm EVEX 未按 `avx512vl` 门控 | 纯 avx512f/dq 下可编出真实硬件需 VL 的指令 | B3 |
-| `vpmovsx`/`vpmovzx` 的 EVEX 形式 | 未实现（B1.4 只做窄化存储） | B2 或后续按需 |
-| T1S4/T1S8 等固定元素数元组 | 未登记；当前批次无需 | B2 转换指令按需 |
+| 半宽目的/源转换 | 固定 xmm 目的在 L0/L1 间无法区分内存宽度；`vcvttpd2udq`、`vcvtqq2ps`、`vcvttps2qq` 等未登记 | B2.5（先改形式模型） |
+| `vfpclassps/pd` 广播 | 只有 k 目的、无向量操作数，无法推断宽度；普通内存源按 128 位编码 | B2.5 |
+| 标量 `vrangess/sd`、打包 SAE/ER | `rc` 装饰符当前仅允许标量 L0 形式；打包 512 的 `{sae}`/嵌入式舍入未支持 | B2.5 或 B4 |
+| `vpmovsx`/`vpmovzx` 的 EVEX 形式 | 未实现（B1.4 只做窄化存储） | B2 后续按需 |
+| xmm/ymm EVEX 未按 `avx512vl` 门控 | 纯 `avx512f/dq/bw` 下可编出真实硬件需 VL 的指令；B2 新形式同样受影响 | B3 |
 | 词法 DFA 计划 4 条 deferred minors | 见计划文档末尾「实施记录」 | 择机修复 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
 | corpus 不含 `\r` | C 文本模式会把 CRLF 翻译为 LF | 文档已注明 |
 | 网站演示器视觉确认 | 无浏览器自动化，需人工 `file://` 检查 | 人工 |
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
-| `development-log.md` 增长 | 当前 313 行/20 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
+| `development-log.md` 增长 | 当前 389 行/24 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
 
-工作区状态：本批为新会话阅读分级与摘要输出的文档/流程改动，按 §6.1
-纯文档规则未重跑 ctest；代码未变，最近一次完整验证仍为
-Debug/Release **214/214**。
+工作区状态：B2.1–B2.4 数据批次已完成；Debug/Release 完整 ctest
+均 **214/214**，`test_lang_asm` **3726** 项检查；生成物与检查脚本
+一致。未提交改动仅限本批数据、生成物、测试与文档。
 
 ## 关键数字（2026-11-11）
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 1617 行（含注释）；1362 个形式、833 个助记符 |
+| `insns.dat` 数据行 | 1735 行（含注释）；1462 个形式、853 个助记符 |
 | 操作数类型词 | 57 个 |
 | 编码规格 | 7 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR） |
 | CTest 用例 | 214（Debug、Release 均全通过） |
-| `test_lang_asm` 检查项 | 3296 |
+| `test_lang_asm` 检查项 | 3726 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 
 ## 构建与测试命令

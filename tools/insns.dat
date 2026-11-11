@@ -149,7 +149,9 @@
 # ---------------- AVX2 打包整数：三操作数（vx, vx, vx/mvx） ----------------
 
 vpaddb      vx,vx,vx/mvx  VEX.NDS.66.0F:FC/r    avx2
+vpaddb      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FC/r.TFV avx512bw
 vpaddw      vx,vx,vx/mvx  VEX.NDS.66.0F:FD/r    avx2
+vpaddw      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FD/r.TFV avx512bw
 vpaddd      vx,vx,vx/mvx  VEX.NDS.66.0F:FE/r    avx2
 vpaddd      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FE/r.TFV avx512f
 vpaddd      vzx,vzx,m32bcst  EVEX.NDS.66.0F:FE/r.T4  avx512f
@@ -157,19 +159,29 @@ vpaddq      vx,vx,vx/mvx  VEX.NDS.66.0F:D4/r    avx2
 vpaddq      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:D4/r.TFV avx512f
 vpaddq      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:D4/r.T8  avx512f
 vpsubb      vx,vx,vx/mvx  VEX.NDS.66.0F:F8/r    avx2
+vpsubb      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:F8/r.TFV avx512bw
 vpsubw      vx,vx,vx/mvx  VEX.NDS.66.0F:F9/r    avx2
+vpsubw      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:F9/r.TFV avx512bw
 vpsubd      vx,vx,vx/mvx  VEX.NDS.66.0F:FA/r    avx2
 vpsubd      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FA/r.TFV avx512f
 vpsubq      vx,vx,vx/mvx  VEX.NDS.66.0F:FB/r    avx2
 
 vpaddsb     vx,vx,vx/mvx  VEX.NDS.66.0F:EC/r    avx2
+vpaddsb     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EC/r.TFV avx512bw
 vpaddsw     vx,vx,vx/mvx  VEX.NDS.66.0F:ED/r    avx2
+vpaddsw     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:ED/r.TFV avx512bw
 vpaddusb    vx,vx,vx/mvx  VEX.NDS.66.0F:DC/r    avx2
+vpaddusb    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:DC/r.TFV avx512bw
 vpaddusw    vx,vx,vx/mvx  VEX.NDS.66.0F:DD/r    avx2
+vpaddusw    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:DD/r.TFV avx512bw
 vpsubsb     vx,vx,vx/mvx  VEX.NDS.66.0F:E8/r    avx2
+vpsubsb     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:E8/r.TFV avx512bw
 vpsubsw     vx,vx,vx/mvx  VEX.NDS.66.0F:E9/r    avx2
+vpsubsw     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:E9/r.TFV avx512bw
 vpsubusb    vx,vx,vx/mvx  VEX.NDS.66.0F:D8/r    avx2
+vpsubusb    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:D8/r.TFV avx512bw
 vpsubusw    vx,vx,vx/mvx  VEX.NDS.66.0F:D9/r    avx2
+vpsubusw    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:D9/r.TFV avx512bw
 
 vpand       vx,vx,vx/mvx  VEX.NDS.66.0F:DB/r    avx2
 vpandn      vx,vx,vx/mvx  VEX.NDS.66.0F:DF/r    avx2
@@ -177,21 +189,31 @@ vpor        vx,vx,vx/mvx  VEX.NDS.66.0F:EB/r    avx2
 vpxor       vx,vx,vx/mvx  VEX.NDS.66.0F:EF/r    avx2
 
 vpcmpeqb    vx,vx,vx/mvx  VEX.NDS.66.0F:74/r    avx2
+vpcmpeqb    k,vzx,vzx/mvzx EVEX.NDS.66.0F:74/r.TFV avx512bw
 vpcmpeqw    vx,vx,vx/mvx  VEX.NDS.66.0F:75/r    avx2
+vpcmpeqw    k,vzx,vzx/mvzx EVEX.NDS.66.0F:75/r.TFV avx512bw
 vpcmpeqd    vx,vx,vx/mvx  VEX.NDS.66.0F:76/r    avx2
 vpcmpeqd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F:76/r.TFV   avx512f
 vpcmpeqd    k,vzx,m32bcst    EVEX.NDS.66.0F:76/r.T4  avx512f
 vpcmpgtb    vx,vx,vx/mvx  VEX.NDS.66.0F:64/r    avx2
+vpcmpgtb    k,vzx,vzx/mvzx EVEX.NDS.66.0F:64/r.TFV avx512bw
 vpcmpgtw    vx,vx,vx/mvx  VEX.NDS.66.0F:65/r    avx2
+vpcmpgtw    k,vzx,vzx/mvzx EVEX.NDS.66.0F:65/r.TFV avx512bw
 vpcmpgtd    vx,vx,vx/mvx  VEX.NDS.66.0F:66/r    avx2
 vpcmpgtd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F:66/r.TFV   avx512f
 
 vpminub     vx,vx,vx/mvx  VEX.NDS.66.0F:DA/r    avx2
+vpminub     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:DA/r.TFV avx512bw
 vpmaxub     vx,vx,vx/mvx  VEX.NDS.66.0F:DE/r    avx2
+vpmaxub     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:DE/r.TFV avx512bw
 vpminsw     vx,vx,vx/mvx  VEX.NDS.66.0F:EA/r    avx2
+vpminsw     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EA/r.TFV avx512bw
 vpmaxsw     vx,vx,vx/mvx  VEX.NDS.66.0F:EE/r    avx2
+vpmaxsw     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EE/r.TFV avx512bw
 vpavgb      vx,vx,vx/mvx  VEX.NDS.66.0F:E0/r    avx2
+vpavgb      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:E0/r.TFV avx512bw
 vpavgw      vx,vx,vx/mvx  VEX.NDS.66.0F:E3/r    avx2
+vpavgw      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:E3/r.TFV avx512bw
 
 vpmullw     vx,vx,vx/mvx  VEX.NDS.66.0F:D5/r    avx2
 vpmulhw     vx,vx,vx/mvx  VEX.NDS.66.0F:E5/r    avx2
@@ -201,17 +223,33 @@ vpmaddwd    vx,vx,vx/mvx  VEX.NDS.66.0F:F5/r    avx2
 vpsadbw     vx,vx,vx/mvx  VEX.NDS.66.0F:F6/r    avx2
 
 vpunpcklbw  vx,vx,vx/mvx  VEX.NDS.66.0F:60/r    avx2
+vpunpcklbw  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:60/r.TFV avx512bw
 vpunpcklwd  vx,vx,vx/mvx  VEX.NDS.66.0F:61/r    avx2
+vpunpcklwd  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:61/r.TFV avx512bw
 vpunpckldq  vx,vx,vx/mvx  VEX.NDS.66.0F:62/r    avx2
+vpunpckldq  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:62/r.TFV avx512f
+vpunpckldq  vzx,vzx,m32bcst EVEX.NDS.66.0F:62/r.T4 avx512f
 vpunpcklqdq vx,vx,vx/mvx  VEX.NDS.66.0F:6C/r    avx2
+vpunpcklqdq vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:6C/r.TFV avx512f
+vpunpcklqdq vzx,vzx,m64bcst EVEX.NDS.W.66.0F:6C/r.T8 avx512f
 vpunpckhbw  vx,vx,vx/mvx  VEX.NDS.66.0F:68/r    avx2
+vpunpckhbw  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:68/r.TFV avx512bw
 vpunpckhwd  vx,vx,vx/mvx  VEX.NDS.66.0F:69/r    avx2
+vpunpckhwd  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:69/r.TFV avx512bw
 vpunpckhdq  vx,vx,vx/mvx  VEX.NDS.66.0F:6A/r    avx2
+vpunpckhdq  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:6A/r.TFV avx512f
+vpunpckhdq  vzx,vzx,m32bcst EVEX.NDS.66.0F:6A/r.T4 avx512f
 vpunpckhqdq vx,vx,vx/mvx  VEX.NDS.66.0F:6D/r    avx2
+vpunpckhqdq vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:6D/r.TFV avx512f
+vpunpckhqdq vzx,vzx,m64bcst EVEX.NDS.W.66.0F:6D/r.T8 avx512f
 
 vpacksswb   vx,vx,vx/mvx  VEX.NDS.66.0F:63/r    avx2
+vpacksswb   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:63/r.TFV avx512bw
 vpackssdw   vx,vx,vx/mvx  VEX.NDS.66.0F:6B/r    avx2
+vpackssdw   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:6B/r.TFV avx512bw
+vpackssdw   vzx,vzx,m32bcst EVEX.NDS.66.0F:6B/r.T4 avx512bw
 vpackuswb   vx,vx,vx/mvx  VEX.NDS.66.0F:67/r    avx2
+vpackuswb   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:67/r.TFV avx512bw
 
 vphaddw     vx,vx,vx/mvx  VEX.NDS.66.0F38:01/r  avx2
 vphaddd     vx,vx,vx/mvx  VEX.NDS.66.0F38:02/r  avx2
@@ -220,24 +258,33 @@ vphsubw     vx,vx,vx/mvx  VEX.NDS.66.0F38:05/r  avx2
 vphsubd     vx,vx,vx/mvx  VEX.NDS.66.0F38:06/r  avx2
 vphsubsw    vx,vx,vx/mvx  VEX.NDS.66.0F38:07/r  avx2
 vpmaddubsw  vx,vx,vx/mvx  VEX.NDS.66.0F38:04/r  avx2
+vpmaddubsw  vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:04/r.TFV avx512bw
 vpsignb     vx,vx,vx/mvx  VEX.NDS.66.0F38:08/r  avx2
 vpsignw     vx,vx,vx/mvx  VEX.NDS.66.0F38:09/r  avx2
 vpsignd     vx,vx,vx/mvx  VEX.NDS.66.0F38:0A/r  avx2
 vpmulhrsw   vx,vx,vx/mvx  VEX.NDS.66.0F38:0B/r  avx2
+vpmulhrsw   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:0B/r.TFV avx512bw
 vpshufb     vx,vx,vx/mvx  VEX.NDS.66.0F38:00/r  avx2
+vpshufb     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:00/r.TFV avx512bw
 
 vpmuldq     vx,vx,vx/mvx  VEX.NDS.66.0F38:28/r  avx2
 vpcmpeqq    vx,vx,vx/mvx  VEX.NDS.66.0F38:29/r  avx2
 vpcmpeqq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:29/r.TFV avx512f
 vpackusdw   vx,vx,vx/mvx  VEX.NDS.66.0F38:2B/r  avx2
+vpackusdw   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:2B/r.TFV avx512bw
+vpackusdw   vzx,vzx,m32bcst EVEX.NDS.66.0F38:2B/r.T4 avx512bw
 
 vpminsb     vx,vx,vx/mvx  VEX.NDS.66.0F38:38/r  avx2
+vpminsb     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:38/r.TFV avx512bw
 vpminsd     vx,vx,vx/mvx  VEX.NDS.66.0F38:39/r  avx2
 vpminuw     vx,vx,vx/mvx  VEX.NDS.66.0F38:3A/r  avx2
+vpminuw     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:3A/r.TFV avx512bw
 vpminud     vx,vx,vx/mvx  VEX.NDS.66.0F38:3B/r  avx2
 vpmaxsb     vx,vx,vx/mvx  VEX.NDS.66.0F38:3C/r  avx2
+vpmaxsb     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:3C/r.TFV avx512bw
 vpmaxsd     vx,vx,vx/mvx  VEX.NDS.66.0F38:3D/r  avx2
 vpmaxuw     vx,vx,vx/mvx  VEX.NDS.66.0F38:3E/r  avx2
+vpmaxuw     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:3E/r.TFV avx512bw
 vpmaxud     vx,vx,vx/mvx  VEX.NDS.66.0F38:3F/r  avx2
 vpmulld     vx,vx,vx/mvx  VEX.NDS.66.0F38:40/r  avx2
 
@@ -287,6 +334,8 @@ vpshufhw    vx,vx/mvx,imm8  VEX.F3.0F:70/r+ib   avx2
 
 vpsllw      vx,vx,xmm/m128  VEX.NDS.66.0F:F1/r    avx2
 vpsllw      vx,vx,imm8  VEX.NDD.66.0F:71/6+ib avx2
+vpsllw      vzx,vzx,xmm/m128 EVEX.NDS.66.0F:F1/r.T16 avx512bw
+vpsllw      vzx,vzx,imm8 EVEX.NDD.66.0F:71/6+ib avx512bw
 vpslld      vx,vx,xmm/m128  VEX.NDS.66.0F:F2/r    avx2
 vpslld      vx,vx,imm8  VEX.NDD.66.0F:72/6+ib avx2
 vpslld      vzx,vzx,imm8  EVEX.NDD.66.0F:72/6+ib  avx512f
@@ -295,6 +344,8 @@ vpsllq      vx,vx,imm8  VEX.NDD.66.0F:73/6+ib avx2
 vpsllq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:73/6+ib  avx512f
 vpsrlw      vx,vx,xmm/m128  VEX.NDS.66.0F:D1/r    avx2
 vpsrlw      vx,vx,imm8  VEX.NDD.66.0F:71/2+ib avx2
+vpsrlw      vzx,vzx,xmm/m128 EVEX.NDS.66.0F:D1/r.T16 avx512bw
+vpsrlw      vzx,vzx,imm8 EVEX.NDD.66.0F:71/2+ib avx512bw
 vpsrld      vx,vx,xmm/m128  VEX.NDS.66.0F:D2/r    avx2
 vpsrld      vx,vx,imm8  VEX.NDD.66.0F:72/2+ib avx2
 vpsrld      vzx,vzx,imm8  EVEX.NDD.66.0F:72/2+ib  avx512f
@@ -303,6 +354,8 @@ vpsrlq      vx,vx,imm8  VEX.NDD.66.0F:73/2+ib avx2
 vpsrlq      vzx,vzx,imm8  EVEX.NDD.W.66.0F:73/2+ib  avx512f
 vpsraw      vx,vx,xmm/m128  VEX.NDS.66.0F:E1/r    avx2
 vpsraw      vx,vx,imm8  VEX.NDD.66.0F:71/4+ib avx2
+vpsraw      vzx,vzx,xmm/m128 EVEX.NDS.66.0F:E1/r.T16 avx512bw
+vpsraw      vzx,vzx,imm8 EVEX.NDD.66.0F:71/4+ib avx512bw
 vpsrad      vx,vx,xmm/m128  VEX.NDS.66.0F:E2/r    avx2
 vpsrad      vx,vx,imm8  VEX.NDD.66.0F:72/4+ib avx2
 
@@ -391,13 +444,29 @@ vsqrtsd     xmm,xmm,xmm/m64 VEX.NDS.F2.0F:51/r avx
 vsqrtsd     xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:51/r.T8 avx512f
 
 vandps      vx,vx,vx/mvx  VEX.NDS.NP.0F:54/r  avx
+vandps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:54/r.TFV avx512dq
+vandps      vzx,vzx,m32bcst  EVEX.NDS.NP.0F:54/r.T4  avx512dq
 vandpd      vx,vx,vx/mvx  VEX.NDS.66.0F:54/r  avx
+vandpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:54/r.TFV avx512dq
+vandpd      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:54/r.T8  avx512dq
 vandnps     vx,vx,vx/mvx  VEX.NDS.NP.0F:55/r  avx
+vandnps     vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:55/r.TFV avx512dq
+vandnps     vzx,vzx,m32bcst  EVEX.NDS.NP.0F:55/r.T4  avx512dq
 vandnpd     vx,vx,vx/mvx  VEX.NDS.66.0F:55/r  avx
+vandnpd     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:55/r.TFV avx512dq
+vandnpd     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:55/r.T8  avx512dq
 vorps       vx,vx,vx/mvx  VEX.NDS.NP.0F:56/r  avx
+vorps       vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:56/r.TFV avx512dq
+vorps       vzx,vzx,m32bcst  EVEX.NDS.NP.0F:56/r.T4  avx512dq
 vorpd       vx,vx,vx/mvx  VEX.NDS.66.0F:56/r  avx
+vorpd       vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:56/r.TFV avx512dq
+vorpd       vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:56/r.T8  avx512dq
 vxorps      vx,vx,vx/mvx  VEX.NDS.NP.0F:57/r  avx
+vxorps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:57/r.TFV avx512dq
+vxorps      vzx,vzx,m32bcst  EVEX.NDS.NP.0F:57/r.T4  avx512dq
 vxorpd      vx,vx,vx/mvx  VEX.NDS.66.0F:57/r  avx
+vxorpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:57/r.TFV avx512dq
+vxorpd      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:57/r.T8  avx512dq
 
 vaddsubps   vx,vx,vx/mvx  VEX.NDS.F2.0F:D0/r  avx
 vaddsubpd   vx,vx,vx/mvx  VEX.NDS.66.0F:D0/r  avx
@@ -1616,3 +1685,51 @@ vpmovuswb   ymm,zmm  EVEX.L2.F3.0F38:10/s  avx512bw
 vpmovuswb   m64,xmm  EVEX.L0.F3.0F38:10/s.T8  avx512bw
 vpmovuswb   m128,ymm  EVEX.L1.F3.0F38:10/s.T16  avx512bw
 vpmovuswb   m256,zmm  EVEX.L2.F3.0F38:10/s.T32  avx512bw
+
+
+# ---------------- AVX-512 B2.2：BW 变量移位与掩码传送 ----------------
+# vpsllvw/rlvw/ravw 为 W1（变量计数）；vpmovm2b/w 与 vpmovb2m/w2m
+# 使用 opcode 28/29、W0/W1，不支持装饰符（NM）。
+vpsllvw     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:12/r.TFV avx512bw
+vpsrlvw     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:10/r.TFV avx512bw
+vpsravw     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:11/r.TFV avx512bw
+vpmovm2b    vzx,k   EVEX.NM.F3.0F38:28/r     avx512bw
+vpmovm2w    vzx,k   EVEX.NM.W.F3.0F38:28/r   avx512bw
+vpmovb2m    k,vzx   EVEX.NM.F3.0F38:29/r     avx512bw
+vpmovw2m    k,vzx   EVEX.NM.W.F3.0F38:29/r   avx512bw
+
+
+# ---------------- AVX-512 B2.3：DQ 乘/分类/抽取插入/范围 ----------------
+# vpmullq、vfpclass、vrange 均为 AVX512DQ；vextract/insert f64x2 使用
+# 16 字节元组（T16），源/目的宽度固定为 128 位或 256/512 位。
+# vfpclass 的广播形式在只有 k 目的、无向量操作数时无法推断宽度，
+# 暂不登记（见 development-status 未完成事项）。
+vpmullq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:40/r.TFV avx512dq
+vpmullq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:40/r.T8  avx512dq
+vfpclassps  k,vzx/mvzx,imm8  EVEX.66.0F3A:66/r+ib.TFV  avx512dq
+vfpclasspd  k,vzx/mvzx,imm8  EVEX.W.66.0F3A:66/r+ib.TFV avx512dq
+vextractf64x2 xmm/m128,ymm,imm8 EVEX.L1.W.66.0F3A:19/s+ib.T16 avx512dq
+vextractf64x2 xmm/m128,zmm,imm8 EVEX.L2.W.66.0F3A:19/s+ib.T16 avx512dq
+vinsertf64x2 ymm,ymm,xmm/m128,imm8 EVEX.L1.NDS.W.66.0F3A:18/r+ib.T16 avx512dq
+vinsertf64x2 zmm,zmm,xmm/m128,imm8 EVEX.L2.NDS.W.66.0F3A:18/r+ib.T16 avx512dq
+vrangeps    vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:50/r+ib.TFV avx512dq
+vrangeps    vzx,vzx,m32bcst,imm8  EVEX.NDS.66.0F3A:50/r+ib.T4  avx512dq
+vrangepd    vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:50/r+ib.TFV avx512dq
+vrangepd    vzx,vzx,m64bcst,imm8  EVEX.NDS.W.66.0F3A:50/r+ib.T8  avx512dq
+
+# ---------------- AVX-512 B2.4：DQ 全宽 W1 转换 ----------------
+# pd/qword 与 qword 的全宽转换；W1；内存源 TFV，广播 m64bcst/T8。
+# 半宽目的转换（vcvttpd2udq 等）需要按 L 区分 xmm 目的的内存宽度，
+# 当前形式模型无法表达，暂不登记。
+vcvttpd2qq  vzx,vzx/mvzx EVEX.W.66.0F:7A/r.TFV avx512dq
+vcvttpd2qq  vzx,m64bcst  EVEX.W.66.0F:7A/r.T8  avx512dq
+vcvttpd2uqq vzx,vzx/mvzx EVEX.W.66.0F:78/r.TFV avx512dq
+vcvttpd2uqq vzx,m64bcst  EVEX.W.66.0F:78/r.T8  avx512dq
+vcvtpd2qq   vzx,vzx/mvzx EVEX.W.66.0F:7B/r.TFV avx512dq
+vcvtpd2qq   vzx,m64bcst  EVEX.W.66.0F:7B/r.T8  avx512dq
+vcvtpd2uqq  vzx,vzx/mvzx EVEX.W.66.0F:79/r.TFV avx512dq
+vcvtpd2uqq  vzx,m64bcst  EVEX.W.66.0F:79/r.T8  avx512dq
+vcvtqq2pd   vzx,vzx/mvzx EVEX.W.F3.0F:E6/r.TFV avx512dq
+vcvtqq2pd   vzx,m64bcst  EVEX.W.F3.0F:E6/r.T8  avx512dq
+vcvtuqq2pd  vzx,vzx/mvzx EVEX.W.F3.0F:7A/r.TFV avx512dq
+vcvtuqq2pd  vzx,m64bcst  EVEX.W.F3.0F:7A/r.T8  avx512dq

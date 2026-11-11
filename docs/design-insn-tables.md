@@ -19,7 +19,7 @@
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（1617 行 / 1362 个形式）→ `gen_insn_tables.py`
+数据流：`insns.dat`（1735 行 / 1462 个形式）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。
@@ -71,7 +71,7 @@ NASM 占优：
   movabs，tatum 直接报值域错误。tatum 的松弛只覆盖分支，无立即数
   缩短、无 `strict`。
 - **数据密度**：组宏展开，维护成本低。
-- **查找性能**：完美哈希 vs tatum 的 833 个助记符二分查找（每个指令
+- **查找性能**：完美哈希 vs tatum 的 853 个助记符二分查找（每个指令
   语句一次；`reg_lookup` 同理，仍为线性）。
 - **前瞻性**：EVEX/APX 在 NASM 已是纯数据；tatum 到 AVX-512 需要第
   ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
@@ -113,6 +113,44 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 
 ## 5. 实施记录
+
+### 2026-11-11：B2.1–B2.4 AVX-512BW/DQ 数据批次（P8）
+
+- **B2.1 BW 整数算术/比较/打包**：47 个 EVEX.NDS 形式（TFV 元组；
+  其中 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 另含
+  m32bcst/T4、m64bcst/T8 广播形式）——
+  `vpaddb/w`、`vpsubb/w` 及 8 个饱和变体、`vpavgb/w`、k 目的
+  `vpcmpeqb/w`/`vpcmpgtb/w`、`vpmin/max` 的 ub/sb/uw/sw、
+  `vpunpckl/h bw/wd`、`vpacksswb`/`vpackssdw`/`vpackuswb`/
+  `vpackusdw`、`vpmaddubsw`/`vpmulhrsw`/`vpshufb`；要求 avx512bw。
+  交叉核对确认 `vpunpckl/h dq/qdq` 属 **avx512f**（dword/qword
+  元素），不在 BW 组。
+- **B2.2 BW 移位与掩码传送**：`vpsllw/vpsrlw/vpsraw` 的 EVEX 立即数
+  （NDD）与 `xmm/m128` 计数形式（计数宽度固定，T16）6 行；
+  `vpsllvw/vpsrlvw/vpsravw`（W1、TFV）与 `vpmovm2b/w`/
+  `vpmovb2m/w2m`（opcode 28/29、W0/W1、NM）7 个新助记符。
+- **B2.3 DQ 位逻辑/分类/抽取插入/范围**：`vand/vandn/vor/vxor`
+  的 ps/pd EVEX 形式各 2 行（ps W0/NP、pd W1/66，均要求
+  avx512dq）；`vpmullq`、`vfpclassps/pd`、`vextractf64x2`/
+  `vinsertf64x2`、`vrangeps/pd`（打包形式）共 12 行。`vextract/
+  insert f64x2` 使用 T16 元组（NASM 的 `t2` 为 16 字节，不是
+  tatum 的 T2=×2）。`vfpclass` 的 2 个广播形式因只有 k 目的、
+  无向量操作数无法推断宽度，未登记；普通内存源按 128 位（LL=0）
+  编码。`vandps` 等 EVEX 形式属 DQ 而非 F，与计划预设一致。
+- **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/
+  `vcvtpd2qq`/`vcvtpd2uqq`/`vcvtqq2pd`/`vcvtuqq2pd` 各 2 行
+  （寄存器/内存 TFV + m64bcst/T8）。半宽目的转换
+  （`vcvttpd2udq` 等）因 xmm 目的无法区分 L0/L1 内存宽度，按
+  正确性优先原则延后。
+- **复核补测**：补齐 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq`
+  的 6 个广播行（m32bcst/T4、m64bcst/T8）；补测此前缺少直接正例的
+  广播行、T8 disp8 边界与 count-memory 的 LL2 覆盖。形式
+  1362→1462、助记符 833→853。
+- **测试**：新增 52+25+33+16=126 个正例与 12+14+18+10=54 个负例；
+  复核补测另加 28 正例 + 7 负例。全部正例期望字节经本机 NASM 3.02
+  与 iced-x86 1.22.0 双重核对（xmm/ymm/zmm、disp8 的 ±N 与 N±1
+  边界、广播、掩码/零合并）。`test_lang_asm` 最终 3726 项检查；
+  完整套件 Debug/Release 214/214。`check_insn_tables.py` 通过。
 
 ### 2026-11-11：B1.7 掩码↔向量传送（P8）
 

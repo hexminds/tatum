@@ -338,3 +338,58 @@
     可考虑按年份/阶段拆分并保留索引。
   - `AGENTS.md` 为每次自动注入的固定成本（约 25 KB）；本次未精简，
     避免规则遗漏。
+
+### 2026-11-11 P8-B2.1–B2.4：AVX-512BW/DQ 数据批次
+
+- **提交**：P8-B2 批次提交（提交信息“P8-B2: AVX-512BW/DQ 数据批次
+  （BW 整数/移位、DQ 逻辑/分类/抽取插入/转换）”；哈希见
+  `git log` 顶部）。
+- **修改内容**：
+  - **B2.1 BW 整数**：47 个 EVEX.NDS 形式（TFV；其中
+    `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 另含
+    m32bcst/T4、m64bcst/T8 广播形式）——`vpaddb/w`、
+    `vpsubb/w`、8 个饱和变体、`vpavgb/w`、k 目的 `vpcmpeqb/w`/
+    `vpcmpgtb/w`、`vpmin/max` 的 ub/sb/uw/sw、`vpunpckl/h bw/wd`、
+    `vpacksswb/dw`/`vpackuswb/dw`、`vpmaddubsw`/`vpmulhrsw`/
+    `vpshufb`。交叉核对确认 `vpunpckl/h dq/qdq` 属 avx512f。
+  - **B2.2 BW 移位/掩码传送**：`vpsllw`/`vpsrlw`/`vpsraw` 的
+    EVEX.NDD 立即数与 `xmm/m128` 计数形式（计数固定 128 位，T16）
+    6 行；`vpsllvw`/`vpsrlvw`/`vpsravw`（W1）、`vpmovm2b/w`/
+    `vpmovb2m/w2m`（opcode 28/29、NM）7 个新助记符。
+  - **B2.3 DQ 核心**：`vand/vandn/vor/vxor` 的 ps/pd EVEX 形式
+    各 2 行（ps NP/W0、pd 66/W1；EVEX 位逻辑属 DQ，不是 F）；
+    `vpmullq`、`vfpclassps/pd`、`vextractf64x2`/`vinsertf64x2`
+    （T16 元组）、打包 `vrangeps/pd`（含广播）共 12 行；
+    `vfpclass` 的 2 个广播形式因宽度无法推断未登记。
+  - **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/
+    `vcvtpd2qq`/`vcvtpd2uqq`/`vcvtqq2pd`/`vcvtuqq2pd` 各 2 行
+    （TFV + m64bcst/T8）。
+  - **复核补测**：补齐 `vpackssdw`/`vpackusdw` 与
+    `vpunpckl/h dq/qdq` 的 6 个广播行；补测广播直接正例、T8
+    disp8 边界与 count-memory 的 LL2 覆盖。
+  - 形式 1362→1462、助记符 833→853、类型词仍 57。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`
+  （生成）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`
+  §9.6/§9.7、`docs/design-insn-tables.md` §2/§5、
+  `docs/development-status.md`。
+- **新增测试**：52+25+33+16=126 个正例、12+14+18+10=54 个负例；
+  复核补测另加 28 正例 + 7 负例。覆盖 xmm/ymm/zmm、TFV 的 ±N 与
+  N±1 disp8 边界、广播、掩码/零合并、扩展门控、宽度/种类/操作数
+  数量与装饰符错误。`test_lang_asm` 最终 3726 项检查。
+- **核对方式**：全部正例期望字节由本机 NASM 3.02 汇编得到，并用
+  iced-x86 1.22.0 解码确认（逐字节对比；工具版本记录于测试注释）。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`；
+  `python tests/check_insn_tables.py` 通过；Debug/Release 完整
+  ctest 均 214/214；`python tests/gen_test_docs.py --check` 与
+  `python tests/check_doc_cpu_names.py` 通过。
+- **遗留问题**：
+  - `vfpclassps/pd` 的广播形式无法在只有 k 目的、无向量操作数时
+    推断宽度，未登记；普通内存源按 128 位（LL=0）编码。
+  - 半宽目的转换（`vcvttpd2udq`/`vcvtpd2udq`/`vcvtqq2ps`/
+    `vcvtuqq2ps`）与半宽源转换（`vcvttps2qq` 等）需要按 L 区分
+    xmm 目的/源的宽度，当前形式模型无法表达，延后。
+  - `vrangess/sd` 与打包形式的 SAE/嵌入式舍入未实现
+    （现有 rc 装饰符仅标量形式）。
+  - xmm/ymm 的 EVEX 形式仍未按 `avx512vl` 单独门控（B3）。
+  - 计划仅列 pd 位逻辑；本批同时补齐了对称的 ps 形式（同一
+    指令族的 4 个助记符，机制相同）。

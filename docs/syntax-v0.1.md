@@ -1019,6 +1019,27 @@ dq 0x1234
   ModRM.reg）的 EVEX 形式（D 为 W0、Q 为 W1，LL 随向量操作数
   宽度，要求 avx512dq）；两族指令不支持任何装饰符，`{k}`/`{z}`/
   `{1toN}`/舍入修饰一律报错。
+  AVX-512BW 打包整数（EVEX.NDS，TFV）：`vpaddb/w`、`vpsubb/w`、
+  饱和变体 `vpaddsb/w`/`vpaddusb/w`/`vpsubsb/w`/`vpsubusb/w`、
+  `vpavgb/w`、k 目的 `vpcmpeqb/w`/`vpcmpgtb/w`、`vpmin/max` 的
+  ub/sb/uw/sw、`vpunpckl/h bw/wd`、`vpacksswb`/`vpackssdw`/
+  `vpackuswb`/`vpackusdw`、`vpmaddubsw`/`vpmulhrsw`/`vpshufb`
+  （以上要求 avx512bw；`vpunpckl/h dq/qdq` 处理 dword/qword 元素，
+  属 avx512f；`vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq`
+  另含 dword/qword 广播形式）；BW 移位 `vpsllw`/`vpsrlw`/`vpsraw` 的立即数
+  （EVEX.NDD）与 `xmm/m128` 计数形式（计数固定 128 位，T16）、
+  变量计数 `vpsllvw`/`vpsrlvw`/`vpsravw`（W1）；掩码↔向量
+  `vpmovm2b/w` 与 `vpmovb2m/w2m`（opcode 28/29、W0/W1，
+  不支持装饰符）。
+  AVX-512DQ：`vpmullq`、EVEX 位逻辑 `vandps/pd`/`vandnps/pd`/
+  `vorps/pd`/`vxorps/pd`（ps 为 NP/W0，pd 为 66/W1）、
+  `vfpclassps/pd`（k 目的加末位 imm8；仅寄存器源与普通内存源，
+  内存源按 128 位形式编码）、128 位通道抽取/插入
+  `vextractf64x2`/`vinsertf64x2`（T16 元组）、打包
+  `vrangeps/pd`（NDS 三操作数加末位 imm8，含广播）、全宽 W1
+  转换 `vcvttpd2qq`/`vcvttpd2uqq`/`vcvtpd2qq`/`vcvtpd2uqq`/
+  `vcvtqq2pd`/`vcvtuqq2pd`（含 m64bcst 广播）；以上要求
+  avx512dq。
   标量算术 `vaddss`/`vaddsd`/`vsubss`/`vsubsd`/`vmulss`/`vmulsd`/`vdivss`/`vdivsd`/`vsqrtss`/`vsqrtsd` 的 EVEX
   形式（L0 强制，支持掩码/零合并与嵌入式舍入；ss 为 W0、
   sd 为 W1；内存源按 T1S 元素宽度压缩，ss→T4、sd→T8）。
@@ -1172,12 +1193,16 @@ dq 0x1234
   EVEX 首批指令（算术与位逻辑、掩码传送、移位与旋转、掩码目标
   比较/测试、转换、标量舍入、三目逻辑/洗牌/排列、算术扩展与 CD
   计数/冲突检测、传送与广播、压缩/扩展与窄化存储、掩码↔向量传送
-  `vpmovm2*`/`vpmov*2m`）以及掩码寄存器指令（VEX 编码的
+  `vpmovm2*`/`vpmov*2m`、BW 打包整数与移位、DQ 位逻辑/分类/
+  抽取插入/范围/全宽 W1 转换）以及掩码寄存器指令（VEX 编码的
   `kand`/`kmov`/`kshift`/`ktest` 等），装饰符
-  `{k}{z}`/`{1toN}`/`{rn-sae}` 等；剩余缺口为：AVX-512 BW/DQ/VL
-  指令族的完整覆盖、gather/scatter、融合乘加（FMA）。`cpu` 只能
-  检查已实现指令的扩展要求，未实现的扩展指令仍报
-  `unsupported instruction`。
+  `{k}{z}`/`{1toN}`/`{rn-sae}` 等；剩余缺口为：xmm/ymm EVEX 形式的
+  `avx512vl` 门控、BW/DQ 剩余子族（半宽目的/源转换、
+  `vpmovsx`/`vpmovzx` 的 EVEX 形式、`vfpclass` 广播形式、标量
+  `vrangess/sd`、打包形式的 SAE/嵌入式舍入）、gather/scatter、
+  融合乘加（FMA）。xmm/ymm 的 EVEX 形式当前按基础扩展登记，
+  尚未按 `avx512vl` 单独门控。`cpu` 只能检查已实现指令的扩展
+  要求，未实现的扩展指令仍报 `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 - elf64 目标文件（P9）限制：跨节标签差、extern 参与的差、
