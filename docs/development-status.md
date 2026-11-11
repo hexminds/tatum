@@ -3,6 +3,11 @@
 > **快照日期：2026-11-11**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/development-plan.md`。
+>
+> **会话启动阅读提示**：只读本文件全文 + 计划中的当前任务组 + 技术
+> 文档的相关章节；不要整读 `development-log.md`、`test-cases.md`、
+> `tests/test-cases.cmake` 或任何生成物。基线测试输出重定向后只看
+> 摘要/失败尾部。
 
 ## 当前阶段：P8 指令集覆盖扩展与指令表基础设施收尾
 
@@ -25,30 +30,34 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 最近完成（倒序）
 
-1. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
+1. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
+   增加阅读分级与标题定位命令，§5.1 禁止整读生成物/大型数据文件；
+   status 顶部加阅读提示与摘要模式命令；log 顶部加禁止整读说明。
+   纯文档，`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
+2. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
    `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
    跳过行尾噪声）。Debug/Release 214/214。
-2. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
+3. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
-3. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
+4. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
-4. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
+5. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
    EVEX ModRM.rm）与 `vpmovd2m/q2m`（k 在 ModRM.reg）4 行；新增
    `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833；测试
    3246→3296 项检查。
-5. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
+6. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
    为 ModRM.reg/rm 与 VEX.vvvv 源；新增 `E_KREG` 诊断；形式 1291→1358、
    助记符 778→829。修正计划预设：掩码指令是 VEX 编码而非 EVEX。
-6. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
+7. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
    掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播、压缩/扩展、
    18 个窄化存储助记符。
-7. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
+8. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
    （`70a21bc`）：独立计划 6 个任务完成；差分语料 100 条。
-8. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
-9. **2026-11-10 B1.3**（`b3b6c89`）：三目逻辑、洗牌、排列。
+9. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
+10. **2026-11-10 B1.3**（`b3b6c89`）：三目逻辑、洗牌、排列。
 
 ## 下一步（建议顺序）
 
@@ -76,9 +85,11 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 网站演示器视觉确认 | 无浏览器自动化，需人工 `file://` 检查 | 人工 |
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
+| `development-log.md` 增长 | 当前 313 行/20 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
 
-工作区状态：本批为仓库换行策略改动（配置 + 行尾归一化），已按完整
-流程执行 Debug/Release 构建与 ctest，均 **214/214**；程序逻辑未变。
+工作区状态：本批为新会话阅读分级与摘要输出的文档/流程改动，按 §6.1
+纯文档规则未重跑 ctest；代码未变，最近一次完整验证仍为
+Debug/Release **214/214**。
 
 ## 关键数字（2026-11-11）
 
@@ -104,6 +115,20 @@ CTEST="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/Common
 "$CTEST" --test-dir build -C Release --output-on-failure
 python tests/check_insn_tables.py
 ```
+
+摘要模式（会话启动推荐；完整日志写入 `temp/`，成功只看尾部，失败看
+对应日志末尾）：
+
+```sh
+mkdir -p temp
+"$CMAKE" --build build --config Debug > temp/build-debug.log 2>&1; echo "build-debug rc=$?"
+# 若 build rc 非 0，先 tail -40 temp/build-debug.log，不要继续 ctest
+"$CTEST" --test-dir build -C Debug --output-on-failure > temp/ctest-debug.log 2>&1; echo "ctest-debug rc=$?"
+tail -5 temp/ctest-debug.log
+```
+
+Release 同理替换 `Debug`/`debug`；失败时只读对应日志末尾（如
+`tail -40 temp/build-debug.log`），不要整读日志。
 
 ## 文档地图
 

@@ -154,6 +154,9 @@
 2. 新增/修改生成物时，必须同时检查生成器是否幂等、是否覆盖了所有
    输出（含文档 AUTOGEN 区域）。
 3. 生成物的检查脚本失败时，先修生成器/源头，再重新生成，不得绕过。
+4. 生成物与大型数据文件（`tests/test-cases.cmake`、`docs/test-cases.md`、
+   `tools/insns.dat`、`src/lang_*_tables.h` 等）不得整读；用检查脚本或
+   `grep` 定位。
 
 ## 6. 测试规范（强制要求）
 
@@ -426,19 +429,43 @@ CLI 行为必须覆盖 stdout、stderr 与退出码三条契约；诊断文案�
 每次新会话（尤其是用户说“继续开发计划”时）按以下顺序开始，不得凭
 记忆跳过：
 
+**阅读分级（阶段零）**
+
+- **必读全文**：`docs/development-status.md`。
+- **只读相关章节**：`docs/development-plan.md` 的当前任务组；
+  `docs/design-insn-tables.md` 的相关 §5 批次；`docs/syntax-v0.1.md`
+  的相关章节；`docs/testing.md` 的相关小节；
+  `docs/superpowers/plans/<plan>.md` 的当前计划相关小节。
+- **禁止整读**：`docs/development-log.md`、`docs/test-cases.md`、
+  `tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*_tables.h`、
+  `docs/web/index.html`、Golden 文件、已归档计划，以及
+  `.superpowers/sdd/` 的测试日志/diff、`temp/` 和 `build/` 下的输出；
+  用 `grep` 或检查脚本定位后按行号读取。
+- **读取方式**：先列标题，再用 `Read` 的 `offset`/`limit`；单次
+  `Read` 建议不超过 150 行，超过 300 行的文档不得整读。
+
+```sh
+grep -nE '^## |^### ' docs/development-plan.md
+grep -nE '^## |^### ' docs/design-insn-tables.md
+grep -nE '^## |^### ' docs/syntax-v0.1.md
+grep -nE '^## |^### ' docs/testing.md
+grep -nE '^### ' docs/development-log.md | tail -10
+```
+
 1. **读当前状态**：`docs/development-status.md`——确认所属阶段、最近
    完成批次、下一步建议与未完成事项。
 2. **读计划范围**：`docs/development-plan.md` 中对应任务组——确认纳入
    范围、依赖关系与验收标准。
-3. **读技术依据**：指令编码/类型词/元组 → `docs/design-insn-tables.md`；
-   语言行为 → `docs/syntax-v0.1.md`；独立计划 →
-   `docs/superpowers/plans/<plan>.md`；测试策略 →
+3. **读技术依据（只读相关章节）**：指令编码/类型词/元组 →
+   `docs/design-insn-tables.md`；语言行为 → `docs/syntax-v0.1.md`；
+   独立计划 → `docs/superpowers/plans/<plan>.md`；测试策略 →
    `docs/testing.md`。
 4. **检查工作区**：`git status` 应干净；若有未提交改动，先确认归属，
    不得覆盖；`git log --oneline -10` 确认上一批提交。
 5. **建立基线**：按 status 文档中的命令构建 Debug 并运行完整 ctest；
    未全绿不得开始新功能。cmake/ctest 不在 PATH 中，命令见
-   `docs/development-status.md`。
+   `docs/development-status.md`；输出重定向到 `temp/`，只看摘要或失败
+   尾部，避免把 214 行通过记录读入上下文。
 6. **明确范围**：需求不明确或涉及语言设计时先向用户确认；多步骤任务
    先写计划。
 7. **开发**：按 §6 的测试流程执行；指令数据必须经 NASM + iced-x86

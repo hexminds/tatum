@@ -4,6 +4,9 @@
 
 - **append-only**：每个阶段/批次完成后在末尾追加一节，不修改历史条目；
   勘误以新增「勘误」小节说明。
+- **禁止整读**：本文件是完整编年，会话启动不读；回溯时用
+  `grep -n '^### '` 定位后按行号读取相关段落。`.superpowers/sdd/` 的
+  测试日志/diff 与 `temp/`、`build/` 下的输出同样不得整读。
 - 当前状态快照见 `docs/development-status.md`（每批完成后整体重写）。
 - 阶段计划与范围边界见 `docs/development-plan.md`。
 - 文档分工与**新会话启动流程**见 `AGENTS.md` §9.1 与 §12 阶段零。
@@ -310,3 +313,28 @@
   配置。`.git-blame-ignore-revs` 中的哈希对应提交 A；若日后
   rebase/amend 该提交，需同步更新。本地已配置
   `blame.ignoreRevsFile`，并按需使用 `git blame -w`。
+
+### 2026-11-11 流程：新会话阅读分级与摘要输出
+
+- **提交**：本次提交（`git log` 顶部；见提交信息“新会话阅读分级与
+  摘要输出”）。
+- **修改内容**：
+  - `AGENTS.md` §12 增加“阅读分级（阶段零）”：status 全文必读，
+    计划/设计/规范/测试文档只读相关章节；日志、生成物、归档计划与
+    `.superpowers/sdd/` 测试输出禁止整读；补充标题定位命令与
+    `Read offset/limit` 规则。
+  - `AGENTS.md` §5.1 增加生成物与大型数据文件不得整读的规则。
+  - `docs/development-status.md` 顶部增加会话启动阅读提示；构建与
+    测试命令增加“摘要模式”（输出重定向到 `temp/`，只看尾部）。
+  - `docs/development-log.md` 顶部增加“禁止整读”说明。
+- **修改范围**：`AGENTS.md`、`docs/development-status.md`、
+  `docs/development-log.md`。
+- **新增测试**：无（纯文档/流程改动，未改代码、生成物或测试）。
+- **执行命令/结果**：`python tests/gen_test_docs.py --check`、
+  `python tests/check_doc_cpu_names.py` 通过；代码未变，最近一次完整
+  验证仍为 Debug/Release 214/214。
+- **遗留问题**：
+  - `development-log.md` 当前 313 行/20 KB；超过约 1,000 行/100 KB 时
+    可考虑按年份/阶段拆分并保留索引。
+  - `AGENTS.md` 为每次自动注入的固定成本（约 25 KB）；本次未精简，
+    避免规则遗漏。
