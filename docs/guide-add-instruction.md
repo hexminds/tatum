@@ -1,0 +1,318 @@
+# 新增指令开发指南
+
+> **性质**：操作手册，不替代强制规范。与 `AGENTS.md` 冲突时，以
+> `AGENTS.md` 为准。
+>
+> **适用范围**：向 `tools/insns.dat` 新增或修改 x86 指令形式，包括
+> 纯数据行、新操作数类型词、新编码种类；也适用于寄存器表与扩展键
+> 的相关改动。
+>
+> **相关文档**：`docs/design-insn-tables.md`（三层边界与批次技术
+> 记录）、`docs/testing.md`（测试策略）、`docs/syntax-v0.1.md`
+> §9（用户可见行为）、`docs/development-status.md`（当前数字与
+> 未完成事项）。
+
+## 读者与阅读路径
+
+| 读者 | 建议阅读 | 说明 |
+| --- | --- | --- |
+| 开发者 | §4、§5、§6、§7 | 按 §4 操作，§7 逐项勾选 |
+| 测试人员 | §4.3、§4.6、§5.3、§7 | 重点看期望字节来源与测试矩阵 |
+| AI Agent | §2、§3、§4、§5、§6、§7、§8 | 强制约束仍以 `AGENTS.md` 为准 |
+| 只想查编码 | §5、§6 | 数据行字段、元组换算、常见陷阱 |
+
+下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；未标注
+的章节对两者通用。项目级的“角色 → 文档”索引见 `AGENTS.md` §9.1
+的“按角色速查”，本表只覆盖新增指令流程。
+
+## 1. 目的与范围
+
+本指南回答一个问题：**拿到一条（或一族）新指令后，按什么顺序、
+用什么命令、检查哪些点，才能把它正确、可验证地加入本项目。**
+
+它只描述操作流程；语言行为以 `docs/syntax-v0.1.md` 为准，测试
+强制要求以 `AGENTS.md` §6 为准，编码数据格式以
+`tools/insns.dat` 头部注释为准。
+
+## 2. 总策略
+
+1. **事实先行**：编码、扩展要求、元组一律以本机 NASM 汇编结果、
+   NASM 源码数据和 iced-x86 解码为准，不凭记忆。
+2. **先定层级**：能只改数据就只改数据；确实需要新类型词或新编码
+   种类时，才动生成器和 C 代码。
+3. **测试先行**：先把 NASM 生成的期望字节写成测试，确认 RED，
+   再改数据行。
+4. **小批推进**：一族指令拆成可验证的子批，每批先跑相关测试，再跑
+   完整回归。
+5. **收尾同步**：生成物重新生成、规范/设计/status/log 更新、数字
+   实测、提交信息带验证结果。
+
+## 3. 前置条件与基线
+
+- 已读 `docs/development-status.md` 全文，以及计划中当前任务组。
+- `git status` 干净；若有未提交改动，先确认归属，不得覆盖。
+- 按 status 中的命令构建 Debug 并跑完整 ctest；未全绿不开始。
+- 确认所加指令不在“已完成批次”中；以 status、log 与 git 历史为准。
+
+## 4. 操作步骤
+
+### 4.1 查编码事实
+
+三路交叉，缺一不可：
+
+1. **NASM 源码数据**（静态参考）：
+   `C:\Users\marcv\github\netwide-assembler\nasm\x86\insns.dat`
+2. **本机 NASM 实际汇编**（动态事实）：
+   `C:\Users\marcv\AppData\Local\Programs\NASM\nasm.exe`
+3. **iced-x86 解码**（第三方复核）：Python 包 `iced-x86`（当前
+   1.22.0；模块没有 `__version__` 属性，用 `pip show iced-x86` 查）。
+
+需要记录的事实：
+
+| 字段 | 例子 | 说明 |
+| --- | --- | --- |
+| 助记符 | `vpaddb` | 是否已有 VEX/传统形式 |
+| 操作数表 | `vzx,vzx,vzx/mvzx` | 哪些操作数等宽、谁是内存 |
+| map/操作码 | `0F:FC`、`0F38:38`、`0F3A:19` | 注意 0F38/0F3A |
+| pp | `NP`/`66`/`F3`/`F2` | pd 常为 66，ps 常为 NP |
+| W | W0/W1 | `W` 标志只表示 W=1 |
+| NDS/NDD | `EVEX.NDS`/`EVEX.NDD` | NDS=第二操作数进 vvvv；NDD=第一操作数进 vvvv |
+| L | `L0`/`L1`/`L2` | 操作数宽度不能唯一确定时强制 |
+| 修饰 | `/r`、`/s`、`+ib`、`NM` | `/s` 是存储形式，目的在 ModRM.rm |
+| 元组 | `TFV` 或 `T4/T8/T16/T32/T64` | NASM 的 fv/hv/t1s/t2 是元组类型，不是比例值 |
+| 扩展键 | `avx512bw`、`avx512dq` | 按形式检查，不是按助记符 |
+
+最小探测命令：
+
+```sh
+printf 'bits 64\nvpaddb zmm1, zmm2, zmm3\n' > temp/probe.asm
+"/c/Users/marcv/AppData/Local/Programs/NASM/nasm.exe" \
+    -f bin -o temp/probe.bin temp/probe.asm
+python -c "print(open('temp/probe.bin','rb').read().hex())"
+```
+
+NASM 探测源不需要 `cpu` 指令；tatum 测试源需要 `cpu <扩展>` 行。
+
+### 4.2 判断改动层级
+
+| 情况 | 改动位置 |
+| --- | --- |
+| 现有类型词 + 现有编码种类能表达 | 只改 `tools/insns.dat`（① 纯数据） |
+| 需要新操作数类型词 | `tools/gen_insn_tables.py` 的 `TYPE_WORDS`（②） |
+| 需要新编码种类/前缀发射 | 生成器 + `src/lang_asm.c` 的 `emit_*`（③） |
+| 新寄存器类别 | `tools/regs.dat` |
+| 新扩展键 | `tools/cpus.dat` |
+
+能停在 ① 就不要进 ②/③。进入 ②/③ 时，必须同时检查所有调用方，
+并在 `docs/design-insn-tables.md` 记录边界变化。
+
+### 4.3 写测试（RED）
+
+期望字节必须来自 NASM（独立来源），不得用 tatum 自身输出作为期望值。
+
+```c
+{
+    const unsigned char w[] = {0x62, 0xF1, 0x6D, 0x48, 0xFC, 0xCB};
+    asm_ok("cpu avx512bw\nvpaddb zmm1, zmm2, zmm3\n", w, sizeof w);
+}
+asm_fail("cpu avx512f\nvpaddb zmm1, zmm2, zmm3\n");  /* 扩展门控 */
+```
+
+正例至少覆盖：
+
+- 每个新形式一次；
+- xmm/ymm/zmm 三种宽度（xmm/ymm 的 EVEX 要带装饰符强制选择）；
+- disp8 边界：`+N`、`+N-1`、`-N`、`-N-1`；
+- 掩码 `{k}`、零合并 `{z}`；
+- 广播 `{1toN}`（若有）；
+- 寄存器源与内存源。
+
+负例至少覆盖：
+
+- `cpu` 未启用所需扩展；
+- 宽度不一致、操作数数量/种类错误；
+- 装饰符位置错误、`{z}` 无掩码、k 目的带 `{z}`、内存目的带 `{z}`；
+- 广播 N 与向量宽度不符、广播词缺装饰符。
+
+构建并运行相关测试，确认 RED：
+
+```sh
+"$CMAKE" --build build --config Debug
+"$CTEST" --test-dir build -C Debug -R lang_asm --output-on-failure
+```
+
+### 4.4 加数据行
+
+硬规则：
+
+- 同一助记符的所有形式必须**连续**；
+- **非 EVEX 形式在前，EVEX 在后**（无装饰符时优先命中 VEX）；
+- 同签名但不同 kind（VEX/EVEX）允许并存，顺序仍按上一条；
+- 新助记符可放在文件末尾的新小节，并写明编码事实与来源。
+
+示例：
+
+```text
+vpaddb      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FC/r.TFV avx512bw
+vpsllw      vzx,vzx,imm8 EVEX.NDD.66.0F:71/6+ib avx512bw
+vextractf64x2 xmm/m128,zmm,imm8 EVEX.L2.W.66.0F3A:19/s+ib.T16 avx512dq
+```
+
+### 4.5 重新生成与检查
+
+```sh
+python tools/gen_insn_tables.py
+python tests/check_insn_tables.py
+```
+
+**绝不手改** `src/lang_insn_tables.h`。检查失败时改 `insns.dat` 或
+生成器，再重新生成；不得绕过。
+
+### 4.6 GREEN 与全量回归
+
+```sh
+"$CTEST" --test-dir build -C Debug -R lang_asm --output-on-failure
+"$CTEST" --test-dir build -C Debug --output-on-failure
+"$CMAKE" --build build --config Release
+"$CTEST" --test-dir build -C Release --output-on-failure
+```
+
+只要改了数据行或测试，Debug 和 Release 都要跑；不得只跑相关测试。
+直接运行单元测试二进制可看总检查数：
+
+```sh
+./build/tests/unit/Debug/test_lang_asm.exe
+```
+
+### 4.7 文档与数字
+
+- `docs/syntax-v0.1.md` §9.6 指令覆盖、§9.7 已知缺口；
+- `docs/design-insn-tables.md` §5 追加本批实施记录；
+- `docs/development-status.md` 整体重写；
+- `docs/development-log.md` 追加本批条目；
+- 新增 CTest 用例时：更新 `tests/test-cases.cmake`，重新生成
+  `docs/test-cases.md` 并运行 `python tests/gen_test_docs.py --check`；
+- 运行数字只用 `docs/development-status.md` 维护，并且必须由命令
+  实测，不得凭记忆填写。
+
+### 4.8 提交〔Agent〕
+
+仅在获得 `AGENTS.md` §11.4 授权时提交；项目计划规定“每批一个
+独立提交”。提交信息注明批次、形式/测试数字与核对方式（NASM 与
+iced-x86 版本）。
+
+## 5. 编码事实速查
+
+### 5.1 数据行字段
+
+| 字段 | 说明 |
+| --- | --- |
+| 助记符 | 匹配按声明顺序，第一条完全匹配的形式胜出 |
+| 操作数表 | `void` 或逗号分隔的类型词，至多 4 个 |
+| 编码规格 | `VEX.`/`EVEX.`/`SSE.`/`FIXED.`/`X87.`/`GPR.`/`BR.` |
+| 所需扩展 | `tools/cpus.dat` 中的键，或 `-` |
+
+EVEX 常用组合：
+
+- `EVEX.NDS.<pp>.<map>:<opc>/r.TFV`：三操作数、第二操作数进 vvvv；
+- `EVEX.NDD.<pp>.<map>:<opc>/N+ib`：立即数移位/旋转，目标进 vvvv；
+- `EVEX.L0/L1/L2`：操作数宽度不能唯一确定时强制 LL；
+- `EVEX.NM`：该形式不接受任何装饰符；
+- `/s`：存储形式，目的在 ModRM.rm，源在 ModRM.reg；
+- `.T4/.T8/.T16...`：固定 disp8 比例；`.TFV`：比例随形式宽度。
+
+### 5.2 元组换算（NASM → tatum）
+
+| NASM 标注 | 含义 | tatum 写法 |
+| --- | --- | --- |
+| `fv` | full vector | `TFV` |
+| `hv` | half vector | 按 L 逐行写 `T8`/`T16`/`T32` |
+| `t1s` | one scalar element | `T4`（dword）或 `T8`（qword） |
+| `t2`（extract/insert f64x2） | 128 位元组 | `T16` |
+| QV/HV/OV | 固定输出宽度 | 按行写对应字面 `Tn` |
+
+注意：`T2` 在 tatum 中表示“比例 2”，不是“128 位元组”；不要把
+NASM 的元组类型名直接当比例值。
+
+### 5.3 测试矩阵
+
+| 维度 | 必测内容 |
+| --- | --- |
+| 正常路径 | 每个新形式至少一个正例 |
+| 宽度 | xmm/ymm/zmm；xmm/ymm EVEX 需装饰符 |
+| disp8 | `+N`、`+N-1`、`-N`、`-N-1` |
+| 装饰符 | `{k}`、`{k}{z}`、`{1toN}`、舍入/SAE（如适用） |
+| 错误路径 | 扩展门控、宽度/种类、操作数数量、装饰符位置、广播 N |
+| 回归 | 原有 VEX/传统形式仍按原顺序命中 |
+
+## 6. 常见陷阱（B2 实测）
+
+1. **VEX 优先**：xmm/ymm 无装饰符时，NASM 与 tatum 都优先选 VEX；
+   要测 EVEX，必须加 `{k}` 等装饰符。
+2. **扩展归属反直觉**：EVEX 的 `vandps/pd`、`vandnps/pd`、
+   `vorps/pd`、`vxorps/pd` 属 avx512dq，不是 avx512f。
+3. **元素宽度决定扩展**：`vpunpckl/h dq/qdq` 处理 dword/qword，
+   属 avx512f；只有 bw/wd 属 avx512bw。
+4. **元组名混淆**：extract/insert f64x2 的 NASM `t2` 是 16 字节，
+   tatum 写 `.T16`；`.T2` 是比例 2。
+5. **k 目的规则**：k 目的不允许 `{z}`；内存目的不允许 `{z}`；存储
+   形式的掩码挂在作为目的的 ModRM.rm 上。
+6. **广播校验**：`N × 元素字节数` 必须等于形式向量宽度；没有向量
+   操作数时无法推断宽度，不要强行加广播行。
+7. **半宽目的歧义**：固定 xmm 目的在 L0/L1 间无法区分内存宽度时，
+   不要用多行硬凑；先扩展形式模型，再登记指令。
+8. **形式连续性**：同一助记符的形式必须连续，且 VEX 在前、EVEX
+   在后；否则生成器或匹配会出错。
+9. **逐形式扩展检查**：同一助记符可混有 VEX/EVEX 等形式，扩展
+   要求按形式独立检查，不能只看助记符。
+10. **广播形式别漏登记**：dword/qword 元素的 pack/unpack 族
+    （如 `vpackssdw`/`vpackusdw`、`vpunpckl/h dq/qdq`）也有广播
+    形式；只写 TFV 行会留下可达性缺口。
+
+## 7. 手动开发检查清单〔人工〕
+
+加指令前：
+
+- [ ] 基线干净且 Debug 全绿
+- [ ] 已用 NASM 源码 + 本机 NASM + iced 确认编码、W、pp、map、
+      元组、扩展键
+- [ ] 已确认同助记符现有形式及其顺序
+- [ ] 已判断是 ①/②/③ 哪一层
+
+加指令时：
+
+- [ ] 先写测试，确认 RED
+- [ ] 正例字节来自 NASM，不是 tatum
+- [ ] 覆盖三种宽度 + disp8 边界 + 装饰符
+- [ ] 负例覆盖门控/宽度/装饰符/操作数数量/广播 N
+- [ ] 数据行连续且 VEX 在前、EVEX 在后
+- [ ] 重新生成并 `check_insn_tables.py` 通过
+
+完成后：
+
+- [ ] `test_lang_asm` GREEN
+- [ ] Debug/Release 完整 ctest 全绿
+- [ ] 无新增编译警告
+- [ ] 文档/status/log 已同步
+- [ ] 数字实测
+- [ ] `git diff` 无无关改动
+
+## 8. AI 协作方式〔Agent〕
+
+用户说“加 XXX 指令”时，按以下顺序协作：
+
+1. 先给出编码事实表与依据（NASM 源码、本机 NASM、iced 解码）；
+2. 判断改动层级，给出数据行草案；
+3. 先生成测试（RED），用户确认后再落数据行；
+4. 跑 GREEN、全量回归、文档检查；
+5. 输出可提交的 diff 摘要与测试报告。
+
+用户手动开发时，AI 可只做事实核对、测试生成与 diff 复核，不替代
+用户改代码；用户提供 diff 或失败日志后，按本指南逐项检查。
+
+## 9. 参考
+
+- `AGENTS.md` §6（测试）、§9（文档）、§11（版本控制）、§12（工作流）
+- `docs/design-insn-tables.md` §2（三层边界）、§5（批次记录）
+- `docs/testing.md` §7（新增测试要求）
+- `docs/syntax-v0.1.md` §9.6/§9.7（指令覆盖与已知缺口）

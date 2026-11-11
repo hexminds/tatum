@@ -1,5 +1,7 @@
 # tatum 语言语法规范 v0.1（设计草案）
 
+> **读者**：开发者、测试人员、AI Agent（强制约束见 `AGENTS.md`）。
+>
 > 状态：设计草案；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、
 > `src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、
 > `src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）、

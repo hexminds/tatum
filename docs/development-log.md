@@ -393,3 +393,26 @@
   - xmm/ymm 的 EVEX 形式仍未按 `avx512vl` 单独门控（B3）。
   - 计划仅列 pd 位逻辑；本批同时补齐了对称的 ps 形式（同一
     指令族的 4 个助记符，机制相同）。
+
+### 2026-11-11 文档：新增指令开发指南与读者区分
+
+- **提交**：本次提交（提交信息“文档: 新增指令开发指南与读者区分”；
+  哈希见 `git log` 顶部）。
+- **修改内容**：
+  - 新增 `docs/guide-add-instruction.md`：读者与阅读路径、步骤 0–8、
+    编码事实速查、元组换算、测试矩阵、B2 实测陷阱、手动清单与
+    AI 协作方式。
+  - `AGENTS.md` §9.1 增加“读者”列（A=Agent、D=开发者、T=测试人员）
+    与“按角色速查”。
+  - `development-status.md` 文档地图增加读者列与顶部阅读说明；
+    `design-insn-tables.md`、`testing.md`、`development-plan.md`、
+    `syntax-v0.1.md` 顶部增加读者说明或指南链接。
+- **修改范围**：`AGENTS.md`、`docs/guide-add-instruction.md`、
+  `docs/design-insn-tables.md`、`docs/development-plan.md`、
+  `docs/development-status.md`、`docs/syntax-v0.1.md`、
+  `docs/testing.md`、`docs/development-log.md`。
+- **新增测试**：无（纯文档改动，按 §6.1 不重跑构建/ctest）。
+- **执行命令/结果**：`python tests/gen_test_docs.py --check`、
+  `python tests/check_doc_cpu_names.py`、`git diff --check` 通过；
+  代码未变，沿用 B2 的 Debug/Release 214/214。
+- **遗留问题**：无。

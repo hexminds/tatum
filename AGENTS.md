@@ -367,17 +367,33 @@ CLI 行为必须覆盖 stdout、stderr 与退出码三条契约；诊断文案�
 
 同一事实只写入一处，其他文档用链接引用，避免多处漂移：
 
-| 文档 | 职责 | 维护方式 |
-| --- | --- | --- |
-| `AGENTS.md` | 开发、测试、文档与提交的强制规范 | 规则变化时更新 |
-| `docs/development-status.md` | 当前状态快照：所属阶段、最近完成、下一步、未完成事项、关键数字 | 每批完成后整体重写 |
-| `docs/development-plan.md` | 阶段计划、任务组、范围边界与验收标准 | 计划变化时更新；不写运行数字与批次表 |
-| `docs/development-log.md` | 完整开发编年：每批提交、修改内容、测试结果、遗留问题 | 每批完成后追加；历史条目不改写 |
-| `docs/design-insn-tables.md` | 指令表架构、三层边界、§5 各批技术记录 | 指令/编码批次同步 |
-| `docs/syntax-v0.1.md` | 语言规范与用户可见行为；§9 指令覆盖、§9.7 已知缺口 | 语言行为变化时同步 |
-| `docs/design-object-files.md` | 目标文件输出设计（P9） | 相关实现变化时同步 |
-| `docs/testing.md` / `docs/test-cases.md` | 测试策略与用例索引（后者由脚本生成） | 测试变化时重新生成 |
-| `docs/superpowers/plans/*.md` | 独立计划的步骤、实施记录与 deferred minors | 计划执行期间及完成时更新 |
+读者缩写：**A** = AI Agent；**D** = 开发者；**T** = 测试人员。
+
+| 文档 | 读者 | 职责 | 维护方式 |
+| --- | --- | --- | --- |
+| `AGENTS.md` | A（强制） | 开发、测试、文档与提交的强制规范 | 规则变化时更新 |
+| `docs/development-status.md` | A（会话启动必读）、D、T | 当前状态快照：所属阶段、最近完成、下一步、未完成事项、关键数字 | 每批完成后整体重写 |
+| `docs/development-plan.md` | A、D | 阶段计划、任务组、范围边界与验收标准 | 计划变化时更新；不写运行数字与批次表 |
+| `docs/development-log.md` | D、T、A（按需） | 完整开发编年：每批提交、修改内容、测试结果、遗留问题 | 每批完成后追加；历史条目不改写 |
+| `docs/design-insn-tables.md` | D、T、A | 指令表架构、三层边界、§5 各批技术记录 | 指令/编码批次同步 |
+| `docs/syntax-v0.1.md` | D、T、A | 语言规范与用户可见行为；§9 指令覆盖、§9.7 已知缺口 | 语言行为变化时同步 |
+| `docs/design-object-files.md` | D | 目标文件输出设计（P9） | 相关实现变化时同步 |
+| `docs/testing.md` / `docs/test-cases.md` | T、A（testing）；T（test-cases） | 测试策略与用例索引（后者由脚本生成） | 测试变化时重新生成 |
+| `docs/guide-add-instruction.md` | D、T（人工执行）；A（按流程执行） | 新增指令的操作流程、核对命令与检查清单 | 流程变化时更新；不重复规范条文 |
+| `docs/superpowers/plans/*.md` | A、D | 独立计划的步骤、实施记录与 deferred minors | 计划执行期间及完成时更新 |
+
+**按角色速查**（完整职责与维护方式见上表）：
+
+- **开发者（D）**：`docs/development-plan.md` → 相关设计/规范
+  （`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
+  `docs/design-object-files.md`）→ 新增指令时读
+  `docs/guide-add-instruction.md` → 需要时查 `docs/development-log.md`。
+- **测试人员（T）**：`docs/testing.md` → `docs/test-cases.md` →
+  新增指令测试时读 `docs/guide-add-instruction.md` → 需要时查
+  `docs/development-log.md`。
+- **AI Agent（A）**：`AGENTS.md` → `docs/development-status.md`
+  （会话启动必读）→ 计划当前任务组与相关设计章节 → 相关测试文档
+  → 新增指令时读 `docs/guide-add-instruction.md`。
 
 规则：
 

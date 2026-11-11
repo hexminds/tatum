@@ -4,6 +4,9 @@
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/development-plan.md`。
 >
+> **读者**：AI Agent 按下方“会话启动阅读提示”执行；开发者/测试人员
+> 可直接查阅“当前阶段”“下一步”“未完成事项”“关键数字”。
+>
 > **会话启动阅读提示**：只读本文件全文 + 计划中的当前任务组 + 技术
 > 文档的相关章节；不要整读 `development-log.md`、`test-cases.md`、
 > `tests/test-cases.cmake` 或任何生成物。基线测试输出重定向后只看
@@ -32,39 +35,45 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 最近完成（倒序）
 
-1. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
+1. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
+   `docs/guide-add-instruction.md`（读者与阅读路径、步骤 0–8、编码
+   事实速查、测试矩阵、B2 实测陷阱、手动清单）；`AGENTS.md` §9.1
+   增加“读者”列与“按角色速查”；status 文档地图同步读者列；
+   design/testing/plan/syntax 顶部增加读者说明或指南链接。纯文档，
+   `gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
+2. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
    打包 47 行（含复核补测的 6 个广播行）、BW 移位与掩码传送 13 行、
    DQ 位逻辑/分类/抽取插入/范围 28 行、DQ 全宽 W1 转换 12 行；
    形式 1362→1462、助记符 833→853；测试 52+25+33+16 正例与
    12+14+18+10 负例，复核补测另加 28 正例 + 7 负例；NASM 3.02 +
    iced-x86 1.22.0 双重核对；test_lang_asm 3296→3726 项检查；
    Debug/Release 214/214。
-2. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
+3. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
    增加阅读分级与标题定位命令，§5.1 禁止整读生成物/大型数据文件；
    status 顶部加阅读提示与摘要模式命令；log 顶部加禁止整读说明。
    纯文档，`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-3. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
+4. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
    `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
    跳过行尾噪声）。Debug/Release 214/214。
-4. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
+5. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
-5. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
+6. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
-6. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
+7. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
    EVEX ModRM.rm）与 `vpmovd2m/q2m`（k 在 ModRM.reg）4 行；新增
    `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833。
-7. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
+8. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
    为 ModRM.reg/rm 与 VEX.vvvv 源；新增 `E_KREG` 诊断；形式 1291→1358、
    助记符 778→829。修正计划预设：掩码指令是 VEX 编码而非 EVEX。
-8. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
+9. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
    掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播、压缩/扩展、
    18 个窄化存储助记符。
-9. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
+10. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
    （`70a21bc`）：独立计划 6 个任务完成；差分语料 100 条。
-10. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
+11. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
 
 ## 下一步（建议顺序）
 
@@ -95,11 +104,11 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 网站演示器视觉确认 | 无浏览器自动化，需人工 `file://` 检查 | 人工 |
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
-| `development-log.md` 增长 | 当前 389 行/24 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
+| `development-log.md` 增长 | 当前 418 行/28 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
 
-工作区状态：B2.1–B2.4 数据批次已完成；Debug/Release 完整 ctest
-均 **214/214**，`test_lang_asm` **3726** 项检查；生成物与检查脚本
-一致。未提交改动仅限本批数据、生成物、测试与文档。
+工作区状态：B2.1–B2.4 数据批次与新增指令指南均已提交；Debug/Release
+完整 ctest 均 **214/214**，`test_lang_asm` **3726** 项检查；生成物与
+检查脚本一致；工作区干净。
 
 ## 关键数字（2026-11-11）
 
@@ -142,16 +151,19 @@ Release 同理替换 `Debug`/`debug`；失败时只读对应日志末尾（如
 
 ## 文档地图
 
-| 文档 | 用途 |
-| --- | --- |
-| `docs/development-plan.md` | 阶段计划、范围边界、任务组与风险 |
-| `docs/development-log.md` | 完整开发编年（append-only，含每批遗留问题） |
-| `docs/development-status.md` | 当前状态快照（本文件，每批重写） |
-| `docs/design-insn-tables.md` | 指令表架构、三层边界、§5 批次实施记录 |
-| `docs/syntax-v0.1.md` | 语言规范；§9 指令覆盖；§9.7 已知缺口 |
-| `docs/design-object-files.md` | P9 ELF64 目标文件设计 |
-| `docs/superpowers/plans/*.md` | 独立计划及其「实施记录」 |
-| `AGENTS.md` | 开发、测试、文档与提交的强制规范 |
+读者缩写：**A** = AI Agent；**D** = 开发者；**T** = 测试人员。
+
+| 文档 | 读者 | 用途 |
+| --- | --- | --- |
+| `docs/development-plan.md` | A、D | 阶段计划、范围边界、任务组与风险 |
+| `docs/development-log.md` | D、T、A（按需） | 完整开发编年（append-only，含每批遗留问题） |
+| `docs/development-status.md` | A（必读）、D、T | 当前状态快照（本文件，每批重写） |
+| `docs/design-insn-tables.md` | D、T、A | 指令表架构、三层边界、§5 批次实施记录 |
+| `docs/guide-add-instruction.md` | D、T（人工执行）；A（按流程执行） | 新增指令的操作流程、核对命令与检查清单 |
+| `docs/syntax-v0.1.md` | D、T、A | 语言规范；§9 指令覆盖；§9.7 已知缺口 |
+| `docs/design-object-files.md` | D | P9 ELF64 目标文件设计 |
+| `docs/superpowers/plans/*.md` | A、D | 独立计划及其「实施记录」 |
+| `AGENTS.md` | A（强制） | 开发、测试、文档与提交的强制规范 |
 
 ## 维护规则
 
