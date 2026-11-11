@@ -2414,20 +2414,27 @@ static void emit_vex_prefix(SBuf *b, int map, int pp, bool w, int l,
  * map：1=0F、2=0F38、3=0F3A；pp：0、1=66、2=F3、3=F2。
  * l：0=128 位、1=256 位；vvvv：第二源寄存器（无第二源时传 0xF）。
  * reg_field：ModRM.reg；rm：ModRM.rm 操作数。
- * vec_rm：rm 必须是向量寄存器（否则为通用寄存器）；rm_vec_w：向量 rm
- * 的期望宽度（0 表示随 l）；mem_w：内存期望宽度（0 表示随向量宽度，
+ * vec_rm：rm 必须是向量寄存器；kreg_rm：rm 必须是掩码寄存器；
+ * 两者都为 false 时 rm 必须是通用寄存器。rm_vec_w：向量 rm 的期望
+ * 宽度（0 表示随 l）；mem_w：内存期望宽度（0 表示随向量宽度，
  * -1 表示不检查）。 */
 static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
                            int vvvv, int reg_field, const unsigned char *opc,
                            int nopc, const Operand *rm, bool vec_rm,
-                           int rm_vec_w, int mem_w, const char *mn, int line,
-                           int col) {
+                           bool kreg_rm, int rm_vec_w, int mem_w,
+                           const char *mn, int line, int col) {
     if (reg_field < 0 || reg_field > 15 || vvvv < 0 || vvvv > 15) {
         diag_error_at(a->file, line, col, "invalid VEX register encoding");
         return false;
     }
     if (rm->kind == OP_REG) {
-        if (vec_rm) {
+        if (kreg_rm) {
+            if (!rm->reg || rm->reg->width != 0 || rm->reg->code > 7) {
+                diag_error_at(a->file, rm->line, rm->col,
+                              "'%s' requires a mask register", mn);
+                return false;
+            }
+        } else if (vec_rm) {
             if (!is_vec_reg(rm)) {
                 diag_error_at(a->file, rm->line, rm->col,
                               "'%s' requires an xmm or ymm register or memory "
@@ -2738,7 +2745,8 @@ enum {
     OPE_CL,
     OPE_IMM,
     OPE_VEC_REGMEM,
-    OPE_VEC3
+    OPE_VEC3,
+    OPE_KREG
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -2891,8 +2899,8 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
                    ? MATCH_OK
                    : MATCH_KIND;
     case OPK_KREG:
-        /* 掩码寄存器：宽度 0 的特殊寄存器（k0..k7），只作比较/测试类
-         * 指令的目的操作数（编码进 ModRM.reg）。 */
+        /* 掩码寄存器：宽度 0 的特殊寄存器（k0..k7），可作 ModRM.reg、
+         * ModRM.rm 与 VEX.vvvv 源（掩码指令为 VEX 编码）。 */
         return op->kind == OP_REG && op->reg && op->reg->width == 0 &&
                        op->reg->code <= 7
                    ? MATCH_OK
@@ -3342,7 +3350,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     if (f->kind == 6) {
         /* EVEX 形式：LL 随 l（0/1/2）；{k}/{z} 装饰符只允许出现在
          * 目标操作数上（Intel 约定），内存 disp8 按元组 N 压缩。 */
-        /* vvvv 源必须是向量寄存器：掩码寄存器只能作目的。 */
+        /* vvvv 源必须是向量寄存器。掩码指令是 VEX 编码（k 源走 VEX
+         * 路径），EVEX 形式不把掩码寄存器放在 vvvv。 */
         if (f->role == 1 || f->role == 2) {
             int vsrc = f->role == 1 ? 1 : 0;
             if (ol->ops[vsrc].kind != OP_REG ||
@@ -3443,7 +3452,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
 
     if (!emit_vex_modrm(a, b, f->map, f->pp, f->w != 0, l, vvvv, reg_field,
                         opc, 1, rm,
-                        (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0, rm_vec_w,
+                        (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
+                        f->ops[rm_idx] == INSN_OP_K, rm_vec_w,
                         rm_mem_w < 0 ? 0 : rm_mem_w, d->mn, line, col)) {
         return false;
     }
@@ -3641,6 +3651,11 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
                           "register",
                           best_pos + 1, d->mn);
             return;
+        case OPE_KREG:
+            diag_error_at(a->file, op->line, op->col,
+                          "operand %d of '%s' must be a mask register",
+                          best_pos + 1, d->mn);
+            return;
         default: { /* OPE_VEC：期望宽度来自描述符或共享向量宽度 */
             int want = bd->reg_w ? bd->reg_w : best_vw;
             diag_error_at(a->file, op->line, op->col,
@@ -3738,6 +3753,11 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be an xmm, ymm or zmm "
                       "register",
+                      best_pos + 1, d->mn);
+        return;
+    case OPE_KREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a mask register",
                       best_pos + 1, d->mn);
         return;
     default:

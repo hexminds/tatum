@@ -58,7 +58,7 @@ F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
     F_VEC_ANY, F_BCST = 1, 2, 4, 8, 16, 32, 64, 128
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
-    E_CL, E_IMM, E_VEC_REGMEM, E_VEC3 = range(17)
+    E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG = range(18)
 H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
 
 # 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
@@ -181,8 +181,8 @@ TYPE_WORDS = {
                 K_VPATH, F_VEC_ANY, 64, 0, 0, E_VEC, E_VEC, H_DWQ),
     "zmm/m512": ("INSN_OP_ZMM_M512", "zmm 或 512 位内存",
                  K_VPATH, F_VEC_ANY, 64, 0, 64, E_VEC_MEM, E_VEC, H_DWQ),
-    "k":       ("INSN_OP_K", "掩码寄存器 k0..k7（比较/测试类目的）",
-                K_KREG, 0, 0, 0, 0, E_VEC3, E_VEC_ANY, H_DWQ),
+    "k":       ("INSN_OP_K", "掩码寄存器 k0..k7（reg/rm/vvvv 均可）",
+                K_KREG, 0, 0, 0, 0, E_KREG, E_KREG, H_DWQ),
     "m32bcst": ("INSN_OP_M32_BCST", "32 位内存，{1toN} 广播（EVEX.b）",
                 K_VPATH, F_MEM_ONLY | F_BCST, -1, 0, 4,
                 E_MEM, E_VEC_ANY, H_DWQ),
@@ -202,7 +202,8 @@ REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "r8", "r16",
              "r32", "r64", "gpr8", "gpr16", "gpr32", "gpr64", "gprW"}
 
 # 可作为 ModRM.rm 角色的类型词：除立即数与 cl 外的全部类型。
-RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl", "k"}
+# 掩码寄存器（k）可作 rm（kmov 的 k↔GPR、k↔k 与掩码算术的第三源）。
+RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl"}
 
 # 存储形式（/s）首操作数（ModRM.rm 目的）可用的类型词。除仅内存/内存
 # 兼容词外，还包括固定向量寄存器：窄化存储（vpmovdb 等）与 compress 的

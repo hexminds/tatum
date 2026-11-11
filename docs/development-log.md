@@ -159,3 +159,32 @@
 - **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py`
   通过；完整 ctest 214/214。
 - **遗留问题**：无。
+
+### 2026-11-11 P8-C1：掩码寄存器指令（67 行数据 + VEX k 位置能力）
+
+- **提交**：本批提交（`git log` 顶部；见提交信息“P8-C1”）。
+- **修改内容**：
+  - 编码事实修正：掩码指令（KAND/KMOV/KSHIFT 等）为 **VEX** 编码，
+    不是 EVEX；B/W/D/Q 由 pp 与 W 位区分，KMOV 的 k↔GPR 形式用 F2。
+    本批不涉及 EVEX 发射路径。
+  - 能力：`k` 类型词放开为 ModRM.reg/rm 与 VEX.vvvv 源；`emit_vex_modrm`
+    新增 kreg_rm 校验；生成器 `RM_TYPES` 允许 k；新增诊断类别
+    `E_KREG`（“operand N of 'x' must be a mask register”）。
+  - 数据：`kmovb/w/d/q` 各 5 个形式（k↔k、k↔m8/m16/m32/m64 双向、
+    k↔r32/r64 双向）；`kand*`/`kandn*`/`kor*`/`kxor*`/`kxnor*`/
+    `kadd*`/`knot*`/`kshiftl*`/`kshiftr*` 的 b/w/d/q；
+    `kunpckbw/wd/dq`；`ktest*`/`kortest*` 的 b/w/d/q。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、
+  `src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`、`docs/architecture.md`。
+- **新增测试**：89 正例 + 25 负例；全部 67 个形式的期望字节经本机
+  NASM 3.02 与 iced-x86 1.22.0 双重核对（含 k0/k7、高 GPR、负 disp8、
+  省略宽度前缀）；`test_lang_asm` 3018→3246；形式 1291→1358、助记符
+  778→829。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`、
+  `python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；
+  `ctest -C Debug/Release` 214/214。
+- **遗留问题**：B1.7 的 `vpmovm2*`/`vpmov*2m` 需要 EVEX k-rm 位置，
+  留待 B1.7；EVEX vvvv 仍限向量寄存器（当前无 EVEX 指令需要 k 作
+  vvvv）。
+- **详情**：`docs/design-insn-tables.md` §5「2026-11-11 C1」条。

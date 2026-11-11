@@ -19,7 +19,7 @@
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（1529 行 / 1291 个形式）→ `gen_insn_tables.py`
+数据流：`insns.dat`（1605 行 / 1358 个形式）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。
@@ -64,14 +64,14 @@ NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、
 NASM 占优：
 
 - **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；tatum
-  48 个类型词的语义散在 C 的匹配函数与诊断链里，每加一个词动 4 处文件。
-  `al/eax/dx`（in/out 隐式累加器）正因 C 侧缺支持而被移除。
+  57 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。
+  `al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖。
 - **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），
   tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选
   movabs，tatum 直接报值域错误。tatum 的松弛只覆盖分支，无立即数
   缩短、无 `strict`。
 - **数据密度**：组宏展开，维护成本低。
-- **查找性能**：完美哈希 vs tatum 的 710 个助记符二分查找（每个指令
+- **查找性能**：完美哈希 vs tatum 的 829 个助记符二分查找（每个指令
   语句一次；`reg_lookup` 同理，仍为线性）。
 - **前瞻性**：EVEX/APX 在 NASM 已是纯数据；tatum 到 AVX-512 需要第
   ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
@@ -113,6 +113,34 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 
 ## 5. 实施记录
+
+### 2026-11-11：C1 掩码寄存器指令（P8）
+
+- **编码事实修正**：掩码指令（KAND/KMOV/KSHIFT 等）实际使用 **VEX**
+  编码而非 EVEX（`VEX.L1`/`VEX.L0`；B/W/D/Q 由 pp 与 W 位区分，
+  KMOV 的 k↔GPR 形式用 F2）。计划中“EVEX 掩码形式”的预设不成立，
+  本批不涉及 EVEX 发射路径；EVEX 的 k 在 ModRM.rm 位置（B1.7 的
+  `vpmovm2*`/`vpmov*2m` 需要）留待 B1.7 实施。
+- **能力**：`k` 类型词放开为 ModRM.reg、ModRM.rm 与 VEX.vvvv 源；
+  `emit_vex_modrm` 增加 `kreg_rm` 校验与编码；生成器 `RM_TYPES`
+  允许 k；新增诊断类别 `E_KREG`（“operand N of 'x' must be a mask
+  register”），`k` 描述符的 err_kind/err_width 由 E_VEC3 改为 E_KREG。
+- **数据**：67 行——`kmovb/w/d/q` 各 5 个形式（k↔k、k↔m8/m16/m32/
+  m64 双向、k↔r32/r64 双向）、`kand*`/`kandn*`/`kor*`/`kxor*`/
+  `kxnor*`/`kadd*`/`knot*`/`kshiftl*`/`kshiftr*` 的 b/w/d/q、
+  `kunpckbw`/`kunpckwd`/`kunpckdq`、`ktest*`/`kortest*` 的 b/w/d/q。
+  形式 1291→1358、助记符 778→829、类型词仍为 57。
+- **扩展门控**：KMOV/KAND/KOR/KXOR/KXNOR/KNOT/KSHIFT/KORTEST 的
+  B→avx512dq、W→avx512f、D/Q→avx512bw；KADD 与 KTEST 的
+  B/W→avx512dq、D/Q→avx512bw；KUNPCKBW→avx512f、
+  KUNPCKWD/DQ→avx512bw。
+- **测试**：89 正例 + 25 负例（先确认失败再实现）；全部 67 个形式的
+  期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（覆盖 k0/k7、
+  高 GPR r8/r12/r13、负 disp8、省略宽度前缀）；负例覆盖扩展门控、
+  宽度/种类不匹配、装饰符/广播拒绝、k 作地址寄存器。test_lang_asm
+  3018→3246 项检查；完整套件 Debug/Release 214/214。
+- **遗留/后续**：B1.7 需要 EVEX k-rm 位置，随 B1.7 实施；EVEX vvvv
+  仍限向量寄存器（当前无 EVEX 指令需要 k 作 vvvv）。
 
 ### 2026-11-11：C2 元组/内存目的类型词 + B1.1/B1.4（P8）
 

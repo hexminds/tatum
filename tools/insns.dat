@@ -58,8 +58,8 @@
 #     vzx/mvzx 等宽向量寄存器（含 zmm），或内存（共享宽度）。
 #     mvzx    仅内存操作数，宽度随形式的向量宽度（存储形式）。
 #     zmm     固定 zmm 寄存器；zmm/m512 为 zmm 或 512 位内存。
-#     k       掩码寄存器 k0..k7（比较/测试类目的；不可作地址
-#             寄存器，不可作 vvvv 源）。
+#     k       掩码寄存器 k0..k7（可作 ModRM.reg、ModRM.rm 与
+#             vvvv 源；不可作地址寄存器）。
 #     m32bcst/m64bcst  32/64 位内存，必须带 {1toN} 广播装饰符
 #             （编码 EVEX.b）。
 # - 编码规格分七类：
@@ -1358,6 +1358,82 @@ vplzcntd    vzx,vzx/mvzx EVEX.66.0F38:44/r.TFV avx512cd
 vplzcntd    vzx,m32bcst  EVEX.66.0F38:44/r.T4  avx512cd
 vplzcntq    vzx,vzx/mvzx EVEX.W.66.0F38:44/r.TFV avx512cd
 vplzcntq    vzx,m64bcst  EVEX.W.66.0F38:44/r.T8  avx512cd
+
+# ---------------- AVX-512 C1：掩码寄存器指令 ----------------
+# 掩码指令使用 VEX 编码（不是 EVEX）：L0/L1 固定；B/W/D/Q 由
+# pp 与 W 位区分（B=66.W0、W=NP.W0、D=66.W1、Q=NP.W1），
+# KMOV 的 k↔GPR 形式改用 F2。k 可作 ModRM.reg/rm 与 vvvv 源。
+# 扩展要求：B→avx512dq、W→avx512f、D/Q→avx512bw（KMOV 与
+# KAND/KOR/KXOR/KNOT/KSHIFT/KORTEST 同此分组；KADD 的 B/W→
+# avx512dq、D/Q→avx512bw；KTEST 的 B/W→avx512dq、D/Q→avx512bw；
+# KUNPCKBW→avx512f、KUNPCKWD/DQ→avx512bw）。
+kmovb       k,k       VEX.L0.66.0F:90/r      avx512dq
+kmovb       k,m8      VEX.L0.66.0F:90/r      avx512dq
+kmovb       m8,k      VEX.L0.66.0F:91/s      avx512dq
+kmovb       k,r32     VEX.L0.66.0F:92/r      avx512dq
+kmovb       r32,k     VEX.L0.66.0F:93/r      avx512dq
+kmovw       k,k       VEX.L0.NP.0F:90/r      avx512f
+kmovw       k,m16     VEX.L0.NP.0F:90/r      avx512f
+kmovw       m16,k     VEX.L0.NP.0F:91/s      avx512f
+kmovw       k,r32     VEX.L0.NP.0F:92/r      avx512f
+kmovw       r32,k     VEX.L0.NP.0F:93/r      avx512f
+kmovd       k,k       VEX.L0.W.66.0F:90/r    avx512bw
+kmovd       k,m32     VEX.L0.W.66.0F:90/r    avx512bw
+kmovd       m32,k     VEX.L0.W.66.0F:91/s    avx512bw
+kmovd       k,r32     VEX.L0.F2.0F:92/r      avx512bw
+kmovd       r32,k     VEX.L0.F2.0F:93/r      avx512bw
+kmovq       k,k       VEX.L0.W.NP.0F:90/r    avx512bw
+kmovq       k,m64     VEX.L0.W.NP.0F:90/r    avx512bw
+kmovq       m64,k     VEX.L0.W.NP.0F:91/s    avx512bw
+kmovq       k,r64     VEX.L0.W.F2.0F:92/r    avx512bw
+kmovq       r64,k     VEX.L0.W.F2.0F:93/r    avx512bw
+kandb       k,k,k     VEX.NDS.L1.66.0F:41/r  avx512dq
+kandw       k,k,k     VEX.NDS.L1.NP.0F:41/r  avx512f
+kandd       k,k,k     VEX.NDS.L1.W.66.0F:41/r avx512bw
+kandq       k,k,k     VEX.NDS.L1.W.NP.0F:41/r avx512bw
+kandnb      k,k,k     VEX.NDS.L1.66.0F:42/r  avx512dq
+kandnw      k,k,k     VEX.NDS.L1.NP.0F:42/r  avx512f
+kandnd      k,k,k     VEX.NDS.L1.W.66.0F:42/r avx512bw
+kandnq      k,k,k     VEX.NDS.L1.W.NP.0F:42/r avx512bw
+korb        k,k,k     VEX.NDS.L1.66.0F:45/r  avx512dq
+korw        k,k,k     VEX.NDS.L1.NP.0F:45/r  avx512f
+kord        k,k,k     VEX.NDS.L1.W.66.0F:45/r avx512bw
+korq        k,k,k     VEX.NDS.L1.W.NP.0F:45/r avx512bw
+kxorb       k,k,k     VEX.NDS.L1.66.0F:47/r  avx512dq
+kxorw       k,k,k     VEX.NDS.L1.NP.0F:47/r  avx512f
+kxord       k,k,k     VEX.NDS.L1.W.66.0F:47/r avx512bw
+kxorq       k,k,k     VEX.NDS.L1.W.NP.0F:47/r avx512bw
+kxnorb      k,k,k     VEX.NDS.L1.66.0F:46/r  avx512dq
+kxnorw      k,k,k     VEX.NDS.L1.NP.0F:46/r  avx512f
+kxnord      k,k,k     VEX.NDS.L1.W.66.0F:46/r avx512bw
+kxnorq      k,k,k     VEX.NDS.L1.W.NP.0F:46/r avx512bw
+knotb       k,k       VEX.L0.66.0F:44/r      avx512dq
+knotw       k,k       VEX.L0.NP.0F:44/r      avx512f
+knotd       k,k       VEX.L0.W.66.0F:44/r    avx512bw
+knotq       k,k       VEX.L0.W.NP.0F:44/r    avx512bw
+kaddb       k,k,k     VEX.NDS.L1.66.0F:4A/r  avx512dq
+kaddw       k,k,k     VEX.NDS.L1.NP.0F:4A/r  avx512dq
+kaddd       k,k,k     VEX.NDS.L1.W.66.0F:4A/r avx512bw
+kaddq       k,k,k     VEX.NDS.L1.W.NP.0F:4A/r avx512bw
+kshiftlb    k,k,imm8  VEX.L0.66.0F3A:32/r+ib  avx512dq
+kshiftlw    k,k,imm8  VEX.L0.W.66.0F3A:32/r+ib avx512f
+kshiftld    k,k,imm8  VEX.L0.66.0F3A:33/r+ib  avx512bw
+kshiftlq    k,k,imm8  VEX.L0.W.66.0F3A:33/r+ib avx512bw
+kshiftrb    k,k,imm8  VEX.L0.66.0F3A:30/r+ib  avx512dq
+kshiftrw    k,k,imm8  VEX.L0.W.66.0F3A:30/r+ib avx512f
+kshiftrd    k,k,imm8  VEX.L0.66.0F3A:31/r+ib  avx512bw
+kshiftrq    k,k,imm8  VEX.L0.W.66.0F3A:31/r+ib avx512bw
+kunpckbw    k,k,k     VEX.NDS.L1.66.0F:4B/r  avx512f
+kunpckwd    k,k,k     VEX.NDS.L1.NP.0F:4B/r  avx512bw
+kunpckdq    k,k,k     VEX.NDS.L1.W.NP.0F:4B/r avx512bw
+ktestb      k,k       VEX.L0.66.0F:99/r      avx512dq
+ktestw      k,k       VEX.L0.NP.0F:99/r      avx512f
+ktestd      k,k       VEX.L0.W.66.0F:99/r    avx512bw
+ktestq      k,k       VEX.L0.W.NP.0F:99/r    avx512bw
+kortestb    k,k       VEX.L0.66.0F:98/r      avx512dq
+kortestw    k,k       VEX.L0.NP.0F:98/r      avx512f
+kortestd    k,k       VEX.L0.W.66.0F:98/r    avx512bw
+kortestq    k,k       VEX.L0.W.NP.0F:98/r    avx512bw
 
 # ---------------- AVX-512 C2 + B1.1：传送与广播 ----------------
 # vmovdqu16/32/64、vmovdqa32/64 使用 FVM 全向量元组（TFV）；
