@@ -6,6 +6,7 @@
   勘误以新增「勘误」小节说明。
 - 当前状态快照见 `docs/development-status.md`（每批完成后整体重写）。
 - 阶段计划与范围边界见 `docs/development-plan.md`。
+- 文档分工与**新会话启动流程**见 `AGENTS.md` §9.1 与 §14。
 - 指令编码的技术细节见 `docs/design-insn-tables.md` 第 5 节；语言规范见
   `docs/syntax-v0.1.md`；独立计划见 `docs/superpowers/plans/`。
 - 每条记录按 AGENTS.md §6.4 的字段给出：修改内容、范围、新增测试、
