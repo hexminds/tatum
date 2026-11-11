@@ -174,7 +174,8 @@
               <div class="ic">#</div>
               <h5><code>#</code> 新语言前端（<code>--frontend=lang</code>）</h5>
               <p>全解析语句模型：先词法、语法解析，再执行产出<strong>语句 IR</strong>，汇编为目标对象中间表示后按
-              <code>-f bin</code>（默认 flat binary）或 <code>-f elf64</code>（ELF64 目标文件）写出。</p>
+                <code>-f bin</code>（默认 flat binary）或 <code>-f elf64</code>（ELF64 目标文件）写出。
+              </p>
             </div>
           </div>
           <div class="note highlight">
@@ -198,8 +199,7 @@
             <code>main.c</code>、<code>cli.c</code>、<code>opts.c</code>、<code>config.c</code> 四个文件。
             核心库不感知命令行，命令行不实现编译逻辑，二者仅通过公共 API 衔接。
           </p>
-          <img class="diagram" src="img/architecture-layers.svg"
-               alt="三层架构：CLI 层 / 公共 API / 核心库 tatum_core" />
+          <img class="diagram" src="img/architecture-layers.svg" alt="三层架构：CLI 层 / 公共 API / 核心库 tatum_core" />
 
           <h3 class="sub">公共 API 与前端切换</h3>
           <p>
@@ -263,7 +263,7 @@ lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf
           </p>
 
           <img class="diagram" src="img/architecture-deps.svg"
-               alt="模块依赖流：main→cli→opts，cli→preproc，preproc→diag/lexer/macro/expr/strutil" />
+            alt="模块依赖流：main→cli→opts，cli→preproc，preproc→diag/lexer/macro/expr/strutil" />
 
           <h3 class="sub">核心模块职责</h3>
           <div class="tbl-wrap">
@@ -438,8 +438,7 @@ lang_exec  → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、str
             转移数组顺序即分派优先级；红色边为错误转移（发出诊断并终止扫描，
             已扫记号保留）。点击任意状态可查看其全部转移。
           </p>
-          <img class="diagram" src="../img/lexer-dfa.svg"
-               alt="lang_lexer 词法 DFA 转移图" />
+          <img class="diagram" src="../img/lexer-dfa.svg" alt="lang_lexer 词法 DFA 转移图" />
 
           <h3 class="sub">交互演示器</h3>
           <p>
@@ -452,7 +451,9 @@ lang_exec  → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、str
 f(1,
   2);</textarea>
               <div class="sim-controls">
-                <select id="sim-preset"><option value="">示例输入…</option></select>
+                <select id="sim-preset">
+                  <option value="">示例输入…</option>
+                </select>
                 <button id="sim-reset" type="button">重置</button>
                 <button id="sim-step" type="button">步进</button>
                 <button id="sim-run" type="button" class="primary">自动播放</button>
@@ -629,6 +630,120 @@ f(1,
             <li>实参在代入前<strong>各自递归展开</strong>（m4 式预展开），此时被调用宏尚未压栈，实参可再次调用该宏。</li>
             <li><code>%0</code> 为实参个数；<code>%1..%N</code> 与形参名引用为对应实参的记号克隆。</li>
           </ul>
+          <h4 class="sub4">实参分解算法（深度跟踪 + 花括号分组）</h4>
+          <p>
+            实参分解由 <code>parse_args</code>（单行宏调用）完成，多行宏调用由规则相同的
+            <code>split_args</code> 承担。分解不是简单的「按逗号切」，而是维护两个计数器：
+            <code>depth</code>（嵌套括号层级）与 <code>brace</code>（花括号层级）。
+            只有同时满足 <code>depth == 1 &amp;&amp; brace == 0</code> 的<strong>顶层逗号</strong>才是参数分隔符。
+          </p>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>符号</th>
+                  <th>是否保留在参数内</th>
+                  <th>作用</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>(</code></td>
+                  <td>保留，<code>depth++</code></td>
+                  <td>普通嵌套括号，括号内逗号不切分</td>
+                </tr>
+                <tr>
+                  <td><code>)</code></td>
+                  <td>保留，<code>depth--</code></td>
+                  <td>同上</td>
+                </tr>
+                <tr>
+                  <td><code>{</code> <code>}</code></td>
+                  <td>剥离（不进参数），<code>brace++/--</code></td>
+                  <td>纯分组：把含逗号内容捆成一个实参，括号本身不传给宏</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note">
+            <strong>单行宏与多行宏的差异</strong>：单行宏 <code>parse_args</code> 只跟踪 <code>()</code>，
+            不跟踪 <code>[]</code>；多行宏 <code>split_args</code> 额外跟踪 <code>[]</code>
+            （方括号同样保留在实参内并影响 <code>depth</code>）。
+          </div>
+          <pre><span class="c">// parse_args：花括号剥离 + 顶层逗号切分</span>
+<span class="k">if</span> (t-&gt;kind == TK_PUNCT &amp;&amp; <span class="f">strcmp</span>(t-&gt;text, <span class="s">"{"</span>) == 0) {
+    brace++; <span class="k">continue</span>; <span class="c">// 花括号剥离</span>
+}
+<span class="k">if</span> (t-&gt;kind == TK_PUNCT &amp;&amp; <span class="f">strcmp</span>(t-&gt;text, <span class="s">"}"</span>) == 0 &amp;&amp; brace &gt; 0) {
+    brace--; <span class="k">continue</span>; <span class="c">// 花括号剥离</span>
+}
+<span class="k">if</span> (t-&gt;kind == TK_PUNCT &amp;&amp; <span class="f">strcmp</span>(t-&gt;text, <span class="s">","</span>) == 0
+    &amp;&amp; depth == 1 &amp;&amp; brace == 0) {
+    <span class="c">// 顶层逗号：切分实参</span>
+}
+tv_push(&amp;cur, tok_clone(t)); <span class="c">// 其余记号（含花括号内逗号）进入当前实参</span></pre>
+          <p>以 <code>db AREA(1 + 2, {3, 4})</code> 为例逐步分解：</p>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>步骤</th>
+                  <th>读到的记号</th>
+                  <th>状态变化</th>
+                  <th>当前参数内容</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1</td>
+                  <td><code>(</code></td>
+                  <td>进入宏调用，<code>depth=1</code></td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>2</td>
+                  <td><code>1 + 2</code></td>
+                  <td>普通记号，push</td>
+                  <td><code>1 + 2</code></td>
+                </tr>
+                <tr>
+                  <td>3</td>
+                  <td><code>,</code></td>
+                  <td><code>depth==1 &amp;&amp; brace==0</code> → 切分</td>
+                  <td>参数 1 = <code>1 + 2</code></td>
+                </tr>
+                <tr>
+                  <td>4</td>
+                  <td><code>{</code></td>
+                  <td><code>brace=1</code>，剥离</td>
+                  <td>（空）</td>
+                </tr>
+                <tr>
+                  <td>5</td>
+                  <td><code>3 , 4</code></td>
+                  <td><code>brace==1</code>，逗号非顶层 → 全部 push（逗号保留）</td>
+                  <td><code>3 , 4</code></td>
+                </tr>
+                <tr>
+                  <td>6</td>
+                  <td><code>}</code></td>
+                  <td><code>brace=0</code>，剥离</td>
+                  <td><code>3 , 4</code></td>
+                </tr>
+                <tr>
+                  <td>7</td>
+                  <td><code>)</code></td>
+                  <td><code>depth=0</code>，结束</td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            最终分解为两个实参：<code>1 + 2</code> 与 <code>3 , 4</code>（花括号被剥掉、中间逗号保留）。
+            花括号的价值是把本身含逗号的内容捆成一个实参：<code>AREA(1 + 2, 3, 4)</code> 会切成 3 个实参，
+            而 <code>AREA(1 + 2, {3, 4})</code> 的第 2 个实参是完整的 <code>3, 4</code>。
+          </p>
           <pre><span class="d">%define</span> <span class="f">add</span>(a, b) (a + b)
 <span class="n">db</span> add(1, 2)          <span class="c">; → db (1 + 2)</span>
 

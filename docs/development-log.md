@@ -225,3 +225,24 @@
   按既有约定登记 avx512dq，留给 B3）；B2 需补 `vpmovm2b/w` 与
   `vpmovb2m/w2m`（avx512bw）。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-11 B1.7」条。
+
+### 2026-11-11 文档：宏实参分解算法说明（macro-system + 网站）
+
+- **提交**：本批提交（提交信息含“宏实参分解”；哈希见 `git log` 顶部）。
+- **修改内容**：
+  - `docs/macro-system.md` §3.3 补实参分解算法：`parse_args`
+    （单行宏，`depth` 从 1 起、只跟踪 `()`）与 `split_args`
+    （多行宏，`depth` 从 0 起、同时跟踪 `()`/`[]`）的
+    `depth`/`brace` 计数规则、顶层逗号判定与花括号剥离语义，
+    并给出 `AREA(1 + 2, {3, 4})` 的逐步分解示例。
+  - `docs/web/index.html` 宏处理章节同步该说明（表格、代码片段与
+    逐步示例）。
+- **修改范围**：`docs/macro-system.md`、`docs/web/index.html`；
+  另按规范同步本日志与 `docs/development-status.md`。
+- **新增测试**：无（纯文档；未改代码、生成物或测试）。
+- **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py`、
+  `check_insn_tables.py`、`check_lexer_dfa.py` 通过；Debug/Release
+  ctest 均 214/214（纯文档改动，无行为变化）。
+- **遗留问题**：无。
+- **备注**：`macro-system.md` 的 CRLF 行尾已恢复为仓库既有的 LF，
+  并补回文件末尾换行，避免整文件换行噪声；内容未变。
