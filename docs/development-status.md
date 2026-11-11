@@ -25,7 +25,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 最近完成（倒序）
 
-1. **2026-11-11 文档：宏实参分解算法说明**（本批）：`macro-system.md`
+1. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
 2. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
