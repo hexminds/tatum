@@ -6,10 +6,10 @@
   勘误以新增「勘误」小节说明。
 - 当前状态快照见 `docs/development-status.md`（每批完成后整体重写）。
 - 阶段计划与范围边界见 `docs/development-plan.md`。
-- 文档分工与**新会话启动流程**见 `AGENTS.md` §9.1 与 §14。
+- 文档分工与**新会话启动流程**见 `AGENTS.md` §9.1 与 §12 阶段零。
 - 指令编码的技术细节见 `docs/design-insn-tables.md` 第 5 节；语言规范见
   `docs/syntax-v0.1.md`；独立计划见 `docs/superpowers/plans/`。
-- 每条记录按 AGENTS.md §6.4 的字段给出：修改内容、范围、新增测试、
+- 每条记录按 AGENTS.md §6.6 的字段给出：修改内容、范围、新增测试、
   执行命令与结果、遗留问题；并注明提交哈希。
 
 ---
@@ -145,3 +145,17 @@
   `check_doc_cpu_names.py` 与完整 ctest 214/214 复验通过。
 - **遗留问题**：无。
 - **详情**：本次提交。
+
+### 2026-11-11 规范重构：AGENTS.md 文档分工与验证流程
+
+- **提交**：本次提交（`git log` 顶部；见提交信息“规范: 重构 AGENTS.md”）。
+- **修改内容**：顶部 TL;DR 红线与 MUST/SHOULD 用语约定；§5.1 生成物
+  规则；§6 重组（变更分级与验证矩阵、完成定义、报告格式 §6.6）；§7.1
+  验证工具；§8 跨平台验证可执行化；§9 同步清单扩展；§11.4 提交授权；
+  §14 并入 §12 阶段零；§13 精简为核心终检清单。
+- **修改范围**：`AGENTS.md`；同步更新 `development-log.md`、
+  `development-status.md`、`development-plan.md` 与词法 DFA 计划中的
+  §6.4/§14 引用。
+- **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py`
+  通过；完整 ctest 214/214。
+- **遗留问题**：无。

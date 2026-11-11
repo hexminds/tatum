@@ -419,7 +419,7 @@ V'；disp8×N 按索引元素宽度压缩；无基址 + 向量索引 = VSIB，�
 
 ## 12. 实施记录
 
-逐批实施记录（AGENTS.md §6.4 格式，含测试结果与遗留问题）见
+逐批实施记录（AGENTS.md §6.6 格式，含测试结果与遗留问题）见
 `docs/development-log.md`；当前批次、下一步与未完成事项见
 `docs/development-status.md`。指令编码的技术细节仍在
 `docs/design-insn-tables.md` 第 5 节。本文件不再维护重复的批次表。
