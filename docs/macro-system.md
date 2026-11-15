@@ -1,3 +1,13 @@
+---
+title: 宏系统设计规范
+doc_id: MACRO
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # 宏系统设计规范
 
 ## 1. 范围

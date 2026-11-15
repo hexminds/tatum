@@ -1,3 +1,13 @@
+---
+title: AGENTS.md — AI Agent 项目开发规范
+doc_id: AGENTS
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # AGENTS.md — AI Agent 项目开发规范
 
 > **TL;DR — 不可违反的红线**（完整规则见正文；§13 为同一组红线的终检）
@@ -404,6 +414,32 @@ CLI 行为必须覆盖 stdout、stderr 与退出码三条契约；诊断文案�
 3. 遗留问题要么修复，要么进入 `development-status.md` 的“未完成事项”
    表，并在 `development-log.md` 对应条目记录。
 4. 技术细节写设计/规范文档，log 与 status 只做摘要和链接。
+
+### 9.2 文档框架与运行时记录（2026-11-15 引入）
+
+本节只做指引，不改变 §1 红线与 §6.1 验证矩阵。框架借自 lucia 项目，
+**只移植机制，不重排既有文档名**。
+
+| 机制 | 位置 | 用途 |
+| --- | --- | --- |
+| 文档地图 | `docs/00-index.md` | 全部文档的存在性、状态、单一事实源归属、阅读顺序；文档地图只在此维护 |
+| 受控元数据 | 各文档 frontmatter | `title/doc_id/version/status/owner/last_reviewed/source_of_truth` |
+| 决策留痕 | `docs/adr/` | 为什么这样设计；L2/L3 变更必须有 `Accepted` 的 ADR |
+| 流程 | `docs/process/` | 任务生命周期、任务卡、交接协议、变更分级；§6–§9 的操作展开 |
+| 运行时记录 | `.ai/` | 任务卡、会话交接、Bug 台账；入库，不得 gitignore |
+| 门禁 | `tests/check_docs.py` | frontmatter、doc_id 唯一性、ADR 编号、链接、索引覆盖 |
+
+规则：
+
+1. 新增/修改文档时补齐 frontmatter；`Accepted` 文档实质修改须 `+0.1`
+   并更新 `last_reviewed`。
+2. 生成物（`docs/test-cases.md`）的 frontmatter 由生成器输出，不得手改。
+3. L2/L3 变更先写 ADR（`docs/adr/0000-template.md`），再改实现。
+4. 每轮 AI 会话结束写 `.ai/sessions/SESSION-*.md`；缺陷登记
+   `.ai/bug-log.md`（append-only）。
+5. 文档一致性由 `check_docs.py` 强制；它只校验结构，语义正确性仍靠
+   本规范与测试。
+6. 本节与既有文档冲突时以既有规范为准，并记录到交接记录的偏离项。
 
 ## 10. 配置管理规范
 

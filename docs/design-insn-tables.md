@@ -1,3 +1,13 @@
+---
+title: 指令模式表设计演进记录
+doc_id: DESIGN-INSN
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # 指令模式表设计演进记录
 
 > **读者**：开发者、测试人员；AI Agent 按需查阅（强制约束见

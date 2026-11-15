@@ -1,3 +1,13 @@
+---
+title: tatum 目标文件输出设计（ELF64）
+doc_id: DESIGN-OBJ
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # tatum 目标文件输出设计（P9：ELF64）
 
 > 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核

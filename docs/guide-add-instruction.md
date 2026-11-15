@@ -1,3 +1,13 @@
+---
+title: 新增指令开发指南
+doc_id: GUIDE-INSN
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: false
+---
+
 # 新增指令开发指南
 
 > **性质**：操作手册，不替代强制规范。与 `AGENTS.md` 冲突时，以

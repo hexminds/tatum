@@ -1,3 +1,13 @@
+---
+title: tatum 架构说明
+doc_id: ARCH
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # tatum 架构说明（M6）
 
 ## 1. 模块划分

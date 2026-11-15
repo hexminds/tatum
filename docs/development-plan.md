@@ -1,3 +1,13 @@
+---
+title: tatum 开发计划
+doc_id: PLAN
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # tatum 开发计划
 
 > **读者**：开发者、AI Agent。

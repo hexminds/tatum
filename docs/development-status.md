@@ -1,16 +1,26 @@
+---
+title: 当前开发状态
+doc_id: STATUS
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # 当前开发状态
 
-> **快照日期：2026-11-11**。本文件是当前状态快照，每完成一个批次后
+> **快照日期：2026-11-15**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
-> 边界见 `docs/development-plan.md`。
+> 边界见 `docs/development-plan.md`，文档地图见 `docs/00-index.md`。
 >
 > **读者**：AI Agent 按下方“会话启动阅读提示”执行；开发者/测试人员
 > 可直接查阅“当前阶段”“下一步”“未完成事项”“关键数字”。
 >
-> **会话启动阅读提示**：只读本文件全文 + 计划中的当前任务组 + 技术
-> 文档的相关章节；不要整读 `development-log.md`、`test-cases.md`、
-> `tests/test-cases.cmake` 或任何生成物。基线测试输出重定向后只看
-> 摘要/失败尾部。
+> **会话启动阅读提示**：只读本文件全文 + `.ai/sessions/` 最新一份交接 +
+> 计划中的当前任务组 + 技术文档的相关章节；不要整读
+> `development-log.md`、`test-cases.md`、`tests/test-cases.cmake` 或任何
+> 生成物。基线测试输出重定向后只看摘要/失败尾部。
 
 ## 当前阶段：P8 指令集覆盖扩展与指令表基础设施收尾
 
@@ -35,7 +45,15 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 最近完成（倒序）
 
-1. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
+1. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
+   机制——`docs/00-index.md`（文档地图）、`docs/adr/`（模板 + 索引 +
+   6 条回溯 ADR）、`docs/process/`（ai-workflow / task-card /
+   session-handoff / change-control）、`.ai/`（任务卡 / 交接 / Bug 台账）；
+   14 份受控文档与 `AGENTS.md` 补 frontmatter，`docs/test-cases.md` 的
+   头部改由 `tests/gen_test_docs.py` 输出；新增 `tests/check_docs.py`
+   门禁（含 4 类错误注入自检）并注册 CTest，用例 214→215。
+   既有文档名、`AGENTS.md` 红线、§6.1 验证矩阵均未改动。
+2. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
    `docs/guide-add-instruction.md`（读者与阅读路径、步骤 0–8、编码
    事实速查、测试矩阵、B2 实测陷阱、手动清单）；`AGENTS.md` §9.1
    增加“读者”列与“按角色速查”；status 文档地图同步读者列；
@@ -88,6 +106,11 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 4. **B4 ER/PF**（可选，PF 依赖 C3）、`vrangess/sd`、打包形式 SAE/ER。
 5. **D1–D5 VEX 时代缺口**（FMA3/F16C/AES-NI/BMI2/SSE4a）、**D6 MMX
    评估**、**E 手写编码器迁移评估**、**F 性能改进**（可选）。
+6. **文档框架 P2**（可并行）：`process/` 补齐到 10 份（DoD/DoR、
+   tdd-policy、document-versioning、notification-protocol、
+   branching-strategy）、`development-plan.md` 拆成 `plan/roadmap` +
+   `plan/risks`、`AGENTS.md` 瘦身（规则搬到 process 后只留契约与速查）。
+   编号化重排（P3）风险最高，非必要不做。
 
 ## 未完成事项与遗留问题
 
@@ -105,19 +128,31 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
 | `development-log.md` 增长 | 当前 418 行/28 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
+| `docs/process/` 仅 4 份 | 缺 DoD/DoR、tdd-policy、document-versioning、notification-protocol、branching-strategy | 文档框架 P2 |
+| 追踪矩阵未建立 | FR → 设计 → ADR → 测试的全链路矩阵需要先有 FR 编号体系（当前需求散在 `syntax-v0.1.md`） | P2 评估，可能不划算 |
+| 本机 `build/` 缓存指向旧路径 | `CMAKE_HOME_DIRECTORY` 仍是 `C:/Users/marcv/src/tatum`，直接 `cmake --build build` 必失败 | 重建或删除，需确认 |
+| 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
 
-工作区状态：B2.1–B2.4 数据批次与新增指令指南均已提交；Debug/Release
-完整 ctest 均 **214/214**，`test_lang_asm` **3726** 项检查；生成物与
-检查脚本一致；工作区干净。
+工作区状态：B2.1–B2.4 数据批次与新增指令指南均已提交；本轮文档框架
+P1 骨架改动**未提交**。Debug/Release 完整 ctest 均 **215/215**（旧构建树
+为 214，新增 `check_docs` 后为 215），`test_lang_asm` **3726** 项检查；
+生成物与检查脚本一致。
 
-## 关键数字（2026-11-11）
+> **本机构建注意**：项目已从 `C:/Users/marcv/src/tatum` 迁到
+> `C:/Users/marcv/src/hexminds/tatum`。旧 `build/` 是迁移前缓存，不能
+> 直接用；验证请另建构建树（如 `cmake -S . -B temp/build-v2 -G
+> "Visual Studio 18 2026"`），并在构建前 `unset https_proxy http_proxy`、
+> 跑 Python 测试前 `unset PYTHONPATH`（详见 `.ai/bug-log.md`
+> BUG-001~003）。
+
+## 关键数字（2026-11-15）
 
 | 指标 | 数值 |
 | --- | --- |
 | `insns.dat` 数据行 | 1735 行（含注释）；1462 个形式、853 个助记符 |
 | 操作数类型词 | 57 个 |
 | 编码规格 | 7 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR） |
-| CTest 用例 | 214（Debug、Release 均全通过） |
+| CTest 用例 | 215（Debug、Release 均全通过；本轮新增 `check_docs`） |
 | `test_lang_asm` 检查项 | 3726 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 
@@ -151,23 +186,13 @@ Release 同理替换 `Debug`/`debug`；失败时只读对应日志末尾（如
 
 ## 文档地图
 
-读者缩写：**A** = AI Agent；**D** = 开发者；**T** = 测试人员。
-
-| 文档 | 读者 | 用途 |
-| --- | --- | --- |
-| `docs/development-plan.md` | A、D | 阶段计划、范围边界、任务组与风险 |
-| `docs/development-log.md` | D、T、A（按需） | 完整开发编年（append-only，含每批遗留问题） |
-| `docs/development-status.md` | A（必读）、D、T | 当前状态快照（本文件，每批重写） |
-| `docs/design-insn-tables.md` | D、T、A | 指令表架构、三层边界、§5 批次实施记录 |
-| `docs/guide-add-instruction.md` | D、T（人工执行）；A（按流程执行） | 新增指令的操作流程、核对命令与检查清单 |
-| `docs/syntax-v0.1.md` | D、T、A | 语言规范；§9 指令覆盖；§9.7 已知缺口 |
-| `docs/design-object-files.md` | D | P9 ELF64 目标文件设计 |
-| `docs/superpowers/plans/*.md` | A、D | 独立计划及其「实施记录」 |
-| `AGENTS.md` | A（强制） | 开发、测试、文档与提交的强制规范 |
+**文档地图只在 `docs/00-index.md` 维护**（含全部文件、状态、单一事实源
+归属与按角色的阅读顺序）。本文件此前重复的列表已移除，避免两处漂移；
+职责分工的权威定义见 `AGENTS.md` §9.1，框架机制见 §9.2。
 
 ## 维护规则
 
-权威规则见 `AGENTS.md` §9.1（文档分工）与 §12 阶段零（新会话启动）。
-本文件每批完成后**整体重写**；完整编年追加到
-`docs/development-log.md`；技术细节写入设计/规范文档，本文件只做摘要
-与链接；关键数字必须由命令实测后填写。
+权威规则见 `AGENTS.md` §9.1（文档分工）、§9.2（文档框架）与 §12 阶段零
+（新会话启动）。本文件每批完成后**整体重写**；完整编年追加到
+`docs/development-log.md`；每轮会话的细节写 `.ai/sessions/`；技术细节
+写入设计/规范文档，本文件只做摘要与链接；关键数字必须由命令实测后填写。

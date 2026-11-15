@@ -1,3 +1,13 @@
+---
+title: 汇编语言语法和语义规范
+doc_id: LANGSPEC
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # 汇编语言语法和语义规范
 
 ## 1. 文档定位与实现状态

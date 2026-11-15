@@ -41,6 +41,14 @@ if(Python3_Interpreter_FOUND)
                 --quiet
                 --tatum $<TARGET_FILE:tatum>)
 
+    # 文档框架一致性：frontmatter 字段与取值、doc_id 唯一性、ADR 编号
+    # 连续性与索引覆盖、相对链接有效性、00-index 登记完整性；并自检
+    # 校验逻辑本身能检出注入的错误。
+    add_test(NAME check_docs
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/check_docs.py
+                --selftest)
+
     # 测试用例说明一致性：test-cases.cmake 必须覆盖全部注册的 CTest
     # 用例，且重新生成的 docs/test-cases.md 必须与已提交文档一致。
     add_test(NAME test_docs_sync

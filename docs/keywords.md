@@ -1,3 +1,13 @@
+---
+title: tatum 宏语言参考
+doc_id: KEYWORDS
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # tatum 宏语言参考（M6）
 
 tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，

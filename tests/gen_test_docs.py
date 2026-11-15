@@ -41,7 +41,17 @@ ENTRY_RE = re.compile(
     r"RESULTS\s+\"([^\"]*)\"\s*\)"
 )
 
-DOC_HEADER = """# 测试用例说明
+DOC_HEADER = """---
+title: 测试用例说明
+doc_id: TESTCASES
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: false
+---
+
+# 测试用例说明
 
 > 本文档由 `tests/gen_test_docs.py` 从 `tests/test-cases.cmake` 自动生成，请勿手工编辑。
 > 需要修改说明时改数据文件后重新生成（`python tests/gen_test_docs.py`）。

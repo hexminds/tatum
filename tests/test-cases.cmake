@@ -1742,3 +1742,10 @@ tatum_case_descr(
     PURPOSE "词法 DFA 语料差分测试：对 tests/lexer_diff/corpus.json 的每条见证（覆盖全部转移边与错误路径），真 tatum --frontend=lang --dump-tokens 的输出与 lexer-dfa.js 的 δ 解释器输出必须逐字节一致（含行列与诊断文案），保证文档 DFA、网站演示器与 C 实现三方同步"
     CONDITIONS "tests/lexer_diff/diff_lexer_dfa.py --tatum <构建目录>/tatum；调用 Node 运行 docs/web/js/lexer-dfa-cli.js；未找到 Node 时以 77 退出按跳过处理"
     RESULTS "通过：退出码 0，全部见证两输出一致；失败：某见证的记号转储、退出码或诊断不一致（词法行为漂移或数据源未同步），stderr 指出具体见证与差异")
+
+tatum_case_descr(
+    NAME check_docs
+    GROUP "检查脚本"
+    PURPOSE "校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/00-index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）"
+    CONDITIONS "tests/check_docs.py --selftest，只读检查仓库文档并在临时目录构造最小仓库做负例自检；CTest 在找到 Python 解释器时注册，未找到则跳过"
+    RESULTS "通过：退出码 0，输出 check_docs OK 与 selftest 4/4；失败：存在 frontmatter、编号、索引或链接问题，或自检未能检出注入的错误（说明校验逻辑失效）")

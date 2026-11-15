@@ -1,3 +1,13 @@
+---
+title: C 语言编码规范
+doc_id: STYLE
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # C 语言编码规范
 
 ## 1. 文档目的

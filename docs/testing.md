@@ -1,3 +1,13 @@
+---
+title: 测试策略与测试规范
+doc_id: TESTING
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # 测试策略与测试规范
 
 > **读者**：测试人员、开发者；AI Agent 按本文件与 `AGENTS.md` §6

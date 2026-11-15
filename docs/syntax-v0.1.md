@@ -1,3 +1,13 @@
+---
+title: tatum 语言语法规范 v0.1
+doc_id: SYNTAX
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # tatum 语言语法规范 v0.1（设计草案）
 
 > **读者**：开发者、测试人员、AI Agent（强制约束见 `AGENTS.md`）。

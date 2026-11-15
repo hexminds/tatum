@@ -1,3 +1,13 @@
+---
+title: 开发编年
+doc_id: LOG
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
 # 开发记录（完整编年）
 
 本文件是项目的**完整开发编年记录**，供回溯、审计与经验分析使用。
@@ -416,3 +426,45 @@
   `python tests/check_doc_cpu_names.py`、`git diff --check` 通过；
   代码未变，沿用 B2 的 Debug/Release 214/214。
 - **遗留问题**：无。
+
+### 2026-11-15 文档框架移植（P1 骨架）
+
+- **提交**：本次提交（提交信息“docs: 移植 lucia 文档框架（P1 骨架）”）。
+- **修改内容**：
+  - 新增 `docs/00-index.md`：文档地图、阅读顺序、状态定义、frontmatter
+    约定、维护规则；文档地图从此只在此维护（`development-status.md`
+    的重复列表改为链接）。
+  - 新增 `docs/adr/`：`README.md`（触发条件、状态机、索引）、
+    `0000-template.md`，以及 6 条**回溯型 ADR**——指令表三层数据驱动
+    （0001）、首匹配行序（0002）、生成物一致性（0003）、宏实参分解
+    （0004）、纯文档免跑构建（0005）、双前端单程序（0006）。回溯型
+    ADR 只记录既有决策，不改变行为。
+  - 新增 `docs/process/`：`ai-workflow.md`（生命周期、上下文加载矩阵、
+    反模式）、`task-card.md`（任务卡模板）、`session-handoff.md`
+    （交接协议、与 status/log 的分工）、`change-control.md`（L0–L3
+    分级、与 §6.1 矩阵的对应、同步顺序）。
+  - 新增 `.ai/`：`README.md`、`bug-log.md`（含本机三条环境缺陷
+    BUG-001~003）、`task-cards/`、`sessions/`。
+  - 14 份受控文档与 `AGENTS.md` 补 7 字段 frontmatter；`AGENTS.md` 新增
+    §9.2「文档框架与运行时记录」作指引（红线与 §6.1 未改）。
+  - `docs/test-cases.md` 是生成物，其 frontmatter 改由
+    `tests/gen_test_docs.py` 的 `DOC_HEADER` 输出，重新生成。
+- **修改范围**：`AGENTS.md`、`docs/**`、`.ai/**`、`tests/check_docs.py`
+  （新增）、`tests/CMakeLists.txt`、`tests/test-cases.cmake`、
+  `tests/gen_test_docs.py`、`docs/test-cases.md`（生成）。
+- **新增测试**：`tests/check_docs.py`——校验 frontmatter 字段与取值、
+  `doc_id` 唯一性、ADR 文件名与 `adr_id` 一致且编号连续、
+  `adr/README.md` 索引覆盖、相对链接目标存在、`00-index` 登记完整性；
+  `--selftest` 在临时目录注入 4 类错误（缺字段、`adr_id` 不一致、
+  坏链、编号缺号）验证校验逻辑有效。注册为 CTest `check_docs`，
+  用例 214→215。
+- **执行命令/结果**：见同批次交接记录
+  `.ai/sessions/SESSION-20261115-01.md` 的测试证据段。
+- **遗留问题**：
+  - `docs/process/` 仅 4 份，缺 DoD/DoR、tdd-policy、
+    document-versioning、notification-protocol、branching-strategy（P2）。
+  - 追踪矩阵（FR → 设计 → ADR → 测试）未建立，需要先有 FR 编号体系，
+    当前需求散在 `syntax-v0.1.md`；是否值得做待评估。
+  - `AGENTS.md` 未瘦身（27 KB），规则仍集中在一处；P2 再处理。
+  - 文档编号化重排（P3）未做，且预期收益低于成本（会打断 §9.1 引用、
+    4 个检查脚本路径与历史提交的可追溯性）。
