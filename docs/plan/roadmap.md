@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -62,7 +62,7 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
 | B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
 | B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
-| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数两片） | B3 | 数据 |
+| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数、洗牌/解包三片） | B3 | 数据 |
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
@@ -163,7 +163,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
 - **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm`
   3966→4046，Debug/Release 215/215。
 
-### B5 VEX-only 助记符的 EVEX 形式（传送/广播片、打包整数片已完成）
+### B5 VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包三片已完成）
 
 背景：`vmovaps` 等只有 VEX 数据行的助记符，用 xmm16-31/ymm16-31 时报
 `requires an EVEX form`。本批按"逐个问 NASM"的方法分批补：
@@ -178,11 +178,18 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
   `vpmuludq`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。三条实测结论：
   `vpsadbw` 的 EVEX **无掩码**（须 `NM`）；BW 类无广播且内存操作数
   必须整宽；qword 广播走 W1 + T8（disp8×8），dword 走 T4（disp8×4）。
-- **待续**：洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、
-  `vpermil*`、`vshufps/pd`、`vunpck*`）、`vpmovsx/zx` 12 条、比较类
-  （`vcmpps/pd`、`vcmpss/sd`、`vcomiss/d`、`vucomiss/d`）、标量转换
-  （`vcvt*2si`、`vcvtss2sd`、`vcvtsd2ss`）。方法照 B5：先跑
-  `temp/gs/vex_only.py` 确认 EVEX 是否存在，再逐形态对拍。
+- **已完成（2026-11-15）**：洗牌/解包片 46 行——`vpshufd/hw/lw`、
+  `vpslldq/rldq`、`vpsrad`（imm8）、`vpermilps/pd`（imm8 与寄存器控制
+  两形态）、`vshufps/pd`、`vunpcklps/hps/lpd/hpd`，并新登记
+  `vpsllvd`/`vpsrlvd`/`vpsravd`（dword 变量移位，VEX 128/256 +
+  EVEX + 广播）。四条实测结论见 `design-insn-tables.md` §5：
+  `vpslldq/rldq` 无掩码；`vpshufhw/lw` 无广播而 `vpshufd` 有；
+  「broadcast not permitted」可能只是参数个数不对；立即数移位形式
+  本身允许内存与广播。
+- **待续**：`vpmovsx/zx` 12 条、比较类（`vcmpps/pd`、`vcmpss/sd`、
+  `vcomiss/d`、`vucomiss/d`）、标量转换（`vcvt*2si`、`vcvtss2sd`、
+  `vcvtsd2ss`）。方法照 B5：先跑 `temp/gs/vex_only.py` 确认 EVEX
+  是否存在，再逐形态对拍。
 - **不该补的**：`vaddsubps/pd`、`vhadd/hsub`、`vphadd/phsub`、`vpsign*`、
   `vaddsub*`（无 EVEX 形式）；`vpand/vpor/vpxor/vpandn`、`vmovdqa/dqu`
   （EVEX 改名 `vpandd/q`、`vmovdqa32/64`、`vmovdqu8/16/32/64`，已单独

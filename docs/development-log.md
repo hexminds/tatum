@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.20
+version: 0.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -922,3 +922,46 @@ source_of_truth: true
   B5 传送 85 例、B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异。
 - **遗留问题**：洗牌/解包、`vpmovsx/zx`、比较类、标量转换的 EVEX 形式
   仍缺（清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
+
+### 2026-11-15 B5：洗牌/解包与 dword 变量移位（P8 后续，第三片）
+
+- **修改内容**：
+  - 数据 46 行：`vpshufd/hw/lw`（66/F2/F3 0F:70）、`vpslldq/rldq`
+    （73/7、73/3，`NDD.NM`）、`vpsrad`（72/4 imm8）、`vpermilps/pd`
+    （0F3A:04/05 imm8 与 0F38:0C/0D 寄存器控制）、`vshufps/pd`
+    （0F:C6）、`vunpcklps/hps/lpd/hpd`（0F:14/15），外加新登记的
+    `vpsllvd/vpsrlvd/vpsravd`（0F38:47/45/46，VEX 128/256 + EVEX +
+    广播）。形式 1708→1754，助记符 906→909。
+  - 顺带补齐立即数移位形式的**内存与广播**：`vpsll/rl/ra` 与
+    `vprol/r` 共 13 组（SDM 写作 `zmm2/m512/m32bcst, imm8`，Op/En
+    FVI），word 形式无广播。B1.2 此前只登记寄存器形式，导致
+    `vpslld zmm, [mem], 4` 被误拒。
+  - 四条实测结论：
+    1. `vpslldq/rldq` 的 EVEX **没有掩码**；漏写 `NDD` 会让目的丢出
+       vvvv，字节成 `62 f1 7d`（NASM 为 `62 f1 75`）。
+    2. **「broadcast not permitted」可能是参数个数不对**：`vshufps`
+       漏写末位 imm8 时 NASM 报这条，补上 imm8 后广播合法。广播探测
+       必须按真实参数个数书写。
+    3. 修正矩阵：`vpshufd` 有 `m32bcst`，`vpshufhw/lw`（按字操作）
+       没有广播，`vshufps/pd`、`vpermilps/pd`、`vunpck*` 都有广播。
+    4. NDD 形态的广播行是**三操作数**（`vzx,m32bcst,imm8`）；写成
+       四操作数不报错而是被因子数不符静默跳过，表现为「NASM 接受、
+       我们拒绝」。NDS 形态（`vshufps`/`vpternlogd`/`valignd`）才是
+       四操作数。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
+  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：84 项检查（32 正例 + 10 反例）。正例含 imm8 与寄存器
+  控制两形态、掩码与零合并、广播矩阵、disp8 压缩比例、高位寄存器、
+  立即数移位的内存/广播、VEX 回退；反例含 `vpslldq` 掩码两种写法、
+  字广播、元素宽度错配、参数个数、F/BW/VL 的 cpu 门控。
+  `test_lang_asm` 4202 → 4286。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
+  告警；NASM 3.02 逐字节对拍 **87 例 0 差异**（11 例双方都拒绝、3 例
+  cpu 门控单侧断言）；B5 打包整数 71、传送 85、B4 105、C3 73、B2.5 76
+  回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1754
+  形式）。
+- **遗留问题**：`vpmovsx/zx` 12 行、比较类、标量转换的 EVEX 形式仍缺
+  （清单见 `plan/roadmap.md` B5）；FMA（D1）未做。

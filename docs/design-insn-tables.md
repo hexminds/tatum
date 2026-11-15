@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -127,7 +127,7 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
-| B5 | VEX-only 助记符的 EVEX 形式（传送/广播片、打包整数片） | ✅ 已实施（2026-11-15，记录见 §5；洗牌/比较/`vpmovsx` 片待续） |
+| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包三片） | ✅ 已实施（2026-11-15，记录见 §5；`vpmovsx`/比较/转换片待续） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -216,6 +216,48 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：B5 洗牌/解包片的 EVEX 形式与 dword 变量移位（P8 后续）
+
+- **起点**：B5 第三片。`temp/gs/probe_b5s.py` 先按「512 位 / 掩码 /
+  广播 / imm8 与寄存器控制两形态」四问逐条探测，`temp/gs/probe_b5v.py`
+  补 dword 变量移位三兄弟（`vpsllvd`/`vpsrlvd`/`vpsravd`）。
+- **本批补 46 行**（形式 1708→1754，助记符 906→909）：`vpshufd/hw/lw`、
+  `vpslldq/rldq`、`vpsrad`（imm8）、`vpermilps/pd`（imm8 与寄存器控制
+  两形态）、`vshufps/pd`、`vunpcklps/hps/lpd/hpd`，以及新登记的
+  `vpsllvd`/`vpsrlvd`/`vpsravd`（VEX 128/256 + EVEX + 广播）。
+- **四条实测结论**：
+  1. `vpslldq`/`vpsrldq` 的 EVEX 形式**没有掩码**（整向量字节移位无法按
+     元素屏蔽），数据行必须 `NDD.NM`。漏写 `NDD` 会让目的寄存器落到
+     ModRM.reg 之外的语义、编出 `vvvv=0` 的字节（本轮实测出现
+     `62 f1 7d` vs NASM 的 `62 f1 75`）。
+  2. **「broadcast not permitted」有时是假警报**：探测 `vshufps zmm1,
+     zmm2, dword [rax]{1to16}`（缺 imm8）与 `vpshufd zmm1, zmm2,
+     dword [rax]{1to16}` 都会被拒，但补上末位 imm8 后两者都合法。
+     广播探测必须按**真实参数个数**书写，否则会把「有广播」误判成
+     「无广播」。修正后的矩阵：`vpshufd` 有 `m32bcst`，
+     `vpshufhw/lw`（按字操作）**没有**广播，`vshufps/pd`、
+     `vpermilps/pd`、`vunpcklps/hps/lpd/hpd` 都有广播。
+  3. **立即数移位形式允许内存与广播**：SDM 写作
+     `EVEX.NDD.512.66.0F.W0 72 /4 ib VPSRAD zmm1{k1}{z},
+     zmm2/m512/m32bcst, imm8`（Op/En FVI）。此前 B1.2 只登记了寄存器
+     形式的 EVEX 行，`vpslld zmm, [mem], 4` 会被误拒。本批把
+     `vpsll/rl/ra` 与 `vprol/r` 的 13 组立即数形式补齐内存 + 广播
+     （word 形式无广播）。
+  4. **广播行在 NDD 形态下是三操作数**：`vzx,m32bcst,imm8`；写成
+     `vzx,vzx,m32bcst,imm8` 会因子数不符被静默跳过（对拍里表现为
+     「NASM 接受、我们拒绝」）。NDS 形态（`vshufps`、`vpternlogd`、
+     `valignd`）才是四操作数。
+- **元组与 W**：全向量 `TFV`；广播 `m32bcst`→`T4`、`m64bcst`→`T8`；
+  pd 族（`vshufpd`、`vunpcklpd/hpd`、`vpermilpd`）用 **W1**（VEX 版
+  W 被忽略），ps 族 W0。
+- **测试**：新增 84 项检查（32 正例 + 10 反例，含两形态 imm8/寄存器
+  控制、掩码/零合并、广播矩阵、disp8 压缩、高位寄存器、`vpslldq` 掩码
+  反例、字广播反例、元素宽度错配、cpu 门控）。`test_lang_asm`
+  4202 → 4286；NASM 对拍 87 例全一致（B5 打包整数 71、传送 85、B4
+  105、C3 73、B2.5 76 回归也全绿）。
+- **仍未补**：`vpmovsx/zx` 12 行、比较类（`vcmpps` 的 EVEX 是 k 目的
+  新形态）与标量转换（`vcvt*2si`）。清单见 roadmap B5。
 
 ### 2026-11-15：B5 打包整数片的 EVEX 形式（P8 后续）
 

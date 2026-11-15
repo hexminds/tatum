@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1276,9 +1276,18 @@ dq 0x1234
   的 word 形式、`vpsadbw`）**没有广播**，内存操作数必须整宽（写
   `dword`/`word` 报 `operand size mismatch`）；`vpsadbw` 的 EVEX
   形式**没有掩码**（SDM 指令列无 `{k1}{z}`）。
-  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、洗牌与解包
-  （`vpshuf*`/`vshuf*`/`vunpck*`）、比较类与标量转换的 EVEX 新形态、
-  融合乘加（FMA）。
+  洗牌/解包与 dword 变量移位已补：`vpshufd/hw/lw`、`vpslldq/rldq`、
+  `vpsrad`（imm8）、`vpermilps/pd`（imm8 与寄存器控制两形态）、
+  `vshufps/pd`、`vunpcklps/hps/lpd/hpd`，以及 `vpsllvd`/`vpsrlvd`/
+  `vpsravd`（VEX 128/256 + EVEX + 广播）。四条实测约束：
+  `vpslldq`/`vpsrldq` 的 EVEX **没有掩码**；`vpshufhw/lw` 按字操作、
+  **没有广播**（`vpshufd` 有 `m32bcst`）；`vshufps/pd` 与 `vpermil*`
+  两种形态都支持广播，但 imm8 必须在末位，缺 imm8 时 NASM 报的
+  "broadcast not permitted" 实为参数个数错误；立即数移位形式
+  （`vpsll/rl/ra`、`vprol/r`）**允许内存与广播**（Op/En FVI），
+  此前只登记了寄存器形式。
+  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、比较类与标量转换的
+  EVEX 新形态、融合乘加（FMA）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

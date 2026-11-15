@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -343,7 +343,18 @@ NASM 的元组类型名直接当比例值。
     `vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）的 EVEX 行只登记
     `m512`/`m512bcst`，写 `dword [rax+64]` 报 `operand size mismatch`。
     这类助记符不能靠"省字节"给宽度前缀留余地。
-21. **元组选错，disp8 压缩整体偏一档**：`dword` 广播配 `T4`
+21. **「broadcast not permitted」可能是参数个数不对**：探测
+    `vshufps zmm1, zmm2, dword [rax]{1to16}`（漏写末位 imm8）会得到
+    这条报错，补上 imm8 后同样的广播就合法了。判广播有无必须按**真实
+    参数个数**书写，否则整族会被误判成「无广播」。
+22. **整向量字节移位没有掩码**：`vpslldq`/`vpsrldq` 的 EVEX 形式是
+    `NDD.NM`（SDM 指令列无 `{k1}{z}`）。漏写 `NDD` 更隐蔽——目的会
+    丢掉 vvvv，字节变成 `62 f1 7d ..` 而 NASM 是 `62 f1 75 ..`。
+23. **广播行在 NDD 形态下是三操作数**：`vzx,m32bcst,imm8`。写成
+    `vzx,vzx,m32bcst,imm8` 不会报错，而是因子数不符被静默跳过，
+    表现为「NASM 接受、我们拒绝」。NDS 形态（`vshufps`/`vpternlogd`/
+    `valignd`）才是四操作数 `vzx,vzx,m32bcst,imm8`。
+24. **元组选错，disp8 压缩整体偏一档**：`dword` 广播配 `T4`
     （`[rax+64]{1to16}` → `10`），`qword` 广播配 `T8` + `W`
     （`[rax+64]{1to8}` → `08`）。选错时字节数对不上但指令"看着对"，
     靠对拍逐字节比对才暴露。
