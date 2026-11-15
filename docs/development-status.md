@@ -134,9 +134,9 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
 
 工作区状态：B2.1–B2.4 数据批次与新增指令指南均已提交；本轮文档框架
-P1 骨架改动**未提交**。Debug/Release 完整 ctest 均 **215/215**（旧构建树
-为 214，新增 `check_docs` 后为 215），`test_lang_asm` **3726** 项检查；
-生成物与检查脚本一致。
+P1 骨架已提交（`9aaa1a5`）。Debug/Release 完整 ctest 均 **215/215**
+（旧构建树为 214，新增 `check_docs` 后为 215），`test_lang_asm`
+**3726** 项检查；生成物与检查脚本一致。
 
 > **本机构建注意**：项目已从 `C:/Users/marcv/src/tatum` 迁到
 > `C:/Users/marcv/src/hexminds/tatum`。旧 `build/` 是迁移前缓存，不能
