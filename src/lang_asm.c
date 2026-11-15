@@ -2023,9 +2023,14 @@ static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
 }
 
 /* 检查指令所需扩展是否被当前 cpu 允许；未限制时一律通过。 */
+/* 能力是否满足；不产生诊断。供形式匹配试错用（见 enc_insn_db）。 */
+static bool cpu_has(const Asm *a, CpuFeat feat) {
+    return feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat;
+}
+
 static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
                        int col) {
-    if (feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat) {
+    if (cpu_has(a, feat)) {
         return true;
     }
     diag_error_at(a->file, line, col,
@@ -3732,6 +3737,9 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     bool bcst_mismatch = false;
     int  bcst_got = 0;
     const Operand *bcst_op = NULL;
+    /* 首个因能力缺口被跳过的形式要求。以助记符级要求为初值：全形式都
+     * 落空时（例如操作数个数也不对）仍优先报能力缺口，与原行为一致。 */
+    CpuFeat feat_blocked = cpu_has(a, d->feat) ? 0 : d->feat;
 
     for (unsigned k = 0; k < d->n_forms; k++) {
         const InsnForm *f = &INSN_FORMS[d->first_form + k];
@@ -3793,9 +3801,19 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 }
             }
             /* 逐形式能力检查：同一助记符可混有 VEX/EVEX 等不同扩展
-             * 要求的形式（InsnDef.feat 只登记首形式的最低要求）。 */
-            if (!cpu_allows(a, f->feat, d->mn, line, col)) {
-                return false;
+             * 要求的形式（InsnDef.feat 只登记首形式的最低要求）。
+             * 这里**不能**立即报错返回：非 EVEX 形式对向量宽度只做
+             * 「是不是向量寄存器」的形状匹配，xmm/ymm/zmm 都能命中，
+             * 真正的宽度校验在后面的 emit 阶段。若在此返回，同一助记符
+             * 的 EVEX 形式就永远轮不到——FMA 的 VEX 行要求 fma、EVEX
+             * 行只要 avx512f，而 avx512f 的能力闭包（父级 avx2）不含
+             * fma，`cpu avx512f` 会因此编不出任何 EVEX FMA。故记下首个
+             * 能力缺口继续试后面的形式，全部落空时再报。 */
+            if (!cpu_has(a, f->feat)) {
+                if (!feat_blocked) {
+                    feat_blocked = f->feat;
+                }
+                continue;
             }
             /* AVX512VL：128/256 位的 EVEX 形式在硬件上属于 VL 扩展，
              * 即使数据行只登记了 avx512f 也必须再要求 avx512vl。
@@ -3838,6 +3856,10 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                     return false;
                 }
             }
+        }
+        if (feat_blocked) {
+            cpu_allows(a, feat_blocked, d->mn, line, col);
+            return false;
         }
         if (imm_blocked) {
             const Operand *iop = &ol->ops[ol->n - 1];
@@ -4058,9 +4080,10 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
      * CPU 能力要求随模式数据一同登记。 */
     const InsnDef *idf = insn_db_lookup(mn);
     if (idf) {
-        if (!cpu_allows(a, idf->feat, mn, line, col)) {
-            return false;
-        }
+        /* 能力检查下放到逐形式（enc_insn_db）里做。InsnDef.feat 只是
+         * 首形式的要求，在这里拦截会把同一助记符的其它形式（尤其要求
+         * 更低/不同的 EVEX 形式）一并封死：FMA 的 VEX 行要 fma、EVEX
+         * 行只要 avx512f，而 avx512f 的闭包不含 fma。 */
         return enc_insn_db(a, idf, ol, b, line, col);
     }
 

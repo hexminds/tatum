@@ -836,6 +836,68 @@ vcomisd     xmm,xmm/m64   EVEX.W.LIG.NM.SAE.66.0F:2F/r.T8  avx512f
 vucomisd    xmm,xmm/m64   VEX.66.0F:2E/r      avx
 vucomisd    xmm,xmm/m64   EVEX.W.LIG.NM.SAE.66.0F:2E/r.T8  avx512f
 
+# ---------------- AVX FMA3（融合乘加，0F38 的 96..BF） ----------------
+#
+# 132/213/231 三组各成一块；ps 与 pd 只差 W 位，ss/sd 是 ps/pd 的
+# 操作码 +1（标量没有 addsub/subadd 两族）。VEX 128/256 与 EVEX 三宽度
+# 同时登记，VEX 行在前——低编号寄存器无装饰符时仍取 VEX 字节。
+# 舍入权限与 vaddps 同族：属 ER（只收 {rn,rd,ru,rz}-sae），打包仅 512
+# 位可用，标量 .LIG. 不受限；广播只出现在打包形式上。
+
+$group fma132ps {vfmadd132ps:98, vfmsub132ps:9A, vfnmadd132ps:9C, vfnmsub132ps:9E, vfmaddsub132ps:96, vfmsubadd132ps:97}
+$fma132ps vx,vx,vx/mvx      VEX.NDS.66.0F38:{p}/r         fma
+$fma132ps vzx,vzx,vzx/mvzx  EVEX.NDS.ER.66.0F38:{p}/r.TFV avx512f
+$fma132ps vzx,vzx,m32bcst   EVEX.NDS.66.0F38:{p}/r.T4     avx512f
+
+$group fma132pd {vfmadd132pd:98, vfmsub132pd:9A, vfnmadd132pd:9C, vfnmsub132pd:9E, vfmaddsub132pd:96, vfmsubadd132pd:97}
+$fma132pd vx,vx,vx/mvx      VEX.NDS.W.66.0F38:{p}/r         fma
+$fma132pd vzx,vzx,vzx/mvzx  EVEX.NDS.W.ER.66.0F38:{p}/r.TFV avx512f
+$fma132pd vzx,vzx,m64bcst   EVEX.NDS.W.66.0F38:{p}/r.T8     avx512f
+
+$group fma132ss {vfmadd132ss:99, vfmsub132ss:9B, vfnmadd132ss:9D, vfnmsub132ss:9F}
+$fma132ss xmm,xmm,xmm/m32 VEX.NDS.66.0F38:{p}/r      fma
+$fma132ss xmm,xmm,xmm/m32 EVEX.NDS.LIG.ER.66.0F38:{p}/r.T4 avx512f
+
+$group fma132sd {vfmadd132sd:99, vfmsub132sd:9B, vfnmadd132sd:9D, vfnmsub132sd:9F}
+$fma132sd xmm,xmm,xmm/m64 VEX.NDS.W.66.0F38:{p}/r      fma
+$fma132sd xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.ER.66.0F38:{p}/r.T8 avx512f
+
+$group fma213ps {vfmadd213ps:A8, vfmsub213ps:AA, vfnmadd213ps:AC, vfnmsub213ps:AE, vfmaddsub213ps:A6, vfmsubadd213ps:A7}
+$fma213ps vx,vx,vx/mvx      VEX.NDS.66.0F38:{p}/r         fma
+$fma213ps vzx,vzx,vzx/mvzx  EVEX.NDS.ER.66.0F38:{p}/r.TFV avx512f
+$fma213ps vzx,vzx,m32bcst   EVEX.NDS.66.0F38:{p}/r.T4     avx512f
+
+$group fma213pd {vfmadd213pd:A8, vfmsub213pd:AA, vfnmadd213pd:AC, vfnmsub213pd:AE, vfmaddsub213pd:A6, vfmsubadd213pd:A7}
+$fma213pd vx,vx,vx/mvx      VEX.NDS.W.66.0F38:{p}/r         fma
+$fma213pd vzx,vzx,vzx/mvzx  EVEX.NDS.W.ER.66.0F38:{p}/r.TFV avx512f
+$fma213pd vzx,vzx,m64bcst   EVEX.NDS.W.66.0F38:{p}/r.T8     avx512f
+
+$group fma213ss {vfmadd213ss:A9, vfmsub213ss:AB, vfnmadd213ss:AD, vfnmsub213ss:AF}
+$fma213ss xmm,xmm,xmm/m32 VEX.NDS.66.0F38:{p}/r      fma
+$fma213ss xmm,xmm,xmm/m32 EVEX.NDS.LIG.ER.66.0F38:{p}/r.T4 avx512f
+
+$group fma213sd {vfmadd213sd:A9, vfmsub213sd:AB, vfnmadd213sd:AD, vfnmsub213sd:AF}
+$fma213sd xmm,xmm,xmm/m64 VEX.NDS.W.66.0F38:{p}/r      fma
+$fma213sd xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.ER.66.0F38:{p}/r.T8 avx512f
+
+$group fma231ps {vfmadd231ps:B8, vfmsub231ps:BA, vfnmadd231ps:BC, vfnmsub231ps:BE, vfmaddsub231ps:B6, vfmsubadd231ps:B7}
+$fma231ps vx,vx,vx/mvx      VEX.NDS.66.0F38:{p}/r         fma
+$fma231ps vzx,vzx,vzx/mvzx  EVEX.NDS.ER.66.0F38:{p}/r.TFV avx512f
+$fma231ps vzx,vzx,m32bcst   EVEX.NDS.66.0F38:{p}/r.T4     avx512f
+
+$group fma231pd {vfmadd231pd:B8, vfmsub231pd:BA, vfnmadd231pd:BC, vfnmsub231pd:BE, vfmaddsub231pd:B6, vfmsubadd231pd:B7}
+$fma231pd vx,vx,vx/mvx      VEX.NDS.W.66.0F38:{p}/r         fma
+$fma231pd vzx,vzx,vzx/mvzx  EVEX.NDS.W.ER.66.0F38:{p}/r.TFV avx512f
+$fma231pd vzx,vzx,m64bcst   EVEX.NDS.W.66.0F38:{p}/r.T8     avx512f
+
+$group fma231ss {vfmadd231ss:B9, vfmsub231ss:BB, vfnmadd231ss:BD, vfnmsub231ss:BF}
+$fma231ss xmm,xmm,xmm/m32 VEX.NDS.66.0F38:{p}/r      fma
+$fma231ss xmm,xmm,xmm/m32 EVEX.NDS.LIG.ER.66.0F38:{p}/r.T4 avx512f
+
+$group fma231sd {vfmadd231sd:B9, vfmsub231sd:BB, vfnmadd231sd:BD, vfnmsub231sd:BF}
+$fma231sd xmm,xmm,xmm/m64 VEX.NDS.W.66.0F38:{p}/r      fma
+$fma231sd xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.ER.66.0F38:{p}/r.T8 avx512f
+
 # ---------------- AVX 浮点立即数（末操作数 imm8） ----------------
 
 vcmpps      vx,vx,vx/mvx,imm8   VEX.NDS.NP.0F:C2/r+ib avx
