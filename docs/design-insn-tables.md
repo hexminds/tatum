@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2102 行 / 1794 个形式 / 909 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2120 行 / 1812 个形式 / 909 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
@@ -127,7 +127,7 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
-| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx`、标量比较五片） | ✅ 已实施（2026-11-15，记录见 §5；`vcmpps/pd` 的 k 目的形态与标量转换待续） |
+| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx`、标量比较、标量转换六片） | ✅ 已实施（2026-11-16，记录见 §5；仅剩 `vcmpps/pd`/`vcmpss/sd` 的 k 目的形态） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -217,6 +217,47 @@ C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
 
+### 2026-11-16：B5 标量转换的 EVEX 形式（P8 后续，第六片）
+
+- **起点**：B5 第六片。`temp/gs/probe_b5cv.py` 对 8 个助记符问五件事：
+  宽度（LIG？）、掩码、舍入权限（ER 还是 SAE）、内存宽度、目的类型。
+- **本批补 18 行**（形式 1794→1812，助记符仍 909）：`vcvtss2sd`（1 行）、
+  `vcvtsd2ss`（1 行）、`vcvtss2si`/`vcvttss2si`/`vcvtsd2si`/`vcvttsd2si`
+  各 2 行（r32/r64，源写 `xmm/m32` 或 `xmm/m64`，源宽与 W 位无关）、
+  `vcvtsi2ss`/`vcvtsi2sd` 各 4 行（r32/r64/m32!/m64!）。
+  起因是 B5 剩余清单里的「标量转换」，本批顺手把同族的 `vcvtsi2ss`/
+  `vcvtsi2sd` 一并补齐，避免留下半个族。
+- **五条实测结论**：
+  1. **同一族的舍入权限不一致，只能逐条查 SDM**：`vcvtss2sd`（结果精度
+     不降）与截断版 `vcvttss2si`/`vcvttsd2si` 是 **SAE 族**（只收裸
+     `{sae}`）；`vcvtsd2ss`（精度下降）与不截断的 `vcvtss2si`/
+     `vcvtsd2si`、`vcvtsi2ss`/`vcvtsi2sd` 是 **ER 族**（只收
+     `{rn,rd,ru,rz}-sae`）。按「同族同权限」推会把 8 个助记符里的 4 个
+     写错，且错向是两个方向（该 SAE 的写成 ER、该 ER 的写成 SAE）。
+     判据是**这一步转换是否可能丢精度**：只做精度保持或纯截断的不需要
+     选择舍入模式。
+  2. **舍入/SAE 要求寄存器源**：内存源写 `{rn-sae}` 报
+     `embedded rounding ... only with a register source`，与 B4 一致。
+  3. **掩码只在 ss2sd/sd2ss 的目的上成立**。`*2si` 目的是 GPR（无掩码
+     语义），`vcvtsi2ss`/`vcvtsi2sd` 虽然目的是 xmm，但 SDM 的 EVEX 列
+     没有 `{k1}{z}`——两者都标 `NM`。这是 `NM` 收窄后第一次出现
+     「NM + ER 共存」的行，验证了收窄的正确性。
+  4. **标量 `.LIG.`**：P2 的 LL 恒 `00`，xmm 档次豁免 `avx512vl`，
+     `cpu avx512f` 下即可编。
+  5. **内存宽度随助记符的源元素宽度，与 W 位无关**：`vcvtss2si r64,
+     dword [rax]` 合法（源仍是 m32），`vcvtss2si eax, qword [rax]` 被拒。
+     元组按源宽取 `T4`/`T8`。
+- **顺带修正**：`NM` 的拒收文案由 `does not accept decorators` 改为
+  `does not accept mask or broadcast decorators`——收窄后旧文案会误导
+  （`vcvtsi2ss xmm1, xmm2, eax, {rn-sae}` 明明收）。
+- **验证**：NASM 3.02 对拍 87 例 0 差异（62 正例、0 单侧、2 例语法超集
+  单侧断言、23 例双方都拒）；`test_lang_asm` 4500→4668。
+- **两处既有差异（非本片引入，不修）**：NASM 收 NDS 的两操作数简写
+  （`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），tatum 要求写全三操作数；
+  `vcvtsi2ss xmm1, xmm2, [rax]` 不带尺寸时 NASM 默认 dword，tatum 要求
+  显式 `dword`/`qword`（m32/m64 双形式歧义）。两者都是「明确优先于隐式」
+  的设计选择，但对拍脚本必须写全，否则会误报。
+
 ### 2026-11-15：B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式（P8 后续）
 
 - **起点**：B5 第五片。`temp/gs/probe_b5c.py` 对 4 个助记符问五件事：
@@ -245,9 +286,11 @@ C3b 做 scatter（8 助记符 / 24 行）。
   `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、
   ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500；
   NASM 对拍 46 例 0 差异。
-- **仍未补**：`vcmpps/pd` 等的 EVEX 是 **k 目的新形态**（目的从向量换成
-  掩码寄存器、谓词从 imm8 换成操作码扩展），属结构性改动；标量转换
-  （`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）。清单见 roadmap B5。
+- **仍未补**：`vcmpps/pd`/`vcmpss/sd` 的 EVEX 是 **k 目的新形态**：目的
+  从向量换成掩码寄存器，并新增可选的写掩码 `{k2}`（与 `{z}` 互斥）和
+  512 位的 `{sae}`；谓词仍是 `imm8`（低 5 位有效），并非换成操作码扩展
+  ——把谓词换成操作码扩展的是另一族 `VPCMP*`（`0F3A` 的 `1F`/`3F`）。
+  标量转换已在 2026-11-16 补齐。清单见 roadmap B5。
 
 ### 2026-11-15：B5 `vpmovsx/zx` 半宽源扩展传送（P8 后续）
 

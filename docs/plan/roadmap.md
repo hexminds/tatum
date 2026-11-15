@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -62,7 +62,7 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
 | B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
 | B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
-| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数、洗牌/解包、vpmovsx/zx、标量比较五片） | B3 | 数据 |
+| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数、洗牌/解包、vpmovsx/zx、标量比较、标量转换六片） | B3 | 数据 |
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
@@ -163,7 +163,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
 - **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm`
   3966→4046，Debug/Release 215/215。
 
-### B5 VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、vpmovsx/zx、标量比较五片已完成）
+### B5 VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、vpmovsx/zx、标量比较、标量转换六片已完成）
 
 背景：`vmovaps` 等只有 VEX 数据行的助记符，用 xmm16-31/ymm16-31 时报
 `requires an EVEX form`。本批按"逐个问 NASM"的方法分批补：
@@ -198,14 +198,16 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
   `.LIG.` 使 xmm 档次豁免 `avx512vl`；内存宽度随助记符元素宽度。
   顺带把 `NM` 旗标语义从「不接受任何装饰符」收窄为「不接受掩码与广播」，
   否则「无掩码但可 `{sae}`」的组合无处表达。
-- **待续**：`vcmpps/pd` 等的 k 目的形态（结构性改动：目的换成掩码
-  寄存器、谓词从 imm8 换成操作码扩展）、标量转换（`vcvt*2si`、
-  `vcvtss2sd`、`vcvtsd2ss`）。原先列在本条的 `vcomiss/d`/`vucomiss/d`
-  已在本批完成，`vcmpss/sd` 与 `vcmpps/pd` 同属 k 目的形态一并待续。
-
-  `vcomiss/d`、`vucomiss/d`）、标量转换（`vcvt*2si`、`vcvtss2sd`、
-  `vcvtsd2ss`）。方法照 B5：先跑 `temp/gs/vex_only.py` 确认 EVEX
-  是否存在，再逐形态对拍。
+- **已完成（2026-11-16）**：标量转换片 18 行——`vcvtss2sd`、`vcvtsd2ss`、
+  `vcvt{t,}ss2si`/`vcvt{t,}sd2si`（r32/r64 各一）、`vcvtsi2ss`/`vcvtsi2sd`
+  （寄存器与内存源各二）。五条实测结论：舍入权限**逐条不同**（精度保持
+  与纯截断的形式只收 `{sae}`，会丢精度的只收 `{rn,rd,ru,rz}-sae`，判据
+  是「这一步转换是否可能丢精度」）；舍入/SAE 要求寄存器源；掩码只在
+  ss2sd/sd2ss 目的上成立，其余标 `NM`；标量 `.LIG.` 豁免 `avx512vl`；
+  内存宽度随**源**元素宽度、元组按源宽取 `T4`/`T8`，与 W 位无关。
+- **待续**：仅剩 `vcmpps/pd`/`vcmpss/sd` 的 k 目的形态——目的换成掩码
+  寄存器、新增写掩码 `{k2}`（与 `{z}` 互斥）与 512 位 `{sae}`；谓词仍
+  是 `imm8`（低 5 位有效）。属结构性改动，单独一批做。
 - **不该补的**：`vaddsubps/pd`、`vhadd/hsub`、`vphadd/phsub`、`vpsign*`、
   `vaddsub*`（无 EVEX 形式）；`vpand/vpor/vpxor/vpandn`、`vmovdqa/dqu`
   （EVEX 改名 `vpandd/q`、`vmovdqa32/64`、`vmovdqu8/16/32/64`，已单独

@@ -595,7 +595,9 @@ vhsubps     vx,vx,vx/mvx  VEX.NDS.F2.0F:7D/r  avx
 vhsubpd     vx,vx,vx/mvx  VEX.NDS.66.0F:7D/r  avx
 
 vcvtss2sd   xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5A/r avx
+vcvtss2sd   xmm,xmm,xmm/m32 EVEX.NDS.LIG.SAE.F3.0F:5A/r.T4 avx512f
 vcvtsd2ss   xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5A/r avx
+vcvtsd2ss   xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.ER.F2.0F:5A/r.T8 avx512f
 
 vunpcklps   vx,vx,vx/mvx  VEX.NDS.NP.0F:14/r  avx
 vunpcklps   vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:14/r.TFV  avx512f
@@ -788,21 +790,37 @@ vcvttps2dq  vzx,m32bcst     EVEX.F3.0F:5B/r.T4      avx512f
 
 vcvtss2si   r32,xmm/m32   VEX.F3.0F:2D/r      avx
 vcvtss2si   r64,xmm/m32   VEX.W.F3.0F:2D/r    avx
+vcvtss2si   r32,xmm/m32   EVEX.LIG.NM.ER.F3.0F:2D/r.T4    avx512f
+vcvtss2si   r64,xmm/m32   EVEX.W.LIG.NM.ER.F3.0F:2D/r.T4  avx512f
 vcvttss2si  r32,xmm/m32   VEX.F3.0F:2C/r      avx
 vcvttss2si  r64,xmm/m32   VEX.W.F3.0F:2C/r    avx
+vcvttss2si  r32,xmm/m32   EVEX.LIG.NM.SAE.F3.0F:2C/r.T4   avx512f
+vcvttss2si  r64,xmm/m32   EVEX.W.LIG.NM.SAE.F3.0F:2C/r.T4 avx512f
 vcvtsd2si   r32,xmm/m64   VEX.F2.0F:2D/r      avx
 vcvtsd2si   r64,xmm/m64   VEX.W.F2.0F:2D/r    avx
+vcvtsd2si   r32,xmm/m64   EVEX.LIG.NM.ER.F2.0F:2D/r.T8    avx512f
+vcvtsd2si   r64,xmm/m64   EVEX.W.LIG.NM.ER.F2.0F:2D/r.T8  avx512f
 vcvttsd2si  r32,xmm/m64   VEX.F2.0F:2C/r      avx
 vcvttsd2si  r64,xmm/m64   VEX.W.F2.0F:2C/r    avx
+vcvttsd2si  r32,xmm/m64   EVEX.LIG.NM.SAE.F2.0F:2C/r.T8   avx512f
+vcvttsd2si  r64,xmm/m64   EVEX.W.LIG.NM.SAE.F2.0F:2C/r.T8 avx512f
 
 vcvtsi2ss   xmm,xmm,m32!  VEX.NDS.F3.0F:2A/r  avx
 vcvtsi2ss   xmm,xmm,r32   VEX.NDS.F3.0F:2A/r  avx
 vcvtsi2ss   xmm,xmm,m64!  VEX.NDS.W.F3.0F:2A/r avx
 vcvtsi2ss   xmm,xmm,r64   VEX.NDS.W.F3.0F:2A/r avx
+vcvtsi2ss   xmm,xmm,m32!  EVEX.NDS.LIG.NM.ER.F3.0F:2A/r.T4   avx512f
+vcvtsi2ss   xmm,xmm,r32   EVEX.NDS.LIG.NM.ER.F3.0F:2A/r      avx512f
+vcvtsi2ss   xmm,xmm,m64!  EVEX.NDS.W.LIG.NM.ER.F3.0F:2A/r.T8 avx512f
+vcvtsi2ss   xmm,xmm,r64   EVEX.NDS.W.LIG.NM.ER.F3.0F:2A/r    avx512f
 vcvtsi2sd   xmm,xmm,m32!  VEX.NDS.F2.0F:2A/r  avx
 vcvtsi2sd   xmm,xmm,r32   VEX.NDS.F2.0F:2A/r  avx
 vcvtsi2sd   xmm,xmm,m64!  VEX.NDS.W.F2.0F:2A/r avx
 vcvtsi2sd   xmm,xmm,r64   VEX.NDS.W.F2.0F:2A/r avx
+vcvtsi2sd   xmm,xmm,m32!  EVEX.NDS.LIG.NM.ER.F2.0F:2A/r.T4   avx512f
+vcvtsi2sd   xmm,xmm,r32   EVEX.NDS.LIG.NM.ER.F2.0F:2A/r      avx512f
+vcvtsi2sd   xmm,xmm,m64!  EVEX.NDS.W.LIG.NM.ER.F2.0F:2A/r.T8 avx512f
+vcvtsi2sd   xmm,xmm,r64   EVEX.NDS.W.LIG.NM.ER.F2.0F:2A/r    avx512f
 
 # ---------------- AVX 比较（标志寄存器结果） ----------------
 # EVEX 形式仍是标志结果，故**没有掩码**（NM）；但新增了 {sae}

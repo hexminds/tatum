@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -384,6 +384,18 @@ NASM 的元组类型名直接当比例值。
     含 `avx512f`）。于是「有 F 无 BW」的探针就是 `cpu avx512f`，
     `cpu avx512bw` 则用来验证累进关系。比拿具体 CPU 型号试更精确——
     型号表里没有「有 F 无 BW」的处理器。
+30. **舍入权限不能按族推，要看这一步是否可能丢精度**：`vcvt*` 八个助记符
+    里，`vcvtss2sd`（精度保持）与 `vcvttss2si`/`vcvttsd2si`（纯截断）只收
+    裸 `{sae}`；`vcvtsd2ss`、`vcvtss2si`、`vcvtsd2si`、`vcvtsi2ss`、
+    `vcvtsi2sd` 只收 `{rn,rd,ru,rz}-sae`。同一个前缀的族里 SAE 与 ER
+    各占一半，且错向是双向的（把 SAE 写成 ER、把 ER 写成 SAE 都会
+    静默编出不同字节）。判据：结果精度可能下降或需要选择舍入方向 →
+    ER；只抑制异常、舍入方式唯一 → SAE。
+31. **对拍用例必须写全操作数、写明内存尺寸**：NASM 收 NDS 的两操作数
+    简写（`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），也允许 `[rax]` 在
+    m32/m64 双形式下默认取小的；tatum 两者都要求显式（写全三操作数、
+    标 `dword`/`qword`）。这类差异表现为「NASM 通过、tatum 报错」，
+    很容易被误判成实现 bug——先看是不是简写或省了尺寸修饰。
 
 ## 7. 手动开发检查清单〔人工〕
 

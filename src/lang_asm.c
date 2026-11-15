@@ -3455,17 +3455,18 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     if (f->kind == 6) {
         /* EVEX 形式：LL 随 l（0/1/2）；{k}/{z} 装饰符只允许出现在
          * 目标操作数上（Intel 约定），内存 disp8 按元组 N 压缩。 */
-        /* 部分 EVEX 形式（VPMOVM2* / VPMOV*2M / VCOMIS*）不支持掩码，
-         * EVEX.aaa 等字段必须为保留值；数据行以 NM 标志声明。NM 只
-         * 管掩码与广播，舍入/SAE 另由 ER/SAE 单独授权——VCOMISS 正是
-         * 「无掩码但可 {sae}」的组合，两者不能合成一个开关。 */
+        /* 部分 EVEX 形式（VPMOVM2* / VPMOV*2M / VCOMIS* / VCVT*2SI）
+         * 不支持掩码，EVEX.aaa 等字段必须为保留值；数据行以 NM 标志
+         * 声明。NM 只管掩码与广播，舍入/SAE 另由 ER/SAE 单独授权——
+         * VCOMISS 与 VCVTSI2SS 都是「无掩码但可 {sae}/{rn-sae}」的
+         * 组合，两者不能合成一个开关。 */
         if (f->nomask) {
             for (int i = 0; i < (int)ol->n; i++) {
                 if (ol->ops[i].mask || ol->ops[i].zeroing ||
                     ol->ops[i].bcst) {
                     diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
-                                  "instruction '%s' does not accept "
-                                  "decorators",
+                                  "instruction '%s' does not accept mask "
+                                  "or broadcast decorators",
                                   d->mn);
                     return false;
                 }

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1300,8 +1300,14 @@ dq 0x1234
   标量 `.LIG.` 使 xmm 档次豁免 `avx512vl`。低编号寄存器无装饰符时仍走
   VEX，字节不变。为此把 `NM` 旗标的语义从「不接受任何装饰符」收窄为
   「不接受掩码与广播」，舍入/SAE 交由 `ER`/`SAE` 单独声明。
-  剩余缺口为：`vcmpps/pd` 等 k 目的比较形态、标量转换的 EVEX 新形态、
-  融合乘加（FMA）。
+  标量转换的 EVEX 形式也已补齐：`vcvtss2sd`、`vcvtsd2ss`、`vcvtss2si`/
+  `vcvttss2si`/`vcvtsd2si`/`vcvttsd2si`（r32/r64 各一）、`vcvtsi2ss`/
+  `vcvtsi2sd`（寄存器与内存源各二）。注意这一族**舍入权限不统一**：
+  精度保持或纯截断的形式（`vcvtss2sd`、`vcvttss2si`、`vcvttsd2si`）只收
+  裸 `{sae}`；会丢精度的形式（`vcvtsd2ss`、`vcvtss2si`、`vcvtsd2si`、
+  `vcvtsi2ss`、`vcvtsi2sd`）只收 `{rn,rd,ru,rz}-sae`。掩码只出现在
+  `vcvtss2sd`/`vcvtsd2ss` 的目的上，其余形式（`NM`）不接受掩码与广播。
+  剩余缺口为：`vcmpps/pd`/`vcmpss/sd` 等 k 目的比较形态、融合乘加（FMA）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

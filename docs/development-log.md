@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1048,3 +1048,54 @@ source_of_truth: true
   `check_insn_tables.py` 表头一致（909 助记符 / 1794 形式）。
 - **遗留问题**：`vcmpps/pd`/`vcmpss/sd` 的 k 目的形态（结构性改动）与
   标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）仍缺；FMA（D1）未做。
+
+### 2026-11-16 B5：标量转换 `vcvt*` 的 EVEX 形式（P8 后续，第六片）
+
+- **提交**：`PENDING`。
+- **修改内容**：
+  - 数据 18 行：`vcvtss2sd`、`vcvtsd2ss` 各 1 行；`vcvtss2si`/
+    `vcvttss2si`/`vcvtsd2si`/`vcvttsd2si` 各 2 行（r32/r64，源写
+    `xmm/m32` 或 `xmm/m64`，源宽与 W 位无关）；`vcvtsi2ss`/`vcvtsi2sd`
+    各 4 行（r32/r64/m32!/m64!）。形式 1794→1812，助记符仍 909。
+    原清单只列 `vcvt*2si`、`vcvtss2sd`、`vcvtsd2ss`，本批顺手把同族的
+    `vcvtsi2ss`/`vcvtsi2sd` 一并补齐，避免留下半个族的尾巴。
+  - 五条实测结论：
+    1. **舍入权限逐条不同，不能按族推**：`vcvtss2sd`（精度保持）与
+       截断版 `vcvttss2si`/`vcvttsd2si` 是 SAE 族（只收裸 `{sae}`）；
+       `vcvtsd2ss`（精度下降）与不截断的 `vcvtss2si`/`vcvtsd2si`、
+       `vcvtsi2ss`/`vcvtsi2sd` 是 ER 族（只收 `{rn,rd,ru,rz}-sae`）。
+       八个助记符里 SAE 与 ER 各占一半，错向是双向的。
+    2. 舍入/SAE 要求寄存器源（内存源报 `embedded rounding ... only
+       with a register source`），与 B4 一致。
+    3. 掩码只出现在 `vcvtss2sd`/`vcvtsd2ss` 的目的上；`*2si`（GPR
+       目的）与 `vcvtsi2ss`/`vcvtsi2sd`（SDM 无 `{k1}{z}`）标 `NM`。
+       这是 `NM` 收窄后首次出现「NM + ER 共存」的行。
+    4. 标量 `.LIG.`：P2 的 LL 恒 `00`，xmm 档次豁免 `avx512vl`。
+    5. 内存宽度随**源**元素宽度、元组按源宽取 `T4`/`T8`：
+       `vcvtss2si r64, dword [rax]` 合法，`vcvtss2si eax, qword [rax]`
+       被拒。
+  - **诊断文案修正**：`NM` 的拒收文案 `does not accept decorators` 在
+    收窄语义后会误导（`vcvtsi2ss xmm1, xmm2, eax, {rn-sae}` 是收的），
+    改为 `does not accept mask or broadcast decorators`。无 Golden 或
+    文档引用该串，测试按失败面断言，不受影响。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（文案）、
+  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
+  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
+  `docs/guide-add-instruction.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、
+  `docs/development-status.md`。
+- **新增测试**：168 项检查（84 用例 = 60 正例 + 24 反例）。正例含 VEX
+  回退字节、高编号寄存器与 GPR 源、目的掩码、SAE/ER 两族共四种舍入
+  模式、T4/T8 的 disp8 与 disp32 回退、等价挂目的写法；反例含掩码、
+  两族互串、舍入配内存源、内存宽度、ymm/zmm、参数个数、cpu 门控。
+  `test_lang_asm` 4500 → 4668。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
+  告警；NASM 3.02 逐字节对拍 **87 例 0 差异**（23 例双方都拒绝、4 例
+  cpu 门控单侧断言、2 例 tatum 语法超集单侧断言）；B5 标量比较 46、
+  `vpmovsx` 141、洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76
+  回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 /
+  1812 形式）。
+- **遗留问题**：B5 只剩 `vcmpps/pd`/`vcmpss/sd` 的 k 目的形态；两处
+  既有差异（NASM 收 NDS 两操作数简写、`[rax]` 在 m32/m64 双形式下
+  默认 dword）按「明确优先于隐式」保留，已写入 guide 陷阱 31；FMA（D1）
+  未做。
