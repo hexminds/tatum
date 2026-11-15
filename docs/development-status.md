@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -60,7 +60,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    「不接受任何装饰符」**收窄为「不接受掩码与广播」**（`lang_asm.c` 的
    `f->nomask` 检查去掉 `rc` 一项；现有 19 行 NM 数据均未标 `ER`/`SAE`，
    行为不变）。新增 82 项检查，NASM 对拍 46 例 0 差异；`test_lang_asm`
-   4418→4500，Debug 215/215。提交 `PENDING`。
+   4418→4500，Debug 215/215。提交 `b17f805`。
 2. **2026-11-15 B5 `vpmovsx/zx` 半宽源扩展传送**：本片 36 行——
    `vpmov{s,z}xbw/bd/bq/wd/wq/dq` 各三种宽度。形态特点是**源恒为半个
    目的宽度**（bw/wd/dq 系依次接 xmm/xmm/ymm，bd/bq/wq 系依次接

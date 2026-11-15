@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1013,7 +1013,7 @@ source_of_truth: true
 
 ### 2026-11-15 B5：标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX 形式（P8 后续，第五片）
 
-- **提交**：`PENDING`。
+- **提交**：`b17f805`。
 - **修改内容**：
   - 数据 4 行：`vcomiss`/`vucomiss`（`EVEX.LIG.NM.SAE.NP.0F:2F`/`2E`，
     元组 `T4`）、`vcomisd`/`vucomisd`（`EVEX.W.LIG.NM.SAE.66.0F:2F`/`2E`，
