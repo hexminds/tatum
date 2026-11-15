@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -511,3 +511,35 @@ source_of_truth: true
   - 无 ASan/UBSan 构建与 fuzz 目标，已在 `charter.md` §7 登记为安全缺口。
   - `AGENTS.md` 未瘦身（规则仍在 §6–§9，process 文档是展开而非替代）。
 - **详情**：`.ai/sessions/SESSION-20261115-02.md`。
+
+### 2026-11-15 需求编号与追踪矩阵（03/07 角色）
+
+- **提交**：本批（哈希见紧随的补记提交）。
+- **修改内容**：补齐 lucia 框架中最后两块空缺：
+  - 新增 `docs/requirements.md`：46 条 FR（按编码家族分组：预处理 13、
+    汇编语言 6、指令编码 17、输出与 CLI 7、工具链 3）+ 6 条 NFR；
+    写明编号粒度规则（一条 FR 必须能被一组具名 CTest 证明）与状态定义。
+  - 新增 `docs/traceability.md`：FR/NFR → 设计出处 → ADR → 实现文件 →
+    测试用例名 的全链路矩阵，另有「覆盖缺口」表集中说明 FR-30 部分
+    实现、FR-31～33 未实现、NFR-01 仅 Windows 实测。
+  - `tests/check_docs.py`：`REF_RE` 增加 FR/NFR，需求定义只认
+    `requirements.md` 表格首列（防止正文引用自证定义）；新增追踪覆盖
+    校验（每条 FR/NFR 必须在矩阵中出现），自检 7→9 类。
+  - `docs/00-index.md`：01–09 映射表中 03、07 由「空缺」改为已建，
+    登记两份新文档并说明「为什么按家族编而不按助记符编」。
+- **修改范围**：`docs/requirements.md`、`docs/traceability.md`（新增）、
+  `docs/00-index.md`、`docs/development-status.md`、
+  `docs/development-log.md`、`tests/check_docs.py`。代码零改动。
+- **新增测试**：`check_docs` 自检新增两类——「引用未定义的 FR」与
+  「需求已定义但矩阵缺行」；共 9 类。未注册新 CTest 用例（门禁仍由
+  现有 `check_docs` 承载，用例数保持 215）。
+- **执行命令/结果**：`check_docs --selftest` → 40 docs / 39 ids /
+  53 links / 182 id refs / 52 requirements traced / 6 ADRs /
+  20 indexed，自检 9/9；`gen_test_docs --check`、`check_doc_cpu_names`、
+  `check_insn_tables`、`check_lexer_dfa`、`doc_version --check` 全通过。
+  纯文档 + 门禁脚本改动，按 `AGENTS.md` §6.1 不重跑构建与 ctest。
+- **遗留问题**：
+  - 矩阵里 FR-30 只有正例、无 VL 负例；FR-31～33 尚未实现，缺口已由
+    矩阵显式暴露，不再是隐性债务。
+  - `development-plan.md` 拆分与 `AGENTS.md` 瘦身仍未做。
+- **详情**：`.ai/sessions/SESSION-20261115-03.md`。

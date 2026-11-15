@@ -1,0 +1,105 @@
+---
+title: 追踪矩阵
+doc_id: TRACE
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
+# 追踪矩阵
+
+> 需求（[`requirements.md`](./requirements.md)）→ 设计 → ADR → 实现 → 测试
+> 的全链路对照，对应 lucia 的 `07-traceability`。
+>
+> **校验**：`tests/check_docs.py` 要求 `requirements.md` 中定义的每个
+> FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
+
+## 1. 功能需求矩阵
+
+缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，
+`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `architecture.md`，
+`obj` = `design-object-files.md`。
+
+| FR | 设计出处 | ADR | 实现 | 测试 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| FR-01 | `kw` §1；`syntax` §2 | — | `src/lexer.c`、`src/lang_lexer.c` | `test_lexer`、`test_lang_lexer`、`golden_escape`、`golden_comment` | 已实现 |
+| FR-02 | `kw` §3 | ADR-0004 | `src/preproc.c`、`src/macro.c` | `test_macro`、`golden_define_basic`、`golden_define_param`、`golden_define_paren_zero` | 已实现 |
+| FR-03 | `kw` §3 | ADR-0004 | `src/preproc.c` | `golden_xdefine`、`golden_icase` | 已实现 |
+| FR-04 | `kw` §3 | — | `src/preproc.c`、`src/strutil.c` | `golden_concat`、`golden_str_defstr`、`golden_str_deftok`、`golden_str_strcat` | 已实现 |
+| FR-05 | `kw` §1 | — | `src/lexer.c` | `golden_continuation`、`golden_comment_block`、`golden_comment_block_scope`、`golden_comment_nesting_default` | 已实现 |
+| FR-06 | `kw` §4；`macro` §2–§4 | — | `src/preproc.c`、`src/macro.c` | `test_expand`、`golden_macro_basic`、`golden_macro_args`、`golden_fail_macro_recursive` | 已实现 |
+| FR-07 | `kw` §4；`macro` §3.3 | ADR-0004 | `src/preproc.c` | `golden_macro_local`、`golden_macro_rotate`、`golden_macro_rep`、`golden_max_rep_cli` | 已实现 |
+| FR-08 | `kw` §4 | — | `src/preproc.c` | `golden_ctx_stack`、`golden_fail_pop_empty` | 已实现 |
+| FR-09 | `kw` §3 | — | `src/strutil.c`、`src/preproc.c` | `golden_str_strlen`、`golden_str_substr`、`golden_str_str`、`golden_fail_substr_range` | 已实现 |
+| FR-10 | `kw` §6 | — | `src/preproc.c`、`src/expr.c` | `golden_if_basic`、`golden_if_nested`、`golden_ifidn`、`golden_cond_env` | 已实现 |
+| FR-11 | `kw` §5 | — | `src/preproc.c`、`src/lang_lexer.c` | `golden_include_rel`、`golden_include_path`、`golden_pathsearch`、`golden_depend` | 已实现 |
+| FR-12 | `kw` §4 | — | `src/preproc.c` | `golden_macro_overload`、`golden_fail_macro_overload_overlap`、`golden_macro_default_expr` | 已实现 |
+| FR-13 | `kw` §3–§4 | — | `src/preproc.c` | `golden_namespace`、`golden_unmacro`、`golden_macro_name_refs` | 已实现 |
+| FR-14 | `syntax` §9.1 | — | `src/lang_parser.c`、`src/lang_symbol.c` | `golden_lang_asm`、`golden_lang_asm_duplicate`、`golden_lang_asm_undefined` | 已实现 |
+| FR-15 | `syntax` §9.2 | — | `src/lang_asm.c`、`src/lang_ir.c` | `golden_lang_bin`、`golden_lang_align_invalid`、`test_lang_asm` | 已实现 |
+| FR-16 | `syntax` §9.3 | — | `src/lang_asm.c`、`src/lang_symbol.c` | `golden_lang_elf64_org`、`test_directives`、`doc_cpu_names` | 已实现 |
+| FR-17 | `syntax` §7；`kw` §2 | — | `src/expr.c`、`src/lang_eval.c` | `test_expr`、`golden_fail_divzero`、`golden_fail_param_range` | 已实现 |
+| FR-18 | `syntax` §9.4 | — | `src/lang_symbol.c` | `test_lang_symbol`、`golden_lang_redefinition`、`golden_lang_trace` | 已实现 |
+| FR-19 | `syntax` §9 | — | `src/lang_parser.c`、`src/lang_ir.c` | `test_lang_parser`、`test_lang_exec`、`golden_lang_asm_insn` | 已实现 |
+| FR-20 | `insn` §2–§3 | ADR-0001 | `tools/insns.dat`、`src/lang_insn_tables.h`（生成） | `insn_tables_gen`、`test_lang_asm` | 已实现 |
+| FR-21 | `insn` §3 | ADR-0002 | `src/lang_asm.c` | `test_lang_asm`、`golden_lang_asm_range` | 已实现 |
+| FR-22 | `insn` §4；`syntax` §9.6 | ADR-0001 | `tools/insns.dat`、`src/lang_asm.c` | `insn_tables_gen`、`test_lang_asm` | 已实现 |
+| FR-23 | `insn` §5（B1） | ADR-0001 | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm` | 已实现 |
+| FR-24 | `insn` §5（C1） | ADR-0001 | `src/lang_asm.c` | `test_lang_asm` | 已实现 |
+| FR-25 | `insn` §5（C2） | ADR-0001 | `src/lang_asm.c` | `test_lang_asm` | 已实现 |
+| FR-26 | `insn` §5（B1.6） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
+| FR-27 | `insn` §5（B2.1–B2.2） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
+| FR-28 | `insn` §5（B2.3–B2.4） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
+| FR-29 | `insn` §5（B1.5） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
+| FR-30 | `insn` §5（B3） | — | `tools/cpus.dat`、`src/lang_asm.c` | `test_lang_asm`（仅正例；VL 负例缺失） | 部分 |
+| FR-31 | `insn` §5（B2.5） | — | 未实现 | 无 | 未实现 |
+| FR-32 | `plan` §5（C3） | — | 未实现 | 无 | 未实现 |
+| FR-33 | `plan` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
+| FR-34 | `syntax` §9.6 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`、`golden_lang_asm_insn` | 已实现 |
+| FR-35 | `syntax` §9.6 | — | `src/lang_asm.c` | `test_lang_asm`、`golden_lang_asm_range` | 已实现 |
+| FR-36 | `syntax` §9.3；`kw` §7 | — | `tools/cpus.dat`、`src/lang_cpu_tables.h`（生成） | `doc_cpu_names`、`test_lang_asm` | 已实现 |
+| FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
+| FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
+| FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |
+| FR-40 | `kw` §7–§8 | — | `src/config.c`、`src/opts.c` | `test_config`、`golden_config_default`、`golden_show_config_actual_merged` | 已实现 |
+| FR-41 | `syntax` §9.5；`testing` §1 | — | `src/diag.c` | `test_diag`、`golden_fail_location`、`golden_fail_fatal` | 已实现 |
+| FR-42 | `kw` §7 | ADR-0006 | `src/cli.c`、`src/lang_run.c` | `golden_lang_cli_branch_auto`、`golden_lang_cli_branch_none`、`golden_lang_cli_invalid_frontend` | 已实现 |
+| FR-43 | `syntax` §9.5 | — | `src/cli.c`、`src/config.c` | `golden_cli_duplicate_output`、`golden_cli_empty_output`、`golden_cli_same_file`、`golden_cli_output_unwritable` | 已实现 |
+| FR-44 | `insn` §6；`AGENTS.md` §5.1 | ADR-0003 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`tests/gen_test_docs.py` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync` | 已实现 |
+| FR-45 | `syntax` §2.5 | ADR-0003 | `tools/gen_lexer_dfa.py`、`docs/web/js/lexer-dfa.js`（生成） | `lexer_dfa_gen`、`lexer_dfa_diff`、`golden_lang_dump_tokens` | 已实现 |
+| FR-46 | `00-index`；`process/document-versioning.md` | ADR-0003 | `tests/check_docs.py`、`tests/doc_version.py`、`.githooks/pre-commit` | `check_docs`、`test_docs_sync` | 已实现 |
+
+## 2. 非功能需求矩阵
+
+| NFR | 设计出处 | 实现/约束 | 验收 | 状态 |
+| --- | --- | --- | --- | --- |
+| NFR-01 | `AGENTS.md` §8 | `CMakeLists.txt` 平台分支 | 各平台构建 + 完整 ctest（当前仅 Windows 实测） | 部分 |
+| NFR-02 | `tech-selection.md` §4 | 无常量依赖；`compat.h` 隔离平台差异 | 依赖清单审查 | 已实现 |
+| NFR-03 | `AGENTS.md` §5 | `/W4`、`-Wall -Wextra -Wpedantic` | 构建日志零 warning | 已实现 |
+| NFR-04 | `AGENTS.md` §5.1 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
+| NFR-05 | `AGENTS.md` §6.3 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `development-log.md` | 已实现 |
+| NFR-06 | `syntax` §9.5 | `src/diag.c` | `golden_fail_location`、`test_diag` | 已实现 |
+
+## 3. 覆盖缺口
+
+以下条目在需求表里是「未实现」或「部分」，此处集中说明影响，避免在矩阵
+里被当成已完成：
+
+| 条目 | 缺口 | 影响 | 去向 |
+| --- | --- | --- | --- |
+| FR-30 | EVEX 的 xmm/ymm 形式未按 `avx512vl` 门控，`cpu avx512f` 下 `vaddps xmm1, xmm2, xmm3` 仍被接受 | 生成真实硬件需 VL 的指令时门控失效；「假覆盖」比未实现更难查 | B3 |
+| FR-31 | 半宽转换（`vcvttpd2udq` 等）与 `vfpclass` 广播未登记 | 该族指令报 `unsupported instruction` | B2.5（需先改形式模型） |
+| FR-32 | gather/scatter 无 VSIB 寻址能力 | 该族完全不可用 | C3 |
+| FR-33 | FMA3 / F16C / AES-NI / BMI2 / SSE4a 数据行缺失 | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D1–D5 |
+| NFR-01 | 仅 Windows + MSVC 有完整实测记录；Linux/macOS 未在近期验证 | 跨平台结论缺少证据 | 择机补跑 |
+
+## 4. 维护规则
+
+1. `requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py`
+   会检查覆盖。
+2. 状态变更两处同时改；只改一处即视为文档不一致。
+3. 测试列写**用例名**，不写「已测试」。新增用例覆盖旧缺口时同步更新。
+4. 「未实现」条目的去向必须在 `development-plan.md` 有对应任务组。
+5. 本文件不复制用例说明——用例语义在 `test-cases.md`（生成物）。

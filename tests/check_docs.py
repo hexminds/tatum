@@ -18,8 +18,11 @@
   6. ID 引用完整性：文中引用的 `ADR-NNNN`（对应 `docs/adr/` 文件）、
      `INV-NN`（对应 `docs/charter.md` 的不变量表）、`BUG-NNN`（对应
      `.ai/bug-log.md` 条目）、`SESSION-YYYYMMDD-NN`（对应
-     `.ai/sessions/` 文件）必须存在。`TC-NNN` 暂不校验——任务卡尚未
-     积累，等 `.ai/task-cards/` 有实体后开启。
+     `.ai/sessions/` 文件）、`FR-NN` / `NFR-NN`（对应
+     `docs/requirements.md` 表格首列）必须存在。`TC-NNN` 暂不校验——
+     任务卡尚未积累，等 `.ai/task-cards/` 有实体后开启。
+  7. 追踪覆盖：`docs/requirements.md` 定义的每个 FR / NFR 必须在
+     `docs/traceability.md` 里出现（即矩阵有对应行）。
 
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
@@ -56,8 +59,12 @@ REF_RE = {
     "INV": re.compile(r"\bINV-(\d{2})\b"),
     "BUG": re.compile(r"\bBUG-(\d{3})\b"),
     "SESSION": re.compile(r"\bSESSION-(\d{8}-\d{2})\b"),
+    "FR": re.compile(r"\bFR-(\d{2})\b"),
+    "NFR": re.compile(r"\bNFR-(\d{2})\b"),
 }
 BUG_HEADING_RE = re.compile(r"^##\s+(BUG-\d{3})\b", re.MULTILINE)
+# 需求定义只认表格首列，避免「正文里引用一次就算定义」。
+REQ_ROW_RE = re.compile(r"^\|\s*((?:N?FR)-\d{2})\s*\|", re.MULTILINE)
 
 
 def controlled_files(root: Path) -> list[Path]:
@@ -237,6 +244,11 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
         for path in sessions.glob("SESSION-*.md"):
             defined["SESSION"].add(path.stem)
 
+    req = root / "docs" / "requirements.md"
+    if req.is_file():
+        for token in REQ_ROW_RE.findall(req.read_text(encoding="utf-8")):
+            defined["FR" if token.startswith("FR-") else "NFR"].add(token)
+
     return defined
 
 
@@ -258,6 +270,27 @@ def check_id_refs(path: Path, root: Path, defined: dict[str, set[str]]) -> tuple
                     f"{path.relative_to(root)}: 引用了未定义的 {token}"
                 )
     return checked, errors
+
+
+def check_traceability(
+    root: Path, defined: dict[str, set[str]]
+) -> tuple[int, list[str]]:
+    """每条 FR/NFR 必须在 traceability.md 里有一行。"""
+    tokens = defined["FR"] | defined["NFR"]
+    if not tokens:
+        return 0, []
+    trace = root / "docs" / "traceability.md"
+    if not trace.is_file():
+        return 0, [
+            "docs/traceability.md 不存在，但 docs/requirements.md 已定义需求"
+        ]
+    text = trace.read_text(encoding="utf-8")
+    errors = [
+        f"docs/traceability.md: 矩阵缺少 {token} 的行"
+        for token in sorted(tokens)
+        if token not in text
+    ]
+    return len(tokens), errors
 
 
 def check_index(root: Path) -> tuple[int, list[str]]:
@@ -321,6 +354,9 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         ref_count += checked
         errors.extend(ref_errors)
 
+    traced, trace_errors = check_traceability(root, defined)
+    errors.extend(trace_errors)
+
     adr_count, adr_errors = check_adr(root, docs)
     errors.extend(adr_errors)
     indexed, index_errors = check_index(root)
@@ -331,6 +367,7 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         "ids": len(ids),
         "links": link_count,
         "refs": ref_count,
+        "traced": traced,
         "adrs": adr_count,
         "indexed": indexed,
     }
@@ -368,7 +405,16 @@ def _build_fixture(root: Path) -> None:
         _fm("charter", "CHARTER") + "| INV-01 | 不变量样例 |\n", encoding="utf-8"
     )
     (root / "docs" / "00-index.md").write_text(
-        _fm("index", "INDEX") + "见 a.md、charter.md。\n", encoding="utf-8"
+        _fm("index", "INDEX") + "见 a.md、charter.md、requirements.md、traceability.md。\n",
+        encoding="utf-8",
+    )
+    (root / "docs" / "requirements.md").write_text(
+        _fm("req", "REQ") + "| FR-01 | 样例需求 |\n",
+        encoding="utf-8",
+    )
+    (root / "docs" / "traceability.md").write_text(
+        _fm("trace", "TRACE") + "| FR-01 | 设计 | — | 实现 | 测试 | 已实现 |\n",
+        encoding="utf-8",
     )
     (root / ".ai" / "bug-log.md").write_text(
         "# Bug 台账\n\n## BUG-001 样例\n", encoding="utf-8"
@@ -430,6 +476,18 @@ def _selftest() -> list[str]:
             "未定义的 INV-99",
             lambda t: t + "另见 INV-99。\n",
         ),
+        (
+            "引用未定义的 FR",
+            "docs/a.md",
+            "未定义的 FR-99",
+            lambda t: t + "另见 FR-99。\n",
+        ),
+        (
+            "追踪矩阵缺行",
+            "docs/requirements.md",
+            "矩阵缺少 FR-02",
+            lambda t: t + "| FR-02 | 新需求 |\n",
+        ),
     ]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -485,6 +543,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"check_docs: OK ({stats['docs']} docs, {stats['ids']} unique ids, "
             f"{stats['links']} links, {stats['refs']} id refs, "
+            f"{stats['traced']} requirements traced, "
             f"{stats['adrs']} ADRs, {stats['indexed']} indexed)"
         )
 
@@ -500,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {item}")
             rc = 1
         else:
-            print("check_docs selftest: OK (7 类错误均被检出)")
+            print("check_docs selftest: OK (9 类错误均被检出)")
     return rc
 
 

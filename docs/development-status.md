@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -45,7 +45,14 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 最近完成（倒序）
 
-1. **2026-11-15 文档框架移植（P2 机制补齐）**：`docs/process/` 补齐到 10 份
+1. **2026-11-15 需求编号与追踪矩阵（03/07）**：新增 `docs/requirements.md`
+   （46 条 FR + 6 条 NFR，按编码家族分组，不按助记符逐条编）与
+   `docs/traceability.md`（FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵 +
+   覆盖缺口表）；`check_docs.py` 增加 FR/NFR 引用完整性与追踪覆盖校验，
+   自检 7→9 类；`00-index` 的 03/07 由「空缺」改为已建。矩阵本身暴露的
+   事实：FR-30 只有正例没有 VL 负例、FR-31～33 未实现、NFR-01 仅 Windows
+   实测。
+2. **2026-11-15 文档框架移植（P2 机制补齐）**：`docs/process/` 补齐到 10 份
    （新增 DoR / DoD / tdd-policy / document-versioning /
    notification-protocol / branching-strategy）；新增 `docs/charter.md`
    （范围、Non-goals、INV-01～08、安全边界）、`glossary.md`、
@@ -57,7 +64,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    留档 `temp/build-legacy-20261115`）。受控文档 24→38 份、48 处 ID 引用
    纳入校验；代码零改动，沿用 Debug/Release 215/215。
 
-2. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
+3. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
    机制——`docs/00-index.md`（文档地图）、`docs/adr/`（模板 + 索引 +
    6 条回溯 ADR）、`docs/process/`（ai-workflow / task-card /
    session-handoff / change-control）、`.ai/`（任务卡 / 交接 / Bug 台账）；
@@ -65,45 +72,45 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    头部改由 `tests/gen_test_docs.py` 输出；新增 `tests/check_docs.py`
    门禁（含 4 类错误注入自检）并注册 CTest，用例 214→215。
    既有文档名、`AGENTS.md` 红线、§6.1 验证矩阵均未改动。
-3. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
+4. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
    `docs/guide-add-instruction.md`（读者与阅读路径、步骤 0–8、编码
    事实速查、测试矩阵、B2 实测陷阱、手动清单）；`AGENTS.md` §9.1
    增加“读者”列与“按角色速查”；status 文档地图同步读者列；
    design/testing/plan/syntax 顶部增加读者说明或指南链接。纯文档，
    `gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-4. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
+5. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
    打包 47 行（含复核补测的 6 个广播行）、BW 移位与掩码传送 13 行、
    DQ 位逻辑/分类/抽取插入/范围 28 行、DQ 全宽 W1 转换 12 行；
    形式 1362→1462、助记符 833→853；测试 52+25+33+16 正例与
    12+14+18+10 负例，复核补测另加 28 正例 + 7 负例；NASM 3.02 +
    iced-x86 1.22.0 双重核对；test_lang_asm 3296→3726 项检查；
    Debug/Release 214/214。
-5. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
+6. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
    增加阅读分级与标题定位命令，§5.1 禁止整读生成物/大型数据文件；
    status 顶部加阅读提示与摘要模式命令；log 顶部加禁止整读说明。
    纯文档，`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-6. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
+7. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
    `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
    跳过行尾噪声）。Debug/Release 214/214。
-7. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
+8. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
-8. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
+9. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
-9. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
+10. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
    EVEX ModRM.rm）与 `vpmovd2m/q2m`（k 在 ModRM.reg）4 行；新增
    `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833。
-10. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
+11. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
    为 ModRM.reg/rm 与 VEX.vvvv 源；新增 `E_KREG` 诊断；形式 1291→1358、
    助记符 778→829。修正计划预设：掩码指令是 VEX 编码而非 EVEX。
-11. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
+12. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
    掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播、压缩/扩展、
    18 个窄化存储助记符。
-12. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
+13. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
    （`70a21bc`）：独立计划 6 个任务完成；差分语料 100 条。
-13. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
+14. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
 
 ## 下一步（建议顺序）
 
@@ -118,9 +125,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 4. **B4 ER/PF**（可选，PF 依赖 C3）、`vrangess/sd`、打包形式 SAE/ER。
 5. **D1–D5 VEX 时代缺口**（FMA3/F16C/AES-NI/BMI2/SSE4a）、**D6 MMX
    评估**、**E 手写编码器迁移评估**、**F 性能改进**（可选）。
-6. **文档框架收尾（可并行，优先级低于编码）**：`03` 需求编号与 `07`
-   追踪矩阵需先把 `syntax-v0.1.md` §9 的 1462 个形式按特性组归类（约
-   30–45 条 FR），属独立批次；`development-plan.md` 拆成
+6. **文档框架收尾（可并行，优先级低于编码）**：`development-plan.md` 拆成
    `plan/roadmap` + `plan/risks`；`AGENTS.md` 瘦身（规则搬到 process 后
    只留契约与速查）。编号化重排（P3）风险最高，非必要不做。
 
@@ -140,15 +145,14 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
 | `development-log.md` 增长 | 当前 418 行/28 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
-| 追踪矩阵未建立（`07` 角色） | FR → 设计 → ADR → 测试的全链路矩阵需要先有 FR 编号体系（当前需求散在 `syntax-v0.1.md`） | 需先做特性组归类，独立批次 |
-| 需求未编号（`03` 角色） | 需求实体是 1462 个指令形式，逐条编 FR 不可维护 | 与追踪矩阵同批 |
 | 无 ASan/UBSan 构建与 fuzz | `charter.md` §7 已列为安全缺口；当前只有常规边界检查 | 待立项 |
 | 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
 
 工作区状态：B2.1–B2.4 数据批次、新增指令指南、文档框架 P1 骨架
-（`9aaa1a5`）与本轮 P2 机制补齐（`a8b024f`）均已提交。Debug/Release 完整 ctest 均
-**215/215**，`test_lang_asm` **3726** 项检查；生成物与检查脚本一致；
-`build/` 已按新路径重建，`.githooks/pre-commit` 已在本仓启用。
+（`9aaa1a5`）、P2 机制补齐（`a8b024f`）与 03/07 需求追踪矩阵均已提交。
+Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **3726** 项检查；
+生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
+已在本仓启用。
 
 > **本机构建注意**：项目已从 `C:/Users/marcv/src/tatum` 迁到
 > `C:/Users/marcv/src/hexminds/tatum`。`build/` 已于 2026-11-15 重新配置
@@ -167,7 +171,8 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | CTest 用例 | 215（Debug、Release 均全通过；本轮新增 `check_docs`） |
 | `test_lang_asm` 检查项 | 3726 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 38 份；53 处 ID 引用（ADR / INV / BUG / SESSION）纳入校验 |
+| 受控文档 | 40 份；191 处 ID 引用（ADR / INV / BUG / SESSION / FR / NFR）纳入校验 |
+| 需求编号 | 46 条 FR + 6 条 NFR（`docs/requirements.md`），全部在 `traceability.md` 有行 |
 
 ## 构建与测试命令
 

@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -32,29 +32,26 @@ lucia 用 `01-charter` ~ `09-operations` 编号。本项目**保留现名**，�
 | --- | --- | --- | --- |
 | 01 | 宪章：范围、Non-goals、原则、不变量 | [`charter.md`](./charter.md) | 已建 |
 | 02 | 术语唯一定义 | [`glossary.md`](./glossary.md) | 已建 |
-| 03 | 需求（FR / NFR） | [`syntax-v0.1.md`](./syntax-v0.1.md)（语言行为）+ [`development-plan.md`](./development-plan.md)（阶段任务） | **未编号**，见下方说明 |
+| 03 | 需求（FR / NFR） | [`requirements.md`](./requirements.md) | 已建 |
 | 04 | 技术选型与依赖 | [`tech-selection.md`](./tech-selection.md) | 已建 |
 | 05 | 高层设计 | [`architecture.md`](./architecture.md) | 映射 |
 | 06 | 低层设计 | [`design-insn-tables.md`](./design-insn-tables.md)、[`macro-system.md`](./macro-system.md)、[`design-object-files.md`](./design-object-files.md)、[`language-spec.md`](./language-spec.md) | 映射 |
-| 07 | 追踪矩阵 | [`test-cases.md`](./test-cases.md)（生成物）+ [`development-plan.md`](./development-plan.md) | **未建**，见下方说明 |
+| 07 | 追踪矩阵 | [`traceability.md`](./traceability.md) | 已建 |
 | 08 | 安全与隐私 | [`charter.md`](./charter.md) §7 | 合并（不单列，威胁模型很薄） |
 | 09 | 构建、发布与运维 | [`operations.md`](./operations.md) | 已建 |
 
-两处空缺的理由：
+需求编号按**编码家族**分组（46 条 FR + 6 条 NFR），不按助记符逐条编：
+`insns.dat` 有 853 助记符 / 1462 形式，逐条编会得到几千行无人维护的矩阵。
+组内新增指令不新增 FR，只在 `syntax-v0.1.md` §9 覆盖表登记。
 
-- **03 未编号**：tatum 的需求实体是 853 助记符 / 1462 形式的语言规范，逐条编
-  FR 会产出几千行无人维护的矩阵。合理粒度是特性组（约 30–45 条），但需先
-  完成分组并改写 `syntax-v0.1.md` §9，属独立批次。
-- **07 未建**：它依赖 03 的 FR 体系。当前用 `test-cases.md`（215 个用例）+
-  `development-status.md` 的验证矩阵代替，覆盖关系是"任务组 → 用例"，不是
-  "需求 → 用例"。
-
-### 1.1 定位与选型
+### 1.1 定位、需求与选型
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
 | [`charter.md`](./charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界 | Accepted | **是（范围与不变量）** | A、D |
 | [`glossary.md`](./glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** | A、D、T |
+| [`requirements.md`](./requirements.md) | 46 条 FR + 6 条 NFR、状态定义、编号与粒度规则 | Accepted | **是（需求编号）** | A、D、T |
+| [`traceability.md`](./traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** | A、T |
 | [`tech-selection.md`](./tech-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** | D、A |
 | [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** | D、A |
 
