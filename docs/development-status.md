@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -63,7 +63,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    无关（`vcvtss2si r64, dword [rax]` 合法）。顺带把 `NM` 的拒收文案改为
    「does not accept mask or broadcast decorators」，新增 168 项检查，
    NASM 对拍 87 例 0 差异；`test_lang_asm` 4500→4668，Debug 215/215。
-   提交 `PENDING`。
+   提交 `842fa35`。
 2. **2026-11-15 B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式**：本片
    4 行——`vcomiss`/`vucomiss`（`LIG` + `T4`）、`vcomisd`/`vucomisd`
    （`W1` + `LIG` + `T8`）。四条实测结论：结果写 EFLAGS 故**没有掩码**，

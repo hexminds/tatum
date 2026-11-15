@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1051,7 +1051,7 @@ source_of_truth: true
 
 ### 2026-11-16 B5：标量转换 `vcvt*` 的 EVEX 形式（P8 后续，第六片）
 
-- **提交**：`PENDING`。
+- **提交**：`842fa35`。
 - **修改内容**：
   - 数据 18 行：`vcvtss2sd`、`vcvtsd2ss` 各 1 行；`vcvtss2si`/
     `vcvttss2si`/`vcvtsd2si`/`vcvttsd2si` 各 2 行（r32/r64，源写
