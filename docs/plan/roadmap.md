@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -158,7 +158,7 @@ k 的位置，未改 EVEX 路径。
 元组：`QV`、`T1S`、`T1S4`/`T1S8`、`EW`。内存目的：`vcompress`/`vexpand`/
 `vpmov*` 需要「仅内存、宽度由形式决定」的类型词。
 
-### C3 gather/scatter（未开始，本阶段最大改造）
+### C3 gather/scatter（设计已定，本阶段最大改造）
 
 **动手前先在 `design-insn-tables.md` 补设计说明**：EVEX VSIB 位布局
 （P2 bit3 为索引寄存器高 4 位 V'）、disp8×N 按索引元素宽度压缩、
@@ -166,6 +166,20 @@ k 的位置，未改 EVEX 路径。
 内存目的。指令：`vgather{dps,dpd,qps,qpd}`、`vpgather{dd,dq,qd,qq}`、
 `vscatter*`、`vpscatter*`。改动点：`parse_mem` 允许向量索引、
 `mem_analyze` 按索引宽度压缩、`emit_evex_modrm` 发射 V'、生成器校验。
+
+**设计说明已完成**（2026-11-15）：见 `design-insn-tables.md` §4.1，
+位布局由 NASM 3.02 实测反推。两处结论与本节旧描述不同，以 §4.1 为准：
+
+- disp8×N 的 N 是**数据元素**字节数（4/8），不是索引元素宽度——
+  `vgatherdpd` 用 dword 索引但 N=8。数据行直接登记 `T4`/`T8` 即可。
+- 索引 bit4 落在 `EVEX.V'`（P2 bit3），而 `EVEX.P1` bit2 是恒为 1 的
+  固定位。现有 `emit_evex_modrm` 把索引 bit4 写进 P1 bit2，是**潜伏
+  缺陷**（GPR 索引 bit4 恒 0，今天不可达）。
+
+**批次切分**：C3a gather（目的仍是向量寄存器，8 助记符 / 24 行，现有
+发射路径可用）；C3b scatter（内存目的，`reg_field` 取自 ops[1]，属
+结构性改动，8 助记符 / 24 行）。
+
 
 ## 6. 任务组 D：VEX 时代缺口（未开始）
 

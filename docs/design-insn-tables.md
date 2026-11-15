@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -125,6 +125,93 @@ tatum 占优：
 | C7 | 短立即数形式 + 值域回退 + `strict` 关键字（对齐 NASM `-O1` 语义） | ✅ 已实施（2026-11-10） |
 | C8 | 前缀描述符化 + EVEX（AVX-512）：含 `{k}{z}` 装饰符解析、disp8×N 压缩、新寄存器类 | ✅ 首批实施（2026-11-10，后续扩展见实施记录） |
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
+| C3 | VSIB 寻址（gather/scatter） | 🚧 设计完成（2026-11-15，见 §4.1） |
+
+### 4.1 C3 VSIB（gather/scatter）设计说明
+
+本节是 `plan/risks.md` RISK-04 要求的"动手前先写设计说明"产物：位布局
+全部由 NASM 3.02 实测反推并交叉核对，不按"看起来像"推断。
+
+**语法形态（与 VEX 版差别很大）**。EVEX 版 gather 只有两个操作数，掩码
+作为目的操作数的装饰符，没有 AVX2 那个第三向量操作数：
+
+```asm
+vgatherdps xmm1{k1}, [rax+xmm2]      ; 目的{k} , VSIB 内存
+vscatterdps [rax+xmm2]{k1}, xmm3     ; VSIB 内存{k} , 源
+```
+
+- 掩码是**必需**的（`aaa=0` 非法），`{z}` 不允许（`vgatherdps xmm1{k1z}`
+  NASM 直接报 `not a valid brace token`）。
+- gather 的 `vvvv` 必须为 1111（没有 NDS 源）；scatter 同。
+
+**VSIB 位布局**（实测结论，三条）：
+
+1. `SIB.index` 存索引向量低 3 位，与普通 SIB 相同。
+2. 索引 bit3 → `EVEX.X'`（P0 bit6，补码），与普通 SIB 索引一致。
+3. 索引 **bit4 → `EVEX.V'`（P2 bit3，补码）**——不是 P1 bit2。
+
+第 3 条是本节最关键的结论。实测证据（`[rax+xmmN]`，gather/scatter 同）：
+
+| 索引 | P0 | P2 | 解码出的索引 |
+|---|---|---|---|
+| `xmm6` | `f2`（X'=1，bit3=0） | `09`（V'=1，bit4=0） | 6 |
+| `xmm14` | `b2`（X'=0，bit3=1） | `09`（V'=1，bit4=0） | 14 |
+| `xmm22` | `f2`（X'=1，bit3=0） | `01`（V'=0，bit4=1） | 22 |
+| `xmm30` | `b2`（X'=0，bit3=1） | `01`（V'=0，bit4=1） | 30 |
+
+而 `EVEX.P1` bit2 是 AVX-512 的固定位，恒为 1（上表四条 P1 全为 `7d`）。
+
+**现有代码的潜在缺陷**：`emit_evex_modrm` 里
+`x4 = !(rm->index && (rm->index->code & 16))` 把"索引 bit4"写进了
+**P1 bit2**（`emit_evex_prefix` 的 `x4 ? 0x04 : 0x00`），方向错了；同时
+`v4` 恒按 `vvvv` 计算。今天不可达——GPR 索引编码最大 15，bit4 恒 0，
+`x4` 永远为真——所以是潜伏缺陷，VSIB 一上线就会立刻暴露（索引 ≥ 16 时
+产出的前缀把保留位清零，属非法编码）。修法：`x4` 去掉（P1 bit2 恒 1），
+VSIB 形式的 `v4` 改为取索引 bit4。
+
+**disp8×N（元组 T1S）**：压缩比例 `N` = **数据元素字节数**（4 或 8），
+不是索引元素宽度。实测 `vgatherdps xmm1{k1}, [rax+xmm2+64]` → disp8
+`0x10`（N=4）；`vgatherdpd xmm1{k1}, [rax+xmm2+64]` → disp8 `0x08`
+（N=8，dpd 取 qword 数据、dword 索引）。因此数据行直接登记 `T4`/`T8`
+即可复用现有元组机制，不必新增元组种类。
+
+**其它实测结论**：
+
+- 无基址 + 向量索引 `[xmm2]` → ModRM `0c`、SIB `15`（base=101）、disp32
+  `00000000`，与既有"无基址走 SIB base=101 + disp32"路径一致。
+- 显式 scale 照写进 `SIB.ss`（`*4`→`0x90`、`*8`→`0xd0`），1/2/4/8 均接受。
+- 索引可以是 4 号寄存器（`[rax+xmm4]`），普通 SIB 的
+  "rsp/r12 不能作索引"限制对向量索引不适用。
+- 向量索引不能当基址；`[rsp+xmm2]` 合法（rsp 作基址）。
+
+**宽度组合矩阵**（`dest,index`，✅=NASM 接受，LL 随索引宽度）：
+
+| 助记符 | 数据 | 索引 | ✅ 组合 |
+|---|---|---|---|
+| `vgatherdps` `vpgatherdd` | dword | dword | (xmm,xmm)=L0 (ymm,ymm)=L1 (zmm,zmm)=L2 |
+| `vgatherdpd` `vpgatherdq` | qword | dword | (xmm,xmm)=L0 (ymm,xmm)=L1 (zmm,ymm)=L2 |
+| `vgatherqpd` `vpgatherqq` | qword | qword | (xmm,xmm)=L0 (ymm,ymm)=L1 (zmm,zmm)=L2 |
+| `vgatherqps` `vpgatherqd` | dword | qword | (xmm,xmm)=L0 (xmm,ymm)=L1 (ymm,zmm)=L2 |
+
+注意 `dpd/dq` 的索引仍是 **dword**（目的与索引寄存器同宽），而
+`qps/qd` 的索引元素是 qword，同样多元素需要更宽的索引寄存器，于是
+目的比索引窄一档。这两条规律不能凭"名字里有没有 q"推断，必须照表登记。
+
+**模型改造点**（按依赖排序）：
+
+1. `Operand` 增 `bool vsib`；`parse_mem` 允许向量寄存器作索引（跳过
+   64 位宽度检查与 4 号寄存器检查），并置位 `vsib`。
+2. `emit_evex_modrm`：P1 bit2 恒 1；VSIB 时 `v4` 取索引 bit4 并要求
+   `vvvv` 未使用。
+3. 类型词：新增 `vm32x`/`vm32y`/`vm32z`/`vm64x`/`vm64y`/`vm64z`
+   （VSIB 内存 + 指定索引寄存器宽度），描述符加 `F_VSIB` 与索引宽度。
+   gather 与 scatter 共用同一组词，scatter 另需"内存作目的"的形式表达。
+4. 装饰符校验：gather/scatter 要求掩码存在、拒绝 `{z}`（新增 `MK` 旗标）。
+
+**批次切分**：gather 的目的仍是向量寄存器，现有"ops[0] 为 reg 目的"的
+发射路径可直接用；scatter 是内存目的（`/s`），`reg_field` 要取自
+ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 24 行），
+C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
 

@@ -1,7 +1,7 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -24,7 +24,7 @@ source_of_truth: true
 | RISK-01 | **首匹配行序**导致的静默编码错误 | 同签名 VEX/EVEX 并存、值域窄者排在宽者之后 | 生成合法但错误的字节，测试全绿也发现不了 | 行序规则写入 `design-insn-tables.md` §3；每批核对覆盖「无装饰符→VEX」「有装饰符→EVEX」两条路径（ADR-0002）；2026-11-15 B3 关掉「EVEX 行按 `avx512f` 登记、xmm/ymm 未按 `avx512vl` 门控」这一入口（新增 15 个 VL 用例） | 活跃 |
 | RISK-02 | **disp8×N 元组错误** | 新增元组或改元组归属；边界位移 ±127/N | EVEX 编码最高发错误区，偏移量错一位即静默错 | 交叉核对必须含 xmm/ymm/zmm 三宽度与 N 的倍数/非倍数边界 | 活跃 |
 | RISK-03 | **扩展要求组合**无法表达 | 实现 VAES（需 `avx ∧ aes`） | `feat` 是单键，会要么放过不该放的、要么拒绝该放的 | D3 先评估组合键方案；属语言可见行为（`cpu` 门控）变化，须先定语义 | 活跃 |
-| RISK-04 | **C3 VSIB 改造** 位布局出错 | 实现 gather/scatter | P2 bit3 的 V'、disp8 按索引宽度压缩，猜错即全族错误 | 动手前先写设计说明并逐位核对（NASM + iced），不得边写边猜 | 活跃 |
+| RISK-04 | **C3 VSIB 改造** 位布局出错 | 实现 gather/scatter | 索引 bit4 走 `V'`、disp8 按**数据元素**宽度压缩，猜错即全族错误 | 2026-11-15 设计说明已写（`design-insn-tables.md` §4.1），位布局经 NASM 3.02 实测反推（索引 6/14/22/30 四组对照）而非推断；顺带查出 `emit_evex_modrm` 把索引 bit4 写进 P1 bit2 的潜伏缺陷 | 已缓解（实现期仍须逐条对拍） |
 | RISK-05 | 文档与实现**漂移** | 改行为未同步 §9.6/§9.7；改元数据未升版 | 门禁只校结构，语义漂移不报错 | `check_docs` + `doc_version` + DoD 清单；§9.6 须与 `insns.dat` 同步 | 活跃 |
 | RISK-06 | **范围蔓延** | 「顺手」做链接器/反汇编/16 位 | 阶段目标失焦，验证面爆炸 | `charter.md` §3 的 Non-goals；新需求先进 `roadmap.md` §10，确认后排期 | 活跃 |
 | RISK-07 | **本机构建环境**失真 | 代理变量大小写重复、`PYTHONPATH` shim、构建树指向旧路径 | 构建立即失败，或测试假失败/假通过 | `operations.md` §3 的三条 `unset` 与重建流程；`build/` 已按新路径重建 | 已缓解（环境仍在，处理方式已固化） |
