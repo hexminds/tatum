@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -149,7 +149,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
 
 工作区状态：B2.1–B2.4 数据批次、新增指令指南、文档框架 P1 骨架
-（`9aaa1a5`）、P2 机制补齐（`a8b024f`）与 03/07 需求追踪矩阵均已提交。
+（`9aaa1a5`）、P2 机制补齐（`a8b024f`）与 03/07 需求追踪矩阵（`46bd1be`）均已提交。
 Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **3726** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。

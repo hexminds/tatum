@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -514,7 +514,7 @@ source_of_truth: true
 
 ### 2026-11-15 需求编号与追踪矩阵（03/07 角色）
 
-- **提交**：本批（哈希见紧随的补记提交）。
+- **提交**：`46bd1be`。
 - **修改内容**：补齐 lucia 框架中最后两块空缺：
   - 新增 `docs/requirements.md`：46 条 FR（按编码家族分组：预处理 13、
     汇编语言 6、指令编码 17、输出与 CLI 7、工具链 3）+ 6 条 NFR；
