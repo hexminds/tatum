@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -27,7 +27,7 @@ source_of_truth: true
   BW / DQ / CD …），组内新增指令不新增 FR，只在 `syntax-v0.1.md` §9
   覆盖表登记。
 
-当前共 **46 条 FR + 6 条 NFR**。
+当前共 **48 条 FR + 6 条 NFR**。
 
 ## 2. 状态定义
 
@@ -101,6 +101,8 @@ source_of_truth: true
 | FR-34 | 标量浮点与 x87 指令 | 已实现 |
 | FR-35 | 手写编码器指令：`in`/`out`、描述符指令、字符串指令 | 已实现 |
 | FR-36 | CPU 与 isa 门控：`cpu` 指令接受的名字与扩展键集合 | 已实现 |
+| FR-47 | EVEX 装饰符语义：掩码/零合并/广播/舍入与 SAE 的权限分类、位置校验与尾部独立装饰符写法 | 已实现 |
+| FR-48 | AVX512ER 与 AVX512PF 指令族覆盖 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

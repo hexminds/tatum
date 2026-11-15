@@ -3517,6 +3517,22 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 z = ol->ops[i].zeroing;
             }
         }
+        /* 装饰符位置：舍入/SAE 只允许目的操作数，广播只允许 ModRM.rm 的
+         * 内存操作数。挂错位置的装饰符不能静默忽略（NASM 同样拒绝）。 */
+        for (int i = 0; i < (int)ol->n; i++) {
+            if (ol->ops[i].rc && i != dest_idx) {
+                diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
+                              "rounding decorator is only allowed on the "
+                              "destination operand");
+                return false;
+            }
+            if (ol->ops[i].bcst && i != rm_idx) {
+                diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
+                              "broadcast decorator is only allowed on the "
+                              "source operand");
+                return false;
+            }
+        }
         if (form_is_vsib(f)) {
             /* gather/scatter：VVVV 是保留值（EVEX.V' 已借给索引 bit4），
              * 且没有零合并语义（SDM 无 z 行为，NASM 报 unsupported
@@ -3532,18 +3548,45 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 return false;
             }
         }
-        /* 舍入/SAE：仅标量（l==0）形式，与广播互斥。 */
-        if (ol->ops[reg_idx].rc) {
-            if (l != 0) {
+        /* 舍入/SAE 装饰符：权限由数据行声明（`ER`/`SAE`），不按 LL
+         * 猜。规则三条：
+         *   1. `{rn,rd,ru,rz}-sae` 要求形式标了 ER；裸 `{sae}` 要求标了
+         *      SAE——两者不是一回事（VMAXSS 只接受 `{sae}`，VADDSS 只
+         *      接受带舍入模式的形式，VRANGESS 两者都不接受）。
+         *   2. 打包形式只有 512 位能把舍入模式编码进 LL；128/256 位
+         *      没有空间（NASM：unsupported mode decorator）。
+         *   3. 源必须是寄存器——EVEX.b 已被舍入占用，不能再表示广播
+         *      （NASM：embedded rounding is available only with
+         *      register-register operations）。 */
+        int rcv = ol->ops[reg_idx].rc;
+        if (rcv) {
+            bool er = rcv >= 1 && rcv <= 4;
+            if (er && !f->er) {
                 diag_error_at(a->file, ol->ops[reg_idx].line,
                               ol->ops[reg_idx].col,
-                              "rounding requires a scalar (128-bit) form");
+                              "'%s' does not accept embedded rounding", d->mn);
                 return false;
             }
-            if (rm->bcst) {
+            if (!er && !f->sae) {
                 diag_error_at(a->file, ol->ops[reg_idx].line,
                               ol->ops[reg_idx].col,
-                              "rounding cannot be combined with broadcast");
+                              "'%s' does not accept a bare '{sae}'", d->mn);
+                return false;
+            }
+            if (!f->lig && l != 2) {
+                diag_error_at(a->file, ol->ops[reg_idx].line,
+                              ol->ops[reg_idx].col,
+                              "embedded rounding of '%s' requires a 512-bit "
+                              "or scalar form",
+                              d->mn);
+                return false;
+            }
+            if (rm->kind == OP_MEM) {
+                diag_error_at(a->file, ol->ops[reg_idx].line,
+                              ol->ops[reg_idx].col,
+                              "embedded rounding of '%s' is available only "
+                              "with a register source",
+                              d->mn);
                 return false;
             }
         }
@@ -4065,6 +4108,50 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     return false;
 }
 
+/* 尾部独立装饰符组：NASM 把舍入/SAE 写成单独的操作数
+ * （`vaddss xmm1, xmm2, xmm3, {rn-sae}`），不挂在任何寄存器后面。
+ * 这里把它从操作数里摘出来，通过 *rc 带出，由调用方挂到目的操作数上
+ * ——后续校验与编码路径因此与"挂在目的操作数后面"完全一致。掩码、
+ * 广播、零合并仍必须紧贴操作数，不能单独成组。 */
+static bool extract_tail_decorator(Asm *a, const LangTok *v, const Slice *sl,
+                                  size_t *pcount, int *rc, int *dline,
+                                  int *dcol) {
+    size_t  count = *pcount;
+    size_t  start = sl[count - 1].start;
+    size_t  end = start + sl[count - 1].len;
+    Operand dec;
+
+    if (!is_punct(&v[start], "{")) {
+        return true;
+    }
+    if (count == 1) {
+        diag_error_at(a->file, v[start].line, v[start].col,
+                      "decorator must follow an operand");
+        return false;
+    }
+    memset(&dec, 0, sizeof dec);
+    size_t i = start;
+    if (!parse_decorators(a, v, &i, end, &dec)) {
+        return false;
+    }
+    if (i != end) {
+        diag_error_at(a->file, v[i].line, v[i].col,
+                      "unexpected token in decorator");
+        return false;
+    }
+    if (!dec.rc) {
+        diag_error_at(a->file, v[start].line, v[start].col,
+                      "only a rounding or SAE decorator may stand alone; "
+                      "masks and broadcasts must follow an operand");
+        return false;
+    }
+    *rc = dec.rc;
+    *dline = v[start].line;
+    *dcol = v[start].col;
+    *pcount = count - 1;
+    return true;
+}
+
 static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
                            OperandList *out) {
     out->n = 0;
@@ -4080,6 +4167,11 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     size_t count = 0;
     bool   ok = split_operands(a, merged, m, 0, s->line, s->col, &slices,
                                &count);
+    int tail_rc = 0, tail_line = s->line, tail_col = s->col;
+    if (ok && count > 0) {
+        ok = extract_tail_decorator(a, merged, slices, &count, &tail_rc,
+                                    &tail_line, &tail_col);
+    }
     if (ok && count > 4) {
         diag_error_at(a->file, s->line, s->col, "too many operands");
         ok = false;
@@ -4092,6 +4184,15 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
                 break;
             }
             out->n++;
+        }
+    }
+    if (ok && tail_rc) {
+        if (out->ops[0].rc) {
+            diag_error_at(a->file, tail_line, tail_col,
+                          "duplicate rounding decorator");
+            ok = false;
+        } else {
+            out->ops[0].rc = tail_rc;
         }
     }
     if (!ok) {

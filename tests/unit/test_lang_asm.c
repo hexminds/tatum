@@ -5169,10 +5169,150 @@ static void run_tests(void) {
                w, sizeof w);
     }
     /* 错误路径 */
-    asm_fail("cpu avx512f\nvaddps zmm1{rn-sae}, zmm2, zmm3\n");   /* 舍入仅标量 */
     asm_fail("cpu avx512f\nvaddss xmm1{rn-sae}, xmm2, dword [rax]{1to4}\n"); /* 舍入+广播 */
     asm_fail("cpu avx\nvaddss xmm1{rn-sae}, xmm2, xmm3\n");       /* 装饰符仅 EVEX */
     asm_fail("cpu avx512f\nvaddss xmm1{rd-sae}{ru-sae}, xmm2, xmm3\n"); /* 重复 */
+    /* ---------------- AVX-512 B4：嵌入式舍入/SAE、ER 族、PF 族、标量 range ----
+     * 期望字节全部由本机 NASM 3.02 对拍得出（temp/gs/cmp_b4.py，105 例）。
+     * 权限分两类且**不能互推**：`ER` 只接受 {rn,rd,ru,rz}-sae（VADDPS/
+     * VDIVPS/VSQRTPS 等），`SAE` 只接受裸 {sae}（VMAXPS/VGETEXPPS/
+     * VCVTTPS2DQ 等），VRANGESS 两者都不接受。两者都由数据行声明。 */
+    /* 打包 512 的嵌入式舍入：LL 位编码舍入模式，b=1 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, zmm3, {rn-sae}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x99, 0x59, 0xCB};
+        asm_ok("cpu avx512f\nvmulpd zmm1{k1}{z}, zmm2, zmm3, {rn-sae}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x78, 0x5E, 0xCB};
+        asm_ok("cpu avx512f\nvdivps zmm1, zmm2, zmm3, {rz-sae}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x18, 0x51, 0xCA};
+        asm_ok("cpu avx512f\nvsqrtps zmm1, zmm2, {rn-sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0xF9, 0x51, 0xCA};
+        asm_ok("cpu avx512f\nvsqrtpd zmm1{k1}{z}, zmm2, {rz-sae}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0x58, 0xCB};
+        asm_ok("cpu avx512f\nvaddps zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    /* SAE-only 形式：裸 {sae}，LL 恒为 00 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0x5F, 0xCB};
+        asm_ok("cpu avx512f\nvmaxps zmm1, zmm2, zmm3, {sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x1A, 0x5D, 0xCB};
+        asm_ok("cpu avx512f\nvminpd zmm1{k2}, zmm2, zmm3, {sae}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x18, 0x42, 0xCA};
+        asm_ok("cpu avx512f\nvgetexpps zmm1, zmm2, {sae}\n", w, sizeof w);
+    }
+    /* 转换类：VCVTPS2DQ 走 ER，VCVTTPS2DQ 走 SAE */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x18, 0x5B, 0xCA};
+        asm_ok("cpu avx512f\nvcvtps2dq zmm1, zmm2, {rn-sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x18, 0x5B, 0xCA};
+        asm_ok("cpu avx512f\nvcvttps2dq zmm1, zmm2, {sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x18, 0x5A, 0xCA};
+        asm_ok("cpu avx512f\nvcvtpd2ps ymm1, zmm2, {rn-sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x38, 0x2C, 0xCB};
+        asm_ok("cpu avx512f\nvscalefps zmm1, zmm2, zmm3, {rd-sae}\n",
+               w, sizeof w);
+    }
+    /* 补齐的 EVEX 打包行：VDIV/VSQRT/VMIN/VMAX 与广播 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x58, 0x5E, 0x08};
+        asm_ok("cpu avx512f\nvdivps zmm1, zmm2, dword [rax]{1to16}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x58, 0x5E, 0x08};
+        asm_ok("cpu avx512f\nvdivpd zmm1, zmm2, qword [rax]{1to8}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x58, 0x51, 0x08};
+        asm_ok("cpu avx512f\nvsqrtpd zmm1, qword [rax]{1to8}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x58, 0x5C, 0x08};
+        asm_ok("cpu avx512f\nvsubps zmm1, zmm2, dword [rax]{1to16}\n",
+               w, sizeof w);
+    }
+    /* 标量 range：唯一带 imm8 的 AVX-512DQ 舍入类指令，不接受任何装饰符 */
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x6D, 0x08, 0x51, 0xCB, 0x00};
+        asm_ok("cpu avx512dq\nvrangess xmm1, xmm2, xmm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xED, 0x0B, 0x51, 0x08, 0x0F};
+        asm_ok("cpu avx512dq\nvrangesd xmm1{k3}, xmm2, [rax], 0x0F\n",
+               w, sizeof w);
+    }
+    /* AVX512ER：512 位打包 + 标量，只接受裸 {sae} */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x99, 0xC8, 0xCA};
+        asm_ok("cpu avx512er\nvexp2ps zmm1{k1}{z}, zmm2, {sae}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x99, 0xCB, 0xCB};
+        asm_ok("cpu avx512er\nvrcp28ss xmm1{k1}{z}, xmm2, xmm3, {sae}\n",
+               w, sizeof w);
+    }
+    /* AVX512PF：单内存操作数，ModRM.reg 是操作码扩展，LL 恒 512 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x49, 0xC6, 0x0C, 0x10};
+        asm_ok("cpu avx512pf\nvgatherpf0dps [rax+zmm2]{k1}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFD, 0x49, 0xC6, 0x4C,
+                                   0x10, 0x08};
+        asm_ok("cpu avx512pf\nvgatherpf0dpd [rax+ymm2+64]{k1}\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xB2, 0xFD, 0x47, 0xC7, 0x34, 0x38};
+        asm_ok("cpu avx512pf\nvscatterpf1qpd [rax+zmm31]{k7}\n", w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu avx512f\nvaddps zmm1, zmm2, zmm3, {sae}\n");   /* ER 形式无裸 sae */
+    asm_fail("cpu avx512f\nvmaxps zmm1, zmm2, zmm3, {rn-sae}\n"); /* SAE-only 形式 */
+    asm_fail("cpu avx512f\nvdivps zmm1, zmm2, zmm3, {sae}\n");   /* 同上 */
+    asm_fail("cpu avx512f\nvaddps ymm1, ymm2, ymm3, {rn-sae}\n"); /* 打包仅 512 */
+    asm_fail("cpu avx512f\nvaddps zmm1, zmm2, [rax], {rn-sae}\n"); /* 需寄存器源 */
+    asm_fail("cpu avx512f\nvaddss xmm1, xmm2, xmm3{sae}\n");      /* 装饰符仅目的 */
+    asm_fail("cpu avx512f\nvaddss xmm1{rn-sae}, xmm2, xmm3, {rz-sae}\n");
+    asm_fail("cpu avx512f\nvaddss xmm1, xmm2, xmm3, {k1}\n");   /* 独立装饰符仅舍入 */
+    asm_fail("cpu avx512f\nvaddss xmm1, xmm2, xmm3, {1to4}\n");
+    asm_fail("cpu avx512f\nvrangess xmm1, xmm2, xmm3\n");        /* 缺 imm8 */
+    asm_fail("cpu avx512dq\nvrangess xmm1, xmm2, xmm3, 0, {sae}\n");
+    asm_fail("cpu avx512f\nvexp2ps zmm1, zmm2, {sae}\n");        /* 需 avx512er */
+    asm_fail("cpu avx512er\nvexp2ps zmm1, zmm2, {rn-sae}\n");    /* ER 族只收 sae */
+    asm_fail("cpu avx512f\nvgatherpf0dps [rax+zmm2]{k1}\n");     /* 需 avx512pf */
+    asm_fail("cpu avx512pf\nvgatherpf0dpd [rax+zmm2]{k1}\n");    /* 变址宽度 */
+    asm_fail("cpu avx512pf\nvgatherpf1qps [xmm2]{k3}\n");        /* LL 恒 512 */
+    asm_fail("cpu avx512pf\nvgatherpf0dps [rax+zmm2]{k1}{z}\n");  /* 无零合并 */
     /* ---------------- AVX-512 B1.2：移位与旋转（P8） ----------------
      * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。
      * qword 形式为 EVEX.W1；旋转含 imm8 与变量计数两种形式。 */

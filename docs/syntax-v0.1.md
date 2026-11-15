@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1157,13 +1157,23 @@ dq 0x1234
     可选零合并 `{z}`（必须与掩码同时出现；`{z}` 只允许寄存器
     目的，内存目的无零合并语义）；内存操作数可跟广播
     `{1toN}`（N 为元素个数，N × 元素字节数必须等于向量宽度，如
-    zmm 的 dword 元素为 `{1to16}`、qword 为 `{1to8}`）；标量
-    128 位形式的目标操作数可跟嵌入式舍入 `{rn-sae}`/`{rd-sae}`/
-    `{ru-sae}`/`{rz-sae}` 或 `{sae}`（编码进 EVEX.b 与 LL 位，
-    仅标量形式有效、与广播互斥）。装饰符只允许 EVEX（AVX-512）
-    形式的目标操作数（存储形式的目标为第一个内存操作数；广播
-    必须出现在内存操作数上）；出现装饰符时即使操作数为 xmm/ymm
-    也强制使用 EVEX 编码。
+    zmm 的 dword 元素为 `{1to16}`、qword 为 `{1to8}`）；舍入/SAE
+    `{rn-sae}`/`{rd-sae}`/`{ru-sae}`/`{rz-sae}` 与裸 `{sae}`
+    （编码进 EVEX.b 与 LL 位）写在**目的操作数**上，或作为**独立
+    的尾部操作数**书写（`vaddps zmm1, zmm2, zmm3, {rn-sae}`，与
+    NASM 写法一致）——两种位置等价，后者是 NASM 唯一接受的形式。
+    掩码/广播/零合并不能独立成组，必须紧贴现成操作数。装饰符只
+    允许出现在其位置上才有语义：掩码与舍入只允许目的操作数，
+    广播只允许 ModRM.rm 的内存操作数，写错位置报错而不是静默
+    忽略。出现装饰符时即使操作数为 xmm/ymm 也强制使用 EVEX 编码。
+- 舍入装饰符的**权限由数据行声明、不能互推**：接受
+  `{rn-sae}`..`{rz-sae}` 的形式标 `ER`，只接受裸 `{sae}` 的标
+  `SAE`。`vaddps`/`vdivps`/`vsqrtps`/`vcvtps2dq` 属 ER（裸 `{sae}`
+  报错）；`vmaxps`/`vminps`/`vgetexpps`/`vcvttps2dq` 属 SAE（带
+  舍入模式报错）；`vrangess/sd` 两者都不接受。打包形式的舍入只
+  在 512 位可用（LL 位被舍入模式占用，128/256 位无空间），且要求
+  源为寄存器（EVEX.b 已被舍入占用，与广播互斥）；标量 `.LIG.`
+  形式不受宽度限制。
   - 内存：`[base + index*scale + disp]`，`scale` 为 1/2/4/8，
     `base`/`index`/`disp` 均可省略；`[rel expr]` 表示 RIP 相对
     寻址，`disp` 在第二趟按指令末尾计算；`[abs expr]` 表示显式
@@ -1244,9 +1254,19 @@ dq 0x1234
   `vpscatterdd/dq/qd/qq` 共 16 个助记符的三种宽度（VSIB 变址可以是
   xmm/ymm/zmm）；掩码 `{k}` 按 NASM 行为可省略（省略时 `EVEX.aaa=0`，
   SDM 视为非法编码，本实现取与 NASM 字节一致），`{z}` 一律拒绝。
-  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量
-  `vrangess/sd`、打包形式的 SAE/嵌入式舍入、融合乘加（FMA）。`cpu` 只能检查已实现指令的扩展要求，未实现的扩展
-  指令仍报 `unsupported instruction`。
+  舍入/SAE 已按 SDM 权限分类落地：ER 族（`vaddps/pd`、`vsubps/pd`、
+  `vmulps/pd`、`vdivps/pd`、`vsqrtps/pd`、`vscalefps/pd`、
+  `vcvtps2dq`、`vcvtpd2dq`、`vcvtpd2ps`、`vcvtqq2ps`、`vcvtps2qq`
+  及标量 `vaddss/sd` 等）、SAE 族（`vmaxps/pd`、`vminps/pd`、
+  `vgetexpps/pd`、`vcvttps2dq`、`vcvttpd2dq`、`vcvtps2pd`、
+  `vexp2ps/pd`、`vrcp28ps/pd`、`vrsqrt28ps/pd` 及其标量形式）、
+  以及两者都不接受的 `vrangess/sd`（带 imm8）。AVX512PF 的 16 个
+  预取助记符（`v(gather|scatter)pf(0|1)(dps|dpd|qps|qpd)`）已支持，
+  单内存操作数、LL 恒 512。剩余缺口为：`vpmovsx`/`vpmovzx` 的
+  EVEX 形式、融合乘加（FMA）、以及只有 VEX 行的助记符（`vmovaps`
+  等，用 16..31 号向量寄存器时报错）的 EVEX 数据。`cpu` 只能检查
+  已实现指令的扩展要求，未实现的扩展指令仍报
+  `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 - elf64 目标文件（P9）限制：跨节标签差、extern 参与的差、

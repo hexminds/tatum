@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -781,3 +781,57 @@ source_of_truth: true
   只有 VEX 形式的助记符（如 `vmovaps`）用 16..31 号寄存器时报
   `requires an EVEX form`，补数据属 B 系列；P8 只剩 B4 ER/PF（可选）。
 - **详情**：`.ai/sessions/SESSION-20261115-08.md`。
+
+### 2026-11-15 P8-B4：嵌入式舍入/SAE 权限、AVX512ER/PF、标量 rang
+
+- **提交**：本轮 `feat(lang_asm)` 提交（哈希见下一次"补记"提交）。
+- **修改内容**：
+  - 先把 NASM 3.02 的权限矩阵测出来再动代码：`ER`（只收
+    `{rn,rd,ru,rz}-sae`）与 `SAE`（只收裸 `{sae}`）**是两种权限**，
+    不能互推。`vaddps/vsubps/vmulps/vdivps/vsqrtps/vscalefps/
+    vcvtps2dq/vcvtpd2dq/vcvtpd2ps/vcvtqq2ps/vcvtps2qq` 属 ER；
+    `vmaxps/vminps/vmaxpd/vminpd/vgetexpps/vgetexppd/vcvttps2dq/
+    vcvttpd2dq/vcvtps2pd` 属 SAE；`vrangess/sd`、`vrcp14`、`vfpclass`、
+    `vcmpps` 两者都不接受。
+  - 生成器：`EVEX_ROUND = {"ER","SAE"}` 进编码标志位（写在 pp 之前，
+    写到元组尾部会被判"未知标志"）；VEX 分支拒绝这两个标志；
+    `InsnForm` 增加 `er`/`sae` 字段。
+  - 校验（`emit_insn_form`）：`{rn,rd,ru,rz}-sae` 要求 `f->er`、裸
+    `{sae}` 要求 `f->sae`；打包形式只有 512 位可以编码舍入模式；
+    源必须是寄存器（EVEX.b 已被舍入占用，与广播互斥）；`.LIG.` 标量
+    不受 LL 限制。另加一轮装饰符位置校验：`rc` 只允许目的、`bcst`
+    只允许 `ModRM.rm`，越位报错（BUG-008）。
+  - 语法：新增 NASM 的尾部独立装饰符写法（`..., {rn-sae}`）。NASM
+    实测不接受把舍入挂在任何寄存器上（`{{rn-sae}} is not an expected
+    decorator`），因此 `parse_operands` 用 `extract_tail_decorator`
+    把末位 `{...}` 切片摘出来、只允许舍入/SAE，再挂到目的操作数——
+    校验与编码路径与旧的"挂目的"写法完全同一条，两种写法等价。
+  - 数据 27 行：补齐 AVX512F 打包算术缺的 EVEX 行（`vdivps/pd`、
+    `vsqrtps/pd`、`vminps/pd`、`vmaxps/pd`、标量 `vminss/sd`、
+    `vmaxss/sd`）与广播行（`vsubps/pd`、`vmulpd`）；补
+    `vcvtps2dq`/`vcvttps2dq` 的 EVEX 行（含广播）；AVX512ER 10 行
+    （`vexp2ps/pd`、`vrcp28ps/pd`、`vrsqrt28ps/pd` + 4 个标量）；
+    AVX512PF 16 行（`/1` `/2` `/5` `/6` 操作码扩展、LL 恒 512、
+    `dps`→zmm / `dpd`→ymm / `qps`,`qpd`→zmm 变址）；`vrangess/sd`
+    2 行（带 imm8，漏写 imm8 时 NASM 能过、我们报
+    "expects 3 operands"）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
+  `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
+  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/00-index.md`、`docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：80 例。正例覆盖打包 512 的四种舍入模式、SAE-only 形式、
+  转换类（ER/SAE 各一）、补齐的 EVEX 广播行、`vranges` 带 imm8、
+  ER 族打包与标量、PF 族三种变址宽度与 disp8×N；反例覆盖权限错配
+  （ER 收裸 sae、SAE 收模式）、非 512 打包舍入、内存源、装饰符位置、
+  独立装饰符载荷（`{k1}`/`{1to4}`）、`cpu` 门控、PF 变址宽度与 `{z}`。
+  `test_lang_asm` 3966 → 4046。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
+  编译零告警；NASM 3.02 逐字节对拍 **105 例 0 差异**（含 15 例双方都
+  拒绝）；C3 的 73 例、B2.5 的 76 例回归均 0 差异；
+  `check_insn_tables.py` 表头一致（906 助记符 / 1656 形式）。
+- **遗留问题**：只有 VEX 行的助记符（`vmovaps`/`vmovups`/`vandps` 等）
+  用 16..31 号寄存器仍报 `requires an EVEX form`；FMA 未实现且其舍入
+  权限体系与本批不同，做前须重新探测。P8 计划内任务至此全部完成。
+- **详情**：`.ai/sessions/SESSION-20261115-09.md`。

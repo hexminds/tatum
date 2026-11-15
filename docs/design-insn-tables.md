@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -126,6 +126,7 @@ tatum 占优：
 | C8 | 前缀描述符化 + EVEX（AVX-512）：含 `{k}{z}` 装饰符解析、disp8×N 压缩、新寄存器类 | ✅ 首批实施（2026-11-10，后续扩展见实施记录） |
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
+| B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -214,6 +215,55 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：B4 嵌入式舍入/SAE、ER 族、PF 族、标量 range（P8）
+
+- **两类权限必须分开声明**：`ER`（接受 `{rn,rd,ru,rz}-sae`）与
+  `SAE`（只接受裸 `{sae}`）不是同一件事。NASM 实测矩阵：
+  `vaddps`/`vdivps`/`vsqrtps`/`vscalefps`/`vcvtps2dq`/`vcvtpd2dq`/
+  `vcvtpd2ps`/`vcvtqq2ps`/`vcvtps2qq` 只收带模式的舍入；
+  `vmaxps`/`vminps`/`vgetexpps`/`vcvttps2dq`/`vcvttpd2dq`/
+  `vcvtps2pd` 只收裸 `{sae}`；`vrangess/sd`、`vrcp14`、`vfpclass`、
+  `vcmpps` 两者都拒。生成器 `EVEX_ROUND = {"ER","SAE"}`，标记写在
+  编码标志位（`EVEX.NDS.NP.ER.0F:58/r.TFV`），不是元组尾部。
+- **三条编码约束**由 `emit_insn_form` 统一校验：打包形式只有 512 位
+  能编码舍入模式（LL 位被占用）；源必须是寄存器（EVEX.b 已被舍入
+  占用，与广播互斥）；`.LIG.` 标量形式不受 LL 限制。
+- **装饰符位置的兜底**：此前 `rc`/`bcst` 挂在非目标操作数上会被静默
+  丢掉（如 `vaddps zmm1, zmm2{sae}, zmm3` 直接编出无舍入字节）。现在
+  舍入只允许目的操作数、广播只允许 `ModRM.rm` 的内存操作数，其余
+  位置报错（BUG-008）。
+- **尾部独立装饰符**：NASM 只接受 `vaddss xmm1, xmm2, xmm3, {rn-sae}`
+  这种"装饰符自成操作数"的写法（挂在寄存器上一律报
+  `{{rn-sae}} is not an expected decorator`）。`parse_operands` 因此
+  把末位 `{...}` 切片摘掉（`extract_tail_decorator`），只允许舍入/SAE，
+  再挂到目的操作数上——校验与编码路径与"挂在目的上"完全同一条。
+  旧的挂目的写法保留，两种写法等价。
+- **数据（27 行）**：
+  - 补齐 AVX512F 打包算术的 EVEX 行：`vdivps/pd`、`vsqrtps/pd`
+    此前只有 VEX 行；`vsubps/pd`、`vmulpd` 缺广播行；`vminps/pd`、
+    `vmaxps/pd` 只有 VEX 行（含标量 `vminss/sd`、`vmaxss/sd` 的
+    EVEX）。同时给 `vaddps/pd`、`vsubps/pd`、`vmulps/pd`、
+    `vdivps/pd`、`vsqrtps/pd` 标 `ER`，`vmin`/`vmax` 标 `SAE`。
+  - `vcvtps2dq`/`vcvttps2dq` 只有 VEX 行，补 4 行（含广播；前者 ER，
+    后者 SAE）。
+  - AVX512ER 10 行：6 个打包助记符（`vexp2ps/pd`、`vrcp28ps/pd`、
+    `vrsqrt28ps/pd`，`66.0F38:C8/CA/CC`，W 区分 ps/pd，`{sae}`）+
+    4 个标量（`vrcp28ss/sd`、`vrsqrt28ss/sd`，`LIG`）。
+  - AVX512PF 16 行：单内存操作数，`ModRM.reg` 是操作码扩展（`/1`/`/2`
+    取、`/5`/`/6` 散），`66.0F38:C6`（dps/dpd）/`C7`（qps/qpd），
+    `W` 选 dword/qword 数据，LL 恒 512。变址宽度与 gather 不同：
+    `dps`→zmm、`dpd`→ymm、`qps`/`qpd`→zmm。
+  - `vrangess/sd` 2 行（`66.0F3A:51+ib`，DQ）；注意它们是 4 操作数
+    （末位 imm8），漏写 imm8 时 NASM 能过、我们报 "expects 3 operands"。
+- **测试**：新增 80 例（正例覆盖 ER/SAE 两类、打包 512 与标量、
+  转换类、补齐的 EVEX 广播行、VRANGES、ER 族、PF 族三种变址宽度与
+  disp8×N；反例覆盖权限错配、宽度、内存源、装饰符位置、独立装饰符
+  载荷、cpu 门控、PF 的变址宽度与 `{z}`）。`test_lang_asm`
+  3966 → 4046；NASM 3.02 对拍 105 例全一致（另有 C3 73 例、B2.5
+  76 例回归全绿）。表规模 906 助记符 / 1629 → 1656 形式。
+- **已知限制**：`vmovaps` 一类只有 VEX 行的助记符仍报 "requires an
+  EVEX form"；FMA 未实现（其舍入权限体系与本批不同）。
 
 ### 2026-11-15：C3 gather/scatter（VSIB，P8）
 

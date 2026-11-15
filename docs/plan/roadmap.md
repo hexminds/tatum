@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -61,7 +61,7 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | B1 | AVX-512F 补全 | A | 数据为主（部分依赖 C2） |
 | B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
 | B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
-| B4 | AVX-512ER/PF（可选） | C3 | 数据 |
+| B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
@@ -139,10 +139,28 @@ BW：加减与饱和、`vpavg*`、比较、`vpmin/max*`、`vpunpck*`、`vpack*`�
 - 行序规则：同助记符 VEX 形式声明在前、EVEX 在后；无装饰符优先命中
   VEX，有装饰符只允许 EVEX。核对须同时覆盖两条路径。
 
-### B4 AVX-512ER/PF（可选）
+### B4 AVX-512ER/PF 与舍入/SAE（已完成）
 
 ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
 `vscatterpf*`，依赖 C3。
+
+**完成情况**（2026-11-15）：
+
+- **权限分类**：`ER`（只收 `{rn,rd,ru,rz}-sae`）与 `SAE`（只收裸
+  `{sae}`）是两种权限，逐族用 NASM 探测确定后再标数据行；`vaddps/
+  vdivps/vsqrtps/vscalefps/vcvtps2dq` 属 ER，`vmaxps/vminps/
+  vgetexpps/vcvttps2dq/vcvtps2pd` 属 SAE，`vrangess/sd` 两者都不收。
+- **编码约束**：打包舍入只在 512 位、源须为寄存器（EVEX.b 被占用）、
+  `.LIG.` 标量不受限。数据行只标 `ER`/`SAE`，不为窄宽度拆行。
+- **语法**：新增 NASM 的尾部独立装饰符写法
+  （`vaddss xmm1, xmm2, xmm3, {rn-sae}`）——NASM 不接受挂在寄存器上
+  的写法；两种位置在实现里归一到目的操作数。装饰符挂错位置改为报错
+  （BUG-008）。
+- **数据**：27 行（补齐 `vdivps/pd`、`vsqrtps/pd`、`vminps/pd`、
+  `vmaxps/pd` 与标量 min/max 的 EVEX 行，`vcvtps2dq/vcvttps2dq` 的
+  EVEX 行；ER 族 10 行、PF 族 16 行、`vrangess/sd` 2 行）。
+- **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm`
+  3966→4046，Debug/Release 215/215。
 
 ## 5. 任务组 C：新编码能力（第②/③层改造）
 

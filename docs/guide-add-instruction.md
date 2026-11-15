@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -303,6 +303,22 @@ NASM 的元组类型名直接当比例值。
     类型词用 `vsibx`/`vsiby`/`vsibz`（变址宽度分别是 xmm/ymm/zmm）；
     宽度组合照 SDM 表逐条登记，不能凭助记符名字推（`dpd/dq` 变址与
     目的同宽，`qps/qd` 变址比目的宽一档）。
+14. **舍入权限是 ER 与 SAE 两类，不能互推**：`ER` 接受
+    `{rn,rd,ru,rz}-sae`，`SAE` 只接受裸 `{sae}`。`vaddps/vdivps/
+    vsqrtps/vscalefps/vcvtps2dq` 是 ER，`vmaxps/vminps/vgetexpps/
+    vcvttps2dq/vcvtps2pd` 是 SAE，`vrangess/sd`/`vrcp14`/`vfpclass`
+    两者都不接受。不要按"同类指令应当一样"批量标；每族都用 NASM
+    实测（`probe_er.py` 一类的探测脚本）确认后再落标记。标记写在
+    编码标志位（`EVEX.NDS.NP.ER.0F:58/r.TFV`），写到元组尾部
+    （`.TFV.ER`）会被当成未知标志报错。
+15. **打包形式的舍入只有 512 位**：LL 位被舍入模式占用，128/256 位
+    没有空间（NASM 报 "unsupported mode decorator"）；并且源必须是
+    寄存器——EVEX.b 已被舍入占用，不能同时广播。这两条由编码期统一
+    校验，数据行只需标 `ER`/`SAE`，不要为窄宽度再拆行。
+16. **装饰符挂错位置不会"自动忽略"**：舍入只允许目的操作数，广播
+    只允许 `ModRM.rm` 的内存操作数。历史上挂错位置会被静默丢掉
+    （编出无装饰符的字节），现在会报错；写新测试时要覆盖这一条，
+    否则回归发现不了。
 
 ## 7. 手动开发检查清单〔人工〕
 
