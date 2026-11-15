@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -925,6 +925,7 @@ source_of_truth: true
 
 ### 2026-11-15 B5：洗牌/解包与 dword 变量移位（P8 后续，第三片）
 
+- **提交**：`7a1278f`。
 - **修改内容**：
   - 数据 46 行：`vpshufd/hw/lw`（66/F2/F3 0F:70）、`vpslldq/rldq`
     （73/7、73/3，`NDD.NM`）、`vpsrad`（72/4 imm8）、`vpermilps/pd`

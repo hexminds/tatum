@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -60,7 +60,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    而 `vpshufd` 有 `m32bcst`；立即数移位形式（`vpsll/rl/ra`、
    `vprol/r`）本身**允许内存与广播**（Op/En FVI），此前 B1.2 只登记
    了寄存器形式，本次一并补齐 13 组。新增 84 项检查，NASM 对拍 87 例
-   全一致；`test_lang_asm` 4202→4286，Debug 215/215。
+   全一致；`test_lang_asm` 4202→4286，Debug 215/215。提交 `7a1278f`。
 2. **2026-11-15 B5 打包整数片的 EVEX 形式**：B5 第二片连做 24 行——
    `vpabsb/w/d`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`、`vpsubq`、
    `vpmuldq`、`vpmuludq`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。
