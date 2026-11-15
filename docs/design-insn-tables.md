@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2093 行 / 1790 个形式 / 909 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2102 行 / 1794 个形式 / 909 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
@@ -127,7 +127,7 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
-| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx` 四片） | ✅ 已实施（2026-11-15，记录见 §5；比较/标量转换片待续） |
+| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx`、标量比较五片） | ✅ 已实施（2026-11-15，记录见 §5；`vcmpps/pd` 的 k 目的形态与标量转换待续） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -216,6 +216,38 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式（P8 后续）
+
+- **起点**：B5 第五片。`temp/gs/probe_b5c.py` 对 4 个助记符问五件事：
+  三宽度、装饰符能否挂、SAE 写在哪里、内存宽度、W 位。
+- **本批补 4 行**（形式 1790→1794，助记符仍 909）：`vcomiss`/`vucomiss`
+  （`EVEX.LIG.NM.SAE.NP.0F:2F`、`2E`，元组 `T4`）与 `vcomisd`/`vucomisd`
+  （`EVEX.W.LIG.NM.SAE.66.0F:2F`、`2E`，元组 `T8`）。
+- **四条实测结论**：
+  1. **结果写 EFLAGS，所以没有掩码**，但新增了 `{sae}`。注意权限种类是
+     **SAE 而不是 ER**：`{sae}` 收，`{rn-sae}`/`{rz-sae}` 一律拒绝。
+  2. **`{sae}` 要求寄存器源**：`vcomisd xmm16, [rax+8], {sae}` 被 NASM
+     拒绝。这与 B4 记录的「舍入/SAE 需寄存器源」一致，不是本族特例。
+  3. **标量 LIG**：P2 的 LL 恒 `00`，xmm 档次不受 AVX-512VL 门控——
+     `cpu avx512f` 下 `vcomiss xmm16, xmm2` 就能编。
+  4. 内存宽度必须与助记符的元素宽度一致（ss 只收 `dword`、sd 只收
+     `qword`），且没有广播；低编号寄存器无装饰符时仍走 VEX，字节不变。
+- **权限模型的一处收窄**：此前 `NM` 的语义是「不接受任何装饰符」，
+  把掩码与舍入合成一个开关；而 VCOMISS 恰好是「无掩码但可 `{sae}`」
+  的组合，两者不能合成。故把 `NM` 收窄为**只禁掩码与广播**，舍入/SAE
+  仍由 `ER`/`SAE` 单独声明（`lang_asm.c` 的 `f->nomask` 检查去掉
+  `rc` 一项）。现有 19 行 `NM` 数据均未标 `ER`/`SAE`，行为不变。
+  这是本片唯一的 C 侧改动：数据驱动的权限表在"两个开关被误当"的情况下
+  无处表达，只能拆开。
+- **测试**：新增 82 项检查（41 用例 = 26 正例 + 15 反例）。正例含 VEX
+  回退字节、高编号寄存器、T4/T8 的 disp8 压缩与 disp32 回退、尾部独立
+  `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、
+  ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500；
+  NASM 对拍 46 例 0 差异。
+- **仍未补**：`vcmpps/pd` 等的 EVEX 是 **k 目的新形态**（目的从向量换成
+  掩码寄存器、谓词从 imm8 换成操作码扩展），属结构性改动；标量转换
+  （`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）。清单见 roadmap B5。
 
 ### 2026-11-15：B5 `vpmovsx/zx` 半宽源扩展传送（P8 后续）
 

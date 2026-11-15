@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -373,7 +373,13 @@ NASM 的元组类型名直接当比例值。
     的 `VPMOVSXWD`/`VPMOVSXDQ` 反而只要 `avx512f`。可用的判据是
     **目的元素粒度**：目的产生 word 才需要 BW 的字级元素支持。同族推断
     在这里会同时错两边（把 F 的标成 BW、把 BW 的漏成 F）。
-28. **门控断言可以直接写 feature 名**：`cpu` 指令走 `cpu_isa_lookup`，
+28. **「无掩码」不等于「不接受任何装饰符」**：`vcomiss`/`vucomiss`/
+    `vcomisd`/`vucomisd` 的结果写 EFLAGS 所以没有掩码，但 AVX-512 给它们
+    加了 `{sae}`。此前的 `NM` 旗标把掩码与舍入合成一个开关，遇到这种
+    「无掩码但可 `{sae}`」的组合就无处表达，只能把 `NM` 拆成「只禁掩码
+    与广播」，舍入交回 `ER`/`SAE`。判据仍是 SDM 指令列：目标操作数后面
+    没有 `{k1}{z}` 就标 `NM`，有 `{sae}` 就标 `SAE`，两者可以并存。
+29. **门控断言可以直接写 feature 名**：`cpu` 指令走 `cpu_isa_lookup`，
     接受 `avx512f`/`avx512bw` 这类名，且掩码是累进的（`avx512bw`
     含 `avx512f`）。于是「有 F 无 BW」的探针就是 `cpu avx512f`，
     `cpu avx512bw` 则用来验证累进关系。比拿具体 CPU 型号试更精确——

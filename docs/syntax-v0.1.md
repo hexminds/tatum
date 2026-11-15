@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1294,7 +1294,14 @@ dq 0x1234
   T4/T8/T16，bq 系 T2/T4/T8），拿目的宽度算会全错；ISA 归属只有
   `VPMOVSXBW`/`VPMOVZXBW` 要 `avx512bw`，其余十个（含 `VPMOVSXWD`、
   `VPMOVSXDQ`）只要 `avx512f`。
-  剩余缺口为：比较类与标量转换的 EVEX 新形态、融合乘加（FMA）。
+  标量比较的 EVEX 形式已补：`vcomiss`/`vucomiss`/`vcomisd`/`vucomisd`
+  各一行。要点是**结果仍写 EFLAGS，故没有掩码**，但新增了 `{sae}`
+  （SAE 族而非 ER 族，`{rn-sae}` 一族拒绝），且 `{sae}` 要求寄存器源；
+  标量 `.LIG.` 使 xmm 档次豁免 `avx512vl`。低编号寄存器无装饰符时仍走
+  VEX，字节不变。为此把 `NM` 旗标的语义从「不接受任何装饰符」收窄为
+  「不接受掩码与广播」，舍入/SAE 交由 `ER`/`SAE` 单独声明。
+  剩余缺口为：`vcmpps/pd` 等 k 目的比较形态、标量转换的 EVEX 新形态、
+  融合乘加（FMA）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

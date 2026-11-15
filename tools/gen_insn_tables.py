@@ -308,8 +308,9 @@ ENC_BR_RE = re.compile(
     r"^BR\.(jmp|jcc|call):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
 )
 
-# NM（EVEX 专用）：该形式不接受任何装饰符（VPMOVM2*/VPMOV*2M 的
-# EVEX.aaa 等字段必须为保留值）。
+# NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
+# 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
+# 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
 FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2", "LIG", "NM"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16}

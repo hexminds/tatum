@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1010,3 +1010,41 @@ source_of_truth: true
 - **遗留问题**：比较类（`vcmpps/pd` 等的 EVEX 是 k 目的新形态）与
   标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）的 EVEX 形式仍缺
   （清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
+
+### 2026-11-15 B5：标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX 形式（P8 后续，第五片）
+
+- **提交**：`PENDING`。
+- **修改内容**：
+  - 数据 4 行：`vcomiss`/`vucomiss`（`EVEX.LIG.NM.SAE.NP.0F:2F`/`2E`，
+    元组 `T4`）、`vcomisd`/`vucomisd`（`EVEX.W.LIG.NM.SAE.66.0F:2F`/`2E`，
+    元组 `T8`）。形式 1790→1794，助记符仍 909。
+  - 四条实测结论：
+    1. 结果写 EFLAGS，EVEX 形式仍**没有掩码**，但新增 `{sae}`；且权限
+       种类是 **SAE 而非 ER**（`{sae}` 收，`{rn-sae}`/`{rz-sae}` 拒绝）。
+    2. **`{sae}` 要求寄存器源**：`vcomisd xmm16, [rax+8], {sae}` 被 NASM
+       拒绝，与 B4 记录的「舍入/SAE 需寄存器源」一致。
+    3. **标量 LIG**：P2 的 LL 恒 `00`，xmm 档次不受 AVX-512VL 门控。
+    4. 内存宽度随助记符元素宽度（ss 只收 `dword`、sd 只收 `qword`），
+       无广播；低编号寄存器无装饰符时仍走 VEX，字节不变。
+  - **权限模型收窄**：此前的 `NM` 语义是「不接受任何装饰符」，把掩码与
+    舍入合成一个开关；VCOMISS 恰是「无掩码但可 `{sae}`」的组合，合成后
+    无处表达。故把 `NM` 收窄为**只禁掩码与广播**，舍入仍由 `ER`/`SAE`
+    单独声明（`lang_asm.c` 的 `f->nomask` 检查去掉 `rc` 一项）。现有 19 行
+    NM 数据均未标 `ER`/`SAE`，行为不变。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`（NM 注释）、
+  `src/lang_asm.c`（NM 检查）、`src/lang_insn_tables.h`（生成）、
+  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：82 项检查（41 用例 = 26 正例 + 15 反例）。正例含 VEX
+  回退字节、高编号寄存器、T4/T8 的 disp8 与 disp32 回退、尾部独立
+  `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、
+  ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
+  告警；NASM 3.02 逐字节对拍 **46 例 0 差异**（15 例双方都拒绝、3 例
+  cpu 门控单侧断言、2 例 tatum 语法超集单侧断言）；B5 `vpmovsx` 141、
+  洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归均 0 差异；
+  `check_insn_tables.py` 表头一致（909 助记符 / 1794 形式）。
+- **遗留问题**：`vcmpps/pd`/`vcmpss/sd` 的 k 目的形态（结构性改动）与
+  标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）仍缺；FMA（D1）未做。

@@ -82,8 +82,10 @@
 #     AVX-512 形式（4 字节 62 前缀）。flag：NDS/NDD/W/L0/L1 与
 #     VEX 相同，另加 L2（强制 512 位，LL=10）、LIG（LL 被硬件忽略
 #     的标量形式，编码时 LL 恒为 0，且不受 AVX-512VL 门控——标量
-#     EVEX 只属 AVX512F）与 NM（该形式不接受任何装饰符，EVEX.aaa
-#     等字段必须为保留值）；均缺省时 LL 由形式的向量宽度决定
+#     EVEX 只属 AVX512F）与 NM（该形式不接受掩码与广播，EVEX.aaa
+#     等字段必须为保留值；舍入/SAE 仍由 ER/SAE 单独声明——VCOMISS
+#     属「无掩码但可 {sae}」这一组合，两者不能合成一个开关）；均缺省
+#     时 LL 由形式的向量宽度决定
 #     （128→0，256→1，512→2），此时 xmm/ymm 宽度额外要求
 #     avx512vl。L0/L1/L2/LIG 互斥。
 #     另有 BC2/BC4/BC8/BC16：把 {1toN} 的 N 作为**匹配条件**。收窄
@@ -803,11 +805,18 @@ vcvtsi2sd   xmm,xmm,m64!  VEX.NDS.W.F2.0F:2A/r avx
 vcvtsi2sd   xmm,xmm,r64   VEX.NDS.W.F2.0F:2A/r avx
 
 # ---------------- AVX 比较（标志寄存器结果） ----------------
+# EVEX 形式仍是标志结果，故**没有掩码**（NM）；但新增了 {sae}
+# （只抑制浮点异常，不带舍入模式，属 SAE 族而非 ER 族）。标量形式
+# LL 被忽略（LIG），xmm 档次不受 AVX-512VL 门控。
 
 vcomiss     xmm,xmm/m32   VEX.NP.0F:2F/r      avx
+vcomiss     xmm,xmm/m32   EVEX.LIG.NM.SAE.NP.0F:2F/r.T4    avx512f
 vucomiss    xmm,xmm/m32   VEX.NP.0F:2E/r      avx
+vucomiss    xmm,xmm/m32   EVEX.LIG.NM.SAE.NP.0F:2E/r.T4    avx512f
 vcomisd     xmm,xmm/m64   VEX.66.0F:2F/r      avx
+vcomisd     xmm,xmm/m64   EVEX.W.LIG.NM.SAE.66.0F:2F/r.T8  avx512f
 vucomisd    xmm,xmm/m64   VEX.66.0F:2E/r      avx
+vucomisd    xmm,xmm/m64   EVEX.W.LIG.NM.SAE.66.0F:2E/r.T8  avx512f
 
 # ---------------- AVX 浮点立即数（末操作数 imm8） ----------------
 
