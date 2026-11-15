@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -471,7 +471,7 @@ source_of_truth: true
 
 ### 2026-11-15 文档框架 P2：机制补齐（process 10 份 / 角色文档 / 双门禁）
 
-- **提交**：本批（哈希见紧随的补记提交）。
+- **提交**：`a8b024f`。
 - **修改内容**：按 lucia 框架补齐「机制等效」这一档：
   - `docs/process/` 由 4 份补到 10 份，新增 DoR、DoD、tdd-policy、
     document-versioning、notification-protocol、branching-strategy。
