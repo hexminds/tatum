@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -784,7 +784,7 @@ source_of_truth: true
 
 ### 2026-11-15 P8-B4：嵌入式舍入/SAE 权限、AVX512ER/PF、标量 rang
 
-- **提交**：本轮 `feat(lang_asm)` 提交（哈希见下一次"补记"提交）。
+- **提交**：`1625a79`。
 - **修改内容**：
   - 先把 NASM 3.02 的权限矩阵测出来再动代码：`ER`（只收
     `{rn,rd,ru,rz}-sae`）与 `SAE`（只收裸 `{sae}`）**是两种权限**，
