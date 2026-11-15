@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -637,7 +637,7 @@ source_of_truth: true
 
 ### 2026-11-15 P8-B2.5（上）：半宽收窄转换与广播数量匹配
 
-- **提交**：见本节末尾「补记」。
+- **提交**：`3e628f6`。
 - **修改内容**：
   - 形式模型：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，
     把 `{1toN}` 的 N 变成**匹配条件**。起因是收窄转换与 `vfpclass` 的
