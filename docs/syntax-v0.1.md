@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1159,10 +1159,14 @@ dq 0x1234
     `{1toN}`（N 为元素个数，N × 元素字节数必须等于向量宽度，如
     zmm 的 dword 元素为 `{1to16}`、qword 为 `{1to8}`）；舍入/SAE
     `{rn-sae}`/`{rd-sae}`/`{ru-sae}`/`{rz-sae}` 与裸 `{sae}`
-    （编码进 EVEX.b 与 LL 位）写在**目的操作数**上，或作为**独立
-    的尾部操作数**书写（`vaddps zmm1, zmm2, zmm3, {rn-sae}`，与
-    NASM 写法一致）——两种位置等价，后者是 NASM 唯一接受的形式。
-    掩码/广播/零合并不能独立成组，必须紧贴现成操作数。装饰符只
+    （编码进 EVEX.b 与 LL 位）写在**目的操作数**上，或作为**独立的
+    操作数组**书写（`vaddps zmm1, zmm2, zmm3, {rn-sae}`，与 NASM
+    写法一致）——两种位置等价。独立组的位置不限最后一段：带立即数
+    的指令 NASM 把它写在 imm8 **之前**（`vcmpps k1, zmm2, zmm3,
+    {sae}, 0`），故任一操作数之后都可放置，摘出后挂到目的操作数上，
+    三种写法字节相同（NASM 只收 imm8 之前那一种）。掩码/广播/零合并
+    不能独立成组，必须紧贴现成操作数；一组之内出现第二个独立装饰符
+    组报重复。装饰符只
     允许出现在其位置上才有语义：掩码与舍入只允许目的操作数，
     广播只允许 ModRM.rm 的内存操作数，写错位置报错而不是静默
     忽略。出现装饰符时即使操作数为 xmm/ymm 也强制使用 EVEX 编码。
@@ -1307,7 +1311,15 @@ dq 0x1234
   裸 `{sae}`；会丢精度的形式（`vcvtsd2ss`、`vcvtss2si`、`vcvtsd2si`、
   `vcvtsi2ss`、`vcvtsi2sd`）只收 `{rn,rd,ru,rz}-sae`。掩码只出现在
   `vcvtss2sd`/`vcvtsd2ss` 的目的上，其余形式（`NM`）不接受掩码与广播。
-  剩余缺口为：`vcmpps/pd`/`vcmpss/sd` 等 k 目的比较形态、融合乘加（FMA）。
+  k 目的的比较形态也已补齐：`vcmpps`/`vcmppd`/`vcmpss`/`vcmpsd` 的
+  EVEX 形式把结果写进**掩码寄存器**（`k1{k2}`），与同助记符的 VEX
+  形式仅靠目的类型区分（k 与 xmm），共存不歧义。要点：谓词仍是
+  `imm8`（低 5 位有效，高 3 位保留但两侧都不校验）；`{k2}` 是**合并
+  掩码**，故 `{z}` 一律拒绝；打包形式有广播（ps→`m32bcst`、pd→
+  `m64bcst`），标量形式没有；`{sae}` 只在 512 位打包与 `.LIG.` 标量上
+  成立且要求寄存器源。本片顺带放宽了独立装饰符组的位置（见 §9.6 的
+  装饰符条目），因为 NASM 把 `{sae}` 写在 imm8 之前。
+  剩余缺口为：融合乘加（FMA，属 D1）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

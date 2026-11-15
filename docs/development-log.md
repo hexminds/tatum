@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1099,3 +1099,54 @@ source_of_truth: true
   既有差异（NASM 收 NDS 两操作数简写、`[rax]` 在 m32/m64 双形式下
   默认 dword）按「明确优先于隐式」保留，已写入 guide 陷阱 31；FMA（D1）
   未做。
+
+### 2026-11-16 B5：k 目的的比较形态 `vcmpps/pd`、`vcmpss/sd`（P8 后续，第七片）
+
+- **提交**：`PENDING`。
+- **修改内容**：
+  - 数据 6 行：`vcmpps`/`vcmppd` 各两行（full 向量 `TFV` + 广播
+    `T4`/`T8`）、`vcmpss`/`vcmpsd` 各一行（`LIG` + `T4`/`T8`）。
+    形式 1812→1818，助记符仍 909。**B5 七片至此全部完成。**
+  - 六条实测结论：
+    1. EVEX 版把结果写进**掩码寄存器**，与同助记符的 VEX 形式
+       **只靠目的类型区分**（k vs xmm），共存不产生歧义——不像洗牌
+       片要靠 LL 或操作数宽度区分，也不需要 `BC<N>` 那类约束。
+    2. **`{k2}` 是合并掩码，`{z}` 一律拒绝**（NASM：unsupported mode
+       decorator）。`lang_asm.c` 早有针对 `reg->width == 0` 的 `{z}`
+       检查，本片是第一次真正走到它。
+    3. **谓词仍是 `imm8`**（低 5 位有效，位 5-7 保留但 NASM 与本实现
+       都不校验，`255` 照收）。上一批文档写「谓词换成操作码扩展」
+       是错的，已订正——那是 `VPCMP*`（`0F3A` 的 `1F`/`3F`）一族。
+    4. **打包有广播、标量没有**：ps→`m32bcst`（`T4`）、pd→`m64bcst`
+       （`T8`），标量写 `{1to1}`/`{1to4}` 两侧都拒。full 向量按
+       64/32/16 取元组，故 `[rax+64]` 在三个宽度上都落在 disp8=1。
+    5. **`{sae}` 只在 512 位打包与 `.LIG.` 标量上成立，且要求寄存器
+       源**：既有「`!lig && l != 2` 拒绝舍入」规则直接覆盖；广播与
+       SAE 抢 EVEX.b，所以带 `{sae}` 配内存/广播一律拒。
+    6. **NASM 把 `{sae}` 写在 imm8 之前**（`vcmpps k1, zmm2, zmm3,
+       {sae}, 0`）。这是本片唯一的 C 侧改动：`extract_tail_decorator`
+       原只认「最后一段」是独立装饰符组，遇到这种写法会把 `{sae}` 当
+       第五个操作数报 `too many operands`。改为按序找第一个以 `{`
+       开头的段、摘下后前移其余操作数，并补「两个独立组并存报重复」
+       的检查；参数类型 `const Slice *` → `Slice *`（要就地前移）。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（解析器）、
+  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
+  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
+  `docs/guide-add-instruction.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、
+  `docs/development-status.md`。
+- **新增测试**：190 项检查（95 用例 = 69 正例 + 26 反例）。正例含三宽度
+  寄存器源、VEX 形式回退字节、full/广播/标量三套元组的 disp8 与 disp32
+  回退、写掩码、imm8 值域、`{sae}` 与三种等价写法、高编号源；反例含
+  `{z}` 两写法、目的类型、源宽度、标量收 ymm/zmm、缺 imm8、参数过多、
+  标量广播、广播数量、内存宽度、`{sae}` 的宽度与寄存器源、ER 舍入、
+  `{k0}`、F/VL 门控。`test_lang_asm` 4668 → 4858。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
+  告警；NASM 3.02 逐字节对拍 **101 例 0 差异**（25 例双方都拒绝、7 例
+  cpu 门控单侧断言、3 例语法超集单侧断言）；回归 B5 六片（标量转换 87、
+  标量比较 46、`vpmovsx` 141、洗牌 87、打包整数 71、传送 85）、B4 105、
+  C3 73、B2.5 76 全 0 差异——解析器放宽后无既有用例改字节；
+  `check_insn_tables.py` 表头一致（909 助记符 / 1818 形式）。
+- **遗留问题**：B5 无待续项。后续为 D1–D5 VEX 时代缺口（FMA3 等）与
+  维护性事项；两处既有语法差异（NDS 两操作数简写、`[rax]` 缺尺寸）按
+  「明确优先于隐式」保留，见 guide 陷阱 31。

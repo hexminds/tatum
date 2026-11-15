@@ -6260,6 +6260,394 @@ static void run_tests(void) {
     asm_fail("cpu avx2\nvcvtss2sd xmm16, xmm2, xmm3\n");
     asm_fail("cpu avx2\nvcvtss2si r8d, xmm16\n");
 
+    /* ---------------- AVX-512 B5：vcmpps/vcmppd/vcmpss/vcmpsd 的 k 目的形态 ----------------
+     * 期望字节由 NASM 3.02 对拍得出（temp/gs/cmp_b5k.py，101 例）。
+     * 六条实测结论：
+     *   1. EVEX 版把结果写进**掩码寄存器**，与 VEX 形式仅靠目的类型区分
+     *      （k vs xmm），同助记符共存不歧义；`{k2}` 是**合并掩码**（写进
+     *      EVEX.aaa，被屏蔽的位保留旧值），故 `{z}` 一律拒绝（NASM 报
+     *      unsupported mode decorator）。
+     *   2. 谓词仍是 `imm8`（低 5 位有效），**没有**换成操作码扩展；位 5-7
+     *      保留但 NASM 与本实现都不校验（`255` 照收）。
+     *   3. 打包形式有广播（ps→`m32bcst`/T4、pd→`m64bcst`/T8），标量形式
+     *      **没有**（`{1to1}` 两侧都拒）；full 向量按 64/32/16 取 T*，
+     *      `[rax+64]` 三个宽度都落在 disp8=1。
+     *   4. `{sae}` 只在 512 位打包形式与 LIG 标量上成立（`!lig && l != 2`
+     *      的既有规则），且**要求寄存器源**——广播与 SAE 抢 EVEX.b。
+     *   5. NASM 把 `{sae}` 写在 **imm8 之前**（`vcmpps k1, zmm2, zmm3,
+     *      {sae}, 0`），这是本片对解析器的唯一改动：独立装饰符组不再限定
+     *      最后一段，可出现在任意操作数之后。tatum 仍额外接受尾部独立式
+     *      与「挂目的」两种等价写法（见下方超集段）。
+     *   6. 源宽度必须与形式一致，标量只收 xmm；zmm 只要 `avx512f`，
+     *      xmm/ymm 额外要 `avx512vl`，标量 LIG 豁免 VL。 */
+    /* 基本形态：三宽度寄存器源（EVEX 目的为掩码寄存器） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x08, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, xmm2, xmm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x28, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, ymm2, ymm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x08, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, xmm2, xmm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x28, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, ymm2, ymm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm2, zmm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x08, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss k1, xmm2, xmm3, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x08, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1, xmm2, xmm3, 0\n", w, sizeof w);
+    }
+    /* VEX 形式仍在：xmm 目的 + 低编号寄存器，字节不变 */
+    {
+        const unsigned char w[] = {0xC5, 0xE8, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps xmm1, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xEC, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps ymm1, ymm2, ymm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xE9, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd xmm1, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xEA, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss xmm1, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xEB, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd xmm1, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xE8, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps xmm1, xmm2, [rax], 0\n",
+               w, sizeof w);
+    }
+    /* 内存源：full 向量按自身宽度取元组，标量按 T4/T8；不整除退 disp32 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, [rax], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, [rax+64], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x28, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, ymm2, [rax+32], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x08, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, xmm2, [rax+16], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm2, [rax+64], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0x88, 0x3F, 0x00, 0x00, 0x00, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, [rax+63], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x08, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss k1, xmm2, [rax+4], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x08, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1, xmm2, [rax+8], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x08, 0xC2, 0x48, 0x01, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss k1, xmm2, dword [rax+4], 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x08, 0xC2, 0x48, 0x02, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1, xmm2, qword [rax+16], 0\n",
+               w, sizeof w);
+    }
+    /* 广播：ps→m32bcst（T4）、pd→m64bcst（T8），标量无广播 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x58, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, dword [rax]{1to16}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x38, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, ymm2, dword [rax]{1to8}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, xmm2, dword [rax]{1to4}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x58, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm2, qword [rax]{1to8}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x38, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, ymm2, qword [rax]{1to4}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x18, 0xC2, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, xmm2, qword [rax]{1to2}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x58, 0xC2, 0x48, 0x10, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, dword [rax+64]{1to16}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x58, 0xC2, 0x48, 0x08, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm2, qword [rax+64]{1to8}, 0\n",
+               w, sizeof w);
+    }
+    /* 写掩码：{k2} 是合并掩码（EVEX.aaa），不是零化 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x4A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1{k2}, zmm2, zmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x2A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1{k2}, ymm2, ymm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x0A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1{k2}, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x4F, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1{k7}, zmm2, zmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x0A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss k1{k2}, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x0A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1{k2}, xmm2, xmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x49, 0xC2, 0xC3, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k0{k1}, zmm2, zmm3, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x4E, 0xC2, 0xFB, 0x1F};
+        asm_ok("cpu skylake-avx512\nvcmpps k7{k6}, zmm2, zmm3, 31\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x5C, 0xC2, 0x18, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k3{k4}, zmm2, dword [rax]{1to16}, 0\n",
+               w, sizeof w);
+    }
+    /* 谓词：0..31 全合法，>31 的保留位两侧都不校验 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x01};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x07};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x08};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 8\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x0F};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 15\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x10};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 16\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x1F};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 31\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0x20};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 32\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x48, 0xC2, 0xCB, 0xFF};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 255\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x48, 0xC2, 0xCB, 0x1F};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm2, zmm3, 0x1F\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x08, 0xC2, 0xCB, 0x02};
+        asm_ok("cpu skylake-avx512\nvcmpss k1, xmm2, xmm3, 2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x08, 0xC2, 0xCB, 0x04};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1, xmm2, xmm3, 4\n", w, sizeof w);
+    }
+    /* {sae}：仅 512 位打包与 LIG 标量；NASM 写法在 imm8 之前 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, {sae}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x18, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm2, zmm3, {sae}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x18, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss k1, xmm2, xmm3, {sae}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xEF, 0x18, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1, xmm2, xmm3, {sae}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x1A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1{k2}, zmm2, zmm3, {sae}, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x1A, 0xC2, 0xCB, 0x1F};
+        asm_ok("cpu skylake-avx512\nvcmpps k1{k2}, zmm2, zmm3, {sae}, 0x1F\n",
+               w, sizeof w);
+    }
+    /* 高编号向量源：EVEX 扩展位 */
+    {
+        const unsigned char w[] = {0x62, 0x91, 0x7C, 0x40, 0xC2, 0xCF, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm16, zmm31, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xB1, 0x0C, 0x40, 0xC2, 0xC9, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm30, zmm17, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x91, 0xFD, 0x40, 0xC2, 0xCF, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1, zmm16, zmm31, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x91, 0x7C, 0x20, 0xC2, 0xCF, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, ymm16, ymm31, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x91, 0x7C, 0x00, 0xC2, 0xCF, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, xmm16, xmm31, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x91, 0x7E, 0x00, 0xC2, 0xCF, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpss k1, xmm16, xmm31, 0\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x91, 0xFF, 0x00, 0xC2, 0xCF, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpsd k1, xmm16, xmm31, 0\n",
+               w, sizeof w);
+    }
+    /* 等价写法：尾部独立 {sae} 与挂目的（NASM 只收 imm8 之前的那种） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 0, {sae}", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x18, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmpps k1{sae}, zmm2, zmm3, 0", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xED, 0x1A, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu skylake-avx512\nvcmppd k1{k2}, zmm2, zmm3, 0, {sae}", w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu skylake-avx512\nvcmpps k1{k2}{z}, zmm2, zmm3, 0\n");   /* 掩码目的不能零化 */
+    asm_fail("cpu skylake-avx512\nvcmpss k1{k2}{z}, xmm2, xmm3, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps xmm1, zmm2, zmm3, 0\n");       /* 目的须为 k */
+    asm_fail("cpu skylake-avx512\nvcmpps k1, xmm2, zmm3, 0\n");         /* 源宽度一致 */
+    asm_fail("cpu skylake-avx512\nvcmppd k1, ymm2, xmm3, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpss k1, ymm2, ymm3, 0\n");         /* 标量只收 xmm */
+    asm_fail("cpu skylake-avx512\nvcmpsd k1, zmm2, zmm3, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3\n");            /* 缺 imm8 */
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, 0, 1\n");      /* 参数过多 */
+    asm_fail("cpu skylake-avx512\nvcmpps k1\n");
+    asm_fail("cpu skylake-avx512\nvcmpss k1, xmm2, dword [rax]{1to4}, 0\n"); /* 标量无广播 */
+    asm_fail("cpu skylake-avx512\nvcmpsd k1, xmm2, qword [rax]{1to2}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, dword [rax]{1to8}, 0\n");  /* 广播数量 */
+    asm_fail("cpu skylake-avx512\nvcmpps k1, ymm2, dword [rax]{1to16}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmppd k1, zmm2, qword [rax]{1to4}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, qword [rax+8], 0\n");      /* 内存宽度 */
+    asm_fail("cpu skylake-avx512\nvcmppd k1, zmm2, dword [rax+4], 0\n");
+    /* {sae}：只在 512 位打包形式，且要求寄存器源 */
+    asm_fail("cpu skylake-avx512\nvcmpps k1, ymm2, ymm3, {sae}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1, xmm2, xmm3, {sae}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, [rax], {sae}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, dword [rax]{1to16}, {sae}, 0\n");
+    /* 本族只接受裸 {sae} */
+    asm_fail("cpu skylake-avx512\nvcmpps k1, zmm2, zmm3, {rn-sae}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpsd k1, xmm2, xmm3, {rz-sae}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcmpps k1{k0}, zmm2, zmm3, 0\n");     /* {k0} 非法 */
+    /* cpu 门控：zmm 只要 F，xmm/ymm 额外要 VL，标量 LIG 豁免 VL */
+    asm_fail("cpu avx2\nvcmpps k1, zmm2, zmm3, 0\n");
+    asm_fail("cpu avx512f\nvcmpps k1, xmm2, xmm3, 0\n");
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6C, 0x08, 0xC2, 0xCB, 0x00};
+        asm_ok("cpu avx512vl\nvcmpps k1, xmm2, xmm3, 0\n", w, sizeof w);
+    }
+
     /* ---------------- AVX-512 B5：vcomiss/vucomiss/vcomisd/vucomisd 的 EVEX 形式 ----------------
      * 期望字节由 NASM 3.02 对拍得出（temp/gs/cmp_b5c.py，46 例）。
      * 四条实测结论：

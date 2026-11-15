@@ -4111,27 +4111,41 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     return false;
 }
 
-/* 尾部独立装饰符组：NASM 把舍入/SAE 写成单独的操作数
+/* 独立装饰符组：NASM 把舍入/SAE 写成单独的操作数
  * （`vaddss xmm1, xmm2, xmm3, {rn-sae}`），不挂在任何寄存器后面。
  * 这里把它从操作数里摘出来，通过 *rc 带出，由调用方挂到目的操作数上
  * ——后续校验与编码路径因此与"挂在目的操作数后面"完全一致。掩码、
- * 广播、零合并仍必须紧贴操作数，不能单独成组。 */
-static bool extract_tail_decorator(Asm *a, const LangTok *v, const Slice *sl,
+ * 广播、零合并仍必须紧贴操作数，不能单独成组。
+ *
+ * 位置不限最后一段：带立即数的指令 NASM 把 {sae} 写在 imm8 **之前**
+ * （`vcmpps k1, zmm2, zmm3, {sae}, 0`），若只认最后一段就会把这种唯一
+ * 的 NASM 写法判成"操作数过多"。因此按顺序找第一个以 '{' 开头的段，
+ * 摘掉它、后续操作数前移。 */
+static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
                                   size_t *pcount, int *rc, int *dline,
                                   int *dcol) {
     size_t  count = *pcount;
-    size_t  start = sl[count - 1].start;
-    size_t  end = start + sl[count - 1].len;
+    size_t  at = count; /* == count 表示没有独立装饰符组 */
     Operand dec;
 
-    if (!is_punct(&v[start], "{")) {
+    for (size_t k = 0; k < count; k++) {
+        size_t s = sl[k].start;
+        if (!is_punct(&v[s], "{")) {
+            continue;
+        }
+        if (k == 0) {
+            diag_error_at(a->file, v[s].line, v[s].col,
+                          "decorator must follow an operand");
+            return false;
+        }
+        at = k;
+        break;
+    }
+    if (at == count) {
         return true;
     }
-    if (count == 1) {
-        diag_error_at(a->file, v[start].line, v[start].col,
-                      "decorator must follow an operand");
-        return false;
-    }
+    size_t start = sl[at].start;
+    size_t end = start + sl[at].len;
     memset(&dec, 0, sizeof dec);
     size_t i = start;
     if (!parse_decorators(a, v, &i, end, &dec)) {
@@ -4148,9 +4162,19 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, const Slice *sl,
                       "masks and broadcasts must follow an operand");
         return false;
     }
+    for (size_t k = at + 1; k < count; k++) {
+        if (is_punct(&v[sl[k].start], "{")) {
+            diag_error_at(a->file, v[start].line, v[start].col,
+                          "duplicate rounding decorator");
+            return false;
+        }
+    }
     *rc = dec.rc;
     *dline = v[start].line;
     *dcol = v[start].col;
+    if (at + 1 < count) {
+        memmove(&sl[at], &sl[at + 1], (count - at - 1) * sizeof *sl);
+    }
     *pcount = count - 1;
     return true;
 }

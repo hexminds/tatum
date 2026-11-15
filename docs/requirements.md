@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -109,6 +109,7 @@ source_of_truth: true
 | FR-52 | `vpmovsx`/`vpmovzx` 半宽源扩展传送的 EVEX 形式（bw/bd/bq/wd/wq/dq 共 12 助记符 × 三种宽度；源恒为半宽、无广播、元组按源元素宽度选） | 已实现 |
 | FR-53 | 标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX 形式（LIG、无掩码、SAE 族 `{sae}`、W0/W1 区分、`NM` 旗标语义收窄为「只禁掩码与广播」） | 已实现 |
 | FR-54 | 标量转换 `vcvtss2sd`/`vcvtsd2ss`、`vcvt{t,}ss2si`/`vcvt{t,}sd2si`、`vcvtsi2ss`/`vcvtsi2sd` 的 EVEX 形式（LIG；舍入权限逐条区分 SAE 与 ER；掩码仅 ss2sd/sd2ss 目的；元组按源元素宽度 T4/T8） | 已实现 |
+| FR-55 | k 目的的比较形态 `vcmpps`/`vcmppd`/`vcmpss`/`vcmpsd` 的 EVEX 形式（结果写掩码寄存器、`{k2}` 合并掩码且无 `{z}`、谓词仍 imm8、打包有广播而标量无、`{sae}` 限 512 位并要求寄存器源；独立装饰符组位置放宽到任意操作数之后） | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 
