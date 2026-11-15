@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（1735 行 / 1462 个形式）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2093 行 / 1790 个形式 / 909 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
@@ -127,7 +127,7 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
-| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包三片） | ✅ 已实施（2026-11-15，记录见 §5；`vpmovsx`/比较/转换片待续） |
+| B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx` 四片） | ✅ 已实施（2026-11-15，记录见 §5；比较/标量转换片待续） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -216,6 +216,42 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：B5 `vpmovsx/zx` 半宽源扩展传送（P8 后续）
+
+- **起点**：B5 第四片。`temp/gs/probe_b5x.py` 对 12 个助记符逐条问三件事：
+  三个宽度有没有 EVEX、掩码能否加在目的、源寄存器该多宽。
+- **本批补 36 行**（形式 1754→1790，助记符 906→909）：`vpmov{s,z}xbw/bd/bq/
+  wd/wq/dq` 各 3 个宽度。形态整齐——**源是目的元素宽度的一半**，于是
+  128/256/512 三档的源寄存器依次是 `xmm/xmm/ymm`（bw、wd、dq 系）或
+  `xmm/xmm/xmm`（bd、bq、wq 系）。写成「全宽配全宽」一律拒绝
+  （`vpmovsxbw zmm1, zmm2` → NASM 报 `invalid combination of opcode and
+  operands`）。
+- **三条实测结论**：
+  1. **没有广播**。源元素宽度与目的不同，广播一份元素填不满目的，SDM
+     也未给 `m32bcst`/`m64bcst` 形式；`vpmovsxbw zmm1, qword [rax]{1to8}`
+     两侧一致拒绝。这与「凡有内存源的 EVEX 形式就该有广播」的直觉相反。
+  2. **元组按源元素宽度选，不是目的宽度**：bw/wd/dq 系 `T8/T16/T32`，
+     bd/wq 系 `T4/T8/T16`，bq 系 `T2/T4/T8`。同一个 `[rax+64]` 因此落在
+     不同 disp8 上（bw 系 `0x02`、bd 系 `0x04`、bq 系 `0x08`），拿目的
+     宽度去算会全错。
+  3. **ISA 归属不能按「同族同权限」推**。按 SDM 的 CPUID 列，只有
+     `VPMOVSXBW`/`VPMOVZXBW` 要 **AVX512BW**，其余十个（含看起来「更像
+     BW」的 `VPMOVSXWD`/`VPMOVZXWD`、`VPMOVSXDQ`）只要 **AVX512F**。
+     可用的解释是**目的元素粒度**而非源元素粒度：目的产生 word 才需要
+     BW 的字级元素支持，产生 dword/qword 的属 F 的基本粒度。
+- **门控断言的可写法**：`cpu` 指令走 `cpu_isa_lookup` 也认 feature 名，
+  且 `avx512bw` 的掩码是累进的（含 `avx512f`）。因此「有 F 无 BW」的
+  探针直接写 `cpu avx512f`：`vpmovsxbw` 应拒、`vpmovzxwd` 应过，正好把
+  第 3 条钉死；`cpu avx512bw` 下 `vpmovsxbd` 应过，验证累进关系。
+- **测试**：新增 132 项检查（66 个用例 = 54 正例 + 12 反例，含三宽度
+  寄存器源、掩码、六种元组刻度的 disp8、disp32 回退、高位寄存器、源宽度
+  错配、广播反例、内存宽度反例、cpu 门控）。`test_lang_asm` 4286 → 4418；
+  NASM 对拍 141 例全一致（洗牌/解包 87、打包整数 71、传送 85、B4 105、
+  C3 73、B2.5 76 回归也全绿）。
+- **仍未补**：比较类（`vcmpps/pd` 的 EVEX 是 k 目的新形态，不是本片这种
+  同构扩展）与标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）。清单见
+  roadmap B5。
 
 ### 2026-11-15：B5 洗牌/解包片的 EVEX 形式与 dword 变量移位（P8 后续）
 

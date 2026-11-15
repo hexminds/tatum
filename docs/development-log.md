@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -965,4 +965,48 @@ source_of_truth: true
   回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1754
   形式）。
 - **遗留问题**：`vpmovsx/zx` 12 行、比较类、标量转换的 EVEX 形式仍缺
+  （清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
+
+### 2026-11-15 B5：`vpmovsx/zx` 半宽源扩展传送（P8 后续，第四片）
+
+- **提交**：`PENDING`。
+- **修改内容**：
+  - 数据 36 行：`vpmovsx`/`vpmovzx` 的 `bw`/`bd`/`bq`/`wd`/`wq`/`dq`
+    共 12 个助记符，各 128/256/512 三种宽度。形态整齐——**源恒为半个
+    目的宽度**：bw/wd/dq 系依次接 `xmm/xmm/ymm`，bd/bq/wq 系依次接
+    `xmm/xmm/xmm`。形式 1754→1790，助记符 906→909。
+  - 三条实测结论：
+    1. **没有广播**。源元素宽度与目的不同，广播一份元素填不满目的，
+       SDM 也未给 `m32bcst`/`m64bcst` 形式；`vpmovsxbw zmm1,
+       qword [rax]{1to8}` 两侧一致拒绝。这推翻了「凡有内存源的 EVEX
+       形式就该有广播」的直觉。
+    2. **元组按源元素宽度选，不是目的宽度**：bw/wd/dq 系 `T8/T16/
+       T32`，bd/wq 系 `T4/T8/T16`，bq 系 `T2/T4/T8`。同一个
+       `[rax+64]` 因此落在 `02`/`04`/`08` 三个不同 disp8 上。bw 与
+       wd 目的都是 512 位，但刻度相同只是巧合，不能据此推广。
+    3. **ISA 归属不能按「同族同权限」推**：按 SDM 的 CPUID 列，只有
+       `VPMOVSXBW`/`VPMOVZXBW` 要 `AVX512BW`，其余十个（含看起来
+       「更宽」的 `VPMOVSXWD`/`VPMOVZXWD`/`VPMOVSXDQ`）只要
+       `AVX512F`。判据是**目的元素粒度**——目的产生 word 才需要 BW
+       的字级元素支持。
+  - 门控断言的写法：`cpu` 指令经 `cpu_isa_lookup` 也认 feature 名，
+    且 `avx512bw` 的掩码累进包含 `avx512f`。因此「有 F 无 BW」的
+    探针直接写 `cpu avx512f`（`vpmovsxbw` 应拒、`vpmovzxwd` 应过），
+    比找具体 CPU 型号更精确——型号表里没有这样的处理器。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
+  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：132 项检查（66 个用例 = 54 正例 + 12 反例）。正例含
+  12 助记符 × 三宽度寄存器源、掩码、六种元组刻度的 disp8、disp32
+  回退、高位目的/源寄存器；反例含源宽度错配、广播、内存宽度、参数
+  个数、BW/F/AVX2 的 cpu 门控。`test_lang_asm` 4286 → 4418。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
+  告警；NASM 3.02 逐字节对拍 **141 例 0 差异**（12 例双方都拒绝、
+  5 例 cpu 门控单侧断言）；B5 洗牌 87、打包整数 71、传送 85、B4 105、
+  C3 73、B2.5 76 回归均 0 差异；`check_insn_tables.py` 表头一致
+  （909 助记符 / 1790 形式）。
+- **遗留问题**：比较类（`vcmpps/pd` 等的 EVEX 是 k 目的新形态）与
+  标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）的 EVEX 形式仍缺
   （清单见 `plan/roadmap.md` B5）；FMA（D1）未做。

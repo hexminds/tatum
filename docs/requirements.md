@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -106,6 +106,7 @@ source_of_truth: true
 | FR-49 | 数据移动与广播的 EVEX 形式（vmovaps/ups/apd/upd、dup、vmovss/sd、vmovd/q、vmovnt*、vbroadcast*） | 已实现 |
 | FR-50 | 打包整数的 EVEX 形式（vpabsb/w/d、vpmaddwd、vpmullw/hw/huw、vpsadbw、vpsubq、vpmuldq/udq、vpmulld、vpminsd/ud、vpmaxsd/ud；含 dword/qword 广播与 `NM` 无掩码行） | 已实现 |
 | FR-51 | 洗牌/解包与 dword 变量移位的 EVEX 形式（vpshufd/hw/lw、vpslldq/rldq、vpsrad、vpermilps/pd 两形态、vshufps/pd、vunpck*、vpsllvd/vpsrlvd/vpsravd；含立即数移位形式的内存与广播补齐） | 已实现 |
+| FR-52 | `vpmovsx`/`vpmovzx` 半宽源扩展传送的 EVEX 形式（bw/bd/bq/wd/wq/dq 共 12 助记符 × 三种宽度；源恒为半宽、无广播、元组按源元素宽度选） | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

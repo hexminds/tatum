@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -62,7 +62,7 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
 | B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
 | B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
-| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数、洗牌/解包三片） | B3 | 数据 |
+| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数、洗牌/解包、vpmovsx/zx 四片） | B3 | 数据 |
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
@@ -163,7 +163,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
 - **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm`
   3966→4046，Debug/Release 215/215。
 
-### B5 VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包三片已完成）
+### B5 VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、vpmovsx/zx 四片已完成）
 
 背景：`vmovaps` 等只有 VEX 数据行的助记符，用 xmm16-31/ymm16-31 时报
 `requires an EVEX form`。本批按"逐个问 NASM"的方法分批补：
@@ -186,7 +186,13 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
   `vpslldq/rldq` 无掩码；`vpshufhw/lw` 无广播而 `vpshufd` 有；
   「broadcast not permitted」可能只是参数个数不对；立即数移位形式
   本身允许内存与广播。
-- **待续**：`vpmovsx/zx` 12 条、比较类（`vcmpps/pd`、`vcmpss/sd`、
+- **已完成（2026-11-15）**：`vpmovsx/zx` 片 36 行——`bw`/`bd`/`bq`/`wd`/
+  `wq`/`dq` 各有 s、z 两个助记符，各三种宽度。三条实测结论见
+  `design-insn-tables.md` §5：半宽源（bw/wd/dq 系依次接 xmm/xmm/ymm，
+  bd/bq/wq 系依次接 xmm/xmm/xmm，写全宽源一律拒绝）；**无广播**；
+  元组按**源元素宽度**选（T8/T16/T32、T4/T8/T16、T2/T4/T8），且 ISA
+  归属只有 `VPMOVSXBW`/`VPMOVZXBW` 要 `avx512bw`。
+- **待续**：比较类（`vcmpps/pd`、`vcmpss/sd`、
   `vcomiss/d`、`vucomiss/d`）、标量转换（`vcvt*2si`、`vcvtss2sd`、
   `vcvtsd2ss`）。方法照 B5：先跑 `temp/gs/vex_only.py` 确认 EVEX
   是否存在，再逐形态对拍。

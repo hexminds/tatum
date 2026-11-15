@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1286,8 +1286,15 @@ dq 0x1234
   "broadcast not permitted" 实为参数个数错误；立即数移位形式
   （`vpsll/rl/ra`、`vprol/r`）**允许内存与广播**（Op/En FVI），
   此前只登记了寄存器形式。
-  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、比较类与标量转换的
-  EVEX 新形态、融合乘加（FMA）。
+  半宽源扩展传送已补：`vpmovsx`/`vpmovzx` 的 `bw`/`bd`/`bq`/`wd`/`wq`/`dq`
+  共 12 个助记符 × 三种宽度（源恒为半个目的宽度：bw/wd/dq 系依次
+  接 xmm/xmm/ymm，bd/bq/wq 系依次接 xmm/xmm/xmm）。三条实测约束：
+  这些形式**没有广播**（源元素宽度与目的不同，广播一份填不满目的）；
+  disp8 压缩按**源元素宽度**取元组（bw/wd/dq 系 T8/T16/T32，bd/wq 系
+  T4/T8/T16，bq 系 T2/T4/T8），拿目的宽度算会全错；ISA 归属只有
+  `VPMOVSXBW`/`VPMOVZXBW` 要 `avx512bw`，其余十个（含 `VPMOVSXWD`、
+  `VPMOVSXDQ`）只要 `avx512f`。
+  剩余缺口为：比较类与标量转换的 EVEX 新形态、融合乘加（FMA）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

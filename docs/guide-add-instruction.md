@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -358,6 +358,26 @@ NASM 的元组类型名直接当比例值。
     （`[rax+64]{1to16}` → `10`），`qword` 广播配 `T8` + `W`
     （`[rax+64]{1to8}` → `08`）。选错时字节数对不上但指令"看着对"，
     靠对拍逐字节比对才暴露。
+25. **源窄于目的时，元组按「源元素宽度」选**：`vpmovsxbw`/`vpmovsxwd`/
+    `vpmovsxdq` 都是 `T8/T16/T32`，而 `vpmovsxbd`/`vpmovsxwq` 是
+    `T4/T8/T16`、`vpmovsxbq` 是 `T2/T4/T8`。同一个 `[rax+64]` 因此
+    落在 `02`/`04`/`08` 三个不同 disp8 上。拿目的宽度算会全错，且
+    「bw 和 wd 目的都是 512 位」这种表面相似会让人以为刻度相同。
+26. **半宽源形式不会自动推导**：`vpmovsxbw zmm1, ymm2` 合法但
+    `vpmovsxbw zmm1, zmm2` 拒绝，因为模式表按字面寄存器宽度匹配。
+    登记时必须把三档源宽度逐行写出来（bw/wd/dq 系 xmm/xmm/ymm，
+    bd/bq/wq 系 xmm/xmm/xmm），不能指望「目的一半」的规则替生成器
+    算。
+27. **ISA 归属也要逐条查 SDM，不能按族推**：`vpmovsx`/`vpmovzx` 十二个
+    助记符里只有 `VPMOVSXBW`/`VPMOVZXBW` 要 `avx512bw`，看似"更宽"
+    的 `VPMOVSXWD`/`VPMOVSXDQ` 反而只要 `avx512f`。可用的判据是
+    **目的元素粒度**：目的产生 word 才需要 BW 的字级元素支持。同族推断
+    在这里会同时错两边（把 F 的标成 BW、把 BW 的漏成 F）。
+28. **门控断言可以直接写 feature 名**：`cpu` 指令走 `cpu_isa_lookup`，
+    接受 `avx512f`/`avx512bw` 这类名，且掩码是累进的（`avx512bw`
+    含 `avx512f`）。于是「有 F 无 BW」的探针就是 `cpu avx512f`，
+    `cpu avx512bw` 则用来验证累进关系。比拿具体 CPU 型号试更精确——
+    型号表里没有「有 F 无 BW」的处理器。
 
 ## 7. 手动开发检查清单〔人工〕
 
