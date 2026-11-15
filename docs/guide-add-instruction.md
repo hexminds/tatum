@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -319,6 +319,20 @@ NASM 的元组类型名直接当比例值。
     只允许 `ModRM.rm` 的内存操作数。历史上挂错位置会被静默丢掉
     （编出无装饰符的字节），现在会报错；写新测试时要覆盖这一条，
     否则回归发现不了。
+17. **VEX 行不能照抄成 EVEX 行**，有三处实测差异：
+    - `vmovq xmm, xmm` 的 EVEX 形式是 **W1**（`62 e1 fe 08 7e c2`），
+      VEX 版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。同一助记符同一
+      操作数形态，W 位换编码就变，别按 VEX 行抄。
+    - `vmovaps/ups/apd/upd` 的 EVEX 形式**没有广播**（"broadcast not
+      permitted on this operand"），别顺手加 `m32bcst` 行。
+    - `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，
+      标 `NM`；否则会接受 NASM 拒绝的掩码写法。
+18. **哪些 VEX-only 助记符该补 EVEX，要一个个问**：`temp/gs/vex_only.py`
+    的做法是把 512 位操作数模板丢给 NASM，看首字节是不是 `0x62`。
+    结果是三类——EVEX 存在（补）、不存在（保持，如 `vaddsubps`、
+    `vhaddps`、`vpsign*`）、换了助记符（`vmovdqa`→`vmovdqa32`、
+    `vpand`→`vpandd/q`、`vmaskmov`→掩码传送），后两类都不该照着
+    原名补行。
 
 ## 7. 手动开发检查清单〔人工〕
 

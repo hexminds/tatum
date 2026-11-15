@@ -515,40 +515,68 @@ vunpcklpd   vx,vx,vx/mvx  VEX.NDS.66.0F:14/r  avx
 vunpckhpd   vx,vx,vx/mvx  VEX.NDS.66.0F:15/r  avx
 
 # ---------------- AVX 数据移动：载入（vx, vx/mvx）与存储（mvx, vx） ----------------
+# EVEX 版（B5）：vmovaps/ups/apd/upd 的 EVEX 形式**没有广播**（NASM：
+# "broadcast not permitted on this operand"），存储形式只有掩码没有 {z}；
+# vmovd/vmovq 的 EVEX 形式**不接受任何装饰符**（NM）；vmovnt* 亦无掩码。
 
 vmovaps     vx,vx/mvx     VEX.NP.0F:28/r      avx
 vmovaps     mvx,vx        VEX.NP.0F:29/s      avx
+vmovaps     vzx,vzx/mvzx  EVEX.NP.0F:28/r.TFV     avx512f
+vmovaps     mvzx,vzx      EVEX.NP.0F:29/s.TFV     avx512f
 vmovapd     vx,vx/mvx     VEX.66.0F:28/r      avx
 vmovapd     mvx,vx        VEX.66.0F:29/s      avx
+vmovapd     vzx,vzx/mvzx  EVEX.W.66.0F:28/r.TFV   avx512f
+vmovapd     mvzx,vzx      EVEX.W.66.0F:29/s.TFV   avx512f
 vmovups     vx,vx/mvx     VEX.NP.0F:10/r      avx
 vmovups     mvx,vx        VEX.NP.0F:11/s      avx
+vmovups     vzx,vzx/mvzx  EVEX.NP.0F:10/r.TFV     avx512f
+vmovups     mvzx,vzx      EVEX.NP.0F:11/s.TFV     avx512f
 vmovupd     vx,vx/mvx     VEX.66.0F:10/r      avx
 vmovupd     mvx,vx        VEX.66.0F:11/s      avx
+vmovupd     vzx,vzx/mvzx  EVEX.W.66.0F:10/r.TFV   avx512f
+vmovupd     mvzx,vzx      EVEX.W.66.0F:11/s.TFV   avx512f
 vmovdqa     vx,vx/mvx     VEX.66.0F:6F/r      avx
 vmovdqa     mvx,vx        VEX.66.0F:7F/s      avx
 vmovdqu     vx,vx/mvx     VEX.F3.0F:6F/r      avx
 vmovdqu     mvx,vx        VEX.F3.0F:7F/s      avx
 
 vmovddup    vx,vx/mvx     VEX.F2.0F:12/r      avx
+vmovddup    vzx,vzx/mvzx  EVEX.W.F2.0F:12/r.TFV    avx512f
 vmovsldup   vx,vx/mvx     VEX.F3.0F:12/r      avx
+vmovsldup   vzx,vzx/mvzx  EVEX.F3.0F:12/r.TFV      avx512f
 vmovshdup   vx,vx/mvx     VEX.F3.0F:16/r      avx
+vmovshdup   vzx,vzx/mvzx  EVEX.F3.0F:16/r.TFV      avx512f
 
 vmovss      xmm,xmm,xmm VEX.NDS.F3.0F:10/r avx
 vmovss      xmm,m32       VEX.F3.0F:10/r      avx
 vmovss      m32,xmm       VEX.F3.0F:11/s      avx
+vmovss      xmm,xmm,xmm EVEX.NDS.LIG.F3.0F:10/r.T4 avx512f
+vmovss      xmm,m32       EVEX.LIG.F3.0F:10/r.T4   avx512f
+vmovss      m32,xmm       EVEX.LIG.F3.0F:11/s.T4   avx512f
 vmovsd      xmm,xmm,xmm VEX.NDS.F2.0F:10/r avx
 vmovsd      xmm,m64       VEX.F2.0F:10/r      avx
 vmovsd      m64,xmm       VEX.F2.0F:11/s      avx
+vmovsd      xmm,xmm,xmm EVEX.NDS.LIG.W.F2.0F:10/r.T8 avx512f
+vmovsd      xmm,m64       EVEX.LIG.W.F2.0F:10/r.T8   avx512f
+vmovsd      m64,xmm       EVEX.LIG.W.F2.0F:11/s.T8   avx512f
 
 vmovd       xmm,r32/m32   VEX.66.0F:6E/r      avx
 vmovd       r32/m32,xmm   VEX.66.0F:7E/s      avx
+vmovd       xmm,r32/m32   EVEX.NM.66.0F:6E/r.T4  avx512f
+vmovd       r32/m32,xmm   EVEX.NM.66.0F:7E/s.T4  avx512f
 vmovq       xmm,xmm       VEX.F3.0F:7E/r      avx
 vmovq       xmm,r64/m64   VEX.W.66.0F:6E/r    avx
 vmovq       r64/m64,xmm   VEX.W.66.0F:7E/s    avx
+vmovq       xmm,xmm       EVEX.NM.W.F3.0F:7E/r.T4   avx512f
+vmovq       xmm,r64/m64   EVEX.NM.W.66.0F:6E/r.T8 avx512f
+vmovq       r64/m64,xmm   EVEX.NM.W.66.0F:7E/s.T8 avx512f
 
 vmovntps    mvx,vx        VEX.NP.0F:2B/s      avx
+vmovntps    mvzx,vzx      EVEX.NM.NP.0F:2B/s.TFV   avx512f
 vmovntpd    mvx,vx        VEX.66.0F:2B/s      avx
+vmovntpd    mvzx,vzx      EVEX.NM.W.66.0F:2B/s.TFV avx512f
 vmovntdq    mvx,vx        VEX.66.0F:E7/s      avx
+vmovntdq    mvzx,vzx      EVEX.NM.66.0F:E7/s.TFV   avx512f
 
 # ---------------- AVX 类型转换 ----------------
 
@@ -723,7 +751,10 @@ vzeroall    void          VEX.L1.NP.0F:77/n   avx
 vmovmskps   r32,vx        VEX.NP.0F:50/r      avx
 vmovmskpd   r32,vx        VEX.66.0F:50/r      avx
 vbroadcastss vx,xmm/m32   VEX.66.0F38:18/r    avx
+vbroadcastss vzx,xmm/m32  EVEX.66.0F38:18/r.T4     avx512f
 vbroadcastsd ymm,xmm/m64  VEX.66.0F38:19/r    avx
+vbroadcastsd ymm,xmm/m64  EVEX.W.66.0F38:19/r.T8  avx512f
+vbroadcastsd zmm,xmm/m64  EVEX.W.66.0F38:19/r.T8  avx512f
 
 # ---------------- AVX/AVX2 128 位通道插入、提取与排列 ----------------
 

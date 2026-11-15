@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -62,6 +62,7 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
 | B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
 | B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
+| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播片） | B3 | 数据 |
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
@@ -161,6 +162,30 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
   EVEX 行；ER 族 10 行、PF 族 16 行、`vrangess/sd` 2 行）。
 - **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm`
   3966→4046，Debug/Release 215/215。
+
+### B5 VEX-only 助记符的 EVEX 形式（传送/广播片已完成）
+
+背景：`vmovaps` 等只有 VEX 数据行的助记符，用 xmm16-31/ymm16-31 时报
+`requires an EVEX form`。本批按"逐个问 NASM"的方法分批补：
+
+- **已完成（2026-11-15）**：传送与广播片 28 行——`vmovaps/apd/ups/upd`、
+  `vmovddup/sldup/shdup`、`vmovss/sd`、`vmovd/q`、`vmovntps/pd/dq`、
+  `vbroadcastss/sd`。三条实测结论见 `design-insn-tables.md` §5：
+  传送类 EVEX 无广播、`vmovd/q`/`vmovnt*` 不接受装饰符、
+  `vmovq xmm,xmm` 的 EVEX 是 W1（VEX 是 W0）。
+- **待续**：打包整数（`vpabs*`/`vpmul*`/`vpmax*`/`vpsadbw`/`vpsubq`）、
+  洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、`vpermil*`、
+  `vshufps/pd`、`vunpck*`）、`vpmovsx/zx` 12 条、比较类
+  （`vcmpps/pd`、`vcmpss/sd`、`vcomiss/d`、`vucomiss/d`）、标量转换
+  （`vcvt*2si`、`vcvtss2sd`、`vcvtsd2ss`）。方法照 B5：先跑
+  `temp/gs/vex_only.py` 确认 EVEX 是否存在，再逐形态对拍。
+- **不该补的**：`vaddsubps/pd`、`vhadd/hsub`、`vphadd/phsub`、`vpsign*`、
+  `vaddsub*`（无 EVEX 形式）；`vpand/vpor/vpxor/vpandn`、`vmovdqa/dqu`
+  （EVEX 改名 `vpandd/q`、`vmovdqa32/64`、`vmovdqu8/16/32/64`，已单独
+  登记）；`vmaskmov*`/`vpmaskmov*`/`vmovmskps/pd`/`vptest`/`vtestps/pd`
+  （EVEX 换成掩码传送与 k 目的形态）；`vextractf128`/`vinsertf128`/
+  `vperm2f128`/`...i128`（EVEX 换成 `...f32x4/i32x4`）；`vzeroall`/
+  `vzeroupper`（仅 VEX）；`k*` 掩码指令（VEX 编码）。
 
 ## 5. 任务组 C：新编码能力（第②/③层改造）
 

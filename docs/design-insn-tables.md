@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -127,6 +127,7 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
+| B5 | VEX-only 助记符的 EVEX 形式（传送与广播片） | ✅ 已实施（2026-11-15，记录见 §5；整数/洗牌/比较片待续） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -215,6 +216,41 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：B5 数据移动与广播的 EVEX 形式（P8 后续）
+
+- **起点**：`vmovaps` 等只有 VEX 行的助记符用到 xmm16-31 时报
+  "requires an EVEX form"。用 `temp/gs/vex_only.py` 把 164 个 VEX-only
+  助记符逐个问 NASM「512 位下有没有同名 EVEX 形式」，按结果分三类：
+  EVEX 存在（补数据）、EVEX 不存在（保持 VEX-only）、EVEX 换了助记符
+  （`vmovdqa`→`vmovdqa32`、`vpand`→`vpandd`，不补）。
+- **本批补 28 行**（形式 1656→1684，助记符仍 906）：
+  `vmovaps/apd/ups/upd` 各载入 + 存储；`vmovddup/sldup/shdup`；
+  `vmovss/sd` 的合并/载入/存储；`vmovd` 双向、`vmovq` 三种形态；
+  `vmovntps/pd/dq` 存储；`vbroadcastss`（三宽度）+ `vbroadcastsd`
+  （256/512 两行，**没有 128 位形式**）。
+- **三条反直觉结论**（都靠实测，不靠"应当一致"）：
+  1. `vmovaps/ups/apd/upd` 的 EVEX 形式**没有广播**——`vmovaps zmm1{k2},
+     dword [rax]{1to16}` 被 NASM 拒绝（"broadcast not permitted on this
+     operand"）。广播只经 `vbroadcastss/sd`、`vpbroadcast*` 等专用助记符。
+  2. `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，数据行
+     标 `NM`；写成掩码会报 "does not accept decorators"。
+  3. `vmovq xmm, xmm` 的 EVEX 形式是 **W1**（`62 e1 fe 08 7e c2`），而
+     VEX 版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。同一助记符同一操作数
+     形态，VEX 与 EVEX 的 W 位不同——照抄 VEX 行的 W 会编错字节。
+- **元组**：`vmovss/sd`、`vmovd/q`、`vbroadcast*` 的 disp8 按元素压缩
+  （dword 4、qword 8，实测 `[rax+4]`→`01`、`[rax+64]`→`10`/`08`），
+  数据行登记 `T4`/`T8`；`vmovaps` 一族用 `TFV`。
+- **门控**：`vmovss/sd` 标 `LIG`（标量、不受 VL 门控）；其余 EVEX 行
+  由 `vzx` 自动宽度，xmm/ymm 由 B3 的 `avx512vl` 门控接住。
+- **测试**：新增 64 项检查（26 正例 + 7 反例，含 VEX 回退字节不变、
+  掩码/零合并、disp8 压缩、W1 差异、高位寄存器、广播最小宽度、
+  VL 门控与 cpu 门控）。`test_lang_asm` 4046 → 4110；NASM 对拍 85 例
+  全一致（B4 105 例、C3 73 例、B2.5 76 例回归也全绿）。
+- **仍未补**：打包整数（`vpabs*`/`vpmul*`/`vpmax*`）、洗牌与解包
+  （`vpshuf*`/`vpsll*`/`vshuf*`/`vunpck*`）、`vpmovsx/zx`、比较类
+  （`vcmpps`/`vcomiss` 的 EVEX 是 k 目的新形态）、标量转换
+  （`vcvt*2si`）。它们同属"VEX-only 助记符"清单，可照本批方法增量补。
 
 ### 2026-11-15：B4 嵌入式舍入/SAE、ER 族、PF 族、标量 range（P8）
 

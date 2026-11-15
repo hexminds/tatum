@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -835,3 +835,46 @@ source_of_truth: true
   用 16..31 号寄存器仍报 `requires an EVEX form`；FMA 未实现且其舍入
   权限体系与本批不同，做前须重新探测。P8 计划内任务至此全部完成。
 - **详情**：`.ai/sessions/SESSION-20261115-09.md`。
+
+### 2026-11-15 B5：数据移动与广播的 EVEX 形式（P8 后续）
+
+- **提交**：本轮 `feat(insn)` 提交（哈希见下一次补记提交）。
+- **修改内容**：
+  - 先用 `temp/gs/vex_only.py` 把 164 个只有 VEX 数据行的助记符逐个问
+    NASM：把 512 位操作数模板喂进去，看首字节是否 `0x62`。结果分三类
+    ——EVEX 存在（补）、EVEX 不存在（`vaddsubps`/`vhadd*`/`vpsign*` 等，
+    保持 VEX-only）、EVEX 换了助记符（`vmovdqa`→`vmovdqa32`、
+    `vpand`→`vpandd/q`、`vmaskmov`→掩码传送，已单独登记，不补）。
+  - 数据 28 行：`vmovaps/apd/ups/upd` 载入（`0F:28`/`10`）与存储
+    （`29`/`11`，`/s`）；`vmovddup`（`W.F2.0F:12`）、`vmovsldup`、
+    `vmovshdup`；标量 `vmovss/sd` 的合并、载入、存储（`LIG`，不受 VL
+    门控）；`vmovd` 双向、`vmovq` 三种形态；`vmovntps/pd/dq` 存储；
+    `vbroadcastss`（`vzx`，三宽度）、`vbroadcastsd`（256/512 两行）。
+    形式 1656→1684，助记符仍 906。
+  - 三条实测结论（都推翻了"照抄 VEX 行"的直觉）：
+    1. `vmovaps/ups/apd/upd` 的 EVEX 形式**没有广播**（NASM：
+       "broadcast not permitted on this operand"），不加 `m32bcst` 行。
+    2. `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，
+       数据行标 `NM`。
+    3. `vmovq xmm, xmm` 的 EVEX 是 **W1**（`62 e1 fe 08 7e c2`），VEX
+       版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。第一轮对拍只有这一例
+       差异，说明"同助记符同操作数形态"并不保证 W 位一致。
+  - 元组：标量/广播按元素压缩（`T4`/`T8`，实测 `[rax+4]`→`01`、
+    `[rax+64]`→`10`/`08`），全向量用 `TFV`。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
+  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/00-index.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：64 项检查（26 正例 + 7 反例）。正例含 VEX 回退字节不变、
+  掩码与零合并、`[rax+64]` 的 disp8 压缩、`vmovq` 的 W1、高位寄存器、
+  广播的元素元组与 256 位最小宽度；反例含 vmovaps 广播、`vmovd` 掩码、
+  NT 存储掩码、内存目的 `{z}`、`broadcastsd` 的 128 位、VL 与 cpu 门控。
+  `test_lang_asm` 4046 → 4110。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
+  编译零告警；NASM 3.02 逐字节对拍 B5 **85 例 0 差异**（10 例双方都拒绝），
+  B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异；`check_insn_tables.py`
+  表头一致（906 助记符 / 1684 形式）。
+- **遗留问题**：打包整数、洗牌/解包、`vpmovsx/zx`、比较类、标量转换的
+  EVEX 形式仍缺（清单与方法见 `plan/roadmap.md` B5）；FMA（D1）未做。
+- **详情**：`.ai/sessions/SESSION-20261115-10.md`。

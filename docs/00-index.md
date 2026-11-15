@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -40,7 +40,7 @@ lucia 用 `01-charter` ~ `09-operations` 编号。本项目**保留现名**，�
 | 08 | 安全与隐私 | [`charter.md`](./charter.md) §7 | 合并（不单列，威胁模型很薄） |
 | 09 | 构建、发布与运维 | [`operations.md`](./operations.md) | 已建 |
 
-需求编号按**编码家族**分组（48 条 FR + 6 条 NFR），不按助记符逐条编：
+需求编号按**编码家族**分组（49 条 FR + 6 条 NFR），不按助记符逐条编：
 `insns.dat` 有 853 助记符 / 1462 形式，逐条编会得到几千行无人维护的矩阵。
 组内新增指令不新增 FR，只在 `syntax-v0.1.md` §9 覆盖表登记。
 
@@ -50,7 +50,7 @@ lucia 用 `01-charter` ~ `09-operations` 编号。本项目**保留现名**，�
 | --- | --- | --- | --- | --- |
 | [`charter.md`](./charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界 | Accepted | **是（范围与不变量）** | A、D |
 | [`glossary.md`](./glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** | A、D、T |
-| [`requirements.md`](./requirements.md) | 48 条 FR + 6 条 NFR、状态定义、编号与粒度规则 | Accepted | **是（需求编号）** | A、D、T |
+| [`requirements.md`](./requirements.md) | 49 条 FR + 6 条 NFR、状态定义、编号与粒度规则 | Accepted | **是（需求编号）** | A、D、T |
 | [`traceability.md`](./traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** | A、T |
 | [`tech-selection.md`](./tech-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** | D、A |
 | [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** | D、A |

@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -62,6 +62,7 @@ source_of_truth: true
 | FR-36 | `syntax` §9.3；`kw` §7 | — | `tools/cpus.dat`、`src/lang_cpu_tables.h`（生成） | `doc_cpu_names`、`test_lang_asm` | 已实现 |
 | FR-47 | `insn` §5（B4）、`syntax` §9.5 | ADR-0001 | `src/lang_asm.c`、`tools/insns.dat`、`tools/gen_insn_tables.py` | `test_lang_asm`（ER/SAE 权限矩阵 + 位置反例 + 尾部独立装饰符 + 广播位置） | 已实现 |
 | FR-48 | `insn` §5（B4）、`syntax` §9.7 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`（ER 族打包/标量 + 16 个 PF 助记符 + cpu 门控反例） | 已实现 |
+| FR-49 | `insn` §5（B5）、`syntax` §9.7 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`（VEX 回退 + 掩码/零合并 + disp8 压缩 + W1 差异 + 广播最小宽度 + VL/cpu 门控反例） | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

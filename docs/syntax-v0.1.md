@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1151,8 +1151,8 @@ dq 0x1234
   - 寄存器（通用、xmm/ymm/zmm、掩码 k0..k7；zmm 与 k 寄存器不可作
     地址寄存器）。xmm/ymm 的 16..31 号寄存器属 AVX-512 专有：出现时
     即使没有装饰符也强制走 EVEX 形式（与 NASM 一致），只有 VEX
-    形式的指令（如 `vmovaps`）会报 `xmm/ymm 16-31 require an EVEX
-    form`；
+    形式的指令（如 `vaddsubps`、`vpand`，后者在 EVEX 里改名
+    `vpandd/q`）会报 `xmm/ymm 16-31 require an EVEX form`；
   - EVEX 装饰符：寄存器/内存操作数后可跟掩码 `{k1}`..`{k7}` 与
     可选零合并 `{z}`（必须与掩码同时出现；`{z}` 只允许寄存器
     目的，内存目的无零合并语义）；内存操作数可跟广播
@@ -1262,10 +1262,16 @@ dq 0x1234
   `vexp2ps/pd`、`vrcp28ps/pd`、`vrsqrt28ps/pd` 及其标量形式）、
   以及两者都不接受的 `vrangess/sd`（带 imm8）。AVX512PF 的 16 个
   预取助记符（`v(gather|scatter)pf(0|1)(dps|dpd|qps|qpd)`）已支持，
-  单内存操作数、LL 恒 512。剩余缺口为：`vpmovsx`/`vpmovzx` 的
-  EVEX 形式、融合乘加（FMA）、以及只有 VEX 行的助记符（`vmovaps`
-  等，用 16..31 号向量寄存器时报错）的 EVEX 数据。`cpu` 只能检查
-  已实现指令的扩展要求，未实现的扩展指令仍报
+  单内存操作数、LL 恒 512。数据移动与广播的 EVEX 形式已补：
+  `vmovaps/apd/ups/upd` 的载入与存储、`vmovddup/sldup/shdup`、
+  标量 `vmovss/sd`、`vmovd/q`、`vmovntps/pd/dq`、
+  `vbroadcastss/sd`（SD 最小 256 位）。三条实测约束：这些传送类
+  助记符的 EVEX 形式**没有广播**；`vmovd`/`vmovq`/`vmovnt*` **不
+  接受任何装饰符**；`vmovq xmm, xmm` 的 EVEX 用 W1（VEX 版 W0）。
+  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、打包整数
+  （`vpabs*`/`vpmul*`/`vpmax*`）、洗牌与解包（`vpshuf*`/`vshuf*`/
+  `vunpck*`）、比较类与标量转换的 EVEX 新形态、融合乘加（FMA）。
+  `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。

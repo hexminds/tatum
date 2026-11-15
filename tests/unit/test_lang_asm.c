@@ -5313,6 +5313,126 @@ static void run_tests(void) {
     asm_fail("cpu avx512pf\nvgatherpf0dpd [rax+zmm2]{k1}\n");    /* 变址宽度 */
     asm_fail("cpu avx512pf\nvgatherpf1qps [xmm2]{k3}\n");        /* LL 恒 512 */
     asm_fail("cpu avx512pf\nvgatherpf0dps [rax+zmm2]{k1}{z}\n");  /* 无零合并 */
+    /* ---------------- AVX-512 B5：数据移动与广播的 EVEX 形式 ----------------
+     * 期望字节由 NASM 3.02 对拍得出（temp/gs/cmp_b5.py，85 例）。
+     * 三条实测结论：VMOVAPS/VMOVUPS/VMOVAPD/VMOVUPD 的 EVEX 形式**没有
+     * 广播**（"broadcast not permitted on this operand"）；VMOVD/VMOVQ
+     * 与 VMOVNT* 不接受任何装饰符；VMOVQ 的寄存器形式 EVEX 用 W1
+     * （VEX 版 W 被忽略、编出 W0）。 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x48, 0x28, 0xCA};
+        asm_ok("cpu avx512f\nvmovaps zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFC, 0x28, 0xCA};
+        asm_ok("cpu avx\nvmovaps ymm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0xC9, 0x28, 0xCA};
+        asm_ok("cpu avx512f\nvmovaps zmm1{k1}{z}, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x49, 0x29, 0x08};
+        asm_ok("cpu avx512f\nvmovaps [rax]{k1}, zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x49, 0x28, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvmovaps zmm1{k1}, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x48, 0x28, 0xCA};
+        asm_ok("cpu avx512f\nvmovapd zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x49, 0x11, 0x08};
+        asm_ok("cpu avx512f\nvmovups [rax]{k1}, zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x48, 0x11, 0x08};
+        asm_ok("cpu avx512f\nvmovupd [rax], zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x48, 0x12, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvmovddup zmm1, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x4B, 0x12, 0x08};
+        asm_ok("cpu avx512f\nvmovsldup zmm1{k3}, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x48, 0x16, 0xCA};
+        asm_ok("cpu avx512f\nvmovshdup zmm1, zmm2\n", w, sizeof w);
+    }
+    /* 标量 VMOVSS/VMOVSD：LIG（不受 VL 门控），合并形式与内存形式都有 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x6E, 0x89, 0x10, 0xCB};
+        asm_ok("cpu avx512f\nvmovss xmm1{k1}{z}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x09, 0x11, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvmovss [rax+4]{k1}, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x89, 0x10, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvmovsd xmm1{k1}{z}, [rax+8]\n", w, sizeof w);
+    }
+    /* VMOVD / VMOVQ：EVEX 无装饰符；VMOVQ 寄存器形式为 W1 */
+    {
+        const unsigned char w[] = {0x62, 0xE1, 0x7D, 0x08, 0x6E, 0x40, 0x01};
+        asm_ok("cpu avx512vl\nvmovd xmm16, [rax+4]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE1, 0xFE, 0x08, 0x7E, 0xC2};
+        asm_ok("cpu avx512vl\nvmovq xmm16, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE1, 0xFD, 0x08, 0x7E, 0x40, 0x01};
+        asm_ok("cpu avx512vl\nvmovq [rax+8], xmm16\n", w, sizeof w);
+    }
+    /* 非临时存储的 EVEX 形式 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x48, 0x2B, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvmovntps [rax+64], zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x48, 0xE7, 0x08};
+        asm_ok("cpu avx512f\nvmovntdq [rax], zmm1\n", w, sizeof w);
+    }
+    /* VBROADCASTSS/SD：元素元组（dword N=4、qword N=8），SD 最小 256 位 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0xC9, 0x18, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvbroadcastss zmm1{k1}{z}, [rax+4]\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x18, 0xCA};
+        asm_ok("cpu avx512f\nvbroadcastss zmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFD, 0xC9, 0x19, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvbroadcastsd zmm1{k1}{z}, [rax+8]\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFD, 0x48, 0x19, 0x48, 0x08};
+        asm_ok("cpu avx512f\nvbroadcastsd zmm1, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE2, 0xFD, 0x28, 0x19, 0x40, 0x08};
+        asm_ok("cpu avx512vl\nvbroadcastsd ymm16, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x29, 0x28, 0xCA};
+        asm_ok("cpu avx512vl\nvmovaps ymm1{k1}, ymm2\n", w, sizeof w);
+    }
+    /* 错误路径 */
+    asm_fail("cpu avx512f\nvmovaps zmm1{k2}, dword [rax]{1to16}\n"); /* 无广播 */
+    asm_fail("cpu avx512f\nvmovd xmm1{k1}{z}, eax\n");        /* VMOVD 无装饰符 */
+    asm_fail("cpu avx512f\nvmovntps [rax]{k1}, zmm1\n");      /* NT 存储无掩码 */
+    asm_fail("cpu avx512f\nvmovaps [rax]{k1}{z}, zmm1\n");    /* 内存目的无 {z} */
+    asm_fail("cpu avx512vl\nvbroadcastsd xmm1{k1}, xmm2\n");  /* SD 最小 256 */
+    asm_fail("cpu avx512f\nvmovd xmm16, eax\n");              /* 需 avx512vl */
+    asm_fail("cpu avx\nvmovaps zmm1, zmm2\n");                /* 需 avx512f */
     /* ---------------- AVX-512 B1.2：移位与旋转（P8） ----------------
      * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。
      * qword 形式为 EVEX.W1；旋转含 imm8 与变量计数两种形式。 */
