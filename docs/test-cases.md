@@ -1218,7 +1218,7 @@ source_of_truth: false
 
 ### test_lang_asm
 
-- **测试目的**：验证新语言汇编器全路径：db/dw/dd/dq 宽度与小端、float/double IEEE-754 位模式、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、$ 当前位置、align、resb/resw/resd/resq、db 字符串与转义、字符常量、标签/局部标签/标签链/前向引用、重复定义与未定义符号、org、section、cpu 型号与指令集能力、以及 mov/ALU/移位/jmp/jcc/SSE/SSE2/SSE3/SSSE3/SSE4/AVX/AVX2/AVX-512/x87/字符串/原子/系统指令的编码（ModRM/SIB/disp/RIP 相对/REX/立即数宽度选择/自动放松）与错误路径
+- **测试目的**：验证新语言汇编器全路径：db/dw/dd/dq 宽度与小端、float/double IEEE-754 位模式、大小写不敏感伪指令名、表达式操作数、值域边界与越界报错、$ 当前位置、align、resb/resw/resd/resq、db 字符串与转义、字符常量、标签/局部标签/标签链/前向引用、重复定义与未定义符号、org、section、cpu 型号与指令集能力、以及 mov/ALU/移位/jmp/jcc/SSE/SSE2/SSE3/SSSE3/SSE4/AVX/AVX2/AVX-512/FMA3/x87/字符串/原子/系统指令的编码（ModRM/SIB/disp/RIP 相对/REX/立即数宽度选择/自动放松）、混合 VEX/EVEX 助记符的逐形式扩展门控（fma、avx512f、avx512vl 三档分别验证，同一汇编在不同 cpu 下期望字节不同）与错误路径
 - **测试条件**：tests/unit/test_lang_asm.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示指令编码或伪指令行为回归
 
