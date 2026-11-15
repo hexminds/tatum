@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -881,6 +881,7 @@ source_of_truth: true
 
 ### 2026-11-15 B5：打包整数的 EVEX 形式（P8 后续，第二片）
 
+- **提交**：`b3218a1`。
 - **修改内容**：
   - 用 `temp/gs/probe_b5i.py` 对 16 个助记符逐个问 NASM「三宽度有没有
     EVEX」并试广播，得广播矩阵三档：F 类 dword 广播（`vpabsd`、

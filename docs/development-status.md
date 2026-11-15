@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -60,6 +60,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    dword 广播走 T4（disp8×4），元组选错会让压缩比例整体偏一档。
    新增 92 项检查，NASM 对拍 71 例全一致；`test_lang_asm` 4110→4202，
    Debug/Release 215/215。洗牌/`vpmovsx`/比较/转换片仍在清单里。
+   提交 `b3218a1`。
 2. **2026-11-15 B5 数据移动与广播的 EVEX 形式**：`vmovaps` 等只有 VEX
    数据行的助记符用 xmm16-31 时报 `requires an EVEX form`。先用
    `temp/gs/vex_only.py` 把 164 个 VEX-only 助记符逐个问 NASM（512 位
