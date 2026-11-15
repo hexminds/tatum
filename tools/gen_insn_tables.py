@@ -294,7 +294,7 @@ ENC_BR_RE = re.compile(
 
 # NM（EVEX 专用）：该形式不接受任何装饰符（VPMOVM2*/VPMOV*2M 的
 # EVEX.aaa 等字段必须为保留值）。
-FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2", "NM"}
+FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2", "LIG", "NM"}
 
 
 def legacy_pp(text: str, line: int) -> int:
@@ -326,7 +326,8 @@ class Form:
                  line: int, esc: int = 0, x87mode: int = 0,
                  wait: bool = False, d64: int = 0, no66: int = 0,
                  imm: int = 0, modrm: int = 1, br: int = 0, opc2: int = 0,
-                 strkind: int = 0, tuple: int = 0, nomask: int = 0) -> None:
+                 strkind: int = 0, tuple: int = 0, nomask: int = 0,
+                 lig: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -353,6 +354,7 @@ class Form:
         self.opc2 = opc2
         self.tuple = tuple
         self.nomask = nomask
+        self.lig = lig
 
 
 # ---------------------------------------------------------------------------
@@ -506,6 +508,7 @@ def parse() -> list[Form]:
         no66 = 0
         tuple_n = 0
         nomask = 0
+        lig = 0
         imm = 0
         modrm = 1
         br = 0
@@ -525,6 +528,8 @@ def parse() -> list[Form]:
                 fail(lineno, "L0 and L1 are mutually exclusive")
             if "L2" in flags:
                 fail(lineno, "L2 is only valid for EVEX forms")
+            if "LIG" in flags:
+                fail(lineno, "LIG is only valid for EVEX forms")
             if "NM" in flags:
                 fail(lineno, "NM is only valid for EVEX forms")
             pp = PP[m.group(2)]
@@ -551,8 +556,8 @@ def parse() -> list[Form]:
                     fail(lineno, "duplicate encoding flag in '%s'" % enc)
                 if "NDS" in flags and "NDD" in flags:
                     fail(lineno, "NDS and NDD are mutually exclusive")
-                if sum(1 for f in ("L0", "L1", "L2") if f in flags) > 1:
-                    fail(lineno, "L0/L1/L2 are mutually exclusive")
+                if sum(1 for f in ("L0", "L1", "L2", "LIG") if f in flags) > 1:
+                    fail(lineno, "L0/L1/L2/LIG are mutually exclusive")
                 pp = PP[m.group(2)]
                 map_ = MAP[m.group(3)]
                 opc = int(m.group(4), 16)
@@ -563,8 +568,12 @@ def parse() -> list[Form]:
                     0 if store else int(rm_token[1:]))
                 ib = m.group(6) is not None
                 w = 1 if "W" in flags else 0
+                # LIG：LL 被硬件忽略的标量形式（EVEX.vaddss 等）。编码时
+                # LL 恒为 0，且不受 AVX512VL 门控（标量形式只属 AVX512F）。
+                lig = 1 if "LIG" in flags else 0
                 l = 2 if "L2" in flags else (
-                    1 if "L1" in flags else (0 if "L0" in flags else L_AUTO))
+                    1 if "L1" in flags else (
+                        0 if ("L0" in flags or lig) else L_AUTO))
                 tuple_n = 0xFF if m.group(7) == "TFV" else (
                     int(m.group(7)[1:]) if m.group(7) else 0)
                 nomask = 1 if "NM" in flags else 0
@@ -816,7 +825,7 @@ def parse() -> list[Form]:
         forms.append(Form(mn, ops, role, pp, map_, opc, ext, ib, w, l,
                           store, kind, fix, feat_key, lineno, esc, x87mode,
                           wait, d64, no66, imm, modrm, br, opc2, 0,
-                          tuple_n, nomask))
+                          tuple_n, nomask, lig))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -917,6 +926,7 @@ typedef struct {
     unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
     unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
     unsigned char nomask; /* kind=6：非 0 时禁止装饰符（EVEX.aaa 必须为 0） */
+    unsigned char lig;    /* kind=6：LL 被忽略的标量形式，不受 AVX512VL 门控 */
     CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
@@ -981,14 +991,14 @@ def generate(forms: list[Form]) -> str:
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .imm = %d, "
                      ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
-                     ".tuple = %d, .nomask = %d, .feat = %s },"
+                     ".tuple = %d, .nomask = %d, .lig = %d, .feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
                         f.role, f.ext, 1 if f.ib else 0, f.w, f.l,
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.imm, f.modrm,
-                        f.br, f.opc2, f.tuple, f.nomask,
+                        f.br, f.opc2, f.tuple, f.nomask, f.lig,
                         feat_ident(f.feat) if f.feat else "0", f.mn))
     lines.append("};\n\n")
 

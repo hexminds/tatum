@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -87,7 +87,7 @@ source_of_truth: false
 | pp | `NP`/`66`/`F3`/`F2` | pd 常为 66，ps 常为 NP |
 | W | W0/W1 | `W` 标志只表示 W=1 |
 | NDS/NDD | `EVEX.NDS`/`EVEX.NDD` | NDS=第二操作数进 vvvv；NDD=第一操作数进 vvvv |
-| L | `L0`/`L1`/`L2` | 操作数宽度不能唯一确定时强制 |
+| L | `L0`/`L1`/`L2`/`LIG` | 操作数宽度不能唯一确定时强制；`LIG` 为标量形式（LL 被忽略、免 VL 门控） |
 | 修饰 | `/r`、`/s`、`+ib`、`NM` | `/s` 是存储形式，目的在 ModRM.rm |
 | 元组 | `TFV` 或 `T4/T8/T16/T32/T64` | NASM 的 fv/hv/t1s/t2 是元组类型，不是比例值 |
 | 扩展键 | `avx512bw`、`avx512dq` | 按形式检查，不是按助记符 |
@@ -226,7 +226,8 @@ EVEX 常用组合：
 
 - `EVEX.NDS.<pp>.<map>:<opc>/r.TFV`：三操作数、第二操作数进 vvvv；
 - `EVEX.NDD.<pp>.<map>:<opc>/N+ib`：立即数移位/旋转，目标进 vvvv；
-- `EVEX.L0/L1/L2`：操作数宽度不能唯一确定时强制 LL；
+- `EVEX.L0/L1/L2`：操作数宽度不能唯一确定时强制 LL；`EVEX.LIG`：
+  标量形式，LL 被硬件忽略，编码时恒 0 且不受 `avx512vl` 门控；
 - `EVEX.NM`：该形式不接受任何装饰符；
 - `/s`：存储形式，目的在 ModRM.rm，源在 ModRM.reg；
 - `.T4/.T8/.T16...`：固定 disp8 比例；`.TFV`：比例随形式宽度。
@@ -275,7 +276,12 @@ NASM 的元组类型名直接当比例值。
    在后；否则生成器或匹配会出错。
 9. **逐形式扩展检查**：同一助记符可混有 VEX/EVEX 等形式，扩展
    要求按形式独立检查，不能只看助记符。
-10. **广播形式别漏登记**：dword/qword 元素的 pack/unpack 族
+10. **VL 门控**：`vzx` 类型词的 EVEX 行同时覆盖 xmm/ymm/zmm，但
+    xmm/ymm 在硬件上还要 `avx512vl`——行级 `feat` 表达不了，由
+   `enc_insn_db` 统一补检。标量形式（`EVEX.NDS.LIG...`）是例外，
+   只属 `avx512f`；新增标量 EVEX 行必须写 `LIG` 而不是 `L0`，
+   否则会被误判为需要 VL。
+11. **广播形式别漏登记**：dword/qword 元素的 pack/unpack 族
     （如 `vpackssdw`/`vpackusdw`、`vpunpckl/h dq/qdq`）也有广播
     形式；只写 TFV 行会留下可达性缺口。
 

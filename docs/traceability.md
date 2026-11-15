@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -53,7 +53,7 @@ source_of_truth: true
 | FR-27 | `insn` §5（B2.1–B2.2） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
 | FR-28 | `insn` §5（B2.3–B2.4） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
 | FR-29 | `insn` §5（B1.5） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
-| FR-30 | `insn` §5（B3） | — | `tools/cpus.dat`、`src/lang_asm.c` | `test_lang_asm`（仅正例；VL 负例缺失） | 部分 |
+| FR-30 | `insn` §5（B3）、`syntax` §9.3 | — | `src/lang_asm.c`、`tools/insns.dat` | `test_lang_asm`（VL 负例 + 标量豁免 + VEX 回退） | 已实现 |
 | FR-31 | `insn` §5（B2.5） | — | 未实现 | 无 | 未实现 |
 | FR-32 | `roadmap` §5（C3） | — | 未实现 | 无 | 未实现 |
 | FR-33 | `roadmap` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
@@ -89,7 +89,6 @@ source_of_truth: true
 
 | 条目 | 缺口 | 影响 | 去向 |
 | --- | --- | --- | --- |
-| FR-30 | EVEX 的 xmm/ymm 形式未按 `avx512vl` 门控，`cpu avx512f` 下 `vaddps xmm1, xmm2, xmm3` 仍被接受 | 生成真实硬件需 VL 的指令时门控失效；「假覆盖」比未实现更难查 | B3 |
 | FR-31 | 半宽转换（`vcvttpd2udq` 等）与 `vfpclass` 广播未登记 | 该族指令报 `unsupported instruction` | B2.5（需先改形式模型） |
 | FR-32 | gather/scatter 无 VSIB 寻址能力 | 该族完全不可用 | C3 |
 | FR-33 | FMA3 / F16C / AES-NI / BMI2 / SSE4a 数据行缺失 | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D1–D5 |

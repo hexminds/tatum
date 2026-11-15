@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -113,12 +113,14 @@ BW：加减与饱和、`vpavg*`、比较、`vpmin/max*`、`vpunpck*`、`vpack*`�
 `vcvtpd2udq`/`vcvtqq2ps`/`vcvtuqq2ps`、半宽源转换（`vcvttps2qq` 等）、
 `vfpclass` 广播。
 
-### B3 AVX-512VL 形式与门控
+### B3 AVX-512VL 门控（已完成）
 
-- 为 B1/B2 中已实现的 512 位指令补 xmm/ymm 形式（`avx512vl`）。数据行用
-  `vzx` 类型词即可，L 由操作数宽度决定。
-- **门控**：xmm/ymm 的 EVEX 形式仅在 `avx512vl` 启用时合法。当前缺失，
-  属 `FR-30` 的部分实现。
+- **数据**：xmm/ymm 形式无需新增行——B1/B2 用的 `vzx` 类型词本身就能匹配
+  xmm/ymm/zmm，L 由操作数宽度决定。计划中「补 xmm/ymm 形式」一项实际已
+  由 B1/B2 完成，B3 只剩门控。
+- **门控**：EVEX 形式的有效向量长度小于 512 位时要求 `avx512vl`；LL 被
+  忽略的标量形式（数据行新增 `.LIG.` 标记，10 行）豁免——它们只属
+  `avx512f`，一律门控会误拒合法输入。
 - 行序规则：同助记符 VEX 形式声明在前、EVEX 在后；无装饰符优先命中
   VEX，有装饰符只允许 EVEX。核对须同时覆盖两条路径。
 

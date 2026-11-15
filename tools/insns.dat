@@ -80,9 +80,12 @@
 #     +ib     末尾追加 imm8 操作数的字节。
 #   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib][.TN]
 #     AVX-512 形式（4 字节 62 前缀）。flag：NDS/NDD/W/L0/L1 与
-#     VEX 相同，另加 L2（强制 512 位，LL=10）与 NM（该形式不
-#     接受任何装饰符，EVEX.aaa 等字段必须为保留值）；均缺省时 LL
-#     由形式的向量宽度决定（128→0，256→1，512→2）。
+#     VEX 相同，另加 L2（强制 512 位，LL=10）、LIG（LL 被硬件忽略
+#     的标量形式，编码时 LL 恒为 0，且不受 AVX-512VL 门控——标量
+#     EVEX 只属 AVX512F）与 NM（该形式不接受任何装饰符，EVEX.aaa
+#     等字段必须为保留值）；均缺省时 LL 由形式的向量宽度决定
+#     （128→0，256→1，512→2），此时 xmm/ymm 宽度额外要求
+#     avx512vl。L0/L1/L2/LIG 互斥。
 #     TN      disp8×N 压缩元组：T4/T8/T16/T32/T64 要求位移为
 #             N 的倍数且商落在有符号 8 位，否则用 disp32；TFV
 #             表示 N 随形式的向量宽度缩放（128/256/512 →
@@ -396,18 +399,18 @@ vaddpd      vx,vx,vx/mvx  VEX.NDS.66.0F:58/r  avx
 vaddpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:58/r.TFV avx512f
 vaddpd      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:58/r.T8  avx512f
 vaddss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:58/r avx
-vaddss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:58/r.T4 avx512f
+vaddss      xmm,xmm,xmm/m32 EVEX.NDS.LIG.F3.0F:58/r.T4 avx512f
 vaddsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:58/r avx
-vaddsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:58/r.T8 avx512f
+vaddsd      xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.F2.0F:58/r.T8 avx512f
 
 vsubps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5C/r  avx
 vsubps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:5C/r.TFV avx512f
 vsubpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5C/r  avx
 vsubpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:5C/r.TFV avx512f
 vsubss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5C/r avx
-vsubss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:5C/r.T4 avx512f
+vsubss      xmm,xmm,xmm/m32 EVEX.NDS.LIG.F3.0F:5C/r.T4 avx512f
 vsubsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5C/r avx
-vsubsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:5C/r.T8 avx512f
+vsubsd      xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.F2.0F:5C/r.T8 avx512f
 
 vmulps      vx,vx,vx/mvx  VEX.NDS.NP.0F:59/r  avx
 vmulps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:59/r.TFV avx512f
@@ -415,16 +418,16 @@ vmulps      vzx,vzx,m32bcst  EVEX.NDS.NP.0F:59/r.T4  avx512f
 vmulpd      vx,vx,vx/mvx  VEX.NDS.66.0F:59/r  avx
 vmulpd      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:59/r.TFV avx512f
 vmulss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:59/r avx
-vmulss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:59/r.T4 avx512f
+vmulss      xmm,xmm,xmm/m32 EVEX.NDS.LIG.F3.0F:59/r.T4 avx512f
 vmulsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:59/r avx
-vmulsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:59/r.T8 avx512f
+vmulsd      xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.F2.0F:59/r.T8 avx512f
 
 vdivps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5E/r  avx
 vdivpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5E/r  avx
 vdivss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:5E/r avx
-vdivss      xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:5E/r.T4 avx512f
+vdivss      xmm,xmm,xmm/m32 EVEX.NDS.LIG.F3.0F:5E/r.T4 avx512f
 vdivsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5E/r avx
-vdivsd      xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:5E/r.T8 avx512f
+vdivsd      xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.F2.0F:5E/r.T8 avx512f
 
 vminps      vx,vx,vx/mvx  VEX.NDS.NP.0F:5D/r  avx
 vminpd      vx,vx,vx/mvx  VEX.NDS.66.0F:5D/r  avx
@@ -439,9 +442,9 @@ vmaxsd      xmm,xmm,xmm/m64 VEX.NDS.F2.0F:5F/r avx
 vsqrtps     vx,vx/mvx     VEX.NP.0F:51/r      avx
 vsqrtpd     vx,vx/mvx     VEX.66.0F:51/r      avx
 vsqrtss     xmm,xmm,xmm/m32 VEX.NDS.F3.0F:51/r avx
-vsqrtss     xmm,xmm,xmm/m32 EVEX.NDS.L0.F3.0F:51/r.T4 avx512f
+vsqrtss     xmm,xmm,xmm/m32 EVEX.NDS.LIG.F3.0F:51/r.T4 avx512f
 vsqrtsd     xmm,xmm,xmm/m64 VEX.NDS.F2.0F:51/r avx
-vsqrtsd     xmm,xmm,xmm/m64 EVEX.NDS.W.L0.F2.0F:51/r.T8 avx512f
+vsqrtsd     xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.F2.0F:51/r.T8 avx512f
 
 vandps      vx,vx,vx/mvx  VEX.NDS.NP.0F:54/r  avx
 vandps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:54/r.TFV avx512dq

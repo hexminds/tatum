@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -581,3 +581,56 @@ source_of_truth: true
 - **遗留问题**：无新增。`plan/roadmap.md` §4 的 B2.5/B3 顺序与
   `development-status.md` 的下一步一致，两者需在批次完成后同步。
 - **详情**：`.ai/sessions/SESSION-20261115-04.md`。
+
+### 2026-11-15 P8-B3：AVX-512VL 门控
+
+- **提交**：见本节末尾「勘误/补记」。
+- **修改内容**：
+  - 门控规则落地：`enc_insn_db` 在逐形式 `cpu_allows` 之后新增一条
+    检查——EVEX 形式（`kind == 6`）的有效向量长度小于 512 位时再要求
+    `CPU_FEAT_AVX512VL`。`emit_insn_form` 里原有的 LL 推导抽成
+    `form_ll()` 供发射与门控共用，避免两处推导漂移（RISK-01 的
+    「两处独立推导」类入口）。
+  - 数据层新增 `LIG` 标记：`InsnForm.lig` + 生成器 EVEX flag `LIG`
+    （与 `L0/L1/L2` 互斥、只允许 EVEX 行）。10 行标量 EVEX
+    （vaddss/vaddsd/vsubss/vsubsd/vmulss/vmulsd/vdivss/vdivsd/
+    vsqrtss/vsqrtsd）由 `.L0.` 改为 `.LIG.`——按 Intel SDM 的 CPUID
+    表，标量 EVEX 只属 AVX512F，不需要 VL；若不豁免会误拒
+    `cpu avx512f` + `vaddss xmm1{rz-sae}, xmm2, xmm3` 这类合法输入。
+  - 计划校正：`roadmap.md` 的 B3 原写「为已实现的 512 位指令补
+    xmm/ymm 形式」，实测 B1/B2 用的 `vzx` 类型词本就能匹配
+    xmm/ymm/zmm（LL 由宽度决定），数据侧无需新增行，B3 实际只剩门控。
+  - 用例校正：86 个既有正向用例的 `cpu` 由 `avx512f/dq/bw/cd` 改为
+    `avx512vl`/`skylake-avx512`。原写法描述的是现实中不存在的
+    「有 DQ/BW 但无 VL」处理器；字节未变。其中
+    `vfpclassps k3, [rax+32]` 是 k 目的 + 纯内存源（无向量寄存器），
+    宽度由内存宽度推出 LL=0，同样需要 VL。
+- **修改范围**：`src/lang_asm.c`（`form_ll` 抽取 + 门控）、
+  `tools/insns.dat`（10 行改 `LIG`、头部 EVEX flag 说明）、
+  `tools/gen_insn_tables.py`（`LIG` 解析与 `.lig` 发射）、
+  `src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
+  `docs/syntax-v0.1.md`（§9.3 新增 VL 规则与两个例外、§9.7 移除缺口）、
+  `docs/design-insn-tables.md`（新增本批实施记录）、
+  `docs/guide-add-instruction.md`（`LIG` 与新增陷阱第 10 条）、
+  `docs/testing.md`（用例描述）、`docs/requirements.md`（FR-30）、
+  `docs/traceability.md`（FR-30 行与缺口表）、`docs/plan/roadmap.md`
+  （B3 标记完成）、`docs/plan/risks.md`（RISK-01 缓解措施）、
+  `docs/development-status.md`（整体重写）。
+- **新增测试**：15 个用例——VEX 回退（`cpu avx512f` 下无装饰符
+  `vaddps xmm1, xmm2, xmm3` 仍走 VEX）、512 位不需 VL、标量 `.LIG.`
+  豁免、5 条 VL 负例（vaddps/vpternlogd/vprold/vpermi2d 与
+  `avx512bw` 下的 vpaddb）、4 条正向字节、`avx512vl` 不含 BW 的负例、
+  未声明 cpu 时不受限。全部字节经本机 NASM 3.02 复核
+  （`62 f1 6d 09 fc cb`、`62 f2 6d 08 76 cb`、`62 f1 6e 89 58 cb`、
+  `62 f3 7d 08 66 58 02 ff`、`62 f1 6c 09 58 cb`、`62 f1 75 08 72 ca 01`
+  逐字节一致）。`test_lang_asm` 3670→3754 项检查。
+- **执行命令/结果**：`cmake --build build --config Debug|Release` +
+  `ctest --output-on-failure` → 均 215/215；编译零告警；
+  `check_docs.py --selftest` → 43 docs / 42 ids / 65 links /
+  216 id refs / 52 requirements traced / 7 ADRs / 20 indexed，自检
+  10/10；`gen_test_docs.py --check`、`doc_version.py --check` 通过。
+- **遗留问题**：B2.5（半宽目的/源转换、`vfpclass` 广播、打包形式
+  SAE/嵌入式舍入）仍未做，仍是 P8 的主要剩余工作量；C3 gather/scatter、
+  D1–D5 未启动。`avx512vl` 目前只由代码门控要求，尚无数据行的
+  `feat` 字段使用它（属预期，行级 feat 表达不了宽度区分）。
+- **详情**：`.ai/sessions/SESSION-20261115-05.md`。

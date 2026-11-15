@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -127,6 +127,36 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 
 ## 5. 实施记录
+
+### 2026-11-15：B3 AVX-512VL 门控（P8）
+
+- **问题**：`InsnForm.feat` 按数据行登记，而一条 EVEX 数据行（如
+  `vaddps vzx,vzx,vzx/mvzx EVEX...TFV avx512f`）同时覆盖 xmm/ymm/zmm
+  三种宽度。硬件规则是「EVEX 形式的向量长度小于 512 位需要
+  AVX512VL」，行级 feat 表达不了这个区分，导致 `cpu avx512f` 下的
+  `vaddps xmm1{k1}, xmm2, xmm3` 被错误接受（RISK-01 的一个真实入口）。
+- **新增 `InsnForm.lig`**：标量（LL 被忽略）形式标记。生成器新增
+  EVEX flag `LIG` → `InsnForm.lig = 1`（编码时 LL 恒为 0）；`LIG` 与
+  `L0`/`L1`/`L2` 互斥，且只允许出现在 EVEX 行。
+- **数据**：10 行标量 EVEX（vaddss/vaddsd/vsubss/vsubsd/vmulss/vmulsd/
+  vdivss/vdivsd/vsqrtss/vsqrtsd）由 `.L0.` 改为 `.LIG.`。依据是
+  Intel SDM 的 CPUID 表：这些标量形式只属 AVX512F，不需要
+  AVX512VL——若一律门控会误拒合法输入。
+- **代码**：`enc_insn_db` 在逐形式 `cpu_allows` 之后追加一条检查——
+  `kind == 6 && !lig && form_ll(...) < 2` 时再要求
+  `CPU_FEAT_AVX512VL`。`emit_insn_form` 里原有的 LL 推导抽成
+  `form_ll()`，发射与门控共用，避免两处推导漂移。
+- **不受影响的路径**：无装饰符且存在 VEX 等价形式的输入（`vaddps
+  xmm1, xmm2, xmm3`）按行序先命中 VEX 行，不进入该检查；未声明
+  `cpu` 时 `cpu_allows` 恒真，另存既有行为。
+- **测试**：新增 15 个用例（VEX 回退、512 位不需 VL、标量豁免、
+  5 条 VL 负例、4 条 VL 正向字节、`avx512vl` 不含 BW 的负例、未声明
+  cpu 的豁免）；既有 86 个用例把 `cpu avx512f/dq/bw/cd` 改为
+  `avx512vl`/`skylake-avx512`——原写法描述的是现实中不存在的
+  「有 DQ 无 VL」目标，改后与硬件一致。全部字节经 NASM 3.02 复核。
+  test_lang_asm 3670 → 3754 项检查；完整套件 215/215（Debug/Release）。
+- **文档**：syntax-v0.1.md §9.3 新增 AVX-512VL 规则与两个例外，
+  §9.7 移除该缺口。
 
 ### 2026-11-11：B2.1–B2.4 AVX-512BW/DQ 数据批次（P8）
 

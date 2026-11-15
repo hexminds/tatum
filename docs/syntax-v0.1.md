@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -748,6 +748,16 @@ dq 0x1234
   - `cpu all`：取消限制。
   - 指令所需扩展不在当前能力集合内时报错，例如
     `instruction 'roundss' requires SSE4.1, which is not enabled by cpu 'x86-64'`。
+  - AVX-512VL：EVEX 形式的有效向量长度小于 512 位（xmm/ymm）时，
+    硬件要求 `avx512vl`；因此即使数据行只登记了 `avx512f`/`avx512bw`/
+    `avx512dq`，此类形式仍额外要求 `avx512vl`，否则报
+    `instruction 'vaddps' requires AVX-512VL, which is not enabled by cpu 'avx512f'`。
+    两个例外：512 位（zmm）形式不需要 `avx512vl`；LL 被忽略的标量形式
+    （数据行 `.LIG.`，如 `vaddss xmm1{rz-sae}, xmm2, xmm3`）只属
+    `avx512f`。无装饰符且存在 VEX 等价形式的输入（如 `vaddps xmm1,
+    xmm2, xmm3`）命中 VEX 形式，不受本规则影响。`avx512vl` 自身包含
+    `avx512f`，但不含 `avx512bw`/`avx512dq`；同时需要 BW/DQ 与 VL 时
+    用型号名（如 `skylake-avx512`）。
   - 数据来源：`tools/cpus.dat` 的 `[isa]`（键、显示名、父键、类别、
     最低位宽）与 `[cpu]`（型号、别名、厂商、年份、最大位宽、数据总线、
     地址总线、指令集键列表）两张表；`tools/gen_cpu_tables.py` 生成
@@ -1208,12 +1218,12 @@ dq 0x1234
   `vpmovm2*`/`vpmov*2m`、BW 打包整数与移位、DQ 位逻辑/分类/
   抽取插入/范围/全宽 W1 转换）以及掩码寄存器指令（VEX 编码的
   `kand`/`kmov`/`kshift`/`ktest` 等），装饰符
-  `{k}{z}`/`{1toN}`/`{rn-sae}` 等；剩余缺口为：xmm/ymm EVEX 形式的
-  `avx512vl` 门控、BW/DQ 剩余子族（半宽目的/源转换、
+  `{k}{z}`/`{1toN}`/`{rn-sae}` 等，xmm/ymm 的 EVEX 形式已按
+  `avx512vl` 门控（标量 `.LIG.` 形式豁免，见 9.3 节）；剩余缺口为：
+  BW/DQ 剩余子族（半宽目的/源转换、
   `vpmovsx`/`vpmovzx` 的 EVEX 形式、`vfpclass` 广播形式、标量
   `vrangess/sd`、打包形式的 SAE/嵌入式舍入）、gather/scatter、
-  融合乘加（FMA）。xmm/ymm 的 EVEX 形式当前按基础扩展登记，
-  尚未按 `avx512vl` 单独门控。`cpu` 只能检查已实现指令的扩展
+  融合乘加（FMA）。`cpu` 只能检查已实现指令的扩展
   要求，未实现的扩展指令仍报 `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。

@@ -3270,6 +3270,23 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
     return true;
 }
 
+/* 形式的有效向量长度：0 = 128 位，1 = 256 位，2 = 512 位。
+ * f->l 固定（如标量形式的 L0）时直接采用，否则按第一个源/目的
+ * 向量寄存器宽度推导，推导不出来时按 128 位。发射与 AVX512VL
+ * 门控共用本函数，避免两处推导漂移。 */
+static int form_ll(const InsnForm *f, const OperandList *ol, int vw) {
+    if (f->l != 0xFF) {
+        return f->l;
+    }
+    const Operand *lref = &ol->ops[f->store ? f->nops - 1 - (f->ib ? 1 : 0)
+                                            : 0];
+    int w0 = vw ? vw
+                : (lref->kind == OP_REG && is_vec_reg_any(lref)
+                       ? lref->reg->width
+                       : 0);
+    return w0 == 64 ? 2 : (w0 == 32 ? 1 : 0);
+}
+
 /* 发射匹配成功的形式。VEX 角色约定：/r 时 ModRM.reg=第一操作数，
  * /N 时 ModRM.reg=N；/s 时 ModRM.reg=最后一个非立即数操作数、
  * ModRM.rm=第一操作数；/n 时无 ModRM（零操作数形式）。NDS/NDD 时
@@ -3306,17 +3323,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     int rm_idx = f->store ? 0 : last;
     int reg_idx = f->store ? last : 0;
 
-    int l;
-    if (f->l != 0xFF) {
-        l = f->l;
-    } else {
-        const Operand *lref = &ol->ops[f->store ? reg_idx : 0];
-        int w0 = vw ? vw
-                    : (lref->kind == OP_REG && is_vec_reg_any(lref)
-                           ? lref->reg->width
-                           : 0);
-        l = w0 == 64 ? 2 : (w0 == 32 ? 1 : 0);
-    }
+    int l = form_ll(f, ol, vw);
     int vvvv = f->role == 1 ? ol->ops[1].reg->code
                : f->role == 2 ? ol->ops[0].reg->code
                               : 0;
@@ -3584,6 +3591,15 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             /* 逐形式能力检查：同一助记符可混有 VEX/EVEX 等不同扩展
              * 要求的形式（InsnDef.feat 只登记首形式的最低要求）。 */
             if (!cpu_allows(a, f->feat, d->mn, line, col)) {
+                return false;
+            }
+            /* AVX512VL：128/256 位的 EVEX 形式在硬件上属于 VL 扩展，
+             * 即使数据行只登记了 avx512f 也必须再要求 avx512vl。
+             * 例外是 LL 被忽略的标量形式（.LIG.，如 vaddss xmm1{rz-sae}），
+             * 它们只属 AVX512F。无装饰符且存在 VEX 等价形式的输入在上一
+             * 轮循环里已命中 VEX 形式，不会走到这里。 */
+            if (f->kind == 6 && !f->lig && form_ll(f, ol, vw) < 2 &&
+                !cpu_allows(a, CPU_FEAT_AVX512VL, d->mn, line, col)) {
                 return false;
             }
             return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);

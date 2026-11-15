@@ -1,7 +1,7 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -21,7 +21,7 @@ source_of_truth: true
 
 | 编号 | 风险 | 触发条件 | 影响 | 缓解 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| RISK-01 | **首匹配行序**导致的静默编码错误 | 同签名 VEX/EVEX 并存、值域窄者排在宽者之后 | 生成合法但错误的字节，测试全绿也发现不了 | 行序规则写入 `design-insn-tables.md` §3；每批核对覆盖「无装饰符→VEX」「有装饰符→EVEX」两条路径（ADR-0002） | 活跃 |
+| RISK-01 | **首匹配行序**导致的静默编码错误 | 同签名 VEX/EVEX 并存、值域窄者排在宽者之后 | 生成合法但错误的字节，测试全绿也发现不了 | 行序规则写入 `design-insn-tables.md` §3；每批核对覆盖「无装饰符→VEX」「有装饰符→EVEX」两条路径（ADR-0002）；2026-11-15 B3 关掉「EVEX 行按 `avx512f` 登记、xmm/ymm 未按 `avx512vl` 门控」这一入口（新增 15 个 VL 用例） | 活跃 |
 | RISK-02 | **disp8×N 元组错误** | 新增元组或改元组归属；边界位移 ±127/N | EVEX 编码最高发错误区，偏移量错一位即静默错 | 交叉核对必须含 xmm/ymm/zmm 三宽度与 N 的倍数/非倍数边界 | 活跃 |
 | RISK-03 | **扩展要求组合**无法表达 | 实现 VAES（需 `avx ∧ aes`） | `feat` 是单键，会要么放过不该放的、要么拒绝该放的 | D3 先评估组合键方案；属语言可见行为（`cpu` 门控）变化，须先定语义 | 活跃 |
 | RISK-04 | **C3 VSIB 改造** 位布局出错 | 实现 gather/scatter | P2 bit3 的 V'、disp8 按索引宽度压缩，猜错即全族错误 | 动手前先写设计说明并逐位核对（NASM + iced），不得边写边猜 | 活跃 |
