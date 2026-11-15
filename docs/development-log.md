@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -734,7 +734,7 @@ source_of_truth: true
 
 ### 2026-11-15 P8-C3：gather / scatter（VSIB）
 
-- **提交**：见本节末尾「补记」。
+- **提交**：`6e68bc8`。
 - **修改内容**：
   - 设计先行：按 RISK-04 要求先写 `design-insn-tables.md` §4.1，位布局
     全部用 NASM 3.02 实测反推（`[rax+xmm6/14/22/30]` 四组对照），实测

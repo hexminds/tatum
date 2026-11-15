@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -202,8 +202,9 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 工作区状态：B2.1–B2.4 数据批次、新增指令指南、文档框架 P1 骨架
 （`9aaa1a5`）、P2 机制补齐（`a8b024f`）、03/07 需求追踪矩阵（`46bd1be`）、
 plan 拆分与 `AGENTS.md` 瘦身（`8827fda`）均已提交，B3 VL 门控（`48b467f`）、
-B2.5 收窄族（`3e628f6`）与 B2.5 DQ 族（`5c3ca22`）同批提交。Debug/Release
-完整 ctest 均 **215/215**，`test_lang_asm` **3966** 项检查；
+B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）与 C3 gather/scatter
+（`6e68bc8`）同批提交。Debug/Release 完整 ctest 均 **215/215**，
+`test_lang_asm` **3966** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。
 
