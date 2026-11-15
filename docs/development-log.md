@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -546,7 +546,7 @@ source_of_truth: true
 
 ### 2026-11-15 文档框架收尾：plan 拆分与 AGENTS 瘦身
 
-- **提交**：本批（哈希见紧随的补记提交）。
+- **提交**：`8827fda`。
 - **修改内容**：
   - `docs/development-plan.md`（447 行）拆成 `docs/plan/roadmap.md`
     （阶段、任务组 A/B/C/D/E/F、执行顺序、通用执行规范、P9–P13 展望）
