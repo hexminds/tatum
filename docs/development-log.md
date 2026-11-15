@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -584,7 +584,7 @@ source_of_truth: true
 
 ### 2026-11-15 P8-B3：AVX-512VL 门控
 
-- **提交**：见本节末尾「勘误/补记」。
+- **提交**：`48b467f`。
 - **修改内容**：
   - 门控规则落地：`enc_insn_db` 在逐形式 `cpu_allows` 之后新增一条
     检查——EVEX 形式（`kind == 6`）的有效向量长度小于 512 位时再要求
