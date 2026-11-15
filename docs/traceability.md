@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-16
 source_of_truth: true
 ---
 
@@ -69,6 +69,8 @@ source_of_truth: true
 | FR-53 | `insn` §5（B5）、`syntax` §9.7 | ADR-0001 | `tools/insns.dat`、`src/lang_asm.c`、`tools/gen_insn_tables.py` | `test_lang_asm`（VEX 回退字节 + 高编号寄存器 + T4/T8 的 disp8 + 尾部独立 `{sae}` + 等价挂目的写法 + 掩码/广播/ER 舍入/宽度/参数五类反例 + LIG 免 VL 门控） | 已实现 |
 | FR-54 | `insn` §5（B5）、`syntax` §9.7 | ADR-0001 | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm`（VEX 回退字节 + 高编号寄存器与 GPR 源 + 掩码 + SAE/ER 两族四模式 + 内存源 disp8 与 disp32 回退 + 舍入需寄存器源 + 宽度/参数反例 + LIG 免 VL 门控） | 已实现 |
 | FR-55 | `insn` §5（B5）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm`（三宽度寄存器源 + VEX 回退字节 + full/广播/标量三套元组的 disp8 与 disp32 回退 + 写掩码与 `{z}` 反例 + imm8 值域 + `{sae}` 宽度与寄存器源约束 + 高编号源 + `{sae}` 三种等价写法 + 广播数量/内存宽度/参数个数反例 + F/VL 门控） | 已实现 |
+| FR-56 | `insn` §5（D1）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`（60 助记符 × VEX 128/256 与 EVEX 三宽 + 掩码与 `{z}` + 三序操作码 + ps/pd 的 W 位 + ss/sd 的 +1 偏移 + 四模式舍入 + 打包广播与标量无广播反例 + 内存宽度的 disp8 各刻度与 disp32 回退 + 高位寄存器 + 裸 `{sae}`/越界舍入/舍入配内存源/掩码挂源/参数个数反例 + 双舍入装饰符严格段 + fma/avx512f/avx512vl 三 cpu 门控） | 已实现 |
+| FR-57 | `insn` §5（D1）、`syntax` §9.7 | ADR-0001 | `src/lang_asm.c` | `test_lang_asm`（`cpu avx512f` 下 EVEX 打包与标量 FMA 通过、`cpu avx512vl` 下高位寄存器通过、`cpu avx2` 与 `cpu avx512f` 下 128 位打包被拒）+ 10 个历史对拍套件零回归 | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

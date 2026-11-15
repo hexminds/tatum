@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-16
 source_of_truth: true
 ---
 
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2126 行 / 1818 个形式 / 909 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2188 行 / 1974 个形式 / 969 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
@@ -128,6 +128,7 @@ tatum 占优：
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
 | B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx`、标量比较、标量转换、k 目的比较七片） | ✅ 已实施（2026-11-16 全部完成，记录见 §5） |
+| D1 | FMA3（`vfmadd/vfmsub/vfnmadd/vfnmsub` 的 132/213/231 三序 × ps/pd/ss/sd，含 `vfmaddsub/vfmsubadd`） | ✅ 已实施（2026-11-16，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -216,6 +217,66 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-16：D1 FMA3 的 VEX 与 EVEX 形式（P8 后续，D 系列首片）
+
+- **起点**：D 系列首片。`temp/gs/probe_fma.py` 对 60 个助记符问三件事：
+  操作码、VEX 与 EVEX 是否并存、舍入与广播权限（`temp/gs/probe_er.py`
+  的既有探针）。
+- **本批补 62 行**（形式 1818→1974、助记符 909→969）。12 个 `$group`
+  各带 2–3 行模板，展开为 **156 个形式**：打包 6 族 × 3 变体 × 2 元素
+  = 36 个助记符 × 3 形式（VEX / EVEX full / EVEX 广播）= 108，标量
+  4 族 × 3 变体 × 2 元素 = 24 个助记符 × 2 形式 = 48。`$group` 的
+  `{p}` 只做单步算术替换，压掉 156 行数据，是本表至今单批压缩率最高的
+  一处（156 形式 / 62 行）。
+- **六条实测结论**：
+  1. **编码是三维坐标**：族（`fmadd`/`fmsub`/`fnmadd`/`fnmsub`/
+     `fmaddsub`/`fmsubadd`）× 变体（132→`9x`、213→`Ax`、231→`Bx`）×
+     元素。ps 与 pd 同操作码只差 `W` 位；**ss/sd 是 ps/pd 的操作码
+     +1**（`vfmadd132ps:98` 对 `vfmadd132ss:99`）。`addsub`/`subadd`
+     两族**没有标量**（4 个变体里只有 2 个）。生成脚本首轮给标量组沿用了
+     ps 的操作码，30 条对拍 DIFF 才发现——按「同形同码」推会错。
+  2. **FMA 属 ER 族，与 `vaddps` 权限完全同构**：`{rn-sae}` 一族只在
+     512 位打包形式与 `.LIG.` 标量上成立，且要求寄存器源（广播与舍入
+     抢 EVEX.b）；裸 `{sae}` 一律拒绝。既有规则直接覆盖，无新判据。
+  3. **打包有广播、标量没有**：ps→`m32bcst`（`T4`）、pd→`m64bcst`
+     （`T8`）；`vfmadd132ss xmm1, xmm2, dword [rax]{1to1}` 两侧都拒。
+  4. **VEX 与 EVEX 靠宽度与 `W`/`LIG` 区分，不需要 `BC<N>` 约束**：
+     VEX 行写在前面，低编号寄存器无装饰符时仍取 VEX 字节（`c4 e2 69
+     98 cb`），高编号转 EVEX（`62 ..`）。
+  5. **CPU 门控是混合形式助记符的地雷**：FMA 的 VEX 行要 `fma`、
+     EVEX 行只要 `avx512f`，而 `avx512f` 的能力闭包父级是 `avx2`、
+     **不含 `fma`**。见下方缺陷修复。
+  6. **同一操作数上两个舍入装饰符**：NASM 静默接受并给出无意义字节
+     （`vfmadd132ps zmm1, zmm2, zmm3, {rn-sae}, {rd-sae}` 编出与单
+     装饰符相同的字节），tatum 报 `duplicate rounding decorator`。
+     tatum 更严，属正确行为，对拍脚本单列 STRICT 段。
+- **顺带修掉一个跨片门控缺陷**（影响所有混合 VEX/EVEX 助记符，不限
+  本片）：
+  - **现象**：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报
+    `requires FMA`，而 `cpu skylake-avx512` 正常。
+  - **根因有两层**。其一是 `dispatch_insn` 拿 `insn_db_lookup(mn)`
+    的首形式 `feat` 做助记符级前置拦截，把同助记符的其它形式一并封死。
+    其二是修掉前置拦截后仍然失败——`enc_insn_db` 的形式匹配循环里
+    `if (!cpu_has(...)) return false;` 立即返回，第一条 VEX 行（要
+    `fma`）就把整条匹配链断了，后面的 EVEX 行永远轮不到。
+  - **修法**：删掉 `dispatch_insn` 的前置拦截（只留 `idf` 存在性判断）；
+    `enc_insn_db` 改为记缺口继续试——`CpuFeat feat_blocked` 记录第一个
+    被缺的能力，全部形式试完后若仍无命中，再用它出诊断，插在
+    `imm_blocked` 之前。新增 `cpu_has()` 与 `cpu_allows()` 复用同一
+    判据（`feat == 0 || !cpu_restricted || (cpu_feat & feat) == feat`）。
+  - **副产物**：`cpu avx512f` 下标量 `vfmadd132ss` 现在正确选中 EVEX
+    形式（`62 f2 6d 08 99 cb`）而非 VEX——这正是「逐形式检查」应有的
+    行为，也因此单元测试里同一条汇编在 `cpu fma` 与 `cpu avx512f` 下
+    期望字节**不同**。
+- **验证**：NASM 3.02 对拍 461 例 0 差异（428 正例、22 例双方都拒、
+  7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例 tatum 语法超集
+  单侧断言）；`test_lang_asm` 4858→5776。门控修复后 10 个历史对拍
+  套件（B4 105、C3 73、B5 六片 85/87/71/101/46/87/141、C8 73）全
+  0 差异，**没有**任何既有助记符的字节或接受集被改动。
+- **本片不动解析器**：`extract_tail_decorator` 的放宽是上一片（k 目的
+  比较）做的，FMA 只是第一个受益人——`{rn-sae}` 写在末尾的写法本来
+  就成立，写在目的上的写法属 tatum 超集（NASM 拒）。
 
 ### 2026-11-16：B5 标量转换的 EVEX 形式（P8 后续，第六片）
 

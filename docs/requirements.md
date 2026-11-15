@@ -1,10 +1,10 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-16
 source_of_truth: true
 ---
 
@@ -110,6 +110,8 @@ source_of_truth: true
 | FR-53 | 标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX 形式（LIG、无掩码、SAE 族 `{sae}`、W0/W1 区分、`NM` 旗标语义收窄为「只禁掩码与广播」） | 已实现 |
 | FR-54 | 标量转换 `vcvtss2sd`/`vcvtsd2ss`、`vcvt{t,}ss2si`/`vcvt{t,}sd2si`、`vcvtsi2ss`/`vcvtsi2sd` 的 EVEX 形式（LIG；舍入权限逐条区分 SAE 与 ER；掩码仅 ss2sd/sd2ss 目的；元组按源元素宽度 T4/T8） | 已实现 |
 | FR-55 | k 目的的比较形态 `vcmpps`/`vcmppd`/`vcmpss`/`vcmpsd` 的 EVEX 形式（结果写掩码寄存器、`{k2}` 合并掩码且无 `{z}`、谓词仍 imm8、打包有广播而标量无、`{sae}` 限 512 位并要求寄存器源；独立装饰符组位置放宽到任意操作数之后） | 已实现 |
+| FR-56 | FMA3 全族（`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd` × 132/213/231 × ps/pd/ss/sd，共 60 助记符）的 VEX 与 EVEX 形式（ER 族舍入、打包有广播而标量无、`addsub`/`subadd` 无标量、ss/sd 操作码为 ps/pd +1；`$group` 模板化，156 形式压成 62 行数据） | 已实现 |
+| FR-57 | 混合 VEX/EVEX 助记符的扩展门控按**形式**而非助记符判定：能力不足记缺口继续试，全部形式试完仍无命中才诊断（修掉 `cpu avx512f` 下 EVEX FMA 不可用、以及同助记符其它形式被首个形式封死的缺陷） | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

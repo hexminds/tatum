@@ -186,3 +186,48 @@
   位置约束；只实现"读哪个字段"而不校验"字段挂在谁身上"，等于给静默
   错编码留门。顺带说明：`ER`/`SAE` 两种权限也必须分开声明，用一条
   "接受舍入"的布尔量会让 `vmaxps`/`vaddps` 互相误放行。
+
+## BUG-009 混合 VEX/EVEX 助记符的扩展门控按助记符做前置拦截，`cpu avx512f` 编不出 EVEX FMA
+
+- **日期**：2026-11-16T02:19:48+08:00
+- **类别**：编码/能力门控
+- **现象**：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报
+  `instruction 'vfmadd132ps' requires FMA`，退出码非 0；同一条在
+  `cpu skylake-avx512` 下正常编出 `62 f2 6d 48 98 cb`。受影响的是
+  **所有 VEX 与 EVEX 形式并存、且两者扩展要求不同**的助记符族。
+- **触发条件**：某个助记符的首个形式（数据行序靠前者）要求的扩展
+  不在当前 `cpu` 的能力闭包内，而同助记符的其它形式要求的是另一个
+  扩展——FMA 恰好是典型：VEX 行要 `fma`，EVEX 行只要 `avx512f`，
+  而 `avx512f` 的能力闭包父级是 `avx2`、**不含 `fma`**。
+- **根因**：两处叠加。
+  1. `dispatch_insn` 里 `insn_db_lookup(mn)` 拿到 `InsnDef` 后先用
+     `idf->feat` 做**助记符级前置拦截**。`InsnDef.feat` 只是首个形式
+     的要求，用它拦截等于让首个形式的能力要求代表整族。
+  2. 删掉前置拦截后仍然失败：`enc_insn_db` 的形式匹配循环里
+     `if (!cpu_has(...)) { cpu_allows(...); return false; }` **立即
+     返回**，第一条不满足的 VEX 行就断了整条匹配链，后面的 EVEX 行
+     永远轮不到。
+- **修复**：
+  1. `dispatch_insn` 删掉助记符级能力拦截，只保留 `idf` 存在性判断，
+     把能力检查完全下放到 `enc_insn_db`。
+  2. `enc_insn_db` 改为**记缺口继续试**：新增 `CpuFeat feat_blocked`，
+     形式能力不足时记下第一个缺口（`if (!feat_blocked) feat_blocked =
+     f->feat;`）后 `continue`；全部形式试完且 `best_pos < 0` 时，
+     若 `feat_blocked` 非 0 才用它出诊断，且插在 `imm_blocked` 分支
+     之前，保持原有诊断优先级。
+  3. 抽出 `cpu_has(a, feat)`，让 `cpu_allows` 复用它，判据统一为
+     `feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat`。
+- **验证**：`cpu avx512f` 下 EVEX 打包（`vfmadd132ps zmm1..`）、标量
+  （`vfmadd132ss xmm1..`）均通过，`cpu avx512vl` 下
+  `vfmadd132ps ymm16, ...` 通过，`cpu avx2` 与 `cpu avx512f` 下
+  128 位打包被拒（语义正确：VEX 要 `fma`、EVEX 要 `vl`，两条都不通）。
+  FMA 对拍 461 例 0 差异；10 个历史对拍套件（C8、B4、B5 六片）全
+  0 差异，说明没有既有助记符的接受集被放宽或收紧；Debug 215/215。
+  副作用一并记下：`cpu avx512f` 下标量 `vfmadd132ss` 现在选中 EVEX
+  形式（`62 f2 6d 08 99 cb`）而非 VEX，这是"逐形式检查"的应有行为。
+- **教训**：`InsnDef.feat` 是"首形式的要求"，不是"助记符的要求"；
+  凡是把它当助记符级约束用的地方都会在混合 VEX/EVEX 族上出错。测试
+  侧的对应教训更值得记：**只在 `skylake-avx512` 这类超集 cpu 上验证
+  会完全掩盖该缺陷**（超集同时含 `fma` 与 `avx512f`），新族必须至少在
+  「只有 VEX 侧扩展」「只有 EVEX 侧扩展」「两者都有」三种 cpu 下各测
+  一次。同一助记符在不同 cpu 下选中的形式可能不同，故期望字节不唯一。

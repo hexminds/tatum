@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-16
 source_of_truth: true
 ---
 
@@ -1174,7 +1174,10 @@ dq 0x1234
   `{rn-sae}`..`{rz-sae}` 的形式标 `ER`，只接受裸 `{sae}` 的标
   `SAE`。`vaddps`/`vdivps`/`vsqrtps`/`vcvtps2dq` 属 ER（裸 `{sae}`
   报错）；`vmaxps`/`vminps`/`vgetexpps`/`vcvttps2dq` 属 SAE（带
-  舍入模式报错）；`vrangess/sd` 两者都不接受。打包形式的舍入只
+  舍入模式报错）；`vrangess/sd` 两者都不接受。融合乘加全族
+  （`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd`
+  的 132/213/231 三序，打包与标量）一律属 ER，与 `vaddps` 权限
+  完全同构。打包形式的舍入只
   在 512 位可用（LL 位被舍入模式占用，128/256 位无空间），且要求
   源为寄存器（EVEX.b 已被舍入占用，与广播互斥）；标量 `.LIG.`
   形式不受宽度限制。
@@ -1319,7 +1322,20 @@ dq 0x1234
   `m64bcst`），标量形式没有；`{sae}` 只在 512 位打包与 `.LIG.` 标量上
   成立且要求寄存器源。本片顺带放宽了独立装饰符组的位置（见 §9.6 的
   装饰符条目），因为 NASM 把 `{sae}` 写在 imm8 之前。
-  剩余缺口为：融合乘加（FMA，属 D1）。
+  融合乘加（FMA3）已补：`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub` 与
+  `vfmaddsub`/`vfmsubadd` 的 132/213/231 三种累加顺序，打包 ps/pd
+  与标量 ss/sd 共 60 个助记符，VEX 128/256 与 EVEX 三宽度同时登记。
+  四条实测约束：`addsub`/`subadd` 两族**没有标量**；**ss/sd 是 ps/pd
+  的操作码 +1**（`vfmadd132ps:98` 对 `vfmadd132ss:99`），不能按
+  「同形同码」推；打包形式有广播（`m32bcst`/`m64bcst`），标量没有；
+  全族属 ER（`{rn-sae}` 一族，打包仅 512 位、标量 `.LIG.` 不受限，
+  且要求寄存器源）。低编号寄存器无装饰符时仍走 VEX。
+  修掉一处**跨片门控缺陷**：混合 VEX/EVEX 的助记符此前按首个形式的
+  扩展要求做助记符级前置拦截，且形式匹配遇到能力不足即返回，导致
+  `cpu avx512f` 下编不出任何 EVEX FMA（`avx512f` 的能力闭包父级是
+  `avx2`、不含 `fma`）。现改为逐形式检查、记缺口继续试，全部形式
+  试完仍无命中才用最靠前的缺口出诊断。
+  剩余缺口为：F16C、AES-NI、BMI2、SSE4a（D2–D5）与 MMX（D6 待评估）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-16
 source_of_truth: true
 ---
 
@@ -1150,3 +1150,65 @@ source_of_truth: true
 - **遗留问题**：B5 无待续项。后续为 D1–D5 VEX 时代缺口（FMA3 等）与
   维护性事项；两处既有语法差异（NDS 两操作数简写、`[rax]` 缺尺寸）按
   「明确优先于隐式」保留，见 guide 陷阱 31。
+
+### 2026-11-16 D1：FMA3 全族的 VEX 与 EVEX 形式（D 系列首片）
+
+- **提交**：`0ca0dcb`。
+- **修改内容**：
+  - 数据 62 行（12 个 `$group` 声明 + 30 行模板），展开 **156 个形式**：
+    `vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd`
+    x 132/213/231 三序 x ps/pd/ss/sd，共 60 个助记符。形式
+    1818→1974、助记符 909→969。打包形式每助记符三行（VEX 128/256、
+    EVEX full `TFV`、EVEX 广播 `T4`/`T8`），标量形式两行（VEX、EVEX
+    `LIG`）。`$group` 的 `{p}` 只做单步算术替换，把 156 行压到 62 行，
+    是本表至今压缩率最高的一处。
+  - 三条编码事实（逐条 NASM 核实过）：
+    1. **三维坐标**：族 x 变体 x 元素。ps 与 pd 同操作码只差 W 位。
+    2. **ss/sd 是 ps/pd 的操作码 +1**（`vfmadd132ps:98` 对
+       `vfmadd132ss:99`）。生成脚本首轮给标量组沿用了 ps 的操作码，
+       30 条对拍 DIFF 才发现——按「同形同码」推必错。
+    3. **`addsub`/`subadd` 两族没有标量**（6 族里只有 4 族有 ss/sd）。
+  - 权限与 `vaddps` 完全同构：全族属 ER（只收 `{rn,rd,ru,rz}-sae`），
+    裸 `{sae}` 一律拒；打包形式舍入仅 512 位可用、标量 `.LIG.` 不受
+    限；两者都要求寄存器源（广播与舍入抢 EVEX.b）。打包有广播、标量
+    没有。既有判据直接覆盖，无新规则。
+  - **顺带修掉一个跨片门控缺陷**（影响所有混合 VEX/EVEX 助记符）：
+    - 现象：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报
+      `requires FMA`，而 `cpu skylake-avx512` 正常。
+    - 根因两层：`dispatch_insn` 拿 `insn_db_lookup(mn)` 首形式的
+      `feat` 做**助记符级前置拦截**，把同助记符其它形式一并封死；
+      修掉它之后仍失败，因为 `enc_insn_db` 的形式循环里
+      `if (!cpu_has(...)) return false;` **立即返回**，第一条 VEX 行
+      （要 `fma`）就断了匹配链。而 `avx512f` 的能力闭包父级是 `avx2`、
+      **不含 `fma`**，两条路都走不通。
+    - 修法：删掉 `dispatch_insn` 的前置拦截（只留 `idf` 存在性判断）；
+      `enc_insn_db` 改为记缺口继续试——`CpuFeat feat_blocked` 记录第一个
+      缺口，全部形式试完仍无命中才用它出诊断（插在 `imm_blocked` 之前）。
+      新增 `cpu_has()`，与 `cpu_allows()` 共用
+      `feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat`。
+    - 副产物：`cpu avx512f` 下标量 `vfmadd132ss` 现在选中 EVEX 形式
+      （`62 f2 6d 08 99 cb`）而非 VEX——「逐形式检查」的应有行为，
+      因此同一条汇编在不同 cpu 下的期望字节不同，测试按 cpu 分别取。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（能力检查路径）、
+  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
+  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
+  `docs/guide-add-instruction.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、
+  `docs/development-status.md`。
+- **新增测试**：918 项检查（459 用例 = 434 正例 + 25 反例）。正例覆盖
+  60 个助记符 x（VEX 128/256、EVEX 三宽度、掩码与 `{z}`、四种舍入、
+  打包广播、内存源的 disp8 各刻度与 disp32 回退、高位寄存器），加
+  `fma`/`avx512f`/`avx512vl` 四条门控正例与两条超集写法；反例含裸
+  `{sae}`、打包舍入越界（128/256 位）、舍入配内存源与广播、标量广播、
+  广播尺寸/数量不符、内存宽度、标量收 ymm、参数个数、掩码挂源、
+  `addsub` 标量，另加两条「同一操作数双舍入装饰符」严格段。
+  `test_lang_asm` 4858 → 5776。
+- **执行命令/结果**：Debug 全量构建 + ctest **215/215**，编译零告警；
+  NASM 3.02 逐字节对拍 **461 例 0 差异**（428 正例、22 例双方都拒、
+  7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例语法超集单侧断言）；
+  10 个历史对拍套件（C8 73、B4 105、B5 六片 85/87/71/101/46/87/141、
+  FMA 461）全 0 差异；`check_insn_tables.py` 表头一致（969 助记符 /
+  1974 形式）。
+- **遗留问题**：D 组待续 D2–D5（F16C/AES-NI/BMI2/SSE4a）与 D6 MMX
+  评估。D3 的 `vaes*` 需 `avx` 与 `aes` 组合键、D4 的 `pdep`/`pext`
+  需 NDS3 第三操作数角色，是真评估点，动手前先补设计说明。
