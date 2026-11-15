@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -20,7 +20,7 @@ source_of_truth: true
 
 缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，
 `kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `architecture.md`，
-`obj` = `design-object-files.md`。
+`obj` = `design-object-files.md`，`roadmap` = `plan/roadmap.md`。
 
 | FR | 设计出处 | ADR | 实现 | 测试 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -55,8 +55,8 @@ source_of_truth: true
 | FR-29 | `insn` §5（B1.5） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
 | FR-30 | `insn` §5（B3） | — | `tools/cpus.dat`、`src/lang_asm.c` | `test_lang_asm`（仅正例；VL 负例缺失） | 部分 |
 | FR-31 | `insn` §5（B2.5） | — | 未实现 | 无 | 未实现 |
-| FR-32 | `plan` §5（C3） | — | 未实现 | 无 | 未实现 |
-| FR-33 | `plan` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
+| FR-32 | `roadmap` §5（C3） | — | 未实现 | 无 | 未实现 |
+| FR-33 | `roadmap` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
 | FR-34 | `syntax` §9.6 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`、`golden_lang_asm_insn` | 已实现 |
 | FR-35 | `syntax` §9.6 | — | `src/lang_asm.c` | `test_lang_asm`、`golden_lang_asm_range` | 已实现 |
 | FR-36 | `syntax` §9.3；`kw` §7 | — | `tools/cpus.dat`、`src/lang_cpu_tables.h`（生成） | `doc_cpu_names`、`test_lang_asm` | 已实现 |
@@ -101,5 +101,5 @@ source_of_truth: true
    会检查覆盖。
 2. 状态变更两处同时改；只改一处即视为文档不一致。
 3. 测试列写**用例名**，不写「已测试」。新增用例覆盖旧缺口时同步更新。
-4. 「未实现」条目的去向必须在 `development-plan.md` 有对应任务组。
+4. 「未实现」条目的去向必须在 `plan/roadmap.md` 有对应任务组。
 5. 本文件不复制用例说明——用例语义在 `test-cases.md`（生成物）。

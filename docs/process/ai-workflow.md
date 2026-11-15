@@ -1,7 +1,7 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -10,9 +10,9 @@ source_of_truth: true
 
 # AI 协作流程
 
-> **与 `AGENTS.md` 的关系**：`AGENTS.md` 是强制规范，本文件是它的
-> 操作展开。任何冲突以 `AGENTS.md` 为准；本文件不新增约束，只说明
-> 怎么执行。
+> **与 `AGENTS.md` 的关系**：`AGENTS.md` 是强制规范（红线、验证矩阵、
+> 完成定义），本文件是它的**操作展开**。冲突以 `AGENTS.md` 为准；本文件
+> 不新增约束，只说明怎么执行。`AGENTS.md` §12 指向本文件。
 
 ## 1. 角色与权限
 
@@ -30,16 +30,82 @@ source_of_truth: true
 ## 2. 任务生命周期
 
 ```
-0. 读必读文档（§3）
+0. 读必读文档（§2.1、§3）
 1. 复核上一轮交接记录（.ai/sessions/ 最新一份）
 2. 复述目标与关联文档条款，含糊处先提问
-3. 判定变更级别（process/change-control.md §1）
+3. 判定变更级别（change-control.md §1）
 4. L2/L3 先补 ADR；L0/L1 可直接开工
-5. 黄区及以上写任务卡（process/task-card.md），红区等确认
-6. 实现：先写失败测试（核心代码），再写实现
+5. 黄区及以上写任务卡（task-card.md），红区等确认
+6. 实现：先写失败测试（核心代码），再写实现（tdd-policy.md）
 7. 验证：按 AGENTS.md §6.1 的验证矩阵
-8. 收尾：同步文档、写交接记录、报告测试结果
+8. 收尾：同步文档、写交接记录、报告测试结果（§5）
 ```
+
+### 2.1 阶段零：新会话启动
+
+每次新会话（尤其用户说「继续开发计划」时）按以下顺序开始，不得凭记忆
+跳过。**唯一必读全文的文档是 `docs/development-status.md`。**
+
+阅读分级：
+
+- **必读全文**：`docs/development-status.md`、`.ai/sessions/` 最新一份。
+- **只读相关章节**：`docs/plan/roadmap.md` 的当前任务组；
+  `docs/design-insn-tables.md` 的相关 §5 批次；`docs/syntax-v0.1.md` 的
+  相关章节；`docs/testing.md` 的相关小节；
+  `docs/superpowers/plans/<plan>.md` 的当前计划相关小节。
+- **禁止整读**：`docs/development-log.md`、`docs/test-cases.md`、
+  `tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*_tables.h`、
+  `docs/web/index.html`、Golden 文件、已归档计划，以及 `temp/`、`build/`
+  下的输出。用 `grep` 或检查脚本定位后按行号读取。
+- **读取方式**：先列标题，再用 `Read` 的 `offset`/`limit`；单次 `Read`
+  建议不超过 150 行，超过 300 行的文档不得整读。
+
+```sh
+grep -nE '^## |^### ' docs/plan/roadmap.md
+grep -nE '^## |^### ' docs/design-insn-tables.md
+grep -nE '^## |^### ' docs/syntax-v0.1.md
+grep -nE '^## |^### ' docs/testing.md
+grep -nE '^### ' docs/development-log.md | tail -10
+```
+
+十步：
+
+1. **读当前状态**：`development-status.md` —— 确认阶段、最近完成、下一步
+   建议与未完成事项。
+2. **读计划范围**：`plan/roadmap.md` 的对应任务组 —— 确认纳入范围、依赖
+   与验收标准；风险见 `plan/risks.md`。
+3. **读技术依据（只读相关章节）**：编码/类型词/元组 →
+   `design-insn-tables.md`；语言行为 → `syntax-v0.1.md`；独立计划 →
+   `superpowers/plans/<plan>.md`；测试策略 → `testing.md`。
+4. **检查工作区**：`git status` 应干净；有未提交改动先确认归属，不得覆盖；
+   `git log --oneline -10` 确认上一批提交。
+5. **建立基线**：按 `operations.md` §2 的命令构建 Debug 并跑完整 ctest；
+   未全绿不得开始新功能。输出重定向到 `temp/`，只看摘要或失败尾部。
+6. **明确范围**：需求不明确或涉及语言设计时先向用户确认；多步骤任务先写
+   计划。
+7. **开发**：按 `AGENTS.md` §6 与 `tdd-policy.md` 执行；指令数据必须经
+   NASM + iced-x86 双核对；新增配置必须同时更新默认值、合并逻辑、文档与
+   测试。
+8. **收尾**：`development-log.md` 追加本批记录，整体重写
+   `development-status.md`，同步设计/规范文档；跑 Debug 与 Release 全套
+   测试（纯文档除外，见 `AGENTS.md` §6.1），核对 §6.5 完成定义。
+9. **提交**：检查 `git diff` 无无关改动；提交信息带 type 前缀与编号锚点；
+   提交授权见 `AGENTS.md` §11.4。
+10. **报告**：按 `AGENTS.md` §6.6 输出；确认每个遗留问题已写入 status 的
+    「未完成事项」表与 log 对应条目。
+
+已完成批次以 `development-log.md`、`development-status.md` 与 git 历史为
+准，不得重复实施或凭记忆判断其未完成。
+
+### 2.2 阶段一至五
+
+| 阶段 | 要点 |
+| --- | --- |
+| 一、理解任务 | 读相关源码、设计文档与现有测试；明确需求与预期行为；确定修改范围 |
+| 二、设计方案 | 确定改动模块与依赖关系；考虑兼容性与影响；确定测试方案；涉及语言设计先定语义与语法 |
+| 三、实施修改 | 小规模、可验证的改动；遵循现有风格；避免无关重构；新增或更新用例 |
+| 四、构建与测试 | 必要构建 → 相关测试 → 完整套件（纯文档除外）→ 分析失败 → 必要时跨平台验证。**强制步骤，不得跳过** |
+| 五、检查与报告 | 核对变更无无关修改；文档与实现一致；生成物已重生成并通过检查；更新 log 与 status；按 §6.6 如实报告 |
 
 ## 3. 上下文加载矩阵
 
@@ -54,16 +120,16 @@ source_of_truth: true
 | 词法 / 语法 / 宏 | `docs/macro-system.md` 或 `docs/syntax-v0.1.md` 对应章节 | `docs/architecture.md` §2–§3 |
 | 文档批次 | `AGENTS.md` §5.1、§6.1、§9.1 | `docs/00-index.md`、相关文档 |
 | 配置 / CLI | `docs/keywords.md` 第 7 节、`docs/testing.md` 的 Golden 说明 | `src/opts.c` |
-| 构建 / 跨平台 | `AGENTS.md` §7–§8、`docs/testing.md` | `.gitattributes`、`CMakeLists.txt` |
+| 构建 / 跨平台 | `AGENTS.md` §7–§8、`docs/operations.md`、`docs/testing.md` | `.gitattributes`、`CMakeLists.txt` |
 
 读取上限：单轮任务开工前读的文档不超过 6 份；需要更多时先说明理由。
 
 ## 4. 定位命令（避免整读）
 
 ```sh
-grep -n '^#\{1,3\} ' docs/design-insn-tables.md      # 看章节结构
-sed -n 'START,ENDp' docs/syntax-v0.1.md              # 只读相关区间
-grep -n 'avx512' tools/insns.dat | head              # 定位数据行
+grep -nE '^## |^### ' docs/design-insn-tables.md   # 看章节结构
+sed -n 'START,ENDp' docs/syntax-v0.1.md            # 只读相关区间
+grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 ```
 
 大文件（`tests/test-cases.cmake`、`docs/test-cases.md`、`tools/insns.dat`、
@@ -78,8 +144,9 @@ grep -n 'avx512' tools/insns.dat | head              # 定位数据行
 3. 生成物已重新生成（涉及时）。
 4. `docs/development-status.md` 的状态、下一步、未完成事项已更新。
 5. `docs/development-log.md` 追加本批条目。
-6. 写 `.ai/sessions/` 交接记录（`process/session-handoff.md`）。
+6. 写 `.ai/sessions/` 交接记录（`session-handoff.md`）。
 7. 发现并修复的缺陷登记到 `.ai/bug-log.md`。
+8. 触及风险项的，更新 `plan/risks.md` 的状态（`risks.md` §3）。
 
 ## 6. 反模式（发现即停）
 
@@ -90,3 +157,4 @@ grep -n 'avx512' tools/insns.dat | head              # 定位数据行
 - 把遗留问题留在聊天里，不写进 status/log。
 - 一次改动顺手重构无关模块。
 - 在 `insns.dat` 里插入数据行时不确认行序（见 ADR-0002）。
+- 默认动作当成已获授权（见 `notification-protocol.md` §2）。

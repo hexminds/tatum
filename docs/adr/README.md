@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -65,6 +65,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0004 | 宏实参按 depth/brace 规则分解，在语法层之前完成 | Accepted | 预处理器 / 宏系统 |
 | ADR-0005 | 纯文档改动免于重跑构建，仅跑文档检查 | Accepted | 验证矩阵 / 流程 |
 | ADR-0006 | 预处理器与汇编器共用一个可执行程序、两个前端 | Accepted | CLI / 架构 |
+| ADR-0007 | 契约瘦身以章节编号不变为前提 | Accepted | 文档 / 流程 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

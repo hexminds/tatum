@@ -1,0 +1,214 @@
+---
+title: 开发路线图
+doc_id: PLAN-ROADMAP
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
+# 开发路线图
+
+> 本文件是**阶段与任务组安排的唯一出处**（对应 lucia 的 `plan/roadmap`）。
+> 风险登记见 [`risks.md`](./risks.md)；当前快照见
+> [`../development-status.md`](../development-status.md)；完整编年见
+> [`../development-log.md`](../development-log.md)。
+>
+> 本文件不复制运行数字（用例数、形式数会漂移），也不写实施记录。
+
+约定：一个任务组是一个独立会话单元；组内批次按顺序推进，每批次以独立
+提交结束。本文件是工作安排，不构成语言规范——语言行为以
+`../syntax-v0.1.md` 等设计文档为准。
+
+## 1. 阶段总览
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| P1 | `%` 宏预处理器：词法/表达式/宏系统/条件/include/上下文栈/字符串指令、诊断与展开回溯、CLI 与原子输出 | 已稳定 |
+| P2 | 配置管理：JSONC 配置、`--show-config`、注释规则、空白模式、上限键 | 已稳定 |
+| P3 | 新语言前端：词法/语法分析/执行器/语句 IR | 已稳定 |
+| P4 | 新语言汇编器：flat binary、符号表、两趟布局与分支松弛、`org`/`section`/`cpu` | 已稳定 |
+| P5 | 指令编码逐族推进：x86-64 整数、SSE/x87、SSE2、整数扩展、字符串/系统指令、CPU 能力表 | 已稳定 |
+| P6 | 统一指令模式数据库：`insns.dat` → `lang_insn_tables.h`，七类编码规格、类型词表驱动、组宏、短立即数 | 已稳定 |
+| P7 | AVX-512（EVEX）四批：编码、`{k}{z}`、disp8×N、广播、舍入/SAE、掩码目标、转换 | 已稳定 |
+| P8 | 指令集覆盖扩展与指令表基础设施收尾 | **当前** |
+| P9 | ELF64 目标文件输出 | 已完成（`-f elf64` 落地） |
+
+## 2. 当前阶段（P8）
+
+### 2.1 目标
+
+在已就位的 EVEX/VEX 编码能力上扩大指令覆盖：补全 AVX-512 主要指令族
+（F 全集、BW/DQ/CD、VL 形式），补齐 VEX 时代缺口（FMA3、F16C、AES-NI、
+BMI2、SSE4a），完成两项新编码能力（掩码寄存器指令、gather/scatter 的
+VSIB 寻址），并收尾指令表文档欠账。
+
+### 2.2 范围边界
+
+纳入：任务组 A（文档一致性）、B（AVX-512 数据批次）、C（新编码能力）、
+D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进，可选）。
+
+不纳入（防范围蔓延，见 §5 展望）：目标文件输出的其它格式（COFF/Mach-O）
+与重定位、16/32 位输出、反汇编器、新语言语法特性、MMX/3DNow!（D6 评估
+结论为「可低成本实施」时再调整）。
+
+### 2.3 任务组总览
+
+| 组 | 内容 | 依赖 | 性质 |
+| --- | --- | --- | --- |
+| A | 文档一致性收尾、D9、临时文件清理 | 无 | 文档 |
+| B1 | AVX-512F 补全 | A | 数据为主（部分依赖 C2） |
+| B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
+| B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
+| B4 | AVX-512ER/PF（可选） | C3 | 数据 |
+| C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
+| C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
+| C3 | gather/scatter（VSIB） | 无 | 第③层 |
+| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a | A | 数据为主（D3/D4 有评估点） |
+| D6 | MMX 评估 | 无 | 评估 |
+| E | 手写编码器迁移评估 | 无 | 评估 |
+| F | 性能改进（可选） | 无 | 重构 |
+
+执行顺序：A →（B1 与 C1/C2 并行）→ B2/B3 → C3 → B4 → D1–D5 → E → F。
+纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
+设计说明（见 `risks.md` RISK-04）。
+
+## 3. 任务组 A：文档与数据一致性收尾（已完成）
+
+- **A1**：`insns.dat` 头部补全 EVEX 规格（NDS/NDD/W/L0-L2、`+ib`、
+  `.T4…TFV` 元组、装饰符与编码位）与 AVX-512 类型词；「六类」改「七类」。
+- **A2**：落实 D9「新增指令涉及改动范围」：①纯数据 ②新类型词 ③新编码
+  种类；寄存器表独立于三层（只改 `regs.dat`）。
+- **A3**：修正 `syntax-v0.1.md` §9.7 的过时表述。
+- **A4**：清理 golden 遗留临时文件，核对驱动脚本的失败路径清理。
+
+四项均已完成，细节见 `../development-log.md` 的 A 组条目。
+
+## 4. 任务组 B：AVX-512 纯数据批次
+
+**通用验收**（B1–B4 每批）：每个新形式至少一个正例（`test_lang_asm`），
+字节经 NASM 与 iced-x86 双核对；装饰符组合与 xmm/ymm/zmm 三宽度的
+disp8 边界必须覆盖；负例覆盖装饰符位置错误、宽度不匹配、`cpu` 未启用、
+广播 N 不符；完成后同步 `syntax-v0.1.md` §9.6 与实施记录。
+
+### B1 AVX-512F 补全（已完成 B1.1–B1.7）
+
+传送与广播、移位与旋转、三目逻辑与洗牌（`vpternlog*`、`vperm*`）、
+压缩/扩展/截断存储、算术扩展（`vscalef*`、`vgetexp*`、`vgetmant*`、
+`vrcp14*`、`vrsqrt14*`、`valign*`）、AVX-512CD（`vplzcnt*`、
+`vpconflict*`）、掩码↔向量传送（`vpmovm2*`/`vpmov*2m`）。
+
+### B2 AVX-512BW/DQ（已完成 B2.1–B2.4）
+
+BW：加减与饱和、`vpavg*`、比较、`vpmin/max*`、`vpunpck*`、`vpack*`、
+`vpmaddubsw`、`vpmulhrsw`、`vpshufb`、移位（NDD 与变量）、`vmovdqu8/16`
+存储、掩码↔向量 BW 变体。DQ：`vpmullq`、512 位 W1 位逻辑、
+`vfpclass*`（imm8）、W1 转换、`vextractf64x2`/`vinsertf64x2`、`vrange*`。
+
+### B2.5 半宽转换与 `vfpclass` 广播（下一项）
+
+依赖形式模型改造：**固定 xmm 目的在 L0/L1 间区分内存宽度**、**无向量
+操作数时由广播 N 推断宽度**。先改模型再补数据行：`vcvttpd2udq`/
+`vcvtpd2udq`/`vcvtqq2ps`/`vcvtuqq2ps`、半宽源转换（`vcvttps2qq` 等）、
+`vfpclass` 广播。
+
+### B3 AVX-512VL 形式与门控
+
+- 为 B1/B2 中已实现的 512 位指令补 xmm/ymm 形式（`avx512vl`）。数据行用
+  `vzx` 类型词即可，L 由操作数宽度决定。
+- **门控**：xmm/ymm 的 EVEX 形式仅在 `avx512vl` 启用时合法。当前缺失，
+  属 `FR-30` 的部分实现。
+- 行序规则：同助记符 VEX 形式声明在前、EVEX 在后；无装饰符优先命中
+  VEX，有装饰符只允许 EVEX。核对须同时覆盖两条路径。
+
+### B4 AVX-512ER/PF（可选）
+
+ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
+`vscatterpf*`，依赖 C3。
+
+## 5. 任务组 C：新编码能力（第②/③层改造）
+
+### C1 掩码寄存器指令（已完成）
+
+`kand`/`kandn`/`kor`/`kxor`/`kxnor`/`knot`/`kadd`/`kshiftl`/`kshiftr`/
+`kunpck`/`ktest`/`kortest`/`kmov`（k↔k、k↔m、k↔GPR）。
+**实施发现**：掩码指令是 **VEX 编码**而非 EVEX，因此在 VEX 发射路径放开
+k 的位置，未改 EVEX 路径。
+
+### C2 新元组与内存目的类型词（已完成）
+
+元组：`QV`、`T1S`、`T1S4`/`T1S8`、`EW`。内存目的：`vcompress`/`vexpand`/
+`vpmov*` 需要「仅内存、宽度由形式决定」的类型词。
+
+### C3 gather/scatter（未开始，本阶段最大改造）
+
+**动手前先在 `design-insn-tables.md` 补设计说明**：EVEX VSIB 位布局
+（P2 bit3 为索引寄存器高 4 位 V'）、disp8×N 按索引元素宽度压缩、
+无基址 + 向量索引 = VSIB、基址与向量索引同现非法、scatter 用 `/s`
+内存目的。指令：`vgather{dps,dpd,qps,qpd}`、`vpgather{dd,dq,qd,qq}`、
+`vscatter*`、`vpscatter*`。改动点：`parse_mem` 允许向量索引、
+`mem_analyze` 按索引宽度压缩、`emit_evex_modrm` 发射 V'、生成器校验。
+
+## 6. 任务组 D：VEX 时代缺口（未开始）
+
+依据：`cpus.dat` 中 `fma`/`f16c`/`aes`/`bmi2`/`sse4a` 键已存在且无指令
+使用。
+
+| 批次 | 范围 | 备注 |
+| --- | --- | --- |
+| D1 FMA3 | `vfmadd/vfmsub/vfnmadd/vfnmsub` × 132/213/231 × ps/pd/ss/sd（48 助记符） | 纯数据，可用 `$group` 组宏 |
+| D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入） | 纯数据 |
+| D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类 | **评估点**：VAES 需 `avx ∧ aes` 组合键，现有 `feat` 单键 |
+| D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx` | **评估点**：第三操作数需新角色（NDS3） |
+| D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq` | **评估点**：双立即数需 `+ib2` |
+| D6 MMX | 评估 mm0–mm7 寄存器类与 0F 编码成本 | 默认延后；实施前须改 §9.7 |
+
+评估结论记录到 `design-insn-tables.md` §5。
+
+## 7. 任务组 E：手写编码器迁移评估（未开始）
+
+**不得为迁移而迁移**：迁移必须保证诊断消息与编码字节不变。
+
+| 项 | 内容 | 评估点 |
+| --- | --- | --- |
+| E1 | `in`/`out` | 固定寄存器类型词（`al`/`ax`/`eax`/`dx`）与 E4–E7 表达 |
+| E2 | 描述符指令（`sgdt`/`sldt`/`smsw` 等） | GPR 类或新 kind 表达 |
+| E3 | 字符串指令（`movs`/`stos`/`lods`/`cmps`/`scas` 的 b/w/d/q） | 宽度相关前缀的表示 |
+
+每项产出结论（可迁移/不可迁移 + 理由 + 成本）。
+
+## 8. 任务组 F：性能改进（可选）
+
+- **F1**：`reg_lookup` 线性查找 → 排序表 + 二分（仿助记符二分的先例）。
+- **F2**：先测量 `dispatch_insn` 的形式匹配热点，未测量不优化。
+- 不引入完美哈希（生成复杂、收益未验证，与「简单优先」冲突）。
+
+## 9. 每批次通用执行规范
+
+操作步骤与核对命令见 [`../guide-add-instruction.md`](../guide-add-instruction.md)；
+强制要求见 `AGENTS.md` §6.1 与 [`../process/definition-of-done.md`](../process/definition-of-done.md)。
+
+1. **数据批次流程**：改 `insns.dat` → 重新生成 → 检查 diff 只含预期变化
+   → `check_insn_tables.py` → 先写失败用例 → 实现 → 全套测试。
+2. **交叉核对**：NASM 与 iced-x86 双核对；EVEX 行覆盖三种宽度与 disp8
+   边界。
+3. **测试覆盖**：正例、负例、交互（装饰符×宽度×前缀）、回归。
+4. **文档同步**：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md`
+   实施记录、`architecture.md`（模块能力变化时）。
+5. **提交**：每批次一个独立提交，格式见 `AGENTS.md` §11。
+6. **报告**：按 `AGENTS.md` §6.6 输出。
+
+## 10. 后续阶段展望
+
+不承诺时间；启动前需各自先补设计文档。
+
+- **P9 目标文件输出**：ELF64 ET_REL 已完成；COFF/Mach-O 与符号 `type`
+  指令留待后续。
+- **P10 16/32 位输出**：`cpus.dat` 已备 `max_bits`；需默认操作数宽度、
+  `67` 地址前缀、段寄存器，规模大。
+- **P11 MMX / 3DNow!**：若 D6 结论为延后。
+- **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源。
+- **P13 语言侧对齐项**：`%rotate`/`%00`/`%?` 等价物（§10 标注 TBD）。
+- **持续项**：性能（F 组遗留）、诊断质量、跨平台验证、ASan/UBSan 与
+  fuzz（`../charter.md` §7 的安全缺口）。

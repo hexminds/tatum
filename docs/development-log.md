@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -543,3 +543,41 @@ source_of_truth: true
     矩阵显式暴露，不再是隐性债务。
   - `development-plan.md` 拆分与 `AGENTS.md` 瘦身仍未做。
 - **详情**：`.ai/sessions/SESSION-20261115-03.md`。
+
+### 2026-11-15 文档框架收尾：plan 拆分与 AGENTS 瘦身
+
+- **提交**：本批（哈希见紧随的补记提交）。
+- **修改内容**：
+  - `docs/development-plan.md`（447 行）拆成 `docs/plan/roadmap.md`
+    （阶段、任务组 A/B/C/D/E/F、执行顺序、通用执行规范、P9–P13 展望）
+    与 `docs/plan/risks.md`（RISK-01～09 登记、缓解措施、复审规则）；
+    原文件降为 `Deprecated` 索引页，保留章节对照表以不打断既有引用。
+  - `AGENTS.md` 606 → 484 行：原 §12 的十步流程与阶段一–五移入
+    `docs/process/ai-workflow.md` §2（新增 2.1 阶段零、2.2 阶段一–五），
+    §12 只留六阶段速查表与阅读纪律摘要；原 §5 的十四条通用质量要求
+    交给 `docs/c-coding-style.md`（§5 只留 6 条不可协商项）；原 §4.1
+    宏系统要求压成一段；§6.2 与 §6.4 压成要点，完整版并入
+    `docs/process/tdd-policy.md` §8（失败处理）与 §9（覆盖维度）。
+    **全部章节号保持不变**，`§5.1`/`§6.1`/`§6.5`/`§6.6`/`§9.1`/`§11.4`
+    这些引用锚点一字未动。
+  - 新增 `docs/adr/0007-agents-slimming.md`：记录「以章节编号不变为前提
+    瘦身」的决策、三个被否决的备选方案与复审触发条件。
+  - `tests/check_docs.py`：新增 `RISK-NN` 引用校验（定义来自
+    `plan/risks.md` 表格），自检 9→10 类。
+  - 活引用同步：`charter.md`、`design-object-files.md`、
+    `development-status.md`、`definition-of-done.md`、`task-card.md`、
+    `traceability.md`、`.ai/task-cards/README.md` 中的计划路径改指
+    `plan/roadmap.md`；历史记录（log 旧条目、`superpowers/plans`）不改写。
+- **修改范围**：`AGENTS.md`、`docs/plan/`（新增 2 份）、
+  `docs/development-plan.md`、`docs/adr/0007`（新增）、`docs/process/`
+  （ai-workflow 重写、tdd-policy 追加两节）、上述 7 份文档的引用行、
+  `tests/check_docs.py`、`test-cases.md` 未变。代码零改动。
+- **新增测试**：`check_docs` 自检新增「引用未定义的 RISK」一类；
+  其余无变化（CTest 用例数仍 215）。
+- **执行命令/结果**：`check_docs --selftest` → 43 docs / 42 ids /
+  65 links / 212 id refs / 52 requirements traced / 7 ADRs /
+  20 indexed，自检 10/10；`doc_version --check`、`gen_test_docs --check`
+  通过。纯文档改动，按 §6.1 不重跑构建。
+- **遗留问题**：无新增。`plan/roadmap.md` §4 的 B2.5/B3 顺序与
+  `development-status.md` 的下一步一致，两者需在批次完成后同步。
+- **详情**：`.ai/sessions/SESSION-20261115-04.md`。

@@ -1,7 +1,7 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -30,7 +30,7 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 | AVX-512F 主体、掩码、元组类型 | 已实现 | `syntax-v0.1.md` §9 |
 | ELF64 目标文件输出 | 已实现 | `design-object-files.md` |
 | 统一配置系统与 `--show-config` | 已实现 | `keywords.md` |
-| AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | `development-plan.md` P8 |
+| AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | `plan/roadmap.md` P8 |
 
 ## 3. 不做什么（Non-goals）
 
@@ -97,12 +97,12 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 | 隐私 | 纯本地工具，不联网、不写用户目录外文件 | — |
 
 结论：本项目**没有系统化的内存安全验证**，这是已知缺口而非已解决问题。
-补 ASan/UBSan 构建选项属 P8 之后的候选工作，需要先在 `development-plan.md`
+补 ASan/UBSan 构建选项属 P8 之后的候选工作，需要先在 `plan/roadmap.md`
 里立项。
 
 ## 8. 与其它文档的关系
 
-- 范围变化 → 改本文件 §2/§3，并在 `development-plan.md` 调整任务组。
+- 范围变化 → 改本文件 §2/§3，并在 `plan/roadmap.md` 调整任务组。
 - 不变量变化 → 必须先有 `Accepted` ADR，再改本表。
 - 具体规则与验证命令 → `AGENTS.md`。
 - 术语 → `glossary.md`；选型理由 → `tech-selection.md` 与 `adr/`。

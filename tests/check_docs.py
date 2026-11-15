@@ -61,10 +61,12 @@ REF_RE = {
     "SESSION": re.compile(r"\bSESSION-(\d{8}-\d{2})\b"),
     "FR": re.compile(r"\bFR-(\d{2})\b"),
     "NFR": re.compile(r"\bNFR-(\d{2})\b"),
+    "RISK": re.compile(r"\bRISK-(\d{2})\b"),
 }
 BUG_HEADING_RE = re.compile(r"^##\s+(BUG-\d{3})\b", re.MULTILINE)
 # 需求定义只认表格首列，避免「正文里引用一次就算定义」。
 REQ_ROW_RE = re.compile(r"^\|\s*((?:N?FR)-\d{2})\s*\|", re.MULTILINE)
+RISK_ROW_RE = re.compile(r"^\|\s*(RISK-\d{2})\s*\|", re.MULTILINE)
 
 
 def controlled_files(root: Path) -> list[Path]:
@@ -244,6 +246,10 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
         for path in sessions.glob("SESSION-*.md"):
             defined["SESSION"].add(path.stem)
 
+    risks = root / "docs" / "plan" / "risks.md"
+    if risks.is_file():
+        defined["RISK"] = set(RISK_ROW_RE.findall(risks.read_text(encoding="utf-8")))
+
     req = root / "docs" / "requirements.md"
     if req.is_file():
         for token in REQ_ROW_RE.findall(req.read_text(encoding="utf-8")):
@@ -408,6 +414,10 @@ def _build_fixture(root: Path) -> None:
         _fm("index", "INDEX") + "见 a.md、charter.md、requirements.md、traceability.md。\n",
         encoding="utf-8",
     )
+    (root / "docs" / "plan").mkdir(parents=True)
+    (root / "docs" / "plan" / "risks.md").write_text(
+        _fm("risks", "PLAN-RISKS") + "| RISK-01 | 样例风险 |\n", encoding="utf-8"
+    )
     (root / "docs" / "requirements.md").write_text(
         _fm("req", "REQ") + "| FR-01 | 样例需求 |\n",
         encoding="utf-8",
@@ -481,6 +491,12 @@ def _selftest() -> list[str]:
             "docs/a.md",
             "未定义的 FR-99",
             lambda t: t + "另见 FR-99。\n",
+        ),
+        (
+            "引用未定义的 RISK",
+            "docs/a.md",
+            "未定义的 RISK-09",
+            lambda t: t + "另见 RISK-09。\n",
         ),
         (
             "追踪矩阵缺行",
@@ -559,7 +575,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {item}")
             rc = 1
         else:
-            print("check_docs selftest: OK (9 类错误均被检出)")
+            print("check_docs selftest: OK (10 类错误均被检出)")
     return rc
 
 

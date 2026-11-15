@@ -1,7 +1,7 @@
 ---
 title: 任务完成定义（DoD）
 doc_id: PROC-DOD
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -19,7 +19,7 @@ source_of_truth: true
 | --- | --- | --- |
 | 任务级 | 单张任务卡 / 单个指令批次 | 执行者自检 |
 | 批次级 | 一次提交对应的完整改动 | 执行者自检 + 门禁脚本 |
-| 阶段级 | `development-plan.md` 中的一个任务组（如 B2.5、C3） | 用户验收 + `development-status.md` 重写 |
+| 阶段级 | `docs/plan/roadmap.md` 中的一个任务组（如 B2.5、C3） | 用户验收 + `development-status.md` 重写 |
 
 ## 2. 任务级清单
 
@@ -66,7 +66,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## 4. 阶段级清单
 
-- [ ] `development-plan.md` 中该任务组的验收标准逐条有实测证据
+- [ ] `docs/plan/roadmap.md` 中该任务组的验收标准逐条有实测证据
 - [ ] `development-status.md` 整体重写（不是追加），关键数字由命令实测
 - [ ] `syntax-v0.1.md` §9.7 已知缺口表对应条目已删或已更新
 - [ ] 用户验收通过；未通过项回到「未完成事项」而非直接标完成

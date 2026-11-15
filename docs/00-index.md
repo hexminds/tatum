@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -79,13 +79,16 @@ lucia 用 `01-charter` ~ `09-operations` 编号。本项目**保留现名**，�
 | [`adr/README.md`](./adr/README.md) | ADR 规则、状态机、索引 | Accepted | 否（索引） | A、D |
 | [`adr/0000-template.md`](./adr/0000-template.md) | ADR 模板 | Proposed | 否 | A |
 | `adr/0001` ~ `adr/0006` | 回溯自既有实现的 6 条初始决策 | Accepted | **是（决策理由）** | A、D |
+| `adr/0007` | 契约瘦身以章节编号不变为前提 | Accepted | **是（决策理由）** | A、D |
 
 ### 1.4 状态与计划
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
 | [`development-status.md`](./development-status.md) | 当前状态快照：阶段、最近完成、下一步、未完成事项、关键数字 | Accepted | **是（当前状态）** | A（会话启动必读）、D、T |
-| [`development-plan.md`](./development-plan.md) | 阶段计划、任务组、范围边界与验收标准 | Accepted | **是（计划）** | A、D |
+| [`plan/roadmap.md`](./plan/roadmap.md) | 阶段、任务组、范围边界、执行顺序、验收标准、后续展望 | Accepted | **是（计划）** | A、D |
+| [`plan/risks.md`](./plan/risks.md) | 风险登记（RISK-01～09）、缓解措施、复审规则 | Accepted | **是（风险）** | A、D |
+| [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） | — |
 | [`development-log.md`](./development-log.md) | 完整开发编年，append-only | Accepted | **是（历史事实）** | D、T、A（按需） |
 
 ### 1.5 规范与设计

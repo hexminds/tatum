@@ -1,7 +1,7 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -48,7 +48,7 @@ related_task: [B2.5 / C3 / ...]
 - 规范条款：`docs/syntax-v0.1.md` §x / `AGENTS.md` §x
 - 设计章节：`docs/design-insn-tables.md` §x
 - ADR：<L2/L3 必须为 Accepted>
-- 上游计划项：`docs/development-plan.md` <任务组>
+- 上游计划项：`docs/plan/roadmap.md` <任务组>
 
 ## 变更级别与理由
 <按 change-control.md §1 定级，写清判定依据。>
