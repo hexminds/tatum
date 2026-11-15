@@ -503,6 +503,140 @@ static void run_tests(void) {
     /* 目的不能是 zmm（L2 目的为 ymm） */
     asm_fail("cpu avx512f\nvcvtpd2udq zmm1, zmm2\n");
 
+    /* ---------------- B2.5 下半：DQ 族与 vfpclass 广播 ----------------
+     * 宽源/窄源转换的 LL 与广播数量都和源宽度绑定，广播行一律用 BC<N>
+     * 显式声明数量（源宽度≠向量宽度，不能按向量宽度反推）。字节均按
+     * NASM 3.02 核对。 */
+
+    /* ps→qq/uqq：源半宽（L0 源 m64、L1 源 m128、L2 源 m256） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x08, 0x7A, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttps2qq xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x28, 0x7A, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttps2qq ymm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x48, 0x7A, 0xCA};
+        asm_ok("cpu avx512dq\nvcvttps2qq zmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x08, 0x7A, 0x48, 0x02};
+        asm_ok("cpu skylake-avx512\nvcvttps2qq xmm1, [rax+16]\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x18, 0x7A, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvttps2qq xmm1, [rax]{1to2}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x38, 0x7A, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvttps2qq ymm1, [rax]{1to4}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x58, 0x7A, 0x08};
+        asm_ok("cpu avx512dq\nvcvttps2qq zmm1, [rax]{1to8}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x28, 0x7B, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvtps2qq ymm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x08, 0x78, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttps2uqq xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x48, 0x79, 0xCA};
+        asm_ok("cpu avx512dq\nvcvtps2uqq zmm1, ymm2\n", w, sizeof w);
+    }
+    /* qq→ps 收窄：L0/L1 目的同为 xmm，广播行靠 BC2/BC4 区分 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x48, 0x5B, 0xCA};
+        asm_ok("cpu avx512dq\nvcvtqq2ps ymm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x28, 0x5B, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvtqq2ps xmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x08, 0x5B, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvtqq2ps xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x18, 0x5B, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvtqq2ps xmm1, [rax]{1to2}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x38, 0x5B, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvtqq2ps xmm1, [rax]{1to4}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x58, 0x5B, 0x08};
+        asm_ok("cpu avx512dq\nvcvtqq2ps ymm1, [rax]{1to8}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x38, 0x7A, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvtuqq2ps xmm1, [rax]{1to4}\n", w,
+               sizeof w);
+    }
+    /* udq/dq→pd 加宽（avx512f） */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x48, 0x7A, 0xCA};
+        asm_ok("cpu avx512f\nvcvtudq2pd zmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x38, 0x7A, 0x08};
+        asm_ok("cpu avx512vl\nvcvtudq2pd ymm1, [rax]{1to4}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x48, 0xE6, 0xCA};
+        asm_ok("cpu avx512f\nvcvtdq2pd zmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x58, 0xE6, 0x08};
+        asm_ok("cpu avx512f\nvcvtdq2pd zmm1, [rax]{1to8}\n", w, sizeof w);
+    }
+    /* vfpclass 广播：k 目的无向量操作数，数量只能靠 BC<N> */
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x18, 0x66, 0x18, 0xFF};
+        asm_ok("cpu skylake-avx512\nvfpclassps k3, [rax]{1to4}, 0xFF\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x38, 0x66, 0x18, 0xFF};
+        asm_ok("cpu skylake-avx512\nvfpclassps k3, [rax]{1to8}, 0xFF\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x58, 0x66, 0x18, 0xFF};
+        asm_ok("cpu avx512dq\nvfpclassps k3, [rax]{1to16}, 0xFF\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xFD, 0x18, 0x66, 0x18, 0xFF};
+        asm_ok("cpu skylake-avx512\nvfpclasspd k3, [rax]{1to2}, 0xFF\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xFD, 0x58, 0x66, 0x18, 0xFF};
+        asm_ok("cpu avx512dq\nvfpclasspd k3, [rax]{1to8}, 0xFF\n", w,
+               sizeof w);
+    }
+
+    /* 负例：半宽族仍需 avx512vl（L2 除外） */
+    asm_fail("cpu avx512dq\nvcvttps2qq ymm1, xmm2\n");
+    asm_fail("cpu avx512dq\nvcvtqq2ps xmm1, [rax]{1to4}\n");
+    asm_fail("cpu avx512dq\nvfpclassps k3, [rax]{1to4}, 0xFF\n");
+    /* 负例：广播数量与源宽度不符 */
+    asm_fail("cpu skylake-avx512\nvcvttps2qq ymm1, [rax]{1to8}\n");
+    asm_fail("cpu skylake-avx512\nvcvtqq2ps xmm1, [rax]{1to8}\n");
+    asm_fail("cpu avx512dq\nvfpclassps k3, [rax]{1to2}, 0xFF\n");
+
     /* ---------------- 指令编码 ---------------- */
 
     {

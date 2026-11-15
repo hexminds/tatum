@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -106,21 +106,27 @@ BW：加减与饱和、`vpavg*`、比较、`vpmin/max*`、`vpunpck*`、`vpack*`�
 存储、掩码↔向量 BW 变体。DQ：`vpmullq`、512 位 W1 位逻辑、
 `vfpclass*`（imm8）、W1 转换、`vextractf64x2`/`vinsertf64x2`、`vrange*`。
 
-### B2.5 半宽转换与 `vfpclass` 广播（进行中）
+### B2.5 半宽转换与 `vfpclass` 广播（已完成）
 
 **形式模型已改**：广播数量升级为匹配条件（数据行 `BC2/BC4/BC8/BC16`，
 `InsnForm.bcst`）。起因是收窄转换与 `vfpclass` 的同一目的宽度跨两个 LL，
 `xmm,m64bcst` 的 L0 与 L1 行操作数签名完全相同，靠行序只能命中一行；
 `BC<N>` 让「N 相符」成为匹配的一部分，LL 仍由每行显式声明。
 
-已完成：收窄族 `vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/
-`vcvtpd2ps` 的 EVEX 三宽度 + 内存 + 广播形式；顺带修正 VEX 收窄行
-（`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq`）把无宽度前缀内存默认成 256 位
-的静默错编码（NASM 为 128 位）。
+已完成：
+- F 族收窄：`vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/
+  `vcvtpd2ps` 的 EVEX 三宽度 + 内存 + 广播；顺带修正 VEX 收窄行
+  （`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq`）把无宽度前缀内存默认成 256 位
+  的静默错编码（NASM 为 128 位）。
+- DQ 族：`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq`
+  （源半宽加宽）与 `vcvtqq2ps`/`vcvtuqq2ps`（收窄）各三宽度 + 内存 +
+  三档广播。
+- F 族加宽：`vcvtudq2pd`/`vcvtdq2pd` 的 EVEX 三宽度 + 内存 + 广播。
+- `vfpclassps`/`vfpclasspd` 的 `{1toN}` 广播行（BC4/8/16 与 BC2/4/8）。
 
-待做：DQ 收窄族（`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq`/
-`vcvtqq2ps`/`vcvtuqq2ps`）、宽源/窄源转换（`vcvtudq2pd` 等）、
-`vfpclass` 广播（`BC4/BC8/BC16` 三行）。
+**实现要点**：半宽转换的广播数量等于「源宽度 ÷ 元素」，与向量宽度不等，
+所以 `enc_insn_db` 里「N × 元素 == 16<<LL」的派生校验对这批行不成立，
+改由数据行的 `BC<N>` 在匹配期确定数量，`f->bcst` 非 0 时跳过派生校验。
 
 ### B3 AVX-512VL 门控（已完成）
 

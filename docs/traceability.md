@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -54,7 +54,7 @@ source_of_truth: true
 | FR-28 | `insn` §5（B2.3–B2.4） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
 | FR-29 | `insn` §5（B1.5） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
 | FR-30 | `insn` §5（B3）、`syntax` §9.3 | — | `src/lang_asm.c`、`tools/insns.dat` | `test_lang_asm`（VL 负例 + 标量豁免 + VEX 回退） | 已实现 |
-| FR-31 | `insn` §5（B2.5） | — | `tools/insns.dat`（收窄族已完成；DQ 族与 vfpclass 广播待做） | `test_lang_asm`（收窄族） | 部分 |
+| FR-31 | `insn` §5（B2.5）、`syntax` §9.7 | — | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm`（F 族 + DQ 族 + vfpclass 广播 + 数量反例） | 已实现 |
 | FR-32 | `roadmap` §5（C3） | — | 未实现 | 无 | 未实现 |
 | FR-33 | `roadmap` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
 | FR-34 | `syntax` §9.6 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`、`golden_lang_asm_insn` | 已实现 |
@@ -89,7 +89,6 @@ source_of_truth: true
 
 | 条目 | 缺口 | 影响 | 去向 |
 | --- | --- | --- | --- |
-| FR-31 | 收窄族（`vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/`vcvtpd2ps`）已完成；DQ 族（`vcvttps2qq`/`vcvtqq2ps` 等）、宽源/窄源转换与 `vfpclass` 广播仍未登记 | 后两族指令报 `unsupported instruction` | B2.5 后续（形式模型已改：`BC<N>` 参与匹配） |
 | FR-32 | gather/scatter 无 VSIB 寻址能力 | 该族完全不可用 | C3 |
 | FR-33 | FMA3 / F16C / AES-NI / BMI2 / SSE4a 数据行缺失 | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D1–D5 |
 | NFR-01 | 仅 Windows + MSVC 有完整实测记录；Linux/macOS 未在近期验证 | 跨平台结论缺少证据 | 择机补跑 |

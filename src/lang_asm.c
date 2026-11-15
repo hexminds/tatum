@@ -3442,8 +3442,10 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 return false;
             }
         }
-        if (rm->bcst) {
-            /* {1toN}：N × 元素字节数必须等于形式向量宽度。 */
+        if (rm->bcst && !f->bcst) {
+            /* {1toN}：N × 元素字节数必须等于形式向量宽度。半宽转换的
+             * 广播行源宽度≠向量宽度，校验公式不同，由数据行的 BC<N>
+             * 在匹配期确定数量（f->bcst），此处不重复推导。 */
             int elem = rmd->mem_w > 0 ? rmd->mem_w : 0;
             if (elem <= 0 || rm->bcst * elem != (16 << l)) {
                 diag_error_at(a->file, rm->line, rm->col,
