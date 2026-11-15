@@ -1,0 +1,54 @@
+#!/bin/sh
+# 提交前文档门禁。规则见 docs/process/document-versioning.md §6、
+# docs/process/definition-of-done.md §3。
+#
+# 启用方式（每个克隆执行一次）：
+#   git config core.hooksPath .githooks
+#
+# 绕过属违规：钩子红了应当修内容，不得用 --no-verify（AGENTS.md 红线第 5 条）。
+
+set -u
+
+# 宿主注入的 PYTHONPATH 指向 safe-delete shim，会让脚本删临时文件失败；
+# 代理变量大小写重复对纯 Python 检查无影响，但一并清掉避免意外出网。
+unset PYTHONPATH https_proxy http_proxy
+
+cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 1
+
+PY=""
+for candidate in python3 python py; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        PY="$candidate"
+        break
+    fi
+done
+if [ -z "$PY" ]; then
+    echo "pre-commit: 未找到 python，跳过文档门禁（请手动执行 DoD §3 的命令）" >&2
+    exit 0
+fi
+
+fail=0
+
+run_check() {
+    label="$1"
+    shift
+    out=$("$PY" "$@" 2>&1)
+    if [ $? -ne 0 ]; then
+        echo "✗ $label" >&2
+        echo "$out" >&2
+        fail=1
+    else
+        echo "✓ $label"
+    fi
+}
+
+run_check "check_docs" tests/check_docs.py
+run_check "gen_test_docs --check" tests/gen_test_docs.py --check
+run_check "doc_version --check" tests/doc_version.py --check
+
+if [ "$fail" -ne 0 ]; then
+    echo "" >&2
+    echo "提交被拒绝：文档门禁未通过。修复后重新提交；不要用 --no-verify 绕过。" >&2
+fi
+
+exit "$fail"

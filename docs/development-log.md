@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -468,3 +468,46 @@ source_of_truth: true
   - `AGENTS.md` 未瘦身（27 KB），规则仍集中在一处；P2 再处理。
   - 文档编号化重排（P3）未做，且预期收益低于成本（会打断 §9.1 引用、
     4 个检查脚本路径与历史提交的可追溯性）。
+
+### 2026-11-15 文档框架 P2：机制补齐（process 10 份 / 角色文档 / 双门禁）
+
+- **提交**：本批（哈希见紧随的补记提交）。
+- **修改内容**：按 lucia 框架补齐「机制等效」这一档：
+  - `docs/process/` 由 4 份补到 10 份，新增 DoR、DoD、tdd-policy、
+    document-versioning、notification-protocol、branching-strategy。
+  - 新增 `docs/charter.md`（范围 / Non-goals / 原则 / INV-01～08 /
+    成功指标 / 安全边界，后者兼作 `08` 角色）、`docs/glossary.md`、
+    `docs/tech-selection.md`、`docs/operations.md`（兼作 `09` 角色）。
+  - `docs/00-index.md` 增加 01–09 编号与现名的映射表，明确 `03`
+    （需求编号）与 `07`（追踪矩阵）为空缺及其理由。
+  - `tests/check_docs.py` 增加 ID 引用完整性校验（ADR / INV / BUG /
+    SESSION），并修正「仓库不通过时 `--selftest` 被短路」的缺陷——原实现
+    在 `return 1` 之后才跑自检，导致无法在红状态下验证门禁本身。
+  - 新增 `tests/doc_version.py`（版本提交锁，带 4 项自检）与
+    `.githooks/pre-commit`（依次跑 check_docs、gen_test_docs --check、
+    doc_version --check），本仓已 `git config core.hooksPath .githooks`。
+  - 重建 `build/`：旧缓存 `CMAKE_HOME_DIRECTORY` 指向迁移前的
+    `C:/Users/marcv/src/tatum`，旧树整体移入 `temp/build-legacy-20261115`
+    后按新路径重新配置（BUG-003 收口）。
+- **修改范围**：`docs/`（新增 10 份、改 3 份）、`AGENTS.md` §9.2、
+  `tests/check_docs.py`、`tests/doc_version.py`（新增）、
+  `.githooks/pre-commit`（新增）、`.ai/`、`build/`（重建，未入版本控制）。
+  代码零改动。
+- **新增测试**：`check_docs` 自检由 4 类扩到 7 类（新增未定义的 ADR /
+  BUG / INV 引用各一类）；`doc_version` 新增 4 项自检（基线、未升版被拒、
+  升版后通过、新增文档与生成物豁免）。CTest 用例数不变（`doc_version`
+  只在钩子里跑：它在工作区有未提交改动时会红，作为 CTest 会在开发中途
+  误报）。
+- **执行命令/结果**：`check_docs --selftest` → 38 docs / 37 ids / 49
+  links / 50 id refs / 6 ADRs / 18 indexed，自检 7/7；
+  `doc_version --selftest` → 4/4；`gen_test_docs --check` → 215 个用例；
+  `check_doc_cpu_names` → 41/61/127；`check_insn_tables` → headers match；
+  `check_lexer_dfa` → regeneration identical；`cmake --build build` Debug
+  与 Release 均 rc=0、0 warning；`ctest` Debug **215/215**、Release
+  **215/215**。
+- **遗留问题**：
+  - `03` 需求编号与 `07` 追踪矩阵仍未建，需先把 1462 个指令形式按特性组
+    归类（约 30–45 条 FR），属独立批次。
+  - 无 ASan/UBSan 构建与 fuzz 目标，已在 `charter.md` §7 登记为安全缺口。
+  - `AGENTS.md` 未瘦身（规则仍在 §6–§9，process 文档是展开而非替代）。
+- **详情**：`.ai/sessions/SESSION-20261115-02.md`。

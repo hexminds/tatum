@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -23,7 +23,42 @@ source_of_truth: true
 
 读者缩写：**A** = AI Agent；**D** = 开发者；**T** = 测试人员。
 
-### 1.1 契约与流程
+### 1.0 编号角色（01–09）与文件映射
+
+lucia 用 `01-charter` ~ `09-operations` 编号。本项目**保留现名**，用本表
+做对照，编号只用于与 lucia 框架对话时不迷路。
+
+| 编号 | 角色 | 承载文件 | 状态 |
+| --- | --- | --- | --- |
+| 01 | 宪章：范围、Non-goals、原则、不变量 | [`charter.md`](./charter.md) | 已建 |
+| 02 | 术语唯一定义 | [`glossary.md`](./glossary.md) | 已建 |
+| 03 | 需求（FR / NFR） | [`syntax-v0.1.md`](./syntax-v0.1.md)（语言行为）+ [`development-plan.md`](./development-plan.md)（阶段任务） | **未编号**，见下方说明 |
+| 04 | 技术选型与依赖 | [`tech-selection.md`](./tech-selection.md) | 已建 |
+| 05 | 高层设计 | [`architecture.md`](./architecture.md) | 映射 |
+| 06 | 低层设计 | [`design-insn-tables.md`](./design-insn-tables.md)、[`macro-system.md`](./macro-system.md)、[`design-object-files.md`](./design-object-files.md)、[`language-spec.md`](./language-spec.md) | 映射 |
+| 07 | 追踪矩阵 | [`test-cases.md`](./test-cases.md)（生成物）+ [`development-plan.md`](./development-plan.md) | **未建**，见下方说明 |
+| 08 | 安全与隐私 | [`charter.md`](./charter.md) §7 | 合并（不单列，威胁模型很薄） |
+| 09 | 构建、发布与运维 | [`operations.md`](./operations.md) | 已建 |
+
+两处空缺的理由：
+
+- **03 未编号**：tatum 的需求实体是 853 助记符 / 1462 形式的语言规范，逐条编
+  FR 会产出几千行无人维护的矩阵。合理粒度是特性组（约 30–45 条），但需先
+  完成分组并改写 `syntax-v0.1.md` §9，属独立批次。
+- **07 未建**：它依赖 03 的 FR 体系。当前用 `test-cases.md`（215 个用例）+
+  `development-status.md` 的验证矩阵代替，覆盖关系是"任务组 → 用例"，不是
+  "需求 → 用例"。
+
+### 1.1 定位与选型
+
+| 文件 | 内容 | 状态 | 单一事实源 | 读者 |
+| --- | --- | --- | --- | --- |
+| [`charter.md`](./charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界 | Accepted | **是（范围与不变量）** | A、D |
+| [`glossary.md`](./glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** | A、D、T |
+| [`tech-selection.md`](./tech-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** | D、A |
+| [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** | D、A |
+
+### 1.2 契约与流程
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
@@ -31,10 +66,16 @@ source_of_truth: true
 | 本文件 | 文档地图、阅读顺序、状态定义、frontmatter 约定 | Accepted | **是（地图）** | A、D、T |
 | [`process/ai-workflow.md`](./process/ai-workflow.md) | 任务生命周期、上下文加载矩阵、任务卡与交接的衔接 | Accepted | **是（流程）** | A |
 | [`process/task-card.md`](./process/task-card.md) | 任务卡模板与授权边界规则 | Accepted | 否（模板） | A |
+| [`process/definition-of-ready.md`](./process/definition-of-ready.md) | 开工前的六项就绪条件与「假就绪」形态 | Accepted | **是（就绪判据）** | A、D |
+| [`process/definition-of-done.md`](./process/definition-of-done.md) | 任务/批次/阶段三层完成清单与六种假完成 | Accepted | **是（完成判据）** | A、D、T |
+| [`process/tdd-policy.md`](./process/tdd-policy.md) | 红阶段形态、适用与豁免、门禁自检要求 | Accepted | **是（测试先行）** | A、D、T |
+| [`process/document-versioning.md`](./process/document-versioning.md) | 文档版本语义、升版规则、提交锁 | Accepted | **是（版本规则）** | A、D |
+| [`process/notification-protocol.md`](./process/notification-protocol.md) | 三档通知、提问与汇报格式、静默区间 | Accepted | **是（交互协议）** | A |
 | [`process/session-handoff.md`](./process/session-handoff.md) | 会话交接协议、开场流程、保留策略 | Accepted | **是（交接）** | A |
 | [`process/change-control.md`](./process/change-control.md) | 变更分级 L0–L3、ADR 触发条件、同步顺序 | Accepted | **是（分级）** | A、D |
+| [`process/branching-strategy.md`](./process/branching-strategy.md) | 分支模型、提交粒度、推送授权、回滚 | Accepted | **是（分支）** | A、D |
 
-### 1.2 架构决策（ADR）
+### 1.3 架构决策（ADR）
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
@@ -42,7 +83,7 @@ source_of_truth: true
 | [`adr/0000-template.md`](./adr/0000-template.md) | ADR 模板 | Proposed | 否 | A |
 | `adr/0001` ~ `adr/0006` | 回溯自既有实现的 6 条初始决策 | Accepted | **是（决策理由）** | A、D |
 
-### 1.3 状态与计划
+### 1.4 状态与计划
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
@@ -50,7 +91,7 @@ source_of_truth: true
 | [`development-plan.md`](./development-plan.md) | 阶段计划、任务组、范围边界与验收标准 | Accepted | **是（计划）** | A、D |
 | [`development-log.md`](./development-log.md) | 完整开发编年，append-only | Accepted | **是（历史事实）** | D、T、A（按需） |
 
-### 1.4 规范与设计
+### 1.5 规范与设计
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
@@ -67,7 +108,7 @@ source_of_truth: true
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的操作流程与检查清单 | Accepted | 否（指南） | D、T |
 | [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） | A、D |
 
-### 1.5 协作运行时
+### 1.6 协作运行时
 
 | 文件 | 内容 | 状态 | 单一事实源 | 读者 |
 | --- | --- | --- | --- | --- |
@@ -76,7 +117,7 @@ source_of_truth: true
 | `../.ai/sessions/` | 会话交接记录（每轮结束写入） | — | **是（每轮事实）** | A |
 | [`../.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训 | — | **是（缺陷记录）** | A、D、T |
 
-### 1.6 生成物与工具
+### 1.7 生成物与工具
 
 | 文件 | 内容 | 生成 / 检查 |
 | --- | --- | --- |
@@ -84,7 +125,9 @@ source_of_truth: true
 | `../src/lang_insn_tables.h`、`../src/lang_cpu_tables.h` | 指令与 CPU 表 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py` / `tests/check_insn_tables.py` |
 | `../docs/web/js/lexer-dfa.js`、`../tests/lexer_diff/corpus.json`、`../docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 AUTOGEN | 词法 DFA | `tools/gen_lexer_dfa.py` / `tests/check_lexer_dfa.py` |
 | `../tests/test-cases.cmake` | CTest 用例登记（手工维护） | `tests/gen_test_docs.py --check` |
-| `../tests/check_docs.py` | 文档框架一致性校验（frontmatter / doc_id / 链接 / ADR 编号） | 本批新增 |
+| `../tests/check_docs.py` | 文档框架一致性（frontmatter / doc_id / 链接 / ADR 编号 / ID 引用完整性） | `--selftest` 注入错误自检 |
+| `../tests/doc_version.py` | 文档版本提交锁：正文改动必须升版 | `--check` / `--bump <文件>` |
+| `../.githooks/pre-commit` | 提交前跑 check_docs + gen_test_docs --check + doc_version --check | `git config core.hooksPath .githooks` 启用 |
 
 ## 2. 阅读顺序
 
@@ -146,3 +189,6 @@ source_of_truth: true | false
    链接本文件（本批已同步）。
 6. 每次改动后按 `AGENTS.md` §6.1 的验证矩阵执行：纯文档改动跑
    `python tests/check_docs.py` 与相关文档检查，不重跑构建。
+7. 提交前由 `.githooks/pre-commit` 自动跑文档门禁；钩子是本地配置，
+   克隆仓库后执行一次 `git config core.hooksPath .githooks` 启用。规则
+   细节见 `process/document-versioning.md`。

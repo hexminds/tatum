@@ -1,0 +1,105 @@
+---
+title: 构建、发布与运维
+doc_id: OPS
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-15
+source_of_truth: true
+---
+
+# 构建、发布与运维
+
+> tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件
+> 因此只覆盖**构建、产物、发布、回滚、环境限制**五件事。
+
+## 1. 环境要求
+
+| 项 | 要求 |
+| --- | --- |
+| 操作系统 | Windows 10+ / Linux / macOS |
+| C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026）、GCC 9+、Clang 10+ |
+| CMake | ≥ 3.16 |
+| Python | 3.9+（生成器与检查脚本，仅标准库） |
+| Node.js | 可选，仅词法差分测试；缺失时该用例 SKIP 77 |
+
+## 2. 构建
+
+首次配置（在仓库根目录）：
+
+```sh
+cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
+```
+
+日常构建与测试：
+
+```sh
+cmake --build build --config Debug
+ctest --test-dir build -C Debug --output-on-failure
+
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）。
+
+**调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），
+CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt`
+与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
+
+## 3. 本机环境限制（实测）
+
+以下问题不是项目缺陷，但会让验证结果失真，已知处理方式照抄即可：
+
+| 现象 | 根因 | 处理 |
+| --- | --- | --- |
+| `No CMAKE_C_COMPILER could be found`，但 `cl.exe` 存在 | 宿主同时注入 `HTTPS_PROXY` 与 `https_proxy`，MSBuild 往大小写不敏感的字典插两次，抛 `MSB6001`，cl 一次都没启动 | 构建前 `unset https_proxy http_proxy` |
+| `unit_python` 报 `SystemExit: 1` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件 | 跑 Python 测试前 `unset PYTHONPATH` |
+| 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
+
+登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
+
+## 4. 运行
+
+```sh
+build/bin/Release/tatum --help
+build/bin/Release/tatum -f elf64 -o out.o in.asm
+build/bin/Release/tatum --show-config default
+```
+
+选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以
+`keywords.md` 与 CLI Golden 为准。
+
+## 5. 发布
+
+当前**无打包、无安装器、无 CI 发布流水线**（见 `tech-selection.md` §5）。
+发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
+
+1. 确认 `master` 全绿（Debug + Release，215/215）。
+2. 确认 `git status` 干净，生成物与 `--check` 一致。
+3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
+4. 分发 `build/bin/Release/tatum`。
+
+版本号变更按 `tech-selection.md` §6，属 L2 变更。
+
+## 6. 回滚
+
+- **代码回滚**：新提交做反向修改，不用 `reset --hard`（`branching-strategy.md` §6）。
+- **构建产物回滚**：按发布记录中的提交哈希重新构建，不做二进制缓存。
+- **文档回滚**：同样走新提交；`Deprecated` 状态用于保留而非删除历史。
+
+## 7. 监控与诊断
+
+无服务端、无监控指标。诊断依赖：
+
+- 退出码：`0` 成功，非 `0` 为错误（具体码见 `keywords.md`）。
+- stderr：诊断必须带源位置（INV-06）。
+- `--show-config actual`：排查配置合并结果。
+- `--dump-tokens`：排查词法层问题。
+
+## 8. 备份与容灾
+
+唯一副本在本地 git 仓库 + 工作区。远程仓库尚未推送（`origin/master`
+落后本地）。因此**本地磁盘损坏等于全部历史丢失**——这是当前最大的运维
+风险，缓解措施是定期授权推送远端。

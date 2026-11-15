@@ -92,3 +92,9 @@
 - **验证**：新构建树配置、构建、ctest 全部通过。
 - **教训**：项目搬家后必须重建构建目录；`docs/development-status.md`
   里的构建命令需注明这一点，否则下个会话会重复踩。
+
+- **后续（2026-11-15T12:52:00+08:00）**：已收口。旧构建树整体移入
+  `temp/build-legacy-20261115` 留档，`build/` 按新路径重新配置
+  （`CMAKE_HOME_DIRECTORY:INTERNAL=C:/Users/marcv/src/hexminds/tatum`），
+  `cmake --build build` 可直接使用。构建命令与本次迁移注意事项已写入
+  `docs/operations.md` §2，不再依赖会话记忆。

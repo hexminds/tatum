@@ -15,6 +15,11 @@
      索引表覆盖全部 ADR。
   4. 相对 Markdown 链接（`.md` 目标）必须指向存在的文件。
   5. `docs/00-index.md` 必须登记 `docs/` 根目录下的每份文档。
+  6. ID 引用完整性：文中引用的 `ADR-NNNN`（对应 `docs/adr/` 文件）、
+     `INV-NN`（对应 `docs/charter.md` 的不变量表）、`BUG-NNN`（对应
+     `.ai/bug-log.md` 条目）、`SESSION-YYYYMMDD-NN`（对应
+     `.ai/sessions/` 文件）必须存在。`TC-NNN` 暂不校验——任务卡尚未
+     积累，等 `.ai/task-cards/` 有实体后开启。
 
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
@@ -43,6 +48,16 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ADR_FILE_RE = re.compile(r"^(\d{4})-(.+)\.md$")
 ADR_ID_RE = re.compile(r"^ADR-(\d{4})$")
 LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
+
+# 可引用的 ID 及其定义来源。占位形式（含 X 的，如 ADR-XXXX）不匹配这些
+# 正则，因此模板不会被误判。
+REF_RE = {
+    "ADR": re.compile(r"\bADR-(\d{4})\b"),
+    "INV": re.compile(r"\bINV-(\d{2})\b"),
+    "BUG": re.compile(r"\bBUG-(\d{3})\b"),
+    "SESSION": re.compile(r"\bSESSION-(\d{8}-\d{2})\b"),
+}
+BUG_HEADING_RE = re.compile(r"^##\s+(BUG-\d{3})\b", re.MULTILINE)
 
 
 def controlled_files(root: Path) -> list[Path]:
@@ -197,6 +212,54 @@ def check_adr(root: Path, docs: dict[Path, dict[str, str]]) -> tuple[int, list[s
     return len(numbers), errors
 
 
+def defined_ids(root: Path) -> dict[str, set[str]]:
+    """收集各类 ID 的已定义集合。缺失的定义源按空集处理。"""
+    defined: dict[str, set[str]] = {kind: set() for kind in REF_RE}
+
+    adr_dir = root / "docs" / "adr"
+    if adr_dir.is_dir():
+        for path in adr_dir.glob("*.md"):
+            match = ADR_FILE_RE.match(path.name)
+            if match and int(match.group(1)) != 0:
+                defined["ADR"].add(f"ADR-{int(match.group(1)):04d}")
+
+    charter = root / "docs" / "charter.md"
+    if charter.is_file():
+        nums = REF_RE["INV"].findall(charter.read_text(encoding="utf-8"))
+        defined["INV"] = {f"INV-{n}" for n in nums}
+
+    bug_log = root / ".ai" / "bug-log.md"
+    if bug_log.is_file():
+        defined["BUG"] = set(BUG_HEADING_RE.findall(bug_log.read_text(encoding="utf-8")))
+
+    sessions = root / ".ai" / "sessions"
+    if sessions.is_dir():
+        for path in sessions.glob("SESSION-*.md"):
+            defined["SESSION"].add(path.stem)
+
+    return defined
+
+
+def check_id_refs(path: Path, root: Path, defined: dict[str, set[str]]) -> tuple[int, list[str]]:
+    """校验文中引用的 ID 都有定义；同一 token 只报一次。"""
+    errors: list[str] = []
+    text = path.read_text(encoding="utf-8")
+    checked = 0
+    for kind, pattern in REF_RE.items():
+        seen: set[str] = set()
+        for raw in pattern.findall(text):
+            token = f"{kind}-{raw}"
+            checked += 1
+            if token in seen:
+                continue
+            seen.add(token)
+            if token not in defined[kind]:
+                errors.append(
+                    f"{path.relative_to(root)}: 引用了未定义的 {token}"
+                )
+    return checked, errors
+
+
 def check_index(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     index = root / "docs" / "00-index.md"
@@ -251,6 +314,13 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         link_count += checked
         errors.extend(link_errors)
 
+    defined = defined_ids(root)
+    ref_count = 0
+    for path in files:
+        checked, ref_errors = check_id_refs(path, root, defined)
+        ref_count += checked
+        errors.extend(ref_errors)
+
     adr_count, adr_errors = check_adr(root, docs)
     errors.extend(adr_errors)
     indexed, index_errors = check_index(root)
@@ -260,6 +330,7 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         "docs": len(files),
         "ids": len(ids),
         "links": link_count,
+        "refs": ref_count,
         "adrs": adr_count,
         "indexed": indexed,
     }
@@ -288,10 +359,22 @@ def _fm(title: str, doc_id: str | None, adr_id: str | None = None) -> str:
 
 def _build_fixture(root: Path) -> None:
     (root / "docs" / "adr").mkdir(parents=True)
+    (root / ".ai" / "sessions").mkdir(parents=True)
     (root / "AGENTS.md").write_text(_fm("agents", "AGENTS"), encoding="utf-8")
-    (root / "docs" / "a.md").write_text(_fm("a", "DOC-A"), encoding="utf-8")
+    (root / "docs" / "a.md").write_text(
+        _fm("a", "DOC-A") + "见 ADR-0001、BUG-001、INV-01。\n", encoding="utf-8"
+    )
+    (root / "docs" / "charter.md").write_text(
+        _fm("charter", "CHARTER") + "| INV-01 | 不变量样例 |\n", encoding="utf-8"
+    )
     (root / "docs" / "00-index.md").write_text(
-        _fm("index", "INDEX") + "见 a.md。\n", encoding="utf-8"
+        _fm("index", "INDEX") + "见 a.md、charter.md。\n", encoding="utf-8"
+    )
+    (root / ".ai" / "bug-log.md").write_text(
+        "# Bug 台账\n\n## BUG-001 样例\n", encoding="utf-8"
+    )
+    (root / ".ai" / "sessions" / "SESSION-20260101-01.md").write_text(
+        "# 样例交接\n", encoding="utf-8"
     )
     (root / "docs" / "adr" / "README.md").write_text(
         _fm("adr index", "ADR-INDEX")
@@ -310,7 +393,7 @@ def _build_fixture(root: Path) -> None:
 
 
 def _selftest() -> list[str]:
-    """在临时目录注入 4 类错误，确认每类都能被检出。"""
+    """在临时目录逐类注入错误，确认每类都能被检出。"""
     import shutil
     import tempfile
 
@@ -328,6 +411,24 @@ def _selftest() -> list[str]:
             "docs/a.md",
             "链接目标不存在",
             lambda t: t + "[坏链](./missing.md)\n",
+        ),
+        (
+            "引用未定义的 ADR",
+            "docs/a.md",
+            "未定义的 ADR-0007",
+            lambda t: t + "另见 ADR-0007。\n",
+        ),
+        (
+            "引用未定义的 BUG",
+            "docs/a.md",
+            "未定义的 BUG-009",
+            lambda t: t + "另见 BUG-009。\n",
+        ),
+        (
+            "引用未定义的 INV",
+            "docs/a.md",
+            "未定义的 INV-99",
+            lambda t: t + "另见 INV-99。\n",
         ),
     ]
 
@@ -380,22 +481,27 @@ def main(argv: list[str] | None = None) -> int:
         print(f"check_docs: {len(errors)} 个问题")
         for err in errors:
             print(f"  - {err}")
-        return 1
-    print(
-        f"check_docs: OK ({stats['docs']} docs, {stats['ids']} unique ids, "
-        f"{stats['links']} links, {stats['adrs']} ADRs, "
-        f"{stats['indexed']} indexed)"
-    )
+    else:
+        print(
+            f"check_docs: OK ({stats['docs']} docs, {stats['ids']} unique ids, "
+            f"{stats['links']} links, {stats['refs']} id refs, "
+            f"{stats['adrs']} ADRs, {stats['indexed']} indexed)"
+        )
 
+    rc = 0 if ok else 1
+
+    # 自检独立于仓库状态：仓库暂时不一致时也要能证明门禁逻辑本身有效，
+    # 否则"修到不报错"会成为唯一的判定依据。
     if args.selftest:
         failures = _selftest()
         if failures:
             print(f"check_docs selftest: {len(failures)} 个失败")
             for item in failures:
                 print(f"  - {item}")
-            return 1
-        print("check_docs selftest: OK (4/4 类错误均被检出)")
-    return 0
+            rc = 1
+        else:
+            print("check_docs selftest: OK (7 类错误均被检出)")
+    return rc
 
 
 if __name__ == "__main__":

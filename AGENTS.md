@@ -1,7 +1,7 @@
 ---
 title: AGENTS.md — AI Agent 项目开发规范
 doc_id: AGENTS
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -422,24 +422,33 @@ CLI 行为必须覆盖 stdout、stderr 与退出码三条契约；诊断文案�
 
 | 机制 | 位置 | 用途 |
 | --- | --- | --- |
-| 文档地图 | `docs/00-index.md` | 全部文档的存在性、状态、单一事实源归属、阅读顺序；文档地图只在此维护 |
+| 文档地图 | `docs/00-index.md` | 全部文档的存在性、状态、单一事实源归属、阅读顺序；含 01–09 编号与现名的映射 |
 | 受控元数据 | 各文档 frontmatter | `title/doc_id/version/status/owner/last_reviewed/source_of_truth` |
+| 范围与不变量 | `docs/charter.md` | 做什么、Non-goals、INV-01～08、成功指标、安全边界 |
+| 术语 | `docs/glossary.md` | 术语唯一定义与禁止用法；写文档前先查 |
+| 选型 | `docs/tech-selection.md` | 用什么、为什么、什么不引入 |
 | 决策留痕 | `docs/adr/` | 为什么这样设计；L2/L3 变更必须有 `Accepted` 的 ADR |
-| 流程 | `docs/process/` | 任务生命周期、任务卡、交接协议、变更分级；§6–§9 的操作展开 |
+| 流程 | `docs/process/` | 10 份：ai-workflow、task-card、DoR、DoD、tdd-policy、document-versioning、notification-protocol、session-handoff、change-control、branching-strategy |
+| 构建与运维 | `docs/operations.md` | 构建命令、本机环境限制、发布与回滚 |
 | 运行时记录 | `.ai/` | 任务卡、会话交接、Bug 台账；入库，不得 gitignore |
-| 门禁 | `tests/check_docs.py` | frontmatter、doc_id 唯一性、ADR 编号、链接、索引覆盖 |
+| 门禁 | `tests/check_docs.py` | frontmatter、doc_id 唯一性、ADR 编号、链接、索引覆盖、ID 引用完整性 |
+| 版本锁 | `tests/doc_version.py` | 正文改动必须伴随 `version` +0.1 |
+| 预提交钩子 | `.githooks/pre-commit` | 提交前依次跑上述两个门禁与 `gen_test_docs.py --check` |
 
 规则：
 
 1. 新增/修改文档时补齐 frontmatter；`Accepted` 文档实质修改须 `+0.1`
-   并更新 `last_reviewed`。
+   并更新 `last_reviewed`。任何正文改动都要升版（含错别字），理由见
+   `docs/process/document-versioning.md` §3。
 2. 生成物（`docs/test-cases.md`）的 frontmatter 由生成器输出，不得手改。
 3. L2/L3 变更先写 ADR（`docs/adr/0000-template.md`），再改实现。
 4. 每轮 AI 会话结束写 `.ai/sessions/SESSION-*.md`；缺陷登记
    `.ai/bug-log.md`（append-only）。
 5. 文档一致性由 `check_docs.py` 强制；它只校验结构，语义正确性仍靠
-   本规范与测试。
-6. 本节与既有文档冲突时以既有规范为准，并记录到交接记录的偏离项。
+   本规范与测试。门禁自身带 `--selftest`，改规则时必须同步扩自检。
+6. 钩子是本地配置：克隆后执行一次 `git config core.hooksPath .githooks`。
+   钩子失败必须修内容，不得 `--no-verify`。
+7. 本节与既有文档冲突时以既有规范为准，并记录到交接记录的偏离项。
 
 ## 10. 配置管理规范
 
