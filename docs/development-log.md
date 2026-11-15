@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -838,7 +838,7 @@ source_of_truth: true
 
 ### 2026-11-15 B5：数据移动与广播的 EVEX 形式（P8 后续）
 
-- **提交**：本轮 `feat(insn)` 提交（哈希见下一次补记提交）。
+- **提交**：`149696e`。
 - **修改内容**：
   - 先用 `temp/gs/vex_only.py` 把 164 个只有 VEX 数据行的助记符逐个问
     NASM：把 512 位操作数模板喂进去，看首字节是否 `0x62`。结果分三类
