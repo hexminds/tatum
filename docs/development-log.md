@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -969,7 +969,7 @@ source_of_truth: true
 
 ### 2026-11-15 B5：`vpmovsx/zx` 半宽源扩展传送（P8 后续，第四片）
 
-- **提交**：`PENDING`。
+- **提交**：`ec52fcd`。
 - **修改内容**：
   - 数据 36 行：`vpmovsx`/`vpmovzx` 的 `bw`/`bd`/`bq`/`wd`/`wq`/`dq`
     共 12 个助记符，各 128/256/512 三种宽度。形态整齐——**源恒为半个

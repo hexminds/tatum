@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -59,7 +59,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    `VPMOVSXBW`/`VPMOVZXBW` 要 `avx512bw`，看似更宽的
    `VPMOVSXWD`/`VPMOVSXDQ` 反而只要 `avx512f`（判据是目的元素粒度，
    不是源元素粒度）。新增 132 项检查，NASM 对拍 141 例全一致；
-   `test_lang_asm` 4286→4418，Debug 215/215。提交 `PENDING`。
+   `test_lang_asm` 4286→4418，Debug 215/215。提交 `ec52fcd`。
 2. **2026-11-15 B5 洗牌/解包与 dword 变量移位**：本片 46 行——
    `vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、`vpermilps/pd`（imm8 与
    寄存器控制两形态）、`vshufps/pd`、`vunpck*`，并新登记
