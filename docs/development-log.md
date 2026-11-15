@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -682,3 +682,52 @@ source_of_truth: true
   （`vcvtudq2pd` 等）、`vfpclass` 广播（BC4/BC8/BC16）未做；打包形式的
   SAE/嵌入式舍入仍不支持（`rc` 仅允许标量 L0）。
 - **详情**：`.ai/sessions/SESSION-20261115-06.md`。
+
+### 2026-11-15 P8-B2.5（下）：DQ 族转换与 vfpclass 广播
+
+- **提交**：`5c3ca22`。
+- **修改内容**：
+  - 数据：新增 7 个助记符 / 54 个形式（助记符 855→862，形式
+    1493→1547），全部为 AVX-512 EVEX 行。
+  - 收窄族（512/256 → 半宽目的）：`vcvtqq2ps`（`W`+`NP`，`0F:5B`）、
+    `vcvtuqq2ps`（`W`+`F2`，`0F:7A`），各 3 行寄存器/内存 + 3 行广播
+    （BC8/BC4/BC2），元组 T64/T32/T16 与 T8。
+  - 宽化族（半宽源 → 512/256 目的）：`vcvttps2qq`（`66`，`0F:7A`）、
+    `vcvtps2qq`（`66`，`0F:7B`）、`vcvttps2uqq`（`66`，`0F:78`）、
+    `vcvtps2uqq`（`66`，`0F:79`）四个 DQ 助记符，各 3 行 + 3 行广播
+    （BC2/BC4/BC8）；`vcvtudq2pd`（`F3`，`0F:7A`）与 `vcvtdq2pd`
+    （`F3`，`0F:E6`）属 AVX512F，补 EVEX 三宽度行 + 广播行（原先只有
+    VEX 形式）。
+  - `vfpclassps`/`vfpclasspd` 补广播行：BC4/BC8/BC16 与 BC2/BC4/BC8，
+    元组 T4/T8（普通内存行是 T1，`disp8×N` 压缩比例不同，不能用同一
+    行覆盖）。
+  - 编码器：派生广播数量校验加条件——半宽转换的广播数量是
+    「源宽度 ÷ 元素字节数」，不是 `16 << LL`，因此 `rm->bcst &&
+    !f->bcst` 时才做推导校验，`BC<N>` 行由数据行在匹配期确定数量。
+    这是本批唯一一处代码改动（`src/lang_asm.c` +6/-2）。
+  - 方法：本批几乎纯数据 + 逐字节对拍。`temp/b25/cmp.py` 对每条例
+    同时跑 NASM 3.02 与 `tatum --frontend=lang` 比对字节，累计 76 例
+    0 差异（本批新增 40 例）。
+  - 注意：宽化族的元组类型按**源**宽度取 T8/T16/T32（源 8/16/32 字节），
+    不是按目的宽度，写错会让 `disp8×N` 压缩比例整体偏 4 倍，字节仍能
+    产出但寻址位移错——对拍是唯一可靠发现手段。
+- **修改范围**：`tools/insns.dat`（54 行 + 1 空行）、
+  `src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`（派生校验
+  条件）、`tests/unit/test_lang_asm.c`（+32 例）、
+  `docs/requirements.md`（FR-31 → 已实现）、`docs/traceability.md`、
+  `docs/syntax-v0.1.md`（§9.7 缺口收缩）、`docs/testing.md`、
+  `docs/plan/roadmap.md`（B2.5 标完成）、
+  `docs/design-insn-tables.md`、`docs/development-status.md`。
+- **新增测试**：32 例——收窄族三宽度（`zmm`/`ymm`/`xmm` 目的）、
+  宽化族三宽度、`{k}{z}` 组合、三档广播（`{1to2}`/`{1to4}`/`{1to8}`）、
+  广播数量反例、VL 门控反例（`cpu avx512dq` 下 128/256 位被拒）、
+  `vfpclassps`/`vfpclasspd` 广播行与普通内存行并存的可达性验证。
+  `test_lang_asm` 3798 → 3862 项检查。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
+  编译零告警；`check_insn_tables.py` 表头一致、9 条非法行被拒；
+  `check_docs --selftest`（43 文档 / 52 需求追踪）、`doc_version --check`、
+  `gen_test_docs --check`（215 用例说明齐全）通过。
+- **遗留问题**：FR-31 已收口，P8 的 AVX-512 转换族不再有缺口。剩余
+  未覆盖：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量 `vrangess/sd`、打包
+  形式的 SAE/嵌入式舍入、gather/scatter（C3，RISK-04）、FMA（D1）。
+- **详情**：`.ai/sessions/SESSION-20261115-07.md`。

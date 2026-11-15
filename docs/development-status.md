@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -178,15 +178,15 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | 网站演示器视觉确认 | 无浏览器自动化，需人工 `file://` 检查 | 人工 |
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
-| `development-log.md` 增长 | 当前 418 行/28 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
+| `development-log.md` 增长 | 当前 733 行/48 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分 | 达到阈值再做 |
 | 无 ASan/UBSan 构建与 fuzz | `charter.md` §7 已列为安全缺口；当前只有常规边界检查 | 待立项 |
 | 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
 
 工作区状态：B2.1–B2.4 数据批次、新增指令指南、文档框架 P1 骨架
 （`9aaa1a5`）、P2 机制补齐（`a8b024f`）、03/07 需求追踪矩阵（`46bd1be`）、
 plan 拆分与 `AGENTS.md` 瘦身（`8827fda`）均已提交，B3 VL 门控（`48b467f`）、
-B2.5 收窄族（`3e628f6`）与 B2.5 DQ 族同批提交。Debug/Release 完整 ctest 均
-**215/215**，`test_lang_asm` **3862** 项检查；
+B2.5 收窄族（`3e628f6`）与 B2.5 DQ 族（`5c3ca22`）同批提交。Debug/Release
+完整 ctest 均 **215/215**，`test_lang_asm` **3862** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。
 
