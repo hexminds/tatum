@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -55,7 +55,7 @@ source_of_truth: true
 | FR-29 | `insn` §5（B1.5） | ADR-0001 | `tools/insns.dat` | `test_lang_asm` | 已实现 |
 | FR-30 | `insn` §5（B3）、`syntax` §9.3 | — | `src/lang_asm.c`、`tools/insns.dat` | `test_lang_asm`（VL 负例 + 标量豁免 + VEX 回退） | 已实现 |
 | FR-31 | `insn` §5（B2.5）、`syntax` §9.7 | — | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm`（F 族 + DQ 族 + vfpclass 广播 + 数量反例） | 已实现 |
-| FR-32 | `roadmap` §5（C3） | — | 未实现 | 无 | 未实现 |
+| FR-32 | `insn` §4.1、`syntax` §9.6/§9.7 | — | `src/lang_asm.c`、`tools/insns.dat`、`tools/gen_insn_tables.py` | `test_lang_asm`（16 助记符 × 三宽度 + 寻址 + 高位寄存器 + 11 条反例） | 已实现 |
 | FR-33 | `roadmap` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
 | FR-34 | `syntax` §9.6 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`、`golden_lang_asm_insn` | 已实现 |
 | FR-35 | `syntax` §9.6 | — | `src/lang_asm.c` | `test_lang_asm`、`golden_lang_asm_range` | 已实现 |
@@ -89,7 +89,6 @@ source_of_truth: true
 
 | 条目 | 缺口 | 影响 | 去向 |
 | --- | --- | --- | --- |
-| FR-32 | gather/scatter 无 VSIB 寻址能力 | 该族完全不可用 | C3 |
 | FR-33 | FMA3 / F16C / AES-NI / BMI2 / SSE4a 数据行缺失 | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D1–D5 |
 | NFR-01 | 仅 Windows + MSVC 有完整实测记录；Linux/macOS 未在近期验证 | 跨平台结论缺少证据 | 择机补跑 |
 

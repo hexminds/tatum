@@ -55,10 +55,10 @@ OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
 K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG = \
     0, 1, 2, 3, 4, 5, 6
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
-    F_VEC_ANY, F_BCST = 1, 2, 4, 8, 16, 32, 64, 128
+    F_VEC_ANY, F_BCST, F_VSIB = 1, 2, 4, 8, 16, 32, 64, 128, 256
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
-    E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG = range(18)
+    E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG, E_VSIB = range(19)
 H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
 
 # 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
@@ -191,7 +191,22 @@ TYPE_WORDS = {
                 E_MEM, E_VEC_ANY, H_DWQ),
     "m256":    ("INSN_OP_M256", "仅 256 位内存，宽度前缀可省略",
                 K_VPATH, F_MEM_ONLY, -1, 0, 32, E_MEM, E_VEC_ANY, H_DWQ),
+    # VSIB（gather/scatter）：变址必须是向量寄存器。索引的**元素**宽度
+    # 不参与编码（由助记符决定），故只约束索引寄存器本身是 xmm/ymm/zmm；
+    # 索引 bit4 由 EVEX.V' 承载，见 design-insn-tables.md §4.1。
+    "vsibx":   ("INSN_OP_VSIBX", "VSIB 内存，变址为 xmm",
+                K_VPATH, F_MEM_ONLY | F_VSIB, -1, 0, -2,
+                E_VSIB, E_VEC_ANY, H_DWQ),
+    "vsiby":   ("INSN_OP_VSIBY", "VSIB 内存，变址为 ymm",
+                K_VPATH, F_MEM_ONLY | F_VSIB, -1, 0, -2,
+                E_VSIB, E_VEC_ANY, H_DWQ),
+    "vsibz":   ("INSN_OP_VSIBZ", "VSIB 内存，变址为 zmm",
+                K_VPATH, F_MEM_ONLY | F_VSIB, -1, 0, -2,
+                E_VSIB, E_VEC_ANY, H_DWQ),
 }
+
+# VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
+VSIB_INDEX_W = {"vsibx": 16, "vsiby": 32, "vsibz": 64}
 
 # 操作数类型词 -> 生成的枚举名（其余代码沿用）。
 OPERAND_TYPES = {w: t[0] for w, t in TYPE_WORDS.items()}
@@ -213,7 +228,8 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "m256", "m", "m32!", "m64!", "m16!", "m80!", "vzx/mvzx",
              "mvzx", "zmm/m512", "r16", "r32", "r64",
              "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
-             "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm"}
+             "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm",
+             "vsibx", "vsiby", "vsibz"}
 
 # x87 内存形式允许的操作数类型词（必须显式写出宽度前缀）。
 X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!"}
@@ -983,8 +999,9 @@ def generate(forms: list[Form]) -> str:
     lines.append("typedef struct {\n"
                  "    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、"
                  "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器 */\n"
-                 "    unsigned char flags;     /* 1=向量寄存器、2=仅寄存器、"
-                 "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度 */\n"
+                 "    unsigned short flags;    /* 1=向量寄存器、2=仅寄存器、"
+                 "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度、"
+                 "64=向量含 zmm、128=广播、256=VSIB */\n"
                  "    signed char   reg_w;     /* 固定寄存器宽度（0=共享向量"
                  "宽度；gpr 族的期望宽度；-1=不允许寄存器） */\n"
                  "    unsigned char reg_code;  /* 固定寄存器编码 */\n"
@@ -993,13 +1010,15 @@ def generate(forms: list[Form]) -> str:
                  "    unsigned char err_kind;  /* MATCH_KIND 诊断类别 */\n"
                  "    unsigned char err_width; /* MATCH_WIDTH 诊断类别 */\n"
                  "    unsigned char size_hint; /* MATCH_NEED_SIZE 宽度提示 */\n"
+                 "    unsigned char idx_w;     /* VSIB 变址寄存器宽度；"
+                 "0=非 VSIB */\n"
                  "} InsnOpDesc;\n\n")
     lines.append("static const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX] = {\n")
     for word, (_ident, _comment, kind, flags, reg_w, reg_code, mem_w,
                err_kind, err_width, size_hint) in TYPE_WORDS.items():
-        lines.append("    { %d, %d, %d, %d, %d, %d, %d, %d }, /* %s */\n"
+        lines.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d }, /* %s */\n"
                      % (kind, flags, reg_w, reg_code, mem_w, err_kind,
-                        err_width, size_hint, word))
+                        err_width, size_hint, VSIB_INDEX_W.get(word, 0), word))
     lines.append("};\n\n")
 
     lines.append("static const InsnForm INSN_FORMS[] = {\n")

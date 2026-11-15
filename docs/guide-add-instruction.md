@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -291,6 +291,18 @@ NASM 的元组类型名直接当比例值。
 12. **广播形式别漏登记**：dword/qword 元素的 pack/unpack 族
     （如 `vpackssdw`/`vpackusdw`、`vpunpckl/h dq/qdq`）也有广播
     形式；只写 TFV 行会留下可达性缺口。
+13. **VSIB（gather/scatter）的四个反直觉点**：
+    - EVEX 版只有**两个**操作数，掩码挂在目的上（gather）或内存目的
+      上（scatter），没有 AVX2 那个第三向量操作数。
+    - 变址 bit4 走 `EVEX.V'`（P2 bit3），不是 P1 bit2——P1 bit2 是
+      恒为 1 的固定位。
+    - disp8×N 的 N 是**数据元素**字节数（`vgatherdpd` 是 8，尽管它的
+      变址是 dword），与变址元素宽度无关。
+    - 变址寄存器可以是 4 号（`[rax+xmm4]`），"rsp/r12 不能作变址"
+      只约束 GPR。
+    类型词用 `vsibx`/`vsiby`/`vsibz`（变址宽度分别是 xmm/ymm/zmm）；
+    宽度组合照 SDM 表逐条登记，不能凭助记符名字推（`dpd/dq` 变址与
+    目的同宽，`qps/qd` 变址比目的宽一档）。
 
 ## 7. 手动开发检查清单〔人工〕
 

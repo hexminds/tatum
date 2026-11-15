@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -125,7 +125,7 @@ tatum 占优：
 | C7 | 短立即数形式 + 值域回退 + `strict` 关键字（对齐 NASM `-O1` 语义） | ✅ 已实施（2026-11-10） |
 | C8 | 前缀描述符化 + EVEX（AVX-512）：含 `{k}{z}` 装饰符解析、disp8×N 压缩、新寄存器类 | ✅ 首批实施（2026-11-10，后续扩展见实施记录） |
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
-| C3 | VSIB 寻址（gather/scatter） | 🚧 设计完成（2026-11-15，见 §4.1） |
+| C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -214,6 +214,46 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：C3 gather/scatter（VSIB，P8）
+
+- **数据（48 行 / 16 个新助记符）**：`vgather{dps,dpd,qps,qpd}`、
+  `vpgather{dd,dq,qd,qq}`、`vscatter{dps,dpd,qps,qpd}`、
+  `vpscatter{dd,dq,qd,qq}`，全部 `66.0F38`、AVX512F，各三行（LL 随
+  变址宽度）。gather 用 `/r`，scatter 用 `/s`（内存目的在第一操作数）。
+- **类型词**：新增 `vsibx`/`vsiby`/`vsibz`（仅内存 + `F_VSIB`），
+  描述符加 `idx_w` 字段（变址寄存器宽度，0=非 VSIB），`flags` 由
+  `unsigned char` 拓宽为 `unsigned short` 以容纳 `F_VSIB=256`；新增
+  诊断类别 `E_VSIB`（追加在末尾，已有取值不变）。
+- **解析**：`Operand.vsib`；`parse_mem` 用新的 `slice_index_reg` 识别
+  向量变址，向量寄存器只能落到 index（含无基址的 `[xmm2]`），不受
+  "地址寄存器必须 64 位"与"rsp/r12 不能作变址"两条 GPR 约束。
+- **编码**：`emit_evex_modrm` 在 VSIB 时把索引 bit4 写入 `EVEX.V'`，
+  并要求 `vvvv` 未使用（`form_is_vsib` 校验 `f->role == 0`）；
+  `EVEX.P1` bit2 回归恒 1 的固定位语义（删掉原来的 `x4` 参数）；
+  VSIB 内存跳过宽度前缀校验（NASM 接受 `dword [rax+xmm2]` 但忽略）。
+  `{z}` 对 VSIB 形式一律拒绝。
+- **配对的既有缺陷修复**（VSIB 让它们从不可达变为可达）：
+  1. `regs.dat` 补 `xmm16..31`/`ymm16..31`（此前只有 0..15，AVX-512
+     的 32 个 128/256 位寄存器名缺失）。
+  2. `match_gpr_desc` 拒绝 VSIB 内存——否则 `mov rax, [ymm0]` 会走
+     普通 SIB 路径静默编成 `[xmm0+disp32]`。
+  3. `emit_vex_modrm`/`emit_legacy_modrm` 校验 rm 向量寄存器号 ≤ 15
+     （新增 `check_vec_rm_range`），否则 bit4 被丢弃。
+  4. 高位寄存器的 EVEX 回退：匹配期跳过 kind 0/1 形式（`high_skip`），
+     让 EVEX 形式接住；全部失败时给出
+     "xmm/ymm 16-31 require an EVEX form"。与 NASM 的
+     `vaddps xmm16,xmm1,xmm2` → `62 e1 74 08 58 c2` 一致。
+- **校验规则**：`MEM_TYPES` 加三个 vsib 词（scatter 的 `/s` 首操作数
+  必须是内存可编码类型）。`BC<N>`、`MK` 等机制无需新增。
+- **测试**：新增 52 例（41 正例：三宽度基本形态、无基址、disp8×N
+  的 N=数据元素字节、scale、4 号变址、rsp 基址、16..31 号寄存器、
+  高位寄存器 EVEX 回退；11 反例：VL 门控、`{z}`、GPR 变址、缺变址、
+  变址宽度不符、源宽度不符、VSIB 漏到 GPR 路径、无 EVEX 形式）。
+  `test_lang_asm` 3862 → 3966；NASM 3.02 对拍 73 例全一致。
+- **已知限制**：掩码 `{k}` 可省略（NASM 同样允许，`aaa=0`；SDM 视为
+  非法，本实现取字节一致优先）；只有 VEX 形式的指令（如 `vmovaps`）
+  用 16..31 号寄存器时报 "requires an EVEX form"，补数据属 B 系列。
 
 ### 2026-11-15：B2.5 下半 DQ 族与 vfpclass 广播（P8）
 

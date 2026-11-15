@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -96,7 +96,7 @@ source_of_truth: true
 | FR-29 | AVX-512CD 覆盖（冲突检测） | 已实现 |
 | FR-30 | AVX-512VL 门控：xmm/ymm 的 EVEX 形式须由 `avx512vl` 许可（`.LIG.` 标量形式豁免） | 已实现 |
 | FR-31 | 半宽目的/源转换与 `vfpclass` 广播 | 已实现 |
-| FR-32 | gather / scatter（VSIB 寻址） | 未实现 |
+| FR-32 | gather / scatter（VSIB 寻址） | 已实现 |
 | FR-33 | VEX 时代缺口：FMA3 / F16C / AES-NI / BMI2 / SSE4a | 未实现 |
 | FR-34 | 标量浮点与 x87 指令 | 已实现 |
 | FR-35 | 手写编码器指令：`in`/`out`、描述符指令、字符串指令 | 已实现 |

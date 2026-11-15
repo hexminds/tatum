@@ -1059,6 +1059,7 @@ typedef struct {
     const RegDef *reg;     /* OP_REG */
     int           st;      /* OP_ST：x87 栈寄存器下标 0..7 */
     bool          rip_rel; /* [rel ...] */
+    bool          vsib;    /* OP_MEM：变址是向量寄存器（VSIB，gather/scatter） */
     const RegDef *base;
     const RegDef *index;
     int           scale;
@@ -1121,6 +1122,22 @@ static bool slice_single_reg(const LangTok *v, size_t n, const RegDef **out) {
 static bool slice_has_reg(const LangTok *v, size_t n) {
     for (size_t i = 0; i < n; i++) {
         if (v[i].kind == LANG_TOK_IDENT && reg_is_gpr(reg_lookup(v[i].text))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 变址候选：GPR 或向量寄存器。VSIB（gather/scatter）的变址是向量
+ * 寄存器；基址仍只允许 GPR。 */
+static bool slice_index_reg(const LangTok *v, size_t n, const RegDef **out) {
+    if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
+        const RegDef *r = reg_lookup(v[0].text);
+        if (r && (reg_is_gpr(r) || r->width == 16 || r->width == 32 ||
+                  r->width == 64)) {
+            if (out) {
+                *out = r;
+            }
             return true;
         }
     }
@@ -1296,7 +1313,7 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
         if (star != SIZE_MAX && !multi_star) {
             const RegDef *rl = NULL, *rr = NULL;
-            if (slice_single_reg(tv, star, &rl) && tn - star - 1 > 0) {
+            if (slice_index_reg(tv, star, &rl) && tn - star - 1 > 0) {
                 if (!eval_scale(a, tv + star + 1, tn - star - 1, &scale)) {
                     free(dt);
                     free(terms);
@@ -1305,7 +1322,7 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 r = rl;
                 is_reg = true;
                 has_scale = true;
-            } else if (slice_single_reg(tv + star + 1, tn - star - 1, &rr) &&
+            } else if (slice_index_reg(tv + star + 1, tn - star - 1, &rr) &&
                        star > 0) {
                 if (!eval_scale(a, tv, star, &scale)) {
                     free(dt);
@@ -1323,7 +1340,7 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 free(terms);
                 return false;
             }
-        } else if (slice_single_reg(tv, tn, &r)) {
+        } else if (slice_index_reg(tv, tn, &r)) {
             is_reg = true;
         } else if (slice_has_reg(tv, tn)) {
             diag_error_at(a->file, tv[0].line, tv[0].col,
@@ -1340,6 +1357,25 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 free(dt);
                 free(terms);
                 return false;
+            }
+            /* VSIB：向量寄存器只能作变址（含无基址形式 [xmm2]），不能作
+             * 基址；也不受"地址寄存器必须 64 位"与"rsp/r12 不能作变址"
+             * 两条约束限制——那两条是 GPR 的 SIB 约束（NASM 同此行为，
+             * `[rax+xmm4]` 合法）。 */
+            if (r->width == 16 || r->width == 32 || r->width == 64) {
+                if (op->index) {
+                    diag_error_at(a->file, tv[0].line, tv[0].col,
+                                  "too many registers in memory operand");
+                    free(dt);
+                    free(terms);
+                    return false;
+                }
+                op->index = r;
+                op->vsib = true;
+                if (has_scale) {
+                    op->scale = scale;
+                }
+                continue;
             }
             if (r->width != 8) {
                 diag_error_at(a->file, tv[0].line, tv[0].col,
@@ -2390,6 +2426,20 @@ static bool is_vec_reg(const Operand *op) {
            (op->reg->width == 16 || op->reg->width == 32);
 }
 
+/* VEX 与 legacy SSE 的 ModRM.rm 只有 REX.B 一位扩展，只能寻址 0..15 号
+ * 向量寄存器；xmm16-31 / ymm16-31 是 AVX-512（EVEX）专有。缺这道检查
+ * 时 bit4 会被悄悄丢掉，编成另一个寄存器——RISK-01 那一类静默错误。 */
+static bool check_vec_rm_range(Asm *a, const Operand *rm, const char *mn) {
+    if (!rm->reg || rm->reg->code <= 15) {
+        return true;
+    }
+    diag_error_at(a->file, rm->line, rm->col,
+                  "register '%s' is not encodable by '%s': xmm/ymm 16-31 "
+                  "require an EVEX form",
+                  rm->reg->name, mn);
+    return false;
+}
+
 /* 发射 VEX 前缀（2 或 3 字节）。r/x/bl 分别为 ModRM.reg、SIB.index、
  * ModRM.rm/base 的高位。 */
 static void emit_vex_prefix(SBuf *b, int map, int pp, bool w, int l,
@@ -2440,6 +2490,9 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
                               "'%s' requires an xmm or ymm register or memory "
                               "operand",
                               mn);
+                return false;
+            }
+            if (!check_vec_rm_range(a, rm, mn)) {
                 return false;
             }
             int want = rm_vec_w ? rm_vec_w : (l ? 32 : 16);
@@ -2505,16 +2558,18 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
  * map：0=0F、1=0F38、2=0F3A（与 InsnForm.map 一致）；ll：0=128、
  * 1=256、2=512；vvvv：NDS/NDD 源（无第二源传 0xF）。
  * p0_ext：P0 高四位（R3/X3/B3/R4 补码位，由调用方按操作数计算）；
- * x4：P1 bit2（X4，索引寄存器 bit4 的补码，无索引时置 1）；
- * v4：P2 bit3（V4，vvvv bit4 的补码）；b：EVEX.b（广播/SAE）；
- * z：零合并；aaa：掩码 0..7。 */
+ * v4：P2 bit3（V4）。常规形式是 vvvv 的 bit4 补码；VSIB 形式
+ * （gather/scatter，vvvv 恒为保留值）改由索引寄存器的 bit4 占用；
+ * b：EVEX.b（广播/SAE）；z：零合并；aaa：掩码 0..7。
+ * P1 的 bit2 是 AVX-512 固定位，恒为 1（早期版本误把它当作索引
+ * bit4 的补码位，见 design-insn-tables.md §4.1）。 */
 static void emit_evex_prefix(SBuf *b, int map, int pp, bool w, int ll,
-                             int vvvv, int p0_ext, bool x4, bool v4, bool br,
-                             bool z, int aaa) {
+                             int vvvv, int p0_ext, bool v4, bool br, bool z,
+                             int aaa) {
     put8(b, 0x62);
     put8(b, (unsigned)((p0_ext & 0xF0) | (map & 0x0F)));
-    put8(b, (unsigned)((w ? 0x80 : 0) | (x4 ? 0x04 : 0x00) |
-                       ((~vvvv & 0xF) << 3) | (pp & 3)));
+    put8(b, (unsigned)((w ? 0x80 : 0) | 0x04 | ((~vvvv & 0xF) << 3) |
+                       (pp & 3)));
     put8(b, (unsigned)((z ? 0x80 : 0) | ((ll & 3) << 5) | (br ? 0x10 : 0x00) |
                        (v4 ? 0x08 : 0x00) | (aaa & 7)));
 }
@@ -2562,7 +2617,10 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
             return false;
         }
     } else if (rm->kind == OP_MEM) {
-        if (mem_w > 0) {
+        if (rm->vsib) {
+            /* VSIB（gather/scatter）：内存操作数没有显式宽度语义，NASM
+             * 接受 `dword [rax+xmm2]` 但忽略它，字节与无前缀一致。 */
+        } else if (mem_w > 0) {
             if (rm->width != 0 && rm->width != mem_w) {
                 diag_error_at(a->file, line, col,
                               "operand size mismatch in '%s'", mn);
@@ -2591,7 +2649,8 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
     MemEnc me = {0};
     bool   use_me = false;
     if (rm->kind == OP_MEM && !rm->rip_rel) {
-        /* TFV：全向量元组，N 随形式宽度（128/256/512 -> 16/32/64）。 */
+        /* TFV：全向量元组，N 随形式宽度（128/256/512 -> 16/32/64）。
+         * T1S（VSIB）在数据行里直接登记为元素字节数（T4/T8）。 */
         int n = tuple_n == 0xFF ? (16 << ll) : tuple_n;
         if (!mem_analyze(a, rm, &me, n ? n : 1)) {
             return false;
@@ -2602,8 +2661,9 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
     /* P0 高四位（均为"未占用该扩展位时置 1"）：
      *   R3 = reg 的 bit3，R4 = reg 的 bit4；
      *   B3 = rm/base 的 bit3；向量寄存器 rm 的 bit4（B4）占用 X3
-     *   槽位；内存操作数的 X3 为索引 bit3、X4（P1 bit2）为索引
-     *   bit4。 */
+     *   槽位；内存操作数的 X3 为索引 bit3。
+     * 索引 bit4：常规 SIB 的 GPR 索引最大 15，该位恒为 0；VSIB 的向量
+     * 索引可达 31，其 bit4 由 P2 的 V' 承载（见下）。 */
     int p0_ext = (reg_field & 8 ? 0x00 : 0x80) |
                  (reg_field & 16 ? 0x00 : 0x10);
     if (rm->kind == OP_REG) {
@@ -2613,11 +2673,11 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
         p0_ext |= (rm->base && (rm->base->code & 8) ? 0x00 : 0x20) |
                   (rm->index && (rm->index->code & 8) ? 0x00 : 0x40);
     }
-    bool x4 = !(rm->kind == OP_MEM && rm->index && (rm->index->code & 16));
-    bool v4 = !(vvvv & 16);
+    /* VSIB：vvvv 是保留值，V' 被借用为索引寄存器的 bit4（补码）。 */
+    bool vsib = rm->kind == OP_MEM && rm->vsib;
+    bool v4 = vsib ? !(rm->index->code & 16) : !(vvvv & 16);
 
-    emit_evex_prefix(b, map, pp, w, ll, vvvv, p0_ext, x4, v4, br, z,
-                     aaa);
+    emit_evex_prefix(b, map, pp, w, ll, vvvv, p0_ext, v4, br, z, aaa);
     for (int i = 0; i < nopc; i++) {
         put8(b, opc[i]);
     }
@@ -2642,6 +2702,9 @@ static bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
             if (!is_vec_reg(rm) || rm->reg->width != rm_vec_w) {
                 diag_error_at(a->file, rm->line, rm->col,
                               "operand size mismatch in '%s'", mn);
+                return false;
+            }
+            if (!check_vec_rm_range(a, rm, mn)) {
                 return false;
             }
         } else if (!reg_is_gpr(rm->reg)) {
@@ -2732,7 +2795,8 @@ enum {
     OPF_NO_BYTE = 16,  /* 拒绝 8 位 */
     OPF_MEM_REQ = 32,  /* 内存缺显式宽度报 MATCH_NEED_SIZE */
     OPF_VEC_ANY = 64,  /* 寄存器必须是向量寄存器（含 zmm） */
-    OPF_BCST = 128     /* 内存必须是 {1toN} 广播形式（EVEX.b） */
+    OPF_BCST = 128,    /* 内存必须是 {1toN} 广播形式（EVEX.b） */
+    OPF_VSIB = 256     /* VSIB 内存：变址必须是向量寄存器 */
 };
 
 /* 诊断类别（与生成器 TYPE_WORDS 的 E_* 一致）。 */
@@ -2754,7 +2818,8 @@ enum {
     OPE_IMM,
     OPE_VEC_REGMEM,
     OPE_VEC3,
-    OPE_KREG
+    OPE_KREG,
+    OPE_VSIB
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -2764,6 +2829,11 @@ enum { OPH_WORD, OPH_TWORD, OPH_BYTE, OPH_DWORD, OPH_DWQ };
  * 新增类型词只需在生成器词汇表中登记，本函数无需改动。 */
 static int match_gpr_desc(const Operand *op, const InsnOpDesc *d, int *gw) {
     if (op->kind == OP_MEM) {
+        /* VSIB 变址只属于 gather/scatter 的专用类型词；GPR 形式拿到
+         * `[ymm0]` 这类操作数会把它当普通 SIB 编出另一个寄存器。 */
+        if (op->vsib) {
+            return MATCH_KIND;
+        }
         if (d->flags & OPF_REG_ONLY) {
             return MATCH_KIND;
         }
@@ -2818,6 +2888,15 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
         /* 广播词（m32bcst/m64bcst）与 {1toN} 装饰符互为前提：
          * 装饰过的内存不匹配普通向量词，广播词不匹配裸内存。 */
         if ((op->bcst != 0) != ((d->flags & OPF_BCST) != 0)) {
+            return MATCH_KIND;
+        }
+        /* VSIB 词与向量变址互为前提：普通内存词不接受 `[rax+xmm2]`，
+         * VSIB 词也不接受 `[rax+rbx]` / `[rax]`（NASM 同样拒绝）。 */
+        if (d->idx_w) {
+            if (!op->vsib || !op->index || op->index->width != d->idx_w) {
+                return MATCH_KIND;
+            }
+        } else if (op->vsib) {
             return MATCH_KIND;
         }
         if (d->mem_w == 0) {
@@ -3287,6 +3366,17 @@ static int form_ll(const InsnForm *f, const OperandList *ol, int vw) {
     return w0 == 64 ? 2 : (w0 == 32 ? 1 : 0);
 }
 
+/* 形式是否带 VSIB 内存操作数（gather/scatter）。VSIB 形式的 EVEX.V'
+ * 被借去承载索引寄存器 bit4，因此 vvvv 必须是保留值，也没有零合并。 */
+static bool form_is_vsib(const InsnForm *f) {
+    for (int i = 0; i < (int)f->nops; i++) {
+        if (INSN_OP_DESCS[f->ops[i]].idx_w) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* 发射匹配成功的形式。VEX 角色约定：/r 时 ModRM.reg=第一操作数，
  * /N 时 ModRM.reg=N；/s 时 ModRM.reg=最后一个非立即数操作数、
  * ModRM.rm=第一操作数；/n 时无 ModRM（零操作数形式）。NDS/NDD 时
@@ -3427,6 +3517,21 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 z = ol->ops[i].zeroing;
             }
         }
+        if (form_is_vsib(f)) {
+            /* gather/scatter：VVVV 是保留值（EVEX.V' 已借给索引 bit4），
+             * 且没有零合并语义（SDM 无 z 行为，NASM 报 unsupported
+             * mode decorator）。 */
+            if (f->role != 0) {
+                diag_error_at(a->file, line, col,
+                              "'%s' uses VSIB and has no vvvv source", d->mn);
+                return false;
+            }
+            if (z) {
+                diag_error_at(a->file, line, col,
+                              "'{z}' is not valid with '%s'", d->mn);
+                return false;
+            }
+        }
         /* 舍入/SAE：仅标量（l==0）形式，与广播互斥。 */
         if (ol->ops[reg_idx].rc) {
             if (l != 0) {
@@ -3529,6 +3634,24 @@ static int imm_code_width(int imm) {
  * - strict byte/word/dword/qword 只匹配对应宽度的立即数形式；
  * - ibs 短形式仅当立即数为常量且值域满足时匹配，含符号引用一律
  *   跳过（两趟长度稳定；宽形式恒可用）。 */
+/* 操作数里是否出现 16..31 号向量寄存器。VEX 与 legacy SSE 只有 REX
+ * 的三位扩展，寻址不了这些寄存器；这类输入必须交给 EVEX 形式（NASM
+ * 同样按寄存器号自动选择 EVEX，`vaddps xmm16,xmm1,xmm2` 编出 62 前缀）。 */
+static bool ol_uses_high_vec(const OperandList *ol) {
+    for (int i = 0; i < (int)ol->n; i++) {
+        const Operand *op = &ol->ops[i];
+        if (op->kind == OP_REG && op->reg && op->reg->code > 15 &&
+            (op->reg->width == 16 || op->reg->width == 32 ||
+             op->reg->width == 64)) {
+            return true;
+        }
+        if (op->kind == OP_MEM && op->index && op->index->code > 15) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool insn_imm_selectable(Asm *a, const InsnForm *f,
                                 const OperandList *ol, int gw) {
     int imm = f->ib ? 1 : f->imm;
@@ -3558,6 +3681,8 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col) {
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
     bool imm_blocked = false;
+    bool high_skip = false;   /* 有形式因 16..31 号向量寄存器被跳过 */
+    bool high_vec = ol_uses_high_vec(ol);
     bool bcst_mismatch = false;
     int  bcst_got = 0;
     const Operand *bcst_op = NULL;
@@ -3580,6 +3705,10 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             if (decorated) {
                 continue;
             }
+        }
+        if ((f->kind == 0 || f->kind == 1) && high_vec) {
+            high_skip = true;
+            continue;
         }
         int vw = 0, gw = 0, pos = 0, tag = MATCH_OK;
         for (; pos < f->nops; pos++) {
@@ -3652,6 +3781,18 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
 
     /* 全部形式失败。个数都不符时按首个形式的期望个数报告。 */
     if (best_pos < 0) {
+        if (high_skip) {
+            for (int p = 0; p < (int)ol->n; p++) {
+                const Operand *op = &ol->ops[p];
+                if (op->kind == OP_REG && op->reg && op->reg->code > 15) {
+                    diag_error_at(a->file, op->line, op->col,
+                                  "register '%s' is not encodable by '%s': "
+                                  "xmm/ymm 16-31 require an EVEX form",
+                                  op->reg->name, d->mn);
+                    return false;
+                }
+            }
+        }
         if (imm_blocked) {
             const Operand *iop = &ol->ops[ol->n - 1];
             diag_error_at(a->file, iop->line, iop->col,
@@ -3836,6 +3977,16 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be a mask register",
                       best_pos + 1, d->mn);
+        return;
+    case OPE_VSIB:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a memory operand with a "
+                      "%s vector index (e.g. [rax+%s2])",
+                      best_pos + 1, d->mn,
+                      bd->idx_w == 64 ? "zmm"
+                                      : (bd->idx_w == 32 ? "ymm" : "xmm"),
+                      bd->idx_w == 64 ? "zmm"
+                                      : (bd->idx_w == 32 ? "ymm" : "xmm"));
         return;
     default:
         diag_error_at(a->file, op->line, op->col,

@@ -1828,3 +1828,59 @@ vcvtqq2pd   vzx,vzx/mvzx EVEX.W.F3.0F:E6/r.TFV avx512dq
 vcvtqq2pd   vzx,m64bcst  EVEX.W.F3.0F:E6/r.T8  avx512dq
 vcvtuqq2pd  vzx,vzx/mvzx EVEX.W.F3.0F:7A/r.TFV avx512dq
 vcvtuqq2pd  vzx,m64bcst  EVEX.W.F3.0F:7A/r.T8  avx512dq
+
+# ---------------- AVX-512 C3a：gather / scatter（VSIB） ----------------
+# EVEX 版只有两个操作数：掩码挂在目的上，没有 AVX2 的第三向量
+# 操作数。内存形式用 vsibx/vsiby/vsibz 声明变址寄存器宽度。
+# LL 随变址宽度：dpd/dq 用 dword 变址（与目的同宽），qps/qd 用
+# qword 变址（目的比变址窄一档，故有 ymm←zmm 这类组合）。
+# 元组 T1S = 数据元素字节数（dps/dd/qps/qd 为 T4，dpd/dq/qpd/qq
+# 为 T8），与索引元素宽度无关；索引 bit4 由 EVEX.V' 承载。
+vgatherdps  xmm,vsibx     EVEX.L0.66.0F38:92/r.T4            avx512f
+vgatherdps  ymm,vsiby     EVEX.L1.66.0F38:92/r.T4            avx512f
+vgatherdps  zmm,vsibz     EVEX.L2.66.0F38:92/r.T4            avx512f
+vgatherdpd  xmm,vsibx     EVEX.W.L0.66.0F38:92/r.T8          avx512f
+vgatherdpd  ymm,vsibx     EVEX.W.L1.66.0F38:92/r.T8          avx512f
+vgatherdpd  zmm,vsiby     EVEX.W.L2.66.0F38:92/r.T8          avx512f
+vgatherqps  xmm,vsibx     EVEX.L0.66.0F38:93/r.T4            avx512f
+vgatherqps  xmm,vsiby     EVEX.L1.66.0F38:93/r.T4            avx512f
+vgatherqps  ymm,vsibz     EVEX.L2.66.0F38:93/r.T4            avx512f
+vgatherqpd  xmm,vsibx     EVEX.W.L0.66.0F38:93/r.T8          avx512f
+vgatherqpd  ymm,vsiby     EVEX.W.L1.66.0F38:93/r.T8          avx512f
+vgatherqpd  zmm,vsibz     EVEX.W.L2.66.0F38:93/r.T8          avx512f
+vpgatherdd  xmm,vsibx     EVEX.L0.66.0F38:90/r.T4            avx512f
+vpgatherdd  ymm,vsiby     EVEX.L1.66.0F38:90/r.T4            avx512f
+vpgatherdd  zmm,vsibz     EVEX.L2.66.0F38:90/r.T4            avx512f
+vpgatherdq  xmm,vsibx     EVEX.W.L0.66.0F38:90/r.T8          avx512f
+vpgatherdq  ymm,vsibx     EVEX.W.L1.66.0F38:90/r.T8          avx512f
+vpgatherdq  zmm,vsiby     EVEX.W.L2.66.0F38:90/r.T8          avx512f
+vpgatherqd  xmm,vsibx     EVEX.L0.66.0F38:91/r.T4            avx512f
+vpgatherqd  xmm,vsiby     EVEX.L1.66.0F38:91/r.T4            avx512f
+vpgatherqd  ymm,vsibz     EVEX.L2.66.0F38:91/r.T4            avx512f
+vpgatherqq  xmm,vsibx     EVEX.W.L0.66.0F38:91/r.T8          avx512f
+vpgatherqq  ymm,vsiby     EVEX.W.L1.66.0F38:91/r.T8          avx512f
+vpgatherqq  zmm,vsibz     EVEX.W.L2.66.0F38:91/r.T8          avx512f
+vscatterdps vsibx,xmm     EVEX.L0.66.0F38:A2/s.T4            avx512f
+vscatterdps vsiby,ymm     EVEX.L1.66.0F38:A2/s.T4            avx512f
+vscatterdps vsibz,zmm     EVEX.L2.66.0F38:A2/s.T4            avx512f
+vscatterdpd vsibx,xmm     EVEX.W.L0.66.0F38:A2/s.T8          avx512f
+vscatterdpd vsibx,ymm     EVEX.W.L1.66.0F38:A2/s.T8          avx512f
+vscatterdpd vsiby,zmm     EVEX.W.L2.66.0F38:A2/s.T8          avx512f
+vscatterqps vsibx,xmm     EVEX.L0.66.0F38:A3/s.T4            avx512f
+vscatterqps vsiby,xmm     EVEX.L1.66.0F38:A3/s.T4            avx512f
+vscatterqps vsibz,ymm     EVEX.L2.66.0F38:A3/s.T4            avx512f
+vscatterqpd vsibx,xmm     EVEX.W.L0.66.0F38:A3/s.T8          avx512f
+vscatterqpd vsiby,ymm     EVEX.W.L1.66.0F38:A3/s.T8          avx512f
+vscatterqpd vsibz,zmm     EVEX.W.L2.66.0F38:A3/s.T8          avx512f
+vpscatterdd vsibx,xmm     EVEX.L0.66.0F38:A0/s.T4            avx512f
+vpscatterdd vsiby,ymm     EVEX.L1.66.0F38:A0/s.T4            avx512f
+vpscatterdd vsibz,zmm     EVEX.L2.66.0F38:A0/s.T4            avx512f
+vpscatterdq vsibx,xmm     EVEX.W.L0.66.0F38:A0/s.T8          avx512f
+vpscatterdq vsibx,ymm     EVEX.W.L1.66.0F38:A0/s.T8          avx512f
+vpscatterdq vsiby,zmm     EVEX.W.L2.66.0F38:A0/s.T8          avx512f
+vpscatterqd vsibx,xmm     EVEX.L0.66.0F38:A1/s.T4            avx512f
+vpscatterqd vsiby,xmm     EVEX.L1.66.0F38:A1/s.T4            avx512f
+vpscatterqd vsibz,ymm     EVEX.L2.66.0F38:A1/s.T4            avx512f
+vpscatterqq vsibx,xmm     EVEX.W.L0.66.0F38:A1/s.T8          avx512f
+vpscatterqq vsiby,ymm     EVEX.W.L1.66.0F38:A1/s.T8          avx512f
+vpscatterqq vsibz,zmm     EVEX.W.L2.66.0F38:A1/s.T8          avx512f

@@ -98,3 +98,68 @@
   （`CMAKE_HOME_DIRECTORY:INTERNAL=C:/Users/marcv/src/hexminds/tatum`），
   `cmake --build build` 可直接使用。构建命令与本次迁移注意事项已写入
   `docs/operations.md` §2，不再依赖会话记忆。
+
+## BUG-004 xmm16-31 / ymm16-31 未登记，AVX-512 高位寄存器不可用
+
+- **日期**：2026-11-15T14:41:52+08:00
+- **类别**：编码/数据
+- **现象**：`vaddps xmm16, xmm1, xmm2` 报 `symbol 'xmm16' not defined`；
+  `vgatherdps xmm1{k1}, [rax+xmm30]` 报"变址不是 xmm 寄存器"。
+- **触发条件**：任何用到 16..31 号 xmm/ymm 的 EVEX 形式。此前没有指令
+  能把 xmm/ymm 的号段推到 16 以上（zmm 无此问题，`zmm16..31` 早已存在），
+  因此一直未暴露。
+- **根因**：`tools/regs.dat` 里 xmm/ymm 只登记了 0..15，AVX-512 的 32 个
+  128/256 位寄存器名缺了一半。
+- **修复**：补 `xmm16..31`（16 字节）与 `ymm16..31`（32 字节）各 16 行并
+  重新生成 `lang_cpu_tables.h`。
+- **验证**：`vaddps xmm16,xmm1,xmm2`、`vaddps xmm1{k1},xmm17,xmm18`、
+  `vgatherdps xmm17{k1},[rax+xmm30]` 与 NASM 3.02 逐字节一致。
+- **教训**：「寄存器名不存在」这类缺口在只有 16 位号段的编码时代是隐形的；
+  引入 32 寄存器寻址（VSIB 的索引 bit4）时必须先核对寄存器表号段。
+
+## BUG-005 `mov rax, [ymm0]` 静默编成 `[xmm0+disp32]`
+
+- **日期**：2026-11-15T14:41:52+08:00
+- **类别**：编码/静默错误
+- **现象**：VSIB 变址接入 `parse_mem` 后，`mov rax, [ymm0]` 返回码 0，
+  产出 `48 8b 04 05 00000000`（把 ymm0 当成 SIB 索引编掉）。
+- **触发条件**：VSIB 内存出现在非 gather/scatter 指令上。
+- **根因**：GPR 族的类型词匹配（`match_gpr_desc`）没有 VSIB 判定，只有
+  向量族的 `match_vpath_desc` 加了；于是 GPR 形式照常接受这个操作数。
+- **修复**：`match_gpr_desc` 在内存分支开头拒绝 `op->vsib`。
+- **验证**：`mov rax, [ymm0]` 与 `mov rax, [xmm0]` 均报错；既有 215 个
+  测试全绿（单元测试里 `asm_fail("mov rax, [ymm0]")` 原本靠解析期报错，
+  修复后靠匹配期报错）。
+- **教训**：新增一种操作数形态时，**两条**匹配路径（VPATH 与 GPATH）都要
+  过一遍；只改一条会留下"另一条路径静默接受"的口子。
+
+## BUG-006 VEX/SSE 不校验 rm 向量寄存器号，bit4 被丢弃
+
+- **日期**：2026-11-15T14:41:52+08:00
+- **类别**：编码/静默错误
+- **现象**：`reg_field` 与 `vvvv` 有范围检查，但 ModRM.rm 位置的向量寄存器
+  没有；`vaddps xmm0, xmm1, xmm16` 会把 xmm16 编成 xmm0。
+- **触发条件**：rm 位置出现 16..31 号向量寄存器（BUG-004 修复后可达）。
+- **根因**：`emit_vex_modrm`/`emit_legacy_modrm` 只在入参 `reg_field` 上
+  做了 `> 15` 校验，rm 走的是位与（`code & 7`）。
+- **修复**：新增 `check_vec_rm_range`，两处 vec_rm 分支各调用一次。
+- **验证**：`movaps xmm16, xmm0` 报 `xmm/ymm 16-31 require an EVEX form`。
+- **教训**：一个编码字段的扩展位检查要覆盖它出现的**每个**位置（reg、
+  vvvv、rm、SIB.index、base），漏一个就是一条静默错编码通道。
+
+## BUG-007 高位向量寄存器没有 EVEX 回退，`vaddps xmm16,...` 硬报错
+
+- **日期**：2026-11-15T14:41:52+08:00
+- **类别**：编码/兼容性
+- **现象**：`vaddps xmm16, xmm1, xmm2` 报 `invalid VEX register encoding`，
+  而 NASM 编出 `62 e1 74 08 58 c2`（EVEX，aaa=0）。
+- **触发条件**：无装饰符且操作数含 16..31 号向量寄存器。行序规则「VEX 在前、
+  EVEX 在后」让匹配先撞上 VEX 形式。
+- **根因**：匹配期没有考虑寄存器号对编码形式的约束，只有"有装饰符才走
+  EVEX"这一条规则。
+- **修复**：新增 `ol_uses_high_vec`，匹配期跳过 kind 0/1（VEX/legacy）形式
+  让 EVEX 接住；全部失败时给出明确的 `requires an EVEX form` 诊断。
+- **验证**：`vaddps xmm16,xmm1,xmm2`、`vaddps ymm16{k1},ymm1,ymm2` 与 NASM
+  逐字节一致；`movaps xmm16,xmm0`（无 EVEX 行）报错，与 NASM 一致。
+- **教训**：形式选择条件不止"有没有装饰符"；寄存器号也是一种隐含的编码
+  约束，必须进匹配期而不是发射期。

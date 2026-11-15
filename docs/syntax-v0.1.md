@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1149,7 +1149,10 @@ dq 0x1234
 - 操作数形态：
   - 立即数：任意汇编期表达式（按 8.3 求值）；
   - 寄存器（通用、xmm/ymm/zmm、掩码 k0..k7；zmm 与 k 寄存器不可作
-    地址寄存器）；
+    地址寄存器）。xmm/ymm 的 16..31 号寄存器属 AVX-512 专有：出现时
+    即使没有装饰符也强制走 EVEX 形式（与 NASM 一致），只有 VEX
+    形式的指令（如 `vmovaps`）会报 `xmm/ymm 16-31 require an EVEX
+    form`；
   - EVEX 装饰符：寄存器/内存操作数后可跟掩码 `{k1}`..`{k7}` 与
     可选零合并 `{z}`（必须与掩码同时出现；`{z}` 只允许寄存器
     目的，内存目的无零合并语义）；内存操作数可跟广播
@@ -1168,7 +1171,17 @@ dq 0x1234
     elf64 下内存操作数默认 RIP-relative（`[sym]` 等价
     `[rel sym]`），`[rel ...]`/`[abs ...]` 显式覆盖；flat binary
     保持绝对寻址不变。elf64 下 `[base+sym]`/`[index*scale+sym]`
-    （带基址/变址寄存器的符号位移）报错（见 9.7）。
+    （带基址/变址寄存器的符号位移）报错（见 9.7）。变址可以是
+    向量寄存器（VSIB，用于 `vgather*`/`vscatter*`）：此时向量寄存器
+    只能作变址、不能作基址，也不受"rsp/r12 不能作变址"的限制；
+    索引 bit4 由 `EVEX.V'` 承载，故变址可达 zmm31。gather/scatter 的
+    宽度组合由助记符决定、不能自由选取：`dps/dd`、`qpd/qq` 的变址与
+    目的（scatter 为源）同宽；`dpd/dq` 的变址元素是 dword，变址也与
+    目的同宽；`qps/qd` 的变址元素是 qword，变址比目的宽一档（例如
+    `vgatherqps xmm1{k1}, [rax+ymm2]`、`vgatherqps ymm1{k1},
+    [rax+zmm2]`）。disp8 压缩比例按**数据元素**字节数（`dps`/`dd`/
+    `qps`/`qd` 为 4，`dpd`/`dq`/`qpd`/`qq` 为 8），与变址元素宽度
+    无关。
 - 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
   时（如 `inc [rax]`、`mov [rax], 1`），必须书写 `byte`/`word`/
   `dword`/`qword`/`tword` 前缀，缺失时报 `operand size required`。
@@ -1226,9 +1239,13 @@ dq 0x1234
   收窄/加宽（`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq`/
   `vcvtqq2ps`/`vcvtuqq2ps`）与 `vcvtudq2pd`/`vcvtdq2pd` 同样覆盖三
   宽度 + 内存 + 广播；`vfpclassps`/`vfpclasspd` 补了 `{1toN}` 广播
-  形式。剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量
-  `vrangess/sd`、打包形式的 SAE/嵌入式舍入、gather/scatter、融合
-  乘加（FMA）。`cpu` 只能检查已实现指令的扩展要求，未实现的扩展
+  形式。gather/scatter 已覆盖 `vgatherdps/dpd/qps/qpd`、
+  `vpgatherdd/dq/qd/qq`、`vscatterdps/dpd/qps/qpd`、
+  `vpscatterdd/dq/qd/qq` 共 16 个助记符的三种宽度（VSIB 变址可以是
+  xmm/ymm/zmm）；掩码 `{k}` 按 NASM 行为可省略（省略时 `EVEX.aaa=0`，
+  SDM 视为非法编码，本实现取与 NASM 字节一致），`{z}` 一律拒绝。
+  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量
+  `vrangess/sd`、打包形式的 SAE/嵌入式舍入、融合乘加（FMA）。`cpu` 只能检查已实现指令的扩展要求，未实现的扩展
   指令仍报 `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。

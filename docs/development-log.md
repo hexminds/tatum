@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -731,3 +731,53 @@ source_of_truth: true
   未覆盖：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量 `vrangess/sd`、打包
   形式的 SAE/嵌入式舍入、gather/scatter（C3，RISK-04）、FMA（D1）。
 - **详情**：`.ai/sessions/SESSION-20261115-07.md`。
+
+### 2026-11-15 P8-C3：gather / scatter（VSIB）
+
+- **提交**：见本节末尾「补记」。
+- **修改内容**：
+  - 设计先行：按 RISK-04 要求先写 `design-insn-tables.md` §4.1，位布局
+    全部用 NASM 3.02 实测反推（`[rax+xmm6/14/22/30]` 四组对照），实测
+    纠正两处旧认知——索引 bit4 落在 `EVEX.V'`（P2 bit3，不是 P1 bit2）、
+    disp8×N 的 N 是**数据元素**字节数（不是索引元素宽度）。
+  - 数据：16 个助记符 / 48 行——`vgather{dps,dpd,qps,qpd}`、
+    `vpgather{dd,dq,qd,qq}`、`vscatter{dps,dpd,qps,qpd}`、
+    `vpscatter{dd,dq,qd,qq}`，各三行（LL 随变址宽度），全部
+    `66.0F38`、AVX512F。助记符 862→878、形式 1547→1595。
+  - 模型：`Operand.vsib`；`parse_mem` 用 `slice_index_reg` 接受向量变址
+    （向量寄存器只能作 index，不受"64 位"与"rsp/r12"两条 GPR 约束）；
+    新类型词 `vsibx/vsiby/vsibz` + `InsnOpDesc.idx_w`（`flags` 拓宽为
+    `unsigned short` 以容纳 `F_VSIB`）；新增诊断类别 `E_VSIB`。
+  - 编码：`emit_evex_modrm` 在 VSIB 时把索引 bit4 写入 `EVEX.V'` 并要求
+    `vvvv` 未使用；`EVEX.P1` bit2 回归恒 1 的固定位语义（删掉误用的
+    `x4` 参数）；VSIB 内存跳过宽度前缀校验（NASM 接受但忽略）；`{z}`
+    对 VSIB 形式一律拒绝。
+  - scatter 不需要结构性改造：`/s` 存储形式早已支持"reg = 最后一个非
+    立即数操作数、rm = 第一操作数"，原计划的 C3a/C3b 拆分成空。
+  - 顺带修掉 4 个被 VSIB 变成可达路径的既有缺陷（BUG-004～007）：
+    `regs.dat` 缺 xmm16-31/ymm16-31；`match_gpr_desc` 不拒 VSIB 内存
+    （`mov rax,[ymm0]` 静默编成 `[xmm0+disp32]`）；VEX/SSE 不校验 rm
+    向量寄存器号；高位寄存器没有 EVEX 回退（`vaddps xmm16,...` 硬报错，
+    NASM 编 EVEX）。
+- **修改范围**：`tools/regs.dat`、`tools/insns.dat`、
+  `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`（生成）、
+  `src/lang_cpu_tables.h`、`src/lang_insn_tables.h`、`src/lang_asm.c`、
+  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
+  `docs/testing.md`、`docs/requirements.md`、`docs/traceability.md`、
+  `docs/plan/roadmap.md`、`docs/plan/risks.md`、
+  `docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：52 例（41 正例 + 11 反例）。正例覆盖三宽度基本形态、
+  无基址 `[xmm2]`、disp8×N（`dps` N=4 与 `dpd` N=8 对照）、scale、
+  4 号变址、rsp 基址、16..31 号寄存器、高位寄存器 EVEX 回退；反例覆盖
+  VL 门控、`{z}`、GPR 变址、缺变址、变址宽度不符、源宽度不符、VSIB
+  漏到 GPR 路径、无 EVEX 形式的助记符。`test_lang_asm` 3862 → 3966。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
+  编译零告警；NASM 3.02 逐字节对拍 73 例全一致（含 1 例双方都拒绝），
+  B2.5 批次 76 例回归 0 差异；`check_insn_tables.py` 表头一致；
+  `check_docs --selftest`、`doc_version --check`、`gen_test_docs --check`
+  通过。
+- **遗留问题**：掩码 `{k}` 可省略（与 NASM 字节一致，SDM 视为非法）；
+  只有 VEX 形式的助记符（如 `vmovaps`）用 16..31 号寄存器时报
+  `requires an EVEX form`，补数据属 B 系列；P8 只剩 B4 ER/PF（可选）。
+- **详情**：`.ai/sessions/SESSION-20261115-08.md`。

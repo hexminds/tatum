@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -158,7 +158,7 @@ k 的位置，未改 EVEX 路径。
 元组：`QV`、`T1S`、`T1S4`/`T1S8`、`EW`。内存目的：`vcompress`/`vexpand`/
 `vpmov*` 需要「仅内存、宽度由形式决定」的类型词。
 
-### C3 gather/scatter（设计已定，本阶段最大改造）
+### C3 gather/scatter（已完成）
 
 **动手前先在 `design-insn-tables.md` 补设计说明**：EVEX VSIB 位布局
 （P2 bit3 为索引寄存器高 4 位 V'）、disp8×N 按索引元素宽度压缩、
@@ -179,6 +179,32 @@ k 的位置，未改 EVEX 路径。
 **批次切分**：C3a gather（目的仍是向量寄存器，8 助记符 / 24 行，现有
 发射路径可用）；C3b scatter（内存目的，`reg_field` 取自 ops[1]，属
 结构性改动，8 助记符 / 24 行）。
+
+**完成情况**（2026-11-15，一次做完 C3a + C3b）：
+
+- **数据**：16 个助记符 / 48 个形式（助记符 862→878，形式 1547→1595）。
+  gather 与 scatter 各 8 个助记符，每个三行（LL 随**变址**宽度）。
+- **scatter 无需结构性改动**：`/s` 存储形式早已支持"ModRM.reg = 最后
+  一个非立即数操作数、rm = 第一操作数"，`reg_field` 自动取自 ops[1]；
+  原计划的 C3b 拆分因此没必要，同批完成。
+- **模型**：`Operand.vsib` + `InsnOpDesc.idx_w` + 新类型词
+  `vsibx/vsiby/vsibz`（VSIB 内存，变址分别要求 xmm/ymm/zmm）；
+  `parse_mem` 接受向量变址（`slice_index_reg`），向量寄存器只能作
+  变址；`emit_evex_modrm` 的索引 bit4 改走 `EVEX.V'`，并去掉原先
+  误把该位写进 `EVEX.P1` bit2 的逻辑。
+- **顺带修掉的既有缺陷**（都是 VSIB 把它们变成可达路径后才暴露）：
+  1. `regs.dat` 缺 `xmm16..31`/`ymm16..31` —— AVX-512 的 32 个
+     128/256 位寄存器只登记了 16 个。
+  2. `match_gpr_desc` 不拒绝 VSIB 内存，`mov rax, [ymm0]` 会静默编成
+     `[xmm0+disp32]`（错误字节，无诊断）。
+  3. `emit_vex_modrm`/`emit_legacy_modrm` 不校验 rm 向量寄存器号，
+     `vaddps xmm0, xmm1, xmm16` 会把 bit4 丢掉。
+  4. 高位寄存器没有 EVEX 回退：`vaddps xmm16, xmm1, xmm2` 原先硬报
+     "invalid VEX register encoding"，NASM 是按寄存器号自动选 EVEX。
+     现在匹配期跳过 VEX/legacy 形式，让同名 EVEX 形式接住。
+- **校验**：Debug/Release 215/215、零告警；`test_lang_asm` 3862 →
+  3966 项；与 NASM 3.02 逐字节对拍 73 例全一致（含 1 例双方都拒绝）；
+  B2.5 批次的 76 例回归 0 差异。
 
 
 ## 6. 任务组 D：VEX 时代缺口（未开始）
