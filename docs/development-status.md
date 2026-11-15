@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -61,7 +61,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    唯一的 C 侧改动：NASM 把 `{sae}` 写在 **imm8 之前**，故把独立装饰符组
    的位置从「只能最后一段」放宽到「任意操作数之后」，并补了「两个独立组
    并存报重复」的检查。新增 190 项检查，NASM 对拍 101 例 0 差异；
-   `test_lang_asm` 4668→4858，Debug 215/215。提交 `PENDING`。
+   `test_lang_asm` 4668→4858，Debug 215/215。提交 `dcaf63a`。
 2. **2026-11-16 B5 标量转换的 EVEX 形式**：本片 18 行——`vcvtss2sd`、
    `vcvtsd2ss`、`vcvt{t,}ss2si`/`vcvt{t,}sd2si`（r32/r64 各一）、
    `vcvtsi2ss`/`vcvtsi2sd`（寄存器与内存源各二）；形式 1794→1812。

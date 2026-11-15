@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1102,7 +1102,7 @@ source_of_truth: true
 
 ### 2026-11-16 B5：k 目的的比较形态 `vcmpps/pd`、`vcmpss/sd`（P8 后续，第七片）
 
-- **提交**：`PENDING`。
+- **提交**：`dcaf63a`。
 - **修改内容**：
   - 数据 6 行：`vcmpps`/`vcmppd` 各两行（full 向量 `TFV` + 广播
     `T4`/`T8`）、`vcmpss`/`vcmpsd` 各一行（`LIG` + `T4`/`T8`）。
