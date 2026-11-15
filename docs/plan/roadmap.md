@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -62,7 +62,7 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
 | B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
 | B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
-| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播片） | B3 | 数据 |
+| B5 | VEX-only 助记符的 EVEX 形式（已完成传送/广播、打包整数两片） | B3 | 数据 |
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
@@ -163,7 +163,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
 - **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm`
   3966→4046，Debug/Release 215/215。
 
-### B5 VEX-only 助记符的 EVEX 形式（传送/广播片已完成）
+### B5 VEX-only 助记符的 EVEX 形式（传送/广播片、打包整数片已完成）
 
 背景：`vmovaps` 等只有 VEX 数据行的助记符，用 xmm16-31/ymm16-31 时报
 `requires an EVEX form`。本批按"逐个问 NASM"的方法分批补：
@@ -173,9 +173,13 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/
   `vbroadcastss/sd`。三条实测结论见 `design-insn-tables.md` §5：
   传送类 EVEX 无广播、`vmovd/q`/`vmovnt*` 不接受装饰符、
   `vmovq xmm,xmm` 的 EVEX 是 W1（VEX 是 W0）。
-- **待续**：打包整数（`vpabs*`/`vpmul*`/`vpmax*`/`vpsadbw`/`vpsubq`）、
-  洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、`vpermil*`、
-  `vshufps/pd`、`vunpck*`）、`vpmovsx/zx` 12 条、比较类
+- **已完成（2026-11-15）**：打包整数片 24 行——`vpabsb/w/d`、
+  `vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`、`vpsubq`、`vpmuldq`、
+  `vpmuludq`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。三条实测结论：
+  `vpsadbw` 的 EVEX **无掩码**（须 `NM`）；BW 类无广播且内存操作数
+  必须整宽；qword 广播走 W1 + T8（disp8×8），dword 走 T4（disp8×4）。
+- **待续**：洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、
+  `vpermil*`、`vshufps/pd`、`vunpck*`）、`vpmovsx/zx` 12 条、比较类
   （`vcmpps/pd`、`vcmpss/sd`、`vcomiss/d`、`vucomiss/d`）、标量转换
   （`vcvt*2si`、`vcvtss2sd`、`vcvtsd2ss`）。方法照 B5：先跑
   `temp/gs/vex_only.py` 确认 EVEX 是否存在，再逐形态对拍。

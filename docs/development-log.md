@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -878,3 +878,46 @@ source_of_truth: true
 - **遗留问题**：打包整数、洗牌/解包、`vpmovsx/zx`、比较类、标量转换的
   EVEX 形式仍缺（清单与方法见 `plan/roadmap.md` B5）；FMA（D1）未做。
 - **详情**：`.ai/sessions/SESSION-20261115-10.md`。
+
+### 2026-11-15 B5：打包整数的 EVEX 形式（P8 后续，第二片）
+
+- **修改内容**：
+  - 用 `temp/gs/probe_b5i.py` 对 16 个助记符逐个问 NASM「三宽度有没有
+    EVEX」并试广播，得广播矩阵三档：F 类 dword 广播（`vpabsd`、
+    `vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`）、W1 类 qword 广播
+    （`vpmuldq`、`vpmuludq`、`vpsubq`）、BW 类无广播（`vpabsb/w`、
+    `vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）。
+  - 数据 24 行：`vpabsb/w/d`（`0F38:1C/1D/1E`，BW）、`vpmaddwd`
+    （`0F:F5`）、`vpmullw/hw/huw`（`D5`/`E5`/`E4`）、`vpsadbw`（`F6`）、
+    `vpsubq`（`W.0F:FB`）、`vpmuldq/udq`（`0F38:28`/`0F:F4`）、
+    `vpmulld`（`0F38:40`）、`vpmaxsd/ud`（`0F38:3D`/`3F`）、
+    `vpminsd/ud`（`39`/`3B`），可广播的另加 `m32bcst`/`m64bcst` 行。
+    形式 1684→1708，助记符仍 906。
+  - 三条实测结论：
+    1. `vpsadbw` 的 EVEX 形式**没有掩码**——SDM 指令列写作
+       `EVEX.512.66.0F.WIG F6 /r VPSADBW zmm1, zmm2, zmm3/m512`，
+       没有 `{k1}{z}`；数据行须标 `NM`。同族 `vpmullw`/`vpmaddwd`
+       却有掩码，按「同族一致」推断会编出硬件不认的 `EVEX.aaa≠0`。
+       这是本轮对拍唯一的差异（NASM 报 "mask not permitted on this
+       operand"），查 SDM 后确认 NASM 是对的。
+    2. BW 类无广播且**内存操作数必须整宽**：`vpmullw zmm1, zmm2,
+       dword [rax+64]` 报 `operand size mismatch`，只剩 `m512` 与
+       `m512bcst` 两种写法。
+    3. qword 广播走 **W1 + T8**（`[rax+64]{1to8}` → disp8 `08`），
+       dword 广播走 T4（`[rax+64]{1to16}` → `10`）。元组选错会让
+       disp8 压缩比例整体偏一档。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
+  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/00-index.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：92 项检查（36 正例 + 10 反例）。正例含三宽度基本形态、
+  掩码与零合并、广播矩阵、`T4`/`T8` 的 disp8 压缩比例、高位寄存器、
+  整宽内存操作数、VEX 回退字节；反例含 `vpsadbw` 掩码两种写法、
+  参数个数、元素宽度错配、无广播形式写广播、整宽内存写窄宽度、
+  BW/F 与 AVX2 的 cpu 门控。`test_lang_asm` 4110 → 4202。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
+  告警；NASM 3.02 逐字节对拍 **71 例 0 差异**（含 12 例双方都拒绝）；
+  B5 传送 85 例、B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异。
+- **遗留问题**：洗牌/解包、`vpmovsx/zx`、比较类、标量转换的 EVEX 形式
+  仍缺（清单见 `plan/roadmap.md` B5）；FMA（D1）未做。

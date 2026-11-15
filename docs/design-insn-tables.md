@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -127,7 +127,7 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 | C3 | VSIB 寻址（gather/scatter） | ✅ 已实施（2026-11-15，设计见 §4.1、记录见 §5） |
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
-| B5 | VEX-only 助记符的 EVEX 形式（传送与广播片） | ✅ 已实施（2026-11-15，记录见 §5；整数/洗牌/比较片待续） |
+| B5 | VEX-only 助记符的 EVEX 形式（传送/广播片、打包整数片） | ✅ 已实施（2026-11-15，记录见 §5；洗牌/比较/`vpmovsx` 片待续） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -216,6 +216,38 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-15：B5 打包整数片的 EVEX 形式（P8 后续）
+
+- **起点**：B5 传送片之后的第二片。`temp/gs/probe_b5i.py` 对 16 个助记符
+  逐个问 NASM「512/256/128 三个宽度有没有 EVEX」并试广播，得广播矩阵
+  三档：F 类 dword 广播（`vpabsd`、`vpmulld`、`vpmaxsd/ud`、
+  `vpminsd/ud`）、W1 类 qword 广播（`vpmuldq`、`vpmuludq`、`vpsubq`）、
+  BW 类**无广播**（`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）。
+- **本批补 24 行**（形式 1684→1708，助记符仍 906）：16 个助记符的三元
+  形态统一写 `EVEX.NDS.<flags>.0F:xx/r.TFV`，可广播的行另加
+  `m32bcst`/`m64bcst` 目的行；qword 广播行带 `W`。
+- **三条反直觉结论**：
+  1. `vpsadbw` 的 EVEX 形式**没有掩码**——SDM 指令列写作
+     `EVEX.512.66.0F.WIG F6 /r VPSADBW zmm1, zmm2, zmm3/m512`，没有
+     `{k1}{z}`。数据行必须标 `NM`，否则会编出硬件不认的 `EVEX.aaa≠0`。
+     同族的 `vpmullw`/`vpmaddwd` 却有掩码，不能按"同族一致"推断。
+  2. **无广播的 BW 形式，内存操作数必须整宽**：`vpmullw zmm1, zmm2,
+     dword [rax+64]` 被拒（`operand size mismatch`），只有 `m512` 或
+     `m512bcst` 两种写法。这与"能省字节就省"的直觉相反。
+  3. **qword 广播走 W1 + T8**：`vpmuldq zmm1, zmm2, qword [rax+64]{1to8}`
+     → disp8 为 `08`（64/8），dword 广播 `[rax+64]{1to16}` → `10`（64/4）。
+     元组选错会让 disp8 压缩比例整体偏一档，字节数对不上但语义仍"像对"。
+- **门控**：`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw` 标
+  `avx512bw`；其余标 `avx512f`；128/256 位由 `avx512vl` 接住。
+- **测试**：新增 92 项检查（36 正例 + 10 反例，含三宽度基本形态、
+  掩码/零合并、广播矩阵、disp8 压缩比例、高位寄存器、VEX 回退字节、
+  `vpsadbw` 掩码反例、整宽内存反例、cpu 门控反例）。
+  `test_lang_asm` 4110 → 4202；NASM 对拍 71 例全一致（B5 传送 85 例、
+  B4 105 例、C3 73 例、B2.5 76 例回归也全绿）。
+- **仍未补**：洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpermil*`、
+  `vshuf*`、`vunpck*`）、`vpmovsx/zx` 12 行、比较类（`vcmpps` 的 EVEX
+  是 k 目的新形态）与标量转换（`vcvt*2si`）。清单见 roadmap B5。
 
 ### 2026-11-15：B5 数据移动与广播的 EVEX 形式（P8 后续）
 

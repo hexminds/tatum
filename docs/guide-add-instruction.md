@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -333,6 +333,20 @@ NASM 的元组类型名直接当比例值。
     `vhaddps`、`vpsign*`）、换了助记符（`vmovdqa`→`vmovdqa32`、
     `vpand`→`vpandd/q`、`vmaskmov`→掩码传送），后两类都不该照着
     原名补行。
+19. **「同族一致」是最容易踩的推断**：`vpsadbw` 的 EVEX 形式**没有
+    掩码**（SDM 指令列写作 `VPSADBW zmm1, zmm2, zmm3/m512`，无
+    `{k1}{z}`），而同族 `vpmullw`/`vpmaddwd` 有。若按同族推断不写
+    `NM`，就会编出 `EVEX.aaa≠0`、硬件不认的字节——而 NASM 会拒绝，
+    对拍才抓得到。**判据只有一个：SDM 指令列里目标操作数后面有没有
+    `{k1}{z}`。**
+20. **无广播的形式，内存操作数必须整宽**：BW 类（`vpabsb/w`、
+    `vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）的 EVEX 行只登记
+    `m512`/`m512bcst`，写 `dword [rax+64]` 报 `operand size mismatch`。
+    这类助记符不能靠"省字节"给宽度前缀留余地。
+21. **元组选错，disp8 压缩整体偏一档**：`dword` 广播配 `T4`
+    （`[rax+64]{1to16}` → `10`），`qword` 广播配 `T8` + `W`
+    （`[rax+64]{1to8}` → `08`）。选错时字节数对不上但指令"看着对"，
+    靠对拍逐字节比对才暴露。
 
 ## 7. 手动开发检查清单〔人工〕
 

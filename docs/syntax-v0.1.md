@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1268,9 +1268,17 @@ dq 0x1234
   `vbroadcastss/sd`（SD 最小 256 位）。三条实测约束：这些传送类
   助记符的 EVEX 形式**没有广播**；`vmovd`/`vmovq`/`vmovnt*` **不
   接受任何装饰符**；`vmovq xmm, xmm` 的 EVEX 用 W1（VEX 版 W0）。
-  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、打包整数
-  （`vpabs*`/`vpmul*`/`vpmax*`）、洗牌与解包（`vpshuf*`/`vshuf*`/
-  `vunpck*`）、比较类与标量转换的 EVEX 新形态、融合乘加（FMA）。
+  打包整数已补 16 个助记符的 EVEX 形式：`vpabsb/w/d`、`vpmaddwd`、
+  `vpmullw/hw/huw`、`vpsadbw`、`vpsubq`、`vpmuldq`、`vpmuludq`、
+  `vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。三条实测约束：dword 广播
+  按 T4（disp8×4）、qword 广播按 T8 + W1（`vpmuldq`/`vpmuludq`/
+  `vpsubq`，disp8×8）；BW 类（`vpabsb/w`、`vpmaddwd`、`vpmull*`
+  的 word 形式、`vpsadbw`）**没有广播**，内存操作数必须整宽（写
+  `dword`/`word` 报 `operand size mismatch`）；`vpsadbw` 的 EVEX
+  形式**没有掩码**（SDM 指令列无 `{k1}{z}`）。
+  剩余缺口为：`vpmovsx`/`vpmovzx` 的 EVEX 形式、洗牌与解包
+  （`vpshuf*`/`vshuf*`/`vunpck*`）、比较类与标量转换的 EVEX 新形态、
+  融合乘加（FMA）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
