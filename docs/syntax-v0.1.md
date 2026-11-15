@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -1219,12 +1219,16 @@ dq 0x1234
   抽取插入/范围/全宽 W1 转换）以及掩码寄存器指令（VEX 编码的
   `kand`/`kmov`/`kshift`/`ktest` 等），装饰符
   `{k}{z}`/`{1toN}`/`{rn-sae}` 等，xmm/ymm 的 EVEX 形式已按
-  `avx512vl` 门控（标量 `.LIG.` 形式豁免，见 9.3 节）；剩余缺口为：
-  BW/DQ 剩余子族（半宽目的/源转换、
-  `vpmovsx`/`vpmovzx` 的 EVEX 形式、`vfpclass` 广播形式、标量
-  `vrangess/sd`、打包形式的 SAE/嵌入式舍入）、gather/scatter、
-  融合乘加（FMA）。`cpu` 只能检查已实现指令的扩展
-  要求，未实现的扩展指令仍报 `unsupported instruction`。
+  `avx512vl` 门控（标量 `.LIG.` 形式豁免，见 9.3 节）；收窄转换族
+  `vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/`vcvtpd2ps`
+  已覆盖 EVEX 的三种宽度、内存与 `{1toN}` 广播形式（含 VEX 收窄行
+  `vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 128 位内存形式）。剩余
+  缺口为：DQ 收窄族（`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/
+  `vcvtps2uqq`/`vcvtqq2ps`/`vcvtuqq2ps`）与宽源/窄源转换
+  （`vcvtudq2pd` 等）、`vpmovsx`/`vpmovzx` 的 EVEX 形式、
+  `vfpclass` 广播形式、标量 `vrangess/sd`、打包形式的 SAE/嵌入式
+  舍入、gather/scatter、融合乘加（FMA）。`cpu` 只能检查已实现指令
+  的扩展要求，未实现的扩展指令仍报 `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
   不支持在表达式中对浮点值做算术。
 - elf64 目标文件（P9）限制：跨节标签差、extern 参与的差、

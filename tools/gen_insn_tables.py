@@ -295,6 +295,8 @@ ENC_BR_RE = re.compile(
 # NM（EVEX 专用）：该形式不接受任何装饰符（VPMOVM2*/VPMOV*2M 的
 # EVEX.aaa 等字段必须为保留值）。
 FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2", "LIG", "NM"}
+# 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
+BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16}
 
 
 def legacy_pp(text: str, line: int) -> int:
@@ -327,7 +329,7 @@ class Form:
                  wait: bool = False, d64: int = 0, no66: int = 0,
                  imm: int = 0, modrm: int = 1, br: int = 0, opc2: int = 0,
                  strkind: int = 0, tuple: int = 0, nomask: int = 0,
-                 lig: int = 0) -> None:
+                 lig: int = 0, bcst: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -355,6 +357,7 @@ class Form:
         self.tuple = tuple
         self.nomask = nomask
         self.lig = lig
+        self.bcst = bcst
 
 
 # ---------------------------------------------------------------------------
@@ -509,6 +512,7 @@ def parse() -> list[Form]:
         tuple_n = 0
         nomask = 0
         lig = 0
+        bcst = 0
         imm = 0
         modrm = 1
         br = 0
@@ -530,6 +534,8 @@ def parse() -> list[Form]:
                 fail(lineno, "L2 is only valid for EVEX forms")
             if "LIG" in flags:
                 fail(lineno, "LIG is only valid for EVEX forms")
+            if set(flags) & set(BCST_FLAGS):
+                fail(lineno, "BC<N> is only valid for EVEX forms")
             if "NM" in flags:
                 fail(lineno, "NM is only valid for EVEX forms")
             pp = PP[m.group(2)]
@@ -550,7 +556,7 @@ def parse() -> list[Form]:
                 flag_text = m.group(1)
                 flags = [f for f in flag_text.split(".") if f]
                 for flag in flags:
-                    if flag not in FLAGS:
+                    if flag not in FLAGS and flag not in BCST_FLAGS:
                         fail(lineno, "unknown encoding flag '%s'" % flag)
                 if len(flags) != len(set(flags)):
                     fail(lineno, "duplicate encoding flag in '%s'" % enc)
@@ -558,6 +564,8 @@ def parse() -> list[Form]:
                     fail(lineno, "NDS and NDD are mutually exclusive")
                 if sum(1 for f in ("L0", "L1", "L2", "LIG") if f in flags) > 1:
                     fail(lineno, "L0/L1/L2/LIG are mutually exclusive")
+                if len(set(flags) & set(BCST_FLAGS)) > 1:
+                    fail(lineno, "at most one BC<N> per form")
                 pp = PP[m.group(2)]
                 map_ = MAP[m.group(3)]
                 opc = int(m.group(4), 16)
@@ -571,6 +579,8 @@ def parse() -> list[Form]:
                 # LIG：LL 被硬件忽略的标量形式（EVEX.vaddss 等）。编码时
                 # LL 恒为 0，且不受 AVX512VL 门控（标量形式只属 AVX512F）。
                 lig = 1 if "LIG" in flags else 0
+                for k in set(flags) & set(BCST_FLAGS):
+                    bcst = BCST_FLAGS[k]
                 l = 2 if "L2" in flags else (
                     1 if "L1" in flags else (
                         0 if ("L0" in flags or lig) else L_AUTO))
@@ -825,7 +835,7 @@ def parse() -> list[Form]:
         forms.append(Form(mn, ops, role, pp, map_, opc, ext, ib, w, l,
                           store, kind, fix, feat_key, lineno, esc, x87mode,
                           wait, d64, no66, imm, modrm, br, opc2, 0,
-                          tuple_n, nomask, lig))
+                          tuple_n, nomask, lig, bcst))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -842,12 +852,24 @@ def parse() -> list[Form]:
     # 永远匹配不上、宽形式被抢占；签名与立即数后缀都相同的两行互为
     # 歧义，直接拒绝。目前只有 GPR 立即数后缀（IMM_CODES）有值域宽窄。
     sig_line: dict[str, Form] = {}
+    bcst_all: dict[str, int] = {}
     prev = None
     for f in forms:
         if f.mn != prev:
             sig_line = {}
+            bcst_all = {}
             prev = f.mn
+        # 广播数量是匹配条件，参与签名：`xmm,m64bcst` 的 L0/BC2 与 L1/BC4
+        # 是两行不同形式，不构成歧义。
         sig = ",".join(f.ops)
+        if f.bcst:
+            sig += "|bc%d" % f.bcst
+        if bcst_all.get(sig, 0) != f.bcst and sig in bcst_all:
+            fail(f.line,
+                 "form of '%s' with operand list '%s' mixes broadcast-"
+                 "unconstrained and BC<N> rows; the unconstrained row "
+                 "shadows the constrained one" % (f.mn, ",".join(f.ops)))
+        bcst_all[sig] = f.bcst
         if sig in sig_line:
             earlier = sig_line[sig]
             if f.imm == earlier.imm:
@@ -927,6 +949,7 @@ typedef struct {
     unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
     unsigned char nomask; /* kind=6：非 0 时禁止装饰符（EVEX.aaa 必须为 0） */
     unsigned char lig;    /* kind=6：LL 被忽略的标量形式，不受 AVX512VL 门控 */
+    unsigned char bcst;   /* kind=6：匹配时所要求的 {1toN} 数量（0=不限） */
     CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
@@ -991,14 +1014,15 @@ def generate(forms: list[Form]) -> str:
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .imm = %d, "
                      ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
-                     ".tuple = %d, .nomask = %d, .lig = %d, .feat = %s },"
+                     ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
+                     ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
                         f.role, f.ext, 1 if f.ib else 0, f.w, f.l,
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.imm, f.modrm,
-                        f.br, f.opc2, f.tuple, f.nomask, f.lig,
+                        f.br, f.opc2, f.tuple, f.nomask, f.lig, f.bcst,
                         feat_ident(f.feat) if f.feat else "0", f.mn))
     lines.append("};\n\n")
 

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -127,6 +127,41 @@ tatum 占优：
 | D9 | `insns.dat` 头部补充"新增指令涉及改动范围"指引（本文第 2 节清单） | ✅ 已实施（2026-11-10） |
 
 ## 5. 实施记录
+
+### 2026-11-15：B2.5 半宽收窄转换 + 广播数量参与匹配（P8）
+
+- **形式模型改造（`BC<N>`）**：收窄转换（`vcvttpd2udq` 等，目的宽度是
+  源的一半）与 `vfpclass` 的同一目的宽度会跨两个 LL，例如
+  `xmm,m64bcst` 的 L0（`{1to2}`）与 L1（`{1to4}`）两行操作数签名完全
+  相同。匹配按行序取首个类型匹配者，靠后那行永远不可达；而把渲染期的
+  广播校验当作区分手段也不行（`enc_insn_db` 命中即 emit，不回溯）。
+- **做法**：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，在
+  匹配循环里作为附加条件（`{1toN}` 的 N 必须等于 `f->bcst`）；LL 仍由
+  每行显式声明（`L0`/`L1`/`L2`），不做推导——先试过「LL 由广播数推导」
+  的方案，`vcvtpd2ps xmm1,[rax]{1to8}` 会被推出 L2 而 L2 的目的必须是
+  ymm，属误接受，故放弃。
+- **生成器校验**：`BC<N>` 参与操作数签名（同签名的 BC2 与 BC4 不再被判
+  为重复行）；同一助记符下不得同时出现 `BC<N>` 行与未约束的广播行
+  （后者遮挡前者，直接报错）；`BC<N>` 只允许 EVEX，且每种形式至多一个。
+- **诊断**：命中类型但广播数量不符时，`bcst_mismatch` 分支报
+  `invalid broadcast count '{1toN}' for '<mn>'`，优先于「操作数类型不符」
+  的通用报错——否则用户看到的是「操作数必须是 xmm 或内存」，而它确实
+  是内存，误导性很强。
+- **数据（收窄族，5 个助记符 25 行）**：`vcvttpd2udq`/`vcvtpd2udq`
+  （`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、
+  pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66）各补 L2/L1/L0 三行 +
+  内存 + 三行广播；`vcvtpd2ps` 原先只有 L2 与 L0，缺 L1。
+- **顺带修正**：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄行原写
+  `xmm,mvx`（L1），会把**无宽度前缀**的内存源默认成 256 位，NASM 给的是
+  128 位（`c5 f9 5a 48 20` vs tatum 的 `c5 fd 5a 48 20`）——静默错误
+  字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后，既有单元用例
+  `vcvtpd2ps xmm0, [rax]` 的期望值随之更正。
+- **测试**：新增 24 例（三宽度各形态、内存 disp8 压缩、三档广播、
+  2 条广播数量反例、VL 门控反例、VEX 回退、zmm 目的反例），字节全部
+  经 NASM 3.02 核对；`test_lang_asm` 3754 → 3798 项；套件 215/215。
+- **文档**：`insns.dat` 头部补 `BC<N>`；`guide-add-instruction` 补标志行
+  与陷阱第 11 条；syntax §9.7 更新覆盖范围；requirements/traceability
+  FR-31 转「部分」。
 
 ### 2026-11-15：B3 AVX-512VL 门控（P8）
 

@@ -3556,6 +3556,9 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col) {
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
     bool imm_blocked = false;
+    bool bcst_mismatch = false;
+    int  bcst_got = 0;
+    const Operand *bcst_op = NULL;
 
     for (unsigned k = 0; k < d->n_forms; k++) {
         const InsnForm *f = &INSN_FORMS[d->first_form + k];
@@ -3588,6 +3591,30 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 imm_blocked = true;
                 continue;
             }
+            /* 广播数量参与匹配：同一操作数签名下，半宽转换与 vfpclass 的
+             * L0/L1/L2 广播行只差 {1toN} 的数量，靠行序无法区分，必须按
+             * 数据行登记的 BC<N> 过滤。 */
+            if (f->bcst) {
+                bool bc_ok = false;
+                for (int p = 0; p < (int)ol->n; p++) {
+                    if (ol->ops[p].bcst == (int)f->bcst) {
+                        bc_ok = true;
+                        break;
+                    }
+                }
+                if (!bc_ok) {
+                    if (!bcst_mismatch) {
+                        bcst_mismatch = true;
+                        for (int p = 0; p < (int)ol->n; p++) {
+                            if (ol->ops[p].bcst) {
+                                bcst_got = ol->ops[p].bcst;
+                                bcst_op = &ol->ops[p];
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
             /* 逐形式能力检查：同一助记符可混有 VEX/EVEX 等不同扩展
              * 要求的形式（InsnDef.feat 只登记首形式的最低要求）。 */
             if (!cpu_allows(a, f->feat, d->mn, line, col)) {
@@ -3610,6 +3637,15 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             best_type = f->ops[pos];
             best_vw = vw;
         }
+    }
+
+    /* 有形式只差广播数量时，报广播数量错误比报操作数类型错误更贴近
+     * 实际写错的地方（类型是匹配的，错的是 {1toN} 的 N）。 */
+    if (bcst_mismatch) {
+        diag_error_at(a->file, bcst_op->line, bcst_op->col,
+                      "invalid broadcast count '{%dto%d}' for '%s'", 1,
+                      bcst_got, d->mn);
+        return false;
     }
 
     /* 全部形式失败。个数都不符时按首个形式的期望个数报告。 */

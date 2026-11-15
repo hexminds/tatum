@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -88,6 +88,7 @@ source_of_truth: false
 | W | W0/W1 | `W` 标志只表示 W=1 |
 | NDS/NDD | `EVEX.NDS`/`EVEX.NDD` | NDS=第二操作数进 vvvv；NDD=第一操作数进 vvvv |
 | L | `L0`/`L1`/`L2`/`LIG` | 操作数宽度不能唯一确定时强制；`LIG` 为标量形式（LL 被忽略、免 VL 门控） |
+| BC | `BC2`/`BC4`/`BC8`/`BC16` | 把 `{1toN}` 的 N 作为匹配条件（同签名多行只差广播数量时必须用） |
 | 修饰 | `/r`、`/s`、`+ib`、`NM` | `/s` 是存储形式，目的在 ModRM.rm |
 | 元组 | `TFV` 或 `T4/T8/T16/T32/T64` | NASM 的 fv/hv/t1s/t2 是元组类型，不是比例值 |
 | 扩展键 | `avx512bw`、`avx512dq` | 按形式检查，不是按助记符 |
@@ -228,6 +229,7 @@ EVEX 常用组合：
 - `EVEX.NDD.<pp>.<map>:<opc>/N+ib`：立即数移位/旋转，目标进 vvvv；
 - `EVEX.L0/L1/L2`：操作数宽度不能唯一确定时强制 LL；`EVEX.LIG`：
   标量形式，LL 被硬件忽略，编码时恒 0 且不受 `avx512vl` 门控；
+  `EVEX.BC<N>`：该形式只匹配 `{1toN}`（N 相同的行才可达）；
 - `EVEX.NM`：该形式不接受任何装饰符；
 - `/s`：存储形式，目的在 ModRM.rm，源在 ModRM.reg；
 - `.T4/.T8/.T16...`：固定 disp8 比例；`.TFV`：比例随形式宽度。
@@ -281,7 +283,12 @@ NASM 的元组类型名直接当比例值。
    `enc_insn_db` 统一补检。标量形式（`EVEX.NDS.LIG...`）是例外，
    只属 `avx512f`；新增标量 EVEX 行必须写 `LIG` 而不是 `L0`，
    否则会被误判为需要 VL。
-11. **广播形式别漏登记**：dword/qword 元素的 pack/unpack 族
+11. **广播数量要进匹配**：收窄转换与 `vfpclass` 的同一目的宽度
+    会跨两个 LL，`xmm,m64bcst` 的 L0 与 L1 行签名一模一样。此时必须
+    给每行加 `BC<N>`，否则靠后那行永远选不到（匹配按行序取首个类型
+    匹配者）。写完要验反例：`{1to4}` 配 L2 目的必须是干净报错，不能
+    编出错误字节。
+12. **广播形式别漏登记**：dword/qword 元素的 pack/unpack 族
     （如 `vpackssdw`/`vpackusdw`、`vpunpckl/h dq/qdq`）也有广播
     形式；只写 TFV 行会留下可达性缺口。
 

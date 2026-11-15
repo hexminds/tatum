@@ -405,6 +405,104 @@ static void run_tests(void) {
         asm_ok("vprold xmm1, xmm2, 1\n", w, sizeof w);
     }
 
+    /* ---------------- B2.5 半宽转换（pd→udq/dq/ps 族） ----------------
+     * 收窄转换的目的宽度是源的一半：L2 目的 ymm、L1/L0 目的 xmm，同一
+     * 目的宽度跨两个 LL，靠内存宽度（m128/m256）或广播数量区分。字节
+     * 均按 NASM 3.02 核对。 */
+
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x48, 0x78, 0xCA};
+        asm_ok("cpu avx512f\nvcvttpd2udq ymm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x49, 0x78, 0xCA};
+        asm_ok("cpu avx512f\nvcvttpd2udq ymm1{k1}, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x28, 0x78, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttpd2udq xmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x08, 0x78, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttpd2udq xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0xAA, 0x78, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttpd2udq xmm1{k2}{z}, ymm2\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x08, 0x78, 0x48, 0x04};
+        asm_ok("cpu skylake-avx512\nvcvttpd2udq xmm1, [rax+64]\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x4B, 0x79, 0xCA};
+        asm_ok("cpu avx512f\nvcvtpd2udq ymm1{k3}, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x48, 0xE6, 0xCA};
+        asm_ok("cpu avx512f\nvcvttpd2dq ymm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x48, 0xE6, 0xCA};
+        asm_ok("cpu avx512f\nvcvtpd2dq ymm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0xA9, 0x5A, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvtpd2ps xmm1{k1}{z}, ymm2\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x48, 0xE6, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvcvtpd2dq ymm1, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x08, 0x78, 0x48, 0x02};
+        asm_ok("cpu skylake-avx512\nvcvttpd2udq xmm1, [rax+32]\n", w,
+               sizeof w);
+    }
+
+    /* 广播形式：同一操作的 L0/L1/L2 行签名相同，只有 {1toN} 的数量不同，
+     * 由数据行的 BC<N> 参与匹配。 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x58, 0x78, 0x08};
+        asm_ok("cpu avx512f\nvcvttpd2udq ymm1, [rax]{1to8}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x18, 0x78, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvttpd2udq xmm1, [rax]{1to2}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFC, 0x38, 0x79, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvtpd2udq xmm1, [rax]{1to4}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x38, 0x5A, 0x08};
+        asm_ok("cpu skylake-avx512\nvcvtpd2ps xmm1, [rax]{1to4}\n", w,
+               sizeof w);
+    }
+    /* 广播数量与形式宽度不符时必须是干净的错误，不能编出错误字节 */
+    asm_fail("cpu skylake-avx512\nvcvttpd2udq ymm1, [rax]{1to4}\n");
+    asm_fail("cpu skylake-avx512\nvcvtpd2ps xmm1, [rax]{1to8}\n");
+
+    /* 收窄族：xmm/ymm 目的仍需 avx512vl；存在 VEX 等价形式时按行序走 VEX */
+    asm_fail("cpu avx512f\nvcvttpd2udq xmm1, ymm2\n");
+    {
+        const unsigned char w[] = {0xC5, 0xFD, 0xE6, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvttpd2dq xmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        /* 无宽度前缀的内存默认 128 位源（VEX.L0） */
+        const unsigned char w[] = {0xC5, 0xF9, 0xE6, 0x48, 0x20};
+        asm_ok("cpu skylake-avx512\nvcvttpd2dq xmm1, [rax+32]\n", w,
+               sizeof w);
+    }
+    /* 目的不能是 zmm（L2 目的为 ymm） */
+    asm_fail("cpu avx512f\nvcvtpd2udq zmm1, zmm2\n");
+
     /* ---------------- 指令编码 ---------------- */
 
     {
@@ -4114,7 +4212,8 @@ static void run_tests(void) {
     }
     /* 收窄内存源：裸内存按 256 位处理 */
     {
-        const unsigned char w[] = {0xC5, 0xFD, 0x5A, 0x00};
+        /* 无宽度前缀的内存默认 128 位源（VEX.L0，与 NASM 一致） */
+        const unsigned char w[] = {0xC5, 0xF9, 0x5A, 0x00};
         asm_ok("vcvtpd2ps xmm0, [rax]\n", w, sizeof w);
     }
     {

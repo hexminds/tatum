@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
@@ -634,3 +634,51 @@ source_of_truth: true
   D1–D5 未启动。`avx512vl` 目前只由代码门控要求，尚无数据行的
   `feat` 字段使用它（属预期，行级 feat 表达不了宽度区分）。
 - **详情**：`.ai/sessions/SESSION-20261115-05.md`。
+
+### 2026-11-15 P8-B2.5（上）：半宽收窄转换与广播数量匹配
+
+- **提交**：见本节末尾「补记」。
+- **修改内容**：
+  - 形式模型：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，
+    把 `{1toN}` 的 N 变成**匹配条件**。起因是收窄转换与 `vfpclass` 的
+    同一目的宽度跨两个 LL，`xmm,m64bcst` 的 L0/L1 两行操作数签名完全
+    相同，而行序匹配取首个类型匹配者、命中即 emit 不回溯，靠后那行
+    永远不可达。LL 仍由每行显式声明。
+  - 先试过「LL 由广播数推导」的替代方案并放弃：`vcvtpd2ps xmm1,
+    [rax]{1to8}` 会被推出 L2，而 L2 的目的必须是 ymm，属误接受。
+  - 生成器校验：`BC<N>` 参与操作数签名（同签名 BC2/BC4 不再被判重复）；
+    同一助记符下禁止 `BC<N>` 行与未约束广播行共存（后者遮挡前者）；
+    `BC<N>` 只允许 EVEX、每形式至多一个。
+  - 诊断：`bcst_mismatch` 分支报 `invalid broadcast count '{1toN}' for
+    '<mn>'`，优先于「操作数类型不符」的通用报错（后者会说「必须是
+    xmm 或内存」，而它确实是内存，误导性强）。
+  - 数据：收窄族 5 个助记符补 25 行——`vcvttpd2udq`/`vcvtpd2udq`
+    （`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、
+    pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66），各 L2/L1/L0 三行 +
+    内存 + 三档广播；`vcvtpd2ps` 原缺 L1。
+  - 顺带修正既有缺陷：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄
+    行原写 `xmm,mvx`（L1），把**无宽度前缀**的内存源默认成 256 位，
+    NASM 给 128 位（`c5 f9 5a 48 20` vs 原 `c5 fd 5a 48 20`）——静默
+    错误字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后。
+- **修改范围**：`tools/insns.dat`（25 行新增 + 6 行 VEX 收窄行改写 +
+  头部 `BC<N>` 说明）、`tools/gen_insn_tables.py`（BC 解析、签名参与、
+  遮挡校验）、`src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`
+  （匹配期广播过滤 + 诊断）、`tests/unit/test_lang_asm.c`、
+  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
+  `docs/guide-add-instruction.md`、`docs/testing.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/development-status.md`。
+- **新增测试**：24 例——三宽度各形态（ymm/zmm、xmm/ymm、xmm/xmm）、
+  `{k}`/`{z}` 组合、disp8 压缩（`[rax+64]`→`48 04`、`[rax+32]`→`48 02`、
+  `[rax+64]`→`48 01`）、三档广播（`{1to2}`/`{1to4}`/`{1to8}`）、
+  2 条广播数量反例、VL 门控反例、VEX 回退与 128 位内存默认、zmm 目的
+  反例。字节全部经 NASM 3.02 逐条核对（36 条比对 0 差异）。
+  `test_lang_asm` 3754 → 3798 项检查。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
+  编译零告警；`check_insn_tables.py` 表头一致；`check_docs --selftest`、
+  `doc_version --check`、`gen_test_docs --check` 通过。
+- **遗留问题**：FR-31 转「部分」——DQ 收窄族（`vcvttps2qq`/`vcvtps2qq`/
+  `vcvttps2uqq`/`vcvtps2uqq`/`vcvtqq2ps`/`vcvtuqq2ps`）、宽/窄源转换
+  （`vcvtudq2pd` 等）、`vfpclass` 广播（BC4/BC8/BC16）未做；打包形式的
+  SAE/嵌入式舍入仍不支持（`rc` 仅允许标量 L0）。
+- **详情**：`.ai/sessions/SESSION-20261115-06.md`。
