@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1358,8 +1358,7 @@ source_of_truth: true
 
 ### 2026-11-17 P8-D5：SSE4a 四条与 +ib2 双立即数（6 个形式）
 
-- **提交**：待授权（本批改动集：`insns.dat` / 生成器 / `lang_asm.c` /
-  测试 / 8 份文档）。
+- **提交**：`b2aa9d8`（数据/表单层/编码/测试）、`6421cfe`（文档与交接）。
 - **修改内容**：
 
   - 数据（`tools/insns.dat`）：新增 D5 小节 6 个形式 / 4 个助记符——

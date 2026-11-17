@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -396,8 +396,9 @@ B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）、C3 gather/scatter
 （`6e68bc8`）、B4 ER/PF（`1625a79`）与 B5 七片同批提交，D1 FMA3
 （`0ca0dcb`）连同测试报告补充（`3533e4a`）、D2 F16C（`92d7464`、
 `c208d70`、`5182e70`）、D3 AES-NI/VAES（`003f868`、`088ddda`、
-`260a827`）、D4 BMI2（`d02b1c2`、`74fe3e3`、`495e20d`）均已入库；
-**D5 SSE4a 本批尚未提交**（等授权），origin/master 停在 `260a827`。
+`260a827`）、D4 BMI2（`d02b1c2`、`74fe3e3`、`495e20d`）、D5 SSE4a
+（`b2aa9d8`、`6421cfe`）均已入库；**D5 尚未推送**，origin/master 停在
+`260a827`（D4/D5 两批共 5 个提交待推）。
 Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **6292** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。
