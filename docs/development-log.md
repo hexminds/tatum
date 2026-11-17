@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1257,7 +1257,8 @@ source_of_truth: true
 
 ### 2026-11-17 P8-D3：AES-NI 与 VAES、组合能力键与 DAG 闭包（16 行）
 
-- **提交**：待提交。
+- **提交**：`003f868`（feat：数据/生成器/诊断/测试）、`088ddda`（docs：
+  文档与交接）。
 - **修改内容**：
   - 数据（`tools/insns.dat`，16 行 / 12 个形式族）：传统 AES-NI 六条
     （`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/
