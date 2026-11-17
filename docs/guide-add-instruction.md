@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -459,6 +459,22 @@ NASM 的元组类型名直接当比例值。
     （同样 T8/T16/T32）。于是 `[rax+8]` 与 `[rax+16]` 会在不同宽度下
     落进同一个 disp8（`01`）。判据是「窄的那一侧的元素数 × 元素字节
     数」，与助记符的方向无关，只能用 NASM 的 disp8 反推核对。
+41. **一条扩展键可以要求两条分支同时具备**（D3 新增的机制）。数据侧
+    两种写法：`cpus.dat` 的 `parent` 列写逗号（`vaes` = `avx,aes`，
+    生成器按 DAG 求闭包），`insns.dat` 的 `feat` 列写 `a+b`
+    （`vaes+avx512f`，生成器按位或输出，`cpu_has` 的
+    `(mask & feat) == feat` 即给出位与语义）。**别为组合另造新键**：
+    `vaes512` 之类会凭空多出一个用户可见的 cpu 名。
+42. **不是所有新助记符都有全部宽度**。VAES 的 `vaesimc`/
+    `vaeskeygenassist` 只有 VEX.128（vvvv 保留、无 256/EVEX），加行前
+    先去 iced-x86 的 `Code` 表核对变体名（`VEX_VAESIMC_XMM_*`），
+    不要按「同族都有三档」推断。
+43. **EVEX 前缀不等于可以使用装饰符**。VAES 的 EVEX 形式占 4 字节
+    前缀却完全不支持 `{k}{z}`/广播/SAE（SDM 操作数表无 `{k1}{z}`，
+    NASM 与 iced 都拒绝），数据行必须标 `NM`；漏标会让 `{k1}` 被
+    静默接受并编出非法编码。判据是**SDM 操作数表有没有 `{k1}{z}`**，
+    不是「有没有 EVEX 前缀」。同理 intel 型号表的门控不能照抄 NASM
+    数据（NASM 把 VEX.128 VAES 标成只要 AVX）。
 
 ## 7. 手动开发检查清单〔人工〕
 

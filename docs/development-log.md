@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1254,3 +1254,58 @@ source_of_truth: true
   `insns.dat` 规模示例 853/1462→971/1984，均为此前批次未同步）。
 - **详情**：`.ai/sessions/SESSION-20261117-01.md`；
   `.ai/bug-log.md` BUG-010；`docs/design-insn-tables.md` §5「D2」条。
+
+### 2026-11-17 P8-D3：AES-NI 与 VAES、组合能力键与 DAG 闭包（16 行）
+
+- **提交**：待提交。
+- **修改内容**：
+  - 数据（`tools/insns.dat`，16 行 / 12 个形式族）：传统 AES-NI 六条
+    （`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/
+    `aeskeygenassist`，`SSE.66.0F38` 与 `SSE.66.0F3A`+imm8）；VAES
+    `vaesenc`/`vaesenclast`/`vaesdec`/`vaesdeclast` 各两行（VEX
+    `vx,vx,vx/mvx` 覆盖 128/256、EVEX `vzx,vzx,vzx/mvzx` 标 `NM` 与
+    `TFV` 覆盖三宽度）、`vaesimc`/`vaeskeygenassist` 各一行
+    （只有 VEX.128）。形式 1984→2000、助记符 971→983。
+  - 组合能力（`tools/gen_cpu_tables.py`、`tools/gen_insn_tables.py`）：
+    `cpus.dat` 的 `parent` 列支持逗号（DAG 闭包 + 环检测），新增
+    `[isa]` 键 `vaes`（`avx,aes`，42 个键）；`insns.dat` 的 `feat`
+    列支持 `a+b`（位与，EVEX 行写 `vaes+avx512f`）。`cpu_feat_name`
+    改为按位拼名（`"AVX-512F and VAES"`），调用点传入缓冲区。
+  - 诊断（`src/lang_asm.c`）：形状全中、只缺扩展时优先报能力缺口
+    （新增 `feat_full`）。此前 `cpu avx512f` + `vaesenc zmm1, zmm2,
+    zmm3` 会报「operand 1 must be an xmm or ymm register」；同一改动
+    也让 `cpu avx2` + `vaddps zmm…` 报 `requires AVX-512F`。
+  - 型号表（`tools/cpus.dat`）：Intel 行补 `aes` 17 个（Westmere 起）、
+    补 `vaes` 7 个（icelake、tigerlake、alderlake、raptorlake、
+    sapphirerapids、zen3、zen4）；Skylake-SP/Cascade Lake 无 VAES，
+    不补。见 BUG-011。
+- **修改范围**：`tools/insns.dat`、`tools/cpus.dat`、
+  `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、
+  `src/lang_insn_tables.h`（生成）、`src/lang_cpu_tables.h`（生成）、
+  `src/lang_asm.c`（诊断）、`tests/unit/test_lang_asm.c`、
+  `tests/check_doc_cpu_names.py`、`docs/design-insn-tables.md`、
+  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
+  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：77 个用例（46 正例 + 27 反例 + 4 例诊断文案断言，计
+  154 项检查）。正例覆盖传统六条（寄存器/内存/高编号/imm8 边界）、
+  VEX 128/256 与 EVEX 三宽度、`disp8` 64 字节刻度与 disp32 回退、
+  `cpu vaes` 同时编出两族、`cpu westmere`/`haswell`/`zen3`/`zen4`/
+  `icelake` 的型号门控；反例含 `sse42`/`avx`/`aes`/`haswell`/
+  `skylake-avx512`/`cascadelake`/`zen3`/`avx512f` 的门控、无 256 位
+  `vaesimc`、宽度混用、缺 imm8、imm8 越界、以及 EVEX VAES 的
+  `{k}`/`{z}`/`{sae}`/广播一律被拒。文案断言覆盖单键
+  （`requires AES-NI`/`requires VAES`）与组合
+  （`requires AVX-512F and VAES`）。`test_lang_asm` 5888 → 6042。
+- **执行命令/结果**：`python tools/gen_cpu_tables.py`（42 features /
+  61 cpus）与 `python tools/gen_insn_tables.py`（983 / 2000）重新生成；
+  `cmake --build build --config Debug|Release` 零告警；
+  `ctest --test-dir build -C Debug|Release` 均 **215/215**；NASM 3.02
+  逐字节对拍 **75 例 0 差异**（47 正例、12 例双方都拒、2 例「NASM
+  更宽」单侧断言、14 例 cpu 门控，`python temp/gs/cmp_d3.py`）；
+  10 个历史对拍套件零回归。
+- **遗留问题**：D 组待续 D4 BMI2（NDS3 第三操作数角色）与 D5 SSE4a
+  （`+ib2`）、D6 MMX 评估。NASM 的 VAES **门控标注**不可信（VEX.128
+  行写成只要 `AVX`），tatum 只对齐字节、不对齐门控。
+- **详情**：`.ai/sessions/SESSION-20261117-02.md`；
+  `.ai/bug-log.md` BUG-011；`docs/design-insn-tables.md` §5「D3」条。

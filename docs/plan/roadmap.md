@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -66,13 +66,13 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
-| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C 已完成） | A | 数据为主（D3/D4 有评估点） |
+| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C、D3 AES-NI/VAES 已完成） | A | 数据为主（D4 有评估点） |
 | D6 | MMX 评估 | 无 | 评估 |
 | E | 手写编码器迁移评估 | 无 | 评估 |
 | F | 性能改进（可选） | 无 | 重构 |
 
 执行顺序：A →（B1 与 C1/C2 并行）→ B2/B3 → C3 → B4 → D1–D5 → E → F。
-D1 已于 2026-11-16、D2 于 2026-11-17 完成，D 组待续 D3–D5。
+D1 于 2026-11-16、D2 与 D3 于 2026-11-17 完成，D 组待续 D4–D5。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
 
@@ -285,7 +285,7 @@ k 的位置，未改 EVEX 路径。
   B2.5 批次的 76 例回归 0 差异。
 
 
-## 6. 任务组 D：VEX 时代缺口（D1–D2 已完成，D3–D6 未开始）
+## 6. 任务组 D：VEX 时代缺口（D1–D3 已完成，D4–D6 未开始）
 
 依据：`cpus.dat` 中 `fma`/`f16c`/`aes`/`bmi2`/`sse4a` 键已存在且无指令
 使用。
@@ -294,7 +294,7 @@ k 的位置，未改 EVEX 路径。
 | --- | --- | --- |
 | D1 FMA3 | `vfmadd/vfmsub/vfnmadd/vfnmsub` + `vfmaddsub/vfmsubadd` × 132/213/231 × ps/pd/ss/sd（60 助记符，**已完成**） | 纯数据，可用 `$group` 组宏 |
 | D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入，**已完成**） | 数据为主（顺带修了一处存储形式的舍入缺陷） |
-| D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类 | **评估点**：VAES 需 `avx ∧ aes` 组合键，现有 `feat` 单键 |
+| D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类（**已完成**） | 评估点已落地：`feat` 现支持 `a+b` 组合、`cpus.dat` 的 `parent` 支持逗号（`vaes` = `avx,aes`） |
 | D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx` | **评估点**：第三操作数需新角色（NDS3） |
 | D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq` | **评估点**：双立即数需 `+ib2` |
 | D6 MMX | 评估 mm0–mm7 寄存器类与 0F 编码成本 | 默认延后；实施前须改 §9.7 |
@@ -329,6 +329,29 @@ k 的位置，未改 EVEX 路径。
   一直未暴露）。属 FR-59 / BUG-010。
 - **验证**：NASM 3.02 对拍 76 例 0 差异；`test_lang_asm` 5776→5888；
   10 个历史对拍套件全 0 差异。细节见 `design-insn-tables.md` §5。
+
+**D3 完成情况**（2026-11-17）：
+
+- **评估点落地**：VAES 要「AVX ∧ AES」。经用户确认走**数据侧组合**：
+  `cpus.dat` 的 `parent` 列允许逗号（DAG 闭包），`insns.dat` 的
+  `feat` 列允许 `a+b`（位与）；`cpu` 指令语法不变，语言面只多一个
+  `[isa]` 键 `vaes`。备选方案（单父 `vaes`、`cpu a + b` 拼接语法）
+  被否：前者让 `cpu vaes` 编不出传统 AES-NI，后者把组合语义塞进
+  语言面。
+- **数据**：16 行 / 12 个助记符（形式 1984→2000、助记符 971→983）。
+  传统六条是纯数据；VAES 四条各用一行 `vx`/`vzx` 覆盖 VEX 128/256
+  与 EVEX 三宽度，`vaesimc`/`vaeskeygenassist` 只有 VEX.128。
+- **三条易错事实**：EVEX VAES **不接受任何装饰符**（标 `NM`，漏标
+  会静默接受 `{k1}` 并编出非法编码）；512 位内存按 TFV 压缩 disp8
+  （64 字节刻度）；EVEX 128/256 只能由高编号寄存器触发。
+- **门控不抄 NASM**：NASM 把 VEX.128 VAES 标成只要 `AVX`，
+  tatum 一律要求 `vaes`（只对齐字节，不对齐门控）。
+- **顺带修两处**：① 形状全中、只缺扩展时改报能力缺口（原先给
+  「操作数必须是 xmm/ymm」，误导）；② Intel 型号行自 Westmere 起
+  全缺 `aes`、VAES 型号缺 `vaes`（BUG-011），已补齐 17 + 7 个型号。
+- **验证**：NASM 3.02 对拍 75 例 0 差异；`test_lang_asm`
+  5888→6042；Debug/Release ctest 均 215/215。细节见
+  `design-insn-tables.md` §5。
 
 评估结论记录到 `design-insn-tables.md` §5。
 

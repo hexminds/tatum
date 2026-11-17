@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -719,6 +719,11 @@ dq 0x1234
     `f16c`、`bmi2`、`aes`、`avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
     `i8086`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独使用。
+  - `vaes`（VAES）是**唯一有两个父级**的键（`avx` 与 `aes`）：硬件上
+    VAES 蕴含 AVX 与 AES-NI，故 `cpu vaes` 同时点亮三位——既编得出
+    VAES 的三操作数指令，也编得出传统的六条 AES-NI；反之 `cpu aes`
+    或 `cpu avx` 都编不出 VAES 指令。需要 AVX-512 的 512 位 VAES
+    形式时用型号名（`icelake`、`zen4` 等）。
   - x86-64 基线：`x86-64`、`x64`、`generic64`、`baseline`（包含
     SSE2）。
   - CPU 型号：`[cpu]` 表共 61 条条目，含 58 个实际型号与上列 3 个
@@ -748,6 +753,11 @@ dq 0x1234
   - `cpu all`：取消限制。
   - 指令所需扩展不在当前能力集合内时报错，例如
     `instruction 'roundss' requires SSE4.1, which is not enabled by cpu 'x86-64'`。
+    数据行可把一个形式登记为需要**多位**扩展（`feat` 列写 `a+b`，
+    见 `tools/insns.dat` 的 `vaes+avx512f`），此时诊断按位序列出全部
+    缺口：`instruction 'vaesenc' requires AVX-512F and VAES, which is not
+    enabled by cpu 'vaes'`。形状全中而只是能力不足时优先报能力缺口，
+    不会退化成「操作数必须是 xmm/ymm」。
   - AVX-512VL：EVEX 形式的有效向量长度小于 512 位（xmm/ymm）时，
     硬件要求 `avx512vl`；因此即使数据行只登记了 `avx512f`/`avx512bw`/
     `avx512dq`，此类形式仍额外要求 `avx512vl`，否则报
@@ -1351,7 +1361,24 @@ dq 0x1234
   （bit2 表示改用 MXCSR），不是 `{rn-sae}` 装饰符，越界立即数按 imm8
   原样收。注意本实现**没有 oword/yword 尺寸前缀**：128/256 位内存
   操作数直接写 `[rax]`，宽度由命中的形式决定。
-  剩余缺口为：AES-NI、BMI2、SSE4a（D3–D5）与 MMX（D6 待评估）。
+  AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
+  `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
+  DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/
+  `vaesdeclast` 是 NDS 三操作数的 VEX 128/256 与 EVEX 三宽度，
+  `vaesimc`/`vaeskeygenassist` **只有 VEX.128**（vvvv 为保留值，没有
+  256 位与 EVEX 形式）。四条实测约束：VAES 是独立的 CPUID 特性，
+  硬件上蕴含 AVX 与 AES-NI，故 `cpu vaes` 同时点亮三位，而 `cpu aes`
+  只能编传统六条、`cpu avx` 一条 VAES 也编不出；EVEX 形式虽占 4 字节
+  前缀但**不接受任何装饰符**（无 `{k}{z}`/广播/SAE，NASM 报
+  `mask not permitted`、iced-x86 报不支持 opmask），写成
+  `does not accept mask or broadcast decorators`；512 位内存源按 **TFV**
+  压缩 disp8（64 字节刻度，`[rax±64]` 走 disp8、±65 退 disp32）；
+  128/256 位的 EVEX 只能由 `xmm16`–`xmm31`/`ymm16`–`ymm31` 触发，
+  低编号寄存器先命中 VEX 行。与 NASM 的两处既有语法差异同样适用：
+  NASM 收 NDS 两操作数简写（`vaesenc xmm1, xmm2`），本实现要求写全
+  三个操作数；`aeskeygenassist` 的 imm8 越界（如 256）本实现报错，
+  NASM 按字节截断。
+  剩余缺口为：BMI2、SSE4a（D4–D5）与 MMX（D6 待评估）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

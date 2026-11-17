@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -27,7 +27,7 @@ source_of_truth: true
   BW / DQ / CD …），组内新增指令不新增 FR，只在 `syntax-v0.1.md` §9
   覆盖表登记。
 
-当前共 **59 条 FR + 6 条 NFR**。
+当前共 **61 条 FR + 6 条 NFR**。
 
 ## 2. 状态定义
 
@@ -97,7 +97,7 @@ source_of_truth: true
 | FR-30 | AVX-512VL 门控：xmm/ymm 的 EVEX 形式须由 `avx512vl` 许可（`.LIG.` 标量形式豁免） | 已实现 |
 | FR-31 | 半宽目的/源转换与 `vfpclass` 广播 | 已实现 |
 | FR-32 | gather / scatter（VSIB 寻址） | 已实现 |
-| FR-33 | VEX 时代缺口：FMA3 / F16C / AES-NI / BMI2 / SSE4a | 部分（FMA3 见 FR-56、F16C 见 FR-58；AES-NI/BMI2/SSE4a 未实现） |
+| FR-33 | VEX 时代缺口：FMA3 / F16C / AES-NI / BMI2 / SSE4a | 部分（FMA3 见 FR-56、F16C 见 FR-58、AES-NI 见 FR-60；BMI2/SSE4a 未实现） |
 | FR-34 | 标量浮点与 x87 指令 | 已实现 |
 | FR-35 | 手写编码器指令：`in`/`out`、描述符指令、字符串指令 | 已实现 |
 | FR-36 | CPU 与 isa 门控：`cpu` 指令接受的名字与扩展键集合 | 已实现 |
@@ -114,6 +114,8 @@ source_of_truth: true
 | FR-57 | 混合 VEX/EVEX 助记符的扩展门控按**形式**而非助记符判定：能力不足记缺口继续试，全部形式试完仍无命中才诊断（修掉 `cpu avx512f` 下 EVEX FMA 不可用、以及同助记符其它形式被首个形式封死的缺陷） | 已实现 |
 | FR-58 | F16C 转换 `vcvtph2ps`/`vcvtps2ph` 的 VEX 与 EVEX 形式（源/目的宽度恒差一档；`hvm` 元组按窄的一侧取 T8/T16/T32；强制前缀为 66；载入无广播、`{sae}` 只属 512 位且要求寄存器源；存储 512 位的 `{sae}` 只支持寄存器目的、内存目的配舍入明确拒绝；`vcvtps2ph` 的舍入由 imm8 低 2 位承担而非 `{rn-sae}`） | 已实现 |
 | FR-59 | 存储形式（`/s`）的舍入/SAE 装饰符定位：尾随独立组要能取到被转换数据源（ModRM.reg）上的舍入语义，位置校验与取值口径统一，寄存器源判据按真实数据操作数取（修掉 `EVEX.b` 被静默丢弃） | 已实现 |
+| FR-60 | AES-NI 与 VAES：传统六条（`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/`aeskeygenassist`，66 前缀 SSE 形式）与 `vaesenc`/`vaesenclast`/`vaesdec`/`vaesdeclast`（NDS 三操作数的 VEX 128/256 与 EVEX 三宽度，EVEX 无任何装饰符、512 位按 TFV 压缩 disp8）、`vaesimc`/`vaeskeygenassist`（只有 VEX.128） | 已实现 |
+| FR-61 | 组合能力要求：一个形式可同时要求多条扩展（`insns.dat` 的 `feat` 写 `a+b`，按位与判定），并可在 `cpus.dat` 用逗号父级定义跨分支的扩展（`vaes` = `avx,aes`）；诊断按位序列出全部缺口（`requires AVX-512F and VAES`），形状全中而能力不足时优先报缺口 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2217 行 / 1984 个形式 / 971 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2258 行 / 2000 个形式 / 983 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
@@ -130,6 +130,7 @@ tatum 占优：
 | B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx`、标量比较、标量转换、k 目的比较七片） | ✅ 已实施（2026-11-16 全部完成，记录见 §5） |
 | D1 | FMA3（`vfmadd/vfmsub/vfnmadd/vfnmsub` 的 132/213/231 三序 × ps/pd/ss/sd，含 `vfmaddsub/vfmsubadd`） | ✅ 已实施（2026-11-16，记录见 §5） |
 | D2 | F16C（`vcvtph2ps`/`vcvtps2ph`，后者为 `/s` 存储 + imm8 舍入） | ✅ 已实施（2026-11-17，记录见 §5） |
+| D3 | AES-NI（传统 SSE 六条）与 VAES（VEX/EVEX；`feat` 组合键 `vaes+avx512f`） | ✅ 已实施（2026-11-17，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -218,6 +219,60 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-17：D3 AES-NI 与 VAES（组合能力键、DAG 闭包）
+
+- **起点**：D 组第三片。交接标注的评估点成立——VAES 要求「AVX ∧
+  AES」两把钥匙同时到位，而 `InsnDef.feat`/`InsnForm.feat` 是单键、
+  `cpu` 只收一个名字（RISK-03）。本批先定语义再动手。
+- **决策（用户确认）**：走**数据侧组合**。`cpus.dat` 的 `parent` 列
+  允许逗号（DAG 闭包），`insns.dat` 的 `feat` 列允许 `a+b`（位与）；
+  语言面只多一个 `[isa]` 键 `vaes`，`cpu` 指令语法不变。备选的两条
+  （单父 `vaes`、新增 `cpu a + b` 拼接语法）见交接记录。
+- **数据**：16 行 / 12 个助记符（形式 1984→2000、助记符 971→983；
+  `insns.dat` 含注释 2217→2258 行）。传统 AES-NI 六条是纯数据
+  （`SSE.66.0F38` 与 `SSE.66.0F3A`+imm8）；VAES 四条用**一行**
+  `vx,vx,vx/mvx` 覆盖 VEX 128/256、一行 `vzx,vzx,vzx/mvzx` 覆盖
+  EVEX 三宽度，`vaesimc`/`vaeskeygenassist` 各一行（只有 VEX.128）。
+- **六条实测结论**：
+  1. **`VAESIMC`/`VAESKEYGENASSIST` 只有 VEX.128**：vvvv 为保留值
+     （两操作数），没有 256 位与 EVEX 形式——iced-x86 的 `Code` 表
+     同样只有 `VEX_VAESIMC_XMM_*` 与 `VEX_VAESKEYGENASSIST_XMM_*`。
+  2. **EVEX VAES 不接受任何装饰符**：SDM 操作数表没有 `{k1}{z}`，
+     NASM 3.02 报 `mask not permitted on this operand`、iced-x86 报
+     `instruction doesn't support opmask registers`。数据行标 `NM`。
+  3. **512 位内存源按 TFV 压缩 disp8**（64 字节刻度）：`[rax±64]`
+     编 `48 01`/`48 FF`，`±63`/`±65` 退 disp32。
+  4. **EVEX 128/256 只能由高编号寄存器触发**：`vaesenc xmm1,…` 先命中
+     VEX 行，只有 `xmm16`–`xmm31`/`ymm16`–`ymm31` 才走 EVEX（字节
+     `62 …`）；VL<512 时照常额外要求 `avx512vl`。
+  5. **NASM 的 VAES 门控不可信**：它的 `VEX.128` 行标
+     `AVX,SANDYBRIDGE`（等于说「有 AVX 就能编 VAES」），256 位与
+     EVEX 行才标 `VAES`。tatum 一律要求 `vaes`——只对齐字节，不对齐
+     门控。
+  6. **传统 AES-NI 的 pp 恒为 66**（`66 0F 38 DC..DF`、`DB`、
+     `0F3A DF`），不是 F3/F2。
+- **两处实现改动**：
+  - `cpus.dat` `parent` 支持逗号 → 生成器把闭包改成 DAG 遍历（带环
+    检测），`vaes` 写 `avx,aes`：`cpu vaes` 同时点亮 VAES/AVX/AES，
+    既编得出 VAES 也编得出传统 AES-NI。`[isa]` 现 42 个键。
+  - `insns.dat` `feat` 支持 `a+b` → 生成器按位或输出
+    `CPU_FEAT_VAES | CPU_FEAT_AVX512F`；`cpu_has` 的
+    `(mask & feat) == feat` 天然给出位与语义，C 侧无需改动判定逻辑。
+    `cpu_feat_name` 改为按位拼名（`"AVX-512F and VAES"`）。
+- **顺带修一个诊断缺陷**：形状全中、只缺扩展时（如 `cpu avx512f` 下
+  写 `vaesenc zmm1, zmm2, zmm3`）原先报「operand 1 of 'vaesenc' must
+  be an xmm or ymm register」，与真实原因无关。现记 `feat_full`，
+  此类输入优先报能力缺口；影响面是整个编码器（`vaddps zmm…` 在
+  `cpu avx2` 下也从误导性形状错误变成 `requires AVX-512F`）。
+- **顺带补数据（BUG-011）**：Intel 型号行自 Westmere 起**全都没有
+  `aes`**，`cpu haswell` 连 `aesenc` 都编不出；VAES 型号也缺。已补
+  17 个 Intel 型号的 `aes` 与 7 个型号的 `vaes`（icelake、tigerlake、
+  alderlake、raptorlake、sapphirerapids、zen3、zen4）。Skylake-SP/
+  Cascade Lake 确实没有 VAES，不补。
+- **验证**：NASM 3.02 对拍 75 例 0 差异（47 正例、12 例双方都拒、
+  2 例「NASM 更宽」单侧断言、14 例 cpu 门控）；`test_lang_asm`
+  5888→6042（77 个新用例）；Debug/Release ctest 均 215/215。
 
 ### 2026-11-17：D2 F16C 的半精度↔单精度转换（VEX + EVEX）
 

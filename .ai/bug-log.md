@@ -270,3 +270,29 @@
   「`ops[0]` 即目的」推的代码在这种形式上都会错位。测试侧的教训：只测
   寄存器目的会漏掉内存目的那半——两者共用同一段校验，但 `dest_idx`
   与 `reg_idx` 的组合不同，只有都跑一遍才能确认。
+
+## BUG-011 型号表 Intel 行自 Westmere 起全缺 `aes`，`cpu haswell` 编不出 `aesenc`
+
+- **日期**：2026-11-17T18:00:27+08:00
+- **类别**：数据（`tools/cpus.dat`）
+- **现象**：`cpu haswell` 下 `aesenc xmm1, xmm2` 报
+  `unsupported instruction 'aesenc'`（实际是能力门控拦住），而 Haswell
+  及更早的 Westmere 起就有 AES-NI。D3 落数据行时暴露：`aes` 键在
+  `[isa]` 里存在、AMD 型号行也写了，唯独 Intel 型号行一条都没写。
+- **触发条件**：任何 Intel 型号名 + AES-NI 指令族。VAES 同理：Ice Lake
+  客户端起、Zen 3 起支持，型号行同样缺 `vaes`。
+- **根因**：`aes` 键当初作为"正交扩展"登记时只补了 AMD 型号行（Bulldozer
+  起确实都支持），Intel 侧漏写；由于此前没有任何指令使用 `aes` 键，
+  型号闭包缺这一位从未被任何测试触达。属「键存在但型号表未覆盖」的
+  数据缺口，不是编码缺陷。
+- **修复**：Intel 型号行补 `aes` 17 个（westmere 起，含 skylake-avx512/
+  cascadelake/sapphirerapids）；补 `vaes` 7 个（icelake、tigerlake、
+  alderlake、raptorlake、sapphirerapids、zen3、zen4）。Skylake-SP 与
+  Cascade Lake 确实没有 VAES，不补。
+- **验证**：`test_lang_asm` 新增 `cpu westmere`/`cpu haswell` 编
+  `aesenc` 的正例与 `cpu haswell`/`cpu skylake-avx512`/`cpu cascadelake`/
+  `cpu zen3` 编 `vaes*` 的反例；`cpu icelake`/`cpu zen4` 编 zmm 的正例。
+  对拍脚本的 cpu 门控段 14 例全符合预期。
+- **教训**：`[isa]` 新增键时**两处都要落**——数据行的 `feat` 与型号行的
+  闭包；只写一侧时，指令能编（`cpu all` 下）却在真实型号名上编不出。
+  检查手段：新增键后立刻用该键与一个代表型号各跑一条指令。
