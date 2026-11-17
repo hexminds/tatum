@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.45
+version: 0.46
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -435,7 +435,7 @@ B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）、C3 gather/scatter
 `4661302`）均已入库并推送；origin/master 与本地一致（D1–D6 全部落地）。
 **2026-11-18 的 E 评估仅改文档**（`design-insn-tables.md`、
 `plan/roadmap.md`、本文件、`development-log.md` 与 `.ai/bug-log.md`），
-无代码/数据/测试改动，尚未提交（待授权）。
+无代码/数据/测试改动，已提交 `6206d6d`（待推送）。
 Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **6410** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.43
+version: 0.44
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1469,7 +1469,7 @@ source_of_truth: true
 
 ### 2026-11-18 任务组 E：手写编码器迁移评估（纯文档，结论：三类均暂不迁移）
 
-- **提交**：未提交（等待授权）。
+- **提交**：`6206d6d`（评估文档与 BUG-012 登记；BUG-012 的修复另开一批）。
 - **修改内容**：按 roadmap §7 评估 `src/lang_asm.c` 里仍手写的三类编码
   路径能否迁到 `insns.dat`（前提：**诊断消息与编码字节不变**）。
   - **E1 `in`/`out`：不可迁移**。生成器的 `/n` GPR 形式只接受 `void` 或
