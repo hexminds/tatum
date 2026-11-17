@@ -234,18 +234,23 @@ TYPE_WORDS = {
     # 不接受普通 imm。
     "ptr1616": ("INSN_OP_PTR1616", "远指针立即数 seg:off（两个 16 位常量）",
                 K_FARPTR, 0, 0, 0, 0, E_FARPTR, E_FARPTR, H_WORD),
-    # 远内存 m16:16（4 字节）：只服务 `jmp far [mem]`/`call far [mem]`。
+    # 远内存 m16:16：只服务 `jmp far [mem]`/`call far [mem]`。
     # F_FAR 要求源码里必须写 `far` 修饰符——`jmp [bx]` 是**近**间接跳转
-    # （FF /4），本批不实现，绝不能让它静默落到 FF /5 上。
-    # F_NOSHARE：mem_w=4 只用于宽度校验，不参与共享宽度——否则
+    # （FF /4），绝不能让它静默落到 FF /5 上。
+    # 宽度按 **16 位操作数宽度**记（不是远指针的 4 字节总长）：远指针在
+    # 16 位下只有 m16:16 一种，源码里写 `word` 是冗余前缀（NASM 也忽略
+    # 它，`jmp far word [bx]` = FF 2F）。mem_w 若记成 4，`far word [mem]`
+    # 会被判宽度不符而落到近间接行上，`far` 被静默丢弃。
+    # F_NOSHARE：mem_w 只用于宽度校验，不参与共享宽度——否则
     # `les r16, far [bx]` 的操作数宽度会被顶成 dword。
-    "mfar":    ("INSN_OP_MFAR", "远内存 m16:16（4 字节，必须写 far）",
-                K_VPATH, F_MEM_ONLY | F_FAR | F_NOSHARE, -1, 0, 4,
+    "mfar":    ("INSN_OP_MFAR", "远内存 m16:16（宽度按 16 位记，必须写 far）",
+                K_VPATH, F_MEM_ONLY | F_FAR | F_NOSHARE, -1, 0, 2,
                 E_MEM, E_MEM, H_WORD),
     # 远指针装载（`les`/`lds`）的源：`far` 可省略（与 NASM 一致），
-    # 写了也当作冗余修饰符忽略。同样不参与共享宽度。
-    "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16（4 字节，far 可省略）",
-                K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 4,
+    # 写了也当作冗余修饰符忽略。宽度语义与 `mfar` 相同（`les ax,
+    # far word [bx]` = C4 07，`word` 前缀被忽略）。
+    "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16（宽度按 16 位记，far 可省略）",
+                K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 2,
                 E_MEM, E_MEM, H_WORD),
 }
 

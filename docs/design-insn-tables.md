@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2506 行 / 2175 个形式 / 1039 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2516 行 / 2179 个形式 / 1039 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 8 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR），操作数类型词 70 个。vvvv 的角色有四种：保留值、`NDS`
@@ -234,6 +234,36 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：G2 收尾 16 位近间接 `jmp`/`call`（TC-006）
+
+**目标**：补 `FF /4`（`jmp r/m16`）与 `FF /2`（`call r/m16`），使得
+`bits 16` 下 `jmp ax`、`jmp [bx]`、`call [bx]` 可用；纯数据补行，
+不动 C。
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| 4 条数据行（`jmp`/`call` × `gpr16`/`m16`） | `tools/insns.dat` | 复用既有类型词：`gpr16`（仅寄存器）与 `m16`（仅内存、宽度前缀可省）；`push gpr16`/`push m16` 是同型先例。不用 `r16/m16` 组合词——它走 VPATH 路径，`/r` 的 reg 字段是操作码扩展而非真实寄存器 |
+| `mfar`/`mfarld` 的 `mem_w` 由 4 改为 2 | `tools/gen_insn_tables.py` | `mem_w` 的语义是「操作数宽度」，不是远指针的 4 字节总长。记成 4 会让 `jmp far word [bx]` 判宽度不符、落到近间接行上，`far` 被静默丢弃（编出 `FF 27` 而非 `FF 2F`） |
+
+**行序即语义（INV-04，本批的核心）**：`gpr16` → `mfar` → `m16` → `rm64`。
+
+1. `m16` 必须在 `rm64` **之前**：`rm64` 带 `D64`，对**未写宽度**的内存
+   操作数会先匹配成功，再在 `emit_gpr_form` 撞上 `a->bits == 16 &&
+   width == 8` 硬报错并终止整条语句（发射失败不回退到后续形式）。
+   这就是 `jmp [bx]` 此前报 `64-bit operand is not available in 16-bit
+   mode` 的根因。
+2. `m16` 必须在 `mfar` **之后**：匹配器只校验「要求 `far` 的形式必须写
+   了 `far`」，**不校验反向**。若 `m16` 在前，`jmp far word [bx]` 会被
+   它接走，`far` 静默丢失。根因已登记 `BUG-013` 的同类问题，见
+   `syntax-v0.1.md` §9.7。
+
+**验证**：`test_lang_asm` 6766 项全绿（本批 +54）；NASM 3.02 的 28 例
+逐字节对拍全同（含 `jmp [bp]`=FF 66 00、`jmp [bp+si]`=FF 22、
+`jmp [0x1234]`=FF 26 34 12、`jmp far word [bx]`=FF 2F、`les ax,
+far word [bx]`=C4 07）；Golden `lang_indirect_near`（28 字节）通过；
+iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确区分
+（`jmp word ptr [bx]` vs `jmp far dword ptr [bx]`）。
 
 ### 2026-11-18：G2 段超越前缀与远指针（TC-002 / ADR-0009）
 

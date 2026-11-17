@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2089,3 +2089,66 @@ source_of_truth: true
 - **详情**：`.ai/task-cards/TC-002-seg-override-and-far-pointer.md`、
   `docs/design-insn-tables.md` §5「G2 段超越前缀与远指针」条、
   `docs/adr/0009-seg-override-and-far-pointer.md`。
+
+## 2026-11-18 任务组 G2 收尾：16 位近间接 `jmp`/`call`（TC-006）
+
+- **修改内容**：
+  - `tools/insns.dat`：`jmp`/`call` 各补 2 行（`gpr16` = `FF /4`|`FF /2`、
+    `m16` = `FF /4`|`FF /2`，门控 `i8086`），并写入行序约束注释。
+    最终行序：`gpr16` → `mfar` → `m16` → `ptr1616` → `rm64`。
+  - `tools/gen_insn_tables.py`：`mfar`/`mfarld` 的 `mem_w` 由 **4 改为 2**
+    （一行两处数字 + 注释）——`mem_w` 的语义是「操作数宽度」，不是远指针
+    的 4 字节总长。
+  - `src/lang_insn_tables.h`：重新生成 → **1039 助记符 / 2179 形式**。
+  - `tests/unit/test_lang_asm.c`：新增 54 条检查（22 正例 + 4 负例 +
+    5 条 64 位基线 + far/word 等价 4 条，其余为既有断言改写）。
+  - Golden：新增 `lang_indirect_near.tasm` + `.hex`（28 字节），
+    `tests/golden/CMakeLists.txt` 与 `tests/test-cases.cmake` 登记。
+  - `docs/test-cases.md`：重生成（**226** 个用例）。
+  - 文档：`syntax-v0.1.md` §9.6（近间接 + far/word 等价）与 §9.7（缺口
+    表改写）、`design-insn-tables.md` §2/§5、`03-requirements.md`（FR-69）、
+    `07-traceability.md`（FR-69）、`plan/roadmap.md` §8、`development-status.md`、
+    `.ai/bug-log.md`（BUG-013）、`.ai/task-cards/TC-006-*`、`.ai/sessions/`。
+- **实施顺序与命令/结果**：
+  1. 红阶段（数据未改）：`test_lang_asm` → **15 of 6743 failed**，全部是
+     新加的正例（`jmp ax`/`call ax`/`jmp [bx]`/`call [bx]`/…），失败现象是
+     `operand 1 of 'jmp' must be an immediate operand` 与
+     `64-bit operand is not available in 16-bit mode`。
+  2. 加 4 行后 → **3 of 6758 failed**，全是既有 far 回归：
+     `call far [bx]` 与 `jmp far es:[bx+si+8]` 编成近形式。
+     根因：匹配器只校验「要求 `far` 的形式必须写了 `far`」，**不校验反向**，
+     `m16` 把带 `far` 的操作数抢走了。把 `mfar` 行提到 `m16` 之前 → 绿。
+  3. 绿阶段：`test_lang_asm` → **6758 checks passed**。
+  4. 手工探测发现 `jmp far word [bx]` = `FF 27`（应为 `FF 2F`）：
+     `mfar` 的 `mem_w=4` 与源码写的 `word`(2) 不符 → 落到 `m16`。
+     把 `mfar`/`mfarld` 的 `mem_w` 改 2 → `FF 2F`，与 NASM 一致。
+  5. NASM 3.02 对拍 **28/28 逐字节相同**（16 位 23 例 + 64 位 5 例），
+     iced-x86 1.22.0 以 16 位反汇编核对：解码长度之和 == 代码长度、
+     无残留字节，且近/远被正确区分（`jmp word ptr [bx]` vs
+     `jmp far dword ptr [bx]`）。
+  6. `test_lang_asm` → **6766 checks passed**；`golden_lang_indirect_near`
+     通过；Debug ctest **226/226**、Release ctest **226/226**。
+- **偏离项**：
+  1. **`mfar`/`mfarld` 的 `mem_w` 4 → 2**（卡内未计划）：这是 TC-002 留下的
+     语义错位——把「远指针 4 字节总长」写进了「操作数宽度」字段，靠
+     `F_NOSHARE` 只压住了共享宽度，没压住「显式宽度校验」，于是
+     `far word [mem]` 会丢 `far`。属数据层修正，仍不改 C。
+  2. **行序约束写进数据文件注释与 §5 记录**：`m16` 必须在 `mfar` 之后
+     （否则 `far` 被吞）、在 `rm64` 之前（否则裸内存被 `D64` 行接走并硬报
+     64 位错误、不回退）。这是 INV-04「行序即语义」的第二个实例。
+  3. **`jmp far dword [bx]` 报错**，NASM 编 `66 FF 2F`（按 m16:32 处理）：
+     `bits 16` 下不存在 32 位远指针（属 `bits 32`/G4），明确报错而不是
+     静默降级；已写入 §9.7。
+  4. 卡内计划的 3 条失败 Golden 未建：负例都在 `test_lang_asm` 里
+     （逐字校验文案更严），`fail_cases/` 未动。
+  5. 卡内白名单未列 `tools/gen_insn_tables.py`（卡说「不改 C」），
+     实际只改了两个数字（`mem_w`），仍属纯数据；已记入本偏离项。
+- **顺带发现并登记**：**BUG-013** —— `push [bx]`/`pop [bx]` 在同一根因下
+  报 `64-bit operand is not available in 16-bit mode`（须写 `word`），
+  本轮不修（`bits 64` 的 `push word [rax]` 要保留 `66`，不能简单加
+  `B16`），已给出两条候选并留给独立卡。
+- **遗留问题**：BUG-013；`enter`；32 位宽度分支（G4）；`fs`/`gs`；
+  远指针符号/重定位。
+- **提交**：未提交（未获授权；上一批 `fe3ba17`/`e4d2f3b` 的授权不延伸）。
+- **详情**：`.ai/task-cards/TC-006-16bit-near-indirect-jmp-call.md`、
+  `docs/design-insn-tables.md` §5「G2 收尾 16 位近间接」条。

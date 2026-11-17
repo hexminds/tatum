@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -122,6 +122,7 @@ source_of_truth: true
 | FR-65 | 16 位模式（`bits 16`）与 8086 支持：`bits 16|64` 伪指令（默认 64，可中途切换，`bits 32` 明确报未实现）；16 位模式下默认操作数 16 位（不发射 `0x66`）、内存操作数按 SDM 表 2-2 的 8 种 16 位 rm 形态编码（无 SIB/无比例，`[bp]` 用 `mod=01`+`disp8=0`，无基址为绝对 disp16）、近分支/调用为 rel16、`loop`/`jcxz` 一族只有 rel8；新增段寄存器类 `es`/`cs`/`ss`/`ds`（`sreg`/固定段寄存器两个类型词，支持 `mov`、`push`/`pop`）；新增 16 位常用无操作数指令（`aaa`/`aas`/`daa`/`das`/`aam`/`aad`/`xlat`/`into`/`iret`/`retf`/`pushf`/`popf`/`wait`）与 `loop`/`loope`/`loopne`/`jcxz`（`pusha`/`popa`/`insb`/`insw`/`outsb`/`outsw` 同批可编，但它们是 **80186** 新增指令，归属见 FR-68）；支撑该批的数据格式扩展 `FIXED.o16/o32/m64` 与 `GPR.B16/B64`；`cpu` 门控改为按当前位宽判定（`bits 16` 下 8086 系型号可用） | 已实现 |
 | FR-67 | 16 位段超越前缀与远指针：`es:`/`cs:`/`ss:`/`ds:` 前缀（`26`/`2E`/`36`/`3E`，只接受方括号外写法 `es:[bx]`，整条指令最多一个，仅 `bits 16`）；`jmp <seg>:<off>`/`call <seg>:<off>` 编 `EA`/`9A`（**off16 在前、seg16 在后**，两值必须是 16 位常量）；`jmp far [mem]`/`call far [mem]` 编 `FF /5`/`FF /3`（必须写 `far`，避免与未实现的近间接 `FF /4` 静默混用）；`les`/`lds r16, mem` 编 `C4 /r`/`C5 /r`（`far` 为冗余修饰符）。数据层新增第 8 类编码规格 `FAR.<opc>` 与类型词 `ptr1616`/`mfar`/`mfarld`（`F_FAR`=必须写 far、`F_NOSHARE`=mem_w 不参与共享宽度），GPR 规格新增 `D16`（默认 16 位操作数）；段前缀不进入 `MemEnc`，16 位寻址的 8 种 rm 形态零改动 | 已实现 |
 | FR-68 | 16 位整数指令的世代门控：`[isa]` 新增 `i80186` 键（`i286` 通过 `parent` 链包含它），17 条 186 专有数据行登记 `feat = i80186`——`pusha`/`popa`、`insb`/`insw`/`outsb`/`outsw`、`leave`、`push imm8`（`6A`）与 `push imm` 的 `B16`/`B64` 形式、`imul` 三操作数与 `imul gprW,imm`、移位与循环移位的 `C0`/`C1` 立即数形式；`cpu 8086` 下命中这些形式报 `instruction '...' requires 80186, which is not enabled by cpu '8086'`，`cpu 80186`/`cpu 286` 正常编码，未出现 `cpu` 时不受限（既有字节零变化）；`D0`/`D1` 隐式 1 形式与 `...,cl` 仍属 8086，不受门控 | 已实现 |
+| FR-69 | 16 位近间接分支：`jmp r16`/`jmp [mem]` 编 `FF /4`、`call r16`/`call [mem]` 编 `FF /2`（`jmp ax` → `FF E0`、`call ax` → `FF D0`、`jmp [bx]` → `FF 27`）；内存形式的裸写法按 16 位默认宽度编码（写 `word` 等价），支持 16 位 8 种寻址形态、段超越（`jmp es:[bx]` → `26 FF 27`）与 disp16 绝对地址；远指针在 16 位下只有 m16:16 一种，`far word [mem]` 的 `word` 是冗余前缀（`jmp far word [bx]` 与 `jmp far [bx]` 同为 `FF 2F`），`dword` 前缀报错。数据层只补 4 条行（既有类型词 `gpr16`/`m16`），并规定行序 `gpr16` → `mfar` → `m16` → `rm64`：`m16` 必须在 `mfar` 之后（否则 `far` 被丢弃、静默变近跳转）、在 `rm64` 之前（否则裸内存先被 `D64` 行接走并硬报 64 位错误）。顺带修正 `mfar`/`mfarld` 的 `mem_w` 由 4 改为 2——宽度按操作数书写的 16 位记，不再把远指针的 4 字节总长当操作数宽度 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

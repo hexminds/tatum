@@ -12130,6 +12130,18 @@ static void run_tests(void) {
            (const unsigned char *)"\xC5\x76\x04", 3);
     /* `les`/`lds` 的 far 是冗余修饰符（NASM 同样接受并忽略）。 */
     asm_ok("bits 16\nles ax, far [bx]\n", (const unsigned char *)"\xC4\x07", 2);
+    /* 远指针在 16 位下只有 m16:16 一种，`word` 是冗余前缀：既能写
+     * `far word [bx]` 也能写 `far [bx]`，两者都必须是 far 编码（FF /5、
+     * FF /3、C4/C5），绝不能因宽度前缀落到近间接的 FF /4、FF /2 上。 */
+    asm_ok("bits 16\njmp far word [bx]\n",
+           (const unsigned char *)"\xFF\x2F", 2);
+    asm_ok("bits 16\ncall far word [bx]\n",
+           (const unsigned char *)"\xFF\x1F", 2);
+    asm_ok("bits 16\nles ax, far word [bx]\n",
+           (const unsigned char *)"\xC4\x07", 2);
+    /* 远指针没有 32 位形式（属 `bits 32`/G4）：`dword` 明确报错，
+     * 不静默降级（NASM 在此发 66 FF 2F，按 m16:32 处理）。 */
+    asm_fail("bits 16\njmp far dword [bx]\n");
 
     /* 段超越与既有段寄存器操作数互不影响：`mov ax, es` 仍是 8C C0。 */
     asm_ok("bits 16\nmov ax, es\n", (const unsigned char *)"\x8C\xC0", 2);
@@ -12164,9 +12176,48 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\njmp far ax\n",
                  "'far' requires a memory operand");
     asm_fail_msg("bits 16\nles ax, byte [bx]\n", "operand size mismatch");
-    /* `jmp [bx]` 是近间接跳转（FF /4），本批不实现——绝不能静默变成
-     * FF /5 的远跳转。 */
-    asm_fail("bits 16\njmp [bx]\n");
+
+    /* ---------------- 16 位近间接 jmp/call（FF /4、FF /2，TC-006） ---------------- */
+
+    /* 寄存器形式：FF /4、FF /2 的 mod=11 形态。 */
+    asm_ok("bits 16\njmp ax\n", (const unsigned char *)"\xFF\xE0", 2);
+    asm_ok("bits 16\ncall ax\n", (const unsigned char *)"\xFF\xD0", 2);
+    asm_ok("bits 16\njmp bx\n", (const unsigned char *)"\xFF\xE3", 2);
+    asm_ok("bits 16\njmp si\n", (const unsigned char *)"\xFF\xE6", 2);
+    asm_ok("bits 16\ncall bp\n", (const unsigned char *)"\xFF\xD5", 2);
+    /* 内存形式：裸写法按 16 位默认宽度编码，写 word 等价——且绝不能
+     * 静默落成 far 的 FF /5（2F）或 FF /3（1F）。 */
+    asm_ok("bits 16\njmp [bx]\n", (const unsigned char *)"\xFF\x27", 2);
+    asm_ok("bits 16\ncall [bx]\n", (const unsigned char *)"\xFF\x17", 2);
+    asm_ok("bits 16\njmp word [bx]\n", (const unsigned char *)"\xFF\x27", 2);
+    asm_ok("bits 16\ncall word [bx]\n", (const unsigned char *)"\xFF\x17", 2);
+    asm_ok("bits 16\njmp [bx+si+4]\n",
+           (const unsigned char *)"\xFF\x60\x04", 3);
+    asm_ok("bits 16\njmp es:[bx]\n",
+           (const unsigned char *)"\x26\xFF\x27", 3);
+    asm_ok("bits 16\ncall ss:[bp]\n",
+           (const unsigned char *)"\x36\xFF\x56\x00", 4);
+    asm_ok("bits 16\njmp [0x1234]\n",
+           (const unsigned char *)"\xFF\x26\x34\x12", 4);
+    /* FF /4、FF /2 是 8086 指令：cpu 8086 下必须放行。 */
+    asm_ok("bits 16\ncpu 8086\njmp [bx]\n",
+           (const unsigned char *)"\xFF\x27", 2);
+    asm_ok("bits 16\ncpu 8086\ncall ax\n",
+           (const unsigned char *)"\xFF\xD0", 2);
+    /* 64 位近间接字节零变化：新行带 B16，bits 64 下不可选。 */
+    asm_ok("bits 64\njmp rax\n", (const unsigned char *)"\xFF\xE0", 2);
+    asm_ok("bits 64\ncall rax\n", (const unsigned char *)"\xFF\xD0", 2);
+    asm_ok("bits 64\njmp [rax]\n", (const unsigned char *)"\xFF\x20", 2);
+    asm_ok("bits 64\ncall [rax]\n", (const unsigned char *)"\xFF\x10", 2);
+    asm_ok("bits 64\njmp qword [rax+8]\n",
+           (const unsigned char *)"\xFF\x60\x08", 3);
+    /* 负例：32 位近间接在 bits 16 下不支持（bits 16 一律拒绝 32 位操作数，
+     * 属 G4）；64 位无 r/m16 近分支（SDM 只给 r/m64）。 */
+    asm_fail("bits 16\njmp eax\n");
+    asm_fail("bits 16\ncall dword [bx]\n");
+    asm_fail("bits 64\njmp word [rax]\n");
+    asm_fail_msg("bits 16\njmp far ax\n",
+                 "'far' requires a memory operand");
 
 
     /* ---------------- 清单输出（LangAsmOptions.listing / --list） ---------------- */

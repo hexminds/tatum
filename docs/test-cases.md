@@ -546,6 +546,12 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/lang_far_ptr.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_far_ptr.hex（27 字节，与 NASM 3.02 逐字节一致）
 - **可能出现的测试结果**：通过：字节含 ea78563412/9a78563412/ff2f/ff1f/26ff6808/c407/c57604/26c45510；失败：字节差异，多为远指针两段顺序、操作码选错（近 FF /4 与远 FF /5 混淆）或 far 修饰符丢失回归
 
+### golden_lang_indirect_near
+
+- **测试目的**：验证 bits 16 的近间接 jmp/call：寄存器形式编 FF /4、FF /2（jmp ax=FF E0、call ax=FF D0），内存形式编 FF /4、FF /2（jmp [bx]=FF 27、call [bx]=FF 17，裸写法与 word 前缀等价），并覆盖 16 位寻址形态、段超越与 disp16 绝对地址
+- **测试条件**：输入 <golden>/cases/lang_indirect_near.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_indirect_near.hex（28 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）
+- **可能出现的测试结果**：通过：字节含 ffe0/ffd0/ff27/ff17/ff6004/26ff27/36ff5600/ff263412/ff2f；失败：字节差异，多为近 FF /4 与远 FF /5 混淆（far 被丢弃）、D64 行的裸内存误判成 64 位、或 16 位寻址 mod/rm 编错
+
 ### golden_lang_listing
 
 - **测试目的**：验证 --list/-l 清单输出：表头两行、段切换标记、每条语句的行号与段内地址、机器码字节列与源码列；16 位模式下地址列宽 4，超过 8 字节的 db 数据续行只保留字节列

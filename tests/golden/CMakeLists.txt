@@ -929,6 +929,17 @@ add_test(NAME golden_lang_far_ptr
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# bits 16 近间接 jmp/call：FF /4、FF /2（含 far + word 前缀的等价性）
+add_test(NAME golden_lang_indirect_near
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_indirect_near.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_indirect_near.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_indirect_near.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 汇编期设施：$、align、res*、字符串与字符常量
 add_test(NAME golden_lang_facilities
     COMMAND ${CMAKE_COMMAND}

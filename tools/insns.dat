@@ -1838,12 +1838,22 @@ outsw       void              FIXED.o16.6F             i80186
 # ---------------- 分支与条件传送 ----------------
 
 jmp         imm               BR.jmp:E9:EB             -
-jmp         ptr1616           FAR.EA                   i8086
+# 近间接 r/m16（FF /4）与远间接（FF /5）的**行序**是语义：
+# ① `mfar` 必须在 `m16` 之前——匹配器只校验「要求 far 的形式必须写了
+#    far」，不校验反向（写了 far 不落到非 far 形式），靠行序把 `jmp far
+#    [mem]` 先接走，否则它会静默变成 FF /4 的近跳转。
+# ② 两者都必须在 `rm64` 之前——`rm64` 的 D64 对未写宽度的内存操作数会
+#    先匹配成功，再在发射阶段硬报「64 位操作数不可用」而不回退。
+jmp         gpr16             GPR.B16.NONE:FF/4        i8086
 jmp         mfar              GPR.D16.B16.NONE:FF/5    i8086
+jmp         m16               GPR.D16.B16.NONE:FF/4    i8086
+jmp         ptr1616           FAR.EA                   i8086
 jmp         rm64              GPR.D64.NONE:FF/4        -
 call        imm               BR.call:E8               -
-call        ptr1616           FAR.9A                   i8086
+call        gpr16             GPR.B16.NONE:FF/2        i8086
 call        mfar              GPR.D16.B16.NONE:FF/3    i8086
+call        m16               GPR.D16.B16.NONE:FF/2    i8086
+call        ptr1616           FAR.9A                   i8086
 call        rm64              GPR.D64.NONE:FF/2        -
 # 远指针装载：`les`/`lds` 的源是 m16:16，`far` 可省略（与 NASM 一致）。
 les         r16,mfarld        GPR.B16.D16.NONE:C4/r    i8086

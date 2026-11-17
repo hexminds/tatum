@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1335,8 +1335,16 @@ dq 0x1234
     `jmp far [mem]` / `call far [mem]` 编 `FF /5`、`FF /3`，`far` 是
     操作数修饰符（与宽度前缀同级、可任意顺序）；`les r16, mem` 与
     `lds r16, mem` 编 `C4 /r`、`C5 /r`，其 `far` 是冗余修饰符。
-    远间接必须写 `far`——`jmp [bx]` 是近间接（`FF /4`），本批未实现，
-    不会静默变成远跳转。
+    16 位下远指针只有 m16:16 一种，故 `word` 前缀是冗余的：
+    `jmp far word [bx]` 与 `jmp far [bx]` 同为 `FF 2F`，
+    `les ax, far word [bx]` 同为 `C4 07`；`dword` 前缀明确报错
+    （m16:32 依赖 `bits 32`，属本期 Non-goal）。
+  - 近间接分支：`jmp r16` / `jmp [mem]` 编 `FF /4`，
+    `call r16` / `call [mem]` 编 `FF /2`（`jmp ax` → `FF E0`、
+    `call ax` → `FF D0`、`jmp [bx]` → `FF 27`）。内存形式的**裸写法**
+    按 16 位默认宽度编码，写 `word` 等价，可与段超越组合
+    （`jmp es:[bx]` → `26 FF 27`）。远间接必须写 `far`：
+    `jmp far [bx]` 才是 `FF /5`，`far` 不会被静默丢弃。
 - 不支持的助记符报 `unsupported instruction '<name>'`。
 
 ### 9.7 本期限制
@@ -1344,10 +1352,13 @@ dq 0x1234
 - 清单（`-l`）只含语句级记录：不附符号表、交叉引用表与统计信息；
   多条语句的宏展开逐条列出，不额外标注「由宏展开而来」。
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
-- 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀与远指针
-  （见 9.6 的 16 位模式小节），但仍有这些缺口：`enter`；近间接
-  `jmp`/`call`（`jmp [bx]` 应为 `FF /4`，目前只实现 `far` 的 `FF /5`）；
-  `fs`/`gs` 段前缀与远指针的符号/重定位（ADR-0009 §2(5) 的 Non-goals）。
+- 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀、远指针与
+  近间接分支（见 9.6 的 16 位模式小节），但仍有这些缺口：`enter`；
+  32 位宽度的分支（`jmp eax`、`jmp dword [bx]`——NASM 编 `66 FF E0`，
+  属 `bits 32`/G4）；`push`/`pop` 的**裸内存**写法（`push [bx]` 报
+  `64-bit operand is not available in 16-bit mode`，须写
+  `push word [bx]`，见 `BUG-013`）；`fs`/`gs` 段前缀与远指针的
+  符号/重定位（ADR-0009 §2(5) 的 Non-goals）。
   另外，部分 8086 短编码形式未单独建模——`inc ax` 编成
   `FF C0` 而非 `40`、`xchg ax, bx` 编成 `87 D8` 而非 `93`、
   `mov al, [disp16]` 用 ModRM 形式而非 `A0`、`add ax, imm16` 用
