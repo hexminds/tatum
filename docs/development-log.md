@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1579,7 +1579,7 @@ source_of_truth: true
 
 ### 2026-11-18 任务组 H1：清单（listing）输出
 
-- **提交**：待提交（等待授权）。
+- **提交**：`f2c1716`（代码/测试）、`eba8de3`（文档）。
 - **修改内容**：新增 `-l/--list <file>` 清单输出，把每条语句与它产出的
   地址、字节对上，便于人工核对汇编结果。清单是派生输出，不影响任何
   输出字节。

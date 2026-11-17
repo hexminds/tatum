@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.50
+version: 0.51
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -487,7 +487,7 @@ B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）、C3 gather/scatter
 `4661302`）均已入库并推送；origin/master 与本地一致（D1–D6 全部落地）。
 **2026-11-18 的 E 评估**（`6206d6d`/`8773913`）已推送；G1 16 位模式
 改动（代码 `eca71ba`、文档 `9bbc8df`、哈希补记 `bc4a06b`）已入库并推送；
-H1 清单输出（代码 + 测试 + 文档）在当前工作区，待提交。
+H1 清单输出（代码/测试 `f2c1716`、文档 `eba8de3`）已入库，尚未推送。
 Debug/Release 完整 ctest 均 **219/219**，`test_lang_asm` **6550** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。
