@@ -1070,12 +1070,14 @@ static int addr_reg_width(const Asm *a) {
  * 操作数模型与解析
  * ================================================================ */
 
-typedef enum { OP_REG, OP_MEM, OP_IMM, OP_ST } OpKind;
+typedef enum { OP_REG, OP_MEM, OP_IMM, OP_ST, OP_FARPTR } OpKind;
 
 typedef struct {
     OpKind        kind;
     int           width;   /* 显式宽度前缀（字节），0 表示未给 */
     bool          strict;  /* strict <width>：强制指定编码宽度 */
+    bool          far;     /* `far` 操作数修饰符（仅内存操作数与远指针） */
+    const RegDef *seg;     /* 段超越前缀（es/cs/ss/ds）；NULL 表示未写 */
     int           mask;    /* {k1}..{k7} 装饰符；0 表示无 */
     bool          zeroing; /* {z} 零合并装饰符 */
     int           bcst;    /* {1toN} 广播装饰符；0 表示无 */
@@ -1091,6 +1093,8 @@ typedef struct {
     LangExpr     *disp;    /* OP_MEM 位移表达式，拥有所有权 */
     bool          disp_has_symbol;
     LangExpr     *imm;     /* OP_IMM，拥有所有权 */
+    LangExpr     *fp_seg;  /* OP_FARPTR：段选择子表达式，拥有所有权 */
+    LangExpr     *fp_off;  /* OP_FARPTR：偏移表达式，拥有所有权 */
     int           line, col;
 } Operand;
 
@@ -1109,6 +1113,14 @@ static void operand_free(Operand *op) {
     if (op->imm) {
         lang_expr_free(op->imm);
         op->imm = NULL;
+    }
+    if (op->fp_seg) {
+        lang_expr_free(op->fp_seg);
+        op->fp_seg = NULL;
+    }
+    if (op->fp_off) {
+        lang_expr_free(op->fp_off);
+        op->fp_off = NULL;
     }
 }
 
@@ -1219,6 +1231,21 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (n == 0) {
         diag_error_at(a->file, op->line, op->col, "empty memory operand");
         return false;
+    }
+    /* 段超越只接受方括号外的写法（`es:[bx]`）。写成 Intel/MASM 风格的
+     * `[es:bx]` 时给一条明确诊断，而不是落到「地址表达式里不能有寄存器」
+     * ——后者会让使用者以为是寻址方式写错了。 */
+    for (size_t k = 0; k + 1 < n; k++) {
+        if (v[k].kind == LANG_TOK_IDENT && is_punct(&v[k + 1], ":")) {
+            const RegDef *sr = reg_lookup(v[k].text);
+            if (sr && sr->sreg) {
+                diag_error_at(a->file, v[k].line, v[k].col,
+                              "segment override must be written outside the "
+                              "brackets ('%s:[...]')",
+                              v[k].text);
+                return false;
+            }
+        }
     }
     op->kind = OP_MEM;
     op->scale = 1;
@@ -1551,30 +1578,74 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     op->col = v[0].col;
 
     size_t i = 0;
-    if (v[0].kind == LANG_TOK_IDENT) {
-        int w = width_prefix(v[0].text);
-        if (w) {
+    /* 操作数修饰符：`far` 与宽度/strict 前缀可任意顺序出现在操作数前
+     * （`far dword [bx]` 与 `dword far [bx]` 等价）。`far` 的合法性由
+     * 后面的形式匹配决定（只有 m16:16 与远指针接受它）。 */
+    while (i < n && v[i].kind == LANG_TOK_IDENT) {
+        if (!op->far && i + 1 < n && strcasecmp(v[i].text, "far") == 0) {
+            op->far = true;
+            i++;
+            continue;
+        }
+        int w = width_prefix(v[i].text);
+        if (w && !op->width) {
             op->width = w;
-            i = 1;
-        } else if (n >= 2 && strcasecmp(v[0].text, "strict") == 0) {
+            i++;
+            continue;
+        }
+        if (!op->strict && i + 1 < n &&
+            strcasecmp(v[i].text, "strict") == 0) {
             /* strict <width>：强制指定立即数编码宽度。单独出现的
              * strict 标识符按普通符号处理（允许同名标签）。 */
-            w = width_prefix(v[1].text);
+            w = width_prefix(v[i + 1].text);
             if (!w) {
-                diag_error_at(a->file, v[0].line, v[0].col,
+                diag_error_at(a->file, v[i].line, v[i].col,
                               "'strict' must be followed by byte/word/dword/"
                               "qword");
                 return false;
             }
             op->strict = true;
             op->width = w;
-            i = 2;
+            i += 2;
+            continue;
         }
+        break;
     }
     if (i >= n) {
         diag_error_at(a->file, v[0].line, v[0].col,
                       "size prefix requires a memory operand");
         return false;
+    }
+    /* 段超越前缀：`es:[bx]`（段寄存器写在方括号外）。只允许段寄存器
+     * + 紧跟的内存操作数，整条指令最多一个（发射前统一校验）。 */
+    if (i + 1 < n && v[i].kind == LANG_TOK_IDENT && is_punct(&v[i + 1], ":")) {
+        const RegDef *sr = reg_lookup(v[i].text);
+        if (sr && sr->sreg) {
+            if (a->bits != 16) {
+                diag_error_at(a->file, v[i].line, v[i].col,
+                              "segment override is only available in 16-bit "
+                              "mode");
+                return false;
+            }
+            op->seg = sr;
+            i += 2;
+            if (i >= n || !is_punct(&v[i], "[")) {
+                diag_error_at(a->file, v[i - 2].line, v[i - 2].col,
+                              "segment override requires a memory operand");
+                return false;
+            }
+        }
+    }
+    /* `far` 只允许修饰内存操作数与远指针（<seg>:<off>）。寄存器/栈寄存器
+     * 在这里提前拦掉，否则会落到「操作数类型不符」这类误导性诊断。 */
+    if (op->far && i < n && v[i].kind == LANG_TOK_IDENT) {
+        const RegDef *rr = reg_lookup(v[i].text);
+        if (rr || strcasecmp(v[i].text, "st") == 0) {
+            diag_error_at(a->file, v[i].line, v[i].col,
+                          "'far' requires a memory operand or a "
+                          "<segment>:<offset> pointer");
+            return false;
+        }
     }
     if (op->strict && is_punct(&v[i], "[")) {
         diag_error_at(a->file, v[i].line, v[i].col,
@@ -1664,6 +1735,60 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
             return true;
         }
+    }
+    /* 远指针立即数：<seg>:<offset>。两侧都必须是常量——bin 输出没有
+     * 重定位概念，elf64 也不接受 16 位的 EA/9A（ADR-0009 §2(2)）。 */
+    {
+        size_t colon = n;
+        int    depth = 0;
+        for (size_t k = i; k < n; k++) {
+            if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
+                depth++;
+            } else if (is_punct(&v[k], ")") || is_punct(&v[k], "]")) {
+                depth--;
+            } else if (depth == 0 && is_punct(&v[k], ":")) {
+                colon = k;
+                break;
+            }
+        }
+        if (colon < n) {
+            if (a->bits != 16) {
+                diag_error_at(a->file, v[colon].line, v[colon].col,
+                              "far pointer is only available in 16-bit mode");
+                return false;
+            }
+            if (colon == i || colon + 1 >= n) {
+                diag_error_at(a->file, v[colon].line, v[colon].col,
+                              "far pointer requires '<segment>:<offset>'");
+                return false;
+            }
+            LangExpr *se = NULL, *oe = NULL;
+            if (!lang_parse_expr_tokens(a->file, v + i, colon - i, &se)) {
+                return false;
+            }
+            if (!lang_parse_expr_tokens(a->file, v + colon + 1,
+                                        n - colon - 1, &oe)) {
+                lang_expr_free(se);
+                return false;
+            }
+            if (expr_has_symbol(se) || expr_has_symbol(oe)) {
+                diag_error_at(a->file, v[colon].line, v[colon].col,
+                              "far pointer operands must be constants");
+                lang_expr_free(se);
+                lang_expr_free(oe);
+                return false;
+            }
+            op->kind = OP_FARPTR;
+            op->fp_seg = se;
+            op->fp_off = oe;
+            return true;
+        }
+    }
+    if (op->far) {
+        diag_error_at(a->file, v[0].line, v[0].col,
+                      "'far' requires a memory operand or a "
+                      "<segment>:<offset> pointer");
+        return false;
     }
     LangExpr *e = NULL;
     if (!lang_parse_expr_tokens(a->file, v + i, n - i, &e)) {
@@ -2352,12 +2477,16 @@ static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
 
 typedef enum { PFX_NONE, PFX_REP, PFX_REPE, PFX_REPNE, PFX_LOCK } PrefixKind;
 
+/* repz/repnz 是 repe/repne 的 MASM 写法（8086 手册即用 repz/repnz），
+ * 与后者同字节（F3/F2）。诊断文案仍用规范名 repe/repne。 */
 static bool prefix_kind(const char *mn, PrefixKind *out) {
     if (strcasecmp(mn, "rep") == 0) {
         *out = PFX_REP;
-    } else if (strcasecmp(mn, "repe") == 0) {
+    } else if (strcasecmp(mn, "repe") == 0 ||
+               strcasecmp(mn, "repz") == 0) {
         *out = PFX_REPE;
-    } else if (strcasecmp(mn, "repne") == 0) {
+    } else if (strcasecmp(mn, "repne") == 0 ||
+               strcasecmp(mn, "repnz") == 0) {
         *out = PFX_REPNE;
     } else if (strcasecmp(mn, "lock") == 0) {
         *out = PFX_LOCK;
@@ -3029,7 +3158,8 @@ enum {
     OPK_KREG = 6, /* 掩码寄存器 k0..k7（宽度 0 的特殊寄存器） */
     OPK_MMX = 7,  /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
     OPK_SREG = 8, /* 段寄存器 es/cs/ss/ds（宽度 2、sreg 标志为真） */
-    OPK_SFIX = 9  /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
+    OPK_SFIX = 9, /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
+    OPK_FARPTR = 10 /* 远指针立即数 seg:off（两个 16 位常量） */
 };
 
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
@@ -3042,7 +3172,9 @@ enum {
     OPF_MEM_REQ = 32,  /* 内存缺显式宽度报 MATCH_NEED_SIZE */
     OPF_VEC_ANY = 64,  /* 寄存器必须是向量寄存器（含 zmm） */
     OPF_BCST = 128,    /* 内存必须是 {1toN} 广播形式（EVEX.b） */
-    OPF_VSIB = 256     /* VSIB 内存：变址必须是向量寄存器 */
+    OPF_VSIB = 256,    /* VSIB 内存：变址必须是向量寄存器 */
+    OPF_FAR = 512,     /* 必须写 far 操作数修饰符（m16:16 远间接） */
+    OPF_NOSHARE = 1024 /* mem_w 只做宽度校验，不参与共享操作数宽度 */
 };
 
 /* 诊断类别（与生成器 TYPE_WORDS 的 E_* 一致）。 */
@@ -3067,7 +3199,8 @@ enum {
     OPE_KREG,
     OPE_VSIB,
     OPE_MMX,
-    OPE_SREG
+    OPE_SREG,
+    OPE_FARPTR
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -3138,6 +3271,11 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
         if ((op->bcst != 0) != ((d->flags & OPF_BCST) != 0)) {
             return MATCH_KIND;
         }
+        /* 远内存词要求源码里写 far：`jmp [bx]` 是近间接跳转（FF /4），
+         * 不能静默落到 FF /5 上。 */
+        if ((d->flags & OPF_FAR) && !op->far) {
+            return MATCH_KIND;
+        }
         /* VSIB 词与向量变址互为前提：普通内存词不接受 `[rax+xmm2]`，
          * VSIB 词也不接受 `[rax+rbx]` / `[rax]`（NASM 同样拒绝）。 */
         if (d->idx_w) {
@@ -3171,7 +3309,12 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
         if (op->width && op->width != d->mem_w) {
             return MATCH_WIDTH;
         }
-        /* 固定宽度内存（m8/m16/m32/m64 等）为 GPR 形式提供共享宽度。 */
+        /* 固定宽度内存（m8/m16/m32/m64 等）为 GPR 形式提供共享宽度。
+         * m16:16（OPF_NOSHARE）是例外：4 字节宽度只做校验，操作数宽度
+         * 由另一个操作数（les/lds 的 r16）或 D16 决定。 */
+        if (d->flags & OPF_NOSHARE) {
+            return MATCH_OK;
+        }
         if (*gw && *gw != d->mem_w) {
             return MATCH_WIDTH;
         }
@@ -3271,6 +3414,10 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
                        op->reg->code == d->reg_code
                    ? MATCH_OK
                    : MATCH_KIND;
+    case OPK_FARPTR:
+        /* 远指针立即数（seg:off）只匹配 ptr1616，普通立即数也不匹配
+         * 它——两种操作数在语法层就是不同种类。 */
+        return op->kind == OP_FARPTR ? MATCH_OK : MATCH_KIND;
     case OPK_GPATH:
         return match_gpr_desc(op, d, gw);
     default:
@@ -3324,6 +3471,12 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
     return emit_modrm(a, b, m, f->opc, use_me ? &me : NULL);
 }
 
+/* 立即数后缀编码（与生成器 tools/gen_insn_tables.py 的 IMM_CODES 一致）。
+ * ibs=符号扩展 imm8 短形式；n1=隐式 1，操作数写 1 但不发射立即数字节
+ * （8086 的 D0/D1 移位，见 ADR-0010）。 */
+#define IMM_IBS 3
+#define IMM_N1  9
+
 /* 通用寄存器形式：宽度由操作数共享推导。宽度 2 发射 0x66（N66 形式
  * 除外），宽度 8 发射 REX.W；D64（push/pop 等默认 64 位形式）不发射
  * REX.W，并在缺少显式宽度时按 64 位处理。 */
@@ -3350,6 +3503,10 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     int width = gw;
     if (width == 0 && f->d64) {
         width = 8;
+    }
+    /* D16：操作数宽度不由操作数给出（`jmp far [mem]` 的 m16:16）。 */
+    if (width == 0 && f->d16) {
+        width = 2;
     }
     if (width == 0 && (f->modrm != 0 || f->imm == 7 || f->imm == 8)) {
         diag_error_at(a->file, line, col,
@@ -3449,7 +3606,9 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         }
     }
 
-    if (f->imm) {
+    /* n1（隐式 1）：末尾操作数已经参与匹配与可选性判定，但它没有
+     * 立即数字节——D0/D1 的操作码本身就是「移位 1 位」。 */
+    if (f->imm && f->imm != IMM_N1) {
         const Operand *iop = &ol->ops[imm_idx];
         bool sym_imm = a->format == LANG_FMT_ELF64 && iop->kind == OP_IMM &&
                        expr_has_symbol(iop->imm);
@@ -3691,9 +3850,38 @@ static bool emit_trailing_imm8(Asm *a, const InsnForm *f, OperandList *ol,
  * 第二操作数（BMI2 的 BZHI/SARX/SHLX/SHRX 形状）；否则 vvvv 为保留值。
  * kind=2 直接发射固定字节序列，kind=3 交由 emit_x87_form，kind=4 交由
  * emit_gpr_form。 */
+/* 远指针立即跳转（FAR.<opc>）：opcode + off16 + seg16。
+ * 段与偏移都必须是 16 位常量（语法层已拒绝符号），越界直接报错。 */
+static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
+                          const OperandList *ol) {
+    const Operand *op = &ol->ops[0];
+    /* 源码写法是 <segment>:<offset>，编码顺序是 off16 在前、seg16 在后。 */
+    LangExpr      *exprs[2] = {op->fp_off, op->fp_seg};
+    static const char *const what[2] = {"offset", "segment"};
+
+    put8(b, f->opc);
+    for (int k = 0; k < 2; k++) {
+        int64_t v = 0;
+        if (!eval_maybe_symbol(a, exprs[k], &v)) {
+            return false;
+        }
+        if (v < 0 || v > 0xFFFF) {
+            diag_error_at(a->file, op->line, op->col,
+                          "far pointer %s out of 16-bit range (0..0xFFFF)",
+                          what[k]);
+            return false;
+        }
+        put_le(b, (uint64_t)v, 2);
+    }
+    return true;
+}
+
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
+    if (f->kind == 7) {
+        return emit_far_form(a, b, f, ol);
+    }
     if (f->kind == 2) {
         /* FIXED：忽略操作数（如 ax），按序发射固定字节。
          * o16/o32 是操作数大小限定：o16 形式在默认 32/64 位操作数的
@@ -3979,10 +4167,8 @@ static void report_match_error(Asm *a, const InsnDef *d,
                                int best_tag, int best_type, int best_vw,
                                int line, int col);
 
-/* ibs 短形式的立即数后缀编码（与生成器 IMM_CODES 一致）。 */
-#define IMM_IBS 3
-
-/* 立即数后缀 -> 编码字节宽度；io 随操作数宽度，返回 -1。 */
+/* 立即数后缀 -> 编码字节宽度；io 随操作数宽度，返回 -1。
+ * n1 是隐式 1：操作数仍写在源码里，但没有立即数字节，宽度为 0。 */
 static int imm_code_width(int imm) {
     switch (imm) {
     case 1: /* ib */
@@ -3995,6 +4181,8 @@ static int imm_code_width(int imm) {
     case 6: /* is */
     case 7: /* iz */
         return 4;
+    case IMM_N1: /* n1 */
+        return 0;
     default: /* io */
         return -1;
     }
@@ -4003,7 +4191,9 @@ static int imm_code_width(int imm) {
 /* 立即数形式是否可选。语义见 docs/syntax-v0.1.md：
  * - strict byte/word/dword/qword 只匹配对应宽度的立即数形式；
  * - ibs 短形式仅当立即数为常量且值域满足时匹配，含符号引用一律
- *   跳过（两趟长度稳定；宽形式恒可用）。 */
+ *   跳过（两趟长度稳定；宽形式恒可用）；
+ * - n1 要求末尾操作数是**可求值的常量 1**：符号引用与其他常量一律
+ *   跳过，落回带立即数字节的宽形式（C1），两趟长度同样稳定。 */
 /* 操作数里是否出现 16..31 号向量寄存器。VEX 与 legacy SSE 只有 REX
  * 的三位扩展，寻址不了这些寄存器；这类输入必须交给 EVEX 形式（NASM
  * 同样按寄存器号自动选择 EVEX，`vaddps xmm16,xmm1,xmm2` 编出 62 前缀）。 */
@@ -4046,6 +4236,14 @@ static bool insn_imm_selectable(Asm *a, const InsnForm *f,
     if (iop->strict) {
         return w == iop->width;
     }
+    if (imm == IMM_N1) {
+        int64_t v;
+        if (expr_has_symbol(iop->imm) ||
+            !eval_maybe_symbol(a, iop->imm, &v)) {
+            return false;
+        }
+        return v == 1;
+    }
     if (imm == IMM_IBS) {
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
@@ -4054,6 +4252,33 @@ static bool insn_imm_selectable(Asm *a, const InsnForm *f,
             return false;
         }
     }
+    return true;
+}
+
+/* 段超越前缀：整条指令最多一个，发在指令最前——rep/lock 之后、0x66 与
+ * REX 之前，与 NASM 的前缀组序一致（`mov eax, es:[bx]` → 26 66 8B 07）。
+ * 语法层已保证它只挂在内存操作数上，且只在 bits 16 出现。 */
+static bool emit_seg_prefix(Asm *a, const OperandList *ol, SBuf *b) {
+    const Operand *hit = NULL;
+
+    for (int k = 0; k < (int)ol->n; k++) {
+        const Operand *op = &ol->ops[k];
+        if (!op->seg) {
+            continue;
+        }
+        if (hit) {
+            diag_error_at(a->file, op->line, op->col,
+                          "at most one segment override is allowed per "
+                          "instruction");
+            return false;
+        }
+        hit = op;
+    }
+    if (!hit) {
+        return true;
+    }
+    /* 段寄存器编码 0..3 依次为 es/cs/ss/ds，前缀字节 26/2E/36/3E。 */
+    put8(b, (unsigned)(0x26 + (hit->seg->code & 3) * 8));
     return true;
 }
 
@@ -4161,6 +4386,9 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
              * 轮循环里已命中 VEX 形式，不会走到这里。 */
             if (f->kind == 6 && !f->lig && form_ll(f, ol, vw) < 2 &&
                 !cpu_allows(a, CPU_FEAT_AVX512VL, d->mn, line, col)) {
+                return false;
+            }
+            if (!emit_seg_prefix(a, ol, b)) {
                 return false;
             }
             return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
@@ -4414,6 +4642,12 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
                       bd->idx_w == 64 ? "zmm"
                                       : (bd->idx_w == 32 ? "ymm" : "xmm"));
         return;
+    case OPE_FARPTR:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a '<segment>:<offset>' "
+                      "far pointer",
+                      best_pos + 1, d->mn);
+        return;
     default:
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be an xmm or ymm register",
@@ -4639,6 +4873,22 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     OperandList ol;
     ol.n = 0;
     bool ok = parse_operands(a, s, body + 1, &ol);
+    /* 段超越是单条指令级的前缀：`mov es:[bx], ds:[si]` 这类两个段前缀
+     * 的写法必须在这里拦掉（发射阶段才拦会给出一条匹配失败的错）。 */
+    if (ok) {
+        int nseg = 0;
+        for (int k = 0; k < ol.n; k++) {
+            if (ol.ops[k].seg) {
+                nseg++;
+            }
+        }
+        if (nseg > 1) {
+            diag_error_at(a->file, ol.ops[0].line, ol.ops[0].col,
+                          "at most one segment override is allowed per "
+                          "instruction");
+            ok = false;
+        }
+    }
     if (ok && pfx != PFX_NONE) {
         ok = validate_prefix(a, pfx, head, &ol, head->line, head->col);
     }

@@ -907,6 +907,28 @@ add_test(NAME golden_lang_bin
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# bits 16 段超越前缀：段寄存器写在方括号外，前缀字节 26/2E/36/3E
+add_test(NAME golden_lang_seg_override
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_seg_override.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_seg_override.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_seg_override.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# bits 16 远指针：<seg>:<off> 远跳转、far 间接跳转与 les/lds 装载
+add_test(NAME golden_lang_far_ptr
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_far_ptr.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_far_ptr.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_far_ptr.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 汇编期设施：$、align、res*、字符串与字符常量
 add_test(NAME golden_lang_facilities
     COMMAND ${CMAKE_COMMAND}

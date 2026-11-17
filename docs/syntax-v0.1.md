@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.22
+version: 0.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -718,7 +718,11 @@ dq 0x1234
     链条上，需型号显式启用）：`amd3dnow`（3DNow!）、`sse4a`、`fma`、
     `f16c`、`bmi2`、`aes`、`avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
-    `i8086`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独使用。
+    `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
+    使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位
+    立即数、立即数移位与三操作数乘法等），`i286` 与更高的键通过
+    `parent` 链**包含**它——`cpu 286` 能编这些指令，`cpu 8086` 不能；
+    具体清单与诊断见 9.7。
   - `vaes`（VAES）是**唯一有两个父级**的键（`avx` 与 `aes`）：硬件上
     VAES 蕴含 AVX 与 AES-NI，故 `cpu vaes` 同时点亮三位——既编得出
     VAES 的三操作数指令，也编得出传统的六条 AES-NI；反之 `cpu aes`
@@ -930,14 +934,16 @@ dq 0x1234
   `test`、`inc`、`dec`、`neg`、`not`。
 - 整数扩展：`movsx`/`movzx`（源宽度由寄存器或内存宽度前缀决定，
   `movsx` 的 dword 源只支持 64 位目标）、`imul`（单、双、三操作数）、
-  `mul`/`div`/`idiv`、`shl`/`shr`/`sar`/`rol`/`ror`（计数为 `cl`
-  或 imm8）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、
+  `mul`/`div`/`idiv`、`shl`/`sal`/`shr`/`sar`/`rol`/`ror`/`rcl`/`rcr`
+  （计数为 `cl` 或 imm8；`sal` 与 `shl` 同编码，`rcl`/`rcr` 为带进位
+  的循环移位）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、
   `bswap`。
 - 位操作与转换：`bt`/`bts`/`btr`/`btc`（位索引为寄存器或 imm8，
   支持 16/32/64 位）、`bsf`/`bsr`、`cbw`/`cwde`/`cdqe`、
   `cwd`/`cdq`/`cqo`。
 - 无操作数指令：`leave`、`int3`、`hlt`、`ud2`、`clc`/`stc`/`cmc`、
-  `cld`/`std`、`lahf`/`sahf`。
+  `cld`/`std`、`lahf`/`sahf`、`xlat`/`xlatb`（`D7`，两者同编码：按
+  `ds:[bx+al]` 取字节到 `al`，无操作数写法固定用 `bx`）。
 - 控制转移：`jmp`、`call`、`ret`、`nop`、`int`、`syscall`，以及条件
   跳转：`jo`/`jno`、`jb`/`jc`/`jnae`、`jae`/`jnb`/`jnc`、
   `je`/`jz`、`jne`/`jnz`、`jbe`/`jna`、`ja`/`jnbe`、`js`/`jns`、
@@ -1152,6 +1158,8 @@ dq 0x1234
   为 REX.W。`movsd`/`cmpsd` 带操作数时仍按同名 SSE 指令编码。
 - 指令前缀：`rep <insn>`（`F3`）用于 movs/stos/lods；`repe <insn>`
   （`F3`）与 `repne <insn>`（`F2`）用于 cmps/scas；其他组合报错。
+  `repz`/`repnz` 是 `repe`/`repne` 的别名（同字节，8086 手册即用这对
+  写法），诊断文案统一用规范名 `repe`/`repne`。
   `lock <insn>`（`F0`）要求目的操作数为内存，且指令限于
   `add`/`adc`/`and`/`btc`/`btr`/`bts`/`cmpxchg`/`cmpxchg8b`/
   `cmpxchg16b`/`dec`/`inc`/`neg`/`not`/`or`/`sbb`/`sub`/`xadd`/
@@ -1310,6 +1318,25 @@ dq 0x1234
     （`8C`/`8E`，操作数大小固定 16 位、不发射 `0x66`）或
     `push`/`pop` 的对象（`06`/`0E`/`16`/`1E` 与 `07`/`17`/`1F`）；
     它们不是通用寄存器，也不能作地址寄存器。
+  - 移位与循环移位的计数：**常量 1** 使用 8086 唯一的合法编码
+    `D0`/`D1`（操作数写成 `shl ax, 1`，但**不发射立即数字节**）；
+    计数为 `cl` 用 `D2`/`D3`；其他常量与无法证明为 1 的符号计数用
+    `C0`/`C1`（属 80186）。数据层用 GPR 立即数后缀 `n1` 表达隐式 1，
+    只在 `bits 16` 生效；`bits 64` 仍用 `C1`（64 位字节零变化）。
+  - 段超越前缀：段寄存器写在**方括号外**并紧跟内存操作数——
+    `mov ax, es:[bx]`（`26 8B 07`）、`cs:`/`ss:`/`ds:` 同理（`2E`/
+    `36`/`3E`）。前缀字节发在指令最前（`rep`/`lock` 之后、`0x66` 与
+    `REX` 之前）。整条指令最多一个段前缀；`es mov ax, [bx]` 这种
+    「前缀语句」写法与 `[es:bx]` 这种「前缀在方括号内」的写法都报错
+    （见 9.7 的三处刻意偏离）。仅在 `bits 16` 生效。
+  - 远指针：`jmp <seg>:<off>`、`call <seg>:<off>` 编 `EA`/`9A` +
+    **off16 在前、seg16 在后**（`jmp 0x1234:0x5678` → `EA 78 56 34 12`），
+    冗余的 `jmp far <seg>:<off>` 等价；`seg` 与 `off` 必须是 16 位常量。
+    `jmp far [mem]` / `call far [mem]` 编 `FF /5`、`FF /3`，`far` 是
+    操作数修饰符（与宽度前缀同级、可任意顺序）；`les r16, mem` 与
+    `lds r16, mem` 编 `C4 /r`、`C5 /r`，其 `far` 是冗余修饰符。
+    远间接必须写 `far`——`jmp [bx]` 是近间接（`FF /4`），本批未实现，
+    不会静默变成远跳转。
 - 不支持的助记符报 `unsupported instruction '<name>'`。
 
 ### 9.7 本期限制
@@ -1317,13 +1344,29 @@ dq 0x1234
 - 清单（`-l`）只含语句级记录：不附符号表、交叉引用表与统计信息；
   多条语句的宏展开逐条列出，不额外标注「由宏展开而来」。
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
-- 16 位模式（`bits 16`）覆盖 8086 常用指令，但尚未支持：段超越前缀
-  （`es:[bx]`）、远指针（`jmp 0x1234:0x5678`、`call far`、`les`/`lds`）、
-  `enter`。另外，8086 的短编码形式未单独建模——`inc ax` 编成 `FF C0`
-  而非 `40`、`xchg ax, bx` 编成 `87 D8` 而非 `93`、`shl ax, 1` 编成
-  `C1 E0 01` 而非 `D1 E0`、`mov al, [disp16]` 用 ModRM 形式而非 `A0`，
-  `add ax, imm16` 用 `81 /0` 而非累加器短形式 `05`。这些写法语义相同，
-  只影响代码长度。
+- 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀与远指针
+  （见 9.6 的 16 位模式小节），但仍有这些缺口：`enter`；近间接
+  `jmp`/`call`（`jmp [bx]` 应为 `FF /4`，目前只实现 `far` 的 `FF /5`）；
+  `fs`/`gs` 段前缀与远指针的符号/重定位（ADR-0009 §2(5) 的 Non-goals）。
+  另外，部分 8086 短编码形式未单独建模——`inc ax` 编成
+  `FF C0` 而非 `40`、`xchg ax, bx` 编成 `87 D8` 而非 `93`、
+  `mov al, [disp16]` 用 ModRM 形式而非 `A0`、`add ax, imm16` 用
+  `81 /0` 而非累加器短形式 `05`。这些写法语义相同，只影响代码长度。
+  **移位/循环移位的计数 1 不属此类**：`D0`/`D1` 是 8086 上唯一合法的
+  编码（`C0`/`C1` 是 80186 新增，8086/8088 上属未定义编码），因此计数
+  为常量 1 时改用 `D0`/`D1`（见 9.6 的 16 位模式小节）。`cpu 8086` 已对
+  186 专有形式报能力缺口（`pusha`/`popa`、`ins*`/`outs*`、`leave`、
+  `push imm8`、`C0`/`C1` 的立即数移位、`imul` 三操作数），诊断沿用
+  `instruction '...' requires 80186, which is not enabled by cpu '8086'`；
+  286/386/586 的边界仍未门控（`movzx`/`cmovcc`/`cpuid` 等不受 `cpu`
+  限制，见 ADR-0010 §2(5)）。
+- 段超越与远指针的三处**刻意偏离 NASM**（ADR-0009 §3 的否决记录）：
+  段超越只接受方括号外的 `es:[bx]`（`[es:bx]` 报
+  `segment override must be written outside the brackets`）；不接受
+  前缀语句 `es mov ax, [bx]`；远指针的段与偏移必须是 16 位常量，
+  含符号报 `far pointer operands must be constants`。`far` 只接受内存
+  操作数与 `<seg>:<off>`，其余写法报
+  `'far' requires a memory operand or a <segment>:<offset> pointer`。
 - 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、

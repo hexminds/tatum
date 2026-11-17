@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.52
+version: 0.56
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1828,3 +1828,264 @@ source_of_truth: true
 - **提交**：`7875b57`（与文档改名、AGENTS 契约化同批）。
 - **详情**：`docs/adr/0009-seg-override-and-far-pointer.md`、
   `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`。
+
+## 2026-11-18 任务组 G5：8086 隐式 1 形式（`D0`/`D1`，TC-004）
+
+- **修改内容**：
+  - **ADR-0010 转 `Accepted`**（用户 2026-11-18 选择「先做 P0」）：
+    `i80186` 能力档、186 专有形式门控、隐式 1 形式三项决策生效；
+    `docs/adr/README.md` 索引同步。TC-004 随之 `Draft` → `Confirmed`。
+  - **新增第 9 个 GPR 立即数后缀 `n1`（隐式 1）**：`IMM_CODES` 表尾
+    追加 `"n1": 9`，`ENC_GPR_RE` 接受 `+n1`；同签名排序契约改用独立
+    秩表 `IMM_RANK`（`n1` 秩 0 最窄），**既有 1..8 的数值一字未动**——
+    `InsnForm.imm` 被 `emit_gpr_form` 按字面量分支，重排等于生成头文件
+    全表位移。生成头文件的 `imm` 字段注释顺带修正：原注释漏了 `ibs`
+    且 `iw..io` 整体错位一位。
+  - **数据行 10 条**：`$group shift4` 与 `$group rot` 各加
+    `gprm8,imm → GPR.B16.NONE:D0/{p:X}+n1` 与
+    `gprmW,imm → GPR.B16.NONE:D1/{p:X}+n1`，位置在 `cl` 行之后、
+    `ibu`（`C0`/`C1`）行之前（首匹配）。`B16` 限定保证 `bits 64`
+    继续走 `C1`，64 位字节零变化。
+  - **`lang_asm.c` 三处**：`imm_code_width` 增 `IMM_N1 → 0`；
+    `insn_imm_selectable` 增 `n1` 判定（末尾操作数须为**可求值常量 1**，
+    符号引用/其他常量/`strict` 一律跳过、落回 `C1`，两趟长度稳定）；
+    `emit_gpr_form` 的立即数发射块加 `f->imm != IMM_N1` 条件（零字节）。
+    `IMM_IBS`/`IMM_N1` 两个宏上移到 `emit_gpr_form` 之前。
+- **修改范围**：`docs/adr/0010-*.md`、`docs/adr/README.md`、
+  `.ai/task-cards/TC-004-*.md`、`tools/insns.dat`、
+  `tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成）、
+  `src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
+  `tests/check_insn_tables.py`、`docs/syntax-v0.1.md` §9.6/§9.7、
+  `docs/design-insn-tables.md` §2/§5、`docs/plan/roadmap.md` §8、
+  `docs/07-traceability.md`、`docs/development-status.md`、本文件。
+- **新增测试**：`test_lang_asm` 13 条（8 正例：`shl`/`shr`/`sar` 的
+  8 位与 16 位 `,1`、`rol`/`ror` 的 16 位与内存形式；5 反例：`cl`、
+  常量 4、常量 0、`strict byte 1`、标签计数）。
+  `check_insn_tables.py` 增「`n1` 行排在 `ibu` 行之后被拒绝」负例与
+  「`n1` 在前被接受（`.imm = 9`）」正例。
+- **执行命令/结果**：
+  - 红阶段：`ctest -C Debug -R test_lang_asm` → 8 条失败，全部是字节
+    不符（实际 `c1e001`/`c02f01`…，期望 `d1e0`/`d02f`…）。
+  - 绿阶段：同一命令 → 通过（6592 项）。
+  - `python tools/gen_insn_tables.py` → 1033 助记符 / 2150 形式；
+    `python tests/check_insn_tables.py` → 两表一致，10 条非法行被拒、
+    4 条合法行被接受。
+  - 完整 Debug 与 Release ctest → 223/223 全绿；64 位 Golden 零改动。
+  - NASM 3.02 `[BITS 16]` 对拍 14 例（`shl`/`shr`/`sar`/`rol`/`ror` 的
+    8/16 位 `,1`、`[bx]` 内存形式、`cl`、常量 4、常量 0）→ 字节全同。
+- **遗留问题**：
+  1. `cpu 8086` 对 186 专有形式（`C0`/`C1` 大计数、`push imm8`、
+     `pusha`/`popa`、`ins*`/`outs*`、`leave`、`imul` 三操作数）仍不门控
+     ——TC-003 待办，须在本批之后落地（顺序不可颠倒）。
+  2. `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz` 仍缺助记符——TC-005
+     待办；`rcl`/`rcr` 的 `n1` 行届时与 `D0`/`D1` 一并写齐。
+  3. `imul bx, 3` 仍编 `69 DB 03 00`，NASM 编 `6B DB 03`（同为 186
+     编码，不影响 8086 判定），记入状态表。
+  4. 16 位间接 `jmp`/`call`（`jmp ax`、`call [bx]`）与 `resb` 不接受
+     `$` 表达式两处缺口仍未立卡（见 SESSION-20261118-08）。
+- **提交**：未提交（未获授权；工作树另有一条并行工作线的
+  `docs/00-index.md` 与 `docs/comparison/nasm-comparison.md` 改动，
+  提交时须按显式路径 `git add`）。
+- **详情**：ADR-0010 §2(3)、`.ai/task-cards/TC-004-8086-implicit-one-forms.md`、
+  `docs/design-insn-tables.md` §5「G5 隐式 1 形式」条。
+
+## 2026-11-18 任务组 G5：`i80186` 能力档与 186 专有形式门控（TC-003）
+
+- **修改内容**：
+  - **`[isa]` 追加 `i80186`**（`80186` / parent `i8086` / base / min_bits 16），
+    追加在段末——位序即声明顺序，插入会改变既有全部掩码与
+    `CPU_FEAT_*` 宏值。`i286.parent` 由 `i8086` 改指 `i80186`（286 硬件
+    兼容 186），`80186`/`80188` 型号行的 isa 叶子同步改 `i80186`；
+    `8086`/`8088` 不动。
+  - **17 条 186 专有数据行登记 `feat = i80186`**（组宏展开 23 个形式）：
+    `pusha`/`popa`、`insb`/`insw`/`outsb`/`outsw`、`leave`、`push imm` 三行
+    （`6A`、`B16 68`、`B64 68`）、`imul` 三行（`6B`/`69` 三操作数与
+    `imul gprW,imm` 的 `69`）、`$shift4` 与 `$rot` 的 `C0`/`C1` 立即数
+    模板各两行。
+  - **`src/lang_asm.c` 零改动**：门控完全复用既有逐形式路径
+    （`enc_insn_db` 的 `cpu_has(f->feat)` + `cpu_allows` 诊断），
+    未出现 `cpu` 时 `cpu_restricted == false`，`cpu_has` 恒真，默认行为
+    与字节完全不变（INV-03 的直接应用）。
+- **修改范围**：`tools/cpus.dat`、`tools/insns.dat`、
+  `src/lang_cpu_tables.h`（生成，43 features / 61 cpus）、
+  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
+  `tests/check_insn_tables.py`、`docs/03-requirements.md`（FR-65 修正
+  ISA 归属 + 新增 FR-68）、`docs/07-traceability.md`、
+  `docs/syntax-v0.1.md` §9.3/§9.7、`docs/design-insn-tables.md` §5、
+  `docs/plan/roadmap.md` §8、`docs/development-status.md`、本文件。
+- **新增测试**：`test_lang_asm` 13 条——8 反例（`cpu 8086` 下 `pusha`/
+  `popa`/`insb`/`outsb`/`leave`/`push 0x10`/`imul bx, 3`/`shl ax, 3`
+  必须失败且文案含 `requires 80186`）、4 正例（`cpu 80186` 五条连编为
+  `60 61 6C 6E C9`、`cpu 80186` 与 `cpu 286` 的 `push 0x10` = `6A 10`、
+  `cpu 286` 的 `pusha` = `60`）、1 条「反越权」（`cpu 8086` 下
+  `movzx ax, al` 仍为 `0F B6 C0`，锁住 386 边界未被误门控）、1 条
+  8086 自身形式不受影响（`shl ax, cl` = `D3 E0`、`shl ax, 1` = `D1 E0`）。
+  `check_insn_tables.py` 增「拼错的扩展键不会被静默接受」负例。
+- **执行命令/结果**：
+  - 红阶段：`ctest -C Debug -R test_lang_asm` → **16 条失败**（8 反例 ×
+    两条断言），表现为「源码被接受」。
+  - 绿阶段：同上 → 通过（6620 项）。
+  - `python tools/gen_cpu_tables.py` → 43 features / 61 cpus / 184 regs；
+    `python tools/gen_insn_tables.py` → 1033 / 2150；
+    `python tests/check_insn_tables.py` → 两表一致，11 条非法行被拒。
+  - 完整 Debug 与 Release ctest → 223/223 全绿；Golden 零改动。
+  - NASM 3.02 行为对拍 12 例：`cpu 8086` 下 11 例拒绝 + `shl ax, cl`
+    接受，`cpu 186` 下 12 例全接受——与 tatum 的 `cpu 8086`/`cpu 80186`
+    逐条一致（`imul bx, 3` 的字节仍差一档：tatum `69 DB 03 00`、
+    NASM `6B DB 03`，同为 186 编码，已知偏差）。
+  - 实测诊断：`error: instruction 'pusha' requires 80186, which is not
+    enabled by cpu '8086'`。
+- **遗留问题**：
+  1. TC-005（`rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`）待办；`rcl`/`rcr`
+     的 `D0`/`D1` 行需与 `n1` 一并写齐。
+  2. 286/386/586 边界仍未门控（`movzx`/`cmovcc`/`cpuid`/`bt` 等），
+     需另立 G6（ADR-0010 §2(5) Non-goal）。
+  3. 16 位间接 `jmp`/`call`、`resb` 不接受 `$` 表达式：两处缺口仍未立卡。
+- **提交**：未提交（未获授权；工作树另有并行工作线的
+  `docs/00-index.md` 与 `docs/comparison/nasm-comparison.md` 改动）。
+- **详情**：ADR-0010 §2(1)(2)、
+  `.ai/task-cards/TC-003-i80186-capability-and-gating.md`、
+  `docs/design-insn-tables.md` §5「G5 `i80186` 能力档」条。
+
+## 2026-11-18 任务组 G5：补齐 8086 缺失助记符与别名（TC-005）
+
+- **修改内容**：
+  - **`$group rot` 成员加 `rcl:2, rcr:3`**：组宏「每成员 × 全模板」
+    展开，一次得到 `D2`/`D3`/`D0`/`D1`/`C0`/`C1` 六个形式，行序与
+    `rol`/`ror` 完全一致，`n1` 行位置自动落在 `ibu` 行之前。
+  - **`sal` 独立 6 行**（`/4`）：组宏是「一键一值」，`sal` 与 `shl`
+    同值会重复定义同一助记符。位置紧跟 `shift4` 模板之后，行序
+    `cl → 隐式 1 → imm8`；`C0`/`C1` 行带 `i80186`，与 `shl` 同步。
+  - **`xlatb` 一行**（`FIXED.D7`）：`xlat` 的别名，同字节。
+  - **`prefix_kind` 增 `repz`/`repnz`**：与 `repe`/`repne` 同分支
+    （`||`），不新增前缀种类、不改合法性校验；诊断文案统一用规范名
+    `repe`/`repne`（`prefix_name` 未改）。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成，
+  1037 助记符 / 2169 形式）、`src/lang_asm.c`（仅 `prefix_kind`）、
+  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.6/§9.7、
+  `docs/design-insn-tables.md` §5、`docs/development-status.md`、
+  `docs/plan/roadmap.md` §8、`docs/07-traceability.md`、
+  `docs/adr/0010-*.md`（Non-goals 标记已完成）、本文件。
+- **新增测试**：`test_lang_asm` 16 条——8 正例（`rcl ax, 1`=`D1 D0`、
+  `rcr byte [bx], 1`=`D0 1F`、`rcl al, cl`+`rcr ax, cl`=`D2 D0 D3 D8`、
+  `sal ax, 3`=`C1 E0 03`、`sal byte [bx], 1`=`D0 27`、`xlatb`=`D7`、
+  `repz cmpsb`=`F3 A6`、`repnz scasb`=`F2 AE`）、2 条前缀反例
+  （`repz movsb`/`repnz lodsb` 用规范名 `repe`/`repne` 报错）、
+  2 条 `cpu 8086` 下的 186 门控反例（`rcr ax, 3`、`sal ax, 3`）。
+- **执行命令/结果**：
+  - 红阶段：`ctest -C Debug -R test_lang_asm` → **12 条失败**，文案为
+    `unsupported instruction 'rcl'/'sal'/'xlatb'` 与 `repz` 当普通
+    助记符处理。
+  - 绿阶段：同上 → 通过（6636 项）。
+  - `python tools/gen_insn_tables.py` → 1037 助记符 / 2169 形式；
+    `python tests/check_insn_tables.py` → 两表一致，11 条非法行被拒。
+  - NASM 3.02 `[BITS 16]` 对拍 17 例字节全同；`cpu 8086`/`cpu 186`
+    门控行为 5 例一致（`rcr ax, 3`、`sal ax, 3` 两侧均拒，`rcl ax, cl`、
+    `sal ax, 1`、`rcr ax, 1` 两侧均收）。
+  - Debug/Release ctest：**222/223**，唯一失败是并行工作线新增的
+    `docs/compatibility/x86-shift-count-one-encoding.md` 缺 frontmatter
+    （`check_docs`），与本批无关；`doc_version --check`、
+    `check_doc_cpu_names`、`gen_test_docs --check` 均通过。
+- **偏离项**：
+  1. 卡内「不给新行登记 `feat`」与 TC-003 冲突——`sal` 的 `C0`/`C1`
+     行必须带 `i80186`，否则同一编码在 `cpu 8086` 下出现
+     「`shl` 拒、`sal` 放行」的不一致；`D0`/`D1` 与 `...,cl` 行仍为 `-`。
+  2. 卡内说 §9.7「删除已补齐的助记符缺口」，实测该节并未列出这几个
+     助记符，改为在 §9.6 三处补写、§9.7 补收口结论。
+  3. `roadmap`/`07-traceability`/`adr/0010` 不在白名单，但其中的
+     「TC-005 待办」「部分实现」会与实现矛盾，按「不留过期状态」同步。
+- **遗留问题**：
+  1. 8086 清单里只剩 `lds`/`les`/`esc` 无从编写（`lds`/`les` 归 TC-002
+     的远指针批次，`esc` 8086 上基本不用）。
+  2. 16 位间接 `jmp`/`call`（`jmp ax`、`call [bx]`）与 `resb` 不接受
+     `$` 表达式两处缺口仍未立卡（见 SESSION-20261118-08）。
+  3. 286/386/586 边界仍未门控（G6 未立项）。
+- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md`、
+  `docs/comparison/`、`docs/compatibility/` 改动）。
+- **详情**：`.ai/task-cards/TC-005-8086-missing-mnemonics.md`、
+  `docs/design-insn-tables.md` §5「G5 补齐 8086 缺失助记符」条。
+
+## 2026-11-18 任务组 G2：段超越前缀与远指针（TC-002）
+
+- **修改内容**：
+  - 数据层：`tools/gen_insn_tables.py` 新增第 8 类编码规格 `FAR.<opc>`
+    （`kind = 7`、`K_FARPTR = 10`、`E_FARPTR = 21`）、三个操作数类型词
+    `ptr1616`/`mfar`/`mfarld`（总 70 个）、两个描述符标志
+    `F_FAR = 512`（必须写 `far`）与 `F_NOSHARE = 1024`（远内存宽度不
+    参与宽度共享）、一个 GPR 标志 `D16`（默认 16 位宽度）；
+    `tools/insns.dat` 追加 6 行（`jmp`/`call` 远立即 `FAR.EA`/`FAR.9A`、
+    `jmp`/`call` 远间接 `FF /5`/`FF /3`、`les` `C4 /r`、`lds` `C5 /r`），
+    门控 `i8086`，行序紧邻既有 `jmp`/`call`。
+  - 编码器：`src/lang_asm.c` 新增 `OP_FARPTR`；`Operand` 增
+    `far`/`seg`/`fp_seg`/`fp_off`；`parse_operand` 改为「前置修饰符
+    循环（`far`/宽度前缀/`strict` 任意顺序）→ 段超越 → 顶层 `:`
+    远指针」三段式；`match_insn_op`/`match_vpath_desc` 认 `OPF_FAR`/
+    `OPF_NOSHARE`；新增 `emit_far_form`（opcode + off16 + seg16）与
+    `emit_seg_prefix`（`0x26 + (code & 3) * 8`）；`emit_gpr_form` 认
+    `D16`；`encode_insn` 追加「每条指令至多一个段超越」检查；
+    `report_match_error` 增 `OPE_FARPTR` 文案。
+  - 测试：`tests/unit/test_lang_asm.c` 新增 29 条断言（19 正例 +
+    10 反例）；Golden `lang_seg_override`（21 字节）与 `lang_far_ptr`
+    （27 字节），`tests/golden/CMakeLists.txt` 加两个 `add_test`、
+    `tests/test-cases.cmake` 加两条描述；`tests/check_insn_tables.py`
+    的合法规则自检补 `FAR` 行。
+  - 文档：`03-requirements.md`（FR-67）、`07-traceability.md`（FR-67）、
+    `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
+    `plan/roadmap.md` §8、`development-status.md`、`adr/README.md`、
+    ADR-0009 与 TC-002 状态。
+- **实施顺序与命令/结果**：
+  1. 先数据层：`python tools/gen_insn_tables.py` →
+     **1039 助记符 / 2175 形式**；`python tests/check_insn_tables.py` →
+     `both headers match, 11 invalid rows rejected, 4 valid rows accepted`。
+  2. 再编码器与测试：`ctest -C Debug -R test_lang_asm` 通过，
+     可执行文件报 **6712 checks passed**。
+  3. Golden：`golden_lang_seg_override`、`golden_lang_far_ptr` 均通过；
+     期望字节由 NASM 3.02 生成（`lang_seg_override` 为
+     `26 8B 07 2E 8B 04 36 8B 46 00 3E 8B 05 26 8B 40 04 26 C6 07 01`，
+     `lang_far_ptr` 为 `EA 78 56 34 12 9A 78 56 34 12 FF 2F FF 1F
+     26 FF 68 08 C4 07 C5 76 04 26 C4 55 10`），并用 iced-x86 1.22.0
+     以 16 位模式反汇编交叉验证：解码长度之和等于代码长度、无残留
+     字节，段前缀（`es:[bx+si+8]` → `26 FF 68 08`）与 `EA`/`9A` 的
+     「先 off 后 seg」顺序均被识别正确。
+  4. 全量：Debug **224/225**、Release **224/225**，唯一失败是并行
+     工作线新增的 `docs/compatibility/x86-shift-count-one-encoding.md`
+     缺 frontmatter（`check_docs`），与本批无关。
+- **偏离项**：
+  1. 类型词是 **3 个**不是卡内写的 2 个：`les`/`lds` 的内存操作数从
+     `mfar` 拆出 `mfarld`——前者强制 `far`（`jmp`/`call`），后者允许
+     省略（`les ax, [bx]` 是 NASM 常用写法，强制 `far` 会毁掉兼容性）。
+  2. `F_FAR` 与 `F_NOSHARE` 是方案外新增：远内存宽度 4 若参与既有
+     「内存宽度与寄存器宽度共享」逻辑，`jmp far [bx]` 会被判成 64 位
+     操作数错误、`les ax, [bx]` 会被要求 `operand size required`。
+  3. `D16` 是方案外新增：`FF /5` 的 `/r` reg 字段在 16 位下不写 reg，
+     既有 `gprmW` 校验要求 reg 宽度等于操作数宽度，`B64` 表达不了
+     「默认 16 位」。
+  4. 卡内计划的 3 条失败 Golden（`lang_seg_no_mem` 等）未建：三条负例
+     全部落在 `test_lang_asm` 的断言里（逐字校验诊断文案，比 Golden 的
+     「非零退出」更严），`fail_cases/` 目录未动。
+  5. Golden 期望文件用 `.hex` 而非卡内写的 `.asm`，与既有 `lang_*`
+     Golden 一致（`-DHEX=1` 逐字节比较）。
+  6. `docs/03-requirements.md`、`docs/adr/README.md`、`development-status.md`
+     不在原白名单，但卡内「需要同步的文档」要求改，按后者执行。
+- **刻意偏离 NASM 的三处**（ADR-0009 §3）：
+  1. 段超越必须写在方括号外（`es:[bx]`），`[es:bx]` 报
+     `segment override must be written outside the brackets ('es:[...]')`。
+  2. 每条指令至多一个段超越——NASM 允许混写并静默忽略后者。
+  3. 远间接必须写 `far`——NASM 可省。
+- **遗留问题**：
+  1. **近间接 `jmp`/`call`（`FF /4`、`FF /2`）仍缺，且诊断误导**：
+     `jmp [bx]` 实测报 `64-bit operand is not available in 16-bit mode`
+     （命中 `jmp rm64` 的 `MATCH_WIDTH`），`jmp word [bx]` 报
+     `operand 1 of 'jmp' must be an immediate operand`。新加的
+     `OPE_FARPTR` 因此**当前不可达**，等 `FF /4` 落地后自然生效。
+  2. `enter`、`fs`/`gs`（386 前缀，需与 `cpu` 门控一起做）未支持。
+  3. 远指针的符号与重定位未支持（`jmp KERNEL:0x10` 报
+     `far pointer operands must be constants`；bin 无重定位、elf64 不
+     接受 `EA`/`9A`，本批 Non-goal）。
+  4. `resb` 不接受 `$` 表达式（ROM 定长布局只能手算常量）、286/386/586
+     边界未门控（G6 未立项）。
+- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md`、
+  `docs/comparison/`、`docs/compatibility/` 改动）。
+- **详情**：`.ai/task-cards/TC-002-seg-override-and-far-pointer.md`、
+  `docs/design-insn-tables.md` §5「G2 段超越前缀与远指针」条、
+  `docs/adr/0009-seg-override-and-far-pointer.md`。

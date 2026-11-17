@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.23
+version: 0.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,13 +32,18 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2481 行 / 2140 个形式 / 1033 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2506 行 / 2175 个形式 / 1039 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
-`emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR），操作数类型词 67 个。vvvv 的角色有四种：保留值、`NDS`
+`emit_*_form` 发射）。编码规格分 8 类（VEX / EVEX / SSE / FIXED / X87 /
+GPR / BR / FAR），操作数类型词 70 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
-`+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）。
+`+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
+值域与字节宽度由立即数后缀区分（`ib`/`ibu`/`ibs`/`iw`/`id`/`is`/`iz`/
+`io`，以及零字节的 `n1`——末尾操作数必须是常量 1，代表 `D0`/`D1` 这类
+「操作码自带计数」的形式）。同签名多行按**秩表**（`IMM_RANK`）排宽窄，
+`n1` 秩 0 最窄、必须声明在最前；`IMM_CODES` 的既有数值不动，只在表尾
+追加 `n1 = 9`。
 新增指令的具体
 操作步骤、核对命令与检查清单见 `docs/guide-add-instruction.md`。
 
@@ -82,7 +87,7 @@ NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、
 NASM 占优：
 
 - **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；tatum
-  57 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。
+  70 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。
   `al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖——
   阻断点不在类型词，而在 `/n` GPR 形式只接受 `void` 或单个 `imm`
   （见 §5「E」条的实测）。
@@ -229,6 +234,137 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：G2 段超越前缀与远指针（TC-002 / ADR-0009）
+
+**目标**：把 ADR-0009 的三类 8086 写法落成数据驱动的常规路径——段超越
+前缀（`es:[bx]`）、远指针立即跳转（`jmp 0x1234:0x5678`）、远间接与远
+指针装载（`jmp far [bx]`、`call far [bx]`、`les`/`lds`）。字节与
+NASM 3.02 逐字节一致。
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| 第 8 类编码规格 `FAR.<opc>`（`kind = 7`、`E_FARPTR = 21`） | `tools/gen_insn_tables.py` | 远指针的「opcode + off16 + seg16」既不是立即数后缀（表达不了两段值、也不是先 off 后 seg）也不是 ModRM，塞进 GPR 会污染 `IMM_CODES` |
+| 类型词 `ptr1616`、`mfar`、`mfarld`（总 70 个） | 同上 | `mfar`（强制 `far`）与 `mfarld`（可省）必须分开：`jmp far [bx]` 与 `les ax, [bx]` 的裸内存写法在 NASM 里都必须成立 |
+| 标志 `F_FAR = 512`、`F_NOSHARE = 1024` | 同上 | 前者表达「必须写 `far`」；后者把远内存的宽度 4 从「内存宽度与寄存器宽度共享」里摘出来，否则 `jmp far [bx]` 被判成 64 位操作数错误、`les ax, [bx]` 被要求 `operand size required` |
+| GPR 标志 `D16` | 同上 | `FF /5` 的 `reg` 字段在 16 位下不写 reg，既有 `gprmW` 校验要求 reg 宽度等于操作数宽度，`B64` 表达不了「默认 16 位」 |
+| 6 条数据行（`FAR.EA`、`FAR.9A`、`FF/5`、`FF/3`、`C4/r`、`C5/r`） | `tools/insns.dat` | 门控 `i8086`，行序紧邻既有 `jmp`/`call`；`les`/`lds` 复用既有 GPR 路径决定是否发 `66`（16 位不发，将来 32 位自动发） |
+| `parse_operand` 三段式：前置修饰符循环 → 段超越 → 顶层 `:` 远指针 | `src/lang_asm.c` | `far`/宽度前缀/`strict` 可任意顺序，段超越与远指针各有独立分支，互不嵌套 |
+| `emit_far_form`、`emit_seg_prefix` | 同上 | 段前缀**不进** `MemEnc`：`mem_analyze` 的 mod/rm 计算一行不改，前缀只在发射层插入，16 位 8 种寻址形态与 `[bp]` 特例零风险 |
+
+**前缀顺序**：`rep`/`lock` → 段前缀 → `0x66`/REX。段前缀必须在 `66`
+之前（`eb 66 …` 非法），`emit_seg_prefix` 因此放在 `enc_insn_db` 里
+`emit_insn_form` 之前、`66` 由各形式自己发的位置。
+
+**对 NASM 的三条刻意偏离**（详见 ADR-0009 §3）：
+
+1. 段超越必须写在方括号外：`es:[bx]` 合法，`[es:bx]` 报
+   `segment override must be written outside the brackets ('es:[...]')`。
+2. 每条指令至多一个段超越（NASM 允许 `mov ax, es:[bx]` 与 `ds:[si]`
+   混写，后者被静默忽略）。
+3. 远间接必须写 `far`：`jmp far [bx]` 合法，`jmp [bx]` 必须被拒绝——
+   但它现在报的是 `64-bit operand is not available in 16-bit mode`
+   而不是新加的 `operand 1 of 'jmp' must be a '<segment>:<offset>' far
+   pointer`。原因是命中排序：`jmp rm64`（`-` 无门控）给出
+   `MATCH_WIDTH`，排在 `mfar`（缺 `far`）的 `MATCH_KIND` 之前，被选成
+   「最佳失败候选」。`OPE_FARPTR` 当前不可达，要等 `FF /4` 近间接落地
+   后才有意义——届时排序问题会自然消失。
+
+**验证**：`test_lang_asm` 6712 项全绿（本批新增 29 条：19 正例 +
+10 反例）；Golden `lang_seg_override`（21 字节）与 `lang_far_ptr`
+（27 字节）通过，期望值由 NASM 3.02 生成，并用 iced-x86 1.22.0 以
+16 位模式反汇编交叉验证（`len == code length`，无残留字节，段前缀与
+`EA`/`9A` 的操作数顺序均被正确识别）；Debug/Release ctest 224/225
+（唯一失败是并行工作线新增 `docs/compatibility/` 文档缺 frontmatter）。
+
+### 2026-11-18：G5 补齐 8086 缺失助记符与别名（TC-005）
+
+**目标**：把 128 项 8086 清单里最后 5 类「可编但缺写法」的项补齐：
+`rcl`/`rcr`、`sal`、`xlatb`、`repz`/`repnz`。纯增量，既有助记符的语义
+与字节零变化。
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| `$group rot` 成员加 `rcl:2, rcr:3` | `tools/insns.dat` | 组宏「每成员 × 全模板」展开，天然得到 `D2`/`D3`/`D0`/`D1`/`C0`/`C1` 六个形式，行序与 `rol`/`ror` 一致 |
+| `sal` 独立 6 行（`/4`） | `tools/insns.dat` | 组宏是「一键一值」，`sal` 与 `shl` 同值会重复定义同一助记符；4 行重复数据比给生成器加 `$alias` 语法更便宜 |
+| `xlatb` 一行（`FIXED.D7`） | `tools/insns.dat` | `xlat` 的别名，同编码 |
+| `prefix_kind` 增 `repz`/`repnz` | `src/lang_asm.c` | 复用既有前缀校验与发射路径，不新增代码路径；诊断仍用规范名 `repe`/`repne` |
+
+**`sal` 与 `shl` 的同步约定**：两者同编码（`/4`），数据行各自独立。
+给 `shl` 加形式（如 TC-004 的 `n1`）时**必须同步给 `sal` 加**，否则
+两者在 `cpu 8086` 下行为不一致（`shl ax, 1` 编 `D1 E0`、`sal ax, 1`
+落回 `C1 E0 01` 并被门控拒绝）。`C0`/`C1` 行同样须与 `shl` 一致地带
+`i80186`。
+
+**验证**：红阶段 12 条断言失败（8 条正例 + 2 条前缀反例 × 两条断言，
+表现为 `unsupported instruction 'rcl'/'sal'/'xlatb'` 与前缀别名不识别）；
+实现后 `test_lang_asm` 全绿（6636 项）；Debug/Release ctest 222/223
+（唯一失败是并行工作线新增 `docs/compatibility/` 文档缺 frontmatter，
+与本批无关）；NASM 3.02 `[BITS 16]` 对拍 17 例字节全同。
+
+### 2026-11-18：G5 `i80186` 能力档与 186 专有形式门控（TC-003）
+
+**目标**：让 `cpu 8086` 在**186 边界**上成为可信断言——186 专有形式
+报能力缺口，`cpu 80186`/`cpu 286` 正常编码，未设 `cpu` 的源码字节零
+变化。依据 ADR-0010 §2(1)(2)。
+
+**分层结论**：门控**完全复用**既有逐形式路径（`enc_insn_db` 的
+`cpu_has(a, f->feat)` + `cpu_allows` 的诊断），`src/lang_asm.c` 一行
+未改；全部改动是两处数据文件 + 重新生成（INV-02/INV-03）。
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| `[isa]` 末尾追加 `i80186  80186  i8086  base  16` | `tools/cpus.dat` | 位序即声明顺序，**只能追加**；插入会改变既有全部掩码与 `CPU_FEAT_*` 宏值 |
+| `i286.parent` 由 `i8086` 改指 `i80186` | `tools/cpus.dat` | 286 硬件兼容 186；否则 `cpu 286` 编不出 `pusha` |
+| `80186`/`80188` 型号行的 isa 叶子改 `i80186` | `tools/cpus.dat` | 型号闭包必须与真实能力一致；`8086`/`8088` 不动 |
+| 17 条数据行末列 `-` → `i80186` | `tools/insns.dat` | 组宏展开后覆盖 23 个形式 |
+
+**门控清单（17 行 / 23 形式）**：`pusha`/`popa`（`60`/`61`）、
+`insb`/`insw`/`outsb`/`outsw`（`6C`–`6F`）、`leave`（`C9`）、
+`push imm` 三行（`6A`、`B16 68`、`B64 68`）、`imul` 三行（`6B`/`69` 的
+三操作数与 `imul gprW,imm` 的 `69`）、`$shift4` 与 `$rot` 的 `C0`/`C1`
+立即数模板各两行（展开 6 + 4 = 10 形式）。
+
+**明确不门控**：`imul gprm8/gprmW`（`F6 /5`、`F7 /5`）、
+`shl/shr/sar/rol/ror ...,cl`（`D2`/`D3`）、`D0`/`D1` 隐式 1 形式——
+都是 8086 指令。286/386/586 边界（`movzx`/`cmovcc`/`cpuid`）**不在
+本批**（ADR-0010 §2(5) Non-goals），单元测试用 `cpu 8086` 下
+`movzx ax, al` 仍可编来锁住「没有越权门控」。
+
+**验证**：红阶段 8 条反例全部「源码被接受」（每组断言两条 → 16 条
+失败），数据改完后 `test_lang_asm` 全绿（6620 项）；Debug/Release
+ctest 223/223；NASM 3.02 `cpu 8086` / `cpu 186` 两列 12 例行为一致；
+`check_insn_tables.py` 增「拼错的扩展键被拒」负例。
+
+### 2026-11-18：G5 隐式 1 形式（`n1` 后缀 + `D0`/`D1`，TC-004）
+
+**目标**：`bits 16` 下 `shl/shr/sar/rol/ror ...,1` 改用 8086 唯一的合法
+编码 `D0`/`D1`（`C0`/`C1` 是 80186 新增，8086/8088 上属未定义编码），
+同批不改 `bits 64` 的任何字节。依据 ADR-0010 §2(3)。
+
+**分层结论**：`D0`/`D1` 的操作数个数是 1（没有立即数字节），而源码写
+`shl ax, 1` 是两个操作数——既有形式模型表达不了，因此新增第 9 个 GPR
+立即数后缀 `n1`（隐式 1）：
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| `n1` 后缀（`IMM_CODES["n1"] = 9`） | `tools/gen_insn_tables.py` | 数据行 `D0/{p:X}+n1` 需要一个「零字节立即数」的词 |
+| `IMM_RANK` 秩表 | `tools/gen_insn_tables.py` | 同签名排序契约按秩比较（`n1`=0 最窄），**不重排 `IMM_CODES` 的既有数值**——`InsnForm.imm` 被 emit 侧按字面量分支，改数值等于生成头文件全表位移 |
+| 10 条 `n1` 数据行（`shift4`×6、`rot`×4） | `tools/insns.dat` | `B16` 限定在 16 位模式；行序在 `ibu` 行之前（首匹配） |
+| `imm_code_width(IMM_N1) == 0`、可选性判定、`emit_gpr_form` 跳过立即数字节 | `src/lang_asm.c` | 约 20 行；匹配与门控仍全由数据行驱动（INV-03） |
+
+**关键取舍**：`n1` 的匹配条件是「末尾操作数是可求值的常量 1」——符号
+引用与其他常量一律跳过、落回 `C1`（两趟长度稳定，同 `ibs` 的既有
+处理）；`strict` 出现在计数上时同样跳过（`n1` 无宽度可言）。
+
+**验证**：红阶段先加断言，`test_lang_asm` 8 条正例逐条失败（实际
+`C1 E0 01`、期望 `D1 E0`），实现后全绿（6592 项）；Debug/Release
+ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
+`sar`/`ror` 的 8/16 位与 `[bx]` 内存形式）；`insn_tables_gen` 新增
+「`n1` 行排在 `ibu` 行之后被拒绝」负例与「`n1` 在前被接受」正例。
+
+**未做**：`bits 32`（G4）落地时才放宽 `B16`；`imul bx, 3` 仍编 `69`
+而非 NASM 的 `6B`（同为 186 编码，不影响 8086 判定）。
 
 ### 2026-11-18：G1 16 位模式（`bits 16`）与 8086 基础指令
 

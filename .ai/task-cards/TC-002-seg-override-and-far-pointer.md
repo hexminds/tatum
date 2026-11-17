@@ -2,7 +2,7 @@
 card_id: TC-002
 title: 16 位段超越前缀与远指针（G2）
 level: L2
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-11-18
 related_adr: [ADR-0009]
@@ -12,9 +12,10 @@ related_inv: [INV-01, INV-03, INV-04]
 
 # TC-002 16 位段超越前缀与远指针（G2）
 
-> **状态说明**：本卡为 `Draft`。开工前置条件：ADR-0009 由 `Proposed`
-> 转 `Accepted`（需 funnyddq 批准），卡随之转 `Confirmed`。在此之前
-> 不写任何实现代码（`AGENTS.md` §2.1）。
+> **状态说明**：本卡为 `Done`（2026-11-18）。ADR-0009 已于 2026-11-18
+> 由 `Proposed` 转 `Accepted`；G2 三项（段前缀 / 远指针立即 / 远间接与
+> `les`/`lds`）全部落地，`test_lang_asm` 6712 项全绿，两条 Golden 与
+> NASM 3.02 逐字节一致。
 
 ## 目标
 
@@ -151,25 +152,93 @@ ADR。判定依据：改动前 `jmp 0x1234:0x5678` 是语法错误，改动后�
 
 ## 验收
 
-- [ ] 红阶段：先加断言并看到 23 条失败（记录命令 + 失败数）
-- [ ] 绿阶段：`ctest -R unit_lang_asm` 全绿（记录通过数）
-- [ ] `python tests/check_insn_tables.py` 通过（8 类规格、新类型词）
-- [ ] `python tests/gen_test_docs.py` 重生成后 `--check` 通过
-- [ ] 完整 Debug 与 Release ctest 全绿（`testing.md` §1.1 核心代码行）
-- [ ] `check_docs.py` / `doc_version.py --check` 通过；受控文档一轮 `+0.1`
-- [ ] 既有字节零变化：`ctest -R lang_` 全绿，无 Golden 改动
+- [x] 红阶段：新增断言先于实现写入并全部失败（失败现象为
+      `unexpected token after register operand`（段超越）与 `syntax
+      error`（远指针），非断言写错）
+- [x] 绿阶段：`ctest -R test_lang_asm` 全绿（6712 项通过）
+- [x] `python tests/check_insn_tables.py` 通过（8 类规格、新类型词）
+- [x] `python tests/gen_test_docs.py` 重生成后 `--check` 通过
+- [x] 完整 Debug 与 Release ctest（224/225，唯一失败为并行工作线的
+      外部 `check_docs` 问题，与本批无关）
+- [x] `check_docs.py` / `doc_version.py --check` 通过；受控文档一轮 `+0.1`
+- [x] 既有字节零变化：`ctest -R lang_` 全绿，无既有 Golden 改动
 - [ ] 提交信息含 type 前缀与编号锚点（`feat(lang-asm): TC-002 ...`）
+      —— **未提交**，等用户授权
 
 ## 需要同步的文档
 
-- [ ] `docs/03-requirements.md`：新增 FR-67（本批范围与验收）
-- [ ] `docs/07-traceability.md`：FR-67 行（设计 → ADR-0009 → 实现 → 测试）
-- [ ] `docs/syntax-v0.1.md` §9 覆盖表、§9.7 缺口表
-- [ ] `docs/design-insn-tables.md` §2（规格 8 类、类型词 +2）、§5 批次记录
-- [ ] `docs/plan/roadmap.md` §8：G2 状态 → 已完成
-- [ ] `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
-- [ ] ADR-0009 状态 `Proposed` → `Accepted`（开工前）
+- [x] `docs/03-requirements.md`：新增 FR-67（本批范围与验收）
+- [x] `docs/07-traceability.md`：FR-67 行（设计 → ADR-0009 → 实现 → 测试）
+- [x] `docs/syntax-v0.1.md` §9 覆盖表、§9.6 新增说明、§9.7 缺口表
+- [x] `docs/design-insn-tables.md` §2（规格 8 类、类型词 +3）、§5 批次记录
+- [x] `docs/plan/roadmap.md` §8：G2 状态 → 已完成
+- [x] `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
+- [x] ADR-0009 状态 `Proposed` → `Accepted`（开工前）
 
 ## 实际改动 / 偏离项（完成后填写）
 
-<待填。>
+- **实际改动**
+  - `tools/gen_insn_tables.py`：`TYPE_WORDS` 新增 **3** 个词
+    （`ptr1616`、`mfar`、`mfarld`，总 70 个）；新规格类 `FAR.<opc>`
+    （`kind = 7`，`K_FARPTR = 10`、`E_FARPTR = 21`）；新标志
+    `F_FAR = 512`（必须写 `far`）、`F_NOSHARE = 1024`（内存宽度不参与
+    操作数宽度共享）；GPR 新标志 `D16`（默认 16 位宽度）。
+  - `tools/insns.dat`：6 条新行（`jmp`/`call` 远立即 `FAR.EA`/`FAR.9A`、
+    `jmp`/`call` 远间接 `FF /5`/`FF /3`、`les` `C4 /r`、`lds` `C5 /r`），
+    门控 `i8086`，行序紧邻既有 `jmp`/`call`。总 `2506` 行 /
+    `2175` 个形式 / `1039` 个助记符。
+  - `src/lang_asm.c`：`OP_FARPTR`（`OPK_FARPTR = 10`）；`Operand`
+    新增 `far`、`seg`、`fp_seg`、`fp_off`；`parse_operand` 改为
+    「前置修饰符循环 + 段超越 + 顶层 `:` 远指针」三段式；
+    `match_insn_op` / `match_vpath_desc` 支持 `OPF_FAR`、`OPF_NOSHARE`；
+    新发射函数 `emit_far_form`（先 off16 后 seg16）与
+    `emit_seg_prefix`（`0x26 + (code & 3) * 8`，重复即报错）；
+    `emit_gpr_form` 认 `D16`；`encode_insn` 追加「每条指令至多一个段
+    超越」检查；`report_match_error` 增 `OPE_FARPTR` 文案。
+  - 测试：`tests/unit/test_lang_asm.c` 新增 29 条断言（19 正例 + 10 反例）；
+    Golden `lang_seg_override`（21 字节）、`lang_far_ptr`（27 字节），
+    期望值由 NASM 3.02 生成并用 iced-x86 16 位反汇编交叉验证
+    （`len == code length`，无残留字节）。
+  - 文档：`03-requirements.md`（FR-67）、`07-traceability.md`（FR-67）、
+    `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
+    `plan/roadmap.md` §8、`development-status.md`、`adr/README.md`。
+- **偏离项 / 与卡内方案的出入**
+  1. **类型词是 3 个不是 2 个**：`les`/`lds` 的内存操作数由 `mfar`
+     拆出 `mfarld`——前者强制写 `far`（`jmp`/`call`），后者允许省略
+     （`les ax, [bx]` 是 NASM 的常用写法，强制 `far` 会毁掉兼容性）。
+  2. **`F_FAR` / `F_NOSHARE` 是方案外新增**：远内存宽度 4 若参与既有
+     「内存宽度与寄存器宽度共享」逻辑，`jmp far [bx]` 会被判成 64 位
+     操作数错误、`les ax, [bx]` 会被要求「operand size required」。
+     不用新标志就得在共用路径里加 `kind` 特判，更脏。
+  3. **`D16` 是方案外新增**：`FF /5` 的 `/r` reg 字段在 16 位下不写
+     `reg`，既有 GPR 路径要求 `reg` 宽度与操作数宽度一致（`gprmW`
+     校验），靠 `B64` 表达不了「默认 16 位」。
+  4. **失败 Golden 未建**：卡内计划 3 条失败 Golden
+     （`lang_seg_no_mem`、`lang_far_ptr_range`、`lang_seg_64bit`），
+     实际三条负例全部落在 `test_lang_asm` 的断言里（诊断文案要逐字
+     校验，断言比 Golden 的「非零退出」更严）。失败 Golden 目录未动。
+  5. **Golden 期望文件用 `.hex` 不是 `.asm`**：与既有 `lang_*` Golden
+     一致（`-DHEX=1` 逐字节比较），`.asm` 是反汇编对拍的老格式。
+  6. **段超越必须写在方括号外**（`es:[bx]`），`[es:bx]` 报明确诊断。
+     这是对 NASM 的**刻意偏离**，理由见 ADR-0009 §3（`:` 进地址表达式
+     会与 VSIB/比例变址的歧义面重叠）。另两条刻意偏离：每条指令至多
+     一个段超越、远间接必须写 `far`（NASM 可省）。
+- **实测诊断**
+  - `[es:bx]` → `segment override must be written outside the brackets
+    ('es:[...]')`
+  - `es mov ax, bx` / `mov ax, es:0x10` → `segment override requires a
+    memory operand`
+  - `mov es:[bx], ds:[si]` → `at most one segment override is allowed per
+    instruction`
+  - `jmp 0x10000:0x0` → `far pointer segment out of 16-bit range
+    (0..0xFFFF)`
+  - `jmp far ax` / `les ax, bx` → `'far' requires a memory operand or a
+    <segment>:<offset> pointer`
+  - `jmp [bx]`（不写 `far`）→ **实际报的是**
+    `64-bit operand is not available in 16-bit mode`，**不是**新加的
+    `operand 1 of 'jmp' must be a '<segment>:<offset>' far pointer`。
+    命中顺序上 `jmp rm64`（`-` 无门控）的 `MATCH_WIDTH` 排在 `mfar` 的
+    `MATCH_KIND` 之前，`OPE_FARPTR` 因此当前不可达。诊断误导是 G2 之前
+    就存在的近间接缺口症状（`jmp word [bx]` 报 `must be an immediate
+    operand`，同样误导），已记为后续项，本批不修——修它要动
+    `report_match_error` 的候选排序，超出 `FAR` 规格的范围。

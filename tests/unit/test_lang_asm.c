@@ -11964,6 +11964,49 @@ static void run_tests(void) {
            (const unsigned char *)"\xD4\x0A\xD5\x0A", 4);
     asm_ok("bits 16\ninto\n", (const unsigned char *)"\xCE", 1);
 
+    /* 移位/循环移位计数为常量 1：8086 上唯一的合法编码是 D0/D1（无
+     * 立即数字节，C0/C1 属 80186）。期望字节经 NASM 3.02 `[BITS 16]`
+     * 逐条对拍。 */
+    asm_ok("bits 16\nshl al, 1\n", (const unsigned char *)"\xD0\xE0", 2);
+    asm_ok("bits 16\nshl ax, 1\n", (const unsigned char *)"\xD1\xE0", 2);
+    asm_ok("bits 16\nshr byte [bx], 1\n", (const unsigned char *)"\xD0\x2F", 2);
+    asm_ok("bits 16\nshr word [bx], 1\n", (const unsigned char *)"\xD1\x2F", 2);
+    asm_ok("bits 16\nsar al, 1\n", (const unsigned char *)"\xD0\xF8", 2);
+    asm_ok("bits 16\nsar ax, 1\n", (const unsigned char *)"\xD1\xF8", 2);
+    asm_ok("bits 16\nrol ax, 1\n", (const unsigned char *)"\xD1\xC0", 2);
+    asm_ok("bits 16\nror word [bx], 1\n", (const unsigned char *)"\xD1\x0F", 2);
+
+    /* 8086 缺失助记符与别名（TC-005）：rcl/rcr 走 rot 组（/2、/3）、
+     * sal 与 shl 同编码（/4）、xlatb 是 xlat 的别名、repz/repnz 是
+     * repe/repne 的别名。期望字节经 NASM 3.02 `[BITS 16]` 逐条对拍。 */
+    asm_ok("bits 16\nrcl ax, 1\n", (const unsigned char *)"\xD1\xD0", 2);
+    asm_ok("bits 16\nrcr byte [bx], 1\n",
+           (const unsigned char *)"\xD0\x1F", 2);
+    asm_ok("bits 16\nrcl al, cl\nrcr ax, cl\n",
+           (const unsigned char *)"\xD2\xD0\xD3\xD8", 4);
+    asm_ok("bits 16\nsal ax, 3\n", (const unsigned char *)"\xC1\xE0\x03", 3);
+    asm_ok("bits 16\nsal byte [bx], 1\n",
+           (const unsigned char *)"\xD0\x27", 2);
+    asm_ok("bits 16\nxlatb\n", (const unsigned char *)"\xD7", 1);
+    asm_ok("bits 16\nrepz cmpsb\n", (const unsigned char *)"\xF3\xA6", 2);
+    asm_ok("bits 16\nrepnz scasb\n", (const unsigned char *)"\xF2\xAE", 2);
+    /* 别名不改变前缀合法性判断：repz 只能配条件串指令（cmps/scas），
+     * 配 mov 仍须报错，文案用规范名 repe。 */
+    asm_fail_msg("bits 16\nrepz movsb\n",
+                 "'repe' cannot be used with instruction 'movsb'");
+    asm_fail_msg("bits 16\nrepnz lodsb\n",
+                 "'repne' cannot be used with instruction 'lodsb'");
+
+    /* 计数不是常量 1 时不走 D0/D1：cl 用 D2/D3；其他常量、strict 宽度
+     * 约束与无法证明为 1 的符号计数落回 C0/C1（两趟长度稳定）。 */
+    asm_ok("bits 16\nshl ax, cl\n", (const unsigned char *)"\xD3\xE0", 2);
+    asm_ok("bits 16\nshl ax, 4\n", (const unsigned char *)"\xC1\xE0\x04", 3);
+    asm_ok("bits 16\nshl al, 0\n", (const unsigned char *)"\xC0\xE0\x00", 3);
+    asm_ok("bits 16\nshl ax, strict byte 1\n",
+           (const unsigned char *)"\xC1\xE0\x01", 3);
+    asm_ok("bits 16\ndb 0\none:\nshl ax, one\n",
+           (const unsigned char *)"\x00\xC1\xE0\x01", 4);
+
     /* 模式可切换：两条语句各按自己的位宽编码 */
     {
         static const unsigned char w[] = {0x89, 0xD8, 0x66, 0x89, 0xD8};
@@ -11978,6 +12021,39 @@ static void run_tests(void) {
                  "32-bit operand is not available in 16-bit mode");
     asm_fail_msg("bits 16\ncpu 8086\nmov rax, rbx\n",
                  "64-bit operand is not available in 16-bit mode");
+
+    /* 186 专有形式的能力门控：cpu 8086 下报缺口，cpu 80186/286 正常
+     * 编码（286 兼容 186），未设 cpu 时不受限。期望字节经 NASM 3.02
+     * `[BITS 16]` + `cpu 186` 核对。 */
+    asm_fail_msg("bits 16\ncpu 8086\npusha\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\npopa\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\ninsb\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\noutsb\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\nleave\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\npush 0x10\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\nimul bx, 3\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\nshl ax, 3\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\nrcr ax, 3\n", "requires 80186");
+    asm_fail_msg("bits 16\ncpu 8086\nsal ax, 3\n", "requires 80186");
+    {
+        static const unsigned char w[] = {
+            0x60, 0x61, 0x6C, 0x6E, 0xC9 /* pusha popa insb outsb leave */
+        };
+        asm_ok("bits 16\ncpu 80186\npusha\npopa\ninsb\noutsb\nleave\n",
+               w, sizeof w);
+    }
+    asm_ok("bits 16\ncpu 80186\npush 0x10\n",
+           (const unsigned char *)"\x6A\x10", 2);
+    asm_ok("bits 16\ncpu 286\npush 0x10\n",
+           (const unsigned char *)"\x6A\x10", 2);
+    asm_ok("bits 16\ncpu 286\npusha\n", (const unsigned char *)"\x60", 1);
+    /* 8086 指令不受影响：cl 计数与隐式 1（D0/D1）都属 8086 */
+    asm_ok("bits 16\ncpu 8086\nshl ax, cl\nshl ax, 1\n",
+           (const unsigned char *)"\xD3\xE0\xD1\xE0", 4);
+    /* 386 边界不在本批（ADR-0010 §2(5) Non-goal）：cpu 8086 下
+     * movzx 仍可编，锁住「本批没有越权门控」 */
+    asm_ok("bits 16\ncpu 8086\nmovzx ax, al\n",
+           (const unsigned char *)"\x0F\xB6\xC0", 3);
 
     /* 错误路径：bits 的取值与语法 */
     asm_fail_msg("bits 32\n", "32-bit output is not implemented");
@@ -12010,6 +12086,88 @@ static void run_tests(void) {
     /* 错误路径：段寄存器不是通用寄存器，也不能作地址寄存器 */
     asm_fail_msg("bits 16\nmov ax, [es]\n",
                  "address register must be bx, bp, si or di");
+
+    /* ---------------- G2：16 位段超越前缀与远指针（ADR-0009） ---------------- */
+
+    /* 段超越：段前缀发在指令最前（26=es、2E=cs、36=ss、3E=ds），
+     * 字节取自 ADR-0009 §6 的 NASM 3.02 实测表。 */
+    asm_ok("bits 16\nmov ax, es:[bx]\n",
+           (const unsigned char *)"\x26\x8B\x07", 3);
+    asm_ok("bits 16\nmov ax, cs:[si]\n",
+           (const unsigned char *)"\x2E\x8B\x04", 3);
+    asm_ok("bits 16\nmov ax, ss:[bp]\n",
+           (const unsigned char *)"\x36\x8B\x46\x00", 4);
+    asm_ok("bits 16\nmov ax, ds:[di]\n",
+           (const unsigned char *)"\x3E\x8B\x05", 3);
+    asm_ok("bits 16\nmov ax, es:[bx+si+4]\n",
+           (const unsigned char *)"\x26\x8B\x40\x04", 4);
+    asm_ok("bits 16\nmov ax, ds:[bp]\n",
+           (const unsigned char *)"\x3E\x8B\x46\x00", 4);
+    /* `ds:` 与默认段相同，也照样显式发前缀（与 NASM 一致）。 */
+    asm_ok("bits 16\nmov byte es:[bx], 1\n",
+           (const unsigned char *)"\x26\xC6\x07\x01", 4);
+
+    /* 远指针立即跳转：源码 <seg>:<off>，编码 off16 在前。 */
+    asm_ok("bits 16\njmp 0x1234:0x5678\n",
+           (const unsigned char *)"\xEA\x78\x56\x34\x12", 5);
+    asm_ok("bits 16\njmp far 0x1234:0x5678\n",
+           (const unsigned char *)"\xEA\x78\x56\x34\x12", 5);
+    asm_ok("bits 16\ncall 0x1234:0x5678\n",
+           (const unsigned char *)"\x9A\x78\x56\x34\x12", 5);
+    asm_ok("bits 16\ncall 0xFFFF:0xFFFF\n",
+           (const unsigned char *)"\x9A\xFF\xFF\xFF\xFF", 5);
+
+    /* 远间接跳转（FF /5、FF /3）与远指针装载（C4、C5）。 */
+    asm_ok("bits 16\njmp far [bx]\n", (const unsigned char *)"\xFF\x2F", 2);
+    asm_ok("bits 16\ncall far [bx]\n", (const unsigned char *)"\xFF\x1F", 2);
+    asm_ok("bits 16\njmp far es:[bx+si+8]\n",
+           (const unsigned char *)"\x26\xFF\x68\x08", 4);
+    asm_ok("bits 16\nles ax, [bx]\n", (const unsigned char *)"\xC4\x07", 2);
+    asm_ok("bits 16\nlds ax, [bx]\n", (const unsigned char *)"\xC5\x07", 2);
+    asm_ok("bits 16\nles dx, es:[di+0x10]\n",
+           (const unsigned char *)"\x26\xC4\x55\x10", 4);
+    asm_ok("bits 16\nlds si, [bp+4]\n",
+           (const unsigned char *)"\xC5\x76\x04", 3);
+    /* `les`/`lds` 的 far 是冗余修饰符（NASM 同样接受并忽略）。 */
+    asm_ok("bits 16\nles ax, far [bx]\n", (const unsigned char *)"\xC4\x07", 2);
+
+    /* 段超越与既有段寄存器操作数互不影响：`mov ax, es` 仍是 8C C0。 */
+    asm_ok("bits 16\nmov ax, es\n", (const unsigned char *)"\x8C\xC0", 2);
+
+    /* 8086 边界：远指针与远间接都是 8086 指令，cpu 8086 下必须放行。 */
+    asm_ok("bits 16\ncpu 8086\njmp 0x1234:0x5678\n",
+           (const unsigned char *)"\xEA\x78\x56\x34\x12", 5);
+    asm_ok("bits 16\ncpu 8086\nles ax, [bx]\n",
+           (const unsigned char *)"\xC4\x07", 2);
+
+    /* 错误路径：段超越的位置与模式 */
+    asm_fail_msg("bits 16\nmov ax, [es:bx]\n",
+                 "segment override must be written outside the brackets");
+    asm_fail_msg("bits 16\nmov ax, es:0x10\n",
+                 "segment override requires a memory operand");
+    asm_fail_msg("bits 16\nmov es:[bx], ds:[si]\n",
+                 "at most one segment override is allowed per instruction");
+    asm_fail_msg("bits 64\nmov ax, es:[bx]\n",
+                 "segment override is only available in 16-bit mode");
+    /* 前缀语句形式明确不支持（ADR-0009 §3） */
+    asm_fail("bits 16\nes mov ax, bx\n");
+
+    /* 错误路径：远指针的值域、模式与 far 修饰符的作用域 */
+    asm_fail_msg("bits 16\njmp 0x10000:0x10\n",
+                 "far pointer segment out of 16-bit range");
+    asm_fail_msg("bits 16\njmp 0x10:0x10000\n",
+                 "far pointer offset out of 16-bit range");
+    asm_fail_msg("bits 64\njmp 0x1234:0x5678\n",
+                 "far pointer is only available in 16-bit mode");
+    asm_fail_msg("bits 16\nfar_sym:\njmp far_sym:0x10\n",
+                 "far pointer operands must be constants");
+    asm_fail_msg("bits 16\njmp far ax\n",
+                 "'far' requires a memory operand");
+    asm_fail_msg("bits 16\nles ax, byte [bx]\n", "operand size mismatch");
+    /* `jmp [bx]` 是近间接跳转（FF /4），本批不实现——绝不能静默变成
+     * FF /5 的远跳转。 */
+    asm_fail("bits 16\njmp [bx]\n");
+
 
     /* ---------------- 清单输出（LangAsmOptions.listing / --list） ---------------- */
 

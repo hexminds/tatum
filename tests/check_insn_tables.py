@@ -55,6 +55,9 @@ BAD_ROWS = [
     ("未知操作数类型词被拒绝",
      "vfoo al GPR.NONE:90/n -",
      "unknown operand type"),
+    ("拼错的扩展键不会被静默接受",
+     "vfoo gpr32 GPR.NONE:90/o i80186x",
+     "unknown feature key"),
     ("未实现的 /i 编码规格被拒绝",
      "vfoo imm8 GPR.NONE:E4/i -",
      None),
@@ -65,6 +68,10 @@ BAD_ROWS = [
     ("同签名值域窄的形式声明在后被拒绝",
      "vfoo gpr32,imm GPR.NONE:B8/o+io -\n"
      "vfoo gpr32,imm GPR.NONE:B8/o+ib -",
+     "narrower"),
+    ("n1（隐式 1，秩 0）声明在 ib 行之后被拒绝",
+     "vfoo gpr32,imm GPR.NONE:C1/4+ibu -\n"
+     "vfoo gpr32,imm GPR.NONE:D1/4+n1 -",
      "narrower"),
     ("引用未定义的组被拒绝",
      "$vfoo imm BR.jmp:E9:EB -",
@@ -84,6 +91,10 @@ GOOD_ROWS = [
      "vfoo gpr32,imm GPR.NONE:B8/o+ib -\n"
      "vfoo gpr32,imm GPR.NONE:B8/o+io -",
      None),
+    ("n1 行排在 ib 行之前被接受并写入 .imm = 9",
+     "vfoo gpr32,imm GPR.NONE:D1/4+n1 -\n"
+     "vfoo gpr32,imm GPR.NONE:C1/4+ibu -",
+     ".imm = 9"),
     ("N66 标志被解析并写入 no66 字段",
      "vfoo gpr16 GPR.N66.NONE:90/o -",
      ".no66 = 1"),

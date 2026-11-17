@@ -534,6 +534,18 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_bin.hex
 - **可能出现的测试结果**：通过：生成的二进制字节与期望十六进制一致，含小端数据与标签地址；失败：字节差异，多为 flat binary 布局、org 基址、节拼接或前向引用解析回归
 
+### golden_lang_seg_override
+
+- **测试目的**：验证 bits 16 的段超越前缀：段寄存器写在方括号外（es:/cs:/ss:/ds:），前缀字节 26/2E/36/3E 发在指令最前，且不影响 ModRM 的 16 位寻址形态
+- **测试条件**：输入 <golden>/cases/lang_seg_override.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_seg_override.hex（21 字节，与 NASM 3.02 逐字节一致）
+- **可能出现的测试结果**：通过：字节含 268b07/2e8b04/368b4600/3e8b05/268b4004/26c60701；失败：字节差异，多为段前缀缺失、发错位置或宽度前缀顺序（26 必须在 66 之前）回归
+
+### golden_lang_far_ptr
+
+- **测试目的**：验证 bits 16 的远指针写法：<seg>:<off> 远跳转编 EA/9A（off16 在前、seg16 在后）、jmp/call far [mem] 编 FF /5 与 FF /3、les/lds 编 C4/C5，并可与段超越前缀组合
+- **测试条件**：输入 <golden>/cases/lang_far_ptr.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_far_ptr.hex（27 字节，与 NASM 3.02 逐字节一致）
+- **可能出现的测试结果**：通过：字节含 ea78563412/9a78563412/ff2f/ff1f/26ff6808/c407/c57604/26c45510；失败：字节差异，多为远指针两段顺序、操作码选错（近 FF /4 与远 FF /5 混淆）或 far 修饰符丢失回归
+
 ### golden_lang_listing
 
 - **测试目的**：验证 --list/-l 清单输出：表头两行、段切换标记、每条语句的行号与段内地址、机器码字节列与源码列；16 位模式下地址列宽 4，超过 8 字节的 db 数据续行只保留字节列

@@ -53,15 +53,17 @@ OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
 # ---------------------------------------------------------------------------
 
 K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG, K_MMX, K_SREG, \
-    K_SFIX = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+    K_SFIX, K_FARPTR = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
-    F_VEC_ANY, F_BCST, F_VSIB = 1, 2, 4, 8, 16, 32, 64, 128, 256
+    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE = \
+    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
     E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG, E_VSIB = range(19)
-# E_MMX/E_SREG 追加在末尾：C 侧 OPE_* 按同序声明，数值必须一致。
+# E_MMX/E_SREG/E_FARPTR 追加在末尾：C 侧 OPE_* 按同序声明，数值必须一致。
 E_MMX = 19
 E_SREG = 20
+E_FARPTR = 21
 H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
 
 # 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
@@ -226,6 +228,25 @@ TYPE_WORDS = {
                 E_SREG, E_SREG, H_WORD),
     "ds":      ("INSN_OP_DS", "段寄存器 ds", K_SFIX, 0, 2, 3, 0,
                 E_SREG, E_SREG, H_WORD),
+    # 远指针立即数（G2）：`jmp seg:off` / `call seg:off`，两个 16 位常量。
+    # 操作数本身在语法层就是 seg:off 二元组（Operand.kind = OP_FARPTR），
+    # 不是普通立即数，因此单列一个 kind：普通 imm 形式不接受它，它也
+    # 不接受普通 imm。
+    "ptr1616": ("INSN_OP_PTR1616", "远指针立即数 seg:off（两个 16 位常量）",
+                K_FARPTR, 0, 0, 0, 0, E_FARPTR, E_FARPTR, H_WORD),
+    # 远内存 m16:16（4 字节）：只服务 `jmp far [mem]`/`call far [mem]`。
+    # F_FAR 要求源码里必须写 `far` 修饰符——`jmp [bx]` 是**近**间接跳转
+    # （FF /4），本批不实现，绝不能让它静默落到 FF /5 上。
+    # F_NOSHARE：mem_w=4 只用于宽度校验，不参与共享宽度——否则
+    # `les r16, far [bx]` 的操作数宽度会被顶成 dword。
+    "mfar":    ("INSN_OP_MFAR", "远内存 m16:16（4 字节，必须写 far）",
+                K_VPATH, F_MEM_ONLY | F_FAR | F_NOSHARE, -1, 0, 4,
+                E_MEM, E_MEM, H_WORD),
+    # 远指针装载（`les`/`lds`）的源：`far` 可省略（与 NASM 一致），
+    # 写了也当作冗余修饰符忽略。同样不参与共享宽度。
+    "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16（4 字节，far 可省略）",
+                K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 4,
+                E_MEM, E_MEM, H_WORD),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -312,7 +333,7 @@ ENC_X87_RE = re.compile(
     r"^X87\.((?:WAIT\.)?)([Dd][89A-Fa-f]):([0-9A-Fa-f]{1,2})(/m|\+st)$"
 )
 
-# 通用寄存器形式：GPR.[D64.][N66.]<映射>:<操作码>
+# 通用寄存器形式：GPR.[D64.|D16.][N66.]<映射>:<操作码>
 #                    (/r|/N|/n|/o|/s)[+立即数]。
 #   /r  ModRM.reg = 第一操作数，rm = 最后一个非立即数操作数；
 #   /s  存储形式：ModRM.reg = 最后一个非立即数操作数，rm = 第一操作数；
@@ -320,21 +341,32 @@ ENC_X87_RE = re.compile(
 #   /o  寄存器编码进操作码低 3 位（B0/B8/50/58/C8+rd），无 ModRM；
 #   /n  无 ModRM、无寄存器，可带一个立即数。
 # D64 表示默认操作数宽度为 64（不发射 REX.W），push/pop 等使用；
+# D16 表示默认操作数宽度为 16（bits 16 下不发射 0x66），`jmp far [mem]`
+# 这类「操作数宽度不由操作数给出」的 16 位形式使用；
 # N66 表示宽度为 2 时也不发射 0x66（描述符指令使用）；
 # B16/B64 为模式限定：B16 只在 bits 16 可选，B64 只在 64 位模式可选
 # （push imm 的立即数长度在两种模式下不同，必须分行表达）。
 ENC_GPR_RE = re.compile(
-    r"^GPR\.((?:D64\.|N66\.|B16\.|B64\.)*)"
+    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B64\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
-    r"(/r|/[0-7]|/n|/o|/s)(\+(ib|ibu|ibs|iw|id|is|iz|io))?$"
+    r"(/r|/[0-7]|/n|/o|/s)(\+(ib|ibu|ibs|iw|id|is|iz|io|n1))?$"
 )
 
 # GPR 立即数后缀 -> 编码：长度与值域在 lang_asm.c 的 emit_gpr_form 中处理。
 # ibs（值 3）为符号扩展 imm8 短形式：仅常量且值域满足时匹配，
 # 含符号引用时由 lang_asm.c 跳过（见 insn_imm_selectable）。
+# n1（值 9）为隐式 1：末尾操作数必须是常量 1，且**不发射立即数字节**
+# （D0/D1 形式的移位与循环移位）。它只允许出现在 bits 16（数据行用
+# B16 限定），64 位模式继续用 C1，保证既有字节零变化。
 # 值越小=值域越窄（同签名形式的排序契约与 A2 校验依赖此顺序）。
 IMM_CODES = {"ib": 1, "ibu": 2, "ibs": 3, "iw": 4, "id": 5, "is": 6,
-             "iz": 7, "io": 8}
+             "iz": 7, "io": 8, "n1": 9}
+
+# 同签名形式的排序契约用独立秩表比较：n1 最窄（秩 0），其余沿用
+# IMM_CODES 的值。不重排 IMM_CODES 的既有数值——InsnForm.imm 会被
+# emit 侧按字面量分支，改数值等于让生成头文件全表位移。
+IMM_RANK = {code: code for code in IMM_CODES.values()}
+IMM_RANK[IMM_CODES["n1"]] = 0
 
 # 直接分支形式：BR.<jmp|jcc|call>:<近操作码>[:<短操作码>]。
 # jmp 的短/近操作码为 EB/E9，jcc 为 70+cc/80+cc，call 仅有 E8。
@@ -343,6 +375,12 @@ IMM_CODES = {"ib": 1, "ibu": 2, "ibs": 3, "iw": 4, "id": 5, "is": 6,
 ENC_BR_RE = re.compile(
     r"^BR\.(jmp|jcc|call|sjmp):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
 )
+
+# 远指针立即跳转形式：FAR.<操作码>，恰一个 ptr1616 操作数，按
+#   <操作码> + off16 + seg16 发射（jmp=EA、call=9A）。
+# 不复用 BR 的原因：BR 的位移是 rel16（相对当前 IP），远指针是绝对的
+# 段:偏移二元组，两者值域与语义都不同。
+ENC_FAR_RE = re.compile(r"^FAR\.([0-9A-Fa-f]{2})$")
 
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
@@ -405,7 +443,8 @@ class Form:
                  strkind: int = 0, tuple: int = 0, nomask: int = 0,
                  lig: int = 0, bcst: int = 0, er: int = 0,
                  sae: int = 0, op16: int = 0, op32: int = 0,
-                 only64: int = 0, b16: int = 0, b64: int = 0) -> None:
+                 only64: int = 0, b16: int = 0, b64: int = 0,
+                 d16: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -441,6 +480,7 @@ class Form:
         self.only64 = only64
         self.b16 = b16
         self.b64 = b64
+        self.d16 = d16
 
 
 # ---------------------------------------------------------------------------
@@ -591,6 +631,7 @@ def parse() -> list[Form]:
         x87mode = 0
         wait = False
         d64 = 0
+        d16 = 0
         no66 = 0
         tuple_n = 0
         nomask = 0
@@ -766,59 +807,71 @@ def parse() -> list[Form]:
                                 w = 0
                                 l = L_AUTO
                             else:
-                                m = ENC_GPR_RE.match(enc)
-                                if not m:
-                                    fail(lineno,
-                                         "unsupported encoding spec '%s'" % enc)
-                                kind = 4
-                                gflags = [s for s in m.group(1).split(".") if s]
-                                for flag in gflags:
-                                    if flag not in ("D64", "N66", "B16",
-                                                    "B64"):
-                                        fail(lineno,
-                                             "unknown GPR flag '%s' in '%s'"
-                                             % (flag, enc))
-                                if len(gflags) != len(set(gflags)):
-                                    fail(lineno,
-                                         "duplicate GPR flag in '%s'" % enc)
-                                d64 = 1 if "D64" in gflags else 0
-                                no66 = 1 if "N66" in gflags else 0
-                                b16 = 1 if "B16" in gflags else 0
-                                b64 = 1 if "B64" in gflags else 0
-                                map_ = MAP[m.group(2)]
-                                if map_ not in (0, 1):
-                                    fail(lineno,
-                                         "GPR forms only support NONE or 0F maps")
-                                opc = int(m.group(3), 16)
-                                rm_token = m.group(4)
-                                store = rm_token == "/s"
-                                nomodrm = rm_token == "/n"
-                                if rm_token == "/r":
+                                m = ENC_FAR_RE.match(enc)
+                                if m:
+                                    kind = 7
+                                    opc = int(m.group(1), 16)
+                                    flags = []
+                                    pp = map_ = 0
+                                    store = nomodrm = ib = False
                                     ext = 0xFF
-                                    modrm = 1
-                                elif rm_token == "/o":
-                                    ext = 0
-                                    modrm = 4
-                                elif rm_token == "/n":
-                                    ext = 0
-                                    modrm = 0
-                                elif store:
-                                    ext = 0
-                                    modrm = 3
+                                    w = 0
+                                    l = L_AUTO
                                 else:
-                                    ext = int(rm_token[1:])
-                                    modrm = 2
-                                imm = IMM_CODES[m.group(6)] if m.group(6) else 0
-                                flags = []
-                                pp = 0
-                                ib = False
-                                w = 0
-                                l = L_AUTO
+                                    m = ENC_GPR_RE.match(enc)
+                                    if not m:
+                                        fail(lineno,
+                                             "unsupported encoding spec '%s'" % enc)
+                                    kind = 4
+                                    gflags = [s for s in m.group(1).split(".") if s]
+                                    for flag in gflags:
+                                        if flag not in ("D64", "D16", "N66", "B16",
+                                                        "B64"):
+                                            fail(lineno,
+                                                 "unknown GPR flag '%s' in '%s'"
+                                                 % (flag, enc))
+                                    if len(gflags) != len(set(gflags)):
+                                        fail(lineno,
+                                             "duplicate GPR flag in '%s'" % enc)
+                                    d64 = 1 if "D64" in gflags else 0
+                                    d16 = 1 if "D16" in gflags else 0
+                                    no66 = 1 if "N66" in gflags else 0
+                                    b16 = 1 if "B16" in gflags else 0
+                                    b64 = 1 if "B64" in gflags else 0
+                                    map_ = MAP[m.group(2)]
+                                    if map_ not in (0, 1):
+                                        fail(lineno,
+                                             "GPR forms only support NONE or 0F maps")
+                                    opc = int(m.group(3), 16)
+                                    rm_token = m.group(4)
+                                    store = rm_token == "/s"
+                                    nomodrm = rm_token == "/n"
+                                    if rm_token == "/r":
+                                        ext = 0xFF
+                                        modrm = 1
+                                    elif rm_token == "/o":
+                                        ext = 0
+                                        modrm = 4
+                                    elif rm_token == "/n":
+                                        ext = 0
+                                        modrm = 0
+                                    elif store:
+                                        ext = 0
+                                        modrm = 3
+                                    else:
+                                        ext = int(rm_token[1:])
+                                        modrm = 2
+                                    imm = IMM_CODES[m.group(6)] if m.group(6) else 0
+                                    flags = []
+                                    pp = 0
+                                    ib = False
+                                    w = 0
+                                    l = L_AUTO
         # 只有 FIXED 分支会设置模式限定，其余清零。
         if kind != 2:
             op16 = op32 = only64 = 0
         if kind != 4:
-            b16 = b64 = 0
+            d16 = b16 = b64 = 0
 
         role = ROLE["NDS3"] if "NDS3" in flags else (
             ROLE["NDS"] if "NDS" in flags else (
@@ -833,7 +886,10 @@ def parse() -> list[Form]:
         #   FIXED 形式发射固定字节序列，只允许无操作数或单个 ax。
         #   X87 /m 形式只有一个内存操作数，基字节为组号 0..7；
         #   X87 +st 形式以 st 操作数取下标，其余操作数必须是 st0。
-        if kind == 2:
+        if kind == 7:
+            if ops != ["ptr1616"]:
+                fail(lineno, "FAR forms need exactly one 'ptr1616' operand")
+        elif kind == 2:
             if len(ops) > 1 or (ops and ops[0] not in
                                 ("ax", "es", "cs", "ss", "ds")):
                 fail(lineno, "FIXED forms accept only 'void' or a single "
@@ -968,7 +1024,7 @@ def parse() -> list[Form]:
                           store, kind, fix, feat_key, lineno, esc, x87mode,
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
-                          op32, only64, b16, b64))
+                          op32, only64, b16, b64, d16=d16))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1022,7 +1078,8 @@ def parse() -> list[Form]:
                          "line %d (ambiguous: identical signature and "
                          "immediate)"
                          % (f.mn, sig, earlier.line))
-            if f.imm < earlier.imm:
+            if IMM_RANK.get(f.imm, f.imm) < IMM_RANK.get(earlier.imm,
+                                                         earlier.imm):
                 fail(f.line,
                      "form of '%s' with operand list '%s' has a narrower "
                      "immediate than line %d; declare narrower forms first "
@@ -1067,7 +1124,8 @@ typedef struct {
     unsigned char kind;   /* 0=VEX 前缀、1=传统 SSE 前缀（pp 为强制前缀）、
                            * 2=固定字节序列（无 ModRM）、3=x87、
                            * 4=通用寄存器（宽度由操作数推导）、
-                           * 5=直接分支（BR.） */
+                           * 5=直接分支（BR.）、6=EVEX 前缀（+disp8 压缩）、
+                           * 7=远指针立即跳转（FAR.：opcode+off16+seg16） */
     unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
     unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
     unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */
@@ -1080,8 +1138,10 @@ typedef struct {
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
     unsigned char b16;    /* kind=4：仅 bits 16 可选（push imm 的 iw 形式） */
     unsigned char b64;    /* kind=4：仅 64 位模式可选（push imm 的 is 形式） */
-    unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=iw、4=id、5=is、
-                           * 6=iz（随宽度）、7=io（操作数宽度） */
+    unsigned char d16;    /* kind=4：默认操作数宽度 16（bits 16 下不发 0x66） */
+    unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=ibs、4=iw、5=id、
+                           * 6=is、7=iz（随宽度）、8=io（操作数宽度）、
+                           * 9=n1（隐式 1，不发射立即数字节） */
     unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o */
     unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call */
     unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
@@ -1123,10 +1183,12 @@ def generate(forms: list[Form]) -> str:
                  " * report_match_error 注释。 */\n")
     lines.append("typedef struct {\n"
                  "    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、"
-                 "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器 */\n"
+                 "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器、"
+                 "7=MMX、8=段寄存器、9=固定段寄存器、10=远指针立即数 */\n"
                  "    unsigned short flags;    /* 1=向量寄存器、2=仅寄存器、"
                  "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度、"
-                 "64=向量含 zmm、128=广播、256=VSIB */\n"
+                 "64=向量含 zmm、128=广播、256=VSIB、"
+                 "512=必须写 far 修饰符、1024=不参与共享宽度 */\n"
                  "    signed char   reg_w;     /* 固定寄存器宽度（0=共享向量"
                  "宽度；gpr 族的期望宽度；-1=不允许寄存器） */\n"
                  "    unsigned char reg_code;  /* 固定寄存器编码 */\n"
@@ -1158,6 +1220,7 @@ def generate(forms: list[Form]) -> str:
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .op16 = %d, "
                      ".op32 = %d, .only64 = %d, .b16 = %d, .b64 = %d, "
+                     ".d16 = %d, "
                      ".imm = %d, "
                      ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
@@ -1169,7 +1232,8 @@ def generate(forms: list[Form]) -> str:
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.op16,
-                        f.op32, f.only64, f.b16, f.b64, f.imm, f.modrm,
+                        f.op32, f.only64, f.b16, f.b64, f.d16, f.imm,
+                        f.modrm,
                         f.br, f.opc2, f.tuple, f.nomask, f.lig, f.bcst,
                         f.er, f.sae,
                         feat_expr(f.feat), f.mn))

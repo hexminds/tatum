@@ -48,7 +48,7 @@
 [isa]
 # key         display     parent      class   min_bits
 i8086         8086        -           base    16
-i286          i286        i8086       base    16
+i286          i286        i80186      base    16
 i386          i386        i286        base    32
 i486          i486        i386        base    32
 i586          Pentium     i486        base    32
@@ -89,13 +89,14 @@ avx512vl      AVX-512VL   avx512f     ortho   64
 avx512er      AVX-512ER   avx512f     ortho   64
 avx512pf      AVX-512PF   avx512f     ortho   64
 vaes          VAES        avx,aes     ext     32
+i80186        80186       i8086       base    16
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
 8086            -                intel    1978  16    16    20    i8086
 8088            -                intel    1979  16    8     20    i8086
-80186           i186             intel    1982  16    16    20    i8086
-80188           i188             intel    1982  16    8     20    i8086
+80186           i186             intel    1982  16    16    20    i80186
+80188           i188             intel    1982  16    8     20    i80186
 80286           286              intel    1982  16    16    24    i286
 386dx           80386,386,i386dx intel    1985  32    32    32    i386
 386sx           i386sx           intel    1988  32    16    24    i386

@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.22
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -119,7 +119,9 @@ source_of_truth: true
 | FR-62 | BMI2 八条（`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`）的 VEX 32/64 位形式，以及支撑 BZHI 形状的新编码角色 `NDS3`（vvvv 取第三操作数、ModRM.rm 前移到第二操作数）；无 16 位形式，vvvv 位置只收寄存器，RORX 的 imm8 为真值（0..255） | 已实现 |
 | FR-63 | SSE4a 四条：`movntss`/`movntsd`（F3/F2 `0F 2B /s` 流式存储，m32/m64）与 `extrq`/`insertq`（`0F 79` 寄存器形式、`0F 78` 双立即数形式，EXTRQ 的 ModRM.reg 为固定 `/0`）；支撑双立即数的新后缀 `+ib2`（`InsnForm.ib` 由布尔改为计数 0/1/2，末尾 imm8 按操作数书写顺序逐个发出）；无 VEX/EVEX、无 16 位与内存源形式，`sse4a` 与 `sse4.1`/`sse4.2` 互不蕴含 | 已实现 |
 | FR-64 | MMX 指令集：`mm0`–`mm7` 寄存器类（宽度 0，与掩码寄存器同域、靠 `RegDef.mmx` 区分）与 70 个助记符（MMX 原始集 + SSE/SSE2 追加的 `psadbw`/`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`/`pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`pmuludq`/`cvtpi2*`/`cvt*p2pi`/`movq2dq`/`movdq2q`）；全部为 `NP 0F` 编码（无强制前缀、无 VEX/EVEX），mm 无 REX 扩展位但内存基址可用 r8–r15；`movd`/`movq` 的 GPR 方向为 `/s` 存储形式，64 位 GPR 须写 `movq`；`mm`/`mm/m64` 两个类型词；`emms` 走 FIXED | 已实现 |
-| FR-65 | 16 位模式（`bits 16`）与 8086 支持：`bits 16|64` 伪指令（默认 64，可中途切换，`bits 32` 明确报未实现）；16 位模式下默认操作数 16 位（不发射 `0x66`）、内存操作数按 SDM 表 2-2 的 8 种 16 位 rm 形态编码（无 SIB/无比例，`[bp]` 用 `mod=01`+`disp8=0`，无基址为绝对 disp16）、近分支/调用为 rel16、`loop`/`jcxz` 一族只有 rel8；新增段寄存器类 `es`/`cs`/`ss`/`ds`（`sreg`/固定段寄存器两个类型词，支持 `mov`、`push`/`pop`）；新增 8086 无操作数指令（`aaa`/`aas`/`daa`/`das`/`aam`/`aad`/`xlat`/`into`/`iret`/`retf`/`pushf`/`popf`/`pusha`/`popa`/`wait`/`insb`/`insw`/`outsb`/`outsw`）与 `loop`/`loope`/`loopne`/`jcxz`；支撑该批的数据格式扩展 `FIXED.o16/o32/m64` 与 `GPR.B16/B64`；`cpu` 门控改为按当前位宽判定（`bits 16` 下 8086 系型号可用） | 已实现 |
+| FR-65 | 16 位模式（`bits 16`）与 8086 支持：`bits 16|64` 伪指令（默认 64，可中途切换，`bits 32` 明确报未实现）；16 位模式下默认操作数 16 位（不发射 `0x66`）、内存操作数按 SDM 表 2-2 的 8 种 16 位 rm 形态编码（无 SIB/无比例，`[bp]` 用 `mod=01`+`disp8=0`，无基址为绝对 disp16）、近分支/调用为 rel16、`loop`/`jcxz` 一族只有 rel8；新增段寄存器类 `es`/`cs`/`ss`/`ds`（`sreg`/固定段寄存器两个类型词，支持 `mov`、`push`/`pop`）；新增 16 位常用无操作数指令（`aaa`/`aas`/`daa`/`das`/`aam`/`aad`/`xlat`/`into`/`iret`/`retf`/`pushf`/`popf`/`wait`）与 `loop`/`loope`/`loopne`/`jcxz`（`pusha`/`popa`/`insb`/`insw`/`outsb`/`outsw` 同批可编，但它们是 **80186** 新增指令，归属见 FR-68）；支撑该批的数据格式扩展 `FIXED.o16/o32/m64` 与 `GPR.B16/B64`；`cpu` 门控改为按当前位宽判定（`bits 16` 下 8086 系型号可用） | 已实现 |
+| FR-67 | 16 位段超越前缀与远指针：`es:`/`cs:`/`ss:`/`ds:` 前缀（`26`/`2E`/`36`/`3E`，只接受方括号外写法 `es:[bx]`，整条指令最多一个，仅 `bits 16`）；`jmp <seg>:<off>`/`call <seg>:<off>` 编 `EA`/`9A`（**off16 在前、seg16 在后**，两值必须是 16 位常量）；`jmp far [mem]`/`call far [mem]` 编 `FF /5`/`FF /3`（必须写 `far`，避免与未实现的近间接 `FF /4` 静默混用）；`les`/`lds r16, mem` 编 `C4 /r`/`C5 /r`（`far` 为冗余修饰符）。数据层新增第 8 类编码规格 `FAR.<opc>` 与类型词 `ptr1616`/`mfar`/`mfarld`（`F_FAR`=必须写 far、`F_NOSHARE`=mem_w 不参与共享宽度），GPR 规格新增 `D16`（默认 16 位操作数）；段前缀不进入 `MemEnc`，16 位寻址的 8 种 rm 形态零改动 | 已实现 |
+| FR-68 | 16 位整数指令的世代门控：`[isa]` 新增 `i80186` 键（`i286` 通过 `parent` 链包含它），17 条 186 专有数据行登记 `feat = i80186`——`pusha`/`popa`、`insb`/`insw`/`outsb`/`outsw`、`leave`、`push imm8`（`6A`）与 `push imm` 的 `B16`/`B64` 形式、`imul` 三操作数与 `imul gprW,imm`、移位与循环移位的 `C0`/`C1` 立即数形式；`cpu 8086` 下命中这些形式报 `instruction '...' requires 80186, which is not enabled by cpu '8086'`，`cpu 80186`/`cpu 286` 正常编码，未出现 `cpu` 时不受限（既有字节零变化）；`D0`/`D1` 隐式 1 形式与 `...,cl` 仍属 8086，不受门控 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

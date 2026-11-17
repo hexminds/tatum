@@ -141,7 +141,9 @@
 #     /n      无 ModRM、无寄存器；操作数表为空，或单个 imm 并带后缀。
 #     立即数  ib=1 字节、ibu=1 字节且非负、iw=2 字节、id=4 字节、
 #             is=4 字节有符号、iz=随宽度（2 或 4 字节）、
-#             io=操作数宽度（1/2/4/8 字节）。
+#             io=操作数宽度（1/2/4/8 字节）、
+#             n1=隐式 1（末尾操作数须为常量 1，**不发射立即数字节**，
+#             用于 8086 的 D0/D1；只能用 B16 限定在 16 位模式）。
 #   BR.<jmp|jcc|call>:<近操作码>[:<短操作码>]
 #     直接分支形式：操作数表必须恰为 imm（标签或常量目标）。
 #     jmp 的近/短操作码为 E9/EB；jcc 为 80+cc/70+cc；call 仅有 E8。
@@ -1692,9 +1694,9 @@ $negnot gprmW  GPR.NONE:F7/{p:X} -
 imul        gprm8             GPR.NONE:F6/5            -
 imul        gprmW             GPR.NONE:F7/5            -
 imul        gprW,gprmW        GPR.0F:AF/r              -
-imul        gprW,gprmW,imm    GPR.NONE:6B/r+ibs        -
-imul        gprW,gprmW,imm    GPR.NONE:69/r+iz         -
-imul        gprW,imm          GPR.NONE:69/r+iz         -
+imul        gprW,gprmW,imm    GPR.NONE:6B/r+ibs        i80186
+imul        gprW,gprmW,imm    GPR.NONE:69/r+iz         i80186
+imul        gprW,imm          GPR.NONE:69/r+iz         i80186
 
 mul         gprm8             GPR.NONE:F6/4            -
 mul         gprmW             GPR.NONE:F7/4            -
@@ -1706,14 +1708,29 @@ idiv        gprmW             GPR.NONE:F7/7            -
 $group shift4 {shl:4, shr:5, sar:7}
 $shift4 gprm8,cl   GPR.NONE:D2/{p:X}     -
 $shift4 gprmW,cl   GPR.NONE:D3/{p:X}     -
-$shift4 gprm8,imm  GPR.NONE:C0/{p:X}+ibu -
-$shift4 gprmW,imm  GPR.NONE:C1/{p:X}+ibu -
+$shift4 gprm8,imm  GPR.B16.NONE:D0/{p:X}+n1 -
+$shift4 gprmW,imm  GPR.B16.NONE:D1/{p:X}+n1 -
+$shift4 gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
+$shift4 gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
 
-$group rot {rol:0, ror:1}
+# sal 与 shl 同编码（/4），无法并进 $group shift4（同一助记符会重复
+# 定义），故独立成行。行序与 shift4 模板一致：cl → 隐式 1 → imm8，
+# 且 C0/C1 行的 i80186 门控须与 shl 保持同步——只在 shl 侧加 n1 而
+# 忘掉 sal，会让两者在 cpu 8086 下行为不一致。
+sal         gprm8,cl   GPR.NONE:D2/4           -
+sal         gprmW,cl   GPR.NONE:D3/4           -
+sal         gprm8,imm  GPR.B16.NONE:D0/4+n1    -
+sal         gprmW,imm  GPR.B16.NONE:D1/4+n1    -
+sal         gprm8,imm  GPR.NONE:C0/4+ibu       i80186
+sal         gprmW,imm  GPR.NONE:C1/4+ibu       i80186
+
+$group rot {rol:0, ror:1, rcl:2, rcr:3}
 $rot gprm8,cl   GPR.NONE:D2/{p:X}     -
 $rot gprmW,cl   GPR.NONE:D3/{p:X}     -
-$rot gprm8,imm  GPR.NONE:C0/{p:X}+ibu -
-$rot gprmW,imm  GPR.NONE:C1/{p:X}+ibu -
+$rot gprm8,imm  GPR.B16.NONE:D0/{p:X}+n1 -
+$rot gprmW,imm  GPR.B16.NONE:D1/{p:X}+n1 -
+$rot gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
+$rot gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
 
 
 bt          gprmW,gprW        GPR.0F:A3/s              -
@@ -1732,9 +1749,9 @@ bsr         gprW,gprmW        GPR.0F:BD/r              -
 
 push        gpr16             GPR.NONE:50/o            -
 push        gpr64             GPR.D64.NONE:50/o         -
-push        imm               GPR.NONE:6A/n+ibs        -
-push        imm               GPR.B16.NONE:68/n+iw     -
-push        imm               GPR.B64.NONE:68/n+is     -
+push        imm               GPR.NONE:6A/n+ibs        i80186
+push        imm               GPR.B16.NONE:68/n+iw     i80186
+push        imm               GPR.B64.NONE:68/n+is     i80186
 push        m64               GPR.D64.NONE:FF/6        -
 push        m16               GPR.NONE:FF/6            -
 push        es                FIXED.06                 -
@@ -1759,7 +1776,7 @@ syscall     void              FIXED.0F05               -
 
 # ---------------- 固定字节（通用寄存器族） ----------------
 
-leave       void              FIXED.C9                 -
+leave       void              FIXED.C9                 i80186
 int3        void              FIXED.CC                 -
 hlt         void              FIXED.F4                 -
 ud2         void              FIXED.0F0B               -
@@ -1803,26 +1820,34 @@ aam         imm               GPR.NONE:D4/n+ib         -
 aad         void              FIXED.D50A               -
 aad         imm               GPR.NONE:D5/n+ib         -
 xlat        void              FIXED.D7                 -
+xlatb       void              FIXED.D7                 -
 into        void              FIXED.CE                 -
 iret        void              FIXED.CF                 -
 retf        void              FIXED.CB                 -
 retf        imm               GPR.NONE:CA/n+iw         -
 pushf       void              FIXED.o16.9C             -
 popf        void              FIXED.o16.9D             -
-pusha       void              FIXED.o16.60             -
-popa        void              FIXED.o16.61             -
+pusha       void              FIXED.o16.60             i80186
+popa        void              FIXED.o16.61             i80186
 wait        void              FIXED.9B                 -
-insb        void              FIXED.6C                 -
-insw        void              FIXED.o16.6D             -
-outsb       void              FIXED.6E                 -
-outsw       void              FIXED.o16.6F             -
+insb        void              FIXED.6C                 i80186
+insw        void              FIXED.o16.6D             i80186
+outsb       void              FIXED.6E                 i80186
+outsw       void              FIXED.o16.6F             i80186
 
 # ---------------- 分支与条件传送 ----------------
 
 jmp         imm               BR.jmp:E9:EB             -
+jmp         ptr1616           FAR.EA                   i8086
+jmp         mfar              GPR.D16.B16.NONE:FF/5    i8086
 jmp         rm64              GPR.D64.NONE:FF/4        -
 call        imm               BR.call:E8               -
+call        ptr1616           FAR.9A                   i8086
+call        mfar              GPR.D16.B16.NONE:FF/3    i8086
 call        rm64              GPR.D64.NONE:FF/2        -
+# 远指针装载：`les`/`lds` 的源是 m16:16，`far` 可省略（与 NASM 一致）。
+les         r16,mfarld        GPR.B16.D16.NONE:C4/r    i8086
+lds         r16,mfarld        GPR.B16.D16.NONE:C5/r    i8086
 $group jcc {jo:80, jno:81, jb:82, jc:82, jnae:82, jae:83, jnb:83, jnc:83, je:84, jz:84, jne:85, jnz:85, jbe:86, jna:86, ja:87, jnbe:87, js:88, jns:89, jp:8A, jpe:8A, jnp:8B, jpo:8B, jl:8C, jnge:8C, jge:8D, jnl:8D, jle:8E, jng:8E, jg:8F, jnle:8F}
 $jcc imm BR.jcc:{p}:{p-16} -
 

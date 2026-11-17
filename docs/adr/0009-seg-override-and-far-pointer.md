@@ -1,8 +1,8 @@
 ---
 title: 16 位段超越与远指针的语法与编码边界
 adr_id: ADR-0009
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
 source_of_truth: true
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # ADR-0009 16 位段超越与远指针的语法与编码边界
 
-- **状态**：Proposed（待 funnyddq 确认后转 Accepted）
+- **状态**：Accepted（2026-11-18 经 funnyddq 确认，随 TC-002 落地）
 - **日期**：2026-11-18
 - **影响范围**：`src/lang_asm.c`、`src/lang_asm.h`、`tools/insns.dat`、
   `tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成物）、
