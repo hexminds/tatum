@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -758,6 +758,8 @@ tatum [options] <input>
       --emit-asm           lang 前端：把语句 IR 转储为规范化汇编文本，
                            而不是汇编为 flat binary
       --dump-tokens        lang 前端：词法后转储记号流（调试）
+  -l, --list <file>        lang 前端：把清单（listing）写入 <file>，
+                           '-' 表示标准输出
   -h, --help               帮助
   -V, --version            版本
   --                       结束选项解析
@@ -831,6 +833,11 @@ tatum [options] <input>
   给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
   记号之间单空格），不生成二进制；`--emit-asm` 用于其他前端按
   用法错误拒绝（退出码 2）。
+- `-l, --list <file>` 只在 lang 前端且真正汇编时有效：输出逐语句的
+  清单（行号、段内地址、机器码字节、规范化源码），格式见
+  `docs/syntax-v0.1.md` §9.5.1。它要求 `--frontend=lang`（否则退出码
+  2），与 `--emit-asm`、`--dump-tokens` 互斥，且不能与 `-o` 指向同一
+  文件或同时写标准输出。
 - 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`
   （列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带
   用法。

@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -132,6 +132,7 @@ source_of_truth: true
 | FR-41 | 诊断格式：级别、源位置（文件:行:列）、致命错误处理 | 已实现 |
 | FR-42 | 前端选择（`--frontend lang` / 预处理模式）与非法组合诊断 | 已实现 |
 | FR-43 | 输出文件安全：空输出、重复输出、输入输出同文件、不可写 | 已实现 |
+| FR-66 | 清单（listing）输出：`-l/--list <file>` 逐语句列出源行号、段内地址、机器码字节与规范化源码，含表头与段标记；地址列宽随位宽（16 位 4 位、64 位 8 位），超 8 字节续行；仅限 lang 前端，与 `--emit-asm`/`--dump-tokens` 互斥，不得与二进制输出同文件或同为 stdout | 已实现 |
 
 ### 4.5 工具链与文档
 

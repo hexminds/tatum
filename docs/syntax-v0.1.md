@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -882,6 +882,43 @@ dq 0x1234
   (expected 'bin' or 'elf64')`。目标文件同样经 `-o` 或标准输出写出
   （Windows 下为二进制模式）。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
+- `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。
+  仅在 `--frontend=lang` 且真正汇编时有效：默认前端报
+  `tatum: --list requires --frontend=lang`，与 `--emit-asm` /
+  `--dump-tokens` 互斥（分别报 `tatum: --list and --emit-asm are
+  mutually exclusive` / `... --dump-tokens ...`），清单与 `-o` 不能
+  指向同一文件（报 `tatum: --list and --output must be different
+  files`），两者也不能同为标准输出（报 `tatum: listing and output
+  cannot both go to stdout`）。清单写出在二进制之后；二进制写出失败时
+  不写清单。
+
+#### 9.5.1 清单（listing）格式
+
+清单是纯文本，行尾随平台（Windows 为 CRLF），UTF-8，内容由表头、
+段标记与逐语句记录组成：
+
+```text
+; tatum listing for <输入文件名>
+; format <bin|elf64>
+; section <节名>
+<行号>  <地址>  <机器码字节>        <源码>
+```
+
+- **表头**两行：输入文件名与输出格式。文件名取命令行给出的路径原文。
+- **段标记** `; section <名>` 在该语句的当前节发生变化时输出；`org`、
+  `cpu`、`bits` 一类尚未进入任何节的语句之前不输出。
+- **行号列**为该语句在源文件中的起始行号，右对齐占 5 列。
+- **地址列** = `org` 基址 + 文件拼接偏移（flat binary）或 0（elf64，
+  地址为节内偏移）+ 段内偏移；列宽取文件末尾的位宽（`bits 16` 为 4 位
+  十六进制，`bits 64` 为 8 位），超出时自然变宽。同一份清单内列宽一致。
+- **机器码列**为两位大写的十六进制字节、以单空格分隔（`BA 0C 01`），每行最多
+  8 个；超过 8 个字节的语句续行输出，续行的行号列与地址列留空，字节
+  从同一列继续。`nobits` 节的 `res*` 语句不产生字节，该列留空。
+- **源码列**由该语句的记号以单空格连接而成（与 `--emit-asm` 的规范化
+  文本同源），但逗号、冒号、点号、`)`、`]` 前不留空格，`(`、`[`、
+  点号后不留空格：`mov dx, msg`、`section .text`、`[bp+si]`。
+- 空行与注释不产生记录；宏展开产生的语句按展开顺序逐条记录，行号取
+  该语句在源文件中的位置。
 
 ### 9.6 指令编码
 
@@ -1277,6 +1314,8 @@ dq 0x1234
 
 ### 9.7 本期限制
 
+- 清单（`-l`）只含语句级记录：不附符号表、交叉引用表与统计信息；
+  多条语句的宏展开逐条列出，不额外标注「由宏展开而来」。
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
 - 16 位模式（`bits 16`）覆盖 8086 常用指令，但尚未支持：段超越前缀
   （`es:[bx]`）、远指针（`jmp 0x1234:0x5678`、`call far`、`les`/`lds`）、

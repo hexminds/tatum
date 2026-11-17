@@ -1,10 +1,10 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -81,7 +81,9 @@ source_of_truth: true
   `--emit-asm` 时 `lang_ir_render` → `outfile_write_text`（诊断转储）；
   默认时 `lang_asm_assemble` 产出 `LangObj` 目标对象中间表示，再按
   `-f/--format` 交给 `lang_obj_write_bin`（flat binary）或
-  `lang_obj_write_elf64`（ELF64 ET_REL）写出。失败时不写输出。
+  `lang_obj_write_elf64`（ELF64 ET_REL）写出。给出 `--list` 时汇编器
+  把清单渲染到内存缓冲区，二进制写成功后再由 `outfile_write_text`
+  写出清单文件。失败时不写输出。
 - `lang_symbol`：新语言的汇编符号表（链式哈希，1024 桶，FNV-1a）。
   符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、
   org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
@@ -247,7 +249,9 @@ source_of_truth: true
   文件名按用法错误处理。`--frontend preproc|lang` 选择前端；
   lang 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化
   语句 IR 文本（诊断转储），只适用于 lang 前端；lang 前端与 `-M`
-  互斥；违反这些约束按用法错误（退出码 2）拒绝。
+  互斥；`-l/--list <file>` 要求 lang 前端，与 `--emit-asm`/
+  `--dump-tokens` 互斥，且不得与 `-o` 同文件或同为标准输出；
+  违反这些约束按用法错误（退出码 2）拒绝。
 
 依赖方向严格单向：cli → opts、config、preproc；
 preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；

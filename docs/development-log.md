@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.46
+version: 0.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1576,3 +1576,63 @@ source_of_truth: true
   `les`/`lds`）、`enter`、8086 短编码形式未做，已写入 `syntax-v0.1.md`
   §9.7 与 roadmap §8（G2/G3）。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-18：G1 …」条。
+
+### 2026-11-18 任务组 H1：清单（listing）输出
+
+- **提交**：待提交（等待授权）。
+- **修改内容**：新增 `-l/--list <file>` 清单输出，把每条语句与它产出的
+  地址、字节对上，便于人工核对汇编结果。清单是派生输出，不影响任何
+  输出字节。
+  - **记录**：`Asm` 增加 `want_list` 与按语句下标一一对应的 `LstRec`
+    数组。第一趟记录段、段内起始偏移、长度与当时的 org 基址（布局
+    权威来源），第二趟记录实际写入的字节区间（`b_off`/`b_len`）。
+    `want_list` 为假时不分配数组、零额外开销。
+  - **渲染**：表头两行（文件名、格式）+ 段切换时的 `; section <名>` +
+    逐语句 `<行号> <地址> <字节> <源码>`。地址 = org 基址 + 文件拼接
+    偏移 + 段内偏移（elf64 为节内偏移）；列宽取文件末尾的位宽（16 位
+    4 位、64 位 8 位），同一份清单内一致。字节列每行 8 个、超出续行，
+    续行的行号与地址列留空、行尾不留空白。`nobits` 的 `res*` 无字节。
+  - **源码列**：语句记号连接，但逗号/冒号/点号/`)`/`]` 前与
+    `(`/`[`/点号后不留空格（`mov dx, msg`、`section .text`、
+    `[bp+si]`）；数字后的点号按小数点处理（`1.5` 不断开）。
+  - **CLI**：`-l, --list <file>`（`-` 为 stdout）。仅 `--frontend=lang`
+    可用，与 `--emit-asm`/`--dump-tokens` 互斥，不得与 `-o` 同文件
+    （`outfile_same`）或同为 stdout；`lang_run_stream` 侧再兜底一次
+    （库调用者不经过 CLI）。
+  - **写出时机**：汇编成功后先写二进制，成功再写清单；二进制失败时
+    不留清单。
+- **修改范围**：`src/lang_asm.c`（`LstRec`、`asm_stmt` 包装、
+  `render_listing`、`lang_asm_assemble` 接入）、`src/lang_asm.h`
+  （`LangAsmOptions.listing`）、`src/lang_run.c`（清单缓冲区与写出）、
+  `src/cli.c`（选项、校验、usage）、`include/tatum/tatum.h`
+  （`list_file`）、`tests/golden/run_case.cmake`（`COMPARE`）、
+  `tests/golden/CMakeLists.txt`（4 个用例）、`tests/golden/cases/
+  lang_listing.tasm` 与 `tests/golden/expected/lang_listing.lst`、
+  `tests/test-cases.cmake`、`tests/unit/test_lang_asm.c`；文档
+  `syntax-v0.1.md`（§9.5 增 `-l` 与 §9.5.1 格式、§9.7 增限制）、
+  `keywords.md`（§7 usage 与说明）、`requirements.md`（FR-66）、
+  `traceability.md`、`architecture.md`（`lang_run`/CLI 描述）、
+  `plan/roadmap.md`（新增 §9 H 组，F/规范/展望顺延为 §10–§12）、
+  `design-object-files.md`（路线图节号同步）、`testing.md`（`COMPARE`
+  参数）、`development-status.md`、`test-cases.md`（重新生成）。
+- **新增测试**：`test_lang_asm` 新增 46 项——清单表头、16 位地址列宽、
+  段标记、纯标签行、指令字节列与源码列、`org` 前后的基址、64 位地址
+  列宽、`db` 12 字节拆 8+4 续行（含续行缩进与行尾无空白）、elf64 的
+  三处段标记与节内偏移、`nobits` 的 `res*` 无字节，并断言「带清单
+  时的输出字节与不带时一致」。Golden 新增 `golden_lang_listing`
+  （`COMPARE` 比较清单文本、`NORMALIZE` 归一化路径）与三个失败用例
+  `golden_lang_list_preproc`/`golden_lang_list_emit_asm`/
+  `golden_lang_list_stdout`。
+- **执行命令/结果**：`cmake --build build --config Debug|Release`（零新增
+  告警）；`ctest --test-dir build -C Debug|Release` 均 **219/219**；
+  `test_lang_asm` **6550** 项通过；`check_docs.py`（43 docs / 357 id refs /
+  72 requirements）、`gen_test_docs.py --check`（219 个用例均有说明）、
+  `check_doc_cpu_names.py`、`doc_version.py --check`、
+  `check_insn_tables.py`、`check_lexer_dfa.py` 全部通过。
+- **实施中修正的两处错误**：①「语句结束时尚未建段」的语句把
+  「语句结束位置」当成起始偏移，导致 `mov dx, msg` 整行丢字节——改为
+  起始段为 -1 时取 0；②源码列按记号单空格连接把 `section .text`
+  渲染成 `section . text`，补了点号规则。
+- **遗留问题**：清单只有语句级记录（无符号表/交叉引用附录），宏展开
+  语句不标注来源；已写入 `syntax-v0.1.md` §9.7 与 status 未完成事项表。
+- **详情**：`docs/syntax-v0.1.md` §9.5/§9.5.1（格式即契约）。

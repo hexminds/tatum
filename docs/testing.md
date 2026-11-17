@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -132,6 +132,7 @@ tests/
 | `PREEXISTING` | 非空时先向目标输出文件写入内容，验证替换已存在文件的路径 |
 | `ENV_NAME`/`ENV_VALUE` | 运行前把该环境变量设为指定值（`%ifenv` 用例） |
 | `HEX` | 非空时按字节内容的小写十六进制比较（flat binary 等二进制输出；期望文件保存十六进制文本，忽略其中空白） |
+| `COMPARE` | 比较该文件而不是 `OUT`（用于 `-l` 清单等由其他选项写出的副产物文件） |
 
 比较前统一把 `\r\n` 归一化为 `\n`。运行成功后还会检查
 `<output>.tmp` 不存在，确保原子输出不残留临时文件。
