@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1215,8 +1215,7 @@ source_of_truth: true
 
 ### 2026-11-17 P8-D2：F16C 的半精度↔单精度转换（VEX + EVEX，10 行）
 
-- **提交**：待提交（本批以两个提交收口：feat 笔含数据/代码/测试，
-  docs 笔含文档与状态）。
+- **提交**：`92d7464`（feat：数据/代码/测试）、`c208d70`（docs：文档与状态）。
 - **修改内容**：
   - 数据（`tools/insns.dat`，10 行 / 10 个形式）：`vcvtph2ps` 的 VEX
     128（`xmm←xmm/m64`）与 256（`ymm←xmm/m128`）、EVEX `L0/L1/L2`
