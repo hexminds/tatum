@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-17
 source_of_truth: true
 ---
 
@@ -1212,3 +1212,46 @@ source_of_truth: true
 - **遗留问题**：D 组待续 D2–D5（F16C/AES-NI/BMI2/SSE4a）与 D6 MMX
   评估。D3 的 `vaes*` 需 `avx` 与 `aes` 组合键、D4 的 `pdep`/`pext`
   需 NDS3 第三操作数角色，是真评估点，动手前先补设计说明。
+
+### 2026-11-17 P8-D2：F16C 的半精度↔单精度转换（VEX + EVEX，10 行）
+
+- **提交**：待提交（本批以两个提交收口：feat 笔含数据/代码/测试，
+  docs 笔含文档与状态）。
+- **修改内容**：
+  - 数据（`tools/insns.dat`，10 行 / 10 个形式）：`vcvtph2ps` 的 VEX
+    128（`xmm←xmm/m64`）与 256（`ymm←xmm/m128`）、EVEX `L0/L1/L2`
+    （`zmm←ymm/m256`）；`vcvtps2ph` 的 `/s` + imm8 同行三档，VEX 与
+    EVEX 各两/三行。形式 1974→1984、助记符 969→971；`cpus.dat` 的
+    `f16c` 键首次被数据行使用。
+  - 编码（`src/lang_asm.c`）：修 BUG-010。`/s` 存储形式的舍入/SAE
+    装饰符此前只允许挂在目的位、取值却只看 `reg` 位，于是尾随
+    `{sae}` 被摘到目的位后取不到，`EVEX.b` 静默丢失、`{rn-sae}` 也
+    被静默接受。新增 `rnd_idx = ops[reg_idx].rc ? reg_idx : dest_idx`，
+    位置校验放行目的位与 `reg` 位，取值/`ll`/`br` 一律按 `rnd_idx`；
+    「舍入要求寄存器源」改按真实数据操作数取（存储看 `reg` 侧）。
+  - 生成物：`src/lang_insn_tables.h` 重新生成。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`、
+  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
+  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
+  `docs/guide-add-instruction.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/plan/roadmap.md`、
+  `docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：56 个用例（31 正例 + 25 反例，计 112 项检查）。正例覆盖
+  两助记符 × VEX 128/256 与 EVEX 三宽度、`{k}{z}`、存储形式的寄存器
+  与内存目的、存储 512 位 `{sae}`（含掩码并存）、`hvm` 三档元组的
+  disp8 边界与 disp32 回退、高编号寄存器、imm8 取 `0x81`/`0xFD`；
+  反例含 `f16c`/`avx512f`/`avx512vl` 三档门控、同宽与跨档宽度、
+  广播、`{rn-sae}`、`{z}` 配内存目的、舍入配内存源、内存目的配舍入
+  （比 NASM 严格）、掩码挂源、缺 imm8。`test_lang_asm` 5776 → 5888。
+- **执行命令/结果**：`cmake --build build --config Debug|Release` +
+  `ctest --test-dir build -C Debug|Release`，两侧 ctest 均 **215/215**、
+  编译零告警；NASM 3.02 逐字节对拍 **76 例 0 差异**（53 正例、11 例
+  双方都拒、9 例 cpu 门控 + 3 例「tatum 更严」单侧断言，
+  `python temp/gs/cmp_d2.py`）；10 个历史
+  对拍套件（C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）
+  全 0 差异；`check_insn_tables.py` 表头一致（971 助记符 / 1984 形式）。
+- **遗留问题**：D 组待续 D3–D5（AES-NI/BMI2/SSE4a）与 D6 MMX 评估；
+  文档侧订正了两处漂移（`requirements.md` 的 FR 总数 49→59、
+  `insns.dat` 规模示例 853/1462→971/1984，均为此前批次未同步）。
+- **详情**：`.ai/sessions/SESSION-20261117-01.md`；
+  `.ai/bug-log.md` BUG-010；`docs/design-insn-tables.md` §5「D2」条。

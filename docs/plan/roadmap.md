@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-17
 source_of_truth: true
 ---
 
@@ -66,13 +66,13 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
-| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3 已完成） | A | 数据为主（D3/D4 有评估点） |
+| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C 已完成） | A | 数据为主（D3/D4 有评估点） |
 | D6 | MMX 评估 | 无 | 评估 |
 | E | 手写编码器迁移评估 | 无 | 评估 |
 | F | 性能改进（可选） | 无 | 重构 |
 
 执行顺序：A →（B1 与 C1/C2 并行）→ B2/B3 → C3 → B4 → D1–D5 → E → F。
-D1 已于 2026-11-16 完成，D 组待续 D2–D5。
+D1 已于 2026-11-16、D2 于 2026-11-17 完成，D 组待续 D3–D5。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
 
@@ -285,7 +285,7 @@ k 的位置，未改 EVEX 路径。
   B2.5 批次的 76 例回归 0 差异。
 
 
-## 6. 任务组 D：VEX 时代缺口（D1 已完成，D2–D6 未开始）
+## 6. 任务组 D：VEX 时代缺口（D1–D2 已完成，D3–D6 未开始）
 
 依据：`cpus.dat` 中 `fma`/`f16c`/`aes`/`bmi2`/`sse4a` 键已存在且无指令
 使用。
@@ -293,7 +293,7 @@ k 的位置，未改 EVEX 路径。
 | 批次 | 范围 | 备注 |
 | --- | --- | --- |
 | D1 FMA3 | `vfmadd/vfmsub/vfnmadd/vfnmsub` + `vfmaddsub/vfmsubadd` × 132/213/231 × ps/pd/ss/sd（60 助记符，**已完成**） | 纯数据，可用 `$group` 组宏 |
-| D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入） | 纯数据 |
+| D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入，**已完成**） | 数据为主（顺带修了一处存储形式的舍入缺陷） |
 | D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类 | **评估点**：VAES 需 `avx ∧ aes` 组合键，现有 `feat` 单键 |
 | D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx` | **评估点**：第三操作数需新角色（NDS3） |
 | D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq` | **评估点**：双立即数需 `+ib2` |
@@ -311,6 +311,23 @@ k 的位置，未改 EVEX 路径。
   编不出任何 EVEX FMA（`avx512f` 的闭包父级是 `avx2`、不含 `fma`）。
   改为逐形式检查、记缺口继续试。属 FR-57。
 - **验证**：NASM 3.02 对拍 461 例 0 差异；`test_lang_asm` 4858→5776；
+  10 个历史对拍套件全 0 差异。细节见 `design-insn-tables.md` §5。
+
+**D2 完成情况**（2026-11-17）：
+
+- **范围确认**：两个助记符 × 三档宽度，VEX 与 EVEX 并存，10 行数据
+  （形式 1974→1984，助记符 969→971）。仍是纯数据片，无新类型词。
+- **数据侧的三个坑**：源/目的宽度恒差一档（同宽写法两侧都拒）；`hvm`
+  元组按**窄的一侧**取（载入看源、存储看目的），`[rax+8]` 与 `[rax+16]`
+  会在不同宽度下落在同一个 disp8；两族强制前缀是 **66 而非 F3**。
+- **装饰符不对称**：载入无广播、`{sae}` 只属 512 位且要求寄存器源；
+  存储的 512 位 `{sae}` 只支持寄存器目的（可与掩码并存），内存目的配
+  舍入被明确拒绝（NASM 的字节来自 `disp8.h` 的未处理分支、iced 判非法，
+  两侧都不可信）。`vcvtps2ph` 的舍入由 imm8 低 2 位承担，不是 `{rn-sae}`。
+- **顺带修掉一个潜伏缺陷**：`/s` 形式的舍入装饰符落在目的位、取值却在
+  reg 位，导致 b 位被静默丢弃（本批之前没有「存储 + 舍入」的指令，故
+  一直未暴露）。属 FR-59 / BUG-010。
+- **验证**：NASM 3.02 对拍 76 例 0 差异；`test_lang_asm` 5776→5888；
   10 个历史对拍套件全 0 差异。细节见 `design-insn-tables.md` §5。
 
 评估结论记录到 `design-insn-tables.md` §5。

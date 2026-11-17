@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-17
 source_of_truth: true
 ---
 
@@ -56,7 +56,7 @@ source_of_truth: true
 | FR-30 | `insn` §5（B3）、`syntax` §9.3 | — | `src/lang_asm.c`、`tools/insns.dat` | `test_lang_asm`（VL 负例 + 标量豁免 + VEX 回退） | 已实现 |
 | FR-31 | `insn` §5（B2.5）、`syntax` §9.7 | — | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm`（F 族 + DQ 族 + vfpclass 广播 + 数量反例） | 已实现 |
 | FR-32 | `insn` §4.1、`syntax` §9.6/§9.7 | — | `src/lang_asm.c`、`tools/insns.dat`、`tools/gen_insn_tables.py` | `test_lang_asm`（16 助记符 × 三宽度 + 寻址 + 高位寄存器 + 11 条反例） | 已实现 |
-| FR-33 | `roadmap` §6（D1–D5） | — | 未实现 | 无 | 未实现 |
+| FR-33 | `roadmap` §6（D1–D5） | — | `tools/insns.dat`（FMA3/F16C 部分） | `test_lang_asm`（明细见 FR-56/FR-58） | 部分 |
 | FR-34 | `syntax` §9.6 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`、`golden_lang_asm_insn` | 已实现 |
 | FR-35 | `syntax` §9.6 | — | `src/lang_asm.c` | `test_lang_asm`、`golden_lang_asm_range` | 已实现 |
 | FR-36 | `syntax` §9.3；`kw` §7 | — | `tools/cpus.dat`、`src/lang_cpu_tables.h`（生成） | `doc_cpu_names`、`test_lang_asm` | 已实现 |
@@ -71,6 +71,8 @@ source_of_truth: true
 | FR-55 | `insn` §5（B5）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat`、`src/lang_asm.c` | `test_lang_asm`（三宽度寄存器源 + VEX 回退字节 + full/广播/标量三套元组的 disp8 与 disp32 回退 + 写掩码与 `{z}` 反例 + imm8 值域 + `{sae}` 宽度与寄存器源约束 + 高编号源 + `{sae}` 三种等价写法 + 广播数量/内存宽度/参数个数反例 + F/VL 门控） | 已实现 |
 | FR-56 | `insn` §5（D1）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`（60 助记符 × VEX 128/256 与 EVEX 三宽 + 掩码与 `{z}` + 三序操作码 + ps/pd 的 W 位 + ss/sd 的 +1 偏移 + 四模式舍入 + 打包广播与标量无广播反例 + 内存宽度的 disp8 各刻度与 disp32 回退 + 高位寄存器 + 裸 `{sae}`/越界舍入/舍入配内存源/掩码挂源/参数个数反例 + 双舍入装饰符严格段 + fma/avx512f/avx512vl 三 cpu 门控） | 已实现 |
 | FR-57 | `insn` §5（D1）、`syntax` §9.7 | ADR-0001 | `src/lang_asm.c` | `test_lang_asm`（`cpu avx512f` 下 EVEX 打包与标量 FMA 通过、`cpu avx512vl` 下高位寄存器通过、`cpu avx2` 与 `cpu avx512f` 下 128 位打包被拒）+ 10 个历史对拍套件零回归 | 已实现 |
+| FR-58 | `insn` §5（D2）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`（两助记符 × VEX 128/256 与 EVEX 三宽 + 掩码与 `{z}` + `hvm` 三档元组的 disp8 与 disp32 回退 + 高位寄存器 + 存储形式的寄存器/内存目的 + 存储 512 位 `{sae}` 与掩码并存 + 内存目的配舍入的反例 + 同宽/跨档宽度反例 + 广播反例 + `{rn-sae}` 反例 + 缺 imm8 反例 + f16c/avx512f/avx512vl 三 cpu 门控）+ NASM 3.02 对拍 76 例 | 已实现 |
+| FR-59 | `insn` §5（D2）、`syntax` §9.6 | ADR-0001 | `src/lang_asm.c` | `test_lang_asm`（`vcvtps2ph` 存储形式的 `{sae}` 三种落点字节一致；`{rn-sae}` 被拒、舍入要求寄存器源、掩码挂源被拒）+ 10 个历史对拍套件零回归 | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |
@@ -100,7 +102,7 @@ source_of_truth: true
 
 | 条目 | 缺口 | 影响 | 去向 |
 | --- | --- | --- | --- |
-| FR-33 | FMA3 / F16C / AES-NI / BMI2 / SSE4a 数据行缺失 | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D1–D5 |
+| FR-33 | AES-NI / BMI2 / SSE4a 数据行缺失（FMA3、F16C 已由 FR-56/FR-58 补齐） | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D3–D5 |
 | NFR-01 | 仅 Windows + MSVC 有完整实测记录；Linux/macOS 未在近期验证 | 跨平台结论缺少证据 | 择机补跑 |
 
 ## 4. 维护规则

@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-17
 source_of_truth: true
 ---
 
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2188 行 / 1974 个形式 / 969 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2217 行 / 1984 个形式 / 971 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
@@ -129,6 +129,7 @@ tatum 占优：
 | B4 | 嵌入式舍入/SAE 权限分类、AVX512ER/PF、标量 `vranges` | ✅ 已实施（2026-11-15，记录见 §5） |
 | B5 | VEX-only 助记符的 EVEX 形式（传送/广播、打包整数、洗牌/解包、`vpmovsx/zx`、标量比较、标量转换、k 目的比较七片） | ✅ 已实施（2026-11-16 全部完成，记录见 §5） |
 | D1 | FMA3（`vfmadd/vfmsub/vfnmadd/vfnmsub` 的 132/213/231 三序 × ps/pd/ss/sd，含 `vfmaddsub/vfmsubadd`） | ✅ 已实施（2026-11-16，记录见 §5） |
+| D2 | F16C（`vcvtph2ps`/`vcvtps2ph`，后者为 `/s` 存储 + imm8 舍入） | ✅ 已实施（2026-11-17，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -217,6 +218,60 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-17：D2 F16C 的半精度↔单精度转换（VEX + EVEX）
+
+- **起点**：D 系列第二片，交接判断是「纯数据片」。数据侧判断成立，
+  但**数据行之外必须动一处 C**：存储形式的尾随 `{sae}` 取不到（见下方的
+  潜伏缺陷）。
+- **本批补 10 行**（形式 1974→1984、助记符 969→971；`insns.dat` 含注释
+  2188→2217 行）：载入 5 行（VEX 128/256 + EVEX `L0`/`L1`/`L2`）、存储
+  5 行（`/s` + imm8 的 VEX 128/256 与 EVEX `L0`/`L1`/`L2`）。两个助记符
+  都是新登记——`cpus.dat` 的 `f16c` 键此前没有指令使用。
+- **五条实测结论**：
+  1. **源/目的宽度恒差一档**：载入 `xmm←m64`、`ymm←m128`、`zmm←m256`，
+     存储反向。NASM 拒绝同宽写法（128 位目的配 m128 报
+     `invalid operand sizes`），tatum 的模式表按字面宽度匹配，天然一致；
+     两侧都不存在「猜得出对面宽度」的余地。
+  2. **元组 `hvm` 按窄的一侧取**：载入看源宽、存储看目的宽，即
+     T8/T16/T32。同一个位移在不同宽度下落在不同 disp8 上
+     （`[rax+8]` 在 128 位载入下是 `01`，`[rax+16]` 在 256 位载入下也是
+     `01`），拿向量宽度算会整体偏档。
+  3. **pp 是 66，不是 F3**：NASM 源码表作 `vex.128.66.0f38.w0 13` 与
+     `vex.128.66.0f3a.w0 1d`。凭「浮点转换常用 F3」推会编出错前缀，
+     且错的是强制性前缀、字节整体偏移一位。
+  4. **载入侧没有广播**：NASM 对 `{1to32}` 报 `broadcast not permitted`，
+     SDM 的 EVEX 广播列也不含 m16bcst；带 b16 的是 `vcvtph2psx`
+     （AVX512-FP16，不在本批范围）。数据侧因此不登记 `m32bcst` 行。
+  5. **`{sae}` 的可用面与位置不对称**：载入只在 512 位成立且要求寄存器源；
+     存储的 512 位只在**寄存器目的**上成立（可与掩码并存，`62 f3 7d 19`），
+     128/256 位一律 `unsupported mode decorator`。内存目的配舍入是两侧
+     都没有可信字节的组合：NASM 接受，但它的 disp8 刻度取自
+     `include/disp8.h` 里标着「XXX: consider RC/SAE here?!」的未处理分支
+     （`ea_evex_flags` 清 RC 时把 LL 一并清成 0，`HVM` 的 N 从 32 掉到 8，
+     `[rax+32]` 编成 `48 04` 而非 `48 01`），iced-x86 直接判该编码为
+     `(bad)`。tatum 因此**明确拒绝**（比 NASM 严格），见 FR-59。另外
+     `vcvtps2ph` 的舍入由 **imm8 低 2 位**承担（bit2 表示改用 MXCSR），
+     不是 `{rn-sae}` 装饰符；越界值（8、255）NASM 与 tatum 都按 imm8
+     原样收，不做值域校验。
+- **顺带修掉一个潜伏缺陷**（存储形式的舍入装饰符取不到，BUG-010）：
+  - 现象：`vcvtps2ph ymm1, zmm2, {sae}, 3` 编出 `62 f3 7d 48`（b 位丢失），
+    带掩码的 `62 f3 7d 49` 同样少 b。
+  - 根因：`/s` 形式的目的在 `ModRM.rm`、被转换的数据在 `ModRM.reg`；
+    `extract_tail_decorator` 把尾随 `{sae}` 统一挂到 ops[0]（目的），
+    而编码期取 rc 只看 `ops[reg_idx]`、位置校验却只认 `dest_idx`(=rm)。
+    两处口径不一致，于是任何「存储形式 + 舍入」都会静默丢 b——本批之前
+    没有这种形式，缺陷一直潜伏。
+  - 修法：`rnd_idx = ops[reg_idx].rc ? reg_idx : dest_idx`；位置校验两处
+    都收；取值一律按 `rnd_idx`；「舍入要求寄存器源」的判据改为按**真实
+    数据操作数**取（存储形式看 reg 侧，其余看 rm 侧）。既有形式
+    `reg_idx == dest_idx`，行为不变。
+- **验证**：`test_lang_asm` 5776→5888（新增 56 个用例 = 31 正例 + 25 反例，
+  检查项按用例计 2 项）；NASM 3.02 对拍 76 例 0 差异
+  （`temp/gs/cmp_d2.py`：53 正例逐字节 + 11 例双方都拒 + 9 例 cpu 门控
+  单侧断言 + 3 例「tatum 比 NASM 严」单侧断言）；Debug/Release 各 215/215
+  零告警；10 个历史对拍套件
+  （C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）全 0 差异。
 
 ### 2026-11-16：D1 FMA3 的 VEX 与 EVEX 形式（P8 后续，D 系列首片）
 

@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-17
 source_of_truth: true
 ---
 
@@ -1072,7 +1072,10 @@ dq 0x1234
   元组词；值非 N 倍数时用 disp32。广播形式（`{1toN}`）编码
   EVEX.b=1。存储形式（如 `vmovdqu32`、`vpmov*`、`vcompress*`）
   的掩码 `{kN}` 挂在作为目的的 ModRM.rm 内存操作数上；内存目的
-  不允许 `{z}`。同一助记符的 VEX 与 EVEX 形式按操作数
+  不允许 `{z}`。舍入/SAE 装饰符挂在**被舍入的数据**上：一般形式即
+  目的操作数，存储形式（`vcvtps2ph`）的目的在 ModRM.rm、被转换的
+  数据在 ModRM.reg，故 `{sae}` 写成 imm8 之前的独立组或挂在目的上
+  等效，落点由编码器按形式归类。同一助记符的 VEX 与 EVEX 形式按操作数
   宽度与装饰符自动选择（无装饰符时优先声明在前的非 EVEX 形式），
   扩展要求按形式独立检查。
 
@@ -1335,7 +1338,20 @@ dq 0x1234
   `cpu avx512f` 下编不出任何 EVEX FMA（`avx512f` 的能力闭包父级是
   `avx2`、不含 `fma`）。现改为逐形式检查、记缺口继续试，全部形式
   试完仍无命中才用最靠前的缺口出诊断。
-  剩余缺口为：F16C、AES-NI、BMI2、SSE4a（D2–D5）与 MMX（D6 待评估）。
+  F16C 已补：`vcvtph2ps`（半精度→单精度）与 `vcvtps2ph`（反向，`/s`
+  存储形式 + 末位 imm8），各有 VEX 与 EVEX 三档宽度。五条约束：
+  源/目的宽度**恒差一档**（`xmm←m64`、`ymm←m128`、`zmm←m256`，存储
+  反向），同宽写法两侧都拒；`hvm` 元组按**窄的一侧**取（载入看源、
+  存储看目的），所以 `[rax+8]` 与 `[rax+16]` 会在不同宽度下落在同一个
+  disp8 上；两族的强制前缀是 **66 而非 F3**；载入侧**没有广播**，
+  `{sae}` 只属 512 位且要求寄存器源；存储的 512 位 `{sae}` 只支持
+  **寄存器目的**（可与掩码并存），内存目的配舍入报错——本实现比 NASM
+  严格，因为该组合的字节两侧都不可信（NASM 的 disp8 刻度来自未处理
+  分支、iced-x86 判非法）。`vcvtps2ph` 的舍入由 **imm8 低 2 位**选择
+  （bit2 表示改用 MXCSR），不是 `{rn-sae}` 装饰符，越界立即数按 imm8
+  原样收。注意本实现**没有 oword/yword 尺寸前缀**：128/256 位内存
+  操作数直接写 `[rax]`，宽度由命中的形式决定。
+  剩余缺口为：AES-NI、BMI2、SSE4a（D3–D5）与 MMX（D6 待评估）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；
