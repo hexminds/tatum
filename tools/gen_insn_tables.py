@@ -236,7 +236,8 @@ X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3}
-ROLE = {None: 0, "NDS": 1, "NDD": 2}  # 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)
+# 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)
+ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3}
 
 L_AUTO = 0xFF
 
@@ -311,7 +312,7 @@ ENC_BR_RE = re.compile(
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
 # 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
-FLAGS = {"NDS", "NDD", "W", "L0", "L1", "L2", "LIG", "NM"}
+FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16}
 
@@ -751,8 +752,9 @@ def parse() -> list[Form]:
                                 ib = False
                                 w = 0
                                 l = L_AUTO
-        role = ROLE["NDS"] if "NDS" in flags else (
-            ROLE["NDD"] if "NDD" in flags else 0)
+        role = ROLE["NDS3"] if "NDS3" in flags else (
+            ROLE["NDS"] if "NDS" in flags else (
+                ROLE["NDD"] if "NDD" in flags else 0))
 
         # 角色约定：
         #   /r 时 ModRM.reg = 第一操作数；/s（存储形式）时 ModRM.reg =
@@ -859,6 +861,19 @@ def parse() -> list[Form]:
             if role == 2 and ops[0] not in REG_TYPES:
                 fail(lineno, "NDD requires the first operand to be a "
                      "register type (VEX.vvvv)")
+            # NDS3：ModRM.rm 取第二操作数、vvvv 取第三操作数（BMI2 的
+            # BZHI/SARX/SHLX/SHRX 形状）。因为 rm 不再是最后一个操作数，
+            # 角色必须同时约束两个位置，不能只改 vvvv 来源。
+            if role == 3:
+                if len(ops) != 3 or store or ib:
+                    fail(lineno, "NDS3 requires exactly three operands "
+                         "without /s or +ib")
+                if ops[1] not in RM_TYPES:
+                    fail(lineno, "NDS3 requires the second operand to be "
+                         "ModRM.rm-capable")
+                if ops[2] not in REG_TYPES:
+                    fail(lineno, "NDS3 requires the third operand to be a "
+                         "register type (VEX.vvvv)")
             if ib and ops[-1] != "imm8":
                 fail(lineno, "+ib requires the last operand to be 'imm8'")
             rm_idx = 0 if store else (len(ops) - 1 - (1 if ib else 0))
@@ -970,7 +985,8 @@ typedef struct {
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
     unsigned char map;    /* 1=0F、2=0F38、3=0F3A */
     unsigned char opc;    /* map 后的操作码字节 */
-    unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0） */
+    unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
+                           * 3=NDS3（vvvv=op2，rm=op1） */
     unsigned char ext;    /* ModRM.reg 组扩展；0xFF 表示 /r（reg=第一操作数） */
     unsigned char ib;     /* 非 0：末尾追加 imm8 */
     unsigned char w;      /* VEX.W */

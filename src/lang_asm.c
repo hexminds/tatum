@@ -3388,8 +3388,10 @@ static bool form_is_vsib(const InsnForm *f) {
 /* 发射匹配成功的形式。VEX 角色约定：/r 时 ModRM.reg=第一操作数，
  * /N 时 ModRM.reg=N；/s 时 ModRM.reg=最后一个非立即数操作数、
  * ModRM.rm=第一操作数；/n 时无 ModRM（零操作数形式）。NDS/NDD 时
- * vvvv=第二/第一操作数，否则为保留值；kind=2 直接发射固定字节序列，
- * kind=3 交由 emit_x87_form，kind=4 交由 emit_gpr_form。 */
+ * vvvv=第二/第一操作数，NDS3 时 vvvv=第三操作数且 ModRM.rm 前移到
+ * 第二操作数（BMI2 的 BZHI/SARX/SHLX/SHRX 形状）；否则 vvvv 为保留值。
+ * kind=2 直接发射固定字节序列，kind=3 交由 emit_x87_form，kind=4 交由
+ * emit_gpr_form。 */
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
@@ -3418,12 +3420,14 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
 
     int last = f->nops - 1 - (f->ib ? 1 : 0);
-    int rm_idx = f->store ? 0 : last;
+    /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。 */
+    int rm_idx = f->store ? 0 : (f->role == 3 ? last - 1 : last);
     int reg_idx = f->store ? last : 0;
 
     int l = form_ll(f, ol, vw);
     int vvvv = f->role == 1 ? ol->ops[1].reg->code
                : f->role == 2 ? ol->ops[0].reg->code
+               : f->role == 3 ? ol->ops[2].reg->code
                               : 0;
     int reg_field = f->store ? ol->ops[reg_idx].reg->code
                     : f->ext == 0xFF ? ol->ops[0].reg->code
@@ -3482,8 +3486,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         }
         /* vvvv 源必须是向量寄存器。掩码指令是 VEX 编码（k 源走 VEX
          * 路径），EVEX 形式不把掩码寄存器放在 vvvv。 */
-        if (f->role == 1 || f->role == 2) {
-            int vsrc = f->role == 1 ? 1 : 0;
+        if (f->role == 1 || f->role == 2 || f->role == 3) {
+            int vsrc = f->role == 3 ? 2 : (f->role == 1 ? 1 : 0);
             if (ol->ops[vsrc].kind != OP_REG ||
                 !is_vec_reg_any(&ol->ops[vsrc])) {
                 diag_error_at(a->file, ol->ops[vsrc].line, ol->ops[vsrc].col,

@@ -64,9 +64,12 @@
 #             （编码 EVEX.b）。
 # - 编码规格分七类：
 #   VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s|/n)[+ib]
-#     flag    NDS | NDD | W | L0 | L1，可组合、顺序无关：
+#     flag    NDS | NDD | NDS3 | W | L0 | L1，可组合、顺序无关：
 #             NDS 第二操作数写入 VEX.vvvv；NDD 第一操作数写入
-#             VEX.vvvv；两者都缺省时 vvvv 为保留值。
+#             VEX.vvvv；NDS3 第三操作数写入 VEX.vvvv，同时把
+#             ModRM.rm 从「最后一个操作数」前移到第二操作数（仅限
+#             三操作数、无 /s 与 +ib 的形式，BMI2 的 BZHI/SARX/
+#             SHLX/SHRX 形状）；三者都缺省时 vvvv 为保留值。
 #             W 置 VEX.W=1（缺省为 0）。
 #             L0/L1 强制 VEX.L（缺省由形式的向量宽度决定）。
 #     pp      NP | 66 | F3 | F2。
@@ -2256,3 +2259,36 @@ vaesdeclast         vx,vx,vx/mvx            VEX.NDS.66.0F38:DF/r  vaes
 vaesdeclast         vzx,vzx,vzx/mvzx        EVEX.NDS.NM.66.0F38:DF/r.TFV  vaes+avx512f
 vaesimc             xmm,xmm/m128            VEX.66.0F38:DB/r      vaes
 vaeskeygenassist    xmm,xmm/m128,imm8       VEX.66.0F3A:DF/r+ib   vaes
+
+# ---------------- D4 BMI2（纯 VEX 编码，W0/W1 各一行） ----------------
+#
+# 全部为 3 字节 VEX、LZ（L 恒 0）。三项易错事实（NASM 3.02 实测）：
+#
+# 1. 两种操作数顺序并存。PDEP/PEXT/MULX 是 `dest, vvvv源, rm源`
+#    （NDS：第二操作数进 vvvv）；BZHI/SARX/SHLX/SHRX 是
+#    `dest, rm源, vvvv源`（NDS3：第三操作数进 vvvv，rm 前移一位）。
+#    后者若照抄成 NDS，会编出 `vvvv=rm源` 的错误字节且不报错。
+# 2. MULX 在 NASM 数据里写作 `vex.ndd`，但被标 `*` 的是第二操作数——
+#    `$dq MULX reg#,reg#*,rm#`。`*` 才是「进 vvvv」的标记，故 tatum
+#    侧是 NDS 而不是 NDD（NDD 会把 dest1 写进 vvvv）。
+# 3. RORX 没有 vvvv（保留值 1111），立即数是真 imm8（0..255），
+#    不是移位计数掩码；`rorx ax, bx, 3` 一类 16 位写法 NASM 直接拒绝。
+#
+# pp 逐条不同：pdep/mulx/rorx/shrx 是 F2，pext/sarx 是 F3，shlx 是 66，
+# bzhi 是 NP。W0/W1 只由操作数宽度决定，两行除 W 外完全相同。
+pdep    r32,r32,r32/m32   VEX.NDS.L0.F2.0F38:F5/r    bmi2
+pdep    r64,r64,r64/m64   VEX.NDS.L0.W.F2.0F38:F5/r  bmi2
+pext    r32,r32,r32/m32   VEX.NDS.L0.F3.0F38:F5/r    bmi2
+pext    r64,r64,r64/m64   VEX.NDS.L0.W.F3.0F38:F5/r  bmi2
+mulx    r32,r32,r32/m32   VEX.NDS.L0.F2.0F38:F6/r    bmi2
+mulx    r64,r64,r64/m64   VEX.NDS.L0.W.F2.0F38:F6/r  bmi2
+rorx    r32,r32/m32,imm8  VEX.L0.F2.0F3A:F0/r+ib      bmi2
+rorx    r64,r64/m64,imm8  VEX.L0.W.F2.0F3A:F0/r+ib    bmi2
+bzhi    r32,r32/m32,r32   VEX.NDS3.L0.NP.0F38:F5/r    bmi2
+bzhi    r64,r64/m64,r64   VEX.NDS3.L0.W.NP.0F38:F5/r  bmi2
+sarx    r32,r32/m32,r32   VEX.NDS3.L0.F3.0F38:F7/r    bmi2
+sarx    r64,r64/m64,r64   VEX.NDS3.L0.W.F3.0F38:F7/r  bmi2
+shlx    r32,r32/m32,r32   VEX.NDS3.L0.66.0F38:F7/r    bmi2
+shlx    r64,r64/m64,r64   VEX.NDS3.L0.W.66.0F38:F7/r  bmi2
+shrx    r32,r32/m32,r32   VEX.NDS3.L0.F2.0F38:F7/r    bmi2
+shrx    r64,r64/m64,r64   VEX.NDS3.L0.W.F2.0F38:F7/r  bmi2
