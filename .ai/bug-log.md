@@ -443,3 +443,79 @@
 - **教训**：`FIXED` 规格是唯一没有模式门控能力的编码类——凡「某模式
   下非法」的单字节指令都会被它静默放行。补 `bits 16` 的段寄存器写法时
   只验证了 16 位侧，没回头验证 64 位侧，是这次漏检的直接原因。
+
+## BUG-015 NASM 3.02 的两个编码缺陷：`smsw` 漏发 `0x66`、描述符族 64 位形式丢 `REX.W`
+
+- **日期**：2026-11-18T07:10:30+08:00
+- **类别**：环境 / 外部工具（S-02 NASM 3.02，`nasm -v` 报
+  `NASM version 3.02 compiled on Jun 28 2026`）——**不是本仓代码缺陷**。
+  登记它的理由是：对拍基线自身不可靠，会让后续判定站错边。
+- **现象**（除标注外均为 `bits 64`）：
+  1. `smsw ax` 编出 `0F 01 E0`。该串在 64 位下是 `smsw eax`（iced 解码
+     可证），即源码写 16 位、产物换成 32 位目的；`smsw ax`/`smsw eax`/
+     `smsw rax` 三条**编出完全相同的三个字节**。同一缺陷在 `bits 32` 下
+     同样存在（`smsw ax` → `0F 01 E0`，即 `smsw eax`）。
+  2. `sldt rax` 编出 `0F 00 C0`（无 `REX.W`），iced 解码为 `sldt eax`；
+     `smsw rax` 同理编出 `0F 01 E0`（`smsw eax`）。两条都是**静默降级**，
+     不是报错。
+  3. 同族的 16 位形式反而是对的：`sldt ax` = `66 0F 00 C0`、`str ax` =
+     `66 0F 00 C8`（16/32/64 三种位宽都对）——说明缺陷是**局部**的，不是
+     「整族都不发 `66`」。
+  4. 内存形式也正确：`smsw word [rax]` 与 `smsw [rax]` 都是 `0F 01 20`
+     （SDM：SMSW 的 m16 与操作数大小无关，永远不编 32/64 位宽度）。
+  5. 以上全部**无告警**，`-w+all` 也 exit 0；而 `lmsw rax`、
+     `smsw dword [rax]` 会报 error（`invalid combination of opcode and
+     operands` / `invalid operand sizes for instruction`），可见校验只在
+     部分路径上。
+- **触发条件 / 复现**：
+  ```
+  printf 'bits 64\nsmsw ax\nsmsw eax\nsmsw rax\nsldt rax\n' > n.asm
+  nasm -w+all -f bin -o n.bin n.asm && od -An -tx1 -v n.bin
+  # 0f 01 e0 0f 01 e0 0f 01 e0 0f 00 c0
+  ```
+  逐条对照（`bits 64`；NASM 与 tatum 均本机实测，字节由 iced-x86 1.22.0
+  按 64 位解码判定）：
+
+  | 源码 | NASM 3.02 | iced 解码 | tatum | 判定 |
+  | --- | --- | --- | --- | --- |
+  | `sldt ax` | `66 0F 00 C0` | `sldt ax` | 同 | 一致 |
+  | `smsw ax` | `0F 01 E0` | `smsw eax` | `66 0F 01 E0`（`smsw ax`） | NASM 错 |
+  | `smsw eax` | `0F 01 E0` | `smsw eax` | 同 | 一致 |
+  | `sldt rax` | `0F 00 C0` | `sldt eax` | `48 0F 00 C0`（`sldt rax`） | NASM 错 |
+  | `smsw rax` | `0F 01 E0` | `smsw eax` | `48 0F 01 E0`（`smsw rax`） | NASM 错 |
+  | `smsw word [rax]` | `0F 01 20` | `smsw word [rax]` | 同 | 一致 |
+  | `lldt rax` | `0F 00 D0` | `lldt ax` | 报错 | 口径差异（见下） |
+- **根因**：第三方实现，未读 NASM 源码定位。从字节看，`0F 01 /4`（`smsw`）
+  与 `0F 00`（`sldt`/`str`）的编码路径都没有按「操作数宽度 ≠ 模式默认
+  宽度」发 `0x66`，也没有为 64 位目的置 `REX.W`；而 `sldt`/`str` 的
+  16 位形式有 `66`，说明两条路径的实现不一致。历史线索：NASM 邮件列表
+  2003 年已有「`SMSW eax` 与 `SMSW ax` 编码是否相同」的争论，结论是靠
+  `0x66` 区分——与当前行为对照，可见这是长期漏检而非新回归。
+- **修复**：**不修**（第三方工具，本仓无权也无必要）。处置方式是把 S-02
+  钉死在「仅作对拍，不作标准」：
+  - 本项目按 SDM + iced-x86 判定实现。ADR-0011 决策 3 已把 `smsw ax`
+    发 `66`、`smsw rax` 保留 `REX.W` 写成**刻意偏离**，记入
+    `docs/syntax-v0.1.md` §9.7（TC-008 已 Done）；本轮补记 `sldt rax`
+    也属同一条偏离。
+  - `docs/reference/sources.md` 的 S-02 行与 §3「关键结论摘录」各加一条
+    指针，避免后来者再按 NASM 行为「修正」tatum。
+- **附带观察（不判缺陷，只记口径差异）**：`lldt rax`/`ltr rax`/`verr rax`/
+  `verw rax` NASM 全部接受，并编成 r/m16 形式（`lldt rax` = `0F 00 D0`，
+  iced 解码 `lldt ax`）。SDM 里这四条没有 r/m64 形式，tatum 选择报
+  `'lldt' requires a 16-bit register`。这是**严格性差异**，不是缺陷；
+  不要因为「NASM 能编」就去放宽。
+- **验证**：NASM 3.02（本机 `~/AppData/Local/Programs/NASM`）在
+  `bits 16`/`bits 32`/`bits 64` 三种位宽下逐条实测；字节差一律用
+  iced-x86 1.22.0 按对应位宽解码判责；tatum 侧字节取自
+  `temp/build-v2/bin/Debug/tatum.exe --frontend lang`（TC-008 收口后，
+  `b85f771`）。复现脚本留在 `temp/nasmbug/`（gitignored）。
+- **教训**：
+  1. **对拍出现字节差，先判责再动代码**。判责手段是「按对应位宽解码
+     回读 + SDM 编码表」，不是「哪边看着合理就信哪边」。本轮 NASM 是
+     错的一方——照它的字节改，等于把「写 16 位实际写 32 位」抄进本仓。
+  2. NASM 的缺陷是**局部**的（`sldt`/`str` 的 16 位形式对、内存形式
+     全对），不能因一处不可信就否定整批对拍；正确做法是给每个差异标
+     「谁错、依据什么」，写进偏离清单，而不是笼统地说「NASM 不可靠」。
+  3. 验收判据里不能出现「与 NASM 一致」这种措辞，只能是「与 SDM 一致、
+     且解码回读能还原源码写法」。S-02 的可信度写的是「高（仅作对拍，
+     不作标准）」，本条就是那句话的具体兑现。

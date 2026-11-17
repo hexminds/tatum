@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1394,11 +1394,13 @@ dq 0x1234
 - 宽度前缀（`byte`/`word`/`dword`/`qword`）**只接受内存操作数**：
   `push word 0x1234` 报 `size prefix requires a memory operand`（NASM
   编 `68 34 12`）。立即数的宽度由形式与值域决定，不允许用前缀强指。
-- 描述符类指令的两处**刻意偏离 NASM**（ADR-0011 §3）：`smsw ax` 发
-  `0x66`（`66 0F 01 E0`），而 NASM 3.02 漏发、编出的是 `smsw eax`
-  （iced-x86 反汇编可证）；`smsw rax` 保留 REX.W 而 NASM 丢掉 REX.W。
-  取舍原则是「字节必须表达源码写的操作数宽度」，与 `far`/`word`
-  的等价性规则无关。
+- 描述符类指令的**刻意偏离 NASM**（ADR-0011 §3；NASM 侧属编码缺陷，
+  实测矩阵见 `.ai/bug-log.md` BUG-015）：`smsw ax` 发 `0x66`
+  （`66 0F 01 E0`），而 NASM 3.02 漏发、编出的是 `smsw eax`
+  （iced-x86 反汇编可证）；`sldt rax`/`smsw rax` 保留 REX.W
+  （`48 0F 00 C0`/`48 0F 01 E0`），而 NASM 丢掉 REX.W、静默编成
+  32 位形式。取舍原则是「字节必须表达源码写的操作数宽度」，与
+  `far`/`word` 的等价性规则无关。
 - 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、
