@@ -3525,10 +3525,18 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 z = ol->ops[i].zeroing;
             }
         }
-        /* 装饰符位置：舍入/SAE 只允许目的操作数，广播只允许 ModRM.rm 的
-         * 内存操作数。挂错位置的装饰符不能静默忽略（NASM 同样拒绝）。 */
+        /* 装饰符位置：舍入/SAE 只允许「被舍入的数据操作数」，广播只允许
+         * ModRM.rm 的内存操作数。挂错位置的装饰符不能静默忽略（NASM
+         * 同样拒绝）。
+         *
+         * 舍入位的两个候选：一般形式是目的（ModRM.reg），存储形式（/s）
+         * 的目的在 rm、被转换的数据源在 ModRM.reg——VCVTPS2PH 就属后者：
+         * NASM 要求把 {sae} 写成 imm8 之前的独立组，解析期摘下来后只能
+         * 落到目的位上，若只认目的位就会把 b 位静默丢掉。取值时以
+         * reg 位优先（存储形式的舍入语义确实作用在该操作数上）。 */
+        int rnd_idx = ol->ops[reg_idx].rc ? reg_idx : dest_idx;
         for (int i = 0; i < (int)ol->n; i++) {
-            if (ol->ops[i].rc && i != dest_idx) {
+            if (ol->ops[i].rc && i != dest_idx && i != reg_idx) {
                 diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
                               "rounding decorator is only allowed on the "
                               "destination operand");
@@ -3565,35 +3573,47 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
          *      没有空间（NASM：unsupported mode decorator）。
          *   3. 源必须是寄存器——EVEX.b 已被舍入占用，不能再表示广播
          *      （NASM：embedded rounding is available only with
-         *      register-register operations）。 */
-        int rcv = ol->ops[reg_idx].rc;
+         *      register-register operations）。存储形式被转换的数据在
+         *      ModRM.reg，而 rm 侧是目的内存，判据因此按 rnd_idx
+         *      指向的操作数取，不能一律看 rm。 */
+        int     rcv = ol->ops[rnd_idx].rc;
+        Operand *rnd_op = &ol->ops[rnd_idx];
         if (rcv) {
             bool er = rcv >= 1 && rcv <= 4;
             if (er && !f->er) {
-                diag_error_at(a->file, ol->ops[reg_idx].line,
-                              ol->ops[reg_idx].col,
+                diag_error_at(a->file, rnd_op->line, rnd_op->col,
                               "'%s' does not accept embedded rounding", d->mn);
                 return false;
             }
             if (!er && !f->sae) {
-                diag_error_at(a->file, ol->ops[reg_idx].line,
-                              ol->ops[reg_idx].col,
+                diag_error_at(a->file, rnd_op->line, rnd_op->col,
                               "'%s' does not accept a bare '{sae}'", d->mn);
                 return false;
             }
             if (!f->lig && l != 2) {
-                diag_error_at(a->file, ol->ops[reg_idx].line,
-                              ol->ops[reg_idx].col,
+                diag_error_at(a->file, rnd_op->line, rnd_op->col,
                               "embedded rounding of '%s' requires a 512-bit "
                               "or scalar form",
                               d->mn);
                 return false;
             }
-            if (rm->kind == OP_MEM) {
-                diag_error_at(a->file, ol->ops[reg_idx].line,
-                              ol->ops[reg_idx].col,
+            if ((f->store ? &ol->ops[reg_idx] : rm)->kind == OP_MEM) {
+                diag_error_at(a->file, rnd_op->line, rnd_op->col,
                               "embedded rounding of '%s' is available only "
                               "with a register source",
+                              d->mn);
+                return false;
+            }
+            /* 内存目的与舍入/SAE 不相容：EVEX.b 落在内存操作数上表示广播，
+             * 而存储形式的目的正在 rm 侧。NASM 会接受这类写法，但它的
+             * disp8 刻度取自 disp8.h 里标着「XXX: consider RC/SAE here?!」
+             * 的未处理分支（清 RC 时把 LL 一并清成 0，HVM 的 N 从 32 掉到
+             * 8），iced-x86 则直接把该编码判为非法。两侧都没有可信字节，
+             * 故明确拒绝（比 NASM 严格）。 */
+            if (ol->ops[dest_idx].kind == OP_MEM) {
+                diag_error_at(a->file, rnd_op->line, rnd_op->col,
+                              "embedded rounding of '%s' is not valid with a "
+                              "memory destination",
                               d->mn);
                 return false;
             }
@@ -3615,7 +3635,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         {
             /* {rn-sae}..{rz-sae}：b=1，LL 位编码舍入模式；{sae}：
              * b=1，LL=00。 */
-            int  rc = ol->ops[reg_idx].rc;
+            int  rc = rcv;
             int  ll = rc ? (rc >= 5 ? 0 : rc - 1) : l;
             bool br = rm->bcst != 0 || rc != 0;
             if (!emit_evex_modrm(a, b, f->map, f->pp, f->w != 0, ll, vvvv,

@@ -2186,3 +2186,34 @@ vscatterpf1qpd    vsibz  EVEX.W.L2.66.0F38:C7/6.T8 avx512pf
 # 标量 VRANGE：只有 66.0F3A:51，无 SAE（与打包的 VRANGEPS/PD 不同）。
 vrangess    xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:51/r+ib.T4 avx512dq
 vrangesd    xmm,xmm,xmm/m64,imm8 EVEX.NDS.LIG.W.66.0F3A:51/r+ib.T8 avx512dq
+
+# ---------------- D2 F16C：半精度↔单精度转换（VEX + EVEX） ----------------
+#
+# 两族的源/目的宽度**恒差一档**：载入 xmm←m64、ymm←m128、zmm←m256，
+# 存储反向。元组 hvm 按**窄的那一侧**取 T8/T16/T32——载入看源、存储
+# 看目的，拿向量宽度算会整体偏一档（`[rax+8]` 与 `[rax+16]` 的 disp8
+# 因此分别落在 01 与 02）。NASM 也按此拒绝「同宽」写法：128 位目的
+# 只收 m64（`vcvtph2ps xmm1, oword [rax]` 报 invalid operand sizes）。
+# 两族 pp 都是 66（NASM 源码表作 vex.128.66.0f38.w0 13 与
+# vex.128.66.0f3a.w0 1d），**不是** F3。
+#
+# VCVTPS2PH 是 /s 存储形式 + imm8：imm8[1:0] 选舍入模式、[2] 表示改用
+# MXCSR，故它是「立即数承担舍入语义」而非 {rn-sae} 装饰符；越界值
+# （8、255）NASM 与 tatum 都按 imm8 原样收。
+#
+# 装饰符三处实测：载入侧**没有广播**（NASM: broadcast not permitted）；
+# {sae} 只属 512 位且要求寄存器源；存储侧 512 位的 {sae} 只支持**寄存器
+# 目的**（可与掩码并存，`62 F3 7D 19`），窄宽度用 {sae} 一律被拒。
+# 内存目的配 {sae} 由编码器明确拒绝：NASM 接受，但它的 disp8 刻度取自
+# disp8.h 的未处理分支（N 从 32 掉到 8），iced-x86 判该编码非法。
+vcvtph2ps   xmm,xmm/m64             VEX.66.0F38:13/r              f16c
+vcvtph2ps   ymm,xmm/m128            VEX.66.0F38:13/r              f16c
+vcvtph2ps   xmm,xmm/m64             EVEX.L0.66.0F38:13/r.T8       avx512f
+vcvtph2ps   ymm,xmm/m128            EVEX.L1.66.0F38:13/r.T16      avx512f
+vcvtph2ps   zmm,ymm/m256            EVEX.L2.SAE.66.0F38:13/r.T32  avx512f
+
+vcvtps2ph   xmm/m64,xmm,imm8        VEX.66.0F3A:1D/s+ib            f16c
+vcvtps2ph   xmm/m128,ymm,imm8       VEX.66.0F3A:1D/s+ib            f16c
+vcvtps2ph   xmm/m64,xmm,imm8        EVEX.L0.66.0F3A:1D/s+ib.T8     avx512f
+vcvtps2ph   xmm/m128,ymm,imm8       EVEX.L1.66.0F3A:1D/s+ib.T16    avx512f
+vcvtps2ph   ymm/m256,zmm,imm8       EVEX.L2.SAE.66.0F3A:1D/s+ib.T32 avx512f

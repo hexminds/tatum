@@ -10681,6 +10681,191 @@ static void run_tests(void) {
     asm_fail("cpu avx512bw\nvpsllw zmm1, zmm2, [rax]{1to16}\n");
     asm_fail("cpu avx512dq\nvcvtpd2qq zmm1, dword [rax]{1to16}\n");
     asm_fail("cpu avx512dq\nvpmullq zmm1, zmm2, qword [rax]\n");
+
+    /* ---------------- D2 F16C：vcvtph2ps / vcvtps2ph ----------------
+     * 全部期望字节来自 NASM 3.02（用例表与对拍脚本见
+     * temp/gs/cmp_d2.py）。要点：源/目的宽度恒差一档；元组按窄的一侧
+     * 取（载入看源、存储看目的）；存储形式的 /s + imm8 让 {sae} 只能
+     * 挂尾随组，编码期要能从目的位上取到它。 */
+    /* 载入 VEX：xmm←m64、ymm←m128 */
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x79, 0x13, 0xCA};
+        asm_ok("cpu f16c\nvcvtph2ps xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x79, 0x13, 0x08};
+        asm_ok("cpu f16c\nvcvtph2ps xmm1, qword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x7D, 0x13, 0xCA};
+        asm_ok("cpu haswell\nvcvtph2ps ymm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x7D, 0x13, 0x08};
+        asm_ok("cpu f16c\nvcvtph2ps ymm1, [rax]\n", w, sizeof w);
+    }
+    /* 载入 EVEX：512 位不需要 VL */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x13, 0xCA};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x13, 0x08};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x89, 0x13, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvtph2ps xmm1{k1}{z}, xmm2\n", w, sizeof w);
+    }
+    /* 元组按源宽度：128/256/512 位目的分别是 T8/T16/T32 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0xA9, 0x13, 0x48, 0x01};
+        asm_ok("cpu skylake-avx512\nvcvtph2ps ymm1{k1}{z}, [rax+16]\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0xA9, 0x13, 0x88, 0x0F,
+                                   0x00, 0x00, 0x00};
+        asm_ok("cpu skylake-avx512\nvcvtph2ps ymm1{k1}{z}, [rax+15]\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x89, 0x13, 0x48, 0x02};
+        asm_ok("cpu skylake-avx512\nvcvtph2ps xmm1{k1}{z}, qword [rax+16]\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0xC9, 0x13, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1{k1}{z}, [rax+32]\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0xCF, 0x13, 0x48, 0x01};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1{k7}{z}, [rax+32]\n", w,
+               sizeof w);
+    }
+    /* 载入 SAE：只属 512 位，可与掩码并存，要求寄存器源 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x18, 0x13, 0xCA};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1, ymm2, {sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x19, 0x13, 0xCA};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1{k1}, ymm2, {sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x99, 0x13, 0xCA};
+        asm_ok("cpu avx512f\nvcvtph2ps zmm1{k1}{z}, ymm2, {sae}\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xA2, 0x7D, 0x0A, 0x13, 0xCA};
+        asm_ok("cpu skylake-avx512\nvcvtph2ps xmm17{k2}, xmm18\n", w, sizeof w);
+    }
+    /* 存储 VEX：/s 形式，目的先写 */
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu f16c\nvcvtps2ph xmm1, xmm2, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0x1D, 0x08, 0x03};
+        asm_ok("cpu f16c\nvcvtps2ph qword [rax], xmm1, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0x1D, 0x08, 0x81};
+        asm_ok("cpu f16c\nvcvtps2ph qword [rax], xmm1, 0x81\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x7D, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu f16c\nvcvtps2ph xmm1, ymm2, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x7D, 0x1D, 0x08, 0x03};
+        asm_ok("cpu f16c\nvcvtps2ph [rax], ymm1, 3\n", w, sizeof w);
+    }
+    /* 存储 EVEX：寄存器目的可 {k}{z}，内存目的只可 {k} */
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0xA9, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu skylake-avx512\nvcvtps2ph xmm1{k1}{z}, ymm2, 3\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x89, 0x1D, 0xD1, 0xFD};
+        asm_ok("cpu skylake-avx512\nvcvtps2ph xmm1{k1}{z}, xmm2, 0xFD\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x09, 0x1D, 0x08, 0x03};
+        asm_ok("cpu skylake-avx512\nvcvtps2ph qword [rax]{k1}, xmm1, 3\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x29, 0x1D, 0x48, 0x01,
+                                   0x03};
+        asm_ok("cpu skylake-avx512\nvcvtps2ph [rax+16]{k1}, ymm1, 3\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x49, 0x1D, 0x08, 0x03};
+        asm_ok("cpu avx512f\nvcvtps2ph [rax]{k1}, zmm1, 3\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE3, 0x7D, 0x4A, 0x1D, 0x08, 0x03};
+        asm_ok("cpu avx512f\nvcvtps2ph [rax]{k2}, zmm17, 3\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xA3, 0x7D, 0x2A, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu skylake-avx512\nvcvtps2ph xmm17{k2}, ymm18, 3\n", w,
+               sizeof w);
+    }
+    /* 存储 SAE：尾随 {sae} 挂在目的位上，但取值要落到 ModRM.reg 的源；
+     * 只支持寄存器目的——内存目的 + EVEX.b 在两侧都没有可信字节
+     * （NASM 的 disp8 刻度取自未处理分支、iced 判非法），故明确拒绝。 */
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x18, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu avx512f\nvcvtps2ph ymm1, zmm2, {sae}, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x19, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu avx512f\nvcvtps2ph ymm1{k1}, zmm2, {sae}, 3\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x99, 0x1D, 0xD1, 0x03};
+        asm_ok("cpu avx512f\nvcvtps2ph ymm1{k1}{z}, zmm2, {sae}, 3\n", w,
+               sizeof w);
+    }
+    /* 错误路径：门控（f16c / avx512f / avx512vl 三档各测一次） */
+    asm_fail("cpu avx2\nvcvtph2ps xmm1, xmm2\n");            /* 需 f16c */
+    asm_fail("cpu avx2\nvcvtps2ph xmm1, xmm2, 3\n");         /* 需 f16c */
+    asm_fail("cpu f16c\nvcvtph2ps zmm1, ymm2\n");            /* 需 avx512f */
+    asm_fail("cpu f16c\nvcvtps2ph ymm1, zmm2, 3\n");         /* 需 avx512f */
+    asm_fail("cpu avx512f\nvcvtph2ps xmm1{k1}, xmm2\n");     /* 需 avx512vl */
+    asm_fail("cpu avx512f\nvcvtph2ps ymm1{k1}, [rax]\n"); /* 需 avx512vl */
+    asm_fail("cpu avx512f\nvcvtps2ph xmm1{k1}, xmm2, 3\n");  /* 需 avx512vl */
+    /* 错误路径：宽度必须差一档 */
+    asm_fail("cpu f16c\nvcvtph2ps ymm1, ymm2\n");
+    asm_fail("cpu f16c\nvcvtph2ps ymm1, qword [rax]\n");
+    asm_fail("cpu avx512f\nvcvtph2ps zmm1, xmm2\n");
+    asm_fail("cpu f16c\nvcvtps2ph qword [rax], ymm1, 3\n");
+    asm_fail("cpu f16c\nvcvtps2ph qword [rax], zmm1, 3\n");
+    asm_fail("cpu avx512f\nvcvtps2ph qword [rax], ymm1, 3\n");
+    /* 错误路径：装饰符位置与权限 */
+    asm_fail("cpu avx512f\nvcvtph2ps zmm1, word [rax]{1to32}\n"); /* 无广播 */
+    asm_fail("cpu avx512f\nvcvtph2ps zmm1, [rax], {sae}\n"); /* 需寄存器源 */
+    asm_fail("cpu avx512f\nvcvtph2ps ymm1, xmm2, {sae}\n");  /* SAE 只属 512 位 */
+    asm_fail("cpu avx512f\nvcvtps2ph xmm1, xmm2, {sae}, 3\n");
+    asm_fail("cpu avx512f\nvcvtps2ph ymm1, zmm2, {rn-sae}, 3\n"); /* 只收裸 sae */
+    asm_fail("cpu avx512f\nvcvtps2ph [rax]{k1}{z}, zmm1, 3\n");
+    /* 内存目的与舍入/SAE 不相容（本实现比 NASM 严格，见指南陷阱 38） */
+    asm_fail("cpu avx512f\nvcvtps2ph [rax]{k1}, zmm1, {sae}, 3\n");
+    asm_fail("cpu avx512f\nvcvtps2ph [rax], zmm1, {sae}, 0\n");
+    asm_fail("cpu skylake-avx512\nvcvtps2ph qword [rax], xmm1{k1}, 3\n");
+    asm_fail("cpu avx512f\nvcvtph2ps zmm1, ymm2{k1}\n");
+    /* 错误路径：参数个数 */
+    asm_fail("cpu f16c\nvcvtps2ph qword [rax], xmm1\n");
+    asm_fail("cpu f16c\nvcvtph2ps xmm1\n");
 }
 
 TEST_MAIN()
