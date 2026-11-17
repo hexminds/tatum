@@ -3,6 +3,8 @@
 # 每行：名称  宽度(字节)  编码(0..15)  [标志]
 # 标志：h = high8（ah/ch/dh/bh，不允许与 REX 共用）
 #       r = force_rex（spl/bpl/sil/dil，必须带 REX）
+#       m = mmx（mm0-mm7：宽度 0 但**不是**掩码寄存器，两者编码域重叠，
+#           必须靠本标志区分，见 design-insn-tables.md §5「D6」）
 #
 # 由 tools/gen_cpu_tables.py 生成 lang_cpu_tables.h 中的 RegDef/REGS[]；
 # 新增寄存器（如 zmm0-31、k0-7）只需在此加行并重新生成，C 源码无需
@@ -190,3 +192,12 @@ k4 0 4
 k5 0 5
 k6 0 6
 k7 0 7
+# MMX 寄存器（mm0-mm7；64 位数据但编码只有 3 位，与 k 寄存器同域）
+mm0 0 0 m
+mm1 0 1 m
+mm2 0 2 m
+mm3 0 3 m
+mm4 0 4 m
+mm5 0 5 m
+mm6 0 6 m
+mm7 0 7 m

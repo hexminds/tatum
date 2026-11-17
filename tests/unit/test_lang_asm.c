@@ -11552,6 +11552,187 @@ static void run_tests(void) {
     /* 错误路径：strict 宽度与 imm8 冲突（第一、第二个都要查） */
     asm_fail("cpu sse4a\nextrq xmm3, strict dword 5, 6\n");
     asm_fail("cpu sse4a\nextrq xmm3, 5, strict dword 6\n");
+
+    /* ---------------- D6 MMX：mm0-mm7 与 NP 0F 编码 ----------------
+     * 期望字节全部来自 NASM 3.02（对拍脚本 temp/gs/cmp_d6.py，188 例）。
+     * 要点：MMX 没有强制前缀（NP）、没有 REX 扩展位，但内存基址可用
+     * r8-r15（REX.B）；MOVD/MOVQ 的 GPR 方向是 /s 存储形式；PEXTRW/
+     * PMOVMSKB 的 GPR 在 ModRM.reg、mm 在 rm，PINSRW 相反。 */
+    {
+        const unsigned char w[] = {0x0F, 0xFC, 0xC1};
+        asm_ok("cpu haswell\npaddb mm0, mm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x41, 0x0F, 0xFC, 0x38};
+        asm_ok("cpu haswell\npaddb mm7, [r8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xFC, 0x98, 0x80, 0x00, 0x00, 0x00};
+        asm_ok("cpu haswell\npaddb mm3, [rax+128]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xFC, 0x5D, 0x80};
+        asm_ok("cpu haswell\npaddb mm3, [rbp-128]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xF5, 0xEE};
+        asm_ok("cpu haswell\npmaddwd mm5, mm6\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xF6, 0x08};
+        asm_ok("cpu haswell\npsadbw mm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xDF, 0xE2};
+        asm_ok("cpu haswell\npandn mm4, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xEF, 0xC0};
+        asm_ok("cpu haswell\npxor mm0, mm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x76, 0xD3};
+        asm_ok("cpu haswell\npcmpeqd mm2, mm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x60, 0xCF};
+        asm_ok("cpu haswell\npunpcklbw mm1, mm7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x6B, 0xF5};
+        asm_ok("cpu haswell\npackssdw mm6, mm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x71, 0xF3, 0x03};
+        asm_ok("cpu haswell\npsllw mm3, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x71, 0xE5, 0x07};
+        asm_ok("cpu haswell\npsraw mm5, 7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x73, 0xD2, 0x3F};
+        asm_ok("cpu haswell\npsrlq mm2, 63\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xF3, 0xCA};
+        asm_ok("cpu haswell\npsllq mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x6E, 0xD8};
+        asm_ok("cpu haswell\nmovd mm3, eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x7E, 0xD8};
+        asm_ok("cpu haswell\nmovd eax, mm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x6E, 0x58, 0x08};
+        asm_ok("cpu haswell\nmovd mm3, [rax+8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0x6E, 0xD8};
+        asm_ok("cpu haswell\nmovq mm3, rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0x7E, 0xD8};
+        asm_ok("cpu haswell\nmovq rax, mm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x6F, 0xDD};
+        asm_ok("cpu haswell\nmovq mm3, mm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x7F, 0x78, 0x10};
+        asm_ok("cpu haswell\nmovq [rax+16], mm7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xE7, 0x00};
+        asm_ok("cpu haswell\nmovntq [rax], mm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xF7, 0xDD};
+        asm_ok("cpu haswell\nmaskmovq mm3, mm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x77};
+        asm_ok("cpu haswell\nemms\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x70, 0xDD, 0x01};
+        asm_ok("cpu haswell\npshufw mm3, mm5, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC5, 0xC3, 0x03};
+        asm_ok("cpu haswell\npextrw eax, mm3, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC4, 0x18, 0x03};
+        asm_ok("cpu haswell\npinsrw mm3, [rax], 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xD7, 0xCE};
+        asm_ok("cpu haswell\npmovmskb ecx, mm6\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x2A, 0xDD};
+        asm_ok("cpu haswell\ncvtpi2ps xmm3, mm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x2D, 0x18};
+        asm_ok("cpu haswell\ncvtps2pi mm3, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x2A, 0xC7};
+        asm_ok("cpu haswell\ncvtpi2pd xmm0, mm7\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x2D, 0xCA};
+        asm_ok("cpu haswell\ncvtpd2pi mm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xD6, 0xDD};
+        asm_ok("cpu haswell\nmovq2dq xmm3, mm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0xD6, 0xDD};
+        asm_ok("cpu haswell\nmovdq2q mm3, xmm5\n", w, sizeof w);
+    }
+    /* 错误路径：操作数类不可互换（mm 与 xmm 是两个宽度） */
+    asm_fail("cpu haswell\npaddb mm0, xmm1\n");
+    asm_fail("cpu haswell\npaddb xmm0, mm1\n");
+    asm_fail("cpu haswell\nmovq2dq xmm3, xmm5\n");
+    asm_fail("cpu haswell\nmovdq2q mm3, mm5\n");
+    /* 错误路径：没有 mm8（只有 mm0-mm7） */
+    asm_fail("cpu haswell\npaddb mm8, mm0\n");
+    /* 错误路径：MMX 内存操作数固定 64 位 */
+    asm_fail("cpu haswell\npaddb mm0, dword [rax]\n");
+    asm_fail("cpu haswell\nmovntq dword [rax], mm0\n");
+    /* 错误路径：MOVD 只有 32 位 GPR（64 位要写 MOVQ） */
+    asm_fail("cpu haswell\nmovd mm0, rax\n");
+    asm_fail("cpu haswell\nmovq mm0, eax\n");
+    /* 错误路径：PEXTRW 的目的必须是 r32 */
+    asm_fail("cpu haswell\npextrw ax, mm0, 3\n");
+    /* 错误路径：操作数个数与立即数范围 */
+    asm_fail("cpu haswell\npshufw mm0, mm1\n");
+    asm_fail("cpu haswell\npshufw mm0, mm1, 3, 4\n");
+    asm_fail("cpu haswell\npsllw mm0, 256\n");
+    /* 错误路径：MASKMOVQ 的源必须是寄存器、MOVNTQ 的目的必须是内存 */
+    asm_fail("cpu haswell\nmaskmovq mm3, [rax]\n");
+    asm_fail("cpu haswell\nmovntq rax, mm0\n");
+    /* mm 与 k 同处「宽度 0 / code 0..7」的编码域：掩码指令不得收 mm，
+     * 反之亦然（靠 RegDef.mmx 区分，漏掉就是静默错配） */
+    asm_fail("cpu haswell\nkmovb k1, mm0\n");
+    asm_fail("cpu haswell\nkmovb mm0, k1\n");
+    asm_fail("cpu haswell\nkandb k1, mm0, k2\n");
+    /* 错误路径：门控——MMX 原始集要 mmx，psadbw/pshufw/pmuludq 等
+     * 分别要 sse/sse2；cpu sse3 的闭包不含 mmx */
+    asm_fail_msg("cpu sse3\npaddb mm0, mm1\n", "requires MMX");
+    asm_fail("cpu mmx\npsadbw mm0, mm1\n");
+    asm_fail("cpu mmx\npshufw mm0, mm1, 3\n");
+    asm_fail("cpu mmx\npmuludq mm0, mm1\n");
+    asm_fail("cpu sse\npmuludq mm0, mm1\n");
+    asm_fail("cpu sse\nmovq2dq xmm0, mm1\n");
 }
 
 TEST_MAIN()

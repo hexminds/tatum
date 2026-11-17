@@ -2487,7 +2487,8 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
     }
     if (rm->kind == OP_REG) {
         if (kreg_rm) {
-            if (!rm->reg || rm->reg->width != 0 || rm->reg->code > 7) {
+            if (!rm->reg || rm->reg->width != 0 || rm->reg->mmx ||
+                rm->reg->code > 7) {
                 diag_error_at(a->file, rm->line, rm->col,
                               "'%s' requires a mask register", mn);
                 return false;
@@ -2597,7 +2598,8 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
     if (rm->kind == OP_REG) {
         if (kreg_rm) {
             /* 掩码寄存器 k0..k7 直接编码在 ModRM.rm 的 3 位中，无扩展位。 */
-            if (!rm->reg || rm->reg->width != 0 || rm->reg->code > 7) {
+            if (!rm->reg || rm->reg->width != 0 || rm->reg->mmx ||
+                rm->reg->code > 7) {
                 diag_error_at(a->file, rm->line, rm->col,
                               "'%s' requires a mask register", mn);
                 return false;
@@ -2699,8 +2701,9 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
  * 的期望宽度；mem_w：内存期望宽度（0 表示不检查）。 */
 static bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
                               int reg_field, unsigned char opc,
-                              const Operand *rm, bool vec_rm, int rm_vec_w,
-                              int mem_w, const char *mn, int line, int col) {
+                              const Operand *rm, bool vec_rm, bool mmx_rm,
+                              int rm_vec_w, int mem_w, const char *mn,
+                              int line, int col) {
     if (reg_field < 0 || reg_field > 15) {
         diag_error_at(a->file, line, col, "invalid ModRM register encoding");
         return false;
@@ -2713,6 +2716,12 @@ static bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
                 return false;
             }
             if (!check_vec_rm_range(a, rm, mn)) {
+                return false;
+            }
+        } else if (mmx_rm) {
+            if (!rm->reg || !rm->reg->mmx) {
+                diag_error_at(a->file, rm->line, rm->col,
+                              "'%s' requires an mm register", mn);
                 return false;
             }
         } else if (!reg_is_gpr(rm->reg)) {
@@ -2791,7 +2800,8 @@ enum {
     OPK_ST = 3,
     OPK_ST0 = 4,
     OPK_IMM = 5,
-    OPK_KREG = 6 /* 掩码寄存器 k0..k7（宽度 0 的特殊寄存器） */
+    OPK_KREG = 6, /* 掩码寄存器 k0..k7（宽度 0 的特殊寄存器） */
+    OPK_MMX = 7   /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
 };
 
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
@@ -2827,7 +2837,8 @@ enum {
     OPE_VEC_REGMEM,
     OPE_VEC3,
     OPE_KREG,
-    OPE_VSIB
+    OPE_VSIB,
+    OPE_MMX
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -2997,9 +3008,22 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
         /* 掩码寄存器：宽度 0 的特殊寄存器（k0..k7），可作 ModRM.reg、
          * ModRM.rm 与 VEX.vvvv 源（掩码指令为 VEX 编码）。 */
         return op->kind == OP_REG && op->reg && op->reg->width == 0 &&
-                       op->reg->code <= 7
+                       !op->reg->mmx && op->reg->code <= 7
                    ? MATCH_OK
                    : MATCH_KIND;
+    case OPK_MMX:
+        /* MMX 寄存器 mm0..mm7：宽度 0 但带 mmx 标志（与 k 同域，必须靠
+         * 标志区分）。mm/m64 允许 64 位内存，其余形式只收寄存器。 */
+        if (op->kind == OP_REG) {
+            return op->reg && op->reg->mmx ? MATCH_OK : MATCH_KIND;
+        }
+        if (op->kind == OP_MEM && d->mem_w > 0) {
+            if (op->width && op->width != d->mem_w) {
+                return MATCH_WIDTH;
+            }
+            return MATCH_OK;
+        }
+        return MATCH_KIND;
     case OPK_GPATH:
         return match_gpr_desc(op, d, gw);
     default:
@@ -3464,7 +3488,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         if (!emit_legacy_modrm(a, b, f->map, f->pp, f->w != 0, reg_field,
                                f->opc, rm,
                                (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
-                               rm_vec_w, rm_mem_w, d->mn, line, col)) {
+                               rmd->kind == OPK_MMX, rm_vec_w, rm_mem_w,
+                               d->mn, line, col)) {
             return false;
         }
         return emit_trailing_imm8(a, f, ol, b, line, col);
@@ -3510,6 +3535,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         /* 掩码目的（比较/测试类）：{z} 无意义，与 NASM 一致拒绝。 */
         if (ol->ops[dest_idx].kind == OP_REG &&
             ol->ops[dest_idx].reg->width == 0 &&
+            !ol->ops[dest_idx].reg->mmx &&
             ol->ops[dest_idx].zeroing) {
             diag_error_at(a->file, ol->ops[dest_idx].line,
                           ol->ops[dest_idx].col,
@@ -4085,6 +4111,12 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be a mask register",
                       best_pos + 1, d->mn);
+        return;
+    case OPE_MMX:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an mm register or a %d-byte "
+                      "memory operand",
+                      best_pos + 1, d->mn, bd->mem_w > 0 ? bd->mem_w : 8);
         return;
     case OPE_VSIB:
         diag_error_at(a->file, op->line, op->col,

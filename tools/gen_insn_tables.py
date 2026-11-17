@@ -52,13 +52,15 @@ OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
 #   size_hint：MATCH_NEED_SIZE 的宽度提示（H_*）。
 # ---------------------------------------------------------------------------
 
-K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG = \
-    0, 1, 2, 3, 4, 5, 6
+K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG, K_MMX = \
+    0, 1, 2, 3, 4, 5, 6, 7
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
     F_VEC_ANY, F_BCST, F_VSIB = 1, 2, 4, 8, 16, 32, 64, 128, 256
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
     E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG, E_VSIB = range(19)
+# E_MMX 追加在末尾：C 侧 OPE_* 按同序声明，数值必须一致。
+E_MMX = 19
 H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
 
 # 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
@@ -203,6 +205,12 @@ TYPE_WORDS = {
     "vsibz":   ("INSN_OP_VSIBZ", "VSIB 内存，变址为 zmm",
                 K_VPATH, F_MEM_ONLY | F_VSIB, -1, 0, -2,
                 E_VSIB, E_VEC_ANY, H_DWQ),
+    # MMX（D6）：mm0-mm7 与 k 寄存器同处「宽度 0 / code 0..7」的编码域，
+    # 只能靠 RegDef.mmx 区分。mm/m64 允许 64 位内存（宽度前缀可省略）。
+    "mm":      ("INSN_OP_MM", "MMX 寄存器 mm0..mm7",
+                K_MMX, F_REG_ONLY, 0, 0, 0, E_MMX, E_MMX, H_DWQ),
+    "mm/m64":  ("INSN_OP_MM_M64", "mm 或 64 位内存",
+                K_MMX, 0, 0, 0, 8, E_MMX, E_MMX, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -213,7 +221,7 @@ OPERAND_TYPES = {w: t[0] for w, t in TYPE_WORDS.items()}
 
 # 可作为 ModRM.reg / VEX.vvvv 角色的纯寄存器类型词。编码器在这些位置
 # 直接解引用寄存器（不检查内存），因此内存兼容类型词一律不允许。
-REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "r8", "r16",
+REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "mm", "r8", "r16",
              "r32", "r64", "gpr8", "gpr16", "gpr32", "gpr64", "gprW"}
 
 # 可作为 ModRM.rm 角色的类型词：除立即数与 cl 外的全部类型。
@@ -229,7 +237,7 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "mvzx", "zmm/m512", "r16", "r32", "r64",
              "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
              "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm",
-             "vsibx", "vsiby", "vsibz"}
+             "vsibx", "vsiby", "vsibz", "mm/m64"}
 
 # x87 内存形式允许的操作数类型词（必须显式写出宽度前缀）。
 X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!"}

@@ -167,7 +167,7 @@ def load_regs() -> list[dict]:
         if w not in (0, 1, 2, 4, 8, 16, 32, 64):
             fail("register width of '%s' must be 0/1/2/4/8/16/32/64" % name,
                  lineno, REGS_PATH)
-        if flags not in ("", "h", "r"):
+        if flags not in ("", "h", "r", "m"):
             fail("unknown register flag '%s' for '%s'" % (flags, name),
                  lineno, REGS_PATH)
         if name in seen:
@@ -180,6 +180,7 @@ def load_regs() -> list[dict]:
             "code": c,
             "high8": flags == "h",
             "force_rex": flags == "r",
+            "mmx": flags == "m",
             "line": lineno,
         })
 
@@ -345,20 +346,23 @@ def generate() -> str:
     lines.append("typedef struct {\n"
                  "    const char *name;\n"
                  "    int         code;      /* 0..31（16..31 仅 EVEX 编码可用） */\n"
-                 "    int         width;     /* 字节数：1/2/4/8 通用；16/32/64 向量；0 特殊（掩码等）"
-                 "向量 */\n"
+                 "    int         width;     /* 字节数：1/2/4/8 通用；"
+                 "16/32/64 向量；0 特殊（掩码/MMX） */\n"
                  "    bool        high8;     /* ah/ch/dh/bh：不允许 REX */\n"
                  "    bool        force_rex; /* spl/bpl/sil/dil：必须带 "
                  "REX */\n"
+                 "    bool        mmx;       /* mm0-mm7：宽度 0 的 MMX 寄存器，"
+                 "与 k 区分 */\n"
                  "} RegDef;\n\n")
 
     lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序查找。 */\n")
     lines.append("static const RegDef REGS[] = {\n")
     for r in REGS:
-        lines.append('    {"%s", %d, %d, %s, %s},\n'
+        lines.append('    {"%s", %d, %d, %s, %s, %s},\n'
                      % (r["name"], r["code"], r["width"],
                         "true" if r["high8"] else "false",
-                        "true" if r["force_rex"] else "false"))
+                        "true" if r["force_rex"] else "false",
+                        "true" if r["mmx"] else "false"))
     lines.append("};\n\n")
 
     lines.append(r"""static char cpu_fold(char c) {

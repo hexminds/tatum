@@ -60,6 +60,8 @@
 #     zmm     固定 zmm 寄存器；zmm/m512 为 zmm 或 512 位内存。
 #     k       掩码寄存器 k0..k7（可作 ModRM.reg、ModRM.rm 与
 #             vvvv 源；不可作地址寄存器）。
+#     mm      MMX 寄存器 mm0..mm7（宽度 0 的特殊寄存器，与 k 同域、
+#             靠 RegDef.mmx 区分）；mm/m64 为 mm 或 64 位内存。
 #     m32bcst/m64bcst  32/64 位内存，必须带 {1toN} 广播装饰符
 #             （编码 EVEX.b）。
 # - 编码规格分七类：
@@ -1080,54 +1082,99 @@ cvtdq2pd         xmm,xmm/m64            SSE.F3.0F:E6/r                     sse2
 cvtpd2dq         xmm,xmm/m128           SSE.F2.0F:E6/r                     sse2
 cvttpd2dq        xmm,xmm/m128           SSE.66.0F:E6/r                     sse2
 paddb            xmm,xmm/m128           SSE.66.0F:FC/r                     sse2
+paddb       mm,mm/m64               SSE.NP.0F:FC/r              mmx
 paddw            xmm,xmm/m128           SSE.66.0F:FD/r                     sse2
+paddw       mm,mm/m64               SSE.NP.0F:FD/r              mmx
 paddd            xmm,xmm/m128           SSE.66.0F:FE/r                     sse2
+paddd       mm,mm/m64               SSE.NP.0F:FE/r              mmx
 paddq            xmm,xmm/m128           SSE.66.0F:D4/r                     sse2
 psubb            xmm,xmm/m128           SSE.66.0F:F8/r                     sse2
+psubb       mm,mm/m64               SSE.NP.0F:F8/r              mmx
 psubw            xmm,xmm/m128           SSE.66.0F:F9/r                     sse2
+psubw       mm,mm/m64               SSE.NP.0F:F9/r              mmx
 psubd            xmm,xmm/m128           SSE.66.0F:FA/r                     sse2
+psubd       mm,mm/m64               SSE.NP.0F:FA/r              mmx
 psubq            xmm,xmm/m128           SSE.66.0F:FB/r                     sse2
 paddsb           xmm,xmm/m128           SSE.66.0F:EC/r                     sse2
+paddsb      mm,mm/m64               SSE.NP.0F:EC/r              mmx
 paddsw           xmm,xmm/m128           SSE.66.0F:ED/r                     sse2
+paddsw      mm,mm/m64               SSE.NP.0F:ED/r              mmx
 paddusb          xmm,xmm/m128           SSE.66.0F:DC/r                     sse2
+paddusb     mm,mm/m64               SSE.NP.0F:DC/r              mmx
 paddusw          xmm,xmm/m128           SSE.66.0F:DD/r                     sse2
+paddusw     mm,mm/m64               SSE.NP.0F:DD/r              mmx
 psubsb           xmm,xmm/m128           SSE.66.0F:E8/r                     sse2
+psubsb      mm,mm/m64               SSE.NP.0F:E8/r              mmx
 psubsw           xmm,xmm/m128           SSE.66.0F:E9/r                     sse2
+psubsw      mm,mm/m64               SSE.NP.0F:E9/r              mmx
 psubusb          xmm,xmm/m128           SSE.66.0F:D8/r                     sse2
+psubusb     mm,mm/m64               SSE.NP.0F:D8/r              mmx
 psubusw          xmm,xmm/m128           SSE.66.0F:D9/r                     sse2
+psubusw     mm,mm/m64               SSE.NP.0F:D9/r              mmx
 pmullw           xmm,xmm/m128           SSE.66.0F:D5/r                     sse2
+pmullw      mm,mm/m64               SSE.NP.0F:D5/r              mmx
 pmulhw           xmm,xmm/m128           SSE.66.0F:E5/r                     sse2
+pmulhw      mm,mm/m64               SSE.NP.0F:E5/r              mmx
 pmulhuw          xmm,xmm/m128           SSE.66.0F:E4/r                     sse2
+pmulhuw     mm,mm/m64               SSE.NP.0F:E4/r              sse
 pmuludq          xmm,xmm/m128           SSE.66.0F:F4/r                     sse2
+pmuludq     mm,mm/m64               SSE.NP.0F:F4/r              sse2
 pmaddwd          xmm,xmm/m128           SSE.66.0F:F5/r                     sse2
+pmaddwd     mm,mm/m64               SSE.NP.0F:F5/r              mmx
 psadbw           xmm,xmm/m128           SSE.66.0F:F6/r                     sse2
+psadbw      mm,mm/m64               SSE.NP.0F:F6/r              sse
 pand             xmm,xmm/m128           SSE.66.0F:DB/r                     sse2
+pand        mm,mm/m64               SSE.NP.0F:DB/r              mmx
 pandn            xmm,xmm/m128           SSE.66.0F:DF/r                     sse2
+pandn       mm,mm/m64               SSE.NP.0F:DF/r              mmx
 por              xmm,xmm/m128           SSE.66.0F:EB/r                     sse2
+por         mm,mm/m64               SSE.NP.0F:EB/r              mmx
 pxor             xmm,xmm/m128           SSE.66.0F:EF/r                     sse2
+pxor        mm,mm/m64               SSE.NP.0F:EF/r              mmx
 pcmpeqb          xmm,xmm/m128           SSE.66.0F:74/r                     sse2
+pcmpeqb     mm,mm/m64               SSE.NP.0F:74/r              mmx
 pcmpeqw          xmm,xmm/m128           SSE.66.0F:75/r                     sse2
+pcmpeqw     mm,mm/m64               SSE.NP.0F:75/r              mmx
 pcmpeqd          xmm,xmm/m128           SSE.66.0F:76/r                     sse2
+pcmpeqd     mm,mm/m64               SSE.NP.0F:76/r              mmx
 pcmpgtb          xmm,xmm/m128           SSE.66.0F:64/r                     sse2
+pcmpgtb     mm,mm/m64               SSE.NP.0F:64/r              mmx
 pcmpgtw          xmm,xmm/m128           SSE.66.0F:65/r                     sse2
+pcmpgtw     mm,mm/m64               SSE.NP.0F:65/r              mmx
 pcmpgtd          xmm,xmm/m128           SSE.66.0F:66/r                     sse2
+pcmpgtd     mm,mm/m64               SSE.NP.0F:66/r              mmx
 punpcklbw        xmm,xmm/m128           SSE.66.0F:60/r                     sse2
+punpcklbw   mm,mm/m64               SSE.NP.0F:60/r              mmx
 punpcklwd        xmm,xmm/m128           SSE.66.0F:61/r                     sse2
+punpcklwd   mm,mm/m64               SSE.NP.0F:61/r              mmx
 punpckldq        xmm,xmm/m128           SSE.66.0F:62/r                     sse2
+punpckldq   mm,mm/m64               SSE.NP.0F:62/r              mmx
 punpcklqdq       xmm,xmm/m128           SSE.66.0F:6C/r                     sse2
 punpckhbw        xmm,xmm/m128           SSE.66.0F:68/r                     sse2
+punpckhbw   mm,mm/m64               SSE.NP.0F:68/r              mmx
 punpckhwd        xmm,xmm/m128           SSE.66.0F:69/r                     sse2
+punpckhwd   mm,mm/m64               SSE.NP.0F:69/r              mmx
 punpckhdq        xmm,xmm/m128           SSE.66.0F:6A/r                     sse2
+punpckhdq   mm,mm/m64               SSE.NP.0F:6A/r              mmx
 punpckhqdq       xmm,xmm/m128           SSE.66.0F:6D/r                     sse2
 packsswb         xmm,xmm/m128           SSE.66.0F:63/r                     sse2
+packsswb    mm,mm/m64               SSE.NP.0F:63/r              mmx
 packssdw         xmm,xmm/m128           SSE.66.0F:6B/r                     sse2
+packssdw    mm,mm/m64               SSE.NP.0F:6B/r              mmx
 packuswb         xmm,xmm/m128           SSE.66.0F:67/r                     sse2
+packuswb    mm,mm/m64               SSE.NP.0F:67/r              mmx
 pavgb            xmm,xmm/m128           SSE.66.0F:E0/r                     sse2
+pavgb       mm,mm/m64               SSE.NP.0F:E0/r              sse
 pavgw            xmm,xmm/m128           SSE.66.0F:E3/r                     sse2
+pavgw       mm,mm/m64               SSE.NP.0F:E3/r              sse
 pminsw           xmm,xmm/m128           SSE.66.0F:EA/r                     sse2
+pminsw      mm,mm/m64               SSE.NP.0F:EA/r              sse
 pmaxsw           xmm,xmm/m128           SSE.66.0F:EE/r                     sse2
+pmaxsw      mm,mm/m64               SSE.NP.0F:EE/r              sse
 pminub           xmm,xmm/m128           SSE.66.0F:DA/r                     sse2
+pminub      mm,mm/m64               SSE.NP.0F:DA/r              sse
 pmaxub           xmm,xmm/m128           SSE.66.0F:DE/r                     sse2
+pmaxub      mm,mm/m64               SSE.NP.0F:DE/r              sse
 addsubps         xmm,xmm/m128           SSE.F2.0F:D0/r                     sse3
 addsubpd         xmm,xmm/m128           SSE.66.0F:D0/r                     sse3
 haddps           xmm,xmm/m128           SSE.F2.0F:7C/r                     sse3
@@ -1252,20 +1299,36 @@ movntdq          m128,xmm               SSE.66.0F:E7/s                     sse2
 
 psllw  xmm,xmm/m128  SSE.66.0F:F1/r  sse2
 psllw  xmm,imm8      SSE.66.0F:71/6+ib sse2
+psllw       mm,mm/m64               SSE.NP.0F:F1/r              mmx
+psllw       mm,imm8                 SSE.NP.0F:71/6+ib           mmx
 pslld  xmm,xmm/m128  SSE.66.0F:F2/r  sse2
 pslld  xmm,imm8      SSE.66.0F:72/6+ib sse2
+pslld       mm,mm/m64               SSE.NP.0F:F2/r              mmx
+pslld       mm,imm8                 SSE.NP.0F:72/6+ib           mmx
 psllq  xmm,xmm/m128  SSE.66.0F:F3/r  sse2
 psllq  xmm,imm8      SSE.66.0F:73/6+ib sse2
+psllq       mm,mm/m64               SSE.NP.0F:F3/r              mmx
+psllq       mm,imm8                 SSE.NP.0F:73/6+ib           mmx
 psrlw  xmm,xmm/m128  SSE.66.0F:D1/r  sse2
 psrlw  xmm,imm8      SSE.66.0F:71/2+ib sse2
+psrlw       mm,mm/m64               SSE.NP.0F:D1/r              mmx
+psrlw       mm,imm8                 SSE.NP.0F:71/2+ib           mmx
 psrld  xmm,xmm/m128  SSE.66.0F:D2/r  sse2
 psrld  xmm,imm8      SSE.66.0F:72/2+ib sse2
+psrld       mm,mm/m64               SSE.NP.0F:D2/r              mmx
+psrld       mm,imm8                 SSE.NP.0F:72/2+ib           mmx
 psrlq  xmm,xmm/m128  SSE.66.0F:D3/r  sse2
 psrlq  xmm,imm8      SSE.66.0F:73/2+ib sse2
+psrlq       mm,mm/m64               SSE.NP.0F:D3/r              mmx
+psrlq       mm,imm8                 SSE.NP.0F:73/2+ib           mmx
 psraw  xmm,xmm/m128  SSE.66.0F:E1/r  sse2
 psraw  xmm,imm8      SSE.66.0F:71/4+ib sse2
+psraw       mm,mm/m64               SSE.NP.0F:E1/r              mmx
+psraw       mm,imm8                 SSE.NP.0F:71/4+ib           mmx
 psrad  xmm,xmm/m128  SSE.66.0F:E2/r  sse2
 psrad  xmm,imm8      SSE.66.0F:72/4+ib sse2
+psrad       mm,mm/m64               SSE.NP.0F:E2/r              mmx
+psrad       mm,imm8                 SSE.NP.0F:72/4+ib           mmx
 pslldq xmm,imm8      SSE.66.0F:73/7+ib sse2
 psrldq xmm,imm8      SSE.66.0F:73/3+ib sse2
 
@@ -1273,11 +1336,17 @@ psrldq xmm,imm8      SSE.66.0F:73/3+ib sse2
 
 movd  xmm,r32/m32     SSE.66.0F:6E/r sse2
 movd  r32/m32,xmm     SSE.66.0F:7E/s sse2
+movd        mm,r32/m32              SSE.NP.0F:6E/r              mmx
+movd        r32/m32,mm              SSE.NP.0F:7E/s              mmx
 movq  xmm,r64         SSE.W.66.0F:6E/r sse2
 movq  xmm,xmm         SSE.F3.0F:7E/r sse2
 movq  xmm,m64         SSE.F3.0F:7E/r sse2
 movq  r64,xmm         SSE.W.66.0F:7E/s sse2
 movq  m64,xmm         SSE.66.0F:D6/s sse2
+movq        mm,r64                  SSE.W.NP.0F:6E/r            mmx
+movq        r64,mm                  SSE.W.NP.0F:7E/s            mmx
+movq        mm,mm/m64               SSE.NP.0F:6F/r              mmx
+movq        mm/m64,mm               SSE.NP.0F:7F/s              mmx
 
 # ---------------- SSE2 非临时存储与掩码传送 ----------------
 
@@ -2325,3 +2394,44 @@ extrq       xmm,xmm                 SSE.66.0F:79/r        sse4a
 extrq       xmm,imm8,imm8           SSE.66.0F:78/0+ib2    sse4a
 insertq     xmm,xmm                 SSE.F2.0F:79/r        sse4a
 insertq     xmm,xmm,imm8,imm8       SSE.F2.0F:78/r+ib2    sse4a
+
+
+# ---------------- D6 MMX（mm0-mm7；NP 0F 编码，无强制前缀） ----------
+#
+# 七项实测事实（NASM 3.02，探测见 temp/d6/）：
+#
+# 1. MMX 形式没有强制前缀，编码规格写 `SSE.NP.0F:xx`——NP 此前已用于
+#    comiss/andps 一族，前缀与 REX 的发射路径已就绪，编码侧零改动。
+# 2. mm 只有 3 位编码（0..7），没有 REX.R/REX.B 扩展；但内存基址仍可
+#    用 r8-r15：`paddb mm7, [r8]` → `41 0F FC 38`，REX.B 由基址正常发出。
+# 3. MOVD/MOVQ 的 GPR 方向是**存储形式**：`movd eax, mm3` → `0F 7E D8`
+#    （ModRM.reg=mm3、rm=eax），所以数据行写 `r32/m32,mm ... /s`；
+#    反方向 `movd mm3, eax` 才是 /r（`0F 6E D8`）。
+# 4. 64 位 GPR 形式要 REX.W：`movq rax, mm3` → `48 0F 7E D8`。
+# 5. PEXTRW/PMOVMSKB 把 GPR 放 ModRM.reg、mm 放 rm
+#    （`pextrw eax, mm3, 3` → `0F C5 C3 03`）；PINSRW 相反
+#    （`pinsrw mm3, eax, 3` → `0F C4 D8 03`）。
+# 6. 立即数移位的组号与 xmm 版一致：psll* 是 /6、psra* 是 /4、
+#    psrl* 是 /2（`psllw mm3, 3` → `0F 71 F3 03`）。
+# 7. EMMS 是无操作数的固定字节 `0F 77`，走 FIXED 即可。
+#
+# 与 xmm 版重名的助记符（movd/movq/paddb/… 共 60 余条）必须与其既有
+# 形式**连续**放置（生成器强制），因此这些行已插到各自 xmm 形式之后；
+# 本段只留 MMX 独有的助记符。两者靠操作数类区分：mm 的宽度是 0、
+# xmm 是 16，两个方向都不会互相遮挡。
+
+emms        void                    FIXED.0F77                  mmx
+movntq      m64,mm                  SSE.NP.0F:E7/s              mmx
+maskmovq    mm,mm                   SSE.NP.0F:F7/r              mmx
+pshufw      mm,mm/m64,imm8          SSE.NP.0F:70/r+ib           sse
+pextrw      r32,mm,imm8             SSE.NP.0F:C5/r+ib           sse
+pinsrw      mm,r32/m16,imm8         SSE.NP.0F:C4/r+ib           sse
+pmovmskb    r32,mm                  SSE.NP.0F:D7/r              sse
+cvtpi2ps    xmm,mm/m64              SSE.NP.0F:2A/r              sse
+cvtps2pi    mm,xmm/m64              SSE.NP.0F:2D/r              sse
+cvttps2pi   mm,xmm/m64              SSE.NP.0F:2C/r              sse
+cvtpi2pd    xmm,mm/m64              SSE.66.0F:2A/r              sse2
+cvtpd2pi    mm,xmm/m128             SSE.66.0F:2D/r              sse2
+cvttpd2pi   mm,xmm/m128             SSE.66.0F:2C/r              sse2
+movq2dq     xmm,mm                  SSE.F3.0F:D6/r              sse2
+movdq2q     mm,xmm                  SSE.F2.0F:D6/r              sse2
