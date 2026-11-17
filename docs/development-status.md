@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -80,7 +80,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    类型词 `ptr1616`/`mfar` 与第 8 类编码规格 `FAR.<opc>`；六个备选方案
    逐条记否决理由，并附 NASM 3.02 实测 17 行字节对拍表。
    `TC-002`（Draft，L2）设计方案五要素齐全，白名单与红/绿验证计划已定；
-   ADR 待批准转 Accepted 后卡方可 Confirmed 开工。
+   ADR 待批准转 Accepted 后卡方可 Confirmed 开工。（提交 `7875b57`）
 
 2. **2026-11-18 AGENTS.md 契约化改造 + 任务卡机制启用（TC-001）**：
    `AGENTS.md` 按 lucia 骨架重写为 204 行契约摘要（优先级 / 每次任务前必做 /
@@ -96,7 +96,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    `.ai/task-cards/` 从 0 张变为 1 张（`TC-001`）。决策见 `ADR-0008`
    （Accepted，取代 ADR-0007 的「章节编号不变」约束）。全仓活文档 60 处
    章节号引用一次同步，历史记录保留旧号；顺带修掉 ADR-0002 指向
-   「§11 风险 1」的既有坏引用。
+   「§11 风险 1」的既有坏引用。（提交 `7875b57`）
 
 3. **2026-11-18 文档架构对齐 lucia（改名 01–09 + 新增 08 与 reference）**：
    基线文档按 lucia 编号命名（`charter/glossary/requirements/tech-selection/
@@ -111,7 +111,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    `tests/doc_version.py`）；历史记录（`development-log.md` 旧条目、
    `.ai/sessions/` 旧交接）保留旧名，索引 §3 有说明。21 份文档升版。
    注：`06` 的说明与"增补文档"分节是对 lucia 框架的本项目适配，已在索引
-   §1.1/§1.2 写明理由。
+   §1.1/§1.2 写明理由。（提交 `7875b57`）
 
 4. **2026-11-18 H1 补测：清单测试覆盖补齐 + 同文件保护修复**：
    用户问「列表输出是否增加了测试用例」，核实后确有（46 项单元 + 4 条

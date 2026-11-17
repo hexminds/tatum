@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.51
+version: 0.52
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1726,6 +1726,7 @@ source_of_truth: true
      若将来要合并，须先评估 5000+ 行单文件的维护成本。
   2. 历史记录中的旧文件名不再可点，索引 §3 已声明。
   3. `AGENTS.md` 未瘦身到 lucia 的 ~130 行（用户本轮只选骨架对齐）。
+- **提交**：`7875b57`（与 AGENTS 契约化、G2 方案同批）。
 - **详情**：`docs/00-index.md` §1–§5、`docs/08-security-privacy.md`、
   `docs/reference/sources.md`。
 
@@ -1788,6 +1789,7 @@ source_of_truth: true
   2. 任务卡靠人工执行，门禁不校验；漏卡风险由「交接记录写卡号」+
      连续 5 个任务无卡即复审来兜底（ADR-0008 §4）。
   3. 旧交接记录里的章节号永久失效，属已知代价。
+- **提交**：`7875b57`（与文档改名、G2 方案同批）。
 - **详情**：`AGENTS.md`、`docs/adr/0008-agents-contract-form-and-task-cards.md`、
   `.ai/task-cards/TC-001-agents-contract-alignment.md`。
 
@@ -1823,5 +1825,6 @@ source_of_truth: true
   2. `far` 成为保留字，实现前须复核仓库内无同名标签（卡内已列为
      实现前检查项）。
   3. 本批与前述两批同处工作区未提交。
+- **提交**：`7875b57`（与文档改名、AGENTS 契约化同批）。
 - **详情**：`docs/adr/0009-seg-override-and-far-pointer.md`、
   `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`。
