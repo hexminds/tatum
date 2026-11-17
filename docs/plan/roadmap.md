@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -461,6 +461,13 @@ k 的位置，未改 EVEX 路径。
 **边界**：清单是派生输出，不参与布局决策；`LangAsmOptions.listing` 为
 NULL 时零额外开销（不分配记录数组）。格式定义见
 `../syntax-v0.1.md` §9.5.1。未做项：符号表/交叉引用附录。
+
+**补测记录（同日）**：H1 落地后补测时发现同文件保护对「尚未创建的目标
+文件」无效（`outfile_same` 依赖两侧 stat 成功），`-o a.bin -l a.bin` 会
+让清单覆盖二进制；新增 `outfile_same_path` 修正，并以 golden
+`golden_lang_list_same_output` 钉住。CLI 诊断现有 7 条失败用例覆盖：
+缺 lang 前端、`--emit-asm`/`--dump-tokens` 互斥、同 stdout、同文件、
+重复 `-l`、空文件名。
 
 ## 10. 任务组 F：性能改进（可选）
 

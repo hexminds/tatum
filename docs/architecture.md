@@ -1,7 +1,7 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -250,8 +250,10 @@ source_of_truth: true
   lang 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化
   语句 IR 文本（诊断转储），只适用于 lang 前端；lang 前端与 `-M`
   互斥；`-l/--list <file>` 要求 lang 前端，与 `--emit-asm`/
-  `--dump-tokens` 互斥，且不得与 `-o` 同文件或同为标准输出；
-  违反这些约束按用法错误（退出码 2）拒绝。
+  `--dump-tokens` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件
+  判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则
+  首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）
+  拒绝。
 
 依赖方向严格单向：cli → opts、config、preproc；
 preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；

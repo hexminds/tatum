@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1636,3 +1636,41 @@ source_of_truth: true
 - **遗留问题**：清单只有语句级记录（无符号表/交叉引用附录），宏展开
   语句不标注来源；已写入 `syntax-v0.1.md` §9.7 与 status 未完成事项表。
 - **详情**：`docs/syntax-v0.1.md` §9.5/§9.5.1（格式即契约）。
+
+### 2026-11-18 任务组 H1 补测：清单测试覆盖补齐与同文件保护修复
+
+- **提交**：待提交（等待授权）。
+- **起因**：用户问「列表输出是否增加了测试用例」。核实：H1 落地时已有
+  46 项单元检查与 4 条 golden（1 正常 + 3 失败）。但在补测 CLI 失败路径
+  时撞出一个真缺陷。
+- **发现的缺陷**：`-o out.bin -l out.bin`（目标尚不存在）返回 0 且不报
+  错，清单把刚写好的二进制覆盖成文本。原因：`outfile_same` 在 Windows
+  上要求 `_stat64` 两侧都成功（POSIX 要求两侧 stat 成功），新文件 stat
+  失败即返回 false——同名校验对「首次输出」这一最常见场景失效。
+- **修复**：`src/outfile.c` 新增 `outfile_same_path`：先按 `outfile_same`
+  （inode / 规范化路径）判定，判不出再比较规范化名字（Windows 用
+  `_fullpath` + `_stricmp`；POSIX 去掉前导 `./` 后按字面比较）；
+  `src/cli.c` 的 `--list` 同名校验改用它。`outfile_same` 语义不变
+  （输入/输出同文件仍需两者都存在），未影响既有用例。
+- **修改范围**：`src/outfile.c`、`src/outfile.h`、`src/cli.c`、
+  `tests/unit/test_lang_asm.c`、`tests/golden/CMakeLists.txt`、
+  `tests/test-cases.cmake`、`docs/test-cases.md`（重新生成）；文档
+  `syntax-v0.1.md`（§9.5 注明目标尚不存在时同样拒绝）、
+  `architecture.md`（同文件判定用 `outfile_same_path` 及原因）、
+  `plan/roadmap.md`（§9 补测记录）、`development-status.md`。
+- **新增测试**：
+  - 单元 2 组 16 项：空源码只有两行表头（无段标记、无语句行）；
+    64 位 bin 多段——`align 8` 在偏移 1 处补 7 个 `00` 进字节列、
+    下一条落到偏移 8、`.data` 在 bin 中按拼接偏移继续（`00000009`）
+    且重新打段标记。
+  - golden 4 条失败用例：`golden_lang_list_same_output`（同文件，
+    新文件场景，**修复前返回 0**）、`golden_lang_list_dump_tokens`
+    （与 `--dump-tokens` 互斥）、`golden_lang_list_duplicate`
+    （重复 `-l`）、`golden_lang_list_empty_name`（`--list=` 空值）。
+- **执行命令/结果**：`cmake --build build --config Debug|Release`（零新增
+  告警）；`ctest --test-dir build -C Debug|Release` 均 **223/223**；
+  `test_lang_asm` **6566** 项通过；`gen_test_docs.py --check`（223 个
+  用例均有说明）通过。
+- **经验**：「两个路径是否同一文件」有两类语义——已存在文件的同一性
+  （inode/规范化路径）与「写入时会不会落到同一处」（名字规范化）。
+  写前校验要用后者，否则首次创建目标时保护形同虚设。

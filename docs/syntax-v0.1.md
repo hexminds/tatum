@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -888,9 +888,9 @@ dq 0x1234
   `--dump-tokens` 互斥（分别报 `tatum: --list and --emit-asm are
   mutually exclusive` / `... --dump-tokens ...`），清单与 `-o` 不能
   指向同一文件（报 `tatum: --list and --output must be different
-  files`），两者也不能同为标准输出（报 `tatum: listing and output
-  cannot both go to stdout`）。清单写出在二进制之后；二进制写出失败时
-  不写清单。
+  files`，目标文件尚不存在时同样拒绝），两者也不能同为标准输出（报
+  `tatum: listing and output cannot both go to stdout`）。清单写出在
+  二进制之后；二进制写出失败时不写清单。
 
 #### 9.5.1 清单（listing）格式
 

@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -88,7 +88,7 @@ source_of_truth: true
 | FR-41 | `syntax` §9.5；`testing` §1 | — | `src/diag.c` | `test_diag`、`golden_fail_location`、`golden_fail_fatal` | 已实现 |
 | FR-42 | `kw` §7 | ADR-0006 | `src/cli.c`、`src/lang_run.c` | `golden_lang_cli_branch_auto`、`golden_lang_cli_branch_none`、`golden_lang_cli_invalid_frontend` | 已实现 |
 | FR-43 | `syntax` §9.5 | — | `src/cli.c`、`src/config.c` | `golden_cli_duplicate_output`、`golden_cli_empty_output`、`golden_cli_same_file`、`golden_cli_output_unwritable` | 已实现 |
-| FR-66 | `syntax` §9.5/§9.5.1；`kw` §7 | — | `src/lang_asm.c`（清单记录与渲染）、`src/lang_run.c`（写出清单）、`src/cli.c`（`-l/--list` 与选项校验）、`include/tatum/tatum.h`（`list_file`） | `test_lang_asm`（清单文本结构与地址/字节/续行/段标记 46 项检查）、`golden_lang_listing`、`golden_lang_list_preproc`、`golden_lang_list_emit_asm`、`golden_lang_list_stdout` | 已实现 |
+| FR-66 | `syntax` §9.5/§9.5.1；`kw` §7 | — | `src/lang_asm.c`（清单记录与渲染）、`src/lang_run.c`（写出清单）、`src/cli.c`（`-l/--list` 与选项校验）、`src/outfile.c`（`outfile_same_path` 同名校验）、`include/tatum/tatum.h`（`list_file`） | `test_lang_asm`（清单文本结构、地址/字节/续行/段标记、空源码与 align/多段 62 项检查）、`golden_lang_listing`、`golden_lang_list_preproc`、`golden_lang_list_emit_asm`、`golden_lang_list_stdout`、`golden_lang_list_same_output`、`golden_lang_list_dump_tokens`、`golden_lang_list_duplicate`、`golden_lang_list_empty_name` | 已实现 |
 | FR-44 | `insn` §6；`AGENTS.md` §5.1 | ADR-0003 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`tests/gen_test_docs.py` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync` | 已实现 |
 | FR-45 | `syntax` §2.5 | ADR-0003 | `tools/gen_lexer_dfa.py`、`docs/web/js/lexer-dfa.js`（生成） | `lexer_dfa_gen`、`lexer_dfa_diff`、`golden_lang_dump_tokens` | 已实现 |
 | FR-46 | `00-index`；`process/document-versioning.md` | ADR-0003 | `tests/check_docs.py`、`tests/doc_version.py`、`.githooks/pre-commit` | `check_docs`、`test_docs_sync` | 已实现 |
