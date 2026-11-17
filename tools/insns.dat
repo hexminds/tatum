@@ -80,8 +80,9 @@
 #             ModRM.rm = 第一操作数（其余形式 rm = 最后一个非
 #             imm8 操作数）。
 #     /n      无 ModRM、无操作数（如 vzeroupper/vzeroall），须显式给出 L0 或 L1。
-#     +ib     末尾追加 imm8 操作数的字节。
-#   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib][.TN]
+#     +ib     末尾追加一个 imm8 操作数的字节；+ib2 追加两个（按
+#             操作数书写顺序，SSE4a 的 EXTRQ/INSERTQ 使用）。
+#   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2][.TN]
 #     AVX-512 形式（4 字节 62 前缀）。flag：NDS/NDD/W/L0/L1 与
 #     VEX 相同，另加 L2（强制 512 位，LL=10）、LIG（LL 被硬件忽略
 #     的标量形式，编码时 LL 恒为 0，且不受 AVX-512VL 门控——标量
@@ -109,7 +110,7 @@
 #       {rn-sae} 等  嵌入式舍入/SAE（rn/rd/ru/rz-sae 或 sae）：
 #                 置 b 位（P2[4]），模式进 LL 位（rn=00..rz=11，
 #                 sae=00）；仅标量 L0 形式，与广播互斥。
-#   SSE.[W.]<pp>.<map>:<操作码>(/r|/N|/s)[+ib]
+#   SSE.[W.]<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2]
 #     传统（非 VEX）形式：<pp> 为强制前缀（无则 NP），map
 #     同 VEX；W 表示 REX.W；无 vvvv，角色约定与 VEX 相同。
 #     <pp> 可写两个前缀并用 + 连接（如 F3+66、66+F2），按书写
@@ -2292,3 +2293,35 @@ shlx    r32,r32/m32,r32   VEX.NDS3.L0.66.0F38:F7/r    bmi2
 shlx    r64,r64/m64,r64   VEX.NDS3.L0.W.66.0F38:F7/r  bmi2
 shrx    r32,r32/m32,r32   VEX.NDS3.L0.F2.0F38:F7/r    bmi2
 shrx    r64,r64/m64,r64   VEX.NDS3.L0.W.F2.0F38:F7/r  bmi2
+
+# ---------------- D5 SSE4a（AMD 扩展；含双立即数 +ib2 与连续存储） ----
+#
+# 四条助记符、6 个形式，全部是传统 SSE 编码（无 VEX/EVEX），无 16 位
+# 形式。七项实测事实（NASM 3.02，`temp/d5/` 下的探测）：
+#
+# 1. EXTRQ 的立即数形式是 `66 0F 78 /0 ib ib`——ModRM.reg 是固定的
+#    /0 扩展位，唯一的 xmm 操作数在 ModRM.rm（`extrq xmm3, 5, 6` →
+#    66 0f 78 c3 05 06），不是 /r。写成 /r 会把 xmm3 同时塞进 reg 与
+#    rm（得到 c9），字节全错。
+# 2. INSERTQ 的立即数形式是 `F2 0F 78 /r ib ib`——reg=目的、rm=源，
+#    与寄存器形式同一套角色；`insertq xmm3, xmm4, 5, 6` → f2 0f 78 dc。
+# 3. 两个立即数紧跟在 ModRM 之后、按操作数书写顺序发出，各占 1 字节，
+#    所以需要 +ib2（此前 +ib 只支持末尾一个 imm8）。
+# 4. 寄存器形式与立即数形式是不同操作码：`66 0F 79 /r`（extrq）、
+#    `F2 0F 79 /r`（insertq）；没有「寄存器双源 + 两个立即数」的混合
+#    形态，也没有内存源形态（`extrq xmm1, [rax]`、`insertq xmm1,
+#    [rax], 3, 2` 均被 NASM 判非法）。
+# 5. MOVNTSS/MOVNTSD 是存储形式：F3/F2 0F 2B /r，源 xmm 在 reg、
+#    目的内存在 rm（`movntss dword [rax+8], xmm9` → f3 44 0f 2b 48 08）。
+# 6. 高位寄存器只靠 REX 扩展：xmm8–15 合法（`66 41 0f 78 c1`），
+#    xmm16–31 被拒（NASM 报 "this use of registers 16-31 not supported"）
+#    ——没有 EVEX 回退。
+# 7. 立即数值域 tatum 比 NASM 严：NASM 把 `extrq xmm1, 256, 0` 静默
+#    截成 imm8=0x00，tatum 按既有口径报越界；`0..255` 都收（长度语义
+#    不在编码期校验，NASM 也不校验）。
+movntss     m32,xmm                 SSE.F3.0F:2B/s        sse4a
+movntsd     m64,xmm                 SSE.F2.0F:2B/s        sse4a
+extrq       xmm,xmm                 SSE.66.0F:79/r        sse4a
+extrq       xmm,imm8,imm8           SSE.66.0F:78/0+ib2    sse4a
+insertq     xmm,xmm                 SSE.F2.0F:79/r        sse4a
+insertq     xmm,xmm,imm8,imm8       SSE.F2.0F:78/r+ib2    sse4a

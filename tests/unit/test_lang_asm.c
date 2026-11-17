@@ -11420,6 +11420,138 @@ static void run_tests(void) {
         const unsigned char w[] = {0xC4, 0xE3, 0x7B, 0xF0, 0xC3, 0xFF};
         asm_ok("cpu bmi2\nrorx eax, ebx, -1\n", w, sizeof w);
     }
+
+    /* ---------------- D5 SSE4a：双立即数与连续存储 ----------------
+     * 全部期望字节来自 NASM 3.02（探测记录见 scripts 生成顺序：
+     * temp/d5/p1.asm、temp/gs/cmp_d5.py）。四条助记符都是传统 SSE
+     * 编码：没有 VEX/EVEX、没有 16 位形式、没有内存源形式。要点：
+     * EXTRQ 的立即数形式是 `66 0F 78 /0 ib ib`——ModRM.reg 是固定
+     * /0 扩展位，唯一的 xmm 操作数在 rm；INSERTQ 的立即数形式是
+     * `F2 0F 78 /r ib ib`（reg=目的、rm=源）。两个 imm8 紧跟 ModRM、
+     * 按操作数书写顺序发出，因此新增 +ib2 后缀。 */
+    /* MOVNTSS：F3 0F 2B /s（目的内存在 rm、源 xmm 在 reg） */
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2B, 0x08};
+        asm_ok("cpu sse4a\nmovntss dword [rax], xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x44, 0x0F, 0x2B, 0x48, 0x08};
+        asm_ok("cpu sse4a\nmovntss dword [rax+8], xmm9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2B, 0x88, 0x80, 0x00, 0x00,
+                                   0x00};
+        asm_ok("cpu sse4a\nmovntss dword [rax+128], xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2B, 0x5C, 0x8B, 0x10};
+        asm_ok("cpu sse4a\nmovntss dword [rbx+rcx*4+16], xmm3\n", w,
+               sizeof w);
+    }
+    /* MOVNTSD：F2 0F 2B /s，只有 64 位内存形式 */
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x2B, 0x08};
+        asm_ok("cpu sse4a\nmovntsd qword [rax], xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x44, 0x0F, 0x2B, 0x48, 0x08};
+        asm_ok("cpu sse4a\nmovntsd qword [rax+8], xmm9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x2B, 0x90, 0x7F, 0xFF, 0xFF,
+                                   0xFF};
+        asm_ok("cpu sse4a\nmovntsd qword [rax-129], xmm2\n", w, sizeof w);
+    }
+    /* EXTRQ 立即数形式：/0 固定，xmm 在 rm；两个 imm8 顺序发出 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x78, 0xC3, 0x05, 0x06};
+        asm_ok("cpu sse4a\nextrq xmm3, 5, 6\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x78, 0xC3, 0x00, 0x00};
+        asm_ok("cpu sse4a\nextrq xmm3, 0, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x78, 0xC3, 0xFF, 0x40};
+        asm_ok("cpu sse4a\nextrq xmm3, 255, 64\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x41, 0x0F, 0x78, 0xC1, 0x05, 0x06};
+        asm_ok("cpu sse4a\nextrq xmm9, 5, 6\n", w, sizeof w);
+    }
+    /* EXTRQ 寄存器形式：66 0F 79 /r */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x79, 0xDC};
+        asm_ok("cpu sse4a\nextrq xmm3, xmm4\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x79, 0xCE};
+        asm_ok("cpu sse4a\nextrq xmm9, xmm14\n", w, sizeof w);
+    }
+    /* INSERTQ 立即数形式：F2 0F 78 /r，reg=目的、rm=源 */
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x78, 0xDC, 0x05, 0x06};
+        asm_ok("cpu sse4a\ninsertq xmm3, xmm4, 5, 6\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x78, 0xC9, 0x00, 0x00};
+        asm_ok("cpu sse4a\ninsertq xmm1, xmm1, 0, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x45, 0x0F, 0x78, 0xCE, 0x05, 0x06};
+        asm_ok("cpu sse4a\ninsertq xmm9, xmm14, 5, 6\n", w, sizeof w);
+    }
+    /* INSERTQ 寄存器形式：F2 0F 79 /r */
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x79, 0xCA};
+        asm_ok("cpu sse4a\ninsertq xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x45, 0x0F, 0x79, 0xCE};
+        asm_ok("cpu sse4a\ninsertq xmm9, xmm14\n", w, sizeof w);
+    }
+    /* 内存尺寸可省略（两个助记符各自只有一种内存宽度） */
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x2B, 0x08};
+        asm_ok("cpu sse4a\nmovntss [rax], xmm1\n", w, sizeof w);
+    }
+    /* strict byte 修饰的两个立即数都走同一形式（两个 imm8 逐个检查） */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x78, 0xC3, 0x05, 0x06};
+        asm_ok("cpu sse4a\nextrq xmm3, strict byte 5, strict byte 6\n", w,
+               sizeof w);
+    }
+    /* 错误路径：门控（sse4a 的父级是 sse3，具 sse3 不等具 sse4a） */
+    asm_fail("cpu sse3\nmovntss dword [rax], xmm1\n");
+    asm_fail("cpu sse3\nmovntsd qword [rax], xmm1\n");
+    asm_fail("cpu sse3\nextrq xmm3, 5, 6\n");
+    asm_fail("cpu sse3\nextrq xmm3, xmm4\n");
+    asm_fail("cpu sse3\ninsertq xmm3, xmm4, 5, 6\n");
+    asm_fail("cpu sse3\ninsertq xmm3, xmm4\n");
+    asm_fail("cpu sse41\nmovntss dword [rax], xmm1\n");
+    asm_fail_msg("cpu sse3\nextrq xmm3, 5, 6\n", "requires SSE4a");
+    /* 错误路径：没有 EVEX 形式，xmm16 起无回退 */
+    asm_fail("cpu sse4a\nextrq xmm16, 5, 6\n");
+    asm_fail("cpu sse4a\ninsertq xmm16, xmm2\n");
+    asm_fail("cpu sse4a\nmovntss dword [rax], xmm16\n");
+    /* 错误路径：操作数个数（两个立即数缺一不可，也不能多给） */
+    asm_fail("cpu sse4a\nextrq xmm3, 5\n");
+    asm_fail("cpu sse4a\nextrq xmm3, 5, 6, 7\n");
+    asm_fail("cpu sse4a\ninsertq xmm3, xmm4, 5\n");
+    asm_fail("cpu sse4a\ninsertq xmm3, 5, 6\n");
+    /* 错误路径：立即数越界（NASM 静默截断，tatum 报错） */
+    asm_fail("cpu sse4a\nextrq xmm3, 256, 0\n");
+    asm_fail("cpu sse4a\nextrq xmm3, 0, 256\n");
+    asm_fail("cpu sse4a\ninsertq xmm3, xmm4, 256, 0\n");
+    /* 错误路径：没有内存源形式（只有 MOVNTSS/MOVNTSD 收内存） */
+    asm_fail("cpu sse4a\nextrq xmm3, [rax]\n");
+    asm_fail("cpu sse4a\ninsertq xmm3, [rax], 5, 6\n");
+    /* 错误路径：存储形式的内存宽度 */
+    asm_fail("cpu sse4a\nmovntss qword [rax], xmm1\n");
+    asm_fail("cpu sse4a\nmovntsd dword [rax], xmm1\n");
+    /* 错误路径：strict 宽度与 imm8 冲突（第一、第二个都要查） */
+    asm_fail("cpu sse4a\nextrq xmm3, strict dword 5, 6\n");
+    asm_fail("cpu sse4a\nextrq xmm3, 5, strict dword 6\n");
 }
 
 TEST_MAIN()

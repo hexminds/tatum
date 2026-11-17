@@ -3365,8 +3365,7 @@ static int form_ll(const InsnForm *f, const OperandList *ol, int vw) {
     if (f->l != 0xFF) {
         return f->l;
     }
-    const Operand *lref = &ol->ops[f->store ? f->nops - 1 - (f->ib ? 1 : 0)
-                                            : 0];
+    const Operand *lref = &ol->ops[f->store ? f->nops - 1 - f->ib : 0];
     int w0 = vw ? vw
                 : (lref->kind == OP_REG && is_vec_reg_any(lref)
                        ? lref->reg->width
@@ -3383,6 +3382,21 @@ static bool form_is_vsib(const InsnForm *f) {
         }
     }
     return false;
+}
+
+/* 发射形式末尾的 imm8 操作数：`+ib` 一个、`+ib2` 两个（SSE4a 的
+ * EXTRQ/INSERTQ 连续两个立即数）。两个字节按操作数书写顺序发出。 */
+static bool emit_trailing_imm8(Asm *a, const InsnForm *f, OperandList *ol,
+                               SBuf *b, int line, int col) {
+    int first = (int)f->nops - f->ib;
+    for (int i = 0; i < (int)f->ib; i++) {
+        int64_t imm;
+        if (!sse_imm8_operand(a, &ol->ops[first + i], line, col, &imm)) {
+            return false;
+        }
+        put8(b, (unsigned)imm);
+    }
+    return true;
 }
 
 /* 发射匹配成功的形式。VEX 角色约定：/r 时 ModRM.reg=第一操作数，
@@ -3419,7 +3433,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         return true;
     }
 
-    int last = f->nops - 1 - (f->ib ? 1 : 0);
+    int last = f->nops - 1 - f->ib;
     /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。 */
     int rm_idx = f->store ? 0 : (f->role == 3 ? last - 1 : last);
     int reg_idx = f->store ? last : 0;
@@ -3453,15 +3467,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                                rm_vec_w, rm_mem_w, d->mn, line, col)) {
             return false;
         }
-        if (f->ib) {
-            int64_t imm;
-            if (!sse_imm8_operand(a, &ol->ops[f->nops - 1], line, col,
-                                  &imm)) {
-                return false;
-            }
-            put8(b, (unsigned)imm);
-        }
-        return true;
+        return emit_trailing_imm8(a, f, ol, b, line, col);
     }
 
     if (f->kind == 6) {
@@ -3654,15 +3660,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 return false;
             }
         }
-        if (f->ib) {
-            int64_t imm;
-            if (!sse_imm8_operand(a, &ol->ops[f->nops - 1], line, col,
-                                  &imm)) {
-                return false;
-            }
-            put8(b, (unsigned)imm);
-        }
-        return true;
+        return emit_trailing_imm8(a, f, ol, b, line, col);
     }
 
     if (!emit_vex_modrm(a, b, f->map, f->pp, f->w != 0, l, vvvv, reg_field,
@@ -3672,14 +3670,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                         rm_mem_w < 0 ? 0 : rm_mem_w, d->mn, line, col)) {
         return false;
     }
-    if (f->ib) {
-        int64_t imm;
-        if (!sse_imm8_operand(a, &ol->ops[f->nops - 1], line, col, &imm)) {
-            return false;
-        }
-        put8(b, (unsigned)imm);
-    }
-    return true;
+    return emit_trailing_imm8(a, f, ol, b, line, col);
 }
 
 static void report_match_error(Asm *a, const InsnDef *d,
@@ -3732,7 +3723,17 @@ static bool ol_uses_high_vec(const OperandList *ol) {
 
 static bool insn_imm_selectable(Asm *a, const InsnForm *f,
                                 const OperandList *ol, int gw) {
-    int imm = f->ib ? 1 : f->imm;
+    if (f->ib) {
+        /* +ib/+ib2：末尾的每个 imm8 都要满足显式宽度的约束 */
+        for (int i = (int)f->nops - f->ib; i < (int)f->nops; i++) {
+            const Operand *p = &ol->ops[i];
+            if (p->kind == OP_IMM && p->strict && p->width != 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+    int imm = f->imm;
     if (imm == 0) {
         return true;
     }
@@ -3740,7 +3741,7 @@ static bool insn_imm_selectable(Asm *a, const InsnForm *f,
     if (iop->kind != OP_IMM) {
         return true; /* 类型匹配已保证不会发生 */
     }
-    int w = f->ib ? 1 : (imm == 8 ? gw : imm_code_width(imm));
+    int w = imm == 8 ? gw : imm_code_width(imm);
     if (iop->strict) {
         return w == iop->width;
     }

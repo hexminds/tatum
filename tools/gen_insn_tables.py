@@ -243,11 +243,11 @@ L_AUTO = 0xFF
 
 ENC_RE = re.compile(
     r"^VEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib)?$"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib2?)?$"
 )
 
 # EVEX 前缀形式（AVX-512）：EVEX.[flag.]*<pp>.<映射>:<操作码>
-#                    (/r|/N|/s)[+ib][.TN]。
+#                    (/r|/N|/s)[+ib|+ib2][.TN]。
 #   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）
 #         与 NM（该形式不接受任何装饰符，EVEX.aaa 等字段须为保留值）；
 #   TN    内存操作数的 disp8 压缩元组：实际位移 = disp8 × N
@@ -258,14 +258,14 @@ ENC_RE = re.compile(
 #   表达，无需引入随 L 变化的元组词。
 ENC_EVEX_RE = re.compile(
     r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib)?(?:\.(T2|T4|T8|T16|T32|T64|TFV))?$"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?(?:\.(T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
-# 传统（非 VEX）前缀形式：SSE.<强制前缀>.<映射>:<操作码><ModRM>[+ib]，
+# 传统（非 VEX）前缀形式：SSE.<强制前缀>.<映射>:<操作码><ModRM>[+ib|+ib2]，
 # 可选 W 标志表示 REX.W；强制前缀可写两个（如 F3+66），按书写顺序发出。
 ENC_LEGACY_RE = re.compile(
     r"^SSE\.((?:W\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
-    r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib)?$"
+    r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?$"
 )
 
 # 固定字节形式：FIXED.<十六进制字节串>[.rep|.repc]，无操作数、无 ModRM，
@@ -321,6 +321,14 @@ BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16}
 EVEX_ROUND = {"ER", "SAE"}
 
 
+def ib_count(token: str | None) -> int:
+    """立即数后缀 -> 末尾 imm8 个数：`+ib` 为 1，`+ib2` 为 2（SSE4a 的
+    EXTRQ/INSERTQ 连续两个 imm8）。0 表示无。"""
+    if token is None:
+        return 0
+    return 2 if token == "+ib2" else 1
+
+
 def legacy_pp(text: str, line: int) -> int:
     """把 SSE 强制前缀文本转为编码值：低 2 位为第一个前缀，
     第 2..3 位为第二个前缀（0 表示无），前缀按书写顺序发出。"""
@@ -353,7 +361,7 @@ def feat_expr(keys: tuple[str, ...] | None) -> str:
 
 class Form:
     def __init__(self, mn: str, ops: list[str], role: int, pp: int,
-                 map_: int, opc: int, ext: int, ib: bool, w: int, l: int,
+                 map_: int, opc: int, ext: int, ib: int, w: int, l: int,
                  store: bool, kind: int, fix: bytes,
                  feat: tuple[str, ...] | None,
                  line: int, esc: int = 0, x87mode: int = 0,
@@ -584,7 +592,7 @@ def parse() -> list[Form]:
             nomodrm = rm_token == "/n"
             ext = 0xFF if rm_token == "/r" else (
                 0 if (store or nomodrm) else int(rm_token[1:]))
-            ib = m.group(6) is not None
+            ib = ib_count(m.group(6))
             w = 1 if "W" in flags else 0
             l = 1 if "L1" in flags else (0 if "L0" in flags else L_AUTO)
         else:
@@ -613,7 +621,7 @@ def parse() -> list[Form]:
                 nomodrm = False
                 ext = 0xFF if rm_token == "/r" else (
                     0 if store else int(rm_token[1:]))
-                ib = m.group(6) is not None
+                ib = ib_count(m.group(6))
                 w = 1 if "W" in flags else 0
                 # LIG：LL 被硬件忽略的标量形式（EVEX.vaddss 等）。编码时
                 # LL 恒为 0，且不受 AVX512VL 门控（标量形式只属 AVX512F）。
@@ -643,7 +651,7 @@ def parse() -> list[Form]:
                     nomodrm = False
                     ext = 0xFF if rm_token == "/r" else (
                         0 if store else int(rm_token[1:]))
-                    ib = m.group(6) is not None
+                    ib = ib_count(m.group(6))
                     w = 1 if "W" in flags else 0
                     l = L_AUTO
                 else:
@@ -849,7 +857,7 @@ def parse() -> list[Form]:
         else:
             if not ops:
                 fail(lineno, "each form needs at least one operand")
-            reg_idx = (len(ops) - 1 - (1 if ib else 0)) if store else 0
+            reg_idx = (len(ops) - 1 - ib) if store else 0
             if store and ops[0] not in MEM_TYPES:
                 fail(lineno, "store form (/s) requires the first operand to "
                      "be memory-capable")
@@ -874,9 +882,10 @@ def parse() -> list[Form]:
                 if ops[2] not in REG_TYPES:
                     fail(lineno, "NDS3 requires the third operand to be a "
                          "register type (VEX.vvvv)")
-            if ib and ops[-1] != "imm8":
-                fail(lineno, "+ib requires the last operand to be 'imm8'")
-            rm_idx = 0 if store else (len(ops) - 1 - (1 if ib else 0))
+            if ib and ops[-ib:] != ["imm8"] * ib:
+                fail(lineno, "+ib/+ib2 require the last %s operand(s) to be "
+                     "'imm8'" % ib)
+            rm_idx = 0 if store else (len(ops) - 1 - ib)
             if rm_idx < 0 or ops[rm_idx] not in RM_TYPES:
                 fail(lineno, "no operand can serve as ModRM.rm")
 
@@ -988,7 +997,7 @@ typedef struct {
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
     unsigned char ext;    /* ModRM.reg 组扩展；0xFF 表示 /r（reg=第一操作数） */
-    unsigned char ib;     /* 非 0：末尾追加 imm8 */
+    unsigned char ib;     /* 末尾追加的 imm8 个数（0/1/2） */
     unsigned char w;      /* VEX.W */
     unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
@@ -1086,7 +1095,7 @@ def generate(forms: list[Form]) -> str:
                      ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
-                        f.role, f.ext, 1 if f.ib else 0, f.w, f.l,
+                        f.role, f.ext, f.ib, f.w, f.l,
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.imm, f.modrm,

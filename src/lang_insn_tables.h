@@ -20,7 +20,7 @@ typedef struct {
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
     unsigned char ext;    /* ModRM.reg 组扩展；0xFF 表示 /r（reg=第一操作数） */
-    unsigned char ib;     /* 非 0：末尾追加 imm8 */
+    unsigned char ib;     /* 末尾追加的 imm8 个数（0/1/2） */
     unsigned char w;      /* VEX.W */
     unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
@@ -2216,6 +2216,12 @@ static const InsnForm INSN_FORMS[] = {
     { .nops = 3, .ops = {INSN_OP_R64, INSN_OP_R64_M64, INSN_OP_R64, 0}, .pp = 1, .map = 2, .opc = 0xF7, .role = 3, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_BMI2 }, /* shlx */
     { .nops = 3, .ops = {INSN_OP_R32, INSN_OP_R32_M32, INSN_OP_R32, 0}, .pp = 3, .map = 2, .opc = 0xF7, .role = 3, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_BMI2 }, /* shrx */
     { .nops = 3, .ops = {INSN_OP_R64, INSN_OP_R64_M64, INSN_OP_R64, 0}, .pp = 3, .map = 2, .opc = 0xF7, .role = 3, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 0, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_BMI2 }, /* shrx */
+    { .nops = 2, .ops = {INSN_OP_M32, INSN_OP_XMM, 0, 0}, .pp = 2, .map = 1, .opc = 0x2B, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE4A }, /* movntss */
+    { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_XMM, 0, 0}, .pp = 3, .map = 1, .opc = 0x2B, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE4A }, /* movntsd */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0x79, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE4A }, /* extrq */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_IMM8, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0x78, .role = 0, .ext = 0x00, .ib = 2, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE4A }, /* extrq */
+    { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_XMM, 0, 0}, .pp = 3, .map = 1, .opc = 0x79, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE4A }, /* insertq */
+    { .nops = 4, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_IMM8, INSN_OP_IMM8}, .pp = 3, .map = 1, .opc = 0x78, .role = 0, .ext = 0xFF, .ib = 2, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .imm = 0, .modrm = 1, .br = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE4A }, /* insertq */
 };
 
 static const InsnDef INSN_DEFS[] = {
@@ -2330,6 +2336,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "dppd", .feat = CPU_FEAT_SSE41, .first_form = 1063, .n_forms = 1 },
     { .mn = "dpps", .feat = CPU_FEAT_SSE41, .first_form = 1062, .n_forms = 1 },
     { .mn = "extractps", .feat = CPU_FEAT_SSE41, .first_form = 1110, .n_forms = 2 },
+    { .mn = "extrq", .feat = CPU_FEAT_SSE4A, .first_form = 2018, .n_forms = 2 },
     { .mn = "f2xm1", .feat = 0, .first_form = 1191, .n_forms = 1 },
     { .mn = "fabs", .feat = 0, .first_form = 1192, .n_forms = 1 },
     { .mn = "fadd", .feat = 0, .first_form = 1244, .n_forms = 5 },
@@ -2409,6 +2416,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "imul", .feat = 0, .first_form = 1436, .n_forms = 6 },
     { .mn = "inc", .feat = 0, .first_form = 1428, .n_forms = 2 },
     { .mn = "insertps", .feat = CPU_FEAT_SSE41, .first_form = 1061, .n_forms = 1 },
+    { .mn = "insertq", .feat = CPU_FEAT_SSE4A, .first_form = 2020, .n_forms = 2 },
     { .mn = "int", .feat = 0, .first_form = 1490, .n_forms = 1 },
     { .mn = "int3", .feat = 0, .first_form = 1494, .n_forms = 1 },
     { .mn = "invd", .feat = 0, .first_form = 1518, .n_forms = 1 },
@@ -2531,6 +2539,8 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "movntdq", .feat = CPU_FEAT_SSE2, .first_form = 1081, .n_forms = 1 },
     { .mn = "movntdqa", .feat = CPU_FEAT_SSE41, .first_form = 1080, .n_forms = 1 },
     { .mn = "movnti", .feat = CPU_FEAT_SSE2, .first_form = 1107, .n_forms = 2 },
+    { .mn = "movntsd", .feat = CPU_FEAT_SSE4A, .first_form = 2017, .n_forms = 1 },
+    { .mn = "movntss", .feat = CPU_FEAT_SSE4A, .first_form = 2016, .n_forms = 1 },
     { .mn = "movq", .feat = CPU_FEAT_SSE2, .first_form = 1102, .n_forms = 5 },
     { .mn = "movsd", .feat = CPU_FEAT_SSE2, .first_form = 1032, .n_forms = 2 },
     { .mn = "movshdup", .feat = CPU_FEAT_SSE3, .first_form = 984, .n_forms = 1 },
