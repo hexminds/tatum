@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.63
+version: 0.64
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -92,7 +92,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    **操作数宽度**而非远指针的 4 字节总长，改前 `jmp far word [bx]` 会
    静默编成近跳转 `FF 27`。验证：`test_lang_asm` 6766 项（+54）、
    新 Golden `lang_indirect_near`（28 字节）、NASM 3.02 的 28 例逐字节
-   一致、iced-x86 16 位反汇编核对无残留字节。（提交待授权）
+   一致、iced-x86 16 位反汇编核对无残留字节。（提交 `d773d9a`）
 
 2. **2026-11-18 G2 段超越前缀与远指针（TC-002 / ADR-0009）**：`bits 16`
    下三类 8086 写法落地，字节与 NASM 3.02 逐字节一致——段超越
