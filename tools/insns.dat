@@ -1752,8 +1752,16 @@ push        gpr64             GPR.D64.NONE:50/o         -
 push        imm               GPR.NONE:6A/n+ibs        i80186
 push        imm               GPR.B16.NONE:68/n+iw     i80186
 push        imm               GPR.B64.NONE:68/n+is     i80186
-push        m64               GPR.D64.NONE:FF/6        -
-push        m16               GPR.NONE:FF/6            -
+# push/pop 的内存形式靠**模式门控 + 默认宽度**分工，不能拆成两行同类型词
+# （生成器把「同签名 + 同立即数码」判为歧义行，直接拒绝）。分工如下：
+#   · `m64` 带 `B64`：只在 64 位模式可选，D64 给默认 64 位宽度；
+#   · `m16` 带 `D16`：任何模式下都可选——bits 16 里 m64 被 B64 挡掉，
+#     裸 `[bx]` 靠 D16 取 16 位宽度编 FF /6；bits 64 里裸内存已被 m64
+#     接走，只有显式 `word` 才落到这里并发 0x66。
+# 若只加 D16 而不给 m64 加 B64，bits 16 的裸内存会先被 m64 接走，在发射
+# 阶段硬报「64 位操作数不可用」且不回退——这正是 BUG-013 的成因。
+push        m64               GPR.D64.B64.NONE:FF/6    -
+push        m16               GPR.D16.NONE:FF/6        -
 push        es                FIXED.06                 -
 push        cs                FIXED.0E                 -
 push        ss                FIXED.16                 -
@@ -1761,8 +1769,8 @@ push        ds                FIXED.1E                 -
 
 pop         gpr16             GPR.NONE:58/o            -
 pop         gpr64             GPR.D64.NONE:58/o         -
-pop         m64               GPR.D64.NONE:8F/0        -
-pop         m16               GPR.NONE:8F/0            -
+pop         m64               GPR.D64.B64.NONE:8F/0    -
+pop         m16               GPR.D16.NONE:8F/0        -
 pop         es                FIXED.07                 -
 pop         ss                FIXED.17                 -
 pop         ds                FIXED.1F                 -

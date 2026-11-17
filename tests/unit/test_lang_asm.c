@@ -12220,6 +12220,55 @@ static void run_tests(void) {
                  "'far' requires a memory operand");
 
 
+    /* ---------------- 16 位 push/pop 裸内存（BUG-013 / TC-007） ---------------- */
+
+    /* 操作数宽度由模式给（16 位），不写宽度前缀也不发射 0x66。 */
+    asm_ok("bits 16\npush [bx]\n", (const unsigned char *)"\xFF\x37", 2);
+    asm_ok("bits 16\npop [bx]\n", (const unsigned char *)"\x8F\x07", 2);
+    asm_ok("bits 16\npush [0x1234]\n",
+           (const unsigned char *)"\xFF\x36\x34\x12", 4);
+    asm_ok("bits 16\npop [0x1234]\n",
+           (const unsigned char *)"\x8F\x06\x34\x12", 4);
+    asm_ok("bits 16\npush [bx+si+4]\n",
+           (const unsigned char *)"\xFF\x70\x04", 3);
+    asm_ok("bits 16\npush es:[bx]\n",
+           (const unsigned char *)"\x26\xFF\x37", 3);
+    asm_ok("bits 16\npop ss:[bp]\n",
+           (const unsigned char *)"\x36\x8F\x46\x00", 4);
+    asm_ok("bits 16\npush [bp+di]\n", (const unsigned char *)"\xFF\x33", 2);
+    asm_ok("bits 16\npop [di]\n", (const unsigned char *)"\x8F\x05", 2);
+    /* 显式 word 与裸写法同字节（都命中 B16 的 m16 行）。 */
+    asm_ok("bits 16\npush word [bx]\n", (const unsigned char *)"\xFF\x37", 2);
+    asm_ok("bits 16\npop word [bx]\n", (const unsigned char *)"\x8F\x07", 2);
+    /* FF /6、8F /0 自 8086 起可用：cpu 8086 下必须放行。 */
+    asm_ok("bits 16\ncpu 8086\npush [bx]\n",
+           (const unsigned char *)"\xFF\x37", 2);
+    asm_ok("bits 16\ncpu 8086\npop [bx]\n",
+           (const unsigned char *)"\x8F\x07", 2);
+    /* 16 位既有写法零变化：寄存器、立即数、段寄存器。 */
+    asm_ok("bits 16\npush ax\n", (const unsigned char *)"\x50", 1);
+    asm_ok("bits 16\npop ax\n", (const unsigned char *)"\x58", 1);
+    asm_ok("bits 16\npush 0x12\n", (const unsigned char *)"\x6A\x12", 2);
+    asm_ok("bits 16\npush es\n", (const unsigned char *)"\x06", 1);
+    /* 64 位字节零变化：m64 行加 B64、m16 行保留给显式 word。 */
+    asm_ok("bits 64\npush rax\n", (const unsigned char *)"\x50", 1);
+    asm_ok("bits 64\npush [rax]\n", (const unsigned char *)"\xFF\x30", 2);
+    asm_ok("bits 64\npush word [rax]\n",
+           (const unsigned char *)"\x66\xFF\x30", 3);
+    asm_ok("bits 64\npush qword [rax]\n",
+           (const unsigned char *)"\xFF\x30", 2);
+    asm_ok("bits 64\npop [rax]\n", (const unsigned char *)"\x8F\x00", 2);
+    asm_ok("bits 64\npop word [rax]\n",
+           (const unsigned char *)"\x66\x8F\x00", 3);
+    asm_ok("bits 64\npush qword [rax+8]\n",
+           (const unsigned char *)"\xFF\x70\x08", 3);
+    /* 负例：32 位操作数在 bits 16 下不支持（G4）；byte 宽度无此形式。 */
+    asm_fail("bits 16\npush dword [bx]\n");
+    asm_fail("bits 16\npush qword [bx]\n");
+    asm_fail("bits 16\npush byte [bx]\n");
+    asm_fail("bits 16\npop byte [bx]\n");
+
+
     /* ---------------- 清单输出（LangAsmOptions.listing / --list） ---------------- */
 
     /* bin + 16 位：段标记、4 位地址列、字节列与源码列；清单不改变输出字节 */

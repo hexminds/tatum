@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.26
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1305,6 +1305,11 @@ dq 0x1234
     下发出正确的 `0x66`（`cbw` 在 64 位模式是 `66 98`、在 16 位模式
     是 `98`）。`push imm` 的立即数长度随位宽变化（16 位 `68 iw`、
     64 位 `68 id`），由 `B16`/`B64` 两个模式限定的形式分别表达。
+  - `push`/`pop` 的**内存**操作数宽度也由模式给：`bits 16` 下
+    `push [bx]` 即 `FF /6`、`pop [bx]` 即 `8F /0`，不发射 `0x66`，
+    与写 `word` 同字节；`bits 64` 下裸内存是 qword 形式（`FF 30`），
+    只有写 `word` 才发 `0x66`（`66 FF 30`）。数据层用「`m64` + `B64`」
+    与「`m16` + `D16`」两个模式门控表达，不新增类型词。
   - 寻址：按 SDM 表 2-2 的 8 种 16 位 rm 形态编码——`bx+si`/`bx+di`/
     `bp+si`/`bp+di`/`si`/`di`/`bp`/`bx`；无基址变址时为
     `mod=00,rm=110` + disp16 绝对地址。`[bp]` 因为 `mod=00,rm=110`
@@ -1355,9 +1360,7 @@ dq 0x1234
 - 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀、远指针与
   近间接分支（见 9.6 的 16 位模式小节），但仍有这些缺口：`enter`；
   32 位宽度的分支（`jmp eax`、`jmp dword [bx]`——NASM 编 `66 FF E0`，
-  属 `bits 32`/G4）；`push`/`pop` 的**裸内存**写法（`push [bx]` 报
-  `64-bit operand is not available in 16-bit mode`，须写
-  `push word [bx]`，见 `BUG-013`）；`fs`/`gs` 段前缀与远指针的
+  属 `bits 32`/G4）；`fs`/`gs` 段前缀与远指针的
   符号/重定位（ADR-0009 §2(5) 的 Non-goals）。
   另外，部分 8086 短编码形式未单独建模——`inc ax` 编成
   `FF C0` 而非 `40`、`xchg ax, bx` 编成 `87 D8` 而非 `93`、
@@ -1378,6 +1381,9 @@ dq 0x1234
   含符号报 `far pointer operands must be constants`。`far` 只接受内存
   操作数与 `<seg>:<off>`，其余写法报
   `'far' requires a memory operand or a <segment>:<offset> pointer`。
+- 宽度前缀（`byte`/`word`/`dword`/`qword`）**只接受内存操作数**：
+  `push word 0x1234` 报 `size prefix requires a memory operand`（NASM
+  编 `68 34 12`）。立即数的宽度由形式与值域决定，不允许用前缀强指。
 - 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、

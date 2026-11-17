@@ -940,6 +940,17 @@ add_test(NAME golden_lang_indirect_near
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# bits 16 的 push/pop 裸内存：宽度由模式给，FF /6、8F /0 不发 0x66
+add_test(NAME golden_lang_push_pop_16
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_push_pop_16.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_push_pop_16.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_push_pop_16.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 汇编期设施：$、align、res*、字符串与字符常量
 add_test(NAME golden_lang_facilities
     COMMAND ${CMAKE_COMMAND}

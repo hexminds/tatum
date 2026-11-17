@@ -756,6 +756,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_lang_push_pop_16
+    GROUP "正常用例"
+    PURPOSE "验证 bits 16 下 push/pop 的裸内存操作数：宽度由模式给（push [bx]=FF 37、pop [bx]=8F 07，不发射 0x66），显式 word 与裸写法同字节，并覆盖 disp16 绝对地址、16 位寻址形态与段超越（push es:[bx]=26 FF 37、pop ss:[bp]=36 8F 46 00）"
+    CONDITIONS "输入 <golden>/cases/lang_push_pop_16.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_push_pop_16.hex（30 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）"
+    RESULTS "通过：字节含 ff37/8f07/ff363412/8f063412/ff7004/26ff37/368f4600/ff33/8f05；失败：字节差异，多为裸内存被 m64 的 D64 行接走（报 64 位操作数不可用）或误加 0x66 前缀"
+)
+
+tatum_case_descr(
     NAME golden_lang_listing
     GROUP "正常用例"
     PURPOSE "验证 --list/-l 清单输出：表头两行、段切换标记、每条语句的行号与段内地址、机器码字节列与源码列；16 位模式下地址列宽 4，超过 8 字节的 db 数据续行只保留字节列"

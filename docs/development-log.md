@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2152,3 +2152,67 @@ source_of_truth: true
 - **提交**：未提交（未获授权；上一批 `fe3ba17`/`e4d2f3b` 的授权不延伸）。
 - **详情**：`.ai/task-cards/TC-006-16bit-near-indirect-jmp-call.md`、
   `docs/design-insn-tables.md` §5「G2 收尾 16 位近间接」条。
+
+## 2026-11-18 `bits 16` 下 `push`/`pop` 的裸内存（TC-007 / BUG-013）
+
+- **修改内容**：
+  - `tools/insns.dat`：`push`/`pop` 各 2 行改标志位——`m64` 加 `B64`、
+    `m16` 加 `D16`，并加 8 行注释说明「为什么不能拆成两行」。
+    行序不变，形式数不变（2179），助记符不变（1039），文件 2524 行。
+  - `src/lang_insn_tables.h`：重新生成（生成物）。
+  - `tests/unit/test_lang_asm.c`：新增 56 条检查（17 正例含 `cpu 8086`、
+    4 负例、11 条 16 位回归与 7 条 64 位基线）。
+  - Golden：新增 `lang_push_pop_16.tasm` + `.hex`（30 字节），
+    `tests/golden/CMakeLists.txt` 与 `tests/test-cases.cmake` 登记；
+    `docs/test-cases.md` 重生成（227 个用例）。
+  - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
+    `03-requirements.md`（FR-70）、`07-traceability.md`（FR-70）、
+    `development-status.md`、`.ai/bug-log.md`（BUG-013 修复补记 +
+    BUG-014）、`.ai/task-cards/TC-007-*`、`.ai/sessions/`。
+- **实施顺序与命令/结果**：
+  1. 红阶段（数据未改）：`test_lang_asm` → **11 of 6811 failed**，
+     全部是新加的正例，现象为 `64-bit operand is not available in
+     16-bit mode`。
+  2. 首版方案（拆两行：`m16 + D16 + B16` 与 `m16 + B64`）→ 生成器直接
+     拒绝：`form of 'push' with operand list 'm16' duplicates line 1761
+     (ambiguous: identical signature and immediate)`。**重复行检查只看
+     签名 + 立即数码，不看 `B16`/`B64`/`D16`/`D64`**。
+  3. 改为「不拆行」：`m64` 加 `B64`、`m16` 加 `D16` → 生成通过
+     （1039 助记符 / 2179 形式），`test_lang_asm` → **6822 checks
+     passed**。
+  4. NASM 3.02 对拍 **26/27 逐字节相同**（16 位 19 例 + 64 位 8 例）；
+     唯一不同是 `push word 0x1234`——lang 前端不允许宽度前缀修饰立即数
+     （`size prefix requires a memory operand`），NASM 编 `68 34 12`，
+     属既有刻意规则，非本卡引入。
+  5. iced-x86 1.22.0 以 16 位/64 位反汇编核对 11 例：解码长度之和 ==
+     代码长度、无残留字节，`push word ptr [bx]` 与 `push qword ptr [rax]`
+     的宽度识别正确。
+  6. `golden_lang_push_pop_16` 通过；Debug ctest **227/227**、
+     Release ctest **227/227**。
+- **偏离项**：
+  1. **不拆行，改用模式门控**（卡内设计方案 2 的第一版写的是「两行
+     `m16` 分模式域」）：生成器不允许同签名的两行。实现改为 `m64` +
+     `B64` / `m16` + `D16`，卡内 §设计方案的取向与「被否决的方案」已在
+     完成后同步改写，理由记入 `design-insn-tables.md` §5 与 BUG-013
+     修复补记。
+  2. **`m16` 行的门控保持 `-`**（卡内写过 `i8086`）：`FF /6`、`8F /0`
+     确实是 8086 指令，但 `i8086` 是能力档最低位、门控不改变任何行为，
+     且原行就是 `-`；按「最小改动」保持原样，`cpu 8086` 的放行由断言
+     锁死。
+  3. 卡内计划的 4 条负例全部落在 `test_lang_asm`（逐字校验更严），
+     `fail_cases/` 未动。
+- **顺带登记 BUG-014**：`bits 64` 下 `push es`/`pop es`/`push cs`/`pop ss`/
+  `push ds`/`pop ds` 仍编出单字节，NASM 报
+  `instruction not supported in 64-bit mode`。根因是 `FIXED` 规格的编码串
+  只有 `o16`/`o32`/`m64` 三个前缀、没有模式限定；建议与 G4（`bits 32`）
+  一起做，届时用「非 64 位」限定一次表达清楚。本轮不修。
+- **构建环境坑（新）**：后台跑 ctest 必须 `< /dev/null`。否则
+  `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，
+  在后台管道下永不收到 EOF，整个 ctest 卡死（表现为某个 `tatum` 进程
+  CPU 为 0、ctest 长时间无输出）。
+- **遗留问题**：BUG-014；`enter`；32 位宽度分支（G4）；`fs`/`gs`；
+  远指针符号/重定位；`push word 0x1234` 这类「宽度前缀修饰立即数」
+  与 NASM 不一致（既有规则）。
+- **提交**：未提交（未获授权）。
+- **详情**：`.ai/task-cards/TC-007-push-pop-16bit-bare-memory.md`、
+  `docs/design-insn-tables.md` §5「`bits 16` 下 `push`/`pop` 的裸内存」条。

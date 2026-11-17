@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2516 行 / 2179 个形式 / 1039 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2524 行 / 2179 个形式 / 1039 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 8 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR），操作数类型词 70 个。vvvv 的角色有四种：保留值、`NDS`
@@ -234,6 +234,37 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：`bits 16` 下 `push`/`pop` 的裸内存（TC-007 / BUG-013）
+
+**目标**：让 `bits 16` 的 `push [bx]`、`pop [bx]`、`push [0x1234]` 可用
+（宽度由模式给、不发 `0x66`），同时保持 `bits 64` 字节零变化。纯数据，
+不动 C。
+
+**改动**：`push` 与 `pop` 各 2 行，行序不变——
+
+| 助记符 | 改前 | 改后 |
+| --- | --- | --- |
+| `push` | `m64 GPR.D64.NONE:FF/6` | `m64 GPR.D64.B64.NONE:FF/6` |
+| `push` | `m16 GPR.NONE:FF/6` | `m16 GPR.D16.NONE:FF/6` |
+| `pop` | `m64 GPR.D64.NONE:8F/0` | `m64 GPR.D64.B64.NONE:8F/0` |
+| `pop` | `m16 GPR.NONE:8F/0` | `m16 GPR.D16.NONE:8F/0` |
+
+**为什么不是两行同类型词**：第一版方案想拆成「`m16` + `D16` + `B16`」
+与「`m16` + `B64`」两行各自服务一个模式域，被生成器直接拒绝——
+`form of 'push' with operand list 'm16' duplicates line 1761 (ambiguous:
+identical signature and immediate)`。**`gen_insn_tables.py` 的重复行检查
+只看「操作数签名 + 立即数码」，不看 `B16`/`B64`/`D16`/`D64`**，所以同一
+助记符不能有两条同类型词的行。正确解是让两个模式域共用 `m16` 行：
+`m64` 加 `B64`（64 位模式才有 r/m64 的 `push`），`m16` 加 `D16`
+（裸内存按 16 位补宽度）。bits 16 里 `m64` 被 `B64` 挡掉，`m16` 接手；
+bits 64 里裸内存仍由 `m64` 先接走，只有显式 `word` 才落到 `m16` 并发
+`0x66`。**行序不变**，靠模式门控而不是行序分工。
+
+**验证**：`test_lang_asm` 6766 → **6822** 项；NASM 3.02 对拍 26/27 逐字节
+相同（唯一不同是 `push word 0x1234`——lang 前端不允许宽度前缀修饰立即数，
+属既有刻意规则，与 NASM 不同）；新 Golden `lang_push_pop_16`（30 字节，
+iced-x86 16 位反汇编核对无残留字节）；Debug/Release ctest 227/227。
 
 ### 2026-11-18：G2 收尾 16 位近间接 `jmp`/`call`（TC-006）
 
