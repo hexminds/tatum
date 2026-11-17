@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.45
+version: 0.46
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1511,7 +1511,7 @@ source_of_truth: true
 
 ### 2026-11-18 任务组 G1：16 位模式（`bits 16`）与 8086 基础指令
 
-- **提交**：待提交（等待授权）。
+- **提交**：`eca71ba`（代码/数据/测试）、`9bbc8df`（文档）。
 - **修改内容**：新增 `bits 16|64` 伪指令与 16 位编码路径，使 `lang`
   前端能产出 8086 系实模式代码；64 位模式字节零变化。
   - **位宽基础设施**：`Asm.bits`（默认 64）、`asm_bits` 伪指令
