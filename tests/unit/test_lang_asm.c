@@ -12147,6 +12147,55 @@ static void run_tests(void) {
         CHECK(line_ends_with(l, "resb 4"));
         sbuf_free(&lst);
     }
+
+    /* 空源码：只有两行表头，没有段标记也没有语句行 */
+    {
+        SBuf        lst;
+        bool        ok = asm_listing("", LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK_STR(list_line_copy(t, 0), "; tatum listing for <test>");
+        CHECK_STR(list_line_copy(t, 1), "; format bin");
+        CHECK(list_nth_line(t, 2) == NULL);
+        sbuf_free(&lst);
+    }
+
+    /* 64 位 bin + 多段：align 的填充字节进字节列；段切换后地址按拼接偏移
+     * 继续而不是归零（bin 没有节的概念） */
+    {
+        static const char src[] = "section .text\n"
+                                  "    db 1\n"
+                                  "    align 8\n"
+                                  "    db 2\n"
+                                  "section .data\n"
+                                  "    db 3\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        CHECK_STR(list_line_copy(t, 2), "; section .text");
+        /* section 语句本身也占一行，地址是进入该段时的偏移 */
+        l = list_nth_line(t, 3);
+        CHECK(l && strncmp(l, "    1  00000000", 15) == 0);
+        CHECK(line_ends_with(l, "section .text"));
+        /* align 8 在偏移 1 处补齐 7 字节，填充值是 0 */
+        l = list_nth_line(t, 5);
+        CHECK(l && strncmp(l, "    3  00000001", 15) == 0);
+        CHECK(l && strncmp(l + 17, "00 00 00 00 00 00 00", 20) == 0);
+        CHECK(line_ends_with(l, "align 8"));
+        l = list_nth_line(t, 6);
+        CHECK(l && strncmp(l, "    4  00000008", 15) == 0);
+        /* .data 在 bin 中接着 .text 排：地址 00000009，段标记重新出现 */
+        CHECK_STR(list_line_copy(t, 7), "; section .data");
+        l = list_nth_line(t, 9);
+        CHECK(l && strncmp(l, "    6  00000009", 15) == 0);
+        CHECK(l && strncmp(l + 17, "03", 2) == 0);
+        CHECK(list_nth_line(t, 10) == NULL);
+        sbuf_free(&lst);
+    }
 }
 
 TEST_MAIN()

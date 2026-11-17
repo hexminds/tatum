@@ -764,6 +764,38 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_lang_list_same_output
+    GROUP "错误用例"
+    PURPOSE "验证清单与二进制不能写同一个文件：目标文件尚不存在时也必须拒绝，否则清单会覆盖刚写好的二进制（早期实现按 inode 判定，新文件判不出来）"
+    CONDITIONS "输入 <golden>/cases/lang_listing.tasm，附加参数 --frontend=lang、-o 与 -l 指向构建目录下的同一个 .bin；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 --list and --output must be different files；失败：退出码为 0（清单覆盖了二进制）或缺少该诊断，多为同文件判定回归"
+)
+
+tatum_case_descr(
+    NAME golden_lang_list_dump_tokens
+    GROUP "错误用例"
+    PURPOSE "验证清单与 --dump-tokens 互斥：转储记号流时不汇编，没有可列的内容"
+    CONDITIONS "输入 <golden>/cases/lang_dump_tokens.tasm，附加参数 --frontend=lang、--dump-tokens 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 --list and --dump-tokens are mutually exclusive；失败：退出码不符或缺少该诊断，多为选项冲突校验回归"
+)
+
+tatum_case_descr(
+    NAME golden_lang_list_duplicate
+    GROUP "错误用例"
+    PURPOSE "验证 -l 只能给出一次：重复给出时明确报错，而不是静默采用后一个（避免误以为前一个清单也会生成）"
+    CONDITIONS "输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang 与两个 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 duplicate list option；失败：退出码不符或缺少该诊断，多为选项重复校验回归"
+)
+
+tatum_case_descr(
+    NAME golden_lang_list_empty_name
+    GROUP "错误用例"
+    PURPOSE "验证 --list= 的空值被拒绝：空文件名会被当成「不写清单」或落到意外位置"
+    CONDITIONS "输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang 与 --list=（等号后为空）；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 empty list file name；失败：退出码不符或缺少该诊断，多为选项值校验回归"
+)
+
+tatum_case_descr(
     NAME golden_lang_cli_branch_auto
     GROUP "正常用例"
     PURPOSE "验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.tasm 的 jmp done 生成 eb 01，前后 ret 生成 c3"

@@ -7,8 +7,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* 判断两个路径是否指向同一文件；无法判断时返回 false。 */
+/* 判断两个路径是否指向同一文件；无法判断时返回 false。要求两个路径都已
+ * 存在（POSIX 按 dev/inode、Windows 按规范化路径），因此不能用于「目标
+ * 文件尚未创建」的场景。 */
 bool outfile_same(const char *a, const char *b);
+
+/* 判断两个路径是否会落到同一个文件，目标不存在时也有效：先按 outfile_same
+ * 判定，无法判定再比较规范化后的名字（Windows 用 _fullpath、POSIX 去掉
+ * 前导 "./" 后按字面比较）。用于「输出与清单不能同名」这类写前校验。 */
+bool outfile_same_path(const char *a, const char *b);
 
 /* 同目录临时输出路径：<output>.tmp；调用方负责 free。 */
 char *outfile_temp_path(const char *output);

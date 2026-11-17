@@ -637,7 +637,7 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
-    if (list_file && output && outfile_same(list_file, output)) {
+    if (list_file && output && outfile_same_path(list_file, output)) {
         fprintf(stderr, "tatum: --list and --output must be different files\n");
         usage(stderr);
         rc = 2;

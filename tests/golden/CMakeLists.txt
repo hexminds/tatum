@@ -974,6 +974,51 @@ add_test(NAME golden_lang_list_stdout
 set_tests_properties(golden_lang_list_stdout PROPERTIES
     PASS_REGULAR_EXPRESSION "listing and output cannot both go to stdout")
 
+# 清单与二进制不能写同一个文件；目标尚不存在时也必须拒绝（否则清单会
+# 覆盖刚写好的二进制）
+add_test(NAME golden_lang_list_same_output
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
+        "-DARGS=--frontend=lang;-o;${CMAKE_CURRENT_BINARY_DIR}/lang_list_same.bin;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list_same.bin"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_same_output PROPERTIES
+    PASS_REGULAR_EXPRESSION "--list and --output must be different files")
+
+# 清单与 --dump-tokens 互斥
+add_test(NAME golden_lang_list_dump_tokens
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_dump_tokens.tasm
+        "-DARGS=--frontend=lang;--dump-tokens;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.unused3.lst"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_dump_tokens PROPERTIES
+    PASS_REGULAR_EXPRESSION "--list and --dump-tokens are mutually exclusive")
+
+# -l 重复给出
+add_test(NAME golden_lang_list_duplicate
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        "-DARGS=--frontend=lang;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.a.lst;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.b.lst"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_duplicate PROPERTIES
+    PASS_REGULAR_EXPRESSION "duplicate list option")
+
+# -l 的值为空（--list=）
+add_test(NAME golden_lang_list_empty_name
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        "-DARGS=--frontend=lang;--list="
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_empty_name PROPERTIES
+    PASS_REGULAR_EXPRESSION "empty list file name")
+
 # org 仅适用于 flat binary：ELF64 输出时拒绝
 add_test(NAME golden_lang_elf64_org
     COMMAND ${CMAKE_COMMAND}

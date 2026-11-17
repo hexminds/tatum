@@ -47,6 +47,37 @@ bool outfile_same(const char *a, const char *b) {
 #endif
 }
 
+#ifndef _WIN32
+/* 去掉前导 "./"（可重复）后的路径，用于比较尚未创建的文件名。 */
+static const char *skip_dot_slash(const char *p) {
+    while (p[0] == '.' && p[1] == '/') {
+        p += 2;
+    }
+    return p;
+}
+#endif
+
+bool outfile_same_path(const char *a, const char *b) {
+    if (!a || !b || !*a || !*b) {
+        return false;
+    }
+    if (outfile_same(a, b)) {
+        return true;
+    }
+    /* 两者至少有一个尚不存在：只能按规范化后的名字比较，否则首次输出时
+     * 同名保护会失效（清单会覆盖刚写好的二进制）。 */
+#ifdef _WIN32
+    char *fa = _fullpath(NULL, a, 0);
+    char *fb = _fullpath(NULL, b, 0);
+    bool  same = fa && fb && _stricmp(fa, fb) == 0;
+    free(fa);
+    free(fb);
+    return same;
+#else
+    return strcmp(skip_dot_slash(a), skip_dot_slash(b)) == 0;
+#endif
+}
+
 char *outfile_temp_path(const char *output) {
     SBuf b;
     sbuf_init(&b);
