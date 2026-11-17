@@ -2736,6 +2736,12 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
                           mn);
             return false;
         }
+        /* 16 位模式没有 r64 形式；缺这道检查会静默按 r/m16 编码。 */
+        if (w == 8 && a->bits == 16) {
+            diag_error_at(a->file, op->line, op->col,
+                          "64-bit operand is not available in 16-bit mode");
+            return false;
+        }
     } else if (op->kind == OP_MEM) {
         if (op->width && op->width != 2) {
             diag_error_at(a->file, line, col,
@@ -2756,11 +2762,20 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
         }
         use_me = true;
     }
+    /* 操作数大小前缀（ADR-0011）：sldt/str/smsw 的寄存器目的宽度随
+     * 0x66 变化（16/32/64 三种形式），故寄存器目的在「宽度 != 模式
+     * 默认宽度」时发 0x66；内存形式的宽度由操作码固定为 r/m16，
+     * 66 不改语义，照 NASM 不发。0x66 是 legacy 前缀，必须在 REX 之前。 */
+    bool size_pfx = allow_wide && op->kind == OP_REG &&
+                    ((w == 2 && a->bits != 16) || (w == 4 && a->bits == 16));
     int  rex = 0;
     bool need = false;
     if (!build_rex(a, w == 8, ext, op, use_me ? &me : NULL, ol->ops, 1, line,
                    col, &rex, &need)) {
         return false;
+    }
+    if (size_pfx) {
+        put8(b, 0x66);
     }
     if (need) {
         put8(b, rex);

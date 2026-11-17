@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -86,6 +86,7 @@ source_of_truth: true
 | FR-68 | `roadmap` §8（G5）、ADR-0010 §2(1)(2)、`syntax` §9.3/§9.7 | ADR-0010 | `tools/cpus.dat`（`[isa]` 追加 `i80186`、`i286.parent` 改指它、`80186`/`80188` 叶子改 `i80186`）、`tools/insns.dat`（17 条 186 专有行登记 `feat=i80186`） | `test_lang_asm`（8 反例：`cpu 8086` 下 `pusha`/`popa`/`insb`/`outsb`/`leave`/`push 0x10`/`imul bx, 3`/`shl ax, 3` 报 `requires 80186`；4 正例：`cpu 80186` 与 `cpu 286` 正常编码、`shl ax, cl` 与 `shl ax, 1` 不受影响；1 条反越权：`cpu 8086` 下 `movzx` 仍可编）、`insn_tables_gen`（拼错的扩展键被拒）+ NASM 3.02 对拍 12 例 | 已实现 |
 | FR-69 | `roadmap` §8（G2）、`syntax` §9.6/§9.7、`insn` §2/§5 | —（纯数据补行，按 `adr/README` §1 免 ADR；见 TC-006） | `tools/insns.dat`（4 条近间接行 + `mfar`/`m16` 的行序约束）、`tools/gen_insn_tables.py`（`mfar`/`mfarld` 的 `mem_w` 4 → 2）、`src/lang_insn_tables.h`（生成） | `test_lang_asm`（22 正例 + 4 负例 + 5 条 64 位基线）、`golden_lang_indirect_near` + NASM 3.02 的 28 例逐字节对拍 + iced-x86 1.22.0（16 位）反汇编核对 | 已实现 |
 | FR-70 | `syntax` §9.6/§9.7、`insn` §2/§5 | —（纯数据改标志位，按 `adr/README` §1 免 ADR；见 TC-007） | `tools/insns.dat`（`push`/`pop` 各 2 行：`m64` 加 `B64`、`m16` 加 `D16`）、`src/lang_insn_tables.h`（生成） | `test_lang_asm`（15 正例 + 4 负例 + 7 条 64 位基线）、`golden_lang_push_pop_16` + NASM 3.02 的 27 例逐字节对拍 + iced-x86 1.22.0（16 位）反汇编核对 | 已实现 |
+| FR-71 | `syntax` §9.6/§9.7、`insn` §5、ADR-0011 | ADR-0011（Accepted，2026-11-18） | `src/lang_asm.c`（`enc_desc_rm`：`size_pfx` 与 64 位守卫）、`tests/unit/test_lang_asm.c`、`tests/golden/cases/lang_desc_rm_prefix.tasm` | `test_lang_asm`（18 正例 + 7 负例）、`golden_lang_desc_rm_prefix`（62 字节，bits 16/bits 64 两段） + NASM 3.02 逐字节对拍 + iced-x86 1.22.0 按对应位宽反汇编核对（18 条指令逐条还原） | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

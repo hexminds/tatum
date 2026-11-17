@@ -552,6 +552,12 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/lang_indirect_near.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_indirect_near.hex（28 字节，与 NASM 3.02 逐字节一致，经 iced-x86 反汇编核对）
 - **可能出现的测试结果**：通过：字节含 ffe0/ffd0/ff27/ff17/ff6004/26ff27/36ff5600/ff263412/ff2f；失败：字节差异，多为近 FF /4 与远 FF /5 混淆（far 被丢弃）、D64 行的裸内存误判成 64 位、或 16 位寻址 mod/rm 编错
 
+### golden_lang_desc_rm_prefix
+
+- **测试目的**：验证描述符类指令的操作数宽度前缀：sldt/str/smsw 的寄存器目的在非默认宽度时发 0x66（bits 64 的 sldt ax=66 0F 00 C0、bits 16 的 sldt eax=66 0F 00 C0），内存形式不发 66（sldt word [rax]=0F 00 00），lmsw/lldt 等只有 16 位形式不受影响
+- **测试条件**：输入 <golden>/cases/lang_desc_rm_prefix.tasm（先 bits 16 段后 bits 64 段），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_desc_rm_prefix.hex（62 字节，前 30 字节 bits 16、后 32 字节 bits 64；smsw 两行按 SDM 修正 NASM 的漏 66/丢 REX.W，已用 iced-x86 按对应位宽反汇编核对 18 条指令逐条还原）
+- **可能出现的测试结果**：通过：字节含 0f00c0（bits 16 sldt ax）/660f00c0（bits 64 sldt ax）/660f01e0/480f01e0/0f0000；失败：字节差异，多为 16 位形式漏发 0x66（写成 32 位目的）、bits 16 下的 32 位形式未发 0x66、或内存形式被误加 0x66
+
 ### golden_lang_push_pop_16
 
 - **测试目的**：验证 bits 16 下 push/pop 的裸内存操作数：宽度由模式给（push [bx]=FF 37、pop [bx]=8F 07，不发射 0x66），显式 word 与裸写法同字节，并覆盖 disp16 绝对地址、16 位寻址形态与段超越（push es:[bx]=26 FF 37、pop ss:[bp]=36 8F 46 00）

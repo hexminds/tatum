@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1350,6 +1350,16 @@ dq 0x1234
     按 16 位默认宽度编码，写 `word` 等价，可与段超越组合
     （`jmp es:[bx]` → `26 FF 27`）。远间接必须写 `far`：
     `jmp far [bx]` 才是 `FF /5`，`far` 不会被静默丢弃。
+  - 描述符类指令的操作数宽度：`sldt`/`str`/`smsw` 的**寄存器**目的宽度
+    随 `0x66` 变化，故在「宽度不等于当前模式的默认宽度」时发射
+    `0x66`——`bits 64` 下 `sldt ax` 是 `66 0F 00 C0`、`sldt eax` 是
+    `0F 00 C0`、`sldt rax` 是 `48 0F 00 C0`；`bits 16` 反过来，
+    `sldt ax` 是 `0F 00 C0`、`sldt eax` 是 `66 0F 00 C0`。**内存**形式的
+    宽度由操作码固定为 r/m16，任何位宽下都不发 `0x66`
+    （`sldt word [rax]` → `0F 00 00`）。`lmsw`/`lldt`/`ltr`/`verr`/`verw`
+    只有 r/m16 一种形式，不涉及前缀。`bits 16` 下没有 r64 形式，
+    `sldt rax`/`str rax`/`smsw rax` 报
+    `64-bit operand is not available in 16-bit mode`。
 - 不支持的助记符报 `unsupported instruction '<name>'`。
 
 ### 9.7 本期限制
@@ -1384,6 +1394,11 @@ dq 0x1234
 - 宽度前缀（`byte`/`word`/`dword`/`qword`）**只接受内存操作数**：
   `push word 0x1234` 报 `size prefix requires a memory operand`（NASM
   编 `68 34 12`）。立即数的宽度由形式与值域决定，不允许用前缀强指。
+- 描述符类指令的两处**刻意偏离 NASM**（ADR-0011 §3）：`smsw ax` 发
+  `0x66`（`66 0F 01 E0`），而 NASM 3.02 漏发、编出的是 `smsw eax`
+  （iced-x86 反汇编可证）；`smsw rax` 保留 REX.W 而 NASM 丢掉 REX.W。
+  取舍原则是「字节必须表达源码写的操作数宽度」，与 `far`/`word`
+  的等价性规则无关。
 - 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、

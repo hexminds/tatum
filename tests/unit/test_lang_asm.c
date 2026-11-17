@@ -3707,8 +3707,11 @@ static void run_tests(void) {
     asm_fail("sgdt qword [rax]\n");
     asm_fail("invlpg word [rax]\n");
 
+    /* 描述符类指令：操作数宽度必须由 0x66 表达（ADR-0011 / TC-008）。
+     * bits 64 默认 32 位，故 16 位寄存器目的要发 66；内存形式由操作码
+     * 固定为 r/m16，不发 66。 */
     {
-        const unsigned char w[] = {0x0F, 0x00, 0xC0};
+        const unsigned char w[] = {0x66, 0x0F, 0x00, 0xC0};
         asm_ok("sldt ax\n", w, sizeof w);
     }
     {
@@ -3720,8 +3723,12 @@ static void run_tests(void) {
         asm_ok("sldt rax\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x0F, 0x00, 0xC8};
+        const unsigned char w[] = {0x66, 0x0F, 0x00, 0xC8};
         asm_ok("str ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0xC8};
+        asm_ok("str eax\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x0F, 0x00, 0xD0};
@@ -3740,8 +3747,14 @@ static void run_tests(void) {
         asm_ok("verw ax\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x0F, 0x01, 0xE0};
+        /* smsw ax 刻意与 NASM 3.02 不同：NASM 漏发 66，编出的是
+         * smsw eax（ADR-0011 决策 3）。 */
+        const unsigned char w[] = {0x66, 0x0F, 0x01, 0xE0};
         asm_ok("smsw ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0xE0};
+        asm_ok("smsw eax\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x48, 0x0F, 0x01, 0xE0};
@@ -3755,10 +3768,67 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x00, 0x00};
         asm_ok("sldt word [rax]\n", w, sizeof w);
     }
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0x08};
+        asm_ok("str word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0x20};
+        asm_ok("smsw word [rax]\n", w, sizeof w);
+    }
+    /* bits 16：默认 16 位，16 位形式不发 66，32 位形式反过来要发 66。 */
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0xC0};
+        asm_ok("bits 16\nsldt ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0xC8};
+        asm_ok("bits 16\nstr ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0xE0};
+        asm_ok("bits 16\nsmsw ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x00, 0xC0};
+        asm_ok("bits 16\nsldt eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x00, 0xC8};
+        asm_ok("bits 16\nstr eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x01, 0xE0};
+        asm_ok("bits 16\nsmsw eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0xD0};
+        asm_ok("bits 16\nlldt ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0xF0};
+        asm_ok("bits 16\nlmsw ax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0x07};
+        asm_ok("bits 16\nsldt word [bx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x00, 0x0F};
+        asm_ok("bits 16\nstr word [bx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0x27};
+        asm_ok("bits 16\nsmsw word [bx]\n", w, sizeof w);
+    }
     asm_fail("lldt eax\n");
     asm_fail("lmsw eax\n");
     asm_fail("smsw al\n");
     asm_fail("sldt dword [rax]\n");
+    /* bits 16 没有 64 位操作数形式：必须报错，不能静默编成 16 位形式。 */
+    asm_fail("bits 16\nsldt rax\n");
+    asm_fail("bits 16\nstr rax\n");
+    asm_fail("bits 16\nsmsw rax\n");
 
     /* cpu 能力：新增扩展指令 */
     {

@@ -951,6 +951,17 @@ add_test(NAME golden_lang_push_pop_16
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 描述符类指令的操作数宽度前缀：bits 16 / bits 64 两个方向各一段
+add_test(NAME golden_lang_desc_rm_prefix
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_desc_rm_prefix.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_desc_rm_prefix.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_desc_rm_prefix.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 汇编期设施：$、align、res*、字符串与字符常量
 add_test(NAME golden_lang_facilities
     COMMAND ${CMAKE_COMMAND}

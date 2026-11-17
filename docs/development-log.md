@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.58
+version: 0.59
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2216,3 +2216,51 @@ source_of_truth: true
 - **提交**：未提交（未获授权）。
 - **详情**：`.ai/task-cards/TC-007-push-pop-16bit-bare-memory.md`、
   `docs/design-insn-tables.md` §5「`bits 16` 下 `push`/`pop` 的裸内存」条。
+
+## 2026-11-18 描述符类指令的 16 位操作数前缀（TC-008 / ADR-0011 / BUG-012）
+
+- **目标**：`sldt`/`str`/`smsw` 的操作数宽度必须由字节表达——`bits 64`
+  的 `sldt ax` 原本编成 `0F 00 C0`（= `sldt eax`，写 EAX、RAX 高 48 位
+  被清零），`bits 16` 的 `sldt eax` 原本编成 `0F 00 C0`（= `sldt ax`）。
+- **决策（ADR-0011，Accepted）**：寄存器目的按「宽度 != 模式默认宽度」
+  发 `0x66`（`(w == 2 && bits != 16) || (w == 4 && bits == 16)`，只在
+  `allow_wide` 的三条助记符上生效），`0x66` 发在 REX 之前；**内存形式
+  一律不发**（宽度由操作码固定为 r/m16，`66` 不改语义）；`bits 16` 下
+  `w == 8` 报 `64-bit operand is not available in 16-bit mode`。
+  `smsw ax` 在 `bits 64` 发 `66` 属**刻意偏离 NASM 3.02**（NASM 漏发，
+  `0F 01 E0` 实际是 `smsw eax`），记入 `syntax-v0.1.md` §9.7。
+- **改动面**：只动 `src/lang_asm.c` 的 `enc_desc_rm`（一个 `bool size_pfx`
+  + 一条守卫 + 发射顺序）；`insns.dat`、生成器、生成物零改动。
+- **过程**：
+  1. 红阶段：改 3 条既有断言（`bits 64` 的 `sldt ax`/`str ax`/`smsw ax`）
+     + 新增 `bits 16` 的 9 条正例与 3 条负例 → `test_lang_asm`
+     **12 of 6858 checks failed**，全部是字节差（3+3 条 got 3 bytes
+     want 4）与「本该报错却成功」（3 条 `* rax` 在 `bits 16`）。
+  2. 实现 `size_pfx` 与 64 位守卫 → **6858 checks passed**。
+  3. NASM 3.02 对拍：`bits 16` 的 11 例逐字节相同；`bits 64` 的 16 例中
+     只有 `smsw ax`（NASM 漏 `66`）与 `smsw rax`（NASM 丢 REX.W）两行
+     不同，均为 ADR-0011 记录的有意偏离。
+  4. iced-x86 1.22.0 反汇编复核 18 条：`bits 16` 段（30 字节）解出
+     `sldt ax`/`sldt eax`/… 共 9 条，`bits 64` 段（32 字节）解出
+     `sldt ax`/`sldt rax`/`smsw rax`/… 共 9 条，两段 `len` 之和分别等于
+     段长，**每条指令都还原成源码写的形式**。
+  5. 新 Golden `lang_desc_rm_prefix`（62 字节，bits 16 段 30 + bits 64
+     段 32）；`gen_test_docs.py` 重生成（227 → 228 用例）；Debug ctest
+     **228/228**、Release ctest **228/228**。
+- **偏离项**：
+  1. 卡内写守卫条件是 `w == 8 && a->bits != 64`，实现改为
+     `w == 8 && a->bits == 16`——诊断文案固定说「in 16-bit mode」，
+     用 `== 16` 表达才不会在 `bits 32` 落地后出现「32 位模式下说
+     16-bit mode」的错句；行为在现有两种位宽下等价。
+  2. 卡内「`bits 16` / `sldt eax` 发 `66`」的选择保留（NASM 照编，
+     `66 0F 00 C0` 在 16 位模式下确实合法），未改成报错。
+  3. Golden 一个文件里放两个位宽段（先 `bits 16` 后 `bits 64`），
+     iced 复核时按 30/32 字节切分分别解码；卡内预告的「两段分别核对」
+     即按此执行。
+- **遗留问题**：BUG-014（`bits 64` 放行 `push es` 等六条）；`enter`；
+  32 位宽度分支（G4）；`fs`/`gs`；远指针符号/重定位；部分 8086 短编码
+  形式。
+- **提交**：未提交（未获授权）。
+- **详情**：`.ai/task-cards/TC-008-desc-insn-16bit-66-prefix.md`、
+  `docs/adr/0011-desc-insn-operand-size-prefix.md`、
+  `docs/design-insn-tables.md` §5「E2」条。

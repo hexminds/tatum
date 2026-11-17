@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -528,9 +528,24 @@ ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
 
 即 `sldt ax` 写入的是 **EAX**，RAX 高 48 位被清零；NASM 与 iced 都按
 16 位形式（`66`）区分。`lmsw`/`lldt`/`ltr`/`verr`/`verw` 只有 16 位
-操作数形式，不需要 `66`，行为正确。修复点很小（寄存器分支按
-`w == 2 && 该助记符存在 32 位形式` 发 `66`），但会改动 3 条既有字节
-断言（`sldt ax`/`str ax`/`smsw ax`），属行为变更，已登记 BUG-012 待决策。
+操作数形式，不需要 `66`，行为正确。
+
+**已修（2026-11-18，TC-008 / ADR-0011）**：修复点确实只有
+`enc_desc_rm` 一处，但方向是两个而不止一个——`bits 16` 下 `sldt eax`
+一族原本**漏发** `66`（编成 `sldt ax`），`sldt rax` 一族原本**静默降级**
+成 16 位形式。落地的规则是「寄存器目的按『宽度 != 模式默认宽度』发
+`66`，内存形式一律不发」：
+
+| 位宽 | `sldt ax` | `sldt eax` | `sldt rax` | `sldt word [rax]` |
+|---|---|---|---|---|
+| `bits 16` | `0F 00 C0` | `66 0F 00 C0` | 报错 | `0F 00 07`（`[bx]`） |
+| `bits 64` | `66 0F 00 C0` | `0F 00 C0` | `48 0F 00 C0` | `0F 00 00` |
+
+`smsw ax` 在 `bits 64` 发 `66` 是**刻意偏离 NASM**（NASM 漏发，
+`0F 01 E0` 实际是 `smsw eax`），记在 `syntax-v0.1.md` §9.7 的偏离清单。
+「内存不发」的依据是操作码把访存宽度固定为 r/m16，`66` 只影响寄存器
+目的；ADD 这条规则时不能顺手扩到 `enc_desc_mem`（sgdt 族的内存宽度由
+显式前缀给，与本族无关）。
 
 **为什么三条都选「不迁移」**：三类手写路径的共同代价不在编码本身，而在
 **诊断质量**。手写文案（`'in' accumulator must be al, ax or eax`、
