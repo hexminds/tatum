@@ -248,8 +248,8 @@ related_inv: [INV-01, INV-03, INV-04]
 - [x] `check_docs.py` / `doc_version.py --check` /
       `check_doc_cpu_names.py` 通过；受控文档一轮 `+0.1`
 - [x] `bits 64` 零变化：7 条基线字节与改动前一致
-- [ ] 提交信息含 type 前缀与编号锚点（`fix(lang-asm): TC-007 ...`）
-      —— **未提交**，授权不延伸，等确认
+- [x] 提交信息含 type 前缀与编号锚点（`fix(lang-asm): TC-007 ...`）
+      —— **已提交 `6c3d8ea`**（17 文件，+768/−76）
 
 ## 需要同步的文档
 

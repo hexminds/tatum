@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.65
+version: 0.66
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -94,7 +94,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    对拍（唯一不同是 `push word 0x1234`，宽度前缀不允许修饰立即数，
    属既有规则）、iced-x86 16 位反汇编核对无残留字节。
    另登记 **BUG-014**：`bits 64` 仍放行 `push es`/`pop es` 等六条
-   （`FIXED` 规格无模式门控能力，建议与 G4 一起做）。（提交待授权）
+   （`FIXED` 规格无模式门控能力，建议与 G4 一起做）。（提交 `6c3d8ea`）
 2. **2026-11-18 G2 收尾：16 位近间接 `jmp`/`call`（TC-006）**：`FF /4`
    （`jmp r16`/`jmp [mem]`）与 `FF /2`（`call …`）落地，`bits 16` 下
    `jmp ax` = `FF E0`、`call ax` = `FF D0`、`jmp [bx]` = `FF 27`、
