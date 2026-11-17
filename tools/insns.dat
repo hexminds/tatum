@@ -2217,3 +2217,42 @@ vcvtps2ph   xmm/m128,ymm,imm8       VEX.66.0F3A:1D/s+ib            f16c
 vcvtps2ph   xmm/m64,xmm,imm8        EVEX.L0.66.0F3A:1D/s+ib.T8     avx512f
 vcvtps2ph   xmm/m128,ymm,imm8       EVEX.L1.66.0F3A:1D/s+ib.T16    avx512f
 vcvtps2ph   ymm/m256,zmm,imm8       EVEX.L2.SAE.66.0F3A:1D/s+ib.T32 avx512f
+
+# ---------------- D3 AES-NI 与 VAES（SSE 传统形式 + VEX/EVEX） ----------------
+#
+# 传统 AES-NI 六条是 66 前缀的 SSE 形式（0F38 DC..DF、DB 与 0F3A DF），
+# pp 恒为 66（NASM 源码作 66 0f38 dc /r 等），只要求 `aes`。
+#
+# VAES 是独立的 CPUID 特性（Intel Ice Lake 客户端起、AMD Zen 3 起），
+# 硬件上蕴含 AVX 与 AES-NI，故 cpus.dat 的 `vaes` 键按 `avx,aes` 求
+# 闭包；数据行只登记 `vaes`，不重复写 avx/aes。
+#
+# VAESIMC 与 VAESKEYGENASSIST **只有 VEX.128**：vvvv 为保留值（两操作数
+# 写法），没有 256 位形式，也没有 EVEX 形式（iced 的 Code 表同样只有
+# VEX_VAESIMC_XMM 与 VEX_VAESKEYGENASSIST_XMM）。其余四条是 NDS 三操作数。
+#
+# EVEX 形式虽然占 4 字节前缀，但**不接受任何装饰符**：SDM 的操作数表
+# 没有 {k1}{z}，实测 NASM 报 `mask not permitted on this operand`、
+# iced-x86 报 `instruction doesn't support opmask registers`。故 EVEX 行
+# 一律标 NM，512 位内存源按 TFV 压缩 disp8（64 字节刻度，±64 走 disp8、
+# ±65 退 disp32）。
+#
+# 128/256 位 EVEX 只能由 xmm16-31/ymm16-31 触发（低编号寄存器先命中
+# VEX 行）；与其它 EVEX 族一样，LL<2 时额外要求 avx512vl。
+aesenc              xmm,xmm/m128            SSE.66.0F38:DC/r     aes
+aesenclast          xmm,xmm/m128            SSE.66.0F38:DD/r     aes
+aesdec              xmm,xmm/m128            SSE.66.0F38:DE/r     aes
+aesdeclast          xmm,xmm/m128            SSE.66.0F38:DF/r     aes
+aesimc              xmm,xmm/m128            SSE.66.0F38:DB/r     aes
+aeskeygenassist     xmm,xmm/m128,imm8       SSE.66.0F3A:DF/r+ib  aes
+
+vaesenc             vx,vx,vx/mvx            VEX.NDS.66.0F38:DC/r  vaes
+vaesenc             vzx,vzx,vzx/mvzx        EVEX.NDS.NM.66.0F38:DC/r.TFV  vaes+avx512f
+vaesenclast         vx,vx,vx/mvx            VEX.NDS.66.0F38:DD/r  vaes
+vaesenclast         vzx,vzx,vzx/mvzx        EVEX.NDS.NM.66.0F38:DD/r.TFV  vaes+avx512f
+vaesdec             vx,vx,vx/mvx            VEX.NDS.66.0F38:DE/r  vaes
+vaesdec             vzx,vzx,vzx/mvzx        EVEX.NDS.NM.66.0F38:DE/r.TFV  vaes+avx512f
+vaesdeclast         vx,vx,vx/mvx            VEX.NDS.66.0F38:DF/r  vaes
+vaesdeclast         vzx,vzx,vzx/mvzx        EVEX.NDS.NM.66.0F38:DF/r.TFV  vaes+avx512f
+vaesimc             xmm,xmm/m128            VEX.66.0F38:DB/r      vaes
+vaeskeygenassist    xmm,xmm/m128,imm8       VEX.66.0F3A:DF/r+ib   vaes

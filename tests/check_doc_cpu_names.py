@@ -30,7 +30,7 @@ SECTION = "### 9.3"
 
 # 文档中同样以反引号出现、但不是 cpu/isa 名称的词：字段名与伪指令名。
 NOT_NAMES = {
-    "parent", "max_bits", "data_bus", "addr_bus",
+    "parent", "max_bits", "data_bus", "addr_bus", "feat",
     "cpu", "section", "org", "all",
     # 节属性与 elf64 目标文件（P9）：属性关键字、伪指令名与字段名
     "exec", "write", "alloc", "progbits", "nobits",

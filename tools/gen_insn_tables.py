@@ -342,10 +342,19 @@ def fail(line: int, msg: str) -> None:
     sys.exit(1)
 
 
+def feat_expr(keys: tuple[str, ...] | None) -> str:
+    """把 feat 键集合转为 C 表达式：单键即常量名，多键按位或（AND 语义：
+    cpu 掩码必须同时含这些位）。"""
+    if not keys:
+        return "0"
+    return " | ".join(feat_ident(k) for k in keys)
+
+
 class Form:
     def __init__(self, mn: str, ops: list[str], role: int, pp: int,
                  map_: int, opc: int, ext: int, ib: bool, w: int, l: int,
-                 store: bool, kind: int, fix: bytes, feat: str | None,
+                 store: bool, kind: int, fix: bytes,
+                 feat: tuple[str, ...] | None,
                  line: int, esc: int = 0, x87mode: int = 0,
                  wait: bool = False, d64: int = 0, no66: int = 0,
                  imm: int = 0, modrm: int = 1, br: int = 0, opc2: int = 0,
@@ -859,9 +868,15 @@ def parse() -> list[Form]:
         if feat == "-":
             feat_key = None
         else:
-            if feat not in feat_keys:
-                fail(lineno, "unknown feature key '%s'" % feat)
-            feat_key = feat
+            # `a+b` 表示「两条扩展都必须具备」（位与语义）。顺序无关，
+            # 重复键视为书写错误，避免同一需求出现两种写法。
+            parts = feat.split("+")
+            if len(set(parts)) != len(parts):
+                fail(lineno, "duplicate feature key in '%s'" % feat)
+            for part in parts:
+                if part not in feat_keys:
+                    fail(lineno, "unknown feature key '%s'" % part)
+            feat_key = tuple(parts)
 
         forms.append(Form(mn, ops, role, pp, map_, opc, ext, ib, w, l,
                           store, kind, fix, feat_key, lineno, esc, x87mode,
@@ -1061,7 +1076,7 @@ def generate(forms: list[Form]) -> str:
                         1 if f.wait else 0, f.d64, f.no66, f.imm, f.modrm,
                         f.br, f.opc2, f.tuple, f.nomask, f.lig, f.bcst,
                         f.er, f.sae,
-                        feat_ident(f.feat) if f.feat else "0", f.mn))
+                        feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍
@@ -1074,7 +1089,7 @@ def generate(forms: list[Form]) -> str:
         n = 0
         while i + n < len(forms) and forms[i + n].mn == mn:
             n += 1
-        feat = feat_ident(forms[i].feat) if forms[i].feat else "0"
+        feat = feat_expr(forms[i].feat)
         defs.append((mn, feat, index, n))
         index += n
         i += n

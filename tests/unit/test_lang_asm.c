@@ -125,6 +125,46 @@ static void asm_fail(const char *src) {
     sbuf_free(&out);
 }
 
+/* 记录最后一条诊断文案，供 asm_fail_msg 做子串断言。诊断是用户可见
+ * 接口（见 AGENTS.md §6.3），能力缺口的文案要能说清缺哪几位扩展。 */
+static char g_last_diag[256];
+
+static void capture_sink(void *user, int level, const char *file, int line,
+                         int col, const char *message) {
+    (void)user;
+    (void)level;
+    (void)file;
+    (void)line;
+    (void)col;
+    snprintf(g_last_diag, sizeof g_last_diag, "%s", message);
+}
+
+static void asm_fail_msg(const char *src, const char *needle) {
+    SBuf out;
+    bool ok;
+
+    g_last_diag[0] = '\0';
+    diag_init(&g_diag, capture_sink, NULL);
+    diag_bind(&g_diag);
+    ok = asm_src(src, &out);
+    diag_init(&g_diag, quiet_sink, NULL);
+    diag_bind(&g_diag);
+
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    g_checks++;
+    if (strstr(g_last_diag, needle) == NULL) {
+        g_failures++;
+        fprintf(stderr, "FAIL %s:%d: diagnostic mismatch\n", __FILE__,
+                __LINE__);
+        fprintf(stderr, "  got:  %s\n  want substring: %s\n  source:\n%s\n",
+                g_last_diag, needle, src);
+    }
+    sbuf_free(&out);
+}
+
 static void run_tests(void) {
     diag_init(&g_diag, quiet_sink, NULL);
     diag_bind(&g_diag);
@@ -10866,6 +10906,250 @@ static void run_tests(void) {
     /* 错误路径：参数个数 */
     asm_fail("cpu f16c\nvcvtps2ph qword [rax], xmm1\n");
     asm_fail("cpu f16c\nvcvtph2ps xmm1\n");
+
+    /* ---------------- D3 AES-NI 与 VAES ----------------
+     * 期望字节来自 NASM 3.02（用例表与对拍脚本见 temp/gs/cmp_d3.py）。
+     * 三组事实：传统 AES-NI 是 66 0F38/0F3A 的 SSE 形式；VAES 的
+     * VEXIMC/VAESKEYGENASSIST 只有 VEX.128（无 256 版）；EVEX VAES
+     * 虽然占 4 字节前缀，但硬件不支持任何装饰符（无 {k}/{z}/广播/
+     * SAE——NASM 报 mask not permitted、iced 报 doesn't support
+     * opmask），故 EVEX 行一律带 NM，且 512 位内存源按 TFV 压缩
+     * disp8（64 字节刻度）。 */
+    /* 传统 AES-NI：六条，`cpu aes` 即启用 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDC, 0xCA};
+        asm_ok("cpu aes\naesenc xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDC, 0x08};
+        asm_ok("cpu aes\naesenc xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x38, 0xDC, 0xCA};
+        asm_ok("cpu aes\naesenc xmm9, xmm10\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDD, 0xCA};
+        asm_ok("cpu aes\naesenclast xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDE, 0xCA};
+        asm_ok("cpu aes\naesdec xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDF, 0xCA};
+        asm_ok("cpu aes\naesdeclast xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDB, 0xCA};
+        asm_ok("cpu aes\naesimc xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDB, 0x48, 0x10};
+        asm_ok("cpu aes\naesimc xmm1, [rax+16]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x38, 0xDB, 0xCA};
+        asm_ok("cpu aes\naesimc xmm9, xmm10\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0xDF, 0xCA, 0x01};
+        asm_ok("cpu aes\naeskeygenassist xmm1, xmm2, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0xDF, 0x08, 0x81};
+        asm_ok("cpu aes\naeskeygenassist xmm1, [rax], 0x81\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x3A, 0xDF, 0xCA, 0xFF};
+        asm_ok("cpu aes\naeskeygenassist xmm9, xmm10, 0xFF\n", w, sizeof w);
+    }
+    /* 型号行补齐 `aes` 后可编；`vaes` 键按 `avx,aes` 求闭包，因此
+     * `cpu vaes` 也能编传统 AES-NI */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDC, 0xCA};
+        asm_ok("cpu westmere\naesenc xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDC, 0xCA};
+        asm_ok("cpu haswell\naesenc xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xDC, 0xCA};
+        asm_ok("cpu vaes\naesenc xmm1, xmm2\n", w, sizeof w);
+    }
+    /* VEX VAES：128/256 两档，NDS 三操作数 */
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xDC, 0xCB};
+        asm_ok("cpu vaes\nvaesenc xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xDC, 0x08};
+        asm_ok("cpu vaes\nvaesenc xmm1, xmm2, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0x42, 0x29, 0xDC, 0xCB};
+        asm_ok("cpu vaes\nvaesenc xmm9, xmm10, xmm11\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};
+        asm_ok("cpu vaes\nvaesenc ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0x48, 0x20};
+        asm_ok("cpu vaes\nvaesenc ymm1, ymm2, [rax+32]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0x42, 0x2D, 0xDC, 0x48, 0x40};
+        asm_ok("cpu vaes\nvaesenc ymm9, ymm10, [r8+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xDD, 0xCB};
+        asm_ok("cpu vaes\nvaesenclast xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDD, 0xCB};
+        asm_ok("cpu vaes\nvaesenclast ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xDE, 0xCB};
+        asm_ok("cpu vaes\nvaesdec xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDE, 0xCB};
+        asm_ok("cpu vaes\nvaesdec ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xDF, 0xCB};
+        asm_ok("cpu vaes\nvaesdeclast xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDF, 0xCB};
+        asm_ok("cpu vaes\nvaesdeclast ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    /* VAESIMC / VAESKEYGENASSIST：只有 VEX.128，vvvv 为保留值 */
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x79, 0xDB, 0xCA};
+        asm_ok("cpu vaes\nvaesimc xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x79, 0xDB, 0x08};
+        asm_ok("cpu vaes\nvaesimc xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0x42, 0x79, 0xDB, 0xCA};
+        asm_ok("cpu vaes\nvaesimc xmm9, xmm10\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0xDF, 0xCA, 0x03};
+        asm_ok("cpu vaes\nvaeskeygenassist xmm1, xmm2, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0xDF, 0x08, 0xFD};
+        asm_ok("cpu vaes\nvaeskeygenassist xmm1, [rax], 0xFD\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0x43, 0x79, 0xDF, 0xCA, 0x7F};
+        asm_ok("cpu vaes\nvaeskeygenassist xmm9, xmm10, 0x7F\n", w, sizeof w);
+    }
+    /* AMD 侧：Zen 3 有 VAES 但无 AVX-512 */
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};
+        asm_ok("cpu zen3\nvaesenc ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    /* EVEX VAES：128/256 只能靠高编号寄存器触发（低编号会命中 VEX） */
+    {
+        const unsigned char w[] = {0x62, 0xA2, 0x6D, 0x00, 0xDC, 0xCB};
+        asm_ok("cpu icelake\nvaesenc xmm17, xmm18, xmm19\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE2, 0x6D, 0x20, 0xDC, 0x08};
+        asm_ok("cpu icelake\nvaesenc ymm17, ymm18, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDC, 0xCB};
+        asm_ok("cpu icelake\nvaesenc zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDC, 0x08};
+        asm_ok("cpu icelake\nvaesenc zmm1, zmm2, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xA2, 0x6D, 0x40, 0xDC, 0xCB};
+        asm_ok("cpu icelake\nvaesenc zmm17, zmm18, zmm19\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDD, 0xCB};
+        asm_ok("cpu icelake\nvaesenclast zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    /* disp8 按 64 字节压缩：±64 走 disp8，±63/±65 退 disp32 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDE, 0x48, 0x01};
+        asm_ok("cpu icelake\nvaesdec zmm1, zmm2, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDE, 0x48, 0xFF};
+        asm_ok("cpu icelake\nvaesdec zmm1, zmm2, [rax-64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDE, 0x88, 0x3F,
+                                   0x00, 0x00, 0x00};
+        asm_ok("cpu icelake\nvaesdec zmm1, zmm2, [rax+63]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDE, 0x88, 0xBF,
+                                   0xFF, 0xFF, 0xFF};
+        asm_ok("cpu icelake\nvaesdec zmm1, zmm2, [rax-65]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDF, 0xCB};
+        asm_ok("cpu icelake\nvaesdeclast zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    /* Zen 4：AVX-512 与 VAES 同时具备 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xDC, 0xCB};
+        asm_ok("cpu zen4\nvaesenc zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    /* 错误路径：门控（aes / vaes / avx512f 三把钥匙各测一次） */
+    asm_fail("cpu sse42\naesenc xmm1, xmm2\n");              /* 需 aes */
+    asm_fail("cpu avx\naesenc xmm1, xmm2\n");                /* 需 aes */
+    asm_fail("cpu avx\nvaesenc xmm1, xmm2, xmm3\n");         /* 需 vaes */
+    asm_fail("cpu aes\nvaesenc xmm1, xmm2, xmm3\n");         /* 需 vaes */
+    asm_fail("cpu haswell\nvaesenc ymm1, ymm2, ymm3\n"); /* 需 vaes */
+    asm_fail("cpu vaes\nvaesenc zmm1, zmm2, zmm3\n");  /* 需 avx512f */
+    asm_fail("cpu avx512f\nvaesenc zmm1, zmm2, zmm3\n"); /* 需 vaes */
+    asm_fail("cpu avx512f\nvaesenc xmm17, xmm18, xmm19\n"); /* 需 vaes */
+    asm_fail("cpu skylake-avx512\nvaesenc zmm1, zmm2, zmm3\n"); /* 无vaes */
+    asm_fail("cpu zen3\nvaesenc zmm1, zmm2, zmm3\n");  /* Zen 3 无 AVX-512 */
+    asm_fail("cpu cascadelake\nvaesenc ymm1, ymm2, ymm3\n");
+    /* 错误路径：无 256 位 VAESIMC / 无同宽混用 */
+    asm_fail("cpu vaes\nvaesimc ymm1, ymm2\n");
+    asm_fail("cpu vaes\nvaeskeygenassist ymm1, ymm2, 3\n");
+    asm_fail("cpu aes\naesenc ymm1, ymm2\n");
+    asm_fail("cpu aes\naesenc xmm1, ymm2\n");
+    asm_fail("cpu aes\naesimc xmm1, ymm2, 3\n");
+    asm_fail("cpu vaes\nvaesenc xmm1, xmm2, ymm3\n");
+    asm_fail("cpu vaes\nvaesenc ymm1, xmm2, ymm3\n");
+    /* 错误路径：参数个数与立即数 */
+    asm_fail("cpu aes\naeskeygenassist xmm1, xmm2\n");
+    asm_fail("cpu aes\naeskeygenassist xmm1, xmm2, 256\n");
+    asm_fail("cpu vaes\nvaesenc xmm1, xmm2\n");
+    asm_fail("cpu vaes\nvaeskeygenassist xmm1, xmm2\n");
+    /* 错误路径：EVEX VAES 不接受任何装饰符（NM） */
+    asm_fail("cpu icelake\nvaesenc zmm1{k1}, zmm2, zmm3\n");
+    asm_fail("cpu icelake\nvaesenc zmm1{k1}{z}, zmm2, zmm3\n");
+    asm_fail("cpu icelake\nvaesenc xmm17{k1}, xmm18, xmm19\n");
+    asm_fail("cpu icelake\nvaesenc zmm1, zmm2, zmm3, {sae}\n");
+    asm_fail("cpu icelake\nvaesenc zmm1, zmm2, dword [rax]{1to16}\n");
+    /* 能力缺口的文案：单键与组合两种。组合按位序用 " and " 连接，
+     * 顺序见 cpus.dat 的 [isa] 声明序（avx512f 在 vaes 之前）。 */
+    asm_fail_msg("cpu sse42\naesenc xmm1, xmm2\n", "requires AES-NI");
+    asm_fail_msg("cpu avx512f\nvaesenc ymm1, ymm2, ymm3\n",
+                 "requires VAES");
+    asm_fail_msg("cpu vaes\nvaesenc zmm1, zmm2, zmm3\n",
+                 "requires AVX-512F and VAES");
+    asm_fail_msg("cpu haswell\nvaesdec zmm1, zmm2, zmm3\n",
+                 "requires VAES");
 }
 
 TEST_MAIN()

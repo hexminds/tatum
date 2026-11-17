@@ -2030,13 +2030,16 @@ static bool cpu_has(const Asm *a, CpuFeat feat) {
 
 static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
                        int col) {
+    char feat_name[192];
+
     if (cpu_has(a, feat)) {
         return true;
     }
     diag_error_at(a->file, line, col,
                   "instruction '%s' requires %s, which is not enabled by cpu "
                   "'%s'",
-                  mn, cpu_feat_name(feat), a->cpu_name);
+                  mn, cpu_feat_name(feat, feat_name, sizeof feat_name),
+                  a->cpu_name);
     return false;
 }
 
@@ -3755,6 +3758,10 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     bool high_skip = false;   /* 有形式因 16..31 号向量寄存器被跳过 */
     bool high_vec = ol_uses_high_vec(ol);
     bool bcst_mismatch = false;
+    /* 有形式操作数形状全中、只是当前 cpu 缺对应扩展。此时能力缺口比
+     * 「操作数类型不对」更贴近真实原因（`cpu avx512f` 下写
+     * `vaesenc zmm1, zmm2, zmm3`：形状对得上 EVEX 行，缺的是 vaes）。 */
+    bool feat_full = false;
     int  bcst_got = 0;
     const Operand *bcst_op = NULL;
     /* 首个因能力缺口被跳过的形式要求。以助记符级要求为初值：全形式都
@@ -3833,6 +3840,7 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 if (!feat_blocked) {
                     feat_blocked = f->feat;
                 }
+                feat_full = true;
                 continue;
             }
             /* AVX512VL：128/256 位的 EVEX 形式在硬件上属于 VL 扩展，
@@ -3860,6 +3868,13 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         diag_error_at(a->file, bcst_op->line, bcst_op->col,
                       "invalid broadcast count '{%dto%d}' for '%s'", 1,
                       bcst_got, d->mn);
+        return false;
+    }
+
+    /* 有形式形状全中、只缺扩展：优先报能力缺口，否则用户会看到
+     * 「操作数必须是 xmm/ymm」这类误导性提示。 */
+    if (feat_full) {
+        cpu_allows(a, feat_blocked, d->mn, line, col);
         return false;
     }
 

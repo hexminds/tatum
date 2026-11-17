@@ -59,6 +59,7 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_AVX512VL (1ull << 38)
 #define CPU_FEAT_AVX512ER (1ull << 39)
 #define CPU_FEAT_AVX512PF (1ull << 40)
+#define CPU_FEAT_VAES (1ull << 41)
 
 typedef struct {
     const char *name;
@@ -112,23 +113,23 @@ static const CpuDef CPU_DEFS[] = {
     {"core2", 0x0000000000007FFFull, 64},
     {"penryn", 0x000000000000FFFFull, 64},
     {"nehalem", 0x000000000007FFFFull, 64},
-    {"westmere", 0x000000000007FFFFull, 64},
-    {"sandybridge", 0x00000000007FFFFFull, 64},
-    {"ivybridge", 0x0000000000FFFFFFull, 64},
-    {"haswell", 0x00000000E3FFFFFFull, 64},
-    {"broadwell", 0x00000002E3FFFFFFull, 64},
-    {"skylake", 0x00000002E3FFFFFFull, 64},
-    {"kabylake", 0x00000002E3FFFFFFull, 64},
-    {"coffeelake", 0x00000002E3FFFFFFull, 64},
-    {"icelake", 0x0000007AE7FFFFFFull, 64},
-    {"cometlake", 0x00000002E3FFFFFFull, 64},
-    {"tigerlake", 0x0000007EE7FFFFFFull, 64},
-    {"alderlake", 0x00000006E3FFFFFFull, 64},
-    {"raptorlake", 0x00000006E3FFFFFFull, 64},
-    {"skylake-avx512", 0x0000007EE7FFFFFFull, 64},
-    {"avx512", 0x0000007EE7FFFFFFull, 64},
-    {"cascadelake", 0x0000007EE7FFFFFFull, 64},
-    {"sapphirerapids", 0x0000007EE7FFFFFFull, 64},
+    {"westmere", 0x000000010007FFFFull, 64},
+    {"sandybridge", 0x00000001007FFFFFull, 64},
+    {"ivybridge", 0x0000000100FFFFFFull, 64},
+    {"haswell", 0x00000001E3FFFFFFull, 64},
+    {"broadwell", 0x00000003E3FFFFFFull, 64},
+    {"skylake", 0x00000003E3FFFFFFull, 64},
+    {"kabylake", 0x00000003E3FFFFFFull, 64},
+    {"coffeelake", 0x00000003E3FFFFFFull, 64},
+    {"icelake", 0x0000027BE7FFFFFFull, 64},
+    {"cometlake", 0x00000003E3FFFFFFull, 64},
+    {"tigerlake", 0x0000027FE7FFFFFFull, 64},
+    {"alderlake", 0x00000207E3FFFFFFull, 64},
+    {"raptorlake", 0x00000207E3FFFFFFull, 64},
+    {"skylake-avx512", 0x0000007FE7FFFFFFull, 64},
+    {"avx512", 0x0000007FE7FFFFFFull, 64},
+    {"cascadelake", 0x0000007FE7FFFFFFull, 64},
+    {"sapphirerapids", 0x0000027FE7FFFFFFull, 64},
     {"am386", 0x0000000000000007ull, 32},
     {"am486", 0x000000000000008Full, 32},
     {"am5x86", 0x000000000000008Full, 32},
@@ -150,8 +151,8 @@ static const CpuDef CPU_DEFS[] = {
     {"excavator", 0x0000000171FFFFFFull, 64},
     {"zen", 0x00000003F3FFFFFFull, 64},
     {"zen2", 0x00000003F3FFFFFFull, 64},
-    {"zen3", 0x00000003F3FFFFFFull, 64},
-    {"zen4", 0x0000007BF7FFFFFFull, 64},
+    {"zen3", 0x00000203F3FFFFFFull, 64},
+    {"zen4", 0x0000027BF7FFFFFFull, 64},
     {"x64", 0x0000000000001E7Full, 64},
     {"generic64", 0x0000000000001E7Full, 64},
     {"baseline", 0x0000000000001E7Full, 64},
@@ -200,6 +201,7 @@ static const CpuDef ISA_DEFS[] = {
     {"avx512vl", 0x0000004007FFFE3Full, 64},
     {"avx512er", 0x0000008007FFFE3Full, 64},
     {"avx512pf", 0x0000010007FFFE3Full, 64},
+    {"vaes", 0x00000201003FFE3Full, 64},
 };
 
 typedef struct {
@@ -436,93 +438,105 @@ static const CpuDef *cpu_isa_lookup(const char *name) {
     return NULL;
 }
 
-static const char *cpu_feat_name(CpuFeat feat) {
-    switch (feat) {
-    case CPU_FEAT_I8086:
-        return "8086";
-    case CPU_FEAT_I286:
-        return "i286";
-    case CPU_FEAT_I386:
-        return "i386";
-    case CPU_FEAT_I486:
-        return "i486";
-    case CPU_FEAT_I586:
-        return "Pentium";
-    case CPU_FEAT_I686:
-        return "P6";
-    case CPU_FEAT_X8664:
-        return "x86-64";
-    case CPU_FEAT_X87:
-        return "x87";
-    case CPU_FEAT_MMX:
-        return "MMX";
-    case CPU_FEAT_CX8:
-        return "CX8";
-    case CPU_FEAT_CX16:
-        return "CX16";
-    case CPU_FEAT_SSE:
-        return "SSE";
-    case CPU_FEAT_SSE2:
-        return "SSE2";
-    case CPU_FEAT_SSE3:
-        return "SSE3";
-    case CPU_FEAT_SSSE3:
-        return "SSSE3";
-    case CPU_FEAT_SSE41:
-        return "SSE4.1";
-    case CPU_FEAT_SSE42:
-        return "SSE4.2";
-    case CPU_FEAT_RDTSCP:
-        return "RDTSCP";
-    case CPU_FEAT_POPCNT:
-        return "POPCNT";
-    case CPU_FEAT_MOVBE:
-        return "MOVBE";
-    case CPU_FEAT_ABM:
-        return "ABM";
-    case CPU_FEAT_AVX:
-        return "AVX";
-    case CPU_FEAT_XSAVE:
-        return "XSAVE";
-    case CPU_FEAT_RDRAND:
-        return "RDRAND";
-    case CPU_FEAT_BMI1:
-        return "BMI1";
-    case CPU_FEAT_AVX2:
-        return "AVX2";
-    case CPU_FEAT_AVX512F:
-        return "AVX-512F";
-    case CPU_FEAT_AMD3DNOW:
-        return "3DNow!";
-    case CPU_FEAT_SSE4A:
-        return "SSE4a";
-    case CPU_FEAT_FMA:
-        return "FMA";
-    case CPU_FEAT_F16C:
-        return "F16C";
-    case CPU_FEAT_BMI2:
-        return "BMI2";
-    case CPU_FEAT_AES:
-        return "AES-NI";
-    case CPU_FEAT_RDSEED:
-        return "RDSEED";
-    case CPU_FEAT_PKU:
-        return "PKU";
-    case CPU_FEAT_AVX512CD:
-        return "AVX-512CD";
-    case CPU_FEAT_AVX512BW:
-        return "AVX-512BW";
-    case CPU_FEAT_AVX512DQ:
-        return "AVX-512DQ";
-    case CPU_FEAT_AVX512VL:
-        return "AVX-512VL";
-    case CPU_FEAT_AVX512ER:
-        return "AVX-512ER";
-    case CPU_FEAT_AVX512PF:
-        return "AVX-512PF";
-    default:
+/* 单个能力位（0..63）的显示名，位序与 cpus.dat 的 [isa] 声明顺序一致。
+ * 组合能力（数据行把 feat 写作 `a+b`）由 cpu_feat_name 按位拆分后拼接。 */
+static const char *const CPU_FEAT_NAMES[] = {
+    "8086",
+    "i286",
+    "i386",
+    "i486",
+    "Pentium",
+    "P6",
+    "x86-64",
+    "x87",
+    "MMX",
+    "CX8",
+    "CX16",
+    "SSE",
+    "SSE2",
+    "SSE3",
+    "SSSE3",
+    "SSE4.1",
+    "SSE4.2",
+    "RDTSCP",
+    "POPCNT",
+    "MOVBE",
+    "ABM",
+    "AVX",
+    "XSAVE",
+    "RDRAND",
+    "BMI1",
+    "AVX2",
+    "AVX-512F",
+    "3DNow!",
+    "SSE4a",
+    "FMA",
+    "F16C",
+    "BMI2",
+    "AES-NI",
+    "RDSEED",
+    "PKU",
+    "AVX-512CD",
+    "AVX-512BW",
+    "AVX-512DQ",
+    "AVX-512VL",
+    "AVX-512ER",
+    "AVX-512PF",
+    "VAES",
+};
+
+static const char *cpu_feat_single_name(unsigned bit) {
+    if (bit < sizeof CPU_FEAT_NAMES / sizeof CPU_FEAT_NAMES[0]) {
+        return CPU_FEAT_NAMES[bit];
+    }
+    return "an unsupported instruction set";
+}
+
+/* 能力显示名。单键原样返回静态名；组合位用 " and " 连接写入 buf
+ * （数据行的 feat 列允许 `a+b`，如 vaes+avx512f）。buf 为 NULL 或容量
+ * 不足时退回笼统描述，不截断出半个名字。 */
+static const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
+    const char *first = NULL;
+    size_t k = 0;
+    int n = 0;
+
+    if (buf == NULL || cap == 0) {
         return "an unsupported instruction set";
     }
+    buf[0] = '\0';
+    for (unsigned b = 0; b < 64; b++) {
+        if (((feat >> b) & 1ull) == 0) {
+            continue;
+        }
+        const char *name = cpu_feat_single_name(b);
+        size_t len = 0;
+        while (name[len]) {
+            len++;
+        }
+        size_t sep = (n > 0) ? 5 : 0; /* " and " */
+        if (k + sep + len + 1 > cap) {
+            buf[0] = '\0';
+            return "an unsupported instruction set";
+        }
+        if (sep) {
+            const char *sp = " and ";
+            for (size_t i = 0; i < 5; i++) {
+                buf[k++] = sp[i];
+            }
+        }
+        for (size_t i = 0; i < len; i++) {
+            buf[k++] = name[i];
+        }
+        buf[k] = '\0';
+        if (n == 0) {
+            first = name;
+        }
+        n++;
+    }
+    if (n == 0) {
+        return "an unsupported instruction set";
+    }
+    return (n == 1) ? first : buf;
 }
 
 #endif /* TATUM_LANG_CPU_TABLES_H */

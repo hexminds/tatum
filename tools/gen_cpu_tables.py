@@ -102,7 +102,7 @@ def load_dat() -> tuple[dict[str, dict], list[str], list[dict]]:
             isa[key] = {
                 "key": key,
                 "display": display,
-                "parent": parent,
+                "parents": [] if parent == "-" else parent.split(","),
                 "class": cls,
                 "min_bits": parse_count(bits, lineno, "min_bits"),
                 "line": lineno,
@@ -131,10 +131,13 @@ def load_dat() -> tuple[dict[str, dict], list[str], list[dict]]:
     if not order:
         fail("no [isa] entries")
     for key in order:
-        parent = isa[key]["parent"]
-        if parent != "-" and parent not in isa:
-            fail("parent '%s' of '%s' is not defined" % (parent, key),
-                 isa[key]["line"])
+        for parent in isa[key]["parents"]:
+            if parent not in isa:
+                fail("parent '%s' of '%s' is not defined" % (parent, key),
+                     isa[key]["line"])
+            if parent == key:
+                fail("isa key '%s' lists itself as parent" % key,
+                     isa[key]["line"])
     return isa, order, cpus
 
 
@@ -189,14 +192,19 @@ REGS = load_regs()
 
 
 def closure(key: str, isa: dict[str, dict]) -> set[str]:
-    """沿 parent 链收集 key 及其全部祖先。"""
+    """收集 key 及其全部祖先（父级可多个，故为 DAG 闭包）。"""
     out: set[str] = set()
-    cur = key
-    while cur != "-":
-        if cur in out:
-            fail("parent chain of '%s' forms a cycle at '%s'" % (key, cur))
-        out.add(cur)
-        cur = isa[cur]["parent"]
+
+    def walk(k: str, chain: tuple[str, ...]) -> None:
+        if k in chain:
+            fail("parent chain of '%s' forms a cycle at '%s'" % (key, k))
+        if k in out:
+            return
+        out.add(k)
+        for p in isa[k]["parents"]:
+            walk(p, chain + (k,))
+
+    walk(key, ())
     return out
 
 
@@ -403,17 +411,68 @@ static const CpuDef *cpu_isa_lookup(const char *name) {
     return NULL;
 }
 
-static const char *cpu_feat_name(CpuFeat feat) {
-    switch (feat) {
+/* 单个能力位（0..63）的显示名，位序与 cpus.dat 的 [isa] 声明顺序一致。
+ * 组合能力（数据行把 feat 写作 `a+b`）由 cpu_feat_name 按位拆分后拼接。 */
+static const char *const CPU_FEAT_NAMES[] = {
 """)
 
     for key, display in FEATURES:
-        lines.append('    case %s:\n        return "%s";\n'
-                     % (feat_ident(key), display))
+        lines.append('    "%s",\n' % display)
 
-    lines.append(r"""    default:
+    lines.append(r"""};
+
+static const char *cpu_feat_single_name(unsigned bit) {
+    if (bit < sizeof CPU_FEAT_NAMES / sizeof CPU_FEAT_NAMES[0]) {
+        return CPU_FEAT_NAMES[bit];
+    }
+    return "an unsupported instruction set";
+}
+
+/* 能力显示名。单键原样返回静态名；组合位用 " and " 连接写入 buf
+ * （数据行的 feat 列允许 `a+b`，如 vaes+avx512f）。buf 为 NULL 或容量
+ * 不足时退回笼统描述，不截断出半个名字。 */
+static const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
+    const char *first = NULL;
+    size_t k = 0;
+    int n = 0;
+
+    if (buf == NULL || cap == 0) {
         return "an unsupported instruction set";
     }
+    buf[0] = '\0';
+    for (unsigned b = 0; b < 64; b++) {
+        if (((feat >> b) & 1ull) == 0) {
+            continue;
+        }
+        const char *name = cpu_feat_single_name(b);
+        size_t len = 0;
+        while (name[len]) {
+            len++;
+        }
+        size_t sep = (n > 0) ? 5 : 0; /* " and " */
+        if (k + sep + len + 1 > cap) {
+            buf[0] = '\0';
+            return "an unsupported instruction set";
+        }
+        if (sep) {
+            const char *sp = " and ";
+            for (size_t i = 0; i < 5; i++) {
+                buf[k++] = sp[i];
+            }
+        }
+        for (size_t i = 0; i < len; i++) {
+            buf[k++] = name[i];
+        }
+        buf[k] = '\0';
+        if (n == 0) {
+            first = name;
+        }
+        n++;
+    }
+    if (n == 0) {
+        return "an unsupported instruction set";
+    }
+    return (n == 1) ? first : buf;
 }
 
 #endif /* TATUM_LANG_CPU_TABLES_H */
