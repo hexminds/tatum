@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -32,12 +32,14 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2294 行 / 2016 个形式 / 991 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2327 行 / 2022 个形式 / 995 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR），操作数类型词 57 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
-操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。新增指令的具体
+操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
+`+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）。
+新增指令的具体
 操作步骤、核对命令与检查清单见 `docs/guide-add-instruction.md`。
 
 "增加指令不改 C"只在第一层成立，实际是三层边界：
@@ -133,6 +135,8 @@ tatum 占优：
 | D1 | FMA3（`vfmadd/vfmsub/vfnmadd/vfnmsub` 的 132/213/231 三序 × ps/pd/ss/sd，含 `vfmaddsub/vfmsubadd`） | ✅ 已实施（2026-11-16，记录见 §5） |
 | D2 | F16C（`vcvtph2ps`/`vcvtps2ph`，后者为 `/s` 存储 + imm8 舍入） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D3 | AES-NI（传统 SSE 六条）与 VAES（VEX/EVEX；`feat` 组合键 `vaes+avx512f`） | ✅ 已实施（2026-11-17，记录见 §5） |
+| D4 | BMI2（`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`；新增 `NDS3` 角色） | ✅ 已实施（2026-11-17，记录见 §5） |
+| D5 | SSE4a（`movntss`/`movntsd`/`extrq`/`insertq`；新增 `+ib2` 双立即数） | ✅ 已实施（2026-11-17，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -221,6 +225,49 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-17：D5 SSE4a（新增 `+ib2` 双立即数）
+
+- **起点**：D 组第五片。交接标注的评估点成立——`extrq`/`insertq` 的双
+  立即数形式在 ModRM 之后连续两个 imm8，而 `InsnForm.ib` 此前是布尔
+  （只有"末尾追加一个 imm8"一档），表达不了。
+- **改法（表单层）**：`ib` 由布尔改为计数（0/1/2），后缀 `+ib`/`+ib2`；
+  生成器校验"末尾 `ib` 个操作数必须都是 `imm8`"，并把 `rm_idx`/`reg_idx`
+  的"最后一个非 imm8 操作数"改为 `nops-1-ib`；`lang_asm.c` 的发射改为
+  `emit_trailing_imm8` 循环（按操作数书写顺序逐字节发出），
+  `insn_imm_selectable` 逐个检查 `strict` 宽度。匹配逻辑零改动。
+- **一处生成器坑**：输出模板原先写作 `1 if f.ib else 0`，把计数压回
+  布尔——数据侧写 `+ib2` 后生成物仍是 `.ib = 1`，只发出第一个立即数，
+  表现为"这条指令汇编失败"（第二个 imm8 变成多余操作数）。改为直接
+  输出 `f.ib`。教训：**改字段语义时要连带检查输出模板**，否则生成物
+  与数据源看起来一致、检查脚本也过。
+- **数据**：6 个形式 / 4 个助记符（形式 2016→2022、助记符 991→995；
+  `insns.dat` 含注释 2294→2327 行）。
+- **七条实测结论**（NASM 3.02）：
+  1. `extrq xmm, imm8, imm8` 是 `66 0F 78 /0 ib ib`——ModRM.reg 是
+     **固定 /0**，唯一的 xmm 在 ModRM.rm；写成 `/r` 会编出
+     `66 0F 78 C9`（xmm1 同时进 reg 与 rm）这类错字节。
+  2. `insertq xmm, xmm, imm8, imm8` 是 `F2 0F 78 /r ib ib`——reg=目的、
+     rm=源，与它的寄存器形式同一套角色，两个助记符的唯一结构差异就在这里。
+  3. 寄存器形式另用 `0F 79`（`extrq` 配 66、`insertq` 配 F2）；不存在
+     "寄存器双源 + 两个立即数"的混合形态。
+  4. **没有内存源形式**：`extrq xmm1, [rax]`、`insertq xmm1, [rax], 3, 2`
+     都被 NASM 判非法（交接记录里"内存源 + 两个 imm8"的猜测被否定）。
+  5. `movntss`/`movntsd` 是 `F3`/`F2 0F 2B /s`：源 xmm 在 reg、目的内存
+     在 rm，各只有一种内存宽度（m32/m64），宽度写错报 `operand size
+     mismatch`。
+  6. 高位寄存器只靠 REX 扩展：xmm8–15 合法（`66 41 0F 78 C1`），
+     xmm16 起被拒——没有 EVEX 回退。
+  7. 立即数值域的既有差异延续：NASM 把 `extrq xmm1, 256, 0` 静默截成
+     `0x00`，tatum 报越界；长度语义（≤64）两侧都不校验。
+- **门控**：`sse4a` 与 `sse4.1`/`sse4.2` 同挂 `sse3`，三者是**兄弟而非
+  父子**——`cpu sse3`/`sse41`/`sse42` 一律编不出这四条，要 `cpu sse4a`
+  或含该键的 AMD 型号（`k10`、`zen4` 等）。
+- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控、3 条「tatum 更严」
+  单侧断言）；iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用
+  `immediate8`/`immediate8_2nd` 核对）；12 个历史对拍套件（B4、B5 七片、
+  D1、D2、D3、D4，共 1426 例）全 0 差异；`test_lang_asm` 6204→6292；
+  Debug/Release 各 215/215、零告警。
 
 ### 2026-11-17：D4 BMI2（新增 NDS3 角色）
 

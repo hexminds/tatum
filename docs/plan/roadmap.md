@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -66,13 +66,14 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
-| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C、D3 AES-NI/VAES、D4 BMI2 已完成） | A | 数据为主（D5 有评估点） |
+| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C、D3 AES-NI/VAES、D4 BMI2、D5 SSE4a 均已完成） | A | 数据为主（D3/D4/D5 各有一个评估点） |
 | D6 | MMX 评估 | 无 | 评估 |
 | E | 手写编码器迁移评估 | 无 | 评估 |
 | F | 性能改进（可选） | 无 | 重构 |
 
 执行顺序：A →（B1 与 C1/C2 并行）→ B2/B3 → C3 → B4 → D1–D5 → E → F。
-D1 于 2026-11-16、D2/D3/D4 于 2026-11-17 完成，D 组待续 D5。
+D1 于 2026-11-16、D2/D3/D4/D5 于 2026-11-17 完成，D 组只剩 D6（MMX
+评估）。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
 
@@ -285,7 +286,7 @@ k 的位置，未改 EVEX 路径。
   B2.5 批次的 76 例回归 0 差异。
 
 
-## 6. 任务组 D：VEX 时代缺口（D1–D4 已完成，D5–D6 未开始）
+## 6. 任务组 D：VEX 时代缺口（D1–D5 已完成，D6 未开始）
 
 依据：`cpus.dat` 中 `fma`/`f16c`/`aes`/`bmi2`/`sse4a` 键已存在且无指令
 使用。
@@ -296,7 +297,7 @@ k 的位置，未改 EVEX 路径。
 | D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入，**已完成**） | 数据为主（顺带修了一处存储形式的舍入缺陷） |
 | D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类（**已完成**） | 评估点已落地：`feat` 现支持 `a+b` 组合、`cpus.dat` 的 `parent` 支持逗号（`vaes` = `avx,aes`） |
 | D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx`（**已完成**） | 评估点已落地：新增 `NDS3` 角色（vvvv=第三操作数、rm 前移） |
-| D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq` | **评估点**：双立即数需 `+ib2` |
+| D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq`（**已完成**） | 评估点已落地：新增 `+ib2` 双立即数（`InsnForm.ib` 由布尔改为计数） |
 | D6 MMX | 评估 mm0–mm7 寄存器类与 0F 编码成本 | 默认延后；实施前须改 §9.7 |
 
 **D1 完成情况**（2026-11-16）：
@@ -373,6 +374,24 @@ k 的位置，未改 EVEX 路径。
 - **验证**：NASM 3.02 对拍 91 例 0 差异（含 4 条「tatum 更严」单侧
   断言）；iced-x86 1.22.0 解码 24 例全一致；10 个历史套件全 0 差异；
   `test_lang_asm` 6042→6204；Debug/Release ctest 均 215/215。细节见
+  `design-insn-tables.md` §5。
+
+**D5 完成情况**（2026-11-17）：
+
+- **评估点落地**：`extrq`/`insertq` 的双立即数形式在 ModRM 之后连续
+  两个 imm8，而 `InsnForm.ib` 此前只是布尔。改法：`ib` 改为计数
+  （0/1/2）、新增后缀 `+ib2`，发射走 `emit_trailing_imm8` 循环，
+  「最后一个非 imm8 操作数」的索引统一写成 `nops-1-ib`。
+- **数据**：6 个形式 / 4 个助记符（形式 2016→2022、助记符 991→995）。
+  四条都是传统 SSE 编码，没有 VEX/EVEX、没有 16 位与内存源形式。
+- **两条结构事实**：`extrq` 的双立即数形式 ModRM.reg 是**固定 `/0`**
+  （唯一 xmm 在 rm），`insertq` 的同位置是目的寄存器（`/r`）；
+  `movntss`/`movntsd` 是 `F3`/`F2 0F 2B /s`，只有 m32/m64 一种宽度。
+- **门控**：`sse4a` 与 `sse4.1`/`sse4.2` 同挂 `sse3`，是兄弟而非父子，
+  `cpu sse4.1` 编不出这四条。
+- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控）；iced-x86
+  1.22.0 解码 20 例全一致；12 个历史套件 1426 例全 0 差异；
+  `test_lang_asm` 6204→6292；Debug/Release ctest 均 215/215。细节见
   `design-insn-tables.md` §5。
 
 ## 7. 任务组 E：手写编码器迁移评估（未开始）

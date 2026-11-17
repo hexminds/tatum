@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -97,7 +97,7 @@ source_of_truth: true
 | FR-30 | AVX-512VL 门控：xmm/ymm 的 EVEX 形式须由 `avx512vl` 许可（`.LIG.` 标量形式豁免） | 已实现 |
 | FR-31 | 半宽目的/源转换与 `vfpclass` 广播 | 已实现 |
 | FR-32 | gather / scatter（VSIB 寻址） | 已实现 |
-| FR-33 | VEX 时代缺口：FMA3 / F16C / AES-NI / BMI2 / SSE4a | 部分（FMA3 见 FR-56、F16C 见 FR-58、AES-NI 见 FR-60、BMI2 见 FR-62；SSE4a 未实现） |
+| FR-33 | VEX 时代缺口：FMA3 / F16C / AES-NI / BMI2 / SSE4a | 已实现（FMA3 见 FR-56、F16C 见 FR-58、AES-NI 见 FR-60、BMI2 见 FR-62、SSE4a 见 FR-63） |
 | FR-34 | 标量浮点与 x87 指令 | 已实现 |
 | FR-35 | 手写编码器指令：`in`/`out`、描述符指令、字符串指令 | 已实现 |
 | FR-36 | CPU 与 isa 门控：`cpu` 指令接受的名字与扩展键集合 | 已实现 |
@@ -117,6 +117,7 @@ source_of_truth: true
 | FR-60 | AES-NI 与 VAES：传统六条（`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/`aeskeygenassist`，66 前缀 SSE 形式）与 `vaesenc`/`vaesenclast`/`vaesdec`/`vaesdeclast`（NDS 三操作数的 VEX 128/256 与 EVEX 三宽度，EVEX 无任何装饰符、512 位按 TFV 压缩 disp8）、`vaesimc`/`vaeskeygenassist`（只有 VEX.128） | 已实现 |
 | FR-61 | 组合能力要求：一个形式可同时要求多条扩展（`insns.dat` 的 `feat` 写 `a+b`，按位与判定），并可在 `cpus.dat` 用逗号父级定义跨分支的扩展（`vaes` = `avx,aes`）；诊断按位序列出全部缺口（`requires AVX-512F and VAES`），形状全中而能力不足时优先报缺口 | 已实现 |
 | FR-62 | BMI2 八条（`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`）的 VEX 32/64 位形式，以及支撑 BZHI 形状的新编码角色 `NDS3`（vvvv 取第三操作数、ModRM.rm 前移到第二操作数）；无 16 位形式，vvvv 位置只收寄存器，RORX 的 imm8 为真值（0..255） | 已实现 |
+| FR-63 | SSE4a 四条：`movntss`/`movntsd`（F3/F2 `0F 2B /s` 流式存储，m32/m64）与 `extrq`/`insertq`（`0F 79` 寄存器形式、`0F 78` 双立即数形式，EXTRQ 的 ModRM.reg 为固定 `/0`）；支撑双立即数的新后缀 `+ib2`（`InsnForm.ib` 由布尔改为计数 0/1/2，末尾 imm8 按操作数书写顺序逐个发出）；无 VEX/EVEX、无 16 位与内存源形式，`sse4a` 与 `sse4.1`/`sse4.2` 互不蕴含 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

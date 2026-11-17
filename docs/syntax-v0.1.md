@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1389,7 +1389,22 @@ dq 0x1234
   是 F2、`pext` 是 F3，不能按「同族同前缀」推；三操作数必须等宽；
   vvvv 位置只收寄存器，内存只能落在 rm（`pdep eax, [rax], ecx` 报错）。
   `cpu bmi2` 蕴含 `bmi1`（`cpus.dat` 的父级链），反之不成立。
-  剩余缺口为：SSE4a（D5）与 MMX（D6 待评估）。
+  SSE4a 已补（AMD 扩展）：`movntss`/`movntsd`（流式存储）与
+  `extrq`/`insertq`（位段抽取/插入），四条都是传统 SSE 编码，
+  **没有 VEX/EVEX、没有 16 位形式、没有内存源形式**。`movntss` 只收
+  `dword` 内存目的、`movntsd` 只收 `qword`（宽度写错报
+  `operand size mismatch`）。`extrq`/`insertq` 各有两形态：寄存器形式
+  （`extrq xmm1, xmm2`，66/F2 `0F 79`）与双立即数形式
+  （`extrq xmm1, 3, 2`、`insertq xmm1, xmm2, 3, 2`，`0F 78`）。双立即数
+  形式的 ModRM 角色不同：`extrq` 是固定 `/0` + 唯一 xmm 在 rm，
+  `insertq` 是 reg=目的、rm=源——把 `extrq` 写成 `/r` 会编出
+  `66 0F 78 C9`（xmm1 同时进 reg 与 rm）这类错字节。两个 imm8 按书写
+  顺序紧跟 ModRM，各占 1 字节（编码规格新增 `+ib2` 后缀）；值域
+  0..255，越界报错（NASM 按字节截断）。xmm8–xmm15 走 REX 扩展，
+  xmm16 起报错（无 EVEX 回退）。`sse4a` 与 `sse4.1`/`sse4.2` 同挂
+  `sse3`，是**兄弟而非父子**：`cpu sse4.1`/`sse4.2` 编不出这四条，
+  需要 `cpu sse4a` 或 AMD 型号（如 `k10`、`zen4`）。
+  剩余缺口为：MMX（D6 待评估）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

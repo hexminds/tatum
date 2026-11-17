@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1355,3 +1355,54 @@ source_of_truth: true
   （`rorx eax, ebx, 256`）仍按既有口径比 NASM 严格，已在测试里固定。
 - **详情**：`docs/design-insn-tables.md` §5「D4」条；
   `docs/guide-add-instruction.md` 陷阱 44。
+
+### 2026-11-17 P8-D5：SSE4a 四条与 +ib2 双立即数（6 个形式）
+
+- **提交**：待授权（本批改动集：`insns.dat` / 生成器 / `lang_asm.c` /
+  测试 / 8 份文档）。
+- **修改内容**：
+
+  - 数据（`tools/insns.dat`）：新增 D5 小节 6 个形式 / 4 个助记符——
+    `movntss`（`m32,xmm`，F3 `0F 2B /s`）、`movntsd`（`m64,xmm`，
+    F2 同款）、`extrq`（`0F 79 /r` 寄存器形式与 `66 0F 78 /0+ib2`
+    双立即数形式）、`insertq`（`F2 0F 79 /r` 与 `F2 0F 78 /r+ib2`）。
+    形式 2016→2022、助记符 991→995。
+  - 生成器（`tools/gen_insn_tables.py`）：三个编码正则的立即数后缀
+    放宽为 `+ib2?`，新增 `ib_count()`（`+ib`=1、`+ib2`=2）；`Form.ib`
+    由布尔改为计数；校验改为「末尾 `ib` 个操作数必须都是 `imm8`」；
+    `rm_idx`/`reg_idx` 的「最后一个非 imm8 操作数」改用 `len(ops)-1-ib`；
+    输出模板由 `1 if f.ib else 0` 改为直接输出计数。
+  - 发射器（`src/lang_asm.c`）：新增 `emit_trailing_imm8()`，三处
+    （SSE/VEX/EVEX）的单个 imm8 发射统一走它，按操作数书写顺序循环
+    发出；`form_ll` 与 `emit_insn_form` 的「最后一个非 imm8」索引改用
+    `f->ib`；`insn_imm_selectable` 逐个检查末尾每个 imm8 的 `strict`
+    宽度（原先只看最后一个）。
+  - 测试（`tests/unit/test_lang_asm.c`）：新增 D5 段 20 个正例、
+    24 个反例（`test_lang_asm` 6204→6292，共 +88 项检查）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
+  `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
+  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
+  `docs/plan/roadmap.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/development-status.md`。
+- **新增测试**：正例覆盖四条助记符的两种形态、双立即数顺序与值域
+  （0/255/-1 类边界）、高编号寄存器 xmm9/xmm14/xmm15、存储形式的
+  m32/m64 与 disp8（±8/±127/-128）与 disp32 回退、省略内存尺寸、
+  `strict byte` 双立即数；反例覆盖 `sse3`/`sse41` 门控（含文案断言）、
+  xmm16（无 EVEX 回退）、操作数个数（少给/多给立即数）、imm8 越界、
+  内存源形式、存储形式宽度不符、`strict dword` 与 imm8 冲突。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`（995 / 2022）
+  与 `python tests/check_insn_tables.py` 通过；
+  `cmake --build build --config Debug|Release` 零告警；
+  `ctest --test-dir build -C Debug|Release` 均 **215/215**；
+  NASM 3.02 逐字节对拍 **74 例 0 差异**（63 正反例 + 11 门控 + 3 条
+  「tatum 更严」单侧断言，`python temp/gs/cmp_d5.py`）；
+  iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用
+  `immediate8`/`immediate8_2nd` 核对，`py -3.15 temp/gs/iced_d5.py`）；
+  12 个历史对拍套件（B4、B5 七片、D1、D2、D3、D4，共 1426 例）
+  全 0 差异。
+- **遗留问题**：D 组只剩 D6 MMX 评估；`extrq`/`insertq` 的 imm8 长度
+  语义（≤64）不校验，与 NASM 一致，已在 `syntax` §9.7 与 status 的
+  未完成事项表注明。
+- **详情**：`docs/design-insn-tables.md` §5「D5」条；
+  `docs/guide-add-instruction.md` 陷阱 45。

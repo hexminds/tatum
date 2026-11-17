@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -89,7 +89,7 @@ source_of_truth: false
 | NDS/NDD | `EVEX.NDS`/`EVEX.NDD` | NDS=第二操作数进 vvvv；NDD=第一操作数进 vvvv |
 | L | `L0`/`L1`/`L2`/`LIG` | 操作数宽度不能唯一确定时强制；`LIG` 为标量形式（LL 被忽略、免 VL 门控） |
 | BC | `BC2`/`BC4`/`BC8`/`BC16` | 把 `{1toN}` 的 N 作为匹配条件（同签名多行只差广播数量时必须用） |
-| 修饰 | `/r`、`/s`、`+ib`、`NM` | `/s` 是存储形式，目的在 ModRM.rm |
+| 修饰 | `/r`、`/s`、`+ib`、`+ib2`、`NM` | `/s` 是存储形式，目的在 ModRM.rm；`+ib2` 表示末尾连续两个 imm8 |
 | 元组 | `TFV` 或 `T4/T8/T16/T32/T64` | NASM 的 fv/hv/t1s/t2 是元组类型，不是比例值 |
 | 扩展键 | `avx512bw`、`avx512dq` | 按形式检查，不是按助记符 |
 
@@ -166,6 +166,7 @@ asm_fail("cpu avx512f\nvpaddb zmm1, zmm2, zmm3\n");  /* 扩展门控 */
 ```text
 vpaddb      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FC/r.TFV avx512bw
 vpsllw      vzx,vzx,imm8 EVEX.NDD.66.0F:71/6+ib avx512bw
+extrq       xmm,imm8,imm8  SSE.66.0F:78/0+ib2  sse4a
 vextractf64x2 xmm/m128,zmm,imm8 EVEX.L2.W.66.0F3A:19/s+ib.T16 avx512dq
 ```
 
@@ -486,6 +487,17 @@ NASM 的元组类型名直接当比例值。
     但 `*` 在第二操作数，故 tatum 侧对应 `NDS`，写 `NDD` 会把 dest1
     塞进 vvvv）；新角色还要进 `FLAGS` 白名单，否则生成器直接报
     `unknown encoding flag`。
+
+45. **末尾立即数的个数由 `+ib`/`+ib2` 声明，`ib` 是计数不是布尔**：
+    SSE4a 的 `extrq`/`insertq` 在 ModRM 之后连续两个 imm8，所以
+    `InsnForm.ib` 从布尔改成计数（0/1/2），发射走
+    `emit_trailing_imm8` 循环、按操作数书写顺序逐字节发出，
+    「最后一个非 imm8 操作数」的索引一律写成 `nops-1-ib`。改动时
+    两处容易漏：① 生成器的**输出模板**（原先写 `1 if f.ib else 0`，
+    会把 2 压回 1，数据侧看着对、字节只发出一个立即数，报的却是
+    「汇编失败」）；② `insn_imm_selectable` 要逐个检查末尾每个
+    imm8 的 `strict` 宽度，只查最后一个会放过 `strict dword 5, 6`。
+    顺序也有语义：两个字节必须按书写顺序发出，写反不报错但语义全错。
 
 ## 7. 手动开发检查清单〔人工〕
 
