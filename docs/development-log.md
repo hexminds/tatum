@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1313,6 +1313,7 @@ source_of_truth: true
 
 ### 2026-11-17 P8-D4：BMI2 八条与 NDS3 角色（16 行）
 
+- **提交**：`d02b1c2`（数据/编码/测试）、`74fe3e3`（文档与交接）。
 - **修改内容**：
 
   - 数据（`tools/insns.dat`）：新增 D4 小节 16 行 / 8 个助记符——

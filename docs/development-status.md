@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -377,9 +377,10 @@ plan 拆分与 `AGENTS.md` 瘦身（`8827fda`）均已提交，B3 VL 门控（`4
 B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）、C3 gather/scatter
 （`6e68bc8`）、B4 ER/PF（`1625a79`）与 B5 七片同批提交，D1 FMA3
 （`0ca0dcb`）连同测试报告补充（`3533e4a`）、D2 F16C（`92d7464`、
-`c208d70`、`5182e70`）均已入库并推送；**D3 AES-NI/VAES 本批尚未
-提交**，待授权后按显式路径提交。Debug/Release 完整 ctest 均
-**215/215**，`test_lang_asm` **6042** 项检查；
+`c208d70`、`5182e70`）、D3 AES-NI/VAES（`003f868`、`088ddda`、
+`260a827`）均已入库并推送；**D4 BMI2 已入库但未推送**（`d02b1c2` 数据/
+编码/测试、`74fe3e3` 文档与交接），origin/master 停在 `260a827`。
+Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **6204** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。
 
