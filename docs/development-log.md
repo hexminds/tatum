@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1405,3 +1405,64 @@ source_of_truth: true
   未完成事项表注明。
 - **详情**：`docs/design-insn-tables.md` §5「D5」条；
   `docs/guide-add-instruction.md` 陷阱 45。
+
+### 2026-11-17 P8-D6：MMX 寄存器类与 70 个助记符（82 个形式）
+
+- **提交**：待授权（本批改动集：`regs.dat` / `gen_cpu_tables.py` /
+  `gen_insn_tables.py` / `insns.dat` / `lang_asm.c` / 测试 / 8 份文档）。
+- **修改内容**：
+
+  - 评估（D6 的任务性质是评估）：编码侧成本为零——`SSE.NP.0F` 的 NP
+    前缀路径早已存在（comiss 一族）、REX 由 `build_rex` 按基址发出
+    （`paddb mm7, [r8]` → `41 0F FC 38`）、`emms` 走 `FIXED.0F77`。
+    唯一成本是寄存器类：`mm0`–`mm7` 与 `k0`–`k7` 同处「宽度 0 /
+    编码 0..7」，而「宽度 0」正是原先 k 的判据。结论为「可低成本
+    实施」，故本批直接实施，未按 roadmap 的默认延后。
+  - 寄存器表（`tools/regs.dat`、`tools/gen_cpu_tables.py`）：新增 `m`
+    标志与 `mm0`–`mm7` 八行（宽度 0）；`RegDef` 增 `mmx` 字段。
+  - 编码器（`src/lang_asm.c`）：VEX/EVEX 的 `kreg_rm`、`OPK_KREG`
+    匹配、EVEX 目的 `{z}` 检查三处补 `!mmx`；新增 `OPK_MMX` 匹配分支
+    （寄存器看标志、内存看 `mem_w`）与 `OPE_MMX` 诊断；`emit_legacy_modrm`
+    增 `mmx_rm` 参数（原先只有 vec 与 gpr 两条路，mm 会落进 gpr 分支）。
+  - 生成器（`tools/gen_insn_tables.py`）：`K_MMX = 7`、`E_MMX = 19`
+    （追加在末尾保持 C 侧 `OPE_*` 数值一致）；类型词 `mm`（仅寄存器）
+    与 `mm/m64`（mm 或 64 位内存）；`REG_TYPES`/`MEM_TYPES` 各加一项。
+  - 数据（`tools/insns.dat`）：82 个形式 / 70 个助记符。MMX 原始集用
+    `mmx`、SSE 追加的（`psadbw`/`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`/
+    `pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`cvtpi2ps`/`cvtps2pi`/`cvttps2pi`）
+    用 `sse`、SSE2 追加的（`pmuludq`/`cvt*pd2pi`/`movq2dq`/`movdq2q`）
+    用 `sse2`。55 个与 xmm 重名的助记符必须插到各自 xmm 形式之后
+    （生成器要求同助记符形式连续），只有 15 个 MMX 独有助记符留在
+    文件末尾的 D6 段（该段头部记了七条实测事实）。
+  - 测试（`tests/unit/test_lang_asm.c`）：35 正例 + 24 反例
+    （`test_lang_asm` 6292→6410）。
+- **修改范围**：`tools/regs.dat`、`tools/gen_cpu_tables.py`、
+  `tools/gen_insn_tables.py`、`tools/insns.dat`、`src/lang_cpu_tables.h`
+  （生成）、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
+  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
+  `docs/plan/roadmap.md`、`docs/requirements.md`、`docs/traceability.md`、
+  `docs/development-status.md`。
+- **新增测试**：正例覆盖 mm 寄存器与内存（含 r8 基址的 REX.B、disp8
+  上下界与 disp32 回退）、`movd`/`movq` 的 GPR 两个方向与 REX.W、
+  `movq mm,mm` 的 0F 6F 优先、`movntq`/`maskmovq`/`emms`、三种移位
+  组号的 imm8 形式、`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`、
+  `cvtpi2ps`/`cvtps2pi`/`cvtpi2pd`/`cvtpd2pi` 与 `movq2dq`/`movdq2q`；
+  反例覆盖 mm/xmm 互换、`mm8`、`dword` 内存、`movd mm, rax`、
+  `movq mm, eax`、`pextrw ax`、操作数个数与 imm8 越界、
+  `maskmovq`/`movntq` 形状、`k↔mm` 双向误用、`cpu sse3`/`mmx`/`sse`
+  门控。
+- **执行命令/结果**：`python tools/gen_cpu_tables.py`（180 寄存器）与
+  `python tools/gen_insn_tables.py`（1010 / 2104）通过，
+  `check_insn_tables.py` 通过；`cmake --build build --config Debug|Release`
+  零告警；`ctest --test-dir build -C Debug|Release` 均 **215/215**；
+  NASM 3.02 逐字节对拍 **188 例 0 差异**（`python temp/gs/cmp_d6.py`，
+  含 16 条门控与 3 条「tatum 更严」单侧断言）；iced-x86 1.22.0 解码
+  **25 例全一致**（`py -3.15 temp/gs/iced_d6.py`）；13 个历史对拍套件
+  （B4、B5 七片、D1–D5，共 1500 例）全 0 差异。
+- **遗留问题**：`cpu sse2` 单独编不出 MMX 原始集（`mmx` 是独立键、
+  父级 `-`），需 `cpu mmx` 或含该位的型号——本批未改这条既有 `cpu`
+  语义，已在 `syntax` §9.7 与 status 未完成事项注明；3DNow! 仍无实施
+  计划。
+- **详情**：`docs/design-insn-tables.md` §5「D6」条；
+  `docs/guide-add-instruction.md` 陷阱 46/47。

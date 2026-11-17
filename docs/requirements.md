@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -118,6 +118,7 @@ source_of_truth: true
 | FR-61 | 组合能力要求：一个形式可同时要求多条扩展（`insns.dat` 的 `feat` 写 `a+b`，按位与判定），并可在 `cpus.dat` 用逗号父级定义跨分支的扩展（`vaes` = `avx,aes`）；诊断按位序列出全部缺口（`requires AVX-512F and VAES`），形状全中而能力不足时优先报缺口 | 已实现 |
 | FR-62 | BMI2 八条（`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`）的 VEX 32/64 位形式，以及支撑 BZHI 形状的新编码角色 `NDS3`（vvvv 取第三操作数、ModRM.rm 前移到第二操作数）；无 16 位形式，vvvv 位置只收寄存器，RORX 的 imm8 为真值（0..255） | 已实现 |
 | FR-63 | SSE4a 四条：`movntss`/`movntsd`（F3/F2 `0F 2B /s` 流式存储，m32/m64）与 `extrq`/`insertq`（`0F 79` 寄存器形式、`0F 78` 双立即数形式，EXTRQ 的 ModRM.reg 为固定 `/0`）；支撑双立即数的新后缀 `+ib2`（`InsnForm.ib` 由布尔改为计数 0/1/2，末尾 imm8 按操作数书写顺序逐个发出）；无 VEX/EVEX、无 16 位与内存源形式，`sse4a` 与 `sse4.1`/`sse4.2` 互不蕴含 | 已实现 |
+| FR-64 | MMX 指令集：`mm0`–`mm7` 寄存器类（宽度 0，与掩码寄存器同域、靠 `RegDef.mmx` 区分）与 70 个助记符（MMX 原始集 + SSE/SSE2 追加的 `psadbw`/`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`/`pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`pmuludq`/`cvtpi2*`/`cvt*p2pi`/`movq2dq`/`movdq2q`）；全部为 `NP 0F` 编码（无强制前缀、无 VEX/EVEX），mm 无 REX 扩展位但内存基址可用 r8–r15；`movd`/`movq` 的 GPR 方向为 `/s` 存储形式，64 位 GPR 须写 `movq`；`mm`/`mm/m64` 两个类型词；`emms` 走 FIXED | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

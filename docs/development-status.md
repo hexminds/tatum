@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.42
+version: 0.43
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -30,9 +30,9 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 现状要点（计划依据）
 
-- `tools/cpus.dat` 中**尚无任何指令使用**的扩展键只剩 `mmx` 与
-  `amd3dnow`（2 个；`fma` 已由 D1、`f16c` 由 D2、`aes` 与 `vaes` 由
-  D3、`bmi2` 由 D4、`sse4a` 由 D5 的数据行使用，`avx512f/bw/dq/cd/
+- `tools/cpus.dat` 中**尚无任何指令使用**的扩展键只剩 `amd3dnow`
+  （1 个；`fma` 已由 D1、`f16c` 由 D2、`aes` 与 `vaes` 由 D3、`bmi2`
+  由 D4、`sse4a` 由 D5、`mmx` 由 D6 的数据行使用，`avx512f/bw/dq/cd/
   er/pf` 同样已有数据行，`avx512vl` 由 B3 门控在代码中要求、仍无
   数据行的 `feat` 字段使用）。`[isa]` 现 42 个键（`vaes` 是唯一带
   两个父级的键：`avx,aes`）。
@@ -51,7 +51,9 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
   `cpus.dat` 的 `parent` 支持多父（FR-60/FR-61）；D4（BMI2）落地时
   新增编码角色 `NDS3`（vvvv 取第三操作数、rm 前移，FR-62）；D5
   （SSE4a）落地时新增 `+ib2` 双立即数后缀（`InsnForm.ib` 由布尔改为
-  计数 0/1/2，FR-63）。**D 组只剩 D6 MMX 评估**。
+  计数 0/1/2，FR-63）；D6（MMX）落地时新增 `mm` 寄存器类与
+  `mm`/`mm/m64` 类型词（`RegDef.mmx` 把 mm 与掩码寄存器区分开，
+  FR-64）。**D 组（D1–D6）收口**，仅剩 3DNow! 未列入计划。
 - AVX-512 的 F/BW/DQ/CD/ER/PF 族已覆盖；xmm/ymm EVEX 形式已按
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
@@ -59,7 +61,21 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 ## 最近完成（倒序）
 
-1. **2026-11-17 D5 SSE4a（D 系列第五片）**：4 个助记符、6 个形式
+1. **2026-11-17 D6 MMX（D 系列收口片）**：`mm0`–`mm7` 寄存器类 +
+   70 个助记符、82 个形式（形式 2022→2104、助记符 995→1010）。全部是
+   `NP 0F` 编码：**没有强制前缀、没有 VEX/EVEX**。评估结论是「可低成本
+   实施」——编码侧零改动（NP 路径早已存在、REX.B 随基址发出、`emms`
+   走 `FIXED.0F77`），唯一成本是寄存器类：mm 与掩码寄存器 k 同处
+   「宽度 0 / 编码 0..7」的域，故给 `RegDef` 加 `mmx` 字段并在 k 的
+   三处判定补 `!mmx`（否则 `kmovb k1, mm0` 会静默编成 k0）。
+   `movd`/`movq` 的 GPR 方向是 `/s` 存储形式，64 位 GPR 必须写 `movq`；
+   `pextrw`/`pmovmskb` 的 GPR 在 reg、mm 在 rm，`pinsrw` 相反。
+   一处数据布局约束：与 xmm 重名的 55 个助记符必须插在各自 xmm 形式
+   之后（生成器要求同助记符形式连续），只有 15 个 MMX 独有助记符留在
+   文件末尾。NASM 3.02 对拍 188 例 0 差异、iced-x86 1.22.0 解码 25 例
+   全一致，`test_lang_asm` 6292→**6410**，Debug/Release ctest 均
+   **215/215**。
+2. **2026-11-17 D5 SSE4a（D 系列第五片）**：4 个助记符、6 个形式
    （形式 2016→2022、助记符 991→995）。四条都是 AMD 的传统 SSE 编码，
    **没有 VEX/EVEX、没有 16 位与内存源形式**。评估点成立：`extrq`/
    `insertq` 的立即数形式在 ModRM 之后连续两个 imm8，而 `InsnForm.ib`
@@ -73,7 +89,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    数据侧看着对、字节只发出第一个立即数。NASM 3.02 对拍 74 例 0 差异、
    iced-x86 1.22.0 解码 20 例全一致，`test_lang_asm` 6204→6292，
    Debug/Release ctest 均 215/215。
-2. **2026-11-17 D4 BMI2（D 系列第四片）**：8 个助记符、16 行数据
+3. **2026-11-17 D4 BMI2（D 系列第四片）**：8 个助记符、16 行数据
    （形式 2000→2016、助记符 983→991）。评估点成立：`bzhi`/`sarx`/
    `shlx`/`shrx` 的 vvvv 取**第三**操作数、ModRM.rm 退到第二，既有
    NDS/NDD 表达不了，新增编码角色 `NDS3`——连带要把 rm 索引从「最后
@@ -85,7 +101,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    （NP/F3/66/F2）。八条都没有 16 位形式，vvvv 位置只收寄存器。
    NASM 3.02 对拍 91 例 0 差异、iced-x86 1.22.0 解码 24 例全一致，
    `test_lang_asm` 6042→6204，Debug/Release ctest 均 215/215。
-3. **2026-11-17 D3 AES-NI 与 VAES（D 系列第三片）**：16 行 / 12 个
+4. **2026-11-17 D3 AES-NI 与 VAES（D 系列第三片）**：16 行 / 12 个
    助记符（形式 1984→2000、助记符 971→983）。传统六条
    （`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/
    `aeskeygenassist`）是 66 前缀的 SSE 形式；`vaesenc`/`vaesenclast`/
@@ -103,7 +119,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    型号行自 Westmere 起全缺 `aes`、VAES 型号缺 `vaes`（BUG-011），
    补 17 + 7 个型号。NASM 对拍 75 例 0 差异，`test_lang_asm`
    5888→6042，Debug/Release 215/215。
-4. **2026-11-17 D2 F16C（D 系列第二片）**：`vcvtph2ps`/`vcvtps2ph`
+5. **2026-11-17 D2 F16C（D 系列第二片）**：`vcvtph2ps`/`vcvtps2ph`
    的 VEX 与 EVEX 三档宽度（10 行数据，形式 1974→1984、助记符
    969→971）。五条实测结论：源/目的宽度**恒差一档**（`xmm←m64`、
    `ymm←m128`、`zmm←m256`，同宽写法两侧都拒）；`hvm` 元组按**窄的
@@ -119,7 +135,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    ymm1, zmm2, {sae}, 3` 原编 `62 f3 7d 48`）。新增 56 个用例（31 正
    + 25 反），NASM 3.02 对拍 76 例 0 差异，10 个历史套件零回归；
    `test_lang_asm` 5776→5888，Debug/Release 215/215。
-5. **2026-11-16 D1 FMA3（D 系列首片）**：60 个助记符的 VEX 与 EVEX
+6. **2026-11-16 D1 FMA3（D 系列首片）**：60 个助记符的 VEX 与 EVEX
    形式（`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd`
    × 132/213/231 三序 × ps/pd/ss/sd），62 行数据展开 **156 个形式**
    （助记符 909→969，形式 1818→1974）；12 个 `$group` 模板，是本表
@@ -136,7 +152,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    兜底诊断插在 `imm_blocked` 之前）。新增 918 项检查，NASM 对拍 461
    例 0 差异，10 个历史套件零回归；`test_lang_asm` 4858→5776，Debug
    215/215。提交 `0ca0dcb`。
-6. **2026-11-16 B5 k 目的的比较形态（B5 收尾）**：本片 6 行——`vcmpps`/
+7. **2026-11-16 B5 k 目的的比较形态（B5 收尾）**：本片 6 行——`vcmpps`/
    `vcmppd`（各两行：full 向量 + 广播）、`vcmpss`/`vcmpsd`（各一行，
    `LIG`）；形式 1812→1818。六条实测结论：与同助记符的 VEX 形式**只靠
    目的类型区分**（k vs xmm），共存不歧义；`{k2}` 是**合并掩码**，故
@@ -148,7 +164,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    的位置从「只能最后一段」放宽到「任意操作数之后」，并补了「两个独立组
    并存报重复」的检查。新增 190 项检查，NASM 对拍 101 例 0 差异；
    `test_lang_asm` 4668→4858，Debug 215/215。提交 `dcaf63a`。
-7. **2026-11-16 B5 标量转换的 EVEX 形式**：本片 18 行——`vcvtss2sd`、
+8. **2026-11-16 B5 标量转换的 EVEX 形式**：本片 18 行——`vcvtss2sd`、
    `vcvtsd2ss`、`vcvt{t,}ss2si`/`vcvt{t,}sd2si`（r32/r64 各一）、
    `vcvtsi2ss`/`vcvtsi2sd`（寄存器与内存源各二）；形式 1794→1812。
    五条实测结论：舍入权限**逐条不同**（精度保持的 `vcvtss2sd` 与纯截断的
@@ -161,7 +177,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    「does not accept mask or broadcast decorators」，新增 168 项检查，
    NASM 对拍 87 例 0 差异；`test_lang_asm` 4500→4668，Debug 215/215。
    提交 `842fa35`。
-8. **2026-11-15 B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式**：本片
+9. **2026-11-15 B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式**：本片
    4 行——`vcomiss`/`vucomiss`（`LIG` + `T4`）、`vcomisd`/`vucomisd`
    （`W1` + `LIG` + `T8`）。四条实测结论：结果写 EFLAGS 故**没有掩码**，
    但新增了 `{sae}` 且属 **SAE 族**（`{rn-sae}` 一族拒绝）；`{sae}` 要求
@@ -172,7 +188,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    `f->nomask` 检查去掉 `rc` 一项；现有 19 行 NM 数据均未标 `ER`/`SAE`，
    行为不变）。新增 82 项检查，NASM 对拍 46 例 0 差异；`test_lang_asm`
    4418→4500，Debug 215/215。提交 `b17f805`。
-9. **2026-11-15 B5 `vpmovsx/zx` 半宽源扩展传送**：本片 36 行——
+10. **2026-11-15 B5 `vpmovsx/zx` 半宽源扩展传送**：本片 36 行——
    `vpmov{s,z}xbw/bd/bq/wd/wq/dq` 各三种宽度。形态特点是**源恒为半个
    目的宽度**（bw/wd/dq 系依次接 xmm/xmm/ymm，bd/bq/wq 系依次接
    xmm/xmm/xmm），写全宽源一律拒绝。三条实测结论：这些形式**没有广播**；
@@ -182,7 +198,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    `VPMOVSXWD`/`VPMOVSXDQ` 反而只要 `avx512f`（判据是目的元素粒度，
    不是源元素粒度）。新增 132 项检查，NASM 对拍 141 例全一致；
    `test_lang_asm` 4286→4418，Debug 215/215。提交 `ec52fcd`。
-10. **2026-11-15 B5 洗牌/解包与 dword 变量移位**：本片 46 行——
+11. **2026-11-15 B5 洗牌/解包与 dword 变量移位**：本片 46 行——
    `vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、`vpermilps/pd`（imm8 与
    寄存器控制两形态）、`vshufps/pd`、`vunpck*`，并新登记
    `vpsllvd/vpsrlvd/vpsravd`。四条实测结论：`vpslldq/rldq` 的 EVEX
@@ -193,7 +209,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    `vprol/r`）本身**允许内存与广播**（Op/En FVI），此前 B1.2 只登记
    了寄存器形式，本次一并补齐 13 组。新增 84 项检查，NASM 对拍 87 例
    全一致；`test_lang_asm` 4202→4286，Debug 215/215。提交 `7a1278f`。
-11. **2026-11-15 B5 打包整数片的 EVEX 形式**：B5 第二片连做 24 行——
+12. **2026-11-15 B5 打包整数片的 EVEX 形式**：B5 第二片连做 24 行——
    `vpabsb/w/d`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`、`vpsubq`、
    `vpmuldq`、`vpmuludq`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。
    三条与「同族一致」直觉冲突的结论：`vpsadbw` 的 EVEX **没有掩码**
@@ -204,7 +220,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    新增 92 项检查，NASM 对拍 71 例全一致；`test_lang_asm` 4110→4202，
    Debug/Release 215/215。洗牌/`vpmovsx`/比较/转换片仍在清单里。
    提交 `b3218a1`。
-12. **2026-11-15 B5 数据移动与广播的 EVEX 形式**：`vmovaps` 等只有 VEX
+13. **2026-11-15 B5 数据移动与广播的 EVEX 形式**：`vmovaps` 等只有 VEX
    数据行的助记符用 xmm16-31 时报 `requires an EVEX form`。先用
    `temp/gs/vex_only.py` 把 164 个 VEX-only 助记符逐个问 NASM（512 位
    操作数模板 → 首字节是否 `0x62`），分成「EVEX 存在 / 不存在 / 换了
@@ -215,7 +231,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    **不接受任何装饰符**（标 `NM`）；`vmovq xmm, xmm` 的 EVEX 是 **W1**
    而 VEX 编 W0。新增 64 项检查，NASM 对拍 85 例全一致；`test_lang_asm`
    4046→4110，Debug/Release 215/215。提交 `149696e`。
-13. **2026-11-15 B4 嵌入式舍入/SAE、ER/PF、标量 range（P8 收尾）**：把
+14. **2026-11-15 B4 嵌入式舍入/SAE、ER/PF、标量 range（P8 收尾）**：把
    `rc` 装饰符从「仅标量 L0」放开到 SDM 的实际权限模型。关键结论是
    **`ER` 与 `SAE` 是两种不同权限**，不能互推——`vaddps`/`vdivps`/
    `vsqrtps`/`vscalefps`/`vcvtps2dq` 只收 `{rn,rd,ru,rz}-sae`，
@@ -232,7 +248,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    NASM 3.02 对拍 **105 例全一致**（C3 73 例、B2.5 76 例回归也全绿）；
    `test_lang_asm` 3966→4046，Debug/Release 215/215。**P8 全部完成**。
 
-14. **2026-11-15 C3 gather/scatter（VSIB）**：P8 里最大的一块改造，
+15. **2026-11-15 C3 gather/scatter（VSIB）**：P8 里最大的一块改造，
    RISK-04 的最高风险项。先写设计说明（`design-insn-tables.md` §4.1）并
    用 NASM 3.02 实测反推位布局，再动代码——实测纠正了两处旧认知：索引
    寄存器 bit4 落在 `EVEX.V'`（P2 bit3）而不是 P1 bit2，且 disp8×N 的 N
@@ -245,7 +261,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    VEX/SSE 不校验 rm 向量寄存器号、高位寄存器没有 EVEX 回退。新增 52 例，
    NASM 对拍 73 例全一致；`test_lang_asm` 3862→3966，Debug/Release
    215/215。**FR-32 转「已实现」**。
-15. **2026-11-15 B2.5 下半 DQ 族与 vfpclass 广播**：补 54 行 / 7 个新
+16. **2026-11-15 B2.5 下半 DQ 族与 vfpclass 广播**：补 54 行 / 7 个新
    助记符——源半宽加宽 `vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/
    `vcvtps2uqq`（DQ）、收窄 `vcvtqq2ps`/`vcvtuqq2ps`（DQ）、加宽
    `vcvtudq2pd`/`vcvtdq2pd`（F）各三宽度 + 内存 + 三档广播，另给
@@ -255,7 +271,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    改为由数据行 `BC<N>` 在匹配期确定、`f->bcst` 非 0 时跳过派生校验。
    新增 32 例，76 条编码经 NASM 核对 0 差异；`test_lang_asm`
    3798→3862，Debug/Release 215/215。**FR-31 转「已实现」**。
-16. **2026-11-15 B2.5 半宽收窄转换 + 广播数量参与匹配**：形式模型改造——
+17. **2026-11-15 B2.5 半宽收窄转换 + 广播数量参与匹配**：形式模型改造——
    广播数量升级为匹配条件（数据行 `BC2/BC4/BC8/BC16` → `InsnForm.bcst`），
    因为收窄转换与 `vfpclass` 的同一目的宽度跨两个 LL，`xmm,m64bcst` 的
    L0/L1 行操作数签名完全相同、靠行序只能命中一行。数据侧补完收窄族
@@ -265,7 +281,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    新增 24 例、字节经 NASM 核对；`test_lang_asm` 3754→3798，
    Debug/Release 215/215。FR-31 转「部分」：DQ 收窄族、宽/窄源转换与
    `vfpclass` 广播仍待做。
-17. **2026-11-15 B3 AVX-512VL 门控**：EVEX 形式的有效向量长度小于
+18. **2026-11-15 B3 AVX-512VL 门控**：EVEX 形式的有效向量长度小于
    512 位（xmm/ymm）时额外要求 `avx512vl`，关掉 `cpu avx512f` 下
    `vaddps xmm1{k1}, xmm2, xmm3` 被接受的错漏（RISK-01 的一个真实入口，
    FR-30 由「部分」转「已实现」）。数据层新增 `LIG` 标记解决「标量 EVEX
@@ -276,21 +292,21 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    改为 `avx512vl`/`skylake-avx512`（原写法描述的是现实中不存在的
    「有 DQ 无 VL」目标）；字节全部经 NASM 3.02 复核；
    `test_lang_asm` 3670→3754 项，Debug/Release 215/215。
-18. **2026-11-15 文档框架收尾（plan 拆分 + AGENTS 瘦身）**：
+19. **2026-11-15 文档框架收尾（plan 拆分 + AGENTS 瘦身）**：
    `development-plan.md` 拆成 `plan/roadmap.md`（阶段、任务组、范围、顺序、
    展望）与 `plan/risks.md`（9 条 RISK + 缓解与复审规则），原文件降为
    `Deprecated` 索引页以保住既有引用；`AGENTS.md` 606→484 行，把操作步骤
    移入 `process/ai-workflow.md` §2、代码风格清单交给 `c-coding-style.md`、
    测试细则交给 `process/tdd-policy.md` §8–§9，**§章节号全部不变**（决策
    见 ADR-0007）。门禁增加 `RISK-NN` 引用校验，自检 9→10 类。
-19. **2026-11-15 需求编号与追踪矩阵（03/07）**：新增 `docs/requirements.md`
+20. **2026-11-15 需求编号与追踪矩阵（03/07）**：新增 `docs/requirements.md`
    （46 条 FR + 6 条 NFR，按编码家族分组，不按助记符逐条编）与
    `docs/traceability.md`（FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵 +
    覆盖缺口表）；`check_docs.py` 增加 FR/NFR 引用完整性与追踪覆盖校验，
    自检 7→9 类；`00-index` 的 03/07 由「空缺」改为已建。矩阵本身暴露的
    事实：FR-30 只有正例没有 VL 负例、FR-31～33 未实现、NFR-01 仅 Windows
    实测。
-20. **2026-11-15 文档框架移植（P2 机制补齐）**：`docs/process/` 补齐到 10 份
+21. **2026-11-15 文档框架移植（P2 机制补齐）**：`docs/process/` 补齐到 10 份
    （新增 DoR / DoD / tdd-policy / document-versioning /
    notification-protocol / branching-strategy）；新增 `docs/charter.md`
    （范围、Non-goals、INV-01～08、安全边界）、`glossary.md`、
@@ -302,7 +318,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    留档 `temp/build-legacy-20261115`）。受控文档 24→38 份、48 处 ID 引用
    纳入校验；代码零改动，沿用 Debug/Release 215/215。
 
-21. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
+22. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
    机制——`docs/00-index.md`（文档地图）、`docs/adr/`（模板 + 索引 +
    6 条回溯 ADR）、`docs/process/`（ai-workflow / task-card /
    session-handoff / change-control）、`.ai/`（任务卡 / 交接 / Bug 台账）；
@@ -310,62 +326,61 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    头部改由 `tests/gen_test_docs.py` 输出；新增 `tests/check_docs.py`
    门禁（含 4 类错误注入自检）并注册 CTest，用例 214→215。
    既有文档名、`AGENTS.md` 红线、§6.1 验证矩阵均未改动。
-22. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
+23. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
    `docs/guide-add-instruction.md`（读者与阅读路径、步骤 0–8、编码
    事实速查、测试矩阵、B2 实测陷阱、手动清单）；`AGENTS.md` §9.1
    增加“读者”列与“按角色速查”；status 文档地图同步读者列；
    design/testing/plan/syntax 顶部增加读者说明或指南链接。纯文档，
    `gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-23. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
+24. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
    打包 47 行（含复核补测的 6 个广播行）、BW 移位与掩码传送 13 行、
    DQ 位逻辑/分类/抽取插入/范围 28 行、DQ 全宽 W1 转换 12 行；
    形式 1362→1462、助记符 833→853；测试 52+25+33+16 正例与
    12+14+18+10 负例，复核补测另加 28 正例 + 7 负例；NASM 3.02 +
    iced-x86 1.22.0 双重核对；test_lang_asm 3296→3726 项检查；
    Debug/Release 214/214。
-24. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
+25. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
    增加阅读分级与标题定位命令，§5.1 禁止整读生成物/大型数据文件；
    status 顶部加阅读提示与摘要模式命令；log 顶部加禁止整读说明。
    纯文档，`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-25. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
+26. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
    `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
    跳过行尾噪声）。Debug/Release 214/214。
-26. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
+27. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
-27. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
+28. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
-28. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
+29. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
    EVEX ModRM.rm）与 `vpmovd2m/q2m`（k 在 ModRM.reg）4 行；新增
    `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833。
-29. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
+30. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
    为 ModRM.reg/rm 与 VEX.vvvv 源；新增 `E_KREG` 诊断；形式 1291→1358、
    助记符 778→829。修正计划预设：掩码指令是 VEX 编码而非 EVEX。
-30. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
+31. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
    掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播、压缩/扩展、
    18 个窄化存储助记符。
-31. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
+32. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
    （`70a21bc`）：独立计划 6 个任务完成；差分语料 100 条。
-32. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
+33. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
 
 ## 下一步（建议顺序）
 
-1. **D6 MMX 评估**、**E 手写编码器迁移评估**、**F 性能改进**（可选）。
-   D1–D5 已完成，五批的经验对后续直接适用：一是「同族不同权限、同形
-   不同码」必须逐条用 NASM 核实（FMA 的 ss/sd 是 ps/pd 的操作码 +1；
-   VAES 的 `vaesimc`/`vaeskeygenassist` 只有 128 位；BMI2 的四条 NDS3
-   pp 全不相同）；二是「装饰符位置」与「装饰符取值」是两套坐标，`/s`
-   存储形式把目的与数据源分在 rm/reg 两侧（BUG-010）；三是**EVEX
-   前缀不等于能用装饰符**（VAES 全族无 `{k}{z}`，靠 `NM` 拒绝）；四是
-   NASM 的**门控标注不可信**（VEX.128 VAES 标成只要 AVX），字节可对、
-   能力要求要自己按 SDM 定；五是**操作数角色不止「谁进 vvvv」**——
-   改了 vvvv 来源还要看 rm 取哪一位（D4 的 NDS3 只改一半会编出错字节）；
-   六是**改数据格式要连带改输出模板**（D5 的 `ib` 从布尔改成计数，
-   生成器 `1 if f.ib else 0` 把它压回去，字节少一个立即数）。
-   D6 是「寄存器类 + 0F 编码成本」的评估，动手前先改 `syntax` §9.7
-   并写设计说明。
+1. **E 手写编码器迁移评估**、**F 性能改进**（可选）。D 组（D1–D6）
+   已收口，六批的经验对后续直接适用：一是「同族不同权限、同形不同码」
+   必须逐条用 NASM 核实（FMA 的 ss/sd 是 ps/pd 的操作码 +1；VAES 的
+   `vaesimc`/`vaeskeygenassist` 只有 128 位；BMI2 的四条 NDS3 pp 全不
+   相同）；二是「装饰符位置」与「装饰符取值」是两套坐标，`/s` 存储
+   形式把目的与数据源分在 rm/reg 两侧（BUG-010）；三是**EVEX 前缀不
+   等于能用装饰符**（VAES 全族无 `{k}{z}`，靠 `NM` 拒绝）；四是 NASM
+   的**门控标注不可信**，字节可对、能力要求要自己按 SDM 定；五是
+   **操作数角色不止「谁进 vvvv」**——改了 vvvv 来源还要看 rm 取哪一位
+   （D4 的 NDS3 只改一半会编出错字节）；六是**改数据格式要连带改输出
+   模板**（D5 的 `ib` 从布尔改成计数）；七是**「宽度 0」不是掩码寄存器
+   的专利**（D6 的 mm 与 k 同域，必须靠 `RegDef` 标志区分）。
+   E 是迁移评估，动手前先读 `design-insn-tables.md` 的三层边界。
 2. **维护性事项（随时）**：文档框架已收口（P1→P2→03/07→plan 拆分与
    `AGENTS.md` 瘦身），后续按批次同步 `requirements.md` 的 FR 状态、
    `traceability.md` 的测试列与 `plan/risks.md` 的复审。编号化重排（P3）
@@ -378,6 +393,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 | `vfpclassps/pd` 普通内存源 | 无宽度前缀时按 128 位编码，与 NASM 一致；需要 256/512 位源时须写宽度前缀或改用广播形式 | 行为已定，文档已注明 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | 本批验证期间两次各见 43 个（每次全量 ctest 后），随后三次为 0，根因未定位；文件是 `unit_tests.py` golden 帮助函数的临时输出，均未被 `.gitignore` 覆盖，会让 `git status` 变脏 | 待定位；临时清理 `rm -f tests/golden/_temp_*.tmp` |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
+| `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
 | gather/scatter 的掩码可省略 | 与 NASM 一致（省略时 `EVEX.aaa=0`），SDM 视为非法编码；取字节一致优先，已在 `syntax` §9.7 注明 | 行为已定 |
 | FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
 | 词法 DFA 计划 4 条 deferred minors | 见计划文档末尾「实施记录」 | 择机修复 |
@@ -398,9 +414,10 @@ B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）、C3 gather/scatter
 （`0ca0dcb`）连同测试报告补充（`3533e4a`）、D2 F16C（`92d7464`、
 `c208d70`、`5182e70`）、D3 AES-NI/VAES（`003f868`、`088ddda`、
 `260a827`）、D4 BMI2（`d02b1c2`、`74fe3e3`、`495e20d`）、D5 SSE4a
-（`b2aa9d8`、`6421cfe`）均已入库；**D5 尚未推送**，origin/master 停在
-`260a827`（D4/D5 两批共 5 个提交待推）。
-Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **6292** 项检查；
+（`b2aa9d8`、`6421cfe`、`6115aaa`、`015fb8a`）均已入库；
+**D6 MMX 本批尚未提交**（等授权），origin/master 停在 `260a827`
+（D4/D5/D6 三批共 7 个提交待推）。
+Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **6410** 项检查；
 生成物与检查脚本一致；`build/` 已按新路径重建，`.githooks/pre-commit`
 已在本仓启用。
 
@@ -415,14 +432,14 @@ Debug/Release 完整 ctest 均 **215/215**，`test_lang_asm` **6292** 项检查�
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 2327 行（含注释）；2022 个形式、995 个助记符 |
-| 操作数类型词 | 57 个 |
+| `insns.dat` 数据行 | 2437 行（含注释）；2104 个形式、1010 个助记符 |
+| 操作数类型词 | 62 个 |
 | 编码规格 | 7 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR） |
 | CTest 用例 | 215（Debug、Release 均全通过；本轮新增 `check_docs`） |
-| `test_lang_asm` 检查项 | 6292 |
+| `test_lang_asm` 检查项 | 6410 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 43 份；328 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验 |
-| 需求编号 | 63 条 FR + 6 条 NFR（`docs/requirements.md`），全部在 `traceability.md` 有行 |
+| 受控文档 | 43 份；333 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验 |
+| 需求编号 | 64 条 FR + 6 条 NFR（`docs/requirements.md`），全部在 `traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 484 行（瘦身前 606 行），见 ADR-0007 |
 

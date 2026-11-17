@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2327 行 / 2022 个形式 / 995 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2437 行 / 2104 个形式 / 1010 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR），操作数类型词 57 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR），操作数类型词 62 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）。
@@ -137,6 +137,7 @@ tatum 占优：
 | D3 | AES-NI（传统 SSE 六条）与 VAES（VEX/EVEX；`feat` 组合键 `vaes+avx512f`） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D4 | BMI2（`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`；新增 `NDS3` 角色） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D5 | SSE4a（`movntss`/`movntsd`/`extrq`/`insertq`；新增 `+ib2` 双立即数） | ✅ 已实施（2026-11-17，记录见 §5） |
+| D6 | MMX（`mm0`–`mm7` 寄存器类 + `mm`/`mm/m64` 类型词 + 70 个助记符；`NP 0F` 编码） | ✅ 已实施（2026-11-17，评估与记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -225,6 +226,62 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-17：D6 MMX（新寄存器类 `mm`，评估后实施）
+
+- **评估结论**：roadmap 把 D6 记为「评估 mm0–mm7 寄存器类与 0F 编码
+  成本」。实测后编码成本为零——`SSE.NP.0F:xx` 的 NP 前缀路径早已存在
+  （comiss/andps 一族在用），REX 由 `build_rex` 按基址正常发出，
+  `emms` 是可走 `FIXED.0F77` 的无操作数形式。真正的成本只有一处：
+  **寄存器类**。`mm0`–`mm7` 与掩码寄存器 `k0`–`k7` 同处「宽度 0 /
+  编码 0..7」的编码域，而原先「宽度 0」就是 k 的判据（三处 `width == 0`
+  检查）；不加区分会让 `kmovb k1, mm0` 静默编成 `kmovb k1, k0`。
+  故评估结论为「可低成本实施」，与 roadmap 的默认延后不同——本批按
+  「实施」推进，理由记录在此。
+- **改法（寄存器层）**：`RegDef` 新增 `mmx` 字段，`regs.dat` 新增
+  `m` 标志与 `mm0`–`mm7` 八行（宽度 0）；k 的三处判定补 `!mmx`。
+  `reg_is_gpr`（宽度 1..8）与 `is_vec_reg`（16/32）天然排除宽度 0，
+  无需改动。
+- **改法（类型词层）**：新增 `K_MMX` 与两个类型词——`mm`（仅寄存器）
+  与 `mm/m64`（mm 或 64 位内存，宽度前缀可省略）；`E_MMX` 追加在
+  `E_*` 末尾以保持 C 侧 `OPE_*` 数值一致；`REG_TYPES`/`MEM_TYPES`
+  各加一项。`emit_legacy_modrm` 增加 `mmx_rm` 分支（原先只有 vec 与
+  gpr 两条路，mm 会落进 gpr 分支报「需要通用寄存器」）。
+- **数据**：82 个形式 / 70 个助记符（形式 2022→2104、助记符 995→1010；
+  `insns.dat` 含注释 2327→2437 行）。MMX 原始集用 `mmx`，SSE 追加的
+  `psadbw`/`pshufw`/`pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`pextrw`/
+  `pinsrw`/`pmovmskb`/`cvtpi2ps`/`cvtps2pi`/`cvttps2pi` 用 `sse`，
+  `pmuludq`/`cvt*pd2pi`/`movq2dq`/`movdq2q` 用 `sse2`。
+- **七条实测结论**（NASM 3.02）：
+  1. MMX 形式无强制前缀（`SSE.NP.0F:xx`）；mm 只有 3 位编码、无
+     REX.R/B 扩展，但**内存基址仍可用 r8–r15**（`paddb mm7, [r8]` →
+     `41 0F FC 38`）。
+  2. `movd`/`movq` 的 GPR 方向是 `/s` 存储形式：`movd eax, mm3` →
+     `0F 7E D8`（reg=mm3、rm=eax）；`movd mm3, eax` 才是 `/r`
+     （`0F 6E D8`）。64 位 GPR 一律写 `movq`（REX.W）。
+  3. NASM 把 `movd mm0, rax` 当 `movq` 收下（发 REX.W），但
+     `movd xmm0, rax` 它自己报错——tatum 两个方向都按 SDM 拒绝。
+  4. `pextrw`/`pmovmskb` 把 GPR 放 ModRM.reg、mm 放 rm
+     （`pextrw eax, mm3, 3` → `0F C5 C3 03`）；`pinsrw` 相反
+     （`0F C4 D8 03`）。
+  5. 立即数移位的组号与 xmm 版一致：`psll*` `/6`、`psra*` `/4`、
+     `psrl*` `/2`（`psllw mm3, 3` → `0F 71 F3 03`）。
+  6. `emms` 是固定字节 `0F 77`，无操作数。
+  7. `maskmovq` 的目的内存是隐式的 `[rdi]`（iced-x86 把它排在第 0 位
+     并计入 op_count，源码只写两个 mm）。
+- **一处数据布局约束**：生成器要求同一助记符的形式**连续**，所以与
+  xmm 重名的 55 个助记符（movd/movq/paddb/…）不能集中写成新小节，
+  必须插到各自 xmm 形式之后；只有 MMX 独有的 15 个助记符留在文件末尾
+  的 D6 段。已写进 guide 陷阱 46。
+- **门控数据未改**：`cpus.dat` 的 `mmx` 仍是独立键（父级 `-`，不在
+  sse 台阶上），因此 `cpu sse2` 单独编不出 `paddb mm0, mm1`，要用
+  `cpu mmx` 或含该位的型号。本批未改这条既有语义，只在 `syntax`
+  §9.7 写明。
+- **验证**：NASM 3.02 对拍 **188 例 0 差异**（含 3 条「tatum 更严」
+  单侧断言与 16 条门控）；iced-x86 1.22.0 解码 25 例全一致；
+  13 个历史对拍套件共 1500 例全 0 差异（合计 1688 例）；
+  `test_lang_asm` 6292→**6410**；Debug/Release ctest 均 **215/215**、
+  零告警。
 
 ### 2026-11-17：D5 SSE4a（新增 `+ib2` 双立即数）
 

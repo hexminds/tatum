@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1254,7 +1254,8 @@ dq 0x1234
   缓存控制
   指令、字符串指令与串前缀、原子指令、系统信息指令、位计数/CRC/
   字节序、随机数、端口 I/O、系统寄存器与描述符指令及常用 x87
-  指令；MMX 暂不支持。AVX/AVX2 仅覆盖上述子集。AVX-512 已支持
+  指令；MMX 已支持（70 个助记符，含 SSE/SSE2 追加的 MMX 形式）。
+  AVX/AVX2 仅覆盖上述子集。AVX-512 已支持
   EVEX 首批指令（算术与位逻辑、掩码传送、移位与旋转、掩码目标
   比较/测试、转换、标量舍入、三目逻辑/洗牌/排列、算术扩展与 CD
   计数/冲突检测、传送与广播、压缩/扩展与窄化存储、掩码↔向量传送
@@ -1404,7 +1405,26 @@ dq 0x1234
   xmm16 起报错（无 EVEX 回退）。`sse4a` 与 `sse4.1`/`sse4.2` 同挂
   `sse3`，是**兄弟而非父子**：`cpu sse4.1`/`sse4.2` 编不出这四条，
   需要 `cpu sse4a` 或 AMD 型号（如 `k10`、`zen4`）。
-  剩余缺口为：MMX（D6 待评估）。
+  MMX 已补（D6）：`mm0`–`mm7` 是独立寄存器类，覆盖 MMX 原始集与
+  SSE/SSE2 追加的 MMX 形式（`psadbw`、`pshufw`、`pextrw`/`pinsrw`/
+  `pmovmskb`、`pavg*`、`pmin*`/`pmax*`、`pmulhuw`、`pmuludq`、
+  `cvtpi2*`/`cvt*p2pi`、`movq2dq`/`movdq2q`），共 70 个助记符。全部是
+  `NP 0F` 编码：**没有强制前缀、没有 VEX/EVEX**。mm 只有 3 位编码
+  （0..7）、没有 REX 扩展位，但内存基址仍可用 r8–r15
+  （`paddb mm7, [r8]` → `41 0F FC 38`）。`movd`/`movq` 的 GPR 方向是
+  存储形式（`movd eax, mm3` → `0F 7E D8`），64 位 GPR 必须写 `movq`
+  （`movd mm0, rax` 报错；NASM 会把它当 `movq` 收下）。`pextrw`/
+  `pmovmskb` 的 GPR 在 ModRM.reg、mm 在 rm，`pinsrw` 相反。立即数
+  移位的组号与 xmm 版一致（`psll*` 是 `/6`、`psra*` 是 `/4`、`psrl*`
+  是 `/2`）。内存操作数固定 64 位，显式 `dword`/`word` 报
+  `operand size mismatch`。`mm` 与掩码寄存器 `k` 同处「宽度 0 /
+  编码 0..7」的域，靠寄存器标志区分：`kmovb k1, mm0` 与
+  `kmovb mm0, k1` 两个方向都报错。门控：MMX 原始集要 `mmx`，
+  `psadbw`/`pshufw`/`pavg*` 等要 `sse`，`pmuludq`/`movq2dq`/
+  `cvt*pd2pi` 等要 `sse2`。注意 `cpus.dat` 的 `mmx` 是独立键（父级
+  `-`，不在 sse 台阶上），所以 `cpu sse2` 单独编不出 `paddb mm0, mm1`，
+  要用 `cpu mmx` 或含该位的型号（`core2`、`haswell`、`zen4`）。
+  剩余缺口为：3DNow!（`amd3dnow`，无实施计划）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

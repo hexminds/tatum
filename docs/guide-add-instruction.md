@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -167,6 +167,8 @@ asm_fail("cpu avx512f\nvpaddb zmm1, zmm2, zmm3\n");  /* 扩展门控 */
 vpaddb      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:FC/r.TFV avx512bw
 vpsllw      vzx,vzx,imm8 EVEX.NDD.66.0F:71/6+ib avx512bw
 extrq       xmm,imm8,imm8  SSE.66.0F:78/0+ib2  sse4a
+paddb       mm,mm/m64       SSE.NP.0F:FC/r       mmx
+movd        r32/m32,mm      SSE.NP.0F:7E/s       mmx
 vextractf64x2 xmm/m128,zmm,imm8 EVEX.L2.W.66.0F3A:19/s+ib.T16 avx512dq
 ```
 
@@ -498,6 +500,21 @@ NASM 的元组类型名直接当比例值。
     「汇编失败」）；② `insn_imm_selectable` 要逐个检查末尾每个
     imm8 的 `strict` 宽度，只查最后一个会放过 `strict dword 5, 6`。
     顺序也有语义：两个字节必须按书写顺序发出，写反不报错但语义全错。
+
+46. **同一助记符的形式必须连续，新批次的同名行要「插队」不能「追加」**：
+    MMX 与 xmm 重名 55 个助记符（`movd`/`movq`/`paddb`/…），若照惯例把
+    新批次整段追加到 `insns.dat` 末尾，生成器会报
+    `forms of 'movd' must be consecutive`。正确做法是把每条 MMX 行插到
+    该助记符**最后一条既有形式之后**（脚本按「助记符 → 最后一行下标」
+    一次插完），只有本批独有的助记符才留在末尾小节。别为了省事把既有
+    xmm 行搬走——形式顺序改变会影响匹配优先级与诊断文案。
+47. **宽度 0 的编码域不止掩码寄存器**：`mm0`–`mm7` 与 `k0`–`k7` 都是
+    「宽度 0 / 编码 0..7」，而原先 `width == 0` 就是 k 的判据（VEX/EVEX
+    的 `kreg_rm` 检查、`OPK_KREG` 匹配、EVEX 目的 `{z}` 检查三处）。
+    新增 mm 类时给 `RegDef` 加 `mmx` 标志并在三处补 `!mmx`，否则
+    `kmovb k1, mm0` 会静默编成 `kmovb k1, k0` —— 又是一类「看着对、
+    语义全错」的字节。同理，新增任何宽度 0 的寄存器类都要先问「它会被
+    谁误认成掩码」。
 
 ## 7. 手动开发检查清单〔人工〕
 
