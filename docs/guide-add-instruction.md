@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -475,6 +475,17 @@ NASM 的元组类型名直接当比例值。
     静默接受并编出非法编码。判据是**SDM 操作数表有没有 `{k1}{z}`**，
     不是「有没有 EVEX 前缀」。同理 intel 型号表的门控不能照抄 NASM
     数据（NASM 把 VEX.128 VAES 标成只要 AVX）。
+
+44. **新角色要同时定义「谁进 vvvv」和「rm 取哪一位」**：BMI2 的
+    `bzhi`/`sarx`/`shlx`/`shrx` 是 `dest, rm源, vvvv源`，vvvv 取第三
+    操作数、rm 取第二。只把 vvvv 改成 `ops[2]` 而 rm 仍取「最后一个
+    非立即数」，会编出 `bzhi eax, ebx, ecx` = `c4 e2 78 f5 c1`（vvvv
+    为保留值、rm=ecx）——不报错、语义全错。为此新增 `NDS3` 角色，
+    并把「恰三操作数、无 `/s` 与 `+ib`」写进生成器校验。另记两点：
+    NASM 数据里的 `*` 标记才是「进 vvvv」的位（`MULX` 标 `vex.ndd`
+    但 `*` 在第二操作数，故 tatum 侧对应 `NDS`，写 `NDD` 会把 dest1
+    塞进 vvvv）；新角色还要进 `FLAGS` 白名单，否则生成器直接报
+    `unknown encoding flag`。
 
 ## 7. 手动开发检查清单〔人工〕
 

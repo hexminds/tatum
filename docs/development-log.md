@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1310,3 +1310,47 @@ source_of_truth: true
   行写成只要 `AVX`），tatum 只对齐字节、不对齐门控。
 - **详情**：`.ai/sessions/SESSION-20261117-02.md`；
   `.ai/bug-log.md` BUG-011；`docs/design-insn-tables.md` §5「D3」条。
+
+### 2026-11-17 P8-D4：BMI2 八条与 NDS3 角色（16 行）
+
+- **修改内容**：
+
+  - 数据（`tools/insns.dat`）：新增 D4 小节 16 行 / 8 个助记符——
+    `pdep`/`pext`/`mulx`（`dest, vvvv源, rm源`，NDS）、`rorx`
+    （无 vvvv，0F3A F0 + imm8）、`bzhi`/`sarx`/`shlx`/`shrx`
+    （`dest, rm源, vvvv源`，NDS3）。每条 W0/W1 各一行，rm 统一写成
+    `r32,r32/m32,r32` 这类含内存的类型词。形式 2000→2016、助记符
+    983→991。
+  - 生成器（`tools/gen_insn_tables.py`）：`FLAGS` 与 `ROLE` 增加
+    `NDS3`（role=3）；校验「恰三个操作数、无 `/s` 与 `+ib`、op1 可作
+    rm、op2 是寄存器类型」；生成的 `InsnForm.role` 注释同步。
+  - 发射器（`src/lang_asm.c`）：`vvvv` 在 role=3 时取第三操作数，
+    `ModRM.rm` 的索引在 role=3 时从「最后一个非立即数」前移到第二；
+    函数头角色注释补 NDS3。EVEX 分支的 vvvv 源检查一并覆盖 role=3。
+  - 测试（`tests/unit/test_lang_asm.c`）：新增 D4 段 45 个正例、
+    22 个反例、1 条诊断文案断言（`test_lang_asm` 6042→6204）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
+  `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
+  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
+  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
+  `docs/plan/roadmap.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/development-status.md`。
+- **新增测试**：45 正例覆盖八助记符的寄存器/内存源、W0/W1、高编号
+  寄存器、disp8 与 disp32 回退（±127/-128/±128/-129）、省略内存尺寸、
+  `rorx` 的 0/255/-1 立即数；22 反例覆盖 16 位形式、宽度混用、
+  vvvv 位置给内存、imm8 越界、参数个数，以及 `bmi1`/`sse42` 门控
+  （`bmi1` 是 `bmi2` 的父级，具 bmi1 不等具 bmi2）。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`（991 / 2016）
+  与 `python tests/check_insn_tables.py` 通过；
+  `cmake --build build --config Debug|Release` 零告警；
+  `ctest --test-dir build -C Debug|Release` 均 **215/215**；
+  NASM 3.02 逐字节对拍 **91 例 0 差异**（82 正反例 + 5 门控 + 4 条
+  「tatum 更严」单侧断言，`python temp/gs/cmp_d4.py`）；
+  iced-x86 1.22.0 解码 24 例（助记符/操作数编号/内存元素宽度全一致，
+  `temp/gs/iced_d4.py`）；10 个历史对拍套件（B5 七片、D1、D2、D3，
+  共 1230 例）全 0 差异。
+- **遗留问题**：D 组只剩 D5 SSE4a（`+ib2` 双立即数评估点）与 D6 MMX
+  评估；BMI2 的 NDS 两操作数简写（`pdep eax, ebx`）与 imm8 越界
+  （`rorx eax, ebx, 256`）仍按既有口径比 NASM 严格，已在测试里固定。
+- **详情**：`docs/design-insn-tables.md` §5「D4」条；
+  `docs/guide-add-instruction.md` 陷阱 44。

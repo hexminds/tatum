@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1378,7 +1378,18 @@ dq 0x1234
   NASM 收 NDS 两操作数简写（`vaesenc xmm1, xmm2`），本实现要求写全
   三个操作数；`aeskeygenassist` 的 imm8 越界（如 256）本实现报错，
   NASM 按字节截断。
-  剩余缺口为：BMI2、SSE4a（D4–D5）与 MMX（D6 待评估）。
+  BMI2 已补：`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`
+  八条，各 32/64 位一形式（**没有 16 位形式**）。两种操作数顺序并存：
+  `pdep`/`pext`/`mulx` 是 `dest, vvvv源, rm源`；`bzhi`/`sarx`/`shlx`/
+  `shrx` 是 `dest, rm源, vvvv源`——第三操作数进 vvvv、ModRM.rm 因此
+  前移一位，编码规格新增 `NDS3` 角色。四条实测约束：`rorx` 没有 vvvv
+  （保留值），imm8 是**真值**（0..255，`-1` 按 0xFF 收，256 报错），
+  不是移位计数掩码；`bzhi`/`sarx`/`shlx`/`shrx` 四条 NDS3 的强制前缀
+  各不相同（bzhi=NP、sarx=F3、shlx=66、shrx=F2），只有 `pdep`/`mulx`
+  是 F2、`pext` 是 F3，不能按「同族同前缀」推；三操作数必须等宽；
+  vvvv 位置只收寄存器，内存只能落在 rm（`pdep eax, [rax], ecx` 报错）。
+  `cpu bmi2` 蕴含 `bmi1`（`cpus.dat` 的父级链），反之不成立。
+  剩余缺口为：SSE4a（D5）与 MMX（D6 待评估）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

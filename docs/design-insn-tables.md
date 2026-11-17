@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -32,11 +32,13 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2258 行 / 2000 个形式 / 983 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2294 行 / 2016 个形式 / 991 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR），操作数类型词 57 个。新增指令的具体操作步骤、核对命令与
-检查清单见 `docs/guide-add-instruction.md`。
+GPR / BR），操作数类型词 57 个。vvvv 的角色有四种：保留值、`NDS`
+（vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
+操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。新增指令的具体
+操作步骤、核对命令与检查清单见 `docs/guide-add-instruction.md`。
 
 "增加指令不改 C"只在第一层成立，实际是三层边界：
 
@@ -219,6 +221,44 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-17：D4 BMI2（新增 NDS3 角色）
+
+- **起点**：D 组第四片。交接标注的评估点成立——`bzhi`/`sarx`/`shlx`/
+  `shrx` 的操作数顺序是 `dest, rm源, vvvv源`，vvvv 取**第三**操作数，
+  既有 `NDS`（vvvv=op1）与 `NDD`（vvvv=op0）都表达不了。
+- **一个容易低估的连带改动**：把 vvvv 来源改成第三操作数还不够——
+  `emit_insn_form` 里 `ModRM.rm` 取的是「最后一个非立即数操作数」，
+  对 NDS3 形状必须前移到第二操作数。只改 vvvv 会编出
+  `bzhi eax, ebx, ecx` = `c4 e2 78 f5 c1`（vvvv 为保留值、rm=ecx）：
+  字节「看着像」，语义全错，且不报错。
+- **决策**：编码规格新增 `NDS3`（`role=3`），约束写成「恰三个操作数、
+  无 `/s` 与 `+ib`」，生成器同时校验 op1 可作 rm、op2 是寄存器类型。
+  匹配逻辑零改动——操作数类型表已经能表达两种顺序。
+- **数据**：16 行 / 8 个助记符（形式 2000→2016、助记符 983→991；
+  `insns.dat` 含注释 2258→2294 行）。每条两行（W0/W1），rm 一律写成
+  含内存的类型词（`r32,r32/m32,r32` 这类），没有为寄存器/内存各拆行。
+- **四条实测结论**（NASM 3.02）：
+  1. **两种顺序并存**：`pdep`/`pext`/`mulx` 是 `dest, vvvv源, rm源`
+     （NDS）；`bzhi`/`sarx`/`shlx`/`shrx` 是 `dest, rm源, vvvv源`
+     （NDS3）。判据看 NASM 数据里的 `*` 标在哪一位，不按助记符语义猜。
+  2. **MULX 在 NASM 数据里写作 `vex.ndd`**，但 `$dq MULX reg#,reg#*,rm#`
+     的 `*` 落在第二操作数——`*` 才是「进 vvvv」的标记，故 tatum 侧
+     是 `NDS` 而不是 `NDD`（写 NDD 会把 dest1 塞进 vvvv）。
+  3. **RORX 没有 vvvv**（保留值 1111），且 imm8 是**真值**：`255` 照收、
+     `-1` 编成 0xFF、`256` 报错（NASM 把 256 截成 0 静默编出另一条）。
+  4. **四条 NDS3 的强制前缀各不相同**：`bzhi`=NP、`sarx`=F3、
+     `shlx`=66、`shrx`=F2；`pdep`/`mulx`=F2、`pext`=F3。同一族里
+     pp 全不相同，按「同族同前缀」推会大面积错码。
+- **一处生成器坑**：数据行的标志要过 `FLAGS` 白名单，新角色只改
+  `ROLE` 词典不够，生成器会直接 `unknown encoding flag 'NDS3'`。
+  首轮还漏了 `role` 赋值里的 `NDS3` 分支（`"NDS" in flags` 是精确
+  成员判断，`NDS3` 不命中），表现为整族按 role=0 编码。
+- **验证**：NASM 3.02 对拍 91 例 0 差异（含 5 条门控与 4 条「tatum
+  更严」单侧断言：imm8 越界不截断、NDS 两操作数简写不收）；iced-x86
+  1.22.0 解码 24 例，助记符/操作数编号/内存元素宽度全一致；10 个历史
+  对拍套件（B5 七片、D1 FMA、D2 F16C、D3 AES/VAES，共 1230 例）全
+  0 差异；`test_lang_asm` 6042→6204；Debug/Release 各 215/215、零告警。
 
 ### 2026-11-17：D3 AES-NI 与 VAES（组合能力键、DAG 闭包）
 

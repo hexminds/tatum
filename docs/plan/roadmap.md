@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -66,13 +66,13 @@ D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进�
 | C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
 | C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
 | C3 | gather/scatter（VSIB） | 无 | 第③层 |
-| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C、D3 AES-NI/VAES 已完成） | A | 数据为主（D4 有评估点） |
+| D1–D5 | FMA3/F16C/AES-NI/BMI2/SSE4a（D1 FMA3、D2 F16C、D3 AES-NI/VAES、D4 BMI2 已完成） | A | 数据为主（D5 有评估点） |
 | D6 | MMX 评估 | 无 | 评估 |
 | E | 手写编码器迁移评估 | 无 | 评估 |
 | F | 性能改进（可选） | 无 | 重构 |
 
 执行顺序：A →（B1 与 C1/C2 并行）→ B2/B3 → C3 → B4 → D1–D5 → E → F。
-D1 于 2026-11-16、D2 与 D3 于 2026-11-17 完成，D 组待续 D4–D5。
+D1 于 2026-11-16、D2/D3/D4 于 2026-11-17 完成，D 组待续 D5。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
 
@@ -285,7 +285,7 @@ k 的位置，未改 EVEX 路径。
   B2.5 批次的 76 例回归 0 差异。
 
 
-## 6. 任务组 D：VEX 时代缺口（D1–D3 已完成，D4–D6 未开始）
+## 6. 任务组 D：VEX 时代缺口（D1–D4 已完成，D5–D6 未开始）
 
 依据：`cpus.dat` 中 `fma`/`f16c`/`aes`/`bmi2`/`sse4a` 键已存在且无指令
 使用。
@@ -295,7 +295,7 @@ k 的位置，未改 EVEX 路径。
 | D1 FMA3 | `vfmadd/vfmsub/vfnmadd/vfnmsub` + `vfmaddsub/vfmsubadd` × 132/213/231 × ps/pd/ss/sd（60 助记符，**已完成**） | 纯数据，可用 `$group` 组宏 |
 | D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入，**已完成**） | 数据为主（顺带修了一处存储形式的舍入缺陷） |
 | D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类（**已完成**） | 评估点已落地：`feat` 现支持 `a+b` 组合、`cpus.dat` 的 `parent` 支持逗号（`vaes` = `avx,aes`） |
-| D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx` | **评估点**：第三操作数需新角色（NDS3） |
+| D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx`（**已完成**） | 评估点已落地：新增 `NDS3` 角色（vvvv=第三操作数、rm 前移） |
 | D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq` | **评估点**：双立即数需 `+ib2` |
 | D6 MMX | 评估 mm0–mm7 寄存器类与 0F 编码成本 | 默认延后；实施前须改 §9.7 |
 
@@ -354,6 +354,26 @@ k 的位置，未改 EVEX 路径。
   `design-insn-tables.md` §5。
 
 评估结论记录到 `design-insn-tables.md` §5。
+
+**D4 完成情况**（2026-11-17）：
+
+- **评估点落地**：`bzhi`/`sarx`/`shlx`/`shrx` 的 vvvv 取**第三**操作数，
+  ModRM.rm 退到第二操作数，既有 NDS/NDD 表达不了。新增编码角色
+  `NDS3`（`role=3`），生成器约束「恰三操作数、无 `/s` 与 `+ib`」并
+  校验 op1 可作 rm、op2 为寄存器类型；匹配逻辑零改动。
+- **连带改动比预想大**：发射器里 rm 原取「最后一个非立即数操作数」，
+  NDS3 必须同步前移。只改 vvvv 会编出 `c4 e2 78 f5 c1`（vvvv 保留、
+  rm=第三操作数）——不报错、语义全错。
+- **数据**：16 行 / 8 个助记符（形式 2000→2016、助记符 983→991）。
+  每条两行 W0/W1，rm 统一写 `r32,r32/m32,r32` 这类含内存的类型词。
+- **四条易错事实**：两种操作数顺序并存（PDEP/PEXT/MULX 是 NDS，
+  BZHI 一族是 NDS3）；NASM 给 MULX 标 `vex.ndd` 但 `*` 在第二操作数，
+  故 tatum 侧是 NDS；RORX 无 vvvv 且 imm8 是真值（`-1`→0xFF、
+  `256` 报错）；四条 NDS3 的 pp 全不相同（NP/F3/66/F2）。
+- **验证**：NASM 3.02 对拍 91 例 0 差异（含 4 条「tatum 更严」单侧
+  断言）；iced-x86 1.22.0 解码 24 例全一致；10 个历史套件全 0 差异；
+  `test_lang_asm` 6042→6204；Debug/Release ctest 均 215/215。细节见
+  `design-insn-tables.md` §5。
 
 ## 7. 任务组 E：手写编码器迁移评估（未开始）
 

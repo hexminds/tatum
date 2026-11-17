@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -75,6 +75,7 @@ source_of_truth: true
 | FR-59 | `insn` §5（D2）、`syntax` §9.6 | ADR-0001 | `src/lang_asm.c` | `test_lang_asm`（`vcvtps2ph` 存储形式的 `{sae}` 三种落点字节一致；`{rn-sae}` 被拒、舍入要求寄存器源、掩码挂源被拒）+ 10 个历史对拍套件零回归 | 已实现 |
 | FR-60 | `insn` §5（D3）、`syntax` §9.3/§9.6/§9.7 | ADR-0001 | `tools/insns.dat`、`tools/cpus.dat`（`vaes` 键与型号行） | `test_lang_asm`（传统六条 + VEX 128/256 + EVEX 三宽度 + 高位寄存器 + disp8 64 字节刻度与 disp32 回退 + 型号门控 + `haswell`/`skylake-avx512`/`zen3` 无 VAES 反例 + 装饰符一律被拒）+ NASM 3.02 对拍 75 例 | 已实现 |
 | FR-61 | `insn` §5（D3）、`syntax` §9.3 | ADR-0001 | `tools/gen_cpu_tables.py`、`tools/gen_insn_tables.py`、`src/lang_asm.c` | `test_lang_asm`（`cpu vaes` 同时编出 VAES 与传统 AES-NI、`cpu avx512f` 缺 VAES、组合诊断 `requires AVX-512F and VAES`）+ `check_doc_cpu_names.py`（42 个 isa 键） | 已实现 |
+| FR-62 | `insn` §5（D4）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_asm.c` | `test_lang_asm`（八助记符 × W0/W1 + 寄存器/内存源 + 高编号寄存器 + disp8 与 disp32 回退 + BZHI 一族的 rm/vvvv 位序 + 省略内存尺寸 + 16 位与宽度混用反例 + vvvv 位置给内存的反例 + imm8 越界 + bmi1/sse42 门控）+ NASM 3.02 对拍 91 例 + iced-x86 1.22.0 解码 24 例 | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |
@@ -104,7 +105,7 @@ source_of_truth: true
 
 | 条目 | 缺口 | 影响 | 去向 |
 | --- | --- | --- | --- |
-| FR-33 | BMI2 / SSE4a 数据行缺失（FMA3、F16C、AES-NI 已由 FR-56/FR-58/FR-60 补齐） | 对应 `isa` key 在 `cpus.dat` 中无任何指令使用 | D4–D5 |
+| FR-33 | SSE4a 数据行缺失（FMA3、F16C、AES-NI、BMI2 已由 FR-56/FR-58/FR-60/FR-62 补齐） | `sse4a` 在 `cpus.dat` 中仍无任何指令使用 | D5 |
 | NFR-01 | 仅 Windows + MSVC 有完整实测记录；Linux/macOS 未在近期验证 | 跨平台结论缺少证据 | 择机补跑 |
 
 ## 4. 维护规则
