@@ -1848,6 +1848,22 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，全部见证两输出一致；失败：某见证的记号转储、退出码或诊断不一致（词法行为漂移或数据源未同步），stderr 指出具体见证与差异")
 
 tatum_case_descr(
+    NAME nasm_diff_8086
+    GROUP "检查脚本"
+    PURPOSE "8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）"
+    CONDITIONS "tests/compare_nasm/nasm_diff.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录"
+    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 表登记的一致（未登记者默认 same）；失败：某用例类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），stderr 给出源码写法、实际/期望类别与两侧字节"
+)
+
+tatum_case_descr(
+    NAME iced_check_8086
+    GROUP "检查脚本"
+    PURPOSE "8086 解码回读：对 nasm_diff.py 同一套 286 条写法，用 iced-x86 1.22.0 把 tatum 产出的字节按 16 位反汇编，核对四条判据——解码长度之和等于代码长度（无残留/越界字节）、解出且仅解出一条指令（含 rep/lock 前缀的写法也算一条）、助记符与源码一致（别名归一：sal/shl、jz/je、retn/ret、loopz/loope 等）、源码写出的通用寄存器出现在解码结果里（用于抓「写 16 位、编 32 位」一类静默降级，BUG-012 即此法发现）"
+    CONDITIONS "tests/compare_nasm/iced_check.py --tatum <构建目录>/tatum；需要 Python 包 iced-x86（pip install iced-x86），未安装时以 77 退出按跳过处理；tatum 报错的写法（已知缺口）跳过不判"
+    RESULTS "通过：退出码 0，266 例（另 20 例因 tatum 报错跳过）全部满足四条判据；失败：某例字节无法按 16 位解完、解出多条指令、助记符不符或寄存器宽度被改，输出给出源码写法、实际字节与解码文本"
+)
+
+tatum_case_descr(
     NAME check_docs
     GROUP "检查脚本"
     PURPOSE "校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/00-index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）"

@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.16
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -35,7 +35,7 @@ source_of_truth: true
 | 变更类型 | 除构建外的必做验证 |
 | --- | --- |
 | 纯文档/注释（不涉及生成物与测试） | 相关文档检查（如 `gen_test_docs.py --check`、`check_doc_cpu_names.py`）；不要求重跑构建或 ctest |
-| 指令数据行/编码表 | 重新生成；`check_insn_tables.py`；NASM + iced-x86 逐字节核对（覆盖宽度、disp8 边界、正负例）；完整 Debug/Release ctest |
+| 指令数据行/编码表 | 重新生成；`check_insn_tables.py`；`tests/compare_nasm/nasm_diff.py`（入库的 NASM 对拍矩阵，CTest: `nasm_diff_8086`，缺 NASM 时 SKIP 77）；NASM + iced-x86 逐字节核对（覆盖宽度、disp8 边界、正负例）；完整 Debug/Release ctest |
 | 编码器/词法/解析器/执行器等核心代码 | 先写失败测试；模块测试；完整 Debug/Release ctest；必要时跨平台验证 |
 | 配置项/默认值/合并逻辑 | `--show-config default/actual` Golden；优先级与解析测试；文档同步 |
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
@@ -86,6 +86,9 @@ tests/
 │   ├── run_fail.cmake    错误用例驱动脚本
 │   ├── run_deps.cmake    -M 依赖输出驱动脚本
 │   └── CMakeLists.txt    用例注册
+├── compare_nasm/         8086 对拍与解码回读（CTest: nasm_diff_8086 / iced_check_8086）
+│   ├── nasm_diff.py      与 NASM 3.02 逐用例比字节（按 EXPECT 标签判定）
+│   └── iced_check.py     用 iced-x86 反汇编自己的产物，核对宽度与助记符
 ├── manual/               人工交叉核对脚本（不进 CTest）
 │   └── check_elf64_cross.py
 │                          tatum -f elf64 与 NASM -f elf64 的 readelf
@@ -96,6 +99,29 @@ tests/
 
 单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行；
 `check_doc_cpu_names.py` 为只读的文档一致性脚本，同样由 CTest 注册。
+
+**NASM 对拍矩阵（`tests/compare_nasm/nasm_diff.py`）是常设约束，不是
+一次性探针。** 任何改动编码或指令数据的批次都必须跑它；它按脚本内的
+`EXPECT` 表判定每条用例属于哪一类：
+
+| 标签 | 含义 |
+| --- | --- |
+| `same` | 必须与 NASM 逐字节相同（未登记项默认如此） |
+| `bytes` | 两侧同长但字节不同，且语义等价（如 `xchg al, bl`） |
+| `len` | 两侧都成功但长度不同（缺短编码形式，已知缺口） |
+| `tatum_err` / `nasm_err` | 单侧拒绝（缺口或 tatum 过宽） |
+| `both_err` | 两侧都拒绝（非法写法，用来锁住能力门控） |
+
+缺口修掉后必须同步把标签改成 `same`（或 `both_err`），否则用例失败
+——这是刻意设计，防止「缺口悄悄变成永久差异」。
+
+**判责靠 iced-x86，不靠 NASM。** `tests/compare_nasm/iced_check.py`
+（CTest: `iced_check_8086`，缺 Python 包 `iced-x86` 时 SKIP 77）用第三方
+解码器反汇编 tatum 自己的产物，核对四条判据：解码长度之和等于代码
+长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、源码写出的
+通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默
+降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷
+（`.ai/bug-log.md` BUG-015），所以字节差先解码判责，再决定改谁。
 
 ## 3. 单元测试
 

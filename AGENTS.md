@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.5
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -73,7 +73,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | 变更类型 | 除构建外的必做验证 |
 | --- | --- |
 | 纯文档/注释（不涉生成物与测试） | 相关文档检查；不重跑构建与 ctest |
-| 指令数据行/编码表 | 重新生成 + `check_insn_tables.py` + NASM/iced-x86 逐字节核对 + 完整 Debug/Release ctest |
+| 指令数据行/编码表 | 重新生成 + `check_insn_tables.py` + `tests/compare_nasm/nasm_diff.py`（入库对拍矩阵）+ NASM/iced-x86 逐字节核对 + 完整 Debug/Release ctest |
 | 编码器/词法/解析器/执行器核心代码 | 先写失败测试 + 模块测试 + 完整 Debug/Release ctest |
 | 配置项/默认值/合并逻辑 | `--show-config` Golden + 优先级测试 + 文档同步 |
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py` + C/JS 差分 + `--dump-tokens` Golden |
@@ -81,6 +81,15 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | CLI 选项/诊断/退出码 | 成功与失败路径 Golden + stdout/stderr/rc 契约测试 + 文档同步 |
 
 改了测试、生成物、配置或代码就不再是纯文档；边界见 `testing.md` §1.1。
+
+**对拍脚本必须入库、必须随编码改动运行。** 两路并列：
+`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比
+字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`
+（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时
+SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是
+「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异
+留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，
+不默认 NASM 那侧对（NASM 自身有缺陷，见 `.ai/bug-log.md` BUG-015）。
 
 ## 3. 硬约束速查（完整版 `docs/01-charter.md` §5）
 

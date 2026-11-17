@@ -31,6 +31,26 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(lexer_dfa_diff PROPERTIES SKIP_RETURN_CODE 77)
 
+    # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
+    # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
+    # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，
+    # 否则本用例会失败——这是刻意的防漂移设计。未找到 NASM 时跳过。
+    add_test(NAME nasm_diff_8086
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/nasm_diff.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(nasm_diff_8086 PROPERTIES SKIP_RETURN_CODE 77)
+
+    # 8086 解码回读：用 iced-x86 把 tatum 的产物按 16 位反汇编，核对
+    # 「解码长度之和 == 代码长度」「一条指令」「助记符一致」「源码里写的
+    # 通用寄存器出现在解码结果里」。与 nasm_diff_8086 分工：一个比字节，
+    # 一个用第三方解码器判责（NASM 自身有缺陷，见 BUG-015）。
+    add_test(NAME iced_check_8086
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/iced_check.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(iced_check_8086 PROPERTIES SKIP_RETURN_CODE 77)
+
     # Python 黑盒单元测试：调用 tatum 可执行文件做断言式测试。
     # 交互运行时支持彩色输出并逐个显示测试状态；CTest 下 stdout 非 TTY
     # 自动关闭着色，这里显式 --no-color --quiet 保持日志干净简洁。
