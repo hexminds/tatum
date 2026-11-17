@@ -1,17 +1,17 @@
 ---
 title: 分支与提交策略
 doc_id: PROC-BRANCH
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
 # 分支与提交策略
 
 > 本文件规定分支模型、提交粒度与推送规则。提交信息格式的权威在
-> `AGENTS.md` §11；本文件补充分支层面的约定。
+> `AGENTS.md` §9；本文件补充分支层面的约定。
 
 ## 1. 现状
 

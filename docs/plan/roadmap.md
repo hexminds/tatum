@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -478,7 +478,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
 ## 11. 每批次通用执行规范
 
 操作步骤与核对命令见 [`../guide-add-instruction.md`](../guide-add-instruction.md)；
-强制要求见 `AGENTS.md` §6.1 与 [`../process/definition-of-done.md`](../process/definition-of-done.md)。
+强制要求见 [`../testing.md`](../testing.md) §1.1 与 [`../process/definition-of-done.md`](../process/definition-of-done.md)。
 
 1. **数据批次流程**：改 `insns.dat` → 重新生成 → 检查 diff 只含预期变化
    → `check_insn_tables.py` → 先写失败用例 → 实现 → 全套测试。
@@ -486,9 +486,9 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
    边界。
 3. **测试覆盖**：正例、负例、交互（装饰符×宽度×前缀）、回归。
 4. **文档同步**：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md`
-   实施记录、`architecture.md`（模块能力变化时）。
-5. **提交**：每批次一个独立提交，格式见 `AGENTS.md` §11。
-6. **报告**：按 `AGENTS.md` §6.6 输出。
+   实施记录、`05-high-level-design.md`（模块能力变化时）。
+5. **提交**：每批次一个独立提交，格式见 `AGENTS.md` §9。
+6. **报告**：按 `../process/definition-of-done.md` §7 输出。
 
 ## 12. 后续阶段展望
 
@@ -503,4 +503,4 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
 - **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源。
 - **P13 语言侧对齐项**：`%rotate`/`%00`/`%?` 等价物（§10 标注 TBD）。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证、ASan/UBSan 与
-  fuzz（`../charter.md` §7 的安全缺口）。
+  fuzz（`../08-security-privacy.md` §2 的安全缺口）。

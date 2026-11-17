@@ -1,7 +1,7 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: false
 | 只想查编码 | §5、§6 | 数据行字段、元组换算、常见陷阱 |
 
 下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；未标注
-的章节对两者通用。项目级的“角色 → 文档”索引见 `AGENTS.md` §9.1
+的章节对两者通用。项目级的“角色 → 文档”索引见 `../00-index.md` §1
 的“按角色速查”，本表只覆盖新增指令流程。
 
 ## 1. 目的与范围
@@ -41,7 +41,7 @@ source_of_truth: false
 用什么命令、检查哪些点，才能把它正确、可验证地加入本项目。**
 
 它只描述操作流程；语言行为以 `docs/syntax-v0.1.md` 为准，测试
-强制要求以 `AGENTS.md` §6 为准，编码数据格式以
+强制要求以 `../testing.md` §1.1 为准，编码数据格式以
 `tools/insns.dat` 头部注释为准。
 
 ## 2. 总策略
@@ -211,7 +211,7 @@ python tests/check_insn_tables.py
 
 ### 4.8 提交〔Agent〕
 
-仅在获得 `AGENTS.md` §11.4 授权时提交；项目计划规定“每批一个
+仅在获得 `AGENTS.md` §9 授权时提交；项目计划规定“每批一个
 独立提交”。提交信息注明批次、形式/测试数字与核对方式（NASM 与
 iced-x86 版本）。
 
@@ -579,7 +579,7 @@ NASM 的元组类型名直接当比例值。
 
 ## 9. 参考
 
-- `AGENTS.md` §6（测试）、§9（文档）、§11（版本控制）、§12（工作流）
+- `AGENTS.md` §2–§3（任务前必做与硬约束）、§9（提交）
 - `docs/design-insn-tables.md` §2（三层边界）、§5（批次记录）
 - `docs/testing.md` §7（新增测试要求）
 - `docs/syntax-v0.1.md` §9.6/§9.7（指令覆盖与已知缺口）

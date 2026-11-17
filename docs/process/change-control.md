@@ -1,10 +1,10 @@
 ---
 title: 变更控制
 doc_id: PROCESS-CHANGE-CONTROL
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -23,10 +23,10 @@ source_of_truth: true
 
 ## 2. 分级与验证矩阵的对应
 
-变更级别决定「要不要 ADR 与任务卡」，`AGENTS.md` §6.1 决定「跑哪些
+变更级别决定「要不要 ADR 与任务卡」，`../testing.md` §1.1 决定「跑哪些
 验证」。两者独立，不要混用：
 
-| 变更内容 | 级别 | 必做验证（`AGENTS.md` §6.1 行） |
+| 变更内容 | 级别 | 必做验证（`../testing.md` §1.1 行） |
 | --- | --- | --- |
 | 文档措辞、新增章节（不涉生成物） | L0/L1 | 纯文档行：`check_docs.py` + 相关文档检查 |
 | 第一层指令数据行 | L1 | 指令数据行：重新生成 + `check_insn_tables.py` + NASM/iced 核对 + 完整 ctest |
@@ -41,7 +41,7 @@ source_of_truth: true
 一次变更涉及多份文档时，按此顺序更新，避免中间状态被误当结论：
 
 1. **代码 / 数据** → 2. **测试** → 3. **生成物**（重新生成）
-→ 4. **设计文档**（`design-*`、`architecture.md`）→ 5. **规范**
+→ 4. **设计文档**（`design-*`、`05-high-level-design.md`）→ 5. **规范**
 （`syntax-v0.1.md`、`macro-system.md`、`keywords.md`）→
 6. **`development-status.md`**（快照）→ 7. **`development-log.md`**（编年）
 → 8. **`.ai/sessions/`**（交接）→ 9. **ADR 索引**（新增 ADR 时）

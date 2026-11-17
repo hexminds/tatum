@@ -1,10 +1,10 @@
 ---
 title: 生成物必须由生成器产出且逐字节一致
 adr_id: ADR-0003
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -14,7 +14,7 @@ source_of_truth: true
 - **日期**：2026-11-15（回溯记录）
 - **影响范围**：`src/lang_insn_tables.h`、`src/lang_cpu_tables.h`、
   `docs/test-cases.md`、词法 DFA 产物、`docs/web/img/*.svg`
-- **相关**：`AGENTS.md` §5.1、§7.1
+- **相关**：`docs/00-index.md` §1.4
 
 ## 1. 背景与问题
 
@@ -70,6 +70,6 @@ source_of_truth: true
 
 ## 6. 依据
 
-- `AGENTS.md` §5.1 生成物规则（四条）、§7.1 生成器与验证工具。
+- `docs/00-index.md` §1.4 生成物与生成器对照表。
 - `tests/gen_test_docs.py`、`tests/check_insn_tables.py`、
   `tests/check_lexer_dfa.py` 的实现。

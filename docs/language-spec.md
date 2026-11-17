@@ -1,10 +1,10 @@
 ---
 title: 汇编语言语法和语义规范
 doc_id: LANGSPEC
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -95,7 +95,7 @@ source_of_truth: true
   被删除，目标文件保持原状。
 - 退出码：0 成功；1 处理错误；2 命令行用法错误或内存分配失败。
 - 内存分配失败为致命错误：报告 `out of memory` 后立即以退出码 2
-  终止（公共 API 行为见 `docs/architecture.md` 第 8 节）。
+  终止（公共 API 行为见 `docs/05-high-level-design.md` 第 8 节）。
 - 指定输出文件时采用原子写入：先写 `<output>.tmp`，成功后才替换
   目标；失败时保留原有输出且不残留临时文件。
 - 输入与输出指向同一文件时直接报错（退出码 1），不截断源文件。

@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -11,7 +11,7 @@ source_of_truth: true
 # 需求与验收标准
 
 > 本文件是需求编号（FR / NFR）的唯一出处，对应 lucia 的 `03-requirements`。
-> 需求与实现的对应关系见 [`traceability.md`](./traceability.md)；语言行为
+> 需求与实现的对应关系见 [`07-traceability.md`](./07-traceability.md)；语言行为
 > 的细则仍在 [`syntax-v0.1.md`](./syntax-v0.1.md) 与
 > [`keywords.md`](./keywords.md)，本文件不复述。
 
@@ -147,7 +147,7 @@ source_of_truth: true
 | 编号 | 需求 | 验收方式 |
 | --- | --- | --- |
 | NFR-01 | 跨平台：Windows / Linux / macOS 均可构建并通过完整 ctest | 各平台构建 + ctest |
-| NFR-02 | 零第三方运行时依赖：产物只链接 C 标准库 | 依赖清单审查（`tech-selection.md` §4） |
+| NFR-02 | 零第三方运行时依赖：产物只链接 C 标准库 | 依赖清单审查（`04-tech-selection.md` §4） |
 | NFR-03 | 构建零新增告警（MSVC `/W4`、GCC `-Wall -Wextra -Wpedantic`） | 构建日志 `grep -ci warning` = 0 |
 | NFR-04 | 生成物幂等：重新生成后 `git status` 无差异 | 各 `--check` 脚本 |
 | NFR-05 | 测试期望值来自独立来源（SDM / NASM / iced-x86），不以被测实现自证 | 用例注释与 `development-log.md` 记录 |
@@ -156,7 +156,7 @@ source_of_truth: true
 ## 6. 维护规则
 
 1. 新增功能先在本文件立 FR，再实现；FR 编号取当前最大值 +1。
-2. FR 状态变化时**同时**更新本表与 `traceability.md`，两者不一致即视为
+2. FR 状态变化时**同时**更新本表与 `07-traceability.md`，两者不一致即视为
    文档缺陷。
 3. 删除需求不删行：改状态为 `已废弃` 并写替代者。
 4. 需求措辞必须能被判定：不写「更好的错误提示」，写「错误必须带

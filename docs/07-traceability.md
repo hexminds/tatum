@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -10,16 +10,16 @@ source_of_truth: true
 
 # 追踪矩阵
 
-> 需求（[`requirements.md`](./requirements.md)）→ 设计 → ADR → 实现 → 测试
+> 需求（[`03-requirements.md`](./03-requirements.md)）→ 设计 → ADR → 实现 → 测试
 > 的全链路对照，对应 lucia 的 `07-traceability`。
 >
-> **校验**：`tests/check_docs.py` 要求 `requirements.md` 中定义的每个
+> **校验**：`tests/check_docs.py` 要求 `03-requirements.md` 中定义的每个
 > FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
 
 ## 1. 功能需求矩阵
 
 缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，
-`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `architecture.md`，
+`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `05-high-level-design.md`，
 `obj` = `design-object-files.md`，`roadmap` = `plan/roadmap.md`。
 
 | FR | 设计出处 | ADR | 实现 | 测试 | 状态 |
@@ -89,7 +89,7 @@ source_of_truth: true
 | FR-42 | `kw` §7 | ADR-0006 | `src/cli.c`、`src/lang_run.c` | `golden_lang_cli_branch_auto`、`golden_lang_cli_branch_none`、`golden_lang_cli_invalid_frontend` | 已实现 |
 | FR-43 | `syntax` §9.5 | — | `src/cli.c`、`src/config.c` | `golden_cli_duplicate_output`、`golden_cli_empty_output`、`golden_cli_same_file`、`golden_cli_output_unwritable` | 已实现 |
 | FR-66 | `syntax` §9.5/§9.5.1；`kw` §7 | — | `src/lang_asm.c`（清单记录与渲染）、`src/lang_run.c`（写出清单）、`src/cli.c`（`-l/--list` 与选项校验）、`src/outfile.c`（`outfile_same_path` 同名校验）、`include/tatum/tatum.h`（`list_file`） | `test_lang_asm`（清单文本结构、地址/字节/续行/段标记、空源码与 align/多段 62 项检查）、`golden_lang_listing`、`golden_lang_list_preproc`、`golden_lang_list_emit_asm`、`golden_lang_list_stdout`、`golden_lang_list_same_output`、`golden_lang_list_dump_tokens`、`golden_lang_list_duplicate`、`golden_lang_list_empty_name` | 已实现 |
-| FR-44 | `insn` §6；`AGENTS.md` §5.1 | ADR-0003 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`tests/gen_test_docs.py` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync` | 已实现 |
+| FR-44 | `insn` §6；`00-index.md` §1.4 | ADR-0003 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`tests/gen_test_docs.py` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync` | 已实现 |
 | FR-45 | `syntax` §2.5 | ADR-0003 | `tools/gen_lexer_dfa.py`、`docs/web/js/lexer-dfa.js`（生成） | `lexer_dfa_gen`、`lexer_dfa_diff`、`golden_lang_dump_tokens` | 已实现 |
 | FR-46 | `00-index`；`process/document-versioning.md` | ADR-0003 | `tests/check_docs.py`、`tests/doc_version.py`、`.githooks/pre-commit` | `check_docs`、`test_docs_sync` | 已实现 |
 
@@ -97,11 +97,11 @@ source_of_truth: true
 
 | NFR | 设计出处 | 实现/约束 | 验收 | 状态 |
 | --- | --- | --- | --- | --- |
-| NFR-01 | `AGENTS.md` §8 | `CMakeLists.txt` 平台分支 | 各平台构建 + 完整 ctest（当前仅 Windows 实测） | 部分 |
-| NFR-02 | `tech-selection.md` §4 | 无常量依赖；`compat.h` 隔离平台差异 | 依赖清单审查 | 已实现 |
-| NFR-03 | `AGENTS.md` §5 | `/W4`、`-Wall -Wextra -Wpedantic` | 构建日志零 warning | 已实现 |
-| NFR-04 | `AGENTS.md` §5.1 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
-| NFR-05 | `AGENTS.md` §6.3 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `development-log.md` | 已实现 |
+| NFR-01 | `05-high-level-design.md` §7 | `CMakeLists.txt` 平台分支 | 各平台构建 + 完整 ctest（当前仅 Windows 实测） | 部分 |
+| NFR-02 | `04-tech-selection.md` §4 | 无常量依赖；`compat.h` 隔离平台差异 | 依赖清单审查 | 已实现 |
+| NFR-03 | `c-coding-style.md` §2.2 | `/W4`、`-Wall -Wextra -Wpedantic` | 构建日志零 warning | 已实现 |
+| NFR-04 | `00-index.md` §1.4 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
+| NFR-05 | `testing.md` §7 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `development-log.md` | 已实现 |
 | NFR-06 | `syntax` §9.5 | `src/diag.c` | `golden_fail_location`、`test_diag` | 已实现 |
 
 ## 3. 覆盖缺口
@@ -115,7 +115,7 @@ source_of_truth: true
 
 ## 4. 维护规则
 
-1. `requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py`
+1. `03-requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py`
    会检查覆盖。
 2. 状态变更两处同时改；只改一处即视为文档不一致。
 3. 测试列写**用例名**，不写「已测试」。新增用例覆盖旧缺口时同步更新。

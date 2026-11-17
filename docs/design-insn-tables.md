@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -18,7 +18,7 @@ source_of_truth: true
 > 的决策；未实施条目一律标注为"计划"，不得当作已实现功能引用。
 
 - 记录日期：2026-11-10
-- 参考：`docs/architecture.md`（模块说明）、`tools/insns.dat`（数据格式）、
+- 参考：`docs/05-high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、
   NASM 源码（`C:\Users\marcv\github\netwide-assembler\nasm`）与
   NASM 用户手册（`C:\Users\marcv\技术资料\NASM\nasmdoc.pdf`）
 
@@ -1150,7 +1150,7 @@ C3b 做 scatter（8 助记符 / 24 行）。
   （覆盖 xmm/ymm/zmm、zmm16/zmm31 与 k0..k7）；负例覆盖扩展门控、
   操作数种类/数量、无内存形式与装饰符拒绝。test_lang_asm
   3246→3296 项检查；完整套件 Debug/Release 214/214。
-- **文档**：`syntax-v0.1.md` 9.6/9.7 与 `architecture.md` 同步。
+- **文档**：`syntax-v0.1.md` 9.6/9.7 与 `05-high-level-design.md` 同步。
 - **后续**：B2 补 `vpmovm2b/w` 与 `vpmovb2m/w2m`（avx512bw）。
 
 ### 2026-11-11：C1 掩码寄存器指令（P8）
@@ -1381,7 +1381,7 @@ C3b 做 scatter（8 助记符 / 24 行）。
   （b 位）、掩码目标形式（比较类指令的 k 目的）、`avx512vl` 等更多
   指令与元组类型（HV/QV/T1S…）——机制均已就位，逐批加数据行即可。
 - **文档**：syntax-v0.1.md（装饰符/寄存器/AVX-512 首批指令）、
-  architecture.md（EVEX 形式说明）同步；本记录归档。
+  05-high-level-design.md（EVEX 形式说明）同步；本记录归档。
 
 ### 2026-11-10：C7 短立即数形式 + 值域回退 + `strict`
 
@@ -1485,7 +1485,7 @@ C3b 做 scatter（8 助记符 / 24 行）。
   目录执行、不修改源码树），非法数据行拒绝用例增至 7 个。
 - **验证**：Debug 构建零警告，完整 ctest 199/199 通过（含新增
   `insn_tables_gen` 用例）。
-- **文档**：`docs/architecture.md` 同步更新（寄存器表来源、排序查找、
+- **文档**：`docs/05-high-level-design.md` 同步更新（寄存器表来源、排序查找、
   生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的
   过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充
   生成器对排序契约的校验说明。

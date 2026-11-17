@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -44,6 +44,18 @@ ctest --test-dir build -C Release --output-on-failure
 
 产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）。
 
+构建规则（不可协商，原 `AGENTS.md` §7）：
+
+1. 使用项目既定的构建系统与既有配置，不得擅自修改编译器选项、
+   警告级别或降低语言标准。
+2. Debug 与 Release 必须都能构建并跑通全套测试；Release 有独立的
+   `NDEBUG` 路径，Debug 全绿不代表 Release 全绿（`process/definition-of-done.md` §5）。
+3. 新增源文件必须同步更新 `CMakeLists.txt` 与 `tests/test-cases.cmake`
+   （涉及 CTest 用例时），否则等于没实现。
+4. 修改公共头文件或模块接口后，必须确认所有依赖模块能编译。
+5. 构建不得依赖开发者机器上的非必要环境配置；本机特有的代理与
+   `PYTHONPATH` 干扰见 §3。
+
 **调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），
 CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt`
 与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
@@ -73,7 +85,7 @@ build/bin/Release/tatum --show-config default
 
 ## 5. 发布
 
-当前**无打包、无安装器、无 CI 发布流水线**（见 `tech-selection.md` §5）。
+当前**无打包、无安装器、无 CI 发布流水线**（见 `04-tech-selection.md` §5）。
 发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
 
 1. 确认 `master` 全绿（Debug + Release，215/215）。
@@ -81,7 +93,7 @@ build/bin/Release/tatum --show-config default
 3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
 4. 分发 `build/bin/Release/tatum`。
 
-版本号变更按 `tech-selection.md` §6，属 L2 变更。
+版本号变更按 `04-tech-selection.md` §6，属 L2 变更。
 
 ## 6. 回滚
 

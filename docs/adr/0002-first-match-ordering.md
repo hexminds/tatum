@@ -1,10 +1,10 @@
 ---
 title: 指令匹配采用首匹配，用数据行序表达优先级
 adr_id: ADR-0002
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -13,7 +13,7 @@ source_of_truth: true
 - **状态**：Accepted
 - **日期**：2026-11-15（回溯记录）
 - **影响范围**：`src/lang_asm.c` 匹配逻辑、`tools/insns.dat` 行序
-- **相关**：`docs/design-insn-tables.md` §3、`AGENTS.md` §11 风险 1
+- **相关**：`docs/design-insn-tables.md` §3、`docs/plan/risks.md`
 
 ## 1. 背景与问题
 
@@ -51,7 +51,7 @@ NASM 的做法是对全部模板打分（`MOK_GOOD` / `MOK_FUZZYn`），配合 `
 - **行序敏感**：插错位置会造成静默的错误编码，测试若只覆盖正向用例
   不会暴露。这是本项目最高发的错误来源之一。
 - 每批新增形式都要人工确认插入位置，并在复核中覆盖装饰符与无装饰符
-  两条路径（`AGENTS.md` §11 风险 1）。
+  两条路径（`docs/plan/risks.md` 的行序风险）。
 - VEX/EVEX 同签名并存时，kind 例外（A2）需要额外记录。
 
 ## 5. 复审触发条件
@@ -65,4 +65,4 @@ NASM 的做法是对全部模板打分（`MOK_GOOD` / `MOK_FUZZYn`），配合 `
 
 - `docs/design-insn-tables.md` §3 第 4 点（NASM 评分匹配对比）、
   第 97 行（tatum 用数据排序表达优先级）。
-- `AGENTS.md` §11 风险与注意事项第 1 条。
+- `docs/plan/risks.md` 的行序风险条目。

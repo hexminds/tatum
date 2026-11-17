@@ -1,10 +1,10 @@
 ---
 title: 预处理器与汇编器共用一个可执行程序、两个前端
 adr_id: ADR-0006
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -13,7 +13,7 @@ source_of_truth: true
 - **状态**：Accepted
 - **日期**：2026-11-15（回溯记录）
 - **影响范围**：`src/main.c`、`src/opts.c`、`include/tatum/tatum.h`、CLI 契约
-- **相关**：`docs/architecture.md` §1、`docs/syntax-v0.1.md` §1
+- **相关**：`docs/05-high-level-design.md` §1、`docs/syntax-v0.1.md` §1
 
 ## 1. 背景与问题
 
@@ -66,7 +66,7 @@ source_of_truth: true
 
 ## 6. 依据
 
-- `docs/architecture.md` §1 模块划分（`TatumOptions.frontend` 与
+- `docs/05-high-level-design.md` §1 模块划分（`TatumOptions.frontend` 与
   `tatum_run_file` / `tatum_run_stream`）。
 - `tatum --help` 的 `--frontend <preproc|lang>` 与 `-f, --format <bin|elf64>`。
 - `docs/syntax-v0.1.md` §1 文档定位。

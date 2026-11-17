@@ -97,7 +97,7 @@
   `temp/build-legacy-20261115` 留档，`build/` 按新路径重新配置
   （`CMAKE_HOME_DIRECTORY:INTERNAL=C:/Users/marcv/src/hexminds/tatum`），
   `cmake --build build` 可直接使用。构建命令与本次迁移注意事项已写入
-  `docs/operations.md` §2，不再依赖会话记忆。
+  `docs/09-operations.md` §2，不再依赖会话记忆。
 
 ## BUG-004 xmm16-31 / ymm16-31 未登记，AVX-512 高位寄存器不可用
 

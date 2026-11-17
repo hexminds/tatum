@@ -1,10 +1,10 @@
 ---
 title: tatum 开发计划（已拆分）
 doc_id: PLAN
-version: 0.2
+version: 0.3
 status: Deprecated
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: false
 ---
 
@@ -16,7 +16,7 @@ source_of_truth: false
 >   [`plan/roadmap.md`](./plan/roadmap.md)（唯一出处）
 > - **风险登记与复审规则** → [`plan/risks.md`](./plan/risks.md)
 >
-> 保留本文件只为不打断既有引用（`AGENTS.md` §9.1、`docs/charter.md`、
+> 保留本文件只为不打断既有引用（`AGENTS.md` §9.1、`docs/01-charter.md`、
 > `.ai/task-cards/README.md` 等处仍按此路径引用计划）。**本文件不再维护
 > 内容**，也不要在此新增章节；新内容写进 `plan/` 下的两份文件。
 >

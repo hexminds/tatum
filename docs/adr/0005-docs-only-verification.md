@@ -1,10 +1,10 @@
 ---
 title: 纯文档改动免于重跑构建，仅跑文档检查
 adr_id: ADR-0005
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -12,8 +12,8 @@ source_of_truth: true
 
 - **状态**：Accepted
 - **日期**：2026-11-15（回溯记录）
-- **影响范围**：`AGENTS.md` §6.1 验证矩阵、每批验证流程
-- **相关**：`AGENTS.md` §6.1、§6.2、§6.5
+- **影响范围**：`docs/testing.md` §1.1 验证矩阵、每批验证流程
+- **相关**：`docs/testing.md` §1.1、`docs/process/ai-workflow.md` §2、`docs/process/definition-of-done.md`
 
 ## 1. 背景与问题
 
@@ -39,7 +39,7 @@ source_of_truth: true
 | 核心代码 | 先写失败测试 + 模块测试 + 完整 ctest |
 | 生成物/生成器 | 对应检查脚本 + `git diff` |
 
-并给出「纯文档」的边界：涉及 `AGENTS.md` §5.1 任何生成物（含文档
+并给出「纯文档」的边界：涉及 `docs/00-index.md` §1.4 任何生成物（含文档
 AUTOGEN 区域、`docs/test-cases.md`）的改动**不属于**纯文档。
 
 ## 3. 备选方案与否决理由
@@ -72,6 +72,6 @@ AUTOGEN 区域、`docs/test-cases.md`）的改动**不属于**纯文档。
 
 ## 6. 依据
 
-- `AGENTS.md` §6.1 变更分级与验证矩阵、§6.2 强制测试流程开头例外、
+- `docs/testing.md` §1.1 变更分级与验证矩阵、`docs/process/ai-workflow.md` §2 强制测试流程开头例外、
   §6.5 完成定义第 2 条。
 - 提交 `8a0c09d`（规范：纯文档改动免于重跑构建与 ctest）。

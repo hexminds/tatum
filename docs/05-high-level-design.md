@@ -1,7 +1,7 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -610,6 +610,20 @@ pp_expand(tv, depth):
 - 独立二进制：MSVC 使用静态 C 运行库
   （`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded...`）；GCC/Clang 在
   非 macOS 平台附加 `-static`（macOS 不支持，保持系统默认）。
+
+跨平台注意点（原 `AGENTS.md` §8，出现分歧时的判据）：
+
+1. 文件路径分隔符与大小写敏感性：路径拼接同时接受 `/` 与 `\`，
+   不得假设文件系统大小写不敏感。
+2. 换行：仓库文本统一 LF（`.gitattributes` 的 `* text=auto eol=lf` 与
+   `.editorconfig` 的 `end_of_line = lf` 强制）；确需 CRLF 的文件
+   （如将来的 `.bat`/`.cmd`）必须在两处显式豁免。
+3. 字符编码：源文件按 UTF-8 读写；输出编码行为改变属于语言可见行为，
+   需 ADR。
+4. 整数类型宽度与对齐、`char` 符号性：不得依赖实现定义行为。
+5. 平台特定行为不得当作通用行为；平台 API 只经 `compat.h` 访问。
+6. 无法在非本平台验证时，必须在测试报告中声明未验证范围，不得声称
+   跨平台功能已完成。
 
 ## 8. 公共 API 与诊断
 

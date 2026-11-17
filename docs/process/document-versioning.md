@@ -1,16 +1,16 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
 # 文档版本与提交锁
 
-> 权威约定见 `docs/00-index.md` §4（frontmatter）与 `AGENTS.md` §9.2。
+> 权威约定见 `docs/00-index.md` §4（frontmatter）与 `../00-index.md` §1、§4。
 > 本文件说明版本的**语义**、升级规则，以及由 `tests/doc_version.py`
 > 强制执行的"提交锁"。
 
@@ -56,13 +56,13 @@ lucia 的做法区分"实质/非实质"。本项目不区分，理由是：**判
 | `docs/superpowers/**` | 独立计划的历史记录，append-only，不属于受控文档集 |
 
 生成物若因用例增减而内容变化，其 `version` 由生成器常量决定；需要变更
-版本时改生成器，不手改文档（`AGENTS.md` §5.1）。
+版本时改生成器，不手改文档（`../00-index.md` §1.4）。
 
 ## 5. 提交锁（`tests/doc_version.py`）
 
 ```sh
 python tests/doc_version.py --check     # 提交锁：正文变了但版本没升 → 退出码 1
-python tests/doc_version.py --bump docs/architecture.md   # 自动 +0.1 并刷新日期
+python tests/doc_version.py --bump docs/05-high-level-design.md   # 自动 +0.1 并刷新日期
 ```
 
 实现方式：对比 `HEAD` 中的旧版本与工作区文件。

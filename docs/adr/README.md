@@ -1,17 +1,17 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: false
 ---
 
 # 架构决策记录（ADR）
 
 ADR 记录**为什么这样设计**，而不是「设计了什么」。设计内容在
-`design-insn-tables.md`、`architecture.md`、`syntax-v0.1.md`；
+`design-insn-tables.md`、`05-high-level-design.md`、`syntax-v0.1.md`；
 规则在 `../AGENTS.md`。ADR 只负责决策与理由。
 
 ## 1. 何时必须新开 ADR
@@ -28,7 +28,7 @@ ADR 记录**为什么这样设计**，而不是「设计了什么」。设计内
   类型词语义调整、寄存器类扩展机制变化。
 - 生成物契约变化：新增生成物、改变生成器与检查脚本的对应关系、
   允许手改生成物。
-- 验证与门禁策略变化：验证矩阵（`AGENTS.md` §6.1）、跳过语义
+- 验证与门禁策略变化：验证矩阵（`../testing.md` §1.1）、跳过语义
   （如 Node 缺失 → SKIP 77）、外部核对工具引入或版本要求。
 - 构建与跨平台策略变化：构建系统、编译器选项基线、平台抽象层边界、
   换行/编码策略。
@@ -65,7 +65,9 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0004 | 宏实参按 depth/brace 规则分解，在语法层之前完成 | Accepted | 预处理器 / 宏系统 |
 | ADR-0005 | 纯文档改动免于重跑构建，仅跑文档检查 | Accepted | 验证矩阵 / 流程 |
 | ADR-0006 | 预处理器与汇编器共用一个可执行程序、两个前端 | Accepted | CLI / 架构 |
-| ADR-0007 | 契约瘦身以章节编号不变为前提 | Accepted | 文档 / 流程 |
+| ADR-0007 | 契约瘦身以章节编号不变为前提 | Superseded | 文档 / 流程 |
+| ADR-0008 | AGENTS.md 改为契约摘要形态，并引入任务卡门禁 | Accepted | 文档 / 流程 / 任务卡 |
+| ADR-0009 | 16 位段超越与远指针的语法与编码边界 | Proposed | 语言行为 / 编码器 / 指令表 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

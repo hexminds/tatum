@@ -16,13 +16,13 @@
   4. 相对 Markdown 链接（`.md` 目标）必须指向存在的文件。
   5. `docs/00-index.md` 必须登记 `docs/` 根目录下的每份文档。
   6. ID 引用完整性：文中引用的 `ADR-NNNN`（对应 `docs/adr/` 文件）、
-     `INV-NN`（对应 `docs/charter.md` 的不变量表）、`BUG-NNN`（对应
+     `INV-NN`（对应 `docs/01-charter.md` 的不变量表）、`BUG-NNN`（对应
      `.ai/bug-log.md` 条目）、`SESSION-YYYYMMDD-NN`（对应
      `.ai/sessions/` 文件）、`FR-NN` / `NFR-NN`（对应
-     `docs/requirements.md` 表格首列）必须存在。`TC-NNN` 暂不校验——
+     `docs/03-requirements.md` 表格首列）必须存在。`TC-NNN` 暂不校验——
      任务卡尚未积累，等 `.ai/task-cards/` 有实体后开启。
-  7. 追踪覆盖：`docs/requirements.md` 定义的每个 FR / NFR 必须在
-     `docs/traceability.md` 里出现（即矩阵有对应行）。
+  7. 追踪覆盖：`docs/03-requirements.md` 定义的每个 FR / NFR 必须在
+     `docs/07-traceability.md` 里出现（即矩阵有对应行）。
 
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
@@ -232,7 +232,7 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
             if match and int(match.group(1)) != 0:
                 defined["ADR"].add(f"ADR-{int(match.group(1)):04d}")
 
-    charter = root / "docs" / "charter.md"
+    charter = root / "docs" / "01-charter.md"
     if charter.is_file():
         nums = REF_RE["INV"].findall(charter.read_text(encoding="utf-8"))
         defined["INV"] = {f"INV-{n}" for n in nums}
@@ -250,7 +250,7 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
     if risks.is_file():
         defined["RISK"] = set(RISK_ROW_RE.findall(risks.read_text(encoding="utf-8")))
 
-    req = root / "docs" / "requirements.md"
+    req = root / "docs" / "03-requirements.md"
     if req.is_file():
         for token in REQ_ROW_RE.findall(req.read_text(encoding="utf-8")):
             defined["FR" if token.startswith("FR-") else "NFR"].add(token)
@@ -281,18 +281,18 @@ def check_id_refs(path: Path, root: Path, defined: dict[str, set[str]]) -> tuple
 def check_traceability(
     root: Path, defined: dict[str, set[str]]
 ) -> tuple[int, list[str]]:
-    """每条 FR/NFR 必须在 traceability.md 里有一行。"""
+    """每条 FR/NFR 必须在 07-traceability.md 里有一行。"""
     tokens = defined["FR"] | defined["NFR"]
     if not tokens:
         return 0, []
-    trace = root / "docs" / "traceability.md"
+    trace = root / "docs" / "07-traceability.md"
     if not trace.is_file():
         return 0, [
-            "docs/traceability.md 不存在，但 docs/requirements.md 已定义需求"
+            "docs/07-traceability.md 不存在，但 docs/03-requirements.md 已定义需求"
         ]
     text = trace.read_text(encoding="utf-8")
     errors = [
-        f"docs/traceability.md: 矩阵缺少 {token} 的行"
+        f"docs/07-traceability.md: 矩阵缺少 {token} 的行"
         for token in sorted(tokens)
         if token not in text
     ]
@@ -407,22 +407,22 @@ def _build_fixture(root: Path) -> None:
     (root / "docs" / "a.md").write_text(
         _fm("a", "DOC-A") + "见 ADR-0001、BUG-001、INV-01。\n", encoding="utf-8"
     )
-    (root / "docs" / "charter.md").write_text(
+    (root / "docs" / "01-charter.md").write_text(
         _fm("charter", "CHARTER") + "| INV-01 | 不变量样例 |\n", encoding="utf-8"
     )
     (root / "docs" / "00-index.md").write_text(
-        _fm("index", "INDEX") + "见 a.md、charter.md、requirements.md、traceability.md。\n",
+        _fm("index", "INDEX") + "见 a.md、01-charter.md、03-requirements.md、07-traceability.md。\n",
         encoding="utf-8",
     )
     (root / "docs" / "plan").mkdir(parents=True)
     (root / "docs" / "plan" / "risks.md").write_text(
         _fm("risks", "PLAN-RISKS") + "| RISK-01 | 样例风险 |\n", encoding="utf-8"
     )
-    (root / "docs" / "requirements.md").write_text(
+    (root / "docs" / "03-requirements.md").write_text(
         _fm("req", "REQ") + "| FR-01 | 样例需求 |\n",
         encoding="utf-8",
     )
-    (root / "docs" / "traceability.md").write_text(
+    (root / "docs" / "07-traceability.md").write_text(
         _fm("trace", "TRACE") + "| FR-01 | 设计 | — | 实现 | 测试 | 已实现 |\n",
         encoding="utf-8",
     )
@@ -500,7 +500,7 @@ def _selftest() -> list[str]:
         ),
         (
             "追踪矩阵缺行",
-            "docs/requirements.md",
+            "docs/03-requirements.md",
             "矩阵缺少 FR-02",
             lambda t: t + "| FR-02 | 新需求 |\n",
         ),

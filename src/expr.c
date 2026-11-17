@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 语义约定（见 docs/architecture.md）：
+/* 语义约定（见 docs/05-high-level-design.md）：
  * - int64 有符号，算术在 uint64 上进行（回绕、无 UB）。
  * - 除法/取模为 C 截断语义；除零与 INT64_MIN / -1 报错。
  * - 移位计数 <0 或 >=64 报错；右移为算术右移。

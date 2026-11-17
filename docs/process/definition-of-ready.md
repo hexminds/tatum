@@ -1,17 +1,17 @@
 ---
 title: 任务就绪定义（DoR）
 doc_id: PROC-DOR
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
 # 任务就绪定义（DoR）
 
 > 本文件回答一个问题：**一个任务什么时候可以开始改代码。**
-> 与 `../AGENTS.md` §6.5（完成定义）、`definition-of-done.md` 配对：
+> 与 `definition-of-done.md`（完成定义）配对：
 > DoR 防止在信息不足时开工，DoD 防止在验证不足时收工。
 
 ## 1. 为什么需要 DoR
@@ -59,7 +59,7 @@ L 区分 xmm/ymm 宽度」，而这是开工前就该识别出的模型缺口，
    `cpu avx512f` 下 `vaddps xmm1, xmm2, xmm3` 也被接受（见
    `syntax-v0.1.md` §9.7 的 B3 缺口）。这类"假覆盖"上线后比没实现更难查。
 3. **有实现，没有 Golden。** 用被测实现自己的输出当期望值，等于没有验证
-   （`AGENTS.md` §6.3 明确禁止）。
+   （`../testing.md` §7 明确禁止）。
 4. **范围写着"顺便"。** 「顺便把元组词统一一下」这类表述意味着范围不可
    判定，必须在开工前拆出去或写进 Non-goals。
 

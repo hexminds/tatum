@@ -1,10 +1,10 @@
 ---
 title: 通知与交互协议
 doc_id: PROC-NOTIFY
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -45,7 +45,7 @@ source_of_truth: true
 
 ## 4. 汇报的格式
 
-按 `AGENTS.md` §6.6：修改内容 / 修改范围 / 新增测试 / 执行命令 / 测试结果 /
+按 `definition-of-done.md` §7：修改内容 / 修改范围 / 新增测试 / 执行命令 / 测试结果 /
 遗留问题。补充要求：
 
 - **测试结果写实测数字**（如 `215/215`、`3726 checks`），不写「已通过」。

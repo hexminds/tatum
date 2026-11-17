@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # 测试策略与测试规范
 
-> **读者**：测试人员、开发者；AI Agent 按本文件与 `AGENTS.md` §6
+> **读者**：测试人员、开发者；AI Agent 按本文件与 `AGENTS.md` §2.2
 > 执行。
 
 ## 1. 目标与范围
@@ -24,8 +24,32 @@ source_of_truth: true
 - 诊断信息的内容与源位置。
 - 命令行解析、输出文件安全与退出码。
 
-任何代码修改都必须按 `AGENTS.md` 第 6 节执行构建与测试，并在
+任何代码修改都必须按 §1.1 的验证矩阵执行构建与测试，并在
 修改报告中如实说明测试结果。
+
+## 1.1 变更分级与验证矩阵
+
+「每次修改都要验证」不等于「所有修改都跑同一套」。按变更类型执行下表
+的必做项；未列出的项目仍按 `process/ai-workflow.md` §2 的流程执行。
+
+| 变更类型 | 除构建外的必做验证 |
+| --- | --- |
+| 纯文档/注释（不涉及生成物与测试） | 相关文档检查（如 `gen_test_docs.py --check`、`check_doc_cpu_names.py`）；不要求重跑构建或 ctest |
+| 指令数据行/编码表 | 重新生成；`check_insn_tables.py`；NASM + iced-x86 逐字节核对（覆盖宽度、disp8 边界、正负例）；完整 Debug/Release ctest |
+| 编码器/词法/解析器/执行器等核心代码 | 先写失败测试；模块测试；完整 Debug/Release ctest；必要时跨平台验证 |
+| 配置项/默认值/合并逻辑 | `--show-config default/actual` Golden；优先级与解析测试；文档同步 |
+| 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
+| 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
+| CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；文档同步 |
+
+纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
+纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档
+检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应
+行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md`
+等，清单见 `00-index.md` §1.4）的改动不属于纯文档。
+
+验证矩阵是「跑哪些验证」的唯一出处；变更级别（L0–L3，决定要不要 ADR
+与任务卡）见 `process/change-control.md` §1，两者独立，不要混用。
 
 ## 2. 测试目录组织
 

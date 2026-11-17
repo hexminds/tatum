@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.50
+version: 0.51
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -19,10 +19,10 @@ source_of_truth: true
   测试日志/diff 与 `temp/`、`build/` 下的输出同样不得整读。
 - 当前状态快照见 `docs/development-status.md`（每批完成后整体重写）。
 - 阶段计划与范围边界见 `docs/development-plan.md`。
-- 文档分工与**新会话启动流程**见 `AGENTS.md` §9.1 与 §12 阶段零。
+- 文档分工见 `docs/00-index.md` §1，新会话启动流程见 `process/ai-workflow.md` §2.1。
 - 指令编码的技术细节见 `docs/design-insn-tables.md` 第 5 节；语言规范见
   `docs/syntax-v0.1.md`；独立计划见 `docs/superpowers/plans/`。
-- 每条记录按 AGENTS.md §6.6 的字段给出：修改内容、范围、新增测试、
+- 每条记录按 `process/definition-of-done.md` §7 的字段给出：修改内容、范围、新增测试、
   执行命令与结果、遗留问题；并注明提交哈希。
 
 ---
@@ -1674,3 +1674,154 @@ source_of_truth: true
 - **经验**：「两个路径是否同一文件」有两类语义——已存在文件的同一性
   （inode/规范化路径）与「写入时会不会落到同一处」（名字规范化）。
   写前校验要用后者，否则首次创建目标时保护形同虚设。
+
+### 2026-11-18 文档架构与格式全面对齐 lucia
+
+- **提交**：未提交（用户选择「暂不提交」，改动保留在工作区）。
+- **背景**：用户要求「全面仿照 lucia 的文档架构和格式改造项目」。此前框架
+  已移植（frontmatter / ADR / process / 运行时记录），但明确写着"只移植
+  机制，不重排既有文档名"，基线文档仍是描述性文件名。本批把命名与索引
+  结构也对齐。
+- **修改内容**：
+  - **改名（7 份）**：`charter`→`01-charter`、`glossary`→`02-glossary`、
+    `requirements`→`03-requirements`、`tech-selection`→`04-tech-selection`、
+    `architecture`→`05-high-level-design`、`traceability`→`07-traceability`、
+    `operations`→`09-operations`。编号即角色，改名不换号。
+  - **06 的处理**：不新建 `06-low-level-design.md`。lucia 的 LLD 是单一
+    模块集，tatum 的低层契约是语言行为 / 宏语义 / 指令表 / 目标文件四类
+    互不重叠的事实，合并会到 5000+ 行且每次改动都冲突。`06` 作为**角色
+    编号**由 `language-spec`、`syntax-v0.1`、`keywords`、`macro-system`、
+    `design-insn-tables`、`design-object-files` 六份承担，理由写进索引
+    §1.1。
+  - **新增 `08-security-privacy.md`**：把宪章 §7 抽出并扩写——信任边界表、
+    威胁模型 T-01～T-10（含 ASan/UBSan 与 fuzz 缺失、`%include` 无沙箱、
+    诊断未转义控制字符）、资源上限表（depth 256 / include 64 / rep 1e6）、
+    文件系统边界（原子替换 + 三种同文件拒绝）、依赖供应链、安全测试清单、
+    六条复审触发条件。宪章 §7 缩为三条边界 + 指针，避免两处漂移。
+  - **新增 `reference/sources.md`**：S-01～S-08 来源登记（SDM、NASM 3.02、
+    iced-x86 1.22.0、C99、CMake、Node、Graphviz、NASM 测试套件）、六条
+    关键结论摘录、六条否决记录（NASM 兼容层、第三方运行时依赖、E1–E3
+    迁移、完美哈希、COFF/Mach-O 暂缓）。
+  - **重写 `00-index.md`**：改为 lucia 表结构——编号 / 文件 / 内容 / 状态 /
+    单一事实源；基线编号、增补文档、决策计划流程、运行时与工具四张表；
+    阅读顺序按角色分七行；保留状态定义与 frontmatter 约定；新增
+    「2026-11-18 改名说明」。
+  - **全仓引用同步**：112 处（`AGENTS.md` 4、`00-index.md` 31、
+    `tests/check_docs.py` 8、其余分布在各文档与 `src/expr.c` 注释），
+    历史记录（`development-log.md` 旧条目、`.ai/sessions/`）保留旧名。
+- **修改范围**：7 份改名 + 2 份新增（`docs/08-security-privacy.md`、
+  `docs/reference/sources.md`）+ `docs/00-index.md` 重写 + `AGENTS.md`
+  §9.2 文档框架表 + `01-charter.md` §7 + `04-tech-selection.md`/
+  `plan/risks.md`/`plan/roadmap.md`/`development-status.md` 的安全缺口
+  引用改指 08 + 原 `06` 角色说明；21 份受控文档升版。
+- **新增测试**：无。本批为纯文档改动（`AGENTS.md` §6.1 判定），不要求新增
+  测试或重跑 ctest；相关文档门禁全部通过。
+- **执行命令/结果**：`python tests/check_docs.py` → OK（45 docs、44 unique
+  ids、88 links、358 id refs、72 requirements、7 ADRs、21 indexed）；
+  `gen_test_docs.py --check` → OK（223 用例）；`check_doc_cpu_names.py` →
+  OK（42 isa / 61 cpus / 135 names）；`doc_version.py --check` → OK
+  （15 份已升版）。
+- **遗留问题**：
+  1. `06` 没有单一文件，与 lucia 形态不同——这是有意的适配，理由在索引；
+     若将来要合并，须先评估 5000+ 行单文件的维护成本。
+  2. 历史记录中的旧文件名不再可点，索引 §3 已声明。
+  3. `AGENTS.md` 未瘦身到 lucia 的 ~130 行（用户本轮只选骨架对齐）。
+- **详情**：`docs/00-index.md` §1–§5、`docs/08-security-privacy.md`、
+  `docs/reference/sources.md`。
+
+## 2026-11-18 AGENTS.md 改造为契约摘要形态 + 任务卡机制启用（TC-001）
+
+- **修改内容**：按用户指令「按照 lucia 的约束改造 AGENTS.md，全面对齐，
+  要求编码之前必须定好设计方案，引入 TC 等开发模式」，把 `AGENTS.md`
+  从 492 行手册改写为 204 行契约摘要，并把「编码前定设计方案」写成
+  可勾选的门禁。
+  - **`AGENTS.md` 0.5（整篇重写）**：采用 lucia 的 10 节骨架——§1 优先级
+    （01-charter > Accepted ADR > 03-requirements > 05/06 设计 >
+    07-traceability > plan/ > process/ > 代码 > 本文件）、§2 每次任务前
+    必做（9 步，第 5 步「先定设计方案再建卡」）、§2.1 编码前必须定好
+    设计方案（五项必填：改动点与文件 / 取向 / 兼容性与影响面 / 被否决
+    方案 / 验证方式）、§2.2 验证矩阵速查、§3 硬约束（INV-01～08 + 生成物 /
+    配置 / 诊断三条补充）、§4 权限三级、§5 变更分级、§6 单一事实源、
+    §7 术语红线、§8 绝对禁止（12 条）、§9 提交规范（含原 §11.4 的提交
+    授权）、§10 发现不一致时。`source_of_truth` 由 `true` 改 `false`。
+  - **细节下沉**（不新建并行文档）：验证矩阵进 `testing.md` §1.1；报告
+    格式进 `process/definition-of-done.md` §7；构建规则 5 条进
+    `09-operations.md` §2；跨平台注意点 6 条进 `05-high-level-design.md`
+    §7；生成物清单继续由 `00-index.md` §1.4 承担；文档分工由
+    `00-index.md` §1 承担。
+  - **任务卡机制启用**：`process/task-card.md` 0.3 新增「设计方案」必填
+    小节、TDD 红/绿证据栏、文档升版栏与「实现与方案不符先改方案」规则；
+    `.ai/task-cards/` 由 0 张卡变为 1 张（`TC-001`），README 写明启用日期
+    与「交接记录必须写卡号」。
+  - **决策留痕**：新增 `ADR-0008`（Accepted），明确取代 ADR-0007 的
+    「章节编号不变」约束与「不缩到 130 行」结论；ADR-0007 标
+    `Superseded` 并保留原文。
+- **修改范围**：`AGENTS.md`（重写）、`docs/process/task-card.md`（重写）、
+  `docs/testing.md` §1.1、`docs/process/definition-of-done.md` §7、
+  `docs/09-operations.md` §2、`docs/05-high-level-design.md` §7、
+  `docs/adr/0008`（新增）、`docs/adr/0007`、`docs/adr/README.md`、
+  `docs/process/{ai-workflow,tdd-policy,definition-of-ready,change-control,
+  branching-strategy,document-versioning,notification-protocol}.md`、
+  `docs/{00-index,01-charter,02-glossary,04-tech-selection,07-traceability,
+  guide-add-instruction}.md`、`docs/plan/roadmap.md`、
+  `docs/reference/sources.md`、`docs/development-status.md`、
+  `tests/unit/test_lang_asm.c`（仅注释）、`.ai/task-cards/`、
+  `.ai/sessions/`。
+- **引用同步**：全仓 `AGENTS.md §x` 引用 115 处 / 40 份文件，其中活文档
+  约 60 处一次改到新落点；历史记录（`development-log.md` 旧条目、
+  `.ai/sessions/` 旧交接、`superpowers/plans/`、已废弃
+  `development-plan.md`）按 append-only 保留旧号。顺带修掉一处既有坏
+  引用：ADR-0002 原引「`AGENTS.md` §11 风险 1」，§11 从来没有「风险」
+  小节，改指 `docs/plan/risks.md`。
+- **新增测试**：无。纯文档批次（`testing.md` §1.1 纯文档行），不要求新增
+  测试或重跑 ctest（ADR-0005）。
+- **执行命令/结果**：`check_docs.py` → OK（46 docs、45 unique ids、
+  89 links、379 id refs、72 requirements、8 ADRs、21 indexed）；
+  `check_docs.py --selftest` → 10 类错误均被检出；
+  `gen_test_docs.py --check` → OK（223 用例）；
+  `check_doc_cpu_names.py` → OK（42 isa / 61 cpus / 135 names）；
+  `check_insn_tables.py`、`check_lexer_dfa.py` → OK；
+  `doc_version.py --check` → OK（29 份已变更文档版本均已升级）。
+- **遗留问题**：
+  1. `AGENTS.md` 实际 204 行，超出 ADR-0008 写的 150–180 行（§6 单一
+     事实源按项目实际 18 行）。接受，复审阈值仍为 250 行。
+  2. 任务卡靠人工执行，门禁不校验；漏卡风险由「交接记录写卡号」+
+     连续 5 个任务无卡即复审来兜底（ADR-0008 §4）。
+  3. 旧交接记录里的章节号永久失效，属已知代价。
+- **详情**：`AGENTS.md`、`docs/adr/0008-agents-contract-form-and-task-cards.md`、
+  `.ai/task-cards/TC-001-agents-contract-alignment.md`。
+
+## 2026-11-18 G2 方案：ADR-0009（段超越与远指针）+ TC-002（Draft）
+
+- **修改内容**：按新契约（`AGENTS.md` §2.1「编码前必须定好设计方案」）
+  先出方案、后写代码，为 G2 产出两份文档，**未改动任何代码**：
+  - **`ADR-0009`（Proposed）**：定 16 位段超越与远指针的语法与编码边界。
+    段超越写 `es:[bx]`（段前缀在方括号外），只允许 `es`/`cs`/`ss`/`ds`、
+    必须带内存操作数、只允许一个、仅 `bits 16`；远指针写
+    `jmp <seg>:<off>`，段与偏移必须是 16 位常量（不收符号）；
+    `jmp far [mem]` 的 `far` 是操作数修饰符；`les`/`lds` 走 GPR 规格。
+    数据表侧新增类型词 `ptr1616`、`mfar` 与第 8 类编码规格 `FAR.<opc>`。
+    六个备选方案逐条记了否决理由（`[es:bx]`、前缀语句、复用 GPR 立即数
+    后缀、手写编码、远指针收符号、64 位静默丢弃）。
+  - **NASM 3.02 实测对拍表**（ADR §6，17 行）：`26/2E/36/3E` 四种段前缀、
+    `EA`/`9A` 的 off16-seg16 顺序、`FF /5`、`FF /3`、`C4`、`C5`，以及
+    `es:[bx]` 与 `[es:bx]` 同字节这一事实（用于论证语法选择不影响对拍）。
+  - **`TC-002`（Draft）**：L2 卡，设计方案五要素齐全（改动点与文件、
+    取向、兼容性与影响面、被否决方案、验证方式），白名单 20 项，测试
+    计划含 23 条单元断言 + 2 正常 Golden + 3 错误 Golden，红阶段命令与
+    预期失败文案写明。卡为 `Draft`：ADR-0009 需用户批准转 `Accepted`
+    后才能转 `Confirmed` 并开工。
+- **修改范围**：新增 `docs/adr/0009-seg-override-and-far-pointer.md`、
+  `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`；`docs/adr/README.md`
+  索引加一行；本文件与 `docs/development-status.md` 记批次。
+- **新增测试**：无（方案阶段，不含代码）。
+- **执行命令/结果**：`check_docs.py` → OK（47 docs、46 unique ids、
+  89 links、399 id refs、9 ADRs）；`nasm 3.02` 实测 17 条字节（见 ADR §6）。
+- **遗留问题**：
+  1. ADR-0009 为 `Proposed`，等用户批准；未批准前不写实现（`AGENTS.md`
+     §2.1、`change-control.md` §1 的 L2 条件）。
+  2. `far` 成为保留字，实现前须复核仓库内无同名标签（卡内已列为
+     实现前检查项）。
+  3. 本批与前述两批同处工作区未提交。
+- **详情**：`docs/adr/0009-seg-override-and-far-pointer.md`、
+  `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`。

@@ -190,7 +190,7 @@ static void asm_fail(const char *src) {
 }
 
 /* 记录最后一条诊断文案，供 asm_fail_msg 做子串断言。诊断是用户可见
- * 接口（见 AGENTS.md §6.3），能力缺口的文案要能说清缺哪几位扩展。 */
+ * 接口（见 docs/testing.md §7），能力缺口的文案要能说清缺哪几位扩展。 */
 static char g_last_diag[256];
 
 static void capture_sink(void *user, int level, const char *file, int line,

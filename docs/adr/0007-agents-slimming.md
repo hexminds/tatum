@@ -1,8 +1,8 @@
 ---
 title: ADR-0007 契约瘦身以章节编号不变为前提
 adr_id: ADR-0007
-version: 0.1
-status: Accepted
+version: 0.2
+status: Superseded
 owner: funnyddq
 last_reviewed: 2026-11-15
 source_of_truth: true
@@ -10,7 +10,12 @@ source_of_truth: true
 
 # ADR-0007 契约瘦身以章节编号不变为前提
 
-- 状态：Accepted
+> **已被 ADR-0008 取代（2026-11-18）**：其中「保持全部章节编号不变」的
+> 约束与「不缩到 130 行」的结论作废，`AGENTS.md` 改为契约摘要形态，
+> 细节下沉、旧章节号一次性同步。本文件保留作决策历史，不再具有约束力；
+> 其余判断（瘦身方向、操作步骤下沉到 `process/`）仍成立。
+
+- 状态：Superseded（由 ADR-0008 取代）
 - 日期：2026-11-15
 - 决策者：funnyddq
 - 相关：ADR-0003（生成物）、`AGENTS.md` §9.2、`docs/process/ai-workflow.md`
