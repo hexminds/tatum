@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-17
@@ -1408,8 +1408,8 @@ source_of_truth: true
 
 ### 2026-11-17 P8-D6：MMX 寄存器类与 70 个助记符（82 个形式）
 
-- **提交**：待授权（本批改动集：`regs.dat` / `gen_cpu_tables.py` /
-  `gen_insn_tables.py` / `insns.dat` / `lang_asm.c` / 测试 / 8 份文档）。
+- **提交**：`648b1b6`（寄存器表/类型词/编码/数据/测试）、`4661302`
+  （文档与交接）。
 - **修改内容**：
 
   - 评估（D6 的任务性质是评估）：编码侧成本为零——`SSE.NP.0F` 的 NP
