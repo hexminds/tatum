@@ -11,6 +11,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static bool read_all(FILE *in, const char *name, SBuf *out) {
     char   buf[4096];
@@ -35,6 +36,12 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     if (opt && opt->emit_dependencies) {
         diag_error(NULL, 0,
                    "--dependencies is not supported by the lang frontend");
+        return 1;
+    }
+    if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
+        diag_error(NULL, 0,
+                   "--list cannot be combined with --emit-asm or "
+                   "--dump-tokens");
         return 1;
     }
 
@@ -92,12 +99,16 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         LangObj obj;
         lang_obj_init(&obj);
         LangAsmOptions aopt;
+        SBuf           listing;
+        const char    *list_file = opt ? opt->list_file : NULL;
+        sbuf_init(&listing);
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
         aopt.format = (opt && opt->format == TATUM_FORMAT_ELF64)
                           ? LANG_FMT_ELF64
                           : LANG_FMT_BIN;
+        aopt.listing = list_file ? &listing : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, &obj);
         if (ok) {
             SBuf out;
@@ -113,6 +124,13 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
             }
             sbuf_free(&out);
         }
+        if (ok && list_file) {
+            /* "-" 表示标准输出（outfile_write_text 的 NULL 约定） */
+            const char *dst = strcmp(list_file, "-") == 0 ? NULL : list_file;
+            ok = outfile_write_text(dst, listing.data ? listing.data : "",
+                                    listing.len);
+        }
+        sbuf_free(&listing);
         lang_obj_free(&obj);
     }
 

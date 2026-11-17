@@ -3,6 +3,7 @@
 #include "config.h"
 #include "diag.h"
 #include "opts.h"
+#include "outfile.h"
 #include "tatum/tatum.h"
 
 #include <stdio.h>
@@ -35,6 +36,7 @@ static const OptSpec OPTIONS[] = {
     {"frontend", 0, true},
     {"emit-asm", 0, false},
     {"dump-tokens", 0, false},
+    {"list", 'l', true},
     {"format", 'f', true},
     {"help", 'h', false},
     {"version", 'V', false},
@@ -95,6 +97,10 @@ static void usage(FILE *fp) {
         " a flat binary\n"
         "      --dump-tokens        lang frontend: dump the token stream"
         " after lexing\n"
+        "  -l, --list <file>        lang frontend: write a source listing"
+        " to <file>\n"
+        "                           ('-' = stdout; needs a different file"
+        " than -o)\n"
         "  -f, --format <bin|elf64>   lang frontend output format"
         " (default: bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
@@ -166,6 +172,7 @@ int cli_main(int argc, char **argv) {
     int frontend = TATUM_FRONTEND_PREPROC;
     bool emit_asm = false;
     bool dump_tokens = false;
+    const char *list_file = NULL;
     int format = TATUM_FORMAT_BIN;
     const char *config_path = NULL;
     bool no_config = false;
@@ -241,6 +248,15 @@ int cli_main(int argc, char **argv) {
             break;
         case 'M':
             dependencies = true;
+            break;
+        case 'l':
+            if (list_file) {
+                fprintf(stderr, "tatum: duplicate list option\n");
+                usage(stderr);
+                rc = 2;
+                goto done;
+            }
+            list_file = r.arg;
             break;
         case 'h':
             /* 帮助立即生效，不再校验其后的参数 */
@@ -587,6 +603,46 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
+    if (list_file && frontend != TATUM_FRONTEND_LANG) {
+        fprintf(stderr, "tatum: --list requires --frontend=lang\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (list_file && emit_asm) {
+        fprintf(stderr,
+                "tatum: --list and --emit-asm are mutually exclusive\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (list_file && dump_tokens) {
+        fprintf(stderr,
+                "tatum: --list and --dump-tokens are mutually exclusive\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (list_file && list_file[0] == '\0') {
+        fprintf(stderr, "tatum: empty list file name\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    /* 清单与二进制输出不能落在同一处：先写二进制再写清单会覆盖它 */
+    if (list_file && strcmp(list_file, "-") == 0 && !output) {
+        fprintf(stderr,
+                "tatum: listing and output cannot both go to stdout\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (list_file && output && outfile_same(list_file, output)) {
+        fprintf(stderr, "tatum: --list and --output must be different files\n");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
     if (format == TATUM_FORMAT_ELF64 && frontend != TATUM_FRONTEND_LANG) {
         fprintf(stderr, "tatum: --format=elf64 requires --frontend=lang\n");
         usage(stderr);
@@ -632,6 +688,7 @@ int cli_main(int argc, char **argv) {
     opt.emit_asm = emit_asm ? 1 : 0;
     opt.dump_tokens = dump_tokens ? 1 : 0;
     opt.format = format;
+    opt.list_file = list_file;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

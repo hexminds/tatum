@@ -91,6 +91,9 @@ typedef struct TatumOptions {
                                       * （调试），不继续解析与汇编 */
     int format;                      /* TATUM_FORMAT_BIN（默认）或
                                       * TATUM_FORMAT_ELF64（仅 lang 前端） */
+    const char *list_file;           /* NULL：不产清单；非 NULL 时把 lang
+                                      * 前端的清单（listing）写入该文件，
+                                      * "-" 表示标准输出 */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

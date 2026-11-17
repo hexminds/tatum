@@ -1,0 +1,15 @@
+; tatum listing for <root>/cases/lang_listing.tasm
+; format bin
+    1  0000                           bits 16
+    2  0100                           org 0x100
+    3  0100                           cpu 8086
+; section .text
+    5  0100                           start:
+    6  0100  BA 0C 01                 mov dx, msg
+    7  0103  B4 09                    mov ah, 0x09
+    8  0105  CD 21                    int 0x21
+    9  0107  B8 00 4C                 mov ax, 0x4C00
+   10  010A  CD 21                    int 0x21
+   12  010C                           msg:
+   13  010C  68 65 6C 6C 6F 2C 20 77  db "hello, world!", 0x0D, 0x0A, "$"
+             6F 72 6C 64 21 0D 0A 24

@@ -10,11 +10,16 @@
 #       标准输出，用于 --show-config 等只打印配置的用例）。
 # 可选：HEX（非空时按字节内容的小写十六进制比较，用于 flat binary 等
 #       二进制输出；EXPECTED 保存十六进制文本，其中的空白被忽略）。
+# 可选：COMPARE（比较该文件而不是 OUT；用于 -l 清单等由其他选项写出的
+#       副产物文件）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
 if(NOT DEFINED HEX)
     set(HEX "")
+endif()
+if(NOT DEFINED COMPARE)
+    set(COMPARE "")
 endif()
 if(NOT DEFINED ARGS_POST)
     set(ARGS_POST "")
@@ -79,9 +84,15 @@ else()
         message(FATAL_ERROR "temporary output left behind: ${OUT}.tmp")
     endif()
 
+    if(NOT COMPARE STREQUAL "")
+        set(CHECK_FILE "${COMPARE}")
+    else()
+        set(CHECK_FILE "${OUT}")
+    endif()
+
     if(NOT HEX STREQUAL "")
         # 二进制输出：按小写十六进制比较，避免文本读取处理 NUL 字节
-        file(READ "${OUT}" hex_actual HEX)
+        file(READ "${CHECK_FILE}" hex_actual HEX)
         file(READ "${EXPECTED}" hex_expected)
         string(REGEX REPLACE "[ \t\r\n]+" "" hex_expected "${hex_expected}")
         string(TOLOWER "${hex_expected}" hex_expected)
@@ -94,7 +105,7 @@ else()
         return()
     endif()
 
-    file(READ "${OUT}" actual)
+    file(READ "${CHECK_FILE}" actual)
     file(READ "${EXPECTED}" expected)
 endif()
 string(REPLACE "\r\n" "\n" actual "${actual}")

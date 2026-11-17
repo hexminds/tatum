@@ -929,6 +929,51 @@ add_test(NAME golden_lang_elf64_basic
         "-DARGS=--frontend=lang;--format=elf64"
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 清单输出：-l 写文件，按文本比较（COMPARE）；同时验证二进制输出照常产生
+add_test(NAME golden_lang_listing
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_listing.lst
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_listing.bin
+        "-DARGS=--frontend=lang;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_listing.lst"
+        -DCOMPARE=${CMAKE_CURRENT_BINARY_DIR}/lang_listing.lst
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 清单选项只适用于 lang 前端
+add_test(NAME golden_lang_list_preproc
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.unused.lst"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_preproc PROPERTIES
+    PASS_REGULAR_EXPRESSION "--list requires --frontend=lang")
+
+# 清单与 --emit-asm 互斥（都没有二进制可列）
+add_test(NAME golden_lang_list_emit_asm
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
+        "-DARGS=--frontend=lang;--emit-asm;-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.unused2.lst"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_emit_asm PROPERTIES
+    PASS_REGULAR_EXPRESSION "--list and --emit-asm are mutually exclusive")
+
+# 清单与二进制输出不能同时去 stdout
+add_test(NAME golden_lang_list_stdout
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
+        "-DARGS=--frontend=lang;-l;-"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_list_stdout PROPERTIES
+    PASS_REGULAR_EXPRESSION "listing and output cannot both go to stdout")
+
 # org 仅适用于 flat binary：ELF64 输出时拒绝
 add_test(NAME golden_lang_elf64_org
     COMMAND ${CMAKE_COMMAND}

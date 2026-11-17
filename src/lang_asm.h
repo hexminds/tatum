@@ -23,6 +23,9 @@ typedef struct {
     int          branch_relax;
     /* 输出格式：LANG_FMT_BIN（默认）或 LANG_FMT_ELF64。 */
     LangAsmFormat format;
+    /* 非 NULL 时：成功汇编后把清单（listing）文本追加到该缓冲区。
+     * 由调用方初始化缓冲区；失败时不写入。 */
+    SBuf         *listing;
 } LangAsmOptions;
 
 /* 汇编 ir，产出目标对象中间表示 obj（obj 由调用方初始化；成功时由

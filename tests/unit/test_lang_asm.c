@@ -77,6 +77,70 @@ static bool asm_src(const char *src, SBuf *out) {
     return asm_src_opt(src, NULL, out);
 }
 
+/* 汇编源码并取清单（listing）文本。lst 由本函数初始化、调用方释放；
+ * bin 为 NULL 时只取清单，否则同时返回 flat binary 字节（同样由调用方
+ * 释放）。 */
+static bool asm_listing(const char *src, LangAsmFormat fmt, SBuf *lst,
+                        SBuf *bin) {
+    LangAsmOptions aopt;
+    SBuf           tmp;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = fmt;
+    aopt.listing = lst;
+    sbuf_init(lst);
+    bool ok = asm_src_opt(src, &aopt, bin ? bin : &tmp);
+    if (!bin) {
+        sbuf_free(&tmp);
+    }
+    return ok;
+}
+
+/* 清单第 n 行（0 起）的起始指针；越界（或已到串尾）返回 NULL。 */
+static const char *list_nth_line(const char *text, size_t n) {
+    const char *p = text;
+    for (size_t i = 0; i < n; i++) {
+        const char *nl = strchr(p, '\n');
+        if (!nl) {
+            return NULL;
+        }
+        p = nl + 1;
+    }
+    return *p ? p : NULL;
+}
+
+/* 清单第 n 行的文本副本（去掉行尾换行；超长截断）。返回静态缓冲区，
+ * 仅用于比较与打印，下一次调用即失效。 */
+static const char *list_line_copy(const char *text, size_t n) {
+    static char buf[512];
+    const char *p = list_nth_line(text, n);
+    if (!p) {
+        buf[0] = '\0';
+        return buf;
+    }
+    const char *nl = strchr(p, '\n');
+    size_t      len = nl ? (size_t)(nl - p) : strlen(p);
+    if (len >= sizeof buf) {
+        len = sizeof buf - 1;
+    }
+    memcpy(buf, p, len);
+    buf[len] = '\0';
+    return buf;
+}
+
+/* 行是否以 want 结尾（不含换行）。 */
+static bool line_ends_with(const char *line, const char *want) {
+    if (!line) {
+        return false;
+    }
+    const char *nl = strchr(line, '\n');
+    size_t      len = nl ? (size_t)(nl - line) : strlen(line);
+    size_t      wlen = strlen(want);
+    if (len < wlen) {
+        return false;
+    }
+    return memcmp(line + len - wlen, want, wlen) == 0;
+}
+
 static void asm_ok_opt(const char *src, const LangAsmOptions *aopt,
                        const unsigned char *want, size_t want_len) {
     SBuf out;
@@ -1280,6 +1344,7 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         const unsigned char w[] = {0xE9, 0x01, 0x00, 0x00,
                                    0x00, 0xC3, 0xC3};
+        memset(&aopt, 0, sizeof aopt);
         aopt.branch_relax = 1;
         aopt.format = LANG_FMT_BIN;
         asm_ok_opt("jmp done\nret\ndone: ret\n", &aopt, w, sizeof w);
@@ -1288,6 +1353,7 @@ static void run_tests(void) {
         LangAsmOptions aopt;
         const unsigned char w[] = {0x0F, 0x84, 0x01, 0x00, 0x00, 0x00,
                                    0xC3, 0xC3};
+        memset(&aopt, 0, sizeof aopt);
         aopt.branch_relax = 1;
         aopt.format = LANG_FMT_BIN;
         asm_ok_opt("je done\nret\ndone: ret\n", &aopt, w, sizeof w);
@@ -11944,6 +12010,143 @@ static void run_tests(void) {
     /* 错误路径：段寄存器不是通用寄存器，也不能作地址寄存器 */
     asm_fail_msg("bits 16\nmov ax, [es]\n",
                  "address register must be bx, bp, si or di");
+
+    /* ---------------- 清单输出（LangAsmOptions.listing / --list） ---------------- */
+
+    /* bin + 16 位：段标记、4 位地址列、字节列与源码列；清单不改变输出字节 */
+    {
+        static const char src[] = "bits 16\n"
+                                  "org 0x100\n"
+                                  "start:\n"
+                                  "    mov dx, msg\n"
+                                  "    mov ah, 9\n"
+                                  "    int 0x21\n"
+                                  "msg: db \"hi$\", 0\n";
+        static const unsigned char want[] = {0xBA, 0x07, 0x01, 0xB4, 0x09,
+                                             0xCD, 0x21, 0x68, 0x69, 0x24,
+                                             0x00};
+        SBuf        lst, bin;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, &bin);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        if (ok) {
+            g_checks++;
+            if (bin.len != sizeof want || memcmp(bin.data, want, bin.len) != 0) {
+                g_failures++;
+                fprintf(stderr,
+                        "FAIL %s:%d: listing changed the output bytes\n",
+                        __FILE__, __LINE__);
+            }
+        }
+        CHECK_STR(list_line_copy(t, 0), "; tatum listing for <test>");
+        CHECK_STR(list_line_copy(t, 1), "; format bin");
+        /* bits 16 之前的语句还不知道 org，基址为 0 */
+        l = list_nth_line(t, 2);
+        CHECK(l && strncmp(l, "    1  0000", 11) == 0);
+        CHECK(line_ends_with(l, "bits 16"));
+        l = list_nth_line(t, 3);
+        CHECK(l && strncmp(l, "    2  0100", 11) == 0);
+        CHECK(line_ends_with(l, "org 0x100"));
+        /* 进入 .text 时出现一次段标记，之后的语句共用 */
+        CHECK_STR(list_line_copy(t, 4), "; section .text");
+        /* 纯标签语句：地址照常，字节列为空 */
+        l = list_nth_line(t, 5);
+        CHECK(l && strncmp(l, "    3  0100", 11) == 0);
+        CHECK(l && l[13] == ' ');
+        CHECK(line_ends_with(l, "start:"));
+        /* 指令行：字节列自地址列后两格起，源码列在行尾 */
+        l = list_nth_line(t, 6);
+        CHECK(l && strncmp(l, "    4  0100", 11) == 0);
+        CHECK(l && strncmp(l + 13, "BA 07 01", 8) == 0);
+        CHECK(line_ends_with(l, "mov dx, msg"));
+        l = list_nth_line(t, 7);
+        CHECK(l && strncmp(l + 13, "B4 09", 5) == 0);
+        CHECK(line_ends_with(l, "mov ah, 9"));
+        l = list_nth_line(t, 8);
+        CHECK(l && strncmp(l + 13, "CD 21", 5) == 0);
+        CHECK(line_ends_with(l, "int 0x21"));
+        /* 数据行 + 标签前缀 */
+        l = list_nth_line(t, 9);
+        CHECK(l && strncmp(l, "    7  0107", 11) == 0);
+        CHECK(l && strncmp(l + 13, "68 69 24 00", 11) == 0);
+        CHECK(line_ends_with(l, "msg: db \"hi$\", 0"));
+        /* 10 行：2 行表头 + 1 行段标记 + 7 条语句 */
+        CHECK(list_nth_line(t, 10) == NULL);
+        sbuf_free(&lst);
+        sbuf_free(&bin);
+    }
+
+    /* 64 位：地址列 8 位宽；超长字节按每行 8 个续行，续行只有字节列 */
+    {
+        static const char src[] =
+            "mov rax, 1\n"
+            "db 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        /* 第一条语句建默认段 .text，段标记出现在它之前 */
+        CHECK_STR(list_line_copy(t, 2), "; section .text");
+        l = list_nth_line(t, 3);
+        CHECK(l && strncmp(l, "    1  00000000", 15) == 0);
+        CHECK(l && strncmp(l + 17, "48 C7 C0 01 00 00 00", 20) == 0);
+        CHECK(line_ends_with(l, "mov rax, 1"));
+        /* 第 2 条语句从 00000007 开始，12 字节拆成 8 + 4 两行 */
+        l = list_nth_line(t, 4);
+        CHECK(l && strncmp(l, "    2  00000007", 15) == 0);
+        CHECK(l && strncmp(l + 17, "01 02 03 04 05 06 07 08", 23) == 0);
+        /* 续行：行号列与地址列都是空格，字节从同一列开始，且行尾无空白 */
+        l = list_nth_line(t, 5);
+        CHECK(l && strncmp(l, "                 09 0A 0B 0C", 28) == 0);
+        CHECK(l && l[28] == '\n');
+        CHECK(list_nth_line(t, 6) == NULL);
+        sbuf_free(&lst);
+    }
+
+    /* elf64：地址是节内偏移，每个节切换都打段标记；nobits 的 res* 无字节 */
+    {
+        static const char src[] = "section .text\n"
+                                  "    mov eax, 60\n"
+                                  "section .data\n"
+                                  "    db 1\n"
+                                  "section .bss\n"
+                                  "    resb 4\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_ELF64, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l = NULL;
+        int         markers = 0;
+
+        CHECK(ok);
+        CHECK_STR(list_line_copy(t, 1), "; format elf64");
+        for (const char *p = t; (p = strstr(p, "; section ")) != NULL; p++) {
+            markers++;
+        }
+        CHECK_I64(markers, 3);
+        l = list_nth_line(t, 2);
+        CHECK_STR(list_line_copy(t, 2), "; section .text");
+        l = list_nth_line(t, 3);
+        CHECK(l && strncmp(l, "    1  00000000", 15) == 0);
+        CHECK(line_ends_with(l, "section .text"));
+        /* .data 的地址重新从 0 开始（节内偏移） */
+        l = list_nth_line(t, 5);
+        CHECK_STR(list_line_copy(t, 5), "; section .data");
+        l = list_nth_line(t, 7);
+        CHECK(l && strncmp(l, "    4  00000000", 15) == 0);
+        CHECK(line_ends_with(l, "db 1"));
+        /* nobits：resb 不写字节，字节列留空 */
+        l = list_nth_line(t, 8);
+        CHECK_STR(list_line_copy(t, 8), "; section .bss");
+        l = list_nth_line(t, 10);
+        CHECK(l && strncmp(l, "    6  00000000", 15) == 0);
+        CHECK(l && l[17] == ' ');
+        CHECK(line_ends_with(l, "resb 4"));
+        sbuf_free(&lst);
+    }
 }
 
 TEST_MAIN()

@@ -732,6 +732,38 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_lang_listing
+    GROUP "正常用例"
+    PURPOSE "验证 --list/-l 清单输出：表头两行、段切换标记、每条语句的行号与段内地址、机器码字节列与源码列；16 位模式下地址列宽 4，超过 8 字节的 db 数据续行只保留字节列"
+    CONDITIONS "输入 <golden>/cases/lang_listing.tasm（bits 16 + org 0x100 + cpu 8086 的 .COM 小程序），附加参数 --frontend=lang 与 -l 指定清单文件；run_case.cmake 以 COMPARE 比较清单文本而非二进制；期望 <golden>/expected/lang_listing.lst，路径前缀由 NORMALIZE 归一为 <root>"
+    RESULTS "通过：清单文本与期望逐行一致，二进制同时照常生成；失败：文本差异，多为地址列宽、字节切分、续行缩进、段标记或源码列渲染回归"
+)
+
+tatum_case_descr(
+    NAME golden_lang_list_preproc
+    GROUP "错误用例"
+    PURPOSE "验证清单选项只适用于 lang 前端：默认 --frontend=preproc 时给出明确拒绝而不是静默忽略"
+    CONDITIONS "输入 <golden>/cases/lang_bin.tasm，附加参数 -l 与一个清单路径且不指定 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 --list requires --frontend=lang；失败：退出码不符或缺少该诊断，多为前端选项校验顺序回归"
+)
+
+tatum_case_descr(
+    NAME golden_lang_list_emit_asm
+    GROUP "错误用例"
+    PURPOSE "验证 --list 与 --emit-asm 互斥：--emit-asm 只转储语句 IR，没有二进制可供列出"
+    CONDITIONS "输入 <golden>/cases/lang_bin.tasm，附加参数 --frontend=lang、--emit-asm 与 -l；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 --list and --emit-asm are mutually exclusive；失败：退出码不符或缺少该诊断，多为选项冲突校验回归"
+)
+
+tatum_case_descr(
+    NAME golden_lang_list_stdout
+    GROUP "错误用例"
+    PURPOSE "验证清单与二进制输出不能同时写到标准输出：-o 缺省时 -l 为 - 会覆盖二进制字节"
+    CONDITIONS "输入 <golden>/cases/lang_listing.tasm，附加参数 --frontend=lang 与 -l - 且不带 -o；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 listing and output cannot both go to stdout；失败：退出码不符或缺少该诊断，多为输出目标冲突校验回归"
+)
+
+tatum_case_descr(
     NAME golden_lang_cli_branch_auto
     GROUP "正常用例"
     PURPOSE "验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.tasm 的 jmp done 生成 eb 01，前后 ret 生成 c3"

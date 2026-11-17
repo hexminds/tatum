@@ -73,6 +73,18 @@ typedef struct {
     int   line, col;
 } DeclEntry;
 
+/* 清单（listing）记录：一条语句在输出中的位置与字节。
+ * sec/off/size 来自第一趟布局（权威偏移），b_off/b_len 来自第二趟实际
+ * 写入的字节区间（nobits 段没有字节，两者为 0）。 */
+typedef struct {
+    int      sec;   /* 语句处理完时的当前段；-1 表示尚未进入任何段 */
+    uint64_t off;   /* 段内起始偏移 */
+    uint64_t size;  /* 该语句在第一趟计入的长度 */
+    uint64_t base;  /* 该语句生效的 org 基址 */
+    uint64_t b_off; /* 第二趟字节在段缓冲中的起点 */
+    uint32_t b_len; /* 第二趟实际写出的字节数 */
+} LstRec;
+
 typedef struct {
     const char *file;
     Section    *secs;
@@ -116,6 +128,10 @@ typedef struct {
     /* 第二趟编码期间积累的 RIP 相对位移回填项 */
     RipFix     *rip_fixes;
     size_t      n_rip_fixes, cap_rip_fixes;
+
+    /* 清单记录：want_list 为真时按语句下标一一对应（ir->n 项） */
+    bool        want_list;
+    LstRec     *list;
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -5354,6 +5370,8 @@ static void asm_init(Asm *a, const char *file, int *branch_near,
     a->rip_fixes = NULL;
     a->n_rip_fixes = 0;
     a->cap_rip_fixes = 0;
+    a->want_list = false;
+    a->list = NULL;
 }
 
 /* 释放节的汇编期重定位表（name 为 reloc_add 的副本）。 */
@@ -5408,6 +5426,8 @@ static void asm_dispose(Asm *a) {
     a->n_branches = a->cap_branches = 0;
     a->rip_fixes = NULL;
     a->n_rip_fixes = a->cap_rip_fixes = 0;
+    a->want_list = false;
+    a->list = NULL;
 }
 
 /* 在声明数组中查找（线性；声明数小）。 */
@@ -5520,7 +5540,7 @@ static bool asm_validate_decls(Asm *a) {
     return true;
 }
 
-static bool asm_stmt(Asm *a, const LangIrStmt *s) {
+static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     bool   ok = true;
     size_t body = asm_labels(a, s, &ok);
     if (!ok) {
@@ -5624,6 +5644,47 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
     return ok2;
 }
 
+/* 段内当前位置：第一趟看累计长度，第二趟看已写出的字节数。
+ * 两者对同一语句应一致（布局已在前一趟定好），nobits 段第二趟不写出
+ * 字节，位置信息只由第一趟提供。 */
+static uint64_t stmt_pos(const Asm *a, int sec) {
+    if (sec < 0) {
+        return 0;
+    }
+    return (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
+}
+
+/* 记录一条语句的清单信息（want_list 为假时不做任何事）。 */
+static bool asm_stmt(Asm *a, const LangIrStmt *s) {
+    if (!a->want_list) {
+        return asm_stmt_inner(a, s);
+    }
+
+    int      sec0 = a->cur;
+    uint64_t pos0 = stmt_pos(a, sec0);
+    bool     ok = asm_stmt_inner(a, s);
+    if (!ok) {
+        return false;
+    }
+
+    LstRec  *r = &a->list[a->cur_index];
+    int      sec1 = a->cur;
+    uint64_t pos1 = stmt_pos(a, sec1);
+    /* 语句开始时还没有段（第一条产生输出的语句会建默认段）：从新段起点算，
+     * 否则会把本语句自己写出的字节算成本语句的起始偏移。 */
+    uint64_t off = (sec0 < 0) ? 0 : (sec1 == sec0 ? pos0 : pos1);
+    if (a->pass == 1) {
+        r->sec = sec1;
+        r->off = off;
+        r->size = pos1 - off;
+        r->base = a->org_base;
+    } else {
+        r->b_off = off;
+        r->b_len = (uint32_t)(pos1 - off);
+    }
+    return true;
+}
+
 static bool asm_pass(Asm *a, const LangIr *ir) {
     for (size_t i = 0; i < ir->n; i++) {
         a->cur_index = i;
@@ -5666,6 +5727,139 @@ static uint32_t asm_reloc_sym_index(const LangObj *obj, const AsmReloc *r) {
 /* 把汇编状态转换为目标对象 IR。
  * 符号表顺序：NULL → 节符号（按节序）→ 用户 LOCAL 符号（按出现序）
  * → 用户 GLOBAL 符号（按出现序）。 */
+/* ================================================================
+ * 清单（listing）渲染
+ *
+ * 格式（--list）：
+ *   ; tatum listing for <input>
+ *   ; format <bin|elf64>
+ *   ; section <name>                     ← 段切换时出现
+ *   <行号>  <地址>  <字节>                <源码>
+ *
+ * 约定：
+ *   - 地址 = org + 文件拼接偏移 + 段内偏移；地址列宽取文件末尾的位宽
+ *     （16 位模式 4 位、64 位模式 8 位），值超出列宽时自然变宽。
+ *   - 字节列每行最多 8 个，超出部分续行（续行行号/地址留空）。
+ *   - 源码是该语句的记号连接文本：标点前后按汇编习惯收紧空白，
+ *     与 `--emit-asm` 的规范化文本（一律单空格）不完全相同。
+ *   - nobits 段（res* 占位）的语句不产生字节，字节列留空。
+ * ================================================================ */
+
+#define LST_BYTES_PER_ROW 8
+#define LST_BYTES_WIDTH   23 /* 8 字节十六进制加分隔空格：8*3-1 */
+#define LST_LINE_WIDTH    5
+
+/* 语句源码文本：记号之间单个空格，但逗号、冒号、点号、右括号、右方
+ * 括号前不留空格，左括号、左方括号、点号后不留空格（与汇编源码习惯
+ * 一致：`mov dx, msg`、`section .text`、`[bp+si]`）。 */
+static void lst_stmt_src(const LangIrStmt *s, SBuf *out) {
+    for (size_t j = 0; j < s->n; j++) {
+        const char *t = s->v[j].text;
+        if (j > 0) {
+            const char *prev = s->v[j - 1].text;
+            size_t      plen = strlen(prev);
+            bool        prev_digit =
+                plen > 0 && prev[plen - 1] >= '0' && prev[plen - 1] <= '9';
+            bool tight = strcmp(t, ",") == 0 || strcmp(t, ":") == 0 ||
+                         (strcmp(t, ".") == 0 && prev_digit) ||
+                         strcmp(t, ")") == 0 || strcmp(t, "]") == 0 ||
+                         strcmp(prev, "(") == 0 || strcmp(prev, "[") == 0 ||
+                         strcmp(prev, ".") == 0;
+            if (!tight) {
+                sbuf_putc(out, ' ');
+            }
+        }
+        sbuf_puts(out, t);
+    }
+}
+
+static void lst_indent(SBuf *out, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        sbuf_putc(out, ' ');
+    }
+}
+
+static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
+    sbuf_printf(out, "; tatum listing for %s\n",
+                a->file ? a->file : "<input>");
+    sbuf_printf(out, "; format %s\n",
+                a->format == LANG_FMT_ELF64 ? "elf64" : "bin");
+
+    /* 地址列宽按文件末尾的位宽决定：同一份清单内列宽一致，便于逐行对照 */
+    const int addr_w = (a->bits == 16) ? 4 : 8;
+
+    int last_sec = -2; /* -1 也合法：尚未进入任何段 */
+    for (size_t i = 0; i < ir->n; i++) {
+        const LangIrStmt *s = &ir->v[i];
+        const LstRec     *r = &a->list[i];
+
+        if (r->sec != last_sec) {
+            if (r->sec >= 0) {
+                sbuf_printf(out, "; section %s\n", a->secs[r->sec].name);
+            }
+            last_sec = r->sec;
+        }
+
+        uint64_t addr = r->base;
+        if (r->sec >= 0) {
+            addr += a->secs[r->sec].file_off + r->off;
+        }
+        const unsigned char *bytes = NULL;
+        size_t               n = 0;
+        if (r->sec >= 0 && r->b_len > 0) {
+            bytes = (const unsigned char *)a->secs[r->sec].bytes.data +
+                    r->b_off;
+            n = r->b_len;
+        }
+
+        SBuf src;
+        sbuf_init(&src);
+        lst_stmt_src(s, &src);
+
+        size_t rows = (n + LST_BYTES_PER_ROW - 1) / LST_BYTES_PER_ROW;
+        if (rows == 0) {
+            rows = 1;
+        }
+        for (size_t row = 0; row < rows; row++) {
+            if (row == 0) {
+                sbuf_printf(out, "%*d", LST_LINE_WIDTH, s->line);
+                sbuf_puts(out, "  ");
+                sbuf_printf(out, "%0*" PRIX64, addr_w, addr);
+            } else {
+                lst_indent(out, LST_LINE_WIDTH + 2 + (size_t)addr_w);
+            }
+            sbuf_puts(out, "  ");
+
+            SBuf hex;
+            sbuf_init(&hex);
+            for (size_t j = row * LST_BYTES_PER_ROW;
+                 j < n && j < (row + 1) * LST_BYTES_PER_ROW; j++) {
+                if (j > row * LST_BYTES_PER_ROW) {
+                    sbuf_putc(&hex, ' ');
+                }
+                sbuf_printf(&hex, "%02X", bytes[j]);
+            }
+            if (hex.len > 0) {
+                sbuf_putn(out, hex.data, hex.len);
+            }
+            sbuf_free(&hex);
+
+            if (row == 0 && src.len > 0) {
+                size_t hexlen = n > LST_BYTES_PER_ROW
+                                    ? LST_BYTES_WIDTH
+                                    : (n ? n * 3 - 1 : 0);
+                if (hexlen < LST_BYTES_WIDTH) {
+                    lst_indent(out, LST_BYTES_WIDTH - hexlen);
+                }
+                sbuf_puts(out, "  ");
+                sbuf_putn(out, src.data, src.len);
+            }
+            sbuf_putc(out, '\n');
+        }
+        sbuf_free(&src);
+    }
+}
+
 static void asm_finalize_obj(Asm *a, LangObj *obj) {
     for (size_t k = 0; k < a->n_secs; k++) {
         Section  *s = &a->secs[k];
@@ -5798,6 +5992,13 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     Asm a;
     asm_init(&a, file, relax ? branch_near : NULL, format);
 
+    SBuf *listing = opt ? opt->listing : NULL;
+    if (listing) {
+        a.want_list = true;
+        a.list = (LstRec *)xmalloc(nstmt * sizeof *a.list);
+        memset(a.list, 0, nstmt * sizeof *a.list);
+    }
+
     if (ok) {
         a.pass = 1;
         ok = asm_pass(&a, ir);
@@ -5826,11 +6027,15 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.pass = 2;
         ok = asm_pass(&a, ir);
     }
+    if (ok && listing) {
+        render_listing(&a, ir, listing);
+    }
     if (ok) {
         asm_finalize_obj(&a, obj);
     }
 
     asm_dispose(&a);
+    free(a.list);
     free(branch_near);
     return ok;
 }
