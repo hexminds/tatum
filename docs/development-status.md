@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -94,7 +94,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    新 Golden `lang_desc_rm_prefix`（62 字节，bits 16 段 30 + bits 64 段 32）、
    NASM 3.02 逐字节对拍（差异仅 `smsw` 两行，均为有意）、iced-x86 1.22.0
    按对应位宽反汇编把 18 条指令逐条还原、`len` 之和等于两段长度；
-   完整 ctest Debug/Release 均 228/228。
+   完整 ctest Debug/Release 均 228/228。（提交 `b85f771`）
 2. **2026-11-18 `push`/`pop` 裸内存按模式取宽度（TC-007 / BUG-013）**：
    `bits 16` 下 `push [bx]` = `FF 37`、`pop [bx]` = `8F 07`、
    `push [0x1234]` = `FF 36 34 12`、`push es:[bx]` = `26 FF 37`——裸写法
