@@ -11733,6 +11733,217 @@ static void run_tests(void) {
     asm_fail("cpu mmx\npmuludq mm0, mm1\n");
     asm_fail("cpu sse\npmuludq mm0, mm1\n");
     asm_fail("cpu sse\nmovq2dq xmm0, mm1\n");
+
+    /* ---------------- G1：16 位模式（8086） ----------------
+     *
+     * 期望值来源：NASM 3.02（`nasm -f bin`，[BITS 16]）逐字节对拍；
+     * 例外两处已在注释中标注（tatum 用通用 ModRM 形式、分支自动松弛）。
+     * 下面每个块都可用 tools/insns.dat 的数据行与 SDM 手工推导复核。 */
+
+    /* 默认操作数为 16 位：不发射 0x66；64 位模式下同一句仍要 0x66 */
+    {
+        static const unsigned char w[] = {
+            0xB8, 0x34, 0x12, /* mov ax, 0x1234 */
+            0x89, 0xC3,       /* mov bx, ax */
+            0x01, 0xD8,       /* add ax, bx */
+            0x89, 0xD8        /* mov ax, bx */
+        };
+        asm_ok("bits 16\nmov ax, 0x1234\nmov bx, ax\nadd ax, bx\n"
+               "mov ax, bx\n",
+               w, sizeof w);
+    }
+    {
+        static const unsigned char w[] = {0x66, 0xB8, 0x34, 0x12};
+        asm_ok("mov ax, 0x1234\n", w, sizeof w);
+    }
+    {
+        static const unsigned char w[] = {0xB0, 0x12};
+        asm_ok("bits 16\nmov al, 0x12\n", w, sizeof w);
+    }
+
+    /* 16 位寻址：SDM 表 2-2 的 8 种 rm 形态；[bp] 必须用 mod=01+disp8=0；
+     * 绝对地址用 mod=00/rm=110 + disp16（NASM 对 mov 走 A1 moffs 短形式，
+     * tatum 统一用 ModRM 形式，字节不同但语义等价）。 */
+    {
+        static const unsigned char w[] = {
+            0x8B, 0x00,             /* [bx+si] */
+            0x8B, 0x01,             /* [bx+di] */
+            0x8B, 0x02,             /* [bp+si] */
+            0x8B, 0x03,             /* [bp+di] */
+            0x8B, 0x04,             /* [si] */
+            0x8B, 0x05,             /* [di] */
+            0x8B, 0x46, 0x00,       /* [bp] */
+            0x8B, 0x07,             /* [bx] */
+            0x8B, 0x40, 0x04,       /* [bx+si+4] */
+            0x8B, 0x46, 0xFC,       /* [bp-4] */
+            0x8B, 0x06, 0x34, 0x12  /* [0x1234] */
+        };
+        asm_ok("bits 16\n"
+               "mov ax, [bx+si]\nmov ax, [bx+di]\nmov ax, [bp+si]\n"
+               "mov ax, [bp+di]\nmov ax, [si]\nmov ax, [di]\n"
+               "mov ax, [bp]\nmov ax, [bx]\nmov ax, [bx+si+4]\n"
+               "mov ax, [bp-4]\nmov ax, [0x1234]\n",
+               w, sizeof w);
+    }
+    /* disp8/disp16 边界（0x7F 用 disp8，0x80 用 disp16） */
+    {
+        static const unsigned char w[] = {
+            0x8B, 0x44, 0x7F,       /* [si+0x7f] */
+            0x8B, 0x84, 0x80, 0x00, /* [si+0x80] */
+            0x8B, 0x40, 0xFF        /* [bx+si-1] */
+        };
+        asm_ok("bits 16\nmov ax, [si+0x7f]\nmov ax, [si+0x80]\n"
+               "mov ax, [bx+si-1]\n",
+               w, sizeof w);
+    }
+    {
+        static const unsigned char w[] = {0xC7, 0x46, 0x00, 0x01, 0x00};
+        asm_ok("bits 16\nmov word [bp], 1\n", w, sizeof w);
+    }
+
+    /* 栈：16 位模式的 push imm 是 iw（68 iw），不是 64 位的 is（68 id） */
+    {
+        static const unsigned char w[] = {
+            0x68, 0x34, 0x12, /* push 0x1234 */
+            0x6A, 0x05,       /* push 5（符号扩展 imm8） */
+            0x50,             /* push ax */
+            0x5B,             /* pop bx */
+            0x8F, 0x07        /* pop word [bx] */
+        };
+        asm_ok("bits 16\npush 0x1234\npush 5\npush ax\npop bx\n"
+               "pop word [bx]\n",
+               w, sizeof w);
+    }
+
+    /* 分支：近分支/调用为 rel16；短分支由自动松弛选中（NASM 需显式
+     * short 才能得到同样字节） */
+    asm_ok("bits 16\ncall 0x0100\n", (const unsigned char *)"\xE8\xFD\x00", 3);
+    asm_ok("bits 16\njmp 0x0100\n", (const unsigned char *)"\xE9\xFD\x00", 3);
+    asm_ok("bits 16\njmp 0x0004\n", (const unsigned char *)"\xEB\x02", 2);
+    asm_ok("bits 16\njz 0x0004\n", (const unsigned char *)"\x74\x02", 2);
+    /* jcxz/loop 只有 rel8 形式，不参与松弛 */
+    asm_ok("bits 16\nloop 0x0000\n", (const unsigned char *)"\xE2\xFE", 2);
+    asm_ok("bits 16\njcxz 0x0002\n", (const unsigned char *)"\xE3\x00", 2);
+    asm_ok("bits 16\nret 4\n", (const unsigned char *)"\xC2\x04\x00", 3);
+
+    {
+        static const unsigned char w[] = {
+            0xC3,             /* ret */
+            0xC2, 0x04, 0x00, /* ret 4 */
+            0xCB,             /* retf */
+            0xCF,             /* iret */
+            0xCD, 0x21,       /* int 0x21 */
+            0xCC              /* int3 */
+        };
+        asm_ok("bits 16\nret\nret 4\nretf\niret\nint 0x21\nint3\n",
+               w, sizeof w);
+    }
+
+    /* 字符串指令：16 位默认宽度不发 0x66；movsd 在 16 位模式要 0x66 */
+    {
+        static const unsigned char w[] = {
+            0xA4,       /* movsb */
+            0xA5,       /* movsw */
+            0xAB,       /* stosw */
+            0xAC,       /* lodsb */
+            0xF3, 0xA4  /* rep movsb */
+        };
+        asm_ok("bits 16\nmovsb\nmovsw\nstosw\nlodsb\nrep movsb\n",
+               w, sizeof w);
+    }
+    asm_ok("bits 16\nmovsd\n", (const unsigned char *)"\x66\xA5", 2);
+    asm_ok("bits 16\ncmpsw\n", (const unsigned char *)"\xA7", 1);
+
+    /* 端口指令：16 位累加器在 16 位模式不需要 0x66 */
+    {
+        static const unsigned char w[] = {
+            0xEC,       /* in al, dx */
+            0xED,       /* in ax, dx */
+            0xE6, 0x60, /* out 0x60, al */
+            0x6C,       /* insb */
+            0x6E        /* outsb */
+        };
+        asm_ok("bits 16\nin al, dx\nin ax, dx\nout 0x60, al\ninsb\noutsb\n",
+               w, sizeof w);
+    }
+
+    /* 段寄存器：8C/8E 固定 16 位操作数（N66 抑制 66）；push/pop 段 */
+    {
+        static const unsigned char w[] = {
+            0x8C, 0xC0, /* mov ax, es */
+            0x8E, 0xC0, /* mov es, ax */
+            0x8C, 0x07, /* mov word [bx], es */
+            0x06,       /* push es */
+            0x1F        /* pop ds */
+        };
+        asm_ok("bits 16\nmov ax, es\nmov es, ax\nmov word [bx], es\n"
+               "push es\npop ds\n",
+               w, sizeof w);
+    }
+    asm_ok("bits 16\nmov ax, es\n", (const unsigned char *)"\x8C\xC0", 2);
+    asm_ok("bits 16\npush cs\npop es\n",
+           (const unsigned char *)"\x0E\x07", 2);
+
+    /* 8086 无操作数指令（o16 形式在 64 位模式下仍是 16 位操作数） */
+    {
+        static const unsigned char w[] = {
+            0x98, 0x99, 0x9F, 0x9E, 0xD7, 0x37, 0xD4, 0x0A,
+            0x9C, 0x9D, 0x60, 0x61, 0x9B, 0xF4, 0x90
+        };
+        asm_ok("bits 16\ncbw\ncwd\nlahf\nsahf\nxlat\naaa\naam\npushf\n"
+               "popf\npusha\npopa\nwait\nhlt\nnop\n",
+               w, sizeof w);
+    }
+    asm_ok("bits 16\naam 0x0a\naad 0x0a\n",
+           (const unsigned char *)"\xD4\x0A\xD5\x0A", 4);
+    asm_ok("bits 16\ninto\n", (const unsigned char *)"\xCE", 1);
+
+    /* 模式可切换：两条语句各按自己的位宽编码 */
+    {
+        static const unsigned char w[] = {0x89, 0xD8, 0x66, 0x89, 0xD8};
+        asm_ok("bits 16\nmov ax, bx\nbits 64\nmov ax, bx\n", w, sizeof w);
+    }
+
+    /* cpu 门控按当前位宽：8086 只能在 16 位模式下使用 */
+    asm_ok("bits 16\ncpu 8086\nmov ax, bx\n",
+           (const unsigned char *)"\x89\xD8", 2);
+    asm_fail_msg("cpu 8086\nmov ax, bx\n", "cannot execute 64-bit code");
+    asm_fail_msg("bits 16\ncpu 8086\nmov eax, ebx\n",
+                 "32-bit operand is not available in 16-bit mode");
+    asm_fail_msg("bits 16\ncpu 8086\nmov rax, rbx\n",
+                 "64-bit operand is not available in 16-bit mode");
+
+    /* 错误路径：bits 的取值与语法 */
+    asm_fail_msg("bits 32\n", "32-bit output is not implemented");
+    asm_fail_msg("bits 128\n", "unsupported bit width");
+    asm_fail("bits\n");
+    asm_fail("bits 16 64\n");
+
+    /* 错误路径：16 位模式下的非法寻址 */
+    asm_fail_msg("bits 16\nmov ax, [eax]\n",
+                 "address register must be bx, bp, si or di");
+    asm_fail_msg("bits 16\nmov ax, [ax]\n",
+                 "address register must be bx, bp, si or di");
+    asm_fail_msg("bits 16\nmov ax, [bx*2]\n",
+                 "scaled index is not available");
+    asm_fail_msg("bits 16\nmov ax, [bx+bp]\n",
+                 "invalid 16-bit address combination");
+    asm_fail_msg("bits 16\nmov ax, [si+di]\n",
+                 "invalid 16-bit address combination");
+    asm_fail_msg("bits 16\nmov ax, [rel 4]\n",
+                 "'rel' is only available in 64-bit mode");
+
+    /* 错误路径：16 位模式没有 REX / 64 位专属编码 */
+    asm_fail_msg("bits 16\nmov al, spl\n", "not available in 16-bit mode");
+    asm_fail_msg("bits 16\nmov r8w, ax\n", "not available in 16-bit mode");
+    asm_fail_msg("bits 16\nmovsq\n", "64-bit string instruction");
+    asm_fail_msg("bits 16\ncdqe\n", "only available in 64-bit mode");
+    asm_fail_msg("bits 16\ncqo\n", "only available in 64-bit mode");
+    asm_fail_msg("bits 16\nswapgs\n", "only available in 64-bit mode");
+
+    /* 错误路径：段寄存器不是通用寄存器，也不能作地址寄存器 */
+    asm_fail_msg("bits 16\nmov ax, [es]\n",
+                 "address register must be bx, bp, si or di");
 }
 
 TEST_MAIN()

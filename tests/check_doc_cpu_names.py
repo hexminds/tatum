@@ -28,10 +28,12 @@ CPUS_DAT = ROOT / "tools" / "cpus.dat"
 DOC = ROOT / "docs" / "syntax-v0.1.md"
 SECTION = "### 9.3"
 
-# 文档中同样以反引号出现、但不是 cpu/isa 名称的词：字段名与伪指令名。
+# 文档中同样以反引号出现、但不是 cpu/isa 名称的词：字段名、伪指令名、
+# 指令名与字面量（9.3 节同时描述 bits 位宽，会点名几条 64 位专属指令）。
 NOT_NAMES = {
     "parent", "max_bits", "data_bus", "addr_bus", "feat",
-    "cpu", "section", "org", "all",
+    "cpu", "section", "org", "all", "bits",
+    "cdqe", "cqo", "movsq", "swapgs", "0x66",
     # 节属性与 elf64 目标文件（P9）：属性关键字、伪指令名与字段名
     "exec", "write", "alloc", "progbits", "nobits",
     "align", "resb", "sh_addralign",

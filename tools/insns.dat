@@ -1629,6 +1629,9 @@ mov         gpr32,imm         GPR.NONE:B8/o+id         -
 mov         gpr64,imm         GPR.NONE:C7/0+iz         -
 mov         gprm8,imm         GPR.NONE:C6/0+ib         -
 mov         gprmW,imm         GPR.NONE:C7/0+iz         -
+# 段寄存器传送：8C/8E 的操作数大小固定为 16 位，N66 抑制 66 前缀。
+mov         r16/m16,sreg      GPR.N66.NONE:8C/s         -
+mov         sreg,r16/m16      GPR.N66.NONE:8E/r         -
 
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
@@ -1730,14 +1733,22 @@ bsr         gprW,gprmW        GPR.0F:BD/r              -
 push        gpr16             GPR.NONE:50/o            -
 push        gpr64             GPR.D64.NONE:50/o         -
 push        imm               GPR.NONE:6A/n+ibs        -
-push        imm               GPR.NONE:68/n+is         -
+push        imm               GPR.B16.NONE:68/n+iw     -
+push        imm               GPR.B64.NONE:68/n+is     -
 push        m64               GPR.D64.NONE:FF/6        -
 push        m16               GPR.NONE:FF/6            -
+push        es                FIXED.06                 -
+push        cs                FIXED.0E                 -
+push        ss                FIXED.16                 -
+push        ds                FIXED.1E                 -
 
 pop         gpr16             GPR.NONE:58/o            -
 pop         gpr64             GPR.D64.NONE:58/o         -
 pop         m64               GPR.D64.NONE:8F/0        -
 pop         m16               GPR.NONE:8F/0            -
+pop         es                FIXED.07                 -
+pop         ss                FIXED.17                 -
+pop         ds                FIXED.1F                 -
 
 ret         void              FIXED.C3                 -
 ret         imm               GPR.NONE:C2/n+iw         -
@@ -1759,12 +1770,12 @@ cld         void              FIXED.FC                 -
 std         void              FIXED.FD                 -
 lahf        void              FIXED.9F                 -
 sahf        void              FIXED.9E                 -
-cbw         void              FIXED.6698               -
-cwde        void              FIXED.98                 -
-cdqe        void              FIXED.4898               -
-cwd         void              FIXED.6699               -
-cdq         void              FIXED.99                 -
-cqo         void              FIXED.4899               -
+cbw         void              FIXED.o16.98             -
+cwde        void              FIXED.o32.98             -
+cdqe        void              FIXED.m64.4898           -
+cwd         void              FIXED.o16.99             -
+cdq         void              FIXED.o32.99             -
+cqo         void              FIXED.m64.4899           -
 cpuid       void              FIXED.0FA2               -
 rdtsc       void              FIXED.0F31               -
 rdpmc       void              FIXED.0F33               -
@@ -1772,12 +1783,39 @@ rdmsr       void              FIXED.0F32               -
 wrmsr       void              FIXED.0F30               -
 sysenter    void              FIXED.0F34               -
 sysexit     void              FIXED.0F35               -
-swapgs      void              FIXED.0F01F8             -
+swapgs      void              FIXED.m64.0F01F8         -
 invd        void              FIXED.0F08               -
 wbinvd      void              FIXED.0F09               -
 clts        void              FIXED.0F06               -
 cli         void              FIXED.FA                 -
 sti         void              FIXED.FB                 -
+
+# ---------------- 8086 固定编码 ----------------
+# 无操作数的经典 8086 指令；o16 表示 16 位操作数形式（默认 32/64 位
+# 操作数时补 66），因此 pushf/pusha/insw 在 64 位模式下仍是 16 位形式。
+
+aaa         void              FIXED.37                 -
+aas         void              FIXED.3F                 -
+daa         void              FIXED.27                 -
+das         void              FIXED.2F                 -
+aam         void              FIXED.D40A               -
+aam         imm               GPR.NONE:D4/n+ib         -
+aad         void              FIXED.D50A               -
+aad         imm               GPR.NONE:D5/n+ib         -
+xlat        void              FIXED.D7                 -
+into        void              FIXED.CE                 -
+iret        void              FIXED.CF                 -
+retf        void              FIXED.CB                 -
+retf        imm               GPR.NONE:CA/n+iw         -
+pushf       void              FIXED.o16.9C             -
+popf        void              FIXED.o16.9D             -
+pusha       void              FIXED.o16.60             -
+popa        void              FIXED.o16.61             -
+wait        void              FIXED.9B                 -
+insb        void              FIXED.6C                 -
+insw        void              FIXED.o16.6D             -
+outsb       void              FIXED.6E                 -
+outsw       void              FIXED.o16.6F             -
 
 # ---------------- 分支与条件传送 ----------------
 
@@ -1787,6 +1825,12 @@ call        imm               BR.call:E8               -
 call        rm64              GPR.D64.NONE:FF/2        -
 $group jcc {jo:80, jno:81, jb:82, jc:82, jnae:82, jae:83, jnb:83, jnc:83, je:84, jz:84, jne:85, jnz:85, jbe:86, jna:86, ja:87, jnbe:87, js:88, jns:89, jp:8A, jpe:8A, jnp:8B, jpo:8B, jl:8C, jnge:8C, jge:8D, jnl:8D, jle:8E, jng:8E, jg:8F, jnle:8F}
 $jcc imm BR.jcc:{p}:{p-16} -
+
+# jcxz/loop 一族只有 rel8 形式，不参与近分支松弛。
+jcxz        imm               BR.sjmp:E3               -
+loop        imm               BR.sjmp:E2               -
+loope       imm               BR.sjmp:E1               -
+loopne      imm               BR.sjmp:E0               -
 
 
 $group cmovcc {cmovo:40, cmovno:41, cmovb:42, cmovc:42, cmovnae:42, cmovae:43, cmovnb:43, cmovnc:43, cmove:44, cmovz:44, cmovne:45, cmovnz:45, cmovbe:46, cmovna:46, cmova:47, cmovnbe:47, cmovs:48, cmovns:49, cmovp:4A, cmovpe:4A, cmovnp:4B, cmovpo:4B, cmovl:4C, cmovnge:4C, cmovge:4D, cmovnl:4D, cmovle:4E, cmovng:4E, cmovg:4F, cmovnle:4F}

@@ -83,6 +83,9 @@ typedef struct {
     LangSymtab  syms;
     int         pass;       /* 1 或 2 */
     LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
+    int         bits;       /* 代码位宽：16 或 64，由 bits 伪指令设置
+                             * （默认 64）。16 位模式下默认操作数为 16、
+                             * 地址按 16 位组合寄存器编码。 */
 
     /* 第一趟按定义/声明顺序收集的符号（finalize 时映射为 LangObj.syms） */
     LangObjSym   *sym_order;
@@ -1036,9 +1039,15 @@ static const RegDef *reg_lookup(const char *name) {
     return NULL;
 }
 
-/* 通用寄存器：宽度 1/2/4/8。xmm（16）、ymm（32）与 st（0）不是地址寄存器。 */
+/* 通用寄存器：宽度 1/2/4/8。xmm（16）、ymm（32）与 st（0）不是地址寄存器。
+ * 段寄存器（es/cs/ss/ds）宽度同为 2，但编码域独立，必须按 sreg 标志排除。 */
 static bool reg_is_gpr(const RegDef *r) {
-    return r && r->width >= 1 && r->width <= 8;
+    return r && r->width >= 1 && r->width <= 8 && !r->sreg;
+}
+
+/* 地址寄存器宽度上限：16 位模式用 16 位基址/变址，64 位模式用 64 位。 */
+static int addr_reg_width(const Asm *a) {
+    return a->bits == 16 ? 2 : 8;
 }
 
 /* ================================================================
@@ -1121,7 +1130,12 @@ static bool slice_single_reg(const LangTok *v, size_t n, const RegDef **out) {
 
 static bool slice_has_reg(const LangTok *v, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        if (v[i].kind == LANG_TOK_IDENT && reg_is_gpr(reg_lookup(v[i].text))) {
+        const RegDef *r = v[i].kind == LANG_TOK_IDENT
+                              ? reg_lookup(v[i].text)
+                              : NULL;
+        /* 段寄存器也要识别为寄存器：否则 `[es]` 会被当成符号表达式，
+         * 报「undefined symbol」而不是「地址寄存器非法」。 */
+        if (reg_is_gpr(r) || (r && r->sreg)) {
             return true;
         }
     }
@@ -1133,8 +1147,8 @@ static bool slice_has_reg(const LangTok *v, size_t n) {
 static bool slice_index_reg(const LangTok *v, size_t n, const RegDef **out) {
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
         const RegDef *r = reg_lookup(v[0].text);
-        if (r && (reg_is_gpr(r) || r->width == 16 || r->width == 32 ||
-                  r->width == 64)) {
+        if (r && (reg_is_gpr(r) || r->sreg || r->width == 16 ||
+                  r->width == 32 || r->width == 64)) {
             if (out) {
                 *out = r;
             }
@@ -1194,6 +1208,11 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     op->scale = 1;
 
     if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "rel") == 0) {
+        if (a->bits == 16) {
+            diag_error_at(a->file, v[0].line, v[0].col,
+                          "'rel' is only available in 64-bit mode");
+            return false;
+        }
         if (n == 1) {
             diag_error_at(a->file, v[0].line, v[0].col,
                           "'rel' requires an address expression");
@@ -1377,7 +1396,30 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 }
                 continue;
             }
-            if (r->width != 8) {
+            if (a->bits == 16) {
+                /* 16 位寻址：只有 bx/bp/si/di 四者可作地址寄存器，
+                 * 且组合受 ModRM 的 8 种 rm 编码约束（SDM 表 2-2），
+                 * 没有比例变址。组合合法性在循环结束后统一校验。 */
+                int c3 = r->code & 7;
+                if (r->sreg || r->width != 2 ||
+                    (c3 != 3 && c3 != 5 && c3 != 6 && c3 != 7)) {
+                    diag_error_at(a->file, tv[0].line, tv[0].col,
+                                  "address register must be bx, bp, si or di "
+                                  "in 16-bit mode");
+                    free(dt);
+                    free(terms);
+                    return false;
+                }
+                if (has_scale && scale != 1) {
+                    diag_error_at(a->file, tv[0].line, tv[0].col,
+                                  "scaled index is not available in 16-bit "
+                                  "addressing");
+                    free(dt);
+                    free(terms);
+                    return false;
+                }
+                has_scale = false;
+            } else if (r->width != 8) {
                 diag_error_at(a->file, tv[0].line, tv[0].col,
                               "address register must be 64-bit");
                 free(dt);
@@ -1423,6 +1465,29 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 dt[dn++] = tv[k]; /* 借用记号原文 */
             }
             first_const = false;
+        }
+    }
+
+    /* 16 位寻址的寄存器组合校验（SDM 表 2-2 的 8 种 rm 形态之外一律拒绝）。 */
+    if (a->bits == 16 && op->base && op->index) {
+        int c0 = op->base->code & 7;
+        int c1 = op->index->code & 7;
+        if (c0 > c1) {
+            int t = c0;
+            c0 = c1;
+            c1 = t;
+        }
+        bool ok_pair = (c0 == 3 && (c1 == 6 || c1 == 7)) ||
+                       (c0 == 5 && (c1 == 6 || c1 == 7));
+        if (!ok_pair) {
+            diag_error_at(a->file, op->line, op->col,
+                          "invalid 16-bit address combination; use one of bx, "
+                          "bp, si, di, bx+si, bx+di, bp+si, bp+di");
+            lang_expr_free(op->disp);
+            op->disp = NULL;
+            free(dt);
+            free(terms);
+            return false;
         }
     }
 
@@ -1748,6 +1813,70 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     me->rex_b = m->base && m->base->code >= 8;
     me->rex_x = m->index && m->index->code >= 8;
 
+    if (a->bits == 16) {
+        /* 16 位寻址（SDM 表 2-2）：无 SIB、无比例，rm 由基址/变址的
+         * 组合决定；[bp] 的 mod=00 被「disp16 绝对地址」占用，故必须
+         * 编成 mod=01 + disp8=0。 */
+        int b3 = m->base ? (m->base->code & 7) : -1;
+        int i3 = m->index ? (m->index->code & 7) : -1;
+        int rm;
+        bool bp_based = false;
+
+        if (b3 < 0 && i3 < 0) {
+            rm = 6; /* [disp16] 绝对地址 */
+        } else if (i3 < 0) {
+            rm = b3 == 3 ? 7 : (b3 == 5 ? 6 : (b3 == 6 ? 4 : 5));
+            bp_based = b3 == 5;
+        } else if (b3 < 0) {
+            rm = i3 == 6 ? 4 : 5;
+        } else {
+            int c0 = b3, c1 = i3;
+            if (c0 > c1) {
+                int t = c0;
+                c0 = c1;
+                c1 = t;
+            }
+            /* mod=00 的「被 disp16 占用」例外只针对 [bp] 单寄存器；
+             * [bp+si]/[bp+di] 可以不带位移。 */
+            rm = c0 == 3 ? (c1 == 6 ? 0 : 1) : (c1 == 6 ? 2 : 3);
+        }
+        me->rm = rm;
+        me->has_sib = false;
+        if (b3 < 0 && i3 < 0) {
+            me->mod = 0;
+            me->disp_len = 2;
+            me->disp = (uint64_t)v;
+            if (!me->has_reloc && (pass2 || !has_sym) &&
+                !value_fits(v, 16, false)) {
+                diag_error_at(a->file, m->line, m->col,
+                              "address %" PRId64 " is not 16-bit", v);
+                return false;
+            }
+            return true;
+        }
+        int dl;
+        if (has_sym) {
+            dl = 2;
+        } else if (v == 0 && !bp_based) {
+            dl = 0;
+        } else if (value_fits(v, 8, true)) {
+            dl = 1;
+        } else {
+            dl = 2;
+        }
+        if (dl == 2 && !me->has_reloc && (!has_sym || pass2) &&
+            !value_fits(v, 16, true)) {
+            diag_error_at(a->file, m->line, m->col,
+                          "displacement %" PRId64 " out of range for disp16",
+                          v);
+            return false;
+        }
+        me->disp_len = dl;
+        me->mod = dl == 0 ? 0 : (dl == 1 ? 1 : 2);
+        me->disp = (uint64_t)v;
+        return true;
+    }
+
     if (!m->base) {
         /* 无基址：SIB base=101 + disp32（绝对地址） */
         me->mod = 0;
@@ -1844,6 +1973,23 @@ static bool expect_nops(Asm *a, const char *mn, int got, int want, int line,
 static bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
                       const MemEnc *me, const Operand *ops, int nops, int line,
                       int col, int *rex_out, bool *need_out) {
+    if (a->bits == 16) {
+        /* 16 位模式没有 REX：8 位寄存器只有 al..bh，寄存器编号也只到 7，
+         * 出现 r8..r15/spl..dil 一类寄存器直接拒绝，不能静默丢位。 */
+        for (int i = 0; i < nops; i++) {
+            if (ops[i].kind == OP_REG &&
+                (ops[i].reg->code >= 8 || ops[i].reg->force_rex)) {
+                diag_error_at(a->file, line, col,
+                              "register '%s' is not available in 16-bit mode",
+                              ops[i].reg->name);
+                return false;
+            }
+        }
+        *rex_out = 0;
+        *need_out = false;
+        return true;
+    }
+
     bool r = reg_field >= 8;
     bool x = false, b = false;
     if (rmop && rmop->kind == OP_MEM && me) {
@@ -2043,6 +2189,49 @@ static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
     return false;
 }
 
+/* bits 16|64：设置代码位宽，不产生字节。默认 64。
+ * 16 位模式把默认操作数大小改为 16、内存操作数按 16 位组合寄存器编码、
+ * 近分支使用 rel16；32 位输出尚未实现，报错而不是静默按 64 位处理。 */
+static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body == s->n) {
+        diag_error_at(a->file, s->line, s->col,
+                      "bits requires a value (16 or 64)");
+        return false;
+    }
+    const LangTok *t = &s->v[body];
+    int64_t        v = 0;
+
+    if (body + 1 != s->n) {
+        diag_error_at(a->file, s->v[body + 1].line, s->v[body + 1].col,
+                      "bits takes exactly one value");
+        return false;
+    }
+    if (t->kind != LANG_TOK_NUMBER || !lang_parse_int(t->text, &v)) {
+        diag_error_at(a->file, t->line, t->col,
+                      "bits requires a numeric value (16 or 64)");
+        return false;
+    }
+    if (v != 16 && v != 64) {
+        if (v == 32) {
+            diag_error_at(a->file, t->line, t->col,
+                          "32-bit output is not implemented yet; use bits 16 "
+                          "or bits 64");
+        } else {
+            diag_error_at(a->file, t->line, t->col,
+                          "unsupported bit width %" PRId64 " (use 16 or 64)",
+                          v);
+        }
+        return false;
+    }
+    if (v == 16 && a->format == LANG_FMT_ELF64) {
+        diag_error_at(a->file, t->line, t->col,
+                      "bits 16 requires flat binary output");
+        return false;
+    }
+    a->bits = (int)v;
+    return true;
+}
+
 static bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
     char name[64];
 
@@ -2064,11 +2253,9 @@ static bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
         diag_error_at(a->file, s->line, s->col, "unknown cpu name '%s'", name);
         return false;
     }
-    if (d->max_bits < 64) {
+    if (d->max_bits < (unsigned)a->bits) {
         diag_error_at(a->file, s->line, s->col,
-                      "cpu '%s' cannot execute 64-bit code; this assembler "
-                      "only emits 64-bit output",
-                      d->name);
+                      "cpu '%s' cannot execute %d-bit code", d->name, a->bits);
         return false;
     }
     a->cpu_restricted = true;
@@ -2123,9 +2310,24 @@ static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
     if (!expect_nops(a, d->mn, ol->n, 0, line, col)) {
         return false;
     }
+    /* 操作数大小前缀随模式：默认 16 位时 movsw 无需前缀、movsd 需要
+     * 0x66；默认 32/64 位时相反。movsq 在 16 位模式不存在。 */
     if (d->width == 2) {
-        put8(b, 0x66);
+        if (a->bits != 16) {
+            put8(b, 0x66);
+        }
+    } else if (d->width == 4) {
+        if (a->bits == 16) {
+            put8(b, 0x66);
+        }
     } else if (d->width == 8) {
+        if (a->bits == 16) {
+            diag_error_at(a->file, line, col,
+                          "64-bit string instruction '%s' is not available "
+                          "in 16-bit mode",
+                          d->mn);
+            return false;
+        }
         put8(b, 0x48);
     }
     put8(b, d->opc);
@@ -2276,6 +2478,14 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
     }
     int w = acc->reg->width;
 
+    if (a->bits == 16 && w == 4) {
+        diag_error_at(a->file, acc->line, acc->col,
+                      "32-bit accumulator is not available in 16-bit mode");
+        return false;
+    }
+    /* 16 位模式默认操作数就是 16 位，不需要 0x66。 */
+    int size_pfx = w == 2 && a->bits != 16;
+
     if (port->kind == OP_REG) {
         if (!reg_is_gpr(port->reg) || port->reg->code != 2 ||
             port->reg->width != 2) {
@@ -2283,7 +2493,7 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
                           "'%s' port register must be dx", mn);
             return false;
         }
-        if (w == 2) {
+        if (size_pfx) {
             put8(b, 0x66);
         }
         put8(b, is_in ? (w == 1 ? 0xEC : 0xED)
@@ -2304,7 +2514,7 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
         if (!check_value(a, v, 8, false, line, col, "an 8-bit port number")) {
             return false;
         }
-        if (w == 2) {
+        if (size_pfx) {
             put8(b, 0x66);
         }
         put8(b, is_in ? (w == 1 ? 0xE4 : 0xE5)
@@ -2801,7 +3011,9 @@ enum {
     OPK_ST0 = 4,
     OPK_IMM = 5,
     OPK_KREG = 6, /* 掩码寄存器 k0..k7（宽度 0 的特殊寄存器） */
-    OPK_MMX = 7   /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
+    OPK_MMX = 7,  /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
+    OPK_SREG = 8, /* 段寄存器 es/cs/ss/ds（宽度 2、sreg 标志为真） */
+    OPK_SFIX = 9  /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
 };
 
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
@@ -2838,7 +3050,8 @@ enum {
     OPE_VEC3,
     OPE_KREG,
     OPE_VSIB,
-    OPE_MMX
+    OPE_MMX,
+    OPE_SREG
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -3024,6 +3237,24 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
             return MATCH_OK;
         }
         return MATCH_KIND;
+    case OPK_SREG:
+        /* 段寄存器：宽度同为 2，但要靠 sreg 标志与通用寄存器区分。
+         * 段寄存器固有 16 位宽度，因此参与形式内的共享宽度——否则
+         * `mov ax, es` / `mov word [bx], es` 会因另一操作数不提供宽度
+         * 而落到「operand size required」。 */
+        if (op->kind != OP_REG || !op->reg || !op->reg->sreg) {
+            return MATCH_KIND;
+        }
+        if (*gw && *gw != 2) {
+            return MATCH_WIDTH;
+        }
+        *gw = 2;
+        return MATCH_OK;
+    case OPK_SFIX:
+        return op->kind == OP_REG && op->reg && op->reg->sreg &&
+                       op->reg->code == d->reg_code
+                   ? MATCH_OK
+                   : MATCH_KIND;
     case OPK_GPATH:
         return match_gpr_desc(op, d, gw);
     default:
@@ -3111,6 +3342,12 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                       d->mn);
         return false;
     }
+    if (a->bits == 16 && (width == 4 || width == 8)) {
+        diag_error_at(a->file, line, col,
+                      "%d-bit operand is not available in 16-bit mode",
+                      width * 8);
+        return false;
+    }
 
     /* elf64：mov r64, sym 强制 movabs（REX.W+B8+rd+imm64），
      * 不用 C7 imm32sx；两趟长度一致（10 字节）。内存目的操作数不满足
@@ -3173,7 +3410,9 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         return false;
     }
 
-    if (width == 2 && !f->no66) {
+    /* 操作数大小前缀：默认 16 位操作数的模式（bits 16）下，16 位操作数
+     * 不需要 0x66；默认 32 位操作数的模式下才需要。 */
+    if (width == 2 && !f->no66 && a->bits != 16) {
         put8(b, 0x66);
     }
     if (need) {
@@ -3300,13 +3539,19 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
 static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
                              OperandList *ol, int line, int col) {
     bool is_call = f->br == 3;
+    bool short_only = f->br == 4; /* jcxz/loop 一类只有 rel8 的分支 */
     bool near = true;
-    if (!is_call && a->branch_near) {
+    if (short_only) {
+        near = false; /* 不参与松弛，布局恒为 2 字节 */
+    } else if (!is_call && a->branch_near) {
         near = a->branch_near[a->cur_index] != 0;
     }
-    int rel = (!is_call && !near) ? 1 : 4;
+    /* 近分支/调用的位移宽度随模式：16 位模式为 rel16，其余为 rel32。 */
+    int rel = (!is_call && !near) ? 1 : (a->bits == 16 ? 2 : 4);
 
     if (is_call) {
+        put8(b, f->opc);
+    } else if (short_only) {
         put8(b, f->opc);
     } else if (near) {
         if (f->map == 1) {
@@ -3354,7 +3599,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
             }
             int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
             disp = target - next;
-            if (!value_fits(disp, rel == 1 ? 8 : 32, true)) {
+            if (!value_fits(disp, rel * 8, true)) {
                 diag_error_at(a->file, line, col, "branch target out of range");
                 return false;
             }
@@ -3362,7 +3607,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
     }
     put_le(b, (uint64_t)disp, rel);
 
-    if (a->pass == 1 && a->collect_branches && !is_call) {
+    if (a->pass == 1 && a->collect_branches && !is_call && !short_only) {
         if (a->n_branches == a->cap_branches) {
             size_t ncap = a->cap_branches ? a->cap_branches * 2 : 8;
             a->branches = (BranchRec *)xrealloc(
@@ -3434,7 +3679,21 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
     if (f->kind == 2) {
-        /* FIXED：忽略操作数（如 ax），按序发射固定字节。 */
+        /* FIXED：忽略操作数（如 ax），按序发射固定字节。
+         * o16/o32 是操作数大小限定：o16 形式在默认 32/64 位操作数的
+         * 模式下需要 0x66，o32 形式在默认 16 位操作数的模式下需要。 */
+        if (f->only64 && a->bits != 64) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' is only available in 64-bit mode",
+                          d->mn);
+            return false;
+        }
+        if (f->op16 && a->bits != 16) {
+            put8(b, 0x66);
+        }
+        if (f->op32 && a->bits == 16) {
+            put8(b, 0x66);
+        }
         for (unsigned i = 0; i < f->nfix; i++) {
             put8(b, f->fix[i]);
         }
@@ -3804,6 +4063,11 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         if (f->nops != ol->n) {
             continue;
         }
+        /* 模式限定的形式：push imm 的立即数长度在 16 位与 64 位模式下
+         * 不同（iw 与 is），两个形式不能共用一行。 */
+        if ((f->b16 && a->bits != 16) || (f->b64 && a->bits != 64)) {
+            continue;
+        }
         /* {k}/{z} 装饰符只允许 EVEX 形式 */
         if (f->kind != 6) {
             bool decorated = false;
@@ -4110,6 +4374,12 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
     case OPE_KREG:
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be a mask register",
+                      best_pos + 1, d->mn);
+        return;
+    case OPE_SREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a segment register "
+                      "(es, cs, ss or ds)",
                       best_pos + 1, d->mn);
         return;
     case OPE_MMX:
@@ -5060,6 +5330,7 @@ static void asm_init(Asm *a, const char *file, int *branch_near,
     lang_symtab_init(&a->syms);
     a->pass = 1;
     a->format = format;
+    a->bits = 64;
     a->sym_order = NULL;
     a->n_sym_order = 0;
     a->cap_sym_order = 0;
@@ -5318,6 +5589,13 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
         bool ok2 = asm_res(a, s, body + 1, canon, res_width(head->text));
         a->seen_stmt = true;
         return ok2;
+    }
+    if (strcasecmp(head->text, "bits") == 0) {
+        /* bits 不产生输出；带标签前缀时仍按普通语句参与 org 位置检查。 */
+        if (body > 0) {
+            a->seen_stmt = true;
+        }
+        return asm_bits(a, s, body + 1);
     }
     if (strcasecmp(head->text, "cpu") == 0) {
         /* cpu 不产生输出；带标签前缀时仍按普通语句参与 org 位置检查。 */

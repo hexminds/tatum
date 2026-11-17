@@ -167,7 +167,7 @@ def load_regs() -> list[dict]:
         if w not in (0, 1, 2, 4, 8, 16, 32, 64):
             fail("register width of '%s' must be 0/1/2/4/8/16/32/64" % name,
                  lineno, REGS_PATH)
-        if flags not in ("", "h", "r", "m"):
+        if flags not in ("", "h", "r", "m", "s"):
             fail("unknown register flag '%s' for '%s'" % (flags, name),
                  lineno, REGS_PATH)
         if name in seen:
@@ -181,6 +181,7 @@ def load_regs() -> list[dict]:
             "high8": flags == "h",
             "force_rex": flags == "r",
             "mmx": flags == "m",
+            "sreg": flags == "s",
             "line": lineno,
         })
 
@@ -353,16 +354,19 @@ def generate() -> str:
                  "REX */\n"
                  "    bool        mmx;       /* mm0-mm7：宽度 0 的 MMX 寄存器，"
                  "与 k 区分 */\n"
+                 "    bool        sreg;      /* es/cs/ss/ds：宽度 2 的段寄存器，"
+                 "编码域独立 */\n"
                  "} RegDef;\n\n")
 
     lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序查找。 */\n")
     lines.append("static const RegDef REGS[] = {\n")
     for r in REGS:
-        lines.append('    {"%s", %d, %d, %s, %s, %s},\n'
+        lines.append('    {"%s", %d, %d, %s, %s, %s, %s},\n'
                      % (r["name"], r["code"], r["width"],
                         "true" if r["high8"] else "false",
                         "true" if r["force_rex"] else "false",
-                        "true" if r["mmx"] else "false"))
+                        "true" if r["mmx"] else "false",
+                        "true" if r["sreg"] else "false"))
     lines.append("};\n\n")
 
     lines.append(r"""static char cpu_fold(char c) {
