@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.42
+version: 0.43
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-17
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -1466,3 +1466,45 @@ source_of_truth: true
   计划。
 - **详情**：`docs/design-insn-tables.md` §5「D6」条；
   `docs/guide-add-instruction.md` 陷阱 46/47。
+
+### 2026-11-18 任务组 E：手写编码器迁移评估（纯文档，结论：三类均暂不迁移）
+
+- **提交**：未提交（等待授权）。
+- **修改内容**：按 roadmap §7 评估 `src/lang_asm.c` 里仍手写的三类编码
+  路径能否迁到 `insns.dat`（前提：**诊断消息与编码字节不变**）。
+  - **E1 `in`/`out`：不可迁移**。生成器的 `/n` GPR 形式只接受 `void` 或
+    单个 `imm`（`gen_insn_tables.py` 的 `/n GPR forms accept no operands
+    or a single 'imm'`），而 in/out 是「隐式累加器 + 端口」两个操作数且
+    其中一个是立即数；`out` 的端口立即数在**第一位**，而发射器硬编
+    `imm_idx = nops-1`（`emit_gpr_form`）。另外 `al`/`dx`/`eax` 三个固定
+    寄存器类型词不存在（只有 `ax`、`cl`），`in ax, dx` 需要**强制**发
+    `66` 而规格只提供抑制开关 `N66`。
+  - **E2 描述符指令：可迁移但不做**。`r16/m16` + `GPR.N66.0F:00/N`
+    能复现 sldt 一族字节，`smsw` 需拆 `gprW` + `m16` 两行，`sgdt` 一族
+    只能用 `m` 词（会放宽显式宽度：NASM 接受 `sgdt qword [rax]`，
+    tatum 现在拒绝）。阻断点是诊断文案必然退化为通用措辞。
+  - **E3 字符串指令：可迁移但收益边际**。20 个 `FIXED` 行即可
+    （`movsw` = `FIXED.66A5`、`movsq` = `FIXED.48A5`），字节与个数诊断
+    都能不变，但 `movsd`/`cmpsd` 的空表行必须排在同名 SSE 形式**之后**
+    （否则 `movsd xmm0` 的「expects N operands」文案翻面），且
+    `rep`/`repe`/`repne` 的 `mn→cond` 表仍须保留，净删代码有限。
+  - **顺带发现 BUG-012**：`enc_desc_rm` 只按 `w == 8` 发 REX.W、从不
+    为 16 位发 `66`，于是 `sldt ax`/`str ax`/`smsw ax` 与各自 32 位写法
+    编出同一串字节；NASM 3.02 对前两条发 `66`，iced-x86 1.22.0 把
+    `0F 00 C0` 解码为 `sldt eax`（写 EAX、清 RAX 高位）。
+- **修改范围**：`docs/design-insn-tables.md`（§3 一条补充 + §5 新增
+  「E」条）、`docs/plan/roadmap.md`（§2.3、§7）、
+  `docs/development-status.md`、`docs/development-log.md`、
+  `.ai/bug-log.md`（BUG-012）。**代码、数据、测试零改动。**
+- **新增测试**：无（纯文档；按 AGENTS §6.1 不要求重跑构建与 ctest）。
+- **执行命令/结果**：`python tests/check_docs.py`、
+  `python tests/gen_test_docs.py --check`、
+  `python tests/check_doc_cpu_names.py`、`python tests/doc_version.py
+  --check`、`python tests/check_insn_tables.py` 全部通过。
+- **证据采集方式**：`temp/e/probe_e.py` 把生成器的 `DAT_PATH` 指向临时
+  数据文件后直接调 `parse()`，用生成器自身的校验回答「这行能不能写」；
+  字节三向对照用 tatum CLI（`--frontend=lang`）、NASM 3.02 与 iced-x86
+  1.22.0 解码。
+- **遗留问题**：BUG-012 待决策（修复会改 3 条既有字节断言，属行为变更）；
+  E2/E3 若重启迁移，前置条件已写入 `design-insn-tables.md` §5。
+- **详情**：`docs/design-insn-tables.md` §5「2026-11-18：E …」条。

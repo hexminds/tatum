@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-17
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -83,7 +83,9 @@ NASM 占优：
 
 - **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；tatum
   57 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。
-  `al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖。
+  `al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖——
+  阻断点不在类型词，而在 `/n` GPR 形式只接受 `void` 或单个 `imm`
+  （见 §5「E」条的实测）。
 - **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），
   tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选
   movabs，tatum 直接报值域错误。tatum 的松弛只覆盖分支，无立即数
@@ -226,6 +228,81 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：E 手写编码器迁移评估（结论：三类都暂不迁移）
+
+评估前提取自 roadmap §7：**不得为迁移而迁移**，迁移必须保证**诊断消息
+与编码字节不变**。待评估的三类手写路径共约 200 行（含 `dispatch_insn`
+分支与 `rep` 校验复用的表）：
+
+| 项 | 手写实现 | 规模 |
+|---|---|---|
+| E1 `in`/`out` | `enc_in_out`（`lang_asm.c` 2259–2318） | ~60 行 + 3 行分支 |
+| E2 描述符指令 | `enc_desc_mem`（2320–2357，sgdt/sidt/lgdt/lidt/invlpg）、`enc_desc_rm`（2359–2423，sldt/str/lldt/ltr/verr/verw/smsw/lmsw） | ~103 行 + 14 行分支 |
+| E3 字符串指令 | `STR_INSNS` 20 行表 + `string_lookup` + `enc_string`（2097–2133） | ~37 行 + 6 行分支 |
+
+**结论一览**
+
+| 项 | 可迁移性 | 阻断点 | 结论 |
+|---|---|---|---|
+| E1 | **不可**（生成器级硬阻断） | `/n` GPR 形式只接受 `void` 或**单个 `imm`**；`out` 的端口立即数在**第一位**（引擎硬编 `imm_idx = nops-1`）；`al`/`dx`/`eax` 三个固定寄存器类型词不存在（只有 `ax`、`cl`）；`in ax, dx` 需要**强制**发射 `66`，而 GPR 规格只提供抑制开关 `N66`，没有强制开关 | 维持手写 |
+| E2 | **部分**（字节可不变，诊断必变） | `sldt` 一族可用 `r16/m16` + `GPR.N66.0F:00/N` 复现；`smsw` 需拆两行（`gprW` + `m16`）；`sgdt` 一族只能用 `m` 词，会**放宽**显式宽度（NASM 接受 `sgdt qword [rax]`，tatum 现在拒绝）；诊断文案必然从手写的定制措辞退化为通用「operand N of 'x' must be …」 | 暂不迁移，可作独立批次 |
+| E3 | **可**，字节与个数诊断都能不变 | 20 个 `FIXED` 行（`movsw` = `FIXED.66A5`、`movsq` = `FIXED.48A5`）；`movsd`/`cmpsd` 的空表行**必须放在同名 SSE 形式之后**，否则「expects N operands」文案会翻面（见下第三条实测）；`rep`/`repe`/`repne` 的 `mn→cond` 表仍必须保留 | 收益边际，暂不迁移 |
+
+**三条实测证据**
+
+1. **生成器直接拒绝 E1 的候选行**。用 `temp/e/probe_e.py` 把 `G.DAT_PATH`
+   指向临时数据文件后调用生成器的 `parse()`：
+   `in al,imm8 GPR.NONE:E4/n+ib -` → `unknown operand type 'al'`；
+   把 `al` 换成 `imm8`（单操作数）→ `/n GPR forms accept no operands or
+   a single 'imm'`。两个错误分别落在类型词与形式形状两层，说明 E1 需要的
+   不是「补几个词」而是给 `/n` 加隐式操作数语义。
+2. **E2 的候选行全部能解析，但宽度来源不对称**。
+   `sldt r16/m16 GPR.N66.0F:00/0 -`、`str r16/m16 GPR.N66.0F:00/1 -`、
+   `smsw gprW|m16 GPR.N66.0F:01/4 -`、`lmsw r16/m16 GPR.N66.0F:01/6 -`、
+   `sgdt m GPR.0F:01/0 -` 与 `movsw void FIXED.66A5 -` 均解析通过
+   （`no66=1`、`modrm=2`、`ext` 与组号一致）。但宽度来源在两条匹配分支里
+   不同：`r16/m16` 的**内存**分支把 `mem_w` 记入共享宽度 `gw`
+   （`match_vpath_desc` 末段），**寄存器**分支只比对 `reg_w`、不置 `gw`。
+   于是迁移后 `sldt ax` 仍是 `gw=0`（不发 `66`），而 `sldt word [rax]`
+   会变成 `gw=2`（发 `66`）——后者必须靠 `N66` 压掉才与今天一致。
+   这正是「寄存器/内存两条路给出不同宽度」的既有语义，迁移时最容易翻车。
+3. **E3 的数据布局决定诊断是否不变**。`enc_insn_db` 在无形式命中时用
+   **首形式**的 `nops` 走 `expect_nops` 报个数。空表行排在同名 SSE 形式
+   **之前**时，`movsd xmm0`（1 个操作数）会改报「expects 0 operands,
+   got 1」；排在**之后**则 `movsd`（0 操作数）仍按 `nops` 相等命中空表行
+   编出 `A5`，同时 `movsd xmm0` 的文案保持不变。故 E3 的可行性依赖
+   数据行位置，与陷阱 46（同助记符形式必须连续）叠加。
+
+**顺带发现的既有缺陷：SLDT/STR/SMSW 的 16 位形式缺 `66`（BUG-012）**。
+`enc_desc_rm` 只按 `w == 8` 发 REX.W，从不为 16 位操作数发 `0x66`；
+而 `sldt`/`str`/`smsw` 三个助记符都有 16/32/64 三种操作数大小
+（`allow_wide = true`），于是 16 位与 32 位写法编出**同一串字节**：
+
+| 源码 | tatum | NASM 3.02 | iced-x86 1.22.0 解码 tatum 字节 |
+|---|---|---|---|
+| `sldt ax` | `0F 00 C0` | `66 0F 00 C0` | `sldt eax`（32 位目的，零扩展到 RAX） |
+| `str ax` | `0F 00 C8` | `66 0F 00 C8` | `str ebx` |
+| `sldt eax` | `0F 00 C0` | `0F 00 C0` | `sldt eax` ✓ |
+| `sldt rax` | `48 0F 00 C0` | `0F 00 C0` | `sldt rax` ✓（NASM 丢 REX.W） |
+| `smsw ax` | `0F 01 E0` | `0F 01 E0` | `smsw eax`（NASM 同样缺 `66`） |
+| `smsw rax` | `48 0F 01 E0` | `0F 01 E0` | `smsw rax` ✓ |
+| `lmsw ax`/`lldt ax`/`ltr ax`/`verr ax`/`verw ax` | 无 `66` | 无 `66` | 与之一致 ✓ |
+
+即 `sldt ax` 写入的是 **EAX**，RAX 高 48 位被清零；NASM 与 iced 都按
+16 位形式（`66`）区分。`lmsw`/`lldt`/`ltr`/`verr`/`verw` 只有 16 位
+操作数形式，不需要 `66`，行为正确。修复点很小（寄存器分支按
+`w == 2 && 该助记符存在 32 位形式` 发 `66`），但会改动 3 条既有字节
+断言（`sldt ax`/`str ax`/`smsw ax`），属行为变更，已登记 BUG-012 待决策。
+
+**为什么三条都选「不迁移」**：三类手写路径的共同代价不在编码本身，而在
+**诊断质量**。手写文案（`'in' accumulator must be al, ax or eax`、
+`'in' port register must be dx`、`operand size mismatch in 'sgdt'`、
+`'smsw' requires a 16-bit register or memory operand`）比通用引擎的
+「operand N of 'x' must be …」更贴近用户写错的点；通用引擎诊断由类型词
+的 `E_*` 类别统一格式化（B5 的成果），要逐条对齐这几句就得给数据行加
+「自定义文案 id」——那是比迁移本身更大的改动。若将来重启迁移，前置条件
+是：允许诊断文案变更并同步 Golden，或先给通用引擎加数据驱动的文案钩子。
 
 ### 2026-11-17：D6 MMX（新寄存器类 `mm`，评估后实施）
 
