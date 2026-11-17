@@ -1,10 +1,10 @@
 ---
 title: tatum 目标文件输出设计（ELF64）
 doc_id: DESIGN-OBJ
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -16,7 +16,7 @@ source_of_truth: true
 > 更新）为准。状态：**已定稿**。
 
 - 更新日期：2026-11-10
-- 依据：`docs/plan/roadmap.md` §10（P9）、`docs/architecture.md`、
+- 依据：`docs/plan/roadmap.md` §11（P9）、`docs/architecture.md`、
   `docs/syntax-v0.1.md` 第 9 节、ELF64 System V ABI 规范。
 
 ## 1. 范围与验收基准
@@ -228,7 +228,7 @@ source_of_truth: true
   （global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与
   flat 的边界）。
 - `docs/architecture.md`：模块列表新增 `lang_obj`（输出生成）。
-- `docs/plan/roadmap.md` §10：P9 从「展望」转为进行中/完成记录。
+- `docs/plan/roadmap.md` §11：P9 从「展望」转为进行中/完成记录。
 - `docs/testing.md`：测试规模数字同步。
 
 ## 7. 未决事项

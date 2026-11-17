@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1508,3 +1508,71 @@ source_of_truth: true
 - **遗留问题**：BUG-012 待决策（修复会改 3 条既有字节断言，属行为变更）；
   E2/E3 若重启迁移，前置条件已写入 `design-insn-tables.md` §5。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-18：E …」条。
+
+### 2026-11-18 任务组 G1：16 位模式（`bits 16`）与 8086 基础指令
+
+- **提交**：待提交（等待授权）。
+- **修改内容**：新增 `bits 16|64` 伪指令与 16 位编码路径，使 `lang`
+  前端能产出 8086 系实模式代码；64 位模式字节零变化。
+  - **位宽基础设施**：`Asm.bits`（默认 64）、`asm_bits` 伪指令
+    （`bits 32` 报 `32-bit output is not implemented yet`；
+    `-f elf64` + `bits 16` 报错）。位宽是编码期状态，两趟与松弛各趟
+    都按语句顺序处理该伪指令，因此布局稳定。
+  - **16 位寻址**：`parse_mem` 只接受 `bx`/`bp`/`si`/`di` 且拒绝比例
+    变址与非法组合；`mem_analyze` 新增 16 位分支——rm 由组合决定
+    （SDM 表 2-2），无 SIB，位移为 disp8/disp16，无基址时
+    `mod=00,rm=110` + disp16 绝对地址，`[bp]` 必须 `mod=01`+`disp8=0`。
+  - **操作数大小前缀随位宽**：`emit_gpr_form` 的 `66` 判定、`enc_string`
+    的字符串宽度前缀、`enc_in_out` 的累加器宽度全部改为模式相关；
+    16 位模式拒绝 32/64 位操作数并给出明确诊断。
+  - **分支**：近 `jmp`/`jcc`/`call` 为 rel16；`loop`/`loope`/`loopne`/
+    `jcxz` 用新增的 `BR.sjmp`（只有 rel8，不进入松弛）。
+  - **段寄存器**：`regs.dat` 新增 `es`/`cs`/`ss`/`ds`（`s` 标志 →
+    `RegDef.sreg`），生成器新增 `sreg` 与四个固定段寄存器类型词；
+    `mov r16/m16, sreg`（`8C /s`）与 `mov sreg, r16/m16`（`8E /r`）
+    走 `GPR.N66`（操作数大小固定 16 位）；`push`/`pop` 段寄存器用
+    `FIXED` 行（`06`/`0E`/`16`/`1E`、`07`/`17`/`1F`）。
+  - **数据格式三处扩展**：`FIXED.o16/o32/m64`（`cbw`/`cwd` 在 16 位
+    模式去掉 `66`、`cwde`/`cdq` 在 16 位模式补 `66`、`cdqe`/`cqo`/
+    `swapgs` 只在 64 位模式可编码）、`GPR.B16/B64`（`push imm` 的
+    `iw`/`is` 两种长度）、`BR.sjmp`。
+  - **8086 指令**：`aaa`/`aas`/`daa`/`das`/`aam`（含 `imm` 形式）/
+    `aad`/`xlat`/`into`/`iret`/`retf`（含 `imm16`）/`pushf`/`popf`/
+    `pusha`/`popa`/`wait`/`insb`/`insw`/`outsb`/`outsw`；`cpu` 门控
+    改为按当前位宽判定（`bits 16` 下 8086 系型号可用）。
+- **修改范围**：`src/lang_asm.c`、`tools/insns.dat`、`tools/regs.dat`、
+  `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、
+  `src/lang_insn_tables.h`/`src/lang_cpu_tables.h`（重新生成）、
+  `tests/unit/test_lang_asm.c`；文档 `syntax-v0.1.md`（§9.3/§9.6/§9.7）、
+  `requirements.md`（FR-65）、`traceability.md`、`design-insn-tables.md`
+  （§2/§4/§5）、`plan/roadmap.md`（新增 §8 G 组，F/规范/展望顺延）、
+  `plan/risks.md` 与 `design-object-files.md`（章节号引用同步）、
+  `keywords.md`、`guide-add-instruction.md`（陷阱 48–50）、
+  `development-status.md`。
+- **新增测试**：`test_lang_asm` 新增 94 项——16 位默认操作数、8 种
+  16 位 rm 形态、disp8/disp16 边界（`[si+0x7f]` 与 `[si+0x80]`）、
+  `[bp]` 强制 disp8=0、`push imm` 的 iw、rel16/rel8 松弛、
+  `loop`/`jcxz`、字符串与端口指令无 `66`、段寄存器 `8C`/`8E` 与
+  push/pop、8086 无操作数指令、模式切换、`cpu 8086` 门控；反例
+  覆盖 `bits 32`/`bits 128`/无值/多值、32/64 位操作数、`[eax]`/
+  `[ax]`/`[bx*2]`/`[si+di]`/`[bx+bp]`、`[rel]`、`spl`/`r8w`、`movsq`、
+  `cdqe`/`cqo`/`swapgs`、`[es]`。
+- **执行命令/结果**：`cmake --build build --config Debug|Release`；
+  `ctest --test-dir build -C Debug|Release` 均 **215/215**；
+  `test_lang_asm` **6504** 项通过；`check_insn_tables.py`、
+  `check_docs.py`（43 docs / 354 id refs / 71 requirements）、
+  `gen_test_docs.py --check`、`check_doc_cpu_names.py`、
+  `doc_version.py --check` 全部通过。
+- **外部核对**：NASM 3.02 `[BITS 16]` 逐条对拍 122 例——114 例字节
+  完全相同；7 例是 tatum 统一采用通用形式（`inc ax`=`FF C0`、
+  `dec ax`=`FF C8`、`xchg ax, bx`=`87 D8`、`shl ax, 1`=`C1 E0 01`、
+  `rol ax, 1`=`C1 C0 01`、`mov al,[disp16]` 用 ModRM、`add ax,imm16`
+  用 `81 /0`）；1 例是 tatum 不支持 NASM 的 `short` 关键字（tatum
+  用自动松弛达到同样结果）。对拍脚本 `temp/g1/cmp16.py`。
+- **实施中修正的一处错误**：首轮把「bp 参与的组合一律要位移」当作
+  规则，`[bp+si]` 编成 `8B 42 00`；SDM 表 2-2 只有 `[bp]` 单寄存器
+  被 disp16 占用，修正后与 NASM 一致（`8B 02`）。
+- **遗留问题**：段超越前缀、远指针（`jmp seg:off`/`call far`/
+  `les`/`lds`）、`enter`、8086 短编码形式未做，已写入 `syntax-v0.1.md`
+  §9.7 与 roadmap §8（G2/G3）。
+- **详情**：`docs/design-insn-tables.md` §5「2026-11-18：G1 …」条。

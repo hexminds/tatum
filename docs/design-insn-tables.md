@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2437 行 / 2104 个形式 / 1010 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2481 行 / 2140 个形式 / 1033 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 7 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR），操作数类型词 62 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR），操作数类型词 67 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）。
@@ -140,6 +140,7 @@ tatum 占优：
 | D4 | BMI2（`pdep`/`pext`/`mulx`/`rorx`/`bzhi`/`sarx`/`shlx`/`shrx`；新增 `NDS3` 角色） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D5 | SSE4a（`movntss`/`movntsd`/`extrq`/`insertq`；新增 `+ib2` 双立即数） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D6 | MMX（`mm0`–`mm7` 寄存器类 + `mm`/`mm/m64` 类型词 + 70 个助记符；`NP 0F` 编码） | ✅ 已实施（2026-11-17，评估与记录见 §5） |
+| G1 | 16 位模式（`bits 16`）与 8086 基础指令：16 位寻址、rel16 分支、段寄存器类型词、`FIXED.o16/o32/m64`、`GPR.B16/B64`、`BR.sjmp` | ✅ 已实施（2026-11-18，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -228,6 +229,45 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：G1 16 位模式（`bits 16`）与 8086 基础指令
+
+**目标**：支持 16 位编程（8086 系），同时不改变 64 位模式的任何字节。
+
+**分层结论**：位宽是**编码期状态**，不是数据行属性，因此主体改动落在
+`lang_asm.c` 的模式引擎，数据层只需补三类表达力：
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| `bits 16|64` 伪指令 | `lang_asm.c`（`asm_bits`） | 位宽需要在文件内可切换；`bits 32` 明确报未实现 |
+| 16 位 `mem_analyze`/`emit_modrm` | `lang_asm.c` | 16 位寻址无 SIB、rm 由组合决定、位移只有 disp8/disp16 |
+| 操作数大小前缀随位宽 | `emit_gpr_form`/`enc_string`/`enc_in_out` | 默认 16 位时 `66` 的语义翻转 |
+| `rel16` 近分支 | `emit_branch_form` | 16 位模式的 `E8`/`E9`/`0F 8x` 后跟 2 字节位移 |
+| `FIXED.o16/o32/m64` | 生成器 + `emit_insn_form` | `cbw`/`cwde`/`pushf` 的前缀随位宽翻转；`cdqe` 等只在 64 位模式成立 |
+| `GPR.B16/B64` | 生成器 + `enc_insn_db` | `push imm` 的立即数在 16 位模式是 `iw`、64 位模式是 `id`，两行不能共用 |
+| `sreg`/`es`/`cs`/`ss`/`ds` 类型词 | 生成器 + `regs.dat` | 段寄存器宽度同为 2 但编码域独立，且要能写 `push es` |
+| `BR.sjmp` | 生成器 + `emit_branch_form` | `loop`/`jcxz` 只有 rel8，不能进入近分支松弛 |
+
+**16 位寻址的结构事实**（SDM 表 2-2）：rm 只有 8 种组合
+（`bx+si`/`bx+di`/`bp+si`/`bp+di`/`si`/`di`/`bp`/`bx`），
+`mod=00,rm=110` 不是 `[bp]` 而是 disp16 绝对地址——因此 `[bp]` 必须编成
+`mod=01` + `disp8=0`。实现中先按此写错成「bp 参与的组合一律要位移」，
+被 NASM 对拍发现（`[bp+si]` 是 `8B 02` 而非 `8B 42 00`），说明这类
+特例必须对着表逐条验，不能凭「bp 有例外」的模糊记忆。
+
+**段寄存器与共享宽度**：`sreg` 类型词匹配时把 `*gw` 置为 2。否则
+`mov ax, es` 这种「两个操作数都不提供共享宽度」的形式会落到
+`operand size required`——段寄存器固有 16 位，是天然的宽度来源。
+
+**验证**：`test_lang_asm` 6504 项（新增 94 项）；Debug/Release ctest
+215/215；NASM 3.02 `[BITS 16]` 逐条对拍 122 例，其中 114 例字节完全
+相同，7 例是 tatum 统一采用通用形式（`inc ax` 用 `FF C0`、`xchg ax, bx`
+用 `87 D8`、`shl ax, 1` 用 `C1 E0 01`、`mov al, [disp16]` 用 ModRM、
+`add ax, imm16` 用 `81 /0`），1 例是 tatum 不支持 NASM 的 `short`
+关键字（tatum 用自动松弛达到同样效果）。
+
+**未做**（已写入 `syntax-v0.1.md` §9.7）：段超越前缀、远指针
+（`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。
 
 ### 2026-11-18：E 手写编码器迁移评估（结论：三类都暂不迁移）
 

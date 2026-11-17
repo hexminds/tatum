@@ -1,10 +1,10 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -26,7 +26,7 @@ source_of_truth: true
 | RISK-03 | **扩展要求组合**无法表达 | 实现 VAES（需 `avx ∧ aes`） | `feat` 是单键，会要么放过不该放的、要么拒绝该放的 | D3 先评估组合键方案；属语言可见行为（`cpu` 门控）变化，须先定语义 | 活跃 |
 | RISK-04 | **C3 VSIB 改造** 位布局出错 | 实现 gather/scatter | 索引 bit4 走 `V'`、disp8 按**数据元素**宽度压缩，猜错即全族错误 | 2026-11-15 设计说明已写（`design-insn-tables.md` §4.1），位布局经 NASM 3.02 实测反推（索引 6/14/22/30 四组对照）而非推断；顺带查出 `emit_evex_modrm` 把索引 bit4 写进 P1 bit2 的潜伏缺陷 | 已缓解（实现期仍须逐条对拍） |
 | RISK-05 | 文档与实现**漂移** | 改行为未同步 §9.6/§9.7；改元数据未升版 | 门禁只校结构，语义漂移不报错 | `check_docs` + `doc_version` + DoD 清单；§9.6 须与 `insns.dat` 同步 | 活跃 |
-| RISK-06 | **范围蔓延** | 「顺手」做链接器/反汇编/16 位 | 阶段目标失焦，验证面爆炸 | `charter.md` §3 的 Non-goals；新需求先进 `roadmap.md` §10，确认后排期 | 活跃 |
+| RISK-06 | **范围蔓延** | 「顺手」做链接器/反汇编/16 位 | 阶段目标失焦，验证面爆炸 | `charter.md` §3 的 Non-goals；新需求先进 `roadmap.md` §11，确认后排期 | 活跃 |
 | RISK-07 | **本机构建环境**失真 | 代理变量大小写重复、`PYTHONPATH` shim、构建树指向旧路径 | 构建立即失败，或测试假失败/假通过 | `operations.md` §3 的三条 `unset` 与重建流程；`build/` 已按新路径重建 | 已缓解（环境仍在，处理方式已固化） |
 | RISK-08 | **无内存安全验证** | 处理畸形/恶意 `.asm` 输入 | 越界读写可能在发布后才暴露 | 常规边界检查；ASan/UBSan 与 fuzz 尚未立项（`charter.md` §7） | 活跃 |
 | RISK-09 | **单点备份** | 本地磁盘损坏 | 全部历史丢失 | 定期授权推送远端；2026-11-16 清掉积压（84 个提交推至 `a5cb15e`）后改为每批收口即推送，B5 收尾批（含本行）已在推送范围内 | 活跃（机制未变：仍依赖人工触发） |

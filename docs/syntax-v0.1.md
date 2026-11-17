@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-17
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -743,11 +743,10 @@ dq 0x1234
       的规范名以数字开头且含字母，词法分析会把它当作数字字面量而报
       `invalid numeric literal`，`cpu` 指令须改用字母别名：`i386dx`、
       `i386sx`、`i486dx`、`i486sx`、`i486dx2`、`i486dx4`。
-  - 模式限制：本汇编器只产生 64 位输出，`max_bits` 小于 64 的型号
-    （上述 16/32 位型号）会报错 `cpu '...' cannot execute 64-bit
-    code; this assembler only emits 64-bit output`。这些行保留在数据
-    表中，作为总线宽度与能力信息的记录，并为将来支持 16/32 位输出
-    做准备。
+  - 模式限制：型号可执行的位宽必须覆盖当前 `bits`（见下一条）：
+    `bits 64` 下 `max_bits` 小于 64 的型号（上述 16/32 位型号）报错
+    `cpu '...' cannot execute 64-bit code`；`bits 16` 下 `max_bits`
+    为 16 的型号（`8086`/`8088`/`80186`/`80188`/`80286`）可用。
   - `data_bus` 与 `addr_bus` 仅作参考信息，不参与能力门控（例如
     386SX 与 386DX 的指令编码相同）。
   - `cpu all`：取消限制。
@@ -796,6 +795,21 @@ dq 0x1234
   指令值)，文件内仍填 fill 字节。
 - flat binary 下写节属性报错
   `section attributes require elf64 output`。
+
+- `bits 16|64`：设置从该语句起后续指令的代码位宽，不产生字节，默认
+  `bits 64`。同一文件可多次切换，每条语句按当时的位宽编码：
+  - `bits 64`（默认）：默认操作数 32 位，16 位操作数补 `0x66`；内存
+    操作数用 64 位基址/变址（`[rax+rbx*2+8]`，可带比例与 SIB）；近
+    分支/调用为 rel32；可用 REX 与全部 VEX/EVEX 编码。
+  - `bits 16`：默认操作数 16 位，16 位操作数**不**补 `0x66`；内存
+    操作数按 16 位组合寄存器编码（`[bx+si]`、`[bp+di+4]`、`[0x1234]`
+    绝对 disp16），没有 SIB、没有比例变址；近分支/调用为 rel16。
+    32/64 位寄存器与 64 位专属编码（`cdqe`/`cqo`/`swapgs`、`movsq`）
+    报错，`[rel ...]` 不可用。
+  - `bits 32` 尚未实现：报 `32-bit output is not implemented yet;
+    use bits 16 or bits 64`，不静默按 64 位处理。
+  - 16 位模式只支持 flat binary；`-f elf64` 下报
+    `bits 16 requires flat binary output`。
 
 ### 9.4 符号解析
 
@@ -1240,11 +1254,37 @@ dq 0x1234
   最短可行形式）或 `none`（不做松弛，固定 rel32）。
 - 间接分支：`jmp reg/mem`、`call reg/mem`。
 - `ret` 可带可选 imm16；`int` 接受 imm8；`syscall` 与 `nop` 无操作数。
+- 16 位模式（`bits 16`）的编码差异：
+  - 操作数大小：默认 16 位，16 位操作数不发射 `0x66`；`FIXED` 行用
+    `o16`/`o32` 声明「该形式是 16 位/32 位操作数」，据此在两种位宽
+    下发出正确的 `0x66`（`cbw` 在 64 位模式是 `66 98`、在 16 位模式
+    是 `98`）。`push imm` 的立即数长度随位宽变化（16 位 `68 iw`、
+    64 位 `68 id`），由 `B16`/`B64` 两个模式限定的形式分别表达。
+  - 寻址：按 SDM 表 2-2 的 8 种 16 位 rm 形态编码——`bx+si`/`bx+di`/
+    `bp+si`/`bp+di`/`si`/`di`/`bp`/`bx`；无基址变址时为
+    `mod=00,rm=110` + disp16 绝对地址。`[bp]` 因为 `mod=00,rm=110`
+    已被绝对地址占用，一律编成 `mod=01` + `disp8=0`。位移能用
+    disp8 时优先 disp8（`[bx+si-1]` → `8B 40 FF`），否则 disp16。
+    非法写法（`[eax]`、`[bx*2]`、`[si+di]`、`[bx+bp]`）各有专门诊断。
+  - 分支：`jmp`/`jcc` 的近形式为 rel16，短形式仍为 rel8；
+    `loop`/`loope`/`loopne`/`jcxz` 只有 rel8 形式（`E2`/`E1`/`E0`/`E3`），
+    不参与近分支松弛，位移超出 rel8 时报错。
+  - 段寄存器：`es`/`cs`/`ss`/`ds` 可作 `mov` 的段寄存器操作数
+    （`8C`/`8E`，操作数大小固定 16 位、不发射 `0x66`）或
+    `push`/`pop` 的对象（`06`/`0E`/`16`/`1E` 与 `07`/`17`/`1F`）；
+    它们不是通用寄存器，也不能作地址寄存器。
 - 不支持的助记符报 `unsupported instruction '<name>'`。
 
 ### 9.7 本期限制
 
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
+- 16 位模式（`bits 16`）覆盖 8086 常用指令，但尚未支持：段超越前缀
+  （`es:[bx]`）、远指针（`jmp 0x1234:0x5678`、`call far`、`les`/`lds`）、
+  `enter`。另外，8086 的短编码形式未单独建模——`inc ax` 编成 `FF C0`
+  而非 `40`、`xchg ax, bx` 编成 `87 D8` 而非 `93`、`shl ax, 1` 编成
+  `C1 E0 01` 而非 `D1 E0`、`mov al, [disp16]` 用 ModRM 形式而非 `A0`，
+  `add ax, imm16` 用 `81 /0` 而非累加器短形式 `05`。这些写法语义相同，
+  只影响代码长度。
 - 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、

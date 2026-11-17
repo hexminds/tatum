@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-17
+last_reviewed: 2026-11-18
 source_of_truth: true
 ---
 
@@ -58,6 +58,7 @@ source_of_truth: true
 | FR-32 | `insn` §4.1、`syntax` §9.6/§9.7 | — | `src/lang_asm.c`、`tools/insns.dat`、`tools/gen_insn_tables.py` | `test_lang_asm`（16 助记符 × 三宽度 + 寻址 + 高位寄存器 + 11 条反例） | 已实现 |
 | FR-33 | `roadmap` §6（D1–D5） | — | `tools/insns.dat`（FMA3/F16C/AES-NI/BMI2/SSE4a） | `test_lang_asm`（明细见 FR-56/FR-58/FR-60/FR-62/FR-63） | 已实现 |
 | FR-64 | `roadmap` §6（D6） | — | `tools/insns.dat`、`tools/regs.dat`（MMX 70 助记符 / mm 寄存器类） | `test_lang_asm`（明细见 FR-64 行） | 已实现 |
+| FR-65 | `roadmap` §8（G1） | — | `tools/insns.dat`、`tools/regs.dat`、`tools/gen_cpu_tables.py`、`src/lang_asm.c`（`bits` 伪指令 / 16 位寻址 / 段寄存器） | `test_lang_asm`（16 位正反例 94 项，明细见 FR-65 行） | 已实现 |
 | FR-34 | `syntax` §9.6 | ADR-0001 | `tools/insns.dat` | `test_lang_asm`、`golden_lang_asm_insn` | 已实现 |
 | FR-35 | `syntax` §9.6 | — | `src/lang_asm.c` | `test_lang_asm`、`golden_lang_asm_range` | 已实现 |
 | FR-36 | `syntax` §9.3；`kw` §7 | — | `tools/cpus.dat`、`src/lang_cpu_tables.h`（生成） | `doc_cpu_names`、`test_lang_asm` | 已实现 |
@@ -79,6 +80,7 @@ source_of_truth: true
 | FR-62 | `insn` §5（D4）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_asm.c` | `test_lang_asm`（八助记符 × W0/W1 + 寄存器/内存源 + 高编号寄存器 + disp8 与 disp32 回退 + BZHI 一族的 rm/vvvv 位序 + 省略内存尺寸 + 16 位与宽度混用反例 + vvvv 位置给内存的反例 + imm8 越界 + bmi1/sse42 门控）+ NASM 3.02 对拍 91 例 + iced-x86 1.22.0 解码 24 例 | 已实现 |
 | FR-63 | `insn` §5（D5）、`syntax` §9.6/§9.7 | ADR-0001 | `tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_asm.c` | `test_lang_asm`（四助记符的两形态 + 双立即数顺序与值域 + 高编号寄存器 + 存储形式的 m32/m64 与 disp8/disp32 + 省略内存尺寸 + `strict byte` 双立即数 + 无 EVEX/无 16 位/无内存源/操作数个数/strict 宽度反例 + sse3/sse41 门控）+ NASM 3.02 对拍 74 例 + iced-x86 1.22.0 解码 20 例 | 已实现 |
 | FR-64 | `insn` §5（D6）、`syntax` §9.7 | ADR-0001 | `tools/insns.dat`、`tools/gen_insn_tables.py`、`tools/regs.dat`、`tools/gen_cpu_tables.py`、`src/lang_asm.c` | `test_lang_asm`（35 正例：mm 寄存器/内存、r8 基址的 REX.B、disp8 与 disp32、GPR 两个方向、imm8 移位、pextrw/pinsrw/pmovmskb、mm↔xmm 转换、emms；24 反例：mm/xmm 互换、mm8、内存宽度、movd+64 位 GPR、操作数个数与立即数范围、maskmovq/movntq 形状、k↔mm 双向误用、门控）+ NASM 3.02 对拍 188 例 + iced-x86 1.22.0 解码 25 例 | 已实现 |
+| FR-65 | `insn` §5（G1）、`syntax` §9.3/§9.6/§9.7 | ADR-0001 | `src/lang_asm.c`（`bits` 伪指令、16 位 `mem_analyze`/`emit_modrm`、操作数大小前缀、rel16 分支、`build_rex` 拒绝、`asm_cpu` 位宽门控）、`tools/insns.dat`、`tools/regs.dat`（段寄存器）、`tools/gen_insn_tables.py`（`o16`/`o32`/`m64`、`B16`/`B64`、`K_SREG`/`K_SFIX`、`BR.sjmp`）、`tools/gen_cpu_tables.py`（`sreg`） | `test_lang_asm`（正例：默认 16 位操作数、8 种 16 位 rm 形态、disp8/disp16 边界、`[bp]` 强制 disp8=0、`push imm` 的 iw、rel16 与 rel8 松弛、`loop`/`jcxz`、字符串与端口指令无 66、段寄存器 8C/8E 与 push/pop、8086 无操作数指令、模式切换、`cpu 8086` 门控；反例：`bits 32`/`bits 128`/无值/多值、32/64 位操作数、`[eax]`/`[ax]`/`[bx*2]`/`[si+di]`/`[bx+bp]`、`[rel]`、`spl`/`r8w`、`movsq`、`cdqe`/`cqo`/`swapgs`、`[es]`）+ NASM 3.02 `[BITS 16]` 逐条对拍 122 例（114 例字节相同，7 例为 tatum 统一使用通用形式的等价编码、1 例为 tatum 不支持的 `short` 关键字） | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |
