@@ -157,7 +157,7 @@ related_inv: [INV-01, INV-06]
 - [x] BUG-019 现象表按 ADR-0018 §1.1 订正（以「修复补记」追加入台账，
       不改写原条目）
 - [x] ADR-0018 转 `Accepted`，`docs/adr/README.md` 索引行同步
-- [x] 提交（`fix(lang-asm): TC-018 BUG-019 ...`）
+- [x] 提交（`fix(lang-asm): TC-018 BUG-019 ...`）——`cee0ce4`
 
 ## 需要同步的文档
 
