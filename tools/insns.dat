@@ -1627,6 +1627,10 @@ fldcw     m16!   X87.D9:5/m -
 # （`mov al, [msg]`）不匹配这几行，回退 ModRM 形式（ADR-0012 D5）。
 mov         al,moffs8         MOFFS.B16.A0             -
 mov         ax,moffs16        MOFFS.B16.A1             -
+# 32 位累加器的绝对地址形式（ADR-0020 D4）：偏移仍是 16 位，`o32` 在
+# 16 位模式下先发 0x66（`mov eax, [0x1234]` = `66 A1 34 12`）。
+mov         gpr32,moffs32     MOFFS.o32.B16.A1         i386
+mov         moffs32,gpr32     MOFFS.o32.B16.A3         i386
 mov         moffs8,al         MOFFS.B16.A2             -
 mov         moffs16,ax        MOFFS.B16.A3             -
 
@@ -1655,11 +1659,16 @@ movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
 lea         gprW,memg         GPR.NONE:8D/r            -
 
-# 累加器短形式（G3，仅 bits 16）：90+r 是 1 字节，87 /s 是 2 字节。
+# 累加器短形式（G3）：90+r 是 1 字节，87 /s 是 2 字节。
 # `xchg ax, ax` 因此编成 90（8086 的 NOP），与 NASM 一致。两种书写
 # 顺序都登记成同一编码，/o 取「gpr 族」那个操作数的寄存器号。
+# 16 位行是 B16（90+r 的 ax 形式在 64 位模式要 0x66，属另一条口径，
+# 本表暂不覆盖）；32 位行不限模式：`xchg eax, ebx` 在 bits 16 是
+# `66 93`、在 bits 64 是 `93`（ADR-0020 D6）。
 xchg        gpr16,ax          GPR.B16.NONE:90/o         -
 xchg        ax,gpr16          GPR.B16.NONE:90/o         -
+xchg        gpr32,eax         GPR.NONE:90/o             i386
+xchg        eax,gpr32         GPR.NONE:90/o             i386
 
 xchg        gprm8,gpr8        GPR.NONE:86/s            -
 xchg        gprmW,gprW        GPR.NONE:87/s            -
@@ -1703,11 +1712,15 @@ $arith gprW,gprmW   GPR.NONE:{p+3}/r      -
 $arith gprm8,imm    GPR.NONE:80/{p//8:X}+ib -
 $arith gprmW,imm    GPR.NONE:83/{p//8:X}+ibs -
 $arith ax,imm       GPR.B16.NONE:{p+5}/f+iw -
+# 32 位累加器短形式（ADR-0020）：位置同 ax 行——83 之后、81 之前。
+# bits 16 下要 0x66（`add eax, 0x12345678` = `66 05 78 56 34 12`）。
+$arith eax,imm      GPR.NONE:{p+5}/f+id   i386
 $arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
 
 
 test        al,imm            GPR.B16.NONE:A8/f+ib     -
 test        ax,imm            GPR.B16.NONE:A9/f+iw     -
+test        eax,imm           GPR.NONE:A9/f+id         i386
 test        gprm8,gpr8        GPR.NONE:84/s            -
 test        gprmW,gprW        GPR.NONE:85/s            -
 test        gprm8,imm         GPR.NONE:F6/0+ib         -
@@ -1717,6 +1730,9 @@ $group incdec {inc:0, dec:1}
 # 40+r / 48+r（G3，仅 bits 16）：1 字节，比 FF /N 少一个字节。排在
 # FF 形式之前；内存形式仍走 FF（`inc word [bx]` = FF 07）。
 $incdec gpr16  GPR.B16.NONE:{p*8+64}/o -
+# 32 位形式（ADR-0020）：64 位模式里 `40` 是 REX 前缀字节、不是 `inc`，
+# 故用 N64。bits 16 下 `inc eax` = `66 40`。
+$incdec gpr32  GPR.N64.NONE:{p*8+64}/o i386
 $incdec gprm8  GPR.NONE:FE/{p:X} -
 $incdec gprmW  GPR.NONE:FF/{p:X} -
 
@@ -1782,6 +1798,9 @@ bsr         gprW,gprmW        GPR.0F:BD/r              i386
 # ---------------- 通用寄存器：栈与流程 ----------------
 
 push        gpr16             GPR.NONE:50/o            -
+# r32 的 `push` 在 64 位模式**不可编码**（`50` 在那里是 `push rax`），
+# 故用 N64 而不是 gprW（ADR-0020 D3）。
+push        gpr32             GPR.N64.NONE:50/o         i386
 push        gpr64             GPR.D64.NONE:50/o         -
 push        imm               GPR.NONE:6A/n+ibs        i80186
 push        imm               GPR.B16.NONE:68/n+iw     i80186
@@ -1796,6 +1815,9 @@ push        imm               GPR.B64.NONE:68/n+is     i80186
 # 阶段硬报「64 位操作数不可用」且不回退——这正是 BUG-013 的成因。
 push        m64               GPR.D64.B64.NONE:FF/6    -
 push        m16               GPR.D16.NONE:FF/6        -
+# 32 位内存目的（`push dword [bx]` = `66 FF 37`）：64 位模式的 push
+# 恒为 64 位操作数，没有 dword 形式，故 N64（ADR-0020）。
+push        m32               GPR.N64.NONE:FF/6        i386
 push        es                FIXED.n64.06             -
 push        cs                FIXED.n64.0E             -
 push        ss                FIXED.n64.16             -
@@ -1804,9 +1826,11 @@ push        fs                FIXED.0FA0               i386
 push        gs                FIXED.0FA8               i386
 
 pop         gpr16             GPR.NONE:58/o            -
+pop         gpr32             GPR.N64.NONE:58/o         i386
 pop         gpr64             GPR.D64.NONE:58/o         -
 pop         m64               GPR.D64.B64.NONE:8F/0    -
 pop         m16               GPR.D16.NONE:8F/0        -
+pop         m32               GPR.N64.NONE:8F/0        i386
 pop         es                FIXED.n64.07             -
 pop         ss                FIXED.n64.17             -
 pop         ds                FIXED.n64.1F             -
@@ -1901,12 +1925,20 @@ jmp         gpr16             GPR.B16.NONE:FF/4        i8086
 jmp         mfar              GPR.D16.B16.NONE:FF/5    i8086
 jmp         m16               GPR.D16.B16.NONE:FF/4    i8086
 jmp         ptr1616           FAR.EA                   i8086
+# 近间接 r32：64 位模式的近跳转恒为 64 位（`FF /4` 无 REX.W 即 `jmp rax`），
+# 没有 r32 形式，故 N64（ADR-0020 D3）。
+jmp         gpr32             GPR.N64.NONE:FF/4        i386
+# 32 位近间接内存（`jmp dword [bx]` = `66 FF 27`）：裸内存仍先落到上面的
+# m16（D16 给默认 16 位宽度），显式 dword 才走这里。
+jmp         m32               GPR.N64.NONE:FF/4        i386
 jmp         rm64              GPR.D64.NONE:FF/4        -
 call        imm               BR.call:E8               -
 call        gpr16             GPR.B16.NONE:FF/2        i8086
 call        mfar              GPR.D16.B16.NONE:FF/3    i8086
 call        m16               GPR.D16.B16.NONE:FF/2    i8086
 call        ptr1616           FAR.9A                   i8086
+call        gpr32             GPR.N64.NONE:FF/2        i386
+call        m32               GPR.N64.NONE:FF/2        i386
 call        rm64              GPR.D64.NONE:FF/2        -
 # 远指针装载：`les`/`lds` 的源是 m16:16，`far` 可省略（与 NASM 一致）。
 les         r16,mfarld        GPR.B16.D16.NONE:C4/r    i8086

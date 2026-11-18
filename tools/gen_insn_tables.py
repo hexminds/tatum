@@ -58,8 +58,8 @@ K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG, K_MMX, K_SREG, \
 # 没有 ModRM，也不接受基址/变址/符号位移。
 K_MOFFS = 11
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
-    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE = \
-    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024
+    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK = \
+    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
     E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG, E_VSIB = range(19)
@@ -125,6 +125,8 @@ TYPE_WORDS = {
                 K_ST0, 0, 0, 0, 0, E_ST0, E_ST0, H_DWQ),
     "ax":      ("INSN_OP_AX", "固定 16 位累加器 ax（不参与编码）",
                 K_FIXREG, 0, 2, 0, 0, E_AX, E_AX, H_DWQ),
+    "eax":     ("INSN_OP_EAX", "固定 32 位累加器 eax（不参与编码）",
+                K_FIXREG, 0, 4, 0, 0, E_AX, E_AX, H_DWQ),
     "r8":      ("INSN_OP_R8", "8 位通用寄存器",
                 K_VPATH, 0, 1, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
     "r16":     ("INSN_OP_R16", "16 位通用寄存器",
@@ -260,7 +262,7 @@ TYPE_WORDS = {
     # 写了也当作冗余修饰符忽略。宽度语义与 `mfar` 相同（`les ax,
     # far word [bx]` = C4 07，`word` 前缀被忽略）。
     "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16（宽度按 16 位记，far 可省略）",
-                K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 2,
+                K_VPATH, F_MEM_ONLY | F_NOSHARE | F_FAR_OK, -1, 0, 2,
                 E_MEM, E_MEM, H_WORD),
     # 累加器 al（G3）：与 ax 同属固定寄存器机制，只在宽度（1）与
     # 编码号（0）上不同；`mov al, ...` / `test al, imm` 的短形式靠它
@@ -268,12 +270,14 @@ TYPE_WORDS = {
     "al":      ("INSN_OP_AL", "固定 8 位累加器 al（不参与编码）",
                 K_FIXREG, 0, 1, 0, 0, E_AL, E_AL, H_DWQ),
     # moffs（G3）：绝对地址内存，操作数与「操作码 + 16 位偏移」直接对应，
-    # 没有 ModRM。只服务 bits 16 的 A0–A3（数据行写 MOFFS.B16.<opc>），
-    # 且位移必须是常量——符号位移回退 ModRM 形式（ADR-0012 D5）。
-    "moffs8":  ("INSN_OP_MOFFS8", "8 位绝对地址内存（A0/A2，只接受常量偏移）",
+    # 没有 ModRM。只服务 bits 16 的 A0–A3（数据行写 MOFFS.[o32.]B16.<opc>），
+    # 位移可以是常量或符号（ADR-0016：两趟定长，符号第二趟求值）。
+    "moffs8":  ("INSN_OP_MOFFS8", "8 位绝对地址内存（A0/A2）",
                 K_MOFFS, F_MEM_ONLY, -1, 0, 1, E_MEM, E_MEM, H_BYTE),
-    "moffs16": ("INSN_OP_MOFFS16", "16 位绝对地址内存（A1/A3，只接受常量偏移）",
+    "moffs16": ("INSN_OP_MOFFS16", "16 位绝对地址内存（A1/A3）",
                 K_MOFFS, F_MEM_ONLY, -1, 0, 2, E_MEM, E_MEM, H_WORD),
+    "moffs32": ("INSN_OP_MOFFS32", "32 位绝对地址内存（A1/A3 + 0x66）",
+                K_MOFFS, F_MEM_ONLY, -1, 0, 4, E_MEM, E_MEM, H_DWORD),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -385,9 +389,11 @@ ENC_X87_RE = re.compile(
 # 这类「操作数宽度不由操作数给出」的 16 位形式使用；
 # N66 表示宽度为 2 时也不发射 0x66（描述符指令使用）；
 # B16/B64 为模式限定：B16 只在 bits 16 可选，B64 只在 64 位模式可选
-# （push imm 的立即数长度在两种模式下不同，必须分行表达）。
+# （push imm 的立即数长度在两种模式下不同，必须分行表达）；
+# N64 是 B64 的镜像：非 64 位模式才可编码（push/jmp 的 r32 形式，
+# 它们在 64 位模式没有对应编码，ADR-0020 D3）。
 ENC_GPR_RE = re.compile(
-    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B64\.)*)"
+    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B64\.|N64\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
     r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|is|iz|io|n1))?$"
 )
@@ -422,13 +428,17 @@ ENC_BR_RE = re.compile(
 # 段:偏移二元组，两者值域与语义都不同。
 ENC_FAR_RE = re.compile(r"^FAR\.([0-9A-Fa-f]{2})$")
 
-# 绝对地址内存形式（moffs）：MOFFS.[B16.]<操作码>，恰一个 moffs8/moffs16
-#   操作数，按 <操作码> + 16 位偏移（小端）发射，没有 ModRM。
+# 绝对地址内存形式（moffs）：MOFFS.[o32.][B16.]<操作码>，恰一个
+#   moffs8/moffs16/moffs32 操作数，按 <操作码> + 16 位偏移（小端）发射，
+#   没有 ModRM。
 # B16 为模式限定（与 GPR 的 B16 同义）：A0–A3 的偏移宽度随模式变化，
 #   目前只实现 16 位，32/64 位一律不匹配。
+# o32 与 FIXED 的 o32 同义：32 位累加器的形式，16 位模式下先发 0x66
+#   （ADR-0020：`mov eax, [0x1234]` = `66 A1 34 12`，偏移仍是 16 位）。
 # 与 GPR 的 `/f` 的区别：`/f` 的偏移完全来自操作数以外的固定操作码
-#   （累加器立即数），moffs 则要把内存操作数的常量位移写成 16 位立即数。
-ENC_MOFFS_RE = re.compile(r"^MOFFS\.(B16\.)?([0-9A-Fa-f]{2})$")
+#   （累加器立即数），moffs 则要把内存操作数的位移写成 16 位立即数。
+ENC_MOFFS_RE = re.compile(
+    r"^MOFFS\.(?:(o32)\.)?(B16\.)?([0-9A-Fa-f]{2})$")
 
 # 双立即数形式：ENTER.<操作码>，恰两个立即数操作数（`imm,imm8`），按
 #   <操作码> + 第一操作数（16 位小端）+ 第二操作数（8 位）发射，共 3 字节。
@@ -690,6 +700,10 @@ def parse() -> list[Form]:
         d64 = 0
         d16 = 0
         no66 = 0
+        op16 = 0
+        op32 = 0
+        only64 = 0
+        n64 = 0
         tuple_n = 0
         nomask = 0
         lig = 0
@@ -879,8 +893,9 @@ def parse() -> list[Form]:
                                     m = ENC_MOFFS_RE.match(enc)
                                     if m:
                                         kind = 8
-                                        b16 = 1 if m.group(1) else 0
-                                        opc = int(m.group(2), 16)
+                                        op32 = 1 if m.group(1) else 0
+                                        b16 = 1 if m.group(2) else 0
+                                        opc = int(m.group(3), 16)
                                         flags = []
                                         pp = map_ = 0
                                         store = nomodrm = ib = False
@@ -907,7 +922,7 @@ def parse() -> list[Form]:
                                     gflags = [s for s in m.group(1).split(".") if s]
                                     for flag in gflags:
                                         if flag not in ("D64", "D16", "N66", "B16",
-                                                        "B64"):
+                                                        "B64", "N64"):
                                             fail(lineno,
                                                  "unknown GPR flag '%s' in '%s'"
                                                  % (flag, enc))
@@ -919,6 +934,7 @@ def parse() -> list[Form]:
                                     no66 = 1 if "N66" in gflags else 0
                                     b16 = 1 if "B16" in gflags else 0
                                     b64 = 1 if "B64" in gflags else 0
+                                    n64 = 1 if "N64" in gflags else 0
                                     map_ = MAP[m.group(2)]
                                     if map_ not in (0, 1):
                                         fail(lineno,
@@ -951,9 +967,9 @@ def parse() -> list[Form]:
                                     ib = False
                                     w = 0
                                     l = L_AUTO
-        # 只有 FIXED 分支会设置模式限定，其余清零。
-        if kind != 2:
-            op16 = op32 = only64 = n64 = 0
+        # 模式限定（op16/op32/only64/n64/d16/b16/b64）在循环头统一清零，
+        # 各分支按需覆盖：FIXED 从 o16/o32/m64/n64 前缀取，
+        # GPR 从 .N64/.B16/.B64/.D16/.D64 旗标取，MOFFS 从 o32/B16 取。
         if kind not in (4, 8):
             d16 = b16 = b64 = 0
 
@@ -974,14 +990,19 @@ def parse() -> list[Form]:
             if ops != ["ptr1616"]:
                 fail(lineno, "FAR forms need exactly one 'ptr1616' operand")
         elif kind == 8:
-            if len(ops) != 2 or (sum(1 for o in ops
-                                     if o in ("moffs8", "moffs16")) != 1):
-                fail(lineno, "MOFFS forms need exactly one 'moffs8' or "
-                     "'moffs16' operand and one register operand")
+            moffs_ops = [o for o in ops
+                         if o in ("moffs8", "moffs16", "moffs32")]
+            if len(ops) != 2 or len(moffs_ops) != 1:
+                fail(lineno, "MOFFS forms need exactly one 'moffs8'/"
+                     "'moffs16'/'moffs32' operand and one register operand")
+            # moffs32 必须与 o32 成对出现：前者给匹配宽度，后者给 0x66。
+            if (moffs_ops[0] == "moffs32") != bool(op32):
+                fail(lineno, "'moffs32' operand and the 'o32.' prefix must "
+                     "be used together")
             for op in ops:
-                if op not in ("moffs8", "moffs16") and op not in REG_TYPES \
-                        and op not in FIX_REG_TYPES:
-                    fail(lineno, "MOFFS forms only pair 'moffs8'/'moffs16' "
+                if op not in ("moffs8", "moffs16", "moffs32") \
+                        and op not in REG_TYPES and op not in FIX_REG_TYPES:
+                    fail(lineno, "MOFFS forms only pair a 'moffs*' operand "
                          "with a register")
         elif kind == 9:
             if ops != ["imm", "imm8"]:

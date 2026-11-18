@@ -2236,6 +2236,22 @@ static bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
     return true;
 }
 
+/* 该操作数宽度在本模式下是否需要 0x66（ADR-0020 D1）。
+ *
+ * 判据只有一句：宽度不等于本模式的默认操作数尺寸。默认尺寸是
+ * 16（bits 16）或 32（bits 32/64），故 16 位模式下 32 位要发、64 位
+ * 模式下 16 位要发；8 位与 REX.W 与这里无关。`bits 32` 尚未实现，
+ * 但写成这个形式后 S5 落地时这一处不需要再改。
+ *
+ * 描述符类指令的 N66（「宽度 2 也不发 66」）不在这里表达，由调用方
+ * 在判据之后单独排除（ADR-0018 已固定 8C/8E 两行的取值）。 */
+static bool want_size_prefix(const Asm *a, int width) {
+    if (width == 1 || width == 8) {
+        return false;
+    }
+    return (a->bits == 16) ? (width == 4) : (width == 2);
+}
+
 /* 写出 ModRM/SIB/位移。me 为 NULL 表示操作数是寄存器或 RIP 相对。 */
 static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
                        const MemEnc *me) {
@@ -2377,6 +2393,15 @@ static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
 /* 能力是否满足；不产生诊断。供形式匹配试错用（见 enc_insn_db）。 */
 static bool cpu_has(const Asm *a, CpuFeat feat) {
     return feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat;
+}
+
+/* 该宽度的操作数是否需要 80386（ADR-0020 D2）。`0x66` 在 8086/286 上
+ * 根本不是前缀，静默发出去就是错码，所以「宽度 4 + 16 位模式」必须
+ * 单独门控。判据挂宽度而不是挂数据行：gprW 一行覆盖 16/32/64 三种宽度，
+ * 逐行标 feature 表达不出来（与 ADR-0017 的寄存器级门控同一思路）。
+ * 数据表路径（emit_gpr_form）与两条手写路径（in/out、描述符类）共用。 */
+static bool width_needs_i386(const Asm *a, int width) {
+    return a->bits == 16 && width == 4 && !cpu_has(a, CPU_FEAT_I386);
 }
 
 static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
@@ -2870,13 +2895,14 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
     }
     int w = acc->reg->width;
 
-    if (a->bits == 16 && w == 4) {
+    if (width_needs_i386(a, w)) {
         diag_error_at(a->file, acc->line, acc->col,
-                      "32-bit accumulator is not available in 16-bit mode");
+                      "32-bit operand of '%s' requires 80386 or later", mn);
         return false;
     }
-    /* 16 位模式默认操作数就是 16 位，不需要 0x66。 */
-    int size_pfx = w == 2 && a->bits != 16;
+    /* 累加器的操作数尺寸前缀（ADR-0020 D1）：16 位模式下用 eax 要发
+     * 0x66，32/64 位模式下用 ax 要发 0x66。rax 不存在（见上方宽度校验）。 */
+    int size_pfx = want_size_prefix(a, w);
 
     if (port->kind == OP_REG) {
         if (!reg_is_gpr(port->reg) || port->reg->code != 2 ||
@@ -2998,6 +3024,12 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
                           "64-bit operand is not available in 16-bit mode");
             return false;
         }
+        /* 32 位形式是 80386 才有的（sldt/str/smsw 的 0x66 版）。 */
+        if (width_needs_i386(a, w)) {
+            diag_error_at(a->file, op->line, op->col,
+                          "32-bit operand of '%s' requires 80386 or later", mn);
+            return false;
+        }
     } else if (op->kind == OP_MEM) {
         if (op->width && op->width != 2) {
             diag_error_at(a->file, line, col,
@@ -3023,7 +3055,7 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
      * 默认宽度」时发 0x66；内存形式的宽度由操作码固定为 r/m16，
      * 66 不改语义，照 NASM 不发。0x66 是 legacy 前缀，必须在 REX 之前。 */
     bool size_pfx = allow_wide && op->kind == OP_REG &&
-                    ((w == 2 && a->bits != 16) || (w == 4 && a->bits == 16));
+                    want_size_prefix(a, w);
     int  rex = 0;
     bool need = false;
     if (!build_rex(a, w == 8, ext, op, use_me ? &me : NULL, ol->ops, 1, line,
@@ -3446,7 +3478,8 @@ enum {
     OPF_BCST = 128,    /* 内存必须是 {1toN} 广播形式（EVEX.b） */
     OPF_VSIB = 256,    /* VSIB 内存：变址必须是向量寄存器 */
     OPF_FAR = 512,     /* 必须写 far 操作数修饰符（m16:16 远间接） */
-    OPF_NOSHARE = 1024 /* mem_w 只做宽度校验，不参与共享操作数宽度 */
+    OPF_NOSHARE = 1024, /* mem_w 只做宽度校验，不参与共享操作数宽度 */
+    OPF_FAR_OK = 2048  /* far 可写可不写（mfarld：les/lds/lfs 的内存操作数） */
 };
 
 /* 诊断类别（与生成器 TYPE_WORDS 的 E_* 一致）。 */
@@ -3488,6 +3521,9 @@ static int match_gpr_desc(const Operand *op, const InsnOpDesc *d, int *gw) {
         if (op->vsib) {
             return MATCH_KIND;
         }
+        /* gpr 族的内存操作数没有远指针形式：写了 far 的写法由
+         * emit_insn_form 统一拒绝（那里能给出一句准确的文案，
+         * 在匹配阶段拒绝只会退化成「操作数必须是 al」这类噪声）。 */
         if (d->flags & OPF_REG_ONLY) {
             return MATCH_KIND;
         }
@@ -3545,7 +3581,8 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
             return MATCH_KIND;
         }
         /* 远内存词要求源码里写 far：`jmp [bx]` 是近间接跳转（FF /4），
-         * 不能静默落到 FF /5 上。 */
+         * 不能静默落到 FF /5 上。反方向（写了 far 却落到普通词）由
+         * emit_insn_form 统一拒绝。 */
         if ((d->flags & OPF_FAR) && !op->far) {
             return MATCH_KIND;
         }
@@ -3820,10 +3857,19 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                       d->mn);
         return false;
     }
-    if (a->bits == 16 && (width == 4 || width == 8)) {
+    /* 64 位操作数在 16 位模式没有编码路径；32 位操作数由 0x66 承载
+     * （ADR-0020 D2），宽度本身不再在这里拦。 */
+    if (a->bits == 16 && width == 8) {
         diag_error_at(a->file, line, col,
-                      "%d-bit operand is not available in 16-bit mode",
-                      width * 8);
+                      "64-bit operand is not available in 16-bit mode");
+        return false;
+    }
+    /* 32 位操作数是 80386 起才有的能力：`0x66` 在 8086/286 上根本不是
+     * 前缀，静默发出去就是错码（判据见 width_needs_i386）。 */
+    if (width_needs_i386(a, width)) {
+        diag_error_at(a->file, line, col,
+                      "32-bit operand of '%s' requires 80386 or later",
+                      d->mn);
         return false;
     }
 
@@ -3899,9 +3945,9 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         return false;
     }
 
-    /* 操作数大小前缀：默认 16 位操作数的模式（bits 16）下，16 位操作数
-     * 不需要 0x66；默认 32 位操作数的模式下才需要。 */
-    if (width == 2 && !f->no66 && a->bits != 16) {
+    /* 操作数尺寸前缀（ADR-0020 D1）：宽度不等于本模式默认尺寸时发
+     * 0x66。N66 是描述符类指令的「宽度 2 也不发」豁免，语义见 ADR-0018。 */
+    if (!f->no66 && want_size_prefix(a, width)) {
         put8(b, 0x66);
     }
     if (need) {
@@ -4255,6 +4301,12 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
                       "absolute address form", v);
         return false;
     }
+    /* o32：32 位累加器的绝对地址形式（ADR-0020 D4）。16 位模式下
+     * `mov eax, [0x1234]` = `66 A1 34 12`——偏移仍是 16 位，
+     * 只有操作数尺寸被 0x66 改写。 */
+    if (f->op32 && a->bits == 16) {
+        put8(b, 0x66);
+    }
     put8(b, f->opc);
     put_le(b, (uint64_t)(v & 0xFFFF), 2);
     return true;
@@ -4295,6 +4347,36 @@ static bool emit_enter_form(Asm *a, SBuf *b, const InsnForm *f,
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
+    /* n64：16/32 位合法、64 位拒绝。原本只属于 FIXED（push/pop 段寄存器
+     * 的单字节形式 06/07/0E/16/17/1E/1F），ADR-0020 D3 把它扩到 GPR
+     * 形式——`push eax`/`jmp eax` 的 32 位行在 64 位模式不可编码
+     * （`50` 在那里是 `push rax`，静默编错）。判据用 bits == 64 而不是
+     * 「列出 16 与 32」，因为 64 位是唯一让这些形式非法的模式；
+     * bits 32 落地后这些行天然放行，不必再改这里。 */
+    if (f->n64 && a->bits == 64) {
+        diag_error_at(a->file, line, col,
+                      "instruction '%s' is not available in 64-bit mode",
+                      d->mn);
+        return false;
+    }
+    /* `far` 只能落在接受远指针的操作数上（mfar/mfarld 与 ptr1616）。
+     * 少了这条检查，`mov far word [bx], ax` 与 `jmp far dword [bx]` 会把
+     * far 丢掉、静默编成近传送/近跳转（ADR-0020）。 */
+    for (unsigned i = 0; i < ol->n; i++) {
+        if (!ol->ops[i].far) {
+            continue;
+        }
+        const InsnOpDesc *od = &INSN_OP_DESCS[f->ops[i]];
+        if (od->kind == OPK_FARPTR ||
+            (od->flags & (OPF_FAR | OPF_FAR_OK))) {
+            continue;
+        }
+        diag_error_at(a->file, ol->ops[i].line, ol->ops[i].col,
+                      "'far' is only valid for far pointer operands; "
+                      "'%s' has no far form for this operand",
+                      d->mn);
+        return false;
+    }
     if (f->kind == 7) {
         return emit_far_form(a, b, f, ol);
     }
@@ -4314,16 +4396,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                           d->mn);
             return false;
         }
-        /* n64 是 only64 的镜像：16/32 位合法、64 位拒绝（push/pop 段寄存器
-         * 的单字节形式 06/07/0E/16/17/1E/1F）。判据用 bits == 64 而不是
-         * 「列出 16 与 32」，因为 64 位是唯一让这些形式非法的模式；
-         * bits 32 落地后这七条天然放行，不必再改这里。 */
-        if (f->n64 && a->bits == 64) {
-            diag_error_at(a->file, line, col,
-                          "instruction '%s' is not available in 64-bit mode",
-                          d->mn);
-            return false;
-        }
+        /* n64 已提到函数入口统一判定（ADR-0020 D3）。 */
         if (f->op16 && a->bits != 16) {
             put8(b, 0x66);
         }
@@ -4747,8 +4820,14 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             continue;
         }
         /* 模式限定的形式：push imm 的立即数长度在 16 位与 64 位模式下
-         * 不同（iw 与 is），两个形式不能共用一行。 */
-        if ((f->b16 && a->bits != 16) || (f->b64 && a->bits != 64)) {
+         * 不同（iw 与 is），两个形式不能共用一行。n64 是它的镜像
+         * （ADR-0020 D3）：GPR 形式的 r32 必须在**匹配阶段**就排除，
+         * 否则它会先接走 `jmp [rax]` 一类本应落到 rm64 的写法。
+         * FIXED（kind 2）的 n64 仍留在发射阶段判——它没有操作数、
+         * 接不走别的形式，而且「push es 在 64 位不可用」这句文案
+         * 比「操作数必须是 16 位寄存器」准确得多（TC-014 冻结）。 */
+        if ((f->b16 && a->bits != 16) || (f->b64 && a->bits != 64) ||
+            (f->n64 && a->bits == 64 && f->kind == 4)) {
             continue;
         }
         /* {k}/{z} 装饰符只允许 EVEX 形式 */
@@ -4923,6 +5002,33 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         return expect_nops(a, d->mn, ol->n,
                            INSN_FORMS[d->first_form].nops, line, col);
     }
+    /* 有形式只是因为「非 64 位模式才可编码」被排除（N64），且操作数里
+     * 确实写了 32 位通用寄存器：真实原因是模式，不是操作数写错。此时报
+     * 「64 位模式不可用」比报「必须是 16 位寄存器」更贴近用户意图。 */
+    if (a->bits == 64) {
+        bool n64_form = false, has_r32 = false;
+        for (unsigned k = 0; k < d->n_forms; k++) {
+            const InsnForm *nf = &INSN_FORMS[d->first_form + k];
+            if (nf->n64 && nf->nops == ol->n) {
+                n64_form = true;
+                break;
+            }
+        }
+        for (int p = 0; n64_form && p < (int)ol->n; p++) {
+            const Operand *op = &ol->ops[p];
+            if (op->kind == OP_REG && op->reg && reg_is_gpr(op->reg) &&
+                op->reg->width == 4) {
+                has_r32 = true;
+                break;
+            }
+        }
+        if (has_r32) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' is not available in 64-bit mode",
+                          d->mn);
+            return false;
+        }
+    }
     report_match_error(a, d, ol, best_pos, best_tag, best_type, best_vw, line,
                        col);
     return false;
@@ -5028,9 +5134,10 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
                       best_pos + 1, d->mn);
         return;
     case OPE_GPR:
+        /* reg_w 的单位是字节，文案要的是位——漏了 * 8 会印出「2-bit」。 */
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be a %d-bit general register",
-                      best_pos + 1, d->mn, bd->reg_w);
+                      best_pos + 1, d->mn, bd->reg_w * 8);
         return;
     case OPE_GPR_RANGE:
         diag_error_at(a->file, op->line, op->col,

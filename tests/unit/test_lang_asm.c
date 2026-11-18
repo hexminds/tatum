@@ -1130,7 +1130,9 @@ static void run_tests(void) {
         asm_ok("add eax, 5\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x81, 0xC0, 0x2C, 0x01, 0x00, 0x00};
+        /* 累加器短形式 05 id（ADR-0020 之后 eax 行也在位）：5 字节，
+         * 比 81 /0 的 6 字节短，与 NASM 3.02 一致。 */
+        const unsigned char w[] = {0x05, 0x2C, 0x01, 0x00, 0x00};
         asm_ok("add eax, 300\n", w, sizeof w);
     }
     {
@@ -1142,7 +1144,7 @@ static void run_tests(void) {
         asm_ok("sub rsp, 8\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x81, 0xE0, 0xFF, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x25, 0xFF, 0x00, 0x00, 0x00};
         asm_ok("and eax, 0xFF\n", w, sizeof w);
     }
     {
@@ -1586,7 +1588,9 @@ static void run_tests(void) {
         asm_ok("xchg byte [rax], cl\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x44, 0x87, 0xC0};
+        /* 90+rd 的短形式：2 字节，比 87 /r 的 3 字节短（ADR-0020 D6
+         * 之后 32 位累加器行也在位），与 NASM 3.02 一致。 */
+        const unsigned char w[] = {0x41, 0x90};
         asm_ok("xchg eax, r8d\n", w, sizeof w);
     }
     {
@@ -12139,8 +12143,10 @@ static void run_tests(void) {
     asm_ok("bits 16\ncpu 8086\nmov ax, bx\n",
            (const unsigned char *)"\x89\xD8", 2);
     asm_fail_msg("cpu 8086\nmov ax, bx\n", "cannot execute 64-bit code");
+    /* 32 位操作数现在是 386 起的能力（ADR-0020）：0x66 在 8086/286 上
+     * 不是前缀，静默发出去就是错码，故按能力位报缺口。 */
     asm_fail_msg("bits 16\ncpu 8086\nmov eax, ebx\n",
-                 "32-bit operand is not available in 16-bit mode");
+                 "32-bit operand of 'mov' requires 80386 or later");
     asm_fail_msg("bits 16\ncpu 8086\nmov rax, rbx\n",
                  "64-bit operand is not available in 16-bit mode");
 
@@ -12440,10 +12446,13 @@ static void run_tests(void) {
     asm_ok("bits 64\ncall [rax]\n", (const unsigned char *)"\xFF\x10", 2);
     asm_ok("bits 64\njmp qword [rax+8]\n",
            (const unsigned char *)"\xFF\x60\x08", 3);
-    /* 负例：32 位近间接在 bits 16 下不支持（bits 16 一律拒绝 32 位操作数，
-     * 属 G4）；64 位无 r/m16 近分支（SDM 只给 r/m64）。 */
-    asm_fail("bits 16\njmp eax\n");
-    asm_fail("bits 16\ncall dword [bx]\n");
+    /* 32 位近间接（`jmp eax`、`jmp dword [bx]`）自 ADR-0020 起在 bits 16
+     * 可用（0x66 + FF /4），故这里由负例改为正例；64 位仍无 r/m16 近分支
+     * （SDM 只给 r/m64）。 */
+    asm_ok("bits 16\njmp eax\n",
+           (const unsigned char *)"\x66\xFF\xE0", 3);
+    asm_ok("bits 16\ncall dword [bx]\n",
+           (const unsigned char *)"\x66\xFF\x17", 3);
     asm_fail("bits 64\njmp word [rax]\n");
     asm_fail_msg("bits 16\njmp far ax\n",
                  "'far' requires a memory operand");
@@ -12491,8 +12500,12 @@ static void run_tests(void) {
            (const unsigned char *)"\x66\x8F\x00", 3);
     asm_ok("bits 64\npush qword [rax+8]\n",
            (const unsigned char *)"\xFF\x70\x08", 3);
-    /* 负例：32 位操作数在 bits 16 下不支持（G4）；byte 宽度无此形式。 */
-    asm_fail("bits 16\npush dword [bx]\n");
+    /* 32 位内存目的自 ADR-0020 起可用（`66 FF /6`）；qword 在 bits 16、
+     * byte 在任何模式都没有该形式。 */
+    asm_ok("bits 16\npush dword [bx]\n",
+           (const unsigned char *)"\x66\xFF\x37", 3);
+    asm_ok("bits 16\npop dword [bx]\n",
+           (const unsigned char *)"\x66\x8F\x07", 3);
     asm_fail("bits 16\npush qword [bx]\n");
     asm_fail("bits 16\npush byte [bx]\n");
     asm_fail("bits 16\npop byte [bx]\n");
@@ -12662,9 +12675,12 @@ static void run_tests(void) {
                  "operand 2 of 'mov' must be a 16/32/64-bit general register");
     asm_fail_msg("bits 64\nmov es, eax\n",
                  "operand 2 of 'mov' must be a xmm register");
-    /* bits 16 不放开 32 位操作数（8086 无 32 位寄存器，属 G4 议题）。 */
+    /* bits 16 现在支持 32 位操作数（ADR-0020），但 `mov r32, sreg` 这条
+     * 方向仍没有形式（属控制寄存器族的 S3）。文案落到了 32 位 moffs 行的
+     * 「操作数必须是内存」——与 8B 行的「必须是通用寄存器」同为拒绝，
+     * 差异只是同分候选（pos 相同）时先命中哪一行。 */
     asm_fail_msg("bits 16\nmov eax, es\n",
-                 "operand 2 of 'mov' must be a 16/32/64-bit general register");
+                 "operand 2 of 'mov' must be a memory operand");
     /* bits 64 没有 16 位地址（与本次改动无关的既有守卫）。 */
     asm_fail("bits 64\nmov word [bx], es\n");
 
@@ -12705,6 +12721,134 @@ static void run_tests(void) {
                  "out of range for the 16-bit immediate");
     asm_fail_msg("bits 16\nenter 16, 256\n", "out of range for immediate");
     asm_fail_msg("bits 16\nenter 16, -129\n", "out of range for immediate");
+
+    /* --- 80386 阶段一：32 位操作数尺寸（ADR-0020 / TC-020）---
+     * bits 16 的默认操作数是 16 位，32 位形式一律先发 0x66。
+     * 期望字节全部取自 NASM 3.02 实测（bits 16 + cpu 386）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, ebx\n",
+           (const unsigned char *)"\x66\x89\xD8", 3);
+    asm_ok("bits 16\ncpu 386\nmov eax, 0x12345678\n",
+           (const unsigned char *)"\x66\xB8\x78\x56\x34\x12", 6);
+    asm_ok("bits 16\ncpu 386\nmov eax, [bx]\n",
+           (const unsigned char *)"\x66\x8B\x07", 3);
+    asm_ok("bits 16\ncpu 386\nmov eax, [bx+2]\n",
+           (const unsigned char *)"\x66\x8B\x47\x02", 4);
+    asm_ok("bits 16\ncpu 386\nmov eax, [bx+si+0x100]\n",
+           (const unsigned char *)"\x66\x8B\x80\x00\x01", 5);
+    /* 显式 dword 的内存目的：宽度由类型词给出，立即数是 id。 */
+    asm_ok("bits 16\ncpu 386\nmov dword [bx], 5\n",
+           (const unsigned char *)"\x66\xC7\x07\x05\x00\x00\x00", 7);
+    asm_ok("bits 16\ncpu 386\nmov dword [bx], eax\n",
+           (const unsigned char *)"\x66\x89\x07", 3);
+    /* 83 /0+ibs 与累加器短形式 05+id 的分工：放得进 imm8 走 83。 */
+    asm_ok("bits 16\ncpu 386\nadd eax, 1\n",
+           (const unsigned char *)"\x66\x83\xC0\x01", 4);
+    asm_ok("bits 16\ncpu 386\nadd eax, 0x12345678\n",
+           (const unsigned char *)"\x66\x05\x78\x56\x34\x12", 6);
+    asm_ok("bits 16\ncpu 386\nand eax, 0xff\n",
+           (const unsigned char *)"\x66\x25\xFF\x00\x00\x00", 6);
+    asm_ok("bits 16\ncpu 386\ntest eax, 1\n",
+           (const unsigned char *)"\x66\xA9\x01\x00\x00\x00", 6);
+    /* inc/dec 的 40+r 短形式（bits 16 要 66；64 位模式里 40 是 REX）。 */
+    asm_ok("bits 16\ncpu 386\ninc eax\n",
+           (const unsigned char *)"\x66\x40", 2);
+    asm_ok("bits 16\ncpu 386\ndec eax\n",
+           (const unsigned char *)"\x66\x48", 2);
+    asm_ok("bits 16\ncpu 386\nneg eax\n",
+           (const unsigned char *)"\x66\xF7\xD8", 3);
+    /* 栈与流程：r32 的 push/pop/jmp/call 在 64 位模式不可编码（N64）。 */
+    asm_ok("bits 16\ncpu 386\npush eax\n",
+           (const unsigned char *)"\x66\x50", 2);
+    asm_ok("bits 16\ncpu 386\npop eax\n",
+           (const unsigned char *)"\x66\x58", 2);
+    asm_ok("bits 16\ncpu 386\njmp eax\n",
+           (const unsigned char *)"\x66\xFF\xE0", 3);
+    asm_ok("bits 16\ncpu 386\ncall eax\n",
+           (const unsigned char *)"\x66\xFF\xD0", 3);
+    asm_ok("bits 16\ncpu 386\nshl eax, 1\n",
+           (const unsigned char *)"\x66\xD1\xE0", 3);
+    asm_ok("bits 16\ncpu 386\nshl eax, cl\n",
+           (const unsigned char *)"\x66\xD3\xE0", 3);
+    asm_ok("bits 16\ncpu 386\nmul ecx\n",
+           (const unsigned char *)"\x66\xF7\xE1", 3);
+    asm_ok("bits 16\ncpu 386\nimul eax, ebx, 3\n",
+           (const unsigned char *)"\x66\x6B\xC3\x03", 4);
+    asm_ok("bits 16\ncpu 386\nlea eax, [bx]\n",
+           (const unsigned char *)"\x66\x8D\x07", 3);
+    /* xchg 的 90+r 短形式：bits 16 是 66 93，bits 64 是 93（无 66）。 */
+    asm_ok("bits 16\ncpu 386\nxchg eax, ebx\n",
+           (const unsigned char *)"\x66\x93", 2);
+    asm_ok("bits 64\nxchg eax, ebx\n", (const unsigned char *)"\x93", 1);
+    /* 0F 族：目的寄存器 32 位同样只差一个 66。 */
+    asm_ok("bits 16\ncpu 386\nmovzx eax, bl\n",
+           (const unsigned char *)"\x66\x0F\xB6\xC3", 4);
+    asm_ok("bits 16\ncpu 386\nmovsx eax, word [bx]\n",
+           (const unsigned char *)"\x66\x0F\xBF\x07", 4);
+    asm_ok("bits 16\ncpu 386\nbt eax, 3\n",
+           (const unsigned char *)"\x66\x0F\xBA\xE0\x03", 5);
+    /* in/out 的 32 位累加器（enc_in_out 的前缀判据）。 */
+    asm_ok("bits 16\ncpu 386\nin eax, dx\n",
+           (const unsigned char *)"\x66\xED", 2);
+    asm_ok("bits 16\ncpu 386\nout dx, eax\n",
+           (const unsigned char *)"\x66\xEF", 2);
+    /* moffs 的 32 位累加器形式：偏移仍是 16 位，只有操作数尺寸被 66 改写。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [0x1234]\n",
+           (const unsigned char *)"\x66\xA1\x34\x12", 4);
+    asm_ok("bits 16\ncpu 386\nmov [0x1234], eax\n",
+           (const unsigned char *)"\x66\xA3\x34\x12", 4);
+    /* 不变式：16 位与 64 位模式的既有字节零变化。 */
+    asm_ok("bits 16\nmov ax, bx\n", (const unsigned char *)"\x89\xD8", 2);
+    asm_ok("bits 64\nmov eax, ebx\n", (const unsigned char *)"\x89\xD8", 2);
+    /* 门控：32 位操作数是 386 起的能力（0x66 在 8086/286 上不是前缀）。 */
+    asm_fail_msg("bits 16\ncpu 8086\nmov eax, ebx\n",
+                 "requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 80286\npush eax\n", "requires i386");
+    /* 手写编码路径也要门控：in/out 的累加器与 sldt/str/smsw 的寄存器
+     * 操作数不经过数据表，逐行标 feature 抓不到（ADR-0020 D2）。 */
+    asm_fail_msg("bits 16\ncpu 80286\nin eax, dx\n",
+                 "32-bit operand of 'in' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 80286\nout dx, eax\n",
+                 "32-bit operand of 'out' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 80286\nsmsw eax\n",
+                 "32-bit operand of 'smsw' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 80286\nstr eax\n",
+                 "32-bit operand of 'str' requires 80386 or later");
+    asm_ok("bits 16\ncpu 386\nsmsw eax\n",
+           (const unsigned char *)"\x66\x0F\x01\xE0", 4);
+    asm_ok("bits 16\ncpu 386\nstr eax\n",
+           (const unsigned char *)"\x66\x0F\x00\xC8", 4);
+    asm_ok("bits 16\ncpu 386\nsldt eax\n",
+           (const unsigned char *)"\x66\x0F\x00\xC0", 4);
+    asm_ok("bits 16\ncpu 386\nmov eax, ebx\n",
+           (const unsigned char *)"\x66\x89\xD8", 3);
+    /* 负例：本轮不做的两项（32 位地址、bits 32）与 64 位操作数。 */
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, [eax]\n",
+                 "address register must be bx, bp, si or di");
+    asm_fail_msg("bits 16\nmov rax, rbx\n",
+                 "64-bit operand is not available in 16-bit mode");
+    asm_fail_msg("bits 32\nmov eax, ebx\n",
+                 "32-bit output is not implemented yet");
+    asm_fail_msg("bits 64\npush eax\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\npop eax\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\njmp eax\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\ncall eax\n", "not available in 64-bit mode");
+    /* 32 位近间接内存（`jmp dword [bx]` = `66 FF 27`）。 */
+    asm_ok("bits 16\njmp dword [bx]\n",
+           (const unsigned char *)"\x66\xFF\x27", 3);
+    asm_ok("bits 16\ncall dword [0x1234]\n",
+           (const unsigned char *)"\x66\xFF\x16\x34\x12", 5);
+    /* `far` 只能落在远指针操作数上：普通 r/m 词接了它会把它丢掉、
+     * 静默编成近形式（ADR-0020 顺手收口）。 */
+    asm_fail_msg("bits 16\nmov far word [bx], ax\n",
+                 "'far' is only valid for far pointer operands");
+    asm_fail_msg("bits 16\npush far word [bx]\n",
+                 "'far' is only valid for far pointer operands");
+    asm_fail_msg("bits 16\njmp far dword [bx]\n",
+                 "'far' is only valid for far pointer operands");
+    asm_ok("bits 16\njmp far [bx]\n",
+           (const unsigned char *)"\xFF\x2F", 2);
+    asm_ok("bits 16\nles ax, far [bx]\n",
+           (const unsigned char *)"\xC4\x07", 2);
 
     /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
     asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);

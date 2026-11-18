@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2557 行 / 2209 个形式 / 1042 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2604 行 / 2237 个形式 / 1043 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR / MOFFS），操作数类型词 73 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR / FAR / MOFFS），操作数类型词 76 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
@@ -234,6 +234,110 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：32 位操作数尺寸（TC-020 / ADR-0020）
+
+`bits 16` 下 `mov eax, ebx` 原先直接报 `32-bit operands are not supported`。
+S1 的目标是打通 `0x66`（操作数尺寸前缀）的通路，让全部既有 GPR 形式在
+宽度 4 上可用——**不是**只加几条 `gpr32` 数据行。
+
+**判据收口到一处**。改前 `0x66` 的判断散落在四个地方，写法各不相同：
+
+| 位置 | 改前 | 问题 |
+| --- | --- | --- |
+| `emit_gpr_form` | `width == 2 && !f->no66 && a->bits != 16` | 只认宽度 2，`bits 32` 时语义会反 |
+| `enc_in_out` | `w == 2 && a->bits != 16` | 同上；另有 `bits 16 && w == 4` 一处硬报错 |
+| `enc_sldt_str_smsw` | `allow_wide && op->kind == OP_REG && width == 2 && ...` | 同上，且与「允许宽」多一层耦合 |
+| `emit_moffs_form` | 无 | `moffs` 宽度由类型词写死，32 位形式根本不发前缀 |
+
+现在统一成一句「宽度不等于本模式的默认操作数尺寸」：
+
+```c
+static bool want_size_prefix(const Asm *a, int width) {
+    if (width == 1 || width == 8) { return false; }
+    return (a->bits == 16) ? (width == 4) : (width == 2);
+}
+```
+
+`bits 32` 尚未实现，但判据写成这个形式后 S5 落地时这一处不需要再改。
+`f->no66` 仍在判据**之后**单独排除，语义不变（ADR-0018 已固定 `8C`/`8E`
+两行的取值）。`moffs` 的 `o32` 是唯一不经过它的地方——那里只有
+「`bits 16` 才发」一个分支，没有 `bits 32` 的对偶情形可留。
+
+**CPU 门控挂在宽度上而不是行上**。`gprW` 一行覆盖 16/32/64 三种宽度，
+逐行标 `feature` 做不到——与 ADR-0017 的寄存器级门控同一思路。判据收成
+一个函数，**三处共用**：
+
+```c
+static bool width_needs_i386(const Asm *a, int width) {
+    return a->bits == 16 && width == 4 && !cpu_has(a, CPU_FEAT_I386);
+}
+```
+
+三处是 `emit_gpr_form`（数据表路径）、`enc_in_out`（`in`/`out` 的累加器）
+与 `enc_desc_rm`（`sldt`/`str`/`smsw` 的寄存器操作数）——后两条是**手写
+编码路径**，不经过数据表的 feature 门控，删掉原来那句硬报错后 `0x66`
+会静默发到 8086/286 上（实测确认过：`cpu 80286` + `in eax, dx` 曾编出
+`66 ED`）。
+
+原来那句「宽度 4 或 8 一律拦」的闸门因此只剩宽度 8
+（`64-bit operand is not available in 16-bit mode`）。
+
+**`N64` 是大写，与小写 `n64` 不是同一个词**。`FIXED` 的 `n64`（小写）
+是**编码串前缀**（`FIXED.n64.06`），`GPR` 的 `N64`（大写）是**旗标**
+（`GPR.N64.NONE:50/o`）；语义相同（非 64 位模式才可编码）但所在位置
+不同，不能复用同一个词——生成器的 `ENC_GPR_RE` 旗标组是硬编码枚举，
+加白名单的同时必须改正则，否则报 `unsupported encoding spec`。
+
+`push`/`pop`/`jmp`/`call` 的 r32 形式必须带它：`50` 在 64 位模式是
+`push rax`，`FF /4` 的 `jmp eax` 也不存在。
+
+`N64` 的判定分两个阶段，这一点与 `FIXED` 不同：
+
+| 阶段 | 范围 | 理由 |
+| --- | --- | --- |
+| 匹配（`match_insn`） | 只对 `f->kind == 4`（GPR） | `jmp m32` 若不在匹配阶段排除，会先接走 `bits 64` 的 `jmp [rax]`（裸内存被 `m32` 抢走，`m64` 的 `D64` 还没轮到） |
+| 发射（`emit_insn_form`） | `FIXED`（kind 2）仍在此判 | `push es` 若在匹配阶段排除，诊断退化成「操作数必须是 16 位寄存器」；`FIXED` 没有操作数、接不走别的形式，留在发射阶段文案更准确（TC-014 冻结） |
+
+**32 位累加器的短形式必须补数据行**。三条实测差异（修前 → NASM）：
+
+| 源码 | 修前 | NASM / 修后 |
+| --- | --- | --- |
+| `add eax, 0x12345678` | `66 81 C0 78 56 34 12` | `66 05 78 56 34 12` |
+| `inc eax` | `66 FF C0` | `66 40` |
+| `xchg eax, ebx` | `66 87 D8` | `66 93` |
+
+新增行：`$arith eax,imm`（位置与 `ax` 同：`83` 之后、`81` 之前）、
+`$incdec gpr32`（`{p*8+64}/o`，带 `N64`——`40` 在 64 位模式是 REX 前缀）、
+`xchg gpr32,eax` / `xchg eax,gpr32`（`90/o`，**不带** `N64`：`93` 在
+`bits 64` 下就是 `xchg eax, ebx`）。
+
+`xchg` 的两行让一条既有断言的值变了：`bits 64` 的 `xchg eax, r8d` 由
+`44 87 C0` 变 `41 90`。修前 `90+rd` 短形式只有 `gpr16,ax` 一行，r32 走
+长形式；短形式补上后择优命中，字节更短，iced 解码一致。
+
+**`moffs32` 与 `o32` 必须成对**。类型词新增 `moffs32`（`K_MOFFS`，
+`mem_w = 4`）与 `eax`（`K_FIXREG`，`reg_w = 4`）；`MOFFS` 编码串加可选
+`o32`（语义与 `FIXED` 的 `o32` 同：`bits == 16` 时先发 `0x66`，偏移位数
+不变，仍是 16 位绝对地址）。生成器强制二者同时出现，缺一个报
+`must be used together`——`moffs` 的宽度由类型词决定、前缀由编码串决定，
+只写一半必然发错前缀。
+
+**`far` 的反向检查是既有静默错码**。`match_vpath_desc` 只校验「要求 far
+的形式必须写了 `far`」，不校验反向。加了 `jmp m32` 以后
+`jmp far dword [bx]` 会落到 `m32` 上**静默编成近跳转**（`66 FF 27`），
+`mov far word [bx], ax` 同样被静默编成 `89 07`。修法是在
+`emit_insn_form` 入口统一检查（放匹配层会让该形式整条被排除，
+退化成第一个候选的噪声文案「operand 1 of 'mov' must be 'al'」），
+并新增 `OPF_FAR_OK`（2048）给 `mfarld`——`les`/`lds`/`lfs` 的内存操作数
+写 `far` 是允许的。
+
+统计：形式 2214 → **2237**、助记符 1043（不变）、类型词 73 → **76**。
+
+推迟一项：`push imm32`（`68 id`）。加 `GPR.B16.NONE:68/n+id` 后
+`push 0xFFFF` 从 `6A FF` 变成 `68 FF FF`——共享宽度（`gw`）的推导把
+立即数选宽了，NASM 选 `6A`；而 `push 0x10000` 反而报错（NASM `6A 00`）。
+要先解决「立即数宽度择优」，不在本轮。
 
 ### 2026-11-18：`enter` 的双立即数形式（TC-019 / ADR-0019）
 

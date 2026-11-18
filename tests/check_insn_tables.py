@@ -82,9 +82,12 @@ BAD_ROWS = [
      "vgx imm GPR.NONE:90/n -\n"
      "$vg imm GPR.NONE:90/n -",
      "immediately"),
-    ("n64 只属于 FIXED，GPR 规格不接受该前缀",
+    ("GPR 的 N64 必须大写（FIXED 的小写 n64 是前缀、不是旗标）",
      "vfoo gpr32 GPR.n64.NONE:90/o -",
      "unsupported encoding spec"),
+    ("moffs32 必须与 o32 前缀成对出现（ADR-0020）",
+     "vfoo gpr32,moffs32 MOFFS.B16.A1 i386",
+     "must be used together"),
 ]
 
 # 正向用例：(描述, 追加的数据行, 期望出现在生成输出中的片段；
@@ -112,6 +115,12 @@ GOOD_ROWS = [
     ("FIXED 行接受 fs/gs 作固定段寄存器操作数（ADR-0017）",
      "vfoo fs FIXED.0FA0 i386",
      ".nfix = 2"),
+    ("GPR 的 N64 模式限定被解析并写入 n64 字段（ADR-0020）",
+     "vfoo gpr32 GPR.N64.NONE:50/o i386",
+     ".n64 = 1"),
+    ("moffs32 与 o32 成对出现被接受，op32 落盘（ADR-0020）",
+     "vfoo gpr32,moffs32 MOFFS.o32.B16.A1 i386",
+     ".op32 = 1"),
 ]
 
 
