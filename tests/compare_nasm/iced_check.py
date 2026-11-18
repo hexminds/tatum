@@ -82,6 +82,60 @@ def norm_mn(mn):
     return ALIAS.get(mn, mn)
 
 
+# 条件码取反表（键为 ALIAS 归一后的助记符）。用于识别「短跳 + jmp rel16」
+# 这种长条件分支的展开形态：取反的条件跳过 jmp 才是语义等价。
+INVERSE = {
+    "je": "jne", "jne": "je",
+    "jb": "jae", "jae": "jb",
+    "jbe": "ja", "ja": "jbe",
+    "jl": "jge", "jge": "jl",
+    "jle": "jg", "jg": "jle",
+    "js": "jns", "jns": "js",
+    "jp": "jnp", "jnp": "jp",
+    "jo": "jno", "jno": "jo",
+}
+
+
+def hex_operand(text):
+    """把 `0x7C10` 与 iced 的 `7c10h` 统一成整数；无法解析时返回 None。"""
+    t = text.strip().rstrip(",")
+    try:
+        if t.endswith(("h", "H")) and not t.startswith("0"):
+            return int(t[:-1], 16)
+        if t.lower().startswith("0x"):
+            return int(t, 16)
+    except ValueError:
+        return None
+    return None
+
+
+def jcc_expanded_problem(texts, mn, ops):
+    """核对「取反短跳 + jmp rel16」的长条件分支展开形态。
+
+    返回 None 表示形态正确；否则返回问题描述（调用方据此报错）。
+    TC-010：cpu 8086 没有 `0F 8x`，tatum 与 NASM 同样改发两条指令。
+    """
+    want = norm_mn(mn)
+    inv = INVERSE.get(want)
+    if not inv:
+        return f"解出 {len(texts)} 条指令（期望 1 条）：{texts}"
+    first = [w for w in texts[0].split() if w != "short"]
+    second = texts[1].split()
+    if not first or first[0] != inv:
+        return (f"展开形态首条应为取反条件 {inv!r}，实得 {texts[0]!r}")
+    if not second or second[0] != "jmp":
+        return f"展开形态第二条应为 'jmp'，实得 {texts[1]!r}"
+    if len(second) < 2:
+        return f"展开形态的 jmp 缺少目标：{texts[1]!r}"
+    got = hex_operand(second[1])
+    want_target = hex_operand(ops)
+    if got is None or want_target is None:
+        return f"无法比较目标地址：源码 {ops!r} / 解码 {second[1]!r}"
+    if got != want_target:
+        return f"jmp 目标 {second[1]!r} != 源码目标 {ops!r}"
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tatum", required=True)
@@ -135,9 +189,15 @@ def main():
         problems = []
         if total != len(data):
             problems.append(f"解码 {total} 字节 != 代码 {len(data)} 字节")
-        if len(texts) != 1:
+        if len(texts) == 2:
+            # 长条件分支展开（TC-010）：两条指令合起来等价于源码一条 jcc，
+            # 判据换成「条件取反 + jmp 目标相同」。其余两指令情况仍报错。
+            msg = jcc_expanded_problem(texts, mn, ops)
+            if msg:
+                problems.append(msg)
+        elif len(texts) != 1:
             problems.append(f"解出 {len(texts)} 条指令（期望 1 条）：{texts}")
-        if texts:
+        if len(texts) == 1:
             words = [w for w in texts[0].split() if w not in DEC_PREFIXES]
             got_mn = words[0] if words else ""
             if line in EQUIV:

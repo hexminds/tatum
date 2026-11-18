@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1340,6 +1340,23 @@ dq 0x1234
   - 分支：`jmp`/`jcc` 的近形式为 rel16，短形式仍为 rel8；
     `loop`/`loope`/`loopne`/`jcxz` 只有 rel8 形式（`E2`/`E1`/`E0`/`E3`），
     不参与近分支松弛，位移超出 rel8 时报错。
+  - 长条件分支的展开（ADR-0012 D3）：`jcc` 的 rel16 形式（`0F 8x`）
+    是 386 才有的编码，`cpu` 不支持 `i386` 时目标超出 rel8 改发
+    **取反的短跳 + jmp rel16**，共 5 字节：
+    `cpu 8086` 下 `je far_l` → `75 03 E9 <rel16>`（取反成 `jne`，
+    位移 3 跳过紧随的 jmp）、`jne far_l` → `74 03 E9 <rel16>`。
+    目标在 rel8 内仍是 2 字节短分支；`cpu 386` 及以上、以及未设 `cpu`
+    时仍发 `0F 8x`（字节与展开前一致）。`jmp` 的 rel16 是 8086 原生
+    编码（`E9`），不展开；`loop`/`jcxz` 一族越界仍报
+    `branch target out of range`。
+  - `0F` 映射的能力边界：`0F`/`0F38`/`0F3A` 这些双字节操作码空间自
+    80286 引入，`cpu 8086`/`cpu 80186` 下整段不可用，报
+    `requires 80286 or later (0F-prefixed opcodes do not exist on the
+    8086)`；`cpu 286` 起放行 `0F`，但按数据行登记的能力位继续挡
+    386 及以上专有形式（`cpu 286` 下 `movzx` 报 `requires i386`）。
+    `FIXED` 形式（`cpuid`/`rdtsc`/`ud2` 等）没有映射字段，靠数据行的
+    feature 标注拦截（`cpu 8086` 下 `cpuid` 报 `requires i486`）。
+    手写编码的描述符族（`sgdt`/`lgdt`/`smsw` 等）同样受此门控。
   - 段寄存器：`es`/`cs`/`ss`/`ds` 可作 `mov` 的段寄存器操作数
     （`8C`/`8E`，操作数大小固定 16 位、不发射 `0x66`）或
     `push`/`pop` 的对象（`06`/`0E`/`16`/`1E` 与 `07`/`17`/`1F`）；
@@ -1402,17 +1419,18 @@ dq 0x1234
   32 位宽度的分支（`jmp eax`、`jmp dword [bx]`——NASM 编 `66 FF E0`，
   属 `bits 32`/G4）；`fs`/`gs` 段前缀与远指针的
   符号/重定位（ADR-0009 §2(5) 的 Non-goals）。
-  另外，部分 8086 短编码形式未单独建模——`inc ax` 编成
-  `FF C0` 而非 `40`、`xchg ax, bx` 编成 `87 D8` 而非 `93`、
-  `mov al, [disp16]` 用 ModRM 形式而非 `A0`、`add ax, imm16` 用
-  `81 /0` 而非累加器短形式 `05`。这些写法语义相同，只影响代码长度。  **移位/循环移位的计数 1 不属此类**：`D0`/`D1` 是 8086 上唯一合法的
-  编码（`C0`/`C1` 是 80186 新增，8086/8088 上属未定义编码），因此计数
-  为常量 1 时改用 `D0`/`D1`（见 9.6 的 16 位模式小节）。`cpu 8086` 已对
-  186 专有形式报能力缺口（`pusha`/`popa`、`ins*`/`outs*`、`leave`、
-  `push imm8`、`C0`/`C1` 的立即数移位、`imul` 三操作数），诊断沿用
-  `instruction '...' requires 80186, which is not enabled by cpu '8086'`；
-  286/386/586 的边界仍未门控（`movzx`/`cmovcc`/`cpuid` 等不受 `cpu`
-  限制，见 ADR-0010 §2(5)）。
+  8086 短编码形式已按 ADR-0012 D1 落地（`inc ax` → `40`、`xchg ax, bx`
+  → `93`、`mov al, [disp16]` → `A0`–`A3`、ALU 的累加器短形式），只在
+  `bits 16` 生效（见 9.6 的 16 位模式小节）。**移位/循环移位的计数 1
+  不属短编码**：`D0`/`D1` 是 8086 上唯一合法的编码（`C0`/`C1` 是 80186
+  新增，8086/8088 上属未定义编码），因此计数为常量 1 时改用 `D0`/`D1`。
+  `cpu 8086` 已对 186 专有形式报能力缺口（`pusha`/`popa`、`ins*`/`outs*`、
+  `leave`、`push imm8`、`C0`/`C1` 的立即数移位、`imul` 三操作数），诊断
+  沿用 `instruction '...' requires 80186, which is not enabled by cpu
+  '8086'`。**`0F` 映射级门控与按引入层级标注的数据行 feature 已把
+  8086/286/386/486/586/P6 的边界门控到助记符级**（TC-010：`cpu 8086`
+  下整段 `0F` 不可用、`cpu 286` 起可用但 386 专有形式仍拒）——还剩的
+  缺口在位宽一侧（`bits 32`、`fs`/`gs` 段前缀、32 位宽度的分支，属 G4）。
 - **16 位短编码只在 `bits 16` 生效**（ADR-0012 D1）：`inc ax` 在
   `bits 64` 仍是 `66 FF C0`、`xchg ax, bx` 仍是 `66 87 D8`、
   `add al, 1` 仍是 `80 C0 01`、`mov al, [0x1234]` 仍是

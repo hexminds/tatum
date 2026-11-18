@@ -12172,10 +12172,117 @@ static void run_tests(void) {
     /* 8086 指令不受影响：cl 计数与隐式 1（D0/D1）都属 8086 */
     asm_ok("bits 16\ncpu 8086\nshl ax, cl\nshl ax, 1\n",
            (const unsigned char *)"\xD3\xE0\xD1\xE0", 4);
-    /* 386 边界不在本批（ADR-0010 §2(5) Non-goal）：cpu 8086 下
-     * movzx 仍可编，锁住「本批没有越权门控」 */
-    asm_ok("bits 16\ncpu 8086\nmovzx ax, al\n",
+    /* 0F 映射自 80286 引入（ADR-0012 D2 / TC-010）：8086 与 80186 上没有
+     * 双字节操作码空间，整段拒绝。数据行按引入层级标注了 feature，所以
+     * 8086 侧统一报「0F 不存在」，286 及以上报更精确的能力位。 */
+    asm_fail_msg("bits 16\ncpu 8086\nmovzx ax, al\n",
+                 "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\nmovsx ax, bl\n",
+                 "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\nlgdt [bx]\n", "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\nsmsw ax\n", "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\nsetz al\n", "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\ncmovz ax, bx\n",
+                 "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\nbt ax, bx\n", "requires 80286 or later");
+    /* FIXED 形式没有 map 字段，映射级门控抓不到，只能靠 feature 标注；
+     * 因此 8086 侧对 FIXED 行报的是具体能力位，而不是 0F 空间缺失。 */
+    asm_fail_msg("bits 16\ncpu 8086\ncpuid\n", "requires i486");
+    /* 有 map 字段的行由映射级门控先拦，8086 侧因此统一报 0F 空间缺失 */
+    asm_fail_msg("bits 16\ncpu 8086\nxadd [bx], ax\n",
+                 "requires 80286 or later");
+    asm_fail_msg("bits 16\ncpu 8086\nud2\n", "requires i386");
+    /* 286 有 0F：0F 00/0F 01 族可用，386 专有形式仍拒 */
+    asm_ok("bits 16\ncpu 286\nlgdt [bx]\n",
+           (const unsigned char *)"\x0F\x01\x17", 3);
+    asm_ok("bits 16\ncpu 286\nsmsw ax\n",
+           (const unsigned char *)"\x0F\x01\xE0", 3);
+    asm_fail_msg("bits 16\ncpu 286\nmovzx ax, al\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 286\nsetz al\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 286\ncpuid\n", "requires i486");
+    asm_fail_msg("bits 16\ncpu 286\ncmovz ax, bx\n", "requires P6");
+    /* 386 有 i386 族，仍缺 486/586/P6 */
+    asm_ok("bits 16\ncpu 386\nmovzx ax, al\n",
            (const unsigned char *)"\x0F\xB6\xC0", 3);
+    asm_ok("bits 16\ncpu 386\nsetz al\n",
+           (const unsigned char *)"\x0F\x94\xC0", 3);
+    asm_fail_msg("bits 16\ncpu 386\ncpuid\n", "requires i486");
+    asm_fail_msg("bits 16\ncpu 386\nrdtsc\n", "requires Pentium");
+    asm_fail_msg("bits 16\ncpu 386\ncmovz ax, bx\n", "requires P6");
+    asm_fail_msg("bits 16\ncpu 486\nrdtsc\n", "requires Pentium");
+    asm_ok("bits 16\ncpu 486\ncpuid\n", (const unsigned char *)"\x0F\xA2", 2);
+    /* 未设 cpu 时不受限（既有行为） */
+    asm_ok("bits 16\nmovzx ax, al\n", (const unsigned char *)"\x0F\xB6\xC0", 3);
+    /* 8086 自身的指令不受门控影响 */
+    asm_ok("bits 16\ncpu 8086\nmov ax, bx\npush ax\npop bx\nadd ax, 1\n",
+           (const unsigned char *)"\x89\xD8\x50\x5B\x83\xC0\x01", 7);
+
+    /* 长条件分支（TC-010）：cpu 没有 386 时 `0F 8x` 不存在，改为
+     * 「取反的短跳 + jmp rel16」5 字节展开，与 NASM 3.02 一致。 */
+    {
+        unsigned char w[205];
+        memset(w, 0, sizeof w);
+        /* je far_l：0x7C00 起，目标在 0x7CCD（resb 200 之后） */
+        w[0] = 0x75; /* jne +3（条件取反） */
+        w[1] = 0x03;
+        w[2] = 0xE9; /* jmp rel16 */
+        w[3] = 0xC8;
+        w[4] = 0x00;
+        asm_ok("bits 16\ncpu 8086\norg 0x7C00\nje far_l\nresb 200\nfar_l:\n", w,
+               sizeof w);
+        asm_ok("bits 16\ncpu 286\norg 0x7C00\nje far_l\nresb 200\nfar_l:\n", w,
+               sizeof w);
+    }
+    {
+        unsigned char w[205];
+        memset(w, 0, sizeof w);
+        w[0] = 0x74; /* jne far_l → 取反成 je */
+        w[1] = 0x03;
+        w[2] = 0xE9;
+        w[3] = 0xC8;
+        w[4] = 0x00;
+        asm_ok("bits 16\ncpu 8086\norg 0x7C00\njne far_l\nresb 200\nfar_l:\n",
+               w, sizeof w);
+    }
+    {
+        /* 386 及以上不展开：仍是 0F 8x（字节与改动前一致） */
+        unsigned char w[204];
+        memset(w, 0, sizeof w);
+        w[0] = 0x0F;
+        w[1] = 0x84;
+        w[2] = 0xC8;
+        w[3] = 0x00;
+        asm_ok("bits 16\ncpu 386\norg 0x7C00\nje far_l\nresb 200\nfar_l:\n", w,
+               sizeof w);
+    }
+    {
+        /* 回跳：je back（+200 字节之后），位移 = 0x7C00 - 0x7CCD */
+        unsigned char w[205];
+        memset(w, 0, sizeof w);
+        w[200] = 0x75;
+        w[201] = 0x03;
+        w[202] = 0xE9;
+        w[203] = 0x33;
+        w[204] = 0xFF;
+        asm_ok("bits 16\ncpu 8086\norg 0x7C00\nback:\nresb 200\nje back\n", w,
+               sizeof w);
+    }
+    /* rel8 内仍是短分支；jmp 的 rel16 是 8086 原生编码，不展开 */
+    asm_ok("bits 16\ncpu 8086\norg 0x7C00\nje near_l\nnop\nnear_l:\n",
+           (const unsigned char *)"\x74\x01\x90", 3);
+    {
+        unsigned char w[203];
+        memset(w, 0, sizeof w);
+        w[0] = 0xE9;
+        w[1] = 0xC8;
+        w[2] = 0x00;
+        asm_ok("bits 16\ncpu 8086\norg 0x7C00\njmp far_l\nresb 200\nfar_l:\n",
+               w, sizeof w);
+    }
+    /* loop/jcxz 只有 rel8，越界仍报错（不纳入展开） */
+    asm_fail_msg(
+        "bits 16\ncpu 8086\norg 0x7C00\nloop far_l\nresb 200\nfar_l:\n",
+        "branch target out of range");
 
     /* 错误路径：bits 的取值与语法 */
     asm_fail_msg("bits 32\n", "32-bit output is not implemented");

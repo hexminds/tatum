@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.72
+version: 0.73
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -28,11 +28,13 @@ source_of_truth: true
 BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatter 两项
 新编码能力，并收尾指令表文档欠账。
 
-状态：A–G3 与 H1 全部完成（E 为评估，结论「三类均暂不迁移」；G1 为
-16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指针；G3 为 8086
-短编码形式与别名；G5 为 8086 编码正确性；H1 为清单输出）。仅余可选的
-F（性能改进，需先测量）与 G4（`bits 32`）。8086 目标已「可产出 8KB
-ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8KB。
+状态：A–G3、G5、G6 与 H1 全部完成（E 为评估，结论「三类均暂不迁移」；
+G1 为 16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指针；G3 为
+8086 短编码形式与别名；G5 为 8086 编码正确性；G6 为 `0F` 映射门控与
+长条件分支展开；H1 为清单输出）。仅余可选的 F（性能改进，需先测量）
+与 G4（`bits 32`）。8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
+移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
+G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
 
 ## 现状要点（计划依据）
 
@@ -77,7 +79,11 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
   属 G4）、`fs`/`gs`、moffs 的符号重定位（详见 `syntax-v0.1.md` §9.7）。
   `cpu 8086` 已按 186 边界门控（TC-003）：`pusha`/`popa`、
   `ins*`/`outs*`、`leave`、`push imm8`、`C0`/`C1` 立即数移位与 `imul`
-  三操作数报能力缺口，286/386/586 边界仍未门控。
+  三操作数报能力缺口；`0F` 整段映射与 286 以上助记符已在 2026-11-18
+  门控到助记符级（TC-010 / ADR-0012 D2：`cpu 8086` 报「`0F` 指令不
+  存在于 8086」；`cpu 286` 放行 `0F` 但挡下 386 及以上族；`cpu 386`
+  起按各行的 feature 逐档放行），剩余缺口在位宽一侧（`bits 32`，
+  属 G4）。
 - AVX-512 的 F/BW/DQ/CD/ER/PF 族已覆盖；xmm/ymm EVEX 形式已按
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
@@ -85,7 +91,36 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
 
 ## 最近完成（倒序）
 
-1. **2026-11-18 隐含内存访问指令的段前缀词（TC-012 / ADR-0013）**：
+1. **2026-11-18 G6：`0F` 映射门控与长条件分支展开（TC-010 / ADR-0012 D2/D3）**：
+   8086 上不存在 `0F` 整段操作码空间（80286 起才有），此前 `cpu 8086` 下
+   `movzx ax, al`、`lgdt [bx]`、`smsw ax` 全部照编。门控做在**映射级**：
+   `enc_insn_db` 匹配成功后先判 `map != 0 && br == 0 && !cpu_has(I286)`，
+   一条规则覆盖 `0F`/`0F38`/`0F3A` 三张表，不必逐行补 feature；文案是
+   `requires 80286 or later (0F-prefixed opcodes do not exist on the 8086)`，
+   并**覆盖**该行记录的行级要求（在 8086 上报「这是 0F 指令」比报
+   「需要 i486」更根本）。手写路径 `enc_desc_rm`/`enc_desc_mem` 入口各加
+   一道，因为它们不经数据库。**分支形式必须排除**（`br != 0`）：`jcc` 的
+   rel16（`0F 8x`）与 rel8（`7x`）共用一行 `BR.jcc:8x:7x`，在映射级挡掉
+   会把短形式一起弄丢。
+   行级 feature 补标 42 行（386 的 `movsx`/`movzx`/`bt` 族/`bsf`/`bsr`/
+   `imul` 双操作数/`setcc`/`ud2`，486 的 `xadd`/`cmpxchg`/`bswap`/
+   `cpuid`/`invd`/`wbinvd`，586 的 `rdtsc`/`rdmsr`/`wrmsr`，686 的
+   `rdpmc`/`sysenter`/`sysexit`/`cmovcc`，64 位的 `syscall`/`swapgs`，
+   286 的 `clts`），使 `cpu 286`/`cpu 386` 也精确——13 条 `FIXED` 行没有
+   `map` 字段，只能靠这一层。
+   长条件分支：`cpu` 无 i386 时，`jcc` 目标超出 rel8 由「发 `0F 8x`」改为
+   展开 `75 03 E9 <rel16>`（取反的短跳 `opc2 ^ 1` 跳过紧随的 `jmp rel16`，
+   共 5 字节），与 NASM 3.02 同形；`branch_near` 从二态扩为三态（0 短 /
+   1 近 / 2 展开），判据取 `cpu_has(I386)` 而非数据行 feature。`jmp` 的
+   rel16 是 8086 原生 `E9`，不展开；`--branch-relax none` 且无 i386 时改
+   报错，不产错码。
+   验证：`test_lang_asm` 7060 项（+64，含 8086/286/386 三段门控矩阵与
+   展开矩阵）、新 Golden `lang_8086_branch`（220 字节，与 NASM 逐字节
+   一致）、`nasm_diff_8086` 299 例 `same` 240→275、`len` 26→0、
+   `nasm_err` 2→0、`mismatch` 0、`iced_check_8086` 276 例回读 0 mismatch
+   （新增「取反短跳 + `jmp`」判据）、完整 ctest Debug/Release 均 232/232。
+
+2. **2026-11-18 隐含内存访问指令的段前缀词（TC-012 / ADR-0013）**：
    `xlat`/`lods*`/`movs*`/`cmps*` 的内存操作数由指令**隐含**，源码里没有
    方括号可挂段超越，此前 `XLAT CS:表` 这类写法在 tatum 无法表达。新增
    **段前缀词**（与 `rep`/`lock` 同层、同语句）：`cs xlatb` → `2E D7`、
@@ -109,7 +144,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    （`-27 - 6`，两处 `xlat` 归零后产物更短 2 字节）。顺带修了移植器的一个
    真缺陷：`assemble()` 没有传 `-l`，`pcbios.lst` 一直是上一轮的遗留文件，
    拿它判定数据区会把两段数据误认为代码差异——现在两趟汇编都会刷新清单。
-2. **2026-11-18 16 位 disp16 的取值域（TC-011 / BUG-016）**：
+3. **2026-11-18 16 位 disp16 的取值域（TC-011 / BUG-016）**：
    `bits 16` 的内存位移原来按**有符号** 16 位校验，`0x8000`–`0xFFFF` 一律
    报 `displacement ... out of range for disp16`；而 disp16 是**按位宽解释
    的无符号字段**（SDM ModRM 表），`[si+0xE876]` 与 `[si-0x178A]` 是同一串
@@ -128,7 +163,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    完整差异分类与逐项归因（535 组编码差异的四桶分解、31 字节长度差的加减
    拆解、13 段数据区、三条缺陷的成因）见
    [`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md)。
-3. **2026-11-18 8086 短编码形式与别名（TC-009 / ADR-0012，G3）**：
+4. **2026-11-18 8086 短编码形式与别名（TC-009 / ADR-0012，G3）**：
    `bits 16` 下补齐 8086 原生短编码——`inc ax` = `40`、`dec si` = `4E`
    （`40+r`/`48+r`，不再是 `FF /N`）、`xchg ax, bx` = `93`、`xchg ax, ax` = `90`
    （`90+r`）、`mov ax, [0x1234]` = `A1 34 12`（`A0`–`A3` moffs，只接受
@@ -143,7 +178,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    `nasm_diff_8086` 289 例（`same` 210→240、`len` 53→26，仅剩长条件
    分支与 `jmp short`，归 TC-010）、`iced_check_8086` 269 例解码回读；
    完整 ctest Debug/Release 均 231/231。（未提交）
-4. **2026-11-18 描述符类指令的 16 位操作数前缀（TC-008 / ADR-0011 / BUG-012）**：
+5. **2026-11-18 描述符类指令的 16 位操作数前缀（TC-008 / ADR-0011 / BUG-012）**：
    `sldt`/`str`/`smsw` 的**寄存器**目的在「宽度 ≠ 当前模式默认宽度」时发
    `0x66`——`bits 64` 的 `sldt ax` = `66 0F 00 C0`（原本编成 `sldt eax`、
    RAX 高 48 位被清零）、`bits 16` 的 `sldt eax` = `66 0F 00 C0`（原本编成
@@ -158,7 +193,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    NASM 3.02 逐字节对拍（差异仅 `smsw` 两行，均为有意）、iced-x86 1.22.0
    按对应位宽反汇编把 18 条指令逐条还原、`len` 之和等于两段长度；
    完整 ctest Debug/Release 均 228/228。（提交 `b85f771`）
-5. **2026-11-18 `push`/`pop` 裸内存按模式取宽度（TC-007 / BUG-013）**：
+6. **2026-11-18 `push`/`pop` 裸内存按模式取宽度（TC-007 / BUG-013）**：
    `bits 16` 下 `push [bx]` = `FF 37`、`pop [bx]` = `8F 07`、
    `push [0x1234]` = `FF 36 34 12`、`push es:[bx]` = `26 FF 37`——裸写法
    按模式默认 16 位编码、不发 `0x66`，与写 `word` 同字节。纯数据改 4 行：
@@ -173,7 +208,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    属既有规则）、iced-x86 16 位反汇编核对无残留字节。
    另登记 **BUG-014**：`bits 64` 仍放行 `push es`/`pop es` 等六条
    （`FIXED` 规格无模式门控能力，建议与 G4 一起做）。（提交 `6c3d8ea`）
-6. **2026-11-18 G2 收尾：16 位近间接 `jmp`/`call`（TC-006）**：`FF /4`
+7. **2026-11-18 G2 收尾：16 位近间接 `jmp`/`call`（TC-006）**：`FF /4`
    （`jmp r16`/`jmp [mem]`）与 `FF /2`（`call …`）落地，`bits 16` 下
    `jmp ax` = `FF E0`、`call ax` = `FF D0`、`jmp [bx]` = `FF 27`、
    `call [bx]` = `FF 17`；裸内存按 16 位默认宽度编码（写 `word` 等价），
@@ -188,7 +223,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    新 Golden `lang_indirect_near`（28 字节）、NASM 3.02 的 28 例逐字节
    一致、iced-x86 16 位反汇编核对无残留字节。（提交 `d773d9a`）
 
-7. **2026-11-18 G2 段超越前缀与远指针（TC-002 / ADR-0009）**：`bits 16`
+8. **2026-11-18 G2 段超越前缀与远指针（TC-002 / ADR-0009）**：`bits 16`
    下三类 8086 写法落地，字节与 NASM 3.02 逐字节一致——段超越
    `es:[bx]`/`cs:[si]`/`ss:[bp]`/`ds:[di]`（前缀 `26`/`2E`/`36`/`3E`
    发在 `66` 之前）、远指针立即 `jmp`/`call <seg>:<off>`（`EA`/`9A` +
@@ -201,7 +236,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    必须写在方括号外、每条指令至多一个段超越、远间接必须写 `far`。
    `test_lang_asm` 6712 项（本批 +29），两条 Golden 由 NASM 生成并用
    iced-x86 16 位反汇编交叉验证（无残留字节）。（提交 `fe3ba17`）
-8. **2026-11-18 G2 方案：ADR-0009 + TC-002（方案阶段）**：按
+9. **2026-11-18 G2 方案：ADR-0009 + TC-002（方案阶段）**：按
    `AGENTS.md` §2.1 新契约先出方案。`ADR-0009` 定 16 位
    段超越与远指针的语法与编码边界——段超越 `es:[bx]`（前缀在方括号外，
    只允许 es/cs/ss/ds、必须带内存操作数、仅 `bits 16`）、远指针
@@ -212,7 +247,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    `TC-002`（L2）设计方案五要素齐全，白名单与红/绿验证计划已定。
    （提交 `7875b57`；同日按上条落地，ADR 已转 `Accepted`、卡已 `Done`。）
 
-9. **2026-11-18 G5 收口：8086 编码正确性（TC-003 / TC-004 / TC-005，ADR-0010）**：
+10. **2026-11-18 G5 收口：8086 编码正确性（TC-003 / TC-004 / TC-005，ADR-0010）**：
    先让 `cpu 8086` 成为可信断言，再补齐清单空洞。`cpus.dat` 的 `[isa]`
    段末追加 `i80186`（`i286.parent` 改指它），17 条 186 专有行登记该
    能力档，`cpu 8086` 对 `pusha`/`popa`/`ins*`/`outs*`/`leave`/
@@ -224,7 +259,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    `:2`/`:3`）、`sal`（独立 6 行 `/4`，与 `shl` 同步带 `i80186`）、
    `xlatb`（`FIXED.D7`）、`repz`/`repnz`（`prefix_kind` 的 `||` 别名）。
    8086 助记符清单只剩 `esc` 未支持。（提交 `fe3ba17`）
-10. **2026-11-18 AGENTS.md 契约化改造 + 任务卡机制启用（TC-001）**：
+11. **2026-11-18 AGENTS.md 契约化改造 + 任务卡机制启用（TC-001）**：
    `AGENTS.md` 按 lucia 骨架重写为 204 行契约摘要（优先级 / 每次任务前必做 /
    硬约束 / 权限三级 / 变更分级 / 单一事实源 / 术语红线 / 绝对禁止 / 提交 /
    不一致处理），`source_of_truth` 改 `false`；细节按单一事实源下沉到
@@ -240,7 +275,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    章节号引用一次同步，历史记录保留旧号；顺带修掉 ADR-0002 指向
    「§11 风险 1」的既有坏引用。（提交 `7875b57`）
 
-11. **2026-11-18 文档架构对齐 lucia（改名 01–09 + 新增 08 与 reference）**：
+12. **2026-11-18 文档架构对齐 lucia（改名 01–09 + 新增 08 与 reference）**：
    基线文档按 lucia 编号命名（`charter/glossary/requirements/tech-selection/
    architecture/traceability/operations` → `01`–`09`），`06` 保留"角色编号"
    由六份主题文档共同承担（不合并、不造空目录页）；`08-security-privacy.md`
@@ -255,7 +290,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    注：`06` 的说明与"增补文档"分节是对 lucia 框架的本项目适配，已在索引
    §1.1/§1.2 写明理由。（提交 `7875b57`）
 
-12. **2026-11-18 H1 补测：清单测试覆盖补齐 + 同文件保护修复**：
+13. **2026-11-18 H1 补测：清单测试覆盖补齐 + 同文件保护修复**：
    用户问「列表输出是否增加了测试用例」，核实后确有（46 项单元 + 4 条
    golden），但补测时撞出一个真缺陷：`-o a.bin -l a.bin` 在目标文件
    尚不存在时**没有被拦住**（`outfile_same` 依赖 `_stat64` 双方都成功，
@@ -268,7 +303,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    （同文件、`--dump-tokens` 互斥、`-l` 重复、`--list=` 空值），
    CTest 219→**223**，Debug/Release 均 **223/223**。
 
-13. **2026-11-18 H1 清单（listing）输出（新特性，工具链）**：
+14. **2026-11-18 H1 清单（listing）输出（新特性，工具链）**：
    `-l/--list <file>`（`-` 为 stdout）把逐语句清单写出：表头
    （文件名、格式）+ 段切换标记 + `<行号> <地址> <机器码字节> <源码>`
    四列。地址 = org 基址 + 文件拼接偏移 + 段内偏移（elf64 为节内偏移），
@@ -286,7 +321,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    检查），CTest 215→**219**（1 个正常用例 + 3 个失败用例），
    Debug/Release 均 **219/219**。
 
-14. **2026-11-18 G1 16 位模式与 8086 基础指令（新特性，非纯数据）**：
+15. **2026-11-18 G1 16 位模式与 8086 基础指令（新特性，非纯数据）**：
    `bits 16|64` 伪指令（默认 64、可中途切换、`bits 32` 明确报未实现）、
    16 位寻址（SDM 表 2-2 的 8 种 rm 形态，无 SIB/无比例，`[bp]` 强制
    `mod=01`+`disp8=0`，无基址为绝对 disp16）、默认操作数 16 位
@@ -304,8 +339,8 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    逐条对拍 122 例（114 例字节完全相同，7 例为 tatum 统一采用通用
    形式、1 例为不支持 `short` 关键字），`test_lang_asm` 6410→**6504**，
    Debug/Release ctest 均 **215/215**。
-15. **2026-11-18 E 手写编码器迁移评估（P8 计划内最后一项，仅文档）**：结论是**三类都暂不迁移**。E1 `in`/`out` 有生成器级硬阻断——`/n` GPR 形式只接受 `void` 或单个 `imm`（`out` 的端口立即数在第一位，而引擎硬编 `imm_idx = nops-1`），且 `in ax, dx` 需要**强制** `66`，规格只有抑制开关 `N66`。E2 描述符指令可用 `r16/m16` + `GPR.N66` 复现字节（`smsw` 需拆两行、`sgdt` 用 `m` 会放宽显式宽度），E3 字符串可用 20 个 `FIXED` 行（空表行须排在同名 SSE 形式之后），但两者的诊断文案都会从手写定制措辞退化为通用「operand N of 'x' must be …」，与「迁移必须保证诊断不变」的前提冲突；共同成本在诊断质量而非编码。证据用生成器 `parse()` 直接喂候选行验过（`temp/e/probe_e.py`）。**顺带发现 BUG-012**：`sldt ax`/`str ax`/`smsw ax` 不发 `66`，与各自的 32 位写法编出同一串字节（iced 解码为 `sldt eax`），已登记待决策。纯文档，无代码改动，Doc 门禁通过。
-16. **2026-11-17 D6 MMX（D 系列收口片）**：`mm0`–`mm7` 寄存器类 +
+16. **2026-11-18 E 手写编码器迁移评估（P8 计划内最后一项，仅文档）**：结论是**三类都暂不迁移**。E1 `in`/`out` 有生成器级硬阻断——`/n` GPR 形式只接受 `void` 或单个 `imm`（`out` 的端口立即数在第一位，而引擎硬编 `imm_idx = nops-1`），且 `in ax, dx` 需要**强制** `66`，规格只有抑制开关 `N66`。E2 描述符指令可用 `r16/m16` + `GPR.N66` 复现字节（`smsw` 需拆两行、`sgdt` 用 `m` 会放宽显式宽度），E3 字符串可用 20 个 `FIXED` 行（空表行须排在同名 SSE 形式之后），但两者的诊断文案都会从手写定制措辞退化为通用「operand N of 'x' must be …」，与「迁移必须保证诊断不变」的前提冲突；共同成本在诊断质量而非编码。证据用生成器 `parse()` 直接喂候选行验过（`temp/e/probe_e.py`）。**顺带发现 BUG-012**：`sldt ax`/`str ax`/`smsw ax` 不发 `66`，与各自的 32 位写法编出同一串字节（iced 解码为 `sldt eax`），已登记待决策。纯文档，无代码改动，Doc 门禁通过。
+17. **2026-11-17 D6 MMX（D 系列收口片）**：`mm0`–`mm7` 寄存器类 +
    70 个助记符、82 个形式（形式 2022→2104、助记符 995→1010）。全部是
    `NP 0F` 编码：**没有强制前缀、没有 VEX/EVEX**。评估结论是「可低成本
    实施」——编码侧零改动（NP 路径早已存在、REX.B 随基址发出、`emms`
@@ -319,7 +354,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    文件末尾。NASM 3.02 对拍 188 例 0 差异、iced-x86 1.22.0 解码 25 例
    全一致，`test_lang_asm` 6292→**6410**，Debug/Release ctest 均
    **215/215**。
-17. **2026-11-17 D5 SSE4a（D 系列第五片）**：4 个助记符、6 个形式
+18. **2026-11-17 D5 SSE4a（D 系列第五片）**：4 个助记符、6 个形式
    （形式 2016→2022、助记符 991→995）。四条都是 AMD 的传统 SSE 编码，
    **没有 VEX/EVEX、没有 16 位与内存源形式**。评估点成立：`extrq`/
    `insertq` 的立即数形式在 ModRM 之后连续两个 imm8，而 `InsnForm.ib`
@@ -333,7 +368,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    数据侧看着对、字节只发出第一个立即数。NASM 3.02 对拍 74 例 0 差异、
    iced-x86 1.22.0 解码 20 例全一致，`test_lang_asm` 6204→6292，
    Debug/Release ctest 均 215/215。
-18. **2026-11-17 D4 BMI2（D 系列第四片）**：8 个助记符、16 行数据
+19. **2026-11-17 D4 BMI2（D 系列第四片）**：8 个助记符、16 行数据
    （形式 2000→2016、助记符 983→991）。评估点成立：`bzhi`/`sarx`/
    `shlx`/`shrx` 的 vvvv 取**第三**操作数、ModRM.rm 退到第二，既有
    NDS/NDD 表达不了，新增编码角色 `NDS3`——连带要把 rm 索引从「最后
@@ -345,7 +380,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    （NP/F3/66/F2）。八条都没有 16 位形式，vvvv 位置只收寄存器。
    NASM 3.02 对拍 91 例 0 差异、iced-x86 1.22.0 解码 24 例全一致，
    `test_lang_asm` 6042→6204，Debug/Release ctest 均 215/215。
-19. **2026-11-17 D3 AES-NI 与 VAES（D 系列第三片）**：16 行 / 12 个
+20. **2026-11-17 D3 AES-NI 与 VAES（D 系列第三片）**：16 行 / 12 个
    助记符（形式 1984→2000、助记符 971→983）。传统六条
    （`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/
    `aeskeygenassist`）是 66 前缀的 SSE 形式；`vaesenc`/`vaesenclast`/
@@ -363,7 +398,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    型号行自 Westmere 起全缺 `aes`、VAES 型号缺 `vaes`（BUG-011），
    补 17 + 7 个型号。NASM 对拍 75 例 0 差异，`test_lang_asm`
    5888→6042，Debug/Release 215/215。
-20. **2026-11-17 D2 F16C（D 系列第二片）**：`vcvtph2ps`/`vcvtps2ph`
+21. **2026-11-17 D2 F16C（D 系列第二片）**：`vcvtph2ps`/`vcvtps2ph`
    的 VEX 与 EVEX 三档宽度（10 行数据，形式 1974→1984、助记符
    969→971）。五条实测结论：源/目的宽度**恒差一档**（`xmm←m64`、
    `ymm←m128`、`zmm←m256`，同宽写法两侧都拒）；`hvm` 元组按**窄的
@@ -379,7 +414,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    ymm1, zmm2, {sae}, 3` 原编 `62 f3 7d 48`）。新增 56 个用例（31 正
    + 25 反），NASM 3.02 对拍 76 例 0 差异，10 个历史套件零回归；
    `test_lang_asm` 5776→5888，Debug/Release 215/215。
-21. **2026-11-16 D1 FMA3（D 系列首片）**：60 个助记符的 VEX 与 EVEX
+22. **2026-11-16 D1 FMA3（D 系列首片）**：60 个助记符的 VEX 与 EVEX
    形式（`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd`
    × 132/213/231 三序 × ps/pd/ss/sd），62 行数据展开 **156 个形式**
    （助记符 909→969，形式 1818→1974）；12 个 `$group` 模板，是本表
@@ -396,7 +431,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    兜底诊断插在 `imm_blocked` 之前）。新增 918 项检查，NASM 对拍 461
    例 0 差异，10 个历史套件零回归；`test_lang_asm` 4858→5776，Debug
    215/215。提交 `0ca0dcb`。
-22. **2026-11-16 B5 k 目的的比较形态（B5 收尾）**：本片 6 行——`vcmpps`/
+23. **2026-11-16 B5 k 目的的比较形态（B5 收尾）**：本片 6 行——`vcmpps`/
    `vcmppd`（各两行：full 向量 + 广播）、`vcmpss`/`vcmpsd`（各一行，
    `LIG`）；形式 1812→1818。六条实测结论：与同助记符的 VEX 形式**只靠
    目的类型区分**（k vs xmm），共存不歧义；`{k2}` 是**合并掩码**，故
@@ -408,7 +443,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    的位置从「只能最后一段」放宽到「任意操作数之后」，并补了「两个独立组
    并存报重复」的检查。新增 190 项检查，NASM 对拍 101 例 0 差异；
    `test_lang_asm` 4668→4858，Debug 215/215。提交 `dcaf63a`。
-23. **2026-11-16 B5 标量转换的 EVEX 形式**：本片 18 行——`vcvtss2sd`、
+24. **2026-11-16 B5 标量转换的 EVEX 形式**：本片 18 行——`vcvtss2sd`、
    `vcvtsd2ss`、`vcvt{t,}ss2si`/`vcvt{t,}sd2si`（r32/r64 各一）、
    `vcvtsi2ss`/`vcvtsi2sd`（寄存器与内存源各二）；形式 1794→1812。
    五条实测结论：舍入权限**逐条不同**（精度保持的 `vcvtss2sd` 与纯截断的
@@ -421,7 +456,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    「does not accept mask or broadcast decorators」，新增 168 项检查，
    NASM 对拍 87 例 0 差异；`test_lang_asm` 4500→4668，Debug 215/215。
    提交 `842fa35`。
-24. **2026-11-15 B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式**：本片
+25. **2026-11-15 B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式**：本片
    4 行——`vcomiss`/`vucomiss`（`LIG` + `T4`）、`vcomisd`/`vucomisd`
    （`W1` + `LIG` + `T8`）。四条实测结论：结果写 EFLAGS 故**没有掩码**，
    但新增了 `{sae}` 且属 **SAE 族**（`{rn-sae}` 一族拒绝）；`{sae}` 要求
@@ -432,7 +467,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    `f->nomask` 检查去掉 `rc` 一项；现有 19 行 NM 数据均未标 `ER`/`SAE`，
    行为不变）。新增 82 项检查，NASM 对拍 46 例 0 差异；`test_lang_asm`
    4418→4500，Debug 215/215。提交 `b17f805`。
-25. **2026-11-15 B5 `vpmovsx/zx` 半宽源扩展传送**：本片 36 行——
+26. **2026-11-15 B5 `vpmovsx/zx` 半宽源扩展传送**：本片 36 行——
    `vpmov{s,z}xbw/bd/bq/wd/wq/dq` 各三种宽度。形态特点是**源恒为半个
    目的宽度**（bw/wd/dq 系依次接 xmm/xmm/ymm，bd/bq/wq 系依次接
    xmm/xmm/xmm），写全宽源一律拒绝。三条实测结论：这些形式**没有广播**；
@@ -442,7 +477,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    `VPMOVSXWD`/`VPMOVSXDQ` 反而只要 `avx512f`（判据是目的元素粒度，
    不是源元素粒度）。新增 132 项检查，NASM 对拍 141 例全一致；
    `test_lang_asm` 4286→4418，Debug 215/215。提交 `ec52fcd`。
-26. **2026-11-15 B5 洗牌/解包与 dword 变量移位**：本片 46 行——
+27. **2026-11-15 B5 洗牌/解包与 dword 变量移位**：本片 46 行——
    `vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`、`vpermilps/pd`（imm8 与
    寄存器控制两形态）、`vshufps/pd`、`vunpck*`，并新登记
    `vpsllvd/vpsrlvd/vpsravd`。四条实测结论：`vpslldq/rldq` 的 EVEX
@@ -453,7 +488,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    `vprol/r`）本身**允许内存与广播**（Op/En FVI），此前 B1.2 只登记
    了寄存器形式，本次一并补齐 13 组。新增 84 项检查，NASM 对拍 87 例
    全一致；`test_lang_asm` 4202→4286，Debug 215/215。提交 `7a1278f`。
-27. **2026-11-15 B5 打包整数片的 EVEX 形式**：B5 第二片连做 24 行——
+28. **2026-11-15 B5 打包整数片的 EVEX 形式**：B5 第二片连做 24 行——
    `vpabsb/w/d`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`、`vpsubq`、
    `vpmuldq`、`vpmuludq`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。
    三条与「同族一致」直觉冲突的结论：`vpsadbw` 的 EVEX **没有掩码**
@@ -464,7 +499,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    新增 92 项检查，NASM 对拍 71 例全一致；`test_lang_asm` 4110→4202，
    Debug/Release 215/215。洗牌/`vpmovsx`/比较/转换片仍在清单里。
    提交 `b3218a1`。
-28. **2026-11-15 B5 数据移动与广播的 EVEX 形式**：`vmovaps` 等只有 VEX
+29. **2026-11-15 B5 数据移动与广播的 EVEX 形式**：`vmovaps` 等只有 VEX
    数据行的助记符用 xmm16-31 时报 `requires an EVEX form`。先用
    `temp/gs/vex_only.py` 把 164 个 VEX-only 助记符逐个问 NASM（512 位
    操作数模板 → 首字节是否 `0x62`），分成「EVEX 存在 / 不存在 / 换了
@@ -475,7 +510,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    **不接受任何装饰符**（标 `NM`）；`vmovq xmm, xmm` 的 EVEX 是 **W1**
    而 VEX 编 W0。新增 64 项检查，NASM 对拍 85 例全一致；`test_lang_asm`
    4046→4110，Debug/Release 215/215。提交 `149696e`。
-29. **2026-11-15 B4 嵌入式舍入/SAE、ER/PF、标量 range（P8 收尾）**：把
+30. **2026-11-15 B4 嵌入式舍入/SAE、ER/PF、标量 range（P8 收尾）**：把
    `rc` 装饰符从「仅标量 L0」放开到 SDM 的实际权限模型。关键结论是
    **`ER` 与 `SAE` 是两种不同权限**，不能互推——`vaddps`/`vdivps`/
    `vsqrtps`/`vscalefps`/`vcvtps2dq` 只收 `{rn,rd,ru,rz}-sae`，
@@ -492,7 +527,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    NASM 3.02 对拍 **105 例全一致**（C3 73 例、B2.5 76 例回归也全绿）；
    `test_lang_asm` 3966→4046，Debug/Release 215/215。**P8 全部完成**。
 
-30. **2026-11-15 C3 gather/scatter（VSIB）**：P8 里最大的一块改造，
+31. **2026-11-15 C3 gather/scatter（VSIB）**：P8 里最大的一块改造，
    RISK-04 的最高风险项。先写设计说明（`design-insn-tables.md` §4.1）并
    用 NASM 3.02 实测反推位布局，再动代码——实测纠正了两处旧认知：索引
    寄存器 bit4 落在 `EVEX.V'`（P2 bit3）而不是 P1 bit2，且 disp8×N 的 N
@@ -505,7 +540,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    VEX/SSE 不校验 rm 向量寄存器号、高位寄存器没有 EVEX 回退。新增 52 例，
    NASM 对拍 73 例全一致；`test_lang_asm` 3862→3966，Debug/Release
    215/215。**FR-32 转「已实现」**。
-31. **2026-11-15 B2.5 下半 DQ 族与 vfpclass 广播**：补 54 行 / 7 个新
+32. **2026-11-15 B2.5 下半 DQ 族与 vfpclass 广播**：补 54 行 / 7 个新
    助记符——源半宽加宽 `vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/
    `vcvtps2uqq`（DQ）、收窄 `vcvtqq2ps`/`vcvtuqq2ps`（DQ）、加宽
    `vcvtudq2pd`/`vcvtdq2pd`（F）各三宽度 + 内存 + 三档广播，另给
@@ -515,7 +550,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    改为由数据行 `BC<N>` 在匹配期确定、`f->bcst` 非 0 时跳过派生校验。
    新增 32 例，76 条编码经 NASM 核对 0 差异；`test_lang_asm`
    3798→3862，Debug/Release 215/215。**FR-31 转「已实现」**。
-32. **2026-11-15 B2.5 半宽收窄转换 + 广播数量参与匹配**：形式模型改造——
+33. **2026-11-15 B2.5 半宽收窄转换 + 广播数量参与匹配**：形式模型改造——
    广播数量升级为匹配条件（数据行 `BC2/BC4/BC8/BC16` → `InsnForm.bcst`），
    因为收窄转换与 `vfpclass` 的同一目的宽度跨两个 LL，`xmm,m64bcst` 的
    L0/L1 行操作数签名完全相同、靠行序只能命中一行。数据侧补完收窄族
@@ -525,7 +560,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    新增 24 例、字节经 NASM 核对；`test_lang_asm` 3754→3798，
    Debug/Release 215/215。FR-31 转「部分」：DQ 收窄族、宽/窄源转换与
    `vfpclass` 广播仍待做。
-33. **2026-11-15 B3 AVX-512VL 门控**：EVEX 形式的有效向量长度小于
+34. **2026-11-15 B3 AVX-512VL 门控**：EVEX 形式的有效向量长度小于
    512 位（xmm/ymm）时额外要求 `avx512vl`，关掉 `cpu avx512f` 下
    `vaddps xmm1{k1}, xmm2, xmm3` 被接受的错漏（RISK-01 的一个真实入口，
    FR-30 由「部分」转「已实现」）。数据层新增 `LIG` 标记解决「标量 EVEX
@@ -536,21 +571,21 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    改为 `avx512vl`/`skylake-avx512`（原写法描述的是现实中不存在的
    「有 DQ 无 VL」目标）；字节全部经 NASM 3.02 复核；
    `test_lang_asm` 3670→3754 项，Debug/Release 215/215。
-34. **2026-11-15 文档框架收尾（plan 拆分 + AGENTS 瘦身）**：
+35. **2026-11-15 文档框架收尾（plan 拆分 + AGENTS 瘦身）**：
    `development-plan.md` 拆成 `plan/roadmap.md`（阶段、任务组、范围、顺序、
    展望）与 `plan/risks.md`（9 条 RISK + 缓解与复审规则），原文件降为
    `Deprecated` 索引页以保住既有引用；`AGENTS.md` 606→484 行，把操作步骤
    移入 `process/ai-workflow.md` §2、代码风格清单交给 `c-coding-style.md`、
    测试细则交给 `process/tdd-policy.md` §8–§9，**§章节号全部不变**（决策
    见 ADR-0007）。门禁增加 `RISK-NN` 引用校验，自检 9→10 类。
-35. **2026-11-15 需求编号与追踪矩阵（03/07）**：新增 `docs/03-requirements.md`
+36. **2026-11-15 需求编号与追踪矩阵（03/07）**：新增 `docs/03-requirements.md`
    （46 条 FR + 6 条 NFR，按编码家族分组，不按助记符逐条编）与
    `docs/07-traceability.md`（FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵 +
    覆盖缺口表）；`check_docs.py` 增加 FR/NFR 引用完整性与追踪覆盖校验，
    自检 7→9 类；`00-index` 的 03/07 由「空缺」改为已建。矩阵本身暴露的
    事实：FR-30 只有正例没有 VL 负例、FR-31～33 未实现、NFR-01 仅 Windows
    实测。
-36. **2026-11-15 文档框架移植（P2 机制补齐）**：`docs/process/` 补齐到 10 份
+37. **2026-11-15 文档框架移植（P2 机制补齐）**：`docs/process/` 补齐到 10 份
    （新增 DoR / DoD / tdd-policy / document-versioning /
    notification-protocol / branching-strategy）；新增 `docs/01-charter.md`
    （范围、Non-goals、INV-01～08、安全边界）、`02-glossary.md`、
@@ -563,7 +598,7 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    留档 `temp/build-legacy-20261115`）。受控文档 24→38 份、48 处 ID 引用
    纳入校验；代码零改动，沿用 Debug/Release 215/215。
 
-37. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
+38. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
    机制——`docs/00-index.md`（文档地图）、`docs/adr/`（模板 + 索引 +
    6 条回溯 ADR）、`docs/process/`（ai-workflow / task-card /
    session-handoff / change-control）、`.ai/`（任务卡 / 交接 / Bug 台账）；
@@ -571,45 +606,45 @@ ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8
    头部改由 `tests/gen_test_docs.py` 输出；新增 `tests/check_docs.py`
    门禁（含 4 类错误注入自检）并注册 CTest，用例 214→215。
    既有文档名、`AGENTS.md` 红线、§6.1 验证矩阵均未改动。
-38. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
+39. **2026-11-11 文档：新增指令开发指南与读者区分**：新增
    `docs/guide-add-instruction.md`（读者与阅读路径、步骤 0–8、编码
    事实速查、测试矩阵、B2 实测陷阱、手动清单）；`AGENTS.md` §9.1
    增加“读者”列与“按角色速查”；status 文档地图同步读者列；
    design/testing/plan/syntax 顶部增加读者说明或指南链接。纯文档，
    `gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-39. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
+40. **2026-11-11 B2.1–B2.4 AVX-512BW/DQ 数据批次**：BW 整数/比较/
    打包 47 行（含复核补测的 6 个广播行）、BW 移位与掩码传送 13 行、
    DQ 位逻辑/分类/抽取插入/范围 28 行、DQ 全宽 W1 转换 12 行；
    形式 1362→1462、助记符 833→853；测试 52+25+33+16 正例与
    12+14+18+10 负例，复核补测另加 28 正例 + 7 负例；NASM 3.02 +
    iced-x86 1.22.0 双重核对；test_lang_asm 3296→3726 项检查；
    Debug/Release 214/214。
-40. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
+41. **2026-11-11 流程：新会话阅读分级与摘要输出**：`AGENTS.md` §12
    增加阅读分级与标题定位命令，§5.1 禁止整读生成物/大型数据文件；
    status 顶部加阅读提示与摘要模式命令；log 顶部加禁止整读说明。
    纯文档，`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过。
-41. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
+42. **2026-11-11 仓库：文本文件换行统一为 LF**（`6e4573c`）：新增
    `.gitattributes`/`.editorconfig`/`.vscode/settings.json`；14 个
    CRLF/混合文件一次性归一化（内容零变化）；`AGENTS.md` §8 记录策略；
    `.git-blame-ignore-revs` 记录归一化提交（本地用 `git blame -w`
    跳过行尾噪声）。Debug/Release 214/214。
-42. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
+43. **2026-11-11 规范：纯文档改动免于重跑构建与 ctest**：
    §6.1 验证矩阵与各节例外措辞同步；纯文档只要求相关文档检查。
-43. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
+44. **2026-11-11 文档：宏实参分解算法说明**（`ab24573`）：`macro-system.md`
    §3.3 补 `parse_args`/`split_args` 的 depth/brace 规则与示例，
    网站 `docs/web/index.html` 同步；纯文档，无行为变化。
-44. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
+45. **2026-11-11 B1.7 掩码↔向量传送**（`2b342ca`）：`vpmovm2d/q`（k 在
    EVEX ModRM.rm）与 `vpmovd2m/q2m`（k 在 ModRM.reg）4 行；新增
    `NM` 标志拒绝装饰符；形式 1358→1362、助记符 829→833。
-45. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
+46. **2026-11-11 C1 掩码寄存器指令**（`2d162de`）：67 行数据；`k` 放开
    为 ModRM.reg/rm 与 VEX.vvvv 源；新增 `E_KREG` 诊断；形式 1291→1358、
    助记符 778→829。修正计划预设：掩码指令是 VEX 编码而非 EVEX。
-46. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
+47. **2026-11-11 C2 + B1.1 + B1.4**（`ebff9a0`）：`.T2`/`m256`、`/s`
    掩码目的与内存目的 `{z}` 校验、标量 T1S；传送/广播、压缩/扩展、
    18 个窄化存储助记符。
-47. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
+48. **2026-11-11 词法 DFA 文档 / `--dump-tokens` + `empty_ws`**
    （`70a21bc`）：独立计划 6 个任务完成；差分语料 100 条。
-48. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
+49. **2026-11-10 B1.5/B1.6**（`c9bfd26`）：算术扩展与 CD 计数/冲突。
 
 ## 下一步（建议顺序）
 
@@ -656,7 +691,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 
 | 事项 | 状态/影响 | 去向 |
 | --- | --- | --- |
-| 16 位模式未覆盖面 | `enter`、32 位宽度的分支（`jmp eax`/`jmp dword [bx]`，NASM 编 `66 FF E0`，属 G4）、`fs`/`gs` 段前缀、moffs 的符号重定位（`mov al, [msg]` 回退 ModRM，多 1 字节，ADR-0012 D5） | 8086 短编码与别名已落地（TC-009 / ADR-0012，2026-11-18：`inc ax`=`40`、`xchg ax, bx`=`93`、`mov ax,[0x1234]`=`A1 34 12`、`add al,0x12`=`04 12`、`retn`/`loopz`/`loopnz`；只在 `bits 16` 生效，`bits 64` 字节零变化，对拍矩阵 `same` 210→240、`len` 53→26）；**段超越前缀、远指针、近间接分支与 `push`/`pop` 裸内存在 2026-11-18 全部落地**（TC-002 / ADR-0009、TC-006、TC-007：`es:[bx]`、`jmp seg:off`、`jmp far [mem]`、`les`/`lds`、`FF /4`/`FF /2`、`FF /6`/`8F /0`，字节与 NASM 3.02 逐例一致）。**移位计数 1 不属缺口**：`D0`/`D1` 是 8086 唯一合法编码（TC-004）；`cpu 8086` 已对 186 专有形式报能力缺口（TC-003，ADR-0010）；286/386/586 边界仍未门控。**助记符缺口已收口**：TC-005 补 `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`，TC-002 补 `les`/`lds` 后，8086 清单只剩 `esc` 未支持。**64 位侧另有一处放行过宽**：`push es`/`pop es` 等六条在 `bits 64` 仍编出单字节（NASM 报 `instruction not supported in 64-bit mode`），见 BUG-014（`FIXED` 规格无模式门控能力，等 G4 一起做） |
+| 16 位模式未覆盖面 | `enter`、32 位宽度的分支（`jmp eax`/`jmp dword [bx]`，NASM 编 `66 FF E0`，属 G4）、`fs`/`gs` 段前缀、moffs 的符号重定位（`mov al, [msg]` 回退 ModRM，多 1 字节，ADR-0012 D5） | 8086 短编码与别名已落地（TC-009 / ADR-0012，2026-11-18：`inc ax`=`40`、`xchg ax, bx`=`93`、`mov ax,[0x1234]`=`A1 34 12`、`add al,0x12`=`04 12`、`retn`/`loopz`/`loopnz`；只在 `bits 16` 生效，`bits 64` 字节零变化，对拍矩阵 `same` 210→240、`len` 53→26）；**段超越前缀、远指针、近间接分支与 `push`/`pop` 裸内存在 2026-11-18 全部落地**（TC-002 / ADR-0009、TC-006、TC-007：`es:[bx]`、`jmp seg:off`、`jmp far [mem]`、`les`/`lds`、`FF /4`/`FF /2`、`FF /6`/`8F /0`，字节与 NASM 3.02 逐例一致）。**移位计数 1 不属缺口**：`D0`/`D1` 是 8086 唯一合法编码（TC-004）；`cpu 8086` 已对 186 专有形式报能力缺口（TC-003，ADR-0010）；`0F` 整段映射与 286 以上助记符已按引入层级门控（TC-010 / ADR-0012 D2/D3：`cpu 8086` 报「`0F` 指令不存在」，长条件分支展开为 `75 03 E9 <rel16>`；对拍矩阵 `same` 240→275、`len` 26→0、`nasm_err` 2→0）。**助记符缺口已收口**：TC-005 补 `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`，TC-002 补 `les`/`lds` 后，8086 清单只剩 `esc` 未支持。**64 位侧另有一处放行过宽**：`push es`/`pop es` 等六条在 `bits 64` 仍编出单字节（NASM 报 `instruction not supported in 64-bit mode`），见 BUG-014（`FIXED` 规格无模式门控能力，等 G4 一起做） |
 | 清单（`-l`）只有语句级记录 | 不含符号表与交叉引用表；宏展开语句不标注「来自宏」；`nobits` 的 `res*` 只显示源码不显示长度 | 可选增强，未排期；已写入 `syntax-v0.1.md` §9.7 |
 | `bits 32` 未实现 | 报 `32-bit output is not implemented yet; use bits 16 or bits 64`，不静默按 64 位处理 | roadmap §8（G4） |
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
@@ -713,11 +748,11 @@ Debug/Release 完整 ctest 均 **224/225**（唯一失败是并行工作线新�
 | `insns.dat` 数据行 | 2557 行（含注释）；2209 个形式、1042 个助记符 |
 | 操作数类型词 | 73 个 |
 | 编码规格 | 9 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS） |
-| CTest 用例 | 231（Debug/Release 均全通过；清单 1 正常 + 7 失败） |
-| `test_lang_asm` 检查项 | 6970（含 16 位正反例、8086 短编码与 moffs、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、清单结构与边界） |
+| CTest 用例 | 232（Debug/Release 均全通过；清单 1 正常 + 7 失败） |
+| `test_lang_asm` 检查项 | 7060（含 16 位正反例、8086 短编码与 moffs、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、清单结构与边界） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 47 份；556 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验 |
-| 需求编号 | 72 条 FR + 6 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
+| 受控文档 | 55 份；633 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验 |
+| 需求编号 | 74 条 FR + 6 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 

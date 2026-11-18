@@ -884,6 +884,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_lang_8086_branch
+    GROUP "正常用例"
+    PURPOSE "验证 cpu 8086 下的长条件分支展开：目标超出 rel8 时不用 386 的 0F 8x，而是「取反的短跳 + jmp rel16」5 字节（je→75 03 E9、jne→74 03 E9），jmp 的 rel16 仍用 8086 原生的 E9，rel8 内的 jcc 仍用短分支"
+    CONDITIONS "输入 <golden>/cases/lang_8086_branch.tasm（bits 16 + cpu 8086 + org 0x7C00，跨 200 字节的前向与后向分支，共 220 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_branch.hex（与 NASM 3.02 的 bits 16/cpu 8086 逐字节一致；展开形态另用 iced-x86 1.22.0 按 16 位核对「取反条件 + jmp 目标」）"
+    RESULTS "通过：字节以 7503e9d000 7403e9cb00 e9c800 开头、以 e928ff 7401 90 90 收尾；失败：字节差异，多为长条件分支仍发 0F 8x（缺展开）、展开时条件未取反、jmp 也未展开（错发 EB/E9 混用）、或 jmp 的 rel16 被误当条件分支展开"
+)
+
+tatum_case_descr(
     NAME golden_line_markers
     GROUP "正常用例"
     PURPOSE "验证 --line-markers 在输出中插入 %line 指令，使注释、宏定义与宏调用展开后的内容仍指向源文件原始行号与路径"

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.63
+version: 0.64
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2421,3 +2421,51 @@ source_of_truth: true
   写明「清单与二进制必须同批产出」。
   教训：**比对工具的输入若由别的步骤生成，那个步骤必须同时刷新它**；
   时间戳比内容更容易发现这种漂移（清单 09:15 / 二进制 10:14）。
+
+## 2026-11-18 G6：`0F` 映射门控与长条件分支展开（TC-010 / ADR-0012 D2/D3）
+
+- **问题**：`cpu 8086` 只是「按 186 边界门控」（TC-003），286 起才有的
+  `0F` 整段操作码空间从未被挡——`movzx ax, al`（`0F B6 C0`）、`lgdt [bx]`
+  （`0F 01 17`）、`cpuid`（`0F A2`）在 8086 目标下照编。更要紧的是长条件
+  分支：目标超出 rel8 时直接发 `0F 8x`，这串字节在 8086 上不是条件跳转，
+  属**正确性**缺陷而非「编码不优」。两者合起来正是对拍矩阵里仅剩的
+  `len` 缺口（26 例）与 `nasm_err`（2 例）。
+- **取向一：门控做在映射级，不做在行级**。`enc_insn_db` 匹配成功后先判
+  `map != 0 && br == 0 && !cpu_has(CPU_FEAT_I286)`，一条规则覆盖
+  `0F`/`0F38`/`0F3A` 三张表；行级 feature 另按引入层级补 42 行，供
+  `cpu 286`/`cpu 386` 精确门控。被否决的是「只逐行标 feature」：42 行
+  `0F` 之外还有 13 条 `FIXED` 行（`cpuid`/`rdtsc`/`ud2`…）本身没有
+  `map` 字段，只能靠 feature；两套混用漏一行就漏一条 386 指令。
+- **`br != 0` 这一条不能省**：`jcc` 的 rel16（`0F 8x`）与 rel8（`7x`）
+  共用一行 `BR.jcc:8x:7x`，在映射级连短形式一起挡掉会把 `je` 弄失效。
+- **取向二：长条件分支展开，不报错**。无 i386 时 `jcc` 越界改为
+  `75 03 E9 <rel16>`——取反的短跳（`opc2 ^ 0x01`）跳过紧随的 `jmp rel16`，
+  共 5 字节，与 NASM 3.02 同形。`jmp` 的 rel16 是 8086 原生 `E9`，不展开；
+  `--branch-relax none` 且无 i386 时改报错，不产错码。
+  `branch_near` 由二态扩为三态（0 短 / 1 近 / 2 展开），判据取
+  `cpu_has(CPU_FEAT_I386)` 而非数据行 feature（同一行两形态，标 feature
+  会连 rel8 一起挡）。
+- **踩坑一**：`rec->expand` 第一版只判 `bits == 16 && !cpu_has(I386)`，
+  `jmp` 也进了展开路径，`opc2` 为 0 → `0 ^ 1 = 1`，产物变成 `EA 03 E9 …`
+  （看起来像 `jmp far`）。修法是加 `f->br == 2` 限定——三态数组被两类
+  分支共用，任一方漏限定都会串味。
+- **踩坑二**：改 `mode` 时把 `short_only` 并进了 `mode == 0` 分支，而
+  `BR.sjmp` 的操作码登记在 `f->opc`、`opc2` 为 0，`loopz`/`loopnz` 立刻
+  编成 `00 FE`。Golden `lang_8086_short` 与 `iced_check` 交替报错才暴露
+  （前者字节差、后者 28 例 mismatch）。修法：`short_only` 恢复独立一支。
+- **诊断优先级**：8086 上报「`0F` 指令不存在于 8086」比报「`movzx`
+  需要 i386」更根本，故映射级门控**覆盖**已记录的行级要求；`FIXED` 行
+  与 286+ 目标仍报具体能力位（`cpuid` → `requires i486`、`rdtsc` →
+  `requires Pentium`、`cmovz` → `requires P6`，用 `cpu_feat_name()` 的
+  显示名断言）。手写路径 `enc_desc_rm`/`enc_desc_mem` 不经数据库，入口
+  各加一道同样的门控。
+- **验证**：`test_lang_asm` 6970 → **7060** 项（+64：8086/286/386 三段
+  门控矩阵、前向/回跳/rel8 内/386 仍用 `0F 84`/`loop` 越界展开矩阵）；
+  新 Golden `lang_8086_branch`（220 字节，`cpu 8086` + `org 0x7C00`，
+  与 NASM 3.02 逐字节一致）；`nasm_diff_8086` 299 例 `same` 240→**275**、
+  `len` 26→**0**、`nasm_err` 2→**0**、`mismatch` 0；`iced_check_8086`
+  276 例回读 0 mismatch（新增「取反短跳 + `jmp`」判据，原判据是「必须
+  一条指令」）；完整 ctest Debug/Release 均 232/232。
+- **影响面**：`bits 64` 字节零变化（映射级只在无 i286 时触发，展开只在
+  `bits 16` 且无 i386）；`bits 16` + 默认 cpu 仍用 `0F 8x`，Golden 不变；
+  `insns.dat` 只改 feature 列（第 4 列），形式数 2209 / 助记符 1042 不变。

@@ -1659,26 +1659,26 @@ xchg        gprmW,gprW        GPR.NONE:87/s            -
 xchg        gpr8,gprm8        GPR.NONE:86/r            -
 xchg        gprW,gprmW        GPR.NONE:87/r            -
 
-xadd        gprm8,gpr8        GPR.0F:C0/s              -
-xadd        gprmW,gprW        GPR.0F:C1/s              -
-cmpxchg     gprm8,gpr8        GPR.0F:B0/s              -
-cmpxchg     gprmW,gprW        GPR.0F:B1/s              -
+xadd        gprm8,gpr8        GPR.0F:C0/s              i486
+xadd        gprmW,gprW        GPR.0F:C1/s              i486
+cmpxchg     gprm8,gpr8        GPR.0F:B0/s              i486
+cmpxchg     gprmW,gprW        GPR.0F:B1/s              i486
 
-bswap       gpr32             GPR.0F:C8/o              -
-bswap       gpr64             GPR.0F:C8/o              -
+bswap       gpr32             GPR.0F:C8/o              i486
+bswap       gpr64             GPR.0F:C8/o              i486
 
-movsx       gpr16,rm8         GPR.0F:BE/r              -
-movsx       gpr32,rm8         GPR.0F:BE/r              -
-movsx       gpr32,rm16        GPR.0F:BF/r              -
-movsx       gpr64,rm8         GPR.0F:BE/r              -
-movsx       gpr64,rm16        GPR.0F:BF/r              -
+movsx       gpr16,rm8         GPR.0F:BE/r              i386
+movsx       gpr32,rm8         GPR.0F:BE/r              i386
+movsx       gpr32,rm16        GPR.0F:BF/r              i386
+movsx       gpr64,rm8         GPR.0F:BE/r              i386
+movsx       gpr64,rm16        GPR.0F:BF/r              i386
 movsx       gpr64,rm32        GPR.NONE:63/r            -
 
-movzx       gpr16,rm8         GPR.0F:B6/r              -
-movzx       gpr32,rm8         GPR.0F:B6/r              -
-movzx       gpr32,rm16        GPR.0F:B7/r              -
-movzx       gpr64,rm8         GPR.0F:B6/r              -
-movzx       gpr64,rm16        GPR.0F:B7/r              -
+movzx       gpr16,rm8         GPR.0F:B6/r              i386
+movzx       gpr32,rm8         GPR.0F:B6/r              i386
+movzx       gpr32,rm16        GPR.0F:B7/r              i386
+movzx       gpr64,rm8         GPR.0F:B6/r              i386
+movzx       gpr64,rm16        GPR.0F:B7/r              i386
 
 # ---------------- 通用寄存器：算术与逻辑 ----------------
 
@@ -1720,7 +1720,7 @@ $negnot gprmW  GPR.NONE:F7/{p:X} -
 
 imul        gprm8             GPR.NONE:F6/5            -
 imul        gprmW             GPR.NONE:F7/5            -
-imul        gprW,gprmW        GPR.0F:AF/r              -
+imul        gprW,gprmW        GPR.0F:AF/r              i386
 imul        gprW,gprmW,imm    GPR.NONE:6B/r+ibs        i80186
 imul        gprW,gprmW,imm    GPR.NONE:69/r+iz         i80186
 imul        gprW,imm          GPR.NONE:69/r+iz         i80186
@@ -1760,17 +1760,17 @@ $rot gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
 $rot gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
 
 
-bt          gprmW,gprW        GPR.0F:A3/s              -
-bt          gprmW,imm         GPR.0F:BA/4+ib           -
-bts         gprmW,gprW        GPR.0F:AB/s              -
-bts         gprmW,imm         GPR.0F:BA/5+ib           -
-btr         gprmW,gprW        GPR.0F:B3/s              -
-btr         gprmW,imm         GPR.0F:BA/6+ib           -
-btc         gprmW,gprW        GPR.0F:BB/s              -
-btc         gprmW,imm         GPR.0F:BA/7+ib           -
+bt          gprmW,gprW        GPR.0F:A3/s              i386
+bt          gprmW,imm         GPR.0F:BA/4+ib           i386
+bts         gprmW,gprW        GPR.0F:AB/s              i386
+bts         gprmW,imm         GPR.0F:BA/5+ib           i386
+btr         gprmW,gprW        GPR.0F:B3/s              i386
+btr         gprmW,imm         GPR.0F:BA/6+ib           i386
+btc         gprmW,gprW        GPR.0F:BB/s              i386
+btc         gprmW,imm         GPR.0F:BA/7+ib           i386
 
-bsf         gprW,gprmW        GPR.0F:BC/r              -
-bsr         gprW,gprmW        GPR.0F:BD/r              -
+bsf         gprW,gprmW        GPR.0F:BC/r              i386
+bsr         gprW,gprmW        GPR.0F:BD/r              i386
 
 # ---------------- 通用寄存器：栈与流程 ----------------
 
@@ -1810,14 +1810,14 @@ retn        imm               GPR.NONE:C2/n+iw         -
 
 int         imm               GPR.NONE:CD/n+ib         -
 nop         void              FIXED.90                 -
-syscall     void              FIXED.0F05               -
+syscall     void              FIXED.0F05               x86-64
 
 # ---------------- 固定字节（通用寄存器族） ----------------
 
 leave       void              FIXED.C9                 i80186
 int3        void              FIXED.CC                 -
 hlt         void              FIXED.F4                 -
-ud2         void              FIXED.0F0B               -
+ud2         void              FIXED.0F0B               i386
 clc         void              FIXED.F8                 -
 stc         void              FIXED.F9                 -
 cmc         void              FIXED.F5                 -
@@ -1831,17 +1831,17 @@ cdqe        void              FIXED.m64.4898           -
 cwd         void              FIXED.o16.99             -
 cdq         void              FIXED.o32.99             -
 cqo         void              FIXED.m64.4899           -
-cpuid       void              FIXED.0FA2               -
-rdtsc       void              FIXED.0F31               -
-rdpmc       void              FIXED.0F33               -
-rdmsr       void              FIXED.0F32               -
-wrmsr       void              FIXED.0F30               -
-sysenter    void              FIXED.0F34               -
-sysexit     void              FIXED.0F35               -
-swapgs      void              FIXED.m64.0F01F8         -
-invd        void              FIXED.0F08               -
-wbinvd      void              FIXED.0F09               -
-clts        void              FIXED.0F06               -
+cpuid       void              FIXED.0FA2               i486
+rdtsc       void              FIXED.0F31               i586
+rdpmc       void              FIXED.0F33               i686
+rdmsr       void              FIXED.0F32               i586
+wrmsr       void              FIXED.0F30               i586
+sysenter    void              FIXED.0F34               i686
+sysexit     void              FIXED.0F35               i686
+swapgs      void              FIXED.m64.0F01F8         x86-64
+invd        void              FIXED.0F08               i486
+wbinvd      void              FIXED.0F09               i486
+clts        void              FIXED.0F06               i286
 cli         void              FIXED.FA                 -
 sti         void              FIXED.FB                 -
 
@@ -1910,11 +1910,11 @@ loopnz      imm               BR.sjmp:E0               -
 
 
 $group cmovcc {cmovo:40, cmovno:41, cmovb:42, cmovc:42, cmovnae:42, cmovae:43, cmovnb:43, cmovnc:43, cmove:44, cmovz:44, cmovne:45, cmovnz:45, cmovbe:46, cmovna:46, cmova:47, cmovnbe:47, cmovs:48, cmovns:49, cmovp:4A, cmovpe:4A, cmovnp:4B, cmovpo:4B, cmovl:4C, cmovnge:4C, cmovge:4D, cmovnl:4D, cmovle:4E, cmovng:4E, cmovg:4F, cmovnle:4F}
-$cmovcc gprW,gprmW  GPR.0F:{p}/r -
+$cmovcc gprW,gprmW  GPR.0F:{p}/r i686
 
 
 $group setcc {seto:0, setno:1, setb:2, setc:2, setnae:2, setae:3, setnb:3, setnc:3, sete:4, setz:4, setne:5, setnz:5, setbe:6, setna:6, seta:7, setnbe:7, sets:8, setns:9, setp:A, setpe:A, setnp:B, setpo:B, setl:C, setnge:C, setge:D, setnl:D, setle:E, setng:E, setg:F, setnle:F}
-$setcc gprm8  GPR.0F:9{p:X}/0 -
+$setcc gprm8  GPR.0F:9{p:X}/0 i386
 
 # ---------------- AVX-512 基础：位逻辑、掩码传送 ----------------
 # EVEX.NDS 打包整数位逻辑（vzx 族：xmm/ymm/zmm 等宽）

@@ -1,7 +1,7 @@
 ---
 title: 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 adr_id: ADR-0012
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -10,8 +10,8 @@ source_of_truth: true
 
 # ADR-0012 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 
-- **状态**：Accepted（2026-11-18 批准；TC-009 已实施并于同日完成，
-  TC-010 仍待开工）
+- **状态**：Accepted（2026-11-18 批准；TC-009 与 TC-010 均已实施并于
+  同日完成）
 - **日期**：2026-11-18
 - **影响范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
   `src/lang_asm.c`、`src/lang_insn_tables.h`（生成物）、
@@ -152,6 +152,10 @@ TC-009（短编码 + 别名）与 TC-010（0F 门控 + 长分支展开）。
    `len`/`tatum_err`/`nasm_err` 改成 `same`/`both_err`；`len` 应从 53
    降到只剩 `jmp short` 一类，`tatum_err` 只剩 loop 越界，`nasm_err`
    归零。脚本里的 `EXPECT` 表就是「已登记差异」的唯一清单。
+   **实测（2026-11-18，TC-010 完成后）**：299 例、`same` 275、
+   `bytes` 1、`tatum_err` 8、`both_err` 15、`mismatch` 0——`len` 与
+   `nasm_err` 均已归零，`tatum_err` 剩 `jmp short`、越界 `loop` 与
+   `cs stosb` 三类刻意更严格的写法。
 3. **解码回读**：`tests/compare_nasm/iced_check.py`（CTest:
    `iced_check_8086`）对同一套用例用 iced-x86 反汇编 tatum 的产物，
    核对长度、指令条数、助记符与寄存器宽度——短编码改动后这条必须
@@ -166,8 +170,11 @@ TC-009（短编码 + 别名）与 TC-010（0F 门控 + 长分支展开）。
 
 1. **TC-009（L2）**：短编码 + 别名。数据层为主，新增 `MOFFS` 规格与
    `al`/`moffs*` 类型词，改 `emit_gpr_form` 的 `/o` 取号规则。
+   ✅ 已完成（2026-11-18，提交 `8201076`）。
 2. **TC-010（L2）**：`0F` 通用门控 + feature 补标 + 长条件分支展开。
    依赖 TC-009 不深，但排在后面是为了让「字节变化」与「行为变化」
-   各自独立成一次提交。
+   各自独立成一次提交。✅ 已完成（2026-11-18）。
 3. 两项都完成后更新 `development-status.md`、`roadmap.md` §8
    （G3 完成、G6 部分前置）、`syntax-v0.1.md` §9.6/§9.7。
+   ✅ 已完成：§8 的 G3/G6 两行均标为已完成，G6 从「部分前置」升级为
+   独立条目。

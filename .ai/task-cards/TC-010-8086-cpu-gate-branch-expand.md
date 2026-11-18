@@ -2,7 +2,7 @@
 card_id: TC-010
 title: cpu 8086 的 0F 门控与长条件分支展开
 level: L2
-status: Proposed
+status: Done
 owner: funnyddq
 created: 2026-11-18
 related_adr: [ADR-0012]
@@ -12,10 +12,10 @@ related_inv: [INV-01, INV-06]
 
 # TC-010 `cpu 8086` 的 `0F` 门控与长条件分支展开
 
-> **状态说明**：本卡为 `Proposed`（2026-11-18）。改动会让既有输入
-> 从「照编」变成报错、让 `cpu 8086` 下的长条件分支字节变化，属
-> `change-control.md` §1 的「语言可见行为」+「编码器核心代码」，
-> 按 L2 走。先有 ADR-0012，卡与 ADR 一并确认后再动代码。
+> **状态说明**：本卡为 `Done`（2026-11-18 完工，同一日由用户批准后实施）。
+> 改动让既有输入从「照编」变成报错、让 `cpu 8086` 下的长条件分支字节
+> 变化，属 `change-control.md` §1 的「语言可见行为」+「编码器核心代码」，
+> 按 L2 走：先有 ADR-0012，卡与 ADR 一并确认后再动代码。
 
 ## 目标
 
@@ -218,16 +218,24 @@ related_inv: [INV-01, INV-06]
 
 ## 验收
 
-- [ ] 红阶段：门控与展开两套新断言在改动前失败，原因与预期一致
-- [ ] 绿阶段：`test_lang_asm` 全绿
-- [ ] 新 Golden 通过；`gen_test_docs.py` 重生成后 `--check` 通过
-- [ ] 对拍矩阵 `nasm_diff_8086` 全绿（`nasm_err` 2 → 0，`jcc` 项从
-      `len` 改 `same`）
-- [ ] 完整 Debug 与 Release ctest 全通过
-- [ ] `check_insn_tables.py` 通过（42 行 feature 变化后重新生成）
-- [ ] 四道文档门禁通过；受控文档一轮 `+0.1`
-- [ ] `bits 64` 与 `bits 16` 默认 cpu 的字节零变化（逐条断言锁死）
-- [ ] ADR-0012 转 `Accepted`，索引行同步
+- [x] 红阶段：既有断言 `asm_ok("bits 16\ncpu 8086\nmovzx ax, al\n")` 在
+      映射级门控落地后先红（它原本锁的是「本批没有越权门控」）——这条
+      反面断言被删除，由门控矩阵取代。展开矩阵与 286/386 矩阵是**新增**
+      断言，改动前的字节由 §目标 的「现产物」列与对拍矩阵的 `len 26`
+      留痕，未单独跑一次全红
+- [x] 绿阶段：`test_lang_asm` 全绿（**7060** 项，6970 → 7060，+64）
+- [x] 新 Golden `lang_8086_branch`（220 字节）通过；与 NASM 3.02 逐字节
+      一致；`gen_test_docs.py` 重生成后 `--check` 通过（232 用例）
+- [x] 对拍矩阵 `nasm_diff_8086` 全绿：299 例、`same` **240 → 275**、
+      `len` **26 → 0**、`nasm_err` **2 → 0**、`bytes` 1、`tatum_err` 8、
+      `both_err` 15、`mismatch` 0
+- [x] 完整 Debug 与 Release ctest：**均 232/232 全通过**
+- [x] `check_insn_tables.py` 通过（2209 形式 / 1042 助记符，header 一致）
+- [x] 四道文档门禁通过；受控文档一轮 `+0.1`
+- [x] `bits 64` 与 `bits 16` 默认 cpu 的字节零变化（`bits 64` 的
+      `sldt`/`movzx` 基线、`bits 16` 默认 cpu 的 `je` 仍 `0F 84` 逐条断言
+      锁死；`golden_lang_8086_branch` 之外无 Golden 字节变化）
+- [x] ADR-0012 保持 `Accepted`，索引行无变化（内容变更记在 ADR 的 §5/§6）
 - [ ] 提交（`feat(lang-asm): TC-010 ...`）——待授权
 
 ## 需要同步的文档
@@ -239,3 +247,75 @@ related_inv: [INV-01, INV-06]
 - `docs/plan/roadmap.md` §8（G6 前置：8086 侧 `0F` 门控已完成）
 - `docs/03-requirements.md`、`docs/07-traceability.md`（实现时登记 FR）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
+
+## 实际改动 / 偏离项（完成后填写）
+
+- **实际改动**
+  - `src/lang_asm.c`
+    - `cpu_allows()`：为 `CPU_FEAT_I286` 加专用文案
+      `instruction '%s' requires 80286 or later (0F-prefixed opcodes do
+      not exist on the 8086)`。
+    - `enc_insn_db()`：在 `tag == MATCH_OK` 之后、逐形式能力检查之前插入
+      映射级门控——`map != 0 && br == 0 && !cpu_has(a, CPU_FEAT_I286)`
+      命中即置 `feat_blocked = CPU_FEAT_I286`、`feat_full = true` 并
+      `continue`，**无条件覆盖**已记录的行级要求。
+    - `enc_desc_rm()` / `enc_desc_mem()`：入口各加一道
+      `cpu_allows(a, CPU_FEAT_I286, …)`（手写编码路径不经数据库）。
+    - `BranchRec` 新增 `bool expand`；`Asm.branch_near` 注释改为三态。
+    - `emit_branch_form()`：`mode` 语义由布尔扩为 0/1/2，`mode == 2` 写
+      `put8(f->opc2 ^ 0x01)` + `0x03` + `0xE9`；`short_only` 恢复独立
+      一支用 `f->opc`；关掉松弛（`--branch-relax none`）且无 i386 时
+      报错而非产错码。记录处 `rec->expand = f->br == 2 && a->bits == 16
+      && !cpu_has(a, CPU_FEAT_I386)`。
+    - `relax_step()`：`branch_near[rec->stmt] != 0` 时跳过；放不下时置
+      `rec->expand ? 2 : 1`。
+  - `tools/insns.dat`：42 行只改第 4 列（feature）——`i386` 的
+    `movsx`(5)/`movzx`(5)/`bt` 族(8)/`bsf`/`bsr`(2)/`imul gprW,gprmW`(1)/
+    `$setcc`(1)/`ud2`(1)，`i486` 的 `xadd`(2)/`cmpxchg`(2)/`bswap`(2)/
+    `cpuid`/`invd`/`wbinvd`，`i586` 的 `rdtsc`/`rdmsr`/`wrmsr`，`i686` 的
+    `rdpmc`/`sysenter`/`sysexit`/`$cmovcc`，`x86-64` 的
+    `syscall`/`swapgs`，`i286` 的 `clts`。
+  - `src/lang_insn_tables.h`：`gen_insn_tables.py` 重生成（1042 助记符 /
+    2209 形式；184 行 `.feat` 由 `0` 变为 `CPU_FEAT_*`）。
+  - `tests/unit/test_lang_asm.c`：删除 `cpu 8086` 下 `movzx` 成功的旧
+    断言；新增门控矩阵（`movzx`/`movsx`/`lgdt`/`smsw`/`setz`/`cmovz`/
+    `bt`/`xadd` 在 8086 上报 286 文案，`cpuid` → `requires i486`、
+    `ud2` → `requires i386`；286 侧 `lgdt [bx]` = `0F 01 17`、
+    `smsw ax` = `0F 01 E0`、`movzx` → `requires i386`；386 侧
+    `movzx` = `0F B6 C0`、`setz` = `0F 94 C0`、`cpuid` → `requires i486`、
+    `rdtsc` → `requires Pentium`、`cmovz` → `requires P6`）与展开矩阵
+    （前向 `je`/`jne`/`jmp`、回跳 `je`、386 仍 `0F 84`、rel8 内
+    `74 01 90`、`loop` 越界仍报错）。
+  - `tests/compare_nasm/nasm_diff.py`：删除 26 条 `jcc … 0x7C10` 的
+    `EXPECT = "len"` 登记（改回默认 `same`），`movzx`/`lgdt` 由
+    `nasm_err` 改 `both_err`，docstring 的 `len` 示例改成说明。
+  - `tests/compare_nasm/iced_check.py`：新增 `INVERSE` 取反表、
+    `hex_operand()` 与 `jcc_expanded_problem()`——解码出两条指令时按
+    「首条为取反条件 + 第二条为 `jmp` 且目标等于源码目标」判定，代替
+    「必须一条指令」。
+  - 新 Golden `lang_8086_branch`（220 字节，`cpu 8086` + `org 0x7C00`）
+    + CMake / 用例描述登记；`docs/test-cases.md` 重生成（232）。
+- **偏离项**
+  1. **门控条件是 `map != 0` 而不是卡里的 `map == 1`**：`0F38`/`0F3A`
+     同属 80286 之后的映射空间，只判 `1` 会放过 `0F 38`/`0F 3A` 族。
+  2. **多了一个 `br == 0` 限定（卡里没有）**：`jcc` 的 rel16 与 rel8
+     共用一行 `BR.jcc:8x:7x`，不排除分支形式会把 8086 上的短跳一起
+     挡掉。这条在实现时才暴露，已补进 `design-insn-tables.md` §5。
+  3. **`0F` 与行级 feature 同时报时的优先级**：卡里只说「覆盖」，实现
+     口径定为「映射级先触发即用 286 文案，`FIXED` 行与 286+ 目标仍报
+     具体能力位」（`enc_insn_db` 里 `feat_full = true` 无条件覆盖）。
+  4. **`bits 16` 的 extern 分支门控未实现（卡里列了）**：`bits 16` 强制
+     `-f bin`（`bits 16 requires flat binary output`），elf64 的 extern
+     重定位分支在 16 位目标下不可达，加门控属于不可测的死代码。
+- **实测差异（有意，未改）**
+  1. `xadd [bx], ax` 在 `cpu 8086` 上报的是 286 文案而非 `requires i486`
+     ——有 `map` 字段的行一律由映射级先拦（同上第 3 条）。
+  2. `cpu 286` + `smsw ax` 仍是 `0F 01 E0`（不发 `66`），与 TC-008 的
+     位宽口径一致，NASM 在此处漏发（BUG-015）。
+  3. `jmp short` 与越界 `loop`、`cs stosb` 仍报错——刻意比 NASM 严格，
+     保留在对拍矩阵的 `tatum_err` 8 例里。
+- **遗留**
+  - `push es`/`pop es` 等六条在 `bits 64` 仍放行（BUG-014，`FIXED`
+    规格无模式门控），留到 G4 一起做。
+  - 286/386 的能力分层只到「助记符级」，`bits 32` 与 32 位宽度分支
+    属 G4。

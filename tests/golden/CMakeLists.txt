@@ -985,6 +985,18 @@ add_test(NAME golden_lang_8086_short
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 8086 长条件分支展开（ADR-0012 D3 / TC-010）：cpu 8086 无 0F 8x，
+# 超 rel8 的 jcc 改发「取反短跳 + jmp rel16」；jmp 的 rel16 不展开
+add_test(NAME golden_lang_8086_branch
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_8086_branch.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_8086_branch.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_8086_branch.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # ELF64 ET_REL 端到端：节属性、global/extern、数据/立即数/内存/分支重定位
 add_test(NAME golden_lang_elf64_basic
     COMMAND ${CMAKE_COMMAND}

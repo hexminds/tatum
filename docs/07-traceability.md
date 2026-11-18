@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -89,6 +89,7 @@ source_of_truth: true
 | FR-71 | `syntax` §9.6/§9.7、`insn` §5、ADR-0011 | ADR-0011（Accepted，2026-11-18） | `src/lang_asm.c`（`enc_desc_rm`：`size_pfx` 与 64 位守卫）、`tests/unit/test_lang_asm.c`、`tests/golden/cases/lang_desc_rm_prefix.tasm` | `test_lang_asm`（18 正例 + 7 负例）、`golden_lang_desc_rm_prefix`（62 字节，bits 16/bits 64 两段） + NASM 3.02 逐字节对拍 + iced-x86 1.22.0 按对应位宽反汇编核对（18 条指令逐条还原） | 已实现 |
 | FR-72 | `syntax` §9.6/§9.7、`insn` §2/§5、ADR-0012 | ADR-0012（Accepted，2026-11-18；D1 只 16 位、D4 别名、D5 moffs 只接受常量偏移） | `tools/gen_insn_tables.py`（`K_MOFFS`/`E_AL`/`ENC_MOFFS_RE`/`/f` 后缀/3 个类型词/组宏串联运算）、`tools/insns.dat`（+30 行）、`src/lang_asm.c`（`match_moffs_desc`/`emit_moffs_form`/`/o` 取号）、`src/lang_insn_tables.h`（生成）、`tests/golden/cases/lang_8086_short.tasm` | `test_lang_asm`（46 正例 + 2 负例 + bits 64 基线）、`golden_lang_8086_short`（106 字节）、`nasm_diff_8086`（289 例：same 240 / len 26 / bytes 1 / tatum_err 7 / nasm_err 2 / both_err 13）、`iced_check_8086`（269 例解码回读） | 已实现 |
 | FR-73 | `syntax` §9.6/§9.7、`05` 前端分层、ADR-0013 | ADR-0013（Accepted，2026-11-18；修正 ADR-0009 §2(1) 的适用范围） | `src/lang_asm.c`（`PrefixKind` 扩 `PFX_ES/CS/SS/DS`、`prefix_kind` 走 `regs.dat`、`prefix_name` 改穷举、`prefix_byte` 补 4 个前缀字节、`validate_prefix` 加段前缀分支、新增 `is_seg_prefix`/`seg_overridable`/`seg_fixed_es`）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（6 正例 + 10 负例）、`nasm_diff_8086`（299 例：same 249 / tatum_err 8 / … / mismatch 0，`cs stosb` 登记为刻意更严格）、`iced_check_8086`（278 例解码回读，0 mismatch） | 已实现 |
+| FR-74 | `syntax` §9.6（长条件分支的展开、`0F` 映射的能力边界）/§9.7、`insn` §5、ADR-0012 | ADR-0012（Accepted，2026-11-18；D2 映射级门控、D3 展开而非报错） | `src/lang_asm.c`（`enc_insn_db` 的 `map != 0 && br == 0` 映射级门控、`cpu_allows` 的 286 专用文案、`enc_desc_rm`/`enc_desc_mem` 入口门控、`BranchRec.expand`、`branch_near` 三态、`emit_branch_form` 的展开分支）、`tools/insns.dat`（42 行 feature 列）、`src/lang_insn_tables.h`（生成）、`tests/golden/cases/lang_8086_branch.tasm` | `test_lang_asm`（门控矩阵 8086/286/386 三段 + 展开矩阵 7 条，7060 项）、`golden_lang_8086_branch`（220 字节）、`nasm_diff_8086`（299 例：same 275 / bytes 1 / tatum_err 8 / both_err 15 / mismatch 0）、`iced_check_8086`（276 例回读，0 mismatch） | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

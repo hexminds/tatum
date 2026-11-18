@@ -56,6 +56,7 @@ typedef struct {
     int       sec;    /* 段下标 */
     uint64_t  off;    /* 段内起始偏移 */
     uint32_t  size;   /* 当前编码长度 */
+    bool      expand; /* 目标 cpu 无 i386：放不下时展开成「短跳 + rel16」 */
 } BranchRec;
 
 /* RIP 相对位移回填：编码 ModRM 时指令总长尚未确定（尾随立即数在
@@ -115,7 +116,9 @@ typedef struct {
     CpuFeat     cpu_feat;       /* 当前允许的指令集扩展位 */
     const char *cpu_name;       /* 当前 cpu 名（静态表项或 "all"） */
 
-    int        *branch_near; /* 每条语句的分支是否固定 near（1） */
+    int        *branch_near; /* 每条语句的分支布局：0 = rel8，1 = 近分支
+                              * （rel16/rel32），2 = 展开（短跳 + rel16，
+                              * 仅无 i386 的 cpu） */
     size_t      cur_index;   /* 当前语句下标（编码分支时使用） */
     bool        collect_branches; /* 第一趟布局时收集 BranchRec */
     BranchRec  *branches;
@@ -2330,6 +2333,16 @@ static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
     if (cpu_has(a, feat)) {
         return true;
     }
+    /* 0F 双字节操作码空间自 80286 引入。8086/80186 上不是「缺某个扩展」，
+     * 而是整个操作码空间都不存在（SDM Vol.2 的 one-byte/two-byte 分界），
+     * 所以用专门文案说清原因，而不是报一个用户没听过的扩展名。 */
+    if (feat == CPU_FEAT_I286) {
+        diag_error_at(a->file, line, col,
+                      "instruction '%s' requires 80286 or later "
+                      "(0F-prefixed opcodes do not exist on the 8086)",
+                      mn);
+        return false;
+    }
     diag_error_at(a->file, line, col,
                   "instruction '%s' requires %s, which is not enabled by cpu "
                   "'%s'",
@@ -2825,6 +2838,11 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
 /* sgdt/sidt/lgdt/lidt/invlpg：0F 01 /ext，仅内存操作数。 */
 static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
                          int want_width, SBuf *b, int line, int col) {
+    /* 手写编码器不经过模式数据库，映射级门控抓不到，须在入口判一次
+     * （见 enc_insn_db 的同名规则）。 */
+    if (!cpu_allows(a, CPU_FEAT_I286, mn, line, col)) {
+        return false;
+    }
     if (!expect_nops(a, mn, ol->n, 1, line, col)) {
         return false;
     }
@@ -2864,6 +2882,10 @@ static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
 /* sldt/str/lldt/ltr/verr/verw（0F 00 /ext）与 smsw/lmsw（0F 01 /ext）。 */
 static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
                         int ext, bool allow_wide, SBuf *b, int line, int col) {
+    /* 同 enc_desc_mem：手写路径的 0F 映射级门控。 */
+    if (!cpu_allows(a, CPU_FEAT_I286, mn, line, col)) {
+        return false;
+    }
     if (!expect_nops(a, mn, ol->n, 1, line, col)) {
         return false;
     }
@@ -3918,31 +3940,56 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
 }
 
 /* 直接分支形式：第一趟记录布局，第二趟回填相对位移。短分支（rel8）
- * 在布局松弛放不下时由 branch_near 切换为近分支。 */
+ * 在布局松弛放不下时由 branch_near 切换为近分支；目标 cpu 没有 386 的
+ * `0F 8x` 时改为「短跳 + jmp rel16」展开（见 relax_step）。 */
 static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
                              OperandList *ol, int line, int col) {
     bool is_call = f->br == 3;
     bool short_only = f->br == 4; /* jcxz/loop 一类只有 rel8 的分支 */
-    bool near = true;
+    /* 布局模式：0 = rel8，1 = 近分支（rel16/rel32），2 = 展开
+     * （`7x 03 E9 <rel16>`，仅 16 位模式且目标 cpu 无 386）。 */
+    int mode = 1;
     if (short_only) {
-        near = false; /* 不参与松弛，布局恒为 2 字节 */
+        mode = 0; /* 不参与松弛，布局恒为 2 字节 */
     } else if (!is_call && a->branch_near) {
-        near = a->branch_near[a->cur_index] != 0;
+        mode = a->branch_near[a->cur_index];
+        if (mode == 2 && (a->bits != 16 || f->br != 2)) {
+            /* 松弛只在「16 位模式 + 条件分支 + cpu 缺 i386」时选展开；
+             * 其它组合真出现就退回近分支（`jmp` 的 rel16 是 8086 原生
+             * 编码，没有展开形态）。 */
+            mode = 1;
+        }
+    } else if (f->br == 2 && !cpu_has(a, CPU_FEAT_I386)) {
+        /* 关掉松弛解析（--branch-relax none）时 jcc 只能走 386 的
+         * `0F 8x`，在 8086/286 上是非法字节——宁可报错也不能静默产错码。 */
+        diag_error_at(a->file, line, col,
+                      "conditional branch on cpu '%s' needs branch relaxation: "
+                      "'0F 8x' (Jcc rel16) requires 386 or later",
+                      a->cpu_name);
+        return false;
     }
     /* 近分支/调用的位移宽度随模式：16 位模式为 rel16，其余为 rel32。 */
-    int rel = (!is_call && !near) ? 1 : (a->bits == 16 ? 2 : 4);
+    int rel = (mode == 0) ? 1 : (a->bits == 16 ? 2 : 4);
 
     if (is_call) {
         put8(b, f->opc);
     } else if (short_only) {
+        /* BR.sjmp 只有一种操作码，登记在 opc（opc2 为 0）。 */
         put8(b, f->opc);
-    } else if (near) {
+    } else if (mode == 0) {
+        put8(b, f->opc2);
+    } else if (mode == 2) {
+        /* 展开形态：取反条件的短跳越过紧随的 jmp rel16（NASM 同形，
+         * `je far` → `75 03 E9 <rel16>`）。短跳操作码与条件码同源，
+         * 低位置 1 即取反；03 = E9 + rel16 的长度。 */
+        put8(b, (unsigned)(f->opc2 ^ 0x01));
+        put8(b, 0x03);
+        put8(b, 0xE9);
+    } else {
         if (f->map == 1) {
             put8(b, 0x0F);
         }
         put8(b, f->opc);
-    } else {
-        put8(b, f->opc2);
     }
 
     int64_t disp = 0;
@@ -4005,6 +4052,13 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
         rec->sec = a->cur;
         rec->off = a->secs[a->cur].size;
         rec->size = (uint32_t)b->len;
+        /* 判据取 cpu 能力而不是数据行的 feature：jcc 的 rel8 与 rel16 是
+         * **同一行**的两种形态（BR.jcc:8x:7x），给行标 i386 会把 rel8
+         * 也一起挡掉。展开只在 16 位模式下成立（rel16），而且只对条件
+         * 分支有意义——`jmp` 的 rel16 是 8086 原生编码（E9），不需要
+         * 也不需要「短跳 + jmp」这层。 */
+        rec->expand = f->br == 2 && a->bits == 16 &&
+                      !cpu_has(a, CPU_FEAT_I386);
     }
     return true;
 }
@@ -4607,6 +4661,19 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                     }
                     continue;
                 }
+            }
+            /* 0F 及以上的操作码映射（0F / 0F38 / 0F3A）是 80286 才引入的
+             * 空间，8086 上没有这些字节。按**映射级**规则挡，而不是逐行
+             * 补 feature——42 条 0F 行漏标一条就漏放一条，将来新增的行
+             * 也要重新记得标。分支形式例外：jcc 的近形式（0F 8x）与短
+             * 形式（7x）共用一行（BR.jcc:8x:7x），在这里挡掉会把短形式
+             * 也一起弄丢；8086/286 的长分支由 emit_branch_form 展开处理。 */
+            if (f->map != 0 && f->br == 0 && !cpu_has(a, CPU_FEAT_I286)) {
+                /* 覆盖已记录的行级要求：8086 上「整个 0F 空间不存在」
+                 * 才是用户要先知道的事，比「movzx 要 386」更根本。 */
+                feat_blocked = CPU_FEAT_I286;
+                feat_full = true;
+                continue;
             }
             /* 逐形式能力检查：同一助记符可混有 VEX/EVEX 等不同扩展
              * 要求的形式（InsnDef.feat 只登记首形式的最低要求）。
@@ -6414,8 +6481,9 @@ static bool expr_refs_extern(const Asm *a, const LangExpr *e) {
 }
 
 /* 松弛一轮：按当前 branch_near 布局，再检查每个 short 分支的位移是否
- * 落在 rel8 内；放不下则标记 near（单调增长，保证收敛）。成功时
- * *changed 表示本轮是否新增了 near 分支。 */
+ * 落在 rel8 内；放不下则升级布局（单调增长，保证收敛）：cpu 有 386 时
+ * 升级为近分支（1），没有时升级为展开（2，短跳 + jmp rel16）。成功时
+ * *changed 表示本轮是否新增了非短分支。 */
 static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
                        LangAsmFormat format, bool *changed) {
     Asm a;
@@ -6434,7 +6502,7 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
     a.has_cur_override = true;
     for (size_t k = 0; ok && k < a.n_branches; k++) {
         const BranchRec *rec = &a.branches[k];
-        if (branch_near[rec->stmt]) {
+        if (branch_near[rec->stmt] != 0) {
             continue;
         }
         /* elf64：extern 目标固定 near（链接期才知距离） */
@@ -6455,7 +6523,8 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
         int64_t next = (int64_t)insn_addr + (int64_t)rec->size;
         int64_t disp = target - next;
         if (!value_fits(disp, 8, true)) {
-            branch_near[rec->stmt] = 1;
+            /* 有 386 就升级成 0F 8x 的近分支；没有就展开成短跳 + rel16。 */
+            branch_near[rec->stmt] = rec->expand ? 2 : 1;
             *changed = true;
         }
     }

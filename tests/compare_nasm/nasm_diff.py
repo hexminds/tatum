@@ -19,7 +19,8 @@
 ===========  =====================================================
 same         tatum 与 NASM 必须逐字节相同
 bytes        两侧都成功、同长度但字节不同（同语义的等价编码）
-len          两侧都成功但长度不同（**已知缺口**：缺短编码形式）
+len          两侧都成功但长度不同（当前无登记项：TC-010 之后长条件
+             分支已与 NASM 同形；标签保留给将来的短编码缺口）
 tatum_err    NASM 接受而 tatum 报错（**已知缺口**）
 nasm_err     tatum 接受而 NASM 报错（**tatum 过宽**）
 both_err     两侧都拒绝（写法本身非法，用来锁住门控）
@@ -195,16 +196,9 @@ EXPECT["xchg al, bl"] = "bytes"
 # TC-009（G3）修掉的短编码缺口曾登记在此（moffs、xchg ax,r16、inc/dec r16、
 # 累加器立即数、loopz/loopnz 别名），现已全部与 NASM 逐字节一致，故不
 # 再登记——标签与实现对不上脚本即失败，这是刻意的回归闸门。
-for _line in (
-    # 长条件分支：tatum 用 386 的 0F 8x，NASM 展开为 短跳 + jmp rel16（TC-010）
-    "je 0x7C10", "jz 0x7C10", "jne 0x7C10", "jnz 0x7C10",
-    "ja 0x7C10", "jnb 0x7C10", "jae 0x7C10", "jb 0x7C10", "jnae 0x7C10",
-    "jbe 0x7C10", "jna 0x7C10", "jg 0x7C10", "jnle 0x7C10",
-    "jge 0x7C10", "jl 0x7C10", "jnge 0x7C10", "jle 0x7C10", "jng 0x7C10",
-    "js 0x7C10", "jns 0x7C10", "jo 0x7C10", "jno 0x7C10",
-    "jp 0x7C10", "jpe 0x7C10", "jnp 0x7C10", "jpo 0x7C10",
-):
-    EXPECT[_line] = "len"
+# 长条件分支（TC-010）：cpu 8086 无 386 的 `0F 8x`，两侧都展开为
+# 「取反的短跳 + jmp rel16」（如 je → 75 03 E9 <rel16>），因此这些
+# 写法已回到默认的 same，不再登记。
 
 for _line in (
     # `short` 关键字刻意不支持（ADR-0009：自动分支松弛）
@@ -216,10 +210,10 @@ for _line in (
     EXPECT[_line] = "tatum_err"
 
 for _line in (
-    # tatum 未做 0F 门控（TC-010）：cpu 8086 下仍编出 386 指令
+    # 0F 映射级门控（TC-010）：8086 没有双字节操作码空间，两侧都拒绝
     "movzx ax, al", "lgdt [bx]",
 ):
-    EXPECT[_line] = "nasm_err"
+    EXPECT[_line] = "both_err"
 
 # `stos`/`scas` 的目的段固定 ES，段前缀被硬件忽略：NASM 静默编 `2E AA`，
 # tatum 拒绝（ADR-0013 §2(3)，刻意更严格，不是缺口）。

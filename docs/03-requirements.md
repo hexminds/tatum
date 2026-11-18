@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -27,7 +27,7 @@ source_of_truth: true
   BW / DQ / CD …），组内新增指令不新增 FR，只在 `syntax-v0.1.md` §9
   覆盖表登记。
 
-当前共 **61 条 FR + 6 条 NFR**。
+当前共 **74 条 FR + 6 条 NFR**。
 
 ## 2. 状态定义
 
@@ -127,6 +127,7 @@ source_of_truth: true
 | FR-71 | 描述符类指令的操作数宽度前缀：`sldt`/`str`/`smsw` 的**寄存器**目的在宽度不等于当前模式默认宽度时发射 `0x66`（`bits 64` 的 `sldt ax` → `66 0F 00 C0`、`sldt eax` → `0F 00 C0`、`sldt rax` → `48 0F 00 C0`；`bits 16` 反过来，`sldt ax` → `0F 00 C0`、`sldt eax` → `66 0F 00 C0`），**内存**形式一律不发（`sldt word [rax]` → `0F 00 00`，宽度由操作码固定为 r/m16）；`bits 16` 下`sldt rax`/`str rax`/`smsw rax` 报 `64-bit operand is not available in 16-bit mode`（此前静默降级成 16 位形式）；`lmsw`/`lldt`/`ltr`/`verr`/`verw` 只有 r/m16 形式，字节零变化；`smsw ax` 发 `0x66` 属**刻意偏离 NASM 3.02**（NASM 漏发、编出的是 `smsw eax`），记入 `syntax` §9.7 的偏离清单（ADR-0011） | 已实现 |
 | FR-72 | `bits 16` 的 8086 原生短编码与三个别名：`inc r16`/`dec r16` 用 `40+r`/`48+r`（`inc ax` → `40`、`dec si` → `4E`，而非 `FF /0`）、`xchg ax, r16` 用 `90+r`（`xchg ax, bx` → `93`、`xchg ax, ax` → `90`，即 `nop`）、`mov al/ax, [disp16]` 与反向用 `A0`–`A3`（`mov ax, [0x1234]` → `A1 34 12`，可组合段超越 → `26 A1 34 12`，只接受**常量**偏移，含符号时回退 ModRM 形式）、ALU 与 `test` 的累加器立即数用 `04`/`05`…`3C`/`3D` 与 `A8`/`A9`（`add al, 0x12` → `04 12`；`add ax, 0x12` 与 `83 /N+ib` 同长时按 NASM 选 `83 C0 12`，放不进 imm8 才用 `05 34 12`）；别名 `retn` ≡ `ret`、`loopz` ≡ `loope`、`loopnz` ≡ `loopne`；内存形式无短编码（`inc word [bx]` → `FF 07`）。**只在 `bits 16` 生效**，`bits 64` 字节零变化（`inc ax` 仍 `66 FF C0`、`mov al, [0x1234]` 仍 `8A 04 25 …`），与 NASM 在 64 位也选短编码的差异是刻意的（ADR-0012 D1）| 已实现 |
 | FR-73 | 隐含内存访问指令的**段前缀词**：内存操作数由指令隐含、源码里没有方括号可挂段超越时，段寄存器作语句首词（与 `rep`/`lock` 同层）——`cs xlatb` → `2E D7`、`es xlatb` → `26 D7`、`ss lodsb` → `36 AC`、`cs movsb` → `2E A4`、`cs movsd` → `2E 66 A5`（段前缀在 `0x66` 之前）、`ds cmpsb` → `3E A6`。可作用集合 = `xlat`/`xlatb`（`AL ← DS:[BX+AL]`）+ `lods*`（`DS:[SI]`）+ `movs*`/`cmps*` 的源操作数；`stos*`/`scas*` 的唯一访问是 `ES:[DI]` 而 ES 不可超越，报 `cannot be overridden`；无隐含内存访问报 `no implicit memory access`；有显式操作数仍写 `cs:[bx]`。前缀词不跨行（`cs` 独占一行报 `must be followed by an instruction`）、不叠加（`rep cs movsb` 报错），只在 `bits 16` 生效（ADR-0013） | 已实现 |
+| FR-74 | `cpu` 能力边界的两条通用规则：①`0F`/`0F38`/`0F3A` 是 80286 引入的**整段**操作码空间，`cpu 8086` 下任何非分支的 `0F` 形式报 `'<mn>' requires 80286 or later (0F-prefixed opcodes do not exist on the 8086)`，且该文案**覆盖**该行自身的行级要求（`movzx` 在 8086 上报「0F 指令不存在」而非「需要 i386」）；手写编码路径（`sldt`/`smsw`/`lgdt` 一族）同样门控。`cpu 286` 放行 `0F`，386 及以上族按行级能力标注逐档门控（`movsx`/`movzx`/`setcc`/`bt` 族/`bsf`/`bsr`/`imul` 双操作数 → i386，`cpuid`/`xadd`/`cmpxchg`/`bswap`/`invd`/`wbinvd` → i486，`rdtsc`/`rdmsr`/`wrmsr` → i586，`cmovcc`/`sysenter`/`sysexit`/`rdpmc` → i686）。②`cpu` 不支持 i386 时，`jcc` 目标超出 rel8 由「发 `0F 8x`」改为**展开**为取反短跳 + `jmp rel16`（`cpu 8086`/`cpu 286` 下 `je` 目标 +200 → `75 03 E9 C8 00`，共 5 字节），`cpu 386` 及以上仍发 `0F 8x`、字节不变；`jmp rel16` 是 8086 原生 `E9` 不展开，`loop`/`jcxz` 只有 rel8、越界仍报 `branch target out of range`（ADR-0012 D2/D3） | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 
