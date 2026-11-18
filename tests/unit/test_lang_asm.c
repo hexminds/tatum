@@ -11936,6 +11936,25 @@ static void run_tests(void) {
         asm_ok("bits 16\nmov word [bp], 1\n", w, sizeof w);
     }
 
+    /* 位移取值域（TC-011 / BUG-016）：disp16 是**无符号** 16 位字段，
+       0x8000-0xFFFF 全部合法。此前按有符号校验会拒收，进而逼出
+       「表-0xE000」这类把地址算错的绕法。
+       期望字节来源：SDM Vol.2 的 ModRM 表 + NASM 3.02 同字节 + iced 解码回读。 */
+    {
+        static const unsigned char w[] = {
+            0x2E, 0x8A, 0x84, 0x76, 0xE8,   /* mov al, cs:[si+0xE876] */
+            0x8A, 0x85, 0x8A, 0xE8,         /* mov al, [di-0x1776] */
+            0x8B, 0x84, 0x00, 0x80          /* mov ax, [si+0x8000] 无符号下界 */
+        };
+        asm_ok("bits 16\n"
+               "mov al, cs:[si+0xE876]\n"
+               "mov al, [di-0x1776]\n"
+               "mov ax, [si+0x8000]\n",
+               w, sizeof w);
+    }
+    /* 放宽取值域不等于不校验：超出 16 位仍须报错，不能被静默截断 */
+    asm_fail("bits 16\nmov al, [si+0x10000]\n");
+
     /* 栈：16 位模式的 push imm 是 iw（68 iw），不是 64 位的 is（68 id） */
     {
         static const unsigned char w[] = {

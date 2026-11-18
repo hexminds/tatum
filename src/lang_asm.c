@@ -906,6 +906,14 @@ static bool value_fits(int64_t v, int bits, bool signed_only) {
     return (uint64_t)v <= hi;
 }
 
+/* 位移字段（disp16）是按**位宽**解释的无符号量：`0xE876` 与 `-0x178A`
+   是同一串字节 `76 E8`，两种写法都该接受。只用于「整个字段被原样写入」
+   的位置；disp8 与立即数仍走 value_fits(..., true) —— 它们要么按符号
+   扩展、要么靠值域决定编码宽度，语义不同。（BUG-016 / TC-011） */
+static bool disp_fits(int64_t v, int bits) {
+    return value_fits(v, bits, true) || value_fits(v, bits, false);
+}
+
 /* 第一趟遇到符号引用时以 0 占位，第二趟才真正求值。 */
 static bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out) {
     if (a->pass == 1 && e && expr_has_symbol(e)) {
@@ -2006,7 +2014,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             dl = 2;
         }
         if (dl == 2 && !me->has_reloc && (!has_sym || pass2) &&
-            !value_fits(v, 16, true)) {
+            !disp_fits(v, 16)) {
             diag_error_at(a->file, m->line, m->col,
                           "displacement %" PRId64 " out of range for disp16",
                           v);

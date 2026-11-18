@@ -53,6 +53,9 @@ CASES = [
     ("mov", "mov [0x1234], al"), ("mov", "mov [0x1234], ax"),
     ("mov", "mov [bp+si], ax"), ("mov", "mov ax, [bp+di+0x10]"),
     ("mov", "mov ax, [si+0x12]"),
+    # disp16 是无符号 16 位字段：0x8000-0xFFFF 合法（BUG-016 / TC-011）
+    ("mov", "mov al, cs:[si+0xE876]"), ("mov", "mov al, [di-0x1776]"),
+    ("mov", "mov ax, [si+0x8000]"),
     ("xchg", "xchg ax, bx"), ("xchg", "xchg bx, ax"),
     ("xchg", "xchg ax, ax"),
     ("xchg", "xchg ax, [bx]"), ("xchg", "xchg [bx], ax"),
