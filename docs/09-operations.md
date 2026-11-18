@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -53,8 +53,8 @@ ctest --test-dir build -C Release --output-on-failure
 3. 新增源文件必须同步更新 `CMakeLists.txt` 与 `tests/test-cases.cmake`
    （涉及 CTest 用例时），否则等于没实现。
 4. 修改公共头文件或模块接口后，必须确认所有依赖模块能编译。
-5. 构建不得依赖开发者机器上的非必要环境配置；本机特有的代理与
-   `PYTHONPATH` 干扰见 §3。
+5. 构建不得依赖开发者机器上的非必要环境配置；本机特有的代理、
+   `PYTHONPATH`、CMake 安装位置与后台跑测试的 stdin 干扰见 §3。
 
 **调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），
 CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt`
@@ -69,6 +69,9 @@ CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeC
 | `No CMAKE_C_COMPILER could be found`，但 `cl.exe` 存在 | 宿主同时注入 `HTTPS_PROXY` 与 `https_proxy`，MSBuild 往大小写不敏感的字典插两次，抛 `MSB6001`，cl 一次都没启动 | 构建前 `unset https_proxy http_proxy` |
 | `unit_python` 报 `SystemExit: 1` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件 | 跑 Python 测试前 `unset PYTHONPATH` |
 | 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
+| `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
+| 后台跑 `ctest` 整个挂住，某 `tatum` 进程 CPU 0、十几分钟无输出 | `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，后台管道不回 EOF | 后台/非交互跑必须重定向：`ctest ... < /dev/null` |
+| `git push` 报 `Recv failure: Connection was reset` 或卡约 80 秒后 TLS EOF | schannel 走 socks 代理时 TLS renegotiation 后被 reset；全局配置写 `socks5://localhost:10808` 被解析成 `::1` | 本仓 `.git/config` 设 `http.sslBackend=openssl` 与 `http.https://github.com.proxy=socks5h://127.0.0.1:10808`（IPv4 + 远端 DNS）；推送前同样 `unset https_proxy http_proxy HTTPS_PROXY HTTP_PROXY`。这两条是 **repo-local** 配置，新建克隆不会带过去，需重设 |
 
 登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
 
