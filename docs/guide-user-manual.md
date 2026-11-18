@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1573,6 +1573,14 @@ tatum --no-config --frontend lang -f bin -l out.lst -o out.bin in.asm
     3  7C00                           section .text
     4  7C00  B8 34 12                 start: mov ax, 0x1234
     5  7C03  00 7C                    dw start
+
+; symbols (1)
+name              value  sec    line
+start             7C00   .text  3
+
+; xref (1)
+symbol            refs
+start             5
 ```
 
 - 表头两行（文件名、格式），段标记 `; section <名>` 在段变化时出现。
@@ -1583,8 +1591,12 @@ tatum --no-config --frontend lang -f bin -l out.lst -o out.bin in.asm
 - 源码列是记号的规范化文本（`mov dx, msg`、`[bp+si]`）。
 - 空行与注释不产生记录；宏展开逐条记录，行号取源位置。
 
-限制：只有语句级记录，没有符号表与交叉引用附录；宏展开语句不额外标注
-来源。
+- 语句之后是**符号表**与**交叉引用**两节（ADR-0028）：符号表按定义
+  顺序，`value` 与地址列同一算法与列宽；交叉引用只列被引用过的符号，
+  行号升序去重。空表只留一行 `; symbols (0)` / `; xref (0)`。
+
+限制：没有统计信息（各段字节数、指令条数）；交叉引用只到行不到列；
+宏展开语句不额外标注来源。
 
 ## 8.4 诊断转储
 

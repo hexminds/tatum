@@ -86,6 +86,13 @@ typedef struct {
     uint32_t b_len; /* 第二趟实际写出的字节数 */
 } LstRec;
 
+/* 清单交叉引用记录（ADR-0028）：符号完整名 + 引用该符号的语句行号。
+ * 只在 want_list 为真时收集，去重后与趟序无关。 */
+typedef struct {
+    char *name; /* 拥有所有权 */
+    int   line;
+} XrefRec;
+
 typedef struct {
     const char *file;
     Section    *secs;
@@ -135,6 +142,11 @@ typedef struct {
     /* 清单记录：want_list 为真时按语句下标一一对应（ir->n 项） */
     bool        want_list;
     LstRec     *list;
+
+    /* 清单的交叉引用（ADR-0028）：符号求值入口在 want_list 时追加，
+     * (名字, 行号) 去重；渲染时按符号聚合（符号表另走 sym_order）。 */
+    XrefRec   *xrefs;
+    size_t     n_xrefs, cap_xrefs;
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -488,6 +500,28 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
  * 汇编期表达式求值（原子只允许数字与符号引用）
  * ================================================================ */
 
+/* 记录一次符号引用（ADR-0028）。只在清单开启时收集；同一 (名字, 行)
+ * 只记一次——分支松弛与两趟求值会重复命中同一处引用。 */
+static void asm_note_ref(Asm *a, const char *name, int line) {
+    if (!a->want_list) {
+        return;
+    }
+    for (size_t k = 0; k < a->n_xrefs; k++) {
+        if (a->xrefs[k].line == line && strcmp(a->xrefs[k].name, name) == 0) {
+            return;
+        }
+    }
+    if (a->n_xrefs == a->cap_xrefs) {
+        size_t ncap = a->cap_xrefs ? a->cap_xrefs * 2 : 16;
+        a->xrefs = (XrefRec *)xrealloc(a->xrefs, ncap * sizeof *a->xrefs);
+        a->cap_xrefs = ncap;
+    }
+    XrefRec *rec = &a->xrefs[a->n_xrefs++];
+    rec->name = (char *)xmalloc(strlen(name) + 1);
+    strcpy(rec->name, name);
+    rec->line = line;
+}
+
 static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
@@ -530,6 +564,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
 
     case LANG_EXPR_IDENT: {
         const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
+        asm_note_ref(a, e->u.text, e->line);
         if (!sym) {
             diag_error_at(a->file, e->line, e->col, "undefined symbol '%s'",
                           e->u.text);
@@ -6591,6 +6626,9 @@ static void asm_init(Asm *a, const char *file, int *branch_near,
     a->cap_rip_fixes = 0;
     a->want_list = false;
     a->list = NULL;
+    a->xrefs = NULL;
+    a->n_xrefs = 0;
+    a->cap_xrefs = 0;
 }
 
 /* 释放节的汇编期重定位表（name 为 reloc_add 的副本）。 */
@@ -6638,6 +6676,12 @@ static void asm_dispose(Asm *a) {
         lang_expr_free(a->rip_fixes[k].expr);
     }
     free(a->rip_fixes);
+    for (size_t k = 0; k < a->n_xrefs; k++) {
+        free(a->xrefs[k].name);
+    }
+    free(a->xrefs);
+    a->xrefs = NULL;
+    a->n_xrefs = a->cap_xrefs = 0;
     a->secs = NULL;
     a->n_secs = a->cap_secs = 0;
     a->last_label = NULL;
@@ -6998,6 +7042,136 @@ static void lst_indent(SBuf *out, size_t n) {
     }
 }
 
+/* 清单的符号表与交叉引用附录（ADR-0028）。数据全部来自第一趟的
+ * sym_order 与求值入口记录的 xrefs，不重新求值：
+ *   - 符号表按**定义顺序**，value 与语句行地址同算法（org + 段 file_off +
+ *     段内偏移）、同宽度（addr_w）；
+ *   - 交叉引用只列**有引用的**符号，按首次引用行排序，行号升序去重；
+ *     定义行不算引用。
+ * 空表也照常打印表头，读者才能区分「没有符号」与「这一段没输出」。 */
+typedef struct {
+    const char *name;
+    int        *lines;
+    size_t      n, cap;
+} XrefAgg;
+
+static int xref_line_cmp(const void *l, const void *r) {
+    int a = *(const int *)l, b = *(const int *)r;
+    return (a > b) - (a < b);
+}
+
+static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {
+    size_t name_w = 16;
+    size_t sec_w = 4;
+    for (size_t k = 0; k < a->n_sym_order; k++) {
+        size_t l = strlen(a->sym_order[k].name);
+        if (l > name_w) {
+            name_w = l;
+        }
+        int sec = a->sym_order[k].section;
+        if (sec >= 0) {
+            size_t sl = strlen(a->secs[sec].name);
+            if (sl > sec_w) {
+                sec_w = sl;
+            }
+        }
+    }
+
+    /* 符号表：定义行从符号表里取（sym_order 只记段与偏移）。
+     * 空表只留一行计数，不打空表头——空表头看着像坏了。 */
+    size_t n_def = 0;
+    for (size_t k = 0; k < a->n_sym_order; k++) {
+        if (a->sym_order[k].section >= 0) {
+            n_def++;
+        }
+    }
+    sbuf_printf(out, "\n; symbols (%zu)\n", n_def);
+    if (n_def > 0) {
+        sbuf_printf(out, "%-*s  %-*s  %-*s  %s\n", (int)name_w, "name", addr_w,
+                    "value", (int)sec_w, "sec", "line");
+    }
+    for (size_t k = 0; k < a->n_sym_order; k++) {
+        const LangObjSym *sy = &a->sym_order[k];
+        if (sy->section < 0) {
+            continue;
+        }
+        const LangSymbol *def = lang_symtab_find(&a->syms, sy->name);
+        uint64_t          v =
+            a->org_base + a->secs[sy->section].file_off + sy->offset;
+        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %-*s  %d\n", (int)name_w,
+                    sy->name, addr_w, v, (int)sec_w,
+                    a->secs[sy->section].name, def ? def->line : 0);
+    }
+
+    /* 交叉引用：按符号聚合，行号升序去重后按首次引用行排序。 */
+    XrefAgg *aggs = NULL;
+    size_t   n_aggs = 0, cap_aggs = 0;
+    for (size_t k = 0; k < a->n_xrefs; k++) {
+        const char *nm = a->xrefs[k].name;
+        size_t      j = 0;
+        for (; j < n_aggs; j++) {
+            if (strcmp(aggs[j].name, nm) == 0) {
+                break;
+            }
+        }
+        if (j == n_aggs) {
+            if (n_aggs == cap_aggs) {
+                size_t ncap = cap_aggs ? cap_aggs * 2 : 8;
+                aggs = (XrefAgg *)xrealloc(aggs, ncap * sizeof *aggs);
+                cap_aggs = ncap;
+            }
+            aggs[j].name = nm;
+            aggs[j].lines = NULL;
+            aggs[j].n = aggs[j].cap = 0;
+            n_aggs++;
+        }
+        XrefAgg *g = &aggs[j];
+        bool     dup = false;
+        for (size_t q = 0; q < g->n; q++) {
+            if (g->lines[q] == a->xrefs[k].line) {
+                dup = true;
+                break;
+            }
+        }
+        if (dup) {
+            continue;
+        }
+        if (g->n == g->cap) {
+            size_t ncap = g->cap ? g->cap * 2 : 4;
+            g->lines = (int *)xrealloc(g->lines, ncap * sizeof *g->lines);
+            g->cap = ncap;
+        }
+        g->lines[g->n++] = a->xrefs[k].line;
+    }
+    for (size_t k = 0; k < n_aggs; k++) {
+        qsort(aggs[k].lines, aggs[k].n, sizeof *aggs[k].lines, xref_line_cmp);
+    }
+    /* 按首次（最小）引用行排序：与清单自上而下的阅读顺序一致。 */
+    for (size_t i = 1; i < n_aggs; i++) {
+        XrefAgg cur = aggs[i];
+        size_t  j = i;
+        while (j > 0 && aggs[j - 1].lines[0] > cur.lines[0]) {
+            aggs[j] = aggs[j - 1];
+            j--;
+        }
+        aggs[j] = cur;
+    }
+
+    sbuf_printf(out, "\n; xref (%zu)\n", n_aggs);
+    if (n_aggs > 0) {
+        sbuf_printf(out, "%-*s  %s\n", (int)name_w, "symbol", "refs");
+    }
+    for (size_t k = 0; k < n_aggs; k++) {
+        sbuf_printf(out, "%-*s  ", (int)name_w, aggs[k].name);
+        for (size_t q = 0; q < aggs[k].n; q++) {
+            sbuf_printf(out, q ? ", %d" : "%d", aggs[k].lines[q]);
+        }
+        sbuf_putc(out, '\n');
+        free(aggs[k].lines);
+    }
+    free(aggs);
+}
+
 static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     sbuf_printf(out, "; tatum listing for %s\n",
                 a->file ? a->file : "<input>");
@@ -7077,6 +7251,8 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
         }
         sbuf_free(&src);
     }
+
+    render_listing_symbols(a, out, addr_w);
 }
 
 static void asm_finalize_obj(Asm *a, LangObj *obj) {

@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -131,6 +131,7 @@ source_of_truth: true
 | FR-75 | `bits 32` 模式（G4 的 S5a，ADR-0024）：`bits` 接受 32 且与 `bits 16` 一样只允许 flat binary（`-f elf64` 报 `bits 32 requires flat binary output`）；三个默认值同时换 32 位——默认操作数 32（`mov eax, ebx` → `89 D8`、`mov ax, bx` → `66 89 D8`）、默认地址 32（`mov ax, [bx]` → `67 66 8B 07`、`mov eax, [eax+ecx*4+8]` → `8B 44 88 08`）、无 REX（`r8d`… 拒绝）；近分支/调用 rel32；段超越与段前缀词可用（`mov eax, es:[eax]` → `26 8B 00`）；`push imm` 的立即数宽度跟模式默认（`68 iz`，`push 0x1234` → `68 34 12 00 00`，ADR-0025 D3）；`pusha`/`popa` 压模式默认宽度（`60`/`61`）；`les`/`lds` 收 32 位目的寄存器（`C4 00` / `66 C4 00`），64 位模式拒绝（`C4`/`C5` 是 VEX）；`jcxz` 一族的计数寄存器由助记符固定、与模式默认不一致时发 `0x67`（`bits 32` 的 `jcxz` → `67 E3`、新增 `jecxz`/`jrcxz`）；64 位操作数、REX 寄存器、`movsq`、`[rel]`、`[rax]` 一律拒绝且文案带 `in 32-bit mode`；唯一形式被模式门控排除时不得静默零字节输出（BUG-021）。支撑该批的生成器扩展：`B32` 模式旗标与 `BR.A16|A32|A64` 指令级地址尺寸限定。S5b（TC-025）补齐三处「宽度随模式」：绝对地址形式 `A0`–`A3` 的偏移在 `bits 32` 取 4 字节（`mov eax, [0x1234]` → `A1 34 12 00 00`、`mov ax, [0x1234]` → `66 A1 34 12 00 00`），长模式回落 ModRM；远指针偏移同理（`jmp 0x1234:0x56789ABC` → `EA BC 9A 78 56 34 12`，段恒 2 字节）；远间接 `jmp`/`call far [mem]` 的宽度随模式（m16:16 / m16:32 / m16:64），显式宽度可覆盖（`bits 16` 的 `dword` → `66 FF 2F`、`bits 32` 的 `word` → `66 FF 28`、`bits 64` 的 `dword` → `FF 28`），`qword` 只在 `bits 64` 合法。 | 已实现 |
 | FR-76 | 80286 系统指令族的收尾（ADR-0026）：`lar`/`lsl`（`0F 02/03 /r`）的宽度由**目的寄存器**决定（`bits 32` 的 `lar ax, bx` → `66 0F 02 C3`、`lar eax, bx` → `0F 02 C3`、`bits 64` 的 `lar rax, bx` → `48 0F 02 C3`），**源恒 r/m16**（`lar eax, [eax]` 与 `lar eax, word [eax]` 同为 `0F 02 00`，`dword` 源与 32 位寄存器源报错，与 NASM 的静默忽略/静默接受不同）；`arpl`（`63 /s`）两个操作数恒 16 位、任何模式不发 `66`（`bits 32` 的 `arpl bx, cx` → `63 CB`、`arpl word [bx], cx` → `67 63 0F`），`bits 64` 报 `instruction 'arpl' is not available in 64-bit mode`（`63` 在那里是 MOVSXD）；新增类型词 `rm16s`（16 位源、宽度词可省、不参与共享宽度）；顺带补齐 `invlpg` 的 80386 能力门控（BUG-022：`cpu 286` 由静默编出 `0F 01 3F` 改为 `requires i386`）。三处刻意偏离 NASM 3.02 记入 `syntax` §9.7 | 已实现 |
 | FR-77 | 远指针的符号求值（ADR-0027）：`jmp`/`call <seg>:<off>` 的**偏移**接受常量表达式（含符号），求值为**绝对地址**（`org` 参与、不做段基折算，与 `moffs`/`[disp]` 同口径）——`bits 16` + `org 0x7C00` 的 `jmp 0x1000:target`（`target` 在 `0x7C05`）→ `EA 05 7C 00 10`、`jmp 0x1000:target+4` → `EA 09 7C 00 10`、`bits 32` 的同类写法 → `EA 07 00 01 00 00 10`，均与 NASM 3.02 同字节；**段侧写符号报错**（`far pointer segment must be a constant (0..0xFFFF); a label's value is an address, not a segment selector`，NASM 会把标签的绝对地址当段基编出字节 `EA 10 00 05 7C`，属刻意偏离）。偏移宽度只随模式（2/4 字节）、与值无关，故两趟定长；值域（`0..0xFFFF` / `0..0xFFFFFFFF`）在第二趟按真实值判。**不引入重定位类型**：`elf64` 恒为 `bits 64`，长模式无 `ptr16:16`/`ptr16:32`，没有可重定位的字段，`far pointer is not available in 64-bit mode` 即最终答复 | 已实现 |
+| FR-78 | 清单的符号表与交叉引用附录（ADR-0028）：`-l` 的产物在语句记录之后追加两节——`; symbols (<n>)` 按**定义顺序**列本文件符号（局部标签用完整名 `main.loop`），`value` 与语句行地址**同算法同宽度**（`org` + 段拼接偏移 + 段内偏移），另有节名与定义行，elf64 跳过 NULL 与节符号；`; xref (<m>)` 只列**被引用过**的符号，行号升序去重、按首次引用行排序，定义行不算引用。引用在符号求值的**唯一入口**收集（立即数/位移/分支/moffs/远指针全覆盖），仅 `-l` 开启时记录；两节只写进清单文件，产物字节零变化。空表只打一行计数不打空表头 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

@@ -13727,8 +13727,25 @@ static void run_tests(void) {
         CHECK(l && strncmp(l, "    7  0107", 11) == 0);
         CHECK(l && strncmp(l + 13, "68 69 24 00", 11) == 0);
         CHECK(line_ends_with(l, "msg: db \"hi$\", 0"));
-        /* 10 行：2 行表头 + 1 行段标记 + 7 条语句 */
-        CHECK(list_nth_line(t, 10) == NULL);
+        /* 10 行：2 行表头 + 1 行段标记 + 7 条语句；之后是符号表与
+         * 交叉引用两节（ADR-0028），`start` 与 `msg` 各定义一次、各被引用一次 */
+        CHECK_STR(list_line_copy(t, 10), "");
+        CHECK_STR(list_line_copy(t, 11), "; symbols (2)");
+        l = list_nth_line(t, 12);
+        CHECK(l && strncmp(l, "name ", 5) == 0);
+        l = list_nth_line(t, 13);
+        CHECK(l && strncmp(l, "start", 5) == 0 &&
+              strstr(l, "0100") != NULL && strstr(l, ".text") != NULL);
+        l = list_nth_line(t, 14);
+        CHECK(l && strncmp(l, "msg", 3) == 0 && strstr(l, "0107") != NULL);
+        CHECK_STR(list_line_copy(t, 15), "");
+        CHECK_STR(list_line_copy(t, 16), "; xref (1)");
+        l = list_nth_line(t, 17);
+        CHECK(l && strncmp(l, "symbol", 6) == 0);
+        /* 只有 msg 被引用（start 只被定义，不进 xref） */
+        l = list_nth_line(t, 18);
+        CHECK(l && strncmp(l, "msg", 3) == 0 && line_ends_with(l, "4"));
+        CHECK(list_nth_line(t, 19) == NULL);
         sbuf_free(&lst);
         sbuf_free(&bin);
     }
@@ -13758,7 +13775,12 @@ static void run_tests(void) {
         l = list_nth_line(t, 5);
         CHECK(l && strncmp(l, "                 09 0A 0B 0C", 28) == 0);
         CHECK(l && l[28] == '\n');
-        CHECK(list_nth_line(t, 6) == NULL);
+        /* 无符号文件：只留两行计数，不放空表头（ADR-0028） */
+        CHECK_STR(list_line_copy(t, 6), "");
+        CHECK_STR(list_line_copy(t, 7), "; symbols (0)");
+        CHECK_STR(list_line_copy(t, 8), "");
+        CHECK_STR(list_line_copy(t, 9), "; xref (0)");
+        CHECK(list_nth_line(t, 10) == NULL);
         sbuf_free(&lst);
     }
 
@@ -13812,7 +13834,11 @@ static void run_tests(void) {
         CHECK(ok);
         CHECK_STR(list_line_copy(t, 0), "; tatum listing for <test>");
         CHECK_STR(list_line_copy(t, 1), "; format bin");
-        CHECK(list_nth_line(t, 2) == NULL);
+        CHECK_STR(list_line_copy(t, 2), "");
+        CHECK_STR(list_line_copy(t, 3), "; symbols (0)");
+        CHECK_STR(list_line_copy(t, 4), "");
+        CHECK_STR(list_line_copy(t, 5), "; xref (0)");
+        CHECK(list_nth_line(t, 6) == NULL);
         sbuf_free(&lst);
     }
 
@@ -13848,7 +13874,41 @@ static void run_tests(void) {
         l = list_nth_line(t, 9);
         CHECK(l && strncmp(l, "    6  00000009", 15) == 0);
         CHECK(l && strncmp(l + 17, "03", 2) == 0);
-        CHECK(list_nth_line(t, 10) == NULL);
+        /* 无符号文件：只留两行计数（ADR-0028） */
+        CHECK_STR(list_line_copy(t, 10), "");
+        CHECK_STR(list_line_copy(t, 11), "; symbols (0)");
+        CHECK_STR(list_line_copy(t, 12), "");
+        CHECK_STR(list_line_copy(t, 13), "; xref (0)");
+        CHECK(list_nth_line(t, 14) == NULL);
+        sbuf_free(&lst);
+    }
+
+    /* ---------------- 清单的符号表与交叉引用（ADR-0028 / TC-029） ----------------
+     * 符号表按定义顺序、value 与语句行地址同算法；xref 只列有引用的符号、
+     * 行号升序去重、按首次引用行排序；局部标签用完整名。 */
+    {
+        static const char src[] = "bits 16\n"
+                                  "org 0x100\n"
+                                  "main:\n"
+                                  ".loop:\n"
+                                  "    mov dx, msg\n"
+                                  "    jmp .loop\n"
+                                  "msg: db \"hi$\", 0\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        /* 符号表：3 个定义，局部标签以完整名 main.loop 出现 */
+        CHECK(strstr(t, "; symbols (3)") != NULL);
+        l = strstr(t, "main.loop");
+        CHECK(l != NULL && strstr(l, ".text") != NULL);
+        /* xref：main.loop 与 msg 各一条；main 只被定义、不进 xref */
+        l = strstr(t, "; xref (2)");
+        CHECK(l != NULL);
+        l = strstr(t, "msg");
+        CHECK(l != NULL);
         sbuf_free(&lst);
     }
 }

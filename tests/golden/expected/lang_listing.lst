@@ -13,3 +13,12 @@
    12  010C                           msg:
    13  010C  68 65 6C 6C 6F 2C 20 77  db "hello, world!", 0x0D, 0x0A, "$"
              6F 72 6C 64 21 0D 0A 24
+
+; symbols (2)
+name              value  sec    line
+start             0100  .text  5
+msg               010C  .text  12
+
+; xref (1)
+symbol            refs
+msg               6
