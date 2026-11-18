@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -1450,7 +1450,10 @@ symbol            refs
     `popa` 压默认宽度（`60`/`61`，与 `pushf` 同一口径），`pushad` 在
     `bits 32` 同为 `60`。段超越与段前缀词可用（`mov eax, es:[eax]` →
     `26 8B 00`）。`les`/`lds` 收 32 位目的寄存器（`les eax, [eax]` →
-    `C4 00`、`les ax, [eax]` → `66 C4 00`），64 位模式里 `C4`/`C5` 是
+    `C4 00`、`les ax, [eax]` → `66 C4 00`），**源可以写显式宽度词**，
+    但必须与目的寄存器一致（ADR-0030 D2：`les eax, dword [eax]` →
+    `C4 00`、`les ax, word [eax]` → `66 C4 00`，`les ax, dword [eax]`
+    报 `operand size mismatch`），64 位模式里 `C4`/`C5` 是
     VEX 前缀故报错。**jcxz 一族**的计数寄存器由助记符固定，与模式默认
     不一致时发 `0x67`：`bits 32` 的 `jcxz` → `67 E3`、`jecxz` → `E3`；
     `bits 64` 只有 `jrcxz`（`E3`）与 `jecxz`（`67 E3`），`jcxz` 报
@@ -1494,7 +1497,9 @@ symbol            refs
     `FF /0`；长模式是例外，`40` 在那里是 REX 前缀，回落 `66 FF C0`）；
     `xchg ax, r16` 用 `90+r`（`bits 16` 的 `xchg ax, bx` → `93`、
     `xchg ax, ax` → `90` 即 `nop`；`bits 32`/`bits 64` 加 `0x66` →
-    `66 93`、`66 90`）；`mov al/ax, [disp16]` 与反向用 `A0`–`A3`
+    `66 93`、`66 90`）；**64 位累加器同走短形式**（ADR-0030 D1：
+    `xchg rax, rbx` → `48 93`、`xchg rax, rax` → `48 90`，比 `87 /r`
+    少一字节）；`mov al/ax, [disp16]` 与反向用 `A0`–`A3`
     （`mov ax, [0x1234]` → `A1 34 12`，可与段超越组合 → `26 A1 34 12`）；
     ALU 与 `test` 的**累加器**立即数用 `04`/`05`、`0C`/`0D`、`14`/`15`、
     `1C`/`1D`、`24`/`25`、`2C`/`2D`、`34`/`35`、`3C`/`3D` 与 `A8`/`A9`
@@ -1700,6 +1705,12 @@ symbol            refs
   `2E AA`，但 ES 段不可超越、前缀被硬件忽略）；前缀词**不跨行**
   （NASM 把前缀当字节，`cs` 独占一行再接下一条指令可编；tatum 报
   `'cs' must be followed by an instruction`，且不会产出裸前缀字节）。
+- `xchg` 的**寄存器定向**刻意与 NASM 不同（ADR-0030 D3）：两个操作数
+  都是寄存器时，本仓把**第二个**放进 ModRM.reg（`xchg al, bl` → `86 D8`，
+  NASM 是 `86 C3`）。两者同长同义、iced 解码一致，按「简单优先」保留。
+  同理 `rep`/`lock` 与 `0x66`/`0x67` 的位次也不同（见 §9.2 前缀组：
+  `F3 66 A5` vs NASM 的 `66 F3 A5`），改它要重构前缀发射与重定位调整，
+  收益只是字节序相同，故不做（ADR-0030 D4）。
 - 宽度前缀（`byte`/`word`/`dword`/`qword`）**只接受内存操作数**：
   `push word 0x1234` 报 `size prefix requires a memory operand`（NASM
   编 `68 34 12`）。立即数的宽度由形式与值域决定，不允许用前缀强指。

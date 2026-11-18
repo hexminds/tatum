@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -94,6 +94,7 @@ source_of_truth: true
 | FR-76 | `syntax` §9.7、`insn` §5、ADR-0026 | ADR-0026（Accepted，2026-11-18；D1 只补三条、D2 `rm16s` 类型词、D3 `arpl` 的 `N64`+`N66`、D4 `invlpg` 门控 BUG-022、D5 三处偏离 NASM、§6 的缺口统计更正） | `tools/insns.dat`（`lar`/`lsl`/`arpl` 4 行 + 该节头注释）、`tools/gen_insn_tables.py`（类型词 `rm16s`）、`src/lang_insn_tables.h`（生成，1061 助记符 / **2266** 形式 / 81 类型词）、`src/lang_asm.c`（`enc_desc_mem` 增加 `feat` 参数、`invlpg` 传 `CPU_FEAT_I386`） | `test_lang_asm`（TC-027 段 15 正例 + 7 负例，7886 → **7940** 项）、与 NASM 3.02 三模式逐例对拍 66 例（含 2 条偏离）、`nasm_diff_8086` 306 例、`iced_check_8086` 276 例（均 0 mismatch） | 已实现 |
 | FR-77 | `syntax` §9.7、ADR-0027 | ADR-0027（Accepted，2026-11-18；D1 偏移侧收符号、D2 段侧仍须常量、D3 不引入重定位、D4 值域留在发射期、§5 覆盖 ELF32/16 位目标的边界） | `src/lang_asm.c`（`parse_operand` 的远指针分支只拒 `se` 的符号、新文案；`emit_far_form` 的求值与值域不变）、`tests/unit/test_lang_asm.c`（TC-028 段 5 正例 + 3 负例，并改写原 `far pointer operands must be constants` 断言） | `test_lang_asm`（7940 → **7954** 项）、NASM 3.02 `-f bin` 五例逐字节（`bits 16` 三例 + 无 `org` 一例 + `bits 32` 一例） | 已实现 |
 | FR-78 | `syntax` §9.5.1/§9.7、`guide-user-manual` §8.3、ADR-0028 | ADR-0028（Accepted，2026-11-18；D1 默认追加不加开关、D2 符号表定义序与地址同口径、D3 xref 只列有引用的、D4 唯一入口收集、D5 只写清单文件、D6 空表只留计数） | `src/lang_asm.c`（`XrefRec`/`Asm.xrefs`、`asm_note_ref`、`render_listing_symbols`、`asm_init`/`asm_dispose` 的初始化与释放）、`tests/unit/test_lang_asm.c`（4 处「清单结束」哨兵改造 + TC-029 段）、`tests/golden/expected/lang_listing.lst`（追加两节） | `test_lang_asm`（7954 → **7980**）、`golden_lang_listing`、Debug/Release ctest 232/232 | 已实现 |
+| FR-79 | `syntax` §9.2/§9.7、ADR-0030 | ADR-0030（Accepted，2026-11-19；D1 `xchg r64` 短形式、D2 `les`/`lds` 显式宽度须与目的一致、D3 不做`xchg` 定向、D4 不做 `rep` 位次、D5 清单 `seg:off`） | `tools/insns.dat`（`xchg gpr64,rax` / `rax,gpr64` 两行）、`tools/gen_insn_tables.py`（新类型词 `rax`；`mfarld` 的 `mem_w = -3`）、`src/lang_asm.c`（`-3` 的宽度一致性判据、`lst_stmt_src` 的 `seg:off`）、`tests/unit/test_lang_asm.c`（TC-031 段） | `test_lang_asm`（7980 → **8008**）、NASM 3.02 `-f bin` 逐例、Debug/Release ctest 232/232 | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

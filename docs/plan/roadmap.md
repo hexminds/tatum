@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -104,8 +104,10 @@ ADR-0020 §7 回滚的 `push imm32` 随之落地。TC-027（ADR-0026）补上 80
 H1 的可选后续只剩统计信息与「来自宏」标注。TC-030（ADR-0029）收口 F 组：
 先建可复现基线（`tools/bench_assemble.py`），据此把 `reg_lookup` 从线性
 扫描改为生成期排序索引 + 二分（Release 200k 行合成负载中位耗时 −23.7%），
-并按实测数据判定 F2 **不做**（形式匹配每语句只扫 4.67 个 form）。**P8
-计划内各项已全部收口**。
+并按实测数据判定 F2 **不做**（形式匹配每语句只扫 4.67 个 form）。TC-031
+（ADR-0030）随后清掉三条挂账的小问题：`xchg r64` 的短形式（3 → 2 字节）、
+`les`/`lds` 的显式宽度词、清单 `seg:off` 的排版；另两条等价编码（`xchg`
+定向、`rep` 位次）明确不做。**P8 计划内各项已全部收口**。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
 

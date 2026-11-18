@@ -135,6 +135,11 @@ TYPE_WORDS = {
                 K_FIXREG, 0, 2, 0, 0, E_AX, E_AX, H_DWQ),
     "eax":     ("INSN_OP_EAX", "固定 32 位累加器 eax（不参与编码）",
                 K_FIXREG, 0, 4, 0, 0, E_AX, E_AX, H_DWQ),
+    # 固定 64 位累加器（ADR-0030 D1）：只服务 `xchg rax, r64` 的 `90/o`
+    # 短形式。与 ax/eax 同走 OPK_FIXREG 的通用分支（比宽度与编码号 0），
+    # 不需要新的匹配分支。
+    "rax":     ("INSN_OP_RAX", "固定 64 位累加器 rax（不参与编码）",
+                K_FIXREG, 0, 8, 0, 0, E_AX, E_AX, H_DWQ),
     "r8":      ("INSN_OP_R8", "8 位通用寄存器",
                 K_VPATH, 0, 1, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
     "r16":     ("INSN_OP_R16", "16 位通用寄存器",
@@ -285,10 +290,12 @@ TYPE_WORDS = {
                 K_VPATH, F_MEM_ONLY | F_FAR | F_NOSHARE | F_MEM_MODE, -1, 0, -2,
                 E_MEM, E_MEM, H_WORD),
     # 远指针装载（`les`/`lds`）的源：`far` 可省略（与 NASM 一致），
-    # 写了也当作冗余修饰符忽略。宽度语义与 `mfar` 相同（`les ax,
-    # far word [bx]` = C4 07，`word` 前缀被忽略）。
-    "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16（宽度按 16 位记，far 可省略）",
-                K_VPATH, F_MEM_ONLY | F_NOSHARE | F_FAR_OK, -1, 0, 2,
+    # 写了也当作冗余修饰符忽略。宽度由**目的寄存器**定（`les ax, …` 是
+    # m16:16、`les eax, …` 是 m16:32），故 mem_w = -3 表示「16 或 32，
+    # 且必须与目的宽度一致」——显式 `word`/`dword` 与目的对上才接受
+    # （ADR-0030 D2：NASM 接受 `les eax, dword [eax]`，本仓原先一律拒收）。
+    "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16/m16:32（宽度随目的寄存器）",
+                K_VPATH, F_MEM_ONLY | F_NOSHARE | F_FAR_OK, -1, 0, -3,
                 E_MEM, E_MEM, H_WORD),
     # 累加器 al（G3）：与 ax 同属固定寄存器机制，只在宽度（1）与
     # 编码号（0）上不同；`mov al, ...` / `test al, imm` 的短形式靠它

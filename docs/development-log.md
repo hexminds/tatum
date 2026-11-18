@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.80
+version: 0.81
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3223,3 +3223,28 @@ source_of_truth: true
   大小写等价）；Debug/Release ctest 各 232/232；数据表零改动。
 - **明确不做**：完美哈希、词法/解析层与 `SBuf` 分配策略、多线程布局、
   `lang_symtab_find` 的查找路径（未测量，不动）。
+
+## 2026-11-19 任务组 TC-031：既有小问题清理（ADR-0030）
+
+- **触发**：用户选「零散小问题清理」——`development-status` 里长期挂着的
+  四条 + 清单格式。逐条实测（Release + NASM 3.02）后发现四条性质不同。
+- **做（三条）**：
+  1. `xchg r64, rN` 短形式：`90+r` 原先只登记 16/32 位，64 位回落
+     `87 /r`（3 字节），NASM 用 `48 93`（2 字节）。补 `xchg gpr64,rax` /
+     `rax,gpr64` 两行 + 新类型词 `rax`（`K_FIXREG`，`reg_w = 8`），
+     直接走既有 `OPK_FIXREG` 通用分支，零新增匹配代码。
+  2. `les`/`lds` 的显式宽度词：`mfarld` 的 `mem_w` 由 2 改 **-3**，
+     语义「16 或 32，且必须等于目的寄存器宽度」；目的在前，匹配到源时
+     `*gw` 已就位，一致性在 `match_insn_op` 里判完，不碰发射端。
+     不用 `OPF_MEM_MODE`：宽度由目的寄存器定、与模式无关。
+  3. 清单 `seg:off`：`lst_stmt_src` 只在冒号**之前**是数值字面量时收紧
+     空格，标签的 `msg:` 仍留空格。
+- **不做（两条等价编码）**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，
+  同长同义）与 `rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与
+  `body_shift`，零语义收益）。理由写进 ADR-0030 D3/D4 与 `syntax` §9.7。
+- **踩坑**：第一版清单收紧把 `msg: db …` 也收成了 `msg:db`，撞上 TC-029
+  的清单断言——判据必须看冒号前后的记号类型，不能只看「上一个记号是
+  冒号」。
+- **结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；
+  `test_lang_asm` 7980 → **8008**；Debug/Release ctest 各 232/232；
+  五道文档门禁全绿（72 docs / 1127 id refs / 30 ADRs）。

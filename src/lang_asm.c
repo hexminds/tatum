@@ -3862,6 +3862,18 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
         if (d->mem_w == -2) { /* 任意内存宽度 */
             return MATCH_OK;
         }
+        /* 远指针装载源（`les`/`lds`，mem_w = -3）：宽度由目的寄存器定，
+         * 显式宽度词必须与它一致（ADR-0030 D2）。目的寄存器在前，
+         * 匹配到此处时 *gw 已就位。 */
+        if (d->mem_w == -3) {
+            if (op->width && op->width != 2 && op->width != 4) {
+                return MATCH_WIDTH;
+            }
+            if (op->width && *gw && op->width != *gw) {
+                return MATCH_WIDTH;
+            }
+            return MATCH_OK;
+        }
         if (d->mem_w < 0) { /* 随 L：无显式宽度，或共享宽度为 16 时的 16 */
             if (op->width && op->width != 16) {
                 return MATCH_WIDTH;
@@ -7053,8 +7065,14 @@ static void lst_stmt_src(const LangIrStmt *s, SBuf *out) {
             size_t      plen = strlen(prev);
             bool        prev_digit =
                 plen > 0 && prev[plen - 1] >= '0' && prev[plen - 1] <= '9';
+            /* 远指针的 `seg:off` 冒号后不留空格（ADR-0030 D5）；标签的
+             * `label:` 后面要留一空格。二者靠冒号**之前**那个记号区分：
+             * 远指针的段是数值字面量（首字符是数字），标签是名字。 */
+            bool after_colon =
+                strcmp(prev, ":") == 0 && j >= 2 &&
+                s->v[j - 2].text[0] >= '0' && s->v[j - 2].text[0] <= '9';
             bool tight = strcmp(t, ",") == 0 || strcmp(t, ":") == 0 ||
-                         (strcmp(t, ".") == 0 && prev_digit) ||
+                         after_colon || (strcmp(t, ".") == 0 && prev_digit) ||
                          strcmp(t, ")") == 0 || strcmp(t, "]") == 0 ||
                          strcmp(prev, "(") == 0 || strcmp(prev, "[") == 0 ||
                          strcmp(prev, ".") == 0;

@@ -1733,6 +1733,10 @@ xchg        gpr16,ax          GPR.NONE:90/o             -
 xchg        ax,gpr16          GPR.NONE:90/o             -
 xchg        gpr32,eax         GPR.NONE:90/o             i386
 xchg        eax,gpr32         GPR.NONE:90/o             i386
+# 64 位短形式（ADR-0030 D1）：`48 93` 是 xchg rax, rbx，比 87 /r 少一个
+# 字节。REX.W 由发射端按操作数宽度发，数据行不写 w64 一类前缀。
+xchg        gpr64,rax         GPR.NONE:90/o             x86-64
+xchg        rax,gpr64         GPR.NONE:90/o             x86-64
 
 xchg        gprm8,gpr8        GPR.NONE:86/s            -
 xchg        gprmW,gprW        GPR.NONE:87/s            -

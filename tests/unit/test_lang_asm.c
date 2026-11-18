@@ -1582,7 +1582,8 @@ static void run_tests(void) {
 
     /* xchg / bswap */
     {
-        const unsigned char w[] = {0x48, 0x87, 0xD8};
+        /* 64 位短形式（ADR-0030 D1）：48 93 比 87 /r 少一个字节 */
+        const unsigned char w[] = {0x48, 0x93};
         asm_ok("xchg rax, rbx\n", w, sizeof w);
     }
     {
@@ -13952,6 +13953,47 @@ static void run_tests(void) {
         CHECK(lo.len == up.len && memcmp(lo.data, up.data, lo.len) == 0);
         sbuf_free(&lo);
         sbuf_free(&up);
+    }
+
+    /* ---------------- 既有小问题清理（ADR-0030 / TC-031） ----------------
+     * ①`xchg r64, rN` 的 90+r 短形式（48 93，比 87 /r 少一字节）；
+     * ②`les`/`lds` 接受显式宽度词，但必须与目的寄存器一致；
+     * ③清单的 `seg:off` 冒号后不留空格。 */
+    {
+        static const unsigned char x_r64[] = {0x48, 0x93};
+        static const unsigned char x_bx_cx[] = {0x66, 0x87, 0xCB};
+        static const unsigned char x_ax_cx[] = {0x91};
+        static const unsigned char lds32[] = {0xC5, 0x03};
+
+        asm_ok("bits 64\nxchg rax, rbx\n", x_r64, sizeof x_r64);
+        asm_ok("bits 64\nxchg rbx, rax\n", x_r64, sizeof x_r64);
+        /* 非累加器对仍走 87 /r：短形式的判据（一个是累加器）不变 */
+        asm_ok("bits 64\nxchg bx, cx\n", x_bx_cx, sizeof x_bx_cx);
+        asm_ok("bits 16\nxchg ax, cx\n", x_ax_cx, sizeof x_ax_cx);
+        asm_ok("bits 32\nlds eax, dword [ebx]\n", lds32, sizeof lds32);
+    }
+    {
+        static const unsigned char ld32[] = {0xC4, 0x00};
+        static const unsigned char ld16[] = {0x66, 0xC4, 0x00};
+
+        asm_ok("bits 32\nles eax, dword [eax]\n", ld32, sizeof ld32);
+        asm_ok("bits 32\nles ax, word [eax]\n", ld16, sizeof ld16);
+        /* 显式宽度与目的寄存器不一致：报宽度冲突 */
+        asm_fail_msg("bits 32\nles ax, dword [eax]\n",
+                     "operand size mismatch");
+        asm_fail_msg("bits 32\nles eax, word [eax]\n",
+                     "operand size mismatch");
+    }
+    {
+        SBuf        lst;
+        const char *t;
+
+        CHECK(asm_listing("bits 16\norg 0\njmp 0x1234:0x5678\n",
+                          LANG_FMT_BIN, &lst, NULL));
+        t = lst.data ? lst.data : "";
+        CHECK(strstr(t, "0x1234:0x5678") != NULL);
+        CHECK(strstr(t, "0x1234: 0x") == NULL);
+        sbuf_free(&lst);
     }
 }
 

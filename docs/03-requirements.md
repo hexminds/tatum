@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -132,6 +132,7 @@ source_of_truth: true
 | FR-76 | 80286 系统指令族的收尾（ADR-0026）：`lar`/`lsl`（`0F 02/03 /r`）的宽度由**目的寄存器**决定（`bits 32` 的 `lar ax, bx` → `66 0F 02 C3`、`lar eax, bx` → `0F 02 C3`、`bits 64` 的 `lar rax, bx` → `48 0F 02 C3`），**源恒 r/m16**（`lar eax, [eax]` 与 `lar eax, word [eax]` 同为 `0F 02 00`，`dword` 源与 32 位寄存器源报错，与 NASM 的静默忽略/静默接受不同）；`arpl`（`63 /s`）两个操作数恒 16 位、任何模式不发 `66`（`bits 32` 的 `arpl bx, cx` → `63 CB`、`arpl word [bx], cx` → `67 63 0F`），`bits 64` 报 `instruction 'arpl' is not available in 64-bit mode`（`63` 在那里是 MOVSXD）；新增类型词 `rm16s`（16 位源、宽度词可省、不参与共享宽度）；顺带补齐 `invlpg` 的 80386 能力门控（BUG-022：`cpu 286` 由静默编出 `0F 01 3F` 改为 `requires i386`）。三处刻意偏离 NASM 3.02 记入 `syntax` §9.7 | 已实现 |
 | FR-77 | 远指针的符号求值（ADR-0027）：`jmp`/`call <seg>:<off>` 的**偏移**接受常量表达式（含符号），求值为**绝对地址**（`org` 参与、不做段基折算，与 `moffs`/`[disp]` 同口径）——`bits 16` + `org 0x7C00` 的 `jmp 0x1000:target`（`target` 在 `0x7C05`）→ `EA 05 7C 00 10`、`jmp 0x1000:target+4` → `EA 09 7C 00 10`、`bits 32` 的同类写法 → `EA 07 00 01 00 00 10`，均与 NASM 3.02 同字节；**段侧写符号报错**（`far pointer segment must be a constant (0..0xFFFF); a label's value is an address, not a segment selector`，NASM 会把标签的绝对地址当段基编出字节 `EA 10 00 05 7C`，属刻意偏离）。偏移宽度只随模式（2/4 字节）、与值无关，故两趟定长；值域（`0..0xFFFF` / `0..0xFFFFFFFF`）在第二趟按真实值判。**不引入重定位类型**：`elf64` 恒为 `bits 64`，长模式无 `ptr16:16`/`ptr16:32`，没有可重定位的字段，`far pointer is not available in 64-bit mode` 即最终答复 | 已实现 |
 | FR-78 | 清单的符号表与交叉引用附录（ADR-0028）：`-l` 的产物在语句记录之后追加两节——`; symbols (<n>)` 按**定义顺序**列本文件符号（局部标签用完整名 `main.loop`），`value` 与语句行地址**同算法同宽度**（`org` + 段拼接偏移 + 段内偏移），另有节名与定义行，elf64 跳过 NULL 与节符号；`; xref (<m>)` 只列**被引用过**的符号，行号升序去重、按首次引用行排序，定义行不算引用。引用在符号求值的**唯一入口**收集（立即数/位移/分支/moffs/远指针全覆盖），仅 `-l` 开启时记录；两节只写进清单文件，产物字节零变化。空表只打一行计数不打空表头 | 已实现 |
+| FR-79 | 既有编码/清单小问题的收口（ADR-0030）：①`xchg r64, rN` 走**短形式**（`90+r` + `REX.W`，`xchg rax, rbx` → `48 93`，比 `87 /r` 少一字节；短形式的判据「一个是累加器」不变）；②`les`/`lds` 的源接受**显式宽度词**，但必须与目的寄存器一致（`les eax, dword [eax]` → `C4 00`，`les ax, dword [eax]` 报 `operand size mismatch`）；③清单的 `seg:off` 冒号后不留空格（`0x1234:0x5678`）。**不做**的两条（等价编码）在 `syntax` §9.7 登记：`xchg` 的寄存器定向、`rep` 与 `0x66`/`0x67` 的位次 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

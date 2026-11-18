@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.43
+version: 0.44
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2729 行 / 2266 个形式 / 1061 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2733 行 / 2268 个形式 / 1061 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
@@ -305,6 +305,38 @@ arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
 （`sgdt tword [bx]`、`invlpg byte [bx]`），数据表的宽度词只表达「发不发
 `66`」。要迁得先给数据表引入「结构宽度」，属独立任务；且表查先于手写
 分派，重复登记会把旧路径遮蔽。
+
+### 2026-11-19：既有小问题清理（TC-031 / ADR-0030）
+
+**三处都是「数据/判据的补漏」，不动编码骨架。**
+
+**① `xchg r64, rN` 的短形式（D1）。** `90+r` 短形式原先只登记了
+`gpr16,ax`/`ax,gpr16` 与 `gpr32,eax`/`eax,gpr32` 四行，64 位回落到
+`87 /r`（3 字节），而 NASM 用 `48 93`（2 字节）。补两行
+`xchg gpr64,rax` / `xchg rax,gpr64`（`GPR.NONE:90/o`），并新增类型词
+**`rax`**（`K_FIXREG`，`reg_w = 8`、`reg_code = 0`）——它直接走
+`OPK_FIXREG` 的通用分支（比重与编码号），不需要新的匹配分支。`REX.W`
+由发射端按操作数宽度发，数据行不写任何 w 前缀。
+
+**② `les`/`lds` 的显式宽度词（D2）。** `mfarld` 原先 `mem_w = 2`，
+`dword` 一律判宽度冲突。改为 `mem_w = -3`，语义是「16 或 32，且必须
+等于**目的寄存器**宽度」：目的寄存器在前，匹配到源操作数时共享宽度
+`*gw` 已就位，所以一致性在 `match_insn_op` 里就能判，无需碰发射端。
+不用 `OPF_MEM_MODE`：`les`/`lds` 的宽度由目的寄存器定，与模式无关
+（`bits 32` 的 `les ax, [eax]` 仍是 m16:16）。
+
+**③ 清单 `seg:off`（D5）。** `lst_stmt_src` 逐个记号拼回源码列，冒号
+后面原本一律补空格，于是远指针渲染成 `0x1234: 0x5678`。判据是「冒号
+**之前**那个记号是数值字面量（首字符是数字）」才收紧——标签的
+`msg:` 后面仍然留空格，`0x1234:target` 与 `0x1234:0x5678` 都收紧。
+
+**结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；
+`test_lang_asm` 7980 → **8008**；三模式逐例与 NASM 3.02 一致
+（`xchg rax, rbx`、`les eax, dword [eax]`、`les ax, word [eax]`）。
+
+**不做**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，等价同长）与
+`rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与 `body_shift`），
+理由见 ADR-0030 D3/D4，偏离已在 `syntax` §9.7 登记。
 
 ### 2026-11-18：短形式与立即数宽度择优（TC-026 / ADR-0025）
 
