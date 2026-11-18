@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.46
+version: 0.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -100,6 +100,7 @@ source_of_truth: true
 | FR-82 | `insn` 不涉及；设计记录见 ADR-0033 | ADR-0033（Accepted，2026-11-19；D1 桶数动态扩容、D2 global 排序二分、D3 重定位排序二分、D4 四项另立卡） | `src/lang_symbol.h`（`buckets` 改指针 + `nbuckets`）、`src/lang_symbol.c`（堆桶、`rehash`）、`src/lang_asm.c`（`NameIdx`/`name_idx_build`/`name_idx_find`；global 应用与 `asm_finalize_obj` 的重定位循环）、`tests/unit/test_lang_symbol.c` | `test_lang_symbol`（扩容后旧符号可查 + 查重不变）、全量 ctest Debug/Release 232/232（产物零变化的直接证据）、三档大输入耗时实测 | 已实现 |
 | FR-83 | `insn` 不涉及；设计记录见 ADR-0034 | ADR-0034（Accepted，2026-11-19；D1 `(名字,行)` 开放寻址散列集、D2 排序分组、D3 聚合排序键含首次引用序、D4 三项不做） | `src/lang_asm.c`（`XrefSlot`/`xref_slots_grow`/`asm_note_ref`；`XrefOrder`/`XrefAgg` 与 `render_listing_symbols` 的聚合段）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（同一行引用多符号的次序、重复引用只出现一次、组内行号升序）、`golden_lang_listing` 未改（清单逐字节不变的直接证据）、全量 ctest Debug/Release 232/232、10 万引用的 xref 开销 10.658s → 0.212s | 已实现 |
 | FR-84 | `lang_exec` 的作用域；设计记录见 ADR-0035 | ADR-0035（Accepted，2026-11-19；D1 混合策略、D2 索引不复制名字、D3 沿父链逐层、D4 三项不做） | `src/lang_exec.c`（`ScopeSlot`/`Scope.tab`；`scope_hash`/`scope_tab_probe`/`scope_tab_find`/`scope_tab_grow`/`scope_tab_build`/`scope_tab_put`；`scope_*` 四个函数）、`tests/unit/test_lang_exec.c` | `test_lang_exec`（40 个常量跨建表与翻倍、大作用域内层遮蔽、大作用域重定义仍报错）、全量 ctest Debug/Release 232/232（解析结果零变化）、16k 常量 0.713s → 0.042s | 已实现 |
+| FR-85 | 设计契约见 [`design-assembler-passes.md`](./design-assembler-passes.md) §3；决策记录见 ADR-0036 | ADR-0036（Accepted，2026-11-19；六条复用前提 + `--branch-relax none` 走原路径） | `src/lang_asm.c`（`relax_check_branches`/`relax_step` 交出 `Asm`；`lang_asm_assemble` 持有末轮布局、第二趟前集中重置）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（`$` 在第二趟按自身位置求值、rel8→rel16 升级后清单字节与符号地址一致）、全量 ctest Debug/Release 232/232（产物零变化的直接证据）、20 万行无分支 0.498s → 0.382s、有分支 0.470s → 0.361s | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

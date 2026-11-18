@@ -7660,46 +7660,33 @@ static bool expr_refs_extern(const Asm *a, const LangExpr *e) {
     }
 }
 
-/* 松弛一轮：按当前 branch_near 布局，再检查每个 short 分支的位移是否
- * 落在 rel8 内；放不下则升级布局（单调增长，保证收敛）：cpu 有 386 时
- * 升级为近分支（1），没有时升级为展开（2，短跳 + jmp rel16）。成功时
- * *changed 表示本轮是否新增了非短分支。 */
-static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
-                       LangAsmFormat format, bool *changed) {
-    Asm a;
-    asm_init(&a, file, branch_near, format);
-    a.collect_branches = true;
-    a.pass = 1;
-
-    bool ok = asm_pass(&a, ir);
-    if (ok) {
-        assign_file_off(&a);
-    }
-
+/* 判定分支位移：逐个检查 short 分支的目标是否落在 rel8 内，放不下就升级
+ * 布局（单调增长，保证收敛）：cpu 有 386 时升级为近分支（1），没有时升级
+ * 为展开（2，短跳 + jmp rel16）。*changed 表示本轮是否新增了非短分支。 */
+static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
     *changed = false;
     /* 目标表达式中的 `$` 必须按分支自身位置求值（与第二趟一致），
-     * 而不是 asm_pass 结束后 a.cur 指向的节末尾。 */
-    a.has_cur_override = true;
-    for (size_t k = 0; ok && k < a.n_branches; k++) {
-        const BranchRec *rec = &a.branches[k];
+     * 而不是 asm_pass 结束后 a->cur 指向的节末尾。 */
+    a->has_cur_override = true;
+    for (size_t k = 0; k < a->n_branches; k++) {
+        const BranchRec *rec = &a->branches[k];
         if (branch_near[rec->stmt] != 0) {
             continue;
         }
         /* elf64：extern 目标固定 near（链接期才知距离） */
-        if (a.format == LANG_FMT_ELF64 && expr_refs_extern(&a, rec->target)) {
+        if (a->format == LANG_FMT_ELF64 && expr_refs_extern(a, rec->target)) {
             branch_near[rec->stmt] = 1;
             *changed = true;
             continue;
         }
-        a.cur_override =
-            (int64_t)(a.org_base + a.secs[rec->sec].file_off + rec->off);
+        a->cur_override =
+            (int64_t)(a->org_base + a->secs[rec->sec].file_off + rec->off);
         int64_t target;
-        if (!asm_eval(&a, rec->target, &target)) {
-            ok = false;
-            break;
+        if (!asm_eval(a, rec->target, &target)) {
+            return false;
         }
         uint64_t insn_addr =
-            a.org_base + a.secs[rec->sec].file_off + rec->off;
+            a->org_base + a->secs[rec->sec].file_off + rec->off;
         int64_t next = (int64_t)insn_addr + (int64_t)rec->size;
         int64_t disp = target - next;
         if (!value_fits(disp, 8, true)) {
@@ -7708,8 +7695,33 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
             *changed = true;
         }
     }
-    asm_dispose(&a);
-    return ok;
+    return true;
+}
+
+/* 松弛一轮：建 Asm、跑一次完整的第一趟、定节偏移，再判定分支位移。
+ *
+ * 这一轮产出的布局**可能是最终布局**（`*changed` 为假时），所以 Asm 交给
+ * 调用方而不是就地销毁：末轮直接当第一趟用（ADR-0036）。清单与 xref 也
+ * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
+static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
+                       LangAsmFormat format, bool want_list, bool *changed,
+                       Asm *out) {
+    asm_init(out, file, branch_near, format);
+    out->collect_branches = true;
+    out->pass = 1;
+    if (want_list) {
+        size_t nstmt = ir->n ? ir->n : 1;
+        out->want_list = true;
+        out->list = (LstRec *)xmalloc(nstmt * sizeof *out->list);
+        memset(out->list, 0, nstmt * sizeof *out->list);
+    }
+
+    *changed = false;
+    if (!asm_pass(out, ir)) {
+        return false;
+    }
+    assign_file_off(out);
+    return relax_check_branches(out, branch_near, changed);
 }
 
 bool lang_asm_assemble(const char *file, const LangIr *ir,
@@ -7720,35 +7732,50 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
 
     bool          relax = !(opt && opt->branch_relax == 1);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
+    SBuf         *listing = opt ? opt->listing : NULL;
     bool          ok = true;
+    bool          have_layout = false; /* 松弛末轮的 Asm 已在 a 里 */
+    /* 全零的 Asm 可以安全 dispose（指针全 NULL、计数全 0）：失败路径上
+     * 可能一轮都没跑完，最后仍要统一收尾。 */
+    Asm           a = {0};
 
+    /* 松弛轮：收敛时末轮布局就是最终布局，直接留下当第一趟用（ADR-0036）。
+     * 未收敛则销毁本轮重建；失败则整体失败。 */
     if (relax) {
-        bool changed = false;
-        int  rounds = 0;
-        do {
+        int rounds = 0;
+        for (;;) {
             if (rounds++ >= 1000) {
                 diag_error(file, 0, "branch relaxation did not converge");
                 ok = false;
                 break;
             }
-            if (!relax_step(file, ir, branch_near, format, &changed)) {
+            Asm      cur;
+            bool     changed = false;
+            if (!relax_step(file, ir, branch_near, format, listing != NULL,
+                            &changed, &cur)) {
+                asm_dispose(&cur);
+                free(cur.list);
                 ok = false;
                 break;
             }
-        } while (changed);
+            if (!changed) {
+                a = cur;
+                have_layout = true;
+                break;
+            }
+            asm_dispose(&cur);
+            free(cur.list);
+        }
     }
 
-    Asm a;
-    asm_init(&a, file, relax ? branch_near : NULL, format);
-
-    SBuf *listing = opt ? opt->listing : NULL;
-    if (listing) {
-        a.want_list = true;
-        a.list = (LstRec *)xmalloc(nstmt * sizeof *a.list);
-        memset(a.list, 0, nstmt * sizeof *a.list);
-    }
-
-    if (ok) {
+    /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
+    if (ok && !have_layout) {
+        asm_init(&a, file, relax ? branch_near : NULL, format);
+        if (listing) {
+            a.want_list = true;
+            a.list = (LstRec *)xmalloc(nstmt * sizeof *a.list);
+            memset(a.list, 0, nstmt * sizeof *a.list);
+        }
         a.pass = 1;
         ok = asm_pass(&a, ir);
     }
@@ -7772,11 +7799,20 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             }
             free(gmap);
         }
-        assign_file_off(&a);
+    }
+    if (ok) {
+        if (!have_layout) {
+            assign_file_off(&a);
+        }
+        /* 第二趟前的状态重置（design-assembler-passes.md §3）。漏一项不是
+         * 崩溃而是静默错值：`has_cur_override` 会把 `$` 钉在最后一个分支的
+         * 位置，`cpu_*` 会让第二趟后半段沿用末条 cpu 设置。 */
+        a.has_cur_override = false;
+        a.cur_override = 0;
         a.cur = -1;
         free(a.last_label);
         a.last_label = NULL;
-        /* cpu 设置只在单趟内按语句顺序生效，第二趟必须从头开始。 */
+        a.collect_branches = false;
         a.cpu_restricted = false;
         a.cpu_feat = 0;
         a.cpu_name = "all";

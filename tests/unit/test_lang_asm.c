@@ -14126,6 +14126,36 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 末轮松弛复用（ADR-0036 / TC-037） ----------------
+     * 两个必查点：①松弛判定用 cur_override 把 `$` 钉在分支自身位置，
+     * 收尾时必须清掉，否则第二趟所有 `$` 都取到最后一个分支的地址；
+     * ②末轮布局即最终布局，第二趟必须按它编码（rel8 已升级为 rel16）。 */
+    {
+        const unsigned char w[] = {0xEB, 0x02, 0x02, 0x00, 0xC3};
+        asm_ok("bits 16\nstart:\n    jmp l\n    dw $ - start\nl: ret\n", w,
+               sizeof w);
+    }
+    {
+        static const char src[] = "bits 16\n"
+                                  "start:\n"
+                                  "    jmp done\n"
+                                  "    dw $ - start\n"
+                                  "    resb 126\n"
+                                  "done: ret\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        /* jmp 升级为近分支：rel16 = done(131) - 3 = 128 */
+        CHECK(strstr(t, "E9 80 00") != NULL);
+        /* `dw $ - start` 的 `$` 是自身位置 3，不是分支位置 0 */
+        CHECK(strstr(t, "03 00") != NULL);
+        /* done 落在 131（0x83）：布局按升级后的大小累计 */
+        CHECK(strstr(t, "0083") != NULL);
+        sbuf_free(&lst);
+    }
+
     /* ---------------- 寄存器表索引（ADR-0029 / TC-030） ----------------
      * reg_lookup 的二分依赖两条：REG_NAME_ORDER 是 REGS[] 的排列，且按
      * 名字升序。生成器写坏时这里先失败，而不是在汇编结果里静默错判。

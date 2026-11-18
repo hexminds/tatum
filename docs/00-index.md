@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -36,15 +36,15 @@ source_of_truth: true
 | 03 | [`03-requirements.md`](./03-requirements.md) | 66 条 FR + 6 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
 | 04 | [`04-tech-selection.md`](./04-tech-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
 | 05 | [`05-high-level-design.md`](./05-high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
-| 06 | [`language-spec.md`](./language-spec.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件（按主题拆分，不合并为单文件） | Accepted | **是（各主题契约）** |
+| 06 | [`language-spec.md`](./language-spec.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-assembler-passes.md`](./design-assembler-passes.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用（按主题拆分，不合并为单文件） | Accepted | **是（各主题契约）** |
 | 07 | [`07-traceability.md`](./07-traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** |
 | 08 | [`08-security-privacy.md`](./08-security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
 | 09 | [`09-operations.md`](./09-operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
-**06 为什么是六份文件**：lucia 的 LLD 面对的是模块数有限的 TypeScript 单体，
+**06 为什么是七份文件**：lucia 的 LLD 面对的是模块数有限的 TypeScript 单体，
 一份文件放得下；tatum 的低层契约分为语言行为、宏语义、指令表、目标文件
 四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。因此 `06`
-是**角色编号**，由六份主题文档共同承担；索引在此登记，不另造空的 `06-*.md`
+是**角色编号**，由七份主题文档共同承担；索引在此登记，不另造空的 `06-*.md`
 目录页。
 
 ### 1.2 增补文档（本项目特有，lucia 无对应物）
