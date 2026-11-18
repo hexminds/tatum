@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.75
+version: 0.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -3059,3 +3059,42 @@ source_of_truth: true
 - **明确不做**：`bits 64` 的 moffs（`A1` + 8 字节偏移；NASM 在长模式
   也不用它，启用会改 `bits 64` 的既有字节）；清单地址列复核后
   `bits == 16 ? 4 : 8` 已正确，只补测试与文档。
+
+## 2026-11-18 任务组 TC-026：短形式与立即数宽度择优（ADR-0025）
+
+- **触发**：ADR-0024 §7.4 与 ADR-0020 §7 各自登记了一批「语义正确、但比
+  NASM 长 1 字节」的写法。复盘发现它们是**三类**根因，此前被混记为一件：
+  ①短形式被 `B16` 过度限定；②`ibs` 只认 `-128..127`，不认「按补码写的
+  立即数」；③`push imm` 的 `68` 靠三行模式旗标互斥，表达不了「宽度随
+  模式」。
+- **决策（ADR-0025 D1–D3）**：①13 条数据行去掉 `B16`（`$arith al/ax,imm`、
+  `test al/ax,imm`、`xchg gpr16,ax` 两行、`$shift4`/`$rot`/`sal` 的
+  `D0`/`D1`），`$incdec gpr16` 改 `N64`（`40` 在长模式是 REX 前缀）；
+  ②新增 `imm8_ext_fits(v, width)`，判据是「原值在操作数宽度内」+
+  「截断到 `min(width,4)` 字节后等于低 8 位符号扩展」，匹配期
+  （`insn_imm_selectable`）与发射期（`emit_insn_form` 的 `ibs`）同用，
+  新增 `imm_target_width(a, gw)` 处理 `gw == 0` 的纯立即数形式；
+  ③`push imm` 的 `68` 三行合一为 `GPR.NONE:68/n+iz`，`iz` 的 `sgn` 由
+  `width == 8` 改为 `false`。
+- **结果**：`bits 32`/`bits 64` 的 12 类写法与 NASM 3.02 逐字节一致
+  （`add al, 1` = `04 01`、`inc ax` = `66 40`、`shl eax, 1` = `D1 E0`、
+  `xchg ax, cx` = `66 91`、`shl rax, 1` = `48 D1 E0`）；`bits 16` 的
+  `push 0xFFFF` = `6A FF`、`add ax, 0xFFFF` = `83 C0 FF` 首次与 NASM
+  一致；`bits 64` 的 `push 0x80000000` = `68 00 00 00 80` 由报错变合法。
+  三模式 sweep 213 例的差异从 61 降到 13，全部是刻意偏离（超宽立即数
+  报错 5 例、`shl rax` 在非 64 位模式 4 例、`xchg al, bl` 的等价编码
+  3 例、`inc word [bx]` 在长模式 1 例）。
+- **连带变化**：`insns.dat` 2689 → **2704** 行（注释）、形式 2265 →
+  **2263**（两行 `push` 合并）；`test_lang_asm` 7810 → **7886**；
+  golden `lang_8086_short` 的 `bits 64` 段随之更新（106 → 103 字节），
+  该用例的注释从「B16 挡掉全部新行」改为「短形式按模式正确取舍」。
+  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch，
+  `bits 16` 的既有用例无一需要改标签；完整 Debug/Release ctest 各
+  **232/232**；四道文档门禁全绿。
+- **明确不做**：`xchg al, bl` 的 `86 /s` 取法（`86 D8` vs NASM 的
+  `86 C3`，同长同义）；三操作数立即数的 `6B`/`69` 额外择优（`6B` 是
+  `ibs`，D2 已自动放宽）；`les`/`lds` 的显式 `dword` 与长模式 moffs
+  （ADR-0024 §8.4 的推迟项）。
+- **保留**：`B32` 旗标在 D3 之后**没有任何数据行使用**，但它是
+  ADR-0024 D3 定下的契约、且生成器的互斥检查直接复用它，故保留定义
+  并在 `insns.dat` 头部注明「暂无使用者，留给只存在于 `bits 32` 的形式」。

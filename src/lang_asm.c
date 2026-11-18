@@ -946,6 +946,42 @@ static bool disp_fits(int64_t v, int bits) {
     return value_fits(v, bits, true) || value_fits(v, bits, false);
 }
 
+/* imm8 符号扩展可达（ADR-0025 D2）。`6A`/`83`/`6B` 的 imm8 会被**符号
+   扩展**到操作数宽度，所以按补码写的立即数（`0xFFFF` = -1、`0xFF80`
+   = -128）同样放得进那个字节——`value_fits(v, 8, true)` 只认 -128..127，
+   会把它们判成不可用。判据是两条同时成立：
+     ① `disp_fits(v, wb * 8)`：原值必须落在目标宽度内。这条保证超宽
+        立即数仍然报错（`push 0x10000` 在 bits 16），不给 NASM 那种
+        静默截断留口子。
+     ② 截断到 `wb` 字节后的值与「低 8 位符号扩展」相等。
+   `wb = min(width, 4)`：`68` 承载的是 imm32，长模式的 `push 0xFFFFFFFF`
+   因此算 -1（与 NASM 一致）。width 单位为**字节**；为 0（未推导出操作数
+   宽度，如纯立即数形式）时退回严格 8 位判据。 */
+static bool imm8_ext_fits(int64_t v, int width) {
+    if (width <= 0) {
+        return value_fits(v, 8, true);
+    }
+    int wb = width > 4 ? 4 : width;
+    if (!disp_fits(v, wb * 8)) {
+        return false;
+    }
+    uint64_t mask = (1ULL << (wb * 8)) - 1;
+    uint64_t t = (uint64_t)v & mask;
+    int64_t  ext = (int64_t)(((t & 0xFF) ^ 0x80) - 0x80);
+    return t == ((uint64_t)ext & mask);
+}
+
+/* imm8/iz 类立即数的目标操作数宽度（字节）。优先用匹配阶段推导出的
+   操作数宽度；没有寄存器或内存操作数可供推导时（`push imm` 的
+   `68`/`6A` 只有立即数一个操作数）取模式默认：bits 16 → 2 字节、
+   bits 32/64 → 4 字节（长模式的 `68` 是 imm32，ADR-0025 D3）。 */
+static int imm_target_width(const Asm *a, int gw) {
+    if (gw > 0) {
+        return gw;
+    }
+    return a->bits == 16 ? 2 : 4;
+}
+
 /* 第一趟遇到符号引用时以 0 占位，第二趟才真正求值。 */
 static bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out) {
     if (a->pass == 1 && e && expr_has_symbol(e)) {
@@ -4047,6 +4083,12 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     if (width == 0 && f->d16) {
         width = 2;
     }
+    /* iz：立即数宽度本身就是模式默认（`push imm` 的 `68` /n 形式没有
+     * 操作数可供推导宽度）。按模式补上，`iz` 的 len/bits 随之正确——
+     * bits 16 发 2 字节、bits 32/64 发 4 字节符号扩展（ADR-0025 D3）。 */
+    if (width == 0 && f->imm == 7) {
+        width = imm_target_width(a, 0);
+    }
     if (width == 0 && ((f->modrm != 0 && f->modrm != 5) || f->imm == 7 ||
                        f->imm == 8)) {
         diag_error_at(a->file, line, col,
@@ -4220,6 +4262,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         }
         int  len = 0, bits = 0;
         bool sgn = false;
+        bool skip_check = false;
         switch (f->imm) {
         case 1: /* ib */
             len = 1;
@@ -4236,8 +4279,15 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             break;
         case 3: /* ibs：符号扩展 imm8 短形式（83 /N、6A、6B） */
             len = 1;
-            bits = 8;
-            sgn = true;
+            /* 值域不是 -128..127，而是「imm8 符号扩展可还原」（ADR-0025
+             * D2）；判据与 insn_imm_selectable 同源，两趟结论一致。 */
+            if (!imm8_ext_fits(v, imm_target_width(a, width))) {
+                diag_error_at(a->file, iop->line, iop->col,
+                              "value %" PRId64 " out of range for %s", v,
+                              d->mn);
+                return false;
+            }
+            skip_check = true;
             break;
         case 4: /* iw */
             len = 2;
@@ -4255,14 +4305,18 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         case 7: /* iz：随操作数宽度（16 位或 32 位） */
             len = width == 2 ? 2 : 4;
             bits = width == 2 ? 16 : (width == 8 ? 32 : width * 8);
-            sgn = width == 8;
+            /* 按位模式写入的字段：`0xFFFFFFFF` 与 `-1` 是同一串字节，
+             * 长模式的 `68 imm32` 同样如此（ADR-0025 D3）。原先只有
+             * width == 8 时放宽，`push 0x80000000` 因此被拒。 */
+            sgn = false;
             break;
         default: /* io：操作数宽度（1/2/4/8 字节） */
             len = width;
             bits = width * 8;
             break;
         }
-        if (!check_value(a, v, bits, sgn, iop->line, iop->col, d->mn)) {
+        if (!skip_check &&
+            !check_value(a, v, bits, sgn, iop->line, iop->col, d->mn)) {
             return false;
         }
         put_le(b, (uint64_t)v, (unsigned)len);
@@ -4989,7 +5043,7 @@ static bool insn_imm_selectable(Asm *a, const InsnForm *f,
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
             !eval_maybe_symbol(a, iop->imm, &v) ||
-            !value_fits(v, 8, true)) {
+            !imm8_ext_fits(v, imm_target_width(a, gw))) {
             return false;
         }
     }

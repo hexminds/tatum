@@ -135,7 +135,10 @@
 #     （不发射 REX.W，用于 push/pop 等）；D16 表示默认 16 位操作数。
 #     模式旗标（互斥，参与**匹配**过滤；D64/D16 只影响发射）：
 #       B16 / B32 / B64   只在 bits 16 / 32 / 64 可选
-#                         （`push imm` 的 iw / id / is 三行即如此分工）。
+#                         （B16 现用于 `jmp gpr16` 一类「16 位寄存器形式」；
+#                         B32 暂无数据行使用，保留给只存在于 bits 32 的形式。
+#                         **宽随模式不要靠多行分流**：同签名同立即数码的多行
+#                         会被判歧义，宽随模式的立即数走 `iz`，见 ADR-0025 D3）。
 #       N64               非 64 位模式才可选（`push eax` 的 r32 行）。
 #       N66               宽度 2 时不发射 0x66（描述符指令 8E 行；
 #                         注意 8C 行**不能**加，见 ADR-0018）。
@@ -149,7 +152,9 @@
 #             is=4 字节有符号、iz=随宽度（2 或 4 字节）、
 #             io=操作数宽度（1/2/4/8 字节）、
 #             n1=隐式 1（末尾操作数须为常量 1，**不发射立即数字节**，
-#             用于 8086 的 D0/D1；只能用 B16 限定在 16 位模式）。
+#             用于 D0/D1；宽度随模式，0x66 由 want_size_prefix 发）。
+#             `ibs` 的匹配值域是「imm8 符号扩展到操作数宽度能还原」
+#             （`0xFFFF`、`0xFF80` 这类按补码写的立即数也算），见 ADR-0025 D2。
 #   BR.[A16.|A32.|A64.]<jmp|jcc|call|sjmp>:<近操作码>[:<短操作码>]
 #     直接分支形式：操作数表必须恰为 imm（标签或常量目标）。
 #     jmp 的近/短操作码为 E9/EB；jcc 为 80+cc/70+cc；call 仅有 E8。
@@ -1695,11 +1700,12 @@ lea         gprW,memg         GPR.NONE:8D/r            -
 # 累加器短形式（G3）：90+r 是 1 字节，87 /s 是 2 字节。
 # `xchg ax, ax` 因此编成 90（8086 的 NOP），与 NASM 一致。两种书写
 # 顺序都登记成同一编码，/o 取「gpr 族」那个操作数的寄存器号。
-# 16 位行是 B16（90+r 的 ax 形式在 64 位模式要 0x66，属另一条口径，
-# 本表暂不覆盖）；32 位行不限模式：`xchg eax, ebx` 在 bits 16 是
-# `66 93`、在 bits 64 是 `93`（ADR-0020 D6）。
-xchg        gpr16,ax          GPR.B16.NONE:90/o         -
-xchg        ax,gpr16          GPR.B16.NONE:90/o         -
+# 16 位行与 32 位行都不限模式（ADR-0025 D1：16 位行原带 B16，被误
+# 当成「只在 bits 16 可用」）：`xchg ax, cx` 在 bits 32/64 是 `66 91`、
+# `xchg ax, ax` 在 bits 32/64 是 `66 90`（0x66 由 want_size_prefix 发）；
+# `xchg eax, ebx` 在 bits 16 是 `66 93`、在 bits 64 是 `93`（ADR-0020 D6）。
+xchg        gpr16,ax          GPR.NONE:90/o             -
+xchg        ax,gpr16          GPR.NONE:90/o             -
 xchg        gpr32,eax         GPR.NONE:90/o             i386
 xchg        eax,gpr32         GPR.NONE:90/o             i386
 
@@ -1732,27 +1738,31 @@ movzx       gpr64,rm16        GPR.0F:B7/r              i386
 # ---------------- 通用寄存器：算术与逻辑 ----------------
 
 $group arith {add:00, or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
-# 累加器立即数短形式（G3，仅 bits 16）：04/05+…+3C/3D 比 80/81 的
-# ModRM 形式少一个字节。al 行必须排在最前（严格更短）；ax 行排在
+# 累加器立即数短形式（G3）：04/05+…+3C/3D 比 80/81 的 ModRM 形式少
+# 一个字节。三个模式都可用（ADR-0025 D1：原带 B16，非 16 位模式被
+# 迫退回 ModRM）；`al` 固定 8 位、`ax` 的 0x66 由 want_size_prefix 发。
+# al 行必须排在最前（严格更短）；ax 行排在
 # `83`（符号扩展 imm8）之后、`81` 之前——两字节立即数的 ax 形式与
 # 83 形式同长时 NASM 选 83（实测 `add ax, 0x12` = 83 C0 12），
 # 所以 05 只在立即数放不进 imm8 时才出现（`add ax, 0x1234`）。
-$arith al,imm       GPR.B16.NONE:{p+4}/f+ib -
+$arith al,imm       GPR.NONE:{p+4}/f+ib -
 $arith gprm8,gpr8   GPR.NONE:{p}/s        -
 $arith gprmW,gprW   GPR.NONE:{p+1}/s      -
 $arith gpr8,gprm8   GPR.NONE:{p+2}/r      -
 $arith gprW,gprmW   GPR.NONE:{p+3}/r      -
 $arith gprm8,imm    GPR.NONE:80/{p//8:X}+ib -
 $arith gprmW,imm    GPR.NONE:83/{p//8:X}+ibs -
-$arith ax,imm       GPR.B16.NONE:{p+5}/f+iw -
+$arith ax,imm       GPR.NONE:{p+5}/f+iw -
 # 32 位累加器短形式（ADR-0020）：位置同 ax 行——83 之后、81 之前。
 # bits 16 下要 0x66（`add eax, 0x12345678` = `66 05 78 56 34 12`）。
 $arith eax,imm      GPR.NONE:{p+5}/f+id   i386
 $arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
 
 
-test        al,imm            GPR.B16.NONE:A8/f+ib     -
-test        ax,imm            GPR.B16.NONE:A9/f+iw     -
+# 累加器立即数短形式（同 $arith 的 04/05）：A8/A9 比 F6/F7 的 ModRM
+# 形式少一个字节，三模式都可用（ADR-0025 D1）。
+test        al,imm            GPR.NONE:A8/f+ib     -
+test        ax,imm            GPR.NONE:A9/f+iw     -
 test        eax,imm           GPR.NONE:A9/f+id         i386
 test        gprm8,gpr8        GPR.NONE:84/s            -
 test        gprmW,gprW        GPR.NONE:85/s            -
@@ -1760,9 +1770,11 @@ test        gprm8,imm         GPR.NONE:F6/0+ib         -
 test        gprmW,imm         GPR.NONE:F7/0+iz         -
 
 $group incdec {inc:0, dec:1}
-# 40+r / 48+r（G3，仅 bits 16）：1 字节，比 FF /N 少一个字节。排在
-# FF 形式之前；内存形式仍走 FF（`inc word [bx]` = FF 07）。
-$incdec gpr16  GPR.B16.NONE:{p*8+64}/o -
+# 40+r / 48+r（G3）：1 字节，比 FF /N 少一个字节。排在 FF 形式之前；
+# 内存形式仍走 FF（`inc word [bx]` = FF 07）。16 位形式用 N64 而非
+# B16：`bits 32` 的 `inc ax` 是 `66 40`（ADR-0025 D1），只有长模式
+# 不能用（`40` 在那里是 REX 前缀）。
+$incdec gpr16  GPR.N64.NONE:{p*8+64}/o -
 # 32 位形式（ADR-0020）：64 位模式里 `40` 是 REX 前缀字节、不是 `inc`，
 # 故用 N64。bits 16 下 `inc eax` = `66 40`。
 $incdec gpr32  GPR.N64.NONE:{p*8+64}/o i386
@@ -1789,10 +1801,13 @@ idiv        gprm8             GPR.NONE:F6/7            -
 idiv        gprmW             GPR.NONE:F7/7            -
 
 $group shift4 {shl:4, shr:5, sar:7}
+# D0/D1 的隐式 1 形式三模式都可用（ADR-0025 D1：原带 B16，非 16 位
+# 模式被迫退回 C0/C1 的 imm8 形式，每例多 1 字节）；D1 的操作数宽度
+# 随模式，0x66 与 REX.W 由既有判据发。
 $shift4 gprm8,cl   GPR.NONE:D2/{p:X}     -
 $shift4 gprmW,cl   GPR.NONE:D3/{p:X}     -
-$shift4 gprm8,imm  GPR.B16.NONE:D0/{p:X}+n1 -
-$shift4 gprmW,imm  GPR.B16.NONE:D1/{p:X}+n1 -
+$shift4 gprm8,imm  GPR.NONE:D0/{p:X}+n1 -
+$shift4 gprmW,imm  GPR.NONE:D1/{p:X}+n1 -
 $shift4 gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
 $shift4 gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
 
@@ -1802,16 +1817,16 @@ $shift4 gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
 # 忘掉 sal，会让两者在 cpu 8086 下行为不一致。
 sal         gprm8,cl   GPR.NONE:D2/4           -
 sal         gprmW,cl   GPR.NONE:D3/4           -
-sal         gprm8,imm  GPR.B16.NONE:D0/4+n1    -
-sal         gprmW,imm  GPR.B16.NONE:D1/4+n1    -
+sal         gprm8,imm  GPR.NONE:D0/4+n1        -
+sal         gprmW,imm  GPR.NONE:D1/4+n1        -
 sal         gprm8,imm  GPR.NONE:C0/4+ibu       i80186
 sal         gprmW,imm  GPR.NONE:C1/4+ibu       i80186
 
 $group rot {rol:0, ror:1, rcl:2, rcr:3}
 $rot gprm8,cl   GPR.NONE:D2/{p:X}     -
 $rot gprmW,cl   GPR.NONE:D3/{p:X}     -
-$rot gprm8,imm  GPR.B16.NONE:D0/{p:X}+n1 -
-$rot gprmW,imm  GPR.B16.NONE:D1/{p:X}+n1 -
+$rot gprm8,imm  GPR.NONE:D0/{p:X}+n1 -
+$rot gprmW,imm  GPR.NONE:D1/{p:X}+n1 -
 $rot gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
 $rot gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
 
@@ -1844,13 +1859,13 @@ push        gpr16             GPR.NONE:50/o            -
 push        gpr32             GPR.N64.NONE:50/o         i386
 push        gpr64             GPR.D64.NONE:50/o         -
 push        imm               GPR.NONE:6A/n+ibs        i80186
-# 68 的立即数宽度跟着**模式默认操作数尺寸**走（ADR-0024 D3）：
-# bits 16 → iw、bits 32 → id、bits 64 → is（32 位符号扩展到 64）。
-# 三行靠 B16/B32/B64 互斥，不共用一行——共享宽度 `gw` 会按值的
-# 大小挑宽度，`push 0xFFFF` 就会被编成 4 字节。
-push        imm               GPR.B16.NONE:68/n+iw     i80186
-push        imm               GPR.B32.NONE:68/n+id     i80186
-push        imm               GPR.B64.NONE:68/n+is     i80186
+# 68 的立即数宽度跟着**模式默认操作数尺寸**走：bits 16 → 2 字节、
+# bits 32/64 → 4 字节符号扩展——正是 `iz` 的语义，故单行即可（ADR-0025
+# D3）。原先靠 B16/B32/B64 三行互斥表达，代价是 64 位的 `is` 拒掉
+# `push 0x80000000`；而三行合一后若用共享宽度 `gw`，`push 0xFFFF`
+# 又会被按值选宽。`6A` 在前：它的值域是「imm8 符号扩展能还原」
+# （ADR-0025 D2），`push 0xFFFF` 因此得 `6A FF` 而不是 `68 FF FF`。
+push        imm               GPR.NONE:68/n+iz         i80186
 # push/pop 的内存形式靠**模式门控 + 默认宽度**分工，不能拆成两行同类型词
 # （生成器把「同签名 + 同立即数码」判为歧义行，直接拒绝）。分工如下：
 #   · `m64` 带 `B64`：只在 64 位模式可选，D64 给默认 64 位宽度；

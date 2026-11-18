@@ -1481,9 +1481,10 @@ static void run_tests(void) {
     asm_fail("mul 1\n");
     asm_fail("div rax, rbx\n");
 
-    /* 移位/循环移位：cl（D2/D3）与 imm8（C0/C1） */
+    /* 移位/循环移位：cl（D2/D3）、隐式 1（D0/D1）与 imm8（C0/C1）。
+     * D0/D1 原先带 B16，非 16 位模式被迫退回 C0/C1（ADR-0025 D1）。 */
     {
-        const unsigned char w[] = {0x48, 0xC1, 0xE0, 0x01};
+        const unsigned char w[] = {0x48, 0xD1, 0xE0};
         asm_ok("shl rax, 1\n", w, sizeof w);
     }
     {
@@ -1495,7 +1496,7 @@ static void run_tests(void) {
         asm_ok("sar rbx, 3\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xC0, 0xC0, 0x01};
+        const unsigned char w[] = {0xD0, 0xC0};
         asm_ok("rol al, 1\n", w, sizeof w);
     }
     {
@@ -12542,6 +12543,86 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 短形式与立即数宽度择优（ADR-0025 / TC-026） ----------------
+     * 字节全部取自 NASM 3.02 的 bits 16/32/64 实测。三类根因见 ADR-0025 §1：
+     * ①短形式被 B16 过度限定（D1）、②ibs 只认 -128..127（D2）、
+     * ③push 的 68 靠三行模式旗标互斥（D3）。 */
+
+    /* 累加器短形式：04/05 与 A8/A9 三个模式都可用。 */
+    asm_ok("bits 32\nadd al, 1\n", (const unsigned char *)"\x04\x01", 2);
+    asm_ok("bits 32\nadd ax, 0x1234\n",
+           (const unsigned char *)"\x66\x05\x34\x12", 4);
+    asm_ok("bits 32\ntest al, 1\n", (const unsigned char *)"\xA8\x01", 2);
+    asm_ok("bits 32\ntest ax, 0x1234\n",
+           (const unsigned char *)"\x66\xA9\x34\x12", 4);
+    /* bits 16 的既有字节不变（这两行本来就该走短形式）。 */
+    asm_ok("bits 16\nadd al, 0x12\n", (const unsigned char *)"\x04\x12", 2);
+    asm_ok("bits 16\ntest al, 0x12\n", (const unsigned char *)"\xA8\x12", 2);
+
+    /* inc/dec 的 40+r：bits 32 可用（`66 40`），长模式回落 FF /0
+     * （`40` 是 REX 前缀，数据行用 N64 而不是删掉旗标）。 */
+    asm_ok("bits 32\ninc ax\n", (const unsigned char *)"\x66\x40", 2);
+    asm_ok("bits 32\ndec ax\n", (const unsigned char *)"\x66\x48", 2);
+    asm_ok("bits 32\ninc eax\n", (const unsigned char *)"\x40", 1);
+    asm_ok("bits 16\ninc eax\n", (const unsigned char *)"\x66\x40", 2);
+    asm_ok("bits 64\ninc ax\n", (const unsigned char *)"\x66\xFF\xC0", 3);
+    asm_ok("bits 64\ninc eax\n", (const unsigned char *)"\xFF\xC0", 2);
+
+    /* xchg 的 90+r：bits 16 是 90，32/64 是 66 9x。 */
+    asm_ok("bits 16\nxchg ax, ax\n", (const unsigned char *)"\x90", 1);
+    asm_ok("bits 32\nxchg ax, ax\n", (const unsigned char *)"\x66\x90", 2);
+    asm_ok("bits 32\nxchg ax, cx\n", (const unsigned char *)"\x66\x91", 2);
+    asm_ok("bits 64\nxchg ax, cx\n", (const unsigned char *)"\x66\x91", 2);
+
+    /* 移位的隐式 1（D0/D1）：D0 是 8 位、D1 的宽度随模式。 */
+    asm_ok("bits 32\nshl al, 1\n", (const unsigned char *)"\xD0\xE0", 2);
+    asm_ok("bits 16\nshl ax, 1\n", (const unsigned char *)"\xD1\xE0", 2);
+    asm_ok("bits 32\nshl ax, 1\n",
+           (const unsigned char *)"\x66\xD1\xE0", 3);
+    asm_ok("bits 32\nshl eax, 1\n", (const unsigned char *)"\xD1\xE0", 2);
+    asm_ok("bits 64\nshl rax, 1\n",
+           (const unsigned char *)"\x48\xD1\xE0", 3);
+    /* 计数不是 1 时仍走 C0/C1 的 imm8 形式。 */
+    asm_ok("bits 32\nshl eax, 2\n",
+           (const unsigned char *)"\xC1\xE0\x02", 3);
+
+    /* push 的立即数：imm8 符号扩展能还原就走 6A（`0xFFFF` = -1、
+     * `0xFF80` = -128），否则 68 + 模式宽度。 */
+    asm_ok("bits 16\npush 0xFFFF\n", (const unsigned char *)"\x6A\xFF", 2);
+    asm_ok("bits 16\npush 0xFF80\n", (const unsigned char *)"\x6A\x80", 2);
+    asm_ok("bits 16\npush 0x80\n",
+           (const unsigned char *)"\x68\x80\x00", 3);
+    asm_ok("bits 32\npush 0xFFFFFFFF\n",
+           (const unsigned char *)"\x6A\xFF", 2);
+    asm_ok("bits 64\npush 0xFFFFFFFF\n",
+           (const unsigned char *)"\x6A\xFF", 2);
+    asm_ok("bits 64\npush 0x80000000\n",
+           (const unsigned char *)"\x68\x00\x00\x00\x80", 5);
+    asm_ok("bits 32\npush 0x12345678\n",
+           (const unsigned char *)"\x68\x78\x56\x34\x12", 5);
+    /* 68 的宽度随模式：bits 16 两字节、bits 32/64 四字节。 */
+    asm_ok("bits 16\npush 0x1234\n",
+           (const unsigned char *)"\x68\x34\x12", 3);
+    asm_ok("bits 32\npush 0x1234\n",
+           (const unsigned char *)"\x68\x34\x12\x00\x00", 5);
+    asm_ok("bits 64\npush 0x1234\n",
+           (const unsigned char *)"\x68\x34\x12\x00\x00", 5);
+
+    /* 超宽立即数仍报错：NASM 静默截断（`push 0x10000` → `6A 00`），
+     * tatum 拒绝——ADR-0010 的既有判据，不因放宽 imm8 值域而松动。 */
+    asm_fail("bits 16\npush 0x10000\n");
+    asm_fail("bits 16\npush 0x12345678\n");
+
+    /* `83` 的 ibs 与 `6B` 的 imul 走同一判据（D2）。 */
+    asm_ok("bits 16\nadd ax, 0xFFFF\n",
+           (const unsigned char *)"\x83\xC0\xFF", 3);
+    asm_ok("bits 32\nadd ax, 0xFFFF\n",
+           (const unsigned char *)"\x66\x83\xC0\xFF", 4);
+    asm_ok("bits 16\nadd ax, 0x1234\n",
+           (const unsigned char *)"\x05\x34\x12", 3);
+    asm_ok("bits 16\nimul ax, bx, 0xFF80\n",
+           (const unsigned char *)"\x6B\xC3\x80", 3);
+
     /* ---------------- S5b：bits 32 边角（ADR-0024 §8） ---------------- */
 
     /* moffs：偏移宽度随模式（bits 16 两字节、bits 32 四字节）。字节全部
@@ -13392,15 +13473,16 @@ static void run_tests(void) {
     asm_ok("bits 16\nmov al, [msg]\nmsg: db 1\n",
            (const unsigned char *)"\xA0\x03\x00\x01", 4);
 
-    /* bits 64：B16 挡掉全部新行，字节零变化。 */
+    /* bits 64：去 B16 后这几条改用短形式（ADR-0025 D1）；`inc` 仍回落
+     * FF /0——`40` 在长模式是 REX 前缀，故 `$incdec gpr16` 用 N64。 */
     asm_ok("bits 64\ninc ax\n", (const unsigned char *)"\x66\xFF\xC0", 3);
     asm_ok("bits 64\nxchg ax, bx\n",
-           (const unsigned char *)"\x66\x87\xD8", 3);
-    asm_ok("bits 64\nadd al, 1\n", (const unsigned char *)"\x80\xC0\x01", 3);
+           (const unsigned char *)"\x66\x93", 2);
+    asm_ok("bits 64\nadd al, 1\n", (const unsigned char *)"\x04\x01", 2);
     asm_ok("bits 64\nadd ax, 0x12\n",
            (const unsigned char *)"\x66\x83\xC0\x12", 4);
     asm_ok("bits 64\ntest al, 0x12\n",
-           (const unsigned char *)"\xF6\xC0\x12", 3);
+           (const unsigned char *)"\xA8\x12", 2);
     /* 64 位下绝对地址走 ModRM + disp32，绝不编成 A0。 */
     asm_ok("bits 64\nmov al, [0x1234]\n",
            (const unsigned char *)"\x8A\x04\x25\x34\x12\x00\x00", 7);

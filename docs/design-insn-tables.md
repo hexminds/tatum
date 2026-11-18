@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2689 行 / 2265 个形式 / 1058 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2704 行 / 2263 个形式 / 1058 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
@@ -41,7 +41,11 @@ GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种�
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
 值域与字节宽度由立即数后缀区分（`ib`/`ibu`/`ibs`/`iw`/`id`/`is`/`iz`/
 `io`，以及零字节的 `n1`——末尾操作数必须是常量 1，代表 `D0`/`D1` 这类
-「操作码自带计数」的形式）。同签名多行按**秩表**（`IMM_RANK`）排宽窄，
+「操作码自带计数」的形式）。`ibs` 的值域是「**imm8 符号扩展到操作数
+宽度能还原**」而不是 `-128..127`（ADR-0025 D2）；`iz` 的宽度随操作数
+宽度，也是「宽度随模式」的既有表达——`push imm` 的 `68` 用它单行表达
+三模式的宽度，不再靠 `B16`/`B32`/`B64` 分三行（ADR-0025 D3）。
+同签名多行按**秩表**（`IMM_RANK`）排宽窄，
 `n1` 秩 0 最窄、必须声明在最前；`IMM_CODES` 的既有数值不动，只在表尾
 追加 `n1 = 9`。
 新增指令的具体
@@ -235,6 +239,46 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：短形式与立即数宽度择优（TC-026 / ADR-0025）
+
+**三类根因一次收口，数据层与发射层各改一处判据。**
+
+**① 短形式去掉 `B16`（13 条数据行）**。`$arith al/ax,imm`、`test
+al/ax,imm`、`$incdec gpr16`、`xchg gpr16,ax`（两行）、`$shift4`/`$rot`/
+`sal` 的 `D0`/`D1` 原先全带 `B16`，非 16 位模式被迫退回 `80`/`F6`/`FF`/
+`87`/`C0` 形式，每例长 1 字节。去掉旗标后宽度由类型词与
+`want_size_prefix()` 决定；`$incdec gpr16` 改用 **`N64`** 而不是删旗标
+——`40` 在长模式是 REX 前缀，`inc ax` 在那里必须回落 `66 FF C0`。
+`B16` 的语义由此收窄为「真的只在 `bits 16` 可选」，`n1` 也不再要求它。
+
+**② `ibs` 的值域改为「imm8 符号扩展可还原」**。新增
+`imm8_ext_fits(v, width)`，两条同时成立才算可用：
+
+| 判据 | 作用 |
+| --- | --- |
+| `disp_fits(v, wb * 8)`，`wb = min(width, 4)` | 原值必须在操作数宽度内——超宽立即数仍报错，不引入 NASM 的静默截断 |
+| `(v & mask)` 等于「低 8 位符号扩展」的值 | `0xFFFF`/`0xFF80`/`0xFFFFFFFF` 这类按补码写的立即数也能放进 imm8 |
+
+`min(width, 4)` 是因为 `68` 承载的是 imm32：长模式的 `push 0xFFFFFFFF`
+因此算 -1（与 NASM 一致）。`insn_imm_selectable()` 与
+`emit_insn_form()` 的 `ibs` 分支用**同一个函数与同一个宽度**
+（`imm_target_width(a, gw)`），两趟结论一致；`gw == 0` 时按模式默认
+（`bits 16` 2 字节、`bits 32/64` 4 字节）。
+
+**③ `push imm` 的 `68` 合并为单行 `iz`**。`B16`/`B32`/`B64` 三行删除，
+换成 `GPR.NONE:68/n+iz`：`iz` 的宽度本来就是「随操作数宽度 2/4」。同时
+`iz` 的 `sgn` 从 `width == 8` 改为 `false`——`68` 的 imm32 是按位模式
+写入的，`0x80000000` 与 `-2147483648` 是同一个字段，原先只有长模式
+放行，`push 0x80000000` 因此被拒。`B32` 旗标随之**没有任何数据行使用**
+（保留定义，见 ADR-0025 D3）。
+
+**结果**：`bits 32`/`bits 64` 的 12 类写法与 NASM 3.02 逐字节一致；
+`bits 16` 的 `push 0xFFFF`（`6A FF`）、`add ax, 0xFFFF`（`83 C0 FF`）
+首次与 NASM 一致。`insns.dat` 2265 → **2263** 形式（两行 `push` 合并），
+`test_lang_asm` 7810 → **7886**，对拍矩阵 306 例与 `iced_check` 276 例
+零 mismatch（`bits 16` 的既有用例无一变化），golden
+`lang_8086_short` 的 `bits 64` 段随之更新。
 
 ### 2026-11-18：`bits 32` 模式地基（TC-024 / ADR-0024，S5a）
 
@@ -781,8 +825,10 @@ NASM 选 `83`。故 `ax` 的累加器行必须排在 `83 /N + ibs` **之后**、
 **对 NASM 的两处差异**（都在 TC-009 的「不改变」清单之外，属既有
 行为，不是本批引入）：
 
-1. `xor ax, 0xFFFF` 这类「无符号写法但值为 -1」的立即数：NASM 按
-   符号扩展理解，选 `83 F0 FF`；tatum 的 `ibs` 值域只接受
+1. `xor ax, 0xFFFF` 这类「无符号写法但值为 -1」的立即数：
+   **已由 ADR-0025 D2 修掉**——`ibs` 的值域改为「imm8 符号扩展可还原」
+   之后，tatum 与 NASM 一样选 `83 F0 FF`。以下是修前的记录：
+   NASM 按符号扩展理解，选 `83 F0 FF`；tatum 的 `ibs` 值域只接受
    `-128..127`，于是落到累加器形式 `35 FF FF`。两者同长（3 字节）、
    语义不同？——语义相同（`xor ax, 0xFFFF` 就是 `xor ax, -1`），
    只是 tatum 的 `ibs` 判据更窄。
