@@ -1,14 +1,20 @@
 ---
 title: tatum 与 NASM 架构对比报告
 doc_id: COMPARE-NASM
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: false
 ---
 
 # tatum 与 NASM 架构对比报告
+
+> 本文件是**架构对比**（设计哲学、模块边界）；同一目录下的
+> [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) 是
+> **差距与改进落地报告**（功能/编码长度/性能的实测清单与修复进度），
+> 两者分工不重叠：想知道「为什么这样设计」看本文，想知道「还差什么、
+> 修到哪一步」看那一份。
 
 > 本文件是一份**对比分析报告**，不是任何行为事实的权威来源；与
 > [`../design-insn-tables.md`](../design-insn-tables.md)、

@@ -1,10 +1,10 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -84,6 +84,13 @@ source_of_truth: true
 | 对比 | [`comparison/nasm-comparison.md`](./comparison/nasm-comparison.md) | 与 NASM 的架构对比报告（非权威，数字以 `development-status.md` 为准） | Draft | 否（报告） |
 | 兼容 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议（非权威，落地结论见 ADR-0010、ADR-0012） | Draft | 否（报告） |
 | 报告 | [`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md) | IBM 5150 BIOS 移植的完整验证：8KB ROM 语义等价、530 组编码差异归因、33 字节布局漂移拆解、三条缺陷的成因（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
+| 报告 | [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) | 与 NASM 的**差距与改进落地**报告：功能/编码长度/架构/性能四面的实测清单，逐项标注已修（TC-032～TC-035、ADR-0031～0034）与未修，含 NASM 自身缺陷的判责记录（非权威） | Draft | 否（报告） |
+
+**对比测试报告的登记规则**：今后所有「与 NASM（或其它实现）的对比、对拍、
+差距分析」类文档一律登记在本表并落进 `comparison/`，`source_of_truth: false`，
+结论需要落地时按 ADR-0008 先开 TC 卡。临时目录里的分析稿在结论形成后**要么
+转正到本节、要么删除**，不允许长期挂着一份半权威的副本——数字会随即过期，
+两份不同步比没有更糟。
 
 ### 1.4 协作运行时与工具
 

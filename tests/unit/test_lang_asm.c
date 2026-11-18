@@ -14068,6 +14068,64 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 清单交叉引用的规模化（ADR-0034 / TC-035） ----------------
+     * 三件事：①同一行引用多个符号时按「首次引用序」并列（不是名字序）；
+     * ②同一符号同一行引用多次只记一次（两趟求值 + 松弛轮都会重复命中）；
+     * ③引用数跨过哈希表的初始 256 槽后，翻倍重挂链不丢项。 */
+    {
+        static const char src[] = "bits 16\n"
+                                  "A: db 1\n"
+                                  "B: db 2\n"
+                                  "C: db 3\n"
+                                  "    dw A - B\n"
+                                  "    dw A\n"
+                                  "    dw C - C\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *xref;
+        const char *pa, *pb;
+
+        CHECK(ok);
+        xref = strstr(t, "; xref (3)");
+        CHECK(xref != NULL);
+        /* A 与 B 的最小引用行都是 5，按首次引用序：A 在前 */
+        pa = xref ? strstr(xref, "A                 5, 6") : NULL;
+        pb = xref ? strstr(xref, "B                 5") : NULL;
+        CHECK(pa != NULL);
+        CHECK(pb != NULL);
+        CHECK(pa && pb && pa < pb);
+        /* `dw C - C` 同一行引用 C 两次，只出现一次 */
+        CHECK(xref && strstr(xref, "C                 7\n") != NULL);
+        CHECK(xref && strstr(xref, "7, 7") == NULL);
+        sbuf_free(&lst);
+    }
+    {
+        /* 400 条引用：初始 256 槽至少翻一次倍，逐条回查不能丢 */
+        static char big[16384];
+        size_t      off = 0;
+        off += (size_t)snprintf(big + off, sizeof big - off, "bits 16\n");
+        for (int i = 0; i < 400; i++) {
+            off += (size_t)snprintf(big + off, sizeof big - off, "L%d: nop\n",
+                                    i);
+            off += (size_t)snprintf(big + off, sizeof big - off, "    jmp L%d\n",
+                                    i);
+        }
+        SBuf        lst;
+        bool        ok = asm_listing(big, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *xref;
+
+        CHECK(ok);
+        CHECK(strstr(t, "; symbols (400)") != NULL);
+        xref = strstr(t, "; xref (400)");
+        CHECK(xref != NULL);
+        /* 首尾两项都在：重挂链没有漏掉早期项或最后一项 */
+        CHECK(xref && strstr(xref, "L0 ") != NULL);
+        CHECK(xref && strstr(xref, "L399") != NULL);
+        sbuf_free(&lst);
+    }
+
     /* ---------------- 寄存器表索引（ADR-0029 / TC-030） ----------------
      * reg_lookup 的二分依赖两条：REG_NAME_ORDER 是 REGS[] 的排列，且按
      * 名字升序。生成器写坏时这里先失败，而不是在汇编结果里静默错判。

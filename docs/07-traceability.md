@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -98,6 +98,7 @@ source_of_truth: true
 | FR-80 | `syntax` §2.4/§9.2/§9.3/§9.6/§9.7、`obj` §3.2/§5、`insn` §5 | ADR-0031（Accepted，2026-11-19；D1 `B8 io` 行、D2 32→64 立即数往返判据、D3 累加器短形式、D4 别名、D5 FS/GS 超越、D6 节对齐、D7 多字节字符常量、D8 `%assign` 静默） | `tools/insns.dat`（+5 行）、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`（`insn_imm_selectable` 三态 + 往返检查、`imm8_ext_fits` 宽度口径、`emit_gpr_form` 的越界文案、`x87_name_index`、64 位段超越门控、`decode_char_const`、`asm_data` 的字符串填充、`sec_default_attrs`）、`src/preproc.c`（`%assign` 告警条件）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_obj.c`、`tests/unit/test_directives.c`、`tests/golden/expected/lang_elf64_basic.hex` | `test_lang_asm`（8008 → **8062**）、`test_lang_obj`（新增 obj6/obj7 的节对齐）、`test_directives`（`%assign` 静默重定义）、NASM 3.02 `-f bin` 60 例逐字节、`golden_lang_elf64_basic` 重生成、Debug/Release ctest 232/232 | 已实现 |
 | FR-81 | `syntax` §9.3/§9.6/§9.7、`insn` §5 | ADR-0032（Accepted，2026-11-19；D1 `idz` 零扩展短形式、D2 `[reg*s]` 地址压缩、D3 不做通用择优层） | `tools/insns.dat`（`mov gpr64,imm` 增 `B8/o+idz` 一行）、`tools/gen_insn_tables.py`（`IMM_CODES`/`IMM_RANK` 增 `idz`；`ENC_GPR_RE` 接受 `idz`）、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`（`IMM_IDZ`、`imm_code_width`、`insn_imm_selectable` 的 `idz` 分支、发射 switch、`build_rex` 的 REX.W 抑制、`eval_scale` 白名单、地址项的 `[reg*s]` 改写）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_basic.hex` | `test_lang_asm`（8062 → **8094**）、20 例 `mov`/寻址与 NASM 3.02 逐字节、`golden_lang_cli_default_asm` 重生成、Debug/Release ctest 232/232 | 已实现 |
 | FR-82 | `insn` 不涉及；设计记录见 ADR-0033 | ADR-0033（Accepted，2026-11-19；D1 桶数动态扩容、D2 global 排序二分、D3 重定位排序二分、D4 四项另立卡） | `src/lang_symbol.h`（`buckets` 改指针 + `nbuckets`）、`src/lang_symbol.c`（堆桶、`rehash`）、`src/lang_asm.c`（`NameIdx`/`name_idx_build`/`name_idx_find`；global 应用与 `asm_finalize_obj` 的重定位循环）、`tests/unit/test_lang_symbol.c` | `test_lang_symbol`（扩容后旧符号可查 + 查重不变）、全量 ctest Debug/Release 232/232（产物零变化的直接证据）、三档大输入耗时实测 | 已实现 |
+| FR-83 | `insn` 不涉及；设计记录见 ADR-0034 | ADR-0034（Accepted，2026-11-19；D1 `(名字,行)` 开放寻址散列集、D2 排序分组、D3 聚合排序键含首次引用序、D4 三项不做） | `src/lang_asm.c`（`XrefSlot`/`xref_slots_grow`/`asm_note_ref`；`XrefOrder`/`XrefAgg` 与 `render_listing_symbols` 的聚合段）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（同一行引用多符号的次序、重复引用只出现一次、组内行号升序）、`golden_lang_listing` 未改（清单逐字节不变的直接证据）、全量 ctest Debug/Release 232/232、10 万引用的 xref 开销 10.658s → 0.212s | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

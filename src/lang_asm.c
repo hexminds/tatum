@@ -93,6 +93,14 @@ typedef struct {
     int   line;
 } XrefRec;
 
+/* 交叉引用去重表的槽（ADR-0034 D1）：开放寻址，键 = (名字指针, 行号)。
+ * 名字的副本归 xrefs[] 所有，这里只记指针，不重复分配。 */
+typedef struct {
+    const char *name; /* NULL = 空槽 */
+    uint64_t    hash;
+    int         line;
+} XrefSlot;
+
 typedef struct {
     const char *file;
     Section    *secs;
@@ -144,9 +152,12 @@ typedef struct {
     LstRec     *list;
 
     /* 清单的交叉引用（ADR-0028）：符号求值入口在 want_list 时追加，
-     * (名字, 行号) 去重；渲染时按符号聚合（符号表另走 sym_order）。 */
+     * (名字, 行号) 去重；渲染时按符号聚合（符号表另走 sym_order）。
+     * 去重走开放寻址表（ADR-0034 D1），不开 -l 时不分配。 */
     XrefRec   *xrefs;
     size_t     n_xrefs, cap_xrefs;
+    XrefSlot  *xref_slots;    /* 长度 xref_nbuckets（2 的幂），空槽 name == NULL */
+    size_t     xref_nbuckets;
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -522,15 +533,61 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
  * ================================================================ */
 
 /* 记录一次符号引用（ADR-0028）。只在清单开启时收集；同一 (名字, 行)
- * 只记一次——分支松弛与两趟求值会重复命中同一处引用。 */
+ * 只记一次——分支松弛与两趟求值会重复命中同一处引用。
+ *
+ * 去重走开放寻址表（ADR-0034 D1）：原先线性扫已收集表，规模一上来就是
+ * 二次（10 万条引用 10.7s）。表项存名字指针，名字的副本归 xrefs[]。 */
+#define XREF_MIN_SLOTS 256u
+
+static uint64_t xref_hash(const char *name, int line) {
+    uint64_t h = 1469598103934665603ULL; /* FNV-1a */
+    for (const char *s = name; *s; s++) {
+        h ^= (unsigned char)*s;
+        h *= 1099511628211ULL;
+    }
+    h ^= (uint64_t)(uint32_t)line;
+    h *= 1099511628211ULL;
+    return h;
+}
+
+/* 重建为 ns 个槽（2 的幂）并把现有表项重挂进去。 */
+static void xref_slots_grow(Asm *a, size_t ns) {
+    XrefSlot *slots = (XrefSlot *)calloc(ns, sizeof *slots);
+    if (!slots) {
+        diag_oom();
+    }
+    for (size_t k = 0; k < a->xref_nbuckets; k++) {
+        XrefSlot *old = &a->xref_slots[k];
+        if (!old->name) {
+            continue;
+        }
+        size_t j = (size_t)(old->hash & (uint64_t)(ns - 1));
+        while (slots[j].name) {
+            j = (j + 1) & (ns - 1);
+        }
+        slots[j] = *old;
+    }
+    free(a->xref_slots);
+    a->xref_slots = slots;
+    a->xref_nbuckets = ns;
+}
+
 static void asm_note_ref(Asm *a, const char *name, int line) {
     if (!a->want_list) {
         return;
     }
-    for (size_t k = 0; k < a->n_xrefs; k++) {
-        if (a->xrefs[k].line == line && strcmp(a->xrefs[k].name, name) == 0) {
+    if (!a->xref_slots) {
+        xref_slots_grow(a, XREF_MIN_SLOTS);
+    }
+    uint64_t h = xref_hash(name, line);
+    size_t   mask = a->xref_nbuckets - 1;
+    size_t   j = (size_t)(h & (uint64_t)mask);
+    while (a->xref_slots[j].name) {
+        if (a->xref_slots[j].hash == h && a->xref_slots[j].line == line &&
+            strcmp(a->xref_slots[j].name, name) == 0) {
             return;
         }
+        j = (j + 1) & mask;
     }
     if (a->n_xrefs == a->cap_xrefs) {
         size_t ncap = a->cap_xrefs ? a->cap_xrefs * 2 : 16;
@@ -541,6 +598,13 @@ static void asm_note_ref(Asm *a, const char *name, int line) {
     rec->name = (char *)xmalloc(strlen(name) + 1);
     strcpy(rec->name, name);
     rec->line = line;
+
+    a->xref_slots[j].name = rec->name;
+    a->xref_slots[j].hash = h;
+    a->xref_slots[j].line = line;
+    if (a->n_xrefs * 10 > a->xref_nbuckets * 7) { /* 装载因子 0.7 */
+        xref_slots_grow(a, a->xref_nbuckets * 2);
+    }
 }
 
 static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
@@ -6844,6 +6908,8 @@ static void asm_init(Asm *a, const char *file, int *branch_near,
     a->xrefs = NULL;
     a->n_xrefs = 0;
     a->cap_xrefs = 0;
+    a->xref_slots = NULL;
+    a->xref_nbuckets = 0;
 }
 
 /* 释放节的汇编期重定位表（name 为 reloc_add 的副本）。 */
@@ -6897,6 +6963,9 @@ static void asm_dispose(Asm *a) {
     free(a->xrefs);
     a->xrefs = NULL;
     a->n_xrefs = a->cap_xrefs = 0;
+    free(a->xref_slots); /* 名字归 xrefs[]，槽只存指针 */
+    a->xref_slots = NULL;
+    a->xref_nbuckets = 0;
     a->secs = NULL;
     a->n_secs = a->cap_secs = 0;
     a->last_label = NULL;
@@ -7313,17 +7382,42 @@ static void lst_indent(SBuf *out, size_t n) {
  * 空表也照常打印表头，读者才能区分「没有符号」与「这一段没输出」。 */
 typedef struct {
     const char *name;
-    int        *lines;
-    size_t      n, cap;
+    int        *lines;  /* 行号升序，无重复（由 xrefs 的去重 + 排序键保证） */
+    size_t      n;
+    size_t      first_seen; /* 该符号首条引用在 xrefs 里的下标（并列时的次序） */
 } XrefAgg;
 
-static int xref_line_cmp(const void *l, const void *r) {
-    int a = *(const int *)l, b = *(const int *)r;
-    return (a > b) - (a < b);
+/* 分组用的排序键：(名字, 行号)。分组后同名相邻、组内行号已升序，
+ * 于是「组内行号去重」与「逐组 qsort」都可以省掉（ADR-0034 D2）。 */
+typedef struct {
+    const char *name;
+    int         line;
+    size_t      rec; /* xrefs 下标，用于求聚合的 first_seen */
+} XrefOrder;
+
+static int xref_order_cmp(const void *pa, const void *pb) {
+    const XrefOrder *x = (const XrefOrder *)pa;
+    const XrefOrder *y = (const XrefOrder *)pb;
+    int              c = strcmp(x->name, y->name);
+    if (c) {
+        return c;
+    }
+    return (x->line > y->line) - (x->line < y->line);
 }
 
-static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {
-    size_t name_w = 16;
+/* 聚合排序：(最小引用行, 首次引用序)。第二个键不能省——原先的插入排序
+ * 在最小行相等时保持创建序，只按最小行排会让「同一行引用两个符号」
+ * （如 `dw A-B`）的输出次序变得不确定（ADR-0034 D3）。 */
+static int xref_agg_cmp(const void *pa, const void *pb) {
+    const XrefAgg *x = (const XrefAgg *)pa;
+    const XrefAgg *y = (const XrefAgg *)pb;
+    if (x->lines[0] != y->lines[0]) {
+        return (x->lines[0] > y->lines[0]) - (x->lines[0] < y->lines[0]);
+    }
+    return (x->first_seen > y->first_seen) - (x->first_seen < y->first_seen);
+}
+
+static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    size_t name_w = 16;
     size_t sec_w = 4;
     for (size_t k = 0; k < a->n_sym_order; k++) {
         size_t l = strlen(a->sym_order[k].name);
@@ -7365,58 +7459,48 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {
                     a->secs[sy->section].name, def ? def->line : 0);
     }
 
-    /* 交叉引用：按符号聚合，行号升序去重后按首次引用行排序。 */
+    /* 交叉引用：按符号聚合。xrefs 已按 (名字, 行) 去重（ADR-0034 D1），
+     * 这里把下标按 (名字, 行) 排一次，同名相邻即为一组——组内行号天然
+     * 升序且无重复，不必再查重、也不必逐组 qsort（ADR-0034 D2）。 */
+    XrefOrder *ord = NULL;
+    if (a->n_xrefs > 0) {
+        ord = (XrefOrder *)xmalloc(a->n_xrefs * sizeof *ord);
+        for (size_t k = 0; k < a->n_xrefs; k++) {
+            ord[k].name = a->xrefs[k].name;
+            ord[k].line = a->xrefs[k].line;
+            ord[k].rec = k;
+        }
+        qsort(ord, a->n_xrefs, sizeof *ord, xref_order_cmp);
+    }
     XrefAgg *aggs = NULL;
     size_t   n_aggs = 0, cap_aggs = 0;
-    for (size_t k = 0; k < a->n_xrefs; k++) {
-        const char *nm = a->xrefs[k].name;
-        size_t      j = 0;
-        for (; j < n_aggs; j++) {
-            if (strcmp(aggs[j].name, nm) == 0) {
-                break;
+    for (size_t k = 0; k < a->n_xrefs;) {
+        size_t end = k + 1;
+        while (end < a->n_xrefs && strcmp(ord[end].name, ord[k].name) == 0) {
+            end++;
+        }
+        if (n_aggs == cap_aggs) {
+            size_t ncap = cap_aggs ? cap_aggs * 2 : 8;
+            aggs = (XrefAgg *)xrealloc(aggs, ncap * sizeof *aggs);
+            cap_aggs = ncap;
+        }
+        XrefAgg *g = &aggs[n_aggs++];
+        g->name = ord[k].name;
+        g->n = end - k;
+        g->lines = (int *)xmalloc(g->n * sizeof *g->lines);
+        g->first_seen = ord[k].rec;
+        for (size_t q = k; q < end; q++) {
+            g->lines[q - k] = ord[q].line;
+            if (ord[q].rec < g->first_seen) {
+                g->first_seen = ord[q].rec;
             }
         }
-        if (j == n_aggs) {
-            if (n_aggs == cap_aggs) {
-                size_t ncap = cap_aggs ? cap_aggs * 2 : 8;
-                aggs = (XrefAgg *)xrealloc(aggs, ncap * sizeof *aggs);
-                cap_aggs = ncap;
-            }
-            aggs[j].name = nm;
-            aggs[j].lines = NULL;
-            aggs[j].n = aggs[j].cap = 0;
-            n_aggs++;
-        }
-        XrefAgg *g = &aggs[j];
-        bool     dup = false;
-        for (size_t q = 0; q < g->n; q++) {
-            if (g->lines[q] == a->xrefs[k].line) {
-                dup = true;
-                break;
-            }
-        }
-        if (dup) {
-            continue;
-        }
-        if (g->n == g->cap) {
-            size_t ncap = g->cap ? g->cap * 2 : 4;
-            g->lines = (int *)xrealloc(g->lines, ncap * sizeof *g->lines);
-            g->cap = ncap;
-        }
-        g->lines[g->n++] = a->xrefs[k].line;
+        k = end;
     }
-    for (size_t k = 0; k < n_aggs; k++) {
-        qsort(aggs[k].lines, aggs[k].n, sizeof *aggs[k].lines, xref_line_cmp);
-    }
-    /* 按首次（最小）引用行排序：与清单自上而下的阅读顺序一致。 */
-    for (size_t i = 1; i < n_aggs; i++) {
-        XrefAgg cur = aggs[i];
-        size_t  j = i;
-        while (j > 0 && aggs[j - 1].lines[0] > cur.lines[0]) {
-            aggs[j] = aggs[j - 1];
-            j--;
-        }
-        aggs[j] = cur;
+    free(ord);
+    /* 按最小引用行升序：与清单自上而下的阅读顺序一致。 */
+    if (n_aggs > 1) {
+        qsort(aggs, n_aggs, sizeof *aggs, xref_agg_cmp);
     }
 
     sbuf_printf(out, "\n; xref (%zu)\n", n_aggs);
