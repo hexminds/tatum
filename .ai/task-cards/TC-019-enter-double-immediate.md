@@ -154,7 +154,7 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 - [x] 完整 Debug 与 Release ctest 全通过（各 232/232）
 - [x] 四道文档门禁通过；受控文档一轮 `+0.1`
 - [x] ADR-0019 转 `Accepted`，`docs/adr/README.md` 索引行同步
-- [x] 提交（`fix(lang-asm): TC-019 enter 指令的双立即数形式`）
+- [x] 提交（`feat(lang-asm): TC-019 enter 指令的双立即数形式`）——`f27206c`
 
 ## 需要同步的文档
 
