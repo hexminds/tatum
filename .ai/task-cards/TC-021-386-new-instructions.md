@@ -97,7 +97,7 @@ related_inv: [INV-01, INV-03, INV-06]
 - [x] 完整 Debug 与 Release ctest 各 232/232 通过
 - [x] 四道文档门禁通过；受控文档一轮 `+0.1`
 - [x] ADR-0021 转 `Accepted`，`docs/adr/README.md` 索引行同步
-- [x] 提交（`feat(lang-asm): TC-021 80386 新增指令`）
+- [x] 提交（`feat(lang-asm): TC-021 80386 新增指令`）——`59e46f3`
 
 ## 推迟项
 
