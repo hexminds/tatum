@@ -57,6 +57,9 @@ K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG, K_MMX, K_SREG, \
 # 绝对地址内存（moffs）：A0–A3 一类「操作码 + 16 位偏移」的地址形式，
 # 没有 ModRM，也不接受基址/变址/符号位移。
 K_MOFFS = 11
+# 控制/调试/测试寄存器（ADR-0022）：宽度 0 的特殊寄存器，编码在
+# ModRM.reg，只做匹配（编码号由 RegDef.code 提供）；不参与共享宽度。
+K_CREG, K_DREG, K_TREG = 12, 13, 14
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
     F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK = \
     1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048
@@ -68,6 +71,9 @@ E_MMX = 19
 E_SREG = 20
 E_FARPTR = 21
 E_AL = 22
+E_CREG = 23
+E_DREG = 24
+E_TREG = 25
 H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
 
 # 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
@@ -224,6 +230,14 @@ TYPE_WORDS = {
     # 靠 RegDef.sreg 与通用寄存器区分，且不得作地址寄存器。
     "sreg":    ("INSN_OP_SREG", "段寄存器 es/cs/ss/ds",
                 K_SREG, 0, 2, 0, 0, E_SREG, E_SREG, H_WORD),
+    # 控制/调试/测试寄存器（ADR-0022）：宽度 0——它们不提供操作数宽度
+    # （宽度由指令隐含并由 GPR 侧的数字给出），编码在 ModRM.reg。
+    "cr":      ("INSN_OP_CR", "控制寄存器 cr0/cr2-cr4/cr8",
+                K_CREG, 0, 0, 0, 0, E_CREG, E_CREG, H_DWQ),
+    "dr":      ("INSN_OP_DR", "调试寄存器 dr0-dr7",
+                K_DREG, 0, 0, 0, 0, E_DREG, E_DREG, H_DWQ),
+    "tr":      ("INSN_OP_TR", "测试寄存器 tr3-tr7",
+                K_TREG, 0, 0, 0, 0, E_TREG, E_TREG, H_DWQ),
     # 固定段寄存器：只用于 FIXED 行（push/pop es 等操作码内置的形式），
     # 让 `push es` 与 `push ds` 的签名可区分。
     "es":      ("INSN_OP_ES", "段寄存器 es", K_SFIX, 0, 2, 0, 0,
@@ -290,7 +304,7 @@ OPERAND_TYPES = {w: t[0] for w, t in TYPE_WORDS.items()}
 # 直接解引用寄存器（不检查内存），因此内存兼容类型词一律不允许。
 REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "mm", "r8", "r16",
              "r32", "r64", "gpr8", "gpr16", "gpr32", "gpr64", "gprW",
-             "sreg", "al"}
+             "sreg", "al", "cr", "dr", "tr"}
 
 # 固定寄存器类型词（K_FIXREG/K_SFIX）：只做匹配、不提供编码号。`/o`
 # 形式允许它们出现在非编码位置（`xchg ax, gpr16` 的 ax），`/f` 形式
@@ -304,7 +318,9 @@ GPR_O_TYPES = {w for w, t in TYPE_WORDS.items()
 
 # 可作为 ModRM.rm 角色的类型词：除立即数与 cl 外的全部类型。
 # 掩码寄存器（k）可作 rm（kmov 的 k↔GPR、k↔k 与掩码算术的第三源）。
-RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl"}
+# 控制/调试/测试寄存器（ADR-0022）只能出现在 ModRM.reg 位置：
+# 它们没有 rm 角色，`mov cr0, cr1` 一类必须被数据行校验挡下。
+RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl", "cr", "dr", "tr"}
 
 # 存储形式（/s）首操作数（ModRM.rm 目的）可用的类型词。除仅内存/内存
 # 兼容词外，还包括固定向量寄存器：窄化存储（vpmovdb 等）与 compress 的
@@ -315,6 +331,10 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "mvzx", "zmm/m512", "r16", "r32", "r64",
              "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
              "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm",
+             # gpr32/gpr64 只出现在 rm 角色：`/s` 的第一操作数本来就可以是
+             # 纯寄存器（CR/DR/TR 的 GPR 侧就是 `mov eax, cr0`），
+             # 校验要表达的是「能当 rm」，不是「一定是内存」。
+             "gpr32", "gpr64",
              "vsibx", "vsiby", "vsibz", "mm/m64"}
 
 # x87 内存形式允许的操作数类型词（必须显式写出宽度前缀）。

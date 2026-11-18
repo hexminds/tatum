@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1369,6 +1369,22 @@ dq 0x1234
     （64 位模式下不带 `66`，仍是 32 位操作数）。`smsw`/`lmsw`/`str`/
     `sldt` 的 32 位形式（`smsw eax` → `66 0F 01 E0`）由 32 位操作数
     的判据承载，本轮补上断言加以固定。
+  - **控制/调试/测试寄存器（ADR-0022）**：`mov` 与 CR/DR/TR 的传送
+    （`0F 20`/`21`/`22`/`23`/`24`/`26`）。GPR 侧恒为**本模式最大的通用
+    寄存器**，位宽由指令隐含而不是由寄存器名给出：`bits 16` 的
+    `mov eax, cr0` 是 `0F 20 C0`（**没有 `0x66`**），`bits 64` 的
+    `mov rax, cr0` 也是 `0F 20 C0`（**没有 REX.W**）。名字集按 SDM：
+    控制寄存器 `cr0`/`cr2`–`cr4`（长模式另有 `cr8` → `44 0F 20 C0`，
+    编码号 8 靠 REX.R 表达）、调试寄存器 `dr0`–`dr7`、测试寄存器
+    `tr3`–`tr7`。**没有 16 位形式**（`mov ax, cr0` 报错）也**没有内存
+    形式**（`mov dword [bx], cr0` 报错）；长模式下 GPR 侧必须是 r64
+    （`mov eax, cr0` 报 `instruction 'mov' is not available in 64-bit
+    mode`），TR 这一族在长模式整条不存在。`cr1`/`cr5`–`cr7` 与
+    `tr0`–`tr2` 是 SDM 未定义的编号，本项目**刻意不收**（报
+    `undefined symbol`）——NASM 会按编号编出来，这是与 NASM 的已知差异，
+    不是缺陷。CR/DR/TR 是 386 起的寄存器，`cpu 8086`/`286` 报
+    `register 'cr0' requires 80386 or later`；`cr8` 报
+    `register 'cr8' requires x86-64, ...`。
   - `push`/`pop` 的**内存**操作数宽度也由模式给：`bits 16` 下
     `push [bx]` 即 `FF /6`、`pop [bx]` 即 `8F /0`，不发射 `0x66`，
     与写 `word` 同字节；`bits 64` 下裸内存是 qword 形式（`FF 30`），
@@ -1504,11 +1520,11 @@ dq 0x1234
   **32 位地址**（`[eax]`、`[eax+ebx*4]`、`0x67` 前缀，SIB 寻址）与
   **`bits 32` 模式**（roadmap G4）；远指针的符号/重定位（ADR-0009 §2(5)
   的 Non-goals，`moffs` 的符号偏移已由 ADR-0016 支持）。
-  80386 的指令集本身还缺三段（ADR-0020 §1.1 的 S3/S4/S5）：控制/调试/
-  测试寄存器族（`mov r32, cr0`、`mov cr0, r32`）、32 位地址与 `bits 32`
-  模式。386 的其余新增指令已由 ADR-0021 补齐（`shld`/`shrd`、
-  `pushad`/`popad`/`pushfd`/`popfd`、`lfs`/`lgs`/`lss`、`insd`/`outsd`，
-  见 9.6 的 16 位模式小节）。
+  80386 的指令集只还缺两段（ADR-0020 §1.1 的 S4/S5）：32 位地址与
+  `bits 32` 模式。386 新增指令（`shld`/`shrd`、`pushad`/`popad`/
+  `pushfd`/`popfd`、`lfs`/`lgs`/`lss`、`insd`/`outsd`，ADR-0021）与
+  控制/调试/测试寄存器（`mov eax, cr0` 一类，ADR-0022）均已落地，
+  见 9.6 的 16 位模式小节。
   8086 短编码形式已按 ADR-0012 D1 落地（`inc ax` → `40`、`xchg ax, bx`
   → `93`、`mov al, [disp16]` → `A0`–`A3`、ALU 的累加器短形式），只在
   `bits 16` 生效（见 9.6 的 16 位模式小节）。**移位/循环移位的计数 1

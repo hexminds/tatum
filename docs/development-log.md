@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.71
+version: 0.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2828,3 +2828,68 @@ source_of_truth: true
   「requires 80286 or later (0F-prefixed opcodes do not exist on the
   8086)」，在 286 报「requires i386」——这是映射级规则（ADR-0012
   D2）的既有口径，不是本轮引入的偏差。
+
+## 2026-11-18 任务组 TC-022：80386 阶段三（控制/调试/测试寄存器）
+
+- **范围**：ADR-0020 §1.1 的 **S3**——`mov` 与 CR/DR/TR 的传送。用户
+  在「下一步」卡片里选定后开工，先写 ADR-0022 + TC-022 卡。
+- **这一段真正的新东西不是编码，是「新的操作数类别」**：`cr0` 这些名字
+  原先连词法层都不存在，报的是 `undefined symbol 'cr0'` 而不是「指令不
+  支持」，所以补数据行无从下手。按 `sreg` 的既有形状扩三个：
+  `RegDef` 加 `creg`/`dreg`/`treg` 三个布尔、`regs.dat` 标志列扩
+  `c`/`d`/`t`、`lang_asm.c` 加 `OPK_CREG=12`/`OPK_DREG=13`/`OPK_TREG=14`
+  与三个匹配分支。**宽度写 0**（`reg_is_gpr` 与地址寄存器解析都不收），
+  编码号直接进 ModRM.reg，`cr8` 的 8 由 `build_rex` 转 REX.R
+  （`44 0F 20 C0`）。
+- **匹配分支刻意不碰共享宽度**（与 `OPK_SREG` 相反）：段寄存器固有 16 位
+  且要参与 `gw`，CR/DR/TR 的位宽由指令隐含、不提供宽度。
+- **三条宽度口径，每条都是「以为能用现成旗标、实测不行」**：
+  - `bits 16` 的 `mov eax, cr0` = `0F 20 C0`，**没有 `0x66`** → `N66`；
+  - `bits 64` 的 `mov rax, cr0` = `0F 20 C0`，**没有 REX.W** → `D64`；
+  - 长模式只有 `r64` 形式，`mov eax, cr0` 必须拒 → `N64`。
+  另加两条「没有」：没有 16 位形式（`mov ax, cr0`）、没有内存形式
+  （`mov dword [bx], cr0`），两侧都拒。
+- **原案选 `r32`/`r64` 被实测推翻**：`r32` 的 `mem_w = 0` 看着正好能拒
+  内存形式，但 `match_vpath_desc` 的非向量寄存器分支只比对 `d->reg_w`、
+  **不写 `gw`**，10 行全部报 `operand size required for 'mov'`。既有的
+  `les`/`lds` 靠数据行的 `D16` 兜底，CR/DR 没有那层。改用
+  `gpr32`/`gpr64`，代价是 `gpr32` 属 `F_REG_ONLY`、被生成器的 `/s`
+  校验拦下（`store form (/s) requires the first operand to be
+  memory-capable`）——而那条校验的语义其实是「**能当 rm**」而非「一定
+  是内存」，于是把两者加进 `MEM_TYPES` 并注释清楚。内存形式没有因此
+  放开：`mem_w = 0` 仍直接 `MATCH_KIND`。
+- **`n64` 的文案择优判据被这次改动打破**：TC-020 写的判据是「存在
+  `n64` 形式且操作数含 `r32`」。`mov` 加了 cr 行之后，
+  `bits 64` 的 `mov es, eax` / `mov eax, es` 两条既有断言从「操作数形状
+  错误」变成 `instruction 'mov' is not available in 64-bit mode`。判据改
+  为**真的重跑一遍匹配**：忽略 `n64`，对每个候选 form 重做
+  `match_insn_op` + `insn_imm_selectable`，两条都成立才认定「长模式另有
+  形式」。多一次 O(forms) 扫描，只在报错路径上。
+- **能力文案不能硬编码**：`reg_cpu_allows` 的
+  `requires 80386 or later` 此前只有 `fs`/`gs` 两个使用者；`cr8` 的最低
+  层级是 `x86-64`，写死会给出「cr8 requires 80386」这种错诊断。改为
+  i386 沿用原文案、其余走 `cpu_feat_name()`。另注意 `regs.dat` 的能力列
+  填的是 **isa 键**（`x86-64`）不是 cpu 名（`x64`），填错会报
+  `not an isa key in cpus.dat`。
+- **名字集按 SDM 收，刻意窄于 NASM**：`cr0`–`cr4`、`cr8`、`dr0`–`dr7`、
+  `tr3`–`tr7`；`cr1`/`cr5`–`cr7` 与 `tr0`–`tr2` 不收（NASM 会编
+  `0F 20 C8` / `0F 24 C0`）。判据沿用 BUG-015 的「与 SDM 一致 + 解码能
+  还原源码写法」，不写「与 NASM 一致」——TR0–TR2 在 386 上不存在，
+  CR1/CR5–CR7 是保留位。53 条对拍里**唯一**的字节差异就是这一族
+  （`mov eax, tr0`），其余零差。
+- **顺带修掉 TC-020 的两处遗留**：①`emit_gpr_form` 只跳 `f->imm`、不跳
+  `cl`，`/s` 形式末位若是 `cl` 会把它的编码号 1 当 reg 字段（`shld` 曾
+  如此，S2 已修主路径，本次补 `(int)` 双向转换消 C4018）；
+  ②`emit_insn_form` 的 `far` 校验循环 `i < ol->n` 的 int/unsigned 告警。
+- **验证**：`test_lang_asm` 7538 → **7586**（S3 正例 15、负例 9，共 24
+  条断言）；53 条写法 × `bits 16`/`bits 64` 逐例独立目录与 NASM 3.02
+  对拍；`nasm_diff_8086` 303 例（`same` 279 / `bytes` 1 / `tatum_err` 8 /
+  `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例（27 跳过、
+  mismatch 0）零回归——全部新形式都要 `cpu 386`；完整 Debug/Release
+  ctest 各 **232/232**；`check_insn_tables` 15 拒 / 10 收、
+  `gen_cpu_tables --check` 43 features / 61 cpus / **204 registers**。
+- **数字**：`regs.dat` 184 → 204 寄存器；`insns.dat` 2644 → 2654 行；
+  形式 2252 → **2262**；类型词 77 → **80**（`cr`/`dr`/`tr`）。
+- **80386 剩余两段**：S4（32 位地址：`0x67` + `[eax]` + SIB，**不要碰
+  `mem_analyze` 的 16 位 mod/rm 计算**）、S5（`bits 32` = roadmap G4），
+  各需独立 ADR。

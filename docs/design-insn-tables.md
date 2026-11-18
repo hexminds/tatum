@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2634 行 / 2252 个形式 / 1056 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2654 行 / 2262 个形式 / 1056 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR / MOFFS），操作数类型词 76 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
@@ -234,6 +234,59 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：控制/调试/测试寄存器（TC-022 / ADR-0022）
+
+S3 与 S1/S2 不同：它缺的不是数据行，而是**词法层的名字**——`cr0` 在
+加行之前是 `undefined symbol`。所以这一段的主角是 `tools/regs.dat`。
+
+**① 新寄存器类走既有的「标志位 + 匹配分支」形状。**
+段寄存器 `sreg`（宽度 2、`OPK_SREG`）就是现成的模板，本轮按同一形状加
+三族：`c`/`d`/`t` 三个标志字母 → `RegDef.creg/dreg/treg` →
+`OPK_CREG/DREG/TREG` 三个匹配分支。**宽度一律写 0**：`reg_is_gpr()`
+（宽 1/2/4/8）与地址寄存器解析都不会收它们，`r32` 那类类型词也不会
+误匹配；编码号由 `RegDef.code` 直接给 ModRM.reg，`code >= 8`（`cr8`）
+由 `build_rex` 自动转成 REX.R。**否决过「按名字前缀判定」**：`reg_lookup`
+的结果还参与地址寄存器、标签名拒绝集等多处，字符串判定会把它们全部污染。
+
+**② 匹配分支不碰共享宽度。**
+`OPK_SREG` 会 `*gw = 2`（段寄存器固有 16 位，`mov ax, es` 靠它决定
+`8C` 的编码），CR/DR/TR 恰恰相反——**位宽由指令隐含**，只能来自 GPR
+侧。所以三个新分支只判「是不是本族的寄存器」，不改 `gw`：
+
+```c
+case OPK_CREG:
+    return (op->kind == OP_REG && op->reg && op->reg->creg) ? MATCH_OK
+                                                            : MATCH_KIND;
+```
+
+**③ GPR 侧用 `gpr32`/`gpr64` + `N66`/`D64`，`r32` 不够用。**
+先按 `r32` 写了 10 行，实测全报「operand size required for 'mov'」——
+`match_vpath_desc` 的**非向量**寄存器分支只比对宽度、**不设置 `gw`**
+（`les`/`lds` 靠 `D16` 兜底才没暴露这一点）。改用 `gpr32`/`gpr64`
+（`K_GPATH`，会写 `gw`）后又撞上生成器的 `/s` 校验：它要求第一操作数
+在 `MEM_TYPES` 里，而 `gpr32` 是 `F_REG_ONLY`。最后把 `gpr32`/`gpr64`
+加进 `MEM_TYPES`——那条校验的语义本来就是「能当 rm」，不是「一定是
+内存」。
+
+字节口径：
+- `bits 16` 的 `mov eax, cr0` = `0F 20 C0`，**没有 `0x66`** → `N66`；
+- `bits 64` 的 `mov rax, cr0` = `0F 20 C0`，**没有 REX.W** → `D64`；
+- `bits 64` 的 `mov eax, cr0` 必须拒（长模式只认 r64）→ r32 行带 `N64`；
+- `mov dword [bx], cr0` 两侧都拒：`gpr32` 的 `mem_w = 0` 已经挡住。
+
+**④ 顺带修掉 TC-020 留下的一个过宽判据。**
+`match_insn` 末尾那段「有 N64 形式且操作数里有 r32 → 报『64 位模式
+不可用』」的文案择优，原本只看「有没有 r32 操作数」。加了 `mov` 的
+cr 行之后 `mov es, eax` 也被判成模式问题（`mov` 的 cr 行同样是 n64 +
+2 操作数）。改成**「忽略 n64 重跑一遍匹配也成立」**才是真实判据：
+现在 `mov es, eax` 回到操作数形状的文案，`push eax` 仍报模式问题。
+
+**⑤ 寄存器级能力文案不再一律说 80386。**
+`reg_cpu_allows` 原来硬编码 `requires 80386 or later`（当时只有 fs/gs
+用它）。`cr8` 的最低层级是 `x86-64`，照旧写会说错。现在 i386 沿用
+TC-017 冻结的文案，其余层级走 `cpu_feat_name`：
+`register 'cr8' requires x86-64, which is not enabled by cpu '386'`。
 
 ### 2026-11-18：386 新增指令（TC-021 / ADR-0021）
 

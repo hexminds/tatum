@@ -2436,8 +2436,20 @@ static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
     if (!r || !r->cpu || cpu_has(a, r->cpu)) {
         return true;
     }
-    diag_error_at(a->file, line, col,
-                  "register '%s' requires 80386 or later", r->name);
+    /* i386 沿用 TC-017 冻结的文案（fs/gs 的断言依赖它）；其余层级
+     * （如 cr8 的 x86-64）按能力显示名报，不能都说成 80386。 */
+    if (r->cpu == CPU_FEAT_I386) {
+        diag_error_at(a->file, line, col,
+                      "register '%s' requires 80386 or later", r->name);
+    } else {
+        char feat_name[192];
+        diag_error_at(a->file, line, col,
+                      "register '%s' requires %s, which is not enabled by "
+                      "cpu '%s'",
+                      r->name,
+                      cpu_feat_name(r->cpu, feat_name, sizeof feat_name),
+                      a->cpu_name);
+    }
     return false;
 }
 
@@ -3463,7 +3475,10 @@ enum {
     OPK_SREG = 8, /* 段寄存器 es/cs/ss/ds（宽度 2、sreg 标志为真） */
     OPK_SFIX = 9, /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
     OPK_FARPTR = 10, /* 远指针立即数 seg:off（两个 16 位常量） */
-    OPK_MOFFS = 11   /* 绝对地址内存（A0–A3：常量 16 位偏移、无 ModRM） */
+    OPK_MOFFS = 11,  /* 绝对地址内存（A0–A3：常量 16 位偏移、无 ModRM） */
+    OPK_CREG = 12,   /* 控制寄存器 cr0/cr2-cr4/cr8：宽度 0、编码在 ModRM.reg */
+    OPK_DREG = 13,   /* 调试寄存器 dr0-dr7：同上 */
+    OPK_TREG = 14    /* 测试寄存器 tr3-tr7：同上（长模式没有这一族） */
 };
 
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
@@ -3506,7 +3521,10 @@ enum {
     OPE_MMX,
     OPE_SREG,
     OPE_FARPTR,
-    OPE_AL
+    OPE_AL,
+    OPE_CREG,
+    OPE_DREG,
+    OPE_TREG
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -3747,6 +3765,18 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
         return op->kind == OP_FARPTR ? MATCH_OK : MATCH_KIND;
     case OPK_MOFFS:
         return match_moffs_desc(op, d);
+    /* 控制/调试/测试寄存器（ADR-0022）：只认各自那一族的寄存器名，
+     * 且**不碰共享宽度**（`gw`）——它们的宽度由指令隐含（16/32 位模式即 32 位、
+     * 长模式即 64 位），操作数宽度只能来自 GPR 侧。 */
+    case OPK_CREG:
+        return (op->kind == OP_REG && op->reg && op->reg->creg) ? MATCH_OK
+                                                                : MATCH_KIND;
+    case OPK_DREG:
+        return (op->kind == OP_REG && op->reg && op->reg->dreg) ? MATCH_OK
+                                                                : MATCH_KIND;
+    case OPK_TREG:
+        return (op->kind == OP_REG && op->reg && op->reg->treg) ? MATCH_OK
+                                                                : MATCH_KIND;
     case OPK_GPATH:
         return match_gpr_desc(op, d, gw);
     default:
@@ -5009,31 +5039,34 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         return expect_nops(a, d->mn, ol->n,
                            INSN_FORMS[d->first_form].nops, line, col);
     }
-    /* 有形式只是因为「非 64 位模式才可编码」被排除（N64），且操作数里
-     * 确实写了 32 位通用寄存器：真实原因是模式，不是操作数写错。此时报
-     * 「64 位模式不可用」比报「必须是 16 位寄存器」更贴近用户意图。 */
+    /* 有形式只是因为「非 64 位模式才可编码」被排除（N64），且**操作数
+     * 本身是匹配的**：真实原因是模式，不是操作数写错。此时报「64 位模式
+     * 不可用」比报「必须是 16 位寄存器」更贴近用户意图。
+     * 判据必须是「忽略 n64 重跑一遍匹配也成立」——只看「有没有 r32
+     * 操作数」会把 `mov es, eax` 这类**形状**不对的写法也报成模式问题
+     * （`mov` 的 cr 行同样是 n64 + 2 操作数）。 */
     if (a->bits == 64) {
-        bool n64_form = false, has_r32 = false;
         for (unsigned k = 0; k < d->n_forms; k++) {
             const InsnForm *nf = &INSN_FORMS[d->first_form + k];
-            if (nf->n64 && nf->nops == ol->n) {
-                n64_form = true;
-                break;
+            if (!nf->n64 || nf->nops != ol->n) {
+                continue;
             }
-        }
-        for (int p = 0; n64_form && p < (int)ol->n; p++) {
-            const Operand *op = &ol->ops[p];
-            if (op->kind == OP_REG && op->reg && reg_is_gpr(op->reg) &&
-                op->reg->width == 4) {
-                has_r32 = true;
-                break;
+            int  vw2 = 0, gw2 = 0;
+            bool same = true;
+            for (unsigned p = 0; p < (unsigned)ol->n; p++) {
+                if (match_insn_op(&ol->ops[p], nf->ops[p], &vw2, &gw2) !=
+                    MATCH_OK) {
+                    same = false;
+                    break;
+                }
             }
-        }
-        if (has_r32) {
-            diag_error_at(a->file, line, col,
-                          "instruction '%s' is not available in 64-bit mode",
-                          d->mn);
-            return false;
+            if (same && insn_imm_selectable(a, nf, ol, gw2)) {
+                diag_error_at(a->file, line, col,
+                              "instruction '%s' is not available in 64-bit "
+                              "mode",
+                              d->mn);
+                return false;
+            }
         }
     }
     report_match_error(a, d, ol, best_pos, best_tag, best_type, best_vw, line,
@@ -5198,6 +5231,24 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be a segment register "
                       "(es, cs, ss or ds)",
+                      best_pos + 1, d->mn);
+        return;
+    case OPE_CREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a control register "
+                      "(cr0, cr2-cr4 or cr8)",
+                      best_pos + 1, d->mn);
+        return;
+    case OPE_DREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a debug register "
+                      "(dr0-dr7)",
+                      best_pos + 1, d->mn);
+        return;
+    case OPE_TREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a test register "
+                      "(tr3-tr7)",
                       best_pos + 1, d->mn);
         return;
     case OPE_MMX:

@@ -1655,6 +1655,26 @@ mov         gprmW,imm         GPR.NONE:C7/0+iz         -
 mov         r16/m16,sreg      GPR.NONE:8C/s         -
 mov         sreg,r16/m16      GPR.N66.NONE:8E/r     -
 
+# 控制/调试/测试寄存器（ADR-0022）。三条与寻常 GPR 形式不同的口径：
+# ① GPR 侧恒为「本模式最大的通用寄存器」：bits 16 的 `mov eax, cr0`
+#    是 `0F 20 C0`（**没有 66**，故 N66）、bits 64 的 `mov rax, cr0`
+#    也是 `0F 20 C0`（**没有 REX.W**，故 D64）——位宽由指令隐含。
+# ② 没有 16 位形式、也没有内存形式：r32 的 mem_w 为 0，`mov dword
+#    [bx], cr0` 因此不匹配（与 NASM 一致）。
+# ③ r32 行带 N64：长模式下 `mov eax, cr0` 实为 `mov rax, cr0`，
+#    不排除就会静默错码（NASM 直接报错）。
+# tr 没有 r64 行：长模式不存在这一族（`mov rax, tr3` 两侧都拒）。
+mov         gpr32,cr            GPR.N66.N64.0F:20/s   -
+mov         cr,gpr32            GPR.N66.N64.0F:22/r   -
+mov         gpr32,dr            GPR.N66.N64.0F:21/s   -
+mov         dr,gpr32            GPR.N66.N64.0F:23/r   -
+mov         gpr32,tr            GPR.N66.N64.0F:24/s   -
+mov         tr,gpr32            GPR.N66.N64.0F:26/r   -
+mov         gpr64,cr            GPR.D64.0F:20/s       -
+mov         cr,gpr64            GPR.D64.0F:22/r       -
+mov         gpr64,dr            GPR.D64.0F:21/s       -
+mov         dr,gpr64            GPR.D64.0F:23/r       -
+
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
 lea         gprW,memg         GPR.NONE:8D/r            -

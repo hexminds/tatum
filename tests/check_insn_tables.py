@@ -91,6 +91,9 @@ BAD_ROWS = [
     ("FIXED 的模式前缀不识别拼错的组合（ADR-0021）",
      "vfoo void FIXED.o32.m32.60 i386",
      "unsupported encoding spec"),
+    ("CR/DR/TR 没有 rm 角色，不能作 /s 的第一操作数（ADR-0022）",
+     "vfoo cr,cr GPR.0F:20/s -",
+     "memory-capable"),
 ]
 
 # 正向用例：(描述, 追加的数据行, 期望出现在生成输出中的片段；
@@ -127,6 +130,10 @@ GOOD_ROWS = [
     ("FIXED 的 o32.n64 组合前缀被同时解析（ADR-0021）",
      "vfoo void FIXED.o32.n64.60 i386",
      ".op32 = 1, .only64 = 0, .n64 = 1"),
+    ("GPR 的 N66.N64 两个旗标可同时落盘（ADR-0022）",
+     "vfoo gpr32,cr GPR.N66.N64.0F:20/s -",
+     ".no66 = 1, .op16 = 0, .op32 = 0, .only64 = 0, "
+     ".n64 = 1"),
 ]
 
 

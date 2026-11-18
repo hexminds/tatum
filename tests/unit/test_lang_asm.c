@@ -12969,6 +12969,68 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\ncpu 80286\ninsd\n", "requires i386");
     asm_fail_msg("bits 16\ncpu 80286\noutsd\n", "requires i386");
 
+    /* --- 80386 阶段三：控制/调试/测试寄存器（ADR-0022 / TC-022）--- */
+
+    /* CR/DR/TR 与 GPR 的传送（0F 20/21/22/23/24/26）。GPR 侧恒为「本模式
+     * 最大的通用寄存器」：bits 16 的 `mov eax, cr0` **没有 0x66**（N66），
+     * bits 64 的 `mov rax, cr0` **没有 REX.W**（D64）——位宽由指令隐含。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, cr0\n",
+           (const unsigned char *)"\x0F\x20\xC0", 3);
+    asm_ok("bits 16\ncpu 386\nmov ecx, cr3\n",
+           (const unsigned char *)"\x0F\x20\xD9", 3);
+    asm_ok("bits 16\ncpu 386\nmov eax, cr4\n",
+           (const unsigned char *)"\x0F\x20\xE0", 3);
+    asm_ok("bits 16\ncpu 386\nmov cr0, eax\n",
+           (const unsigned char *)"\x0F\x22\xC0", 3);
+    asm_ok("bits 16\ncpu 386\nmov cr3, ecx\n",
+           (const unsigned char *)"\x0F\x22\xD9", 3);
+    asm_ok("bits 16\ncpu 386\nmov eax, dr0\n",
+           (const unsigned char *)"\x0F\x21\xC0", 3);
+    asm_ok("bits 16\ncpu 386\nmov dr7, eax\n",
+           (const unsigned char *)"\x0F\x23\xF8", 3);
+    asm_ok("bits 16\ncpu 386\nmov eax, tr3\n",
+           (const unsigned char *)"\x0F\x24\xD8", 3);
+    asm_ok("bits 16\ncpu 386\nmov tr3, eax\n",
+           (const unsigned char *)"\x0F\x26\xD8", 3);
+    asm_ok("bits 64\nmov rax, cr0\n",
+           (const unsigned char *)"\x0F\x20\xC0", 3);
+    asm_ok("bits 64\nmov cr0, rax\n",
+           (const unsigned char *)"\x0F\x22\xC0", 3);
+    /* cr8 的编码号是 8，只能靠 REX.R 表达（44）。 */
+    asm_ok("bits 64\nmov rax, cr8\n",
+           (const unsigned char *)"\x44\x0F\x20\xC0", 4);
+    asm_ok("bits 64\nmov cr8, rax\n",
+           (const unsigned char *)"\x44\x0F\x22\xC0", 4);
+    asm_ok("bits 64\nmov rax, dr0\n",
+           (const unsigned char *)"\x0F\x21\xC0", 3);
+    /* 没有 16 位形式：`mov ax, cr0` 两侧都拒。 */
+    asm_fail_msg("bits 16\ncpu 386\nmov ax, cr0\n",
+                 "operand 2 of 'mov' must be a memory operand");
+    /* 没有内存形式：r32 的 mem_w 为 0，写了宽度也不匹配。 */
+    asm_fail_msg("bits 16\ncpu 386\nmov dword [bx], cr0\n",
+                 "operand 2 of 'mov' must be a 16/32/64-bit general "
+                 "register");
+    /* 名字集按 SDM：CR1/CR5-CR7、TR0-TR2 都不存在（NASM 会按编号编）。 */
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, cr5\n",
+                 "undefined symbol 'cr5'");
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, tr0\n",
+                 "undefined symbol 'tr0'");
+    /* 长模式：GPR 侧必须是 r64（`mov eax, cr0` 实为 `mov rax, cr0`），
+     * TR 这一族则整条不存在。 */
+    asm_fail_msg("bits 64\nmov eax, cr0\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\nmov eax, tr3\n", "not available in 64-bit mode");
+    /* cr8 是长模式扩展：16 位模式按能力层级报，不能都说成 80386。 */
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, cr8\n",
+                 "register 'cr8' requires x86-64");
+    /* 门控：CR/DR/TR 是 386 起的寄存器，寄存器级报错。 */
+    asm_fail_msg("bits 16\ncpu 8086\nmov eax, cr0\n",
+                 "register 'cr0' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 80286\nmov cr0, eax\n",
+                 "register 'cr0' requires 80386 or later");
+    /* 标签名拒绝集随之扩大（ADR-0015 的既定口径，与 fs/gs 同理）。 */
+    asm_fail_msg("bits 16\ncr0:\njmp cr0\n",
+                 "label name 'cr0' is a register");
+
     /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
     asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);
     asm_ok("bits 16\nxchg bx, ax\n", (const unsigned char *)"\x93", 1);

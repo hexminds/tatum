@@ -167,7 +167,7 @@ def load_regs() -> list[dict]:
         if w not in (0, 1, 2, 4, 8, 16, 32, 64):
             fail("register width of '%s' must be 0/1/2/4/8/16/32/64" % name,
                  lineno, REGS_PATH)
-        if flags not in ("", "h", "r", "m", "s"):
+        if flags not in ("", "h", "r", "m", "s", "c", "d", "t"):
             fail("unknown register flag '%s' for '%s'" % (flags, name),
                  lineno, REGS_PATH)
         if cpu and cpu not in ISA:
@@ -185,6 +185,9 @@ def load_regs() -> list[dict]:
             "force_rex": flags == "r",
             "mmx": flags == "m",
             "sreg": flags == "s",
+            "creg": flags == "c",
+            "dreg": flags == "d",
+            "treg": flags == "t",
             "cpu": cpu,
             "line": lineno,
         })
@@ -360,6 +363,10 @@ def generate() -> str:
                  "与 k 区分 */\n"
                  "    bool        sreg;      /* es/cs/ss/ds/fs/gs：宽度 2 的"
                  "段寄存器，编码域独立 */\n"
+                 "    bool        creg;      /* cr0/cr2-cr4/cr8：宽度 0 的控制"
+                 "寄存器，编码在 ModRM.reg */\n"
+                 "    bool        dreg;      /* dr0-dr7：宽度 0 的调试寄存器 */\n"
+                 "    bool        treg;      /* tr3-tr7：宽度 0 的测试寄存器 */\n"
                  "    CpuFeat     cpu;       /* 最低可用的能力位（fs/gs = "
                  "CPU_FEAT_I386）；0 = 无要求 */\n"
                  "} RegDef;\n\n")
@@ -367,12 +374,15 @@ def generate() -> str:
     lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序查找。 */\n")
     lines.append("static const RegDef REGS[] = {\n")
     for r in REGS:
-        lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s},\n'
+        lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s, %s, %s, %s},\n'
                      % (r["name"], r["code"], r["width"],
                         "true" if r["high8"] else "false",
                         "true" if r["force_rex"] else "false",
                         "true" if r["mmx"] else "false",
                         "true" if r["sreg"] else "false",
+                        "true" if r["creg"] else "false",
+                        "true" if r["dreg"] else "false",
+                        "true" if r["treg"] else "false",
                         feat_ident(r["cpu"]) if r["cpu"] else "0"))
     lines.append("};\n\n")
 
