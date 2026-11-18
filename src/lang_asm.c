@@ -7183,23 +7183,64 @@ static void assign_file_off(Asm *a) {
     }
 }
 
+/* 「名字 -> 下标」的排序表（ADR-0033 D2/D3）。
+ *
+ * 两处曾是「每项线性扫全表」：`global` 应用（每个声明扫一遍符号序）与
+ * 重定位下标（每个重定位扫一遍全符号表），规模一上来就是二次。改成
+ * 「排一次序 + 每项二分」，与 `reg_lookup`（ADR-0029）同一套路。
+ * 名字指针借用，不复制；只排临时表，被索引的数组本身顺序不动。 */
+typedef struct {
+    const char *name;
+    uint32_t    idx;
+} NameIdx;
+
+static int name_idx_cmp(const void *pa, const void *pb) {
+    return strcmp(((const NameIdx *)pa)->name, ((const NameIdx *)pb)->name);
+}
+
+/* 把名字数组映射成排序下标表。skip_section 为真时跳过节符号：
+ * 节名可能与用户符号同名，而节符号只经 sec_idx 引用，按名解析必须
+ * 命中用户/extern 符号。返回的数组由调用方 free。 */
+static NameIdx *name_idx_build(const LangObjSym *syms, size_t n,
+                               bool skip_section, size_t *out_n) {
+    *out_n = 0;
+    if (n == 0) {
+        return NULL;
+    }
+    NameIdx *map = (NameIdx *)xmalloc(n * sizeof *map);
+    for (size_t k = 0; k < n; k++) {
+        if (skip_section && syms[k].section_sym) {
+            continue;
+        }
+        map[*out_n].name = syms[k].name;
+        map[*out_n].idx = (uint32_t)k;
+        (*out_n)++;
+    }
+    if (*out_n > 1) {
+        qsort(map, *out_n, sizeof *map, name_idx_cmp);
+    }
+    return map;
+}
+
+static const NameIdx *name_idx_find(const NameIdx *map, size_t n,
+                                    const char *name) {
+    NameIdx key;
+    key.name = name;
+    key.idx = 0;
+    return n ? (const NameIdx *)bsearch(&key, map, n, sizeof *map,
+                                        name_idx_cmp)
+             : NULL;
+}
+
 /* 重定位项 -> 最终符号下标：sec_idx >= 0 时为节符号（下标 1+sec_idx），
- * 否则按名线性查找（初版重定位数小，线性扫描足够）。
- * 名字查找跳过 SECTION 符号：节名可能与用户符号同名，而节符号只经
- * sec_idx 引用，按名解析必须命中用户/extern 符号。 */
-static uint32_t asm_reloc_sym_index(const LangObj *obj, const AsmReloc *r) {
+ * 否则在排序表里二分。 */
+static uint32_t asm_reloc_sym_index(const AsmReloc *r, const NameIdx *map,
+                                    size_t nmap) {
     if (r->sec_idx >= 0) {
         return (uint32_t)(1 + r->sec_idx);
     }
-    for (size_t k = 0; k < obj->n_syms; k++) {
-        if (obj->syms[k].section_sym) {
-            continue;
-        }
-        if (strcmp(obj->syms[k].name, r->name) == 0) {
-            return (uint32_t)k;
-        }
-    }
-    return 0; /* 不可达：名字必然来自定义/声明表 */
+    const NameIdx *hit = name_idx_find(map, nmap, r->name);
+    return hit ? hit->idx : 0; /* 未命中不可达：名字必然来自定义/声明表 */
 }
 
 /* 把汇编状态转换为目标对象 IR。
@@ -7503,15 +7544,21 @@ static void asm_finalize_obj(Asm *a, LangObj *obj) {
                              rec->global, false);
         }
     }
-    /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。 */
+    /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。
+     * 名字表只建一次，循环内二分（ADR-0033 D3）。 */
+    size_t  reloc_map_n = 0;
+    NameIdx *reloc_map = name_idx_build(obj->syms, obj->n_syms, true,
+                                        &reloc_map_n);
     for (size_t k = 0; k < a->n_secs; k++) {
         Section *s = &a->secs[k];
         for (size_t r = 0; r < s->n_relocs; r++) {
             lang_obj_add_reloc(obj, (int)k, s->relocs[r].offset,
                                s->relocs[r].type, s->relocs[r].addend,
-                               asm_reloc_sym_index(obj, &s->relocs[r]));
+                               asm_reloc_sym_index(&s->relocs[r], reloc_map,
+                                                   reloc_map_n));
         }
     }
+    free(reloc_map);
 }
 
 /* 表达式是否引用 extern（符号不在定义表；非法符号由正式趟报错）。 */
@@ -7625,14 +7672,21 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         ok = asm_validate_decls(&a);
     }
     if (ok) {
-        /* global 声明应用到出现序符号 */
-        for (size_t i = 0; i < a.n_globals; i++) {
-            for (size_t k = 0; k < a.n_sym_order; k++) {
-                if (strcmp(a.sym_order[k].name, a.global_decls[i].name) == 0) {
-                    a.sym_order[k].global = true;
-                    break;
+        /* global 声明应用到出现序符号：符号序排一次、每个声明二分
+         * （ADR-0033 D2）。排序只发生在临时下标表上，sym_order 的
+         * 出现序不动——它决定对象文件里的符号顺序（ADR-0028）。 */
+        if (a.n_globals > 0 && a.n_sym_order > 0) {
+            size_t   gmap_n = 0;
+            NameIdx *gmap = name_idx_build(a.sym_order, a.n_sym_order, false,
+                                           &gmap_n);
+            for (size_t i = 0; i < a.n_globals; i++) {
+                const NameIdx *hit = name_idx_find(gmap, gmap_n,
+                                                  a.global_decls[i].name);
+                if (hit) {
+                    a.sym_order[hit->idx].global = true;
                 }
             }
+            free(gmap);
         }
         assign_file_off(&a);
         a.cur = -1;

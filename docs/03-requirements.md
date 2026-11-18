@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -135,6 +135,7 @@ source_of_truth: true
 | FR-79 | 既有编码/清单小问题的收口（ADR-0030）：①`xchg r64, rN` 走**短形式**（`90+r` + `REX.W`，`xchg rax, rbx` → `48 93`，比 `87 /r` 少一字节；短形式的判据「一个是累加器」不变）；②`les`/`lds` 的源接受**显式宽度词**，但必须与目的寄存器一致（`les eax, dword [eax]` → `C4 00`，`les ax, dword [eax]` 报 `operand size mismatch`）；③清单的 `seg:off` 冒号后不留空格（`0x1234:0x5678`）。**不做**的两条（等价编码）在 `syntax` §9.7 登记：`xchg` 的寄存器定向、`rep` 与 `0x66`/`0x67` 的位次 | 已实现 |
 | FR-80 | 与 NASM 对拍暴露的正确性补口（ADR-0031）：①`mov gpr64, imm` 在 `C7/0+iz` 之后增加 `B8/o+io` 兜底，`mov rax, 0x100000000` 可编（10 字节）；②64 位操作数配 32 位立即数必须满足 `(int64_t)(int32_t)v == v`，`mov rax, 0xFFFFFFFF` / `and rax, 0xFFFFFFFF` 报越界而不是静默编出值错的字节（NASM 只警告，属刻意偏离）；③`$arith rax, imm` 与 `test rax, imm` 累加器短形式（`add rax, 0x1234` → `48 05 id`，6 字节）；④别名 `movsxd`、`pushfq`、`popfq`、`st0`–`st7`；⑤长模式接受 `fs:`/`gs:` 段超越，其余段超越报「no effect in 64-bit mode」；⑥数据指令的字符串可写进任意宽度（按元素宽度零填充），表达式里 1–8 字节的字符常量按小端打包；⑦ELF64 节对齐按内容自然对齐抬高（`.text` 16、`.data`/`.rodata`/`.bss` 8、自定义节 1），`%assign` 重定义不再告警 | 已实现 |
 | FR-81 | 编码长度择优（ADR-0032）：①`mov reg64, imm` 按值三选一——非负且 ≤ `0xFFFFFFFF` 走**零扩展短形式** `B8+r id`（5 字节，r8–r15 加 `REX.B` 为 6 字节，目标写 32 位寄存器、硬件零扩展，故不发 `REX.W`），负数且能往返 int32 走 `C7 /0 id`（7 字节），其余走 `B8+r io`（10 字节）；②无基址 `[reg*s]`（s ∈ {2,3,5,9}）改写成 `[reg + reg*(s-1)]`，省掉 disp32 的 4 字节；有基址时 3/5/9 报错，`[reg*4]`/`[reg*8]` 不改写。**不做**通用「多匹配取最短」层 | 已实现 |
+| FR-82 | 按名查表的规模化（ADR-0033）：①符号表桶数由固定 1024 改为**动态扩容**（初始 1024，装载因子 1 时翻倍 rehash，节点不复制）；②`global` 声明应用与重定位符号下标由「每项线性扫全表」改为「排序一次 + 每项二分」，`section_sym` 跳过规则与符号出现序不变。**不做**：`--list` 的 xref 去重、松弛轮复用、`#const` 作用域、记号驻留/arena（ADR-0033 D4） | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

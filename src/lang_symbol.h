@@ -8,7 +8,8 @@
  * 绝对地址——表项记录定义时的段下标、org 基址与段内偏移，由汇编器在
  * 段的输出偏移确定后折算为地址。
  *
- * 链式哈希实现，与 macro.c 的存储风格一致（1024 桶，FNV-1a）。
+ * 链式哈希实现，FNV-1a；桶数组在堆上，初始 1024，装载因子到 1 时
+ * 翻倍 rehash（ADR-0033 D1）——固定桶数会让 16 万标签退化成近似线性。
  * 诊断经当前绑定的 Diag 上下文上报。 */
 
 #include <stdbool.h>
@@ -30,8 +31,9 @@ typedef struct LangSymNode {
 } LangSymNode;
 
 typedef struct {
-    LangSymNode *buckets[1024];
-    size_t       n;
+    LangSymNode **buckets; /* 堆数组，长度 nbuckets（2 的幂，起始 1024） */
+    size_t        nbuckets;
+    size_t        n;
 } LangSymtab;
 
 void lang_symtab_init(LangSymtab *tab);

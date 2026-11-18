@@ -14,13 +14,21 @@ static uint64_t hash_name(const char *s) {
     return h;
 }
 
+/* 桶数：初始 1024，装载因子 1 时翻倍（ADR-0033 D1）。 */
+#define SYMTAB_MIN_BUCKETS 1024u
+
 void lang_symtab_init(LangSymtab *tab) {
-    memset(tab->buckets, 0, sizeof tab->buckets);
+    tab->nbuckets = SYMTAB_MIN_BUCKETS;
+    tab->buckets = (LangSymNode **)calloc(tab->nbuckets,
+                                          sizeof *tab->buckets);
+    if (!tab->buckets) {
+        diag_oom();
+    }
     tab->n = 0;
 }
 
 void lang_symtab_free(LangSymtab *tab) {
-    for (size_t i = 0; i < 1024; i++) {
+    for (size_t i = 0; i < tab->nbuckets; i++) {
         LangSymNode *node = tab->buckets[i];
         while (node) {
             LangSymNode *next = node->next;
@@ -30,17 +38,42 @@ void lang_symtab_free(LangSymtab *tab) {
         }
         tab->buckets[i] = NULL;
     }
+    free(tab->buckets);
+    tab->buckets = NULL;
+    tab->nbuckets = 0;
     tab->n = 0;
 }
 
 const LangSymbol *lang_symtab_find(const LangSymtab *tab, const char *name) {
-    uint64_t h = hash_name(name) % 1024;
+    uint64_t h = hash_name(name) % tab->nbuckets;
     for (LangSymNode *node = tab->buckets[h]; node; node = node->next) {
         if (strcmp(node->sym.name, name) == 0) {
             return &node->sym;
         }
     }
     return NULL;
+}
+
+/* 桶数翻倍并重挂链。节点不复制——只按名字重算桶位。 */
+static void rehash(LangSymtab *tab) {
+    size_t        nb = tab->nbuckets * 2;
+    LangSymNode **nbuckets = (LangSymNode **)calloc(nb, sizeof *nbuckets);
+    if (!nbuckets) {
+        diag_oom();
+    }
+    for (size_t i = 0; i < tab->nbuckets; i++) {
+        LangSymNode *node = tab->buckets[i];
+        while (node) {
+            LangSymNode *next = node->next;
+            uint64_t     h = hash_name(node->sym.name) % nb;
+            node->next = nbuckets[h];
+            nbuckets[h] = node;
+            node = next;
+        }
+    }
+    free(tab->buckets);
+    tab->buckets = nbuckets;
+    tab->nbuckets = nb;
 }
 
 bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name,
@@ -69,9 +102,12 @@ bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name,
     node->sym.line = line;
     node->sym.col = col;
 
-    uint64_t h = hash_name(name) % 1024;
+    uint64_t h = hash_name(name) % tab->nbuckets;
     node->next = tab->buckets[h];
     tab->buckets[h] = node;
     tab->n++;
+    if (tab->n > tab->nbuckets) {
+        rehash(tab);
+    }
     return true;
 }

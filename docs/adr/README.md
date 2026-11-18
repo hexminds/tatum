@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -91,6 +91,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0030 | 既有编码/清单小问题清理（xchg 短形式、les 显式宽度、清单 seg:off） | Accepted | 指令表 / 汇编器 / 清单输出 |
 | ADR-0031 | 正确性补口（imm64、rax 累加器、别名、64 位段超越、ELF 对齐、字符常量） | Accepted | 指令表 / 汇编器 / 对象文件 / 词法语义 |
 | ADR-0032 | 编码长度择优（mov imm32 零扩展短形式、`[reg*s]` 地址压缩） | Accepted | 指令表 / 汇编器 |
+| ADR-0033 | 按名查表的规模化（符号表扩容、global 与重定位的排序二分） | Accepted | 汇编器 / 符号表 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

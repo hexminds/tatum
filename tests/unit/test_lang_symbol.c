@@ -80,6 +80,32 @@ static void run_tests(void) {
         CHECK(s && s->offset == (uint64_t)(i * 2));
     }
 
+    /* 扩容后旧符号仍可查（ADR-0033 D1）：装载因子到 1 时桶数翻倍，
+     * 重挂链必须保住全部节点，且重复定义检测不能因扩容而失效。 */
+    diag_reset();
+    for (int i = 0; i < 5000; i++) {
+        char name[32];
+        snprintf(name, sizeof name, "big_%d", i);
+        CHECK(lang_symtab_define(&tab, "<test>", name, 0, 0, (uint64_t)i,
+                                 100, 1));
+    }
+    CHECK(tab.nbuckets > 1024);
+    for (int i = 0; i < 5000; i += 137) {
+        char name[32];
+        snprintf(name, sizeof name, "big_%d", i);
+        s = lang_symtab_find(&tab, name);
+        CHECK(s && s->offset == (uint64_t)i);
+    }
+    /* 扩容前定义的早期符号同样要能查到 */
+    s = lang_symtab_find(&tab, "sym_0");
+    CHECK(s && s->offset == 0);
+    s = lang_symtab_find(&tab, "sym_499");
+    CHECK(s && s->offset == 998);
+    /* 重复定义仍报错（扩容不改变查重语义） */
+    diag_reset();
+    CHECK(!lang_symtab_define(&tab, "<test>", "big_4096", 0, 0, 0, 200, 1));
+    CHECK(diag_error_count() == 1);
+
     lang_symtab_free(&tab);
 }
 
