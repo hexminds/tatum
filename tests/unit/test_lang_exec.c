@@ -170,6 +170,57 @@ static void run_tests(void) {
             "db 1\n"
             "db 1\n");
 
+    /* ---------------- 大作用域的查找索引（ADR-0035 / TC-036） ----------------
+     * 第 17 个绑定起改用开放寻址索引，32 槽按装载因子 0.7 翻倍。三件事必须
+     * 与线性扫时逐字相同：跨表查找、同层重定义检测、内层遮蔽与回退。 */
+    {
+        static char src[4096];
+        static char want[2048];
+        size_t      so = 0, wo = 0;
+
+        /* 40 个常量：建表（17）→ 翻倍（24 → 64 槽）→ 继续追加 */
+        for (int i = 0; i < 40; i++) {
+            so += (size_t)snprintf(src + so, sizeof src - so,
+                                   "#const K%d = %d\n", i, i * 2);
+        }
+        for (int i = 0; i < 40; i++) {
+            so += (size_t)snprintf(src + so, sizeof src - so, "db K%d\n", i);
+            wo += (size_t)snprintf(want + wo, sizeof want - wo, "db %d\n",
+                                   i * 2);
+        }
+        exec_ok(src, want);
+    }
+    {
+        /* 大作用域里内层遮蔽：块内 K0 覆盖全局，出块后回退 */
+        static char src[4096];
+        size_t      so = 0;
+
+        for (int i = 0; i < 20; i++) {
+            so += (size_t)snprintf(src + so, sizeof src - so,
+                                   "#const K%d = %d\n", i, i);
+        }
+        so += (size_t)snprintf(src + so, sizeof src - so,
+                               "#if (1) {\n"
+                               "    #const K0 = 99\n"
+                               "    db K0\n"
+                               "}\n"
+                               "db K0\n");
+        exec_ok(src, "db 99\ndb 0\n");
+    }
+    {
+        /* 大作用域里的重定义仍要报错（索引不能把重复当新项吞掉） */
+        static char src[4096];
+        size_t      so = 0;
+
+        for (int i = 0; i < 20; i++) {
+            so += (size_t)snprintf(src + so, sizeof src - so,
+                                   "#const K%d = %d\n", i, i);
+        }
+        so += (size_t)snprintf(src + so, sizeof src - so,
+                               "#const K5 = 100\n");
+        exec_fail(src);
+    }
+
     /* ---------------- 控制流 ---------------- */
 
     exec_ok("#const v = 2\n"

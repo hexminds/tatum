@@ -48,10 +48,21 @@ typedef struct {
     LVal  val;
 } Binding;
 
+/* 作用域索引槽（ADR-0035）：开放寻址，键 = 名字。
+ * name 指向 Binding.name（字符串归 Binding），slot 是 v[] 的下标——
+ * v 随 xrealloc 搬家时下标不受影响。 */
+typedef struct {
+    const char *name; /* NULL = 空槽 */
+    uint32_t    slot;
+    uint64_t    hash;
+} ScopeSlot;
+
 struct Scope {
-    Scope   *parent;
-    Binding *v;
-    size_t   n, cap;
+    Scope     *parent;
+    Binding   *v;
+    size_t     n, cap;
+    ScopeSlot *tab;      /* 长度 nbuckets（2 的幂）；NULL 表示还没建表 */
+    size_t     nbuckets;
 };
 
 typedef struct {
@@ -208,11 +219,100 @@ static void lval_free(LVal *v) {
  * 作用域
  * ================================================================ */
 
+/* 少于这么多绑定就保持线性扫：宏/表达式调用帧是 1–5 项，建表（一次
+ * malloc + 哈希取模）比几个 strcmp 贵，而且 `#macro` 在循环里会调到上千次
+ * （ADR-0035 D1）。全局作用域才是唯一会长大的那个，它只分配一次。 */
+#define SCOPE_MAX_LINEAR 16
+#define SCOPE_MIN_BUCKETS 32u
+
+static uint64_t scope_hash(const char *s) {
+    uint64_t h = 1469598103934665603ULL; /* FNV-1a */
+    for (; *s; s++) {
+        h ^= (unsigned char)*s;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+/* 探测：命中返回该槽，未命中返回可用的空槽。 */
+static ScopeSlot *scope_tab_probe(Scope *s, const char *name, uint64_t h) {
+    size_t mask = s->nbuckets - 1;
+    size_t j = (size_t)(h & (uint64_t)mask);
+    while (s->tab[j].name) {
+        if (s->tab[j].hash == h && strcmp(s->tab[j].name, name) == 0) {
+            return &s->tab[j];
+        }
+        j = (j + 1) & mask;
+    }
+    return &s->tab[j];
+}
+
+static const ScopeSlot *scope_tab_find(const Scope *s, const char *name) {
+    uint64_t h = scope_hash(name);
+    size_t   mask = s->nbuckets - 1;
+    size_t   j = (size_t)(h & (uint64_t)mask);
+    while (s->tab[j].name) {
+        if (s->tab[j].hash == h && strcmp(s->tab[j].name, name) == 0) {
+            return &s->tab[j];
+        }
+        j = (j + 1) & mask;
+    }
+    return NULL;
+}
+
+static void scope_tab_grow(Scope *s, size_t ns) {
+    ScopeSlot *slots = (ScopeSlot *)calloc(ns, sizeof *slots);
+    if (!slots) {
+        diag_oom();
+    }
+    for (size_t k = 0; k < s->nbuckets; k++) {
+        ScopeSlot *old = &s->tab[k];
+        if (!old->name) {
+            continue;
+        }
+        size_t j = (size_t)(old->hash & (uint64_t)(ns - 1));
+        while (slots[j].name) {
+            j = (j + 1) & (ns - 1);
+        }
+        slots[j] = *old;
+    }
+    free(s->tab);
+    s->tab = slots;
+    s->nbuckets = ns;
+}
+
+/* 建表并把已有绑定全部登记进去（从第 17 项起走这条路）。 */
+static void scope_tab_build(Scope *s) {
+    s->tab = NULL;
+    s->nbuckets = 0;
+    scope_tab_grow(s, SCOPE_MIN_BUCKETS);
+    for (size_t i = 0; i < s->n; i++) {
+        uint64_t   h = scope_hash(s->v[i].name);
+        ScopeSlot *p = scope_tab_probe(s, s->v[i].name, h);
+        p->name = s->v[i].name;
+        p->slot = (uint32_t)i;
+        p->hash = h;
+    }
+}
+
+static void scope_tab_put(Scope *s, size_t idx) {
+    uint64_t   h = scope_hash(s->v[idx].name);
+    ScopeSlot *p = scope_tab_probe(s, s->v[idx].name, h);
+    p->name = s->v[idx].name;
+    p->slot = (uint32_t)idx;
+    p->hash = h;
+    if (s->n * 10 > s->nbuckets * 7) { /* 装载因子 0.7 */
+        scope_tab_grow(s, s->nbuckets * 2);
+    }
+}
+
 static void scope_init(Scope *s, Scope *parent) {
     s->parent = parent;
     s->v = NULL;
     s->n = 0;
     s->cap = 0;
+    s->tab = NULL;
+    s->nbuckets = 0;
 }
 
 static void scope_free(Scope *s) {
@@ -221,13 +321,23 @@ static void scope_free(Scope *s) {
         lval_free(&s->v[i].val);
     }
     free(s->v);
+    free(s->tab); /* 槽只存名字指针，名字归 v[] */
     s->v = NULL;
     s->n = 0;
     s->cap = 0;
+    s->tab = NULL;
+    s->nbuckets = 0;
 }
 
 static const Binding *scope_lookup(const Scope *s, const char *name) {
     for (; s; s = s->parent) {
+        if (s->tab) {
+            const ScopeSlot *p = scope_tab_find(s, name);
+            if (p) {
+                return &s->v[p->slot];
+            }
+            continue;
+        }
         for (size_t i = 0; i < s->n; i++) {
             if (strcmp(s->v[i].name, name) == 0) {
                 return &s->v[i];
@@ -239,6 +349,13 @@ static const Binding *scope_lookup(const Scope *s, const char *name) {
 
 static Binding *scope_find(Scope *s, const char *name) {
     for (; s; s = s->parent) {
+        if (s->tab) {
+            const ScopeSlot *p = scope_tab_find(s, name);
+            if (p) {
+                return &s->v[p->slot];
+            }
+            continue;
+        }
         for (size_t i = 0; i < s->n; i++) {
             if (strcmp(s->v[i].name, name) == 0) {
                 return &s->v[i];
@@ -250,6 +367,9 @@ static Binding *scope_find(Scope *s, const char *name) {
 
 /* 仅在本作用域内查找，用于重复定义检测。 */
 static bool scope_has_local(const Scope *s, const char *name) {
+    if (s->tab) {
+        return scope_tab_find(s, name) != NULL;
+    }
     for (size_t i = 0; i < s->n; i++) {
         if (strcmp(s->v[i].name, name) == 0) {
             return true;
@@ -271,6 +391,11 @@ static bool scope_define(Scope *s, const char *name, bool is_const, LVal val) {
     s->v[s->n].is_const = is_const;
     s->v[s->n].val = val;
     s->n++;
+    if (s->tab) {
+        scope_tab_put(s, s->n - 1);
+    } else if (s->n > SCOPE_MAX_LINEAR) {
+        scope_tab_build(s); /* 第 17 项起建表，此后全部走哈希 */
+    }
     return true;
 }
 

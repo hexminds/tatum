@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.46
+version: 0.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -120,9 +120,11 @@ H1 的可选后续只剩统计信息与「来自宏」标注。TC-030（ADR-0029
 （ADR-0034）收掉同批的最后一条纯按名查表路径——`--list` 的 xref 去重（10 万
 引用 10.658s → 0.212s，清单产物逐字节不变），并把该轮的分析稿转正为受控报告
 [`../comparison/nasm-gap-analysis-2026-11.md`](../comparison/nasm-gap-analysis-2026-11.md)，
-确立「对比/对拍类文档一律进 `comparison/`」的登记规则。第三档剩余项
-（松弛轮与第一趟合并、`#const` 作用域、记号驻留 + arena）按 ADR-0033 D4
-另立卡。
+确立「对比/对拍类文档一律进 `comparison/`」的登记规则。TC-036
+（ADR-0035）收掉同批最后一条局部路径——`#const` 作用域查找改混合策略
+（> 16 项建开放寻址索引、宏帧保持线性），16k 常量 0.713s → 0.042s，解析结果
+零变化。第三档剩余两项（松弛轮与第一趟合并、记号驻留 + arena）按 ADR-0033
+D4 另立卡。
 **P8 计划内各项已全部收口**。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
