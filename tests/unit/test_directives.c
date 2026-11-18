@@ -282,12 +282,11 @@ static void run_tests(void) {
             "db 1\n",
             "%define requires a macro name", 1);
 
-    /* 隐藏特性：重定义同名宏只警告并替换，后定义生效。 */
-    run_warn("%define X 1\n"
-             "%define X 2\n"
-             "db X\n",
-             "db 2\n",
-             "macro 'X' redefined");
+    /* 隐藏特性：单行宏重定义静默替换，后定义生效（NASM 一致，ADR-0040 D2）。 */
+    run_ok("%define X 1\n"
+           "%define X 2\n"
+           "db X\n",
+           "db 2\n");
 
     /* 隐藏特性：%idefine 定义大小写不敏感的单行宏。 */
     run_ok("%idefine LOWER 5\n"
@@ -350,11 +349,10 @@ static void run_tests(void) {
            "db temp\n"
            "same\n");
 
-    /* 隐藏特性：%undef 目标在两个命名空间都不存在时只警告不报错。 */
-    run_warn("%undef nope\n"
-             "db 1\n",
-             "db 1\n",
-             "macro 'nope' is not defined");
+    /* 隐藏特性：%undef 目标在两个命名空间都不存在时静默通过（ADR-0040 D3）。 */
+    run_ok("%undef nope\n"
+           "db 1\n",
+           "db 1\n");
 
     /* 隐藏特性：%unmacro 只删除多行宏，单行同名宏继续可用。 */
     run_ok("%define m 1\n"
@@ -645,6 +643,41 @@ static void run_tests(void) {
              "m\n",
              "db 2\n",
              "macro 'm' redefined");
+
+    /* 隐藏特性：参数个数后可跟 .nolist 清单修饰，解析时忽略（ADR-0040 D1）。 */
+    run_ok("%macro m 1.nolist\n"
+           "db %1\n"
+           "%endmacro\n"
+           "m 7\n",
+           "db 7\n");
+
+    /* 隐藏特性：%imacro 同样接受 .nolist，且与助记符一样大小写不敏感。 */
+    run_ok("%imacro M 1.NOLIST\n"
+           "db %1\n"
+           "%endmacro\n"
+           "m 8\n",
+           "db 8\n");
+
+    /* 隐藏特性：区间形式的 .nolist 夹在区间与默认值之间（NASM 语法）。 */
+    run_ok("%macro m 1-2.nolist 5\n"
+           "db %1, %2\n"
+           "%endmacro\n"
+           "m 3\n",
+           "db 3, 5\n");
+
+    /* 负例：位置正确的 .nolist 只摘一个，多写的落入严格校验。 */
+    run_err("%macro m 1.nolist.nolist\n"
+            "db %1\n"
+            "%endmacro\n",
+            "",
+            "unexpected token after parameter count in %macro", 1);
+
+    /* 负例：.nolist 拼错不当作修饰，仍按参数个数后的多余记号报错。 */
+    run_err("%macro m 1.nolsti\n"
+            "db %1\n"
+            "%endmacro\n",
+            "",
+            "unexpected token after parameter count in %macro", 1);
 
     /* 隐藏特性：%macro 定义体内可嵌套 %macro（按词法块同名/异名配对）。 */
     run_ok("%macro outer 0\n"
@@ -1484,11 +1517,10 @@ static void run_tests(void) {
            "db __LINE__\n",
            "db __LINE__\n");
 
-    /* 隐藏特性：预定义宏可被重定义，走统一的重定义警告。 */
-    run_warn("%define __FILE__ \"user\"\n"
-             "db __FILE__\n",
-             "db \"user\"\n",
-             "macro '__FILE__' redefined");
+    /* 隐藏特性：预定义宏可被重定义，静默生效（NASM 亦静默，ADR-0040 D2）。 */
+    run_ok("%define __FILE__ \"user\"\n"
+           "db __FILE__\n",
+           "db \"user\"\n");
 
     /* 隐藏特性：宏名大小写敏感，__file__ 不是预定义宏，原样透传。 */
     run_ok("db __file__\n",

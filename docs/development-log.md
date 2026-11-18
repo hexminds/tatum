@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.89
+version: 0.90
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,42 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-041：预处理与 NASM 对齐（ADR-0040）
+
+- **起点是一次真实语料验收**：用 libjpeg-turbo 的 SIMD 汇编（91 文件 /
+  36,881 行，`simd/i386` + `simd/x86_64` 两套）走「tatum 预处理 → NASM
+  汇编 → 与纯 NASM 产物比可分配节字节」，结果是 **0/71**：71 个可独立
+  汇编的文件全部停在 `jsimdext.inc:342` 的 `%imacro ALIGNZ 1.nolist`，
+  报 `unexpected token after parameter count in %imacro`。整份翻译单元
+  因此一行产物都没有。完整数据见
+  [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
+- **同时暴露两类纯噪音告警**（累计 106 条，NASM 全静默）：`%undef PIC`
+  报 `macro 'PIC' is not defined`（`jsimdext.inc:268` 的「先保证未定义」
+  写法，71 个文件各一条）、`%define mmA xmm0` 重复定义报 `redefined`
+  （`jcolsamp.inc` 按位宽换寄存器别名，35 条）。
+- **改了什么**（全部在 `preproc` 前端，产物字节零变化）：
+  ① `handle_macro_def` 前置 `strip_nolist_qualifier()`：紧跟参数个数或
+  `MIN-MAX` 区间的那一个 `.nolist` 从记号流摘除（大小写不敏感，复用
+  `tv_remove`），位置不对或拼错仍报 `unexpected token`；
+  ② 单行宏（`%define`/`%idefine`/`%xdefine`/`%defstr`/`%strcat`/`%strlen`）
+  重定义改为静默替换；③ `%undef` 目标不存在改为静默。多行宏重定义**仍
+  告警**——NASM 也告警（`-w+pp-macro-redef-multi`），实测确认。
+- **判据来源不是「tatum 想怎样」而是 NASM 3.02 实测**：`%macro m 1.foo`
+  在 NASM 里被当作默认值（`too many default macro parameters` 警告），
+  `1.NOLIST` 却被识别为修饰且不警告——所以只认 `.nolist`，且大小写不敏感。
+- **验证**：`test_directives` 659 → **676** 项（新增 3 条 `.nolist` 正例、
+  2 条负例；3 条原断言告警的用例改成断言静默）；Debug/Release ctest
+  两配置全绿；语料原样重跑 **71 / 71**，告警 **0** 条（32 位 44/44 共
+  171,360 B、64 位 27/27 共 177,184 B，展开 94,287 行）。
+- **附带**：`tools/corpus/` 五个脚本入库（`corpus_diff.py`、
+  `elf_sections.py`、`instr_mix.py`、`patch_nolist.py`、`vmovq_exec.py`），
+  不进 CTest；`patch_nolist.py` 从此只用于复现「修复前 0/71」这一历史事实。
+- **不做**（ADR-0040 §3 逐条给理由）：吞任意 `.xxx` 修饰（拼错会静默）、
+  先补 `-w`/`-Werror` 再改默认（T8 整块未做，为三条告警引入开关不划算）、
+  保留预定义宏重定义告警（NASM 也静默，保留会自相矛盾）。
+- **结果**：语料从「进不来」变成「原样即通过」，成为可重复的验收基线；
+  仍待做的是 `pinsrw xmm`/`pmovmskb r32,xmm` 两条 SSE2 数据行（另卡）。
 
 ## 2026-11-19 任务组 TC-039：记号数组改为切片别名（ADR-0038）
 

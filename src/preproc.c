@@ -398,6 +398,7 @@ static void stringize_tokens(const TokVec *tv, char prefix, SBuf *out) {
 /* 定义展开为字符串常量的单行宏（无参、大小写敏感） */
 static void define_str_macro(PP *pp, const char *file, int line,
                              const char *name, const char *data, size_t len) {
+    (void)file; /* 重定义已改为静默（ADR-0040 D2），此函数不再报诊断 */
     Macro *m = macro_new(name, MK_LAZY, false, 0);
     Tok t = {0};
     t.kind = TK_STRING;
@@ -407,9 +408,8 @@ static void define_str_macro(PP *pp, const char *file, int line,
     t.sp_before = 0;
     t.sp_count = 0;
     tv_push(&m->body, t);
-    if (ms_put(pp->macros, m)) {
-        diag_warn(file, line, "macro '%s' redefined", name);
-    }
+    /* 单行宏重定义静默替换：与 NASM 一致（ADR-0040 D2）。 */
+    ms_put(pp->macros, m);
 }
 
 /* ================================================================
@@ -1195,10 +1195,9 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     }
 
     /* `%assign` 的语义就是可重复赋值（`%rep` 里的计数器），替换旧定义
-     * 不告警（ADR-0031 D8）；其余种类仍按「重定义」告警。 */
-    if (ms_put(pp->macros, m) && kind != MK_NUM) {
-        diag_warn(file, line, "macro '%s' redefined", name);
-    }
+     * 不告警（ADR-0031 D8）；单行宏（`%define`/`%xdefine` 族）同样静默，
+     * 与 NASM 一致（ADR-0040 D2）。 */
+    ms_put(pp->macros, m);
 }
 
 static void handle_undef(PP *pp, const char *file, TokVec *tv) {
@@ -1212,9 +1211,8 @@ static void handle_undef(PP *pp, const char *file, TokVec *tv) {
     if (ms_remove(pp->mmacros, tv->v[1].text)) {
         removed = true;
     }
-    if (!removed) {
-        diag_warn(file, line, "macro '%s' is not defined", tv->v[1].text);
-    }
+    /* 未定义即无事可删：NASM 静默，这里也不告警（ADR-0040 D3）。 */
+    (void)removed;
 }
 
 /* %unmacro：只删除多行宏命名空间中的定义（与 %undef 的联合删除区分） */
@@ -2575,9 +2573,8 @@ static void handle_deftok(PP *pp, const char *file, TokVec *tv) {
     Macro *m = macro_new(name, MK_LAZY, false, 0);
     tv_free(&m->body);
     m->body = body;
-    if (ms_put(pp->macros, m)) {
-        diag_warn(file, line, "macro '%s' redefined", name);
-    }
+    /* 单行宏重定义静默替换：与 NASM 一致（ADR-0040 D2）。 */
+    ms_put(pp->macros, m);
 }
 
 /* %strcat NAME str1, str2, ...：连接字符串常量 */
@@ -2641,9 +2638,8 @@ static void handle_strlen(PP *pp, const char *file, TokVec *tv) {
     free(data);
     Macro *m = macro_new(name, MK_NUM, false, 0);
     m->value = (int64_t)len;
-    if (ms_put(pp->macros, m)) {
-        diag_warn(file, line, "macro '%s' redefined", name);
-    }
+    /* 单行宏重定义静默替换：与 NASM 一致（ADR-0040 D2）。 */
+    ms_put(pp->macros, m);
 }
 
 /* %substr NAME string start[, length]：1 起始，负数从末尾计数 */
@@ -3041,6 +3037,26 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     mframe_locals_free(&mf);
 }
 
+/* `.nolist` 是 NASM 3.x 的清单修饰：紧跟参数个数（或 MIN-MAX 区间）之后，
+ * 表示「不要把本宏的展开写进清单」。tatum 不出清单，故接受后摘除即可。
+ * 只摘除位置正确的那一个，其余位置的 `.nolist` 交给后续的严格校验
+ * （ADR-0040 D1）。 */
+static void strip_nolist_qualifier(TokVec *tv, size_t end) {
+    size_t at = 0;
+    if (end > 3 && tv->v[3].kind == TK_IDENT &&
+        strcasecmp(tv->v[3].text, ".nolist") == 0) {
+        at = 3;
+    } else if (end > 5 && tv->v[3].kind == TK_PUNCT &&
+               strcmp(tv->v[3].text, "-") == 0 &&
+               tv->v[5].kind == TK_IDENT &&
+               strcasecmp(tv->v[5].text, ".nolist") == 0) {
+        at = 5;
+    }
+    if (at) {
+        tv_remove(tv, at, 1);
+    }
+}
+
 /* %macro/%imacro/%rmacro/%irmacro name <count> | <min>-<max> [default,...]：
  * 定义多行宏，捕获到匹配的 %endmacro。 */
 static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
@@ -3051,6 +3067,7 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     const char *name = NULL;
     int min_params = 0;
     int max_params = 0;
+    strip_nolist_qualifier(tv, arg_end(tv));
     size_t end = arg_end(tv);
     ArgList defaults;
     defaults.v = NULL;
