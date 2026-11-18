@@ -12085,6 +12085,40 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\nrepnz lodsb\n",
                  "'repne' cannot be used with instruction 'lodsb'");
 
+    /* 段前缀词（TC-012 / ADR-0013）：`xlat`/`lods*`/`movs*`/`cmps*` 的内存
+     * 操作数由指令隐含，没有方括号可挂段超越，故允许把段寄存器写成与
+     * `rep`/`lock` 同层的**语句首词**。期望字节经 NASM 3.02 `[BITS 16]`
+     * 逐条对拍：段前缀发在 `0x66` 之前（`cs movsd` → 2E 66 A5）。 */
+    {
+        static const unsigned char w[] = {
+            0x2E, 0xD7,             /* cs xlatb  */
+            0x26, 0xD7,             /* es xlatb  */
+            0x36, 0xAC,             /* ss lodsb  */
+            0x2E, 0xA4,             /* cs movsb  */
+            0x2E, 0x66, 0xA5,       /* cs movsd  */
+            0x3E, 0xA6              /* ds cmpsb  */
+        };
+        asm_ok("bits 16\ncs xlatb\nes xlatb\nss lodsb\ncs movsb\n"
+               "cs movsd\nds cmpsb\n", w, sizeof w);
+    }
+    /* 标签不影响：前缀词仍紧跟同一语句内的指令 */
+    asm_ok("bits 16\nl1: cs xlatb\n", (const unsigned char *)"\x2E\xD7", 2);
+    /* `stos`/`scas` 唯一的隐含访问是 ES:[DI]，ES 段不可超越
+     * （SDM Vol.1 3.7.1.1）：NASM 静默编 2E AA，tatum 拒绝。 */
+    asm_fail_msg("bits 16\ncs stosb\n", "cannot be overridden");
+    asm_fail_msg("bits 16\nds scasw\n", "cannot be overridden");
+    /* 没有隐含内存访问的指令不受理前缀词 */
+    asm_fail_msg("bits 16\ncs add ax, bx\n", "no implicit memory access");
+    asm_fail_msg("bits 16\nds nop\n", "no implicit memory access");
+    /* 有显式操作数时仍写 `cs:[bx]`，不接受前缀词（ADR-0009 §2(4)） */
+    asm_fail_msg("bits 16\ncs mov ax, [bx]\n", "cs:[");
+    /* 前缀不叠加、不跨行（沿用 rep/lock 的既有语义；NASM 是字节级模型） */
+    asm_fail_msg("bits 16\nrep cs movsb\n", "cannot follow instruction prefix");
+    asm_fail_msg("bits 16\ncs rep movsb\n", "cannot follow instruction prefix");
+    asm_fail_msg("bits 16\ncs\nxlatb\n", "must be followed by an instruction");
+    /* 段前缀只在 16 位模式可用（与 es:[bx] 同一门控） */
+    asm_fail_msg("bits 64\ncs xlatb\n", "16-bit mode");
+
     /* 计数不是常量 1 时不走 D0/D1：cl 用 D2/D3；其他常量、strict 宽度
      * 约束与无法证明为 1 的符号计数落回 C0/C1（两趟长度稳定）。 */
     asm_ok("bits 16\nshl ax, cl\n", (const unsigned char *)"\xD3\xE0", 2);

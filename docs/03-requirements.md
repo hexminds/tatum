@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -126,6 +126,7 @@ source_of_truth: true
 | FR-70 | `push`/`pop` 的内存操作数宽度由模式给出：`bits 16` 下 `push [mem]` 编 `FF /6`、`pop [mem]` 编 `8F /0`（`push [bx]` → `FF 37`、`pop [bx]` → `8F 07`），裸写法与写 `word` 同字节、不发射 `0x66`，支持 16 位 8 种寻址形态、段超越（`push es:[bx]` → `26 FF 37`）与 disp16 绝对地址（`push [0x1234]` → `FF 36 34 12`）；`bits 64` 的字节零变化（`push [rax]` → `FF 30`、`push word [rax]` → `66 FF 30`）。数据层靠模式门控分工而非拆行——同一助记符不能有两条同类型词的行（生成器按「操作数签名 + 立即数码」判歧义），故给 `m64` 加 `B64`、给 `m16` 加 `D16`，行序不变；`bits 16` 下 `push qword [mem]`/`dword`/`byte` 一律报错 | 已实现 |
 | FR-71 | 描述符类指令的操作数宽度前缀：`sldt`/`str`/`smsw` 的**寄存器**目的在宽度不等于当前模式默认宽度时发射 `0x66`（`bits 64` 的 `sldt ax` → `66 0F 00 C0`、`sldt eax` → `0F 00 C0`、`sldt rax` → `48 0F 00 C0`；`bits 16` 反过来，`sldt ax` → `0F 00 C0`、`sldt eax` → `66 0F 00 C0`），**内存**形式一律不发（`sldt word [rax]` → `0F 00 00`，宽度由操作码固定为 r/m16）；`bits 16` 下`sldt rax`/`str rax`/`smsw rax` 报 `64-bit operand is not available in 16-bit mode`（此前静默降级成 16 位形式）；`lmsw`/`lldt`/`ltr`/`verr`/`verw` 只有 r/m16 形式，字节零变化；`smsw ax` 发 `0x66` 属**刻意偏离 NASM 3.02**（NASM 漏发、编出的是 `smsw eax`），记入 `syntax` §9.7 的偏离清单（ADR-0011） | 已实现 |
 | FR-72 | `bits 16` 的 8086 原生短编码与三个别名：`inc r16`/`dec r16` 用 `40+r`/`48+r`（`inc ax` → `40`、`dec si` → `4E`，而非 `FF /0`）、`xchg ax, r16` 用 `90+r`（`xchg ax, bx` → `93`、`xchg ax, ax` → `90`，即 `nop`）、`mov al/ax, [disp16]` 与反向用 `A0`–`A3`（`mov ax, [0x1234]` → `A1 34 12`，可组合段超越 → `26 A1 34 12`，只接受**常量**偏移，含符号时回退 ModRM 形式）、ALU 与 `test` 的累加器立即数用 `04`/`05`…`3C`/`3D` 与 `A8`/`A9`（`add al, 0x12` → `04 12`；`add ax, 0x12` 与 `83 /N+ib` 同长时按 NASM 选 `83 C0 12`，放不进 imm8 才用 `05 34 12`）；别名 `retn` ≡ `ret`、`loopz` ≡ `loope`、`loopnz` ≡ `loopne`；内存形式无短编码（`inc word [bx]` → `FF 07`）。**只在 `bits 16` 生效**，`bits 64` 字节零变化（`inc ax` 仍 `66 FF C0`、`mov al, [0x1234]` 仍 `8A 04 25 …`），与 NASM 在 64 位也选短编码的差异是刻意的（ADR-0012 D1）| 已实现 |
+| FR-73 | 隐含内存访问指令的**段前缀词**：内存操作数由指令隐含、源码里没有方括号可挂段超越时，段寄存器作语句首词（与 `rep`/`lock` 同层）——`cs xlatb` → `2E D7`、`es xlatb` → `26 D7`、`ss lodsb` → `36 AC`、`cs movsb` → `2E A4`、`cs movsd` → `2E 66 A5`（段前缀在 `0x66` 之前）、`ds cmpsb` → `3E A6`。可作用集合 = `xlat`/`xlatb`（`AL ← DS:[BX+AL]`）+ `lods*`（`DS:[SI]`）+ `movs*`/`cmps*` 的源操作数；`stos*`/`scas*` 的唯一访问是 `ES:[DI]` 而 ES 不可超越，报 `cannot be overridden`；无隐含内存访问报 `no implicit memory access`；有显式操作数仍写 `cs:[bx]`。前缀词不跨行（`cs` 独占一行报 `must be followed by an instruction`）、不叠加（`rep cs movsb` 报错），只在 `bits 16` 生效（ADR-0013） | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

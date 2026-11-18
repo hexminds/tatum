@@ -2483,10 +2483,24 @@ static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
     return true;
 }
 
-typedef enum { PFX_NONE, PFX_REP, PFX_REPE, PFX_REPNE, PFX_LOCK } PrefixKind;
+/* 语句级前缀：rep/lock 一族，以及段前缀（ADR-0013）。
+ * 段前缀只对「无显式操作数 + 段可超越」的指令开放，见 validate_prefix。 */
+typedef enum {
+    PFX_NONE,
+    PFX_REP,
+    PFX_REPE,
+    PFX_REPNE,
+    PFX_LOCK,
+    PFX_ES,
+    PFX_CS,
+    PFX_SS,
+    PFX_DS
+} PrefixKind;
 
 /* repz/repnz 是 repe/repne 的 MASM 写法（8086 手册即用 repz/repnz），
- * 与后者同字节（F3/F2）。诊断文案仍用规范名 repe/repne。 */
+ * 与后者同字节（F3/F2）。诊断文案仍用规范名 repe/repne。
+ * 段寄存器名走 regs.dat（es/cs/ss/ds 的编码域 0..3），避免与寄存器表
+ * 出现第二份名单。 */
 static bool prefix_kind(const char *mn, PrefixKind *out) {
     if (strcasecmp(mn, "rep") == 0) {
         *out = PFX_REP;
@@ -2499,11 +2513,33 @@ static bool prefix_kind(const char *mn, PrefixKind *out) {
     } else if (strcasecmp(mn, "lock") == 0) {
         *out = PFX_LOCK;
     } else {
-        return false;
+        const RegDef *sr = reg_lookup(mn);
+        if (!sr || !sr->sreg) {
+            return false;
+        }
+        switch (sr->code) {
+        case 0:
+            *out = PFX_ES;
+            break;
+        case 1:
+            *out = PFX_CS;
+            break;
+        case 2:
+            *out = PFX_SS;
+            break;
+        default:
+            *out = PFX_DS;
+            break;
+        }
     }
     return true;
 }
 
+static bool is_seg_prefix(PrefixKind pfx) {
+    return pfx >= PFX_ES;
+}
+
+/* 必须穷举：原先的 `default: return "lock"` 会把段前缀在诊断里叫成 lock。 */
 static const char *prefix_name(PrefixKind pfx) {
     switch (pfx) {
     case PFX_REP:
@@ -2512,9 +2548,57 @@ static const char *prefix_name(PrefixKind pfx) {
         return "repe";
     case PFX_REPNE:
         return "repne";
-    default:
+    case PFX_LOCK:
         return "lock";
+    case PFX_ES:
+        return "es";
+    case PFX_CS:
+        return "cs";
+    case PFX_SS:
+        return "ss";
+    case PFX_DS:
+        return "ds";
+    default:
+        return "prefix";
     }
+}
+
+/* 段前缀可作用的指令：内存操作数由指令**隐含**，源码里没有方括号可挂
+ * `es:[...]`（ADR-0013 §2(2)）。
+ *   xlat / xlatb      AL ← DS:[BX+AL]
+ *   lods*             AL/AX/EAX/RAX ← DS:[SI]
+ *   movs 与 cmps      源操作数 DS:[SI]（目的是 ES:[DI]，不可超越）
+ */
+static bool seg_overridable(const char *mn) {
+    static const char *const ALLOWED[] = {
+        "xlat",  "xlatb", "lodsb", "lodsw", "lodsd", "lodsq",
+        "movsb", "movsw", "movsd", "movsq", "cmpsb", "cmpsw",
+        "cmpsd", "cmpsq",
+    };
+
+    for (size_t i = 0; i < sizeof ALLOWED / sizeof ALLOWED[0]; i++) {
+        if (strcasecmp(ALLOWED[i], mn) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 有隐含内存访问但段**不可超越**的指令：stos/scas 的唯一访问是
+ * ES:[DI]，而 ES 段不能改（SDM Vol.1 3.7.1.1）。前缀会被硬件忽略，
+ * 所以拒绝而不是静默编出 `2E AA`（ADR-0013 §2(3)）。 */
+static bool seg_fixed_es(const char *mn) {
+    static const char *const FIXED[] = {
+        "stosb", "stosw", "stosd", "stosq",
+        "scasb", "scasw", "scasd", "scasq",
+    };
+
+    for (size_t i = 0; i < sizeof FIXED / sizeof FIXED[0]; i++) {
+        if (strcasecmp(FIXED[i], mn) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /* lock 允许的指令集合。 */
@@ -2552,6 +2636,48 @@ static bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
         return true;
     }
 
+    /* 段前缀：只服务隐含内存访问的指令（ADR-0013）。有显式操作数的写法
+     * 仍要求把段写在方括号外（ADR-0009 §2(1)），避免同一件事两种拼法。 */
+    if (is_seg_prefix(pfx)) {
+        if (a->bits != 16) {
+            diag_error_at(a->file, line, col,
+                          "segment prefix '%s' is only available in 16-bit "
+                          "mode",
+                          prefix_name(pfx));
+            return false;
+        }
+        if (seg_fixed_es(mn->text)) {
+            diag_error_at(a->file, line, col,
+                          "the ES segment of '%s' cannot be overridden: its "
+                          "only memory access is ES:[DI]",
+                          mn->text);
+            return false;
+        }
+        if (!seg_overridable(mn->text)) {
+            /* 有内存操作数 → 指引写到方括号外的那种写法；纯寄存器操作数
+             * 与无操作数指令一样，是「没有可超越的内存访问」。 */
+            bool has_mem = false;
+            for (int k = 0; k < ol->n; k++) {
+                if (ol->ops[k].kind == OP_MEM) {
+                    has_mem = true;
+                }
+            }
+            if (has_mem) {
+                diag_error_at(a->file, line, col,
+                              "instruction '%s' has explicit operands: write "
+                              "the segment override on the operand ('%s:[...]')",
+                              mn->text, prefix_name(pfx));
+            } else {
+                diag_error_at(a->file, line, col,
+                              "instruction '%s' has no implicit memory access, "
+                              "so it cannot take segment prefix '%s'",
+                              mn->text, prefix_name(pfx));
+            }
+            return false;
+        }
+        return true;
+    }
+
     const StrInsnDef *d = string_lookup(mn->text);
     if (ol->n != 0) {
         diag_error_at(a->file, line, col,
@@ -2568,9 +2694,25 @@ static bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
     return true;
 }
 
-/* 写出串前缀字节；rep/repe 均编码为 F3。 */
+/* 写出发射顺序中的前缀字节：rep/repe 均编码为 F3；段前缀用 SDM 的
+ * 26/2E/36/3E（与 es/cs/ss/ds 的编码域同序）。 */
 static unsigned prefix_byte(PrefixKind pfx) {
-    return pfx == PFX_REPNE ? 0xF2 : (pfx == PFX_LOCK ? 0xF0 : 0xF3);
+    switch (pfx) {
+    case PFX_REPNE:
+        return 0xF2;
+    case PFX_LOCK:
+        return 0xF0;
+    case PFX_ES:
+        return 0x26;
+    case PFX_CS:
+        return 0x2E;
+    case PFX_SS:
+        return 0x36;
+    case PFX_DS:
+        return 0x3E;
+    default:
+        return 0xF3;
+    }
 }
 
 /* ================================================================

@@ -132,6 +132,13 @@ CASES = [
     ("str", "rep movsb"), ("str", "rep movsw"), ("str", "repe cmpsb"),
     ("str", "repz cmpsw"), ("str", "repne scasb"), ("str", "repnz scasw"),
     ("str", "lock add word [bx], ax"), ("str", "lock inc word [bx]"),
+    # 段前缀词（TC-012 / ADR-0013）：隐含内存访问的指令没有方括号可挂段超越。
+    # 这里用 16 位宽度的串指令——`cs movsd` 在本矩阵的 `cpu 8086` 下 NASM 会
+    # 以「no instruction for this cpu level」拒绝，那是 386 形式门控而非段前缀
+    # 问题；`2E 66 A5` 的顺序由单元测试覆盖。
+    ("str", "cs xlatb"), ("str", "es xlatb"), ("str", "ss lodsb"),
+    ("str", "cs movsb"), ("str", "cs movsw"), ("str", "ds cmpsb"),
+    ("str", "cs stosb"),
 
     # ---- 控制转移 ----
     ("jmp", "jmp 0x7C00"), ("jmp", "jmp short 0x7C02"), ("jmp", "jmp ax"),
@@ -213,6 +220,10 @@ for _line in (
     "movzx ax, al", "lgdt [bx]",
 ):
     EXPECT[_line] = "nasm_err"
+
+# `stos`/`scas` 的目的段固定 ES，段前缀被硬件忽略：NASM 静默编 `2E AA`，
+# tatum 拒绝（ADR-0013 §2(3)，刻意更严格，不是缺口）。
+EXPECT["cs stosb"] = "tatum_err"
 
 for _line in (
     # 两侧都拒绝：非法写法，用来锁住门控

@@ -32,7 +32,8 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nasm_diff import CASES, HEADER  # noqa: E402  同一套用例，避免两处漂移
 
-PREFIXES = {"lock", "rep", "repe", "repz", "repne", "repnz"}
+PREFIXES = {"lock", "rep", "repe", "repz", "repne", "repnz",
+            "es", "cs", "ss", "ds"}
 # 源码写法 -> iced 的 Mnemonic 文本
 ALIAS = {
     "sal": "shl", "xlat": "xlat", "xlatb": "xlat",
@@ -59,9 +60,10 @@ EQUIV = {
 REG_RE = re.compile(
     r"\b(al|ah|bl|bh|cl|ch|dl|dh|ax|bx|cx|dx|si|di|sp|bp)\b",
     re.IGNORECASE)
-# iced 的格式化文本会带上前缀与远近修饰，取助记符前先剥掉。
+# iced 的格式化文本会带上前缀与远近修饰，取助记符前先剥掉。段前缀也在此列：
+# `cs xlatb` 与 `xlatb` 的差别在字节层（2E D7 vs D7），由 nasm_diff 钉住。
 DEC_PREFIXES = {"rep", "repe", "repne", "repz", "repnz", "lock",
-                "far", "near", "short"}
+                "es", "cs", "ss", "ds", "far", "near", "short"}
 
 
 def split_source(line):

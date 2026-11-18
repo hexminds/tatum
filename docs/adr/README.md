@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -71,6 +71,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0010 | 8086 目标的编码正确性：能力边界与隐式 1 形式 | Accepted | 语言行为 / 编码器 / 指令表 / CPU 表 |
 | ADR-0011 | 描述符类指令的 16 位操作数必须发射 `0x66` | Accepted | 语言行为 / 编码器 |
 | ADR-0012 | 8086 目标的功能全集：短编码、0F 门控与长条件分支展开 | Accepted | 语言行为 / 编码器 / 指令表 / 验证矩阵 |
+| ADR-0013 | 隐含内存访问指令的段前缀词（`cs xlatb` / `cs movsb`） | Accepted | 语言行为 / 编码器 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

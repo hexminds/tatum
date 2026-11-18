@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1355,6 +1355,15 @@ dq 0x1234
     `REX` 之前）。整条指令最多一个段前缀；`es mov ax, [bx]` 这种
     「前缀语句」写法与 `[es:bx]` 这种「前缀在方括号内」的写法都报错
     （见 9.7 的三处刻意偏离）。仅在 `bits 16` 生效。
+  - 段前缀词：内存操作数**由指令隐含**、没有方括号可挂时，段寄存器可以
+    写成与 `rep`/`lock` 同层的**语句首词**——`cs xlatb`（`2E D7`）、
+    `ss lodsb`（`36 AC`）、`cs movsb`（`2E A4`）、`cs movsd`
+    （`2E 66 A5`，段前缀仍在 `0x66` 之前）。只对 `xlat`/`xlatb`、
+    `lods*`、`movs*` 与 `cmps*`（源操作数 `DS:[SI]`）开放；
+    `stos*`/`scas*` 的唯一访问是 `ES:[DI]` 而 ES 不可超越，报
+    `cannot be overridden`。前缀词与指令必须**同一语句**（不跨行）、
+    不能叠加（`rep cs movsb` 报错），有显式操作数时仍写 `cs:[bx]`
+    （ADR-0013）。
   - 远指针：`jmp <seg>:<off>`、`call <seg>:<off>` 编 `EA`/`9A` +
     **off16 在前、seg16 在后**（`jmp 0x1234:0x5678` → `EA 78 56 34 12`），
     冗余的 `jmp far <seg>:<off>` 等价；`seg` 与 `off` 必须是 16 位常量。
@@ -1410,13 +1419,18 @@ dq 0x1234
   `8A 04 25 34 12 00 00`——与 NASM（它在 64 位也选 `93`/`04`/`A8`/`A0`）
   不同是刻意的，换来 64 位字节零变化。`xchg` 的 8 位形式没有短编码，
   `xchg al, bl` 编 `86 D8`（NASM 编 `86 C3`），两条同语义、同为 2 字节。
-- 段超越与远指针的三处**刻意偏离 NASM**（ADR-0009 §3 的否决记录）：
+- 段超越与远指针的**刻意偏离 NASM**（ADR-0009 §3 / ADR-0013 §2）：
   段超越只接受方括号外的 `es:[bx]`（`[es:bx]` 报
-  `segment override must be written outside the brackets`）；不接受
-  前缀语句 `es mov ax, [bx]`；远指针的段与偏移必须是 16 位常量，
-  含符号报 `far pointer operands must be constants`。`far` 只接受内存
+  `segment override must be written outside the brackets`）；有显式
+  操作数时不接受前缀语句 `es mov ax, [bx]`（报错指引写 `es:[bx]`）；
+  远指针的段与偏移必须是 16 位常量，含符号报
+  `far pointer operands must be constants`。`far` 只接受内存
   操作数与 `<seg>:<off>`，其余写法报
   `'far' requires a memory operand or a <segment>:<offset> pointer`。
+  段前缀词另有两处偏离：`cs stosb`/`cs scasb` **报错**（NASM 静默编
+  `2E AA`，但 ES 段不可超越、前缀被硬件忽略）；前缀词**不跨行**
+  （NASM 把前缀当字节，`cs` 独占一行再接下一条指令可编；tatum 报
+  `'cs' must be followed by an instruction`，且不会产出裸前缀字节）。
 - 宽度前缀（`byte`/`word`/`dword`/`qword`）**只接受内存操作数**：
   `push word 0x1234` 报 `size prefix requires a memory operand`（NASM
   编 `68 34 12`）。立即数的宽度由形式与值域决定，不允许用前缀强指。

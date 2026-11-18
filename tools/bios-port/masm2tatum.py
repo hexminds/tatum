@@ -37,14 +37,19 @@ bin 输出就是物理 FE000-FFFFF 这 8KB。其余段不产生字节，字段�
     字段名           → word [0x42]         裸符号在 tatum 里是立即数而非内存
     ES:字段          → word es:[0x8]       段超越写在方括号外
     'text' (db)     → "text"              tatum 单引号只收一个字符
-    XLAT CS:表       → mov al, cs:[bx]     见下「段超越写在无内存操作数的指令上」
+    XLAT CS:表       → cs xlatb             段前缀词，与原始 ROM 的 2E D7 一致
     ！PROC FAR 内 RET → retf               MASM 按过程属性选 CA/C3，tatum 没有过程概念
     JMP RESET(VECTOR)→ db 0xEA + dw ...    VECTOR 段的远跳要显式给段值
 
-`XLAT CS:表` 为什么不能直接写 `cs: xlatb`：tatum 前端把 `cs:` 解析成**标签定义**
-（标签名 cs），段前缀静默丢失，`cs: xlatb` 与 `xlatb` 编出同一字节 `D7`；
-NASM 编 `2E D7`。`mov al, cs:[bx]` 语义完全等价（AL ← CS:[BX]），代价是多 1
-字节。这是前端的缺口（BUG-017），不是移植侧的取舍。
+`XLAT CS:表` 为什么直译成 `cs xlatb`：MASM 的写法是「段超越 + 可选的表操作
+数」，`XLAT` 本身不带操作数，段前缀作用在隐含的 BX 上（原始 ROM 编出
+`2E D7`）。这类指令的内存操作数由指令隐含，没有方括号可挂 `es:[...]`，所以
+tatum 提供了与 `rep`/`lock` 同层的**段前缀词**（ADR-0013 / FR-73），
+`cs xlatb` 编 `2E D7`，与 NASM 的同一写法逐字节一致。
+
+注意 `cs: xlatb`（带冒号）**不是任何一家的写法**：NASM 报
+`instruction expected, found ':'`，tatum 会把它当标签定义而静默编出 `D7`
+（BUG-018 的问题 (a)，仍未修）。段前缀词不带冒号（BUG-018 追记）。
 """
 
 import io
@@ -76,6 +81,7 @@ ROM_ORG = 0xE000        # 符号值 = 段内偏移（= F000:xxxx 的 xxxx），�
 VECTOR_REL = 0xFFF0 - ROM_ORG   # 复位向量在输出文件里的偏移
 ROM_SIZE = 0x2000
 FINAL_BIN = os.path.join(OUT_DIR, 'pcbios.bin')
+FINAL_LST = os.path.join(OUT_DIR, 'pcbios.lst')
 TATUM_EXE = ''          # 由 main() 从 --tatum 写入
 
 
@@ -95,10 +101,16 @@ def write_tasm(lines):
 
 
 def assemble(src, out_bin):
-    """用 tatum 汇编 .tasm；失败时把两侧输出原样抛出。"""
+    """用 tatum 汇编 .tasm，并同时刷新清单（`-l`）。
+
+    清单是 `verify_rom.py` 判定数据区的唯一依据：它给出哪些区间是
+    `db`/`dw`/`resb`，从而把「数据被当指令解码」的假差异排除掉。
+    清单与二进制必须同批产出——留下上一轮的清单会让数据区落在错误的
+    地址上，把两段数据误判成代码差异（本轮就踩了一次）。
+    """
     r = subprocess.run(
         [TATUM_EXE, '--no-config', '--frontend', 'lang', '-f', 'bin',
-         '-o', out_bin, src],
+         '-l', FINAL_LST, '-o', out_bin, src],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if r.returncode != 0:
         sys.stderr.write(r.stdout.decode('utf-8', 'replace'))
@@ -765,7 +777,11 @@ def main():
             mnem = 'retf'
         stmt = ('%s %s' % (mnem, ops)).strip()
         if mnem == 'xlat':
-            stmt = 'mov al, cs:[bx]' if 'cs:' in ops.lower() else 'xlatb'
+            # MASM 的 `XLAT CS:表`：段超越挂在可选表操作数上，表名不参与编码，
+            # 只贡献段前缀（原始 ROM 的 2E D7 可证）。tatum 支持段前缀词
+            # （ADR-0013 / FR-73），直译成 `cs xlatb` 即可，无需再改写成
+            # `mov al, cs:[bx]`（那样每处多 1 字节）。
+            stmt = 'cs xlatb' if 'cs:' in ops.lower() else 'xlatb'
         # MASM 的 `LODS 字段` 只借操作数定宽度，地址恒为 DS:SI
         elif mnem in ('lods', 'stos', 'scas', 'movs', 'cmps'):
             w = 'w' if any(p.lower().startswith('word') for p in parts) else 'b'

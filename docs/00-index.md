@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.9
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -82,6 +82,7 @@ source_of_truth: true
 | 参考 | [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
 | 对比 | [`comparison/nasm-comparison.md`](./comparison/nasm-comparison.md) | 与 NASM 的架构对比报告（非权威，数字以 `development-status.md` 为准） | Draft | 否（报告） |
 | 兼容 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议（非权威，落地结论见 ADR-0010、ADR-0012） | Draft | 否（报告） |
+| 报告 | [`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md) | IBM 5150 BIOS 移植的完整验证：8KB ROM 语义等价、530 组编码差异归因、33 字节布局漂移拆解、三条缺陷的成因（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
 
 ### 1.4 协作运行时与工具
 
