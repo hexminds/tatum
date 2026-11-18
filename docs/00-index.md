@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.7
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -16,8 +16,10 @@ source_of_truth: true
 > 「顺手统一」。
 
 文档框架与 lucia 保持一致：基线文档用 `00`–`09` 编号（编号即角色，改名不
-改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`，本项目
-特有的文档单独成节登记，不占编号。
+改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于
+任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与
+`compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线
+文档为准。本项目特有的文档单独成节登记，不占编号。
 
 ## 1. 文档地图
 
@@ -78,6 +80,8 @@ source_of_truth: true
 | 流程 | [`process/change-control.md`](./process/change-control.md) | 变更分级 L0–L3、ADR 触发条件、同步顺序 | Accepted | **是（分级）** |
 | 流程 | [`process/branching-strategy.md`](./process/branching-strategy.md) | 分支模型、提交粒度、推送授权、回滚 | Accepted | **是（分支）** |
 | 参考 | [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
+| 对比 | [`comparison/nasm-comparison.md`](./comparison/nasm-comparison.md) | 与 NASM 的架构对比报告（非权威，数字以 `development-status.md` 为准） | Draft | 否（报告） |
+| 兼容 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议（非权威，落地结论见 ADR-0010、ADR-0012） | Draft | 否（报告） |
 
 ### 1.4 协作运行时与工具
 
