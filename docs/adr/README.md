@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -76,6 +76,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0015 | 标签名不得是「操作数位置被优先吃掉」的名字（寄存器 / 宽度词） | Accepted | 语言行为 / 汇编器 |
 | ADR-0016 | `moffs` 绝对地址接受符号偏移（修订 ADR-0012 D5） | Accepted | 汇编器 / 编码器 |
 | ADR-0017 | `fs`/`gs` 段寄存器与「寄存器级 CPU 层级」 | Accepted | 寄存器表 / 生成器 / 编码器 / 语言行为 |
+| ADR-0018 | `mov` 与段寄存器（`8C`/`8E`）的操作数宽度语义 | Accepted | 指令表 / 生成器 / 语言行为 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

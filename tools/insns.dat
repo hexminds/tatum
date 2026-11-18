@@ -1640,9 +1640,16 @@ mov         gpr32,imm         GPR.NONE:B8/o+id         -
 mov         gpr64,imm         GPR.NONE:C7/0+iz         -
 mov         gprm8,imm         GPR.NONE:C6/0+ib         -
 mov         gprmW,imm         GPR.NONE:C7/0+iz         -
-# 段寄存器传送：8C/8E 的操作数大小固定为 16 位，N66 抑制 66 前缀。
-mov         r16/m16,sreg      GPR.N66.NONE:8C/s         -
-mov         sreg,r16/m16      GPR.N66.NONE:8E/r         -
+# 段寄存器传送：8C 的操作数尺寸决定写出宽度（16 位写法在 bits 64 要 66）；
+# 8E 只取低 16 位，尺寸不改变编码。N66 在两行含义相反（ADR-0018，改前必读）：
+#   8C（Sreg -> r/m）的方向是「写出」，位宽就是写宽度，是语义的一部分。
+#      bits 16 不发 66 已由 emit_gpr_form 的 a->bits != 16 守卫承担，
+#      再加 N66 是重复抑制，且会让 bits 64 的 16 位写少发 66
+#      （64 位模式默认操作数尺寸是 32，`8C C0` 实为 `mov eax, es`）。
+#   8E（r/m -> Sreg）只取源操作数低 16 位，位宽不改变编码，
+#      bits 16 与 bits 64 的正解都是不带 66，必须保留 N66。
+mov         r16/m16,sreg      GPR.NONE:8C/s         -
+mov         sreg,r16/m16      GPR.N66.NONE:8E/r     -
 
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 

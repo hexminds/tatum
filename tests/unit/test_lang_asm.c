@@ -12021,7 +12021,7 @@ static void run_tests(void) {
                w, sizeof w);
     }
 
-    /* 段寄存器：8C/8E 固定 16 位操作数（N66 抑制 66）；push/pop 段 */
+    /* 段寄存器：bits 16 下 8C/8E 都是 16 位操作数、不发 66；push/pop 段 */
     {
         static const unsigned char w[] = {
             0x8C, 0xC0, /* mov ax, es */
@@ -12620,6 +12620,53 @@ static void run_tests(void) {
            (const unsigned char *)"\x90\x90\xEB\xFD", 4);
     asm_ok("bits 16\nfs1: nop\njmp fs1\n",
            (const unsigned char *)"\x90\xEB\xFD", 3);
+
+    /* ---------------- 8C/8E 的操作数宽度语义（ADR-0018 / TC-018，BUG-019） ----------------
+     * 8C 的方向是「把段选择子写出到 r/m」，位宽就是写宽度，是语义的一部分：
+     * bits 64 默认操作数尺寸是 32，`8C C0` 实为 `mov eax, es`
+     * （iced 判 MOV_rm32_Sreg），16 位写法必须发 66。
+     * 8E 只取源操作数低 16 位，位宽不改变编码，两种模式都不发 66。 */
+    /* bits 16：全部零变化——「bits 16 不发 66」由 emit_gpr_form 的模式守卫
+     * 承担，与数据行的 N66 无关（ADR-0018 D1）。 */
+    asm_ok("bits 16\nmov ax, es\n", (const unsigned char *)"\x8C\xC0", 2);
+    asm_ok("bits 16\nmov ax, fs\n", (const unsigned char *)"\x8C\xE0", 2);
+    asm_ok("bits 16\nmov word [bx], es\n",
+           (const unsigned char *)"\x8C\x07", 2);
+    /* bits 64：读段寄存器的 16 位写法补 66（六个段寄存器逐一核对）。 */
+    asm_ok("bits 64\nmov ax, es\n", (const unsigned char *)"\x66\x8C\xC0", 3);
+    asm_ok("bits 64\nmov ax, cs\n", (const unsigned char *)"\x66\x8C\xC8", 3);
+    asm_ok("bits 64\nmov ax, ss\n", (const unsigned char *)"\x66\x8C\xD0", 3);
+    asm_ok("bits 64\nmov ax, ds\n", (const unsigned char *)"\x66\x8C\xD8", 3);
+    asm_ok("bits 64\nmov ax, fs\n", (const unsigned char *)"\x66\x8C\xE0", 3);
+    asm_ok("bits 64\nmov ax, gs\n", (const unsigned char *)"\x66\x8C\xE8", 3);
+    /* bits 64：内存目的同样补 66（寄存器目的与内存目的共用同一行的宽度推导）。 */
+    asm_ok("bits 64\nmov word [rax], es\n",
+           (const unsigned char *)"\x66\x8C\x00", 3);
+    asm_ok("bits 64\nmov word [rax], fs\n",
+           (const unsigned char *)"\x66\x8C\x20", 3);
+    asm_ok("bits 64\nmov word [rbx+1], fs\n",
+           (const unsigned char *)"\x66\x8C\x63\x01", 4);
+    /* bits 64：裸内存按类型词的 m16 处理（与 `mov [rax], ax` = 66 89 00 同惯例），
+     * 不带宽度的 `8C 00` 会写 4 字节（iced 判 MOV_rm32_Sreg）。 */
+    asm_ok("bits 64\nmov [rax], es\n",
+           (const unsigned char *)"\x66\x8C\x00", 3);
+    /* bits 64：8E 方向零变化——位宽不改变编码，不发 66。 */
+    asm_ok("bits 64\nmov es, ax\n", (const unsigned char *)"\x8E\xC0", 2);
+    asm_ok("bits 64\nmov cs, ax\n", (const unsigned char *)"\x8E\xC8", 2);
+    asm_ok("bits 64\nmov es, word [rax]\n",
+           (const unsigned char *)"\x8E\x00", 2);
+    asm_ok("bits 64\nmov fs, word [rax]\n",
+           (const unsigned char *)"\x8E\x20", 2);
+    /* 推迟项（ADR-0018 D3/D4）：大宽度形式仍未支持，报匹配阶段的文案。 */
+    asm_fail_msg("bits 64\nmov eax, es\n",
+                 "operand 2 of 'mov' must be a 16/32/64-bit general register");
+    asm_fail_msg("bits 64\nmov es, eax\n",
+                 "operand 2 of 'mov' must be a xmm register");
+    /* bits 16 不放开 32 位操作数（8086 无 32 位寄存器，属 G4 议题）。 */
+    asm_fail_msg("bits 16\nmov eax, es\n",
+                 "operand 2 of 'mov' must be a 16/32/64-bit general register");
+    /* bits 64 没有 16 位地址（与本次改动无关的既有守卫）。 */
+    asm_fail("bits 64\nmov word [bx], es\n");
 
     /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
     asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);
