@@ -62,6 +62,10 @@ CASES = [
     # disp16 是无符号 16 位字段：0x8000-0xFFFF 合法（BUG-016 / TC-011）
     ("mov", "mov al, cs:[si+0xE876]"), ("mov", "mov al, [di-0x1776]"),
     ("mov", "mov ax, [si+0x8000]"),
+    # 32 位地址（ADR-0023）：cpu 8086 下 tatum 拒绝，NASM 照编 67 前缀。
+    # 这三条锁住了「0x67 要 386」的门控（EXPECT 标 tatum_err）。
+    ("mov", "mov ax, [eax]"), ("mov", "mov eax, [eax]"),
+    ("mov", "mov ax, [ecx*4]"),
     ("xchg", "xchg ax, bx"), ("xchg", "xchg bx, ax"),
     ("xchg", "xchg ax, ax"),
     ("xchg", "xchg ax, [bx]"), ("xchg", "xchg [bx], ax"),
@@ -223,6 +227,19 @@ for _line in (
 # `stos`/`scas` 的目的段固定 ES，段前缀被硬件忽略：NASM 静默编 `2E AA`，
 # tatum 拒绝（ADR-0013 §2(3)，刻意更严格，不是缺口）。
 EXPECT["cs stosb"] = "tatum_err"
+
+for _line in (
+    # 32 位寻址是 386 起才有的（ADR-0023 D5）：NASM 不按 CPU 门控地址尺寸，
+    # 在 cpu 8086 下照发 67；tatum 报「requires 80386 or later」，刻意更严。
+    "mov ax, [eax]", "mov ax, [ecx*4]",
+):
+    EXPECT[_line] = "tatum_err"
+
+for _line in (
+    # 操作数本身就要 386（eax），两侧都拒：锁住「先报操作数、再报地址」。
+    "mov eax, [eax]",
+):
+    EXPECT[_line] = "both_err"
 
 for _line in (
     # 两侧都拒绝：非法写法，用来锁住门控

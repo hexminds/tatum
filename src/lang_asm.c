@@ -1500,38 +1500,85 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 }
                 continue;
             }
+            /* 段寄存器不是地址寄存器：本仓没有 [es:...] 之外的形式。 */
+            if (r->sreg) {
+                diag_error_at(a->file, tv[0].line, tv[0].col,
+                              "segment registers cannot be used as address "
+                              "registers");
+                free(dt);
+                free(terms);
+                return false;
+            }
+            /* 地址尺寸由操作数决定（ADR-0023 D1）：16 位或 32 位。
+             * 16 位寻址只有 bx/bp/si/di 四者，且组合受 ModRM 的 8 种 rm
+             * 编码约束（SDM 表 2-2），没有比例变址；32 位寻址是任意 GPR
+             * 加 SIB，两者都由 mem_analyze 按宽度分支。 */
             if (a->bits == 16) {
-                /* 16 位寻址：只有 bx/bp/si/di 四者可作地址寄存器，
-                 * 且组合受 ModRM 的 8 种 rm 编码约束（SDM 表 2-2），
-                 * 没有比例变址。组合合法性在循环结束后统一校验。 */
-                int c3 = r->code & 7;
-                if (r->sreg || r->width != 2 ||
-                    (c3 != 3 && c3 != 5 && c3 != 6 && c3 != 7)) {
+                if (r->width == 8) {
                     diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "address register must be bx, bp, si or di "
+                                  "64-bit address register is not available "
                                   "in 16-bit mode");
                     free(dt);
                     free(terms);
                     return false;
                 }
-                if (has_scale && scale != 1) {
+                if (r->width != 2 && r->width != 4) {
                     diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "scaled index is not available in 16-bit "
-                                  "addressing");
+                                  "address register must be a 16- or 32-bit "
+                                  "general register in 16-bit mode");
                     free(dt);
                     free(terms);
                     return false;
                 }
-                has_scale = false;
-            } else if (r->width != 8) {
+                if (r->width == 2) {
+                    int c3 = r->code & 7;
+                    if (c3 != 3 && c3 != 5 && c3 != 6 && c3 != 7) {
+                        diag_error_at(a->file, tv[0].line, tv[0].col,
+                                      "address register must be bx, bp, si "
+                                      "or di in 16-bit mode");
+                        free(dt);
+                        free(terms);
+                        return false;
+                    }
+                    if (has_scale && scale != 1) {
+                        diag_error_at(a->file, tv[0].line, tv[0].col,
+                                      "scaled index is not available in 16-bit "
+                                      "addressing");
+                        free(dt);
+                        free(terms);
+                        return false;
+                    }
+                    has_scale = false;
+                } else if (r->code >= 8) {
+                    /* 16 位模式没有 REX，r8d..r15d 编不出来。 */
+                    diag_error_at(a->file, tv[0].line, tv[0].col,
+                                  "register '%s' is not available in 16-bit "
+                                  "mode",
+                                  r->name);
+                    free(dt);
+                    free(terms);
+                    return false;
+                }
+            } else if (r->width == 2) {
                 diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "address register must be 64-bit");
+                              "16-bit addressing is not available in "
+                              "64-bit mode");
+                free(dt);
+                free(terms);
+                return false;
+            } else if (r->width != 4 && r->width != 8) {
+                diag_error_at(a->file, tv[0].line, tv[0].col,
+                              "address register must be a 32- or 64-bit "
+                              "general register");
                 free(dt);
                 free(terms);
                 return false;
             }
             if (has_scale) {
-                if ((r->code & 7) == 4) {
+                /* index 字段只有 3 位、值 4 表示「无变址」，故 esp/rsp
+                 * 不能作变址；r12 是 12 号（REX.X 给第 4 位），合法——
+                 * 判据只能是 code == 4，不能写成 (code & 7) == 4。 */
+                if (r->code == 4) {
                     diag_error_at(a->file, tv[0].line, tv[0].col,
                                   "rsp/r12 cannot be an index register");
                     free(dt);
@@ -1545,8 +1592,15 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                     free(terms);
                     return false;
                 }
-                op->index = r;
-                op->scale = scale;
+                if (scale == 1 && !op->base) {
+                    /* [reg*1] 与 [reg] 同义：按基址编，省掉 SIB + disp32
+                     * （NASM 同此）。否则 base=101 无基址形式还要拖一个
+                     * disp32，白长 5 字节。 */
+                    op->base = r;
+                } else {
+                    op->index = r;
+                    op->scale = scale;
+                }
             } else if (!op->base) {
                 op->base = r;
             } else if (!op->index) {
@@ -1572,8 +1626,40 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
     }
 
+    /* 一条 ModRM 只有一种地址尺寸：16 位与 32 位地址寄存器不能混用
+     * （[bx+eax] 在 NASM 是 impossible combination of address sizes）。 */
+    if (op->base && op->index && !op->vsib &&
+        op->base->width != op->index->width) {
+        diag_error_at(a->file, op->line, op->col,
+                      "address registers in a memory operand must have the "
+                      "same size");
+        lang_expr_free(op->disp);
+        op->disp = NULL;
+        free(dt);
+        free(terms);
+        return false;
+    }
+
+    /* SIB 的 index 字段表示「无变址」时值是 4，所以 esp/rsp 作不了变址；
+     * 但 [eax+esp]、[rax+rsp] 是自然写法，把它们换到 base 位即可
+     * （[eax+esp] → base=esp、index=eax，与 NASM 一致）。 */
+    if (op->base && op->index && !op->vsib && op->index->code == 4) {
+        if (op->base->code == 4) {
+            diag_error_at(a->file, op->line, op->col,
+                          "esp/rsp cannot appear twice in a memory operand");
+            lang_expr_free(op->disp);
+            op->disp = NULL;
+            free(dt);
+            free(terms);
+            return false;
+        }
+        const RegDef *swap_r = op->base;
+        op->base = op->index;
+        op->index = swap_r;
+    }
+
     /* 16 位寻址的寄存器组合校验（SDM 表 2-2 的 8 种 rm 形态之外一律拒绝）。 */
-    if (a->bits == 16 && op->base && op->index) {
+    if (op->base && op->index && op->base->width == 2) {
         int c0 = op->base->code & 7;
         int c1 = op->index->code & 7;
         if (c0 > c1) {
@@ -1981,6 +2067,30 @@ typedef struct {
     int         reloc_sec_idx; /* -1 或节下标（SECTION 符号） */
 } MemEnc;
 
+/* 地址尺寸（bit）由操作数决定，模式只提供默认值（ADR-0023 D1）：
+ * 有基址取基址宽度、无基址取变址宽度（VSIB 的向量变址不参与）、
+ * 都没有则取模式默认（bits 16 → 16，bits 32 → 32，bits 64 → 64）。 */
+static int mode_addr_bits(const Asm *a) {
+    return a->bits == 16 ? 16 : (a->bits == 32 ? 32 : 64);
+}
+
+static int mem_addr_bits(const Asm *a, const Operand *m) {
+    if (m->base) {
+        return m->base->width * 8;
+    }
+    if (m->index && !m->vsib) {
+        return m->index->width * 8;
+    }
+    return mode_addr_bits(a);
+}
+
+/* 地址尺寸前缀（0x67）的判据与 want_size_prefix 同构：地址尺寸不等于
+ * 本模式的默认地址尺寸。注意两者默认值不同——操作数尺寸在 64 位模式
+ * 默认 32，地址尺寸在 64 位模式默认 64，故 0x67 只由 32 位地址触发。 */
+static bool want_addr_prefix(const Asm *a, int abits) {
+    return abits != mode_addr_bits(a);
+}
+
 /* 解析 [base + index*scale + disp]，确定 ModRM/SIB 形态与位移长度。
  * 含符号引用的位移固定使用 32 位，保证两趟长度一致。 */
 /* disp8_scale：disp8 的缩放系数（EVEX disp8×N 压缩元组；传统/VEX
@@ -2018,7 +2128,9 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     me->rex_b = m->base && m->base->code >= 8;
     me->rex_x = m->index && m->index->code >= 8;
 
-    if (a->bits == 16) {
+    int abits = mem_addr_bits(a, m);
+
+    if (abits == 16) {
         /* 16 位寻址（SDM 表 2-2）：无 SIB、无比例，rm 由基址/变址的
          * 组合决定；[bp] 的 mod=00 被「disp16 绝对地址」占用，故必须
          * 编成 mod=01 + disp8=0。 */
@@ -4834,6 +4946,38 @@ static bool emit_seg_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     return true;
 }
 
+/* 地址尺寸前缀（0x67）：整条指令最多一个，发在段前缀之后、0x66 与 REX
+ * 之前（ADR-0023 D2，顺序 `26 67 66 8B` 与 NASM 一致）。判据只有一句：
+ * 内存操作数的地址尺寸不等于模式默认。段前缀同样在语句级发射，故这里
+ * 不需要知道是数据表路径还是手写路径。 */
+static bool emit_addr_prefix(Asm *a, const OperandList *ol, SBuf *b) {
+    const Operand *hit = NULL;
+
+    for (int k = 0; k < (int)ol->n; k++) {
+        const Operand *op = &ol->ops[k];
+        if (op->kind == OP_MEM && !op->rip_rel) {
+            hit = op;
+            break;
+        }
+    }
+    if (!hit) {
+        return true;
+    }
+    int abits = mem_addr_bits(a, hit);
+    if (!want_addr_prefix(a, abits)) {
+        return true;
+    }
+    /* 32 位地址在 16 位模式下就是 0x67，8086/286 没有这个前缀。
+     * 64 位地址在 16 位模式已在解析层拒绝，走不到这里。 */
+    if (width_needs_i386(a, abits / 8)) {
+        diag_error_at(a->file, hit->line, hit->col,
+                      "32-bit addressing requires 80386 or later");
+        return false;
+    }
+    put8(b, 0x67);
+    return true;
+}
+
 static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col) {
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
@@ -4959,9 +5103,8 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 !cpu_allows(a, CPU_FEAT_AVX512VL, d->mn, line, col)) {
                 return false;
             }
-            if (!emit_seg_prefix(a, ol, b)) {
-                return false;
-            }
+            /* 段前缀与地址前缀都在语句级发射（ADR-0023 D2）：手写编码
+             * 路径同样需要它们，放在这里不必每条路径各写一遍。 */
             return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
         }
         if (pos > best_pos) {
@@ -5539,21 +5682,33 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     sbuf_init(&tmp);
     Section *cur_sec = &a->secs[a->cur];
     size_t   reloc_base = cur_sec->n_relocs;
+    size_t   body_base = b->len;
     if (ok) {
         ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp);
     }
+    /* 前缀组：语句级 rep/lock → 段超越 → 0x67（ADR-0023 D2）。
+     * 指令体在 tmp 里自己发 0x66/REX，所以这三行必须写在拼装之前。 */
     if (ok && pfx != PFX_NONE) {
         put8(b, prefix_byte(pfx));
-        /* 指令体内记录的重定位偏移加前缀字节数。 */
+    }
+    if (ok) {
+        ok = emit_seg_prefix(a, &ol, b);
+    }
+    if (ok) {
+        ok = emit_addr_prefix(a, &ol, b);
+    }
+    int body_shift = (int)(b->len - body_base);
+    if (ok && body_shift > 0) {
+        /* 指令体内记录的重定位偏移与 RIP 回填项都相对 tmp 起点。 */
         for (size_t k = reloc_base; k < cur_sec->n_relocs; k++) {
-            cur_sec->relocs[k].offset += 1;
+            cur_sec->relocs[k].offset += (uint64_t)body_shift;
         }
     }
     if (ok && tmp.len > 0) {
         sbuf_putn(b, tmp.data, tmp.len);
     }
     if (ok) {
-        ok = resolve_rip_fixes(a, b, pfx != PFX_NONE ? 1 : 0);
+        ok = resolve_rip_fixes(a, b, body_shift);
     }
     sbuf_free(&tmp);
     for (int i = 0; i < ol.n; i++) {

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.72
+version: 0.73
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2893,3 +2893,55 @@ source_of_truth: true
 - **80386 剩余两段**：S4（32 位地址：`0x67` + `[eax]` + SIB，**不要碰
   `mem_analyze` 的 16 位 mod/rm 计算**）、S5（`bits 32` = roadmap G4），
   各需独立 ADR。
+
+## 2026-11-18 任务组 TC-023：80386 阶段四（32 位地址）
+
+- **范围**：ADR-0020 §1.1 的 **S4**——`0x67` 地址尺寸前缀 + 32 位寻址。
+  用户在「下一步」卡片里选定后开工，先写 ADR-0023 + TC-023 卡。
+- **这一段不新增指令、不动 `insns.dat` 一行**，改的是「操作数怎么变成
+  ModRM/SIB」。原来的口径是「地址尺寸 = 代码模式」：解析层在 `bits 16`
+  只认 `bx/bp/si/di`，`mem_analyze` 用 `a->bits == 16` 二选一，全仓
+  没有 `0x67` 这个字节。
+- **新口径**：地址尺寸由**操作数里的地址寄存器**决定（有 base 取 base
+  宽度、无 base 取 index 宽度、都没有取模式默认），模式只提供默认值。
+  三个默认值是 16/32/64，`0x67` 的判据只有一句「地址尺寸 ≠ 模式默认」。
+  这与 `want_size_prefix` 同构，但**默认值不能共用**——操作数尺寸在
+  64 位模式默认 32，地址尺寸默认 64。
+- **前缀上提到语句级**：`0x67` 是整条指令的属性，不是某条编码路径的
+  属性。`emit_seg_prefix` 从 `enc_insn_db` 移到 `encode_insn`，`0x67`
+  紧随其后，顺序 `rep/lock` → 段前缀 → `0x67` → `0x66` → REX
+  （`mov eax, es:[eax]` = `26 67 66 8B 00`，与 NASM 同）。重定位偏移
+  与 `resolve_rip_fixes` 的调整量从「有前缀 +1」改成实际的 `body_shift`。
+- **上提顺带修掉一个静默缺陷**：手写编码路径（`sgdt`/`sldt`/`smsw`）
+  原先从不看 `op->seg`，段前缀被静默丢弃（`sgdt fs:[bx]` 给
+  `0F 01 07`，NASM 给 `64 0F 01 07`）。
+- **另修两处 SIB 缺陷**：①`[rax+rsp]` 原先编成 `48 8B 04 20`——index
+  字段 4 在 SIB 里表示「无变址」，还原出来是 `[rax]`，**静默丢变址**；
+  现在把 esp/rsp 换到 base 位（`48 8B 04 04`）。②`rsp/r12 cannot be an
+  index register` 的判据写成 `(code & 7) == 4`，把 r12 与 rsp 混成一个，
+  导致 `[rax+r12*2]` 被误拒；r12 作变址是合法的（`REX.X` 给第 4 位，
+  `4A 8B 04 60`），判据收窄成 `code == 4`。
+- **ADR 自己写错一处**：原案说「无 base/index 时取模式默认，`bits 16`
+  → 16，否则 32」。这在 `bits 64` 上是错的——**长模式的默认地址尺寸是
+  64**，照原文实现会让 `mov rax, [rbx]` 多发一个 `0x67`，而
+  `mov rax, [eax]` 反而不发。抽成 `mode_addr_bits(a)` 三值。
+- **`[reg*1]` 按基址编**（ADR 未提）：`[rax*1]` 原先走无基址分支
+  （SIB base=101 + disp32，8 字节），而它是 `[rax]` 的同义写法；
+  现在 `48 8B 00`。`[rsp*1]` 也从报错变成正确编码。
+- **门控只加在 `bits 16` 的 32 位地址上**：复用 `width_needs_i386`，
+  `cpu 8086`/`286` 报 `32-bit addressing requires 80386 or later`。
+  NASM 不按 CPU 门控地址尺寸（`cpu 8086` 下照发 `67`），此处刻意更严，
+  已登记进对拍矩阵的 `tatum_err`。
+- **诊断文案拆细**：`[es]` 单独报「段寄存器不能作地址寄存器」（原先混在
+  「必须是 bx/bp/si/di」里）；`bits 64` 的 `[bx]`（16 位地址不可用）与
+  `[al]`（宽度不对）分开；`bits 16` 的 `[rax]`（64 位地址不可用）与
+  `[al]` 分开；尺寸混用报 `address registers ... must have the same
+  size`；`[esp+esp]` 报 `esp/rsp cannot appear twice`。
+- **验证**：`test_lang_asm` 7586 → **7664**；21 条正例逐例独立目录与
+  NASM 3.02 对拍零差，另做 30 条 × `bits 16`/`bits 64` 的整段 sweep
+  （143 字节与 NASM 逐字节相同，唯一差异是既有的 `8C` 内存目的形式，
+  BUG-015）；`nasm_diff_8086` 303 → **306** 例（新增 3 条锁住门控）、
+  `iced_check_8086` 276 例，均零 mismatch；完整 Debug/Release ctest
+  各 **232/232**；四道文档门禁全绿。
+- **80386 只剩 S5（`bits 32`）**。`want_addr_prefix`/`mode_addr_bits`
+  已写成三值，S5 落地时前缀判据那一处不用再改。

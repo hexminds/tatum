@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1345,8 +1345,7 @@ dq 0x1234
     （那里的 `50` 是 `push rax`），报 `instruction 'push' is not available
     in 64-bit mode`。32 位操作数是 80386 起的能力：`cpu 8086`/`cpu 286`
     下报 `32-bit operand of 'mov' requires 80386 or later`。
-    **32 位地址仍不支持**：`[eax]` 报 `address register must be bx, bp,
-    si or di in 16-bit mode`，`bits 32` 也仍未实现（见 9.7）。
+    32 位**地址**见下一条（ADR-0023），`bits 32` 仍未实现（见 9.7）。
   - `far` 只能落在接受远指针的操作数上（`mfar`/`mfarld` 与 `jmp`/`call`
     的 `seg:off`）：`mov far word [bx], ax`、`push far word [bx]`、
     `jmp far dword [bx]` 都报 `'far' is only valid for far pointer
@@ -1385,6 +1384,33 @@ dq 0x1234
     不是缺陷。CR/DR/TR 是 386 起的寄存器，`cpu 8086`/`286` 报
     `register 'cr0' requires 80386 or later`；`cr8` 报
     `register 'cr8' requires x86-64, ...`。
+  - **32 位地址与 `0x67`（ADR-0023）**：地址尺寸由**操作数里的地址
+    寄存器**决定，不由 `bits` 决定——`[eax]` 是 32 位地址、`[bx]` 是
+    16 位地址、`[rax]` 是 64 位地址；纯位移（`[0x1234]`）与 RIP 相对
+    取模式默认（`bits 16` → 16，`bits 64` → 64）。当地址尺寸不等于
+    模式默认时发 `0x67`，位置在段前缀之后、`0x66` 与 REX 之前：
+    `bits 16` 的 `mov eax, [eax]` → `67 66 8B 00`、`mov ax, [eax]` →
+    `67 8B 00`、`mov eax, [eax+ecx*4]` → `67 66 8B 04 88`、
+    `mov eax, es:[eax]` → `26 67 66 8B 00`；`bits 64` 的
+    `mov rax, [eax]` → `67 48 8B 00`。16 位地址（`[bx]`/`[bp+si]`）与
+    64 位地址（`[rax]`/`[rax+rcx*4]`）的字节不变。
+    `bits 16` 的 32 位地址是 386 起的能力：`cpu 8086`/`286` 下
+    `mov ax, [eax]` 报 `32-bit addressing requires 80386 or later`
+    （NASM 不按 CPU 门控地址尺寸，此处刻意更严）。一条 ModRM 只有
+    一种地址尺寸，故 `[bx+eax]` 报 `address registers in a memory
+    operand must have the same size`；`bits 16` 写 `[rax]` 报
+    `64-bit address register is not available in 16-bit mode`，
+    `bits 64` 写 `[bx]` 报 `16-bit addressing is not available in
+    64-bit mode`。`esp`/`rsp` 不能作比例变址（SIB 的 index 字段值 4
+    表示「无变址」，`mov eax, [esp*2]` 报错），但 `[eax+esp]` /
+    `[rax+rsp]` 会**把 esp/rsp 换到 base 位**再编
+    （`bits 64` 的 `mov rax, [rax+rsp]` → `48 8B 04 04`）；`r12` 是
+    12 号寄存器，作变址合法（`REX.X` 给第 4 位，
+    `mov rax, [rax+r12*2]` → `4A 8B 04 60`）。`[reg*1]` 与 `[reg]`
+    同义，按基址编（`mov rax, [rax*1]` → `48 8B 00`，不拖 disp32）。
+    `rep`/`lock` 与 `0x67` 的先后在架构上无意义，本仓把语句级前缀
+    （`rep`/`lock`）放在最前：`lock add dword [eax], 1` →
+    `F0 67 66 83 00 01`（NASM 是 `67 F0 66 83 00 01`，仅位次不同）。
   - `push`/`pop` 的**内存**操作数宽度也由模式给：`bits 16` 下
     `push [bx]` 即 `FF /6`、`pop [bx]` 即 `8F /0`，不发射 `0x66`，
     与写 `word` 同字节；`bits 64` 下裸内存是 qword 形式（`FF 30`），
@@ -1467,10 +1493,13 @@ dq 0x1234
     只在 `bits 16` 生效；`bits 64` 仍用 `C1`（64 位字节零变化）。
   - 段超越前缀：段寄存器写在**方括号外**并紧跟内存操作数——
     `mov ax, es:[bx]`（`26 8B 07`）、`cs:`/`ss:`/`ds:` 同理（`2E`/
-    `36`/`3E`），`fs:`/`gs:` 是 `64`/`65`（ADR-0017：这两个前缀同样是
+    `    36`/`3E`），`fs:`/`gs:` 是 `64`/`65`（ADR-0017：这两个前缀同样是
     386 起的，`cpu 8086`/`cpu 286` 下报 `register 'fs' requires 80386 or
     later`）。前缀字节发在指令最前（`rep`/`lock` 之后、`0x66` 与
-    `REX` 之前）。整条指令最多一个段前缀；`es mov ax, [bx]` 这种
+    `REX` 之前），段前缀与 `0x67` 都在语句级发射，故**手写编码路径**
+    （`sgdt`/`sldt`/`smsw` 等）同样发前缀：`sgdt fs:[bx]` →
+    `64 0F 01 07`，`smsw word [eax]` → `67 0F 01 20`。整条指令最多
+    一个段前缀；`es mov ax, [bx]` 这种
     「前缀语句」写法与 `[es:bx]` 这种「前缀在方括号内」的写法都报错
     （见 9.7 的三处刻意偏离）。仅在 `bits 16` 生效。
   - 段前缀词：内存操作数**由指令隐含**、没有方括号可挂时，段寄存器可以
@@ -1516,15 +1545,14 @@ dq 0x1234
   多条语句的宏展开逐条列出，不额外标注「由宏展开而来」。
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
 - 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀、远指针、
-  近间接分支与 32 位操作数（见 9.6 的 16 位模式小节），但仍有这些缺口：
-  **32 位地址**（`[eax]`、`[eax+ebx*4]`、`0x67` 前缀，SIB 寻址）与
-  **`bits 32` 模式**（roadmap G4）；远指针的符号/重定位（ADR-0009 §2(5)
-  的 Non-goals，`moffs` 的符号偏移已由 ADR-0016 支持）。
-  80386 的指令集只还缺两段（ADR-0020 §1.1 的 S4/S5）：32 位地址与
+  近间接分支、32 位操作数与 32 位地址（见 9.6 的 16 位模式小节），
+  但仍有这些缺口：**`bits 32` 模式**（roadmap G4）；远指针的符号/
+  重定位（ADR-0009 §2(5) 的 Non-goals，`moffs` 的符号偏移已由
+  ADR-0016 支持）。80386 的指令集只还缺一段（ADR-0020 §1.1 的 S5）：
   `bits 32` 模式。386 新增指令（`shld`/`shrd`、`pushad`/`popad`/
-  `pushfd`/`popfd`、`lfs`/`lgs`/`lss`、`insd`/`outsd`，ADR-0021）与
-  控制/调试/测试寄存器（`mov eax, cr0` 一类，ADR-0022）均已落地，
-  见 9.6 的 16 位模式小节。
+  `pushfd`/`popfd`、`lfs`/`lgs`/`lss`、`insd`/`outsd`，ADR-0021）、
+  控制/调试/测试寄存器（`mov eax, cr0` 一类，ADR-0022）与 32 位地址
+  （`0x67` + SIB，ADR-0023）均已落地，见 9.6 的 16 位模式小节。
   8086 短编码形式已按 ADR-0012 D1 落地（`inc ax` → `40`、`xchg ax, bx`
   → `93`、`mov al, [disp16]` → `A0`–`A3`、ALU 的累加器短形式），只在
   `bits 16` 生效（见 9.6 的 16 位模式小节）。**移位/循环移位的计数 1
@@ -1536,8 +1564,8 @@ dq 0x1234
   '8086'`。**`0F` 映射级门控与按引入层级标注的数据行 feature 已把
   8086/286/386/486/586/P6 的边界门控到助记符级**（TC-010：`cpu 8086`
   下整段 `0F` 不可用、`cpu 286` 起可用但 386 专有形式仍拒）——还剩的
-  缺口在位宽一侧（`bits 32`、32 位地址，属 G4；32 位**操作数**已由
-  ADR-0020 支持）。
+  缺口只有 `bits 32` 一种模式（属 G4；32 位**操作数**已由 ADR-0020
+  支持、32 位**地址**已由 ADR-0023 支持）。
 - **64 位模式下段寄存器的单字节 `push`/`pop` 已拒绝**（ADR-0014）：
   `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/`pop ds`
   七条报 `instruction 'push' is not available in 64-bit mode`——64 位

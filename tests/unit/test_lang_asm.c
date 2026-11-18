@@ -12296,9 +12296,8 @@ static void run_tests(void) {
     asm_fail("bits\n");
     asm_fail("bits 16 64\n");
 
-    /* 错误路径：16 位模式下的非法寻址 */
-    asm_fail_msg("bits 16\nmov ax, [eax]\n",
-                 "address register must be bx, bp, si or di");
+    /* 错误路径：16 位模式下的非法寻址（32 位地址已由 ADR-0023 放行，
+     * 见后面的 S4 段） */
     asm_fail_msg("bits 16\nmov ax, [ax]\n",
                  "address register must be bx, bp, si or di");
     asm_fail_msg("bits 16\nmov ax, [bx*2]\n",
@@ -12310,6 +12309,111 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\nmov ax, [rel 4]\n",
                  "'rel' is only available in 64-bit mode");
 
+    /* ---------------- S4：32 位地址与 0x67（ADR-0023） ---------------- */
+
+    /* bits 16 下的 32 位寻址：地址尺寸前缀 0x67 发在 0x66 之前，
+     * 字节逐条取自 NASM 3.02 实测（ADR-0023 §1.1）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax]\n",
+           (const unsigned char *)"\x67\x66\x8B\x00", 4);
+    asm_ok("bits 16\ncpu 386\nmov eax, [ebx]\n",
+           (const unsigned char *)"\x67\x66\x8B\x03", 4);
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax+4]\n",
+           (const unsigned char *)"\x67\x66\x8B\x40\x04", 5);
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax+ecx]\n",
+           (const unsigned char *)"\x67\x66\x8B\x04\x08", 5);
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax+ecx*4]\n",
+           (const unsigned char *)"\x67\x66\x8B\x04\x88", 5);
+    /* 无基址的比例变址：SIB base=101 + disp32（SDM 写法）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [ecx*4]\n",
+           (const unsigned char *)"\x67\x66\x8B\x04\x8D\x00\x00\x00\x00", 9);
+    /* esp 作基址：SIB 必需（rm=100）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [esp]\n",
+           (const unsigned char *)"\x67\x66\x8B\x04\x24", 5);
+    /* ebp 的 mod=00 被 disp32 占用，必须显式写 disp8=0。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [ebp]\n",
+           (const unsigned char *)"\x67\x66\x8B\x45\x00", 5);
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax+0x1234]\n",
+           (const unsigned char *)"\x67\x66\x8B\x80\x34\x12\x00\x00", 8);
+    /* 16 位操作数 + 32 位地址：只有 0x67，没有 0x66。 */
+    asm_ok("bits 16\ncpu 386\nmov ax, [eax]\n",
+           (const unsigned char *)"\x67\x8B\x00", 3);
+    asm_ok("bits 16\ncpu 386\nmov byte [eax], 1\n",
+           (const unsigned char *)"\x67\xC6\x00\x01", 4);
+    asm_ok("bits 16\ncpu 386\nlea eax, [eax+ecx*2]\n",
+           (const unsigned char *)"\x67\x66\x8D\x04\x48", 5);
+    asm_ok("bits 16\ncpu 386\njmp [eax]\n",
+           (const unsigned char *)"\x67\xFF\x20", 3);
+    /* [reg*1] 与 [reg] 同义，按基址编（不拖 disp32）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax*1]\n",
+           (const unsigned char *)"\x67\x66\x8B\x00", 4);
+    /* 段前缀在最前，其次 0x67，再次 0x66（NASM：26 67 66 8B）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, es:[eax]\n",
+           (const unsigned char *)"\x26\x67\x66\x8B\x00", 5);
+    /* [eax+esp]：esp 换到 base 位（SIB index=100 表示无变址）。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax+esp]\n",
+           (const unsigned char *)"\x67\x66\x8B\x04\x04", 5);
+    asm_ok("bits 16\ncpu 386\nmov eax, [edi+esi*8+0x40]\n",
+           (const unsigned char *)"\x67\x66\x8B\x44\xF7\x40", 6);
+    /* 手写编码路径也要发段前缀（ADR-0023 §1.2 缺陷 3）。 */
+    asm_ok("bits 16\ncpu 386\nsgdt fs:[bx]\n",
+           (const unsigned char *)"\x64\x0F\x01\x07", 4);
+    asm_ok("bits 16\ncpu 386\nsmsw word [eax]\n",
+           (const unsigned char *)"\x67\x0F\x01\x20", 4);
+    /* lock 与 0x67 的位次：本仓把语句级前缀放最前（NASM 是 67 F0）。 */
+    asm_ok("bits 16\ncpu 386\nlock add dword [eax], 1\n",
+           (const unsigned char *)"\xF0\x67\x66\x83\x00\x01", 6);
+
+    /* 16 位寻址不受影响：同一条指令不出现 0x67。 */
+    asm_ok("bits 16\nmov ax, [bx]\n", (const unsigned char *)"\x8B\x07", 2);
+    asm_ok("bits 16\ncpu 386\nmov eax, [bx]\n",
+           (const unsigned char *)"\x66\x8B\x07", 3);
+    asm_ok("bits 16\nmov ax, [bp+si+8]\n",
+           (const unsigned char *)"\x8B\x42\x08", 3);
+
+    /* bits 64 下的 32 位寻址（长模式默认地址尺寸是 64）。 */
+    asm_ok("bits 64\nmov rax, [eax]\n",
+           (const unsigned char *)"\x67\x48\x8B\x00", 4);
+    asm_ok("bits 64\nmov eax, [ebx+ecx*4]\n",
+           (const unsigned char *)"\x67\x8B\x04\x8B", 4);
+    asm_ok("bits 64\nmov rax, [eax+0x10]\n",
+           (const unsigned char *)"\x67\x48\x8B\x40\x10", 5);
+    asm_ok("bits 64\nmov rax, [eax+esp]\n",
+           (const unsigned char *)"\x67\x48\x8B\x04\x04", 5);
+    /* esp/rsp 作变址：换到 base 位（原来是静默错码 48 8B 04 20）。 */
+    asm_ok("bits 64\nmov rax, [rax+rsp]\n",
+           (const unsigned char *)"\x48\x8B\x04\x04", 4);
+    /* r12 作变址合法（REX.X 给第 4 位），原来被误拒。 */
+    asm_ok("bits 64\nmov rax, [rax+r12*2]\n",
+           (const unsigned char *)"\x4A\x8B\x04\x60", 4);
+    /* [reg*1] 按基址编：48 8B 00，不再拖 disp32。 */
+    asm_ok("bits 64\nmov rax, [rax*1]\n",
+           (const unsigned char *)"\x48\x8B\x00", 3);
+    /* 64 位地址默认，没有 0x67。 */
+    asm_ok("bits 64\nmov rax, [rbx]\n",
+           (const unsigned char *)"\x48\x8B\x03", 3);
+
+    /* 错误路径：地址尺寸的组合约束 */
+    asm_fail_msg("bits 16\nmov ax, [rax]\n",
+                 "64-bit address register is not available in 16-bit mode");
+    asm_fail_msg("bits 16\ncpu 386\nmov ax, [r8d]\n",
+                 "register 'r8d' is not available in 16-bit mode");
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, [bx+eax]\n",
+                 "address registers in a memory operand must have the same "
+                 "size");
+    asm_fail_msg("bits 64\nmov rax, [bx]\n",
+                 "16-bit addressing is not available in 64-bit mode");
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, [esp*2]\n",
+                 "rsp/r12 cannot be an index register");
+    asm_fail_msg("bits 16\ncpu 386\nmov eax, [esp+esp]\n",
+                 "esp/rsp cannot appear twice in a memory operand");
+    asm_fail_msg("bits 16\nmov ax, [ax]\n",
+                 "address register must be bx, bp, si or di");
+    /* 32 位地址是 386 起才有的：8086/286 必须拒绝，不能静默发 0x67。 */
+    asm_fail_msg("bits 16\ncpu 8086\nmov ax, [eax]\n",
+                 "32-bit addressing requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 286\nmov ax, [eax]\n",
+                 "32-bit addressing requires 80386 or later");
+
     /* 错误路径：16 位模式没有 REX / 64 位专属编码 */
     asm_fail_msg("bits 16\nmov al, spl\n", "not available in 16-bit mode");
     asm_fail_msg("bits 16\nmov r8w, ax\n", "not available in 16-bit mode");
@@ -12320,7 +12424,7 @@ static void run_tests(void) {
 
     /* 错误路径：段寄存器不是通用寄存器，也不能作地址寄存器 */
     asm_fail_msg("bits 16\nmov ax, [es]\n",
-                 "address register must be bx, bp, si or di");
+                 "segment registers cannot be used as address registers");
 
     /* ---------------- G2：16 位段超越前缀与远指针（ADR-0009） ---------------- */
 
@@ -12821,9 +12925,9 @@ static void run_tests(void) {
            (const unsigned char *)"\x66\x0F\x00\xC0", 4);
     asm_ok("bits 16\ncpu 386\nmov eax, ebx\n",
            (const unsigned char *)"\x66\x89\xD8", 3);
-    /* 负例：本轮不做的两项（32 位地址、bits 32）与 64 位操作数。 */
-    asm_fail_msg("bits 16\ncpu 386\nmov eax, [eax]\n",
-                 "address register must be bx, bp, si or di");
+    /* 负例：本轮不做的 bits 32 与 64 位操作数。 */
+    asm_ok("bits 16\ncpu 386\nmov eax, [eax]\n",
+           (const unsigned char *)"\x67\x66\x8B\x00", 4);
     asm_fail_msg("bits 16\nmov rax, rbx\n",
                  "64-bit operand is not available in 16-bit mode");
     asm_fail_msg("bits 32\nmov eax, ebx\n",
