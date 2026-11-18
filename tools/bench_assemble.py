@@ -102,7 +102,8 @@ def main() -> int:
     if not exe.is_file():
         raise SystemExit("executable not found: %s" % exe)
 
-    tmp = Path(tempfile.mkdtemp(prefix="tatum-bench-"))
+    tmp_ctx = tempfile.TemporaryDirectory(prefix="tatum-bench-")
+    tmp = Path(tmp_ctx.name)
     src = tmp / "bench.asm"
     out_bin = tmp / "bench.bin"
     n_lines = build_source(src, args.lines, args.profile)
@@ -117,6 +118,8 @@ def main() -> int:
         n_lines / statistics.median(times)))
     if args.keep:
         print("source: %s" % src)
+    else:
+        tmp_ctx.cleanup()
     return 0
 
 
