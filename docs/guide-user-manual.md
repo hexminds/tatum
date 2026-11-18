@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1634,8 +1634,6 @@ in.asm:4:9: error: undefined symbol 'msg'
   `jmp`/`call far [mem]` 的 m16:32 未实现。
 - `les`/`lds` 的远指针内存操作数按 16 位宽度登记，写 `word` 或省略均可，
   写 `dword` 报 `operand size mismatch`。
-- 80286 新增指令 `arpl`/`lar`/`lsl` 未收录（任何模式下都报
-  `unsupported instruction`）。
 - 8086 清单里唯一没有写法的助记符是 `esc`。
 
 **刻意的偏离**（不是缺陷）：

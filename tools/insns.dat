@@ -50,6 +50,8 @@
 #     memg    仅内存，宽度与另一操作数共享（用于 lea）。
 #     rm8/rm16/rm32  固定宽度源：对应宽度的通用寄存器，或必须显式
 #             写出宽度的内存（用于 movsx/movzx）。
+#     rm16s   16 位源：16 位寄存器或 16 位内存，内存宽度词可省略、
+#             且不参与共享宽度（用于 lar/lsl 的源）。
 #     cl      固定寄存器 cl（用于移位计数）。
 #     rm64    64 位通用寄存器，或 64 位内存（用于 jmp/call 间接形式）。
 #     imm     立即数；编码宽度由 GPR 规格的立即数后缀决定。
@@ -1696,6 +1698,29 @@ mov         dr,gpr64            GPR.D64.0F:23/r       -
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
 lea         gprW,memg         GPR.NONE:8D/r            -
+
+# ---------------- 80286 系统指令族：LAR / LSL / ARPL（ADR-0026） ----------------
+# 同族的另外 13 条（SLDT/STR/LLDT/LTR/VERR/VERW/SMSW/LMSW 与
+# SGDT/SIDT/LGDT/LIDT/INVLPG）由手写编码器 enc_desc_rm / enc_desc_mem
+# 承担（ADR-0011）：它们的宽度词表达的是**结构字节数**
+# （`sgdt tword [rax]`、`invlpg byte [rax]` 都合法），数据表表达不了，
+# 故**不要**在这里重复登记——表查下手写路径之前，重复登记会把它遮蔽掉
+# （TC-027 实测踩过）。迁移那 13 条属独立任务。
+#
+# LAR/LSL 的宽度由**目的寄存器**决定，源恒为 r/m16（`rm16s`：16 位寄存器
+# 或 16 位内存，内存宽度词可省略、且源不参与共享宽度）：
+# `lar ax, bx` 在 bits 32 是 `66 0F 02 C3`、`lar eax, bx` 是 `0F 02 C3`、
+# `lar rax, bx` 在 bits 64 带 REX.W；`lar eax, word [eax]` 与
+# `lar eax, [eax]` 同字节，`lar eax, dword [eax]` 报宽度不匹配。
+# NASM 3.02 会把源上的宽度词静默忽略、也容忍 `lar eax, ebx`，
+# 本表两条都拒（ADR-0026 D4 的刻意偏离）。
+lar         gprW,rm16s        GPR.0F:02/r              i286
+lsl         gprW,rm16s        GPR.0F:03/r              i286
+# ARPL 恒 16 位、恒不发 66，且 63 在长模式是 MOVSXD，故 N64 + N66。
+# 目的操作数只能写 gprmW：/s 要求第一操作数「能落内存」，gpr16 不行；
+# 代价是 `arpl dword [bx], cx` 的错报到操作数 2 上（宽度冲突在共享宽度
+# 那一侧暴露），文案仍明确要求 16 位寄存器。
+arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
 
 # 累加器短形式（G3）：90+r 是 1 字节，87 /s 是 2 字节。
 # `xchg ax, ax` 因此编成 90（8086 的 NOP），与 NASM 一致。两种书写

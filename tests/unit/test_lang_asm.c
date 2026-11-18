@@ -12543,6 +12543,65 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 80286 系统指令族：LAR/LSL/ARPL（ADR-0026 / TC-027） ----------------
+     * 同族的另外 13 条（SLDT/STR/LLDT/LTR/VERR/VERW/SMSW/LMSW 与
+     * SGDT/SIDT/LGDT/LIDT/INVLPG）由手写编码器承担（ADR-0011），本段
+     * 只覆盖新走数据表的三条。字节取自 NASM 3.02 三模式实测；三处刻意
+     * 偏离（r64 目的发 REX.W、源必须 16 位、`dword` 源报错）见 ADR-0026 D4。 */
+
+    /* LAR：宽度由目的寄存器定，源恒 r/m16（`rm16s`——宽度词可省、
+     * 且不参与共享宽度，故 `lar eax, word [eax]` 与 `lar eax, [eax]` 同字节）。 */
+    asm_ok("bits 16\nlar ax, bx\n", (const unsigned char *)"\x0F\x02\xC3", 3);
+    asm_ok("bits 32\nlar ax, bx\n",
+           (const unsigned char *)"\x66\x0F\x02\xC3", 4);
+    asm_ok("bits 64\nlar ax, bx\n",
+           (const unsigned char *)"\x66\x0F\x02\xC3", 4);
+    asm_ok("bits 32\nlar eax, bx\n",
+           (const unsigned char *)"\x0F\x02\xC3", 3);
+    /* r64 目的：SDM 的 LAR r64, r/m16 要 REX.W（NASM 3.02 漏发）。 */
+    asm_ok("bits 64\nlar rax, bx\n",
+           (const unsigned char *)"\x48\x0F\x02\xC3", 4);
+    asm_ok("bits 16\nlar ax, word [bx]\n",
+           (const unsigned char *)"\x0F\x02\x07", 3);
+    asm_ok("bits 32\nlar eax, [eax]\n",
+           (const unsigned char *)"\x0F\x02\x00", 3);
+    asm_ok("bits 32\nlar eax, word [eax]\n",
+           (const unsigned char *)"\x0F\x02\x00", 3);
+    asm_ok("bits 64\nlar rax, word [rax]\n",
+           (const unsigned char *)"\x48\x0F\x02\x00", 4);
+    asm_ok("bits 16\nlsl ax, bx\n", (const unsigned char *)"\x0F\x03\xC3", 3);
+    asm_ok("bits 32\nlsl eax, [eax]\n",
+           (const unsigned char *)"\x0F\x03\x00", 3);
+    /* 源恒 16 位：`dword` 源与 32 位寄存器源都拒（NASM 静默按 r/m16 编码）。 */
+    asm_fail("bits 32\nlar eax, dword [eax]\n");
+    asm_fail("bits 32\nlar ax, byte [bx]\n");
+    asm_fail_msg("bits 32\nlar eax, ebx\n",
+                 "operand 2 of 'lar' must be a 16-bit general register");
+    asm_fail_msg("bits 64\nlsl rax, rbx\n",
+                 "operand 2 of 'lsl' must be a 16-bit general register");
+
+    /* ARPL：恒 16 位、恒不发 66；63 在长模式是 MOVSXD（N64）。 */
+    asm_ok("bits 16\narpl bx, cx\n", (const unsigned char *)"\x63\xCB", 2);
+    asm_ok("bits 32\narpl bx, cx\n", (const unsigned char *)"\x63\xCB", 2);
+    asm_ok("bits 16\narpl word [bx], cx\n",
+           (const unsigned char *)"\x63\x0F", 2);
+    asm_ok("bits 32\narpl word [bx], cx\n",
+           (const unsigned char *)"\x67\x63\x0F", 3);
+    asm_ok("bits 32\narpl [eax], cx\n",
+           (const unsigned char *)"\x63\x08", 2);
+    asm_fail_msg("bits 64\narpl bx, cx\n",
+                 "instruction 'arpl' is not available in 64-bit mode");
+    asm_fail("bits 32\narpl dword [bx], cx\n");
+    asm_fail_msg("bits 32\narpl ax, ecx\n",
+                 "operand 2 of 'arpl' must be a 16-bit general register");
+
+    /* CPU 门控：8086 上 0F 前缀根本不存在；invlpg 属 80386（手写路径，
+     * 顺带钉住两个路径的门控文案一致）。 */
+    asm_fail_msg("bits 16\ncpu 8086\nlar ax, bx\n", "requires 80286");
+    asm_fail_msg("bits 16\ncpu 8086\narpl bx, cx\n", "requires 80286");
+    asm_fail_msg("bits 16\ncpu 286\nlar eax, bx\n", "requires 80386");
+    asm_fail_msg("bits 16\ncpu 286\ninvlpg [bx]\n", "requires i386");
+
     /* ---------------- 短形式与立即数宽度择优（ADR-0025 / TC-026） ----------------
      * 字节全部取自 NASM 3.02 的 bits 16/32/64 实测。三类根因见 ADR-0025 §1：
      * ①短形式被 B16 过度限定（D1）、②ibs 只认 -128..127（D2）、

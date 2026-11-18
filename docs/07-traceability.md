@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -91,6 +91,7 @@ source_of_truth: true
 | FR-73 | `syntax` §9.6/§9.7、`05` 前端分层、ADR-0013 | ADR-0013（Accepted，2026-11-18；修正 ADR-0009 §2(1) 的适用范围） | `src/lang_asm.c`（`PrefixKind` 扩 `PFX_ES/CS/SS/DS`、`prefix_kind` 走 `regs.dat`、`prefix_name` 改穷举、`prefix_byte` 补 4 个前缀字节、`validate_prefix` 加段前缀分支、新增 `is_seg_prefix`/`seg_overridable`/`seg_fixed_es`）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（6 正例 + 10 负例）、`nasm_diff_8086`（299 例：same 249 / tatum_err 8 / … / mismatch 0，`cs stosb` 登记为刻意更严格）、`iced_check_8086`（278 例解码回读，0 mismatch） | 已实现 |
 | FR-74 | `syntax` §9.6（长条件分支的展开、`0F` 映射的能力边界）/§9.7、`insn` §5、ADR-0012 | ADR-0012（Accepted，2026-11-18；D2 映射级门控、D3 展开而非报错） | `src/lang_asm.c`（`enc_insn_db` 的 `map != 0 && br == 0` 映射级门控、`cpu_allows` 的 286 专用文案、`enc_desc_rm`/`enc_desc_mem` 入口门控、`BranchRec.expand`、`branch_near` 三态、`emit_branch_form` 的展开分支）、`tools/insns.dat`（42 行 feature 列）、`src/lang_insn_tables.h`（生成）、`tests/golden/cases/lang_8086_branch.tasm` | `test_lang_asm`（门控矩阵 8086/286/386 三段 + 展开矩阵 7 条，7060 项）、`golden_lang_8086_branch`（220 字节）、`nasm_diff_8086`（299 例：same 275 / bytes 1 / tatum_err 8 / both_err 15 / mismatch 0）、`iced_check_8086`（276 例回读，0 mismatch） | 已实现 |
 | FR-75 | `syntax` §9.3（`bits 16|32|64`）/§9.6（`bits 32` 模式小节）/§9.7、`insn` §5、ADR-0024 | ADR-0024（Accepted，2026-11-18；D1 只 flat binary、D2 三个默认值、D3 `B32`、D4 `pusha` 模式默认、D5 判据三态、D6 四件不做、§8 S5b 三处宽度随模式） | `src/lang_asm.c`（`bits` 接受 32 + 格式约束、`build_rex`/`rel`/`enc_string`/宽度 8 的判据改三态、解析层地址寄存器三套、段超越与段前缀词放行、`f->b32` 过滤、`mode_skip`（BUG-021）、`emit_branch_form` 的 `ia` 与 `0x67`、`emit_moffs_form` 的偏移宽度与 `want_size_prefix`、`emit_far_form` 的偏移宽度、`OPF_MEM_MODE` 的宽度解析、`n64` 覆盖 `kind == 8`）、`tools/gen_insn_tables.py`（`B32` 旗标、`BR.A16|A32|A64` + `Form.ia`/`InsnForm.ia`、`F_MEM_MODE`、`ptrfar` 改名、`MOFFS` 去 `o32`/`B16` 改 `n64`）、`tools/insns.dat`（`push imm` 的 `68 iz`、`pusha`/`popa` 去 `o16`、`jcxz`/`jecxz`/`jrcxz`、`les`/`lds` 改 `gprW`+`N64`、6 条 MOFFS 行、`mfar` 去 `D16`/`B16`）、`src/lang_insn_tables.h`（生成，1058 助记符 / **2263** 形式） | `test_lang_asm`（S5a 段 40 正例 + 10 负例 + 6 回归；S5b 段 18 正例 + 3 负例 + 5 条清单断言，7764 → **7810** 项）、与 NASM 3.02 `bits 32` 逐例对拍 22 例（含 2 条负例）+ S5b 13 例、`nasm_diff_8086` 306 例、`iced_check_8086` 276 例（均 0 mismatch） | 已实现 |
+| FR-76 | `syntax` §9.7、`insn` §5、ADR-0026 | ADR-0026（Accepted，2026-11-18；D1 只补三条、D2 `rm16s` 类型词、D3 `arpl` 的 `N64`+`N66`、D4 `invlpg` 门控 BUG-022、D5 三处偏离 NASM、§6 的缺口统计更正） | `tools/insns.dat`（`lar`/`lsl`/`arpl` 4 行 + 该节头注释）、`tools/gen_insn_tables.py`（类型词 `rm16s`）、`src/lang_insn_tables.h`（生成，1061 助记符 / **2266** 形式 / 81 类型词）、`src/lang_asm.c`（`enc_desc_mem` 增加 `feat` 参数、`invlpg` 传 `CPU_FEAT_I386`） | `test_lang_asm`（TC-027 段 15 正例 + 7 负例，7886 → **7940** 项）、与 NASM 3.02 三模式逐例对拍 66 例（含 2 条偏离）、`nasm_diff_8086` 306 例、`iced_check_8086` 276 例（均 0 mismatch） | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

@@ -181,6 +181,15 @@ TYPE_WORDS = {
     "rm16":    ("INSN_OP_RM16", "16 位通用寄存器或 16 位内存",
                 K_GPATH, F_FIXED_SRC, 2, 0, 0,
                 E_GPR_REGMEM_EXPL, E_VEC, H_WORD),
+    # 16 位源（LAR/LSL 的源操作数恒为 r/m16）：寄存器必须 16 位，内存的
+    # 宽度词可省略（`lar eax, [eax]`），写了必须是 `word`。
+    # F_NOSHARE 是关键：宽度只做校验、**不参与共享**——否则
+    # `lar eax, word [eax]` 会与目的寄存器的 32 位宽度冲突，把 SDM 的
+    # 正规写法判成宽度不匹配（TC-027 实测踩过）。故不能用 rm16：
+    # rm16 属 K_GPATH，它的 F_FIXED_SRC 会强制内存必须写宽度前缀。
+    "rm16s":   ("INSN_OP_RM16S", "16 位源：16 位通用寄存器或 16 位内存（宽度可省略、不共享）",
+                K_VPATH, F_NOSHARE, 2, 0, 2,
+                E_GPR_REGMEM, E_GPR, H_WORD),
     "rm32":    ("INSN_OP_RM32", "32 位通用寄存器或 32 位内存",
                 K_GPATH, F_FIXED_SRC, 4, 0, 0,
                 E_GPR_REGMEM_EXPL, E_VEC, H_DWORD),

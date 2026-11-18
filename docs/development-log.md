@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.76
+version: 0.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -3098,3 +3098,42 @@ source_of_truth: true
 - **保留**：`B32` 旗标在 D3 之后**没有任何数据行使用**，但它是
   ADR-0024 D3 定下的契约、且生成器的互斥检查直接复用它，故保留定义
   并在 `insns.dat` 头部注明「暂无使用者，留给只存在于 `bits 32` 的形式」。
+
+## 2026-11-18 任务组 TC-027：80286 系统指令族收尾（ADR-0026）
+
+- **触发**：ADR-0024 §7.5 记过 `arpl`/`lar`/`lsl` 三条 `unsupported
+  instruction`。用户选定「整族 16 条」作为本批范围。
+- **范围更正（本批最大的教训）**：按整族核对时，缺口清单是照
+  `tools/insns.dat` 逐条查的，**没有核对手写分派表**，于是把 13 条已有
+  实现（`enc_desc_rm`/`enc_desc_mem` 承担的 `sldt`/`str`/`lldt`/`ltr`/
+  `verr`/`verw`/`smsw`/`lmsw` 与 `sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）
+  全记成了缺口，卡片一度写成「16 条缺 15」。实施第一步就 30 行数据行
+  全量登记，立刻被既有单测挡下三条（`sgdt tword [rax]`、
+  `invlpg byte [rax]`、`invlpg word [rax]`）——`insn_db_lookup()` 的表查
+  发生在手写分派**之前**，重复登记把旧路径遮蔽了。据此重定范围：**只补
+  `lar`/`lsl`/`arpl` 三条**，13 条不迁移。更正过程留在 ADR-0026 §6。
+- **决策**：
+  - `lar`/`lsl`（`GPR.0F:02/03/r`）宽度由目的寄存器定，源恒 r/m16。
+    源的三种候选实测比较后新增类型词 **`rm16s`**（`K_VPATH` +
+    `F_NOSHARE`）：`gprmW` 会让源与目的争同一个共享宽度，把 SDM 的正规
+    写法 `lar eax, word [eax]` 判成冲突、又放过错误的 `dword` 源；
+    `rm16` 属 `K_GPATH`，`F_FIXED_SRC` 会强制内存写宽度前缀。
+  - `arpl`（`GPR.N64.N66.NONE:63/s` + `gprmW,gpr16`）：恒 16 位、
+    恒不发 `66`；`63` 在长模式是 `MOVSXD`，故 `N64`。目的只能写
+    `gprmW`——`/s` 要求第一操作数能落内存。
+  - 顺带修 **BUG-022**：`invlpg` 属 80386，但 `enc_desc_mem()` 只判了
+    `CPU_FEAT_I286`，`cpu 286` 下会静默编出 `0F 01 3F`；函数增加
+    `feat` 参数，`invlpg` 传 `CPU_FEAT_I386`，仍先判 `I286` 以保留
+    8086 的「0F 前缀不存在」文案。
+- **结果**：`insns.dat` 2704 → **2729** 行、形式 2263 → **2266**、
+  助记符 1058 → **1061**、类型词 80 → **81**；`test_lang_asm`
+  7886 → **7940**；三模式 66 例与 NASM 3.02 逐字节比对，只剩两处刻意
+  偏离（`lar rax, …` 的 `REX.W`、源写 `ebx`/`dword` 报错，ADR-0026 D5）；
+  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；
+  Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
+- **明确不做**：13 条手写实现的迁移（它们的宽度词表达**结构字节数**，
+  `sgdt tword [bx]`/`invlpg byte [bx]` 合法，数据表表达不了）；
+  `arpl dword [bx], cx` 的报错位置（落在操作数 2，不影响正确性）。
+- **流程改进**：`design-insn-tables.md` §5 的遗留说明与 `insns.dat` 该节
+  头注释都写明——统计指令缺口要**同时**查数据表与 `lang_asm.c` 的手写
+  分派表，且两处不得重复登记（表查在前，重复即遮蔽）。

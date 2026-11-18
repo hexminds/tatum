@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.45
+version: 0.46
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1678,6 +1678,19 @@ dq 0x1234
   （`48 0F 00 C0`/`48 0F 01 E0`），而 NASM 丢掉 REX.W、静默编成
   32 位形式。取舍原则是「字节必须表达源码写的操作数宽度」，与
   `far`/`word` 的等价性规则无关。
+- 80286 系统指令族**已全部可编**（ADR-0026）：`lar`/`lsl`/`arpl` 由数据表
+  承担，其余 13 条（`sldt`/`str`/`lldt`/`ltr`/`verr`/`verw`/`smsw`/`lmsw`
+  与 `sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）走手写编码器——后者的宽度词
+  表达的是**结构字节数**（`sgdt tword [bx]`、`invlpg byte [bx]` 合法，
+  `word`/`dword` 报 `operand size mismatch`）。`lar`/`lsl` 的宽度由
+  目的寄存器决定、**源恒 r/m16**：`lar eax, [eax]` 与
+  `lar eax, word [eax]` 同为 `0F 02 00`，而 `lar eax, dword [eax]` 与
+  源写 32 位寄存器的 `lar eax, ebx` 报错（NASM 3.02 分别静默忽略宽度词、
+  静默按 r/m16 编码）；`bits 64` 的 `lar rax, bx` 保留 REX.W
+  （`48 0F 02 C3`），NASM 漏发。`arpl` 两个操作数恒 16 位、任何模式不
+  发 `66`（`63 CB`），`bits 64` 报 `not available in 64-bit mode`
+  （`63` 在那里是 `MOVSXD`）。`invlpg` 属 80386，`cpu 286` 现在报
+  `requires i386`（此前静默编出 `0F 01 3F`，BUG-022）。
 - 指令编码覆盖常用整数子集（含 `adc`/`sbb`、`movsx`/`movzx`、
   `imul`、`mul`/`div`/`idiv`、移位与循环移位、`cmovcc`/`setcc`、
   `xchg`、`bswap`、`bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、

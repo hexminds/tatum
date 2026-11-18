@@ -3113,12 +3113,19 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
     return false;
 }
 
-/* sgdt/sidt/lgdt/lidt/invlpg：0F 01 /ext，仅内存操作数。 */
+/* sgdt/sidt/lgdt/lidt/invlpg：0F 01 /ext，仅内存操作数。
+ * feat 是「除 80286 之外的额外能力要求」（invlpg 属 80386），0 表示无。 */
 static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
-                         int want_width, SBuf *b, int line, int col) {
+                         CpuFeat feat, int want_width, SBuf *b, int line,
+                         int col) {
     /* 手写编码器不经过模式数据库，映射级门控抓不到，须在入口判一次
-     * （见 enc_insn_db 的同名规则）。 */
+     * （见 enc_insn_db 的同名规则）。0F 双字节空间本身是 80286 才有的，
+     * 故 I286 恒判一次；invlpg 另需 80386——只在 I286 之上判 386 会把
+     * 8086 的文案退化成「缺 i386」（BUG-022）。 */
     if (!cpu_allows(a, CPU_FEAT_I286, mn, line, col)) {
+        return false;
+    }
+    if (feat != 0 && !cpu_allows(a, feat, mn, line, col)) {
         return false;
     }
     if (!expect_nops(a, mn, ol->n, 1, line, col)) {
@@ -5623,19 +5630,19 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         return enc_in_out(a, ol, mn, b, line, col);
     }
     if (strcasecmp(mn, "sgdt") == 0) {
-        return enc_desc_mem(a, ol, mn, 0, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 0, 0, 10, b, line, col);
     }
     if (strcasecmp(mn, "sidt") == 0) {
-        return enc_desc_mem(a, ol, mn, 1, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 1, 0, 10, b, line, col);
     }
     if (strcasecmp(mn, "lgdt") == 0) {
-        return enc_desc_mem(a, ol, mn, 2, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 2, 0, 10, b, line, col);
     }
     if (strcasecmp(mn, "lidt") == 0) {
-        return enc_desc_mem(a, ol, mn, 3, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 3, 0, 10, b, line, col);
     }
     if (strcasecmp(mn, "invlpg") == 0) {
-        return enc_desc_mem(a, ol, mn, 7, 1, b, line, col);
+        return enc_desc_mem(a, ol, mn, 7, CPU_FEAT_I386, 1, b, line, col);
     }
     if (strcasecmp(mn, "sldt") == 0) {
         return enc_desc_rm(a, ol, mn, false, 0, true, b, line, col);

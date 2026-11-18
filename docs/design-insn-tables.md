@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2704 行 / 2263 个形式 / 1058 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2729 行 / 2266 个形式 / 1061 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
@@ -239,6 +239,52 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：80286 系统指令族的三条尾巴（TC-027 / ADR-0026）
+
+**先说清一件事：这一族 16 条里，13 条早就实现了，只是不在数据表里。**
+`0F 00` 六条与 `smsw`/`lmsw` 在 `enc_desc_rm()`、`0F 01 /0../3` 与
+`invlpg` 在 `enc_desc_mem()`，都是 `lang_asm.c` 的手写路径。缺口统计
+若只查 `insns.dat` 就会把 13 条全记成缺失（TC-027 初版卡就是这么错的）。
+真正缺的只有 `lar`/`lsl`/`arpl`，本次补上，并修一处门控。
+
+**① `lar`/`lsl`：宽度由目的寄存器定，源恒 r/m16。**
+
+```
+lar         gprW,rm16s        GPR.0F:02/r              i286
+lsl         gprW,rm16s        GPR.0F:03/r              i286
+```
+
+源的约束是「16 位寄存器或 16 位内存、宽度词可省、**不参与共享宽度**」。
+三个候选的差别（ADR-0026 D2 有完整表）：`gprmW` 把源的宽度并进共享宽度，
+于是 SDM 的正规写法 `lar eax, word [eax]` 被判成冲突、错误的
+`lar eax, dword [eax]` 反而放过；`rm16` 属 `K_GPATH`，其 `F_FIXED_SRC`
+会强制内存必须写宽度前缀（`lar eax, [eax]` 报「需要宽度」）。为此新增
+**类型词 `rm16s`**：`K_VPATH` + `F_NOSHARE`，宽度只做校验、内存宽度词
+由 `F_MEM_REQ` 缺省（未置）放行。生成器加一个词条即可，C 代码零改动。
+
+**② `arpl`：恒 16 位、恒不发 `66`，长模式不存在。**
+
+```
+arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
+```
+
+目的写 `gprmW` 而非 `gpr16` 是 `/s` 的硬约束（生成器要求第一操作数
+「能落内存」）；代价只是 `arpl dword [bx], cx` 的宽度冲突报在操作数 2 上。
+
+**③ `invlpg` 的 80386 门控（BUG-022）。** 手写路径只判了 `CPU_FEAT_I286`，
+`cpu 286` 下会静默编出 `0F 01 3F`。`enc_desc_mem()` 增加 `feat` 参数
+（0 表示无额外要求），`invlpg` 传 `CPU_FEAT_I386`；仍先判 `I286`，
+8086 的「0F 前缀不存在」文案不变。
+
+**结果**：形式 2263 → **2266**、助记符 1058 → **1061**、类型词 80 → **81**；
+`test_lang_asm` 7886 → **7940**；三模式 66 例与 NASM 逐字节比对只剩
+两处刻意偏离（`lar rax, …` 的 `REX.W`、源写 `ebx`/`dword` 报错）。
+
+**遗留**：那 13 条手写实现没迁——它们的宽度词表达的是**结构字节数**
+（`sgdt tword [bx]`、`invlpg byte [bx]`），数据表的宽度词只表达「发不发
+`66`」。要迁得先给数据表引入「结构宽度」，属独立任务；且表查先于手写
+分派，重复登记会把旧路径遮蔽。
 
 ### 2026-11-18：短形式与立即数宽度择优（TC-026 / ADR-0025）
 
