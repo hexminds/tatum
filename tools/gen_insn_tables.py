@@ -42,7 +42,9 @@ OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
 #   flags：    F_VEC 寄存器必须是向量寄存器；F_REG_ONLY 不允许内存；
 #              F_MEM_ONLY 不允许寄存器；F_FIXED_SRC 内存必须显式宽度且
 #              不参与共享（rm8/rm16/rm32）；F_NO_BYTE 拒绝 8 位；
-#              F_MEM_REQ 内存缺显式宽度报 NEED_SIZE（mK! 族）。
+#              F_MEM_REQ 内存缺显式宽度报 NEED_SIZE（mK! 族）；
+#              F_MEM_MODE 内存宽度随模式（远间接 m16:N：显式宽度优先、
+#              缺省取模式默认，配 mem_w = -2 使用）。
 #   reg_w：    VPATH 固定寄存器宽度（0=共享向量宽度 vx 族）；GPATH 的
 #              期望宽度 want（0=无）；FIXREG 的寄存器宽度。
 #   reg_code： FIXREG 的固定编码（cl=1、ax=0）。
@@ -61,8 +63,8 @@ K_MOFFS = 11
 # ModRM.reg，只做匹配（编码号由 RegDef.code 提供）；不参与共享宽度。
 K_CREG, K_DREG, K_TREG = 12, 13, 14
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
-    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK = \
-    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048
+    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK, F_MEM_MODE = \
+    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
     E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG, E_VSIB = range(19)
@@ -254,23 +256,24 @@ TYPE_WORDS = {
                 E_SREG, E_SREG, H_WORD),
     "gs":      ("INSN_OP_GS", "段寄存器 gs", K_SFIX, 0, 2, 5, 0,
                 E_SREG, E_SREG, H_WORD),
-    # 远指针立即数（G2）：`jmp seg:off` / `call seg:off`，两个 16 位常量。
+    # 远指针立即数（G2）：`jmp seg:off` / `call seg:off`，两个常量。
     # 操作数本身在语法层就是 seg:off 二元组（Operand.kind = OP_FARPTR），
     # 不是普通立即数，因此单列一个 kind：普通 imm 形式不接受它，它也
     # 不接受普通 imm。
-    "ptr1616": ("INSN_OP_PTR1616", "远指针立即数 seg:off（两个 16 位常量）",
+    # 偏移宽度随模式（bits 16 两字节、bits 32 四字节），由发射端取，
+    # 类型词只说「段 16 位 + 偏移按模式」（ADR-0024 §8.2，原名 ptr1616）。
+    "ptrfar": ("INSN_OP_PTRFAR", "远指针立即数 seg:off（段 16 位，偏移宽度随模式）",
                 K_FARPTR, 0, 0, 0, 0, E_FARPTR, E_FARPTR, H_WORD),
-    # 远内存 m16:16：只服务 `jmp far [mem]`/`call far [mem]`。
+    # 远内存 m16:N：只服务 `jmp far [mem]`/`call far [mem]`。
     # F_FAR 要求源码里必须写 `far` 修饰符——`jmp [bx]` 是**近**间接跳转
     # （FF /4），绝不能让它静默落到 FF /5 上。
-    # 宽度按 **16 位操作数宽度**记（不是远指针的 4 字节总长）：远指针在
-    # 16 位下只有 m16:16 一种，源码里写 `word` 是冗余前缀（NASM 也忽略
-    # 它，`jmp far word [bx]` = FF 2F）。mem_w 若记成 4，`far word [mem]`
-    # 会被判宽度不符而落到近间接行上，`far` 被静默丢弃。
-    # F_NOSHARE：mem_w 只用于宽度校验，不参与共享宽度——否则
+    # F_MEM_MODE + mem_w = -2：m16:16 / m16:32 / m16:64 由模式决定，
+    # 且显式宽度可以覆盖（bits 16 的 `dword`、bits 32 的 `word`、
+    # bits 64 的 `dword`），一个固定宽度表达不完（ADR-0024 §8.3）。
+    # F_NOSHARE：宽度只用于校验，不参与共享宽度——否则
     # `les r16, far [bx]` 的操作数宽度会被顶成 dword。
-    "mfar":    ("INSN_OP_MFAR", "远内存 m16:16（宽度按 16 位记，必须写 far）",
-                K_VPATH, F_MEM_ONLY | F_FAR | F_NOSHARE, -1, 0, 2,
+    "mfar":    ("INSN_OP_MFAR", "远内存 m16:N（宽度随模式，必须写 far）",
+                K_VPATH, F_MEM_ONLY | F_FAR | F_NOSHARE | F_MEM_MODE, -1, 0, -2,
                 E_MEM, E_MEM, H_WORD),
     # 远指针装载（`les`/`lds`）的源：`far` 可省略（与 NASM 一致），
     # 写了也当作冗余修饰符忽略。宽度语义与 `mfar` 相同（`les ax,
@@ -452,23 +455,22 @@ ENC_BR_RE = re.compile(
     r"([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
 )
 
-# 远指针立即跳转形式：FAR.<操作码>，恰一个 ptr1616 操作数，按
-#   <操作码> + off16 + seg16 发射（jmp=EA、call=9A）。
+# 远指针立即跳转形式：FAR.<操作码>，恰一个 ptrfar 操作数，按
+#   <操作码> + off + seg16 发射（jmp=EA、call=9A）；off 的宽度随模式
+#   （bits 16 两字节、bits 32 四字节，ADR-0024 §8.2）。
 # 不复用 BR 的原因：BR 的位移是 rel16（相对当前 IP），远指针是绝对的
 # 段:偏移二元组，两者值域与语义都不同。
 ENC_FAR_RE = re.compile(r"^FAR\.([0-9A-Fa-f]{2})$")
 
-# 绝对地址内存形式（moffs）：MOFFS.[o32.][B16.]<操作码>，恰一个
-#   moffs8/moffs16/moffs32 操作数，按 <操作码> + 16 位偏移（小端）发射，
+# 绝对地址内存形式（moffs）：MOFFS[.n64].<操作码>，恰一个
+#   moffs8/moffs16/moffs32 操作数，按 <操作码> + 偏移（小端）发射，
 #   没有 ModRM。
-# B16 为模式限定（与 GPR 的 B16 同义）：A0–A3 的偏移宽度随模式变化，
-#   目前只实现 16 位，32/64 位一律不匹配。
-# o32 与 FIXED 的 o32 同义：32 位累加器的形式，16 位模式下先发 0x66
-#   （ADR-0020：`mov eax, [0x1234]` = `66 A1 34 12`，偏移仍是 16 位）。
-# 与 GPR 的 `/f` 的区别：`/f` 的偏移完全来自操作数以外的固定操作码
-#   （累加器立即数），moffs 则要把内存操作数的位移写成 16 位立即数。
-ENC_MOFFS_RE = re.compile(
-    r"^MOFFS\.(?:(o32)\.)?(B16\.)?([0-9A-Fa-f]{2})$")
+# n64 为模式限定（与 FIXED/GPR 的 n64 同义）：A0–A3 在长模式的偏移是
+#   8 字节绝对地址，与 16/32 位的「偏移」不是一回事，且 NASM 在长模式
+#   也不走 A0–A3，故 bits 64 一律不匹配、回落 ModRM（ADR-0024 §8.1）。
+# 偏移宽度由模式决定，不由数据行表达：bits 16 两字节、bits 32 四字节。
+# 0x66 不在这里表达——统一走 want_size_prefix()（ADR-0020 D1）。
+ENC_MOFFS_RE = re.compile(r"^MOFFS\.(?:(n64)\.)?([0-9A-Fa-f]{2})$")
 
 # 双立即数形式：ENTER.<操作码>，恰两个立即数操作数（`imm,imm8`），按
 #   <操作码> + 第一操作数（16 位小端）+ 第二操作数（8 位）发射，共 3 字节。
@@ -933,9 +935,8 @@ def parse() -> list[Form]:
                                     m = ENC_MOFFS_RE.match(enc)
                                     if m:
                                         kind = 8
-                                        op32 = 1 if m.group(1) else 0
-                                        b16 = 1 if m.group(2) else 0
-                                        opc = int(m.group(3), 16)
+                                        n64 = 1 if m.group(1) else 0
+                                        opc = int(m.group(2), 16)
                                         flags = []
                                         pp = map_ = 0
                                         store = nomodrm = ib = False
@@ -1008,9 +1009,9 @@ def parse() -> list[Form]:
                                     ib = False
                                     w = 0
                                     l = L_AUTO
-        # 模式限定（op16/op32/only64/n64/d16/b16/b64）在循环头统一清零，
-        # 各分支按需覆盖：FIXED 从 o16/o32/m64/n64 前缀取，
-        # GPR 从 .N64/.B16/.B32/.B64/.D16/.D64 旗标取，MOFFS 从 o32/B16 取。
+        # 模式限定（op16/op32/only64/n64/d16/b16/b32/b64）在循环头统一
+        # 清零，各分支按需覆盖：FIXED 从 o16/o32/m64/n64 前缀取，
+        # GPR 从 .N64/.B16/.B32/.B64/.D16/.D64 旗标取，MOFFS 从 n64 取。
         # ia（指令级地址尺寸）只属于 BR，别的 kind 一律清零。
         if kind not in (4, 8):
             d16 = b16 = b32 = b64 = 0
@@ -1031,18 +1032,14 @@ def parse() -> list[Form]:
         #   X87 /m 形式只有一个内存操作数，基字节为组号 0..7；
         #   X87 +st 形式以 st 操作数取下标，其余操作数必须是 st0。
         if kind == 7:
-            if ops != ["ptr1616"]:
-                fail(lineno, "FAR forms need exactly one 'ptr1616' operand")
+            if ops != ["ptrfar"]:
+                fail(lineno, "FAR forms need exactly one 'ptrfar' operand")
         elif kind == 8:
             moffs_ops = [o for o in ops
                          if o in ("moffs8", "moffs16", "moffs32")]
             if len(ops) != 2 or len(moffs_ops) != 1:
                 fail(lineno, "MOFFS forms need exactly one 'moffs8'/"
                      "'moffs16'/'moffs32' operand and one register operand")
-            # moffs32 必须与 o32 成对出现：前者给匹配宽度，后者给 0x66。
-            if (moffs_ops[0] == "moffs32") != bool(op32):
-                fail(lineno, "'moffs32' operand and the 'o32.' prefix must "
-                     "be used together")
             for op in ops:
                 if op not in ("moffs8", "moffs16", "moffs32") \
                         and op not in REG_TYPES and op not in FIX_REG_TYPES:

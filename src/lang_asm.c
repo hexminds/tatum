@@ -1909,9 +1909,12 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
         }
         if (colon < n) {
-            if (a->bits != 16) {
+            /* 远指针的偏移宽度随模式（bits 16 两字节、bits 32 四字节，
+             * ADR-0024 §8.2）。长模式的 EA/9A 是 ptr16:64，属另一件事，
+             * 这里一律拒绝。 */
+            if (a->bits == 64) {
                 diag_error_at(a->file, v[colon].line, v[colon].col,
-                              "far pointer is only available in 16-bit mode");
+                              "far pointer is not available in 64-bit mode");
                 return false;
             }
             if (colon == i || colon + 1 >= n) {
@@ -3610,9 +3613,11 @@ enum {
     OPF_VEC_ANY = 64,  /* 寄存器必须是向量寄存器（含 zmm） */
     OPF_BCST = 128,    /* 内存必须是 {1toN} 广播形式（EVEX.b） */
     OPF_VSIB = 256,    /* VSIB 内存：变址必须是向量寄存器 */
-    OPF_FAR = 512,     /* 必须写 far 操作数修饰符（m16:16 远间接） */
+    OPF_FAR = 512,     /* 必须写 far 操作数修饰符（远间接 m16:N） */
     OPF_NOSHARE = 1024, /* mem_w 只做宽度校验，不参与共享操作数宽度 */
-    OPF_FAR_OK = 2048  /* far 可写可不写（mfarld：les/lds/lfs 的内存操作数） */
+    OPF_FAR_OK = 2048, /* far 可写可不写（mfarld：les/lds/lfs 的内存操作数） */
+    OPF_MEM_MODE = 4096 /* 远内存宽度随模式（m16:16 / m16:32 / m16:64）：
+                         * 显式宽度优先、缺省取模式默认（ADR-0024 §8.3） */
 };
 
 /* 诊断类别（与生成器 TYPE_WORDS 的 E_* 一致）。 */
@@ -3733,6 +3738,13 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
         }
         if (d->mem_w == 0) {
             return MATCH_KIND;
+        }
+        /* 远内存（OPF_MEM_MODE）：宽度随模式，且显式宽度可覆盖
+         * （`far dword [bx]` 在 16 位是 m16:32）。唯一能在这里否掉的是
+         * 8 位——远指针没有 byte 形式。模式合法性要 `a->bits`，留给
+         * 发射阶段判（ADR-0024 §8.3）。 */
+        if (d->flags & OPF_MEM_MODE) {
+            return op->width == 1 ? MATCH_WIDTH : MATCH_OK;
         }
         if (d->mem_w == -2) { /* 任意内存宽度 */
             return MATCH_OK;
@@ -3997,10 +4009,41 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             }
         }
     }
+    /* 远内存（OPF_MEM_MODE，`jmp far [mem]` 一类）：显式宽度优先，
+     * 缺省取模式默认（bits 16 → m16:16、bits 32 → m16:32、
+     * bits 64 → m16:64）。显式宽度的合法性按模式判：`qword` 只在
+     * 64 位模式、`word` 不在 64 位模式（SDM：长模式只有 m16:32 与
+     * m16:64；`far dword` 在长模式发无 REX.W 的 FF /5，与 NASM 3.02
+     * 一致）——ADR-0024 §8.3。 */
+    if (width == 0) {
+        for (unsigned i = 0; i < f->nops; i++) {
+            if (!(INSN_OP_DESCS[f->ops[i]].flags & OPF_MEM_MODE)) {
+                continue;
+            }
+            const Operand *m = &ol->ops[i];
+            int w = (m->kind == OP_MEM && m->width)
+                        ? m->width
+                        : (a->bits == 16 ? 2 : (a->bits == 32 ? 4 : 8));
+            if (w == 2 && a->bits == 64) {
+                diag_error_at(a->file, m->line, m->col,
+                              "far pointer operand 'word' is not available "
+                              "in 64-bit mode");
+                return false;
+            }
+            if (w == 8 && a->bits != 64) {
+                diag_error_at(a->file, m->line, m->col,
+                              "far pointer operand 'qword' requires 64-bit "
+                              "mode");
+                return false;
+            }
+            width = w;
+            break;
+        }
+    }
     if (width == 0 && f->d64) {
         width = 8;
     }
-    /* D16：操作数宽度不由操作数给出（`jmp far [mem]` 的 m16:16）。 */
+    /* D16：操作数宽度不由操作数给出（`m16` 的裸内存形式）。 */
     if (width == 0 && f->d16) {
         width = 2;
     }
@@ -4422,14 +4465,17 @@ static bool emit_trailing_imm8(Asm *a, const InsnForm *f, OperandList *ol,
  * 第二操作数（BMI2 的 BZHI/SARX/SHLX/SHRX 形状）；否则 vvvv 为保留值。
  * kind=2 直接发射固定字节序列，kind=3 交由 emit_x87_form，kind=4 交由
  * emit_gpr_form，kind=7 交由 emit_far_form，kind=8 交由 emit_moffs_form。 */
-/* 远指针立即跳转（FAR.<opc>）：opcode + off16 + seg16。
- * 段与偏移都必须是 16 位常量（语法层已拒绝符号），越界直接报错。 */
+/* 远指针立即跳转（FAR.<opc>）：opcode + off + seg16。
+ * 偏移宽度随模式（bits 16 两字节、bits 32 四字节），段恒两字节
+ * （ADR-0024 §8.2）。段与偏移都必须是常量（语法层已拒绝符号），
+ * 越界直接报错。 */
 static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
                           const OperandList *ol) {
     const Operand *op = &ol->ops[0];
-    /* 源码写法是 <segment>:<offset>，编码顺序是 off16 在前、seg16 在后。 */
+    /* 源码写法是 <segment>:<offset>，编码顺序是偏移在前、段在后。 */
     LangExpr      *exprs[2] = {op->fp_off, op->fp_seg};
     static const char *const what[2] = {"offset", "segment"};
+    const int off_w = a->bits == 16 ? 2 : 4;
 
     put8(b, f->opc);
     for (int k = 0; k < 2; k++) {
@@ -4437,30 +4483,44 @@ static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
         if (!eval_maybe_symbol(a, exprs[k], &v)) {
             return false;
         }
-        if (v < 0 || v > 0xFFFF) {
+        int bytes = k == 0 ? off_w : 2;
+        if (bytes == 2 && (v < 0 || v > 0xFFFF)) {
             diag_error_at(a->file, op->line, op->col,
                           "far pointer %s out of 16-bit range (0..0xFFFF)",
                           what[k]);
             return false;
         }
-        put_le(b, (uint64_t)v, 2);
+        if (bytes == 4 && (v < 0 || v > 0xFFFFFFFFLL)) {
+            diag_error_at(a->file, op->line, op->col,
+                          "far pointer %s out of 32-bit range "
+                          "(0..0xFFFFFFFF)",
+                          what[k]);
+            return false;
+        }
+        put_le(b, (uint64_t)v, bytes);
     }
     return true;
 }
 
-/* 绝对地址内存形式（MOFFS.<opc>）：操作码 + 16 位偏移（小端）。
+/* 绝对地址内存形式（MOFFS.<opc>）：操作码 + 偏移（小端）。
  * 段超越前缀已由 enc_insn_db 在调用前发射（`mov ax, es:[0x1234]` =
- * 26 A1 34 12）。偏移可以为符号：第一趟 eval_maybe_symbol 取 0 定长，
- * 第二趟求真值并检查 disp16 值域（-0x8000..0xFFFF），因此两趟长度一致。
- * 值域检查失败时报错而不是回退 ModRM——8086 的绝对地址本就只有 16 位
- * （ADR-0016 D3）。 */
+ * 26 A1 34 12）。偏移宽度随模式：bits 16 两字节、bits 32 四字节
+ * （ADR-0024 §8.1）；bits 64 的行带 n64，在匹配阶段已被排除。
+ * 偏移可以为符号：第一趟 eval_maybe_symbol 取 0 定长，第二趟求真值并
+ * 检查值域，因此两趟长度一致。值域检查失败时报错而不是回退 ModRM
+ * ——绝对地址形式的值域是编码的硬边界（ADR-0016 D3）。
+ * 0x66 由 want_size_prefix() 单点判定（ADR-0020 D1）：`moffs16`
+ * 在 bits 32 得 `66`、`moffs32` 在 bits 16 也得 `66`。 */
 static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
                             const OperandList *ol) {
     const Operand *op = NULL;
+    const int      off_w = a->bits == 16 ? 2 : 4;
+    int            mem_w = 0;
 
     for (int i = 0; i < (int)ol->n; i++) {
         if (ol->ops[i].kind == OP_MEM) {
             op = &ol->ops[i];
+            mem_w = INSN_OP_DESCS[f->ops[i]].mem_w;
             break;
         }
     }
@@ -4473,20 +4533,18 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
     if (!eval_maybe_symbol(a, op->disp, &v)) {
         return false;
     }
-    if (v < -0x8000 || v > 0xFFFF) {
+    if (!disp_fits(v, off_w * 8)) {
         diag_error_at(a->file, op->line, op->col,
-                      "offset %" PRId64 " out of range for the 16-bit "
-                      "absolute address form", v);
+                      "offset %" PRId64 " out of range for the %d-bit "
+                      "absolute address form",
+                      v, off_w * 8);
         return false;
     }
-    /* o32：32 位累加器的绝对地址形式（ADR-0020 D4）。16 位模式下
-     * `mov eax, [0x1234]` = `66 A1 34 12`——偏移仍是 16 位，
-     * 只有操作数尺寸被 0x66 改写。 */
-    if (f->op32 && a->bits == 16) {
+    if (want_size_prefix(a, mem_w)) {
         put8(b, 0x66);
     }
     put8(b, f->opc);
-    put_le(b, (uint64_t)(v & 0xFFFF), 2);
+    put_le(b, (uint64_t)v, off_w);
     return true;
 }
 
@@ -5037,10 +5095,14 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
          * 否则它会先接走 `jmp [rax]` 一类本应落到 rm64 的写法。
          * FIXED（kind 2）的 n64 仍留在发射阶段判——它没有操作数、
          * 接不走别的形式，而且「push es 在 64 位不可用」这句文案
-         * 比「操作数必须是 16 位寄存器」准确得多（TC-014 冻结）。 */
+         * 比「操作数必须是 16 位寄存器」准确得多（TC-014 冻结）。
+         * MOFFS（kind 8）的 n64 也在匹配阶段排除：长模式的 A0–A3 是
+         * 8 字节绝对地址，与 16/32 位的「偏移」不是一回事，且 NASM 在
+         * 长模式也不走它，排除后回落 ModRM，字节不变（ADR-0024 §8.1）。 */
         if ((f->b16 && a->bits != 16) || (f->b32 && a->bits != 32) ||
             (f->b64 && a->bits != 64) ||
-            (f->n64 && a->bits == 64 && f->kind == 4)) {
+            (f->n64 && a->bits == 64 &&
+             (f->kind == 4 || f->kind == 8))) {
             mode_skip = true;
             continue;
         }

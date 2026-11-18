@@ -1631,18 +1631,21 @@ fldcw     m16!   X87.D9:5/m -
 
 # ---------------- 通用寄存器：数据传送 ----------------
 
-# 绝对地址短形式（G3，仅 bits 16）：A0–A3 是「操作码 + 16 位偏移」，
-# 比 88/8A/89/8B 的 ModRM 形式少一个字节。必须排在 ModRM 形式之前，
-# 否则 `mov al, [0x1234]` 会被 `mov gpr8, gprm8` 先接走。符号位移
-# （`mov al, [msg]`）不匹配这几行，回退 ModRM 形式（ADR-0012 D5）。
-mov         al,moffs8         MOFFS.B16.A0             -
-mov         ax,moffs16        MOFFS.B16.A1             -
-# 32 位累加器的绝对地址形式（ADR-0020 D4）：偏移仍是 16 位，`o32` 在
-# 16 位模式下先发 0x66（`mov eax, [0x1234]` = `66 A1 34 12`）。
-mov         gpr32,moffs32     MOFFS.o32.B16.A1         i386
-mov         moffs32,gpr32     MOFFS.o32.B16.A3         i386
-mov         moffs8,al         MOFFS.B16.A2             -
-mov         moffs16,ax        MOFFS.B16.A3             -
+# 绝对地址短形式（G3）：A0–A3 是「操作码 + 偏移」，比 88/8A/89/8B 的
+# ModRM 形式少一个字节。必须排在 ModRM 形式之前，否则 `mov al, [0x1234]`
+# 会被 `mov gpr8, gprm8` 先接走。符号位移（`mov al, [msg]`）不匹配这几行，
+# 回退 ModRM 形式（ADR-0012 D5）。
+# 偏移宽度随模式：bits 16 两字节、bits 32 四字节（ADR-0024 §8.1），
+# 故这六行**不再带模式旗标**，只带 n64 —— 长模式的 A0–A3 是 8 字节绝对
+# 地址，NASM 也不用它，bits 64 一律回落 ModRM（字节不变）。
+# 0x66 由 want_size_prefix() 决定：`mov eax, [0x1234]` 在 bits 16 得
+# `66 A1 34 12`、`mov ax, [0x1234]` 在 bits 32 得 `66 A1 34 12 00 00`。
+mov         al,moffs8         MOFFS.n64.A0             -
+mov         ax,moffs16        MOFFS.n64.A1             -
+mov         gpr32,moffs32     MOFFS.n64.A1             i386
+mov         moffs32,gpr32     MOFFS.n64.A3             i386
+mov         moffs8,al         MOFFS.n64.A2             -
+mov         moffs16,ax        MOFFS.n64.A3             -
 
 mov         gprm8,gpr8        GPR.NONE:88/s            -
 mov         gprmW,gprW        GPR.NONE:89/s            -
@@ -1983,9 +1986,13 @@ jmp         imm               BR.jmp:E9:EB             -
 # ② 两者都必须在 `rm64` 之前——`rm64` 的 D64 对未写宽度的内存操作数会
 #    先匹配成功，再在发射阶段硬报「64 位操作数不可用」而不回退。
 jmp         gpr16             GPR.B16.NONE:FF/4        i8086
-jmp         mfar              GPR.D16.B16.NONE:FF/5    i8086
+# 远间接 m16:N：宽度随模式（bits 16 的 m16:16、bits 32 的 m16:32、
+# bits 64 的 m16:64），显式宽度可覆盖（`far dword`/`far word`）。
+# 故不带 B16/D16 —— 一行覆盖三个模式，宽度在发射端按模式定
+# （ADR-0024 §8.3）。
+jmp         mfar              GPR.NONE:FF/5            i8086
 jmp         m16               GPR.D16.B16.NONE:FF/4    i8086
-jmp         ptr1616           FAR.EA                   i8086
+jmp         ptrfar            FAR.EA                   i8086
 # 近间接 r32：64 位模式的近跳转恒为 64 位（`FF /4` 无 REX.W 即 `jmp rax`），
 # 没有 r32 形式，故 N64（ADR-0020 D3）。
 jmp         gpr32             GPR.N64.NONE:FF/4        i386
@@ -1995,9 +2002,9 @@ jmp         m32               GPR.N64.NONE:FF/4        i386
 jmp         rm64              GPR.D64.NONE:FF/4        -
 call        imm               BR.call:E8               -
 call        gpr16             GPR.B16.NONE:FF/2        i8086
-call        mfar              GPR.D16.B16.NONE:FF/3    i8086
+call        mfar              GPR.NONE:FF/3            i8086
 call        m16               GPR.D16.B16.NONE:FF/2    i8086
-call        ptr1616           FAR.9A                   i8086
+call        ptrfar            FAR.9A                   i8086
 call        gpr32             GPR.N64.NONE:FF/2        i386
 call        m32               GPR.N64.NONE:FF/2        i386
 call        rm64              GPR.D64.NONE:FF/2        -

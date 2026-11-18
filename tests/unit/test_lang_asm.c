@@ -12542,6 +12542,79 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- S5b：bits 32 边角（ADR-0024 §8） ---------------- */
+
+    /* moffs：偏移宽度随模式（bits 16 两字节、bits 32 四字节）。字节全部
+     * 取自 NASM 3.02 `bits 32` 实测。0x66 由 want_size_prefix 决定，
+     * `o32` 前缀已从数据行移除。 */
+    asm_ok("bits 32\nmov eax, [0x1234]\n",
+           (const unsigned char *)"\xA1\x34\x12\x00\x00", 5);
+    asm_ok("bits 32\nmov ax, [0x1234]\n",
+           (const unsigned char *)"\x66\xA1\x34\x12\x00\x00", 6);
+    asm_ok("bits 32\nmov al, [0x1234]\n",
+           (const unsigned char *)"\xA0\x34\x12\x00\x00", 5);
+    asm_ok("bits 32\nmov [0x1234], eax\n",
+           (const unsigned char *)"\xA3\x34\x12\x00\x00", 5);
+    asm_ok("bits 32\nmov [0x1234], ax\n",
+           (const unsigned char *)"\x66\xA3\x34\x12\x00\x00", 6);
+    /* 段超越前缀发在 moffs 最前（`26` 在 `A3` 之前）。 */
+    asm_ok("bits 32\nmov es:[0x1234], eax\n",
+           (const unsigned char *)"\x26\xA3\x34\x12\x00\x00", 6);
+    /* 长模式不走 A0–A3（n64 在匹配阶段排除）：回落 ModRM，字节不变。 */
+    asm_ok("bits 64\nmov eax, [0x1234]\n",
+           (const unsigned char *)"\x8B\x04\x25\x34\x12\x00\x00", 7);
+
+    /* 远指针：偏移宽度随模式，段恒两字节，仍是「偏移在前、段在后」。 */
+    asm_ok("bits 32\njmp 0x1234:0x56789ABC\n",
+           (const unsigned char *)"\xEA\xBC\x9A\x78\x56\x34\x12", 7);
+    asm_ok("bits 32\ncall 0x1234:0x56789ABC\n",
+           (const unsigned char *)"\x9A\xBC\x9A\x78\x56\x34\x12", 7);
+    asm_ok("bits 32\njmp 0xFFFF:0xFFFFFFFF\n",
+           (const unsigned char *)"\xEA\xFF\xFF\xFF\xFF\xFF\xFF", 7);
+    asm_fail_msg("bits 32\njmp 0x1234:0x100000000\n",
+                 "far pointer offset out of 32-bit range");
+
+    /* 远间接 m16:N：宽度随模式，显式宽度可覆盖。 */
+    asm_ok("bits 32\njmp far [eax]\n",
+           (const unsigned char *)"\xFF\x28", 2);
+    asm_ok("bits 32\ncall far [eax]\n",
+           (const unsigned char *)"\xFF\x18", 2);
+    asm_ok("bits 32\njmp far word [eax]\n",
+           (const unsigned char *)"\x66\xFF\x28", 3);
+    asm_ok("bits 32\njmp far dword [eax]\n",
+           (const unsigned char *)"\xFF\x28", 2);
+    /* 长模式：缺省是 m16:64（`REX.W` + FF /5）；显式 dword 不发 REX.W，
+     * 与 NASM 一致（SDM 无 m16:32 的 64 位形式，但编码字节相同）。 */
+    asm_ok("bits 64\njmp far [rax]\n",
+           (const unsigned char *)"\x48\xFF\x28", 3);
+    asm_ok("bits 64\njmp far qword [rax]\n",
+           (const unsigned char *)"\x48\xFF\x28", 3);
+    asm_ok("bits 64\njmp far dword [rax]\n",
+           (const unsigned char *)"\xFF\x28", 2);
+    asm_ok("bits 64\ncall far [rax]\n",
+           (const unsigned char *)"\x48\xFF\x18", 3);
+    asm_fail_msg("bits 16\njmp far qword [bx]\n",
+                 "far pointer operand 'qword' requires 64-bit mode");
+    asm_fail_msg("bits 32\ncall far qword [eax]\n",
+                 "far pointer operand 'qword' requires 64-bit mode");
+    /* 清单的地址列宽按**文件末尾位宽**取：`bits 32` 是 8 位十六进制
+     * （16 位是 4 位、64 位也是 8 位），复核结论见 ADR-0024 §8.4。 */
+    {
+        SBuf        lst;
+        const char *t;
+        const char *l;
+
+        CHECK(asm_listing("bits 32\nmov eax, ebx\n", LANG_FMT_BIN, &lst,
+                          NULL));
+        t = lst.data ? lst.data : "";
+        l = list_nth_line(t, 2);
+        CHECK(l && strncmp(l, "    1  00000000", 15) == 0);
+        CHECK(line_ends_with(l, "bits 32"));
+        l = list_nth_line(t, 4);
+        CHECK(l && strncmp(l, "    2  00000000  89 D8", 22) == 0);
+        sbuf_free(&lst);
+    }
+
     /* ---------------- G2：16 位段超越前缀与远指针（ADR-0009） ---------------- */
 
     /* 段超越：段前缀发在指令最前（26=es、2E=cs、36=ss、3E=ds），
@@ -12594,9 +12667,10 @@ static void run_tests(void) {
            (const unsigned char *)"\xFF\x1F", 2);
     asm_ok("bits 16\nles ax, far word [bx]\n",
            (const unsigned char *)"\xC4\x07", 2);
-    /* 远指针没有 32 位形式（属 `bits 32`/G4）：`dword` 明确报错，
-     * 不静默降级（NASM 在此发 66 FF 2F，按 m16:32 处理）。 */
-    asm_fail("bits 16\njmp far dword [bx]\n");
+    /* 远指针的宽度随模式（S5b）：`dword` 在 16 位模式是 m16:32，
+     * 发 `66 FF 2F`（NASM 3.02 同）。 */
+    asm_ok("bits 16\njmp far dword [bx]\n",
+           (const unsigned char *)"\x66\xFF\x2F", 3);
 
     /* 段超越与既有段寄存器操作数互不影响：`mov ax, es` 仍是 8C C0。 */
     asm_ok("bits 16\nmov ax, es\n", (const unsigned char *)"\x8C\xC0", 2);
@@ -12625,7 +12699,7 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\njmp 0x10:0x10000\n",
                  "far pointer offset out of 16-bit range");
     asm_fail_msg("bits 64\njmp 0x1234:0x5678\n",
-                 "far pointer is only available in 16-bit mode");
+                 "far pointer is not available in 64-bit mode");
     asm_fail_msg("bits 16\nfar_sym:\njmp far_sym:0x10\n",
                  "far pointer operands must be constants");
     asm_fail_msg("bits 16\njmp far ax\n",
@@ -13061,8 +13135,11 @@ static void run_tests(void) {
                  "'far' is only valid for far pointer operands");
     asm_fail_msg("bits 16\npush far word [bx]\n",
                  "'far' is only valid for far pointer operands");
-    asm_fail_msg("bits 16\njmp far dword [bx]\n",
-                 "'far' is only valid for far pointer operands");
+    /* `jmp far dword [bx]` 在 S5b 之后是合法的 m16:32（`66 FF 2F`），
+     * 不再用来验证这条文案——改用 `bits 64` 的 `word`（长模式没有
+     * m16:16 形式）。 */
+    asm_fail_msg("bits 64\njmp far word [rax]\n",
+                 "far pointer operand 'word' is not available in 64-bit mode");
     asm_ok("bits 16\njmp far [bx]\n",
            (const unsigned char *)"\xFF\x2F", 2);
     asm_ok("bits 16\nles ax, far [bx]\n",

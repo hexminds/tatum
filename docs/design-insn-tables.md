@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2682 行 / 2265 个形式 / 1058 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2689 行 / 2265 个形式 / 1058 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
@@ -146,7 +146,7 @@ tatum 占优：
 | D5 | SSE4a（`movntss`/`movntsd`/`extrq`/`insertq`；新增 `+ib2` 双立即数） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D6 | MMX（`mm0`–`mm7` 寄存器类 + `mm`/`mm/m64` 类型词 + 70 个助记符；`NP 0F` 编码） | ✅ 已实施（2026-11-17，评估与记录见 §5） |
 | G1 | 16 位模式（`bits 16`）与 8086 基础指令：16 位寻址、rel16 分支、段寄存器类型词、`FIXED.o16/o32/m64`、`GPR.B16/B64`、`BR.sjmp` | ✅ 已实施（2026-11-18，记录见 §5） |
-| G4 | `bits 32` 的模式地基（S5a）：`B32` 模式旗标（`push imm` 的 `68 id`）、`BR.A16/A32/A64` 指令级地址尺寸限定（`jcxz` 一族）、`les`/`lds` 改 `gprW,N64` | ✅ S5a 已实施（2026-11-18，TC-024 / ADR-0024，记录见 §5）；S5b（`MOFFS` 的 `B32`）待开卡 |
+| G4 | `bits 32` 的模式地基（S5a）：`B32` 模式旗标（`push imm` 的 `68 id`）、`BR.A16/A32/A64` 指令级地址尺寸限定（`jcxz` 一族）、`les`/`lds` 改 `gprW,N64`；边角（S5b）：`MOFFS` 去 `o32`/`B16` 改 `n64`、`ptr1616` → `ptrfar`、`mfar` 改 `mem_w = -2` + `F_MEM_MODE` | ✅ 已实施（2026-11-18，TC-024/TC-025 / ADR-0024，记录见 §5） |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -301,6 +301,51 @@ loop        imm               BR.sjmp:E2               -          ← 不带限�
 `guide-add-instruction.md` 的「加一个模式」步骤不变（`B32` 与 `B16`/`B64`
 用法完全对称）。
 
+### 2026-11-18：`bits 32` 的宽度随模式三处（TC-025 / ADR-0024 §8，S5b）
+
+**共同前提**：这三处都是「同一个操作数在不同模式下宽度不同」，而
+`B16`/`B32` 两行会被生成器的重复行检查判为重复（该检查只看「操作数
+签名 + 立即数码」，模式旗标不参与）。因此一律改成**单行数据 + 发射端
+按 `a->bits` 取宽度**。
+
+**① `MOFFS` 去 `o32`/`B16`、改 `n64`，偏移宽度随模式。** 六行的
+`0x66` 原本由 `o32` + `bits == 16` 专属分支决定，现在与其它形式合流到
+`want_size_prefix(a, mem_w)`——这也让 `mov ax, [0x1234]` 在 `bits 32`
+自动得到 `66`。偏移宽度 `bits 16` 两字节、`bits 32` 四字节，值域用
+`disp_fits()`；`n64` 的匹配期判定从「只认 `kind == 4`」扩到
+`kind == 8`，长模式回落 ModRM（NASM 在长模式也不用 `A0`–`A3`，
+**字节不变**）。
+
+```
+mov         al,moffs8         MOFFS.n64.A0             -
+mov         gpr32,moffs32     MOFFS.n64.A1             i386
+```
+
+**② 远指针类型词 `ptr1616` → `ptrfar`。** 原名只描述 16 位偏移，
+`bits 32` 下同一个词要发 off32。`emit_far_form` 的偏移宽度取模式
+（2/4），段恒 2 字节；解析层门控由「`bits != 16` 拒绝」改
+「`bits == 64` 拒绝」（长模式的 `EA` 是 ptr16:64，属另一件事）。
+
+**③ `mfar` 的 `mem_w` 由 2 改 -2 + 新标志 `F_MEM_MODE`（4096）。**
+远间接的三个形态（m16:16 / m16:32 / m16:64）与「显式宽度可覆盖」
+（`bits 16` 的 `dword`、`bits 32` 的 `word`、`bits 64` 的 `dword`）
+一行数据表达不完。匹配期 `F_MEM_MODE` 只否掉 `byte`（远指针没有 8 位
+形式），模式合法性留给发射期——那里才有 `a->bits`：
+
+| 模式 | 缺省宽度 | 合法显式宽度 |
+| --- | --- | --- |
+| `bits 16` | 2（m16:16） | `word`(2)、`dword`(4 → `66 FF /5`) |
+| `bits 32` | 4（m16:32） | `dword`(4)、`word`(2 → `66 FF /5`) |
+| `bits 64` | 8（m16:64，`REX.W`） | `qword`(8)、`dword`(4 → 无 `REX.W`) |
+
+连带效应：`bits 64` 的 `jmp far [rax]` 由报错变 `48 FF 28`、
+`bits 16` 的 `jmp far dword [bx]` 由报错变 `66 FF 2F`，都与 NASM 3.02
+一致（缺口修复，ADR-0024 §8.3）。
+
+**统计**：形式 2265（不变——两个 `mfar` 行只改旗标、六条 MOFFS 行只改
+模式限定与编码串）、助记符 1058（不变）、类型词 80（不变，`ptr1616`
+只是改名）。
+
 ### 2026-11-18：控制/调试/测试寄存器（TC-022 / ADR-0022）
 
 S3 与 S1/S2 不同：它缺的不是数据行，而是**词法层的名字**——`cr0` 在
@@ -440,8 +485,9 @@ static bool want_size_prefix(const Asm *a, int width) {
 `bits 32` 落地（ADR-0024）后判据**一行未改**即正确——它只比较「宽度
 与模式默认值是否相同」，`bits 32` 的默认值 32 天然落入条件分支。
 `f->no66` 仍在判据**之后**单独排除，语义不变（ADR-0018 已固定 `8C`/`8E`
-两行的取值）。`moffs` 的 `o32` 是唯一不经过它的地方——那里只有
-「`bits 16` 才发」一个分支，`bits 32` 的 moffs 偏移宽度属 S5b 未做。
+两行的取值）。`moffs` 原本是唯一不经过它的地方（只有「`bits 16` 才发」
+一个分支）；TC-025 让六条 MOFFS 行也改走 `want_size_prefix(a, mem_w)`，
+`o32` 前缀随之从数据层移除（ADR-0024 §8.1）——现在**没有例外**。
 
 **CPU 门控挂在宽度上而不是行上**。`gprW` 一行覆盖 16/32/64 三种宽度，
 逐行标 `feature` 做不到——与 ADR-0017 的寄存器级门控同一思路。判据收成
@@ -527,8 +573,8 @@ static bool width_needs_i386(const Asm *a, int width) {
 | --- | --- | --- |
 | `FIXED.<bytes>` | 无操作数 | 生成器显式校验「操作数最多一个且只能是 `ax`/段寄存器」 |
 | `GPR...+ib/iw/...` | **末尾一个**，由 `InsnForm.imm` 单个码描述 | `insn_imm_selectable()` 只看 `ops[nops-1]`，装不下两个立即数 |
-| `FAR.<opc>` | 一个 `ptr1616` 拆两段 | 语义不同（`seg:off` 倒装） |
-| `MOFFS.<opc>` | 一个 `moffs` 的 16 位偏移 | 只有一个立即数 |
+| `FAR.<opc>` | 一个 `ptrfar`（原名 `ptr1616`）拆两段 | 语义不同（`seg:off` 倒装） |
+| `MOFFS.<opc>` | 一个 `moffs` 的偏移（宽度随模式） | 只有一个立即数 |
 
 于是新增 `kind=9`（`ENTER.<opc>`），数据行：
 
