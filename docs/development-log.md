@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.70
+version: 0.71
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2776,3 +2776,55 @@ source_of_truth: true
   BUG-014 早已由 TC-014（`FIXED.n64`）修复，同文件的「未完成事项」表
   也写着「已修」，属遗漏未删。本次顺手删掉并把该条换成 80386 剩余
   四段。
+
+## 2026-11-18 任务组 TC-021：80386 阶段二（386 新增指令）
+
+- **范围**：ADR-0020 §1.1 的 **S2**——8086/80186/286 完全没有、由 386
+  引入的那批助记符。用户「继续」后开工，先写 ADR-0021 + TC-021 卡。
+- **两处「表达力」空白**（都不是编码计算，而是形式表达不出要说的意思）：
+  1. **`/s` 的 `cl` 尾操作数**：`shld r/m, r, cl`（`0F A5`）的寄存器源
+     在中间、`cl` 在末位且没有编码字段。生成器的 `/s` 校验早就按
+     「跳过 `imm`/`cl`」定下 reg 字段契约，但 `emit_gpr_form` 只跳过
+     `f->imm` → `cl` 被当作 reg 字段取 `code`（=1），
+     `shld ax, bx, cl` 编成 `0F A5 C8`。补一句
+     `if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) { last--; }`。
+     `shl`/`shr` 那族没暴露这个 bug，因为它们用 `/N` 把 reg 写死。
+  2. **`FIXED` 的模式前缀只能写一个**：`pushad` 既要「32 位操作数」
+     （`bits 16` 发 `0x66`）又要「64 位模式不可编码」，而 `o32` 与
+     `n64` 是正交的两维。`ENC_FIXED_RE` 的前缀组由单值改为
+     `(?:(?:o16|o32|m64|n64)\.)*`，解析改集合查找，组合语义无需新定义
+     （`o32` 在 `emit_fixed_form` 管前缀、`n64` 在 `emit_insn_form`
+     入口管模式，两处都没动）。
+- **顺手修掉两个既有错码**（都在这四行上，不动就没法加 `pushad`）：
+  - `pushf`/`popf` 原写 `FIXED.o16`，`bits 64` 发 `66 9C`（压 16 位
+    标志）。**`pushf` 的宽度是「模式默认」而不是 16**：NASM 在 64 位
+    模式给 `9C`。改为 `FIXED.9C`，16/32 位显式形式另立
+    `pushfw`/`popfw`（`FIXED.o16.9C`，64 位模式 `66 9C`，NASM 同样
+    接受）与 `pushfd`/`popfd`（`FIXED.o32.n64.9C`）。
+  - `pusha`/`popa` 在 `bits 64` **静默发 `66 60`**（NASM 报
+    `instruction not supported in 64-bit mode`）。加 `n64` 后按 NASM 拒。
+  - `cbw`/`cwd` 看着同类但**不能一起改**：它们在 `bits 64` 的
+    `66 98`/`66 99` 与 NASM 一致（NASM 把 `cbw` 定义成 16 位累加器）。
+- **三条远指针装载不加 `B16`**：`les`/`lds` 的 `C4`/`C5` 在 64 位模式是
+  VEX 前缀，必须 `B16`；`0F B2`/`B4`/`B5` 没有这个问题
+  （`lfs rax, [rbx]` = `48 0F B4 03`，NASM 同）。宽度用 `gprW`
+  （`F_NO_BYTE` 排除 `al`）一行覆盖 16/32/64，源用既有 `mfarld`
+  （`F_NOSHARE`，`gw` 只由寄存器给）——先写成 `gpr16`/`gpr32` 两行，
+  实测 `lfs rax, [rbx]` 报「must be a 16-bit general register」，
+  才改成 `gprW`。
+- **`smsw`/`lmsw` 的 32 位形式不用改代码**：S1 的 `allow_wide` +
+  `want_size_prefix` 已覆盖（`smsw eax` = `66 0F 01 E0`），本轮只补断言。
+- **验证**：`test_lang_asm` 7430 → **7538**（S2 正例 34、负例 11、
+  门控 9，共 54 条断言 × 2 次检查）；30 条写法 × `bits 16`/`bits 64` **逐例独立
+  目录**与 NASM 3.02 对拍，字节零差（6 条 `bits 64` 的
+  `pusha`/`pushad`/`pushfd` 族两侧都拒，只是文案不同）；
+  `nasm_diff_8086`（303 例：`same` 279 / `bytes` 1 / `tatum_err` 8 /
+  `both_err` 15 / mismatch 0）与 `iced_check_8086`（276 例核对、
+  27 例跳过、mismatch 0）零回归——S2 全部要 `cpu 386`，进不了固定
+  `cpu 8086` 的矩阵；`check_insn_tables` 通过（形式 2237 → **2252**、
+  助记符 1043 → **1056**、类型词 76 不变，新增 1 条非法行与 1 条合法行
+  覆盖组合前缀）；完整 Debug/Release ctest 各 232/232。
+- **`cpu 8086` 的文案与 `bt` 一致**：`shld`/`lfs` 在 8086 报
+  「requires 80286 or later (0F-prefixed opcodes do not exist on the
+  8086)」，在 286 报「requires i386」——这是映射级规则（ADR-0012
+  D2）的既有口径，不是本轮引入的偏差。

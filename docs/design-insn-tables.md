@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2604 行 / 2237 个形式 / 1043 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2634 行 / 2252 个形式 / 1056 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 76 个。vvvv 的角色有四种：保留值、`NDS`
@@ -234,6 +234,64 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：386 新增指令（TC-021 / ADR-0021）
+
+S2 补的是 386 引入、8086/80186/286 没有的那批助记符（`shld`/`shrd`、
+`lfs`/`lgs`/`lss`、`pushad`/`popad`/`pushfd`/`popfd`、`insd`/`outsd`）。
+数据行本身平淡，真正的收获是**两处「表达力」空白**——它们都是先有契约、
+后补实现的半成品。
+
+**① `/s` 的 `cl` 尾操作数：生成器算对了，发射端没跟上。**
+`shld r/m, r, cl`（`0F A5`）的寄存器源在中间、`cl` 在末位，但 `cl` 没有
+编码字段。`gen_insn_tables.py` 的 `/s` 校验早就按「跳过 `imm`/`cl`」定下
+`reg_idx` 契约：
+
+```python
+last = len(ops) - 1
+while last >= 0 and ops[last] in ("imm", "cl"):
+    last -= 1
+```
+
+而 `emit_gpr_form` 只跳过了 `f->imm`，于是 `cl` 会被当成 reg 字段取
+`cl->code`（=1），`shld ax, bx, cl` 编成 `0F A5 C8` 而不是 `0F A5 D8`。
+补一句即可（**不是**给 `shld` 造新 kind：结构就是标准 `/s`，缺的只是一致性）：
+
+```c
+if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) {
+    last--;
+}
+```
+
+顺带说明为什么 `shl`/`shr` 那族没暴露这个 bug：它们用 `/N` 把 ModRM.reg
+写死，`cl` 根本不参与 `reg_idx` 的计算。
+
+**② `FIXED` 的前缀只能写一个，但语义是正交的两维。**
+`pushad`/`popad`/`pushfd`/`popfd` 既要「32 位操作数」（`bits 16` 下发
+`0x66`）又要「64 位模式不可编码」，而 `ENC_FIXED_RE` 的前缀组是
+`(?:(o16|o32|m64|n64)\.)?`——单值。改成「零个或多个」后解析改为集合查找：
+
+```python
+r"^FIXED\.((?:(?:o16|o32|m64|n64)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
+r"(?:\.(rep|repc))?$"
+```
+
+组合语义无需新定义：`o16`/`o32` 管 `0x66`、`m64`/`n64` 管模式，判定仍在
+原有两处（`o32` 在 `emit_fixed_form`、`n64` 在 `emit_insn_form` 入口）。
+
+**③ `pushf` 不是「16 位操作数」而是「模式默认宽度」，原来标错了。**
+`FIXED.o16` 的含义是「本形式的操作数宽度是 16」，于是 `bits 64` 的
+`pushf` 发出 `66 9C`（压 16 位标志）。NASM 的 `pushf` 在 64 位模式是
+`9C`（压 64 位 RFLAGS）。改法是去掉 `o16`（`FIXED.9C`），显式宽度另立
+`pushfw`/`popfw`（`FIXED.o16.9C`，64 位模式 `66 9C`）与
+`pushfd`/`popfd`（`FIXED.o32.n64.9C`）。`cbw`/`cwd` 看似同类，
+但它们在 `bits 64` 的 `66 98`/`66 99` 与 NASM 一致（NASM 把 `cbw` 定义成
+「16 位累加器」），**不要顺手一起改**。
+
+**④ 三条远指针装载不加 `B16`。** `les`/`lds` 的 `C4`/`C5` 在 64 位模式是
+VEX 前缀，必须 `B16`；`0F B2`/`B4`/`B5` 没有这个问题，`lfs rax, [rbx]`
+= `48 0F B4 03`。操作数宽度用 `gprW`（`F_NO_BYTE`，排除 `al`）一行覆盖
+16/32/64，源用既有的 `mfarld`（`F_NOSHARE`，`gw` 只由寄存器给）。
 
 ### 2026-11-18：32 位操作数尺寸（TC-020 / ADR-0020）
 

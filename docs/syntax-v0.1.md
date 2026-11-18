@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1351,6 +1351,24 @@ dq 0x1234
     的 `seg:off`）：`mov far word [bx], ax`、`push far word [bx]`、
     `jmp far dword [bx]` 都报 `'far' is only valid for far pointer
     operands`（ADR-0020 修正——此前 `far` 会被静默丢掉、编成近形式）。
+  - **80386 新增指令（ADR-0021）**：8086/80186/286 没有、由 386 引入的
+    那一批助记符现在都可编，且都要 `cpu 386`（`cpu 286` 报
+    `requires i386`）。`shld`/`shrd` 的源是中间的寄存器、末位写 `cl` 或
+    `imm8`：`shld ax, bx, 4` → `0F A4 D8 04`、`shld ax, bx, cl` →
+    `0F A5 D8`、`shld eax, ebx, 4` → `66 0F A4 D8 04`、
+    `shld dword [bx], eax, cl` → `66 0F A5 07`。远指针装载
+    `lfs`/`lgs`/`lss` 收 `mfarld`（`far` 可省略）：`lfs ax, [bx]` →
+    `0F B4 07`、`lfs eax, [bx]` → `66 0F B4 07`；与 `les`/`lds` 不同，
+    这三条在 `bits 64` 也合法（`lfs rax, [rbx]` → `48 0F B4 03`）。
+    压栈/标志族按「谁压多少」分工：`pusha`/`popa` 是 16 位压栈
+    （`bits 16` → `60`），`pushad`/`popad` 是 32 位压栈（`66 60`），
+    两者在 64 位模式都不存在；`pushf`/`popf` 压的是**模式默认宽度**的
+    标志（16 位模式 `9C`、64 位模式也是 `9C`），`pushfw`/`popfw`
+    （`9C` / 64 位模式 `66 9C`）与 `pushfd`/`popfd`（`66 9C`，64 位模式
+    不可用）才是显式宽度。串指令 `insd`/`outsd` → `66 6D`/`66 6F`
+    （64 位模式下不带 `66`，仍是 32 位操作数）。`smsw`/`lmsw`/`str`/
+    `sldt` 的 32 位形式（`smsw eax` → `66 0F 01 E0`）由 32 位操作数
+    的判据承载，本轮补上断言加以固定。
   - `push`/`pop` 的**内存**操作数宽度也由模式给：`bits 16` 下
     `push [bx]` 即 `FF /6`、`pop [bx]` 即 `8F /0`，不发射 `0x66`，
     与写 `word` 同字节；`bits 64` 下裸内存是 qword 形式（`FF 30`），
@@ -1486,10 +1504,11 @@ dq 0x1234
   **32 位地址**（`[eax]`、`[eax+ebx*4]`、`0x67` 前缀，SIB 寻址）与
   **`bits 32` 模式**（roadmap G4）；远指针的符号/重定位（ADR-0009 §2(5)
   的 Non-goals，`moffs` 的符号偏移已由 ADR-0016 支持）。
-  80386 的指令集本身也还缺两段（ADR-0020 §1.1 的 S2/S3）：
-  `shld`/`shrd`、`pushad`/`popad`/`pushfd`/`popfd`、`lfs`/`lgs`/`lss`、
-  `insd`/`outsd`，以及 `mov r32, cr0`/`mov cr0, r32` 一类的控制/调试/
-  测试寄存器族。
+  80386 的指令集本身还缺三段（ADR-0020 §1.1 的 S3/S4/S5）：控制/调试/
+  测试寄存器族（`mov r32, cr0`、`mov cr0, r32`）、32 位地址与 `bits 32`
+  模式。386 的其余新增指令已由 ADR-0021 补齐（`shld`/`shrd`、
+  `pushad`/`popad`/`pushfd`/`popfd`、`lfs`/`lgs`/`lss`、`insd`/`outsd`，
+  见 9.6 的 16 位模式小节）。
   8086 短编码形式已按 ADR-0012 D1 落地（`inc ax` → `40`、`xchg ax, bx`
   → `93`、`mov al, [disp16]` → `A0`–`A3`、ALU 的累加器短形式），只在
   `bits 16` 生效（见 9.6 的 16 位模式小节）。**移位/循环移位的计数 1

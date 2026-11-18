@@ -12850,6 +12850,125 @@ static void run_tests(void) {
     asm_ok("bits 16\nles ax, far [bx]\n",
            (const unsigned char *)"\xC4\x07", 2);
 
+    /* --- 80386 阶段二：386 新增指令（ADR-0021 / TC-021）--- */
+
+    /* shld/shrd（0F A4/A5/AC/AD）：源是中间的 GPR，末位是 cl 或 imm8。
+     * cl 与立即数一样不进 ModRM——发射端若把 cl 当成 reg 字段，
+     * `shld ax, bx, cl` 会编成 `0F A5 C8`（reg=1）而不是 `0F A5 D8`。 */
+    asm_ok("bits 16\ncpu 386\nshld ax, bx, 4\n",
+           (const unsigned char *)"\x0F\xA4\xD8\x04", 4);
+    asm_ok("bits 16\ncpu 386\nshld ax, bx, cl\n",
+           (const unsigned char *)"\x0F\xA5\xD8", 3);
+    asm_ok("bits 16\ncpu 386\nshld eax, ebx, 4\n",
+           (const unsigned char *)"\x66\x0F\xA4\xD8\x04", 5);
+    asm_ok("bits 16\ncpu 386\nshld eax, ebx, cl\n",
+           (const unsigned char *)"\x66\x0F\xA5\xD8", 4);
+    asm_ok("bits 16\ncpu 386\nshld word [bx], ax, 4\n",
+           (const unsigned char *)"\x0F\xA4\x07\x04", 4);
+    asm_ok("bits 16\ncpu 386\nshld dword [bx], eax, cl\n",
+           (const unsigned char *)"\x66\x0F\xA5\x07", 4);
+    /* imm8 的值域是 0..255（0F A4 不按符号扩展），200 合法。 */
+    asm_ok("bits 16\ncpu 386\nshld ax, bx, 200\n",
+           (const unsigned char *)"\x0F\xA4\xD8\xC8", 4);
+    asm_ok("bits 16\ncpu 386\nshrd ax, bx, 4\n",
+           (const unsigned char *)"\x0F\xAC\xD8\x04", 4);
+    asm_ok("bits 16\ncpu 386\nshrd eax, ebx, cl\n",
+           (const unsigned char *)"\x66\x0F\xAD\xD8", 4);
+    asm_ok("bits 64\nshld rax, rbx, 4\n",
+           (const unsigned char *)"\x48\x0F\xA4\xD8\x04", 5);
+    asm_ok("bits 64\nshld rax, rbx, cl\n",
+           (const unsigned char *)"\x48\x0F\xA5\xD8", 4);
+    asm_ok("bits 64\nshrd rax, rbx, 8\n",
+           (const unsigned char *)"\x48\x0F\xAC\xD8\x08", 5);
+    asm_ok("bits 64\nshld eax, ebx, cl\n",
+           (const unsigned char *)"\x0F\xA5\xD8", 3);
+    asm_fail_msg("bits 16\ncpu 386\nshld ax, bx\n",
+                 "expects 3 operands, got 2");
+    asm_fail_msg("bits 16\ncpu 386\nshld ax, 4, bx\n",
+                 "operand 2 of 'shld' must be a 16/32/64-bit general "
+                 "register");
+    asm_fail_msg("bits 16\ncpu 386\nshld ax, bx, dx\n",
+                 "operand 3 of 'shld' must be 'cl'");
+
+    /* lfs/lgs/lss（0F B2/B4/B5）：远指针装载，源是 mfarld（far 可省略）。
+     * 与 les/lds 不同，这三条在 64 位模式合法，故不限模式。 */
+    asm_ok("bits 16\ncpu 386\nlfs ax, [bx]\n",
+           (const unsigned char *)"\x0F\xB4\x07", 3);
+    asm_ok("bits 16\ncpu 386\nlfs eax, [bx]\n",
+           (const unsigned char *)"\x66\x0F\xB4\x07", 4);
+    asm_ok("bits 16\ncpu 386\nlgs ax, [bx]\n",
+           (const unsigned char *)"\x0F\xB5\x07", 3);
+    asm_ok("bits 16\ncpu 386\nlgs eax, [bx]\n",
+           (const unsigned char *)"\x66\x0F\xB5\x07", 4);
+    asm_ok("bits 16\ncpu 386\nlss ax, [bx]\n",
+           (const unsigned char *)"\x0F\xB2\x07", 3);
+    asm_ok("bits 16\ncpu 386\nlss eax, [bx]\n",
+           (const unsigned char *)"\x66\x0F\xB2\x07", 4);
+    asm_ok("bits 16\ncpu 386\nlfs ax, far [bx]\n",
+           (const unsigned char *)"\x0F\xB4\x07", 3);
+    asm_ok("bits 64\nlfs rax, [rbx]\n",
+           (const unsigned char *)"\x48\x0F\xB4\x03", 4);
+    asm_ok("bits 64\nlgs eax, [rbx]\n",
+           (const unsigned char *)"\x0F\xB5\x03", 3);
+    asm_ok("bits 64\nlss rax, [rbx]\n",
+           (const unsigned char *)"\x48\x0F\xB2\x03", 4);
+    asm_fail_msg("bits 16\ncpu 386\nlfs ax, bx\n",
+                 "operand 2 of 'lfs' must be a memory operand");
+    asm_fail_msg("bits 16\ncpu 386\nlfs al, [bx]\n",
+                 "operand 1 of 'lfs' must be a 16/32/64-bit general "
+                 "register");
+
+    /* pushf/popf 压的是**模式默认宽度**的标志（ADR-0021 D3）：
+     * bits 16 与 bits 64 都是 9C/9D。原来写 FIXED.o16 会让 bits 64
+     * 发出 `66 9C`（压 16 位标志），是错码。16/32 位形式另立助记符。 */
+    asm_ok("bits 16\npushf\npopf\n",
+           (const unsigned char *)"\x9C\x9D", 2);
+    asm_ok("bits 64\npushf\npopf\n",
+           (const unsigned char *)"\x9C\x9D", 2);
+    asm_ok("bits 16\npushfw\npopfw\n",
+           (const unsigned char *)"\x9C\x9D", 2);
+    asm_ok("bits 64\npushfw\npopfw\n",
+           (const unsigned char *)"\x66\x9C\x66\x9D", 4);
+    asm_ok("bits 16\ncpu 386\npushfd\npopfd\n",
+           (const unsigned char *)"\x66\x9C\x66\x9D", 4);
+    /* 不写 cpu：`bits 64` 与 `cpu 386` 本身冲突，会先报「386 不能执行
+     * 64 位代码」，盖住 n64 那条判定。 */
+    asm_fail_msg("bits 64\npushfd\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\npopfd\n", "not available in 64-bit mode");
+
+    /* pusha/popa 是 16 位压栈、pushad/popad 是 32 位压栈；64 位模式
+     * 两者都不存在（n64）。pusha 在 bits 64 原本静默发 `66 60`。 */
+    asm_ok("bits 16\ncpu 80186\npusha\npopa\n",
+           (const unsigned char *)"\x60\x61", 2);
+    asm_ok("bits 16\ncpu 386\npushad\npopad\n",
+           (const unsigned char *)"\x66\x60\x66\x61", 4);
+    asm_fail_msg("bits 64\npusha\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\npopa\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\npushad\n", "not available in 64-bit mode");
+    asm_fail_msg("bits 64\npopad\n", "not available in 64-bit mode");
+
+    /* insd/outsd（6D/6F）：64 位模式下仍是 32 位操作数，故不加 n64。 */
+    asm_ok("bits 16\ncpu 386\ninsd\noutsd\n",
+           (const unsigned char *)"\x66\x6D\x66\x6F", 4);
+    asm_ok("bits 64\ninsd\noutsd\n",
+           (const unsigned char *)"\x6D\x6F", 2);
+    /* smsw/lmsw 的 32 位形式由 S1 的判据承载，这里钉住契约。 */
+    asm_ok("bits 16\ncpu 386\nlmsw ax\n",
+           (const unsigned char *)"\x0F\x01\xF0", 3);
+    asm_ok("bits 16\ncpu 386\nsmsw ax\n",
+           (const unsigned char *)"\x0F\x01\xE0", 3);
+
+    /* 门控：386 新增指令在 286 上必须报 i386，不能静默发 0F 前缀。 */
+    asm_fail_msg("bits 16\ncpu 80286\nshld ax, bx, 4\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\nshrd ax, bx, cl\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\nlfs ax, [bx]\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\nlgs ax, [bx]\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\nlss ax, [bx]\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\npushad\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\npushfd\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\ninsd\n", "requires i386");
+    asm_fail_msg("bits 16\ncpu 80286\noutsd\n", "requires i386");
+
     /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
     asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);
     asm_ok("bits 16\nxchg bx, ax\n", (const unsigned char *)"\x93", 1);

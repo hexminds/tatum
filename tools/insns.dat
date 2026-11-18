@@ -1792,6 +1792,14 @@ btr         gprmW,imm         GPR.0F:BA/6+ib           i386
 btc         gprmW,gprW        GPR.0F:BB/s              i386
 btc         gprmW,imm         GPR.0F:BA/7+ib           i386
 
+# shld/shrd（386，ADR-0021）：源是中间的 GPR，末位是 cl 或 imm8。
+# cl 与立即数一样不进 ModRM（/s 的 reg 字段取最后一个非 imm/cl 操作数），
+# 这条契约在生成器里早已成立，发射端见 lang_asm.c 的 emit_gpr_form。
+shld        gprmW,gprW,cl     GPR.0F:A5/s              i386
+shld        gprmW,gprW,imm    GPR.0F:A4/s+ib           i386
+shrd        gprmW,gprW,cl     GPR.0F:AD/s              i386
+shrd        gprmW,gprW,imm    GPR.0F:AC/s+ib           i386
+
 bsf         gprW,gprmW        GPR.0F:BC/r              i386
 bsr         gprW,gprmW        GPR.0F:BD/r              i386
 
@@ -1885,8 +1893,10 @@ cli         void              FIXED.FA                 -
 sti         void              FIXED.FB                 -
 
 # ---------------- 8086 固定编码 ----------------
-# 无操作数的经典 8086 指令；o16 表示 16 位操作数形式（默认 32/64 位
-# 操作数时补 66），因此 pushf/pusha/insw 在 64 位模式下仍是 16 位形式。
+# 无操作数的经典 8086 指令；o16 表示「本形式的操作数宽度是 16」（默认
+# 32/64 位操作数时补 66），o32 表示「宽度是 32」。注意 pushf/popf 不属于
+# 这一族：它们压的是**模式默认宽度**的标志（16 位模式 16、64 位模式 64），
+# 因此不带 o16（ADR-0021 D3）；16 位形式另立 pushfw/popfw。
 
 aaa         void              FIXED.37                 -
 aas         void              FIXED.3F                 -
@@ -1902,15 +1912,28 @@ into        void              FIXED.CE                 -
 iret        void              FIXED.CF                 -
 retf        void              FIXED.CB                 -
 retf        imm               GPR.NONE:CA/n+iw         -
-pushf       void              FIXED.o16.9C             -
-popf        void              FIXED.o16.9D             -
-pusha       void              FIXED.o16.60             i80186
-popa        void              FIXED.o16.61             i80186
+# pushf/popf 的模式默认宽度（ADR-0021 D3）：bits 16/32/64 都是 9C/9D。
+# 原来写 FIXED.o16 会让 64 位模式发出 66 9C（压 16 位标志），是错码。
+pushf       void              FIXED.9C                 -
+popf        void              FIXED.9D                 -
+pushfw      void              FIXED.o16.9C             -
+popfw       void              FIXED.o16.9D             -
+pushfd      void              FIXED.o32.n64.9C         i386
+popfd       void              FIXED.o32.n64.9D         i386
+# pusha/popa 是 16 位压栈、pushad/popad 是 32 位压栈，两者在 64 位模式
+# 都不存在（n64）。pusha 在 32 位模式补 66 属 S5 的后话。
+pusha       void              FIXED.o16.n64.60         i80186
+popa        void              FIXED.o16.n64.61         i80186
+pushad      void              FIXED.o32.n64.60         i386
+popad       void              FIXED.o32.n64.61         i386
 wait        void              FIXED.9B                 -
 insb        void              FIXED.6C                 i80186
 insw        void              FIXED.o16.6D             i80186
+# insd/outsd 在 64 位模式仍是 32 位操作数（6D/6F 不带 66），故不写 n64。
+insd        void              FIXED.o32.6D             i386
 outsb       void              FIXED.6E                 i80186
 outsw       void              FIXED.o16.6F             i80186
+outsd       void              FIXED.o32.6F             i386
 
 # ---------------- 分支与条件传送 ----------------
 
@@ -1943,6 +1966,13 @@ call        rm64              GPR.D64.NONE:FF/2        -
 # 远指针装载：`les`/`lds` 的源是 m16:16，`far` 可省略（与 NASM 一致）。
 les         r16,mfarld        GPR.B16.D16.NONE:C4/r    i8086
 lds         r16,mfarld        GPR.B16.D16.NONE:C5/r    i8086
+# 386 的三条远指针装载（ADR-0021 D4）：0F B2/B4/B5 在 64 位模式合法，
+# 不加 B16（与 C4/C5 不同——那两个字节在 64 位模式是 VEX 前缀）。
+# gprW 覆盖 16/32/64（F_NO_BYTE 排除 al 那类），0x66 与 REX.W 由 S1 的
+# 判据给；mfarld 带 F_NOSHARE，gw 只由寄存器操作数决定。
+lss         gprW,mfarld       GPR.0F:B2/r              i386
+lfs         gprW,mfarld       GPR.0F:B4/r              i386
+lgs         gprW,mfarld       GPR.0F:B5/r              i386
 $group jcc {jo:80, jno:81, jb:82, jc:82, jnae:82, jae:83, jnb:83, jnc:83, je:84, jz:84, jne:85, jnz:85, jbe:86, jna:86, ja:87, jnbe:87, js:88, jns:89, jp:8A, jpe:8A, jnp:8B, jpo:8B, jl:8C, jnge:8C, jge:8D, jnl:8D, jle:8E, jng:8E, jg:8F, jnle:8F}
 $jcc imm BR.jcc:{p}:{p-16} -
 

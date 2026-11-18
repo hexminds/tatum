@@ -354,15 +354,19 @@ ENC_LEGACY_RE = re.compile(
     r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?$"
 )
 
-# 固定字节形式：FIXED.[o16.|o32.]<十六进制字节串>[.rep|.repc]，无操作数、
+# 固定字节形式：FIXED.[<模式前缀>.…]<十六进制字节串>[.rep|.repc]，无操作数、
 # 无 ModRM，按序发射；.rep 表示仅允许 rep，.repc 表示允许 repe/repne
 # （cmps/scas）。
 #   o16  该形式是 16 位操作数指令：默认操作数为 32/64 时先发 0x66，
-#        默认 16 位时不发（CBW/PUSHF 等，见 insns.dat 头部说明）。
+#        默认 16 位时不发（CBW/INSW 等，见 insns.dat 头部说明）。注意
+#        PUSHF 不属于这一族：它压的是**模式默认宽度**的标志（ADR-0021）。
 #   o32  该形式是 32 位操作数指令：默认操作数为 16 时先发 0x66（CWDE 等）。
 #   m64  该形式只在 64 位模式下可编码（CDQE/CQO/SWAPGS 等 64 位专属）。
+#   n64  该形式只在非 64 位模式可编码（PUSHA/POPA/PUSHAD 等，ADR-0021）。
+# 前缀**可组合**（`FIXED.o32.n64.60` = 32 位操作数且 64 位模式拒绝）：
+# 四个前缀彼此正交，o16/o32 管 0x66、m64/n64 管模式，判定仍在原有两处。
 ENC_FIXED_RE = re.compile(
-    r"^FIXED\.(?:(o16|o32|m64|n64)\.)?((?:[0-9A-Fa-f]{2}){1,4})"
+    r"^FIXED\.((?:(?:o16|o32|m64|n64)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
     r"(?:\.(rep|repc))?$"
 )
 
@@ -812,10 +816,11 @@ def parse() -> list[Form]:
                     if m:
                         kind = 2
                         fix = bytes.fromhex(m.group(2))
-                        op16 = 1 if m.group(1) == "o16" else 0
-                        op32 = 1 if m.group(1) == "o32" else 0
-                        only64 = 1 if m.group(1) == "m64" else 0
-                        n64 = 1 if m.group(1) == "n64" else 0
+                        pfx = m.group(1).split(".")
+                        op16 = 1 if "o16" in pfx else 0
+                        op32 = 1 if "o32" in pfx else 0
+                        only64 = 1 if "m64" in pfx else 0
+                        n64 = 1 if "n64" in pfx else 0
                         flags = []
                         pp = map_ = opc = 0
                         store = nomodrm = ib = False

@@ -3819,6 +3819,13 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         imm_idx = (int)f->nops - 1;
         last--;
     }
+    /* 末尾的 cl（shld/shrd 的 0F A5/0F AD）与立即数一样不进 ModRM：
+     * 它是寄存器源，但编码上没有字段——生成器的 /s 校验早就按
+     * 「跳过 imm/cl」定下 reg_idx 契约（gen_insn_tables.py），发射端
+     * 必须一致，否则 /s 会把 cl 当成 reg 字段（code=1）编出错的 ModRM。 */
+    if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) {
+        last--;
+    }
     if (f->modrm == 1) { /* /r */
         reg_idx = 0;
         rm_idx = last;
@@ -4362,7 +4369,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     /* `far` 只能落在接受远指针的操作数上（mfar/mfarld 与 ptr1616）。
      * 少了这条检查，`mov far word [bx], ax` 与 `jmp far dword [bx]` 会把
      * far 丢掉、静默编成近传送/近跳转（ADR-0020）。 */
-    for (unsigned i = 0; i < ol->n; i++) {
+    for (unsigned i = 0; i < (unsigned)ol->n; i++) {
         if (!ol->ops[i].far) {
             continue;
         }

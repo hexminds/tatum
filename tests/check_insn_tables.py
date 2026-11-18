@@ -88,6 +88,9 @@ BAD_ROWS = [
     ("moffs32 必须与 o32 前缀成对出现（ADR-0020）",
      "vfoo gpr32,moffs32 MOFFS.B16.A1 i386",
      "must be used together"),
+    ("FIXED 的模式前缀不识别拼错的组合（ADR-0021）",
+     "vfoo void FIXED.o32.m32.60 i386",
+     "unsupported encoding spec"),
 ]
 
 # 正向用例：(描述, 追加的数据行, 期望出现在生成输出中的片段；
@@ -121,6 +124,9 @@ GOOD_ROWS = [
     ("moffs32 与 o32 成对出现被接受，op32 落盘（ADR-0020）",
      "vfoo gpr32,moffs32 MOFFS.o32.B16.A1 i386",
      ".op32 = 1"),
+    ("FIXED 的 o32.n64 组合前缀被同时解析（ADR-0021）",
+     "vfoo void FIXED.o32.n64.60 i386",
+     ".op32 = 1, .only64 = 0, .n64 = 1"),
 ]
 
 
