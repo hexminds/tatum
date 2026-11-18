@@ -108,7 +108,7 @@ related_inv: [INV-01, INV-06]
 - [x] 完整 Debug 与 Release ctest 全通过
 - [x] 四道文档门禁通过；受控文档一轮 `+0.1`
 - [x] ADR-0016 转 `Accepted`，索引行同步
-- [ ] 提交（`perf(lang-asm): TC-016 ...`）——待授权
+- [x] 提交（`perf(lang-asm): TC-016 ...`）——已并入 `43f5fea`
 
 ## 需要同步的文档
 
