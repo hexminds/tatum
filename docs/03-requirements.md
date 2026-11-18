@@ -1,10 +1,10 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -164,6 +164,7 @@ source_of_truth: true
 | NFR-04 | 生成物幂等：重新生成后 `git status` 无差异 | 各 `--check` 脚本 |
 | NFR-05 | 测试期望值来自独立来源（SDM / NASM / iced-x86），不以被测实现自证 | 用例注释与 `development-log.md` 记录 |
 | NFR-06 | 诊断可定位：每条错误带源位置，普通错误不中断后续检查 | `golden_fail_location` 等用例 |
+| NFR-07 | 性能结论可复现：只按 `tools/bench_assemble.py` 的端到端口径判定，**不设 CI 计时门槛**（共享机器上必然抖动），改动同时要求产物逐字节不变 | 基线脚本人工核对 + `adr/0029` §4 记录 |
 
 ## 6. 维护规则
 

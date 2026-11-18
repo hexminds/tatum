@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -116,6 +116,7 @@ source_of_truth: true
 | NFR-04 | `00-index.md` §1.4 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
 | NFR-05 | `testing.md` §7 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `development-log.md` | 已实现 |
 | NFR-06 | `syntax` §9.5 | `src/diag.c` | `golden_fail_location`、`test_diag` | 已实现 |
+| NFR-07 | `adr/0029` §4 | `tools/bench_assemble.py`、`src/lang_asm.c`（`reg_lookup`） | 基线脚本人工核对（不入 CTest） | 已实现 |
 
 ## 3. 覆盖缺口
 

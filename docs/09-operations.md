@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -59,6 +59,16 @@ ctest --test-dir build -C Release --output-on-failure
 **调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），
 CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt`
 与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
+
+**性能基线测量**：性能结论只按 `tools/bench_assemble.py` 的端到端口径
+判定——Release 二进制、合成源、预热 1 次后取 min/med。脚本**不进
+CTest**：计时断言在共享机器上必然抖动。口径与历史数值见
+[`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4。
+
+```sh
+python tools/bench_assemble.py --exe temp/build-rel/bin/Release/tatum \
+    --lines 200000 --profile int --reps 7
+```
 
 ## 3. 本机环境限制（实测）
 

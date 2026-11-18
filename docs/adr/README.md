@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: false
 ---
 
@@ -87,6 +87,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0026 | 80286 系统指令族：LAR/LSL/ARPL（其余 13 条已在手写路径） | Accepted | 指令表 / 生成器 / 编码器 / 语言行为 |
 | ADR-0027 | 远指针的符号求值（bin 收符号、段侧拒绝、不做重定位） | Accepted | 语言行为 / 编码器 / 文档 |
 | ADR-0028 | 清单的符号表与交叉引用附录 | Accepted | 清单输出 / 测试 / 文档 |
+| ADR-0029 | 性能：寄存器查找改为生成期排序索引 + 二分 | Accepted | CPU 表生成器 / 汇编器 / 工具链 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

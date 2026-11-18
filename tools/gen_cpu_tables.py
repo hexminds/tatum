@@ -371,7 +371,9 @@ def generate() -> str:
                  "CPU_FEAT_I386）；0 = 无要求 */\n"
                  "} RegDef;\n\n")
 
-    lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序查找。 */\n")
+    lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序排列；\n"
+                 " * 按名字查找走 REG_NAME_ORDER 的二分（ADR-0029），"
+                 "不扫描本表。 */\n")
     lines.append("static const RegDef REGS[] = {\n")
     for r in REGS:
         lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s, %s, %s, %s},\n'
@@ -384,6 +386,23 @@ def generate() -> str:
                         "true" if r["dreg"] else "false",
                         "true" if r["treg"] else "false",
                         feat_ident(r["cpu"]) if r["cpu"] else "0"))
+    lines.append("};\n\n")
+
+    # 寄存器名索引（ADR-0029）：REGS[] 保持声明序供读者按 regs.dat 对照，
+    # 运行期查找走这张按名字升序的下标表做二分。名字已由 load_regs 校验为
+    # 小写字母数字，故 Python 的字符串序即 ASCII 字节序，与 lang_asm.c 的
+    # reg_name_cmp（ASCII 大小写折叠）构成同一序。
+    if len(REGS) > 0xFFFF:
+        fail("regs.dat has %d registers; REG_NAME_ORDER is uint16_t"
+             % len(REGS), path=REGS_PATH)
+    order = sorted(range(len(REGS)), key=lambda i: REGS[i]["name"])
+    lines.append("/* 寄存器名索引：按名字升序排列的 REGS[] 下标，供二分查找"
+                 "（ADR-0029）。\n"
+                 " * 由生成器按 reg_name_cmp 的 ASCII 折叠序排序，不要手改。 */\n")
+    lines.append("static const uint16_t REG_NAME_ORDER[] = {\n")
+    for start in range(0, len(order), 12):
+        lines.append("    " + ", ".join(str(i) for i in order[start:start + 12])
+                     + ",\n")
     lines.append("};\n\n")
 
     lines.append(r"""static char cpu_fold(char c) {

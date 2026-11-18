@@ -9,6 +9,7 @@
 #include "diag.h"
 #include "lang_asm.h"
 #include "lang_ast.h"
+#include "lang_cpu_tables.h"
 #include "lang_exec.h"
 #include "lang_ir.h"
 #include "lang_lexer.h"
@@ -13910,6 +13911,47 @@ static void run_tests(void) {
         l = strstr(t, "msg");
         CHECK(l != NULL);
         sbuf_free(&lst);
+    }
+
+    /* ---------------- 寄存器表索引（ADR-0029 / TC-030） ----------------
+     * reg_lookup 的二分依赖两条：REG_NAME_ORDER 是 REGS[] 的排列，且按
+     * 名字升序。生成器写坏时这里先失败，而不是在汇编结果里静默错判。
+     * regs.dat 的名字已校验为小写字母数字，故字节序即 reg_name_cmp 的
+     * ASCII 折叠序。 */
+    {
+        static const size_t n = sizeof REGS / sizeof REGS[0];
+        static const size_t m =
+            sizeof REG_NAME_ORDER / sizeof REG_NAME_ORDER[0];
+        bool seen[512] = {false};
+        bool perm_ok = true, sorted_ok = true;
+
+        CHECK(n == m);
+        CHECK(n <= 512);
+        for (size_t i = 0; i < m && i < 512; i++) {
+            unsigned idx = REG_NAME_ORDER[i];
+            if (idx >= n || seen[idx]) {
+                perm_ok = false;
+            } else {
+                seen[idx] = true;
+            }
+            if (i > 0 &&
+                strcmp(REGS[REG_NAME_ORDER[i - 1]].name,
+                       REGS[REG_NAME_ORDER[i]].name) >= 0) {
+                sorted_ok = false;
+            }
+        }
+        CHECK(perm_ok);
+        CHECK(sorted_ok);
+    }
+
+    /* 寄存器名大小写不敏感——二分版与线性版的行为等价证据 */
+    {
+        SBuf lo, up;
+        CHECK(asm_src("bits 64\nmov rax, rbx\n", &lo));
+        CHECK(asm_src("bits 64\nmov RAX, rBX\n", &up));
+        CHECK(lo.len == up.len && memcmp(lo.data, up.data, lo.len) == 0);
+        sbuf_free(&lo);
+        sbuf_free(&up);
     }
 }
 
