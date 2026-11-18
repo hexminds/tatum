@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -62,7 +62,9 @@ CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeC
 
 ## 3. 本机环境限制（实测）
 
-以下问题不是项目缺陷，但会让验证结果失真，已知处理方式照抄即可：
+以下问题不是项目缺陷，但会让验证结果失真。前五条处理方式照抄即可；
+最后一条（代理）**因机器而异**，只给排查方法与原理，具体端口/协议不得
+写进仓库——那是开发者本机配置。
 
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
@@ -71,7 +73,7 @@ CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeC
 | 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
 | `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
 | 后台跑 `ctest` 整个挂住，某 `tatum` 进程 CPU 0、十几分钟无输出 | `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，后台管道不回 EOF | 后台/非交互跑必须重定向：`ctest ... < /dev/null` |
-| `git push` 报 `Recv failure: Connection was reset` 或卡约 80 秒后 TLS EOF | schannel 走 socks 代理时 TLS renegotiation 后被 reset；全局配置写 `socks5://localhost:10808` 被解析成 `::1` | 本仓 `.git/config` 设 `http.sslBackend=openssl` 与 `http.https://github.com.proxy=socks5h://127.0.0.1:10808`（IPv4 + 远端 DNS）；推送前同样 `unset https_proxy http_proxy HTTPS_PROXY HTTP_PROXY`。这两条是 **repo-local** 配置，新建克隆不会带过去，需重设 |
+| `git push` 报 `Recv failure: Connection was reset`，或卡约 80 秒后 TLS EOF | 机器上经 socks/HTTP 代理访问 GitHub 时：① Git for Windows 默认的 schannel 后端在 TLS renegotiation 后可能被对端 reset；② 代理主机写成 `localhost` 时先解析成 `::1`，而代理只监听 IPv4 | **代理属开发者本机配置，不入库**（端口、协议因机器而异）。排查顺序：先 `git config --get-regexp 'proxy|sslBackend'` 确认取值与本机客户端一致；再试 `git -c http.sslBackend=openssl`，正常则写成本仓 repo-local 配置；代理地址用 `127.0.0.1` 避开 `::1`；socks 用 `socks5h` 让 DNS 在代理侧解析。repo-local 配置新克隆不会带过去，需重设 |
 
 登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
 
