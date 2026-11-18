@@ -34,6 +34,9 @@ from nasm_diff import CASES, HEADER  # noqa: E402  同一套用例，避免两�
 
 PREFIXES = {"lock", "rep", "repe", "repz", "repne", "repnz",
             "es", "cs", "ss", "ds"}
+# 含数据定义伪指令的用例：产物里的数据字节会被 iced 当成指令解码，
+# 「单条指令回读」判据不适用（字节一致性由 nasm_diff 覆盖）。
+DATA_DIRECTIVE_RE = re.compile(r"\b(?:db|dw|dd|dq|dt|resb|resw|resd|resq)\b")
 # 源码写法 -> iced 的 Mnemonic 文本
 ALIAS = {
     "sal": "shl", "xlat": "xlat", "xlatb": "xlat",
@@ -153,6 +156,9 @@ def main():
 
     def one(item):
         idx, (cat, line) = item
+        if DATA_DIRECTIVE_RE.search(line):
+            # 含数据定义：产物字节 = 指令 + 数据，解码条数必然 > 1。
+            return (cat, line, None, None, None, None)
         path = os.path.join(tmp, f"c{idx}.asm")
         out = os.path.join(tmp, f"c{idx}.bin")
         with open(path, "w", encoding="utf-8", newline="\n") as f:

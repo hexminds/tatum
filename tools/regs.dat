@@ -1,12 +1,14 @@
 # tools/regs.dat — 寄存器数据
 #
-# 每行：名称  宽度(字节)  编码(0..15)  [标志]
+# 每行：名称  宽度(字节)  编码(0..15)  [标志]  [cpu]
 # 标志：h = high8（ah/ch/dh/bh，不允许与 REX 共用）
 #       r = force_rex（spl/bpl/sil/dil，必须带 REX）
 #       m = mmx（mm0-mm7：宽度 0 但**不是**掩码寄存器，两者编码域重叠，
 #           必须靠本标志区分，见 design-insn-tables.md §5「D6」）
-#       s = sreg（es/cs/ss/ds：宽度 2 但编码域独立 0..3，既不是通用
+#       s = sreg（es/cs/ss/ds/fs/gs：宽度 2 但编码域独立 0..5，既不是通用
 #           寄存器也不能作地址寄存器，只能匹配 sreg 类型词）
+# cpu：可选，cpus.dat 的 isa key（如 i386）。表示该寄存器从哪一代起可用，
+#      省略表示无要求。目前只有 fs/gs 用到（82386 引入）。
 #
 # 由 tools/gen_cpu_tables.py 生成 lang_cpu_tables.h 中的 RegDef/REGS[]；
 # 新增寄存器（如 zmm0-31、k0-7）只需在此加行并重新生成，C 源码无需
@@ -204,8 +206,12 @@ mm5 0 5 m
 mm6 0 6 m
 mm7 0 7 m
 
-# 段寄存器（宽度 2，编码 0..3；与通用寄存器同宽度但编码域独立）
+# 段寄存器（宽度 2，编码 0..5；与通用寄存器同宽度但编码域独立）
+# fs/gs 是 82386 起才有的，第 5 列写 cpus.dat 的 isa key 表达最低可用层级；
+# 省略即「无要求」（全部段寄存器之外的寄存器都不写这一列）。
 es 2 0 s
 cs 2 1 s
 ss 2 2 s
 ds 2 3 s
+fs 2 4 s i386
+gs 2 5 s i386

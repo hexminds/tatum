@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.65
+version: 0.66
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2534,3 +2534,72 @@ source_of_truth: true
 - **影响面**：此前静默通过的 14 类写法改为报错；`docs/keywords.md` 是宏语言
   参考（M6），与汇编器标签名无关，规则只落在 `syntax-v0.1.md` §9.1（卡里列
   了 keywords.md，属判断失误，记为偏离项）。
+
+## 2026-11-18 `moffs` 接受符号偏移（TC-016 / ADR-0016，修订 D5）
+
+- **问题**：`A0`–`A3` 的绝对地址形式只认常量偏移，`mov al, [msg]` 一直
+  回退 ModRM（`8A 06 00 01`），比 NASM 的 `A0 00 01` 多 1 字节。ADR-0012
+  D5 当年以「要给 16 位偏移新增重定位类型（`R_X86_64_16` 之类）」为由
+  暂缓。**那个理由在 16 位场景下不成立**：`bits 16` 强制 `-f bin`，bin
+  没有重定位段，符号在第二趟就是确定值。
+- **取向**：只删 `match_moffs_desc` 里的 `op->disp_has_symbol` 一个条件，
+  模式边界交给数据行——`MOFFS` 只有 `B16` 四条行，`bits != 16` 时它们
+  在匹配阶段已被跳过。`emit_moffs_form` 本来就走 `eval_maybe_symbol`，
+  第一趟取 0 定长、第二趟求真值，不需要新代码。
+- **失败语义变化**：符号值超 `0xFFFF` 由「静默回退 ModRM」变为报
+  `offset N out of range for the 16-bit absolute address form`。这是
+  朝正确方向的变化：8086 的绝对地址只有 16 位，报错比换一种编码有用。
+- **踩坑**：既有单测里有一条断言锁住了旧行为
+  （`mov al, [msg]\nmsg: db 1` → `8A 06 04 00 01`，注释还写着
+  「符号位移不匹配 moffs（ADR-0012 D5）」）。改成 `A0 03 00 01` 后才
+  全绿——**改编码选择的卡，必须先把锁住旧行为的断言找出来**。
+- **验证**：`test_lang_asm` 7154 → 7178（+24：四条写法、段超越组合、
+  前向引用、无 org、表达式偏移、`cpu 8086`、越界、`bits 64` 零变化）；
+  `nasm_diff_8086` 299 → 303 例（新增 4 条含符号定义的 mov，全部
+  `same`），`same` 275 → 279、`len` 保持 0；`iced_check_8086` 276 例
+  核对 0 mismatch（含数据定义的用例跳过：产物里的数据字节会被解码成
+  指令，「单条指令回读」判据不适用，字节一致性由对拍覆盖）。
+
+## 2026-11-18 `fs`/`gs` 段寄存器与寄存器级 CPU 层级（TC-017 / ADR-0017）
+
+- **问题**：`regs.dat` 只有 `es`/`cs`/`ss`/`ds`（编码 0–3）。实测
+  `mov ax, fs`/`push fs` 报 `undefined symbol 'fs'`、`mov ax, fs:[bx]`
+  报 `expected expression`、`fs movsb` 报 `unsupported instruction
+  'fs'`。`bits 64` 里 fs/gs 是**仅存**的两个段寄存器（TLS 必用），
+  却连 `push fs` 都编不了。
+- **真正的难点不是加两行**：`mov r16/m16, sreg`（`8C /s`）与
+  `mov sreg, r16/m16`（`8E /r`）各一行覆盖**全部**段寄存器，行级
+  `feature` 是整行属性，标 `i386` 会连 `mov ax, es` 一起禁掉——与
+  ADR-0012 D2 同一类陷阱。所以补的是一条**寄存器级**的 CPU 层级。
+- **取向**：`regs.dat` 新增可选第 5 列 `cpu`（写 `cpus.dat` 的 isa key），
+  生成器转成 `RegDef.cpu`（`CpuFeat`，缺省 0）。`dispatch_insn` 入口
+  遍历寄存器操作数，命中能力不足报 `register 'fs' requires 80386 or
+  later`——判据挂在寄存器名上，比「0F 指令不存在于 8086」更贴近源码。
+  不硬编码 `code >= 4`：编码域不等于世代。
+- **踩坑一**：`gen_cpu_tables.py` 里 `REGS = load_regs()` 在
+  `ISA = load_dat()` **之前**，校验 isa key 时全局还没赋值。把
+  `REGS` 的加载挪到 `load_dat()` 之后（中间没有依赖 REGS 的代码）。
+- **踩坑二**：`(fields + [""])[:5]` 对 4 字段的行只解出 4 个值，
+  直接 `ValueError`。改成 `(fields + [""] * 5)[:5]`。
+- **踩坑三（最危险）**：`prefix_kind` 的 `default: PFX_DS` 与
+  `emit_seg_prefix` 的 `0x26 + (code & 3) * 8` 都会把 `code 4/5`
+  静默算成 ES/CS。前者改成 `case 3/4/5` 穷举 + `default: return false`，
+  后者改成显式表 `{0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65}`。两处必须同时
+  改，否则 `fs:[bx]` 会编成 `es:[bx]`。
+- **踩坑四**：生成器不认 `fs` 作操作数类型词（`unknown operand type
+  'fs'`），要在 `TYPE_WORDS` 加 `fs`/`gs`（`K_SFIX`，reg_code 4/5）
+  并把 `FIXED` 行的白名单从 `ax/es/cs/ss/ds` 扩到含 `fs/gs`。
+- **验证**：`test_lang_asm` 7178 → **7238**（+60：寄存器六条、压栈六条、
+  段超越四条、门控五条、标签名四条）；与 NASM 3.02 逐字节一致
+  （`8C E0`/`8E E0`/`8C E8`/`8E E8`/`8C 27`/`8E 27`/`0F A0`/`0F A1`/
+  `0F A8`/`0F A9`/`64 8B 07`/`65 8B 07`/`64 A4`/`65 A4`/`64 A0 34 12`）；
+  `nasm_diff_8086` 303 例与 `iced_check_8086` 276 例零变化（矩阵是
+  `cpu 8086`，fs/gs 在那里本就报错）；完整 Debug ctest 232/232；
+  `check_insn_tables` 通过（2213 形式，+4）。
+- **连带（破坏性）**：`fs:`/`gs:` 作顶层标签名由可用变为报错
+  （`label name 'fs' is a register`），`.fs:`/`.gs:` 局部标签仍可用。
+  仓内无实例。
+- **顺手发现一条既有缺陷**：`bits 64` 下 `mov ax, es` 少发 `66`
+  （`8C C0` 应作 `66 8C C0`）、`mov eax, es` 竟编成 `8E C0`（写段
+  寄存器而非读）。与本次改动无关（未触碰那两行与 `no66` 逻辑），
+  记为 BUG-019，候选修法是按位宽把 `r16/m16` 拆成 `B16`/`B64` 两行。

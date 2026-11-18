@@ -232,6 +232,12 @@ TYPE_WORDS = {
                 E_SREG, E_SREG, H_WORD),
     "ds":      ("INSN_OP_DS", "段寄存器 ds", K_SFIX, 0, 2, 3, 0,
                 E_SREG, E_SREG, H_WORD),
+    # fs/gs 是 82386 起才有的（ADR-0017）：类型词本身不带能力要求，
+    # 运行时的寄存器级检查（RegDef.cpu）负责在 cpu 8086/286 上报错。
+    "fs":      ("INSN_OP_FS", "段寄存器 fs", K_SFIX, 0, 2, 4, 0,
+                E_SREG, E_SREG, H_WORD),
+    "gs":      ("INSN_OP_GS", "段寄存器 gs", K_SFIX, 0, 2, 5, 0,
+                E_SREG, E_SREG, H_WORD),
     # 远指针立即数（G2）：`jmp seg:off` / `call seg:off`，两个 16 位常量。
     # 操作数本身在语法层就是 seg:off 二元组（Operand.kind = OP_FARPTR），
     # 不是普通立即数，因此单列一个 kind：普通 imm 形式不接受它，它也
@@ -960,9 +966,9 @@ def parse() -> list[Form]:
                          "with a register")
         elif kind == 2:
             if len(ops) > 1 or (ops and ops[0] not in
-                                ("ax", "es", "cs", "ss", "ds")):
+                                ("ax", "es", "cs", "ss", "ds", "fs", "gs")):
                 fail(lineno, "FIXED forms accept only 'void' or a single "
-                     "'ax'/'es'/'cs'/'ss'/'ds'")
+                     "'ax'/'es'/'cs'/'ss'/'ds'/'fs'/'gs'")
         elif kind == 3:
             if not ops:
                 fail(lineno, "X87 forms need at least one operand")

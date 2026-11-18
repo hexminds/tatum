@@ -152,10 +152,10 @@ def load_regs() -> list[dict]:
         if not line:
             continue
         fields = line.split()
-        if len(fields) not in (3, 4):
-            fail("regs.dat expects name width code [flags]", lineno,
+        if len(fields) not in (3, 4, 5):
+            fail("regs.dat expects name width code [flags] [cpu]", lineno,
                  REGS_PATH)
-        name, width, code, flags = (fields + [""])[:4]
+        name, width, code, flags, cpu = (fields + [""] * 5)[:5]
         if not name.islower() or not all(c.isalnum() for c in name):
             fail("register name '%s' must be lowercase alphanumeric"
                  % name, lineno, REGS_PATH)
@@ -170,6 +170,9 @@ def load_regs() -> list[dict]:
         if flags not in ("", "h", "r", "m", "s"):
             fail("unknown register flag '%s' for '%s'" % (flags, name),
                  lineno, REGS_PATH)
+        if cpu and cpu not in ISA:
+            fail("register '%s' cpu '%s' is not an isa key in cpus.dat"
+                 % (name, cpu), lineno, REGS_PATH)
         if name in seen:
             fail("duplicate register name '%s' (first on line %d)"
                  % (name, seen[name]), lineno, REGS_PATH)
@@ -182,6 +185,7 @@ def load_regs() -> list[dict]:
             "force_rex": flags == "r",
             "mmx": flags == "m",
             "sreg": flags == "s",
+            "cpu": cpu,
             "line": lineno,
         })
 
@@ -190,6 +194,7 @@ def load_regs() -> list[dict]:
     return regs
 
 
+ISA, ISA_ORDER, RAW_CPUS = load_dat()
 REGS = load_regs()
 
 
@@ -210,7 +215,6 @@ def closure(key: str, isa: dict[str, dict]) -> set[str]:
     return out
 
 
-ISA, ISA_ORDER, RAW_CPUS = load_dat()
 FEATURES = [(key, ISA[key]["display"]) for key in ISA_ORDER]
 BIT = {key: i for i, key in enumerate(ISA_ORDER)}
 
@@ -354,19 +358,22 @@ def generate() -> str:
                  "REX */\n"
                  "    bool        mmx;       /* mm0-mm7：宽度 0 的 MMX 寄存器，"
                  "与 k 区分 */\n"
-                 "    bool        sreg;      /* es/cs/ss/ds：宽度 2 的段寄存器，"
-                 "编码域独立 */\n"
+                 "    bool        sreg;      /* es/cs/ss/ds/fs/gs：宽度 2 的"
+                 "段寄存器，编码域独立 */\n"
+                 "    CpuFeat     cpu;       /* 最低可用的能力位（fs/gs = "
+                 "CPU_FEAT_I386）；0 = 无要求 */\n"
                  "} RegDef;\n\n")
 
     lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序查找。 */\n")
     lines.append("static const RegDef REGS[] = {\n")
     for r in REGS:
-        lines.append('    {"%s", %d, %d, %s, %s, %s, %s},\n'
+        lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s},\n'
                      % (r["name"], r["code"], r["width"],
                         "true" if r["high8"] else "false",
                         "true" if r["force_rex"] else "false",
                         "true" if r["mmx"] else "false",
-                        "true" if r["sreg"] else "false"))
+                        "true" if r["sreg"] else "false",
+                        feat_ident(r["cpu"]) if r["cpu"] else "0"))
     lines.append("};\n\n")
 
     lines.append(r"""static char cpu_fold(char c) {

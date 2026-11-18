@@ -263,6 +263,10 @@ static LangObjSym *asm_sym_order_append(Asm *a, const char *name) {
  * 返回 1 = 寄存器名、2 = 尺寸前缀词、0 = 都不是（ADR-0015）。 */
 static int label_name_operand_word(const char *name);
 
+/* 寄存器级 CPU 层级检查（regs.dat 第 5 列，ADR-0017）。定义在 cpu_allows
+ * 之后，操作数解析（早于它）要用，故在此前置声明。 */
+static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col);
+
 /* 处理语句的标签前缀链，返回首个非标签记号的下标。两趟都会更新
  * 归属基；只有第一趟真正定义符号。失败时 *ok 为 false。 */
 static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
@@ -1678,6 +1682,9 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (i + 1 < n && v[i].kind == LANG_TOK_IDENT && is_punct(&v[i + 1], ":")) {
         const RegDef *sr = reg_lookup(v[i].text);
         if (sr && sr->sreg) {
+            if (!reg_cpu_allows(a, sr, v[i].line, v[i].col)) {
+                return false;
+            }
             if (a->bits != 16) {
                 diag_error_at(a->file, v[i].line, v[i].col,
                               "segment override is only available in 16-bit "
@@ -2397,6 +2404,18 @@ static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
     return false;
 }
 
+/* 寄存器的最低 CPU 层级（regs.dat 第 5 列，目前只有 fs/gs = i386）。
+ * 与 cpu_allows 分开：这条不是「指令要什么扩展」，而是「寄存器本身
+ * 这一代 CPU 上不存在」，所以文案说的是寄存器名而不是助记符。 */
+static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
+    if (!r || !r->cpu || cpu_has(a, r->cpu)) {
+        return true;
+    }
+    diag_error_at(a->file, line, col,
+                  "register '%s' requires 80386 or later", r->name);
+    return false;
+}
+
 /* bits 16|64：设置代码位宽，不产生字节。默认 64。
  * 16 位模式把默认操作数大小改为 16、内存操作数按 16 位组合寄存器编码、
  * 近分支使用 rel16；32 位输出尚未实现，报错而不是静默按 64 位处理。 */
@@ -2553,13 +2572,15 @@ typedef enum {
     PFX_ES,
     PFX_CS,
     PFX_SS,
-    PFX_DS
+    PFX_DS,
+    PFX_FS,
+    PFX_GS
 } PrefixKind;
 
 /* repz/repnz 是 repe/repne 的 MASM 写法（8086 手册即用 repz/repnz），
  * 与后者同字节（F3/F2）。诊断文案仍用规范名 repe/repne。
- * 段寄存器名走 regs.dat（es/cs/ss/ds 的编码域 0..3），避免与寄存器表
- * 出现第二份名单。 */
+ * 段寄存器名走 regs.dat（es/cs/ss/ds/fs/gs 的编码域 0..5），避免与寄存器表
+ * 出现第二份名单。fs/gs 是 386 起才有的（ADR-0017），能力检查在调用点。 */
 static bool prefix_kind(const char *mn, PrefixKind *out) {
     if (strcasecmp(mn, "rep") == 0) {
         *out = PFX_REP;
@@ -2586,9 +2607,18 @@ static bool prefix_kind(const char *mn, PrefixKind *out) {
         case 2:
             *out = PFX_SS;
             break;
-        default:
+        case 3:
             *out = PFX_DS;
             break;
+        case 4:
+            *out = PFX_FS;
+            break;
+        case 5:
+            *out = PFX_GS;
+            break;
+        default:
+            /* regs.dat 只有 0..5 六个段寄存器；多出来的是数据错误。 */
+            return false;
         }
     }
     return true;
@@ -2617,6 +2647,10 @@ static const char *prefix_name(PrefixKind pfx) {
         return "ss";
     case PFX_DS:
         return "ds";
+    case PFX_FS:
+        return "fs";
+    case PFX_GS:
+        return "gs";
     default:
         return "prefix";
     }
@@ -2753,8 +2787,8 @@ static bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
     return true;
 }
 
-/* 写出发射顺序中的前缀字节：rep/repe 均编码为 F3；段前缀用 SDM 的
- * 26/2E/36/3E（与 es/cs/ss/ds 的编码域同序）。 */
+/* 写出发射顺序中的前缀字节：rep/repe 均编码为 F3；段前缀按 SDM 的
+ * 26/2E/36/3E/64/65（与 es/cs/ss/ds/fs/gs 的编码域 0..5 同序）。 */
 static unsigned prefix_byte(PrefixKind pfx) {
     switch (pfx) {
     case PFX_REPNE:
@@ -2769,6 +2803,10 @@ static unsigned prefix_byte(PrefixKind pfx) {
         return 0x36;
     case PFX_DS:
         return 0x3E;
+    case PFX_FS:
+        return 0x64;
+    case PFX_GS:
+        return 0x65;
     default:
         return 0xF3;
     }
@@ -3594,11 +3632,13 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
 
 /* 绝对地址内存类型词匹配（kind=OPK_MOFFS）：`mov al, [0x1234]` 走
  * A0–A3，偏移直接跟在操作码后、没有 ModRM。只接受「无基址、无变址、
- * 无 rip 相对、位移是不含符号的常量」的绝对地址——含符号时回退 ModRM
- * 形式（16 位偏移的重定位是另一件事，见 ADR-0012 D5）。 */
+ * 无 rip 相对」的绝对地址；偏移可以是符号——16 位模式下偏移恒为 2 字节，
+ * 第一趟未知按 0、第二趟求真值，两趟长度一致（ADR-0016）。
+ * 模式边界由数据行的 B16 承担：`MOFFS` 只有 16 位四条行，
+ * `bits != 16` 时它们在匹配阶段已被跳过。 */
 static int match_moffs_desc(const Operand *op, const InsnOpDesc *d) {
     if (op->kind != OP_MEM || op->base || op->index || op->vsib ||
-        op->rip_rel || !op->disp || op->disp_has_symbol) {
+        op->rip_rel || !op->disp) {
         return MATCH_KIND;
     }
     if (op->width && op->width != d->mem_w) {
@@ -4186,8 +4226,10 @@ static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
 
 /* 绝对地址内存形式（MOFFS.<opc>）：操作码 + 16 位偏移（小端）。
  * 段超越前缀已由 enc_insn_db 在调用前发射（`mov ax, es:[0x1234]` =
- * 26 A1 34 12）。只接受常量偏移，值域按 disp16 处理（-0x8000..0xFFFF），
- * 因此不需要重定位，两趟长度一致。 */
+ * 26 A1 34 12）。偏移可以为符号：第一趟 eval_maybe_symbol 取 0 定长，
+ * 第二趟求真值并检查 disp16 值域（-0x8000..0xFFFF），因此两趟长度一致。
+ * 值域检查失败时报错而不是回退 ModRM——8086 的绝对地址本就只有 16 位
+ * （ADR-0016 D3）。 */
 static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
                             const OperandList *ol) {
     const Operand *op = NULL;
@@ -4632,8 +4674,18 @@ static bool emit_seg_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     if (!hit) {
         return true;
     }
-    /* 段寄存器编码 0..3 依次为 es/cs/ss/ds，前缀字节 26/2E/36/3E。 */
-    put8(b, (unsigned)(0x26 + (hit->seg->code & 3) * 8));
+    /* 段寄存器编码 0..5 依次为 es/cs/ss/ds/fs/gs，前缀字节
+     * 26/2E/36/3E/64/65。不能写成 `0x26 + code * 8`：那个算式在
+     * fs(4)/gs(5) 上会绕回 26/2E，静默换成 ES/CS（ADR-0017 D4）。 */
+    static const unsigned SEG_BYTE[] = {0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65};
+    unsigned              code = (unsigned)hit->seg->code;
+    if (code >= sizeof SEG_BYTE / sizeof SEG_BYTE[0]) {
+        diag_error_at(a->file, hit->line, hit->col,
+                      "segment register '%s' has no prefix encoding",
+                      hit->seg->name);
+        return false;
+    }
+    put8(b, SEG_BYTE[code]);
     return true;
 }
 
@@ -5033,6 +5085,17 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                           OperandList *ol, SBuf *b) {
     int line = mline, col = mcol;
 
+    /* fs/gs 是 82386 起才有的（regs.dat 的 cpu 列）。在统一入口拦，
+     * 一处覆盖数据库形式、FIXED 形式与手写路径——行级 feature 做不到：
+     * `mov r16/m16, sreg` 是一行覆盖全部段寄存器（ADR-0017 D2）。 */
+    for (int k = 0; k < (int)ol->n; k++) {
+        const Operand *op = &ol->ops[k];
+        if (op->kind == OP_REG &&
+            !reg_cpu_allows(a, op->reg, op->line, op->col)) {
+            return false;
+        }
+    }
+
     /* 字符串指令属于基线能力，不受 cpu 限制；只接受无操作数形式。
      * movsd/cmpsd 带操作数时继续按同名 SSE 指令处理。 */
     const StrInsnDef *str = string_lookup(mn);
@@ -5226,6 +5289,12 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     PrefixKind     pfx = PFX_NONE;
 
     if (prefix_kind(head->text, &pfx)) {
+        /* 段前缀词（`fs movsb`）：fs/gs 是 386 起才有的。 */
+        if (is_seg_prefix(pfx) &&
+            !reg_cpu_allows(a, reg_lookup(head->text), head->line,
+                            head->col)) {
+            return false;
+        }
         if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
             diag_error_at(a->file, head->line, head->col,
                           "'%s' must be followed by an instruction",

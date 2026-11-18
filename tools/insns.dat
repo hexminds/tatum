@@ -1793,6 +1793,8 @@ push        es                FIXED.n64.06             -
 push        cs                FIXED.n64.0E             -
 push        ss                FIXED.n64.16             -
 push        ds                FIXED.n64.1E             -
+push        fs                FIXED.0FA0               i386
+push        gs                FIXED.0FA8               i386
 
 pop         gpr16             GPR.NONE:58/o            -
 pop         gpr64             GPR.D64.NONE:58/o         -
@@ -1801,6 +1803,8 @@ pop         m16               GPR.D16.NONE:8F/0        -
 pop         es                FIXED.n64.07             -
 pop         ss                FIXED.n64.17             -
 pop         ds                FIXED.n64.1F             -
+pop         fs                FIXED.0FA1               i386
+pop         gs                FIXED.0FA9               i386
 
 ret         void              FIXED.C3                 -
 ret         imm               GPR.NONE:C2/n+iw         -

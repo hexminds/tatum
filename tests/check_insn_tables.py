@@ -109,6 +109,9 @@ GOOD_ROWS = [
     ("FIXED 的 n64 模式限定被解析并写入 n64 字段",
      "vfoo es FIXED.n64.06 -",
      ".n64 = 1"),
+    ("FIXED 行接受 fs/gs 作固定段寄存器操作数（ADR-0017）",
+     "vfoo fs FIXED.0FA0 i386",
+     ".nfix = 2"),
 ]
 
 

@@ -52,6 +52,11 @@ CASES = [
     ("mov", "mov byte [bx], 0x12"), ("mov", "mov word [bx], 0x1234"),
     ("mov", "mov al, [0x1234]"), ("mov", "mov ax, [0x1234]"),
     ("mov", "mov [0x1234], al"), ("mov", "mov [0x1234], ax"),
+    # 符号偏移同样走 A0–A3（ADR-0016 / TC-016）：两趟定长，无需重定位。
+    ("mov", "mov al, [sym]\nsym: db 0x12"),
+    ("mov", "mov ax, [sym]\nsym: dw 0x1234"),
+    ("mov", "mov [sym], al\nsym: db 0"),
+    ("mov", "mov [sym], ax\nsym: dw 0"),
     ("mov", "mov [bp+si], ax"), ("mov", "mov ax, [bp+di+0x10]"),
     ("mov", "mov ax, [si+0x12]"),
     # disp16 是无符号 16 位字段：0x8000-0xFFFF 合法（BUG-016 / TC-011）

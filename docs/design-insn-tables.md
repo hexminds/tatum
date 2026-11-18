@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -234,6 +234,54 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：`moffs` 接受符号偏移（TC-016 / ADR-0016）
+
+`A0`–`A3` 的绝对地址形式此前只在偏移是**常量**时匹配，符号偏移回退到
+ModRM（`mov al, [msg]` → `8A 06 00 01`，NASM 是 `A0 00 01`，每处多 1
+字节）。ADR-0012 D5 当初的顾虑是「要给 16 位偏移新增重定位类型」，但
+`bits 16` 强制 `-f bin`，bin 输出没有重定位段，符号在第二趟就是确定值。
+
+| 改动 | 位置 | 说明 |
+| --- | --- | --- |
+| 删去 `op->disp_has_symbol` 排除 | `match_moffs_desc` | 模式边界改由数据行的 `B16` 承担——`MOFFS` 只有 16 位四条行，`bits != 16` 时它们已不参与匹配 |
+| 注释改为两趟口径 | `emit_moffs_form` | `eval_maybe_symbol()` 第一趟取 0 定长（3 字节），第二趟求真值并检查 disp16 值域 |
+
+**失败语义的变化**：符号值超 `0xFFFF` 时由「静默回退 ModRM」变为报
+`offset N out of range for the 16-bit absolute address form`。8086 的
+绝对地址本就只有 16 位，报错比悄悄换编码有用（与 BUG-016 的处置同向）。
+
+**对照（`bits 16` + `org 0x100` + `msg: db 1`）**：`mov al, [msg]` =
+`A0 00 01`、`mov ax, [msg]` = `A1 00 01`、`mov [msg], al` = `A2 00 01`、
+`mov [msg], ax` = `A3 00 01`、`mov al, es:[msg]` = `26 A0 00 01`，与
+NASM 3.02 逐字节一致；`bits 64` 零变化（走 `8A 04 25 <disp32>`）。
+
+### 2026-11-18：`fs`/`gs` 与寄存器级 CPU 层级（TC-017 / ADR-0017）
+
+`regs.dat` 只登记了 `es`/`cs`/`ss`/`ds`（编码 0–3），`fs`/`gs`（编码
+4/5）完全缺失，`push fs` 报 `undefined symbol 'fs'`。难点不在加两行，
+而在**「寄存器从哪一代 CPU 起可用」在数据层没有表达**：`mov r16/m16,
+sreg`（`8C /s`）是一行覆盖全部段寄存器的，行级 `feature` 是整行属性，
+标 `i386` 会连 `mov ax, es` 一起禁掉——与 ADR-0012 D2 是同一类陷阱。
+
+| 改动 | 位置 | 说明 |
+| --- | --- | --- |
+| 新增可选第 5 列 `cpu`（isa key） | `tools/regs.dat` | `fs 2 4 s i386`、`gs 2 5 s i386`；生成器转成 `RegDef.cpu`（`CpuFeat`，缺省 0 = 无要求） |
+| `REGS = load_regs()` 后移到 `load_dat()` 之后 | `tools/gen_cpu_tables.py` | 校验 `cpu` 列必须是 `cpus.dat` 的 isa key |
+| `PFX_FS`/`PFX_GS` + `prefix_kind` 穷举 | `lang_asm.c` | 原实现 `default → PFX_DS` 会把 fs/gs **静默当成 DS** |
+| 段前缀表改显式数组 | `emit_seg_prefix` | 原算式 `0x26 + (code & 3) * 8` 对 4/5 算出 `26`/`2E`（ES/CS） |
+| `reg_cpu_allows()` + 三处调用 | `dispatch_insn` 入口、`encode_insn` 的前缀词分支、`seg:` 绑定处 | 文案 `register '%s' requires 80386 or later`；判据挂在寄存器而非助记符 |
+| 四条 `FIXED.0FA0/0FA1/0FA8/0FA9` + `i386` | `tools/insns.dat` | `push`/`pop fs/gs`；**不加** `n64`（64 位模式合法） |
+
+**两处必须同时改**：`emit_seg_prefix`（管 `seg:` 操作数）与 `prefix_byte`
+（管前缀词写法）各有一份前缀字节表，只改一处会让 `fs:` 与 `fs movsb`
+中有一条编错。实测 `fs movsb` = `64 A4`、`gs movsb` = `65 A4`、
+`mov ax, fs:[bx]` = `64 8B 07`，与 NASM 3.02 一致；`gs stosb` 报
+「ES 段不可超越」（与 NASM 同）。
+
+**连带**：`fs`/`gs` 进入 `reg_lookup` 后，`fs:`/`gs:` 作**顶层**标签名
+被 ADR-0015 的校验自动拒绝（`label name 'fs' is a register`）；
+`.fs:`/`.gs:` 局部标签仍可用（`90 90 EB FD`）。
 
 ### 2026-11-18：`FIXED.n64` 非 64 位限定（TC-014 / BUG-014）
 

@@ -12503,7 +12503,7 @@ static void run_tests(void) {
      * 全部是 8086 原生编码，不需要额外的 cpu 门控。 */
 
     /* moffs：A0–A3 是「操作码 + 16 位偏移」，比 88/8A/89/8B 少一个字节。
-     * 只接受无基址/无变址/无符号的绝对地址。 */
+     * 只接受无基址/无变址的绝对地址；偏移可以是常量或符号。 */
     asm_ok("bits 16\nmov al, [0x1234]\n",
            (const unsigned char *)"\xA0\x34\x12", 3);
     asm_ok("bits 16\nmov ax, [0x1234]\n",
@@ -12524,6 +12524,102 @@ static void run_tests(void) {
            (const unsigned char *)"\xA1\x34\x12", 3);
     asm_ok("bits 16\ncpu 8086\nmov ax, [0x1234]\n",
            (const unsigned char *)"\xA1\x34\x12", 3);
+
+    /* moffs 的符号偏移也走 A0–A3（ADR-0016 / TC-016）：16 位模式下偏移
+     * 恒为 2 字节，第一趟未知取 0、第二趟求真值，两趟长度一致，
+     * 因此不需要重定位。期望字节与 NASM 3.02 逐字节一致。 */
+    asm_ok("bits 16\norg 0x100\nmsg: db 1\nmov al, [msg]\n",
+           (const unsigned char *)"\x01\xA0\x00\x01", 4);
+    asm_ok("bits 16\norg 0x100\nmsg: db 1\nmov ax, [msg]\n",
+           (const unsigned char *)"\x01\xA1\x00\x01", 4);
+    asm_ok("bits 16\norg 0x100\nmsg: db 1\nmov [msg], al\n",
+           (const unsigned char *)"\x01\xA2\x00\x01", 4);
+    asm_ok("bits 16\norg 0x100\nmsg: db 1\nmov [msg], ax\n",
+           (const unsigned char *)"\x01\xA3\x00\x01", 4);
+    /* 段超越前缀仍在操作码之前，且在符号偏移下同样生效。 */
+    asm_ok("bits 16\norg 0x100\nmsg: db 1\nmov al, es:[msg]\n",
+           (const unsigned char *)"\x01\x26\xA0\x00\x01", 5);
+    /* 前向引用：`later` 在偏移 4（A0 + 2 字节偏移 + nop）。 */
+    asm_ok("bits 16\nmov al, [later]\nnop\nlater: db 1\n",
+           (const unsigned char *)"\xA0\x04\x00\x90\x01", 5);
+    /* 无 org 时符号从 0 开始，偏移 0 与常量写法同字节。 */
+    asm_ok("bits 16\nmsg: db 1\nmov ax, [msg]\n",
+           (const unsigned char *)"\x01\xA1\x00\x00", 4);
+    /* 表达式偏移（符号 + 常量）同样走 moffs。 */
+    asm_ok("bits 16\nmsg: db 1\nmov al, [msg+2]\n",
+           (const unsigned char *)"\x01\xA0\x02\x00", 4);
+    /* 8086 原生的 A0–A3 不需要能力门控。 */
+    asm_ok("bits 16\ncpu 8086\norg 0x100\nmsg: db 1\nmov al, [msg]\n",
+           (const unsigned char *)"\x01\xA0\x00\x01", 4);
+    /* 符号值超出 disp16：报错而不是回退 ModRM（ADR-0016 D3）。 */
+    asm_fail_msg("bits 16\norg 0x10000\nmsg: db 1\nmov al, [msg]\n",
+                 "out of range for the 16-bit absolute address form");
+    asm_fail_msg("bits 16\nmov al, [nosuch]\n", "undefined symbol");
+    /* bits 64 无 MOFFS 行，符号偏移仍走 ModRM + disp32（零变化）。 */
+    asm_ok("bits 64\nmsg: db 1\nmov al, [msg]\n",
+           (const unsigned char *)"\x01\x8A\x04\x25\x00\x00\x00\x00", 8);
+
+    /* ---------------- fs/gs 段寄存器与寄存器级 CPU 层级（ADR-0017 / TC-017） ----------------
+     * fs/gs 编码 4/5（es/cs/ss/ds 是 0..3），82386 起才有；期望字节取自
+     * NASM 3.02。段前缀 64/65，push/pop 走 0F A0-A1 / 0F A8-A9。 */
+
+    /* 寄存器形式：8C /s 是「读段寄存器」，8E /r 是「写段寄存器」。 */
+    asm_ok("bits 16\ncpu 386\nmov ax, fs\n",
+           (const unsigned char *)"\x8C\xE0", 2);
+    asm_ok("bits 16\ncpu 386\nmov fs, ax\n",
+           (const unsigned char *)"\x8E\xE0", 2);
+    asm_ok("bits 16\ncpu 386\nmov ax, gs\n",
+           (const unsigned char *)"\x8C\xE8", 2);
+    asm_ok("bits 16\ncpu 386\nmov gs, ax\n",
+           (const unsigned char *)"\x8E\xE8", 2);
+    asm_ok("bits 16\ncpu 386\nmov word [bx], fs\n",
+           (const unsigned char *)"\x8C\x27", 2);
+    asm_ok("bits 16\ncpu 386\nmov fs, word [bx]\n",
+           (const unsigned char *)"\x8E\x27", 2);
+    /* 压栈：0F A0/A1/A8/A9，16 位与 64 位同字节（64 位模式仅存的段寄存器）。 */
+    asm_ok("bits 16\ncpu 386\npush fs\n",
+           (const unsigned char *)"\x0F\xA0", 2);
+    asm_ok("bits 16\ncpu 386\npop fs\n",
+           (const unsigned char *)"\x0F\xA1", 2);
+    asm_ok("bits 16\ncpu 386\npush gs\n",
+           (const unsigned char *)"\x0F\xA8", 2);
+    asm_ok("bits 16\ncpu 386\npop gs\n",
+           (const unsigned char *)"\x0F\xA9", 2);
+    asm_ok("bits 64\npush fs\n", (const unsigned char *)"\x0F\xA0", 2);
+    asm_ok("bits 64\npop gs\n", (const unsigned char *)"\x0F\xA9", 2);
+    /* 段超越：fs/gs 的前缀是 64/65（不是 26/2E——ADR-0017 D4 修的就是这个）。 */
+    asm_ok("bits 16\ncpu 386\nmov ax, fs:[bx]\n",
+           (const unsigned char *)"\x64\x8B\x07", 3);
+    asm_ok("bits 16\ncpu 386\nmov ax, gs:[bx]\n",
+           (const unsigned char *)"\x65\x8B\x07", 3);
+    asm_ok("bits 16\ncpu 386\nmov al, fs:[0x1234]\n",
+           (const unsigned char *)"\x64\xA0\x34\x12", 4);
+    /* 前缀词写法：movsb 的源是 DS:[SI]，可超越；stosb 的目的固定 ES，不可。 */
+    asm_ok("bits 16\ncpu 386\nfs movsb\n",
+           (const unsigned char *)"\x64\xA4", 2);
+    asm_ok("bits 16\ncpu 386\ngs movsb\n",
+           (const unsigned char *)"\x65\xA4", 2);
+    asm_fail("bits 16\ncpu 386\ngs stosb\n"); /* ES 段不可超越 */
+    /* 能力门控：fs/gs 在 8086/286 上不存在，报寄存器名而不是助记符。 */
+    asm_fail_msg("bits 16\ncpu 8086\nmov ax, fs\n",
+                 "register 'fs' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 8086\npush fs\n",
+                 "register 'fs' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 286\npush gs\n",
+                 "register 'gs' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 286\nmov ax, fs:[bx]\n",
+                 "register 'fs' requires 80386 or later");
+    asm_fail_msg("bits 16\ncpu 286\nfs movsb\n",
+                 "register 'fs' requires 80386 or later");
+    /* 默认 cpu（x86-64）含 i386，16 位下直接放行。 */
+    asm_ok("bits 16\nmov ax, fs\n", (const unsigned char *)"\x8C\xE0", 2);
+    /* 标签名连带（ADR-0015 的拒绝集合自动扩大）：裸名被拒，局部豁免。 */
+    asm_fail_msg("bits 16\nfs: nop\n", "label name 'fs' is a register");
+    asm_fail_msg("bits 16\ngs: nop\n", "label name 'gs' is a register");
+    asm_ok("bits 16\nbase: nop\n.fs: nop\njmp .fs\n",
+           (const unsigned char *)"\x90\x90\xEB\xFD", 4);
+    asm_ok("bits 16\nfs1: nop\njmp fs1\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
 
     /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
     asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);
@@ -12587,9 +12683,9 @@ static void run_tests(void) {
     asm_ok("bits 16\nmov al, [bx]\n", (const unsigned char *)"\x8A\x07", 2);
     /* 8 位 xchg 无短形式（NASM 编 86 C3，两者语义等价）。 */
     asm_ok("bits 16\nxchg al, bl\n", (const unsigned char *)"\x86\xD8", 2);
-    /* 符号位移不匹配 moffs（16 位偏移重定位未实现，ADR-0012 D5）。 */
+    /* 符号位移同样匹配 moffs（ADR-0016 / TC-016，原 ADR-0012 D5 已修订）。 */
     asm_ok("bits 16\nmov al, [msg]\nmsg: db 1\n",
-           (const unsigned char *)"\x8A\x06\x04\x00\x01", 5);
+           (const unsigned char *)"\xA0\x03\x00\x01", 4);
 
     /* bits 64：B16 挡掉全部新行，字节零变化。 */
     asm_ok("bits 64\ninc ax\n", (const unsigned char *)"\x66\xFF\xC0", 3);
@@ -12634,10 +12730,12 @@ static void run_tests(void) {
     asm_ok("bits 64\npush rax\n", (const unsigned char *)"\x50", 1);
     asm_ok("bits 64\npop rbx\n", (const unsigned char *)"\x5B", 1);
     asm_ok("bits 64\npush [rax]\n", (const unsigned char *)"\xFF\x30", 2);
-    /* fs/gs 仍未登记为寄存器，报的是符号未定义——属 16 位边角的缺口，
-     * 不是 n64 的遗漏（ADR-0014 方案 (E) 明确拆到另一张卡）。 */
-    asm_fail_msg("bits 64\npush fs\n", "undefined symbol 'fs'");
-    asm_fail_msg("bits 64\npush gs\n", "undefined symbol 'gs'");
+    /* fs/gs 在 TC-017 已登记为段寄存器（ADR-0017）：64 位模式下它们是
+     * 仅存的两个段寄存器，走 0F A0-A1 / 0F A8-A9（16 位与 64 位同字节）。 */
+    asm_ok("bits 64\npush fs\n", (const unsigned char *)"\x0F\xA0", 2);
+    asm_ok("bits 64\npop fs\n", (const unsigned char *)"\x0F\xA1", 2);
+    asm_ok("bits 64\npush gs\n", (const unsigned char *)"\x0F\xA8", 2);
+    asm_ok("bits 64\npop gs\n", (const unsigned char *)"\x0F\xA9", 2);
 
 
     /* ---------------- 标签名不得是寄存器或宽度词（ADR-0015 / TC-015） ----------------
