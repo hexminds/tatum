@@ -236,7 +236,8 @@ related_inv: [INV-01, INV-06]
       `sldt`/`movzx` 基线、`bits 16` 默认 cpu 的 `je` 仍 `0F 84` 逐条断言
       锁死；`golden_lang_8086_branch` 之外无 Golden 字节变化）
 - [x] ADR-0012 保持 `Accepted`，索引行无变化（内容变更记在 ADR 的 §5/§6）
-- [ ] 提交（`feat(lang-asm): TC-010 ...`）——待授权
+- [x] 提交（`feat(lang-asm): TC-010 ...`）——已提交 `a2ce529` 并推送
+      （2026-11-18）
 
 ## 需要同步的文档
 
