@@ -5,12 +5,15 @@
 
 #include <string.h>
 
+/* 文本驻留池：整份单测共用一个，晚于所有记号释放（ADR-0037）。 */
+static LangPool *g_pool;
+
 static int lex(const char *src, LangTokVec *tv) {
     LangLexOptions opt;
 
     lang_lex_options_init(&opt);
     lang_tokvec_init(tv);
-    return lang_lex("<test>", src, &opt, tv) ? (int)tv->n : -1;
+    return lang_lex("<test>", src, &opt, g_pool, tv) ? (int)tv->n : -1;
 }
 
 static int lex_with_prefix(const char *src, char prefix, LangTokVec *tv) {
@@ -19,7 +22,7 @@ static int lex_with_prefix(const char *src, char prefix, LangTokVec *tv) {
     lang_lex_options_init(&opt);
     opt.meta_prefix = prefix;
     lang_tokvec_init(tv);
-    return lang_lex("<test>", src, &opt, tv) ? (int)tv->n : -1;
+    return lang_lex("<test>", src, &opt, g_pool, tv) ? (int)tv->n : -1;
 }
 
 static void check_tok(const LangTok *t, LangTokKind kind, const char *text) {
@@ -35,7 +38,7 @@ static void check_fail(const char *src) {
     lang_lex_options_init(&opt);
     lang_tokvec_init(&tv);
     diag_reset();
-    CHECK(!lang_lex("<test>", src, &opt, &tv));
+    CHECK(!lang_lex("<test>", src, &opt, g_pool, &tv));
     CHECK(diag_error_count() == 1);
     diag_reset();
     lang_tokvec_free(&tv);
@@ -43,6 +46,8 @@ static void check_fail(const char *src) {
 
 static void run_tests(void) {
     LangTokVec tv;
+
+    g_pool = lang_pool_new();
 
     /* 空输入：只有 EOF */
     CHECK(lex("", &tv) == 1);
@@ -263,7 +268,7 @@ static void run_tests(void) {
         opt.meta_prefix = '@';
         lang_tokvec_init(&tv);
         diag_reset();
-        CHECK(!lang_lex("<test>", "#x", &opt, &tv));
+        CHECK(!lang_lex("<test>", "#x", &opt, g_pool, &tv));
         CHECK(diag_error_count() == 1);
         diag_reset();
         lang_tokvec_free(&tv);
@@ -274,7 +279,7 @@ static void run_tests(void) {
         LangLexOptions opt;
         memset(&opt, 0, sizeof opt);
         lang_tokvec_init(&tv);
-        CHECK(lang_lex("<test>", "#x", &opt, &tv));
+        CHECK(lang_lex("<test>", "#x", &opt, g_pool, &tv));
         check_tok(&tv.v[0], LANG_TOK_META, "#");
         lang_tokvec_free(&tv);
     }
@@ -309,6 +314,9 @@ static void run_tests(void) {
     /* 非法字符 */
     check_fail("@");
     check_fail("\\");
+
+    lang_pool_free(g_pool);
+    g_pool = NULL;
 }
 
 TEST_MAIN()

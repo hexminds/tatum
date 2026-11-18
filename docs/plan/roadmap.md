@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -565,5 +565,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   键仍无数据行，需先定「复用 mm 寄存器类 + 3DNow! 后缀」的编码规则。
 - **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源。
 - **P13 语言侧对齐项**：`%rotate`/`%00`/`%?` 等价物（§10 标注 TBD）。
+- **P14 前端内存（TC-038 之后的剩余地板）**：文本已驻留成一份
+  （ADR-0037），但 20 万行仍有 131 MB，地板是**记号数组本身**——三份
+  `LangTok`（词法向量、AST 原始记号、IR 记号）各 ≈28 MB，叠加
+  `LangTokVec` 的倍增容量（115 万记号 ⇒ 容量 210 万槽 ≈ 50 MB）。两条
+  可用手段：①节点/记号数组的 arena（与文本不同的生命周期，需重排
+  `lang_ir`/`lang_ast` 构建）；②IR 别名 AST 的记号切片（语句未被宏展开时
+  直接指向 AST 的数组，需给 `LangIrStmt` 加「是否拥有数组」标志，且
+  释放顺序必须是 IR 先于 module）。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证、ASan/UBSan 与
   fuzz（`../08-security-privacy.md` §2 的安全缺口）。

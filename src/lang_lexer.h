@@ -24,6 +24,7 @@
  *   - 多字符运算符：.. << >> <= >= == != && ||，以及变参后缀 ...。
  */
 
+#include "lang_pool.h"
 #include "strutil.h"
 
 #include <stdbool.h>
@@ -43,7 +44,7 @@ typedef enum {
 
 typedef struct {
     LangTokKind kind;
-    char       *text; /* 拥有所有权的原文 */
+    const char *text; /* 借用驻留池（ADR-0037），不释放 */
     int         line;
     int         col;
 } LangTok;
@@ -63,11 +64,12 @@ void lang_tokvec_free(LangTokVec *tv);
 /* 填入默认词法选项（元语句前缀 '#'）。 */
 void lang_lex_options_init(LangLexOptions *opt);
 
-/* 扫描完整源码并把记号追加到 out（out 由调用方初始化）。
+/* 扫描完整源码并把记号追加到 out（out 由调用方初始化）。记号文本驻留
+ * 在 pool 里并在记号生命周期内借用它，因此 pool 必须晚于 out 释放。
  * 成功返回 true，out 以 LANG_TOK_EOF 结尾；词法错误经 diag 上报并
  * 返回 false，此时 out 中保留已扫描到的记号，调用方仍需释放。 */
 bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
-              LangTokVec *out);
+              LangPool *pool, LangTokVec *out);
 
 /* 调试转储：把记号流渲染为每记号一行的文本（--dump-tokens）。
  * 格式：<line>:<col> <KIND> "<escaped text>"；KIND 取 IDENT / NUMBER /

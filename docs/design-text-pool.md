@@ -1,0 +1,124 @@
+---
+title: 文本驻留池与记号文本所有权
+doc_id: DESIGN-TEXT-POOL
+version: 0.1
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-11-19
+source_of_truth: true
+---
+
+# 文本驻留池与记号文本所有权
+
+> 本文件是**文本所有权契约**：源码里的每一段文字由谁分配、谁释放、活到什么时候。
+> 改词法、解析、执行或 IR 的「文本」字段前先读这里，否则会踩成双重释放或
+> 悬垂指针。语言可见行为以 [`syntax-v0.1.md`](./syntax-v0.1.md) 为准。
+
+## 1. 问题
+
+改动前，同一段源码文字会被**复制 3–4 次**，每份都是独立 `malloc`：
+
+| 位置 | 产生方式 | 量级（20 万行语料） |
+| --- | --- | --- |
+| 词法 `push_tok` | `str_dup_n` 每个记号一次 | ≈125 万次 malloc |
+| 解析 `AstStmt.toks` | 每个记号再 `str_dup` 一份 | ≈125 万次 |
+| 汇编 `merge_local_refs` | **每条语句**把操作数记号整段再复制一遍 | 每趟 ≈125 万次 |
+| 执行 `tb_push_clone` | IR 记号再复制一份 | ≈125 万次 |
+
+每个 4 字节的 `mov` 实际占 16B（malloc 头）+ 16B（size class）≈ 32B；四份就是
+128B。实测峰值内存 20 万行 **159 MB**、80 万行 **597 MB**（同规模 NASM 13/23 MB）。
+
+**落地后**（20 万行，Release）：完整汇编 **159 → 131 MB**、`--emit-asm`
+**156 → 128 MB**、`--dump-tokens` **87 → 69 MB**。文本副本归零后剩下的地板是
+**记号数组本身**——三份 `LangTok`（词法向量、AST 原始记号、IR 记号）各
+≈28 MB，加上 `LangTokVec` 倍增容量（115 万记号 ⇒ 容量 210 万槽 ≈ 50 MB）。
+那是「节点/记号数组 arena」与「IR 别名 AST 切片」两件事的地盘（ADR-0037 D4
+明确不做，需另立卡），不在本契约内。
+
+## 2. 契约
+
+### 2.1 唯一持有者：`LangPool`
+
+新增 `src/lang_pool.{h,c}`：
+
+```c
+typedef struct LangPool LangPool;
+
+LangPool   *lang_pool_new(void);
+void        lang_pool_free(LangPool *pool);
+const char *lang_pool_intern(LangPool *pool, const char *s, size_t n);
+```
+
+- 开放寻址哈希表（FNV-1a）做内容去重：**相同内容永远返回同一个指针**；
+- 字符串本体从分块 arena 分配（`8 KiB` 一块），`lang_pool_free` 一次性释放，
+  不做逐项 `free`；
+- 单一所有权：**池里的文本一律不可写、不单独释放**。
+
+### 2.2 谁借用、谁拥有
+
+| 结构 | 字段 | 所有权 |
+| --- | --- | --- |
+| `LangTok` | `const char *text` | **借用**（池） |
+| `LangExpr` | `u.text` / `u.call.name` / `u.unary.op` / `u.binary.op` | **借用**（池） |
+| `AstStmt` / `LangIrStmt` | 记号数组里的 `text` | **借用**（池） |
+| `LangModule` 的宏名、参数名、`#const` 名 | `const char *` | **借用**（池） |
+| `LangSymbol`（汇编符号表） | `char *name` | 拥有（独立 `str_dup`） |
+| `LangObjSym` / `AsmReloc` | `char *name` | 拥有（对象文件自有生命周期） |
+| `Exec` 的 `Binding.name`、新鲜名、`LVal.text` | 借用（池） | |
+
+原则：**只要活不过「一次前端跑完」的，就借用池**；要活到对象文件写出的
+（符号名、重定位名），继续自己持有。
+
+### 2.3 生命周期
+
+```
+lang_pool_new()
+   ↓
+lang_lex(…, pool, …)     词法：所有记号文本驻留（唯一分配点）
+   ↓
+lang_parse(…)            解析：AST 直接指向记号文本，不再复制
+   ↓
+lang_exec(…, pool, …)    执行：IR 记号文本驻留（替换/新鲜名才新增）
+   ↓
+lang_asm_assemble(…)     汇编：沿用 IR 记号的借用指针
+   ↓
+lang_asm 返回后          池与 IR 一起释放（先 IR 后池）
+```
+
+`lang_parse` 与 `lang_parse_expr_tokens` / `lang_parse_stmt_tokens` **不需要池
+参数**：它们保存的每一个名字都来自某个记号的 `text`，而记号文本已经在池里，
+`const char *` 直接赋值即可——少一层参数就少一处「忘了传池」的坑。
+
+池必须**晚于所有借用者**释放：`lang_run_stream` 在最外层建、最外层释放。
+
+### 2.4 释放路径全部退化
+
+文本不再由各层释放，以下调用点删掉对应 `free`：
+
+- `lang_tokvec_free`（词法）——只释放记号数组；
+- `lang_toklist_free` / `lang_expr_free`（AST）——只释放节点本身；
+- `lval_free` 的 `LVAL_NAME`/`LVAL_LOCAL` 分支——不释放 `text`；
+- `lang_ir_free`——记号数组仍由 IR 拥有（`malloc` 的数组），但**元素文本不释放**。
+
+漏删一处 `free` 就是双重释放；漏加一处驻留就是悬垂指针。两者都不会在编译期
+暴露，只能靠全量回归与内存实测。
+
+## 3. 与「解析结果缓存」的区别
+
+本契约只改**文本**的所有权，不改「谁解析操作数、解析几次」。`merge_local_refs`
+顺便降级为**指针复制**（无 `.` 记号时直接返回原切片），但每趟仍会重建一次
+记号数组——那是「操作数解析缓存」（分析稿 T5 的后半段）要解决的问题，另立卡。
+
+## 4. 复审触发条件
+
+- 若前端与汇编拆成两个进程/两条库调用，池的生命周期要跟着拆；
+- 若引入多线程编译多个翻译单元，池需要改为每单元一份（现在是每单元一份，
+  但 `LangPool` 本身不含锁，共享会出问题）；
+- 若驻留表命中率因语料形态变化而下降（例如每个记号都是唯一的长标识符），
+  §2.1 的分块策略要重新评估。
+
+## 5. 依据
+
+- 分析依据：[`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) §4.1。
+- 决策记录：ADR-0037；实测见 [`development-log.md`](./development-log.md) 的
+  TC-038 条目。

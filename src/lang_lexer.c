@@ -6,6 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct {
+    const char *p;          /* 当前字符 */
+    const char *line_start; /* 当前行首字符 */
+    int         line;       /* 当前行号，从 1 开始 */
+    int         depth;      /* () 与 [] 的嵌套深度 */
+    const char *file;
+    LangPool   *pool; /* 记号文本驻留于此（ADR-0037） */
+} Lexer;
+
 /* ---------------- 记号向量 ---------------- */
 
 void lang_tokvec_init(LangTokVec *tv) {
@@ -15,9 +24,7 @@ void lang_tokvec_init(LangTokVec *tv) {
 }
 
 void lang_tokvec_free(LangTokVec *tv) {
-    for (size_t i = 0; i < tv->n; i++) {
-        free(tv->v[i].text);
-    }
+    /* 记号文本借用驻留池（ADR-0037），这里只释放记号数组 */
     free(tv->v);
     tv->v = NULL;
     tv->n = 0;
@@ -37,11 +44,11 @@ static void lang_tokvec_push(LangTokVec *tv, LangTok t) {
     tv->v[tv->n++] = t;
 }
 
-static void push_tok(LangTokVec *out, LangTokKind kind, const char *s,
-                     size_t n, int line, int col) {
+static void push_tok(Lexer *lx, LangTokVec *out, LangTokKind kind,
+                     const char *s, size_t n, int line, int col) {
     LangTok t;
     t.kind = kind;
-    t.text = str_dup_n(s, n);
+    t.text = lang_pool_intern(lx->pool, s, n); /* 借用池，不复制到堆 */
     t.line = line;
     t.col = col;
     lang_tokvec_push(out, t);
@@ -137,14 +144,6 @@ static bool match_two_char(const char *p, size_t *len) {
 
 /* ---------------- 词法扫描 ---------------- */
 
-typedef struct {
-    const char *p;          /* 当前字符 */
-    const char *line_start; /* 当前行首字符 */
-    int         line;       /* 当前行号，从 1 开始 */
-    int         depth;      /* () 与 [] 的嵌套深度 */
-    const char *file;
-} Lexer;
-
 /* 换行后的行号与行首更新；CRLF 与孤立 CR 都按一个换行处理 */
 static const char *advance_newline(Lexer *lx, const char *p) {
     if (*p == '\r' && p[1] == '\n') {
@@ -165,7 +164,7 @@ static bool scan_ident(Lexer *lx, LangTokVec *out) {
     while (is_id_char((unsigned char)*lx->p)) {
         lx->p++;
     }
-    push_tok(out, LANG_TOK_IDENT, s, (size_t)(lx->p - s), line, col);
+    push_tok(lx, out, LANG_TOK_IDENT, s, (size_t)(lx->p - s), line, col);
     return true;
 }
 
@@ -245,7 +244,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     }
 
     lx->p = p;
-    push_tok(out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
+    push_tok(lx, out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
              (size_t)(p - s), line, col);
     return true;
 }
@@ -269,7 +268,7 @@ static bool scan_string(Lexer *lx, LangTokVec *out) {
         if (*p == quote) {
             p++;
             lx->p = p;
-            push_tok(out, LANG_TOK_STRING, s, (size_t)(p - s), line, col);
+            push_tok(lx, out, LANG_TOK_STRING, s, (size_t)(p - s), line, col);
             return true;
         }
         if (*p == '\n' || *p == '\r') {
@@ -313,14 +312,15 @@ static bool scan_block_comment(Lexer *lx) {
     return false;
 }
 
-static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
-                        const char *file, const char *text) {
+static bool scan_source(const LangLexOptions *opt, LangPool *pool,
+                        LangTokVec *out, const char *file, const char *text) {
     Lexer lx;
     lx.p = text;
     lx.line_start = text;
     lx.line = 1;
     lx.depth = 0;
     lx.file = file;
+    lx.pool = pool;
 
     /* 跳过 UTF-8 BOM，避免把 BOM 当作非法字符 */
     if ((unsigned char)lx.p[0] == 0xEF && (unsigned char)lx.p[1] == 0xBB &&
@@ -336,7 +336,7 @@ static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
 
         if (c == '\n' || c == '\r') {
             if (lx.depth == 0) {
-                push_tok(out, LANG_TOK_NEWLINE, "\n", 1, line, col);
+                push_tok(&lx, out, LANG_TOK_NEWLINE, "\n", 1, line, col);
             }
             lx.p = advance_newline(&lx, lx.p);
             continue;
@@ -382,27 +382,27 @@ static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
         }
 
         if (c == opt->meta_prefix) {
-            push_tok(out, LANG_TOK_META, lx.p, 1, line, col);
+            push_tok(&lx, out, LANG_TOK_META, lx.p, 1, line, col);
             lx.p++;
             continue;
         }
 
         if (c == ';') {
-            push_tok(out, LANG_TOK_SEMI, lx.p, 1, line, col);
+            push_tok(&lx, out, LANG_TOK_SEMI, lx.p, 1, line, col);
             lx.p++;
             continue;
         }
 
         /* 变参后缀 ... 优先于区间运算符 .. */
         if (lx.p[0] == '.' && lx.p[1] == '.' && lx.p[2] == '.') {
-            push_tok(out, LANG_TOK_PUNCT, lx.p, 3, line, col);
+            push_tok(&lx, out, LANG_TOK_PUNCT, lx.p, 3, line, col);
             lx.p += 3;
             continue;
         }
 
         size_t op_len = 0;
         if (match_two_char(lx.p, &op_len)) {
-            push_tok(out, LANG_TOK_PUNCT, lx.p, op_len, line, col);
+            push_tok(&lx, out, LANG_TOK_PUNCT, lx.p, op_len, line, col);
             lx.p += op_len;
             continue;
         }
@@ -413,7 +413,7 @@ static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
             } else if ((c == ')' || c == ']') && lx.depth > 0) {
                 lx.depth--;
             }
-            push_tok(out, LANG_TOK_PUNCT, lx.p, 1, line, col);
+            push_tok(&lx, out, LANG_TOK_PUNCT, lx.p, 1, line, col);
             lx.p++;
             continue;
         }
@@ -422,7 +422,7 @@ static bool scan_source(const LangLexOptions *opt, LangTokVec *out,
         return false;
     }
 
-    push_tok(out, LANG_TOK_EOF, "", 0, lx.line,
+    push_tok(&lx, out, LANG_TOK_EOF, "", 0, lx.line,
              (int)(lx.p - lx.line_start) + 1);
     return true;
 }
@@ -468,7 +468,7 @@ void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out) {
 }
 
 bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
-              LangTokVec *out) {
+              LangPool *pool, LangTokVec *out) {
     LangLexOptions defaults;
 
     if (!text) {
@@ -483,5 +483,5 @@ bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
         defaults.meta_prefix = '#';
         opt = &defaults;
     }
-    return scan_source(opt, out, file, text);
+    return scan_source(opt, pool, out, file, text);
 }

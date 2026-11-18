@@ -3,9 +3,10 @@
 
 /* tatum 新语言（docs/syntax-v0.1.md）的抽象语法树。
  *
- * 由解析器（lang_parser.c）产出；执行与编码阶段尚未实现。所有字符串
- * 与记号文本都由节点拥有，lang_module_free 释放整棵树。新增节点时
- * 必须同步更新 lang_ast.c 中的释放逻辑。
+ * 由解析器（lang_parser.c）产出；执行与编码阶段尚未实现。树里的所有
+ * 文本（记号原文、名字、运算符）都**借用**驻留池（docs/design-text-pool.md
+ * 、ADR-0037），节点只拥有结构与数组，`lang_module_free` 释放整棵树但
+ * 不释放任何文本。新增节点时只需同步 lang_ast.c 的数组释放逻辑。
  */
 
 #include "lang_lexer.h"
@@ -33,20 +34,20 @@ struct LangExpr {
     int          line;
     int          col;
     union {
-        char *text; /* NUMBER / FLOAT / STRING / IDENT */
+        const char *text; /* NUMBER / FLOAT / STRING / IDENT（借用池） */
         struct {
-            char      *name;
+            const char *name;
             LangExpr **args;
             size_t     n_args;
         } call;
         struct {
-            char     *op;
-            LangExpr *operand;
+            const char *op;
+            LangExpr    *operand;
         } unary;
         struct {
-            char     *op;
-            LangExpr *lhs;
-            LangExpr *rhs;
+            const char *op;
+            LangExpr    *lhs;
+            LangExpr    *rhs;
         } binary;
     } u;
 };
@@ -81,7 +82,7 @@ typedef enum {
 } LangParamClass;
 
 typedef struct {
-    char          *name;
+    const char    *name;
     LangParamClass cls;
     bool           variadic;
     LangTok       *defaults; /* 默认值记号序列；无默认值时为 NULL */
@@ -126,24 +127,24 @@ struct LangStmt {
     int          col;
     union {
         struct { /* CONST / VAR / ASSIGN */
-            char     *name;
-            LangExpr *value;
+            const char *name;
+            LangExpr   *value;
         } binding;
         struct { /* EXPR_DEF */
-            char       *name;
+            const char *name;
             LangParam  *params;
             size_t      n_params;
             LangExpr   *value;
         } expr_def;
         struct { /* MACRO_DEF */
-            char      *name;
+            const char *name;
             LangParam *params;
             size_t     n_params;
             LangStmtList body;
         } macro_def;
         struct { /* LOCAL */
-            char **names;
-            size_t n_names;
+            const char **names;
+            size_t        n_names;
         } local;
         struct { /* IF */
             LangExpr     *cond;
@@ -159,7 +160,7 @@ struct LangStmt {
             LangStmtList  body;
         } repeat_stmt;
         struct { /* FOR */
-            char         *var;
+            const char   *var;
             LangSeq       seq;
             LangStmtList  body;
         } for_stmt;

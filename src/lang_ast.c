@@ -2,10 +2,9 @@
 
 #include <stdlib.h>
 
+/* 记号文本借用驻留池（ADR-0037）：只释放数组，逐项文本由池统一回收。 */
 void lang_toklist_free(LangTok *v, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        free(v[i].text);
-    }
+    (void)n;
     free(v);
 }
 
@@ -13,28 +12,24 @@ void lang_expr_free(LangExpr *e) {
     if (!e) {
         return;
     }
+    /* 文本字段（u.text、call.name、op）借用池，不在此释放（ADR-0037） */
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
     case LANG_EXPR_FLOAT:
     case LANG_EXPR_STRING:
     case LANG_EXPR_IDENT:
-        free(e->u.text);
-        break;
     case LANG_EXPR_CURRENT:
         break;
     case LANG_EXPR_CALL:
-        free(e->u.call.name);
         for (size_t i = 0; i < e->u.call.n_args; i++) {
             lang_expr_free(e->u.call.args[i]);
         }
         free(e->u.call.args);
         break;
     case LANG_EXPR_UNARY:
-        free(e->u.unary.op);
         lang_expr_free(e->u.unary.operand);
         break;
     case LANG_EXPR_BINARY:
-        free(e->u.binary.op);
         lang_expr_free(e->u.binary.lhs);
         lang_expr_free(e->u.binary.rhs);
         break;
@@ -47,7 +42,6 @@ void lang_params_free(LangParam *params, size_t n) {
         return;
     }
     for (size_t i = 0; i < n; i++) {
-        free(params[i].name);
         lang_toklist_free(params[i].defaults, params[i].n_defaults);
     }
     free(params);
@@ -89,23 +83,17 @@ void lang_stmt_free(LangStmt *s) {
     case LANG_STMT_CONST:
     case LANG_STMT_VAR:
     case LANG_STMT_ASSIGN:
-        free(s->u.binding.name);
         lang_expr_free(s->u.binding.value);
         break;
     case LANG_STMT_EXPR_DEF:
-        free(s->u.expr_def.name);
         lang_params_free(s->u.expr_def.params, s->u.expr_def.n_params);
         lang_expr_free(s->u.expr_def.value);
         break;
     case LANG_STMT_MACRO_DEF:
-        free(s->u.macro_def.name);
         lang_params_free(s->u.macro_def.params, s->u.macro_def.n_params);
         stmt_list_free(&s->u.macro_def.body);
         break;
     case LANG_STMT_LOCAL:
-        for (size_t i = 0; i < s->u.local.n_names; i++) {
-            free(s->u.local.names[i]);
-        }
         free(s->u.local.names);
         break;
     case LANG_STMT_IF:
@@ -122,7 +110,6 @@ void lang_stmt_free(LangStmt *s) {
         stmt_list_free(&s->u.repeat_stmt.body);
         break;
     case LANG_STMT_FOR:
-        free(s->u.for_stmt.var);
         seq_free(&s->u.for_stmt.seq);
         stmt_list_free(&s->u.for_stmt.body);
         break;

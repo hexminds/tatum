@@ -14,6 +14,7 @@
 
 #include "lang_ir.h"
 #include "lang_obj.h"
+#include "lang_pool.h"
 #include "strutil.h"
 
 #include <stdbool.h>
@@ -31,8 +32,10 @@ typedef struct {
 /* 汇编 ir，产出目标对象中间表示 obj（obj 由调用方初始化；成功时由
  * 调用方用 lang_obj_free 释放，失败时 obj 保持为空状态）。
  * opt 为 NULL 时按默认选项（bin、自动松弛）处理。
+ * pool 提供局部引用合并（`主标.局部`）所需的驻留空间，必须与 ir 同寿。
  * flat binary 字节经 lang_obj_write_bin 得到，与既有输出逐字节一致。 */
 bool lang_asm_assemble(const char *file, const LangIr *ir,
-                       const LangAsmOptions *opt, LangObj *obj);
+                       const LangAsmOptions *opt, LangPool *pool,
+                       LangObj *obj);
 
 #endif /* TATUM_LANG_ASM_H */

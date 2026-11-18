@@ -37,15 +37,15 @@ typedef struct {
     const LangExpr *expr;
     Scope          *env; /* LVAL_EXPR / LVAL_NAME 的解析环境 */
     bool            expr_owned;
-    char           *text; /* LVAL_NAME / LVAL_LOCAL，拥有所有权 */
+    const char     *text; /* LVAL_NAME / LVAL_LOCAL，借用驻留池 */
     LangStmt       *stmt;
     bool            stmt_owned;
 } LVal;
 
 typedef struct {
-    char *name; /* 拥有所有权 */
-    bool  is_const;
-    LVal  val;
+    const char *name; /* 借用驻留池（记为 AST 名字或新鲜名） */
+    bool        is_const;
+    LVal        val;
 } Binding;
 
 /* 作用域索引槽（ADR-0035）：开放寻址，键 = 名字。
@@ -66,14 +66,14 @@ struct Scope {
 };
 
 typedef struct {
-    char   *name;
-    int     id;
-    int     line, col;
-    bool    seen;
+    const char *name; /* 借用 AST 的 #local 名字 */
+    int         id;
+    int         line, col;
+    bool        seen;
 } LocalDecl;
 
 typedef struct {
-    char           *name;
+    const char     *name;
     const LangStmt *def;
     LocalDecl      *locals;
     size_t          n_locals;
@@ -85,7 +85,7 @@ typedef struct MacroDefNode {
 } MacroDefNode;
 
 typedef struct {
-    char           *name;
+    const char     *name;
     const LangStmt *def;
 } ExprDef;
 
@@ -95,8 +95,8 @@ typedef struct ExprDefNode {
 } ExprDefNode;
 
 typedef struct MacroCtx {
-    const MacroDef  *def;
-    char           **fresh; /* 每个声明点的新鲜名 */
+    const MacroDef   *def;
+    const char      **fresh; /* 每个声明点的新鲜名，借用驻留池 */
     struct MacroCtx *prev;
 } MacroCtx;
 
@@ -111,6 +111,7 @@ typedef struct {
 typedef struct {
     const char      *file;
     const TatumOptions *opt;
+    LangPool        *pool; /* 文本驻留池，借用其文本（ADR-0037） */
     LangIr          *ir;
     Scope            global;
     MacroDefNode    *macros;
@@ -132,8 +133,9 @@ typedef enum {
 } Ctrl;
 
 typedef struct {
-    LangTok *v;
-    size_t   n, cap;
+    LangPool *pool; /* 记号文本驻留于此 */
+    LangTok  *v;
+    size_t    n, cap;
 } TokBuf;
 
 typedef struct {
@@ -201,8 +203,7 @@ static void lval_free(LVal *v) {
         }
         break;
     case LVAL_NAME:
-    case LVAL_LOCAL:
-        free(v->text);
+    case LVAL_LOCAL: /* text 借用池，不释放 */
         break;
     case LVAL_STMT:
         if (v->stmt_owned) {
@@ -317,8 +318,7 @@ static void scope_init(Scope *s, Scope *parent) {
 
 static void scope_free(Scope *s) {
     for (size_t i = 0; i < s->n; i++) {
-        free(s->v[i].name);
-        lval_free(&s->v[i].val);
+        lval_free(&s->v[i].val); /* name 借用池，不释放 */
     }
     free(s->v);
     free(s->tab); /* 槽只存名字指针，名字归 v[] */
@@ -387,7 +387,7 @@ static bool scope_define(Scope *s, const char *name, bool is_const, LVal val) {
         s->v = (Binding *)xrealloc(s->v, ncap * sizeof *s->v);
         s->cap = ncap;
     }
-    s->v[s->n].name = str_dup(name);
+    s->v[s->n].name = name; /* 调用方给的都是驻留过的文本 */
     s->v[s->n].is_const = is_const;
     s->v[s->n].val = val;
     s->n++;
@@ -420,7 +420,7 @@ static void tb_push(TokBuf *b, LangTokKind kind, const char *text, int line,
         b->cap = ncap;
     }
     b->v[b->n].kind = kind;
-    b->v[b->n].text = str_dup(text);
+    b->v[b->n].text = lang_pool_intern(b->pool, text, strlen(text));
     b->v[b->n].line = line;
     b->v[b->n].col = col;
     b->n++;
@@ -708,7 +708,7 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller,
                              "parameter '%s' expects an identifier", p->name);
         }
         val.kind = LVAL_NAME;
-        val.text = str_dup(arg->u.text);
+        val.text = arg->u.text;
         val.env = caller;
         if (owns_arg) {
             lang_expr_free((LangExpr *)arg);
@@ -804,6 +804,7 @@ static bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n,
     TokBuf b;
 
     memset(&b, 0, sizeof b);
+    b.pool = ex->pool;
     for (size_t i = 0; i < n; i++) {
         const LangTok *t = &in[i];
         if (t->kind != LANG_TOK_IDENT) {
@@ -898,7 +899,7 @@ static bool collect_decls(Exec *ex, const LangStmt *def,
                                                   ncap * sizeof *dv->v);
                     dv->cap = ncap;
                 }
-                dv->v[dv->n].name = str_dup(name);
+                dv->v[dv->n].name = name;
                 dv->v[dv->n].id = (int)dv->n;
                 dv->v[dv->n].line = st->line;
                 dv->v[dv->n].col = st->col;
@@ -1016,9 +1017,6 @@ static bool check_occurrences(Exec *ex, const LangStmtList *list,
 }
 
 static void declvec_free(DeclVec *dv) {
-    for (size_t i = 0; i < dv->n; i++) {
-        free(dv->v[i].name);
-    }
     free(dv->v);
     dv->v = NULL;
     dv->n = 0;
@@ -1061,12 +1059,11 @@ static bool validate_macro(Exec *ex, const LangStmt *def, MacroDef *out) {
 static bool register_macro(Exec *ex, const LangStmt *def) {
     MacroDefNode *n = (MacroDefNode *)xmalloc(sizeof *n);
 
-    n->d.name = str_dup(def->u.macro_def.name);
+    n->d.name = def->u.macro_def.name;
     n->d.def = def;
     n->d.locals = NULL;
     n->d.n_locals = 0;
     if (!validate_macro(ex, def, &n->d)) {
-        free(n->d.name);
         free(n);
         return false;
     }
@@ -1078,7 +1075,7 @@ static bool register_macro(Exec *ex, const LangStmt *def) {
 static void register_expr(Exec *ex, const LangStmt *def) {
     ExprDefNode *n = (ExprDefNode *)xmalloc(sizeof *n);
 
-    n->d.name = str_dup(def->u.expr_def.name);
+    n->d.name = def->u.expr_def.name;
     n->d.def = def;
     n->next = ex->exprs;
     ex->exprs = n;
@@ -1300,7 +1297,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
         }
         memset(&val, 0, sizeof val);
         val.kind = LVAL_NAME;
-        val.text = str_dup(sub[0].text);
+        val.text = sub[0].text;
         val.env = caller;
         lang_toklist_free(sub, sn);
         return define_value(ex, frame, p->name, true, val, line, col);
@@ -1376,6 +1373,7 @@ static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller,
     LVal   val;
 
     memset(&b, 0, sizeof b);
+    b.pool = ex->pool;
     for (size_t i = first; i < n_args; i++) {
         if (i > first) {
             tb_push(&b, LANG_TOK_PUNCT, ",", line, col);
@@ -1480,12 +1478,15 @@ static bool call_macro(Exec *ex, const MacroDef *m, Scope *caller,
     ctx.prev = ex->mctx;
     ctx.fresh = NULL;
     if (m->n_locals > 0) {
-        ctx.fresh = (char **)xmalloc(m->n_locals * sizeof *ctx.fresh);
+        ctx.fresh = (const char **)xmalloc(m->n_locals * sizeof *ctx.fresh);
         for (size_t i = 0; i < m->n_locals; i++) {
             SBuf b;
             sbuf_init(&b);
             sbuf_printf(&b, "..@%lu.%s", ex->serial, m->locals[i].name);
-            ctx.fresh[i] = sbuf_steal(&b);
+            /* 新鲜名唯一，但仍从池里取：省掉逐串 malloc 头与随后的 free */
+            ctx.fresh[i] = lang_pool_intern(ex->pool, b.data ? b.data : "",
+                                            b.len);
+            sbuf_free(&b);
         }
     }
     ex->serial++;
@@ -1498,10 +1499,7 @@ static bool call_macro(Exec *ex, const MacroDef *m, Scope *caller,
     ex->loop_depth = saved_loop;
     ex->mctx = ctx.prev;
 
-    for (size_t i = 0; i < m->n_locals; i++) {
-        free(ctx.fresh[i]);
-    }
-    free(ctx.fresh);
+    free(ctx.fresh); /* 名字借用池 */
     scope_free(&frame);
     pop_frame(ex);
     (void)ctrl; /* #return 到此为止；#break/#continue 无法越出宏体 */
@@ -1526,7 +1524,7 @@ static bool exec_local(Exec *ex, const LangStmt *s, Scope *scope) {
         LVal val;
         memset(&val, 0, sizeof val);
         val.kind = LVAL_LOCAL;
-        val.text = str_dup(ex->mctx->fresh[d->id]);
+        val.text = ex->mctx->fresh[d->id];
         if (!define_value(ex, scope, name, true, val, s->line, s->col)) {
             return false;
         }
@@ -1932,11 +1930,7 @@ static void free_defs(Exec *ex) {
     MacroDefNode *m = ex->macros;
     while (m) {
         MacroDefNode *next = m->next;
-        free(m->d.name);
-        for (size_t i = 0; i < m->d.n_locals; i++) {
-            free(m->d.locals[i].name);
-        }
-        free(m->d.locals);
+        free(m->d.locals); /* 名字全部借用池 */
         free(m);
         m = next;
     }
@@ -1945,21 +1939,21 @@ static void free_defs(Exec *ex) {
     ExprDefNode *e = ex->exprs;
     while (e) {
         ExprDefNode *next = e->next;
-        free(e->d.name);
-        free(e);
+        free(e); /* 名字借用池 */
         e = next;
     }
     ex->exprs = NULL;
 }
 
 bool lang_exec(const char *file, const LangModule *mod,
-               const TatumOptions *opt, LangIr *out) {
+               const TatumOptions *opt, LangPool *pool, LangIr *out) {
     Exec ex;
     LangStmtList top;
 
     memset(&ex, 0, sizeof ex);
     ex.file = file ? file : "<input>";
     ex.opt = opt;
+    ex.pool = pool;
     ex.ir = out;
     ex.max_depth = (opt && opt->max_depth > 0) ? opt->max_depth
                                                : TATUM_DEFAULT_MAX_DEPTH;

@@ -19,6 +19,9 @@
 
 #include <string.h>
 
+/* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
+static LangPool *g_pool;
+
 static Diag g_diag;
 
 static void quiet_sink(void *user, int level, const char *file, int line,
@@ -48,7 +51,7 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
     lang_lex_options_init(&lex_opt);
     lang_tokvec_init(&tv);
     diag_reset();
-    if (!lang_lex("<test>", src, &lex_opt, &tv)) {
+    if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
         lang_tokvec_free(&tv);
         return false;
     }
@@ -60,10 +63,10 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
     lang_tokvec_free(&tv);
 
     lang_ir_init(&ir);
-    ok = lang_exec("<test>", &mod, &opt, &ir);
+    ok = lang_exec("<test>", &mod, &opt, g_pool, &ir);
     if (ok) {
         lang_obj_init(&obj);
-        ok = lang_asm_assemble("<test>", &ir, aopt, &obj);
+        ok = lang_asm_assemble("<test>", &ir, aopt, g_pool, &obj);
         if (ok) {
             lang_obj_write_bin(&obj, out);
         }
@@ -231,6 +234,7 @@ static void asm_fail_msg(const char *src, const char *needle) {
 }
 
 static void run_tests(void) {
+    g_pool = lang_pool_new();
     diag_init(&g_diag, quiet_sink, NULL);
     diag_bind(&g_diag);
 
@@ -320,6 +324,27 @@ static void run_tests(void) {
     {
         const unsigned char w[] = {0, 0, 0, 0, 4};
         asm_ok("a: .x: db .x\nb: db 0, 0, 0\n.x: db .x\n", w, sizeof w);
+    }
+    /* 局部引用合并（ADR-0037）：`merge_local_refs` 把操作数里的 `.x` 拼成
+     * 「归属基.x」并驻留池；没有 `.` 记号时直接沿用原切片（零分配）。
+     * 两条路径都不改变字节，这里钉住合并路径的分支与数据两种用法。 */
+    {
+        const unsigned char w[] = {0xEB, 0x01, 0x90, 0xC3};
+        asm_ok("l:\n    jmp .x\n    nop\n.x:\n    ret\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xE8, 0x01, 0x00, 0x00, 0x00, 0x90, 0xC3};
+        asm_ok("l:\n    call .x\n    nop\n.x:\n    ret\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x3D, 0x0B, 0x00, 0x00, 0x00,
+                                   0x0B, 0x00, 0x00, 0x00, 0x00};
+        asm_ok("l:\n    cmp rax, .k\n    dd .k\n    db 0\n.k:\n", w, sizeof w);
+    }
+    /* 局部引用出现在第二条语句之后仍取最近的归属基 */
+    {
+        const unsigned char w[] = {0x04, 0x00, 0x00, 0x00};
+        asm_ok("l:\n    dd .y - l\n.y:\n", w, sizeof w);
     }
     asm_fail("x: db 1\nx: db 2\n");      /* 重复定义 */
     asm_fail("db missing\n");            /* 未定义符号 */
@@ -14237,6 +14262,9 @@ static void run_tests(void) {
         CHECK(strstr(t, "0x1234: 0x") == NULL);
         sbuf_free(&lst);
     }
+
+    lang_pool_free(g_pool);
+    g_pool = NULL;
 }
 
 TEST_MAIN()

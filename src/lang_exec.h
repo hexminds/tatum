@@ -12,13 +12,16 @@
 
 #include "lang_ast.h"
 #include "lang_ir.h"
+#include "lang_pool.h"
 #include "tatum/tatum.h"
 
 #include <stdbool.h>
 
 /* 执行 mod，把结果语句追加到 out（out 由调用方初始化）。失败时返回
- * false，out 中已生成的部分语句仍然有效，由调用方释放。 */
+ * false，out 中已生成的部分语句仍然有效，由调用方释放。
+ * 展开产生的新文本（新鲜名、重写后的记号）驻留在 pool 里；pool 必须
+ * 晚于 out 与 mod 释放（ADR-0037）。 */
 bool lang_exec(const char *file, const LangModule *mod,
-               const TatumOptions *opt, LangIr *out);
+               const TatumOptions *opt, LangPool *pool, LangIr *out);
 
 #endif /* TATUM_LANG_EXEC_H */

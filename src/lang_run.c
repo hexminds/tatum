@@ -5,6 +5,7 @@
 #include "lang_exec.h"
 #include "lang_lexer.h"
 #include "lang_obj.h"
+#include "lang_pool.h"
 #include "lang_parser.h"
 #include "outfile.h"
 #include "strutil.h"
@@ -52,11 +53,14 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         return 1;
     }
 
+    /* 文本驻留池：晚于所有借用者（记号、AST、IR、汇编器）释放（ADR-0037） */
+    LangPool *pool = lang_pool_new();
+
     LangTokVec toks;
     lang_tokvec_init(&toks);
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
-    bool ok = lang_lex(name, src.data ? src.data : "", &lopt, &toks);
+    bool ok = lang_lex(name, src.data ? src.data : "", &lopt, pool, &toks);
     sbuf_free(&src);
     if (opt && opt->dump_tokens) {
         /* 调试转储：词法后立即输出记号流（词法失败也转储已扫到的部分），
@@ -67,10 +71,12 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         bool wok = outfile_write_text(output, d.data ? d.data : "", d.len);
         sbuf_free(&d);
         lang_tokvec_free(&toks);
+        lang_pool_free(pool);
         return (ok && wok) ? 0 : 1;
     }
     if (!ok) {
         lang_tokvec_free(&toks);
+        lang_pool_free(pool);
         return 1;
     }
 
@@ -79,12 +85,13 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     lang_tokvec_free(&toks);
     if (!ok) {
         lang_module_free(&mod);
+        lang_pool_free(pool);
         return 1;
     }
 
     LangIr ir;
     lang_ir_init(&ir);
-    ok = lang_exec(name, &mod, opt, &ir);
+    ok = lang_exec(name, &mod, opt, pool, &ir);
 
     if (ok && opt && opt->emit_asm) {
         /* 诊断转储：规范化语句 IR 文本 */
@@ -109,7 +116,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                           ? LANG_FMT_ELF64
                           : LANG_FMT_BIN;
         aopt.listing = list_file ? &listing : NULL;
-        ok = lang_asm_assemble(name, &ir, &aopt, &obj);
+        ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
         if (ok) {
             SBuf out;
             sbuf_init(&out);
@@ -136,5 +143,6 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
 
     lang_ir_free(&ir);
     lang_module_free(&mod);
+    lang_pool_free(pool); /* 最后一个借用者释放后才回收文本 */
     return ok ? 0 : 1;
 }

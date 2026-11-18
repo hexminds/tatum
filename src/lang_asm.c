@@ -107,7 +107,8 @@ typedef struct {
     size_t      n_secs, cap_secs;
     int         cur;        /* 当前段下标；-1 表示尚未进入任何段 */
     uint64_t    org_base;   /* org 设置的起始地址，默认 0 */
-    char       *last_label; /* 局部标签归属基，拥有所有权 */
+    const char *last_label; /* 局部标签归属基，借用驻留池 */
+    LangPool   *pool;       /* 文本驻留池（ADR-0037） */
     LangSymtab  syms;
     int         pass;       /* 1 或 2 */
     LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
@@ -270,11 +271,17 @@ static int sec_current(Asm *a) {
  * 标签
  * ================================================================ */
 
-static void set_last_label(Asm *a, const char *name) {
-    char *copy = (char *)xmalloc(strlen(name) + 1);
-    strcpy(copy, name);
-    free(a->last_label);
-    a->last_label = copy;
+/* 归属基直接指向记号文本（已在池里），不再复制。 */
+static void set_last_label(Asm *a, const char *name) { a->last_label = name; }
+
+/* 组装「归属基.局部名」的完整名并驻留进池；返回借用指针，不释放。 */
+static const char *local_full_name(Asm *a, const char *local) {
+    size_t len = strlen(a->last_label) + 1 + strlen(local);
+    char  *buf = (char *)xmalloc(len + 1);
+    snprintf(buf, len + 1, "%s.%s", a->last_label, local);
+    const char *full = lang_pool_intern(a->pool, buf, len);
+    free(buf);
+    return full;
 }
 
 /* 向符号出现序追加一项并复制 name；返回新表项。 */
@@ -369,15 +376,12 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                 *ok = false;
                 return i;
             }
-            size_t len = strlen(a->last_label) + 1 + strlen(v[i + 1].text) + 1;
-            char  *full = (char *)xmalloc(len);
-            snprintf(full, len, "%s.%s", a->last_label, v[i + 1].text);
+            const char *full = local_full_name(a, v[i + 1].text);
             if (a->pass == 1) {
                 int sec = sec_current(a);
                 if (!lang_symtab_define(&a->syms, a->file, full, sec,
                                         a->org_base, a->secs[sec].size,
                                         v[i].line, v[i].col)) {
-                    free(full);
                     *ok = false;
                     return i;
                 }
@@ -391,8 +395,7 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                     /* name 由 asm_sym_order_append 复制 */
                 }
             }
-            free(full);
-            i += 3;
+            i += 3; /* full 借用驻留池，不释放 */
         } else {
             break;
         }
@@ -718,7 +721,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
 /* 表达式中的一个符号引用：coef 为累计系数，contrib 为 `$` 的位置
  * 偏移（IDENT 恒 0），is_section 标记 `$` 的 SECTION 符号引用。 */
 typedef struct {
-    char   *name; /* 借用表达式原文（IDENT）；`$` 为 NULL */
+    const char *name; /* 借用表达式原文（IDENT）；`$` 为 NULL */
     int64_t coef;
     int64_t contrib;
     bool    is_section;
@@ -1188,8 +1191,27 @@ static bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
 /* 把操作数记号切片中的 `.name` 引用（PUNCT "." + IDENT）合并为完整名
  * 的标识符记号；其余记号原样复制。返回的数组由调用方用
  * lang_toklist_free 释放。 */
+/* 把操作数记号里的 `.name` 局部引用合并成 `主标.name`。
+ *
+ * 文本借用驻留池（ADR-0037）后这里只剩**指针复制**：没有局部引用时
+ * 直接返回原切片（*owned = false，零分配），有时才为合并名驻留一次。 */
 static bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
-                             LangTok **out, size_t *out_n) {
+                             const LangTok **out, size_t *out_n, bool *owned) {
+    bool has_local = false;
+
+    for (size_t i = 0; i + 1 < n; i++) {
+        if (is_punct(&v[i], ".") && v[i + 1].kind == LANG_TOK_IDENT) {
+            has_local = true;
+            break;
+        }
+    }
+    if (!has_local) {
+        *out = v;
+        *out_n = n;
+        *owned = false;
+        return true;
+    }
+
     LangTok *nv = (LangTok *)xmalloc((n ? n : 1) * sizeof *nv);
     size_t   m = 0;
 
@@ -1201,29 +1223,23 @@ static bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
                               "local label reference '.%s' without preceding "
                               "non-local label",
                               v[i + 1].text);
-                lang_toklist_free(nv, m);
+                free(nv);
                 return false;
             }
-            size_t len = strlen(a->last_label) + 1 + strlen(v[i + 1].text) + 1;
-            char  *full = (char *)xmalloc(len);
-            snprintf(full, len, "%s.%s", a->last_label, v[i + 1].text);
             nv[m].kind = LANG_TOK_IDENT;
-            nv[m].text = full;
+            nv[m].text = local_full_name(a, v[i + 1].text);
             nv[m].line = v[i].line;
             nv[m].col = v[i].col;
             m++;
             i++;
         } else {
-            nv[m].kind = v[i].kind;
-            nv[m].text = (char *)xmalloc(strlen(v[i].text) + 1);
-            strcpy(nv[m].text, v[i].text);
-            nv[m].line = v[i].line;
-            nv[m].col = v[i].col;
+            nv[m] = v[i]; /* 文本与位置全部照抄（借用同一驻留串） */
             m++;
         }
     }
     *out = nv;
     *out_n = m;
+    *owned = true;
     return true;
 }
 
@@ -6050,9 +6066,11 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     if (body >= s->n) {
         return true;
     }
-    LangTok *merged = NULL;
-    size_t   m = 0;
-    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m)) {
+    const LangTok *merged = NULL;
+    size_t         m = 0;
+    bool           merged_owned = false;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m,
+                          &merged_owned)) {
         return false;
     }
     Slice *slices = NULL;
@@ -6094,7 +6112,9 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
         out->n = 0;
     }
     free(slices);
-    lang_toklist_free(merged, m);
+    if (merged_owned) {
+        free((void *)merged); /* 文本借用池，只释放数组 */
+    }
     return ok;
 }
 
@@ -6349,16 +6369,19 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
             a->secs[sec].size += (uint64_t)width;
             continue;
         }
-        LangTok *merged = NULL;
-        size_t   m = 0;
+        const LangTok *merged = NULL;
+        size_t         m = 0;
+        bool           merged_owned = false;
         if (!merge_local_refs(a, s->v + slices[k].start, slices[k].len,
-                              &merged, &m)) {
+                              &merged, &m, &merged_owned)) {
             ok = false;
             break;
         }
         LangExpr *expr = NULL;
         bool      pe = lang_parse_expr_tokens(a->file, merged, m, &expr);
-        lang_toklist_free(merged, m);
+        if (merged_owned) {
+            free((void *)merged);
+        }
         if (!pe) {
             ok = false;
             break;
@@ -6584,15 +6607,18 @@ static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
 
 static bool eval_float_operand(Asm *a, const LangTok *v, size_t n, int width,
                                uint64_t *out) {
-    LangTok *merged = NULL;
-    size_t   m = 0;
+    const LangTok *merged = NULL;
+    size_t         m = 0;
+    bool           merged_owned = false;
 
-    if (!merge_local_refs(a, v, n, &merged, &m)) {
+    if (!merge_local_refs(a, v, n, &merged, &m, &merged_owned)) {
         return false;
     }
     LangExpr *expr = NULL;
     bool      ok = lang_parse_expr_tokens(a->file, merged, m, &expr);
-    lang_toklist_free(merged, m);
+    if (merged_owned) {
+        free((void *)merged);
+    }
     if (!ok) {
         return false;
     }
@@ -6867,9 +6893,10 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
  * 两趟汇编
  * ================================================================ */
 
-static void asm_init(Asm *a, const char *file, int *branch_near,
-                     LangAsmFormat format) {
+static void asm_init(Asm *a, const char *file, LangPool *pool,
+                     int *branch_near, LangAsmFormat format) {
     a->file = file;
+    a->pool = pool;
     a->secs = NULL;
     a->n_secs = 0;
     a->cap_secs = 0;
@@ -6929,8 +6956,7 @@ static void asm_dispose(Asm *a) {
         asm_dispose_relocs(&a->secs[k]);
     }
     free(a->secs);
-    free(a->last_label);
-    lang_symtab_free(&a->syms);
+    lang_symtab_free(&a->syms); /* last_label 借用池，不释放 */
     for (size_t k = 0; k < a->n_sym_order; k++) {
         free(a->sym_order[k].name);
     }
@@ -7006,9 +7032,11 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
                       "%s requires a list of symbol names", dir);
         return false;
     }
-    LangTok *merged = NULL;
-    size_t   m = 0;
-    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m)) {
+    const LangTok *merged = NULL;
+    size_t         m = 0;
+    bool           merged_owned = false;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m,
+                          &merged_owned)) {
         return false;
     }
     Slice *slices = NULL;
@@ -7052,7 +7080,9 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
         }
     }
     free(slices);
-    lang_toklist_free(merged, m);
+    if (merged_owned) {
+        free((void *)merged); /* 文本借用池，只释放数组 */
+    }
     return ok;
 }
 
@@ -7703,10 +7733,10 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
  * 这一轮产出的布局**可能是最终布局**（`*changed` 为假时），所以 Asm 交给
  * 调用方而不是就地销毁：末轮直接当第一趟用（ADR-0036）。清单与 xref 也
  * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
-static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
-                       LangAsmFormat format, bool want_list, bool *changed,
-                       Asm *out) {
-    asm_init(out, file, branch_near, format);
+static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
+                       int *branch_near, LangAsmFormat format, bool want_list,
+                       bool *changed, Asm *out) {
+    asm_init(out, file, pool, branch_near, format);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -7725,7 +7755,8 @@ static bool relax_step(const char *file, const LangIr *ir, int *branch_near,
 }
 
 bool lang_asm_assemble(const char *file, const LangIr *ir,
-                       const LangAsmOptions *opt, LangObj *obj) {
+                       const LangAsmOptions *opt, LangPool *pool,
+                       LangObj *obj) {
     size_t nstmt = ir->n ? ir->n : 1;
     int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
     memset(branch_near, 0, nstmt * sizeof *branch_near);
@@ -7751,8 +7782,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             }
             Asm      cur;
             bool     changed = false;
-            if (!relax_step(file, ir, branch_near, format, listing != NULL,
-                            &changed, &cur)) {
+            if (!relax_step(file, pool, ir, branch_near, format,
+                            listing != NULL, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -7770,7 +7801,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
 
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
-        asm_init(&a, file, relax ? branch_near : NULL, format);
+        asm_init(&a, file, pool, relax ? branch_near : NULL, format);
         if (listing) {
             a.want_list = true;
             a.list = (LstRec *)xmalloc(nstmt * sizeof *a.list);
@@ -7810,8 +7841,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.has_cur_override = false;
         a.cur_override = 0;
         a.cur = -1;
-        free(a.last_label);
-        a.last_label = NULL;
+        a.last_label = NULL; /* 借用池，无需释放 */
         a.collect_branches = false;
         a.cpu_restricted = false;
         a.cpu_feat = 0;

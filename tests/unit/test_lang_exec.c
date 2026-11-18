@@ -18,6 +18,9 @@
 
 static Diag g_diag;
 
+/* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
+static LangPool *g_pool;
+
 static void quiet_sink(void *user, int level, const char *file, int line,
                        int col, const char *message) {
     (void)user;
@@ -40,7 +43,7 @@ static bool exec_src(const char *src, const TatumOptions *opt, SBuf *out) {
     lang_lex_options_init(&lex_opt);
     lang_tokvec_init(&tv);
     diag_reset();
-    if (!lang_lex("<test>", src, &lex_opt, &tv)) {
+    if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
         lang_tokvec_free(&tv);
         return false;
     }
@@ -52,7 +55,7 @@ static bool exec_src(const char *src, const TatumOptions *opt, SBuf *out) {
     lang_tokvec_free(&tv);
 
     lang_ir_init(&ir);
-    ok = lang_exec("<test>", &mod, opt, &ir);
+    ok = lang_exec("<test>", &mod, opt, g_pool, &ir);
     if (ok) {
         lang_ir_render(&ir, out);
     }
@@ -105,6 +108,7 @@ static void exec_fail(const char *src) {
 static void run_tests(void) {
     TatumOptions opt;
 
+    g_pool = lang_pool_new();
     diag_init(&g_diag, quiet_sink, NULL);
     diag_bind(&g_diag);
 
@@ -507,6 +511,8 @@ static void run_tests(void) {
     exec_fail_opt("#macro r() {\n    r()\n}\nr()\n", &opt);
 
     diag_reset();
+    lang_pool_free(g_pool);
+    g_pool = NULL;
 }
 
 TEST_MAIN()

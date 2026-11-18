@@ -17,6 +17,9 @@
 
 static Diag g_diag;
 
+/* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
+static LangPool *g_pool;
+
 static void quiet_sink(void *user, int level, const char *file, int line,
                        int col, const char *message) {
     (void)user; (void)level; (void)file; (void)line; (void)col; (void)message;
@@ -25,10 +28,13 @@ static void quiet_sink(void *user, int level, const char *file, int line,
 static void run_tests(void);
 
 int main(void) {
+    g_pool = lang_pool_new();
     memset(&g_diag, 0, sizeof g_diag);
     g_diag.sink = quiet_sink;
     diag_bind(&g_diag);
     run_tests();
+    lang_pool_free(g_pool);
+    g_pool = NULL;
     if (g_failures) {
         fprintf(stderr, "%d of %d checks failed\n", g_failures, g_checks);
         return 1;
@@ -85,7 +91,7 @@ static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
     lang_lex_options_init(&lex_opt);
     lang_tokvec_init(&tv);
     diag_reset();
-    if (!lang_lex("<test>", src, &lex_opt, &tv)) {
+    if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
         lang_tokvec_free(&tv);
         return false;
     }
@@ -97,9 +103,9 @@ static bool asm_obj_opt(const char *src, const LangAsmOptions *aopt,
     lang_tokvec_free(&tv);
 
     lang_ir_init(&ir);
-    ok = lang_exec("<test>", &mod, &opt, &ir);
+    ok = lang_exec("<test>", &mod, &opt, g_pool, &ir);
     if (ok) {
-        ok = lang_asm_assemble("<test>", &ir, aopt, obj);
+        ok = lang_asm_assemble("<test>", &ir, aopt, g_pool, obj);
     }
     lang_ir_free(&ir);
     lang_module_free(&mod);

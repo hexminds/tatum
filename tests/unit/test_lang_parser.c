@@ -18,6 +18,9 @@ static void quiet_sink(void *user, int level, const char *file, int line,
     (void)message;
 }
 
+/* 文本驻留池：整份单测共用一个，晚于所有 AST 释放（ADR-0037）。 */
+static LangPool *g_pool;
+
 /* 词法成功后解析；解析失败时返回空模块并由 CHECK 报错。 */
 static LangModule parse_ok(const char *src) {
     LangLexOptions opt;
@@ -26,7 +29,7 @@ static LangModule parse_ok(const char *src) {
 
     lang_lex_options_init(&opt);
     lang_tokvec_init(&tv);
-    CHECK(lang_lex("<test>", src, &opt, &tv));
+    CHECK(lang_lex("<test>", src, &opt, g_pool, &tv));
     diag_reset();
     CHECK(lang_parse("<test>", &tv, &m));
     lang_tokvec_free(&tv);
@@ -41,7 +44,7 @@ static void check_parse_fail(const char *src) {
 
     lang_lex_options_init(&opt);
     lang_tokvec_init(&tv);
-    CHECK(lang_lex("<test>", src, &opt, &tv));
+    CHECK(lang_lex("<test>", src, &opt, g_pool, &tv));
     diag_reset();
     CHECK(!lang_parse("<test>", &tv, &m));
     CHECK(diag_error_count() == 1);
@@ -109,6 +112,8 @@ static void check_raw(const LangStmt *s, size_t n, const char *first,
 
 static void run_tests(void) {
     LangModule m;
+
+    g_pool = lang_pool_new();
 
     diag_init(&g_diag, quiet_sink, NULL);
     diag_bind(&g_diag);
@@ -347,6 +352,9 @@ static void run_tests(void) {
     check_parse_fail("{ nop\n");
     check_parse_fail("}\n");
     check_parse_fail("#const x = f(1,)\n");
+
+    lang_pool_free(g_pool);
+    g_pool = NULL;
 }
 
 TEST_MAIN()

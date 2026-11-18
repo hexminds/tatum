@@ -15,7 +15,7 @@
 #include <stddef.h>
 
 typedef struct {
-    LangTok *v; /* 拥有所有权 */
+    LangTok *v; /* 数组拥有所有权；元素文本借用驻留池（ADR-0037） */
     size_t   n;
     int      line;
     int      col;

@@ -122,9 +122,10 @@ static LangStmt *new_stmt(LangStmtKind kind, int line, int col) {
     return s;
 }
 
+/* 记号切片只复制结构：文本借用驻留池，直接复制指针（ADR-0037）。 */
 static void clone_tok(LangTok *dst, const LangTok *src) {
     dst->kind = src->kind;
-    dst->text = str_dup(src->text);
+    dst->text = src->text;
     dst->line = src->line;
     dst->col = src->col;
 }
@@ -251,7 +252,7 @@ static bool parse_atom(Parser *p, LangExpr **out) {
             kind = LANG_EXPR_STRING;
         }
         LangExpr *e = new_expr(kind, t->line, t->col);
-        e->u.text = str_dup(t->text);
+        e->u.text = t->text;
         p->i++;
         *out = e;
         return true;
@@ -260,7 +261,7 @@ static bool parse_atom(Parser *p, LangExpr **out) {
     if (t->kind == LANG_TOK_IDENT) {
         if (is_punct(peek(p, 1), "(")) {
             LangExpr *e = new_expr(LANG_EXPR_CALL, t->line, t->col);
-            e->u.call.name = str_dup(t->text);
+            e->u.call.name = t->text;
             p->i += 2; /* 标识符与 '(' */
             if (!parse_call_args(p, &e->u.call.args, &e->u.call.n_args)) {
                 lang_expr_free(e);
@@ -271,7 +272,7 @@ static bool parse_atom(Parser *p, LangExpr **out) {
         }
         {
             LangExpr *e = new_expr(LANG_EXPR_IDENT, t->line, t->col);
-            e->u.text = str_dup(t->text);
+            e->u.text = t->text;
             p->i++;
             *out = e;
             return true;
@@ -314,7 +315,7 @@ static bool parse_unary(Parser *p, LangExpr **out) {
 
     if (is_unary_op(t)) {
         LangExpr *e = new_expr(LANG_EXPR_UNARY, t->line, t->col);
-        e->u.unary.op = str_dup(t->text);
+        e->u.unary.op = t->text;
         p->i++;
         if (!parse_unary(p, &e->u.unary.operand)) {
             lang_expr_free(e);
@@ -389,7 +390,7 @@ static bool parse_expr_prec(Parser *p, int min_prec, LangExpr **out) {
                 return false;
             }
             e = new_expr(LANG_EXPR_BINARY, t->line, t->col);
-            e->u.binary.op = str_dup(t->text);
+            e->u.binary.op = t->text;
             e->u.binary.lhs = lhs;
             e->u.binary.rhs = rhs;
             lhs = e;
@@ -501,7 +502,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
             lang_params_free(arr, n);
             return fail(p, name_tok, "expected parameter name");
         }
-        prm.name = str_dup(name_tok->text);
+        prm.name = name_tok->text;
         prm.cls = LANG_PARAM_TOKENS;
         prm.line = name_tok->line;
         prm.col = name_tok->col;
@@ -512,7 +513,6 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
             prm.variadic = true;
             seen_variadic = true;
             if (is_punct(cur(p), ":") || is_punct(cur(p), "=")) {
-                free(prm.name);
                 lang_params_free(arr, n);
                 return fail(p, cur(p),
                             "variadic parameter cannot have a class or "
@@ -525,7 +525,6 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
                 cls_tok = cur(p);
                 if (cls_tok->kind != LANG_TOK_IDENT ||
                     !param_class(cls_tok->text, &prm.cls)) {
-                    free(prm.name);
                     lang_params_free(arr, n);
                     return fail(p, cls_tok, "unknown parameter class '%s'",
                                 cls_tok->text);
@@ -536,13 +535,11 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
                 p->i++;
                 if (!parse_default_tokens(p, &prm.defaults,
                                           &prm.n_defaults)) {
-                    free(prm.name);
                     lang_params_free(arr, n);
                     return false;
                 }
                 seen_default = true;
             } else if (seen_default) {
-                free(prm.name);
                 lang_params_free(arr, n);
                 return fail(p, name_tok,
                             "parameter without default follows parameter "
@@ -774,7 +771,7 @@ static LangStmt *parse_for(Parser *p, const LangTok *kw) {
         fail(p, var, "expected identifier");
         return NULL;
     }
-    s->u.for_stmt.var = str_dup(var->text);
+    s->u.for_stmt.var = var->text;
     p->i++;
     if (!is_ident(cur(p), "in")) {
         lang_stmt_free(s);
@@ -795,7 +792,7 @@ static LangStmt *parse_local(Parser *p, const LangTok *kw) {
 
     for (;;) {
         const LangTok *t = cur(p);
-        char         **nv;
+        const char   **nv;
         size_t         n;
 
         if (t->kind != LANG_TOK_IDENT) {
@@ -804,12 +801,12 @@ static LangStmt *parse_local(Parser *p, const LangTok *kw) {
             return NULL;
         }
         n = s->u.local.n_names;
-        nv = (char **)realloc(s->u.local.names, (n + 1) * sizeof *nv);
+        nv = (const char **)realloc(s->u.local.names, (n + 1) * sizeof *nv);
         if (!nv) {
             diag_oom();
         }
         s->u.local.names = nv;
-        nv[n] = str_dup(t->text);
+        nv[n] = t->text;
         s->u.local.n_names = n + 1;
         p->i++;
 
@@ -841,7 +838,7 @@ static LangStmt *parse_binding(Parser *p, const LangTok *kw,
         return NULL;
     }
     s = new_stmt(kind, kw->line, kw->col);
-    s->u.binding.name = str_dup(name_tok->text);
+    s->u.binding.name = name_tok->text;
     if (!parse_expr(p, &s->u.binding.value) || !expect_stmt_end(p)) {
         lang_stmt_free(s);
         return NULL;
@@ -859,7 +856,7 @@ static LangStmt *parse_expr_def(Parser *p, const LangTok *kw) {
     }
     p->i++;
     s = new_stmt(LANG_STMT_EXPR_DEF, kw->line, kw->col);
-    s->u.expr_def.name = str_dup(name_tok->text);
+    s->u.expr_def.name = name_tok->text;
     if (!parse_params(p, &s->u.expr_def.params,
                       &s->u.expr_def.n_params) ||
         !expect_punct(p, "=") ||
@@ -880,7 +877,7 @@ static LangStmt *parse_macro_def(Parser *p, const LangTok *kw) {
     }
     p->i++;
     s = new_stmt(LANG_STMT_MACRO_DEF, kw->line, kw->col);
-    s->u.macro_def.name = str_dup(name_tok->text);
+    s->u.macro_def.name = name_tok->text;
     if (!parse_params(p, &s->u.macro_def.params,
                       &s->u.macro_def.n_params) ||
         !parse_block(p, &s->u.macro_def.body)) {
@@ -908,7 +905,7 @@ static LangStmt *parse_assign(Parser *p) {
     p->i++; /* 标识符 */
     p->i++; /* '='（调用方已确认） */
     s = new_stmt(LANG_STMT_ASSIGN, name_tok->line, name_tok->col);
-    s->u.binding.name = str_dup(name_tok->text);
+    s->u.binding.name = name_tok->text;
     if (!parse_expr(p, &s->u.binding.value) || !expect_stmt_end(p)) {
         lang_stmt_free(s);
         return NULL;

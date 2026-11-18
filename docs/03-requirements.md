@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -139,6 +139,7 @@ source_of_truth: true
 | FR-83 | 清单交叉引用的规模化（ADR-0034）：①`(名字, 行)` 去重由「每条引用线性扫已收集表」改为**开放寻址哈希集**（FNV-1a，初始 256 槽、装载因子 0.7 翻倍，槽只存名字指针，名字副本归 `xrefs[]`）；②渲染期按符号聚合由「每条引用线性扫聚合表 + 每组线性查重行号 + 逐组 `qsort`」改为「下标数组按 `(名字, 行)` 排序 + 一次分组」；③聚合排序由插入排序改 `qsort`，键为「最小引用行 + 首次引用序」，保证同一行引用多个符号时的次序与原先逐字节一致。清单产物字节不变 | 已实现 |
 | FR-84 | `#const` 作用域查找的规模化（ADR-0035）：①绑定数 > 16 的作用域建**开放寻址索引**（FNV-1a、32 槽起、装载因子 0.7 翻倍，槽存「名字指针 + `v[]` 下标」，名字归 `Binding` 不复制）；②`n ≤ 16` 的作用域保持线性扫——宏/表达式调用帧是 1–5 项，建表要一次 `malloc`，`#macro` 循环里会赔回去；③`scope_lookup`/`scope_find` 沿父链逐层查找，每层各自决定走哈希还是线性，就近遮蔽与 `#local` 新鲜名语义不变 | 已实现 |
 | FR-85 | 末轮松弛结果复用为第一趟（ADR-0036）：①松弛轮不再「建完即销毁」，收敛（`changed == false`）时的 `Asm` 直接作为第一趟结果，省掉一次重复的完整第一趟；②`want_list`/`list` 在松弛轮内就绪，清单的语句地址仍由第一趟语义产生；③第二趟前统一重置 `has_cur_override`/`cur_override`、`cur`、`last_label`、`collect_branches`、`cpu_*`；④`--branch-relax none` 仍单独跑第一趟，两条路径共用后半段。布局、字节、符号序、重定位、清单与 xref 均不变 | 已实现 |
+| FR-86 | 前端文本驻留与所有权收敛（ADR-0037）：①新增 `LangPool`——FNV-1a 开放寻址去重 + 8 KiB 分块 arena，相同内容返回同一指针，整池一次性释放；②`LangTok.text`、`LangExpr` 的文本/函数名/运算符、AST 与 IR 语句的记号文本、模块各类名字、`Exec` 的绑定名与新鲜名全部改为 `const char *` **借用**池，释放路径（`lang_tokvec_free`、`lang_toklist_free`、`lang_expr_free`、`lval_free`、`lang_ir_free`）不再释放文本；③`merge_local_refs` 降级为指针复制——无 `.` 局部引用时直接沿用原切片（零分配），有 `.` 时只为「归属基.局部」驻留一次；④符号表、对象文件符号与重定位名保持自有（生命周期长于一次前端）。字节、诊断、清单与 xref 全部不变 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 
