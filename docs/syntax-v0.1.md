@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -648,6 +648,25 @@ call_helper()          // 执行时 helper 已存在，展开成功
   `local label '.name' without preceding non-local label`。
 - `..@N.name:`（`#local` 新鲜名）按完整名直接定义，不改变归属基。
   该拼写只由宏系统生成，源程序不能直接书写。
+- 名字的形态是标识符 `[A-Za-z_][A-Za-z0-9_]*`。`.`、`$`、`@`、数字开头
+  与非 ASCII 都不属于标识符字符，写出来会在更早的语句解析阶段失败
+  （`.:` 与 `$cs:` 都报 `expected label, directive or instruction`）；
+  点语法只有 `.name:` 这一种。`_cs`、`cs1`、`st0` 都是合法名字——
+  保留词按**整名**匹配，不做前缀判定。
+- **顶层标签名不得是「在操作数位置会被优先吃掉」的名字**：
+  - 寄存器名（`ax`/`al`/`rax`/`es`/`cs`/`ss`/`ds`/`xmm0`/`st` 等）报
+    `label name 'ax' is a register`；
+  - 尺寸前缀词（`byte`/`word`/`dword`/`qword`/`tword`）报
+    `label name 'byte' is a size specifier`。
+  理由是这类名字**定义得出来却永远引用不到**：`ax: nop` 之后 `jmp ax`
+  编的是 `FF E0`（间接跳寄存器），`byte:` 之后 `jmp byte` 直接报
+  「尺寸前缀需要内存操作数」。寄存器匹配不分大小写（`AX:` 同样报错），
+  但符号本身区分大小写（`Foo` 与 `foo` 是两个符号）。
+  助记符、伪指令、`far`/`near`/`short`/`strict`/`rel`、`rep` 族与
+  `lock` **不受限制**：它们只占语句位置，`mov: nop` + `jmp mov` 实测
+  编出 `90 EB FD`，标签可达。
+- 局部标签豁免上一条：`.ax:` / `.cs:` 里的 `.ax` / `.cs` 是另一个记号，
+  不会被寄存器表吃掉，实测可正常定义与引用（ADR-0015）。
 - 标签可以独占一条语句，也可以作为语句前缀（`start: db 1`）；一条
   语句允许连续的多个标签前缀，都定义在当前位置。
 - 标签的值是地址：`org 基址 + 段在输出中的偏移 + 段内偏移`。
@@ -1431,6 +1450,12 @@ dq 0x1234
   8086/286/386/486/586/P6 的边界门控到助记符级**（TC-010：`cpu 8086`
   下整段 `0F` 不可用、`cpu 286` 起可用但 386 专有形式仍拒）——还剩的
   缺口在位宽一侧（`bits 32`、`fs`/`gs` 段前缀、32 位宽度的分支，属 G4）。
+- **64 位模式下段寄存器的单字节 `push`/`pop` 已拒绝**（ADR-0014）：
+  `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/`pop ds`
+  七条报 `instruction 'push' is not available in 64-bit mode`——64 位
+  只剩 `fs`/`gs` 的 `0F A0`/`0F A8`，而 `fs`/`gs` 尚未登记为寄存器
+  （上一条）。`bits 16` 的七个单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/
+  `1F`）零变化，`push`/`pop` 的 gpr/mem 形式不受影响。
 - **16 位短编码只在 `bits 16` 生效**（ADR-0012 D1）：`inc ax` 在
   `bits 64` 仍是 `66 FF C0`、`xchg ax, bx` 仍是 `66 87 D8`、
   `add al, 1` 仍是 `80 C0 01`、`mov al, [0x1234]` 仍是

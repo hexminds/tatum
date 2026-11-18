@@ -259,6 +259,10 @@ static LangObjSym *asm_sym_order_append(Asm *a, const char *name) {
     return rec;
 }
 
+/* 定义见下方（放在 width_prefix 之后：要复用寄存器表与宽度词表）。
+ * 返回 1 = 寄存器名、2 = 尺寸前缀词、0 = 都不是（ADR-0015）。 */
+static int label_name_operand_word(const char *name);
+
 /* 处理语句的标签前缀链，返回首个非标签记号的下标。两趟都会更新
  * 归属基；只有第一趟真正定义符号。失败时 *ok 为 false。 */
 static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
@@ -273,6 +277,27 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
             /* name: 或 ..@N.name:（新鲜名按完整名处理） */
             const char *name = v[i].text;
             bool        fresh = strncmp(name, "..@", 3) == 0;
+            /* 名字在操作数位置会被优先解释成寄存器或尺寸前缀时，这个
+             * 标签定义出来也永远引用不到（ADR-0015）：`ax:` 之后的
+             * `jmp ax` 其实是 FF E0；`byte:` 之后的 `jmp byte` 直接报
+             * 「尺寸前缀需要内存操作数」。只判顶层裸名——`.name:` 的
+             * `.name` 是另一个记号，实测可正常引用，不在此列。 */
+            if (!fresh) {
+                int bad = label_name_operand_word(name);
+                if (bad == 1) {
+                    diag_error_at(a->file, v[i].line, v[i].col,
+                                  "label name '%s' is a register", name);
+                    *ok = false;
+                    return i;
+                }
+                if (bad == 2) {
+                    diag_error_at(a->file, v[i].line, v[i].col,
+                                  "label name '%s' is a size specifier",
+                                  name);
+                    *ok = false;
+                    return i;
+                }
+            }
             if (a->pass == 1) {
                 int sec = sec_current(a);
                 if (!lang_symtab_define(&a->syms, a->file, name, sec,
@@ -1150,6 +1175,27 @@ static int width_prefix(const char *s) {
     }
     if (strcasecmp(s, "tword") == 0) {
         return 10;
+    }
+    return 0;
+}
+
+/* ADR-0015：这个名字能不能当标签，取决于它在**操作数位置**会不会被
+ * 优先解释成别的东西。只认三个来源，不维护第二张保留字清单：
+ *   - 寄存器表命中（GPR、向量寄存器、mm/k、段寄存器 es/cs/ss/ds）；
+ *   - 宽度词表命中（byte/word/dword/qword/tword）；
+ *   - 字面量 st（`st(0)` 语法会先吃掉它，但未登记在 regs.dat）。
+ * 助记符、伪指令、far/near/short、rep 族与 lock 只占语句位置，实测
+ * 定义成标签后都能被 jmp 正常引用，因此不在拒绝之列。
+ * 返回 1 = 寄存器名、2 = 尺寸前缀词、0 = 都不是。 */
+static int label_name_operand_word(const char *name) {
+    if (strcasecmp(name, "st") == 0) {
+        return 1;
+    }
+    if (reg_lookup(name) != NULL) {
+        return 1;
+    }
+    if (width_prefix(name) != 0) {
+        return 2;
     }
     return 0;
 }
@@ -4188,6 +4234,16 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         if (f->only64 && a->bits != 64) {
             diag_error_at(a->file, line, col,
                           "instruction '%s' is only available in 64-bit mode",
+                          d->mn);
+            return false;
+        }
+        /* n64 是 only64 的镜像：16/32 位合法、64 位拒绝（push/pop 段寄存器
+         * 的单字节形式 06/07/0E/16/17/1E/1F）。判据用 bits == 64 而不是
+         * 「列出 16 与 32」，因为 64 位是唯一让这些形式非法的模式；
+         * bits 32 落地后这七条天然放行，不必再改这里。 */
+        if (f->n64 && a->bits == 64) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' is not available in 64-bit mode",
                           d->mn);
             return false;
         }

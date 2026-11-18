@@ -82,6 +82,9 @@ BAD_ROWS = [
      "vgx imm GPR.NONE:90/n -\n"
      "$vg imm GPR.NONE:90/n -",
      "immediately"),
+    ("n64 只属于 FIXED，GPR 规格不接受该前缀",
+     "vfoo gpr32 GPR.n64.NONE:90/o -",
+     "unsupported encoding spec"),
 ]
 
 # 正向用例：(描述, 追加的数据行, 期望出现在生成输出中的片段；
@@ -103,6 +106,9 @@ GOOD_ROWS = [
      "$vg gprmW,gprW  GPR.NONE:{p}/s    -\n"
      "$vg gprmW,imm   GPR.NONE:{p+1}/0+iz -",
      "/* vb */"),
+    ("FIXED 的 n64 模式限定被解析并写入 n64 字段",
+     "vfoo es FIXED.n64.06 -",
+     ".n64 = 1"),
 ]
 
 

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -234,6 +234,41 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：`FIXED.n64` 非 64 位限定（TC-014 / BUG-014）
+
+`bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/
+`pop ds` 七条一直编出单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），而
+64 位模式整族已取消（只剩 `fs`/`gs` 的 `0F A0`/`0F A8`）。根因是
+`FIXED` 的编码串只认 `o16`/`o32`/`m64` 三个前缀，其中 `m64` 表达的是
+「**仅** 64 位」；这七条要的恰好是反方向——「除 64 位以外都合法」。
+
+| 改动 | 位置 |
+| --- | --- |
+| `ENC_FIXED_RE` 的前缀组加 `n64` | `tools/gen_insn_tables.py` |
+| `InsnForm` 加 `n64` 字段、发射 `.n64 = %d` | 生成器 + `src/lang_insn_tables.h`（重生成） |
+| 七行加 `n64.` 前缀（如 `FIXED.n64.06`） | `tools/insns.dat` |
+| 64 位报 `not available in 64-bit mode` | `src/lang_asm.c` 的 `emit_insn_form`，与 `only64` 相邻 |
+
+**判据是 `bits == 64`，不是「列出 16 与 32」**：64 位是唯一让这七条非法
+的模式；`bits 32` 落地（G4）后它们天然合法，写死 16/32 等于留下一条将来
+必须改的断言。
+
+**放在发射阶段而不是匹配阶段**：`B16`/`B64` 那类模式限定是「同一操作数
+签名的两种形态里挑一个」，必须在匹配时筛掉；这七条没有竞争形式，若在
+匹配阶段跳过该形式，匹配会落到别的形式上空手，最终诊断退化成
+`operand 1 of 'push' must be …`——把「这条指令不能编」误报成「操作数
+不对」。`only64` 的现成位置就在发射阶段，`n64` 与它对称。
+
+**前缀写小写 `n64`**：与既有的 `FIXED.o16`/`FIXED.m64` 同风格（数据文件里
+`FIXED` 的前缀一律小写）；`N64` 只是叙述里的名字。
+
+**验证**：`test_lang_asm` 7060 → 7098 项（7 条 64 位负例、7 条 16 位正例、
+同族 `push`/`pop` 的 gpr/mem 形式不受波及、`push fs`/`gs` 仍报 `undefined
+symbol` 以锁住已知缺口）；`check_insn_tables.py` 补一正一反样例
+（`FIXED.n64.06` 须写入 `.n64 = 1`，`GPR.n64.…` 仍须按
+`unsupported encoding spec` 拒绝）；`bits 16` 字节零变化，
+`nasm_diff_8086` 299 例零变化（矩阵全部是 `bits 16`）。
 
 ### 2026-11-18：G6 前置 `0F` 门控与长条件分支展开（TC-010 / ADR-0012 D2/D3）
 

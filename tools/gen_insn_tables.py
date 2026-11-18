@@ -352,7 +352,7 @@ ENC_LEGACY_RE = re.compile(
 #   o32  该形式是 32 位操作数指令：默认操作数为 16 时先发 0x66（CWDE 等）。
 #   m64  该形式只在 64 位模式下可编码（CDQE/CQO/SWAPGS 等 64 位专属）。
 ENC_FIXED_RE = re.compile(
-    r"^FIXED\.(?:(o16|o32|m64)\.)?((?:[0-9A-Fa-f]{2}){1,4})"
+    r"^FIXED\.(?:(o16|o32|m64|n64)\.)?((?:[0-9A-Fa-f]{2}){1,4})"
     r"(?:\.(rep|repc))?$"
 )
 
@@ -486,7 +486,7 @@ class Form:
                  lig: int = 0, bcst: int = 0, er: int = 0,
                  sae: int = 0, op16: int = 0, op32: int = 0,
                  only64: int = 0, b16: int = 0, b64: int = 0,
-                 d16: int = 0) -> None:
+                 d16: int = 0, n64: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -520,6 +520,7 @@ class Form:
         self.op16 = op16
         self.op32 = op32
         self.only64 = only64
+        self.n64 = n64
         self.b16 = b16
         self.b64 = b64
         self.d16 = d16
@@ -786,6 +787,7 @@ def parse() -> list[Form]:
                         op16 = 1 if m.group(1) == "o16" else 0
                         op32 = 1 if m.group(1) == "o32" else 0
                         only64 = 1 if m.group(1) == "m64" else 0
+                        n64 = 1 if m.group(1) == "n64" else 0
                         flags = []
                         pp = map_ = opc = 0
                         store = nomodrm = ib = False
@@ -926,7 +928,7 @@ def parse() -> list[Form]:
                                     l = L_AUTO
         # 只有 FIXED 分支会设置模式限定，其余清零。
         if kind != 2:
-            op16 = op32 = only64 = 0
+            op16 = op32 = only64 = n64 = 0
         if kind not in (4, 8):
             d16 = b16 = b64 = 0
 
@@ -1112,7 +1114,7 @@ def parse() -> list[Form]:
                           store, kind, fix, feat_key, lineno, esc, x87mode,
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
-                          op32, only64, b16, b64, d16=d16))
+                          op32, only64, b16, b64, d16=d16, n64=n64))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1225,6 +1227,8 @@ typedef struct {
     unsigned char op16;   /* kind=2：16 位操作数形式，默认操作数为 32/64 时先发 0x66 */
     unsigned char op32;   /* kind=2：32 位操作数形式，默认操作数为 16 时先发 0x66 */
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
+    unsigned char n64;    /* kind=2：非 64 位模式才可编码（push/pop 段寄存器的
+                           * 单字节形式：64 位下非法，16/32 位合法） */
     unsigned char b16;    /* kind=4：仅 bits 16 可选（push imm 的 iw 形式） */
     unsigned char b64;    /* kind=4：仅 64 位模式可选（push imm 的 is 形式） */
     unsigned char d16;    /* kind=4：默认操作数宽度 16（bits 16 下不发 0x66） */
@@ -1309,7 +1313,8 @@ def generate(forms: list[Form]) -> str:
                      ".w = %d, .l = 0x%02X, .store = %d, .kind = %d, "
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .op16 = %d, "
-                     ".op32 = %d, .only64 = %d, .b16 = %d, .b64 = %d, "
+                     ".op32 = %d, .only64 = %d, .n64 = %d, .b16 = %d, "
+                     ".b64 = %d, "
                      ".d16 = %d, "
                      ".imm = %d, "
                      ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
@@ -1322,7 +1327,7 @@ def generate(forms: list[Form]) -> str:
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.op16,
-                        f.op32, f.only64, f.b16, f.b64, f.d16, f.imm,
+                        f.op32, f.only64, f.n64, f.b16, f.b64, f.d16, f.imm,
                         f.modrm,
                         f.br, f.opc2, f.tuple, f.nomask, f.lig, f.bcst,
                         f.er, f.sae,

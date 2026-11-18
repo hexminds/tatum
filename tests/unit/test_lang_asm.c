@@ -12609,6 +12609,96 @@ static void run_tests(void) {
     asm_fail("bits 16\nmov al, word [0x1234]\n");
 
 
+    /* ---------------- FIXED 的 n64 模式限定（ADR-0014 / TC-014） ----------------
+     * 段寄存器 push/pop 的单字节形式（06/07/0E/16/17/1E/1F）自 8086 起
+     * 可用，但 64 位模式整族被取消（只剩 fs/gs 的 0F A0/0F A8）。n64 是
+     * only64 的镜像：判据是 bits == 64，不是「列出 16 与 32」。 */
+
+    /* 64 位：七条全部报错。 */
+    asm_fail_msg("bits 64\npush es\n", "is not available in 64-bit mode");
+    asm_fail_msg("bits 64\npop es\n", "is not available in 64-bit mode");
+    asm_fail_msg("bits 64\npush cs\n", "is not available in 64-bit mode");
+    asm_fail_msg("bits 64\npush ss\n", "is not available in 64-bit mode");
+    asm_fail_msg("bits 64\npop ss\n", "is not available in 64-bit mode");
+    asm_fail_msg("bits 64\npush ds\n", "is not available in 64-bit mode");
+    asm_fail_msg("bits 64\npop ds\n", "is not available in 64-bit mode");
+    /* 16 位：七个单字节操作码零变化（此前的行为必须锁住）。 */
+    asm_ok("bits 16\npush es\n", (const unsigned char *)"\x06", 1);
+    asm_ok("bits 16\npop es\n", (const unsigned char *)"\x07", 1);
+    asm_ok("bits 16\npush cs\n", (const unsigned char *)"\x0E", 1);
+    asm_ok("bits 16\npush ss\n", (const unsigned char *)"\x16", 1);
+    asm_ok("bits 16\npop ss\n", (const unsigned char *)"\x17", 1);
+    asm_ok("bits 16\npush ds\n", (const unsigned char *)"\x1E", 1);
+    asm_ok("bits 16\npop ds\n", (const unsigned char *)"\x1F", 1);
+    /* n64 只挡段寄存器的单字节形式，同族的 gpr/mem 形式不受影响。 */
+    asm_ok("bits 64\npush rax\n", (const unsigned char *)"\x50", 1);
+    asm_ok("bits 64\npop rbx\n", (const unsigned char *)"\x5B", 1);
+    asm_ok("bits 64\npush [rax]\n", (const unsigned char *)"\xFF\x30", 2);
+    /* fs/gs 仍未登记为寄存器，报的是符号未定义——属 16 位边角的缺口，
+     * 不是 n64 的遗漏（ADR-0014 方案 (E) 明确拆到另一张卡）。 */
+    asm_fail_msg("bits 64\npush fs\n", "undefined symbol 'fs'");
+    asm_fail_msg("bits 64\npush gs\n", "undefined symbol 'gs'");
+
+
+    /* ---------------- 标签名不得是寄存器或宽度词（ADR-0015 / TC-015） ----------------
+     * 判据不是「保留字清单」，而是「这个名字在操作数位置会不会被优先
+     * 解释成别的东西」：被吃掉的标签永远引用不到（`ax:` 之后 `jmp ax`
+     * 编成 FF E0），所以拒绝；助记符、伪指令、修饰词、前缀词只占语句
+     * 位置，定义后仍能 `jmp` 引用，一律放行。 */
+
+    /* 寄存器类 9 条：通用、段、向量、64 位与 x87 栈寄存器。 */
+    asm_fail_msg("bits 16\nax: nop\n", "label name 'ax' is a register");
+    asm_fail_msg("bits 16\nal: nop\n", "label name 'al' is a register");
+    asm_fail_msg("bits 16\nes: nop\n", "label name 'es' is a register");
+    asm_fail_msg("bits 16\ncs: nop\n", "label name 'cs' is a register");
+    asm_fail_msg("bits 16\nss: nop\n", "label name 'ss' is a register");
+    asm_fail_msg("bits 16\nds: nop\n", "label name 'ds' is a register");
+    asm_fail_msg("bits 16\nxmm0: nop\n", "label name 'xmm0' is a register");
+    asm_fail_msg("bits 16\nrax: nop\n", "label name 'rax' is a register");
+    asm_fail_msg("bits 16\nst: nop\n", "label name 'st' is a register");
+    /* 判定不分大小写：符号本身区分大小写，但这张表按寄存器匹配。 */
+    asm_fail_msg("bits 16\nAX: nop\n", "label name 'AX' is a register");
+    /* 尺寸前缀词 5 条。 */
+    asm_fail_msg("bits 16\nbyte: nop\n",
+                 "label name 'byte' is a size specifier");
+    asm_fail_msg("bits 16\nword: nop\n",
+                 "label name 'word' is a size specifier");
+    asm_fail_msg("bits 16\ndword: nop\n",
+                 "label name 'dword' is a size specifier");
+    asm_fail_msg("bits 16\nqword: nop\n",
+                 "label name 'qword' is a size specifier");
+    asm_fail_msg("bits 16\ntword: nop\n",
+                 "label name 'tword' is a size specifier");
+    /* 正例：语句级关键字当标签仍可定义、可引用（90 + EB FD）。 */
+    asm_ok("bits 16\nstart: nop\n", (const unsigned char *)"\x90", 1);
+    asm_ok("bits 16\nmov: nop\njmp mov\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    asm_ok("bits 16\norg: nop\njmp org\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    asm_ok("bits 16\nbits: nop\njmp bits\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    asm_ok("bits 16\nfar: nop\njmp far\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    asm_ok("bits 16\nshort: nop\njmp short\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    asm_ok("bits 16\nrep: nop\njmp rep\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    /* 整名匹配：近似名不是保留词。 */
+    asm_ok("bits 16\n_cs: nop\njmp _cs\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    asm_ok("bits 16\nst0: nop\njmp st0\n",
+           (const unsigned char *)"\x90\xEB\xFD", 3);
+    /* 局部标签豁免：`.ax` / `.loop` 是另一个记号，没被吃掉。 */
+    asm_ok("bits 16\nbase: nop\n.ax: nop\njmp .ax\n",
+           (const unsigned char *)"\x90\x90\xEB\xFD", 4);
+    asm_ok("bits 16\nstart: nop\n.loop: jmp .loop\n",
+           (const unsigned char *)"\x90\xEB\xFE", 3);
+    /* 段前缀词与方括号内的段超越不受影响（ADR-0013 / ADR-0009）。 */
+    asm_ok("bits 16\ncs xlatb\n", (const unsigned char *)"\x2E\xD7", 2);
+    asm_ok("bits 16\nmov ax, cs:[si]\n",
+           (const unsigned char *)"\x2E\x8B\x04", 3);
+
+
     /* ---------------- 清单输出（LangAsmOptions.listing / --list） ---------------- */
 
     /* bin + 16 位：段标记、4 位地址列、字节列与源码列；清单不改变输出字节 */

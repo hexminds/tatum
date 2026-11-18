@@ -1789,18 +1789,18 @@ push        imm               GPR.B64.NONE:68/n+is     i80186
 # 阶段硬报「64 位操作数不可用」且不回退——这正是 BUG-013 的成因。
 push        m64               GPR.D64.B64.NONE:FF/6    -
 push        m16               GPR.D16.NONE:FF/6        -
-push        es                FIXED.06                 -
-push        cs                FIXED.0E                 -
-push        ss                FIXED.16                 -
-push        ds                FIXED.1E                 -
+push        es                FIXED.n64.06             -
+push        cs                FIXED.n64.0E             -
+push        ss                FIXED.n64.16             -
+push        ds                FIXED.n64.1E             -
 
 pop         gpr16             GPR.NONE:58/o            -
 pop         gpr64             GPR.D64.NONE:58/o         -
 pop         m64               GPR.D64.B64.NONE:8F/0    -
 pop         m16               GPR.D16.NONE:8F/0        -
-pop         es                FIXED.07                 -
-pop         ss                FIXED.17                 -
-pop         ds                FIXED.1F                 -
+pop         es                FIXED.n64.07             -
+pop         ss                FIXED.n64.17             -
+pop         ds                FIXED.n64.1F             -
 
 ret         void              FIXED.C3                 -
 ret         imm               GPR.NONE:C2/n+iw         -

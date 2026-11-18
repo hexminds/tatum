@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2469,3 +2469,68 @@ source_of_truth: true
 - **影响面**：`bits 64` 字节零变化（映射级只在无 i286 时触发，展开只在
   `bits 16` 且无 i386）；`bits 16` + 默认 cpu 仍用 `0F 8x`，Golden 不变；
   `insns.dat` 只改 feature 列（第 4 列），形式数 2209 / 助记符 1042 不变。
+
+## 2026-11-18 `FIXED.n64` 非 64 位限定（TC-014 / ADR-0014，BUG-014）
+
+- **问题**：`bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/
+  `push ds`/`pop ds` 七条一直编出单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），
+  而 64 位模式只剩 `fs`/`gs` 的 `0F A0`/`0F A8`。根因是 `FIXED` 的编码串
+  只认 `o16`/`o32`/`m64` 三个前缀，`m64` 表达的是「**仅** 64 位」；这七条
+  要的是反方向——「除 64 位以外都合法」。
+- **取向**：新增 `FIXED.n64.*`，判据是 `bits != 64` 而不是「列出 16 与 32」
+  ——64 位是唯一让这七条非法的模式，`bits 32`（G4）落地后天然放行，写死
+  16/32 等于留一条将来必改的断言。判定放在 `emit_insn_form`，与 `only64`
+  相邻，**不放匹配阶段**：`B16`/`B64` 那种是「同一签名的两形态里挑一个」，
+  而这七条没有竞争形式，在匹配阶段跳过会落到别的形式上空手，诊断退化成
+  `operand 1 of 'push' must be …`，把「这条指令不能编」误报成「操作数不对」。
+- **踩坑一**：`n64` 加在 `Form.__init__` 的 `only64` 与 `b16` 之间，位置参数
+  整体错位，报 `TypeError: Form.__init__() got multiple values for argument
+  'n64'`。改法是把新字段挪到参数表末尾、只按关键字传
+  （`d16=d16, n64=n64`）——位置绑定在这份生成器里已经踩过一次（2026-11-10
+  的 Form 构造错位事故），新增字段一律按关键字走。
+- **踩坑二**：数据里先写成 `FIXED.N64.06`（大写），生成器报
+  `unsupported encoding spec`。`FIXED` 的前缀在数据文件里一律小写
+  （`FIXED.o16.98`/`FIXED.m64.4898`），正则也只认小写；`N64` 只是叙述里的
+  名字，落到 `insns.dat` 要写 `n64.`。顺带把七行的编码列重新补空格到同一
+  列宽，`-` 列不歪。
+- **验证**：`test_lang_asm` 7060 → **7098** 项（7 条 64 位负例、7 条 16 位
+  正例、`push`/`pop` 的 gpr/mem 形式不波及、`push fs`/`gs` 仍报
+  `undefined symbol` 以锁住已知缺口）；`check_insn_tables.py` 补一正一反
+  样例（`FIXED.n64.06` 须写入 `.n64 = 1`；`GPR.n64.NONE:…` 仍按
+  `unsupported encoding spec` 拒绝）；`bits 16` 七个字节零变化，
+  `nasm_diff_8086` 299 例零变化（矩阵全为 `bits 16`）；完整 Debug ctest
+  232/232。
+- **影响面**：`bits 64` 七条由静默编出改为报错；`bits 16` 零变化；生成物
+  只多一个 `n64` 字段（2209 形式 / 1042 助记符不变）。
+
+## 2026-11-18 标签名不得是寄存器或宽度词（TC-015 / ADR-0015，BUG-018a）
+
+- **问题**：`<名字>:` 在语句开头被无条件当标签定义，名字不与任何表校验。
+  `cs: xlatb`（IBM 5150 BIOS 的 `XLAT CS:表`）被读成「标签 `cs` + `xlatb`」，
+  段超越静默消失，产物 `D7` 去读 DS；`ax:`/`byte:` 这类名字则**定义得出来
+  却永远引用不到**——`ax: nop` 之后 `jmp ax` 编的是 `FF E0`（间接跳寄存器），
+  `byte:` 之后 `jmp byte` 报「尺寸前缀需要内存操作数」。
+- **口径修正（用户质疑「cs/ax 做标签为什么不允许，现在不冲突啊」）**：
+  把 30 余个保留词逐个定义成标签再用 `jmp` 回引，结果一分为二——
+  **引不到**的只有寄存器（`ax`→`FF E0`、`cs`/`xmm0`/`st`→「必须立即数」、
+  `rax`→「64 位操作数不可用」）与五个宽度词（→「尺寸前缀需要内存操作数」）；
+  **引得到**的包括 `mov`、`org`/`section`/`bits`/`cpu`/`align`/`global`/
+  `extern`/`db`–`dq`/`resb`/`segment`、`far`/`near`/`short`/`strict`/`rel`、
+  `rep`/`lock`，全部 `90 EB FD`。它们只占语句位置，与操作数位置不冲突，
+  于是初版 ADR 里「拒绝全部保留字」的 D2 整段作废。
+- **第二处收窄**：局部标签 `.ax:` 也**引得到**（`base: nop` + `.ax: nop` +
+  `jmp .ax` → `90 90 EB FD`，NASM 3.02 同），因为 `.ax` 是另一个记号，
+  不会被寄存器表吃掉；按同一判据豁免，只判顶层裸名。
+- **取向**：判据落成一句话——「这个名字在操作数位置会不会被优先解释成别的
+  东西」。实现只认三个来源：`reg_lookup` 命中、`width_prefix` 命中、字面量
+  `st`；不维护第二张保留字清单，也不复用 `prefix_kind`/`is_data_directive`。
+  校验点在 `asm_labels` 的顶层 `name:` 定义处、`lang_symtab_define` 之前，
+  两趟都判（第二趟放行会拿着未定义的符号继续编）。寄存器判定不分大小写
+  （`AX:` 同拒，实测 `jmp AX` 也是 `FF E0`），符号本身仍区分大小写。
+- **验证**：`test_lang_asm` 7098 → **7154** 项（15 条负例 + 13 条正例，正例
+  逐条锁字节：六个语句级关键字标签、`_cs`/`st0` 的整名匹配、`.ax`/`.loop`
+  的局部豁免、`cs xlatb`=`2E D7`、`mov ax, cs:[si]`=`2E 8B 04`）；既有
+  Golden、`nasm_diff_8086`、`iced_check_8086` 零变化；完整 ctest 232/232。
+- **影响面**：此前静默通过的 14 类写法改为报错；`docs/keywords.md` 是宏语言
+  参考（M6），与汇编器标签名无关，规则只落在 `syntax-v0.1.md` §9.1（卡里列
+  了 keywords.md，属判断失误，记为偏离项）。
