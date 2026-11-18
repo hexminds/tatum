@@ -129,10 +129,16 @@
 #     +st 栈寄存器形式：ModRM = 基字节 + st(i).code（基字节低 3
 #         位必须为 0）；操作数表须恰有一个 st，其余为 st0。
 #     WAIT 表示先发射 0x9B（如 fstsw 的 9B DF E0）。
-#   GPR.[D64.]<map>:<操作码>(/r|/N|/n|/o|/s)[+立即数]
+#   GPR.[flag.]*<map>:<操作码>(/r|/N|/n|/o|/s)[+立即数]
 #     通用寄存器形式：操作数宽度由 gpr/gprm 族或固定宽度类型推导，
 #     宽度 2 发射 0x66，宽度 8 发射 REX.W；D64 表示默认 64 位操作数
-#     （不发射 REX.W，用于 push/pop 等）。
+#     （不发射 REX.W，用于 push/pop 等）；D16 表示默认 16 位操作数。
+#     模式旗标（互斥，参与**匹配**过滤；D64/D16 只影响发射）：
+#       B16 / B32 / B64   只在 bits 16 / 32 / 64 可选
+#                         （`push imm` 的 iw / id / is 三行即如此分工）。
+#       N64               非 64 位模式才可选（`push eax` 的 r32 行）。
+#       N66               宽度 2 时不发射 0x66（描述符指令 8E 行；
+#                         注意 8C 行**不能**加，见 ADR-0018）。
 #     map     NONE | 0F。
 #     /r      ModRM.reg = 第一操作数；/N（N 为 0..7）ModRM.reg = N。
 #     /s      存储形式：ModRM.reg = 最后一个非立即数操作数，
@@ -144,10 +150,14 @@
 #             io=操作数宽度（1/2/4/8 字节）、
 #             n1=隐式 1（末尾操作数须为常量 1，**不发射立即数字节**，
 #             用于 8086 的 D0/D1；只能用 B16 限定在 16 位模式）。
-#   BR.<jmp|jcc|call>:<近操作码>[:<短操作码>]
+#   BR.[A16.|A32.|A64.]<jmp|jcc|call|sjmp>:<近操作码>[:<短操作码>]
 #     直接分支形式：操作数表必须恰为 imm（标签或常量目标）。
 #     jmp 的近/短操作码为 E9/EB；jcc 为 80+cc/70+cc；call 仅有 E8。
 #     短分支在布局松弛不满足 rel8 时自动改用近分支。
+#     A16/A32/A64 是**指令级地址尺寸**（只允许与 sjmp 组合）：E3 数哪个
+#     计数寄存器由地址尺寸决定，与模式默认值不一致时发射 0x67
+#     （`bits 32` 的 `jcxz` = `67 E3`）。`jcxz`=A16、`jecxz`=A32、
+#     `jrcxz`=A64；`loop` 一族不带限定（数默认尺寸的寄存器）。
 # - 所需扩展：gen_cpu_tables.py FEATURES 中的键，或 - 表示不限制。
 #
 # 新增指令涉及的改动范围（三层边界，详见 docs/design-insn-tables.md
@@ -1831,7 +1841,12 @@ push        gpr16             GPR.NONE:50/o            -
 push        gpr32             GPR.N64.NONE:50/o         i386
 push        gpr64             GPR.D64.NONE:50/o         -
 push        imm               GPR.NONE:6A/n+ibs        i80186
+# 68 的立即数宽度跟着**模式默认操作数尺寸**走（ADR-0024 D3）：
+# bits 16 → iw、bits 32 → id、bits 64 → is（32 位符号扩展到 64）。
+# 三行靠 B16/B32/B64 互斥，不共用一行——共享宽度 `gw` 会按值的
+# 大小挑宽度，`push 0xFFFF` 就会被编成 4 字节。
 push        imm               GPR.B16.NONE:68/n+iw     i80186
+push        imm               GPR.B32.NONE:68/n+id     i80186
 push        imm               GPR.B64.NONE:68/n+is     i80186
 # push/pop 的内存形式靠**模式门控 + 默认宽度**分工，不能拆成两行同类型词
 # （生成器把「同签名 + 同立即数码」判为歧义行，直接拒绝）。分工如下：
@@ -1942,8 +1957,11 @@ pushfd      void              FIXED.o32.n64.9C         i386
 popfd       void              FIXED.o32.n64.9D         i386
 # pusha/popa 是 16 位压栈、pushad/popad 是 32 位压栈，两者在 64 位模式
 # 都不存在（n64）。pusha 在 32 位模式补 66 属 S5 的后话。
-pusha       void              FIXED.o16.n64.60         i80186
-popa        void              FIXED.o16.n64.61         i80186
+# pusha/popa 压的是**默认宽度**的通用寄存器组：bits 16 → 8 个 16 位
+# 寄存器（60）、bits 32 → 8 个 32 位寄存器（60，同一个操作码）。
+# 故不能写 o16（那是「强制 16 位操作数」），写成模式默认（ADR-0024 D4）。
+pusha       void              FIXED.n64.60             i80186
+popa        void              FIXED.n64.61             i80186
 pushad      void              FIXED.o32.n64.60         i386
 popad       void              FIXED.o32.n64.61         i386
 wait        void              FIXED.9B                 -
@@ -1983,9 +2001,12 @@ call        ptr1616           FAR.9A                   i8086
 call        gpr32             GPR.N64.NONE:FF/2        i386
 call        m32               GPR.N64.NONE:FF/2        i386
 call        rm64              GPR.D64.NONE:FF/2        -
-# 远指针装载：`les`/`lds` 的源是 m16:16，`far` 可省略（与 NASM 一致）。
-les         r16,mfarld        GPR.B16.D16.NONE:C4/r    i8086
-lds         r16,mfarld        GPR.B16.D16.NONE:C5/r    i8086
+# 远指针装载：`les`/`lds` 的源是 m16:16（16 位目的）或 m16:32（32 位目的），
+# `far` 可省略（与 NASM 一致）。
+# gprW 覆盖 16 与 32 位目的寄存器（`bits 32` 的 `les eax, [eax]` = `C4 00`、
+# `les ax, [eax]` = `66 C4 00`）；64 位模式里 C4/C5 是 VEX 前缀，故用 N64。
+les         gprW,mfarld       GPR.N64.NONE:C4/r         i8086
+lds         gprW,mfarld       GPR.N64.NONE:C5/r         i8086
 # 386 的三条远指针装载（ADR-0021 D4）：0F B2/B4/B5 在 64 位模式合法，
 # 不加 B16（与 C4/C5 不同——那两个字节在 64 位模式是 VEX 前缀）。
 # gprW 覆盖 16/32/64（F_NO_BYTE 排除 al 那类），0x66 与 REX.W 由 S1 的
@@ -1997,7 +2018,14 @@ $group jcc {jo:80, jno:81, jb:82, jc:82, jnae:82, jae:83, jnb:83, jnc:83, je:84,
 $jcc imm BR.jcc:{p}:{p-16} -
 
 # jcxz/loop 一族只有 rel8 形式，不参与近分支松弛。
-jcxz        imm               BR.sjmp:E3               -
+# E3 数哪个计数寄存器**由地址尺寸决定**，不由模式决定：`jcxz` 数 CX、
+# `jecxz` 数 ECX、`jrcxz` 数 RCX。地址尺寸与模式默认值不一致时发 0x67
+# （`bits 32` 的 `jcxz` = `67 E3`），故三条各带一个 A16/A32/A64 限定
+# （ADR-0024 D5）。`loop` 一族不带限定——它们恒数默认尺寸的寄存器。
+# 64 位模式下地址尺寸只有 64 与 32 两种，`jcxz` 在那里无编码。
+jcxz        imm               BR.A16.sjmp:E3           -
+jecxz       imm               BR.A32.sjmp:E3           i386
+jrcxz       imm               BR.A64.sjmp:E3           -
 loop        imm               BR.sjmp:E2               -
 loope       imm               BR.sjmp:E1               -
 loopne      imm               BR.sjmp:E0               -

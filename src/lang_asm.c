@@ -1312,7 +1312,7 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     op->scale = 1;
 
     if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "rel") == 0) {
-        if (a->bits == 16) {
+        if (a->bits != 64) {
             diag_error_at(a->file, v[0].line, v[0].col,
                           "'rel' is only available in 64-bit mode");
             return false;
@@ -1509,23 +1509,34 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 free(terms);
                 return false;
             }
-            /* 地址尺寸由操作数决定（ADR-0023 D1）：16 位或 32 位。
-             * 16 位寻址只有 bx/bp/si/di 四者，且组合受 ModRM 的 8 种 rm
-             * 编码约束（SDM 表 2-2），没有比例变址；32 位寻址是任意 GPR
-             * 加 SIB，两者都由 mem_analyze 按宽度分支。 */
-            if (a->bits == 16) {
-                if (r->width == 8) {
+            /* 地址尺寸由操作数决定（ADR-0023 D1）。16 位与 32 位模式都能
+             * 用 16 位或 32 位地址寄存器（跨尺寸由 0x67 表达），64 位模式
+             * 只能用 32 或 64 位（长模式没有 16 位寻址）。16 位寻址只有
+             * bx/bp/si/di 四者，组合受 ModRM 的 8 种 rm 编码约束
+             * （SDM 表 2-2），没有比例变址；32 位寻址是任意 GPR 加 SIB。 */
+            if (a->bits == 64) {
+                if (r->width == 2) {
                     diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "64-bit address register is not available "
-                                  "in 16-bit mode");
+                                  "16-bit addressing is not available in "
+                                  "64-bit mode");
                     free(dt);
                     free(terms);
                     return false;
                 }
-                if (r->width != 2 && r->width != 4) {
+                if (r->width != 4 && r->width != 8) {
                     diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "address register must be a 16- or 32-bit "
-                                  "general register in 16-bit mode");
+                                  "address register must be a 32- or 64-bit "
+                                  "general register");
+                    free(dt);
+                    free(terms);
+                    return false;
+                }
+            } else {
+                if (r->width == 8) {
+                    diag_error_at(a->file, tv[0].line, tv[0].col,
+                                  "64-bit address register is not available "
+                                  "in %d-bit mode",
+                                  a->bits);
                     free(dt);
                     free(terms);
                     return false;
@@ -1549,30 +1560,26 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                         return false;
                     }
                     has_scale = false;
-                } else if (r->code >= 8) {
-                    /* 16 位模式没有 REX，r8d..r15d 编不出来。 */
+                } else if (r->width == 4) {
+                    if (a->bits == 16 && r->code >= 8) {
+                        /* 16 位模式没有 REX，r8d..r15d 编不出来。 */
+                        diag_error_at(a->file, tv[0].line, tv[0].col,
+                                      "register '%s' is not available in "
+                                      "16-bit mode",
+                                      r->name);
+                        free(dt);
+                        free(terms);
+                        return false;
+                    }
+                } else {
                     diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "register '%s' is not available in 16-bit "
-                                  "mode",
-                                  r->name);
+                                  "address register must be a 16- or 32-bit "
+                                  "general register in %d-bit mode",
+                                  a->bits);
                     free(dt);
                     free(terms);
                     return false;
                 }
-            } else if (r->width == 2) {
-                diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "16-bit addressing is not available in "
-                              "64-bit mode");
-                free(dt);
-                free(terms);
-                return false;
-            } else if (r->width != 4 && r->width != 8) {
-                diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "address register must be a 32- or 64-bit "
-                              "general register");
-                free(dt);
-                free(terms);
-                return false;
             }
             if (has_scale) {
                 /* index 字段只有 3 位、值 4 表示「无变址」，故 esp/rsp
@@ -1771,10 +1778,10 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             if (!reg_cpu_allows(a, sr, v[i].line, v[i].col)) {
                 return false;
             }
-            if (a->bits != 16) {
+            if (a->bits == 64) {
                 diag_error_at(a->file, v[i].line, v[i].col,
-                              "segment override is only available in 16-bit "
-                              "mode");
+                              "segment override is only available in 16- and "
+                              "32-bit modes");
                 return false;
             }
             op->seg = sr;
@@ -2290,15 +2297,15 @@ static bool expect_nops(Asm *a, const char *mn, int got, int want, int line,
 static bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
                       const MemEnc *me, const Operand *ops, int nops, int line,
                       int col, int *rex_out, bool *need_out) {
-    if (a->bits == 16) {
-        /* 16 位模式没有 REX：8 位寄存器只有 al..bh，寄存器编号也只到 7，
-         * 出现 r8..r15/spl..dil 一类寄存器直接拒绝，不能静默丢位。 */
+    if (a->bits != 64) {
+        /* 16/32 位模式都没有 REX：8 位寄存器只有 al..bh，寄存器编号也只到
+         * 7，出现 r8..r15/spl..dil 一类寄存器直接拒绝，不能静默丢位。 */
         for (int i = 0; i < nops; i++) {
             if (ops[i].kind == OP_REG &&
                 (ops[i].reg->code >= 8 || ops[i].reg->force_rex)) {
                 diag_error_at(a->file, line, col,
-                              "register '%s' is not available in 16-bit mode",
-                              ops[i].reg->name);
+                              "register '%s' is not available in %d-bit mode",
+                              ops[i].reg->name, a->bits);
                 return false;
             }
         }
@@ -2584,24 +2591,20 @@ static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (t->kind != LANG_TOK_NUMBER || !lang_parse_int(t->text, &v)) {
         diag_error_at(a->file, t->line, t->col,
-                      "bits requires a numeric value (16 or 64)");
+                      "bits requires a numeric value (16, 32 or 64)");
         return false;
     }
-    if (v != 16 && v != 64) {
-        if (v == 32) {
-            diag_error_at(a->file, t->line, t->col,
-                          "32-bit output is not implemented yet; use bits 16 "
-                          "or bits 64");
-        } else {
-            diag_error_at(a->file, t->line, t->col,
-                          "unsupported bit width %" PRId64 " (use 16 or 64)",
-                          v);
-        }
-        return false;
-    }
-    if (v == 16 && a->format == LANG_FMT_ELF64) {
+    if (v != 16 && v != 32 && v != 64) {
         diag_error_at(a->file, t->line, t->col,
-                      "bits 16 requires flat binary output");
+                      "unsupported bit width %" PRId64 " (use 16, 32 or 64)",
+                      v);
+        return false;
+    }
+    /* 32 位与 16 位一样只有 flat binary：没有 ELF32 输出格式
+     * （ADR-0024 D1，ELF32 是独立的输出格式工作）。 */
+    if (v != 64 && a->format == LANG_FMT_ELF64) {
+        diag_error_at(a->file, t->line, t->col,
+                      "bits %" PRId64 " requires flat binary output", v);
         return false;
     }
     a->bits = (int)v;
@@ -2697,11 +2700,11 @@ static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
             put8(b, 0x66);
         }
     } else if (d->width == 8) {
-        if (a->bits == 16) {
+        if (a->bits != 64) {
             diag_error_at(a->file, line, col,
                           "64-bit string instruction '%s' is not available "
-                          "in 16-bit mode",
-                          d->mn);
+                          "in %d-bit mode",
+                          d->mn, a->bits);
             return false;
         }
         put8(b, 0x48);
@@ -2879,12 +2882,14 @@ static bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
     }
 
     /* 段前缀：只服务隐含内存访问的指令（ADR-0013）。有显式操作数的写法
-     * 仍要求把段写在方括号外（ADR-0009 §2(1)），避免同一件事两种拼法。 */
+     * 仍要求把段写在方括号外（ADR-0009 §2(1)），避免同一件事两种拼法。
+     * 长模式的段寄存器不再有「默认段」语义（除 fs/gs），故只在 16/32 位
+     * 模式可用（ADR-0024 D5）。 */
     if (is_seg_prefix(pfx)) {
-        if (a->bits != 16) {
+        if (a->bits == 64) {
             diag_error_at(a->file, line, col,
-                          "segment prefix '%s' is only available in 16-bit "
-                          "mode",
+                          "segment prefix '%s' is only available in 16- and "
+                          "32-bit modes",
                           prefix_name(pfx));
             return false;
         }
@@ -3143,9 +3148,10 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
             return false;
         }
         /* 16 位模式没有 r64 形式；缺这道检查会静默按 r/m16 编码。 */
-        if (w == 8 && a->bits == 16) {
+        if (w == 8 && a->bits != 64) {
             diag_error_at(a->file, op->line, op->col,
-                          "64-bit operand is not available in 16-bit mode");
+                          "64-bit operand is not available in %d-bit mode",
+                          a->bits);
             return false;
         }
         /* 32 位形式是 80386 才有的（sldt/str/smsw 的 0x66 版）。 */
@@ -4008,9 +4014,10 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     }
     /* 64 位操作数在 16 位模式没有编码路径；32 位操作数由 0x66 承载
      * （ADR-0020 D2），宽度本身不再在这里拦。 */
-    if (a->bits == 16 && width == 8) {
+    if (a->bits != 64 && width == 8) {
         diag_error_at(a->file, line, col,
-                      "64-bit operand is not available in 16-bit mode");
+                      "64-bit operand is not available in %d-bit mode",
+                      a->bits);
         return false;
     }
     /* 32 位操作数是 80386 起才有的能力：`0x66` 在 8086/286 上根本不是
@@ -4224,9 +4231,31 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
  * 在布局松弛放不下时由 branch_near 切换为近分支；目标 cpu 没有 386 的
  * `0F 8x` 时改为「短跳 + jmp rel16」展开（见 relax_step）。 */
 static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
-                             OperandList *ol, int line, int col) {
+                             const InsnDef *d, OperandList *ol, int line,
+                             int col) {
     bool is_call = f->br == 3;
     bool short_only = f->br == 4; /* jcxz/loop 一类只有 rel8 的分支 */
+    /* ia：指令级地址尺寸（ADR-0024 D5）。`E3` 数哪个计数寄存器由地址
+     * 尺寸决定，与模式默认值不一致时要发 0x67（`bits 32` 的 `jcxz` =
+     * `67 E3`）。这类形式没有内存操作数，语句级的 emit_addr_prefix
+     * 恒不发 0x67，两处不会撞车；前缀写在操作码之前，与前缀组序一致。 */
+    if (f->ia && f->ia != mode_addr_bits(a)) {
+        /* 64 位模式只有 64 与 32 两种地址尺寸，`67 E3` 在那里是 jecxz；
+         * 16 位之外的 `jrcxz` 同样无法用 0x67 拼出来。 */
+        if (f->ia == 16 && a->bits == 64) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' is not available in 64-bit mode",
+                          d->mn);
+            return false;
+        }
+        if (f->ia == 64 && a->bits != 64) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' is only available in 64-bit mode",
+                          d->mn);
+            return false;
+        }
+        put8(b, 0x67);
+    }
     /* 布局模式：0 = rel8，1 = 近分支（rel16/rel32），2 = 展开
      * （`7x 03 E9 <rel16>`，仅 16 位模式且目标 cpu 无 386）。 */
     int mode = 1;
@@ -4564,7 +4593,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         return emit_gpr_form(a, b, d, f, ol, gw, line, col);
     }
     if (f->kind == 5) {
-        return emit_branch_form(a, b, f, ol, line, col);
+        return emit_branch_form(a, b, f, d, ol, line, col);
     }
     if (f->nops == 0) {
         /* /n：无 ModRM，直接发射前缀与操作码。 */
@@ -4983,6 +5012,7 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
     bool imm_blocked = false;
     bool high_skip = false;   /* 有形式因 16..31 号向量寄存器被跳过 */
+    bool mode_skip = false;   /* 有形式因模式门控（B16/B32/B64/n64）被跳过 */
     bool high_vec = ol_uses_high_vec(ol);
     bool bcst_mismatch = false;
     /* 有形式操作数形状全中、只是当前 cpu 缺对应扩展。此时能力缺口比
@@ -5000,15 +5030,18 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         if (f->nops != ol->n) {
             continue;
         }
-        /* 模式限定的形式：push imm 的立即数长度在 16 位与 64 位模式下
-         * 不同（iw 与 is），两个形式不能共用一行。n64 是它的镜像
+        /* 模式限定的形式：push imm 的立即数长度跟着模式默认操作数尺寸
+         * 走（bits 16 → iw、bits 32 → id、bits 64 → is），三个形式不能
+         * 共用一行（ADR-0024 D3）。n64 是它的镜像
          * （ADR-0020 D3）：GPR 形式的 r32 必须在**匹配阶段**就排除，
          * 否则它会先接走 `jmp [rax]` 一类本应落到 rm64 的写法。
          * FIXED（kind 2）的 n64 仍留在发射阶段判——它没有操作数、
          * 接不走别的形式，而且「push es 在 64 位不可用」这句文案
          * 比「操作数必须是 16 位寄存器」准确得多（TC-014 冻结）。 */
-        if ((f->b16 && a->bits != 16) || (f->b64 && a->bits != 64) ||
+        if ((f->b16 && a->bits != 16) || (f->b32 && a->bits != 32) ||
+            (f->b64 && a->bits != 64) ||
             (f->n64 && a->bits == 64 && f->kind == 4)) {
+            mode_skip = true;
             continue;
         }
         /* {k}/{z} 装饰符只允许 EVEX 形式 */
@@ -5178,6 +5211,17 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                     return false;
                 }
             }
+        }
+        /* 操作数个数对得上、却一个形式都没走到：只可能是模式门控
+         * （B16/B32/B64）把该助记符的全部形式排除了（`bits 32` 的
+         * `les`/`lds`、`bits 64` 的 `pusha` 一族）。少了这条，
+         * expect_nops 会因 got == want 静默返回 true——语句零字节输出
+         * 且不报错（BUG-021）。 */
+        if (same_nops && mode_skip) {
+            diag_error_at(a->file, line, col,
+                          "instruction '%s' is not available in %d-bit mode",
+                          d->mn, a->bits);
+            return false;
         }
         return expect_nops(a, d->mn, ol->n,
                            INSN_FORMS[d->first_form].nops, line, col);

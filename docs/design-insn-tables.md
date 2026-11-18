@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2654 行 / 2262 个形式 / 1056 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2682 行 / 2265 个形式 / 1058 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
@@ -146,6 +146,7 @@ tatum 占优：
 | D5 | SSE4a（`movntss`/`movntsd`/`extrq`/`insertq`；新增 `+ib2` 双立即数） | ✅ 已实施（2026-11-17，记录见 §5） |
 | D6 | MMX（`mm0`–`mm7` 寄存器类 + `mm`/`mm/m64` 类型词 + 70 个助记符；`NP 0F` 编码） | ✅ 已实施（2026-11-17，评估与记录见 §5） |
 | G1 | 16 位模式（`bits 16`）与 8086 基础指令：16 位寻址、rel16 分支、段寄存器类型词、`FIXED.o16/o32/m64`、`GPR.B16/B64`、`BR.sjmp` | ✅ 已实施（2026-11-18，记录见 §5） |
+| G4 | `bits 32` 的模式地基（S5a）：`B32` 模式旗标（`push imm` 的 `68 id`）、`BR.A16/A32/A64` 指令级地址尺寸限定（`jcxz` 一族）、`les`/`lds` 改 `gprW,N64` | ✅ S5a 已实施（2026-11-18，TC-024 / ADR-0024，记录见 §5）；S5b（`MOFFS` 的 `B32`）待开卡 |
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
@@ -234,6 +235,71 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：`bits 32` 模式地基（TC-024 / ADR-0024，S5a）
+
+**三处数据层改动，两处是新增语法，一处是改正既有行。**
+
+**① `B32` 模式旗标（与 `B16`/`B64` 同构）**。`push imm` 的 `68` 立即数宽度
+跟模式默认操作数尺寸走：`bits 16` → `iw`、`bits 32` → `id`、`bits 64` → `is`。
+三个形式不能共用一行——共享宽度 `gw` 会按值挑宽度，`push 0xFFFF` 会被编成
+4 字节。实现与 `B16`/`B64` 逐项对齐：`ENC_GPR_RE` 旗标组加 `B32\.`、
+`ALLOWED_FLAGS` 白名单、`Form.b32`/`InsnForm.b32` 字段、循环头清零
+（`kind not in (4, 8)` 时清）。**不动 `B16`/`B64` 的既有语义。**
+
+```
+push        imm               GPR.B16.NONE:68/n+iw     i80186
+push        imm               GPR.B32.NONE:68/n+id     i80186   ← 新增
+push        imm               GPR.B64.NONE:68/n+is     i80186
+```
+
+**② `BR.A16|A32|A64`：指令级地址尺寸（新语法，`InsnForm.ia`）**。
+`E3` 数哪个计数寄存器**由地址尺寸决定**，不由模式决定，而这三个助记符
+没有内存操作数可供 `mem_addr_bits` 推导（ADR-0023 的前提在这里失效）。
+偏离前 `jcxz` 的 `E3` 在 `bits 32` 编成 `jecxz`、在 `bits 64` 编成
+`jrcxz`，两处都是静默错码（BUG-020）。
+
+```regex
+^BR\.(?:(A16|A32|A64)\.)?(jmp|jcc|call|sjmp):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$
+```
+
+`ia` 只允许与 `sjmp` 组合（生成器拒绝其它组合）。发射侧在操作码之前按
+`ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、
+`ia == 64` 在非 64 位拒绝——64 位模式只有 64/32 两种地址尺寸，`67 E3`
+在那里是 `jecxz`。数据行：
+
+```
+jcxz        imm               BR.A16.sjmp:E3           -
+jecxz       imm               BR.A32.sjmp:E3           i386
+jrcxz       imm               BR.A64.sjmp:E3           -
+loop        imm               BR.sjmp:E2               -          ← 不带限定
+```
+
+`loop`/`loope`/`loopne` 恒数默认尺寸的寄存器，**不要**跟着加限定。
+
+**③ `les`/`lds` 由 `r16,B16,D16` 改 `gprW,N64`**。`C4`/`C5` 在 32 位模式是
+合法的 LES/LDS（VEX 只在 64 位模式占用这两个字节），原行的 `B16` 让它们
+在 `bits 32` 完全不可用。改后与同族的 `lss`/`lfs`/`lgs` 写法一致（都是
+`gprW,mfarld`），`bits 16` 的 `les ax, [bx]` = `C4 07` 字节不变。
+
+**④ `pusha`/`popa` 去 `o16`**。`60` 压的是**模式默认宽度**的寄存器组，
+与 `pushf`（`FIXED.9C`，ADR-0021 已按此处理）同一口径。`o16` 会把
+`bits 32` 的 `pusha` 编成 `66 60`（那是 16 位压栈，NASM 在 32 位模式
+无法表达）。`bits 16` 字节不变、`bits 64` 仍由 `n64` 拒绝。
+
+**⑤ 唯一形式被模式门控排除时补报错（BUG-021）**。数据层改动让
+「某助记符的全部形式都被 `B16`/`B32`/`B64`/`n64` 排除」这条路径变得常见
+（`bits 32`/`bits 64` 的 `les`），它原来走兜底 `expect_nops`——操作数
+个数对得上时该函数直接返回 `true`，语句零字节输出且 rc=0。匹配循环现在
+记 `mode_skip`，在 `best_pos < 0` 且 `same_nops` 时报
+`instruction 'x' is not available in N-bit mode`。
+
+**统计**：形式 2262 → **2265**、助记符 1056 → **1058**（+`jecxz`/`jrcxz`）、
+类型词 80（不变）。
+
+**文档影响**：`insns.dat` 头部「编码规格」表加 `BR.A16|A32|A64` 说明；
+`guide-add-instruction.md` 的「加一个模式」步骤不变（`B32` 与 `B16`/`B64`
+用法完全对称）。
 
 ### 2026-11-18：控制/调试/测试寄存器（TC-022 / ADR-0022）
 
@@ -342,7 +408,8 @@ r"(?:\.(rep|repc))?$"
 「16 位累加器」），**不要顺手一起改**。
 
 **④ 三条远指针装载不加 `B16`。** `les`/`lds` 的 `C4`/`C5` 在 64 位模式是
-VEX 前缀，必须 `B16`；`0F B2`/`B4`/`B5` 没有这个问题，`lfs rax, [rbx]`
+VEX 前缀（TC-024 起这两行由 `B16` 改成 `gprW,N64`——`C4`/`C5` 在 32 位
+模式是合法的 LES/LDS，`B16` 会让 `bits 32` 完全不可用）；`0F B2`/`B4`/`B5` 没有这个问题，`lfs rax, [rbx]`
 = `48 0F B4 03`。操作数宽度用 `gprW`（`F_NO_BYTE`，排除 `al`）一行覆盖
 16/32/64，源用既有的 `mfarld`（`F_NOSHARE`，`gw` 只由寄存器给）。
 
@@ -370,10 +437,11 @@ static bool want_size_prefix(const Asm *a, int width) {
 }
 ```
 
-`bits 32` 尚未实现，但判据写成这个形式后 S5 落地时这一处不需要再改。
+`bits 32` 落地（ADR-0024）后判据**一行未改**即正确——它只比较「宽度
+与模式默认值是否相同」，`bits 32` 的默认值 32 天然落入条件分支。
 `f->no66` 仍在判据**之后**单独排除，语义不变（ADR-0018 已固定 `8C`/`8E`
 两行的取值）。`moffs` 的 `o32` 是唯一不经过它的地方——那里只有
-「`bits 16` 才发」一个分支，没有 `bits 32` 的对偶情形可留。
+「`bits 16` 才发」一个分支，`bits 32` 的 moffs 偏移宽度属 S5b 未做。
 
 **CPU 门控挂在宽度上而不是行上**。`gprW` 一行覆盖 16/32/64 三种宽度，
 逐行标 `feature` 做不到——与 ADR-0017 的寄存器级门控同一思路。判据收成
@@ -886,7 +954,7 @@ ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
-| `bits 16|64` 伪指令 | `lang_asm.c`（`asm_bits`） | 位宽需要在文件内可切换；`bits 32` 明确报未实现 |
+| `bits 16|32|64` 伪指令 | `lang_asm.c`（`asm_bits`） | 位宽需要在文件内可切换；`bits 32` 由 TC-024 / ADR-0024 落地 |
 | 16 位 `mem_analyze`/`emit_modrm` | `lang_asm.c` | 16 位寻址无 SIB、rm 由组合决定、位移只有 disp8/disp16 |
 | 操作数大小前缀随位宽 | `emit_gpr_form`/`enc_string`/`enc_in_out` | 默认 16 位时 `66` 的语义翻转 |
 | `rel16` 近分支 | `emit_branch_form` | 16 位模式的 `E8`/`E9`/`0F 8x` 后跟 2 字节位移 |

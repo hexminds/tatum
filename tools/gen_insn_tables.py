@@ -412,12 +412,13 @@ ENC_X87_RE = re.compile(
 # D16 表示默认操作数宽度为 16（bits 16 下不发射 0x66），`jmp far [mem]`
 # 这类「操作数宽度不由操作数给出」的 16 位形式使用；
 # N66 表示宽度为 2 时也不发射 0x66（描述符指令使用）；
-# B16/B64 为模式限定：B16 只在 bits 16 可选，B64 只在 64 位模式可选
-# （push imm 的立即数长度在两种模式下不同，必须分行表达）；
+# B16/B32/B64 为模式限定：B16 只在 bits 16 可选、B32 只在 bits 32 可选、
+# B64 只在 64 位模式可选（push imm 的立即数长度随模式不同，必须分行
+# 表达）；三者互斥；
 # N64 是 B64 的镜像：非 64 位模式才可编码（push/jmp 的 r32 形式，
 # 它们在 64 位模式没有对应编码，ADR-0020 D3）。
 ENC_GPR_RE = re.compile(
-    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B64\.|N64\.)*)"
+    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
     r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|is|iz|io|n1))?$"
 )
@@ -442,8 +443,13 @@ IMM_RANK[IMM_CODES["n1"]] = 0
 # jmp 的短/近操作码为 EB/E9，jcc 为 70+cc/80+cc，call 仅有 E8。
 # sjmp 为「只有 rel8 形式」的分支（jcxz/loop/loope/loopne），不参与
 # 近分支松弛：布局始终按 2 字节计算，位移超出 rel8 时报错。
+# A16/A32/A64 是**指令级地址尺寸**限定（ADR-0024 D5）：E3 数的是哪个计数
+#   寄存器由地址尺寸决定，与模式默认值不一致时发射 0x67。
+#   `jcxz` = A16、`jecxz` = A32、`jrcxz` = A64；`loop` 一族不带限定
+#   （数默认尺寸的寄存器），故仍然无前缀。只允许与 sjmp 组合。
 ENC_BR_RE = re.compile(
-    r"^BR\.(jmp|jcc|call|sjmp):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
+    r"^BR\.(?:(A16|A32|A64)\.)?(jmp|jcc|call|sjmp):"
+    r"([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$"
 )
 
 # 远指针立即跳转形式：FAR.<操作码>，恰一个 ptr1616 操作数，按
@@ -534,7 +540,8 @@ class Form:
                  lig: int = 0, bcst: int = 0, er: int = 0,
                  sae: int = 0, op16: int = 0, op32: int = 0,
                  only64: int = 0, b16: int = 0, b64: int = 0,
-                 d16: int = 0, n64: int = 0) -> None:
+                 b32: int = 0, d16: int = 0, n64: int = 0,
+                 ia: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -558,6 +565,7 @@ class Form:
         self.imm = imm
         self.modrm = modrm
         self.br = br
+        self.ia = ia
         self.opc2 = opc2
         self.tuple = tuple
         self.nomask = nomask
@@ -570,6 +578,7 @@ class Form:
         self.only64 = only64
         self.n64 = n64
         self.b16 = b16
+        self.b32 = b32
         self.b64 = b64
         self.d16 = d16
 
@@ -865,9 +874,11 @@ def parse() -> list[Form]:
                             m = ENC_BR_RE.match(enc)
                             if m:
                                 kind = 5
-                                brname = m.group(1)
-                                opc = int(m.group(2), 16)
-                                opc2 = int(m.group(3), 16) if m.group(3) else 0
+                                iaspec = m.group(1)
+                                ia = int(iaspec[1:]) if iaspec else 0
+                                brname = m.group(2)
+                                opc = int(m.group(3), 16)
+                                opc2 = int(m.group(4), 16) if m.group(4) else 0
                                 if brname == "jmp":
                                     if opc != 0xE9 or opc2 != 0xEB:
                                         fail(lineno,
@@ -897,6 +908,10 @@ def parse() -> list[Form]:
                                              "BR.call:E8")
                                     br = 3
                                     map_ = 0
+                                if ia and brname != "sjmp":
+                                    fail(lineno,
+                                         "address-size qualifier (A16/A32/A64) "
+                                         "is only allowed on BR.sjmp")
                                 flags = []
                                 pp = 0
                                 store = nomodrm = ib = False
@@ -947,7 +962,7 @@ def parse() -> list[Form]:
                                     gflags = [s for s in m.group(1).split(".") if s]
                                     for flag in gflags:
                                         if flag not in ("D64", "D16", "N66", "B16",
-                                                        "B64", "N64"):
+                                                        "B32", "B64", "N64"):
                                             fail(lineno,
                                                  "unknown GPR flag '%s' in '%s'"
                                                  % (flag, enc))
@@ -958,6 +973,7 @@ def parse() -> list[Form]:
                                     d16 = 1 if "D16" in gflags else 0
                                     no66 = 1 if "N66" in gflags else 0
                                     b16 = 1 if "B16" in gflags else 0
+                                    b32 = 1 if "B32" in gflags else 0
                                     b64 = 1 if "B64" in gflags else 0
                                     n64 = 1 if "N64" in gflags else 0
                                     map_ = MAP[m.group(2)]
@@ -994,9 +1010,12 @@ def parse() -> list[Form]:
                                     l = L_AUTO
         # 模式限定（op16/op32/only64/n64/d16/b16/b64）在循环头统一清零，
         # 各分支按需覆盖：FIXED 从 o16/o32/m64/n64 前缀取，
-        # GPR 从 .N64/.B16/.B64/.D16/.D64 旗标取，MOFFS 从 o32/B16 取。
+        # GPR 从 .N64/.B16/.B32/.B64/.D16/.D64 旗标取，MOFFS 从 o32/B16 取。
+        # ia（指令级地址尺寸）只属于 BR，别的 kind 一律清零。
         if kind not in (4, 8):
-            d16 = b16 = b64 = 0
+            d16 = b16 = b32 = b64 = 0
+        if kind != 5:
+            ia = 0
 
         role = ROLE["NDS3"] if "NDS3" in flags else (
             ROLE["NDS"] if "NDS" in flags else (
@@ -1189,7 +1208,8 @@ def parse() -> list[Form]:
                           store, kind, fix, feat_key, lineno, esc, x87mode,
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
-                          op32, only64, b16, b64, d16=d16, n64=n64))
+                          op32, only64, b16, b64, d16=d16, n64=n64,
+                          b32=b32, ia=ia))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1306,13 +1326,16 @@ typedef struct {
     unsigned char n64;    /* kind=2：非 64 位模式才可编码（push/pop 段寄存器的
                            * 单字节形式：64 位下非法，16/32 位合法） */
     unsigned char b16;    /* kind=4：仅 bits 16 可选（push imm 的 iw 形式） */
+    unsigned char b32;    /* kind=4：仅 bits 32 可选（push imm 的 id 形式） */
     unsigned char b64;    /* kind=4：仅 64 位模式可选（push imm 的 is 形式） */
     unsigned char d16;    /* kind=4：默认操作数宽度 16（bits 16 下不发 0x66） */
     unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=ibs、4=iw、5=id、
                            * 6=is、7=iz（随宽度）、8=io（操作数宽度）、
                            * 9=n1（隐式 1，不发射立即数字节） */
     unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o、5=/f */
-    unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call */
+    unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call、4=sjmp（只有 rel8） */
+    unsigned char ia;     /* kind=5：指令级地址尺寸 0=随模式、16/32/64=固定
+                           * （jcxz/jecxz/jrcxz 的计数寄存器，异于模式时发 0x67） */
     unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
     unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
     unsigned char nomask; /* kind=6：非 0 时禁止装饰符（EVEX.aaa 必须为 0） */
@@ -1390,10 +1413,10 @@ def generate(forms: list[Form]) -> str:
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .op16 = %d, "
                      ".op32 = %d, .only64 = %d, .n64 = %d, .b16 = %d, "
-                     ".b64 = %d, "
+                     ".b64 = %d, .b32 = %d, "
                      ".d16 = %d, "
                      ".imm = %d, "
-                     ".modrm = %d, .br = %d, .opc2 = 0x%02X, "
+                     ".modrm = %d, .br = %d, .ia = %d, .opc2 = 0x%02X, "
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
                      ".er = %d, .sae = %d, "
                      ".feat = %s },"
@@ -1403,9 +1426,11 @@ def generate(forms: list[Form]) -> str:
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.op16,
-                        f.op32, f.only64, f.n64, f.b16, f.b64, f.d16, f.imm,
+                        f.op32, f.only64, f.n64, f.b16, f.b64, f.b32, f.d16,
+                        f.imm,
                         f.modrm,
-                        f.br, f.opc2, f.tuple, f.nomask, f.lig, f.bcst,
+                        f.br, f.ia, f.opc2, f.tuple, f.nomask, f.lig,
+                        f.bcst,
                         f.er, f.sae,
                         feat_expr(f.feat), f.mn))
     lines.append("};\n\n")

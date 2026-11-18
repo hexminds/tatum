@@ -12120,8 +12120,8 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\nrep cs movsb\n", "cannot follow instruction prefix");
     asm_fail_msg("bits 16\ncs rep movsb\n", "cannot follow instruction prefix");
     asm_fail_msg("bits 16\ncs\nxlatb\n", "must be followed by an instruction");
-    /* 段前缀只在 16 位模式可用（与 es:[bx] 同一门控） */
-    asm_fail_msg("bits 64\ncs xlatb\n", "16-bit mode");
+    /* 段前缀只在 16/32 位模式可用（与 es:[bx] 同一门控） */
+    asm_fail_msg("bits 64\ncs xlatb\n", "16- and 32-bit modes");
 
     /* 计数不是常量 1 时不走 D0/D1：cl 用 D2/D3；其他常量、strict 宽度
      * 约束与无法证明为 1 的符号计数落回 C0/C1（两趟长度稳定）。 */
@@ -12291,7 +12291,8 @@ static void run_tests(void) {
         "branch target out of range");
 
     /* 错误路径：bits 的取值与语法 */
-    asm_fail_msg("bits 32\n", "32-bit output is not implemented");
+    asm_ok("bits 32\n", NULL, 0);   /* 已由 ADR-0024 放行 */
+    asm_fail_msg("bits 48\n", "unsupported bit width");
     asm_fail_msg("bits 128\n", "unsupported bit width");
     asm_fail("bits\n");
     asm_fail("bits 16 64\n");
@@ -12426,6 +12427,121 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\nmov ax, [es]\n",
                  "segment registers cannot be used as address registers");
 
+    /* ---------------- S5a：bits 32 模式地基（ADR-0024） ---------------- */
+
+    /* 三个默认值一起变：操作数 32、地址 32、无 REX。字节逐条取自
+     * NASM 3.02 `bits 32` + `-f bin` 实测（ADR-0024 §1.1）。 */
+    asm_ok("bits 32\nmov eax, ebx\n", (const unsigned char *)"\x89\xD8", 2);
+    asm_ok("bits 32\nmov ax, bx\n", (const unsigned char *)"\x66\x89\xD8", 3);
+    asm_ok("bits 32\nmov [eax], ax\n",
+           (const unsigned char *)"\x66\x89\x00", 3);
+    asm_ok("bits 32\nadd eax, 1\n", (const unsigned char *)"\x83\xC0\x01", 3);
+    asm_ok("bits 32\ninc eax\n", (const unsigned char *)"\x40", 1);
+    asm_ok("bits 32\npush eax\n", (const unsigned char *)"\x50", 1);
+    asm_ok("bits 32\nin eax, dx\n", (const unsigned char *)"\xED", 1);
+    asm_ok("bits 32\nmov eax, cr0\n",
+           (const unsigned char *)"\x0F\x20\xC0", 3);
+    asm_ok("bits 32\nsmsw eax\n",
+           (const unsigned char *)"\x0F\x01\xE0", 3);
+    /* 串指令的宽度同样跟模式默认（movsd 是 32 位、movsw 要 0x66）。 */
+    asm_ok("bits 32\nmovsd\n", (const unsigned char *)"\xA5", 1);
+    asm_ok("bits 32\nmovsw\n", (const unsigned char *)"\x66\xA5", 2);
+    /* 16 位地址在 bits 32 要 0x67；32 位地址是默认值，不发前缀。 */
+    asm_ok("bits 32\nmov al, [bx]\n",
+           (const unsigned char *)"\x67\x8A\x07", 3);
+    asm_ok("bits 32\nmov ax, [bx+si]\n",
+           (const unsigned char *)"\x67\x66\x8B\x00", 4);
+    asm_ok("bits 32\nmov eax, [eax+ecx*4+8]\n",
+           (const unsigned char *)"\x8B\x44\x88\x08", 4);
+    asm_ok("bits 32\nmov eax, [esp+4]\n",
+           (const unsigned char *)"\x8B\x44\x24\x04", 4);
+    /* 段超越在 bits 32 合法（64 位模式才没有）。 */
+    asm_ok("bits 32\nmov eax, es:[eax]\n",
+           (const unsigned char *)"\x26\x8B\x00", 3);
+    asm_ok("bits 32\nmov eax, fs:[eax+4]\n",
+           (const unsigned char *)"\x64\x8B\x40\x04", 4);
+    /* push imm 的立即数宽度 = 模式默认操作数尺寸（68 id）。 */
+    asm_ok("bits 32\npush 1\n", (const unsigned char *)"\x6A\x01", 2);
+    asm_ok("bits 32\npush 0x1234\n",
+           (const unsigned char *)"\x68\x34\x12\x00\x00", 5);
+    asm_ok("bits 32\npush 0xFFFF\n",
+           (const unsigned char *)"\x68\xFF\xFF\x00\x00", 5);
+    /* pusha/popa 压的是默认宽度（与 pushf 同一口径）；pushad 同字节。 */
+    asm_ok("bits 32\npusha\n", (const unsigned char *)"\x60", 1);
+    asm_ok("bits 32\npopa\n", (const unsigned char *)"\x61", 1);
+    asm_ok("bits 32\npushad\n", (const unsigned char *)"\x60", 1);
+    asm_ok("bits 16\npusha\n", (const unsigned char *)"\x60", 1);
+    asm_ok("bits 32\npush fs\n", (const unsigned char *)"\x0F\xA0", 2);
+    /* LES/LDS 的 32 位目的寄存器形式（64 位模式里 C4/C5 是 VEX）。 */
+    asm_ok("bits 32\nles eax, [eax]\n",
+           (const unsigned char *)"\xC4\x00", 2);
+    asm_ok("bits 32\nlds eax, [eax]\n",
+           (const unsigned char *)"\xC5\x00", 2);
+    asm_ok("bits 32\nles ax, [eax]\n",
+           (const unsigned char *)"\x66\xC4\x00", 3);
+    asm_ok("bits 16\nles eax, [bx]\n",
+           (const unsigned char *)"\x66\xC4\x07", 3);
+
+    /* jcxz 一族的计数寄存器由**助记符**固定（ADR-0024 D5）：地址尺寸
+     * 与模式默认值不一致时发 0x67，64 位模式只有 64/32 两种地址尺寸。 */
+    asm_ok("bits 32\njecxz l\nnop\nl:\n",
+           (const unsigned char *)"\xE3\x01\x90", 3);
+    asm_ok("bits 32\njcxz l\nnop\nl:\n",
+           (const unsigned char *)"\x67\xE3\x01\x90", 4);
+    asm_ok("bits 16\njecxz l\nnop\nl:\n",
+           (const unsigned char *)"\x67\xE3\x01\x90", 4);
+    asm_ok("bits 64\njecxz l\nnop\nl:\n",
+           (const unsigned char *)"\x67\xE3\x01\x90", 4);
+    asm_ok("bits 64\njrcxz l\nnop\nl:\n",
+           (const unsigned char *)"\xE3\x01\x90", 3);
+    /* loop 一族数默认尺寸的寄存器，不带前缀。 */
+    asm_ok("bits 32\nloop l\nnop\nl:\n",
+           (const unsigned char *)"\xE2\x01\x90", 3);
+    asm_fail_msg("bits 64\njcxz l\nl:\n",
+                 "instruction 'jcxz' is not available in 64-bit mode");
+    asm_fail_msg("bits 32\njrcxz l\nl:\n",
+                 "instruction 'jrcxz' is only available in 64-bit mode");
+    asm_fail_msg("bits 16\njrcxz l\nl:\n",
+                 "instruction 'jrcxz' is only available in 64-bit mode");
+
+    /* 回归：bits 16 与 bits 64 的 push imm / pusha 字节零变化。 */
+    asm_ok("bits 16\npush 0x1234\n",
+           (const unsigned char *)"\x68\x34\x12", 3);
+    asm_ok("bits 64\npush 0x1234\n",
+           (const unsigned char *)"\x68\x34\x12\x00\x00", 5);
+    asm_ok("bits 16\njcxz l\nnop\nl:\n",
+           (const unsigned char *)"\xE3\x01\x90", 3);
+    asm_ok("bits 64\njrcxz l\nnop\nl:\n",
+           (const unsigned char *)"\xE3\x01\x90", 3);
+
+    /* 错误路径：32 位模式没有 64 位操作数、REX 寄存器与 RIP 相对 */
+    asm_fail_msg("bits 32\nmov rax, rbx\n",
+                 "64-bit operand is not available in 32-bit mode");
+    asm_fail_msg("bits 32\nmov r8d, eax\n",
+                 "register 'r8d' is not available in 32-bit mode");
+    asm_fail_msg("bits 32\nmov rax, [rel 4]\n",
+                 "'rel' is only available in 64-bit mode");
+    asm_fail_msg("bits 32\nmovsq\n",
+                 "64-bit string instruction 'movsq' is not available in "
+                 "32-bit mode");
+    asm_fail_msg("bits 32\nmov ax, [rax]\n",
+                 "64-bit address register is not available in 32-bit mode");
+    /* BUG-021：唯一形式被模式门控排除时不能静默零字节输出（原来
+     * `bits 64` 的两条只发出一句 `67`/什么都不发且 rc=0）。 */
+    asm_fail_msg("bits 64\nles ax, [rax]\n",
+                 "instruction 'les' is not available in 64-bit mode");
+    asm_fail_msg("bits 64\nlds ax, [rax]\n",
+                 "instruction 'lds' is not available in 64-bit mode");
+    /* bits 32 与 bits 16 一样只支持 flat binary（ADR-0024 D1）。 */
+    {
+        SBuf lst;
+        CHECK(!asm_listing("bits 32\nmov eax, ebx\n", LANG_FMT_ELF64, &lst,
+                           NULL));
+        sbuf_free(&lst);
+        CHECK(!asm_listing("bits 32\n", LANG_FMT_ELF64, &lst, NULL));
+        sbuf_free(&lst);
+    }
+
     /* ---------------- G2：16 位段超越前缀与远指针（ADR-0009） ---------------- */
 
     /* 段超越：段前缀发在指令最前（26=es、2E=cs、36=ss、3E=ds），
@@ -12499,7 +12615,7 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\nmov es:[bx], ds:[si]\n",
                  "at most one segment override is allowed per instruction");
     asm_fail_msg("bits 64\nmov ax, es:[bx]\n",
-                 "segment override is only available in 16-bit mode");
+                 "segment override is only available in 16- and 32-bit modes");
     /* 前缀语句形式明确不支持（ADR-0009 §3） */
     asm_fail("bits 16\nes mov ax, bx\n");
 
@@ -12925,13 +13041,11 @@ static void run_tests(void) {
            (const unsigned char *)"\x66\x0F\x00\xC0", 4);
     asm_ok("bits 16\ncpu 386\nmov eax, ebx\n",
            (const unsigned char *)"\x66\x89\xD8", 3);
-    /* 负例：本轮不做的 bits 32 与 64 位操作数。 */
+    /* 负例：64 位操作数与 64 位模式下的 32 位寄存器形式。 */
     asm_ok("bits 16\ncpu 386\nmov eax, [eax]\n",
            (const unsigned char *)"\x67\x66\x8B\x00", 4);
     asm_fail_msg("bits 16\nmov rax, rbx\n",
                  "64-bit operand is not available in 16-bit mode");
-    asm_fail_msg("bits 32\nmov eax, ebx\n",
-                 "32-bit output is not implemented yet");
     asm_fail_msg("bits 64\npush eax\n", "not available in 64-bit mode");
     asm_fail_msg("bits 64\npop eax\n", "not available in 64-bit mode");
     asm_fail_msg("bits 64\njmp eax\n", "not available in 64-bit mode");

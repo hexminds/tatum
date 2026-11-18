@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1072,16 +1072,21 @@ mov rax, rbx
 
 产物：`89 D8 48 89 D8`。
 
-| 项 | `bits 64`（默认） | `bits 16` |
-| --- | --- | --- |
-| 默认操作数 | 32 位（16 位补 `0x66`） | 16 位（不补 `0x66`） |
-| 内存基址/变址 | `rax` 一类的 64 位寄存器、可 scale/SIB | `bx`/`bp`/`si`/`di` 组合，无 SIB、无 scale |
-| 近分支 | rel32 | rel16（短分支仍 rel8） |
-| 可用编码 | REX、VEX、EVEX | 无 64 位寄存器、无 `[rel]` |
+| 项 | `bits 64`（默认） | `bits 32` | `bits 16` |
+| --- | --- | --- | --- |
+| 默认操作数 | 32 位（16 位补 `0x66`） | 32 位（16 位补 `0x66`） | 16 位（不补 `0x66`） |
+| 默认地址 | 64 位 | 32 位（16 位地址补 `0x67`） | 16 位（32 位地址补 `0x67`） |
+| 内存基址/变址 | `rax` 一类的 64 位寄存器、可 scale/SIB | `eax` 一类的 32 位寄存器、可 scale/SIB | `bx`/`bp`/`si`/`di` 组合，无 SIB、无 scale |
+| 近分支 | rel32 | rel32 | rel16（短分支仍 rel8） |
+| REX | 有 | 无 | 无 |
+| 段超越 / 段前缀词 | 不支持 | 支持 | 支持 |
+| 可用编码 | REX、VEX、EVEX | VEX、EVEX（无 64 位寄存器、无 `[rel]`） | 无 64 位寄存器、无 `[rel]` |
 
-`bits 32` **未实现**，报
-`32-bit output is not implemented yet; use bits 16 or bits 64`，不会静默
-按 64 位处理。`bits 16` 只支持 flat binary。
+`bits 16` 与 `bits 32` 只支持 flat binary（`-f elf64` 下报
+`bits 16 requires flat binary output` / `bits 32 requires flat binary
+output`）；ELF32 输出未实现。`bits 32` 的残留缺口：`moffs` 的 32 位偏移
+（`mov eax, [0x1234]` 走 7 字节的 ModRM 绝对地址而不是 5 字节的 `A1`）、
+远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 形态。
 
 ## 5.9 `cpu`
 
@@ -1298,7 +1303,7 @@ tatum --no-config --frontend lang --branch-relax none -o out.bin in.asm
 
 同样的源码产物变成 `E9 02 00 00 00 90 90`（固定 rel32）。
 
-`loop`/`loope`/`loopne`/`jcxz` 只有 rel8 形式，不参与松弛，超范围报
+`loop`/`loope`/`loopne`/`jcxz`/`jecxz`/`jrcxz` 只有 rel8 形式，不参与松弛，超范围报
 `branch target out of range`。
 
 ## 6.6 前缀词：`rep` / `lock` / 段前缀
@@ -1387,7 +1392,10 @@ jmp [bx]
 - 近间接：`jmp r16/mem` = `FF /4`，`call r16/mem` = `FF /2`；裸内存按
   16 位默认宽度编码，`word` 等价，可与段超越组合（`jmp es:[bx]` =
   `26 FF 27`）。
-- 16 位下远指针只有 m16:16，`dword` 前缀报错（m16:32 要 `bits 32`）。
+- 16 位下远指针只有 m16:16，`dword` 前缀报错；`bits 32` 下
+  `les eax, [eax]` = `C4 00`、`les ax, [eax]` = `66 C4 00`。
+- `bits 32`/`bits 64` 的 `jmp far [mem]`（m16:32 / m16:64）尚未实现，
+  报 `'far' is only valid for far pointer operands`。
 
 ## 6.8 EVEX 装饰符
 
@@ -1491,7 +1499,7 @@ SDM 视为非法），`{z}` 一律拒绝。
 | 移位旋转 | `shl`/`sal`/`shr`/`sar`、`rol`/`ror`/`rcl`/`rcr` |
 | 位操作 | `bt`/`bts`/`btr`/`btc`、`bsf`/`bsr`、`popcnt`、`lzcnt`/`tzcnt` |
 | 转换 | `cbw`/`cwde`/`cdqe`、`cwd`/`cdq`/`cqo` |
-| 控制转移 | `jmp`/`call`/`ret`（`retn`）/`nop`/`int`/`int3`/`syscall`、`jcc`、`loop`/`loope`（`loopz`）/`loopne`（`loopnz`）/`jcxz` |
+| 控制转移 | `jmp`/`call`/`ret`（`retn`）/`nop`/`int`/`int3`/`syscall`、`jcc`、`loop`/`loope`（`loopz`）/`loopne`（`loopnz`）/`jcxz`/`jecxz`/`jrcxz` |
 | 串操作 | `movs*`/`cmps*`/`stos*`/`lods*`/`scas*`/`ins*`/`outs*`/`xlat`/`xlatb`，可配 `rep`/`repe`/`repne` |
 | 标志与系统 | `clc`/`stc`/`cmc`、`cld`/`std`、`lahf`/`sahf`、`hlt`/`ud2`、`cpuid`/`rdtsc`/`rdmsr`/`wrmsr`、`lgdt`/`lidt`/`sgdt`/`sidt`、`sldt`/`str`/`smsw`/`lmsw`/`lldt`/`ltr`/`verr`/`verw` |
 | x87 | `fld`/`fst`/`fstp`/`fild`/`fistp`/`fisttp`、`fadd`/`fsub`/`fmul`/`fdiv` 族、`fcom`/`fucom` 族、`fxch`、`fldz`/`fld1`、`fstsw`/`fnstsw` |
@@ -1609,6 +1617,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 | `requires 80186, which is not enabled by cpu '8086'` | `cpu` 门控 |
 | `instruction '...' requires SSE4.1, which is not enabled by cpu '...'` | 指令集门控 |
 | `branch target out of range` | `loop`/`jcxz` 等 rel8-only 分支超范围 |
+| `instruction '...' is not available in N-bit mode` | 该形式的模式门控挡住（`bits 32` 的 `les`、`bits 64` 的 `pusha`） |
 | `far pointer operands must be constants` | 远指针用了符号 |
 | `segment override must be written outside the brackets` | 段超越写在方括号内 |
 | `'global' requires elf64 output` | flat binary 用了 `global`/`extern` |
@@ -1616,16 +1625,17 @@ in.asm:4:9: error: undefined symbol 'msg'
 
 ## 9.2 已知限制
 
-**16 位模式的缺口**（都能正确产码之外的部分）：
+**模式侧的缺口**：
 
-- `enter` 未支持。
-- 32 位宽度的分支（`jmp eax`、`jmp dword [bx]`）属 `bits 32`，未实现。
-- `fs`/`gs` 段前缀未支持（`64`/`65` 是 386 前缀）。
 - 远指针的符号与重定位未实现（远指针必须是常量）。
-- `moffs`（`A0`–`A3`）只接受**常量**偏移；`mov al, [msg]` 会回退 ModRM
-  形式，多 1 字节。
-- `cpu 8086` 只门控 186 专有形式；`0F` 映射（`movzx`/`cmovcc`/`cpuid`）
-  与 286/386 边界尚未门控，`cpu 8086` 下仍会编出 386 指令。
+- `bits 32` 的 `moffs` 仍用 32 位偏移之外的写法：`mov eax, [0x1234]` 走
+  ModRM 绝对地址（7 字节）而不是 `A1 id`（5 字节），语义相同。
+- `bits 32` 的远指针立即数只有 `seg:off16`；`seg:off32` 与
+  `jmp`/`call far [mem]` 的 m16:32 未实现。
+- `les`/`lds` 的远指针内存操作数按 16 位宽度登记，写 `word` 或省略均可，
+  写 `dword` 报 `operand size mismatch`。
+- 80286 新增指令 `arpl`/`lar`/`lsl` 未收录（任何模式下都报
+  `unsupported instruction`）。
 - 8086 清单里唯一没有写法的助记符是 `esc`。
 
 **刻意的偏离**（不是缺陷）：
@@ -1867,7 +1877,6 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `end` / `equ` / `dup` / `offset` / `ptr` / `short` / `near` | 不存在 |
 | `times` | 不存在（用 `#repeat` 或 `resb`） |
 | `include`（lang 前端） | 不存在 |
-| `bits 32` | 保留但未实现，明确报错 |
 
 ## A.6 preproc 指令
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2945,3 +2945,74 @@ source_of_truth: true
   各 **232/232**；四道文档门禁全绿。
 - **80386 只剩 S5（`bits 32`）**。`want_addr_prefix`/`mode_addr_bits`
   已写成三值，S5 落地时前缀判据那一处不用再改。
+
+## 2026-11-18 任务组 TC-024：80386 阶段五 A（`bits 32` 模式地基）
+
+- **范围**：ADR-0020 §1.1 的 **S5a**——`bits 32` 从「直接报未实现」变成
+  能编 32 位代码的模式。用户在「下一步」卡片里选定后开工，先写 ADR-0024
+  + TC-024 卡（ADR 把 S5 拆成 S5a / S5b 两张卡）。
+- **这不是加指令，是换一整套默认值**：默认操作数 32、默认地址 32、
+  无 REX、近分支 rel32。前置条件在前四段已铺好——`want_size_prefix` 与
+  `mode_addr_bits` 早就写成模式感知的形式，S4 又把地址尺寸判据抽成三值，
+  所以主体是把剩下那些「把非 16 位当成 64 位」的判据逐个改成显式三态：
+  `build_rex` 的首分支、`rel` 门控、`enc_string` 的 `movsq`、两处
+  「64 位操作数」拒绝（全改 `a->bits != 64`，文案按 `%d-bit mode` 拼）、
+  解析层地址寄存器校验重构成「`bits 64` 一套 / 其它一套」。
+- **`bits 32` 只支持 flat binary**（与 `bits 16` 同一条规矩）：不做
+  ELF32——ELF 头、重定位类型与节对齐都要另开一套，属独立输出格式工作。
+- **数据层两处改动**：①新增 `B32` 模式旗标（与 `B16`/`B64` 同构），
+  `push imm` 用它加一行 `68 id`——`bits 32` 的 `push 0x1234` =
+  `68 34 12 00 00`；三行不能共用一行，共享宽度 `gw` 会按值挑宽度，
+  `push 0xFFFF` 就变成 4 字节。②`pusha`/`popa` 去掉 `o16`：`60` 压的是
+  **模式默认宽度**的寄存器组（`bits 32` 也是 `60`），与 `pushf` 同一口径；
+  `o16` 会把 `bits 32` 的 `pusha` 编成 `66 60`（NASM 在 32 位模式根本
+  无法表达 16 位压栈）。
+- **实施中撞出三个既有缺陷**（都没有 ADR 预见）：
+  1. **`jcxz` 一族的地址尺寸（BUG-020）**。`E3` 数哪个计数寄存器由
+     **地址尺寸**决定，而这三个助记符没有内存操作数可供 `mem_addr_bits`
+     推导（ADR-0023 的前提在这里失效）。偏离前 `bits 32` 的 `jcxz` 编成
+     `E3`——那是 `jecxz`；`bits 64` 的 `jcxz` 也编成 `E3`——那是 `jrcxz`。
+     两处都是静默错码，而 `jecxz`/`jrcxz` 两个助记符根本不存在。
+     修法：`ENC_BR_RE` 加可选限定 `BR.A16|A32|A64.sjmp:<opc>`，
+     `InsnForm.ia`（0 = 随模式）在 `emit_branch_form` 里按
+     `ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、
+     `ia == 64` 在非 64 位拒绝（长模式只有 64/32 两种地址尺寸）。
+     `loop`/`loope`/`loopne` **不带**限定——它们恒数默认尺寸的寄存器。
+     代价：`bits 64` 的 `jcxz` 由「静默编成 `E3`」改为报错（它在长模式下
+     无编码，NASM 同样拒），属缺陷修复而非行为倒退。
+  2. **`les`/`lds` 在 `bits 32` 完全不可用**。原行是
+     `r16,mfarld GPR.B16.D16`，`B16` 让它们只在 16 位模式可选；但 `C4`/
+     `C5` 在 32 位模式是**合法的 LES/LDS**（VEX 只在 64 位模式占用这两个
+     字节），NASM 的 `bits 32` 下 `les eax, [eax]` = `C4 00`。改成
+     `gprW,mfarld GPR.N64`（与同族的 `lss`/`lfs`/`lgs` 一致）后三模式
+     都对：`bits 16` 的 `les ax, [bx]` = `C4 07`（字节不变）、
+     `bits 32` 的 `les ax, [eax]` = `66 C4 00`、`bits 64` 报错。
+  3. **唯一形式被模式门控排除时静默零字节输出（BUG-021）**。
+     `bits 32` 的 `les ax, [bx]` 只发出一个 `67`、`bits 64` 的
+     `les ax, [rax]` 什么都不发，两者 `rc` 都是 0。根因：`enc_insn_db`
+     兜底走 `expect_nops`，而它「只在个数不对时报错」，`got == want` 时
+     直接返回 `true`。同一坑此前只在装饰符路径被发现并加了守卫，模式
+     门控路径没覆盖。修法：匹配循环记 `mode_skip`，在 `best_pos < 0` 且
+     `same_nops` 时报 `instruction 'x' is not available in N-bit mode`。
+- **明确不修并登记**：`bits 32` 下 `add al, 1`（`80 C0 01` vs `04 01`）、
+  `test al, 1`（`F6 C0 01` vs `A8 01`）、`inc ax`（`66 FF C0` vs `66 40`）、
+  `shl eax, 1`（`C1 E0 01` vs `D1 E0`）、`xchg ax, cx`（`66 87 C8` vs
+  `66 91`）都比 NASM 长 1 字节——根因是同一批 `B16` 短形式限定，
+  `bits 64` 至今完全一样，**不是 S5a 引入的**。统一处理等于改
+  「立即数/短形式择优」，会同时改 `bits 64` 的字节，须独立开卡
+  （与 ADR-0020 §7 的 `push imm32` 是同一件事）。
+- **顺带确认的非缺陷**：`bits 32` 的 `smsw ax` tatum `66 0F 01 E0`、
+  NASM `0F 01 E0`——NASM 3.02 的老毛病（BUG-015 家族），判据按 SDM。
+  `arpl`/`lar`/`lsl` 在任何模式下都报 `unsupported instruction`，属
+  80286 指令集缺口，与 `bits 32` 无关。
+- **验证**：ADR-0024 §1.1 的 22 例（20 正例 + `mov rax, rbx` /
+  `mov r8d, eax` 两条负例）逐例独立目录与 NASM 3.02 `bits 32` 逐字节
+  一致；另做 207 例 `bits 32` sweep，11 处差异全部可解释（5 例短形式、
+  1 例 NASM 的 `smsw` 缺陷、3 例 286 缺口、1 例 moffs 归 S5b、1 例既有
+  的 `8C`）；`test_lang_asm` 7664 → **7764**（S5a 段 56 条断言 +
+  3 条既有断言随文案/放行改写 + 1 条 BUG-021 回归）；
+  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；
+  完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
+  形式 2262 → **2265**、助记符 1056 → **1058**、类型词 80 不变。
+- **80386 只剩 S5b 的三处边角**（`moffs` 的 32 位偏移、远指针
+  `seg:off32`、`jmp`/`call far [mem]` 的 m16:32/m16:64）。
