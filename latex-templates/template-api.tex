@@ -1,0 +1,161 @@
+% !TEX program = xelatex
+%=====================================================================
+%  HexMinds 产品文档模板 -- API 参考
+%  编译：xelatex template-api.tex（需编译两次以生成目录）
+%=====================================================================
+\documentclass[11pt]{article}
+
+\usepackage{hexminds}
+
+%------------------------- 文档信息 -------------------------
+\hmtitle{示例产品 API 参考}
+\hmsubtitle{API Reference}
+\hmversion{v1.2.0}
+\hmstatus{已发布}
+\hmdate{2026-11-18}
+\hmauthor{HexMinds 研发团队}
+\hmdoccode{HM-API-001}
+\hmdocclass{API 参考}
+
+\begin{document}
+
+\makehmcover
+
+%------------------------- 修订记录 -------------------------
+\hmrevision{
+  \hmrev{v1.2.0}{2026-11-18}{陈晨}{新增数据导出接口}
+  \hmrev{v1.1.0}{2026-11-10}{李四}{补充错误码说明}
+  \hmrev{v1.0.0}{2026-11-01}{陈晨}{初稿创建}
+}
+
+\tableofcontents
+\newpage
+
+%------------------------- 正文 -------------------------
+\section{概述}
+
+\subsection{关于本接口}
+
+本文档描述 \hminline{示例产品} 对外提供的 REST API，供第三方系统集成调用。
+
+\begin{hmnote}
+所有接口均遵循 HTTP 语义，返回 JSON 格式数据。
+\end{hmnote}
+
+\subsection{基础信息}
+
+接口基础信息如表~\ref{tab:base} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{接口基础信息}
+  \label{tab:base}
+  \begin{tabularx}{\linewidth}{lX}
+    \toprule
+    项目 & 取值 \\
+    \midrule
+    Base URL & \hminline{https://api.example.com/v1} \\
+    协议 & HTTPS \\
+    数据格式 & JSON（UTF-8） \\
+    认证方式 & OAuth 2.0（Client Credentials） \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{认证}
+
+所有请求需在请求头携带访问令牌：
+
+\begin{hmcode}[携带令牌发起请求]{bash}
+curl -X GET \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  https://api.example.com/v1/users
+\end{hmcode}
+
+\begin{hmtip}
+令牌有效期默认 \hminline{2 小时}，过期后需用凭证重新换取。
+\end{hmtip}
+
+\section{通用约定}
+
+\begin{itemize}
+  \item 时间格式统一为 ISO 8601（\hminline{2026-11-18T10:00:00Z}）；
+  \item 列表接口默认分页，每页 \hminline{20} 条；
+  \item 错误响应统一包含 \hminline{code} 与 \hminline{message} 字段。
+\end{itemize}
+
+\section{端点}
+
+\subsection{获取用户列表}
+
+获取用户列表的请求与响应如下：
+
+\begin{hmcode}[请求示例]{bash}
+curl -X GET \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  "https://api.example.com/v1/users?page=1&page_size=20"
+\end{hmcode}
+
+\begin{hmcode}[响应示例]{json}
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "total": 42,
+    "items": [
+      {
+        "id": "1001",
+        "name": "alice",
+        "status": 1
+      }
+    ]
+  }
+}
+\end{hmcode}
+
+\subsection{请求参数}
+
+请求参数说明如表~\ref{tab:params} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{查询参数说明}
+  \label{tab:params}
+  \begin{tabularx}{\linewidth}{lllX}
+    \toprule
+    参数 & 类型 & 必填 & 说明 \\
+    \midrule
+    page & int & 否 & 页码，从 1 开始 \\
+    page\_size & int & 否 & 每页条数，最大 100 \\
+    status & int & 否 & 按状态过滤 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{错误码}
+
+错误码定义如表~\ref{tab:errors} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{通用错误码}
+  \label{tab:errors}
+  \begin{tabularx}{\linewidth}{llX}
+    \toprule
+    HTTP 状态 & code & 说明 \\
+    \midrule
+    400 & 10001 & 请求参数不合法 \\
+    401 & 10002 & 令牌无效或已过期 \\
+    403 & 10003 & 无访问权限 \\
+    429 & 10004 & 触发速率限制 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{速率限制}
+
+\begin{hmwarning}
+默认限制为每客户端 \hminline{100 次/分钟}，超出后返回 HTTP 429 并携带 \hminline{Retry-After} 响应头。
+\end{hmwarning}
+
+\end{document}

@@ -1,0 +1,118 @@
+% !TEX program = xelatex
+%=====================================================================
+%  HexMinds 产品文档模板 -- 使用说明书
+%  编译：xelatex template-manual.tex（需编译两次以生成目录）
+%=====================================================================
+\documentclass[11pt]{article}
+
+\usepackage{hexminds}
+
+%------------------------- 文档信息 -------------------------
+\hmtitle{示例产品使用说明书}
+\hmsubtitle{Example Product --- User Manual}
+\hmversion{v1.2.0}
+\hmstatus{已发布}
+\hmdate{2026-11-18}
+\hmauthor{HexMinds 产品团队}
+\hmdoccode{HM-DOC-001}
+\hmdocclass{使用说明书}
+
+\begin{document}
+
+\makehmcover
+
+%------------------------- 修订记录 -------------------------
+\hmrevision{
+  \hmrev{v1.2.0}{2026-11-18}{张三}{正式发布，补充常见问题章节} 
+  \hmrev{v1.1.0}{2026-11-10}{李四}{新增高级配置说明} 
+  \hmrev{v1.0.0}{2026-11-01}{张三}{初稿创建} 
+}
+
+\tableofcontents
+\newpage
+
+%------------------------- 正文 -------------------------
+\section{产品概述}
+
+本说明书面向 \hminline{示例产品 v1.2.0} 的使用者，介绍产品的安装、配置与日常操作。
+阅读对象包括一线运维人员、技术支持工程师与最终用户。
+
+\begin{hmnote}
+本文档中的界面截图与文案基于 \hminline{示例产品 v1.2.0}，其他版本可能存在差异。
+\end{hmnote}
+
+\begin{hmtip}
+首次使用前，请先阅读第~\ref{sec:quickstart} 节的快速开始指引。
+\end{hmtip}
+
+\section{快速开始}\label{sec:quickstart}
+
+按以下步骤完成安装与验证：
+
+\begin{enumerate}
+  \item 下载对应平台的安装包；
+  \item 运行安装程序，保持默认选项；
+  \item 执行以下命令验证安装是否成功。
+\end{enumerate}
+
+\begin{hmcode}[安装与验证]{bash}
+# 安装依赖
+npm install -g example-cli
+
+# 验证安装
+example-cli --version
+\end{hmcode}
+
+\subsection{配置文件}
+
+首次启动前，请在 \hminline{config.yaml} 中填写服务地址与访问凭证：
+
+\begin{hmcode}[config.yaml]{yaml}
+server:
+  host: api.example.com
+  port: 443
+auth:
+  client_id: your-client-id
+  secret: your-secret
+\end{hmcode}
+
+\begin{hmwarning}
+修改配置后需重启服务方可生效，请勿在生产环境中保留明文凭证。
+\end{hmwarning}
+
+\section{功能说明}
+
+\subsection{功能一览}
+
+产品主要功能如表~\ref{tab:features} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{主要功能一览}
+  \label{tab:features}
+  \begin{tabularx}{\linewidth}{lllX}
+    \toprule
+    功能 & 引入版本 & 默认状态 & 说明 \\
+    \midrule
+    登录鉴权 & 1.0 & 开启 & 基于 OAuth 2.0 协议 \\
+    数据导出 & 1.1 & 关闭 & 支持 CSV 与 JSON 格式 \\
+    多语言   & 1.2 & 开启 & 支持中文、英文与日文 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{注意事项}
+
+\begin{hmdanger}
+请勿在生产环境中直接执行删除命令，否则可能导致数据不可恢复。
+\end{hmdanger}
+
+\section{常见问题}
+
+\begin{itemize}
+  \item 安装失败时，请检查系统是否满足最低依赖要求；
+  \item 无法登录时，请确认网络可达性与账号状态；
+  \item 其他问题请通过工单系统联系技术支持团队。
+\end{itemize}
+
+\end{document}

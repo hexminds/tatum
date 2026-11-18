@@ -1,0 +1,110 @@
+% !TEX program = xelatex
+%=====================================================================
+%  HexMinds 产品文档模板 -- 测试报告
+%  编译：xelatex template-report.tex（需编译两次以生成目录）
+%=====================================================================
+\documentclass[11pt]{article}
+
+\usepackage{hexminds}
+
+%------------------------- 文档信息 -------------------------
+\hmtitle{示例产品测试报告}
+\hmsubtitle{Test Report}
+\hmversion{v1.2.0}
+\hmstatus{评审中}
+\hmdate{2026-11-18}
+\hmauthor{HexMinds 质量团队}
+\hmdoccode{HM-TEST-001}
+\hmdocclass{测试报告}
+
+\begin{document}
+
+\makehmcover
+
+%------------------------- 修订记录 -------------------------
+\hmrevision{
+  \hmrev{v1.2.0}{2026-11-18}{王五}{完成回归测试，输出本报告} 
+  \hmrev{v1.1.0}{2026-11-12}{赵六}{补充性能测试章节} 
+  \hmrev{v1.0.0}{2026-11-05}{王五}{初稿创建} 
+}
+
+\tableofcontents
+\newpage
+
+%------------------------- 正文 -------------------------
+\section{测试概述}
+
+本报告记录 \hminline{示例产品 v1.2.0} 在发布前的完整测试结论，覆盖功能、性能与安全三个维度。
+
+\begin{hmnote}
+测试范围为 \hminline{示例产品 v1.2.0}，测试基线为 \hminline{commit 9f3a2b1}。
+\end{hmnote}
+
+\section{测试环境}
+
+\begin{table}[h]
+  \centering
+  \caption{测试环境配置}
+  \begin{tabularx}{\linewidth}{lX}
+    \toprule
+    项目 & 配置 \\
+    \midrule
+    操作系统 & Ubuntu 24.04 LTS \\
+    运行时   & Node.js 20 LTS \\
+    数据库   & PostgreSQL 16 \\
+    内存     & 16 GB \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{测试范围与方法}
+
+\subsection{方法}
+
+采用黑盒测试为主、灰盒测试为辅的策略，覆盖以下层次：
+
+\begin{itemize}
+  \item 单元测试（覆盖率 \hminline{92\%}）；
+  \item 集成测试；
+  \item 端到端测试；
+  \item 性能与压力测试。
+\end{itemize}
+
+\begin{hmtip}
+性能测试使用 \hminline{wrk} 工具，并发数设置为 200，持续 5 分钟。
+\end{hmtip}
+
+\section{测试用例与结果}
+
+测试用例执行情况汇总如表~\ref{tab:results} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{测试用例执行结果汇总}
+  \label{tab:results}
+  \begin{tabularx}{\linewidth}{lXXXX}
+    \toprule
+    模块 & 用例总数 & 通过 & 失败 & 通过率 \\
+    \midrule
+    认证模块 & 42 & 42 & 0 & 100\% \\
+    数据模块 & 58 & 57 & 1 & 98.3\% \\
+    导出模块 & 21 & 21 & 0 & 100\% \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{缺陷统计}
+
+\begin{hmwarning}
+发现 1 个中等级别缺陷，已定位为数据模块分页边界问题，修复后需复测。
+\end{hmwarning}
+
+\section{结论与建议}
+
+综合测试结果，产品整体质量达标，建议在缺陷修复并通过复测后进入发布流程。
+
+\begin{hmdanger}
+发布前必须完成缺陷复测，并关闭全部阻断级别问题。
+\end{hmdanger}
+
+\end{document}

@@ -1,0 +1,415 @@
+%=====================================================================
+%  hexminds.sty -- HexMinds 产品文档统一样式
+%=====================================================================
+%  用途：产品各类文档（使用说明书、测试报告、设计说明等）统一排版
+%  引擎：XeLaTeX（依赖 fontspec / xeCJK）
+%  版本：v1.0.0（2026-11-18）
+%  用法：\usepackage{hexminds}（本文件需置于源文件同目录或 TEXMF 路径）
+%=====================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{hexminds}[2026/11/18 v1.0.0 HexMinds product documentation style]
+
+\RequirePackage{iftex}
+\ifxetex\else
+  \PackageError{hexminds}{本样式需使用 XeLaTeX 编译}{请改用 xelatex 命令编译文档。}
+\fi
+
+%%--------------------------------------------------------------------
+%% 基础宏包
+%%--------------------------------------------------------------------
+\RequirePackage{geometry}
+\RequirePackage{xcolor}
+\RequirePackage{fontspec}
+\RequirePackage{xeCJK}
+\RequirePackage{graphicx}
+\RequirePackage{array}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{longtable}
+\RequirePackage{multirow}
+\RequirePackage{enumitem}
+\RequirePackage{titlesec}
+\RequirePackage{fancyhdr}
+\RequirePackage{caption}
+\RequirePackage{listings}
+\RequirePackage{etoolbox}
+\RequirePackage{setspace}
+\RequirePackage[skins,breakable,listings]{tcolorbox}
+\RequirePackage{hyperref}
+
+\makeatletter
+
+%%--------------------------------------------------------------------
+%% 配色
+%%--------------------------------------------------------------------
+\definecolor{hm-primary}{HTML}{2563EB}       % 品牌主色（蓝）
+\definecolor{hm-primary-dark}{HTML}{1D4ED8}  % 主色深色
+\definecolor{hm-slate}{HTML}{1E293B}         % 标题/正文深色
+\definecolor{hm-gray}{HTML}{64748B}          % 次要文本
+\definecolor{hm-border}{HTML}{CBD5E1}        % 边框
+\definecolor{hm-bg}{HTML}{F8FAFC}            % 浅色背景
+\definecolor{hm-accent}{HTML}{06B6D4}        % 强调色（青）
+\definecolor{hm-success}{HTML}{16A34A}       % 成功/提示（绿）
+\definecolor{hm-warning}{HTML}{D97706}       % 警告（琥珀）
+\definecolor{hm-danger}{HTML}{DC2626}        % 危险（红）
+\definecolor{hm-info}{HTML}{0891B2}          % 信息（青蓝）
+\definecolor{hm-code-bg}{HTML}{0F172A}       % 代码块背景
+\definecolor{hm-code-fg}{HTML}{E2E8F0}       % 代码文字
+\definecolor{hm-code-comment}{HTML}{94A3B8}  % 代码注释
+
+%%--------------------------------------------------------------------
+%% 字体（缺失时自动降级）
+%%--------------------------------------------------------------------
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{%
+  \IfFontExistsTF{Source Sans 3}{\setmainfont{Source Sans 3}}{%
+    \IfFontExistsTF{Noto Sans}{\setmainfont{Noto Sans}}{%
+      \setmainfont{TeX Gyre Heros}}}}
+
+\IfFontExistsTF{Inter}{\setsansfont{Inter}}{%
+  \IfFontExistsTF{Source Sans 3}{\setsansfont{Source Sans 3}}{%
+    \IfFontExistsTF{Noto Sans}{\setsansfont{Noto Sans}}{%
+      \setsansfont{TeX Gyre Heros}}}}
+
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}}{%
+  \IfFontExistsTF{Source Code Pro}{\setmonofont{Source Code Pro}}{%
+    \IfFontExistsTF{Noto Sans Mono}{\setmonofont{Noto Sans Mono}}{%
+      \setmonofont{TeX Gyre Cursor}}}}
+
+\IfFontExistsTF{Noto Sans CJK SC}{\setCJKmainfont{Noto Sans CJK SC}}{%
+  \IfFontExistsTF{Source Han Sans SC}{\setCJKmainfont{Source Han Sans SC}}{%
+    \IfFontExistsTF{FandolHei}{\setCJKmainfont{FandolHei}}{}}}
+
+\IfFontExistsTF{Noto Sans CJK SC}{\setCJKsansfont{Noto Sans CJK SC}}{%
+  \IfFontExistsTF{Source Han Sans SC}{\setCJKsansfont{Source Han Sans SC}}{%
+    \IfFontExistsTF{FandolHei}{\setCJKsansfont{FandolHei}}{}}}
+
+\IfFontExistsTF{Noto Sans Mono CJK SC}{\setCJKmonofont{Noto Sans Mono CJK SC}}{%
+  \IfFontExistsTF{FandolHei}{\setCJKmonofont{FandolHei}}{}}
+
+%%--------------------------------------------------------------------
+%% 页面布局
+%%--------------------------------------------------------------------
+\geometry{
+  a4paper,
+  left=2.2cm,
+  right=2.2cm,
+  top=2.4cm,
+  bottom=2.4cm,
+  headheight=14pt,
+  headsep=0.6cm,
+  footskip=1.2cm
+}
+
+\setstretch{1.2}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+
+%%--------------------------------------------------------------------
+%% 文档元数据（由源文件通过 \hm... 命令设置）
+%%--------------------------------------------------------------------
+\newcommand{\hm@title}{未命名文档}
+\newcommand{\hm@subtitle}{}
+\newcommand{\hm@version}{v0.1.0}
+\newcommand{\hm@status}{草稿}
+\newcommand{\hm@date}{\today}
+\newcommand{\hm@author}{HexMinds}
+\newcommand{\hm@doccode}{---}
+\newcommand{\hm@docclass}{产品文档}
+
+\newcommand{\hmtitle}[1]{\renewcommand{\hm@title}{#1}}
+\newcommand{\hmsubtitle}[1]{\renewcommand{\hm@subtitle}{#1}}
+\newcommand{\hmversion}[1]{\renewcommand{\hm@version}{#1}}
+\newcommand{\hmstatus}[1]{\renewcommand{\hm@status}{#1}}
+\newcommand{\hmdate}[1]{\renewcommand{\hm@date}{#1}}
+\newcommand{\hmauthor}[1]{\renewcommand{\hm@author}{#1}}
+\newcommand{\hmdoccode}[1]{\renewcommand{\hm@doccode}{#1}}
+\newcommand{\hmdocclass}[1]{\renewcommand{\hm@docclass}{#1}}
+
+%%--------------------------------------------------------------------
+%% 章节标题
+%%--------------------------------------------------------------------
+\titleformat{\section}
+  {\sffamily\Large\bfseries\color{hm-primary}}
+  {\thesection}{0.8em}{}
+  [\vspace{-0.6em}{\color{hm-border}\rule{\textwidth}{0.6pt}}\vspace{0.3em}]
+
+\titleformat{\subsection}
+  {\sffamily\large\bfseries\color{hm-slate}}
+  {\thesubsection}{0.6em}{}
+
+\titleformat{\subsubsection}
+  {\sffamily\normalsize\bfseries\color{hm-slate}}
+  {\thesubsubsection}{0.5em}{}
+
+\titlespacing*{\section}{0pt}{1.8em}{1.0em}
+\titlespacing*{\subsection}{0pt}{1.4em}{0.5em}
+\titlespacing*{\subsubsection}{0pt}{1.0em}{0.4em}
+
+%%--------------------------------------------------------------------
+%% 页眉页脚
+%%--------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{hm-gray}\hm@title}
+\fancyhead[R]{\small\sffamily\color{hm-gray}\hm@docclass\ \hm@version}
+\fancyfoot[C]{\small\sffamily\color{hm-gray}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{%
+  {\color{hm-border}\hrule height \headrulewidth width \textwidth}%
+  \vskip -\headrulewidth}
+\renewcommand{\footrulewidth}{0pt}
+
+%%--------------------------------------------------------------------
+%% 列表
+%%--------------------------------------------------------------------
+\setlist{nosep}
+\setlist[itemize]{leftmargin=1.4em, label=\textcolor{hm-primary}{\textbullet}}
+\setlist[enumerate]{leftmargin=1.6em}
+
+%%--------------------------------------------------------------------
+%% 表格/图片标题
+%%--------------------------------------------------------------------
+\captionsetup{
+  font={small,sf},
+  labelfont={bf,color=hm-primary},
+  labelsep=quad,
+  skip=6pt
+}
+
+%%--------------------------------------------------------------------
+%% 超链接
+%%--------------------------------------------------------------------
+\hypersetup{
+  colorlinks=true,
+  linkcolor=hm-primary,
+  urlcolor=hm-accent,
+  citecolor=hm-primary,
+  bookmarksnumbered=true,
+  pdfborder={0 0 0}
+}
+
+%%--------------------------------------------------------------------
+%% 提示框组件
+%%--------------------------------------------------------------------
+\tcbset{
+  hmcallout/.style={
+    enhanced,
+    breakable,
+    boxrule=0.4pt,
+    leftrule=4pt,
+    arc=1.5mm,
+    boxsep=1pt,
+    left=3.5mm,
+    right=3.5mm,
+    top=2mm,
+    bottom=2mm,
+    fonttitle=\sffamily\bfseries\small
+  }
+}
+
+\newtcolorbox{hmnote}[1][说明]{%
+  hmcallout,
+  colback=hm-info!8,
+  colframe=hm-info,
+  coltitle=white,
+  colbacktitle=hm-info,
+  title={#1}
+}
+
+\newtcolorbox{hmtip}[1][提示]{%
+  hmcallout,
+  colback=hm-success!8,
+  colframe=hm-success,
+  coltitle=white,
+  colbacktitle=hm-success,
+  title={#1}
+}
+
+\newtcolorbox{hmwarning}[1][警告]{%
+  hmcallout,
+  colback=hm-warning!8,
+  colframe=hm-warning,
+  coltitle=white,
+  colbacktitle=hm-warning,
+  title={#1}
+}
+
+\newtcolorbox{hmdanger}[1][危险]{%
+  hmcallout,
+  colback=hm-danger!8,
+  colframe=hm-danger,
+  coltitle=white,
+  colbacktitle=hm-danger,
+  title={#1}
+}
+
+%%--------------------------------------------------------------------
+%% 代码块与行内代码
+%%--------------------------------------------------------------------
+\lstdefinestyle{hm-listing}{
+  basicstyle=\ttfamily\small\color{hm-code-fg},
+  keywordstyle=\color{hm-accent}\bfseries,
+  commentstyle=\color{hm-code-comment},
+  stringstyle=\color{hm-success},
+  numberstyle=\tiny\color{hm-gray},
+  numbers=left,
+  numbersep=8pt,
+  xleftmargin=1.2em,
+  frame=none,
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=4,
+  upquote=true,
+  columns=flexible
+}
+
+%%--------------------------------------------------------------------
+%% 补充语言定义（listings 默认不含 YAML）
+%%--------------------------------------------------------------------
+\lstdefinelanguage{yaml}{
+  keywords={true,false,null},
+  sensitive=true,
+  comment=[l]{\#},
+  morestring=[b]',
+  morestring=[b]",
+  alsoletter={-}
+}
+
+\lstdefinelanguage{json}{
+  keywords={true,false,null},
+  sensitive=true,
+  morestring=[b]",
+  alsoletter={-}
+}
+
+\newtcblisting{hmcode}[2][]{%
+  enhanced,
+  breakable,
+  listing only,
+  colback=hm-code-bg,
+  colframe=hm-slate,
+  boxrule=0.4pt,
+  arc=1.5mm,
+  left=1mm,
+  right=1mm,
+  top=1mm,
+  bottom=1mm,
+  title={#1},
+  fonttitle=\ttfamily\small\bfseries,
+  coltitle=white,
+  colbacktitle=hm-slate,
+  listing options={
+    language=#2,
+    style=hm-listing
+  }
+}
+
+\newcommand{\hminline}[1]{%
+  \tcbox[on line,
+    colback=hm-bg,
+    colframe=hm-border,
+    boxrule=0.4pt,
+    arc=1mm,
+    boxsep=1pt,
+    left=1.5pt,
+    right=1.5pt,
+    top=1pt,
+    bottom=1pt]{\ttfamily\small\color{hm-primary-dark}#1}%
+}
+
+%%--------------------------------------------------------------------
+%% 封面
+%%--------------------------------------------------------------------
+\newcommand{\hm@label}[1]{{\sffamily\bfseries\color{hm-slate}#1}}
+
+\newcommand{\makehmcover}{%
+  \begin{titlepage}
+    \thispagestyle{empty}
+    \begin{tcolorbox}[
+      enhanced,
+      colback=hm-primary,
+      colframe=hm-primary,
+      boxrule=0pt,
+      arc=0pt,
+      outer arc=0pt,
+      left=10mm,
+      right=10mm,
+      top=6mm,
+      bottom=6mm,
+      width=\linewidth
+    ]
+      {\color{white}\sffamily\bfseries\LARGE HEXMINDS}\\[1pt]
+      {\color{white!80}\sffamily\small \hm@docclass\ \textperiodcentered\ 产品技术文档}
+    \end{tcolorbox}
+
+    \vspace{3.2cm}
+
+    {\color{hm-slate}\sffamily\bfseries\fontsize{30}{38}\selectfont \hm@title\par}
+
+    \ifdefempty{\hm@subtitle}{}{%
+      \vspace{0.9cm}
+      {\color{hm-gray}\sffamily\Large \hm@subtitle\par}
+    }
+
+    \vspace{2.6cm}
+
+    \begin{tcolorbox}[
+      enhanced,
+      colback=hm-bg,
+      colframe=hm-border,
+      boxrule=0.5pt,
+      arc=2mm,
+      left=8mm,
+      right=8mm,
+      top=5mm,
+      bottom=5mm,
+      width=\linewidth
+    ]
+      \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \hm@label{文档编号} & \hm@doccode \\
+        \hm@label{版本\hspace{2em}} & \hm@version \\
+        \hm@label{状态\hspace{2em}} & \hm@status \\
+        \hm@label{日期\hspace{2em}} & \hm@date \\
+        \hm@label{作者\hspace{2em}} & \hm@author \\
+      \end{tabularx}
+    \end{tcolorbox}
+
+    \vfill
+
+    {\color{hm-gray}\sffamily\small \copyright\ \the\year\ HexMinds\ \textperiodcentered\ 保留所有权利}
+  \end{titlepage}
+}
+
+%%--------------------------------------------------------------------
+%% 修订记录
+%%--------------------------------------------------------------------
+\newcommand{\hmrev}[4]{#1 & #2 & #3 & #4 \\}
+
+\newcommand{\hmrevision}[1]{%
+  \section*{修订记录}
+  \begin{tcolorbox}[
+    enhanced,
+    colback=white,
+    colframe=hm-border,
+    boxrule=0.5pt,
+    arc=2mm,
+    left=5mm,
+    right=5mm,
+    top=3mm,
+    bottom=3mm
+  ]
+    \begin{tabularx}{\linewidth}{@{}p{2.4cm}p{2.6cm}p{3cm}X@{}}
+      \toprule
+      {\sffamily\bfseries\color{hm-slate}版本} &
+      {\sffamily\bfseries\color{hm-slate}日期} &
+      {\sffamily\bfseries\color{hm-slate}作者} &
+      {\sffamily\bfseries\color{hm-slate}修改说明} \\
+      \midrule
+      #1
+      \bottomrule
+    \end{tabularx}
+  \end{tcolorbox}
+}
+
+\makeatother
+\endinput

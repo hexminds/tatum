@@ -16,3 +16,16 @@ __pycache__/
 
 # IDE 生成的报告分享压缩包缓存
 /.trae-html-share-packages/
+
+# LaTeX 编译产物（latex-templates/ 只提交源文件 *.tex 与 *.sty）
+/latex-templates/*.aux
+/latex-templates/*.log
+/latex-templates/*.out
+/latex-templates/*.toc
+/latex-templates/*.listing
+/latex-templates/*.pdf
+/latex-templates/*.fls
+/latex-templates/*.fdb_latexmk
+/latex-templates/*.synctex.gz
+/latex-templates/*.bbl
+/latex-templates/*.blg

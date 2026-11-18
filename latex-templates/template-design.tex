@@ -1,0 +1,183 @@
+% !TEX program = xelatex
+%=====================================================================
+%  HexMinds 产品文档模板 -- 设计说明书
+%  编译：xelatex template-design.tex（需编译两次以生成目录）
+%=====================================================================
+\documentclass[11pt]{article}
+
+\usepackage{hexminds}
+
+%------------------------- 文档信息 -------------------------
+\hmtitle{示例产品设计说明书}
+\hmsubtitle{Design Specification}
+\hmversion{v1.0.0}
+\hmstatus{评审中}
+\hmdate{2026-11-18}
+\hmauthor{HexMinds 研发团队}
+\hmdoccode{HM-DES-001}
+\hmdocclass{设计说明书}
+
+\begin{document}
+
+\makehmcover
+
+%------------------------- 修订记录 -------------------------
+\hmrevision{
+  \hmrev{v1.0.0}{2026-11-18}{陈晨}{初稿创建，完成总体与详细设计}
+}
+
+\tableofcontents
+\newpage
+
+%------------------------- 正文 -------------------------
+\section{引言}
+
+\subsection{编写目的}
+
+本文档描述 \hminline{示例产品} 的架构与详细设计，作为开发实现、代码评审与后续维护的技术基线。
+
+\begin{hmnote}
+本文档面向研发、测试与架构评审人员，阅读前建议先了解产品的功能需求。
+\end{hmnote}
+
+\subsection{术语与缩略语}
+
+本文用到的术语与缩略语如表~\ref{tab:terms} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{术语与缩略语}
+  \label{tab:terms}
+  \begin{tabularx}{\linewidth}{lX}
+    \toprule
+    术语 & 说明 \\
+    \midrule
+    GW & Gateway，API 网关，统一入口与路由 \\
+    SVC & Service，后端业务服务模块 \\
+    IDP & Identity Provider，统一身份认证服务 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{总体设计}
+
+\subsection{设计目标}
+
+\begin{itemize}
+  \item 模块解耦：各业务模块可独立部署与演进；
+  \item 高可用：核心链路具备故障转移能力；
+  \item 可观测：全链路埋点，支持指标、日志与追踪。
+\end{itemize}
+
+\subsection{总体架构}
+
+系统采用分层架构，自顶向下分为接入层、服务层与数据层，模块依赖关系如下：
+
+\begin{hmcode}[模块依赖关系]{bash}
+app
+|-- gateway/        # 接入层：统一入口、鉴权、限流
+|-- auth/           # 服务层：认证与授权
+|-- data/           # 服务层：业务数据读写
+`-- cache/          # 数据层：缓存与队列
+\end{hmcode}
+
+\begin{hmtip}
+接入层只做协议转换与路由，业务逻辑一律下沉到服务层，避免网关臃肿。
+\end{hmtip}
+
+\section{模块设计}
+
+\subsection{模块划分}
+
+模块职责划分如表~\ref{tab:modules} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{模块职责划分}
+  \label{tab:modules}
+  \begin{tabularx}{\linewidth}{lllX}
+    \toprule
+    模块 & 编号 & 依赖 & 职责 \\
+    \midrule
+    网关 & M-01 & --- & 路由、鉴权、限流 \\
+    认证 & M-02 & M-01 & 登录、令牌签发与校验 \\
+    数据 & M-03 & M-02 & 业务数据增删改查 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{关键模块}
+
+认证模块负责令牌的全生命周期管理，令牌校验流程见第~\ref{sec:flow} 节。
+
+\section{数据结构设计}
+
+核心实体 \hminline{user} 的字段定义如表~\ref{tab:schema} 所示。
+
+\begin{table}[h]
+  \centering
+  \caption{user 实体字段定义}
+  \label{tab:schema}
+  \begin{tabularx}{\linewidth}{llllX}
+    \toprule
+    字段 & 类型 & 必填 & 默认值 & 说明 \\
+    \midrule
+    id & string & 是 & --- & 主键，雪花 ID \\
+    name & string & 是 & --- & 用户名 \\
+    status & int & 是 & 1 & 0 禁用 / 1 正常 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{接口设计}
+
+认证接口的请求示例：
+
+\begin{hmcode}[POST /v1/auth/token 请求体]{json}
+{
+  "client_id": "your-client-id",
+  "secret": "your-secret",
+  "grant_type": "client_credentials"
+}
+\end{hmcode}
+
+\section{关键流程设计}\label{sec:flow}
+
+令牌校验流程以伪代码描述如下：
+
+\begin{hmcode}[令牌校验伪代码]{python}
+def verify_token(token: str) -> bool:
+    if not token:
+        return False
+    if is_expired(token):
+        return False
+    if not signature_valid(token):
+        return False
+    return True
+\end{hmcode}
+
+\section{非功能性设计}
+
+\begin{itemize}
+  \item 性能：核心接口 P99 延迟不高于 \hminline{200ms}；
+  \item 安全：所有外部入口强制 HTTPS，凭证加密存储；
+  \item 可用性：目标可用性 \hminline{99.9\%}。
+\end{itemize}
+
+\section{部署设计}
+
+\begin{hmtip}
+各服务以容器方式交付，通过编排平台统一管理，配置文件与镜像分离。
+\end{hmtip}
+
+\section{约束与假设}
+
+\begin{hmwarning}
+以下假设如发生变化，需重新评估本设计：
+\begin{itemize}
+  \item 单集群并发峰值不超过 \hminline{10,000 QPS}；
+  \item 数据规模在千万级别以内。
+\end{itemize}
+\end{hmwarning}
+
+\end{document}
