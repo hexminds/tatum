@@ -69,6 +69,35 @@ SEG_BASE = {
 ROM_ORG = 0xE000        # 符号值 = 段内偏移（= F000:xxxx 的 xxxx），输出从段内 0xE000 起
 VECTOR_REL = 0xFFF0 - ROM_ORG   # 复位向量在输出文件里的偏移
 ROM_SIZE = 0x2000
+FINAL_BIN = os.path.join(OUT_DIR, 'pcbios.bin')
+TATUM_EXE = ''          # 由 main() 从 --tatum 写入
+
+
+def fill_ff(n):
+    """生成 n 字节 0xFF 填充。tatum 的 `resb` 在 bin 输出里出 0x00，
+    而原始 ROM 的未用区是 0xFF —— 差别会被 ROM 逐字节对拍抓出来。"""
+    lines = []
+    while n > 0:
+        take = min(n, 16)
+        lines.append('    db %s' % ', '.join(['0xff'] * take))
+        n -= take
+    return lines
+
+
+def write_tasm(lines):
+    io.open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
+
+
+def assemble(src, out_bin):
+    """用 tatum 汇编 .tasm；失败时把两侧输出原样抛出。"""
+    r = subprocess.run(
+        [TATUM_EXE, '--no-config', '--frontend', 'lang', '-f', 'bin',
+         '-o', out_bin, src],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        sys.stderr.write(r.stdout.decode('utf-8', 'replace'))
+        sys.stderr.write(r.stderr.decode('utf-8', 'replace'))
+        raise SystemExit('汇编失败：%s' % src)
 
 
 # ---------------------------------------------------------------- 词法
@@ -381,8 +410,10 @@ def item_size(text, width, ev):
 
 
 def main():
+    global TATUM_EXE
     argv = sys.argv[1:]
     tatum_exe = argv[argv.index('--tatum') + 1] if '--tatum' in argv else None
+    TATUM_EXE = tatum_exe or ''
 
     src = io.open(SRC, encoding='utf-8', errors='replace').read().split('\n')
     lines = load_lines(src)
@@ -742,18 +773,15 @@ def main():
 
     body = list(code_out)
     # 复位向量必须落在 ROM 偏移 0x1FF0；填多少字节取决于代码段的实际长度，
-    # 而指令长度要两趟布局才知道 —— 所以先编一次拿长度，再写死 resb 常量。
+    # 而指令长度要两趟布局才知道 —— 所以先编一次拿长度，再写死填充常量。
     pad = None
-    if tatum_exe:
+    if TATUM_EXE:
         probe = os.path.join(OUT_DIR, '_probe.tasm')
         io.open(probe, 'w', encoding='utf-8', newline='\n').write('\n'.join(head + body) + '\n')
         binp = os.path.join(OUT_DIR, '_probe.bin')
-        r = subprocess.run([tatum_exe, '--no-config', '--frontend', 'lang', '-f', 'bin',
-                            '-o', binp, probe],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if r.returncode != 0:
-            sys.stderr.write(r.stdout.decode('utf-8', 'replace'))
-            sys.stderr.write(r.stderr.decode('utf-8', 'replace'))
+        try:
+            assemble(probe, binp)
+        except SystemExit:
             raise SystemExit('探针编译失败（先修语法）')
         pad = VECTOR_REL - os.path.getsize(binp)
         if pad < 0:
@@ -765,16 +793,36 @@ def main():
     if pad:
         body.append('')
         body.append('// 定位复位向量到 ROM 偏移 0x%X' % VECTOR_REL)
-        body.append('    resb %d' % pad)
+        body.append('// 未用区域按原始 ROM 填 0xFF（PCBIOS.TXT：FFDA-FFEF 应为 FF）')
+        body.extend(fill_ff(pad))
     body.extend(vector_out)
     tail = ROM_SIZE - (VECTOR_REL + vector_bytes)
-    if tail > 0:
-        body.append('    resb %d' % tail)
+    if tail == 3:
+        # 原始 ROM 的 FFFD/FFFE 是 FF 填充，FFFF 是校验字节
+        # （PCBIOS.TXT：... 30 34 2F 32 34 2F 38 31 FF FF EB）
+        body.append('    db 0xff, 0xff')
+        body.append('    db 0x00                     // ROM 校验字节，生成器回填')
+    elif tail > 0:
+        body.extend(fill_ff(tail))
 
-    io.open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(head + body) + '\n')
+    write_tasm(head + body)
     print('wrote %s' % OUT)
     print('  代码行 %d，复位向量 %d 字节，填充 %d，尾部 %d'
           % (len(code_out), vector_bytes, pad, max(0, tail)))
+
+    # 校验字节要等整个映像定长才知道，所以先按占位编一遍、算出来再回填复编。
+    # 5150 的 POST 会累加 8KB，和不为 0 就报 checksum error 并拒绝启动。
+    if tatum_exe:
+        assemble(OUT, FINAL_BIN)
+        chk = (-sum(io.open(FINAL_BIN, 'rb').read())) & 0xFF
+        text = io.open(OUT, encoding='utf-8', newline='').read()
+        text = re.sub(r'db 0x00(\s+// ROM 校验字节)',
+                      lambda m: 'db 0x%02X%s' % (chk, m.group(1)), text, count=1)
+        write_tasm(text.rstrip('\n').split('\n'))
+        assemble(OUT, FINAL_BIN)
+        buf = io.open(FINAL_BIN, 'rb').read()
+        print('  产物 %s：%d 字节，字节和 mod 256 = %d，校验字节 0x%02X'
+              % (os.path.basename(FINAL_BIN), len(buf), sum(buf) % 256, chk))
 
     # tatum 的 lang 语法与 NASM 几乎重合（只差注释符号），同一份源码换成
     # `;` 注释就能交给 NASM 汇编 —— 用它交叉验证「字节是不是对的」，
