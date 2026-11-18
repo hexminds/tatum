@@ -263,7 +263,7 @@ TC-010）。逐条目标（`bits 16`，字节取自 NASM 3.02 实测）：
 - [x] `bits 64` 字节零变化（`inc ax`/`xchg ax, bx`/`add al, 1`/
       `add ax, 0x12`/`test al, 0x12`/`mov al, [0x1234]` 逐条断言锁死）
 - [x] ADR-0012 转 `Accepted`，索引行同步
-- [ ] 提交（`feat(lang-asm): TC-009 ...`）——**未提交**（未获授权）
+- [x] 提交（`feat(lang-asm): TC-009 ...`）——已提交 `8201076`（2026-11-18）
 
 ## 需要同步的文档
 
