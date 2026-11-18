@@ -4260,6 +4260,38 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
     return true;
 }
 
+/* 双立即数形式（ENTER.<opc>）：操作码 + 16 位立即数 + 8 位立即数。
+ * `enter imm16, imm8`（C8 iw ib）——帧大小与嵌套层数。两个立即数的
+ * 宽度由编码形状隐含，不由签名表达（ADR-0019 D2）。
+ * 帧大小允许符号引用：第一趟 eval_maybe_symbol 取 0 定长、第二趟求真
+ * 值并检查值域，两趟恒为 3 字节（与 emit_moffs_form 同构）。嵌套层数
+ * 走 sse_imm8_operand：拒绝符号引用、值域 0..255。
+ * 越界报错而不像 NASM 那样 warning + 截断——截断属静默错码（D3）。 */
+static bool emit_enter_form(Asm *a, SBuf *b, const InsnForm *f,
+                            const OperandList *ol) {
+    const Operand *frame = &ol->ops[0];
+    int64_t        v     = 0;
+    int64_t        level = 0;
+
+    if (!eval_maybe_symbol(a, frame->imm, &v)) {
+        return false;
+    }
+    if (v < -0x8000 || v > 0xFFFF) {
+        diag_error_at(a->file, frame->line, frame->col,
+                      "frame size %" PRId64 " out of range for the 16-bit "
+                      "immediate", v);
+        return false;
+    }
+    if (!sse_imm8_operand(a, &ol->ops[1], ol->ops[1].line, ol->ops[1].col,
+                          &level)) {
+        return false;
+    }
+    put8(b, f->opc);
+    put_le(b, (uint64_t)(v & 0xFFFF), 2);
+    put8(b, (unsigned)level);
+    return true;
+}
+
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
@@ -4268,6 +4300,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
     if (f->kind == 8) {
         return emit_moffs_form(a, b, f, ol);
+    }
+    if (f->kind == 9) {
+        return emit_enter_form(a, b, f, ol);
     }
     if (f->kind == 2) {
         /* FIXED：忽略操作数（如 ax），按序发射固定字节。

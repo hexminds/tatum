@@ -1825,6 +1825,10 @@ syscall     void              FIXED.0F05               x86-64
 
 # ---------------- 固定字节（通用寄存器族） ----------------
 
+# 过程帧建立：C8 iw ib——第一个立即数是 16 位帧大小，第二个是 8 位嵌套
+# 层数（ADR-0019）。签名 `imm,imm8` 不表达宽度，宽度由 ENTER. 的 kind
+# 隐含（第一操作数 16 位、第二 8 位），改这个形状前先读 ADR-0019 D2。
+enter       imm,imm8          ENTER.C8                 i80186
 leave       void              FIXED.C9                 i80186
 int3        void              FIXED.CC                 -
 hlt         void              FIXED.F4                 -

@@ -430,6 +430,14 @@ ENC_FAR_RE = re.compile(r"^FAR\.([0-9A-Fa-f]{2})$")
 #   （累加器立即数），moffs 则要把内存操作数的常量位移写成 16 位立即数。
 ENC_MOFFS_RE = re.compile(r"^MOFFS\.(B16\.)?([0-9A-Fa-f]{2})$")
 
+# 双立即数形式：ENTER.<操作码>，恰两个立即数操作数（`imm,imm8`），按
+#   <操作码> + 第一操作数（16 位小端）+ 第二操作数（8 位）发射，共 3 字节。
+# 只有 `enter` 用这个形状（C8 iw ib，ADR-0019）：两个立即数无法用
+#   `InsnForm.imm` 的单个码表达，FIXED 又不接受立即数操作数。
+# 宽度由 kind 隐含而不是签名——签名写成 `imm,imm8` 只是为了让校验与
+#   诊断可读，真正的宽度在 emit_enter_form 里定（改前先读 ADR-0019 D2）。
+ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
+
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
 # 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
@@ -880,6 +888,17 @@ def parse() -> list[Form]:
                                         w = 0
                                         l = L_AUTO
                                 if not m:
+                                    m = ENC_ENTER_RE.match(enc)
+                                    if m:
+                                        kind = 9
+                                        opc = int(m.group(1), 16)
+                                        flags = []
+                                        pp = map_ = 0
+                                        store = nomodrm = ib = False
+                                        ext = 0xFF
+                                        w = 0
+                                        l = L_AUTO
+                                if not m:
                                     m = ENC_GPR_RE.match(enc)
                                     if not m:
                                         fail(lineno,
@@ -964,6 +983,10 @@ def parse() -> list[Form]:
                         and op not in FIX_REG_TYPES:
                     fail(lineno, "MOFFS forms only pair 'moffs8'/'moffs16' "
                          "with a register")
+        elif kind == 9:
+            if ops != ["imm", "imm8"]:
+                fail(lineno, "ENTER forms need exactly two immediate "
+                     "operands written as 'imm,imm8'")
         elif kind == 2:
             if len(ops) > 1 or (ops and ops[0] not in
                                 ("ax", "es", "cs", "ss", "ds", "fs", "gs")):
@@ -1222,7 +1245,8 @@ typedef struct {
                            * 4=通用寄存器（宽度由操作数推导）、
                            * 5=直接分支（BR.）、6=EVEX 前缀（+disp8 压缩）、
                            * 7=远指针立即跳转（FAR.：opcode+off16+seg16）、
-                           * 8=绝对地址内存（MOFFS.：opcode+offs16，无 ModRM） */
+                           * 8=绝对地址内存（MOFFS.：opcode+offs16，无 ModRM）、
+                           * 9=双立即数（ENTER.：opcode+imm16+imm8） */
     unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
     unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
     unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -960,7 +960,12 @@ dq 0x1234
 - 位操作与转换：`bt`/`bts`/`btr`/`btc`（位索引为寄存器或 imm8，
   支持 16/32/64 位）、`bsf`/`bsr`、`cbw`/`cwde`/`cdqe`、
   `cwd`/`cdq`/`cqo`。
-- 无操作数指令：`leave`、`int3`、`hlt`、`ud2`、`clc`/`stc`/`cmc`、
+- 过程帧：`enter imm16, imm8`（`C8 iw ib`——帧大小 16 位、嵌套层数 8 位，
+  两个立即数的宽度固定、不随模式变化，`bits 16` 与 `bits 64` 字节相同；
+  帧大小接受符号引用与 `-0x8000..0xFFFF`，层数接受 `-0x80..0xFF`，
+  越界报错而不是截断）与 `leave`（`C9`）。两者都是 80186 起，
+  `cpu 8086` 下报 `instruction '...' requires 80186`。
+- 无操作数指令：`int3`、`hlt`、`ud2`、`clc`/`stc`/`cmc`、
   `cld`/`std`、`lahf`/`sahf`、`xlat`/`xlatb`（`D7`，两者同编码：按
   `ds:[bx+al]` 取字节到 `al`，无操作数写法固定用 `bx`）。
 - 控制转移：`jmp`、`call`、`ret`、`nop`、`int`、`syscall`，以及条件
@@ -1455,7 +1460,7 @@ dq 0x1234
   多条语句的宏展开逐条列出，不额外标注「由宏展开而来」。
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
 - 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀、远指针与
-  近间接分支（见 9.6 的 16 位模式小节），但仍有这些缺口：`enter`；
+  近间接分支（见 9.6 的 16 位模式小节），但仍有这些缺口：
   32 位宽度的分支（`jmp eax`、`jmp dword [bx]`——NASM 编 `66 FF E0`，
   属 `bits 32`/G4）；远指针的符号/重定位（ADR-0009 §2(5) 的
   Non-goals，`moffs` 的符号偏移已由 ADR-0016 支持）。
@@ -1465,7 +1470,7 @@ dq 0x1234
   不属短编码**：`D0`/`D1` 是 8086 上唯一合法的编码（`C0`/`C1` 是 80186
   新增，8086/8088 上属未定义编码），因此计数为常量 1 时改用 `D0`/`D1`。
   `cpu 8086` 已对 186 专有形式报能力缺口（`pusha`/`popa`、`ins*`/`outs*`、
-  `leave`、`push imm8`、`C0`/`C1` 的立即数移位、`imul` 三操作数），诊断
+  `enter`/`leave`、`push imm8`、`C0`/`C1` 的立即数移位、`imul` 三操作数），诊断
   沿用 `instruction '...' requires 80186, which is not enabled by cpu
   '8086'`。**`0F` 映射级门控与按引入层级标注的数据行 feature 已把
   8086/286/386/486/586/P6 的边界门控到助记符级**（TC-010：`cpu 8086`

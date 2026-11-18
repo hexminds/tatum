@@ -1,7 +1,7 @@
 ---
 title: 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 adr_id: ADR-0012
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -145,9 +145,10 @@ TC-009（短编码 + 别名）与 TC-010（0F 门控 + 长分支展开）。
 - **诊断面**：新增 3 类文案——`moffs` 只在 `bits 16` 可用、`0F` 需要
   80286、`jcc` 展开后的越界（rel16 也放不下时）仍报
   `branch target out of range`。
-- **已知不覆盖**：`bits 32`（G4）、`enter`。286/386 全量门控已由 G6
+- **已知不覆盖**：`bits 32`（G4）。286/386 全量门控已由 G6
   完成（TC-010）；`fs`/`gs` 已由 ADR-0017 / TC-017 补上；`moffs` 的符号
-  偏移已由 ADR-0016 / TC-016 补上（D5 见下方修订标注）。
+  偏移已由 ADR-0016 / TC-016 补上（D5 见下方修订标注）；`enter` 已由
+  ADR-0019 / TC-019 补上（`C8 iw ib` 的双立即数形式，`i80186`）。
 
 ## 5. 验证口径
 

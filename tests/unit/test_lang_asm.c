@@ -12668,6 +12668,44 @@ static void run_tests(void) {
     /* bits 64 没有 16 位地址（与本次改动无关的既有守卫）。 */
     asm_fail("bits 64\nmov word [bx], es\n");
 
+    /* ---------------- enter 的双立即数形式（ADR-0019 / TC-019） ----------------
+     * C8 iw ib：帧大小 16 位 + 嵌套层数 8 位。编码与模式无关——bits 16
+     * 与 bits 64 字节相同，不受 66 影响（enter 的操作数大小是固定的）。 */
+    asm_ok("bits 16\nenter 16, 0\n",
+           (const unsigned char *)"\xC8\x10\x00\x00", 4);
+    asm_ok("bits 16\nenter 0, 0\n",
+           (const unsigned char *)"\xC8\x00\x00\x00", 4);
+    asm_ok("bits 16\nenter 16, 4\n",
+           (const unsigned char *)"\xC8\x10\x00\x04", 4);
+    asm_ok("bits 16\nenter 0x1000, 1\n",
+           (const unsigned char *)"\xC8\x00\x10\x01", 4);
+    asm_ok("bits 64\nenter 16, 0\n",
+           (const unsigned char *)"\xC8\x10\x00\x00", 4);
+    asm_ok("bits 64\nenter 0x1000, 1\n",
+           (const unsigned char *)"\xC8\x00\x10\x01", 4);
+    /* 两个立即数都按位模式写：帧大小允许负数（-16 -> FFF0）；层数的口径
+     * 是 value_fits(v, 8, false)，即 -128..255，故 -1 合法。 */
+    asm_ok("bits 16\nenter -16, 0\n",
+           (const unsigned char *)"\xC8\xF0\xFF\x00", 4);
+    asm_ok("bits 16\nenter 16, -1\n",
+           (const unsigned char *)"\xC8\x10\x00\xFF", 4);
+    /* 帧大小允许标签：两趟长度恒 4 字节（opc + imm16 + imm8），
+     * 第二趟取真值——enter 占 4 字节，故 frame 的偏移是 4。 */
+    asm_ok("bits 16\nenter frame, 4\nframe: resw 1\n",
+           (const unsigned char *)"\xC8\x04\x00\x04\x00\x00", 6);
+    /* CPU 门控：enter 与 leave 同为 80186 起（d->feat 的既有机制）。 */
+    asm_fail_msg("bits 16\ncpu 8086\nenter 16, 0\n", "requires 80186");
+    asm_ok("bits 16\ncpu 80186\nenter 16, 0\n",
+           (const unsigned char *)"\xC8\x10\x00\x00", 4);
+    /* 负例：必须两个操作数、必须都是立即数，两段值域各自报错。 */
+    asm_fail_msg("bits 16\nenter 16\n", "expects 2 operands");
+    asm_fail_msg("bits 16\nenter ax, 0\n",
+                 "operand 1 of 'enter' must be an immediate");
+    asm_fail_msg("bits 16\nenter 0x10000, 0\n",
+                 "out of range for the 16-bit immediate");
+    asm_fail_msg("bits 16\nenter 16, 256\n", "out of range for immediate");
+    asm_fail_msg("bits 16\nenter 16, -129\n", "out of range for immediate");
+
     /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
     asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);
     asm_ok("bits 16\nxchg bx, ax\n", (const unsigned char *)"\x93", 1);

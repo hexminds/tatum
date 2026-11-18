@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2652,3 +2652,49 @@ source_of_truth: true
 - **台账处置**：按 append-only 规则**不改写原条目**，新增
   「BUG-019 修复补记」小节写订正与修法（此前一度直接改写了原条目，
   发现违反规则后恢复原文再追加）。
+
+## 2026-11-18 任务组 TC-019：`enter` 的双立即数形式（ADR-0019）
+
+- **触发**：TC-018 收口后 ADR-0012 §4「已知不覆盖」只剩 `bits 32` 与
+  `enter`，用户选择继续做 `enter`。
+- **为什么不能复用已有形状**（这是本卡的核心判断）：
+  - `FIXED.<bytes>`：生成器显式校验「操作数最多一个且只能是
+    `ax`/`es`/`cs`/`ss`/`ds`/`fs`/`gs`」，**按定义不接受立即数**；
+  - `GPR...+ib/iw/...`：立即数是「**末尾一个**」，由 `InsnForm.imm`
+    单个码描述，`insn_imm_selectable()` 也只检查 `ops[nops-1]`——
+    `enter` 要两个立即数且第一个是 16 位宽，装不下；
+  - `FAR.` / `MOFFS.`：都是单个或拆分的**一个**操作数。
+  结论是新增 `kind=9`（`ENTER.<opc>`），与 `FAR.`/`MOFFS.` 同级。
+- **数据行只有一行**：`enter imm,imm8 ENTER.C8 i80186`。两个立即数的
+  宽度由 kind 隐含（第一 16 位、第二 8 位），签名不表达宽度——这是
+  `insns.dat` 里唯一一处，注释与 `syntax-v0.1.md` 都写明了。**不要**
+  照签名猜宽度。
+- **两处初稿被实测推翻**（都改了 ADR 与卡）：
+  1. 我原以为 imm8 口径是 `0..255`，实测 `enter 16, -1` 编出
+     `C8 10 00 FF`——`sse_imm8_operand` 走 `check_value(..., 8, false)`
+     → `value_fits(v, 8, false)` 的实际口径是 `-128..255`（负数直接
+     放行）。负例改成 `-129`。
+  2. 我原以为「imm8 拒绝符号」，实测只有 `-f elf64` 才拒绝
+     （`symbol reference is not allowed in an 8-bit immediate`），
+     `-f bin` 下第二趟求值照编。ADR 改成「沿用既有 imm8 判据」，
+     不新增口径。
+- **186+ 指令进不了对拍矩阵**（重要口径）：`nasm_diff` 的 HEADER 固定
+  `bits 16` + `cpu 8086`，而 **NASM 的 CPU 名是 `186`，不认 `80186`**
+  （实测 `cpu 80186` → `error: unknown CPU`）。同一份源码没法让两侧
+  都进 80186 模式，所以 `enter` 的正例只能靠单元测试钉字节；
+  矩阵里保留既有的 `enter 4, 0` 为 `both_err`，验证的是「8086 门控
+  两侧一致」。`leave` 一直就是这个处置，本卡沿用，不新增特例。
+- **值域**：帧大小 `-0x8000..0xFFFF`（与 `emit_moffs_form` 的 disp16
+  同口径，允许符号——两趟恒 4 字节）；层数 `-0x80..0xFF`。越界**报错**，
+  不像 NASM 那样 warning + 截断。
+- **验证**：`test_lang_asm` 7280 → **7312**（+32：正例 9、门控 2、
+  负例 5，每条 asm_ok 计 2 项）；`nasm_diff_8086` 303 例（`same` 279 /
+  `bytes` 1 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与
+  `iced_check_8086` 276 例 0 mismatch——矩阵只跑 `bits 16` + `cpu 8086`，
+  故零变化；完整 Debug 与 Release ctest 各 232/232；`check_insn_tables`
+  通过（形式 2213 → 2214、助记符 1042 → 1043）。
+- **一次性 iced 核对**（矩阵覆盖不到，手工记下）：`C8 10 00 00` →
+  `enter 10h,0`（`Code` 408 于 16 位 / 410 于 64 位）、
+  `C8 00 10 01` → `enter 1000h,1`、`C8 F0 FF 00` → `enter 0FFF0h,0`。
+- **与 INV-03 的关系**：`kind` 是编码形状的类别，不是逐指令硬编码；
+  选哪个 shape 仍由数据行决定——与 `FAR.`/`MOFFS.` 同处置。
