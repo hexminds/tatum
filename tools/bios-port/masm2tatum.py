@@ -37,8 +37,14 @@ bin 输出就是物理 FE000-FFFFF 这 8KB。其余段不产生字节，字段�
     字段名           → word [0x42]         裸符号在 tatum 里是立即数而非内存
     ES:字段          → word es:[0x8]       段超越写在方括号外
     'text' (db)     → "text"              tatum 单引号只收一个字符
-    XLAT CS:表       → mov al, cs:[bx]     tatum 不接受裸段前缀 `cs xlatb`
+    XLAT CS:表       → mov al, cs:[bx]     见下「段超越写在无内存操作数的指令上」
+    ！PROC FAR 内 RET → retf               MASM 按过程属性选 CA/C3，tatum 没有过程概念
     JMP RESET(VECTOR)→ db 0xEA + dw ...    VECTOR 段的远跳要显式给段值
+
+`XLAT CS:表` 为什么不能直接写 `cs: xlatb`：tatum 前端把 `cs:` 解析成**标签定义**
+（标签名 cs），段前缀静默丢失，`cs: xlatb` 与 `xlatb` 编出同一字节 `D7`；
+NASM 编 `2E D7`。`mov al, cs:[bx]` 语义完全等价（AL ← CS:[BX]），代价是多 1
+字节。这是前端的缺口（BUG-017），不是移植侧的取舍。
 """
 
 import io
@@ -569,11 +575,10 @@ def main():
             if isinstance(v, int):
                 return ('0x%X' % v) if v >= 0 else str(v)
             if v[0] == 'label':
-                # org 0xE000 让符号值等于段内偏移；但内存操作数的 disp16 有
-                # 符号校验，段内 0xE000 以上会超范围，所以方括号内的符号要
-                # 减掉段基址，得到相对 CS 的 0..0x1FFF。
-                if head.count('[') > head.count(']'):
-                    return '%s-0x%X' % (v[1], ROM_ORG)
+                # 方括号内的标签必须保持原值：符号值就是段内偏移（orig 0xE000
+                # 让 F000:E876 的标签取 0xE876），减掉段基址会把地址算错
+                # 0xE000。曾经因为 tatum 拒收 >0x7FFF 的 disp16 而在这里减，
+                # 属 BUG-016 的绕法，缺陷修掉后已删除（TC-011）。
                 return v[1]
             if v[0] == 'diff':
                 return '%s - %s' % (v[1], v[2])
@@ -604,7 +609,8 @@ def main():
                 return '0x%X' % v[2]
             if v[0] == 'label' and m.string[:m.start()].count('[') > \
                     m.string[:m.start()].count(']'):
-                return '%s-0x%X' % (v[1], ROM_ORG)
+                # 同 _name：方括号内的标签不加不减，见 BUG-016 / TC-011
+                return v[1]
             return v[1]
         s = re.sub(r'\x01(\d+)\x01', _sent, s)
         # `word [0x10]+1` → `word [0x10+1]`（MASM 的 字段+1 落在方括号外）
@@ -652,6 +658,7 @@ def main():
     vector_bytes = 0
     cur_seg = None
     pos = {}
+    proc_far = []          # 过程栈：True = PROC FAR（决定裸 RET 编 retf 还是 ret）
     for ln in lines:
         if ln.mnem == 'SEGMENT':
             cur_seg = ln.label
@@ -667,10 +674,15 @@ def main():
         if ln.no in anchors:
             target.append('%s:' % anchors[ln.no])
 
-        if ln.mnem in ('EQU', 'ORG', 'ENDP', 'ASSUME', 'END',
+        if ln.mnem == 'ENDP':
+            if proc_far:
+                proc_far.pop()
+            continue
+        if ln.mnem in ('EQU', 'ORG', 'ASSUME', 'END',
                        'PAGE', 'TITLE', 'NAME'):
             continue
         if ln.mnem == 'PROC':
+            proc_far.append(any('FAR' in o.upper() for o in ln.ops))
             target.append('%s:' % ln.label)
             continue
         if ln.mnem == 'LABEL':
@@ -746,6 +758,11 @@ def main():
                                              'cl', 'ch', 'dl', 'dh'))
             parts[-1] = '0x%X' % (int(parts[-1]) & (0xFF if small else 0xFFFF))
         ops = ', '.join(parts)
+        # `PROC FAR` 里的裸 `RET n` 是**远返回**：MASM 按过程的 FAR/NEAR 属性
+        # 选 CA / C3，源码看不出来。tatum 没有过程概念，不补就会把 `retf 2`
+        # （CA 02 00）编成 `ret 2`（C2 02 00）——栈上少弹 CS，静默错。
+        if mnem == 'ret' and proc_far and proc_far[-1]:
+            mnem = 'retf'
         stmt = ('%s %s' % (mnem, ops)).strip()
         if mnem == 'xlat':
             stmt = 'mov al, cs:[bx]' if 'cs:' in ops.lower() else 'xlatb'

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1315,6 +1315,11 @@ dq 0x1234
     `mod=00,rm=110` + disp16 绝对地址。`[bp]` 因为 `mod=00,rm=110`
     已被绝对地址占用，一律编成 `mod=01` + `disp8=0`。位移能用
     disp8 时优先 disp8（`[bx+si-1]` → `8B 40 FF`），否则 disp16。
+    disp16 是**按位宽解释的无符号 16 位字段**：`[si+0xE876]`、
+    `[si-0x178A]`（同一串字节 `76 E8`）与 `[di+0x8000]`（`00 80`）
+    都合法，只有超出 16 位的值（`[si+0x10000]`）才报
+    `out of range`。disp8 与立即数不适用此规则——它们按符号扩展
+    语义判宽，`[bx+si+0x80]` 与 `[bx+si-0x80]` 不是同一串字节。
     非法写法（`[eax]`、`[bx*2]`、`[si+di]`、`[bx+bp]`）各有专门诊断。
   - 短编码与别名（ADR-0012 D1/D4/D5）：`bits 16` 下优先选 8086 的原生
     短形式——`inc ax`/`dec ax` 用 `40+r`/`48+r`（1 字节，不是 `FF /0`）；

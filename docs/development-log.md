@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2309,3 +2309,55 @@ source_of_truth: true
      因为「同一助记符的形式必须连续」不允许把新组插在中间。
   3. 解码器回读要给同编码写法留白名单：`0x90` 既是 `nop` 也是
      `xchg ax, ax`，iced 只报一种，判据不能硬要求助记符相同。
+
+### 2026-11-18 16 位 disp16 的取值域与 BIOS 移植收口（TC-011 / BUG-016）
+
+- **提交**：未提交（未获授权）。
+- **起因**：把 IBM 5150 BIOS 的完整清单（5940 行 MASM）翻成 tatum 源码
+  后，语义级对拍（`tools/bios-port/verify_rom.py`）剩 13 组差异。逐条追
+  下去发现是 `bits 16` 的内存位移按**有符号** 16 位校验：`0x8000`–`0xFFFF`
+  一律报 `displacement 59510 out of range for disp16`，而 SDM 的 ModRM 表
+  里 disp16 是**按位宽解释的无符号字段**（`[si+0xE876]` 与 `[si-0x178A]`
+  是同一串字节 `76 E8`）。移植脚本早已为绕开它写成 `cs:[SI+M7-0xE000]`，
+  **6 处表地址静默少 `0xE000`**（`INT 10h` 的模式表 `M5`/`M6`/`M7`、向量
+  遍历 `M1`/`K7X`、`V1`），字节级比对因为 `89`/`8B` 噪声完全看不出来。
+- **决策**：不修改 `value_fits`（`disp8`、立即数依赖它的符号扩展语义），
+  新增 `disp_fits(v, bits) = value_fits(v, bits, true) || value_fits(v,
+  bits, false)`，只在「整个字段被原样写入」的 16 位位移处使用。32 位的
+  同类问题**推迟**——`bits 32` 在 tatum 里尚未实现（G4），没有样本可验证，
+  按 `process/task-card.md` §1 先改方案再收紧范围。
+- **修改范围**：`src/lang_asm.c`（`disp_fits` + 16 位校查处一行）、
+  `tests/unit/test_lang_asm.c`（3 正 1 负）、
+  `tests/compare_nasm/nasm_diff.py`（3 条）、
+  `tools/bios-port/masm2tatum.py`（删掉 `-0xE000` 绕法）、
+  `tools/bios-port/verify_rom.py`（数据区识别、漂移区间判定、可交换指令）。
+- **执行命令/结果**：`test_lang_asm` 红 → `1 of 6973 checks failed`，
+  绿 → **6974** 项；`ctest -C Debug|Release` 均 **231/231**；Debug/Release
+  构建零新增告警；`nasm_diff_8086` 292 例（`same` 243、`len` 26、
+  `bytes` 1、`tatum_err` 7、`nasm_err` 2、`both_err` 13、`mismatch` 0）；
+  `iced_check_8086`、`insn_tables_gen`、`doc_cpu_names` 通过；
+  `git diff src/lang_insn_tables.h tools/insns.dat` 为空。
+- **落地效果**：BIOS 产物 **语义差异 0 组**——原始 3901 条 / 产物 3910 条，
+  对齐 3857 组中编码选择不同 535 组、数据区跳过 807 组；结构差异 8 段
+  = 6 个 1981 年汇编器插入的 `nop` + 2 个 `xlat` 等价替换。8KB ROM 的
+  字节和 mod 256 = 0、`FFDA`–`FFEF` 全 `FF`、复位向量与 ROM 日期与原始
+  逐字节一致。
+- **同批修掉的移植侧缺陷**（不在编码器里，但都被同一次对拍揪出来）：
+  BUG-017 `PROC FAR` 里的裸 `RET n` 被编成 `C2`（近返回，应为 `CA`），
+  原因是 MASM 的远近由过程属性决定、逐行直译看不出来；BUG-018
+  `cs: xlatb` 被前端解析成**标签定义**（`cs:` 定义了一个叫 `cs` 的标签），
+  段前缀静默丢失，NASM 编 `2E D7`、tatum 编 `D7`。
+- **经验**：
+  1. **「拒绝合法输入」会诱导出错误绕法**，而且错误被固化进产物后不再
+     报错。范围校验先问「单位是位数还是数值符号」。
+  2. 只有语义级比对能定位这类问题：字节级只能报「同长异写」，`89`/`8B`
+     那种方向位噪声会把 6 处地址错完全淹掉。
+  3. 差异判据不要用人为容差。漂移（原始偏移 − 产物偏移）随地址**单调
+     不减**，落在两个对齐点之间的地址真实漂移必在两点之间——用区间判定
+     既严格又可审计，`--tolerance` 那种旋钮一旦加上就会掩盖真问题。
+  4. 数据区会把漂移表带歪：两侧各自把数据表当指令解码后会「恰好对齐」
+     出 7、22 这种离谱漂移，建表前必须剔除（凭 `-l` 清单的 `db`/`dw`）。
+  5. 老汇编源码的默认值来自上下文：`RET` 的远近、`XLAT` 的段超越都不在
+     写法里。逐行直译前先把 `PROC`/`ASSUME`/字段类型这些「隐式上下文」
+     列成清单。
+
