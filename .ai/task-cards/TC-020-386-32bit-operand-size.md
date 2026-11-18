@@ -113,7 +113,7 @@ related_inv: [INV-01, INV-03, INV-06]
 - [x] 完整 Debug 与 Release ctest 全通过（各 232/232）
 - [x] 四道文档门禁通过；受控文档一轮 `+0.1`
 - [x] ADR-0020 转 `Accepted`，`docs/adr/README.md` 索引行同步
-- [x] 提交（`feat(lang-asm): TC-020 32 位操作数尺寸`）
+- [x] 提交（`feat(lang-asm): TC-020 80386 32 位操作数尺寸`）——`534012d`
 
 ## 推迟项（不在本卡）
 
