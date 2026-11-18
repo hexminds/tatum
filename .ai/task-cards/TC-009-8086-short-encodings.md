@@ -2,7 +2,7 @@
 card_id: TC-009
 title: 8086 短编码形式与别名（G3）
 level: L2
-status: Proposed
+status: Done
 owner: funnyddq
 created: 2026-11-18
 related_adr: [ADR-0012]
@@ -245,23 +245,89 @@ TC-010）。逐条目标（`bits 16`，字节取自 NASM 3.02 实测）：
 
 ## 验收
 
-- [ ] 红阶段：新断言在改动前失败 23 组，全部是字节差
-- [ ] 绿阶段：`test_lang_asm` 全绿（预计 6858 → 6900+）
-- [ ] 新 Golden 通过；`gen_test_docs.py` 重生成后 `--check` 通过
-- [ ] 对拍矩阵 `nasm_diff_8086` 全绿（本卡相关的 `len`/`tatum_err`
-      项已按修复结果改标签）；`nasm_err` 仍为 2（TC-010 负责）
-- [ ] 完整 Debug 与 Release ctest 全通过
-- [ ] `check_insn_tables.py` 通过（含类型词/规格统计更新）
-- [ ] 四道文档门禁通过；受控文档一轮 `+0.1`
-- [ ] `bits 64` 字节零变化（逐条断言锁死）
-- [ ] ADR-0012 转 `Accepted`，索引行同步
-- [ ] 提交（`feat(lang-asm): TC-009 ...`）——待授权
+- [x] 红阶段：新断言在改动前失败 **1 组**（既有断言 `mov ax, [0x1234]`
+      的 `8B 06 34 12` 变 `A1 34 12`）；23 组目标里其余 22 组是**新增**
+      断言，无法「先红」——它们描述的是当时报错或走长编码的行为，已由
+      §目标表「现状」列的改动前实测字节留痕
+- [x] 绿阶段：`test_lang_asm` 全绿（**6970** 项，6858 → 6970，+112）
+- [x] 新 Golden `lang_8086_short`（106 字节：bits 16 段 83 + bits 64 段 23）
+      通过；`gen_test_docs.py` 重生成后 `--check` 通过（231 用例）
+- [x] 对拍矩阵 `nasm_diff_8086` 全绿：`same` **210 → 240**、`len`
+      **53 → 26**（只剩 24 条长条件分支与 `jmp short`，归 TC-010）、
+      `bytes` 1、`tatum_err` 7、`nasm_err` 2、`both_err` 13
+- [x] `iced_check_8086` 全绿（269 例核对，0 残留字节）
+- [x] 完整 Debug 与 Release ctest：**均 231/231 全通过**
+- [x] `check_insn_tables.py` 通过（2209 形式 / 1042 助记符 / 类型词 73 /
+      规格 9 类；非法行拒绝 11 条、合法行 4 条）
+- [x] 四道文档门禁通过；受控文档一轮 `+0.1`
+- [x] `bits 64` 字节零变化（`inc ax`/`xchg ax, bx`/`add al, 1`/
+      `add ax, 0x12`/`test al, 0x12`/`mov al, [0x1234]` 逐条断言锁死）
+- [x] ADR-0012 转 `Accepted`，索引行同步
+- [ ] 提交（`feat(lang-asm): TC-009 ...`）——**未提交**（未获授权）
 
 ## 需要同步的文档
 
 - `docs/syntax-v0.1.md` §9.6（16 位短形式清单与 `moffs` 的「只接受
-  常量偏移」）、§9.7（`xchg al, bl` 与 NASM 的等价编码差异）
-- `docs/design-insn-tables.md` §2（规格类表加 `MOFFS`）、§5（G3 记录）
+  常量偏移」）、§9.7（短编码只在 `bits 16` 生效、`xchg al, bl` 的等价编码）
+- `docs/design-insn-tables.md` §2（9 类规格、73 个类型词）、§5（G3 记录）
 - `docs/plan/roadmap.md` §8（G3 → 已完成）
-- `docs/03-requirements.md`、`docs/07-traceability.md`（实现时登记 FR）
+- `docs/03-requirements.md` FR-72、`docs/07-traceability.md`（追踪行）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
+
+## 实际改动 / 偏离项（完成后填写）
+
+- **实际改动**
+  - `tools/gen_insn_tables.py`：新增 `K_MOFFS = 11`、`E_AL = 22`、
+    `ENC_MOFFS_RE`、`/f` 编码后缀（`modrm = 5`）；`TYPE_WORDS` 末尾
+    追加 `al`/`moffs8`/`moffs16`；`REG_TYPES` 增 `al`，新增
+    `FIX_REG_TYPES`/`GPR_O_TYPES` 两个派生集合；`/o` 校验放宽为
+    「一或两个寄存器、恰有一个 gpr 族提供编码号」；组宏替换支持串联
+    运算。`parse()` 的编码链在 `FAR` 与 `GPR` 之间插入 `MOFFS` 分支，
+    `b16` 的清零条件由 `kind != 4` 改为 `kind not in (4, 8)`。
+  - `tools/insns.dat`：+30 行（moffs 4、xchg 2、`$arith al/ax,imm` 16、
+    test 2、`$incdec gpr16` 2、retn 2、loopz/loopnz 2）。
+  - `src/lang_asm.c`：`OPK_MOFFS`/`OPE_AL` 两个枚举项、
+    `match_moffs_desc`、`emit_moffs_form`、`emit_insn_form` 的
+    `kind == 8` 分派；`emit_gpr_form` 增加 `/f` 的宽度推导与无 ModRM
+    路径，`/o` 取号改为「第一个 `OPK_GPATH` 操作数」。
+  - `tests/unit/test_lang_asm.c`：1 条既有断言改字节（`mov ax, [0x1234]`），
+    新增 46 条正例 + 2 条负例（目标 / 锁定 / 64 位零变化）。
+  - `tests/check_insn_tables.py`：非法类型词用例由 `al` 换成 `ah`
+    （`al` 已成为合法类型词）。
+  - `tests/compare_nasm/nasm_diff.py`：TC-009 相关的 25 条 `len` 与 2 条
+    `tatum_err` 删除，新增 `retn`/`retn 4`/`xchg ax, ax` 三条用例；
+    `tests/compare_nasm/iced_check.py` 增加 `EQUIV` 白名单（0x90 既是
+    `nop` 也是 `xchg ax, ax`，解码器只给一种）。
+  - 新 Golden `lang_8086_short`（106 字节）+ CMake / 用例描述登记；
+    `docs/test-cases.md` 重生成（231）。
+- **偏离项**
+  1. **`GPR` 侧多了一个编码后缀 `/f`**（卡内只写了「用 GPR 的
+     `{p+4}/ib`」）：累加器立即数没有 ModRM——`/r` 会多编一个 ModRM
+     字节、`/o` 会把操作码低 3 位清零（`0x04 & ~7 = 0`）、`/n` 又不允许
+     操作数。新增 `/f`（`modrm = 5`：操作码固定、无 ModRM、操作数只参与
+     匹配）是唯一不改 `GPR` 既有语义的切法。
+  2. **`MOFFS` 规格带 `B16.` 前缀**（卡内写作 `MOFFS.A0`）：
+     `if kind != 4: b16 = 0` 会把模式限定清掉，而 `A0`–`A3` 的偏移宽度
+     随模式变化，必须能表达「只在 16 位可选」。故正则改为
+     `MOFFS.(B16.)?<opc>`，并把清零条件放开到 kind 8。
+  3. **`$arith ax,imm` 排在 `83` 之后、`81` 之前**（卡内只要求「在
+     `gprm8,imm` 之前」）：`add ax, 0x12` 两侧同长时 NASM 选 `83 C0 12`，
+     放最前会让 `same` 用例变 `bytes`。
+  4. **`$incdec gpr16` 的组值用 `{p*8+64}`**：`inc`/`dec` 的组值是 ModRM
+     组号 0/1，而 `40+r`/`48+r` 需要「组号 × 8 + 0x40」，单步算术表达
+     不了，故把 `group_subst` 的替换表达式放宽为可串联运算（向左结合，
+     既有 `{p//8}`/`{p:X}` 语义不变）。
+  5. **红阶段只红 1 组**：23 组目标里 22 组是新增断言（改动前这些写法
+     要么报错、要么走长编码，没有可「先红」的既有断言），已在验收项注明。
+- **实测差异（有意，未改）**
+  1. `xor ax, 0xFFFF`：tatum `35 FF FF`（累加器形式）/ NASM `83 F0 FF`
+     （符号扩展 imm8）。同长、同语义；根因是 `ibs` 的值域只收
+     `-128..127`，属既有行为。
+  2. `mov al, [msg]`（符号偏移）：NASM 直接 `A0`，tatum 回退 ModRM
+     多 1 字节（ADR-0012 D5 的既定取舍）。
+  3. `bits 64` 下 NASM 也选短编码（`93`/`04`/`A8`/`A0`），tatum 不选
+     ——ADR-0012 D1 的既定取舍，Golden 与 `syntax-v0.1.md` §9.7 都写明。
+- **落地效果**：IBM 5150 BIOS 全量移植（`temp/bios/`，3776 条语句）的
+  tatum 产物从 **8364 字节**降到 **8123 字节**，加 53 字节定位填充后
+  一次产出 **8192 字节 ROM**，复位向量（`EA 5B E0 00 F0`）与 ROM 日期
+  （`04/24/81`）与原始 ROM 字节一致。

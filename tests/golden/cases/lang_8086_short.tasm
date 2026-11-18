@@ -1,0 +1,53 @@
+// 8086 短编码形式与别名（ADR-0012 / TC-009）：A0–A3（moffs）、90+r
+// （xchg ax,r16）、40+r/48+r（inc/dec r16）、累加器立即数 04/05…3C/3D
+// 与 A8/A9，以及 retn/loopz/loopnz 三个别名。
+// bits 16 段：全部走短编码，字节与 NASM 3.02 逐字节一致。
+// bits 64 段：B16 挡掉全部新行，字节与改动前一致——这一段的写法在
+// NASM 下会用 93/04/A8（它在 64 位也选短编码），tatum 按 ADR-0012 D1
+// 只把短编码落在 16 位，故两侧不同是刻意的；本段只锁「不变」。
+// 期望字节由 tatum 产出、逐条经 iced-x86 1.22.0 按对应位宽反汇编核对
+// （bits 16 段另有 NASM 交叉确认）。
+bits 16
+    mov al, [0x1234]
+    mov ax, [0x1234]
+    mov [0x1234], al
+    mov [0x1234], ax
+    mov ax, es:[0x1234]
+    xchg ax, bx
+    xchg bx, ax
+    xchg ax, ax
+    inc ax
+    dec si
+    add al, 0x12
+    add ax, 0x1234
+    adc al, 0x12
+    adc ax, 0x1234
+    sub al, 0x12
+    sub ax, 0x1234
+    sbb al, 0x12
+    sbb ax, 0x1234
+    cmp al, 0x12
+    cmp ax, 0x1234
+    and al, 0x12
+    and ax, 0x1234
+    or al, 0x12
+    or ax, 0x1234
+    xor al, 0x12
+    xor ax, 0x1234
+    test al, 0x12
+    test ax, 0x1234
+    add ax, 0x12
+    mov al, [bx]
+    inc word [bx]
+    xchg ax, [bx]
+    retn
+    retn 4
+    loopz $
+    loopnz $
+bits 64
+    inc ax
+    xchg ax, bx
+    add al, 1
+    add ax, 0x12
+    test al, 0x12
+    mov al, [0x1234]

@@ -876,6 +876,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_lang_8086_short
+    GROUP "正常用例"
+    PURPOSE "验证 bits 16 的 8086 原生短编码与三个别名：A0–A3（mov al/ax 与绝对地址互传，含段超越 26 A1 34 12）、90+r（xchg ax,bx=93 与 xchg ax,ax=90）、40+r/48+r（inc ax=40、dec si=4E）、累加器立即数 04/05…3C/3D 与 A8/A9，以及 retn/retn 4、loopz/loopnz"
+    CONDITIONS "输入 <golden>/cases/lang_8086_short.tasm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）"
+    RESULTS "通过：字节含 a03412/a13412/a23412/a33412/26a13412/93/90/40/4e/0412/053412/83c012/a812/a93412/c3/c20400/e1fe/e0fe；失败：字节差异，多为 moffs 未生效（仍出 8A 06）、inc/dec 退回 FF /N、累加器立即数退回 80/81、或短行被长行的行序抢先"
+)
+
+tatum_case_descr(
     NAME golden_line_markers
     GROUP "正常用例"
     PURPOSE "验证 --line-markers 在输出中插入 %line 指令，使注释、宏定义与宏调用展开后的内容仍指向源文件原始行号与路径"

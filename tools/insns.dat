@@ -1621,6 +1621,15 @@ fldcw     m16!   X87.D9:5/m -
 
 # ---------------- 通用寄存器：数据传送 ----------------
 
+# 绝对地址短形式（G3，仅 bits 16）：A0–A3 是「操作码 + 16 位偏移」，
+# 比 88/8A/89/8B 的 ModRM 形式少一个字节。必须排在 ModRM 形式之前，
+# 否则 `mov al, [0x1234]` 会被 `mov gpr8, gprm8` 先接走。符号位移
+# （`mov al, [msg]`）不匹配这几行，回退 ModRM 形式（ADR-0012 D5）。
+mov         al,moffs8         MOFFS.B16.A0             -
+mov         ax,moffs16        MOFFS.B16.A1             -
+mov         moffs8,al         MOFFS.B16.A2             -
+mov         moffs16,ax        MOFFS.B16.A3             -
+
 mov         gprm8,gpr8        GPR.NONE:88/s            -
 mov         gprmW,gprW        GPR.NONE:89/s            -
 mov         gpr8,gprm8        GPR.NONE:8A/r            -
@@ -1638,6 +1647,12 @@ mov         sreg,r16/m16      GPR.N66.NONE:8E/r         -
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
 lea         gprW,memg         GPR.NONE:8D/r            -
+
+# 累加器短形式（G3，仅 bits 16）：90+r 是 1 字节，87 /s 是 2 字节。
+# `xchg ax, ax` 因此编成 90（8086 的 NOP），与 NASM 一致。两种书写
+# 顺序都登记成同一编码，/o 取「gpr 族」那个操作数的寄存器号。
+xchg        gpr16,ax          GPR.B16.NONE:90/o         -
+xchg        ax,gpr16          GPR.B16.NONE:90/o         -
 
 xchg        gprm8,gpr8        GPR.NONE:86/s            -
 xchg        gprmW,gprW        GPR.NONE:87/s            -
@@ -1668,21 +1683,33 @@ movzx       gpr64,rm16        GPR.0F:B7/r              -
 # ---------------- 通用寄存器：算术与逻辑 ----------------
 
 $group arith {add:00, or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
+# 累加器立即数短形式（G3，仅 bits 16）：04/05+…+3C/3D 比 80/81 的
+# ModRM 形式少一个字节。al 行必须排在最前（严格更短）；ax 行排在
+# `83`（符号扩展 imm8）之后、`81` 之前——两字节立即数的 ax 形式与
+# 83 形式同长时 NASM 选 83（实测 `add ax, 0x12` = 83 C0 12），
+# 所以 05 只在立即数放不进 imm8 时才出现（`add ax, 0x1234`）。
+$arith al,imm       GPR.B16.NONE:{p+4}/f+ib -
 $arith gprm8,gpr8   GPR.NONE:{p}/s        -
 $arith gprmW,gprW   GPR.NONE:{p+1}/s      -
 $arith gpr8,gprm8   GPR.NONE:{p+2}/r      -
 $arith gprW,gprmW   GPR.NONE:{p+3}/r      -
 $arith gprm8,imm    GPR.NONE:80/{p//8:X}+ib -
 $arith gprmW,imm    GPR.NONE:83/{p//8:X}+ibs -
+$arith ax,imm       GPR.B16.NONE:{p+5}/f+iw -
 $arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
 
 
+test        al,imm            GPR.B16.NONE:A8/f+ib     -
+test        ax,imm            GPR.B16.NONE:A9/f+iw     -
 test        gprm8,gpr8        GPR.NONE:84/s            -
 test        gprmW,gprW        GPR.NONE:85/s            -
 test        gprm8,imm         GPR.NONE:F6/0+ib         -
 test        gprmW,imm         GPR.NONE:F7/0+iz         -
 
 $group incdec {inc:0, dec:1}
+# 40+r / 48+r（G3，仅 bits 16）：1 字节，比 FF /N 少一个字节。排在
+# FF 形式之前；内存形式仍走 FF（`inc word [bx]` = FF 07）。
+$incdec gpr16  GPR.B16.NONE:{p*8+64}/o -
 $incdec gprm8  GPR.NONE:FE/{p:X} -
 $incdec gprmW  GPR.NONE:FF/{p:X} -
 
@@ -1777,6 +1804,9 @@ pop         ds                FIXED.1F                 -
 
 ret         void              FIXED.C3                 -
 ret         imm               GPR.NONE:C2/n+iw         -
+# retn 是近返回的别名（G3）：与 ret 同编码，两种写法都要接受。
+retn        void              FIXED.C3                 -
+retn        imm               GPR.NONE:C2/n+iw         -
 
 int         imm               GPR.NONE:CD/n+ib         -
 nop         void              FIXED.90                 -
@@ -1874,6 +1904,9 @@ jcxz        imm               BR.sjmp:E3               -
 loop        imm               BR.sjmp:E2               -
 loope       imm               BR.sjmp:E1               -
 loopne      imm               BR.sjmp:E0               -
+# loopz/loopnz 是 loope/loopne 的别名（G3），同编码。
+loopz       imm               BR.sjmp:E1               -
+loopnz      imm               BR.sjmp:E0               -
 
 
 $group cmovcc {cmovo:40, cmovno:41, cmovb:42, cmovc:42, cmovnae:42, cmovae:43, cmovnb:43, cmovnc:43, cmove:44, cmovz:44, cmovne:45, cmovnz:45, cmovbe:46, cmovna:46, cmova:47, cmovnbe:47, cmovs:48, cmovns:49, cmovp:4A, cmovpe:4A, cmovnp:4B, cmovpo:4B, cmovl:4C, cmovnge:4C, cmovge:4D, cmovnl:4D, cmovle:4E, cmovng:4E, cmovg:4F, cmovnle:4F}

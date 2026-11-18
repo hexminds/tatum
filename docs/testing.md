@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -108,7 +108,7 @@ tests/
 | --- | --- |
 | `same` | 必须与 NASM 逐字节相同（未登记项默认如此） |
 | `bytes` | 两侧同长但字节不同，且语义等价（如 `xchg al, bl`） |
-| `len` | 两侧都成功但长度不同（缺短编码形式，已知缺口） |
+| `len` | 两侧都成功但长度不同（已知缺口；2026-11-18 后只剩长条件分支的 `0F 8x` 与 `jmp short`，归 TC-010） |
 | `tatum_err` / `nasm_err` | 单侧拒绝（缺口或 tatum 过宽） |
 | `both_err` | 两侧都拒绝（非法写法，用来锁住能力门控） |
 
@@ -122,6 +122,14 @@ tests/
 通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默
 降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷
 （`.ai/bug-log.md` BUG-015），所以字节差先解码判责，再决定改谁。
+
+**真实程序验证（`tools/bios-port/`，不进 CTest）** 用 IBM 5150 BIOS
+（ROM 日期 `04/24/81`）做端到端校验：`masm2tatum.py` 把 MASM 源码翻成
+`lang` 前端可编译的 `.tasm`，`cmp_rom.py` 用 iced-x86 把 tatum 产物与原始
+8KB ROM 逐条比对。输入材料是外部文件、不入库（默认放 `temp/bios/`，可用
+`TATUM_BIOS_DIR` 覆盖），所以不注册成用例；判据是「8192 字节、复位向量与
+ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下必然分叉，不作判据。
+用法与当前结果见 `tools/bios-port/README.md`。
 
 ## 3. 单元测试
 

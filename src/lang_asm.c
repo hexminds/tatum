@@ -3174,7 +3174,8 @@ enum {
     OPK_MMX = 7,  /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
     OPK_SREG = 8, /* 段寄存器 es/cs/ss/ds（宽度 2、sreg 标志为真） */
     OPK_SFIX = 9, /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
-    OPK_FARPTR = 10 /* 远指针立即数 seg:off（两个 16 位常量） */
+    OPK_FARPTR = 10, /* 远指针立即数 seg:off（两个 16 位常量） */
+    OPK_MOFFS = 11   /* 绝对地址内存（A0–A3：常量 16 位偏移、无 ModRM） */
 };
 
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
@@ -3215,7 +3216,8 @@ enum {
     OPE_VSIB,
     OPE_MMX,
     OPE_SREG,
-    OPE_FARPTR
+    OPE_FARPTR,
+    OPE_AL
 };
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
@@ -3372,6 +3374,21 @@ static int match_vpath_desc(const Operand *op, const InsnOpDesc *d, int *vw,
     return op->reg->width == d->reg_w ? MATCH_OK : MATCH_WIDTH;
 }
 
+/* 绝对地址内存类型词匹配（kind=OPK_MOFFS）：`mov al, [0x1234]` 走
+ * A0–A3，偏移直接跟在操作码后、没有 ModRM。只接受「无基址、无变址、
+ * 无 rip 相对、位移是不含符号的常量」的绝对地址——含符号时回退 ModRM
+ * 形式（16 位偏移的重定位是另一件事，见 ADR-0012 D5）。 */
+static int match_moffs_desc(const Operand *op, const InsnOpDesc *d) {
+    if (op->kind != OP_MEM || op->base || op->index || op->vsib ||
+        op->rip_rel || !op->disp || op->disp_has_symbol) {
+        return MATCH_KIND;
+    }
+    if (op->width && op->width != d->mem_w) {
+        return MATCH_WIDTH;
+    }
+    return MATCH_OK;
+}
+
 /* 匹配单个操作数与类型词；*vw 为形式内共享的向量宽度（0 表示未定，
  * 由首个向量寄存器确定），*gw 为形式内共享的通用寄存器宽度。
  * 语义全部由 INSN_OP_DESCS（生成于 lang_insn_tables.h）驱动。 */
@@ -3433,6 +3450,8 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
         /* 远指针立即数（seg:off）只匹配 ptr1616，普通立即数也不匹配
          * 它——两种操作数在语法层就是不同种类。 */
         return op->kind == OP_FARPTR ? MATCH_OK : MATCH_KIND;
+    case OPK_MOFFS:
+        return match_moffs_desc(op, d);
     case OPK_GPATH:
         return match_gpr_desc(op, d, gw);
     default:
@@ -3498,7 +3517,7 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
 static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                           const InsnForm *f, OperandList *ol, int gw, int line,
                           int col) {
-    int imm_idx = -1, rm_idx = -1, reg_idx = -1;
+    int imm_idx = -1, rm_idx = -1, reg_idx = -1, opc_idx = -1;
     int last = (int)f->nops - 1;
 
     if (f->imm) {
@@ -3516,6 +3535,18 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     }
 
     int width = gw;
+    if (width == 0 && f->modrm == 5) {
+        /* /f：操作码完全固定、没有 ModRM，操作数只参与匹配。操作数宽度
+         * 由固定寄存器操作数给出（al=1、ax=2），只用于宽度校验与
+         * 「16 位模式不接受 32/64 位操作数」的判断。 */
+        for (unsigned i = 0; i < f->nops; i++) {
+            if (ol->ops[i].kind == OP_REG && ol->ops[i].reg &&
+                reg_is_gpr(ol->ops[i].reg)) {
+                width = ol->ops[i].reg->width;
+                break;
+            }
+        }
+    }
     if (width == 0 && f->d64) {
         width = 8;
     }
@@ -3523,7 +3554,8 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     if (width == 0 && f->d16) {
         width = 2;
     }
-    if (width == 0 && (f->modrm != 0 || f->imm == 7 || f->imm == 8)) {
+    if (width == 0 && ((f->modrm != 0 && f->modrm != 5) || f->imm == 7 ||
+                       f->imm == 8)) {
         diag_error_at(a->file, line, col,
                       "operand size required for '%s' (add byte/word/dword/"
                       "qword)",
@@ -3578,7 +3610,18 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         reg_field = f->ext & 7;
         rmop = &ol->ops[rm_idx];
     } else if (f->modrm == 4) { /* /o：寄存器在操作码低 3 位 */
-        rmop = &ol->ops[0];
+        /* 寄存器号来自**声明为 gpr 族**的那个操作数，不是恒取 ops[0]：
+         * `xchg ax, gpr16` 的 ax 是固定寄存器（OPK_FIXREG），编码的是
+         * 另一个操作数。单操作数 /o 形式（push/bswap/mov imm）不变。 */
+        for (unsigned i = 0; i < f->nops; i++) {
+            if (INSN_OP_DESCS[f->ops[i]].kind == OPK_GPATH) {
+                opc_idx = (int)i;
+                break;
+            }
+        }
+        rmop = &ol->ops[opc_idx];
+    } else if (f->modrm == 5) { /* /f：操作码固定，无 ModRM */
+        rmop = NULL;
     }
 
     MemEnc me;
@@ -3611,7 +3654,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     }
     unsigned opc = f->opc;
     if (f->modrm == 4) {
-        opc = (opc & ~7u) | (unsigned)(ol->ops[0].reg->code & 7);
+        opc = (opc & ~7u) | (unsigned)(ol->ops[opc_idx].reg->code & 7);
     }
     put8(b, opc);
 
@@ -3864,7 +3907,7 @@ static bool emit_trailing_imm8(Asm *a, const InsnForm *f, OperandList *ol,
  * vvvv=第二/第一操作数，NDS3 时 vvvv=第三操作数且 ModRM.rm 前移到
  * 第二操作数（BMI2 的 BZHI/SARX/SHLX/SHRX 形状）；否则 vvvv 为保留值。
  * kind=2 直接发射固定字节序列，kind=3 交由 emit_x87_form，kind=4 交由
- * emit_gpr_form。 */
+ * emit_gpr_form，kind=7 交由 emit_far_form，kind=8 交由 emit_moffs_form。 */
 /* 远指针立即跳转（FAR.<opc>）：opcode + off16 + seg16。
  * 段与偏移都必须是 16 位常量（语法层已拒绝符号），越界直接报错。 */
 static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
@@ -3891,11 +3934,48 @@ static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
     return true;
 }
 
+/* 绝对地址内存形式（MOFFS.<opc>）：操作码 + 16 位偏移（小端）。
+ * 段超越前缀已由 enc_insn_db 在调用前发射（`mov ax, es:[0x1234]` =
+ * 26 A1 34 12）。只接受常量偏移，值域按 disp16 处理（-0x8000..0xFFFF），
+ * 因此不需要重定位，两趟长度一致。 */
+static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
+                            const OperandList *ol) {
+    const Operand *op = NULL;
+
+    for (int i = 0; i < (int)ol->n; i++) {
+        if (ol->ops[i].kind == OP_MEM) {
+            op = &ol->ops[i];
+            break;
+        }
+    }
+    if (!op || !op->disp) {
+        diag_error_at(a->file, ol->ops[0].line, ol->ops[0].col,
+                      "absolute address form requires a constant offset");
+        return false;
+    }
+    int64_t v = 0;
+    if (!eval_maybe_symbol(a, op->disp, &v)) {
+        return false;
+    }
+    if (v < -0x8000 || v > 0xFFFF) {
+        diag_error_at(a->file, op->line, op->col,
+                      "offset %" PRId64 " out of range for the 16-bit "
+                      "absolute address form", v);
+        return false;
+    }
+    put8(b, f->opc);
+    put_le(b, (uint64_t)(v & 0xFFFF), 2);
+    return true;
+}
+
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
     if (f->kind == 7) {
         return emit_far_form(a, b, f, ol);
+    }
+    if (f->kind == 8) {
+        return emit_moffs_form(a, b, f, ol);
     }
     if (f->kind == 2) {
         /* FIXED：忽略操作数（如 ax），按序发射固定字节。
@@ -4564,6 +4644,11 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
     case OPE_CL:
         diag_error_at(a->file, op->line, op->col,
                       "operand %d of '%s' must be 'cl'", best_pos + 1,
+                      d->mn);
+        return;
+    case OPE_AL:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be 'al'", best_pos + 1,
                       d->mn);
         return;
     case OPE_IMM:

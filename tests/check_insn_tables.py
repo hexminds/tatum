@@ -53,7 +53,7 @@ BAD_ROWS = [
      "vfoo r32/m32,r32 GPR.NONE:01/r -",
      "register first operand"),
     ("未知操作数类型词被拒绝",
-     "vfoo al GPR.NONE:90/n -",
+     "vfoo ah GPR.NONE:90/n -",
      "unknown operand type"),
     ("拼错的扩展键不会被静默接受",
      "vfoo gpr32 GPR.NONE:90/o i80186x",

@@ -54,6 +54,9 @@ OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
 
 K_VPATH, K_GPATH, K_FIXREG, K_ST, K_ST0, K_IMM, K_KREG, K_MMX, K_SREG, \
     K_SFIX, K_FARPTR = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+# 绝对地址内存（moffs）：A0–A3 一类「操作码 + 16 位偏移」的地址形式，
+# 没有 ModRM，也不接受基址/变址/符号位移。
+K_MOFFS = 11
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
     F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE = \
     1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024
@@ -64,6 +67,7 @@ E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
 E_MMX = 19
 E_SREG = 20
 E_FARPTR = 21
+E_AL = 22
 H_WORD, H_TWORD, H_BYTE, H_DWORD, H_DWQ = 0, 1, 2, 3, 4
 
 # 类型词 -> (C 标识符, 注释, kind, flags, reg_w, reg_code, mem_w,
@@ -252,6 +256,18 @@ TYPE_WORDS = {
     "mfarld":  ("INSN_OP_MFARLD", "远内存 m16:16（宽度按 16 位记，far 可省略）",
                 K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 2,
                 E_MEM, E_MEM, H_WORD),
+    # 累加器 al（G3）：与 ax 同属固定寄存器机制，只在宽度（1）与
+    # 编码号（0）上不同；`mov al, ...` / `test al, imm` 的短形式靠它
+    # 与 gprm8 区分开，从而排在长形式之前。
+    "al":      ("INSN_OP_AL", "固定 8 位累加器 al（不参与编码）",
+                K_FIXREG, 0, 1, 0, 0, E_AL, E_AL, H_DWQ),
+    # moffs（G3）：绝对地址内存，操作数与「操作码 + 16 位偏移」直接对应，
+    # 没有 ModRM。只服务 bits 16 的 A0–A3（数据行写 MOFFS.B16.<opc>），
+    # 且位移必须是常量——符号位移回退 ModRM 形式（ADR-0012 D5）。
+    "moffs8":  ("INSN_OP_MOFFS8", "8 位绝对地址内存（A0/A2，只接受常量偏移）",
+                K_MOFFS, F_MEM_ONLY, -1, 0, 1, E_MEM, E_MEM, H_BYTE),
+    "moffs16": ("INSN_OP_MOFFS16", "16 位绝对地址内存（A1/A3，只接受常量偏移）",
+                K_MOFFS, F_MEM_ONLY, -1, 0, 2, E_MEM, E_MEM, H_WORD),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -264,7 +280,17 @@ OPERAND_TYPES = {w: t[0] for w, t in TYPE_WORDS.items()}
 # 直接解引用寄存器（不检查内存），因此内存兼容类型词一律不允许。
 REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "mm", "r8", "r16",
              "r32", "r64", "gpr8", "gpr16", "gpr32", "gpr64", "gprW",
-             "sreg"}
+             "sreg", "al"}
+
+# 固定寄存器类型词（K_FIXREG/K_SFIX）：只做匹配、不提供编码号。`/o`
+# 形式允许它们出现在非编码位置（`xchg ax, gpr16` 的 ax），`/f` 形式
+# 则要求首操作数是其中之一（累加器立即数 04/05/A8/A9）。
+FIX_REG_TYPES = {w for w, t in TYPE_WORDS.items()
+                 if t[2] in (K_FIXREG, K_SFIX)}
+
+# `/o` 形式里能把寄存器号放进操作码低 3 位的类型词（gpr 族纯寄存器）。
+GPR_O_TYPES = {w for w, t in TYPE_WORDS.items()
+               if t[2] == K_GPATH and (t[3] & F_REG_ONLY)}
 
 # 可作为 ModRM.rm 角色的类型词：除立即数与 cl 外的全部类型。
 # 掩码寄存器（k）可作 rm（kmov 的 k↔GPR、k↔k 与掩码算术的第三源）。
@@ -338,12 +364,15 @@ ENC_X87_RE = re.compile(
     r"^X87\.((?:WAIT\.)?)([Dd][89A-Fa-f]):([0-9A-Fa-f]{1,2})(/m|\+st)$"
 )
 
-# 通用寄存器形式：GPR.[D64.|D16.][N66.]<映射>:<操作码>
-#                    (/r|/N|/n|/o|/s)[+立即数]。
+# 通用寄存器形式：GPR.[D64.|D16.][N66.][B16.|B64.]<映射>:<操作码>
+#                    (/r|/N|/n|/o|/s|/f)[+立即数]。
 #   /r  ModRM.reg = 第一操作数，rm = 最后一个非立即数操作数；
 #   /s  存储形式：ModRM.reg = 最后一个非立即数操作数，rm = 第一操作数；
 #   /N  ModRM.reg = 固定组号 N（0..7）；
 #   /o  寄存器编码进操作码低 3 位（B0/B8/50/58/C8+rd），无 ModRM；
+#   /f  操作码完全固定、无 ModRM（04/05/0C/0D/…/A8/A9 的累加器形式），
+#      操作数只参与匹配：首操作数必须是固定寄存器（al/ax），末尾可带
+#      一个立即数；
 #   /n  无 ModRM、无寄存器，可带一个立即数。
 # D64 表示默认操作数宽度为 64（不发射 REX.W），push/pop 等使用；
 # D16 表示默认操作数宽度为 16（bits 16 下不发射 0x66），`jmp far [mem]`
@@ -354,7 +383,7 @@ ENC_X87_RE = re.compile(
 ENC_GPR_RE = re.compile(
     r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B64\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
-    r"(/r|/[0-7]|/n|/o|/s)(\+(ib|ibu|ibs|iw|id|is|iz|io|n1))?$"
+    r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|is|iz|io|n1))?$"
 )
 
 # GPR 立即数后缀 -> 编码：长度与值域在 lang_asm.c 的 emit_gpr_form 中处理。
@@ -386,6 +415,14 @@ ENC_BR_RE = re.compile(
 # 不复用 BR 的原因：BR 的位移是 rel16（相对当前 IP），远指针是绝对的
 # 段:偏移二元组，两者值域与语义都不同。
 ENC_FAR_RE = re.compile(r"^FAR\.([0-9A-Fa-f]{2})$")
+
+# 绝对地址内存形式（moffs）：MOFFS.[B16.]<操作码>，恰一个 moffs8/moffs16
+#   操作数，按 <操作码> + 16 位偏移（小端）发射，没有 ModRM。
+# B16 为模式限定（与 GPR 的 B16 同义）：A0–A3 的偏移宽度随模式变化，
+#   目前只实现 16 位，32/64 位一律不匹配。
+# 与 GPR 的 `/f` 的区别：`/f` 的偏移完全来自操作数以外的固定操作码
+#   （累加器立即数），moffs 则要把内存操作数的常量位移写成 16 位立即数。
+ENC_MOFFS_RE = re.compile(r"^MOFFS\.(B16\.)?([0-9A-Fa-f]{2})$")
 
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
@@ -500,19 +537,21 @@ class Form:
 # 模板行必须紧跟 $group 行之后（允许空行与注释行穿插）；展开顺序为
 # 每个成员 × 全部模板（保证同一助记符的形式连续）。模板中的 {p}
 # 替换为成员值：{p}、{p+8} 按两位十六进制格式化，{p:X} 按最少位
-# 十六进制（用于 /N 组号），支持 //、+、-、*、% 单步算术。
+# 十六进制（用于 /N 组号）；多个运算可按序串联（{p*8+64}），支持
+# //、+、-、*、% 四种单步算术。
 # ---------------------------------------------------------------------------
 
 GROUP_RE = re.compile(r"^\$group\s+([a-z0-9]+)\s+\{(.*)\}$")
 TEMPLATE_RE = re.compile(r"^\$([a-z0-9]+)\s+(\S+)\s+(\S+)\s+(\S+)$")
-GROUP_SUBST_RE = re.compile(r"\{p(?:(//|[-+*%])(\d+))?(?::(X))?\}")
+GROUP_SUBST_RE = re.compile(r"\{p((?:(?://|[-+*%])\d+)*)(?::(X))?\}")
 
 
 def group_subst(text: str, pval: int) -> str:
     def rep(m) -> str:
-        op, n, fmt = m.group(1), m.group(2), m.group(3)
+        ops, fmt = m.group(1), m.group(2)
         v = pval
-        if op is not None:
+        # 运算按书写顺序从左到右串联（`{p*8+64}` 即「组号 × 8 + 0x40」）。
+        for op, n in re.findall(r"(//|[-+*%])(\d+)", ops):
             n = int(n)
             if op == "//":
                 v = v // n
@@ -522,8 +561,6 @@ def group_subst(text: str, pval: int) -> str:
                 v = v - n
             elif op == "*":
                 v = v * n
-            elif op == "/":
-                v = v // n
             else:
                 v = v % n
         return ("%X" if fmt == "X" else "%02X") % v
@@ -823,6 +860,18 @@ def parse() -> list[Form]:
                                     w = 0
                                     l = L_AUTO
                                 else:
+                                    m = ENC_MOFFS_RE.match(enc)
+                                    if m:
+                                        kind = 8
+                                        b16 = 1 if m.group(1) else 0
+                                        opc = int(m.group(2), 16)
+                                        flags = []
+                                        pp = map_ = 0
+                                        store = nomodrm = ib = False
+                                        ext = 0xFF
+                                        w = 0
+                                        l = L_AUTO
+                                if not m:
                                     m = ENC_GPR_RE.match(enc)
                                     if not m:
                                         fail(lineno,
@@ -857,6 +906,9 @@ def parse() -> list[Form]:
                                     elif rm_token == "/o":
                                         ext = 0
                                         modrm = 4
+                                    elif rm_token == "/f":
+                                        ext = 0
+                                        modrm = 5
                                     elif rm_token == "/n":
                                         ext = 0
                                         modrm = 0
@@ -875,7 +927,7 @@ def parse() -> list[Form]:
         # 只有 FIXED 分支会设置模式限定，其余清零。
         if kind != 2:
             op16 = op32 = only64 = 0
-        if kind != 4:
+        if kind not in (4, 8):
             d16 = b16 = b64 = 0
 
         role = ROLE["NDS3"] if "NDS3" in flags else (
@@ -894,6 +946,16 @@ def parse() -> list[Form]:
         if kind == 7:
             if ops != ["ptr1616"]:
                 fail(lineno, "FAR forms need exactly one 'ptr1616' operand")
+        elif kind == 8:
+            if len(ops) != 2 or (sum(1 for o in ops
+                                     if o in ("moffs8", "moffs16")) != 1):
+                fail(lineno, "MOFFS forms need exactly one 'moffs8' or "
+                     "'moffs16' operand and one register operand")
+            for op in ops:
+                if op not in ("moffs8", "moffs16") and op not in REG_TYPES \
+                        and op not in FIX_REG_TYPES:
+                    fail(lineno, "MOFFS forms only pair 'moffs8'/'moffs16' "
+                         "with a register")
         elif kind == 2:
             if len(ops) > 1 or (ops and ops[0] not in
                                 ("ax", "es", "cs", "ss", "ds")):
@@ -932,14 +994,35 @@ def parse() -> list[Form]:
                     fail(lineno, "/n GPR forms need an immediate suffix "
                          "exactly when they declare 'imm'")
             elif modrm == 4:
-                if not ops or ops[0] not in REG_TYPES:
-                    fail(lineno, "/o GPR forms require a register first "
+                # /o：寄存器号进操作码低 3 位。操作数可以全是寄存器
+                # （`xchg ax, gpr16` 的 ax 是固定寄存器、不参与编码），
+                # 但必须恰有一个 gpr 族操作数提供寄存器号。
+                nreg = len(ops) - (1 if imm else 0)
+                if nreg < 1 or nreg > 2:
+                    fail(lineno, "/o GPR forms accept one or two register "
+                         "operands")
+                for op in ops[:nreg]:
+                    if op not in REG_TYPES and op not in FIX_REG_TYPES:
+                        fail(lineno, "/o GPR forms require register operands")
+                if sum(1 for op in ops[:nreg] if op in GPR_O_TYPES) != 1:
+                    fail(lineno, "/o GPR forms need exactly one gpr-family "
+                         "operand to encode")
+                if bool(imm) != (nreg != len(ops)):
+                    fail(lineno, "/o GPR forms need an immediate suffix "
+                         "exactly when they declare 'imm'")
+            elif modrm == 5:
+                # /f：操作码完全固定、无 ModRM（累加器立即数 A8/A9、04/05…）。
+                # 操作数只参与匹配：首操作数是固定寄存器（al/ax），末尾可带
+                # 一个立即数。
+                if not ops or (ops[0] not in REG_TYPES and
+                               ops[0] not in FIX_REG_TYPES):
+                    fail(lineno, "/f GPR forms require a register first "
                          "operand")
                 if len(ops) > 2 or (len(ops) == 2 and ops[1] != "imm"):
-                    fail(lineno, "/o GPR forms accept one register and an "
+                    fail(lineno, "/f GPR forms accept one register and an "
                          "optional immediate")
                 if (len(ops) == 2) != bool(imm):
-                    fail(lineno, "/o GPR forms need an immediate suffix "
+                    fail(lineno, "/f GPR forms need an immediate suffix "
                          "exactly when they declare 'imm'")
             else:
                 if not ops:
@@ -1130,7 +1213,8 @@ typedef struct {
                            * 2=固定字节序列（无 ModRM）、3=x87、
                            * 4=通用寄存器（宽度由操作数推导）、
                            * 5=直接分支（BR.）、6=EVEX 前缀（+disp8 压缩）、
-                           * 7=远指针立即跳转（FAR.：opcode+off16+seg16） */
+                           * 7=远指针立即跳转（FAR.：opcode+off16+seg16）、
+                           * 8=绝对地址内存（MOFFS.：opcode+offs16，无 ModRM） */
     unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
     unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
     unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */
@@ -1147,7 +1231,7 @@ typedef struct {
     unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=ibs、4=iw、5=id、
                            * 6=is、7=iz（随宽度）、8=io（操作数宽度）、
                            * 9=n1（隐式 1，不发射立即数字节） */
-    unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o */
+    unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o、5=/f */
     unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call */
     unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
     unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
@@ -1189,7 +1273,8 @@ def generate(forms: list[Form]) -> str:
     lines.append("typedef struct {\n"
                  "    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、"
                  "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器、"
-                 "7=MMX、8=段寄存器、9=固定段寄存器、10=远指针立即数 */\n"
+                 "7=MMX、8=段寄存器、9=固定段寄存器、10=远指针立即数、"
+                 "11=绝对地址内存（moffs） */\n"
                  "    unsigned short flags;    /* 1=向量寄存器、2=仅寄存器、"
                  "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度、"
                  "64=向量含 zmm、128=广播、256=VSIB、"

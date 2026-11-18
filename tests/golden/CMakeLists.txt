@@ -973,6 +973,18 @@ add_test(NAME golden_lang_facilities
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 8086 短编码形式与别名（ADR-0012 / TC-009）：moffs、xchg/inc/dec、
+# 累加器立即数与 retn/loopz/loopnz
+add_test(NAME golden_lang_8086_short
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_8086_short.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/lang_8086_short.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lang_8086_short.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # ELF64 ET_REL 端到端：节属性、global/extern、数据/立即数/内存/分支重定位
 add_test(NAME golden_lang_elf64_basic
     COMMAND ${CMAKE_COMMAND}

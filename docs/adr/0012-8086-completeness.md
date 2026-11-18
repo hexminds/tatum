@@ -1,8 +1,8 @@
 ---
 title: 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 adr_id: ADR-0012
-version: 0.3
-status: Proposed
+version: 0.4
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
 source_of_truth: true
@@ -10,7 +10,8 @@ source_of_truth: true
 
 # ADR-0012 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 
-- **状态**：Proposed（待 funnyddq 确认；实施见 TC-009、TC-010）
+- **状态**：Accepted（2026-11-18 批准；TC-009 已实施并于同日完成，
+  TC-010 仍待开工）
 - **日期**：2026-11-18
 - **影响范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
   `src/lang_asm.c`、`src/lang_insn_tables.h`（生成物）、

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2524 行 / 2179 个形式 / 1039 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2557 行 / 2209 个形式 / 1042 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
-`emit_*_form` 发射）。编码规格分 8 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR），操作数类型词 70 个。vvvv 的角色有四种：保留值、`NDS`
+`emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
+GPR / BR / FAR / MOFFS），操作数类型词 73 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
@@ -234,6 +234,49 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-18：G3 8086 短编码形式与别名（TC-009 / ADR-0012）
+
+**目标**：`bits 16` 下补齐 8086 的原生短编码（moffs、`90+r`、`40+r`、
+累加器立即数）与 3 个别名（`retn`/`loopz`/`loopnz`），把 8KB BIOS 映像
+装进 8176 字节的代码区；`bits 64` 字节零变化。
+
+| 改动 | 位置 | 理由 |
+| --- | --- | --- |
+| 第 9 类编码规格 `MOFFS.[B16.]<opc>`（`kind = 8`） | `tools/gen_insn_tables.py` | `A0`–`A3` 是「操作码 + 16 位偏移」，没有 ModRM：`GPR` 的 `/r`/`/s`/`/o` 都隐含 ModRM，`/n` 又不带操作数，都无法表达 |
+| GPR 新编码后缀 `/f`（`modrm = 5`） | 同上 + `src/lang_asm.c` 的 `emit_gpr_form` | 累加器立即数（`04`/`05`/`A8`/`A9`…）操作码完全固定、无 ModRM，操作数只参与匹配。复用 `/o` 不行：`/o` 会把操作码低 3 位清零（`0x04 & ~7 = 0`） |
+| 类型词 `al`、`moffs8`、`moffs16`（总 73 个） | 同上 | `al` 只是 `ax`/`cl` 那套固定寄存器机制（`K_FIXREG` + `reg_w=1`/`reg_code=0`）的又一实例；`moffs8`/`moffs16` 是新的匹配类别（绝对地址、常量偏移） |
+| `/o` 取号改为「第一个 `K_GPATH` 操作数」 | `src/lang_asm.c` | `xchg ax, gpr16` 的 `ax` 是固定寄存器、不进操作码；恒取 `ops[0]` 会把 `ax` 的编号（0）编进去，`xchg ax, bx` 变 `90`（nop）。单操作数 `/o` 形式（`push`/`bswap`/`mov imm`）行为不变 |
+| 30 条数据行 | `tools/insns.dat` | 短行必须**排在长行之前**（行序首匹配）：`moffs` 四行在 `mov gpr*,gprm*` 之前、两条 `xchg` 在 `xchg gprm*,gpr*` 之前、`$incdec gpr16` 在 `FF /N` 之前、`$arith al/ax,imm` 与 `test al/ax,imm` 在 `80`/`F6` 之前 |
+| 组宏替换支持串联运算（`{p*8+64}`） | `tools/gen_insn_tables.py` | `inc`/`dec` 的组值是 ModRM 组号 0/1，`40+r`/`48+r` 需要「组号 × 8 + 0x40」；单步算术表达不了。串联仍向左结合，既有 `{p//8}`/`{p:X}` 不受影响 |
+
+**行序细节（`$arith ax,imm` 的位置）**：`add ax, 0x12` 在 NASM 下是
+`83 C0 12`（符号扩展 imm8 形式），而 `05 12 00` 同长——两侧都不更短，
+NASM 选 `83`。故 `ax` 的累加器行必须排在 `83 /N + ibs` **之后**、
+`81 /N + iz` **之前**：放前会抢走 `83` 的用例、放后会永远轮不到
+（`81` 先命中，`05` 白登记）。`al` 相反——`04 ib`（2 字节）严格短于
+`80 /0 ib`（3 字节），排在最前。
+
+**对 NASM 的两处差异**（都在 TC-009 的「不改变」清单之外，属既有
+行为，不是本批引入）：
+
+1. `xor ax, 0xFFFF` 这类「无符号写法但值为 -1」的立即数：NASM 按
+   符号扩展理解，选 `83 F0 FF`；tatum 的 `ibs` 值域只接受
+   `-128..127`，于是落到累加器形式 `35 FF FF`。两者同长（3 字节）、
+   语义不同？——语义相同（`xor ax, 0xFFFF` 就是 `xor ax, -1`），
+   只是 tatum 的 `ibs` 判据更窄。
+2. 符号偏移的 `mov al, [msg]`：NASM 在 64 位/16 位都直接编 `A0`，
+   tatum 回退 ModRM（`8A 06 …`），多 1 字节——16 位偏移的重定位未实现
+   （ADR-0012 D5）。
+
+**验证**：`test_lang_asm` 6970 项全绿（本批 +112）；`nasm_diff_8086`
+289 例 `same` 从 210 升到 240、`len` 从 53 降到 26（只剩长条件分支与
+`jmp short`，归 TC-010）；`iced_check_8086` 269 例无残留字节；
+Golden `lang_8086_short`（106 字节，bits 16 段与 NASM 逐字节一致、
+bits 64 段锁「不变」）通过；Debug/Release 各 231 项 ctest 全绿。
+落地效果：IBM 5150 BIOS（`temp/bios/`，3776 条语句）从 8364 字节降到
+**8123 字节**，8KB ROM 一次产出，复位向量与 ROM 日期字节
+（`EA 5B E0 00 F0` + `04/24/81`）与原始 ROM 完全一致。
 
 ### 2026-11-18：`bits 16` 下 `push`/`pop` 的裸内存（TC-007 / BUG-013）
 
@@ -465,6 +508,8 @@ ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
 
 **未做**（已写入 `syntax-v0.1.md` §9.7）：段超越前缀、远指针
 （`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。
+（其中段超越/远指针由 TC-002 与 TC-006、短编码由 TC-009（本文 §5 上方的
+G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 
 ### 2026-11-18：E 手写编码器迁移评估（结论：三类都暂不迁移）
 

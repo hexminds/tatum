@@ -49,6 +49,13 @@ ALIAS = {
 # 只核对通用寄存器：段寄存器常是默认段（`ss:[bp]`、`ds:[di]`），
 # iced 的格式化会省略默认段前缀，拿它做判据会误报；段前缀由字节层
 # （nasm_diff）与 Golden 覆盖。
+#
+# 例外：同编码的两种写法只能按字节区分，解码器一律给出其中一种。0x90
+# 既是 NOP 也是 `xchg ax, ax`，iced 报 nop、也不再列出 ax——这一条只
+# 核对「一条指令 + 长度 == 代码长度 + 助记符为该表列出的那个」。
+EQUIV = {
+    "xchg ax, ax": "nop",
+}
 REG_RE = re.compile(
     r"\b(al|ah|bl|bh|cl|ch|dl|dh|ax|bx|cx|dx|si|di|sp|bp)\b",
     re.IGNORECASE)
@@ -131,11 +138,16 @@ def main():
         if texts:
             words = [w for w in texts[0].split() if w not in DEC_PREFIXES]
             got_mn = words[0] if words else ""
-            if got_mn != norm_mn(mn) and got_mn != mn:
+            if line in EQUIV:
+                if got_mn != EQUIV[line]:
+                    problems.append(f"助记符 {got_mn!r} != 同编码写法 "
+                                    f"{EQUIV[line]!r}")
+            elif got_mn != norm_mn(mn) and got_mn != mn:
                 problems.append(f"助记符 {got_mn!r} != 源码 {mn!r}")
-            for reg in REG_RE.findall(ops):
-                if not re.search(rf"\b{reg.lower()}\b", texts[0]):
-                    problems.append(f"源码寄存器 {reg} 未出现在解码结果里")
+            if line not in EQUIV:
+                for reg in REG_RE.findall(ops):
+                    if not re.search(rf"\b{reg.lower()}\b", texts[0]):
+                        problems.append(f"源码寄存器 {reg} 未出现在解码结果里")
         if problems:
             bad.append((cat, line, data, texts, problems))
         if args.verbose:

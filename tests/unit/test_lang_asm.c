@@ -11898,8 +11898,7 @@ static void run_tests(void) {
     }
 
     /* 16 位寻址：SDM 表 2-2 的 8 种 rm 形态；[bp] 必须用 mod=01+disp8=0；
-     * 绝对地址用 mod=00/rm=110 + disp16（NASM 对 mov 走 A1 moffs 短形式，
-     * tatum 统一用 ModRM 形式，字节不同但语义等价）。 */
+     * 绝对地址（无基址/变址）走 A1 的 moffs 短形式，与 NASM 一致。 */
     {
         static const unsigned char w[] = {
             0x8B, 0x00,             /* [bx+si] */
@@ -11912,7 +11911,7 @@ static void run_tests(void) {
             0x8B, 0x07,             /* [bx] */
             0x8B, 0x40, 0x04,       /* [bx+si+4] */
             0x8B, 0x46, 0xFC,       /* [bp-4] */
-            0x8B, 0x06, 0x34, 0x12  /* [0x1234] */
+            0xA1, 0x34, 0x12        /* [0x1234] */
         };
         asm_ok("bits 16\n"
                "mov ax, [bx+si]\nmov ax, [bx+di]\nmov ax, [bp+si]\n"
@@ -12337,6 +12336,117 @@ static void run_tests(void) {
     asm_fail("bits 16\npush qword [bx]\n");
     asm_fail("bits 16\npush byte [bx]\n");
     asm_fail("bits 16\npop byte [bx]\n");
+
+
+    /* ---------------- 8086 短编码形式与别名（ADR-0012 / TC-009） ----------------
+     * 期望字节取自 NASM 3.02，再用 iced-x86 按 16 位反汇编复核。
+     * 全部是 8086 原生编码，不需要额外的 cpu 门控。 */
+
+    /* moffs：A0–A3 是「操作码 + 16 位偏移」，比 88/8A/89/8B 少一个字节。
+     * 只接受无基址/无变址/无符号的绝对地址。 */
+    asm_ok("bits 16\nmov al, [0x1234]\n",
+           (const unsigned char *)"\xA0\x34\x12", 3);
+    asm_ok("bits 16\nmov ax, [0x1234]\n",
+           (const unsigned char *)"\xA1\x34\x12", 3);
+    asm_ok("bits 16\nmov [0x1234], al\n",
+           (const unsigned char *)"\xA2\x34\x12", 3);
+    asm_ok("bits 16\nmov [0x1234], ax\n",
+           (const unsigned char *)"\xA3\x34\x12", 3);
+    /* 段超越前缀发在操作码之前（26 A1 …），与 ModRM 形式同序。 */
+    asm_ok("bits 16\nmov ax, es:[0x1234]\n",
+           (const unsigned char *)"\x26\xA1\x34\x12", 4);
+    asm_ok("bits 16\nmov ax, cs:[0x1234]\n",
+           (const unsigned char *)"\x2E\xA1\x34\x12", 4);
+    /* 显式宽度前缀与裸写法同字节。 */
+    asm_ok("bits 16\nmov al, byte [0x1234]\n",
+           (const unsigned char *)"\xA0\x34\x12", 3);
+    asm_ok("bits 16\nmov ax, word [0x1234]\n",
+           (const unsigned char *)"\xA1\x34\x12", 3);
+    asm_ok("bits 16\ncpu 8086\nmov ax, [0x1234]\n",
+           (const unsigned char *)"\xA1\x34\x12", 3);
+
+    /* xchg ax, r16：90+r，1 字节；`xchg ax, ax` 就是 NOP（90）。 */
+    asm_ok("bits 16\nxchg ax, bx\n", (const unsigned char *)"\x93", 1);
+    asm_ok("bits 16\nxchg bx, ax\n", (const unsigned char *)"\x93", 1);
+    asm_ok("bits 16\nxchg ax, ax\n", (const unsigned char *)"\x90", 1);
+    asm_ok("bits 16\nxchg ax, di\n", (const unsigned char *)"\x97", 1);
+
+    /* inc/dec r16：40+r / 48+r，1 字节。 */
+    asm_ok("bits 16\ninc ax\n", (const unsigned char *)"\x40", 1);
+    asm_ok("bits 16\ninc si\n", (const unsigned char *)"\x46", 1);
+    asm_ok("bits 16\ndec ax\n", (const unsigned char *)"\x48", 1);
+    asm_ok("bits 16\ndec si\n", (const unsigned char *)"\x4E", 1);
+
+    /* ALU 累加器立即数：04/05、0C/0D、…、3C/3D；test 为 A8/A9。 */
+    asm_ok("bits 16\nadd al, 0x12\n", (const unsigned char *)"\x04\x12", 2);
+    asm_ok("bits 16\nadd ax, 0x1234\n",
+           (const unsigned char *)"\x05\x34\x12", 3);
+    asm_ok("bits 16\nadc al, 0x12\n", (const unsigned char *)"\x14\x12", 2);
+    asm_ok("bits 16\nadc ax, 0x1234\n",
+           (const unsigned char *)"\x15\x34\x12", 3);
+    asm_ok("bits 16\nsub al, 0x12\n", (const unsigned char *)"\x2C\x12", 2);
+    asm_ok("bits 16\nsub ax, 0x1234\n",
+           (const unsigned char *)"\x2D\x34\x12", 3);
+    asm_ok("bits 16\nsbb al, 0x12\n", (const unsigned char *)"\x1C\x12", 2);
+    asm_ok("bits 16\nsbb ax, 0x1234\n",
+           (const unsigned char *)"\x1D\x34\x12", 3);
+    asm_ok("bits 16\ncmp al, 0x12\n", (const unsigned char *)"\x3C\x12", 2);
+    asm_ok("bits 16\ncmp ax, 0x1234\n",
+           (const unsigned char *)"\x3D\x34\x12", 3);
+    asm_ok("bits 16\nand al, 0x12\n", (const unsigned char *)"\x24\x12", 2);
+    asm_ok("bits 16\nand ax, 0x1234\n",
+           (const unsigned char *)"\x25\x34\x12", 3);
+    asm_ok("bits 16\nor al, 0x12\n", (const unsigned char *)"\x0C\x12", 2);
+    asm_ok("bits 16\nor ax, 0x1234\n",
+           (const unsigned char *)"\x0D\x34\x12", 3);
+    asm_ok("bits 16\nxor al, 0x12\n", (const unsigned char *)"\x34\x12", 2);
+    asm_ok("bits 16\nxor ax, 0x1234\n",
+           (const unsigned char *)"\x35\x34\x12", 3);
+    asm_ok("bits 16\ntest al, 0x12\n", (const unsigned char *)"\xA8\x12", 2);
+    asm_ok("bits 16\ntest ax, 0x1234\n",
+           (const unsigned char *)"\xA9\x34\x12", 3);
+    /* 立即数放得进 imm8 时 ax 形式与 `83 /N+ib` 同长，NASM 选 83——05
+     * 只在放不进 imm8 时出现，故 05 行排在 83 之后、81 之前。 */
+    asm_ok("bits 16\nadd ax, 0x12\n",
+           (const unsigned char *)"\x83\xC0\x12", 3);
+
+    /* 别名：loopz/loopnz 与 loope/loopne 同编码；retn 与 ret 同编码。 */
+    asm_ok("bits 16\nl:\nloopz l\n", (const unsigned char *)"\xE1\xFE", 2);
+    asm_ok("bits 16\nl:\nloopnz l\n", (const unsigned char *)"\xE0\xFE", 2);
+    asm_ok("bits 16\nretn\n", (const unsigned char *)"\xC3", 1);
+    asm_ok("bits 16\nretn 4\n", (const unsigned char *)"\xC2\x04\x00", 3);
+
+    /* 不改变：内存形式没有短编码，寄存器形式不是累加器。 */
+    asm_ok("bits 16\nxchg ax, [bx]\n", (const unsigned char *)"\x87\x07", 2);
+    asm_ok("bits 16\ninc word [bx]\n", (const unsigned char *)"\xFF\x07", 2);
+    asm_ok("bits 16\ndec word [bx]\n", (const unsigned char *)"\xFF\x0F", 2);
+    asm_ok("bits 16\nadd word [bx], 0x12\n",
+           (const unsigned char *)"\x83\x07\x12", 3);
+    asm_ok("bits 16\nadd byte [0x1234], 0x12\n",
+           (const unsigned char *)"\x80\x06\x34\x12\x12", 5);
+    asm_ok("bits 16\nmov al, [bx]\n", (const unsigned char *)"\x8A\x07", 2);
+    /* 8 位 xchg 无短形式（NASM 编 86 C3，两者语义等价）。 */
+    asm_ok("bits 16\nxchg al, bl\n", (const unsigned char *)"\x86\xD8", 2);
+    /* 符号位移不匹配 moffs（16 位偏移重定位未实现，ADR-0012 D5）。 */
+    asm_ok("bits 16\nmov al, [msg]\nmsg: db 1\n",
+           (const unsigned char *)"\x8A\x06\x04\x00\x01", 5);
+
+    /* bits 64：B16 挡掉全部新行，字节零变化。 */
+    asm_ok("bits 64\ninc ax\n", (const unsigned char *)"\x66\xFF\xC0", 3);
+    asm_ok("bits 64\nxchg ax, bx\n",
+           (const unsigned char *)"\x66\x87\xD8", 3);
+    asm_ok("bits 64\nadd al, 1\n", (const unsigned char *)"\x80\xC0\x01", 3);
+    asm_ok("bits 64\nadd ax, 0x12\n",
+           (const unsigned char *)"\x66\x83\xC0\x12", 4);
+    asm_ok("bits 64\ntest al, 0x12\n",
+           (const unsigned char *)"\xF6\xC0\x12", 3);
+    /* 64 位下绝对地址走 ModRM + disp32，绝不编成 A0。 */
+    asm_ok("bits 64\nmov al, [0x1234]\n",
+           (const unsigned char *)"\x8A\x04\x25\x34\x12\x00\x00", 7);
+
+    /* 负例：moffs 的偏移越界；宽度不符时回退 ModRM 并报宽度错。 */
+    asm_fail("bits 16\nmov al, [0x10000]\n");
+    asm_fail("bits 16\nmov al, word [0x1234]\n");
 
 
     /* ---------------- 清单输出（LangAsmOptions.listing / --list） ---------------- */

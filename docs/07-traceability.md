@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -87,6 +87,7 @@ source_of_truth: true
 | FR-69 | `roadmap` §8（G2）、`syntax` §9.6/§9.7、`insn` §2/§5 | —（纯数据补行，按 `adr/README` §1 免 ADR；见 TC-006） | `tools/insns.dat`（4 条近间接行 + `mfar`/`m16` 的行序约束）、`tools/gen_insn_tables.py`（`mfar`/`mfarld` 的 `mem_w` 4 → 2）、`src/lang_insn_tables.h`（生成） | `test_lang_asm`（22 正例 + 4 负例 + 5 条 64 位基线）、`golden_lang_indirect_near` + NASM 3.02 的 28 例逐字节对拍 + iced-x86 1.22.0（16 位）反汇编核对 | 已实现 |
 | FR-70 | `syntax` §9.6/§9.7、`insn` §2/§5 | —（纯数据改标志位，按 `adr/README` §1 免 ADR；见 TC-007） | `tools/insns.dat`（`push`/`pop` 各 2 行：`m64` 加 `B64`、`m16` 加 `D16`）、`src/lang_insn_tables.h`（生成） | `test_lang_asm`（15 正例 + 4 负例 + 7 条 64 位基线）、`golden_lang_push_pop_16` + NASM 3.02 的 27 例逐字节对拍 + iced-x86 1.22.0（16 位）反汇编核对 | 已实现 |
 | FR-71 | `syntax` §9.6/§9.7、`insn` §5、ADR-0011 | ADR-0011（Accepted，2026-11-18） | `src/lang_asm.c`（`enc_desc_rm`：`size_pfx` 与 64 位守卫）、`tests/unit/test_lang_asm.c`、`tests/golden/cases/lang_desc_rm_prefix.tasm` | `test_lang_asm`（18 正例 + 7 负例）、`golden_lang_desc_rm_prefix`（62 字节，bits 16/bits 64 两段） + NASM 3.02 逐字节对拍 + iced-x86 1.22.0 按对应位宽反汇编核对（18 条指令逐条还原） | 已实现 |
+| FR-72 | `syntax` §9.6/§9.7、`insn` §2/§5、ADR-0012 | ADR-0012（Accepted，2026-11-18；D1 只 16 位、D4 别名、D5 moffs 只接受常量偏移） | `tools/gen_insn_tables.py`（`K_MOFFS`/`E_AL`/`ENC_MOFFS_RE`/`/f` 后缀/3 个类型词/组宏串联运算）、`tools/insns.dat`（+30 行）、`src/lang_asm.c`（`match_moffs_desc`/`emit_moffs_form`/`/o` 取号）、`src/lang_insn_tables.h`（生成）、`tests/golden/cases/lang_8086_short.tasm` | `test_lang_asm`（46 正例 + 2 负例 + bits 64 基线）、`golden_lang_8086_short`（106 字节）、`nasm_diff_8086`（289 例：same 240 / len 26 / bytes 1 / tatum_err 7 / nasm_err 2 / both_err 13）、`iced_check_8086`（269 例解码回读） | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

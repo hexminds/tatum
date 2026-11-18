@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -28,10 +28,11 @@ source_of_truth: true
 BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatter 两项
 新编码能力，并收尾指令表文档欠账。
 
-状态：A–G2 与 H1 全部完成（E 为评估，结论「三类均暂不迁移」；G1 为
-16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指针；G5 为 8086
-编码正确性；H1 为清单输出）。仅余可选的 F（性能改进，需先测量）
-与 G3/G4（8086 短编码形式、`bits 32`）。
+状态：A–G3 与 H1 全部完成（E 为评估，结论「三类均暂不迁移」；G1 为
+16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指针；G3 为 8086
+短编码形式与别名；G5 为 8086 编码正确性；H1 为清单输出）。仅余可选的
+F（性能改进，需先测量）与 G4（`bits 32`）。8086 目标已「可产出 8KB
+ROM」：IBM 5150 BIOS 全量移植的 tatum 产物 8123 字节，一次装进 8KB。
 
 ## 现状要点（计划依据）
 
@@ -69,9 +70,12 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
   `jmp`/`call far [mem]`、`les`/`lds`）与近间接分支（`jmp ax` =
   `FF E0`、`jmp [bx]` = `FF 27`）已可用（TC-002 / TC-006）；`push`/`pop`
   的裸内存（`push [bx]` = `FF 37`、`pop [bx]` = `8F 07`）按模式默认宽度
-  编码，写 `word` 等价（TC-007，BUG-013 已修）。仍未覆盖：`enter`、
-  32 位宽度的分支（`jmp eax`，属 G4）、`fs`/`gs`、远指针的符号与
-  重定位、其余 8086 短编码形式（详见 `syntax-v0.1.md` §9.7）。`cpu 8086` 已按 186 边界门控（TC-003）：`pusha`/`popa`、
+  编码，写 `word` 等价（TC-007，BUG-013 已修）；8086 原生短编码与
+  `retn`/`loopz`/`loopnz` 别名也已落地（TC-009 / ADR-0012：`inc ax` =
+  `40`、`xchg ax, bx` = `93`、`mov ax, [0x1234]` = `A1 34 12`、`add al,
+  0x12` = `04 12`）。仍未覆盖：`enter`、32 位宽度的分支（`jmp eax`，
+  属 G4）、`fs`/`gs`、moffs 的符号重定位（详见 `syntax-v0.1.md` §9.7）。
+  `cpu 8086` 已按 186 边界门控（TC-003）：`pusha`/`popa`、
   `ins*`/`outs*`、`leave`、`push imm8`、`C0`/`C1` 立即数移位与 `imul`
   三操作数报能力缺口，286/386/586 边界仍未门控。
 - AVX-512 的 F/BW/DQ/CD/ER/PF 族已覆盖；xmm/ymm EVEX 形式已按
@@ -80,7 +84,22 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 
 
 ## 最近完成（倒序）
-1. **2026-11-18 描述符类指令的 16 位操作数前缀（TC-008 / ADR-0011 / BUG-012）**：
+1. **2026-11-18 8086 短编码形式与别名（TC-009 / ADR-0012，G3）**：
+   `bits 16` 下补齐 8086 原生短编码——`inc ax` = `40`、`dec si` = `4E`
+   （`40+r`/`48+r`，不再是 `FF /N`）、`xchg ax, bx` = `93`、`xchg ax, ax` = `90`
+   （`90+r`）、`mov ax, [0x1234]` = `A1 34 12`（`A0`–`A3` moffs，只接受
+   常量偏移、可与段超越组合成 `26 A1 34 12`）、`add al, 0x12` = `04 12`
+   与 `test ax, 0x1234` = `A9 34 12`（累加器立即数），以及 `retn`/`loopz`/
+   `loopnz` 三个别名。新增第 9 类编码规格 `MOFFS`、GPR 的 `/f` 后缀与
+   `al`/`moffs8`/`moffs16` 三个类型词（+30 行数据）。`add ax, 0x12` 仍选
+   `83 C0 12`（与 NASM 同长时它选 `83`），只有放不进 imm8 才用 `05`。
+   **只在 `bits 16` 生效**：`bits 64` 的 `inc ax`/`xchg ax, bx`/`add al, 1`/
+   `mov al, [0x1234]` 字节零变化（`B16` 门控）。验证：`test_lang_asm`
+   6970 项（+112）、新 Golden `lang_8086_short`（106 字节）、
+   `nasm_diff_8086` 289 例（`same` 210→240、`len` 53→26，仅剩长条件
+   分支与 `jmp short`，归 TC-010）、`iced_check_8086` 269 例解码回读；
+   完整 ctest Debug/Release 均 231/231。（未提交）
+2. **2026-11-18 描述符类指令的 16 位操作数前缀（TC-008 / ADR-0011 / BUG-012）**：
    `sldt`/`str`/`smsw` 的**寄存器**目的在「宽度 ≠ 当前模式默认宽度」时发
    `0x66`——`bits 64` 的 `sldt ax` = `66 0F 00 C0`（原本编成 `sldt eax`、
    RAX 高 48 位被清零）、`bits 16` 的 `sldt eax` = `66 0F 00 C0`（原本编成
@@ -95,7 +114,7 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
    NASM 3.02 逐字节对拍（差异仅 `smsw` 两行，均为有意）、iced-x86 1.22.0
    按对应位宽反汇编把 18 条指令逐条还原、`len` 之和等于两段长度；
    完整 ctest Debug/Release 均 228/228。（提交 `b85f771`）
-2. **2026-11-18 `push`/`pop` 裸内存按模式取宽度（TC-007 / BUG-013）**：
+3. **2026-11-18 `push`/`pop` 裸内存按模式取宽度（TC-007 / BUG-013）**：
    `bits 16` 下 `push [bx]` = `FF 37`、`pop [bx]` = `8F 07`、
    `push [0x1234]` = `FF 36 34 12`、`push es:[bx]` = `26 FF 37`——裸写法
    按模式默认 16 位编码、不发 `0x66`，与写 `word` 同字节。纯数据改 4 行：
@@ -593,7 +612,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 
 | 事项 | 状态/影响 | 去向 |
 | --- | --- | --- |
-| 16 位模式未覆盖面 | `enter`、32 位宽度的分支（`jmp eax`/`jmp dword [bx]`，NASM 编 `66 FF E0`，属 G4）、`fs`/`gs` 段前缀、远指针的符号/重定位、部分 8086 短编码形式（`inc ax` 用 `FF C0`、`xchg ax, bx` 用 `87 D8`、`mov al,[disp16]` 用 ModRM、`add ax,imm16` 用 `81 /0`） | 短编码形式只影响长度（`syntax-v0.1.md` §9.7）；**段超越前缀、远指针、近间接分支与 `push`/`pop` 裸内存在 2026-11-18 全部落地**（TC-002 / ADR-0009、TC-006、TC-007：`es:[bx]`、`jmp seg:off`、`jmp far [mem]`、`les`/`lds`、`FF /4`/`FF /2`、`FF /6`/`8F /0`，字节与 NASM 3.02 逐例一致）。**移位计数 1 不属缺口**：`D0`/`D1` 是 8086 唯一合法编码（TC-004）；`cpu 8086` 已对 186 专有形式报能力缺口（TC-003，ADR-0010）；286/386/586 边界仍未门控。**助记符缺口已收口**：TC-005 补 `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`，TC-002 补 `les`/`lds` 后，8086 清单只剩 `esc` 未支持。**64 位侧另有一处放行过宽**：`push es`/`pop es` 等六条在 `bits 64` 仍编出单字节（NASM 报 `instruction not supported in 64-bit mode`），见 BUG-014（`FIXED` 规格无模式门控能力，等 G4 一起做） |
+| 16 位模式未覆盖面 | `enter`、32 位宽度的分支（`jmp eax`/`jmp dword [bx]`，NASM 编 `66 FF E0`，属 G4）、`fs`/`gs` 段前缀、moffs 的符号重定位（`mov al, [msg]` 回退 ModRM，多 1 字节，ADR-0012 D5） | 8086 短编码与别名已落地（TC-009 / ADR-0012，2026-11-18：`inc ax`=`40`、`xchg ax, bx`=`93`、`mov ax,[0x1234]`=`A1 34 12`、`add al,0x12`=`04 12`、`retn`/`loopz`/`loopnz`；只在 `bits 16` 生效，`bits 64` 字节零变化，对拍矩阵 `same` 210→240、`len` 53→26）；**段超越前缀、远指针、近间接分支与 `push`/`pop` 裸内存在 2026-11-18 全部落地**（TC-002 / ADR-0009、TC-006、TC-007：`es:[bx]`、`jmp seg:off`、`jmp far [mem]`、`les`/`lds`、`FF /4`/`FF /2`、`FF /6`/`8F /0`，字节与 NASM 3.02 逐例一致）。**移位计数 1 不属缺口**：`D0`/`D1` 是 8086 唯一合法编码（TC-004）；`cpu 8086` 已对 186 专有形式报能力缺口（TC-003，ADR-0010）；286/386/586 边界仍未门控。**助记符缺口已收口**：TC-005 补 `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`，TC-002 补 `les`/`lds` 后，8086 清单只剩 `esc` 未支持。**64 位侧另有一处放行过宽**：`push es`/`pop es` 等六条在 `bits 64` 仍编出单字节（NASM 报 `instruction not supported in 64-bit mode`），见 BUG-014（`FIXED` 规格无模式门控能力，等 G4 一起做） |
 | 清单（`-l`）只有语句级记录 | 不含符号表与交叉引用表；宏展开语句不标注「来自宏」；`nobits` 的 `res*` 只显示源码不显示长度 | 可选增强，未排期；已写入 `syntax-v0.1.md` §9.7 |
 | `bits 32` 未实现 | 报 `32-bit output is not implemented yet; use bits 16 or bits 64`，不静默按 64 位处理 | roadmap §8（G4） |
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
@@ -647,14 +666,14 @@ Debug/Release 完整 ctest 均 **224/225**（唯一失败是并行工作线新�
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 2524 行（含注释）；2179 个形式、1039 个助记符 |
-| 操作数类型词 | 70 个 |
-| 编码规格 | 8 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR） |
-| CTest 用例 | 228（Debug/Release 均全通过；清单 1 正常 + 7 失败） |
-| `test_lang_asm` 检查项 | 6858（含 16 位正反例、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、清单结构与边界 62 项） |
+| `insns.dat` 数据行 | 2557 行（含注释）；2209 个形式、1042 个助记符 |
+| 操作数类型词 | 73 个 |
+| 编码规格 | 9 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS） |
+| CTest 用例 | 231（Debug/Release 均全通过；清单 1 正常 + 7 失败） |
+| `test_lang_asm` 检查项 | 6970（含 16 位正反例、8086 短编码与 moffs、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、清单结构与边界） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 47 份；407 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验 |
-| 需求编号 | 70 条 FR + 6 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
+| 受控文档 | 47 份；556 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验 |
+| 需求编号 | 72 条 FR + 6 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 

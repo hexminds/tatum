@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.59
+version: 0.60
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -2264,3 +2264,48 @@ source_of_truth: true
 - **详情**：`.ai/task-cards/TC-008-desc-insn-16bit-66-prefix.md`、
   `docs/adr/0011-desc-insn-operand-size-prefix.md`、
   `docs/design-insn-tables.md` §5「E2」条。
+
+### 2026-11-18 任务组 G3：8086 短编码形式与别名（TC-009 / ADR-0012）
+
+- **提交**：未提交（未获授权）。
+- **起因**：把 IBM 5150 BIOS（5940 行 MASM）全量移植成 tatum 源码后，
+  产物 8364 字节装不进 8KB ROM 的 8176 字节代码区，缺口全部是「未优先
+  选 8086 原生短编码」：`inc/dec r16`（`FF /0` 2 字节）、ALU 累加器
+  立即数（`80/81 /r ib`）、`mov` 的 moffs（`88/8B` 4 字节）。
+- **决策**：ADR-0012（Proposed → Accepted）D1「短编码优先但只在 `bits 16`
+  生效」、D4「别名」、D5「moffs 只接受常量偏移」。实施卡 TC-009。
+- **修改范围**：`tools/gen_insn_tables.py`（`K_MOFFS`/`E_AL`/
+  `ENC_MOFFS_RE`/`/f` 后缀/3 个类型词/组宏串联运算）、
+  `tools/insns.dat`（+30 行）、`src/lang_asm.c`（`match_moffs_desc`/
+  `emit_moffs_form`/`/o` 取号/`/f` 无 ModRM 路径）、
+  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
+  `tests/check_insn_tables.py`、`tests/compare_nasm/{nasm_diff,iced_check}.py`、
+  新 Golden `lang_8086_short`（106 字节）、`tests/golden/CMakeLists.txt`、
+  `tests/test-cases.cmake`、`docs/test-cases.md`（重生成，231）；文档
+  `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
+  `plan/roadmap.md` §2/§8、`03-requirements.md` FR-72、
+  `07-traceability.md`、`testing.md`（`len` 标签含义）、
+  `development-status.md`、`adr/README.md`。
+- **新增测试**：`test_lang_asm` +112 项（46 正例：moffs 9、xchg 4、
+  inc/dec 4、累加器立即数 17、别名 4、`83` 同长优先 1、`bits 64` 零变化
+  6、锁定 7；2 负例；1 条既有断言改字节）。`nasm_diff_8086` 新增 3 条
+  用例（`retn`/`retn 4`/`xchg ax, ax`）、删除 27 条已修标签。
+- **执行命令/结果**：`cmake --build temp/build-v2 --config Debug|Release`
+  （零新增告警）；`ctest -C Debug|Release` 均 **231/231**；
+  `test_lang_asm` **6970** 项；`nasm_diff_8086` 289 例
+  （`same` 210→**240**、`len` 53→**26**、`bytes` 1、`tatum_err` 7、
+  `nasm_err` 2、`both_err` 13）；`iced_check_8086` 269 例 0 残留；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、`check_docs.py`、
+  `check_doc_cpu_names.py` 全通过。
+- **落地效果**：IBM 5150 BIOS 的 tatum 产物从 8364 降到 **8123** 字节，
+  加 53 字节定位填充后一次产出 **8192 字节 ROM**，复位向量
+  （`EA 5B E0 00 F0`）与 ROM 日期（`04/24/81`）与原始 ROM 字节一致。
+- **经验**：
+  1. 「同长时选哪个编码」不是小事：`add ax, 0x12` 的两条累加器/`83`
+     编码同为 3 字节，NASM 选 `83`，把 `{p+5}/iw` 行放到 `83` 之前就
+     会让 `same` 用例集体变 `bytes`。**行序即语义，先看 NASM 实测再排。**
+  2. 组宏的 `{p}` 只能单步算术，`inc`/`dec` 的 `40+r`/`48+r` 需要
+     「组号 × 8 + 0x40」——把替换表达式放宽成可串联比另开一个组更省，
+     因为「同一助记符的形式必须连续」不允许把新组插在中间。
+  3. 解码器回读要给同编码写法留白名单：`0x90` 既是 `nop` 也是
+     `xchg ax, ax`，iced 只报一种，判据不能硬要求助记符相同。

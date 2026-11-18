@@ -54,6 +54,7 @@ CASES = [
     ("mov", "mov [bp+si], ax"), ("mov", "mov ax, [bp+di+0x10]"),
     ("mov", "mov ax, [si+0x12]"),
     ("xchg", "xchg ax, bx"), ("xchg", "xchg bx, ax"),
+    ("xchg", "xchg ax, ax"),
     ("xchg", "xchg ax, [bx]"), ("xchg", "xchg [bx], ax"),
     ("xchg", "xchg al, bl"), ("xchg", "xchg al, [bx]"), ("xchg", "xchg [bx], al"),
     ("push", "push ax"), ("push", "push es"), ("push", "push cs"),
@@ -135,7 +136,8 @@ CASES = [
     ("jmp", "jmp far word [bx]"),
     ("call", "call 0x7C00"), ("call", "call ax"), ("call", "call word [bx]"),
     ("call", "call 0x1234:0x5678"), ("call", "call far word [bx]"),
-    ("ret", "ret"), ("ret", "ret 4"), ("ret", "retf"), ("ret", "retf 4"),
+    ("ret", "ret"), ("ret", "ret 4"), ("ret", "retn"), ("ret", "retn 4"),
+    ("ret", "retf"), ("ret", "retf 4"),
     ("ret", "iret"),
     ("jcc", "je 0x7C10"), ("jcc", "jz 0x7C10"), ("jcc", "jne 0x7C10"),
     ("jcc", "jnz 0x7C10"), ("jcc", "ja 0x7C10"), ("jcc", "jnb 0x7C10"),
@@ -178,22 +180,12 @@ CASES = [
 
 # 非默认期望：只登记与 NASM 不一致的写法。默认（未列出）为 same。
 EXPECT = {}
+# 8 位 xchg 无短形式：两侧都成功、同长度但字节不同（等价编码）。
 EXPECT["xchg al, bl"] = "bytes"
+# TC-009（G3）修掉的短编码缺口曾登记在此（moffs、xchg ax,r16、inc/dec r16、
+# 累加器立即数、loopz/loopnz 别名），现已全部与 NASM 逐字节一致，故不
+# 再登记——标签与实现对不上脚本即失败，这是刻意的回归闸门。
 for _line in (
-    # 缺短编码形式（G3，TC-009）：两侧都成功但长度不同
-    "mov al, [0x1234]", "mov ax, [0x1234]",
-    "mov [0x1234], al", "mov [0x1234], ax", "mov ax, cs:[0x1234]",
-    "xchg ax, bx", "xchg bx, ax",
-    "inc ax", "dec ax",
-    "add al, 0x12", "add ax, 0x1234",
-    "adc al, 0x12", "adc ax, 0x1234",
-    "sub al, 0x12", "sub ax, 0x1234",
-    "sbb al, 0x12", "sbb ax, 0x1234",
-    "cmp al, 0x12", "cmp ax, 0x1234",
-    "and al, 0x12", "and ax, 0x1234",
-    "or al, 0x12", "or ax, 0x1234",
-    "xor al, 0x12", "xor ax, 0x1234",
-    "test al, 0x12", "test ax, 0x1234",
     # 长条件分支：tatum 用 386 的 0F 8x，NASM 展开为 短跳 + jmp rel16（TC-010）
     "je 0x7C10", "jz 0x7C10", "jne 0x7C10", "jnz 0x7C10",
     "ja 0x7C10", "jnb 0x7C10", "jae 0x7C10", "jb 0x7C10", "jnae 0x7C10",
@@ -205,16 +197,11 @@ for _line in (
     EXPECT[_line] = "len"
 
 for _line in (
-    # 别名缺失（TC-009）
-    "loopz 0x7C10", "loopnz 0x7C10",
-):
-    EXPECT[_line] = "tatum_err"
-
-for _line in (
     # `short` 关键字刻意不支持（ADR-0009：自动分支松弛）
     "jmp short 0x7C02",
     # 目标超出 rel8：NASM 静默截断位移，tatum 报错（更严格，不是缺口）
     "loop 0x7C10", "loope 0x7C10", "loopne 0x7C10", "jcxz 0x7C10",
+    "loopz 0x7C10", "loopnz 0x7C10",
 ):
     EXPECT[_line] = "tatum_err"
 
