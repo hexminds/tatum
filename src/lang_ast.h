@@ -167,6 +167,9 @@ struct LangStmt {
         struct { /* RAW */
             LangTok *v;
             size_t   n;
+            /* true = 数组归本条语句（heap，来自 lang_parse_stmt_tokens）；
+             * false = 别名模块词法向量的连续切片（ADR-0038 D1/D4）。 */
+            bool     owned;
         } raw;
     } u;
 };
@@ -174,6 +177,10 @@ struct LangStmt {
 typedef struct {
     LangStmt **v;
     size_t     n;
+    /* 词法向量：由模块接管，AST 的普通语句是它的连续切片（ADR-0038）。
+     * 必须晚于所有语句与 IR 释放。 */
+    LangTok   *toks;
+    size_t     n_toks;
 } LangModule;
 
 /* ---------------- 生命周期 ---------------- */

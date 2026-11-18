@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -102,6 +102,7 @@ source_of_truth: true
 | FR-84 | `lang_exec` 的作用域；设计记录见 ADR-0035 | ADR-0035（Accepted，2026-11-19；D1 混合策略、D2 索引不复制名字、D3 沿父链逐层、D4 三项不做） | `src/lang_exec.c`（`ScopeSlot`/`Scope.tab`；`scope_hash`/`scope_tab_probe`/`scope_tab_find`/`scope_tab_grow`/`scope_tab_build`/`scope_tab_put`；`scope_*` 四个函数）、`tests/unit/test_lang_exec.c` | `test_lang_exec`（40 个常量跨建表与翻倍、大作用域内层遮蔽、大作用域重定义仍报错）、全量 ctest Debug/Release 232/232（解析结果零变化）、16k 常量 0.713s → 0.042s | 已实现 |
 | FR-85 | 设计契约见 [`design-assembler-passes.md`](./design-assembler-passes.md) §3；决策记录见 ADR-0036 | ADR-0036（Accepted，2026-11-19；六条复用前提 + `--branch-relax none` 走原路径） | `src/lang_asm.c`（`relax_check_branches`/`relax_step` 交出 `Asm`；`lang_asm_assemble` 持有末轮布局、第二趟前集中重置）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（`$` 在第二趟按自身位置求值、rel8→rel16 升级后清单字节与符号地址一致）、全量 ctest Debug/Release 232/232（产物零变化的直接证据）、20 万行无分支 0.498s → 0.382s、有分支 0.470s → 0.361s | 已实现 |
 | FR-86 | 设计契约见 [`design-text-pool.md`](./design-text-pool.md) §2；决策记录见 ADR-0037 | ADR-0037（Accepted，2026-11-19；D1 池=去重+arena、D2 文本改借用、D3 `merge_local_refs` 降级指针复制、D4 三项不做） | `src/lang_pool.{h,c}`（新建）、`src/lang_lexer.{h,c}`（`LangTok.text` 改 `const char *`、`lang_lex` 增池参数、`lang_tokvec_free` 只放数组）、`src/lang_ast.{h,c}`（文本字段 const 化、删 `free`）、`src/lang_parser.c`（13 处 `str_dup` 改借用）、`src/lang_exec.{h,c}`（`Exec.pool`、8 处 `str_dup` 改借用/驻留、`lval_free` 与 `scope_free` 不释放文本、新鲜名驻留）、`src/lang_asm.{h,c}`（`Asm.pool`、`merge_local_refs` 快路径零分配 + `local_full_name` 驻留、`last_label` 借用）、`src/lang_run.c`（建池与释放）、`src/CMakeLists.txt`、`tests/unit/test_lang_pool.c`（新建）、另 5 个单测补池参数 | `test_lang_pool`（去重、长度口径含内嵌 NUL、跨块与超块长串、3000 项扩容后全部命中）、`test_lang_asm`（8112 → **8120**，局部引用合并的操作数/数据两种用法 + 与 NASM 逐字节一致）、全量 ctest Debug/Release 232/232（产物零变化的直接证据）、20 万行峰值内存 159 → **131 MB**、`--dump-tokens` 87 → **69 MB**、`--emit-asm` 156 → **128 MB** | 已实现 |
+| FR-87 | 设计契约见 [`design-text-pool.md`](./design-text-pool.md) §2.2/§2.3；决策记录见 ADR-0038 | ADR-0038（Accepted，2026-11-19；D1 AST 别名词法向量、D2 精确容量实测否决、D3 IR 别名 AST、D4 `owned` 标志、D5 释放顺序硬约束） | `src/lang_ast.{h,c}`（`LangStmt.u.raw.owned`、`LangModule.toks`）、`src/lang_parser.{h,c}`（`lang_parse` 接管向量、`parse_raw` 记切片、`Parser.borrow_raw`）、`src/lang_ir.{h,c}`（`LangIrStmt.owned`、`lang_ir_push_slice`）、`src/lang_exec.c`（`subst_tokens` 的 `changed`、`exec_raw` 零改动快路径） | `test_lang_parser` 243 项、`test_lang_exec` 144 项、`test_lang_asm` 8120 项全部通过（产物零变化的直接证据）、全量 ctest Debug/Release 各 233/233、20 万行峰值内存 130.9 → **74.3 MB**、`--emit-asm` 128.1 → **71.0 MB**、耗时 0.262 → **0.221s** | 已实现 |
 | FR-37 | `syntax` §9.5 | — | `src/lang_asm.c` | `golden_lang_basic`、`golden_lang_bin` | 已实现 |
 | FR-38 | `obj` §2–§5 | — | `src/lang_obj.c` | `test_lang_obj`、`golden_lang_elf64_basic`、`golden_lang_elf64_cross_diff` | 已实现 |
 | FR-39 | `kw` §7 | — | `src/cli.c`、`src/opts.c` | `test_opts`、`golden_cli_help`、`golden_cli_unknown_option` | 已实现 |

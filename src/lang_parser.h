@@ -14,8 +14,13 @@
 
 /* 解析 toks 并填充 out。out 由本函数初始化；成功时由调用方用
  * lang_module_free 释放，失败时保持为空。语法错误经 diag 上报并
- * 返回 false。 */
-bool lang_parse(const char *file, const LangTokVec *toks, LangModule *out);
+ * 返回 false。
+ *
+ * **所有权**：本函数把 toks 的记号数组移交给 out（out->toks），因为
+ * 普通语句的记号直接别名词法向量的连续切片（ADR-0038 D1）。因此
+ * toks 在本调用后为空，其后的 lang_tokvec_free 是空操作；记号数组由
+ * lang_module_free 在最后释放。 */
+bool lang_parse(const char *file, LangTokVec *toks, LangModule *out);
 
 /* 把一段记号切片解析为单个表达式 / 单条语句，供执行器处理宏实参与
  * 默认值使用。切片必须在语法上完整（表达式必须吃掉全部记号；语句同理），

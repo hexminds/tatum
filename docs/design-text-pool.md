@@ -1,7 +1,7 @@
 ---
 title: 文本驻留池与记号文本所有权
 doc_id: DESIGN-TEXT-POOL
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -61,6 +61,9 @@ const char *lang_pool_intern(LangPool *pool, const char *s, size_t n);
 | `LangTok` | `const char *text` | **借用**（池） |
 | `LangExpr` | `u.text` / `u.call.name` / `u.unary.op` / `u.binary.op` | **借用**（池） |
 | `AstStmt` / `LangIrStmt` | 记号数组里的 `text` | **借用**（池） |
+| `LangStmt.u.raw.v` | 数组本身 | 模块解析出的语句**别名** `LangModule.toks`（`owned = false`）；宏的语句实参自带数组（`owned = true`），见下表 |
+| `LangIrStmt.v` | 数组本身 | 未改写的语句**别名** AST 切片（`owned = false`）；被 `#const`/宏参数改写的自带数组（`owned = true`） |
+| `LangModule.toks` | 词法向量 | **拥有**（由 `lang_parse` 从 `LangTokVec` 接管），晚于所有语句与 IR 释放 |
 | `LangModule` 的宏名、参数名、`#const` 名 | `const char *` | **借用**（池） |
 | `LangSymbol`（汇编符号表） | `char *name` | 拥有（独立 `str_dup`） |
 | `LangObjSym` / `AsmReloc` | `char *name` | 拥有（对象文件自有生命周期） |
@@ -69,21 +72,28 @@ const char *lang_pool_intern(LangPool *pool, const char *s, size_t n);
 原则：**只要活不过「一次前端跑完」的，就借用池**；要活到对象文件写出的
 （符号名、重定位名），继续自己持有。
 
+记号数组的归属用 `owned` 布尔表达（ADR-0038 D4）：`owned == false` 时数组归
+**上一层**（`LangModule.toks`），自由函数里**不得** `free` 它。
+
 ### 2.3 生命周期
 
 ```
 lang_pool_new()
    ↓
 lang_lex(…, pool, …)     词法：所有记号文本驻留（唯一分配点）
+   ↓                     记号向量本身也在这里成形
+lang_parse(…, mod)       解析：记号向量**移交** mod；普通语句是它的连续切片，
+   ↓                     文本仍指向池
+lang_exec(…, pool, …)    执行：未改写的语句别名 AST 切片，改写过的才新建
    ↓
-lang_parse(…)            解析：AST 直接指向记号文本，不再复制
+lang_asm_assemble(…)     汇编：沿用 IR/AST 的借用指针
    ↓
-lang_exec(…, pool, …)    执行：IR 记号文本驻留（替换/新鲜名才新增）
-   ↓
-lang_asm_assemble(…)     汇编：沿用 IR 记号的借用指针
-   ↓
-lang_asm 返回后          池与 IR 一起释放（先 IR 后池）
+释放顺序：ir → mod（含 toks）→ pool
 ```
+
+**顺序是硬约束**：IR 的别名指向 AST 切片、AST 的切片指向 `mod.toks`，
+所以必须 IR 先、`mod.toks` 次、池最后。`lang_run_stream` 与全部单测都按这个
+顺序释放；`lang_ir_free` 只释放 `owned` 的数组。
 
 `lang_parse` 与 `lang_parse_expr_tokens` / `lang_parse_stmt_tokens` **不需要池
 参数**：它们保存的每一个名字都来自某个记号的 `text`，而记号文本已经在池里，
@@ -98,7 +108,9 @@ lang_asm 返回后          池与 IR 一起释放（先 IR 后池）
 - `lang_tokvec_free`（词法）——只释放记号数组；
 - `lang_toklist_free` / `lang_expr_free`（AST）——只释放节点本身；
 - `lval_free` 的 `LVAL_NAME`/`LVAL_LOCAL` 分支——不释放 `text`；
-- `lang_ir_free`——记号数组仍由 IR 拥有（`malloc` 的数组），但**元素文本不释放**。
+- `lang_ir_free`——只释放 `owned == true` 的数组（改写过的语句）；
+  别名语句指向 AST 切片，不能动。
+- `lang_module_free`——先释放语句，最后释放 `mod.toks`（语句的切片指向它）。
 
 漏删一处 `free` 就是双重释放；漏加一处驻留就是悬垂指针。两者都不会在编译期
 暴露，只能靠全量回归与内存实测。

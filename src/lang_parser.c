@@ -15,6 +15,9 @@ typedef struct {
     const LangTok *v;
     size_t         n;
     size_t         i;
+    /* true = 普通语句的记号直接别名词法向量（模块解析）；
+     * false = 切片解析（记号实参），语句必须自己复制（ADR-0038 D1/D4）。 */
+    bool           borrow_raw;
 } Parser;
 
 typedef struct {
@@ -916,10 +919,8 @@ static LangStmt *parse_assign(Parser *p) {
 static LangStmt *parse_raw(Parser *p) {
     const LangTok *first = cur(p);
     LangStmt      *s = new_stmt(LANG_STMT_RAW, first->line, first->col);
-    LangTok       *v = NULL;
-    size_t         n = 0;
-    size_t         cap = 0;
-    int            depth = 0; /* () / [] 嵌套深度 */
+    const size_t   start = p->i;
+    int            depth = 0; /* () / [] / {} 嵌套深度 */
 
     for (;;) {
         const LangTok *t = cur(p);
@@ -942,20 +943,37 @@ static LangStmt *parse_raw(Parser *p) {
                     is_punct(t, "}"))) {
             depth--;
         }
-        tokvec_push(&v, &n, &cap, t);
         p->i++;
     }
 
     /* 语句内允许平衡的 {..} 分组（操作数装饰符），未闭合时报错。 */
     if (depth > 0) {
-        lang_toklist_free(v, n);
         lang_stmt_free(s);
         fail(p, first, "unterminated '{' in statement");
         return NULL;
     }
 
+    const size_t n = p->i - start;
+    if (p->borrow_raw) {
+        /* 别名词法向量的连续切片，零复制（ADR-0038 D1）。数组归
+         * LangModule.toks，本节点只在 owned 为真的路径上释放。 */
+        s->u.raw.v = (LangTok *)(p->v + start);
+        s->u.raw.n = n;
+        s->u.raw.owned = false;
+        return s;
+    }
+
+    /* 切片解析：记号来自调用方的临时缓冲，必须自己复制一份。 */
+    LangTok *v = n ? (LangTok *)malloc(n * sizeof *v) : NULL;
+    if (n > 0 && !v) {
+        diag_oom();
+    }
+    for (size_t k = 0; k < n; k++) {
+        clone_tok(&v[k], &p->v[start + k]);
+    }
     s->u.raw.v = v;
     s->u.raw.n = n;
+    s->u.raw.owned = true;
     return s;
 }
 
@@ -1056,7 +1074,7 @@ static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block) {
     }
 }
 
-bool lang_parse(const char *file, const LangTokVec *toks, LangModule *out) {
+bool lang_parse(const char *file, LangTokVec *toks, LangModule *out) {
     Parser   p;
     StmtVec  vec = {NULL, 0, 0};
 
@@ -1066,10 +1084,20 @@ bool lang_parse(const char *file, const LangTokVec *toks, LangModule *out) {
         return false;
     }
 
+    /* 词法向量连同所有权移交给模块：AST 的普通语句是它的连续切片，
+     * 因此它必须晚于所有语句与 IR 释放（ADR-0038 D1/D5）。调用方随后的
+     * lang_tokvec_free 变成空操作，无需改动既有的释放序列。 */
+    out->toks = toks->v;
+    out->n_toks = toks->n;
+    toks->v = NULL;
+    toks->n = 0;
+    toks->cap = 0;
+
     p.file = file ? file : "<input>";
-    p.v = toks->v;
-    p.n = toks->n;
+    p.v = out->toks;
+    p.n = out->n_toks;
     p.i = 0;
+    p.borrow_raw = true;
 
     if (!parse_stmt_list(&p, &vec, false)) {
         stmtvec_free(&vec);
@@ -1090,13 +1118,14 @@ static void init_slice_parser(const char *file, const LangTok *v, size_t n,
         buf[i] = v[i];
     }
     buf[n].kind = LANG_TOK_EOF;
-    buf[n].text = (char *)"";
+    buf[n].text = "";
     buf[n].line = n ? v[n - 1].line : 1;
     buf[n].col = n ? v[n - 1].col : 1;
     p->file = file ? file : "<input>";
     p->v = buf;
     p->n = n + 1;
     p->i = 0;
+    p->borrow_raw = false; /* 切片缓冲是临时的，语句必须自己复制 */
 }
 
 bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,

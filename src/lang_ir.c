@@ -13,7 +13,9 @@ void lang_ir_init(LangIr *ir) {
 
 void lang_ir_free(LangIr *ir) {
     for (size_t i = 0; i < ir->n; i++) {
-        lang_toklist_free(ir->v[i].v, ir->v[i].n);
+        if (ir->v[i].owned) {
+            lang_toklist_free(ir->v[i].v, ir->v[i].n);
+        }
     }
     free(ir->v);
     ir->v = NULL;
@@ -40,7 +42,17 @@ void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {
     ir->v[ir->n].n = n;
     ir->v[ir->n].line = line;
     ir->v[ir->n].col = col;
+    ir->v[ir->n].owned = true;
     ir->n++;
+}
+
+void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line,
+                        int col) {
+    if (n == 0) {
+        return;
+    }
+    lang_ir_push(ir, (LangTok *)toks, n, line, col); /* 数组不归 IR */
+    ir->v[ir->n - 1].owned = false;
 }
 
 void lang_ir_render(const LangIr *ir, SBuf *out) {

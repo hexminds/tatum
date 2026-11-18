@@ -118,7 +118,11 @@ void lang_stmt_free(LangStmt *s) {
     case LANG_STMT_RETURN:
         break;
     case LANG_STMT_RAW:
-        lang_toklist_free(s->u.raw.v, s->u.raw.n);
+        /* 只有语句实参（lang_parse_stmt_tokens）的数组归本节点；
+         * 模块解析出的普通语句别名 m->toks，由 lang_module_free 释放。 */
+        if (s->u.raw.owned) {
+            free((void *)s->u.raw.v);
+        }
         break;
     }
     free(s);
@@ -127,6 +131,8 @@ void lang_stmt_free(LangStmt *s) {
 void lang_module_init(LangModule *m) {
     m->v = NULL;
     m->n = 0;
+    m->toks = NULL;
+    m->n_toks = 0;
 }
 
 void lang_module_free(LangModule *m) {
@@ -134,6 +140,9 @@ void lang_module_free(LangModule *m) {
         lang_stmt_free(m->v[i]);
     }
     free(m->v);
+    free(m->toks); /* 语句的切片指向这里，故最后释放（ADR-0038 D5） */
     m->v = NULL;
     m->n = 0;
+    m->toks = NULL;
+    m->n_toks = 0;
 }

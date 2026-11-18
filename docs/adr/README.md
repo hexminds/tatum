@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -96,6 +96,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0035 | `#const` 作用域查找的规模化（小作用域线性、大作用域哈希） | Accepted | 前端 / 作用域 |
 | ADR-0036 | 末轮松弛结果复用为第一趟（省掉一次重复的第一趟） | Accepted | 汇编器 / 趟结构 |
 | ADR-0037 | 前端文本驻留池：记号/AST/IR 文本改为借用，`merge_local_refs` 降级为指针复制 | Accepted | 前端 / 文本所有权 |
+| ADR-0038 | 记号数组改为切片别名：AST 别名词法向量、IR 别名 AST，用 `owned` 表达数组归属 | Accepted | 前端 / 内存布局 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

@@ -799,8 +799,10 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
  * 记号替换
  * ================================================================ */
 
+/* 把记号流按当前作用域重写一遍。changed 非 NULL 时置位「确实发生过
+ * 替换」——exec_raw 用它在零改动时直接别名 AST 切片（ADR-0038 D3）。 */
 static bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n,
-                         LangTok **out, size_t *out_n) {
+                         LangTok **out, size_t *out_n, bool *changed) {
     TokBuf b;
 
     memset(&b, 0, sizeof b);
@@ -821,16 +823,25 @@ static bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n,
             char tmp[32];
             snprintf(tmp, sizeof tmp, "%lld", (long long)bd->val.i);
             tb_push(&b, LANG_TOK_NUMBER, tmp, t->line, t->col);
+            if (changed) {
+                *changed = true;
+            }
             break;
         }
         case LVAL_TOKENS:
             for (size_t j = 0; j < bd->val.n_toks; j++) {
                 tb_push_clone(&b, &bd->val.toks[j], t->line, t->col);
             }
+            if (changed) {
+                *changed = true;
+            }
             break;
         case LVAL_NAME:
         case LVAL_LOCAL:
             tb_push(&b, LANG_TOK_IDENT, bd->val.text, t->line, t->col);
+            if (changed) {
+                *changed = true;
+            }
             break;
         case LVAL_STMT:
             tb_free(&b);
@@ -1271,7 +1282,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
         size_t   sn = 0;
         LVal     val;
 
-        if (!subst_tokens(ex, caller, v, n, &sub, &sn)) {
+        if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
         }
         memset(&val, 0, sizeof val);
@@ -1287,7 +1298,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
         size_t   sn = 0;
         LVal     val;
 
-        if (!subst_tokens(ex, caller, v, n, &sub, &sn)) {
+        if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
         }
         if (sn != 1 || sub[0].kind != LANG_TOK_IDENT) {
@@ -1310,7 +1321,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
         int64_t   iv = 0;
         LVal      val;
 
-        if (!subst_tokens(ex, caller, v, n, &sub, &sn)) {
+        if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
         }
         if (!lang_parse_expr_tokens(ex->file, sub, sn, &e)) {
@@ -1347,7 +1358,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
         LangStmt *st = NULL;
         LVal      val;
 
-        if (!subst_tokens(ex, caller, v, n, &sub, &sn)) {
+        if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
         }
         if (!lang_parse_stmt_tokens(ex->file, sub, sn, &st)) {
@@ -1380,7 +1391,8 @@ static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller,
         }
         LangTok *sub = NULL;
         size_t   sn = 0;
-        if (!subst_tokens(ex, caller, args[i].v, args[i].n, &sub, &sn)) {
+        if (!subst_tokens(ex, caller, args[i].v, args[i].n, &sub, &sn,
+                              NULL)) {
             tb_free(&b);
             return false;
         }
@@ -1556,8 +1568,19 @@ static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
 
     LangTok *out = NULL;
     size_t   on = 0;
-    if (!subst_tokens(ex, scope, v, n, &out, &on)) {
+    bool     changed = false;
+    if (!subst_tokens(ex, scope, v, n, &out, &on, &changed)) {
         return false;
+    }
+    if (!changed && on == n && !s->u.raw.owned) {
+        /* 一个标识符都没被替换：结果与输入逐记号相同，直接别名 AST 切片，
+         * 不再为这条语句持有一份副本（ADR-0038 D3）。
+         *
+         * 只对**模块解析出的**语句成立：语句实参（宏的 `stmt` 参数）的数组
+         * 归 LangStmt 自己，宏帧结束就释放，IR 不能借用。 */
+        free(out);
+        lang_ir_push_slice(ex->ir, v, n, s->line, s->col);
+        return true;
     }
     lang_ir_push(ex->ir, out, on, s->line, s->col);
     return true;

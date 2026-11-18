@@ -13,7 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 static bool read_all(FILE *in, const char *name, SBuf *out) {
     char   buf[4096];
     size_t n;
@@ -81,8 +80,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     }
 
     LangModule mod;
-    ok = lang_parse(name, &toks, &mod);
-    lang_tokvec_free(&toks);
+    ok = lang_parse(name, &toks, &mod); /* 记号数组移交 mod（ADR-0038） */
+    lang_tokvec_free(&toks);            /* 空操作，保留以明示生命周期 */
     if (!ok) {
         lang_module_free(&mod);
         lang_pool_free(pool);
@@ -117,7 +116,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                           : LANG_FMT_BIN;
         aopt.listing = list_file ? &listing : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
-        if (ok) {
+            if (ok) {
             SBuf out;
             sbuf_init(&out);
             if (aopt.format == LANG_FMT_ELF64) {
