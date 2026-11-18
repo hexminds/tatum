@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.77
+version: 0.78
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -3137,3 +3137,33 @@ source_of_truth: true
 - **流程改进**：`design-insn-tables.md` §5 的遗留说明与 `insns.dat` 该节
   头注释都写明——统计指令缺口要**同时**查数据表与 `lang_asm.c` 的手写
   分派表，且两处不得重复登记（表查在前，重复即遮蔽）。
+
+## 2026-11-18 任务组 TC-028：远指针的符号求值（ADR-0027）
+
+- **触发**：用户选「远指针的符号/重定位」——`development-status` 的缺口表里，
+  它是 TC-027 之后唯一登记的实质缺口。
+- **范围按实测收窄**：这条缺口是两件事，其中一件是空集。
+  - 「重定位」不存在：`--format=elf64` 只接受 `bits 64`（`bits 16 requires
+    flat binary output`），长模式没有 `ptr16:16`/`ptr16:32` 的立即远跳，
+    没有承载字段。
+  - 「符号」是真实缺口：`-f bin` 下符号有确定值，却被语法层一律拒收
+    （`far pointer operands must be constants`）；而**内存形式**
+    （`jmp far [bx+sym]`）早已支持符号。
+- **决策**：
+  - 偏移侧收符号，求值为**绝对地址**（`org` 参与、不做段基折算），
+    与 `moffs`/`[disp]` 同口径、与 NASM 3.02 逐字节一致；`target+4`
+    一类表达式照常求值。
+  - 段侧仍必须是常量，新文案 `far pointer segment must be a constant
+    (0..0xFFFF); a label's value is an address, not a segment selector`；
+    NASM 会拿标签的绝对地址当段基编出 `EA 10 00 05 7C`（刻意偏离）。
+  - 不引入任何重定位类型；`bits 64` 的 `far pointer is not available in
+    64-bit mode` 就是 elf64 场景的最终答复。
+  - 值域检查留在发射期第二趟（语法层拿不到符号值，两处判会分裂口径）。
+- **为什么两趟安全**：段恒 2 字节、偏移 2/4 字节，宽度只随模式、与值无关，
+  无松弛问题。
+- **结果**：`test_lang_asm` 7940 → **7954**；`nasm_diff_8086` 306 例与
+  `iced_check_8086` 276 例零 mismatch；Debug/Release ctest 各 **232/232**；
+  四道文档门禁全绿；数据表零改动（2266 形式 / 1061 助记符不变）。
+- **明确不做**：ELF32 / 16 位目标文件的重定位（届时才需定义段字段与
+  偏移字段的类型）、段基折算（用户自己写减法）、远指针的 `extern`
+  （`-f bin` 无链接概念）。

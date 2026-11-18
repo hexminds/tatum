@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.46
+version: 0.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1572,7 +1572,8 @@ dq 0x1234
     **偏移在前、段在后**（`jmp 0x1234:0x5678` → `EA 78 56 34 12`），
     冗余的 `jmp far <seg>:<off>` 等价；偏移宽度随模式（`bits 16` 16 位、
     `bits 32` 32 位：`jmp 0x1234:0x56789ABC` →
-    `EA BC 9A 78 56 34 12`），段恒 16 位，两者都必须是常量；
+    `EA BC 9A 78 56 34 12`），段恒 16 位且必须是常量、偏移可以是含符号的
+    常量表达式（求值为绝对地址，ADR-0027）；
     `bits 64` 报 `far pointer is not available in 64-bit mode`
     （长模式的 `EA` 是 ptr16:64，属另一件事）。
     `jmp far [mem]` / `call far [mem]` 编 `FF /5`、`FF /3`，`far` 是
@@ -1613,8 +1614,10 @@ dq 0x1234
 - 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
 - 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀、远指针、
   近间接分支、32 位操作数与 32 位地址（见 9.6 的 16 位模式小节），
-  但仍有这些缺口：远指针的符号/重定位（ADR-0009 §2(5) 的 Non-goals，
-  `moffs` 的符号偏移已由 ADR-0016 支持）。`bits 32` 的边角已由
+  ADR-0009 §2(5) 曾把「远指针的符号/重定位」列作缺口：**符号**已由
+  ADR-0027 支持（偏移侧收符号，`moffs` 的符号偏移见 ADR-0016），
+  **重定位**在当前输出格式下不存在——`elf64` 恒为 `bits 64`，长模式没有
+  `ptr16:16`/`ptr16:32` 形式，也就没有可重定位的字段。`bits 32` 的边角已由
   ADR-0024 §8（TC-025）补齐——`moffs` 的偏移随模式取 4 字节、远指针的
   `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 与 m16:64 都已落地
   （见 9.6 的 `bits 32` 小节）。仍缺的是 `les`/`lds` 的显式 `dword`
@@ -1656,12 +1659,22 @@ dq 0x1234
   `inc`/`dec`（`40` 是 REX 前缀，仍 `66 FF C0`）。`xchg` 的 8 位形式
   没有短编码，`xchg al, bl` 编 `86 D8`（NASM 编 `86 C3`），两条同语义、
   同为 2 字节。
-- 段超越与远指针的**刻意偏离 NASM**（ADR-0009 §3 / ADR-0013 §2）：
+- 远指针的偏移可以写符号与表达式（ADR-0027）：求值是**绝对地址**
+  （`org` 参与），不做段基折算——`bits 16` + `org 0x7C00` 的
+  `jmp 0x1000:target`（`target` 在 `0x7C05`）编 `EA 05 7C 00 10`、
+  `target+4` 编 `EA 09 7C 00 10`，与 NASM 3.02 同字节；宽度只随模式
+  （2/4 字节）、与值无关，越界按第二趟的真实值报
+  `far pointer offset out of 16-bit range`。要段内偏移就自己减段基
+  （`jmp 0x1000:target-0x10000`）。
+- 段超越与远指针的**刻意偏离 NASM**（ADR-0009 §3 / ADR-0013 §2 /
+  ADR-0027 D2）：
   段超越只接受方括号外的 `es:[bx]`（`[es:bx]` 报
   `segment override must be written outside the brackets`）；有显式
   操作数时不接受前缀语句 `es mov ax, [bx]`（报错指引写 `es:[bx]`）；
-  远指针的段与偏移必须是 16 位常量，含符号报
-  `far pointer operands must be constants`。`far` 只接受内存
+  远指针的**段侧写符号报错**（`far pointer segment must be a constant
+  (0..0xFFFF); a label's value is an address, not a segment selector`），
+  而 NASM 直接拿标签的绝对地址当段基编出字节（`jmp start:0x10` →
+  `EA 10 00 05 7C`）。`far` 只接受内存
   操作数与 `<seg>:<off>`，其余写法报
   `'far' requires a memory operand or a <segment>:<offset> pointer`。
   段前缀词另有两处偏离：`cs stosb`/`cs scasb` **报错**（NASM 静默编

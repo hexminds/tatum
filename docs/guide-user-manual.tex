@@ -1737,8 +1737,11 @@ jmp [bx]
 FF 1F \textbar{} C4 07 \textbar{} C5 07 \textbar{} FF E0 \textbar{} FF D0 \textbar{} FF 27}
 
 \begin{itemize}
-  \item 远指针的字节序是\textbf{先 off16、后 seg16}；\verb|seg| / \verb|off|
-        必须是 16 位常量（含符号报 \verb|far pointer operands must be constants|）。
+  \item 远指针的字节序是\textbf{先 off16、后 seg16}；\verb|seg| 必须是 16 位
+        常量，\verb|off| 可以是含符号的表达式（求值为绝对地址、\verb|org|
+        参与，ADR-0027）：\verb|org 0x7C00| 下的 \verb|jmp 0x1000:target|
+        （\verb|target| 在 \verb|0x7C05|）$\rightarrow$ \verb|EA 05 7C 00 10|。
+        段侧写符号报 \verb|far pointer segment must be a constant|。
   \item \verb|jmp far <seg>:<off>| 里的 \verb|far| 是冗余但允许的。
   \item \verb|jmp far [mem]| = \verb|FF /5|，\verb|call far [mem]| =
         \verb|FF /3|；\textbf{远间接必须写 \texttt{far}}，\verb|far| 不会被
@@ -2053,7 +2056,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 \tc{instruction '...' requires SSE4.1, which is not enabled by cpu '...'} &
   指令集门控 \\
 \tc{branch target out of range} & \tc{loop} / \tc{jcxz} 等 rel8-only 分支超范围 \\
-\tc{far pointer operands must be constants} & 远指针用了符号 \\
+\tc{far pointer segment must be a constant} & 远指针的段侧写了符号（偏移侧可以写） \\
 \tc{segment override must be written outside the brackets} & 段超越写在方括号内 \\
 \tc{'global' requires elf64 output} & flat binary 用了 \tc{global} / \tc{extern} \\
 \tc{section attributes require elf64 output} & flat binary 写了节属性 \\

@@ -12840,8 +12840,31 @@ static void run_tests(void) {
                  "far pointer offset out of 16-bit range");
     asm_fail_msg("bits 64\njmp 0x1234:0x5678\n",
                  "far pointer is not available in 64-bit mode");
+
+    /* ---------------- 远指针的符号求值（ADR-0027 / TC-028） ----------------
+     * 偏移侧接受含符号的常量表达式，求值为**绝对地址**（org 参与），与
+     * moffs/[disp] 同口径、与 NASM 3.02 同字节；段侧仍必须是常量（标签值
+     * 是地址、不是选择子，ADR-0027 D2 的刻意偏离）。偏移宽度只随模式
+     * （2/4 字节）、与值无关 → 两趟定长，值域在发射期判（D4）。 */
+    asm_ok("bits 16\norg 0x7C00\njmp 0x1000:target\ntarget:\nnop\n",
+           (const unsigned char *)"\xEA\x05\x7C\x00\x10\x90", 6);
+    asm_ok("bits 16\norg 0x7C00\ncall 0x1000:target\ntarget:\nnop\n",
+           (const unsigned char *)"\x9A\x05\x7C\x00\x10\x90", 6);
+    asm_ok("bits 16\norg 0x7C00\njmp 0x1000:target+4\ntarget:\nnop\n",
+           (const unsigned char *)"\xEA\x09\x7C\x00\x10\x90", 6);
+    /* 无 org：符号值就是节内偏移。 */
+    asm_ok("bits 16\njmp 0x1000:target\ntarget:\nnop\n",
+           (const unsigned char *)"\xEA\x05\x00\x00\x10\x90", 6);
+    /* bits 32 的偏移 4 字节（ADR-0024 §8.2）。 */
+    asm_ok("bits 32\norg 0x10000\njmp 0x1000:target\ntarget:\nnop\n",
+           (const unsigned char *)"\xEA\x07\x00\x01\x00\x00\x10\x90", 8);
+    /* 段侧写符号：标签值是地址，差一个 /16 折算，拒绝（NASM 会编出字节）。 */
     asm_fail_msg("bits 16\nfar_sym:\njmp far_sym:0x10\n",
-                 "far pointer operands must be constants");
+                 "far pointer segment must be a constant");
+    /* 符号越界在第二趟报（org 把 target 推到 16 位之外）。 */
+    asm_fail_msg("bits 16\norg 0x10000\njmp 0x1000:target\ntarget:\nnop\n",
+                 "far pointer offset out of 16-bit range");
+    asm_fail_msg("bits 16\njmp 0x1000:nosuch\n", "undefined symbol");
     asm_fail_msg("bits 16\njmp far ax\n",
                  "'far' requires a memory operand");
     asm_fail_msg("bits 16\nles ax, byte [bx]\n", "operand size mismatch");

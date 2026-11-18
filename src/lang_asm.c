@@ -1929,8 +1929,11 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             return true;
         }
     }
-    /* 远指针立即数：<seg>:<offset>。两侧都必须是常量——bin 输出没有
-     * 重定位概念，elf64 也不接受 16 位的 EA/9A（ADR-0009 §2(2)）。 */
+    /* 远指针立即数：<seg>:<offset>。**段必须是常量，偏移可以是常量表达式**
+     * （含符号，求值为绝对地址——与 moffs/[disp] 同口径，ADR-0027 D1/D2）。
+     * 段侧拒绝符号：标签的值是地址、段基是选择子，两者差一个 /16 的折算，
+     * NASM 会直接拿绝对地址当段基编出字节（ADR-0027 D2 的刻意偏离）。
+     * 偏移宽度只随模式（2/4 字节）、与值无关 → 两趟定长，值域在发射期判。 */
     {
         size_t colon = n;
         int    depth = 0;
@@ -1967,9 +1970,11 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 lang_expr_free(se);
                 return false;
             }
-            if (expr_has_symbol(se) || expr_has_symbol(oe)) {
+            if (expr_has_symbol(se)) {
                 diag_error_at(a->file, v[colon].line, v[colon].col,
-                              "far pointer operands must be constants");
+                              "far pointer segment must be a constant "
+                              "(0..0xFFFF); a label's value is an address, "
+                              "not a segment selector");
                 lang_expr_free(se);
                 lang_expr_free(oe);
                 return false;
@@ -4528,8 +4533,8 @@ static bool emit_trailing_imm8(Asm *a, const InsnForm *f, OperandList *ol,
  * emit_gpr_form，kind=7 交由 emit_far_form，kind=8 交由 emit_moffs_form。 */
 /* 远指针立即跳转（FAR.<opc>）：opcode + off + seg16。
  * 偏移宽度随模式（bits 16 两字节、bits 32 四字节），段恒两字节
- * （ADR-0024 §8.2）。段与偏移都必须是常量（语法层已拒绝符号），
- * 越界直接报错。 */
+ * （ADR-0024 §8.2）。段必须是常量（语法层已拒符号），偏移可以是含符号的
+ * 表达式——求值为绝对地址，两趟定长，越界在第二趟报（ADR-0027 D1/D4）。 */
 static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
                           const OperandList *ol) {
     const Operand *op = &ol->ops[0];

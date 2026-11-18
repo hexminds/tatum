@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-18
@@ -1384,8 +1384,10 @@ jmp [bx]
 产物：`EA 78 56 34 12` `9A 78 56 34 12` `FF 2F` `FF 1F` `C4 07`
 `C5 07` `FF E0` `FF D0` `FF 27`。
 
-- 远指针的字节序是**先 off16、后 seg16**；`seg`/`off` 必须是 16 位常量
-  （含符号报 `far pointer operands must be constants`）。
+- 远指针的字节序是**先 off16、后 seg16**；`seg` 必须是 16 位常量，`off`
+  可以是含符号的表达式（求值为绝对地址、`org` 参与，ADR-0027）：
+  `org 0x7C00` 下的 `jmp 0x1000:target`（`target` 在 `0x7C05`）→
+  `EA 05 7C 00 10`。段侧写符号报 `far pointer segment must be a constant`。
 - `jmp far <seg>:<off>` 里的 `far` 是冗余但允许的。
 - `jmp far [mem]` = `FF /5`，`call far [mem]` = `FF /3`；**远间接必须写
   `far`**，`far` 不会被静默丢弃。
@@ -1618,7 +1620,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 | `instruction '...' requires SSE4.1, which is not enabled by cpu '...'` | 指令集门控 |
 | `branch target out of range` | `loop`/`jcxz` 等 rel8-only 分支超范围 |
 | `instruction '...' is not available in N-bit mode` | 该形式的模式门控挡住（`bits 32` 的 `les`、`bits 64` 的 `pusha`） |
-| `far pointer operands must be constants` | 远指针用了符号 |
+| `far pointer segment must be a constant` | 远指针的段侧写了符号（偏移侧可以写） |
 | `segment override must be written outside the brackets` | 段超越写在方括号内 |
 | `'global' requires elf64 output` | flat binary 用了 `global`/`extern` |
 | `section attributes require elf64 output` | flat binary 写了节属性 |
