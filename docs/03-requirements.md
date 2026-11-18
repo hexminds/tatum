@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -133,6 +133,7 @@ source_of_truth: true
 | FR-77 | 远指针的符号求值（ADR-0027）：`jmp`/`call <seg>:<off>` 的**偏移**接受常量表达式（含符号），求值为**绝对地址**（`org` 参与、不做段基折算，与 `moffs`/`[disp]` 同口径）——`bits 16` + `org 0x7C00` 的 `jmp 0x1000:target`（`target` 在 `0x7C05`）→ `EA 05 7C 00 10`、`jmp 0x1000:target+4` → `EA 09 7C 00 10`、`bits 32` 的同类写法 → `EA 07 00 01 00 00 10`，均与 NASM 3.02 同字节；**段侧写符号报错**（`far pointer segment must be a constant (0..0xFFFF); a label's value is an address, not a segment selector`，NASM 会把标签的绝对地址当段基编出字节 `EA 10 00 05 7C`，属刻意偏离）。偏移宽度只随模式（2/4 字节）、与值无关，故两趟定长；值域（`0..0xFFFF` / `0..0xFFFFFFFF`）在第二趟按真实值判。**不引入重定位类型**：`elf64` 恒为 `bits 64`，长模式无 `ptr16:16`/`ptr16:32`，没有可重定位的字段，`far pointer is not available in 64-bit mode` 即最终答复 | 已实现 |
 | FR-78 | 清单的符号表与交叉引用附录（ADR-0028）：`-l` 的产物在语句记录之后追加两节——`; symbols (<n>)` 按**定义顺序**列本文件符号（局部标签用完整名 `main.loop`），`value` 与语句行地址**同算法同宽度**（`org` + 段拼接偏移 + 段内偏移），另有节名与定义行，elf64 跳过 NULL 与节符号；`; xref (<m>)` 只列**被引用过**的符号，行号升序去重、按首次引用行排序，定义行不算引用。引用在符号求值的**唯一入口**收集（立即数/位移/分支/moffs/远指针全覆盖），仅 `-l` 开启时记录；两节只写进清单文件，产物字节零变化。空表只打一行计数不打空表头 | 已实现 |
 | FR-79 | 既有编码/清单小问题的收口（ADR-0030）：①`xchg r64, rN` 走**短形式**（`90+r` + `REX.W`，`xchg rax, rbx` → `48 93`，比 `87 /r` 少一字节；短形式的判据「一个是累加器」不变）；②`les`/`lds` 的源接受**显式宽度词**，但必须与目的寄存器一致（`les eax, dword [eax]` → `C4 00`，`les ax, dword [eax]` 报 `operand size mismatch`）；③清单的 `seg:off` 冒号后不留空格（`0x1234:0x5678`）。**不做**的两条（等价编码）在 `syntax` §9.7 登记：`xchg` 的寄存器定向、`rep` 与 `0x66`/`0x67` 的位次 | 已实现 |
+| FR-80 | 与 NASM 对拍暴露的正确性补口（ADR-0031）：①`mov gpr64, imm` 在 `C7/0+iz` 之后增加 `B8/o+io` 兜底，`mov rax, 0x100000000` 可编（10 字节）；②64 位操作数配 32 位立即数必须满足 `(int64_t)(int32_t)v == v`，`mov rax, 0xFFFFFFFF` / `and rax, 0xFFFFFFFF` 报越界而不是静默编出值错的字节（NASM 只警告，属刻意偏离）；③`$arith rax, imm` 与 `test rax, imm` 累加器短形式（`add rax, 0x1234` → `48 05 id`，6 字节）；④别名 `movsxd`、`pushfq`、`popfq`、`st0`–`st7`；⑤长模式接受 `fs:`/`gs:` 段超越，其余段超越报「no effect in 64-bit mode」；⑥数据指令的字符串可写进任意宽度（按元素宽度零填充），表达式里 1–8 字节的字符常量按小端打包；⑦ELF64 节对齐按内容自然对齐抬高（`.text` 16、`.data`/`.rodata`/`.bss` 8、自定义节 1），`%assign` 重定义不再告警 | 已实现 |
 
 ### 4.4 输出、CLI 与诊断
 

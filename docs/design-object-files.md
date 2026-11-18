@@ -1,10 +1,10 @@
 ---
 title: tatum 目标文件输出设计（ELF64）
 doc_id: DESIGN-OBJ
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -39,7 +39,7 @@ source_of_truth: true
 | D2 | 语法方向 | 语义自研 + 普适关键词（保留 `global`/`extern` 与 `section` 名字） | 与 `#` 语言"明确优于隐式"原则一致；交叉核对双写成本小 |
 | D3 | 节属性语法 | 括号参数表：`section .text(exec, align=16)`，旗标裸词、键值 `name=value` | 与 `#macro`/`#expr` 参数表风格同构 |
 | D4 | `org` 与 elf64 | elf64 下报错 `org requires flat binary output`；flat binary 不变 | ET_REL 节偏移从 0 开始、地址由链接器决定；`$` 仍可用 |
-| D5 | 默认节属性 | `.text`→exec+alloc、`.data`→write+alloc、`.bss`→nobits+write+alloc；其余节名统一默认 alloc/progbits/noexec/nowrite/align=1；显式属性独立覆盖 | 生态共识（GAS/LLVM 同款），防 segfault 与 bss 静默陷阱 |
+| D5 | 默认节属性 | `.text`→exec+alloc（对齐 16）、`.data`→write+alloc、`.bss`→nobits+write+alloc（对齐 8）、`.rodata`→alloc（对齐 8）；其余节名统一默认 alloc/progbits/noexec/nowrite/align=1；**内容抬升**：db/dw/dd/dq 与 float/double 把当前节对齐抬到 1/2/4/8（ADR-0031 D6）；显式属性独立覆盖 | 生态共识（GAS/LLVM 同款），防 segfault 与 bss 静默陷阱；`.data` 对齐不足会让 `dq`/`vmovdqa` 落不到自然边界 |
 | D6 | 实现架构 | 第二趟产出"节缓冲 + 符号表 + 重定位表"中间表示；`bin`/`elf64` 两个 writer 消费；表达式求值升级为 `(常量, 符号引用集)` | 职责边界清晰，flat binary 行为由既有测试锁定，后续格式只增 writer |
 | D7 | 非 mov 指令立即数引用符号 | elf64 下报错（初版只支持表 B 形态：db 系列、mov r64/r32、分支、内存操作数、`$`） | 范围最小、语义明确；后续阶段扩展 |
 | D8 | 基址/变址寄存器 + 符号位移 | elf64 下 `[rbx+sym]` 等报错（只支持纯符号地址 `[sym+off]` 与 `[abs sym]`） | 初版只覆盖表 B 形态 |
@@ -80,15 +80,19 @@ source_of_truth: true
   - 类型：`progbits`（默认，有文件内容）| `nobits`（无文件内容，
     仅占大小）；互斥，同现报错。
   - 旗标：`exec`、`write`、`alloc`；布尔，独立覆盖默认值。
-  - `align=N`：N 为正的 2 的幂，默认 1。
+  - `align=N`：N 为正的 2 的幂，默认取该节的自然对齐（见规则 2）。
 - 规则：
   1. 属性只在节首次出现时声明；重开已有节时再写属性报错
      `section '.x' attributes already declared`（防静默覆盖）；
      重开时不写属性 = 纯切换（现状行为不变）。
-  2. 公认默认（D5）：精确拼写 `.text`→exec+alloc、`.data`→
-     write+alloc、`.bss`→nobits+write+alloc，均 progbits/align=1；
+  2. 公认默认（D5）：精确拼写 `.text`→exec+alloc（自然对齐 16）、
+     `.data`→write+alloc、`.bss`→nobits+write+alloc（自然对齐 8）、
+     `.rodata`→alloc（自然对齐 8），均为 progbits 类型（`.bss` 除外）；
      其余节名（节名区分大小写，与现状一致）统一默认 alloc/
-     progbits/noexec/nowrite/align=1。显式属性独立覆盖。
+     progbits/noexec/nowrite/align=1。**内容抬升**（ADR-0031 D6）：
+     `db`/`dw`/`dd`/`dq` 与 `float`/`double` 把当前节的 `max_align`
+     抬到元素宽度 1/2/4/8，最终 `sh_addralign` 取三者最大值。
+     显式属性独立覆盖。
   3. 隐式默认节（从不写 `section`）即 `.text`，沿用其公认默认：
      零属性源文件用 `-f elf64` 汇编即得可链接、可运行的代码节。
   4. `resb` 系列：`nobits` 节中不写文件字节、仅增大 `sh_size`；
@@ -175,7 +179,8 @@ source_of_truth: true
   节 → `.symtab` → `.strtab` → `.shstrtab`。
 - 属性映射：`progbits/nobits` → `SHT_PROGBITS/NOBITS`；
   `exec/write/alloc` → `SHF_EXECINSTR/WRITE/ALLOC`；
-  `sh_addralign` = max(属性 `align=N`, 节内 `align` 指令值)；
+  `sh_addralign` = max(属性 `align=N`, 节内 `align` 指令值,
+  数据的自然对齐)；
   `.rela.*` 为 SHT_RELA（entsize 24）、`.symtab` SHT_SYMTAB
   （entsize 24）；sh_link/sh_info 按 ELF 规则。
 - 符号表顺序（NASM 风格）：NULL 符号 → 各节 SECTION 符号 → 用户

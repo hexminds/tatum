@@ -39,6 +39,8 @@ NOT_NAMES = {
     # 节属性与 elf64 目标文件（P9）：属性关键字、伪指令名与字段名
     "exec", "write", "alloc", "progbits", "nobits",
     "align", "resb", "sh_addralign",
+    # 9.3 节在讲「自然对齐随内容抬高」时点名数据伪指令（ADR-0031 D6）
+    "db", "dw", "dd", "dq", "float", "double",
 }
 
 # 单个记号：以反引号包围、由字母数字开头的名称。含 '/' 或空格的

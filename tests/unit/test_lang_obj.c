@@ -248,6 +248,21 @@ static void test_section_attrs(void) {
     elf64_ok("section .text\nalign 64\nnop\n", &obj3);
     CHECK_I64(obj3.secs[0].align, 64);
 
+    /* 默认对齐随内容走（ADR-0031 D6）：.data 的 dq/dd、.text 的指令，
+     * 以及只写 db 的自定义节。 */
+    LangObj obj6;
+    elf64_ok("section .data\ndq 0\nsection .rodata\ndd 0\n"
+             "section .custom\ndb 1\n",
+             &obj6);
+    CHECK_I64(obj6.secs[0].align, 8);
+    CHECK_I64(obj6.secs[1].align, 8);
+    CHECK_I64(obj6.secs[2].align, 1); /* 自定义节名不给默认下限 */
+    LangObj obj7;
+    elf64_ok("section .data\nfloat 1.5\n", &obj7);
+    CHECK_I64(obj7.secs[0].align, 8); /* 默认下限 8 高于 float 的 4 */
+    lang_obj_free(&obj6);
+    lang_obj_free(&obj7);
+
     /* 隐式默认节即 .text */
     LangObj obj4;
     elf64_ok("nop\n", &obj4);
@@ -379,7 +394,8 @@ static void test_elf64_writer_minimal(void) {
     CHECK_I64(h1.sh_flags, ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
     CHECK_I64(h1.sh_offset, 64);
     CHECK_I64(h1.sh_size, 1);
-    CHECK_I64(h1.sh_addralign, 1);
+    /* 默认对齐按节用途给下限（ADR-0031 D6）：`.text` 16 而非 1 */
+    CHECK_I64(h1.sh_addralign, 16);
     CHECK_I64(p[64], 0x90);
 
     Elf64Shdr h2 = read_shdr(p, 160, 2); /* .symtab */

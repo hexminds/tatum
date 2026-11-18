@@ -324,12 +324,18 @@ static void run_tests(void) {
            "db num\n",
            "db 42\n");
 
-    /* 隐藏特性：%assign 重定义同样只警告。 */
-    run_warn("%assign N 1\n"
-             "%assign N 2\n"
-             "db N\n",
-             "db 2\n",
-             "macro 'N' redefined");
+    /* `%assign` 的语义就是可重复赋值（`%rep` 里的计数器），重定义不告警
+     * （ADR-0031 D8）：静默替换，值取最后一次。 */
+    run_ok("%assign N 1\n"
+           "%assign N 2\n"
+           "db N\n",
+           "db 2\n");
+    run_ok("%assign i 0\n"
+           "%rep 3\n"
+           "%assign i i + 1\n"
+           "db i\n"
+           "%endrep\n",
+           "db 1\ndb 2\ndb 3\n");
 
     /* 隐藏特性：%undef 分别删除单行与多行两个命名空间；
      * 删除后多行宏调用退化为普通标识符行。 */

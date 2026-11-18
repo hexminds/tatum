@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2733 行 / 2268 个形式 / 1061 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2755 行 / 2281 个形式 / 1064 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR / MOFFS），操作数类型词 80 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR / FAR / MOFFS），操作数类型词 82 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
@@ -305,6 +305,58 @@ arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
 （`sgdt tword [bx]`、`invlpg byte [bx]`），数据表的宽度词只表达「发不发
 `66`」。要迁得先给数据表引入「结构宽度」，属独立任务；且表查先于手写
 分派，重复登记会把旧路径遮蔽。
+
+### 2026-11-19：与 NASM 对拍的补口（TC-032 / ADR-0031）
+
+**起因**：拿 60 组写法与 NASM 3.02 逐字节对拍，缺口集中在「64 位操作数
+配立即数」与「同一编码的第二个助记符名」，全是**判据缺项**，不动编码骨架。
+
+**① 64 位立即数的两条路（D1/D2）。** 原先 `mov gpr64,imm` 只有
+`C7/0+iz` 一行，`mov rax, 0x100000000` 直接报「值超出范围」。补
+`mov gpr64,imm GPR.NONE:B8/o+io`（10 字节）排在 `C7/0+iz` **之后**——
+窄立即数在前是生成器排序契约（IMM_RANK），能装进 32 位符号扩展的常量
+仍走 7 字节的 `C7`。
+
+真正的坑不在数据行，而在「装得下但值不对」：`mov rax, 0xFFFFFFFF` 落
+`C7/0+iz` 编成 `48 C7 C0 FF FF FF FF`，硬件符号扩展出 `-1`，与源值
+`4294967295` 不同量。判据是**往返**——64 位操作数配 32 位立即数必须满足
+`(int64_t)(int32_t)v == v`。落地分两处、同源：
+`insn_imm_selectable()` 升级成三态返回（`IMM_SEL_OK/BLOCKED/RANGE`），
+`RANGE` 表示「形式本身合法，只是这个值放不进去」，于是 `C7` 被挡下、
+`B8` 接住；发射端 `emit_gpr_form` 再判一次，给的是带值的文案而非
+「操作数 2 必须是通用寄存器」。
+
+同时修掉一个**既有判据错误**：`imm8_ext_fits()` 把有效宽度夹到
+`min(width,4)`，于是 `and rax, 0xFFFFFFFF` 被当成合法 imm8 编成
+`48 83 E0 FF`（值错）。改成按操作数真实宽度（上限 8 字节）算掩码后，
+`and rax, 0xFFFFFFFF` / `test rax, 0x80000000` 都正确报错，
+`and rax, 0x7fffffff` 不受影响。
+
+**偏离 NASM（D2）**：NASM 对 `and rax, -1` 只给 warning、照编
+`48 83 E0 FF`（值错）。tatum 选择报错——**值正确优先于「能编出来」**。
+不引入零扩展择优（`B8 id` 5 字节 + 隐式零扩展）是留给择优层的独立议题。
+
+**② 累加器短形式的 64 位成员（D3）。** `$arith` 组只有 `ax`/`eax` 两行
+`/f` 短形式，`test` 也只有 `al`/`ax`/`eax`。补 `$arith rax,imm` 与
+`test rax,imm`，**位置与 `eax` 完全相同**（`83` 之后、`81` 之前），
+`add rax, 0x1234` 因此从 7 字节降到 6 字节的 `48 05 id`。操作数宽度由
+固定寄存器操作数（`OPK_FIXREG` 的 `reg_w=8`）提供，`REX.W` 由
+`emit_gpr_form` 既有判定发出，`/f` 编码种类零改动。
+
+**③ 别名（D4）。** `movsxd gpr64,rm32`（`63 /r`，与 `movsx rax, ebx` 同
+编码）、`pushfq`/`popfq`（`FIXED.m64.9C`/`9D`，只在长模式）、
+`st0`–`st7` 作为 `st(0)`–`st(7)` 的等长写法（落到 `x87_name_index()`，
+与 `st`/`st(N)` 共用一条路径）。`st0`–`st7` 因此进不了标签名白名单，
+`st0:` 会被 ADR-0015 的拒绝集挡下。
+
+**结果**：形式 2268 → **2281**（`$arith` 组 8 行展开）、助记符 1061 →
+**1064**、类型词 82 不变；`test_lang_asm` 8008 → **8062**；60 组对拍里
+两条刻意偏离（`mov rax, 0xFFFF_FFFF` 从 5 字节变 10 字节、`and`/`add`
+一类改为报错），其余逐字节一致。
+
+**不做**：零扩展立即数的长度择优（`mov rax, imm32` 是否该发 5 字节
+`B8 id`）、`B8 io` 在 bits 16/32 的门控。两条都属编码骨架层，理由见
+ADR-0031 D2「后果」。
 
 ### 2026-11-19：既有小问题清理（TC-031 / ADR-0030）
 

@@ -183,7 +183,12 @@ static int sec_find(const Asm *a, const char *name) {
 }
 
 /* 公认默认属性（D5）：.text→exec+alloc、.data→write+alloc、
- * .bss→nobits+write+alloc；其余 alloc/progbits/noexec/nowrite/align=1。 */
+ * .bss→nobits+write+alloc；其余 alloc/progbits/noexec/nowrite/align=1。
+ * 默认对齐按节的用途给下限（ADR-0031 D6）：`.text` 16（函数入口与
+ * 指令块的通行约定，NASM 3.02 同值）、`.data`/`.rodata`/`.bss` 8
+ * （保证 `dq` 与 SSE 对齐访存落在自然边界上；NASM 的 `.data` 只给 4，
+ * 本仓刻意更保守）。显式 `align=` 仍是独立的属性声明，最终取
+ * `max(attr_align, max_align)`。 */
 static void sec_default_attrs(const char *name, LangSecType *type,
                               uint32_t *flags, uint64_t *align) {
     *type = LANG_SEC_PROGBITS;
@@ -191,11 +196,16 @@ static void sec_default_attrs(const char *name, LangSecType *type,
     *align = 1;
     if (strcmp(name, ".text") == 0) {
         *flags |= ELF64_SHF_EXECINSTR;
+        *align = 16;
     } else if (strcmp(name, ".data") == 0) {
         *flags |= ELF64_SHF_WRITE;
+        *align = 8;
     } else if (strcmp(name, ".bss") == 0) {
         *type = LANG_SEC_NOBITS;
         *flags |= ELF64_SHF_WRITE;
+        *align = 8;
+    } else if (strcmp(name, ".rodata") == 0) {
+        *align = 8;
     }
 }
 
@@ -470,7 +480,9 @@ static bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
     return true;
 }
 
-/* 单引号字符常量：必须恰好解码出一个字节，返回其值。 */
+/* 单引号字符常量：1..8 字节，按小端打包为整数（`'ab'` = 0x6261）。
+ * 上限与语义与 `%` 前端 expr.c 的 parse_charconst 一致（ADR-0031 D7），
+ * 两个前端的字符常量不再各说各话。 */
 static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
     unsigned char *bytes = NULL;
     size_t         n = 0;
@@ -485,13 +497,22 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
                       "string literal is only allowed in db");
         return false;
     }
-    if (n != 1) {
+    if (n == 0) {
         free(bytes);
-        diag_error_at(a->file, t->line, t->col,
-                      "character constant must contain exactly one byte");
+        diag_error_at(a->file, t->line, t->col, "empty character constant");
         return false;
     }
-    *out = (int64_t)bytes[0];
+    if (n > 8) {
+        free(bytes);
+        diag_error_at(a->file, t->line, t->col,
+                      "character constant too long (max 8 bytes)");
+        return false;
+    }
+    uint64_t v = 0;
+    for (size_t i = 0; i < n; i++) {
+        v |= (uint64_t)bytes[i] << (8 * i);
+    }
+    *out = (int64_t)v;
     free(bytes);
     return true;
 }
@@ -989,18 +1010,20 @@ static bool disp_fits(int64_t v, int bits) {
         立即数仍然报错（`push 0x10000` 在 bits 16），不给 NASM 那种
         静默截断留口子。
      ② 截断到 `wb` 字节后的值与「低 8 位符号扩展」相等。
-   `wb = min(width, 4)`：`68` 承载的是 imm32，长模式的 `push 0xFFFFFFFF`
-   因此算 -1（与 NASM 一致）。width 单位为**字节**；为 0（未推导出操作数
-   宽度，如纯立即数形式）时退回严格 8 位判据。 */
+   `wb = width`（上限 8 字节）：符号扩展的目标就是**操作数宽度**。
+   长模式的 `and rax, 0xFFFFFFFF` 因此判为不可用（`83 E0 FF` 是与 -1
+   做与、不是与 0x00000000FFFFFFFF，产物语义与源码不同）；而 `-1`
+   这类按补码写的负数仍放得进 imm8。width 单位为**字节**；为 0
+   （未推导出操作数宽度，如纯立即数形式）时退回严格 8 位判据。 */
 static bool imm8_ext_fits(int64_t v, int width) {
     if (width <= 0) {
         return value_fits(v, 8, true);
     }
-    int wb = width > 4 ? 4 : width;
-    if (!disp_fits(v, wb * 8)) {
+    int      wb = width > 8 ? 8 : width;
+    uint64_t mask = (wb >= 8) ? ~(uint64_t)0 : ((1ULL << (wb * 8)) - 1);
+    if (wb < 8 && !disp_fits(v, wb * 8)) {
         return false;
     }
-    uint64_t mask = (1ULL << (wb * 8)) - 1;
     uint64_t t = (uint64_t)v & mask;
     int64_t  ext = (int64_t)(((t & 0xFF) ^ 0x80) - 0x80);
     return t == ((uint64_t)ext & mask);
@@ -1284,16 +1307,34 @@ static int width_prefix(const char *s) {
     return 0;
 }
 
+/* x87 栈寄存器名 → 栈下标 0..7；不是 x87 名字时返回 -1。
+ * `st` 与 `st(0)` 等价（索引由调用方从括号里读），`st0`..`st7` 是
+ * NASM/反汇编文本的写法（ADR-0031 D4）。比较按 ASCII 大小写折叠，
+ * 与寄存器表一致。 */
+static int x87_name_index(const char *name) {
+    if ((name[0] | 0x20) != 's' || (name[1] | 0x20) != 't') {
+        return -1;
+    }
+    if (name[2] == '\0') {
+        return 0;
+    }
+    if (name[3] == '\0' && name[2] >= '0' && name[2] <= '7') {
+        return name[2] - '0';
+    }
+    return -1;
+}
+
 /* ADR-0015：这个名字能不能当标签，取决于它在**操作数位置**会不会被
  * 优先解释成别的东西。只认三个来源，不维护第二张保留字清单：
  *   - 寄存器表命中（GPR、向量寄存器、mm/k、段寄存器 es/cs/ss/ds）；
  *   - 宽度词表命中（byte/word/dword/qword/tword）；
- *   - 字面量 st（`st(0)` 语法会先吃掉它，但未登记在 regs.dat）。
+ *   - x87 栈寄存器名 st / st(N) / st0..st7（`st(0)` 语法会先吃掉它，
+ *     但未登记在 regs.dat）。
  * 助记符、伪指令、far/near/short、rep 族与 lock 只占语句位置，实测
  * 定义成标签后都能被 jmp 正常引用，因此不在拒绝之列。
  * 返回 1 = 寄存器名、2 = 尺寸前缀词、0 = 都不是。 */
 static int label_name_operand_word(const char *name) {
-    if (strcasecmp(name, "st") == 0) {
+    if (x87_name_index(name) >= 0) {
         return 1;
     }
     if (reg_lookup(name) != NULL) {
@@ -1879,10 +1920,15 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             if (!reg_cpu_allows(a, sr, v[i].line, v[i].col)) {
                 return false;
             }
-            if (a->bits == 64) {
+            /* 长模式只认 FS/GS 两个段超越（SDM：CS/DS/ES/SS 的前缀在
+             * 64 位模式被忽略）。放行 FS/GS 是 TLS 与 per-CPU 访问的
+             * 唯一写法（ADR-0031 D5）；其余四个报错而不是照编——编出去
+             * 的前缀看着有用、实际无效，比直接拒绝更危险。 */
+            if (a->bits == 64 && sr->code != 4 && sr->code != 5) {
                 diag_error_at(a->file, v[i].line, v[i].col,
-                              "segment override is only available in 16- and "
-                              "32-bit modes");
+                              "segment override '%s:' has no effect in 64-bit "
+                              "mode (only fs: and gs: are recognized)",
+                              sr->name);
                 return false;
             }
             op->seg = sr;
@@ -1898,7 +1944,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 在这里提前拦掉，否则会落到「操作数类型不符」这类误导性诊断。 */
     if (op->far && i < n && v[i].kind == LANG_TOK_IDENT) {
         const RegDef *rr = reg_lookup(v[i].text);
-        if (rr || strcasecmp(v[i].text, "st") == 0) {
+        if (rr || x87_name_index(v[i].text) >= 0) {
             diag_error_at(a->file, v[i].line, v[i].col,
                           "'far' requires a memory operand or a "
                           "<segment>:<offset> pointer");
@@ -1949,21 +1995,22 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         return false;
     }
     if (op->strict && v[i].kind == LANG_TOK_IDENT &&
-        (strcasecmp(v[i].text, "st") == 0 || reg_lookup(v[i].text))) {
+        (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
         diag_error_at(a->file, v[i].line, v[i].col,
                       "'strict' requires an immediate operand");
         return false;
     }
-    /* x87 栈寄存器：st 等价于 st(0)，st(i) 的 i 为 0..7。 */
-    if (v[i].kind == LANG_TOK_IDENT && strcasecmp(v[i].text, "st") == 0) {
-        int idx = 0;
-        if (i + 1 < n) {
+    /* x87 栈寄存器：`st` 与 `st(0)` 等价（索引由括号给出），
+     * `st0`..`st7` 是反汇编文本的写法（ADR-0031 D4）。 */
+    if (v[i].kind == LANG_TOK_IDENT && x87_name_index(v[i].text) >= 0) {
+        int idx = x87_name_index(v[i].text);
+        if (idx == 0 && strcasecmp(v[i].text, "st") == 0 && i + 1 < n) {
             int64_t iv;
             if (i + 4 != n || !is_punct(&v[i + 1], "(") ||
                 v[i + 2].kind != LANG_TOK_NUMBER || !is_punct(&v[i + 3], ")")) {
                 diag_error_at(a->file, v[i].line, v[i].col,
-                              "invalid x87 register; expected st or st(0) to "
-                              "st(7)");
+                              "invalid x87 register; expected st, st(0) to "
+                              "st(7), or st0 to st7");
                 return false;
             }
             if (!lang_parse_int(v[i + 2].text, &iv) || iv < 0 || iv > 7) {
@@ -4349,6 +4396,18 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         if (!eval_maybe_symbol(a, iop->imm, &v)) {
             return false;
         }
+        /* 与 insn_imm_selectable 的 ADR-0031 D2 判据同源：64 位操作数的
+         * 32 位立即数字段是符号扩展写入的，值必须能从 int32 往返。含符号
+         * 引用的立即数在匹配阶段不判（值未知），由这里兜底。 */
+        if (width == 8 && (f->imm == 5 || f->imm == 6 || f->imm == 7) &&
+            (int64_t)(int32_t)v != v) {
+            diag_error_at(a->file, iop->line, iop->col,
+                          "value %" PRId64
+                          " out of range for '%s': a 64-bit operand takes a "
+                          "sign-extended 32-bit immediate",
+                          v, d->mn);
+            return false;
+        }
         int  len = 0, bits = 0;
         bool sgn = false;
         bool skip_check = false;
@@ -5096,52 +5155,77 @@ static bool ol_uses_high_vec(const OperandList *ol) {
     return false;
 }
 
-static bool insn_imm_selectable(Asm *a, const InsnForm *f,
-                                const OperandList *ol, int gw) {
+/* 立即数形式在当前操作数下是否可选。三种结果：
+ *   IMM_SEL_OK      —— 可选；
+ *   IMM_SEL_BLOCKED —— 被 strict/隐式 1/imm8 值域挡掉（不改变报错口径）；
+ *   IMM_SEL_RANGE   —— 形状匹配、只有**值域**放不下（ADR-0031 D2），
+ *                      全部形式落空时要报值域错误而不是「无匹配形式」。 */
+#define IMM_SEL_OK      0
+#define IMM_SEL_BLOCKED 1
+#define IMM_SEL_RANGE   2
+
+static int insn_imm_selectable(Asm *a, const InsnForm *f,
+                               const OperandList *ol, int gw, int64_t *range_v) {
     if (f->ib) {
         /* +ib/+ib2：末尾的每个 imm8 都要满足显式宽度的约束 */
         for (int i = (int)f->nops - f->ib; i < (int)f->nops; i++) {
             const Operand *p = &ol->ops[i];
             if (p->kind == OP_IMM && p->strict && p->width != 1) {
-                return false;
+                return IMM_SEL_BLOCKED;
             }
         }
-        return true;
+        return IMM_SEL_OK;
     }
     int imm = f->imm;
     if (imm == 0) {
-        return true;
+        return IMM_SEL_OK;
     }
     const Operand *iop = &ol->ops[f->nops - 1];
     if (iop->kind != OP_IMM) {
-        return true; /* 类型匹配已保证不会发生 */
+        return IMM_SEL_OK; /* 类型匹配已保证不会发生 */
     }
     int w = imm == 8 ? gw : imm_code_width(imm);
     if (iop->strict) {
-        return w == iop->width;
+        return w == iop->width ? IMM_SEL_OK : IMM_SEL_BLOCKED;
     }
     if (imm == IMM_N1) {
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
             !eval_maybe_symbol(a, iop->imm, &v)) {
-            return false;
+            return IMM_SEL_BLOCKED;
         }
-        return v == 1;
+        return v == 1 ? IMM_SEL_OK : IMM_SEL_BLOCKED;
     }
     if (imm == IMM_IBS) {
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
             !eval_maybe_symbol(a, iop->imm, &v) ||
             !imm8_ext_fits(v, imm_target_width(a, gw))) {
-            return false;
+            return IMM_SEL_BLOCKED;
         }
     }
-    return true;
+    /* 64 位操作数的 32 位立即数字段是**符号扩展**写入的（id/is/iz，
+     * ADR-0031 D2）：值必须能从 int32 往返，否则编出来的值与源码不同
+     * ——`mov rax, 0xFFFFFFFF` 会变成 `mov rax, -1`。含符号引用时不判
+     * （值未知，两趟长度一致），由发射阶段的值域检查兜底。 */
+    if (gw == 8 && (imm == 5 || imm == 6 || imm == 7) &&
+        !expr_has_symbol(iop->imm)) {
+        int64_t v;
+        if (eval_maybe_symbol(a, iop->imm, &v) &&
+            (int64_t)(int32_t)v != v) {
+            if (range_v) {
+                *range_v = v;
+            }
+            return IMM_SEL_RANGE;
+        }
+    }
+    return IMM_SEL_OK;
 }
 
 /* 段超越前缀：整条指令最多一个，发在指令最前——rep/lock 之后、0x66 与
  * REX 之前，与 NASM 的前缀组序一致（`mov eax, es:[bx]` → 26 66 8B 07）。
- * 语法层已保证它只挂在内存操作数上，且只在 bits 16 出现。 */
+ * 语法层已保证它只挂在内存操作数上；16/32 位六个段都可超越，64 位只剩
+ * fs/gs（ADR-0031 D5，语法层已拦掉其余四个）。 */
 static bool emit_seg_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     const Operand *hit = NULL;
 
@@ -5212,6 +5296,10 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col) {
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
     bool imm_blocked = false;
+    /* 有形式形状全中、只是立即数值域放不下（ADR-0031 D2）。全部落空时
+     * 报值域错误——比「无匹配形式」更贴近用户写错的地方。 */
+    bool    imm_range = false;
+    int64_t imm_range_v = 0;
     bool high_skip = false;   /* 有形式因 16..31 号向量寄存器被跳过 */
     bool mode_skip = false;   /* 有形式因模式门控（B16/B32/B64/n64）被跳过 */
     bool high_vec = ol_uses_high_vec(ol);
@@ -5275,8 +5363,13 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             }
         }
         if (tag == MATCH_OK) {
-            if (!insn_imm_selectable(a, f, ol, gw)) {
-                imm_blocked = true;
+            int sel = insn_imm_selectable(a, f, ol, gw, &imm_range_v);
+            if (sel != IMM_SEL_OK) {
+                if (sel == IMM_SEL_RANGE) {
+                    imm_range = true;
+                } else {
+                    imm_blocked = true;
+                }
                 continue;
             }
             /* 广播数量参与匹配：同一操作数签名下，半宽转换与 vfpclass 的
@@ -5431,6 +5524,19 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         return expect_nops(a, d->mn, ol->n,
                            INSN_FORMS[d->first_form].nops, line, col);
     }
+    /* 形状全中、只有值放不进 32 位字段（ADR-0031 D2）。这条必须放在
+     * `best_pos < 0` 之外：否则其他形式（`mov gprmW,gprW` 之类）会先留下
+     * 「操作数 2 必须是通用寄存器」这种**针对另一个形式**的提示，把真正
+     * 的原因（值域）盖掉。 */
+    if (imm_range) {
+        const Operand *iop = &ol->ops[ol->n - 1];
+        diag_error_at(a->file, iop->line, iop->col,
+                      "value %" PRId64
+                      " out of range for '%s': a 64-bit operand takes a "
+                      "sign-extended 32-bit immediate",
+                      imm_range_v, d->mn);
+        return false;
+    }
     /* 有形式只是因为「非 64 位模式才可编码」被排除（N64），且**操作数
      * 本身是匹配的**：真实原因是模式，不是操作数写错。此时报「64 位模式
      * 不可用」比报「必须是 16 位寄存器」更贴近用户意图。
@@ -5452,7 +5558,8 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                     break;
                 }
             }
-            if (same && insn_imm_selectable(a, nf, ol, gw2)) {
+            if (same && insn_imm_selectable(a, nf, ol, gw2, NULL) ==
+                            IMM_SEL_OK) {
                 diag_error_at(a->file, line, col,
                               "instruction '%s' is not available in 64-bit "
                               "mode",
@@ -6065,8 +6172,9 @@ static bool check_nobits_write(Asm *a, int line, int col) {
     return true;
 }
 
-/* 数据伪指令：db 额外接受双引号字符串（逐字节输出，不追加 NUL），
- * 单引号按字符常量参与表达式求值。字符串只允许用于 db。 */
+/* 数据伪指令：引号记号（单双引号等价）按字节串写出，宽度 > 1 时零填充
+ * 到元素宽度的整数倍（`dw 'abc'` → 61 62 63 00，与 NASM 一致）；
+ * 其余操作数是表达式，其中多字节字符常量按小端打包为整数（ADR-0031 D7）。 */
 static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
                      int width) {
     Slice *slices = NULL;
@@ -6086,17 +6194,16 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         free(slices);
         return false;
     }
+    /* 元素宽度就是本节的天然对齐（ADR-0031 D6）：`dq` 抬到 8、`dd` 抬到
+     * 4……否则 elf64 的 sh_addralign 会停在 1，`dq`/`vmovdqa` 可能落不到
+     * 自然边界上。字符串按字节写，不抬（宽度 1）。 */
+    if ((uint64_t)width > a->secs[sec].max_align) {
+        a->secs[sec].max_align = (uint64_t)width;
+    }
     bool ok = true;
     for (size_t k = 0; ok && k < count; k++) {
         const LangTok *first = &s->v[slices[k].start];
-        if (slices[k].len == 1 && first->kind == LANG_TOK_STRING &&
-            first->text[0] == '"') {
-            if (width != 1) {
-                diag_error_at(a->file, first->line, first->col,
-                              "string literal is only allowed in db");
-                ok = false;
-                break;
-            }
+        if (slices[k].len == 1 && first->kind == LANG_TOK_STRING) {
             unsigned char *str = NULL;
             size_t         n = 0;
             char           quote = 0;
@@ -6104,10 +6211,21 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
                 ok = false;
                 break;
             }
+            /* 宽度 > 1：整元素对齐，尾部零填充（NASM 的 `dw 'abc'`
+             * 写 4 字节）。空串不产生字节、也不填充。 */
+            size_t pad = 0;
+            if (n > 0 && width > 1) {
+                pad = ((n + (size_t)width - 1) / (size_t)width) *
+                          (size_t)width -
+                      n;
+            }
             if (a->pass == 1) {
-                a->secs[sec].size += (uint64_t)n;
+                a->secs[sec].size += (uint64_t)(n + pad);
             } else if (n > 0) {
                 sbuf_putn(&a->secs[sec].bytes, (const char *)str, n);
+                if (pad) {
+                    sbuf_fill(&a->secs[sec].bytes, 0, (uint64_t)pad);
+                }
             }
             free(str);
             continue;
@@ -6393,6 +6511,10 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
     if (!check_nobits_write(a, s->line, s->col)) {
         free(slices);
         return false;
+    }
+    /* 与 db/dw/dd/dq 同一条规则（ADR-0031 D6）：float/double 抬到 4/8。 */
+    if ((uint64_t)width > a->secs[sec].max_align) {
+        a->secs[sec].max_align = (uint64_t)width;
     }
     if (a->pass == 1) {
         a->secs[sec].size += (uint64_t)(count * (size_t)width);

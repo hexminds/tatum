@@ -283,7 +283,15 @@ static void run_tests(void) {
     asm_fail("dw -32769\n");
     asm_fail("db\n");
     asm_fail("db 1, , 2\n");
-    asm_fail("dw \"ab\"\n");
+    /* 字符串可出现在任何宽度（ADR-0031 D7）：整元素对齐，超出才补零 */
+    {
+        const unsigned char w[] = {'a', 'b'};
+        asm_ok("dw \"ab\"\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {'a', 'b', 'c', 0};
+        asm_ok("dw \"abc\"\n", w, sizeof w);
+    }
     asm_fail("db foo(1)\n");
 
     /* ---------------- 标签与符号 ---------------- */
@@ -1137,7 +1145,10 @@ static void run_tests(void) {
         asm_ok("add eax, 300\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x81, 0xC0, 0x07, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00};
+        /* 符号立即数走 64 位累加器短形式（ADR-0031 D3）：6 字节放置
+         * `add`，sym 因此落在偏移 6——与 NASM 同字节。 */
+        const unsigned char w[] = {0x48, 0x05, 0x06, 0x00, 0x00, 0x00,
+                                   0x05, 0x00, 0x00, 0x00};
         asm_ok("add rax, sym\nsym: dd 5\n", w, sizeof w);
     }
     {
@@ -1161,7 +1172,8 @@ static void run_tests(void) {
         asm_ok("cmp rax, -128\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x81, 0xF8, 0x7F, 0xFF, 0xFF, 0xFF};
+        /* 64 位累加器短形式 3D id（ADR-0031 D3），比 81 /7 少一字节。 */
+        const unsigned char w[] = {0x48, 0x3D, 0x7F, 0xFF, 0xFF, 0xFF};
         asm_ok("cmp rax, -129\n", w, sizeof w);
     }
     /* strict：强制指定立即数编码宽度（跳过短形式自动选择） */
@@ -1170,7 +1182,9 @@ static void run_tests(void) {
         asm_ok("add rax, strict byte sym\nsym: dd 5\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0x81, 0xC0, 0x05, 0x00, 0x00, 0x00};
+        /* strict 指定的是立即数**宽度**，不是形式：4 字节宽度落在累加器
+         * 短形式 05 id 上（ADR-0031 D3），与 NASM 同字节。 */
+        const unsigned char w[] = {0x48, 0x05, 0x05, 0x00, 0x00, 0x00};
         asm_ok("add rax, strict dword 5\n", w, sizeof w);
     }
     {
@@ -1186,7 +1200,8 @@ static void run_tests(void) {
         asm_ok("xor rax, rax\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0xF7, 0xC0, 0x01, 0x00, 0x00, 0x00};
+        /* A9 id（ADR-0031 D3）：7 → 6 字节，与 NASM 一致。 */
+        const unsigned char w[] = {0x48, 0xA9, 0x01, 0x00, 0x00, 0x00};
         asm_ok("test rax, 1\n", w, sizeof w);
     }
     /* 单操作数 */
@@ -1380,7 +1395,27 @@ static void run_tests(void) {
     asm_fail("add rax\n");
     asm_fail("jmp missing\n");
     asm_fail("ret 1, 2\n");
-    asm_fail("mov rax, 0x100000000\n");
+    /* imm64（ADR-0031 D1）：放不进 32 位符号扩展的值落到 B8+io。 */
+    {
+        const unsigned char w[] = {0x48, 0xB8, 0x00, 0x00, 0x00, 0x00,
+                                   0x01, 0x00, 0x00, 0x00};
+        asm_ok("mov rax, 0x100000000\n", w, sizeof w);
+    }
+    /* 静默错码的护栏（ADR-0031 D2）：0xFFFFFFFF 不能走 C7（会变成 -1）。 */
+    {
+        const unsigned char w[] = {0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF,
+                                   0x00, 0x00, 0x00, 0x00};
+        asm_ok("mov rax, 0xFFFFFFFF\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0xB8, 0x00, 0x00, 0x00, 0x80,
+                                   0x00, 0x00, 0x00, 0x00};
+        asm_ok("mov rax, 0x80000000\n", w, sizeof w);
+    }
+    /* 没有 imm64 形式的助记符：值放不进符号扩展的 32 位就只能报错 */
+    asm_fail("and rax, 0xFFFFFFFF\n");
+    asm_fail("test rax, 0x80000000\n");
+    asm_fail("mov qword [rax], 0xFFFFFFFF\n");
 
     /* ---------------- 整数扩展指令 ---------------- */
 
@@ -1409,6 +1444,17 @@ static void run_tests(void) {
         const unsigned char w[] = {0x48, 0x63, 0x00};
         asm_ok("movsx rax, dword [rax]\n", w, sizeof w);
     }
+    /* movsxd 是 63 /r 的别名（ADR-0031 D4），字节与 movsx rax, r/m32 相同 */
+    {
+        const unsigned char w[] = {0x48, 0x63, 0xC0};
+        asm_ok("movsxd rax, eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x63, 0x00};
+        asm_ok("movsxd rax, dword [rax]\n", w, sizeof w);
+    }
+    asm_fail("movsxd eax, ebx\n");   /* 目标必须是 64 位 */
+    asm_fail("movsxd rax, [rax]\n"); /* 与 movsx 一致：内存源要宽度词 */
     {
         const unsigned char w[] = {0x66, 0x41, 0x0F, 0xB6, 0x00};
         asm_ok("movzx ax, byte [r8]\n", w, sizeof w);
@@ -2598,6 +2644,25 @@ static void run_tests(void) {
         const unsigned char w[] = {0xD8, 0xC1};
         asm_ok("fadd st(0), st(1)\n", w, sizeof w);
     }
+    /* st0..st7 与 st(0)..st(7) 等价（ADR-0031 D4）：反汇编文本用前者 */
+    {
+        const unsigned char w[] = {0xD8, 0xC1};
+        asm_ok("fadd st0, st1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD8, 0xC1};
+        asm_ok("fadd st1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xC0};
+        asm_ok("ffree st0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xC2};
+        asm_ok("fld st2\n", w, sizeof w);
+    }
+    asm_fail("fld st8\n");
+    asm_fail("fld st(8)\n");
     {
         const unsigned char w[] = {0xDC, 0xC1};
         asm_ok("fadd st(1), st(0)\n", w, sizeof w);
@@ -3102,11 +3167,26 @@ static void run_tests(void) {
         const unsigned char w[] = {0x41, 0x42, 0x43, 0x44};
         asm_ok("db \"ABC\", 'D'\n", w, sizeof w);
     }
-    /* 字符串只允许用于 db；字符常量必须恰好一个字节 */
-    asm_fail("dw \"ab\"\n");
-    asm_fail("dd \"a\"\n");
+    /* 字符串在任何数据宽度都可用（ADR-0031 D7）；双引号仍不能进指令操作数 */
+    {
+        const unsigned char w[] = {0x61, 0x62, 0x00, 0x00};
+        asm_ok("dd \"ab\"\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x61, 0x00};
+        asm_ok("dw \"a\"\n", w, sizeof w);
+    }
     asm_fail("mov rax, \"a\"\n");
-    asm_fail("db 'AB'\n");
+    /* 单引号多字节：数据里是字符串，表达式里是小端打包的整数 */
+    {
+        const unsigned char w[] = {0x41, 0x42};
+        asm_ok("db 'AB'\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xB8, 0x61, 0x62, 0x63, 0x64};
+        asm_ok("mov eax, 'abcd'\n", w, sizeof w);
+    }
+    asm_fail("mov rax, 'abcdefghi'\n"); /* 超过 8 字节 */
     asm_fail("db \"\\q\"\n");
     asm_fail("db \"\\x4\"\n");
     asm_fail("db \"abc\n");
@@ -12830,8 +12910,18 @@ static void run_tests(void) {
                  "segment override requires a memory operand");
     asm_fail_msg("bits 16\nmov es:[bx], ds:[si]\n",
                  "at most one segment override is allowed per instruction");
+    /* 64 位模式只认 fs/gs（ADR-0031 D5）；其余四个报「无效果」 */
     asm_fail_msg("bits 64\nmov ax, es:[bx]\n",
-                 "segment override is only available in 16- and 32-bit modes");
+                 "has no effect in 64-bit mode");
+    asm_fail_msg("bits 64\nmov rax, ds:[rbx]\n",
+                 "has no effect in 64-bit mode");
+    /* fs/gs 在长模式是合法段超越（TLS / per-CPU 的唯一写法） */
+    asm_ok("bits 64\nmov rax, fs:[0x28]\n",
+           (const unsigned char *)"\x64\x48\x8B\x04\x25\x28\x00\x00\x00", 9);
+    asm_ok("bits 64\nmov rax, gs:[rbx]\n",
+           (const unsigned char *)"\x65\x48\x8B\x03", 4);
+    asm_ok("bits 64\nmov eax, fs:[0]\n",
+           (const unsigned char *)"\x64\x8B\x04\x25\x00\x00\x00\x00", 8);
     /* 前缀语句形式明确不支持（ADR-0009 §3） */
     asm_fail("bits 16\nes mov ax, bx\n");
 
@@ -13395,6 +13485,11 @@ static void run_tests(void) {
      * 64 位代码」，盖住 n64 那条判定。 */
     asm_fail_msg("bits 64\npushfd\n", "not available in 64-bit mode");
     asm_fail_msg("bits 64\npopfd\n", "not available in 64-bit mode");
+    /* pushfq/popfq 是显式 64 位别名（ADR-0031 D4），与长模式的 pushf 同字节 */
+    asm_ok("bits 64\npushfq\npopfq\n",
+           (const unsigned char *)"\x9C\x9D", 2);
+    asm_fail_msg("bits 32\npushfq\n", "only available in 64-bit mode");
+    asm_fail_msg("bits 32\npopfq\n", "only available in 64-bit mode");
 
     /* pusha/popa 是 16 位压栈、pushad/popad 是 32 位压栈；64 位模式
      * 两者都不存在（n64）。pusha 在 bits 64 原本静默发 `66 60`。 */
@@ -13625,6 +13720,9 @@ static void run_tests(void) {
     asm_fail_msg("bits 16\nxmm0: nop\n", "label name 'xmm0' is a register");
     asm_fail_msg("bits 16\nrax: nop\n", "label name 'rax' is a register");
     asm_fail_msg("bits 16\nst: nop\n", "label name 'st' is a register");
+    /* st0..st7 自 ADR-0031 D4 起也是寄存器名（`fadd st0, st1`）。 */
+    asm_fail_msg("bits 16\nst0: nop\n", "label name 'st0' is a register");
+    asm_fail_msg("bits 16\nst7: nop\n", "label name 'st7' is a register");
     /* 判定不分大小写：符号本身区分大小写，但这张表按寄存器匹配。 */
     asm_fail_msg("bits 16\nAX: nop\n", "label name 'AX' is a register");
     /* 尺寸前缀词 5 条。 */
@@ -13655,7 +13753,7 @@ static void run_tests(void) {
     /* 整名匹配：近似名不是保留词。 */
     asm_ok("bits 16\n_cs: nop\njmp _cs\n",
            (const unsigned char *)"\x90\xEB\xFD", 3);
-    asm_ok("bits 16\nst0: nop\njmp st0\n",
+    asm_ok("bits 16\nst8: nop\njmp st8\n",
            (const unsigned char *)"\x90\xEB\xFD", 3);
     /* 局部标签豁免：`.ax` / `.loop` 是另一个记号，没被吃掉。 */
     asm_ok("bits 16\nbase: nop\n.ax: nop\njmp .ax\n",

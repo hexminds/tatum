@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.49
+version: 0.50
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -88,13 +88,16 @@ source_of_truth: true
     仍可接小数/指数段，如 `1to16.5`）；只在 `float`/`double` 数据
     伪指令中合法（见 9.2），出现在其他表达式中报错。
 - 字符串字面量：
-  - 双引号 `"..."` 表示字节串，只在 `db` 中作为操作数（见 9.2）；
-  - 单引号 `'...'` 表示单字节字符常量，按整数参与汇编期表达式；
+  - 双引号 `"..."` 与单引号 `'...'` 都是字节串，两者等价（ADR-0031
+    D7）。作为数据伪指令的操作数时逐字节写出（见 9.2）；出现在其他
+    表达式位置时按**多字节字符常量**处理：1..8 字节、小端打包为整数
+    （`'ab'` = 0x6261），超过 8 字节报
+    `character constant too long (max 8 bytes)`；
   - 两者都支持转义：`\\`、`\'`、`\"`、`\n`、`\r`、`\t`、`\0`、
     `\xHH`（两位十六进制）；其他转义报错；
   - 不允许跨行，未闭合时报 `unterminated string literal`；
   - 词法阶段保留原文（含引号与转义序列），解码在汇编期进行；
-    单引号必须恰好解码出一个字节，否则报错。
+    空字符常量（`''`）报 `empty character constant`。
 
 ### 2.5 词法自动机（形式化 DFA）
 
@@ -694,11 +697,14 @@ dq 0x1234
   `float 0x3f800000`）；浮点值超出目标宽度可表示范围时报错。浮点
   字面量只在此处合法。
 - 操作数是逗号分隔的表达式，至少一个；在汇编期按第 8.3 节规则求值
-  为 int64。表达式原子允许数字、标识符（符号引用）、`$` 与单引号
-  字符常量；双引号字符串只在 `db` 中逐字节输出（不追加 NUL），出现
-  在其他宽度或指令操作数中报错；调用形式报错。
-- `db` 的字符串操作数按解码后的字节原样写出，可与其他表达式混用；
-  空字符串不产生字节。
+  为 int64。表达式原子允许数字、标识符（符号引用）、`$` 与多字节
+  字符常量；引号记号（单双引号等价）作为**字符串**逐字节输出（不追加
+  NUL），可出现在 `db`/`dw`/`dd`/`dq` 中（见下一条）；出现在指令操作数
+  中报错；调用形式报错。
+- 字符串操作数按解码后的字节原样写出，可与其他表达式混用；空字符串
+  不产生字节。宽度大于 1 时按元素宽度**零填充**到整数倍（`dw 'abc'`
+  → `61 62 63 00`、`dd "ab"` → `61 62 00 00`），与 NASM 一致
+  （ADR-0031 D7）。
 - `$`：当前位置，值为 `org 基址 + 段输出偏移 + 段内偏移`；同一语句内
   按操作数写出的先后顺序逐个求值。
 - `resb`/`resw`/`resd`/`resq count`：预留 count 个 1/2/4/8 字节元素，
@@ -802,11 +808,15 @@ dq 0x1234
   progbits|nobits, align=N)`，括号内为逗号分隔的属性表——类型
   `progbits`（默认，有文件内容）| `nobits`（无文件内容，仅占
   大小），互斥，同现报错；旗标 `exec`、`write`、`alloc`（布尔，
-  独立覆盖默认值）；`align=N`（N 为正的 2 的幂，默认 1）。
-- 公认默认：精确拼写 `.text`→exec+alloc、`.data`→write+alloc、
-  `.bss`→nobits+write+alloc（`.text`/`.data` 为 progbits 类型），
-  均 align=1；其余节名统一默认 alloc/progbits/noexec/nowrite/
-  align=1。显式属性独立覆盖。从不写 `section` 时的隐式默认节即
+  独立覆盖默认值）；`align=N`（N 为正的 2 的幂，默认取该节的
+  自然对齐，见下一条）。
+- 公认默认：精确拼写 `.text`→exec+alloc（自然对齐 16）、
+  `.data`→write+alloc、`.bss`→nobits+write+alloc（自然对齐 8）、
+  `.rodata`→alloc（自然对齐 8）；其余节名统一默认
+  alloc/progbits/noexec/nowrite/align=1。**自然对齐还会被内容抬高**：
+  `db`/`dw`/`dd`/`dq` 与 `float`/`double` 分别把当前节抬到 1/2/4/8
+  （ADR-0031 D6），因此 `.data` 里写过 `dq` 之后对齐至少是 8。
+  显式属性独立覆盖。从不写 `section` 时的隐式默认节即
   `.text`，沿用其公认默认。
 - 属性只在节首次出现时声明；重开已有节时再写属性报错
   `section '<name>' attributes already declared`（防静默覆盖）；
@@ -815,7 +825,7 @@ dq 0x1234
   `progbits` 节中写零（与 flat binary 现状一致）；`align` 的
   填充字节在 `nobits` 节中同样不写文件字节。节内 `align n` 的
   elf64 下 `sh_addralign` 取 max(属性 `align=N`, 节内 `align`
-  指令值)，文件内仍填 fill 字节。
+  指令值, 内容的自然对齐)，文件内仍填 fill 字节。
 - flat binary 下写节属性报错
   `section attributes require elf64 output`。
 
@@ -974,7 +984,8 @@ symbol            refs
 - 算术/逻辑：`add`、`adc`、`sub`、`sbb`、`and`、`or`、`xor`、`cmp`、
   `test`、`inc`、`dec`、`neg`、`not`。
 - 整数扩展：`movsx`/`movzx`（源宽度由寄存器或内存宽度前缀决定，
-  `movsx` 的 dword 源只支持 64 位目标）、`imul`（单、双、三操作数）、
+  `movsx` 的 dword 源只支持 64 位目标；`movsxd` 是 `63 /r` 的别名，
+  与 `movsx rax, r/m32` 同字节，ADR-0031 D4）、`imul`（单、双、三操作数）、
   `mul`/`div`/`idiv`、`shl`/`sal`/`shr`/`sar`/`rol`/`ror`/`rcl`/`rcr`
   （计数为 `cl` 或 imm8；`sal` 与 `shl` 同编码，`rcl`/`rcr` 为带进位
   的循环移位）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、
@@ -998,7 +1009,8 @@ symbol            refs
 - 寄存器：8/16/32/64 位通用寄存器，包括高字节寄存器
   `ah`/`ch`/`dh`/`bh` 与低字节寄存器 `spl`/`bpl`/`sil`/`dil`；
   SSE 寄存器 `xmm0`–`xmm15`；AVX 寄存器 `ymm0`–`ymm15`；x87 栈寄存器
-  `st`（等价 `st(0)`）与 `st(0)`–`st(7)`；名字大小写不敏感。
+  `st`（等价 `st(0)`）、`st(0)`–`st(7)` 与 `st0`–`st7`（后两种写法
+  等价，ADR-0031 D4，反汇编文本用 `st0` 形式）；名字大小写不敏感。
 - 浮点（SSE 标量）：`movss`/`movsd`、`addss`/`addsd`、
   `subss`/`subsd`、`mulss`/`mulsd`、`divss`/`divsd`、
   `sqrtss`/`sqrtsd`、`minss`/`minsd`、`maxss`/`maxsd`、
@@ -1338,8 +1350,21 @@ symbol            refs
   立即数形式（值域在编码阶段检查），`strict dword` 只匹配 4 字节
   形式，无对应宽度的形式时报错；`strict` 只允许出现在立即数操作数
   上，单独出现的 `strict` 标识符按普通符号处理。
-- `mov reg64, imm` 编码为符号扩展的 imm32；需要完整 64 位立即数时
-  使用 `movabs`。
+- `mov reg64, imm`：值放得进**符号扩展的 imm32** 时用 `C7 /0 id`
+  （7 字节）；放不下（如 `0x100000000`）或不能往返 int32（如
+  `0xFFFFFFFF`）时落到 `B8+rd io`（imm64，10 字节）——`mov rax,
+  0x100000000` → `48 B8 00 00 00 00 01 00 00 00`，与 NASM 逐字节相同
+  （ADR-0031 D1）。`movabs` 仍是显式写 imm64 的助记符，两者同字节。
+  长度上 `mov rax, 0x1234` 仍是 7 字节（NASM 用 5 字节的 `B8 id`），
+  属择优层待补。
+- **64 位操作数的 32 位立即数必须能往返 int32**（ADR-0031 D2）：这些
+  字段按符号扩展写入，`(int64_t)(int32_t)v != v` 时会编出与源码不同的
+  值，因此直接报
+  `value N out of range for '<mn>': a 64-bit operand takes a
+  sign-extended 32-bit immediate`。`and rax, 0xFFFFFFFF`（NASM 告警后
+  照编成「与 -1」）在本仓是错误，需要零扩展请写 `mov eax, eax`。
+  含符号引用的立即数在匹配阶段不判值域（两趟长度稳定），由发射阶段
+  兜底。
 - 高字节寄存器不能与需要 REX 前缀的寄存器同时出现；`spl`/`bpl`/
   `sil`/`dil` 总是带 REX 前缀。
 - 直接分支（`jmp`/`jcc`/`call`）的目标是标签或表达式。`call` 固定
@@ -1392,7 +1417,9 @@ symbol            refs
     → `60`），两者在 64 位模式都不存在；`pushf`/`popf` 压的是**模式
     默认宽度**的标志（16 位模式 `9C`、64 位模式也是 `9C`），
     `pushfw`/`popfw`（`9C` / 64 位模式 `66 9C`）与 `pushfd`/`popfd`
-    （`66 9C`，64 位模式不可用）才是显式宽度。串指令 `insd`/`outsd`
+    （`66 9C`，64 位模式不可用）才是显式宽度；`pushfq`/`popfq` 是
+    显式 64 位别名（`9C`/`9D`，只在 `bits 64` 合法，ADR-0031 D4）。
+    串指令 `insd`/`outsd`
     → `66 6D`/`66 6F`（64 位模式下不带 `66`，仍是 32 位操作数）。`smsw`/`lmsw`/`str`/
     `sldt` 的 32 位形式（`smsw eax` → `66 0F 01 E0`）由 32 位操作数
     的判据承载，本轮补上断言加以固定。
@@ -1503,7 +1530,10 @@ symbol            refs
     （`mov ax, [0x1234]` → `A1 34 12`，可与段超越组合 → `26 A1 34 12`）；
     ALU 与 `test` 的**累加器**立即数用 `04`/`05`、`0C`/`0D`、`14`/`15`、
     `1C`/`1D`、`24`/`25`、`2C`/`2D`、`34`/`35`、`3C`/`3D` 与 `A8`/`A9`
-    （`add al, 0x12` → `04 12`、`test ax, 0x1234` → `A9 34 12`）。ax 的
+    （`add al, 0x12` → `04 12`、`test ax, 0x1234` → `A9 34 12`）。
+    **64 位累加器同样在位**（ADR-0031 D3）：`add rax, 0x1234` →
+    `48 05 34 12 00 00`、`test rax, 0x1234` → `48 A9 34 12 00 00`，
+    比 `81 /N`、`F7 /0` 各少一字节。ax 的
     累加器形式与 `83 /N + ib` 同长时选 `83`（与 NASM 一致：
     `add ax, 0x12` → `83 C0 12`），只有立即数放不进 imm8 才用 `05`
     （`add ax, 0x1234` → `05 34 12`）。`A0`–`A3` 的偏移可以是**常量或
@@ -1635,7 +1665,8 @@ symbol            refs
 - 清单（`-l`）含语句级记录 + 符号表 + 交叉引用（ADR-0028，后者在
   语句之后）；**不含统计信息**（各段字节数、指令条数）。多条语句的宏
   展开逐条列出，不额外标注「由宏展开而来」；交叉引用只到行、不到列。
-- 字符串只在 `db` 中支持；`dw`/`dd`/`dq` 与指令操作数中的字符串报错。
+- 字符串在 `db`/`dw`/`dd`/`dq` 中都支持（单双引号等价，宽度 > 1 时
+  零填充到元素宽度，ADR-0031 D7）；指令操作数中的字符串报错。
 - 16 位模式（`bits 16`）已覆盖 8086 常用指令、段超越前缀、远指针、
   近间接分支、32 位操作数与 32 位地址（见 9.6 的 16 位模式小节），
   ADR-0009 §2(5) 曾把「远指针的符号/重定位」列作缺口：**符号**已由
@@ -1691,9 +1722,14 @@ symbol            refs
   `far pointer offset out of 16-bit range`。要段内偏移就自己减段基
   （`jmp 0x1000:target-0x10000`）。
 - 段超越与远指针的**刻意偏离 NASM**（ADR-0009 §3 / ADR-0013 §2 /
-  ADR-0027 D2）：
+  ADR-0027 D2 / ADR-0031 D5）：
   段超越只接受方括号外的 `es:[bx]`（`[es:bx]` 报
-  `segment override must be written outside the brackets`）；有显式
+  `segment override must be written outside the brackets`）；
+  **64 位模式只认 `fs:`/`gs:`**（`mov rax, fs:[0x28]` → `64 48 8B 04 25
+  28 00 00 00`），`cs:`/`ds:`/`es:`/`ss:` 报
+  `segment override 'ds:' has no effect in 64-bit mode (only fs: and gs:
+  are recognized)`——NASM 照编不误，但 SDM 明确这四个段在长模式被
+  忽略，编出去的前缀看着有用实际无效；有显式
   操作数时不接受前缀语句 `es mov ax, [bx]`（报错指引写 `es:[bx]`）；
   远指针的**段侧写符号报错**（`far pointer segment must be a constant
   (0..0xFFFF); a label's value is an address, not a segment selector`），

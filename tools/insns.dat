@@ -1662,6 +1662,13 @@ mov         gpr8,imm          GPR.NONE:B0/o+ib         -
 mov         gpr16,imm         GPR.NONE:B8/o+iw         -
 mov         gpr32,imm         GPR.NONE:B8/o+id         -
 mov         gpr64,imm         GPR.NONE:C7/0+iz         -
+# imm64（ADR-0031 D1）：`mov rax, 0x100000000` 这类放不进 32 位立即数的
+# 常量，以及反汇编文本/编译器产物里的同名写法。必须排在 C7/iz **之后**：
+# 同签名窄立即数在前是生成器的排序契约，能装进 32 位符号扩展的常量仍走
+# C7（7 字节），装不下的才落到这一行（10 字节）。0x8000_0000..0xFFFF_FFFF
+# 这类「装得下但符号扩展后值不同」的常量由 D2 在匹配阶段挡掉 C7，同样
+# 落到这里——**值正确优先于长度**，5 字节的零扩展形式属择优层。
+mov         gpr64,imm         GPR.NONE:B8/o+io         -
 mov         gprm8,imm         GPR.NONE:C6/0+ib         -
 mov         gprmW,imm         GPR.NONE:C7/0+iz         -
 # 段寄存器传送：8C 的操作数尺寸决定写出宽度（16 位写法在 bits 64 要 66）；
@@ -1757,6 +1764,10 @@ movsx       gpr32,rm16        GPR.0F:BF/r              i386
 movsx       gpr64,rm8         GPR.0F:BE/r              i386
 movsx       gpr64,rm16        GPR.0F:BF/r              i386
 movsx       gpr64,rm32        GPR.NONE:63/r            -
+# movsxd 是 `63 /r` 的助记符别名（ADR-0031 D4）：反汇编文本与编译器产物
+# 用这个名字，语义与 `movsx rax, ebx` 完全相同。与既有的 movsx 行一样，
+# 内存源要求显式宽度词（`movsxd rax, dword [rbx]`；`[rbx]` 报错）。
+movsxd      gpr64,rm32        GPR.NONE:63/r            -
 
 movzx       gpr16,rm8         GPR.0F:B6/r              i386
 movzx       gpr32,rm8         GPR.0F:B6/r              i386
@@ -1785,6 +1796,11 @@ $arith ax,imm       GPR.NONE:{p+5}/f+iw -
 # 32 位累加器短形式（ADR-0020）：位置同 ax 行——83 之后、81 之前。
 # bits 16 下要 0x66（`add eax, 0x12345678` = `66 05 78 56 34 12`）。
 $arith eax,imm      GPR.NONE:{p+5}/f+id   i386
+# 64 位累加器短形式（ADR-0031 D3）：与 eax 行同位（83 之后、81 之前），
+# `add rax, 0x1234` 因此从 7 字节降到 6 字节（`48 05 id`），与 NASM 一致。
+# 操作数宽度由固定寄存器操作数（OPK_FIXREG 的 reg_w=8）提供，REX.W 由
+# emit_gpr_form 既有的宽度判定发出，不需要新编码种类。
+$arith rax,imm      GPR.NONE:{p+5}/f+id   i386
 $arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
 
 
@@ -1793,6 +1809,8 @@ $arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
 test        al,imm            GPR.NONE:A8/f+ib     -
 test        ax,imm            GPR.NONE:A9/f+iw     -
 test        eax,imm           GPR.NONE:A9/f+id         i386
+# 64 位累加器短形式（ADR-0031 D3）：位置同 eax（F7/0 之前）。
+test        rax,imm           GPR.NONE:A9/f+id         i386
 test        gprm8,gpr8        GPR.NONE:84/s            -
 test        gprmW,gprW        GPR.NONE:85/s            -
 test        gprm8,imm         GPR.NONE:F6/0+ib         -
@@ -2002,6 +2020,10 @@ pushfw      void              FIXED.o16.9C             -
 popfw       void              FIXED.o16.9D             -
 pushfd      void              FIXED.o32.n64.9C         i386
 popfd       void              FIXED.o32.n64.9D         i386
+# pushfq/popfq 是 NASM 的显式 64 位别名（ADR-0031 D4）：只在长模式可编，
+# 字节与 `pushf` 在长模式完全相同（9C/9D，m64 使它不参与 66 判定）。
+pushfq      void              FIXED.m64.9C             -
+popfq       void              FIXED.m64.9D             -
 # pusha/popa 是 16 位压栈、pushad/popad 是 32 位压栈，两者在 64 位模式
 # 都不存在（n64）。pusha 在 32 位模式补 66 属 S5 的后话。
 # pusha/popa 压的是**默认宽度**的通用寄存器组：bits 16 → 8 个 16 位

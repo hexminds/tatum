@@ -1194,7 +1194,9 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
         tv_init(&m->body);
     }
 
-    if (ms_put(pp->macros, m)) {
+    /* `%assign` 的语义就是可重复赋值（`%rep` 里的计数器），替换旧定义
+     * 不告警（ADR-0031 D8）；其余种类仍按「重定义」告警。 */
+    if (ms_put(pp->macros, m) && kind != MK_NUM) {
         diag_warn(file, line, "macro '%s' redefined", name);
     }
 }

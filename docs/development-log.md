@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.81
+version: 0.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3248,3 +3248,66 @@ source_of_truth: true
 - **结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；
   `test_lang_asm` 7980 → **8008**；Debug/Release ctest 各 232/232；
   五道文档门禁全绿（72 docs / 1127 id refs / 30 ADRs）。
+
+## 2026-11-19 任务组 TC-032：与 NASM 对拍的正确性补口（ADR-0031）
+
+- **触发**：用户先要「全面对比 NASM 找可改进项」，产出分层清单后选定
+  「先做正确性修复」。清单来源是 60 组写法在 NASM 3.02 `-f bin` 下的
+  逐字节对拍，而不是照抄 NASM 特性表。
+- **做（八项，按性质分三组）**：
+
+  编码层（数据行 + 匹配判据）：
+
+  1. `mov rax, imm64`：`mov gpr64,imm` 原先只有 `C7/0+iz`，
+     `mov rax, 0x100000000` 报越界。补 `B8/o+io` 并排在 `C7/0+iz`
+     **之后**（生成器的「窄立即数在前」排序契约），10 字节。
+  2. 32→64 的**往返判据**：`mov rax, 0xFFFFFFFF` 原走 `C7/0+iz`，硬件
+     把 32 位立即数符号扩展成 `-1`，编出的值不是源值。判据
+     `(int64_t)(int32_t)v == v` 落在 `insn_imm_selectable()`（升级成
+     `OK/BLOCKED/RANGE` 三态）与 `emit_gpr_form` 两处同源判定。
+     顺带修 `imm8_ext_fits()` 的旧错：它把有效宽度夹到 `min(width,4)`，
+     于是 `and rax, 0xFFFFFFFF` 被当成合法 imm8，静默编成
+     `48 83 E0 FF`（值错）。改成按操作数真实宽度（≤8 字节）算掩码。
+  3. 累加器短形式的 64 位成员：`$arith rax,imm`、`test rax,imm`，
+     位置与 `eax` 行完全相同（`83` 之后、`81` 之前），
+     `add rax, 0x1234` 7 → 6 字节。宽度由固定寄存器操作数的 `reg_w`
+     提供，`REX.W` 由既有判定发。
+  4. 别名：`movsxd gpr64,rm32`、`pushfq`/`popfq`（`FIXED.m64`）、
+     `st0`–`st7`（落到 `x87_name_index()`，与 `st`/`st(N)` 同路）。
+
+  解析与发射层：
+
+  5. 长模式段超越：原先六种段超越一律拒绝，改为 `fs:`/`gs:` 放行、
+     `cs:`/`ds:`/`es:`/`ss:` 报「has no effect in 64-bit mode」。
+  6. 多字节字符常量：`'abcd'` 按小端打包成整数（≤8 字节），
+     `db 'hello'`/`dw 'abc'`/`dd 'abcd'` 按元素宽度零填充。
+
+  对象与预处理层：
+
+  7. ELF64 节对齐：`sec_default_attrs` 给默认值（`.text` 16、
+     `.data`/`.rodata`/`.bss` 8），节内容按自然对齐抬高 `max_align`，
+     `sh_addralign = max(attr_align, max_align)`。
+  8. `%assign` 重定义不再告警（`ms_put` 成功且原值是数值也放过），
+     `%rep` 里的 `%assign i i+1` 计数器原先每轮报一次。
+
+- **踩坑**：
+  1. 「装得下」与「值正确」是两件事。第 2 项的第一版只改了
+     `insn_imm_selectable` 的三态返回，`and rax, 0xFFFFFFFF` 仍然通过——
+     因为 `imm8_ext_fits()` 自己就把宽度夹到了 4 字节，判据在更上游
+     就已经错。教训：值域判定有多层时，要沿调用链一层层问「这一层
+     用的宽度是操作数宽度还是立即数宽度」。
+  2. `dw "ab"` 的期望写错成 4 字节。按元素宽度填充是按**元素**算，
+     `dw "ab"` 恰好一个元素（2 字节），`dw "abc"` 才是 `61 62 63 00`。
+     测试期望写错时，先拿 NASM 定字节，别从自己的实现反推语义。
+  3. `st0:` 作为标签名原本合法，`st0`–`st7` 收进寄存器名后落入 ADR-0015
+     的拒绝集——是预期行为，正例改用 `st8:`（近似名）。
+- **结果**：形式 2268 → **2281**（`$arith` 组 8 行展开）、助记符 1061 →
+  **1064**、类型词 82 不变、`insns.dat` 2733 → 2755 行；
+  `test_lang_asm` 8008 → **8062**；`test_lang_obj` 新增 obj6/obj7
+  （节对齐）、`test_directives` 的 `%assign` 改用 `run_ok`；
+  `golden_lang_elf64_basic` 重生成；60 组对拍出一例刻意的长度变化
+  （`mov rax, 0x8000_0000..0xFFFF_FFFF` 5 → 10 字节，值正确优先）；
+  Debug/Release ctest 各 232/232；五道文档门禁全绿
+  （73 docs / 1159 id refs / 31 ADRs）。
+- **明确不做**：64 位立即数的零扩展择优（`B8 id` 5 字节）、`B8 io`
+  在 bits 16/32 的门控——都属编码骨架层，理由见 ADR-0031 D2「后果」。
