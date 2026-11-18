@@ -4,6 +4,12 @@
 # 临时文件夹
 /temp/
 
+# LaTeX 中间文件（docs/*.tex 的编译产物，PDF 另行决定是否入库）
+docs/*.aux
+docs/*.log
+docs/*.toc
+docs/*.out
+
 # 生成的 HTML 测试报告（由 test-report 目标生成）
 /tests/report/index.html
 /tests/report/cases/

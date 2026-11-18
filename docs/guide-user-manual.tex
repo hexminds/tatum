@@ -1,0 +1,2434 @@
+% !TEX program = xelatex
+% ---------------------------------------------------------------------------
+%  tatum 用户手册（LaTeX 版）
+%
+%  与 docs/guide-user-manual.md 同源：章节、示例、产物字节一一对应。
+%  编译：xelatex guide-user-manual.tex   （跑两趟，目录与交叉引用才稳定）
+%  依赖：TeX Live（ctex / listings / tcolorbox / booktabs / xltabular）
+% ---------------------------------------------------------------------------
+\documentclass[UTF8,fontset=windows,11pt,a4paper,openany]{ctexbook}
+
+\usepackage[a4paper,top=2.4cm,bottom=2.4cm,left=2.5cm,right=2.5cm,headsep=0.6cm]{geometry}
+\usepackage{booktabs,tabularx,xltabular,longtable,array}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[hidelinks,bookmarksnumbered]{hyperref}
+
+\hypersetup{
+  pdftitle={tatum 用户手册},
+  pdfauthor={tatum project},
+  pdfsubject={GUIDE-USER 0.1},
+  pdfkeywords={tatum, assembler, x86, 汇编器, 用户手册}
+}
+
+% ---------------------------------------------------------------- 字体与版式
+\setmonofont{Consolas}[Scale=0.88]
+\linespread{1.12}
+\setlength{\emergencystretch}{6em}
+
+\ctexset{
+  chapter/name     = {第,章},
+  chapter/number   = \arabic{chapter},
+  chapter/format   = \Large\bfseries\centering,
+  chapter/beforeskip = 0pt,
+  chapter/afterskip  = 26pt,
+  section/format   = \large\bfseries\raggedright,
+  subsection/format= \normalsize\bfseries\raggedright,
+}
+
+\setlist[itemize]{topsep=3pt,itemsep=2pt,parsep=0pt,leftmargin=1.6em}
+\setlist[enumerate]{topsep=3pt,itemsep=2pt,parsep=0pt,leftmargin=1.8em}
+
+% ---------------------------------------------------------------- 表格列型
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}p{2.4cm}}
+
+% ---------------------------------------------------------------- 代码样式
+\lstdefinestyle{tcode}{
+  basicstyle       = \ttfamily\footnotesize,
+  columns          = fullflexible,
+  keepspaces       = true,
+  showstringspaces = false,
+  backgroundcolor  = \color{black!4},
+  frame            = single,
+  rulecolor        = \color{black!28},
+  framesep         = 4pt,
+  xleftmargin      = 1.2em,
+  xrightmargin     = 0.2em,
+  aboveskip        = 6pt,
+  belowskip        = 6pt,
+  breaklines       = true,
+  breakatwhitespace= false,
+}
+\lstnewenvironment{code}{\lstset{style=tcode}}{}
+
+% 提示框：语义同 Markdown 版的引用块
+\newtcolorbox{note}[1][]{
+  colback=black!3, colframe=black!28, boxrule=0.4pt,
+  left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fontupper=\small, #1
+}
+
+% 「产物」行：紧跟代码块的输出字节，样式略收，避免与正文混淆
+% 表格单元里的行内代码：\detokenize 吃掉 # _ $ { } 等特殊符，
+% 只剩 % 与 & 两个必须手写（\% 与 \&），因为它们先于宏被 TeX 处理。
+\newcommand{\tc}[1]{\texttt{\detokenize{#1}}}
+
+\newcommand{\produce}[1]{\par\smallskip\noindent{\small 产物：\texttt{#1}}\par}
+
+\begin{document}
+
+% ================================================================ 封面
+\begin{titlepage}
+  \centering
+  \vspace*{2.6cm}
+  {\sffamily\bfseries\fontsize{38}{44}\selectfont tatum\par}
+  \vspace{0.5cm}
+  {\Huge\bfseries 用户手册\par}
+  \vspace{1.4cm}
+  {\large 汇编语言前端的功能说明与示例集\par}
+  \vspace{0.4cm}
+  {\normalsize\color{black!55} 每一节都带可复现的示例与实测产物字节\par}
+  \vfill
+  {\small
+  \begin{tabular}{@{}r@{\quad}l@{}}
+    \toprule
+    文档编号 & GUIDE-USER \\
+    文档版本 & 0.1（Draft） \\
+    代码版本 & tatum 0.1.0 \\
+    指令数据 & \texttt{insns.dat} 2557 行 / 2209 形式 / 1042 助记符 \\
+    日期     & 2026-11-18 \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{1.2cm}
+\end{titlepage}
+
+% ================================================================ 前置说明
+\chapter*{关于本手册}
+\addcontentsline{toc}{chapter}{关于本手册}
+
+\begin{note}
+\textbf{性质}：面向使用者的功能说明与示例集，不是规范。语法细节的权威出处是
+\nolinkurl{syntax-v0.1.md}，宏语义是 \nolinkurl{macro-system.md}，
+preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突时以规范为准，
+并应报告冲突而不是自行统一。
+\end{note}
+
+\begin{note}
+\textbf{示例约定}：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」
+一律指 \verb|-f bin| 下的输出字节（十六进制、大写、空格分隔），除非显式写了
+\verb|-f elf64| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
+（开发期脚本，不入库）批量跑过，输出的字节与诊断与文中一致。
+\end{note}
+
+\begin{note}
+\textbf{版本对应}：tatum 0.1.0，\verb|insns.dat| 2557 行 / 2209 个形式 /
+1042 个助记符（2026-11-18）。
+\end{note}
+
+\section*{怎么读这本书}
+\addcontentsline{toc}{section}{怎么读这本书}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}L@{}}
+\toprule
+你是 & 从哪读起 \\
+\midrule
+第一次用 & 第 1 章 → 第 2 章 → 第 3 章，然后照着第 5、6 章的示例改 \\
+要写实模式程序 & 第 5 章（\verb|org| / \verb|section| / \verb|bits|）+ 第 \ref{sec:pfx}–\ref{sec:far} 节（段超越、远指针） \\
+要写宏/生成代码 & 第 4 章全章，尤其 \ref{sec:macro}（参数类别）与 \ref{sec:local}（\texttt{\#local}） \\
+要产目标文件 & 第 \ref{sec:section}、\ref{sec:global} 节与第 \ref{sec:elf64} 节 \\
+从 NASM 迁过来 & 第 \ref{sec:nasm-diff} 节的差异速查表 \\
+查关键字 & 附录 A（元语句、伪指令、修饰符、preproc 指令全表） \\
+\bottomrule
+\end{tabularx}
+
+\tableofcontents
+
+% ================================================================ 第 1 章
+\chapter{概览}
+\label{ch:overview}
+
+\section{tatum 是什么}
+
+tatum 是一个单二进制的汇编工具，内含\textbf{两个互斥的前端}：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+前端 & 选项 & 输入语言与用途 \\
+\midrule
+preproc & 默认（\texttt{--frontend=preproc}） & 以 \texttt{\%} 开头的 NASM 风格预处理器；\\
+        &                                & 宏预处理与文本生成，可作通用预处理器 \\
+lang    & \tc{--frontend=lang}        & 本手册描述的自有语言；\\
+        &                                & 汇编：宏、伪指令、指令编码、输出 \\
+\bottomrule
+\end{tabularx}
+
+两者共用同一份二进制与同一套命令行框架，但\textbf{语法与语义完全独立}：
+preproc 前端不认 \verb|#const|，lang 前端不认 \verb|%define|。选错前端的
+典型症状是把源码原样抄进输出文件——因为 preproc 前端只是文本处理器。
+
+\begin{code}
+tatum --frontend lang -f bin -o boot.bin boot.asm    # 汇编
+tatum pre.txt -o out.txt                             # 预处理（默认前端）
+\end{code}
+
+\section{第一个程序}
+
+\begin{code}
+db "Hi"
+\end{code}
+
+\produce{48 69}
+
+\noindent 即 \verb|db| 把一个双引号字符串按解码后的字节原样写出，不追加 NUL。
+
+把默认输出宽度改成 64 位指令，再加一条指令：
+
+\begin{code}
+        mov eax, 1
+        ret
+\end{code}
+
+\produce{B8 01 00 00 00 C3}
+
+\section{一个完整的 16 位引导扇区}
+\label{sec:boot}
+
+下面这段是实模式引导扇区的骨架：定位到 \verb|0x7C00|、切 16 位、限定 CPU、
+打印一行字、以 \verb|0xAA55| 结尾。
+
+\begin{code}
+bits 16
+cpu 8086
+org 0x7C00
+
+start:
+        mov ax, cs
+        mov ds, ax
+        mov si, msg
+.next:
+        lodsb
+        test al, al
+        jz .done
+        mov ah, 0x0E
+        int 0x10
+        jmp .next
+.done:
+        jmp .done
+
+msg:    db "tatum", 0
+        resb 484
+        dw 0xAA55
+\end{code}
+
+产物 512 字节，前 20 字节是
+\tc{8C C8 8E D8 BE 14 7C AC 84 C0 74 06 B4 0E CD 10 EB F5 EB FE}，随后是
+\verb|74 61 74 75 6D 00|（\verb|"tatum"|），末尾 \verb|55 AA|。
+
+三条要点，后面各章会展开：
+
+\begin{itemize}
+  \item \verb|org| 必须是\textbf{第一条汇编语句}，给全文件一个基址（这里
+        \verb|0x7C00|）；符号值 = \verb|org| 基址 + 段在输出中的偏移 + 段内偏移。
+  \item \verb|.next| / \verb|.done| 是\textbf{局部标签}，完整名是
+        \verb|start.next| / \verb|start.done|，归属最近一个普通标签。
+  \item 补到 512 字节只能用 \verb|resb| 手算常量：{\bfseries \verb|resb| 的计数不接受 \verb|$|}（见第 \ref{sec:resb} 节）。上面 484 = 512 − 26
+        （20 字节代码 + 6 字节字符串）− 2（签名）。
+\end{itemize}
+
+\section{设计取向：明确优先于隐式}
+
+tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.2cm}L@{}}
+\toprule
+场景 & NASM & tatum \\
+\midrule
+内存操作数宽度无法推导 & 猜 32/64 位 & 报 \tc{operand size required}，要求写
+  \verb|byte| / \verb|word| / \verb|dword| / \verb|qword| \\
+段超越写法 & \tc{cs:[bx]} 与 \tc{es mov ax,[bx]} 都收 &
+  只收方括号外的 \verb|es:[bx]| \\
+隐含内存访问的段前缀 & 当成裸字节前缀，可以独占一行 &
+  只有语句首词一种写法，不跨行 \\
+\tc{loop} 目标超出 rel8 & 静默截断位移 & 报 \tc{branch target out of range} \\
+长条件分支（8086/286） & 展开成「短跳 + \tc{jmp rel16}」 &
+  目前发 386 的 \verb|0F 8x|（未收口，见第 \ref{sec:known-limits} 节） \\
+\bottomrule
+\end{tabularx}
+
+% ================================================================ 第 2 章
+\chapter{命令行}
+\label{ch:cli}
+
+\section{调用形式}
+
+\begin{code}
+tatum [options] <input>
+\end{code}
+
+\verb|<input>| 为 \verb|-| 时从标准输入读。短选项可合并（\verb|-hV|），可紧贴取值
+（\verb|-Ifoo|、\verb|-DFOO=1|）；长选项支持 \verb|--name=value| 与无歧义前缀缩写。
+\verb|--| 之后的参数不再当选项解析。
+
+退出码：\verb|0| 成功；\verb|1| 有诊断（语法错误、值域错误、I/O 错误等）；
+\verb|77| 保留给测试脚本的 SKIP（不是 tatum 自己产生的）。
+
+\section{选项全表}
+\label{sec:cli-opts}
+
+\textbf{输出与格式}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.2cm}L>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+选项 & 说明 & 缺省 \\
+\midrule
+\tc{-o, --output <file>} & 输出文件；\tc{-} 为标准输出 & 标准输出 \\
+\tc{-f, --format <bin|elf64>} & lang 前端的输出格式 & \tc{bin} \\
+\tc{-l, --list <file>} & 写清单（listing）；\tc{-} 为标准输出 & 不写 \\
+\tc{--emit-asm} & 只转储规范化语句 IR 文本，不产二进制 & 关 \\
+\tc{--dump-tokens} & 只转储词法记号流 & 关 \\
+\tc{-M, --dependencies} & 输出 Make 依赖规则而非产物 & 关 \\
+\tc{--line-markers} & 输出行前加 \texttt{\%line} 标记（preproc） & 关 \\
+\bottomrule
+\end{tabularx}
+
+\textbf{前端与输入}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.2cm}L>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+选项 & 说明 & 缺省 \\
+\midrule
+\tc{--frontend <preproc|lang>} & 选择前端 & \tc{preproc} \\
+\tc{-I, --include <dir>} & 追加 \texttt{\%include} 搜索目录（可重复） & 无 \\
+\tc{-D, --define <name[=v]>} & 预定义宏（可重复，默认值 \tc{1}） & 无 \\
+\tc{-p, --prefix <char>} & preproc 前端的指令前缀字符（只对该前端生效） & \texttt{\%} \\
+\tc{--config <file>} & 载入配置文件 & \tc{./tatum.jsonc} \\
+\tc{--no-config} & 不载入默认配置文件 & — \\
+\tc{--show-config <default|actual>} & 打印内置默认或生效配置（JSON） & — \\
+\bottomrule
+\end{tabularx}
+
+\textbf{词法与展开（主要影响 preproc 前端）}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.2cm}L>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+选项 & 说明 & 缺省 \\
+\midrule
+\tc{--comment <char>} & 行注释字符 & \tc{;} \\
+\tc{--comment-priority <keep|discard>} & 注释与分隔符冲突时的取舍 & \tc{discard} \\
+\tc{--comment-nesting <on|off>} & 块注释是否可嵌套 & \tc{off} \\
+\tc{--whitespace <normalize|preserve>} & 记号间空白折叠或保留 & \tc{preserve} \\
+\tc{--empty-ws <keep|drop>} & 空展开后的空白去留 & \tc{keep} \\
+\tc{--max-depth <n>} & 宏展开递归上限 & \tc{256} \\
+\tc{--max-include <n>} & \texttt{\%include} 嵌套上限 & \tc{64} \\
+\tc{--max-rep <n>} & 单次循环迭代上限 & \tc{1000000} \\
+\tc{--branch-relax <auto|none>} & 分支是否松弛到最短形式 & \tc{auto} \\
+\bottomrule
+\end{tabularx}
+
+\textbf{信息}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.2cm}L@{}}
+\toprule
+选项 & 说明 \\
+\midrule
+\tc{-h, --help} & 帮助 \\
+\tc{-V, --version} & 版本 \\
+\bottomrule
+\end{tabularx}
+
+\section{常用组合}
+
+\textbf{汇编到文件并生成清单}
+
+\begin{code}
+tatum --no-config --frontend lang -f bin -l boot.lst -o boot.bin boot.asm
+\end{code}
+
+清单不能与 \verb|-o| 指向同一文件（报
+\verb|--list and --output must be different files|），两者也不能同为标准输出
+（报 \verb|listing and output cannot both go to stdout|）。
+
+\textbf{从标准输入汇编}
+
+\begin{code}
+echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
+\end{code}
+
+\textbf{产 ELF64 目标文件}
+
+\begin{code}
+tatum --no-config --frontend lang -f elf64 -o m.o m.asm
+\end{code}
+
+\verb|-f elf64| 要求 \verb|--frontend=lang|（否则报
+\tc{tatum: --format=elf64 requires --frontend=lang}），且与 \verb|--emit-asm|
+互斥。
+
+\textbf{看汇编器实际吃到了什么}
+
+\begin{code}
+tatum --no-config --frontend lang --emit-asm m.asm      # 语句 IR 文本
+tatum --no-config --frontend lang --dump-tokens m.asm   # 记号流
+\end{code}
+
+\verb|--emit-asm| 对宏展开后的结果最有价值——它显示的是汇编器真正消费的语句。
+示例（\verb|#local| 的新鲜名在这里可见）：
+
+\begin{code}
+jne ..@1.done
+..@1.done :
+jne ..@2.done
+..@2.done :
+\end{code}
+
+\verb|--dump-tokens| 显示词法层的原始记号：
+
+\begin{code}
+1:1 IDENT "db"
+1:4 NUMBER "1"
+1:5 NEWLINE "\n"
+2:1 EOF ""
+\end{code}
+
+\section{配置文件}
+\label{sec:config}
+
+默认读取工作目录的 \verb|tatum.jsonc|（JSONC：允许注释）。\verb|--no-config|
+跳过它，\verb|--show-config actual| 打印生效值，\verb|--show-config default|
+打印内置默认值。命令行选项的优先级高于配置文件。
+
+\begin{code}
+tatum --show-config actual
+\end{code}
+
+% ================================================================ 第 3 章
+\chapter{源文件与语句规则}
+\label{ch:lex}
+
+\section{语句边界}
+
+\begin{itemize}
+  \item \textbf{换行}结束一条语句。
+  \item {\bfseries \verb|;| 是语句分隔符，不是注释符}（这是从 MASM/NASM 迁来时
+        最容易错的一条）。
+\end{itemize}
+
+\begin{code}
+db 1; db 2; db 3
+\end{code}
+
+\produce{01 02 03}
+
+\section{注释}
+
+只有两种注释：\verb|//| 到行尾，\verb|/* ... */| 块注释（不嵌套，可跨行）。
+
+\begin{code}
+// 行注释
+db 1   /* 块注释 */ , 2
+/* 跨行
+   块注释 */ db 3
+\end{code}
+
+\produce{01 02 03}
+
+\noindent 块注释内部的换行\textbf{不}结束语句。
+
+\section{续行}
+
+没有反斜杠续行。只有 \verb|()| 与 \verb|[]| 内部的换行不结束语句：
+
+\begin{code}
+dw (1 +
+    2)
+db 3
+\end{code}
+
+\produce{03 00 03}
+
+\noindent \verb|{}| 是语句块，块内换行\textbf{仍然}结束语句。
+
+\section{大小写}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}L@{}}
+\toprule
+对象 & 规则 \\
+\midrule
+伪指令名（\tc{db} / \tc{org} / \tc{section} 等） & 不敏感（\tc{DB}、\tc{Db} 都行） \\
+元语句名（\texttt{\#const} / \texttt{\#macro} 等） & 不敏感 \\
+寄存器名（\tc{rax} / \tc{EAX} / \tc{es} 等） & 不敏感 \\
+标签与符号名 & \textbf{敏感}（\tc{Start} $\neq$ \tc{start}） \\
+宏名与 \texttt{\#expr} 名 & 敏感 \\
+\bottomrule
+\end{tabularx}
+
+\section{标识符与字面量}
+
+\textbf{标识符}：\verb|[A-Za-z_][A-Za-z0-9_]*|，仅 ASCII。
+
+\textbf{数字}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.2cm}L@{}}
+\toprule
+形式 & 例 & 说明 \\
+\midrule
+十进制 & \tc{123} & — \\
+十六进制 & \tc{0x1F} & 必须有至少一位十六进制数字 \\
+二进制 & \tc{0b1010} & 同上 \\
+八进制 & \tc{0o17} & 同上 \\
+浮点 & \tc{1.5}、\tc{1e3}、\tc{2.5E-4} & 只在 \tc{float} / \tc{double} 中合法 \\
+\bottomrule
+\end{tabularx}
+
+不支持 \verb|_| 分隔符、不支持 \verb|$| 前缀（\verb|$| 是「当前位置」）、
+不支持 \verb|12h| 这类后缀写法。基前缀后跟非法字符报
+\verb|invalid numeric literal|（\verb|0x|、\verb|0b2|、\verb|0o8|、\verb|12ab|）。
+
+\textbf{字符与字符串}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.6cm}L@{}}
+\toprule
+形式 & 例 & 用途 \\
+\midrule
+单引号 & \tc{'A'}、\tc{'\n'} & 单字节字符常量，按整数参与表达式 \\
+双引号 & \tc{"abc"} & 字节串，\textbf{只能}作 \tc{db} 的操作数 \\
+\bottomrule
+\end{tabularx}
+
+转义：\verb|\\|、\verb|\'|、\verb|\"|、\verb|\n|、\verb|\r|、\verb|\t|、
+\verb|\0|、\verb|\xHH|。
+
+\begin{code}
+db 0x1F, 0b1010, 0o17, 100
+db 'A', '\n'
+dw 0x1234
+\end{code}
+
+\produce{1F 0A 0F 64 41 0A 34 12}
+
+\section{元语句前缀}
+
+元语句以 \verb|#| 开头，宏调用是裸标识符、\textbf{不带}前缀。\verb|#| 是 lang
+前端固定值：\verb|-p| 只改 preproc 前端的前缀（它默认是 \verb|%|），对 lang
+不生效：
+
+\begin{code}
+#const N = 3        // 元语句
+#macro emit(x) { db x }
+emit(1)             // 宏调用
+\end{code}
+
+% ================================================================ 第 4 章
+\chapter{宏与元语句}
+\label{ch:macro}
+
+\section{全景}
+
+lang 前端只有 14 条元语句（\verb|#| 开头，\verb|-p| 可改前缀）：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}p{1.6cm}L@{}}
+\toprule
+元语句 & 类别 & 一句话 \\
+\midrule
+\texttt{\#const NAME = expr} & 定义 & 编译期常量，定义时求值，不可赋值 \\
+\texttt{\#var NAME = expr} & 定义 & 可变绑定，可赋值，逐次求值 \\
+\texttt{\#expr NAME(params) = expr} & 定义 & 带参的编译期函数，调用点求值 \\
+\texttt{\#macro NAME(params) \{ ... \}} & 定义 & 语句级宏，展开为语句序列 \\
+\texttt{\#local a, b} & 定义 & 在宏体内声明「每次展开都不同名」的标签名 \\
+\texttt{\#if (cond) \{ \}} & 控制 & 条件；条件必须带括号 \\
+\texttt{\#elseif (cond) \{ \}} & 控制 & 否则如果；写作 \texttt{\#elseif}，不是 \texttt{\#else if} \\
+\texttt{\#else \{ \}} & 控制 & 否则 \\
+\texttt{\#while (cond) \{ \}} & 循环 & 条件为真时重复 \\
+\texttt{\#repeat (n) \{ \}} & 循环 & 重复 n 次 \\
+\texttt{\#for (x in seq) \{ \}} & 循环 & 遍历列表或整数区间，可 \tc{step} \\
+\texttt{\#break} & 跳转 & 结束最内层循环 \\
+\texttt{\#continue} & 跳转 & 进入最内层循环的下一轮 \\
+\texttt{\#return} & 跳转 & 立即结束当前宏（不带值） \\
+\bottomrule
+\end{tabularx}
+
+两条内建查询函数（按普通调用写法使用）：\verb|defined(name)|、
+\verb|is_macro(name)|，返回 \verb|1| 或 \verb|0|。
+
+\textbf{没有的}：\verb|#include|（lang 前端不支持文件包含）、
+\verb|#ifdef| / \verb|#ifndef|（用 \verb|defined()| 代替）、\verb|#define|
+（用 \verb|#const| / \verb|#expr|）、三目运算符、逗号运算符、\verb|#else if|
+两词写法。
+
+\section{\texttt{\#const}}
+\label{sec:const}
+
+\begin{code}
+#const NAME = expr
+\end{code}
+
+\begin{itemize}
+  \item 定义时求值，存 int64；不可赋值（赋值是编译期错误）。
+  \item 不带参数列表；要参数化用 \verb|#expr|。
+  \item 同一作用域重复定义报错；内层块可遮蔽外层同名。
+\end{itemize}
+
+\begin{code}
+#const SIZE = 4
+db SIZE
+\end{code}
+
+\produce{04}
+
+\noindent 常量可以在定义时就算清：
+
+\begin{code}
+#const W = 2
+#const BYTES = (W * 4 + 3) & ~3
+db BYTES
+\end{code}
+
+\produce{08}
+
+\noindent 即 \verb|(2*4+3) & ~3| = 11 \& \verb|~3| = 8。
+
+\section{\texttt{\#var} 与赋值}
+\label{sec:var}
+
+\begin{code}
+#var NAME = expr
+NAME = expr          // 赋值，只对 #var 合法
+\end{code}
+
+\begin{itemize}
+  \item 每个宏展开帧拥有独立的 \verb|#var| 实例，宏内修改不影响调用者。
+  \item 赋值语句只对 \verb|#var| 合法，\verb|#const| 赋值报错。
+\end{itemize}
+
+\begin{code}
+#var n = 0
+#while (n < 3) {
+    db n
+    n = n + 1
+}
+\end{code}
+
+\produce{00 01 02}
+
+\section{\texttt{\#expr}}
+\label{sec:expr}
+
+\begin{code}
+#expr NAME(p1: value, p2: tokens) = expr
+\end{code}
+
+\begin{itemize}
+  \item 每次调用在调用点求值；定义体用 \verb|=|，\textbf{不使用} \verb|{}|
+        （\verb|{}| 严格留给语句块）。
+  \item 零参定义写 \verb|#expr NAME() = expr|，调用也必须写 \verb|NAME()|；
+        裸 \verb|NAME| 是标识符、不是调用。
+  \item 不支持变参。
+\end{itemize}
+
+\begin{code}
+#expr align_up(v: value, a: value) = ((v) + (a) - 1) & ~((a) - 1)
+#const PADDED = align_up(5, 4)
+#const DOUBLE = align_up(9, 8) * 2
+db PADDED, DOUBLE
+\end{code}
+
+\produce{08 20}
+
+\noindent 即 8 与 32。零参与展开整体性：
+
+\begin{code}
+#expr two() = 1 + 1
+#const T = two()
+db T
+\end{code}
+
+\produce{02}
+
+\begin{note}
+\textbf{限制：\texttt{\#expr} 不能出现在汇编语句的操作数里。} 汇编语句的
+操作数由汇编器自己按「汇编期表达式」求值，不经过宏展开，所以下面这段是错的：
+
+\begin{code}
+#expr two() = 1 + 1
+db two()
+\end{code}
+
+报 \verb|error: function calls are not supported in assembly operands|。
+正确写法是先落到 \verb|#const|：
+
+\begin{code}
+#expr two() = 1 + 1
+#const T = two()
+db T
+\end{code}
+\end{note}
+
+\section{\texttt{\#macro}}
+\label{sec:macro-def}
+
+\begin{code}
+#macro NAME(p1, p2: ident, body: stmt) {
+    ...
+}
+\end{code}
+
+\begin{itemize}
+  \item \verb|{}| 内是语句序列；调用形如 \verb|NAME(args)|，写在\textbf{语句位置}。
+  \item 零参调用写 \verb|NAME()|。
+  \item 默认允许递归；深度受上限约束（见第 \ref{sec:limits} 节）。
+  \item 宏体内不得嵌套定义 \verb|#macro|；后定义的宏覆盖先前的同名定义。
+\end{itemize}
+
+\begin{code}
+#macro counter(name: ident, init: value) {
+    name: db init
+}
+counter(a, 7)
+db a
+\end{code}
+
+\produce{07 00}
+
+\noindent \verb|name: ident| 让 \verb|a| 作为一个标签名被写进宏体，\verb|db a|
+引用到它的值 0（紧跟其后）。
+
+\subsection{参数类别}
+\label{sec:macro}
+
+参数可写 \verb|name| 或 \verb|name: class|，未标注即 \verb|tokens|。类别是
+\textbf{调用点契约}：只在调用点校验，通过后按该类别的语义替换。
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5.0cm}L@{}}
+\toprule
+类别 & 调用点校验 & 替换语义 \\
+\midrule
+\tc{tokens}（默认） & 不校验 & 任意记号序列按原文替换 \\
+\tc{ident} & 恰好一个标识符 & 用调用点给的名字，不做改名 \\
+\tc{value} & 一个表达式 & 在调用点求值，按值使用 \\
+\tc{stmt} & 恰好一条语句 & 按语句结构替换 \\
+\bottomrule
+\end{tabularx}
+
+\begin{code}
+#macro counter(name: ident, init: value) { name: db init }
+counter(my_ctr, 0)      // → my_ctr: db 0
+counter([rbp - 8], 0)   // 调用点报错
+\end{code}
+
+第二行报（诊断原文）：
+
+\begin{code}
+error: parameter 'name' expects an identifier
+note: in expansion of #macro 'counter'
+\end{code}
+
+\verb|stmt| 实参吞掉剩余全部记号，所以 \verb|emit(mov eax, 1)| 是一个实参
+而不是两个：
+
+\begin{code}
+#macro emit(s: stmt) { s }
+emit(mov ax, 1)
+\end{code}
+
+\produce{66 B8 01 00}
+
+\noindent 即 \verb|bits 64| 下 \verb|mov ax, 1| 带 \verb|0x66|。
+
+默认的 \verb|tokens| 类别不做任何校验，适合写「原样替换」的宏；要表达式原文
+（而不是求值结果）时也用它：
+
+\begin{code}
+#macro load(dst, src) {
+    mov dst, src
+}
+load(eax, ebx)
+\end{code}
+
+\produce{89 D8}
+
+\noindent \verb|value| 类别则在\textbf{调用点}求值，宏体拿到的是数值：
+
+\begin{code}
+#macro store(slot: value, n: value) {
+    mov dword [slot], n
+}
+store(0x20, 6 * 7)
+\end{code}
+
+\produce{C7 04 25 20 00 00 00 2A 00 00 00}
+
+\noindent 即 \verb|6 * 7| 已算成 \verb|0x2A|。
+
+\subsection{默认值与变参}
+
+形参默认值写作 \verb|name[: class] = <tokens>|，必须位于列表尾部且连续；
+变参写作 \verb|name...|，必须是最后一个形参，不能同时带类别与默认值。
+
+\begin{code}
+#macro pad(n: value = 2) {
+    resb n
+}
+pad()
+pad(4)
+\end{code}
+
+\produce{00 00 00 00 00 00}
+
+\noindent 即 2 + 4 字节零；flat binary 中 \verb|resb| 写零。
+
+\begin{code}
+#macro bytes(first: value, rest...) {
+    db first
+    db rest
+}
+bytes(1, 2, 3, 4)
+\end{code}
+
+\produce{01 02 03 04}
+
+\section{\texttt{\#local}}
+\label{sec:local}
+
+\verb|#local| 解决「宏展开两次，标签撞名」的问题：它声明一个\textbf{每次展开
+都不同名}的标签名，拼写为 \verb|..@<展开序号>.<名字>|，源程序不能直接引用。
+
+\begin{code}
+#macro ret_zero() {
+    cmp eax, 0
+    #local done
+    jne done
+    xor eax, eax
+done:
+}
+ret_zero()
+ret_zero()
+\end{code}
+
+\produce{83 F8 00 75 02 31 C0}
+
+\noindent 重复两遍（两次展开各自 7 字节）。用 \verb|--emit-asm| 能看到新鲜名
+确实不同：
+
+\begin{code}
+jne ..@1.done
+..@1.done :
+jne ..@2.done
+..@2.done :
+\end{code}
+
+规则：
+
+\begin{itemize}
+  \item 只能出现在 \verb|#macro| 体内（\verb|#expr| / \verb|#const| 不适用），
+        可写在任意语句位置，包括嵌套块内。
+  \item 作用域从声明行到\textbf{所在 \texttt{\{\}} 块}结束（宏体本身也是一个块）。
+  \item 先声明后使用；\textbf{不得外泄}——块外再以标识符出现同名，定义时报
+        \tc{local 'tmp' escapes its block}。
+  \item 新鲜名粒度是「每次展开 $\times$ 每个声明点」；同一展开内循环多轮
+        \textbf{不变}，所以在循环体里用同名 \verb|#local| 定义标签会按普通
+        重复定义报错。
+  \item 同名重复声明、与形参同名、名字不是标识符，都报错。
+\end{itemize}
+
+\begin{code}
+#macro gen() {
+    #local tmp
+tmp: nop
+}
+gen()
+jmp tmp
+\end{code}
+
+报 \verb|error: undefined symbol 'tmp'|——宏外引用不到新鲜名（这正是它防撞名
+的原理）。
+
+\section{条件}
+\label{sec:cond}
+
+\begin{code}
+#if (cond) { ... } #elseif (cond) { ... } #else { ... }
+\end{code}
+
+\begin{itemize}
+  \item \verb|#if| / \verb|#elseif| 的条件\textbf{必须带括号}。
+  \item 没有 \verb|#else if|，写作 \verb|#elseif|；\verb|#else| 绑定最近
+        未配对的 \verb|#if|。
+  \item \verb|defined(name)|：\verb|name| 是 \verb|#const| / \verb|#var| /
+        \verb|#expr| 绑定时返回 1。
+  \item \verb|is_macro(name)|：\verb|name| 是宏时返回 1。
+\end{itemize}
+
+\begin{code}
+#macro kind(x: value) {
+    #if (x == 0) {
+        db 0x00
+    } #elseif (x < 10) {
+        db 0x01
+    } #else {
+        db 0xFF
+    }
+}
+kind(0)
+kind(5)
+kind(99)
+\end{code}
+
+\produce{00 01 FF}
+
+\begin{code}
+#const FLAG = 1
+#macro emit(x) { db x }
+#if (defined(FLAG)) { db 0x11 }
+#if (is_macro(emit)) { db 0x22 }
+\end{code}
+
+\produce{11 22}
+
+\section{循环}
+\label{sec:loop}
+
+\subsection{\texttt{\#while}}
+
+条件必须带括号，每轮求值。
+
+\begin{code}
+#var n = 0
+#while (n < 3) { db n; n = n + 1 }
+\end{code}
+
+\produce{00 01 02}
+
+\subsection{\texttt{\#repeat}}
+
+\begin{code}
+#repeat (3) {
+    db 0xAA
+}
+\end{code}
+
+\produce{AA AA AA}
+
+\noindent \verb|n| 在执行到该语句时求值，必须非负。
+
+\subsection{\texttt{\#for}}
+
+三种序列形式：列表字面量 \verb|[a, b, c]|、整数区间 \verb|a..b|、
+\verb|tokens| 参数。
+
+\begin{code}
+#for (i in 0..8 step 2) {
+    db i
+}
+\end{code}
+
+\produce{00 02 04 06}
+
+\noindent 区间是\textbf{左闭右开}：\verb|0..8| 给 0..7，写得 8 个数要写
+\verb|0..8|。
+
+\begin{code}
+#for (r in [ax, bx, cx]) {
+    push r
+}
+\end{code}
+
+\produce{66 50 66 53 66 51}
+
+\noindent 即 \verb|bits 64| 下 \verb|push ax| / \verb|push bx| /
+\verb|push cx| 各带 \verb|0x66|。区间规则：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}L@{}}
+\toprule
+写法 & 迭代值 \\
+\midrule
+\tc{0..8} & 0,1,2,3,4,5,6,7 \\
+\tc{8..0 step -1} & 8,7,…,1 \\
+\tc{8..-1 step -1} & 8,7,…,0 \\
+\tc{0..8 step 2} & 0,2,4,6 \\
+\bottomrule
+\end{tabularx}
+
+\verb|step 0| 报错；起点不满足方向条件时零次迭代。循环变量每轮新建绑定并
+遮蔽外层同名。
+
+\section{跳转}
+\label{sec:jump}
+
+\begin{code}
+#for (i in 0..8) {
+    #if (i == 3) { #break }
+    db i
+}
+\end{code}
+
+\produce{00 01 02}
+
+\begin{code}
+#for (i in 0..6) {
+    #if (i % 2 == 0) { #continue }
+    db i
+}
+\end{code}
+
+\produce{01 03 05}
+
+\verb|#return| 立即结束整个宏，可以从任意嵌套循环中直接返回：
+
+\begin{code}
+#macro first_three() {
+    #for (i in 0..10) {
+        #if (i == 3) { #return }
+        db i
+    }
+}
+first_three()
+db 0xEE
+\end{code}
+
+\produce{00 01 02 EE}
+
+\verb|#break| / \verb|#continue| 不在循环内、\verb|#return| 不在宏内，都是
+错误；\verb|#return expr| 是语法错误（\verb|#return| 不带值）。
+
+\section{作用域与卫生}
+\label{sec:scope}
+
+\begin{itemize}
+  \item 形参是\textbf{卫生的}：宏体内引用形参不会捕获调用点的同名符号。
+  \item 宏展开帧的父作用域是\textbf{全局}：宏体可读全局 \verb|#const| /
+        \verb|#var| / \verb|#expr| 与宏，但看不到调用点所在块的局部绑定。
+  \item \verb|#for| 循环变量与 \verb|#var| 按展开帧隔离。
+  \item 未声明的标识符保持字面，可以有意定义全局标签。
+  \item 编译期名字（其他宏、\verb|#const|、\verb|#expr|）在\textbf{执行时}
+        解析，因此后定义可见、重定义立即生效、支持互递归：
+\end{itemize}
+
+\begin{code}
+#macro call_helper() { helper() }
+#macro helper() { db 1 }
+call_helper()
+\end{code}
+
+\produce{01}
+
+汇编符号（标签、\verb|extern| 声明）则交给汇编器的符号表，在汇编期全局解析，
+与宏执行顺序无关。
+
+\section{表达式}
+\label{sec:exprs}
+
+原子：数字、字符串、标识符、\verb|$|、调用 \verb|NAME(args)|、\verb|(expr)|。
+
+一元：\verb|+| \verb|-| \verb|~| \verb|!|。二元优先级（低 → 高，除一元外均
+左结合）：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}L@{}}
+\toprule
+级别 & 运算符 \\
+\midrule
+1 & \texttt{\textbar\textbar} \\
+2 & \texttt{\&\&} \\
+3 & \texttt{\textbar} \\
+4 & \texttt{\textasciicircum} \\
+5 & \texttt{\&} \\
+6 & \tc{==} \tc{!=} \\
+7 & \tc{<} \tc{<=} \tc{>} \tc{>=} \\
+8 & \tc{<<} \tc{>>} \\
+9 & \tc{+} \tc{-} \\
+10 & \tc{*} \tc{/} \texttt{\%} \\
+\bottomrule
+\end{tabularx}
+
+求值规则：整数是 int64；加减乘按无符号回绕；\verb|>>| 是\textbf{算术}右移；
+\verb|&&| / \verb!||! 短路、结果 0/1；除零、\verb|INT64_MIN / -1|、移位位数
+不在 0..63 内都报错。
+
+\begin{note}
+\textbf{\texttt{\$} 不是编译期值}：它只能在汇编期求值（\verb|db| / \verb|dw|
+的操作数、指令的位移），出现在 \verb|#const| / \verb|#if| 之类的执行期表达式
+里报错。
+\end{note}
+
+\section{递归与上限}
+\label{sec:limits}
+
+递归默认允许，超限报错并给出调用链（\verb|gen_table -> gen_table -> ...|）。
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.6cm}L@{}}
+\toprule
+项 & 默认值 & 配置键 / 选项 \\
+\midrule
+宏展开深度 & 256 & \tc{max-depth} / \tc{--max-depth} \\
+\texttt{\#include} 嵌套 & 64 & \tc{max-include} / \tc{--max-include} \\
+单次循环迭代数 & 1000000 & \tc{max-rep} / \tc{--max-rep} \\
+\bottomrule
+\end{tabularx}
+
+\begin{code}
+#macro countdown(n: value) {
+    #if (n == 0) {
+        db 0
+    } #else {
+        db n
+        countdown(n - 1)
+    }
+}
+countdown(3)
+\end{code}
+
+\produce{03 02 01 00}
+
+% ================================================================ 第 5 章
+\chapter{汇编语句}
+\label{ch:stmt}
+
+一条汇编语句的形态是：
+
+\begin{code}
+[标签: ...] [伪指令 | 指令 | 宏调用]
+\end{code}
+
+先剥离开头的标签前缀链，再按语句体首记号判定这句话是什么。
+
+\section{标签}
+\label{sec:label}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.8cm}L@{}}
+\toprule
+写法 & 说明 \\
+\midrule
+\tc{name:} & 普通标签，同时成为局部标签的归属基 \\
+\tc{.name:} & 局部标签，完整名 \tc{<归属基>.name} \\
+\tc{..@N.name:} & \texttt{\#local} 新鲜名，由宏系统生成，源程序不能书写 \\
+\bottomrule
+\end{tabularx}
+
+\begin{code}
+start:  mov eax, 1
+.loop:  dec eax
+        jnz .loop
+again:  ret
+\end{code}
+
+\produce{B8 01 00 00 00 FF C8 75 FC C3}
+
+\noindent 即 \verb|jnz .loop| = \verb|75 FC|，跳到 $-4$。要点：
+
+\begin{itemize}
+  \item 标签可独占一条语句，也可作语句前缀；\textbf{一条语句允许连续多个标签}
+        前缀，都定义在当前位置：
+
+\begin{code}
+a: b: db 0xAA
+\end{code}
+
+        \produce{AA}
+
+  \item 在定义任何普通标签之前用 \verb|.name:| 报
+        \tc{local label '.name' without preceding non-local label}。
+  \item 标签值是地址：\verb|org| 基址 + 段在输出中的偏移 + 段内偏移。
+  \item 同一完整名重复定义报 \verb|duplicate symbol|；引用未定义符号报
+        \verb|undefined symbol|。
+  \item \verb|.name| 形式的\textbf{引用}先归属到当前归属基再查找。
+\end{itemize}
+
+\section{数据：\texttt{db} / \texttt{dw} / \texttt{dd} / \texttt{dq}}
+\label{sec:data}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.4cm}L@{}}
+\toprule
+伪指令 & 每个操作数宽度 & 值域 \\
+\midrule
+\tc{db} & 1 字节 & $-128$ … 255 \\
+\tc{dw} & 2 字节 & $-32768$ … 65535 \\
+\tc{dd} & 4 字节 & $-2^{31}$ … $2^{32}-1$ \\
+\tc{dq} & 8 字节 & int64 全域 \\
+\bottomrule
+\end{tabularx}
+
+\begin{code}
+db 1, 2, 0xFF
+db "AB", 0x21
+dw 0x1234, 0x5678
+dd -1
+dq 0x1122334455667788
+\end{code}
+
+\produce{01 02 FF 41 42 21 34 12 78 56 FF FF FF FF 88 77 66 55 44 33 22 11}
+
+\noindent 值域超出报错：
+
+\begin{code}
+db 256
+\end{code}
+
+报 \verb|error: value 256 out of range for db|。
+
+字符串只在 \verb|db| 中合法（逐字节写出、不追加 NUL、空串不产字节）；出现在
+其他宽度或指令操作数里报错。
+
+\verb|$| 是当前位置，同一语句内按操作数写出的先后顺序\textbf{逐个}求值：
+
+\begin{code}
+db 1
+dw $, $ + 1
+\end{code}
+
+\produce{01 01 00 04 00}
+
+\noindent 第一个 \verb|$| 求值时偏移是 1，第二个 \verb|$| 求值时已经把前一个
+\verb|dw| 的 2 字节算进去（偏移 3），所以 \verb|$ + 1| = 4。
+
+\section{浮点：\texttt{float} / \texttt{double}}
+\label{sec:float}
+
+\begin{code}
+float 1.5
+double -2.5
+float 0x3f800000
+\end{code}
+
+\produce{00 00 C0 3F \textbar{} 00 00 00 00 00 00 04 C0 \textbar{} 00 00 80 3F}
+
+\noindent 即 \verb|1.5f|、$-2.5$ 的双精度、以及用整数位模式写的 \verb|1.0f|。
+操作数可以是浮点字面量（可带一元 \verb|+| / \verb|-|）、整数表达式（取低
+32/64 位作位模式）或整数位模式字面量。
+
+\section{保留空间：\texttt{resb} / \texttt{resw} / \texttt{resd} / \texttt{resq}}
+\label{sec:resb}
+
+\begin{code}
+db 0xAA
+resb 3
+db 0xBB
+resw 1
+\end{code}
+
+\produce{AA 00 00 00 BB 00 00}
+
+\noindent 即 flat binary 中写零。四个宽度同名同义：
+
+\begin{code}
+resb 1
+resw 1
+resd 1
+resq 1
+db 0xFF
+\end{code}
+
+\produce{00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF}
+
+\noindent 即 1+2+4+8 = 15 字节零，再一个 \verb|FF|。计数必须是\textbf{第一趟
+就能确定的纯常量}：不得引用符号、不得用 \verb|$|、不得为负。重复语句用
+\verb|#repeat|：
+
+\begin{code}
+#repeat (2) { resb 2 }
+\end{code}
+
+\section{对齐：\texttt{align n[, fill]}}
+\label{sec:align}
+
+\begin{code}
+db 1
+align 4
+db 2
+align 8, 0xCC
+db 3
+\end{code}
+
+\produce{01 00 00 00 02 CC CC CC 03}
+
+\noindent 第一次补 3 个 0 到偏移 4，第二次补 3 个 \verb|0xCC| 到偏移 8。
+\verb|n| 必须是正的 2 的幂；对齐只影响\textbf{当前段}。
+
+\section{\texttt{org}}
+\label{sec:org}
+
+\begin{code}
+org expr
+\end{code}
+
+\begin{itemize}
+  \item 必须是\textbf{第一条汇编语句}（其前不允许标签、数据、\verb|section|
+        或其他产生输出的语句）；至多一次；表达式只含常量（不含符号与 \verb|$|）。
+  \item \verb|cpu| 不产生输出，可以出现在 \verb|org| 之前。
+  \item 表达式只含常量：\verb|org base + 0x100| 非法，\verb|org 0x7C00| 合法。
+\end{itemize}
+
+\begin{code}
+bits 16
+org 0x7C00
+here: jmp here
+dw here
+\end{code}
+
+\produce{EB FE 00 7C}
+
+\noindent 即 \verb|jmp here| 短跳到自身；\verb|dw here| 写出 \verb|0x7C00|。
+\verb|-f elf64| 下报 \verb|org requires flat binary output|。
+
+\section{\texttt{section}}
+\label{sec:section}
+
+\begin{code}
+section name                 // 切段，不存在则创建
+section name(attrs)          // 仅 elf64：首次出现时声明属性
+\end{code}
+
+\begin{itemize}
+  \item 默认段 \verb|.text|；切换本身不产生字节。
+  \item \textbf{flat binary}：各段按\textbf{首次出现}的顺序拼接，段内按语句
+        顺序，段间\textbf{无对齐填充}。
+\end{itemize}
+
+\begin{code}
+org 0x100
+section .text
+start: db 0xAA
+section .data
+msg: db "hi"
+section .text
+      dw msg
+\end{code}
+
+\produce{AA 03 01 68 69}
+
+\noindent \verb|.text| 先出现（3 字节：\verb|AA| 与 \verb|dw msg|），
+\verb|.data| 在后（2 字节）；\verb|msg| 的值是 \verb|0x100 + 3 = 0x103|，
+所以 \verb|dw msg| 是 \verb|03 01|。
+
+\begin{itemize}
+  \item \textbf{elf64}：符号值是\textbf{节内偏移}（地址交给链接器），段属性
+        写法为 \verb|section .data(write, align=16)|：
+\end{itemize}
+
+\begin{code}
+section .text
+entry: ret
+section .data(write, align=16)
+value: dq 0
+\end{code}
+
+清单确认属性被记录：
+
+\begin{code}
+; section .text
+    3  00000000                           section .text
+    4  00000000  C3                       entry: ret
+; section .data
+    5  00000000                           section .data (write, align = 16)
+    6  00000000  00 00 00 00 00 00 00 00  value: dq 0
+\end{code}
+
+\begin{itemize}
+  \item 属性表：类型 \verb|progbits|（默认，有文件内容）/ \verb|nobits|
+        （只占大小），二者互斥；旗标 \verb|exec| / \verb|write| /
+        \verb|alloc|；\verb|align=N|（正的 2 的幂，默认 1）。公认默认：
+        \verb|.text| = exec+alloc、\verb|.data| = write+alloc、
+        \verb|.bss| = nobits+write+alloc，其余节名 = alloc+progbits。
+  \item 属性只在节首次出现时声明，重开时再写报
+        \verb|section '<name>' attributes already declared|。
+  \item flat binary 下写属性报 \verb|section attributes require elf64 output|。
+\end{itemize}
+
+\section{\texttt{bits}}
+\label{sec:bits}
+
+\begin{code}
+bits 16 | bits 64
+\end{code}
+
+不产生字节，可多次切换，每条语句按当时的位宽编码，默认 \verb|bits 64|。
+
+\begin{code}
+bits 16
+mov ax, bx
+bits 64
+mov rax, rbx
+\end{code}
+
+\produce{89 D8 48 89 D8}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.6cm}L@{}}
+\toprule
+项 & \tc{bits 64}（默认） & \tc{bits 16} \\
+\midrule
+默认操作数 & 32 位（16 位补 \tc{0x66}） & 16 位（不补 \tc{0x66}） \\
+内存基址/变址 & \tc{rax} 一类的 64 位寄存器、可 scale/SIB &
+  \tc{bx} / \tc{bp} / \tc{si} / \tc{di} 组合，无 SIB、无 scale \\
+近分支 & rel32 & rel16（短分支仍 rel8） \\
+可用编码 & REX、VEX、EVEX & 无 64 位寄存器、无 \tc{[rel]} \\
+\bottomrule
+\end{tabularx}
+
+\verb|bits 32| \textbf{未实现}，报
+\verb|32-bit output is not implemented yet; use bits 16 or bits 64|，不会静默
+按 64 位处理。\verb|bits 16| 只支持 flat binary。
+
+\section{\texttt{cpu}}
+\label{sec:cpu}
+
+\begin{code}
+cpu <型号|指令集|all>
+\end{code}
+
+设定后续指令允许使用的能力；不产生字节；可多次出现，只影响其后语句；名称
+大小写不敏感，比较时忽略 \verb|-|、\verb|_|、\verb|.|（\verb|sse4.1| $\equiv$
+\verb|sse41|）。
+
+\begin{code}
+bits 16
+cpu 286
+movzx ax, al
+\end{code}
+
+\produce{0F B6 C0}
+
+\noindent 即 286 有 \verb|0F| 映射。
+
+\begin{code}
+bits 16
+cpu 8086
+shl ax, 2
+\end{code}
+
+报 \verb|error: instruction 'shl' requires 80186, which is not enabled by cpu '8086'|（\verb|C1| 形式是 186 才有的；计数为 1 的 \verb|D1| 属 8086）。
+
+型号名受位宽约束：\verb|bits 64| 下 \verb|cpu 386| 报
+\verb|cpu '386' cannot execute 64-bit code|；\verb|cpu all| 取消限制。名称
+解析顺序是先 \verb|[cpu]| 型号名、再 \verb|[isa]| 指令集键；数据来源是
+\verb|tools/cpus.dat|（经 \verb|tools/gen_cpu_tables.py| 生成
+\verb|src/lang_cpu_tables.h|）。
+
+\begin{note}
+\textbf{已知边界}：\verb|cpu 8086| 目前只门控 186 专有形式（\verb|pusha| /
+\verb|ins*| / \verb|leave| / \verb|shl ax, 2| / \verb|imul| 三操作数等）；
+\verb|0F| 映射（\verb|movzx| / \verb|cmovcc| / \verb|cpuid|）与 286/386 的
+边界尚未门控，见第 \ref{sec:known-limits} 节。
+\end{note}
+
+\section{\texttt{global} / \texttt{extern}}
+\label{sec:global}
+
+\begin{code}
+global name[, ...]
+extern name[, ...]
+\end{code}
+
+\begin{itemize}
+  \item 只在 \verb|-f elf64| 下有效；flat binary 下报
+        \verb|'global' requires elf64 output|。
+  \item \verb|global| 可在定义之前写（前置声明），第一趟末校验必须已定义，
+        否则报 \tc{global symbol 'x' is not defined}。
+  \item \verb|extern| 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
+        同时 \verb|global| 与 \verb|extern| 都报错；重复声明幂等。
+  \item 无隐式 extern：未定义且未声明 extern 的符号维持 \verb|undefined symbol|。
+\end{itemize}
+
+\begin{code}
+global entry
+extern puts
+section .text
+entry: call puts
+\end{code}
+
+清单：
+
+\begin{code}
+    1  00000000                           global entry
+    2  00000000                           extern puts
+; section .text
+    3  00000000                           section .text
+    4  00000000  E8 00 00 00 00           entry: call puts
+\end{code}
+
+\noindent \verb|call puts| 的 4 字节位移留 0，交给重定位（\verb|R_X86_64_PLT32|）。
+
+\section{符号解析与 \texttt{\$}}
+\label{sec:sym}
+
+\begin{itemize}
+  \item 两趟：第一趟算每条语句的大小、收集符号定义；第二趟求值并写字节。
+        允许前向引用。
+\end{itemize}
+
+\begin{code}
+dw later
+later: db 1
+dw $
+\end{code}
+
+\produce{02 00 01 03 00}
+
+\noindent 即 \verb|later| = 2（前向引用在第二趟解析），\verb|$| = 3。
+
+\begin{itemize}
+  \item 数据伪指令的大小只依赖操作数个数与宽度，与表达式值无关；指令的大小
+        由助记符与操作数形态决定；直接分支在自动松弛模式下要迭代到稳定。
+  \item elf64 下任何符号引用都产生重定位（含本地标签），例外是本地短分支与
+        \verb|extern| 目标固定 near。带重定位的字段不做值域检查。
+\end{itemize}
+
+% ================================================================ 第 6 章
+\chapter{操作数与寻址}
+\label{ch:operand}
+
+\section{寄存器}
+\label{sec:reg}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}L@{}}
+\toprule
+类别 & 名字 \\
+\midrule
+8 位 & \tc{al} \tc{cl} \tc{dl} \tc{bl} \tc{ah} \tc{ch} \tc{dh} \tc{bh}
+       \tc{spl} \tc{bpl} \tc{sil} \tc{dil} \tc{r8b}–\tc{r15b} \\
+16 位 & \tc{ax} \tc{cx} \tc{dx} \tc{bx} \tc{sp} \tc{bp} \tc{si} \tc{di}
+        \tc{r8w}–\tc{r15w} \\
+32 位 & \tc{eax} \tc{ecx} \tc{edx} \tc{ebx} \tc{esp} \tc{ebp} \tc{esi}
+        \tc{edi} \tc{r8d}–\tc{r15d} \\
+64 位 & \tc{rax} \tc{rcx} \tc{rdx} \tc{rbx} \tc{rsp} \tc{rbp} \tc{rsi}
+        \tc{rdi} \tc{r8}–\tc{r15} \\
+段寄存器 & \tc{es} \tc{cs} \tc{ss} \tc{ds}（\tc{bits 16} 下可作
+           \tc{mov} / \tc{push} / \tc{pop} 对象） \\
+向量 & \tc{xmm0}–\tc{xmm15}、\tc{ymm0}–\tc{ymm15}、\tc{zmm0}–\tc{zmm31} \\
+掩码 & \tc{k0}–\tc{k7} \\
+x87 & \tc{st}（= \tc{st(0)}）、\tc{st(0)}–\tc{st(7)} \\
+\bottomrule
+\end{tabularx}
+
+名字大小写不敏感。高字节寄存器（\verb|ah| / \verb|ch| / \verb|dh| /
+\verb|bh|）不能与需要 REX 的寄存器同时出现；\verb|spl| / \verb|bpl| /
+\verb|sil| / \verb|dil| 总是带 REX。
+
+\section{内存操作数}
+\label{sec:mem}
+
+\textbf{64 位模式}：\verb|[base + index*scale + disp]|，\verb|scale| 为
+1/2/4/8，三段都可省略。
+
+\begin{code}
+mov eax, [rbx + 8]
+mov eax, [rbx + rcx*4 + 16]
+mov eax, [rsp]
+mov eax, [0x1000]
+\end{code}
+
+\produce{8B 43 08 \textbar{} 8B 44 8B 10 \textbar{} 8B 04 24 \textbar{} 8B 04 25 00 10 00 00}
+
+\begin{itemize}
+  \item \verb|[rel expr]|：RIP 相对；\verb|[abs expr]|：显式绝对（\verb|disp32|）。
+  \item flat binary 下符号地址是绝对值；elf64 下\textbf{默认 RIP 相对}
+        （\verb|[sym]| 等价 \verb|[rel sym]|）。
+  \item elf64 下 \verb|[base+sym]| / \verb|[index*scale+sym]| 报错（带寄存器的
+        符号位移无法重定位）。
+\end{itemize}
+
+\textbf{16 位模式}（\verb|bits 16|）：只有 SDM 表 2-2 的 8 种 rm 形态——
+\verb|bx+si|、\verb|bx+di|、\verb|bp+si|、\verb|bp+di|、\verb|si|、
+\verb|di|、\verb|bp|、\verb|bx|；没有基址变址时是 \verb|mod=00,rm=110| +
+disp16 绝对地址。
+
+\begin{code}
+bits 16
+mov ax, [bx+si]
+mov ax, [bp+di+4]
+mov ax, [bx-1]
+mov ax, [0x1234]
+\end{code}
+
+\produce{8B 00 \textbar{} 8B 43 04 \textbar{} 8B 47 FF \textbar{} A1 34 12}
+
+\noindent 最后一条走了 8086 的 \verb|A0|–\verb|A3| 短形式。非法组合各有专门
+诊断，例如：
+
+\begin{code}
+bits 16
+mov ax, [eax]
+\end{code}
+
+报 \verb|error: address register must be bx, bp, si or di in 16-bit mode|。
+\verb|[bx*2]|、\verb|[si+di]|、\verb|[bx+bp]| 同理。
+
+\section{宽度前缀}
+\label{sec:sizepfx}
+
+内存操作数没有寄存器可推导宽度时，必须写 \verb|byte| / \verb|word| /
+\verb|dword| / \verb|qword|（x87 还有 \verb|tword|）。
+
+\begin{code}
+mov byte [rax], 1
+inc word [rax]
+\end{code}
+
+\produce{C6 00 01 \textbar{} 66 FF 00}
+
+\begin{code}
+inc [rax]
+\end{code}
+
+报 \verb|error: operand size required for 'inc' (add byte/word/dword/qword)|。
+
+\begin{note}
+宽度前缀\textbf{只接受内存操作数}。\verb|push word 0x1234| 报
+\verb|size prefix requires a memory operand|——立即数的宽度由形式与值域决定，
+不允许用前缀强指（NASM 在这里接受）。
+\end{note}
+
+\section{立即数与 \texttt{strict}}
+\label{sec:imm}
+
+常量立即数按值域自动选短/宽形式（$-128..127$ 用 \verb|83 /N ib|，否则
+\verb|81 /N iz|）；\textbf{含符号引用}的立即数一律用宽形式（保证两趟长度
+稳定）。
+
+\verb|strict byte| / \verb|word| / \verb|dword| / \verb|qword| 写在
+\textbf{立即数操作数前}，强制指定编码宽度：
+
+\begin{code}
+add rax, 5
+add rax, strict byte 5
+add rax, strict dword 5
+\end{code}
+
+\produce{48 83 C0 05 \textbar{} 48 83 C0 05 \textbar{} 48 81 C0 05 00 00 00}
+
+\noindent 第一条自动选了短形式，第二条强制短，第三条强制宽。
+
+\verb|strict| 只允许出现在立即数上：\verb|strict byte rax| 报错；
+\verb|strict 5| 报错；无对应宽度的形式报错（\verb|add rax, strict word 5|）。
+
+\verb|mov reg64, imm| 是符号扩展的 imm32；要完整 64 位立即数用 \verb|movabs|。
+
+\section{分支与松弛}
+\label{sec:branch}
+
+直接分支的目标是标签或表达式。\verb|call| 固定 rel32；\verb|jmp| / \verb|jcc|
+在 \verb|auto| 模式下从 rel8 开始，目标超范围才升级 rel32。
+
+\begin{code}
+jmp near_label
+db 0x90, 0x90
+near_label:
+\end{code}
+
+\produce{EB 02 90 90}
+
+\noindent 即 rel8，跳 2 字节。
+
+\begin{code}
+tatum --no-config --frontend lang --branch-relax none -o out.bin in.asm
+\end{code}
+
+同样的源码产物变成 \verb|E9 02 00 00 00 90 90|（固定 rel32）。
+
+\verb|loop| / \verb|loope| / \verb|loopne| / \verb|jcxz| 只有 rel8 形式，不参与
+松弛，超范围报 \tc{branch target out of range}。
+
+\section{前缀词：\texttt{rep} / \texttt{lock} / 段前缀}
+\label{sec:pfx}
+
+前缀词写在\textbf{语句首}，与指令\textbf{同一语句}（不跨行），不能叠加。
+
+\begin{code}
+rep movsb
+lock inc dword [rax]
+repe cmpsb
+\end{code}
+
+\produce{F3 A4 \textbar{} F0 FF 00 \textbar{} F3 A6}
+
+可用前缀词：\verb|rep|、\verb|repe| / \verb|repz|、\verb|repne| /
+\verb|repnz|、\verb|lock|，以及四个段寄存器名（段前缀词，只在 \verb|bits 16|）。
+
+\subsection{段超越}
+
+段寄存器写在\textbf{方括号外}、紧贴内存操作数：
+
+\begin{code}
+bits 16
+mov ax, es:[bx]
+mov al, cs:[bx]
+\end{code}
+
+\produce{26 8B 07 \textbar{} 2E 8A 07}
+
+\begin{itemize}
+  \item 只接受方括号外的写法：\verb|[es:bx]| 报
+        \tc{segment override must be written outside the brackets}。
+  \item 整条指令最多一个段超越。
+  \item 「前缀语句」写法 \verb|es mov ax, [bx]| 报错——这是刻意的偏离，
+        避免同一件事有两种写法。
+\end{itemize}
+
+\subsection{段前缀词（隐含内存访问）}
+
+\verb|xlat| / \verb|lods*| / \verb|movs*| / \verb|cmps*| 的源操作数由指令
+隐含（\verb|DS:[SI]| 或 \verb|DS:[BX+AL]|），没有方括号可挂，此时段寄存器
+可作\textbf{语句首词}：
+
+\begin{code}
+bits 16
+cs xlatb
+ss lodsb
+cs movsb
+\end{code}
+
+\produce{2E D7 \textbar{} 36 AC \textbar{} 2E A4}
+
+\begin{itemize}
+  \item 只对 \verb|xlat| / \verb|xlatb|、\verb|lods*|、\verb|movs*|、
+        \verb|cmps*| 开放。
+  \item \verb|stos*| / \verb|scas*| 拒绝：它们唯一的内存访问是 \verb|ES:[DI]|，
+        而 ES 不可超越：
+
+\begin{code}
+bits 16
+cs stosb
+\end{code}
+
+        报（诊断原文）：
+
+\begin{code}
+error: the ES segment of 'stosb' cannot be overridden: its only memory access is ES:[DI]
+\end{code}
+
+  \item 有显式操作数时仍写 \verb|cs:[bx]|，不要写前缀词。
+\end{itemize}
+
+\section{远指针与近间接分支（\texttt{bits 16}）}
+\label{sec:far}
+
+\begin{code}
+bits 16
+jmp 0x1234:0x5678
+call 0x1234:0x5678
+jmp far [bx]
+call far [bx]
+les ax, [bx]
+lds ax, [bx]
+jmp ax
+call ax
+jmp [bx]
+\end{code}
+
+\produce{EA 78 56 34 12 \textbar{} 9A 78 56 34 12 \textbar{} FF 2F \textbar{}
+FF 1F \textbar{} C4 07 \textbar{} C5 07 \textbar{} FF E0 \textbar{} FF D0 \textbar{} FF 27}
+
+\begin{itemize}
+  \item 远指针的字节序是\textbf{先 off16、后 seg16}；\verb|seg| / \verb|off|
+        必须是 16 位常量（含符号报 \verb|far pointer operands must be constants|）。
+  \item \verb|jmp far <seg>:<off>| 里的 \verb|far| 是冗余但允许的。
+  \item \verb|jmp far [mem]| = \verb|FF /5|，\verb|call far [mem]| =
+        \verb|FF /3|；\textbf{远间接必须写 \texttt{far}}，\verb|far| 不会被
+        静默丢弃。
+  \item 近间接：\verb|jmp r16/mem| = \verb|FF /4|，\verb|call r16/mem| =
+        \verb|FF /2|；裸内存按 16 位默认宽度编码，\verb|word| 等价，可与
+        段超越组合（\verb|jmp es:[bx]| = \verb|26 FF 27|）。
+  \item 16 位下远指针只有 m16:16，\verb|dword| 前缀报错（m16:32 要
+        \verb|bits 32|）。
+\end{itemize}
+
+\section{EVEX 装饰符}
+\label{sec:evex}
+
+装饰符紧贴操作数，按位置生效：掩码与舍入只允许目的操作数，广播只允许
+ModRM.rm 的内存操作数。
+
+\begin{code}
+cpu avx512f
+vmovdqu32 zmm0{k1}{z}, [rax]
+vaddps zmm1, zmm2, dword [rax]{1to16}
+vaddss xmm1{rn-sae}, xmm2, xmm3
+vaddps zmm1{k1}{z}, zmm2, zmm3
+\end{code}
+
+\produce{62 F1 7E C9 6F 00 \textbar{} 62 F1 6C 58 58 08 \textbar{}
+62 F1 6E 18 58 CB \textbar{} 62 F1 6C C9 58 CB}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{4.4cm}L@{}}
+\toprule
+装饰符 & 位置 & 说明 \\
+\midrule
+\tc{{k1}}–\tc{{k7}} & 目的操作数 & 写掩码，编进 \tc{EVEX.aaa} \\
+\tc{{z}} & 目的操作数（紧跟掩码） & 零化，\tc{k0} 目的不允许 \\
+\tc{{1toN}} & ModRM.rm 的内存操作数 & 广播，N 必须与向量宽度/元素宽度匹配 \\
+\tc{{sae}} & 目的操作数 & 只接受 SAE 的形式才能用 \\
+\tc{{rn-sae}}…\tc{{rz-sae}} & 目的操作数 & 舍入模式，只接受 ER 的形式才能用 \\
+\bottomrule
+\end{tabularx}
+
+写错位置报错而不是静默忽略；数量不匹配也给专门诊断：
+
+\begin{code}
+cpu avx512f
+vaddps zmm1, zmm2, dword [rax]{1to8}
+\end{code}
+
+报（诊断原文）：
+
+\begin{code}
+error: invalid broadcast count '{1to8}' for 'vaddps' (vector width 64, element 4 bytes)
+\end{code}
+
+\textbf{权限不能互推}：\verb|vaddps| / \verb|vdivps| / \verb|vsqrtps| 属 ER
+（可带舍入，裸 \verb|{sae}| 报错）；\verb|vmaxps| / \verb|vminps| /
+\verb|vgetexpps| 属 SAE（只收裸 \verb|{sae}|）；\verb|vrangess| /
+\verb|vrangesd| 两者都不收。出现装饰符时即使操作数是 xmm/ymm 也强制走 EVEX
+编码。
+
+\section{VSIB：gather / scatter}
+\label{sec:vsib}
+
+变址位置可以放向量寄存器（VSIB），用于 \verb|vgather*| / \verb|vscatter*|；
+此时向量寄存器只能作变址、不能作基址。
+
+\begin{code}
+cpu skylake-avx512
+vgatherdps zmm1{k1}, [rax+zmm2]
+\end{code}
+
+\produce{62 F2 7D 49 92 0C 10}
+
+宽度组合由助记符决定、不能自由选：\verb|dps| / \verb|dd|、\verb|qpd| /
+\verb|qq| 的变址与目的（scatter 为源）同宽；\verb|dpd| / \verb|dq| 的变址
+元素是 dword；\verb|qps| / \verb|qd| 的变址比目的宽一档。掩码 \verb|{k}|
+可省略（省略时 \verb|EVEX.aaa=0|，与 NASM 字节一致，SDM 视为非法），
+\verb|{z}| 一律拒绝。
+
+% ================================================================ 第 7 章
+\chapter{指令清单}
+\label{ch:insns}
+
+\section{覆盖规模}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}L@{}}
+\toprule
+指标 & 数值 \\
+\midrule
+\tc{tools/insns.dat} 数据行 & 2557 行（含注释） \\
+编码形式 & 2209 个 \\
+助记符 & 1042 个 \\
+\bottomrule
+\end{tabularx}
+
+指令表是单一数据源：\verb|tools/gen_insn_tables.py| 生成
+\verb|src/lang_insn_tables.h|，新增指令只改数据文件。完整形式表以
+\verb|tools/insns.dat| 为准，本章只给按族的索引。
+
+\section{条件码}
+
+\verb|jcc|、\verb|setcc|、\verb|cmovcc| 共用同一套条件码：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.4cm}L@{}}
+\toprule
+条件 & 别名 & 含义 \\
+\midrule
+\tc{o} / \tc{no} & — & 溢出 / 未溢出 \\
+\tc{b} & \tc{c}、\tc{nae} & 低于（无符号） \\
+\tc{ae} & \tc{nb}、\tc{nc} & 不低于 \\
+\tc{e} & \tc{z} & 相等 \\
+\tc{ne} & \tc{nz} & 不等 \\
+\tc{be} & \tc{na} & 不高于（无符号） \\
+\tc{a} & \tc{nbe} & 高于（无符号） \\
+\tc{s} / \tc{ns} & — & 符号位为 1 / 0 \\
+\tc{p} & \tc{pe} & 奇偶为偶 \\
+\tc{np} & \tc{po} & 奇偶为奇 \\
+\tc{l} & \tc{nge} & 小于（有符号） \\
+\tc{ge} & \tc{nl} & 不小于 \\
+\tc{le} & \tc{ng} & 不大于（有符号） \\
+\tc{g} & \tc{nle} & 大于（有符号） \\
+\bottomrule
+\end{tabularx}
+
+\section{按族的索引}
+
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}L@{}}
+\toprule
+族 & 说明与代表助记符 \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+数据传送 & \tc{mov}、\tc{movabs}、\tc{lea}、\tc{push}、\tc{pop}、\tc{xchg}、
+  \tc{bswap}、\tc{movsx} / \tc{movzx}、\tc{cmovcc}、\tc{setcc} \\
+算术逻辑 & \tc{add} / \tc{adc} / \tc{sub} / \tc{sbb}、\tc{and} / \tc{or} /
+  \tc{xor}、\tc{cmp} / \tc{test}、\tc{inc} / \tc{dec} / \tc{neg} / \tc{not}、
+  \tc{imul} / \tc{mul} / \tc{div} / \tc{idiv} \\
+移位旋转 & \tc{shl} / \tc{sal} / \tc{shr} / \tc{sar}、\tc{rol} / \tc{ror} /
+  \tc{rcl} / \tc{rcr} \\
+位操作 & \tc{bt} / \tc{bts} / \tc{btr} / \tc{btc}、\tc{bsf} / \tc{bsr}、
+  \tc{popcnt}、\tc{lzcnt} / \tc{tzcnt} \\
+转换 & \tc{cbw} / \tc{cwde} / \tc{cdqe}、\tc{cwd} / \tc{cdq} / \tc{cqo} \\
+控制转移 & \tc{jmp} / \tc{call} / \tc{ret}（\tc{retn}）/ \tc{nop} / \tc{int} /
+  \tc{int3} / \tc{syscall}、\tc{jcc}、\tc{loop} / \tc{loope}（\tc{loopz}）/
+  \tc{loopne}（\tc{loopnz}）/ \tc{jcxz} \\
+串操作 & \tc{movs*} / \tc{cmps*} / \tc{stos*} / \tc{lods*} / \tc{scas*} /
+  \tc{ins*} / \tc{outs*} / \tc{xlat} / \tc{xlatb}，可配 \tc{rep} / \tc{repe} /
+  \tc{repne} \\
+标志与系统 & \tc{clc} / \tc{stc} / \tc{cmc}、\tc{cld} / \tc{std}、
+  \tc{lahf} / \tc{sahf}、\tc{hlt} / \tc{ud2}、\tc{cpuid} / \tc{rdtsc} /
+  \tc{rdmsr} / \tc{wrmsr}、\tc{lgdt} / \tc{lidt} / \tc{sgdt} / \tc{sidt}、
+  \tc{sldt} / \tc{str} / \tc{smsw} / \tc{lmsw} / \tc{lldt} / \tc{ltr} /
+  \tc{verr} / \tc{verw} \\
+x87 & \tc{fld} / \tc{fst} / \tc{fstp} / \tc{fild} / \tc{fistp} / \tc{fisttp}、
+  \tc{fadd} / \tc{fsub} / \tc{fmul} / \tc{fdiv} 族、\tc{fcom} / \tc{fucom} 族、
+  \tc{fxch}、\tc{fldz} / \tc{fld1}、\tc{fstsw} / \tc{fnstsw} \\
+MMX & 70 个助记符（\tc{paddb} 一族、\tc{pmullw}、\tc{pack*}、\tc{pshufw} 等，
+  含 SSE/SSE2 追加的 MMX 形式） \\
+SSE / SSE2 & 标量浮点 \tc{addss} / \tc{addsd} 等、打包浮点 \tc{addps} /
+  \tc{addpd} 等、打包整数 \tc{padd*} / \tc{psub*} / \tc{pcmpeq*} /
+  \tc{punpck*} 等、\tc{movaps} / \tc{movups} / \tc{movdqa} / \tc{movdqu} \\
+SSE3 / SSSE3 / SSE4 & \tc{haddps} / \tc{movsldup} / \tc{lddqu}、
+  \tc{pshufb} / \tc{phadd*} / \tc{pmaddubsw} / \tc{palignr}、\tc{blend*} /
+  \tc{dpps} / \tc{roundps} / \tc{pmovsx*} / \tc{pmovzx*} / \tc{ptest} /
+  \tc{pcmpistri} \\
+AVX / AVX2 & \tc{vaddps} 等三操作数形式、\tc{vmovdqu} / \tc{vmovnt*}、
+  \tc{vperm2f128} / \tc{vpermilps} / \tc{vmaskmovps}、\tc{vpadd*} /
+  \tc{vpshufb} / \tc{vpmaskmovd} \\
+AVX-512（EVEX） & \tc{vaddps} / \tc{vpaddd} / \tc{vpxord}、
+  \tc{vmovdqu8/16/32/64}、\tc{vpbroadcastd/q}、\tc{vpslld} / \tc{vprold} /
+  \tc{vpsllvq}、\tc{vpternlogd/q}、\tc{vshufi32x4}、\tc{vpermi2d} /
+  \tc{vpermt2d}、\tc{vscalefps} / \tc{vgetexpps} / \tc{vrcp14ps}、
+  \tc{vplzcntd} / \tc{vpconflictd}、\tc{vcompressps} / \tc{vexpandps}、
+  \tc{vpmovdb} 族 \\
+AVX-512 掩码寄存器 & \tc{kand} / \tc{kandn} / \tc{kor} / \tc{kxor} /
+  \tc{kxnor} / \tc{kadd} / \tc{knot} / \tc{kshiftl} / \tc{kshiftr} /
+  \tc{kunpck*} / \tc{ktest} / \tc{kortest} / \tc{kmov} \\
+gather / scatter & \tc{vgatherdps} / \tc{vgatherdpd} / \tc{vgatherqps} /
+  \tc{vgatherqpd}、\tc{vpgatherdd} / \tc{dq} / \tc{qd} / \tc{qq}、
+  \tc{vscatter*}、\tc{vpscatter*}、AVX512PF 的 16 个预取形式 \\
+其他 & 位计数/CRC/字节序（\tc{crc32} / \tc{bswap}）、随机数（\tc{rdrand} /
+  \tc{rdseed}）、端口 I/O（\tc{in} / \tc{out} / \tc{ins*} / \tc{outs*}）、
+  缓存控制（\tc{prefetch*} / \tc{clflush} / \tc{clflushopt}） \\
+\end{xltabular}
+
+\textbf{取向}：这是「常用子集」，不是全指令集。AVX-512 覆盖 EVEX 首批与
+BW/DQ/CD/ER/PF/VL 的主要族；3DNow! 无数据行；COFF/Mach-O 无目标文件格式。
+
+% ================================================================ 第 8 章
+\chapter{输出}
+\label{ch:output}
+
+\section{flat binary（默认）}
+\label{sec:bin}
+
+\begin{code}
+tatum --no-config --frontend lang -f bin -o out.bin in.asm
+\end{code}
+
+\begin{itemize}
+  \item 各段按首次出现顺序拼接，段内按语句顺序，段间无对齐填充。
+  \item 地址 = \verb|org| 基址 + 段在输出中的偏移 + 段内偏移；\verb|resb| 写零。
+  \item 不给 \verb|-o| 时写标准输出（Windows 下为二进制模式）。
+\end{itemize}
+
+\section{ELF64 目标文件}
+\label{sec:elf64}
+
+\begin{code}
+tatum --no-config --frontend lang -f elf64 -o m.o m.asm
+\end{code}
+
+\begin{itemize}
+  \item 产出 ELF64 ET\_REL；符号值为节内偏移，地址由链接器决定。
+  \item 节属性、\verb|global| / \verb|extern|、重定位在这里才有意义。
+  \item 内存操作数默认 RIP 相对；\verb|[rel ...]| / \verb|[abs ...]| 可显式覆盖。
+  \item \verb|org|、\verb|bits 16|、\verb|global| / \verb|extern| 之外的
+        flat-only 特性会报错。
+\end{itemize}
+
+写入形态 → 重定位类型：
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}p{4.6cm}L@{}}
+\toprule
+写入形态 & 重定位 & 加数 \\
+\midrule
+\tc{db/dw/dd/dq sym+off} & \tc{R_X86_64_8/16/32/64} & \tc{off} \\
+\tc{mov r64, sym} & \tc{R_X86_64_64}（强制 movabs 形式） & 0 \\
+\tc{mov r32, sym} & \tc{R_X86_64_32} & 0 \\
+直接 \tc{call/jmp/jcc sym} & \tc{R_X86_64_PLT32} & \tc{disp - 4} \\
+内存 \tc{[sym+off]}（默认 RIP 相对） & \tc{R_X86_64_PC32} & \tc{off - 4} \\
+\tc{[abs sym]} & \tc{R_X86_64_32S} & 0 \\
+\tc{$} 写入数据/立即数 & 对节符号重定位 & 节内偏移 \\
+\bottomrule
+\end{tabularx}
+
+\noindent \verb|常量 - sym| 的语义是「符号恒以正号参与」（链接结果 = S +
+addend），与 NASM 一致。
+
+\section{清单（listing）}
+\label{sec:listing}
+
+\begin{code}
+tatum --no-config --frontend lang -f bin -l out.lst -o out.bin in.asm
+\end{code}
+
+\begin{code}
+; tatum listing for in.asm
+; format bin
+    1  0000                           bits 16
+    2  7C00                           org 0x7C00
+; section .text
+    3  7C00                           section .text
+    4  7C00  B8 34 12                 start: mov ax, 0x1234
+    5  7C03  00 7C                    dw start
+\end{code}
+
+\begin{itemize}
+  \item 表头两行（文件名、格式），段标记 \verb|; section <名>| 在段变化时出现。
+  \item 行号 5 列右对齐；地址列 = 基址 + 拼接偏移 + 段内偏移，列宽按文件末尾
+        位宽（\verb|bits 16| 4 位、\verb|bits 64| 8 位）。
+  \item 机器码两位大写十六进制、单空格分隔，每行最多 8 字节，超出续行；
+        \verb|nobits| 节的 \verb|res*| 留空。
+  \item 源码列是记号的规范化文本（\verb|mov dx, msg|、\verb|[bp+si]|）。
+  \item 空行与注释不产生记录；宏展开逐条记录，行号取源位置。
+\end{itemize}
+
+限制：只有语句级记录，没有符号表与交叉引用附录；宏展开语句不额外标注来源。
+
+\section{诊断转储}
+\label{sec:dump}
+
+\verb|--emit-asm| 把语句 IR 渲染成规范化文本（一条语句一行），
+\verb|--dump-tokens| 输出词法记号流。两者都不产二进制，且与 \verb|-f elf64|、
+\verb|-l| 互斥。它们的用途是看清「宏展开后汇编器到底收到什么」。
+
+% ================================================================ 第 9 章
+\chapter{诊断与限制}
+\label{ch:diag}
+
+\section{诊断格式}
+\label{sec:diag}
+
+\begin{code}
+in.asm:4:9: error: undefined symbol 'msg'
+\end{code}
+
+\noindent\verb|文件:行:列: 级别: 消息|。宏展开出错时附带展开链（以 note
+输出），指向的是原始源位置而不是展开后的虚拟位置。常见诊断（原文，便于检索）：
+
+\noindent
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.2cm}L@{}}
+\toprule
+消息片段 & 含义 \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\tc{operand size required for '<mn>'} & 内存操作数缺宽度前缀 \\
+\tc{size prefix requires a memory operand} & 宽度/\tc{strict} 前缀写在了
+  非内存/非立即数位置 \\
+\tc{value N out of range for db} & 数据值域超出 \\
+\tc{undefined symbol} & 符号未定义 \\
+\tc{duplicate symbol} & 同一完整名重复定义 \\
+\tc{local label '.x' without preceding non-local label} & 局部标签先于普通标签 \\
+\tc{org must be the first assembly statement} & \tc{org} 位置不对 \\
+\tc{requires 80186, which is not enabled by cpu '8086'} & \tc{cpu} 门控 \\
+\tc{instruction '...' requires SSE4.1, which is not enabled by cpu '...'} &
+  指令集门控 \\
+\tc{branch target out of range} & \tc{loop} / \tc{jcxz} 等 rel8-only 分支超范围 \\
+\tc{far pointer operands must be constants} & 远指针用了符号 \\
+\tc{segment override must be written outside the brackets} & 段超越写在方括号内 \\
+\tc{'global' requires elf64 output} & flat binary 用了 \tc{global} / \tc{extern} \\
+\tc{section attributes require elf64 output} & flat binary 写了节属性 \\
+\end{xltabular}
+
+\section{已知限制}
+\label{sec:known-limits}
+
+\textbf{16 位模式的缺口}（都能正确产码之外的部分）：
+
+\begin{itemize}
+  \item \verb|enter| 未支持。
+  \item 32 位宽度的分支（\verb|jmp eax|、\verb|jmp dword [bx]|）属
+        \verb|bits 32|，未实现。
+  \item \verb|fs| / \verb|gs| 段前缀未支持（\verb|64| / \verb|65| 是 386 前缀）。
+  \item 远指针的符号与重定位未实现（远指针必须是常量）。
+  \item \verb|moffs|（\verb|A0|–\verb|A3|）只接受\textbf{常量}偏移；
+        \verb|mov al, [msg]| 会回退 ModRM 形式，多 1 字节。
+  \item \verb|cpu 8086| 只门控 186 专有形式；\verb|0F| 映射（\verb|movzx| /
+        \verb|cmovcc| / \verb|cpuid|）与 286/386 边界尚未门控，
+        \verb|cpu 8086| 下仍会编出 386 指令。
+  \item 8086 清单里唯一没有写法的助记符是 \verb|esc|。
+\end{itemize}
+
+\textbf{刻意的偏离}（不是缺陷）：
+
+\noindent
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}L@{}}
+\toprule
+写法 & NASM & tatum & 理由 \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\tc{push word 0x1234} & 接受 & 报错 & 立即数宽度由形式与值域决定 \\
+\tc{[es:bx]} & 接受 & 报错 & 段超越只有一种写法 \\
+\tc{es mov ax, [bx]} & 接受 & 报错 & 同一件事不给两种写法 \\
+\tc{cs stosb} & 静默编 \tc{2E AA} & 报错 & ES 不可超越，前缀被硬件忽略 \\
+\tc{cs} 独占一行 & 编出裸前缀字节 & 报错 & 前缀词不跨行 \\
+\tc{loop} 超 rel8 & 静默截断 & 报错 & 截断是隐蔽错误 \\
+\tc{smsw ax} & 漏发 \tc{0x66} & 发 \tc{0x66} & 字节必须表达源码写的宽度 \\
+\tc{sldt rax} & 丢 REX.W & 保留 REX.W & 同上 \\
+\end{xltabular}
+
+\section{与 NASM 的差异速查}
+\label{sec:nasm-diff}
+
+\noindent
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4.6cm}L@{}}
+\toprule
+主题 & NASM & tatum \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+注释 & \tc{;} & \tc{//} 与 \tc{/* */}；\tc{;} 是语句分隔符 \\
+常量 & \tc{equ} & \texttt{\#const} \\
+宏 & \texttt{\%macro} / \texttt{\%endmacro} & \texttt{\#macro NAME() \{ \}} \\
+条件 & \texttt{\%if} / \texttt{\%endif} & \texttt{\#if () \{ \}}（前缀与块都不同） \\
+重复 & \texttt{\%rep} / \texttt{\%endrep} & \texttt{\#repeat (n) \{ \}} \\
+\tc{DUP} & \tc{db 4 dup(0)} & \tc{resb 4}（或 \texttt{\#repeat}） \\
+\tc{$} 填充 & \tc{times 510-($-$$)} & 不支持 \tc{$} 作 \tc{resb} 计数，手算常量 \\
+段 & \tc{section .text} & 同名同义（\tc{segment} 不是别名） \\
+\tc{org} 位置 & 可在代码之后（回算） & 必须是第一条汇编语句 \\
+\tc{short} / \tc{near} 提示 & 支持 & 不支持（自动松弛） \\
+段超越 & \tc{cs:[bx]}、\tc{es mov}、前缀独占行 &
+  只有 \tc{es:[bx]}，或隐含访问用前缀词 \\
+简写内存尺寸 & 可省 & 必须写 \tc{byte} / \tc{word} / \tc{dword} / \tc{qword} \\
+8086 短编码 & 64 位模式也选 \tc{93} / \tc{04} / \tc{A0} &
+  只在 \tc{bits 16} 生效（64 位字节零变化） \\
+\end{xltabular}
+
+% ================================================================ 第 10 章
+\chapter{另一条前端：preproc}
+\label{ch:preproc}
+
+\section{何时用它}
+
+preproc 是\textbf{默认}前端，只做文本替换与生成，不认识汇编语句：它的输出
+就是一段文本，除非你把输出再接给 \verb|lang| 前端，否则不会产生机器码。
+它适合：
+
+\begin{itemize}
+  \item 给别的工具生成配置/表格/代码文本；
+  \item 处理历史遗留的 \verb|%| 宏脚本。
+\end{itemize}
+
+写汇编一律用 \verb|--frontend=lang|。混用的后果很直观——源码会被原样抄进
+输出文件。
+
+\section{最小示例}
+
+\begin{code}
+%define WIDTH 8
+db WIDTH
+%assign n 1
+db n
+%rep 3
+db 0xAA
+%endrep
+\end{code}
+
+产物（文本）：
+
+\begin{code}
+db 8
+db 1
+db 0xAA
+db 0xAA
+db 0xAA
+\end{code}
+
+\begin{code}
+%macro pair 2
+    %1 %2
+%endmacro
+pair mov, eax
+%if 1
+db 1
+%endif
+\end{code}
+
+产物：
+
+\begin{code}
+    mov eax
+db 1
+\end{code}
+
+\section{指令总览}
+
+\textbf{单行宏}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.0cm}L@{}}
+\toprule
+指令 & 作用 \\
+\midrule
+\texttt{\%define} / \texttt{\%idefine} & 定义单行宏（\tc{i} 版大小写不敏感） \\
+\texttt{\%xdefine} / \texttt{\%ixdefine} & 定义时立即展开再保存 \\
+\texttt{\%assign} / \texttt{\%iassign} & 定义数值型单行宏 \\
+\texttt{\%undef} & 删除单行宏 \\
+\texttt{\%unmacro} & 删除多行宏 \\
+\texttt{\%+} & 记号拼接 \\
+\texttt{\%?} / \texttt{\%??} / \texttt{\%00} & 宏名、宏参数计数等内建记号 \\
+\bottomrule
+\end{tabularx}
+
+\textbf{字符串与记号}
+
+\verb|%defstr|（数值转字符串）、\verb|%deftok|（字符串转记号）、
+\verb|%strcat|、\verb|%strlen|、\verb|%substr|、\verb|%str|。
+
+\textbf{多行宏}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.0cm}L@{}}
+\toprule
+指令 & 作用 \\
+\midrule
+\texttt{\%macro} / \texttt{\%imacro} / \texttt{\%rmacro} / \texttt{\%irmacro}
+  & 定义多行宏（含递归版） \\
+\texttt{\%endmacro} & 结束多行宏定义 \\
+\texttt{\%rotate} & 轮转参数 \\
+\texttt{\%exitmacro} & 从宏内提前退出 \\
+\texttt{\%local} & 宏内局部标签 \\
+\texttt{\%\%label} & 每次展开唯一的局部标签拼写 \\
+\bottomrule
+\end{tabularx}
+
+\textbf{循环与条件}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.0cm}L@{}}
+\toprule
+指令 & 作用 \\
+\midrule
+\texttt{\%rep} / \texttt{\%endrep} / \texttt{\%exitrep} & 重复块 \\
+\texttt{\%if} / \texttt{\%elif} / \texttt{\%else} / \texttt{\%endif} & 条件块 \\
+\texttt{\%ifdef} / \texttt{\%ifndef} / \texttt{\%ifmacro} / \texttt{\%ifnmacro}
+  & 按存在性判断 \\
+\texttt{\%ifidn} / \texttt{\%ifidni} / \texttt{\%ifnidn} / \texttt{\%ifnidni}
+  & 按记号相同判断 \\
+\texttt{\%ifempty} / \texttt{\%ifnempty} & 按空判断 \\
+\texttt{\%ifnum} / \texttt{\%ifnnum}、\texttt{\%ifstr} / \texttt{\%ifnstr}、
+  \texttt{\%iftoken} / \texttt{\%ifntoken} & 按类型判断 \\
+\texttt{\%ifenv} / \texttt{\%ifnenv}、\texttt{\%ifctx} / \texttt{\%ifnctx}
+  & 按环境变量、上下文判断 \\
+\bottomrule
+\end{tabularx}
+
+\noindent\verb|%elif| 与上面每个 \verb|%ifxxx| 都有对应的 \verb|%elifxxx| 形式。
+
+\textbf{文件与上下文}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.0cm}L@{}}
+\toprule
+指令 & 作用 \\
+\midrule
+\texttt{\%include} & 包含文件（\tc{-I} 追加搜索目录） \\
+\texttt{\%pathsearch} & 搜索文件并定义宏 \\
+\texttt{\%depend} & 记录依赖（配合 \tc{-M}） \\
+\texttt{\%push} / \texttt{\%pop} & 上下文栈 \\
+\texttt{\%error} / \texttt{\%warning} / \texttt{\%fatal} & 用户诊断 \\
+\texttt{\%dnl} & 丢弃本行剩余内容 \\
+\bottomrule
+\end{tabularx}
+
+\textbf{预定义宏}：\verb|__FILE__|、\verb|__LINE__|、\verb|__COUNTER__|。
+
+完整语义见 \nolinkurl{macro-system.md}，逐条语法与边界见
+\nolinkurl{keywords.md}。
+
+% ================================================================ 第 11 章
+\chapter{配套工具}
+\label{ch:tools}
+
+\section{BIOS 移植器}
+
+\verb|tools/bios-port/masm2tatum.py| 把 IBM 5150 的 MASM 源码
+\verb|temp/PCBIOS.ASM| 直译成 lang 前端源码，用于验证 8086 能力覆盖。
+
+\begin{code}
+python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
+\end{code}
+
+它做三类改写：段字段 → 绝对偏移（\verb|word [0x42]|）、段超越 → 方括号外
+写法、\verb|XLAT CS:表| → \verb|cs xlatb|。
+
+\section{ROM 校验}
+
+\verb|tools/bios-port/verify_rom.py| 把产物与原始 ROM 逐字节比对，报告语义
+差异、编码差异、结构差异与长度差；\verb|tools/bios-port/cmp_rom.py| 给逐条
+对照表。
+
+\section{外部核对}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.6cm}L@{}}
+\toprule
+工具 & 用途 \\
+\midrule
+\tc{tests/compare_nasm/nasm_diff.py} & 8086 对拍矩阵，与 NASM 逐例比对字节 \\
+\tc{tests/compare_nasm/iced_check.py} & 用 iced-x86 反汇编 tatum 产物，核对
+  「长度和」「助记符」「寄存器未降级」 \\
+\bottomrule
+\end{tabularx}
+
+\noindent 两者都缺依赖时 SKIP（退出码 77），不阻塞其他测试。
+
+% ================================================================ 附录
+\appendix
+
+\chapter{关键字与宏清单}
+\label{app:keywords}
+
+\section{lang 元语句（14 条）}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.0cm}L@{}}
+\toprule
+元语句 & 类别 \\
+\midrule
+\texttt{\#const} & 定义 \\
+\texttt{\#var} & 定义 \\
+\texttt{\#expr} & 定义 \\
+\texttt{\#macro} & 定义 \\
+\texttt{\#local} & 定义 \\
+\texttt{\#if} / \texttt{\#elseif} / \texttt{\#else} & 条件 \\
+\texttt{\#while} / \texttt{\#repeat} / \texttt{\#for} & 循环 \\
+\texttt{\#break} / \texttt{\#continue} / \texttt{\#return} & 跳转 \\
+\bottomrule
+\end{tabularx}
+
+\noindent 内建查询：\verb|defined(name)|、\verb|is_macro(name)|。\verb|#for|
+头部关键字：\verb|in|、\verb|step|。
+
+\section{lang 伪指令}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.0cm}L@{}}
+\toprule
+伪指令 & 作用 \\
+\midrule
+\tc{db} / \tc{dw} / \tc{dd} / \tc{dq} & 整型数据，1/2/4/8 字节 \\
+\tc{float} / \tc{double} & IEEE-754 数据，4/8 字节 \\
+\tc{resb} / \tc{resw} / \tc{resd} / \tc{resq} & 保留空间 \\
+\tc{align} & 段内对齐（可带填充字节） \\
+\tc{org} & 起始地址（必须是第一条汇编语句） \\
+\tc{section} & 切段 / 声明节属性 \\
+\tc{bits} & 位宽 16 / 64 \\
+\tc{cpu} & 能力上限 \\
+\tc{global} / \tc{extern} & 符号绑定（仅 elf64） \\
+\bottomrule
+\end{tabularx}
+
+\section{修饰符与前缀词}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}p{3.8cm}L@{}}
+\toprule
+记号 & 位置 & 作用 \\
+\midrule
+\tc{byte} \tc{word} \tc{dword} \tc{qword} \tc{tword} & 内存操作数前 & 显式宽度 \\
+\tc{strict byte|word|dword|qword} & 立即数前 & 强制立即数编码宽度 \\
+\tc{far} & 内存操作数前 / \tc{<seg>:<off>} & 远指针 \\
+\tc{rel} / \tc{abs} & 方括号内 & RIP 相对 / 显式绝对 \\
+\tc{rep} \tc{repe} \tc{repz} \tc{repne} \tc{repnz} \tc{lock} & 语句首 & 前缀词 \\
+\tc{es} \tc{cs} \tc{ss} \tc{ds} & 方括号外或语句首 & 段超越 / 段前缀词 \\
+\bottomrule
+\end{tabularx}
+
+\section{保留的寄存器名}
+
+\tc{al cl dl bl ah ch dh bh spl bpl sil dil}、\tc{ax cx dx bx sp bp si di}、
+\tc{eax ecx edx ebx esp ebp esi edi}、\tc{rax rcx rdx rbx rsp rbp rsi rdi}、
+\verb|r8|–\verb|r15|（含 \verb|b| / \verb|w| / \verb|d| 后缀）、
+\tc{es cs ss ds}、\tc{xmm0}–\verb|xmm15|、\verb|ymm0|–\verb|ymm15|、
+\verb|zmm0|–\verb|zmm31|、\verb|k0|–\verb|k7|、\verb|st| /
+\verb|st(0)|–\verb|st(7)|。
+
+\section{当前\textbf{不支持}的关键字}
+
+\noindent
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.4cm}L@{}}
+\toprule
+写法 & 状态 \\
+\midrule
+\tc{segment} / \tc{ends} / \tc{assume} / \tc{group} &
+  不存在（\tc{segment .text} 会被当成本地标签） \\
+\tc{.code} / \tc{.data} / \tc{.model}（MASM 简化段） &
+  不存在（首字符 \tc{.} 触发「点开头」语法错误） \\
+\tc{end} / \tc{equ} / \tc{dup} / \tc{offset} / \tc{ptr} / \tc{short} / \tc{near}
+  & 不存在 \\
+\tc{times} & 不存在（用 \texttt{\#repeat} 或 \tc{resb}） \\
+\tc{include}（lang 前端） & 不存在 \\
+\tc{bits 32} & 保留但未实现，明确报错 \\
+\bottomrule
+\end{tabularx}
+
+\section{preproc 指令}
+
+见第 \ref{ch:preproc}.3 节的四张表；关键字全集另见 \nolinkurl{keywords.md}。
+
+% ================================================================ 附录 B
+\chapter{示例索引}
+
+\noindent
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.0cm}L@{}}
+\toprule
+主题 & 位置 \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+最小程序、引导扇区 & 1.2、1.3 \\
+语句分隔、注释、续行 & 3.1、3.2、3.3 \\
+字面量 & 3.5 \\
+常量、变量、带参函数 & 4.2、4.3、4.4 \\
+宏、参数类别、默认值、变参 & 4.5 \\
+\texttt{\#local} 防撞名 & 4.6 \\
+条件、三种循环、跳转 & 4.7、4.8、4.9 \\
+卫生与解析时机 & 4.10 \\
+标签、数据、浮点、\tc{resb}、\tc{align} & 5.1–5.5 \\
+\tc{org} / \tc{section} / \tc{bits} / \tc{cpu} / \tc{global} & 5.6–5.10 \\
+前向引用与 \tc{$} & 5.11 \\
+内存寻址（64/16 位） & 6.2 \\
+宽度前缀、\tc{strict} & 6.3、6.4 \\
+分支松弛 & 6.5 \\
+前缀词、段超越、段前缀词 & 6.6 \\
+远指针、近间接 & 6.7 \\
+装饰符、VSIB & 6.8、6.9 \\
+输出格式与清单 & 8.1–8.3 \\
+preproc 前端 & 10.2 \\
+\end{xltabular}
+
+\end{document}
