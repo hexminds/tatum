@@ -1661,13 +1661,19 @@ mov         gprW,gprmW        GPR.NONE:8B/r            -
 mov         gpr8,imm          GPR.NONE:B0/o+ib         -
 mov         gpr16,imm         GPR.NONE:B8/o+iw         -
 mov         gpr32,imm         GPR.NONE:B8/o+id         -
+# 零扩展短形式（ADR-0032 D1）：`B8+r id` 在长模式写的是 32 位目的寄存器，
+# 硬件把结果零扩展进 r64，所以 0..0xFFFF_FFFF 的常量走这条只有 5/6 字节，
+# 且值与源码相同（`mov rax, 0xFFFFFFFF` → `B8 FF FF FF FF` = 0xFFFFFFFF）。
+# 立即数码 idz 同时固定三件事：字段 4 字节、不做符号扩展、**不发 REX.W**
+# （REX.B 仍按寄存器号发，`mov r8, 1` = `41 B8 01 00 00 00`）。
+# 必须排在 C7/iz 之前：负数（`mov rax, -1`）由 idz 让位给符号扩展形式。
+mov         gpr64,imm         GPR.NONE:B8/o+idz        -
 mov         gpr64,imm         GPR.NONE:C7/0+iz         -
 # imm64（ADR-0031 D1）：`mov rax, 0x100000000` 这类放不进 32 位立即数的
 # 常量，以及反汇编文本/编译器产物里的同名写法。必须排在 C7/iz **之后**：
 # 同签名窄立即数在前是生成器的排序契约，能装进 32 位符号扩展的常量仍走
-# C7（7 字节），装不下的才落到这一行（10 字节）。0x8000_0000..0xFFFF_FFFF
-# 这类「装得下但符号扩展后值不同」的常量由 D2 在匹配阶段挡掉 C7，同样
-# 落到这里——**值正确优先于长度**，5 字节的零扩展形式属择优层。
+# C7（7 字节），装不下的才落到这一行（10 字节）。到这一行只剩两种值：
+# 超出 0xFFFFFFFF 的正数（零扩展放不下），与超出 int32 的负数。
 mov         gpr64,imm         GPR.NONE:B8/o+io         -
 mov         gprm8,imm         GPR.NONE:C6/0+ib         -
 mov         gprmW,imm         GPR.NONE:C7/0+iz         -

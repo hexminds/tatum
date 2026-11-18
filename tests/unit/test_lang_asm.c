@@ -990,10 +990,17 @@ static void run_tests(void) {
         const unsigned char w[] = {0xCD, 0x80};
         asm_ok("int 0x80\n", w, sizeof w);
     }
-    /* mov：立即数按寄存器宽度选择编码 */
+    /* mov：立即数按寄存器宽度选择编码。64 位目的 + 非负 32 位常量走
+     * 零扩展短形式（ADR-0032 D1）：`B8+r id` 写 32 位目的，硬件零扩展，
+     * 5 字节且值正确。 */
     {
-        const unsigned char w[] = {0x48, 0xC7, 0xC0, 0x01, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0xB8, 0x01, 0x00, 0x00, 0x00};
         asm_ok("mov rax, 1\n", w, sizeof w);
+    }
+    /* 负数放不进零扩展形式，落回符号扩展的 C7/iz（7 字节） */
+    {
+        const unsigned char w[] = {0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF};
+        asm_ok("mov rax, -1\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0xB8, 0x01, 0x00, 0x00, 0x00};
@@ -1016,8 +1023,13 @@ static void run_tests(void) {
         asm_ok("mov spl, 1\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x49, 0xC7, 0xC1, 0x01, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0x41, 0xB9, 0x01, 0x00, 0x00, 0x00};
         asm_ok("mov r9, 1\n", w, sizeof w);
+    }
+    /* 负数走 C7/iz，REX.W+B 同发 */
+    {
+        const unsigned char w[] = {0x49, 0xC7, 0xC1, 0xFF, 0xFF, 0xFF, 0xFF};
+        asm_ok("mov r9, -1\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x41, 0xB9, 0x01, 0x00, 0x00, 0x00};
@@ -1401,17 +1413,24 @@ static void run_tests(void) {
                                    0x01, 0x00, 0x00, 0x00};
         asm_ok("mov rax, 0x100000000\n", w, sizeof w);
     }
-    /* 静默错码的护栏（ADR-0031 D2）：0xFFFFFFFF 不能走 C7（会变成 -1）。 */
+    /* 静默错码的护栏（ADR-0031 D2）：0xFFFFFFFF 不能走 C7（会变成 -1）。
+     * ADR-0032 D1 之后它走零扩展形式 `B8+r id`——5 字节且值正确。 */
     {
-        const unsigned char w[] = {0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF,
-                                   0x00, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0xB8, 0xFF, 0xFF, 0xFF, 0xFF};
         asm_ok("mov rax, 0xFFFFFFFF\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x48, 0xB8, 0x00, 0x00, 0x00, 0x80,
-                                   0x00, 0x00, 0x00, 0x00};
+        const unsigned char w[] = {0xB8, 0x00, 0x00, 0x00, 0x80};
         asm_ok("mov rax, 0x80000000\n", w, sizeof w);
     }
+    /* 两个形式都放不下时才落到 10 字节的 B8/io */
+    {
+        const unsigned char w[] = {0x48, 0xB8, 0x00, 0x00, 0x00, 0x00,
+                                   0x01, 0x00, 0x00, 0x00};
+        asm_ok("mov rax, 0x100000000\n", w, sizeof w);
+    }
+    /* 零扩展形式不接受负数与超界常量：二者分别由 C7/iz 与 B8/io 接住，
+     * 值域由 insn_imm_selectable 的 idz 分支判（BLOCKED，不报错）。 */
     /* 没有 imm64 形式的助记符：值放不进符号扩展的 32 位就只能报错 */
     asm_fail("and rax, 0xFFFFFFFF\n");
     asm_fail("test rax, 0x80000000\n");
@@ -12472,6 +12491,32 @@ static void run_tests(void) {
     /* [reg*1] 按基址编：48 8B 00，不再拖 disp32。 */
     asm_ok("bits 64\nmov rax, [rax*1]\n",
            (const unsigned char *)"\x48\x8B\x00", 3);
+    /* [reg*s]（s∈{2,3,5,9}）改写成 [reg + reg*(s-1)]（ADR-0032 D2）：
+     * base 与 index 同寄存器、比例降到 s-1，省掉「无基址 + disp32」的
+     * 4 字节。四个 s 的 SIB 分别落在比例 1/2/4/8 上。 */
+    asm_ok("bits 64\nmov rax, [rax*2]\n",
+           (const unsigned char *)"\x48\x8B\x04\x00", 4);
+    asm_ok("bits 64\nmov rax, [rax*3]\n",
+           (const unsigned char *)"\x48\x8B\x04\x40", 4);
+    asm_ok("bits 64\nmov rax, [rax*5]\n",
+           (const unsigned char *)"\x48\x8B\x04\x80", 4);
+    asm_ok("bits 64\nmov rax, [rax*9]\n",
+           (const unsigned char *)"\x48\x8B\x04\xC0", 4);
+    /* 基址是 rbp/r13 时 mod 必须给 disp8=0（mod=00 表示 RIP 相对）。 */
+    asm_ok("bits 64\nmov rax, [r13*2]\n",
+           (const unsigned char *)"\x4B\x8B\x44\x2D\x00", 5);
+    /* r12 作 index 合法（REX.X 补齐第 4 位），X 与 B 同发。 */
+    asm_ok("bits 64\nmov rax, [r12*2]\n",
+           (const unsigned char *)"\x4B\x8B\x04\x24", 4);
+    /* 带位移：改写后走 mod=01 + disp8。 */
+    asm_ok("bits 64\nmov rax, [rax*2+8]\n",
+           (const unsigned char *)"\x48\x8B\x44\x00\x08", 5);
+    /* 32 位地址同理，且不发 0x67。 */
+    asm_ok("bits 32\nmov eax, [eax*2]\n",
+           (const unsigned char *)"\x8B\x04\x00", 3);
+    /* [reg*4]/[reg*8] 本身是合法的单变址编码，不改写。 */
+    asm_ok("bits 64\nmov rax, [rax*4]\n",
+           (const unsigned char *)"\x48\x8B\x04\x85\x00\x00\x00\x00", 8);
     /* 64 位地址默认，没有 0x67。 */
     asm_ok("bits 64\nmov rax, [rbx]\n",
            (const unsigned char *)"\x48\x8B\x03", 3);
@@ -12488,6 +12533,16 @@ static void run_tests(void) {
                  "16-bit addressing is not available in 64-bit mode");
     asm_fail_msg("bits 16\ncpu 386\nmov eax, [esp*2]\n",
                  "rsp/r12 cannot be an index register");
+    /* 有基址时 3/5/9 表达不了（一个 base + 一个带比例 index 的上限是
+     * base + 8×index），6/7 任何情况下都表达不了（ADR-0032 D2）。 */
+    asm_fail_msg("bits 64\nmov rax, [rsp*2]\n",
+                 "rsp/r12 cannot be an index register");
+    asm_fail_msg("bits 64\nmov rax, [rax+rbx*3]\n",
+                 "address scale 3 cannot be encoded with a base register");
+    asm_fail_msg("bits 64\nmov rax, [rbx*6]\n",
+                 "address scale must be 1, 2, 3, 4, 5, 8 or 9");
+    asm_fail_msg("bits 64\nmov rax, [rbx*7]\n",
+                 "address scale must be 1, 2, 3, 4, 5, 8 or 9");
     asm_fail_msg("bits 16\ncpu 386\nmov eax, [esp+esp]\n",
                  "esp/rsp cannot appear twice in a memory operand");
     asm_fail_msg("bits 16\nmov ax, [ax]\n",
@@ -13865,11 +13920,12 @@ static void run_tests(void) {
         CHECK_STR(list_line_copy(t, 2), "; section .text");
         l = list_nth_line(t, 3);
         CHECK(l && strncmp(l, "    1  00000000", 15) == 0);
-        CHECK(l && strncmp(l + 17, "48 C7 C0 01 00 00 00", 20) == 0);
+        /* 非负 32 位常量走零扩展短形式（ADR-0032 D1），5 字节 */
+        CHECK(l && strncmp(l + 17, "B8 01 00 00 00", 14) == 0);
         CHECK(line_ends_with(l, "mov rax, 1"));
-        /* 第 2 条语句从 00000007 开始，12 字节拆成 8 + 4 两行 */
+        /* 第 2 条语句从 00000005 开始，12 字节拆成 8 + 4 两行 */
         l = list_nth_line(t, 4);
-        CHECK(l && strncmp(l, "    2  00000007", 15) == 0);
+        CHECK(l && strncmp(l, "    2  00000005", 15) == 0);
         CHECK(l && strncmp(l + 17, "01 02 03 04 05 06 07 08", 23) == 0);
         /* 续行：行号列与地址列都是空格，字节从同一列开始，且行尾无空白 */
         l = list_nth_line(t, 5);

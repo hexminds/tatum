@@ -1412,9 +1412,12 @@ static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
     if (!ok) {
         return false;
     }
-    if (val != 1 && val != 2 && val != 4 && val != 8) {
+    /* 1/2/4/8 是 SIB 的直接比例；3/5/9 靠 `[reg + reg*(s-1)]` 改写表达
+     * （ADR-0032 D2，只有在没有基址时才成立），6/7 无法表达。 */
+    if (val != 1 && val != 2 && val != 3 && val != 4 && val != 5 &&
+        val != 8 && val != 9) {
         diag_error_at(a->file, v[0].line, v[0].col,
-                      "address scale must be 1, 2, 4 or 8");
+                      "address scale must be 1, 2, 3, 4, 5, 8 or 9");
         return false;
     }
     *scale = (int)val;
@@ -1746,6 +1749,28 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                      * （NASM 同此）。否则 base=101 无基址形式还要拖一个
                      * disp32，白长 5 字节。 */
                     op->base = r;
+                } else if (!op->base && (scale == 2 || scale == 3 ||
+                                         scale == 5 || scale == 9)) {
+                    /* [reg*s]（s∈{2,3,5,9}）≡ [reg + reg*(s-1)]：base 与
+                     * index 取同一寄存器、比例降到 s-1（1/2/4/8，正是 SIB
+                     * 能直接表达的四个值），于是省掉「无基址 + disp32」的
+                     * 4 字节（ADR-0032 D2）。r12 仍合法：SIB 的 index 字段
+                     * 4 在 REX.X=1 时才表示 r12，build_rex 会按 code>=8 发
+                     * X；rsp/esp 已在上面按 code==4 拦掉。 */
+                    op->base = r;
+                    op->index = r;
+                    op->scale = scale - 1;
+                } else if (op->base &&
+                           (scale == 3 || scale == 5 || scale == 9)) {
+                    /* 有基址时 3/5/9 表达不了（一个 base + 一个带比例
+                     * index 加起来最多是「base + 2/4/8×index」）。 */
+                    diag_error_at(a->file, tv[0].line, tv[0].col,
+                                  "address scale %d cannot be encoded with a "
+                                  "base register (only 1, 2, 4, 8)",
+                                  scale);
+                    free(dt);
+                    free(terms);
+                    return false;
                 } else {
                     op->index = r;
                     op->scale = scale;
@@ -4137,6 +4162,10 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
  * （8086 的 D0/D1 移位，见 ADR-0010）。 */
 #define IMM_IBS 3
 #define IMM_N1  9
+/* 零扩展的 32 位立即数（ADR-0032 D1）：4 字节、不做符号扩展、不发
+ * REX.W。只有 `mov gpr64,imm` 的 `B8+r id` 用它——写 32 位目的寄存器，
+ * 硬件零扩展进 r64，于是 0..0xFFFFFFFF 的常量比符号扩展形式短 1–5 字节。 */
+#define IMM_IDZ 10
 
 /* 通用寄存器形式：宽度由操作数共享推导。宽度 2 发射 0x66（N66 形式
  * 除外），宽度 8 发射 REX.W；D64（push/pop 等默认 64 位形式）不发射
@@ -4316,9 +4345,12 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
 
     int  rex = 0;
     bool need = false;
-    if (!build_rex(a, width == 8 && !f->d64, reg_field, rmop,
-                   use_me ? &me : NULL, ol->ops, (int)ol->n, line, col, &rex,
-                   &need)) {
+    /* REX.W 由操作数宽度给，但 idz 例外：它写的是**32 位目的寄存器**，
+     * REX.W 一旦发出语义就变成「64 位目的 + 4 字节符号扩展立即数」
+     * （ADR-0032 D1）。REX.B 仍按寄存器号发，`mov r8, 1` = `41 B8 …`。 */
+    if (!build_rex(a, width == 8 && !f->d64 && f->imm != IMM_IDZ, reg_field,
+                   rmop, use_me ? &me : NULL, ol->ops, (int)ol->n, line, col,
+                   &rex, &need)) {
         return false;
     }
 
@@ -4456,6 +4488,11 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             /* 按位模式写入的字段：`0xFFFFFFFF` 与 `-1` 是同一串字节，
              * 长模式的 `68 imm32` 同样如此（ADR-0025 D3）。原先只有
              * width == 8 时放宽，`push 0x80000000` 因此被拒。 */
+            sgn = false;
+            break;
+        case IMM_IDZ: /* idz：32 位字段、零扩展写入 32 位目的寄存器 */
+            len = 4;
+            bits = 32;
             sgn = false;
             break;
         default: /* io：操作数宽度（1/2/4/8 字节） */
@@ -5123,6 +5160,7 @@ static int imm_code_width(int imm) {
     case 5: /* id */
     case 6: /* is */
     case 7: /* iz */
+    case IMM_IDZ: /* idz：与 id 同宽，差别只在扩展方向与 REX.W */
         return 4;
     case IMM_N1: /* n1 */
         return 0;
@@ -5203,6 +5241,19 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
             !imm8_ext_fits(v, imm_target_width(a, gw))) {
             return IMM_SEL_BLOCKED;
         }
+    }
+    /* 零扩展的 32 位立即数（ADR-0032 D1）：只接受 0..0xFFFFFFFF 的常量。
+     * 含符号引用一律 BLOCKED（两趟长度一致，`mov r64, sym` 仍落回 C7 的
+     * movabs 路径）；值域不符也是 BLOCKED 而不是 RANGE——负数该由符号
+     * 扩展形式接住、超界的正数该落到 io，两者都不是错误。 */
+    if (imm == IMM_IDZ) {
+        int64_t v;
+        if (expr_has_symbol(iop->imm) ||
+            !eval_maybe_symbol(a, iop->imm, &v) || v < 0 ||
+            (uint64_t)v > 0xFFFFFFFFu) {
+            return IMM_SEL_BLOCKED;
+        }
+        return IMM_SEL_OK;
     }
     /* 64 位操作数的 32 位立即数字段是**符号扩展**写入的（id/is/iz，
      * ADR-0031 D2）：值必须能从 int32 往返，否则编出来的值与源码不同

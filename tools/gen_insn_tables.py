@@ -441,7 +441,7 @@ ENC_X87_RE = re.compile(
 ENC_GPR_RE = re.compile(
     r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
-    r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|is|iz|io|n1))?$"
+    r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|idz|is|iz|io|n1))?$"
 )
 
 # GPR 立即数后缀 -> 编码：长度与值域在 lang_asm.c 的 emit_gpr_form 中处理。
@@ -454,13 +454,27 @@ ENC_GPR_RE = re.compile(
 # 发；`C0`/`C1` 的 imm8 形式排在它后面，非 1 的计数落回那里。
 # 值越小=值域越窄（同签名形式的排序契约与 A2 校验依赖此顺序）。
 IMM_CODES = {"ib": 1, "ibu": 2, "ibs": 3, "iw": 4, "id": 5, "is": 6,
-             "iz": 7, "io": 8, "n1": 9}
+             "iz": 7, "io": 8, "n1": 9, "idz": 10}
 
-# 同签名形式的排序契约用独立秩表比较：n1 最窄（秩 0），其余沿用
-# IMM_CODES 的值。不重排 IMM_CODES 的既有数值——InsnForm.imm 会被
-# emit 侧按字面量分支，改数值等于让生成头文件全表位移。
-IMM_RANK = {code: code for code in IMM_CODES.values()}
-IMM_RANK[IMM_CODES["n1"]] = 0
+# 同签名形式的排序契约用独立秩表比较，秩小的在前：
+#   n1(0) < ib(1) < ibu(2) < ibs(3) < iw(4) < id(5) < idz(6) < is(7)
+#   < iz(8) < io(9)
+# idz 与 id 的字段同宽（4 字节），排在 id 之后、iz 之前只为表达优先级：
+# 「零扩展的 32 位」比「符号扩展的 32 位」更短，要先被尝试（ADR-0032 D1）。
+# 不重排 IMM_CODES 的既有数值——InsnForm.imm 会被 emit 侧按字面量分支，
+# 改数值等于让生成头文件全表位移。
+IMM_RANK = {
+    IMM_CODES["n1"]: 0,
+    IMM_CODES["ib"]: 1,
+    IMM_CODES["ibu"]: 2,
+    IMM_CODES["ibs"]: 3,
+    IMM_CODES["iw"]: 4,
+    IMM_CODES["id"]: 5,
+    IMM_CODES["idz"]: 6,
+    IMM_CODES["is"]: 7,
+    IMM_CODES["iz"]: 8,
+    IMM_CODES["io"]: 9,
+}
 
 # 直接分支形式：BR.<jmp|jcc|call>:<近操作码>[:<短操作码>]。
 # jmp 的短/近操作码为 EB/E9，jcc 为 70+cc/80+cc，call 仅有 E8。

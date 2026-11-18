@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.43
+version: 0.44
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -111,7 +111,10 @@ H1 的可选后续只剩统计信息与「来自宏」标注。TC-030（ADR-0029
 **正确性**补口（不在原计划内，用户插入）：`mov rax, imm64`、64 位操作数的
 32 位立即数往返判据（含 `imm8_ext_fits` 的宽度口径修正）、64 位累加器短形式、
 `movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 段超越、
-多字节字符常量与各宽度字符串、ELF64 节对齐、`%assign` 误告警。
+多字节字符常量与各宽度字符串、ELF64 节对齐、`%assign` 误告警。TC-033
+（ADR-0032）随后补上「同义更短」的两类：`mov reg64, imm32` 的零扩展短形式
+（`B8+r id`，5/6 字节）与无基址 `[reg*s]` 的地址压缩（省 4 字节），
+编码长度与 NASM 3.02 对齐；通用「多匹配取最短」层明确不做。
 **P8 计划内各项已全部收口**。
 纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写
 设计说明（见 `risks.md` RISK-04）。
