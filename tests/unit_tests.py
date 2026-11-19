@@ -273,26 +273,34 @@ class TestExpression(TatumTestCase):
             "    db 7, -5, 16, 8\n",
         )
 
-    def test_assign_charconst_folds_to_number(self):
-        """字符常量按小端打包成数值，四种数据宽度都展开成同一个十进制数。"""
+    def test_assign_charconst_preserved(self):
+        """纯字符常量保留原文（ADR-0050）：四种宽度与 %define 同构。"""
         self.assert_output(
             "%assign ch 'ab'\n"
             "    db ch\n"
             "    dw ch\n"
             "    dd ch\n"
             "    dq ch\n",
-            "    db 25185\n"
-            "    dw 25185\n"
-            "    dd 25185\n"
-            "    dq 25185\n",
+            "    db 'ab'\n"
+            "    dw 'ab'\n"
+            "    dd 'ab'\n"
+            "    dq 'ab'\n",
+        )
+
+    def test_assign_charconst_in_expression(self):
+        """参与运算时仍折成数值：'ab' + 1 = 25186。"""
+        self.assert_output(
+            "%assign ch 'ab' + 1\n"
+            "    dd ch\n",
+            "    dd 25186\n",
         )
 
     def test_assign_charconst_eight_bytes(self):
-        """上限 8 字节，按小端取满 64 位。"""
+        """上限 8 字节，按小端取满 64 位；原文保留，宽度由下游决定。"""
         self.assert_output(
             "%assign ch 'abcdefgh'\n"
             "    dq ch\n",
-            "    dq 7523094288207667809\n",
+            "    dq 'abcdefgh'\n",
         )
 
     def test_assign_charconst_too_long(self):

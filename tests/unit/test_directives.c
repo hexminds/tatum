@@ -312,11 +312,17 @@ static void run_tests(void) {
            "db EAGER eager\n",
            "db 3 3\n");
 
-    /* 隐藏特性：%assign 存数值；多字节字符常量按小端打包（'ab' = 0x6261）。 */
+    /* ADR-0050：%assign 的纯字符常量保留原文（db 逐字节写出），
+     * 只有参与运算时才折成数值（'ab' = 0x6261）。 */
     run_ok("%assign TOTAL 1 + 2 * 3\n"
            "%assign CH 'ab'\n"
            "db TOTAL, CH\n",
-           "db 7, 25185\n");
+           "db 7, 'ab'\n");
+
+    /* 纯字符常量一旦参与运算，仍按小端打包求值。 */
+    run_ok("%assign CH 'ab' + 1\n"
+           "db CH\n",
+           "db 25186\n");
 
     /* 隐藏特性：%iassign 大小写不敏感。 */
     run_ok("%iassign NUM 6 * 7\n"
