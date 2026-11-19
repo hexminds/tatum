@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.15
+version: 1.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -41,7 +41,9 @@ G1 为 16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指�
 ADR-0045），产物可被 `link.exe` / `lld-link` 直接消费；TC-054 补上符号
 `type` 指令（ADR-0046），ELF 的 `STT_FUNC`/`STT_OBJECT` 与 COFF 的 `Type`
 都能写出来；TC-055 新增 `-f macho64`（Mach-O x86-64 目标文件，ADR-0047），
-`ld64` 可直接消费。**P9 收口**，其余展望项（P10 16–32 位输出、P12 反汇编器、
+`ld64` 可直接消费。**P9 收口**。随后 P10（32 位目标文件输出）由 TC-056 一次做完三个格式：
+`-f elf32` / `-f win32` / `-f macho32`（ADR-0048），位宽与格式强制绑定、
+`[sym]` 在 bits 32 改回绝对寻址。**P10 收口**，其余展望项（P12 反汇编器、
 P13 语言）仍未排期，启动前须先补设计文档再立 ADR。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
@@ -142,6 +144,24 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-19 32 位目标文件输出（TC-056 / ADR-0048）**：新增
+   `-f elf32` / `-f win32` / `-f macho32` 与 `lang_obj_write_elf32`，
+   并把 COFF / Mach-O writer 收成 `coff_write(obj, out, is64)` /
+   `macho_write(obj, out, is64)` 一份实现（32 位只多几个常量与一张重定位
+   映射表——两份同形代码必然漂移）。五条落地要点：
+   ① **位宽与格式强制绑定**，三个格式只接受 `bits 32` 且**缺省就是 32**
+   （`asm_init` 的默认值随格式）；② **`[sym]` 在 bits 32 是绝对 disp32**
+   （i386 没有 RIP-relative，`rip_rel` 判定加 `a->bits == 64`），
+   `mov eax,[g]` 因此命中 `A1`（moffs）——`emit_moffs_form` 顺带补上
+   符号偏移的重定位（以前只吃常量）；③ **`dq sym` 在 32 位格式下发射期
+   拒收**（NASM 只发一条 32 位重定位并警告零扩展，照抄会静默丢高位）；
+   ④ **win32 拒 8/16 位重定位**（NASM 同），elf32/macho32 支持，macho32
+   还**允许 32 位绝对地址**（与 macho64 相反）；⑤ ELF32 用 `REL`
+   （8 字节、`sym<<8|type`），加数由 writer 回填进字段。验证：
+   `tests/compare_nasm/obj32_struct.py` 4 用例 × 3 格式全一致（屏蔽重定位
+   字段后比节字节 + 重定位归约为「节名/字段偏移/语义类型/目标」），
+   `test_lang_obj` 552 → **700** 项，CTest 241 → **242**。
 
 1. **2026-11-19 Mach-O（macho64）目标文件输出（TC-055 / ADR-0047）**：
    新增 `-f macho64` 与 `lang_obj_write_macho64`，第三个 writer 仍只消费
@@ -1573,13 +1593,13 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3071 行（含注释）；2458 个形式、1204 个助记符 |
 | 操作数类型词 | 82 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | 241（Debug/Release 均全通过；单元测试 15 个） |
+| CTest 用例 | 242（Debug/Release 均全通过；单元测试 15 个） |
 | `test_lang_asm` 检查项 | 8495（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
+| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 93 份（`check_docs.py` 实测）；1448 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 47 条（另有 1 份模板） |
+| 受控文档 | 93 份（`check_docs.py` 实测）；1448 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 48 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

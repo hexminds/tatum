@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.54
+version: 0.55
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -34,6 +34,7 @@ source_of_truth: true
 | P7 | AVX-512（EVEX）四批：编码、`{k}{z}`、disp8×N、广播、舍入/SAE、掩码目标、转换 | 已稳定 |
 | P8 | 指令集覆盖扩展与指令表基础设施收尾 | 已稳定 |
 | P9 | 目标文件输出 | 已完成（`-f elf64` / `-f win64` / `-f macho64` 与符号 `type` 全部落地） |
+| P10 | 32 位目标文件输出 | 已完成（`-f elf32` / `-f win32` / `-f macho32`，格式强制对应位宽） |
 
 ## 2. 已完成阶段（P8）
 
@@ -565,8 +566,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`
   指令（TC-054 / ADR-0046）也一并落地。
-- **P10 16/32 位输出**：`cpus.dat` 已备 `max_bits`；需默认操作数宽度、
-  `67` 地址前缀、段寄存器，规模大。
+- **P10 32 位目标文件输出**：**已落地**（TC-056 / ADR-0048，2026-11-19）。
+  `-f elf32`（ELF32 ET_REL，`Elf32_Sym` 16 字节、`Rel` 8 字节独立 `.rel.*` 节）、
+  `-f win32`（COFF i386，`DIR32`/`REL32`，无 8/16 位重定位）、`-f macho32`
+  （Mach-O i386，28 字节头、`LC_SEGMENT` 56+68×N、加数写 0）。三格式与
+  ELF64/win64/macho64 的 writer 共用同一份实现（`coff_write(is64)` /
+  `macho_write(is64)`）。**格式强制对应位宽**：32 位三格式缺省 `bits 32`，
+  写 `bits 64` 报错。`[sym]` 在 32 位下走绝对 `disp32`（`mov eax,[g]` 命中
+  `A1` moffs）。仍不支持 16 位与 16 位目标文件。
 - **P11 3DNow!**：**已落地**（TC-049 / ADR-0043，2026-11-19）。MMX 已随 D6
   落地（2026-11-17）；3DNow! 采用独立编码种类 `kind=10`（`0F 0F /r` 之后接
   AMD opcode suffix imm8），`femms` 与 `prefetch` 同批登记，共 26 个助记符、

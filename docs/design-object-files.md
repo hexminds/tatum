@@ -1,7 +1,7 @@
 ---
 title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -415,6 +415,103 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 `type` 用例两侧源不同：tatum 写 `type f function`，NASM 的 macho64 没有
 符号类型语法，断言的是「加了 `type` 产物逐字节不变」。
 
-## 9. 未决事项
+## 9. 32 位目标文件（elf32 / win32 / macho32）
 
-- 无（CLI、测试方案已随第 6 节定稿）
+`-f elf32` / `-f win32` / `-f macho32` 产出 i386 对象，消费同一份 `LangObj`。
+决策依据见 ADR-0048，这里只记实现口径。
+
+### 9.1 共同口径
+
+| 项 | 规则 |
+| --- | --- |
+| `bits` | 三种格式**只接受 `bits 32`**，且缺省就是 32；`bits 16`/`bits 64` 报 `format 'elf32' requires bits 32` |
+| `[sym]` | 32 位没有 RIP-relative：无基址的符号位移是**绝对** `disp32`（`R_386_32`/`DIR32`/`VANILLA pcrel=0`），`[abs sym]` 与之等价 |
+| `mov eax, [g]` | 命中 `A0–A3`（moffs），偏移字段走重定位；与 `dd g` 同一套映射 |
+| `dq sym` | **发射期拒收**：`<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format` |
+| `db`/`dw` 的符号 | elf32（`R_386_8`/`R_386_16`）与 macho32（`VANILLA` len=0/1）支持；win32 报 `COFF (win32) has no N-bit relocation` |
+| 加数 | ELF32 的 REL 无显式加数 → writer 把 `addend` 回填进字段；COFF/Mach-O 仍「加数不重写」 |
+| 对齐与排序 | 沿用 64 位口径：节 `addr`/`offset` 按 `align` 上抬填零、节内重定位按 `addr` 升序 |
+
+COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
+`macho_write(obj, out, is64)` 的 `is64 = false` 分支——**同形结构只有一份代码**，
+差异只有几个常量和一张重定位映射表。
+
+### 9.2 ELF32（elf32）
+
+| 段 | 大小 | 说明 |
+| --- | --- | --- |
+| `Ehdr` | 52 | `ELFCLASS32`、`EM_386`(3)、`ET_REL`、`e_ehsize 52`、`e_shentsize 40` |
+| 节数据 | 各 progbits 节 | 按 `align` 上抬填零；NOBITS 不占文件 |
+| `.rel.<name>` | 8 × 项数 | 紧随用户节之后；`link` = `.symtab` 下标、`info` = 目标节下标、`entsize` 8、`sh_addralign` 4 |
+| `.symtab` | 16 × N | `Elf32_Sym`：`name/value/size u32` + `info/other u8` + `shndx u16` |
+| `.strtab` / `.shstrtab` | 1 + Σ | 与 64 位同构 |
+
+节顺序：NULL → 用户节（IR 首现顺序）→ `.rel.<name>` → `.symtab` → `.strtab`
+→ `.shstrtab`（与 ELF64 writer 一致；NASM 的节序号不同，但序号无语义）。
+
+`r_info` 是 `sym << 8 | type`（**不是** ELF64 的 `sym << 32`）。
+
+### 9.3 COFF i386（win32）
+
+结构与 win64 完全相同（文件头 20、节头 40、符号 18、重定位 10），只有两处不同：
+
+| 项 | win32 |
+| --- | --- |
+| `Machine` | `0x014C` |
+| 重定位类型 | `R_X86_64_32`/`32S` → `IMAGE_REL_I386_DIR32`(0x6)、`PC32`/`PLT32` → `IMAGE_REL_I386_REL32`(0x14)；8/16 位没有可用类型（发射期拒收） |
+
+`TimeDateStamp = 0`、不写 `.file`（可复现）；空符号 + 每节 1 个 `STATIC`
+节符号 + 1 aux 与 win64 共用同一段代码。
+
+### 9.4 Mach-O i386（macho32）
+
+| 段 | 大小 | 说明 |
+| --- | --- | --- |
+| 头 | 28 | `magic 0xfeedface`、`cputype 7`、`cpusubtype 3`、`filetype 1`（无 `reserved`） |
+| `LC_SEGMENT` | 56 + 68 × N | 字段各窄一半；`vmaddr 0`、`prot 7/7` |
+| `LC_SYMTAB` | 24 | 无符号时不发 |
+| 节数据 | 各 progbits 节 | 按 `align` 上抬填零，zerofill 不占文件 |
+| 重定位 | 8 × 项数 | `r_address` 升序 |
+| 符号表 | 12 × M | `nlist`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` + `n_value u32` |
+
+重定位：i386 **只有 `GENERIC_RELOC_VANILLA`(0)**，语义全在 `pcrel`/`length` 里：
+
+| IR 类型 | `pcrel` | `length` | 说明 |
+| --- | --- | --- | --- |
+| `R_X86_64_32`/`32S` | 0 | 2（4 字节） | **合法**——32 位镜像里绝对地址是常态（与 macho64 相反） |
+| `R_X86_64_PC32`/`PLT32` | 1 | 2 | `call`/`jmp`/`[sym]` |
+| `R_X86_64_16` | 0 | 1 | `dw sym` |
+| `R_X86_64_8` | 0 | 0 | `db sym` |
+| `R_X86_64_64` | — | — | 发射期拒收 |
+
+### 9.5 与 NASM 的差异清单
+
+| 项 | tatum | NASM 3.02 |
+| --- | --- | --- |
+| pc 相对字段的加数 | 写 0（与自家 macho64 一致，靠重定位） | macho32 写 `0 − 指令末尾偏移`（`call` → `fbffffff`） |
+| 本地符号重定位 | ELF32 指向真实符号、字段写 0 | 指向节符号、字段写节内偏移 |
+| macho32 本地目标的 `extern` 位 | `extern=1` + 符号下标 | `extern=0` + 节号 |
+| 节 `align` / 缝隙 | 真实对齐，填 0 | macho32 恒 0、elf32/win32 按元素宽度 |
+| ELF32 节序号 | 用户节 → `.rel.*` → `.symtab`… | `.text`/`.data`/`.shstrtab`/`.symtab`/`.strtab`/`.rel.*` |
+| COFF 的 `.rodata` 节 flags | 数据/可读 | 当代码节（`0x60500020`） |
+| COFF 空符号 | 写（`IMAGE_SYM_CLASS_NULL`） | 不写 |
+
+前三条都只影响字段里的加数/目标编码，**重定位语义等价**；有 ld 真机验证后按
+实际接受情况统一（ADR-0048 §5 第 3、4 条）。
+
+### 9.6 验证口径
+
+同一份源喂三种格式，与 NASM 同格式产物比结构（`tests/compare_nasm/obj32_struct.py`，
+4 个用例 × 3 格式）：格式标识与结构尺寸、节的 `(名字, 大小, 字节)`、
+重定位集合 `(节名, 字段偏移, 归一类型, 目标)`、符号集合
+`(名字, 绑定, 所在节, 节内值[, COFF Type])`。
+
+- **重定位字段先清零再比字节**：加数放哪儿是格式细节（9.5 前三条）。
+- 已定义目标折成「节 + 节内有效偏移（符号值 + 字段值）」，未定义目标比符号名。
+- 不比 `align`、节文件偏移、Mach-O 的 `addr` 与节 flags 的 `LOC/EXT_RELOC` 位、
+  COFF 的节 flags（ALIGN 位 + `.rodata` 归类差异）。
+- win32 的 16/8 位用例要求两侧**都失败**（NASM 也不支持）。
+
+## 10. 未决事项
+
+- 无（CLI、测试方案已随第 6 节定稿；32 位三格式见第 9 节）

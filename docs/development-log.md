@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.106
+version: 0.107
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4365,3 +4365,58 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
 - **遗留问题**：本机没有 `ld64`，只能结构对拍，未做真机链接验证
   （ADR-0047 §5 把它列为复审触发条件）。指令覆盖侧的遗留仍只有
   `pmulhrw` 缺第二基线。
+
+### 2026-11-19 32 位目标文件输出（TC-056 / ADR-0048）
+
+- **修改内容**：新增 `-f elf32` / `-f win32` / `-f macho32` 三个输出格式与
+  对应 writer，把 `plan/roadmap.md` §12 的 P10 一支一次做完。
+  `lang_obj_write_elf32()` 是新的独立实现（ELF32 头 52、节头 40、
+  `Elf32_Sym` 16、`Rel` 8，`sym << 8 | type`）；COFF 与 Mach-O 不再各写
+  第三份，改成 `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)`
+  的 `is64 = false` 分支——32 位只多几个常量与一张重定位映射表。
+- **范围**：`src/lang_obj.{c,h}`、`src/lang_asm.c`、`src/lang_run.c`、
+  `src/cli.c`、`include/tatum/tatum.h`，测试与文档见下。
+- **五条关键决策**（细节见 ADR-0048 D1–D9）：
+  - **位宽与格式强制绑定**（D2）：三个格式只接受 `bits 32`，`bits 16`/
+    `bits 64` 报 `format 'elf32' requires bits 32`。落地时补一条：
+    `asm_init` 的**缺省位宽随格式**（32 位格式缺省 32），否则不写 `bits`
+    就会默认产出 64 位指令流塞进 i386 对象。
+  - **`[sym]` 在 bits 32 是绝对 `disp32`**（D3）：`rip_rel` 判定加
+    `a->bits == 64`。这是本次唯一改动语言可见行为的点——i386 没有
+    RIP-relative，照旧走 RIP 会让链接后整体错位。
+  - **`mov eax,[g]` 命中 `A1`（moffs）**：32 位下这条走绝对地址形式，
+    而 `emit_moffs_form` 以前只吃常量偏移，`[g]` 直接报
+    `undefined symbol`。补上「对象格式 + 符号 → `eval_write` + 按宽度给
+    重定位」后与 NASM 逐字节一致（`a1 00 00 00 00` + `R_386_32`）。
+  - **`dq sym` 在 32 位格式下发射期拒收**（D4 修订）：ADR 初稿写「拆两条
+    32 位重定位」，实测 NASM 3.02 三格式都只发**一条**并警告
+    `64-bit unsigned relocation zero-extended from 32 bits`——照抄等于让
+    高 4 字节静默丢符号；拆两条又没有 ld 验证。改为显式报错
+    `<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format`。
+  - **8/16 位重定位按格式分派**（D5/D6）：win32 拒收（NASM 同，
+    `COFF format does not support non-32-bit relocations`），elf32
+    映射 `R_386_16`(20)/`R_386_8`(22)，macho32 用 `VANILLA` 的
+    `length=1/0`；macho32 **允许** 32 位绝对地址（与 macho64 相反）。
+- **实测基线**（`nasm 3.02`，同一份源 `call g` / `mov eax,[g]` / `ret` /
+  `dd g`）：产物 elf32 640 / win32 329 / macho32 313 字节；ELF32 的
+  `.rel.<sec>` 是独立节（`link` = `.symtab` 下标、`info` = 目标节下标、
+  `entsize` 8），ELF32 节序与 64 位 writer 一致（用户节 → `.rel.*` →
+  `.symtab` → …），NASM 的节序不同但节序号无语义；macho32 头 28、
+  `LC_SEGMENT` 56 + 68×N、`nlist` 12，重定位全是 `VANILLA(0)`，语义靠
+  `pcrel`/`length`；COFF i386 `Machine 0x14c`，节头/符号/重定位尺寸与
+  win64 相同。
+- **新增测试**：`tests/compare_nasm/obj32_struct.py`（4 个用例 × 3 格式：
+  call+绝对寻址+数据重定位+bss、四节含本地符号与长符号名、窄字段
+  16/8 位、符号 `type`），比较口径是「屏蔽重定位字段后比节字节 + 重定位
+  归约成 `(节名, 字段偏移, 语义类型, 目标)` + 符号集合」——32 位格式的
+  加数放哪儿是格式细节（ELF32 的 REL 只能放字段里），逐字节比必然假红；
+  win32 的窄字段用例要求两侧**都失败**。`test_lang_obj` 552 → **700** 项
+  （三格式最小产物、ELF32 全链路含 REL 加数回填、COFF 重定位类型、
+  macho32 的 `VANILLA` 打包字与 `nlist`、八条负例）。CTest 241 → **242**，
+  `docs/test-cases.md` 重新生成到 242 个用例。
+- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test`
+  各 **242/242**（`obj32_struct` 实际执行、非 SKIP）；五道门禁全绿。
+- **遗留问题**：① macho32 的 pc 相对加数写 0（与自家 macho64 一致），
+  NASM 写 `0 − 指令末尾偏移`，本地目标还差一个 `extern=0` 的编码约定——
+  本机没有 `ld`，两者都未做真机链接验证（ADR-0048 §5 第 3、4 条）。
+  ② 指令覆盖侧仍只有 `pmulhrw` 缺第二基线。

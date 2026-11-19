@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -106,7 +106,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0045 | 新增 `-f win64`（COFF AMD64）目标文件输出；格式名取 `win64`、加数不重写、8/16 位重定位在发射期报错 | Accepted | `lang_obj` / `cli` / `lang_asm` 判据 |
 | ADR-0046 | 新增符号 `type` 指令（`function`/`object`），映射到 ELF `STT_*` 与 COFF `Type`；独立指令而非 `global` 后缀 | Accepted | `lang_asm` / `lang_obj` 符号表 |
 | ADR-0047 | 新增 `-f macho64`（Mach-O x86-64）目标文件输出；32 位绝对寻址在发射期报错、未知节名自动映射到 `__DATA`、节按 `align` 上抬、节内重定位按 `addr` 升序 | Accepted | `lang_obj` / `cli` / `lang_asm` |
-| ADR-0048 | 新增 32 位目标文件输出 `-f elf32` / `-f win32` / `-f macho32`；位宽与格式强制绑定、`[sym]` 在 bits 32 改为绝对寻址、`dq sym` 拆两条 32 位重定位 | Proposed | `lang_obj` / `cli` / `lang_asm` |
+| ADR-0048 | 新增 32 位目标文件输出 `-f elf32` / `-f win32` / `-f macho32`；位宽与格式强制绑定（缺省 bits 32）、`[sym]` 在 bits 32 改为绝对寻址、`dq sym` 在 32 位格式下发射期拒收、win32 拒 8/16 位重定位、macho32 允许 32 位绝对地址 | Accepted | `lang_obj` / `cli` / `lang_asm` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

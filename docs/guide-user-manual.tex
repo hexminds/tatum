@@ -118,7 +118,8 @@ preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突
 \begin{note}
 \textbf{示例约定}：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」
 一律指 \verb|-f bin| 下的输出字节（十六进制、大写、空格分隔），除非显式写了
-\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
+\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64| / \verb|-f elf32| /
+\verb|-f win32| / \verb|-f macho32| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
 （开发期脚本，不入库）批量跑过，输出的字节与诊断与文中一致。
 \end{note}
 
@@ -288,7 +289,7 @@ tatum [options] <input>
 选项 & 说明 & 缺省 \\
 \midrule
 \tc{-o, --output <file>} & 输出文件；\tc{-} 为标准输出 & 标准输出 \\
-\tc{-f, --format <bin|elf64|win64|macho64>} & lang 前端的输出格式 & \tc{bin} \\
+\tc{-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>} & lang 前端的输出格式 & \tc{bin} \\
 \tc{-l, --list <file>} & 写清单（listing）；\tc{-} 为标准输出 & 不写 \\
 \tc{--emit-asm} & 只转储规范化语句 IR 文本，不产二进制 & 关 \\
 \tc{--dump-tokens} & 只转储词法记号流 & 关 \\
@@ -404,6 +405,26 @@ tatum --no-config --frontend lang -f macho64 -o m.o m.asm
 其余名字自动变成 \tc{\_\_<原名>}，落在 \tc{\_\_TEXT}（可执行节）或
 \tc{\_\_DATA}，超过 15 字符报错而不是截断；\textcircled{4} \verb|type| 指令在
 这一格式下不产生字节（\tc{nlist\_64} 没有类型位）。
+
+\textbf{产 32 位目标文件（elf32 / win32 / macho32）}
+
+\begin{code}
+tatum --no-config --frontend lang -f elf32   -o m32.o   m.asm   # ELF32 i386
+tatum --no-config --frontend lang -f win32   -o m32.obj m.asm   # COFF i386
+tatum --no-config --frontend lang -f macho32 -o m32.mo  m.asm   # Mach-O i386
+\end{code}
+
+三个值分别对应 i386 的 ELF32 \tc{ET\_REL}、COFF（\tc{Machine 0x14c}）与
+Mach-O \tc{MH\_OBJECT}（\tc{cputype 7}）。五条注意点：\textcircled{1} 位宽与
+格式强制绑定，只接受 \verb|bits 32|，\textbf{缺省也是 32}；写 \verb|bits 16| /
+\verb|bits 64| 报 \tc{format 'elf32' requires bits 32}；\textcircled{2} 32 位
+没有 RIP-relative，\verb|[sym]| 就是绝对 \tc{disp32}（\verb|mov eax, [sym]|
+编成 \tc{A1} + 绝对偏移），\verb|[abs sym]| 与之等价；\textcircled{3}
+\verb|dq sym| 无法表达——报 \tc{elf32 has no 64-bit relocation}，要 64 位地址
+改用 \verb|-f elf64|；\textcircled{4} \verb|-f win32| 没有 8/16 位重定位
+（\verb|db|/\verb|dw| 引用符号报 \tc{COFF (win32) has no 16-bit relocation}），
+\verb|-f elf32| 与 \verb|-f macho32| 支持；\textcircled{5} \verb|type| 指令在
+ELF32/COFF 下落符号类型位，在 macho32 下不产生字节。
 
 \textbf{看汇编器实际吃到了什么}
 
@@ -1317,7 +1338,8 @@ dw here
 \produce{EB FE 00 7C}
 
 \noindent 即 \verb|jmp here| 短跳到自身；\verb|dw here| 写出 \verb|0x7C00|。
-对象格式（\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64|）下报 \verb|org requires flat binary output|。
+对象格式（\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64| /
+\verb|-f elf32| / \verb|-f win32| / \verb|-f macho32|）下报 \verb|org requires flat binary output|。
 
 \section{\texttt{section}}
 \label{sec:section}
@@ -1414,9 +1436,14 @@ mov rax, rbx
 \bottomrule
 \end{tabularx}
 
-\verb|bits 32| \textbf{未实现}，报
-\verb|32-bit output is not implemented yet; use bits 16 or bits 64|，不会静默
-按 64 位处理。\verb|bits 16| 只支持 flat binary。
+位宽与输出格式强制绑定（ADR-0048 D2）：\verb|bits 16| 只支持 flat binary
+（\verb|-f elf64| 下报 \verb|bits 16 requires flat binary output|）；
+\verb|bits 32| 支持 flat binary 与 \verb|-f elf32| / \verb|-f win32| /
+\verb|-f macho32|（对 \verb|-f elf64| 报 \verb|bits 32 requires flat binary output|，
+对 \verb|-f win64| / \verb|-f macho64| 报 \verb|format 'win64' requires bits 64|）；
+\verb|bits 64| 支持 flat binary 与 \verb|-f elf64| / \verb|-f win64| /
+\verb|-f macho64|（对三个 32 位格式报 \verb|format 'elf32' requires bits 32|）。
+三个 32 位格式的缺省位宽就是 32。
 
 \section{\texttt{cpu}}
 \label{sec:cpu}
@@ -1469,8 +1496,9 @@ extern name[, ...]
 \end{code}
 
 \begin{itemize}
-  \item 只在对象格式（\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64|）下有效；
-        flat binary 下报 \verb|'global' requires an object format (elf64, win64 or macho64)|。
+  \item 只在对象格式（\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64| /
+\verb|-f elf32| / \verb|-f win32| / \verb|-f macho32|）下有效；
+        flat binary 下报 \verb|'global' requires an object format (elf64, win64, macho64, elf32, win32 or macho32)|。
   \item \verb|global| 可在定义之前写（前置声明），第一趟末校验必须已定义，
         否则报 \tc{global symbol 'x' is not defined}。
   \item \verb|extern| 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
@@ -1517,7 +1545,8 @@ type counter object
 \end{center}
 
 \tc{nlist\_64} 既没有 size 字段也没有函数/对象类型位，\verb|type| 在
-\verb|-f macho64| 下\textbf{接受但不产生字节}（ADR-0047 D7）。
+\verb|-f macho64| / \verb|-f macho32| 下\textbf{接受但不产生字节}（ADR-0047 D7）。
+三个 32 位格式里 ELF32 与 COFF 的落点与同族 64 位格式一致（\tc{STT\_*} / \tc{Type = 0x0020}）。
 
 \begin{itemize}
   \item 一条语句一个符号；\tc{kind} 大小写不敏感。
@@ -1527,7 +1556,7 @@ type counter object
   \item 符号既无定义也无 \verb|extern| 声明 → \tc{type symbol 'x' is not defined}；
         类型词不认识 → \tc{unknown symbol type '\ldots'; expected 'function' or 'object'}；
         同一符号两种类型 → \tc{symbol 'x' already has type '\ldots'}。
-        flat binary 下报 \verb|'type' requires an object format (elf64, win64 or macho64)|。
+        flat binary 下报 \verb|'type' requires an object format (elf64, win64, macho64, elf32, win32 or macho32)|。
   \item \textbf{不改变符号大小}：\verb|st_size| 仍为 0。
   \item 与 NASM 的差异：NASM 的 win64 后端不收 \verb|object| / \verb|data|，
         本汇编器接受并写 \verb|Type = 0|，这样同一份源能同时编
@@ -2148,12 +2177,15 @@ in.asm:4:9: error: undefined symbol 'msg'
 \tc{branch target out of range} & \tc{loop} / \tc{jcxz} 等 rel8-only 分支超范围 \\
 \tc{far pointer segment must be a constant} & 远指针的段侧写了符号（偏移侧可以写） \\
 \tc{segment override must be written outside the brackets} & 段超越写在方括号内 \\
-\tc{'global' requires an object format (elf64, win64 or macho64)} & flat binary 用了 \tc{global} / \tc{extern} \\
-\tc{section attributes require an object format (elf64, win64 or macho64)} & flat binary 写了节属性 \\
+\tc{'global' requires an object format (elf64, win64, macho64, elf32, win32 or macho32)} & flat binary 用了 \tc{global} / \tc{extern} \\
+\tc{section attributes require an object format (elf64, win64, macho64, elf32, win32 or macho32)} & flat binary 写了节属性 \\
 \tc{COFF (win64) has no 8-bit relocation} & win64 下 8/16 位字段要写符号 \\
 \tc{Mach-O (macho64) has no 32-bit absolute relocation} & macho64 下 \tc{dd sym} / \tc{mov eax, sym} / \tc{[abs sym]} \\
 \tc{format 'win64' requires bits 64} & 非 64 位模式配了 \verb|-f win64| \\
 \tc{format 'macho64' requires bits 64} & 非 64 位模式配了 \verb|-f macho64| \\
+\tc{format 'elf32' requires bits 32} & 32 位格式配了 \verb|bits 16| / \verb|bits 64|（三个格式同一句式） \\
+\tc{elf32 has no 64-bit relocation} & 32 位格式下 \verb|dq sym|（win32/macho32 同句式） \\
+\tc{COFF (win32) has no 16-bit relocation} & win32 下 \verb|db| / \verb|dw| 引用符号 \\
 \end{xltabular}
 
 \section{已知限制}

@@ -1470,6 +1470,12 @@ source_of_truth: false
 - **测试条件**：tests/compare_nasm/macho_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件
 - **可能出现的测试结果**：通过：退出码 0，3 个用例的段/节/重定位/符号均与 NASM 一致；失败：某用例的头字段、节字节或大小、flags、重定位集合、符号集合不同，stderr 给出用例名与两侧表项
 
+### obj32_struct
+
+- **测试目的**：32 位三格式（elf32/win32/macho32）结构对拍：4 个用例（call+绝对寻址+数据重定位+bss、四节含本地符号与长符号名、窄字段重定位 16/8 位、符号 type 的 function/object）分别用 tatum -f elf32/-f win32/-f macho32 与 NASM 3.02 同格式产出对象文件，解析后比较四组事实——格式标识（e_machine / Machine / cputype+cpusubtype+filetype 与结构尺寸）、节的 (名字, 大小, 屏蔽重定位字段后的字节) 集合、重定位集合 (节名, 字段偏移, 归一成 abs32/pc32/abs16/abs8 的语义类型, 目标)，其中已定义目标折成「所在节 + 节内有效偏移＝符号值+字段值」、未定义目标比符号名，以及符号集合 (名字, 绑定, 所在节, 节内值)。不比 align、节文件偏移、Mach-O 的 addr 与节 flags 的 LOC/EXT_RELOC 两位、COFF 的节 flags 与 TimeDateStamp/元符号：ELF32 的 REL 把加数写进字段、NASM 的 macho32 把 pc 相对位移写成 0−指令末尾，两者链接语义等价但字节不同（ADR-0048 D8）。win32 的 16/8 位重定位用例两侧都必须报错（ADR-0048 D5）
+- **测试条件**：tests/compare_nasm/obj32_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件
+- **可能出现的测试结果**：通过：退出码 0，4 个用例 × 3 格式的结构与 NASM 一致；失败：某组合的格式字段、节字节或大小、重定位集合、符号集合不同，或本应报错的 win32 窄重定位意外成功，stderr 给出「用例名 / 格式」与两侧表项
+
 ### check_docs
 
 - **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/00-index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -865,11 +865,14 @@ dq 0x1234
     `spl`/`bpl`/`sil`/`dil`）与 `[rel ...]` 报错，文案带 `in 32-bit mode`
     或 `in 16-bit mode`。寄存器可用性对所有形式、所有操作数位置一致——
     写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
-  - `bits 16` 与 `bits 32` 只支持 flat binary；`-f elf64` 下报
-    `bits 16 requires flat binary output` / `bits 32 requires flat
-    binary output`（ELF32 不做，见 ADR-0024 D1）；`-f win64` 与
-    `-f macho64` 下报 `format 'win64' requires bits 64` /
-    `format 'macho64' requires bits 64`。
+  - 位宽与输出格式强制绑定（ADR-0048 D2）：`bits 16` 只支持 flat
+    binary（`-f elf64` 下报 `bits 16 requires flat binary output`）；
+    `bits 32` 支持 flat binary 与 `-f elf32|win32|macho32`（对
+    `-f elf64` 报 `bits 32 requires flat binary output`，对
+    `-f win64|macho64` 报 `format 'win64' requires bits 64` 一类）；
+    `bits 64` 只支持 flat binary 与 `-f elf64|win64|macho64`（对三个
+    32 位格式报 `format 'elf32' requires bits 32` 一类）。三个 32 位
+    格式的**缺省位宽就是 32**，不必显式写 `bits 32`。
 
 ### 9.4 符号解析
 
@@ -953,24 +956,35 @@ dq 0x1234
   `[abs sym]` 都报 `Mach-O (macho64) has no 32-bit absolute
   relocation; use a 64-bit absolute or RIP-relative form`），ADR-0045
   D4 / ADR-0047 D5。
+- 32 位格式的限制（ADR-0048）：三个格式都**拒收 64 位重定位**
+  （`dq sym` 报 `<格式名> has no 64-bit relocation; use 'dd' or a
+  64-bit output format`）；`-f win32` 另外拒收 8/16 位（
+  `COFF (win32) has no 16-bit relocation`）；`-f elf32` 与
+  `-f macho32` 支持 8/16 位，macho32 还**允许** 32 位绝对地址。
+  内部类型到各格式的映射见 `design-object-files.md` §9。
 - 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有
   值域检查。`float`/`double` 与指令 imm8 等含符号引用一律报错。
-- 寻址默认：elf64 下内存操作数默认 RIP-relative
-  （`mov rax, [sym]` 即 `[rel sym]`），`[rel ...]`/`[abs ...]`
-  显式覆盖；flat binary 保持绝对寻址不变。
+- 寻址默认：`-f elf64|win64|macho64`（恒 `bits 64`）下内存操作数默认
+  RIP-relative（`mov rax, [sym]` 即 `[rel sym]`），`[rel ...]`/
+  `[abs ...]` 显式覆盖；`bits 32`（flat binary 与三个 32 位格式）
+  保持绝对寻址——i386 没有 RIP-relative，`[sym]` 就是 `disp32`
+  （ADR-0048 D3），绝对地址形式可按 `R_386_32`/`DIR32`/`VANILLA`
+  重定位。
 
 ### 9.5 输出与 CLI
 
 - `--frontend=lang` 默认把程序汇编为 flat binary（`-o` 指定输出
   文件，缺省写标准输出）。
-- `-f, --format <bin|elf64|win64|macho64>`：lang 前端输出格式，默认
-  bin。`bin` 之外的三个都产出可重定位目标文件（ELF64 `ET_REL` /
-  COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，分别见 ADR-0024、ADR-0045、
-  ADR-0047），都要求 `--frontend=lang`（否则报
+- `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>`：lang
+  前端输出格式，默认 bin。`bin` 之外的六个都产出可重定位目标文件
+  （ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，以及
+  i386 的 ELF32 / COFF / Mach-O，分别见 ADR-0024、ADR-0045、ADR-0047、
+  ADR-0048），都要求 `--frontend=lang`（否则报
   `tatum: --format=<格式名> requires --frontend=lang`），且与
   `--emit-asm` 互斥（报 `tatum: --format=<格式名> and --emit-asm
   are mutually exclusive`）；非法值报 `tatum: invalid format '<值>'
-  (expected 'bin', 'elf64', 'win64' or 'macho64')`。目标文件同样经
+  (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or
+  'macho32')`。目标文件同样经
   `-o` 或标准输出写出（Windows 下为二进制模式）。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 - `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。
@@ -990,7 +1004,7 @@ dq 0x1234
 
 ```text
 ; tatum listing for <输入文件名>
-; format <bin|elf64|win64|macho64>
+; format <bin|elf64|win64|macho64|elf32|win32|macho32>
 ; section <节名>
 <行号>  <地址>  <机器码字节>        <源码>
 

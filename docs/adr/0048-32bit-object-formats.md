@@ -1,8 +1,8 @@
 ---
 title: 新增 32 位目标文件输出（elf32 / win32 / macho32）
 adr_id: ADR-0048
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
 source_of_truth: true
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # ADR-0048 P10：`-f elf32` / `-f win32` / `-f macho32`
 
-- **状态**：Proposed（待用户确认 §2 的 D1–D8）
+- **状态**：Accepted（D1–D8 于 2026-11-19 确认并落地；D4/D7 按实测口径修订，见 D9）
 - **日期**：2026-11-19
 - **影响范围**：`src/lang_obj.{c,h}`（三个新 writer）、`src/cli.c`（`-f` 取值）、
   `src/lang_asm.c`（`[sym]` 的 RIP-relative 判定收窄）、`tests/compare_nasm/`、
@@ -87,15 +87,25 @@ elf32/macho32（重定位表仍按 32 位宽度写）。照抄会让「一个文
 
 | 内部类型 | elf32 | win32 | macho32 |
 | --- | --- | --- | --- |
-| `R_X86_64_64`（`dq sym`） | 拆成两条 `R_386_32`（低 4/高 4 字节，加数 +0/+4） | `DIR32` 两条 | 两条 `VANILLA`（len=2） |
+| `R_X86_64_64`（`dq sym`） | **发射期拒收** | 同左 | 同左 |
 | `R_X86_64_32`/`32S` | `R_386_32`(1) | `DIR32`(0x6) | `VANILLA` + `pcrel=0` |
 | `R_X86_64_PC32` | `R_386_PC32`(2) | `REL32`(0x14) | `VANILLA` + `pcrel=1` |
 | `R_X86_64_PLT32` | `R_386_PC32`(2)（i386 无 PLT32 语义差） | `REL32`(0x14) | `VANILLA` + `pcrel=1` |
 | `R_X86_64_8` / `16` | `R_386_8`(22) / `R_386_16`(20) | **发射期报错**（NASM 同） | `VANILLA` + len=0/1 |
 
-`dq sym` 在 32 位格式里是**两条** 32 位重定位——这是 ELF32/COFF 的通用做法
-（没有 64 位重定位类型），加数分别是 0 与 4。仍然只在 `reloc_add()` 这一个关口
-裁决格式支持性（ADR-0047 D5 的教训）。
+`dq sym` 在 32 位格式里**拒收**（`<fmt> has no 64-bit relocation; use 'dd' or a
+64-bit output format`）。初稿写的是「拆两条 32 位重定位」，但实测 NASM 3.02 在
+`-f elf32`/`-f win32`/`-f macho32` 下都**只发一条 32 位重定位并警告
+`64-bit unsigned relocation zero-extended from 32 bits`**——它把 `dq` 的高 4 字节
+当无重定位的零扩展。照抄等于让高位静默丢符号；拆两条又会让「一份源两种位宽」
+的语义变成本项目独有的隐式约定。选择第三条路：**发射期拒收**，把「这里无法
+表达」变成显式诊断（D2 的同一取舍）。仍然只在 `reloc_add()` 这一个关口裁决格式
+支持性（ADR-0047 D5 的教训）。
+
+**绝对地址里的符号也算一种 `R_X86_64_32` 来源**：`mov eax,[g]` 在 bits 32 下命中
+`A0–A3`（moffs）行，偏移字段同样走重定位（NASM 实测 `a1 00000000` + `R_386_32`）。
+初稿漏了这条（`emit_moffs_form` 以前只接受常量偏移），实现时补上，否则
+`mov eax,[g]` 在 32 位格式下会报 `undefined symbol`。
 
 ### D5 8/16 位重定位：ELF32 与 macho32 支持，win32 拒
 
@@ -120,16 +130,32 @@ macho64 拒收 32 位绝对地址（64 位镜像里不可链接，ADR-0047 D5）
 | 字符串表 | `.strtab`，`\0` 开头 | 4 字节长度前缀 | 同 macho64 |
 | 其他 | `.rel.<sec>` 独立节：`link`=`.symtab` 下标、`info`=目标节下标、`entsize`=8 | `TimeDateStamp = 0`（可复现） | `flags 0`、`LC_SYMTAB` 无符号不发 |
 
-ELF32 的节顺序仍取「IR 首现顺序」，重定位节追加在符号表之后（NASM 的顺序：
-`.text`/`.data`/`.shstrtab`/`.symtab`/`.strtab`/`.rel.text`/`.rel.data`）。
-`macho32` 的 `vmsize` 按 NASM 实测向上取整到 16（`__text` 11 + `__data` 4 →
-`0x10`）——**不照抄**，仍按「末节 addr + size」写，理由同 ADR-0047 D3。
+ELF32 的节顺序沿用 **ELF64 writer 的那一套**：NULL → 用户节（IR 首现顺序）→
+`.rel.<name>`（紧随用户节之后）→ `.symtab` → `.strtab` → `.shstrtab`。NASM 的顺序
+不同（`.text`/`.data`/`.shstrtab`/`.symtab`/`.strtab`/`.rel.text`/`.rel.data`），
+但节序号在 ELF 里没有语义，对拍不比序号、只比「节名→内容」的映射。`macho32` 的
+`vmsize` 按 NASM 实测向上取整到 16（`__text` 11 + `__data` 4 → `0x10`）——**不照抄**，
+仍按「末节 addr + size」写，理由同 ADR-0047 D3。
 
 ### D8 沿用 64 位 writer 的既有口径
 
 节 `addr`/`offset` 按 `align` 上抬并填零（ADR-0047 D3）、节内重定位按 `addr`
 升序（ADR-0047 D8）、加数不重写（ADR-0045 D3）、`type` 指令在 COFF/ELF 落
 `Type`/`st_info`、在 Mach-O 无落点。三份 writer 的结构差异只在 D7 那张表。
+
+### D9 落地时按实测补的三条口径
+
+1. **`-f elf32|win32|macho32` 缺省 `bits 32`**：`asm_init` 的默认位宽随格式
+   （32 位格式 32、其余 64）。D2 只管「显式写了别的位宽要报错」，没说缺省值；
+   若沿用 64 就会默认产出 64 位指令流塞进 i386 对象。
+2. **macho32 的 pc 相对加数也写 0**（与 macho64 一致）。NASM 的 i386 后端把字段
+   写成 `0 − 指令末尾偏移`（`call` 5 字节 → `fb ff ff ff`），本地符号则写成节内
+   偏移。两者的链接语义都成立（`S+A` 与 `S+A−P` 两套约定），但**本项目没有 ld
+   真机验证**，所以选与自家 macho64 一致的写法，对拍脚本相应地屏蔽重定位字段后
+   再比字节。复审见 §5 第 4 条。
+3. **COFF 仍写空符号 + 每节一个 `STATIC` 节符号 + aux**（与 win64 同一份实现），
+   NASM 只写后者。空符号是 `IMAGE_SYM_CLASS_NULL`，链接器按「非符号」跳过；
+   保留是为了 win64/win32 共用一条代码路径（D8）。
 
 ## 3. 备选方案与否决理由
 
@@ -139,18 +165,23 @@ ELF32 的节顺序仍取「IR 首现顺序」，重定位节追加在符号表�
 | 照 NASM 允许 `bits 16` 混进 elf32 | 一份源两种位宽的重定位语义会变成隐式约定；要 16 位就用 `-f bin` |
 | 32 位下仍让 `[sym]` 走 RIP-relative | i386 没有该寻址方式，写出来必错 |
 | macho32 沿用「Mach-O 拒 32 位绝对」 | 32 位镜像里绝对地址是常态，拒了等于半个格式不能用 |
-| `dq sym` 在 32 位只写一条重定位 | ELF32/COFF 没有 64 位重定位类型，必须拆两条（低/高 4 字节，加数 0/4） |
+| 照抄 NASM 的 `dq sym`（一条重定位 + 零扩展警告） | 高 4 字节静默丢符号，链接后高位地址来源不明 |
+| `dq sym` 拆两条 32 位重定位 | 加数 0/4 的约定没有 ld 验证，且会给「一份源两种位宽」开口子；改为发射期拒收 |
 | 一次只做一个格式（先 elf32） | 用户已定三格式一起做；三者共用同一份 IR 与同一套对拍骨架，分批反而重复三次接线 |
+| 三份 writer 各自复制 64 位实现 | 两份同形代码必然漂移（ADR-0041「新增发射点必漏」的同类教训）；COFF/Mach-O 改成 `is64` 参数共用 |
 
 ## 4. 后果
 
-- `lang_obj.c` 新增三个 writer（ELF32 可借用 ELF64 骨架，但结构体尺寸全变；
-  COFF/Mach-O 的 32 位变体差异集中在 D7）。
+- `lang_obj.c`：新增 `lang_obj_write_elf32()`；COFF 与 Mach-O 各收成一份共用实现
+  （`coff_write(obj, out, is64)` / `macho_write(obj, out, is64)`），32 位变体只多
+  几个常量与一张重定位映射表——两份代码并存必然会各自漂移（ADR-0041 的教训）。
 - `lang_asm.c`：`rip_rel` 判定加 `a->bits == 64`；`bits` 门控扩成四档；
-  `reloc_type_supported()` 按格式给出 8/16 位与「32 位绝对」的裁决。
-- `cli.c`：`-f` 三取值 + 文案；`lang_run.c` 三路分派。
-- **验证**：三个新对拍脚本（或一个多格式脚本）比结构；`test_lang_obj` 补
-  三格式的最小产物、全链路与负例；`bits` 绑定与 `[sym]` 绝对寻址各一组负例。
+  `reloc_type_supported()` 按格式给出 8/16 位与「32 位绝对」的裁决；
+  `emit_moffs_form` 支持符号偏移（D4 末段）。
+- `cli.c`：`-f` 三取值 + `format_name()` + usage/非法值文案；`lang_run.c` 三路分派。
+- **验证**：`tests/compare_nasm/obj32_struct.py` 一条 CTest 覆盖 4 个用例 × 3 格式
+  （`obj32_struct`）；`test_lang_obj` 补三格式的最小产物、全链路与负例
+  （552 → 700 项）。
 - 文档：`design-object-files.md` 增 §9（32 位三格式），`syntax-v0.1.md` 的
   `-f` 取值与 `[sym]` 语义，手册与状态同步。
 
@@ -159,4 +190,6 @@ ELF32 的节顺序仍取「IR 首现顺序」，重定位节追加在符号表�
 1. 需要在 32 位格式里混用 `bits 16`（那时要重新设计「一份源两种位宽」的重定位语义）。
 2. 需要在 32 位下支持 GOT/PLT 或 `SECTDIFF`/`SUBTRACTOR`。
 3. 有真机链接验证（Linux `ld`、Windows `link.exe`、macOS `ld`）后，D4 的
-   `dq sym` 两条重定位结论要复核。
+   `dq sym` 拒收结论与 D9 第 2 条的 macho32 加数口径都要复核。
+4. macho32 的 `dq`/`dd` 本地符号引用目前指向真实符号（`extern=1`），NASM 用
+   `extern=0` + 节序号 + 字段偏移。有 ld 验证时按实际接受情况统一。

@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.9
+version: 0.10
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -18,7 +18,8 @@ source_of_truth: false
 >
 > **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的
 > 「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），
-> 除非显式写了 `-f elf64` / `-f win64` / `-f macho64` 或 `--emit-asm`。所有示例由
+> 除非显式写了 `-f elf64` / `-f win64` / `-f macho64` / `-f elf32` /
+> `-f win32` / `-f macho32` 或 `--emit-asm`。所有示例由
 > `temp/um_check.py`（开发期脚本，不入库）批量跑过，输出的字节与诊断
 > 与文中一致。
 >
@@ -155,7 +156,7 @@ tatum [options] <input>
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
 | `-o, --output <file>` | 输出文件；`-` 为标准输出 | 标准输出 |
-| `-f, --format <bin\|elf64\|win64\|macho64>` | lang 前端的输出格式 | `bin` |
+| `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32>` | lang 前端的输出格式 | `bin` |
 | `-l, --list <file>` | 写清单（listing）；`-` 为标准输出 | 不写 |
 | `--emit-asm` | 只转储规范化语句 IR 文本，不产二进制 | 关 |
 | `--dump-tokens` | 只转储词法记号流 | 关 |
@@ -253,6 +254,26 @@ absolute or RIP-relative form`，改用 `mov rax, sym` 或 `[sym]`
 `__const/__TEXT`），其余名字自动变成 `__<原名>`，落在 `__TEXT`
 （可执行节）或 `__DATA`，超过 15 字符报错而不是截断；④ `type` 指令
 在这一格式下不产生字节（`nlist_64` 没有类型位）。
+
+**产 32 位目标文件（elf32 / win32 / macho32）**
+
+```bash
+tatum --no-config --frontend lang -f elf32  -o m32.o   m.asm   # ELF32 i386
+tatum --no-config --frontend lang -f win32  -o m32.obj m.asm   # COFF i386
+tatum --no-config --frontend lang -f macho32 -o m32.mo  m.asm   # Mach-O i386
+```
+
+三个值分别对应 i386 的 ELF32 `ET_REL`、COFF（`Machine 0x14c`）与
+Mach-O `MH_OBJECT`（`cputype 7`）。五条注意点：① 位宽与格式强制绑定，
+只接受 `bits 32`，**缺省也是 32**；写 `bits 16`/`bits 64` 报
+`format 'elf32' requires bits 32`；② 32 位没有 RIP-relative，`[sym]`
+就是绝对 `disp32`（`mov eax, [sym]` 编成 `A1` + 绝对偏移），`[abs sym]`
+与之等价；③ `dq sym` 无法表达——报
+`elf32 has no 64-bit relocation; use 'dd' or a 64-bit output format`，
+要 64 位地址就改用 `-f elf64`；④ `-f win32` 没有 8/16 位重定位
+（`db`/`dw` 引用符号报 `COFF (win32) has no 16-bit relocation`），
+`-f elf32` 与 `-f macho32` 支持；⑤ `type` 指令在 ELF32/COFF 下落符号
+类型位，在 macho32 下不产生字节。
 
 **看汇编器实际吃到了什么**
 
@@ -1084,7 +1105,7 @@ section .text
   `.bss` = nobits+write+alloc，其余节名 = alloc+progbits。
 - 属性只在节首次出现时声明，重开时再写报
   `section '<name>' attributes already declared`。
-- flat binary 下写属性报 `section attributes require an object format (elf64, win64 or macho64)`。
+- flat binary 下写属性报 `section attributes require an object format (elf64, win64, macho64, elf32, win32 or macho32)`。
 
 ## 5.8 `bits`
 
@@ -1113,13 +1134,15 @@ mov rax, rbx
 | 段超越 / 段前缀词 | 不支持 | 支持 | 支持 |
 | 可用编码 | REX、VEX、EVEX | VEX、EVEX（无 64 位寄存器、无 `[rel]`） | 无 64 位寄存器、无 `[rel]` |
 
-`bits 16` 与 `bits 32` 只支持 flat binary（`-f elf64` 下报
-`bits 16 requires flat binary output` / `bits 32 requires flat binary
-output`，`-f win64` / `-f macho64` 下报 `format 'win64' requires bits 64`
-/ `format 'macho64' requires bits 64`）；ELF32
-输出未实现。`bits 32` 的残留缺口：`moffs` 的 32 位偏移
-（`mov eax, [0x1234]` 走 7 字节的 ModRM 绝对地址而不是 5 字节的 `A1`）、
-远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 形态。
+位宽与输出格式强制绑定（ADR-0048 D2）：`bits 16` 只支持 flat binary
+（`-f elf64` 下报 `bits 16 requires flat binary output`）；`bits 32`
+支持 flat binary 与 `-f elf32|win32|macho32`（对 `-f elf64` 报
+`bits 32 requires flat binary output`，对 `-f win64|macho64` 报
+`format 'win64' requires bits 64`）；`bits 64` 支持 flat binary 与
+`-f elf64|win64|macho64`（对三个 32 位格式报
+`format 'elf32' requires bits 32`）。三个 32 位格式的缺省位宽就是 32。
+`bits 32` 的残留缺口：远指针 `seg:off32`、`jmp`/`call far [mem]` 的
+m16:32 形态。
 
 ## 5.9 `cpu`
 
@@ -1164,7 +1187,7 @@ extern name[, ...]
 ```
 
 - 只在对象格式（`-f elf64` / `-f win64`）下有效；flat binary 下报
-  `'global' requires an object format (elf64, win64 or macho64)`。
+  `'global' requires an object format (elf64, win64, macho64, elf32, win32 or macho32)`。
 - `global` 可在定义之前写（前置声明），第一趟末校验必须已定义，否则报
   `global symbol 'x' is not defined`。
 - `extern` 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
@@ -1205,8 +1228,10 @@ type counter object
 | `object` | `STT_OBJECT` | `Type = 0` | 无落点 |
 | 不写 | `STT_NOTYPE` | `Type = 0` | 无落点 |
 
-Mach-O 的 `nlist_64` 既没有 size 字段也没有函数/对象类型位，`type` 在
-`-f macho64` 下**接受但不产生字节**（ADR-0047 D7）。
+Mach-O 的 `nlist_64` / `nlist` 既没有 size 字段也没有函数/对象类型位，
+`type` 在 `-f macho64` / `-f macho32` 下**接受但不产生字节**
+（ADR-0047 D7）；三个 32 位格式里 ELF32 与 COFF 的落点与 64 位同名格式
+一致（`STT_*` / `Type = 0x0020`）。
 
 - 一条语句一个符号；`kind` 大小写不敏感。
 - 可标在任意符号上：本地标签、`global` 符号、`extern` 符号都行；可以写在
@@ -1215,7 +1240,7 @@ Mach-O 的 `nlist_64` 既没有 size 字段也没有函数/对象类型位，`ty
 - 符号既无定义也无 `extern` 声明 → `type symbol 'x' is not defined`；类型词
   不认识 → `unknown symbol type '…'; expected 'function' or 'object'`；
   同一符号两种类型 → `symbol 'x' already has type '…'`。flat binary 下报
-  `'type' requires an object format (elf64, win64 or macho64)`。
+  `'type' requires an object format (elf64, win64, macho64, elf32, win32 or macho32)`。
 - **不改变符号大小**：`st_size` 仍为 0。
 - 与 NASM 的差异：NASM 的 win64 后端不收 `object`/`data`，本汇编器接受并写
   `Type = 0`，这样同一份源能同时编 `-f elf64` 与 `-f win64`。
@@ -1712,12 +1737,15 @@ in.asm:4:9: error: undefined symbol 'msg'
 | `instruction '...' is not available in N-bit mode` | 该形式的模式门控挡住（`bits 32` 的 `les`、`bits 64` 的 `pusha`） |
 | `far pointer segment must be a constant` | 远指针的段侧写了符号（偏移侧可以写） |
 | `segment override must be written outside the brackets` | 段超越写在方括号内 |
-| `'global' requires an object format (elf64, win64 or macho64)` | flat binary 用了 `global`/`extern` |
-| `section attributes require an object format (elf64, win64 or macho64)` | flat binary 写了节属性 |
+| `'global' requires an object format (elf64, win64, macho64, elf32, win32 or macho32)` | flat binary 用了 `global`/`extern` |
+| `section attributes require an object format (elf64, win64, macho64, elf32, win32 or macho32)` | flat binary 写了节属性 |
 | `COFF (win64) has no 8-bit relocation` | win64 下 8/16 位字段要写符号 |
 | `Mach-O (macho64) has no 32-bit absolute relocation` | macho64 下 `dd sym` / `mov eax, sym` / `[abs sym]` |
 | `format 'win64' requires bits 64` | 非 64 位模式配了 `-f win64` |
 | `format 'macho64' requires bits 64` | 非 64 位模式配了 `-f macho64` |
+| `format 'elf32' requires bits 32` | 32 位格式配了 `bits 16`/`bits 64`（三个格式同一句式） |
+| `elf32 has no 64-bit relocation` | 32 位格式下 `dq sym`（win32/macho32 同句式） |
+| `COFF (win32) has no 16-bit relocation` | win32 下 `db`/`dw` 引用符号 |
 
 ## 9.2 已知限制
 
