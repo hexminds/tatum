@@ -73,6 +73,7 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_AVX512VP2INTERSECT (1ull << 52)
 #define CPU_FEAT_PREFETCHW (1ull << 53)
 #define CPU_FEAT_PREFETCHWT1 (1ull << 54)
+#define CPU_FEAT_GFNI (1ull << 55)
 
 typedef struct {
     const char *name;
@@ -134,15 +135,15 @@ static const CpuDef CPU_DEFS[] = {
     {"skylake", 0x00202C03E3FFFFFFull, 64},
     {"kabylake", 0x00200403E3FFFFFFull, 64},
     {"coffeelake", 0x00200403E3FFFFFFull, 64},
-    {"icelake", 0x003C067BE7FFFFFFull, 64},
+    {"icelake", 0x00BC067BE7FFFFFFull, 64},
     {"cometlake", 0x00200403E3FFFFFFull, 64},
-    {"tigerlake", 0x003C067FE7FFFFFFull, 64},
-    {"alderlake", 0x00200607E3FFFFFFull, 64},
-    {"raptorlake", 0x00200607E3FFFFFFull, 64},
+    {"tigerlake", 0x00BC067FE7FFFFFFull, 64},
+    {"alderlake", 0x00A00607E3FFFFFFull, 64},
+    {"raptorlake", 0x00A00607E3FFFFFFull, 64},
     {"skylake-avx512", 0x00202C7FE7FFFFFFull, 64},
     {"avx512", 0x00202C7FE7FFFFFFull, 64},
     {"cascadelake", 0x00202C7FE7FFFFFFull, 64},
-    {"sapphirerapids", 0x003C067FE7FFFFFFull, 64},
+    {"sapphirerapids", 0x00BC067FE7FFFFFFull, 64},
     {"knl", 0x0060058807FFFFFFull, 64},
     {"xeon-phi-x200", 0x0060058807FFFFFFull, 64},
     {"am386", 0x0000040000000007ull, 32},
@@ -167,7 +168,7 @@ static const CpuDef CPU_DEFS[] = {
     {"zen", 0x00200403F3FFFFFFull, 64},
     {"zen2", 0x00200403F3FFFFFFull, 64},
     {"zen3", 0x00200603F3FFFFFFull, 64},
-    {"zen4", 0x003C3E7BF7FFFFFFull, 64},
+    {"zen4", 0x00BC3E7BF7FFFFFFull, 64},
     {"x64", 0x0000040000001E7Full, 64},
     {"generic64", 0x0000040000001E7Full, 64},
     {"baseline", 0x0000040000001E7Full, 64},
@@ -230,6 +231,7 @@ static const CpuDef ISA_DEFS[] = {
     {"avx512vp2intersect", 0x0010040007FFFE3Full, 64},
     {"prefetchw", 0x0020000000000000ull, 64},
     {"prefetchwt1", 0x0040040007FFFE3Full, 64},
+    {"gfni", 0x00800400003FFE3Full, 64},
 };
 
 typedef struct {
@@ -585,6 +587,7 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AVX-512VP2INTERSECT",
     "PREFETCHW",
     "PREFETCHWT1",
+    "GFNI",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

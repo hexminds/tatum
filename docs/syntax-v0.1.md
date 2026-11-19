@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -757,6 +757,7 @@ dq 0x1234
     `avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`、`avx512ifma`（IFMA）、
     `avx512vbmi`（VBMI）、`avx512vp2intersect`（VP2INTERSECT）、
+    `gfni`（GFNI，Galois 域仿射变换与乘法，`CPUID.(EAX=7,ECX=0):ECX[8]`）、
     `prefetchw`（PREFETCHW，`CPUID.80000001H:ECX[8]`）、`prefetchwt1`
     （PREFETCHWT1，`CPUID.(EAX=7,ECX=0):ECX[0]`，目前只有 `knl` 具备）。
     另有底层键 `x87`、`mmx`、
@@ -2082,6 +2083,18 @@ symbol            refs
   只有 KNL 有后者），自 ADR-0044 起各挂独立特征位，不再借用 `sse`。`pmulhrw` 是唯一没有 NASM 对拍的一条：
   NASM 3.02 已不认这个助记符，字节由 iced-x86 回读确认——助记符集合以
   AMD APM 为准，NASM 只是逐字节对拍的基线。
+  GFNI 已补三条（TC-051）：`gf2p8mulb`（`66 0F38 CF`）与
+  `gf2p8affineqb`/`gf2p8affineinvqb`（`66 0F3A CE`/`CF` + imm8），
+  加 `v` 前缀的 VEX 128/256 与 EVEX 三宽度，共 9 行。三条实测约束：
+  ① `v` 形式都是**三操作数 NDS**（vvvv 是第一个源），与 NASM 的
+  `vgf2p8mulb xmm1, xmm2, xmm3` 一致；两条 `affine*` 的 **VEX.W 恒为 1**、
+  `mulb` 恒为 0——这里的 W 是操作码的一部分而不是 REX.W，传统 SSE 形式
+  根本没有该字段，故 `bits 32` 下三条传统形式照常可用。② EVEX 形式
+  **接受 `{k}{z}`**（与 VAES 的 `NM` 相反）、没有广播，内存源按 **TFV**
+  压缩 disp8（`[rax+64]` 走 disp8、`[rax+65]` 退 disp32）。③ 128/256 位
+  的 EVEX 需要 `avx512vl`，由编码器自动追加，数据行只写 `avx512f`；
+  低编号寄存器不带装饰符时仍先命中 VEX 行（5 字节对 6 字节）。
+  `cpu gfni` 只点亮 GFNI 一位（父级 `avx`），512 位形式另需 `avx512f`。
   至此 TC-044 建立的「缺口助记符」清点归零（只余刻意不登记的 `sysretq`
   与刻意拒收的 `vgetexpss` 三操作数写法）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报

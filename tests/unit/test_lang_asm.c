@@ -11954,6 +11954,95 @@ static void run_tests(void) {
     asm_fail_msg("cpu haswell\nprefetchw [rax]\n", "PREFETCHW");
     /* PREFETCHWT1 只有 KNL：连 Ice Lake 都不该放行 */
     asm_fail_msg("cpu icelake\nprefetchwt1 [rax]\n", "PREFETCHWT1");
+    /* GFNI（TC-051）：传统 SSE 三条 + VEX/EVEX 各三条，共 9 条形式 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xCF, 0xCA};
+        asm_ok("gf2p8mulb xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0xCE, 0xCA, 0x30};
+        asm_ok("gf2p8affineqb xmm1, xmm2, 0x30\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0xCF, 0xCA, 0x30};
+        asm_ok("gf2p8affineinvqb xmm1, xmm2, 0x30\n", w, sizeof w);
+    }
+    {
+        /* 传统形式没有 W 字段：bits 32 下同样可用，且不发 REX */
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xCF, 0xCA};
+        asm_ok("bits 32\ngf2p8mulb xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x44, 0x0F, 0x38, 0xCF, 0x40, 0x10};
+        asm_ok("gf2p8mulb xmm8, [rax+16]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xCF, 0xCB};
+        asm_ok("vgf2p8mulb xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xCF, 0xCB};
+        asm_ok("vgf2p8mulb ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    {
+        /* affine* 的 VEX.W 恒为 1（操作码的一部分，不是 REX.W） */
+        const unsigned char w[] = {0xC4, 0xE3, 0xE9, 0xCE, 0xCB, 0x30};
+        asm_ok("vgf2p8affineqb xmm1, xmm2, xmm3, 0x30\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0xED, 0xCE, 0xCB, 0x30};
+        asm_ok("vgf2p8affineqb ymm1, ymm2, ymm3, 0x30\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0xE9, 0xCF, 0xCB, 0x30};
+        asm_ok("vgf2p8affineinvqb xmm1, xmm2, xmm3, 0x30\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xCF, 0xCB};
+        asm_ok("vgf2p8mulb zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        /* 高编号寄存器只能走 EVEX；掩码与 z 均接受（不是 NM） */
+        const unsigned char w[] = {0x62, 0xE2, 0x6D, 0x08, 0xCF, 0xC3};
+        asm_ok("vgf2p8mulb xmm16, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x89, 0xCF, 0xCB};
+        asm_ok("vgf2p8mulb xmm1{k1}{z}, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        /* TFV 元组：64 字节刻度，disp8 只收整数倍 */
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xCF, 0x48, 0x01};
+        asm_ok("vgf2p8mulb zmm1, zmm2, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0xCF,
+                                   0x88, 0x41, 0x00, 0x00, 0x00};
+        asm_ok("vgf2p8mulb zmm1, zmm2, [rax+65]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xE3, 0xED, 0x28, 0xCE, 0xC3, 0x30};
+        asm_ok("vgf2p8affineqb ymm16, ymm2, ymm3, 0x30\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xED, 0x4A, 0xCF, 0xCB, 0x7F};
+        asm_ok("vgf2p8affineinvqb zmm1{k2}, zmm2, zmm3, 0x7f\n", w, sizeof w);
+    }
+    /* GFNI 是独立特征位：SSE4.2 / AVX2 都不能替代它 */
+    asm_fail_msg("cpu sse42\ngf2p8mulb xmm1, xmm2\n", "GFNI");
+    asm_fail_msg("cpu avx2\nvgf2p8mulb ymm1, ymm2, ymm3\n", "GFNI");
+    asm_fail_msg("cpu avx512f\nvgf2p8mulb zmm1, zmm2, zmm3\n", "GFNI");
+    /* cpu gfni 点亮 GFNI 与父级 avx：VEX 可编，512 位仍需 AVX-512F */
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x69, 0xCF, 0xCB};
+        asm_ok("cpu gfni\nvgf2p8mulb xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    asm_fail_msg("cpu gfni\nvgf2p8mulb zmm1, zmm2, zmm3\n", "AVX-512F");
+    /* 128 位 EVEX 需要 avx512vl（icelake 有，故这一条能过） */
+    {
+        const unsigned char w[] = {0x62, 0xE2, 0x6D, 0x08, 0xCF, 0xC3};
+        asm_ok("cpu icelake\nvgf2p8mulb xmm16, xmm2, xmm3\n", w, sizeof w);
+    }
     /* 操作数形状：目的恒为 mm，源必须是 mm 或 8 字节内存 */
     asm_fail_msg("pfadd mm1, xmm2\n", "mm register");
     asm_fail_msg("pfadd mm1\n", "expects 2 operands");

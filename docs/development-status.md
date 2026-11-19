@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.11
+version: 1.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -34,7 +34,9 @@ G1 为 16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指�
 长条件分支展开；H1 为清单输出；F 为性能改进）。P8 收口。
 此后**计划外**的指令覆盖补口（T7）由 TC-045–TC-049 收口：探针实测的
 118 个缺失助记符补齐到只剩 2 条刻意例外（不登记的 `sysretq`、拒收三操作数
-写法的 `vgetexpss`），**P8 与计划外批次至此全部结束**。下一阶段**未排期**，
+写法的 `vgetexpss`）；两项遗留债随后收口——TC-050 把 `prefetchw`/
+`prefetchwt1` 拆出独立特征位（ADR-0044），TC-051 补登 GFNI 三条。
+**P8 与计划外批次至此全部结束**。下一阶段**未排期**，
 候选全部来自 `plan/roadmap.md` §12 展望项，每一项都须先补设计文档再立 ADR。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
@@ -59,12 +61,13 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 现状要点（计划依据）
 
-- `tools/cpus.dat` 的 `[isa]` 现 **55 个键**（`vaes` 是唯一带两个父级的键：
+- `tools/cpus.dat` 的 `[isa]` 现 **56 个键**（`vaes` 是唯一带两个父级的键：
   `avx,aes`）。仍**无任何数据行 `feat`** 的只剩两个：`x87`（`X87.*` 编码行
   一律写 `-`，该键只参与型号闭包）与 `avx512vl`（B3 在代码里要求，数据行
   按既有约定写 `avx512dq`）。其余键都被数据行使用——`amd3dnow` 由 TC-049
   的 3DNow! 段占用（24 条 `3DNOW.*/r` 加 `femms`/`prefetch`，共 26 个
-  助记符），`fma`/`f16c`/`aes`+`vaes`/`bmi2`/`sse4a`/`mmx` 分别由 D1–D6 使用。
+  助记符），`fma`/`f16c`/`aes`+`vaes`/`bmi2`/`sse4a`/`mmx` 分别由 D1–D6 使用，
+  `gfni` 由 TC-051 的 9 条 GFNI 行占用。
 - `lang_asm.c` 中仍由手写编码器处理的指令：`in`/`out`、描述符指令
   （sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、
   smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）。
@@ -134,6 +137,19 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-19 GFNI 三条补登（TC-051）**：`gf2p8mulb`、`gf2p8affineqb`、
+   `gf2p8affineinvqb`，加 `v` 前缀的 VEX 128/256 与 EVEX 三宽度，共 6 个
+   助记符 / 9 个形式。纯数据行，编码器一行未改。三条实测结论：
+   ① 两条 `affine*` 的 **VEX.W 恒为 1**、`mulb` 恒为 0——这里的 W 是操作码
+   的一部分而不是 REX.W，传统 SSE 形式没有该字段（`bits 32` 下照常可用）；
+   ② EVEX 形式**接受 `{k}{z}`**（与 VAES 的 `NM` 相反）、没有广播、内存源按
+   **TFV** 压缩 disp8（`[rax+64]` 走 disp8、`[rax+65]` 退 disp32）；
+   ③ 128/256 位的 EVEX 由 B3 规则自动要求 `avx512vl`，数据行只写
+   `avx512f`。新键 `gfni`（`CPUID.(EAX=7,ECX=0):ECX[8]`，父级 `avx`）追加在
+   `[isa]` 段末，型号补键 6 行（`icelake`/`tigerlake`/`sapphirerapids`/
+   `alderlake`/`raptorlake`/`zen4`）。助记符 1198 → **1204**、形式 2449 →
+   **2458**、`test_lang_asm` 8449 → **8495**。
 
 1. **2026-11-19 3DNow! 后缀编码种类与 26 个助记符（TC-049 / ADR-0043）**：
    本仓库第一种「ModRM 之后跟一个固定字节」的编码形状。`0F 0F /r` 的

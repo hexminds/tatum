@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.101
+version: 0.102
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -4140,3 +4140,41 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   （分析稿 T5，改动面覆盖词法与 IR 两层）。
 - **结果**：`test_lang_symbol` 6562 项检查；Debug/Release ctest 各
   232/232；五道门禁全绿；FR 81 → **82**。
+
+## 2026-11-19 任务组 TC-051：GFNI 三条补登
+
+**修改内容**：`gf2p8mulb`、`gf2p8affineqb`、`gf2p8affineinvqb` 的传统 SSE 形式，
+加 `v` 前缀的 VEX 128/256 与 EVEX 三宽度——6 个助记符 / 9 个形式。纯数据行，
+编码器一行未改。新增 `[isa]` 键 `gfni`（`CPUID.(EAX=7,ECX=0):ECX[8]`，父级
+`avx`），型号补键 6 行（`icelake`/`tigerlake`/`sapphirerapids`/`alderlake`/
+`raptorlake`/`zen4`）。
+
+**编码要点**：
+
+- `mulb` 是 `0F38 CF`（W0）；`affineqb`/`affineinvqb` 是 `0F3A CE`/`CF` + imm8，
+  **VEX.W 恒为 1**——这里的 W 是操作码的一部分，不是 REX.W（传统 SSE 形式
+  根本没有该字段，`bits 32` 下三条传统形式照常可用）。
+- EVEX 形式接受 `{k}{z}`（与 VAES 的 `NM` 相反）、没有广播、内存源按 **TFV**
+  压缩 disp8（`[rax+64]` 走 disp8、`[rax+65]` 退 disp32）。
+- 128/256 位的 EVEX 由 B3 规则自动要求 `avx512vl`，数据行只写 `avx512f`；
+  低编号寄存器不带装饰符时仍先命中 VEX 行（5 字节对 6 字节）。
+
+**踩坑**：
+
+- 第一版把两条 affine 的操作码按印象写成 `0F3A 6E/6F`，被单测直接打回：
+  NASM 3.02 的产物与 iced-x86 都判 `CE`/`CF`，`6E`/`6F` 在该映射下非法。
+  与「`vreduce*` 写成 0F38」同源——**操作码先取基线字节，别凭记忆写**。
+- 探针命令用 `ls … && printf …` 串联，`ls` 失败导致源文件没生成，随后把
+  「cannot open input file」误读成「Release 产物不含 GFNI」，白查一轮。
+
+**验证**：NASM 3.02 逐字节一致（17 条，含 `xmm16`、`{k1}{z}`、`[rax+64]`/
+`[rax+65]`）；iced-x86 回读 17 条全部解回同名助记符（Debug 与 Release 产物
+各跑一遍）；`test_lang_asm` 8449 → **8495**；Debug/Release 全量 ctest 各
+**239/239**；五道门禁全绿（features 55 → 56、cpus 62、文档登记名字 164）。
+
+**构建环境**（不是项目缺陷，但这轮把它量化了）：改一次生成表要重编
+`lang_asm.c`（Debug 约 3 分钟）并重链接 16 个单测可执行文件与 `tatum`；
+构建系统默认串行链接，全量 **54 分 51 秒**（还在 `test_strutil` 上撞到
+`MSB6003`——`link.write.1.tlog` 访问被拒绝）。加
+`CMAKE_BUILD_PARALLEL_LEVEL=6` 后同样内容 **12 分 29 秒**通过。结论与
+恢复手法已写进 `docs/09-operations.md` §3。

@@ -3060,3 +3060,21 @@ pf2id       mm,mm/m64               3DNOW.1D/r                 amd3dnow
 pf2iw       mm,mm/m64               3DNOW.1C/r                 amd3dnow
 pswapd      mm,mm/m64               3DNOW.BB/r                 amd3dnow
 pmulhrw     mm,mm/m64               3DNOW.B7/r                 amd3dnow
+
+# ---------------- D8 GFNI（Galois 域仿射变换与乘法） ----------------
+# 三条助记符、两种编码角色：MULB 是 0F38 CF（W0）；AFFINEQB/AFFINEINVQB
+# 是 0F3A CE/CF + imm8，且 **VEX.W1**——这里的 W 是操作码的一部分，
+# 不是 REX.W（传统 SSE 形式根本没有 W 字段）。EVEX 形式接受 {k}{z}
+# （与 VAES 的 NM 相反），没有广播，内存源按 TFV 压缩 disp8。
+# 128/256 位的 EVEX 需要 avx512vl，由编码器按 B3 规则自动追加，
+# 数据行只写 avx512f（与 B1/D 系列各段一致）。
+gf2p8mulb         xmm,xmm/m128            SSE.66.0F38:CF/r           gfni
+gf2p8affineqb     xmm,xmm/m128,imm8       SSE.66.0F3A:CE/r+ib        gfni
+gf2p8affineinvqb  xmm,xmm/m128,imm8       SSE.66.0F3A:CF/r+ib        gfni
+
+vgf2p8mulb        vx,vx,vx/mvx            VEX.NDS.66.0F38:CF/r       gfni
+vgf2p8mulb        vzx,vzx,vzx/mvzx        EVEX.NDS.66.0F38:CF/r.TFV  gfni+avx512f
+vgf2p8affineqb    vx,vx,vx/mvx,imm8       VEX.NDS.W.66.0F3A:CE/r+ib   gfni
+vgf2p8affineqb    vzx,vzx,vzx/mvzx,imm8   EVEX.NDS.W.66.0F3A:CE/r+ib.TFV gfni+avx512f
+vgf2p8affineinvqb vx,vx,vx/mvx,imm8       VEX.NDS.W.66.0F3A:CF/r+ib   gfni
+vgf2p8affineinvqb vzx,vzx,vzx/mvzx,imm8   EVEX.NDS.W.66.0F3A:CF/r+ib.TFV gfni+avx512f
