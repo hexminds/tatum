@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -105,6 +105,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0044 | `prefetchw` / `prefetchwt1` 改用各自的特征位，不再挂在 `sse` 上（新增 `knl` 型号行） | Accepted | `cpus.dat` / 能力门控 |
 | ADR-0045 | 新增 `-f win64`（COFF AMD64）目标文件输出；格式名取 `win64`、加数不重写、8/16 位重定位在发射期报错 | Accepted | `lang_obj` / `cli` / `lang_asm` 判据 |
 | ADR-0046 | 新增符号 `type` 指令（`function`/`object`），映射到 ELF `STT_*` 与 COFF `Type`；独立指令而非 `global` 后缀 | Accepted | `lang_asm` / `lang_obj` 符号表 |
+| ADR-0047 | 新增 `-f macho64`（Mach-O x86-64）目标文件输出；32 位绝对寻址在发射期报错、未知节名自动映射到 `__DATA` | Proposed | `lang_obj` / `cli` / `lang_asm` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
