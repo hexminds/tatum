@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.51
+version: 0.52
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -110,6 +110,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0049 | P13 语言侧对齐项定案：`%rotate`、`%00`、`%?` 与字符串宏指令在 lang 前端一律不纳入（`#for`/`#local` 已有等价机制，`%+` 与 `%imacro` 这两个前提在 lang 不存在）；preproc 前端不动 | Accepted | `syntax-v0.1` §10/§11 / 用户手册 §4.1 |
 | ADR-0050 | `%assign` 遇到纯字符常量（单个 `TK_STRING` 记号）时保留原文、按 `MK_LAZY` 形态展开，不再折成十进制数值；`db ch` 因此写出字符常量的字节而不是触发值域错误（刻意偏离 NASM 的截断行为），参与运算时仍求值为整数 | Superseded（ADR-0051） | `preproc` 的 `MK_NUM` 分支 |
 | ADR-0051 | `%assign` / `%iassign` 恢复纯数值语义（删除字符常量保留原文的例外）；折叠字符常量时在定义点发一条 warning 指向 `%define`；`db ch` 仍按 ADR-0031 D2 报值域错误，不引入截断 | Accepted | `preproc` 的 `MK_NUM` 分支 / `diag_warn` |
+| ADR-0052 | 新增交互式汇编前端 `tatum-dbg`（DOS DEBUG 式 `A` 模式）：独立可执行目标不动 `tatum` 的 CLI 契约；逐行重汇编整个会话取新增语句字节（错误行回滚）；默认 `bits 16` + `org 0x100`；命令集 `A/D/O/B/W/Q/?`，`U` 只给 P12 未实现提示；逐语句字节由汇编器新增的 `LangAsmSpans` 导出而非解析清单文本；提示符只在终端输出、诊断位置映射到会话语句序号 | Accepted | `src/dbg.c` / `lang_asm` / `lang_run` / 构建目标 / `09-operations` §2 §4 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
