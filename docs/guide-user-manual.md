@@ -1,10 +1,10 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.8
+version: 0.9
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: false
 ---
 
@@ -18,7 +18,7 @@ source_of_truth: false
 >
 > **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的
 > 「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），
-> 除非显式写了 `-f elf64` / `-f win64` 或 `--emit-asm`。所有示例由
+> 除非显式写了 `-f elf64` / `-f win64` / `-f macho64` 或 `--emit-asm`。所有示例由
 > `temp/um_check.py`（开发期脚本，不入库）批量跑过，输出的字节与诊断
 > 与文中一致。
 >
@@ -155,7 +155,7 @@ tatum [options] <input>
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
 | `-o, --output <file>` | 输出文件；`-` 为标准输出 | 标准输出 |
-| `-f, --format <bin\|elf64\|win64>` | lang 前端的输出格式 | `bin` |
+| `-f, --format <bin\|elf64\|win64\|macho64>` | lang 前端的输出格式 | `bin` |
 | `-l, --list <file>` | 写清单（listing）；`-` 为标准输出 | 不写 |
 | `--emit-asm` | 只转储规范化语句 IR 文本，不产二进制 | 关 |
 | `--dump-tokens` | 只转储词法记号流 | 关 |
@@ -235,6 +235,24 @@ ELF64 不同：① 只有 64 位一种解释，`bits 16`/`bits 32` 报
 `format 'win64' requires bits 64`；② 没有 8/16 位重定位，`db`/`dw`
 引用符号报 `COFF (win64) has no 8-bit relocation`（16 位同理）；
 ③ 符号表不写时间戳与 `.file` 符号，同一份源两次汇编字节相同（可复现）。
+
+**产 Mach-O（macho64）目标文件**
+
+```bash
+tatum --no-config --frontend lang -f macho64 -o m.o m.asm
+```
+
+产物是 Mach-O x86-64 `MH_OBJECT`，`ld64` / `ld -arch x86_64` 可直接消费
+（Apple 平台）。四条注意点：① 同样只接受 `bits 64`，报
+`format 'macho64' requires bits 64`；② 8/16 位重定位与**全部 32 位绝对
+寻址**都不存在——`dd sym`、`mov eax, sym`、`[abs sym]` 一律报
+`Mach-O (macho64) has no 32-bit absolute relocation; use a 64-bit
+absolute or RIP-relative form`，改用 `mov rax, sym` 或 `[sym]`
+（RIP 相对）；③ 节名映射到两段式（`.text`→`__text/__TEXT`、
+`.data`→`__data/__DATA`、`.bss`→`__bss/__DATA`、`.rodata`→
+`__const/__TEXT`），其余名字自动变成 `__<原名>`，落在 `__TEXT`
+（可执行节）或 `__DATA`，超过 15 字符报错而不是截断；④ `type` 指令
+在这一格式下不产生字节（`nlist_64` 没有类型位）。
 
 **看汇编器实际吃到了什么**
 
@@ -1012,7 +1030,7 @@ dw here
 
 产物：`EB FE 00 7C`（`jmp here` 短跳到自身；`dw here` 写出 0x7C00）。
 
-对象格式（`-f elf64` / `-f win64`）下报 `org requires flat binary output`。
+对象格式（`-f elf64` / `-f win64` / `-f macho64`）下报 `org requires flat binary output`。
 
 ## 5.7 `section`
 
@@ -1039,7 +1057,7 @@ section .text
 `.data` 在后（2 字节）；`msg` 的值是 `0x100 + 3 = 0x103`，所以 `dw msg`
 是 `03 01`。
 
-- **对象格式（elf64/win64）**：符号值是**节内偏移**（地址交给链接器），段属性写法为
+- **对象格式（elf64/win64/macho64）**：符号值是**节内偏移**（地址交给链接器），段属性写法为
   `section .data(write, align=16)`：
 
   ```asm
@@ -1066,7 +1084,7 @@ section .text
   `.bss` = nobits+write+alloc，其余节名 = alloc+progbits。
 - 属性只在节首次出现时声明，重开时再写报
   `section '<name>' attributes already declared`。
-- flat binary 下写属性报 `section attributes require an object format (elf64 or win64)`。
+- flat binary 下写属性报 `section attributes require an object format (elf64, win64 or macho64)`。
 
 ## 5.8 `bits`
 
@@ -1097,7 +1115,8 @@ mov rax, rbx
 
 `bits 16` 与 `bits 32` 只支持 flat binary（`-f elf64` 下报
 `bits 16 requires flat binary output` / `bits 32 requires flat binary
-output`，`-f win64` 下报 `format 'win64' requires bits 64`）；ELF32
+output`，`-f win64` / `-f macho64` 下报 `format 'win64' requires bits 64`
+/ `format 'macho64' requires bits 64`）；ELF32
 输出未实现。`bits 32` 的残留缺口：`moffs` 的 32 位偏移
 （`mov eax, [0x1234]` 走 7 字节的 ModRM 绝对地址而不是 5 字节的 `A1`）、
 远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 形态。
@@ -1145,7 +1164,7 @@ extern name[, ...]
 ```
 
 - 只在对象格式（`-f elf64` / `-f win64`）下有效；flat binary 下报
-  `'global' requires an object format (elf64 or win64)`。
+  `'global' requires an object format (elf64, win64 or macho64)`。
 - `global` 可在定义之前写（前置声明），第一趟末校验必须已定义，否则报
   `global symbol 'x' is not defined`。
 - `extern` 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
@@ -1180,11 +1199,14 @@ type add function
 type counter object
 ```
 
-| `kind` | ELF64 | COFF（win64） |
-| --- | --- | --- |
-| `function` | `STT_FUNC` | `Type = 0x0020` |
-| `object` | `STT_OBJECT` | `Type = 0` |
-| 不写 | `STT_NOTYPE` | `Type = 0` |
+| `kind` | ELF64 | COFF（win64） | Mach-O（macho64） |
+| --- | --- | --- | --- |
+| `function` | `STT_FUNC` | `Type = 0x0020` | 无落点 |
+| `object` | `STT_OBJECT` | `Type = 0` | 无落点 |
+| 不写 | `STT_NOTYPE` | `Type = 0` | 无落点 |
+
+Mach-O 的 `nlist_64` 既没有 size 字段也没有函数/对象类型位，`type` 在
+`-f macho64` 下**接受但不产生字节**（ADR-0047 D7）。
 
 - 一条语句一个符号；`kind` 大小写不敏感。
 - 可标在任意符号上：本地标签、`global` 符号、`extern` 符号都行；可以写在
@@ -1193,7 +1215,7 @@ type counter object
 - 符号既无定义也无 `extern` 声明 → `type symbol 'x' is not defined`；类型词
   不认识 → `unknown symbol type '…'; expected 'function' or 'object'`；
   同一符号两种类型 → `symbol 'x' already has type '…'`。flat binary 下报
-  `'type' requires an object format (elf64 or win64)`。
+  `'type' requires an object format (elf64, win64 or macho64)`。
 - **不改变符号大小**：`st_size` 仍为 0。
 - 与 NASM 的差异：NASM 的 win64 后端不收 `object`/`data`，本汇编器接受并写
   `Type = 0`，这样同一份源能同时编 `-f elf64` 与 `-f win64`。
@@ -1690,8 +1712,12 @@ in.asm:4:9: error: undefined symbol 'msg'
 | `instruction '...' is not available in N-bit mode` | 该形式的模式门控挡住（`bits 32` 的 `les`、`bits 64` 的 `pusha`） |
 | `far pointer segment must be a constant` | 远指针的段侧写了符号（偏移侧可以写） |
 | `segment override must be written outside the brackets` | 段超越写在方括号内 |
-| `'global' requires an object format (elf64 or win64)` | flat binary 用了 `global`/`extern` |
-| `section attributes require an object format (elf64 or win64)` | flat binary 写了节属性 |
+| `'global' requires an object format (elf64, win64 or macho64)` | flat binary 用了 `global`/`extern` |
+| `section attributes require an object format (elf64, win64 or macho64)` | flat binary 写了节属性 |
+| `COFF (win64) has no 8-bit relocation` | win64 下 8/16 位字段要写符号 |
+| `Mach-O (macho64) has no 32-bit absolute relocation` | macho64 下 `dd sym` / `mov eax, sym` / `[abs sym]` |
+| `format 'win64' requires bits 64` | 非 64 位模式配了 `-f win64` |
+| `format 'macho64' requires bits 64` | 非 64 位模式配了 `-f macho64` |
 
 ## 9.2 已知限制
 

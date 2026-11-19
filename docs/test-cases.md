@@ -1464,6 +1464,12 @@ source_of_truth: false
 - **测试条件**：tests/compare_nasm/coff_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件
 - **可能出现的测试结果**：通过：退出码 0，3 个用例的节/重定位/全局符号均与 NASM 一致；失败：某用例的节字节、重定位四元组或全局符号集合不同，stderr 给出用例名、两侧字节与两侧表项
 
+### macho64_struct
+
+- **测试目的**：Mach-O（macho64）结构对拍：3 个用例（call+rip 相对+数据 64 位重定位+bss、四节含本地符号与长符号名、符号 type 的 function/object）分别用 tatum -f macho64 与 NASM 3.02 -f macho64 产出 .o，解析后比较四组事实——头字段（magic/cputype/cpusubtype/filetype/ncmds/sizeofcmds）、单个无名段的 vmaddr/maxprot/initprot、节的 (sectname, segname, size, flags, 字节)、重定位集合 (节名, 节内 offset, pcrel, length, extern, type, 目标符号名)、符号集合 (名字, n_type, 节名, 节内 value)。不比 addr/offset/align/vmsize/filesize 与重定位顺序：tatum 按节对齐上抬偏移并在文件填零、重定位按 addr 升序，NASM 的 align 恒 0、重定位按创建顺序（ADR-0047 D6 三条刻意差异）。类型用例两侧源不同：tatum 写 type f function，NASM 的 macho64 无符号类型语法，断言的是 type 不产生字节（ADR-0047 D3）
+- **测试条件**：tests/compare_nasm/macho_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件
+- **可能出现的测试结果**：通过：退出码 0，3 个用例的段/节/重定位/符号均与 NASM 一致；失败：某用例的头字段、节字节或大小、flags、重定位集合、符号集合不同，stderr 给出用例名与两侧表项
+
 ### check_docs
 
 - **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/00-index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）

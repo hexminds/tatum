@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.53
+version: 0.54
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -33,7 +33,7 @@ source_of_truth: true
 | P6 | 统一指令模式数据库：`insns.dat` → `lang_insn_tables.h`，七类编码规格、类型词表驱动、组宏、短立即数 | 已稳定 |
 | P7 | AVX-512（EVEX）四批：编码、`{k}{z}`、disp8×N、广播、舍入/SAE、掩码目标、转换 | 已稳定 |
 | P8 | 指令集覆盖扩展与指令表基础设施收尾 | 已稳定 |
-| P9 | ELF64 目标文件输出 | 已完成（`-f elf64` 落地） |
+| P9 | 目标文件输出 | 已完成（`-f elf64` / `-f win64` / `-f macho64` 与符号 `type` 全部落地） |
 
 ## 2. 已完成阶段（P8）
 
@@ -561,9 +561,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
 
 不承诺时间；启动前需各自先补设计文档。
 
-- **P9 目标文件输出**：ELF64 ET_REL 与 COFF AMD64（`-f win64`，TC-053 /
-  ADR-0045）已完成；符号 `type` 指令（`function`/`object` → `STT_*` /
-  COFF `Type`，TC-054 / ADR-0046）也已落地。只剩 Mach-O 留待后续。
+- **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
+  （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
+  TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`
+  指令（TC-054 / ADR-0046）也一并落地。
 - **P10 16/32 位输出**：`cpus.dat` 已备 `max_bits`；需默认操作数宽度、
   `67` 地址前缀、段寄存器，规模大。
 - **P11 3DNow!**：**已落地**（TC-049 / ADR-0043，2026-11-19）。MMX 已随 D6

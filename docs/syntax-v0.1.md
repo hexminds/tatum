@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.63
+version: 0.64
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -867,8 +867,9 @@ dq 0x1234
     写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
   - `bits 16` 与 `bits 32` 只支持 flat binary；`-f elf64` 下报
     `bits 16 requires flat binary output` / `bits 32 requires flat
-    binary output`（ELF32 不做，见 ADR-0024 D1）；`-f win64` 下报
-    `format 'win64' requires bits 64`。
+    binary output`（ELF32 不做，见 ADR-0024 D1）；`-f win64` 与
+    `-f macho64` 下报 `format 'win64' requires bits 64` /
+    `format 'macho64' requires bits 64`。
 
 ### 9.4 符号解析
 
@@ -897,8 +898,8 @@ dq 0x1234
   - 对象格式下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL
     （COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，
     本地为 `STATIC`）。flat binary 下 `global`/`extern` 一律报错
-    （`'global' requires an object format (elf64 or win64)` 风格，
-    与 org 报错一致）。
+    （`'global' requires an object format (elf64, win64 or macho64)`
+    风格，与 org 报错一致）。
   - 符号类型默认 `STT_NOTYPE`（COFF `Type = 0`）；要标函数/对象
     用 `type` 指令，见下一条。
 - `type name kind`：给符号标类型（ADR-0046），`kind` 取 `function`
@@ -918,8 +919,10 @@ dq 0x1234
     `unknown symbol type '…'; expected 'function' or 'object'`；
     同一符号重复声明相同类型幂等、不同类型报
     `symbol 'x' already has type '…'`。flat binary 下报
-    `'type' requires an object format (elf64 or win64)`。
+    `'type' requires an object format (elf64, win64 or macho64)`。
   - 不改变符号大小：`st_size` 仍为 0（ADR-0046 D6）。
+  - macho64 下**接受但不产生字节**：`nlist_64` 既没有 size 字段也没有
+    函数/对象类型位（ADR-0047 D7）。
 - 表达式级规则（对象格式）：纯常量（数字、同节标签差、`$` 与同节
   标签之差）无重定位；`sym`、`sym±常量`、`常量±sym` 对 sym 产生
   重定位，加数 = 常量部分；`$` 作为写入值对节符号产生重定位，
@@ -944,6 +947,12 @@ dq 0x1234
 - `常量 − sym` 语义：加数 = 常量部分，链接结果 = S + addend
   （符号恒以正号参与；`-sym`、`5 - sym` 均如此），与 NASM 一致，
   便于交叉核对。
+- 格式限制（发射期报错，带行列号）：`-f win64` 拒绝 8/16 位重定位
+  （`COFF (win64) has no 8-bit relocation`）；`-f macho64` 拒绝 8/16 位
+  重定位与**全部 32 位绝对寻址**（`dw`/`dd sym`、`mov eax, sym`、
+  `[abs sym]` 都报 `Mach-O (macho64) has no 32-bit absolute
+  relocation; use a 64-bit absolute or RIP-relative form`），ADR-0045
+  D4 / ADR-0047 D5。
 - 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有
   值域检查。`float`/`double` 与指令 imm8 等含符号引用一律报错。
 - 寻址默认：elf64 下内存操作数默认 RIP-relative
@@ -954,14 +963,15 @@ dq 0x1234
 
 - `--frontend=lang` 默认把程序汇编为 flat binary（`-o` 指定输出
   文件，缺省写标准输出）。
-- `-f, --format <bin|elf64>`：lang 前端输出格式，默认 bin。
-  `--format=elf64` 产出 ELF64 ET_REL 目标文件，要求
-  `--frontend=lang`（否则报
-  `tatum: --format=elf64 requires --frontend=lang`），且与
-  `--emit-asm` 互斥（报 `tatum: --format=elf64 and --emit-asm
+- `-f, --format <bin|elf64|win64|macho64>`：lang 前端输出格式，默认
+  bin。`bin` 之外的三个都产出可重定位目标文件（ELF64 `ET_REL` /
+  COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，分别见 ADR-0024、ADR-0045、
+  ADR-0047），都要求 `--frontend=lang`（否则报
+  `tatum: --format=<格式名> requires --frontend=lang`），且与
+  `--emit-asm` 互斥（报 `tatum: --format=<格式名> and --emit-asm
   are mutually exclusive`）；非法值报 `tatum: invalid format '<值>'
-  (expected 'bin' or 'elf64')`。目标文件同样经 `-o` 或标准输出写出
-  （Windows 下为二进制模式）。
+  (expected 'bin', 'elf64', 'win64' or 'macho64')`。目标文件同样经
+  `-o` 或标准输出写出（Windows 下为二进制模式）。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 - `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。
   仅在 `--frontend=lang` 且真正汇编时有效：默认前端报
@@ -980,7 +990,7 @@ dq 0x1234
 
 ```text
 ; tatum listing for <输入文件名>
-; format <bin|elf64>
+; format <bin|elf64|win64|macho64>
 ; section <节名>
 <行号>  <地址>  <机器码字节>        <源码>
 
@@ -2132,6 +2142,9 @@ symbol            refs
   节，符号 `st_size` 恒 0（`type` 只标类型不算大小），字符串表
   不去重；无 common/TLS。相关设计见
   `docs/design-object-files.md`。
+- win64 / macho64 目标文件沿用上一条的全部限制，另加各自的信号：
+  COFF 无 8/16 位重定位；Mach-O 无 8/16 位重定位、无 32 位绝对寻址，
+  且节名（`__` 前缀 + 原名）超过 15 字符报错。
 
 ## 10. 与现有实现的差异
 

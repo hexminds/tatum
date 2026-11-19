@@ -1,8 +1,8 @@
 ---
 title: 新增 macho64（Mach-O x86-64）目标文件输出
 adr_id: ADR-0047
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
 source_of_truth: true
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # ADR-0047 `-f macho64`：Mach-O x86-64 目标文件输出
 
-- **状态**：Proposed（待用户确认 §2 的 D1–D7）
+- **状态**：Accepted（2026-11-19 落地，TC-055）
 - **日期**：2026-11-19
 - **影响范围**：`src/lang_obj.{c,h}`（第三个 writer）、`src/cli.c`（`-f` 取值）、
   `src/lang_asm.c`（32 位绝对寻址的诊断）、`tests/compare_nasm/`（新对拍
@@ -73,10 +73,22 @@ NASM 的 32 位变体叫 `macho32`，别名 `macho`。沿用 `-f macho64` 这个
 ### D3 单个 `LC_SEGMENT_64`，`segname` 为空
 
 MH_OBJECT 的惯例是一个无名段覆盖全文件：`vmaddr = 0`、
-`vmsize = Σ 节大小`（含 zerofill）、`fileoff = 32 + sizeofcmds`、
-`filesize = Σ progbits 字节`、`maxprot = initprot = 7`。节头紧随
-`LC_SEGMENT_64`，每节 80 字节，`addr` 为节在文件地址空间里的偏移（累加
-各节大小，zerofill 也占地址）。
+`vmsize = 末节 addr + 末节 size`（含 zerofill 与节间填充）、
+`fileoff = 32 + sizeofcmds`、`filesize = 各节文件占用之和`（含垫在首节前的
+对齐填充）、`maxprot = initprot = 7`。节头紧随 `LC_SEGMENT_64`，每节 80
+字节。
+
+**节地址与文件偏移都按节 `align` 上抬**（`.text`/可执行节 16、其余 8），
+`addr` 是节在地址空间里的偏移、`offset` 是节在文件里的偏移，两者用同一
+个对齐值，段内的映射关系才自洽；`align` 字段写 `log2(align)`，zerofill
+节的 `offset = 0`。
+
+**与 NASM 的刻意差异**：`nasm -f macho64` 把每节的 `align` 一律写 0、
+节与节之间不留缝隙，因此 `addr`/`offset`/`vmsize`/`filesize` 都更小。本
+实现取「真实对齐 + 填零」：产物对链接器更友好（ld64 反正会自己对齐），
+且与 elf64/win64 writer 的现有口径一致。代价是这四个字段不可与 NASM 对拍，
+对拍脚本按 D6 的口径跳过它们。同理，纯 `.bss` 源**不补** `size 0` 的
+`__text`（NASM 会补一个），空源则只发一个 `nsects = 0` 的段命令。
 
 ### D4 节名映射：四个公认名 + 其余落到 `__DATA`
 
@@ -144,6 +156,17 @@ Mach-O 的符号表没有「函数/对象」类型位（那是 COFF `Type` 与 E
 任何字节——与 `-f win64` 下 `object` 写 0 同一取舍：同一份源要能跨格式
 编译，格式表达不了的属性就静默降级，写进文档。
 
+### D8 节内重定位按 `addr` 升序写出
+
+NASM 的 `__text` 重定位实测是**降序**（`0xe`、`0x7`、`0x1`，即创建顺序的
+倒序）。本实现在 writer 里对每节的重定位做一次**稳定**排序（插入排序，
+同 `offset` 的多条保持发射顺序），按 `r_address` 升序落盘。
+
+理由是升序有两个实际好处：一是与 elf64/win64 两个 writer 的观感一致
+（那边的顺序就是地址顺序），二是重定位表按地址有序时肉眼核对与 `otool -rv`
+逐行对照都不必来回跳。与 NASM 的顺序差异不影响链接语义（重定位表本身是
+集合），对拍脚本按集合比较。
+
 ## 3. 备选方案与否决理由
 
 | 方案 | 否决理由 |
@@ -155,6 +178,8 @@ Mach-O 的符号表没有「函数/对象」类型位（那是 COFF `Type` 与 E
 | 把加数改写成 `field − 4`（照抄 ELF） | `SIGNED` 的语义是「从指令末尾起」，多减 4 会让位移整体偏 4 字节 |
 | 逐节发多个 `LC_SEGMENT_64` | MH_OBJECT 惯例是一个无名段；多发只会让产物更难比、收益为零 |
 | 用 `LC_DYSYMTAB` 标局部符号区间 | MH_OBJECT 不要求，NASM 也不发；多发一条命令徒增失败面 |
+| 节的 `align` 照抄 NASM（恒 0、节间不留缝隙） | 三个 writer 的对齐口径会分叉；且产物把「16 字节对齐的代码」声明成 1 字节对齐，链接器仍要重排，等于把责任推给下游 |
+| 重定位照 NASM 的创建顺序（实测是降序） | 与 elf64/win64 的观感相反，核对重定位表要来回跳；顺序对链接语义无影响，改成升序零代价 |
 
 ## 4. 后果
 
@@ -163,11 +188,13 @@ Mach-O 的符号表没有「函数/对象」类型位（那是 COFF `Type` 与 E
 - `lang_asm.c` 新增一条发射期诊断（32 位绝对寻址），与 ADR-0045 D4 的
   8/16 位诊断共用同一个调用点，按格式分派文案。
 - `cli.c` 的 `-f` 增加取值；`lang_run.c` 的 writer 分派加一路。
-- **验证口径**：仍然不能整文件逐字节对拍（NASM 的 `LC_SEGMENT_64` 里
-  `filesize`/`vmsize` 与节 `align` 都按它自己的口径写，且空节行为不同）。
-  新增 `tests/compare_nasm/macho_struct.py` 比三张表：节字节、
-  重定位四元组 `(节名, addr, 类型, 目标符号名)`、符号集合
-  `(名字, n_type, n_sect, n_value)`；**忽略 `align` 与 `size=0` 的节**。
+- **验证口径**：不能整文件逐字节对拍——D3 的对齐策略与 D8 的重定位顺序
+  两处刻意不同，`vmsize`/`filesize`/`addr`/`offset`/`align` 因此全部错位。
+  新增 `tests/compare_nasm/macho_struct.py` 比五组事实：头字段（`magic`
+  到 `sizeofcmds`）、单个无名段的 `vmaddr`/`maxprot`/`initprot`、节的
+  `(sectname, segname, size, flags, 字节)`、重定位**集合**
+  `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、符号
+  **集合** `(名字, n_type, 节名, 节内 value = n_value − 节 addr)`。
 - 文档：`design-object-files.md` 增 §8（Mach-O）；`syntax-v0.1.md` 的
   `-f` 取值与「32 位绝对寻址在 macho64 下不可用」。
 - **不做的事**：不做 `macho32`、不做 `LC_DYSYMTAB`/`LC_BUILD_VERSION`/

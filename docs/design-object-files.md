@@ -1,10 +1,10 @@
 ---
 title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -327,6 +327,94 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
 （ADR-0046）因此也被覆盖；该类用例两侧源不同（tatum 写 `type f function`，
 NASM 只能写 `global f:function`），脚本对每个用例接受可选的第二份源。
 
-## 8. 未决事项
+## 8. Mach-O（macho64）writer 细节
+
+`-f macho64` 产出 Mach-O x86-64 对象（`MH_OBJECT`），同样消费同一份
+`LangObj`。决策依据见 ADR-0047，这里只记实现口径。
+
+### 8.1 文件布局
+
+| 段 | 大小 | 说明 |
+| --- | --- | --- |
+| 头 | 32 | `magic 0xfeedfacf`、`cputype 0x01000007`、`cpusubtype 3`、`filetype 1`、`flags 0`、`reserved 0` |
+| `LC_SEGMENT_64` | 72 + 80 × N | 单个无名段：`vmaddr 0`、`fileoff = 32 + sizeofcmds`、`maxprot = initprot = 7` |
+| `LC_SYMTAB` | 24 | **完全没有符号时不发**，`ncmds` 随之从 2 变 1 |
+| 节数据 | 各 progbits 节 | 按节 `align` 上抬后顺序写，空隙填 0；zerofill 节不占文件 |
+| 重定位 | 8 × 各节项数 | 每节连续，`reloff` 指向首项，按 `r_address` **升序** |
+| 符号表 | 16 × M | `nlist_64`，本地定义 → 全局定义 → 未定义 |
+| 字符串表 | 1 + Σ(名+1) | 首字节 `\0`，按符号表顺序追加，不去重 |
+
+`vmsize = 末节 addr + 末节 size`；`filesize` 覆盖从 `fileoff` 到最后一个
+progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节头的 `align` 字段
+写 `log2(节 align)`；`zerofill` 节 `offset = 0`。
+
+### 8.2 节名映射
+
+| IR 节名 | 段名 | 节名 | 节类型位 |
+| --- | --- | --- | --- |
+| `.text` | `__TEXT` | `__text` | `S_REGULAR \| PURE_INSTRUCTIONS \| SOME_INSTRUCTIONS` |
+| `.data` | `__DATA` | `__data` | `S_REGULAR` |
+| `.bss` | `__DATA` | `__bss` | `S_ZEROFILL` |
+| `.rodata` | `__TEXT` | `__const` | `S_REGULAR` |
+| 其余 `.foo` | `__DATA`（IR 带 `SHF_EXECINSTR` 则 `__TEXT`） | `__foo` | 同上规则 |
+
+节内有重定位时追加 `LOC_RELOC | EXT_RELOC`（NASM 同）。拼接后的节名
+（含 `__` 前缀）超过 15 字符时报
+`section name '__…' is longer than 15 characters in Mach-O`，不截断。
+
+### 8.3 重定位与加数
+
+| IR 类型 | Mach-O 类型 | `pcrel` | `length` | 说明 |
+| --- | --- | --- | --- | --- |
+| `R_X86_64_64` | `UNSIGNED` (0) | 0 | 3（8 字节） | `dq sym` |
+| `R_X86_64_PC32` | `SIGNED` (1) | 1 | 2（4 字节） | `[sym]`（RIP 相对） |
+| `R_X86_64_PLT32` | `BRANCH` (2) | 1 | 2（4 字节） | `call`/`jmp` 外部目标 |
+| `R_X86_64_32` / `32S` | 无 | — | — | **发射阶段报错**：`has no 32-bit absolute relocation` |
+| `R_X86_64_8` / `16` | 无 | — | — | **发射阶段报错**：`has no 8/16-bit relocation` |
+
+`info` 字的打包：`symnum` 低 24 位、`pcrel` bit24、`length` bit25–26、
+`extern` bit27、`type` bit28–31。`extern = 0` 时低 24 位放**节号**（1 基），
+那是「重定位目标是节符号」的本地形式。
+
+**加数不重写**：Mach-O 没有显式 addend，`SIGNED`/`BRANCH` 的语义是
+「从**指令末尾**起的 32 位位移」（`S + A − (P + 4)`，同 COFF `REL32`），
+字段里就是 A，因此 writer 不动节字节。
+
+32 位绝对寻址的诊断与其他格式共用 `reloc_add()` 这一个关口（`reloc_type_supported()`），
+所以 `dd sym`、`mov eax, sym`、`[abs sym]` 三条路径都会在发射期带行列号报错。
+
+### 8.4 符号表
+
+`nlist_64`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` +
+`n_value u64`。`n_type`：本地定义 `N_SECT`(0x0e)、全局定义
+`N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；`n_sect` 为 1 基节号，
+未定义写 0；`n_desc` 恒 0。节符号不进 Mach-O 符号表（那边没有这个概念），
+只写用户符号。
+
+`type` 指令（ADR-0046）在 macho64 下**接受但不产生任何字节**：`nlist_64`
+没有 size 字段，也没有函数/对象类型位。
+
+### 8.5 与 NASM 的差异清单
+
+| 项 | tatum | NASM 3.02 |
+| --- | --- | --- |
+| 节 `align` / 节间缝隙 | 真实对齐（16/8），文件里填 0 | 一律 0，首尾相接 |
+| 节内重定位顺序 | `r_address` 升序 | 创建顺序（实测是降序） |
+| 纯 `.bss` 源的 `__text` | 不补 | 补一个 `size 0` 的 |
+| 未知节名 | 自动映射（`__foo`） | 报 `unknown section name`，要两段式 `section __DATA,mysec` |
+
+### 8.6 验证口径
+
+不做整文件逐字节对拍：上面第 1、2 两条使 `addr`/`offset`/`vmsize`/
+`filesize` 全部错位。改为结构对拍（`tests/compare_nasm/macho_struct.py`），
+比五组事实：头字段（`magic` 到 `sizeofcmds`）、单个无名段的
+`vmaddr`/`maxprot`/`initprot`、节的 `(sectname, segname, size, flags, 字节)`、
+重定位**集合** `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、
+符号**集合** `(名字, n_type, 节名, n_value − 节 addr)`。
+
+`type` 用例两侧源不同：tatum 写 `type f function`，NASM 的 macho64 没有
+符号类型语法，断言的是「加了 `type` 产物逐字节不变」。
+
+## 9. 未决事项
 
 - 无（CLI、测试方案已随第 6 节定稿）

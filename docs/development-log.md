@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.105
+version: 0.106
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -4301,3 +4301,67 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   类型列零差异（只剩 `.data` 对齐、`.file` 符号、`PLT32` vs `PC32`
   三项既有差异）；五道门禁全绿（92 份受控文档、46 条 ADR、240 个注册用例）。
 - **遗留问题**：无。`roadmap` §12 的 P9 只剩 Mach-O。
+
+### 2026-11-19 Mach-O（macho64）目标文件输出（TC-055 / ADR-0047）
+
+- **提交**：ADR + 卡草案一笔、实现一笔、文档一笔、交接一笔。
+- **修改内容**：新增 `-f macho64` 与 `src/lang_obj.c` 的
+  `lang_obj_write_macho64()`（约 300 行），产出 Mach-O x86-64 `MH_OBJECT`。
+  布局：头(32) → `LC_SEGMENT_64`(72 + 80×N) → `LC_SYMTAB`(24，**无符号时
+  不发**) → 节数据 → 各节重定位(8 字节/项) → `nlist_64` 符号表(16 字节/项)
+  → 字符串表。`LANG_FMT_MACHO64` 与 `TATUM_FORMAT_MACHO64` 各加一个取值；
+  `cli.c` 的 `-f` 解析、usage、两处 `--format=%s` 文案收敛到新的
+  `format_name()`；`lang_run.c` 的 writer 分派加一路；`lang_asm.c` 的
+  `lang_fmt_name()`、`bits` 门控与三处「requires an object format」
+  文案补上第三格式。
+- **修改范围**：`src/lang_obj.{c,h}`、`src/lang_asm.c`、`src/cli.c`、
+  `src/lang_run.c`、`include/tatum/tatum.h`、
+  `tests/unit/test_lang_obj.c`、`tests/compare_nasm/macho_struct.py`（新建）、
+  `tests/CMakeLists.txt`、`tests/test-cases.cmake`、`docs/test-cases.md`
+  （重新生成）；文档 `docs/adr/0047-*.md`、`docs/adr/README.md`、
+  `docs/design-object-files.md`、`docs/syntax-v0.1.md`、
+  `docs/guide-user-manual.{md,tex}`、`docs/development-status.md`、
+  `docs/plan/roadmap.md`。
+- **五条决策**（ADR-0047 §2）：
+  - **格式名取 `macho64`**：NASM 的 `macho`/`macho32` 是 32 位变体，这两个
+    名字留给 P10 的 32 位输出。
+  - **节 `addr`/`offset` 按节 `align` 上抬并填零**。`nasm -f macho64` 把
+    每节 `align` 一律写 0、节间不留缝隙；本实现取真实对齐（`.text` 16、
+    其余 8），理由是三个 writer 的对齐口径要一致，且把 16 字节对齐的
+    代码声明成 1 字节对齐只是把重排责任推给链接器。**这是与 NASM 的
+    刻意的差异**，代价是 `addr`/`offset`/`vmsize`/`filesize` 不可对拍。
+  - **32 位绝对寻址整个拒收**（`dd sym`、`mov eax, sym`、`[abs sym]`）。
+    ld64 本身拒绝 32 位绝对地址（64 位镜像里不可链接），报错是对的；
+    放在**发射期**是为了保住源码位置。实现上把「8/16 位」与「32 位绝对」
+    两类格式限制都压进 `reloc_add()` 这一个关口（新增
+    `reloc_type_supported()`），六个发射点因此自动被覆盖——ADR-0041 的
+    老教训：让每个发射点自查等于「新增发射点必漏」。
+  - **未知节名自动映射**（`__<原名>`，可执行节归 `__TEXT` 否则 `__DATA`；
+    超 15 字符报错而不截断）。NASM 对未知单名直接报 `unknown section name`
+    要求两段式 `section __DATA,mysec`，但本项目的 `section <name>` 只有
+    一段，照抄等于让自定义节在 macho64 下不可用。
+  - **节内重定位按 `addr` 升序**（稳定插入排序）。NASM 的 `__text` 实测是
+    降序（创建顺序的倒序）；顺序不影响链接语义，改升序后与 elf64/win64
+    的观感一致。`type` 指令在该格式下**接受但不产生字节**（`nlist_64`
+    没有 size 字段也没有函数/对象类型位）。
+- **实测基线**（`nasm 3.02`）：头 `magic 0xfeedfacf`、`cputype 0x01000007`、
+  `cpusubtype 3`、`filetype 1`；单个无名段 `vmaddr 0`、`maxprot = initprot = 7`；
+  符号 `n_type` 本地 `0x0e`、全局 `0x0f`、未定义 `0x01`，顺序是
+  「本地定义 → 全局定义 → 未定义」；重定位 `info` 打包
+  `symnum:24 / pcrel:24 / length:25–26 / extern:27 / type:28–31`，只有
+  `UNSIGNED(0)`/`SIGNED(1)`/`BRANCH(2)` 三种；`__text` 无重定位时
+  flags 是 `0x80000400`（有重定位才是 `0x80000700`）；纯 `.bss` 源 NASM
+  也会补一个 `size 0` 的 `__text`（本实现不补）；`global add:function`
+  在 macho64 下报 `unrecognised symbol type`（该格式没有符号类型语法）。
+- **新增测试**：`test_lang_obj` 427 → **552** 项（最小产物 20 条断言、
+  三节全链路含重定位打包字与符号 `n_type`、节名映射与 `type` 的「零字节」
+  对照、六条负例）；新增 `tests/compare_nasm/macho_struct.py`（3 个用例，
+  比头字段/无名段/节/重定位集合/符号集合，忽略 `addr`/`offset`/`align`/
+  `vmsize`/`filesize` 与重定位顺序）；CTest 240 → **241**，
+  `docs/test-cases.md` 重新生成到 241 个用例。
+- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test`
+  各 **241/241**（`macho64_struct` 与 `win64_coff_struct` 均实际执行、
+  非 SKIP）；五道门禁全绿。
+- **遗留问题**：本机没有 `ld64`，只能结构对拍，未做真机链接验证
+  （ADR-0047 §5 把它列为复审触发条件）。指令覆盖侧的遗留仍只有
+  `pmulhrw` 缺第二基线。

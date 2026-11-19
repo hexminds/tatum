@@ -118,7 +118,7 @@ preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突
 \begin{note}
 \textbf{示例约定}：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」
 一律指 \verb|-f bin| 下的输出字节（十六进制、大写、空格分隔），除非显式写了
-\verb|-f elf64| / \verb|-f win64| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
+\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
 （开发期脚本，不入库）批量跑过，输出的字节与诊断与文中一致。
 \end{note}
 
@@ -288,7 +288,7 @@ tatum [options] <input>
 选项 & 说明 & 缺省 \\
 \midrule
 \tc{-o, --output <file>} & 输出文件；\tc{-} 为标准输出 & 标准输出 \\
-\tc{-f, --format <bin|elf64|win64>} & lang 前端的输出格式 & \tc{bin} \\
+\tc{-f, --format <bin|elf64|win64|macho64>} & lang 前端的输出格式 & \tc{bin} \\
 \tc{-l, --list <file>} & 写清单（listing）；\tc{-} 为标准输出 & 不写 \\
 \tc{--emit-asm} & 只转储规范化语句 IR 文本，不产二进制 & 关 \\
 \tc{--dump-tokens} & 只转储词法记号流 & 关 \\
@@ -385,6 +385,25 @@ ELF64 不同：\textcircled{1} 只有 64 位一种解释，\verb|bits 16|/\verb|
 报 \tc{format 'win64' requires bits 64}；\textcircled{2} 没有 8/16 位重定位，
 \verb|db|/\verb|dw| 引用符号报 \tc{COFF (win64) has no 8-bit relocation}；
 \textcircled{3} 符号表不写时间戳与 \tc{.file} 符号，同一份源两次汇编字节相同。
+
+\textbf{产 Mach-O（macho64）目标文件}
+
+\begin{code}
+tatum --no-config --frontend lang -f macho64 -o m.o m.asm
+\end{code}
+
+产物是 Mach-O x86-64 \tc{MH\_OBJECT}，\tc{ld64} / \tc{ld -arch x86\_64}
+可直接消费（Apple 平台）。四条注意点：\textcircled{1} 同样只接受
+\verb|bits 64|，报 \tc{format 'macho64' requires bits 64}；
+\textcircled{2} 8/16 位重定位与\textbf{全部 32 位绝对寻址}都不存在——
+\verb|dd sym|、\verb|mov eax, sym|、\verb|[abs sym]| 一律报
+\tc{Mach-O (macho64) has no 32-bit absolute relocation}，改用
+\verb|mov rax, sym| 或 \verb|[sym]|（RIP 相对）；\textcircled{3} 节名映射到
+两段式（\tc{.text}$\to$\tc{\_\_text/\_\_TEXT}、\tc{.data}$\to$\tc{\_\_data/\_\_DATA}、
+\tc{.bss}$\to$\tc{\_\_bss/\_\_DATA}、\tc{.rodata}$\to$\tc{\_\_const/\_\_TEXT}），
+其余名字自动变成 \tc{\_\_<原名>}，落在 \tc{\_\_TEXT}（可执行节）或
+\tc{\_\_DATA}，超过 15 字符报错而不是截断；\textcircled{4} \verb|type| 指令在
+这一格式下不产生字节（\tc{nlist\_64} 没有类型位）。
 
 \textbf{看汇编器实际吃到了什么}
 
@@ -1298,7 +1317,7 @@ dw here
 \produce{EB FE 00 7C}
 
 \noindent 即 \verb|jmp here| 短跳到自身；\verb|dw here| 写出 \verb|0x7C00|。
-对象格式（\verb|-f elf64| / \verb|-f win64|）下报 \verb|org requires flat binary output|。
+对象格式（\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64|）下报 \verb|org requires flat binary output|。
 
 \section{\texttt{section}}
 \label{sec:section}
@@ -1450,8 +1469,8 @@ extern name[, ...]
 \end{code}
 
 \begin{itemize}
-  \item 只在对象格式（\verb|-f elf64| / \verb|-f win64|）下有效；
-        flat binary 下报 \verb|'global' requires an object format (elf64 or win64)|。
+  \item 只在对象格式（\verb|-f elf64| / \verb|-f win64| / \verb|-f macho64|）下有效；
+        flat binary 下报 \verb|'global' requires an object format (elf64, win64 or macho64)|。
   \item \verb|global| 可在定义之前写（前置声明），第一趟末校验必须已定义，
         否则报 \tc{global symbol 'x' is not defined}。
   \item \verb|extern| 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
@@ -1489,13 +1508,16 @@ type counter object
 
 \begin{center}
 \begin{tabular}{lll}
-\tc{kind} & ELF64 & COFF（win64） \\
+\tc{kind} & ELF64 & COFF（win64） & Mach-O（macho64） \\
 \hline
-\tc{function} & \verb|STT_FUNC| & \verb|Type = 0x0020| \\
-\tc{object} & \verb|STT_OBJECT| & \verb|Type = 0| \\
-不写 & \verb|STT_NOTYPE| & \verb|Type = 0| \\
+\tc{function} & \verb|STT_FUNC| & \verb|Type = 0x0020| & 无落点 \\
+\tc{object} & \verb|STT_OBJECT| & \verb|Type = 0| & 无落点 \\
+不写 & \verb|STT_NOTYPE| & \verb|Type = 0| & 无落点 \\
 \end{tabular}
 \end{center}
+
+\tc{nlist\_64} 既没有 size 字段也没有函数/对象类型位，\verb|type| 在
+\verb|-f macho64| 下\textbf{接受但不产生字节}（ADR-0047 D7）。
 
 \begin{itemize}
   \item 一条语句一个符号；\tc{kind} 大小写不敏感。
@@ -1505,7 +1527,7 @@ type counter object
   \item 符号既无定义也无 \verb|extern| 声明 → \tc{type symbol 'x' is not defined}；
         类型词不认识 → \tc{unknown symbol type '\ldots'; expected 'function' or 'object'}；
         同一符号两种类型 → \tc{symbol 'x' already has type '\ldots'}。
-        flat binary 下报 \verb|'type' requires an object format (elf64 or win64)|。
+        flat binary 下报 \verb|'type' requires an object format (elf64, win64 or macho64)|。
   \item \textbf{不改变符号大小}：\verb|st_size| 仍为 0。
   \item 与 NASM 的差异：NASM 的 win64 后端不收 \verb|object| / \verb|data|，
         本汇编器接受并写 \verb|Type = 0|，这样同一份源能同时编
@@ -2126,8 +2148,12 @@ in.asm:4:9: error: undefined symbol 'msg'
 \tc{branch target out of range} & \tc{loop} / \tc{jcxz} 等 rel8-only 分支超范围 \\
 \tc{far pointer segment must be a constant} & 远指针的段侧写了符号（偏移侧可以写） \\
 \tc{segment override must be written outside the brackets} & 段超越写在方括号内 \\
-\tc{'global' requires an object format (elf64 or win64)} & flat binary 用了 \tc{global} / \tc{extern} \\
-\tc{section attributes require an object format (elf64 or win64)} & flat binary 写了节属性 \\
+\tc{'global' requires an object format (elf64, win64 or macho64)} & flat binary 用了 \tc{global} / \tc{extern} \\
+\tc{section attributes require an object format (elf64, win64 or macho64)} & flat binary 写了节属性 \\
+\tc{COFF (win64) has no 8-bit relocation} & win64 下 8/16 位字段要写符号 \\
+\tc{Mach-O (macho64) has no 32-bit absolute relocation} & macho64 下 \tc{dd sym} / \tc{mov eax, sym} / \tc{[abs sym]} \\
+\tc{format 'win64' requires bits 64} & 非 64 位模式配了 \verb|-f win64| \\
+\tc{format 'macho64' requires bits 64} & 非 64 位模式配了 \verb|-f macho64| \\
 \end{xltabular}
 
 \section{已知限制}
