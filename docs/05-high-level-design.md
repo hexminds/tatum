@@ -1,10 +1,10 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -83,7 +83,9 @@ source_of_truth: true
   `-f/--format` 交给 `lang_obj_write_bin`（flat binary）或
   `lang_obj_write_elf64`（ELF64 ET_REL）写出。给出 `--list` 时汇编器
   把清单渲染到内存缓冲区，二进制写成功后再由 `outfile_write_text`
-  写出清单文件。失败时不写输出。
+  写出清单文件。失败时不写输出。另有内存入口 `lang_run_image`（ADR-0052）：
+  同一条链但两端都在内存里，按 flat binary 语义装配，返回字节与逐语句的
+  地址/字节（`LangAsmSpans`），供交互式前端逐行回显。
 - `lang_symbol`：新语言的汇编符号表（链式哈希，1024 桶，FNV-1a）。
   符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、
   org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
@@ -238,6 +240,11 @@ source_of_truth: true
   起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON
   输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元
   测试复用。
+- `dbg`：交互式汇编前端（`tatum-dbg`，ADR-0052）。命令态解析单字母命令
+  （`A`/`D`/`O`/`B`/`W`/`Q`/`?`，`U` 只给 P12「反汇编器未实现」的提示），`A` 模式把
+  会话当作「`bits`/`org` 前导行 + 语句文本」，每提交一行就整段重汇编并只回显
+  新增语句的地址与字节；出错的行从会话里撤回。诊断经自定义 sink 回折成
+  `<dbg>:<会话语句序号>:<列>`；提示符只在 stdin/stdout 都是终端时输出。
 - `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务
   分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与
   `--comment`（改写首条行注释规则）、`--comment-priority`（冲突

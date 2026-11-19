@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -590,5 +590,11 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   100 MB 以内。当时估的三份 `LangTok` 与倍增容量，实际收益全在「别名」而不在
   「精确容量」（后者实测零收益，ADR-0038 D2）；剩余地板是语句节点与 IR 自身
   的结构体，再压需重排构建顺序，暂不做。
+- **P15 交互式汇编前端**：**已落地**（TC-061 / ADR-0052，2026-11-20）。
+  新增可执行目标 `tatum-dbg`（DOS DEBUG 式 `A` 模式）：命令集
+  `A/D/O/B/W/Q/?`，默认 `bits 16` + `org 0x100`；每提交一行就整段重汇编，
+  只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的
+  `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）仍属 P12，执行
+  （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证、ASan/UBSan 与
   fuzz（`../08-security-privacy.md` §2 的安全缺口）。

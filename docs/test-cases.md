@@ -1428,6 +1428,12 @@ source_of_truth: false
 - **测试条件**：tests/unit_tests.py，带 --no-color --quiet --tatum <构建目录>/tatum 运行；CTest 在找到 Python 解释器时注册，未找到则跳过
 - **可能出现的测试结果**：通过：退出码 0，全部断言通过；失败：断言失败并打印用例名与差异，表示命令行或输出行为回归
 
+### unit_dbg
+
+- **测试目的**：交互式汇编前端 tatum-dbg 的黑盒测试：经 stdin 送入命令序列，逐行比对 banner、A 模式的地址与字节回显、D 转储、O 与 B 的切换回滚、W 落盘字节，并断言 stderr 文案与退出码
+- **测试条件**：tests/unit_tests_dbg.py，带 --exe <构建目录>/tatum-dbg 运行；stdin 不是终端因此不打印提示符，输出为纯结果；CTest 在找到 Python 解释器时注册，未找到则跳过
+- **可能出现的测试结果**：通过：退出码 0 且全部用例 ok；失败：打印用例名与期望/实际行差异，表示交互器契约或逐语句字节收集回归
+
 ### test_docs_sync
 
 - **测试目的**：校验测试用例说明的覆盖与同步：tests/test-cases.cmake 必须覆盖全部注册的 CTest 用例且无多余条目、分组合法，重新生成的 docs/test-cases.md 必须与已提交文档逐字节一致
