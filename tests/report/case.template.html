@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}} - tatum 测试详情</title>
+{{STYLE}}
+</head>
+<body>
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">t</span>
+    tatum
+    <small>test report</small>
+  </div>
+  <nav class="topnav">
+    <a href="../index.html">← 返回测试报告</a>
+  </nav>
+</header>
+{{BODY}}<script>
+(function () {
+  function mark(btn) {
+    if (btn.dataset.busy) { return; }
+    btn.dataset.busy = '1';
+    var old = btn.textContent;
+    btn.textContent = '已复制';
+    setTimeout(function () {
+      btn.textContent = old;
+      delete btn.dataset.busy;
+    }, 1500);
+  }
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* 无可用剪贴板 API 时忽略 */ }
+    document.body.removeChild(ta);
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(function () { legacyCopy(text); });
+    } else {
+      legacyCopy(text);
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.cmdbtn');
+    if (!btn) { return; }
+    var pre = document.getElementById(btn.dataset.cmd);
+    if (!pre) { return; }
+    copyText(pre.textContent);
+    mark(btn);
+  });
+})();
+</script>
+</body>
+</html>

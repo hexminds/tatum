@@ -17,7 +17,7 @@
 #
 # 消费方（修改本文件后必须同步验证）：
 #   - tests/gen_test_docs.py        → 重新生成 docs/test-cases.md
-#   - tests/report/generate.cmake   → 渲染到 HTML 报告用例详情页
+#   - tests/gen_test_report.py     → 渲染到 HTML 报告用例详情页
 #   - CTest: test_docs_sync         → 校验覆盖与文档同步
 #
 # 新增、改名或删除测试用例时，必须在本文件维护对应条目，否则
