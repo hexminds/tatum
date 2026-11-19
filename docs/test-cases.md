@@ -1458,6 +1458,12 @@ source_of_truth: false
 - **测试条件**：tests/compare_nasm/iced_check.py --tatum <构建目录>/tatum；需要 Python 包 iced-x86（pip install iced-x86），未安装时以 77 退出按跳过处理；tatum 报错的写法（已知缺口）跳过不判
 - **可能出现的测试结果**：通过：退出码 0，266 例（另 20 例因 tatum 报错跳过）全部满足四条判据；失败：某例字节无法按 16 位解完、解出多条指令、助记符不符或寄存器宽度被改，输出给出源码写法、实际字节与解码文本
 
+### win64_coff_struct
+
+- **测试目的**：COFF（win64）结构对拍：3 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）
+- **测试条件**：tests/compare_nasm/coff_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件
+- **可能出现的测试结果**：通过：退出码 0，3 个用例的节/重定位/全局符号均与 NASM 一致；失败：某用例的节字节、重定位四元组或全局符号集合不同，stderr 给出用例名、两侧字节与两侧表项
+
 ### check_docs
 
 - **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/00-index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）

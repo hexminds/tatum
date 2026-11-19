@@ -111,9 +111,13 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
-        aopt.format = (opt && opt->format == TATUM_FORMAT_ELF64)
-                          ? LANG_FMT_ELF64
-                          : LANG_FMT_BIN;
+        if (opt && opt->format == TATUM_FORMAT_ELF64) {
+            aopt.format = LANG_FMT_ELF64;
+        } else if (opt && opt->format == TATUM_FORMAT_WIN64) {
+            aopt.format = LANG_FMT_WIN64;
+        } else {
+            aopt.format = LANG_FMT_BIN;
+        }
         aopt.listing = list_file ? &listing : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
             if (ok) {
@@ -121,6 +125,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
             sbuf_init(&out);
             if (aopt.format == LANG_FMT_ELF64) {
                 ok = lang_obj_write_elf64(&obj, &out);
+            } else if (aopt.format == LANG_FMT_WIN64) {
+                ok = lang_obj_write_win64(&obj, &out);
             } else {
                 lang_obj_write_bin(&obj, &out);
             }

@@ -14,7 +14,16 @@
 #include <stdint.h>
 
 /* 输出格式 */
-typedef enum { LANG_FMT_BIN = 0, LANG_FMT_ELF64 = 1 } LangAsmFormat;
+typedef enum {
+    LANG_FMT_BIN = 0,
+    LANG_FMT_ELF64 = 1,
+    LANG_FMT_WIN64 = 2 /* COFF AMD64，仅 bits 64（ADR-0045） */
+} LangAsmFormat;
+
+/* 重定位类型是**内部规范**，取值沿用 ELF64 x86-64 的编号（发射点不必为
+ * 每个格式各写一份）。写 COFF 时由 writer 映射成 IMAGE_REL_AMD64_*
+ * （ADR-0045 D3）：`64`→ADDR64、`32`/`32S`→ADDR32、`PC32`/`PLT32`→REL32；
+ * `8`/`16` 在 COFF 里无对应类型，由发射阶段直接报错。 */
 
 /* 节类型（sh_type 映射） */
 typedef enum { LANG_SEC_PROGBITS = 0, LANG_SEC_NOBITS = 1 } LangSecType;
@@ -92,6 +101,13 @@ void lang_obj_write_bin(const LangObj *obj, SBuf *out);
  * （当前实现不会失败；保留失败通道）。 */
 bool lang_obj_write_elf64(const LangObj *obj, SBuf *out);
 
+/* COFF AMD64 目标文件（win64，docs/design-object-files.md 第 6 节）。
+ * 布局：文件头(20) → 节头表(40×N) → 节数据（按首现顺序紧接）→
+ * 各节重定位（10 字节/项）→ 符号表（18 字节/项，含节符号的 aux）
+ * → 字符串表（4 字节长度前缀）。不写 TimeDateStamp 与 .file 符号
+ * （ADR-0045 D5：产物必须可复现）。 */
+bool lang_obj_write_win64(const LangObj *obj, SBuf *out);
+
 /* ================================================================
  * ELF64 磁盘结构（小端；writer 逐字段写出，不依赖宿主布局）
  * ================================================================ */
@@ -161,5 +177,90 @@ typedef struct {
     uint64_t r_info; /* sym << 32 | type */
     int64_t  r_addend;
 } Elf64Rela; /* 24 字节 */
+
+/* ================================================================
+ * COFF AMD64 磁盘结构（小端；PE/COFF 规范 §5，ADR-0045）
+ * ================================================================ */
+
+enum {
+    COFF_MACHINE_AMD64   = 0x8664,
+    COFF_FILE_HEADER_LEN = 20,
+    COFF_SECTION_HDR_LEN = 40,
+    COFF_SYM_LEN         = 18,
+    COFF_RELOC_LEN       = 10,
+    COFF_SYM_NAME_MAX    = 8,
+
+    /* 节特征位（IMAGE_SCN_*） */
+    COFF_SCN_CNT_CODE        = 0x00000020,
+    COFF_SCN_CNT_INIT_DATA   = 0x00000040,
+    COFF_SCN_CNT_UNINIT_DATA = 0x00000080,
+    COFF_SCN_ALIGN_1BYTES    = 0x00100000,
+    COFF_SCN_ALIGN_2BYTES    = 0x00200000,
+    COFF_SCN_ALIGN_4BYTES    = 0x00300000,
+    COFF_SCN_ALIGN_8BYTES    = 0x00400000,
+    COFF_SCN_ALIGN_16BYTES   = 0x00500000,
+    COFF_SCN_ALIGN_32BYTES   = 0x00600000,
+    COFF_SCN_ALIGN_64BYTES   = 0x00700000,
+    COFF_SCN_ALIGN_128BYTES  = 0x00800000,
+    COFF_SCN_ALIGN_256BYTES  = 0x00900000,
+    COFF_SCN_ALIGN_512BYTES  = 0x00A00000,
+    COFF_SCN_ALIGN_1024BYTES = 0x00B00000,
+    COFF_SCN_ALIGN_2048BYTES = 0x00C00000,
+    COFF_SCN_ALIGN_4096BYTES = 0x00D00000,
+    COFF_SCN_ALIGN_8192BYTES = 0x00E00000,
+    COFF_SCN_MEM_EXECUTE     = 0x20000000,
+    COFF_SCN_MEM_READ        = 0x40000000,
+    COFF_SCN_MEM_WRITE       = 0x80000000,
+
+    /* 符号存储类（IMAGE_SYM_CLASS_*） */
+    COFF_SYM_CLASS_EXTERNAL = 2,
+    COFF_SYM_CLASS_STATIC   = 3,
+
+    /* AMD64 重定位类型（IMAGE_REL_AMD64_*） */
+    COFF_REL_AMD64_ADDR64  = 0x0001,
+    COFF_REL_AMD64_ADDR32  = 0x0002,
+    COFF_REL_AMD64_ADDR32NB = 0x0003,
+    COFF_REL_AMD64_REL32   = 0x0004,
+    COFF_REL_AMD64_SECTION = 0x000A,
+    COFF_REL_AMD64_SECREL  = 0x000B,
+};
+
+typedef struct {
+    uint16_t Machine;
+    uint16_t NumberOfSections;
+    uint32_t TimeDateStamp; /* 恒 0：可复现（ADR-0045 D5） */
+    uint32_t PointerToSymbolTable;
+    uint32_t NumberOfSymbols;
+    uint16_t SizeOfOptionalHeader; /* 恒 0 */
+    uint16_t Characteristics;      /* 恒 0（对象文件） */
+} CoffFileHeader; /* 20 字节 */
+
+typedef struct {
+    unsigned char Name[8]; /* 超过 8 字节写 "/<字符串表偏移>" */
+    uint32_t VirtualSize;  /* 对象文件恒 0，与 NASM 一致 */
+    uint32_t VirtualAddress;
+    uint32_t SizeOfRawData; /* NOBITS 写节大小，PointerToRawData 为 0 */
+    uint32_t PointerToRawData;
+    uint32_t PointerToRelocations;
+    uint32_t PointerToLinenumbers;
+    uint16_t NumberOfRelocations;
+    uint16_t NumberOfLinenumbers;
+    uint32_t Characteristics;
+} CoffSectionHeader; /* 40 字节 */
+
+typedef struct {
+    unsigned char Name[8];
+    uint32_t Value;
+    int16_t  SectionNumber; /* 1 基；0 = UNDEF；-2 = 调试 */
+    uint16_t Type;
+    uint8_t  StorageClass;
+    uint8_t  NumberOfAuxSymbols;
+} CoffSym; /* 18 字节 */
+
+typedef struct {
+    uint32_t VirtualAddress;
+    uint32_t SymbolTableIndex;
+    uint16_t Type;
+} CoffReloc; /* 10 字节 */
 
 #endif /* TATUM_LANG_OBJ_H */

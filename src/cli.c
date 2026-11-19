@@ -104,10 +104,12 @@ static void usage(FILE *fp) {
         " to <file>\n"
         "                           ('-' = stdout; needs a different file"
         " than -o)\n"
-        "  -f, --format <bin|elf64>   lang frontend output format"
+        "  -f, --format <bin|elf64|win64>   lang frontend output format"
         " (default: bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
-        " object file\n"
+        " object file,\n"
+        "                           win64 a COFF AMD64 object (requires"
+        " bits 64)\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -244,10 +246,12 @@ int cli_main(int argc, char **argv) {
                 format = TATUM_FORMAT_BIN;
             } else if (strcmp(r.arg, "elf64") == 0) {
                 format = TATUM_FORMAT_ELF64;
+            } else if (strcmp(r.arg, "win64") == 0) {
+                format = TATUM_FORMAT_WIN64;
             } else {
                 fprintf(stderr,
                         "tatum: invalid format '%s' "
-                        "(expected 'bin' or 'elf64')\n", r.arg);
+                        "(expected 'bin', 'elf64' or 'win64')\n", r.arg);
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -680,16 +684,18 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
-    if (format == TATUM_FORMAT_ELF64 && frontend != TATUM_FRONTEND_LANG) {
-        fprintf(stderr, "tatum: --format=elf64 requires --frontend=lang\n");
+    if (format != TATUM_FORMAT_BIN && frontend != TATUM_FRONTEND_LANG) {
+        fprintf(stderr, "tatum: --format=%s requires --frontend=lang\n",
+                format == TATUM_FORMAT_WIN64 ? "win64" : "elf64");
         usage(stderr);
         rc = 2;
         goto done;
     }
-    if (format == TATUM_FORMAT_ELF64 && emit_asm) {
+    if (format != TATUM_FORMAT_BIN && emit_asm) {
         fprintf(stderr,
-                "tatum: --format=elf64 and --emit-asm are mutually "
-                "exclusive\n");
+                "tatum: --format=%s and --emit-asm are mutually "
+                "exclusive\n",
+                format == TATUM_FORMAT_WIN64 ? "win64" : "elf64");
         usage(stderr);
         rc = 2;
         goto done;

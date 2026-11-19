@@ -51,6 +51,15 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(iced_check_8086 PROPERTIES SKIP_RETURN_CODE 77)
 
+    # COFF（win64）结构对拍：NASM 的 .obj 里写 TimeDateStamp 与记录绝对路径
+    # 的 .file 符号，同一份源两次汇编字节就不同，逐字节比较不成立
+    # （ADR-0045 D5）。改比结构：节字节、重定位四元组、全局符号集合。
+    add_test(NAME win64_coff_struct
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/coff_struct.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(win64_coff_struct PROPERTIES SKIP_RETURN_CODE 77)
+
     # Python 黑盒单元测试：调用 tatum 可执行文件做断言式测试。
     # 交互运行时支持彩色输出并逐个显示测试状态；CTest 下 stdout 非 TTY
     # 自动关闭着色，这里显式 --no-color --quiet 保持日志干净简洁。

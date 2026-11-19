@@ -144,6 +144,32 @@ static void elf64_fail(const char *src) {
     lang_obj_free(&obj);
 }
 
+static bool asm_obj_win64(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_WIN64;
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static void win64_ok(const char *src, LangObj *obj) {
+    bool ok = asm_obj_win64(src, obj);
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  source:\n%s\n", src);
+    }
+}
+
+static void win64_fail(const char *src) {
+    LangObj obj;
+    bool ok = asm_obj_win64(src, &obj);
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+}
+
 /* 按名查找符号；未找到返回 NULL。 */
 static const LangObjSym *find_sym(const LangObj *obj, const char *name) {
     for (size_t i = 0; i < obj->n_syms; i++) {
@@ -805,6 +831,139 @@ static void test_mov_imm_resolved_const_range(void) {
     elf64_fail("section .text\na: nop\nmov eax, (a - a) + 0x100000000\n");
 }
 
+static void test_win64_writer_minimal(void) {
+    LangObj obj;
+    win64_ok("nop\n", &obj); /* 单节 .text，1 字节 */
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* 文件头：20 字节 */
+    CHECK_I64(rd_u16(p + 0), COFF_MACHINE_AMD64);
+    CHECK_I64(rd_u16(p + 2), 1);  /* NumberOfSections */
+    CHECK_I64(rd_u32(p + 4), 0);  /* TimeDateStamp：可复现（ADR-0045 D5） */
+    CHECK_I64(rd_u32(p + 8), 61); /* 符号表 = 20 + 40 + 1 字节数据 */
+    CHECK_I64(rd_u32(p + 12), 3); /* 空符号 + .text + aux */
+    CHECK_I64(rd_u16(p + 16), 0); /* SizeOfOptionalHeader */
+    CHECK_I64(rd_u16(p + 18), 0); /* Characteristics */
+
+    /* 节头：40 字节 */
+    CHECK(memcmp(p + 20, ".text\0\0\0", 8) == 0);
+    CHECK_I64(rd_u32(p + 28), 0);  /* VirtualSize：对象文件恒 0 */
+    CHECK_I64(rd_u32(p + 36), 1);  /* SizeOfRawData */
+    CHECK_I64(rd_u32(p + 40), 60); /* PointerToRawData */
+    CHECK_I64(rd_u32(p + 44), 0);  /* PointerToRelocations */
+    CHECK_I64(rd_u16(p + 52), 0);  /* NumberOfRelocations */
+    CHECK_I64(rd_u32(p + 56),
+              COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ |
+                  COFF_SCN_ALIGN_16BYTES);
+    CHECK_I64(p[60], 0x90);
+
+    /* 符号表：空符号 → .text STATIC + 1 个 aux 节定义 */
+    const unsigned char *s0 = p + 61;
+    for (int k = 0; k < COFF_SYM_LEN; k++) {
+        CHECK_I64(s0[k], 0);
+    }
+    const unsigned char *s1 = p + 61 + COFF_SYM_LEN;
+    CHECK(memcmp(s1, ".text\0\0\0", 8) == 0);
+    CHECK_I64(rd_u32(s1 + 8), 0);  /* Value */
+    CHECK_I64(rd_u16(s1 + 12), 1); /* SectionNumber */
+    CHECK_I64(rd_u16(s1 + 14), 0); /* Type */
+    CHECK_I64(s1[16], COFF_SYM_CLASS_STATIC);
+    CHECK_I64(s1[17], 1); /* NumberOfAuxSymbols */
+    const unsigned char *aux = s1 + COFF_SYM_LEN;
+    CHECK_I64(rd_u32(aux), 1);    /* Length = 节字节数 */
+    CHECK_I64(rd_u16(aux + 4), 0); /* RelocCount */
+
+    /* 字符串表：只有 4 字节长度前缀 */
+    CHECK_I64(rd_u32(p + 61 + 3 * COFF_SYM_LEN), 4);
+    CHECK_I64(out.len, 61 + 3 * COFF_SYM_LEN + 4);
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_win64_full_chain(void) {
+    /* 与 nasm -f win64 的三行基线同源：call g / mov eax,[abs g] / ret */
+    LangObj obj;
+    win64_ok("global f\n"
+             "extern g\n"
+             "section .text\n"
+             "f:\n"
+             "    call g\n"
+             "    mov eax, [abs g]\n"
+             "    ret\n",
+             &obj);
+    static const unsigned char want[] = {0xE8, 0, 0, 0, 0, 0x8B, 0x04,
+                                         0x25, 0, 0, 0, 0, 0xC3};
+    CHECK_I64(obj.secs[0].bytes.len, (int64_t)sizeof want);
+    CHECK(memcmp(obj.secs[0].bytes.data, want, sizeof want) == 0);
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 1);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[0].addend, -4);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 8);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_32S);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    const uint32_t symptr = rd_u32(p + 8);
+    const uint32_t nsyms = rd_u32(p + 12);
+    const uint32_t relptr = rd_u32(p + 44);
+    CHECK_I64(rd_u16(p + 52), 2); /* NumberOfRelocations */
+    CHECK_I64(nsyms, 5);          /* 空符号 + .text+aux + g + f */
+
+    /* 重定位 [0]：call g → REL32，符号名 g */
+    CHECK_I64(rd_u32(p + relptr), 1);
+    uint32_t gi = rd_u32(p + relptr + 4);
+    CHECK(gi < nsyms);
+    const unsigned char *gs = p + symptr + (size_t)gi * COFF_SYM_LEN;
+    CHECK(gs[0] == 'g' && gs[1] == 0);
+    CHECK_I64(rd_u16(p + relptr + 8), COFF_REL_AMD64_REL32);
+
+    /* 重定位 [1]：mov eax,[abs g] → ADDR32，偏移 8 */
+    CHECK_I64(rd_u32(p + relptr + 10), 8);
+    CHECK_I64(rd_u32(p + relptr + 14), gi);
+    CHECK_I64(rd_u16(p + relptr + 18), COFF_REL_AMD64_ADDR32);
+
+    /* 外部符号 g：EXTERNAL + 节号 0；全局 f：EXTERNAL + 节号 1 */
+    CHECK_I64(rd_u16(gs + 12), 0); /* SectionNumber = UNDEF */
+    CHECK_I64(gs[16], COFF_SYM_CLASS_EXTERNAL);
+    const unsigned char *fs = NULL;
+    for (uint32_t i = 0; i < nsyms; i++) {
+        const unsigned char *cand = p + symptr + (size_t)i * COFF_SYM_LEN;
+        if (cand[0] == 'f' && cand[1] == 0) {
+            fs = cand;
+        }
+    }
+    CHECK(fs != NULL);
+    if (fs) {
+        CHECK_I64(rd_u16(fs + 12), 1); /* SectionNumber */
+        CHECK_I64(fs[16], COFF_SYM_CLASS_EXTERNAL);
+    }
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_win64_errors(void) {
+    /* COFF AMD64 只有一种位宽（ADR-0045 D2） */
+    win64_fail("bits 32\nnop\n");
+    win64_fail("bits 16\nnop\n");
+    /* 8/16 位重定位无对应类型（ADR-0045 D4）：报错点带源码位置 */
+    win64_fail("extern e\nsection .text\ndw e\n");
+    win64_fail("extern e\nsection .text\ndb e\n");
+    /* 32/64 位照常产生重定位 */
+    LangObj obj;
+    win64_ok("extern e\ndq e\ndd e\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -814,6 +973,8 @@ static void run_tests(void) {
     test_section_attr_errors();
     test_section_bin_mode_unchanged();
     test_elf64_writer_minimal();
+    test_win64_writer_minimal();
+    test_win64_full_chain();
     test_elf64_writer_handbuilt_golden();
     test_data_relocs();
     test_dollar_reloc();
@@ -829,4 +990,5 @@ static void run_tests(void) {
     test_imm_reloc_errors();
     test_section_symbol_name_collision();
     test_mov_imm_resolved_const_range();
+    test_win64_errors();
 }

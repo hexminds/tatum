@@ -2,6 +2,7 @@
 
 #include "diag.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -409,4 +410,326 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     free(rela_off);
     free(name_off);
     return true;
+}
+
+/* ---------------- COFF (win64) writer ---------------- */
+
+/* 节对齐 -> IMAGE_SCN_ALIGN_*（2 的幂；越界按 8192 截断，与链接器行为
+ * 一致：更大的对齐只能靠节内填充表达）。 */
+static uint32_t coff_align_bits(uint64_t align) {
+    switch (align) {
+    case 1:
+        return COFF_SCN_ALIGN_1BYTES;
+    case 2:
+        return COFF_SCN_ALIGN_2BYTES;
+    case 4:
+        return COFF_SCN_ALIGN_4BYTES;
+    case 8:
+        return COFF_SCN_ALIGN_8BYTES;
+    case 16:
+        return COFF_SCN_ALIGN_16BYTES;
+    case 32:
+        return COFF_SCN_ALIGN_32BYTES;
+    case 64:
+        return COFF_SCN_ALIGN_64BYTES;
+    case 128:
+        return COFF_SCN_ALIGN_128BYTES;
+    case 256:
+        return COFF_SCN_ALIGN_256BYTES;
+    case 512:
+        return COFF_SCN_ALIGN_512BYTES;
+    case 1024:
+        return COFF_SCN_ALIGN_1024BYTES;
+    case 2048:
+        return COFF_SCN_ALIGN_2048BYTES;
+    case 4096:
+        return COFF_SCN_ALIGN_4096BYTES;
+    default:
+        return COFF_SCN_ALIGN_8192BYTES;
+    }
+}
+
+static uint32_t coff_section_flags(const LangObjSection *s) {
+    uint32_t f = coff_align_bits(s->align >= 1 ? s->align : 1);
+    if (s->type == LANG_SEC_NOBITS) {
+        return f | COFF_SCN_CNT_UNINIT_DATA | COFF_SCN_MEM_READ |
+               COFF_SCN_MEM_WRITE;
+    }
+    if ((s->flags & ELF64_SHF_EXECINSTR) != 0) {
+        return f | COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE |
+               COFF_SCN_MEM_READ;
+    }
+    if ((s->flags & ELF64_SHF_WRITE) != 0) {
+        return f | COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ |
+               COFF_SCN_MEM_WRITE;
+    }
+    return f | COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ;
+}
+
+/* 内部重定位类型（ELF 编号）-> COFF。8/16 位无对应类型：返回 false，
+ * 由调用方报错（正常路径上发射阶段已拦住，这里是兜底）。 */
+static bool coff_reloc_type(uint32_t type, uint16_t *out) {
+    switch (type) {
+    case LANG_R_X86_64_64:
+        *out = COFF_REL_AMD64_ADDR64;
+        return true;
+    case LANG_R_X86_64_32:
+    case LANG_R_X86_64_32S:
+        *out = COFF_REL_AMD64_ADDR32;
+        return true;
+    case LANG_R_X86_64_PC32:
+    case LANG_R_X86_64_PLT32:
+        *out = COFF_REL_AMD64_REL32;
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* 字符串表：开头 4 字节是表长（含自身）。名字按需追加，返回相对表首的
+ * 偏移（首个别名恒为 4）。 */
+static uint32_t coff_strtab_add(SBuf *tab, const char *name) {
+    uint32_t off = (uint32_t)tab->len;
+    sbuf_puts(tab, name);
+    sbuf_putc(tab, '\0');
+    return off;
+}
+
+bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
+    const size_t n_secs = obj->n_secs;
+    const size_t n_ir_syms = obj->n_syms;
+
+    /* 1. 符号表布局：0 = 空符号；每节 1 个 STATIC 节符号 + 1 个 aux；
+     *    其余（非节符号）按 IR 顺序。 */
+    size_t n_user_syms = 0;
+    for (size_t i = 1; i < n_ir_syms; i++) {
+        if (!obj->syms[i].section_sym) {
+            n_user_syms++;
+        }
+    }
+    const size_t n_syms = 1 + 2 * n_secs + n_user_syms;
+
+    /* IR 符号下标 -> COFF 符号下标（重定位项要转） */
+    uint32_t *ir2coff =
+        (uint32_t *)xmalloc((n_ir_syms ? n_ir_syms : 1) * sizeof *ir2coff);
+    for (size_t i = 0; i < n_ir_syms; i++) {
+        ir2coff[i] = 0;
+    }
+    for (size_t i = 1; i < n_ir_syms; i++) {
+        if (obj->syms[i].section_sym && obj->syms[i].section >= 0) {
+            ir2coff[i] = (uint32_t)(1 + 2 * (size_t)obj->syms[i].section);
+        }
+    }
+    {
+        uint32_t next = (uint32_t)(1 + 2 * n_secs);
+        for (size_t i = 1; i < n_ir_syms; i++) {
+            if (!obj->syms[i].section_sym) {
+                ir2coff[i] = next++;
+            }
+        }
+    }
+
+    /* 2. 字符串表先行：节头与符号表都要先知道偏移 */
+    SBuf strtab;
+    sbuf_init(&strtab);
+    put_u32(&strtab, 0); /* 长度前缀占位：偏移从 4 起 */
+
+    uint32_t *sec_name_off =
+        (uint32_t *)xmalloc((n_secs ? n_secs : 1) * sizeof *sec_name_off);
+    for (size_t i = 0; i < n_secs; i++) {
+        const char *nm = obj->secs[i].name;
+        sec_name_off[i] =
+            strlen(nm) > COFF_SYM_NAME_MAX ? coff_strtab_add(&strtab, nm) : 0;
+    }
+    uint32_t *sym_name_off =
+        (uint32_t *)xmalloc((n_ir_syms ? n_ir_syms : 1) * sizeof *sym_name_off);
+    for (size_t i = 0; i < n_ir_syms; i++) {
+        sym_name_off[i] = 0;
+    }
+    for (size_t i = 1; i < n_ir_syms; i++) {
+        if (obj->syms[i].section_sym) {
+            continue;
+        }
+        const char *nm = obj->syms[i].name;
+        sym_name_off[i] =
+            strlen(nm) > COFF_SYM_NAME_MAX ? coff_strtab_add(&strtab, nm) : 0;
+    }
+    {
+        uint32_t total = (uint32_t)strtab.len;
+        for (int k = 0; k < 4; k++) {
+            strtab.data[k] = (char)((total >> (8 * k)) & 0xFF);
+        }
+    }
+
+    /* 3. 布局：文件头 → 节头表 → 节数据 → 重定位 → 符号表 → 字符串表 */
+    const uint64_t hdr_end =
+        COFF_FILE_HEADER_LEN + (uint64_t)COFF_SECTION_HDR_LEN * n_secs;
+
+    uint64_t *raw_ptr =
+        (uint64_t *)xmalloc((n_secs ? n_secs : 1) * sizeof *raw_ptr);
+    uint64_t *rel_ptr =
+        (uint64_t *)xmalloc((n_secs ? n_secs : 1) * sizeof *rel_ptr);
+
+    uint64_t off = hdr_end;
+    for (size_t i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        if (s->type == LANG_SEC_PROGBITS && s->bytes.len > 0) {
+            raw_ptr[i] = off;
+            off += s->bytes.len;
+        } else {
+            raw_ptr[i] = 0;
+        }
+    }
+    for (size_t i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        if (s->n_relocs > 0) {
+            rel_ptr[i] = off;
+            off += (uint64_t)s->n_relocs * COFF_RELOC_LEN;
+        } else {
+            rel_ptr[i] = 0;
+        }
+    }
+    const uint64_t symptr = off;
+    const uint64_t strptr = symptr + (uint64_t)n_syms * COFF_SYM_LEN;
+
+    /* 4. 文件头 */
+    put_u16(out, COFF_MACHINE_AMD64);
+    put_u16(out, (unsigned)n_secs);
+    put_u32(out, 0); /* TimeDateStamp：可复现，恒 0 */
+    put_u32(out, (uint32_t)symptr);
+    put_u32(out, (uint32_t)n_syms);
+    put_u16(out, 0); /* SizeOfOptionalHeader */
+    put_u16(out, 0); /* Characteristics */
+
+    /* 5. 节头表 */
+    for (size_t i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        if (sec_name_off[i] != 0) {
+            char tmp[16];
+            int  n = snprintf(tmp, sizeof tmp, "/%u", sec_name_off[i]);
+            for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                put_u8(out, k < n ? (unsigned)tmp[k] : 0);
+            }
+        } else {
+            size_t n = strlen(s->name);
+            for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                put_u8(out, k < (int)n ? (unsigned)s->name[k] : 0);
+            }
+        }
+        put_u32(out, 0); /* VirtualSize：对象文件恒 0 */
+        put_u32(out, 0); /* VirtualAddress */
+        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS
+                                    ? s->size
+                                    : s->bytes.len)); /* SizeOfRawData */
+        put_u32(out, (uint32_t)raw_ptr[i]);
+        put_u32(out, (uint32_t)rel_ptr[i]);
+        put_u32(out, 0); /* PointerToLinenumbers */
+        put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu
+                                                      : s->n_relocs));
+        put_u16(out, 0); /* NumberOfLinenumbers */
+        put_u32(out, coff_section_flags(s));
+    }
+
+    /* 6. 节数据（NOBITS 不占文件字节） */
+    for (size_t i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        if (s->type == LANG_SEC_PROGBITS && s->bytes.len > 0) {
+            sbuf_putn(out, s->bytes.data, s->bytes.len);
+        }
+    }
+
+    /* 7. 重定位 */
+    bool ok = true;
+    for (size_t i = 0; ok && i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        for (size_t r = 0; ok && r < s->n_relocs; r++) {
+            const LangObjReloc *rel = &s->relocs[r];
+            uint16_t             ctype = 0;
+            if (!coff_reloc_type(rel->type, &ctype)) {
+                diag_error(NULL, 0,
+                           "COFF (win64) has no relocation for internal "
+                           "type %u",
+                           rel->type);
+                ok = false;
+                break;
+            }
+            put_u32(out, rel->offset);
+            put_u32(out, ir2coff[rel->sym]);
+            put_u16(out, ctype);
+        }
+    }
+
+    /* 8. 符号表：空符号 → 每节的 STATIC 节符号 + aux → 其余符号 */
+    if (ok) {
+        for (int k = 0; k < COFF_SYM_LEN; k++) {
+            put_u8(out, 0);
+        }
+        for (size_t i = 0; i < n_secs; i++) {
+            const LangObjSection *s = &obj->secs[i];
+            const char            *nm = s->name;
+            size_t                 n = strlen(nm);
+            for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
+            }
+            put_u32(out, 0);                    /* Value */
+            put_u16(out, (unsigned)(i + 1));    /* SectionNumber */
+            put_u16(out, 0);                    /* Type */
+            put_u8(out, COFF_SYM_CLASS_STATIC); /* StorageClass */
+            put_u8(out, 1);                     /* NumberOfAuxSymbols */
+            /* aux 节定义：Length / RelocCount / LinenumCount / CheckSum /
+             * Number / Selection / 填充 */
+            put_u32(out, (uint32_t)s->size);
+            put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu
+                                                          : s->n_relocs));
+            put_u16(out, 0);
+            put_u32(out, 0);
+            put_u16(out, 0);
+            put_u8(out, 0);
+            put_u8(out, 0);
+            put_u8(out, 0);
+            put_u8(out, 0);
+        }
+        for (size_t i = 1; i < n_ir_syms; i++) {
+            const LangObjSym *s = &obj->syms[i];
+            if (s->section_sym) {
+                continue;
+            }
+            const char *nm = s->name;
+            size_t      n = strlen(nm);
+            if (sym_name_off[i] != 0) {
+                char tmp[16];
+                int  len = snprintf(tmp, sizeof tmp, "/%u", sym_name_off[i]);
+                for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                    put_u8(out, k < len ? (unsigned)tmp[k] : 0);
+                }
+            } else {
+                for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                    put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
+                }
+            }
+            put_u32(out, (uint32_t)s->offset); /* Value */
+            put_u16(out, (unsigned)(s->section < 0 ? 0 : s->section + 1));
+            put_u16(out, 0); /* Type */
+            put_u8(out, (unsigned)((s->section < 0 || s->global)
+                                       ? COFF_SYM_CLASS_EXTERNAL
+                                       : COFF_SYM_CLASS_STATIC));
+            put_u8(out, 0); /* NumberOfAuxSymbols */
+        }
+    }
+
+    /* 9. 字符串表 */
+    if (ok) {
+        while (out->len < strptr) {
+            put_u8(out, 0);
+        }
+        sbuf_putn(out, strtab.data, strtab.len);
+    }
+
+    sbuf_free(&strtab);
+    free(sec_name_off);
+    free(sym_name_off);
+    free(raw_ptr);
+    free(rel_ptr);
+    free(ir2coff);
+    return ok;
 }

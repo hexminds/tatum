@@ -197,6 +197,26 @@ static int sec_find(const Asm *a, const char *name) {
     return -1;
 }
 
+/* 是否对象模式（elf64 / win64）。对象模式的共同点是：允许未定义符号，
+ * 未解析的引用要转成重定位，`org` 与 `global`/`extern` 之外的 flat-binary
+ * 语义不适用。判据挂「是不是对象格式」而不是具体格式，新增格式（ADR-0045）
+ * 才不会漏掉某一处。 */
+static bool lang_fmt_is_obj(LangAsmFormat f) {
+    return f != LANG_FMT_BIN;
+}
+
+/* 供清单与诊断使用的格式名。 */
+static const char *lang_fmt_name(LangAsmFormat f) {
+    switch (f) {
+    case LANG_FMT_ELF64:
+        return "elf64";
+    case LANG_FMT_WIN64:
+        return "win64";
+    default:
+        return "bin";
+    }
+}
+
 /* 公认默认属性（D5）：.text→exec+alloc、.data→write+alloc、
  * .bss→nobits+write+alloc；其余 alloc/progbits/noexec/nowrite/align=1。
  * 默认对齐按节的用途给下限（ADR-0031 D6）：`.text` 16（函数入口与
@@ -241,7 +261,7 @@ static int sec_ensure(Asm *a, const char *name) {
     s->size = 0;
     s->file_off = 0;
     sbuf_init(&s->bytes);
-    if (a->format == LANG_FMT_ELF64) {
+    if (lang_fmt_is_obj(a->format)) {
         LangSecType stype;
         uint32_t    sflags;
         uint64_t    salign;
@@ -1949,10 +1969,10 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         op->disp_has_symbol = expr_has_symbol(e);
     }
     /* elf64：无基址/变址且位移含符号 → 默认 RIP-relative。 */
-    if (a->format == LANG_FMT_ELF64 && !op->base && !op->index &&
+    if (lang_fmt_is_obj(a->format) && !op->base && !op->index &&
         op->disp_has_symbol) {
         op->rip_rel = true;
-    } else if (a->format == LANG_FMT_ELF64 && (op->base || op->index) &&
+    } else if (lang_fmt_is_obj(a->format) && (op->base || op->index) &&
                op->disp_has_symbol) {
         /* D8：带寄存器的符号位移不支持。 */
         diag_error_at(a->file, op->line, op->col,
@@ -2374,7 +2394,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     int64_t v = 0;
 
     if (m->disp) {
-        if (a->format == LANG_FMT_ELF64 && pass2 && has_sym) {
+        if (lang_fmt_is_obj(a->format) && pass2 && has_sym) {
             int64_t     field = 0;
             bool        has_reloc = false;
             const char *name = NULL;
@@ -2685,7 +2705,7 @@ static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
         int64_t disp;
         uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len +
                                   (size_t)pfx_len + fx->off);
-        if (a->format == LANG_FMT_ELF64 && expr_has_symbol(fx->expr)) {
+        if (lang_fmt_is_obj(a->format) && expr_has_symbol(fx->expr)) {
             int64_t     field = 0;
             bool        has_reloc = false;
             const char *name = NULL;
@@ -2857,10 +2877,16 @@ static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     /* 32 位与 16 位一样只有 flat binary：没有 ELF32 输出格式
-     * （ADR-0024 D1，ELF32 是独立的输出格式工作）。 */
+     * （ADR-0024 D1，ELF32 是独立的输出格式工作）。win64 是 COFF AMD64，
+     * 只有一种位宽（ADR-0045 D2）。 */
     if (v != 64 && a->format == LANG_FMT_ELF64) {
         diag_error_at(a->file, t->line, t->col,
                       "bits %" PRId64 " requires flat binary output", v);
+        return false;
+    }
+    if (v != 64 && a->format == LANG_FMT_WIN64) {
+        diag_error_at(a->file, t->line, t->col,
+                      "format 'win64' requires bits 64");
         return false;
     }
     a->bits = (int)v;
@@ -3233,7 +3259,7 @@ static unsigned prefix_byte(PrefixKind pfx) {
 /* 提取 8 位立即数并校验范围；成功时 *v 为值。 */
 static bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col,
                              int64_t *v) {
-    if (a->format == LANG_FMT_ELF64 && imm->kind == OP_IMM &&
+    if (lang_fmt_is_obj(a->format) && imm->kind == OP_IMM &&
         expr_has_symbol(imm->imm)) {
         diag_error_at(a->file, imm->line, imm->col,
                       "symbol reference is not allowed in an 8-bit immediate");
@@ -3304,7 +3330,7 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
         return true;
     }
     if (port->kind == OP_IMM) {
-        if (a->format == LANG_FMT_ELF64 && expr_has_symbol(port->imm)) {
+        if (lang_fmt_is_obj(a->format) && expr_has_symbol(port->imm)) {
             diag_error_at(a->file, port->line, port->col,
                           "symbol reference is not allowed in an 8-bit "
                           "immediate");
@@ -4357,7 +4383,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     /* elf64：mov r64, sym 强制 movabs（REX.W+B8+rd+imm64），
      * 不用 C7 imm32sx；两趟长度一致（10 字节）。内存目的操作数不满足
      * “r64” 条件，落到下方立即数符号检查（D7 报错）。 */
-    if (a->format == LANG_FMT_ELF64 && f->imm == 7 && width == 8 &&
+    if (lang_fmt_is_obj(a->format) && f->imm == 7 && width == 8 &&
         ol->ops[0].kind == OP_REG && strcasecmp(d->mn, "mov") == 0 &&
         !ol->ops[imm_idx].strict &&
         ol->ops[imm_idx].kind == OP_IMM &&
@@ -4456,7 +4482,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
      * 立即数字节——D0/D1 的操作码本身就是「移位 1 位」。 */
     if (f->imm && f->imm != IMM_N1) {
         const Operand *iop = &ol->ops[imm_idx];
-        bool sym_imm = a->format == LANG_FMT_ELF64 && iop->kind == OP_IMM &&
+        bool sym_imm = lang_fmt_is_obj(a->format) && iop->kind == OP_IMM &&
                        expr_has_symbol(iop->imm);
         if (sym_imm) {
             /* 仅 mov r64（B8 io）与 mov r32（B8 id）允许符号立即数，
@@ -4664,7 +4690,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
         bool     has_sym = expr_has_symbol(ol->ops[0].imm);
         uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
                              a->secs[a->cur].bytes.len;
-        if (a->format == LANG_FMT_ELF64 && rel == 4 && has_sym) {
+        if (lang_fmt_is_obj(a->format) && rel == 4 && has_sym) {
             /* 引用符号的 near 分支：交给链接器（PLT32，加数 = 字段值
              * − 4）；本地标签同样产生重定位，不在此消解。 */
             int64_t     field = 0;
@@ -6300,12 +6326,12 @@ static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
 }
 
 /* 写出数据伪指令表达式操作数（db/dw/dd/dq）。
- * elf64：符号引用按宽度产生绝对重定位，字段写常量部分，加数 = 字段
- * 值，跳过值域检查；纯常量（含同节差消解）保持原值域检查。
- * bin：原路径（全量解析，行为不变）。 */
+ * 对象模式（elf64/win64）：符号引用按宽度产生绝对重定位，字段写常量
+ * 部分，加数 = 字段值，跳过值域检查；纯常量（含同节差消解）保持原值域
+ * 检查。bin：原路径（全量解析，行为不变）。 */
 static bool emit_data_value(Asm *a, const LangExpr *e, int width,
                             const char *dir, int line, int col) {
-    if (a->format == LANG_FMT_ELF64 && a->pass == 2 && expr_has_symbol(e)) {
+    if (lang_fmt_is_obj(a->format) && a->pass == 2 && expr_has_symbol(e)) {
         int64_t     field = 0;
         bool        has_reloc = false;
         const char *name = NULL;
@@ -6315,6 +6341,15 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         }
         Section *s = &a->secs[a->cur];
         if (has_reloc) {
+            /* COFF AMD64 只有 32/64 位重定位（ADR-0045 D4）：8/16 位
+             * 符号字段在这里就报错，别等到写文件时丢掉源码位置。 */
+            if (a->format == LANG_FMT_WIN64 && width < 4) {
+                diag_error_at(a->file, e->line, e->col,
+                              "COFF (win64) has no %d-bit relocation; widen "
+                              "the field or use -f elf64",
+                              width * 8);
+                return false;
+            }
             reloc_add(a, a->cur, (uint32_t)s->bytes.len,
                       reloc_type_for_width(width), name, sec_idx, field);
         } else if (!emit_value(a, field, width, dir, line, col)) {
@@ -6590,7 +6625,7 @@ done:
  * 浮点字面量出现在表达式中会由 asm_eval 报错。 */
 static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
                             uint64_t *out) {
-    if (a->format == LANG_FMT_ELF64 && expr_has_symbol(e)) {
+    if (lang_fmt_is_obj(a->format) && expr_has_symbol(e)) {
         diag_error_at(a->file, e->line, e->col,
                       "symbol reference is not allowed in float/double "
                       "initializers");
@@ -6727,7 +6762,7 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
  * ================================================================ */
 
 static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
-    if (a->format == LANG_FMT_ELF64) {
+    if (lang_fmt_is_obj(a->format)) {
         diag_error_at(a->file, s->line, s->col,
                       "org requires flat binary output");
         return false;
@@ -6867,9 +6902,10 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     sec_default_attrs(name, &atype, &aflags, &aalign);
     bool has_attrs = body < n && is_punct(&v[body], "(");
     if (has_attrs) {
-        if (a->format != LANG_FMT_ELF64) {
+        if (!lang_fmt_is_obj(a->format)) {
             diag_error_at(a->file, s->line, s->col,
-                          "section attributes require elf64 output");
+                          "section attributes require an object format "
+                          "(elf64 or win64)");
             return false;
         }
         size_t close = body + 1;
@@ -6922,7 +6958,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     if (idx < 0) {
         idx = sec_ensure(a, name);
         /* 节属性（含 D5 默认）仅在 elf64 模式生效；bin 模式保持纯切换。 */
-        if (a->format == LANG_FMT_ELF64) {
+        if (lang_fmt_is_obj(a->format)) {
             a->secs[idx].type = atype;
             a->secs[idx].flags = aflags;
             a->secs[idx].attr_align = aalign;
@@ -7069,9 +7105,9 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
                               bool is_global) {
     const char *dir = is_global ? "global" : "extern";
 
-    if (a->format != LANG_FMT_ELF64) {
-        diag_error_at(a->file, s->line, s->col, "'%s' requires elf64 output",
-                      dir);
+    if (!lang_fmt_is_obj(a->format)) {
+        diag_error_at(a->file, s->line, s->col,
+                      "'%s' requires an object format (elf64 or win64)", dir);
         return false;
     }
     if (a->pass == 2) {
@@ -7343,7 +7379,7 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
 static void assign_file_off(Asm *a) {
     uint64_t off = 0;
     for (size_t k = 0; k < a->n_secs; k++) {
-        a->secs[k].file_off = (a->format == LANG_FMT_ELF64) ? 0 : off;
+        a->secs[k].file_off = (lang_fmt_is_obj(a->format)) ? 0 : off;
         off += a->secs[k].size;
     }
 }
@@ -7618,7 +7654,7 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     sbuf_printf(out, "; tatum listing for %s\n",
                 a->file ? a->file : "<input>");
     sbuf_printf(out, "; format %s\n",
-                a->format == LANG_FMT_ELF64 ? "elf64" : "bin");
+                lang_fmt_name(a->format));
 
     /* 地址列宽按文件末尾的位宽决定：同一份清单内列宽一致，便于逐行对照 */
     const int addr_w = (a->bits == 16) ? 4 : 8;
@@ -7776,7 +7812,7 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
             continue;
         }
         /* elf64：extern 目标固定 near（链接期才知距离） */
-        if (a->format == LANG_FMT_ELF64 && expr_refs_extern(a, rec->target)) {
+        if (lang_fmt_is_obj(a->format) && expr_refs_extern(a, rec->target)) {
             branch_near[rec->stmt] = 1;
             *changed = true;
             continue;

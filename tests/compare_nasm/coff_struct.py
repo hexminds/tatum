@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""COFF（win64）结构对拍：tatum 与 NASM 3.02 的 ``.obj`` 比结构，不比整文件。
+
+**为什么不能逐字节对拍**：NASM 的 COFF 头里写 ``TimeDateStamp``（每次不同），
+并且固定产出一个记录源码绝对路径的 ``.file`` 符号。同一份源在不同时刻、不同
+目录下字节都不同，逐字节比较必然失败。ADR-0045 D5 决定 tatum 不复制这两项
+（产物必须可复现），于是口径改为**结构对拍**：
+
+1. 节：同名节的字节序列必须相等（``.bss`` 只比大小）；
+2. 重定位：``(目标节名, offset, COFF 类型, 目标符号名)`` 四元组必须相等；
+3. 全局符号：``(名字, 所在节名, 值)`` 集合相等——不比较符号表下标，因为
+   NASM 还会写 ``.file``/``.absolut`` 与各自的 aux 记录，下标不可比。
+
+用法::
+
+    python tests/compare_nasm/coff_struct.py --tatum <path/to/tatum> [--nasm <path>]
+
+退出码：0 全部一致；1 有差异；77 未找到 NASM（CTest 记为 SKIP）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+COFF_FILE_HEADER = 20
+COFF_SECTION = 40
+COFF_SYM = 18
+COFF_RELOC = 10
+
+SYM_CLASS_EXTERNAL = 2
+SYM_CLASS_STATIC = 3
+
+# 每个用例都用同一份源分别喂给 tatum（lang 前端）与 NASM。
+CASES: list[tuple[str, str]] = [
+    (
+        "call + 绝对寻址 + 全局符号",
+        "global f\n"
+        "extern g\n"
+        "section .text\n"
+        "f:\n"
+        "    call g\n"
+        "    mov eax, [abs g]\n"
+        "    ret\n",
+    ),
+    (
+        "数据节 64 位重定位",
+        "global d\n"
+        "extern e\n"
+        "section .data\n"
+        "d:\n"
+        "    dq e\n"
+        "    dq 0x1122334455667788\n",
+    ),
+    (
+        "三节 + bss",
+        "global t\n"
+        "extern u\n"
+        "section .text\n"
+        "t:\n"
+        "    call u\n"
+        "    ret\n"
+        "section .data\n"
+        "    dd 1, 2, 3\n"
+        "section .bss\n"
+        "    resb 16\n",
+    ),
+]
+
+
+class CoffError(Exception):
+    pass
+
+
+def _cstr(raw: bytes) -> str:
+    return raw.split(b"\0", 1)[0].decode("utf-8", "replace")
+
+
+def parse_coff(data: bytes) -> dict:
+    """把 COFF 目标文件解析成可比较的结构（跳过 aux 记录）。"""
+    if len(data) < COFF_FILE_HEADER:
+        raise CoffError("文件头不完整")
+    (machine, nsections, _ts, sym_ptr, nsyms, _opt, _chars) = struct.unpack_from(
+        "<HHIIIHH", data, 0
+    )
+    if machine != 0x8664:
+        raise CoffError("Machine 不是 0x8664（AMD64）：0x%04X" % machine)
+
+    sections = []
+    off = COFF_FILE_HEADER + _opt
+    for _ in range(nsections):
+        (name, _vsize, _vaddr, raw_size, raw_ptr, rel_ptr,
+         _ln_ptr, nrel, _nln, flags) = struct.unpack_from("<8sIIIIIIHHI", data, off)
+        sections.append(
+            {
+                "name": _cstr(name),
+                "raw_size": raw_size,
+                "raw_ptr": raw_ptr,
+                "rel_ptr": rel_ptr,
+                "nrel": nrel,
+                "flags": flags,
+                "data": data[raw_ptr:raw_ptr + raw_size] if raw_ptr else b"",
+            }
+        )
+        off += COFF_SECTION
+
+    # 符号表：先按 18 字节步进读原始项，再按 aux 数跳过后续项。
+    if sym_ptr == 0 or nsyms == 0:
+        raise CoffError("没有符号表")
+    str_base = sym_ptr + nsyms * COFF_SYM
+    str_len = struct.unpack_from("<I", data, str_base)[0] if str_base + 4 <= len(data) else 0
+
+    def sym_name(idx: int) -> str:
+        base = sym_ptr + idx * COFF_SYM
+        raw = data[base:base + 8]
+        if raw[:4] == b"\0\0\0\0":
+            noff = struct.unpack_from("<I", raw, 0)[0]
+            start = str_base + noff
+            end = data.index(b"\0", start)
+            return data[start:end].decode("utf-8", "replace")
+        return _cstr(raw)
+
+    syms = []
+    i = 0
+    while i < nsyms:
+        base = sym_ptr + i * COFF_SYM
+        _nm, value, secnum, _typ, klass, naux = struct.unpack_from(
+            "<8sIhHBB", data, base
+        )
+        syms.append(
+            {
+                "index": i,
+                "name": sym_name(i),
+                "value": value,
+                "section": secnum,
+                "class": klass,
+                "naux": naux,
+            }
+        )
+        i += 1 + naux
+
+    by_index = {s["index"]: s for s in syms}
+
+    def sec_name(secnum: int) -> str | None:
+        if 1 <= secnum <= len(sections):
+            return sections[secnum - 1]["name"]
+        return None
+
+    relocs = []
+    for s in sections:
+        for k in range(s["nrel"]):
+            voff, symidx, rtype = struct.unpack_from(
+                "<IIH", data, s["rel_ptr"] + k * COFF_RELOC
+            )
+            target = by_index.get(symidx)
+            relocs.append(
+                (
+                    s["name"],
+                    voff,
+                    rtype,
+                    target["name"] if target else "<idx %d>" % symidx,
+                )
+            )
+
+    globals_ = set()
+    for s in syms:
+        if s["class"] != SYM_CLASS_EXTERNAL:
+            continue
+        globals_.add((s["name"], sec_name(s["section"]), s["value"]))
+
+    return {
+        "sections": {s["name"]: s for s in sections},
+        "relocs": relocs,
+        "globals": globals_,
+        "nsyms": len(syms),
+        "strtab_len": str_len,
+    }
+
+
+def run(cmd: list[str], cwd: str) -> None:
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise CoffError("%s 失败：%s" % (cmd[0], proc.stderr.strip()))
+
+
+def compare_case(name: str, src: str, tatum: str, nasm: str, workdir: str) -> list[str]:
+    src_path = os.path.join(workdir, "case.asm")
+    with open(src_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(src)
+
+    ours_path = os.path.join(workdir, "ours.obj")
+    theirs_path = os.path.join(workdir, "theirs.obj")
+    for path in (ours_path, theirs_path):
+        if os.path.exists(path):
+            os.remove(path)
+
+    run([tatum, "--no-config", "--frontend", "lang", "-f", "win64",
+         "-o", ours_path, src_path], workdir)
+    run([nasm, "-f", "win64", "-o", theirs_path, src_path], workdir)
+
+    ours = parse_coff(open(ours_path, "rb").read())
+    theirs = parse_coff(open(theirs_path, "rb").read())
+
+    diffs: list[str] = []
+
+    ours_names = set(ours["sections"])
+    theirs_names = set(theirs["sections"])
+    if ours_names != theirs_names:
+        diffs.append("节集合不同：tatum %s，NASM %s"
+                     % (sorted(ours_names), sorted(theirs_names)))
+    for sec in sorted(ours_names & theirs_names):
+        a = ours["sections"][sec]
+        b = theirs["sections"][sec]
+        if a["data"] != b["data"]:
+            diffs.append("节 %s 字节不同：tatum %s，NASM %s"
+                         % (sec, a["data"].hex(), b["data"].hex()))
+        if sec == ".bss" and a["raw_size"] != b["raw_size"]:
+            diffs.append("节 %s 大小不同：tatum %d，NASM %d"
+                         % (sec, a["raw_size"], b["raw_size"]))
+
+    if ours["relocs"] != theirs["relocs"]:
+        diffs.append("重定位不同：\n  tatum %s\n  NASM  %s"
+                     % (ours["relocs"], theirs["relocs"]))
+
+    if ours["globals"] != theirs["globals"]:
+        diffs.append("全局符号不同：\n  tatum %s\n  NASM  %s"
+                     % (sorted(ours["globals"]), sorted(theirs["globals"])))
+
+    return ["[%s] %s" % (name, d) for d in diffs]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--tatum", required=True, help="tatum 可执行文件")
+    ap.add_argument("--nasm", default=None, help="NASM 路径（默认从 PATH 找）")
+    args = ap.parse_args()
+
+    nasm = args.nasm or shutil.which("nasm")
+    if not nasm:
+        print("skip: 未找到 NASM", file=sys.stderr)
+        return 77
+
+    tatum = args.tatum
+    if not os.path.exists(tatum):
+        print("错误：找不到 tatum：%s" % tatum, file=sys.stderr)
+        return 1
+
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory() as workdir:
+        for name, src in CASES:
+            case_dir = os.path.join(workdir, name.replace(" ", "_").replace("+", "p"))
+            os.makedirs(case_dir, exist_ok=True)
+            try:
+                failures.extend(compare_case(name, src, tatum, nasm, case_dir))
+            except CoffError as exc:
+                failures.append("[%s] 无法比较：%s" % (name, exc))
+
+    if failures:
+        print("\n".join(failures), file=sys.stderr)
+        print("%d 个差异" % len(failures), file=sys.stderr)
+        return 1
+    print("OK: %d 个用例的节/重定位/全局符号与 NASM 一致" % len(CASES))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
