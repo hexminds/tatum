@@ -1,7 +1,7 @@
 ---
 title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
 doc_id: REPORT-LJT-CORPUS
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -41,7 +41,7 @@ NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限
 （94,287 行展开结果，`%if`/`%rep`/`times`/`equ`/嵌套 `%include` 全部走通）。
 
 另有一处**非规范编码形式**（`vmovq`，语义经实机执行验证相同，见 §6.3），
-未修，属编码长度类。
+已由 TC-044 / ADR-0042 修掉（§6.4）——现在逐条对拍的 `bytes_diff` 为 0。
 
 ## 2. 语料：为什么选它
 
@@ -248,6 +248,24 @@ mode`），不是 tatum 的问题。把「两边都能编」当分母：
 未优化」一类，与 [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md)
 §2.3 的 T6 同类，不是新缺陷。
 
+### 6.4 后续：`vmovq` 已收口（TC-044 / ADR-0042）
+
+§6.1 的「30 条差异」与 §6.3 的判定记的是 **TC-044 之前**的状态。2026-11-19
+把 `vmovq` 的 VEX 部分按 SDM 拆成五行（GPR 形式与内存形式分开，后者走
+`WIG`），同一份入库语料逐条重跑：
+
+| 判据 | TC-044 之前（§6.1） | TC-044 之后 |
+| --- | --- | --- |
+| `bytes_diff` | 30 | **0** |
+| `same` | 7,885 | **8,113** |
+| 可比较形态 | 7,915 | 8,113 |
+
+`same` 增加 228 条，其中 30 条是本节这批 `vmovq`，其余来自 P2（TC-042 补的
+`pinsrw`/`pextrw`/`pmovmskb` 的 xmm 形式）。文件层判据不变（71/71）。
+
+**判据现在是干净的「零字节差」**：`instr_mix.py` 的 `bytes_diff` 归零后，
+任何新的字节差都意味着编码真的出了问题，不必再人工排除 `vmovq` 噪声。
+
 ## 7. 边界：这次没有证明什么
 
 - **没有验证 `lang` 前端的 NASM 兼容度**。按
@@ -309,8 +327,8 @@ git stash pop
 | --- | --- | --- |
 | P1 | 接受并忽略 `%macro`/`%imacro` 的 `.nolist` 限定 | **已落地**（TC-041 / ADR-0040 D1） |
 | P1 | `%undef` 未定义宏、`%define` 重定义改为静默（与 NASM 一致） | **已落地**（TC-041 / ADR-0040 D2、D3） |
-| P2 | 补 `pinsrw xmm,r32/m16,imm8` 与 `pmovmskb r32,xmm` | 待做（纯数据行，可并入「指令覆盖补口」批次） |
-| P3 | `vmovq` 改用 `D6` / 2 字节 VEX 形式 | 待做（编码长度类，与 T6 合批） |
+| P2 | 补 `pinsrw xmm,r32/m16,imm8` 与 `pmovmskb r32,xmm` | **已落地**（TC-042） |
+| P3 | `vmovq` 改用 `D6` / 2 字节 VEX 形式 | **已落地**（TC-044 / ADR-0042，见 §6.4） |
 | — | 把 `tools/corpus/` 接成可选的手工验收（不进 CTest） | 待定（现在按需手工跑） |
 
 前两项已落地，这份语料现在是**可重复的验收基线**：原样喂入即 71/71，

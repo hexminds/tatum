@@ -4538,12 +4538,46 @@ static void run_tests(void) {
         asm_ok("vmovd [rax], xmm1\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xC4, 0xE1, 0xF9, 0x6E, 0x00};
+        const unsigned char w[] = {0xC5, 0xFA, 0x7E, 0x00};
         asm_ok("vmovq xmm0, qword [rax]\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0xC4, 0xE1, 0xF9, 0x7E, 0x08};
+        const unsigned char w[] = {0xC5, 0xF9, 0xD6, 0x08};
         asm_ok("vmovq [rax], xmm1\n", w, sizeof w);
+    }
+    /* vmovq 的内存形式走 WIG 编码（VEX2、无 W 位），与 GPR 形式分属不同
+     * 数据行——GPR 那条必须 W1，只能是 VEX3（ADR-0042）。 */
+    {
+        const unsigned char w[] = {0xC5, 0xFA, 0x7E, 0x00};
+        asm_ok("vmovq xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFA, 0x7E, 0x40, 0x08};
+        asm_ok("vmovq xmm0, [rax+8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0x79, 0xD6, 0x4C, 0x58, 0x08};
+        asm_ok("vmovq [rax+rbx*2+8], xmm9\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0x7A, 0x7E, 0x00};
+        asm_ok("vmovq xmm8, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0x79, 0xD6, 0x00};
+        asm_ok("vmovq [rax], xmm8\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFA, 0x7E, 0x00};
+        asm_ok("bits 32\nvmovq xmm0, [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF9, 0xD6, 0x00};
+        asm_ok("bits 32\nvmovq [eax], xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFA, 0x7E, 0x07};
+        asm_ok("bits 16\nvmovq xmm0, [bx]\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0xC5, 0xFD, 0xE7, 0x08};

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -100,6 +100,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0039 | 多错误恢复：层内继续、层间不级联，并引入 `--max-errors` | Accepted | 诊断 / 前端 |
 | ADR-0040 | 真实语料对齐：接受 `.nolist` 修饰，单行宏重定义与 `%undef` 未定义改为静默 | Accepted | 预处理 / NASM 兼容 |
 | ADR-0041 | 16/32 位模式的寄存器可用性校验收到 `emit_insn_form` 唯一入口，不再静默错码 | Accepted | 汇编 / 诊断 |
+| ADR-0042 | `vmovq` 的内存形式改用 `WIG` 编码（拆开 GPR 与内存源的数据行），与 NASM 逐字节一致 | Accepted | 指令表 / 编码长度 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

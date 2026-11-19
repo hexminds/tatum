@@ -688,8 +688,10 @@ vmovd       r32/m32,xmm   VEX.66.0F:7E/s      avx
 vmovd       xmm,r32/m32   EVEX.NM.66.0F:6E/r.T4  avx512f
 vmovd       r32/m32,xmm   EVEX.NM.66.0F:7E/s.T4  avx512f
 vmovq       xmm,xmm       VEX.F3.0F:7E/r      avx
-vmovq       xmm,r64/m64   VEX.W.66.0F:6E/r    avx
-vmovq       r64/m64,xmm   VEX.W.66.0F:7E/s    avx
+vmovq       xmm,m64       VEX.F3.0F:7E/r      avx
+vmovq       xmm,r64       VEX.W.66.0F:6E/r    avx
+vmovq       r64,xmm       VEX.W.66.0F:7E/s    avx
+vmovq       m64,xmm       VEX.66.0F:D6/s      avx
 vmovq       xmm,xmm       EVEX.NM.W.F3.0F:7E/r.T4   avx512f
 vmovq       xmm,r64/m64   EVEX.NM.W.66.0F:6E/r.T8 avx512f
 vmovq       r64/m64,xmm   EVEX.NM.W.66.0F:7E/s.T8 avx512f

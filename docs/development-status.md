@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -156,6 +156,21 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    一条未改，双配置 ctest 各 **233/233**。另有两条负结果值得记：宏的语句实参
    的切片指向临时缓冲（快路径必须排除它），以及「词法向量精确容量收缩」实测
    零收益（WSS 只统计触碰过的页）——两者都写进了 ADR-0038。
+
+1. **2026-11-19 `vmovq` 内存形式改用 WIG 编码（TC-044 / ADR-0042）**：
+   `vmovq` 的 VEX 部分原来只写两行，把「GPR 或内存」合成一处
+   （`xmm,r64/m64` 与 `r64/m64,xmm`）——这是照 `vmovd` 的形状抄的，
+   而 `vmovd` 不需要 W 位、合成免费；`vmovq` 必须加 `VEX.W` 才能表示
+   64 位，于是**内存操作数也吃了 VEX3 前缀，每条白长 1 字节**
+   （`vmovq [rax], xmm0` 是 `C4 E1 F9 7E 00`，NASM 是 `C5 F9 D6 00`）。
+   按 SDM 把两行拆成五行：`xmm,xmm` / `xmm,m64`（同编码两行，照 `movq`
+   的既有形状）/ `xmm,r64` / `r64,xmm` / `m64,xmm`（`VEX.66.0F:D6/s`）。
+   **不引入「多匹配取最短」**：`r64` 与 `m64` 是互斥类型词，按行序匹配即可。
+   GPR 形式与 `xmm,xmm` 的字节零变化；EVEX 三行不动（前缀固定 4 字节，
+   W 位不改长度，另登遗留）。形式数 2285 → **2287**，助记符 1064 不变。
+   验证：`temp/tc044/probe.py` 17 例全 `same`（改前 9 例不一致）、
+   iced 回读 7/7 操作数完整、libjpeg-turbo 语料逐条对拍 **`bytes_diff`
+   30 → 0**（`same` 8113，文件层 71/71）。`test_lang_asm` 8149 → **8165**。
 
 1. **2026-11-19 16/32 位寄存器可用性校验收到唯一入口（TC-043 / ADR-0041）**：
    `bits 32` 下把 `r8`–`r15`、`xmm8`–`xmm15` 写在 **ModRM.reg 字段**（第一操作数）
@@ -1310,7 +1325,8 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
 | `vfpclassps/pd` 普通内存源 | 无宽度前缀时按 128 位编码，与 NASM 一致；需要 256/512 位源时须写宽度前缀或改用广播形式 | 行为已定，文档已注明 |
 | 64 位操作数的立即数长度择优 | **已实施**（TC-033 / ADR-0032 D1）：非负且 ≤ `0xFFFFFFFF` 走零扩展短形式 `B8+r id`，负数走 `C7/iz`，超界走 `B8/io`。仍不做的是内存目的（`C7 /0` 已是唯一编码） | 收口 |
-| `vmovq` 的编码长度不择优 | `movq xmm, r64` / `movq r64, xmm` 走 VEX3 的 `66 0F W1 7E`/`6E`，NASM 用 VEX2 `F3 0F WIG 7E`（存）/`66 0F D6`（取），tatum 长 1–2 字节；`temp/corpus/vmovq_exec.py` 实机执行证明语义相同 | 属编码长度类，与「多匹配取最短」同批，须改发射端选择逻辑（L2），另开卡 |
+| `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |
+| `vmovq` 的 **EVEX** 侧仍把 GPR 与内存合成一处 | `xmm16+` 或带掩码时走 EVEX 的 `r64/m64` 行，内存形式用 `W1` 而 SDM 写 `WIG`；**长度无差**（EVEX 前缀固定 4 字节），只差 W 位，语义相同 | TC-044 / ADR-0042 D4 明确不做；要做需另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | 本批验证期间两次各见 43 个（每次全量 ctest 后），随后三次为 0，根因未定位；文件是 `unit_tests.py` golden 帮助函数的临时输出，均未被 `.gitignore` 覆盖，会让 `git status` 变脏 | 待定位；临时清理 `rm -f tests/golden/_temp_*.tmp` |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
