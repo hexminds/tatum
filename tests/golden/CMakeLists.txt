@@ -1281,7 +1281,7 @@ add_test(NAME golden_lang_asm_insn
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_asm_insn PROPERTIES
-    PASS_REGULAR_EXPRESSION "unsupported instruction 'invept'")
+    PASS_REGULAR_EXPRESSION "unsupported instruction 'xtest'")
 
 # ---------------- 多错误恢复（ADR-0039） ----------------
 # 每层各一条：层内报全、层间不级联。EXPECT_ERRORS 数的是 `: error: ` 的

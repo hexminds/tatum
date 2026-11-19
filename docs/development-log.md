@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.95
+version: 0.96
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,47 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-046：指令覆盖补口第二批（系统/特权 + VMX + CET）
+
+- **范围**：50 条。系统/特权 35（`sysret`、`clac`/`stac`、`icebp`/`int1`、
+  xsave 族 8、FSGSBASE 4、缓存控制 4、VMX 14）+ CET 15（`endbr32/64`、
+  `rdssp*`/`incssp*`、`wrss*`/`wruss*`、`saveprevssp`/`rstorssp`/
+  `setssbsy`/`clrssbsy`）。
+- **三类新组合**（此前数据表里没有，验证过才敢批量写）：
+  1. **多字节 FIXED**：`FIXED.F30F1EFA` 就是 `F3 0F 1E FA`——`FIXED` 的
+     十六进制串不限长，`m64`/`o16`/`n64` 前缀照旧可用。
+  2. **`/N` 单操作数 + SSE 前缀**：`rdfsbase r64 SSE.W.F3.0F:AE/0`。
+  3. **REX.W 只由 `SSE.W` 触发**：`xsave64` 与 `xsave` 的唯一差别是
+     操作数那一列（`m` 相同、编码只多 `W`），编出 `48 0F AE 20` ✓。
+- **两个坑**：
+  - `xsaveopt` 是 `0F AE /6`，**没有 66**。我按 `clwb`（`66 0F AE /6`）
+    推，错了一个前缀——NASM 实测才发现。同一 `/N` 位置上的两个助记符
+    前缀可以完全不同，不能按「同族同前缀」推（BMI2 那批也踩过同类）。
+  - `sysretq` **NASM 3.02 不认识**：它把 `sysretq` 当孤儿标签，发
+    `label-orphan` 警告、产出 0 字节、退出码仍是 0。SDM 也没有这个助记符
+    （REX.W 变体由 `sysret` 隐含）。按「与 NASM 一致」不登记，注释写在
+    数据行旁。探针把它判成 `diff`，正是这个「0 字节假成功」造成的。
+- **能力门控**：新增 `fsgsbase`/`vmx`/`cet` 三键（parent 均 `x86-64`）；
+  `clflushopt`/`clwb` 复用 `sse2`、`prefetchw`/`prefetchwt1` 复用 `sse`
+  ——这些指令的差异在 CPUID 位而不是可编码形式，粒度近似但不再造键。
+  `icebp`/`int1` 要求 `i386`（`NASM cpu 8086` 下也拒绝）。
+- **两处易写反的地方**：`vmread` 的目的在 **rm**（`/s`）、`vmwrite` 的目的
+  在 **reg**（`/r`）——写反后字节仍然合法，只是读写方向相反；因此单测把
+  这两条成对钉住（`0F 78 D8` / `0F 79 D8`）。
+- **验证**：四个基准文件整段对拍 **210 字节**逐字节一致（s64 119 / s32 29 /
+  cet64 41 / cet32 21）；iced 回读 60 条全部解回同名助记符（`icebp` 被
+  iced 解成 `int1`——同编码两名字，加别名归一）；覆盖探针 `diff` 归零、
+  `same` 114；`test_lang_asm` 8209 → **8249**。
+- **连带修的两条过时断言**：`golden_lang_asm_insn` 与 `unit_tests.py` 原先
+  拿 `invept` 当「不支持的指令」样本，本批支持了它，改用 `xtest`。
+  **教训**：把「尚未支持」当测试样本的用例，会在支持那天变成红——
+  这类断言选一个短期不会实现的助记符，或改为「按能力开关」的断言。
+- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿
+  （49 isa keys / 155 names）。助记符 1075 → **1128**、形式 2300 → **2362**。
+- **剩余 27 条**：AVX-512 补口 15、3DNow! 24 条（展开后 24 助记符）、
+  x87 环境与 SSE 补充 12——其中 3DNow! 的编码是 `0F 0F /r` + 后缀 imm8，
+  要新增编码种类（L2 + ADR），不能照数据行推。
 
 ## 2026-11-19 任务组 TC-045：指令覆盖补口第一批（PCLMUL / SHA / ADX / BMI1）
 

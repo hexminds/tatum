@@ -2000,6 +2000,81 @@ clts        void              FIXED.0F06               i286
 cli         void              FIXED.FA                 -
 sti         void              FIXED.FB                 -
 
+# -------- 系统/特权与虚拟化（TC-046） --------
+#
+# FIXED 的多字节写法在这里首次用到 4 字节：`FIXED.F30F1EFA` 就是
+# `F3 0F 1E FA`。`m64` 前缀表示「只在长模式可编」，`48` 是 REX.W
+# （`sysretq` 与 `sysret` 只差这一个字节）。
+sysret      void              FIXED.0F07               -
+# `sysretq` **不登记**：NASM 3.02 不认识它（把它当孤儿标签，只发
+# `label-orphan` 警告、产出 0 字节），SDM 也没有这个助记符——REX.W 变体
+# 由写 `sysret` 隐含。与 NASM 保持一致优先于「GAS 能写」。
+clac        void              FIXED.0F01CA             -
+stac        void              FIXED.0F01CB             -
+# icebp 与 int1 是同一个操作码 F1 的两个名字（NASM 两个都收）。
+icebp       void              FIXED.F1                 i386
+int1        void              FIXED.F1                 i386
+vmcall      void              FIXED.0F01C1             vmx
+vmlaunch    void              FIXED.0F01C2             vmx
+vmresume    void              FIXED.0F01C3             vmx
+vmxoff      void              FIXED.0F01C4             vmx
+vmfunc      void              FIXED.0F01D4             vmx
+# endbr 用 `F3 0F 1E FA/FB` 区分 64/32 位变体，两者在长模式下都可编。
+endbr64     void              FIXED.F30F1EFA           cet
+endbr32     void              FIXED.F30F1EFB           cet
+saveprevssp void              FIXED.F30F01EA           cet
+setssbsy    void              FIXED.F30F01E8           cet
+
+# xsave 族：全部是 `0F AE` / `0F C7` 的 /N 形式，操作数是「状态区」内存，
+# 宽度由 XCR0 决定，故类型词用不限宽的 `m`（与 `clflush` 同形状）。
+# `xsave64`/`xrstor64` 只差一个 REX.W（`48 0F AE /4|/5`）。
+xsave       m                 SSE.NP.0F:AE/4           xsave
+xsave64     m                 SSE.W.NP.0F:AE/4         xsave
+xrstor      m                 SSE.NP.0F:AE/5           xsave
+xrstor64    m                 SSE.W.NP.0F:AE/5         xsave
+xsaveopt    m                 SSE.NP.0F:AE/6           xsave
+xsavec      m                 SSE.NP.0F:C7/4           xsave
+xsaves      m                 SSE.NP.0F:C7/5           xsave
+xrstors     m                 SSE.NP.0F:C7/3           xsave
+# FSGSBASE：单操作数在 rm，`/0`../3 分别是 rd/wr 的 fs/gs。
+rdfsbase    r64               SSE.W.F3.0F:AE/0         fsgsbase
+rdfsbase    r32               SSE.F3.0F:AE/0           fsgsbase
+rdgsbase    r64               SSE.W.F3.0F:AE/1         fsgsbase
+rdgsbase    r32               SSE.F3.0F:AE/1           fsgsbase
+wrfsbase    r64               SSE.W.F3.0F:AE/2         fsgsbase
+wrfsbase    r32               SSE.F3.0F:AE/2           fsgsbase
+wrgsbase    r64               SSE.W.F3.0F:AE/3         fsgsbase
+wrgsbase    r32               SSE.F3.0F:AE/3           fsgsbase
+# 缓存控制：clflushopt/clwb 复用 `sse2` 的门控粒度（它们与 `clflush`
+# 同族，差异在 CPUID 位而不是可编码形式）；prefetchw/prefetchwt1 复用
+# `sse`。门控粒度是近似的，行为本身（字节）与 NASM 逐字节一致。
+clflushopt  m                 SSE.66.0F:AE/7           sse2
+clwb        m                 SSE.66.0F:AE/6           sse2
+prefetchw   m                 SSE.NP.0F:0D/1           sse
+prefetchwt1 m                 SSE.NP.0F:0D/2           sse
+# VMX：vmread 的**目的在 rm**（`/s`），vmwrite 的**目的在 reg**（`/r`）——
+# 两条容易写反，写反后字节仍合法、只是读写方向相反。
+vmxon       m                 SSE.F3.0F:C7/6           vmx
+vmptrld     m                 SSE.NP.0F:C7/6           vmx
+vmptrst     m                 SSE.NP.0F:C7/7           vmx
+vmclear     m                 SSE.66.0F:C7/6           vmx
+vmread      r64/m64,r64       SSE.NP.0F:78/s           vmx
+vmwrite     r64,r64/m64       SSE.NP.0F:79/r           vmx
+invept      r64,m128          SSE.66.0F38:80/r         vmx
+invvpid     r64,m128          SSE.66.0F38:81/r         vmx
+# CET 影子栈：rdssp/incssp 的目的在 rm（`/1` `/5`），wrss/wruss 是
+# `m,r` 的 `/s` 形式，q 变体只差 REX.W。
+rdsspq      r64               SSE.W.F3.0F:1E/1         cet
+rdsspd      r32               SSE.F3.0F:1E/1           cet
+incsspq     r64               SSE.W.F3.0F:AE/5         cet
+incsspd     r32               SSE.F3.0F:AE/5           cet
+rstorssp    m64               SSE.F3.0F:01/5           cet
+clrssbsy    m64               SSE.F3.0F:AE/6           cet
+wrssq       m64,r64           SSE.W.NP.0F38:F6/s       cet
+wrssd       m32,r32           SSE.NP.0F38:F6/s         cet
+wrussq      m64,r64           SSE.W.66.0F38:F5/s       cet
+wrussd      m32,r32           SSE.66.0F38:F5/s         cet
+
 # ---------------- 8086 固定编码 ----------------
 # 无操作数的经典 8086 指令；o16 表示「本形式的操作数宽度是 16」（默认
 # 32/64 位操作数时补 66），o32 表示「宽度是 32」。注意 pushf/popf 不属于

@@ -64,6 +64,9 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_PCLMUL (1ull << 43)
 #define CPU_FEAT_SHA (1ull << 44)
 #define CPU_FEAT_ADX (1ull << 45)
+#define CPU_FEAT_FSGSBASE (1ull << 46)
+#define CPU_FEAT_VMX (1ull << 47)
+#define CPU_FEAT_CET (1ull << 48)
 
 typedef struct {
     const char *name;
@@ -210,6 +213,9 @@ static const CpuDef ISA_DEFS[] = {
     {"pclmul", 0x00000C010001FE3Full, 64},
     {"sha", 0x000014010001FE3Full, 64},
     {"adx", 0x0000240001FFFE3Full, 64},
+    {"fsgsbase", 0x0000440000001E7Full, 64},
+    {"vmx", 0x0000840000001E7Full, 64},
+    {"cet", 0x0001040000001E7Full, 64},
 };
 
 typedef struct {
@@ -556,6 +562,9 @@ static const char *const CPU_FEAT_NAMES[] = {
     "PCLMUL",
     "SHA",
     "ADX",
+    "FSGSBASE",
+    "VMX",
+    "CET",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

@@ -1140,7 +1140,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     )
     tests["test_fail_lang_asm_insn"] = _make_golden_fail_method(
         "fail_cases/lang_asm_insn.tasm",
-        r"unsupported instruction .invept.",
+        r"unsupported instruction .xtest.",
         args=["--frontend=lang"],
         expect_rc=1,
     )

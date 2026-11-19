@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.4
+version: 1.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -156,6 +156,26 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    一条未改，双配置 ctest 各 **233/233**。另有两条负结果值得记：宏的语句实参
    的切片指向临时缓冲（快路径必须排除它），以及「词法向量精确容量收缩」实测
    零收益（WSS 只统计触碰过的页）——两者都写进了 ADR-0038。
+
+1. **2026-11-19 指令覆盖补口第二批：系统/特权 + 虚拟化 + CET（TC-046）**：
+   50 条，首次用到三类此前没有的数据行组合——**多字节 FIXED**
+   （`FIXED.F30F1EFA` = `F3 0F 1E FA`，`endbr64`/`endbr32`/`saveprevssp`/
+   `setssbsy`/`clac`/`stac`/VMX 的 `0F 01` 一族）、**`/N` 单操作数**
+   （`rdfsbase r64 SSE.W.F3.0F:AE/0`）、**REX.W 变体**（`xsave64` 与 `xsave`
+   只差 `48`）。两个坑：`xsaveopt` 是 `0F AE /6` **无 66**（我按 `clwb`
+   的 `66 0F AE /6` 推错，字节差一个前缀）；`sysretq` **NASM 3.02 不认**
+   （当孤儿标签、0 字节 + 警告），故不登记。`icebp`/`int1` 同编码 `F1`
+   两条都收、都要求 `i386`（NASM 在 `cpu 8086` 下拒绝）。`vmread` 的目的
+   在 **rm**（`/s`）、`vmwrite` 在 **reg**（`/r`）——写反了字节仍合法。新增
+   `[isa]` 键 `fsgsbase`/`vmx`/`cet`（parent 均 `x86-64`），
+   `clflushopt`/`clwb`/`prefetchw`/`prefetchwt1` 复用 `sse2`/`sse` 的门控粒度
+   （与 `clflush` 同族，差异在 CPUID 位而非可编码形式）。助记符 1075 →
+   **1128**、形式 2300 → **2362**、features 46 → **49**。验证：四个基准文件
+   整段对拍 210 字节逐字节一致（s64 119 / s32 29 / cet64 41 / cet32 21）；
+   iced 回读 60 条全部解回同名（`icebp` 被解成 `int1`，同编码两名字）；
+   覆盖探针 196 例 `diff` 归零、`same` 114。`test_lang_asm` 8209 → **8249**。
+   连带修掉两条过时断言：`lang_asm_insn` golden 与 `unit_tests.py` 原先拿
+   `invept` 当「不支持的指令」样本，改用 `xtest`。
 
 1. **2026-11-19 指令覆盖补口第一批：PCLMULQDQ / SHA / ADX / BMI1（TC-045）**：
    NASM 缺口分析 T7 的「纯数据改动，可一张卡」落到第一批。先量化缺口：对

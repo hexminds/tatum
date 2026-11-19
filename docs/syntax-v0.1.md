@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.54
+version: 0.55
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -751,6 +751,7 @@ dq 0x1234
     `bmi1`、`avx2`、`rdseed`、`pku`、`avx512f`；正交扩展（不挂在这条
     链条上，需型号显式启用）：`amd3dnow`（3DNow!）、`sse4a`、`fma`、
     `f16c`、`bmi2`、`adx`、`aes`、`pclmul`（PCLMULQDQ）、`sha`（SHA）、
+    `fsgsbase`（FSGSBASE）、`vmx`（VMX）、`cet`（CET）、
     `avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
@@ -1963,6 +1964,22 @@ symbol            refs
   ADX 已补：`adcx`（`66 0F38 F6`）与 `adox`（`F3 0F38 F6`）同操作码，
   **只有 32/64 位两种宽度**——没有 16 位形式，故不像 `popcnt` 那样
   需要 `F3+66` 的 16 位变体。
+  系统/特权与虚拟化已补（`vmx`、`cet`、`fsgsbase` 三个键）：无操作数的
+  `sysret`/`clac`/`stac`/`icebp`/`int1`/`vmcall`/`vmlaunch`/`vmresume`/
+  `vmxoff`/`vmfunc`/`endbr32`/`endbr64`/`saveprevssp`/`setssbsy` 都是
+  **多字节 FIXED 行**（如 `FIXED.F30F1EFA`）；`icebp` 与 `int1` 是同一个
+  操作码 `F1` 的两个名字，两条都收。带操作数的一组：`xsave`/`xsave64`/
+  `xrstor`/`xrstor64`/`xsaveopt`/`xsavec`/`xsaves`/`xrstors` 是 `0F AE`/
+  `0F C7` 的 `/N` 形式、操作数用不限宽的 `m`（状态区大小由 XCR0 决定，
+  `xsave64` 只多一个 REX.W）；`rdfsbase`/`rdgsbase`/`wrfsbase`/`wrgsbase`
+  是 `F3 0F AE /0../3`，r32/r64 两种宽度各一行；`clflushopt`/`clwb`
+  （`66 0F AE /7`、`/6`）与 `prefetchw`/`prefetchwt1`（`0F 0D /1`、`/2`）
+  的门控粒度借用了 `sse2`/`sse`（与 `clflush` 同族，差异在 CPUID 位而
+  不在可编码形式）；VMX 的 `vmread` 目的在 **rm**（`/s`）、`vmwrite` 目的
+  在 **reg**（`/r`）——写反后字节仍合法、只是读写方向相反；CET 的
+  `rdssp*`/`incssp*` 目的在 rm，`wrss*`/`wruss*` 是 `m,r` 的 `/s` 且 q
+  变体只差 REX.W。`sysretq` **刻意不登记**：NASM 3.02 不认识它（当孤儿
+  标签、0 字节 + 警告），SDM 也没有这个助记符。
   SSE4a 已补（AMD 扩展）：`movntss`/`movntsd`（流式存储）与
   `extrq`/`insertq`（位段抽取/插入），四条都是传统 SSE 编码，
   **没有 VEX/EVEX、没有 16 位形式、没有内存源形式**。`movntss` 只收

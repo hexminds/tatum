@@ -1168,9 +1168,9 @@ source_of_truth: false
 
 ### golden_lang_asm_insn
 
-- **测试目的**：验证 lang 前端汇编期遇到不支持的指令助记符 invept 时报告 unsupported instruction 'invept' 并失败，而不是编码为无效机器码
-- **测试条件**：输入 <golden>/fail_cases/lang_asm_insn.tasm（invept rax, [rbx]），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1
-- **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 unsupported instruction 'invept'；失败：退出码为 0 表示未知助记符未被拒绝，消息不匹配表示指令表覆盖或诊断文案变化
+- **测试目的**：验证 lang 前端汇编期遇到不支持的指令助记符 xtest 时报告 unsupported instruction 'xtest' 并失败，而不是编码为无效机器码
+- **测试条件**：输入 <golden>/fail_cases/lang_asm_insn.tasm（xtest），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1
+- **可能出现的测试结果**：通过：退出码 1 且 stderr 匹配 unsupported instruction 'xtest'；失败：退出码为 0 表示未知助记符未被拒绝，消息不匹配表示指令表覆盖或诊断文案变化
 
 ### golden_lang_asm_range
 

@@ -93,6 +93,9 @@ i80186        80186       i8086       base    16
 pclmul        PCLMUL      aes         ext     32
 sha           SHA         aes         ext     32
 adx           ADX         bmi1        ext     32
+fsgsbase      FSGSBASE    x86-64      ext     64
+vmx           VMX         x86-64      ext     32
+cet           CET         x86-64      ext     32
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa

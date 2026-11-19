@@ -1443,7 +1443,7 @@ static void run_tests(void) {
     }
 
     /* 指令错误路径 */
-    asm_fail("invept rax, [rbx]\n"); /* 尚未支持的指令 */
+    asm_fail("xtest\n");           /* 尚未支持的指令（0F 01 D5） */
     asm_fail("inc [rax]\n");       /* 缺少宽度前缀 */
     asm_fail("mov [rax], 1\n");    /* 缺少宽度前缀 */
     asm_fail("mov [rax], [rbx]\n");
@@ -11456,6 +11456,94 @@ static void run_tests(void) {
     asm_fail_msg("cpu nehalem\nandn eax, ebx, ecx\n", "BMI1");
     /* 内存目的：blsi 的 rm 是源，`blsi [rax], ebx` 不成立 */
     asm_fail("cpu bmi1\nblsi [rax], ebx\n");
+    /* 系统/特权与虚拟化 + CET（TC-046）：字节全部取自 NASM 3.02 实测。
+     * 多字节 FIXED（`F3 0F 1E FA` 一类）、`/N` 单操作数、REX.W 变体
+     * （xsave64）三处是本批新用到的组合。 */
+    {
+        const unsigned char w[] = {0x0F, 0x07};
+        asm_ok("sysret\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x1E, 0xFA};
+        asm_ok("cpu cet\nendbr64\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0xCA};
+        asm_ok("cpu x86-64\nclac\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x01, 0xC1};
+        asm_ok("cpu vmx\nvmcall\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x20};
+        asm_ok("xsave [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xAE, 0x20};
+        asm_ok("xsave64 [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC7, 0x28};
+        asm_ok("xsaves [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xC7, 0x18};
+        asm_ok("xrstors [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x48, 0x0F, 0xAE, 0xC0};
+        asm_ok("rdfsbase rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x48, 0x0F, 0xAE, 0xD8};
+        asm_ok("wrgsbase rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xAE, 0x38};
+        asm_ok("clflushopt [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xAE, 0x30};
+        asm_ok("clwb [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0D, 0x08};
+        asm_ok("prefetchw [rax]\n", w, sizeof w);
+    }
+    /* vmread 的目的在 rm（/s）、vmwrite 的目的在 reg（/r）——写反了字节
+     * 仍合法、只是读写方向相反，所以这两条要成对钉住。 */
+    {
+        const unsigned char w[] = {0x0F, 0x78, 0xD8};
+        asm_ok("cpu vmx\nvmread rax, rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x79, 0xD8};
+        asm_ok("cpu vmx\nvmwrite rbx, rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0x80, 0x03};
+        asm_ok("cpu vmx\ninvept rax, [rbx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x48, 0x0F, 0x1E, 0xC8};
+        asm_ok("cpu cet\nrdsspq rax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xAE, 0xE8};
+        asm_ok("cpu cet\nincsspd eax\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0x38, 0xF6, 0x18};
+        asm_ok("cpu cet\nwrssq [rax], rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF5, 0x18};
+        asm_ok("bits 32\ncpu cet\nwrussd [eax], ebx\n", w, sizeof w);
+    }
+    /* `sysretq` 刻意不登记：NASM 3.02 只把它当孤儿标签（0 字节 + 警告），
+     * SDM 也没有这个助记符。它在本实现里会被当作**标签定义**接受——与
+     * 「裸名后不跟操作数即标签」的语义一致，故不写成负例断言。 */
     /* AMD 侧：Zen 3 有 VAES 但无 AVX-512 */
     {
         const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};
