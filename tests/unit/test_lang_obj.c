@@ -170,6 +170,32 @@ static void win64_fail(const char *src) {
     lang_obj_free(&obj);
 }
 
+static bool asm_obj_macho64(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_MACHO64;
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static void macho64_ok(const char *src, LangObj *obj) {
+    bool ok = asm_obj_macho64(src, obj);
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  source:\n%s\n", src);
+    }
+}
+
+static void macho64_fail(const char *src) {
+    LangObj obj;
+    bool ok = asm_obj_macho64(src, &obj);
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+}
+
 /* 按名查找符号；未找到返回 NULL。 */
 static const LangObjSym *find_sym(const LangObj *obj, const char *name) {
     for (size_t i = 0; i < obj->n_syms; i++) {
@@ -964,6 +990,231 @@ static void test_win64_errors(void) {
     lang_obj_free(&obj);
 }
 
+/* ---------- macho64（ADR-0047） ---------- */
+
+static void test_macho64_writer_minimal(void) {
+    LangObj obj;
+    macho64_ok("nop\n", &obj); /* 单节 .text，1 字节 */
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_macho64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* 头：32 字节，ncmds = 1（无符号则不写 LC_SYMTAB） */
+    CHECK_I64(rd_u32(p + 0), (uint32_t)MACHO_MAGIC_64);
+    CHECK_I64(rd_u32(p + 4), MACHO_CPU_TYPE_X86_64);
+    CHECK_I64(rd_u32(p + 8), MACHO_CPU_SUBTYPE_X86_64_ALL);
+    CHECK_I64(rd_u32(p + 12), MACHO_FILETYPE_OBJECT);
+    CHECK_I64(rd_u32(p + 16), 1);
+    CHECK_I64(rd_u32(p + 20), MACHO_SEGMENT_CMD_LEN + MACHO_SECTION_LEN);
+    CHECK_I64(rd_u32(p + 24), 0); /* flags */
+    CHECK_I64(rd_u32(p + 28), 0); /* reserved */
+
+    /* LC_SEGMENT_64：无名段，vmaddr 0 */
+    CHECK_I64(rd_u32(p + 32), MACHO_LC_SEGMENT_64);
+    CHECK_I64(rd_u32(p + 36), MACHO_SEGMENT_CMD_LEN + MACHO_SECTION_LEN);
+    for (int k = 0; k < MACHO_NAME_MAX; k++) {
+        CHECK_I64(p[40 + k], 0); /* segname 空 */
+    }
+    CHECK_I64(rd_u64(p + 56), 0);   /* vmaddr */
+    CHECK_I64(rd_u64(p + 64), 1);   /* vmsize = 1 */
+    CHECK_I64(rd_u64(p + 72), 184); /* fileoff = 32 + 152 */
+    CHECK_I64(rd_u64(p + 80), 9);   /* filesize：含首节前的 8 字节对齐填充 */
+    CHECK_I64(rd_u32(p + 88), 7);   /* maxprot */
+    CHECK_I64(rd_u32(p + 92), 7);   /* initprot */
+    CHECK_I64(rd_u32(p + 96), 1);   /* nsects */
+
+    /* 节头 __text/__TEXT：.text 的默认对齐 16 → offset 上抬到 192 */
+    const unsigned char *sh = p + 104;
+    CHECK(memcmp(sh, "__text", 6) == 0);
+    CHECK(memcmp(sh + 16, "__TEXT", 6) == 0);
+    CHECK_I64(rd_u64(sh + 32), 0);   /* addr */
+    CHECK_I64(rd_u64(sh + 40), 1);   /* size */
+    CHECK_I64(rd_u32(sh + 48), 192); /* offset */
+    CHECK_I64(rd_u32(sh + 52), 4);   /* align = log2(16) */
+    CHECK_I64(rd_u32(sh + 56), 0);   /* reloff（无重定位） */
+    CHECK_I64(rd_u32(sh + 60), 0);   /* nreloc */
+    CHECK_I64(rd_u32(sh + 64),
+              (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                         MACHO_S_ATTR_SOME_INSTRUCTIONS));
+
+    /* 对齐填充为 0，节字节在 192 */
+    for (size_t k = 184; k < 192; k++) {
+        CHECK_I64(p[k], 0);
+    }
+    CHECK_I64(p[192], 0x90);
+    CHECK_I64(out.len, 193);
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_macho64_full_chain(void) {
+    /* 与 tests/compare_nasm/macho_struct.py 第 1 个用例同源 */
+    LangObj obj;
+    macho64_ok("global f\n"
+               "extern g\n"
+               "section .text\n"
+               "f:\n"
+               "    call g\n"
+               "    mov eax, [g]\n"
+               "    ret\n"
+               "section .data\n"
+               "    dq g\n"
+               "    dq 0x1122334455667788\n"
+               "section .bss\n"
+               "    resb 16\n",
+               &obj);
+    /* 内部重定位：call → PLT32、[g] → PC32、dq g → 64 */
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 1);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 7);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_PC32);
+    CHECK_I64(obj.secs[1].n_relocs, 1);
+    CHECK_I64(obj.secs[1].relocs[0].type, LANG_R_X86_64_64);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_macho64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* 三节：__text/__TEXT、__data/__DATA、__bss/__DATA */
+    CHECK_I64(rd_u32(p + 16), 2);          /* ncmds */
+    CHECK_I64(rd_u32(p + 20), 336);        /* sizeofcmds = 72+80*3+24 */
+    CHECK_I64(rd_u32(p + 96), 3);          /* nsects */
+    const unsigned char *s0 = p + 104;
+    const unsigned char *s1 = s0 + MACHO_SECTION_LEN;
+    const unsigned char *s2 = s1 + MACHO_SECTION_LEN;
+    CHECK(memcmp(s0, "__text", 6) == 0);
+    CHECK(memcmp(s1, "__data", 6) == 0);
+    CHECK(memcmp(s2, "__bss", 5) == 0);
+    CHECK(memcmp(s2 + 16, "__DATA", 6) == 0);
+    /* __bss 是 ZEROFILL：不占文件空间，offset 0 */
+    CHECK_I64(rd_u32(s2 + 64) & 0xFF, MACHO_S_ZEROFILL);
+    CHECK_I64(rd_u32(s2 + 48), 0);
+    /* 有重定位的节打上 LOC/EXT_RELOC */
+    CHECK_I64(rd_u32(s0 + 64) & MACHO_S_ATTR_LOC_RELOC,
+              MACHO_S_ATTR_LOC_RELOC);
+    CHECK_I64(rd_u32(s1 + 64) & MACHO_S_ATTR_EXT_RELOC,
+              MACHO_S_ATTR_EXT_RELOC);
+    /* 节地址按各自对齐上抬：__text 16 字节 → __data/__bss 落在 0x10/0x20 */
+    CHECK_I64(rd_u64(s0 + 32), 0);
+    CHECK_I64(rd_u64(s1 + 32), 0x10);
+    CHECK_I64(rd_u64(s2 + 32), 0x20);
+    CHECK_I64(rd_u64(p + 64), 0x30); /* 段 vmsize = 末节 addr + size */
+
+    /* 重定位：call g → BRANCH/pcrel/len4/extern；[g] → SIGNED */
+    const uint32_t reloff = rd_u32(s0 + 56);
+    CHECK_I64(rd_u32(s0 + 60), 2);
+    uint32_t off0 = rd_u32(p + reloff);
+    uint32_t inf0 = rd_u32(p + reloff + 4);
+    uint32_t off1 = rd_u32(p + reloff + 8);
+    uint32_t inf1 = rd_u32(p + reloff + 12);
+    CHECK_I64(off0, 1);
+    CHECK_I64(off1, 7); /* 按 addr 升序（ADR-0047 D4） */
+    CHECK_I64((inf0 >> 24) & 1, 1); /* pcrel */
+    CHECK_I64((inf0 >> 25) & 3, MACHO_RELOC_LEN_4);
+    CHECK_I64((inf0 >> 27) & 1, 1); /* extern */
+    CHECK_I64((inf0 >> 28) & 0xF, MACHO_X86_64_RELOC_BRANCH);
+    CHECK_I64((inf1 >> 28) & 0xF, MACHO_X86_64_RELOC_SIGNED);
+    const uint32_t dqrel = rd_u32(s1 + 56);
+    uint32_t       dinf = rd_u32(p + dqrel + 4);
+    CHECK_I64((dinf >> 25) & 3, MACHO_RELOC_LEN_8);
+    CHECK_I64((dinf >> 27) & 1, 1);
+    CHECK_I64((dinf >> 28) & 0xF, MACHO_X86_64_RELOC_UNSIGNED);
+
+    /* 符号表：本地定义 → 全局定义 → 未定义，n_type 0x0e/0x0f/0x01 */
+    const unsigned char *st = p + 104 + 3 * MACHO_SECTION_LEN;
+    CHECK_I64(rd_u32(st), MACHO_LC_SYMTAB);
+    CHECK_I64(rd_u32(st + 4), MACHO_SYMTAB_CMD_LEN);
+    uint32_t symoff = rd_u32(st + 8);
+    uint32_t nsyms = rd_u32(st + 12);
+    uint32_t stroff = rd_u32(st + 16);
+    uint32_t strsize = rd_u32(st + 20);
+    CHECK_I64(nsyms, 2);
+    CHECK_I64(strsize, 5); /* "\0f\0g\0" */
+    const unsigned char *n0 = p + symoff;
+    const unsigned char *n1 = n0 + MACHO_NLIST_LEN;
+    CHECK_I64(rd_u32(n0), 1); /* strx -> "f" */
+    CHECK_I64(n0[4], MACHO_N_SECT | MACHO_N_EXT);
+    CHECK_I64(n0[5], 1); /* 节号 1 */
+    CHECK_I64(rd_u32(n1), 3); /* strx -> "g" */
+    CHECK_I64(n1[4], MACHO_N_UNDF | MACHO_N_EXT);
+    CHECK_I64(n1[5], 0);
+    CHECK(p[stroff] == 0 && p[stroff + 1] == 'f' && p[stroff + 3] == 'g');
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_macho64_sections_and_type(void) {
+    /* 节名映射：已知名按惯例、未知名自动补 __ 前缀；exec 归到 __TEXT */
+    LangObj obj;
+    macho64_ok("global f\n"
+               "type f function\n"
+               "section .text\n"
+               "f: ret\n"
+               "section .rodata\n"
+               "    dd 1\n"
+               "section .mydata\n"
+               "    dq 2\n",
+               &obj);
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_macho64(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+    const unsigned char *s0 = p + 104;
+    const unsigned char *s1 = s0 + MACHO_SECTION_LEN;
+    const unsigned char *s2 = s1 + MACHO_SECTION_LEN;
+    CHECK(memcmp(s0, "__text", 6) == 0 && memcmp(s0 + 16, "__TEXT", 6) == 0);
+    CHECK(memcmp(s1, "__const", 7) == 0 && memcmp(s1 + 16, "__TEXT", 6) == 0);
+    CHECK(memcmp(s2, "__mydata", 8) == 0);
+    CHECK(memcmp(s2 + 16, "__DATA", 6) == 0);
+    /* `type` 在 macho64 下不产生字节（ADR-0047 D3）：符号仍是 N_SECT|N_EXT */
+    const unsigned char *st = p + 104 + 3 * MACHO_SECTION_LEN;
+    const unsigned char *n0 = p + rd_u32(st + 8);
+    CHECK_I64(n0[4], MACHO_N_SECT | MACHO_N_EXT);
+
+    /* 与不写 `type` 的产物逐字节相同 */
+    LangObj obj2;
+    macho64_ok("global f\n"
+               "section .text\n"
+               "f: ret\n"
+               "section .rodata\n"
+               "    dd 1\n"
+               "section .mydata\n"
+               "    dq 2\n",
+               &obj2);
+    SBuf out2;
+    sbuf_init(&out2);
+    CHECK(lang_obj_write_macho64(&obj2, &out2));
+    CHECK(out.len == out2.len);
+    CHECK(memcmp(out.data, out2.data, out.len) == 0);
+
+    sbuf_free(&out);
+    sbuf_free(&out2);
+    lang_obj_free(&obj);
+    lang_obj_free(&obj2);
+}
+
+static void test_macho64_errors(void) {
+    /* 只有一种位宽 */
+    macho64_fail("bits 32\nnop\n");
+    macho64_fail("bits 16\nnop\n");
+    /* 8/16 位重定位无对应类型 */
+    macho64_fail("extern e\nsection .data\ndw e\n");
+    macho64_fail("extern e\nsection .data\ndb e\n");
+    /* 32 位绝对地址不可链接（ADR-0047 D5）：数据与指令两条路径都拒 */
+    macho64_fail("extern e\nsection .data\ndd e\n");
+    macho64_fail("extern e\nsection .text\nmov eax, e\n");
+    /* 64 位绝对与 rip 相对照常 */
+    LangObj obj;
+    macho64_ok("extern e\nsection .text\nmov rax, e\nmov ebx, [e]\n", &obj);
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    lang_obj_free(&obj);
+}
+
 /* ---------- 符号 type 指令（ADR-0046） ---------- */
 
 static void test_symbol_type(void) {
@@ -1136,6 +1387,10 @@ static void run_tests(void) {
     test_section_symbol_name_collision();
     test_mov_imm_resolved_const_range();
     test_win64_errors();
+    test_macho64_writer_minimal();
+    test_macho64_full_chain();
+    test_macho64_sections_and_type();
+    test_macho64_errors();
     test_symbol_type();
     test_symbol_type_errors();
 }

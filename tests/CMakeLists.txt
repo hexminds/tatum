@@ -60,6 +60,16 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(win64_coff_struct PROPERTIES SKIP_RETURN_CODE 77)
 
+    # Mach-O（macho64）结构对拍：tatum 按节 align 上抬偏移并在文件里填零，
+    # NASM 的 macho64 把 align 一律写 0 且节间不留缝隙；重定位顺序也刻意
+    # 不同（tatum 按 addr 升序）。因此只比节内字节/大小/flags、重定位集合
+    # 与（换算成节内偏移的）符号 —— ADR-0047 D6。
+    add_test(NAME macho64_struct
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/macho_struct.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(macho64_struct PROPERTIES SKIP_RETURN_CODE 77)
+
     # Python 黑盒单元测试：调用 tatum 可执行文件做断言式测试。
     # 交互运行时支持彩色输出并逐个显示测试状态；CTest 下 stdout 非 TTY
     # 自动关闭着色，这里显式 --no-color --quiet 保持日志干净简洁。

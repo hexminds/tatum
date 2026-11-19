@@ -104,12 +104,14 @@ static void usage(FILE *fp) {
         " to <file>\n"
         "                           ('-' = stdout; needs a different file"
         " than -o)\n"
-        "  -f, --format <bin|elf64|win64>   lang frontend output format"
-        " (default: bin)\n"
+        "  -f, --format <bin|elf64|win64|macho64>\n"
+        "                           lang frontend output format (default:"
+        " bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
         " object file,\n"
-        "                           win64 a COFF AMD64 object (requires"
-        " bits 64)\n"
+        "                           win64 a COFF AMD64 object, macho64 a"
+        " Mach-O x86-64\n"
+        "                           object (both require bits 64)\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -117,6 +119,21 @@ static void usage(FILE *fp) {
         "Use '-' as <input> to read from standard input. Short options may\n"
         "be combined (-hV) and take attached arguments (-Ifoo, -DFOO=1);\n"
         "long options accept --name=value and unambiguous prefixes.\n");
+}
+
+/* 格式名回写：诊断里复用，避免各处三目表达式漏掉新格式 */
+static const char *format_name(int format) {
+    switch (format) {
+    case TATUM_FORMAT_ELF64:
+        return "elf64";
+    case TATUM_FORMAT_WIN64:
+        return "win64";
+    case TATUM_FORMAT_MACHO64:
+        return "macho64";
+    case TATUM_FORMAT_BIN:
+    default:
+        return "bin";
+    }
 }
 
 /* 预处理器上限的取值范围：与配置文件一致（1..1000000000） */
@@ -248,10 +265,13 @@ int cli_main(int argc, char **argv) {
                 format = TATUM_FORMAT_ELF64;
             } else if (strcmp(r.arg, "win64") == 0) {
                 format = TATUM_FORMAT_WIN64;
+            } else if (strcmp(r.arg, "macho64") == 0) {
+                format = TATUM_FORMAT_MACHO64;
             } else {
                 fprintf(stderr,
                         "tatum: invalid format '%s' "
-                        "(expected 'bin', 'elf64' or 'win64')\n", r.arg);
+                        "(expected 'bin', 'elf64', 'win64' or 'macho64')\n",
+                        r.arg);
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -686,7 +706,7 @@ int cli_main(int argc, char **argv) {
     }
     if (format != TATUM_FORMAT_BIN && frontend != TATUM_FRONTEND_LANG) {
         fprintf(stderr, "tatum: --format=%s requires --frontend=lang\n",
-                format == TATUM_FORMAT_WIN64 ? "win64" : "elf64");
+                format_name(format));
         usage(stderr);
         rc = 2;
         goto done;
@@ -695,7 +715,7 @@ int cli_main(int argc, char **argv) {
         fprintf(stderr,
                 "tatum: --format=%s and --emit-asm are mutually "
                 "exclusive\n",
-                format == TATUM_FORMAT_WIN64 ? "win64" : "elf64");
+                format_name(format));
         usage(stderr);
         rc = 2;
         goto done;

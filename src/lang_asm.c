@@ -225,6 +225,8 @@ static const char *lang_fmt_name(LangAsmFormat f) {
         return "elf64";
     case LANG_FMT_WIN64:
         return "win64";
+    case LANG_FMT_MACHO64:
+        return "macho64";
     default:
         return "bin";
     }
@@ -1043,9 +1045,52 @@ static uint32_t reloc_type_for_width(int w) {
     }
 }
 
-/* 记录重定位（仅 elf64 第二趟）。offset 为字段在节内的起始偏移。 */
-static void reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
-                      const char *name, int sec_idx, int64_t addend) {
+/* 该格式是否支持这种内部重定位类型（ADR-0045 D4 / ADR-0047 D5）。
+ *
+ * 这里是**唯一关口**：所有重定位都经 reloc_add，格式不支持的类型必须
+ * 在发射期就报错——放到 writer 里报会丢掉源码位置，而放到各发射点自查
+ * 则是「新增发射点必漏」的老问题（ADR-0041 同一教训）。
+ * 返回 false 时已报错。 */
+static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
+    bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
+    int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
+
+    if (a->format == LANG_FMT_WIN64 && narrow) {
+        /* COFF AMD64 只有 32/64 位重定位 */
+        diag_error_at(a->file, line, col,
+                      "COFF (win64) has no %d-bit relocation; widen "
+                      "the field or use -f elf64",
+                      wbits);
+        return false;
+    }
+    if (a->format == LANG_FMT_MACHO64) {
+        if (narrow) {
+            diag_error_at(a->file, line, col,
+                          "Mach-O (macho64) has no %d-bit relocation; widen "
+                          "the field or use -f elf64",
+                          wbits);
+            return false;
+        }
+        if (type == LANG_R_X86_64_32 || type == LANG_R_X86_64_32S) {
+            /* ld64 拒绝 32 位绝对地址（64 位镜像里不可链接） */
+            diag_error_at(a->file, line, col,
+                          "Mach-O (macho64) has no 32-bit absolute "
+                          "relocation; use a 64-bit absolute or "
+                          "RIP-relative form");
+            return false;
+        }
+    }
+    return true;
+}
+
+/* 记录重定位（仅对象格式第二趟）。offset 为字段在节内的起始偏移。
+ * line/col 只用于「该格式不支持此类型」的诊断。 */
+static bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
+                      const char *name, int sec_idx, int64_t addend,
+                      int line, int col) {
+    if (!reloc_type_supported(a, type, line, col)) {
+        return false;
+    }
     Section *s = &a->secs[sec];
     if (s->n_relocs == s->cap_relocs) {
         size_t ncap = s->cap_relocs ? s->cap_relocs * 2 : 8;
@@ -1059,6 +1104,7 @@ static void reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
     r->name = (char *)xmalloc(strlen(name) + 1);
     strcpy(r->name, name);
     r->sec_idx = sec_idx;
+    return true;
 }
 
 /* 判断表达式是否引用符号：引用时第一趟无法求值，只能按最宽形式估计。 */
@@ -2662,7 +2708,7 @@ static bool want_size_prefix(const Asm *a, int width) {
 
 /* 写出 ModRM/SIB/位移。me 为 NULL 表示操作数是寄存器或 RIP 相对。 */
 static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
-                       const MemEnc *me) {
+                       const MemEnc *me, int line, int col) {
     if (rmop->kind == OP_REG) {
         put8(b, 0xC0 | ((reg_field & 7) << 3) | (rmop->reg->code & 7));
         return true;
@@ -2704,8 +2750,10 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
         /* [abs sym]：disp32 绝对 → R_X86_64_32S，加数 = 字段值 */
         uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len -
                                   me->disp_len);
-        reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name,
-                  me->reloc_sec_idx, (int64_t)me->disp);
+        if (!reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name,
+                       me->reloc_sec_idx, (int64_t)me->disp, line, col)) {
+            return false;
+        }
     }
     return true;
 }
@@ -2729,8 +2777,10 @@ static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
             }
             if (has_reloc) {
                 /* 字段写用户位移；加数 = 字段值 − 4。 */
-                reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name, sec_idx,
-                          field - 4);
+                if (!reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name,
+                               sec_idx, field - 4, fx->line, fx->col)) {
+                    return false;
+                }
                 disp = field;
             } else {
                 /* 纯常量 / 同节差消解：与旧路径一致按位移写出。 */
@@ -2897,9 +2947,10 @@ static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
                       "bits %" PRId64 " requires flat binary output", v);
         return false;
     }
-    if (v != 64 && a->format == LANG_FMT_WIN64) {
+    if (v != 64 && (a->format == LANG_FMT_WIN64 ||
+                    a->format == LANG_FMT_MACHO64)) {
         diag_error_at(a->file, t->line, t->col,
-                      "format 'win64' requires bits 64");
+                      "format '%s' requires bits 64", lang_fmt_name(a->format));
         return false;
     }
     a->bits = (int)v;
@@ -3417,7 +3468,7 @@ static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
     }
     put8(b, 0x0F);
     put8(b, 0x01);
-    return emit_modrm(a, b, m, ext, use_me ? &me : NULL);
+    return emit_modrm(a, b, m, ext, use_me ? &me : NULL, line, col);
 }
 
 /* sldt/str/lldt/ltr/verr/verw（0F 00 /ext）与 smsw/lmsw（0F 01 /ext）。 */
@@ -3502,7 +3553,7 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
     }
     put8(b, 0x0F);
     put8(b, map01 ? 0x01 : 0x00);
-    return emit_modrm(a, b, op, ext, use_me ? &me : NULL);
+    return emit_modrm(a, b, op, ext, use_me ? &me : NULL, line, col);
 }
 
 /* setcc：0F 90+cc /r，目标为 8 位寄存器或内存；内存需显式宽度。 */
@@ -3650,7 +3701,7 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
     for (int i = 0; i < nopc; i++) {
         put8(b, opc[i]);
     }
-    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL);
+    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL, line, col);
 }
 
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。
@@ -3781,7 +3832,7 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
     for (int i = 0; i < nopc; i++) {
         put8(b, opc[i]);
     }
-    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL);
+    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL, line, col);
 }
 
 /* 传统 SSE 前缀 + REX + 转义 + 操作码 + ModRM。
@@ -3865,7 +3916,7 @@ static bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
         put8(b, map == 2 ? 0x38 : 0x3A);
     }
     put8(b, opc);
-    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL);
+    return emit_modrm(a, b, rm, reg_field, use_me ? &me : NULL, line, col);
 }
 
 /* ================================================================
@@ -4268,7 +4319,7 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
         put8(b, rex);
     }
     put8(b, f->esc);
-    return emit_modrm(a, b, m, f->opc, use_me ? &me : NULL);
+    return emit_modrm(a, b, m, f->opc, use_me ? &me : NULL, line, col);
 }
 
 /* 立即数后缀编码（与生成器 tools/gen_insn_tables.py 的 IMM_CODES 一致）。
@@ -4414,9 +4465,12 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                 return false;
             }
             if (has_reloc) {
-                reloc_add(a, a->cur,
-                          (uint32_t)(a->secs[a->cur].bytes.len + b->len),
-                          LANG_R_X86_64_64, name, sec_idx, field);
+                if (!reloc_add(a, a->cur,
+                               (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                               LANG_R_X86_64_64, name, sec_idx, field,
+                               line, col)) {
+                    return false;
+                }
             }
             put_le(b, (uint64_t)field, 8);
         } else {
@@ -4486,7 +4540,8 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     put8(b, opc);
 
     if (f->modrm == 1 || f->modrm == 2 || f->modrm == 3) {
-        if (!emit_modrm(a, b, rmop, reg_field, use_me ? &me : NULL)) {
+        if (!emit_modrm(a, b, rmop, reg_field, use_me ? &me : NULL, line,
+                        col)) {
             return false;
         }
     }
@@ -4522,11 +4577,15 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                     return false;
                 }
                 if (has_reloc) {
-                    reloc_add(a, a->cur,
-                              (uint32_t)(a->secs[a->cur].bytes.len + b->len),
-                              width == 8 ? LANG_R_X86_64_64
-                                         : LANG_R_X86_64_32,
-                              name, sec_idx, field);
+                    if (!reloc_add(a, a->cur,
+                                   (uint32_t)(a->secs[a->cur].bytes.len +
+                                              b->len),
+                                   width == 8 ? LANG_R_X86_64_64
+                                              : LANG_R_X86_64_32,
+                                   name, sec_idx, field, iop->line,
+                                   iop->col)) {
+                        return false;
+                    }
                 } else if (!check_value(a, field, width * 8, false,
                                         iop->line, iop->col, d->mn)) {
                     /* 同节差消解为常量：与纯常量路径一样保持值域检查 */
@@ -4716,9 +4775,12 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
             }
             if (has_reloc) {
                 disp = field;
-                reloc_add(a, a->cur,
-                          (uint32_t)(a->secs[a->cur].bytes.len + b->len),
-                          LANG_R_X86_64_PLT32, name, sec_idx, field - 4);
+                if (!reloc_add(a, a->cur,
+                               (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                               LANG_R_X86_64_PLT32, name, sec_idx, field - 4,
+                               line, col)) {
+                    return false;
+                }
             } else {
                 int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
                 disp = field - next;
@@ -6354,17 +6416,13 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         }
         Section *s = &a->secs[a->cur];
         if (has_reloc) {
-            /* COFF AMD64 只有 32/64 位重定位（ADR-0045 D4）：8/16 位
-             * 符号字段在这里就报错，别等到写文件时丢掉源码位置。 */
-            if (a->format == LANG_FMT_WIN64 && width < 4) {
-                diag_error_at(a->file, e->line, e->col,
-                              "COFF (win64) has no %d-bit relocation; widen "
-                              "the field or use -f elf64",
-                              width * 8);
+            /* 格式对宽度的支持由 reloc_add 统一裁决（win64 无 8/16 位、
+             * macho64 连 32 位绝对都没有）。 */
+            if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len,
+                           reloc_type_for_width(width), name, sec_idx, field,
+                           e->line, e->col)) {
                 return false;
             }
-            reloc_add(a, a->cur, (uint32_t)s->bytes.len,
-                      reloc_type_for_width(width), name, sec_idx, field);
         } else if (!emit_value(a, field, width, dir, line, col)) {
             return false;
         } else {
@@ -6918,7 +6976,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         if (!lang_fmt_is_obj(a->format)) {
             diag_error_at(a->file, s->line, s->col,
                           "section attributes require an object format "
-                          "(elf64 or win64)");
+                          "(elf64, win64 or macho64)");
             return false;
         }
         size_t close = body + 1;
@@ -7128,7 +7186,8 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
 
     if (!lang_fmt_is_obj(a->format)) {
         diag_error_at(a->file, s->line, s->col,
-                      "'%s' requires an object format (elf64 or win64)", dir);
+                      "'%s' requires an object format "
+                      "(elf64, win64 or macho64)", dir);
         return false;
     }
     if (a->pass == 2) {
@@ -7214,7 +7273,8 @@ static TypeDecl *type_decl_find(TypeDecl *arr, size_t n, const char *name) {
 static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
     if (!lang_fmt_is_obj(a->format)) {
         diag_error_at(a->file, s->line, s->col,
-                      "'type' requires an object format (elf64 or win64)");
+                      "'type' requires an object format "
+                      "(elf64, win64 or macho64)");
         return false;
     }
     if (a->pass == 2) {

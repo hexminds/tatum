@@ -17,7 +17,8 @@
 typedef enum {
     LANG_FMT_BIN = 0,
     LANG_FMT_ELF64 = 1,
-    LANG_FMT_WIN64 = 2 /* COFF AMD64，仅 bits 64（ADR-0045） */
+    LANG_FMT_WIN64 = 2,   /* COFF AMD64，仅 bits 64（ADR-0045） */
+    LANG_FMT_MACHO64 = 3  /* Mach-O x86-64，仅 bits 64（ADR-0047） */
 } LangAsmFormat;
 
 /* 重定位类型是**内部规范**，取值沿用 ELF64 x86-64 的编号（发射点不必为
@@ -114,12 +115,18 @@ void lang_obj_write_bin(const LangObj *obj, SBuf *out);
  * （当前实现不会失败；保留失败通道）。 */
 bool lang_obj_write_elf64(const LangObj *obj, SBuf *out);
 
-/* COFF AMD64 目标文件（win64，docs/design-object-files.md 第 6 节）。
+/* COFF AMD64 目标文件（win64，docs/design-object-files.md 第 7 节）。
  * 布局：文件头(20) → 节头表(40×N) → 节数据（按首现顺序紧接）→
  * 各节重定位（10 字节/项）→ 符号表（18 字节/项，含节符号的 aux）
  * → 字符串表（4 字节长度前缀）。不写 TimeDateStamp 与 .file 符号
  * （ADR-0045 D5：产物必须可复现）。 */
 bool lang_obj_write_win64(const LangObj *obj, SBuf *out);
+
+/* Mach-O x86-64 目标文件（macho64，docs/design-object-files.md 第 8 节）。
+ * 布局：头(32) → LC_SEGMENT_64(72+80×N) → LC_SYMTAB(24，无符号则省略)
+ * → 节数据（按首现顺序，zerofill 不写）→ 各节重定位(8 字节/项) →
+ * 符号表(16 字节/项) → 字符串表。加数不重写（ADR-0047 D5）。 */
+bool lang_obj_write_macho64(const LangObj *obj, SBuf *out);
 
 /* ================================================================
  * ELF64 磁盘结构（小端；writer 逐字段写出，不依赖宿主布局）
@@ -280,5 +287,110 @@ typedef struct {
     uint32_t SymbolTableIndex;
     uint16_t Type;
 } CoffReloc; /* 10 字节 */
+
+/* ================================================================
+ * Mach-O（macho64）磁盘结构与常量（ADR-0047）
+ * ================================================================ */
+
+enum {
+    MACHO_MAGIC_64      = 0xFEEDFACFu,
+    MACHO_CPU_TYPE_X86_64 = 0x01000007,
+    MACHO_CPU_SUBTYPE_X86_64_ALL = 3,
+    MACHO_FILETYPE_OBJECT = 1, /* MH_OBJECT */
+
+    MACHO_HEADER_LEN      = 32,
+    MACHO_LC_SEGMENT_64   = 0x19,
+    MACHO_LC_SYMTAB       = 0x02,
+    MACHO_SEGMENT_CMD_LEN = 72, /* 不含节头 */
+    MACHO_SECTION_LEN     = 80,
+    MACHO_SYMTAB_CMD_LEN  = 24,
+    MACHO_NLIST_LEN       = 16,
+    MACHO_RELOC_LEN       = 8,
+    MACHO_NAME_MAX        = 16, /* 段名/节名各 16 字节（含 NUL） */
+
+    /* 节类型（低字节）与属性位 */
+    MACHO_S_REGULAR             = 0x00,
+    MACHO_S_ZEROFILL            = 0x01,
+    MACHO_S_ATTR_LOC_RELOC      = 0x00000100,
+    MACHO_S_ATTR_EXT_RELOC      = 0x00000200,
+    MACHO_S_ATTR_SOME_INSTRUCTIONS = 0x00000400,
+    MACHO_S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
+
+    /* nlist_64.n_type */
+    MACHO_N_UNDF = 0x00,
+    MACHO_N_SECT = 0x0E,
+    MACHO_N_EXT  = 0x01,
+
+    /* 重定位类型（X86_64_RELOC_*） */
+    MACHO_X86_64_RELOC_UNSIGNED = 0,
+    MACHO_X86_64_RELOC_SIGNED   = 1,
+    MACHO_X86_64_RELOC_BRANCH   = 2,
+
+    /* 重定位 length 字段（log2 字节数） */
+    MACHO_RELOC_LEN_4 = 2,
+    MACHO_RELOC_LEN_8 = 3,
+};
+
+typedef struct {
+    uint32_t magic;
+    int32_t  cputype;
+    int32_t  cpusubtype;
+    uint32_t filetype;
+    uint32_t ncmds;
+    uint32_t sizeofcmds;
+    uint32_t flags;
+    uint32_t reserved;
+} MachoHeader; /* 32 字节 */
+
+typedef struct {
+    uint32_t cmd;
+    uint32_t cmdsize;
+    char     segname[MACHO_NAME_MAX];
+    uint64_t vmaddr;
+    uint64_t vmsize;
+    uint64_t fileoff;
+    uint64_t filesize;
+    int32_t  maxprot;
+    int32_t  initprot;
+    uint32_t nsects;
+    uint32_t flags;
+} MachoSegment64; /* 72 字节，节头紧随其后 */
+
+typedef struct {
+    char     sectname[MACHO_NAME_MAX];
+    char     segname[MACHO_NAME_MAX];
+    uint64_t addr;
+    uint64_t size;
+    uint32_t offset;
+    uint32_t align; /* log2 */
+    uint32_t reloff;
+    uint32_t nreloc;
+    uint32_t flags;
+    uint32_t reserved1;
+    uint32_t reserved2;
+    uint32_t reserved3;
+} MachoSection64; /* 80 字节 */
+
+typedef struct {
+    uint32_t cmd;
+    uint32_t cmdsize;
+    uint32_t symoff;
+    uint32_t nsyms;
+    uint32_t stroff;
+    uint32_t strsize;
+} MachoSymtabCommand; /* 24 字节 */
+
+typedef struct {
+    uint32_t n_strx;
+    uint8_t  n_type;
+    uint8_t  n_sect;
+    uint16_t n_desc;
+    uint64_t n_value;
+} MachoNlist64; /* 16 字节 */
+
+typedef struct {
+    int32_t  r_address;
+    uint32_t r_info; /* symnum:24 | pcrel:1 | length:2 | extern:1 | type:4 */
+} MachoReloc; /* 8 字节 */
 
 #endif /* TATUM_LANG_OBJ_H */

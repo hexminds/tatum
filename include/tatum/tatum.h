@@ -42,6 +42,7 @@ extern "C" {
 #define TATUM_FORMAT_BIN   0
 #define TATUM_FORMAT_ELF64 1
 #define TATUM_FORMAT_WIN64 2   /* COFF AMD64（ADR-0045），仅 bits 64 */
+#define TATUM_FORMAT_MACHO64 3 /* Mach-O x86-64（ADR-0047），仅 bits 64 */
 
 typedef struct {
     int  is_block;                     /* 0：行注释；1：块注释 */
@@ -99,9 +100,10 @@ typedef struct TatumOptions {
     int dump_tokens;                 /* 非 0：lang 前端词法后转储记号流
                                       * （调试），不继续解析与汇编 */
     int format;                      /* TATUM_FORMAT_BIN（默认）、
-                                      * TATUM_FORMAT_ELF64 或
-                                      * TATUM_FORMAT_WIN64（后两者仅 lang
-                                      * 前端，win64 还要求 bits 64） */
+                                      * TATUM_FORMAT_ELF64、
+                                      * TATUM_FORMAT_WIN64 或
+                                      * TATUM_FORMAT_MACHO64（后三者仅 lang
+                                      * 前端，win64/macho64 还要求 bits 64） */
     const char *list_file;           /* NULL：不产清单；非 NULL 时把 lang
                                       * 前端的清单（listing）写入该文件，
                                       * "-" 表示标准输出 */

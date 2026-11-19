@@ -101,7 +101,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                                 rendered.len);
         sbuf_free(&rendered);
     } else if (ok) {
-        /* 默认：汇编为目标对象，按格式写出（bin / elf64） */
+        /* 默认：汇编为目标对象，按格式写出（bin / elf64 / win64 / macho64） */
         LangObj obj;
         lang_obj_init(&obj);
         LangAsmOptions aopt;
@@ -115,6 +115,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
             aopt.format = LANG_FMT_ELF64;
         } else if (opt && opt->format == TATUM_FORMAT_WIN64) {
             aopt.format = LANG_FMT_WIN64;
+        } else if (opt && opt->format == TATUM_FORMAT_MACHO64) {
+            aopt.format = LANG_FMT_MACHO64;
         } else {
             aopt.format = LANG_FMT_BIN;
         }
@@ -127,6 +129,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                 ok = lang_obj_write_elf64(&obj, &out);
             } else if (aopt.format == LANG_FMT_WIN64) {
                 ok = lang_obj_write_win64(&obj, &out);
+            } else if (aopt.format == LANG_FMT_MACHO64) {
+                ok = lang_obj_write_macho64(&obj, &out);
             } else {
                 lang_obj_write_bin(&obj, &out);
             }
