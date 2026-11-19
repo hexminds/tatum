@@ -1,8 +1,8 @@
 ---
 title: `%assign` 遇到纯字符常量时保留原文
 adr_id: ADR-0050
-version: 0.1
-status: Accepted
+version: 0.2
+status: Superseded
 owner: funnyddq
 last_reviewed: 2026-11-20
 source_of_truth: true
@@ -10,8 +10,10 @@ source_of_truth: true
 
 # ADR-0050 `%assign` 遇到纯字符常量时保留原文
 
-- **状态**：Accepted（2026-11-20，用户在「保留字符常量文本」选项上确认）
+- **状态**：**Superseded**（2026-11-20，由 ADR-0051 取代其 D1：`%assign`
+  恢复纯数值语义，折叠处改为在定义点告警）
 - **日期**：2026-11-20
+- **取代者**：ADR-0051
 - **影响范围**：`src/preproc.c`（`handle_define` 的 `MK_NUM` 分支）、
   `tests/golden/cases/assign.tasm` 与期望文件、`tests/unit_tests.py`、
   `docs/macro-system.md` §3.1、`docs/keywords.md` 的 `%assign` 条目
@@ -88,6 +90,12 @@ NASM 在同一路径折成数值、`db ch` 只写 1 字节。本项目保留字�
   `%rep ch`、`%assign n ch` 现在拿到的是 `'ab'` 记号——在表达式中它仍
   求值为 25185，但 `%rep` 的参数解析不接受字符串记号，会报错；NASM 在
   这两种写法上能得到 25185。
+
+> **2026-11-20 更正（ADR-0051 复审时实测）**：上一条的后半句是错的。
+> `%rep ch` 并不报错，而是**重复 25185 次**；`%if ch` 也照常判真。即
+> 「保留原文」实际只影响 `db/dw/dd/dq` 四个数据指令，其余数值语境一
+> 引用就重新按字符常量求值。这条实测正是 ADR-0051 判定「语义随操作数
+> 形态漂移」的直接依据。
 - **对拍口径**：`%assign` + 字符常量 + `db` 这一组合判为**有意不同**，
   不加入 `nasm_diff.py` 的 `EXPECT` 名单。
 
