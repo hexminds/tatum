@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.21
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -59,6 +59,8 @@ tests/
 ├── test-cases.cmake      每个 CTest 用例的说明数据（单一数据源，见 §4.5）
 ├── gen_test_docs.py      生成 docs/test-cases.md；--check 校验（CTest: test_docs_sync）
 ├── gen_test_report.py    运行 CTest 并生成 HTML 测试报告（test-report 目标）
+├── unit_tests.py         tatum 的黑盒测试：经 stdin 送源码，断言 stdout/stderr/产物（CTest: unit_python）
+├── unit_tests_dbg.py     tatum-dbg 的黑盒测试：经 stdin 送命令序列，逐行断言回显与退出码（CTest: unit_dbg）
 ├── unit/                 单元测试（C，链接 tatum_core）
 │   ├── test.h            极简单元测试框架
 │   ├── test_strutil.c
@@ -290,10 +292,12 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
   `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
   `--max-include=1` 自包含超限，同文件拒写、重复
   `-o` 与输出不可写三个 CLI 安全用例）。
-- 合计 192 个 Golden 用例；加上 16 个单元测试（含 `test_lang_obj`）
-  与 6 个 Python/文档检查（`doc_cpu_names`、`insn_tables_gen`、
-  `lexer_dfa_gen`、`lexer_dfa_diff`、`unit_python`、`test_docs_sync`），
-  共 214 个 CTest 用例。
+- 用例总数（Golden、单元测试、Python/文档检查各多少条）只在
+  [`development-status.md`](./development-status.md) 维护，本文件不复制运行
+  数字。Python/文档检查类用例包括 `doc_cpu_names`、`insn_tables_gen`、
+  `lexer_dfa_gen`、`lexer_dfa_diff`、`unit_python`、`unit_dbg`、
+  `test_docs_sync`；其中 `unit_dbg` 覆盖交互式前端 `tatum-dbg` 的命令契约
+  （见 [`reference/tatum-dbg.md`](./reference/tatum-dbg.md)）。
   其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
   （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
   在报告中也会以 `macro_` 前缀显示。
@@ -371,8 +375,8 @@ CTest 用例 `test_docs_sync` 校验：数据文件覆盖全部注册用例且�
 也可脱离 CMake 直接运行，常用参数：
 
 ```bash
-python tests/gen_test_report.py                          # 默认 temp/build-v2 + Debug
-python tests/gen_test_report.py -C Release --build-dir temp/build-rel
+python tests/gen_test_report.py                          # 默认 build + Debug
+python tests/gen_test_report.py -C Release               # 同一棵树的 Release
 python tests/gen_test_report.py --no-run                 # 复用已有 junit.xml 重新渲染
 ```
 

@@ -5,8 +5,9 @@
 用例详情页），本脚本只做取数、拼装与写盘，不内嵌样式，改版式直接改模板。
 
 用法：
-    python tests/gen_test_report.py                      # temp/build-v2 的 Debug 全量
-    python tests/gen_test_report.py -C Release --build-dir temp/build-rel
+    python tests/gen_test_report.py                      # build/ 的 Debug 全量
+    python tests/gen_test_report.py -C Release           # 同一棵树跑 Release
+    python tests/gen_test_report.py --build-dir build-dev
     python tests/gen_test_report.py --no-run             # 复用已有 junit.xml 重新渲染
     python tests/gen_test_report.py --strict             # 有失败用例时以非零码退出
 
@@ -553,8 +554,8 @@ def render(cases, ctx):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="运行 CTest 并生成 HTML 测试报告")
     parser.add_argument("--ctest", help="ctest 可执行文件（默认自动查找）")
-    parser.add_argument("--build-dir", default=str(ROOT / "temp" / "build-v2"),
-                        help="构建目录（默认 temp/build-v2）")
+    parser.add_argument("--build-dir", default=str(ROOT / "build"),
+                        help="构建目录（默认 build；Debug/Release 共用这一棵树）")
     parser.add_argument("-C", "--config", default="Debug",
                         help="构建配置，多配置生成器必填；传空串则不传 -C")
     parser.add_argument("--junit", help="JUnit XML 输出路径（默认 <build-dir>/tests/junit.xml）")

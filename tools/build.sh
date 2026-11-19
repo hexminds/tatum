@@ -12,13 +12,13 @@
 #   tools/build.sh -c release               # Release 全量
 #   tools/build.sh -t test_lang_asm         # 开发期定向构建，收口才全量
 #   tools/build.sh -c both --test           # 两配置构建 + 各自全量 ctest
-#   tools/build.sh -j 8 -d temp/build-v2    # 覆盖并行度与构建目录
+#   tools/build.sh -j 8 -d build-dev        # 覆盖并行度与构建目录
 #
 # 选项：
 #   -c, --config <debug|release|both>  默认 debug
 #   -t, --target <name>                cmake --build 的目标，默认全量
 #   -j, --jobs <n>                     并行度，默认 6（可用 CMAKE_BUILD_PARALLEL_LEVEL 覆盖）
-#   -d, --dir <path>                   构建目录，默认 debug=temp/build-v2、release=temp/build-rel
+#   -d, --dir <path>                   构建目录，默认 build
 #       --test                         构建后跑该配置的全量 ctest
 #   -h, --help
 #
@@ -39,11 +39,13 @@ BUILD_DIR=""
 RUN_TEST=0
 JOBS=${CMAKE_BUILD_PARALLEL_LEVEL:-6}
 
+# 构建目录只有一个：`build/`（与 docs/09-operations.md §2 的原始命令一致）。
+# 默认生成器是 VS 多配置树，Debug 与 Release 的产物落在同一棵树的
+# `bin/<Config>/` 与 `tests/unit/<Config>/` 下，所以两种配置共用一个目录，
+# 不需要（也不该）按配置分树——分树只会在 cmake/ctest 命令里多出一层
+# 「用哪棵」的记忆负担。`-d` 只用于临时试配置，不是常规路径。
 dir_for_config() {
-    case "$1" in
-        Debug)   printf '%s' "${BUILD_DIR:-temp/build-v2}" ;;
-        Release) printf '%s' "${BUILD_DIR:-temp/build-rel}" ;;
-    esac
+    printf '%s' "${BUILD_DIR:-build}"
 }
 
 # 用法直接取文件头注释，避免正文与 --help 两份不同步
@@ -109,10 +111,8 @@ case "$CONFIG" in
     *) printf '配置只能是 debug / release / both，收到：%s\n' "$CONFIG" >&2; exit 2 ;;
 esac
 
-if [ "$CONFIG" = both ] && [ -n "$BUILD_DIR" ]; then
-    printf -- '-d 只适用于单一配置（两个配置需要各自的构建树）。\n' >&2
-    exit 2
-fi
+# 单棵树里两种配置可以共存（VS 多配置），所以 `-c both -d <dir>` 是合法的；
+# 早先按配置分树时才需要拒绝这个组合。
 
 # 环境清理：不清理会得到「No CMAKE_C_COMPILER could be found」与 Python
 # 测试的假失败，两者都在 §3 登记过。

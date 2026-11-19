@@ -3,7 +3,7 @@
 
 用法：
 
-    python tools/bench_assemble.py --exe temp/build-rel/bin/Release/tatum \\
+    python tools/bench_assemble.py --exe build/bin/Release/tatum \\
         [--lines 200000] [--profile int|vec] [--reps 7]
 
 输出：最小/中位/平均耗时与折算的语句吞吐。计时口径与判据见

@@ -56,15 +56,18 @@ USE_COLOR = False
 def _candidate_paths(exe: str) -> list[Path]:
     """枚举常见 CMake 输出位置，覆盖单/多配置生成器的目录布局。
 
-    顺序即优先级：本项目约定的构建树在 `temp/build*`（见
-    `docs/09-operations.md` §2），排在最前；`build*` 放后面只是为了兼容
-    别处的习惯，本机那棵树可能是迁移前的旧产物，不该被优先选中。
+    顺序即优先级：本项目约定的构建树是仓库根的 `build/`（见
+    `docs/09-operations.md` §2），排在最前；`temp/build*` 是 2026-11-20 之前
+    按配置分树时的历史开发树，放后面；`build*` 一并列出是为了兼容
+    `build-dev` 这类临时树。顺序只影响候选的枚举次序，最终由
+    `find_binary` 取**最近链接**的那个。
     """
     paths: list[Path] = []
     configs = ("Debug", "Release", "RelWithDebInfo", "MinSizeRel")
     bases = (
-        sorted(ROOT.glob("temp/build*"))
+        [ROOT / "build"]
         + sorted(ROOT.glob("build*"))
+        + sorted(ROOT.glob("temp/build*"))
         + sorted(ROOT.glob("out*"))
         + sorted(ROOT.glob("cmake-build-*"))
     )
@@ -91,8 +94,8 @@ def find_binary(explicit: str | None) -> str | None:
     """按优先级查找 tatum 可执行文件，找不到返回 None。
 
     显式指定（`--tatum` / `TATUM_BIN`）时**不回落到自动查找**：路径写错却
-    悄悄换用别的构建（本机 `build/` 还留着迁移前的旧产物）会让测试拿过期
-    二进制跑出「假失败」，比直接报错难查得多。
+    悄悄换用别的构建（旧树里可能留着过期二进制）会让测试拿过期二进制跑出
+    「假失败」，比直接报错难查得多。
     """
     for given, origin in ((explicit, "--tatum"), (os.environ.get("TATUM_BIN"), "TATUM_BIN")):
         if not given:
