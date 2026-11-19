@@ -54,11 +54,17 @@ USE_COLOR = False
 
 
 def _candidate_paths(exe: str) -> list[Path]:
-    """枚举常见 CMake 输出位置，覆盖单/多配置生成器的目录布局。"""
+    """枚举常见 CMake 输出位置，覆盖单/多配置生成器的目录布局。
+
+    顺序即优先级：本项目约定的构建树在 `temp/build*`（见
+    `docs/09-operations.md` §2），排在最前；`build*` 放后面只是为了兼容
+    别处的习惯，本机那棵树可能是迁移前的旧产物，不该被优先选中。
+    """
     paths: list[Path] = []
     configs = ("Debug", "Release", "RelWithDebInfo", "MinSizeRel")
     bases = (
-        sorted(ROOT.glob("build*"))
+        sorted(ROOT.glob("temp/build*"))
+        + sorted(ROOT.glob("build*"))
         + sorted(ROOT.glob("out*"))
         + sorted(ROOT.glob("cmake-build-*"))
     )
@@ -70,26 +76,47 @@ def _candidate_paths(exe: str) -> list[Path]:
     return paths
 
 
-def find_binary(explicit: str | None) -> str | None:
-    """按优先级查找 tatum 可执行文件，找不到返回 None。"""
-    exe = "tatum.exe" if os.name == "nt" else "tatum"
-    candidates: list[Path] = []
-    if explicit:
-        candidates.append(Path(explicit))
-    env = os.environ.get("TATUM_BIN")
-    if env:
-        candidates.append(Path(env))
-    candidates.extend(_candidate_paths(exe))
-
-    for p in candidates:
-        if p.is_file():
-            return str(p)
-        # Windows 上允许省略 .exe 后缀
-        if os.name == "nt" and p.suffix.lower() != ".exe":
-            pe = p.with_suffix(".exe")
-            if pe.is_file():
-                return str(pe)
+def _resolve_exe(path: Path) -> str | None:
+    """路径存在则返回字符串路径；Windows 上允许省略 .exe 后缀。"""
+    if path.is_file():
+        return str(path)
+    if os.name == "nt" and path.suffix.lower() != ".exe":
+        pe = path.with_suffix(".exe")
+        if pe.is_file():
+            return str(pe)
     return None
+
+
+def find_binary(explicit: str | None) -> str | None:
+    """按优先级查找 tatum 可执行文件，找不到返回 None。
+
+    显式指定（`--tatum` / `TATUM_BIN`）时**不回落到自动查找**：路径写错却
+    悄悄换用别的构建（本机 `build/` 还留着迁移前的旧产物）会让测试拿过期
+    二进制跑出「假失败」，比直接报错难查得多。
+    """
+    for given, origin in ((explicit, "--tatum"), (os.environ.get("TATUM_BIN"), "TATUM_BIN")):
+        if not given:
+            continue
+        found = _resolve_exe(Path(given))
+        if found is None:
+            print(f"错误：{origin} 指定的可执行文件不存在：{given}", file=sys.stderr)
+            return None
+        return found
+
+    exe = "tatum.exe" if os.name == "nt" else "tatum"
+    found: list[tuple[float, str]] = []
+    for candidate in _candidate_paths(exe):
+        resolved = _resolve_exe(candidate)
+        if resolved is None:
+            continue
+        try:
+            found.append((os.path.getmtime(resolved), resolved))
+        except OSError:
+            continue
+    if not found:
+        return None
+    # 多棵树并存时取**最近链接**的那个：别让迁移前的旧产物抢先。
+    return max(found)[1]
 
 
 LOGO_PATH = Path(__file__).resolve().parent / "Logo"
@@ -303,6 +330,36 @@ INLINE_TEST_CLASSES = [
 # Golden 测试用例的描述与动态生成
 # ============================================================================
 
+# 全部运行期临时产物都以该前缀落在 GOLDEN_DIR 下。Windows 上子进程刚退出时
+# 文件句柄可能尚未完全释放，`unlink()` 有极小概率失败；崩溃或 Ctrl-C 中断时
+# 更是必然残留。因此：删除一律走 `_remove_temp()`（重试 + 不抛），并在进出
+# golden 类时各清扫一次，残留不跨轮次累积。
+TEMP_PREFIX = "_temp_"
+
+
+def _remove_temp(path: Path) -> None:
+    """删除临时文件；瞬时失败重试一次，彻底失败也不抛。"""
+    for attempt in range(2):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except OSError:
+            if attempt == 0:
+                time.sleep(0.05)
+
+
+def sweep_stale_temp_files() -> int:
+    """清扫 GOLDEN_DIR 下遗留的临时产物，返回删除条数。"""
+    removed = 0
+    for path in GOLDEN_DIR.glob(f"{TEMP_PREFIX}*"):
+        try:
+            path.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def _make_golden_pass_method(
     case_relpath: str,
     expected_relpath: str,
@@ -393,8 +450,7 @@ def _make_golden_pass_method(
 
             self.assertEqual(actual, expected, f"输出不匹配: {case_relpath}")
         finally:
-            if temp_out.exists():
-                temp_out.unlink()
+            _remove_temp(temp_out)
 
     return test_golden_pass
 
@@ -670,8 +726,8 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
             expected = _read_normalized_text(GOLDEN_DIR / "expected" / "include_abs.asm")
             self.assertEqual(actual, expected, "输出不匹配")
         finally:
-            temp_include_abs.unlink(missing_ok=True)
-            temp_out.unlink(missing_ok=True)
+            _remove_temp(temp_include_abs)
+            _remove_temp(temp_out)
     tests["test_pass_include_abs"] = _gen_test_include_abs
 
     # 命令行 -D
@@ -742,7 +798,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
             expected = _read_normalized_text(expected_path)
             self.assertEqual(actual, expected, "输出不匹配（预存文件替换失败）")
         finally:
-            temp_out.unlink(missing_ok=True)
+            _remove_temp(temp_out)
     tests["test_pass_cli_replace_existing"] = _gen_test_preexist
 
     # 配置文件相关
@@ -990,7 +1046,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
             before = orig_src.read_bytes()
             self.assertEqual(before, after, "源文件被修改了！")
         finally:
-            temp_both.unlink(missing_ok=True)
+            _remove_temp(temp_both)
     tests["test_fail_cli_same_file"] = _gen_test_same_file
 
     # 输出目录不可写
@@ -1145,7 +1201,19 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         expect_rc=1,
     )
 
-    # 组装动态类
+    # 组装动态类。进出类各清扫一次临时产物：清理逻辑本身失败（句柄未释放）
+    # 或上一轮被中断时，残留不会跨轮次累积。
+    def setUpClass(cls) -> None:  # noqa: N802 - unittest 约定的驼峰名
+        swept = sweep_stale_temp_files()
+        if swept:
+            sys.stdout.write(f"\n[清扫] 删除上一轮遗留的临时文件 {swept} 个\n")
+
+    def tearDownClass(cls) -> None:  # noqa: N802
+        sweep_stale_temp_files()
+
+    tests["setUpClass"] = classmethod(setUpClass)
+    tests["tearDownClass"] = classmethod(tearDownClass)
+
     klass = type("TestGolden", (unittest.TestCase,), tests)
     return klass
 
@@ -1327,17 +1395,23 @@ def main(argv=None) -> int:
 
     BINARY = find_binary(args.tatum)
     if BINARY is None:
-        msg = (
-            f"{RED}错误：未找到 tatum 可执行文件。{RESET}"
-            if USE_COLOR
-            else "错误：未找到 tatum 可执行文件。"
-        )
-        print(msg, file=sys.stderr)
-        print(
-            "请用 --tatum PATH 或环境变量 TATUM_BIN 指定，或先在 build/ 下编译。",
-            file=sys.stderr,
-        )
+        # 显式指定但不存在时 find_binary 已报出具体路径，这里只兜自动查找失败。
+        if not (args.tatum or os.environ.get("TATUM_BIN")):
+            msg = (
+                f"{RED}错误：未找到 tatum 可执行文件。{RESET}"
+                if USE_COLOR
+                else "错误：未找到 tatum 可执行文件。"
+            )
+            print(msg, file=sys.stderr)
+            print(
+                "请用 --tatum PATH 或环境变量 TATUM_BIN 指定，或先按 "
+                "docs/09-operations.md §2 构建。",
+                file=sys.stderr,
+            )
         return 2
+
+    # 显式打印被测二进制：自动查找可能命中别的构建配置，日志里必须能看出来。
+    sys.stdout.write(f"tatum: {BINARY}\n")
 
     suite = build_suite()
     if args.pattern:
