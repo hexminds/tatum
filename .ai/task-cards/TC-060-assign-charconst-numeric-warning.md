@@ -2,7 +2,7 @@
 card_id: TC-060
 title: `%assign` 恢复纯数值语义并在折叠处告警
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-20
 related_adr: [ADR-0051]
@@ -92,14 +92,26 @@ related_inv: [INV-01]
 
 ## 验收
 
-- [ ] `%assign ch 'ab'` 展开为 `25185`，`db/dw/dd/dq ch` 文本层为 `db 25185`
-- [ ] 定义点产生一条 warning，含原文与数值，退出码 0
-- [ ] `db ch` 端到端报 `value 25185 out of range for db` 且无产物
-- [ ] `%assign x 'ab' + 0` 仍为 25185，不产生 warning
-- [ ] `test_assign_charconst_*`、`golden_assign`、`test_directives` 全绿
-- [ ] Debug 全量 ctest 242/242，五道门禁全绿
-- [ ] ADR-0050 置 Superseded，`macro-system.md` §3.1 与 ADR-0051 口径一致
+- [x] `%assign ch 'ab'` 展开为 `25185`，`db/dw/dd/dq ch` 文本层为 `db 25185`
+- [x] 定义点产生一条 warning，含原文与数值，退出码 0
+- [x] `db ch` 端到端报 `value 25185 out of range for db` 且无产物
+- [x] `%assign x 'ab' + 0` 仍为 25185，不产生 warning
+- [x] `test_assign_charconst_*`、`golden_assign`、`test_directives` 全绿
+- [x] Debug 全量 ctest 242/242，五道门禁全绿
+- [x] ADR-0050 置 Superseded，`macro-system.md` §3.1 与 ADR-0051 口径一致
+
+## 验收结果（2026-11-20）
+
+| 项 | 结果 |
+| --- | --- |
+| 用户原始片段 | preproc 输出 `db 7, -5, 16, 8` / `db 25185` / `dw|dd|dq 25185`；stderr 一条 warning；lang 端 `db ch` 报越界、`rc=1`、无产物 |
+| 可用写法 | 去掉 `db ch` 后 `dw/dd/dq` 端到端 `61 62 / 61 62 00 00 / 61 62+6×00`；`%define ch 'ab'` + `db ch` → `61 62` |
+| 单测 | `TestExpression` 7 例全过；`test_directives` 681 项全过（含 `run_warn` + `last_msg` 断言） |
+| golden | `golden_assign` 通过 |
+| CTest | **242/242**（Debug，`unset PYTHONPATH` 后 33.6 s） |
+| 门禁 | 五道全绿（97 docs / 51 ADRs / 242 用例） |
 
 ## 偏离项
 
-（实现后填写）
+无。实现与设计稿一致；`%iassign` 走同一分支，告警文案按 `dname` 输出
+真实指令名（`assign` / `iassign`），未写死 `%assign`。
