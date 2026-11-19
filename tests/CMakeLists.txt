@@ -70,6 +70,16 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(macho64_struct PROPERTIES SKIP_RETURN_CODE 77)
 
+    # 32 位三格式（elf32/win32/macho32）结构对拍：ELF32 的 REL 没有显式加数、
+    # NASM 的 macho32 把 pc 相对位移写进字段、win32 干脆不支持 8/16 位重定位
+    # —— 逐字节比必然假红。做法是屏蔽被重定位的字段后比节字节，并把重定位
+    # 归约成 (节名, 字段偏移, 语义类型, 目标) 比集合（ADR-0048 D8）。
+    add_test(NAME obj32_struct
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/obj32_struct.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(obj32_struct PROPERTIES SKIP_RETURN_CODE 77)
+
     # Python 黑盒单元测试：调用 tatum 可执行文件做断言式测试。
     # 交互运行时支持彩色输出并逐个显示测试状态；CTest 下 stdout 非 TTY
     # 自动关闭着色，这里显式 --no-color --quiet 保持日志干净简洁。

@@ -18,7 +18,10 @@ typedef enum {
     LANG_FMT_BIN = 0,
     LANG_FMT_ELF64 = 1,
     LANG_FMT_WIN64 = 2,   /* COFF AMD64，仅 bits 64（ADR-0045） */
-    LANG_FMT_MACHO64 = 3  /* Mach-O x86-64，仅 bits 64（ADR-0047） */
+    LANG_FMT_MACHO64 = 3, /* Mach-O x86-64，仅 bits 64（ADR-0047） */
+    LANG_FMT_ELF32 = 4,   /* ELF32 i386，仅 bits 32（ADR-0048） */
+    LANG_FMT_WIN32 = 5,   /* COFF i386，仅 bits 32（ADR-0048） */
+    LANG_FMT_MACHO32 = 6  /* Mach-O i386，仅 bits 32（ADR-0048） */
 } LangAsmFormat;
 
 /* 重定位类型是**内部规范**，取值沿用 ELF64 x86-64 的编号（发射点不必为
@@ -115,6 +118,11 @@ void lang_obj_write_bin(const LangObj *obj, SBuf *out);
  * （当前实现不会失败；保留失败通道）。 */
 bool lang_obj_write_elf64(const LangObj *obj, SBuf *out);
 
+/* ELF32 i386 ET_REL 目标文件（docs/design-object-files.md 第 9 节）。
+ * 与 ELF64 同一套节序，但用 `.rel.<name>`（ELF32 的 REL 没有显式加数，
+ * 加数由 writer 回填进被重定位的字段）。 */
+bool lang_obj_write_elf32(const LangObj *obj, SBuf *out);
+
 /* COFF AMD64 目标文件（win64，docs/design-object-files.md 第 7 节）。
  * 布局：文件头(20) → 节头表(40×N) → 节数据（按首现顺序紧接）→
  * 各节重定位（10 字节/项）→ 符号表（18 字节/项，含节符号的 aux）
@@ -127,6 +135,15 @@ bool lang_obj_write_win64(const LangObj *obj, SBuf *out);
  * → 节数据（按首现顺序，zerofill 不写）→ 各节重定位(8 字节/项) →
  * 符号表(16 字节/项) → 字符串表。加数不重写（ADR-0047 D5）。 */
 bool lang_obj_write_macho64(const LangObj *obj, SBuf *out);
+
+/* COFF i386 目标文件（win32，docs/design-object-files.md 第 9 节）。
+ * 与 win64 同一套节头/符号/重定位结构（40/18/10 字节），只有 Machine
+ * 与重定位类型不同；8/16 位重定位在发射阶段被拒（ADR-0048 D5）。 */
+bool lang_obj_write_win32(const LangObj *obj, SBuf *out);
+
+/* Mach-O i386 目标文件（macho32）。头 28 字节、LC_SEGMENT(56+68×N)、
+ * nlist(12)；重定位全是 VANILLA(0)，靠 pcrel/length 区分（ADR-0048 D6）。 */
+bool lang_obj_write_macho32(const LangObj *obj, SBuf *out);
 
 /* ================================================================
  * ELF64 磁盘结构（小端；writer 逐字段写出，不依赖宿主布局）
@@ -201,11 +218,80 @@ typedef struct {
 } Elf64Rela; /* 24 字节 */
 
 /* ================================================================
+ * ELF32 i386 磁盘结构（小端；ADR-0048）
+ *
+ * 与 ELF64 的差别不只是字段变窄：ELF32 用 **REL**（8 字节，无显式
+ * 加数），加数必须写进被重定位的字段里——writer 因此要先复制节字节、
+ * 按 `addend` 回填，再写文件。
+ * ================================================================ */
+
+enum {
+    ELF32_EM_386     = 3,
+    ELF32_ELFCLASS32 = 1,
+    ELF32_SHT_REL    = 9,
+    ELF32_EHDR_LEN   = 52, /* sizeof(Elf32Ehdr) */
+    ELF32_SHDR_LEN   = 40, /* sizeof(Elf32Shdr) */
+};
+
+/* i386 重定位类型（System V ABI，gABI 表 4.9） */
+enum {
+    LANG_R_386_32   = 1,
+    LANG_R_386_PC32 = 2,
+    LANG_R_386_16   = 20,
+    LANG_R_386_8    = 22,
+};
+
+typedef struct {
+    unsigned char e_ident[16];
+    uint16_t      e_type;
+    uint16_t      e_machine;
+    uint32_t      e_version;
+    uint32_t      e_entry;
+    uint32_t      e_phoff;
+    uint32_t      e_shoff;
+    uint32_t      e_flags;
+    uint16_t      e_ehsize;
+    uint16_t      e_phentsize;
+    uint16_t      e_phnum;
+    uint16_t      e_shentsize;
+    uint16_t      e_shnum;
+    uint16_t      e_shstrndx;
+} Elf32Ehdr; /* 52 字节 */
+
+typedef struct {
+    uint32_t sh_name;
+    uint32_t sh_type;
+    uint32_t sh_flags;
+    uint32_t sh_addr;
+    uint32_t sh_offset;
+    uint32_t sh_size;
+    uint32_t sh_link;
+    uint32_t sh_info;
+    uint32_t sh_addralign;
+    uint32_t sh_entsize;
+} Elf32Shdr; /* 40 字节 */
+
+typedef struct {
+    uint32_t      st_name;
+    uint32_t      st_value;
+    uint32_t      st_size;
+    unsigned char st_info;
+    unsigned char st_other;
+    uint16_t      st_shndx;
+} Elf32Sym; /* 16 字节 */
+
+typedef struct {
+    uint32_t r_offset;
+    uint32_t r_info; /* sym << 8 | type */
+} Elf32Rel; /* 8 字节 */
+
+/* ================================================================
  * COFF AMD64 磁盘结构（小端；PE/COFF 规范 §5，ADR-0045）
  * ================================================================ */
 
 enum {
     COFF_MACHINE_AMD64   = 0x8664,
+    COFF_MACHINE_I386    = 0x014C,
     COFF_FILE_HEADER_LEN = 20,
     COFF_SECTION_HDR_LEN = 40,
     COFF_SYM_LEN         = 18,
@@ -248,6 +334,12 @@ enum {
     COFF_REL_AMD64_REL32   = 0x0004,
     COFF_REL_AMD64_SECTION = 0x000A,
     COFF_REL_AMD64_SECREL  = 0x000B,
+
+    /* i386 重定位类型（IMAGE_REL_I386_*）。只有 DIR32 / REL32 与内部
+     * 类型对得上；16/8 位在 COFF i386 里没有可用类型（DIR16/REL16 存在
+     * 但 NASM 与 PE 链接器都不接受对象文件使用），发射阶段即拒收。 */
+    COFF_REL_I386_DIR32 = 0x0006,
+    COFF_REL_I386_REL32 = 0x0014,
 };
 
 typedef struct {
@@ -294,17 +386,25 @@ typedef struct {
 
 enum {
     MACHO_MAGIC_64      = 0xFEEDFACFu,
+    MACHO_MAGIC_32      = 0xFEEDFACEu,
     MACHO_CPU_TYPE_X86_64 = 0x01000007,
     MACHO_CPU_SUBTYPE_X86_64_ALL = 3,
+    MACHO_CPU_TYPE_I386 = 7,
+    MACHO_CPU_SUBTYPE_I386_ALL = 3,
     MACHO_FILETYPE_OBJECT = 1, /* MH_OBJECT */
 
     MACHO_HEADER_LEN      = 32,
+    MACHO_HEADER_LEN_32   = 28, /* 32 位头没有 reserved 字段 */
+    MACHO_LC_SEGMENT      = 0x01,
     MACHO_LC_SEGMENT_64   = 0x19,
     MACHO_LC_SYMTAB       = 0x02,
     MACHO_SEGMENT_CMD_LEN = 72, /* 不含节头 */
+    MACHO_SEGMENT_CMD_LEN_32 = 56,
     MACHO_SECTION_LEN     = 80,
+    MACHO_SECTION_LEN_32  = 68,
     MACHO_SYMTAB_CMD_LEN  = 24,
     MACHO_NLIST_LEN       = 16,
+    MACHO_NLIST_LEN_32    = 12,
     MACHO_RELOC_LEN       = 8,
     MACHO_NAME_MAX        = 16, /* 段名/节名各 16 字节（含 NUL） */
 
@@ -325,8 +425,12 @@ enum {
     MACHO_X86_64_RELOC_UNSIGNED = 0,
     MACHO_X86_64_RELOC_SIGNED   = 1,
     MACHO_X86_64_RELOC_BRANCH   = 2,
+    /* i386 只有一种类型，pcrel/length 携带全部语义 */
+    MACHO_GENERIC_RELOC_VANILLA = 0,
 
     /* 重定位 length 字段（log2 字节数） */
+    MACHO_RELOC_LEN_1 = 0,
+    MACHO_RELOC_LEN_2 = 1,
     MACHO_RELOC_LEN_4 = 2,
     MACHO_RELOC_LEN_8 = 3,
 };

@@ -1360,6 +1360,420 @@ static void test_symbol_type_errors(void) {
     lang_obj_free(&obj);
 }
 
+/* ---------- elf32 / win32 / macho32（ADR-0048） ---------- */
+
+static bool asm_obj_elf32(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_ELF32;
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static void elf32_ok(const char *src, LangObj *obj) {
+    bool ok = asm_obj_elf32(src, obj);
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  source:\n%s\n", src);
+    }
+}
+
+static void elf32_fail(const char *src) {
+    LangObj obj;
+    bool ok = asm_obj_elf32(src, &obj);
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+}
+
+static bool asm_obj_win32(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_WIN32;
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static void win32_ok(const char *src, LangObj *obj) {
+    bool ok = asm_obj_win32(src, obj);
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  source:\n%s\n", src);
+    }
+}
+
+static void win32_fail(const char *src) {
+    LangObj obj;
+    bool ok = asm_obj_win32(src, &obj);
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+}
+
+static bool asm_obj_macho32(const char *src, LangObj *obj) {
+    LangAsmOptions aopt;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = LANG_FMT_MACHO32;
+    return asm_obj_opt(src, &aopt, obj);
+}
+
+static void macho32_ok(const char *src, LangObj *obj) {
+    bool ok = asm_obj_macho32(src, obj);
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  source:\n%s\n", src);
+    }
+}
+
+static void macho32_fail(const char *src) {
+    LangObj obj;
+    bool ok = asm_obj_macho32(src, &obj);
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() >= 1);
+    lang_obj_free(&obj);
+}
+
+/* ELF32 节头：按名查下标，-1 表示没有。 */
+static int sh32_find(const unsigned char *p, const char *name) {
+    uint32_t shoff = rd_u32(p + 32);
+    uint32_t shnum = rd_u16(p + 48);
+    uint32_t shstrndx = rd_u16(p + 50);
+    uint32_t str_off = rd_u32(p + shoff + shstrndx * ELF32_SHDR_LEN + 16);
+    for (uint32_t i = 0; i < shnum; i++) {
+        uint32_t    base = shoff + i * ELF32_SHDR_LEN;
+        const char *nm = (const char *)p + str_off + rd_u32(p + base);
+        if (strcmp(nm, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* 取第 i 个 ELF32 节头的第 field 个 4 字节字段（0 = name、4 = offset、
+ * 5 = size、6 = link、7 = info、9 = entsize）。 */
+static uint32_t sh32_field(const unsigned char *p, int i, int field) {
+    uint32_t shoff = rd_u32(p + 32);
+    return rd_u32(p + shoff + (uint32_t)i * ELF32_SHDR_LEN + field * 4);
+}
+
+static void test_elf32_writer_minimal(void) {
+    LangObj obj;
+    elf32_ok("nop\n", &obj); /* 单节 .text，1 字节 */
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_elf32(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* 头：52 字节，ELFCLASS32 / EM_386 / ET_REL */
+    CHECK_I64(p[0], 0x7F);
+    CHECK(memcmp(p + 1, "ELF", 3) == 0);
+    CHECK_I64(p[4], ELF32_ELFCLASS32);
+    CHECK_I64(p[5], ELF64_ELFDATA2LSB);
+    CHECK_I64(p[6], ELF64_EV_CURRENT);
+    CHECK_I64(rd_u16(p + 16), ELF64_ET_REL);
+    CHECK_I64(rd_u16(p + 18), ELF32_EM_386);
+    CHECK_I64(rd_u32(p + 20), 1);  /* e_version */
+    CHECK_I64(rd_u32(p + 24), 0);  /* e_entry */
+    CHECK_I64(rd_u16(p + 40), 52); /* e_ehsize */
+    CHECK_I64(rd_u16(p + 46), 40); /* e_shentsize */
+    CHECK_I64(rd_u16(p + 48), 5); /* NULL/.text/.symtab/.strtab/.shstrtab */
+    CHECK_I64(rd_u16(p + 50), 4); /* e_shstrndx */
+    CHECK_I64(out.len, 340);
+
+    /* .text：PROGBITS|ALLOC|EXECINSTR，offset 64（52 上抬到 16），size 1 */
+    int t = sh32_find(p, ".text");
+    CHECK_I64(t, 1);
+    CHECK_I64(sh32_field(p, t, 1), ELF64_SHT_PROGBITS);
+    CHECK_I64(sh32_field(p, t, 2), ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR);
+    CHECK_I64(sh32_field(p, t, 4), 64);
+    CHECK_I64(sh32_field(p, t, 5), 1);
+    CHECK_I64(sh32_field(p, t, 8), 16);
+    CHECK_I64(p[64], 0x90);
+
+    /* .symtab：2 项 × 16 字节，link 指向 .strtab */
+    int st = sh32_find(p, ".symtab");
+    CHECK_I64(sh32_field(p, st, 1), ELF64_SHT_SYMTAB);
+    CHECK_I64(sh32_field(p, st, 5), 2 * 16);
+    CHECK_I64(sh32_field(p, st, 9), 16);
+    CHECK_I64(sh32_field(p, st, 6), sh32_find(p, ".strtab"));
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_elf32_full_chain(void) {
+    LangObj obj;
+    elf32_ok("global f\n"
+             "extern g\n"
+             "section .text\n"
+             "f:\n"
+             "    call g\n"
+             "    mov eax, [g]\n"
+             "    ret\n"
+             "section .data\n"
+             "    dd g\n",
+             &obj);
+    /* bits 32 没有 RIP 相对：`[g]` 是绝对 disp32（ADR-0048 D3） */
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_32);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 6);
+    CHECK_I64(obj.secs[1].relocs[0].type, LANG_R_X86_64_32);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_elf32(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* .text 字节：call 的 REL 加数写回字段（-4） */
+    int t = sh32_find(p, ".text");
+    uint32_t text_off = sh32_field(p, t, 4);
+    CHECK_I64(p[text_off], 0xE8);
+    CHECK_I64(rd_u32(p + text_off + 1), 0xFFFFFFFCu);
+    CHECK_I64(p[text_off + 5], 0xA1); /* mov eax,[disp32] 走 moffs */
+    CHECK_I64(rd_u32(p + text_off + 6), 0);
+
+    /* .rel.text：8 字节/项，r_info = sym << 8 | type */
+    int rt = sh32_find(p, ".rel.text");
+    CHECK(rt > 0);
+    CHECK_I64(sh32_field(p, rt, 1), ELF32_SHT_REL);
+    CHECK_I64(sh32_field(p, rt, 5), 2 * 8);
+    CHECK_I64(sh32_field(p, rt, 6), sh32_find(p, ".symtab"));
+    CHECK_I64(sh32_field(p, rt, 7), t); /* sh_info = 目标节下标 */
+    CHECK_I64(sh32_field(p, rt, 9), 8);
+    uint32_t ro = sh32_field(p, rt, 4);
+    CHECK_I64(rd_u32(p + ro), 1); /* call 字段偏移 */
+    CHECK_I64(rd_u32(p + ro + 4) & 0xFF, LANG_R_386_PC32);
+    CHECK_I64(rd_u32(p + ro + 8), 6);
+    CHECK_I64(rd_u32(p + ro + 12) & 0xFF, LANG_R_386_32);
+
+    /* .rel.data 单独一节，sh_info 指向 .data */
+    int rd = sh32_find(p, ".rel.data");
+    CHECK(rd > 0);
+    CHECK_I64(sh32_field(p, rd, 5), 8);
+    CHECK_I64(sh32_field(p, rd, 7), sh32_find(p, ".data"));
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_win32_writer_minimal(void) {
+    LangObj obj;
+    win32_ok("nop\n", &obj);
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win32(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    CHECK_I64(rd_u16(p), COFF_MACHINE_I386); /* 0x014C */
+    CHECK_I64(rd_u16(p + 2), 1);             /* NumberOfSections */
+    CHECK_I64(rd_u32(p + 4), 0);             /* TimeDateStamp 恒 0 */
+    CHECK_I64(rd_u32(p + 12), 3);            /* 空符号 + 节符号 + aux */
+    CHECK_I64(out.len, 119);
+
+    /* 节头：Name / SizeOfRawData / PointerToRawData */
+    const unsigned char *sh = p + COFF_FILE_HEADER_LEN;
+    CHECK(memcmp(sh, ".text\0\0\0", 8) == 0);
+    CHECK_I64(rd_u32(sh + 8), 0);  /* VirtualSize 恒 0 */
+    CHECK_I64(rd_u32(sh + 16), 1); /* SizeOfRawData */
+    CHECK_I64(rd_u32(sh + 20), 60);
+    CHECK_I64(p[60], 0x90);
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_win32_relocs(void) {
+    LangObj obj;
+    win32_ok("extern g\n"
+             "section .text\n"
+             "    call g\n"
+             "    mov eax, [g]\n",
+             &obj);
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win32(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* 两条重定位：REL32(0x14) 与 DIR32(0x6) */
+    const unsigned char *sh = p + COFF_FILE_HEADER_LEN;
+    uint32_t             relptr = rd_u32(sh + 24);
+    CHECK_I64(rd_u16(sh + 32), 2);
+    CHECK_I64(rd_u32(p + relptr), 1);
+    CHECK_I64(rd_u16(p + relptr + 8), COFF_REL_I386_REL32);
+    CHECK_I64(rd_u32(p + relptr + COFF_RELOC_LEN), 6);
+    CHECK_I64(rd_u16(p + relptr + COFF_RELOC_LEN + 8), COFF_REL_I386_DIR32);
+
+    /* 目标符号是 extern g */
+    size_t   symptr = rd_u32(p + 8);
+    uint32_t nsyms = rd_u32(p + 12);
+    CHECK(nsyms > 0);
+    size_t i = 0;
+    bool   found = false;
+    while (i < nsyms) {
+        const unsigned char *rec = p + symptr + i * COFF_SYM_LEN;
+        if (memcmp(rec, "g\0", 2) == 0) {
+            found = true;
+        }
+        i += 1 + rec[17];
+    }
+    CHECK(found);
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_macho32_writer_minimal(void) {
+    LangObj obj;
+    macho32_ok("nop\n", &obj);
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_macho32(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    /* 头 28 字节：magic / cputype 7 / sub 3 / filetype 1 */
+    CHECK_I64(rd_u32(p + 0), (uint32_t)MACHO_MAGIC_32);
+    CHECK_I64(rd_u32(p + 4), MACHO_CPU_TYPE_I386);
+    CHECK_I64(rd_u32(p + 8), MACHO_CPU_SUBTYPE_I386_ALL);
+    CHECK_I64(rd_u32(p + 12), MACHO_FILETYPE_OBJECT);
+    CHECK_I64(rd_u32(p + 16), 1);   /* ncmds：无符号不写 LC_SYMTAB */
+    CHECK_I64(rd_u32(p + 20), 124); /* sizeofcmds = 56 + 68 */
+    CHECK_I64(out.len, 161);
+
+    /* LC_SEGMENT：56 字节命令 + 1 个 68 字节节（字段比 64 位各窄一半） */
+    CHECK_I64(rd_u32(p + 28), MACHO_LC_SEGMENT);
+    CHECK_I64(rd_u32(p + 32), 124);
+    CHECK_I64(rd_u32(p + 52), 0);   /* vmaddr */
+    CHECK_I64(rd_u32(p + 56), 1);   /* vmsize */
+    CHECK_I64(rd_u32(p + 60), 152); /* fileoff = 28 + 124 */
+    CHECK_I64(rd_u32(p + 64), 9);   /* filesize：含首节前的填充 */
+    CHECK_I64(rd_u32(p + 68), 7);   /* maxprot */
+    CHECK_I64(rd_u32(p + 72), 7);   /* initprot */
+    CHECK_I64(rd_u32(p + 76), 1);   /* nsects */
+    CHECK_I64(rd_u32(p + 80), 0);   /* flags */
+
+    const unsigned char *s = p + 84;
+    CHECK(memcmp(s, "__text", 6) == 0);
+    CHECK(memcmp(s + 16, "__TEXT", 6) == 0);
+    CHECK_I64(rd_u32(s + 32), 0);   /* addr */
+    CHECK_I64(rd_u32(s + 36), 1);   /* size */
+    CHECK_I64(rd_u32(s + 40), 160); /* offset */
+    CHECK_I64(rd_u32(s + 44), 4);   /* align = log2(16) */
+    CHECK_I64(rd_u32(s + 48), 0);   /* reloff */
+    CHECK_I64(rd_u32(s + 52), 0);   /* nreloc */
+    CHECK_I64(rd_u32(s + 56),
+              (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                         MACHO_S_ATTR_SOME_INSTRUCTIONS));
+    CHECK_I64(p[160], 0x90);
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_macho32_full_chain(void) {
+    LangObj obj;
+    macho32_ok("global f\n"
+               "extern g\n"
+               "section .text\n"
+               "f:\n"
+               "    call g\n"
+               "    ret\n"
+               "section .data\n"
+               "    dd g\n",
+               &obj);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_PLT32);
+    CHECK_I64(obj.secs[1].relocs[0].type, LANG_R_X86_64_32); /* 32 位绝对合法 */
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_macho32(&obj, &out));
+    const unsigned char *p = (const unsigned char *)out.data;
+
+    CHECK_I64(rd_u32(p + 16), 2);   /* ncmds：段 + LC_SYMTAB */
+    CHECK_I64(rd_u32(p + 20), 216); /* 56 + 68*2 + 24 */
+    CHECK_I64(rd_u32(p + 76), 2);   /* nsects */
+
+    const unsigned char *s0 = p + 84;
+    const unsigned char *s1 = s0 + MACHO_SECTION_LEN_32;
+    CHECK(memcmp(s0, "__text", 6) == 0);
+    CHECK(memcmp(s1, "__data", 6) == 0);
+    /* .data 的 addr 按对齐 8 上抬到 8（__text 6 字节，ADR-0047 D3 同口径） */
+    CHECK_I64(rd_u32(s1 + 32), 8);
+
+    /* 重定位：VANILLA(0) + pcrel/length 区分 pc 相对与绝对 */
+    uint32_t reloff = rd_u32(s0 + 48);
+    uint32_t nreloc = rd_u32(s0 + 52);
+    CHECK_I64(nreloc, 1);
+    uint32_t info = rd_u32(p + reloff + 4);
+    CHECK_I64(info & 0xFFFFFF, 1);        /* 目标符号 g 的下标 */
+    CHECK_I64((info >> 24) & 1, 1);       /* pcrel */
+    CHECK_I64((info >> 25) & 3, 2);       /* length = 4 字节 */
+    CHECK_I64((info >> 27) & 1, 1);       /* extern */
+    CHECK_I64((info >> 28) & 0xF, MACHO_GENERIC_RELOC_VANILLA);
+
+    uint32_t dreloff = rd_u32(s1 + 48);
+    uint32_t dinfo = rd_u32(p + dreloff + 4);
+    CHECK_I64((dinfo >> 24) & 1, 0); /* 绝对：pcrel = 0 */
+    CHECK_I64((dinfo >> 25) & 3, 2);
+
+    /* nlist 12 字节：_start/本地在前、extern 在后 */
+    const unsigned char *st = p + 84 + 2 * MACHO_SECTION_LEN_32;
+    CHECK_I64(rd_u32(st), MACHO_LC_SYMTAB);
+    uint32_t symoff = rd_u32(st + 8);
+    uint32_t nsyms = rd_u32(st + 12);
+    CHECK_I64(nsyms, 2);
+    CHECK_I64(p[symoff + 4], MACHO_N_SECT | MACHO_N_EXT); /* f */
+    CHECK_I64(p[symoff + MACHO_NLIST_LEN_32 + 4],
+              MACHO_N_UNDF | MACHO_N_EXT); /* g */
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_obj32_errors(void) {
+    /* bits 与格式强制绑定（ADR-0048 D2） */
+    elf32_fail("bits 64\nsection .text\nret\n");
+    elf32_fail("bits 16\nsection .text\nret\n");
+    win32_fail("bits 64\nsection .text\nret\n");
+    macho32_fail("bits 64\nsection .text\nret\n");
+
+    /* 32 位格式没有 64 位重定位：`dq sym` 一律拒收（ADR-0048 D4） */
+    elf32_fail("extern g\nsection .data\n    dq g\n");
+    win32_fail("extern g\nsection .data\n    dq g\n");
+    macho32_fail("extern g\nsection .data\n    dq g\n");
+
+    /* COFF i386 没有 8/16 位重定位（ADR-0048 D5），elf32/macho32 支持 */
+    win32_fail("extern g\nsection .text\n    dw g\n");
+    win32_fail("extern g\nsection .text\n    db g\n");
+    LangObj obj;
+    elf32_ok("extern g\n"
+             "section .text\n"
+             "    dw g\n"
+             "    db g\n",
+             &obj);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_16);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_8);
+    lang_obj_free(&obj);
+    macho32_ok("extern g\n"
+               "section .text\n"
+               "    dw g\n"
+               "    db g\n",
+               &obj);
+    lang_obj_free(&obj);
+
+    /* 32 位绝对寻址在 macho32 下合法（与 macho64 相反，ADR-0048 D6） */
+    macho32_ok("extern g\nsection .text\n    mov eax, [g]\n", &obj);
+    lang_obj_free(&obj);
+    macho64_fail("extern g\nsection .text\n    mov eax, [abs g]\n");
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -1391,6 +1805,13 @@ static void run_tests(void) {
     test_macho64_full_chain();
     test_macho64_sections_and_type();
     test_macho64_errors();
+    test_elf32_writer_minimal();
+    test_elf32_full_chain();
+    test_win32_writer_minimal();
+    test_win32_relocs();
+    test_macho32_writer_minimal();
+    test_macho32_full_chain();
+    test_obj32_errors();
     test_symbol_type();
     test_symbol_type_errors();
 }

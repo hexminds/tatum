@@ -414,6 +414,369 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     return true;
 }
 
+/* ---------------- ELF32 (i386) writer，ADR-0048 ---------------- */
+
+/* 内部重定位类型（ELF64 编号）-> i386。`64` 无法表达（ELF32 没有 64 位
+ * 重定位），由发射阶段拦下（`reloc_type_supported`）；这里返回 0 兜底。 */
+static uint32_t elf32_reloc_type(uint32_t type) {
+    switch (type) {
+    case LANG_R_X86_64_32:
+    case LANG_R_X86_64_32S:
+        return LANG_R_386_32;
+    case LANG_R_X86_64_PC32:
+    case LANG_R_X86_64_PLT32:
+        return LANG_R_386_PC32;
+    case LANG_R_X86_64_16:
+        return LANG_R_386_16;
+    case LANG_R_X86_64_8:
+        return LANG_R_386_8;
+    default:
+        return 0;
+    }
+}
+
+/* REL 的加数宽度：8/16 位字段各 1/2 字节，其余 4 字节。 */
+static uint32_t elf32_addend_width(uint32_t elf_type) {
+    if (elf_type == LANG_R_386_8) {
+        return 1;
+    }
+    if (elf_type == LANG_R_386_16) {
+        return 2;
+    }
+    return 4;
+}
+
+/* 把加数写进被重定位字段（ELF32 的 REL 没有显式加数）。 */
+static bool elf32_patch_addend(unsigned char *buf, size_t len, uint32_t off,
+                               uint32_t width, int64_t addend) {
+    if ((size_t)off + width > len) {
+        return false;
+    }
+    uint64_t v = (uint64_t)addend;
+    for (uint32_t i = 0; i < width; i++) {
+        buf[off + i] = (unsigned char)((v >> (8 * i)) & 0xFF);
+    }
+    return true;
+}
+
+bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
+    const size_t n_secs = obj->n_secs;
+    size_t       n_rel = 0;
+    size_t       i;
+
+    for (i = 0; i < n_secs; i++) {
+        if (obj->secs[i].n_relocs > 0) {
+            n_rel++;
+        }
+    }
+    size_t symtab_idx = 1 + n_secs + n_rel;
+    size_t strtab_idx = symtab_idx + 1;
+    size_t shstrtab_idx = strtab_idx + 1;
+    size_t n_sh = shstrtab_idx + 1;
+
+    /* 1. 节名偏移（与 shstrtab 同序：用户节 → .rel.* → .symtab 等） */
+    uint32_t *name_off = (uint32_t *)xmalloc(n_sh * sizeof *name_off);
+    uint32_t  name_cur = 1;
+    name_off[0] = 0;
+    for (i = 0; i < n_secs; i++) {
+        name_off[1 + i] = name_cur;
+        name_cur += (uint32_t)strlen(obj->secs[i].name) + 1;
+    }
+    {
+        size_t r = 0;
+        for (i = 0; i < n_secs; i++) {
+            if (obj->secs[i].n_relocs == 0) {
+                continue;
+            }
+            name_off[1 + n_secs + r] = name_cur;
+            name_cur += (uint32_t)(4 + strlen(obj->secs[i].name) + 1);
+            r++;
+        }
+    }
+    name_off[symtab_idx] = name_cur;
+    name_cur += 8;
+    name_off[strtab_idx] = name_cur;
+    name_cur += 8;
+    name_off[shstrtab_idx] = name_cur;
+    name_cur += 10;
+    uint64_t shstrtab_len = name_cur;
+
+    /* 2. 节字节副本：REL 的加数要回填进字段 */
+    unsigned char **body =
+        (unsigned char **)xmalloc((n_secs ? n_secs : 1) * sizeof *body);
+    for (i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        body[i] = NULL;
+        if (s->type != LANG_SEC_PROGBITS || s->bytes.len == 0) {
+            continue;
+        }
+        body[i] = (unsigned char *)xmalloc(s->bytes.len);
+        memcpy(body[i], s->bytes.data, s->bytes.len);
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            const LangObjReloc *rel = &s->relocs[r];
+            uint32_t            et = elf32_reloc_type(rel->type);
+            if (et == 0) {
+                diag_error(NULL, 0,
+                           "ELF32 has no relocation for internal type %u",
+                           rel->type);
+                goto fail;
+            }
+            if (!elf32_patch_addend(body[i], s->bytes.len, rel->offset,
+                                    elf32_addend_width(et), rel->addend)) {
+                diag_error(NULL, 0,
+                           "relocation offset %u is past the end of section "
+                           "'%s'",
+                           rel->offset, s->name);
+                goto fail;
+            }
+        }
+    }
+
+    /* 3. 布局（ELF32 头 52 字节） */
+    uint32_t *data_off = (uint32_t *)xmalloc((n_secs ? n_secs : 1) *
+                                             sizeof *data_off);
+    uint32_t  off = (uint32_t)sizeof(Elf32Ehdr);
+    for (i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        uint64_t              a = s->align >= 1 ? s->align : 1;
+        if (s->size > 0) {
+            off = (uint32_t)align_up(off, a);
+            data_off[i] = off;
+        } else {
+            data_off[i] = 0;
+        }
+        if (s->type == LANG_SEC_PROGBITS) {
+            off += (uint32_t)s->bytes.len;
+        }
+    }
+    uint32_t *rel_off = (uint32_t *)xmalloc((n_secs ? n_secs : 1) *
+                                            sizeof *rel_off);
+    for (i = 0; i < n_secs; i++) {
+        if (obj->secs[i].n_relocs == 0) {
+            rel_off[i] = 0;
+            continue;
+        }
+        off = (uint32_t)align_up(off, 4);
+        rel_off[i] = off;
+        off += (uint32_t)obj->secs[i].n_relocs * (uint32_t)sizeof(Elf32Rel);
+    }
+    uint32_t symtab_off = (uint32_t)align_up(off, 4);
+    off = symtab_off + (uint32_t)(obj->n_syms * sizeof(Elf32Sym));
+    uint32_t strtab_off = off;
+    uint32_t strtab_len = 1;
+    for (i = 1; i < obj->n_syms; i++) {
+        strtab_len += (uint32_t)strlen(obj->syms[i].name) + 1;
+    }
+    off += strtab_len;
+    uint32_t shstr_off = off;
+    off += (uint32_t)shstrtab_len;
+    uint32_t shoff = (uint32_t)align_up(off, 4);
+
+    /* 4. ELF header */
+    put_u8(out, 0x7F);
+    sbuf_puts(out, "ELF");
+    put_u8(out, ELF32_ELFCLASS32);
+    put_u8(out, ELF64_ELFDATA2LSB);
+    put_u8(out, ELF64_EV_CURRENT);
+    put_u8(out, 0); /* EI_OSABI */
+    for (int k = 0; k < 8; k++) {
+        put_u8(out, 0); /* EI_ABIVERSION + padding */
+    }
+    put_u16(out, ELF64_ET_REL);
+    put_u16(out, ELF32_EM_386);
+    put_u32(out, 1); /* e_version */
+    put_u32(out, 0); /* e_entry */
+    put_u32(out, 0); /* e_phoff */
+    put_u32(out, shoff);
+    put_u32(out, 0); /* e_flags */
+    put_u16(out, (uint16_t)sizeof(Elf32Ehdr));
+    put_u16(out, 0); /* e_phentsize */
+    put_u16(out, 0); /* e_phnum */
+    put_u16(out, (uint16_t)sizeof(Elf32Shdr));
+    put_u16(out, (unsigned)n_sh);
+    put_u16(out, (unsigned)shstrtab_idx);
+
+    /* 5. 节数据（已回填加数） */
+    for (i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        if (s->type != LANG_SEC_PROGBITS || s->size == 0) {
+            continue;
+        }
+        while (out->len < data_off[i]) {
+            put_u8(out, 0);
+        }
+        if (s->bytes.len > 0) {
+            sbuf_putn(out, (const char *)body[i], s->bytes.len);
+        }
+    }
+    /* 6. .rel.<name> */
+    for (i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        if (s->n_relocs == 0) {
+            continue;
+        }
+        while (out->len < rel_off[i]) {
+            put_u8(out, 0);
+        }
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            const LangObjReloc *rel = &s->relocs[r];
+            uint32_t            et = elf32_reloc_type(rel->type);
+            put_u32(out, rel->offset);
+            put_u32(out, ((uint32_t)rel->sym << 8) | et);
+        }
+    }
+    /* 7. .symtab */
+    while (out->len < symtab_off) {
+        put_u8(out, 0);
+    }
+    {
+        uint32_t no = 0;
+        for (i = 0; i < obj->n_syms; i++) {
+            const LangObjSym *s = &obj->syms[i];
+            put_u32(out, no);
+            put_u32(out, (uint32_t)s->offset);
+            put_u32(out, 0); /* st_size */
+            put_u8(out, (unsigned)((s->global ? ELF64_STB_GLOBAL
+                                              : ELF64_STB_LOCAL)
+                                        << 4) |
+                            (s->section_sym
+                                 ? ELF64_STT_SECTION
+                                 : (unsigned)s->sym_type));
+            put_u8(out, 0); /* st_other */
+            put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
+            no += (uint32_t)strlen(s->name) + 1;
+        }
+    }
+    /* 8. .strtab / .shstrtab */
+    sbuf_putc(out, '\0');
+    for (i = 1; i < obj->n_syms; i++) {
+        sbuf_puts(out, obj->syms[i].name);
+        sbuf_putc(out, '\0');
+    }
+    sbuf_putc(out, '\0');
+    for (i = 0; i < n_secs; i++) {
+        sbuf_puts(out, obj->secs[i].name);
+        sbuf_putc(out, '\0');
+    }
+    for (i = 0; i < n_secs; i++) {
+        if (obj->secs[i].n_relocs == 0) {
+            continue;
+        }
+        sbuf_puts(out, ".rel");
+        sbuf_puts(out, obj->secs[i].name);
+        sbuf_putc(out, '\0');
+    }
+    sbuf_puts(out, ".symtab");
+    sbuf_putc(out, '\0');
+    sbuf_puts(out, ".strtab");
+    sbuf_putc(out, '\0');
+    sbuf_puts(out, ".shstrtab");
+    sbuf_putc(out, '\0');
+
+    /* 9. 节头表（40 字节/项） */
+    while (out->len < shoff) {
+        put_u8(out, 0);
+    }
+    for (int k = 0; k < (int)sizeof(Elf32Shdr); k++) {
+        put_u8(out, 0); /* NULL 节头 */
+    }
+    for (i = 0; i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        put_u32(out, name_off[1 + i]);
+        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS
+                                    ? ELF64_SHT_NOBITS
+                                    : ELF64_SHT_PROGBITS));
+        put_u32(out, s->flags);
+        put_u32(out, 0); /* sh_addr */
+        put_u32(out, data_off[i]);
+        put_u32(out, (uint32_t)s->size);
+        put_u32(out, 0); /* sh_link */
+        put_u32(out, 0); /* sh_info */
+        put_u32(out, (uint32_t)(s->align >= 1 ? s->align : 1));
+        put_u32(out, 0); /* sh_entsize */
+    }
+    {
+        size_t r = 0;
+        for (i = 0; i < n_secs; i++) {
+            if (obj->secs[i].n_relocs == 0) {
+                continue;
+            }
+            put_u32(out, name_off[1 + n_secs + r]);
+            put_u32(out, ELF32_SHT_REL);
+            put_u32(out, 0); /* sh_flags */
+            put_u32(out, 0); /* sh_addr */
+            put_u32(out, rel_off[i]);
+            put_u32(out, (uint32_t)obj->secs[i].n_relocs *
+                             (uint32_t)sizeof(Elf32Rel));
+            put_u32(out, (uint32_t)symtab_idx);
+            put_u32(out, (uint32_t)(1 + i)); /* 目标节下标 */
+            put_u32(out, 4);
+            put_u32(out, (uint32_t)sizeof(Elf32Rel));
+            r++;
+        }
+    }
+    {
+        put_u32(out, name_off[symtab_idx]);
+        put_u32(out, ELF64_SHT_SYMTAB);
+        put_u32(out, 0);
+        put_u32(out, 0);
+        put_u32(out, symtab_off);
+        put_u32(out, (uint32_t)(obj->n_syms * sizeof(Elf32Sym)));
+        put_u32(out, (uint32_t)strtab_idx);
+        uint32_t first_global = (uint32_t)obj->n_syms;
+        for (i = 0; i < obj->n_syms; i++) {
+            if (obj->syms[i].global) {
+                first_global = (uint32_t)i;
+                break;
+            }
+        }
+        put_u32(out, first_global);
+        put_u32(out, 4);
+        put_u32(out, (uint32_t)sizeof(Elf32Sym));
+    }
+    {
+        put_u32(out, name_off[strtab_idx]);
+        put_u32(out, ELF64_SHT_STRTAB);
+        put_u32(out, 0);
+        put_u32(out, 0);
+        put_u32(out, strtab_off);
+        put_u32(out, strtab_len);
+        put_u32(out, 0);
+        put_u32(out, 0);
+        put_u32(out, 1);
+        put_u32(out, 0);
+    }
+    {
+        put_u32(out, name_off[shstrtab_idx]);
+        put_u32(out, ELF64_SHT_STRTAB);
+        put_u32(out, 0);
+        put_u32(out, 0);
+        put_u32(out, shstr_off);
+        put_u32(out, (uint32_t)shstrtab_len);
+        put_u32(out, 0);
+        put_u32(out, 0);
+        put_u32(out, 1);
+        put_u32(out, 0);
+    }
+
+    for (i = 0; i < n_secs; i++) {
+        free(body[i]);
+    }
+    free(body);
+    free(data_off);
+    free(rel_off);
+    free(name_off);
+    return true;
+
+fail:
+    for (i = 0; i < n_secs; i++) {
+        free(body[i]);
+    }
+    free(body);
+    free(name_off);
+    return false;
+}
+
 /* ---------------- COFF (win64) writer ---------------- */
 
 /* 节对齐 -> IMAGE_SCN_ALIGN_*（2 的幂；越界按 8192 截断，与链接器行为
@@ -488,6 +851,24 @@ static bool coff_reloc_type(uint32_t type, uint16_t *out) {
     }
 }
 
+/* 内部重定位类型（ELF 编号）-> COFF i386。COFF i386 没有 8/16 位类型
+ * （`IMAGE_REL_I386_DIR16/REL16` 存在但 PE 链接器不接受对象文件使用），
+ * 发射阶段已拒（ADR-0048 D5），这里是兜底。 */
+static bool coff_reloc_type32(uint32_t type, uint16_t *out) {
+    switch (type) {
+    case LANG_R_X86_64_32:
+    case LANG_R_X86_64_32S:
+        *out = COFF_REL_I386_DIR32;
+        return true;
+    case LANG_R_X86_64_PC32:
+    case LANG_R_X86_64_PLT32:
+        *out = COFF_REL_I386_REL32;
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* 字符串表：开头 4 字节是表长（含自身）。名字按需追加，返回相对表首的
  * 偏移（首个别名恒为 4）。 */
 static uint32_t coff_strtab_add(SBuf *tab, const char *name) {
@@ -497,7 +878,10 @@ static uint32_t coff_strtab_add(SBuf *tab, const char *name) {
     return off;
 }
 
-bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
+/* win64 与 win32 的磁盘结构完全同形（节头 40 / 符号 18 / 重定位 10），
+ * 只有 Machine 与重定位类型不同——共用一份实现，避免两份代码各自漂移。 */
+static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
+    const char  *fmt_name = is64 ? "win64" : "win32";
     const size_t n_secs = obj->n_secs;
     const size_t n_ir_syms = obj->n_syms;
 
@@ -595,7 +979,7 @@ bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
     const uint64_t strptr = symptr + (uint64_t)n_syms * COFF_SYM_LEN;
 
     /* 4. 文件头 */
-    put_u16(out, COFF_MACHINE_AMD64);
+    put_u16(out, is64 ? COFF_MACHINE_AMD64 : COFF_MACHINE_I386);
     put_u16(out, (unsigned)n_secs);
     put_u32(out, 0); /* TimeDateStamp：可复现，恒 0 */
     put_u32(out, (uint32_t)symptr);
@@ -647,11 +1031,13 @@ bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
         for (size_t r = 0; ok && r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
             uint16_t             ctype = 0;
-            if (!coff_reloc_type(rel->type, &ctype)) {
+            const bool mapped = is64 ? coff_reloc_type(rel->type, &ctype)
+                                     : coff_reloc_type32(rel->type, &ctype);
+            if (!mapped) {
                 diag_error(NULL, 0,
-                           "COFF (win64) has no relocation for internal "
+                           "COFF (%s) has no relocation for internal "
                            "type %u",
-                           rel->type);
+                           fmt_name, rel->type);
                 ok = false;
                 break;
             }
@@ -737,6 +1123,14 @@ bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
     free(rel_ptr);
     free(ir2coff);
     return ok;
+}
+
+bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
+    return coff_write(obj, out, true);
+}
+
+bool lang_obj_write_win32(const LangObj *obj, SBuf *out) {
+    return coff_write(obj, out, false);
 }
 
 /* ================================================================
@@ -827,6 +1221,33 @@ static bool macho_reloc_type(uint32_t type, uint32_t *out_type, bool *pcrel,
     }
 }
 
+/* 内部类型 -> (pcrel, length)。Mach-O i386 只有 VANILLA(0)，语义全在
+ * pcrel/length 里（ADR-0048 D6）。与 macho64 相反，**32 位绝对地址合法**。 */
+static bool macho_reloc_type32(uint32_t type, bool *pcrel, uint32_t *length) {
+    switch (type) {
+    case LANG_R_X86_64_32:
+    case LANG_R_X86_64_32S:
+        *pcrel = false;
+        *length = MACHO_RELOC_LEN_4;
+        return true;
+    case LANG_R_X86_64_PC32:
+    case LANG_R_X86_64_PLT32:
+        *pcrel = true;
+        *length = MACHO_RELOC_LEN_4;
+        return true;
+    case LANG_R_X86_64_16:
+        *pcrel = false;
+        *length = MACHO_RELOC_LEN_2;
+        return true;
+    case LANG_R_X86_64_8:
+        *pcrel = false;
+        *length = MACHO_RELOC_LEN_1;
+        return true;
+    default:
+        return false; /* R_X86_64_64 在发射阶段已被拒（ADR-0048 D4） */
+    }
+}
+
 static uint32_t macho_align_log2(uint64_t align) {
     uint32_t n = 0;
     while (align > 1 && n < 15) {
@@ -855,8 +1276,29 @@ static void macho_reloc_order(const LangObjSection *s, size_t *ord) {
     }
 }
 
-bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
-    size_t n_secs = obj->n_secs;
+/* 地址宽度随格式变：macho32 的地址/偏移字段是 4 字节。 */
+static void put_ptr(SBuf *b, uint64_t v, bool is64) {
+    if (is64) {
+        put_u64(b, v);
+    } else {
+        put_u32(b, (uint32_t)v);
+    }
+}
+
+/* macho64 与 macho32 共用一份实现：布局顺序、符号排序、节名映射与
+ * 重定位顺序完全一致，差别只有头/命令/节头/nlist 的字段宽度与重定位
+ * 类型。 */
+static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
+    size_t        n_secs = obj->n_secs;
+    const uint32_t hdr_len   = is64 ? (uint32_t)MACHO_HEADER_LEN
+                                    : (uint32_t)MACHO_HEADER_LEN_32;
+    const uint32_t seg_cmd   = is64 ? (uint32_t)MACHO_SEGMENT_CMD_LEN
+                                    : (uint32_t)MACHO_SEGMENT_CMD_LEN_32;
+    const uint32_t sec_len   = is64 ? (uint32_t)MACHO_SECTION_LEN
+                                    : (uint32_t)MACHO_SECTION_LEN_32;
+    const uint32_t nlist_len = is64 ? (uint32_t)MACHO_NLIST_LEN
+                                    : (uint32_t)MACHO_NLIST_LEN_32;
+    const char    *fmt_name = is64 ? "macho64" : "macho32";
 
     /* 符号表：只收用户符号（Mach-O 没有节符号的概念） */
     size_t n_user = 0;
@@ -906,12 +1348,11 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
                                               sizeof *sec_flags);
 
     bool ok = true;
-    uint32_t seg_cmdsize = MACHO_SEGMENT_CMD_LEN +
-                           (uint32_t)(MACHO_SECTION_LEN * n_secs);
+    uint32_t seg_cmdsize = seg_cmd + (uint32_t)(sec_len * n_secs);
     uint32_t sizeofcmds = seg_cmdsize + (has_symtab ? MACHO_SYMTAB_CMD_LEN : 0);
 
     uint64_t addr = 0;
-    uint64_t foff = MACHO_HEADER_LEN + sizeofcmds;
+    uint64_t foff = hdr_len + sizeofcmds;
     for (size_t i = 0; ok && i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         if (!macho_section_names(s, sec_name[i], seg_name[i],
@@ -932,7 +1373,7 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
         }
     }
     uint64_t vmsize = addr;
-    uint64_t filesize = foff - (MACHO_HEADER_LEN + sizeofcmds);
+    uint64_t filesize = foff - (hdr_len + sizeofcmds);
 
     /* 重定位与符号表位置 */
     uint64_t rel_base = foff;
@@ -948,7 +1389,7 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
         }
     }
     uint64_t sym_off = rel_cur;
-    uint64_t str_off = sym_off + (uint64_t)n_user * MACHO_NLIST_LEN;
+    uint64_t str_off = sym_off + (uint64_t)n_user * nlist_len;
     uint64_t str_size = 1; /* 首字节 \0 */
     for (size_t i = 1; i < obj->n_syms; i++) {
         if (!obj->syms[i].section_sym) {
@@ -968,25 +1409,29 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
     }
 
     /* 1. 头 */
-    put_u32(out, MACHO_MAGIC_64);
-    put_u32(out, (uint32_t)MACHO_CPU_TYPE_X86_64);
-    put_u32(out, (uint32_t)MACHO_CPU_SUBTYPE_X86_64_ALL);
+    put_u32(out, is64 ? MACHO_MAGIC_64 : MACHO_MAGIC_32);
+    put_u32(out, (uint32_t)(is64 ? MACHO_CPU_TYPE_X86_64 : MACHO_CPU_TYPE_I386));
+    put_u32(out, (uint32_t)(is64 ? MACHO_CPU_SUBTYPE_X86_64_ALL
+                                 : MACHO_CPU_SUBTYPE_I386_ALL));
     put_u32(out, MACHO_FILETYPE_OBJECT);
     put_u32(out, has_symtab ? 2u : 1u); /* ncmds */
     put_u32(out, sizeofcmds);
     put_u32(out, 0); /* flags */
-    put_u32(out, 0); /* reserved */
+    if (is64) {
+        put_u32(out, 0); /* reserved：32 位头没有这个字段 */
+    }
 
-    /* 2. LC_SEGMENT_64 + 节头 */
-    put_u32(out, MACHO_LC_SEGMENT_64);
+    /* 2. LC_SEGMENT_64 / LC_SEGMENT + 节头 */
+    put_u32(out, is64 ? (uint32_t)MACHO_LC_SEGMENT_64
+                      : (uint32_t)MACHO_LC_SEGMENT);
     put_u32(out, seg_cmdsize);
     for (int k = 0; k < MACHO_NAME_MAX; k++) {
         put_u8(out, 0); /* segname 为空（MH_OBJECT 惯例） */
     }
-    put_u64(out, 0); /* vmaddr */
-    put_u64(out, vmsize);
-    put_u64(out, MACHO_HEADER_LEN + sizeofcmds); /* fileoff */
-    put_u64(out, filesize);
+    put_ptr(out, 0, is64); /* vmaddr */
+    put_ptr(out, vmsize, is64);
+    put_ptr(out, hdr_len + sizeofcmds, is64); /* fileoff */
+    put_ptr(out, filesize, is64);
     put_u32(out, 7); /* maxprot: rwx */
     put_u32(out, 7); /* initprot */
     put_u32(out, (uint32_t)n_secs);
@@ -1000,8 +1445,8 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
         for (int k = 0; k < MACHO_NAME_MAX; k++) {
             put_u8(out, (unsigned char)seg_name[i][k]);
         }
-        put_u64(out, sec_addr[i]);
-        put_u64(out, s->size);
+        put_ptr(out, sec_addr[i], is64);
+        put_ptr(out, s->size, is64);
         put_u32(out, sec_off[i]);
         put_u32(out, macho_align_log2(s->align >= 1 ? s->align : 1));
         put_u32(out, sec_reloff[i]);
@@ -1009,7 +1454,9 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
         put_u32(out, sec_flags[i]);
         put_u32(out, 0); /* reserved1 */
         put_u32(out, 0); /* reserved2 */
-        put_u32(out, 0); /* reserved3 */
+        if (is64) {
+            put_u32(out, 0); /* reserved3：32 位节头没有 */
+        }
     }
 
     /* 3. LC_SYMTAB（无符号时省略，ADR-0047 D6） */
@@ -1051,11 +1498,16 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
             uint32_t             rtype = 0;
             bool                 pcrel = false;
             uint32_t             length = 0;
-            if (!macho_reloc_type(rel->type, &rtype, &pcrel, &length)) {
+            /* 64 位用 X86_64_RELOC_* 区分类型；i386 只有 VANILLA(0)，
+             * 语义全在 pcrel/length（ADR-0048 D6）。 */
+            const bool mapped =
+                is64 ? macho_reloc_type(rel->type, &rtype, &pcrel, &length)
+                     : macho_reloc_type32(rel->type, &pcrel, &length);
+            if (!mapped) {
                 diag_error(NULL, 0,
-                           "Mach-O (macho64) has no relocation for internal "
+                           "Mach-O (%s) has no relocation for internal "
                            "type %u",
-                           rel->type);
+                           fmt_name, rel->type);
                 ok = false;
                 break;
             }
@@ -1122,7 +1574,8 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
                 put_u8(out, (unsigned)(undef ? 0 : s->section + 1));
                 put_u16(out, 0); /* n_desc */
                 /* n_value 是对象内的地址（节地址 + 节内偏移） */
-                put_u64(out, undef ? 0 : sec_addr[s->section] + s->offset);
+                put_ptr(out, undef ? 0 : sec_addr[s->section] + s->offset,
+                        is64);
             }
         }
         /* 字符串表 */
@@ -1156,4 +1609,12 @@ bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
     free(sec_flags);
     free(sec_reloff);
     return ok;
+}
+
+bool lang_obj_write_macho64(const LangObj *obj, SBuf *out) {
+    return macho_write(obj, out, true);
+}
+
+bool lang_obj_write_macho32(const LangObj *obj, SBuf *out) {
+    return macho_write(obj, out, false);
 }

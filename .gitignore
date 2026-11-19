@@ -14,6 +14,10 @@ docs/*.out
 /tests/report/index.html
 /tests/report/cases/
 
+# golden 用例的运行期临时产物（tests/unit_tests.py 的 `_temp_*` 前缀，
+# 漏删时不污染 git status；根因待单）
+/tests/golden/_temp_*
+
 # Python 字节码缓存（生成脚本相互导入产生）
 __pycache__/
 

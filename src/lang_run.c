@@ -111,28 +111,58 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
-        if (opt && opt->format == TATUM_FORMAT_ELF64) {
+        switch (opt ? opt->format : TATUM_FORMAT_BIN) {
+        case TATUM_FORMAT_ELF64:
             aopt.format = LANG_FMT_ELF64;
-        } else if (opt && opt->format == TATUM_FORMAT_WIN64) {
+            break;
+        case TATUM_FORMAT_WIN64:
             aopt.format = LANG_FMT_WIN64;
-        } else if (opt && opt->format == TATUM_FORMAT_MACHO64) {
+            break;
+        case TATUM_FORMAT_MACHO64:
             aopt.format = LANG_FMT_MACHO64;
-        } else {
+            break;
+        case TATUM_FORMAT_ELF32:
+            aopt.format = LANG_FMT_ELF32;
+            break;
+        case TATUM_FORMAT_WIN32:
+            aopt.format = LANG_FMT_WIN32;
+            break;
+        case TATUM_FORMAT_MACHO32:
+            aopt.format = LANG_FMT_MACHO32;
+            break;
+        case TATUM_FORMAT_BIN:
+        default:
             aopt.format = LANG_FMT_BIN;
+            break;
         }
         aopt.listing = list_file ? &listing : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
-            if (ok) {
+        if (ok) {
             SBuf out;
             sbuf_init(&out);
-            if (aopt.format == LANG_FMT_ELF64) {
+            switch (aopt.format) {
+            case LANG_FMT_ELF64:
                 ok = lang_obj_write_elf64(&obj, &out);
-            } else if (aopt.format == LANG_FMT_WIN64) {
+                break;
+            case LANG_FMT_WIN64:
                 ok = lang_obj_write_win64(&obj, &out);
-            } else if (aopt.format == LANG_FMT_MACHO64) {
+                break;
+            case LANG_FMT_MACHO64:
                 ok = lang_obj_write_macho64(&obj, &out);
-            } else {
+                break;
+            case LANG_FMT_ELF32:
+                ok = lang_obj_write_elf32(&obj, &out);
+                break;
+            case LANG_FMT_WIN32:
+                ok = lang_obj_write_win32(&obj, &out);
+                break;
+            case LANG_FMT_MACHO32:
+                ok = lang_obj_write_macho32(&obj, &out);
+                break;
+            case LANG_FMT_BIN:
+            default:
                 lang_obj_write_bin(&obj, &out);
+                break;
             }
             if (ok) {
                 ok = outfile_write_binary(output, out.data ? out.data : "",

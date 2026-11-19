@@ -218,6 +218,13 @@ static bool lang_fmt_is_obj(LangAsmFormat f) {
     return f != LANG_FMT_BIN;
 }
 
+/* 32 位对象格式（ADR-0048）：位宽、`[sym]` 语义与重定位表都与 64 位一套
+ * 不同，凡是要按位宽分派的判断都走这里。 */
+static bool lang_fmt_is_obj32(LangAsmFormat f) {
+    return f == LANG_FMT_ELF32 || f == LANG_FMT_WIN32 ||
+           f == LANG_FMT_MACHO32;
+}
+
 /* 供清单与诊断使用的格式名。 */
 static const char *lang_fmt_name(LangAsmFormat f) {
     switch (f) {
@@ -227,6 +234,12 @@ static const char *lang_fmt_name(LangAsmFormat f) {
         return "win64";
     case LANG_FMT_MACHO64:
         return "macho64";
+    case LANG_FMT_ELF32:
+        return "elf32";
+    case LANG_FMT_WIN32:
+        return "win32";
+    case LANG_FMT_MACHO32:
+        return "macho32";
     default:
         return "bin";
     }
@@ -1063,6 +1076,14 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
                       wbits);
         return false;
     }
+    if (a->format == LANG_FMT_WIN32 && narrow) {
+        /* COFF i386 同样只有 32 位重定位（ADR-0048 D5） */
+        diag_error_at(a->file, line, col,
+                      "COFF (win32) has no %d-bit relocation; widen "
+                      "the field or use -f elf32",
+                      wbits);
+        return false;
+    }
     if (a->format == LANG_FMT_MACHO64) {
         if (narrow) {
             diag_error_at(a->file, line, col,
@@ -1077,6 +1098,18 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
                           "Mach-O (macho64) has no 32-bit absolute "
                           "relocation; use a 64-bit absolute or "
                           "RIP-relative form");
+            return false;
+        }
+    }
+    if (lang_fmt_is_obj32(a->format)) {
+        /* 32 位格式一整套重定位里没有 64 位类型：`dq sym` 无法表达
+         * （NASM 只发一条 32 位重定位并警告零扩展，本实现拒收，
+         * ADR-0048 D4）。 */
+        if (type == LANG_R_X86_64_64) {
+            diag_error_at(a->file, line, col,
+                          "%s has no 64-bit relocation; use 'dd' or a "
+                          "64-bit output format",
+                          lang_fmt_name(a->format));
             return false;
         }
     }
@@ -2027,9 +2060,11 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         op->disp = e;
         op->disp_has_symbol = expr_has_symbol(e);
     }
-    /* elf64：无基址/变址且位移含符号 → 默认 RIP-relative。 */
-    if (lang_fmt_is_obj(a->format) && !op->base && !op->index &&
-        op->disp_has_symbol) {
+    /* 对象格式 + 无基址/变址 + 位移含符号 → 默认 RIP-relative。
+     * **只有 bits 64 有这种寻址方式**（ADR-0048 D3）：32 位格式下
+     * `[sym]` 是绝对的 disp32，重定位走 R_386_32 / DIR32 / VANILLA。 */
+    if (lang_fmt_is_obj(a->format) && a->bits == 64 && !op->base &&
+        !op->index && op->disp_has_symbol) {
         op->rip_rel = true;
     } else if (lang_fmt_is_obj(a->format) && (op->base || op->index) &&
                op->disp_has_symbol) {
@@ -2951,6 +2986,11 @@ static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
                     a->format == LANG_FMT_MACHO64)) {
         diag_error_at(a->file, t->line, t->col,
                       "format '%s' requires bits 64", lang_fmt_name(a->format));
+        return false;
+    }
+    if (v != 32 && lang_fmt_is_obj32(a->format)) {
+        diag_error_at(a->file, t->line, t->col,
+                      "format '%s' requires bits 32", lang_fmt_name(a->format));
         return false;
     }
     a->bits = (int)v;
@@ -4944,8 +4984,18 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
                       "absolute address form requires a constant offset");
         return false;
     }
-    int64_t v = 0;
-    if (!eval_maybe_symbol(a, op->disp, &v)) {
+    int64_t     v = 0;
+    bool        has_reloc = false;
+    const char *rname = NULL;
+    int         rsec = -1;
+    if (lang_fmt_is_obj(a->format) && a->pass == 2 && expr_has_symbol(op->disp)) {
+        /* 对象格式下绝对地址可以直接指向符号（`mov eax,[g]` 在 bits 32
+         * 命中 A1，32 位模式没有 RIP-relative，ADR-0048 D3）。常量部分
+         * 写进偏移字段，符号由重定位补齐——与 `dd g` 同口径。 */
+        if (!eval_write(a, op->disp, &v, &has_reloc, &rname, &rsec)) {
+            return false;
+        }
+    } else if (!eval_maybe_symbol(a, op->disp, &v)) {
         return false;
     }
     if (!disp_fits(v, off_w * 8)) {
@@ -4960,6 +5010,13 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
     }
     put8(b, f->opc);
     put_le(b, (uint64_t)v, off_w);
+    if (has_reloc) {
+        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len - off_w);
+        if (!reloc_add(a, a->cur, off, reloc_type_for_width(off_w), rname, rsec,
+                       v, op->line, op->col)) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -6976,7 +7033,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         if (!lang_fmt_is_obj(a->format)) {
             diag_error_at(a->file, s->line, s->col,
                           "section attributes require an object format "
-                          "(elf64, win64 or macho64)");
+                          "(elf64, win64, macho64, elf32, win32 or macho32)");
             return false;
         }
         size_t close = body + 1;
@@ -7062,7 +7119,9 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     lang_symtab_init(&a->syms);
     a->pass = 1;
     a->format = format;
-    a->bits = 64;
+    /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
+     * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
+    a->bits = lang_fmt_is_obj32(format) ? 32 : 64;
     a->sym_order = NULL;
     a->n_sym_order = 0;
     a->cap_sym_order = 0;
@@ -7187,7 +7246,7 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     if (!lang_fmt_is_obj(a->format)) {
         diag_error_at(a->file, s->line, s->col,
                       "'%s' requires an object format "
-                      "(elf64, win64 or macho64)", dir);
+                      "(elf64, win64, macho64, elf32, win32 or macho32)", dir);
         return false;
     }
     if (a->pass == 2) {
@@ -7274,7 +7333,7 @@ static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
     if (!lang_fmt_is_obj(a->format)) {
         diag_error_at(a->file, s->line, s->col,
                       "'type' requires an object format "
-                      "(elf64, win64 or macho64)");
+                      "(elf64, win64, macho64, elf32, win32 or macho32)");
         return false;
     }
     if (a->pass == 2) {

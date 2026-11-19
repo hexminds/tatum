@@ -104,14 +104,17 @@ static void usage(FILE *fp) {
         " to <file>\n"
         "                           ('-' = stdout; needs a different file"
         " than -o)\n"
-        "  -f, --format <bin|elf64|win64|macho64>\n"
+        "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>\n"
         "                           lang frontend output format (default:"
         " bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
         " object file,\n"
         "                           win64 a COFF AMD64 object, macho64 a"
         " Mach-O x86-64\n"
-        "                           object (both require bits 64)\n"
+        "                           object (all three require bits 64);"
+        " elf32/win32/macho32\n"
+        "                           are the i386 counterparts and require"
+        " bits 32\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -130,6 +133,12 @@ static const char *format_name(int format) {
         return "win64";
     case TATUM_FORMAT_MACHO64:
         return "macho64";
+    case TATUM_FORMAT_ELF32:
+        return "elf32";
+    case TATUM_FORMAT_WIN32:
+        return "win32";
+    case TATUM_FORMAT_MACHO32:
+        return "macho32";
     case TATUM_FORMAT_BIN:
     default:
         return "bin";
@@ -267,10 +276,17 @@ int cli_main(int argc, char **argv) {
                 format = TATUM_FORMAT_WIN64;
             } else if (strcmp(r.arg, "macho64") == 0) {
                 format = TATUM_FORMAT_MACHO64;
+            } else if (strcmp(r.arg, "elf32") == 0) {
+                format = TATUM_FORMAT_ELF32;
+            } else if (strcmp(r.arg, "win32") == 0) {
+                format = TATUM_FORMAT_WIN32;
+            } else if (strcmp(r.arg, "macho32") == 0) {
+                format = TATUM_FORMAT_MACHO32;
             } else {
                 fprintf(stderr,
                         "tatum: invalid format '%s' "
-                        "(expected 'bin', 'elf64', 'win64' or 'macho64')\n",
+                        "(expected 'bin', 'elf64', 'win64', 'macho64', "
+                        "'elf32', 'win32' or 'macho32')\n",
                         r.arg);
                 usage(stderr);
                 rc = 2;
