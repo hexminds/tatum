@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -58,6 +58,7 @@ tests/
 ├── check_doc_cpu_names.py  文档 cpu 名称与 cpus.dat 一致性检查（CTest: doc_cpu_names）
 ├── test-cases.cmake      每个 CTest 用例的说明数据（单一数据源，见 §4.5）
 ├── gen_test_docs.py      生成 docs/test-cases.md；--check 校验（CTest: test_docs_sync）
+├── gen_test_report.py    运行 CTest 并生成 HTML 测试报告（test-report 目标）
 ├── unit/                 单元测试（C，链接 tatum_core）
 │   ├── test.h            极简单元测试框架
 │   ├── test_strutil.c
@@ -93,8 +94,9 @@ tests/
 │   └── check_elf64_cross.py
 │                          tatum -f elf64 与 NASM -f elf64 的 readelf
 │                          语义对比（节/符号/重定位），用法见脚本 docstring
-└── report/
-    └── generate.cmake    HTML 测试报告生成脚本
+└── report/                HTML 测试报告的版式模板
+    ├── template.html      总览页模板
+    └── case.template.html 用例详情页模板
 ```
 
 单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行；
@@ -346,22 +348,33 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 
 - [`docs/test-cases.md`](test-cases.md)：逐用例说明文档，由
   `python tests/gen_test_docs.py` 重新生成，请勿手工编辑；
-- `tests/report/generate.cmake`：把同一说明渲染到 HTML 测试报告
-  （`test-report` 目标）的用例详情页「用例说明」面板。
+- `python tests/gen_test_report.py`：把同一说明（经
+  `gen_test_docs.parse_entries` 解析，与上一项共用解析器）渲染到
+  HTML 测试报告（`test-report` 目标）的用例详情页「用例说明」面板。
 
 CTest 用例 `test_docs_sync` 校验：数据文件覆盖全部注册用例且无多余
 条目、分组合法、重新生成的文档与已提交版本逐字节一致。
 
 ## 5. 报告
 
-`tests/report/generate.cmake` 读取 CTest 的 JUnit 输出，生成自包含
-HTML 报告：
+`tests/gen_test_report.py` 运行 CTest（`--output-junit` 取结果）并生成
+自包含 HTML 报告；版式在 `tests/report/template.html` 与
+`case.template.html` 中，脚本只负责取数与拼装：
 
 - 主报告：`tests/report/index.html`（统计、类型分布、筛选、分页）。
-- 每个用例的详情页：`tests/report/cases/<name>.html`，包含输入、
-  期望结果与实际输出；失败时附失败信息。
+- 每个用例的详情页：`tests/report/cases/<name>.html`，包含说明、测试
+  命令、输入、期望结果与实际输出；失败时附失败信息。
 
-报告即使存在失败用例也会生成，构建目标不会因测试失败而中断。
+报告即使存在失败用例也会生成，构建目标不会因测试失败而中断（脚本默认
+退出码 0，需要让 CI 感知失败时加 `--strict`）。
+
+也可脱离 CMake 直接运行，常用参数：
+
+```bash
+python tests/gen_test_report.py                          # 默认 temp/build-v2 + Debug
+python tests/gen_test_report.py -C Release --build-dir temp/build-rel
+python tests/gen_test_report.py --no-run                 # 复用已有 junit.xml 重新渲染
+```
 
 ## 6. 执行方式
 

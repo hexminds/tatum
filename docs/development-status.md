@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.18
+version: 1.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -148,6 +148,18 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-20 测试报告生成脚本改为 Python（TC-059）**：原
+   `tests/report/generate.cmake`（1500 余行 CMake 脚本，内嵌 HTML/CSS/JS）
+   换成 `tests/gen_test_report.py`，版式抽成
+   `tests/report/template.html` 与 `case.template.html` 两个模板文件，
+   脚本只做取数、拼装与写盘。用例说明复用 `gen_test_docs.parse_entries`
+   解析 `tests/test-cases.cmake`（与 `docs/test-cases.md` 同一数据源，
+   不再两处维护正则）；`test-report` 目标改为调用 Python，也可脱离 CMake
+   直接跑（`--build-dir`/`-C`/`--no-run`/`--strict`）。报告的信息结构、
+   样式、输出路径与「失败也出报告」的退出码语义不变。本次实测产出
+   **242 个用例、4 类分布**（1 例失败：`unit_python` 在受限执行环境里
+   撞上批量删除保护，清理临时文件被拒而判错，非代码回归；241/242）。
 
 1. **2026-11-20 `%assign` 保留纯字符常量（TC-058 / ADR-0050）**：用户探针
    `%assign ch 'ab'` + `db ch` 暴露出 preproc 把字符常量折成 `db 25185`，
@@ -1663,6 +1675,16 @@ tail -5 temp/ctest-debug.log
 
 Release 同理替换 `Debug`/`debug`；失败时只读对应日志末尾（如
 `tail -40 temp/build-debug.log`），不要整读日志。
+
+HTML 测试报告（跑全量测试并渲染 `tests/report/index.html`）：
+
+```sh
+python tests/gen_test_report.py                       # 默认 temp/build-v2 + Debug
+python tests/gen_test_report.py -C Release --build-dir temp/build-rel
+python tests/gen_test_report.py --no-run              # 复用已有 junit.xml 重渲染
+```
+
+也可用 `"$CMAKE" --build temp/build-v2 --config Debug --target test-report`。
 
 ## 文档地图
 

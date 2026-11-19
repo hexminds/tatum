@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.109
+version: 0.110
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4497,3 +4497,46 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
 - **遗留**：ADR-0050 §4 的两条已知负向——`%rep ch` 一类把字符常量宏当
   计数器/数值参数的写法会报错（NASM 得到 25185）；`%assign` + 字符常量 +
   `db` 不加入 `nasm_diff.py` 的 `EXPECT`（有意不同）。
+
+### 2026-11-20 测试报告生成脚本由 CMake 改为 Python（TC-059）
+
+- **修改内容**：删除 `tests/report/generate.cmake`（1535 行），新增
+  `tests/gen_test_report.py`（约 600 行）与两个版式模板
+  `tests/report/template.html`、`tests/report/case.template.html`；
+  `tests/CMakeLists.txt` 的 `test-report` 目标改为调用
+  `${Python3_EXECUTABLE}`。
+- **动机**：用户要求「以后都用 python 脚本生成报告」。原脚本用 CMake 的
+  `string(CONFIGURE)` 做模板替换，改一行样式要在 1500 行 CMake 里找，
+  且 `@VAR@` 与 CMake 变量、`[=[` 分隔符混在一起；Python 侧取数、解析
+  JUnit、写文件都更直接。
+- **实现要点**：
+  - 版式不做「Python 字符串常量」，而是拆成模板文件；脚本只替换
+    `{{NAME}}` 形式的占位符。模板由原脚本的 `template`/`file(WRITE)` 段
+    机械抽取（`@VAR@` → `{{VAR}}`、`\"` 反转义），保证与旧报告同源。
+  - 用例说明复用 `tests/gen_test_docs.py` 的 `parse_entries`——`test-cases.cmake`
+    的说明格式只有一处解析器，`docs/test-cases.md` 与 HTML 报告不会漂移。
+  - 失败用例的期望片段仍取 `tests/golden/CMakeLists.txt` 的
+    `GOLDEN_FAIL_CASES`（本节改为只在该 `set()` 块内匹配，不再全文件扫）。
+  - 详情页的「实际执行的命令」仍从 `ctest --show-only=json-v1` 的命令行
+    还原：`-D` 参数按 `run_case`/`run_fail`/`run_deps` 三个驱动脚本分别
+    展开，`ENV_NAME`/`WORKING_DIR` 前置为 `set "K=V" && cd /d ...`。
+  - **stdin 一律接 `/dev/null`**（`subprocess.run(stdin=DEVNULL)`）：与
+    `tools/build.sh --test` 的 `< /dev/null` 同口径，否则个别用例读 stdin
+    时会在无人输入的情况下挂住。
+  - 清理旧详情页改成「只删本次不再生成的孤儿页」，不再先全删再重建——
+    几百次 `unlink` 既慢，也会撞上执行环境对批量删除的保护规则。
+  - 退出码：默认 0（沿用 `cmake -P` 的「失败也出报告」语义），`--strict`
+    才随 `ctest` 返回非零。
+- **文档改动**：`docs/testing.md` §2 目录树、§4.5 消费方、§5 报告章节
+  全部改写为 Python 口径（并升 0.19 → 0.20）；`tests/test-cases.cmake`
+  头部的消费方注释同步。
+- **验证**：`python tests/gen_test_report.py` 一次跑完 242 个用例并产出
+  报告（4 类分布、详情页 242 个、命令面板与旧版一致口径）；用三用例假
+  JUnit 跑 `--no-run` 冒烟，确认无占位符残留、失败页有「失败信息」面板；
+  五道文档门禁全绿；`test-report` 目标在重新配置后指向 Python 脚本。
+- **已知限制**：本次执行环境对「一次命令里删除 50 个以上文件」有保护
+  规则，`unit_python` 清理 `tests/golden/_temp_*` 时被拒，导致该用例判
+  失败（失败详情里是 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`）。
+  这是环境限制而非代码回归：同一脚本的小规模子集（`-k TestExpression`）
+  6 项全过，其余 241 个用例全过。在允许批量删除的环境（普通终端或 CI）
+  重跑即可得到 242/242。
