@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.102
+version: 0.103
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -4178,3 +4178,38 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
 `MSB6003`——`link.write.1.tlog` 访问被拒绝）。加
 `CMAKE_BUILD_PARALLEL_LEVEL=6` 后同样内容 **12 分 29 秒**通过。结论与
 恢复手法已写进 `docs/09-operations.md` §3。
+
+## 2026-11-19 任务组 TC-052：构建脚本固化并行度与环境清理（附耗时归因勘误）
+
+**修改内容**：新增 `tools/build.sh`；`09-operations` §2 增加「推荐入口」、
+§3 改两行（耗时分解与 Defender 排除的可见性）。
+
+**勘误（上一轮归因不成立的一半）**：上一节把「全量构建 54 分 51 秒」的根因
+写成「串行链接**并且**每次写产物被杀软实时扫描一遍」，把两个因素并列成同等
+原因。用户追问「主文件夹不是已经在排除列表里了吗，不起作用吗」，重新做算术：
+
+| 口径 | 计算 | 实测 |
+| --- | --- | --- |
+| 串行 | 16 目标 × 约 3 分钟 + 编译 3 分钟 ≈ **51 分钟** | 54 分 51 秒 |
+| 6 路并行 | `ceil(16/6) × 3 + 3` ≈ **12 分钟** | 12 分 29 秒 |
+
+两种口径都与实测吻合，说明 **4.4 倍几乎全部来自并行化**，杀软扫描只是每条
+链接内部的常量开销。更关键的是「排除是否生效」这件事本身**不可核实**：非管理员
+会话读不到排除列表——`Get-MpPreference` 回 `N/A: Must be an administrator to
+view exclusions`，`HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths`
+同样拒绝访问——所以它既不能当论据，也不需要当论据。已把这一点单独写成 §3 的
+一行，免得下一个人顺着旧结论去折腾 Defender。
+
+**脚本**（`tools/build.sh`，L1）：`-c debug|release|both`、`-t <target>`、
+`-j <n>`（默认 6，可被 `CMAKE_BUILD_PARALLEL_LEVEL` 覆盖）、`-d <dir>`、
+`--test`。脚本内固化三件事：导出并行度、`unset` 代理变量与 `PYTHONPATH`、
+用 `vswhere` 定位 VS 自带的 `cmake`/`ctest`（本机 PATH 里没有独立 CMake）。
+`--test` 的 `ctest` 带 `< /dev/null`，避开 `unit_tests.py` 读 stdin 挂住那条坑。
+
+**验证**：`-t test_lang_asm` 在已最新时 **1 秒**返回；`-c debug --test` 与
+`-c release --test` 各 **239/239**（30 秒）；`--help` 由文件头注释生成，不会
+与正文两份不同步。
+
+**教训**：归因先做算术——把耗时拆成「次数 × 单次」，能解释总量的是主因，其余
+是次因；**不可核实的因素不能当论据**。上一轮把「杀软扫描」写进根因，代价是
+用户去查了一项本来就查不出结果的配置。

@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+#
+# tatum 统一构建入口。
+#
+# 为什么存在：本机「改一行数据表要构建近一小时」的主因是构建系统默认**串行**
+# 重链接 16 个单测可执行文件与 tatum（每条 1–3 分钟）。实测串行 54 分 51 秒、
+# 6 路并行 12 分 29 秒。并行度与环境清理都写死在这里，免得每次手敲 export
+# 漏一条就退回到一小时。口径与坑见 docs/09-operations.md §2、§3。
+#
+# 用法：
+#   tools/build.sh                          # Debug 全量（默认）
+#   tools/build.sh -c release               # Release 全量
+#   tools/build.sh -t test_lang_asm         # 开发期定向构建，收口才全量
+#   tools/build.sh -c both --test           # 两配置构建 + 各自全量 ctest
+#   tools/build.sh -j 8 -d temp/build-v2    # 覆盖并行度与构建目录
+#
+# 选项：
+#   -c, --config <debug|release|both>  默认 debug
+#   -t, --target <name>                cmake --build 的目标，默认全量
+#   -j, --jobs <n>                     并行度，默认 6（可用 CMAKE_BUILD_PARALLEL_LEVEL 覆盖）
+#   -d, --dir <path>                   构建目录，默认 debug=temp/build-v2、release=temp/build-rel
+#       --test                         构建后跑该配置的全量 ctest
+#   -h, --help
+#
+# 脚本做的三件事：
+#   1. export CMAKE_BUILD_PARALLEL_LEVEL（CMake 转成 MSBuild 的并行度）；
+#   2. unset 代理变量与 PYTHONPATH（不清理会得到假的「找不到 C 编译器」和
+#      Python 测试假失败，见 §3 前两条）；
+#   3. 定位 cmake/ctest——本机没有独立 CMake，回落 VS 安装目录里的那份。
+
+set -euo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+
+CONFIG=debug
+TARGET=""
+BUILD_DIR=""
+RUN_TEST=0
+JOBS=${CMAKE_BUILD_PARALLEL_LEVEL:-6}
+
+dir_for_config() {
+    case "$1" in
+        Debug)   printf '%s' "${BUILD_DIR:-temp/build-v2}" ;;
+        Release) printf '%s' "${BUILD_DIR:-temp/build-rel}" ;;
+    esac
+}
+
+# 用法直接取文件头注释，避免正文与 --help 两份不同步
+usage() {
+    awk 'NR > 2 { if ($0 ~ /^set -euo/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
+}
+
+# 优先用 PATH 里的 cmake；本机没有时回落到 VS 安装目录（vswhere 定位，
+# 不硬编码版本号，VS 升级后仍可用）。
+find_tool() {
+    local name=$1
+    if command -v "$name" >/dev/null 2>&1; then
+        command -v "$name"
+        return 0
+    fi
+
+    local vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+    if [ -x "$vswhere" ]; then
+        local root
+        root=$("$vswhere" -latest -products '*' \
+                   -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 \
+                   -property installationPath 2>/dev/null | tr -d '\r')
+        if [ -z "$root" ]; then
+            # 工作负载 ID 因版本而异，退一步只按安装路径找
+            root=$("$vswhere" -latest -products '*' \
+                       -property installationPath 2>/dev/null | tr -d '\r')
+        fi
+        if [ -n "$root" ]; then
+            if command -v cygpath >/dev/null 2>&1; then
+                root=$(cygpath -u "$root")
+            else
+                root=${root//\\//}
+            fi
+            local candidate="$root/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/$name.exe"
+            if [ -x "$candidate" ]; then
+                printf '%s' "$candidate"
+                return 0
+            fi
+        fi
+    fi
+
+    printf '找不到 %s：PATH 里没有，VS 安装目录下也没有。\n' "$name" >&2
+    printf '见 docs/09-operations.md §3「cmake / ctest 报 command not found」。\n' >&2
+    return 1
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -c|--config) CONFIG=${2:?}; shift 2 ;;
+        -t|--target) TARGET=${2:?}; shift 2 ;;
+        -j|--jobs)   JOBS=${2:?};   shift 2 ;;
+        -d|--dir)    BUILD_DIR=${2:?}; shift 2 ;;
+        --test)      RUN_TEST=1; shift ;;
+        -h|--help)   usage; exit 0 ;;
+        *) printf '未知参数：%s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+case "$CONFIG" in
+    debug)   CONFIGS="Debug" ;;
+    release) CONFIGS="Release" ;;
+    both)    CONFIGS="Debug Release" ;;
+    *) printf '配置只能是 debug / release / both，收到：%s\n' "$CONFIG" >&2; exit 2 ;;
+esac
+
+if [ "$CONFIG" = both ] && [ -n "$BUILD_DIR" ]; then
+    printf -- '-d 只适用于单一配置（两个配置需要各自的构建树）。\n' >&2
+    exit 2
+fi
+
+# 环境清理：不清理会得到「No CMAKE_C_COMPILER could be found」与 Python
+# 测试的假失败，两者都在 §3 登记过。
+unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY PYTHONPATH || true
+export CMAKE_BUILD_PARALLEL_LEVEL=$JOBS
+
+cd "$REPO_ROOT"
+
+CMAKE=$(find_tool cmake)
+CTEST=""
+if [ "$RUN_TEST" = 1 ]; then
+    CTEST=$(find_tool ctest)
+fi
+
+for cfg in $CONFIGS; do
+    dir=$(dir_for_config "$cfg")
+    if [ ! -f "$dir/CMakeCache.txt" ]; then
+        printf '构建目录 %s 未配置。先按 docs/09-operations.md §2 跑一次 cmake -S . -B %s。\n' \
+            "$dir" "$dir" >&2
+        exit 1
+    fi
+
+    build_args=(--build "$dir" --config "$cfg")
+    if [ -n "$TARGET" ]; then
+        build_args+=(--target "$TARGET")
+    fi
+
+    printf '==> cmake %s  [parallel=%s]\n' "${build_args[*]}" "$JOBS"
+    start=$(date +%s)
+    "$CMAKE" "${build_args[@]}"
+    printf '<== %s 构建完成，用时 %s 秒\n' "$cfg" "$(( $(date +%s) - start ))"
+
+    if [ "$RUN_TEST" = 1 ]; then
+        # stdin 必须重定向：tests/unit_tests.py 会执行 `tatum --no-config -`
+        # 读 stdin，后台管道不回 EOF 就整个挂住（§3 最后一行）。
+        printf '==> ctest --test-dir %s -C %s\n' "$dir" "$cfg"
+        start=$(date +%s)
+        "$CTEST" --test-dir "$dir" -C "$cfg" --output-on-failure < /dev/null
+        printf '<== %s 测试完成，用时 %s 秒\n' "$cfg" "$(( $(date +%s) - start ))"
+    fi
+done
