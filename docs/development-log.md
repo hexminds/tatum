@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.99
+version: 0.100
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,77 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-049：3DNow! 后缀编码种类与 26 个助记符
+
+**修改内容**：新增第十一种编码种类（`kind=10`）与规格 `3DNOW.<ss>/r`，
+登记 24 条 3DNow! 算术 + `femms` + `prefetch`。这是 TC-044 建立的
+「缺口助记符」清单的最后一块，做完清点归零。
+
+**这一族的编码形状是全库独一份。** `0F 0F /r` 的两个字节**本身不是指令**：
+ModRM 的 reg/rm 是常规的「`mm` 目的 / `mm` 或 `m64` 源」，真正决定这条指令
+做什么的是 ModRM（含 SIB/disp）**之后**的那个 imm8——AMD 叫它 opcode
+suffix。实测：
+
+| 源 | 字节 |
+| --- | --- |
+| `pfadd mm1, mm2` | `0F 0F CA 9E` |
+| `pfmul mm1, mm2` | `0F 0F CA B4` |
+| `pfadd mm1, qword [rax+8]` | `0F 0F 48 08 9E` |
+| `pfadd mm1, qword [rax+128]` | `0F 0F 88 80 00 00 00 9E` |
+
+最后一行正是关键：后缀在 **disp 之后**。`pfnacc` 是 `8A`、`pfpnacc` 是
+`8E`——我第一版按「8A/8E 是同一对的相邻值」猜过 `pfnacc`=8E，被 NASM 的
+整段 `cmp` 当场打回。
+
+**设计决定（ADR-0043）**：
+
+1. **后缀不走 `+ib`**。`+ib` 的整条链路（「末尾操作数必须是 imm8」的校验、
+   立即数种类与值域的匹配、`emit_trailing_imm8` 从操作数取值）都建立在
+   「它是个操作数」上。后缀不是操作数；若走 `+ib`，用户写错后缀会**静默
+   编出另一条指令**，而且要在三四处的校验里各开一个「3DNow! 例外」。
+   于是新增 `InsnForm.suffix` 字段，数据行写 `pfadd mm,mm/m64 3DNOW.9E/r`。
+2. **发射复用 `emit_legacy_modrm`**。它的职责就是「前缀 + `0F` + [38/3A] +
+   操作码 + ModRM + SIB + disp」，`map=1, opc=0x0F` 恰好产出 `0F 0F`；
+   3DNow! 与 SSE 的唯一差别是尾巴多一个固定字节，复制一套 ModRM 发射只会
+   让两边漂移。新增代码只有 6 行。
+3. **只允许 `/r`**：3DNow! 没有存储形式、没有 `/N` 组号、没有可组合前缀。
+   校验器强制操作数表恰为 `mm,mm/m64`，写错立即报错。
+4. **`femms` 与 `prefetch` 不进这个种类**。前者是 `0F 0E` 两字节（无 ModRM
+   无后缀），走既有 `FIXED`；后者是 AMD 的 `0F 0D /0`，与已有的 `prefetchw`
+   （`/1`）、`prefetchwt1`（`/2`）同组同映射，走既有 `SSE`。两者的门控都用
+   `amd3dnow`——`0F 0D /0` 是 AMD 随 3DNow! 引入的，Intel 至今没有这个编码。
+   这造成 `prefetch`（`amd3dnow`）与 `prefetchw`（`sse`）门控不对称，已记入
+   `development-status.md` 遗留表：后者真正的门控该是独立的特征位。
+
+**`pmulhrw` 是唯一没有 NASM 对拍的一条。** NASM 3.02 直接报
+`instruction expected, found 'pmulhrw mm1'`——3.x 把这个词条删了。判据与
+`sysretq` 那条一致：**助记符名以厂商手册为准**（3DNow! 不在 Intel SDM 里，
+权威是 AMD APM Vol 3，`PMULHRW` 在 `0F 0F /r B7` 上确实存在），NASM 只是
+逐字节对拍的基线，它删掉某个词条不构成「这条指令不存在」的证据。字节由
+iced-x86 回读确认（`0F 0F CA B7` → `pmulhrw mm1, mm2`）。
+
+**执行命令与结果**：
+- 整段 `cmp` 与 NASM 3.02 逐字节一致：24 条寄存器形式 94 字节；内存形式
+  与 SIB/disp 63 字节（含 `[rax+128]` 的 disp32、`[r8]` 的 REX.B、
+  `[rax+rbx*4+16]` 的 SIB）；`bits 32` 22 字节；`bits 16` 16 字节。
+- iced 回读全部四段 46 条：解回同名（别名两处：`0F 0D /0` 被 iced 显示为
+  `prefetch_exclusive`，`pmulhrw` 正常）。
+- 覆盖探针 `coverage_probe.py`：196 例 `tatum_err` **51 → 2**、`same`
+  140 → **189**；剩余两条是刻意不登记的 `sysretq` 与刻意拒收的
+  `vgetexpss` 三操作数写法。TC-044 建立的缺口清点**结案**。
+- Debug ctest **239/239**；五道门禁全绿。
+- 助记符 1172 → **1198**、形式 2423 → **2449**、`test_lang_asm` 8361 →
+  **8435**（68 条正例 + 6 条负例）。
+
+**生成物 diff 的规模提醒**：`InsnForm` 加了 `suffix` 字段，designated
+initializer 让既有行**只多一个 `.suffix = 0x00`**，但 diff 覆盖全部 2449 行
+文本。审阅时看的是「既有行只多了这一项」而不是逐行读——这一点写进
+ADR-0043 §4 的负面后果里。
+
+**遗留问题**：`prefetchw`/`prefetchwt1` 的门控过宽（挂 `sse`，实际是
+CPUID.80000001H:ECX 的独立位）；GFNI 一族（`vgf2p8affineqb` 等）未登记，
+不在本清单内。两条都已进 `development-status.md` 遗留表。
 
 ## 2026-11-19 任务组 TC-048：AVX-512 补口 24 条
 

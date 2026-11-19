@@ -11779,6 +11779,161 @@ static void run_tests(void) {
     /* vgetexpss 按 SDM 两操作数：三操作数是 NASM 的写法，本实现不收 */
     asm_fail_msg("vgetexpss xmm0, xmm1, xmm2\n", "expects 2 operands");
 
+    /* 3DNow!（TC-049 / ADR-0043）：`0F 0F /r` 之后跟一个**固定后缀字节**，
+     * 它决定这条指令是 pfadd 还是 pfmul，排在 ModRM/SIB/disp **之后**。
+     * 24 条后缀全部取自 NASM 3.02 实测（每条独立组装逐字节比对）；
+     * `pmulhrw` 例外——NASM 3.02 已不认这个助记符，字节由 iced-x86
+     * 回读确认（ADR-0043 D6）。寄存器形式的 ModRM 恒为 C0+reg*8+rm。 */
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x9E};
+        asm_ok("pfadd mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x9A};
+        asm_ok("pfsub mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xAA};
+        asm_ok("pfsubr mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xB4};
+        asm_ok("pfmul mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x96};
+        asm_ok("pfrcp mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xA6};
+        asm_ok("pfrcpit1 mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xB6};
+        asm_ok("pfrcpit2 mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x97};
+        asm_ok("pfrsqrt mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xA7};
+        asm_ok("pfrsqit1 mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xAE};
+        asm_ok("pfacc mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x90};
+        asm_ok("pfcmpge mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xB0};
+        asm_ok("pfcmpeq mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xA0};
+        asm_ok("pfcmpgt mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xA4};
+        asm_ok("pfmax mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x94};
+        asm_ok("pfmin mm1, mm2\n", w, sizeof w);
+    }
+    {
+        /* 8A 是 pfnacc、8E 是 pfpnacc——两个数字挨着，容易写反 */
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x8A};
+        asm_ok("pfnacc mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x8E};
+        asm_ok("pfpnacc mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xBF};
+        asm_ok("pavgusb mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x0D};
+        asm_ok("pi2fd mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x0C};
+        asm_ok("pi2fw mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x1D};
+        asm_ok("pf2id mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0x1C};
+        asm_ok("pf2iw mm1, mm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xBB};
+        asm_ok("pswapd mm1, mm2\n", w, sizeof w);
+    }
+    {
+        /* 唯一没有 NASM 对拍的一条：NASM 3.02 不认这个助记符，
+         * 字节（0F 0F /r B7）由 iced-x86 回读确认。 */
+        const unsigned char w[] = {0x0F, 0x0F, 0xCA, 0xB7};
+        asm_ok("pmulhrw mm1, mm2\n", w, sizeof w);
+    }
+    /* 后缀排在 disp **之后**：`[rax+8]` 是 `0F 0F 48 08 9E`，不是 `… 9E 08` */
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0x48, 0x08, 0x9E};
+        asm_ok("pfadd mm1, qword [rax+8]\n", w, sizeof w);
+    }
+    {
+        /* 位移不压缩（3DNow! 没有 disp8 元组），128 就是 disp32 */
+        const unsigned char w[] = {0x0F, 0x0F, 0x88, 0x80, 0x00, 0x00, 0x00,
+                                   0x9E};
+        asm_ok("pfadd mm1, qword [rax+128]\n", w, sizeof w);
+    }
+    {
+        /* 内存基址可以是 r8-r15：REX.B 照常发射，mm 自身不产生 REX */
+        const unsigned char w[] = {0x41, 0x0F, 0x0F, 0x38, 0x9A};
+        asm_ok("pfsub mm7, qword [r8]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0x44, 0x98, 0x10, 0xB4};
+        asm_ok("pfmul mm0, qword [rax+rbx*4+16]\n", w, sizeof w);
+    }
+    /* 三种模式编码一致（3DNow! 没有模式相关的编码位） */
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0x08, 0x9E};
+        asm_ok("bits 32\npfadd mm1, [eax]\n", w, sizeof w);
+    }
+    {
+        /* 这里 ModRM(0x1F) 与后缀(0x1C) 恰好长得像同一个字节，不是重复 */
+        const unsigned char w[] = {0x0F, 0x0F, 0x1F, 0x1C};
+        asm_ok("bits 16\npf2iw mm3, [bx]\n", w, sizeof w);
+    }
+    /* femms 不是后缀族：`0F 0E` 两字节，走 FIXED */
+    {
+        const unsigned char w[] = {0x0F, 0x0E};
+        asm_ok("femms\n", w, sizeof w);
+    }
+    /* prefetch 是 AMD 的 `0F 0D /0`（不是 SSE），门控在 amd3dnow 上 */
+    {
+        const unsigned char w[] = {0x0F, 0x0D, 0x00};
+        asm_ok("prefetch [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0F, 0xC1, 0x9E};
+        asm_ok("bits 32\ncpu athlon\npfadd mm0, mm1\n", w, sizeof w);
+    }
+    /* 能力门控：K6-2 起才有 3DNow!，Pentium II 没有 */
+    asm_fail_msg("bits 32\ncpu pentium2\npfadd mm0, mm1\n", "3DNow!");
+    asm_fail_msg("bits 32\ncpu pentium2\nprefetch [eax]\n", "3DNow!");
+    /* 操作数形状：目的恒为 mm，源必须是 mm 或 8 字节内存 */
+    asm_fail_msg("pfadd mm1, xmm2\n", "mm register");
+    asm_fail_msg("pfadd mm1\n", "expects 2 operands");
+
     /* AMD 侧：Zen 3 有 VAES 但无 AVX-512 */
     {
         const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};

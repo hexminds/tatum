@@ -66,7 +66,8 @@
 #             靠 RegDef.mmx 区分）；mm/m64 为 mm 或 64 位内存。
 #     m32bcst/m64bcst  32/64 位内存，必须带 {1toN} 广播装饰符
 #             （编码 EVEX.b）。
-# - 编码规格分七类：
+# - 编码规格分十一类：VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR /
+#   MOFFS / ENTER / 3DNOW——见下：
 #   VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s|/n)[+ib]
 #     flag    NDS | NDD | NDS3 | W | L0 | L1，可组合、顺序无关：
 #             NDS 第二操作数写入 VEX.vvvv；NDD 第一操作数写入
@@ -133,6 +134,11 @@
 #     +st 栈寄存器形式：ModRM = 基字节 + st(i).code（基字节低 3
 #         位必须为 0）；操作数表须恰有一个 st，其余为 st0。
 #     WAIT 表示先发射 0x9B（如 fstsw 的 9B DF E0）。
+#   3DNOW.<后缀字节>/r
+#     3DNow! 形式：发射 `0F 0F` + ModRM（+SIB/disp）+ 后缀字节。
+#     后缀是**指令身份**（AMD 的 opcode suffix），不是立即数操作数，
+#     源码里不写它；操作数表必须是 `mm,mm/m64`。只允许 /r（3DNow!
+#     没有存储形式、没有 /N 组号、没有可组合前缀）。ADR-0043。
 #   GPR.[flag.]*<map>:<操作码>(/r|/N|/n|/o|/s)[+立即数]
 #     通用寄存器形式：操作数宽度由 gpr/gprm 族或固定宽度类型推导，
 #     宽度 2 发射 0x66，宽度 8 发射 REX.W；D64 表示默认 64 位操作数
@@ -1427,6 +1433,10 @@ prefetchnta m SSE.NP.0F:18/0 sse
 prefetcht0  m SSE.NP.0F:18/1 sse
 prefetcht1  m SSE.NP.0F:18/2 sse
 prefetcht2  m SSE.NP.0F:18/3 sse
+# AMD 的 PREFETCH 是 0F 0D /0，与同组号的 prefetchw(/1)、prefetchwt1(/2)
+# 共用映射与组号；Intel 至今没有 /0 这个编码，故门控用 amd3dnow 而不是
+# sse（ADR-0043 D5）。
+prefetch    m  SSE.NP.0F:0D/0 amd3dnow
 # ---------------- SSE4.2/ABM/BMI 位计数 ----------------
 
 popcnt r16,r16/m16 SSE.F3+66.0F:B8/r popcnt
@@ -3001,3 +3011,51 @@ cvtpd2pi    mm,xmm/m128             SSE.66.0F:2D/r              sse2
 cvttpd2pi   mm,xmm/m128             SSE.66.0F:2C/r              sse2
 movq2dq     xmm,mm                  SSE.F3.0F:D6/r              sse2
 movdq2q     mm,xmm                  SSE.F2.0F:D6/r              sse2
+
+# ---------------- D7 3DNow!（0F 0F /r + 后缀 imm8；ADR-0043） ----------
+#
+# 编码形状在全仓库里独一份：`0F 0F /r` 这两个字节**本身不是指令**，
+# ModRM 的 reg/rm 是常规的「mm 目的 / mm 或 m64 源」，真正决定这条
+# 指令做什么的是 ModRM（含 SIB/disp）**之后**的那个 imm8——AMD 叫它
+# opcode suffix。所以编码规格写 `3DNOW.<后缀>/r`，后缀进 InsnForm.suffix，
+# 用户永远不写它（写 `pfadd mm1, mm2` 就够了）。
+#
+# 后缀表全部取自 NASM 3.02 实测（每条在独立目录组装、逐字节比对）：
+#   9E pfadd    9A pfsub    AA pfsubr   B4 pfmul    96 pfrcp   A6 pfrcpit1
+#   B6 pfrcpit2 97 pfrsqrt  A7 pfrsqit1 AE pfacc    90 pfcmpge B0 pfcmpeq
+#   A0 pfcmpgt  A4 pfmax    94 pfmin    8A pfnacc   8E pfpnacc BF pavgusb
+#   0D pi2fd    0C pi2fw    1D pf2id    1C pf2iw    BB pswapd  B7 pmulhrw
+#
+# pmulhrw 是唯一没有 NASM 对拍的一条：NASM 3.02 已不认这个助记符
+# （`instruction expected`），字节由 iced-x86 回读确认（`0F 0F CA B7` →
+# `pmulhrw mm1, mm2`）。助记符集合以 AMD APM Vol 3 为准，见 ADR-0043 D6。
+#
+# femms 不在这里：它是 `0F 0E` 两字节、无 ModRM 无后缀，走 FIXED。
+# 全部 24 条算术 + femms 都挂在 amd3dnow 上。
+
+femms       void                    FIXED.0F0E                  amd3dnow
+
+pfadd       mm,mm/m64               3DNOW.9E/r                 amd3dnow
+pfsub       mm,mm/m64               3DNOW.9A/r                 amd3dnow
+pfsubr      mm,mm/m64               3DNOW.AA/r                 amd3dnow
+pfmul       mm,mm/m64               3DNOW.B4/r                 amd3dnow
+pfrcp       mm,mm/m64               3DNOW.96/r                 amd3dnow
+pfrcpit1    mm,mm/m64               3DNOW.A6/r                 amd3dnow
+pfrcpit2    mm,mm/m64               3DNOW.B6/r                 amd3dnow
+pfrsqrt     mm,mm/m64               3DNOW.97/r                 amd3dnow
+pfrsqit1    mm,mm/m64               3DNOW.A7/r                 amd3dnow
+pfacc       mm,mm/m64               3DNOW.AE/r                 amd3dnow
+pfcmpge     mm,mm/m64               3DNOW.90/r                 amd3dnow
+pfcmpeq     mm,mm/m64               3DNOW.B0/r                 amd3dnow
+pfcmpgt     mm,mm/m64               3DNOW.A0/r                 amd3dnow
+pfmax       mm,mm/m64               3DNOW.A4/r                 amd3dnow
+pfmin       mm,mm/m64               3DNOW.94/r                 amd3dnow
+pfnacc      mm,mm/m64               3DNOW.8A/r                 amd3dnow
+pfpnacc     mm,mm/m64               3DNOW.8E/r                 amd3dnow
+pavgusb     mm,mm/m64               3DNOW.BF/r                 amd3dnow
+pi2fd       mm,mm/m64               3DNOW.0D/r                 amd3dnow
+pi2fw       mm,mm/m64               3DNOW.0C/r                 amd3dnow
+pf2id       mm,mm/m64               3DNOW.1D/r                 amd3dnow
+pf2iw       mm,mm/m64               3DNOW.1C/r                 amd3dnow
+pswapd      mm,mm/m64               3DNOW.BB/r                 amd3dnow
+pmulhrw     mm,mm/m64               3DNOW.B7/r                 amd3dnow

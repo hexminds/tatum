@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.58
+version: 0.59
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -2062,7 +2062,24 @@ symbol            refs
   （`bits 32` 下 `vaesenc zmm1, zmm2, zmm3` 编出 `62 …`，而 0x62 在 32 位
   模式是 BOUND 的操作码，实机必然 #UD）。现在 EVEX 形式在匹配阶段按模式
   排除，报 `instruction 'vpcompressd' is not available in 32-bit mode`。
-  剩余缺口为：3DNow!（`amd3dnow`，无实施计划）。
+  3DNow! 已补齐（TC-049）：24 条算术 + `femms` + `prefetch`。这一族的
+  编码形状是全库独一份——`0F 0F /r` 的 `0F 0F` 本身不是指令，ModRM 的
+  reg/rm 是常规的「`mm` 目的 / `mm` 或 `m64` 源」，真正决定做加法还是
+  乘法的是 ModRM（含 SIB/disp）**之后**的那个 imm8（AMD 叫 opcode
+  suffix）：`pfadd mm1, mm2` = `0F 0F CA 9E`、`pfmul mm1, mm2` =
+  `0F 0F CA B4`、`pfadd mm1, qword [rax+8]` = `0F 0F 48 08 9E`。后缀是
+  **编码细节、用户不写**，因此字面上看数据行是
+  `pfadd mm,mm/m64 3DNOW.9E/r`——这是新加的第十种编码种类（ADR-0043）。
+  `femms` 不属这一族（`0F 0E`，无 ModRM 无后缀），`prefetch` 也不属
+  （AMD 的 `0F 0D /0`，与 `prefetchw` 同组），两者走既有种类。门控统一
+  用 `amd3dnow`——`0F 0D /0` 是 AMD 在 K6-2 一代随 3DNow! 引入的、
+  Intel 至今没有这个编码，所以 `prefetch` 与 `prefetchw`（门控 `sse`）
+  在这里不对称，是因为后者真正的门控该是一个独立的特征位（见
+  `development-status.md` 遗留表）。`pmulhrw` 是唯一没有 NASM 对拍的一条：
+  NASM 3.02 已不认这个助记符，字节由 iced-x86 回读确认——助记符集合以
+  AMD APM 为准，NASM 只是逐字节对拍的基线。
+  至此 TC-044 建立的「缺口助记符」清点归零（只余刻意不登记的 `sysretq`
+  与刻意拒收的 `vgetexpss` 三操作数写法）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

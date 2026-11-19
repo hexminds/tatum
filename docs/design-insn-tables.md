@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -239,6 +239,46 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-19：3DNow! 的「后缀 imm8」编码种类（TC-049 / ADR-0043）
+
+**这是本项目第一次遇到「ModRM 之后跟一个固定字节」的编码形状。** 3DNow!
+的 `0F 0F /r` 里，`0F 0F` 两个字节本身不是指令，Reg/rm 是常规的「mm 目的 /
+mm 或 m64 源」，真正决定这条指令做什么的是 ModRM（含 SIB/disp）**之后**的
+那个 imm8（AMD 的 opcode suffix）：`pfadd … 9E`、`pfmul … B4`。
+
+十种编码种类里没有一个表达得了：`FIXED` 没有 ModRM；`SSE` 的 `+ib` 是
+**用户写的立即数操作数**，而这里后缀是编码的一部分；`X87` 的指令身份在
+转义字节、`GPR` 在组号，位置都不对。
+
+于是新增 `kind=10` 与规格 `3DNOW.<ss>/r`：
+
+| 项 | 取值 |
+| --- | --- |
+| 生成器解析 | `ENC_3DNOW_RE = ^3DNOW\.([0-9A-Fa-f]{2})/r$` |
+| 编译结果 | `kind=10, map=1, opc=0x0F, pp=0, w=0, ext=0xFF, suffix=<ss>` |
+| 新字段 | `InsnForm.suffix`（`unsigned char`，designated initializer 加入，既有行零影响） |
+| 发射 | 复用 `emit_legacy_modrm(map=1, opc=0x0F, …)`，随后 `put8(suffix)`——共 6 行 |
+| 校验 | 操作数表必须恰为 `mm,mm/m64`；只允许 `/r` |
+
+**为什么后缀不走 `+ib`。** `+ib` 的整条链路（「末尾操作数必须是 imm8」的
+校验、立即数种类与值域的匹配、`emit_trailing_imm8` 从操作数取值）都建立在
+「它是个操作数」上。后缀不是操作数，走 `+ib` 就要在三四处的校验里都开一个
+「但 3DNow! 例外」的口子；而且用户写错后缀会**静默编出另一条指令**。
+
+**为什么复用 `emit_legacy_modrm`。** 它的职责就是「前缀 + `0F` + [38/3A] +
+操作码 + ModRM + SIB + disp」，`map=1, opc=0x0F` 恰好产出 `0F 0F`。3DNow!
+与 SSE 的唯一差别是尾巴多一个固定字节，复制一套 ModRM 发射只会让两边漂移。
+
+**顺带的两个判据。** `femms` 是 `0F 0E`（无 ModRM、无后缀），走既有
+`FIXED`；`prefetch` 是 AMD 的 `0F 0D /0`，走既有 `SSE`，门控用 `amd3dnow`
+而非 `sse`（Intel 至今没有 `/0` 这个编码）。`pmulhrw` 是唯一没有 NASM 对拍
+的一条——NASM 3.02 已不认这个助记符，字节由 iced-x86 回读确认；助记符集合
+以 AMD APM 为准，NASM 只是逐字节对拍的基线。
+
+**结果**：助记符 1172 → **1198**、形式 2423 → **2449**、`test_lang_asm`
+8361 → **8435**；覆盖探针的 `tatum_err` 51 → **2**（`sysretq` 刻意不登记、
+`vgetexpss` 三操作数刻意拒收），TC-044 建立的缺口清点就此结案。
 
 ### 2026-11-18：远指针的符号求值（TC-028 / ADR-0027）
 

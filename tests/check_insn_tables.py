@@ -94,6 +94,15 @@ BAD_ROWS = [
     ("CR/DR/TR 没有 rm 角色，不能作 /s 的第一操作数（ADR-0022）",
      "vfoo cr,cr GPR.0F:20/s -",
      "memory-capable"),
+    ("3DNOW 只允许 /r（没有存储形式与组号，ADR-0043）",
+     "vfoo mm,mm/m64 3DNOW.9E/s -",
+     "unsupported encoding spec"),
+    ("3DNOW 的操作数表必须恰为 mm,mm/m64（ADR-0043）",
+     "vfoo r32,r32/m32 3DNOW.9E/r -",
+     "mm,mm/m64"),
+    ("3DNOW 的后缀必须是两位十六进制（ADR-0043）",
+     "vfoo mm,mm/m64 3DNOW.9E0/r -",
+     "unsupported encoding spec"),
 ]
 
 # 正向用例：(描述, 追加的数据行, 期望出现在生成输出中的片段；
@@ -134,6 +143,13 @@ GOOD_ROWS = [
      "vfoo gpr32,cr GPR.N66.N64.0F:20/s -",
      ".no66 = 1, .op16 = 0, .op32 = 0, .only64 = 0, "
      ".n64 = 1"),
+    ("3DNOW 编译成 kind=10（ADR-0043）",
+     "vfoo mm,mm/m64 3DNOW.9E/r -",
+     ".kind = 10,"),
+    ("3DNOW 的后缀落进 suffix 字段，操作码固定为 0F 0F（ADR-0043）",
+     "vfoo mm,mm/m64 3DNOW.9E/r -",
+     ".map = 1, .opc = 0x0F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, "
+     ".l = 0xFF, .store = 0, .kind = 10,"),
 ]
 
 

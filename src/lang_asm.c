@@ -5023,6 +5023,23 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
     unsigned char opc[1] = {f->opc};
 
+    if (f->kind == 10) {
+        /* 3DNow!：`0F 0F /r` 之后跟一个**固定**后缀字节（指令身份），
+         * 它排在 ModRM/SIB/disp **之后**，所以既不能走 +ib（那是操作数），
+         * 也不能走 emit_trailing_imm8（它从操作数取值）。`0F 0F` 就是
+         * 「0F 转义 + 操作码 0F」，因此 ModRM 发射直接复用 SSE 那条路径，
+         * 这里只补后缀一个字节。REX 不会发射（mm 只有 0–7），0x66 也不会
+         * 发射（pp=NP）。ADR-0043。 */
+        if (!emit_legacy_modrm(a, b, 1, 0, false, reg_field, 0x0F, rm,
+                               (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
+                               rmd->kind == OPK_MMX, rm_vec_w, rm_mem_w,
+                               d->mn, line, col)) {
+            return false;
+        }
+        put8(b, f->suffix);
+        return true;
+    }
+
     if (f->kind == 1) {
         /* 传统 SSE 形式：reg/rm 角色与 VEX 的 /r、/N、/s 相同。 */
         if (!emit_legacy_modrm(a, b, f->map, f->pp, f->w != 0, reg_field,

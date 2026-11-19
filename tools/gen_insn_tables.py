@@ -420,6 +420,13 @@ ENC_X87_RE = re.compile(
     r"^X87\.((?:WAIT\.)?)([Dd][89A-Fa-f]):([0-9A-Fa-f]{1,2})(/m|\+st)$"
 )
 
+# 3DNow! 形式：3DNOW.<后缀字节>/r。
+#   0F 0F /r 之后的 imm8 是**指令身份字节**（AMD 叫 opcode suffix），不是
+#   立即数操作数：它决定这条指令是 pfadd 还是 pfmul，用户不可见。故单列
+#   一个编码种类（kind=10）与一个 InsnForm.suffix 字段，不复用 `+ib`。
+#   只允许 /r：3DNow! 没有存储形式、没有 /N 组号、没有可组合前缀。
+ENC_3DNOW_RE = re.compile(r"^3DNOW\.([0-9A-Fa-f]{2})/r$")
+
 # 通用寄存器形式：GPR.[D64.|D16.][N66.][B16.|B64.]<映射>:<操作码>
 #                    (/r|/N|/n|/o|/s|/f)[+立即数]。
 #   /r  ModRM.reg = 第一操作数，rm = 最后一个非立即数操作数；
@@ -580,7 +587,7 @@ class Form:
                  sae: int = 0, op16: int = 0, op32: int = 0,
                  only64: int = 0, b16: int = 0, b64: int = 0,
                  b32: int = 0, d16: int = 0, n64: int = 0,
-                 ia: int = 0) -> None:
+                 ia: int = 0, suffix: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -620,6 +627,7 @@ class Form:
         self.b32 = b32
         self.b64 = b64
         self.d16 = d16
+        self.suffix = suffix
 
 
 # ---------------------------------------------------------------------------
@@ -783,6 +791,7 @@ def parse() -> list[Form]:
         er = 0
         sae = 0
         imm = 0
+        suffix = 0
         modrm = 1
         br = 0
         opc2 = 0
@@ -992,6 +1001,19 @@ def parse() -> list[Form]:
                                         w = 0
                                         l = L_AUTO
                                 if not m:
+                                    m = ENC_3DNOW_RE.match(enc)
+                                    if m:
+                                        kind = 10
+                                        suffix = int(m.group(1), 16)
+                                        flags = []
+                                        pp = 0
+                                        map_ = 1
+                                        opc = 0x0F
+                                        store = nomodrm = ib = False
+                                        ext = 0xFF
+                                        w = 0
+                                        l = L_AUTO
+                                if not m:
                                     m = ENC_GPR_RE.match(enc)
                                     if not m:
                                         fail(lineno,
@@ -1181,6 +1203,11 @@ def parse() -> list[Form]:
                 else:
                     if last < 0 or ops[last] not in RM_TYPES:
                         fail(lineno, "no operand can serve as ModRM.rm")
+        elif kind == 10:
+            # 3DNow! 恒为「mm 目的 + mm/m64 源」，没有别的形状。
+            if len(ops) != 2 or ops[0] != "mm" or \
+                    ops[1] not in ("mm", "mm/m64"):
+                fail(lineno, "3DNOW forms must be written as 'mm,mm/m64'")
         elif nomodrm:
             if ops:
                 fail(lineno, "/n forms must not declare operands")
@@ -1243,7 +1270,7 @@ def parse() -> list[Form]:
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
-                          b32=b32, ia=ia))
+                          b32=b32, ia=ia, suffix=suffix))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1346,7 +1373,8 @@ typedef struct {
                            * 5=直接分支（BR.）、6=EVEX 前缀（+disp8 压缩）、
                            * 7=远指针立即跳转（FAR.：opcode+off16+seg16）、
                            * 8=绝对地址内存（MOFFS.：opcode+offs16，无 ModRM）、
-                           * 9=双立即数（ENTER.：opcode+imm16+imm8） */
+                           * 9=双立即数（ENTER.：opcode+imm16+imm8）、
+                           * 10=3DNow!（0F 0F /r + ModRM + 后缀 imm8） */
     unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
     unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
     unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */
@@ -1377,6 +1405,8 @@ typedef struct {
     unsigned char bcst;   /* kind=6：匹配时所要求的 {1toN} 数量（0=不限） */
     unsigned char er;     /* kind=6：接受 {rn,rd,ru,rz}-sae 嵌入式舍入 */
     unsigned char sae;    /* kind=6：接受裸 {sae} */
+    unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
+                           * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
@@ -1452,7 +1482,7 @@ def generate(forms: list[Form]) -> str:
                      ".imm = %d, "
                      ".modrm = %d, .br = %d, .ia = %d, .opc2 = 0x%02X, "
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
-                     ".er = %d, .sae = %d, "
+                     ".er = %d, .sae = %d, .suffix = 0x%02X, "
                      ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
@@ -1465,7 +1495,7 @@ def generate(forms: list[Form]) -> str:
                         f.modrm,
                         f.br, f.ia, f.opc2, f.tuple, f.nomask, f.lig,
                         f.bcst,
-                        f.er, f.sae,
+                        f.er, f.sae, f.suffix,
                         feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.8
+version: 1.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -84,7 +84,8 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   （SSE4a）落地时新增 `+ib2` 双立即数后缀（`InsnForm.ib` 由布尔改为
   计数 0/1/2，FR-63）；D6（MMX）落地时新增 `mm` 寄存器类与
   `mm`/`mm/m64` 类型词（`RegDef.mmx` 把 mm 与掩码寄存器区分开，
-  FR-64）。**D 组（D1–D6）收口**，仅剩 3DNow! 未列入计划。
+  FR-64）。**D 组（D1–D6）收口**；当时未列入计划的 3DNow! 已由
+  TC-049 / ADR-0043 补齐（新增第十一种编码种类）。
 - **16 位模式已可用**：`bits 16` 产出 8086 系 16 位代码（默认操作数
   16 位、16 位寻址、rel16 分支、段寄存器、8086 基础指令）；64 位模式
   的字节零变化。移位/循环移位的计数为常量 1
@@ -129,6 +130,28 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-19 3DNow! 后缀编码种类与 26 个助记符（TC-049 / ADR-0043）**：
+   本仓库第一种「ModRM 之后跟一个固定字节」的编码形状。`0F 0F /r` 的
+   这两个字节本身不是指令，ModRM 的 reg/rm 是常规的「`mm` 目的 / `mm` 或
+   `m64` 源」，真正决定做加法还是乘法的是 ModRM（含 SIB/disp）**之后**的
+   imm8——AMD 叫它 opcode suffix：`pfadd mm1, mm2` = `0F 0F CA 9E`、
+   `pfmul … B4`、`pfadd mm1, qword [rax+8]` = `0F 0F 48 08 9E`（后缀在
+   disp **之后**，这正是不走 `+ib` 的原因：`+ib` 是用户写的操作数）。
+   既有十种编码种类都表达不了：`FIXED` 没有 ModRM、`SSE` 的 `+ib` 是
+   操作数、`X87` 与 `GPR` 的指令身份分别在转义字节与组号。于是新增
+   `kind=10` 与规格 `3DNOW.<ss>/r`：后缀进新增的 `InsnForm.suffix` 字段
+   （C99 designated initializer 加入，既有 2423 行只多一个 `.suffix = 0`），
+   发射复用 `emit_legacy_modrm(map=1, opc=0x0F)` 再 `put8(suffix)`——只 6 行，
+   因为 `0F 0F` 就是「`0F` 转义 + 操作码 `0F`」。`femms` 不属这一族
+   （`0F 0E`，无 ModRM 无后缀，走 `FIXED`），`prefetch` 也不属（AMD 的
+   `0F 0D /0`，与 `prefetchw` 同组，走 `SSE`），两条都用 `amd3dnow` 门控。
+   `pmulhrw` 是唯一没有 NASM 对拍的一条——NASM 3.02 已删掉这个助记符，
+   字节由 iced-x86 回读确认；助记符集合以 AMD APM 为准（3DNow! 不在 SDM
+   里），NASM 只是逐字节对拍的基线。助记符 1172 → **1198**、形式 2423 →
+   **2449**、`test_lang_asm` 8361 → **8435**。覆盖探针 `tatum_err`
+   51 → **2**（只剩刻意不登记的 `sysretq` 与刻意拒收的 `vgetexpss`
+   三操作数写法），TC-044 建立的缺口清点就此结案。
 
 1. **2026-11-19 AVX-512 补口 24 条（TC-048）**：广播 `vpbroadcastb/w`、
    压缩/扩展 `vpcompressd/q`/`vpexpandd/q`、`vp2intersectd/q`、
@@ -1410,6 +1433,9 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
 | `vfpclassps/pd` 普通内存源 | 无宽度前缀时按 128 位编码，与 NASM 一致；需要 256/512 位源时须写宽度前缀或改用广播形式 | 行为已定，文档已注明 |
 | 64 位操作数的立即数长度择优 | **已实施**（TC-033 / ADR-0032 D1）：非负且 ≤ `0xFFFFFFFF` 走零扩展短形式 `B8+r id`，负数走 `C7/iz`，超界走 `B8/io`。仍不做的是内存目的（`C7 /0` 已是唯一编码） | 收口 |
+| `prefetchw`/`prefetchwt1` 的门控过宽 | 两条挂在 `sse` 上，但它们不是 SSE 指令：PREFETCHW 是 CPUID.80000001H:ECX 的独立位（AMD K6-2 起、Intel Broadwell 起），`0F 0D /2`（PREFETCHWT1）只有 Intel Knights Landing 有。同批新增的 `prefetch`（`0F 0D /0`）已按 AMD 来源门控到 `amd3dnow`，因此这一组**门控不对称** | 正确做法是新增独立的 `prefetchw` 特征位（`cpus.dat` 追加键，位序只许追加）；`syntax` §9.7 已写明不对称的原因 |
+| GFNI 一族（`vgf2p8affineqb`/`vgf2p8mulb` 等）未登记 | 不在 TC-044 建立的缺口清单内（清单是按当时的候选写法量的），属独立扩展 | 需要时单独一批，纯数据行 |
+| 3DNow! 的 `pmulhrw` 只有 iced 验证 | NASM 3.02 删掉了这个助记符，无第二份字节基线 | 若引入第二个解码器或 NASM 恢复该词条，补对拍（ADR-0043 §5） |
 | `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |
 | `vmovq` 的 **EVEX** 侧仍把 GPR 与内存合成一处 | `xmm16+` 或带掩码时走 EVEX 的 `r64/m64` 行，内存形式用 `W1` 而 SDM 写 `WIG`；**长度无差**（EVEX 前缀固定 4 字节），只差 W 位，语义相同 | TC-044 / ADR-0042 D4 明确不做；要做需另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | 本批验证期间两次各见 43 个（每次全量 ctest 后），随后三次为 0，根因未定位；文件是 `unit_tests.py` golden 帮助函数的临时输出，均未被 `.gitignore` 覆盖，会让 `git status` 变脏 | 待定位；临时清理 `rm -f tests/golden/_temp_*.tmp` |
@@ -1460,16 +1486,16 @@ TC-026（`b1d65e8` + `7ec4845`）、TC-027、TC-028、TC-029、TC-030 与 TC-031
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 2764 行（含注释）；2285 个形式、1064 个助记符 |
+| `insns.dat` 数据行 | 3061 行（含注释）；2449 个形式、1198 个助记符 |
 | 操作数类型词 | 82 个 |
-| 编码规格 | 9 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS） |
+| 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
 | CTest 用例 | 239（Debug/Release 均全通过；单元测试 15 个） |
-| `test_lang_asm` 检查项 | 8149（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+| `test_lang_asm` 检查项 | 8435（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 86 份（`check_docs.py` 实测）；1337 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 41 条（另有 1 份模板） |
+| 受控文档 | 89 份（`check_docs.py` 实测）；1376 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 43 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
