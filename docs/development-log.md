@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.111
+version: 0.112
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4565,3 +4565,34 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   两份受控文档升版（0.8 / 0.21）。
 - **未采纳**：改 `tests/unit_tests.py` 让临时产物复用固定文件名（删除量降到个位数）
   与在 `~/.workbuddy/settings.json` 加 `delete: allow` 路径规则，用户选择只登记不改代码。
+
+### 2026-11-20 `%assign` 恢复纯数值语义并在折叠处告警（TC-060 / ADR-0051）
+
+- **背景**：同日用户复核 ADR-0050 的落地效果，判定「`%assign` 不该存字符串」。
+  实测证据：`%assign ch 'ab'` + `db ch` 端到端写 `61 62`（ASCII 字符，2 字节），
+  NASM 只写 `61`；`%assign ch 'abcdefgh'` + `db ch` 写出 8 字节，`db` 的宽度
+  校验被完全绕过；而 `%if ch`、`%rep ch` 仍按 25185 求值（`%rep` 重复 25185 次）。
+  即「保留原文」只影响 `db/dw/dd/dq` 四个数据指令——语义取决于谁引用它。
+- **修改内容**：`src/preproc.c` 的 `MK_NUM` 分支删除 `m->kind = MK_LAZY`
+  例外，一律 `expr_eval` 后存 `int64`；折叠前宏体恰为单个字符常量记号时，
+  在**定义点**发一条 `diag_warn`：
+  `character constant 'ab' folded into 25185 in '%assign ch'; use %define for a string macro`。
+  判据仍是「单个记号」，`'ab' + 0` 这类参与运算的写法不告警。
+- **顺序**：仍先 `expr_eval` 再判形态——空常量、超 8 字节、双引号三处校验
+  都在求值里；先判形态会让它们绕过校验（TC-058 的偏离项已记过这笔）。
+- **不动的部分**：`db ch` 维持 ADR-0031 D2 的报错（`value 25185 out of range
+  for db`，无产物），**不**改成 NASM 的告警后截断——那会连带放开 `db 256`、
+  `dw 70000` 等全部越界场景；`src/expr.c` 的字符常量打包规则也不动。
+- **ADR**：`adr/0051-assign-charconst-numeric-warning.md` 新建（D1–D4）；
+  `adr/0050-assign-charconst-preserve.md` 置 `Superseded` 并加一条更正
+  （其 §4 原称 `%rep ch` 会报参数类型错误，实测是重复 25185 次，不报错）；
+  `adr/README.md` 索引同步。
+- **测试**：`golden_assign` 四行期望恢复 `25185`；`test_assign_charconst_*`
+  六例（折叠数值四宽度、告警断言、`'ab' + 0` 不告警、8 字节上限、9 字节与
+  双引号负例）；`test_directives` 的字符常量一例改用 `run_warn` 并断言
+  `last_msg`，`'ab' + 1` 一例仍 `run_ok`（681 项）。
+- **文档**：`macro-system.md` §3.1 的 `MK_NUM` 条目改回「没有例外」并补告警；
+  `keywords.md` §3.5 换成「没有字符串宏」+ 告警示例；`test-cases.cmake` 的
+  `golden_assign` 说明改为「折成数值 25185」。
+- **验证**：`unset PYTHONPATH` 后 Debug 全量 ctest **242/242**（33.6 s，含
+  之前被判失败的 `unit_python`），五道门禁全绿（97 docs / 51 ADRs / 242 用例）。

@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -88,18 +88,27 @@ source_of_truth: true
 - `MK_EAGER`（`%xdefine`/`%ixdefine`）：定义点先展开宏体，保存
   展开结果。
 - `MK_NUM`（`%assign`/`%iassign`）：定义点展开并求值为 int64，只
-  保存数值；调用时展开为十进制字面量。**唯一例外**是展开结果恰好为
-  单个字符常量记号（`'ab'`）：此时宏按 `MK_LAZY` 形态保存原文，调用时
-  原样展开（ADR-0050）。字符常量在表达式中仍是 1..8 字节小端打包的
-  整数，参与运算（`'ab' + 1` → 25186）时照常求值。
-- 该例外的动机是宽度语义：`db` 对字符串是逐字节写出、对数值只接受
-  −128..255，若 `%assign ch 'ab'` 折成 `db 25185` 就必然越界；而
-  `dw`/`dd`/`dq` 又恰好放得下，同一份源在四种宽度上语义分裂。保留
-  原文后 `%assign` 与 `%define` 对字符常量同构（`db ch` → `61 62`）。
-  NASM 在同一路径折成数值、`db` 告警后截断，这是有意偏离（ADR-0050 D3）。
-- 长度校验先于「保留原文」判定：超过 8 字节的字符常量（`'abcdefghi'`）
-  报 `character constant too long (max 8 bytes)`，因为校验走表达式求值。
-  NASM 只告警并截取前 8 字节。表达式中的双引号字符串同样报错。
+  保存数值；调用时展开为十进制字面量。**没有例外**——字符常量在
+  表达式中是 1..8 字节小端打包的整数（`'ab'` → 25185），`%assign ch 'ab'`
+  存的就是 25185，展开为 `db 25185`（ADR-0051 D1）。
+- 折叠字符常量时在**定义点**发一条警告，指向字符串宏的正确写法
+  （ADR-0051 D2）：
+
+  ```
+  test.tasm:1: warning: character constant 'ab' folded into 25185 in
+               '%assign ch'; use %define for a string macro
+  ```
+
+  判据是「宏体恰好是单个字符常量记号」：`'ab' + 0` 这类参与运算的
+  写法属于求值意图，不告警。告警不阻断构建。
+- 因此 `%assign ch 'ab'` 后 `db ch` 会报 `value 25185 out of range for db`
+  （ADR-0031 D2 的不静默出码），而 `dw`/`dd`/`dq ch` 的字节与 NASM
+  完全相同。要按字符逐字节写出，用 `%define ch 'ab'` 或直接 `db 'ab'`。
+  NASM 的 `%assign` 路径同样折成 25185，只是 `db` 处告警后截断——那是
+  本项目的既有偏离，不是本次引入的。
+- 长度校验由表达式求值完成：超过 8 字节的字符常量（`'abcdefghi'`）
+  报 `character constant too long (max 8 bytes)`；NASM 只告警并截取
+  前 8 字节。表达式中的双引号字符串同样报错。
 
 定义时丢弃宏体中的注释与 `%dnl` 之后的内容；`%N` 在此阶段转换为
 参数记号并校验 N 不超过形参个数。形参列表中的名字也在此时完成

@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -222,14 +222,22 @@ db cat(12, 34)      ; → db 1234
 
 ```
 %assign TOTAL 1 + 2 * 3   ; db TOTAL → 7
-%assign ch 'ab'           ; 单字符常量例外：原文保留，db ch → 61 62
+%assign ch 'ab'           ; 数值 25185，并告警提示改用 %define
 ```
 
-**单字符常量例外**：宏体恰好是一个字符常量（`'ab'`）时按原文保存，
-调用时原样展开，与 `%define` 一致（ADR-0050）。因此 `db ch` 逐字节
-写出 `61 62`，`dw/dd/dq ch` 同宽写出；若折成数值就是 `db 25185`，
-必然越界。参与运算（`%assign n 'ab' + 1`）时仍按 1..8 字节小端打包
-求值（25186）。
+**没有字符串宏**：`%assign` 只存数值，`%assign ch 'ab'` 存的就是
+25185（字符常量按 1..8 字节小端打包），展开为 `db 25185`。折叠时在
+定义点发一条警告（ADR-0051）：
+
+```
+test.tasm:1: warning: character constant 'ab' folded into 25185 in
+             '%assign ch'; use %define for a string macro
+```
+
+想按字符逐字节写出，用 `%define ch 'ab'`（`db ch` → `61 62`）或直接
+写 `db 'ab'`；`%assign` 路径下 `db ch` 会按值域报错（ADR-0031 D2），
+`dw`/`dd`/`dq ch` 则与 NASM 字节一致。参与运算的写法（`'ab' + 1` →
+25186）属于求值意图，不告警。
 
 字符常量上限 8 字节（`dq` 的表达能力）：`'abcdefghi'` 报
 `character constant too long (max 8 bytes)`；NASM 这里只告警并截取
