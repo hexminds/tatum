@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.7
+version: 1.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -129,6 +129,31 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-19 AVX-512 补口 24 条（TC-048）**：广播 `vpbroadcastb/w`、
+   压缩/扩展 `vpcompressd/q`/`vpexpandd/q`、`vp2intersectd/q`、
+   `vpmadd52luq/huq`、`vpmultishiftqb`、`vdbpsadbw`，以及标量/打包的
+   `vscalef*`/`vgetexp*`/`vreduce*`/`vrndscale*`。三条实测结论：
+   ① **广播族先 VEX 后 EVEX**（表序即优先级）——xmm/ymm 目的在 AVX2 就有
+   5 字节 VEX，写 EVEX 会多 1 字节；`vpbroadcastd/q` 原本只有 EVEX 行，
+   顺带补了 VEX 行（这条差 1 字节的成套性缺陷先前没被发现）；
+   ② **`vpcompress*` 的目的在 ModRM.rm**（`8B C8` = `vpcompressd zmm0,
+   zmm1`），与 `vpexpand*` 的 `/r` 相反，照直觉写会编出方向相反的字节；
+   ③ 标量组只有 `vscalefss/sd` 是 NDS，`vgetexp*`/`vreduce*`/`vrndscale*`
+   是**两操作数**、vvvv 保留——NASM 3.02 的 `vgetexpss` 只认三操作数写法
+   并把 vvvv 编成 op1（与 SDM 的「保留 1111」冲突），故这两条按 SDM 实现、
+   不与 NASM 对拍（记入 `comparison/nasm-gap-analysis` §7）。`vreduce*`/
+   `vrndscale*` 在 **0F3A**（带 imm8）不是 0F38，这条我第一版推错了。
+   **同时修掉更早的静默错码**：EVEX 形式此前在 16/32 位模式照发不误
+   （`bits 32` 下 `vaesenc zmm1, zmm2, zmm3` 编出 `62 …`；0x62 在 32 位
+   模式是 BOUND 的操作码，实机必然 #UD），现在匹配阶段按模式排除。
+   新增 `[isa]` 键 `avx512ifma`/`avx512vbmi`/`avx512vp2intersect`（父级
+   `avx512f`/`avx512bw`，`ortho`），给 `icelake`/`tigerlake`/
+   `sapphirerapids`/`zen4` 补键。助记符 1148 → **1172**、形式 2382 →
+   **2423**、features 50 → **53**。验证：探针 196 例 `tatum_err` 65 → 51
+   （仅剩 3DNow! 25 + `prefetch` + 刻意不登记的 `sysretq`）；整段对拍
+   三个文件逐字节一致（主段 221 字节 / 广播族 83 / `bits 32` 的 VEX 21）；
+   iced 回读含 `vgetexp*` 两条；`test_lang_asm` 8301 → **8361**。
 
 1. **2026-11-19 x87 环境/状态块、FCMOVcc 与 FXSAVE/MXCSR（TC-047）**：
    20 条（`fcmovb/be/e/u` 与四个 `n` 变体、`fldenv`/`fstenv`/`fnstenv`/

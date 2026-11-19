@@ -2285,6 +2285,59 @@ vscalefps   vzx,vzx,m32bcst  EVEX.NDS.66.0F38:2C/r.T4  avx512f
 vscalefpd   vzx,vzx,vzx/mvzx EVEX.NDS.W.ER.66.0F38:2C/r.TFV avx512f
 vscalefpd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:2C/r.T8  avx512f
 
+# ---------------- AVX-512 B1.8：标量算术、规约与舍入（TC-048） ----------------
+# 标量形式都是 LLIG（LL 被硬件忽略，也不受 AVX512VL 门控），元组按元素
+# 宽度取 T4/T8。**vvvv 的角色在这一组里不一样**：
+#   vscalefss/sd 是三操作数 NDS（vvvv=op1，SDM 与 NASM 都如此）；
+#   vgetexpss/sd、vreducess/sd、vrndscaless/sd 是**两操作数**形式，
+#   EVEX.vvvv 保留为 1111。
+# NASM 3.02 只认 `vgetexpss xmm0, xmm1, xmm2` 这种三操作数写法，并把
+# vvvv 编成 op1（`62 F2 75 …`），与 SDM 的保留值不符；本实现按 SDM 走
+# 两操作数（`62 F2 7D …`），故这两条**不与 NASM 对拍**（判据见
+# comparison/nasm-gap-analysis §7，行为由 iced 回读确认）。
+vscalefss   xmm,xmm,xmm/m32 EVEX.NDS.LIG.66.0F38:2D/r.T4 avx512f
+vscalefsd   xmm,xmm,xmm/m64 EVEX.NDS.LIG.W.66.0F38:2D/r.T8 avx512f
+vgetexpss   xmm,xmm/m32     EVEX.LIG.SAE.66.0F38:43/r.T4 avx512f
+vgetexpsd   xmm,xmm/m64     EVEX.LIG.W.SAE.66.0F38:43/r.T8 avx512f
+vreduceps   vzx,vzx/mvzx,imm8 EVEX.66.0F3A:56/r+ib.TFV avx512dq
+vreduceps   vzx,m32bcst,imm8  EVEX.66.0F3A:56/r+ib.T4  avx512dq
+vreducepd   vzx,vzx/mvzx,imm8 EVEX.W.66.0F3A:56/r+ib.TFV avx512dq
+vreducepd   vzx,m64bcst,imm8  EVEX.W.66.0F3A:56/r+ib.T8  avx512dq
+vreducess   xmm,xmm/m32,imm8  EVEX.LIG.66.0F3A:57/r+ib.T4 avx512dq
+vreducesd   xmm,xmm/m64,imm8  EVEX.LIG.W.66.0F3A:57/r+ib.T8 avx512dq
+vrndscaleps vzx,vzx/mvzx,imm8 EVEX.66.0F3A:08/r+ib.TFV avx512f
+vrndscaleps vzx,m32bcst,imm8  EVEX.66.0F3A:08/r+ib.T4  avx512f
+vrndscalepd vzx,vzx/mvzx,imm8 EVEX.W.66.0F3A:09/r+ib.TFV avx512f
+vrndscalepd vzx,m64bcst,imm8  EVEX.W.66.0F3A:09/r+ib.T8  avx512f
+vrndscaless xmm,xmm/m32,imm8  EVEX.LIG.66.0F3A:0A/r+ib.T4 avx512f
+vrndscalesd xmm,xmm/m64,imm8  EVEX.LIG.W.66.0F3A:0B/r+ib.T8 avx512f
+
+# ---------------- AVX-512 B1.9：IFMA / VBMI / 字节偏差和（TC-048） ----------------
+# VPMADD52* 只有 qword 元素（W1），VPMULTISHIFTQB 同理；VDBPSADBW 是
+# 字节双字段和，元组 FVM、无广播形式。
+vpmadd52luq vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:B4/r.TFV avx512ifma
+vpmadd52luq vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:B4/r.T8  avx512ifma
+vpmadd52huq vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:B5/r.TFV avx512ifma
+vpmadd52huq vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:B5/r.T8  avx512ifma
+vpmultishiftqb vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:83/r.TFV avx512vbmi
+vpmultishiftqb vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:83/r.T8  avx512vbmi
+vdbpsadbw   vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:42/r+ib.TFV avx512bw
+
+# ---------------- AVX-512 B1.10：压缩/扩展与双路交集（TC-048） ----------------
+# VPCOMPRESS 的**方向与直觉相反**：目的在 ModRM.rm，源在 reg——寄存器
+# 形式也一样（`8B C8` 是 `vpcompressd zmm0, zmm1`，不是 `8B C1`）。所以
+# 两条都写 `/s`，与 `vpmovdb` 的窄化存储同形（MEM_TYPES 早就为这种
+# 「目的在 rm 的向量传送」留了位置）。VPEXPAND 相反，是 `/r`。
+# 元组是 T1S 按元素缩放：dword→T4、qword→T8（不是 TFV）。
+vpcompressd vzx/mvzx,vzx EVEX.66.0F38:8B/s.T4   avx512f
+vpcompressq vzx/mvzx,vzx EVEX.W.66.0F38:8B/s.T8 avx512f
+vpexpandd   vzx,vzx/mvzx EVEX.66.0F38:89/r.T4  avx512f
+vpexpandq   vzx,vzx/mvzx EVEX.W.66.0F38:89/r.T8 avx512f
+# VP2INTERSECT 是 NDS（vvvv=op1）；**两个** k 目的是 k1 与 k1+1（隐含），
+# 数据行只写第一个，第二个由硬件按序顺延，与 NASM 写法一致。
+vp2intersectd k,vzx,vzx/mvzx EVEX.NDS.F2.0F38:68/r.TFV    avx512vp2intersect
+vp2intersectq k,vzx,vzx/mvzx EVEX.NDS.W.F2.0F38:68/r.TFV  avx512vp2intersect
+
 # ---------------- AVX-512 B1.6：CD 前导零计数/冲突检测 ----------------
 vpconflictd vzx,vzx/mvzx EVEX.66.0F38:C4/r.TFV avx512cd
 vpconflictd vzx,m32bcst  EVEX.66.0F38:C4/r.T4  avx512cd
@@ -2383,9 +2436,7 @@ vpmovd2m    k,vzx   EVEX.NM.F3.0F38:39/r     avx512dq
 vpmovq2m    k,vzx   EVEX.NM.W.F3.0F38:39/r   avx512dq
 
 # ---------------- AVX-512 C2 + B1.1：传送与广播 ----------------
-# vmovdqu16/32/64、vmovdqa32/64 使用 FVM 全向量元组（TFV）；
-# vpbroadcastd/q 的内存源使用 T1S（dword→T4、qword→T8），
-# xmm 寄存器源与 r32/r64 源分别使用 58/59 与 7C 操作码。
+# vmovdqu16/32/64、vmovdqa32/64 使用 FVM 全向量元组（TFV）。
 vmovdqa32   vzx,mvzx        EVEX.66.0F:6F/r.TFV      avx512f
 vmovdqa32   mvzx,vzx        EVEX.66.0F:7F/s.TFV      avx512f
 vmovdqa64   vzx,mvzx        EVEX.W.66.0F:6F/r.TFV    avx512f
@@ -2394,8 +2445,31 @@ vmovdqu16   vzx,mvzx        EVEX.W.F2.0F:6F/r.TFV    avx512bw
 vmovdqu16   mvzx,vzx        EVEX.W.F2.0F:7F/s.TFV    avx512bw
 vmovdqu64   vzx,mvzx        EVEX.W.F3.0F:6F/r.TFV    avx512f
 vmovdqu64   mvzx,vzx        EVEX.W.F3.0F:7F/s.TFV    avx512f
+# 广播族**先 VEX 后 EVEX**：xmm/ymm 目的在 AVX2 就有 VEX 编码（5 字节），
+# NASM 也优先用它；只有 zmm 目的与 GPR 源才落 EVEX（6 字节）。表序即
+# 优先级，VEX 行必须在前——否则 xmm 形式会多一个字节（TC-048 实测）。
+# 源恒是 xmm（不论目的是 128 还是 256，只取低元素），故 VEX 行用 `vx`
+# 作目的、`xmm`/`m8`/`m16` 作源。生成器要求同一助记符的行**连续**，
+# 因此按助记符成组，VEX 行放在各自 EVEX 行之前。
+vpbroadcastb vx,xmm         VEX.66.0F38:78/r         avx2
+vpbroadcastb vx,m8          VEX.66.0F38:78/r         avx2
+# EVEX：b/w 没有 `xmm/m8`、`xmm/m16` 这种合并类型词，故「寄存器源」与
+# 「内存源」拆两行；GPR 源只有 EVEX 形式（AVX2 没有 GPR 广播）。
+vpbroadcastb vzx,xmm        EVEX.66.0F38:78/r        avx512bw
+vpbroadcastb vzx,m8         EVEX.66.0F38:78/r        avx512bw
+vpbroadcastb vzx,r32        EVEX.66.0F38:7A/r        avx512bw
+vpbroadcastw vx,xmm         VEX.66.0F38:79/r         avx2
+vpbroadcastw vx,m16         VEX.66.0F38:79/r         avx2
+vpbroadcastw vzx,xmm        EVEX.66.0F38:79/r        avx512bw
+vpbroadcastw vzx,m16        EVEX.66.0F38:79/r        avx512bw
+vpbroadcastw vzx,r32        EVEX.66.0F38:7B/r        avx512bw
+# d/q 原本只有 EVEX 行，xmm/ymm 形式因此比 NASM 长 1 字节（同样优先走
+# VEX）；这两行是本批顺带补齐的成套性修复。内存源用 T1S（dword→T4、
+# qword→T8），xmm 寄存器源与 r32/r64 源分别是 58/59 与 7C。
+vpbroadcastd vx,xmm/m32     VEX.66.0F38:58/r         avx2
 vpbroadcastd vzx,xmm/m32    EVEX.66.0F38:58/r.T4     avx512f
 vpbroadcastd vzx,r32        EVEX.66.0F38:7C/r        avx512f
+vpbroadcastq vx,xmm/m64     VEX.66.0F38:59/r         avx2
 vpbroadcastq vzx,xmm/m64    EVEX.W.66.0F38:59/r.T8   avx512f
 vpbroadcastq vzx,r64        EVEX.W.66.0F38:7C/r      avx512f
 

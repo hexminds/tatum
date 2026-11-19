@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -755,7 +755,8 @@ dq 0x1234
     FXRSTOR，Intel 的 CPUID.01H:EDX.FXSR 与 SSE 位不同，K6/Athlon 一代
     必须能区分）、
     `avx512cd`、`avx512bw`、`avx512dq`、
-    `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
+    `avx512vl`、`avx512er`、`avx512pf`、`avx512ifma`（IFMA）、
+    `avx512vbmi`（VBMI）、`avx512vp2intersect`（VP2INTERSECT）。另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
     使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位
     立即数、立即数移位与三操作数乘法等），`i286` 与更高的键通过
@@ -2035,6 +2036,32 @@ symbol            refs
   编出与 `fxsave [eax]` 相同的字节且不报错。现在这类形式在**匹配阶段**
   就按模式排除，报 `instruction 'fxsave64' is not available in 32-bit mode`
   （改动只在 kind=1；VEX/EVEX 的 W 位在 32 位模式下合法，不受影响）。
+  AVX-512 补口（TC-048）：新登记 24 个助记符——广播 `vpbroadcastb`/
+  `vpbroadcastw`、压缩/扩展 `vpcompressd`/`vpcompressq`/`vpexpandd`/
+  `vpexpandq`、`vp2intersectd`/`vp2intersectq`、`vpmadd52luq`/
+  `vpmadd52huq`、`vpmultishiftqb`、`vdbpsadbw`，以及标量算术组
+  `vscalefss`/`vscalefsd`、`vgetexpss`/`vgetexpsd`、`vreduceps`/`vreducepd`/
+  `vreducess`/`vreducesd`、`vrndscaleps`/`vrndscalepd`/`vrndscaless`/
+  `vrndscalesd`。三条结论值得记：
+  ① 广播族**先 VEX 后 EVEX**（表序即优先级）——xmm/ymm 目的在 AVX2 就有
+  5 字节的 VEX 编码，写成 EVEX 会多 1 字节；`vpbroadcastd`/`vpbroadcastq`
+  原本只有 EVEX 行，这次顺带补了 VEX 行。GPR 源（`…r32`/`…r64`）只有
+  EVEX 形式。
+  ② `vpcompress*` 的目的操作数在 **ModRM.rm**（源在 reg），寄存器形式也
+  一样——`8B C8` 是 `vpcompressd zmm0, zmm1`；`vpexpand*` 相反，是 `/r`。
+  两者元组都按元素缩放（T4/T8），不是 TFV。
+  ③ 标量组里只有 `vscalefss`/`vscalefsd` 是三操作数 NDS（vvvv=op1），
+  `vgetexp*`/`vreduce*`/`vrndscale*` 的标量形式是**两操作数**、vvvv 保留。
+  这条与 NASM 3.02 冲突：它只认 `vgetexpss xmm0, xmm1, xmm2` 这种三操作数
+  写法并把 vvvv 编成 op1，与 SDM 的「保留为 1111」不符，故本实现按 SDM
+  走两操作数、这两条不与 NASM 对拍（见 `comparison/nasm-gap-analysis` §7）。
+  `vreduce*`/`vrndscale*` 在 **0F3A** 映射（带 imm8），不是 0F38。
+  `vp2intersectd/q` 的两个 k 目的是 k1 与 k1+1（第二个隐含），数据行只写
+  第一个。
+  **同时修掉一个更早的静默错码**：EVEX 形式此前在 16/32 位模式下照发不误
+  （`bits 32` 下 `vaesenc zmm1, zmm2, zmm3` 编出 `62 …`，而 0x62 在 32 位
+  模式是 BOUND 的操作码，实机必然 #UD）。现在 EVEX 形式在匹配阶段按模式
+  排除，报 `instruction 'vpcompressd' is not available in 32-bit mode`。
   剩余缺口为：3DNow!（`amd3dnow`，无实施计划）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。

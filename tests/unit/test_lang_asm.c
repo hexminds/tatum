@@ -11649,6 +11649,136 @@ static void run_tests(void) {
     asm_fail_msg("bits 32\nxsave64 [eax]\n", "not available in 32-bit mode");
     /* FCMOVcc 的第一操作数恒为 st(0)（条件码在操作码里，不是可写位置） */
     asm_fail_msg("fcmovb st1, st0\n", "st(0)");
+    /* AVX-512 补口（TC-048）：24 个助记符，字节取自 NASM 3.02 实测
+     * （`vgetexpss`/`vgetexpsd` 除外，见下面单独一条说明）。三处新结论：
+     * 广播族 xmm/ymm 必须**先走 VEX**（否则比 NASM 长 1 字节）；
+     * VPCOMPRESS 的目的在 ModRM.rm（与 VPEXPAND 相反）；
+     * 标量组里只有 vscalef 是 NDS，其余 vvvv 保留。 */
+    {
+        /* AVX2 的 VEX 形式优先：5 字节 vs EVEX 的 6 字节 */
+        const unsigned char w[] = {0xC4, 0xE2, 0x79, 0x78, 0xC1};
+        asm_ok("cpu haswell\nvpbroadcastb xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x7D, 0x79, 0xC1};
+        asm_ok("cpu haswell\nvpbroadcastw ymm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x78, 0xC1};
+        asm_ok("cpu icelake\nvpbroadcastb zmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* m8 的 disp8 压缩系数是 1：`+2` 就编成 0x02 */
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x78, 0x40, 0x02};
+        asm_ok("cpu icelake\nvpbroadcastb zmm0, byte [rax+2]\n", w, sizeof w);
+    }
+    {
+        /* GPR 源只有 EVEX 形式；zmm17/r9d 走 P0 的扩展位 */
+        const unsigned char w[] = {0x62, 0xC2, 0x7D, 0x48, 0x7A, 0xC9};
+        asm_ok("cpu icelake\nvpbroadcastb zmm17, r9d\n", w, sizeof w);
+    }
+    {
+        /* VPCOMPRESS 目的在 rm：`8B C8` 是 zmm0←zmm1，写成 `8B C1` 就反了 */
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x8B, 0xC8};
+        asm_ok("vpcompressd zmm0, zmm1\n", w, sizeof w);
+    }
+    {
+        /* 存储形式的 disp8 按 dword 缩放：64/4 = 0x10 */
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x8B, 0x48, 0x10};
+        asm_ok("vpcompressd [rax+64], zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFD, 0x4A, 0x8B, 0x08};
+        asm_ok("vpcompressq [rax]{k2}, zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x48, 0x89, 0x40, 0x10};
+        asm_ok("vpexpandd zmm0, [rax+64]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xA2, 0x7D, 0xC9, 0x89, 0xCA};
+        asm_ok("vpexpandd zmm17{k1}{z}, zmm18\n", w, sizeof w);
+    }
+    {
+        /* NDS：vvvv=op1（zmm2 → P1 的 0x6F） */
+        const unsigned char w[] = {0x62, 0xF2, 0x6F, 0x48, 0x68, 0xCB};
+        asm_ok("cpu icelake\nvp2intersectd k1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        /* 广播装饰符：EVEX.b=1，元组按 qword 缩放 */
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x58, 0xB4, 0x00};
+        asm_ok("cpu icelake\nvpmadd52luq zmm0, zmm1, qword [rax]{1to8}\n", w,
+               sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x48, 0xB5, 0xC2};
+        asm_ok("cpu icelake\nvpmadd52huq zmm0, zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x48, 0x42, 0xC2, 0x05};
+        asm_ok("cpu icelake\nvdbpsadbw zmm0, zmm1, zmm2, 5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x48, 0x83, 0xC2};
+        asm_ok("cpu icelake\nvpmultishiftqb zmm0, zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        /* 标量三操作数 NDS：vvvv=xmm1（0x75） */
+        const unsigned char w[] = {0x62, 0xF2, 0x75, 0x08, 0x2D, 0xC2};
+        asm_ok("vscalefss xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x08, 0x2D, 0x00};
+        asm_ok("vscalefsd xmm0, xmm1, qword [rax]\n", w, sizeof w);
+    }
+    /* vgetexpss/sd 按 SDM 是**两操作数**（EVEX.vvvv 保留为 1111，编码后
+     * 字段是 0x7D 这一档），NASM 3.02 只认三操作数写法并把 vvvv 编成
+     * op1（0x75），与 SDM 不符——故不与 NASM 对拍，字节由 iced 回读确认
+     * （见 comparison/nasm-gap-analysis §7）。 */
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x08, 0x43, 0xC1};
+        asm_ok("vgetexpss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xFD, 0x08, 0x43, 0x00};
+        asm_ok("vgetexpsd xmm0, qword [rax]\n", w, sizeof w);
+    }
+    {
+        /* VREDUCE 在 0F3A 不在 0F38（有 imm8），组号 56/57 */
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x58, 0x56, 0x00, 0x01};
+        asm_ok("vreduceps zmm0, [rax]{1to16}, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xFD, 0x08, 0x57, 0x00, 0x01};
+        asm_ok("vreducesd xmm0, [rax], 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xFD, 0x58, 0x09, 0x00, 0x02};
+        asm_ok("vrndscalepd zmm0, [rax]{1to8}, 2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x7D, 0x08, 0x0A, 0xC1, 0x02};
+        asm_ok("vrndscaless xmm0, xmm1, 2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0xFD, 0x08, 0x0B, 0x00, 0x02};
+        asm_ok("vrndscalesd xmm0, qword [rax], 2\n", w, sizeof w);
+    }
+    /* EVEX 只在长模式存在：32 位模式下 0x62 是 BOUND 的操作码。
+     * 这条门控是本批新加的（此前 `bits 32` 下 AVX-512 会静默编出 `62 …`）。 */
+    asm_fail_msg("bits 32\nvpcompressd zmm0, zmm1\n",
+                 "not available in 32-bit mode");
+    /* 能力门控：三个新键各自的型号 */
+    asm_fail_msg("cpu haswell\nvpbroadcastb zmm0, xmm1\n", "AVX-512BW");
+    asm_fail_msg("cpu skylake\nvp2intersectd k1, zmm2, zmm3\n",
+                 "AVX-512VP2INTERSECT");
+    asm_fail_msg("cpu haswell\nvpmadd52luq zmm0, zmm1, zmm2\n",
+                 "AVX-512IFMA");
+    asm_fail_msg("cpu skylake-avx512\nvpmultishiftqb zmm0, zmm1, zmm2\n",
+                 "AVX-512VBMI");
+    /* vgetexpss 按 SDM 两操作数：三操作数是 NASM 的写法，本实现不收 */
+    asm_fail_msg("vgetexpss xmm0, xmm1, xmm2\n", "expects 2 operands");
+
     /* AMD 侧：Zen 3 有 VAES 但无 AVX-512 */
     {
         const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};

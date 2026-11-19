@@ -5489,7 +5489,13 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
              * 且不报错（TC-047 实测）。必须在匹配阶段排除，
              * 才能落到下面「instruction ... not available in N-bit
              * mode」这句准确文案上。 */
-            (f->kind == 1 && f->w && a->bits != 64)) {
+            (f->kind == 1 && f->w && a->bits != 64) ||
+            /* EVEX（kind 6）只存在于长模式：32/16 位模式下 0x62 是
+             * BOUND 的操作码，绝不是前缀。此前没有这道门，`bits 32` 下
+             * `vaesenc zmm1, zmm2, zmm3` 会静默编出 `62 …` 这种在实机上
+             * 必然 #UD 的字节（TC-048 实测，连既有 AVX-512 行同病）。
+             * VEX（kind 2/7）在 32 位模式合法，不受影响。 */
+            (f->kind == 6 && a->bits != 64)) {
             mode_skip = true;
             continue;
         }

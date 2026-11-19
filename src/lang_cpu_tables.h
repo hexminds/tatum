@@ -68,6 +68,9 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_VMX (1ull << 47)
 #define CPU_FEAT_CET (1ull << 48)
 #define CPU_FEAT_FXSR (1ull << 49)
+#define CPU_FEAT_AVX512IFMA (1ull << 50)
+#define CPU_FEAT_AVX512VBMI (1ull << 51)
+#define CPU_FEAT_AVX512VP2INTERSECT (1ull << 52)
 
 typedef struct {
     const char *name;
@@ -129,15 +132,15 @@ static const CpuDef CPU_DEFS[] = {
     {"skylake", 0x00002C03E3FFFFFFull, 64},
     {"kabylake", 0x00000403E3FFFFFFull, 64},
     {"coffeelake", 0x00000403E3FFFFFFull, 64},
-    {"icelake", 0x0000067BE7FFFFFFull, 64},
+    {"icelake", 0x001C067BE7FFFFFFull, 64},
     {"cometlake", 0x00000403E3FFFFFFull, 64},
-    {"tigerlake", 0x0000067FE7FFFFFFull, 64},
+    {"tigerlake", 0x001C067FE7FFFFFFull, 64},
     {"alderlake", 0x00000607E3FFFFFFull, 64},
     {"raptorlake", 0x00000607E3FFFFFFull, 64},
     {"skylake-avx512", 0x00002C7FE7FFFFFFull, 64},
     {"avx512", 0x00002C7FE7FFFFFFull, 64},
     {"cascadelake", 0x00002C7FE7FFFFFFull, 64},
-    {"sapphirerapids", 0x0000067FE7FFFFFFull, 64},
+    {"sapphirerapids", 0x001C067FE7FFFFFFull, 64},
     {"am386", 0x0000040000000007ull, 32},
     {"am486", 0x000004000000008Full, 32},
     {"am5x86", 0x000004000000008Full, 32},
@@ -160,7 +163,7 @@ static const CpuDef CPU_DEFS[] = {
     {"zen", 0x00000403F3FFFFFFull, 64},
     {"zen2", 0x00000403F3FFFFFFull, 64},
     {"zen3", 0x00000603F3FFFFFFull, 64},
-    {"zen4", 0x00003E7BF7FFFFFFull, 64},
+    {"zen4", 0x001C3E7BF7FFFFFFull, 64},
     {"x64", 0x0000040000001E7Full, 64},
     {"generic64", 0x0000040000001E7Full, 64},
     {"baseline", 0x0000040000001E7Full, 64},
@@ -218,6 +221,9 @@ static const CpuDef ISA_DEFS[] = {
     {"vmx", 0x0000840000001E7Full, 64},
     {"cet", 0x0001040000001E7Full, 64},
     {"fxsr", 0x0002040000000E3Full, 64},
+    {"avx512ifma", 0x0004040007FFFE3Full, 64},
+    {"avx512vbmi", 0x0008041007FFFE3Full, 64},
+    {"avx512vp2intersect", 0x0010040007FFFE3Full, 64},
 };
 
 typedef struct {
@@ -568,6 +574,9 @@ static const char *const CPU_FEAT_NAMES[] = {
     "VMX",
     "CET",
     "FXSR",
+    "AVX-512IFMA",
+    "AVX-512VBMI",
+    "AVX-512VP2INTERSECT",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

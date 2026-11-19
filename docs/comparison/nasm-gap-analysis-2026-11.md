@@ -1,7 +1,7 @@
 ---
 title: tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -54,7 +54,7 @@ source_of_truth: false
 | T4 | 松弛轮与第一趟合并 | **已落地**（−23%，贴到不松弛的理论下限） | TC-037 / ADR-0036 |
 | T4 | `#const` 作用域线性查找 | **已落地**（16k 常量 −94%） | TC-036 / ADR-0035 |
 | T5 | 记号驻留 + arena | **部分落地**：文本驻留与 arena 已做（−18%），节点/记号数组 arena 未做 | TC-038 / ADR-0037（剩余项见 `../plan/roadmap.md` §12 P14） |
-| T7 | 指令覆盖补口（PCLMUL/SHA/CET/系统族/BMI1/x87 环境…） | **三批已落地**（TC-045/046/047 共 86 条）；剩 AVX-512 15、3DNow! 25（含 `prefetch`，需新增编码种类） | TC-045、TC-046、TC-047（纯数据行，无 ADR） |
+| T7 | 指令覆盖补口（PCLMUL/SHA/CET/系统族/BMI1/x87 环境/AVX-512…） | **四批已落地**（TC-045/046/047/048 共 110 条）；剩 3DNow! 25（含 `prefetch`，需新增编码种类 → L2 + ADR） | TC-045…TC-048（纯数据行，无 ADR） |
 | T8 | `-g` DWARF、`-w/-Werror` | **未做** | 新子系统，需 ADR |
 
 一条经验已写进流程：**对比测试结论必须落到本目录**（`docs/comparison/`），
@@ -116,7 +116,7 @@ source_of_truth: false
 | CET | ~~`endbr64`/`endbr32`~~ **已补**（TC-046，含 `rdssp*`/`incssp*`/`wrss*`/`wruss*`/`saveprevssp`/`rstorssp`/`setssbsy`/`clrssbsy`） | 收口 |
 | 系统/特权 | `sysret`、`xsave` 族、VMX 全族、`rdfsbase`/`wrfsbase`、`clflushopt`/`clwb`、`prefetchw`/`prefetchwt1`、`icebp`/`int1`、`clac`/`stac` —— **已补**（TC-046）；`fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`、`ldmxcsr`/`stmxcsr`、x87 环境/状态块六条、`fcmov*` 八条 —— **已补**（TC-047） | 收口 |
 | BMI1/ADX | **BMI1 几乎整族缺失**：`andn`、`bextr`、`blsi`、`blsmsk`、`blsr`（只有 `tzcnt`）；另有 `adcx`、`adox`。BMI2 反而齐全 | 优化代码 |
-| AVX-512 | `vpbroadcastb/w`、`vpcompressd`/`vpexpandd`、`vpclmulqdq`、`vgf2p8affineqb` | 已有 d/q 广播，缺 b/w 不成套 |
+| AVX-512 | ~~`vpbroadcastb/w`~~、~~`vpcompressd`/`vpexpandd`~~、~~`vp2intersect*`~~、~~`vpmadd52*`~~、~~`vmulti…`~~ **已补**（TC-048，24 条，含 `vreduce*`/`vrndscale*`/`vgetexp*`/`vscalef*` 的标量与打包形式）；`vpclmulqdq` 的 EVEX 形式、`vgf2p8affineqb`（GFNI）仍缺 | 收口（剩 GFNI 一族） |
 | gather | 只接受 2 操作数（`vgatherdps xmm, vsibx`），NASM 是 3 操作数（目的、VSIB 内存、掩码） | 现有数据行与 NASM 源不兼容，需设计判断 |
 
 已修的别名：`movsxd`、`pushfq`/`popfq`、`st0`–`st7`（原先只认 `st(N)`）。
@@ -379,5 +379,7 @@ cmake --build temp/build-rel --config Release
 | `smsw`（16 位）、描述符族的 64 位形式 | 漏 `0x66` / `REX.W` | tatum 正确（BUG-015） |
 | `[rax*2]` | 用 base/index 技巧编成 `[rax+rax]`，更短 | 语义等价，属优化（TC-033 已跟上） |
 | `xchg eax, eax` | `87 C0` | tatum 发 `90`（NOP），等价且更短 |
+| `vgetexpss xmm0, xmm1`（SDM 的两操作数形式） | **拒收**：只认 `vgetexpss xmm0, xmm1, xmm2`，并把 vvvv 编成 op1（`62 F2 75 …`） | **tatum 按 SDM**：两操作数、vvvv 保留为 1111（`62 F2 7D …`）；`vgetexpsd` 同 |
+| `sysretq` | 不认（当孤儿标签，0 字节 + `label-orphan` 警告） | 不是判据：tatum 的助记符名按 SDM 收窄（SYSRET 只有 `sysret`），与 NASM 认不认无关 |
 
 判据始终是「与 SDM 一致 + 解码能还原源码写法」，不是「NASM 怎么写」。

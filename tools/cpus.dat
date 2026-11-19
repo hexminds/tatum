@@ -97,6 +97,9 @@ fsgsbase      FSGSBASE    x86-64      ext     64
 vmx           VMX         x86-64      ext     32
 cet           CET         x86-64      ext     32
 fxsr          FXSR        sse         ext     32
+avx512ifma    AVX-512IFMA avx512f     ortho   64
+avx512vbmi    AVX-512VBMI avx512bw    ortho   64
+avx512vp2intersect AVX-512VP2INTERSECT avx512f ortho 64
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
@@ -131,14 +134,14 @@ broadwell       -                intel    2014  64    64    39    x86-64,x87,mmx
 skylake         -                intel    2015  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,aes,pclmul,adx
 kabylake        -                intel    2016  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,aes
 coffeelake      -                intel    2017  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,aes
-icelake         -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes
+icelake         -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect
 cometlake       -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,aes
-tigerlake       -                intel    2020  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes
+tigerlake       -                intel    2020  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect
 alderlake       -                intel    2021  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,aes,vaes
 raptorlake      -                intel    2022  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,aes,vaes
 skylake-avx512  avx512           intel    2017  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,pclmul,adx
 cascadelake     -                intel    2019  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,pclmul,adx
-sapphirerapids  -                intel    2023  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes
+sapphirerapids  -                intel    2023  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect
 am386           -                amd      1991  32    32    32    i386
 am486           -                amd      1993  32    32    32    i486,x87
 am5x86          -                amd      1995  32    32    32    i486,x87
@@ -157,7 +160,7 @@ excavator       -                amd      2015  64    64    48    x86-64,x87,mmx
 zen             -                amd      2017  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed
 zen2            -                amd      2019  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed
 zen3            -                amd      2020  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,vaes
-zen4            -                amd      2022  64    64    52    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,vaes,pclmul,adx,sha
+zen4            -                amd      2022  64    64    52    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,vaes,pclmul,adx,sha,avx512ifma,avx512vbmi,avx512vp2intersect
 x64             -                generic  ?     64    ?     ?     x86-64
 generic64       -                generic  ?     64    ?     ?     x86-64
 baseline        -                generic  ?     64    ?     ?     x86-64

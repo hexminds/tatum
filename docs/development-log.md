@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.98
+version: 0.99
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,76 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-048：AVX-512 补口 24 条
+
+**修改内容**：24 个助记符——`vpbroadcastb`/`vpbroadcastw`、`vpcompressd`/
+`vpcompressq`/`vpexpandd`/`vpexpandq`、`vp2intersectd`/`vp2intersectq`、
+`vpmadd52luq`/`vpmadd52huq`、`vpmultishiftqb`、`vdbpsadbw`、`vscalefss`/
+`vscalefsd`、`vgetexpss`/`vgetexpsd`、`vreduceps`/`vreducepd`/`vreducess`/
+`vreducesd`、`vrndscaleps`/`vrndscalepd`/`vrndscaless`/`vrndscalesd`。
+37 个形式（`vpbroadcastd`/`vpbroadcastq` 另外顺带补了 AVX2 的 VEX 行）。
+仍是纯数据行 + `[isa]` 追加，另加一处匹配阶段的模式门控。
+
+**三条踩出来的结论**：
+
+1. **表序即优先级：广播族必须先 VEX 后 EVEX**。xmm/ymm 目的在 AVX2 就有
+   5 字节的 VEX 编码（`C4 E2 79 78 C1`），而 EVEX 是 6 字节。只写 EVEX
+   行时 tatum 一律走 EVEX，比 NASM 长 1 字节——`vpbroadcastb/w` 新加时
+   立刻被探针抓到（`diff` 2 条）。`vpbroadcastd/q` 原本只有 EVEX 行，
+   同病但一直没被测到（候选表里没列它们的 xmm 形式），这次顺带补齐。
+   `vx`（xmm/ymm）与 `vzx`（xmm/ymm/zmm）两个类型词的先后就是这件事的
+   全部机制，不需要「多匹配取最短」层（ADR-0042 D3 仍然不做）。
+2. **`vpcompress*` 的目的在 ModRM.rm，`vpexpand*` 在 reg**。我按「目的在
+   reg」写，`vpcompressd zmm0, zmm1` 编出 `8B C1`；NASM 是 `8B C8`。判责
+   用 iced：`62 F2 7D 48 8B C8` → `vpcompressd zmm0,zmm1`，确认目的在 rm。
+   于是两条都用 `/s`（与 `vpmovdb` 的窄化存储同形——`MEM_TYPES` 里那句
+   「compress 的目的操作数编码在 ModRM.rm」早就写好了，是我没读）。
+3. **标量组的 vvvv 角色不统一**：`vscalefss/sd` 是三操作数 NDS
+   （vvvv=op1，NASM 与 SDM 一致）；`vgetexpss/sd`、`vreducess/sd`、
+   `vrndscaless/sd` 是**两操作数**、vvvv 保留为 1111。NASM 3.02 对
+   `vgetexpss` 只认三操作数写法（`62 F2 75 …`，vvvv=op1），与 SDM
+   冲突；本实现按 SDM 走两操作数（`62 F2 7D …`），这两条因此**不与 NASM
+   对拍**，改由 iced 回读确认，并记进 `comparison/nasm-gap-analysis` §7。
+   同组的 `vreduce*`/`vrndscale*` NASM 收两操作数写法，可以正常对拍。
+
+**推错的编码**：`vreduceps/pd`、`vreducess/sd` 我按 0F38 写（`56`/`57`），
+NASM 是 **0F3A**——带 imm8 的打包/标量形式在这两组里都在 0F3A。整段
+`cmp` 在第 148 字节报差才发现（P0 的 `F2` vs `F3`）。教训与 TC-046 的
+`xsaveopt` 同一条：**同一 `/N` 位置的不同助记符前缀/映射可以完全不同，
+不能按同族推**。
+
+**顺带修掉一个更早的静默错码**：EVEX 形式此前完全不看模式，`bits 32` 下
+`vaesenc zmm1, zmm2, zmm3` 会编出 `62 F2 6D 48 DC CB`——而 0x62 在 32 位
+模式是 BOUND 的操作码，实机必然 #UD。现在 EVEX（kind 6）并入匹配阶段的
+模式门控，报 `instruction 'vpcompressd' is not available in 32-bit mode`；
+VEX 在 32 位模式合法，不受影响。这是 TC-047 那条「传统 SSE 的 `.W.`」的
+同类问题，两处都是「模式相关的编码位被静默丢弃/照发」。
+
+**能力门控**：新增 `[isa]` 键 `avx512ifma`（parent `avx512f`）、
+`avx512vbmi`（parent `avx512bw`）、`avx512vp2intersect`（parent
+`avx512f`），三者都是 `ortho`、`min_bits 64`，**追加在末尾**保持位序；
+型号侧给 `icelake`/`tigerlake`/`sapphirerapids`/`zen4` 补这三个键。
+
+**新增测试**：`test_lang_asm` 8301 → **8361**（25 条正例 + 5 条负例）。
+负例覆盖 `bits 32` 的 EVEX、三个新键各自的「型号缺该扩展」、以及
+`vgetexpss` 的三操作数写法（NASM 的写法，本实现按 SDM 拒收）。
+
+**执行命令与结果**：
+- 整段对拍（NASM 3.02，逐字节 `cmp`）：主段 35 条 221 字节、广播族 16 条
+  83 字节、`bits 32` 的 VEX 子集 4 条 21 字节，全部一致。
+- iced 回读 `vgetexpss`/`vgetexpsd` 的 SDM 形式 5 条：解回同名（iced 会把
+  vvvv 显示成操作数，即 `vgetexpss xmm0, xmm0, xmm1`——那是 vvvv=0 的
+  渲染，不是我们编码错了）。
+- 探针 `coverage_probe.py`：196 例 `tatum_err` **65 → 51**，剩余只有
+  3DNow! 25（`pfadd`…`pswapd`、`femms`）、`prefetch`、刻意不登记的
+  `sysretq`。
+- Debug ctest **239/239**；五道门禁全绿。
+- 助记符 1148 → **1172**、形式 2382 → **2423**、features 50 → **53**。
+
+**遗留问题**：3DNow! 的 `0F 0F /r` + 后缀 imm8 需要新增编码种类（L2，需
+ADR）；`prefetch`（AMD 的 `0F 0D /0`）可与 3DNow! 一起做。GFNI 的
+`vgf2p8affineqb` 一族仍未登记（不在本批范围）。
 
 ## 2026-11-19 任务组 TC-047：x87 环境/状态块 + FCMOVcc + FXSAVE/MXCSR
 
