@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.55
+version: 0.56
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -579,7 +579,12 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   AMD opcode suffix imm8），`femms` 与 `prefetch` 同批登记，共 26 个助记符、
   28 条数据行。`pmulhrw` 只有 iced 验证（NASM 3.02 已删该词条）。
 - **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源。
-- **P13 语言侧对齐项**：`%rotate`/`%00`/`%?` 等价物（§10 标注 TBD）。
+- **P13 语言侧对齐项**：**已定案**（TC-057 / ADR-0049，2026-11-20）。`%rotate`、
+  `%00`、`%?` 与字符串宏指令在 lang 前端**不纳入**：`#for` 已覆盖 `%rotate` 的
+  主用法（`tokens` 参数按顶层逗号切分逐项绑定），`#local` 覆盖 `%00`，`%?` 在
+  大小写敏感的宏名下恒等于声明名，而三者共同依赖的 `%+` 记号拼接与 `%imacro`
+  匹配在 lang 里都不存在。`syntax-v0.1.md` §10 因此不再有 TBD；preproc 前端的
+  同一批关键字不受影响，重开须新提案 + 新 ADR。
 - **P14 前端内存**：**已落地**（TC-038 / ADR-0037 文本驻留 + TC-039 /
   ADR-0038 切片别名）。20 万行峰值 159 MB → **74.3 MB**（−53%），已进
   100 MB 以内。当时估的三份 `LangTok` 与倍增容量，实际收益全在「别名」而不在

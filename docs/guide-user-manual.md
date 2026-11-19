@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.10
+version: 0.11
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -437,8 +437,10 @@ lang 前端只有 14 条元语句（`#` 开头，`-p` 可改前缀）：
 `is_macro(name)`，返回 `1` 或 `0`。
 
 **没有的**：`#include`（lang 前端不支持文件包含）、`#ifdef`/`#ifndef`
-（用 `defined()` 代替）、`#define`（用 `#const`/`#expr`）、三目运算符、
-逗号运算符、`#else if` 两词写法。
+（用 `defined()` 代替）、`#define`（用 `#const`/`#expr`）、`#rotate`
+（用 `#for` 遍历实参）、`%00`/`%?` 一类拼名记号（`#local` 已自动给出
+新鲜名，且 lang 没有记号拼接运算符）、三目运算符、逗号运算符、
+`#else if` 两词写法。以上取舍的理由见 ADR-0049。
 
 ## 4.2 `#const`
 

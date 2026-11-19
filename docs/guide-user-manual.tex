@@ -618,8 +618,10 @@ lang 前端只有 14 条元语句（\verb|#| 开头，\verb|-p| 可改前缀）�
 
 \textbf{没有的}：\verb|#include|（lang 前端不支持文件包含）、
 \verb|#ifdef| / \verb|#ifndef|（用 \verb|defined()| 代替）、\verb|#define|
-（用 \verb|#const| / \verb|#expr|）、三目运算符、逗号运算符、\verb|#else if|
-两词写法。
+（用 \verb|#const| / \verb|#expr|）、\verb|#rotate|
+（用 \verb|#for| 遍历实参）、\verb|%00| / \verb|%?| 一类拼名记号
+（\verb|#local| 已自动给出新鲜名，且 lang 没有记号拼接运算符）、
+三目运算符、逗号运算符、\verb|#else if| 两词写法。以上取舍的理由见 ADR-0049。
 
 \section{\texttt{\#const}}
 \label{sec:const}
