@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.110
+version: 0.111
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4540,3 +4540,28 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   这是环境限制而非代码回归：同一脚本的小规模子集（`-k TestExpression`）
   6 项全过，其余 241 个用例全过。在允许批量删除的环境（普通终端或 CI）
   重跑即可得到 242/242。
+
+### 2026-11-20 登记客户端批量删除闸（环境限制，无代码改动）
+
+- **背景**：`unit_python` 在全量报告生成时判失败，stderr 首行是
+  `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`。
+  用户提问「把临时文件放进一个目录再删目录能否绕过」，结论是不能，本轮只登记。
+- **源码级结论**（读 `sandbox-center-runtime-kit/shim` 而非猜测）：
+  - `sitecustomize.py` 在每次删除前 `subprocess.run(node safe-delete-bulk-guard.cjs check --target <abs>)`，
+    `SystemExit(1)` 由 `_exit_bulk_guard_control()` 抛出，`except OSError` 接不住，
+    所以整个测试进程直接终止（与 BUG-002 的路径拦截同源，不同闸）。
+  - `safe-delete-bulk-guard.cjs`：`DEFAULT_THRESHOLD = 50`；`countTarget()` 对
+    目录 `opendirSync` 递归计数，**目录目标按其整棵树计入**——所以
+    「合成一个目录再删」与逐个删是同一计数，不存在绕过。
+  - 闸只在 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID`
+    同时存在时生效，即「命令由 Agent 工具调用派生」。普通终端与 CI 不注入，
+    闸不存在（`tools/build.sh` 另有 `unset PYTHONPATH` 让 shim 根本不加载）。
+- **量级**：`tests/golden` 有 83 个正常用例 + 69 个错误用例，`_make_golden_pass_method`
+  每次生成一个随机命名临时输出并删除，一轮约 150~200 次删除 → 每轮必然要
+  3~4 次确认。
+- **文档改动**：`09-operations.md` §3 增一行（现象 / 根因 / 处理，含"删目录绕不过"
+  与"普通终端无此闸"）；`testing.md` §5.3 补一段直接跑报告脚本前须
+  `unset PYTHONPATH` 的说明；`.ai/bug-log.md`「已知限制（非 Bug）」补一条。
+  两份受控文档升版（0.8 / 0.21）。
+- **未采纳**：改 `tests/unit_tests.py` 让临时产物复用固定文件名（删除量降到个位数）
+  与在 `~/.workbuddy/settings.json` 加 `delete: allow` 路径规则，用户选择只登记不改代码。

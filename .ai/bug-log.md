@@ -36,6 +36,10 @@
 - 差分测试在 Node 缺失时 SKIP 77，不作为失败（`AGENTS.md` §7.1）。
 - 词法差分语料不含 `\r`：C 文本模式会把 CRLF 翻译为 LF。
 - `docs/web/` 演示器的视觉确认无浏览器自动化，需人工 `file://` 检查。
+- 客户端 safe-delete shim 的**批量删除闸**（阈值 50，按被删路径整棵树计数）
+  会让 `unit_python` 在无人值守时 `SystemExit(1)`。它不是本项目的缺陷，且
+  **不能靠「合成一个目录再删」绕开**——`countTarget()` 会递归数目录内的文件。
+  详见 `docs/09-operations.md` §3 与 BUG-002。
 
 ---
 

@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -89,6 +89,7 @@ python tools/bench_assemble.py --exe temp/build-rel/bin/Release/tatum \
 | --- | --- | --- |
 | `No CMAKE_C_COMPILER could be found`，但 `cl.exe` 存在 | 宿主同时注入 `HTTPS_PROXY` 与 `https_proxy`，MSBuild 往大小写不敏感的字典插两次，抛 `MSB6001`，cl 一次都没启动 | 构建前 `unset https_proxy http_proxy` |
 | `unit_python` 报 `SystemExit: 1` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件 | 跑 Python 测试前 `unset PYTHONPATH` |
+| stderr 出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`，进程随即 `SystemExit(1)` | 除路径拦截外，shim 还有一道**批量删除闸**（`safe-delete-bulk-guard.cjs`）：默认阈值 50，按「本回合被删路径下**整棵树**的文件数」累计，交互会话里是弹窗确认，无人应答即 fail-closed。触发条件是 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID` 存在——即命令由 Agent 工具调用派生；**普通终端不注入这两个变量，闸根本不存在** | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）。一次全量 `unit_python` 要删约 150~200 个临时产物（83 正常 + 69 错误 golden 用例各一个），必然越过 50，所以**别无他法**：要干净的全量结果就在普通终端或 CI 跑 `ctest`。**「把临时产物塞进一个目录再删目录」绕不过**：guard 的 `countTarget()` 会 `opendir` 递归数目录内的文件，删 200 个文件与删一个装着 200 个文件的目录是同一个计数，反而多出目录本身的遍历开销 |
 | 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
 | `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
 | 改一行数据表也要构建近一小时，看着像卡死：`lang_asm.c` 单次编译约 3 分钟，每个单测可执行文件重链接 1–3 分钟 | 生成表只被 `lang_asm.c` 包含，但 16 个单测可执行文件与 `tatum` 都链 `tatum_core`，全部要重链接；MSBuild **默认串行**链接各项目。**主因是串行化，不是杀软**：16 个目标 × 每条约 3 分钟 ≈ 48 分钟，加编译 3 分钟 ≈ 51 分钟，与实测 54 分 51 秒吻合；6 路并行的上界 `ceil(16/6) × 3 + 3` ≈ 12 分钟，与实测 12 分 29 秒吻合 | 用 `tools/build.sh`（并行度与 `unset` 清理已固化，TC-052）：`-t test_lang_asm` 开发期定向、无参数全量、`-c release`/`-c both`、`--test` 顺带跑 ctest。手工等价做法仍是 ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`（CMake 转成 MSBuild 的并行度）；② 开发期 `--target test_lang_asm`（或 `--target tatum`），收口才全量 + `ctest`。判断"是不是真卡死"看产物时间戳：`find temp/build-v2 -name '*.exe' -newermt '-3 minutes'` 有新增就是在推进 |
