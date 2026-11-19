@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.112
+version: 0.114
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4596,3 +4596,60 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   `golden_assign` 说明改为「折成数值 25185」。
 - **验证**：`unset PYTHONPATH` 后 Debug 全量 ctest **242/242**（33.6 s，含
   之前被判失败的 `unit_python`），五道门禁全绿（97 docs / 51 ADRs / 242 用例）。
+
+### 2026-11-20 交互式汇编前端 `tatum-dbg`（TC-061 / ADR-0052）
+
+- **背景**：用户提出「增加一个二进制输出目标程序，类似 DOS 下 DEBUG；运行后进入
+  命令行状态，可以输入命令，比如 `A` 进入汇编状态；可以输入汇编命令，显示汇编后的
+  二进制代码」。现有 `tatum` 是批处理编译器，要看「这一行编成什么」得写文件再用
+  `-l` 读清单，探索编码的往返成本是四步。
+- **两个岔路口在选项卡片上定案**：默认模式 `bits 16` + `org 0x100`（DOS 风格，
+  `B`/`O` 随时可切）；首版命令集 `A/D/O/B/W/Q/?`（`U` 反汇编只放占位提示）。
+- **决策**（ADR-0052 D1–D7）：① 独立可执行目标 `tatum-dbg`，不动 `tatum` 的
+  CLI 契约；② 逐行**整段重汇编**，不做增量汇编——布局（分支松弛、立即数宽度）
+  是跨语句的，增量等于在交互器里重写两趟布局；③ 默认 16 位 + `org 0x100`；
+  ④ 命令集上表；⑤ 逐语句字节由汇编器新增的 **`LangAsmSpans`** 导出（数据源就是
+  `-l` 清单的 `LstRec`，不解析清单文本）；⑥ 提示符只在 stdin/stdout 都是终端时
+  输出，诊断回折成 `<dbg>:<会话语句序号>:<列>`；⑦ 错误行回滚 + 1 MiB 会话上限。
+- **实现**：`src/dbg.c`（REPL、命令、回显、转储、写盘）+ `src/lang_run.c` 的
+  `lang_run_image`（内存版 lex→parse→exec→assemble，返回字节与 spans）+
+  `src/lang_asm.c` 的可选收集 `collect_spans`；`src/CMakeLists.txt` 新增目标，
+  与 `tatum` 同样静态链接、同样输出目录。
+- **踩坑（值得记住）**：`LangAsmOptions` 加 `spans` 字段后，批量路径
+  `lang_run_stream` 是**逐字段赋值**、没有 `memset`，新字段带着栈垃圾被当成
+  「非 NULL 的收集请求」→ `mov al, bl` 段错误（rc 139）。现象是一大片无关的
+  红：`nasm_diff_8086` 报 `mov al, bl` 为 `tatum_err`、20 多个 lang Golden 全挂。
+  修法是补 `memset` 并在 `lang_asm.h` 的结构体注释里写明「必须整体零初始化」。
+  另一处：`spans` 的字节不能借 `LangObj` 的节缓冲（交互器每轮都当场
+  `lang_obj_free`），改成 `collect_spans` 复制一份、`lang_asm_spans_free` 释放。
+- **行为边界**：提交的行必须能独立成立，因此**跨行前向引用不可用**（先写
+  `jmp l1`、`l1:` 还没出现 → 报 `undefined symbol` 并回滚），与 DOS DEBUG 一致；
+  同一行内用 `;` 分隔的多语句可以前向引用（整行一起松弛）。`bits`/`org`/`section`
+  在汇编模式里被拒并指向 `B`/`O` 命令。
+- **验证**：`tests/unit_tests_dbg.py` 21 个用例（banner、16/32/64 回显、跨行向后
+  引用、同行前向引用、跨行前向引用被拒、多语句行、错误回滚、`D`/`O`/`B`/`W`、
+  `-h`/`-V`、非法选项 rc 2、未知命令、`U` 提示、禁写指令）；`test_lang_asm`
+  8495 → **8516** 项；Debug 全量 ctest **243/243**、Release 全量 ctest **243/243**；
+  五道门禁全绿（99 docs / 52 ADRs / 243 用例）。性能实测（Debug 可执行、管道输入）：
+  50 行会话 0.018 s、100 行 0.036 s、200 行 0.107 s——200 行时单次提交约 0.5 ms。
+
+### 2026-11-20 构建目录统一为仓库根 `build/`（TC-062）
+
+- **背景**：用户指令「以后编译目录使用 build 文件夹」。这不是新增约定——`docs/09-operations.md`
+  §2 从迁移起就把 `build/` 写成规范路径（`cmake -S . -B build`），是 `tools/build.sh`
+  （TC-052）按本机两棵开发树固化成了 `temp/build-v2`/`temp/build-rel`，让文档与脚本
+  各说一套：照文档敲命令走 `build/`，用脚本走 `temp/`，两边产物互不可见。
+- **决定**：① 唯一构建目录 = 仓库根 `build/`，Debug 与 Release **共用一棵** VS 多配置树
+  （产物在 `build/bin/<Config>/`、单测在 `build/tests/unit/<Config>/`，`ctest` 必须带
+  `-C`）；② `temp/build*` 降级为历史留档，不删也不再构建；③ `-d` 语义改为「临时换
+  一棵树试配置」，`-c both -d` 不再被拒；④ 自动查找反过来把 `build/` 排最前
+  （`tests/unit_tests.py`），仍保留「取最近链接」兜底；⑤ 历史记录（ADR、旧日志、
+  `.ai/sessions/`、已完成任务卡）里的 `temp/build-*` 是当时的实测环境，不改写。
+- **顺带修掉的隐患**：`build/` 里原先躺着 2026-11-15 配置、11-18 链接的迁移期产物，
+  自动查找为此把 `build*` 排在 `temp/build*` 之后——前提反过来了，这条优先级必须跟着改，
+  否则测试会继续优先选旧树。原地增量重建（`build/` 的缓存本就指向当前源码根）后，
+  两个可执行文件都是当天的产物。
+- **验证**：`tools/build.sh`（Debug）与 `-c release`（Release）都落在 `build/`，
+  全量 ctest 各 **243/243**；冒烟 `mov al, bl` → `88 D8`、`tatum-dbg` 逐行回显正常；
+  `tests/gen_test_report.py` 默认对 `build/` 出报告；五道文档门禁全绿（99 docs /
+  52 ADRs / 243 用例）。

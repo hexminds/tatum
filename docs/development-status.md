@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.20
+version: 1.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # 当前开发状态
 
-> **快照日期：2026-11-19**。本文件是当前状态快照，每完成一个批次后
+> **快照日期：2026-11-20**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/plan/roadmap.md`，文档地图见 `docs/00-index.md`。
 >
@@ -50,6 +50,10 @@ P12 反汇编器一项展望**，启动前须先补设计文档再立 ADR。此�
 尝试修掉计划外的正确性缺口（`%assign` 的纯字符常量改为保留原文）；同日复核发现
 「保留原文」让宏语义随操作数形态漂移、`db ch` 静默写出与 NASM 不同的字节，
 由 TC-060 / ADR-0051 撤回：`%assign` 恢复纯数值，折叠处改为在定义点告警。
+随后是**计划外**的一项：TC-061 / ADR-0052 落地交互式汇编前端 `tatum-dbg`
+（DOS DEBUG 式 `A` 模式）——独立可执行目标、逐行整段重汇编、错误行回滚、
+命令集 `A/D/O/B/W/Q/?`，逐语句字节由汇编器新增的 `LangAsmSpans` 导出。
+`tatum` 侧行为零变化。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
@@ -482,6 +486,23 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+21. **2026-11-20 交互式汇编前端 `tatum-dbg`（TC-061 / ADR-0052）**：新增可执行
+   目标 `tatum-dbg`：`A` 模式逐行输入语句、立刻回显「地址 字节 源码」，`D`
+   十六进制转储、`O`/`B` 改起点与位宽、`W` 写 flat binary、`Q`/`?` 与 `U`
+   （反汇编未实现，指向 P12）。会话 = `bits`/`org` 前导行 + 语句文本，每提交
+   一行就把整段会话重新走一遍 lex→parse→exec→assemble（复用两趟布局与分支
+   松弛），只回显**新增语句**的地址与字节；出错的行回滚，会话停在上一次成功
+   的状态，诊断回折成 `<dbg>:<会话语句序号>:<列>`。逐语句字节由汇编器新增的
+   可选 `LangAsmSpans` 导出——数据源就是 `-l` 清单那份 `LstRec`，不解析清单
+   文本；字节给的是**副本**（上层当场 `lang_obj_free`，借指针就是悬垂）。
+   默认 `bits 16` + `org 0x100`（DOS 风格），`-b`/`-o` 与 `B`/`O` 四个入口都能
+   改；提示符只在 stdin/stdout 都是终端时输出，管道输入是纯结果。**`tatum`
+   侧零变化**（不请求 spans 时走原路径，Golden 一条未改）。踩坑一处已记进
+   `lang_asm.h`：给 `LangAsmOptions` 加字段后，批量路径的逐字段赋值让新字段
+   带栈垃圾，`mov al, bl` 直接段错误——补 `memset` 并写明「必须整体零初始化」。
+   新增 `tests/unit_tests_dbg.py`（CTest `unit_dbg`，21 个用例）与 21 项
+   `test_lang_asm` 断言（8495 → **8516**）；Debug ctest **242 → 243**，全绿。
 
 22. **2026-11-19 末轮松弛结果复用为第一趟（TC-037 / ADR-0036）**：
    趟结构从「松弛轮 × N + 第一趟 + 第二趟」改成「松弛轮 × N（末轮即第一趟）
@@ -1556,7 +1577,8 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    −33.4%；F2 按实测数据判定**不做**（形式匹配每语句只扫 4.67 个 form）。
    P8 计划内已无剩余批次，之后的候选见 `plan/roadmap.md` §12 展望项，
    每一项都需先补设计文档再立 ADR。P9/P10 已落地，P13 由 TC-057 / ADR-0049
-   以决策批收口（四项不纳入），**§12 只剩 P12 反汇编器**。
+   以决策批收口（四项不纳入），P15 由 TC-061 / ADR-0052 落地（交互式前端
+   `tatum-dbg`），**§12 只剩 P12 反汇编器**——`tatum-dbg` 的 `U` 命令正等它。
 4. **H1 的可选后续**：符号表与交叉引用附录已由 TC-029 / ADR-0028 落地
    （`-l` 现在自带索引）。仍未做的三条属可选增强、未排期：统计信息
    （各段字节数、指令条数）、交叉引用精确到列、宏展开语句标注「来自宏」。
@@ -1596,6 +1618,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |
 | `vmovq` 的 **EVEX** 侧仍把 GPR 与内存合成一处 | `xmm16+` 或带掩码时走 EVEX 的 `r64/m64` 行，内存形式用 `W1` 而 SDM 写 `WIG`；**长度无差**（EVEX 前缀固定 4 字节），只差 W 位，语义相同 | TC-044 / ADR-0042 D4 明确不做；要做需另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | **已由 `b3bc2c4` 硬化**：现象是单轮最多 43 个、累计 264 个，但无法确定性复现（串行/并行/Debug/Release/直跑/both 共 7 次全为 0），判定为 Windows 上句柄未完全释放导致的瞬态 `unlink` 失败。现在清理改为「重试 + 不抛」，并在 golden 类进出各清扫一次（扫到内容会打印 `[清扫] N 个`）；同一提交另修掉「`--tatum` 指向不存在路径时静默回落到旧构建树」的假失败 | 收口 |
+| `tatum-dbg` 的 `U`（反汇编）未实现 | 交互器已有命令位与提示文案，缺的是反汇编器本身（`insns.dat` 反向查询、长度与操作数渲染） | 属 `plan/roadmap.md` §12 的 P12，启动前先补设计文档与 ADR |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
 | gather/scatter 的掩码可省略 | 与 NASM 一致（省略时 `EVEX.aaa=0`），SDM 视为非法编码；取字节一致优先，已在 `syntax` §9.7 注明 | 行为已定 |
@@ -1635,26 +1658,30 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 `.githooks/pre-commit` 已在本仓启用。
 
 > **本机构建注意**：项目已从 `C:/Users/marcv/src/tatum` 迁到
-> `C:/Users/marcv/src/hexminds/tatum`。`build/` 已于 2026-11-15 重新配置
-> （旧缓存留档 `temp/build-legacy-20261115`），可直接 `cmake --build build`。
+> `C:/Users/marcv/src/hexminds/tatum`。**构建目录统一是仓库根的 `build/`**
+> （TC-062，2026-11-20）：Debug 与 Release 共用这一棵 VS 多配置树，产物在
+> `build/bin/<Config>/`、单测在 `build/tests/unit/<Config>/`，可直接
+> `cmake --build build`。此前的 `temp/build-v2`/`temp/build-rel` 与迁移期的
+> `temp/build-legacy-*` 都只作历史留档，不再更新。
 > 构建前仍须 `unset https_proxy http_proxy`，跑 Python 测试前
 > `unset PYTHONPATH`（详见 `docs/09-operations.md` §3 与 `.ai/bug-log.md`
 > BUG-001~003）。
 
-## 关键数字（2026-11-19）
+## 关键数字（2026-11-20）
 
 | 指标 | 数值 |
 | --- | --- |
 | `insns.dat` 数据行 | 3071 行（含注释）；2458 个形式、1204 个助记符 |
 | 操作数类型词 | 82 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | 242（Debug/Release 均全通过；单元测试 15 个） |
-| `test_lang_asm` 检查项 | 8495（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
-  前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法） |
+| CTest 用例 | 243（Debug/Release 均全通过；单元测试 16 个） |
+| 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
+| `test_lang_asm` 检查项 | 8516（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+  前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 97 份（`check_docs.py` 实测）；1541 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 51 条（另有 1 份模板） |
+| 受控文档 | 99 份（`check_docs.py` 实测）；1562 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 52 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
@@ -1690,12 +1717,12 @@ Release 同理替换 `Debug`/`debug`；失败时只读对应日志末尾（如
 HTML 测试报告（跑全量测试并渲染 `tests/report/index.html`）：
 
 ```sh
-python tests/gen_test_report.py                       # 默认 temp/build-v2 + Debug
-python tests/gen_test_report.py -C Release --build-dir temp/build-rel
+python tests/gen_test_report.py                       # 默认 build + Debug
+python tests/gen_test_report.py -C Release            # 同一棵树的 Release
 python tests/gen_test_report.py --no-run              # 复用已有 junit.xml 重渲染
 ```
 
-也可用 `"$CMAKE" --build temp/build-v2 --config Debug --target test-report`。
+也可用 `"$CMAKE" --build build --config Debug --target test-report`。
 
 ## 文档地图
 
