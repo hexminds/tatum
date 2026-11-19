@@ -167,8 +167,18 @@ L2：改的是预处理器的**语言可见行为**（诊断与语法接受度�
    （SEGFAULT）、`golden_lang_dump_tokens_err`（stdout 多出 NUMBER/NEWLINE）、
    `golden_include_abs`（并行下偶发，单跑通过）。本卡不触碰这些模块，
    预处理相关 49 例两配置全过。
-3. **顺带补了 ADR-0039 的索引行**：`check_docs` 因 `adr/README.md` 缺该行而红，
-   只补一行索引（状态按其 frontmatter 的 `Accepted`），未改 ADR-0039 正文。
-4. **未提交**：`src/preproc.c` 里同时有 TC-040 的未提交改动（多错误恢复的
-   `run_stream` 钩子），`git add src/preproc.c` 会把两件事混进一笔提交。需等
-   TC-040 收口或按 hunk 拆开后再提交。
+3. **ADR-0039 的索引行留给 TC-040**：`check_docs` 在工作树上要求该行存在
+   （ADR-0039 文件已存在），但提交时按 hunk 拆开，`adr/README.md` 只提交了
+   ADR-0040 那一行——ADR-0039 的文件与索引行同属 TC-040，由那条工作线一并提交。
+4. **提交按 hunk 拆分**：`src/preproc.c` 里同时压着 TC-040 的 `bind_diag`
+   改动（多错误恢复的 `--max-errors` 上限），与 TC-041 不共享任何符号。用
+   `git apply --cached` 只暂存前 8 个 hunk，TC-040 那段留在工作树。提交前把
+   暂存版单独取出编译验证（零警告）并跑通 `test_directives` 676 checks 与
+   语料 71/71，确保**提交点自洽**，不是「工作树能过」。
+5. **语料入库改变了复核方式**：语料从「自备下载」变为
+   `tests/corpus/libjpeg-turbo-simd/`（98 文件 / 1,449,400 字节，zlib
+   License），`corpus_diff.py --corpus` 因此有了默认值。代价是改该目录任何
+   字节都会让报告数字失效，已在 `UPSTREAM.md` 与报告 §8 写明流程。
+
+**提交**：`11a87a0`（115 文件 / +39,435），pre-commit 的
+`check_docs` / `gen_test_docs --check` / `doc_version --check` 三道全过。
