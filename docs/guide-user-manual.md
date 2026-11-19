@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -18,7 +18,7 @@ source_of_truth: false
 >
 > **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的
 > 「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），
-> 除非显式写了 `-f elf64` 或 `--emit-asm`。所有示例由
+> 除非显式写了 `-f elf64` / `-f win64` 或 `--emit-asm`。所有示例由
 > `temp/um_check.py`（开发期脚本，不入库）批量跑过，输出的字节与诊断
 > 与文中一致。
 >
@@ -155,7 +155,7 @@ tatum [options] <input>
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
 | `-o, --output <file>` | 输出文件；`-` 为标准输出 | 标准输出 |
-| `-f, --format <bin\|elf64>` | lang 前端的输出格式 | `bin` |
+| `-f, --format <bin\|elf64\|win64>` | lang 前端的输出格式 | `bin` |
 | `-l, --list <file>` | 写清单（listing）；`-` 为标准输出 | 不写 |
 | `--emit-asm` | 只转储规范化语句 IR 文本，不产二进制 | 关 |
 | `--dump-tokens` | 只转储词法记号流 | 关 |
@@ -222,7 +222,19 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 
 `-f elf64` 要求 `--frontend=lang`（否则报
 `tatum: --format=elf64 requires --frontend=lang`），且与 `--emit-asm`
-互斥。
+互斥。`-f win64` 同样要求，报错文案把 `elf64` 换成 `win64`。
+
+**产 COFF（win64）目标文件**
+
+```bash
+tatum --no-config --frontend lang -f win64 -o m.obj m.asm
+```
+
+产物是 COFF AMD64，`link.exe` / `lld-link` 可直接消费。三条限制与
+ELF64 不同：① 只有 64 位一种解释，`bits 16`/`bits 32` 报
+`format 'win64' requires bits 64`；② 没有 8/16 位重定位，`db`/`dw`
+引用符号报 `COFF (win64) has no 8-bit relocation`（16 位同理）；
+③ 符号表不写时间戳与 `.file` 符号，同一份源两次汇编字节相同（可复现）。
 
 **看汇编器实际吃到了什么**
 
@@ -1000,13 +1012,13 @@ dw here
 
 产物：`EB FE 00 7C`（`jmp here` 短跳到自身；`dw here` 写出 0x7C00）。
 
-`-f elf64` 下报 `org requires flat binary output`。
+对象格式（`-f elf64` / `-f win64`）下报 `org requires flat binary output`。
 
 ## 5.7 `section`
 
 ```text
 section name                 // 切段，不存在则创建
-section name(attrs)          // 仅 elf64：首次出现时声明属性
+section name(attrs)          // 仅对象格式：首次出现时声明属性
 ```
 
 - 默认段 `.text`；切换本身不产生字节。
@@ -1027,7 +1039,7 @@ section .text
 `.data` 在后（2 字节）；`msg` 的值是 `0x100 + 3 = 0x103`，所以 `dw msg`
 是 `03 01`。
 
-- **elf64**：符号值是**节内偏移**（地址交给链接器），段属性写法为
+- **对象格式（elf64/win64）**：符号值是**节内偏移**（地址交给链接器），段属性写法为
   `section .data(write, align=16)`：
 
   ```asm
@@ -1054,7 +1066,7 @@ section .text
   `.bss` = nobits+write+alloc，其余节名 = alloc+progbits。
 - 属性只在节首次出现时声明，重开时再写报
   `section '<name>' attributes already declared`。
-- flat binary 下写属性报 `section attributes require elf64 output`。
+- flat binary 下写属性报 `section attributes require an object format (elf64 or win64)`。
 
 ## 5.8 `bits`
 
@@ -1085,7 +1097,8 @@ mov rax, rbx
 
 `bits 16` 与 `bits 32` 只支持 flat binary（`-f elf64` 下报
 `bits 16 requires flat binary output` / `bits 32 requires flat binary
-output`）；ELF32 输出未实现。`bits 32` 的残留缺口：`moffs` 的 32 位偏移
+output`，`-f win64` 下报 `format 'win64' requires bits 64`）；ELF32
+输出未实现。`bits 32` 的残留缺口：`moffs` 的 32 位偏移
 （`mov eax, [0x1234]` 走 7 字节的 ModRM 绝对地址而不是 5 字节的 `A1`）、
 远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 形态。
 
@@ -1131,8 +1144,8 @@ global name[, ...]
 extern name[, ...]
 ```
 
-- 只在 `-f elf64` 下有效；flat binary 下报 `'global' requires elf64
-  output`。
+- 只在对象格式（`-f elf64` / `-f win64`）下有效；flat binary 下报
+  `'global' requires an object format (elf64 or win64)`。
 - `global` 可在定义之前写（前置声明），第一趟末校验必须已定义，否则报
   `global symbol 'x' is not defined`。
 - `extern` 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
@@ -1173,7 +1186,7 @@ dw $
 
 - 数据伪指令的大小只依赖操作数个数与宽度，与表达式值无关；指令的大小
   由助记符与操作数形态决定；直接分支在自动松弛模式下要迭代到稳定。
-- elf64 下任何符号引用都产生重定位（含本地标签），例外是本地短分支与
+- 对象格式下任何符号引用都产生重定位（含本地标签），例外是本地短分支与
   `extern` 目标固定 near。带重定位的字段不做值域检查。
 
 ---
@@ -1211,9 +1224,9 @@ mov eax, [0x1000]
 产物：`8B 43 08` `8B 44 8B 10` `8B 04 24` `8B 04 25 00 10 00 00`。
 
 - `[rel expr]`：RIP 相对；`[abs expr]`：显式绝对（`disp32`）。
-- flat binary 下符号地址是绝对值；elf64 下**默认 RIP 相对**
+- flat binary 下符号地址是绝对值；对象格式下**默认 RIP 相对**
   （`[sym]` 等价 `[rel sym]`）。
-- elf64 下 `[base+sym]`/`[index*scale+sym]` 报错（带寄存器的符号位移
+- 对象格式下 `[base+sym]`/`[index*scale+sym]` 报错（带寄存器的符号位移
   无法重定位）。
 
 **16 位模式**（`bits 16`）：只有 SDM 表 2-2 的 8 种 rm 形态——`bx+si`、
@@ -1641,8 +1654,8 @@ in.asm:4:9: error: undefined symbol 'msg'
 | `instruction '...' is not available in N-bit mode` | 该形式的模式门控挡住（`bits 32` 的 `les`、`bits 64` 的 `pusha`） |
 | `far pointer segment must be a constant` | 远指针的段侧写了符号（偏移侧可以写） |
 | `segment override must be written outside the brackets` | 段超越写在方括号内 |
-| `'global' requires elf64 output` | flat binary 用了 `global`/`extern` |
-| `section attributes require elf64 output` | flat binary 写了节属性 |
+| `'global' requires an object format (elf64 or win64)` | flat binary 用了 `global`/`extern` |
+| `section attributes require an object format (elf64 or win64)` | flat binary 写了节属性 |
 
 ## 9.2 已知限制
 
@@ -1866,7 +1879,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `section` | 切段 / 声明节属性 |
 | `bits` | 位宽 16 / 64 |
 | `cpu` | 能力上限 |
-| `global` / `extern` | 符号绑定（仅 elf64） |
+| `global` / `extern` | 符号绑定（仅对象格式） |
 
 ## A.3 修饰符与前缀词
 

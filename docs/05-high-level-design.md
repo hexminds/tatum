@@ -1,7 +1,7 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -134,13 +134,16 @@ source_of_truth: true
   能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
 - `lang_obj`：目标对象输出模块（`docs/design-object-files.md` 第
-  4/5 节）。定义 `LangObj` 中间表示——节数组（名称、字节、属性、
+  4/5/7 节）。定义 `LangObj` 中间表示——节数组（名称、字节、属性、
   重定位表）、符号表（名称、(节, 偏移) | UNDEF、绑定）与各节
-  SECTION 符号——及两个 writer：`lang_obj_write_bin`（节按首现
-  顺序拼接，字节与 flat binary 现状一致）与
-  `lang_obj_write_elf64`（ELF64 ET_REL：header、NULL 节 → 用户节
-  按首现顺序 → `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab`
-  → `.shstrtab`；`LANG_R_X86_64_*` 数值与 System V ABI 一致）。
+  SECTION 符号——及三个 writer：`lang_obj_write_bin`（节按首现
+  顺序拼接，字节与 flat binary 现状一致）、`lang_obj_write_elf64`
+  （ELF64 ET_REL：header、NULL 节 → 用户节按首现顺序 →
+  `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab` → `.shstrtab`；
+  `LANG_R_X86_64_*` 数值与 System V ABI 一致）与
+  `lang_obj_write_win64`（COFF AMD64：文件头 → 节头表 → 节数据 →
+  重定位 → 符号表（含节符号的 aux）→ 字符串表；加数折进字段、
+  `PC32`/`PLT32` 映射到 `REL32`，8/16 位重定位无对应类型）。
   `lang_asm` 填充中间表示，`lang_run` 按格式选择 writer。
 - `lang_cpu_tables.h`：CPU 能力数据（64 位能力位掩码、通过 `parent`
   链累积的指令集级别、CPU 型号与别名）与寄存器表（`RegDef`/`REGS[]`），

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.12
+version: 1.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -36,8 +36,10 @@ G1 为 16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指�
 118 个缺失助记符补齐到只剩 2 条刻意例外（不登记的 `sysretq`、拒收三操作数
 写法的 `vgetexpss`）；两项遗留债随后收口——TC-050 把 `prefetchw`/
 `prefetchwt1` 拆出独立特征位（ADR-0044），TC-051 补登 GFNI 三条。
-**P8 与计划外批次至此全部结束**。下一阶段**未排期**，
-候选全部来自 `plan/roadmap.md` §12 展望项，每一项都须先补设计文档再立 ADR。
+**P8 与计划外批次至此全部结束**。随后启动了 `plan/roadmap.md` §12 的
+**P9 一支**：TC-053 新增 `-f win64`（COFF AMD64 目标文件，ADR-0045），
+产物可被 `link.exe` / `lld-link` 直接消费。P9 未完成的部分（Mach-O、
+符号 `type` 指令）与其余展望项**仍未排期**，每一项都须先补设计文档再立 ADR。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
@@ -137,6 +139,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-19 COFF（win64）目标文件输出（TC-053 / ADR-0045）**：
+   新增 `-f win64` 与 `lang_obj_write_win64`，与 ELF64 共用同一份
+   `LangObj` IR。三个决策点：格式名取 `win64`（NASM 的 `coff` 是 32 位
+   i386）、**加数不重写**（现有发射点落进字段的值就是加数，COFF 的
+   `REL32` 公式 `S+A-(P+4)` 与 ELF 的 `S+A-P` 在 `A=field-4` 时等价，
+   只换类型丢掉 −4）、**8/16 位重定位在发射阶段报错**（COFF AMD64 无
+   对应类型，不留到写文件期以保住行列号）。`lang_asm.c` 里 20 处
+   `format == LANG_FMT_ELF64` 收敛成 `lang_fmt_is_obj()`，`org` /
+   `global` / `extern` / 节属性对两种对象格式一视同仁。验证**不做整文件
+   逐字节**（NASM 写 `TimeDateStamp` 与 `.file` 绝对路径），改
+   `tests/compare_nasm/coff_struct.py` 比三张表：节字节、重定位四元组、
+   全局符号集合（3 个用例全一致）。`test_lang_obj` 391 项、
+   CTest 239 → **240**。
 
 1. **2026-11-19 GFNI 三条补登（TC-051）**：`gf2p8mulb`、`gf2p8affineqb`、
    `gf2p8affineinvqb`，加 `v` 前缀的 VEX 128/256 与 EVEX 三宽度，共 6 个
@@ -1491,7 +1507,9 @@ H1 清单输出（代码/测试 `f2c1716`、文档 `eba8de3`、哈希补记 `fad
 文档架构对齐 lucia（改名 + 新增 08 与 reference）早已入库。
 TC-024（`e10d44e` + `e4e4a82`）、TC-025（`cdc1250` + `2ae9840`）、
 TC-026（`b1d65e8` + `7ec4845`）、TC-027、TC-028、TC-029、TC-030 与 TC-031
-均已推送到 `origin/master`；TC-032～TC-043 共 **22 笔**已入库待推送（`git rev-list origin/master..HEAD`）。Debug 完整 ctest **239/239**，`test_lang_asm` **8149** 项检查；
+均已推送到 `origin/master`；TC-032～TC-053 亦全部推送（`git rev-list
+origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm`
+**8495** 项检查；
 生成物与检查脚本一致（`insns.dat` ↔ `lang_insn_tables.h` 双向核对通过）；
 `.githooks/pre-commit` 已在本仓启用。
 
@@ -1506,16 +1524,16 @@ TC-026（`b1d65e8` + `7ec4845`）、TC-027、TC-028、TC-029、TC-030 与 TC-031
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 3061 行（含注释）；2449 个形式、1198 个助记符 |
+| `insns.dat` 数据行 | 3071 行（含注释）；2458 个形式、1204 个助记符 |
 | 操作数类型词 | 82 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | 239（Debug/Release 均全通过；单元测试 15 个） |
-| `test_lang_asm` 检查项 | 8435（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+| CTest 用例 | 240（Debug/Release 均全通过；单元测试 15 个） |
+| `test_lang_asm` 检查项 | 8495（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 89 份（`check_docs.py` 实测）；1376 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 43 条（另有 1 份模板） |
+| 受控文档 | 91 份（`check_docs.py` 实测）；1402 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 45 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

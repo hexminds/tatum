@@ -1,7 +1,7 @@
 ---
 title: 新增 win64（COFF AMD64）目标文件输出
 adr_id: ADR-0045
-version: 0.1
+version: 0.2
 status: Proposed
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -10,7 +10,8 @@ source_of_truth: true
 
 # ADR-0045 `-f win64`：COFF AMD64 目标文件输出
 
-- **状态**：Proposed（待用户确认后转 Accepted；卡见 TC-053）
+- **状态**：Accepted（用户 2026-11-19 选「全量开工」，本条按 §2 的 D1–D6
+  落地；卡见 TC-053，实测校正见 D6 的 `VirtualSize`/填充说明）
 - **日期**：2026-11-19
 - **影响范围**：`src/lang_obj.{c,h}`（新 writer）、`src/cli.c`（`-f` 取值）、
   `src/lang_asm.c`（「是否对象模式」的判据、8/16 位重定位的诊断）、
@@ -121,9 +122,11 @@ tatum: a.asm:7:5: error: COFF (win64) has no 16-bit relocation; widen the field 
 | 其它 `PROGBITS` | `CNT_INITIALIZED_DATA \| MEM_READ \| MEM_WRITE` |
 | `NOBITS` | `CNT_UNINITIALIZED_DATA \| MEM_READ \| MEM_WRITE`，`PointerToRawData = 0` |
 
-`VirtualSize` 写 IR 的 `size`，`SizeOfRawData` 写实际字节数（COFF 要求
-raw 长度按 `FileAlignment` 补齐到 4 的倍数；本实现的 writer 按
-`align_up(bytes.len, 4)` 补齐，与 NASM 一致）。
+`VirtualSize` 恒 0（对象文件，与 NASM 一致）；`SizeOfRawData` 对 `PROGBITS`
+写实际字节数、对 `NOBITS` 写节大小且 `PointerToRawData = 0`。**不做任何
+填充**：实测 NASM 把各节数据首尾相接（13 字节的 `.text` 之后立刻是重定位表，
+`PointerToRawData` 不按 4 对齐），本实现照此，避免为「看起来整齐」引入与
+基线不一致的字节。
 
 **验证不做整文件逐字节对拍**（D5 已说明原因），改为三段结构对拍：
 节字节、重定位三元组 `(offset, 类型, 目标符号名)`、全局符号

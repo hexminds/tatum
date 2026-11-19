@@ -118,7 +118,7 @@ preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突
 \begin{note}
 \textbf{示例约定}：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」
 一律指 \verb|-f bin| 下的输出字节（十六进制、大写、空格分隔），除非显式写了
-\verb|-f elf64| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
+\verb|-f elf64| / \verb|-f win64| 或 \verb|--emit-asm|。所有示例由 \verb|temp/um_check.py|
 （开发期脚本，不入库）批量跑过，输出的字节与诊断与文中一致。
 \end{note}
 
@@ -288,7 +288,7 @@ tatum [options] <input>
 选项 & 说明 & 缺省 \\
 \midrule
 \tc{-o, --output <file>} & 输出文件；\tc{-} 为标准输出 & 标准输出 \\
-\tc{-f, --format <bin|elf64>} & lang 前端的输出格式 & \tc{bin} \\
+\tc{-f, --format <bin|elf64|win64>} & lang 前端的输出格式 & \tc{bin} \\
 \tc{-l, --list <file>} & 写清单（listing）；\tc{-} 为标准输出 & 不写 \\
 \tc{--emit-asm} & 只转储规范化语句 IR 文本，不产二进制 & 关 \\
 \tc{--dump-tokens} & 只转储词法记号流 & 关 \\
@@ -372,7 +372,19 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 
 \verb|-f elf64| 要求 \verb|--frontend=lang|（否则报
 \tc{tatum: --format=elf64 requires --frontend=lang}），且与 \verb|--emit-asm|
-互斥。
+互斥。\verb|-f win64| 同样要求，报错文案把 \tc{elf64} 换成 \tc{win64}。
+
+\textbf{产 COFF（win64）目标文件}
+
+\begin{code}
+tatum --no-config --frontend lang -f win64 -o m.obj m.asm
+\end{code}
+
+产物是 COFF AMD64，\tc{link.exe} / \tc{lld-link} 可直接消费。三条限制与
+ELF64 不同：\textcircled{1} 只有 64 位一种解释，\verb|bits 16|/\verb|bits 32|
+报 \tc{format 'win64' requires bits 64}；\textcircled{2} 没有 8/16 位重定位，
+\verb|db|/\verb|dw| 引用符号报 \tc{COFF (win64) has no 8-bit relocation}；
+\textcircled{3} 符号表不写时间戳与 \tc{.file} 符号，同一份源两次汇编字节相同。
 
 \textbf{看汇编器实际吃到了什么}
 
@@ -1286,14 +1298,14 @@ dw here
 \produce{EB FE 00 7C}
 
 \noindent 即 \verb|jmp here| 短跳到自身；\verb|dw here| 写出 \verb|0x7C00|。
-\verb|-f elf64| 下报 \verb|org requires flat binary output|。
+对象格式（\verb|-f elf64| / \verb|-f win64|）下报 \verb|org requires flat binary output|。
 
 \section{\texttt{section}}
 \label{sec:section}
 
 \begin{code}
 section name                 // 切段，不存在则创建
-section name(attrs)          // 仅 elf64：首次出现时声明属性
+section name(attrs)          // 仅对象格式：首次出现时声明属性
 \end{code}
 
 \begin{itemize}
@@ -1438,8 +1450,8 @@ extern name[, ...]
 \end{code}
 
 \begin{itemize}
-  \item 只在 \verb|-f elf64| 下有效；flat binary 下报
-        \verb|'global' requires elf64 output|。
+  \item 只在对象格式（\verb|-f elf64| / \verb|-f win64|）下有效；
+        flat binary 下报 \verb|'global' requires an object format (elf64 or win64)|。
   \item \verb|global| 可在定义之前写（前置声明），第一趟末校验必须已定义，
         否则报 \tc{global symbol 'x' is not defined}。
   \item \verb|extern| 是文件作用域声明，引用可以出现在声明之前；与定义冲突、
@@ -2080,8 +2092,8 @@ in.asm:4:9: error: undefined symbol 'msg'
 \tc{branch target out of range} & \tc{loop} / \tc{jcxz} 等 rel8-only 分支超范围 \\
 \tc{far pointer segment must be a constant} & 远指针的段侧写了符号（偏移侧可以写） \\
 \tc{segment override must be written outside the brackets} & 段超越写在方括号内 \\
-\tc{'global' requires elf64 output} & flat binary 用了 \tc{global} / \tc{extern} \\
-\tc{section attributes require elf64 output} & flat binary 写了节属性 \\
+\tc{'global' requires an object format (elf64 or win64)} & flat binary 用了 \tc{global} / \tc{extern} \\
+\tc{section attributes require an object format (elf64 or win64)} & flat binary 写了节属性 \\
 \end{xltabular}
 
 \section{已知限制}
@@ -2372,7 +2384,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 \tc{section} & 切段 / 声明节属性 \\
 \tc{bits} & 位宽 16 / 64 \\
 \tc{cpu} & 能力上限 \\
-\tc{global} / \tc{extern} & 符号绑定（仅 elf64） \\
+\tc{global} / \tc{extern} & 符号绑定（仅对象格式） \\
 \bottomrule
 \end{tabularx}
 

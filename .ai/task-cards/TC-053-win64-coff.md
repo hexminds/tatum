@@ -2,7 +2,7 @@
 card_id: TC-053
 title: 新增 -f win64（COFF AMD64）目标文件输出
 level: L2
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0045]
@@ -13,8 +13,8 @@ related_inv: [INV-01, INV-02]
 # TC-053 `-f win64`（COFF AMD64）目标文件输出
 
 > **L2**：新增 CLI 取值与产物契约（对象文件格式），并**收紧语言可见行为**
-> （`-f win64` 下 `bits 16/32` 与 8/16 位符号重定位报错）。ADR-0045 现为
-> Proposed，本卡 `Draft`——**确认后才动代码**。
+> （`-f win64` 下 `bits 16/32` 与 8/16 位符号重定位报错）。ADR-0045 已
+> Accepted（用户 2026-11-19 选「全量开工」），本卡已落地。
 
 ## 目标
 

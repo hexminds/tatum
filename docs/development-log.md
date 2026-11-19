@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.103
+version: 0.104
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -4213,3 +4213,47 @@ view exclusions`，`HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths`
 **教训**：归因先做算术——把耗时拆成「次数 × 单次」，能解释总量的是主因，其余
 是次因；**不可核实的因素不能当论据**。上一轮把「杀软扫描」写进根因，代价是
 用户去查了一项本来就查不出结果的配置。
+
+## 2026-11-19 任务组 TC-053：`-f win64`（COFF AMD64）目标文件输出
+
+**修改内容**：新增 `LANG_FMT_WIN64` / `TATUM_FORMAT_WIN64`、`-f win64`、
+`lang_obj_write_win64()`，与 ELF64 共用同一份 `LangObj` IR；`lang_asm.c`
+里 20 处「是不是对象格式」的判据收敛为 `lang_fmt_is_obj()`；新增两条诊断
+（`format 'win64' requires bits 64`、`COFF (win64) has no 8/16-bit
+relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` §7。
+
+**三个决策点**：
+
+- **格式名取 `win64`**：NASM 的 `-f coff` 是 32 位 i386 COFF，64 位叫
+  `win64`；`bin`/`elf64` 既已沿用 NASM 命名，这里继续沿用，`coff` 留给
+  将来的 32 位输出（P10）。
+- **加数不重写**：COFF 没有显式 addend，加数隐含在字段里。现有发射点
+  写进字段的值恰好就是加数——ELF 的 `PC32`/`PLT32` 加数是 `field − 4`
+  （公式 `S + A − P`），COFF 的 `REL32` 是 `S + A − (P + 4)`，字段里的
+  `field` 直接就是 A，所以**只换类型、丢掉那个 −4**，最终位移一致。
+  这一点是先用 `nasm -f win64` 的字节反推确认的，不是猜的。
+- **8/16 位重定位在发射阶段报错**：COFF AMD64 只有 32/64 位重定位，
+  `db`/`dw` 引用符号无对应类型。报错放在 `emit_data_value()`（带行列号），
+  不放 writer（那时已经没有源码位置）——与 BUG-021 的教训同源。
+
+**验证口径的调整（不是偷懒）**：NASM 的 COFF 头写 `TimeDateStamp`
+（每次不同）并固定产出记录绝对路径的 `.file` 符号，同一份源两次汇编字节
+就不同，**逐字节对拍在这个格式上不成立**。改为结构对拍
+`tests/compare_nasm/coff_struct.py`：节字节、重定位四元组
+`(节名, offset, COFF 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值)`
+三张表相等；3 个用例（call+绝对寻址+全局符号 / 数据节 64 位重定位 /
+三节含 bss）全部一致，且已注册进 CTest（缺 NASM 时 SKIP）。
+
+**踩坑（值得记）**：新增单测第一次跑有 14 项失败，表现是 `call g` 静默
+编成 0 字节、字节数从 13 掉到 8。根因不在汇编器：写入测试文件时一处
+`\n` 被工具转成了 `//n`，而 C 的相邻字符串字面量会自动拼接，于是
+`"f://n" "    call g\n"` 拼成了 `f://n    call g`——`//` 把整行 `call g`
+注释掉了。**教训**：单测里拼多行汇编时，字符串一旦被拼接，写坏一个转义
+不会报错，只会让某条语句消失；遇到「某条指令静默没编码」，先 dump 出
+测试实际使用的源码，再怀疑编码器。
+
+**验证**：`test_lang_obj` 377 → **391** 项（COFF 三段用例：最小文件布局、
+全链路字节与重定位、两条负例）；`win64_coff_struct` 3 用例与 NASM 结构
+一致；Debug/Release 全量 ctest 各 **240/240**；五道门禁全绿（91 份受控
+文档、45 条 ADR、240 个注册用例）。`-f bin` 与 `-f elf64` 的字节未变
+（判据替换是纯改名，golden 用例全过）。

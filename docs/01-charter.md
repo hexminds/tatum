@@ -1,10 +1,10 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -29,6 +29,7 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 | 指令表驱动的编码（853 助记符 / 1462 形式） | 已实现 | `design-insn-tables.md` |
 | AVX-512F 主体、掩码、元组类型 | 已实现 | `syntax-v0.1.md` §9 |
 | ELF64 目标文件输出 | 已实现 | `design-object-files.md` |
+| COFF（win64）目标文件输出 | 已实现 | `design-object-files.md` §7 |
 | 统一配置系统与 `--show-config` | 已实现 | `keywords.md` |
 | AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | `plan/roadmap.md` P8 |
 

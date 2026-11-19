@@ -1,14 +1,14 @@
 ---
-title: tatum 目标文件输出设计（ELF64）
+title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.6
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
-# tatum 目标文件输出设计（P9：ELF64）
+# tatum 目标文件输出设计（P9：ELF64 与 COFF）
 
 > 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核
 > 对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构
@@ -72,7 +72,9 @@ source_of_truth: true
 - `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL；
   所有符号 type=STT_NOTYPE（初版不做 `type` 指令）。
 - flat binary 下 `global`/`extern` 一律报错
-  （`'global' requires elf64 output` 风格，与 D4 的 org 报错一致）。
+  （`'global' requires an object format (elf64 or win64)`，与 D4 的 org
+  报错一致）；COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，
+  本地为 `STATIC`（见 §7.4）。
 
 ### 3.2 节属性语义
 
@@ -236,6 +238,80 @@ source_of_truth: true
 - `docs/plan/roadmap.md` §12：P9 从「展望」转为进行中/完成记录。
 - `docs/testing.md`：测试规模数字同步。
 
-## 7. 未决事项
+## 7. COFF（win64）writer 细节
+
+`-f win64` 产出 COFF AMD64（`Machine = 0x8664`），与 ELF64 共用同一份
+`LangObj` 中间表示。决策依据见 ADR-0045，这里只记实现口径。
+
+### 7.1 文件布局
+
+| 段 | 大小 | 说明 |
+| --- | --- | --- |
+| 文件头 | 20 | `TimeDateStamp = 0`（可复现）、`SizeOfOptionalHeader = 0`、`Characteristics = 0` |
+| 节头表 | 40 × N | 顺序即 IR 中节的首次出现顺序 |
+| 节数据 | 各节 `bytes.len` | 只写 `PROGBITS`；**首尾相接、不填充**（与 NASM 实测一致） |
+| 重定位 | 10 × 各节项数 | 每节连续，`PointerToRelocations` 指向首项 |
+| 符号表 | 18 × M | 空符号 → 每节 STATIC 节符号 + 1 个 aux → 其余符号 |
+| 字符串表 | 4 + Σ(名+1) | 首 4 字节为表长（含自身），长名字在这里 |
+
+节头字段：`VirtualSize` 恒 0（对象文件）；`SizeOfRawData` 对 `PROGBITS`
+写实际字节数、对 `NOBITS` 写节大小且 `PointerToRawData = 0`（NASM 同）。
+
+### 7.2 节特征
+
+`Characteristics = 对齐特征 | 内容特征 | 访问特征`：
+
+- 对齐：`align` 折算成 `IMAGE_SCN_ALIGN_*`（1…8192，越界按 8192）；
+- 内容：`.text`（IR 带 `SHF_EXECINSTR`）→ `CNT_CODE`；`NOBITS` →
+  `CNT_UNINITIALIZED_DATA`；其余 → `CNT_INITIALIZED_DATA`；
+- 访问：代码节 `MEM_EXECUTE|MEM_READ`，可写节 `MEM_READ|MEM_WRITE`，
+  只读数据 `MEM_READ`。
+
+### 7.3 重定位与加数
+
+COFF 没有显式加数，加数隐含在被重定位字段里。现有发射点写进字段的值
+恰好就是加数，因此 writer **只换类型、不改字段**：
+
+| IR 类型（ELF 常量） | COFF 类型 | 说明 |
+| --- | --- | --- |
+| `R_X86_64_64` | `ADDR64` (0x01) | `dq sym`、`mov rax, imm64` |
+| `R_X86_64_32` / `32S` | `ADDR32` (0x02) | `dd sym`、`[abs sym]` |
+| `R_X86_64_PC32` / `PLT32` | `REL32` (0x04) | `[sym]`（RIP 相对）、`call`/`jmp` 外部目标 |
+| `R_X86_64_8` / `16` | 无 | **发射阶段报错**：`COFF (win64) has no 8/16-bit relocation` |
+
+PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A − P`），COFF 的
+`REL32` 公式是 `S + A − (P + 4)`，字段里的常量直接就是 A，所以丢掉那个
+−4 即可，最终位移一致。
+
+### 7.4 符号表
+
+- 空符号占下标 0（18 字节全 0）；
+- 每个节一个 `IMAGE_SYM_CLASS_STATIC` 符号（`SectionNumber = 节序 + 1`，
+  `Value = 0`）+ 1 个 aux 节定义（`Length`、`RelocCount`、行号数 0、
+  `CheckSum = 0`、`Number = 0`、`Selection = 0`）——链接器做 `SECTION`/
+  `SECREL` 与 `/Gy` 折叠要读它；
+- `section < 0`（extern）→ `EXTERNAL` + 节号 0；`global` → `EXTERNAL` +
+  节号；其余本地符号 → `STATIC` + 节号；
+- 名字 ≤ 8 字节内联，超过写 `/偏移` 指向字符串表（节名同理）。
+
+### 7.5 与 ELF64 的差异清单
+
+| 项 | ELF64 | COFF（win64） |
+| --- | --- | --- |
+| 位宽 | 16/32/64 都可（但 16/32 需 flat binary，见 §3.3） | 只有 64，其它位宽直接报错 |
+| 加数 | `.rela.*` 显式字段 | 折进被重定位字段 |
+| 8/16 位重定位 | 支持 | 无对应类型，报错 |
+| 时间戳 / `.file` | 无 | 无（NASM 有，tatum 刻意不写） |
+| 长名字 | `.shstrtab` | 符号/节名共用字符串表，`/偏移` 表示 |
+
+### 7.6 验证口径
+
+**不做整文件逐字节对拍**：NASM 写 `TimeDateStamp`（每次不同）与记录源码
+绝对路径的 `.file` 符号，逐字节比较必然失败。改为结构对拍
+（`tests/compare_nasm/coff_struct.py`）：同名的节字节、重定位四元组
+`(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值)` 三张表
+相等；`NOBITS` 比大小不比字节。
+
+## 8. 未决事项
 
 - 无（CLI、测试方案已随第 6 节定稿）

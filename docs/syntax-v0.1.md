@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.61
+version: 0.62
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -732,10 +732,10 @@ dq 0x1234
   语句（其前不允许标签、数据、`section` 或其他产生输出的语句），
   至多出现一次；表达式只含常量（不含符号与 `$`）。`cpu` 不
   产生输出，可以出现在 `org` 之前。
-- `-f elf64` 下 `org` 报错 `org requires flat binary output`
-  （ET_REL 的节地址由链接器决定，节内地址从 0 起）；elf64 下符号
-  值为节内偏移（flat binary 下仍为 `org 基址 + 段输出偏移 +
-  段内偏移`）。
+- 对象格式（`-f elf64` / `-f win64`）下 `org` 报错
+  `org requires flat binary output`（可重定位文件的节地址由链接器
+  决定，节内地址从 0 起）；对象格式下符号值为节内偏移（flat binary
+  下仍为 `org 基址 + 段输出偏移 + 段内偏移`）。
 - `section name` / `section .name`：切换当前段，不存在则创建。
   默认段为 `.text`。段切换本身不产生字节。
 - `cpu name`：设置从该语句起后续指令允许使用的 CPU 能力，不产生
@@ -867,7 +867,8 @@ dq 0x1234
     写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
   - `bits 16` 与 `bits 32` 只支持 flat binary；`-f elf64` 下报
     `bits 16 requires flat binary output` / `bits 32 requires flat
-    binary output`（ELF32 不做，见 ADR-0024 D1）。
+    binary output`（ELF32 不做，见 ADR-0024 D1）；`-f win64` 下报
+    `format 'win64' requires bits 64`。
 
 ### 9.4 符号解析
 
@@ -893,11 +894,12 @@ dq 0x1234
     重复 `global x` → 幂等，允许；(5) 无隐式 extern：未定义且
     未声明 extern 的符号引用维持 `undefined symbol` 报错。
   - 声明的 extern 即进符号表（SHN_UNDEF），即使从未被引用。
-  - elf64 下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL；
-    所有符号 type=STT_NOTYPE。flat binary 下 `global`/`extern`
-    一律报错（`'global' requires elf64 output` 风格，与 org 报错
-    一致）。
-- 表达式级规则（elf64）：纯常量（数字、同节标签差、`$` 与同节
+  - 对象格式下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL；
+    所有符号 type=STT_NOTYPE（COFF 侧对应 `StorageClass`：全局与
+    extern 为 `EXTERNAL`，本地为 `STATIC`）。flat binary 下
+    `global`/`extern` 一律报错（`'global' requires an object format
+    (elf64 or win64)` 风格，与 org 报错一致）。
+- 表达式级规则（对象格式）：纯常量（数字、同节标签差、`$` 与同节
   标签之差）无重定位；`sym`、`sym±常量`、`常量±sym` 对 sym 产生
   重定位，加数 = 常量部分；`$` 作为写入值对节符号产生重定位，
   类型按写入宽度；同节标签差是唯一消解语境（汇编期可算差）；
