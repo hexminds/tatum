@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.13
+version: 1.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -38,8 +38,10 @@ G1 为 16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指�
 `prefetchwt1` 拆出独立特征位（ADR-0044），TC-051 补登 GFNI 三条。
 **P8 与计划外批次至此全部结束**。随后启动了 `plan/roadmap.md` §12 的
 **P9 一支**：TC-053 新增 `-f win64`（COFF AMD64 目标文件，ADR-0045），
-产物可被 `link.exe` / `lld-link` 直接消费。P9 未完成的部分（Mach-O、
-符号 `type` 指令）与其余展望项**仍未排期**，每一项都须先补设计文档再立 ADR。
+产物可被 `link.exe` / `lld-link` 直接消费；TC-054 补上符号 `type` 指令
+（ADR-0046），ELF 的 `STT_FUNC`/`STT_OBJECT` 与 COFF 的 `Type` 都能写出来。
+P9 只剩 Mach-O 一项，与其余展望项一样**仍未排期**，启动前须先补设计文档
+再立 ADR。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
@@ -139,6 +141,28 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   `avx512vl` 门控，LL 被忽略的标量形式豁免；装饰符（掩码、广播、
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
+
+1. **2026-11-19 符号 `type` 指令（TC-054 / ADR-0046）**：新增独立指令
+   `type <name> <kind>`（`function` / `object`），把类型写进符号表——
+   ELF64 的 `st_info` 类型半字节（`STT_FUNC`(2) / `STT_OBJECT`(1)）、
+   COFF 的 `Type`（`0x0020` / `0`）。四条决策：**独立指令而非
+   `global foo:function` 后缀**（现有名单语法是逗号分隔的纯标识符，
+   加后缀要重写每项拆分与 `.name` 归属，且 `global a, b:function` 的
+   修饰范围无直觉答案）；**作用于任意符号**（本地标签也进 `.symtab`，
+   `STT_FUNC` 对 LOCAL 合法且调试器要它，NASM 拒收只是语法没地方写）；
+   **COFF 的 `object` 写 0 而不拒收**（`IMAGE_SYM_TYPE_*` 是调试符号的
+   基本类型码，链接器不读，MSVC 对数据也写 0；NASM 的 win64 后端拒收是
+   它没实现，接受它才能让同一份源跨格式）；**不动 `st_size`**（仍为 0，
+   算函数体大小牵涉跨节/对齐/多入口，另案）。实测基线：
+   `nasm -f elf64` 接受 `function`/`object`/`data` 三个词（后两个同写
+   OBJECT），`-f win64` 只接受 `function`。验证：`test_lang_obj`
+   391 → **427** 项（断言 `st_info` 字节与 COFF `Type`）；
+   `coff_struct.py` 的全局符号比较加入 `Type` 并新增第 4 个用例
+   （两侧源不同：tatum 写 `type f function`，NASM 只能写
+   `global f:function`）；ELF 侧走人工脚本
+   `tests/manual/check_elf64_cross.py --nasm-src`，符号类型列零差异
+   （只剩 `.data` 对齐、`.file` 符号、`PLT32` vs `PC32` 三项既有差异）。
+   CTest 仍 **240**（未新增用例），Debug/Release 各 240/240。
 
 1. **2026-11-19 COFF（win64）目标文件输出（TC-053 / ADR-0045）**：
    新增 `-f win64` 与 `lang_obj_write_win64`，与 ELF64 共用同一份

@@ -2,7 +2,7 @@
 card_id: TC-054
 title: 符号 type 指令（STT_FUNC / STT_OBJECT）
 level: L2
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0046]
@@ -13,8 +13,8 @@ related_inv: [INV-01, INV-02]
 # TC-054 符号 `type` 指令
 
 > **L2**：新增一条语言可见指令，并改变对象文件产物契约（符号表
-> `st_info` / COFF `Type`）。ADR-0046 §2 的 D1–D6 需用户确认后本卡转
-> `Confirmed` 再动代码。
+> `st_info` / COFF `Type`）。ADR-0046 已 Accepted（用户 2026-11-19 对
+> 语法形式、win64 的 `object`、作用范围三个分叉均选推荐项），本卡已落地。
 
 ## 目标
 

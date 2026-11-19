@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -1137,7 +1137,7 @@ cpu '8086'`（`C1` 形式是 186 才有的；计数为 1 的 `D1` 属 8086）。
 > `leave`/`shl ax, 2`/`imul` 三操作数等）；`0F` 映射（`movzx`/`cmovcc`/
 > `cpuid`）与 286/386 的边界尚未门控，见 9.2 节。
 
-## 5.10 `global` / `extern`
+## 5.10 `global` / `extern` / `type`
 
 ```text
 global name[, ...]
@@ -1170,6 +1170,42 @@ entry: call puts
 ```
 
 `call puts` 的 4 字节位移留 0，交给重定位（`R_X86_64_PLT32`）。
+
+### `type name kind`
+
+给符号标类型，只影响对象文件的符号表（ADR-0046）：
+
+```text
+type add function
+type counter object
+```
+
+| `kind` | ELF64 | COFF（win64） |
+| --- | --- | --- |
+| `function` | `STT_FUNC` | `Type = 0x0020` |
+| `object` | `STT_OBJECT` | `Type = 0` |
+| 不写 | `STT_NOTYPE` | `Type = 0` |
+
+- 一条语句一个符号；`kind` 大小写不敏感。
+- 可标在任意符号上：本地标签、`global` 符号、`extern` 符号都行；可以写在
+  定义之前（第一趟末校验）。`.name` 形式按归属基展开
+  （`type .loop function` → `base.loop`）。
+- 符号既无定义也无 `extern` 声明 → `type symbol 'x' is not defined`；类型词
+  不认识 → `unknown symbol type '…'; expected 'function' or 'object'`；
+  同一符号两种类型 → `symbol 'x' already has type '…'`。flat binary 下报
+  `'type' requires an object format (elf64 or win64)`。
+- **不改变符号大小**：`st_size` 仍为 0。
+- 与 NASM 的差异：NASM 的 win64 后端不收 `object`/`data`，本汇编器接受并写
+  `Type = 0`，这样同一份源能同时编 `-f elf64` 与 `-f win64`。
+
+```asm
+global add
+type add function
+section .text
+add: ret
+```
+
+`readelf -s` 里该符号显示为 `FUNC`（绑定按 `global` 决定）。
 
 ## 5.11 符号解析与 `$`
 
@@ -1880,6 +1916,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `bits` | 位宽 16 / 64 |
 | `cpu` | 能力上限 |
 | `global` / `extern` | 符号绑定（仅对象格式） |
+| `type` | 符号类型：`function` / `object`（仅对象格式） |
 
 ## A.3 修饰符与前缀词
 

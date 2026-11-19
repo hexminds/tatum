@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.104
+version: 0.105
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -4257,3 +4257,47 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
 一致；Debug/Release 全量 ctest 各 **240/240**；五道门禁全绿（91 份受控
 文档、45 条 ADR、240 个注册用例）。`-f bin` 与 `-f elf64` 的字节未变
 （判据替换是纯改名，golden 用例全过）。
+
+### 2026-11-19 符号 `type` 指令（TC-054 / ADR-0046）
+
+- **提交**：实现一笔、文档一笔、交接一笔（见 `.ai/sessions/SESSION-20261119-16.md`
+  之外的下一份交接记录）。
+- **修改内容**：新增独立指令 `type <name> <kind>`（`function` / `object`），
+  把类型写进符号表——ELF64 的 `st_info` 类型半字节、COFF 的 `Type` 字段。
+  `LangObjSym` 加 `sym_type`（内部枚举，取值与 `STT_*` 对齐），
+  `lang_obj_add_sym()` 改为返回新符号下标；两个 writer 各改一处。
+- **修改范围**：`src/lang_asm.c`（解析/校验/应用）、`src/lang_obj.{c,h}`、
+  `tests/unit/test_lang_obj.c`、`tests/compare_nasm/coff_struct.py`、
+  `tests/manual/check_elf64_cross.py`、`tests/test-cases.cmake`；
+  文档 `docs/syntax-v0.1.md`、`docs/design-object-files.md`、
+  `docs/guide-user-manual.{md,tex}`、`docs/development-status.md`、
+  `docs/plan/roadmap.md`、`docs/adr/0046-*.md`。
+- **四条决策**（ADR-0046 §2）：
+  - **独立指令，不给 `global`/`extern` 加 `:kind` 后缀**。现有 `global a, b`
+    是逗号分隔的纯标识符名单，`split_operands` 与 `merge_local_refs` 都按
+    「每项一个标识符」写死；加后缀要重写每项拆分，而且 `global a, b:function`
+    到底修饰谁没有直觉答案。**解析时不用 `split_operands`**——它按逗号切，
+    而 `type add function` 是两个以空白分隔的记号（第一版就栽在这里，报
+    「type requires a symbol name and a type」）。
+  - **作用于任意符号**：本地标签同样进 `.symtab`，`STT_FUNC` 对 LOCAL 合法
+    且调试器要它；NASM 拒收本地符号的类型只是它的语法没地方写。允许写在
+    定义之前（第一趟末校验「有定义或已 extern 声明」）。
+  - **COFF 的 `object` 写 0 而不拒收**：`IMAGE_SYM_TYPE_*` 是调试符号的
+    基本类型码，链接器不读，MSVC 对数据符号同样写 0。NASM 的 win64 后端
+    拒收 `object`/`data` 是它没实现，接受它们才能让同一份源跨两种格式。
+  - **不动 `st_size`**（仍为 0）：算函数体大小牵涉跨节、对齐填充、多入口，
+    是另一个决策，混进来会让本批验收不可判定。
+- **实测基线**（`nasm 3.02`）：`-f elf64` 接受 `function`/`object`/`data`
+  三个词（后两个都写 `STT_OBJECT`）；`-f win64` 只接受 `function`
+  （`Type = 0x0020`），`object`/`data` 报 `unrecognised symbol type`；
+  裸标签级的 `loc: function` 两边都不支持（`instruction expected`）。
+- **新增测试**：`test_lang_obj` 391 → **427** 项（断言 `st_info` 字节与
+  COFF `Type`、本地符号与 `.name` 归属、幂等、六条负例）；
+  `coff_struct.py` 的全局符号比较元组加入 `Type`，新增第 4 个用例
+  （两侧源不同：tatum 写 `type f function`，NASM 只能写
+  `global f:function`），4 用例全一致。
+- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test`
+  各 **240/240**；`tests/manual/check_elf64_cross.py --nasm-src` 的符号
+  类型列零差异（只剩 `.data` 对齐、`.file` 符号、`PLT32` vs `PC32`
+  三项既有差异）；五道门禁全绿（92 份受控文档、46 条 ADR、240 个注册用例）。
+- **遗留问题**：无。`roadmap` §12 的 P9 只剩 Mach-O。

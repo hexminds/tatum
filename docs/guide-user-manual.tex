@@ -1441,7 +1441,7 @@ shl ax, 2
 边界尚未门控，见第 \ref{sec:known-limits} 节。
 \end{note}
 
-\section{\texttt{global} / \texttt{extern}}
+\section{\texttt{global} / \texttt{extern} / \texttt{type}}
 \label{sec:global}
 
 \begin{code}
@@ -1477,6 +1477,40 @@ entry: call puts
 \end{code}
 
 \noindent \verb|call puts| 的 4 字节位移留 0，交给重定位（\verb|R_X86_64_PLT32|）。
+
+\subsection{\texttt{type} \textit{name kind}}
+
+给符号标类型，只影响对象文件的符号表（ADR-0046）：
+
+\begin{code}
+type add function
+type counter object
+\end{code}
+
+\begin{center}
+\begin{tabular}{lll}
+\tc{kind} & ELF64 & COFF（win64） \\
+\hline
+\tc{function} & \verb|STT_FUNC| & \verb|Type = 0x0020| \\
+\tc{object} & \verb|STT_OBJECT| & \verb|Type = 0| \\
+不写 & \verb|STT_NOTYPE| & \verb|Type = 0| \\
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item 一条语句一个符号；\tc{kind} 大小写不敏感。
+  \item 可标在任意符号上：本地标签、\verb|global| 符号、\verb|extern| 符号都行；
+        可以写在定义之前（第一趟末校验）。\verb|.name| 形式按归属基展开
+        （\verb|type .loop function| $\rightarrow$ \verb|base.loop|）。
+  \item 符号既无定义也无 \verb|extern| 声明 → \tc{type symbol 'x' is not defined}；
+        类型词不认识 → \tc{unknown symbol type '\ldots'; expected 'function' or 'object'}；
+        同一符号两种类型 → \tc{symbol 'x' already has type '\ldots'}。
+        flat binary 下报 \verb|'type' requires an object format (elf64 or win64)|。
+  \item \textbf{不改变符号大小}：\verb|st_size| 仍为 0。
+  \item 与 NASM 的差异：NASM 的 win64 后端不收 \verb|object| / \verb|data|，
+        本汇编器接受并写 \verb|Type = 0|，这样同一份源能同时编
+        \verb|-f elf64| 与 \verb|-f win64|。
+\end{itemize}
 
 \section{符号解析与 \texttt{\$}}
 \label{sec:sym}
@@ -2385,6 +2419,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 \tc{bits} & 位宽 16 / 64 \\
 \tc{cpu} & 能力上限 \\
 \tc{global} / \tc{extern} & 符号绑定（仅对象格式） \\
+\tc{type} & 符号类型：\verb|function| / \verb|object|（仅对象格式） \\
 \bottomrule
 \end{tabularx}
 

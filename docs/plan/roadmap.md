@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.52
+version: 0.53
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -562,7 +562,8 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
 不承诺时间；启动前需各自先补设计文档。
 
 - **P9 目标文件输出**：ELF64 ET_REL 与 COFF AMD64（`-f win64`，TC-053 /
-  ADR-0045）已完成；Mach-O 与符号 `type` 指令留待后续。
+  ADR-0045）已完成；符号 `type` 指令（`function`/`object` → `STT_*` /
+  COFF `Type`，TC-054 / ADR-0046）也已落地。只剩 Mach-O 留待后续。
 - **P10 16/32 位输出**：`cpus.dat` 已备 `max_bits`；需默认操作数宽度、
   `67` 地址前缀、段寄存器，规模大。
 - **P11 3DNow!**：**已落地**（TC-049 / ADR-0043，2026-11-19）。MMX 已随 D6

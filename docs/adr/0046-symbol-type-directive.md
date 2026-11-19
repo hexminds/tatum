@@ -1,8 +1,8 @@
 ---
 title: 符号 type 指令（STT_FUNC / STT_OBJECT）
 adr_id: ADR-0046
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
 source_of_truth: true
@@ -10,7 +10,8 @@ source_of_truth: true
 
 # ADR-0046 符号 `type` 指令：给符号表标出函数与对象
 
-- **状态**：Proposed（待用户确认 §2 的 D1–D6）
+- **状态**：Accepted（用户 2026-11-19 对三个分叉全部选推荐项：独立
+  `type` 指令、win64 接受 `object` 写 0、可作用于任意符号；卡见 TC-054）
 - **日期**：2026-11-19
 - **影响范围**：`src/lang_asm.c`（新指令 + 校验）、`src/lang_obj.{c,h}`
   （符号记录加类型、两个 writer 各一处）、`docs/syntax-v0.1.md`、

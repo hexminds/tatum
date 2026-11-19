@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -894,11 +894,32 @@ dq 0x1234
     重复 `global x` → 幂等，允许；(5) 无隐式 extern：未定义且
     未声明 extern 的符号引用维持 `undefined symbol` 报错。
   - 声明的 extern 即进符号表（SHN_UNDEF），即使从未被引用。
-  - 对象格式下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL；
-    所有符号 type=STT_NOTYPE（COFF 侧对应 `StorageClass`：全局与
-    extern 为 `EXTERNAL`，本地为 `STATIC`）。flat binary 下
-    `global`/`extern` 一律报错（`'global' requires an object format
-    (elf64 or win64)` 风格，与 org 报错一致）。
+  - 对象格式下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL
+    （COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，
+    本地为 `STATIC`）。flat binary 下 `global`/`extern` 一律报错
+    （`'global' requires an object format (elf64 or win64)` 风格，
+    与 org 报错一致）。
+  - 符号类型默认 `STT_NOTYPE`（COFF `Type = 0`）；要标函数/对象
+    用 `type` 指令，见下一条。
+- `type name kind`：给符号标类型（ADR-0046），`kind` 取 `function`
+  或 `object`（大小写不敏感）。一条语句只声明一个符号。
+  - 名字操作数按 9.1 的引用规则处理，故 `.name` 形式可用
+    （`type .loop function` 归属到当前归属基）。
+  - 可作用于**任意**符号：有定义的非全局标签、`global` 符号、
+    `extern` 符号都可以；可写在定义之前（第一趟末统一校验）。
+  - 落点：`function` → ELF `STT_FUNC`、COFF `Type = 0x0020`；
+    `object` → ELF `STT_OBJECT`、COFF `Type = 0`（COFF 的
+    `IMAGE_SYM_TYPE_*` 是调试符号的基本类型码，链接器不读，MSVC
+    对数据符号同样写 0）。**与 NASM 的刻意差异**：NASM 的 win64
+    后端拒收 `object`/`data`，本汇编器接受，以便同一份源在 `-f
+    elf64` 与 `-f win64` 下都能汇编。
+  - 校验：符号既无定义也无 `extern` 声明 → 报
+    `type symbol 'x' is not defined`；类型词不在词表 → 报
+    `unknown symbol type '…'; expected 'function' or 'object'`；
+    同一符号重复声明相同类型幂等、不同类型报
+    `symbol 'x' already has type '…'`。flat binary 下报
+    `'type' requires an object format (elf64 or win64)`。
+  - 不改变符号大小：`st_size` 仍为 0（ADR-0046 D6）。
 - 表达式级规则（对象格式）：纯常量（数字、同节标签差、`$` 与同节
   标签之差）无重定位；`sym`、`sym±常量`、`常量±sym` 对 sym 产生
   重定位，加数 = 常量部分；`$` 作为写入值对节符号产生重定位，
@@ -2108,8 +2129,8 @@ symbol            refs
   符号位移、nobits 节内数据伪指令与指令（`resb`/`align` 除外，
   报 `cannot emit data in nobits section '<name>'`）均报错；
   `float`/`double` 与指令 imm8 含符号引用报错；不生成 GOT/PLT
-  节，符号 `st_size` 恒 0，字符串表不去重；无符号 `type` 指令
-  （符号恒 STT_NOTYPE）、无 common/TLS。相关设计见
+  节，符号 `st_size` 恒 0（`type` 只标类型不算大小），字符串表
+  不去重；无 common/TLS。相关设计见
   `docs/design-object-files.md`。
 
 ## 10. 与现有实现的差异

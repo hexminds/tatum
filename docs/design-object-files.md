@@ -1,7 +1,7 @@
 ---
 title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -28,8 +28,9 @@ source_of_truth: true
      文件布局不必逐字节相同）；
   2. 实际链接冒烟测试（ld 或 lld 链接本汇编器产出的目标文件）；
   3. 全部既有测试不回归（flat binary 字节行为不变）。
-- **不纳入本阶段**：ET_EXEC 可执行输出、COFF/Mach-O、elf32、
-  16/32 位输出、符号 `type` 指令（STT_FUNC 等）、common 符号、TLS。
+- **不纳入本阶段**：ET_EXEC 可执行输出、Mach-O、elf32、16/32 位输出、
+  common 符号、TLS。符号 `type` 指令已随 ADR-0046 于 2026-11-19 落地
+  （见 §3.1），COFF 见 §7。
 
 ## 2. 已定设计决策（用户已确认）
 
@@ -69,8 +70,11 @@ source_of_truth: true
      `undefined symbol` 报错。
 - 符号表：声明的 extern 即进符号表（`SHN_UNDEF`），即使从未被
   引用；被引用时按 3.3 规则生成重定位。
-- `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL；
-  所有符号 type=STT_NOTYPE（初版不做 `type` 指令）。
+- `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL。
+  符号 type 默认 `STT_NOTYPE`，由 `type name kind` 指令改写
+  （ADR-0046）：`function` → `STT_FUNC`、COFF `Type = 0x0020`；
+  `object` → `STT_OBJECT`、COFF `Type = 0`。可作用于任意符号
+  （定义或 extern），不要求 `global`；`st_size` 仍恒 0。
 - flat binary 下 `global`/`extern` 一律报错
   （`'global' requires an object format (elf64 or win64)`，与 D4 的 org
   报错一致）；COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，
@@ -188,7 +192,10 @@ source_of_truth: true
 - 符号表顺序（NASM 风格）：NULL 符号 → 各节 SECTION 符号 → 用户
   符号按出现序（binding：global 标签=GLOBAL、其余=LOCAL、
   extern=GLOBAL+SHN_UNDEF）；`st_value`=节内偏移，`st_size=0`
-  （初版不算标签距离，链接器不依赖），`st_other=STV_DEFAULT`。
+  （不算标签距离，链接器不依赖；`type` 只改 `st_info` 的类型半字节，
+  见 ADR-0046 D6），`st_other=STV_DEFAULT`。节符号恒 `STT_SECTION`，
+  用户符号取 `LANG_SYM_*`：`NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)，与
+  `STT_*` 数值对齐。
 - `nobits` 节字节不写入文件（resb 只增长 sh_size）。
 - 字符串表初版不去重，直接追加。
 - 符号表分组（对"用户符号按出现序"的澄清）：NULL → 各节 SECTION 符号
@@ -219,8 +226,10 @@ source_of_truth: true
    产出的目标文件，验收 = 成功产出 ET_EXEC 且无错误（已用 NASM
    对象验证本机工具链可用；Windows 无法运行 ELF 可执行，运行验证
    留 Linux 侧）。
-4. **CTest golden 用例** + 既有 199 项全量回归（flat binary 字节
-   行为不变）。
+4. **CTest golden 用例** + 既有用例全量回归（flat binary 字节行为不变）。
+5. **符号类型**：单元测试直接断言 `st_info` 的类型半字节与 COFF `Type`；
+   与 NASM 的语义核对走 `tests/manual/check_elf64_cross.py`（人工步骤），
+   该类用例两侧源不同，用 `--nasm-src` 传入 NASM 侧源码。
 
 **工具路径**（本机已验证）：
 
@@ -292,6 +301,10 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
   `SECREL` 与 `/Gy` 折叠要读它；
 - `section < 0`（extern）→ `EXTERNAL` + 节号 0；`global` → `EXTERNAL` +
   节号；其余本地符号 → `STATIC` + 节号；
+- `Type` 字段：`function` 写 `0x0020`（`DTYPE_FUNCTION << 4`），其余写 0。
+  NASM 的 win64 后端只认 `function`、拒收 `object`，本实现接受并把
+  `Type` 写 0（ADR-0046 D4）——`IMAGE_SYM_TYPE_*` 是调试符号的基本
+  类型码，链接器不读，MSVC 对数据符号同样写 0；
 - 名字 ≤ 8 字节内联，超过写 `/偏移` 指向字符串表（节名同理）。
 
 ### 7.5 与 ELF64 的差异清单
@@ -309,8 +322,10 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
 **不做整文件逐字节对拍**：NASM 写 `TimeDateStamp`（每次不同）与记录源码
 绝对路径的 `.file` 符号，逐字节比较必然失败。改为结构对拍
 （`tests/compare_nasm/coff_struct.py`）：同名的节字节、重定位四元组
-`(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值)` 三张表
-相等；`NOBITS` 比大小不比字节。
+`(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值, Type)`
+三张表相等；`NOBITS` 比大小不比字节。符号 Type 一并比较，`type` 指令
+（ADR-0046）因此也被覆盖；该类用例两侧源不同（tatum 写 `type f function`，
+NASM 只能写 `global f:function`），脚本对每个用例接受可选的第二份源。
 
 ## 8. 未决事项
 
