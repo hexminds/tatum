@@ -1,10 +1,10 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: true
 ---
 
@@ -241,7 +241,9 @@ source_of_truth: true
   保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与
   `--empty-ws`（空宏后继空白 keep/drop）与
   `--comment-nesting`（块注释嵌套开关）与
-  `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；按
+  `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；
+  `--max-errors <n>`（lang 前端的错误条数上限，`0` = 不限制；无配置键，
+  `%` 前端的逐行循环不查上限）；按
   命令行 > 配置文件 > 内置的优先级合并配置），
   不实现解析细节；`--show-config default|actual` 用 `config_print`
   输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；

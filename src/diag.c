@@ -61,6 +61,17 @@ void diag_init(Diag *d, DiagSink sink, void *user) {
     d->user = user;
     d->errors = 0;
     d->warnings = 0;
+    d->max_errors = 0; /* 不限制；默认值由 TatumOptions.max_errors 决定 */
+    d->over_limit = 0;
+}
+
+void diag_set_max_errors(Diag *d, int max_errors) {
+    d->max_errors = max_errors > 0 ? max_errors : 0;
+    d->over_limit = 0;
+}
+
+int diag_over_limit(void) {
+    return current_diag()->over_limit;
 }
 
 Diag *diag_bind(Diag *d) {
@@ -78,8 +89,49 @@ void diag_set_trace(DiagTraceFn fn, void *user) {
     t_trace_user = user;
 }
 
+/* 交给 sink 并按需触发回溯钩子：计数已在 report 里处理。 */
+static void emit(Diag *d, int level, const char *file, int line, int col,
+                 const char *msg) {
+    DiagSink sink = d->sink ? d->sink : default_sink;
+    sink(d->user, level, file, line, col, msg);
+
+    /* 错误/警告上报后输出附加上下文（如宏展开回溯链）；note 不触发 */
+    if (level != DIAG_NOTE && t_trace_fn) {
+        t_trace_fn(t_trace_user);
+    }
+}
+
+/* 达到错误上限时补一条终止说明（不计入错误数，也不再触发回溯钩子）。 */
+static void report_limit(Diag *d, const char *file, int line, int col) {
+    char msg[96];
+    DiagSink sink = d->sink ? d->sink : default_sink;
+
+    snprintf(msg, sizeof msg, "too many errors (limit %d), stopping",
+             d->max_errors);
+    sink(d->user, DIAG_ERROR, file, line, col, msg);
+}
+
 static void report(int level, const char *file, int line, int col,
                    const char *fmt, va_list ap) {
+    Diag *d = current_diag();
+
+    /* 错误上限（ADR-0039 D6）：超限后仍计数，但不再格式化与输出。 */
+    if (level == DIAG_ERROR) {
+        if (d->over_limit) {
+            d->errors++;
+            return;
+        }
+        if (d->max_errors > 0 && d->errors >= d->max_errors) {
+            d->over_limit = 1;
+            d->errors++;
+            report_limit(d, file, line, col);
+            return;
+        }
+        d->errors++;
+    } else if (level == DIAG_WARNING) {
+        d->warnings++;
+    }
+
     /* 先写入栈缓冲；消息超长时按需要长度分配堆缓冲，避免截断。 */
     char stack_buf[1024];
     size_t size = sizeof stack_buf;
@@ -104,22 +156,10 @@ static void report(int level, const char *file, int line, int col,
         }
     }
 
-    Diag *d = current_diag();
-    if (level == DIAG_ERROR) {
-        d->errors++;
-    } else if (level == DIAG_WARNING) {
-        d->warnings++;
-    }
-    DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, level, file, line, col, buf);
+    emit(d, level, file, line, col, buf);
 
     if (buf != stack_buf) {
         free(buf);
-    }
-
-    /* 错误/警告上报后输出附加上下文（如宏展开回溯链）；note 不触发 */
-    if (level != DIAG_NOTE && t_trace_fn) {
-        t_trace_fn(t_trace_user);
     }
 }
 
@@ -173,6 +213,7 @@ void diag_reset(void) {
     Diag *d = current_diag();
     d->errors = 0;
     d->warnings = 0;
+    d->over_limit = 0; /* max_errors 属于配置，不随计数复位 */
 }
 
 void diag_oom(void) {

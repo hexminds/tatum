@@ -1,10 +1,10 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-19
 source_of_truth: false
 ---
 
@@ -186,6 +186,7 @@ tatum [options] <input>
 | `--max-depth <n>` | 宏展开递归上限 | `256` |
 | `--max-include <n>` | `%include` 嵌套上限 | `64` |
 | `--max-rep <n>` | 单次循环迭代上限 | `1000000` |
+| `--max-errors <n>` | lang 前端一次运行最多报多少条错误（`0` = 不限制） | `20` |
 | `--branch-relax <auto\|none>` | 分支是否松弛到最短形式 | `auto` |
 
 **信息**
@@ -1616,6 +1617,12 @@ in.asm:4:9: error: undefined symbol 'msg'
 
 `文件:行:列: 级别: 消息`。宏展开出错时附带展开链（以 note 输出），
 指向的是原始源位置而不是展开后的虚拟位置。
+
+`lang` 前端一次运行会报**多条**错误：词法、语法、执行三层各自在层内继续、
+层间不级联，汇编层两趟内都继续收错；一条失败语句只报一条。条数上限默认 20，
+`--max-errors <n>` 改上限、`--max-errors 0` 表示不限制；达到上限后工具补一条
+`too many errors (limit N), stopping` 并停止继续收集。`%` 前端不受这个上限
+约束（它逐行扫、逐行报）。
 
 常见诊断（原文，便于检索）：
 

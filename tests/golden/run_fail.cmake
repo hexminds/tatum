@@ -2,6 +2,8 @@
 # 供 ctest PASS_REGULAR_EXPRESSION 匹配。
 # 可选：ARGS（额外命令行参数，按 CMake 列表给出）。
 # 可选：EXPECT_RC（精确退出码；未设置时只要求非零）。
+# 可选：EXPECT_ERRORS（stderr 里 `: error: ` 的条数；用于多错误恢复，
+#       注意 `too many errors (limit N), stopping` 也计入）。
 # 可选：COPY_CASE（先把 CASE 复制到该路径，再以该副本作为输入）。
 # 可选：ORIGINAL（与失败后的输入文件比较，验证源文件未被修改）。
 # 可选：EXPECT_STDOUT（期望的标准输出文件；设置时先比较 stdout）。
@@ -22,6 +24,9 @@ if(NOT DEFINED EXPECT_STDOUT)
 endif()
 if(NOT DEFINED EXPECT_RC)
     set(EXPECT_RC "")
+endif()
+if(NOT DEFINED EXPECT_ERRORS)
+    set(EXPECT_ERRORS "")
 endif()
 if(NOT DEFINED COPY_CASE)
     set(COPY_CASE "")
@@ -61,6 +66,16 @@ if(EXPECT_RC STREQUAL "")
     endif()
 elseif(NOT rc EQUAL EXPECT_RC)
     message(FATAL_ERROR "expected exit code ${EXPECT_RC}, got ${rc}\n${stderr}")
+endif()
+
+if(NOT EXPECT_ERRORS STREQUAL "")
+    string(REPLACE "\r\n" "\n" err_norm "${stderr}")
+    string(REGEX MATCHALL ": error: " hits "${err_norm}")
+    list(LENGTH hits n_errors)
+    if(NOT n_errors EQUAL EXPECT_ERRORS)
+        message(FATAL_ERROR
+            "expected ${EXPECT_ERRORS} error(s), got ${n_errors}\n${stderr}")
+    endif()
 endif()
 
 if(NOT EXPECT_STDOUT STREQUAL "")

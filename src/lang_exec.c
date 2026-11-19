@@ -1926,7 +1926,12 @@ static bool exec_list(Exec *ex, const LangStmtList *list, Scope *scope,
     for (size_t i = 0; i < list->n; i++) {
         Ctrl c;
         if (!exec_stmt(ex, list->v[i], scope, &c)) {
-            return false;
+            /* 恢复（ADR-0039 D4）：跳过这条语句继续。可行前提是失败路径
+             * 都已 scope_free/pop_frame 解退（call_macro 逐路径检查）。 */
+            if (diag_over_limit()) {
+                return false;
+            }
+            continue;
         }
         if (c != CTRL_NORMAL) {
             *ctrl = c;
@@ -1990,11 +1995,13 @@ bool lang_exec(const char *file, const LangModule *mod,
 
     diag_set_trace(exec_trace, &ex);
     Ctrl ctrl = CTRL_NORMAL;
+    int  before = diag_error_count();
     bool ok = exec_list(&ex, &top, &ex.global, &ctrl);
     diag_set_trace(NULL, NULL);
 
     scope_free(&ex.global);
     free_defs(&ex);
     free(ex.stack);
-    return ok;
+    /* 恢复后 IR 缺语句、结构不再可信，有错即失败，不交给汇编（D1）。 */
+    return ok && diag_error_count() == before;
 }

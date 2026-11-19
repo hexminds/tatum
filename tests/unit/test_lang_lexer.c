@@ -44,6 +44,36 @@ static void check_fail(const char *src) {
     lang_tokvec_free(&tv);
 }
 
+/* 断言源码产生恰好 n 个词法错误（恢复后一行坏构造只报一次，但同一份源里
+ * 两行各有一处坏构造就是两条——这不是次生诊断）。 */
+static void check_fail_n(const char *src, int n) {
+    LangLexOptions opt;
+    LangTokVec tv;
+
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(&tv);
+    diag_reset();
+    CHECK(!lang_lex("<test>", src, &opt, g_pool, &tv));
+    CHECK(diag_error_count() == n);
+    diag_reset();
+    lang_tokvec_free(&tv);
+}
+
+/* 断言出错后仍产出记号：先报错、再接着扫出 n 个记号（含 EOF） */
+static void check_recover(const char *src, int ntok) {
+    LangLexOptions opt;
+    LangTokVec tv;
+
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(&tv);
+    diag_reset();
+    CHECK(!lang_lex("<test>", src, &opt, g_pool, &tv));
+    CHECK(tv.n == (size_t)ntok);
+    CHECK(tv.n > 0 && tv.v[tv.n - 1].kind == LANG_TOK_EOF);
+    diag_reset();
+    lang_tokvec_free(&tv);
+}
+
 static void run_tests(void) {
     LangTokVec tv;
 
@@ -172,8 +202,14 @@ static void run_tests(void) {
     lang_tokvec_free(&tv);
 
     check_fail("\"abc");
-    check_fail("'ab\ncd'");
+    /* 两处未结束字符串分处两行：各报一次；这是两处笔误，不是次生诊断 */
+    check_fail_n("'ab\ncd'", 2);
+    /* 尾部反斜杠转义：恢复要真的推到行尾，否则会再报一条 unexpected '\' */
     check_fail("\"a\\");
+
+    /* 恢复（ADR-0039 D2）：报错后仍把整份源扫完、产出记号 */
+    check_recover("db \"abc", 3);     /* IDENT + STRING("") + EOF */
+    check_recover("db 0x1G\n", 4);    /* IDENT + NUMBER(0) + NEWLINE + EOF */
 
     /* 注释：行注释到行尾；块注释可跨行且不产生语句边界 */
     CHECK(lex("db 1 // note", &tv) == 3);
@@ -314,6 +350,10 @@ static void run_tests(void) {
     /* 非法字符 */
     check_fail("@");
     check_fail("\\");
+    /* 恢复（ADR-0039 D2）：跳过一个字符继续，两处坏字符报两条。
+     * 注意不能用 `#` 当第二个坏字符——它是默认的伪指令前缀，合法。 */
+    check_fail_n("@ \\", 2);
+    check_recover("a @ b", 3); /* IDENT + IDENT + EOF */
 
     lang_pool_free(g_pool);
     g_pool = NULL;

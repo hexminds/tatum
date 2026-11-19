@@ -1048,6 +1048,54 @@ static bool parse_stmt(Parser *p, LangStmt **out) {
     }
 }
 
+/* 跳过配对的 { ... }（含起止括号）。未闭合时吞到 EOF——恢复必须在
+ * 前进，不能指望后面的记号还在。返回 false 表示已达错误上限。 */
+static bool skip_brace_group(Parser *p) {
+    int depth = 0;
+
+    for (;;) {
+        const LangTok *t = cur(p);
+        if (t->kind == LANG_TOK_EOF) {
+            return true;
+        }
+        if (is_punct(t, "{")) {
+            depth++;
+        } else if (is_punct(t, "}")) {
+            depth--;
+            p->i++;
+            if (depth <= 0) {
+                return true;
+            }
+            continue;
+        }
+        p->i++;
+        if (diag_over_limit()) {
+            return false;
+        }
+    }
+}
+
+/* 语法错误恢复（ADR-0039 D3）：跳到下一条语句的边界。
+ * 边界 = 分隔记号（换行/';'）、所在块的 '}' 或 EOF；'}' 不消耗，
+ * 块配对仍由上层 parse_block 判断。失败构造的体（`{ ... }`）整段跳过，
+ * 否则 `#if a {` 这种「一个笔误 + 一个体」会再报出一条 `unexpected '}'`。
+ * 返回 false 表示已达错误上限。 */
+static bool sync_stmt(Parser *p) {
+    while (!at_stmt_end(p)) {
+        if (is_punct(cur(p), "{")) {
+            if (!skip_brace_group(p)) {
+                return false;
+            }
+            continue;
+        }
+        p->i++;
+        if (diag_over_limit()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block) {
     for (;;) {
         const LangTok *t;
@@ -1068,7 +1116,12 @@ static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block) {
             return true;
         }
         if (!parse_stmt(p, &s)) {
-            return false;
+            /* 恢复（ADR-0039 D3）：同步到下一条语句的边界，丢弃这条失败
+             * 语句后继续——一条失败语句只报一条错误。 */
+            if (!sync_stmt(p)) {
+                return false;
+            }
+            continue;
         }
         stmtvec_push(out, s);
     }
@@ -1099,6 +1152,7 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out) {
     p.i = 0;
     p.borrow_raw = true;
 
+    int before = diag_error_count();
     if (!parse_stmt_list(&p, &vec, false)) {
         stmtvec_free(&vec);
         return false;
@@ -1106,7 +1160,8 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out) {
 
     out->v = vec.v;
     out->n = vec.n;
-    return true;
+    /* 恢复后语句列表结构自洽，但只要有错误就不能据此执行（ADR-0039 D1）。 */
+    return diag_error_count() == before;
 }
 
 /* ---------------- 记号切片入口（执行器使用） ---------------- */

@@ -1256,6 +1256,42 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/fail_cases/fail_rep_too_large.tasm（%rep 0x7fffffffffffffff 内含 nop），附加参数 --max-rep=10；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 exceeds limit；失败：退出码为 0 表示迭代上限未生效，消息不匹配表示限额检查或诊断文案变化
 
+### golden_lang_multi_lex
+
+- **测试目的**：验证词法层多错误恢复（ADR-0039 D2）：两处未结束字符串与一处非法字符各报一条、共三条，而不是在第一条处终止；恢复过程中不产生次生诊断
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_lex.tasm（两行 db 后跟未结束的单双引号字符串，第三行 db @），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
+- **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 unexpected character '@'；失败：条数不是三说明恢复未前进或多吐了次生诊断，文案不匹配说明词法诊断漂移
+
+### golden_lang_multi_parse
+
+- **测试目的**：验证语法层多错误恢复（ADR-0039 D3）：三条失败的元语句各报一条、共三条，同步到下一条语句边界后继续，且失败语句整条丢弃不影响后续语句的解析
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_parse.tasm（#bogus 1 / db 1 / #const = 5 / db 2 / #expr），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
+- **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 unknown directive 'bogus'；失败：条数偏多说明同步产生了次生诊断，偏少说明同步吞掉了后续语句
+
+### golden_lang_multi_exec
+
+- **测试目的**：验证执行层多错误恢复（ADR-0039 D4）：三处宏元数错误各报一条、共三条，失败路径已解退宏帧故后续语句仍被执行
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_exec.tasm（#macro m(a) 后连续三次 m(1, 2)），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3
+- **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 expects 1..1 argument；失败：条数小于三说明失败中断了列表遍历，大于三说明宏帧未解退导致连锁伪错误
+
+### golden_lang_multi_asm
+
+- **测试目的**：验证汇编层多错误恢复（ADR-0039 D5）：第一趟收三个坏助记符、第二趟收未定义符号，共四条——即「出错后仍跑第二趟」这一口径的集成证据
+- **测试条件**：输入 <golden>/fail_cases/lang_multi_asm.tasm（bogus1..bogus3 + db nowhere），附加参数 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=4
+- **可能出现的测试结果**：通过：退出码 1、恰好四条 : error: 且含 undefined symbol 'nowhere'；失败：条数为三说明第二趟没跑（未定义符号被藏起来），偏多说明两趟重复报同一条错误
+
+### golden_lang_max_errors
+
+- **测试目的**：验证错误条数上限（ADR-0039 D6）：五处汇编期错误在 --max-errors 2 下只输出两条，并补一条 too many errors (limit 2), stopping
+- **测试条件**：输入 <golden>/fail_cases/lang_max_errors.tasm（bogus1..bogus5），参数 --frontend=lang --max-errors 2；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=3（两条错误 + 一条终止说明）
+- **可能出现的测试结果**：通过：退出码 1、恰好三条 : error: 且含 too many errors (limit 2), stopping；失败：条数不是三说明上限未生效或终止说明缺失
+
+### golden_lang_max_errors_off
+
+- **测试目的**：验证 --max-errors 0 表示不限制：同一份五处错误的文件在关闭上限后把五条全部输出
+- **测试条件**：输入 <golden>/fail_cases/lang_max_errors.tasm，参数 --frontend=lang --max-errors 0；由 run_fail.cmake 驱动，EXPECT_RC=1、EXPECT_ERRORS=5
+- **可能出现的测试结果**：通过：退出码 1、恰好五条 : error: 且含 unsupported instruction 'bogus5'；失败：条数少于五说明 0 被当成了上限 0，末尾错误缺失说明循环提前结束
+
 ### golden_lang_dump_tokens_err
 
 - **测试目的**：验证词法错误时 --dump-tokens 仍把已扫描的部分记号写往标准输出，再以退出码 1 终止并报 invalid numeric literal（输入 db 0x1G 只转储 db 一个记号）

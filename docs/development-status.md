@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.00
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -156,6 +156,40 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    一条未改，双配置 ctest 各 **233/233**。另有两条负结果值得记：宏的语句实参
    的切片指向临时缓冲（快路径必须排除它），以及「词法向量精确容量收缩」实测
    零收益（WSS 只统计触碰过的页）——两者都写进了 ADR-0038。
+
+1. **2026-11-19 多错误恢复与 `--max-errors`（TC-040 / ADR-0039）**：`lang` 前端
+   原先四层（词法 / 语法 / 执行 / 汇编）各自在**第一条**错误处返回，10 处笔误要
+   编 10 次；同一份语料 NASM 报 5 条。现在**层内继续、层间不级联**：词法四处恢复
+   （非法字面量产出 0 值记号、未结束字符串截到行尾并产出空串记号、块注释吞到 EOF、
+   未知字符跳过 1 个），语法失败后同步到下一条语句边界并丢弃该语句，执行跳过失败
+   语句，汇编第一趟收全后跳出松弛轮、**仍跑第二趟**收「未定义符号」类错误再失败
+   返回。一条失败语句只报一条，恢复不产生次生诊断。新增 `--max-errors <n>`
+   （默认 20，`0` = 不限），超限后只计数并补一条
+   `too many errors (limit N), stopping`。**合法输入零变化**：golden 与既有断言
+   一条未改。修掉两处实现期翻车：清单记录 `sec` 的初值必须是 `-1` 而不是
+   `memset` 的 0（第一趟连段都没建出来时按段号 0 取段名会解引用空段表 → 段错误），
+   以及未结束字符串尾部反斜杠未消耗导致的次生 `unexpected character`。新增
+   `EXPECT_ERRORS`（`run_fail.cmake`）+ 四层各一条集成用例 + 两条上限用例；
+   `test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、
+   `test_lang_asm` 8125 项；Debug ctest **239/239**。`diff_lexer_dfa.py` 改为
+   出错见证只比「出错位置之前」的记号前缀（δ 解释器是纯 DFA、没有恢复层），顺带
+   修掉诊断正则缺 `re.MULTILINE` 时**总拿到最后一条错误**的问题。
+
+1. **2026-11-19 SSE xmm 形式补全（TC-042）**：`pinsrw`/`pextrw`/`pmovmskb`
+   原先只有 MMX 形式，libjpeg-turbo 语料里的 xmm 用法被拒。补 3 行数据
+   （`66 0F C4`/`66 0F C5`/`66 0F D7`，feat 依次 SSE/SSE/SSE2），xmm 行排在同签名
+   mm 行**之前**（先匹配者胜）；MMX 形式字节不变。语料侧指令混合对拍里修复前的
+   168 条 `tatum_reject` 全部转正，零字节差。
+
+1. **2026-11-19 真实语料对齐与 `.nolist`（TC-041 / ADR-0040）**：libjpeg-turbo 的
+   91 个 NASM 源（36,881 行，i386 22,989 / x86_64 13,892）入库
+   `tests/corpus/libjpeg-turbo-simd/`（98 文件 / 1.4 MB，zlib License，
+   `UPSTREAM.md` 记上游提交 `ab2cb1a9` 与内容树 sha256）。语料原样经 preproc 前端
+   汇编并与 NASM 逐字节对拍：修复前 **0/71**（全停在 `%imacro … 1.nolist`），
+   修复后 **71/71**、0 告警、348,544 字节全同。改动是 `strip_nolist_qualifier`
+   （接受并忽略 `.nolist`）与两类噪声静默（单行宏重定义、`%undef` 未定义；
+   **多行宏重定义仍告警**——NASM 也告警）。报告见
+   [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
 
@@ -1265,6 +1299,8 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
 | `vfpclassps/pd` 普通内存源 | 无宽度前缀时按 128 位编码，与 NASM 一致；需要 256/512 位源时须写宽度前缀或改用广播形式 | 行为已定，文档已注明 |
 | 64 位操作数的立即数长度择优 | **已实施**（TC-033 / ADR-0032 D1）：非负且 ≤ `0xFFFFFFFF` 走零扩展短形式 `B8+r id`，负数走 `C7/iz`，超界走 `B8/io`。仍不做的是内存目的（`C7 /0` 已是唯一编码） | 收口 |
+| `vmovq` 的编码长度不择优 | `movq xmm, r64` / `movq r64, xmm` 走 VEX3 的 `66 0F W1 7E`/`6E`，NASM 用 VEX2 `F3 0F WIG 7E`（存）/`66 0F D6`（取），tatum 长 1–2 字节；`temp/corpus/vmovq_exec.py` 实机执行证明语义相同 | 属编码长度类，与「多匹配取最短」同批，须改发射端选择逻辑（L2），另开卡 |
+| `bits 32` 下 `r8`–`r15` 写在 **reg 字段**（第一操作数）不校验 | `pmovmskb r12d, xmm0` 编出 `66 0F D7 E0`（R12D 当 ESP）、静默错码；既有 MMX 行同样中招，而 `movd r12d, xmm0` 正确报 `not available in 32-bit mode`——校验在 GPR 路径有、这类路径没有 | 修它要动匹配/发射（L2），另开卡；`syntax` §9.7 需同步 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | 本批验证期间两次各见 43 个（每次全量 ctest 后），随后三次为 0，根因未定位；文件是 `unit_tests.py` golden 帮助函数的临时输出，均未被 `.gitignore` 覆盖，会让 `git status` 变脏 | 待定位；临时清理 `rm -f tests/golden/_temp_*.tmp` |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
@@ -1298,8 +1334,7 @@ H1 清单输出（代码/测试 `f2c1716`、文档 `eba8de3`、哈希补记 `fad
 文档架构对齐 lucia（改名 + 新增 08 与 reference）早已入库。
 TC-024（`e10d44e` + `e4e4a82`）、TC-025（`cdc1250` + `2ae9840`）、
 TC-026（`b1d65e8` + `7ec4845`）、TC-027、TC-028、TC-029、TC-030 与 TC-031
-均已推送到 `origin/master`；TC-032～TC-038 共 14 笔已入库待推送。Debug/Release
-完整 ctest 均 **233/233**，`test_lang_asm` **8120** 项检查；
+均已推送到 `origin/master`；TC-032～TC-042 与 TC-040 共 **20 笔**已入库待推送（`git rev-list origin/master..HEAD`）。Debug 完整 ctest **239/239**，`test_lang_asm` **8125** 项检查；
 生成物与检查脚本一致（`insns.dat` ↔ `lang_insn_tables.h` 双向核对通过）；
 `.githooks/pre-commit` 已在本仓启用。
 
@@ -1314,16 +1349,17 @@ TC-026（`b1d65e8` + `7ec4845`）、TC-027、TC-028、TC-029、TC-030 与 TC-031
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 2763 行（含注释）；2282 个形式、1064 个助记符 |
+| `insns.dat` 数据行 | 2764 行（含注释）；2285 个形式、1064 个助记符 |
 | 操作数类型词 | 82 个 |
 | 编码规格 | 9 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS） |
-| CTest 用例 | 233（Debug/Release 均全通过；清单 1 正常 + 7 失败；单元测试 15 个） |
-| `test_lang_asm` 检查项 | 8120（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+| CTest 用例 | 239（Debug/Release 均全通过；单元测试 15 个） |
+| `test_lang_asm` 检查项 | 8125（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
+| `test_lang` 其它检查项 | `test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 82 份（43 份 `doc_id` + 38 份 `adr_id`，另 1 份 ADR 索引）；1291 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 37 条（另有 1 份模板） |
-| 需求编号 | 86 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
+| 受控文档 | 86 份（`check_docs.py` 实测）；1337 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 40 条（另有 1 份模板） |
+| 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 

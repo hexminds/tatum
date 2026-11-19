@@ -29,6 +29,7 @@ static const OptSpec OPTIONS[] = {
     {"max-depth", 0, true},
     {"max-include", 0, true},
     {"max-rep", 0, true},
+    {"max-errors", 0, true},
     {"branch-relax", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
@@ -80,6 +81,8 @@ static void usage(FILE *fp) {
         " (default: 64)\n"
         "      --max-rep <n>        set the %%rep iteration limit"
         " (default: 1000000)\n"
+        "      --max-errors <n>     lang frontend: stop after n errors"
+        " (default: 20, 0 = unlimited)\n"
         "      --branch-relax <auto|none>\n"
         "                           let lang branches relax to the shortest form,"
         " or fix them near (default: auto)\n"
@@ -138,6 +141,25 @@ static bool parse_limit(const char *arg, int *out) {
     return true;
 }
 
+/* 同 parse_limit，但允许 0（--max-errors 用 0 表示不限制）。 */
+static bool parse_limit_allow_zero(const char *arg, int *out) {
+    if (!arg || !*arg) {
+        return false;
+    }
+    long value = 0;
+    for (const char *p = arg; *p; p++) {
+        if (*p < '0' || *p > '9') {
+            return false;
+        }
+        value = value * 10 + (*p - '0');
+        if (value > CLI_LIMIT_MAX) {
+            return false;
+        }
+    }
+    *out = (int)value;
+    return true;
+}
+
 /* 追加一个字符串元素（借用 argv 指针，不复制） */
 static void push_str(const char ***arr, int *n, const char *value) {
     const char **na = (const char **)realloc(
@@ -167,6 +189,7 @@ int cli_main(int argc, char **argv) {
     int max_depth = 0;              /* 0 表示命令行未指定 */
     int max_include = 0;            /* 0 表示命令行未指定 */
     int max_rep = 0;                /* 0 表示命令行未指定 */
+    int max_errors = 0;             /* 0 表示命令行未指定 */
     int branch_relax = -1;          /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     int frontend = TATUM_FRONTEND_PREPROC;
@@ -406,6 +429,20 @@ int cli_main(int argc, char **argv) {
                     rc = 2;
                     goto done;
                 }
+                break;
+            }
+            if (r.name && strcmp(r.name, "max-errors") == 0) {
+                /* 0 = 不限制（映射为 -1），其余 1..CLI_LIMIT_MAX（ADR-0039 D6） */
+                int v = 0;
+                if (!parse_limit_allow_zero(r.arg, &v)) {
+                    fprintf(stderr,
+                            "tatum: invalid max-errors '%s' "
+                            "(expected 0..%d)\n", r.arg, CLI_LIMIT_MAX);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                max_errors = (v == 0) ? -1 : v;
                 break;
             }
             if (r.name && strcmp(r.name, "branch-relax") == 0) {
@@ -683,6 +720,7 @@ int cli_main(int argc, char **argv) {
     opt.max_depth = cfg.max_depth;
     opt.max_include = cfg.max_include;
     opt.max_rep = cfg.max_rep;
+    opt.max_errors = max_errors;
     opt.branch_relax = cfg.branch_relax;
     opt.frontend = frontend;
     opt.emit_asm = emit_asm ? 1 : 0;

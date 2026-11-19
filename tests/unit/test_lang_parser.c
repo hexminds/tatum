@@ -353,6 +353,45 @@ static void run_tests(void) {
     check_parse_fail("}\n");
     check_parse_fail("#const x = f(1,)\n");
 
+    /* 恢复（ADR-0039 D3）：多条失败语句各报一条，好语句仍进 AST。
+     * 三条失败语句分处三行，中间夹两条合法 db；失败语句整条丢弃，
+     * 所以 AST 里只剩那两条 db——结构自洽是「层间不级联」的前提。 */
+    {
+        LangLexOptions opt;
+        LangTokVec     tv;
+        LangModule     mod;
+
+        lang_lex_options_init(&opt);
+        lang_tokvec_init(&tv);
+        CHECK(lang_lex("<test>", "#bogus 1\ndb 1\n#const = 5\ndb 2\n#expr\n",
+                       &opt, g_pool, &tv));
+        diag_reset();
+        CHECK(!lang_parse("<test>", &tv, &mod));
+        CHECK(diag_error_count() == 3);
+        CHECK(mod.n == 2);
+        lang_module_free(&mod);
+        lang_tokvec_free(&tv);
+        diag_reset();
+    }
+
+    /* 同步必须前进：坏语句的残余记号被跳过，下一条好语句照常进 AST */
+    {
+        LangLexOptions opt;
+        LangTokVec     tv;
+        LangModule     mod2;
+
+        lang_lex_options_init(&opt);
+        lang_tokvec_init(&tv);
+        CHECK(lang_lex("<test>", "#const = 5 6 7\ndb 1\n", &opt, g_pool, &tv));
+        diag_reset();
+        CHECK(!lang_parse("<test>", &tv, &mod2));
+        CHECK(diag_error_count() == 1);
+        CHECK(mod2.n == 1);
+        lang_module_free(&mod2);
+        lang_tokvec_free(&tv);
+        diag_reset();
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

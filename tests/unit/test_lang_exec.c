@@ -105,6 +105,17 @@ static void exec_fail(const char *src) {
     exec_fail_opt(src, &opt);
 }
 
+/* 断言恰好 n 条执行期错误（多错误恢复：一条失败语句只报一条）。 */
+static void exec_fail_n(const char *src, int n) {
+    TatumOptions opt;
+    SBuf         out;
+
+    memset(&opt, 0, sizeof opt);
+    CHECK(!exec_src(src, &opt, &out));
+    CHECK(diag_error_count() == n);
+    sbuf_free(&out);
+}
+
 static void run_tests(void) {
     TatumOptions opt;
 
@@ -509,6 +520,11 @@ static void run_tests(void) {
     memset(&opt, 0, sizeof opt);
     opt.max_depth = 2;
     exec_fail_opt("#macro r() {\n    r()\n}\nr()\n", &opt);
+
+    /* 恢复（ADR-0039 D4）：三处宏元数错误各报一条；紧跟其后的第四条失败
+     * 语句也被执行到（否则只有三条）——证明失败没有中断列表遍历 */
+    exec_fail_n("#macro m(a) {\n    db a\n}\n"
+                "m(1, 2)\nm(3, 4)\nm(5, 6)\nx = 1\n", 4);
 
     diag_reset();
     lang_pool_free(g_pool);

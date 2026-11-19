@@ -1283,6 +1283,82 @@ add_test(NAME golden_lang_asm_insn
 set_tests_properties(golden_lang_asm_insn PROPERTIES
     PASS_REGULAR_EXPRESSION "unsupported instruction 'invept'")
 
+# ---------------- 多错误恢复（ADR-0039） ----------------
+# 每层各一条：层内报全、层间不级联。EXPECT_ERRORS 数的是 `: error: ` 的
+# 条数，所以「一条失败语句只报一条」是硬断言，恢复过程多吐一条就会失败。
+
+# 词法：两处未结束字符串 + 一处非法字符 = 3
+add_test(NAME golden_lang_multi_lex
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_lex.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=3
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_multi_lex PROPERTIES
+    PASS_REGULAR_EXPRESSION "unexpected character '@'")
+
+# 语法：三条失败语句 = 3（同步过程不得产生次生诊断）
+add_test(NAME golden_lang_multi_parse
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_parse.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=3
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_multi_parse PROPERTIES
+    PASS_REGULAR_EXPRESSION "unknown directive 'bogus'")
+
+# 执行：三处宏元数错误 = 3
+add_test(NAME golden_lang_multi_exec
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_exec.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=3
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_multi_exec PROPERTIES
+    PASS_REGULAR_EXPRESSION "expects 1..1 argument")
+
+# 汇编：三个坏助记符（第一趟）+ 一个未定义符号（第二趟）= 4
+add_test(NAME golden_lang_multi_asm
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_multi_asm.tasm
+        "-DARGS=--frontend=lang"
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=4
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_multi_asm PROPERTIES
+    PASS_REGULAR_EXPRESSION "undefined symbol 'nowhere'")
+
+# 错误上限：五处错误在 --max-errors 2 下只输出两条 + 一条终止说明
+add_test(NAME golden_lang_max_errors
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_max_errors.tasm
+        "-DARGS=--frontend=lang;--max-errors;2"
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=3
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_max_errors PROPERTIES
+    PASS_REGULAR_EXPRESSION "too many errors \\(limit 2\\), stopping")
+
+# --max-errors 0 = 不限制：同一份文件五处错误全报
+add_test(NAME golden_lang_max_errors_off
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/lang_max_errors.tasm
+        "-DARGS=--frontend=lang;--max-errors;0"
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=5
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_max_errors_off PROPERTIES
+    PASS_REGULAR_EXPRESSION "unsupported instruction 'bogus5'")
+
 # --dump-tokens：词法后转储记号流（kind、原文、行列）
 add_test(NAME golden_lang_dump_tokens
     COMMAND ${CMAKE_COMMAND}

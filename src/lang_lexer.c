@@ -178,8 +178,15 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         p += 2;
         if (!is_hexdig((unsigned char)*p)) {
+            /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
+             * 避免后续解析再把它当作标识符报第二条错。 */
             diag_error_at(lx->file, line, col, "invalid numeric literal");
-            return false;
+            while (is_id_char((unsigned char)*p)) {
+                p++;
+            }
+            lx->p = p;
+            push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+            return true;
         }
         while (is_hexdig((unsigned char)*p)) {
             p++;
@@ -187,8 +194,15 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     } else if (p[0] == '0' && (p[1] == 'b' || p[1] == 'B')) {
         p += 2;
         if (!is_bindig((unsigned char)*p)) {
+            /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
+             * 避免后续解析再把它当作标识符报第二条错。 */
             diag_error_at(lx->file, line, col, "invalid numeric literal");
-            return false;
+            while (is_id_char((unsigned char)*p)) {
+                p++;
+            }
+            lx->p = p;
+            push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+            return true;
         }
         while (is_bindig((unsigned char)*p)) {
             p++;
@@ -196,8 +210,15 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     } else if (p[0] == '0' && (p[1] == 'o' || p[1] == 'O')) {
         p += 2;
         if (!is_octdig((unsigned char)*p)) {
+            /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
+             * 避免后续解析再把它当作标识符报第二条错。 */
             diag_error_at(lx->file, line, col, "invalid numeric literal");
-            return false;
+            while (is_id_char((unsigned char)*p)) {
+                p++;
+            }
+            lx->p = p;
+            push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+            return true;
         }
         while (is_octdig((unsigned char)*p)) {
             p++;
@@ -240,7 +261,12 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     /* 数字后紧跟标识符字符：非法后缀（如 12ab、0x1G、1_000、1.5e） */
     if (is_id_char((unsigned char)*p)) {
         diag_error_at(lx->file, line, col, "invalid numeric literal");
-        return false;
+        while (is_id_char((unsigned char)*p)) {
+            p++;
+        }
+        lx->p = p;
+        push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+        return true;
     }
 
     lx->p = p;
@@ -277,8 +303,17 @@ static bool scan_string(Lexer *lx, LangTokVec *out) {
         p++;
     }
 
+    /* 恢复（ADR-0039 D2）：截断到行尾，产出一个空串记号继续。
+     * 必须真的推到行尾：尾部反斜杠转义（`"a\`）会让上面的循环停在 `\` 上，
+     * 只把 lx->p 留在原地就会再报一条 `unexpected character '\'`——一次笔误
+     * 报两条，违反 D3 的「不产生次生诊断」。 */
     diag_error_at(lx->file, line, col, "unterminated string literal");
-    return false;
+    while (*p && *p != '\n' && *p != '\r') {
+        p++;
+    }
+    lx->p = p;
+    push_tok(lx, out, LANG_TOK_STRING, "\"\"", 2, line, col);
+    return true;
 }
 
 static bool scan_line_comment(Lexer *lx) {
@@ -308,8 +343,10 @@ static bool scan_block_comment(Lexer *lx) {
         p++;
     }
 
+    /* 恢复（ADR-0039 D2）：吞到文件末尾，词法在此结束。 */
     diag_error_at(lx->file, line, col, "unterminated block comment");
-    return false;
+    lx->p = p;
+    return true;
 }
 
 static bool scan_source(const LangLexOptions *opt, LangPool *pool,
@@ -418,8 +455,10 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
             continue;
         }
 
+        /* 恢复（ADR-0039 D2）：跳过该字符继续扫描，不中断整个文件。 */
         diag_error_at(file, line, col, "unexpected character '%c'", c);
-        return false;
+        lx.p++;
+        continue;
     }
 
     push_tok(&lx, out, LANG_TOK_EOF, "", 0, lx.line,
@@ -483,5 +522,9 @@ bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
         defaults.meta_prefix = '#';
         opt = &defaults;
     }
-    return scan_source(opt, pool, out, file, text);
+    /* 词法恢复（ADR-0039 D2/D1）：扫完全文后仍按「有没有错误」决定成败，
+     * 让上层在词法出错时不去解析不可靠的记号流。 */
+    int before = diag_error_count();
+    (void)scan_source(opt, pool, out, file, text);
+    return diag_error_count() == before;
 }

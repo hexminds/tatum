@@ -193,18 +193,37 @@ static void asm_fail(const char *src) {
     sbuf_free(&out);
 }
 
-/* 记录最后一条诊断文案，供 asm_fail_msg 做子串断言。诊断是用户可见
- * 接口（见 docs/testing.md §7），能力缺口的文案要能说清缺哪几位扩展。 */
-static char g_last_diag[256];
+/* 断言恰好 n 条汇编期错误（多错误恢复：一条失败语句只报一条）。 */
+static void asm_fail_n(const char *src, int n) {
+    SBuf out;
+    bool ok = asm_src(src, &out);
+
+    CHECK(!ok);
+    if (ok) {
+        fprintf(stderr, "  unexpected success:\n%s\n", src);
+    }
+    CHECK(diag_error_count() == n);
+    sbuf_free(&out);
+}
+
+/* 累积本次汇编的全部诊断文案，供 asm_fail_msg 做子串断言。诊断是用户可见
+ * 接口（见 docs/testing.md §7），能力缺口的文案要能说清缺哪几位扩展。
+ * 多错误恢复（ADR-0039 D5）之后一次汇编可能报多条，「最后一条」不再是
+ * 断言目标，故整批累积。 */
+static char g_last_diag[8192];
 
 static void capture_sink(void *user, int level, const char *file, int line,
                          int col, const char *message) {
+    size_t n;
     (void)user;
     (void)level;
     (void)file;
     (void)line;
     (void)col;
-    snprintf(g_last_diag, sizeof g_last_diag, "%s", message);
+    n = strlen(g_last_diag);
+    if (n + 2 < sizeof g_last_diag) {
+        snprintf(g_last_diag + n, sizeof g_last_diag - n, "%s\n", message);
+    }
 }
 
 static void asm_fail_msg(const char *src, const char *needle) {
@@ -14261,6 +14280,29 @@ static void run_tests(void) {
         CHECK(strstr(t, "0x1234:0x5678") != NULL);
         CHECK(strstr(t, "0x1234: 0x") == NULL);
         sbuf_free(&lst);
+    }
+
+    /* ---------------- 多错误恢复（ADR-0039 D5） ---------------- */
+
+    /* 第一趟与第二趟各收一批：三个坏助记符 + 一个未定义符号 = 4 条 */
+    asm_fail_n("bogus1\nbogus2\nbogus3\ndb nowhere\n", 4);
+
+    /* 回归：失败语句的清单记录停在初值（sec = -1）。若按 memset 的 0 当段号，
+     * 渲染清单时会拿 NULL 的段表解引用崩溃（此前 test_lang_asm 段错误）。 */
+    {
+        LangAsmOptions aopt;
+        SBuf           lst;
+        SBuf           out;
+
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_BIN;
+        sbuf_init(&lst);
+        aopt.listing = &lst;
+        CHECK(!asm_src_opt("bogus1\ndb 1\nbogus2\n", &aopt, &out));
+        CHECK(diag_error_count() == 2);
+        CHECK(strstr(lst.data ? lst.data : "", "db 1") != NULL);
+        sbuf_free(&lst);
+        sbuf_free(&out);
     }
 
     lang_pool_free(g_pool);

@@ -135,6 +135,9 @@ typedef struct {
     int        *branch_near; /* 每条语句的分支布局：0 = rel8，1 = 近分支
                               * （rel16/rel32），2 = 展开（短跳 + rel16，
                               * 仅无 i386 的 cpu） */
+    /* 每条语句第一趟是否已报过错（nstmt 项，与 branch_near 同批分配）。
+     * 第二趟据此跳过已报错的语句，避免同一条错误重复输出（ADR-0039 D5）。 */
+    bool       *failed_stmt;
     size_t      cur_index;   /* 当前语句下标（编码分支时使用） */
     bool        collect_branches; /* 第一趟布局时收集 BranchRec */
     BranchRec  *branches;
@@ -6894,7 +6897,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
  * ================================================================ */
 
 static void asm_init(Asm *a, const char *file, LangPool *pool,
-                     int *branch_near, LangAsmFormat format) {
+                     int *branch_near, bool *failed_stmt,
+                     LangAsmFormat format) {
     a->file = file;
     a->pool = pool;
     a->secs = NULL;
@@ -6920,6 +6924,7 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->cpu_feat = 0;
     a->cpu_name = "all";
     a->branch_near = branch_near;
+    a->failed_stmt = failed_stmt;
     a->cur_index = 0;
     a->collect_branches = false;
     a->branches = NULL;
@@ -7088,6 +7093,8 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
 
 /* 第一趟末校验 global/extern 与定义的一致性（设计 3.1 规则 1-3）。 */
 static bool asm_validate_decls(Asm *a) {
+    bool ok = true;
+
     for (size_t i = 0; i < a->n_globals; i++) {
         const char *name = a->global_decls[i].name;
         if (decl_find(a->extern_decls, a->n_externs, name)) {
@@ -7095,13 +7102,14 @@ static bool asm_validate_decls(Asm *a) {
                           a->global_decls[i].col,
                           "symbol '%s' is declared both global and extern",
                           name);
-            return false;
+            ok = false;
+            continue;
         }
         if (!lang_symtab_find(&a->syms, name)) {
             diag_error_at(a->file, a->global_decls[i].line,
                           a->global_decls[i].col,
                           "global symbol '%s' is not defined", name);
-            return false;
+            ok = false;
         }
     }
     for (size_t i = 0; i < a->n_externs; i++) {
@@ -7111,10 +7119,10 @@ static bool asm_validate_decls(Asm *a) {
                           a->extern_decls[i].col,
                           "extern symbol '%s' is also defined in this file",
                           name);
-            return false;
+            ok = false;
         }
     }
-    return true;
+    return ok;
 }
 
 static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
@@ -7264,9 +7272,22 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
 
 static bool asm_pass(Asm *a, const LangIr *ir) {
     for (size_t i = 0; i < ir->n; i++) {
+        /* 第二趟跳过第一趟已报过错的语句：否则同一条错误会输出两次。 */
+        if (a->pass == 2 && a->failed_stmt && a->failed_stmt[i]) {
+            continue;
+        }
         a->cur_index = i;
         if (!asm_stmt(a, &ir->v[i])) {
-            return false;
+            if (a->failed_stmt) {
+                a->failed_stmt[i] = true;
+            }
+            /* 恢复（ADR-0039 D5）：两趟都继续收错（第一趟收编码/操作数类、
+             * 第二趟收值与未定义符号类）。失败语句不推进 sec.size——指令走
+             * 临时 SBuf，失败即 0 字节。 */
+            if (diag_over_limit()) {
+                return false;
+            }
+            continue;
         }
     }
     return true;
@@ -7562,20 +7583,24 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
         const LangIrStmt *s = &ir->v[i];
         const LstRec     *r = &a->list[i];
 
+        /* 第一趟失败的语句（ADR-0039 D5 继续收错之后可能出现）记录停在初值
+         * 上：sec = -1、无地址无字节。段号只在这里越界一次判定，下面沿用。 */
+        const bool has_sec = r->sec >= 0 && (size_t)r->sec < a->n_secs;
+
         if (r->sec != last_sec) {
-            if (r->sec >= 0) {
+            if (has_sec) {
                 sbuf_printf(out, "; section %s\n", a->secs[r->sec].name);
             }
             last_sec = r->sec;
         }
 
         uint64_t addr = r->base;
-        if (r->sec >= 0) {
+        if (has_sec) {
             addr += a->secs[r->sec].file_off + r->off;
         }
         const unsigned char *bytes = NULL;
         size_t               n = 0;
-        if (r->sec >= 0 && r->b_len > 0) {
+        if (has_sec && r->b_len > 0) {
             bytes = (const unsigned char *)a->secs[r->sec].bytes.data +
                     r->b_off;
             n = r->b_len;
@@ -7694,6 +7719,8 @@ static bool expr_refs_extern(const Asm *a, const LangExpr *e) {
  * 布局（单调增长，保证收敛）：cpu 有 386 时升级为近分支（1），没有时升级
  * 为展开（2，短跳 + jmp rel16）。*changed 表示本轮是否新增了非短分支。 */
 static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
+    bool ok = true;
+
     *changed = false;
     /* 目标表达式中的 `$` 必须按分支自身位置求值（与第二趟一致），
      * 而不是 asm_pass 结束后 a->cur 指向的节末尾。 */
@@ -7713,7 +7740,10 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
             (int64_t)(a->org_base + a->secs[rec->sec].file_off + rec->off);
         int64_t target;
         if (!asm_eval(a, rec->target, &target)) {
-            return false;
+            /* 恢复（ADR-0039 D5）：累计而不是首错返回，让同一轮里的
+             * 多个未定义分支目标一次报全。 */
+            ok = false;
+            continue;
         }
         uint64_t insn_addr =
             a->org_base + a->secs[rec->sec].file_off + rec->off;
@@ -7725,7 +7755,21 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
             *changed = true;
         }
     }
-    return true;
+    return ok;
+}
+
+/* 分配并初始化清单记录表。`sec` 一律置 -1（尚未进入任何段）而不是 memset
+ * 的 0：0 是个合法段号，而第一趟失败的语句（ADR-0039 D5 继续收错之后可能
+ * 出现）记录就停在初值上——渲染时拿 `a->secs[0]` 取段名，若连第一段都还没
+ * 建出来就会解引用 NULL。 */
+static LstRec *list_new(size_t nstmt) {
+    LstRec *list = (LstRec *)xmalloc(nstmt * sizeof *list);
+
+    memset(list, 0, nstmt * sizeof *list);
+    for (size_t i = 0; i < nstmt; i++) {
+        list[i].sec = -1;
+    }
+    return list;
 }
 
 /* 松弛一轮：建 Asm、跑一次完整的第一趟、定节偏移，再判定分支位移。
@@ -7734,16 +7778,15 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
  * 调用方而不是就地销毁：末轮直接当第一趟用（ADR-0036）。清单与 xref 也
  * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
-                       int *branch_near, LangAsmFormat format, bool want_list,
-                       bool *changed, Asm *out) {
-    asm_init(out, file, pool, branch_near, format);
+                       int *branch_near, bool *failed_stmt,
+                       LangAsmFormat format, bool want_list, bool *changed,
+                       Asm *out) {
+    asm_init(out, file, pool, branch_near, failed_stmt, format);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
-        size_t nstmt = ir->n ? ir->n : 1;
         out->want_list = true;
-        out->list = (LstRec *)xmalloc(nstmt * sizeof *out->list);
-        memset(out->list, 0, nstmt * sizeof *out->list);
+        out->list = list_new(ir->n ? ir->n : 1);
     }
 
     *changed = false;
@@ -7760,12 +7803,17 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     size_t nstmt = ir->n ? ir->n : 1;
     int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
     memset(branch_near, 0, nstmt * sizeof *branch_near);
+    /* 第一趟报过错的语句：第二趟跳过，避免重复诊断（ADR-0039 D5）。 */
+    bool  *failed_stmt = (bool *)xmalloc(nstmt * sizeof *failed_stmt);
+    memset(failed_stmt, 0, nstmt * sizeof *failed_stmt);
 
     bool          relax = !(opt && opt->branch_relax == 1);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
     SBuf         *listing = opt ? opt->listing : NULL;
     bool          ok = true;
     bool          have_layout = false; /* 松弛末轮的 Asm 已在 a 里 */
+    /* 错误基线：第一趟恢复后据此判断「本轮是否新增错误」（ADR-0039 D5）。 */
+    int           errs0 = diag_error_count();
     /* 全零的 Asm 可以安全 dispose（指针全 NULL、计数全 0）：失败路径上
      * 可能一轮都没跑完，最后仍要统一收尾。 */
     Asm           a = {0};
@@ -7782,11 +7830,19 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             }
             Asm      cur;
             bool     changed = false;
-            if (!relax_step(file, pool, ir, branch_near, format,
+            if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
                             listing != NULL, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
+                break;
+            }
+            /* 恢复（ADR-0039 D5）：这一轮已经报过错就不再松弛——松弛轮会
+             * 反复重跑第一趟，继续下去只会把同一批错误重复 N 次。直接采用
+             * 本轮布局去跑第二趟，把「值/符号」类错误也收进来。 */
+            if (diag_error_count() > errs0) {
+                a = cur;
+                have_layout = true;
                 break;
             }
             if (!changed) {
@@ -7801,19 +7857,24 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
 
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
-        asm_init(&a, file, pool, relax ? branch_near : NULL, format);
+        asm_init(&a, file, pool, relax ? branch_near : NULL, failed_stmt,
+                 format);
         if (listing) {
             a.want_list = true;
-            a.list = (LstRec *)xmalloc(nstmt * sizeof *a.list);
-            memset(a.list, 0, nstmt * sizeof *a.list);
+            a.list = list_new(nstmt);
         }
         a.pass = 1;
         ok = asm_pass(&a, ir);
     }
-    if (ok) {
+
+    /* 第一趟之后是否已有错：有错就跳过校验与 global 应用（它们会依据不可靠
+     * 的布局报出伪错误），但仍跑第二趟收「值/符号」类错误；收完即失败。 */
+    bool collect_more = ok && diag_error_count() > errs0;
+
+    if (ok && !collect_more) {
         ok = asm_validate_decls(&a);
     }
-    if (ok) {
+    if (ok && !collect_more) {
         /* global 声明应用到出现序符号：符号序排一次、每个声明二分
          * （ADR-0033 D2）。排序只发生在临时下标表上，sym_order 的
          * 出现序不动——它决定对象文件里的符号顺序（ADR-0028）。 */
@@ -7859,5 +7920,12 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     asm_dispose(&a);
     free(a.list);
     free(branch_near);
+    free(failed_stmt);
+    /* 单一终局判据（ADR-0039 D5）：两趟里任何一处新增错误都算失败。
+     * 恢复让 asm_pass 不再因单条语句失败而返回 false，所以这里必须自己判，
+     * 否则「报了错却 exit 0、还写出产物」——比不恢复更糟。 */
+    if (diag_error_count() > errs0) {
+        ok = false;
+    }
     return ok;
 }

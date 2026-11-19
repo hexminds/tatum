@@ -3885,10 +3885,27 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
     return ok ? 0 : 1;
 }
 
-/* 按调用方配置创建并绑定诊断上下文；返回之前绑定的上下文 */
+/* 按调用方配置创建并绑定诊断上下文；返回之前绑定的上下文。
+ * 错误上限（ADR-0039 D6）：0 = 内置默认，-1 = 不限制，N > 0 = 上限。
+ *
+ * 上限只作用于 lang 前端。`%` 前端是逐行扫、逐行报，行循环不查
+ * `diag_over_limit()`；若在这里给它设上限，达到上限后只是「不再打印」而
+ * 处理还在继续，与终止说明 `stopping` 不符（ADR-0039 §5 把「% 前端接入
+ * 上限」列为复审触发条件，本次不做）。 */
 static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
+    int max_errors = opt ? opt->max_errors : 0;
+
     diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL,
               opt ? opt->diag_user : NULL);
+    if (!opt || opt->frontend != TATUM_FRONTEND_LANG) {
+        return diag_bind(d);
+    }
+    if (max_errors == 0) {
+        max_errors = TATUM_DEFAULT_MAX_ERRORS;
+    } else if (max_errors < 0) {
+        max_errors = 0; /* 不限制 */
+    }
+    diag_set_max_errors(d, max_errors);
     return diag_bind(d);
 }
 

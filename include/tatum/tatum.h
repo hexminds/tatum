@@ -24,6 +24,11 @@ extern "C" {
 #define TATUM_DEFAULT_MAX_INCLUDE 64      /* %include 嵌套上限 */
 #define TATUM_DEFAULT_MAX_REP     1000000 /* %rep 单次迭代上限 */
 
+/* 错误条数上限的内置默认值（ADR-0039 D6）。多错误恢复会把「一个文件只报
+ * 一条」变成「可能报上千条」，无上限会把有效信息淹掉；要看全量就给
+ * --max-errors 0（TatumOptions.max_errors = -1）。 */
+#define TATUM_DEFAULT_MAX_ERRORS  20
+
 /* 分支位移策略（TatumOptions.branch_relax / 配置键 branch-relax）。
  * AUTO：迭代收敛到最短可行形式（rel8）；NONE：不做松弛，固定 near（rel32）。 */
 #define TATUM_BRANCH_RELAX_AUTO 0
@@ -81,6 +86,9 @@ typedef struct TatumOptions {
                                       * （TATUM_DEFAULT_MAX_INCLUDE） */
     int max_rep;                     /* %rep 单次迭代上限；0 表示内置默认
                                       * （TATUM_DEFAULT_MAX_REP） */
+    int max_errors;                  /* 错误条数上限；0 表示内置默认
+                                      * （TATUM_DEFAULT_MAX_ERRORS），
+                                      * -1 表示不限制（ADR-0039 D6） */
     int branch_relax;                /* TATUM_BRANCH_RELAX_AUTO（0，默认）或
                                       * TATUM_BRANCH_RELAX_NONE，仅 lang 前端 */
     int frontend;                    /* TATUM_FRONTEND_PREPROC（默认）或

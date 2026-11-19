@@ -329,6 +329,7 @@ tatum [options] <input>
 \tc{--max-depth <n>} & 宏展开递归上限 & \tc{256} \\
 \tc{--max-include <n>} & \texttt{\%include} 嵌套上限 & \tc{64} \\
 \tc{--max-rep <n>} & 单次循环迭代上限 & \tc{1000000} \\
+\tc{--max-errors <n>} & lang 前端一次运行最多报多少条错误（\tc{0} = 不限制） & \tc{20} \\
 \tc{--branch-relax <auto|none>} & 分支是否松弛到最短形式 & \tc{auto} \\
 \bottomrule
 \end{tabularx}
@@ -2047,7 +2048,15 @@ in.asm:4:9: error: undefined symbol 'msg'
 \end{code}
 
 \noindent\verb|文件:行:列: 级别: 消息|。宏展开出错时附带展开链（以 note
-输出），指向的是原始源位置而不是展开后的虚拟位置。常见诊断（原文，便于检索）：
+输出），指向的是原始源位置而不是展开后的虚拟位置。
+
+\tc{lang} 前端一次运行会报\textbf{多条}错误：词法、语法、执行三层各自在层内
+继续、层间不级联，汇编层两趟内都继续收错；一条失败语句只报一条。条数上限
+默认 20，\tc{--max-errors <n>} 改上限、\tc{--max-errors 0} 表示不限制；达到
+上限后补一条 \tc{too many errors (limit N), stopping} 并停止继续收集。
+\tc{\%} 前端不受这个上限约束（它逐行扫、逐行报）。
+
+常见诊断（原文，便于检索）：
 
 \noindent
 \begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.2cm}L@{}}

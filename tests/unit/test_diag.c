@@ -162,6 +162,41 @@ static void run_tests(void) {
     CHECK_STR(cap.last_file, "long.s");
     CHECK_I64(cap.last_line, 10);
 
+    /* 错误上限（ADR-0039 D6）：达到上限后仍计数，但不再输出，并补一条
+     * 终止说明；diag_reset 复位输出开关，但上限本身属于配置。 */
+    {
+        Capture lim = {0};
+        Diag    ld;
+        diag_init(&ld, capture_sink, &lim);
+        diag_set_max_errors(&ld, 2);
+        Diag *limit_prev = diag_bind(&ld);
+
+        diag_error("l.s", 1, "e1");
+        diag_error("l.s", 2, "e2");
+        CHECK_I64(lim.errors, 2);
+        CHECK(diag_over_limit() == 0);
+
+        diag_error("l.s", 3, "e3"); /* 第 3 条：改报终止说明 */
+        CHECK_I64(lim.errors, 3);
+        CHECK_STR(lim.last_msg, "too many errors (limit 2), stopping");
+        CHECK(diag_over_limit() != 0);
+
+        diag_error("l.s", 4, "e4"); /* 之后只计数、不输出 */
+        CHECK_I64(lim.errors, 3);
+        CHECK_I64(diag_error_count(), 4);
+
+        diag_reset();
+        CHECK(diag_over_limit() == 0); /* 计数复位后重新开始输出 */
+        CHECK_I64(diag_error_count(), 0);
+
+        diag_set_max_errors(&ld, 0); /* 0 = 不限制 */
+        diag_error("l.s", 5, "e5");
+        CHECK_I64(diag_error_count(), 1);
+        CHECK(diag_over_limit() == 0);
+
+        diag_unbind(limit_prev);
+    }
+
     diag_unbind(prev);
 }
 

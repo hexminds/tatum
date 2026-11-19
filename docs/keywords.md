@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -756,6 +756,7 @@ tatum [options] <input>
       --max-depth <n>      宏展开递归上限（默认 256）
       --max-include <n>    %include 嵌套上限（默认 64）
       --max-rep <n>        %rep 单次迭代上限（默认 1000000）
+      --max-errors <n>     lang 前端：一次运行最多报多少条错误（默认 20，0 = 不限制）
       --branch-relax <auto|none>
                            lang 前端直接分支位移策略（默认 auto）
       --show-config <default|actual>
@@ -816,6 +817,12 @@ tatum [options] <input>
   非法按用法错误拒绝（退出码 2）。多个同名选项以最后一次为准。
   达到上限的判定为“实际值 ≥ 上限”：例如 `--max-rep=5` 时 5 次迭代
   允许，6 次报错。
+- `--max-errors` 接受十进制数（0–1000000000），默认 20，
+  `0` 表示不限制：`lang` 前端一次运行最多输出多少条 `error`，达到后补一条
+  `too many errors (limit N), stopping` 并停止继续收集（警告与附注不受
+  限制）。只作用于 `lang` 前端——`%` 前端是逐行扫逐行报，不查上限
+  （ADR-0039 §5 把「`%` 前端接入上限」列为复审触发条件）。它也没有对应的
+  配置键，只能从命令行给出。取值非法按用法错误拒绝（退出码 2）。
 - `--show-config default` 输出当前版本的内置默认配置，
   `--show-config actual` 输出按“命令行 > 配置文件 > 内置默认”合并后
   的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要

@@ -20,9 +20,20 @@ typedef struct Diag {
     void *user;
     int errors;
     int warnings;
+    /* 错误条数上限（ADR-0039 D6）：0 表示不限制（默认，供库内与单测使用，
+     * 真正的默认值由 TatumOptions.max_errors 决定）。达到上限后仍计数，
+     * 但只额外输出一条 "too many errors (limit N), stopping"。 */
+    int max_errors;
+    int over_limit; /* 已达到上限：后续错误不再输出 */
 } Diag;
 
 void diag_init(Diag *d, DiagSink sink, void *user);
+
+/* 设置错误条数上限；0 表示不限制。清 over_limit。 */
+void diag_set_max_errors(Diag *d, int max_errors);
+
+/* 是否已达错误上限：恢复循环据此提前结束（ADR-0039 D6）。 */
+int  diag_over_limit(void);
 
 /* 绑定/恢复当前线程的诊断上下文；diag_bind 返回之前绑定的上下文。 */
 Diag *diag_bind(Diag *d);
