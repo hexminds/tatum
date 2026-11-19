@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.108
+version: 0.109
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4460,3 +4460,40 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   结果见交接记录。
 - **遗留**：`roadmap` §12 只剩 P12 反汇编器；本 ADR 的 §5 列了四条复审触发
   条件（其中「语料里出现按步长/成对消费且绕法超三行、出现两处」会重判 D1）。
+
+### 2026-11-20 `%assign` 保留纯字符常量（TC-058 / ADR-0050）
+
+- **修改内容**：`src/preproc.c` 的 `MK_NUM` 分支加「纯字符常量」例外。
+  用户探针 `%assign ch 'ab'` + `db ch` 实测出三条路径分叉：NASM 的
+  `%assign` 折成 `db 25185` 后告警截断成 1 字节；`%define` 保留 `db 'ab'`
+  写 2 字节；tatum 改前与 NASM 文本层一致、但下游报
+  `value 25185 out of range for db`。
+- **范围**：`src/preproc.c`（新增约 20 行）；测试与文档见下。`src/expr.c`
+  的字符常量打包规则、lang 的 `emit_value` 值域检查均未动。
+- **实现要点**：
+  - 先 `expr_eval` 做一次求值——空常量/超 8 字节/双引号三处校验都在
+    里面，校验通过后再判 `body.n == 1 && body.v[0].kind == TK_STRING`；
+    是则把 `m->kind` 置 `MK_LAZY` 并保留宏体。跳过求值直接判记号会让
+    `'abcdefghi'` 与 `"ab"` 溜到下游（实测过，三例单测当场变绿变红）。
+  - 不新增字段、不新增 kind：复用 `MK_LAZY` 的「宏体原文展开」形态，
+    `macro_free` 的释放路径不需要新分支。
+  - 判据只看单个记号，`%assign n 'ab' + 1` 仍存 25186（`push_num_repl`）。
+- **实测**（tatum 两步：preproc 产物再喂 `--frontend=lang`）：`db ch` →
+  `61 62`、`dw ch` → `61 62`、`dd ch` → `61 62 00 00`、`dq ch` →
+  `61 62` + 6×`00`，与 `%define ch 'ab'` 逐字节相同；NASM 的 `%assign`
+  路径 `db ch` 只有 `61`（告警 `byte exceeds bounds`）。
+- **8 字节边界**：`'abcdefgh'` 保留原文（下游写满 8 字节，与数值
+  7523094288207667809 等价）；`'abcdefghi'` 仍报
+  `character constant too long (max 8 bytes)`——校验先于例外判定。
+  NASM 在这里只告警并截取前 8 字节。
+- **文档改动**：`adr/0050-assign-charconst-preserve.md` 新建（D1–D3）；
+  `adr/README.md` 索引加行；`macro-system.md` §3.1 改写 `MK_NUM` 条目并补
+  例外与长度校验；`keywords.md` §3.5 补「单字符常量例外」与 8 字节上限；
+  `development-status.md` 与本节同步。
+- **验证**：`golden_assign` 四行期望改为 `'ab'`；`test_assign_charconst_*`
+  五例（保留原文、参与运算、8 字节、9 字节负例、双引号负例）；
+  `test_directives` 一条断言从 `db 7, 25185` 改为 `db 7, 'ab'` 并新增
+  `'ab' + 1` 一例；Debug 全量 ctest **242/242**，五道门禁全绿。
+- **遗留**：ADR-0050 §4 的两条已知负向——`%rep ch` 一类把字符常量宏当
+  计数器/数值参数的写法会报错（NASM 得到 25185）；`%assign` + 字符常量 +
+  `db` 不加入 `nasm_diff.py` 的 `EXPECT`（有意不同）。

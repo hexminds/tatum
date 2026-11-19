@@ -1,10 +1,10 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -222,8 +222,18 @@ db cat(12, 34)      ; → db 1234
 
 ```
 %assign TOTAL 1 + 2 * 3   ; db TOTAL → 7
-%assign ch 'ab'           ; db ch    → 25185
+%assign ch 'ab'           ; 单字符常量例外：原文保留，db ch → 61 62
 ```
+
+**单字符常量例外**：宏体恰好是一个字符常量（`'ab'`）时按原文保存，
+调用时原样展开，与 `%define` 一致（ADR-0050）。因此 `db ch` 逐字节
+写出 `61 62`，`dw/dd/dq ch` 同宽写出；若折成数值就是 `db 25185`，
+必然越界。参与运算（`%assign n 'ab' + 1`）时仍按 1..8 字节小端打包
+求值（25186）。
+
+字符常量上限 8 字节（`dq` 的表达能力）：`'abcdefghi'` 报
+`character constant too long (max 8 bytes)`；NASM 这里只告警并截取
+前 8 字节。
 
 ### 3.6 `%undef`
 
