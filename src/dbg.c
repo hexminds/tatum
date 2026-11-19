@@ -1,0 +1,663 @@
+/* tatum-dbg —— 交互式汇编前端（ADR-0052）。
+ *
+ * 进入命令态后按单字母命令操作（DOS DEBUG 风格）：`A` 进汇编模式逐行
+ * 输入语句，每提交一行就回显「地址 字节 源码」；`D` 转储、`O`/`B` 改
+ * 起点与位宽、`W` 写 flat binary、`Q` 退出。
+ *
+ * 会话模型：`bits` / `org` 两条前导行 + 不断增长的语句文本。每次提交都
+ * 把整段会话重新走一遍 lex→parse→exec→assemble（ADR-0052 D2），因此
+ * 前向引用的标签与分支松弛都能成立；出错的行从会话里撤回，会话保持在
+ * 上一次成功的状态。 */
+
+#include "compat.h"
+#include "diag.h"
+#include "lang_run.h"
+#include "opts.h"
+#include "strutil.h"
+
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* 前导行数：bits 与 org 各一行，诊断行号按此回折成会话语句序号 */
+#define DBG_PREAMBLE_LINES 2
+#define DBG_DEFAULT_BITS   16
+#define DBG_DEFAULT_ORG    0x100u
+#define DBG_MAX_SRC        (1024u * 1024u) /* 会话源码上限（ADR-0052 D7） */
+#define DBG_LINE_MAX       1024
+#define DBG_BYTES_PER_ROW  8
+#define DBG_DUMP_PER_ROW   16
+#define DBG_HEX_WIDTH      (DBG_BYTES_PER_ROW * 3 - 1)
+#define DBG_DUMP_HEX_WIDTH (DBG_DUMP_PER_ROW * 3 - 1)
+#define DBG_DEFAULT_FILE   "tatum-dbg.bin"
+
+#ifndef TATUM_VERSION
+#  define TATUM_VERSION "0.1.0"
+#endif
+
+typedef struct {
+    int      bits;  /* 16 / 32 / 64 */
+    uint64_t org;   /* 起始地址 */
+    SBuf     body;  /* 会话语句文本（每行以 '\n' 结尾） */
+    size_t   nstmt; /* body 里的语句行数 */
+    SBuf     image; /* 最近一次成功装配的 flat binary 字节 */
+    bool     tty;   /* stdin 与 stdout 都连终端：只有这时才打印提示符 */
+} Dbg;
+
+/* ================================================================
+ * 诊断
+ * ================================================================ */
+
+/* 会话源码是合成的，行号是「前导行 + 语句序号」。这里回折成会话语句
+ * 序号（ADR-0052 D6）：INV-06 要的是可定位的坐标，会话内坐标比一个假
+ * 的磁盘行号更接近用户看到的东西。 */
+static void dbg_sink(void *user, int level, const char *file, int line,
+                     int col, const char *message) {
+    (void)user;
+    const char *label = level == DIAG_ERROR     ? "error"
+                        : level == DIAG_WARNING ? "warning"
+                                                : "note";
+    int         n = line - DBG_PREAMBLE_LINES;
+
+    if (n < 1) {
+        n = 1;
+    }
+    if (col > 0) {
+        fprintf(stderr, "%s:%d:%d: %s: %s\n", file ? file : "<dbg>", n, col,
+                label, message);
+    } else {
+        fprintf(stderr, "%s:%d: %s: %s\n", file ? file : "<dbg>", n, label,
+                message);
+    }
+}
+
+/* ================================================================
+ * 小工具
+ * ================================================================ */
+
+static int addr_width(const Dbg *d) { return d->bits == 16 ? 4 : 8; }
+
+/* 十六进制解析（允许 0x 前缀）；位宽不走这条路径（见 cmd_bits）。 */
+static bool parse_hex(const char *s, uint64_t *out) {
+    if (!s || !*s) {
+        return false;
+    }
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        s += 2;
+    }
+    if (!*s) {
+        return false;
+    }
+    uint64_t v = 0;
+    for (; *s; s++) {
+        int dig;
+        if (*s >= '0' && *s <= '9') {
+            dig = *s - '0';
+        } else if (*s >= 'a' && *s <= 'f') {
+            dig = *s - 'a' + 10;
+        } else if (*s >= 'A' && *s <= 'F') {
+            dig = *s - 'A' + 10;
+        } else {
+            return false;
+        }
+        if (v > (UINT64_MAX - (uint64_t)dig) / 16u) {
+            return false;
+        }
+        v = v * 16u + (uint64_t)dig;
+    }
+    *out = v;
+    return true;
+}
+
+/* 读一行（去掉行尾换行与空白）。返回 false 表示输入结束。
+ * 超长行被截断丢弃：宁可让用户重敲，也不拿半行去汇编。 */
+static bool read_line(char *buf, size_t cap) {
+    if (!fgets(buf, (int)cap, stdin)) {
+        return false;
+    }
+    size_t n = strlen(buf);
+    bool   too_long = false;
+    if (n > 0 && buf[n - 1] != '\n' && !feof(stdin)) {
+        int c;
+        while ((c = getchar()) != '\n' && c != EOF) {
+            /* 丢弃行尾剩余内容 */
+        }
+        too_long = true;
+    }
+    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' ||
+                     buf[n - 1] == '\t' || buf[n - 1] == ' ')) {
+        buf[--n] = '\0';
+    }
+    if (too_long) {
+        fprintf(stderr, "tatum-dbg: input line too long (max %d bytes)\n",
+                DBG_LINE_MAX - 1);
+        buf[0] = '\0';
+    }
+    return true;
+}
+
+/* ================================================================
+ * 装配
+ * ================================================================ */
+
+/* 用当前 bits/org 与整段会话源码重汇编一次。img 由调用方初始化。 */
+static bool dbg_build(Dbg *d, LangRunImage *img) {
+    SBuf src;
+    sbuf_init(&src);
+    sbuf_printf(&src, "bits %d\norg 0x%llX\n", d->bits,
+                (unsigned long long)d->org);
+    if (d->body.len > 0) {
+        sbuf_putn(&src, d->body.data, d->body.len);
+    }
+
+    lang_run_image_init(img);
+
+    Diag  diag;
+    diag_init(&diag, dbg_sink, d);
+    diag_set_max_errors(&diag, TATUM_DEFAULT_MAX_ERRORS);
+    Diag *prev = diag_bind(&diag);
+    bool  ok = lang_run_image("<dbg>", src.data ? src.data : "", img);
+    diag_unbind(prev);
+
+    sbuf_free(&src);
+    return ok;
+}
+
+/* 采纳一次成功的装配结果（复制字节：img 随即释放）。 */
+static void adopt_image(Dbg *d, const LangRunImage *img) {
+    d->image.len = 0;
+    if (d->image.data) {
+        d->image.data[0] = '\0';
+    }
+    if (img->bytes.len > 0) {
+        sbuf_putn(&d->image, img->bytes.data, img->bytes.len);
+    }
+}
+
+/* 改 bits/org 之后重建镜像。失败时调用方负责回滚设置并再次调用本函数。 */
+static bool dbg_reload(Dbg *d) {
+    LangRunImage img;
+
+    if (!dbg_build(d, &img)) {
+        lang_run_image_free(&img);
+        return false;
+    }
+    adopt_image(d, &img);
+    lang_run_image_free(&img);
+    return true;
+}
+
+/* 一行语句的回显：地址 + 最多 8 字节 + （首行）源码。 */
+static void print_span(const Dbg *d, const LangAsmSpan *sp, const char *src) {
+    const int w = addr_width(d);
+    size_t    rows = sp->len > 0
+                         ? (sp->len + DBG_BYTES_PER_ROW - 1) / DBG_BYTES_PER_ROW
+                         : 1;
+
+    for (size_t r = 0; r < rows; r++) {
+        size_t base = r * DBG_BYTES_PER_ROW;
+        size_t n = sp->len > base ? sp->len - base : 0;
+        if (n > DBG_BYTES_PER_ROW) {
+            n = DBG_BYTES_PER_ROW;
+        }
+
+        printf("%0*llX  ", w, (unsigned long long)(sp->addr + base));
+
+        SBuf hex;
+        sbuf_init(&hex);
+        for (size_t i = 0; i < n; i++) {
+            if (i > 0) {
+                sbuf_putc(&hex, ' ');
+            }
+            sbuf_printf(&hex, "%02X",
+                        (unsigned)(sp->bytes ? sp->bytes[base + i] : 0));
+        }
+        if (r == 0 && src) {
+            printf("%-*s  %s", DBG_HEX_WIDTH, hex.data ? hex.data : "", src);
+        } else if (hex.len > 0) {
+            printf("%s", hex.data);
+        }
+        sbuf_free(&hex);
+        putchar('\n');
+    }
+}
+
+/* ================================================================
+ * 命令
+ * ================================================================ */
+
+static void cmd_assemble(Dbg *d);
+
+/* 会话内禁写的指令：它们要么与工具自己的状态（bits/org）冲突，要么改变
+ * 转储语义（section）。发现后给一条指向对应命令的提示，不把它记进会话。 */
+static bool forbid_directive(const char *line) {
+    static const struct {
+        const char *name;
+        char        hint; /* 0 表示没有对应命令 */
+    } banned[] = {{"bits", 'B'}, {"org", 'O'}, {"section", 0}};
+    char word[16];
+    size_t i = 0;
+
+    while (line[i] == ' ' || line[i] == '\t') {
+        i++;
+    }
+    size_t n = 0;
+    while (line[i] != '\0' &&
+           (isalnum((unsigned char)line[i]) || line[i] == '_')) {
+        if (n + 1 < sizeof word) {
+            word[n++] = line[i];
+        }
+        i++;
+    }
+    word[n] = '\0';
+    for (size_t k = 0; k < sizeof banned / sizeof banned[0]; k++) {
+        if (strcasecmp(word, banned[k].name) == 0) {
+            if (banned[k].hint) {
+                fprintf(stderr,
+                        "tatum-dbg: '%s' is not allowed here; use the %c "
+                        "command\n",
+                        banned[k].name, banned[k].hint);
+            } else {
+                fprintf(stderr, "tatum-dbg: '%s' is not allowed here\n",
+                        banned[k].name);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+static void cmd_assemble(Dbg *d) {
+    char line[DBG_LINE_MAX];
+
+    for (;;) {
+        if (d->tty) {
+            printf("%0*llX  ", addr_width(d),
+                   (unsigned long long)(d->org + d->image.len));
+            fflush(stdout);
+        }
+        if (!read_line(line, sizeof line)) {
+            break;
+        }
+        if (line[0] == '\0') {
+            break;
+        }
+        if (forbid_directive(line)) {
+            continue;
+        }
+        if (d->body.len + strlen(line) + 1 > DBG_MAX_SRC) {
+            fprintf(stderr,
+                    "tatum-dbg: session source limit (%u bytes) reached\n",
+                    DBG_MAX_SRC);
+            break;
+        }
+
+        size_t saved = d->body.len;
+        size_t nprev = d->nstmt;
+        sbuf_puts(&d->body, line);
+        sbuf_putc(&d->body, '\n');
+        d->nstmt++;
+
+        LangRunImage img;
+        if (!dbg_build(d, &img)) {
+            /* 回滚：错误行留在会话里会让后面每一行都报同一批错误 */
+            d->body.len = saved;
+            if (d->body.data) {
+                d->body.data[saved] = '\0';
+            }
+            d->nstmt = nprev;
+            lang_run_image_free(&img);
+            continue;
+        }
+
+        adopt_image(d, &img);
+        bool first = true;
+        for (size_t i = 0; i < img.spans.n; i++) {
+            const LangAsmSpan *sp = &img.spans.v[i];
+            if (sp->line - DBG_PREAMBLE_LINES <= (int)nprev) {
+                continue;
+            }
+            print_span(d, sp, first ? line : NULL);
+            first = false;
+        }
+        lang_run_image_free(&img);
+    }
+}
+
+static void cmd_dump(Dbg *d, const char *args) {
+    char     first[64];
+    char     second[64];
+    uint64_t start = d->org;
+    uint64_t len = (uint64_t)d->image.len;
+
+    first[0] = '\0';
+    second[0] = '\0';
+    if (sscanf(args, "%63s %63s", first, second) >= 1) {
+        if (!parse_hex(first, &start)) {
+            fprintf(stderr,
+                    "tatum-dbg: invalid address '%s' (hexadecimal expected)\n",
+                    first);
+            return;
+        }
+    }
+    if (second[0] != '\0') {
+        if (!parse_hex(second, &len)) {
+            fprintf(stderr,
+                    "tatum-dbg: invalid length '%s' (hexadecimal expected)\n",
+                    second);
+            return;
+        }
+    }
+
+    if (start < d->org || start - d->org > (uint64_t)d->image.len) {
+        fprintf(stderr, "tatum-dbg: address 0x%llX is outside the image\n",
+                (unsigned long long)start);
+        return;
+    }
+    size_t off = (size_t)(start - d->org);
+    if (len > (uint64_t)d->image.len - off) {
+        len = (uint64_t)d->image.len - off;
+    }
+
+    const unsigned char *data = (const unsigned char *)d->image.data;
+    for (size_t at = 0; at < (size_t)len; at += DBG_DUMP_PER_ROW) {
+        size_t n = (size_t)len - at;
+        if (n > DBG_DUMP_PER_ROW) {
+            n = DBG_DUMP_PER_ROW;
+        }
+        printf("%0*llX  ", addr_width(d),
+               (unsigned long long)(start + at));
+        SBuf hex;
+        SBuf txt;
+        sbuf_init(&hex);
+        sbuf_init(&txt);
+        for (size_t i = 0; i < n; i++) {
+            unsigned char b = data[off + at + i];
+            if (i > 0) {
+                sbuf_putc(&hex, ' ');
+            }
+            sbuf_printf(&hex, "%02X", (unsigned)b);
+            sbuf_putc(&txt, (b >= 32 && b < 127) ? (char)b : '.');
+        }
+        printf("%-*s  %s\n", DBG_DUMP_HEX_WIDTH, hex.data ? hex.data : "",
+               txt.data ? txt.data : "");
+        sbuf_free(&hex);
+        sbuf_free(&txt);
+    }
+}
+
+static void cmd_org(Dbg *d, const char *args) {
+    if (*args == '\0') {
+        printf("org 0x%llX\n", (unsigned long long)d->org);
+        return;
+    }
+    uint64_t value;
+    if (!parse_hex(args, &value)) {
+        fprintf(stderr, "tatum-dbg: invalid origin '%s' (hexadecimal expected)\n",
+                args);
+        return;
+    }
+    uint64_t old = d->org;
+    d->org = value;
+    if (!dbg_reload(d)) {
+        /* 新起点让现有会话无法成立（例如 org 与绝对偏移冲突）：撤回设置 */
+        d->org = old;
+        dbg_reload(d);
+        return;
+    }
+    printf("org 0x%llX\n", (unsigned long long)d->org);
+}
+
+static void cmd_bits(Dbg *d, const char *args) {
+    if (*args == '\0') {
+        printf("bits %d\n", d->bits);
+        return;
+    }
+    /* 位宽按十进制读：`b 16` 是 16 位，不是 0x16 —— 与地址的十六进制约定
+     * 刻意不同，否则 `b 32` 会读成 50。 */
+    if (strcmp(args, "16") != 0 && strcmp(args, "32") != 0 &&
+        strcmp(args, "64") != 0) {
+        fprintf(stderr, "tatum-dbg: invalid bit width '%s' (use 16, 32 or 64)\n",
+                args);
+        return;
+    }
+    int  old = d->bits;
+    d->bits = atoi(args);
+    if (!dbg_reload(d)) {
+        d->bits = old;
+        dbg_reload(d);
+        return;
+    }
+    printf("bits %d\n", d->bits);
+}
+
+static void cmd_write(Dbg *d, const char *args) {
+    const char *path = *args ? args : DBG_DEFAULT_FILE;
+    FILE       *f = fopen(path, "wb");
+
+    if (!f) {
+        fprintf(stderr, "tatum-dbg: cannot open '%s' for writing\n", path);
+        return;
+    }
+    size_t n = d->image.len;
+    if (n > 0 && fwrite(d->image.data, 1, n, f) != n) {
+        fprintf(stderr, "tatum-dbg: write to '%s' failed\n", path);
+        fclose(f);
+        return;
+    }
+    if (fclose(f) != 0) {
+        fprintf(stderr, "tatum-dbg: write to '%s' failed\n", path);
+        return;
+    }
+    printf("wrote %zu bytes to %s\n", n, path);
+}
+
+static void print_commands(void) {
+    fputs("  A               enter assemble mode (empty line returns)\n"
+          "  D [addr [len]]  hex dump (default: from origin to end of image)\n"
+          "  O [addr]        show or set origin (hexadecimal)\n"
+          "  B [16|32|64]    show or set bit width\n"
+          "  W [file]        write flat binary (default: " DBG_DEFAULT_FILE
+          ")\n"
+          "  U               unassemble (not implemented: needs the P12 "
+          "disassembler)\n"
+          "  Q               quit\n"
+          "  ?               this help\n",
+          stdout);
+}
+
+static void print_help(void) {
+    fputs("tatum-dbg: interactive assembler front end.\ncommands:\n", stdout);
+    print_commands();
+}
+
+static void print_usage(FILE *out) {
+    fputs("usage: tatum-dbg [options]\n"
+          "\n"
+          "Interactive assembler front end (DOS DEBUG style). Reads commands "
+          "from stdin.\n"
+          "commands:\n",
+          out);
+    print_commands();
+    fputs("\noptions:\n"
+          "  -b, --bits <16|32|64>  initial bit width (default: 16)\n"
+          "  -o, --org <addr>       initial origin, hexadecimal (default: "
+          "0x100)\n"
+          "  -h, --help             show this help and exit\n"
+          "  -V, --version          print version and exit\n",
+          out);
+}
+
+static struct {
+    int      bits;
+    uint64_t org;
+} g_opts;
+
+static const OptSpec DBG_OPTIONS[] = {
+    {"bits", 'b', true},
+    {"org", 'o', true},
+    {"help", 'h', false},
+    {"version", 'V', false},
+};
+
+/* 命令行：与 tatum 共用同一套 GNU 风格解析（opts.c），语义一致。 */
+static int parse_args(int argc, char **argv, bool *want_help, bool *want_version) {
+    OptParser parser;
+    OptResult r;
+
+    g_opts.bits = DBG_DEFAULT_BITS;
+    g_opts.org = DBG_DEFAULT_ORG;
+    *want_help = false;
+    *want_version = false;
+
+    opt_parser_init(&parser, argc, argv, DBG_OPTIONS,
+                    (int)(sizeof DBG_OPTIONS / sizeof DBG_OPTIONS[0]));
+    for (;;) {
+        OptEvent ev = opt_next(&parser, &r);
+        if (ev == OPT_END) {
+            return 0;
+        }
+        if (ev == OPT_ERROR) {
+            fprintf(stderr, "tatum-dbg: %s\n", r.error);
+            print_usage(stderr);
+            return 2;
+        }
+        if (ev == OPT_OPERAND) {
+            fprintf(stderr, "tatum-dbg: unexpected argument '%s'\n", r.operand);
+            print_usage(stderr);
+            return 2;
+        }
+        switch (r.opt) {
+        case 'b':
+            if (strcmp(r.arg, "16") != 0 && strcmp(r.arg, "32") != 0 &&
+                strcmp(r.arg, "64") != 0) {
+                fprintf(stderr,
+                        "tatum-dbg: invalid bit width '%s' (use 16, 32 or "
+                        "64)\n",
+                        r.arg);
+                print_usage(stderr);
+                return 2;
+            }
+            g_opts.bits = atoi(r.arg);
+            break;
+        case 'o':
+            if (!parse_hex(r.arg, &g_opts.org)) {
+                fprintf(stderr,
+                        "tatum-dbg: invalid origin '%s' (hexadecimal "
+                        "expected)\n",
+                        r.arg);
+                print_usage(stderr);
+                return 2;
+            }
+            break;
+        case 'h':
+            *want_help = true;
+            break;
+        case 'V':
+            *want_version = true;
+            break;
+        default:
+            fprintf(stderr, "tatum-dbg: unknown option\n");
+            print_usage(stderr);
+            return 2;
+        }
+    }
+}
+
+static void cmd_loop(Dbg *d) {
+    char line[DBG_LINE_MAX];
+
+    for (;;) {
+        if (d->tty) {
+            fputs("- ", stdout);
+            fflush(stdout);
+        }
+        if (!read_line(line, sizeof line)) {
+            return;
+        }
+
+        char *p = line;
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        if (*p == '\0') {
+            continue;
+        }
+        char cmd = (char)tolower((unsigned char)*p++);
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        const char *args = p;
+
+        switch (cmd) {
+        case 'a':
+            cmd_assemble(d);
+            break;
+        case 'd':
+            cmd_dump(d, args);
+            break;
+        case 'o':
+            cmd_org(d, args);
+            break;
+        case 'b':
+            cmd_bits(d, args);
+            break;
+        case 'w':
+            cmd_write(d, args);
+            break;
+        case 'q':
+            return;
+        case '?':
+            print_help();
+            break;
+        case 'u':
+            fprintf(stderr,
+                    "tatum-dbg: unassemble is not implemented (needs the "
+                    "disassembler, roadmap P12)\n");
+            break;
+        default:
+            fprintf(stderr,
+                    "tatum-dbg: unknown command '%c'; type ? for help\n", cmd);
+            break;
+        }
+    }
+}
+
+int main(int argc, char **argv) {
+    bool want_help = false;
+    bool want_version = false;
+    int  rc = parse_args(argc, argv, &want_help, &want_version);
+
+    if (rc != 0) {
+        return rc;
+    }
+    if (want_help) {
+        print_usage(stdout);
+        return 0;
+    }
+    if (want_version) {
+        printf("tatum-dbg %s\n", TATUM_VERSION);
+        return 0;
+    }
+
+    Dbg d;
+    memset(&d, 0, sizeof d);
+    d.bits = g_opts.bits;
+    d.org = g_opts.org;
+    d.tty = tatum_isatty(stdin) && tatum_isatty(stdout);
+    sbuf_init(&d.body);
+    sbuf_init(&d.image);
+
+    printf("tatum-dbg %s (bits %d, org 0x%llX)\n", TATUM_VERSION, d.bits,
+           (unsigned long long)d.org);
+    fflush(stdout);
+
+    cmd_loop(&d);
+
+    sbuf_free(&d.body);
+    sbuf_free(&d.image);
+    return 0;
+}

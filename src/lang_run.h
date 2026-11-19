@@ -7,10 +7,29 @@
 
 #include "tatum/tatum.h"
 
+#include "lang_asm.h"
+#include "strutil.h"
+
+#include <stdbool.h>
 #include <stdio.h>
 
 /* 返回 0 表示成功，1 表示失败。output 为 NULL 时写标准输出。 */
 int lang_run_stream(FILE *in, const char *input_name, const char *output,
                     const TatumOptions *opt);
+
+/* 内存装配结果：flat binary 字节 + 逐语句地址与字节（ADR-0052 D5）。
+ * 供交互式前端（`tatum-dbg`）逐行回显；bytes 与 spans 均归本结构所有。 */
+typedef struct {
+    SBuf         bytes;
+    LangAsmSpans spans;
+} LangRunImage;
+
+void lang_run_image_init(LangRunImage *img);
+void lang_run_image_free(LangRunImage *img);
+
+/* 把一段内存里的 lang 源码装配成 flat binary（读内存、写内存，不碰文件）。
+ * src 必须以 NUL 结尾；name 只用于诊断。成功返回 true，失败返回 false
+ * （诊断已经当前诊断上下文上报，img 保持空状态）。 */
+bool lang_run_image(const char *name, const char *src, LangRunImage *img);
 
 #endif /* TATUM_LANG_RUN_H */

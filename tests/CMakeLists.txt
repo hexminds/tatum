@@ -90,6 +90,13 @@ if(Python3_Interpreter_FOUND)
                 --quiet
                 --tatum $<TARGET_FILE:tatum>)
 
+    # 交互式汇编前端（tatum-dbg）的黑盒测试：管道送入命令序列，逐行比对
+    # banner、汇编回显、转储、错误回滚与退出码（ADR-0052、TC-061）。
+    add_test(NAME unit_dbg
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/unit_tests_dbg.py
+                --exe $<TARGET_FILE:tatum-dbg>)
+
     # 文档框架一致性：frontmatter 字段与取值、doc_id 唯一性、ADR 编号
     # 连续性与索引覆盖、相对链接有效性、00-index 登记完整性；并自检
     # 校验逻辑本身能检出注入的错误。

@@ -108,6 +108,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         SBuf           listing;
         const char    *list_file = opt ? opt->list_file : NULL;
         sbuf_init(&listing);
+        /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
+         * 会让没写到的字段带着栈垃圾走进汇编器。 */
+        memset(&aopt, 0, sizeof aopt);
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
@@ -184,4 +187,70 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     lang_module_free(&mod);
     lang_pool_free(pool); /* 最后一个借用者释放后才回收文本 */
     return ok ? 0 : 1;
+}
+
+void lang_run_image_init(LangRunImage *img) {
+    sbuf_init(&img->bytes);
+    img->spans.v = NULL;
+    img->spans.n = 0;
+    img->spans.cap = 0;
+}
+
+void lang_run_image_free(LangRunImage *img) {
+    sbuf_free(&img->bytes);
+    lang_asm_spans_free(&img->spans);
+}
+
+/* 与 lang_run_stream 同一条 lex→parse→exec→assemble 链，只是两端都在内存里：
+ * 不读文件、不写文件、只按 flat binary 语义装配。生命周期顺序与
+ * lang_run_stream 一致——池晚于所有借用者释放（ADR-0037）。 */
+bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
+    diag_reset();
+
+    LangPool *pool = lang_pool_new();
+
+    LangTokVec toks;
+    lang_tokvec_init(&toks);
+    LangLexOptions lopt;
+    lang_lex_options_init(&lopt);
+    bool ok = lang_lex(name, src ? src : "", &lopt, pool, &toks);
+    if (!ok) {
+        lang_tokvec_free(&toks);
+        lang_pool_free(pool);
+        return false;
+    }
+
+    LangModule mod;
+    ok = lang_parse(name, &toks, &mod); /* 记号数组移交 mod（ADR-0038） */
+    lang_tokvec_free(&toks);
+    if (!ok) {
+        lang_module_free(&mod);
+        lang_pool_free(pool);
+        return false;
+    }
+
+    LangIr ir;
+    lang_ir_init(&ir);
+    ok = lang_exec(name, &mod, NULL, pool, &ir);
+    if (ok) {
+        LangObj obj;
+        LangAsmOptions aopt;
+        lang_obj_init(&obj);
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_BIN;
+        aopt.spans = &img->spans;
+        ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
+        if (ok) {
+            lang_obj_write_bin(&obj, &img->bytes);
+        }
+        lang_obj_free(&obj);
+        if (!ok) {
+            lang_asm_spans_free(&img->spans); /* 失败不留半份结果 */
+        }
+    }
+
+    lang_ir_free(&ir);
+    lang_module_free(&mod);
+    lang_pool_free(pool);
+    return ok;
 }

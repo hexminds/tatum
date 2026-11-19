@@ -44,3 +44,26 @@ add_custom_command(TARGET tatum POST_BUILD
         "$<TARGET_FILE:tatum>"
         "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum${CMAKE_EXECUTABLE_SUFFIX}>"
     VERBATIM)
+
+# 交互式汇编前端（ADR-0052）：独立的可执行目标，只管命令态与「A 模式」的
+# 逐行回显；与 tatum 共用 tatum_core 与同一套 GNU 风格选项解析（opts.c），
+# 但选项表完全独立——`tatum` 的 CLI 契约不因它而变化（INV-07）。
+add_executable(tatum-dbg dbg.c opts.c)
+target_link_libraries(tatum-dbg PRIVATE tatum_core)
+target_compile_definitions(tatum-dbg PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
+
+if(NOT MSVC AND NOT APPLE)
+    target_link_options(tatum-dbg PRIVATE -static)
+endif()
+
+set_target_properties(tatum-dbg PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
+add_custom_command(TARGET tatum-dbg POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:tatum-dbg>"
+        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-dbg${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-dbg${CMAKE_EXECUTABLE_SUFFIX}>"
+    VERBATIM)

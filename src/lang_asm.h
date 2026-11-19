@@ -19,6 +19,30 @@
 
 #include <stdbool.h>
 
+/* 一条语句在输出中的位置与字节（ADR-0052 D5）。
+ *
+ * 数据源与 `-l` 清单同一份布局记录，因此 addr 与清单里的地址列同算法：
+ * org 基址 + 段文件偏移 + 段内偏移。bytes 是**本模块分配的副本**（所有权
+ * 随 spans 走，由 lang_asm_spans_free 释放）：调用方常在上层立即释放 obj，
+ * 若这里指向节缓冲就会拿到悬垂指针。不产出字节的语句（`bits`、`org`、
+ * 单独标签等）len = 0、bytes = NULL。 */
+typedef struct {
+    int                  line;  /* 源行号（1 基） */
+    int                  sec;   /* 节下标；-1 表示该语句不在任何段内 */
+    uint64_t             addr;  /* 语句地址 */
+    uint32_t             len;   /* 实际写出的字节数 */
+    const unsigned char *bytes; /* 字节起点；len = 0 时为 NULL */
+} LangAsmSpan;
+
+typedef struct {
+    LangAsmSpan *v;
+    size_t       n, cap;
+} LangAsmSpans;
+
+/* 调用方必须先整体零初始化（`LangAsmOptions opt; memset(&opt, 0, sizeof opt);`）
+ * 再逐字段赋值：本结构会长出新字段，逐个赋值会让未写的字段带着栈垃圾
+ * 走进汇编器（2026-11-20 加 `spans` 时就踩过这条——批量路径少一次 memset，
+ * 结果把它当成非 NULL 的收集请求，直接段错误）。 */
 typedef struct {
     /* 分支位移策略：0 = 自动松弛到最短形式（默认）；1 = 固定 near。 */
     int          branch_relax;
@@ -27,7 +51,14 @@ typedef struct {
     /* 非 NULL 时：成功汇编后把清单（listing）文本追加到该缓冲区。
      * 由调用方初始化缓冲区；失败时不写入。 */
     SBuf         *listing;
+    /* 非 NULL 时：成功汇编后按语句顺序导出地址与字节（ADR-0052 D5，
+     * 供交互式前端逐行回显）。数组由本模块分配，用
+     * lang_asm_spans_free 释放；失败时不写入。 */
+    LangAsmSpans *spans;
 } LangAsmOptions;
+
+/* 释放 spans 收集到的数组及每条语句的字节副本。可重复调用。 */
+void lang_asm_spans_free(LangAsmSpans *spans);
 
 /* 汇编 ir，产出目标对象中间表示 obj（obj 由调用方初始化；成功时由
  * 调用方用 lang_obj_free 释放，失败时 obj 保持为空状态）。

@@ -15047,6 +15047,61 @@ static void run_tests(void) {
         sbuf_free(&out);
     }
 
+    /* ---------------- 逐语句地址与字节收集（ADR-0052 D5） ---------------- */
+
+    /* `tatum-dbg` 需要「这一行编出来是哪个地址、哪几个字节」，走的是汇编器
+     * 内部已有的 LstRec，而不是解析清单文本。这里锁住三件事：行号原样透出、
+     * 地址与 `-l` 清单同算法、字节指针与 flat binary 逐字节一致。 */
+    {
+        LangAsmOptions aopt;
+        LangAsmSpans   spans;
+        SBuf           bin;
+        SBuf           plain;
+
+        memset(&aopt, 0, sizeof aopt);
+        memset(&spans, 0, sizeof spans);
+        aopt.format = LANG_FMT_BIN;
+        aopt.spans = &spans;
+
+        CHECK(asm_src_opt("bits 16\norg 0x100\nmov ax, 0x1234\nint 0x21\n",
+                          &aopt, &bin));
+        CHECK(spans.n == 4);
+        if (spans.n == 4) {
+            /* 前导的 bits / org 不产出字节：sec = -1、len = 0、无字节指针 */
+            CHECK(spans.v[0].line == 1);
+            CHECK(spans.v[0].len == 0);
+            CHECK(spans.v[0].bytes == NULL);
+            CHECK(spans.v[1].line == 2);
+            CHECK(spans.v[1].len == 0);
+
+            CHECK(spans.v[2].line == 3);
+            CHECK(spans.v[2].sec == 0);
+            CHECK(spans.v[2].addr == 0x100);
+            CHECK(spans.v[2].len == 3);
+            CHECK(spans.v[2].bytes != NULL && spans.v[2].bytes[0] == 0xB8);
+            CHECK(spans.v[3].addr == 0x103);
+            CHECK(spans.v[3].len == 2);
+            CHECK(spans.v[3].bytes != NULL && spans.v[3].bytes[0] == 0xCD);
+
+            /* 字节指向产物节缓冲：与 flat binary 的切片逐字节相同 */
+            if (bin.len >= 5 && spans.v[2].bytes && spans.v[3].bytes) {
+                CHECK(memcmp(spans.v[2].bytes, bin.data, 3) == 0);
+                CHECK(memcmp(spans.v[3].bytes, bin.data + 3, 2) == 0);
+            }
+        }
+
+        /* 打开收集不得改变产物字节（默认 NULL 路径与收集路径同字节） */
+        CHECK(asm_src("bits 16\norg 0x100\nmov ax, 0x1234\nint 0x21\n",
+                      &plain));
+        CHECK(bin.len == 5);
+        CHECK(plain.len == bin.len);
+        CHECK(memcmp(bin.data, plain.data, bin.len) == 0);
+
+        lang_asm_spans_free(&spans);
+        sbuf_free(&bin);
+        sbuf_free(&plain);
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

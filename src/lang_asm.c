@@ -8129,6 +8129,68 @@ static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
     return relax_check_branches(out, branch_near, changed);
 }
 
+void lang_asm_spans_free(LangAsmSpans *spans) {
+    if (!spans) {
+        return;
+    }
+    for (size_t i = 0; i < spans->n; i++) {
+        free((void *)spans->v[i].bytes);
+    }
+    free(spans->v);
+    spans->v = NULL;
+    spans->n = 0;
+    spans->cap = 0;
+}
+
+static void spans_push(LangAsmSpans *spans, const LangAsmSpan *sp) {
+    if (spans->n == spans->cap) {
+        size_t       ncap = spans->cap ? spans->cap * 2 : 64;
+        LangAsmSpan *nv = (LangAsmSpan *)realloc(spans->v, ncap * sizeof *nv);
+        if (!nv) {
+            diag_oom();
+        }
+        spans->v = nv;
+        spans->cap = ncap;
+    }
+    spans->v[spans->n++] = *sp;
+}
+
+/* 逐语句导出地址与字节（ADR-0052 D5）。
+ *
+ * 数据源是与 `-l` 清单同一份 LstRec，所以 addr 与清单地址列同算法，
+ * 不需要再解析清单文本。字节来自 obj 的节缓冲（asm_finalize_obj 已把节
+ * 缓冲所有权移交 obj，节下标在两侧一致——reloc 转换同样依赖这一点），
+ * 但**复制一份**给调用方：上层往往马上 lang_obj_free，指针不能借用。
+ * 语句不产出字节时只填 line/sec，addr 留 0、len 取 0。 */
+static void collect_spans(const Asm *a, const LangObj *obj, const LangIr *ir,
+                          LangAsmSpans *spans) {
+    for (size_t i = 0; i < ir->n; i++) {
+        const LstRec *r = &a->list[i];
+        LangAsmSpan   sp;
+
+        sp.line = ir->v[i].line;
+        sp.sec = r->sec;
+        sp.addr = 0;
+        sp.len = 0;
+        sp.bytes = NULL;
+        if (r->sec >= 0 && (size_t)r->sec < a->n_secs) {
+            sp.addr = a->org_base + a->secs[r->sec].file_off + r->off;
+            if (r->b_len > 0 && (size_t)r->sec < obj->n_secs) {
+                unsigned char *copy = (unsigned char *)malloc(r->b_len);
+                if (!copy) {
+                    diag_oom();
+                }
+                memcpy(copy,
+                       obj->secs[r->sec].bytes.data + r->b_off,
+                       r->b_len);
+                sp.len = r->b_len;
+                sp.bytes = copy;
+            }
+        }
+        spans_push(spans, &sp);
+    }
+}
+
 bool lang_asm_assemble(const char *file, const LangIr *ir,
                        const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj) {
@@ -8142,6 +8204,9 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     bool          relax = !(opt && opt->branch_relax == 1);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
     SBuf         *listing = opt ? opt->listing : NULL;
+    LangAsmSpans *spans = opt ? opt->spans : NULL;
+    /* 清单与逐语句字节共用同一份布局记录：任一方需要就打开收集。 */
+    bool          want_list = listing != NULL || spans != NULL;
     bool          ok = true;
     bool          have_layout = false; /* 松弛末轮的 Asm 已在 a 里 */
     /* 错误基线：第一趟恢复后据此判断「本轮是否新增错误」（ADR-0039 D5）。 */
@@ -8163,7 +8228,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             Asm      cur;
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
-                            listing != NULL, &changed, &cur)) {
+                            want_list, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -8191,7 +8256,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     if (ok && !have_layout) {
         asm_init(&a, file, pool, relax ? branch_near : NULL, failed_stmt,
                  format);
-        if (listing) {
+        if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);
         }
@@ -8263,6 +8328,10 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     }
     if (ok) {
         asm_finalize_obj(&a, obj);
+        if (spans) {
+            /* 必须在 finalize 之后：节缓冲此时已归 obj 所有 */
+            collect_spans(&a, obj, ir, spans);
+        }
     }
 
     asm_dispose(&a);

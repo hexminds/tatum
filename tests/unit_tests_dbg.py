@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""tatum-dbg（交互式汇编前端）的黑盒测试。
+
+经 stdin 送入命令序列，逐行比对 stdout，断言 stderr 与退出码。
+用例与期望值的出处见 ADR-0052 与 TC-061 的「测试计划」。
+
+用法：
+    python tests/unit_tests_dbg.py --exe <path-to-tatum-dbg>
+    python tests/unit_tests_dbg.py --exe <path> -k assemble
+
+契约要点（ADR-0052 §2）：
+  - stdin 不是终端时**不打印提示符**，输出是纯结果；
+  - 汇编模式每提交一行，回显 `地址  字节  源码`；地址列宽 16 位模式为 4、
+    其余为 8；字节每行最多 8 个，十六进制列宽 23，其后两空格与源码；
+  - 错误行回滚：诊断走 stderr，形如 `<dbg>:<会话语句序号>:<列>: error: ...`；
+  - 退出码：正常 0（含 stdin 结束），命令行用法错误 2。
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+EXE: str | None = None
+BANNER_RE = re.compile(r"^tatum-dbg \S+ \(bits (16|32|64), org 0x[0-9A-F]+\)$")
+
+CASES: list = []
+
+
+def case(fn):
+    CASES.append(fn)
+    return fn
+
+
+# ---------------------------------------------------------------- 期望值构造
+def row(addr: int, data: list[int], src: str | None = None, width: int = 4) -> str:
+    """汇编模式的一行回显：`地址  字节(宽 23)  源码`。"""
+    hx = " ".join(f"{b:02X}" for b in data)
+    line = f"{addr:0{width}X}  "
+    if src is None:
+        return line + hx
+    return line + hx.ljust(23) + "  " + src
+
+
+def drow(addr: int, data: list[int], width: int = 4) -> str:
+    """转储的一行：`地址  字节(宽 47)  ASCII`。"""
+    hx = " ".join(f"{b:02X}" for b in data)
+    txt = "".join(chr(b) if 32 <= b < 127 else "." for b in data)
+    return f"{addr:0{width}X}  " + hx.ljust(47) + "  " + txt
+
+
+# ---------------------------------------------------------------- 运行与断言
+def run(script: str, args: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
+    assert EXE is not None, "EXE 未初始化"
+    return subprocess.run(
+        [EXE, *args],
+        input=script,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def body_lines(proc: subprocess.CompletedProcess, bits: int = 16,
+               org: int = 0x100) -> list[str]:
+    """校验 banner 并返回其后的输出行。"""
+    lines = proc.stdout.splitlines()
+    if not lines:
+        raise AssertionError(f"stdout 为空，stderr:\n{proc.stderr}")
+    m = BANNER_RE.match(lines[0])
+    if not m:
+        raise AssertionError(f"banner 不合契约：{lines[0]!r}")
+    if int(m.group(1)) != bits:
+        raise AssertionError(f"banner 位宽应为 {bits}：{lines[0]!r}")
+    if not lines[0].endswith(f"org 0x{org:X})"):
+        raise AssertionError(f"banner 起点应为 0x{org:X}：{lines[0]!r}")
+    return lines[1:]
+
+
+def expect_lines(proc, want: list[str], bits: int = 16,
+                 org: int = 0x100) -> None:
+    got = body_lines(proc, bits, org)
+    if got != want:
+        raise AssertionError(
+            "输出不符\n  期望:\n"
+            + "\n".join(f"    {line!r}" for line in want)
+            + "\n  实际:\n"
+            + "\n".join(f"    {line!r}" for line in got)
+            + f"\n  stderr:\n{proc.stderr}"
+        )
+
+
+def expect_rc(proc, want: int) -> None:
+    if proc.returncode != want:
+        raise AssertionError(
+            f"退出码应为 {want}，实际 {proc.returncode}\n"
+            f"  stdout:\n{proc.stdout}\n  stderr:\n{proc.stderr}"
+        )
+
+
+def expect_stderr_has(proc, *needles: str) -> None:
+    for needle in needles:
+        if needle not in proc.stderr:
+            raise AssertionError(
+                f"stderr 缺少 {needle!r}，实际:\n{proc.stderr}"
+            )
+
+
+# ---------------------------------------------------------------- 用例
+@case
+def banner_then_quit() -> None:
+    """命令态启动打印一行 banner；q 直接退出且 rc 为 0。"""
+    proc = run("q\n")
+    expect_rc(proc, 0)
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1, f"banner 之外不应有输出：{lines}"
+    assert BANNER_RE.match(lines[0]), lines[0]
+
+
+@case
+def assemble_bits16() -> None:
+    """A 模式在 bits 16 / org 0x100 下逐行回显地址、字节与源码。"""
+    proc = run("a\nmov ax, 0x1234\nint 0x21\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xB8, 0x34, 0x12], "mov ax, 0x1234"),
+        row(0x103, [0xCD, 0x21], "int 0x21"),
+    ])
+
+
+@case
+def assemble_bits64() -> None:
+    """B 64 之后地址列变 8 位，64 位编码正确回显。"""
+    proc = run("b 64\na\nmov rax, 1\nret\n\nq\n")
+    expect_rc(proc, 0)
+    # banner 打印的是启动时的状态，会话内 B 命令不改写它（下方有 bits 64 回显）
+    expect_lines(proc, [
+        "bits 64",
+        row(0x100, [0xB8, 0x01, 0x00, 0x00, 0x00], "mov rax, 1", width=8),
+        row(0x105, [0xC3], "ret", width=8),
+    ])
+
+
+@case
+def backward_label_relaxation() -> None:
+    """跨行标签向后引用成立，分支自动取最短形式；只回显本行新增语句。"""
+    proc = run("a\nl1: nop\njmp l1\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0x90], "l1: nop"),
+        row(0x101, [0xEB, 0xFD], "jmp l1"),
+    ])
+
+
+@case
+def same_line_forward_reference() -> None:
+    """同一行内（分号分隔）的前向引用成立：整行一起解析与松弛。
+
+    跨行的前向引用不成立（提交时目标还不存在，与 DOS DEBUG 一致），
+    所以这里刻意把 `l1:` 与 `jmp` 写在同一行。"""
+    proc = run("a\njmp l1; l1: ret\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xEB, 0x00], "jmp l1; l1: ret"),
+        row(0x102, [0xC3]),
+    ])
+
+
+@case
+def forward_reference_rejected_across_lines() -> None:
+    """跨行前向引用报未定义符号并回滚，后续语句不受影响。"""
+    proc = run("a\njmp l1\nl1: ret\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [row(0x100, [0xC3], "l1: ret")])
+    expect_stderr_has(proc, "<dbg>:1:", "undefined symbol 'l1'")
+
+
+@case
+def same_line_multiple_statements() -> None:
+    """一行里多条语句用分号分隔，各自回显（源码只出现在第一条）。"""
+    proc = run("a\nnop; ret\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0x90], "nop; ret"),
+        row(0x101, [0xC3]),
+    ])
+
+
+@case
+def error_rolls_back() -> None:
+    """出错的行从会话里撤回，诊断指向会话语句序号，后续行照常汇编。"""
+    proc = run("a\nmov ax, 0x12345\nmov bx, 1\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [row(0x100, [0xBB, 0x01, 0x00], "mov bx, 1")])
+    expect_stderr_has(proc, "<dbg>:1:", "out of range for mov")
+
+
+@case
+def directives_rejected_in_assemble_mode() -> None:
+    """bits / org / section 不能在汇编模式里写，各自给一条指向命令的提示。"""
+    proc = run("a\nbits 32\norg 0\nsection .data\nnop\n\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [row(0x100, [0x90], "nop")])
+    expect_stderr_has(proc, "'bits' is not allowed here",
+                      "'org' is not allowed here",
+                      "'section' is not allowed here")
+
+
+@case
+def dump_whole_image() -> None:
+    """D 默认从 org 转到镜像末尾，带 ASCII 列。"""
+    proc = run("a\nmov ax, 1\nret\n\nd\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xB8, 0x01, 0x00], "mov ax, 1"),
+        row(0x103, [0xC3], "ret"),
+        drow(0x100, [0xB8, 0x01, 0x00, 0xC3]),
+    ])
+
+
+@case
+def dump_range() -> None:
+    """D addr len 只转储指定范围。"""
+    proc = run("a\nnop\nnop\nnop\n\nd 100 2\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0x90], "nop"),
+        row(0x101, [0x90], "nop"),
+        row(0x102, [0x90], "nop"),
+        drow(0x100, [0x90, 0x90]),
+    ])
+
+
+@case
+def dump_out_of_range() -> None:
+    """D 的地址落在镜像外时报错，会话不退出。"""
+    proc = run("a\nnop\n\nd 500\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(proc, "outside the image")
+
+
+@case
+def origin_switch() -> None:
+    """O 改起点：后续地址与转储都跟着走。"""
+    proc = run("o 200\na\nnop\n\nd\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        "org 0x200",
+        row(0x200, [0x90], "nop"),
+        drow(0x200, [0x90]),
+    ])
+
+
+@case
+def bits_show_and_reject() -> None:
+    """B 无参数回显当前位宽；非法位宽拒绝且保持原值。"""
+    proc = run("b\nb 99\nb\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, ["bits 16", "bits 16"])
+    expect_stderr_has(proc, "invalid bit width '99'")
+
+
+@case
+def write_binary() -> None:
+    """W 把镜像按 flat binary 落盘，报告字节数。"""
+    with tempfile.TemporaryDirectory(prefix="tatum-dbg-") as tmp:
+        out = Path(tmp) / "img.bin"
+        proc = run(f"a\nnop\nret\n\nw {out}\nq\n")
+        expect_rc(proc, 0)
+        expect_lines(proc, [
+            row(0x100, [0x90], "nop"),
+            row(0x101, [0xC3], "ret"),
+            f"wrote 2 bytes to {out}",
+        ])
+        data = out.read_bytes()
+        if data != b"\x90\xC3":
+            raise AssertionError(f"W 写出的字节不符：{data.hex()}")
+
+
+@case
+def stdin_eof_quits() -> None:
+    """stdin 结束等同 Q，rc 为 0。"""
+    proc = run("")
+    expect_rc(proc, 0)
+    expect_lines(proc, [])
+
+
+@case
+def help_and_version() -> None:
+    """-h 打印用法；-V 打印单行版本；两者 rc 均为 0。"""
+    proc = run("", ("-h",))
+    expect_rc(proc, 0)
+    assert "usage: tatum-dbg" in proc.stdout, proc.stdout
+
+    proc = run("", ("-V",))
+    expect_rc(proc, 0)
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("tatum-dbg "), lines
+
+
+@case
+def bad_option_exits_2() -> None:
+    """非法选项参数按用法错误退出（rc 2）。"""
+    proc = run("", ("-b", "99"))
+    expect_rc(proc, 2)
+    expect_stderr_has(proc, "invalid bit width '99'")
+
+
+@case
+def startup_options() -> None:
+    """-b / --org 决定初始位宽与起点。"""
+    proc = run("a\nmov eax, 1\n\nq\n", ("-b", "32", "--org", "0x400"))
+    expect_rc(proc, 0)
+    expect_lines(proc, [row(0x400, [0xB8, 0x01, 0x00, 0x00, 0x00], "mov eax, 1",
+                            width=8)], bits=32, org=0x400)
+
+
+@case
+def unknown_command_and_unassemble() -> None:
+    """未知命令与 U 都只提示、不退出；两者文案不同。"""
+    proc = run("z\nu\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [])
+    expect_stderr_has(proc, "unknown command 'z'", "not implemented")
+
+
+@case
+def help_command() -> None:
+    """? 输出命令表（命令态下唯一会产出 stdout 的多行文本）。"""
+    proc = run("?\nq\n")
+    expect_rc(proc, 0)
+    text = "\n".join(body_lines(proc))
+    for needle in ("A ", "D ", "O ", "B ", "W ", "Q ", "? "):
+        assert needle in text, f"帮助缺少 {needle!r}：\n{text}"
+
+
+# ---------------------------------------------------------------- 主流程
+def main() -> int:
+    global EXE
+    ap = argparse.ArgumentParser(description="tatum-dbg 黑盒测试")
+    ap.add_argument("--exe", required=True, help="tatum-dbg 可执行文件路径")
+    ap.add_argument("-k", dest="filter", default=None, help="按用例名正则过滤")
+    args = ap.parse_args()
+    EXE = args.exe
+    if not Path(EXE).is_file():
+        sys.stderr.write(f"找不到可执行文件：{EXE}\n")
+        return 1
+
+    rx = re.compile(args.filter) if args.filter else None
+    selected = [c for c in CASES if not rx or rx.search(c.__name__)]
+    failures = 0
+    for fn in selected:
+        try:
+            fn()
+        except AssertionError as exc:
+            failures += 1
+            sys.stdout.write(f"FAIL {fn.__name__}\n{exc}\n")
+        except Exception as exc:  # noqa: BLE001 - 任何异常都算用例失败
+            failures += 1
+            sys.stdout.write(f"ERROR {fn.__name__}: {exc!r}\n")
+        else:
+            sys.stdout.write(f"ok   {fn.__name__}\n")
+
+    sys.stdout.write(f"\n{len(selected) - failures}/{len(selected)} passed\n")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
