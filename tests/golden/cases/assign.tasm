@@ -5,3 +5,6 @@
     db TOTAL, NEG, SHIFTED, NEXT
 %assign ch 'ab'
     db ch
+    dw ch
+    dd ch
+    dq ch

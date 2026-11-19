@@ -1,10 +1,10 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -89,6 +89,13 @@ source_of_truth: true
   展开结果。
 - `MK_NUM`（`%assign`/`%iassign`）：定义点展开并求值为 int64，只
   保存数值；调用时展开为十进制字面量。
+- 字符常量在求值中按 1..8 字节小端打包成整数（`'ab'` → 25185），
+  因此 `%assign ch 'ab'` 之后展开出的是**数值**而不是字符串：
+  `db ch` 与 `db 'ab'` 走的不是同一条路径——后者逐字节写出两字节，
+  前者等价于 `db 25185`，在 lang 前端被值域检查拒收。NASM 在这里
+  只告警 `byte exceeds bounds` 后截断；本项目按 ADR-0031 D2 的
+  「不静默出码」一律报错。同理，超过 8 字节的字符常量与表达式中的
+  双引号字符串也报错（NASM 分别是截断与接受）。
 
 定义时丢弃宏体中的注释与 `%dnl` 之后的内容；`%N` 在此阶段转换为
 参数记号并校验 N 不超过形参个数。形参列表中的名字也在此时完成

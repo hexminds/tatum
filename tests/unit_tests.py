@@ -273,6 +273,34 @@ class TestExpression(TatumTestCase):
             "    db 7, -5, 16, 8\n",
         )
 
+    def test_assign_charconst_folds_to_number(self):
+        """字符常量按小端打包成数值，四种数据宽度都展开成同一个十进制数。"""
+        self.assert_output(
+            "%assign ch 'ab'\n"
+            "    db ch\n"
+            "    dw ch\n"
+            "    dd ch\n"
+            "    dq ch\n",
+            "    db 25185\n"
+            "    dw 25185\n"
+            "    dd 25185\n"
+            "    dq 25185\n",
+        )
+
+    def test_assign_charconst_eight_bytes(self):
+        """上限 8 字节，按小端取满 64 位。"""
+        self.assert_output(
+            "%assign ch 'abcdefgh'\n"
+            "    dq ch\n",
+            "    dq 7523094288207667809\n",
+        )
+
+    def test_assign_charconst_too_long(self):
+        self.assert_error("%assign ch 'abcdefghi'\n", "character constant too long")
+
+    def test_assign_charconst_dquote_rejected(self):
+        self.assert_error('%assign ch "ab"\n', "only single-quoted character constants")
+
 
 class TestRepetition(TatumTestCase):
     def test_rep_with_assign(self):
