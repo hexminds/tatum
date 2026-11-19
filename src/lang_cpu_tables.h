@@ -67,6 +67,7 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_FSGSBASE (1ull << 46)
 #define CPU_FEAT_VMX (1ull << 47)
 #define CPU_FEAT_CET (1ull << 48)
+#define CPU_FEAT_FXSR (1ull << 49)
 
 typedef struct {
     const char *name;
@@ -106,8 +107,8 @@ static const CpuDef CPU_DEFS[] = {
     {"p6", 0x00000400000002BFull, 32},
     {"pentium-mmx", 0x00000400000003BFull, 32},
     {"p5-mmx", 0x00000400000003BFull, 32},
-    {"pentium2", 0x00000400000003BFull, 32},
-    {"pii", 0x00000400000003BFull, 32},
+    {"pentium2", 0x0002040000000FBFull, 32},
+    {"pii", 0x0002040000000FBFull, 32},
     {"pentium3", 0x0000040000000FBFull, 32},
     {"piii", 0x0000040000000FBFull, 32},
     {"pentium4", 0x0000040000001FBFull, 32},
@@ -144,8 +145,8 @@ static const CpuDef CPU_DEFS[] = {
     {"k6", 0x000004000000019Full, 32},
     {"k6-2", 0x000004000800019Full, 32},
     {"k6-3", 0x000004000800019Full, 32},
-    {"athlon", 0x00000400080001BFull, 32},
-    {"k7", 0x00000400080001BFull, 32},
+    {"athlon", 0x0002040008000FBFull, 32},
+    {"k7", 0x0002040008000FBFull, 32},
     {"athlon-xp", 0x0000040008000FBFull, 32},
     {"k8", 0x0000040008001FFFull, 64},
     {"athlon64", 0x0000040008001FFFull, 64},
@@ -216,6 +217,7 @@ static const CpuDef ISA_DEFS[] = {
     {"fsgsbase", 0x0000440000001E7Full, 64},
     {"vmx", 0x0000840000001E7Full, 64},
     {"cet", 0x0001040000001E7Full, 64},
+    {"fxsr", 0x0002040000000E3Full, 64},
 };
 
 typedef struct {
@@ -565,6 +567,7 @@ static const char *const CPU_FEAT_NAMES[] = {
     "FSGSBASE",
     "VMX",
     "CET",
+    "FXSR",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

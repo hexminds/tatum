@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.5
+version: 1.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -130,6 +130,29 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
   舍入/SAE）的权限与位置均已按 SDM 校验。
 
 
+1. **2026-11-19 x87 环境/状态块、FCMOVcc 与 FXSAVE/MXCSR（TC-047）**：
+   20 条（`fcmovb/be/e/u` 与四个 `n` 变体、`fldenv`/`fstenv`/`fnstenv`/
+   `frstor`/`fsave`/`fnsave`、`fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`、
+   `ldmxcsr`/`stmxcsr`），仍是纯数据行。两处新形状：**X87 的 `/m` 允许
+   不限宽的 `m`**——环境块 14/28 字节、状态块 94/108 字节，尺寸随操作数
+   尺寸变化，写不进 `m16!` 一族的数值宽度（NASM 也不要宽度前缀）；
+   **WAIT 形式用在环境块上**（`fstenv` = `9B D9 /6`，`fsave` = `9B DD /6`，
+   与 `fstsw` 同一机制，`fn` 开头的是无等待版）。`fcmov*` 的条件码在
+   ModRM 低 3 位（`DA`/`DB` 两组），首操作数恒为 `st(0)`。新增 `[isa]`
+   键 `fxsr`（parent `sse`，追加末尾），并给 `pentium2`/`athlon` 显式
+   补上——FXSR 与 SSE 是两个 CPUID 位，`k6-2` 必须编不出 `fxsave`。
+   **顺带修掉一个静默错码**：传统 SSE 行的 `.W.` 就是 REX.W，而 16/32 位
+   模式没有 REX，`build_rex` 会把这一位静默丢掉，`fxsave64 [eax]` 编出
+   与 `fxsave [eax]` 一样的字节且不报错（与 `xsave64` 同病，TC-046 遗留）。
+   现在这类形式在**匹配阶段**按模式排除，报 `instruction 'fxsave64' is not
+   available in 32-bit mode`；改动只加在 kind=1，VEX/EVEX 的 W 位在 32 位
+   模式下合法、不受影响。助记符 1128 → **1148**、形式 2362 → **2382**、
+   features 49 → **50**。验证：探针 47 例（`same` 43、`both_err` 4、
+   `diff`/`tatum_err` 归零）；三个模式整段 `cmp` 一致（64 位 52 字节 /
+   32 位 30 / 16 位 23）；iced 回读 42 条全解回同名（`fstenv`/`fsave` 需
+   把 `9B` 与随后的 `fn*` 合流——iced 把 `9B` 单独解成 `fwait`）；
+   `test_lang_asm` 8249 → **8301**。
+
 1. **2026-11-19 前端文本驻留与所有权收敛（TC-038 / ADR-0037）**：
    同一段源码文字此前被复制 3–4 次（词法 `push_tok`、解析 `str_dup`、汇编
    `merge_local_refs` 每条语句整段复制操作数、执行 `tb_push_clone`），4 字节
@@ -163,8 +186,9 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    `setssbsy`/`clac`/`stac`/VMX 的 `0F 01` 一族）、**`/N` 单操作数**
    （`rdfsbase r64 SSE.W.F3.0F:AE/0`）、**REX.W 变体**（`xsave64` 与 `xsave`
    只差 `48`）。两个坑：`xsaveopt` 是 `0F AE /6` **无 66**（我按 `clwb`
-   的 `66 0F AE /6` 推错，字节差一个前缀）；`sysretq` **NASM 3.02 不认**
-   （当孤儿标签、0 字节 + 警告），故不登记。`icebp`/`int1` 同编码 `F1`
+   的 `66 0F AE /6` 推错，字节差一个前缀）；`sysretq` 不登记
+   ——判据是**助记符名以 SDM 为准**（SYSRET 只有 `sysret`，`sysretq` 是
+   GAS 侧自造名），NASM 只是对拍基线，不构成命名标准。`icebp`/`int1` 同编码 `F1`
    两条都收、都要求 `i386`（NASM 在 `cpu 8086` 下拒绝）。`vmread` 的目的
    在 **rm**（`/s`）、`vmwrite` 在 **reg**（`/r`）——写反了字节仍合法。新增
    `[isa]` 键 `fsgsbase`/`vmx`/`cet`（parent 均 `x86-64`），

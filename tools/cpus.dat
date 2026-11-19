@@ -96,6 +96,7 @@ adx           ADX         bmi1        ext     32
 fsgsbase      FSGSBASE    x86-64      ext     64
 vmx           VMX         x86-64      ext     32
 cet           CET         x86-64      ext     32
+fxsr          FXSR        sse         ext     32
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
@@ -113,7 +114,7 @@ cet           CET         x86-64      ext     32
 pentium         p5               intel    1993  32    64    32    i586,x87,cx8
 pentium-pro     p6               intel    1995  32    64    36    i686,x87,cx8
 pentium-mmx     p5-mmx           intel    1996  32    64    32    i586,x87,cx8,mmx
-pentium2        pii              intel    1997  32    64    36    i686,x87,cx8,mmx
+pentium2        pii              intel    1997  32    64    36    i686,x87,cx8,mmx,fxsr
 pentium3        piii             intel    1999  32    64    36    i686,x87,cx8,mmx,sse
 pentium4        p4               intel    2000  32    64    36    i686,x87,cx8,mmx,sse,sse2
 pentium-m       banias           intel    2003  32    64    32    i686,x87,cx8,mmx,sse,sse2
@@ -145,7 +146,7 @@ k5              -                amd      1996  32    64    32    i586,x87
 k6              -                amd      1997  32    64    32    i586,x87,mmx
 k6-2            -                amd      1998  32    64    32    i586,x87,mmx,amd3dnow
 k6-3            -                amd      1999  32    64    32    i586,x87,mmx,amd3dnow
-athlon          k7               amd      1999  32    64    36    i686,x87,mmx,amd3dnow
+athlon          k7               amd      1999  32    64    36    i686,x87,mmx,amd3dnow,fxsr
 athlon-xp       -                amd      2001  32    64    36    i686,x87,mmx,amd3dnow,sse
 k8              athlon64         amd      2003  64    64    40    x86-64,x87,mmx,amd3dnow,sse
 k10             phenom           amd      2007  64    64    48    x86-64,x87,mmx,amd3dnow,sse3,sse4a

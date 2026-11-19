@@ -11541,9 +11541,114 @@ static void run_tests(void) {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF5, 0x18};
         asm_ok("bits 32\ncpu cet\nwrussd [eax], ebx\n", w, sizeof w);
     }
-    /* `sysretq` 刻意不登记：NASM 3.02 只把它当孤儿标签（0 字节 + 警告），
-     * SDM 也没有这个助记符。它在本实现里会被当作**标签定义**接受——与
-     * 「裸名后不跟操作数即标签」的语义一致，故不写成负例断言。 */
+    /* `sysretq` 刻意不登记：助记符名以 SDM 为准（SYSRET 只有 `sysret`，
+     * `sysretq` 是 GAS/AT&T 侧的自造名），同 `tr0`/`cr1` 的判据——NASM 只是
+     * 逐字节对拍的基线，不是命名标准。它在本实现里会被当作**标签定义**
+     * 接受（裸名后不跟操作数即标签），故不写成负例断言。 */
+    /* x87 环境/状态块、FCMOVcc 与 FXSAVE/MXCSR（TC-047）：字节全部取自
+     * NASM 3.02 实测。三处新组合：X87 /m 的内存操作数首次用不限宽的
+     * `m`（块尺寸随操作数尺寸变，源码不写宽度前缀）、WAIT 形式
+     * （9B）用在环境块上、`SSE.W` 在非 64 位模式必须报错而不是静默丢
+     * REX.W。 */
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x00};
+        asm_ok("fxsave [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x08};
+        asm_ok("fxrstor [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xAE, 0x00};
+        asm_ok("fxsave64 [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xAE, 0x08};
+        asm_ok("fxrstor64 [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x10};
+        asm_ok("ldmxcsr [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x18};
+        asm_ok("stmxcsr [rax]\n", w, sizeof w);
+    }
+    {
+        /* r12 走 REX.B（41），SIB 的 index=4 表示无变址 */
+        const unsigned char w[] = {0x41, 0x0F, 0xAE, 0x1C, 0x24};
+        asm_ok("stmxcsr [r12]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x20};
+        asm_ok("fldenv [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xD9, 0x30};
+        asm_ok("fstenv [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x30};
+        asm_ok("fnstenv [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDD, 0x30};
+        asm_ok("fsave [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x30};
+        asm_ok("fnsave [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x20};
+        asm_ok("frstor [rax]\n", w, sizeof w);
+    }
+    {
+        /* FCMOVcc 的条件码在 ModRM 低 3 位：C1=st1、C8=cc1(ne)、DF=st7 */
+        const unsigned char w[] = {0xDA, 0xC1};
+        asm_ok("fcmovb st0, st1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0xD1};
+        asm_ok("fcmovbe st0, st1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xC9};
+        asm_ok("fcmovne st0, st1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xDF};
+        asm_ok("fcmovnu st0, st7\n", w, sizeof w);
+    }
+    /* 三种模式下环境块的字节一致（块尺寸不进编码） */
+    {
+        const unsigned char w[] = {0xD9, 0x20};
+        asm_ok("bits 32\nfldenv [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDD, 0x37};
+        asm_ok("bits 16\nfsave [bx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x58, 0x04};
+        asm_ok("bits 32\nstmxcsr [eax+4]\n", w, sizeof w);
+    }
+    /* `fxsr` 是独立能力键：K6 一代没有，Athlon 有（两者都无 SSE） */
+    {
+        const unsigned char w[] = {0x0F, 0xAE, 0x00};
+        asm_ok("bits 32\ncpu athlon\nfxsave [eax]\n", w, sizeof w);
+    }
+    asm_fail_msg("bits 32\ncpu k6-2\nfxsave [eax]\n", "FXSR");
+    /* 传统 SSE 的 `.W.` 就是 REX.W，非 64 位模式没有 REX：必须在匹配阶段
+     * 排除，否则 build_rex 静默丢 W 位、`fxsave64 [eax]` 编出与
+     * `fxsave [eax]` 相同的字节（TC-047 实测到的静默错码）。 */
+    asm_fail_msg("bits 32\nfxsave64 [eax]\n",
+                 "not available in 32-bit mode");
+    asm_fail_msg("bits 16\nfxrstor64 [bx]\n",
+                 "not available in 16-bit mode");
+    asm_fail_msg("bits 32\nxsave64 [eax]\n", "not available in 32-bit mode");
+    /* FCMOVcc 的第一操作数恒为 st(0)（条件码在操作码里，不是可写位置） */
+    asm_fail_msg("fcmovb st1, st0\n", "st(0)");
     /* AMD 侧：Zen 3 有 VAES 但无 AVX-512 */
     {
         const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};

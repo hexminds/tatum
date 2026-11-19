@@ -5481,7 +5481,15 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         if ((f->b16 && a->bits != 16) || (f->b32 && a->bits != 32) ||
             (f->b64 && a->bits != 64) ||
             (f->n64 && a->bits == 64 &&
-             (f->kind == 4 || f->kind == 8))) {
+             (f->kind == 4 || f->kind == 8)) ||
+            /* 传统 SSE 的 `.W.` 就是 REX.W（kind 1 是唯一把 f->w 当
+             * REX.W 用的种类；VEX/EVEX 的 W 位在 32 位模式下合法）。
+             * 16/32 位模式没有 REX，build_rex 会静默丢掉这一位，
+             * `fxsave64 [eax]` 于是编出与 `fxsave [eax]` 相同的字节
+             * 且不报错（TC-047 实测）。必须在匹配阶段排除，
+             * 才能落到下面「instruction ... not available in N-bit
+             * mode」这句准确文案上。 */
+            (f->kind == 1 && f->w && a->bits != 64)) {
             mode_skip = true;
             continue;
         }

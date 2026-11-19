@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.96
+version: 0.98
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3358,6 +3358,67 @@ source_of_truth: true
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
 
+## 2026-11-19 任务组 TC-047：x87 环境/状态块 + FCMOVcc + FXSAVE/MXCSR
+
+**修改内容**：补 20 个助记符——`fcmovb`/`fcmove`/`fcmovbe`/`fcmovu` 与四个
+`n` 变体、`fldenv`/`fstenv`/`fnstenv`/`frstor`/`fsave`/`fnsave`、
+`fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`、`ldmxcsr`/`stmxcsr`。仍是第①层
+纯数据改动（`tools/insns.dat` + 重生成），外加一处生成器的校验放宽与一处
+匹配阶段的模式门控。
+
+**两处新形状**：
+
+1. **`X87` 的 `/m` 允许不限宽的 `m`**。环境块 14/28 字节、状态块 94/108
+   字节，尺寸随**操作数尺寸**变化，写不进 `m16!` 一族的数值宽度，源码也
+   不写宽度前缀（NASM 同样）。`X87_MEM_TYPES` 因此加上 `"m"`，生成器的
+   报错文案同步改成 `m/m16!/m32!/m64!/m80!`；数值形式那几行仍写 `m16!`
+   一族，校验粒度没有被削弱（新形式只能是块形式——块形式的宽由模式定，
+   与 `xsave m` 同类）。
+2. **WAIT 形式用在环境块上**：`fstenv` = `9B D9 /6`、`fsave` = `9B DD /6`，
+   与 `fstsw` 同一机制（`X87.WAIT.<esc>:<base>/m`）；`fnstenv`/`fnsave`
+   是无等待形式，两条都要登记（NASM 四个名字都收）。
+
+**`FCMOVcc` 的条件码在 ModRM 低 3 位**：`DA` 是正向组（`C0`=b、`C8`=e、
+`D0`=be、`D8`=u），`DB` 是取反组。所以数据行的**行序不能按助记符字典序
+排**——`fcmove`（`C8`）在 `fcmovbe`（`D0`）之前，按条件码顺序写才读得懂。
+首操作数恒为 `st(0)`，写成 `st1, st0` 报 `operand 1 of 'fcmovb' must be
+st(0)`（与 NASM 的 `invalid combination` 同类，只是文案更具体）。
+
+**顺带修掉一个静默错码**：传统 SSE 行的 `.W.` 就是 REX.W，而 16/32 位模式
+没有 REX，`build_rex` 会把这个位**静默丢掉**——`fxsave64 [eax]` 于是编出与
+`fxsave [eax]` 相同的 `0F AE 00` 且不报错。这不是本批引入的：`xsave64`
+（TC-046）同病，只是当时没写负例。修法是把「kind=1 且 `f->w` 且非 64 位」
+并入**匹配阶段**的模式门控，于是落到既有的「instruction ... is not available
+in N-bit mode」文案上。**只加在 kind=1**：VEX/EVEX 的 W 位在 32 位模式下是
+合法的（`vpermq` 一类 AVX2 指令在 32 位也能编），不能一并拒掉。
+
+**能力门控**：新增 `[isa]` 键 `fxsr`（display `FXSR`，parent `sse`），
+**追加在末尾**以保持既有位序；并给 `pentium2`（Deschutes 起有 FXSR）与
+`athlon`（K7 有 FXSR 但无 SSE）显式补上。`k6-2` 因此编不出 `fxsave`——
+CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
+
+**新增测试**：`test_lang_asm` 8249 → **8301**（27 条正例 + 5 条负例；负例
+覆盖 32/16 位的 `fxsave64`/`fxrstor64`/`xsave64`、`k6-2` 缺 `FXSR`、
+`fcmovb st1, st0`）。
+
+**执行命令与结果**：
+- 探针 `temp/tc047/probe.py`：47 例（`same` 43、`both_err` 4、`diff` 与
+  `tatum_err` **归零**）。
+- 三模式整段 `cmp`：`seg64` 21 条 52 字节、`seg32` 12 条 30 字节、`seg16`
+  9 条 23 字节，与 NASM 3.02 **逐字节一致**。
+- iced 回读 `temp/tc047/iced_check.py`：64/32/16 位共 42 条全解回同名。
+  这里踩到一个 harness 坑：iced 不把 `9B` 当前缀，而是单独解成 `fwait`，
+  所以 `fstenv`（`9B D9 30`）会被解成 `fwait` + `fnstenv`；核对时要按
+  「`fwait` 紧跟 `fn*` 则合流」还原（裸 `fwait` 仍是独立指令）。
+- Debug ctest **239/239**；五道门禁全绿。
+- 助记符 1128 → **1148**、形式 2362 → **2382**、features 49 → **50**。
+
+**遗留问题**：`coverage_probe.py` 的缺口从 118 降到 **41 个唯一写法**（65
+条按模式展开）：AVX-512 补口 15、3DNow! 24（`0F 0F /r` + 后缀 imm8，
+**要新增编码种类，属 L2，需 ADR**）、`prefetch`（AMD 3DNow! 的 `0F 0D /0`，
+与 Intel 的 `prefetchw`/`prefetchwt1` 同组不同组号）、以及刻意不登记的
+`sysretq`。
+
 ## 2026-11-19 任务组 TC-046：指令覆盖补口第二批（系统/特权 + VMX + CET）
 
 - **范围**：50 条。系统/特权 35（`sysret`、`clac`/`stac`、`icebp`/`int1`、
@@ -3378,6 +3439,12 @@ source_of_truth: true
     `label-orphan` 警告、产出 0 字节、退出码仍是 0。SDM 也没有这个助记符
     （REX.W 变体由 `sysret` 隐含）。按「与 NASM 一致」不登记，注释写在
     数据行旁。探针把它判成 `diff`，正是这个「0 字节假成功」造成的。
+    **勘误（2026-11-19，用户当场指出）**：上句「按『与 NASM 一致』不登记」
+    是**错误归因**，结论（不登记）不变、理由改正——判据是「助记符名以
+    SDM 为准」，SYSRET 只有 `sysret` 一个名字，`sysretq` 是 GAS/AT&T 侧
+    的自造名，与 `regs.dat` 刻意不收 `tr0`/`cr1`/`cr5` 同一判据。
+    NASM 在本项目里只是逐字节对拍的基线（`reference/sources.md` §1），
+    不是命名标准；它认不认这个名字只是旁证。原句按 append-only 保留。
 - **能力门控**：新增 `fsgsbase`/`vmx`/`cet` 三键（parent 均 `x86-64`）；
   `clflushopt`/`clwb` 复用 `sse2`、`prefetchw`/`prefetchwt1` 复用 `sse`
   ——这些指令的差异在 CPUID 位而不是可编码形式，粒度近似但不再造键。

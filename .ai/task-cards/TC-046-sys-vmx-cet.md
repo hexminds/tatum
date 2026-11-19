@@ -30,8 +30,9 @@ related_inv: [INV-01, INV-02]
 
 1. 只新增行，不改既有行；`icebp`/`int1` 之外不碰别的能力层级。
 2. `[isa]` 新增 `fsgsbase`、`vmx`、`cet` 三键，追加在末尾（保持位序）。
-3. **`sysretq` 不登记**：NASM 3.02 把它当孤儿标签（0 字节 + 警告），
-   SDM 也没有这个助记符。
+3. **`sysretq` 不登记**：助记符名以 SDM 为准（SYSRET 只有 `sysret`，
+   `sysretq` 是 GAS 侧自造名），同 `tr0`/`cr1` 的判据。NASM 只是对拍
+   基线，不构成命名标准。
 4. 复用既有编码规格：`FIXED` 多字节串、`SSE.<pp>.<map>:<opc>/N`、`SSE.W`。
 
 ## 改动清单

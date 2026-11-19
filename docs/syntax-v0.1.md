@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.55
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -751,7 +751,9 @@ dq 0x1234
     `bmi1`、`avx2`、`rdseed`、`pku`、`avx512f`；正交扩展（不挂在这条
     链条上，需型号显式启用）：`amd3dnow`（3DNow!）、`sse4a`、`fma`、
     `f16c`、`bmi2`、`adx`、`aes`、`pclmul`（PCLMULQDQ）、`sha`（SHA）、
-    `fsgsbase`（FSGSBASE）、`vmx`（VMX）、`cet`（CET）、
+    `fsgsbase`（FSGSBASE）、`vmx`（VMX）、`cet`（CET）、`fxsr`（FXSAVE/
+    FXRSTOR，Intel 的 CPUID.01H:EDX.FXSR 与 SSE 位不同，K6/Athlon 一代
+    必须能区分）、
     `avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
@@ -1978,8 +1980,10 @@ symbol            refs
   不在可编码形式）；VMX 的 `vmread` 目的在 **rm**（`/s`）、`vmwrite` 目的
   在 **reg**（`/r`）——写反后字节仍合法、只是读写方向相反；CET 的
   `rdssp*`/`incssp*` 目的在 rm，`wrss*`/`wruss*` 是 `m,r` 的 `/s` 且 q
-  变体只差 REX.W。`sysretq` **刻意不登记**：NASM 3.02 不认识它（当孤儿
-  标签、0 字节 + 警告），SDM 也没有这个助记符。
+  变体只差 REX.W。`sysretq` **刻意不登记**：助记符名以 SDM 为准，SYSRET 只
+  有 `sysret` 一个名字（`sysretq` 是 GAS/AT&T 侧的自造名），与 `tr0`/
+  `cr1`/`cr5` 一类寄存器名同一判据。**NASM 只是逐字节对拍的基线，不是命名
+  标准**——它在整件事里只能作为「改名不会与基线冲突」的旁证。
   SSE4a 已补（AMD 扩展）：`movntss`/`movntsd`（流式存储）与
   `extrq`/`insertq`（位段抽取/插入），四条都是传统 SSE 编码，
   **没有 VEX/EVEX、没有 16 位形式、没有内存源形式**。`movntss` 只收
@@ -2014,6 +2018,23 @@ symbol            refs
   `cvt*pd2pi` 等要 `sse2`。注意 `cpus.dat` 的 `mmx` 是独立键（父级
   `-`，不在 sse 台阶上），所以 `cpu sse2` 单独编不出 `paddb mm0, mm1`，
   要用 `cpu mmx` 或含该位的型号（`core2`、`haswell`、`zen4`）。
+  x87 环境/状态块与条件移动已补（TC-047）：`fldenv`/`fstenv`/`fnstenv`/
+  `frstor`/`fsave`/`fnsave` 六条是 `X87` 的 `/m` 形式（`D9`/`DD` 的 `/4`
+  与 `/6`），操作数用**不限宽的 `m`** 而不是 `m16!` 一族——环境块 14/28
+  字节、状态块 94/108 字节，尺寸随操作数尺寸变化，不是数值宽度，源码
+  也不写宽度前缀（NASM 同样）。`fstenv`/`fsave` 带 WAIT（`9B`），
+  `fn` 开头的是无等待形式。`fcmovb`/`fcmove`/`fcmovbe`/`fcmovu` 与四个
+  `n` 变体是 `DA`/`DB` + `C0+st(i)`，**条件码在 ModRM 低 3 位**（`C0`=b、
+  `C8`=e、`D0`=be、`D8`=u，`DB` 为取反组），首操作数恒为 `st(0)`。
+  同一批补了 `fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`（`0F AE /0`、`/1`，
+  64 位变体只差 REX.W）与 `ldmxcsr`/`stmxcsr`（`/2`、`/3`），门控用新的
+  `fxsr` 键（CPUID.01H:EDX.FXSR 与 SSE 位不是一回事：`k6-2` 没有、
+  `athlon` 有）。
+  **顺带修掉一个静默错码**：传统 SSE 行的 `.W.` 就是 REX.W，而 16/32 位
+  模式没有 REX，`build_rex` 会把这一位静默丢掉——`fxsave64 [eax]` 于是
+  编出与 `fxsave [eax]` 相同的字节且不报错。现在这类形式在**匹配阶段**
+  就按模式排除，报 `instruction 'fxsave64' is not available in 32-bit mode`
+  （改动只在 kind=1；VEX/EVEX 的 W 位在 32 位模式下合法，不受影响）。
   剩余缺口为：3DNow!（`amd3dnow`，无实施计划）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。

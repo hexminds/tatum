@@ -356,8 +356,11 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "gpr32", "gpr64",
              "vsibx", "vsiby", "vsibz", "mm/m64"}
 
-# x87 内存形式允许的操作数类型词（必须显式写出宽度前缀）。
-X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!"}
+# x87 内存形式允许的操作数类型词。数值形式（fld/fst/fadd…）必须显式写出
+# 宽度前缀，否则 `fld [eax]` 无法知道是 m32 还是 m64；环境块与状态块
+# （fldenv/fstenv/frstor/fsave）的尺寸随操作数尺寸变化，不是数值宽度，
+# 用不限宽的 `m`，源码也不写前缀（与 NASM 一致）。
+X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3}
@@ -1094,7 +1097,7 @@ def parse() -> list[Form]:
             if x87mode == 0:
                 if len(ops) != 1 or ops[0] not in X87_MEM_TYPES:
                     fail(lineno, "X87 /m forms need exactly one memory operand "
-                         "with an explicit width (m16!/m32!/m64!/m80!)")
+                         "of type m/m16!/m32!/m64!/m80!")
                 if opc > 7:
                     fail(lineno, "X87 /m group digit must be 0..7")
             else:

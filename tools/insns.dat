@@ -127,7 +127,9 @@
 #   X87.[WAIT.]<转义字节>:<基字节>(/m|+st)
 #     x87 形式：转义字节为 D8..DF。
 #     /m  内存形式：ModRM.reg = 基字节（组号 0..7），rm = 内存
-#         操作数；操作数必须是 m16!/m32!/m64!/m80! 之一。
+#         操作数；操作数必须是 m16!/m32!/m64!/m80! 之一（数值形式
+#         必须显式写宽度），或 `m`（环境/状态块，尺寸随操作数尺寸
+#         变化、源码不写前缀）。
 #     +st 栈寄存器形式：ModRM = 基字节 + st(i).code（基字节低 3
 #         位必须为 0）；操作数表须恰有一个 st，其余为 st0。
 #     WAIT 表示先发射 0x9B（如 fstsw 的 9B DF E0）。
@@ -1638,6 +1640,35 @@ fstsw     m16!   X87.WAIT.DD:7/m -
 fnstcw    m16!   X87.D9:7/m -
 fldcw     m16!   X87.D9:5/m -
 
+# ---------------- x87 条件移动（FCMOVcc） ----------------
+
+# 全部是 `DA C0+st(i)` / `DB C0+st(i)`，条件码落在 ModRM 的低 3 位里：
+# C0=cc0、C8=cc1、D0=cc2、D8=cc3。**行序不能按助记符字典序排**——
+# `fcmove` 的基字节是 C8 而 `fcmovbe` 是 D0（SDM 的 FCMOVcc 表如此），
+# 两者按条件码顺序写才读得懂。
+fcmovb    st0,st X87.DA:C0+st -
+fcmove    st0,st X87.DA:C8+st -
+fcmovbe   st0,st X87.DA:D0+st -
+fcmovu    st0,st X87.DA:D8+st -
+fcmovnb   st0,st X87.DB:C0+st -
+fcmovne   st0,st X87.DB:C8+st -
+fcmovnbe  st0,st X87.DB:D0+st -
+fcmovnu   st0,st X87.DB:D8+st -
+
+# ---------------- x87 环境与状态块 ----------------
+
+# 环境块（14/28 字节）与状态块（94/108 字节）的尺寸随**操作数尺寸**变化，
+# 不是 16/32/64/80 位的数值形式，因此类型词用不限宽的 `m` 而不是
+# `m16!` 一族，源码也不写宽度前缀（NASM 同样不接受）。
+# fstenv/fsave 带 WAIT（`9B`），与 `fstsw`/`finit` 走同一机制；
+# `fnstenv`/`fnsave` 是它们的无等待形式（NASM 四个都收）。
+fldenv    m   X87.D9:4/m      -
+fstenv    m   X87.WAIT.D9:6/m -
+fnstenv   m   X87.D9:6/m      -
+frstor    m   X87.DD:4/m      -
+fsave     m   X87.WAIT.DD:6/m -
+fnsave    m   X87.DD:6/m      -
+
 # ---------------- 通用寄存器：数据传送 ----------------
 
 # 绝对地址短形式（G3）：A0–A3 是「操作码 + 偏移」，比 88/8A/89/8B 的
@@ -2006,9 +2037,12 @@ sti         void              FIXED.FB                 -
 # `F3 0F 1E FA`。`m64` 前缀表示「只在长模式可编」，`48` 是 REX.W
 # （`sysretq` 与 `sysret` 只差这一个字节）。
 sysret      void              FIXED.0F07               -
-# `sysretq` **不登记**：NASM 3.02 不认识它（把它当孤儿标签，只发
-# `label-orphan` 警告、产出 0 字节），SDM 也没有这个助记符——REX.W 变体
-# 由写 `sysret` 隐含。与 NASM 保持一致优先于「GAS 能写」。
+# `sysretq` **不登记**。判据是「助记符名以 SDM 为准」，**不是**「NASM 怎么
+# 写」——NASM 在本项目里只是逐字节对拍的基线（reference/sources.md §1）。
+# SDM 的 SYSRET 只有 `sysret` 一个名字，64 位变体由模式隐含；`sysretq` 是
+# GAS/AT&T 侧的自造名。与 regs.dat 里刻意不收 `tr0`/`cr1`/`cr5` 同一判据。
+# 顺带一条实测：NASM 3.02 也把这个名字当孤儿标签（`label-orphan` 警告 +
+# 0 字节 + 退出码 0），所以这里「与基线不冲突」只是副产品，不是理由。
 clac        void              FIXED.0F01CA             -
 stac        void              FIXED.0F01CB             -
 # icebp 与 int1 是同一个操作码 F1 的两个名字（NASM 两个都收）。
@@ -2036,6 +2070,16 @@ xsaveopt    m                 SSE.NP.0F:AE/6           xsave
 xsavec      m                 SSE.NP.0F:C7/4           xsave
 xsaves      m                 SSE.NP.0F:C7/5           xsave
 xrstors     m                 SSE.NP.0F:C7/3           xsave
+# FXSAVE 族：`0F AE /0`../3 与 xsave 族共用一张 `0F AE` 组表，只是组号
+# 在前（/0 /1 是状态块，/2 /3 是 MXCSR）。`fxsave64`/`fxrstor64` 只差一个
+# REX.W，与 `xsave64` 同理；`fxsr` 是独立的能力键（CPUID.01H:EDX.FXSR
+# 与 SSE 位不是一回事），K6/Athlon 一代必须能区分。
+fxsave      m                 SSE.NP.0F:AE/0           fxsr
+fxsave64    m                 SSE.W.NP.0F:AE/0         fxsr
+fxrstor     m                 SSE.NP.0F:AE/1           fxsr
+fxrstor64   m                 SSE.W.NP.0F:AE/1         fxsr
+ldmxcsr     m                 SSE.NP.0F:AE/2           sse
+stmxcsr     m                 SSE.NP.0F:AE/3           sse
 # FSGSBASE：单操作数在 rm，`/0`../3 分别是 rd/wr 的 fs/gs。
 rdfsbase    r64               SSE.W.F3.0F:AE/0         fsgsbase
 rdfsbase    r32               SSE.F3.0F:AE/0           fsgsbase
