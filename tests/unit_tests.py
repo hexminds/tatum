@@ -273,34 +273,45 @@ class TestExpression(TatumTestCase):
             "    db 7, -5, 16, 8\n",
         )
 
-    def test_assign_charconst_preserved(self):
-        """纯字符常量保留原文（ADR-0050）：四种宽度与 %define 同构。"""
+    def test_assign_charconst_folds_to_number(self):
+        """%assign 只存数值（ADR-0051）：四种宽度都展开成同一个十进制数。"""
         self.assert_output(
             "%assign ch 'ab'\n"
             "    db ch\n"
             "    dw ch\n"
             "    dd ch\n"
             "    dq ch\n",
-            "    db 'ab'\n"
-            "    dw 'ab'\n"
-            "    dd 'ab'\n"
-            "    dq 'ab'\n",
+            "    db 25185\n"
+            "    dw 25185\n"
+            "    dd 25185\n"
+            "    dq 25185\n",
         )
 
+    def test_assign_charconst_warns_at_definition(self):
+        """折叠字符常量时在定义点告警，退出码仍为 0（ADR-0051 D2）。"""
+        proc = self.run_tatum("%assign ch 'ab'\n    dq ch\n")
+        self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+        self.assertIn("character constant 'ab' folded into 25185", proc.stderr)
+        self.assertIn("use %define for a string macro", proc.stderr)
+        self.assertIn("'%assign ch'", proc.stderr)
+
     def test_assign_charconst_in_expression(self):
-        """参与运算时仍折成数值：'ab' + 1 = 25186。"""
+        """参与运算时同样折成数值：'ab' + 1 = 25186，且不告警。"""
         self.assert_output(
             "%assign ch 'ab' + 1\n"
             "    dd ch\n",
             "    dd 25186\n",
         )
+        proc = self.run_tatum("%assign ch 'ab' + 0\n    dd ch\n")
+        self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+        self.assertNotIn("folded into", proc.stderr)
 
     def test_assign_charconst_eight_bytes(self):
-        """上限 8 字节，按小端取满 64 位；原文保留，宽度由下游决定。"""
+        """上限 8 字节，按小端取满 64 位。"""
         self.assert_output(
             "%assign ch 'abcdefgh'\n"
             "    dq ch\n",
-            "    dq 'abcdefgh'\n",
+            "    dq 7523094288207667809\n",
         )
 
     def test_assign_charconst_too_long(self):

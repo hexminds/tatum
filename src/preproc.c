@@ -1179,29 +1179,29 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             return;
         }
     } else if (kind == MK_NUM) {
-        /* %assign：展开后求值，仅存数值 */
+        /* %assign / %iassign：展开后求值，只存数值（ADR-0051 D1）。字符常量
+         * 同样按 1..8 字节小端打包成整数；折叠成功后在定义点发一条告警
+         * 指路——把它当字符串用会静默写出与 NASM 不同的字节（ADR-0051 D2）。 */
         if (!pp_expand(pp, file, &m->body, depth)) {
             macro_free(m);
             return;
         }
-        /* 先求值——charconst 的长度/引号校验都在这里，非法常量照旧报错；
-         * 通过后再决定存数值还是存原文。 */
+        /* 先求值：空常量、超 8 字节、双引号三处校验都在 expr_eval 里，
+         * 先判形态会让它们绕过校验。 */
         int64_t val;
         if (!expr_eval(&m->body, 0, m->body.n, &val, file)) {
             macro_free(m);
             return;
         }
         if (m->body.n == 1 && m->body.v[0].kind == TK_STRING) {
-            /* 纯字符常量保留原文（ADR-0050 D1）：折成数值会让 db 从
-             * 「字符串逐字节写出」退化为「数值截断」，必然触发下游值域
-             * 报错。存储退化为 MK_LAZY 的原文展开形态，宏体保留、不新增
-             * 字段；参与运算的写法（'ab' + 1）仍存数值。 */
-            m->kind = MK_LAZY;
-        } else {
-            m->value = val;
-            tv_free(&m->body);
-            tv_init(&m->body);
+            diag_warn(file, line,
+                      "character constant %s folded into %lld in '%%%s %s'; "
+                      "use %%define for a string macro",
+                      m->body.v[0].text, (long long)val, dname, name);
         }
+        m->value = val;
+        tv_free(&m->body);
+        tv_init(&m->body);
     }
 
     /* `%assign` 的语义就是可重复赋值（`%rep` 里的计数器），替换旧定义

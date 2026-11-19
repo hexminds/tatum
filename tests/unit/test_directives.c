@@ -312,14 +312,16 @@ static void run_tests(void) {
            "db EAGER eager\n",
            "db 3 3\n");
 
-    /* ADR-0050：%assign 的纯字符常量保留原文（db 逐字节写出），
-     * 只有参与运算时才折成数值（'ab' = 0x6261）。 */
-    run_ok("%assign TOTAL 1 + 2 * 3\n"
-           "%assign CH 'ab'\n"
-           "db TOTAL, CH\n",
-           "db 7, 'ab'\n");
+    /* ADR-0051：%assign 只存数值；纯字符常量折成 25185 并在定义点告警，
+     * 提醒想要字符串宏的人改用 %define。 */
+    run_warn("%assign TOTAL 1 + 2 * 3\n"
+             "%assign CH 'ab'\n"
+             "db TOTAL, CH\n",
+             "db 7, 25185\n",
+             "character constant 'ab' folded into 25185 in '%assign CH'; "
+             "use %define for a string macro");
 
-    /* 纯字符常量一旦参与运算，仍按小端打包求值。 */
+    /* 参与运算的写法是求值意图，不告警。 */
     run_ok("%assign CH 'ab' + 1\n"
            "db CH\n",
            "db 25186\n");
