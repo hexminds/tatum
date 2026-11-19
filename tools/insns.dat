@@ -2748,8 +2748,11 @@ emms        void                    FIXED.0F77                  mmx
 movntq      m64,mm                  SSE.NP.0F:E7/s              mmx
 maskmovq    mm,mm                   SSE.NP.0F:F7/r              mmx
 pshufw      mm,mm/m64,imm8          SSE.NP.0F:70/r+ib           sse
+pextrw      r32,xmm,imm8            SSE.66.0F:C5/r+ib           sse
 pextrw      r32,mm,imm8             SSE.NP.0F:C5/r+ib           sse
+pinsrw      xmm,r32/m16,imm8        SSE.66.0F:C4/r+ib           sse
 pinsrw      mm,r32/m16,imm8         SSE.NP.0F:C4/r+ib           sse
+pmovmskb    r32,xmm                 SSE.66.0F:D7/r              sse2
 pmovmskb    r32,mm                  SSE.NP.0F:D7/r              sse
 cvtpi2ps    xmm,mm/m64              SSE.NP.0F:2A/r              sse
 cvtps2pi    mm,xmm/m64              SSE.NP.0F:2D/r              sse

@@ -2530,8 +2530,11 @@ static const InsnForm INSN_FORMS[] = {
     { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_MM, 0, 0}, .pp = 0, .map = 1, .opc = 0xE7, .role = 0, .ext = 0x00, .ib = 0, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_MMX }, /* movntq */
     { .nops = 2, .ops = {INSN_OP_MM, INSN_OP_MM, 0, 0}, .pp = 0, .map = 1, .opc = 0xF7, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_MMX }, /* maskmovq */
     { .nops = 3, .ops = {INSN_OP_MM, INSN_OP_MM_M64, INSN_OP_IMM8, 0}, .pp = 0, .map = 1, .opc = 0x70, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* pshufw */
+    { .nops = 3, .ops = {INSN_OP_R32, INSN_OP_XMM, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0xC5, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* pextrw */
     { .nops = 3, .ops = {INSN_OP_R32, INSN_OP_MM, INSN_OP_IMM8, 0}, .pp = 0, .map = 1, .opc = 0xC5, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* pextrw */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_R32_M16, INSN_OP_IMM8, 0}, .pp = 1, .map = 1, .opc = 0xC4, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* pinsrw */
     { .nops = 3, .ops = {INSN_OP_MM, INSN_OP_R32_M16, INSN_OP_IMM8, 0}, .pp = 0, .map = 1, .opc = 0xC4, .role = 0, .ext = 0xFF, .ib = 1, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* pinsrw */
+    { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM, 0, 0}, .pp = 1, .map = 1, .opc = 0xD7, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE2 }, /* pmovmskb */
     { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_MM, 0, 0}, .pp = 0, .map = 1, .opc = 0xD7, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* pmovmskb */
     { .nops = 2, .ops = {INSN_OP_XMM, INSN_OP_MM_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x2A, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* cvtpi2ps */
     { .nops = 2, .ops = {INSN_OP_MM, INSN_OP_XMM_M64, 0, 0}, .pp = 0, .map = 1, .opc = 0x2D, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .feat = CPU_FEAT_SSE }, /* cvtps2pi */
@@ -2636,13 +2639,13 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "cvtdq2pd", .feat = CPU_FEAT_SSE2, .first_form = 925, .n_forms = 1 },
     { .mn = "cvtdq2ps", .feat = CPU_FEAT_SSE2, .first_form = 922, .n_forms = 1 },
     { .mn = "cvtpd2dq", .feat = CPU_FEAT_SSE2, .first_form = 926, .n_forms = 1 },
-    { .mn = "cvtpd2pi", .feat = CPU_FEAT_SSE2, .first_form = 2278, .n_forms = 1 },
+    { .mn = "cvtpd2pi", .feat = CPU_FEAT_SSE2, .first_form = 2281, .n_forms = 1 },
     { .mn = "cvtpd2ps", .feat = CPU_FEAT_SSE2, .first_form = 921, .n_forms = 1 },
-    { .mn = "cvtpi2pd", .feat = CPU_FEAT_SSE2, .first_form = 2277, .n_forms = 1 },
-    { .mn = "cvtpi2ps", .feat = CPU_FEAT_SSE, .first_form = 2274, .n_forms = 1 },
+    { .mn = "cvtpi2pd", .feat = CPU_FEAT_SSE2, .first_form = 2280, .n_forms = 1 },
+    { .mn = "cvtpi2ps", .feat = CPU_FEAT_SSE, .first_form = 2277, .n_forms = 1 },
     { .mn = "cvtps2dq", .feat = CPU_FEAT_SSE2, .first_form = 923, .n_forms = 1 },
     { .mn = "cvtps2pd", .feat = CPU_FEAT_SSE2, .first_form = 920, .n_forms = 1 },
-    { .mn = "cvtps2pi", .feat = CPU_FEAT_SSE, .first_form = 2275, .n_forms = 1 },
+    { .mn = "cvtps2pi", .feat = CPU_FEAT_SSE, .first_form = 2278, .n_forms = 1 },
     { .mn = "cvtsd2si", .feat = CPU_FEAT_SSE2, .first_form = 1207, .n_forms = 2 },
     { .mn = "cvtsd2ss", .feat = CPU_FEAT_SSE2, .first_form = 901, .n_forms = 1 },
     { .mn = "cvtsi2sd", .feat = CPU_FEAT_SSE2, .first_form = 1199, .n_forms = 4 },
@@ -2650,9 +2653,9 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "cvtss2sd", .feat = CPU_FEAT_SSE2, .first_form = 900, .n_forms = 1 },
     { .mn = "cvtss2si", .feat = CPU_FEAT_SSE, .first_form = 1203, .n_forms = 2 },
     { .mn = "cvttpd2dq", .feat = CPU_FEAT_SSE2, .first_form = 927, .n_forms = 1 },
-    { .mn = "cvttpd2pi", .feat = CPU_FEAT_SSE2, .first_form = 2279, .n_forms = 1 },
+    { .mn = "cvttpd2pi", .feat = CPU_FEAT_SSE2, .first_form = 2282, .n_forms = 1 },
     { .mn = "cvttps2dq", .feat = CPU_FEAT_SSE2, .first_form = 924, .n_forms = 1 },
-    { .mn = "cvttps2pi", .feat = CPU_FEAT_SSE, .first_form = 2276, .n_forms = 1 },
+    { .mn = "cvttps2pi", .feat = CPU_FEAT_SSE, .first_form = 2279, .n_forms = 1 },
     { .mn = "cvttsd2si", .feat = CPU_FEAT_SSE2, .first_form = 1209, .n_forms = 2 },
     { .mn = "cvttss2si", .feat = CPU_FEAT_SSE, .first_form = 1205, .n_forms = 2 },
     { .mn = "cwd", .feat = 0, .first_form = 1694, .n_forms = 1 },
@@ -2881,7 +2884,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "movbe", .feat = CPU_FEAT_MOVBE, .first_form = 1233, .n_forms = 6 },
     { .mn = "movd", .feat = CPU_FEAT_SSE2, .first_form = 1161, .n_forms = 4 },
     { .mn = "movddup", .feat = CPU_FEAT_SSE3, .first_form = 1030, .n_forms = 1 },
-    { .mn = "movdq2q", .feat = CPU_FEAT_SSE2, .first_form = 2281, .n_forms = 1 },
+    { .mn = "movdq2q", .feat = CPU_FEAT_SSE2, .first_form = 2284, .n_forms = 1 },
     { .mn = "movdqa", .feat = CPU_FEAT_SSE2, .first_form = 1087, .n_forms = 2 },
     { .mn = "movdqu", .feat = CPU_FEAT_SSE2, .first_form = 1089, .n_forms = 2 },
     { .mn = "movhlps", .feat = CPU_FEAT_SSE, .first_form = 1122, .n_forms = 1 },
@@ -2899,7 +2902,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "movntsd", .feat = CPU_FEAT_SSE4A, .first_form = 2262, .n_forms = 1 },
     { .mn = "movntss", .feat = CPU_FEAT_SSE4A, .first_form = 2261, .n_forms = 1 },
     { .mn = "movq", .feat = CPU_FEAT_SSE2, .first_form = 1165, .n_forms = 9 },
-    { .mn = "movq2dq", .feat = CPU_FEAT_SSE2, .first_form = 2280, .n_forms = 1 },
+    { .mn = "movq2dq", .feat = CPU_FEAT_SSE2, .first_form = 2283, .n_forms = 1 },
     { .mn = "movsd", .feat = CPU_FEAT_SSE2, .first_form = 1077, .n_forms = 2 },
     { .mn = "movshdup", .feat = CPU_FEAT_SSE3, .first_form = 1029, .n_forms = 1 },
     { .mn = "movsldup", .feat = CPU_FEAT_SSE3, .first_form = 1028, .n_forms = 1 },
@@ -2965,7 +2968,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "pextrb", .feat = CPU_FEAT_SSE41, .first_form = 1179, .n_forms = 2 },
     { .mn = "pextrd", .feat = CPU_FEAT_SSE41, .first_form = 1181, .n_forms = 2 },
     { .mn = "pextrq", .feat = CPU_FEAT_SSE41, .first_form = 1183, .n_forms = 2 },
-    { .mn = "pextrw", .feat = CPU_FEAT_SSE, .first_form = 2271, .n_forms = 1 },
+    { .mn = "pextrw", .feat = CPU_FEAT_SSE, .first_form = 2271, .n_forms = 2 },
     { .mn = "phaddd", .feat = CPU_FEAT_SSSE3, .first_form = 1033, .n_forms = 1 },
     { .mn = "phaddsw", .feat = CPU_FEAT_SSSE3, .first_form = 1034, .n_forms = 1 },
     { .mn = "phaddw", .feat = CPU_FEAT_SSSE3, .first_form = 1032, .n_forms = 1 },
@@ -2976,7 +2979,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "pinsrb", .feat = CPU_FEAT_SSE41, .first_form = 1185, .n_forms = 2 },
     { .mn = "pinsrd", .feat = CPU_FEAT_SSE41, .first_form = 1187, .n_forms = 2 },
     { .mn = "pinsrq", .feat = CPU_FEAT_SSE41, .first_form = 1189, .n_forms = 2 },
-    { .mn = "pinsrw", .feat = CPU_FEAT_SSE, .first_form = 2272, .n_forms = 1 },
+    { .mn = "pinsrw", .feat = CPU_FEAT_SSE, .first_form = 2273, .n_forms = 2 },
     { .mn = "pmaddubsw", .feat = CPU_FEAT_SSSE3, .first_form = 1035, .n_forms = 1 },
     { .mn = "pmaddwd", .feat = CPU_FEAT_SSE2, .first_form = 966, .n_forms = 2 },
     { .mn = "pmaxsb", .feat = CPU_FEAT_SSE41, .first_form = 1069, .n_forms = 1 },
@@ -2991,7 +2994,7 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "pminub", .feat = CPU_FEAT_SSE2, .first_form = 1018, .n_forms = 2 },
     { .mn = "pminud", .feat = CPU_FEAT_SSE41, .first_form = 1068, .n_forms = 1 },
     { .mn = "pminuw", .feat = CPU_FEAT_SSE41, .first_form = 1067, .n_forms = 1 },
-    { .mn = "pmovmskb", .feat = CPU_FEAT_SSE, .first_form = 2273, .n_forms = 1 },
+    { .mn = "pmovmskb", .feat = CPU_FEAT_SSE2, .first_form = 2275, .n_forms = 2 },
     { .mn = "pmovsxbd", .feat = CPU_FEAT_SSE41, .first_form = 1051, .n_forms = 1 },
     { .mn = "pmovsxbq", .feat = CPU_FEAT_SSE41, .first_form = 1052, .n_forms = 1 },
     { .mn = "pmovsxbw", .feat = CPU_FEAT_SSE41, .first_form = 1050, .n_forms = 1 },

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.46
+version: 0.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2763 行 / 2282 个形式 / 1064 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（2764 行 / 2285 个形式 / 1064 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 82 个。vvvv 的角色有四种：保留值、`NDS`

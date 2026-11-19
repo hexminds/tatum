@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.90
+version: 0.91
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,36 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-042：补 SSE xmm 形式的 pinsrw / pextrw / pmovmskb
+
+- **起点是 TC-041 语料验收的遗留缺表**：`insns.dat` 只登记了 MMX 形式，
+  语料里 `pinsrw xmm, …`（142 次）、`pmovmskb r32, xmm`（34 次）、
+  `pextrw r32, xmm, imm8`（4 次）全部报
+  `operand 1 … must be an mm register or a 8-byte memory operand`。`pextrw`
+  是排查同族时发现的，此前被同类标签掩盖。
+- **改动只有 3 行数据**（L1，无 ADR）：行序放在对应 mm 行之前，编码串与 MMX
+  形式同构、多一个 `66`；门控按真实性分级——`pinsrw`/`pextrw` 的 xmm 形式属
+  SSE 标 `sse`，`pmovmskb r32,xmm` 属 SSE2 标 `sse2`（`cpu pentium3` 下应当被拒，
+  `pmovmskb r32,mm` 仍可用）。形式 2282 → 2285，`first_form` 全体 +3。
+- **判据全部取自 NASM 3.02 实测**，7 条写法逐字节核对，含 REX 形式
+  （`pinsrw xmm1, r9d, 7` = `66 41 0F C4 C9 07`）。
+- **验证**：语料定点重跑（从 `mix2.json` 取这三条助记符的全部 220 条记录）
+  得到 `same` 170 / `both_err` 48 / `nasm_reject` 2、**零字节差、零 tatum 拒绝**
+  ——修复前那 168 条拒绝全部变成与 NASM 相同的字节。CTest 两配置：
+  非 golden 23/23，golden 133/134（Debug）/ 206/207（Release），唯一失败
+  `golden_lang_dump_tokens_err` 属 TC-040。
+- **顺带发现一个既有缺陷，不在本卡修**：32 位模式下把 `r8`–`r15` 写在 reg
+  字段（第一操作数）不校验，`pmovmskb r12d, xmm0` 编出 `66 0F D7 E0`
+  （R12D 当 ESP 用）。未改动的 MMX 行 `pmovmskb r12d, mm0` 同样，
+  而 `movd r12d, xmm0` 会正确报 `not available in 32-bit mode`——校验在 GPR
+  路径有、这类「reg 字段 + 寄存器类目的」路径没有。修它要动匹配/发射代码
+  （L2），另开卡；本卡记录的 2 条 `nasm_reject` 就是它。
+- **文档**：`design-insn-tables.md` §2 的快照 2282 → 2285 形式、2763 → 2764 行
+  （原记 2763 与实测 `wc -l` 差 2，本次按实测写），升版 0.46 → 0.47。
+  `development-status.md` 仍留待整体重写。
+- **不做**（本卡范围外）：AVX 形式（`vpinsrw`/`vpmovmskb`，P9）、
+  `pinsrb`/`pinsrd`/`pinsrq`（语料未用，`pinsrq` 另需 REX.W 行）。
 
 ## 2026-11-19 任务组 TC-041：预处理与 NASM 对齐（ADR-0040）
 

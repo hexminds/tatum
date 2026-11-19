@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -97,6 +97,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0036 | 末轮松弛结果复用为第一趟（省掉一次重复的第一趟） | Accepted | 汇编器 / 趟结构 |
 | ADR-0037 | 前端文本驻留池：记号/AST/IR 文本改为借用，`merge_local_refs` 降级为指针复制 | Accepted | 前端 / 文本所有权 |
 | ADR-0038 | 记号数组改为切片别名：AST 别名词法向量、IR 别名 AST，用 `owned` 表达数组归属 | Accepted | 前端 / 内存布局 |
+| ADR-0039 | 多错误恢复：层内继续、层间不级联，并引入 `--max-errors` | Accepted | 诊断 / 前端 |
 | ADR-0040 | 真实语料对齐：接受 `.nolist` 修饰，单行宏重定义与 `%undef` 未定义改为静默 | Accepted | 预处理 / NASM 兼容 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
