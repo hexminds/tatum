@@ -74,6 +74,15 @@ typedef struct {
     int   line, col;
 } DeclEntry;
 
+/* `type` 指令声明项（ADR-0046）：符号名（拥有所有权）、声明位置与类型。
+ * 与 global/extern 分开存：它们的校验规则不同（type 允许 extern 符号，
+ * global 要求有定义），混在一个数组里会让校验分不清来源。 */
+typedef struct {
+    char       *name;
+    int         line, col;
+    LangSymType type;
+} TypeDecl;
+
 /* 清单（listing）记录：一条语句在输出中的位置与字节。
  * sec/off/size 来自第一趟布局（权威偏移），b_off/b_len 来自第二趟实际
  * 写入的字节区间（nobits 段没有字节，两者为 0）。 */
@@ -124,6 +133,10 @@ typedef struct {
     DeclEntry   *global_decls, *extern_decls;
     size_t       n_globals, cap_globals;
     size_t       n_externs, cap_externs;
+
+    /* `type` 指令声明（ADR-0046；同一时机收集与校验） */
+    TypeDecl    *type_decls;
+    size_t       n_types, cap_types;
 
     bool        seen_org;
     bool        seen_stmt;  /* 已处理过汇编语句（org 位置检查用） */
@@ -6999,6 +7012,8 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->extern_decls = NULL;
     a->n_globals = a->cap_globals = 0;
     a->n_externs = a->cap_externs = 0;
+    a->type_decls = NULL;
+    a->n_types = a->cap_types = 0;
     a->seen_org = false;
     a->seen_stmt = false;
     a->cpu_restricted = false;
@@ -7061,6 +7076,12 @@ static void asm_dispose(Asm *a) {
     free(a->extern_decls);
     a->extern_decls = NULL;
     a->n_externs = a->cap_externs = 0;
+    for (size_t k = 0; k < a->n_types; k++) {
+        free(a->type_decls[k].name);
+    }
+    free(a->type_decls);
+    a->type_decls = NULL;
+    a->n_types = a->cap_types = 0;
     for (size_t k = 0; k < a->n_branches; k++) {
         lang_expr_free(a->branches[k].target);
     }
@@ -7172,6 +7193,99 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     return ok;
 }
 
+/* 类型名的规范拼写（诊断用）。`function` 之外的都叫 `object`。 */
+static const char *sym_type_name(LangSymType t) {
+    return t == LANG_SYM_FUNC ? "function" : "object";
+}
+
+static TypeDecl *type_decl_find(TypeDecl *arr, size_t n, const char *name) {
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(arr[i].name, name) == 0) {
+            return &arr[i];
+        }
+    }
+    return NULL;
+}
+
+/* `type <name> <kind>` 语句（ADR-0046）。
+ * 名字操作数走 merge_local_refs，所以 `.name` 形式可用；kind 词表只有
+ * `function` 与 `object`（大小写不敏感）。重复声明同值幂等、异值报错。
+ * 第一趟收集，第二趟空操作（符号存在性在第一趟末统一校验）。 */
+static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
+    if (!lang_fmt_is_obj(a->format)) {
+        diag_error_at(a->file, s->line, s->col,
+                      "'type' requires an object format (elf64 or win64)");
+        return false;
+    }
+    if (a->pass == 2) {
+        return true;
+    }
+    if (body >= s->n) {
+        diag_error_at(a->file, s->line, s->col,
+                      "type requires a symbol name and a type");
+        return false;
+    }
+    const LangTok *merged = NULL;
+    size_t         m = 0;
+    bool           merged_owned = false;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m,
+                          &merged_owned)) {
+        return false;
+    }
+    /* 不用 split_operands：它按逗号切，而 `type add function` 是
+     * 「名字 类型」两个以空白分隔的记号，中间没有逗号。这里直接要求
+     * 恰好两个标识符记号。 */
+    LangSymType kind = LANG_SYM_NOTYPE;
+    bool        ok = true;
+    if (m != 2 || merged[0].kind != LANG_TOK_IDENT ||
+        merged[1].kind != LANG_TOK_IDENT) {
+        const LangTok *at = m > 0 ? &merged[m - 1] : &s->v[s->n - 1];
+        diag_error_at(a->file, at->line, at->col,
+                      "type requires a symbol name and a type");
+        ok = false;
+    } else if (strcasecmp(merged[1].text, "function") == 0) {
+        kind = LANG_SYM_FUNC;
+    } else if (strcasecmp(merged[1].text, "object") == 0) {
+        kind = LANG_SYM_OBJECT;
+    } else {
+        diag_error_at(a->file, merged[1].line, merged[1].col,
+                      "unknown symbol type '%s'; expected 'function' "
+                      "or 'object'",
+                      merged[1].text);
+        ok = false;
+    }
+    if (ok) {
+        const LangTok *nm = &merged[0];
+        TypeDecl      *dup = type_decl_find(a->type_decls, a->n_types,
+                                            nm->text);
+        if (dup) {
+            if (dup->type != kind) {
+                diag_error_at(a->file, nm->line, nm->col,
+                              "symbol '%s' already has type '%s'", nm->text,
+                              sym_type_name(dup->type));
+                ok = false;
+            }
+        } else {
+            if (a->n_types == a->cap_types) {
+                size_t ncap = a->cap_types ? a->cap_types * 2 : 8;
+                a->type_decls = (TypeDecl *)xrealloc(
+                    a->type_decls, ncap * sizeof *a->type_decls);
+                a->cap_types = ncap;
+            }
+            TypeDecl *d = &a->type_decls[a->n_types++];
+            d->name = (char *)xmalloc(strlen(nm->text) + 1);
+            strcpy(d->name, nm->text);
+            d->line = nm->line;
+            d->col = nm->col;
+            d->type = kind;
+        }
+    }
+    if (merged_owned) {
+        free((void *)merged); /* 文本借用池，只释放数组 */
+    }
+    return ok;
+}
+
 /* 第一趟末校验 global/extern 与定义的一致性（设计 3.1 规则 1-3）。 */
 static bool asm_validate_decls(Asm *a) {
     bool ok = true;
@@ -7203,6 +7317,18 @@ static bool asm_validate_decls(Asm *a) {
             ok = false;
         }
     }
+    /* `type` 的目标必须「有定义」或「已 extern 声明」二者之一（ADR-0046
+     * D3）：否则它既不会进符号表、也不会进重定位，类型无处落地。 */
+    for (size_t i = 0; i < a->n_types; i++) {
+        const char *name = a->type_decls[i].name;
+        if (!lang_symtab_find(&a->syms, name) &&
+            !decl_find(a->extern_decls, a->n_externs, name)) {
+            diag_error_at(a->file, a->type_decls[i].line,
+                          a->type_decls[i].col,
+                          "type symbol '%s' is not defined", name);
+            ok = false;
+        }
+    }
     return ok;
 }
 
@@ -7231,6 +7357,11 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     }
     if (strcasecmp(head->text, "extern") == 0) {
         bool ok2 = asm_global_extern(a, s, body + 1, false);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "type") == 0) {
+        bool ok2 = asm_symbol_type(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
     }
@@ -7760,8 +7891,9 @@ static void asm_finalize_obj(Asm *a, LangObj *obj) {
             if ((pass == 0) == rec->global) { /* pass0=LOCAL, pass1=GLOBAL */
                 continue;
             }
-            lang_obj_add_sym(obj, rec->name, rec->section, rec->offset,
-                             rec->global, false);
+            size_t si = lang_obj_add_sym(obj, rec->name, rec->section,
+                                         rec->offset, rec->global, false);
+            obj->syms[si].sym_type = rec->sym_type;
         }
     }
     /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。
@@ -7971,6 +8103,22 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
                 }
             }
             free(gmap);
+        }
+        /* `type` 声明同样应用到出现序符号（ADR-0046 §4）：与 global 走
+         * 同一套「排一次序 + 每项二分」，但不共用 gmap——两者的声明表
+         * 相互独立，共用只会让「零 global 但有 type」的白跑一趟排序。 */
+        if (a.n_types > 0 && a.n_sym_order > 0) {
+            size_t   tmap_n = 0;
+            NameIdx *tmap = name_idx_build(a.sym_order, a.n_sym_order, false,
+                                           &tmap_n);
+            for (size_t i = 0; i < a.n_types; i++) {
+                const NameIdx *hit = name_idx_find(tmap, tmap_n,
+                                                  a.type_decls[i].name);
+                if (hit) {
+                    a.sym_order[hit->idx].sym_type = a.type_decls[i].type;
+                }
+            }
+            free(tmap);
         }
     }
     if (ok) {

@@ -61,14 +61,26 @@ typedef struct {
     size_t         n_relocs, cap_relocs;
 } LangObjSection;
 
+/* 符号类型（内部枚举，取值与 ELF64 `STT_*` 对齐：0/1/2，见 ADR-0046
+ * D4）。COFF 侧只有 `function` 有对应码（`Type = 0x0020`）；`object` 在
+ * COFF 里无类型码，写 0——`IMAGE_SYM_TYPE_*` 那组是调试符号的基本类型，
+ * 链接器不读。 */
+typedef enum {
+    LANG_SYM_NOTYPE = 0,
+    LANG_SYM_OBJECT = 1,
+    LANG_SYM_FUNC   = 2
+} LangSymType;
+
 /* 符号：section == -1 表示 UNDEF（extern）；offset 为节内偏移；
- * section_sym 为节符号（STT_SECTION，名同节名）。 */
+ * section_sym 为节符号（STT_SECTION，名同节名）；sym_type 由 `type`
+ * 指令声明，未声明为 NOTYPE。 */
 typedef struct {
-    char    *name; /* 拥有所有权 */
-    int      section;
-    uint64_t offset;
-    bool     global;
-    bool     section_sym;
+    char        *name; /* 拥有所有权 */
+    int          section;
+    uint64_t     offset;
+    bool         global;
+    bool         section_sym;
+    LangSymType  sym_type;
 } LangObjSym;
 
 typedef struct {
@@ -84,9 +96,10 @@ void lang_obj_free(LangObj *obj);
 /* 追加节并返回其下标；name 会被复制。 */
 int lang_obj_add_section(LangObj *obj, const char *name);
 
-/* 追加符号；name 会被复制。 */
-void lang_obj_add_sym(LangObj *obj, const char *name, int section,
-                      uint64_t offset, bool global, bool section_sym);
+/* 追加符号并返回其下标（0 是 NULL 符号，调用方常用「建记录后置字段」
+ * 的写法，如把 `type` 指令声明的类型写进 sym_type）。name 会被复制。 */
+size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
+                        uint64_t offset, bool global, bool section_sym);
 
 /* 向节的符号追加重定位项。 */
 void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type,
@@ -125,6 +138,8 @@ enum {
     ELF64_STB_LOCAL    = 0,
     ELF64_STB_GLOBAL   = 1,
     ELF64_STT_NOTYPE   = 0,
+    ELF64_STT_OBJECT   = 1,
+    ELF64_STT_FUNC     = 2,
     ELF64_STT_SECTION  = 3,
     ELF64_ET_REL       = 1,
     ELF64_EM_X86_64    = 62,
@@ -215,6 +230,9 @@ enum {
     /* 符号存储类（IMAGE_SYM_CLASS_*） */
     COFF_SYM_CLASS_EXTERNAL = 2,
     COFF_SYM_CLASS_STATIC   = 3,
+
+    /* 符号 Type 字段：只有函数有码（`DTYPE_FUNCTION << 4`，ADR-0046 D4） */
+    COFF_SYM_DTYPE_FUNCTION = 0x0020,
 
     /* AMD64 重定位类型（IMAGE_REL_AMD64_*） */
     COFF_REL_AMD64_ADDR64  = 0x0001,

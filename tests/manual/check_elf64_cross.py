@@ -7,6 +7,15 @@ shndx/值）与重定位（类型/加数）的语义一致性。
 
 用法:
     python tests/manual/check_elf64_cross.py <case.asm>
+    python tests/manual/check_elf64_cross.py <tatum.asm> --nasm-src <nasm.asm>
+
+    --nasm-src 用于「两侧语法不同」的用例（目前只有 `type` 指令：
+    tatum 写 `type f function`，NASM 只能写 `global f:function`），
+    缺省时两侧共用同一份源。
+
+    tatum 可执行文件默认取 `build/bin/Debug/tatum.exe`（09-operations §2
+    的通用路径）；本机开发树可用环境变量 `TATUM_EXE` 覆盖，例如
+    `TATUM_EXE=temp/build-v2/bin/Debug/tatum.exe`。
 
 用例源码须为两方言的公共子集：节用裸名 `section .text` 等（tatum 按
 D5 公认默认赋属性，与 NASM 默认属性一致），不写注释（`//` 为 tatum
@@ -39,8 +48,10 @@ from collections import Counter
 # 相对脚本位置定位（Windows CreateProcess 不接受正斜杠路径，用
 # os.path.join 生成原生分隔符的绝对路径）。
 HERE = os.path.dirname(os.path.abspath(__file__))
-TATUM = os.path.join(HERE, "..", "..", "build", "bin", "Debug", "tatum.exe")
-NASM = "C:/Users/marcv/github/netwide-assembler/nasm/build/Release/nasm.exe"
+TATUM = os.environ.get("TATUM_EXE") or os.path.join(
+    HERE, "..", "..", "build", "bin", "Debug", "tatum.exe")
+NASM = os.environ.get("NASM_EXE") or (
+    "C:/Users/marcv/github/netwide-assembler/nasm/build/Release/nasm.exe")
 READELF = "C:/Users/marcv/Tools/msys64/usr/bin/readelf.exe"
 
 
@@ -106,17 +117,27 @@ def diff_sorted(a, b, key=None):
 
 
 def main():
-    if len(sys.argv) != 2:
+    args = [a for a in sys.argv[1:]]
+    nasm_src_path = None
+    if "--nasm-src" in args:
+        k = args.index("--nasm-src")
+        if k + 1 >= len(args):
+            print(__doc__)
+            return 2
+        nasm_src_path = args[k + 1]
+        del args[k:k + 2]
+    if len(args) != 1:
         print(__doc__)
         return 2
-    src = open(sys.argv[1], encoding="utf-8").read()
+    src = open(args[0], encoding="utf-8").read()
     # NASM 侧写 default rel（本汇编器 elf64 默认 RIP-relative）
-    nasm_src = "default rel\n" + src
+    nasm_src = "default rel\n" + (
+        open(nasm_src_path, encoding="utf-8").read() if nasm_src_path else src)
     with tempfile.TemporaryDirectory() as d:
         to = d + "/t.o"
         no = d + "/n.o"
         subprocess.run([TATUM, "--frontend=lang", "--format=elf64",
-                        "-o", to, sys.argv[1]], check=True)
+                        "-o", to, args[0]], check=True)
         with open(d + "/n.asm", "w", encoding="utf-8") as f:
             f.write(nasm_src)
         subprocess.run([NASM, "-f", "elf64", "-o", no, d + "/n.asm"],

@@ -8,8 +8,12 @@
 
 1. 节：同名节的字节序列必须相等（``.bss`` 只比大小）；
 2. 重定位：``(目标节名, offset, COFF 类型, 目标符号名)`` 四元组必须相等；
-3. 全局符号：``(名字, 所在节名, 值)`` 集合相等——不比较符号表下标，因为
-   NASM 还会写 ``.file``/``.absolut`` 与各自的 aux 记录，下标不可比。
+3. 全局符号：``(名字, 所在节名, 值, Type)`` 集合相等——不比较符号表下标，
+   因为 NASM 还会写 ``.file``/``.absolut`` 与各自的 aux 记录，下标不可比；
+   ``Type`` 一并比较，这样 ``type … function``（ADR-0046）也被盖住。
+
+用例的两份源可以不同（``CASES`` 第三项）：类型声明在 tatum 侧是独立指令
+``type f function``，在 NASM 侧只能写成 ``global f:function``。
 
 用法::
 
@@ -36,8 +40,9 @@ COFF_RELOC = 10
 SYM_CLASS_EXTERNAL = 2
 SYM_CLASS_STATIC = 3
 
-# 每个用例都用同一份源分别喂给 tatum（lang 前端）与 NASM。
-CASES: list[tuple[str, str]] = [
+# 每个用例给同一份源分别喂给 tatum（lang 前端）与 NASM；第三项可选，
+# 用于「两侧语法不同」的用例（目前只有 `type` 指令）。
+CASES: list[tuple[str, ...]] = [
     (
         "call + 绝对寻址 + 全局符号",
         "global f\n"
@@ -69,6 +74,27 @@ CASES: list[tuple[str, str]] = [
         "    dd 1, 2, 3\n"
         "section .bss\n"
         "    resb 16\n",
+    ),
+    (
+        # 类型声明：tatum 用独立 `type` 指令，NASM 只能写在 global 行上
+        # （ADR-0046）。断言的是符号表 Type 字段 0x20 / 0。
+        "符号 type（function / object）",
+        "global add\n"
+        "global counter\n"
+        "type add function\n"
+        "type counter object\n"
+        "section .text\n"
+        "add:\n"
+        "    ret\n"
+        "section .data\n"
+        "counter: dq 0\n",
+        "global add:function\n"
+        "global counter\n"
+        "section .text\n"
+        "add:\n"
+        "    ret\n"
+        "section .data\n"
+        "counter: dq 0\n",
     ),
 ]
 
@@ -129,7 +155,7 @@ def parse_coff(data: bytes) -> dict:
     i = 0
     while i < nsyms:
         base = sym_ptr + i * COFF_SYM
-        _nm, value, secnum, _typ, klass, naux = struct.unpack_from(
+        _nm, value, secnum, typ, klass, naux = struct.unpack_from(
             "<8sIhHBB", data, base
         )
         syms.append(
@@ -138,6 +164,7 @@ def parse_coff(data: bytes) -> dict:
                 "name": sym_name(i),
                 "value": value,
                 "section": secnum,
+                "type": typ,
                 "class": klass,
                 "naux": naux,
             }
@@ -171,7 +198,7 @@ def parse_coff(data: bytes) -> dict:
     for s in syms:
         if s["class"] != SYM_CLASS_EXTERNAL:
             continue
-        globals_.add((s["name"], sec_name(s["section"]), s["value"]))
+        globals_.add((s["name"], sec_name(s["section"]), s["value"], s["type"]))
 
     return {
         "sections": {s["name"]: s for s in sections},
@@ -183,15 +210,27 @@ def parse_coff(data: bytes) -> dict:
 
 
 def run(cmd: list[str], cwd: str) -> None:
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    # 不用 text=True：NASM 与 tatum 的诊断可能是本地代码页（中文 Windows 是
+    # GBK），按 UTF-8 硬解会在报错路径上抛 UnicodeDecodeError，把「工具失败」
+    # 变成「脚本崩了」。这里收字节再宽松解码。
+    proc = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE)
     if proc.returncode != 0:
-        raise CoffError("%s 失败：%s" % (cmd[0], proc.stderr.strip()))
+        raw = proc.stderr or proc.stdout or b""
+        detail = raw.decode("utf-8", "replace").strip()
+        raise CoffError("%s 失败：%s" % (cmd[0], detail))
 
 
-def compare_case(name: str, src: str, tatum: str, nasm: str, workdir: str) -> list[str]:
+def compare_case(name: str, src: str, tatum: str, nasm: str, workdir: str,
+                 nasm_src: str | None = None) -> list[str]:
     src_path = os.path.join(workdir, "case.asm")
     with open(src_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(src)
+    nasm_src_path = src_path
+    if nasm_src is not None:
+        nasm_src_path = os.path.join(workdir, "case_nasm.asm")
+        with open(nasm_src_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(nasm_src)
 
     ours_path = os.path.join(workdir, "ours.obj")
     theirs_path = os.path.join(workdir, "theirs.obj")
@@ -201,7 +240,7 @@ def compare_case(name: str, src: str, tatum: str, nasm: str, workdir: str) -> li
 
     run([tatum, "--no-config", "--frontend", "lang", "-f", "win64",
          "-o", ours_path, src_path], workdir)
-    run([nasm, "-f", "win64", "-o", theirs_path, src_path], workdir)
+    run([nasm, "-f", "win64", "-o", theirs_path, nasm_src_path], workdir)
 
     ours = parse_coff(open(ours_path, "rb").read())
     theirs = parse_coff(open(theirs_path, "rb").read())
@@ -252,11 +291,16 @@ def main() -> int:
 
     failures: list[str] = []
     with tempfile.TemporaryDirectory() as workdir:
-        for name, src in CASES:
+        for case in CASES:
+            name = case[0]
+            src = case[1]
+            nasm_src = case[2] if len(case) > 2 else None
             case_dir = os.path.join(workdir, name.replace(" ", "_").replace("+", "p"))
             os.makedirs(case_dir, exist_ok=True)
             try:
-                failures.extend(compare_case(name, src, tatum, nasm, case_dir))
+                failures.extend(
+                    compare_case(name, src, tatum, nasm, case_dir, nasm_src)
+                )
             except CoffError as exc:
                 failures.append("[%s] 无法比较：%s" % (name, exc))
 

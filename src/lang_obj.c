@@ -59,8 +59,8 @@ int lang_obj_add_section(LangObj *obj, const char *name) {
     return (int)obj->n_secs++;
 }
 
-void lang_obj_add_sym(LangObj *obj, const char *name, int section,
-                      uint64_t offset, bool global, bool section_sym) {
+size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
+                        uint64_t offset, bool global, bool section_sym) {
     if (obj->n_syms == obj->cap_syms) {
         size_t ncap = obj->cap_syms ? obj->cap_syms * 2 : 8;
         obj->syms = (LangObjSym *)xrealloc(obj->syms, ncap * sizeof *obj->syms);
@@ -73,7 +73,8 @@ void lang_obj_add_sym(LangObj *obj, const char *name, int section,
     s->offset = offset;
     s->global = global;
     s->section_sym = section_sym;
-    obj->n_syms++;
+    s->sym_type = LANG_SYM_NOTYPE;
+    return obj->n_syms++;
 }
 
 void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type,
@@ -278,8 +279,9 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
             put_u8(out, (unsigned)((s->global ? ELF64_STB_GLOBAL
                                               : ELF64_STB_LOCAL)
                                         << 4) |
-                            (s->section_sym ? ELF64_STT_SECTION
-                                            : ELF64_STT_NOTYPE));
+                            (s->section_sym
+                                 ? ELF64_STT_SECTION
+                                 : (unsigned)s->sym_type));
             put_u8(out, 0); /* st_other */
             put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
             put_u64(out, s->offset);
@@ -709,7 +711,10 @@ bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
             }
             put_u32(out, (uint32_t)s->offset); /* Value */
             put_u16(out, (unsigned)(s->section < 0 ? 0 : s->section + 1));
-            put_u16(out, 0); /* Type */
+            /* Type：只有函数有码；数据符号写 0（ADR-0046 D4） */
+            put_u16(out, (unsigned)(s->sym_type == LANG_SYM_FUNC
+                                        ? COFF_SYM_DTYPE_FUNCTION
+                                        : 0));
             put_u8(out, (unsigned)((s->section < 0 || s->global)
                                        ? COFF_SYM_CLASS_EXTERNAL
                                        : COFF_SYM_CLASS_STATIC));

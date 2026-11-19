@@ -1937,7 +1937,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME win64_coff_struct
     GROUP "检查脚本"
-    PURPOSE "COFF（win64）结构对拍：3 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）"
+    PURPOSE "COFF（win64）结构对拍：4 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss、符号 type 的 function/object）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值, Type)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）。类型用例两侧源不同：tatum 写 type f function，NASM 只能写 global f:function（ADR-0046）"
     CONDITIONS "tests/compare_nasm/coff_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件"
     RESULTS "通过：退出码 0，3 个用例的节/重定位/全局符号均与 NASM 一致；失败：某用例的节字节、重定位四元组或全局符号集合不同，stderr 给出用例名、两侧字节与两侧表项")
 

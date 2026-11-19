@@ -964,6 +964,151 @@ static void test_win64_errors(void) {
     lang_obj_free(&obj);
 }
 
+/* ---------- 符号 type 指令（ADR-0046） ---------- */
+
+static void test_symbol_type(void) {
+    /* ELF64：三种 kind 落到 st_info 的 type 半字节 */
+    LangObj obj;
+    elf64_ok("global add\n"
+             "global counter\n"
+             "extern puts\n"
+             "type add function\n"
+             "type counter object\n"
+             "type puts function\n"
+             "section .text\n"
+             "add:\n"
+             "    ret\n"
+             "    call puts\n"
+             "section .data\n"
+             "counter: dq 0\n",
+             &obj);
+    const LangObjSym *a = find_sym(&obj, "add");
+    const LangObjSym *c = find_sym(&obj, "counter");
+    const LangObjSym *p = find_sym(&obj, "puts");
+    const LangObjSym *n = find_sym(&obj, "add.never"); /* 不存在 */
+    CHECK(a != NULL && c != NULL && p != NULL && n == NULL);
+    CHECK_I64(a->sym_type, LANG_SYM_FUNC);
+    CHECK_I64(c->sym_type, LANG_SYM_OBJECT);
+    CHECK_I64(p->sym_type, LANG_SYM_FUNC);
+    CHECK_I64(p->section, -1); /* extern 也能带类型 */
+    /* 未声明的符号仍是 NOTYPE（此处 .data 的节符号不受影响） */
+    CHECK(find_sym(&obj, ".text")->sym_type == LANG_SYM_NOTYPE);
+
+    /* 写出的 st_info：bind 在高半字节、type 在低半字节 */
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_elf64(&obj, &out));
+    const unsigned char *b = (const unsigned char *)out.data;
+    Elf64Ehdr            eh;
+    memcpy(&eh, b, sizeof eh);
+    /* 直接用单元测试已读的字段：符号表偏移从节头取 */
+    size_t sym_off = 0, sym_entsize = 0, sym_count = 0;
+    for (int i = 0; i < eh.e_shnum; i++) {
+        Elf64Shdr sh;
+        memcpy(&sh, b + eh.e_shoff + (size_t)i * sizeof sh, sizeof sh);
+        if (sh.sh_type == ELF64_SHT_SYMTAB) {
+            sym_off = (size_t)sh.sh_offset;
+            sym_entsize = sh.sh_entsize;
+            sym_count = (size_t)(sh.sh_size / sh.sh_entsize);
+        }
+    }
+    CHECK(sym_entsize == sizeof(Elf64Sym));
+    int seen_func = 0, seen_object = 0;
+    for (size_t i = 0; i < sym_count; i++) {
+        Elf64Sym es;
+        memcpy(&es, b + sym_off + i * sym_entsize, sizeof es);
+        unsigned type = es.st_info & 0x0F;
+        if (type == ELF64_STT_FUNC) {
+            seen_func++;
+        } else if (type == ELF64_STT_OBJECT) {
+            seen_object++;
+        }
+    }
+    CHECK_I64(seen_func, 2);   /* add + puts */
+    CHECK_I64(seen_object, 1); /* counter */
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+
+    /* COFF：只有 function 写 Type=0x20，object 写 0（ADR-0046 D4） */
+    LangObj wobj;
+    win64_ok("global add\n"
+             "global counter\n"
+             "type add function\n"
+             "type counter object\n"
+             "section .text\n"
+             "add: ret\n"
+             "section .data\n"
+             "counter: dq 0\n",
+             &wobj);
+    CHECK_I64(find_sym(&wobj, "add")->sym_type, LANG_SYM_FUNC);
+    CHECK_I64(find_sym(&wobj, "counter")->sym_type, LANG_SYM_OBJECT);
+    sbuf_init(&out);
+    CHECK(lang_obj_write_win64(&wobj, &out));
+    b = (const unsigned char *)out.data;
+    CoffFileHeader ch;
+    memcpy(&ch, b, sizeof ch);
+    uint16_t type_add = 0, type_counter = 0;
+    size_t   at = ch.PointerToSymbolTable;
+    for (uint32_t i = 0; i < ch.NumberOfSymbols; i++) {
+        const unsigned char *rec = b + at + (size_t)i * COFF_SYM_LEN;
+        unsigned             naux = rec[17];
+        if (memcmp(rec, "add\0\0\0\0\0", 8) == 0) {
+            type_add = rd_u16(rec + 14);
+        } else if (memcmp(rec, "counter\0", 8) == 0) {
+            type_counter = rd_u16(rec + 14);
+        }
+        i += naux; /* 跳过 aux 节定义 */
+    }
+    CHECK_I64(type_add, COFF_SYM_DTYPE_FUNCTION);
+    CHECK_I64(type_counter, 0);
+    sbuf_free(&out);
+    lang_obj_free(&wobj);
+
+    /* 本地符号也能带类型，且 `.name` 归属生效（ADR-0046 D3） */
+    LangObj lobj;
+    elf64_ok("section .text\n"
+             "outer:\n"
+             "    ret\n"
+             ".loop:\n"
+             "    ret\n"
+             "type outer function\n"
+             "type .loop function\n",
+             &lobj);
+    const LangObjSym *ll = find_sym(&lobj, "outer.loop");
+    CHECK(ll != NULL);
+    if (ll) {
+        CHECK_I64(ll->sym_type, LANG_SYM_FUNC);
+        CHECK(!ll->global);
+    }
+    lang_obj_free(&lobj);
+
+    /* 重复声明同值幂等 */
+    LangObj iobj;
+    elf64_ok("type f function\ntype f function\nsection .text\nf: ret\n",
+             &iobj);
+    CHECK_I64(find_sym(&iobj, "f")->sym_type, LANG_SYM_FUNC);
+    lang_obj_free(&iobj);
+}
+
+static void test_symbol_type_errors(void) {
+    /* kind 词不在词表里 */
+    elf64_fail("type f thing\nsection .text\nf: ret\n");
+    /* 符号既无定义也无 extern 声明 */
+    elf64_fail("type nosuch function\nsection .text\nf: ret\n");
+    /* 同一符号两种类型 */
+    elf64_fail("type f function\ntype f object\nsection .text\nf: ret\n");
+    /* 缺类型词 / 多给词 */
+    elf64_fail("type f\nsection .text\nf: ret\n");
+    elf64_fail("type f function extra\nsection .text\nf: ret\n");
+    /* win64 下同样受约束 */
+    win64_fail("type f thing\nsection .text\nf: ret\n");
+    /* flat binary 下不允许（与 global/extern 同口径） */
+    LangObj obj;
+    bool    ok = asm_obj("type f function\nsection .text\nf: ret\n", &obj);
+    CHECK(!ok);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
@@ -991,4 +1136,6 @@ static void run_tests(void) {
     test_section_symbol_name_collision();
     test_mov_imm_resolved_const_range();
     test_win64_errors();
+    test_symbol_type();
+    test_symbol_type_errors();
 }
