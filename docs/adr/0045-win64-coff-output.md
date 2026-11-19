@@ -1,8 +1,8 @@
 ---
 title: 新增 win64（COFF AMD64）目标文件输出
 adr_id: ADR-0045
-version: 0.2
-status: Proposed
+version: 0.3
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
 source_of_truth: true
