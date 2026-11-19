@@ -2,7 +2,7 @@
 card_id: TC-038
 title: 文本驻留池（记号文本改为借用）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0037]

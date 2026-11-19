@@ -2,7 +2,7 @@
 card_id: TC-046
 title: 指令覆盖补口第二批：系统/特权、虚拟化与 CET
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: []

@@ -2,7 +2,7 @@
 card_id: TC-045
 title: 指令覆盖补口第一批：PCLMULQDQ / SHA / ADX / BMI1
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: []

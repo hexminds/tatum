@@ -2,7 +2,7 @@
 card_id: TC-036
 title: `#const` 作用域查找的规模化（小作用域线性、大作用域哈希）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0035]

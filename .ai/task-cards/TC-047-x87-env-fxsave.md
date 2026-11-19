@@ -2,7 +2,7 @@
 card_id: TC-047
 title: x87 环境/状态块、FCMOVcc 与 FXSAVE/MXCSR
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: []

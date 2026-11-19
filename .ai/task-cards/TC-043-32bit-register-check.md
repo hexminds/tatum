@@ -2,7 +2,7 @@
 card_id: TC-043
 title: 16/32 位模式的寄存器可用性校验收到形式发射统一入口
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0041]

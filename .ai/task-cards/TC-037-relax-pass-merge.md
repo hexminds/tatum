@@ -2,7 +2,7 @@
 card_id: TC-037
 title: 末轮松弛结果复用为第一趟
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0036]

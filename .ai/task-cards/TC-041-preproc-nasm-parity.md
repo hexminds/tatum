@@ -2,7 +2,7 @@
 card_id: TC-041
 title: 接受 .nolist 修饰，单行宏重定义与 %undef 未定义改为静默
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0040]

@@ -2,7 +2,7 @@
 card_id: TC-033
 title: 编码长度择优（mov imm32 零扩展短形式、[reg*s] 地址压缩）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0032]

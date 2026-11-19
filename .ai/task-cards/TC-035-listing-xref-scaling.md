@@ -2,7 +2,7 @@
 card_id: TC-035
 title: 清单交叉引用的规模化（(名字,行) 哈希集 + 排序分组）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0034]

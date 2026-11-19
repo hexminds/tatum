@@ -2,7 +2,7 @@
 card_id: TC-034
 title: 按名查表的规模化（符号表动态扩容、global 与重定位的排序二分）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0033]

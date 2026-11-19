@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.9
+version: 1.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -22,7 +22,7 @@ source_of_truth: true
 > `development-log.md`、`test-cases.md`、`tests/test-cases.cmake` 或任何
 > 生成物。基线测试输出重定向后只看摘要/失败尾部。
 
-## 当前阶段：P8 指令集覆盖扩展与指令表基础设施收尾
+## 当前阶段：P8 指令集覆盖扩展与指令表基础设施收尾（已收口）
 
 目标：在已就位的 EVEX/VEX 编码能力上扩大指令覆盖（AVX-512 F 全集、
 BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatter 两项
@@ -32,6 +32,10 @@ BW/DQ/CD/VL、VEX 时代缺口），完成掩码寄存器指令与 gather/scatte
 G1 为 16 位模式地基与 8086 基础指令；G2 为段超越前缀与远指针；G3 为
 8086 短编码形式与别名；G5 为 8086 编码正确性；G6 为 `0F` 映射门控与
 长条件分支展开；H1 为清单输出；F 为性能改进）。P8 收口。
+此后**计划外**的指令覆盖补口（T7）由 TC-045–TC-049 收口：探针实测的
+118 个缺失助记符补齐到只剩 2 条刻意例外（不登记的 `sysretq`、拒收三操作数
+写法的 `vgetexpss`），**P8 与计划外批次至此全部结束**。下一阶段**未排期**，
+候选全部来自 `plan/roadmap.md` §12 展望项，每一项都须先补设计文档再立 ADR。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
@@ -55,12 +59,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 现状要点（计划依据）
 
-- `tools/cpus.dat` 中**尚无任何指令使用**的扩展键只剩 `amd3dnow`
-  （1 个；`fma` 已由 D1、`f16c` 由 D2、`aes` 与 `vaes` 由 D3、`bmi2`
-  由 D4、`sse4a` 由 D5、`mmx` 由 D6 的数据行使用，`avx512f/bw/dq/cd/
-  er/pf` 同样已有数据行，`avx512vl` 由 B3 门控在代码中要求、仍无
-  数据行的 `feat` 字段使用）。`[isa]` 现 42 个键（`vaes` 是唯一带
-  两个父级的键：`avx,aes`）。
+- `tools/cpus.dat` 的 `[isa]` 现 **53 个键**（`vaes` 是唯一带两个父级的键：
+  `avx,aes`）。仍**无任何数据行 `feat`** 的只剩两个：`x87`（`X87.*` 编码行
+  一律写 `-`，该键只参与型号闭包）与 `avx512vl`（B3 在代码里要求，数据行
+  按既有约定写 `avx512dq`）。其余键都被数据行使用——`amd3dnow` 由 TC-049
+  的 3DNow! 段占用（24 条 `3DNOW.*/r` 加 `femms`/`prefetch`，共 26 个
+  助记符），`fma`/`f16c`/`aes`+`vaes`/`bmi2`/`sse4a`/`mmx` 分别由 D1–D6 使用。
 - `lang_asm.c` 中仍由手写编码器处理的指令：`in`/`out`、描述符指令
   （sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、
   smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）。

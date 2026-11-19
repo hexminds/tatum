@@ -2,7 +2,7 @@
 card_id: TC-032
 title: 正确性补口（imm64、rax 累加器、别名、64 位段超越、ELF 对齐、字符常量）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0031]

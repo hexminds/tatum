@@ -2,7 +2,7 @@
 card_id: TC-040
 title: 多错误恢复：四层各就地继续，新增 --max-errors
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0039]

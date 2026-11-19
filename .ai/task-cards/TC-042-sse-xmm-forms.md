@@ -2,7 +2,7 @@
 card_id: TC-042
 title: 补 SSE xmm 形式的 pinsrw / pextrw / pmovmskb
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: []

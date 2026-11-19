@@ -2,7 +2,7 @@
 card_id: TC-039
 title: 记号数组改为切片别名（AST 别名词法向量、IR 别名 AST）
 level: L2
-status: Completed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0038]

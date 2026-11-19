@@ -2,7 +2,7 @@
 card_id: TC-044
 title: vmovq 内存形式改用 WIG 编码（拆开 GPR 与内存源的数据行）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0042]

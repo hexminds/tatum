@@ -2,7 +2,7 @@
 card_id: TC-048
 title: AVX-512 补口：广播、压缩/扩展、IFMA/VBMI 与标量舍入族
 level: L1
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: []

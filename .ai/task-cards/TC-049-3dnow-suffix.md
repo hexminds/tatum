@@ -2,7 +2,7 @@
 card_id: TC-049
 title: 3DNow! 后缀编码种类与 26 个助记符（T7 收口）
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0043]
