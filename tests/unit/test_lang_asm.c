@@ -11372,6 +11372,90 @@ static void run_tests(void) {
         const unsigned char w[] = {0xC4, 0x43, 0x79, 0xDF, 0xCA, 0x7F};
         asm_ok("cpu vaes\nvaeskeygenassist xmm9, xmm10, 0x7F\n", w, sizeof w);
     }
+    /* PCLMULQDQ / SHA / ADX / BMI1（TC-045）：四条族的字节全部取自
+     * NASM 3.02 实测。PCLMUL 与 AES 同代；SHA 全是 NP 前缀；ADX 只有
+     * 32/64 位两种宽度；BMI1 的三种 vvvv 角色各出现一次。 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x00};
+        asm_ok("cpu pclmul\npclmulqdq xmm0, xmm1, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0x00, 0x03};
+        asm_ok("cpu pclmul\npclmulqdq xmm0, [rax], 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x45, 0x0F, 0x3A, 0x44, 0xC1, 0x01};
+        asm_ok("cpu pclmul\npclmulqdq xmm8, xmm9, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x71, 0x44, 0xC2, 0x00};
+        asm_ok("vpclmulqdq xmm0, xmm1, xmm2, 0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x75, 0x44, 0x00, 0x01};
+        asm_ok("vpclmulqdq ymm0, ymm1, [rax], 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x38, 0xC9, 0xC1};
+        asm_ok("cpu sha\nsha1msg1 xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x44, 0x0F, 0x38, 0xC9, 0x08};
+        asm_ok("cpu sha\nsha1msg1 xmm9, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x3A, 0xCC, 0xC1, 0x03};
+        asm_ok("cpu sha\nsha1rnds4 xmm0, xmm1, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x38, 0xCB, 0xC1};
+        asm_ok("cpu sha\nsha256rnds2 xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF6, 0xC3};
+        asm_ok("cpu adx\nadcx eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x48, 0x0F, 0x38, 0xF6, 0xC3};
+        asm_ok("cpu adx\nadcx rax, rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x38, 0xF6, 0xC3};
+        asm_ok("cpu adx\nadox eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x60, 0xF2, 0xC1};
+        asm_ok("cpu bmi1\nandn eax, ebx, ecx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0xE0, 0xF2, 0xC1};
+        asm_ok("cpu bmi1\nandn rax, rbx, rcx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x70, 0xF7, 0xC3};
+        asm_ok("cpu bmi1\nbextr eax, ebx, ecx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x78, 0xF3, 0xDB};
+        asm_ok("cpu bmi1\nblsi eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x78, 0xF3, 0xD3};
+        asm_ok("cpu bmi1\nblsmsk eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x78, 0xF3, 0xCB};
+        asm_ok("cpu bmi1\nblsr eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x38, 0xF3, 0x18};
+        asm_ok("cpu bmi1\nblsi r8d, [rax]\n", w, sizeof w);
+    }
+    /* 缺口侧的边界：ADX 没有 r16 形式；能力门控按型号闭包走 */
+    asm_fail("cpu adx\nadcx ax, bx\n");
+    asm_fail_msg("cpu nehalem\nandn eax, ebx, ecx\n", "BMI1");
+    /* 内存目的：blsi 的 rm 是源，`blsi [rax], ebx` 不成立 */
+    asm_fail("cpu bmi1\nblsi [rax], ebx\n");
     /* AMD 侧：Zen 3 有 VAES 但无 AVX-512 */
     {
         const unsigned char w[] = {0xC4, 0xE2, 0x6D, 0xDC, 0xCB};

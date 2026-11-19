@@ -61,6 +61,9 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_AVX512PF (1ull << 40)
 #define CPU_FEAT_VAES (1ull << 41)
 #define CPU_FEAT_I80186 (1ull << 42)
+#define CPU_FEAT_PCLMUL (1ull << 43)
+#define CPU_FEAT_SHA (1ull << 44)
+#define CPU_FEAT_ADX (1ull << 45)
 
 typedef struct {
     const char *name;
@@ -117,9 +120,9 @@ static const CpuDef CPU_DEFS[] = {
     {"westmere", 0x000004010007FFFFull, 64},
     {"sandybridge", 0x00000401007FFFFFull, 64},
     {"ivybridge", 0x0000040100FFFFFFull, 64},
-    {"haswell", 0x00000401E3FFFFFFull, 64},
-    {"broadwell", 0x00000403E3FFFFFFull, 64},
-    {"skylake", 0x00000403E3FFFFFFull, 64},
+    {"haswell", 0x00000C01E3FFFFFFull, 64},
+    {"broadwell", 0x00002C03E3FFFFFFull, 64},
+    {"skylake", 0x00002C03E3FFFFFFull, 64},
     {"kabylake", 0x00000403E3FFFFFFull, 64},
     {"coffeelake", 0x00000403E3FFFFFFull, 64},
     {"icelake", 0x0000067BE7FFFFFFull, 64},
@@ -127,9 +130,9 @@ static const CpuDef CPU_DEFS[] = {
     {"tigerlake", 0x0000067FE7FFFFFFull, 64},
     {"alderlake", 0x00000607E3FFFFFFull, 64},
     {"raptorlake", 0x00000607E3FFFFFFull, 64},
-    {"skylake-avx512", 0x0000047FE7FFFFFFull, 64},
-    {"avx512", 0x0000047FE7FFFFFFull, 64},
-    {"cascadelake", 0x0000047FE7FFFFFFull, 64},
+    {"skylake-avx512", 0x00002C7FE7FFFFFFull, 64},
+    {"avx512", 0x00002C7FE7FFFFFFull, 64},
+    {"cascadelake", 0x00002C7FE7FFFFFFull, 64},
     {"sapphirerapids", 0x0000067FE7FFFFFFull, 64},
     {"am386", 0x0000040000000007ull, 32},
     {"am486", 0x000004000000008Full, 32},
@@ -153,7 +156,7 @@ static const CpuDef CPU_DEFS[] = {
     {"zen", 0x00000403F3FFFFFFull, 64},
     {"zen2", 0x00000403F3FFFFFFull, 64},
     {"zen3", 0x00000603F3FFFFFFull, 64},
-    {"zen4", 0x0000067BF7FFFFFFull, 64},
+    {"zen4", 0x00003E7BF7FFFFFFull, 64},
     {"x64", 0x0000040000001E7Full, 64},
     {"generic64", 0x0000040000001E7Full, 64},
     {"baseline", 0x0000040000001E7Full, 64},
@@ -204,6 +207,9 @@ static const CpuDef ISA_DEFS[] = {
     {"avx512pf", 0x0000050007FFFE3Full, 64},
     {"vaes", 0x00000601003FFE3Full, 64},
     {"i80186", 0x0000040000000001ull, 64},
+    {"pclmul", 0x00000C010001FE3Full, 64},
+    {"sha", 0x000014010001FE3Full, 64},
+    {"adx", 0x0000240001FFFE3Full, 64},
 };
 
 typedef struct {
@@ -547,6 +553,9 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AVX-512PF",
     "VAES",
     "80186",
+    "PCLMUL",
+    "SHA",
+    "ADX",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

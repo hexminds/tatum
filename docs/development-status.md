@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -156,6 +156,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    一条未改，双配置 ctest 各 **233/233**。另有两条负结果值得记：宏的语句实参
    的切片指向临时缓冲（快路径必须排除它），以及「词法向量精确容量收缩」实测
    零收益（WSS 只统计触碰过的页）——两者都写进了 ADR-0038。
+
+1. **2026-11-19 指令覆盖补口第一批：PCLMULQDQ / SHA / ADX / BMI1（TC-045）**：
+   NASM 缺口分析 T7 的「纯数据改动，可一张卡」落到第一批。先量化缺口：对
+   196 条候选写法在 `bits 16/32/64` 下逐条对拍 NASM 3.02，得 **118 个助记符
+   缺失**（142 条写法），分八族；本批收最规整的四族 16 条。PCLMULQDQ 是
+   legacy `66 0F3A 44`+ib 与 VEX NDS 128/256；SHA 七条全是 **NP 前缀**
+   （`0F38 C8..CD`、`0F3A CC`+ib），没有 VEX/EVEX；ADX 的 `adcx`（66）与
+   `adox`（F3）同操作码 F6 且**只有 32/64 位**；BMI1 五条是 VEX LZ NP，
+   三种 vvvv 角色各出现一次——`andn` 走 NDS、`bextr` 走 **NDS3**（与 `bzhi`
+   同族）、`blsi`/`blsmsk`/`blsr` 走 **NDD** 且 ModRM.reg 是固定 `/3` `/2`
+   `/1`。新增 `[isa]` 键 `pclmul`（parent `aes`）、`sha`（`aes`）、`adx`
+   （`bmi1`），**追加在末尾**以保持既有位序。助记符 1064 → **1075**、形式
+   2285 → **2300**、features 43 → **46**。验证：探针 16 条全 `same`；整段
+   对拍 26 条 134 字节 + BMI1 13 条 65 字节逐字节一致（含内存源与
+   `r8d`–`r10d`）；iced 回读 39 条全部解回同名助记符。`test_lang_asm`
+   8165 → **8209**。
 
 1. **2026-11-19 `vmovq` 内存形式改用 WIG 编码（TC-044 / ADR-0042）**：
    `vmovq` 的 VEX 部分原来只写两行，把「GPR 或内存」合成一处

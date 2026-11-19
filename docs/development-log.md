@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.94
+version: 0.95
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,56 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-045：指令覆盖补口第一批（PCLMUL / SHA / ADX / BMI1）
+
+- **起点**：用户要求「补充所有 16/32/64 尚未完成的语句和功能特性」。先不猜，
+  把缺口量化：写 `temp/tc044/coverage_probe.py`，对 196 条候选写法在
+  `bits 16/32/64` 下逐条对拍 NASM 3.02，判据四类（`same` / `tatum_err` /
+  `nasm_err` / `both_err`）。结果 **118 个助记符缺失**（142 条写法），
+  分八族：PCLMUL 2、SHA 7、CET 15、系统/特权 35、BMI1/ADX 7、AVX-512 20、
+  3DNow! 24、x87 与 SSE 补充 12。
+- **探针本身的两次修正**（都是写法而不是工具问题）：`fcmovb st(0), st(1)`
+  在 NASM 里不收（要 `st0`），`vconflictd` 的正确名字是 `vpconflictd`。
+  修完 `both_err` 归零，说明清单里不存在「两侧都编不出」的假缺口。
+- **本批四族 16 条**（最规整的，全是纯数据行）：
+  - PCLMULQDQ：`pclmulqdq` 走 legacy `66 0F3A 44`+ib；`vpclmulqdq` 是 VEX
+    NDS 128/256 + ib（`C4 E3 71 44 /r ib`）。EVEX 形式不做——它需要独立的
+    `vpclmulqdq` 扩展键，本批没有。
+  - SHA 七条全是 **NP 前缀**（无 66/F3/F2），`0F38 C8..CD` 与 `0F3A CC`+ib；
+    整族没有 VEX/EVEX 形式，也没有 16 位形式。
+  - ADX：`adcx`（66）与 `adox`（F3）同操作码 F6，**只有 32/64 位**——
+    因此不像 `popcnt` 那样需要 `F3+66` 的 16 位变体。
+  - BMI1：`andn`/`bextr`/`blsi`/`blsmsk`/`blsr` 全是 VEX、LZ、pp=NP，
+    而**三种 vvvv 角色各出现一次**：`andn` 是 NDS（dest=reg, src1=vvvv）；
+    `bextr` 是 NDS3（dest=reg, src=rm, control=vvvv，与 `bzhi` 同族）；
+    `blsi`/`blsmsk`/`blsr` 是 **NDD**（dest=vvvv, src=rm，ModRM.reg 固定
+    `/3` `/2` `/1`）。照抄成 NDS 会编出错误字节且不报错。
+- **VEX 与 GPR 类型词可以共存**（本批最关键的可行性结论）：VEX 行原来只
+  出现向量类型词，我先用两行 `andn` 试探，生成器接受、构建后字节与 NASM
+  一致（`C4 E2 60 F2 C1`）。**flag 顺序是 `<flag>.<pp>.<map>`**，
+  写成 `VEX.NDS.NP.W.0F38` 会报 `unsupported encoding spec`，必须
+  `VEX.NDS.W.NP.0F38`（`VEX.NDS3.L0.W.NP.0F38:F5` 的既有写法同理）。
+- **新增三个 isa 键**：`pclmul`（parent `aes`）、`sha`（`aes`）、`adx`
+  （`bmi1`），**一律追加在 `[isa]` 末尾**——位序即声明顺序，插在中间会改
+  已生成的掩码值；`i80186` 虽然是 base 类却排在旧末尾，追加时放在它之后。
+  型号行补键：`haswell`+pclmul、`broadwell`/`skylake`/`skylake-avx512`
+  +pclmul+adx、`zen4`+pclmul+adx+sha。features 43 → **46**。
+- **验证**：探针 16 条由 `tatum_err` 全部转 `same`；整段对拍 PCLMUL/SHA/
+  ADX 26 条 **134 字节**、BMI1 13 条 **65 字节**与 NASM 逐字节一致
+  （含内存源、`r8d`–`r10d`、SIB）；iced 回读 39 条全部解回同名助记符——
+  只有 `pclmulqdq` 需要别名归一：iced 按 imm8 的 bit0 展开成
+  `pclmullqlqdq`/`pclmulhqlqdq`，是它的命名约定而非字节差异。
+  `test_lang_asm` 8165 → **8209**（19 条正例 × 2 + 3 条负例 × 2）。
+- **负例**选了三条边界：`adcx ax, bx`（ADX 无 16 位形式）、
+  `cpu nehalem` 下 `andn`（报 BMI1 缺失）、`blsi [rax], ebx`（rm 是源，
+  不能当目的）。
+- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿
+  （`check_doc_cpu_names` 46 isa keys / 152 names）。助记符 1064 →
+  **1075**、形式 2285 → **2300**。
+- **剩余 102 条**留给后续批次：系统/特权 35、CET 15、AVX-512 20、
+  3DNow! 24、x87/SSE 12。其中 3DNow! 的编码是 `0F 0F /r` + 后缀 imm8，
+  可能要新增编码种类（L2 + ADR），不能照数据行推。
 
 ## 2026-11-19 任务组 TC-044：`vmovq` 内存形式改用 WIG 编码（ADR-0042）
 

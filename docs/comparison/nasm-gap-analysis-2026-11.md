@@ -1,7 +1,7 @@
 ---
 title: tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -54,7 +54,7 @@ source_of_truth: false
 | T4 | 松弛轮与第一趟合并 | **已落地**（−23%，贴到不松弛的理论下限） | TC-037 / ADR-0036 |
 | T4 | `#const` 作用域线性查找 | **已落地**（16k 常量 −94%） | TC-036 / ADR-0035 |
 | T5 | 记号驻留 + arena | **部分落地**：文本驻留与 arena 已做（−18%），节点/记号数组 arena 未做 | TC-038 / ADR-0037（剩余项见 `../plan/roadmap.md` §12 P14） |
-| T7 | 指令覆盖补口（PCLMUL/SHA/CET/系统族/BMI1…） | **未做** | 纯数据改动，可一张卡 |
+| T7 | 指令覆盖补口（PCLMUL/SHA/CET/系统族/BMI1…） | **第一批已落地**（PCLMUL/SHA/ADX/BMI1）；其余四族待做 | TC-045（纯数据行，无 ADR） |
 | T8 | `-g` DWARF、`-w/-Werror` | **未做** | 新子系统，需 ADR |
 
 一条经验已写进流程：**对比测试结论必须落到本目录**（`docs/comparison/`），
@@ -110,9 +110,9 @@ source_of_truth: false
 
 | 类别 | 缺失项 | 影响 |
 | --- | --- | --- |
-| SSE2 | `pmovmskb r32, xmm`（表里只有 MMX 的 `r32,mm`） | 字符串/SIMD 代码常用 |
-| AES 邻域 | `pclmulqdq` 完全没有（有 `aesenc`/`vaesenc`，却无 PCLMUL） | 加密代码 |
-| SHA | `sha1rnds4`/`sha256msg1` | 同上 |
+| SSE2 | ~~`pmovmskb r32, xmm`~~ **已补**（TC-042，另有 `pinsrw`/`pextrw` 的 xmm 形式） | 收口 |
+| AES 邻域 | ~~`pclmulqdq` 完全没有~~ **已补**（TC-045：legacy 与 VEX 两形式；EVEX 未做） | 收口 |
+| SHA | ~~`sha1rnds4`/`sha256msg1`~~ **已补**（TC-045，整族七条） | 收口 |
 | CET | `endbr64`/`endbr32` | 现代发行版 IBT 二进制必需 |
 | 系统/特权 | `sysret`、`xsave`/`fxsave` 族、VMX 全族、`rdfsbase`/`wrfsbase`、`clflushopt`、`prefetchw`、`icebp`/`int1` | 内核/驱动/OSDev |
 | BMI1/ADX | **BMI1 几乎整族缺失**：`andn`、`bextr`、`blsi`、`blsmsk`、`blsr`（只有 `tzcnt`）；另有 `adcx`、`adox`。BMI2 反而齐全 | 优化代码 |

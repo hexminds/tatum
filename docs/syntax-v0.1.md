@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.53
+version: 0.54
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -750,7 +750,8 @@ dq 0x1234
     `rdtscp`、`popcnt`、`movbe`、`abm`、`avx`、`xsave`、`rdrand`、
     `bmi1`、`avx2`、`rdseed`、`pku`、`avx512f`；正交扩展（不挂在这条
     链条上，需型号显式启用）：`amd3dnow`（3DNow!）、`sse4a`、`fma`、
-    `f16c`、`bmi2`、`aes`、`avx512cd`、`avx512bw`、`avx512dq`、
+    `f16c`、`bmi2`、`adx`、`aes`、`pclmul`（PCLMULQDQ）、`sha`（SHA）、
+    `avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`。另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
     使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位
@@ -1943,6 +1944,25 @@ symbol            refs
   是 F2、`pext` 是 F3，不能按「同族同前缀」推；三操作数必须等宽；
   vvvv 位置只收寄存器，内存只能落在 rm（`pdep eax, [rax], ecx` 报错）。
   `cpu bmi2` 蕴含 `bmi1`（`cpus.dat` 的父级链），反之不成立。
+  BMI1 已补（`tzcnt` 原本就有、以 legacy `F3 0F BC` 形式存在）：`andn`、
+  `bextr`、`blsi`、`blsmsk`、`blsr` 五条 **VEX、LZ、pp=NP**，各 32/64 位
+  一形式。三条易错点：`andn` 是 `dest, vvvv源, rm源`（NDS）；
+  `bextr` 是 `dest, rm源, vvvv源`（NDS3，与 `bzhi` 同族）；`blsi`/
+  `blsmsk`/`blsr` 是 **NDD**——目的写进 vvvv，ModRM.reg 是固定扩展
+  `/3`、`/2`、`/1`（三者操作码同为 F3）。`cpu bmi2` 蕴含 `bmi1`，
+  故 `cpu bmi2` 也能编这五条。
+  PCLMULQDQ 已补：`pclmulqdq` 是 legacy `66 0F3A 44` + imm8；
+  `vpclmulqdq` 是 VEX NDS 三操作数 + imm8 的 128/256 两档
+  （`C4 E3 71 44 /r ib`）。**EVEX 形式未做**（`vpclmulqdq` 的 512 位
+  与掩码形式需要 `vpclmulqdq` 独立扩展键，当前没有）。
+  SHA 已补七条：`sha1msg1`/`sha1msg2`/`sha1nexte`/`sha256msg1`/
+  `sha256msg2`/`sha256rnds2`（`NP 0F38 C8..CD`）与 `sha1rnds4`
+  （`NP 0F3A CC` + imm8）。整族**没有前缀**（NP）、**没有 VEX/EVEX
+  形式**、没有 16 位形式；`sha256rnds2` 的隐含 `xmm0` 操作数不在
+  语法层体现（与 NASM 一致，只写两个显式操作数）。
+  ADX 已补：`adcx`（`66 0F38 F6`）与 `adox`（`F3 0F38 F6`）同操作码，
+  **只有 32/64 位两种宽度**——没有 16 位形式，故不像 `popcnt` 那样
+  需要 `F3+66` 的 16 位变体。
   SSE4a 已补（AMD 扩展）：`movntss`/`movntsd`（流式存储）与
   `extrq`/`insertq`（位段抽取/插入），四条都是传统 SSE 编码，
   **没有 VEX/EVEX、没有 16 位形式、没有内存源形式**。`movntss` 只收
