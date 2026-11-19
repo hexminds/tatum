@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -103,6 +103,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0042 | `vmovq` 的内存形式改用 `WIG` 编码（拆开 GPR 与内存源的数据行），与 NASM 逐字节一致 | Accepted | 指令表 / 编码长度 |
 | ADR-0043 | 3DNow! 采用「`0F 0F /r` + 后缀 imm8」的独立编码种类（`kind=10`） | Accepted | 指令表 / 生成器 / 编码器 |
 | ADR-0044 | `prefetchw` / `prefetchwt1` 改用各自的特征位，不再挂在 `sse` 上（新增 `knl` 型号行） | Accepted | `cpus.dat` / 能力门控 |
+| ADR-0045 | 新增 `-f win64`（COFF AMD64）目标文件输出；格式名取 `win64`、加数不重写、8/16 位重定位在发射期报错 | Proposed | `lang_obj` / `cli` / `lang_asm` 判据 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
