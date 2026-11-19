@@ -2562,17 +2562,9 @@ static bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
                       const MemEnc *me, const Operand *ops, int nops, int line,
                       int col, int *rex_out, bool *need_out) {
     if (a->bits != 64) {
-        /* 16/32 位模式都没有 REX：8 位寄存器只有 al..bh，寄存器编号也只到
-         * 7，出现 r8..r15/spl..dil 一类寄存器直接拒绝，不能静默丢位。 */
-        for (int i = 0; i < nops; i++) {
-            if (ops[i].kind == OP_REG &&
-                (ops[i].reg->code >= 8 || ops[i].reg->force_rex)) {
-                diag_error_at(a->file, line, col,
-                              "register '%s' is not available in %d-bit mode",
-                              ops[i].reg->name, a->bits);
-                return false;
-            }
-        }
+        /* 16/32 位模式都没有 REX。寄存器可用性（编号 ≥ 8 与 spl/dil 一类）
+         * 已在 `emit_insn_form` 入口统一校验（ADR-0041）——本函数是唯一
+         * 发射入口之下的编码器，不再重复判。 */
         *rex_out = 0;
         *need_out = false;
         return true;
@@ -4934,6 +4926,28 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                       "'%s' has no far form for this operand",
                       d->mn);
         return false;
+    }
+    /* 16/32 位模式没有 REX：编号 ≥ 8 的寄存器（r8–r15、xmm8–xmm15、zmm16+…）
+     * 与必须 REX 的低 8 位（spl/bpl/sil/dil）在那个模式下不可编码。
+     *
+     * 校验放在这里而不是 `build_rex`：那是唯一的形式发射入口，GPR / SSE /
+     * MMX / AVX / x87 / FIXED 全都经过；而 `build_rex` 只有 GPR 路径调用，
+     * 且调用点传的操作数个数不一致（1 或 0），SSE 形式的 reg 字段因此完全
+     * 没被校验——`bits 32` 的 `pmovmskb r12d, xmm0` 静默编出 `66 0F D7 E0`
+     * （R12D 当 ESP），产物是有效机器码、只是操作数换了人（ADR-0041）。 */
+    if (a->bits != 64) {
+        for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+            const Operand *op = &ol->ops[i];
+            if (op->kind != OP_REG) {
+                continue;
+            }
+            if (op->reg->code >= 8 || op->reg->force_rex) {
+                diag_error_at(a->file, op->line, op->col,
+                              "register '%s' is not available in %d-bit mode",
+                              op->reg->name, a->bits);
+                return false;
+            }
+        }
     }
     if (f->kind == 7) {
         return emit_far_form(a, b, f, ol);

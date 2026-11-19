@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.52
+version: 0.53
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -851,8 +851,10 @@ dq 0x1234
   - `bits 32`（ADR-0024）：默认操作数 32 位、默认地址 32 位、无 REX
     （`mov eax, ebx` = `89 D8`）；16 位操作数补 `0x66`、16 位地址补
     `0x67`（`mov ax, [bx]` = `67 66 8B 07`）；近分支/调用为 rel32；
-    段超越与段前缀词可用；64 位操作数、REX 寄存器（`r8d`…）与
-    `[rel ...]` 报错，文案带 `in 32-bit mode`。
+    段超越与段前缀词可用；64 位操作数、REX 寄存器（`r8d`…、`xmm8`…、
+    `spl`/`bpl`/`sil`/`dil`）与 `[rel ...]` 报错，文案带 `in 32-bit mode`
+    或 `in 16-bit mode`。寄存器可用性对所有形式、所有操作数位置一致——
+    写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
   - `bits 16` 与 `bits 32` 只支持 flat binary；`-f elf64` 下报
     `bits 16 requires flat binary output` / `bits 32 requires flat
     binary output`（ELF32 不做，见 ADR-0024 D1）。
@@ -1521,9 +1523,9 @@ symbol            refs
     `bits 16` 写 `dword` → `66 FF 2F`、`bits 64` 写 `dword` →
     `FF 28`），`qword` 只在 `bits 64` 合法。
     拒绝项：64 位操作数与 64 位寄存器
-    （`mov rax, rbx`、`mov r8d, eax`）、`movsq`、`[rel ...]`、`[rax]`，
-    文案带 `in 32-bit mode`；只支持 flat binary（`-f elf64` 报
-    `bits 32 requires flat binary output`）。
+    （`mov rax, rbx`、`mov r8d, eax`、`pmovmskb r12d, xmm0`）、`movsq`、
+    `[rel ...]`、`[rax]`，文案带 `in 32-bit mode`；只支持 flat binary
+    （`-f elf64` 报 `bits 32 requires flat binary output`）。
   - `push`/`pop` 的**内存**操作数宽度也由模式给：`bits 16` 下
     `push [bx]` 即 `FF /6`、`pop [bx]` 即 `8F /0`，不发射 `0x66`，
     与写 `word` 同字节；`bits 64` 下裸内存是 qword 形式（`FF 30`），

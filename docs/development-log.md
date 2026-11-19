@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.92
+version: 0.93
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,40 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-043：16/32 位寄存器可用性校验收到唯一入口（ADR-0041）
+
+- **触发**：TC-042 定点重跑里那 2 条 `nasm_reject`（`pmovmskb r12d, xmm0` 等）
+  被记成「既有缺陷」，用户选「修 `bits 32` 静默错码」。
+- **现象**：`bits 32` 下把 `r8`–`r15` / `xmm8`–`xmm15` 写在 **ModRM.reg 字段**
+  （第一操作数）不报错，`pmovmskb r12d, xmm0` 静默编出 `66 0F D7 E0`——R12D 被
+  当成 ESP；`movdqa xmm8, xmm0` 静默当 `xmm0`。同一个助记符族里写到 rm 字段
+  （`movd r12d, xmm0`、`pinsrw xmm0, r12d, 1`）却正确报错，这种不一致最容易
+  被漏掉：产物是**有效机器码**，只是操作数换了人。
+- **根因**：校验写在 `build_rex()` 的 `bits != 64` 分支里，而 `build_rex` 只有
+  GPR 编码路径调用，且调用点传的操作数个数不一致——`enc_in_out`/`enc_desc_rm`/
+  `enc_gpr_form`/`emit_branch_form` 传 1，`enc_desc_mem` 传 `NULL, 0`。凡经
+  SSE / MMX / x87 / FIXED 发射的形式从来没走过这条校验。
+- **改法**：把遍历移到 `emit_insn_form()` 入口（全文件唯一的形式发射入口，
+  只有 `asm_stmt_inner` 匹配循环里那一处 `return emit_insn_form(...)`），
+  位置与既有的 `n64`、`far` 两条形式级通用校验并列；`build_rex` 删掉那段
+  不完整且重复的循环，只留「无 REX」的早退。判据仍是 `code >= 8 || force_rex`
+  （与旧判据同源，不新造概念）；报错位置改用操作数自身的 `line`/`col`。
+- **为什么不是逐个编码器补**：七类编码器 × 各自调用点，漏一个就是同一类静默
+  错码；`build_rex` 的 `nops` 已经证明「靠调用点自觉」必然漂移。
+- **为什么不在匹配期过滤形式**：全被过滤时会退化成 `unsupported instruction`，
+  丢掉「是寄存器不可用」这个具体原因（ADR-0020 §8 踩过这个坑）。
+- **测试**（先写失败测试再改代码）：`test_lang_asm` 8125 → **8149**。
+  五条 `bits 32` 负例（`pmovmskb r12d, xmm0` / `pmovmskb r12d, mm0` /
+  `pextrw r12d, mm0, 1` / `pextrw r12d, xmm0, 1` / `movdqa xmm8, xmm0`）、
+  两条 `bits 16` 负例（`xmm8` 在 reg 与 rm 两个位置）、五条正例
+  （`bits 32` 的 `pmovmskb eax, xmm0` = `66 0F D7 C0`、`pextrw eax, mm0, 1`
+  = `0F C5 C0 01`、`movdqa xmm0, xmm1` = `66 0F 6F C1`；`bits 64` 的
+  `movdqa xmm8, xmm0` = `66 44 0F 6F C0`、`pmovmskb r12d, xmm0` =
+  `66 44 0F D7 E0`，后两条与 NASM 3.02 核对过）。
+- **合法输入零变化**：`bits 64` 整条短路；`bits 16`/`bits 32` 的合法寄存器都满足
+  `code < 8` 且无 `force_rex`。既有 golden 与断言一条未改。
+- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿。
 
 ## 2026-11-19 任务组 TC-040：多错误恢复与 `--max-errors`（ADR-0039）
 

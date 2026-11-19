@@ -34,8 +34,9 @@ NOT_NAMES = {
     "parent", "max_bits", "data_bus", "addr_bus", "feat",
     "cpu", "section", "org", "all", "bits",
     "cdqe", "cqo", "movsq", "swapgs", "0x66", "0x67",
-    # 9.3 节讲 bits 32/64 的模式默认值时会点名 REX 寄存器（`r8d`…）
-    "r8d",
+    # 9.3 节讲 bits 32/64 的模式默认值时会点名 REX 寄存器（`r8d`…）与
+    # 「必须有 REX 才不退化」的低 8 位 / 扩展 xmm（ADR-0041）
+    "r8d", "spl", "bpl", "sil", "dil", "xmm8",
     # 节属性与 elf64 目标文件（P9）：属性关键字、伪指令名与字段名
     "exec", "write", "alloc", "progbits", "nobits",
     "align", "resb", "sh_addralign",

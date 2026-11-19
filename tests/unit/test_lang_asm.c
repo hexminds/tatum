@@ -14282,6 +14282,39 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 16/32 位寄存器可用性（TC-043 / ADR-0041） ---------------- */
+
+    /* reg 字段里的扩展寄存器在 16/32 位模式不可编码。原先这条校验只在
+     * `build_rex` 内、且只在 GPR 路径（`nops` 传 1）生效，SSE/MMX 形式的
+     * reg 字段于是静默错码——产物是有效机器码，只是操作数变成了别的寄存器。 */
+    asm_fail_msg("bits 32\npmovmskb r12d, xmm0\n",
+                 "register 'r12d' is not available in 32-bit mode");
+    asm_fail_msg("bits 32\npmovmskb r12d, mm0\n",
+                 "register 'r12d' is not available in 32-bit mode");
+    asm_fail_msg("bits 32\npextrw r12d, mm0, 1\n",
+                 "register 'r12d' is not available in 32-bit mode");
+    asm_fail_msg("bits 32\npextrw r12d, xmm0, 1\n",
+                 "register 'r12d' is not available in 32-bit mode");
+    asm_fail_msg("bits 32\nmovdqa xmm8, xmm0\n",
+                 "register 'xmm8' is not available in 32-bit mode");
+    asm_fail_msg("bits 16\nmovdqa xmm8, xmm0\n",
+                 "register 'xmm8' is not available in 16-bit mode");
+    asm_fail_msg("bits 16\nmovdqa xmm0, xmm8\n",
+                 "register 'xmm8' is not available in 16-bit mode");
+
+    /* 正例：低位编号寄存器照旧可编，字节与改动前一致（bits 64 的
+     * `xmm8`/`r12d` 更是必须原样通过——那里整条校验短路）。 */
+    asm_ok("bits 32\npmovmskb eax, xmm0\n",
+           (const unsigned char *)"\x66\x0F\xD7\xC0", 4);
+    asm_ok("bits 32\npextrw eax, mm0, 1\n",
+           (const unsigned char *)"\x0F\xC5\xC0\x01", 4);
+    asm_ok("bits 32\nmovdqa xmm0, xmm1\n",
+           (const unsigned char *)"\x66\x0F\x6F\xC1", 4);
+    asm_ok("bits 64\nmovdqa xmm8, xmm0\n",
+           (const unsigned char *)"\x66\x44\x0F\x6F\xC0", 5);
+    asm_ok("bits 64\npmovmskb r12d, xmm0\n",
+           (const unsigned char *)"\x66\x44\x0F\xD7\xE0", 5);
+
     /* ---------------- 多错误恢复（ADR-0039 D5） ---------------- */
 
     /* 第一趟与第二趟各收一批：三个坏助记符 + 一个未定义符号 = 4 条 */
