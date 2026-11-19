@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.59
+version: 0.60
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -756,7 +756,10 @@ dq 0x1234
     必须能区分）、
     `avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`、`avx512ifma`（IFMA）、
-    `avx512vbmi`（VBMI）、`avx512vp2intersect`（VP2INTERSECT）。另有底层键 `x87`、`mmx`、
+    `avx512vbmi`（VBMI）、`avx512vp2intersect`（VP2INTERSECT）、
+    `prefetchw`（PREFETCHW，`CPUID.80000001H:ECX[8]`）、`prefetchwt1`
+    （PREFETCHWT1，`CPUID.(EAX=7,ECX=0):ECX[0]`，目前只有 `knl` 具备）。
+    另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
     使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位
     立即数、立即数移位与三操作数乘法等），`i286` 与更高的键通过
@@ -769,7 +772,7 @@ dq 0x1234
     形式时用型号名（`icelake`、`zen4` 等）。
   - x86-64 基线：`x86-64`、`x64`、`generic64`、`baseline`（包含
     SSE2）。
-  - CPU 型号：`[cpu]` 表共 61 条条目，含 58 个实际型号与上列 3 个
+  - CPU 型号：`[cpu]` 表共 62 条条目，含 59 个实际型号与上列 3 个
     x86-64 基线名；部分型号带别名（如 `386`、`p4`、`athlon64`）。
     - 16 位：`8086`、`8088`、`80186`、`80188`、`80286`。
     - 32 位：`386dx`、`386sx`、`486dx`、`486sx`、`486dx2`、`486dx4`、
@@ -780,7 +783,8 @@ dq 0x1234
       `sandybridge`、`ivybridge`、`haswell`、`broadwell`、`skylake`、
       `kabylake`、`coffeelake`、`icelake`、`cometlake`、`tigerlake`、
       `alderlake`、`raptorlake`、`skylake-avx512`、`cascadelake`、
-      `sapphirerapids`、`k8`、`k10`、`bulldozer`、`piledriver`、
+      `sapphirerapids`、`knl`（Xeon Phi x200，别名 `xeon-phi-x200`）、
+      `k8`、`k10`、`bulldozer`、`piledriver`、
       `steamroller`、`excavator`、`zen`、`zen2`、`zen3`、`zen4`。
     - 其中 `386dx`、`386sx`、`486dx`、`486sx`、`486dx2`、`486dx4`
       的规范名以数字开头且含字母，词法分析会把它当作数字字面量而报
@@ -1976,9 +1980,9 @@ symbol            refs
   `0F C7` 的 `/N` 形式、操作数用不限宽的 `m`（状态区大小由 XCR0 决定，
   `xsave64` 只多一个 REX.W）；`rdfsbase`/`rdgsbase`/`wrfsbase`/`wrgsbase`
   是 `F3 0F AE /0../3`，r32/r64 两种宽度各一行；`clflushopt`/`clwb`
-  （`66 0F AE /7`、`/6`）与 `prefetchw`/`prefetchwt1`（`0F 0D /1`、`/2`）
-  的门控粒度借用了 `sse2`/`sse`（与 `clflush` 同族，差异在 CPUID 位而
-  不在可编码形式）；VMX 的 `vmread` 目的在 **rm**（`/s`）、`vmwrite` 目的
+  （`66 0F AE /7`、`/6`）的门控粒度借用了 `sse2`（与 `clflush` 同族，
+  差异在 CPUID 位而不在可编码形式）；`prefetchw`/`prefetchwt1`（`0F 0D /1`、
+  `/2`）自 ADR-0044 起各挂独立特征位；VMX 的 `vmread` 目的在 **rm**（`/s`）、`vmwrite` 目的
   在 **reg**（`/r`）——写反后字节仍合法、只是读写方向相反；CET 的
   `rdssp*`/`incssp*` 目的在 rm，`wrss*`/`wruss*` 是 `m,r` 的 `/s` 且 q
   变体只差 REX.W。`sysretq` **刻意不登记**：助记符名以 SDM 为准，SYSRET 只
@@ -2073,9 +2077,9 @@ symbol            refs
   `femms` 不属这一族（`0F 0E`，无 ModRM 无后缀），`prefetch` 也不属
   （AMD 的 `0F 0D /0`，与 `prefetchw` 同组），两者走既有种类。门控统一
   用 `amd3dnow`——`0F 0D /0` 是 AMD 在 K6-2 一代随 3DNow! 引入的、
-  Intel 至今没有这个编码，所以 `prefetch` 与 `prefetchw`（门控 `sse`）
-  在这里不对称，是因为后者真正的门控该是一个独立的特征位（见
-  `development-status.md` 遗留表）。`pmulhrw` 是唯一没有 NASM 对拍的一条：
+  Intel 至今没有这个编码。同组号的 `/1`（`prefetchw`）与 `/2`
+  （`prefetchwt1`）并不随 3DNow! 提供（Intel 的 Broadwell 起有前者、
+  只有 KNL 有后者），自 ADR-0044 起各挂独立特征位，不再借用 `sse`。`pmulhrw` 是唯一没有 NASM 对拍的一条：
   NASM 3.02 已不认这个助记符，字节由 iced-x86 回读确认——助记符集合以
   AMD APM 为准，NASM 只是逐字节对拍的基线。
   至此 TC-044 建立的「缺口助记符」清点归零（只余刻意不登记的 `sysretq`

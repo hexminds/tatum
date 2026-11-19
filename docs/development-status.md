@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.10
+version: 1.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -59,7 +59,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 现状要点（计划依据）
 
-- `tools/cpus.dat` 的 `[isa]` 现 **53 个键**（`vaes` 是唯一带两个父级的键：
+- `tools/cpus.dat` 的 `[isa]` 现 **55 个键**（`vaes` 是唯一带两个父级的键：
   `avx,aes`）。仍**无任何数据行 `feat`** 的只剩两个：`x87`（`X87.*` 编码行
   一律写 `-`，该键只参与型号闭包）与 `avx512vl`（B3 在代码里要求，数据行
   按既有约定写 `avx512dq`）。其余键都被数据行使用——`amd3dnow` 由 TC-049
@@ -1437,7 +1437,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
 | `vfpclassps/pd` 普通内存源 | 无宽度前缀时按 128 位编码，与 NASM 一致；需要 256/512 位源时须写宽度前缀或改用广播形式 | 行为已定，文档已注明 |
 | 64 位操作数的立即数长度择优 | **已实施**（TC-033 / ADR-0032 D1）：非负且 ≤ `0xFFFFFFFF` 走零扩展短形式 `B8+r id`，负数走 `C7/iz`，超界走 `B8/io`。仍不做的是内存目的（`C7 /0` 已是唯一编码） | 收口 |
-| `prefetchw`/`prefetchwt1` 的门控过宽 | 两条挂在 `sse` 上，但它们不是 SSE 指令：PREFETCHW 是 CPUID.80000001H:ECX 的独立位（AMD K6-2 起、Intel Broadwell 起），`0F 0D /2`（PREFETCHWT1）只有 Intel Knights Landing 有。同批新增的 `prefetch`（`0F 0D /0`）已按 AMD 来源门控到 `amd3dnow`，因此这一组**门控不对称** | 正确做法是新增独立的 `prefetchw` 特征位（`cpus.dat` 追加键，位序只许追加）；`syntax` §9.7 已写明不对称的原因 |
+| `prefetchw`/`prefetchwt1` 的门控过宽 | **已由 TC-050 / ADR-0044 收口**：新增正交键 `prefetchw`（`CPUID.80000001H:ECX[8]`，AMD K6-2 起 14 个型号 + Intel Broadwell 起 12 个型号补键）与 `prefetchwt1`（`CPUID.(EAX=7,ECX=0):ECX[0]`），后者另加 `knl` 型号行承载（否则这条指令谁也编不出来）；`cpu sse`/`cpu haswell` 不再放行 `prefetchw`、`cpu icelake` 不放行 `prefetchwt1`，属**故意的收紧** | 收口 |
 | GFNI 一族（`vgf2p8affineqb`/`vgf2p8mulb` 等）未登记 | 不在 TC-044 建立的缺口清单内（清单是按当时的候选写法量的），属独立扩展 | 需要时单独一批，纯数据行 |
 | 3DNow! 的 `pmulhrw` 只有 iced 验证 | NASM 3.02 删掉了这个助记符，无第二份字节基线 | 若引入第二个解码器或 NASM 恢复该词条，补对拍（ADR-0043 §5） |
 | `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |

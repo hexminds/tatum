@@ -11930,6 +11930,30 @@ static void run_tests(void) {
     /* 能力门控：K6-2 起才有 3DNow!，Pentium II 没有 */
     asm_fail_msg("bits 32\ncpu pentium2\npfadd mm0, mm1\n", "3DNow!");
     asm_fail_msg("bits 32\ncpu pentium2\nprefetch [eax]\n", "3DNow!");
+
+    /* prefetchw/prefetchwt1 自 ADR-0044 起各挂独立特征位（不再借用 sse） */
+    {
+        const unsigned char w[] = {0x0F, 0x0D, 0x08};
+        asm_ok("bits 32\ncpu k6-2\nprefetchw [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0D, 0x08};
+        asm_ok("cpu broadwell\nprefetchw [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0D, 0x10};
+        asm_ok("cpu knl\nprefetchwt1 [rax]\n", w, sizeof w);
+    }
+    {
+        /* KNL 同时支持 PREFETCHW：它是 Intel 侧 Broadwell 之后的共同项 */
+        const unsigned char w[] = {0x0F, 0x0D, 0x08};
+        asm_ok("cpu knl\nprefetchw [rax]\n", w, sizeof w);
+    }
+    /* 收紧是故意的：SSE 与 Haswell 都没有 PREFETCHW 的 CPUID 位 */
+    asm_fail_msg("bits 32\ncpu sse\nprefetchw [eax]\n", "PREFETCHW");
+    asm_fail_msg("cpu haswell\nprefetchw [rax]\n", "PREFETCHW");
+    /* PREFETCHWT1 只有 KNL：连 Ice Lake 都不该放行 */
+    asm_fail_msg("cpu icelake\nprefetchwt1 [rax]\n", "PREFETCHWT1");
     /* 操作数形状：目的恒为 mm，源必须是 mm 或 8 字节内存 */
     asm_fail_msg("pfadd mm1, xmm2\n", "mm register");
     asm_fail_msg("pfadd mm1\n", "expects 2 operands");

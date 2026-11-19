@@ -1,8 +1,8 @@
 ---
 title: PREFETCHW / PREFETCHWT1 改用各自的特征位，不再挂在 sse 上
 adr_id: ADR-0044
-version: 0.1
-status: Proposed
+version: 0.3
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
 source_of_truth: true
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # ADR-0044 `prefetchw` / `prefetchwt1` 的门控从 `sse` 拆出
 
-- **状态**：Proposed（待用户确认设计后再转 Accepted；卡见 TC-050）
+- **状态**：Accepted（用户 2026-11-19 选「修 prefetchw 门控」，确认按本 ADR 全量开工；卡见 TC-050）
 - **日期**：2026-11-19
 - **影响范围**：`tools/cpus.dat`（`[isa]` 追加键、型号行）、`tools/insns.dat`
   （2 行 `feat`）、生成的 `lang_cpu_tables.h`；语言可见行为：`cpu sse` 与

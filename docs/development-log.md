@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.100
+version: 0.101
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -3357,6 +3357,42 @@ source_of_truth: true
   一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
   编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
   拿到。
+
+## 2026-11-19 任务组 TC-050：PREFETCHW / PREFETCHWT1 拆出独立特征位（ADR-0044）
+
+**修改内容**：`0F 0D /1`（`prefetchw`）与 `/2`（`prefetchwt1`）不再借用
+`sse` 的门控，各挂独立键；新增 `knl`（Xeon Phi x200）型号行承载后者。
+
+**为什么必须拆**：这一族三条指令的来源互不相同——`/0` 是 AMD 随 3DNow!
+引入的（`amd3dnow`，TC-049 已按 AMD 来源门控），`/1` 的能力位是
+`CPUID.80000001H:ECX[8]`（AMD K6-2 起、Intel Broadwell 起），`/2` 是
+`CPUID.(EAX=7,ECX=0):ECX[0]`（**只有 KNL**）。三条挂两个来源，必然导致
+「能力位不符也能编」：`cpu sse` 能编出 `prefetchw`，任何 SSE 型号能编出
+KNL 专有的 `prefetchwt1`，实机都是 `#UD`。这是 ADR-0041 之后确立的口径
+（能力不符必须报错），不能只靠文档注明。
+
+**实现要点**：
+
+- 两个新键都是 `ortho`：`prefetchw` 写 `parent -`（Intel 侧它在 avx2 之后、
+  AMD 侧在 mmx 之后，没有公共父链）、`prefetchwt1` 写 `parent avx512f`
+  （KNL 有 AVX-512F）；键只能**追加到 `[isa]` 段末**，位序即声明顺序。
+- 型号行按厂商文档补 `prefetchw`：AMD 14 个（`k6-2`…`zen4`）、Intel 12 个
+  （`broadwell` 起，`haswell` 及更早不补）。
+- `knl` 是本批唯一新增型号：`x86-64,x87,mmx,avx2,avx512f,avx512cd,
+  avx512er,avx512pf,prefetchw,prefetchwt1`——没有 `avx512bw/dq/vl`，
+  这正是它在型号表里的辨识特征。不加这一行，`prefetchwt1` 会变成
+  「谁也编不出来」，比原来更糟。
+
+**字节**：编码路径一行未改，NASM 3.02 基线仍是 `0f 0d 08` / `0f 0d 10`
+（SIB 形式 `0f 0d 4c 98 10`），Release 产物逐字节一致。
+
+**故意的收紧**（不是回归）：`cpu sse` / `cpu haswell` 现在报
+`instruction 'prefetchw' requires PREFETCHW, which is not enabled by
+cpu 'sse'`；`cpu icelake` 报 `requires PREFETCHWT1`。
+
+**验证**：`test_lang_asm` 8435 → **8449** 项（4 正例 + 3 负例）；
+Debug/Release 全量 ctest 各 **239/239**；五道门禁全绿（isa 键 53 → 55、
+cpus 61 → 62、文档名字 159 → 163）。
 
 ## 2026-11-19 任务组 TC-049：3DNow! 后缀编码种类与 26 个助记符
 

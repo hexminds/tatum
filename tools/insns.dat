@@ -1434,8 +1434,8 @@ prefetcht0  m SSE.NP.0F:18/1 sse
 prefetcht1  m SSE.NP.0F:18/2 sse
 prefetcht2  m SSE.NP.0F:18/3 sse
 # AMD 的 PREFETCH 是 0F 0D /0，与同组号的 prefetchw(/1)、prefetchwt1(/2)
-# 共用映射与组号；Intel 至今没有 /0 这个编码，故门控用 amd3dnow 而不是
-# sse（ADR-0043 D5）。
+# 共用映射与组号，但**三条门控来源互不相同**：/0 只随 3DNow! 提供
+# （amd3dnow，ADR-0043 D5），/1 与 /2 各有独立特征位（ADR-0044）。
 prefetch    m  SSE.NP.0F:0D/0 amd3dnow
 # ---------------- SSE4.2/ABM/BMI 位计数 ----------------
 
@@ -2100,12 +2100,13 @@ wrfsbase    r32               SSE.F3.0F:AE/2           fsgsbase
 wrgsbase    r64               SSE.W.F3.0F:AE/3         fsgsbase
 wrgsbase    r32               SSE.F3.0F:AE/3           fsgsbase
 # 缓存控制：clflushopt/clwb 复用 `sse2` 的门控粒度（它们与 `clflush`
-# 同族，差异在 CPUID 位而不是可编码形式）；prefetchw/prefetchwt1 复用
-# `sse`。门控粒度是近似的，行为本身（字节）与 NASM 逐字节一致。
+# 同族，差异在 CPUID 位而不是可编码形式）。prefetchw/prefetchwt1 已按
+# ADR-0044 拆成各自的键：PREFETCHW = CPUID.80000001H:ECX[8]（AMD K6-2 起、
+# Intel Broadwell 起），PREFETCHWT1 = CPUID.(EAX=7,ECX=0):ECX[0]（只有 KNL）。
 clflushopt  m                 SSE.66.0F:AE/7           sse2
 clwb        m                 SSE.66.0F:AE/6           sse2
-prefetchw   m                 SSE.NP.0F:0D/1           sse
-prefetchwt1 m                 SSE.NP.0F:0D/2           sse
+prefetchw   m                 SSE.NP.0F:0D/1           prefetchw
+prefetchwt1 m                 SSE.NP.0F:0D/2           prefetchwt1
 # VMX：vmread 的**目的在 rm**（`/s`），vmwrite 的**目的在 reg**（`/r`）——
 # 两条容易写反，写反后字节仍合法、只是读写方向相反。
 vmxon       m                 SSE.F3.0F:C7/6           vmx

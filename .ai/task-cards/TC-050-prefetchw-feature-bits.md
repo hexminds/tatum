@@ -2,7 +2,7 @@
 card_id: TC-050
 title: PREFETCHW / PREFETCHWT1 拆出独立特征位（含 knl 型号行）
 level: L2
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-11-19
 related_adr: [ADR-0044]
@@ -13,8 +13,8 @@ related_inv: [INV-01, INV-02]
 # TC-050 PREFETCHW / PREFETCHWT1 拆出独立特征位
 
 > **L2**：新增 `[isa]` 键改变生成的 CPU 掩码，且**收紧语言可见行为**
-> （`cpu sse` 下不再接受 `prefetchw`）。ADR-0044 现为 Proposed，
-> 本卡 `Draft`——**确认后才动代码**。
+> （`cpu sse` 下不再接受 `prefetchw`）。ADR-0044 已 Accepted（用户
+> 2026-11-19 选「修 prefetchw 门控」），本卡已落地。
 
 ## 目标
 
