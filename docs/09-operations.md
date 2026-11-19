@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -82,6 +82,8 @@ python tools/bench_assemble.py --exe temp/build-rel/bin/Release/tatum \
 | `unit_python` 报 `SystemExit: 1` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件 | 跑 Python 测试前 `unset PYTHONPATH` |
 | 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
 | `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
+| 改一行数据表也要构建近一小时，看着像卡死：`lang_asm.c` 单次编译约 3 分钟，每个单测可执行文件重链接 1–3 分钟 | 生成表只被 `lang_asm.c` 包含，但 16 个单测可执行文件与 `tatum` 都链 `tatum_core`，全部要重链接；MSBuild **默认串行**链接各项目，而每次写产物（1–2 MB 的 exe/pdb）都要被杀软实时扫描一遍 | 两种手段叠加（实测 54 分 51 秒 → **12 分 29 秒**）：① 构建前 `export CMAKE_BUILD_PARALLEL_LEVEL=6`（CMake 转成 MSBuild 的并行度，链接并行）；② 开发期**定向构建** `--target test_lang_asm`（或 `--target tatum`），收口时才全量 + `ctest`。判断"是不是真卡死"看产物时间戳：`find temp/build-v2 -name '*.exe' -newermt '-3 minutes'` 有新增就是在推进 |
+| `MSB6003`（`link.write.1.tlog` 访问被拒绝）、`C1090 PDB API 调用失败 错误代码 5`、`LNK1209 程序数据库与上一个链接不同` | 杀软/索引器瞬时锁住刚写的 PDB 与 tlog；构建被中断后残留的半写状态 | 三者都**重跑同一目标**即可；`LNK1209` 要先删该目标的 `.pdb` 与 `<proj>.dir/*/*.tlog` 再单目标重建——**不要删整棵构建树**（重编 3 分钟的 TU 不值得） |
 | 后台跑 `ctest` 整个挂住，某 `tatum` 进程 CPU 0、十几分钟无输出 | `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，后台管道不回 EOF | 后台/非交互跑必须重定向：`ctest ... < /dev/null` |
 | `git push` 报 `Recv failure: Connection was reset`，或卡约 80 秒后 TLS EOF | 机器上经 socks/HTTP 代理访问 GitHub 时：① Git for Windows 默认的 schannel 后端在 TLS renegotiation 后可能被对端 reset；② 代理主机写成 `localhost` 时先解析成 `::1`，而代理只监听 IPv4 | **代理属开发者本机配置，不入库**（端口、协议因机器而异）。排查顺序：先 `git config --get-regexp 'proxy|sslBackend'` 确认取值与本机客户端一致；再试 `git -c http.sslBackend=openssl`，正常则写成本仓 repo-local 配置；代理地址用 `127.0.0.1` 避开 `::1`；socks 用 `socks5h` 让 DNS 在代理侧解析。repo-local 配置新克隆不会带过去，需重设 |
 
