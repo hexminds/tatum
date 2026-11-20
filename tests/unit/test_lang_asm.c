@@ -15170,6 +15170,44 @@ static void run_tests(void) {
         sbuf_free(&plain);
     }
 
+    /* ---------------- 宽度冲突的文案族（TC-071） ----------------
+     * `err_width` 早先清一色填 `E_VEC`，而 MATCH_WIDTH 只有一份只认
+     * GPR/GPR_RANGE/KREG 的 switch，其余类别落到 default 的
+     * 「must be a xmm register」——可 `imul eax, al` 的第二个操作数根本
+     * 不允许向量寄存器。现在宽度路径与类别路径共用一份文案：纯整数指令
+     * 只提通用寄存器，向量词才提 xmm/ymm/zmm。
+     * 每条都以 `\n` 收尾：诊断是「一行一条」，钉住行尾才能确认没有拖上
+     * 「或是一个内存操作数」那半句。 */
+    asm_fail_msg("bits 64\nimul eax, al\n",
+                 "operand 2 of 'imul' must be a 16/32/64-bit general "
+                 "register\n");
+    asm_fail_msg("bits 64\nmovsx eax, eax\n",
+                 "operand 2 of 'movsx' must be a 8-bit general register\n");
+    asm_fail_msg("bits 64\nmovzx eax, eax\n",
+                 "operand 2 of 'movzx' must be a 8-bit general register\n");
+    asm_fail_msg("bits 64\nmovsxd rax, cl\n",
+                 "operand 2 of 'movsxd' must be a 32-bit general register\n");
+    asm_fail_msg("bits 64\npopcnt ax, eax\n",
+                 "operand 2 of 'popcnt' must be a 16-bit general register\n");
+    asm_fail_msg("bits 64\nlzcnt ax, eax\n",
+                 "operand 2 of 'lzcnt' must be a 16-bit general register\n");
+    asm_fail_msg("bits 64\ntzcnt ax, eax\n",
+                 "operand 2 of 'tzcnt' must be a 16-bit general register\n");
+    /* 宽度唯一词（`r8/m8`）在宽度路径上不回退到「或内存」：操作数已经是
+     * 通用寄存器，内存那半句是噪音（TC-069 的文案保持不变）。 */
+    asm_fail_msg("bits 64\nsetz ax\n",
+                 "operand 1 of 'setz' must be a 8-bit general register\n");
+    /* 类别不符才提内存：`setz` 唯一的形式确实也收内存。 */
+    asm_fail_msg("bits 64\nsetz xmm0\n",
+                 "operand 1 of 'setz' must be a 8-bit general register or a "
+                 "memory operand\n");
+    /* 向量词零变化：宽度冲突仍按共享宽度说 xmm（best_vw 经 want_vw 送达）。 */
+    asm_fail_msg("bits 64\npaddb ymm0, xmm1\n",
+                 "operand 1 of 'paddb' must be a xmm register\n");
+    asm_fail_msg("bits 64\npaddb xmm0, ymm1\n",
+                 "operand 2 of 'paddb' must be a xmm register\n");
+    asm_fail_msg("bits 64\nshl al, ch\n", "must be 'cl'\n");
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

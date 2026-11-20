@@ -141,9 +141,9 @@ TYPE_WORDS = {
     "rax":     ("INSN_OP_RAX", "固定 64 位累加器 rax（不参与编码）",
                 K_FIXREG, 0, 8, 0, 0, E_AX, E_AX, H_DWQ),
     "r8":      ("INSN_OP_R8", "8 位通用寄存器",
-                K_VPATH, 0, 1, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
+                K_VPATH, 0, 1, 0, 0, E_GPR, E_GPR, H_DWQ),
     "r16":     ("INSN_OP_R16", "16 位通用寄存器",
-                K_VPATH, 0, 2, 0, 0, E_VEC_ANY, E_VEC, H_DWQ),
+                K_VPATH, 0, 2, 0, 0, E_GPR, E_GPR, H_DWQ),
     "r32":     ("INSN_OP_R32", "32 位通用寄存器",
                 K_VPATH, 0, 4, 0, 0, E_GPR, E_GPR, H_DWQ),
     "r64":     ("INSN_OP_R64", "64 位通用寄存器",
@@ -154,20 +154,21 @@ TYPE_WORDS = {
     # 场景无处可来；而 gprm8 还被 inc/dec/neg/not/imul/mul/div/idiv 共用，
     # 那些是**真多解**（各有 gprmW 的 16/32/64 档），改它会静默取 8 位。
     # err_width 用 E_GPR 而不是同族的 E_VEC：后者会把 `setz eax` 报成
-    # 「must be a xmm register」（r32/m8 那几个也有同样的瑕疵，不在本卡范围）。
+    # 「must be a xmm register」。r 族的 12 个既有词有同样瑕疵，已由
+    # TC-071 一并订正（`E_VEC` 现在是「期望宽度来自共享向量宽度」的专用值）。
     # kind 必须是 GPATH 而不是 VPATH 的 r 族：VPATH 的寄存器分支只校验、
     # **不设共享宽度**，`setz al` 到发射阶段会因 width == 0 报
     # `operand size required`。GPATH 的寄存器分支本来就会写 `*gw`。
     "r8/m8":   ("INSN_OP_R8_M8", "8 位通用寄存器或 8 位内存（宽度由形式确定）",
                 K_GPATH, 0, 1, 0, 1, E_GPR_REGMEM, E_GPR, H_BYTE),
     "r16/m16": ("INSN_OP_R16_M16", "16 位通用寄存器或 16 位内存",
-                K_VPATH, 0, 2, 0, 2, E_VEC_MEM, E_VEC, H_WORD),
+                K_VPATH, 0, 2, 0, 2, E_GPR_REGMEM, E_GPR_REGMEM, H_WORD),
     "r32/m8":  ("INSN_OP_R32_M8", "32 位通用寄存器或 8 位内存",
-                K_VPATH, 0, 4, 0, 1, E_VEC_MEM, E_VEC, H_DWQ),
+                K_VPATH, 0, 4, 0, 1, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
     "r32/m16": ("INSN_OP_R32_M16", "32 位通用寄存器或 16 位内存",
-                K_VPATH, 0, 4, 0, 2, E_VEC_MEM, E_VEC, H_DWQ),
+                K_VPATH, 0, 4, 0, 2, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
     "r64/m8":  ("INSN_OP_R64_M8", "64 位通用寄存器或 8 位内存",
-                K_VPATH, 0, 8, 0, 1, E_VEC_MEM, E_VEC, H_DWQ),
+                K_VPATH, 0, 8, 0, 1, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
     "r32/m32": ("INSN_OP_R32_M32", "32 位通用寄存器或 32 位内存",
                 K_VPATH, 0, 4, 0, 4, E_GPR_REGMEM, E_GPR, H_DWQ),
     "r64/m64": ("INSN_OP_R64_M64", "64 位通用寄存器或 64 位内存",
@@ -186,18 +187,18 @@ TYPE_WORDS = {
                 K_GPATH, F_REG_ONLY | F_NO_BYTE, 0, 0, 0,
                 E_GPR_RANGE, E_GPR_RANGE, H_DWQ),
     "gprm8":   ("INSN_OP_GPRM8", "8 位通用寄存器或内存（共享宽度）",
-                K_GPATH, 0, 1, 0, 0, E_GPR_REGMEM, E_VEC, H_DWQ),
+                K_GPATH, 0, 1, 0, 0, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
     "gprmW":   ("INSN_OP_GPRMW", "16/32/64 位通用寄存器或内存（共享宽度）",
                 K_GPATH, F_NO_BYTE, 0, 0, 0,
-                E_GPR_REGMEM_RANGE, E_VEC, H_DWQ),
+                E_GPR_REGMEM_RANGE, E_GPR_REGMEM_RANGE, H_DWQ),
     "memg":    ("INSN_OP_MEMG", "仅内存，宽度与另一操作数共享",
                 K_GPATH, F_MEM_ONLY, 0, 0, 0, E_MEM, E_VEC_ANY, H_DWQ),
     "rm8":     ("INSN_OP_RM8", "8 位通用寄存器或 8 位内存（固定宽度源）",
                 K_GPATH, F_FIXED_SRC, 1, 0, 0,
-                E_GPR_REGMEM_EXPL, E_VEC, H_BYTE),
+                E_GPR_REGMEM_EXPL, E_GPR_REGMEM_EXPL, H_BYTE),
     "rm16":    ("INSN_OP_RM16", "16 位通用寄存器或 16 位内存",
                 K_GPATH, F_FIXED_SRC, 2, 0, 0,
-                E_GPR_REGMEM_EXPL, E_VEC, H_WORD),
+                E_GPR_REGMEM_EXPL, E_GPR_REGMEM_EXPL, H_WORD),
     # 16 位源（LAR/LSL 的源操作数恒为 r/m16）：寄存器必须 16 位，内存的
     # 宽度词可省略（`lar eax, [eax]`），写了必须是 `word`。
     # F_NOSHARE 是关键：宽度只做校验、**不参与共享**——否则
@@ -209,7 +210,7 @@ TYPE_WORDS = {
                 E_GPR_REGMEM, E_GPR, H_WORD),
     "rm32":    ("INSN_OP_RM32", "32 位通用寄存器或 32 位内存",
                 K_GPATH, F_FIXED_SRC, 4, 0, 0,
-                E_GPR_REGMEM_EXPL, E_VEC, H_DWORD),
+                E_GPR_REGMEM_EXPL, E_GPR_REGMEM_EXPL, H_DWORD),
     "rm64":    ("INSN_OP_RM64", "64 位通用寄存器或 64 位内存（分支间接）",
                 K_GPATH, 0, 8, 0, 0, E_GPR_REGMEM, E_GPR, H_DWQ),
     "cl":      ("INSN_OP_CL", "固定 8 位寄存器 cl",
@@ -327,7 +328,7 @@ TYPE_WORDS = {
     # `8E` 只取源的低 16 位，位宽不改变编码，所以数据行配 `D64`
     # （宽度 8 但**不发 REX.W**，ADR-0018 D4 / TC-067）。
     "r64/m16": ("INSN_OP_R64_M16", "64 位通用寄存器或 16 位内存（8E 的 64 位源）",
-                K_VPATH, 0, 8, 0, 2, E_VEC_MEM, E_VEC, H_DWQ),
+                K_VPATH, 0, 8, 0, 2, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。

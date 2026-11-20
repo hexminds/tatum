@@ -5985,6 +5985,172 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     return false;
 }
 
+/* 操作数类别不符的文案。MATCH_KIND 与 MATCH_WIDTH 各查一列诊断类别
+ * （`err_kind` / `err_width`），文案只有这一份：宽度冲突额外需要「期望的
+ * 向量宽度」（`want_vw`）与「别提内存」（`reg_only`——操作数已经确定是
+ * 寄存器，`或是一个内存操作数` 那半句是噪音）。 */
+static void report_operand_class(Asm *a, const InsnDef *d, int type,
+                                 const Operand *op, int pos, int cls,
+                                 int want_vw, bool reg_only) {
+    const InsnOpDesc *bd = &INSN_OP_DESCS[type];
+    switch (cls) {
+    case OPE_IMM8:
+        diag_error_at(a->file, op->line, op->col,
+                      "instruction requires an 8-bit immediate operand");
+        return;
+    case OPE_ST:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an x87 stack register",
+                      pos + 1, d->mn);
+        return;
+    case OPE_ST0:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be st(0)", pos + 1, d->mn);
+        return;
+    case OPE_AX:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be 'ax'", pos + 1, d->mn);
+        return;
+    case OPE_CL:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be 'cl'", pos + 1, d->mn);
+        return;
+    case OPE_AL:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be 'al'", pos + 1, d->mn);
+        return;
+    case OPE_IMM:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an immediate operand",
+                      pos + 1, d->mn);
+        return;
+    case OPE_MEM:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a memory operand",
+                      pos + 1, d->mn);
+        return;
+    case OPE_VEC_REGMEM:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an xmm or ymm register or "
+                      "a memory operand",
+                      pos + 1, d->mn);
+        return;
+    case OPE_GPR:
+        /* reg_w 的单位是字节，文案要的是位——漏了 * 8 会印出「2-bit」。 */
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a %d-bit general register",
+                      pos + 1, d->mn, bd->reg_w * 8);
+        return;
+    case OPE_GPR_RANGE:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a 16/32/64-bit general "
+                      "register",
+                      pos + 1, d->mn);
+        return;
+    case OPE_GPR_REGMEM:
+    case OPE_GPR_REGMEM_RANGE:
+    case OPE_GPR_REGMEM_EXPL: {
+        /* 宽度冲突时操作数**已经**是通用寄存器，再补「或是一个内存操作数」
+         * 只是噪音：这三档在宽度路径上只保留寄存器侧的宽度要求（`setz ax`
+         * 的文案因此与 TC-069 一致）。类别不符时才提内存。 */
+        const char *alt = reg_only
+                              ? ""
+                              : cls == OPE_GPR_REGMEM_EXPL
+                                    ? " or a memory operand with an explicit "
+                                      "size"
+                                    : " or a memory operand";
+        if (cls == OPE_GPR_REGMEM_RANGE) {
+            diag_error_at(a->file, op->line, op->col,
+                          "operand %d of '%s' must be a 16/32/64-bit general "
+                          "register%s",
+                          pos + 1, d->mn, alt);
+        } else {
+            diag_error_at(a->file, op->line, op->col,
+                          "operand %d of '%s' must be a %d-bit general "
+                          "register%s",
+                          pos + 1, d->mn, bd->reg_w * 8, alt);
+        }
+        return;
+    }
+    case OPE_VEC_MEM:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an xmm register or a "
+                      "memory operand",
+                      pos + 1, d->mn);
+        return;
+    case OPE_VEC: { /* 期望宽度：描述符固定宽度优先，其次共享向量宽度 */
+        int want = bd->reg_w ? bd->reg_w : want_vw;
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a %s register",
+                      pos + 1, d->mn,
+                      want == 64 ? "zmm" : (want == 32 ? "ymm" : "xmm"));
+        return;
+    }
+    case OPE_VEC3:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an xmm, ymm or zmm "
+                      "register",
+                      pos + 1, d->mn);
+        return;
+    case OPE_KREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a mask register",
+                      pos + 1, d->mn);
+        return;
+    case OPE_SREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a segment register "
+                      "(es, cs, ss or ds)",
+                      pos + 1, d->mn);
+        return;
+    case OPE_CREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a control register "
+                      "(cr0, cr2-cr4 or cr8)",
+                      pos + 1, d->mn);
+        return;
+    case OPE_DREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a debug register "
+                      "(dr0-dr7)",
+                      pos + 1, d->mn);
+        return;
+    case OPE_TREG:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a test register "
+                      "(tr3-tr7)",
+                      pos + 1, d->mn);
+        return;
+    case OPE_MMX:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an mm register or a %d-byte "
+                      "memory operand",
+                      pos + 1, d->mn, bd->mem_w > 0 ? bd->mem_w : 8);
+        return;
+    case OPE_VSIB:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a memory operand with a "
+                      "%s vector index (e.g. [rax+%s2])",
+                      pos + 1, d->mn,
+                      bd->idx_w == 64 ? "zmm"
+                                      : (bd->idx_w == 32 ? "ymm" : "xmm"),
+                      bd->idx_w == 64 ? "zmm"
+                                      : (bd->idx_w == 32 ? "ymm" : "xmm"));
+        return;
+    case OPE_FARPTR:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be a '<segment>:<offset>' "
+                      "far pointer",
+                      pos + 1, d->mn);
+        return;
+    default:
+        diag_error_at(a->file, op->line, op->col,
+                      "operand %d of '%s' must be an xmm or ymm register",
+                      pos + 1, d->mn);
+        return;
+    }
+}
+
 /* 报告匹配失败原因。文案由 INSN_OP_DESCS 的诊断类别驱动：新增类型词
  * 复用既有类别即可，不需要在这里增加分支。 */
 static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
@@ -6010,186 +6176,13 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
                           d->mn);
             return;
         }
-        switch (bd->err_width) {
-        case OPE_GPR:
-            diag_error_at(a->file, op->line, op->col,
-                          "operand %d of '%s' must be a %d-bit general "
-                          "register",
-                          best_pos + 1, d->mn, bd->reg_w * 8);
-            return;
-        case OPE_GPR_RANGE:
-            diag_error_at(a->file, op->line, op->col,
-                          "operand %d of '%s' must be a 16/32/64-bit general "
-                          "register",
-                          best_pos + 1, d->mn);
-            return;
-        case OPE_KREG:
-            diag_error_at(a->file, op->line, op->col,
-                          "operand %d of '%s' must be a mask register",
-                          best_pos + 1, d->mn);
-            return;
-        default: { /* OPE_VEC：期望宽度来自描述符或共享向量宽度 */
-            int want = bd->reg_w ? bd->reg_w : best_vw;
-            diag_error_at(a->file, op->line, op->col,
-                          "operand %d of '%s' must be a %s register",
-                          best_pos + 1, d->mn,
-                          want == 64 ? "zmm" : (want == 32 ? "ymm" : "xmm"));
-            return;
-        }
-        }
-    }
-    switch (bd->err_kind) {
-    case OPE_IMM8:
-        diag_error_at(a->file, op->line, op->col,
-                      "instruction requires an 8-bit immediate operand");
-        return;
-    case OPE_ST:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an x87 stack register",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_ST0:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be st(0)", best_pos + 1,
-                      d->mn);
-        return;
-    case OPE_AX:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be 'ax'", best_pos + 1,
-                      d->mn);
-        return;
-    case OPE_CL:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be 'cl'", best_pos + 1,
-                      d->mn);
-        return;
-    case OPE_AL:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be 'al'", best_pos + 1,
-                      d->mn);
-        return;
-    case OPE_IMM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an immediate operand",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_MEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a memory operand",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_VEC_REGMEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm or ymm register or "
-                      "a memory operand",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_GPR:
-        /* reg_w 的单位是字节，文案要的是位——漏了 * 8 会印出「2-bit」。 */
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a %d-bit general register",
-                      best_pos + 1, d->mn, bd->reg_w * 8);
-        return;
-    case OPE_GPR_RANGE:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a 16/32/64-bit general "
-                      "register",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_GPR_REGMEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a %d-bit general register "
-                      "or a memory operand",
-                      best_pos + 1, d->mn, bd->reg_w * 8);
-        return;
-    case OPE_GPR_REGMEM_RANGE:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a 16/32/64-bit general "
-                      "register or a memory operand",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_GPR_REGMEM_EXPL:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a %d-bit general register "
-                      "or a memory operand with an explicit size",
-                      best_pos + 1, d->mn, bd->reg_w * 8);
-        return;
-    case OPE_VEC_MEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm register or a "
-                      "memory operand",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_VEC:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a %s register",
-                      best_pos + 1, d->mn,
-                      bd->reg_w == 64 ? "zmm"
-                                      : (bd->reg_w == 32 ? "ymm" : "xmm"));
-        return;
-    case OPE_VEC3:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm, ymm or zmm "
-                      "register",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_KREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a mask register",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_SREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a segment register "
-                      "(es, cs, ss or ds)",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_CREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a control register "
-                      "(cr0, cr2-cr4 or cr8)",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_DREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a debug register "
-                      "(dr0-dr7)",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_TREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a test register "
-                      "(tr3-tr7)",
-                      best_pos + 1, d->mn);
-        return;
-    case OPE_MMX:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an mm register or a %d-byte "
-                      "memory operand",
-                      best_pos + 1, d->mn, bd->mem_w > 0 ? bd->mem_w : 8);
-        return;
-    case OPE_VSIB:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a memory operand with a "
-                      "%s vector index (e.g. [rax+%s2])",
-                      best_pos + 1, d->mn,
-                      bd->idx_w == 64 ? "zmm"
-                                      : (bd->idx_w == 32 ? "ymm" : "xmm"),
-                      bd->idx_w == 64 ? "zmm"
-                                      : (bd->idx_w == 32 ? "ymm" : "xmm"));
-        return;
-    case OPE_FARPTR:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a '<segment>:<offset>' "
-                      "far pointer",
-                      best_pos + 1, d->mn);
-        return;
-    default:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm or ymm register",
-                      best_pos + 1, d->mn);
+        /* 寄存器侧的宽度冲突：与类别不符同源，只换一列诊断类别，并把
+         * 期望宽度交给 OPE_VEC（`reg_only` 去掉「或是一个内存操作数」）。 */
+        report_operand_class(a, d, best_type, op, best_pos, bd->err_width,
+                             best_vw, true);
         return;
     }
+    report_operand_class(a, d, best_type, op, best_pos, bd->err_kind, 0, false);
 }
 
 static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
