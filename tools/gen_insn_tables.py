@@ -354,6 +354,7 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "m256", "m", "m32!", "m64!", "m16!", "m80!", "vzx/mvzx",
              "mvzx", "zmm/m512", "r16", "r32", "r64",
              "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
+             "r64/m16",
              "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm",
              # gpr32/gpr64 只出现在 rm 角色：`/s` 的第一操作数本来就可以是
              # 纯寄存器（CR/DR/TR 的 GPR 侧就是 `mov eax, cr0`），

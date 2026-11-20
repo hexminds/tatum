@@ -345,8 +345,17 @@ static const DecCase DEC_CASES[] = {
     /* --- TC-067：段寄存器传送的 32/64 位写出（ADR-0018 D3/D4 落地） --- */
     {64, "8C C0", "mov eax, es", false},       /* 不是 mov ax, es */
     {64, "48 8C C0", "mov rax, es", false},
-    {64, "8C 00", "mov dword [rax], es", false},
-    {64, "48 8C 00", "mov qword [rax], es", false},
+    /* TC-068：内存目的恒 m16，`8C 00` / `48 8C 00` 是 tatum 汇编不出的
+     * 编码（写 dword/qword 会被 `mem_w` 拒收），只能退 db——否则解成
+     * `mov word [rax], es` 重编会多出 `66`。 */
+    {64, "8C 00", "db 0x8C, 0x00", true},
+    {64, "48 8C 00", "db 0x48, 0x8C, 0x00", true},
+    /* 判据护栏：`/s` + 两侧宽度不等**不等于**「汇编不出」。这几个形式
+     * 的宽度由 `F3` / 固定的 `m32`·`m64` 定，`gw` 不参与，往返正常；
+     * 把宽度差的判据放宽到向量族会立刻在这里红。 */
+    {64, "F3 0F 11 00", "movss dword [rax], xmm0", false},
+    {64, "0F 7E 00", "movd dword [rax], mm0", false},
+    {64, "0F 13 00", "movlps qword [rax], xmm0", false},
     {32, "8C C0", "mov eax, es", false},
     {64, "66 8C C0", "mov ax, es", false},
     {64, "8E E0", "mov fs, ax", false},        /* 8E 方向仍是 16 位源 */

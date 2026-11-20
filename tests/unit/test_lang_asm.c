@@ -14016,8 +14016,9 @@ static void run_tests(void) {
            (const unsigned char *)"\x66\x8C\x20", 3);
     asm_ok("bits 64\nmov word [rbx+1], fs\n",
            (const unsigned char *)"\x66\x8C\x63\x01", 4);
-    /* bits 64：裸内存按类型词的 m16 处理（与 `mov [rax], ax` = 66 89 00 同惯例），
-     * 不带宽度的 `8C 00` 会写 4 字节（iced 判 MOV_rm32_Sreg）。 */
+    /* bits 64：裸内存按类型词的 m16 处理（与 `mov [rax], ax` = 66 89 00 同惯例）。
+     * `8C 00` 在硬件上也只写 2 字节（TC-068 硬件实测），发 66 是为了让
+     * 「16 位操作数尺寸」在字节层自描述，不是为了纠正宽度。 */
     asm_ok("bits 64\nmov [rax], es\n",
            (const unsigned char *)"\x66\x8C\x00", 3);
     /* bits 64：8E 方向零变化——位宽不改变编码，不发 66。 */
@@ -14034,21 +14035,42 @@ static void run_tests(void) {
     asm_ok("bits 64\nmov eax, es\n", (const unsigned char *)"\x8C\xC0", 2);
     asm_ok("bits 64\nmov rax, es\n",
            (const unsigned char *)"\x48\x8C\xC0", 3);
-    asm_ok("bits 64\nmov dword [rax], es\n",
-           (const unsigned char *)"\x8C\x00", 2);
-    asm_ok("bits 64\nmov qword [rax], es\n",
-           (const unsigned char *)"\x48\x8C\x00", 3);
+    /* TC-068：`8C` 的内存侧恒 m16（三种前缀在硬件上都只写 2 字节），
+     * 显式 dword / qword 标注不再被接受——接受它等于让「写 4 字节」这句
+     * 声称落空（BUG-023）。 */
+    asm_fail_msg("bits 64\nmov dword [rax], es\n", "2-byte memory operand");
+    asm_fail_msg("bits 64\nmov qword [rax], es\n", "2-byte memory operand");
     asm_ok("bits 64\nmov es, eax\n", (const unsigned char *)"\x8E\xC0", 2);
     asm_ok("bits 64\nmov es, rax\n", (const unsigned char *)"\x8E\xC0", 2);
     asm_ok("bits 32\nmov eax, es\n", (const unsigned char *)"\x8C\xC0", 2);
-    asm_ok("bits 32\nmov dword [eax], es\n",
-           (const unsigned char *)"\x8C\x00", 2);
+    asm_fail_msg("bits 32\nmov dword [eax], es\n", "2-byte memory operand");
     asm_ok("bits 32\nmov es, eax\n", (const unsigned char *)"\x8E\xC0", 2);
     /* bits 16 支持 32 位操作数（ADR-0020）：`mov r32, sreg` 要发 66。 */
     asm_ok("bits 16\nmov eax, es\n",
            (const unsigned char *)"\x66\x8C\xC0", 3);
     /* bits 64 没有 16 位地址（与本次改动无关的既有守卫）。 */
     asm_fail("bits 64\nmov word [bx], es\n");
+
+    /* ---------------- 宽度默认的见证套件（ADR-0054 D2） ----------------
+     * 这些形状**不写宽度**、由行序与类型词替用户选。行序是 ADR-0002 的
+     * 唯一真相（没有第二份优先级数据），所以只能用字节把它们钉住：
+     * 谁要按 NASM / MASM 的字节去「修正」tatum，这里必须红。
+     * 三格是三家各不相同的实例——`mov word [rax], es` 是 `66 8C 00`
+     * （MASM / NASM 都给 `8C 00`）、`mov eax, ebx` 是 `89 D8`
+     * （MASM 给 `8B C3`）、`mov dword [rax], es` 是**报错**
+     * （MASM `A2022`、NASM `invalid operand sizes`，tatum 原先接受）。 */
+    asm_ok("bits 64\npush [rax]\n", (const unsigned char *)"\xFF\x30", 2);
+    asm_ok("bits 64\npop [rax]\n", (const unsigned char *)"\x8F\x00", 2);
+    asm_ok("bits 64\ncall [rax]\n", (const unsigned char *)"\xFF\x10", 2);
+    asm_ok("bits 64\nmov word [rax], es\n",
+           (const unsigned char *)"\x66\x8C\x00", 3);
+    asm_ok("bits 64\nmov eax, ebx\n", (const unsigned char *)"\x89\xD8", 2);
+    asm_ok("bits 64\nvpmovsxbw xmm0, [rax]\n",
+           (const unsigned char *)"\xC4\xE2\x79\x20\x00", 5);
+    asm_fail_msg("bits 64\nmov dword [rax], es\n", "2-byte memory operand");
+    /* 反例同样是见证：GPR 族裸内存是**真多解**（`FE 00` / `FF 00` /
+     * `48 FF 00` 都合法），必须报错；只有 NASM 悄悄取了最窄的 `FE 00`。 */
+    asm_fail_msg("bits 64\ninc [rax]\n", "operand size required");
 
     /* ---------------- enter 的双立即数形式（ADR-0019 / TC-019） ----------------
      * C8 iw ib：帧大小 16 位 + 嵌套层数 8 位。编码与模式无关——bits 16

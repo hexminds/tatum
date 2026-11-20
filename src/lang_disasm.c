@@ -2184,6 +2184,26 @@ static void compute_widths(Ctx *c) {
     c->adsz = adsz;
 }
 
+/* 形式能解码 ≠ tatum 语法能重编。`/s`（存储到 r/m）的内存目的若类型词
+ * 的寄存器宽度与内存宽度不同，源码只能二选一：写寄存器宽度会把共享宽度
+ * 带到那一边（`mov dword [rax], es` 被 `mem_w` 拒收），写内存宽度又编码
+ * 不出「寄存器侧更宽」的字节。`8C` 的 `r32/m16` / `r64/m16` 就是这种：
+ * `8C 00` / `48 8C 00` 在硬件上只写 2 字节（TC-068 实测），而 tatum 汇编
+ * 不出这两条编码——按 `db` 输出，与 `66 8E C0` 同类处理。
+ * 判据不特判助记符，但**必须排除向量类型词**：`movss xmm/m32, xmm` 的
+ * 两侧宽度也不等（16 / 4），可它的宽度由 `F3` 与 `m32` 定、`gw` 不参与，
+ * `movss [rax], xmm0` 照常可往返。`mm/m64` 之类两侧相等，自然不触发。 */
+static bool store_mem_width_differs(const Ctx *c, const InsnForm *f) {
+    if (f->modrm != 3 || !c->mem || c->mod == 3 || f->nops < 1) {
+        return false;
+    }
+    const InsnOpDesc *rd = &INSN_OP_DESCS[f->ops[0]];
+    /* flags 的 bit0 / bit6 = OPF_VEC / OPF_VEC_ANY（与 lang_asm.c 的枚举
+     * 同值；本文件按既有写法用字面量）。 */
+    return rd->kind == 0 && rd->reg_w > 0 && rd->mem_w > 0 &&
+           !(rd->flags & (1 | 64)) && rd->reg_w != rd->mem_w;
+}
+
 /* 命中后的渲染分派。 */
 static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     switch (f->kind) {
@@ -2214,6 +2234,9 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     out->len = 0;
     out->known = 0;
     out->rip_rel = 0;
+    /* 「解码得出、汇编不出」的候选占用的字节数：整条退 `db` 时要用它，
+     * 而不是操作码结束位置（否则 `8C 00` 只 db 掉 1 字节）。 */
+    int unrep_len = 0;
 
     Ctx c;
     memset(&c, 0, sizeof c);
@@ -2301,6 +2324,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         int    best_rip = 0;
         int    best_rank = 99;
         int    best_kind = -1;
+        unrep_len = 0;
 
         /* 两趟：先按强制前缀（SSE）匹配；**第一趟一无所获**时才把 66 当
          * 操作数宽度重试。第一趟已经认下的形式多半正是把 66 当宽度用的
@@ -2371,6 +2395,14 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 if (!render_form(&trial, f, d, &o)) {
                     continue;
                 }
+                /* 解码成功但汇编不出同样的字节：退 `db`，别输出重编会变长
+                 * 的假文本（见 store_mem_width_differs 的注释）。 */
+                if (store_mem_width_differs(&trial, f)) {
+                    if ((int)trial.i > unrep_len) {
+                        unrep_len = (int)trial.i;
+                    }
+                    continue;
+                }
                 /* 固定字节序列（FIXED）比通配形式更贴合字节：`90` 同时能
                  * 解释成 `nop` 与 `xchg ax, ax`，取前者。 */
                 int rank = (f->kind == 2) ? 0 : 1;
@@ -2409,6 +2441,9 @@ trunc:
     /* 认不出或截断：按 db 输出本可读的字节（至少 1 个）。 */
     {
         int n = (int)c.i;
+        if (unrep_len > n) {
+            n = unrep_len;
+        }
         if (n <= 0) {
             n = 1;
         }

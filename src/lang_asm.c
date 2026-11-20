@@ -4279,9 +4279,11 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
          * `mov ax, es` / `mov word [bx], es` 会因另一操作数不提供宽度
          * 而落到「operand size required」。
          * 但它是**回填**而不是**强制**：`8C` 方向的写出宽度由 r/m 决定
-         * （`mov dword [rax], es` = `8C 00`、`mov qword [rax], es` =
-         * `48 8C 00`，TC-067 / ADR-0018 D3），另一操作数已经给了宽度时
-         * 就按它来——判 `!= 2` 会把这两种写法误判成宽度冲突。 */
+         * （`mov eax, es` = `8C C0`、`mov rax, es` = `48 8C C0`），另一
+         * 操作数已经给了宽度时就按它来——判 `!= 2` 会把这些写法误判成
+         * 宽度冲突。内存目的不靠这里约束：`8C` 的 m 侧恒为 `m16`
+         * （TC-068 硬件实测，三种前缀都只写 2 字节），`dword` / `qword`
+         * 标注由类型词的 `mem_w` 在匹配阶段挡掉。 */
         if (op->kind != OP_REG || !op->reg || !op->reg->sreg) {
             return MATCH_KIND;
         }
@@ -4406,11 +4408,13 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     }
 
     int width = gw;
-    /* `8C` 的写出宽度由 r/m 侧决定，段寄存器只「回填、不覆盖」共享宽度
-     * （`OPK_SREG` 在 gw 已有时不写 2）。共享宽度最终由段寄存器给出 2 时
+    /* `8C` 的寄存器目的宽度由 r/m 侧决定，段寄存器只「回填、不覆盖」共享
+     * 宽度（`OPK_SREG` 在 gw 已有时不写 2）。共享宽度最终由段寄存器给出 2 时
      * 要在这里改成 r/m 的类型词宽度：`mov eax, es` 是 4（不发 66）、
      * `mov rax, es` 是 8（发 REX.W）。`8E` 方向不受影响——它的 r/m 侧
      * 是源，位宽不改变编码，宽度仍取 2（`N66` 不发 66）。
+     * 内存目的（modrm != 3）不走这里：`8C` 的 m 侧恒 m16，宽度 2 就是真值
+     * （TC-068 硬件实测三种前缀都只写 2 字节）。
      * 判据取「reg 侧是段寄存器且 rm 侧的类型词自带宽度」，不做助记符特判。 */
     if (f->modrm == 3 && reg_idx >= 0 && rm_idx >= 0 &&
         INSN_OP_DESCS[f->ops[reg_idx]].kind == OPK_SREG) {
@@ -5631,6 +5635,20 @@ static bool emit_addr_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     return true;
 }
 
+/* 忽略宽度差异时，形式的各个操作数种类是否都对得上。用于「宽度冲突」
+ * 诊断的取证：`mov dword [bx], cr0` 的 pos0 也会因 `m16` 报 MATCH_WIDTH，
+ * 但真正写错的是 cr0（第 2 个操作数），不该抢成宽度消息。 */
+static bool form_matches_kinds_only(const OperandList *ol, const InsnForm *f) {
+    int vw = 0, gw = 0;
+    for (unsigned p = 0; p < f->nops; p++) {
+        int t = match_insn_op(&ol->ops[p], f->ops[p], &vw, &gw);
+        if (t == MATCH_KIND || t == MATCH_NEED_SIZE) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col) {
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
@@ -5641,6 +5659,13 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     int64_t imm_range_v = 0;
     bool high_skip = false;   /* 有形式因 16..31 号向量寄存器被跳过 */
     bool mode_skip = false;   /* 有形式因模式门控（B16/B32/B64/n64）被跳过 */
+    /* 首个「内存显式宽度与形式声明冲突」的候选。全部落空时报这条，
+     * 而不是 best_pos 那条类型消息——`mov dword [rax], es` 若按 best_pos
+     * 会报「操作数 2 必须是 16/32/64 位通用寄存器」（命中的是 `mov gprW,
+     * imm` 一类在 pos 1 才失配的形式），与实际写错的地方完全无关
+     * （ADR-0054 §8 诊断分级的最小落地）。 */
+    const Operand *width_op = NULL;
+    int width_got = 0, width_want = 0;
     bool high_vec = ol_uses_high_vec(ol);
     bool bcst_mismatch = false;
     /* 有形式操作数形状全中、只是当前 cpu 缺对应扩展。此时能力缺口比
@@ -5797,6 +5822,19 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             best_type = f->ops[pos];
             best_vw = vw;
         }
+        /* 宽度冲突单独记一份：它比「最靠后的失配位置」更贴近用户写错
+         * 的地方。只认内存的**显式**宽度（`op->width > 0`）与正数
+         * `mem_w` 的对比；随 L / 不限 / 远指针源（负值）交给既有路径。 */
+        if (tag == MATCH_WIDTH && !width_op && pos < (int)ol->n &&
+            ol->ops[pos].kind == OP_MEM && ol->ops[pos].width > 0) {
+            const InsnOpDesc *rd = &INSN_OP_DESCS[f->ops[pos]];
+            if (rd->mem_w > 0 && rd->mem_w != ol->ops[pos].width &&
+                form_matches_kinds_only(ol, f)) {
+                width_op = &ol->ops[pos];
+                width_got = ol->ops[pos].width;
+                width_want = rd->mem_w;
+            }
+        }
     }
 
     /* 有形式只差广播数量时，报广播数量错误比报操作数类型错误更贴近
@@ -5876,6 +5914,17 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         }
         return expect_nops(a, d->mn, ol->n,
                            INSN_FORMS[d->first_form].nops, line, col);
+    }
+    /* 内存显式宽度与形式声明冲突。与 imm_range 同理放在 `best_pos < 0`
+     * 之外：其他形式的末位失配会留下针对**它自己**的提示，把真正的
+     * 原因盖掉（`mov dword [rax], es` → 「操作数 2 必须是通用寄存器」）。 */
+    if (width_op) {
+        diag_error_at(a->file, width_op->line, width_op->col,
+                      "operand %d of '%s' must be a %d-byte memory operand "
+                      "(explicit size is %d bytes)",
+                      (int)(width_op - ol->ops) + 1, d->mn, width_want,
+                      width_got);
+        return false;
     }
     /* 形状全中、只有值放不进 32 位字段（ADR-0031 D2）。这条必须放在
      * `best_pos < 0` 之外：否则其他形式（`mov gprmW,gprW` 之类）会先留下

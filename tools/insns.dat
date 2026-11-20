@@ -1730,14 +1730,18 @@ mov         gprmW,imm         GPR.NONE:C7/0+iz         -
 #      bits 16 与 bits 64 的正解都是不带 66，必须保留 N66。
 mov         r16/m16,sreg      GPR.NONE:8C/s         -
 mov         sreg,r16/m16      GPR.N66.NONE:8E/r     -
-# 32/64 位写出与 64 位源（ADR-0018 D3/D4，TC-067）：
-#   8C 的写出宽度就是操作数尺寸，`mov eax, es` = `8C C0`（no 66）、
-#   `mov rax, es` = `48 8C C0`（REX.W 由宽度发）。行序不能动：裸内存
-#   `mov [rax], es` 的宽度归属靠 `r16/m16` 排在前面来定。
+# 32/64 位写出与 64 位源（ADR-0018 D3/D4，TC-067；内存侧宽度经
+# TC-068 按硬件实测收回 m16）：
+#   8C 的**寄存器目的**按操作数尺寸写 16/32/64 位：`mov eax, es` = `8C C0`
+#   （no 66）、`mov rax, es` = `48 8C C0`（REX.W 由宽度发）。
+#   但**内存目的恒为 m16**——`8C 00` / `66 8C 00` / `48 8C 00` 在硬件上都
+#   只写 2 字节（探针 temp/masm/hwprobe/），所以内存形式声明为 `m16`：
+#   写 `mov dword [rax], es` / `mov qword [rax], es` 属于谎报宽度，报错。
+#   行序不能动：裸内存 `mov [rax], es` 的宽度归属靠 `r16/m16` 排在前面来定。
 #   8E 只取源的低 16 位，位宽**不改变编码**：`mov es, eax` 与
 #   `mov es, rax` 都是 `8E C0`，后者配 D64（宽度 8、不发 REX.W）。
-mov         r32/m32,sreg      GPR.NONE:8C/s         i386
-mov         r64/m64,sreg      GPR.NONE:8C/s         x86-64
+mov         r32/m16,sreg      GPR.NONE:8C/s         i386
+mov         r64/m16,sreg      GPR.NONE:8C/s         x86-64
 mov         sreg,r32/m16      GPR.N66.NONE:8E/r     i386
 mov         sreg,r64/m16      GPR.D64.N66.NONE:8E/r x86-64
 
