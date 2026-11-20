@@ -1,10 +1,10 @@
 ---
 title: tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: false
 ---
 
@@ -382,7 +382,29 @@ cmake --build temp/build-rel --config Release
 | `xchg eax, eax` | `87 C0` | tatum 发 `90`（NOP），等价且更短 |
 | `vgetexpss xmm0, xmm1`（SDM 的两操作数形式） | **拒收**：只认 `vgetexpss xmm0, xmm1, xmm2`，并把 vvvv 编成 op1（`62 F2 75 …`） | **tatum 按 SDM**：两操作数、vvvv 保留为 1111（`62 F2 7D …`）；`vgetexpsd` 同 |
 | `sysretq` | 不认（当孤儿标签，0 字节 + `label-orphan` 警告） | 不是判据：tatum 的助记符名按 SDM 收窄（SYSRET 只有 `sysret`），与 NASM 认不认无关 |
-| `pmulhrw mm1, mm2`（3DNow! `0F 0F /r B7`） | **不认**（`instruction expected`）——3.x 把这条词条删了 | **tatum 登记**（`0F 0F CA B7`，iced-x86 回读确认）：3DNow! 不在 SDM 里，权威是 AMD APM Vol 3 |
+| `pmulhrw mm1, mm2`（3DNow! `0F 0F /r B7`） | **不认这个写法**（`instruction expected`）——3.x 只留 AMD 的 `pmulhrwa`，字节同为 `0F 0F CA B7` | **tatum 登记**（`0F 0F CA B7`）：3DNow! 不在 SDM 里，权威是 AMD APM Vol 3（`pmulhrw`）；字节基线与 NASM 的 `pmulhrwa` 逐字节一致（2026-11-20 复核，见 §7.1） |
 | `cpu athlon`（NASM 的 `cpu` 指令） | 不认这个型号名（`unknown CPU type or flag`） | 与本实现无关（两边 cpu 名词表本就不同） |
 
 判据始终是「与 SDM 一致 + 解码能还原源码写法」，不是「NASM 怎么写」。
+
+### 7.1 `pmulhrw` 的第二份字节基线（2026-11-20 补）
+
+TC-049 收口时 `pmulhrw` 只有 iced-x86 回读这一道，缺口记为「缺第二基线」。
+复核发现不是没有基线，而是**基线用了另一个助记符**：NASM 3.x 把 3DNow! 的
+`0F 0F /r B7` 登记为 `pmulhrwa`（AMD 版），删掉了 `pmulhrw` 这个名字——所以
+「NASM 不认 `pmulhrw`」是命名差异，不是编码缺失。实测：
+
+```
+; NASM 3.02
+pmulhrwa mm1, mm2   →  0F 0F CA B7
+pmulhrwa mm3, [eax] →  0F 0F 18 B7
+; tatum
+pmulhrw  mm1, mm2   →  0F 0F CA B7
+pmulhrw  mm3, [eax] →  0F 0F 18 B7
+```
+
+两条（寄存器形式与内存形式）逐字节一致，`ndisasm 3.02` 反读同一字节也给出
+`pmulhrwa mm1, mm2`。**助记符名仍取 `pmulhrw`**（AMD APM Vol 3 的写法，与
+iced-x86 一致，ADR-0043 D6），NASM 的 `a` 后缀只作字节基线。至此 T7 的
+「`pmulhrw` 缺第二基线」一项**关闭**。
+

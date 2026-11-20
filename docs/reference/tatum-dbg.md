@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -127,7 +127,10 @@ int 0x21
 - 反汇编器与 `tatum --disasm` 共用同一个渲染函数与同一份
   [`insns.dat`](../design-insn-tables.md)，覆盖范围见
   [`design-disassembler.md`](../design-disassembler.md) §7：传统映射、VEX
-  （`C4`/`C5`）与 EVEX（`62`）三批均已实现。
+  （`C4`/`C5`）与 EVEX（`62`）三批均已实现；首批的 131 条缺陷由 TC-066
+  清口，全量往返仍不一致的 12 条是**文本表达力边界**（立即数择优、`rip-rel`、
+  cpu 门控二义），逐类见同一文档 §8.1——它们看着像解码错误，实际是「同义编码
+  里选了另一条」。
 
 ## 5. 与 `tatum` 的关系
 

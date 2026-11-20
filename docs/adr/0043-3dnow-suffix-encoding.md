@@ -1,10 +1,10 @@
 ---
 title: 3DNow! 采用「0F 0F /r + 后缀 imm8」的独立编码种类（kind=10）
 adr_id: ADR-0043
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -127,6 +127,13 @@ Intel SDM 里，权威是 AMD APM Vol 3，`PMULHRW` 在 `0F 0F /r B7` 上确实
 存在（与 `PAVGUSB` 同属 3DNow!/MMX 扩展组）。NASM 只是逐字节对拍的基线，
 它删掉了某个词条不构成「这条指令不存在」的证据。
 
+**补记（2026-11-20）**：复核发现 NASM 3.02 并非没有这条编码，而是**换了名字**
+——它把 `0F 0F /r B7` 登记为 `pmulhrwa`（AMD 版），`pmulhrw` 这个词条被删。
+`pmulhrwa mm1, mm2` → `0F 0F CA B7`、`pmulhrwa mm3, [eax]` → `0F 0F 18 B7`，
+与 tatum 的 `pmulhrw` 逐字节一致（`ndisasm` 反读同字节亦为 `pmulhrwa`）。
+故 D6 的「只能靠 iced 核对」升级为「NASM 的 `pmulhrwa` 作字节基线 + iced
+回读」，**助记符名仍取 `pmulhrw`**（APM 与 iced 的写法）。
+
 ## 3. 备选方案与否决理由
 
 | 方案 | 否决理由 |
@@ -153,11 +160,13 @@ Intel SDM 里，权威是 AMD APM Vol 3，`PMULHRW` 在 `0F 0F /r B7` 上确实
 - 3DNow! 受 `amd3dnow` 的 `min_bits 32` 约束（与 `mmx` 一致），即
   `bits 16` 下不可用。这是仓库既有的能力建模口径（`mmx` 也是 32），
   不是本 ADR 引入的偏差；
-- `pmulhrw` 没有 NASM 对拍，只有 iced 回读这一道验证。
+- `pmulhrw` 的字节基线来自 NASM 3.02 的 `pmulhrwa`（同一编码、不同词条名），
+  另有 iced-x86 回读；助记符名按 APM 取 `pmulhrw`，2026-11-20 复核后关闭该项。
 
 ## 5. 复审触发条件
 
-- NASM 恢复 `pmulhrw`，或引入第二个 3DNow! 解码器（届时补对拍）；
+- NASM 恢复 `pmulhrw` 词条（当前只有 `pmulhrwa`，字节基线已具备），
+  或引入第二个 3DNow! 解码器（届时补第三道对拍）；
 - 出现**第二种**「ModRM 之后跟固定字节」的指令族（例如 VIA PadLock 的
   `0F A7` 一族若被纳入）——届时 `suffix` 要从「3DNow! 专用」提升为通用的
   「尾部固定字节」概念，规格名也要跟着改；
