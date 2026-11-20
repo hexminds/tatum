@@ -1,0 +1,65 @@
+---
+title: 对比与实测报告归档索引
+doc_id: COMPARE-INDEX
+version: 0.1
+status: Draft
+owner: funnyddq
+last_reviewed: 2026-11-20
+source_of_truth: false
+---
+
+# 对比与实测报告归档索引
+
+本目录收的是**某一时点的取证快照**：与 NASM / MASM 的对比、对拍、差距
+分析，以及真实语料的一次性实测。它们回答的是「当时量到了什么、凭什么这么
+判」，**不是**当前行为的权威来源——行为以 `syntax-v0.1.md`、
+`design-*.md`、代码与 `tests/` 为准，回归数字以 `development-status.md` 为
+唯一出处。
+
+归档的含义是**路径与结论冻结**：报告落盘后不再随实现演进改写（勘误除
+外），结论落地时以新 ADR / 任务卡 / 测试去承接，报告本身只留作历史取证。
+
+## 1. 归档清单
+
+| 文件 | 主题 | 一句话结论 | 落盘 | 失效条件 |
+| --- | --- | --- | --- | --- |
+| [`nasm-comparison.md`](./nasm-comparison.md) | 架构对比 | 设计哲学与模块边界的分工：tatum 以 SDM 为准，NASM 只是逐字节对拍基线 | 2026-11-19 | 架构大改（如换匹配模型）时整节重写 |
+| [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) | 差距与改进落地 | 功能 / 编码长度 / 性能三类差距的实测清单与修复进度 | 2026-11-20 | 每条差距修完后该行转为「已落地」；不要当作当前缺口清单 |
+| [`libjpeg-turbo-corpus-2026-11.md`](./libjpeg-turbo-corpus-2026-11.md) | 真实语料验收 | libjpeg-turbo SIMD 汇编 71 个文件经 `preproc` 前端 + NASM 汇编后**逐字节相同**（71/71）；原样 0/71 的原因是把 `.nolist` 当指令 | 2026-11-19 | `tests/corpus/libjpeg-turbo-simd/` 的字节一旦被改动（`UPSTREAM.md` 记 `ab2cb1a9` + sha256） |
+| [`bios-5150-port-report.md`](./bios-5150-port-report.md) | ROM 移植验证 | IBM 5150 BIOS 8KB 镜像经 `lang` 前端重编后语义等价；顺带暴露 BUG-016/017/018 | 2026-11-18 | 输入材料与脚本不入库，重跑需自备 ROM |
+| [`nasm-matching-model-2026-11.md`](./nasm-matching-model-2026-11.md) | NASM 匹配模型 | `MOK_FUZZY*` 是**死枚举**（2024-08 删掉了能用的尺寸推断回退，留下的刻度从未赋值），实际是首匹配；真正的强项是尺寸约束求交 + 唯一性判定 | 2026-11-20 | 上游出现 `return MOK_FUZZY*`（那意味着评分被真正实现并验证） |
+| [`masm-matching-model-2026-11.md`](./masm-matching-model-2026-11.md) | MASM 匹配模型 | MASM 既不评分也不报歧义：宽度定不下来直接 `A2023`；`8C 00`/`66 8C 00` 的 iced 裁定给出「等价 = 同一 iced 码」的口径 | 2026-11-20 | MASM 换大版本（14.51 → 更高）后诊断与探针须重跑 |
+
+## 2. 归档规则
+
+1. **新报告先登记**：一律落到本目录并在 `../00-index.md` §1.3 增加一行，
+   `source_of_truth: false`；结论需要落地时按 ADR-0008 开卡。
+2. **不留半权威副本**：临时目录里的分析稿在结论形成后**要么转正到本目录、
+   要么删除**。两份不同步比没有更糟。
+3. **数字口径分开**：报告里的数字是单次实测，与 `development-status.md` 的
+   回归数字不是同一套口径，不得互相覆盖。
+4. **取证脚本转正**：能重跑的探针放 [`../../tools/probes/`](../../tools/probes/)，
+   只写 `temp/probes/`，不进 CTest；要长期生效的判定必须落进 `tests/`。
+5. **勘误不改结论**：发现报告写错时改该报告并升 `version`，同时在
+   `development-log.md` 记一笔；不要把报告改写成「现在仍然成立」的样子。
+
+## 3. 2026-11 批次的取证环境
+
+| 对象 | 版本 / 位置 |
+| --- | --- |
+| NASM 二进制 | 3.02，`~/AppData/Local/Programs/NASM/` |
+| NASM 源码 | `nasm-3.02-50-gfbdc88565`，`~/github/netwide-assembler/nasm` |
+| MASM | `ml64.exe 14.51.36260.0`（VS 2026，无公开源码） |
+| 反汇编裁定 | `iced-x86`（Python 3.15） |
+| tatum | 2026-11-18…20 各报告落盘时的 `master` HEAD，见 `development-log.md` |
+
+## 4. 结论的去向
+
+| 报告结论 | 承接处 |
+| --- | --- |
+| 「三家都不是评分模型，消除歧义有三条路线」 | ADR-0054 §2 D2/D3、`design-insn-tables.md` §3 |
+| 「NASM 的强项是尺寸求交 + 唯一性判定」 | ADR-0054 §2 D4（明确不采纳的理由：本仓没有「本形式允许哪些尺寸」的声明） |
+| 「等价 = 同一 iced 码」 | ADR-0054 §9 的 0.3 修订 |
+| libjpeg-turbo 71/71 | `development-status.md` 的语料验收条目 |
+| BIOS 8KB 语义等价 + 三条缺陷 | `.ai/bug-log.md`（BUG-016 / BUG-017 / BUG-018） |
+| MASM 的诊断分级 | ADR-0054 落地步骤 S2 |

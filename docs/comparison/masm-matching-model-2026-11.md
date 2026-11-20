@@ -1,7 +1,7 @@
 ---
 title: MASM 指令匹配模型考察（VS 2026 / 14.51）
 doc_id: COMPARE-MASM-MATCHING
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -237,8 +237,10 @@ MASM 的可观测行为里**不存在「多个候选都合法，选一个」这�
 寄存器，写 16 位还是 32 位」。所以
 
 - tatum 发 `66 8C 00`（`word` 形式）是**精确**的，只是比 MASM/NASM 多一字节；
-- tatum 接受 `mov dword [rax], es` 并给 `8C 00`，MASM/NASM 都拒收——**这是
-  tatum 独有的放宽**，语义上无歧义（`8C 00` 内存侧仍是 16 位）；
+- tatum 接受 `mov dword [rax], es` / `mov qword [rax], es` 并给 `8C 00` /
+  `48 8C 00`，MASM/NASM 都拒收——**这不是「无歧义的放宽」，是谎报宽度**：
+  三条编码的内存侧都是 2 字节（`memory_size = 2`），`dword` / `qword` 标注
+  不生效。已登记 BUG-023（2026-11-20）；
 - `mov rax, es` 处 NASM 掉 `REX.W`（`8C C0`），因为对寄存器目的而言零扩展
   结果相同；MASM 与 tatum 都保留。
 
@@ -263,10 +265,21 @@ MASM 靠拒收（最便宜，代价是表达能力）。
 
 ## 9. 对 tatum 的判据（建议，未落地）
 
-1. **不采纳「MASM 式要求显式」作为默认口径**。它会把
-   `call [rax]` / `inc [rax]`（今天 tatum 已经能编或按自己的规则报错）、
-   `setz [rax]`、`fld [rax]` 全部变成硬错误，等于把语法收窄一代；
-   与「宁宽勿窄」的既有口径（TC-067 对 NASM 放宽那处）矛盾。
+1. **不采纳「MASM 式要求显式」作为默认口径，但理由要换掉**。原先写的是
+   「与『宁宽勿窄』的既有口径矛盾」——那是 TC-067 开发日志里的一句措辞，
+   **不是**本仓任何 ADR / 需求 / 流程文档定的原则（2026-11-20 全仓复查：
+   仅三处出现，全是本轮自述），不能当判据。站得住的理由是这个拒收集合
+   里混了两种东西：
+   - `inc [rax]` / `add [rax], 1` / `mov [rax], 1`：**真多解**
+     （`FE 00` / `FF 00` / `48 FF 00` 都合法），拒收是对的，tatum 今天
+     也拒收——这一格三家里只有 NASM 悄悄选了最窄的 `FE 00`；
+   - `call [rax]` / `jmp [rax]` / `setz [rax]` / `fld [rax]`：长模式下宽度
+     **唯一**（`FF /2` 只有 `r/m64`、`setz` 只有 `m8`），再要求显式标注
+     不消除任何歧义，只是少一种写法；而 MASM 自己也不一致（`push [rax]`
+     同样由模式定宽，它却收）。
+
+   所以本条的正确表述是：**「真多解必须报错」采纳，「宽度唯一也强行要标注」
+   不采纳**；后者属语法风格，不是正确性。
 2. **采纳「诊断分级」**。把 `match_insn_op` 的返回值从
    `MATCH_OK / MATCH_KIND / MATCH_WIDTH` 扩成三段：类型不匹配、宽度不可定、
    宽度冲突、能力门控、立即数值域 —— 对应 MASM 的前两段。这是纯诊断收益，
@@ -312,9 +325,9 @@ for t in (x.decode('utf-16-le') for x in s):
 PY
 # 预期：34 条，无 ambiguous / score 字样
 
-# 2) 行为探针：脚本曾放在 temp/masm/（`temp/` 被 .gitignore 忽略，不随仓库
-#    分发），三个脚本分别覆盖裸内存/段寄存器、x87·SSE·movq 的推断边界、三方对拍。
-#    结果见 §4/§5/§6；下面是等价的最小手工命令，任何人可复现。
+# 2) 行为探针：脚本已转正到 tools/probes/（masm_probe.py 覆盖裸内存/段寄存器/
+#    x87·SSE·movq 的推断边界，threeway_insn.py 做三方对拍），只写 temp/probes/，
+#    不进 CTest。结果见 §4/§5/§6；下面是等价的最小手工命令。
 
 # 3) 手工跑一条（Git Bash 必须加 MSYS2_ARG_CONV_EXCL）
 ML="/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/ml64.exe"
