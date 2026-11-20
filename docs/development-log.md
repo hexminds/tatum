@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.128
+version: 0.129
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5269,3 +5269,57 @@ C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
 避免码表看起来覆盖了两侧。
 
 **未做**：三个辅助出口的 93 个调用点；`SY`/`OB`/`PP`/`AS`/`DS`/`DB` 六个前缀。
+
+### 2026-11-21 诊断码推进第三批：三个格式化辅助出口（TC-075）
+
+**为什么是这批**：TC-074 卡里写明的「留给下一批」就是这三处。它们的结构特殊：
+诊断调用不散在各处，而是集中在 `fail()`（`lang_parser.c`）、`exec_fail()`
+（`lang_exec.c`）、`perr()`（`expr.c`）三个 `vsnprintf` 出口上，每个出口只写
+一次 `diag_error_at(file, line, col, "%s", buf)`，90 个调用点共享它们。
+所以「逐点改 `diag_*_c`」这条路根本不存在——必须改出口本身。
+
+**做法**：给三个出口各加一个 `const char *code` 参数（摆在格式串之前），
+内部转发到 `diag_error_c(_at)`；调用点写成
+`fail(p, cur(p), "PA004", "expected '%s'", text)`。**不保留 `code == NULL`
+的无码分支**：这 90 个点本批全部给码，留一条永不执行的分支只会给以后的漏检
+铺路（D2 的「可选」由「哪些文件打了码」体现，不由单个调用点体现）。
+
+**红阶段拿到的是机械证据，不是自觉**：先只改三个签名、不给任何调用点传码，
+编一次 `tatum` 目标，MSVC 用 **C2198（用于调用的参数太少）** 把每个调用点
+逐条点名——31 + 52 + 7 = 90 条，与脚本数出来的一致，才开始填码。
+
+**填码按文案查表，不按行号**：改签名后行号已经漂移，一次性脚本
+`temp/add_codes_helper_exits.py` 用「归一化 C 字符串字面量 → 码」的映射，
+先 dry-run 打印 `文件:行 <- 码` 逐条核对，再 apply。文案在同语义下是唯一的，
+重复文案（`expected identifier` 5 处、`undefined identifier` 2 处、
+`loop iteration count` 4 处……）本来就该共用一个码，用文案做键正好把这类
+重复自动合并。
+
+**覆盖率口径必须一起改（本批最容易漏的一处）**：`gen_diag_codes.py` 的分子
+分母都靠 `diag_*(` 正则计数，而这 90 个点调的是辅助出口、**从不在分母里**
+（496 只含三个出口内部那 3 处）。不改口径，这批打完覆盖率只从 77 涨到 80，
+等于白干。改法是让扫描器识别「形参含 `const char *code` 且函数体里出现
+`diag_*_c` 的静态函数」，把它们的调用点计入分子分母——用结构特征而不是写死
+`fail`/`exec_fail`/`perr` 三个名字，下次新增出口不必再改脚本。分母
+496 → **586**（+90），分子 77 → **170**（+90 调用点 +3 出口内部），
+覆盖率 **29.0%**。
+
+**码族划分**（D8：按修复动作分族）。刻意**合并**三组：`#expr` 的
+`at least`/`a..b` 两种实参个数文案共用 `EX029`（修复动作都是「数清实参」）；
+`loop iteration count` 与 `repeat count exceeds` 共用 `EX042`（都是
+`--max-rep`）；`unsupported expression`/`unsupported statement`/
+`unsupported parameter class` 共用 `EX022`（三者都是「内部构造没实现」，
+用户侧无可修正动作）。刻意**拆开**两组：`PA005`/`PA006`（语句后 vs 表达式后
+多余记号）、`PA007`/`PA008`（`)` vs `]`）——修复动作不同（补的东西不同）。
+`EX012`/`EX013` 的描述顺带改掉「preproc 侧尚未打码」的注记：`perr` 收口后
+两侧都带码，码的含义没变。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 码表 | `gen_diag_codes.py --check` | `OK 100 个码 / 170/586` |
+| 门禁自检 | `gen_diag_codes.py --self-test` | `5/5` |
+| 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
+
+**未做**：`SY`/`OB`（7 处）→ `PP`（94）→ `AS`（296，最大头）→ `DS`/`DB`。

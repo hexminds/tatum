@@ -159,14 +159,16 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
  * 诊断与内存
  * ================================================================ */
 
-static bool exec_fail(Exec *ex, int line, int col, const char *fmt, ...) {
+/* 执行期错误出口：所有调用点都必须给出码（TC-075）。 */
+static bool exec_fail(Exec *ex, int line, int col, const char *code,
+                      const char *fmt, ...) {
     char    buf[512];
     va_list ap;
 
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    diag_error_at(ex->file, line, col, "%s", buf);
+    diag_error_c_at(code, ex->file, line, col, "%s", buf);
     return false;
 }
 
@@ -403,7 +405,7 @@ static bool define_value(Exec *ex, Scope *scope, const char *name,
                          bool is_const, LVal val, int line, int col) {
     if (!scope_define(scope, name, is_const, val)) {
         lval_free(&val);
-        return exec_fail(ex, line, col, "redefinition of '%s'", name);
+        return exec_fail(ex, line, col, "EX016", "redefinition of '%s'", name);
     }
     return true;
 }
@@ -475,18 +477,18 @@ static bool binding_as_value(Exec *ex, const Binding *b, int line, int col,
         const Binding *t = b->val.env ? scope_lookup(b->val.env, b->val.text)
                                       : NULL;
         if (!t) {
-            return exec_fail(ex, line, col, "undefined identifier '%s'",
+            return exec_fail(ex, line, col, "EX007", "undefined identifier '%s'",
                              b->val.text);
         }
         if (t->val.kind != LVAL_INT) {
-            return exec_fail(ex, line, col, "'%s' is not a compile-time value",
-                             b->val.text);
+            return exec_fail(ex, line, col, "EX017",
+                             "'%s' is not a compile-time value", b->val.text);
         }
         *out = t->val.i;
         return true;
     }
     default:
-        return exec_fail(ex, line, col, "'%s' is not a compile-time value",
+        return exec_fail(ex, line, col, "EX017", "'%s' is not a compile-time value",
                          b->name);
     }
 }
@@ -498,29 +500,29 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
         if (!lang_parse_int(e->u.text, out)) {
-            return exec_fail(ex, e->line, e->col, "invalid integer literal '%s'",
-                             e->u.text);
+            return exec_fail(ex, e->line, e->col, "EX018",
+                             "invalid integer literal '%s'", e->u.text);
         }
         return true;
 
     case LANG_EXPR_FLOAT:
-        return exec_fail(ex, e->line, e->col,
+        return exec_fail(ex, e->line, e->col, "EX019",
                          "floating-point literal is only allowed in data "
                          "initializers");
 
     case LANG_EXPR_STRING:
-        return exec_fail(ex, e->line, e->col,
+        return exec_fail(ex, e->line, e->col, "EX020",
                          "string literal is not a compile-time value");
 
     case LANG_EXPR_CURRENT:
-        return exec_fail(ex, e->line, e->col,
+        return exec_fail(ex, e->line, e->col, "EX021",
                          "'$' is only available during assembly");
 
     case LANG_EXPR_IDENT: {
         const Binding *b = scope_lookup(scope, e->u.text);
         if (!b) {
-            return exec_fail(ex, e->line, e->col, "undefined identifier '%s'",
-                             e->u.text);
+            return exec_fail(ex, e->line, e->col, "EX007",
+                             "undefined identifier '%s'", e->u.text);
         }
         return binding_as_value(ex, b, e->line, e->col, out);
     }
@@ -573,7 +575,7 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
     }
     }
 
-    return exec_fail(ex, e->line, e->col, "unsupported expression");
+    return exec_fail(ex, e->line, e->col, "EX022", "unsupported expression");
 }
 
 /* ================================================================
@@ -595,7 +597,7 @@ static bool push_frame(Exec *ex, const char *name, bool is_expr, int line,
             sbuf_puts(&chain, " -> ");
         }
         sbuf_puts(&chain, name);
-        bool ok = exec_fail(ex, line, col,
+        bool ok = exec_fail(ex, line, col, "EX023",
                             "%s expansion depth exceeds limit %d: %s",
                             is_expr ? "expression" : "macro", ex->max_depth,
                             chain.data ? chain.data : "");
@@ -644,8 +646,8 @@ static bool eval_special_form(Exec *ex, const LangExpr *e, Scope *scope,
     }
     if (e->u.call.n_args != 1 ||
         e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
-        return exec_fail(ex, e->line, e->col, "%s() expects one identifier",
-                         name);
+        return exec_fail(ex, e->line, e->col, "EX024",
+                         "%s() expects one identifier", name);
     }
     const char *arg = e->u.call.args[0]->u.text;
     if (strcmp(name, "defined") == 0) {
@@ -668,7 +670,7 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller,
     if (!arg) {
         LangExpr *def_expr = NULL;
         if (p->n_defaults == 0) {
-            return exec_fail(ex, line, col,
+            return exec_fail(ex, line, col, "EX025",
                              "missing argument for parameter '%s'", p->name);
         }
         if (!lang_parse_expr_tokens(ex->file, p->defaults, p->n_defaults,
@@ -704,7 +706,7 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller,
             if (owns_arg) {
                 lang_expr_free((LangExpr *)arg);
             }
-            return exec_fail(ex, line, col,
+            return exec_fail(ex, line, col, "EX026",
                              "parameter '%s' expects an identifier", p->name);
         }
         val.kind = LVAL_NAME;
@@ -718,7 +720,7 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller,
         if (owns_arg) {
             lang_expr_free((LangExpr *)arg);
         }
-        return exec_fail(ex, line, col,
+        return exec_fail(ex, line, col, "EX027",
                          "parameter '%s' expects a statement, which is not "
                          "valid in an expression",
                          p->name);
@@ -742,7 +744,8 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
 
     const ExprDef *d = find_expr(ex, name);
     if (!d) {
-        return exec_fail(ex, e->line, e->col, "undefined function '%s'", name);
+        return exec_fail(ex, e->line, e->col, "EX028",
+                         "undefined function '%s'", name);
     }
     def = d->def;
     params = def->u.expr_def.params;
@@ -758,13 +761,13 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     }
     if (variadic) {
         if (n_args < n_required) {
-            return exec_fail(ex, e->line, e->col,
+            return exec_fail(ex, e->line, e->col, "EX029",
                              "#expr '%s' expects at least %zu argument(s), "
                              "got %zu",
                              name, n_required, n_args);
         }
     } else if (n_args < n_required || n_args > n_fixed) {
-        return exec_fail(ex, e->line, e->col,
+        return exec_fail(ex, e->line, e->col, "EX029",
                          "#expr '%s' expects %zu..%zu argument(s), got %zu",
                          name, n_required, n_fixed, n_args);
     }
@@ -782,7 +785,7 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
                              e->col);
     }
     if (ok && variadic) {
-        ok = exec_fail(ex, e->line, e->col,
+        ok = exec_fail(ex, e->line, e->col, "EX030",
                        "variadic parameter '%s' is not supported in #expr",
                        params[n_fixed].name);
     }
@@ -845,13 +848,13 @@ static bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n,
             break;
         case LVAL_STMT:
             tb_free(&b);
-            return exec_fail(ex, t->line, t->col,
+            return exec_fail(ex, t->line, t->col, "EX031",
                              "statement parameter '%s' cannot be used inside "
                              "a statement",
                              t->text);
         default:
             tb_free(&b);
-            return exec_fail(ex, t->line, t->col,
+            return exec_fail(ex, t->line, t->col, "EX032",
                              "'%s' cannot be substituted as tokens", t->text);
         }
     }
@@ -896,12 +899,12 @@ static bool collect_decls(Exec *ex, const LangStmt *def,
             for (size_t j = 0; j < st->u.local.n_names; j++) {
                 const char *name = st->u.local.names[j];
                 if (is_macro_param(def, name)) {
-                    return exec_fail(ex, st->line, st->col,
+                    return exec_fail(ex, st->line, st->col, "EX033",
                                      "local '%s' conflicts with a parameter",
                                      name);
                 }
                 if (decl_find(dv->v, dv->n, name)) {
-                    return exec_fail(ex, st->line, st->col,
+                    return exec_fail(ex, st->line, st->col, "EX034",
                                      "duplicate local '%s'", name);
                 }
                 if (dv->n == dv->cap) {
@@ -1010,11 +1013,11 @@ static bool check_occurrences(Exec *ex, const LangStmtList *list,
                     continue;
                 }
                 if (!seen[d->id]) {
-                    ok = exec_fail(ex, t->line, t->col,
+                    ok = exec_fail(ex, t->line, t->col, "EX035",
                                    "local '%s' is used before its declaration",
                                    t->text);
                 } else if (!active_contains(*active, *n_active, d->id)) {
-                    ok = exec_fail(ex, t->line, t->col,
+                    ok = exec_fail(ex, t->line, t->col, "EX036",
                                    "local '%s' escapes its block", t->text);
                 }
             }
@@ -1237,7 +1240,7 @@ static bool collect_macro_args(Exec *ex, const LangParam *params,
                 prefix = split_args(v, boundary, &n_prefix, &trailing);
                 if (trailing || n_prefix != k) {
                     free(prefix);
-                    return exec_fail(ex, line, col,
+                    return exec_fail(ex, line, col, "EX037",
                                      "malformed argument list");
                 }
             }
@@ -1258,7 +1261,7 @@ static bool collect_macro_args(Exec *ex, const LangParam *params,
     TokSlice *args = split_args(v, region, out_n, &trailing);
     if (trailing) {
         free(args);
-        return exec_fail(ex, line, col, "expected argument after ','");
+        return exec_fail(ex, line, col, "EX038", "expected argument after ','");
     }
     *out_args = args;
     return true;
@@ -1269,7 +1272,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
                            bool has_arg, int line, int col) {
     if (!has_arg) {
         if (p->n_defaults == 0) {
-            return exec_fail(ex, line, col,
+            return exec_fail(ex, line, col, "EX025",
                              "missing argument for parameter '%s'", p->name);
         }
         v = p->defaults;
@@ -1303,7 +1306,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
         }
         if (sn != 1 || sub[0].kind != LANG_TOK_IDENT) {
             lang_toklist_free(sub, sn);
-            return exec_fail(ex, line, col,
+            return exec_fail(ex, line, col, "EX026",
                              "parameter '%s' expects an identifier", p->name);
         }
         memset(&val, 0, sizeof val);
@@ -1374,7 +1377,7 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
     }
     }
 
-    return exec_fail(ex, line, col, "unsupported parameter class");
+    return exec_fail(ex, line, col, "EX022", "unsupported parameter class");
 }
 
 static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller,
@@ -1426,13 +1429,13 @@ static bool macro_arity(Exec *ex, const MacroDef *m,
     }
     if (variadic) {
         if (n_args < n_required) {
-            return exec_fail(ex, line, col,
+            return exec_fail(ex, line, col, "EX039",
                              "macro '%s' expects at least %zu argument(s), "
                              "got %zu",
                              m->name, n_required, n_args);
         }
     } else if (n_args < n_required || n_args > *n_fixed) {
-        return exec_fail(ex, line, col,
+        return exec_fail(ex, line, col, "EX039",
                          "macro '%s' expects %zu..%zu argument(s), got %zu",
                          m->name, n_required, *n_fixed, n_args);
     }
@@ -1524,14 +1527,15 @@ static bool call_macro(Exec *ex, const MacroDef *m, Scope *caller,
 
 static bool exec_local(Exec *ex, const LangStmt *s, Scope *scope) {
     if (!ex->mctx) {
-        return exec_fail(ex, s->line, s->col,
+        return exec_fail(ex, s->line, s->col, "EX040",
                          "#local is only allowed inside #macro");
     }
     for (size_t i = 0; i < s->u.local.n_names; i++) {
         const char    *name = s->u.local.names[i];
         const LocalDecl *d = find_local(ex->mctx->def, name);
         if (!d) {
-            return exec_fail(ex, s->line, s->col, "unknown local '%s'", name);
+            return exec_fail(ex, s->line, s->col, "EX041",
+                             "unknown local '%s'", name);
         }
         LVal val;
         memset(&val, 0, sizeof val);
@@ -1602,7 +1606,7 @@ static bool exec_while(Exec *ex, const LangStmt *s, Scope *scope,
         }
         if (count >= (size_t)ex->max_rep) {
             ex->loop_depth--;
-            return exec_fail(ex, s->line, s->col,
+            return exec_fail(ex, s->line, s->col, "EX042",
                              "loop iteration count exceeds limit %d",
                              ex->max_rep);
         }
@@ -1632,12 +1636,12 @@ static bool exec_repeat(Exec *ex, const LangStmt *s, Scope *scope,
         return false;
     }
     if (n < 0) {
-        return exec_fail(ex, s->line, s->col,
+        return exec_fail(ex, s->line, s->col, "EX043",
                          "repeat count must be non-negative (got %lld)",
                          (long long)n);
     }
     if (n > (int64_t)ex->max_rep) {
-        return exec_fail(ex, s->line, s->col,
+        return exec_fail(ex, s->line, s->col, "EX042",
                          "repeat count %lld exceeds limit %d", (long long)n,
                          ex->max_rep);
     }
@@ -1683,7 +1687,7 @@ static bool exec_for(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         for (size_t i = 0; i < seq->n_elems; i++) {
             if (count >= (size_t)ex->max_rep) {
                 ex->loop_depth--;
-                return exec_fail(ex, s->line, s->col,
+                return exec_fail(ex, s->line, s->col, "EX042",
                                  "loop iteration count exceeds limit %d",
                                  ex->max_rep);
             }
@@ -1719,7 +1723,7 @@ static bool exec_for(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         }
         if (step == 0) {
             ex->loop_depth--;
-            return exec_fail(ex, s->line, s->col,
+            return exec_fail(ex, s->line, s->col, "EX044",
                              "for step must not be zero");
         }
         int64_t v = start;
@@ -1729,7 +1733,7 @@ static bool exec_for(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
             }
             if (count >= (size_t)ex->max_rep) {
                 ex->loop_depth--;
-                return exec_fail(ex, s->line, s->col,
+                return exec_fail(ex, s->line, s->col, "EX042",
                                  "loop iteration count exceeds limit %d",
                                  ex->max_rep);
             }
@@ -1763,13 +1767,13 @@ static bool exec_for(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         const LangExpr *src = seq->source;
         if (!src || src->kind != LANG_EXPR_IDENT) {
             ex->loop_depth--;
-            return exec_fail(ex, s->line, s->col,
+            return exec_fail(ex, s->line, s->col, "EX045",
                              "for sequence must be a token list or a range");
         }
         const Binding *b = scope_lookup(scope, src->u.text);
         if (!b || b->val.kind != LVAL_TOKENS) {
             ex->loop_depth--;
-            return exec_fail(ex, s->line, s->col,
+            return exec_fail(ex, s->line, s->col, "EX045",
                              "for sequence '%s' is not a token list",
                              src->u.text);
         }
@@ -1782,7 +1786,7 @@ static bool exec_for(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
             if (count >= (size_t)ex->max_rep) {
                 free(elems);
                 ex->loop_depth--;
-                return exec_fail(ex, s->line, s->col,
+                return exec_fail(ex, s->line, s->col, "EX042",
                                  "loop iteration count exceeds limit %d",
                                  ex->max_rep);
             }
@@ -1829,7 +1833,7 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         val.i = v;
         if (!scope_define(scope, s->u.binding.name,
                           s->kind == LANG_STMT_CONST, val)) {
-            return exec_fail(ex, s->line, s->col, "redefinition of '%s'",
+            return exec_fail(ex, s->line, s->col, "EX016", "redefinition of '%s'",
                              s->u.binding.name);
         }
         return true;
@@ -1838,16 +1842,16 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     case LANG_STMT_ASSIGN: {
         Binding *b = scope_find(scope, s->u.binding.name);
         if (!b) {
-            return exec_fail(ex, s->line, s->col,
+            return exec_fail(ex, s->line, s->col, "EX046",
                              "assignment to undefined name '%s'",
                              s->u.binding.name);
         }
         if (b->is_const) {
-            return exec_fail(ex, s->line, s->col, "cannot assign to '%s'",
+            return exec_fail(ex, s->line, s->col, "EX047", "cannot assign to '%s'",
                              s->u.binding.name);
         }
         if (b->val.kind != LVAL_INT) {
-            return exec_fail(ex, s->line, s->col, "cannot assign to '%s'",
+            return exec_fail(ex, s->line, s->col, "EX047", "cannot assign to '%s'",
                              s->u.binding.name);
         }
         int64_t v;
@@ -1864,7 +1868,7 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
 
     case LANG_STMT_MACRO_DEF:
         if (ex->mctx) {
-            return exec_fail(ex, s->line, s->col,
+            return exec_fail(ex, s->line, s->col, "EX048",
                              "nested #macro definition is not allowed");
         }
         return register_macro(ex, s);
@@ -1894,21 +1898,23 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
 
     case LANG_STMT_BREAK:
         if (ex->loop_depth == 0) {
-            return exec_fail(ex, s->line, s->col, "#break outside loop");
+            return exec_fail(ex, s->line, s->col, "EX049", "#break outside loop");
         }
         *ctrl = CTRL_BREAK;
         return true;
 
     case LANG_STMT_CONTINUE:
         if (ex->loop_depth == 0) {
-            return exec_fail(ex, s->line, s->col, "#continue outside loop");
+            return exec_fail(ex, s->line, s->col, "EX050",
+                             "#continue outside loop");
         }
         *ctrl = CTRL_CONTINUE;
         return true;
 
     case LANG_STMT_RETURN:
         if (!ex->mctx) {
-            return exec_fail(ex, s->line, s->col, "#return outside #macro");
+            return exec_fail(ex, s->line, s->col, "EX051",
+                             "#return outside #macro");
         }
         *ctrl = CTRL_RETURN;
         return true;
@@ -1917,7 +1923,7 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         return exec_raw(ex, s, scope, ctrl);
     }
 
-    return exec_fail(ex, s->line, s->col, "unsupported statement");
+    return exec_fail(ex, s->line, s->col, "EX022", "unsupported statement");
 }
 
 static bool exec_list(Exec *ex, const LangStmtList *list, Scope *scope,

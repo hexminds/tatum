@@ -74,20 +74,23 @@ static bool at_stmt_end(const Parser *p) {
     return t->kind == LANG_TOK_EOF || is_sep(t) || is_punct(t, "}");
 }
 
-static bool fail(const Parser *p, const LangTok *t, const char *fmt, ...) {
+/* 语法错误出口：所有调用点都必须给出码（TC-075）。文案仍是格式串，
+ * 码只是前缀，渲染由 diag 统一负责。 */
+static bool fail(const Parser *p, const LangTok *t, const char *code,
+                 const char *fmt, ...) {
     char    buf[256];
     va_list ap;
 
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    diag_error_at(p->file, t->line, t->col, "%s", buf);
+    diag_error_c_at(code, p->file, t->line, t->col, "%s", buf);
     return false;
 }
 
 static bool expect_punct(Parser *p, const char *text) {
     if (!is_punct(cur(p), text)) {
-        return fail(p, cur(p), "expected '%s'", text);
+        return fail(p, cur(p), "PA004", "expected '%s'", text);
     }
     p->i++;
     return true;
@@ -97,7 +100,7 @@ static bool expect_stmt_end(Parser *p) {
     if (at_stmt_end(p)) {
         return true;
     }
-    return fail(p, cur(p), "unexpected token '%s' after statement",
+    return fail(p, cur(p), "PA005", "unexpected token '%s' after statement",
                 cur(p)->text);
 }
 
@@ -227,7 +230,7 @@ static bool parse_call_args(Parser *p, LangExpr ***out_args,
             p->i++;
             if (is_punct(cur(p), ")")) {
                 exprvec_free(&vec);
-                return fail(p, cur(p), "expected expression");
+                return fail(p, cur(p), "PA002", "expected expression");
             }
             continue;
         }
@@ -236,7 +239,7 @@ static bool parse_call_args(Parser *p, LangExpr ***out_args,
             break;
         }
         exprvec_free(&vec);
-        return fail(p, cur(p), "expected ',' or ')'");
+        return fail(p, cur(p), "PA007", "expected ',' or ')'");
     }
     *out_args = vec.v;
     *out_n = vec.n;
@@ -297,14 +300,14 @@ static bool parse_atom(Parser *p, LangExpr **out) {
         }
         if (!is_punct(cur(p), ")")) {
             lang_expr_free(inner);
-            return fail(p, cur(p), "expected ')'");
+            return fail(p, cur(p), "PA007", "expected ')'");
         }
         p->i++;
         *out = inner;
         return true;
     }
 
-    return fail(p, t, "expected expression");
+    return fail(p, t, "PA002", "expected expression");
 }
 
 static bool is_unary_op(const LangTok *t) {
@@ -455,7 +458,7 @@ static bool parse_default_tokens(Parser *p, LangTok **out, size_t *out_n) {
 
         if (t->kind == LANG_TOK_EOF || is_sep(t)) {
             lang_toklist_free(v, n);
-            return fail(p, t, "unterminated parameter list");
+            return fail(p, t, "PA009", "unterminated parameter list");
         }
         if (depth == 0 && (is_punct(t, ",") || is_punct(t, ")"))) {
             break;
@@ -473,7 +476,7 @@ static bool parse_default_tokens(Parser *p, LangTok **out, size_t *out_n) {
 
     if (n == 0) {
         lang_toklist_free(v, n);
-        return fail(p, cur(p), "expected default value");
+        return fail(p, cur(p), "PA012", "expected default value");
     }
     *out = v;
     *out_n = n;
@@ -503,7 +506,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
         memset(&prm, 0, sizeof prm);
         if (name_tok->kind != LANG_TOK_IDENT) {
             lang_params_free(arr, n);
-            return fail(p, name_tok, "expected parameter name");
+            return fail(p, name_tok, "PA013", "expected parameter name");
         }
         prm.name = name_tok->text;
         prm.cls = LANG_PARAM_TOKENS;
@@ -517,7 +520,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
             seen_variadic = true;
             if (is_punct(cur(p), ":") || is_punct(cur(p), "=")) {
                 lang_params_free(arr, n);
-                return fail(p, cur(p),
+                return fail(p, cur(p), "PA014",
                             "variadic parameter cannot have a class or "
                             "default");
             }
@@ -529,7 +532,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
                 if (cls_tok->kind != LANG_TOK_IDENT ||
                     !param_class(cls_tok->text, &prm.cls)) {
                     lang_params_free(arr, n);
-                    return fail(p, cls_tok, "unknown parameter class '%s'",
+                    return fail(p, cls_tok, "PA017", "unknown parameter class '%s'",
                                 cls_tok->text);
                 }
                 p->i++;
@@ -544,7 +547,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
                 seen_default = true;
             } else if (seen_default) {
                 lang_params_free(arr, n);
-                return fail(p, name_tok,
+                return fail(p, name_tok, "PA015",
                             "parameter without default follows parameter "
                             "with default");
             }
@@ -563,7 +566,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
         if (is_punct(cur(p), ",")) {
             if (seen_variadic) {
                 lang_params_free(arr, n);
-                return fail(p, cur(p), "variadic parameter must be last");
+                return fail(p, cur(p), "PA016", "variadic parameter must be last");
             }
             p->i++;
             continue;
@@ -573,7 +576,7 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
             break;
         }
         lang_params_free(arr, n);
-        return fail(p, cur(p), "expected ',' or ')' in parameter list");
+        return fail(p, cur(p), "PA007", "expected ',' or ')' in parameter list");
     }
 
     *out = arr;
@@ -694,7 +697,7 @@ static bool parse_seq(Parser *p, LangSeq *seq) {
 
                 if (t->kind == LANG_TOK_EOF || is_sep(t)) {
                     lang_toklist_free(v, n);
-                    return fail(p, t, "unterminated sequence list");
+                    return fail(p, t, "PA010", "unterminated sequence list");
                 }
                 if (depth == 0 && (is_punct(t, ",") || is_punct(t, "]"))) {
                     break;
@@ -712,7 +715,7 @@ static bool parse_seq(Parser *p, LangSeq *seq) {
             }
             if (n == 0) {
                 lang_toklist_free(v, n);
-                return fail(p, cur(p), "expected sequence element");
+                return fail(p, cur(p), "PA018", "expected sequence element");
             }
             elem.v = v;
             elem.n = n;
@@ -721,7 +724,7 @@ static bool parse_seq(Parser *p, LangSeq *seq) {
             if (is_punct(cur(p), ",")) {
                 p->i++;
                 if (is_punct(cur(p), "]")) {
-                    return fail(p, cur(p), "expected sequence element");
+                    return fail(p, cur(p), "PA018", "expected sequence element");
                 }
                 continue;
             }
@@ -729,7 +732,7 @@ static bool parse_seq(Parser *p, LangSeq *seq) {
                 p->i++;
                 return true;
             }
-            return fail(p, cur(p), "expected ',' or ']' in sequence list");
+            return fail(p, cur(p), "PA008", "expected ',' or ']' in sequence list");
         }
     }
 
@@ -771,14 +774,14 @@ static LangStmt *parse_for(Parser *p, const LangTok *kw) {
     var = cur(p);
     if (var->kind != LANG_TOK_IDENT) {
         lang_stmt_free(s);
-        fail(p, var, "expected identifier");
+        fail(p, var, "PA019", "expected identifier");
         return NULL;
     }
     s->u.for_stmt.var = var->text;
     p->i++;
     if (!is_ident(cur(p), "in")) {
         lang_stmt_free(s);
-        fail(p, cur(p), "expected 'in'");
+        fail(p, cur(p), "PA020", "expected 'in'");
         return NULL;
     }
     p->i++;
@@ -800,7 +803,7 @@ static LangStmt *parse_local(Parser *p, const LangTok *kw) {
 
         if (t->kind != LANG_TOK_IDENT) {
             lang_stmt_free(s);
-            fail(p, t, "expected identifier");
+            fail(p, t, "PA019", "expected identifier");
             return NULL;
         }
         n = s->u.local.n_names;
@@ -833,7 +836,7 @@ static LangStmt *parse_binding(Parser *p, const LangTok *kw,
     LangStmt      *s;
 
     if (name_tok->kind != LANG_TOK_IDENT) {
-        fail(p, name_tok, "expected identifier");
+        fail(p, name_tok, "PA019", "expected identifier");
         return NULL;
     }
     p->i++;
@@ -854,7 +857,7 @@ static LangStmt *parse_expr_def(Parser *p, const LangTok *kw) {
     LangStmt      *s;
 
     if (name_tok->kind != LANG_TOK_IDENT) {
-        fail(p, name_tok, "expected identifier");
+        fail(p, name_tok, "PA019", "expected identifier");
         return NULL;
     }
     p->i++;
@@ -875,7 +878,7 @@ static LangStmt *parse_macro_def(Parser *p, const LangTok *kw) {
     LangStmt      *s;
 
     if (name_tok->kind != LANG_TOK_IDENT) {
-        fail(p, name_tok, "expected identifier");
+        fail(p, name_tok, "PA019", "expected identifier");
         return NULL;
     }
     p->i++;
@@ -949,7 +952,7 @@ static LangStmt *parse_raw(Parser *p) {
     /* 语句内允许平衡的 {..} 分组（操作数装饰符），未闭合时报错。 */
     if (depth > 0) {
         lang_stmt_free(s);
-        fail(p, first, "unterminated '{' in statement");
+        fail(p, first, "PA011", "unterminated '{' in statement");
         return NULL;
     }
 
@@ -985,7 +988,8 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
     p->i++;
     kw = cur(p);
     if (kw->kind != LANG_TOK_IDENT) {
-        return fail(p, kw, "expected directive name after '%s'", meta->text);
+        return fail(p, kw, "PA021", "expected directive name after '%s'",
+                    meta->text);
     }
     p->i++; /* 消费指令名 */
 
@@ -1014,7 +1018,7 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
     } else if (!strcmp(kw->text, "return")) {
         s = parse_simple(p, kw, LANG_STMT_RETURN);
     } else {
-        return fail(p, kw, "unknown directive '%s'", kw->text);
+        return fail(p, kw, "PA022", "unknown directive '%s'", kw->text);
     }
 
     if (!s) {
@@ -1105,13 +1109,13 @@ static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block) {
         t = cur(p);
         if (t->kind == LANG_TOK_EOF) {
             if (in_block) {
-                return fail(p, t, "missing '}' at end of input");
+                return fail(p, t, "PA011", "missing '}' at end of input");
             }
             return true;
         }
         if (is_punct(t, "}")) {
             if (!in_block) {
-                return fail(p, t, "unexpected '}'");
+                return fail(p, t, "PA023", "unexpected '}'");
             }
             return true;
         }
@@ -1204,7 +1208,7 @@ bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
         return false;
     }
     if (cur(&p)->kind != LANG_TOK_EOF) {
-        fail(&p, cur(&p), "unexpected token '%s' after expression",
+        fail(&p, cur(&p), "PA006", "unexpected token '%s' after expression",
              cur(&p)->text);
         lang_expr_free(e);
         free(buf);
@@ -1236,7 +1240,7 @@ bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n,
         return false;
     }
     if (cur(&p)->kind != LANG_TOK_EOF) {
-        fail(&p, cur(&p), "unexpected token '%s' after statement",
+        fail(&p, cur(&p), "PA005", "unexpected token '%s' after statement",
              cur(&p)->text);
         lang_stmt_free(s);
         free(buf);

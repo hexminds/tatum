@@ -21,8 +21,9 @@ typedef struct {
     bool ok;
 } Parser;
 
-static void perr(Parser *p, int line, const char *msg) {
-    diag_error(p->file, line, "%s", msg);
+/* 表达式错误出口：所有调用点都必须给出码（TC-075）。 */
+static void perr(Parser *p, int line, const char *code, const char *msg) {
+    diag_error_c(code, p->file, line, "%s", msg);
     p->ok = false;
 }
 
@@ -153,7 +154,7 @@ static uint64_t parse_ternary(Parser *p);
 static uint64_t parse_primary(Parser *p) {
     const Tok *t = peek(p);
     if (!t) {
-        perr(p, p->pos > 0 ? p->tv->v[p->pos - 1].line : 0,
+        perr(p, p->pos > 0 ? p->tv->v[p->pos - 1].line : 0, "EX052",
              "unexpected end of expression");
         return 0;
     }
@@ -169,7 +170,7 @@ static uint64_t parse_primary(Parser *p) {
         p->pos++;
         uint64_t v = parse_ternary(p);
         if (p->ok && !accept_op(p, ")")) {
-            perr(p, t->line, "expected ')' in expression");
+            perr(p, t->line, "EX053", "expected ')' in expression");
             return 0;
         }
         return v;
@@ -243,11 +244,12 @@ static uint64_t parse_mul(Parser *p) {
                 return 0;
             }
             if (b == 0) {
-                perr(p, t ? t->line : 0, "division by zero");
+                perr(p, t ? t->line : 0, "EX012", "division by zero");
                 return 0;
             }
             if (a == (uint64_t)INT64_MIN && b == (uint64_t)-1) {
-                perr(p, t ? t->line : 0, "division overflow (INT64_MIN / -1)");
+                perr(p, t ? t->line : 0, "EX013",
+                     "division overflow (INT64_MIN / -1)");
                 return 0;
             }
             a = (uint64_t)((int64_t)a / (int64_t)b);
@@ -257,11 +259,12 @@ static uint64_t parse_mul(Parser *p) {
                 return 0;
             }
             if (b == 0) {
-                perr(p, t ? t->line : 0, "division by zero");
+                perr(p, t ? t->line : 0, "EX012", "division by zero");
                 return 0;
             }
             if (a == (uint64_t)INT64_MIN && b == (uint64_t)-1) {
-                perr(p, t ? t->line : 0, "division overflow (INT64_MIN %% -1)");
+                perr(p, t ? t->line : 0, "EX013",
+                     "division overflow (INT64_MIN %% -1)");
                 return 0;
             }
             a = (uint64_t)((int64_t)a % (int64_t)b);
@@ -395,7 +398,8 @@ static uint64_t parse_ternary(Parser *p) {
         uint64_t tv = parse_ternary(p);
         if (p->ok && !accept_op(p, ":")) {
             const Tok *t = peek(p);
-            perr(p, t ? t->line : 0, "expected ':' in conditional expression");
+            perr(p, t ? t->line : 0, "EX054",
+                 "expected ':' in conditional expression");
             return 0;
         }
         uint64_t fv = parse_ternary(p); /* 双侧求值 */

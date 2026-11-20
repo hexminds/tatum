@@ -110,15 +110,36 @@ def parse_def(path):
 
 
 def scan_sources():
-    """返回 (usages, stats)：usages=[(code, level_or_None, 文件:行)]，stats=覆盖率。"""
+    """返回 (usages, stats)：usages=[(code, level_or_None, 文件:行)]，stats=覆盖率。
+
+    覆盖率口径：**实际决定诊断内容的点**。除了 `diag_*` 直接调用，还包括
+    「带 code 参数并把它透传给 diag_*_c」的格式化辅助出口的调用点
+    （当前是 lang_parser 的 fail、lang_exec 的 exec_fail、expr 的 perr）——
+    这些调用点握着码字面量，却不是 diag_* 调用，漏计会让覆盖率严重失真
+    （TC-075）。识别用结构特征而不写死函数名：形参含 `const char *code`、
+    函数体里出现 `diag_*_c`。
+    """
     usages, total, coded = [], 0, 0
     defn = re.compile(r"\b(?:static\s+)?void\s+(?:diag_\w+|diag_tool_error_c)\s*\(")
+    wrapper_def = re.compile(
+        r"\b(?:static\s+)?(?:bool|void)\s+(\w+)\s*\(([^;{]*)\)\s*\{")
     for path in sorted((ROOT / "src").glob("*.c")):
         raw = path.read_text(encoding="utf-8")
         # 函数定义也是 `diag_xxx(` 形态，先抹成占位，避免被当成调用点计数
         text = defn.sub("void_def(", strip_comments(raw))
         total += len(TOTAL_CALL.findall(text))
         coded += len(CODED_CALL.findall(text))
+        for m in wrapper_def.finditer(text):
+            name, params = m.group(1), m.group(2)
+            body = text[m.end():m.end() + 1200]
+            if "const char *code" not in params.replace("  ", " "):
+                continue
+            if not re.search(r"\bdiag_(?:error|warn|note)_c", body):
+                continue
+            calls = len(re.findall(r"(?<![A-Za-z0-9_])" + name + r"\s*\(",
+                                   text)) - 1  # 减掉定义本身
+            total += calls
+            coded += calls
         for m in CALL_RE.finditer(text):
             line = text[: m.start()].count("\n") + 1
             usages.append((m.group(2), LEVEL_OF[m.group(1)], f"{path.name}:{line}"))
@@ -239,6 +260,12 @@ def render(entries, stats, usages):
         f"| 阶段前缀 | {len({c[:2] for c, _, _ in entries})} / {len(PREFIXES)} |",
         "",
         "未打码的诊断按 `error: <消息>` 输出，用户可见格式与打码前完全一致。",
+        "",
+        "调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括",
+        "带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是",
+        "`lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的",
+        "`perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率",
+        "严重失真（TC-075 补入，分母 496 → 586）。",
         "",
         "## 3. 码表",
         "",
