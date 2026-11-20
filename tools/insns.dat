@@ -1643,12 +1643,12 @@ fxch      st     X87.D9:C8+st -
 ffree     st     X87.DD:C0+st -
 fnstsw    void   FIXED.DFE0 -
 fnstsw    ax     FIXED.DFE0 -
-fnstsw    m16!   X87.DD:7/m -
+fnstsw    m16    X87.DD:7/m -
 fstsw     void   FIXED.9BDFE0 -
 fstsw     ax     FIXED.9BDFE0 -
-fstsw     m16!   X87.WAIT.DD:7/m -
-fnstcw    m16!   X87.D9:7/m -
-fldcw     m16!   X87.D9:5/m -
+fstsw     m16    X87.WAIT.DD:7/m -
+fnstcw    m16    X87.D9:7/m -
+fldcw     m16    X87.D9:5/m -
 
 # ---------------- x87 条件移动（FCMOVcc） ----------------
 
@@ -2264,7 +2264,10 @@ $cmovcc gprW,gprmW  GPR.0F:{p}/r i686
 
 
 $group setcc {seto:0, setno:1, setb:2, setc:2, setnae:2, setae:3, setnb:3, setnc:3, sete:4, setz:4, setne:5, setnz:5, setbe:6, setna:6, seta:7, setnbe:7, sets:8, setns:9, setp:A, setpe:A, setnp:B, setpo:B, setl:C, setnge:C, setge:D, setnl:D, setle:E, setng:E, setg:F, setnle:F}
-$setcc gprm8  GPR.0F:9{p:X}/0 i386
+# 唯一的 m8 形式，宽度不必写（ADR-0054 D7 / TC-069）：`setz [rax]` = 0F 94 00。
+# 不能用 gprm8——它是「共享宽度」，单操作数场景宽度无处可来，而且被
+# inc/dec/neg/not/imul/mul/div/idiv 共用，那些是真多解。
+$setcc r8/m8  GPR.0F:9{p:X}/0 i386
 
 # ---------------- AVX-512 基础：位逻辑、掩码传送 ----------------
 # EVEX.NDS 打包整数位逻辑（vzx 族：xmm/ymm/zmm 等宽）

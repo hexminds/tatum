@@ -350,6 +350,14 @@ static const DecCase DEC_CASES[] = {
      * `mov word [rax], es` 重编会多出 `66`。 */
     {64, "8C 00", "db 0x8C, 0x00", true},
     {64, "48 8C 00", "db 0x48, 0x8C, 0x00", true},
+
+    /* --- TC-069：宽度可推断的内存操作数不再强制标注（ADR-0054 D7） ---
+     * 汇编侧 `setz [rax]` / `fldcw [rax]` 现在直接可写；反汇编仍输出
+     * 显式宽度（字节自描述），所以这一组要同时验往返。 */
+    {64, "0F 94 00", "sete byte [rax]", true},
+    {64, "0F 92 00", "setb byte [rax]", true},
+    {64, "D9 28", "fldcw word [rax]", true},
+    {64, "DD 38", "fnstsw word [rax]", true},
     /* 判据护栏：`/s` + 两侧宽度不等**不等于**「汇编不出」。这几个形式
      * 的宽度由 `F3` / 固定的 `m32`·`m64` 定，`gw` 不参与，往返正常；
      * 把宽度差的判据放宽到向量族会立刻在这里红。 */

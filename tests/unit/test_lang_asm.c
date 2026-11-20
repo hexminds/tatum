@@ -1669,8 +1669,26 @@ static void run_tests(void) {
         asm_ok("sets byte [rbx + 1]\n", w, sizeof w);
     }
     asm_fail("setz eax\n");
-    asm_fail("setz [rax]\n");     /* 内存目标缺少宽度前缀 */
+    asm_fail("setz word [rax]\n");   /* 唯一的宽度档是 m8 */
     asm_fail("setz al, bl\n");
+    /* 裸内存：唯一 m8 形式，宽度不必写（ADR-0054 D7 / TC-069）。
+     * `gprm8` 不能改成这样——它被多宽度助记符共用，那些是真多解。 */
+    {
+        const unsigned char w[] = {0x0F, 0x94, 0x00};
+        asm_ok("setz [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x92, 0x00};
+        asm_ok("setb [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x9F, 0x00};
+        asm_ok("setnle [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x94, 0x43, 0x01};
+        asm_ok("setz [rbx + 1]\n", w, sizeof w);
+    }
     {
         const unsigned char w[] = {0x0F, 0x42, 0xC3}; /* cmovc = cmovb */
         asm_ok("cmovc eax, ebx\n", w, sizeof w);
@@ -2990,6 +3008,25 @@ static void run_tests(void) {
         const unsigned char w[] = {0xD9, 0x28};
         asm_ok("fldcw word [rax]\n", w, sizeof w);
     }
+    /* 裸内存：x87 控制字/状态字在硬件上只有 m16 一档，宽度不必写
+     * （ADR-0054 D7 / TC-069）。`fstsw` 的 WAIT 变体自带 9B。 */
+    {
+        const unsigned char w[] = {0xD9, 0x28};
+        asm_ok("fldcw [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0x38};
+        asm_ok("fnstcw [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0x38};
+        asm_ok("fnstsw [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0xDD, 0x38};
+        asm_ok("fstsw [rax]\n", w, sizeof w);
+    }
+    asm_fail("fldcw dword [rax]\n");   /* 只有 m16 一档 */
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

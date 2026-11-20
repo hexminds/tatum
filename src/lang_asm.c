@@ -4059,7 +4059,17 @@ static int match_gpr_desc(const Operand *op, const InsnOpDesc *d, int *gw) {
             return MATCH_KIND;
         }
         if (op->width == 0) {
-            return (d->flags & OPF_FIXED_SRC) ? MATCH_NEED_SIZE : MATCH_OK;
+            if (d->flags & OPF_FIXED_SRC) {
+                return MATCH_NEED_SIZE;
+            }
+            /* 宽度由形式唯一确定的类型词（`r8/m8`）：把声明的宽度补进
+             * 共享宽度。不补的话发射阶段 width == 0，`setz [rax]` 会报
+             * `operand size required`——与 `setz al` 的寄存器分支不一致。
+             * 现有 GPATH 类型词的 mem_w 全是 0，所以这一支只服务新词。 */
+            if (d->mem_w > 0) {
+                *gw = d->mem_w;
+            }
+            return MATCH_OK;
         }
         if (op->width != 1 && op->width != 2 && op->width != 4 &&
             op->width != 8) {

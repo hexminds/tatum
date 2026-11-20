@@ -148,6 +148,18 @@ TYPE_WORDS = {
                 K_VPATH, 0, 4, 0, 0, E_GPR, E_GPR, H_DWQ),
     "r64":     ("INSN_OP_R64", "64 位通用寄存器",
                 K_VPATH, 0, 8, 0, 0, E_GPR, E_GPR, H_DWQ),
+    # 8 位通用寄存器或 8 位内存：内存侧宽度**可由形式推出**，不必写前缀。
+    # 与 r32/m8 同族，只是 reg_w = 1；服务 setcc（唯一 m8 形式）。
+    # 不能复用 gprm8：那是「共享宽度」，宽度要等另一个操作数给，单操作数
+    # 场景无处可来；而 gprm8 还被 inc/dec/neg/not/imul/mul/div/idiv 共用，
+    # 那些是**真多解**（各有 gprmW 的 16/32/64 档），改它会静默取 8 位。
+    # err_width 用 E_GPR 而不是同族的 E_VEC：后者会把 `setz eax` 报成
+    # 「must be a xmm register」（r32/m8 那几个也有同样的瑕疵，不在本卡范围）。
+    # kind 必须是 GPATH 而不是 VPATH 的 r 族：VPATH 的寄存器分支只校验、
+    # **不设共享宽度**，`setz al` 到发射阶段会因 width == 0 报
+    # `operand size required`。GPATH 的寄存器分支本来就会写 `*gw`。
+    "r8/m8":   ("INSN_OP_R8_M8", "8 位通用寄存器或 8 位内存（宽度由形式确定）",
+                K_GPATH, 0, 1, 0, 1, E_GPR_REGMEM, E_GPR, H_BYTE),
     "r16/m16": ("INSN_OP_R16_M16", "16 位通用寄存器或 16 位内存",
                 K_VPATH, 0, 2, 0, 2, E_VEC_MEM, E_VEC, H_WORD),
     "r32/m8":  ("INSN_OP_R32_M8", "32 位通用寄存器或 8 位内存",
@@ -366,7 +378,9 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
 # 宽度前缀，否则 `fld [eax]` 无法知道是 m32 还是 m64；环境块与状态块
 # （fldenv/fstenv/frstor/fsave）的尺寸随操作数尺寸变化，不是数值宽度，
 # 用不限宽的 `m`，源码也不写前缀（与 NASM 一致）。
-X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m"}
+# `m16`（可省略前缀）只给控制字/状态字那一对：fldcw/fnstcw 在硬件上只有
+# m16 一档，前缀无处可推错（TC-069 / ADR-0054 D7「宽度唯一不强制标注」）。
+X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m", "m16"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3}
