@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.50
+version: 0.51
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -76,10 +76,13 @@ NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、
 3. **字节码中间表示**：`insns.pl` 把编码字符串编译成压缩字节码
    （`insnsb.c`），`assemble.c` 中的解释器执行——编码可以是任意字节
    序列，不受固定字段约束。
-4. **评分匹配而非首匹配**：`matches()` 对全部模板打分（`MOK_GOOD`/
-   `MOK_FUZZYn`），配合 `OPT`/`SM`/`ND`/`SDWORD` 旗标做选择；短立即数
-   形式靠 `ib,s` 声明，`-O0/-O1/-Ox` + `strict` 关键字控制（手册
-   2.1.24、3.7 节）。
+4. **首匹配 + 尺寸约束求交**：`matches()` 返回分类错误码而不是分数
+   （`MOK_FUZZYn` 是死枚举），选择靠 `find_match()` 的 `if (m > merr)`
+   取先到者；真正的强项是 `smsize &= isize[i]` 对尺寸**求交再判唯一**
+   （`!is_power2(smsize)` 就拒绝自行挑选）。另有 `OPT`/`SM`/`ND`/`SDWORD`
+   旗标；短立即数形式靠 `ib,s` 声明，`-O0/-O1/-Ox` + `strict` 控制
+   （手册 2.1.24、3.7 节）。见
+   [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md)。
 5. **寄存器数据驱动**：`x86/regs.dat` 声明寄存器及类别（含范围展开
    `r8-31b`）。
 6. **伪指令也在数据里**：DB/DW/RESB/INCBIN/EQU 都是 `insns.dat` 的行。
@@ -127,6 +130,13 @@ tatum 占优：
   推断回退），不能当作「NASM 有评分」的依据——详见
   [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md)
   §2.3。
+- **消除歧义的三条路线**（MASM 提供了第三种）：tatum 靠人守行序 + 生成器
+  校验，NASM 靠尺寸约束求交后判唯一，MASM 靠**拒绝汇编**
+  （`A2023 instruction operand must have size`：宽度定不下来就报错，不在
+  候选里挑一个）。三家都不做评分，MASM 连「多候选同分」这一步都不存在。
+  代价是它拒收 `call [rax]`/`inc [rax]`/`setz [rax]`/`fld [rax]` 一类写法。
+  见 [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md)
+  §8。
 - **固定字段 vs 字节码**：`InsnForm` 的 21 个字段标签联合简单直白，
   但字段增删脆弱（2026-11-10 修复的 `Form()` 构造参数错位即此类：
   头文件仍能编译、损坏静默入库）；NASM 字节码规避了结构漂移，代价

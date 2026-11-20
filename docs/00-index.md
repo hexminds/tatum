@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -87,6 +87,7 @@ source_of_truth: true
 | 报告 | [`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md) | IBM 5150 BIOS 移植的完整验证：8KB ROM 语义等价、530 组编码差异归因、33 字节布局漂移拆解、三条缺陷的成因（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) | 与 NASM 的**差距与改进落地**报告：功能/编码长度/架构/性能四面的实测清单，逐项标注已修（TC-032～TC-035、ADR-0031～0034）与未修，含 NASM 自身缺陷的判责记录（非权威） | Draft | 否（报告） |
 | 报告 | [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md) | **真实语料验收**：libjpeg-turbo SIMD 汇编 91 文件 / 36,881 行（32 位 i386 + 64 位 x86_64），tatum 预处理 + NASM 汇编的端到端对拍（原样 0/71，去 `.nolist` 后 71/71 字节相同），含指令混合探针与 `vmovq` 实机判定（非权威） | Draft | 否（报告） |
+| 报告 | [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md) | **MASM 匹配模型考察**（VS 2026 / ml64 14.51，无公开源码，走诊断串表 + 行为探针 + 三方对拍）：MASM 既不评分也不报歧义，宽度定不下来就 `A2023` 拒收；三家对裸内存三种答案（`inc [rax]` NASM 发 `FE 00`、MASM/tatum 报错）；`8C`/`8E` 的等价编码三家各异，跨家字节对拍必须按家分开（非权威，落地结论待 ADR） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md) | **NASM 匹配模型调研**：`MOK_FUZZY*` 评分是死枚举（2024-08 删掉了能用的尺寸推断回退、留下的刻度从未赋值）、实际是首匹配、真正的强项是尺寸约束求交 + 唯一性判定；给出「匹配 / 选择 / 编码」三层职责与 `prio` 声明的判据（非权威，落地结论待 ADR） | Draft | 否（报告） |
 
 **对比测试报告的登记规则**：今后所有「与 NASM（或其它实现）的对比、对拍、

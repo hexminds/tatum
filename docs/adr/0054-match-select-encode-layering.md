@@ -2,7 +2,7 @@
 title: 匹配 / 选择 / 编码三层职责与宽度默认的取证方式
 doc_id: ADR-0054
 adr_id: ADR-0054
-version: 0.2
+version: 0.3
 status: Proposed
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -194,6 +194,7 @@ admissible size set（或等价旗标），再谈唯一性判定。这一步会�
 | 运行时静默试编当选择器 | 需 silent emit 路径；把「谁赢」变成运行期推断，诊断无法复现 |
 | 给操作数宽度定全局秩 | 反例成对：`push [rax]` 取宽（模式默认）、`mov [rax], es` 取窄（`66 8C 00`），取向相反 |
 | 继续靠注释维持行序 | 缺口成本已发生（TC-067 的宽度归属只能靠读注释发现），且无法校验 |
+| MASM 式「宽度定不下来就拒绝汇编」（`A2023 instruction operand must have size`） | 三家里最便宜的一条路（只需判「宽度定了没有」，不需证「两候选等价」），但会把 `call [rax]`/`inc [rax]`/`setz [rax]`/`fld [rax]` 全部变成硬错误——语法收窄一代，与「宁宽勿窄」的既有口径矛盾。**只借它的诊断分级，不借它的拒收口径** |
 
 ## 4. 落地阶段
 
@@ -248,6 +249,32 @@ S2 的验收里那条「故意重排能让它红」是**负向验收**，不能�
 - **任何 `-O` 级开关**（见 D5）。
 
 ## 9. 修订记录
+
+### 0.3（2026-11-20，MASM 取证后）
+
+补上第三家的实证（[`comparison/masm-matching-model-2026-11.md`](../comparison/masm-matching-model-2026-11.md)，
+VS 2026 / `ml64 14.51.36260.0`，无公开源码，走诊断串表 + 行为探针 + 三方
+对拍）。**结论不变，但三条判据被具体化：**
+
+1. **「不评分」从两家变三家**：MASM 的 34 条 `instruction/operand` 诊断里
+   没有 `ambiguous`/`best match`/`score` 一类串；宽度定不下来直接
+   `A2023`。三家对歧义的处理是三种手段（tatum 行序 / NASM 求交判唯一 /
+   MASM 拒收），**没有一家评分**——§3 首行否决理由由「无参照实现」升级为
+   「三家均无」。
+2. **`equivalent` 的判定口径改为「同一 iced 码」**（比 D2 原先设想的
+   silent 试编便宜一个数量级）：`8C 00` 与 `66 8C 00` 是两条不同 iced 码
+   （`MOV_R32M16_SREG` / `MOV_RM16_SREG`），故**不是**等价，只是「内存语义
+   相同」；而 `mov eax, ebx` 的 `8B C3` 与 `89 D8` 都是 `MOV_R32_RM32`，
+   才是真等价。
+3. **D2 的见证套件加三格**：`mov word [rax], es`、`mov dword [rax], es`、
+   `mov eax, ebx`——这三格三家字节各不相同（MASM `8C 00` / NASM `8C 00` /
+   tatum `66 8C 00`；方向位 `8B C3` vs `89 D8`），一旦有人按别家字节
+   「修正」tatum，只有 golden 能挡住。
+
+**新增候选项（并入 S2，不改字节）**：把 `match_insn_op` 的返回值从
+`MATCH_OK / MATCH_KIND / MATCH_WIDTH` 扩成分级错误码（类型不匹配 / 宽度
+不可定 / 宽度冲突 / 能力门控 / 立即数值域），对应 MASM 前两段诊断。纯诊断
+收益，不动编码路径。
 
 ### 0.2（2026-11-20，提出当日）
 
