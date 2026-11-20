@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -1320,7 +1320,10 @@ symbol            refs
   `fsincos`/`fpatan`），以及 `fnstsw`/`fstsw`/`fnstcw`/`fldcw`/
   `finit`/`fninit`/`fclex`/`fnclex`/`fwait`/`fnop`/`fdecstp`/
   `fincstp`。x87 内存操作数必须书写宽度前缀（浮点
-  `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`）。
+  `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`），
+  **例外是控制字/状态字四条**（`fldcw`/`fnstcw`/`fnstsw`/`fstsw`）：
+  硬件只有 m16 一档，前缀可省略（`fldcw [rax]` = `D9 28`，
+  ADR-0054 D7 / TC-069）。
 - SSE 标量/打包指令带有最低扩展要求（`movss`、`addps` 等为 SSE，
   `movsd`、`addpd`、打包转换与打包整数指令为 SSE2，`roundss`/
   `roundsd`/`roundps`/`roundpd`、`blend*`、`pblend*`、`dpps`/`dppd`、
@@ -1398,11 +1401,14 @@ symbol            refs
     `qps`/`qd` 为 4，`dpd`/`dq`/`qpd`/`qq` 为 8），与变址元素宽度
     无关。
 - 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
-  时（如 `inc [rax]`、`mov [rax], 1`），必须书写 `byte`/`word`/
-  `dword`/`qword`/`tword` 前缀，缺失时报 `operand size required`。
-  浮点助记符可由助记符推导内存宽度；`cvtsi2ss`/`cvtsi2sd` 与
-  `vcvtsi2ss`/`vcvtsi2sd` 的内存源及所有 x87 内存操作数仍必须显式
-  书写宽度前缀。`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的内存源按
+  时，若该助记符的内存形式**只有一档宽度**（`setz` 只能 m8、`fldcw`
+  只能 m16），前缀可省略，宽度由形式确定（ADR-0054 D7 / TC-069）；
+  存在多档时必须书写 `byte`/`word`/`dword`/`qword`/`tword` 前缀
+  （`inc [rax]`、`mov [rax], 1`、`fld [rax]`），缺失时报
+  `operand size required`。浮点助记符可由助记符推导内存宽度；
+  `cvtsi2ss`/`cvtsi2sd` 与 `vcvtsi2ss`/`vcvtsi2sd` 的内存源、以及
+  x87 的**数值**形式仍必须显式书写宽度前缀。
+  `vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的内存源按
   256 位处理（无 128/256 位宽度前缀可写）。
 - 立即数形式选择：ALU 立即数同时支持 `83 /N ib` 短形式与
   `81 /N iz` 宽形式，`imul` 支持 `6B /r ib` 与 `69 /r id`，

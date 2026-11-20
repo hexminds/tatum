@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.52
+version: 0.53
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -254,6 +254,51 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-20：宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）
+
+ADR-0054 D7 定了「真多解必须报错、宽度唯一不强制标注」，但当时只停在
+口径上：`setz [rax]`、`fldcw [rax]` 仍报 `operand size required`，
+`fnstsw [rax]` / `fstsw [rax]` 更差——报 `operand 1 of 'fnstsw' must be
+'ax'`（`ax` 形式在同一位置先失配，把诊断抢走了）。本批按 D7 收口。
+
+**枚举口径**（`temp/mem_width_survey.py`，纯黑盒）：对全部 1204 个助记符
+试 `mn [rax]`，失败的再试 `byte`/`word`/`dword`/`qword` 四种前缀，取
+「恰好一种能编」者。
+
+| 类别 | 助记符 | 处置 |
+| --- | --- | --- |
+| **宽度唯一（34）** | 30 条 `setcc`（m8）；`fldcw`/`fnstcw`/`fnstsw`/`fstsw`（m16） | 放开 |
+| **真多解（29）** | `inc`/`dec`/`neg`/`not`/`imul`/`mul`/`div`/`idiv`（b/w/d/q）；`fadd`/`fcom`/`fcomp`/`fdiv`/`fdivr`/`fld`/`fmul`/`fst`/`fstp`/`fsub`/`fsubr`（d/q）；`fi*`（w/d） | 保持报错 |
+
+其余 1099 个助记符不适用（多操作数、无内存形式、需要向量/MMX 操作数），
+其中多操作数场景本来没有缺口——`cmovz eax, [rax]` 靠共享宽度已可编，
+`movzx eax, [rax]` 报错是对的（源可为 byte 或 word）。
+
+**落法**：
+
+1. **新增类型词 `r8/m8`**（`K_GPATH, reg_w = 1, mem_w = 1`），只给
+   `$setcc` 用。**不能改 `gprm8`**：它被上表「真多解」里 8 条 GPR
+   助记符共用，改成「默认 8 位」会让 `inc [rax]` 静默编出 `FE 00`，
+   与 BUG-023 同类（标注不生效且不报错）。
+   - kind 必须是 **GPATH** 而不是 r 族的 VPATH：VPATH 的寄存器分支只
+     校验、**不写共享宽度**，`setz al` 到发射阶段会因 `width == 0` 报
+     `operand size required`（首版就踩了这个）。
+   - GPATH 的裸内存分支补一条 `if (d->mem_w > 0) *gw = d->mem_w;`。
+     现有 GPATH 类型词的 `mem_w` **全是 0**，所以该分支只服务新词。
+   - `err_width` 取 `E_GPR` 而不是同族的 `E_VEC`：后者把 `setz eax`
+     报成「must be a xmm register」（`r32/m8` 那几个有同样瑕疵，不在
+     本卡范围）。
+2. **x87 四条数据行 `m16!` → `m16`**（`m16` 类型词早就有，语义正是
+   「宽度前缀可省略」）；`X87_MEM_TYPES` 白名单加 `m16`，否则
+   `X87 /m` 形式的生成期校验直接拒绝。
+
+**反汇编零改动**：渲染仍输出显式宽度（`sete byte [rax]`、`fldcw word
+[rax]`），往返不变；`9B DD 38` 仍被拆成 `fwait` + `fnstsw`，与 `fstsw`
+的汇编结果互逆。
+
+**计数**：类型词 83 → **84**；形式 2462、助记符 1204 均不变；
+`test_lang_asm` 8546 → **8564**、`test_lang_disasm` 1512 → **1524**。
 
 ### 2026-11-20：段寄存器传送的 32/64 位形式（TC-067 / ADR-0018 D3/D4）
 

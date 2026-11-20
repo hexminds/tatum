@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.120
+version: 0.121
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4955,3 +4955,50 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   `memory_size` = 2）；它把语义等价的 `8B C3` 与 `89 D8` 分成
   `MOV_R32_RM32` / `MOV_RM32_R32` 两条码，按「同一 iced 码」判等价会直接
   判反。0.3 的该条已撤回。
+
+### 2026-11-20 宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）
+
+**修改内容**：ADR-0054 D7 的「宽度唯一不强制标注」从口径变成实现。
+
+- `tools/gen_insn_tables.py`：新增类型词 `r8/m8`（`K_GPATH, reg_w = 1,
+  mem_w = 1`）；`X87_MEM_TYPES` 白名单放行 `m16`。
+- `tools/insns.dat`：`$setcc gprm8` → `$setcc r8/m8`；`fldcw`/`fnstcw`/
+  `fnstsw`/`fstsw` 四条 `m16!` → `m16`。
+- `src/lang_asm.c`：GPATH 的裸内存分支补 `if (d->mem_w > 0) *gw = d->mem_w;`
+  ——不补的话发射阶段 `width == 0`，`setz [rax]` 仍报 `operand size required`。
+- 单测：setcc 族四条见证 + `setz word`/`setz eax` 负例；x87 四条见证 +
+  `fldcw dword` 负例；反汇编四条往返用例。
+
+**范围**：`insns.dat` / 生成器 / 一处匹配分支 / 单测。类型词 83 → **84**，
+形式 2462、助记符 1204 不变。
+
+**判据**：黑盒枚举全部 1204 个助记符（`temp/mem_width_survey.py`）——
+`mn [rax]` 失败的再试四种宽度，取「恰好一种能编」者。
+
+| 类别 | 数量 | 助记符 |
+| --- | --- | --- |
+| 宽度唯一 | 34 | 30 条 `setcc`（m8）；`fldcw`/`fnstcw`/`fnstsw`/`fstsw`（m16） |
+| 真多解 | 29 | `inc`/`dec`/`neg`/`not`/`imul`/`mul`/`div`/`idiv`、x87 数值形式 d/q、`fi*` 的 w/d |
+
+NASM 对这两族全接受（`setz [rax]` = `0F 94 00`、`fldcw [rax]` = `D9 28`）；
+MASM 收 `fldcw` 却拒 `setz`（`A2023`），差别只在它的表里登记了几个尺寸——
+正是 D7 要纠的偏差。`inc [rax]` 三家分歧最大（NASM 静默取最窄 `FE 00`），
+tatum 保持报错。
+
+**踩坑**：
+
+- **kind 用 GPATH 而不是同族的 VPATH**。VPATH 的寄存器分支只校验、不写
+  共享宽度，`setz al` 匹配通过但发射时 `width == 0`，报 `operand size
+  required`——首版把 5 条既有 `setcc` 寄存器用例全打红（`6 of 8558`）。
+- **`gprm8` 一个字节都不能动**。它被上表「真多解」里的 8 条 GPR 助记符
+  共用，改成「默认 8 位」会让 `inc [rax]` 编出 `FE 00`，与 BUG-023 同类。
+- **`fnstsw [rax]` 原先报的是「must be 'ax'」**，不是 `operand size
+  required`——`ax` 形式在同一位置先失配，把诊断抢走了。首版枚举只按
+  `operand size required` 过滤，漏了这两条，换成「裸内存失败即收」才抓到。
+
+**执行命令与结果**：`tools/build.sh -c debug --test` → **245/245**；
+`test_lang_asm` 8546 → **8564**、`test_lang_disasm` 1512 → **1524**；
+全量往返零回退；五道文档门禁全绿。
+
+**遗留**：`r32/m8`/`r64/m8`/`r16/m16` 的 `err_width` 仍是 `E_VEC`，写错
+宽度会报「must be a xmm register」（本卡只修了新词 `r8/m8`）。
