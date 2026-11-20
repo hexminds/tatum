@@ -4277,14 +4277,17 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
         /* 段寄存器：宽度同为 2，但要靠 sreg 标志与通用寄存器区分。
          * 段寄存器固有 16 位宽度，因此参与形式内的共享宽度——否则
          * `mov ax, es` / `mov word [bx], es` 会因另一操作数不提供宽度
-         * 而落到「operand size required」。 */
+         * 而落到「operand size required」。
+         * 但它是**回填**而不是**强制**：`8C` 方向的写出宽度由 r/m 决定
+         * （`mov dword [rax], es` = `8C 00`、`mov qword [rax], es` =
+         * `48 8C 00`，TC-067 / ADR-0018 D3），另一操作数已经给了宽度时
+         * 就按它来——判 `!= 2` 会把这两种写法误判成宽度冲突。 */
         if (op->kind != OP_REG || !op->reg || !op->reg->sreg) {
             return MATCH_KIND;
         }
-        if (*gw && *gw != 2) {
-            return MATCH_WIDTH;
+        if (!*gw) {
+            *gw = 2;
         }
-        *gw = 2;
         return MATCH_OK;
     case OPK_SFIX:
         return op->kind == OP_REG && op->reg && op->reg->sreg &&
@@ -4403,6 +4406,19 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     }
 
     int width = gw;
+    /* `8C` 的写出宽度由 r/m 侧决定，段寄存器只「回填、不覆盖」共享宽度
+     * （`OPK_SREG` 在 gw 已有时不写 2）。共享宽度最终由段寄存器给出 2 时
+     * 要在这里改成 r/m 的类型词宽度：`mov eax, es` 是 4（不发 66）、
+     * `mov rax, es` 是 8（发 REX.W）。`8E` 方向不受影响——它的 r/m 侧
+     * 是源，位宽不改变编码，宽度仍取 2（`N66` 不发 66）。
+     * 判据取「reg 侧是段寄存器且 rm 侧的类型词自带宽度」，不做助记符特判。 */
+    if (f->modrm == 3 && reg_idx >= 0 && rm_idx >= 0 &&
+        INSN_OP_DESCS[f->ops[reg_idx]].kind == OPK_SREG) {
+        const InsnOpDesc *rd = &INSN_OP_DESCS[f->ops[rm_idx]];
+        if (rd->kind == 0 && rd->reg_w > 0 && rd->mem_w > 0) {
+            width = rd->reg_w;
+        }
+    }
     if (width == 0 && f->modrm == 5) {
         /* /f：操作码完全固定、没有 ModRM，操作数只参与匹配。操作数宽度
          * 由固定寄存器操作数给出（al=1、ax=2），只用于宽度校验与

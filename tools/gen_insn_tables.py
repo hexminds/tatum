@@ -311,6 +311,11 @@ TYPE_WORDS = {
                 K_MOFFS, F_MEM_ONLY, -1, 0, 2, E_MEM, E_MEM, H_WORD),
     "moffs32": ("INSN_OP_MOFFS32", "32 位绝对地址内存（A1/A3 + 0x66）",
                 K_MOFFS, F_MEM_ONLY, -1, 0, 4, E_MEM, E_MEM, H_DWORD),
+    # 64 位源、16 位内存（`mov es, rax`）：`r32/m16` 的 64 位版。
+    # `8E` 只取源的低 16 位，位宽不改变编码，所以数据行配 `D64`
+    # （宽度 8 但**不发 REX.W**，ADR-0018 D4 / TC-067）。
+    "r64/m16": ("INSN_OP_R64_M16", "64 位通用寄存器或 16 位内存（8E 的 64 位源）",
+                K_VPATH, 0, 8, 0, 2, E_VEC_MEM, E_VEC, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。

@@ -711,6 +711,12 @@ static bool width_ok(const Ctx *c, const InsnForm *f, int w) {
         if (c->bits != 64) {
             return false;
         }
+        /* `0x66` 与 64 位操作数互斥：它能压过的只有 32/16 位缺省尺寸。
+         * 少了这一条，`66 8E C0`（`8E` 的 `r64/m16` 行不发 REX.W）会被认成
+         * `mov es, rax`，重编却吐出 `8E C0`。 */
+        if (c->has66) {
+            return false;
+        }
         /* d64 的 64 位形式默认就是 8 字节，不发 REX.W。 */
         return f->d64 ? !rex_w(c) : rex_w(c);
     }
@@ -2350,6 +2356,12 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 } else if (pass == 1 && f->kind != 1) {
                     /* 第二趟只给传统形式（SSE 已经在第一趟试过）。 */
                 } else if (f->pp != 0) {
+                    continue;
+                }
+                /* 第二趟把 66 摘掉当「纯前缀」——但 `N66` 形式（`8E`/`arpl`）
+                 * 的位宽不随 66 变，摘掉之后匹配是假匹配：`66 8E C0` 会解成
+                 * `mov es, ax`，重编却吐出 `8E C0`。此时让 66 走 `db`。 */
+                if (pass == 1 && c.has66 && f->no66) {
                     continue;
                 }
                 Ctx  trial = t;
