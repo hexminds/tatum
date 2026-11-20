@@ -1133,7 +1133,7 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out) {
 
     lang_module_init(out);
     if (!toks || toks->n == 0) {
-        diag_error_at(file, 1, 1, "empty token stream");
+        diag_error_c_at("PA001", file, 1, 1, "empty token stream");
         return false;
     }
 
@@ -1191,7 +1191,7 @@ bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
 
     *out = NULL;
     if (n == 0) {
-        diag_error_at(file, 1, 1, "expected expression");
+        diag_error_c_at("PA002", file, 1, 1, "expected expression");
         return false;
     }
     buf = (LangTok *)malloc((n + 1) * sizeof *buf);
@@ -1223,7 +1223,7 @@ bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n,
 
     *out = NULL;
     if (n == 0) {
-        diag_error_at(file, 1, 1, "expected statement");
+        diag_error_c_at("PA003", file, 1, 1, "expected statement");
         return false;
     }
     buf = (LangTok *)malloc((n + 1) * sizeof *buf);

@@ -36,3 +36,31 @@ DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终�
 DIAG_CODE(IO002, error, 写入标准输出失败)
 DIAG_CODE(IO003, error, 无法创建或打开输出文件)
 DIAG_CODE(IO004, error, 写入输出文件失败)
+
+/* ---------------- LX：词法与记号 ---------------- */
+DIAG_CODE(LX001, error, 字符串字面量在行末或输入结束前没有闭合（两个前端的词法共用）)
+DIAG_CODE(LX002, error, 块注释没有闭合（两个前端的词法共用）)
+DIAG_CODE(LX003, error, 数值字面量非法（进制前缀后无数字、出现非法数字字符或尾随标识符字符）)
+DIAG_CODE(LX004, error, 出现不能构成任何记号的字符)
+
+/* ---------------- PA：语法 ---------------- */
+DIAG_CODE(PA001, error, 输入为空：记号流里没有任何语句)
+DIAG_CODE(PA002, error, 该位置期望一个表达式)
+DIAG_CODE(PA003, error, 该位置期望一条语句)
+
+/* ---------------- EX：执行、求值与宏展开 ---------------- */
+DIAG_CODE(EX001, error, 数值字面量里出现与进制不符的数字字符)
+DIAG_CODE(EX002, error, 数值字面量超出 64 位范围)
+DIAG_CODE(EX003, error, 数值字面量只有进制前缀而没有数字)
+DIAG_CODE(EX004, error, 表达式里使用了非单引号形式的字符常量)
+DIAG_CODE(EX005, error, 字符常量为空（两个单引号之间没有内容）)
+DIAG_CODE(EX006, error, 字符常量超过 8 字节)
+DIAG_CODE(EX007, error, 表达式引用了未定义的标识符)
+DIAG_CODE(EX008, error, 表达式里出现不该在此处的记号)
+DIAG_CODE(EX009, error, 表达式解析完毕后还有多余的记号)
+DIAG_CODE(EX010, error, 表达式为空)
+DIAG_CODE(EX011, error, 移位计数不在 0..63 之间（求值器与表达式解析共用）)
+DIAG_CODE(EX012, error, 除数为零（lang 前端求值器；preproc 侧除零经 perr 出口，尚未打码）)
+DIAG_CODE(EX013, error, 除法结果溢出（INT64_MIN 除以 -1，lang 前端求值器）)
+DIAG_CODE(EX014, error, 表达式里出现不支持的运算符)
+DIAG_CODE(EX015, note, 宏或 #expr 展开的回溯链附注（不计入错误/警告计数）)

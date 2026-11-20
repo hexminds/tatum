@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.127
+version: 0.128
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5222,3 +5222,50 @@ Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消—�
 **未做的部分**（ADR-0056 D7、§6）：9 个前缀的 387 处调用点；按码抑制
 （`--no-warn-AS014` 一类，需另立 ADR 定作用域）；`too many errors` 那条终止
 说明刻意不带码（它描述诊断机制本身，不属于任何模块）。
+
+### 2026-11-21 诊断码推进第二批：`LX`/`PA`/`EX`（TC-074）
+
+**为什么是这批**：ADR-0056 D7 明确「其余模块按批推进」，用户在卡片里选了
+继续。这批的性质最接近机械劳动，但有一个**必须先查的约束**。
+
+**关键约束（查了才敢动手）**：`tests/lexer_diff/diff_lexer_dfa.py` 是仓库里
+唯一**逐字节比对诊断文本**的用例，它的正则写死
+
+```python
+C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
+```
+
+要求 `error: ` 后直接跟消息。给 `lang_lexer.c` 打码后 C 侧输出
+`error[LX003]: invalid numeric literal`，这个正则**匹配失败**，用例会以
+「C diagnostic not in file:line:col: error: format」报红——不是差一两个字节，
+是整条诊断被判格式不符。改法：正则加 `(?:\[[A-Z]{2}\d{3}\])?` 并把码整段吃掉，
+两边比对的仍只是「位置 + 消息正文」，JS 演示器不带码也不受影响。
+
+**范围边界（写进卡里才没跑偏）**：三个模块各有一个「格式化辅助出口」——
+`lang_parser.c` 的 `fail()`、`lang_exec.c` 的 `exec_fail()`、`expr.c` 的
+`perr()`。它们自己只做 `vsnprintf` + `diag_error_at(..., "%s", buf)`，共承载
+**93 个调用点**。给它们打码要改函数签名并动全部调用者，属结构性改动；
+本批只做**直接调用点**（28 处），这三个出口保持无码（D2 允许），
+留给下一批。
+
+**码族划分**（D8：同语义跨文件共用）：`LX001` 未结束字符串与 `LX002` 未结束
+块注释被 `lexer.c`（preproc）与 `lang_lexer.c`（lang）**共用**——同一含义、
+同一修复动作，不该按前端拆成两个码。`EX011` 移位计数越界同样被 `expr.c`
+与 `lang_eval.c` 共用。反之「意外记号」与「尾部多余记号」必须拆
+（`EX008`/`EX009`）：前者是位置不对，后者是多写了东西。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 码表 | `gen_diag_codes.py --check` | `OK 41 个码 / 77/496` |
+| 词法差分 | `ctest -R lexer_dfa_diff` | Passed 6.10s（100 条语料，Node 侧正常） |
+| 相关单测 | `test_lang_lexer` / `test_lang_parser` / `test_lang_exec` / `test_expand` | 全 Passed |
+| 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
+
+**验证时发现的一处文档偏差点**：`%if 1/0` 报的是 `error: division by zero`
+（**无码**），因为 preproc 的除零走 `expr.c` 的 `perr()` 出口，而 `EX012` 只在
+`lang_eval.c`（lang 前端求值器）里。已在 `.def` 的描述里注明适用范围，
+避免码表看起来覆盖了两侧。
+
+**未做**：三个辅助出口的 93 个调用点；`SY`/`OB`/`PP`/`AS`/`DS`/`DB` 六个前缀。

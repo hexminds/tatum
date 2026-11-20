@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.35
+version: 1.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -509,6 +509,19 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+33. **2026-11-21 诊断码推进第二批：`LX`/`PA`/`EX`（TC-074 / ADR-0056）**：
+    在既有机制下把三个前缀的直接调用点全部打码——`LX` 9 处 → 4 个码、
+    `PA` 4 处 → 3 个码、`EX` 18 处 → 15 个码，码表 19 → **41** 条，覆盖率
+    49/496（9.9%）→ **77/496（15.5%）**。行为零变化：除诊断行多出 `[码]`
+    外，文案、级别、退出码一字未动。**唯一连带改动是词法差分测试**：
+    `tests/lexer_diff/diff_lexer_dfa.py` 的 `C_ERR_RE` 原本要求 `error: `
+    后直接跟消息，打码后会把整条诊断判成「格式不符」；改为兼容
+    `error[LX003]: ` 并把 `[码]` 剥掉再与 JS 演示器比对，差分口径不变
+    （100 条语料仍逐字节一致）。**未打码的边界**：`lang_parser.c` 的
+    `fail()`、`lang_exec.c` 的 `exec_fail()`、`expr.c` 的 `perr()` 三个
+    格式化辅助出口共承载 93 个调用点，给它们加码需要改全部调用者，留给
+    下一批。验证：Debug/Release 各 **249/249**；`lexer_dfa_diff` Passed。
 
 32. **2026-11-21 诊断分级与稳定错误码（TC-073 / ADR-0056）**：把诊断从
     「格式稳定的散文」变成可机器匹配的契约。码空间为 `<两字母阶段前缀><三位
@@ -1803,11 +1816,13 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台验证」合并做，
    别单独装 LLVM——ADR-0055 §3 已否决一次）；压力基线（T-02）可独立补，
    口径是「峰值内存与超长行的实测数字」，不是计时。
-6. **诊断码只覆盖两个前缀（2026-11-21，TC-073 / ADR-0056）**：机制与
-   `CL`/`IO` 已落地，覆盖率 49/496（9.9%）。剩余 9 个前缀按批推进，建议
-   顺序 `LX`+`PA`（合计 11 处，用户最先撞到）→ `EX`（22 处）→ `OB`+`SY`
-   → `PP`（94 处）→ `AS`（296 处，最大头，放在粒度判断被前几批验证之后）。
-   每批只做一件事：给调用点换 `diag_*_c` 并追加码表条目，行为零变化。
+6. **诊断码还差 7 个前缀（2026-11-21，TC-073/074 / ADR-0056）**：`CL`/`IO`/
+   `LX`/`PA` 已全量，`EX` 只覆盖直接调用点，覆盖率 77/496（15.5%）。下一批
+   处理三个**格式化辅助出口**——`lang_parser.c` 的 `fail()`（32 处）、
+   `lang_exec.c` 的 `exec_fail()`（53 处）、`expr.c` 的 `perr()`（8 处）。
+   这批的性质与前面不同：要改辅助函数签名并动 93 个调用者，属结构性改动，
+   不是逐点加参数；改完 `EX`/`PA` 才算真全量。再往后 `SY`/`OB`（7 处）→
+   `PP`（94）→ `AS`（296，最大头）→ `DS`/`DB`。
 7. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
@@ -1909,8 +1924,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1500 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 108 份（`check_docs.py` 实测）；1740 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 56 条（另有 1 份模板） |
-| 诊断错误码 | 19 个（`CL001`–`CL015`、`IO001`–`IO004`）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **49/496（9.9%）**，`CL`/`IO` 已全量，其余 9 个前缀待推进（ADR-0056） |
+| 受控文档 | 108 份（`check_docs.py` 实测）；1742 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 56 条（另有 1 份模板） |
+| 诊断错误码 | 41 个（`CL`15 / `IO`4 / `LX`4 / `PA`3 / `EX`15）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **77/496（15.5%）**，`CL`/`IO`/`LX`/`PA` 已全量、`EX` 只覆盖直接调用点，其余 7 个前缀待推进（ADR-0056） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

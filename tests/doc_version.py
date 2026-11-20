@@ -12,8 +12,8 @@
 
   - 与 `HEAD` 比对；`HEAD` 中不存在的文件（新增文档）不要求升版。
   - 去掉 frontmatter 后的正文不一致、而 `version` 未变 → 报错。
-  - 生成物（`docs/test-cases.md`）、模板（`adr/0000-template.md`）、
-    独立计划（`docs/superpowers/`）豁免。
+  - 生成物（`docs/test-cases.md`、`docs/diagnostics.md`）、模板
+    （`adr/0000-template.md`）、独立计划（`docs/superpowers/`）豁免。
   - 不在 git 仓库内（如解压的源码包）→ 打印 skipped 并以 0 退出。
 
 退出码：0 = 通过或跳过；1 = 存在未升版的改动。
@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-EXEMPT_NAMES = {"test-cases.md", "0000-template.md"}
+EXEMPT_NAMES = {"test-cases.md", "diagnostics.md", "0000-template.md"}
 EXEMPT_DIRS = {"superpowers"}
 VERSION_RE = re.compile(r"^version:\s*(\d+)\.(\d+)\s*$", re.MULTILINE)
 DATE_LINE_RE = re.compile(r"^last_reviewed:\s*.*$", re.MULTILINE)

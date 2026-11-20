@@ -180,7 +180,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
         if (!is_hexdig((unsigned char)*p)) {
             /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
              * 避免后续解析再把它当作标识符报第二条错。 */
-            diag_error_at(lx->file, line, col, "invalid numeric literal");
+            diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             while (is_id_char((unsigned char)*p)) {
                 p++;
             }
@@ -196,7 +196,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
         if (!is_bindig((unsigned char)*p)) {
             /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
              * 避免后续解析再把它当作标识符报第二条错。 */
-            diag_error_at(lx->file, line, col, "invalid numeric literal");
+            diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             while (is_id_char((unsigned char)*p)) {
                 p++;
             }
@@ -212,7 +212,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
         if (!is_octdig((unsigned char)*p)) {
             /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
              * 避免后续解析再把它当作标识符报第二条错。 */
-            diag_error_at(lx->file, line, col, "invalid numeric literal");
+            diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             while (is_id_char((unsigned char)*p)) {
                 p++;
             }
@@ -260,7 +260,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
 
     /* 数字后紧跟标识符字符：非法后缀（如 12ab、0x1G、1_000、1.5e） */
     if (is_id_char((unsigned char)*p)) {
-        diag_error_at(lx->file, line, col, "invalid numeric literal");
+        diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
         while (is_id_char((unsigned char)*p)) {
             p++;
         }
@@ -307,7 +307,7 @@ static bool scan_string(Lexer *lx, LangTokVec *out) {
      * 必须真的推到行尾：尾部反斜杠转义（`"a\`）会让上面的循环停在 `\` 上，
      * 只把 lx->p 留在原地就会再报一条 `unexpected character '\'`——一次笔误
      * 报两条，违反 D3 的「不产生次生诊断」。 */
-    diag_error_at(lx->file, line, col, "unterminated string literal");
+    diag_error_c_at("LX001", lx->file, line, col, "unterminated string literal");
     while (*p && *p != '\n' && *p != '\r') {
         p++;
     }
@@ -344,7 +344,7 @@ static bool scan_block_comment(Lexer *lx) {
     }
 
     /* 恢复（ADR-0039 D2）：吞到文件末尾，词法在此结束。 */
-    diag_error_at(lx->file, line, col, "unterminated block comment");
+    diag_error_c_at("LX002", lx->file, line, col, "unterminated block comment");
     lx->p = p;
     return true;
 }
@@ -456,7 +456,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
         }
 
         /* 恢复（ADR-0039 D2）：跳过该字符继续扫描，不中断整个文件。 */
-        diag_error_at(file, line, col, "unexpected character '%c'", c);
+        diag_error_c_at("LX004", file, line, col, "unexpected character '%c'", c);
         lx.p++;
         continue;
     }

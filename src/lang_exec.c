@@ -626,7 +626,7 @@ static void exec_trace(void *user) {
     Exec *ex = (Exec *)user;
     for (size_t i = ex->n_stack; i > 0; i--) {
         const CallFrame *f = &ex->stack[i - 1];
-        diag_note_at(f->file, f->line, f->col, "in expansion of %s '%s'",
+        diag_note_c_at("EX015", f->file, f->line, f->col, "in expansion of %s '%s'",
                      f->is_expr ? "#expr" : "#macro", f->name);
     }
 }

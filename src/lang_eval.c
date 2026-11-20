@@ -77,11 +77,11 @@ bool lang_eval_binary(const char *file, int line, int col, const char *op,
     }
     if (strcmp(op, "/") == 0 || strcmp(op, "%") == 0) {
         if (r == 0) {
-            diag_error_at(file, line, col, "division by zero");
+            diag_error_c_at("EX012", file, line, col, "division by zero");
             return false;
         }
         if (l == INT64_MIN && r == -1) {
-            diag_error_at(file, line, col, "integer overflow in division");
+            diag_error_c_at("EX013", file, line, col, "integer overflow in division");
             return false;
         }
         *out = strcmp(op, "/") == 0 ? l / r : l % r;
@@ -89,7 +89,7 @@ bool lang_eval_binary(const char *file, int line, int col, const char *op,
     }
     if (strcmp(op, "<<") == 0 || strcmp(op, ">>") == 0) {
         if (r < 0 || r >= 64) {
-            diag_error_at(file, line, col, "shift count out of range (0..63)");
+            diag_error_c_at("EX011", file, line, col, "shift count out of range (0..63)");
             return false;
         }
         if (strcmp(op, "<<") == 0) {
@@ -134,6 +134,6 @@ bool lang_eval_binary(const char *file, int line, int col, const char *op,
         *out = res ? 1 : 0;
         return true;
     }
-    diag_error_at(file, line, col, "unsupported operator '%s'", op);
+    diag_error_c_at("EX014", file, line, col, "unsupported operator '%s'", op);
     return false;
 }

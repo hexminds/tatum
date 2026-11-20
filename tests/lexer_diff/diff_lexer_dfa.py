@@ -26,7 +26,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(
 CORPUS = os.path.join(REPO, "tests", "lexer_diff", "corpus.json")
 CLI = os.path.join(REPO, "docs", "web", "js", "lexer-dfa-cli.js")
 
-C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
+# 诊断行可能带稳定错误码（ADR-0056）：`file:line:col: error[LX003]: msg`。
+# 码只在 C 侧存在（JS 演示器不带码），因此解析时把 `[码]` 整段吃掉，
+# 两边比对的仍只是「位置 + 消息正文」——差分口径不变。
+C_ERR_RE = re.compile(r":(\d+):(\d+): error(?:\[[A-Z]{2}\d{3}\])?: (.*)$", re.M)
 
 
 def run_c(tatum, witness):

@@ -1,10 +1,10 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -52,6 +52,7 @@ lucia 的做法区分"实质/非实质"。本项目不区分，理由是：**判
 | 对象 | 豁免原因 |
 | --- | --- |
 | `docs/test-cases.md` | 生成物，头部由 `tests/gen_test_docs.py` 输出；手改会被下次生成冲掉 |
+| `docs/diagnostics.md` | 生成物，头部由 `tests/gen_diag_codes.py` 输出；同样豁免升版要求 |
 | `docs/adr/0000-template.md` | 模板，`adr_id` 为占位值 |
 | `docs/superpowers/**` | 独立计划的历史记录，append-only，不属于受控文档集 |
 

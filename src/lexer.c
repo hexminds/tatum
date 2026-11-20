@@ -490,7 +490,7 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
                               ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
                     continue;
                 }
-                diag_error_at(file, ln, col, "unterminated string");
+                diag_error_c_at("LX001", file, ln, col, "unterminated string");
                 return false;
             }
             push_tok(out, TK_STRING, start, (size_t)(p - start),
@@ -599,7 +599,7 @@ bool lex_text(const LexRules *rules, const char *file, int line_no,
         if (out->n > 0 && out->v[out->n - 1].kind == TK_BCOMMENT) {
             bcol = out->v[out->n - 1].col;
         }
-        diag_error_at(file, line_no, bcol, "unterminated block comment");
+        diag_error_c_at("LX002", file, line_no, bcol, "unterminated block comment");
         return false;
     }
     return complete;
