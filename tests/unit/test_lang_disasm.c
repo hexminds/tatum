@@ -104,7 +104,8 @@ typedef struct {
  *   kind 4 GPR（/r、/n、/s、/N、/o、/f） · kind 2 FIXED · kind 5 分支
  *   kind 8 MOFFS · kind 7 远指针 · kind 9 ENTER · kind 3 x87
  *   kind 10 3DNow! · kind 1 传统 SSE（pp = 0/1/2/3） · 字符串族 · in/out
- *   描述符族（0F 00 / 0F 01） · 全部前缀（段/66/67/lock/F2/F3） · db 退化 */
+ *   描述符族（0F 00 / 0F 01） · 全部前缀（段/66/67/lock/F2/F3） · db 退化
+ *   kind 0 VEX（C5/C4、pp 四档、L0/L1、role 0/NDS/NDD/NDS3、/s、GPR） */
 static const DecCase DEC_CASES[] = {
     /* --- FIXED 与 /o --- */
     {16, "90", "nop", false},
@@ -204,9 +205,55 @@ static const DecCase DEC_CASES[] = {
     {16, "2E A1 34 12", "mov ax, cs:[0x1234]", false},
     {16, "67 8B 07", "mov ax, word [edi]", false},
 
-    /* --- 认不出就退化成 db（不静默跳过） --- */
+    /* --- VEX 两字节前缀（C5）：pp 四档 × L 两档 --- */
+    {64, "C5 E8 58 CB", "vaddps xmm1, xmm2, xmm3", false},
+    {64, "C5 EC 58 CB", "vaddps ymm1, ymm2, ymm3", false},
+    {64, "C5 E9 58 CB", "vaddpd xmm1, xmm2, xmm3", false},
+    {64, "C5 EA 58 CB", "vaddss xmm1, xmm2, xmm3", false},
+    {64, "C5 EB 58 CB", "vaddsd xmm1, xmm2, xmm3", false},
+
+    /* --- VEX 三字节前缀（C4）：map 2/3、W=1、R/X/B 扩展位取反 --- */
+    {64, "C4 E2 69 00 CB", "vpshufb xmm1, xmm2, xmm3", false},
+    {64, "C4 E3 6D 06 CB 01", "vperm2f128 ymm1, ymm2, ymm3, 0x1", false},
+    {64, "C4 E3 FD 00 CA 03", "vpermq ymm1, ymm2, 0x3", false},
+    {64, "C5 68 58 C3", "vaddps xmm8, xmm2, xmm3", false},
+    {64, "C4 C1 28 58 CB", "vaddps xmm1, xmm10, xmm11", false},
+
+    /* --- 操作数位置：NDS（vvvv=ops[1]）、NDD（vvvv=ops[0]）、
+     *     NDS3（vvvv=ops[2]）、无 vvvv（vvvv=1111 退化） --- */
+    {64, "C5 E8 C2 CB 00", "vcmpps xmm1, xmm2, xmm3, 0x0", false},
+    {64, "C5 F1 71 F2 03", "vpsllw xmm1, xmm2, 0x3", false},  /* NDD + /6 组 */
+    {64, "C4 E2 68 F7 C1", "bextr eax, ecx, edx", false},    /* NDS3 */
+    {64, "C5 FD 6F C1", "vmovdqa ymm0, ymm1", false},        /* vvvv=1111 */
+    {64, "C5 F9 10 C1", "vmovupd xmm0, xmm1", false},
+    {64, "C5 FB 10 C1", "vmovsd xmm0, xmm0, xmm1", false},   /* vvvv 当真源 */
+
+    /* --- /s（store）与 VEX 内存寻址 --- */
+    {64, "C5 FA 11 08", "vmovss dword [rax], xmm1", false},
+    {64, "C5 E8 58 08", "vaddps xmm1, xmm2, [rax]", false},
+    {64, "C5 E8 58 48 10", "vaddps xmm1, xmm2, [rax+0x10]", false},
+    {64, "C5 E8 58 8C 8B 34 12 00 00",
+     "vaddps xmm1, xmm2, [rbx+rcx*4+0x1234]", false},
+    {64, "C5 FE 6F 48 20", "vmovdqu ymm1, [rax+0x20]", false},
+
+    /* --- VEX 的 GPR 形式（BMI）与无操作数形式 --- */
+    {64, "C4 E2 70 F2 C2", "andn eax, ecx, edx", false},
+    {64, "C5 F8 77", "vzeroupper", false},
+    {64, "C5 FC 77", "vzeroall", false},          /* 只差 W 位 */
+
+    /* --- W 位与形式不符：不许硬认（vpermq 只有 W1、vpshufb 只有 W0） --- */
+    {64, "C4 E3 7D 00", "db 0xC4, 0xE3, 0x7D, 0x00", false},
+    {64, "C4 E2 E9 00", "db 0xC4, 0xE2, 0xE9, 0x00", false},
+
+    /* --- 16/32 位下 C5/C4 是 LDS/LES，不是 VEX（Intel SDM） --- */
+    {16, "C5 00", "lds ax, word [bx+si]", false},
+    {16, "C4 00", "les ax, word [bx+si]", false},
+    {32, "C5 00", "lds eax, dword [eax]", false},
+
+    /* --- 认不出就退化成 db（不静默跳过）。EVEX（62）留给 TC-065。 --- */
     {64, "0F", "db 0x0F", false},
     {16, "D6", "db 0xD6", false},
+    {64, "62", "db 0x62", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -244,6 +291,18 @@ static const RtCase RT_CASES[] = {
      "rep movsb\n"
      "movsq\n"
      "lock add dword [rcx], eax\n"},
+    /* VEX 整段：L 与 pp 各自独立，前一条的宽度不能串到后一条。 */
+    {64,
+     "vaddps xmm1, xmm2, xmm3\n"
+     "vaddps ymm1, ymm2, ymm3\n"
+     "vmovdqa ymm0, ymm1\n"
+     "vpsllw xmm1, xmm2, 3\n"
+     "bextr eax, ecx, edx\n"},
+    {64,
+     "vmovss dword [rax], xmm1\n"
+     "vaddps xmm1, xmm2, [rax+0x10]\n"
+     "vaddps xmm1, xmm2, [rbx+rcx*4+0x1234]\n"
+     "vzeroupper\n"},
 };
 
 /* 单条：解码文本 + 往返。 */
