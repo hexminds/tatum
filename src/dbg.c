@@ -11,6 +11,7 @@
 
 #include "compat.h"
 #include "diag.h"
+#include "lang_disasm.h"
 #include "lang_run.h"
 #include "opts.h"
 #include "strutil.h"
@@ -44,6 +45,7 @@ typedef struct {
     SBuf     body;  /* 会话语句文本（每行以 '\n' 结尾） */
     size_t   nstmt; /* body 里的语句行数 */
     SBuf     image; /* 最近一次成功装配的 flat binary 字节 */
+    uint64_t upos;  /* `U` 的起点游标：缺省从上次 `U`/`A` 的位置继续 */
     bool     tty;   /* stdin 与 stdout 都连终端：只有这时才打印提示符 */
 } Dbg;
 
@@ -272,6 +274,9 @@ static bool forbid_directive(const char *line) {
 
 static void cmd_assemble(Dbg *d) {
     char line[DBG_LINE_MAX];
+    /* 块起点：`A` 结束后 `U` 从这一块的开头接着看（DOS DEBUG 的游标
+     * 语义——写完后光标停在整块的起点，而不是末尾）。 */
+    uint64_t a_start = d->org + (uint64_t)d->image.len;
 
     for (;;) {
         if (d->tty) {
@@ -325,6 +330,7 @@ static void cmd_assemble(Dbg *d) {
         }
         lang_run_image_free(&img);
     }
+    d->upos = a_start;
 }
 
 static void cmd_dump(Dbg *d, const char *args) {
@@ -389,6 +395,57 @@ static void cmd_dump(Dbg *d, const char *args) {
     }
 }
 
+/* U [addr [n]]：反汇编。缺省从上次 `U`/`A` 的位置起 8 条（ADR-0053 D6）。
+ * 地址与条数都按十六进制读，与 `D` 的第二参数同口径。 */
+static void cmd_unassemble(Dbg *d, const char *args) {
+    char     first[64];
+    char     second[64];
+    uint64_t start = d->upos;
+    uint64_t count = 8;
+
+    first[0] = '\0';
+    second[0] = '\0';
+    if (sscanf(args, "%63s %63s", first, second) >= 1) {
+        if (!parse_hex(first, &start)) {
+            fprintf(stderr,
+                    "tatum-dbg: invalid address '%s' (hexadecimal expected)\n",
+                    first);
+            return;
+        }
+    }
+    if (second[0] != '\0') {
+        if (!parse_hex(second, &count)) {
+            fprintf(stderr,
+                    "tatum-dbg: invalid count '%s' (hexadecimal expected)\n",
+                    second);
+            return;
+        }
+    }
+    if (start < d->org || start - d->org >= (uint64_t)d->image.len) {
+        fprintf(stderr, "tatum-dbg: address 0x%llX is outside the image\n",
+                (unsigned long long)start);
+        return;
+    }
+
+    const unsigned char *data = (const unsigned char *)d->image.data;
+    const int            digits = addr_width(d);
+    size_t               off = (size_t)(start - d->org);
+    uint64_t             addr = start;
+
+    for (uint64_t k = 0; k < count && off < d->image.len; k++) {
+        LangDisasmInsn ins;
+        int len = lang_disasm_one(data + off, d->image.len - off, d->bits,
+                                 addr, &ins);
+        if (len <= 0) {
+            break;
+        }
+        lang_disasm_print_row(stdout, digits, addr, data + off, len, &ins);
+        off += (size_t)len;
+        addr += (uint64_t)len;
+    }
+    d->upos = addr;
+}
+
 static void cmd_org(Dbg *d, const char *args) {
     if (*args == '\0') {
         printf("org 0x%llX\n", (unsigned long long)d->org);
@@ -408,6 +465,7 @@ static void cmd_org(Dbg *d, const char *args) {
         dbg_reload(d);
         return;
     }
+    d->upos = d->org;
     printf("org 0x%llX\n", (unsigned long long)d->org);
 }
 
@@ -431,6 +489,7 @@ static void cmd_bits(Dbg *d, const char *args) {
         dbg_reload(d);
         return;
     }
+    d->upos = d->org;
     printf("bits %d\n", d->bits);
 }
 
@@ -462,8 +521,8 @@ static void print_commands(void) {
           "  B [16|32|64]    show or set bit width\n"
           "  W [file]        write flat binary (default: " DBG_DEFAULT_FILE
           ")\n"
-          "  U               unassemble (not implemented: needs the P12 "
-          "disassembler)\n"
+          "  U [addr [n]]    unassemble (default: 8 instructions from the "
+          "last U/A position)\n"
           "  Q               quit\n"
           "  ?               this help\n",
           stdout);
@@ -614,9 +673,7 @@ static void cmd_loop(Dbg *d) {
             print_help();
             break;
         case 'u':
-            fprintf(stderr,
-                    "tatum-dbg: unassemble is not implemented (needs the "
-                    "disassembler, roadmap P12)\n");
+            cmd_unassemble(d, args);
             break;
         default:
             fprintf(stderr,
@@ -647,6 +704,7 @@ int main(int argc, char **argv) {
     memset(&d, 0, sizeof d);
     d.bits = g_opts.bits;
     d.org = g_opts.org;
+    d.upos = d.org;
     d.tty = tatum_isatty(stdin) && tatum_isatty(stdout);
     sbuf_init(&d.body);
     sbuf_init(&d.image);

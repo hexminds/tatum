@@ -1,6 +1,7 @@
 #include "cli.h"
 
 #include "config.h"
+#include "disasm_cmd.h"
 #include "diag.h"
 #include "opts.h"
 #include "outfile.h"
@@ -38,6 +39,9 @@ static const OptSpec OPTIONS[] = {
     {"emit-asm", 0, false},
     {"dump-tokens", 0, false},
     {"list", 'l', true},
+    {"disasm", 0, false},
+    {"disasm-bits", 0, true},
+    {"base", 0, true},
     {"format", 'f', true},
     {"help", 'h', false},
     {"version", 'V', false},
@@ -100,6 +104,12 @@ static void usage(FILE *fp) {
         " a flat binary\n"
         "      --dump-tokens        lang frontend: dump the token stream"
         " after lexing\n"
+        "      --disasm             disassemble a flat binary instead of "
+        "assembling\n"
+        "      --disasm-bits <n>    disassembly mode width: 16, 32 or 64 "
+        "(default: 16)\n"
+        "      --base <addr>        image base address for disassembly "
+        "(default: 0)\n"
         "  -l, --list <file>        lang frontend: write a source listing"
         " to <file>\n"
         "                           ('-' = stdout; needs a different file"
@@ -224,6 +234,9 @@ int cli_main(int argc, char **argv) {
     bool emit_asm = false;
     bool dump_tokens = false;
     const char *list_file = NULL;
+    bool        disasm = false;
+    int         disasm_bits = 16;
+    uint64_t    disasm_base = 0;
     int format = TATUM_FORMAT_BIN;
     const char *config_path = NULL;
     bool no_config = false;
@@ -515,11 +528,65 @@ int cli_main(int argc, char **argv) {
                 }
                 break;
             }
+            if (r.name && strcmp(r.name, "disasm") == 0) {
+                disasm = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "disasm-bits") == 0) {
+                char *end = NULL;
+                long  v = strtol(r.arg, &end, 10);
+                if (!end || *end != '\0' || (v != 16 && v != 32 && v != 64)) {
+                    fprintf(stderr,
+                            "tatum: invalid --disasm-bits '%s' "
+                            "(expected 16, 32 or 64)\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                disasm_bits = (int)v;
+                break;
+            }
+            if (r.name && strcmp(r.name, "base") == 0) {
+                char *end = NULL;
+                errno = 0;
+                unsigned long long v = strtoull(r.arg, &end, 0);
+                if (!end || *end != '\0' || errno != 0) {
+                    fprintf(stderr,
+                            "tatum: invalid --base '%s' "
+                            "(expected an address such as 0x100)\n", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                disasm_base = (uint64_t)v;
+                break;
+            }
             fprintf(stderr, "tatum: internal error: unhandled option '%s'\n",
                     r.name ? r.name : "");
             rc = 2;
             goto done;
         }
+    }
+
+    /* --disasm：把输入当二进制反汇编，不进前端、不读配置、不写产物。
+     * 与装配相关的选项一律拒绝，避免「给了 -o 却什么都没写」的困惑。 */
+    if (disasm) {
+        if (!input) {
+            fprintf(stderr, "tatum: --disasm requires an input file\n");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        if (output || list_file || emit_asm || dump_tokens) {
+            fprintf(stderr,
+                    "tatum: --disasm does not combine with -o/--list/"
+                    "--emit-asm/--dump-tokens\n");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        rc = disasm_run_file(input, disasm_bits, disasm_base, stdout);
+        goto done;
     }
 
     if (no_config && config_path) {

@@ -10,6 +10,7 @@ add_library(tatum_core STATIC
     lang_eval.c
     lang_symbol.c
     lang_asm.c
+    lang_disasm.c
     lang_exec.c
     lang_run.c
     lang_obj.c
@@ -23,7 +24,7 @@ target_include_directories(tatum_core PUBLIC
     ${PROJECT_SOURCE_DIR}/include
 )
 
-add_executable(tatum main.c cli.c opts.c config.c)
+add_executable(tatum main.c cli.c opts.c config.c disasm_cmd.c)
 target_link_libraries(tatum PRIVATE tatum_core)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 
