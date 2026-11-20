@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -112,7 +112,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0051 | `%assign` / `%iassign` 恢复纯数值语义（删除字符常量保留原文的例外）；折叠字符常量时在定义点发一条 warning 指向 `%define`；`db ch` 仍按 ADR-0031 D2 报值域错误，不引入截断 | Accepted | `preproc` 的 `MK_NUM` 分支 / `diag_warn` |
 | ADR-0052 | 新增交互式汇编前端 `tatum-dbg`（DOS DEBUG 式 `A` 模式）：独立可执行目标不动 `tatum` 的 CLI 契约；逐行重汇编整个会话取新增语句字节（错误行回滚）；默认 `bits 16` + `org 0x100`；命令集 `A/D/O/B/W/Q/?`，`U` 只给 P12 未实现提示；逐语句字节由汇编器新增的 `LangAsmSpans` 导出而非解析清单文本；提示符只在终端输出、诊断位置映射到会话语句序号 | Accepted | `src/dbg.c` / `lang_asm` / `lang_run` / 构建目标 / `09-operations` §2 §4 |
 | ADR-0053 | 反汇编器与汇编器**共享同一份 `tools/insns.dat`**：不另立解码表，按 (class, map, opc) 建候选索引、桶内保持表序，命中后按 `kind` 分派渲染；输出判据是「能被 tatum 重新汇编出相同字节」（往返），源语言无法表达的编码（RIP 相对、`tatum` 产不出的 MOFFS-64）显式标注或退化成 `db`；两个出口 `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用同一渲染函数 | Accepted | `src/lang_disasm.c` / `src/disasm_cmd.c` / `src/dbg.c` / `09-operations` §2 §4 |
-| ADR-0054 | 匹配 / 选择 / 编码三层职责写死；**行序仍是唯一真相**（不改 ADR-0002），宽度自由形状（`push [rax]`、`mov [rax], es` 一类）改用**见证套件**取证——断言实际字节、并把「本该报错」的形状钉成反例；明确否决逐对裁决表（实测 632 → 379 对、误报为主）、运行期 `smsize` 求交（数据缺尺寸规格列）、数值评分与全局宽度秩；运行时旋钮只允许作 L1 过滤器；反汇编补 `strict` 以保往返 | Proposed | `src/lang_disasm.c` / `tests/unit/` / `design-insn-tables.md` §3 / `insns.dat` 头注释 |
+| ADR-0054 | 匹配 / 选择 / 编码三层职责写死；**行序仍是唯一真相**（不改 ADR-0002），宽度自由形状（`push [rax]`、`mov [rax], es` 一类）改用**见证套件**取证——断言实际字节、并把「本该报错」的形状钉成反例；明确否决逐对裁决表（实测 632 → 379 对、误报为主）、运行期 `smsize` 求交（数据缺尺寸规格列）、数值评分与全局宽度秩；运行时旋钮只允许作 L1 过滤器；反汇编补 `strict` 以保往返；**宽度唯一时不强制标注**（D7，只借 MASM 的诊断分级、不借其拒收口径）；取证层级写死为**硬件实测 > 手册形式表 > 参考实现 > 解码器**（0.5 撤回「同一 iced 码 = 等价」） | Proposed | `src/lang_disasm.c` / `tests/unit/` / `design-insn-tables.md` §3 / `insns.dat` 头注释 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
