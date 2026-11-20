@@ -376,9 +376,14 @@ typedef struct {
     bool                 repne; /* F2 */
     bool                 has66;
     bool                 has67;
-    int                  rex;   /* -1 或 0x40..0x4F */
+    int                  rex;   /* -1 或 0x40..0x4F（VEX/EVEX 由前缀合成） */
     int                  map;
     int                  opc;
+    /* VEX / EVEX 前缀（ADR-0053 D7 第二批） */
+    bool                 vex;
+    int                  pp;   /* 0、1=66、2=F3、3=F2 */
+    int                  vl;   /* L / LL：0=128、1=256、2=512 */
+    int                  vvvv; /* 第二源寄存器；-1 = 无 */
     /* ModRM */
     bool                 has_modrm;
     int                  mod, reg, rm;
@@ -748,10 +753,15 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     r.code = rm_code;
     r.rex = c->rex >= 0;
     /* 向量寄存器（xmm/ymm/zmm）在数据表里既有 kind=0 也有 kind=6/7，
-     * 必须先按 flags 判，否则 xmm 会掉进 gpr 分支。 */
+     * 必须先按 flags 判，否则 xmm 会掉进 gpr 分支。
+     * 类型词 `vx`/`mvx` 的宽度随 VEX.L / EVEX.LL：0=128、1=256、2=512。 */
     if (d->flags & 1 /* OPF_VEC */) {
-        r.cls = (d->reg_w == 32) ? 7 : 6;
-        r.width = d->reg_w ? d->reg_w : 16;
+        int vw = d->reg_w;
+        if (vw == 0) {
+            vw = (c->vl == 1) ? 32 : (c->vl == 2 ? 64 : 16);
+        }
+        r.cls = (vw == 32) ? 7 : (vw == 64 ? 8 : 6);
+        r.width = vw;
         return render_reg(o, &r, c->bits);
     }
     switch (d->kind) {
@@ -1008,6 +1018,156 @@ static bool render_kind9(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 }
 
 /* 传统 SSE（kind 1）：ModRM 恒存在，pp 已由外层匹配。 */
+/* ================================================================
+ * VEX（kind 0，ADR-0053 D7 第二批）
+ * ================================================================ */
+
+/* 解析 VEX 前缀并读出操作码。返回 false 表示「不是 VEX」：16 位模式的
+ * `C4`/`C5` 是 LES/LDS，32 位模式下次字节高两位不是 11 的同样是 LES/LDS
+ * （Intel SDM 的判别规则，汇编器侧 `emit_vex_prefix` 保证合法 VEX 满足它）。 */
+static bool parse_vex(Ctx *c, int lead) {
+    size_t start = c->i;
+    int    b2 = rd8(c);
+    if (b2 < 0) {
+        return false;
+    }
+    if (c->bits == 16) {
+        c->i = start;
+        return false;
+    }
+    if (c->bits == 32 && (b2 & 0xC0) != 0xC0) {
+        c->i = start;
+        return false;
+    }
+
+    int map = 1, w = 0, r, x = 0, b = 0, vvvv, l, pp;
+    if (lead == 0xC5) {
+        /* C5：R̄ vvvv L pp（只有 0F 映射、W=0、无 X/B） */
+        r = (b2 & 0x80) ? 0 : 1;
+        vvvv = (~b2 >> 3) & 0xF;
+        l = (b2 >> 2) & 1;
+        pp = b2 & 3;
+    } else {
+        /* C4：R̄X̄B̄ mmmmm | W vvvv L pp */
+        int b3 = rd8(c);
+        if (b3 < 0) {
+            c->i = start;
+            return false;
+        }
+        r = (b2 & 0x80) ? 0 : 1;
+        x = (b2 & 0x40) ? 0 : 1;
+        b = (b2 & 0x20) ? 0 : 1;
+        map = b2 & 0x1F;
+        if (map < 1 || map > 3) {
+            c->i = start;
+            return false;
+        }
+        w = (b3 >> 7) & 1;
+        vvvv = (~b3 >> 3) & 0xF;
+        l = (b3 >> 2) & 1;
+        pp = b3 & 3;
+    }
+    int opc = rd8(c);
+    if (opc < 0) {
+        c->i = start;
+        return false;
+    }
+
+    c->vex = true;
+    c->map = map;
+    c->opc = opc;
+    c->pp = pp;
+    c->vl = l;
+    c->vvvv = vvvv;
+    /* 把 R/X/B/W 合成为一个假 REX，让 rex_w/rex_r/rex_x/rex_b 三个既有
+     * 助手在 VEX 上照样成立——VEX 的扩展位与 REX 同义，只是取反存。 */
+    c->rex = 0x40 | (w << 3) | (r << 2) | (x << 1) | b;
+    return true;
+}
+
+/* VEX 形式（kind 0）：前缀已解析，操作数按 role/store 定位。
+ *
+ * 位置规则来自编码器（`enc_vex_form`，design-disassembler.md §7.2）：
+ *   role 0    → 无 vvvv，reg = 第一个、rm = 最后一个非立即数
+ *   NDS(1)    → vvvv = 第二个；reg = 第一个、rm = 末位
+ *   NDD(2)    → vvvv = 第一个；reg 取固定 ext、rm = 末位
+ *   NDS3(3)   → vvvv = 第三个；reg = 第一个、rm = 倒数第二个
+ *   /s(store) → rm = 第一个、reg = 末位
+ * 向量宽度由该操作数类型词的 reg_w 给（xmm 16 / ymm 32），VEX 只有 0–15 号。 */
+static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    if (!c->vex) {
+        return false; /* 传统映射的同名 opc 不是 VEX 形式 */
+    }
+    if (f->pp != c->pp) {
+        return false;
+    }
+    if (f->l != 0xFF && f->l != c->vl) {
+        return false;
+    }
+    /* VEX.W 是形式的一部分（`vpermq` 只有 W1、`vpshufb` 只有 W0），
+     * 位对不上就不是这条形式——`C4` 的 W 位不能当 WIG 忽略。 */
+    if (f->w != (rex_w(c) ? 1 : 0)) {
+        return false;
+    }
+    if (f->nops == 0) {
+        out_str(o, d->mn);
+        return true;
+    }
+
+    int n_imm = (int)f->ib;
+    int last = (int)f->nops - 1 - n_imm;
+    if (last < 0) {
+        return false;
+    }
+    if (!decode_modrm(c)) {
+        return false;
+    }
+
+    int reg_idx = -1;
+    int rm_idx;
+    /* `/s` 的 ext 也是 0，所以必须先判 store 再判组号，否则 `vmovss m32,xmm`
+     * 会被组号校验(reg==0)挡掉。 */
+    if (f->store) {
+        reg_idx = last;
+        rm_idx = 0;
+    } else if (f->ext != 0xFF) {
+        /* /[0-7]：reg 是固定组号，不进文本。 */
+        if ((c->reg & 7) != (f->ext & 7)) {
+            return false;
+        }
+        rm_idx = (f->role == 3) ? last - 1 : last;
+    } else {
+        reg_idx = 0;
+        rm_idx = (f->role == 3) ? last - 1 : last;
+    }
+    int vvvv_idx = (f->role == 1) ? 1 : (f->role == 2 ? 0 : (f->role == 3 ? 2 : -1));
+    if (vvvv_idx >= 0 && f->role != 0 && c->vvvv < 0) {
+        return false;
+    }
+    if (rm_idx < 0 || rm_idx > last || reg_idx > last) {
+        return false;
+    }
+
+    out_str(o, d->mn);
+    for (int i = 0; i <= last; i++) {
+        out_str(o, i == 0 ? " " : ", ");
+        int code = (i == reg_idx) ? c->reg
+                 : (i == rm_idx)  ? c->rm
+                 : (i == vvvv_idx) ? c->vvvv
+                                   : c->reg;
+        if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
+            return false;
+        }
+    }
+    for (int k = 0; k < n_imm; k++) {
+        out_str(o, ", ");
+        if (!render_imm(c, o, 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!decode_modrm(c)) {
         return false;
@@ -1016,13 +1176,15 @@ static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     int last = (int)f->nops - 1 - n_imm;
     int reg_idx = -1;
     int rm_idx;
-    if (f->ext != 0xFF) {
+    /* 同 render_kind0：`/s` 的 ext 也是 0，store 必须排在组号校验之前
+     * （`movss m32,xmm` 就是 /s 形式）。 */
+    if (f->store) {
+        reg_idx = last;
+        rm_idx = 0;
+    } else if (f->ext != 0xFF) {
         if ((c->reg & 7) != (f->ext & 7)) {
             return false;
         }
-        rm_idx = 0;
-    } else if (f->store) {
-        reg_idx = last;
         rm_idx = 0;
     } else {
         reg_idx = 0;
@@ -1425,6 +1587,7 @@ static void compute_widths(Ctx *c) {
 /* 命中后的渲染分派。 */
 static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     switch (f->kind) {
+    case 0: return render_kind0(c, f, d, o);
     case 1: return render_kind1(c, f, d, o);
     case 2: return render_kind2(c, f, d, o);
     case 3: return render_kind3(c, f, d, o);
@@ -1434,7 +1597,7 @@ static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     case 8: return render_kind8(c, f, d, o);
     case 9: return render_kind9(c, f, d, o);
     case 10: return render_kind10(c, f, d, o);
-    default: return false; /* 第二批的 VEX/EVEX（kind 0/6） */
+    default: return false; /* 第二批的 EVEX（kind 6） */
     }
 }
 
@@ -1483,7 +1646,10 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     }
     c.map = 0;
     c.opc = opc;
-    if (opc == 0x0F) {
+    c.vvvv = -1;
+    if ((opc == 0xC5 || opc == 0xC4) && parse_vex(&c, opc)) {
+        /* VEX 前缀已经吃掉了操作码，直接进候选循环。 */
+    } else if (opc == 0x0F) {
         int b2 = rd8(&c);
         if (b2 < 0) {
             goto trunc;
@@ -1547,7 +1713,15 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             }
             /* 3DNow! 的 (map=1, opc=0F) 与传统 `0F 0F` 字节重叠，靠 class
              * 分开（kind_class 已把 kind=10 归到 3）。 */
-            int cls = (t.map == 1 && t.opc == 0x0F) ? 3 : 0;
+            int cls;
+            if (t.vex) {
+                /* VEX 的 map 1/2/3 与传统映射同号但字节不同，靠 class 分开。 */
+                cls = 1;
+            } else if (t.map == 1 && t.opc == 0x0F) {
+                cls = 3;
+            } else {
+                cls = 0;
+            }
             for (int e = bucket_head(cls, t.map, t.opc); e >= 0;
                  e = bucket_next(e)) {
                 int             form = edge_form_at(e);
@@ -1556,6 +1730,12 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 if (!f || !d) {
                     continue;
                 }
+                /* VEX 形式只与 VEX 前缀匹配；第二趟（66 当宽度）与它无关。 */
+                if (f->kind == 0) {
+                    if (pass == 1) {
+                        continue;
+                    }
+                } else
                 /* 传统 SSE 形式的强制前缀必须与实际前缀一致。 */
                 if (f->kind == 1) {
                     int pp = c.has66 ? 1 : (c.rep ? 2 : (c.repne ? 3 : 0));
