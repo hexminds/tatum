@@ -261,6 +261,20 @@ static const DecCase DEC_CASES[] = {
     {64, "A9 01 00 00 00", "test eax, 0x1", false},
     {64, "48 A9 01 00 00 00", "test rax, 0x1", false},
 
+    /* --- 长立即数形式的 strict 标注（TC-070 / ADR-0054 D8） ---
+     * 汇编器择优会把这些长形式重编成 imm8 形式（83 / 6A / 6B），反汇编
+     * 因此必须标 strict 才能往返。最后三条是反例：值超出 int8（0x12c）、
+     * 或没有能接住该寄存器的 imm8 形式（mov eax 的 C6 只收 gprm8），
+     * 都不该标。 */
+    {64, "48 05 05 00 00 00", "add rax, strict dword 0x5", false},
+    {64, "48 3D 0B 00 00 00", "cmp rax, strict dword 0xb", false},
+    {64, "68 21 00 00 00", "push strict dword 0x21", false},
+    {64, "48 69 C0 05 00 00 00", "imul rax, rax, strict dword 0x5", false},
+    {64, "48 69 C3 07 00 00 00", "imul rax, rbx, strict dword 0x7", false},
+    {64, "B8 05 00 00 00", "mov eax, 0x5", false},
+    {64, "48 83 C0 06", "add rax, 0x6", false},
+    {64, "6A 06", "push 0x6", false},
+
     /* --- TC-066 G2：`SSE.W` 行与不带 W 的行同编码，REX.W 必须参与匹配
      *     （漏掉就永远选表里排在前面的 32 位行） --- */
     {64, "F3 0F B8 C3", "popcnt eax, ebx", false},

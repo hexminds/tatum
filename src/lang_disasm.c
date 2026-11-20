@@ -742,8 +742,15 @@ static int imm_len(const Ctx *c, const InsnForm *f, int w) {
     }
 }
 
-/* 渲染立即数：按字节数读出并按有符号打印（与汇编器的值域判定一致）。 */
-static bool render_imm(Ctx *c, Out *o, int n) {
+/* 渲染立即数：按字节数读出并按有符号打印（与汇编器的值域判定一致）。
+ *
+ * `strict <w>` 的必要性（TC-070 / ADR-0054 D8）：汇编器给同一语句挑最短的
+ * 立即数形式（ADR-0025 择优），所以 `48 05 05 00 00 00`（`05 id`）解成
+ * `add rax, 0x5` 之后，重编会落到 `83 C0 05`，字节不等。`f->imm_short`
+ * 表示「同助记符下存在能接住 int8 值的 `ibs` 形式」——这类长立即数必须
+ * 标 strict，汇编器才会留在原宽度上。值超出 int8 时不可能被接走（表里
+ * 的 `ibs` 是符号扩展），不标——否则 `mov eax, 5` 之类全被噪音淹没。 */
+static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
     if (n == 0) {
         return false;
     }
@@ -757,6 +764,11 @@ static bool render_imm(Ctx *c, Out *o, int n) {
                  : (n == 2) ? (int16_t)v
                  : (n == 4) ? (int32_t)v
                             : (int64_t)v;
+    if (f->imm_short && n > 1 && sv >= -128 && sv <= 127) {
+        out_str(o, n == 2   ? "strict word "
+                    : n == 4 ? "strict dword "
+                             : "strict qword ");
+    }
     if (sv < 0) {
         out_fmt(o, "-0x%" PRIx64, (uint64_t)(-sv));
     } else {
@@ -1039,7 +1051,7 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
             return true;
         }
         size_t before = c->i;
-        if (!render_imm(c, o, ilen)) {
+        if (!render_imm(c, o, ilen, f)) {
             c->i = before;
             return false;
         }
@@ -1498,7 +1510,7 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     for (int k = 0; k < n_imm; k++) {
         out_str(o, ", ");
-        if (!render_imm(c, o, 1)) {
+        if (!render_imm(c, o, 1, f)) {
             return false;
         }
     }
@@ -1688,7 +1700,7 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     for (int k = 0; k < n_imm; k++) {
         out_str(o, ", ");
-        if (!render_imm(c, o, 1)) {
+        if (!render_imm(c, o, 1, f)) {
             return false;
         }
     }
@@ -1767,7 +1779,7 @@ static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     for (int k = 0; k < n_imm; k++) {
         out_str(o, last < 0 ? " " : ", ");
-        if (!render_imm(c, o, 1)) {
+        if (!render_imm(c, o, 1, f)) {
             return false;
         }
     }

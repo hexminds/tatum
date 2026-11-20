@@ -651,6 +651,65 @@ class Form:
 
 
 # ---------------------------------------------------------------------------
+# 反汇编的 strict 判据（TC-070 / ADR-0054 D8）
+# ---------------------------------------------------------------------------
+#
+# 汇编器给同一条语句挑最短的立即数形式（ADR-0025 的择优）。于是像
+# `add rax, 5` 的 `48 05 05 00 00 00`（`05 id`）反汇编成 `add rax, 0x5`
+# 之后，重编会落到 `83 C0 05`（`ibs`），往返断裂。
+#
+# 修法是让反汇编对这类「可能是长形式」的立即数写出 `strict dword`——
+# 汇编器侧的 `strict` 语义正是「只匹配这个宽度的立即数形式」，实测三条
+# （`add` / `push` / `imul`）都能还原长形式。
+#
+# 但不能无条件写：`mov eax, 5` 的 `B8 05 00 00 00` 没有可接住它的 imm8
+# 形式（`C6 /0 ib` 的 r/m 是 `gprm8`），加 strict 只是噪音。判据是「同
+# 助记符下存在 `ibs` 形式，且它的非立即数操作数能接受同一个寄存器」——
+# 这就是本标志在生成期算的东西（值域另由反汇编在运行期判 int8）。
+
+IMM_WIDE = {IMM_CODES["iw"], IMM_CODES["id"], IMM_CODES["is"],
+            IMM_CODES["iz"], IMM_CODES["idz"]}
+
+
+def _reg_widths(word):
+    """类型词作为**寄存器**能出现的宽度集合（字节）。粗粒度近似，只服务
+    imm_short 这一个判据，不参与匹配。"""
+    _ident, _comment, _kind, flags, reg_w, _code, mem_w, *_ = TYPE_WORDS[word]
+    if flags & F_MEM_ONLY:
+        return {mem_w} if mem_w > 0 else {1, 2, 4, 8}
+    if reg_w > 0:
+        return {reg_w}
+    # 共享宽度词：gprmW / gprW / vzx 一类，按 F_NO_BYTE 决定要不要 8 位。
+    lo = 2 if (flags & F_NO_BYTE) else 1
+    return {w for w in (1, 2, 4, 8) if w >= lo}
+
+
+def _type_overlaps(short, long_):
+    """短形式该位置的类型词能否接住长形式该位置的操作数。"""
+    if short == long_:
+        return True
+    return bool(_reg_widths(short) & _reg_widths(long_))
+
+
+def imm_short_flag(f, forms, peers):
+    """该形式的长立即数是否可能被同族的 `ibs` 形式接走。"""
+    if f.kind != 4 or f.ib or f.imm not in IMM_WIDE:
+        return 0
+    n = len(f.ops)
+    if n < 1:
+        return 0
+    for j in peers:
+        g = forms[j]
+        if g is f or g.kind != 4 or g.ib:
+            continue
+        if g.imm != IMM_CODES["ibs"] or len(g.ops) != n:
+            continue
+        if all(_type_overlaps(g.ops[i], f.ops[i]) for i in range(n - 1)):
+            return 1
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # 组宏展开
 # ---------------------------------------------------------------------------
 #
@@ -1427,6 +1486,10 @@ typedef struct {
     unsigned char sae;    /* kind=6：接受裸 {sae} */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
+    unsigned char imm_short; /* kind=4：同助记符下存在能接住 int8 值的 `ibs`
+                              * 形式（操作数也兼容）。反汇编对这类长立即数
+                              * 必须输出 `strict <w>`，否则重编会择优变短
+                              * （TC-070 / ADR-0054 D8） */
     CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
@@ -1485,6 +1548,11 @@ def generate(forms: list[Form]) -> str:
                         err_width, size_hint, VSIB_INDEX_W.get(word, 0), word))
     lines.append("};\n\n")
 
+    # 同助记符分组：imm_short 要跨形式看（forms 已按助记符连续排列）。
+    mn_groups: dict[str, list[int]] = {}
+    for idx, f in enumerate(forms):
+        mn_groups.setdefault(f.mn, []).append(idx)
+
     lines.append("static const InsnForm INSN_FORMS[] = {\n")
     for f in forms:
         ops = [OPERAND_TYPES[o] for o in f.ops] + ["0"] * (4 - len(f.ops))
@@ -1503,6 +1571,7 @@ def generate(forms: list[Form]) -> str:
                      ".modrm = %d, .br = %d, .ia = %d, .opc2 = 0x%02X, "
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
                      ".er = %d, .sae = %d, .suffix = 0x%02X, "
+                     ".imm_short = %d, "
                      ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
@@ -1516,6 +1585,7 @@ def generate(forms: list[Form]) -> str:
                         f.br, f.ia, f.opc2, f.tuple, f.nomask, f.lig,
                         f.bcst,
                         f.er, f.sae, f.suffix,
+                        imm_short_flag(f, forms, mn_groups[f.mn]),
                         feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
