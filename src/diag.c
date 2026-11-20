@@ -23,16 +23,38 @@ static const char *level_label(int level) {
     }
 }
 
-static void default_sink(void *user, int level, const char *file, int line,
-                         int col, const char *message) {
+/* code 非 NULL 时渲染为 `<level>[<code>]`；NULL 时退回旧格式（ADR-0056 D2）。 */
+static void default_sink(void *user, int level, const char *code,
+                         const char *file, int line, int col,
+                         const char *message) {
     (void)user;
+    if (code) {
+        if (file) {
+            if (col > 0) {
+                fprintf(stderr, "%s:%d:%d: %s[%s]: %s\n", file, line, col,
+                        level_label(level), code, message);
+            } else if (line > 0) {
+                fprintf(stderr, "%s:%d: %s[%s]: %s\n", file, line,
+                        level_label(level), code, message);
+            } else {
+                fprintf(stderr, "%s: %s[%s]: %s\n", file, level_label(level),
+                        code, message);
+            }
+        } else {
+            fprintf(stderr, "tatum: %s[%s]: %s\n", level_label(level), code,
+                    message);
+        }
+        return;
+    }
     if (file) {
         if (col > 0) {
             fprintf(stderr, "%s:%d:%d: %s: %s\n", file, line, col,
                     level_label(level), message);
-        } else {
+        } else if (line > 0) {
             fprintf(stderr, "%s:%d: %s: %s\n", file, line, level_label(level),
                     message);
+        } else {
+            fprintf(stderr, "%s: %s: %s\n", file, level_label(level), message);
         }
     } else {
         fprintf(stderr, "tatum: %s: %s\n", level_label(level), message);
@@ -90,10 +112,10 @@ void diag_set_trace(DiagTraceFn fn, void *user) {
 }
 
 /* 交给 sink 并按需触发回溯钩子：计数已在 report 里处理。 */
-static void emit(Diag *d, int level, const char *file, int line, int col,
-                 const char *msg) {
+static void emit(Diag *d, int level, const char *code, const char *file,
+                 int line, int col, const char *msg) {
     DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, level, file, line, col, msg);
+    sink(d->user, level, code, file, line, col, msg);
 
     /* 错误/警告上报后输出附加上下文（如宏展开回溯链）；note 不触发 */
     if (level != DIAG_NOTE && t_trace_fn) {
@@ -101,18 +123,19 @@ static void emit(Diag *d, int level, const char *file, int line, int col,
     }
 }
 
-/* 达到错误上限时补一条终止说明（不计入错误数，也不再触发回溯钩子）。 */
+/* 达到错误上限时补一条终止说明（不计入错误数，也不再触发回溯钩子）。
+ * 这条说明描述诊断机制本身而非输入问题，因此不带错误码。 */
 static void report_limit(Diag *d, const char *file, int line, int col) {
     char msg[96];
     DiagSink sink = d->sink ? d->sink : default_sink;
 
     snprintf(msg, sizeof msg, "too many errors (limit %d), stopping",
              d->max_errors);
-    sink(d->user, DIAG_ERROR, file, line, col, msg);
+    sink(d->user, DIAG_ERROR, NULL, file, line, col, msg);
 }
 
-static void report(int level, const char *file, int line, int col,
-                   const char *fmt, va_list ap) {
+static void report(int level, const char *code, const char *file, int line,
+                   int col, const char *fmt, va_list ap) {
     Diag *d = current_diag();
 
     /* 错误上限（ADR-0039 D6）：超限后仍计数，但不再格式化与输出。 */
@@ -156,7 +179,7 @@ static void report(int level, const char *file, int line, int col,
         }
     }
 
-    emit(d, level, file, line, col, buf);
+    emit(d, level, code, file, line, col, buf);
 
     if (buf != stack_buf) {
         free(buf);
@@ -166,42 +189,98 @@ static void report(int level, const char *file, int line, int col,
 void diag_error(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_ERROR, file, line, 0, fmt, ap);
+    report(DIAG_ERROR, NULL, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
 void diag_warn(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_WARNING, file, line, 0, fmt, ap);
+    report(DIAG_WARNING, NULL, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
 void diag_note(const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_NOTE, file, line, 0, fmt, ap);
+    report(DIAG_NOTE, NULL, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
 void diag_error_at(const char *file, int line, int col, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_ERROR, file, line, col, fmt, ap);
+    report(DIAG_ERROR, NULL, file, line, col, fmt, ap);
     va_end(ap);
 }
 
 void diag_warn_at(const char *file, int line, int col, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_WARNING, file, line, col, fmt, ap);
+    report(DIAG_WARNING, NULL, file, line, col, fmt, ap);
     va_end(ap);
 }
 
 void diag_note_at(const char *file, int line, int col, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    report(DIAG_NOTE, file, line, col, fmt, ap);
+    report(DIAG_NOTE, NULL, file, line, col, fmt, ap);
+    va_end(ap);
+}
+
+void diag_error_c(const char *code, const char *file, int line,
+                  const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_ERROR, code, file, line, 0, fmt, ap);
+    va_end(ap);
+}
+
+void diag_warn_c(const char *code, const char *file, int line,
+                 const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_WARNING, code, file, line, 0, fmt, ap);
+    va_end(ap);
+}
+
+void diag_note_c(const char *code, const char *file, int line,
+                 const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_NOTE, code, file, line, 0, fmt, ap);
+    va_end(ap);
+}
+
+void diag_error_c_at(const char *code, const char *file, int line, int col,
+                     const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_ERROR, code, file, line, col, fmt, ap);
+    va_end(ap);
+}
+
+void diag_warn_c_at(const char *code, const char *file, int line, int col,
+                    const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_WARNING, code, file, line, col, fmt, ap);
+    va_end(ap);
+}
+
+void diag_note_c_at(const char *code, const char *file, int line, int col,
+                    const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_NOTE, code, file, line, col, fmt, ap);
+    va_end(ap);
+}
+
+/* 工具级诊断：无文件上下文，渲染为 `tatum: error[CL005]: msg`。 */
+void diag_tool_error_c(const char *code, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    report(DIAG_ERROR, code, NULL, 0, 0, fmt, ap);
     va_end(ap);
 }
 
@@ -220,6 +299,6 @@ void diag_oom(void) {
     Diag *d = current_diag();
     d->errors++;
     DiagSink sink = d->sink ? d->sink : default_sink;
-    sink(d->user, DIAG_ERROR, NULL, 0, 0, "out of memory");
+    sink(d->user, DIAG_ERROR, "IO001", NULL, 0, 0, "out of memory");
     exit(2);
 }

@@ -531,6 +531,32 @@ add_test(NAME golden_cli_duplicate_output
 set_tests_properties(golden_cli_duplicate_output PROPERTIES
     PASS_REGULAR_EXPRESSION "duplicate output option")
 
+# 诊断带稳定错误码（ADR-0056 D1/D5）：工具级诊断无文件上下文，渲染为
+# `tatum: error[CLxxx]: 消息`。这里断言的是完整前缀，而不只是消息正文——
+# 码或级别标记掉了就会红。
+add_test(NAME golden_cli_no_input_code
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DNO_CASE=1
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_no_input_code PROPERTIES
+    PASS_REGULAR_EXPRESSION "tatum: error\\[CL008\\]: no input file")
+
+# 配置文件错误属「文件相关」诊断：带位置与码，且不再加 `tatum: ` 前缀
+# （ADR-0056 D5）。FAIL_REGULAR_EXPRESSION 守的就是后半句——前缀回来了
+# 就说明有人退回手工拼接。
+add_test(NAME golden_cli_config_error_code
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--config=${GOLDEN_DIR}/configdir/bad.jsonc
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_config_error_code PROPERTIES
+    PASS_REGULAR_EXPRESSION "configdir/bad.jsonc:2: error\\[CL013\\]: unknown key"
+    FAIL_REGULAR_EXPRESSION "tatum: .*configdir/bad.jsonc")
+
 # 行标记：期望文件中的路径前缀归一化为 <root>
 add_test(NAME golden_line_markers
     COMMAND ${CMAKE_COMMAND}

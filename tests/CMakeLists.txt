@@ -133,6 +133,13 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME test_docs_sync
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/gen_test_docs.py --check)
+
+    # 诊断码表一致性（ADR-0056 D6）：diag_codes.def 的格式/唯一性/无空洞、
+    # 源码里出现的码都已登记、已登记的码都有调用点、同码级别唯一，
+    # 且 docs/diagnostics.md 与数据源同步。
+    add_test(NAME diag_codes_check
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/gen_diag_codes.py --check)
 else()
     message(STATUS "未找到 Python3：跳过 doc_cpu_names / unit_python 测试")
 endif()

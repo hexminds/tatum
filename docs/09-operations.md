@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -178,8 +178,12 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 无服务端、无监控指标。诊断依赖：
 
-- 退出码：`0` 成功，非 `0` 为错误（具体码见 `keywords.md`）。
-- stderr：诊断必须带源位置（INV-06）。
+- 退出码：`0` 成功，非 `0` 为错误（`1` 有错误诊断、`2` 致命：用法错误
+  或内存分配失败；具体口径见 `keywords.md` §7 与 §7.3）。
+- stderr：诊断必须带源位置（INV-06）。已打码的诊断形如
+  `文件:行:列: error[AS014]: 消息`，未打码的保持 `error: 消息`
+  （ADR-0056 D2，覆盖率见 `diagnostics.md`）；无文件上下文的用法错误
+  为 `tatum: error[CL005]: 消息`。
 - `--show-config actual`：排查配置合并结果。
 - `--dump-tokens`：排查词法层问题。
 - `--disasm <file.bin>`：把一份 flat binary 反汇编成

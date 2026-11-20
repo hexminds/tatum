@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.33
+version: 1.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -509,6 +509,25 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+32. **2026-11-21 诊断分级与稳定错误码（TC-073 / ADR-0056）**：把诊断从
+    「格式稳定的散文」变成可机器匹配的契约。码空间为 `<两字母阶段前缀><三位
+    序号>`（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`），渲染为
+    `error[CL005]: 消息`；码是**可选契约**——未打码的 387 个调用点输出格式
+    一字不变，因此可分批推进而不破任何 Golden。分级上升为公共常量
+    `TATUM_DIAG_NOTE/WARNING/ERROR`（值仍为 `-1/0/1`），`TatumDiagSink` 增加
+    `code` 参数（`NULL` = 未打码）。本批把 `src/cli.c` 的 **43 处裸
+    `fprintf(stderr, "tatum: …")`** 与 `outfile.c` 的 6 处、`diag_oom` 全部收进
+    诊断系统：用法错误输出 `tatum: error[CL008]: no input file`，配置文件
+    错误去掉手工拼的 `tatum: ` 前缀、改为 `config.jsonc:3: error[CL013]: …`
+    （与源文件诊断同属「文件里的问题」）；退出码契约零变化（`0/1/2`）。
+    码表单一数据源 `src/diag_codes.def`（19 个码：CL001–CL015、IO001–IO004），
+    生成 `docs/diagnostics.md`，新门禁 `diag_codes_check` 校验格式/唯一性/
+    无空洞/无僵尸码/同码一级/文档同步。`run_fail.cmake` 的 `EXPECT_ERRORS`
+    正则放宽为兼容带码与不带码两种形态。验证：Debug/Release 各
+    **249/249**（246 → 249，新增 `golden_cli_no_input_code`、
+    `golden_cli_config_error_code`、`diag_codes_check`）；`--self-test` 5/5；
+    覆盖率 **49/496（9.9%）**，其余 9 个前缀按批推进。
 
 31. **2026-11-21 内存安全验证立项：ASan 构建 + 变异 fuzz 冒烟（TC-072 / ADR-0055）**：
     补掉 `08-security-privacy.md` §2 T-01 这条被写成「立项前不得声称内存安全
@@ -1784,7 +1803,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台验证」合并做，
    别单独装 LLVM——ADR-0055 §3 已否决一次）；压力基线（T-02）可独立补，
    口径是「峰值内存与超长行的实测数字」，不是计时。
-6. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
+6. **诊断码只覆盖两个前缀（2026-11-21，TC-073 / ADR-0056）**：机制与
+   `CL`/`IO` 已落地，覆盖率 49/496（9.9%）。剩余 9 个前缀按批推进，建议
+   顺序 `LX`+`PA`（合计 11 处，用户最先撞到）→ `EX`（22 处）→ `OB`+`SY`
+   → `PP`（94 处）→ `AS`（296 处，最大头，放在粒度判断被前几批验证之后）。
+   每批只做一件事：给调用点换 `diag_*_c` 并追加码表条目，行为零变化。
+7. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
    `07-traceability.md` 的测试列与 `plan/risks.md` 的复审。编号化重排（P3）
@@ -1877,7 +1901,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **246**（Debug/Release 均全通过；单元测试 17 个） |
+| CTest 用例 | **249**（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑）；ASan Debug 树实测 3000 轮零发现；**UBSan 与 libFuzzer 仍缺**（ADR-0055） |
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
@@ -1885,7 +1909,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1500 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 106 份（`check_docs.py` 实测）；1709 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 55 条（另有 1 份模板） |
+| 受控文档 | 108 份（`check_docs.py` 实测）；1740 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 56 条（另有 1 份模板） |
+| 诊断错误码 | 19 个（`CL001`–`CL015`、`IO001`–`IO004`）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **49/496（9.9%）**，`CL`/`IO` 已全量，其余 9 个前缀待推进（ADR-0056） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

@@ -56,23 +56,32 @@ typedef struct {
 /* 会话源码是合成的，行号是「前导行 + 语句序号」。这里回折成会话语句
  * 序号（ADR-0052 D6）：INV-06 要的是可定位的坐标，会话内坐标比一个假
  * 的磁盘行号更接近用户看到的东西。 */
-static void dbg_sink(void *user, int level, const char *file, int line,
+static void dbg_sink(void *user, int level, const char *code,
+                     const char *file, int line,
                      int col, const char *message) {
     (void)user;
     const char *label = level == DIAG_ERROR     ? "error"
                         : level == DIAG_WARNING ? "warning"
                                                 : "note";
     int         n = line - DBG_PREAMBLE_LINES;
+    char        tag[24];
+
+    /* 码只在存在时渲染（ADR-0056 D2）；tatum-dbg 与批处理前端口径一致。 */
+    if (code) {
+        snprintf(tag, sizeof tag, "[%s]", code);
+    } else {
+        tag[0] = '\0';
+    }
 
     if (n < 1) {
         n = 1;
     }
     if (col > 0) {
-        fprintf(stderr, "%s:%d:%d: %s: %s\n", file ? file : "<dbg>", n, col,
-                label, message);
+        fprintf(stderr, "%s:%d:%d: %s%s: %s\n", file ? file : "<dbg>", n, col,
+                label, tag, message);
     } else {
-        fprintf(stderr, "%s:%d: %s: %s\n", file ? file : "<dbg>", n, label,
-                message);
+        fprintf(stderr, "%s:%d: %s%s: %s\n", file ? file : "<dbg>", n, label,
+                tag, message);
     }
 }
 

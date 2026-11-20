@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""生成与校验诊断错误码表（ADR-0056 D6）。
+
+单一数据源：src/diag_codes.def（每行 DIAG_CODE(码, 级别, 描述)）。
+
+用法：
+    python tests/gen_diag_codes.py           # 重新生成 docs/diagnostics.md
+    python tests/gen_diag_codes.py --check   # 校验（CTest: diag_codes_check）
+    python tests/gen_diag_codes.py --self-test  # 对校验函数做注入式自检
+
+校验内容：
+  1. 码格式合法（两字母前缀 + 三位序号）、同前缀内无重复、无空洞；
+  2. 源码里出现的码都在 .def 中（防手滑写错码）；
+  3. .def 中的码至少被一个调用点使用（防僵尸码）；
+  4. 一个码只对应一个级别（防同码两种级别让脚本失效）；
+  5. 重新生成的 docs/diagnostics.md 与已提交文档逐字节一致。
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEF = ROOT / "src" / "diag_codes.def"
+DOC = ROOT / "docs" / "diagnostics.md"
+
+# 阶段前缀 → 中文名（ADR-0056 D1）。新增前缀必须先在这里登记。
+PREFIXES = {
+    "CL": "命令行解析与配置",
+    "IO": "文件读写与内存",
+    "LX": "词法与记号",
+    "PA": "语法",
+    "EX": "执行、求值与宏展开",
+    "PP": "预处理器",
+    "AS": "汇编与编码",
+    "SY": "符号表",
+    "OB": "目标文件写出",
+    "DS": "反汇编",
+    "DB": "交互式前端 tatum-dbg",
+}
+
+CODE_RE = re.compile(r"^([A-Z]{2})(\d{3})$")
+DEF_RE = re.compile(
+    r"DIAG_CODE\(\s*([A-Z]{2}\d{3})\s*,\s*(error|warning|note)\s*,\s*(.+?)\s*\)")
+CODE_LIT = re.compile(r'"([A-Z]{2}\d{3})"')
+CALL_RE = re.compile(r'\bdiag_(error|warn|note)_c(?:_at)?\s*\(\s*"([A-Z]{2}\d{3})"')
+TOOL_CALL = re.compile(r'\bdiag_tool_error_c\s*\(\s*"([A-Z]{2}\d{3})"')
+SINK_RE = re.compile(r'DIAG_(ERROR|WARNING|NOTE)\s*,\s*"([A-Z]{2}\d{3})"')
+LEVEL_OF = {"error": "error", "warn": "warning", "note": "note",
+            "ERROR": "error", "WARNING": "warning", "NOTE": "note"}
+
+TOTAL_CALL = re.compile(
+    r"\b(?:diag_(?:error|warn|note)(?:_c)?(?:_at)?|diag_tool_error_c)\s*\(")
+CODED_CALL = re.compile(
+    r"\b(?:diag_(?:error|warn|note)_c(?:_at)?|diag_tool_error_c)\s*\(")
+
+
+def strip_comments(text):
+    """去掉 // 与 /* */ 注释，跳过字符串/字符字面量，避免注释里的调用被计数。"""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"' or ch == "'":
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                out.append(text[i])
+                if text[i] == "\\":
+                    if i + 1 < n:
+                        out.append(text[i + 1])
+                        i += 2
+                        continue
+                elif text[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def parse_def(path):
+    """返回 [(code, level, desc)]；格式错直接抛错（调用方转成校验失败）。"""
+    entries, seen = [], set()
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        s = line.strip()
+        if not s or s.startswith("/*") or s.startswith("*") or s.startswith("*/"):
+            continue
+        m = DEF_RE.fullmatch(s)
+        if not m:
+            raise ValueError(f"diag_codes.def:{lineno}: 无法解析：{s}")
+        code, level, desc = m.group(1), m.group(2), m.group(3)
+        if code in seen:
+            raise ValueError(f"diag_codes.def:{lineno}: 码重复：{code}")
+        seen.add(code)
+        entries.append((code, level, desc))
+    return entries
+
+
+def scan_sources():
+    """返回 (usages, stats)：usages=[(code, level_or_None, 文件:行)]，stats=覆盖率。"""
+    usages, total, coded = [], 0, 0
+    defn = re.compile(r"\b(?:static\s+)?void\s+(?:diag_\w+|diag_tool_error_c)\s*\(")
+    for path in sorted((ROOT / "src").glob("*.c")):
+        raw = path.read_text(encoding="utf-8")
+        # 函数定义也是 `diag_xxx(` 形态，先抹成占位，避免被当成调用点计数
+        text = defn.sub("void_def(", strip_comments(raw))
+        total += len(TOTAL_CALL.findall(text))
+        coded += len(CODED_CALL.findall(text))
+        for m in CALL_RE.finditer(text):
+            line = text[: m.start()].count("\n") + 1
+            usages.append((m.group(2), LEVEL_OF[m.group(1)], f"{path.name}:{line}"))
+        for m in TOOL_CALL.finditer(text):
+            line = text[: m.start()].count("\n") + 1
+            usages.append((m.group(1), "error", f"{path.name}:{line}"))
+        for m in SINK_RE.finditer(text):
+            line = text[: m.start()].count("\n") + 1
+            usages.append((m.group(2), LEVEL_OF[m.group(1)], f"{path.name}:{line}"))
+        for m in CODE_LIT.finditer(text):
+            code = m.group(1)
+            if not any(u[0] == code for u in usages):
+                line = text[: m.start()].count("\n") + 1
+                usages.append((code, None, f"{path.name}:{line}"))
+    return usages, {"total": total, "coded": coded}
+
+
+def validate(entries, usages):
+    """纯函数：返回错误消息列表（空表示通过）。self-test 直接调用。"""
+    errs = []
+    defined = {c: (lv, d) for c, lv, d in entries}
+
+    # 1. 格式、前缀、序号连续
+    by_prefix = {}
+    for code, level, desc in entries:
+        m = CODE_RE.match(code)
+        if not m:
+            errs.append(f"码格式非法：{code}")
+            continue
+        prefix, num = m.group(1), int(m.group(2))
+        if prefix not in PREFIXES:
+            errs.append(f"未登记的阶段前缀：{prefix}（{code}）")
+        if not desc:
+            errs.append(f"缺描述：{code}")
+        if level not in ("error", "warning", "note"):
+            errs.append(f"级别非法：{code} -> {level}")
+        by_prefix.setdefault(prefix, []).append(num)
+    for prefix, nums in sorted(by_prefix.items()):
+        nums.sort()
+        want = list(range(1, len(nums) + 1))
+        if nums != want:
+            missing = sorted(set(want) - set(nums))
+            dupes = sorted({n for n in nums if nums.count(n) > 1})
+            errs.append(f"{prefix} 序号不连续或重复：缺 {missing}，重 {dupes}")
+
+    # 2/4. 源码里的码必须已登记；同码级别必须唯一且与声明一致
+    level_seen = {}
+    for code, level, where in usages:
+        if code not in defined:
+            errs.append(f"源码用了未登记的码：{code}（{where}）")
+            continue
+        if level is None:
+            continue
+        level_seen.setdefault(code, set()).add(level)
+        if level != defined[code][0]:
+            errs.append(f"{code} 级别不一致：.def 为 {defined[code][0]}，"
+                        f"{where} 用的是 {level}")
+    for code, levels in sorted(level_seen.items()):
+        if len(levels) > 1:
+            errs.append(f"{code} 出现多个级别：{sorted(levels)}")
+
+    # 3. 僵尸码
+    used = {c for c, _, _ in usages}
+    for code in sorted(defined):
+        if code not in used:
+            errs.append(f"僵尸码（无任何调用点使用）：{code}")
+    return errs
+
+
+def render(entries, stats, usages):
+    used = {c for c, _, _ in usages}
+    lines = [
+        "---",
+        "title: 诊断错误码",
+        "doc_id: DIAGNOSTICS",
+        "version: 0.1",
+        "status: Accepted",
+        "owner: funnyddq",
+        "last_reviewed: 2026-11-21",
+        "source_of_truth: false",
+        "---",
+        "",
+        "# 诊断错误码",
+        "",
+        "> 本文档由 `tests/gen_diag_codes.py` 从 `src/diag_codes.def` 自动生成，"
+        "请勿手工编辑。",
+        "> 新增或修改码时改数据文件后重新生成（`python tests/gen_diag_codes.py`）；",
+        "> CTest 用例 `diag_codes_check` 会强制校验码表与源码的一致性与本文同步。",
+        "",
+        "## 1. 契约",
+        "",
+        "诊断行的形态（ADR-0056 D2）：",
+        "",
+        "```text",
+        "<文件>:<行>:<列>: error[AS014]: <消息>      # 已打码",
+        "<文件>:<行>:<列>: error: <消息>             # 尚未打码，格式与打码前一致",
+        "tatum: error[CL005]: <消息>                 # 无文件上下文的工具级诊断",
+        "```",
+        "",
+        "级别固定为三级：`error`（出现即退出码 1）、`warning`（不影响退出码）、",
+        "`note`（附注，如宏展开回溯链，不计数）。码一旦发布即不再改含义、不再",
+        "复用；废弃只标注不删号。",
+        "",
+        "`too many errors (limit N), stopping` 这条终止说明**不带码**：它描述诊断",
+        "机制本身（错误条数已达 `--max-errors` 上限），不属于任何模块。",
+        "",
+        "## 2. 覆盖率",
+        "",
+        "码是可选契约，按模块分批推进（ADR-0056 D2/D7）。当前进度：",
+        "",
+        "| 指标 | 数值 |",
+        "| --- | --- |",
+        f"| 诊断调用点总数 | {stats['total']} |",
+        f"| 已打码调用点 | {stats['coded']} |",
+        f"| 覆盖率 | {stats['coded'] * 100.0 / stats['total']:.1f}% |"
+        if stats["total"] else "| 覆盖率 | — |",
+        f"| 已登记码 | {len(entries)} |",
+        f"| 阶段前缀 | {len({c[:2] for c, _, _ in entries})} / {len(PREFIXES)} |",
+        "",
+        "未打码的诊断按 `error: <消息>` 输出，用户可见格式与打码前完全一致。",
+        "",
+        "## 3. 码表",
+        "",
+    ]
+    for prefix in PREFIXES:
+        group = [(c, lv, d) for c, lv, d in entries if c.startswith(prefix)]
+        if not group:
+            continue
+        lines.append(f"### {prefix} — {PREFIXES[prefix]}")
+        lines.append("")
+        lines.append("| 码 | 级别 | 含义 |")
+        lines.append("| --- | --- | --- |")
+        for code, level, desc in group:
+            mark = "" if code in used else "（未使用）"
+            lines.append(f"| `{code}` | {level} | {desc}{mark} |")
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def main(argv):
+    if "--self-test" in argv:
+        # 注入式自检：四类违规各构造一例，断言 validate 判红
+        base = [("CL001", "error", "d1"), ("CL002", "error", "d2")]
+        cases = [
+            ("重复码", [("CL001", "error", "a"), ("CL001", "error", "b")],
+             [("CL001", "error", "x:1")]),
+            ("未登记码", base, [("CL009", "error", "x:1")]),
+            ("僵尸码", base, [("CL001", "error", "x:1")]),
+            ("同码两种级别", base,
+             [("CL001", "error", "x:1"), ("CL001", "warning", "x:2")]),
+        ]
+        ok = 0
+        for name, entries, usages in cases:
+            errs = validate(entries, usages)
+            if errs:
+                ok += 1
+            else:
+                print(f"自检失败：{name} 未被判红")
+        # 正例：无违规时必须通过
+        good = validate(base, [("CL001", "error", "x:1"), ("CL002", "error", "x:2")])
+        if good:
+            print(f"自检失败：合法输入被判红 -> {good}")
+        else:
+            ok += 1
+        print(f"self-test: {ok}/5")
+        return 0 if ok == 5 else 1
+
+    try:
+        entries = parse_def(DEF)
+    except ValueError as e:
+        print(f"FAIL {e}")
+        return 1
+    usages, stats = scan_sources()
+    errs = validate(entries, usages)
+    text = render(entries, stats, usages)
+
+    if "--check" in argv:
+        if DOC.exists() and DOC.read_text(encoding="utf-8") == text:
+            pass
+        else:
+            errs.append("docs/diagnostics.md 与 diag_codes.def 不一致（请重新生成）")
+        if errs:
+            for e in errs:
+                print(f"FAIL {e}")
+            return 1
+        print(f"OK {len(entries)} 个码 / 覆盖率 "
+              f"{stats['coded']}/{stats['total']}")
+        return 0
+
+    if errs:
+        for e in errs:
+            print(f"FAIL {e}")
+        return 1
+    DOC.write_text(text, encoding="utf-8", newline="\n")
+    print(f"已生成 {DOC.relative_to(ROOT)}：{len(entries)} 个码 / 覆盖率 "
+          f"{stats['coded']}/{stats['total']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

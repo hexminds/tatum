@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -40,7 +40,7 @@ source_of_truth: true
 | 配置项/默认值/合并逻辑 | `--show-config default/actual` Golden；优先级与解析测试；文档同步 |
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
-| CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；文档同步 |
+| CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；新增或修改诊断码时 `gen_diag_codes.py --check`（CTest: `diag_codes_check`）；文档同步 |
 | sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 2000` 长跑；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7） |
 
 纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
@@ -229,6 +229,7 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 | `EXPECT_EMPTY_STDOUT` | 非空时要求标准输出为空（如 `-M` 出错时不写依赖） |
 | `WORKING_DIR` | 进程工作目录（用于验证默认配置文件 `tatum.jsonc` 查找） |
 | `CAPTURE_STDOUT` | 非空时不传 `-o` 与输入文件，直接比较可执行文件标准输出（用于 `--show-config`） |
+| `NO_CASE` | 非空时不追加输入文件参数（用于「缺输入文件」这类工具级诊断用例） |
 
 ### 4.3 当前规模
 
@@ -361,6 +362,18 @@ GPR、16 位实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异
 `PATH`，缺了它进程会以 127 无输出退出）。
 
 UBSan 与 libFuzzer 未纳入：本机无 clang，两者都做不了（ADR-0055 §2 D7）。
+
+`diag_codes_check`（[gen_diag_codes.py](../tests/gen_diag_codes.py)）
+校验诊断错误码表与源码的一致性（ADR-0056 D6）。单一数据源是
+`src/diag_codes.def`（每行 `DIAG_CODE(码, 级别, 描述)`），生成
+[`docs/diagnostics.md`](diagnostics.md)。校验五条：码格式合法（两字母
+阶段前缀 + 三位序号）、同前缀内无重复且无空洞、源码里出现的码都已登记、
+已登记的码至少有一个调用点（防僵尸码）、一个码只对应一个级别；最后比对
+生成文档与数据源一致。脚本自带 `--self-test`，对四类违规各构造一例并
+断言判红（含正例必须通过，共 5 项）。
+
+覆盖率（已打码调用点 / 总调用点）由同一脚本统计并写进生成文档；码是
+**可选契约**，未打码的诊断输出格式与打码前完全一致（ADR-0056 D2）。
 
 ### 4.5 用例说明文档
 

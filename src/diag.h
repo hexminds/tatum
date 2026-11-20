@@ -1,18 +1,23 @@
 #ifndef TATUM_DIAG_H
 #define TATUM_DIAG_H
 
-/* 诊断级别：note 是附加说明（如宏展开回溯链），不计入错误/警告计数。 */
+#include "tatum/tatum.h"
+
+/* 诊断级别：取值来自公共头（ADR-0056 D3），此处只做短名别名。
+ * note 是附加说明（如宏展开回溯链），不计入错误/警告计数。 */
 enum {
-    DIAG_NOTE = -1,
-    DIAG_WARNING = 0,
-    DIAG_ERROR = 1
+    DIAG_NOTE = TATUM_DIAG_NOTE,
+    DIAG_WARNING = TATUM_DIAG_WARNING,
+    DIAG_ERROR = TATUM_DIAG_ERROR
 };
 
-/* 诊断接收器：level 为 DIAG_ERROR / DIAG_WARNING / DIAG_NOTE 之一。
+/* 诊断接收器：level 为 DIAG_ERROR / DIAG_WARNING / DIAG_NOTE 之一；
+ * code 为稳定错误码（如 "CL005"），NULL 表示尚未打码（ADR-0056 D2）。
  * file 可为 NULL；line/col 为源位置（col 为 0 表示未知）；message
  * 不含换行。 */
-typedef void (*DiagSink)(void *user, int level, const char *file,
-                         int line, int col, const char *message);
+typedef void (*DiagSink)(void *user, int level, const char *code,
+                         const char *file, int line, int col,
+                         const char *message);
 
 /* 诊断上下文。每次 tatum_run_* 调用使用独立实例，避免全局状态。 */
 typedef struct Diag {
@@ -40,13 +45,33 @@ Diag *diag_bind(Diag *d);
 void diag_unbind(Diag *prev);
 
 /* 诊断输出：file:line:col: error/warning/note: message（col 为 0 时
- * 省略列号；note 不计数） */
+ * 省略列号；note 不计数）。带码形式渲染为 error[CL005]: message。 */
 void diag_error(const char *file, int line, const char *fmt, ...);
 void diag_warn(const char *file, int line, const char *fmt, ...);
 void diag_note(const char *file, int line, const char *fmt, ...);
 void diag_error_at(const char *file, int line, int col, const char *fmt, ...);
 void diag_warn_at(const char *file, int line, int col, const char *fmt, ...);
 void diag_note_at(const char *file, int line, int col, const char *fmt, ...);
+
+/* 带稳定错误码的变体（ADR-0056 D1/D2）。code 必须是 src/diag_codes.def
+ * 中登记过的码，用字符串字面量传入；未打码的诊断继续用上面的旧接口，
+ * 输出格式不变。 */
+void diag_error_c(const char *code, const char *file, int line,
+                  const char *fmt, ...);
+void diag_warn_c(const char *code, const char *file, int line,
+                 const char *fmt, ...);
+void diag_note_c(const char *code, const char *file, int line,
+                 const char *fmt, ...);
+void diag_error_c_at(const char *code, const char *file, int line, int col,
+                     const char *fmt, ...);
+void diag_warn_c_at(const char *code, const char *file, int line, int col,
+                    const char *fmt, ...);
+void diag_note_c_at(const char *code, const char *file, int line, int col,
+                    const char *fmt, ...);
+
+/* 无文件上下文的工具级诊断（CLI 用法错误）：渲染为 tatum: error[CL005]: msg */
+void diag_tool_error_c(const char *code, const char *fmt, ...);
+
 int  diag_error_count(void);
 void diag_reset(void);
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.125
+version: 0.127
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5151,3 +5151,74 @@ Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消—�
 **未纳入（ADR-0055 D7，别当已完成）**：UBSan、libFuzzer 的覆盖率引导、
 结构化变异、压力基线（T-02）。对外只能说「已用 ASan + 变异 fuzz 覆盖崩溃与
 越界这一类」，不能说「内存安全已验证」。
+
+### 2026-11-21 诊断分级与稳定错误码（TC-073 / ADR-0056）
+
+**为什么是这批**：台账无开放缺陷后，「诊断分级/错误码」是用户记在待决里的
+第一条，也是 TC-071 的直接延续——上一批只订正了一条措辞，就牵动了 golden 与
+文档的多处文本断言，根因是「诊断只有英文散文可匹配」。
+
+**现状测量先行**（`temp/rewrite_cli_diag.py` 的扫描与人工核对）：
+
+- `diag_error/warn/note` 共 **437** 个调用点，集中度极高：`lang_asm.c` 296、
+  `preproc.c` 94，其余 10 个文件合计 47。
+- `src/cli.c` 有 **43 处裸 `fprintf(stderr, "tatum: …")`**，完全绕过诊断
+  系统：无级别标记、无码；配置文件错误更被手工拼成
+  `tatum: <file>:<line>: error: msg`，把「文件里的问题」伪装成「工具自身的
+  问题」。**这是「分级」真正的缺口**，不是库内那 437 处。
+- 耦合度意外地低：63 处失败断言全是匹配消息正文子串，**没有一处**匹配
+  `error:` 前缀格式。格式因此可以动，但 6 条 `EXPECT_ERRORS` 数的是
+  `: error: ` 字面量，需要同步放宽。
+
+**三个取舍由用户卡片拍定**：机制 + `CL`/`IO` 全量（不一次打满 437 处）；
+码放在级别后 `error[AS014]:`；CLI 一并收进诊断系统。
+
+**落法**（ADR-0056 D1–D8）：
+
+- 码空间 `<两字母阶段前缀><三位序号>`，11 个前缀按产生诊断的模块划分
+  （`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。前缀按模块而
+  非用户功能，因为排障时「哪个模块报的」更直接。
+- **码是可选契约**：`diag_*` 旧接口保留（无码、格式不变），新增 `diag_*_c`
+  系列带码。387 个未打码调用点零改动，因此可以按前缀分批推进而不破任何
+  Golden；门禁公布覆盖率，不允许把「机制已建」说成「已全覆盖」。
+- 分级上公共头：`TATUM_DIAG_NOTE/WARNING/ERROR` = `-1/0/1`，内部 `DIAG_*`
+  改为引用它，不再各写一份魔法数。
+- `TatumDiagSink` 加 `code` 参数（`NULL` = 未打码）。这是破坏性 API 变更，
+  理由是不接受「让库用户从 message 里正则抠码」——那等于把稳定性建立在
+  字符串格式上。项目 0.1.0 且无 `SOVERSION` 承诺，成本可接受。
+- CLI 43 处全部改走 `diag_tool_error_c`（无文件上下文 → `tatum: error[CLxxx]:
+  msg`）；配置错误改走 `diag_error_c_at` 并**去掉** `tatum: ` 前缀；退出码
+  一字未动（`0/1/2`）。
+- 码表单一数据源 `src/diag_codes.def`（纯数据、C 不 include），
+  `tests/gen_diag_codes.py` 生成 `docs/diagnostics.md` 并做五条校验：格式、
+  同前缀连续无空洞、源码里的码都已登记、已登记的码都有调用点、同码一级。
+
+**码的粒度判断**（D8 的落地）：`CL` 用 15 个码覆盖 43 处，按「修复动作」
+分族而不是按选项拆——`invalid format` 与 `invalid max-depth` 的修复动作都是
+「给这个选项一个合法值」，但「枚举型 / 字符型 / 数值型 / 地址型」要分开，
+因为合法值集合的性质不同。`IO` 4 个码：OOM、写 stdout 失败、打开输出失败、
+写输出失败。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 码表自检 | `python tests/gen_diag_codes.py --self-test` | 5/5（四类违规各判红 + 正例通过） |
+| 码表门禁 | `python tests/gen_diag_codes.py --check` | `OK 19 个码 / 49/496` |
+| 契约用例 | `golden_cli_no_input_code` / `golden_cli_config_error_code` | Passed（前者断言完整前缀，后者用 `FAIL_REGULAR_EXPRESSION` 守「不得出现 `tatum: ` 前缀」） |
+| 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249**（246 → 249） |
+| 单测 | `test_diag` | 83 checks 全过（新增码透传、工具级诊断、分级常量一致性） |
+| 门禁 | 五道 + `doc_version --check` | 全绿（108 份文档 / 56 条 ADR / 1740 处 ID 引用） |
+
+**踩到的两个坑**：
+
+1. `run_fail.cmake` 的语句结束位置只到匹配的 `)`，不含分号。第一版批量替换
+   用 `rstrip(')')` 削尾，把 `format_name(format)` 自己的右括号也削掉了，dry-run
+   一眼看出 43 处里有 2 处参数少括号。**批量改写必须先 dry-run 逐条打印**。
+2. `tests/unit/nasm_macros/test_nasm_macros.c` 也有一个 sink 实现，第一次
+   全量构建漏改，`/W4` 报 C4113 参数列表不一致。sink 定义点共 10 个（9 个单测
+   + `src/dbg.c`），不能只按 `tests/unit/*.c` 通配。
+
+**未做的部分**（ADR-0056 D7、§6）：9 个前缀的 387 处调用点；按码抑制
+（`--no-warn-AS014` 一类，需另立 ADR 定作用域）；`too many errors` 那条终止
+说明刻意不带码（它描述诊断机制本身，不属于任何模块）。

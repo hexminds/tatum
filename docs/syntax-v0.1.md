@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.69
+version: 0.70
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -645,6 +645,14 @@ call_helper()          // 执行时 helper 已存在，展开成功
   不限制。达到上限后仍计数但不再输出，并补一条
   `too many errors (limit N), stopping`。上限只约束错误，警告与附注照常
   输出。
+- **诊断带稳定错误码**（ADR-0056）：已打码的诊断渲染为
+  `文件:行:列: error[AS014]: 消息`，尚未打码的保持
+  `文件:行:列: error: 消息`——两种形态在过渡期内并存，用户看到的差异
+  只有多出的 `[AS014]`。码表与逐码含义见 [`diagnostics.md`](./diagnostics.md)。
+  码一旦发布即不再改含义、不再复用；废弃只标注不删号。
+- 级别固定三级：`error` 计入退出码（有即 1）、`warning` 不影响退出码、
+  `note` 是附注（如宏展开回溯链）且不参与计数。`too many errors` 那条
+  终止说明描述诊断机制本身，**不带码**。
 
 ## 9. 汇编语句与符号解析
 

@@ -10,8 +10,12 @@
 # 可选：USE_STDIN（非空时以 "-" 作为输入，CASE 内容经标准输入传入）。
 # 可选：EXPECT_EMPTY_STDOUT（非空时要求标准输出为空）。
 # 可选：WORKING_DIR（进程工作目录，用于验证默认配置文件查找；默认 "."）。
+# 可选：NO_CASE（非空时不追加输入文件参数，用于「缺输入文件」这类用例）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
+endif()
+if(NOT DEFINED NO_CASE)
+    set(NO_CASE "")
 endif()
 if(NOT DEFINED USE_STDIN)
     set(USE_STDIN "")
@@ -51,6 +55,13 @@ if(USE_STDIN)
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE stdout
         ERROR_VARIABLE stderr)
+elseif(NO_CASE)
+    execute_process(
+        COMMAND "${EXE}" ${ARGS}
+        WORKING_DIRECTORY "${WORKING_DIR}"
+        RESULT_VARIABLE rc
+        OUTPUT_VARIABLE stdout
+        ERROR_VARIABLE stderr)
 else()
     execute_process(
         COMMAND "${EXE}" ${ARGS} "${CASE}"
@@ -70,7 +81,10 @@ endif()
 
 if(NOT EXPECT_ERRORS STREQUAL "")
     string(REPLACE "\r\n" "\n" err_norm "${stderr}")
-    string(REGEX MATCHALL ": error: " hits "${err_norm}")
+    # 已打码的诊断是 `: error[CL005]: `，未打码的是 `: error: `（ADR-0056 D2）；
+    # 两种形态都要计数，否则给 lang 前端打码后这批用例会集体失配。
+    string(REGEX MATCHALL ": error(\\[[A-Z][A-Z][0-9][0-9][0-9]\\])?: " hits
+           "${err_norm}")
     list(LENGTH hits n_errors)
     if(NOT n_errors EQUAL EXPECT_ERRORS)
         message(FATAL_ERROR

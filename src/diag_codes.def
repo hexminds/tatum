@@ -1,0 +1,38 @@
+/* diag_codes.def — 诊断错误码单一数据源（ADR-0056 D6）
+ *
+ * 每行一条：DIAG_CODE(<码>, <级别>, <描述>)
+ *   <码>    两字母阶段前缀 + 三位序号，全大写（ADR-0056 D1）；永不改含义、
+ *           永不复用，废弃只标注不删号。
+ *   <级别>  error / warning / note，必须与调用点实际使用的 diag_* 级别一致。
+ *   <描述>  一句话说明「什么情况下会报」，面向用户而不是面向实现；
+ *           描述里不得出现 ASCII 逗号（会破坏宏参数切分），用中文「，」。
+ *
+ * 本文件**不被 C 代码 include**，只由 tests/gen_diag_codes.py 解析，生成
+ * docs/diagnostics.md 并对源码里的码字面量做一致性校验。保持纯数据：不要
+ * 在这里写宏定义或条件编译。
+ *
+ * 新增码的顺序：在所属前缀段末追加下一个未使用的序号，不要插空补号。
+ */
+
+/* ---------------- CL：命令行解析与配置 ---------------- */
+DIAG_CODE(CL001, error, 枚举型选项的取值不在允许集合内（如 --format、--frontend、--comment、--whitespace、--show-config、--disasm-bits）)
+DIAG_CODE(CL002, error, 字符型选项的取值非法（如 -p 的前缀字符、--comment 的注释起始符）)
+DIAG_CODE(CL003, error, 数值型选项越界或非数字（--max-depth、--max-include、--max-rep、--max-errors）)
+DIAG_CODE(CL004, error, 地址类选项无法解析（--base）)
+DIAG_CODE(CL005, error, 同一选项被重复指定（如两个 -o、两个 --list）)
+DIAG_CODE(CL006, error, 选项组合互斥（如 --config 与 --no-config、--list 与 --emit-asm）)
+DIAG_CODE(CL007, error, 选项依赖的前置选项未满足（如 --emit-asm 要求 --frontend=lang）)
+DIAG_CODE(CL008, error, 缺少必需的命令行参数（无输入文件、输出文件名或清单文件名称为空）)
+DIAG_CODE(CL009, error, 给出多个输入文件)
+DIAG_CODE(CL010, error, 输出目标冲突（清单与产物同时指向标准输出或同一路径）)
+DIAG_CODE(CL011, error, 命令行选项语法错误（未知选项、选项缺参数、短选项组合非法）)
+DIAG_CODE(CL012, error, 显式指定的配置文件无法打开)
+DIAG_CODE(CL013, error, 配置文件内容非法（语法错误或取值不合法）)
+DIAG_CODE(CL014, error, 内部错误：选项表与分发逻辑不一致，出现未处理的选项)
+DIAG_CODE(CL015, error, 配置中的注释条目数量超过上限)
+
+/* ---------------- IO：文件读写与内存 ---------------- */
+DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)
+DIAG_CODE(IO002, error, 写入标准输出失败)
+DIAG_CODE(IO003, error, 无法创建或打开输出文件)
+DIAG_CODE(IO004, error, 写入输出文件失败)

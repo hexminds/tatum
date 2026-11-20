@@ -125,7 +125,7 @@ bool outfile_write_text(const char *output, const char *data, size_t len) {
     if (!output) {
         if ((len > 0 && fwrite(data, 1, len, stdout) != len) ||
             fflush(stdout) != 0) {
-            diag_error(NULL, 0, "cannot write to standard output");
+            diag_error_c("IO002", NULL, 0, "cannot write to standard output");
             return false;
         }
         return true;
@@ -134,7 +134,7 @@ bool outfile_write_text(const char *output, const char *data, size_t len) {
     char *temp = outfile_temp_path(output);
     FILE *f = fopen(temp, "w");
     if (!f) {
-        diag_error(NULL, 0, "cannot open output file '%s'", output);
+        diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
         free(temp);
         return false;
     }
@@ -146,7 +146,7 @@ bool outfile_write_text(const char *output, const char *data, size_t len) {
         ok = false;
     }
     if (!ok) {
-        diag_error(NULL, 0, "cannot write output file '%s'", output);
+        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
         remove(temp);
     }
     free(temp);
@@ -161,7 +161,7 @@ bool outfile_write_binary(const char *output, const void *data, size_t len) {
 #endif
         if ((len > 0 && fwrite(data, 1, len, stdout) != len) ||
             fflush(stdout) != 0) {
-            diag_error(NULL, 0, "cannot write to standard output");
+            diag_error_c("IO002", NULL, 0, "cannot write to standard output");
             return false;
         }
         return true;
@@ -170,7 +170,7 @@ bool outfile_write_binary(const char *output, const void *data, size_t len) {
     char *temp = outfile_temp_path(output);
     FILE *f = fopen(temp, "wb");
     if (!f) {
-        diag_error(NULL, 0, "cannot open output file '%s'", output);
+        diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
         free(temp);
         return false;
     }
@@ -182,7 +182,7 @@ bool outfile_write_binary(const char *output, const void *data, size_t len) {
         ok = false;
     }
     if (!ok) {
-        diag_error(NULL, 0, "cannot write output file '%s'", output);
+        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
         remove(temp);
     }
     free(temp);

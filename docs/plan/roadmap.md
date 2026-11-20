@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.63
+version: 0.64
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -622,7 +622,12 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的
   `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行
   （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
-- **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。其中**内存安全
+- **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。其中**诊断质量**分两线：
+  错误码机制已于 2026-11-21 立项（TC-073 / ADR-0056）——码空间
+  `<两字母前缀><三位序号>`、分级上升为公共常量、CLI 43 处裸 `fprintf` 收进诊断
+  系统、码表单一数据源 `src/diag_codes.def` 与门禁 `diag_codes_check`；`CL` 与
+  `IO` 两个前缀已全量打码，其余 9 个前缀按批推进（覆盖率见
+  `../diagnostics.md`）。**内存安全
   验证已于 2026-11-21 部分落地**（TC-072 / ADR-0055）：`-DTATUM_SANITIZE=address`
   的 ASan 构建 + CTest 用例 `fuzz_smoke` 的确定性变异 fuzz，实测 ASan 与本机
   静态 CRT 可共存。**仍缺**：UBSan 与 libFuzzer（本机无 clang）、覆盖率反馈、

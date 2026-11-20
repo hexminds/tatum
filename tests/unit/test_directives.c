@@ -52,8 +52,10 @@ typedef struct {
     char out[OUT_MAX];        /* 输出文件全部字节 */
 } Run;
 
-static void cap_sink(void *user, int level, const char *file, int line,
+static void cap_sink(void *user, int level, const char *code,
+                     const char *file, int line,
                      int col, const char *message) {
+    (void)code;
     Cap *c = (Cap *)user;
     (void)col;
     if (level < 0) {

@@ -13,10 +13,12 @@ typedef struct {
     int  last_line;
     int  last_col;
     char last_file[64];
+    char last_code[16];
     char last_msg[2048];
 } Capture;
 
-static void capture_sink(void *user, int level, const char *file, int line,
+static void capture_sink(void *user, int level, const char *code,
+                         const char *file, int line,
                          int col, const char *message) {
     Capture *c = (Capture *)user;
     if (level > 0) {
@@ -29,6 +31,7 @@ static void capture_sink(void *user, int level, const char *file, int line,
     c->last_line = line;
     c->last_col = col;
     snprintf(c->last_file, sizeof c->last_file, "%s", file ? file : "");
+    snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
     snprintf(c->last_msg, sizeof c->last_msg, "%s", message);
 }
 
@@ -116,6 +119,35 @@ static void run_tests(void) {
     CHECK_STR(cap.last_file, "j.s");
     CHECK_I64(cap.last_line, 14);
     CHECK_I64(d.errors, 5);
+    CHECK_STR(cap.last_code, ""); /* 旧接口不带码（ADR-0056 D2） */
+
+    /* 稳定错误码（ADR-0056 D1/D4）：码与消息分开送达，互不污染 */
+    diag_error_c("CL005", "k.s", 15, "duplicate %s", "option");
+    CHECK_STR(cap.last_code, "CL005");
+    CHECK_STR(cap.last_msg, "duplicate option");
+    CHECK_STR(cap.last_file, "k.s");
+    CHECK_I64(cap.last_line, 15);
+    CHECK_I64(cap.last_col, 0);
+    CHECK_I64(d.errors, 6);
+
+    diag_warn_c_at("IO002", "k.s", 16, 3, "warn with code");
+    CHECK_STR(cap.last_code, "IO002");
+    CHECK_STR(cap.last_msg, "warn with code");
+    CHECK_I64(cap.last_col, 3);
+    CHECK_I64(d.warnings, 1);
+
+    /* 工具级诊断：无文件上下文，码照常送达 */
+    diag_tool_error_c("CL008", "no input file");
+    CHECK_STR(cap.last_code, "CL008");
+    CHECK_STR(cap.last_file, "");
+    CHECK_STR(cap.last_msg, "no input file");
+    CHECK_I64(cap.last_line, 0);
+    CHECK_I64(d.errors, 7);
+
+    /* 分级常量是公开契约（ADR-0056 D3），内部别名必须与之一致 */
+    CHECK_I64(DIAG_NOTE, TATUM_DIAG_NOTE);
+    CHECK_I64(DIAG_WARNING, TATUM_DIAG_WARNING);
+    CHECK_I64(DIAG_ERROR, TATUM_DIAG_ERROR);
 
     /* 端到端：tatum_run_stream 通过 TatumOptions.diag_sink 上报，
      * 返回后恢复调用方的诊断上下文 */
@@ -148,7 +180,7 @@ static void run_tests(void) {
 
         /* 运行结束后回到外层上下文 */
         diag_error("f.s", 8, "restored");
-        CHECK_I64(d.errors, 6);
+        CHECK_I64(d.errors, 8);
         CHECK_STR(cap.last_msg, "restored");
         CHECK_I64(run_cap.errors, 1);
     }

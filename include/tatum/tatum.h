@@ -54,13 +54,23 @@ typedef struct {
     char end[TATUM_COMMENT_DELIM_MAX];   /* 块注释结束符（行注释为空串） */
 } TatumComment;
 
-/* 诊断接收器：level 为 1（错误）/ 0（警告）/ -1（附注 note，如宏展开
- * 回溯链；不计入错误/警告计数）。
- * file 可为 NULL（表示与具体文件无关）；line/col 为源位置，col 为 0
- * 表示列号未知；message 不含换行。
+/* 诊断级别（ADR-0056 D3）。取值是公开契约，不得改动：
+ *   ERROR   出现即令 tatum_run_* 返回非 0（CLI 退出码 1）
+ *   WARNING 不影响退出码
+ *   NOTE    附加说明（如宏展开回溯链），不计入错误/警告计数 */
+#define TATUM_DIAG_NOTE    (-1)
+#define TATUM_DIAG_WARNING   0
+#define TATUM_DIAG_ERROR     1
+
+/* 诊断接收器。
+ * code：稳定错误码（如 "CL005"），NULL 表示该诊断尚未打码（ADR-0056 D2）。
+ *       码表见 docs/diagnostics.md；码一旦发布即不再改含义。
+ * file 可为 NULL（表示与具体文件无关，如命令行用法错误）；line/col 为源
+ * 位置，col 为 0 表示列号未知；message 不含换行、不含码本身。
  * 回调在调用 tatum_run_* 的线程上同步调用。 */
-typedef void (*TatumDiagSink)(void *user, int level, const char *file,
-                              int line, int col, const char *message);
+typedef void (*TatumDiagSink)(void *user, int level, const char *code,
+                              const char *file, int line, int col,
+                              const char *message);
 
 typedef struct TatumOptions {
     const char *const *include_dirs; /* %include 搜索目录（-I） */

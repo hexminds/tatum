@@ -1016,6 +1016,18 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/cmdline_define.tasm，附加参数依次为 -o <build>/dup1.out 与第二个 -o <build>/dup2.out；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 duplicate output option；失败：退出码为 0 或 1 表示重复 -o 未被检测，消息不匹配表示选项解析诊断变化
 
+### golden_cli_no_input_code
+
+- **测试目的**：验证工具级诊断带稳定错误码与级别标记（ADR-0056 D1 D5）：没有输入文件时报 tatum: error[CL008]: no input file，断言的是完整前缀而不只是消息正文
+- **测试条件**：不传任何输入文件（run_fail.cmake 的 NO_CASE），无附加参数；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 tatum: error[CL008]: no input file；失败：码或 error 级别标记缺失说明诊断渲染退回旧格式，码不等于 CL008 说明归类被改动
+
+### golden_cli_config_error_code
+
+- **测试目的**：验证配置文件错误按文件相关诊断渲染：带位置与码（configdir/bad.jsonc:2: error[CL013]: unknown key），且不再加 tatum 前缀前缀（ADR-0056 D5）
+- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --config=<golden>/configdir/bad.jsonc，该文件内容为未知键 bogus；由 run_fail.cmake 驱动，EXPECT_RC=2，并用 FAIL_REGULAR_EXPRESSION 守「不得出现 tatum 前缀」
+- **可能出现的测试结果**：通过：退出码 2、stderr 含 bad.jsonc:2: error[CL013]: unknown key 且不含 tatum 前缀；失败：前缀回来了说明有人退回手工拼接 fprintf，行号或码不符说明配置诊断的定位或归类漂移
+
 ### golden_cli_empty_output
 
 - **测试目的**：验证 --output= 的空文件名为用法错误（退出码 2），在打开输出前拒绝，而不是落入运行时写文件错误
@@ -1457,6 +1469,12 @@ source_of_truth: false
 - **测试目的**：校验测试用例说明的覆盖与同步：tests/test-cases.cmake 必须覆盖全部注册的 CTest 用例且无多余条目、分组合法，重新生成的 docs/test-cases.md 必须与已提交文档逐字节一致
 - **测试条件**：tests/gen_test_docs.py --check，只读检查；CTest 在找到 Python 解释器时注册，未找到则跳过
 - **可能出现的测试结果**：通过：退出码 0，输出注册用例总数；失败：新增/改名/删除测试用例后未同步维护说明，或修改说明后未重新生成 docs/test-cases.md，stderr 列出具体用例
+
+### diag_codes_check
+
+- **测试目的**：校验诊断错误码表与源码的一致性（ADR-0056 D6）：码格式合法、同前缀内无重复且无空洞、源码里出现的码都已登记、已登记的码都有调用点、一个码只对应一个级别，且 docs/diagnostics.md 与 src/diag_codes.def 同步
+- **测试条件**：tests/gen_diag_codes.py --check，只读检查；CTest 在找到 Python 解释器时注册，未找到则跳过；脚本自带 --self-test 对四类违规做注入式自检
+- **可能出现的测试结果**：通过：退出码 0，输出码总数与已打码调用点覆盖率；失败：新增诊断码后未登记、登记了却没用、同码混用两个级别、序号出现空洞，或改了数据文件却没重新生成 docs/diagnostics.md
 
 ### lexer_dfa_gen
 

@@ -8,8 +8,10 @@
 
 static Diag g_diag;
 
-static void quiet_sink(void *user, int level, const char *file, int line,
+static void quiet_sink(void *user, int level, const char *code,
+                       const char *file, int line,
                        int col, const char *message) {
+    (void)code;
     (void)user;
     (void)level;
     (void)file;

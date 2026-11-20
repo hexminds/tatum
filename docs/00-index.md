@@ -1,10 +1,10 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -55,6 +55,7 @@ source_of_truth: true
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`test-cases.md`](./test-cases.md) | 测试用例索引（**生成物**） | Accepted | 否（**生成物**） |
+| [`diagnostics.md`](./diagnostics.md) | 诊断错误码表：码空间、分级契约、覆盖率与逐码含义（**生成物**） | Accepted | 否（**生成物**） |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
 | [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
@@ -106,6 +107,7 @@ source_of_truth: true
 | `../.ai/sessions/` | 会话交接记录（每轮结束写入）；**是（每轮事实）** | — |
 | [`../.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训；**是（缺陷记录）** | — |
 | [`test-cases.md`](./test-cases.md) | 用例索引 | `tests/gen_test_docs.py` / `--check` |
+| [`diagnostics.md`](./diagnostics.md) | 诊断码表 | `tests/gen_diag_codes.py` / `--check` |
 | `../src/lang_insn_tables.h`、`../src/lang_cpu_tables.h` | 指令与 CPU 表 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py` / `tests/check_insn_tables.py` |
 | `../docs/web/js/lexer-dfa.js`、`../tests/lexer_diff/corpus.json`、`../docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 AUTOGEN | 词法 DFA | `tools/gen_lexer_dfa.py` / `tests/check_lexer_dfa.py` |
 | `../tests/test-cases.cmake` | CTest 用例登记（手工维护） | `tests/gen_test_docs.py --check` |

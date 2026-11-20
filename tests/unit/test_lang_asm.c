@@ -24,8 +24,10 @@ static LangPool *g_pool;
 
 static Diag g_diag;
 
-static void quiet_sink(void *user, int level, const char *file, int line,
+static void quiet_sink(void *user, int level, const char *code,
+                       const char *file, int line,
                        int col, const char *message) {
+    (void)code;
     (void)user;
     (void)level;
     (void)file;
@@ -212,8 +214,10 @@ static void asm_fail_n(const char *src, int n) {
  * 断言目标，故整批累积。 */
 static char g_last_diag[8192];
 
-static void capture_sink(void *user, int level, const char *file, int line,
+static void capture_sink(void *user, int level, const char *code,
+                         const char *file, int line,
                          int col, const char *message) {
+    (void)code;
     size_t n;
     (void)user;
     (void)level;
