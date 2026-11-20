@@ -1,10 +1,10 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -28,7 +28,7 @@ source_of_truth: true
 | RISK-05 | 文档与实现**漂移** | 改行为未同步 §9.6/§9.7；改元数据未升版 | 门禁只校结构，语义漂移不报错 | `check_docs` + `doc_version` + DoD 清单；§9.6 须与 `insns.dat` 同步 | 活跃 |
 | RISK-06 | **范围蔓延** | 「顺手」做链接器/反汇编/16 位 | 阶段目标失焦，验证面爆炸 | `01-charter.md` §3 的 Non-goals；新需求先进 `roadmap.md` §11，确认后排期 | 活跃 |
 | RISK-07 | **本机构建环境**失真 | 代理变量大小写重复、`PYTHONPATH` shim、构建树指向旧路径 | 构建立即失败，或测试假失败/假通过 | `09-operations.md` §3 的三条 `unset` 与重建流程；`build/` 已按新路径重建 | 已缓解（环境仍在，处理方式已固化） |
-| RISK-08 | **无内存安全验证** | 处理畸形/恶意 `.asm` 输入 | 越界读写可能在发布后才暴露 | 常规边界检查；ASan/UBSan 与 fuzz 尚未立项（`08-security-privacy.md` §2） | 活跃 |
+| RISK-08 | **无内存安全验证** | 处理畸形/恶意 `.asm` 输入 | 越界读写可能在发布后才暴露 | 2026-11-21 起有 ASan 构建（`-DTATUM_SANITIZE=address`）与 CTest 变异 fuzz `fuzz_smoke`（ADR-0055 / TC-072）；UBSan 与 libFuzzer 因本机无 clang 仍未纳入，`08-security-privacy.md` §2 的 T-01 只算部分补齐 | 已缓解（`08-security-privacy.md` §2 T-01，残余缺口同处登记） |
 | RISK-09 | **单点备份** | 本地磁盘损坏 | 全部历史丢失 | 定期授权推送远端；2026-11-16 清掉积压（84 个提交推至 `a5cb15e`）后改为每批收口即推送，B5 收尾批（含本行）已在推送范围内 | 活跃（机制未变：仍依赖人工触发） |
 | RISK-10 | **混合形式助记符的 cpu 门控覆盖不足** | 新增「VEX 与 EVEX 并存、两者扩展要求不同」的助记符族，只在 `skylake-avx512` 这类超集 cpu 上验证 | 能力门控缺陷完全逃过测试（超集同时含两侧扩展），到用户端才暴露为「该编的编不出」 | 新族至少在「只有 VEX 侧扩展」「只有 EVEX 侧扩展」「两者都有」三种 cpu 下各测一次；`BUG-009` 即由该盲区逃出（`avx512f` 的闭包父级是 `avx2`、不含 `fma`） | 活跃 |
 
@@ -59,4 +59,6 @@ source_of_truth: true
 ## 4. 已关闭
 
 暂无（RISK-07 为「已缓解」：成因仍在，但处理方式已固化进
-`../09-operations.md` §3，且 `BUG-001`～`BUG-003` 已收口）。
+`../09-operations.md` §3，且 `BUG-001`～`BUG-003` 已收口；RISK-08 为
+「已缓解」：ASan + 变异 fuzz 已落地（ADR-0055），但 UBSan 与 libFuzzer
+仍缺，残余缺口在 `../08-security-privacy.md` §2 T-01 登记）。

@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -41,6 +41,7 @@ source_of_truth: true
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；文档同步 |
+| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 2000` 长跑；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7） |
 
 纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
 纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档
@@ -343,6 +344,23 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），
 保证规范文档、网站演示器与 C 实现三方同步。依赖 Node 运行 JS 侧；
 未找到 Node 时以 77 退出按跳过处理。
+
+`fuzz_smoke`（[fuzz_smoke.py](../tests/fuzz/fuzz_smoke.py)）是**变异 fuzz
+冒烟**（ADR-0055 / TC-072）：把 `tests/fuzz/seeds/` 的四个种子（64 位
+GPR、16 位实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异——单字节
+替换（含非 UTF-8 与 NUL）、词汇片段插入、区间删除、块复制、整行增删——
+逐轮喂给 `tatum`，前端在 `lang`/`preproc` 之间轮换、输出格式在
+`bin`/`elf64` 之间轮换。判据只有三条：退出码属于 `{0,1,2}`、stderr 不含
+`AddressSanitizer` 或 `runtime error`、单轮不超时。**它不比对诊断文本、
+不要求一定编出字节**：找语义错误是 Golden 与对拍的活。
+
+默认 120 轮、固定 `--seed 20261121`，同一 seed 必得同一变异序列，失败
+可复现；判红时把变体与 stderr 写到 `<构建目录>/fuzz-failures/` 并打印
+复现命令。在 `-DTATUM_SANITIZE=address` 的构建树上跑同一脚本即同时是
+内存安全验证（`tests/CMakeLists.txt` 会自动把 ASan 运行时目录前置到
+`PATH`，缺了它进程会以 127 无输出退出）。
+
+UBSan 与 libFuzzer 未纳入：本机无 clang，两者都做不了（ADR-0055 §2 D7）。
 
 ### 4.5 用例说明文档
 

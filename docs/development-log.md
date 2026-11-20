@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.124
+version: 0.125
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5077,3 +5077,77 @@ tatum 保持报错。
 **执行命令与结果**：Debug + Release `ctest` 各 **245/245**；`test_lang_asm`
 8564 → **8588**；全量往返 `ok` 2719 / `bad` 5 与 TC-070 一致（编码零变化）；
 类型词 84 / 形式 2462 / 助记符 1204 不变；五道门禁全绿。
+
+### 2026-11-21 内存安全验证立项：ASan 构建与变异 fuzz 冒烟（TC-072）
+
+**为什么是这批**：`08-security-privacy.md` §2 的结论段写着「本项目没有系统化
+的内存安全验证……立项前不得声称内存安全已验证」，RISK-08 因此长期「活跃」，
+`01-charter.md` §7 也把这条列为已知缺口。P9–P15 全部收口、缺陷台账无开放项，
+是补这块工程债的窗口。用户在「下一批」卡片里选了它。
+
+**三件实测决定了落法**（全部在 `temp/asan_probe.c` 上跑，探针不进仓库）：
+
+1. MSVC `/fsanitize=address` 可用，运行时是**动态 DLL**
+   （`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`，位于
+   `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`）。缺了它进程以 **127 且零输出**退出
+   ——第一次跑就是这个形态，看着像「找不到 tatum」，实际是找不到运行库。
+2. **ASan 与静态 CRT（`/MT`）可以共存**。同一探针在
+   `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>` 下编译、
+   链接、运行全部成功，并正确报出 `heap-buffer-overflow`。这推翻了
+   「MSVC ASan 必须 `/MD`」的常见说法——**因此发布构建的 CRT 策略一个字都
+   没动**，`CMakeLists.txt` 里「产物不依赖可再发行组件」的决策保住了。
+3. 本机无 clang / clang-cl，因此没有 libFuzzer，也没有 UBSan。想用就得装
+   LLVM，而那会把一套新的警告与内联口径带进项目，等于给「已用一个编译器
+   验证过的字节」引入第二条未验证基线，否决。
+
+**修改内容**：
+
+- `CMakeLists.txt`：新增 cache 变量 `TATUM_SANITIZE`（`OFF`/`address`，
+  非 MSVC 或其它取值直接 `FATAL_ERROR`）。`address` 时
+  `add_compile_options(/fsanitize=address /Zi /Oy-)` 与
+  `add_link_options(/INCREMENTAL:NO /DEBUG)`，并把 `CMAKE_C_COMPILER` 所在
+  目录导出为 `TATUM_SANITIZER_RUNTIME_DIR`。
+- `tests/CMakeLists.txt`：注册 CTest `fuzz_smoke`；存在
+  `TATUM_SANITIZER_RUNTIME_DIR` 时用 `ENVIRONMENT` 把它前置到 `PATH`
+  （分号须写成 `\;`，否则被 CMake 当列表分隔符）。
+- `tests/fuzz/fuzz_smoke.py`（新增）：变异 fuzz 驱动。4 个种子坐落在
+  `tests/fuzz/seeds/`（64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏），
+  每轮 1–8 次变异（单字节替换含非 ASCII 与 NUL、词汇片段插入、区间删除、
+  块复制、整行增删），前端在 `lang`/`preproc` 间轮换、输出在 `bin`/`elf64`
+  间轮换。判据只有三条：退出码 ∈ `{0,1,2}`、stderr 不含
+  `AddressSanitizer`/`runtime error`、单轮不超时（默认 10s）。失败落
+  `<构建目录>/fuzz-failures/` 并打印复现命令。`--self-test` 对判据函数注入
+  8 个人造结果（含 `rc=0xC0000005`、含 ASan 报告、超时）自检。
+- `tests/test-cases.cmake` + `docs/test-cases.md`：登记新用例（重新生成）。
+- `tools/build.sh`：新增 `--asan`——切到 `build-asan`、目录未配置时自动
+  `-DTATUM_SANITIZE=address` 配置、`--test` 只跑 `-R fuzz_smoke`（16 个单测
+  在插桩下慢一个数量级，而它们查的是语义）。
+- `.gitignore`：加 `/build-asan/`。
+
+**一个必须记的坑**：Release 首次构建报
+`LNK4302: 请将 "/DEBUG" 添加到链接命令行，以便更好地报告 ASAN 错误`。
+Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消——不是警告
+噪音，是「报告能不能看」的差别，必须当成错误处理。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 判据自检 | `python tests/fuzz/fuzz_smoke.py --self-test` | 8/8 通过 |
+| 常规树短跑 | `--tatum build/bin/Debug/tatum.exe --iterations 2000` | 2000/2000 ok，28.2s |
+| ASan Debug 长跑 | `--tatum build-asan/bin/Debug/tatum.exe --iterations 3000` | 3000/3000 ok，139.9s，**零发现** |
+| ASan Release | `--tatum build-asan/bin/Release/tatum.exe --iterations 200` | 200/200 ok |
+| ASan 树 CTest | `tools/build.sh --asan -t tatum --test` | `fuzz_smoke` Passed 5.41s（证明 PATH 注入有效） |
+| 全套 | `ctest -C Debug` / `-C Release` | 各 **246/246** |
+| 门禁 | `check_docs` / `gen_test_docs --check` / `check_doc_cpu_names` / `check_insn_tables` / `doc_version --check` | 全绿 |
+
+**收口时踩到的环境坑**：两次全量 ctest 里 `unit_python` 都失败，日志里只有
+`[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,...}`，没有任何
+断言失败。原因是进本轮时 `tests/golden/` 积了 43 个 `_temp_*` 残留，测试自己
+清理时连删到第 50 个就被宿主闸死。手工清掉 37 个后单跑 `unit_python` 立刻
+通过（15.2s），再跑两套全量都是 246/246。**先看 `SAFE_DELETE` 那行，不要
+先怀疑自己的改动**——这条已在 `development-status.md` 的未完成事项表里补记。
+
+**未纳入（ADR-0055 D7，别当已完成）**：UBSan、libFuzzer 的覆盖率引导、
+结构化变异、压力基线（T-02）。对外只能说「已用 ASan + 变异 fuzz 覆盖崩溃与
+越界这一类」，不能说「内存安全已验证」。

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.32
+version: 1.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # 当前开发状态
 
-> **快照日期：2026-11-20**。本文件是当前状态快照，每完成一个批次后
+> **快照日期：2026-11-21**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/plan/roadmap.md`，文档地图见 `docs/00-index.md`。
 >
@@ -509,6 +509,23 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+31. **2026-11-21 内存安全验证立项：ASan 构建 + 变异 fuzz 冒烟（TC-072 / ADR-0055）**：
+    补掉 `08-security-privacy.md` §2 T-01 这条被写成「立项前不得声称内存安全
+    已验证」的硬缺口。三件实测决定了落法：① MSVC `/fsanitize=address` 可用，
+    运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），缺了它
+    进程以 **127 无输出**退出；② **ASan 与本机静态 CRT（`/MT`）可以共存**——
+    探针在 `MultiThreaded` 下编译、链接、运行并正确报出 `heap-buffer-overflow`，
+    推翻了「MSVC ASan 必须 `/MD`」的常见说法，因此发布构建的 CRT 策略不动；
+    ③ 本机无 clang，故 UBSan 与 libFuzzer 明确不纳入。落法：新增 CMake 选项
+    `TATUM_SANITIZE=OFF|address`（`/fsanitize=address /Zi /Oy-` +
+    `/INCREMENTAL:NO /DEBUG`，后者是 Release 下 LNK4302 的正解），独立构建树
+    `build-asan/`（已进 `.gitignore`），ASan 运行时目录由 `tests/CMakeLists.txt`
+    注入 CTest 的 `PATH`；新增 CTest `fuzz_smoke`（`tests/fuzz/fuzz_smoke.py`，
+    4 个种子 × 确定性变异 × 轮换前端与输出格式，只判「退出码 ∈ {0,1,2} /
+    无 sanitizer 报告 / 不超时」）。判据自检 `--self-test` 8/8 通过。
+    验证：常规树 2000 轮 28.2s 全过、ASan Debug 树 3000 轮 139.9s 全过
+    （零发现）、ASan Release 树 200 轮全过；CTest **245 → 246**。
 
 30. **2026-11-20 通用寄存器类型词的宽度冲突文案订正（TC-071）**：
     `err_width` 早先清一色填 `E_VEC`，宽度冲突落到 default 分支，把
@@ -1762,7 +1779,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 4. **H1 的可选后续**：符号表与交叉引用附录已由 TC-029 / ADR-0028 落地
    （`-l` 现在自带索引）。仍未做的三条属可选增强、未排期：统计信息
    （各段字节数、指令条数）、交叉引用精确到列、宏展开语句标注「来自宏」。
-5. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
+5. **内存安全验证只补齐一半（2026-11-21，TC-072 / ADR-0055）**：ASan 构建
+   与变异 fuzz 冒烟已在（`build-asan/` + CTest `fuzz_smoke`）。仍未做的三件：
+   UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台验证」合并做，
+   别单独装 LLVM——ADR-0055 §3 已否决一次）；压力基线（T-02）可独立补，
+   口径是「峰值内存与超长行的实测数字」，不是计时。
+6. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
    `07-traceability.md` 的测试列与 `plan/risks.md` 的复审。编号化重排（P3）
@@ -1797,7 +1819,8 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | 3DNow! 的 `pmulhrw` 只有 iced 验证 | **已有第二基线**（2026-11-20 复核）：NASM 3.02 是把这条编码登记成 `pmulhrwa`（AMD 版）、删了 `pmulhrw` 词条，`0F 0F /r B7` 的字节与 tatum 逐字节一致；助记符名仍按 AMD APM Vol 3 取 `pmulhrw` | 收口（ADR-0043 D6 补记、`comparison/nasm-gap-analysis` §7.1） |
 | `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |
 | `vmovq` 的 **EVEX** 侧仍把 GPR 与内存合成一处 | `xmm16+` 或带掩码时走 EVEX 的 `r64/m64` 行，内存形式用 `W1` 而 SDM 写 `WIG`；**长度无差**（EVEX 前缀固定 4 字节），只差 W 位，语义相同 | TC-044 / ADR-0042 D4 明确不做；要做需另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例 |
-| 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | **已由 `b3bc2c4` 硬化**：现象是单轮最多 43 个、累计 264 个，但无法确定性复现（串行/并行/Debug/Release/直跑/both 共 7 次全为 0），判定为 Windows 上句柄未完全释放导致的瞬态 `unlink` 失败。现在清理改为「重试 + 不抛」，并在 golden 类进出各清扫一次（扫到内容会打印 `[清扫] N 个`）；同一提交另修掉「`--tatum` 指向不存在路径时静默回落到旧构建树」的假失败 | 收口 |
+| 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | **已由 `b3bc2c4` 硬化**：现象是单轮最多 43 个、累计 264 个，但无法确定性复现（串行/并行/Debug/Release/直跑/both 共 7 次全为 0），判定为 Windows 上句柄未完全释放导致的瞬态 `unlink` 失败。现在清理改为「重试 + 不抛」，并在 golden 类进出各清扫一次（扫到内容会打印 `[清扫] N 个`）；同一提交另修掉「`--tatum` 指向不存在路径时静默回落到旧构建树」的假失败。**2026-11-21 复现一次**：进入本轮时积了 43 个，`unit_python` 因宿主的批量删除闸（阈值 50/次调用）连删不动而失败两次，手工清掉 37 个后立即恢复——**是环境不是回归**，判据看的是 `SAFE_DELETE_BULK_CONFIRM_REQUIRED` 这行，不是断言失败 | 收口（环境性，见 `09-operations.md` §3） |
+| 内存安全验证只补齐一半 | ASan + 变异 fuzz 已落地（TC-072 / ADR-0055）：`build-asan/` 独立树 + CTest `fuzz_smoke`。**仍缺** UBSan、libFuzzer 的覆盖率反馈、结构化变异、压力基线（T-02） | 复审触发条件见 ADR-0055 §6；补齐时同步 `08-security-privacy.md` §2/§8 与 `testing.md` §1.1 |
 | `tatum-dbg` 的 `U`（反汇编）有少数编码刻意不认 | 传统映射、VEX（`C4`/`C5`）与 EVEX（`62`）三批已全部可解，首批的 131 条缺陷由 TC-066 清口；全量往返仍不一致的 **12 条**全是文本表达力边界：立即数择优 7（长 `i32` 形式被重编成短的 `imm8` 形式）、`rip-rel` 4、cpu 门控二义 1（`vfmadd132ss`）；另有三类刻意不认：`WIG` 带 `W1`、tatum 产不出的 MOFFS-64、数据表里没有的形式。理由见 `design-disassembler.md` §8/§8.1 | 表达力边界，不再是待做项 |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
@@ -1847,23 +1870,24 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 > `unset PYTHONPATH`（详见 `docs/09-operations.md` §3 与 `.ai/bug-log.md`
 > BUG-001~003）。
 
-## 关键数字（2026-11-20）
+## 关键数字（2026-11-21）
 
 | 指标 | 数值 |
 | --- | --- |
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | 245（Debug/Release 均全通过；单元测试 17 个） |
+| CTest 用例 | **246**（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
+| 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑）；ASan Debug 树实测 3000 轮零发现；**UBSan 与 libFuzzer 仍缺**（ADR-0055） |
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1500 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 101 份（`check_docs.py` 实测）；1567 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 53 条（另有 1 份模板） |
+| 受控文档 | 106 份（`check_docs.py` 实测）；1709 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 55 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
-| 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
+| 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 
 ## 构建与测试命令

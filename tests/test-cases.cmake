@@ -1850,6 +1850,13 @@ tatum_case_descr(
     RESULTS "通过：退出码 0 且全部用例 ok（含至少 60 条 golden 语句往返）；失败：打印用例名与期望/实际行差异，表示命令行契约或反汇编可重编性回归")
 
 tatum_case_descr(
+    NAME fuzz_smoke
+    GROUP "检查脚本"
+    PURPOSE "变异 fuzz 冒烟：把 tests/fuzz/seeds 下的四个种子（64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异（单字节替换、词汇片段插入、区间删除、块复制、整行增删），逐轮喂给 tatum 的 lang/preproc 两个前端与 bin/elf64 两种输出；判据只有三条——退出码属于 {0,1,2}、stderr 不含 AddressSanitizer 或 runtime error、单轮不超时"
+    CONDITIONS "tests/fuzz/fuzz_smoke.py，带 --tatum <构建目录>/tatum 运行；默认 120 轮、固定 --seed 保证可复现；-DTATUM_SANITIZE=address 的构建树上同一脚本另做内存安全判定（CTest 自动注入 ASan 运行时目录到 PATH）；CTest 在找到 Python 解释器时注册"
+    RESULTS "通过：打印「N/N ok」并退出码 0；失败：打印第几轮判红与复现命令，样本与 stderr 落在 <构建目录>/fuzz-failures/，表示崩溃、死循环或越界")
+
+tatum_case_descr(
     NAME test_docs_sync
     GROUP "检查脚本"
     PURPOSE "校验测试用例说明的覆盖与同步：tests/test-cases.cmake 必须覆盖全部注册的 CTest 用例且无多余条目、分组合法，重新生成的 docs/test-cases.md 必须与已提交文档逐字节一致"

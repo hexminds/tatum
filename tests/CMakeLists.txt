@@ -104,6 +104,22 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/unit_tests_disasm.py
                 --exe $<TARGET_FILE:tatum>)
 
+    # 变异 fuzz 冒烟（ADR-0055 / TC-072）：确定性随机变异种子语料喂给 tatum，
+    # 只判三件事——退出码属于 {0,1,2}、stderr 没有 sanitizer 报告、没有超时。
+    # 常规树守「不许崩、不许卡」；ASan 树（-DTATUM_SANITIZE=address）另加
+    # 内存安全判据。轮数刻意取小（120），长跑在 ASan 树上手动加 --iterations。
+    add_test(NAME fuzz_smoke
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzz_smoke.py
+                --tatum $<TARGET_FILE:tatum>
+                --failures-dir ${PROJECT_BINARY_DIR}/fuzz-failures)
+    if(TATUM_SANITIZER_RUNTIME_DIR)
+        # 分号在 CMake 列表里是分隔符，必须写成 \; 才作为 PATH 的分隔符传下去。
+        set_tests_properties(fuzz_smoke PROPERTIES
+            ENVIRONMENT
+            "PATH=${TATUM_SANITIZER_RUNTIME_DIR}\;$ENV{PATH}")
+    endif()
+
     # 文档框架一致性：frontmatter 字段与取值、doc_id 唯一性、ADR 编号
     # 连续性与索引覆盖、相对链接有效性、00-index 登记完整性；并自检
     # 校验逻辑本身能检出注入的错误。

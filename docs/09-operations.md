@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -91,6 +91,29 @@ CTest**：计时断言在共享机器上必然抖动。口径与历史数值见
 python tools/bench_assemble.py --exe build/bin/Release/tatum \
     --lines 200000 --profile int --reps 7
 ```
+
+**内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore`
+已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，
+与常规 `build/` **不能共用**——插桩改变每个编译单元的代码生成。
+
+```sh
+cmake -S . -B build-asan -DTATUM_SANITIZE=address
+cmake --build build-asan --config Debug --target tatum
+python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
+    --iterations 2000
+```
+
+三个坑（ADR-0055 §1 实测，2026-11-21）：
+
+1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），
+   位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`。缺了它进程以 **127 且无任何
+   输出**退出——看着像「找不到 tatum」，其实是找不到运行库。CTest 用例
+   `fuzz_smoke` 已由 CMake 自动注入该目录，手工跑才需要自己加 `PATH`。
+2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改
+   `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须
+   `/MD`」的常见说法；换工具链须重跑该实测（ADR-0055 §6）。
+3. `tools/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端
+   慢 2–5 倍，那是验证成本，不是性能回归。
 
 ## 3. 本机环境限制（实测）
 

@@ -12,14 +12,17 @@
 #   tools/build.sh -c release               # Release 全量
 #   tools/build.sh -t test_lang_asm         # 开发期定向构建，收口才全量
 #   tools/build.sh -c both --test           # 两配置构建 + 各自全量 ctest
+#   tools/build.sh --asan --test            # ASan 树（build-asan）+ 跑 fuzz_smoke
 #   tools/build.sh -j 8 -d build-dev        # 覆盖并行度与构建目录
 #
 # 选项：
 #   -c, --config <debug|release|both>  默认 debug
 #   -t, --target <name>                cmake --build 的目标，默认全量
 #   -j, --jobs <n>                     并行度，默认 6（可用 CMAKE_BUILD_PARALLEL_LEVEL 覆盖）
-#   -d, --dir <path>                   构建目录，默认 build
-#       --test                         构建后跑该配置的全量 ctest
+#   -d, --dir <path>                   构建目录，默认 build（--asan 时 build-asan）
+#       --asan                         打开 -DTATUM_SANITIZE=address（ADR-0055）；
+#                                      目录未配置时自动配置，--test 只跑 fuzz_smoke
+#       --test                         构建后跑该配置的 ctest
 #   -h, --help
 #
 # 脚本做的三件事：
@@ -37,6 +40,7 @@ CONFIG=debug
 TARGET=""
 BUILD_DIR=""
 RUN_TEST=0
+ASAN=0
 JOBS=${CMAKE_BUILD_PARALLEL_LEVEL:-6}
 
 # 构建目录只有一个：`build/`（与 docs/09-operations.md §2 的原始命令一致）。
@@ -98,6 +102,7 @@ while [ $# -gt 0 ]; do
         -t|--target) TARGET=${2:?}; shift 2 ;;
         -j|--jobs)   JOBS=${2:?};   shift 2 ;;
         -d|--dir)    BUILD_DIR=${2:?}; shift 2 ;;
+        --asan)      ASAN=1; shift ;;
         --test)      RUN_TEST=1; shift ;;
         -h|--help)   usage; exit 0 ;;
         *) printf '未知参数：%s\n\n' "$1" >&2; usage >&2; exit 2 ;;
@@ -113,6 +118,11 @@ esac
 
 # 单棵树里两种配置可以共存（VS 多配置），所以 `-c both -d <dir>` 是合法的；
 # 早先按配置分树时才需要拒绝这个组合。
+
+# ASan 单独一棵树：插桩改变代码生成，与常规 build/ 不能共用（ADR-0055 D2）。
+if [ "$ASAN" = 1 ] && [ -z "$BUILD_DIR" ]; then
+    BUILD_DIR=build-asan
+fi
 
 # 环境清理：不清理会得到「No CMAKE_C_COMPILER could be found」与 Python
 # 测试的假失败，两者都在 §3 登记过。
@@ -130,9 +140,14 @@ fi
 for cfg in $CONFIGS; do
     dir=$(dir_for_config "$cfg")
     if [ ! -f "$dir/CMakeCache.txt" ]; then
-        printf '构建目录 %s 未配置。先按 docs/09-operations.md §2 跑一次 cmake -S . -B %s。\n' \
-            "$dir" "$dir" >&2
-        exit 1
+        if [ "$ASAN" = 1 ]; then
+            printf '==> 配置 ASan 树 %s（-DTATUM_SANITIZE=address）\n' "$dir"
+            "$CMAKE" -S "$REPO_ROOT" -B "$dir" -DTATUM_SANITIZE=address
+        else
+            printf '构建目录 %s 未配置。先按 docs/09-operations.md §2 跑一次 cmake -S . -B %s。\n' \
+                "$dir" "$dir" >&2
+            exit 1
+        fi
     fi
 
     build_args=(--build "$dir" --config "$cfg")
@@ -148,9 +163,15 @@ for cfg in $CONFIGS; do
     if [ "$RUN_TEST" = 1 ]; then
         # stdin 必须重定向：tests/unit_tests.py 会执行 `tatum --no-config -`
         # 读 stdin，后台管道不回 EOF 就整个挂住（§3 最后一行）。
-        printf '==> ctest --test-dir %s -C %s\n' "$dir" "$cfg"
+        test_args=(--test-dir "$dir" -C "$cfg" --output-on-failure)
+        if [ "$ASAN" = 1 ]; then
+            # ASan 树不跑全套：16 个单测可执行文件在插桩下慢一个数量级，
+            # 而它们查的是语义不是内存（ADR-0055 D6）。
+            test_args+=(-R fuzz_smoke)
+        fi
+        printf '==> ctest %s\n' "${test_args[*]}"
         start=$(date +%s)
-        "$CTEST" --test-dir "$dir" -C "$cfg" --output-on-failure < /dev/null
+        "$CTEST" "${test_args[@]}" < /dev/null
         printf '<== %s 测试完成，用时 %s 秒\n' "$cfg" "$(( $(date +%s) - start ))"
     fi
 done

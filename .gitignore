@@ -1,6 +1,9 @@
 # 构建产物
 /build/
 
+# ASan 构建树（-DTATUM_SANITIZE=address，ADR-0055；与 build/ 不共用）
+/build-asan/
+
 # 临时文件夹
 /temp/
 
