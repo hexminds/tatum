@@ -1,7 +1,7 @@
 ---
 title: tatum 文档索引
 doc_id: INDEX
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -91,6 +91,7 @@ source_of_truth: true
 | 报告 | [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md) | **真实语料验收**：libjpeg-turbo SIMD 汇编 91 文件 / 36,881 行（32 位 i386 + 64 位 x86_64），tatum 预处理 + NASM 汇编的端到端对拍（原样 0/71，去 `.nolist` 后 71/71 字节相同），含指令混合探针与 `vmovq` 实机判定（非权威） | Draft | 否（报告） |
 | 报告 | [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md) | **MASM 匹配模型考察**（VS 2026 / ml64 14.51，无公开源码，走诊断串表 + 行为探针 + 三方对拍）：MASM 既不评分也不报歧义，宽度定不下来就 `A2023` 拒收；三家对裸内存三种答案（`inc [rax]` NASM 发 `FE 00`、MASM/tatum 报错）；`8C`/`8E` 的等价编码三家各异，跨家字节对拍必须按家分开（非权威，落地结论待 ADR） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md) | **NASM 匹配模型调研**：`MOK_FUZZY*` 评分是死枚举（2024-08 删掉了能用的尺寸推断回退、留下的刻度从未赋值）、实际是首匹配、真正的强项是尺寸约束求交 + 唯一性判定；给出「匹配 / 选择 / 编码」三层职责与 `prio` 声明的判据（非权威，落地结论待 ADR） | Draft | 否（报告） |
+| 报告 | [`comparison/nasm-architecture-analysis.md`](./comparison/nasm-architecture-analysis.md) | **NASM 3.02 源码架构分析**：预处理—解析—多遍编码—后端输出的流水线分层、数据表驱动的编码、格式后端的函数表隔离，逐节标注可借鉴处与历史包袱（非权威，用于设计对照） | Draft | 否（报告） |
 
 **对比测试报告的登记规则**：今后所有「与 NASM（或其它实现）的对比、对拍、
 差距分析」类文档一律登记在本表并落进 `comparison/`，`source_of_truth: false`，
