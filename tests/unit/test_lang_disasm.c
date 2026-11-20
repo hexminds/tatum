@@ -250,7 +250,84 @@ static const DecCase DEC_CASES[] = {
     {16, "C4 00", "les ax, word [bx+si]", false},
     {32, "C5 00", "lds eax, dword [eax]", false},
 
-    /* --- 认不出就退化成 db（不静默跳过）。EVEX（62）留给 TC-065。 --- */
+    /* --- EVEX（62）：前缀位域、宽度、元组与装饰符 --- */
+    {64, "62 F1 6C 48 58 CB", "vaddps zmm1, zmm2, zmm3", false},
+    {64, "62 F1 6E 18 58 CB", "vaddss xmm1{rn-sae}, xmm2, xmm3", false},
+    {64, "62 F1 6C 18 58 CB", "vaddps zmm1{rn-sae}, zmm2, zmm3", false},
+    {64, "62 F1 ED C9 59 CB", "vmulpd zmm1{k1}{z}, zmm2, zmm3", false},
+    {64, "62 F1 6C 18 5F CB", "vmaxps zmm1{sae}, zmm2, zmm3", false},
+    /* LL = 11 只在 b = 1 时合法：此时 LL 是舍入码（11 = rz） */
+    {64, "62 F1 6E 78 58 CB", "vaddss xmm1{rz-sae}, xmm2, xmm3", false},
+    {64, "62 F1 6C 78 5E CB", "vdivps zmm1{rz-sae}, zmm2, zmm3", false},
+    {64, "62 F1 FD F9 51 CA", "vsqrtpd zmm1{k1}{z}{rz-sae}, zmm2", false},
+    {64, "62 F1 6C 48 C2 CB 00", "vcmpps k1, zmm2, zmm3, 0x0", false},
+    {64, "62 F1 6C 18 C2 CB 08", "vcmpps k1{sae}, zmm2, zmm3, 0x8", false},
+    {64, "62 F1 75 48 71 F2 03", "vpsllw zmm1, zmm2, 0x3", false}, /* NDD 组 */
+    {64, "62 F1 75 49 71 F2 05", "vpsllw zmm1{k1}, zmm2, 0x5", false},
+    {64, "62 F3 6D 48 25 CB 5A", "vpternlogd zmm1, zmm2, zmm3, 0x5a", false},
+
+    /* --- 第五位：R̄' / X̄ / B̄' / V' 各一位 --- */
+    {64, "62 A1 74 40 58 C2", "vaddps zmm16, zmm17, zmm18", false},
+    {64, "62 01 0C 40 58 FD", "vaddps zmm31, zmm30, zmm29", false},
+    {64, "62 A1 74 20 59 C2", "vmulps ymm16, ymm17, ymm18", false},
+
+    /* --- 宽度随 LL：xmm/ymm/zmm，以及由类型词固定的窄化形式 --- */
+    {64, "62 F2 6D 48 36 CB", "vpermd zmm1, zmm2, zmm3", false},
+    {64, "62 F1 7E 48 6F 08", "vmovdqu32 zmm1, [rax]", false},
+    {64, "62 F1 7F CA 6F 08", "vmovdqu8 zmm1{k2}{z}, [rax]", false},
+
+    /* --- disp8 × N 元组：TFV(64) / T64 / T4 --- */
+    {64, "62 F1 6C 48 58 48 01", "vaddps zmm1, zmm2, [rax+0x40]", false},
+    {64, "62 F1 6C 48 58 48 02", "vaddps zmm1, zmm2, [rax+0x80]", false},
+    {64, "62 F1 7E 48 7F 48 01", "vmovdqu32 [rax+0x40], zmm1", false},
+
+    /* --- 广播：{1to4}/{1to8}/{1to16} --- */
+    {64, "62 F1 6C 18 58 08", "vaddps xmm1, xmm2, dword [rax]{1to4}", false},
+    {64, "62 F1 6C 38 58 08", "vaddps ymm1, ymm2, dword [rax]{1to8}", false},
+    {64, "62 F1 6C 58 58 08", "vaddps zmm1, zmm2, dword [rax]{1to16}", false},
+    {64, "62 F1 ED 58 58 08", "vaddpd zmm1, zmm2, qword [rax]{1to8}", false},
+    /* 半宽转换：数量取数据行的 BC<N>，不是「向量宽度 / 元素宽度」
+     * （`zmm,m32bcst` 是 {1to8}，算出来会是 16） */
+    {64, "62 F1 7E 58 E6 08", "vcvtdq2pd zmm1, dword [rax]{1to8}", false},
+    {64, "62 F1 7E 38 7A 13", "vcvtudq2pd ymm2, dword [rbx]{1to4}", false},
+    {64, "62 F1 7D 18 7A 19", "vcvttps2qq xmm3, dword [rcx]{1to2}", false},
+    {64, "62 F1 FD 58 5A 22", "vcvtpd2ps ymm4, qword [rdx]{1to8}", false},
+    {64, "62 F1 6C 5A C2 08 04",
+     "vcmpps k1{k2}, zmm2, dword [rax]{1to16}, 0x4", false},
+
+    /* --- 掩码落在内存目的（存储形式） --- */
+    {64, "62 F1 7E 49 7F 08", "vmovdqu32 [rax]{k1}, zmm1", false},
+    {64, "62 F2 7E 49 10 09", "vpmovuswb [rcx]{k1}, zmm1", false},
+    /* 窄化存储：`xmm,zmm`（寄存器）与 `m128,zmm`（T16）同编码，靠字节裁决，
+     * 元组错了位移就不对（1 × 16 = 0x10） */
+    {64, "62 F2 7E 49 31 50 01", "vpmovdb [rax+0x10]{k1}, zmm2", false},
+    {64, "62 F2 7E 29 31 50 01", "vpmovdb qword [rax+0x8]{k1}, ymm2", false},
+    {64, "62 F2 7E 08 33 50 01", "vpmovdw qword [rax+0x8], xmm2", false},
+
+    /* --- 二操作数与三操作数同编码：`vmovsd xmm,m64` 要占先 --- */
+    {64, "62 F1 FF 89 10 48 01", "vmovsd xmm1{k1}{z}, qword [rax+0x8]", false},
+    {64, "C5 FA 10 08", "vmovss xmm1, dword [rax]", false},
+
+    /* --- VSIB（gather/scatter）：V' 是索引 bit4，index=4 也是真变址 --- */
+    {64, "62 F2 7D 49 92 0C 90", "vgatherdps zmm1{k1}, [rax+zmm2*4]", false},
+    {64, "62 F2 7D 4B A2 2C A1", "vscatterdps [rcx+zmm4*4]{k3}, zmm5", false},
+    /* 无基址只有变址：SIB 已强制 disp32，位移 0 不写成 `+0x0` */
+    {64, "62 F2 7D 09 92 0C 15 00  00 00 00",
+     "vgatherdps xmm1{k1}, [xmm2]", false},
+    {64, "62 F2 7D 0A A2 24 1D 00  00 00 00",
+     "vscatterdps [xmm3]{k2}, xmm4", false},
+    /* 预取形式：只有一个 VSIB 操作数，目的是 rm 自己 */
+    {64, "62 F2 7D 49 C6 0C 10", "vgatherpf0dps [rax+zmm2]{k1}", false},
+    {64, "62 B2 FD 47 C7 34 38", "vscatterpf1qpd [rax+zmm31]{k7}", false},
+
+    /* --- 非法 EVEX：mm=0 / LL=11 / b 位无权限 → 前缀+操作码整体 db --- */
+    {64, "62 F0 6C 48 58", "db 0x62, 0xF0, 0x6C, 0x48, 0x58", false},
+    {64, "62 F1 6C 68 58", "db 0x62, 0xF1, 0x6C, 0x68, 0x58", false},
+
+    /* --- 16/32 位模式下 62 不是 EVEX（长模式专有） --- */
+    {32, "62", "db 0x62", false},
+
+    /* --- 认不出就退化成 db（不静默跳过） --- */
     {64, "0F", "db 0x0F", false},
     {16, "D6", "db 0xD6", false},
     {64, "62", "db 0x62", false},
