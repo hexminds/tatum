@@ -14027,17 +14027,26 @@ static void run_tests(void) {
            (const unsigned char *)"\x8E\x00", 2);
     asm_ok("bits 64\nmov fs, word [rax]\n",
            (const unsigned char *)"\x8E\x20", 2);
-    /* 推迟项（ADR-0018 D3/D4）：大宽度形式仍未支持，报匹配阶段的文案。 */
-    asm_fail_msg("bits 64\nmov eax, es\n",
-                 "operand 2 of 'mov' must be a 16/32/64-bit general register");
-    asm_fail_msg("bits 64\nmov es, eax\n",
-                 "operand 2 of 'mov' must be a xmm register");
-    /* bits 16 现在支持 32 位操作数（ADR-0020），但 `mov r32, sreg` 这条
-     * 方向仍没有形式（属控制寄存器族的 S3）。文案落到了 32 位 moffs 行的
-     * 「操作数必须是内存」——与 8B 行的「必须是通用寄存器」同为拒绝，
-     * 差异只是同分候选（pos 相同）时先命中哪一行。 */
-    asm_fail_msg("bits 16\nmov eax, es\n",
-                 "operand 2 of 'mov' must be a memory operand");
+    /* ADR-0018 D3/D4（原推迟项，TC-067 落地）：32/64 位写出与 64 位源。
+     * 8C 的写出宽度就是操作数尺寸，`mov rax, es` 的 REX.W 由宽度发；
+     * 8E 只取低 16 位，`mov es, eax` 与 `mov es, rax` 都是 `8E C0`
+     * （后者靠数据行的 D64 抑制 REX.W）。 */
+    asm_ok("bits 64\nmov eax, es\n", (const unsigned char *)"\x8C\xC0", 2);
+    asm_ok("bits 64\nmov rax, es\n",
+           (const unsigned char *)"\x48\x8C\xC0", 3);
+    asm_ok("bits 64\nmov dword [rax], es\n",
+           (const unsigned char *)"\x8C\x00", 2);
+    asm_ok("bits 64\nmov qword [rax], es\n",
+           (const unsigned char *)"\x48\x8C\x00", 3);
+    asm_ok("bits 64\nmov es, eax\n", (const unsigned char *)"\x8E\xC0", 2);
+    asm_ok("bits 64\nmov es, rax\n", (const unsigned char *)"\x8E\xC0", 2);
+    asm_ok("bits 32\nmov eax, es\n", (const unsigned char *)"\x8C\xC0", 2);
+    asm_ok("bits 32\nmov dword [eax], es\n",
+           (const unsigned char *)"\x8C\x00", 2);
+    asm_ok("bits 32\nmov es, eax\n", (const unsigned char *)"\x8E\xC0", 2);
+    /* bits 16 支持 32 位操作数（ADR-0020）：`mov r32, sreg` 要发 66。 */
+    asm_ok("bits 16\nmov eax, es\n",
+           (const unsigned char *)"\x66\x8C\xC0", 3);
     /* bits 64 没有 16 位地址（与本次改动无关的既有守卫）。 */
     asm_fail("bits 64\nmov word [bx], es\n");
 

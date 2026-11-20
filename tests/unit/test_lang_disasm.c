@@ -342,6 +342,18 @@ static const DecCase DEC_CASES[] = {
     {64, "48 0F 02 C3", "lar rax, bx", false},
     {64, "0F 03 00", "lsl eax, word [rax]", false},
 
+    /* --- TC-067：段寄存器传送的 32/64 位写出（ADR-0018 D3/D4 落地） --- */
+    {64, "8C C0", "mov eax, es", false},       /* 不是 mov ax, es */
+    {64, "48 8C C0", "mov rax, es", false},
+    {64, "8C 00", "mov dword [rax], es", false},
+    {64, "48 8C 00", "mov qword [rax], es", false},
+    {32, "8C C0", "mov eax, es", false},
+    {64, "66 8C C0", "mov ax, es", false},
+    {64, "8E E0", "mov fs, ax", false},        /* 8E 方向仍是 16 位源 */
+    /* `N66` 形式的位宽不随 66 变：第二趟摘掉 66 的匹配是假匹配，
+     * `66 8E C0` 重编会吐出 `8E C0`，只能退成 db。 */
+    {64, "66 8E", "db 0x66, 0x8E", true},
+
     /* --- TC-066 收尾：`n1` 的立即数 1 编在操作码里，文本必须写出来 --- */
     {64, "48 D1 E0", "shl rax, 1", false},
     {64, "D0 C0", "rol al, 1", false},
