@@ -146,7 +146,12 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
         return true;
     case 2: out_fmt(o, "cr%d", r->code); return true;
     case 3: out_fmt(o, "dr%d", r->code); return true;
-    case 4: out_fmt(o, "tr%d", r->code); return true;
+    case 4:
+        if (r->code < 3) {
+            return false; /* 只有 tr3–tr7 存在；tr0 不是可重编的文本 */
+        }
+        out_fmt(o, "tr%d", r->code);
+        return true;
     case 5: out_fmt(o, "mm%d", r->code); return true;
     case 6: out_fmt(o, "xmm%d", r->code); return true;
     case 7: out_fmt(o, "ymm%d", r->code); return true;
@@ -165,24 +170,46 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
  * 索引时要按解码器的切分口径算出「它落在哪个桶」：`0F xx` 是 map=1，
  * `0F 38/3A xx` 是 map=2/3，其余是 map=0。返回解码器已吃掉的
  * 操作码字节数（1/2/3），供校验时跳过。 */
+/* 固定的字节串可以以**前缀字节**开头（`FIXED.F390` 的 pause、
+ * `FIXED.m64.4898` 的 cdqe/cqo）：这些字节在解码时已经被 scan_prefixes
+ * 吃掉了，模式里那一个字节要跟实际前缀逐一比，不能当操作码。返回开头
+ * 前缀字节的个数（0/1/2）。 */
+static int fixed_pfx_count(const InsnForm *f) {
+    int k = 0;
+    while (k < (int)f->nfix && k < 2) {
+        unsigned char b = f->fix[k];
+        if (b == 0x66 || b == 0xF2 || b == 0xF3 ||
+            (b >= 0x40 && b <= 0x4F)) {
+            k++;
+            continue;
+        }
+        break;
+    }
+    return k;
+}
+
+/* 返回的字节数**含**被跳过的前缀字节，调用方据此继续校验剩余固定字节。 */
 static int fixed_split(const InsnForm *f, int *map, int *opc) {
     *map = 0;
     *opc = 0;
-    if (f->nfix == 0) {
-        return 0;
+    int k = fixed_pfx_count(f);
+    if ((int)f->nfix <= k) {
+        return k;
     }
-    if (f->fix[0] == 0x0F && f->nfix >= 2) {
-        if (f->nfix >= 3 && (f->fix[1] == 0x38 || f->fix[1] == 0x3A)) {
-            *map = f->fix[1] == 0x38 ? 2 : 3;
-            *opc = f->fix[2];
-            return 3;
+    const unsigned char *p = &f->fix[k];
+    int                 n = (int)f->nfix - k;
+    if (p[0] == 0x0F && n >= 2) {
+        if (n >= 3 && (p[1] == 0x38 || p[1] == 0x3A)) {
+            *map = p[1] == 0x38 ? 2 : 3;
+            *opc = p[2];
+            return k + 3;
         }
         *map = 1;
-        *opc = f->fix[1];
-        return 2;
+        *opc = p[1];
+        return k + 2;
     }
-    *opc = f->fix[0];
-    return 1;
+    *opc = p[0];
+    return k + 1;
 }
 
 #define BUCKET_CLASSES 4
@@ -378,6 +405,11 @@ typedef struct {
     bool                 repne; /* F2 */
     bool                 has66;
     bool                 has67;
+    /* 强制前缀的**出现顺序**：1=66、2=F3、3=F2。数据表里 `F3+66`（popcnt
+     * r16）与 `66+F2`（crc32 r32,r16）的字节顺序不同，光看「有没有 66/F2/
+     * F3」分不开这两族。最多两个（生成器限制）。 */
+    unsigned char        pfx[2];
+    int                  npfx;
     int                  rex;   /* -1 或 0x40..0x4F（VEX/EVEX 由前缀合成） */
     int                  map;
     int                  opc;
@@ -619,6 +651,15 @@ static bool render_mem(Ctx *c, Out *o) {
  * 宽度与立即数
  * ================================================================ */
 
+/* 累加器短形式（`{p+5}`/`A8`/`A9` 一类）靠固定寄存器区分宽度：
+ * `al`/`ax`/`eax`/`rax` 四行同编码。它们是**尺寸承载者**，要算进宽度；
+ * `cl`（移位计数）与段寄存器不是（`shl eax, cl` 的宽度来自目的、
+ * `push es` 与操作数尺寸无关），算进去会让它们被宽度校验挡掉。 */
+static bool is_acc_fixreg(unsigned op) {
+    return op == INSN_OP_AL || op == INSN_OP_AX || op == INSN_OP_EAX ||
+           op == INSN_OP_RAX;
+}
+
 /* 形式隐含的操作数宽度（字节）。gprW 一类「随宽度」的返回 0，由调用方
  * 用 opsz 补。 */
 static int form_width(const InsnForm *f) {
@@ -630,7 +671,20 @@ static int form_width(const InsnForm *f) {
     }
     for (unsigned i = 0; i < f->nops; i++) {
         const InsnOpDesc *d = &INSN_OP_DESCS[f->ops[i]];
+        /* `OPF_NO_SHARE`（`rm16s` 一族）声明「宽度可省略、不参与共享宽度」：
+         * `lar gprW, rm16s` 的形式宽度由**目的寄存器**决定（`0F 02 C3` 是
+         * `lar eax, bx`、带 REX.W 才是 `lar rax, bx`），拿源的 2 字节当形式
+         * 宽度会要求 0x66，整条退成 `db`。 */
+        if (d->flags & 1024) {
+            continue;
+        }
         if ((d->kind == 0 || d->kind == 1) && d->reg_w > 0) {
+            return d->reg_w;
+        }
+        if (is_acc_fixreg(f->ops[i]) && d->reg_w > 0) {
+            /* 累加器行的立即数是 `iw`（恒 2 字节），不校验尺寸就会在
+             * 64 位模式下抢先匹配：`05 2C 01 00 00` 被解成
+             * `add ax, 0x12c` 再加两条残渣。 */
             return d->reg_w;
         }
     }
@@ -643,7 +697,10 @@ static bool width_ok(const Ctx *c, const InsnForm *f, int w) {
         return !c->has66 && !rex_w(c);
     }
     if (w == 2) {
-        bool need66 = c->bits != 16;
+        /* `N66`（`8E`/`arpl`）：源只取低 16 位，位宽**不改变编码**，
+         * 16/32/64 位下都不发 0x66。按「默认操作数尺寸不是 16 就要 66」
+         * 判会让 `8E C0`、`63 CB` 整条退成 `db`。 */
+        bool need66 = c->bits != 16 && !f->no66;
         return c->has66 == need66 && !rex_w(c);
     }
     if (w == 4) {
@@ -753,7 +810,13 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     bool              is_mem = is_rm && c->mem;
 
     if (is_mem) {
-        int w = d->mem_w > 0 ? d->mem_w : (width_hint > 0 ? width_hint : 0);
+        /* 宽度优先取该类型词自己的 mem_w；gpr 族的固定宽度源（`rm8`/`rm16`/
+         * `rm32`）在表里 mem_w = 0（mem_w 只服务向量族），宽度记在 reg_w 上
+         * ——不看它就会拿调用方给的共享宽度：`movzx rax, byte [rax]` 会被写
+         * 成 `qword`（G6），`pextrb byte [rax], xmm0` 会写成 `dword`（G10）。 */
+        int w = d->mem_w > 0 ? d->mem_w
+                             : (d->reg_w > 0 ? d->reg_w
+                                             : (width_hint > 0 ? width_hint : 0));
         /* 汇编器只对 m8/m16/m32/m64/m 一类要求宽度词；带 far 的另说。 */
         if (d->kind == 11 /* OPK_MOFFS 由调用方处理 */) {
             return false;
@@ -778,6 +841,11 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     RegRef r;
     r.code = rm_code;
     r.rex = c->rex >= 0;
+    /* 仅内存的类型词没有寄存器形式：`0F 38 F0 /r` 的 mod=3 不是
+     * `movbe eax, eax`（那种编码不存在），得让整条退成 db。 */
+    if (d->flags & 4 /* OPF_MEM_ONLY */) {
+        return false;
+    }
     /* 向量寄存器（xmm/ymm/zmm）在数据表里既有 kind=0 也有 kind=6/7，
      * 必须先按 flags 判，否则 xmm 会掉进 gpr 分支。
      * 类型词 `vx`/`mvx` 的宽度随 VEX.L / EVEX.LL：0=128、1=256、2=512。 */
@@ -823,6 +891,21 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
         r.cls = 9;
         r.width = 0;
         break;
+    /* 控制/调试/测试寄存器（`mov rax, cr0`、`0F 21`、`0F 24`）：编号就在
+     * ModRM.reg 里（`REX.R` 管 cr8），宽度由指令隐含、不参与共享宽度。
+     * 漏了这三档，`0F 20` 整族会退成 `db`。 */
+    case 12: /* cr */
+        r.cls = 2;
+        r.width = 0;
+        break;
+    case 13: /* dr */
+        r.cls = 3;
+        r.width = 0;
+        break;
+    case 14: /* tr */
+        r.cls = 4;
+        r.width = 0;
+        break;
     default:
         return false;
     }
@@ -834,11 +917,44 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
 
 /* GPR 族（kind 4）：/r、/s、/N、/n、/o、/f 六路。 */
 static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    /* 模式限定：`push r32`/`jmp m32` 在长模式没有对应编码（N64），
+     * `push m64` 只在长模式有（B64 由 width_ok 挡掉）。漏了这一段，
+     * `41 50` 会解成 `push r8d`、`41 FF 20` 会解成 `jmp dword [r8]`（G5）。 */
+    if (f->n64 && c->bits == 64) {
+        return false;
+    }
+    if (f->only64 && c->bits != 64) {
+        return false;
+    }
+    if (f->b16 && c->bits != 16) {
+        return false;
+    }
+    if (f->b32 && c->bits != 32) {
+        return false;
+    }
+    if (f->b64 && c->bits != 64) {
+        return false;
+    }
+    /* F2/F3 在 GPR 形式上没有 rep 语义——它们是**别的指令**的强制前缀
+     * （`F2 0F 38 F1` 是 crc32，`0F 38 F1` 才是 movbe；`F3 0F B8` 的
+     * popcnt 同理）。rep 前缀本身只属于字符串指令（try_string_insn 走的是
+     * 另一条路，不经过这里）。 */
+    if (c->rep || c->repne) {
+        return false;
+    }
     Roles r = roles_of(f);
     int   w = form_width(f);
     bool  width_free = (w == 0);
     if (width_free) {
         w = c->opsz / 8;
+        /* 远指针装载源（`lfs`/`lss`/`lgs`/`les`/`lds` 的 mfarld，
+         * mem_w = -3）只接受 16/32 位目的：`48 0F B4` 在长模式没有编码，
+         * 解成 `lfs rax, qword [rbx]` 后汇编器直接拒收（G9）。 */
+        for (unsigned i = 0; i < f->nops; i++) {
+            if (INSN_OP_DESCS[f->ops[i]].mem_w == -3 && w > 4) {
+                return false;
+            }
+        }
     }
     if (!width_free && !width_ok(c, f, w)) {
         return false;
@@ -909,6 +1025,13 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         } else {
             out_str(o, " ");
         }
+        /* `n1`（`D0/D1` 一族的移位）：立即数 1 是**编在操作码里**的，没有
+         * 立即数字节。此时必须写出 `, 1`——拿 0 字节喂 render_imm 会让整条
+         * 退成 db（`48 D1 E0` 曾解不出来），写了别的值又与原字节不等。 */
+        if (ilen == 0) {
+            out_str(o, "1");
+            return true;
+        }
         size_t before = c->i;
         if (!render_imm(c, o, ilen)) {
             c->i = before;
@@ -926,12 +1049,52 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (f->n64 && c->bits == 64) {
         return false;
     }
-    /* o16/o32 决定 0x66 的存在与否：编码器在模式与形式宽度不一致时才发，
-     * 所以这里按「实际有没有 0x66」反查。 */
-    if (f->op16 && c->has66 != (c->bits != 16)) {
+    /* 模式开头的前缀字节逐一与实际前缀核对；模式里**没写**的前缀一律不接受：
+     * 这些行在汇编器侧前面不会出现任何前缀（`pause` 的 F3、cdqe 的 48 都写
+     * 在模式里），出现即说明字节属于另一条指令——`66 9C` 是 `pushfw`、
+     * `41 90` 是 `xchg r8d, eax`、`F3 90` 是 `pause`。0x66 另由 o16/o32
+     * 两个标志表达（pushf/pushfw/pushfd/pushfq 四行同字节）。 */
+    bool p66 = false, pf2 = false, pf3 = false, prex = false;
+    for (int k = 0; k < fixed_pfx_count(f); k++) {
+        unsigned char b = f->fix[k];
+        bool          ok;
+        if (b == 0x66) {
+            p66 = true;
+            ok = c->has66;
+        } else if (b == 0xF3) {
+            pf3 = true;
+            ok = c->rep;
+        } else if (b == 0xF2) {
+            pf2 = true;
+            ok = c->repne;
+        } else {
+            prex = true;
+            ok = c->rex == (int)b;
+        }
+        if (!ok) {
+            return false;
+        }
+    }
+    if (!p66 && !f->op16 && !f->op32 && c->has66) {
         return false;
     }
-    if (f->op32 && c->has66 != (c->bits == 16)) {
+    if (!pf3 && c->rep) {
+        return false;
+    }
+    if (!pf2 && c->repne) {
+        return false;
+    }
+    if (!prex && c->rex >= 0) {
+        return false;
+    }
+    /* o16/o32 决定 0x66 的存在与否：编码器在模式与形式宽度不一致时才发，
+     * 所以这里按「实际有没有 0x66」反查。**`REX.W` 优先于 `0x66`**，
+     * 带 W 时这两档都不成立——不然 `48 98`（cdqe）会被 `cwde`（`98`）
+     * 抢先，`48 99`（cqo）同理。 */
+    if (f->op16 && (c->has66 != (c->bits != 16) || rex_w(c))) {
+        return false;
+    }
+    if (f->op32 && (c->has66 != (c->bits == 16) || rex_w(c))) {
         return false;
     }
     int map = 0, opc = 0;
@@ -950,6 +1113,20 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         }
     }
     out_str(o, d->mn);
+    /* FIXED 形式的操作数编在固定字节里，文本上大多可省（`fnstsw` 与
+     * `fnstsw ax` 同字节）。**段寄存器的 push/pop 例外**：`push` 后面
+     * 没有操作数汇编器直接拒收，`0F A0` 因此必须写成 `push fs`。 */
+    for (unsigned i = 0; i < f->nops; i++) {
+        const InsnOpDesc *od = &INSN_OP_DESCS[f->ops[i]];
+        if (od->kind != 8 && od->kind != 9) {
+            continue; /* sreg / 固定段寄存器 */
+        }
+        RegRef r = {od->reg_code, 2, 1, false};
+        out_str(o, i == 0 ? " " : ", ");
+        if (!render_reg(o, &r, c->bits)) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -1202,21 +1379,35 @@ static bool form_has_vsib(const InsnForm *f) {
     return false;
 }
 
+/* 该类型词是否接受内存操作数。与汇编器侧 match_gpr_desc / match_vpath_desc
+ * 同口径：**gpr 族的 mem_w 只当宽度**（`rm8` 的 mem_w = 0 仍可以是内存），
+ * 向量族的 `mem_w == 0` 才是「不允许内存」（`r32` 用于 pextrb 的寄存器形式，
+ * 同一个 opc 上还有 `m8` 行）；仅内存的词（reg_w < 0）当然允许。 */
+static bool op_allows_mem(const InsnOpDesc *d) {
+    if (d->flags & 2 /* OPF_REG_ONLY */) {
+        return false;
+    }
+    if (d->kind == 1 /* gpr 族 */) {
+        return true;
+    }
+    return d->mem_w != 0;
+}
+
 /* rm 位置的操作数是寄存器还是内存。数据表把两种情况写成**两行同编码的
  * 形式**（`vpmovdb xmm,zmm` 与 `vpmovdb m128,zmm`；`vmovsd xmm,xmm,xmm`
  * 与 `vmovsd xmm,m64`），靠操作数个数分不开，只能按描述符判：仅内存
  * （`OPF_MEM_ONLY`）的形式碰上寄存器字节不匹配，仅寄存器（有寄存器宽度、
- * 没有内存宽度）的形式碰上内存字节也不匹配。VEX 与 EVEX 共用。 */
+ * 没有内存宽度）的形式碰上内存字节也不匹配。新旧映射共用。 */
 static bool form_rm_ok(const InsnForm *f, int rm_idx, bool mem) {
     if (rm_idx < 0) {
         return true;
     }
     const InsnOpDesc *d = &INSN_OP_DESCS[f->ops[rm_idx]];
-    if (d->flags & 4) { /* 仅内存（flags bit2 = OPF_MEM_ONLY） */
-        return mem;
+    if (mem) {
+        return op_allows_mem(d);
     }
-    if (d->reg_w != 0 && d->mem_w == 0) {
-        return !mem; /* 有寄存器宽度、mem_w = 0「不允许内存」 */
+    if (d->flags & 4) { /* 仅内存（flags bit2 = OPF_MEM_ONLY） */
+        return false;
     }
     return true;
 }
@@ -1498,7 +1689,30 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
+/* 传统 SSE 形式的强制前缀：按**出现顺序与身份**逐位比对。表里
+ * `F3+66`（popcnt r16）与 `66+F2`（crc32 r32,r16）的字节顺序不同，
+ * 「有没有 66/F3/F2」这种集合比法会把 `F3 66 0F B8` 判给 pp=1 的行
+ * （68 位宽形式），结果是整条退成 db。 */
+static bool pp_matches(const Ctx *c, const InsnForm *f) {
+    int want[2] = {f->pp & 3, (f->pp >> 2) & 3};
+    int m = (want[1] != 0) ? 2 : (want[0] != 0 ? 1 : 0);
+    if (m != c->npfx) {
+        return false;
+    }
+    for (int i = 0; i < m; i++) {
+        if (want[i] != (int)c->pfx[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    /* W 位是形式的一部分：`popcnt r64,r64/m64` 与 `popcnt r32,...` 同编码，
+     * 只差 REX.W；不比对就会永远选表里排在前面的 32 位行（G2）。 */
+    if (f->w != (rex_w(c) ? 1 : 0)) {
+        return false;
+    }
     if (!decode_modrm(c)) {
         return false;
     }
@@ -1519,6 +1733,12 @@ static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     } else {
         reg_idx = 0;
         rm_idx = last;
+    }
+
+    /* 同一个 opc 上「寄存器形式」与「内存形式」是两行（`pextrb r32,xmm,imm8`
+     * 在前、`pextrb m8,xmm,imm8` 在后），按描述符裁决。 */
+    if (!form_rm_ok(f, rm_idx, c->mem)) {
+        return false;
     }
 
     /* 向量宽度：由寄存器操作数的 reg_w 给，缺省 16（xmm）。 */
@@ -1550,6 +1770,12 @@ static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
 /* x87（kind 3）：D8–DF 转义后跟 ModRM。 */
 static bool render_kind3(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    /* WAIT 变体（`fstenv`/`fstsw m16`）的 0x9B 不在本形式的字节里——它已经
+     * 被当成独立的 `fwait` 吃掉了。解码时这两行永远不该命中：命中了就会把
+     * `D9 30` 说成 `fstenv`，重编却吐出 `9B D9 30`（G8）。 */
+    if (f->wait) {
+        return false;
+    }
     if (!decode_modrm(c)) {
         return false;
     }
@@ -1673,7 +1899,26 @@ static bool try_string_insn(Ctx *c, char *dst, size_t cap) {
     const char *suffix = w == 1 ? "b" : (w == 2 ? "w" : (w == 4 ? "d" : "q"));
     char        body[32];
     snprintf(body, sizeof body, "%s%s", base, suffix);
-    apply_prefixes(c, body, dst, cap);
+    /* 重复前缀的**写法按族分**：movs/stos/lods 只接受 `rep`，cmps/scas 的
+     * 重复前缀在汇编器里是 `repe`/`repne`（`rep cmpsb` 会被拒收）。两种
+     * 写法不能通用，否则重编就对不上字节（G3）。 */
+    bool cmp_like = (c->opc == 0xA6 || c->opc == 0xA7 || c->opc == 0xAE ||
+                     c->opc == 0xAF);
+    if (!cmp_like && c->repne) {
+        return false; /* `repne movsb` 不存在 */
+    }
+    Out p;
+    out_init(&p, dst, cap);
+    if (c->lock) {
+        out_str(&p, "lock ");
+    }
+    if (c->rep) {
+        out_str(&p, cmp_like ? "repe " : "rep ");
+    }
+    if (c->repne) {
+        out_str(&p, "repne ");
+    }
+    out_str(&p, body);
     return true;
 }
 
@@ -1865,6 +2110,7 @@ static int seg_prefix_index(int b) {
 static bool scan_prefixes(Ctx *c) {
     c->seg = -1;
     c->rex = -1;
+    c->npfx = 0;
     for (;;) {
         if (c->i >= c->avail) {
             return false;
@@ -1877,11 +2123,29 @@ static bool scan_prefixes(Ctx *c) {
             continue;
         }
         switch (b) {
-        case 0x66: c->has66 = true; c->i++; continue;
+        case 0x66:
+            c->has66 = true;
+            if (c->npfx < 2) {
+                c->pfx[c->npfx++] = 1;
+            }
+            c->i++;
+            continue;
         case 0x67: c->has67 = true; c->i++; continue;
         case 0xF0: c->lock = true; c->i++; continue;
-        case 0xF2: c->repne = true; c->i++; continue;
-        case 0xF3: c->rep = true; c->i++; continue;
+        case 0xF2:
+            c->repne = true;
+            if (c->npfx < 2) {
+                c->pfx[c->npfx++] = 3;
+            }
+            c->i++;
+            continue;
+        case 0xF3:
+            c->rep = true;
+            if (c->npfx < 2) {
+                c->pfx[c->npfx++] = 2;
+            }
+            c->i++;
+            continue;
         default: break;
         }
         if (c->bits == 64 && b >= 0x40 && b <= 0x4F) {
@@ -2032,10 +2296,15 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         int    best_rank = 99;
         int    best_kind = -1;
 
-        /* 两趟：先按强制前缀（SSE）匹配；没有候选时把 66 当操作数宽度重试。 */
+        /* 两趟：先按强制前缀（SSE）匹配；**第一趟一无所获**时才把 66 当
+         * 操作数宽度重试。第一趟已经认下的形式多半正是把 66 当宽度用的
+         * （`66 90` 的 `xchg ax, ax`、`66 03 00` 的 `add ax, [rax]`），
+         * 再跑第二趟会把它们换成丢掉 66 的同编码形式（`66 90` 曾经在
+         * 第二趟变成 `nop`，重编回 `90`）。 */
         for (int pass = 0; pass < 2; pass++) {
             Ctx  t = c;
-            if (pass == 1 && !(c.has66 || c.rep || c.repne)) {
+            if (pass == 1 && (best_rank != 99 ||
+                              !(c.has66 || c.rep || c.repne))) {
                 break;
             }
             if (pass == 1) {
@@ -2073,10 +2342,9 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                         continue;
                     }
                 } else
-                /* 传统 SSE 形式的强制前缀必须与实际前缀一致。 */
+                /* 传统 SSE 形式的强制前缀必须与实际前缀一致（含顺序）。 */
                 if (f->kind == 1) {
-                    int pp = c.has66 ? 1 : (c.rep ? 2 : (c.repne ? 3 : 0));
-                    if (pass == 1 || f->pp != pp) {
+                    if (pass == 1 || !pp_matches(&c, f)) {
                         continue;
                     }
                 } else if (pass == 1 && f->kind != 1) {
@@ -2108,10 +2376,11 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         }
 
         if (best_rank < 99 && best_len > 0) {
-            /* SSE 形式的 pp 已经把 0x66/F2/F3 当成编码的一部分吃掉了，
-             * 不能再按 rep/repne 前缀写一遍（否则 `F2 0F 58 C1` 会出
-             * `repne addsd xmm0, xmm1` 这种不存在的写法）。 */
-            if (best_kind == 1) {
+            /* 传统 SSE 的 pp 与 FIXED 的模式字节都已经把 0x66/F2/F3 当成
+             * 编码的一部分吃掉了，不能再按 rep/repne 前缀写一遍（否则
+             * `F2 0F 58 C1` 会出 `repne addsd xmm0, xmm1`、`F3 90` 会出
+             * `rep pause` 这种不存在的写法）。 */
+            if (best_kind == 1 || best_kind == 2) {
                 c.rep = false;
                 c.repne = false;
             }
