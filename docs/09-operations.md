@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -123,6 +123,10 @@ build/bin/Release/tatum --show-config default
 # 交互式汇编前端（命令参考见 reference/tatum-dbg.md）
 build/bin/Release/tatum-dbg
 build/bin/Release/tatum-dbg -b 64
+
+# 反汇编一个 flat binary（P12，ADR-0053）
+build/bin/Release/tatum --disasm out.bin
+build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 ```
 
 选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以
@@ -155,6 +159,13 @@ build/bin/Release/tatum-dbg -b 64
 - stderr：诊断必须带源位置（INV-06）。
 - `--show-config actual`：排查配置合并结果。
 - `--dump-tokens`：排查词法层问题。
+- `--disasm <file.bin>`：把一份 flat binary 反汇编成
+  `地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽
+  （缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与
+  地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/
+  `--dump-tokens` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。
+  64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足
+  往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。
 
 ## 8. 备份与容灾
 

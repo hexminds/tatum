@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.114
+version: 0.115
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4653,3 +4653,58 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   全量 ctest 各 **243/243**；冒烟 `mov al, bl` → `88 D8`、`tatum-dbg` 逐行回显正常；
   `tests/gen_test_report.py` 默认对 `build/` 出报告；五道文档门禁全绿（99 docs /
   52 ADRs / 243 用例）。
+
+### 2026-11-20 反汇编器第一批：传统映射与两个出口（TC-063 / ADR-0053）
+
+- **背景**：`roadmap` §12 的 P12 只有一句「与汇编器共享 `insns.dat` 单一数据源」。
+  TC-061 落地 `tatum-dbg` 时，`U` 命令只能打「未实现」提示——交互式前端的
+  「看得见自己写了什么字节」这条闭环缺一半。本批补设计文档
+  `design-disassembler.md` 与 ADR-0053，再做第一批实现。
+- **范围切分**（ADR-0053 D7）：第一批 = 传统映射（`kind` 1/2/3/4/5/7/8/9/10）
+  加三个**手写分派族**的镜像；第二批 = VEX/EVEX（`kind` 0/6），需另立卡——
+  掩码/广播/舍入装饰符的渲染契约与 `insns.dat` 的 `tuple`/`nomask`/`lig` 字段
+  是另一套坐标，混在一批里做会让判据失焦。
+- **决定**：① 不另立解码表，`insns.dat` 是唯一数据源；按 (class, map, opc) 建
+  候选索引、桶内保持表序当优先级（「表序即语义」这条在反方向同样成立）；
+  ② 判据是**往返**——输出文本必须能被 tatum 重新汇编出相同字节；源语言表达不了
+  的（64 位 RIP 相对、`tatum` 产不出的 MOFFS-64）显式标记或退化成 `db`，不静默
+  跳过；③ 索引结构是「(形式, 桶) → 一条边」而不是「形式 → 链指针」；④ 两个出口
+  `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用 `lang_disasm_print_row()`。
+- **踩坑一：`/o` 形式占 8 个连续操作码**。`xchg gpr16, ax` 的数据行是 `90/o`——
+  低 3 位是寄存器号。初版只按基址 `0x90` 挂桶，`93` 直接查不到，`xchg ax, bx`
+  解不出来。同族的 `mov gpr8, imm8`（`B0`）、`mov gpr32, imm32`（`B8`）一样中招，
+  只是表里 `reg=0` 的样例（`mov al, 0x12`）恰好命中基址，把问题掩盖了一半。
+- **踩坑二：多桶插入会互相覆盖链指针**。上面那个 8 桶需求一进去就暴露了更早就存在
+  的隐患：`next[nforms]` 挂在**形式**上，一个形式进两个桶（`/o` 的 8 个、
+  分支短形式的 `opc2`）时后一次插入把前一次的 `next` 改掉，整条链就交给了另一个
+  桶——`E9` 桶会跳到 `EB` 的链上。改成边表（每条边一个 `(form, next)`）后，
+  每个桶的链彻底独立。
+- **踩坑三：三处宽度口径**。① `compute_widths` 只看 `0x66` 与模式，漏了 `REX.W`，
+  于是 `48 83 F8 00` 解成 `cmp eax, 0x0`；② 64 位地址模式的位移仍是 **disp32**
+  （符号扩展），初版按 `adsz/8` 读 8 字节，`8A 04 25 34 12 00 00`（SIB 无基址）
+  因此永远解不出；③ SSE 形式的 `pp` 已经把 `0x66`/`F2`/`F3` 当编码吃掉了，
+  渲染后不能再按 `c.rep`/`c.repne` 写一遍——否则 `F2 0F 58 C1` 会输出
+  `repne addsd xmm0, xmm1` 这种不存在的写法。
+- **手写分派族要单独镜像**。字符串指令（`A4`–`AF`）、`in`/`out`（`E4`–`E7`、
+  `EC`–`EF`）、`0F 00`/`0F 01` 的 `/ext` 组（`sldt`/`str`/`lldt`/`ltr`/`verr`/
+  `verw`/`smsw`/`lmsw`/`sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）都**不在
+  `insns.dat` 里**——汇编器走 `lang_asm.c` 的手写路径。只查表的反汇编器在这三族
+  上一律退化成 `db`，`lang_desc_rm_prefix.tasm` 整份用例因此全红。镜像写在
+  `lang_disasm.c` 里并注明「改一处必须改另一处」。
+- **两个出口**：`tatum --disasm <file.bin> [--disasm-bits 16|32|64] [--base <addr>]`
+  只读输入不写产物，因此与 `-o`/`--list`/`--emit-asm`/`--dump-tokens` 互斥（给了
+  却不写会让人误以为写出去了）；`tatum-dbg` 的 `U [addr [n]]` 缺省从上次 `U`/`A`
+  的位置起 8 条，`A` 结束后游标回到**该块开头**（DOS DEBUG 的光标语义），裸 `U`
+  每次前进，可以连续往下看。
+- **验证**：`tests/unit/test_lang_disasm.c` 522 项断言（一张表同时验解码文本与
+  往返，覆盖全部 11 类编码、16 位八种寻址、SIB/无基址/RIP 相对、六种前缀、三个
+  手写分派族、`db` 退化）；`tests/unit_tests_disasm.py`（CTest `unit_disasm`）
+  CLI 契约 9 例 + golden 逐语句往返 **67 条全绿**（模式随清单里的 `bits` 行切换，
+  `db` 等数据语句跳过）；`unit_tests_dbg.py` 21 → **27** 例。Debug 全量 ctest
+  **245/245**；五道门禁全绿（101 docs / 53 ADRs / 245 用例）。
+- **已知限制**（进 ADR-0053 D7 与 `reference/tatum-dbg.md` §7）：VEX/EVEX 未覆盖，
+  `C4`/`C5`/`62` 起头一律按 `db`；对汇编器单测里的 3116 条 `asm_ok` 源码
+  逐语句扫过一遍，非向量部分只剩两条**非缺陷**——带标签的 `db` 数据被贪婪
+  指令吸收，以及符号立即数强制全宽（`cmp rax, .k` 汇编器会选 `48 83 F8` 短形式，
+  往返必然不等）——这两类都属线性扫描的固有边界，写进
+  `design-disassembler.md` §8。

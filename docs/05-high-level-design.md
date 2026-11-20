@@ -1,7 +1,7 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -147,6 +147,17 @@ source_of_truth: true
   重定位 → 符号表（含节符号的 aux）→ 字符串表；加数折进字段、
   `PC32`/`PLT32` 映射到 `REL32`，8/16 位重定位无对应类型）。
   `lang_asm` 填充中间表示，`lang_run` 按格式选择 writer。
+- `lang_disasm`：反汇编器（`docs/design-disassembler.md`）。方向与
+  `lang_asm` 相反，但**数据源同一份**：`INSN_FORMS` / `INSN_DEFS` /
+  `INSN_OP_DESCS` 不另立解码表（ADR-0053 D1）。首次调用时按
+  `(class, map, opc)` 建候选索引——`class` 区分传统/VEX/EVEX/3DNow!，
+  桶内保持表序即优先级；一个形式可占多个桶（`/o` 的低 3 位是寄存器号，
+  分支短形式在 `opc2`），所以索引是「(形式, 桶) → 一条边」而不是链指针。
+  命中后按 `kind` 分派渲染，三个**手写分派族**（字符串、`in`/`out`、
+  `0F 00`/`0F 01` 描述符组）各有一份镜像表，改 `lang_asm.c` 的手写路径
+  必须同步改这里。输出判据是**往返**：文本必须能被 `lang_asm` 重新汇编
+  出相同字节；源语言表达不了的编码（64 位 RIP 相对）标 `rip_rel`，
+  认不出的字节退化成 `db 0xXX`。`lang_disasm_one` 永不失败。
 - `lang_cpu_tables.h`：CPU 能力数据（64 位能力位掩码、通过 `parent`
   链累积的指令集级别、CPU 型号与别名）与寄存器表（`RegDef`/`REGS[]`），
   由 `tools/gen_cpu_tables.py` 读取 `tools/cpus.dat` 的 `[isa]` 与

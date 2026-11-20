@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -578,7 +578,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   落地（2026-11-17）；3DNow! 采用独立编码种类 `kind=10`（`0F 0F /r` 之后接
   AMD opcode suffix imm8），`femms` 与 `prefetch` 同批登记，共 26 个助记符、
   28 条数据行。`pmulhrw` 只有 iced 验证（NASM 3.02 已删该词条）。
-- **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源。
+- **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源（ADR-0053）。
+  **第一批已落地**（TC-063，2026-11-20）：传统映射（kind 1/2/3/4/5/7/8/9/10）
+  + 手写分派族（字符串、`in`/`out`、`0F 00`/`0F 01` 描述符组）全部可解，
+  两个出口 `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用同一渲染函数。判据是
+  「反汇编文本能被 tatum 重新汇编出相同字节」——单测 522 项断言 + golden
+  逐语句往返 67 条全绿。**第二批**（VEX/EVEX，kind 0/6）按 ADR-0053 D7 另立
+  卡：这部分是 `insns.dat` 里形式最多的一块，且掩码/广播/舍入装饰符的渲染
+  需要单独定契约。
 - **P13 语言侧对齐项**：**已定案**（TC-057 / ADR-0049，2026-11-20）。`%rotate`、
   `%00`、`%?` 与字符串宏指令在 lang 前端**不纳入**：`#for` 已覆盖 `%rotate` 的
   主用法（`tokens` 参数按顶层逗号切分逐项绑定），`#local` 覆盖 `%00`，`%?` 在
@@ -594,7 +601,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   新增可执行目标 `tatum-dbg`（DOS DEBUG 式 `A` 模式）：命令集
   `A/D/O/B/W/Q/?`，默认 `bits 16` + `org 0x100`；每提交一行就整段重汇编，
   只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的
-  `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）仍属 P12，执行
+  `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行
   （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证、ASan/UBSan 与
   fuzz（`../08-security-privacy.md` §2 的安全缺口）。

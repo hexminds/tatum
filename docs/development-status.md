@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.22
+version: 1.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -53,7 +53,14 @@ P12 反汇编器一项展望**，启动前须先补设计文档再立 ADR。此�
 随后是**计划外**的一项：TC-061 / ADR-0052 落地交互式汇编前端 `tatum-dbg`
 （DOS DEBUG 式 `A` 模式）——独立可执行目标、逐行整段重汇编、错误行回滚、
 命令集 `A/D/O/B/W/Q/?`，逐语句字节由汇编器新增的 `LangAsmSpans` 导出。
-`tatum` 侧行为零变化。
+`tatum` 侧行为零变化。再之后是 **P12 反汇编器的第一批**（TC-063 / ADR-0053）：
+新增 `src/lang_disasm.c`，与汇编器共用 `tools/insns.dat` 而不另立解码表，
+传统映射（GPR/FIXED/分支/SSE/x87/MOFFS/远指针/ENTER/3DNow!）加三个手写
+分派族的镜像（字符串、`in`/`out`、`0F 00`/`0F 01` 描述符组）全部可解；
+判据是「反汇编文本能被 tatum 重新汇编出相同字节」。两个出口落地：
+`tatum --disasm <file.bin>`（`--disasm-bits`/`--base`）与 `tatum-dbg` 的
+`U [addr [n]]`，共用同一个渲染函数。VEX/EVEX（kind 0/6）按 ADR-0053 D7
+留给第二批。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
@@ -486,6 +493,28 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+22. **2026-11-20 反汇编器第一批（TC-063 / ADR-0053）**：新增 `src/lang_disasm.{h,c}`
+    ——反汇编器的**唯一数据源就是 `tools/insns.dat`**（ADR-0053 D1），不另立
+    解码表；按 (class, map, opc) 建候选索引、桶内保持表序当优先级，命中后按
+    `kind` 分派渲染。判据是**往返**：输出文本必须能被 tatum 重新汇编出相同
+    字节（ADR-0053 D3），源语言表达不了的编码（64 位 RIP 相对、`tatum` 产不
+    出的 MOFFS-64）显式标记或退化成 `db`，绝不静默跳过。索引改成「(形式, 桶)
+    → 一条边」而不是「形式 → 链指针」——`90/r` 一类的 `/o` 形式低 3 位是寄存器
+    号、占 8 个连续操作码，一次性挂 8 个桶会把 `next` 覆盖成另一个桶的链
+    （`93` 因此解不出来，同族的 `mov bl, imm8` 也一并漏检）。此外还修了三处
+    宽度口径：`compute_widths` 漏看 `REX.W`（`48 83 F8 00` 解成 `cmp eax`）、
+    64 位 SIB 无基址与 RIP 相对的位移必须读 4 字节而不是 `adsz/8`、SSE 的
+    `F2`/`F3` 已被形式 `pp` 吃掉后不能再按 `rep`/`repne` 前缀写一遍。
+    两个出口：`tatum --disasm <file.bin>`（`--disasm-bits` 16/32/64、`--base`
+    平移地址，与 `-o`/`--list`/`--emit-asm`/`--dump-tokens` 互斥）与
+    `tatum-dbg` 的 `U [addr [n]]`（缺省从上次 `U`/`A` 的位置起 8 条，`A` 结束
+    后游标回到该块开头），共用 `lang_disasm_print_row()` 一个渲染函数。
+    新增 `tests/unit/test_lang_disasm.c`（一张表同时验解码文本与往返，522 项
+    断言，覆盖全部 11 类编码、16 位八种寻址、SIB/无基址、六种前缀、三个手写
+    分派族）与 `tests/unit_tests_disasm.py`（CTest `unit_disasm`：CLI 契约
+    9 例 + golden 逐语句往返 67 条）；`unit_tests_dbg.py` 由 21 → 27 例。
+    Debug ctest **243 → 245**，全绿。
 
 21. **2026-11-20 交互式汇编前端 `tatum-dbg`（TC-061 / ADR-0052）**：新增可执行
    目标 `tatum-dbg`：`A` 模式逐行输入语句、立刻回显「地址 字节 源码」，`D`
@@ -1578,7 +1607,8 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    P8 计划内已无剩余批次，之后的候选见 `plan/roadmap.md` §12 展望项，
    每一项都需先补设计文档再立 ADR。P9/P10 已落地，P13 由 TC-057 / ADR-0049
    以决策批收口（四项不纳入），P15 由 TC-061 / ADR-0052 落地（交互式前端
-   `tatum-dbg`），**§12 只剩 P12 反汇编器**——`tatum-dbg` 的 `U` 命令正等它。
+   `tatum-dbg`），P12 的**第一批**由 TC-063 / ADR-0053 落地（传统映射 +
+   手写分派族，两个出口已接通），**§12 只剩 P12 第二批（VEX/EVEX）**。
 4. **H1 的可选后续**：符号表与交叉引用附录已由 TC-029 / ADR-0028 落地
    （`-l` 现在自带索引）。仍未做的三条属可选增强、未排期：统计信息
    （各段字节数、指令条数）、交叉引用精确到列、宏展开语句标注「来自宏」。
@@ -1674,14 +1704,14 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3071 行（含注释）；2458 个形式、1204 个助记符 |
 | 操作数类型词 | 82 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | 243（Debug/Release 均全通过；单元测试 16 个） |
+| CTest 用例 | 245（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | `test_lang_asm` 检查项 | 8516（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146 |
+| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 522 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 99 份（`check_docs.py` 实测）；1562 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 52 条（另有 1 份模板） |
+| 受控文档 | 101 份（`check_docs.py` 实测）；1567 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 53 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），8 条活跃、1 条已缓解（RISK-04） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
