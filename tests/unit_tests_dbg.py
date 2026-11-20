@@ -322,11 +322,11 @@ def startup_options() -> None:
 
 @case
 def unknown_command_and_unassemble() -> None:
-    """未知命令与 U 都只提示、不退出；两者文案不同。"""
+    """未知命令与空镜像上的 U 都只提示、不退出；两者文案不同。"""
     proc = run("z\nu\nq\n")
     expect_rc(proc, 0)
     expect_lines(proc, [])
-    expect_stderr_has(proc, "unknown command 'z'", "not implemented")
+    expect_stderr_has(proc, "unknown command 'z'", "outside the image")
 
 
 @case
@@ -337,6 +337,77 @@ def help_command() -> None:
     text = "\n".join(body_lines(proc))
     for needle in ("A ", "D ", "O ", "B ", "W ", "Q ", "? "):
         assert needle in text, f"帮助缺少 {needle!r}：\n{text}"
+
+
+@case
+def unassemble_after_assemble() -> None:
+    """A 结束后 U 从该块的开头接着反汇编，版式与 A 的回显一致。"""
+    proc = run("a\nmov ax, 0x1234\nint 0x21\nnop\n\nu\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xB8, 0x34, 0x12], "mov ax, 0x1234"),
+        row(0x103, [0xCD, 0x21], "int 0x21"),
+        row(0x105, [0x90], "nop"),
+        row(0x100, [0xB8, 0x34, 0x12], "mov ax, 0x1234"),
+        row(0x103, [0xCD, 0x21], "int 0x21"),
+        row(0x105, [0x90], "nop"),
+    ])
+
+
+@case
+def unassemble_addr_and_count() -> None:
+    """U addr n 只看 n 条（条数是十六进制），随后裸 U 从游标继续。"""
+    proc = run("a\nmov ax, 0x1234\nint 0x21\nnop\n\nu 103 1\nu\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xB8, 0x34, 0x12], "mov ax, 0x1234"),
+        row(0x103, [0xCD, 0x21], "int 0x21"),
+        row(0x105, [0x90], "nop"),
+        row(0x103, [0xCD, 0x21], "int 0x21"),
+        row(0x105, [0x90], "nop"),
+    ])
+
+
+@case
+def unassemble_bits64() -> None:
+    """bits 64 下地址列 8 位；编码正确反解（B8 无 REX.W 即 mov eax,imm32）。"""
+    proc = run("b 64\na\nmov rax, 1\nret\n\nu\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        "bits 64",
+        row(0x100, [0xB8, 0x01, 0x00, 0x00, 0x00], "mov rax, 1", width=8),
+        row(0x105, [0xC3], "ret", width=8),
+        row(0x100, [0xB8, 0x01, 0x00, 0x00, 0x00], "mov eax, 0x1", width=8),
+        row(0x105, [0xC3], "ret", width=8),
+    ])
+
+
+@case
+def unassemble_empty_image() -> None:
+    """镜像为空时 U 报地址越界，不崩、不打印垃圾行。"""
+    proc = run("u\nq\n")
+    expect_rc(proc, 0)
+    assert body_lines(proc) == [], body_lines(proc)
+    expect_stderr_has(proc, "outside the image")
+
+
+@case
+def unassemble_bad_args() -> None:
+    """U 的地址与条数必须是十六进制。"""
+    proc = run("a\nnop\n\nu zz\nu 100 zz\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(proc, "invalid address 'zz'", "invalid count 'zz'")
+
+
+@case
+def unassemble_unknown_byte_is_db() -> None:
+    """镜像里认不出的字节按 db 退化（不静默跳过）。"""
+    proc = run("a\ndb 0x0F\n\nu\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0x0F], "db 0x0F"),
+        row(0x100, [0x0F], "db 0x0F"),
+    ])
 
 
 # ---------------------------------------------------------------- 主流程

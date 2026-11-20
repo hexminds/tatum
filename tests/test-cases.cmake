@@ -1752,6 +1752,13 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示对象文件布局或重定位计算回归")
 
 tatum_case_descr(
+    NAME test_lang_disasm
+    GROUP "单元测试"
+    PURPOSE "验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味"
+    CONDITIONS "tests/unit/test_lang_disasm.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行"
+    RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印字节、期望文本与实际文本，表示解码或可重编性回归")
+
+tatum_case_descr(
     NAME test_expr
     GROUP "单元测试"
     PURPOSE "验证表达式求值器：运算符优先级与结合性、各进制字面量、字符常量，以及除零、溢出、移位等非法运算的错误检测"
@@ -1834,6 +1841,13 @@ tatum_case_descr(
     PURPOSE "交互式汇编前端 tatum-dbg 的黑盒测试：经 stdin 送入命令序列，逐行比对 banner、A 模式的地址与字节回显、D 转储、O 与 B 的切换回滚、W 落盘字节，并断言 stderr 文案与退出码"
     CONDITIONS "tests/unit_tests_dbg.py，带 --exe <构建目录>/tatum-dbg 运行；stdin 不是终端因此不打印提示符，输出为纯结果；CTest 在找到 Python 解释器时注册，未找到则跳过"
     RESULTS "通过：退出码 0 且全部用例 ok；失败：打印用例名与期望/实际行差异，表示交互器契约或逐语句字节收集回归")
+
+tatum_case_descr(
+    NAME unit_disasm
+    GROUP "检查脚本"
+    PURPOSE "反汇编出口的黑盒测试：tatum --disasm 的版式（地址列宽随位宽、字节列 23 后两空格）、--base 平移地址与分支目标、--disasm-bits 取 16/32/64、空文件、认不出退化成 db、RIP 相对行尾标注、与 -o/--list/--emit-asm/--dump-tokens 互斥、非法 --disasm-bits 与 --base、缺输入文件、帮助文本；并以 golden 的 lang_* 用例逐语句验往返（模式随清单里的 bits 行切换，db 等数据语句跳过）"
+    CONDITIONS "tests/unit_tests_disasm.py，带 --exe <构建目录>/tatum 运行；只读临时目录中的字节文件；CTest 在找到 Python 解释器时注册，未找到则跳过"
+    RESULTS "通过：退出码 0 且全部用例 ok（含至少 60 条 golden 语句往返）；失败：打印用例名与期望/实际行差异，表示命令行契约或反汇编可重编性回归")
 
 tatum_case_descr(
     NAME test_docs_sync

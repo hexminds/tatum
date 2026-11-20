@@ -97,6 +97,13 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_CURRENT_SOURCE_DIR}/unit_tests_dbg.py
                 --exe $<TARGET_FILE:tatum-dbg>)
 
+    # 反汇编出口的黑盒测试：`tatum --disasm` 的命令行契约，以及 golden
+    # 用例的逐语句往返（ADR-0053、TC-063）。
+    add_test(NAME unit_disasm
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/unit_tests_disasm.py
+                --exe $<TARGET_FILE:tatum>)
+
     # 文档框架一致性：frontmatter 字段与取值、doc_id 唯一性、ADR 编号
     # 连续性与索引覆盖、相对链接有效性、00-index 登记完整性；并自检
     # 校验逻辑本身能检出注入的错误。
