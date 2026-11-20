@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.66
+version: 0.67
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -1669,10 +1669,14 @@ symbol            refs
       `mov word [rax], es` = `66 8C 00`）。裸内存没有宽度操作数时取
       数据行声明的 `m16`（`mov [rax], es` = `66 8C 00`，与
       `mov [rax], ax` = `66 89 00` 同惯例）。`bits 64` 的 32/64 位写出
-      形式（`mov eax, es`、`mov rax, es`）尚未支持。
+      形式**已支持**（ADR-0018 D3）：`mov eax, es` = `8C C0`、
+      `mov rax, es` = `48 8C C0`、`mov dword [rax], es` = `8C 00`、
+      `mov qword [rax], es` = `48 8C 00`（64 位由 `REX.W` 表达）。
     - `8E` 只取源操作数的低 16 位，**位宽不改变编码**，两种模式都是不带
       `66` 的 `8E /r`（`mov es, ax` = `8E C0`、`mov es, word [rax]` =
-      `8E 00`）。
+      `8E 00`）；32/64 位源**已支持**且字节与 16 位源相同
+      （ADR-0018 D4）：`mov es, eax` 与 `mov es, rax` 都是 `8E C0`
+      （后者不发 `REX.W`，取更短的编码）。
   - 移位与循环移位的计数：**常量 1** 使用 8086 唯一的合法编码
     `D0`/`D1`（操作数写成 `shl ax, 1`，但**不发射立即数字节**）；
     计数为 `cl` 用 `D2`/`D3`；其他常量与无法证明为 1 的符号计数用

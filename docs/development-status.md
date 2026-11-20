@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.26
+version: 1.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -509,6 +509,24 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+26. **2026-11-20 段寄存器传送的 32/64 位形式（TC-067 / ADR-0018 D3/D4）**：
+    TC-018 当时只修「`8C` 在 `bits 64` 下漏 `66`」这条**静默错码**，
+    `mov eax, es` / `mov rax, es` / `mov dword [rax], es` / `mov qword [rax], es`
+    与 `8E` 侧的 32/64 位源操作数是**报错**（没有形式可匹配），被推迟。
+    本批补齐：数据表加四行（`r32/m32,sreg`、`r64/m64,sreg`、`sreg,r32/m16`、
+    `sreg,r64/m16`）+ 生成器加一个类型词 `r64/m16` + C 侧一处宽度推导。
+    核心判据是**两个方向不对称**——`8C` 的写出宽度**就是**操作数尺寸
+    （`8C C0` / `48 8C C0` / `8C 00` / `48 8C 00`），`8E` 只取源的低 16 位、
+    位宽**不改变编码**（`mov es, eax` 与 `mov es, rax` 都是 `8E C0`，后者配
+    `D64` 抑制 `REX.W`）。C 侧把 `OPK_SREG` 的共享宽度从「强制 2」改成
+    「**回填不覆盖**」，并在 `emit_gpr_form` 里按 rm 侧类型词宽度重定
+    `width`（判据是「ModRM.reg 侧是段寄存器」，不做助记符特判）。
+    连带修掉解码侧两处（`assemble(disasm(x)) == x` 逮到）：`0x66` 与 64 位
+    操作数**互斥**、摘掉 `66` 后不与 `N66` 形式假匹配——`66 8E C0` 现在退
+    成 `db 0x66, 0x8E`。类型词 82 → **83**、形式 2458 → **2462**、助记符
+    1204 不变，`test_lang_asm` 8525 → **8530**、`test_lang_disasm`
+    1455 → **1500**，全量往返 2692 → **2701**（残余仍 12 条表达力边界）。
 
 25. **2026-11-20 反汇编器传统映射的缺陷清口（TC-066 / ADR-0053 D3）**：EVEX
     收口后对 `test_lang_asm` 的 3116 条源码做全量往返，4622 条语句里 **133 条
@@ -1716,7 +1734,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | --- | --- | --- |
 | 模式侧未覆盖面 | 无实质缺口：远指针的符号求值由 TC-028 / ADR-0027 收口（段侧仍须常量），重定位在当前输出格式下不存在（`elf64` 恒为 `bits 64`）；`bits 32`/`bits 64` 的短形式择优已由 TC-026 / ADR-0025 收口 | 8086 短编码与别名已落地（TC-009 / ADR-0012，2026-11-18：`inc ax`=`40`、`xchg ax, bx`=`93`、`mov ax,[0x1234]`=`A1 34 12`、`add al,0x12`=`04 12`、`retn`/`loopz`/`loopnz`；只在 `bits 16` 生效，`bits 64` 字节零变化，对拍矩阵 `same` 210→240、`len` 53→26）；**段超越前缀、远指针、近间接分支与 `push`/`pop` 裸内存在 2026-11-18 全部落地**（TC-002 / ADR-0009、TC-006、TC-007：`es:[bx]`、`jmp seg:off`、`jmp far [mem]`、`les`/`lds`、`FF /4`/`FF /2`、`FF /6`/`8F /0`，字节与 NASM 3.02 逐例一致）。**移位计数 1 不属缺口**：`D0`/`D1` 是 8086 唯一合法编码（TC-004）；`cpu 8086` 已对 186 专有形式报能力缺口（TC-003，ADR-0010）；`0F` 整段映射与 286 以上助记符已按引入层级门控（TC-010 / ADR-0012 D2/D3：`cpu 8086` 报「`0F` 指令不存在」，长条件分支展开为 `75 03 E9 <rel16>`；对拍矩阵 `same` 240→275、`len` 26→0、`nasm_err` 2→0）。**助记符缺口已收口**：TC-005 补 `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`，TC-002 补 `les`/`lds` 后，8086 清单只剩 `esc` 未支持。**`fs`/`gs` 段寄存器与前缀（`64`/`65`）已落地**（TC-017 / ADR-0017：`mov ax, fs`=`8C E0`、`push fs`=`0F A0`、`mov ax, fs:[bx]`=`64 8B 07`，带寄存器级 `cpu` 层级——`cpu 8086`/`286` 报 `register 'fs' requires 80386 or later`）；**`moffs` 已接受符号偏移**（TC-016 / ADR-0016：`mov al, [msg]`=`A0 00 01`，与 NASM 逐字节一致）。**64 位侧段寄存器 `push`/`pop` 已按 `FIXED.n64` 收口**（TC-014，BUG-014 已修）；**`enter` 已落地**（TC-019 / ADR-0019：`enter 16, 0`=`C8 10 00 00`、`enter 0x1000, 1`=`C8 00 10 01`，双立即数由新增的 `kind=9` 发射，CPU 门控与 `leave` 同为 `i80186`）；**32 位操作数已落地**（TC-020 / ADR-0020：`mov eax, ebx`=`66 89 D8`、`add eax, 1`=`66 83 C0 01`、`inc eax`=`66 40`、`xchg eax, ebx`=`66 93`、`mov eax, [0x1234]`=`66 A1 34 12`、`in eax, dx`=`66 ED`，`0x66` 判据收口成 `want_size_prefix`，新增 `GPR.N64` 旗标与 `moffs32`/`eax` 类型词，`1` 处回滚：`push imm32`）；**`bits 32` 已全段落地**（S5a = TC-024：三个默认值、`push imm` 的 `68 id`、`pusha`/`popa`、`jcxz` 一族的地址尺寸；S5b = TC-025：`moffs` 偏移随模式、远指针 `seg:off32`、远间接 m16:32/m16:64，ADR-0024 §8） |
 | 清单（`-l`）无统计信息 | 符号表与交叉引用已由 TC-029 / ADR-0028 落地；仍缺统计信息（各段字节数、指令条数）、交叉引用精确到列；宏展开语句不标注「来自宏」；`nobits` 的 `res*` 只显示源码不显示长度（`seg:off` 的冒号空格已由 TC-031 修掉） | 可选增强，未排期；已写入 `syntax-v0.1.md` §9.7 |
-| 64 位 `mov` 段寄存器的 32/64 位写出形式 | `mov eax, es` / `mov rax, es` / `mov dword [rax], es` / `mov qword [rax], es` 及 `8E` 侧的 32/64 位源操作数都报错（16 位写法已按 ADR-0018 修正为发 `66`）；属**缺形式**不是静默错码 | ADR-0018 D3/D4 经用户决定推迟，判据与落法冻结在 TC-018「推迟项」表，新开卡直接取用（预期类型词 75→76、形式 2213→2217） |
+| 64 位 `mov` 段寄存器的 32/64 位写出形式 | **已收口**（TC-067 / ADR-0018 D3/D4，2026-11-20）：`mov eax, es`=`8C C0`、`mov rax, es`=`48 8C C0`、`mov dword [rax], es`=`8C 00`、`mov qword [rax], es`=`48 8C 00`、`mov es, eax`/`mov es, rax`=`8E C0`（后者配 `D64` 不发 `REX.W`）。裸内存 `mov [rax], es` 仍归 `r16/m16`（`66 8C 00`），要写 32 位须显式 `dword` | 收口 |
 | E2/E3 迁移（若将来重启） | E2 需放弃「诊断不变」前提并同步 6 处诊断断言、单独决策 `sgdt qword [rax]` 是否放开；E3 字节与文案可不变但净删代码有限（约 25 行） | 前置条件写入 `design-insn-tables.md` §5「E」条 |
 | `vfpclassps/pd` 普通内存源 | 无宽度前缀时按 128 位编码，与 NASM 一致；需要 256/512 位源时须写宽度前缀或改用广播形式 | 行为已定，文档已注明 |
 | 64 位操作数的立即数长度择优 | **已实施**（TC-033 / ADR-0032 D1）：非负且 ≤ `0xFFFFFFFF` 走零扩展短形式 `B8+r id`，负数走 `C7/iz`，超界走 `B8/io`。仍不做的是内存目的（`C7 /0` 已是唯一编码） | 收口 |
@@ -1779,15 +1797,15 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 3071 行（含注释）；2458 个形式、1204 个助记符 |
-| 操作数类型词 | 82 个 |
+| `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
+| 操作数类型词 | 83 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
 | CTest 用例 | 245（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
-| `test_lang_asm` 检查项 | 8516（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+| `test_lang_asm` 检查项 | 8530（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 737 |
+| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1500 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 受控文档 | 101 份（`check_docs.py` 实测）；1567 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 53 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |

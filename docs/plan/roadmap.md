@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.61
+version: 0.62
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -91,7 +91,9 @@ ADR-0012 D2/D3 / TC-010）同日完成，8086 对拍矩阵的 `len` 与 `nasm_er
 两类缺口归零；同日的 TC-016（`moffs` 接受符号偏移，ADR-0016）与 TC-017
 （`fs`/`gs` 段寄存器与寄存器级 CPU 层级，ADR-0017）把 ADR-0012 §4
 「已知不覆盖」里的 `fs`/`gs`、`moffs` 符号重定位一并清掉；TC-018
-（ADR-0018）修正 `8C` 在 `bits 64` 下的操作数宽度，TC-019（ADR-0019）
+（ADR-0018）修正 `8C` 在 `bits 64` 下的操作数宽度（当时推迟的 32/64 位
+补形式由 **TC-067** 于 2026-11-20 落地：`mov eax, es`=`8C C0`、
+`mov rax, es`=`48 8C C0`、`mov es, rax`=`8E C0`），TC-019（ADR-0019）
 补上 `enter` 的双立即数形式（`C8 iw ib`）；TC-024（ADR-0024）落地
 `bits 32` 的模式地基（G4 的 S5a），TC-025（ADR-0024 §8）补齐 S5b 的
 三处边角（`moffs` 的 32 位偏移、远指针 `seg:off32`、`jmp`/`call far

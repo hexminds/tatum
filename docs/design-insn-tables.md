@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 source_of_truth: true
 ---
 
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（2764 行 / 2285 个形式 / 1064 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（3090 行 / 2462 个形式 / 1204 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR / MOFFS），操作数类型词 82 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR / FAR / MOFFS），操作数类型词 83 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
@@ -239,6 +239,53 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-20：段寄存器传送的 32/64 位形式（TC-067 / ADR-0018 D3/D4）
+
+TC-018 当时只修了「`8C` 在 `bits 64` 下漏 `66`」这条**静默错码**，
+`mov eax, es` / `mov rax, es` / `mov es, eax` / `mov es, rax` 及其内存形式
+是**报错**（没有形式可匹配），被推迟。本批补齐，**数据表加四行、生成器
+只加一个类型词，C 侧只改宽度推导**：
+
+```
+mov  r32/m32,sreg   GPR.NONE:8C/s          # 8C C0 / 8C 00
+mov  r64/m64,sreg   GPR.NONE:8C/s          # 48 8C C0 / 48 8C 00（宽度 8 自动发 REX.W）
+mov  sreg,r32/m16   GPR.N66.NONE:8E/r      # 8E C0
+mov  sreg,r64/m16   GPR.D64.N66.NONE:8E/r  # 8E C0（D64：不发 REX.W）
+```
+
+**`8C` 与 `8E` 的方向不对称，是这批的核心判据。** `8C` 是「把段选择子
+**写出**到 r/m」，写出宽度**就是**操作数尺寸，16/32/64 是三个不同语义、
+必须区分；`8E` 只把源操作数的**低 16 位**写进段寄存器，源位宽**不改变
+编码**（`mov es, eax` 与 `mov es, rax` 都是 `8E C0`，取短者），所以
+`r64/m16` 必须配 `D64`——这与 `push`/`pop` 的既有用法同源。
+
+**新类型词 `r64/m16`**：`r32/m16` 的 64 位版（`K_VPATH`，宽度 8、内存宽度 2）。
+只**追加**在 `TYPE_WORDS` 末尾（声明顺序即枚举取值）。之所以不收成
+`gprmW` 一行：`gprmW` 会连带接受任意宽度的内存（`mov es, dword [rax]`
+不在 NASM 的口径内），不对称的形式会让「寄存器可以、内存不行」变成
+一条难解释的规则。
+
+**行序是语义**：`r16/m16` 必须排在 `r32/m32`/`r64/m64` 之前，裸内存
+`mov [rax], es` 的宽度归属（仍是 `66 8C 00`，即 `m16`）就靠这个顺序定。
+想写 32 位必须显式 `mov dword [rax], es`。
+
+**C 侧只改一处宽度推导**：`match_insn_op` 的 `OPK_SREG` 分支原来是
+`if (*gw && *gw != 2) return MATCH_WIDTH;`，把段寄存器的 16 位固有宽度
+当硬约束——`8C` 方向的宽度其实由 r/m 决定，于是 `mov dword [rax], es`
+被误判成宽度冲突。改成「**回填不覆盖**」（`if (!*gw) *gw = 2;`）之后，
+`emit_gpr_form` 里再按「ModRM.reg 侧是段寄存器、rm 侧类型词自带宽度」
+把 `width` 改成 rm 侧的 `reg_w`（不做助记符特判）。
+
+**解码侧的连带缺口**（`assemble(disasm(x)) == x` 判据逮到的）：`8E` 的
+`r64/m16` 行不发 `REX.W`，于是 `66 8E C0` 一度被解成 `mov es, rax`、
+重编却吐 `8E C0`。两处修——`width_ok()` 的 `w == 8` 分支加「`66` 与 64 位
+操作数互斥」，全局扫描第二趟加「`66` 不与 `N66` 形式假匹配」。现在
+`66 8E C0` 退成 `db 0x66, 0x8E`。
+
+**结果**：类型词 82 → **83**、形式 2458 → **2462**、助记符 1204 不变；
+`test_lang_asm` 8525 → **8530**、`test_lang_disasm` 1455 → **1500**；
+全量往返 2692 → **2701**（残余仍是 12 条表达力边界，零回退）。
 
 ### 2026-11-19：3DNow! 的「后缀 imm8」编码种类（TC-049 / ADR-0043）
 
