@@ -104,7 +104,8 @@ typedef struct {
 
 /* 把寄存器渲染成名字。返回 false 表示编码非法（如 32 位模式下的 code>=8）。 */
 static bool render_reg(Out *o, const RegRef *r, int bits) {
-    if (r->code >= 8 && bits != 64 && r->cls != 6 && r->cls != 7) {
+    if (r->code >= 8 && bits != 64 && r->cls != 6 && r->cls != 7 &&
+        r->cls != 10) {
         return false; /* 16/32 位模式没有扩展寄存器（SSE 只有 xmm0-7） */
     }
     switch (r->cls) {
@@ -151,6 +152,7 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
     case 7: out_fmt(o, "ymm%d", r->code); return true;
     case 8: out_fmt(o, "st%d", r->code); return true;
     case 9: out_fmt(o, "k%d", r->code); return true;
+    case 10: out_fmt(o, "zmm%d", r->code); return true;
     default: return false;
     }
 }
@@ -381,9 +383,19 @@ typedef struct {
     int                  opc;
     /* VEX / EVEX 前缀（ADR-0053 D7 第二批） */
     bool                 vex;
+    bool                 evex;
     int                  pp;   /* 0、1=66、2=F3、3=F2 */
     int                  vl;   /* L / LL：0=128、1=256、2=512 */
     int                  vvvv; /* 第二源寄存器；-1 = 无 */
+    int                  evex_aaa; /* EVEX.aaa：0 = 无掩码，否则 kN */
+    bool                 evex_z;   /* EVEX.z：零合并 */
+    bool                 evex_b;   /* EVEX.b：广播或舍入/SAE */
+    int                  ext4_r;   /* R̄' 给出的 ModRM.reg 第 5 位（0 或 16） */
+    int                  ext4_x;   /* X̄ 给出的寄存器直连 rm 第 5 位（0 或 16） */
+    int                  vsib_idx4;/* VSIB：V' 给出的 SIB index 第 5 位 */
+    bool                 vsib;     /* SIB 的 index 是向量寄存器 */
+    int                  vsib_w;   /* VSIB 变址的宽度（字节） */
+    int                  disp8_scale; /* disp8 的缩放（EVEX 元组；缺省 1） */
     /* ModRM */
     bool                 has_modrm;
     int                  mod, reg, rm;
@@ -443,9 +455,12 @@ static bool decode_modrm(Ctx *c) {
     }
     c->has_modrm = true;
     c->mod = (m >> 6) & 3;
-    c->reg = ((m >> 3) & 7) | rex_r(c);
+    /* EVEX 的第五位：R̄' 补 ModRM.reg 的 bit4；寄存器直连时 X̄ 补 rm 的
+     * bit4（内存形式里 rm 是基址寄存器，只有 4 位，不能加这一位）。 */
+    c->reg = ((m >> 3) & 7) | rex_r(c) | c->ext4_r;
     c->rm = (m & 7) | rex_b(c);
     if (c->mod == 3) {
+        c->rm |= c->ext4_x;
         return true;
     }
 
@@ -477,7 +492,7 @@ static bool decode_modrm(Ctx *c) {
             if (d < 0) {
                 return false;
             }
-            c->mem_disp = (int8_t)d;
+            c->mem_disp = (int64_t)(int8_t)d * c->disp8_scale;
         } else if (c->mod == 2) {
             uint64_t d = 0;
             if (!rd_le(c, 2, &d)) {
@@ -500,8 +515,10 @@ static bool decode_modrm(Ctx *c) {
         int ss = (sib >> 6) & 3;
         int idx_low = (sib >> 3) & 7;
         int base_low = sib & 7;
-        if (idx_low != 4 || rex_x(c)) {
-            c->mem_index = idx_low | rex_x(c);
+        if (idx_low != 4 || rex_x(c) || c->vsib) {
+            /* VSIB（gather/scatter）的索引可以是 zmm16–31，第 5 位来自
+             * EVEX.V'（与 vvvv 共用同一个位）。 */
+            c->mem_index = idx_low | rex_x(c) | c->vsib_idx4;
             c->mem_scale = 1 << ss;
             c->mem_has_index = true;
         }
@@ -526,7 +543,7 @@ static bool decode_modrm(Ctx *c) {
         if (d < 0) {
             return false;
         }
-        c->mem_disp = (int8_t)d;
+        c->mem_disp = (int64_t)(int8_t)d * c->disp8_scale;
     } else if (c->mod == 2 || have_disp) {
         /* 64 位地址模式的位移仍然是 disp32（按符号扩展），不是 8 字节：
          * `8A 04 25 34 12 00 00` 只有 4 字节位移。 */
@@ -567,7 +584,13 @@ static bool render_mem(Ctx *c, Out *o) {
         if (need_plus) {
             out_str(o, "+");
         }
-        RegRef r = {c->mem_index, c->adsz / 8, 0, c->rex >= 0};
+        /* VSIB（gather/scatter）的变址是向量寄存器，宽度由类型词给。 */
+        RegRef r = {c->mem_index, c->vsib ? c->vsib_w : c->adsz / 8, 0,
+                    c->rex >= 0};
+        if (c->vsib) {
+            r.cls = (c->vsib_w == 64) ? 10 : (c->vsib_w == 32 ? 7 : 6);
+            r.width = c->vsib_w;
+        }
         if (!render_reg(o, &r, c->bits)) {
             return false;
         }
@@ -576,7 +599,10 @@ static bool render_mem(Ctx *c, Out *o) {
         }
         need_plus = true;
     }
-    if (c->mem_disp != 0 || !c->mem_has_base) {
+    /* 无基址只有变址（`[zmm2*4]`）时 SIB 已强制 disp32，位移 0 不必写出
+     * ——写了是 `+0x0`，重编字节一样，但读起来像有偏移。 */
+    bool bare_index = !c->mem_has_base && c->mem_has_index && c->mem_disp == 0;
+    if ((c->mem_disp != 0 || !c->mem_has_base) && !bare_index) {
         if (c->mem_disp < 0) {
             out_fmt(o, "-0x%" PRIx64, (uint64_t)(-c->mem_disp));
         } else if (need_plus) {
@@ -755,12 +781,14 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     /* 向量寄存器（xmm/ymm/zmm）在数据表里既有 kind=0 也有 kind=6/7，
      * 必须先按 flags 判，否则 xmm 会掉进 gpr 分支。
      * 类型词 `vx`/`mvx` 的宽度随 VEX.L / EVEX.LL：0=128、1=256、2=512。 */
-    if (d->flags & 1 /* OPF_VEC */) {
+    /* 64 是「向量含 zmm」：`vzx`/`mvzx`/`zmm` 只带这一位不带 1，
+     * 漏掉就会掉进 gpr 分支（`vaddps zmm1` 解不出来）。 */
+    if (d->flags & (1 | 64)) {
         int vw = d->reg_w;
         if (vw == 0) {
             vw = (c->vl == 1) ? 32 : (c->vl == 2 ? 64 : 16);
         }
-        r.cls = (vw == 32) ? 7 : (vw == 64 ? 8 : 6);
+        r.cls = (vw == 32) ? 7 : (vw == 64 ? 10 : 6);
         r.width = vw;
         return render_reg(o, &r, c->bits);
     }
@@ -1085,6 +1113,114 @@ static bool parse_vex(Ctx *c, int lead) {
     return true;
 }
 
+/* EVEX 前缀（4 字节：62 P0 P1 P2）。位域紧贴编码器 emit_evex_prefix()：
+ *   P0 = R̄X̄B̄R̄' 0 0 mm    mm 只 2 位（1=0F、2=0F38、3=0F3A），0 非法
+ *   P1 = W vvvv 1 pp       bit2 是 AVX-512 固定位，必须为 1
+ *   P2 = z L'L b V' aaa    b 在 bit4，V' 在 bit3；b = 0 时 LL=11 非法，
+ *                          b = 1 时 LL 改编码舍入方式（见 render_kind6）
+ * 16/32 位模式下 0x62 不是 EVEX（那是 BOUND/非法），先判模式再读字节。 */
+static bool parse_evex(Ctx *c) {
+    if (c->bits != 64) {
+        /* 长模式里 0x62 只能是 EVEX；16/32 位模式它是传统指令（BOUND），
+         * 这里一个字节都没读，游标仍停在 0x62 之后，交给传统映射即可。 */
+        return false;
+    }
+    int p0 = rd8(c), p1 = rd8(c), p2 = rd8(c);
+    int opc = rd8(c);
+    if (p0 < 0 || p1 < 0 || p2 < 0 || opc < 0) {
+        return false; /* 截断：已读字节按 db 整体输出 */
+    }
+    int mm = p0 & 3;
+    int ll = (p2 >> 5) & 3;
+    if (mm == 0 || ((p0 >> 2) & 3) != 0 || (p1 & 0x04) == 0) {
+        /* 不是合法 EVEX（mm=0 / P0 保留位 / P1 固定位）。游标留在
+         * 前缀+操作码之后，让上层把「62 + 前缀 + 操作码」整体按 db 输出。 */
+        return false;
+    }
+    /* `LL = 11` 不能在这里判死：`P2.b = 1` 且 rm 是寄存器时 LL 被借去当
+     * 舍入码（`62 F1 6E 78` = `{rz-sae}`）。留给 render_kind6 判——那里
+     * 已经解出 rm 是内存还是寄存器。 */
+
+    /* 四个补码位：R̄/X̄/B̄ 是常规的 bit3 扩展，R̄' 补 reg 的 bit4；
+     * 寄存器直连时 X̄ 改去补 rm 的 bit4（见 decode_modrm）。 */
+    int r3 = (p0 & 0x80) ? 0 : 4;  /* REX.R */
+    int x3 = (p0 & 0x40) ? 0 : 2;  /* REX.X */
+    int b3 = (p0 & 0x20) ? 0 : 1;  /* REX.B */
+    int x5 = (p0 & 0x40) ? 0 : 16; /* 寄存器直连 rm 的 bit4 */
+    int r5 = (p0 & 0x10) ? 0 : 16; /* reg 的 bit4 */
+    int w = (p1 >> 7) & 1;
+    int vvvv = (~p1 >> 3) & 0xF;
+    int v4 = (p2 & 0x08) ? 0 : 16;
+
+    c->vex = true;
+    c->evex = true;
+    c->map = mm;
+    c->opc = opc;
+    c->pp = p1 & 3;
+    c->vl = ll;
+    c->vvvv = vvvv | v4;
+    c->evex_aaa = p2 & 7;
+    c->evex_z = (p2 & 0x80) != 0;
+    c->evex_b = (p2 & 0x10) != 0;
+    c->ext4_r = r5;
+    c->ext4_x = x5;
+    c->vsib_idx4 = 0;
+    c->rex = 0x40 | (w << 3) | r3 | x3 | b3;
+    return true;
+}
+
+/* 形式要求的 L / LL。编码器（`form_ll`）的口径：形式写了 L0/L1/L2
+ * 就用它；否则看**被记宽度的那个操作数**（存储形式看最后一个，其余看
+ * 第一个）的寄存器宽度——`vpermd ymm,ymm,ymm/m256` 这类行没有 L 标志，
+ * 宽度只能由类型词给。返回 -1 表示宽度随 L（`vx`/`vzx`），不校验。 */
+static int form_l_expected(const InsnForm *f) {
+    if (f->l != 0xFF) {
+        return (int)f->l;
+    }
+    if (f->nops == 0) {
+        return -1;
+    }
+    int last = (int)f->nops - 1 - (int)f->ib;
+    int idx = f->store ? last : 0;
+    if (idx < 0 || idx >= (int)f->nops) {
+        return -1;
+    }
+    const InsnOpDesc *d = &INSN_OP_DESCS[f->ops[idx]];
+    if (!(d->flags & (1 | 64)) || d->reg_w <= 0) {
+        return -1;
+    }
+    return d->reg_w == 64 ? 2 : (d->reg_w == 32 ? 1 : 0);
+}
+
+/* 形式的任何操作数是不是 VSIB 变址（gather/scatter）。 */
+static bool form_has_vsib(const InsnForm *f) {
+    for (unsigned i = 0; i < f->nops; i++) {
+        if (INSN_OP_DESCS[f->ops[i]].idx_w) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* rm 位置的操作数是寄存器还是内存。数据表把两种情况写成**两行同编码的
+ * 形式**（`vpmovdb xmm,zmm` 与 `vpmovdb m128,zmm`；`vmovsd xmm,xmm,xmm`
+ * 与 `vmovsd xmm,m64`），靠操作数个数分不开，只能按描述符判：仅内存
+ * （`OPF_MEM_ONLY`）的形式碰上寄存器字节不匹配，仅寄存器（有寄存器宽度、
+ * 没有内存宽度）的形式碰上内存字节也不匹配。VEX 与 EVEX 共用。 */
+static bool form_rm_ok(const InsnForm *f, int rm_idx, bool mem) {
+    if (rm_idx < 0) {
+        return true;
+    }
+    const InsnOpDesc *d = &INSN_OP_DESCS[f->ops[rm_idx]];
+    if (d->flags & 4) { /* 仅内存（flags bit2 = OPF_MEM_ONLY） */
+        return mem;
+    }
+    if (d->reg_w != 0 && d->mem_w == 0) {
+        return !mem; /* 有寄存器宽度、mem_w = 0「不允许内存」 */
+    }
+    return true;
+}
+
 /* VEX 形式（kind 0）：前缀已解析，操作数按 role/store 定位。
  *
  * 位置规则来自编码器（`enc_vex_form`，design-disassembler.md §7.2）：
@@ -1101,7 +1237,8 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (f->pp != c->pp) {
         return false;
     }
-    if (f->l != 0xFF && f->l != c->vl) {
+    int want_l = form_l_expected(f);
+    if (want_l >= 0 && want_l != c->vl) {
         return false;
     }
     /* VEX.W 是形式的一部分（`vpermq` 只有 W1、`vpshufb` 只有 W0），
@@ -1147,6 +1284,9 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (rm_idx < 0 || rm_idx > last || reg_idx > last) {
         return false;
     }
+    if (!form_rm_ok(f, rm_idx, c->mem)) {
+        return false; /* `vmovss m32,xmm` 与 `vmovss xmm,xmm,xmm` 同编码 */
+    }
 
     out_str(o, d->mn);
     for (int i = 0; i <= last; i++) {
@@ -1157,6 +1297,196 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
                                    : c->reg;
         if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
             return false;
+        }
+    }
+    for (int k = 0; k < n_imm; k++) {
+        out_str(o, ", ");
+        if (!render_imm(c, o, 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static const char *const RC_NAME[4] = {"rn", "rd", "ru", "rz"};
+
+/* EVEX 形式（kind 6）：role/store 定位与 VEX 相同，另加四件事——
+ * 第五位寄存器、`disp8 × N`（在 decode_modrm 前设 scale）、装饰符、
+ * 以及「舍入把 LL 借走」后的宽度还原。
+ *
+ * 装饰符位置必须与编码器的接受面一一对应（design-disassembler.md §7.2）：
+ *   aaa != 0            → `{kN}` 紧跟目的操作数
+ *   P2.z                → `{z}` 紧随掩码（目的必须是寄存器、必须有掩码）
+ *   b && rm 是内存      → `{1toN}`，N 取数据行的 `BC<N>`（没标才按
+ *                         「向量宽度 / 元素宽度」算），形式须是广播操作数
+ *   b && rm 是寄存器    → `{rn-sae}`..`{rz-sae}`（形式标 er）或 `{sae}`
+ *                         （标 sae）；位置取 ModRM.reg 优先、否则目的
+ *                         （VCVTPS2PH 这类存储形式的舍入作用在 reg 侧） */
+static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    if (!c->evex) {
+        return false;
+    }
+    if (f->pp != c->pp) {
+        return false;
+    }
+    if (f->w != (rex_w(c) ? 1 : 0)) {
+        return false;
+    }
+    /* `LL = 11` 只在 `b = 1` 时合法（被借去当舍入码 11 = rz）。 */
+    if (c->vl == 3 && !c->evex_b) {
+        return false;
+    }
+    if (f->nops == 0) {
+        if (c->evex_aaa || c->evex_z || c->evex_b) {
+            return false;
+        }
+        out_str(o, d->mn);
+        return true;
+    }
+
+    int n_imm = (int)f->ib;
+    int last = (int)f->nops - 1 - n_imm;
+    if (last < 0) {
+        return false;
+    }
+
+    /* 保留值：不用 vvvv 的形式，SDM 要求**原始字段**全 1，取反解码后
+     * 就是 0（编码器对 role 0 传 vvvv = 0，存的就是 0xF）。VSIB 的 V'
+     * 被借给索引寄存器的 bit4，低位仍是这样校验。 */
+    if (f->role == 0 && (c->vvvv & 0xF) != 0) {
+        return false;
+    }
+    if (form_has_vsib(f)) {
+        if (f->role != 0) {
+            return false; /* gather/scatter 没有 vvvv 源 */
+        }
+        c->vsib_idx4 = c->vvvv & 0x10;
+    }
+
+    /* 操作数位置先定下来（只看形式），因为 VSIB 与元组要在解 ModRM
+     * **之前**告诉解码器。 */
+    int reg_idx = -1;
+    int rm_idx;
+    if (f->store) {
+        reg_idx = last;
+        rm_idx = 0;
+    } else if (f->ext != 0xFF) {
+        rm_idx = (f->role == 3) ? last - 1 : last;
+    } else {
+        reg_idx = 0;
+        rm_idx = (f->role == 3) ? last - 1 : last;
+    }
+    int vvvv_idx = (f->role == 1) ? 1 : (f->role == 2 ? 0 : (f->role == 3 ? 2 : -1));
+    if (rm_idx < 0 || rm_idx > last || reg_idx > last) {
+        return false;
+    }
+
+    /* `disp8 × N`：0 = 不压缩；255 是 `.TFV`（元组随整条向量），其余就是
+     * 字节数。VSIB 的变址宽度也在这里交给 render_mem。 */
+    c->disp8_scale = (f->tuple == 0)   ? 1
+                     : (f->tuple == 255) ? (16 << c->vl)
+                                         : (int)f->tuple;
+    if (form_has_vsib(f)) {
+        c->vsib = true;
+        c->vsib_w = INSN_OP_DESCS[f->ops[rm_idx]].idx_w;
+    }
+    if (!decode_modrm(c)) {
+        return false;
+    }
+    /* /[0-7]：ModRM.reg 是固定组号，不进文本。`/s` 的 ext 也是 0，
+     * 但那时 reg 放的是源寄存器，不能拿组号校（`[rcx]{k3}, zmm5` 会被挡）。 */
+    if (!f->store && f->ext != 0xFF && (c->reg & 7) != (f->ext & 7)) {
+        return false;
+    }
+    bool rm_mem = c->mem;
+    bool bcst = c->evex_b && rm_mem;
+    bool rnd = c->evex_b && !rm_mem;
+
+    if (!form_rm_ok(f, rm_idx, rm_mem)) {
+        return false; /* 寄存器形式 / 内存形式同编码，按字节裁决 */
+    }
+    if (rnd && !(f->er || f->sae)) {
+        return false; /* b 位在寄存器形式上只能是舍入/SAE，形式没权限 */
+    }
+    if (bcst && c->vl == 3) {
+        return false; /* LL = 11 不是向量长度（只在舍入时有意义） */
+    }
+    if (f->nomask && (c->evex_aaa != 0 || bcst)) {
+        return false; /* NM 形式不收掩码与广播（舍入/SAE 另由 er/sae 授权） */
+    }
+    /* LL：舍入/SAE 把 LL 借去当舍入码、lig（标量）形式忽略它。 */
+    if (!rnd && !f->lig) {
+        int want_l = form_l_expected(f);
+        if (want_l >= 0 && want_l != c->vl) {
+            return false;
+        }
+    }
+
+    /* 广播权限看操作数声明（`m32bcst` 一类带 OPF_BCST），不看 f->bcst
+     * （那个是匹配期要求的数量，0 表示不限）。 */
+    if (bcst && !(INSN_OP_DESCS[f->ops[rm_idx]].flags & 128)) {
+        return false;
+    }
+
+    /* 目的操作数：`/s` 在 rm；否则 reg 位；NDD 在 vvvv；role 0 + 固定组号
+     * （`vgatherpf0dps vsibz` 这类单操作数形式）就是 rm 自己。 */
+    int dest_idx = f->store          ? rm_idx
+                   : (reg_idx >= 0)  ? reg_idx
+                   : (vvvv_idx >= 0) ? vvvv_idx
+                                     : rm_idx;
+    int rnd_idx = (f->store && reg_idx >= 0) ? reg_idx : dest_idx;
+    if (dest_idx < 0 || dest_idx > last) {
+        return false;
+    }
+    /* 零合并：必须有掩码，且目的不能是内存（写回无零合并语义）。 */
+    if (c->evex_z && (c->evex_aaa == 0 || (rm_mem && dest_idx == rm_idx))) {
+        return false;
+    }
+
+    /* 舍入/广播把 LL 借走后，向量宽度得按 512 还原（lig 标量按类型词）；
+     * 舍入码在改宽度之前先存下来，否则 `{rz-sae}` 会被读成 `{ru-sae}`。 */
+    int rc_mode = c->vl;
+    if (rnd && !f->lig) {
+        c->vl = 2;
+    }
+
+    out_str(o, d->mn);
+    for (int i = 0; i <= last; i++) {
+        out_str(o, i == 0 ? " " : ", ");
+        int code = (i == reg_idx)    ? c->reg
+                   : (i == rm_idx)   ? c->rm
+                   : (i == vvvv_idx) ? c->vvvv
+                                     : c->reg;
+        if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
+            return false;
+        }
+        if (i == dest_idx && c->evex_aaa) {
+            out_fmt(o, "{k%d}", c->evex_aaa);
+            if (c->evex_z) {
+                out_str(o, "{z}");
+            }
+        }
+        if (bcst && i == rm_idx) {
+            /* 数量以数据行的 BC<N> 为准（编码器把它记在 f->bcst 上）：
+             * 半宽转换的 `zmm,m32bcst` 是 {1to8} 而不是 64/4 = 16。只有
+             * 数据行没标 BC 时才退回「向量宽度 / 元素宽度」。 */
+            int n = (int)f->bcst;
+            if (n == 0) {
+                int elem = INSN_OP_DESCS[f->ops[i]].mem_w;
+                int vw = 16 << c->vl;
+                if (elem <= 0 || vw % elem != 0) {
+                    return false;
+                }
+                n = vw / elem;
+            }
+            out_fmt(o, "{1to%d}", n);
+        }
+        if (rnd && i == rnd_idx) {
+            if (f->er) {
+                out_fmt(o, "{%s-sae}", RC_NAME[rc_mode & 3]);
+            } else {
+                out_str(o, "{sae}");
+            }
         }
     }
     for (int k = 0; k < n_imm; k++) {
@@ -1593,11 +1923,12 @@ static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     case 3: return render_kind3(c, f, d, o);
     case 4: return render_kind4(c, f, d, o);
     case 5: return render_kind5(c, f, d, o);
+    case 6: return render_kind6(c, f, d, o);
     case 7: return render_kind7(c, f, d, o);
     case 8: return render_kind8(c, f, d, o);
     case 9: return render_kind9(c, f, d, o);
     case 10: return render_kind10(c, f, d, o);
-    default: return false; /* 第二批的 EVEX（kind 6） */
+    default: return false;
     }
 }
 
@@ -1622,6 +1953,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     c.base = base;
     c.has66 = false;
     c.has67 = false;
+    c.disp8_scale = 1;
 
     if (!scan_prefixes(&c)) {
         /* 只有前缀、没有操作码：已读字节全部按 db 输出。 */
@@ -1649,6 +1981,8 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     c.vvvv = -1;
     if ((opc == 0xC5 || opc == 0xC4) && parse_vex(&c, opc)) {
         /* VEX 前缀已经吃掉了操作码，直接进候选循环。 */
+    } else if (opc == 0x62 && parse_evex(&c)) {
+        /* EVEX：四个前缀字节 + 操作码都在 parse_evex 里吃完。 */
     } else if (opc == 0x0F) {
         int b2 = rd8(&c);
         if (b2 < 0) {
@@ -1714,7 +2048,10 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             /* 3DNow! 的 (map=1, opc=0F) 与传统 `0F 0F` 字节重叠，靠 class
              * 分开（kind_class 已把 kind=10 归到 3）。 */
             int cls;
-            if (t.vex) {
+            if (t.evex) {
+                /* EVEX 的 map 1/2/3 与 VEX、传统映射同号但字节不同。 */
+                cls = 2;
+            } else if (t.vex) {
                 /* VEX 的 map 1/2/3 与传统映射同号但字节不同，靠 class 分开。 */
                 cls = 1;
             } else if (t.map == 1 && t.opc == 0x0F) {
@@ -1731,7 +2068,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                     continue;
                 }
                 /* VEX 形式只与 VEX 前缀匹配；第二趟（66 当宽度）与它无关。 */
-                if (f->kind == 0) {
+                if (f->kind == 0 || f->kind == 6) {
                     if (pass == 1) {
                         continue;
                     }
