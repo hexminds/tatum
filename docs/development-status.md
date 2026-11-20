@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.29
+version: 1.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -509,6 +509,18 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+29. **2026-11-20 反汇编为长立即数补 `strict`，往返残余 12 → 5（TC-070 / ADR-0054 D8）**：
+    §8.1 原先记作「立即数择优 7 条」的一格其实是两类混记——**真·择优 3 条**
+    （`add rax, 5` 的 `48 05 05 00 00 00`、`push 0x21` 的 `68 …`、`imul rax, rax, 5`
+    的 `48 69 C0 …`：反汇编解成同一段文本后，重编会被汇编器择优改短成
+    `83`/`6A`/`6B`）与**符号立即数 4 条**（`add rax, sym`，符号名不在字节里）。
+    判据：立即数字节数 > 1、值在 `int8`、同助记符存在操作数兼容的 `ibs`
+    形式——第三条由生成器算成 `InsnForm.imm_short`，运行期只判前两条。
+    满足时输出 `strict dword`，汇编器留在原宽度上。**`mov eax, 5` 一类不标**
+    （`C6 /0 ib` 只收 `gprm8`），否则反汇编文本会被 `strict` 淹没。全量往返
+    `ok` 2712 → **2719**、`bad` 12 → **5**（剩 `rip-rel` 4 + cpu 门控 1，均为
+    真边界）；`test_lang_disasm` 1524 → **1572**。
 
 28. **2026-11-20 宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）**：
     D7 定了「真多解必须报错、宽度唯一不强制标注」，此前只停在口径上。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.121
+version: 0.122
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -5002,3 +5002,40 @@ tatum 保持报错。
 
 **遗留**：`r32/m8`/`r64/m8`/`r16/m16` 的 `err_width` 仍是 `E_VEC`，写错
 宽度会报「must be a xmm register」（本卡只修了新词 `r8/m8`）。
+
+### 2026-11-20 反汇编为长立即数补 strict，往返残余 12 → 5（TC-070 / ADR-0054 D8）
+
+**修改内容**：`design-disassembler.md` §8.1 记的「立即数择优 7 条」实际是两类
+混记，本批全部消掉。
+
+- `tools/gen_insn_tables.py`：`InsnForm` 新增 `imm_short` 字段；新增
+  `imm_short_flag()` 与 `_reg_widths()`/`_type_overlaps()`，按「同助记符存在
+  `ibs` 形式且非立即数操作数宽度相交」静态算出。
+- `src/lang_disasm.c`：`render_imm()` 加 `const InsnForm *f` 参数，在输出
+  数值前按 `f->imm_short && n > 1 && sv 在 int8` 补 `strict word/dword/qword`。
+- 单测：`DEC_CASES` 新增 8 条（5 正例 + 3 反例）。
+
+**判据**：汇编器择优（ADR-0025）与解码往返（ADR-0053）冲突时，文本必须携带
+「我原来是长形式」。三条同时成立才标：
+
+1. 立即数字节数 > 1；
+2. 值在 `int8`（表里的 `ibs` 都是符号扩展，超界不可能被接走）；
+3. 同助记符存在 `ibs` 形式且操作数兼容——`mov eax, 5` 的 `C6 /0 ib` 只收
+   `gprm8`，不满足，因此不标。
+
+第 3 条在生成期算（`imm_short`），运行期只判 1、2。
+
+| 写入 | 反汇编输出 | 重编 |
+| --- | --- | --- |
+| `48 05 05 00 00 00` | `add rax, strict dword 0x5` | 等长 ✓ |
+| `68 21 00 00 00` | `push strict dword 0x21` | 等长 ✓ |
+| `48 69 C0 05 00 00 00` | `imul rax, rax, strict dword 0x5` | 等长 ✓ |
+| `B8 05 00 00 00` | `mov eax, 0x5`（**不加**） | 等长 ✓ |
+| `48 83 C0 06` | `add rax, 0x6`（**不加**） | 等长 ✓ |
+
+**踩坑**：原以为「符号立即数 4 条」是边界不能修，实际判据只看**字节**——
+`strict` 把宽度钉住后，文本用数值代替符号名照样能重编回同一编码。真正不能
+修的只有 `rip-rel` 4 条（不知道加载地址）与 cpu 门控 1 条。
+
+**执行命令与结果**：全量往返 `ok` 2712 → **2719**、`bad` 12 → **5**；
+`test_lang_disasm` 1524 → **1572**；形式 2462 / 助记符 1204 / 类型词 84 不变。
