@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.119
+version: 0.120
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4916,3 +4916,42 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   `test_lang_asm` 8525 → **8530**、`test_lang_disasm` 1455 → **1500**；
   Debug/Release ctest 均 **245/245**；全量往返 2692 → **2701**（残余仍 12 条
   表达力边界，零回退）。
+
+### 2026-11-20 `8C` 的内存形式收回 `m16`（TC-068 / BUG-023）
+
+上一节两个「内存侧大宽度」形式（`r32/m32` / `r64/m64`）是错的：用户写
+`mov dword [rax], es` 被接受，实际只写 2 字节。BUG-023 已登记，本节修复。
+
+- **判据换成硬件实测，不再引第三方解码器**。探针 `temp/masm/hwprobe/`：
+  `ml64` 用 `db` 发原始字节，C 侧把目的缓冲区填满 `0xFF`，执行后读回。
+  结果：`8C 00` / `66 8C 00` / `48 8C 00` **都只写 2 字节**（`2B 00 FF …`），
+  而 `8C C0` / `48 8C C0` 写 32/64 位、`66 8C C0` 只写 16 位。
+  即寄存器目的按操作数尺寸、内存目的恒 m16——AMD APM 的
+  `r32/m16` / `r64/m16` 记法，与 `8E` 侧（TC-067）**同构**。
+- **附带发现：ADR-0018 §1.2 的旧断言是误判**。它当年写「`8C 00` 写 4 字节」，
+  依据是 iced 的 `Code` 名 `MOV_rm32_Sreg`；同一实现的 `memory_size` 一直是
+  **2**，只是没读。于是 NASM 的 `8C 00` **不是缺陷**（ADR-0018 §5 备选表
+  已就地订正），`mov word [rax], es` 发 `66` 的理由降级为「标注自描述」。
+- **改动**：`insns.dat` 两行改 `r32/m16` / `r64/m16`（行序不动）；生成器
+  `MEM_TYPES` 补 `r64/m16`（`/s` 校验用，不是新类型词）；`lang_asm.c` 只改
+  注释。`match_gpr_desc` / `match_vpath_desc` 本来就按 `mem_w` 校验显式宽度，
+  `dword` / `qword` 自然匹配不上。
+- **踩坑一（诊断）**：收回后 `mov dword [rax], es` 落到 `best_pos` 机制，
+  报「operand 2 of 'mov' must be a 16/32/64-bit general register」——命中的是
+  `mov gprW, imm` 一类在 pos 1 才失配的形式。加 `width_op`：宽度冲突优先，
+  但必须配 `form_matches_kinds_only()`，否则 `mov dword [bx], cr0`（真错在
+  cr0）会被抢报成宽度问题。这是 ADR-0054 最小版诊断分级。
+- **踩坑二（解码侧）**：`8C 00` 若解成 `mov word [rax], es`，重编会多一个
+  `66`（2 → 3 字节），往返断裂。加 `store_mem_width_differs()`（判据
+  「`/s` + 内存目的 + 类型词两侧宽度不等」，不特判助记符）让整条退 `db`；
+  并把「汇编不出」候选的字节数（`unrep_len`）带进 `db` 路径——否则只 db 掉
+  1 字节，后续被误解析成 `add byte [rax-0x74], cl`。
+- **计数**：类型词 / 形式 / 助记符 三个数都不变（83 / 2462 / 1204）；
+  `test_lang_asm` 8530 → **8546**（见证套件 + 负例）；`test_lang_disasm`
+  检查数 1500 → **1494**（两条 db 用例跳过往返三连断言）；全量往返
+  `ok` 2701 → **2704**、`bad` 仍 **12**。
+- **判据层级写死**（ADR-0054 0.5）：**硬件实测 > 手册形式表 > 参考实现 >
+  解码器**。iced 只是某实现的观点，同一份输出里自己都能矛盾（Code 名带 32、
+  `memory_size` = 2）；它把语义等价的 `8B C3` 与 `89 D8` 分成
+  `MOV_R32_RM32` / `MOV_RM32_R32` 两条码，按「同一 iced 码」判等价会直接
+  判反。0.3 的该条已撤回。

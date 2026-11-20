@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -1668,10 +1668,14 @@ symbol            refs
       写法**必须**发 `66`（`mov ax, es` = `66 8C C0`、
       `mov word [rax], es` = `66 8C 00`）。裸内存没有宽度操作数时取
       数据行声明的 `m16`（`mov [rax], es` = `66 8C 00`，与
-      `mov [rax], ax` = `66 89 00` 同惯例）。`bits 64` 的 32/64 位写出
-      形式**已支持**（ADR-0018 D3）：`mov eax, es` = `8C C0`、
-      `mov rax, es` = `48 8C C0`、`mov dword [rax], es` = `8C 00`、
-      `mov qword [rax], es` = `48 8C 00`（64 位由 `REX.W` 表达）。
+      `mov [rax], ax` = `66 89 00` 同惯例）。`bits 64` 的 32/64 位**寄存器
+      目的**形式已支持（ADR-0018 D3）：`mov eax, es` = `8C C0`、
+      `mov rax, es` = `48 8C C0`（64 位由 `REX.W` 表达）。
+      **内存目的恒写 2 字节**，与写出的寄存器位宽无关（硬件实测，
+      ADR-0018 §1.4）：`66` / `REX.W` 都不改内存侧宽度。因此内存形式只
+      声明 `m16`，`mov dword [rax], es` / `mov qword [rax], es` 报
+      `operand 1 of 'mov' must be a 2-byte memory operand`——接受它们等于
+      让标注落空（BUG-023 / TC-068）。
     - `8E` 只取源操作数的低 16 位，**位宽不改变编码**，两种模式都是不带
       `66` 的 `8E /r`（`mov es, ax` = `8E C0`、`mov es, word [rax]` =
       `8E 00`）；32/64 位源**已支持**且字节与 16 位源相同
