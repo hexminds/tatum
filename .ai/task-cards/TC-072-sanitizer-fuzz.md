@@ -124,26 +124,27 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
 
 ## 验收
 
-- [ ] 红阶段：`--self-test` 三条判据在注入后均判红（记录命令 + 输出）
-- [ ] 绿阶段：常规树 `ctest -R fuzz_smoke` 通过；ASan 树 2000 轮无报告
-- [ ] 按 `AGENTS.md` §2.2 执行完整验证（核心代码行：不涉及 `src/`；
-      按「新增/修改 CTest 用例」行 + 完整 Debug/Release ctest）
-- [ ] 生成物已重新生成并通过检查脚本（`gen_test_docs.py --check`）
-- [ ] 受控文档已升版且本卡只做一轮 `+0.1`
-- [ ] 提交信息含 type 前缀与编号锚点
-- [ ] 无新增编译警告
+- [x] 红阶段：`--self-test` 三条判据在注入后均判红（`8/8 passed`，即判据有效）
+- [x] 绿阶段：常规树 `ctest -R fuzz_smoke` 通过；ASan 树 3000 轮无报告
+- [x] 按 `AGENTS.md` §2.2 执行完整验证（「新增/修改 CTest 用例」行 + 完整
+      Debug/Release ctest：各 246/246）
+- [x] 生成物已重新生成并通过检查脚本（`gen_test_docs.py --check`：246 个用例）
+- [x] 受控文档已升版且本卡只做一轮 `+0.1`（8 份，`doc_version --check` 绿）
+- [x] 提交信息含 type 前缀与编号锚点（`test(build): TC-072 …`，`f94df12`）
+- [x] 无新增编译警告（ASan Debug/Release 树均 0 warning）
 
 ## 需要同步的文档
 
-- [ ] `docs/development-status.md`（快照）
-- [ ] `docs/development-log.md`（编年条目）
-- [ ] `docs/testing.md` §1.1 新行 + §4.4 脚本检查清单
-- [ ] `docs/08-security-privacy.md` §2 T-01 现状与缺口、§5 结论段
-- [ ] `docs/09-operations.md` §2 构建命令
-- [ ] `docs/plan/roadmap.md` §12 持续项
-- [ ] `docs/plan/risks.md` RISK-08 状态
-- [ ] `docs/adr/README.md` 索引行
-- [ ] `docs/00-index.md` 文件登记
+- [x] `docs/development-status.md`（快照，1.32 → 1.33）
+- [x] `docs/development-log.md`（编年条目，0.124 → 0.125）
+- [x] `docs/testing.md` §1.1 新行 + §4.4 脚本检查清单（0.23 → 0.24）
+- [x] `docs/08-security-privacy.md` §2 T-01 现状与缺口、§5 结论段（0.1 → 0.2）
+- [x] `docs/09-operations.md` §2 构建命令（0.13 → 0.14）
+- [x] `docs/plan/roadmap.md` §12 持续项（0.62 → 0.63）
+- [x] `docs/plan/risks.md` RISK-08 状态（0.8 → 0.9）
+- [x] `docs/adr/README.md` 索引行（0.59 → 0.60）
+- [x] `docs/00-index.md` 无需改动：ADR 由 `adr/README.md` 索引，`check_docs.py`
+      的索引覆盖检查已通过（106 份文档 / 55 条 ADR）
 
 ## 实际改动 / 偏离项（完成后填写）
 
