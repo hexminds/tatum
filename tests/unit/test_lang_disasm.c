@@ -250,6 +250,102 @@ static const DecCase DEC_CASES[] = {
     {16, "C4 00", "les ax, word [bx+si]", false},
     {32, "C5 00", "lds eax, dword [eax]", false},
 
+    /* --- 累加器短形式（05/25/2D/3D/A9）：`al`/`ax`/`eax`/`rax` 四行同编码，
+     * 尺寸承载者不参与 form_width 时 `ax,imm`（iw 恒 2 字节）会抢先匹配 --- */
+    {16, "05 2C 01", "add ax, 0x12c", false},
+    {64, "05 2C 01 00 00", "add eax, 0x12c", false},
+    {64, "48 05 2C 01 00 00", "add rax, 0x12c", false},
+    {64, "25 FF 00 00 00", "and eax, 0xff", false},
+    {64, "48 3D 7F FF FF FF", "cmp rax, -0x81", false},
+    {64, "2D 00 00 00 80", "sub eax, -0x80000000", false},
+    {64, "A9 01 00 00 00", "test eax, 0x1", false},
+    {64, "48 A9 01 00 00 00", "test rax, 0x1", false},
+
+    /* --- TC-066 G2：`SSE.W` 行与不带 W 的行同编码，REX.W 必须参与匹配
+     *     （漏掉就永远选表里排在前面的 32 位行） --- */
+    {64, "F3 0F B8 C3", "popcnt eax, ebx", false},
+    {64, "F3 48 0F B8 C3", "popcnt rax, rbx", false},
+    {64, "F3 66 0F B8 C3", "popcnt ax, bx", false},   /* 双强制前缀 F3+66 */
+    {64, "66 F2 0F 38 F1 C0", "crc32 eax, ax", false},/* 双强制前缀 66+F2 */
+    {64, "0F C7 08", "cmpxchg8b qword [rax]", false},
+    {64, "48 0F C7 08", "cmpxchg16b [rax]", false},
+    {64, "F0 48 0F C7 08", "lock cmpxchg16b [rax]", false},
+    {64, "0F AE 20", "xsave [rax]", false},
+    {64, "48 0F AE 20", "xsave64 [rax]", false},
+    {64, "0F AE 00", "fxsave [rax]", false},
+    {64, "48 0F AE 00", "fxsave64 [rax]", false},
+    {64, "0F 38 F0 00", "movbe eax, dword [rax]", false},
+    {64, "48 0F 38 F0 00", "movbe rax, qword [rax]", false},
+    {64, "0F C7 F0", "rdrand eax", false},
+    {64, "48 0F C7 F0", "rdrand rax", false},
+    {64, "66 48 0F 3A 16 C8 02", "pextrq rax, xmm1, 0x2", false},
+    {64, "66 48 0F 6E C0", "movq xmm0, rax", false},  /* 不是 movd */
+    {64, "66 48 0F 7E C0", "movq rax, xmm0", false},
+    {64, "F2 48 0F 2A C0", "cvtsi2sd xmm0, rax", false},
+    {64, "F2 48 0F 2C C1", "cvttsd2si rax, xmm1", false},
+    {64, "48 0F C3 08", "movnti qword [rax], rcx", false},
+
+    /* --- TC-066 G3：F2/F3 既是重复前缀又是强制前缀 --- */
+    {64, "F3 90", "pause", false},          /* 不是 rep nop */
+    {64, "F3 A4", "rep movsb", false},
+    {64, "F3 A6", "repe cmpsb", false},     /* cmps/scas 的重复前缀写作 repe */
+    {64, "F2 A6", "repne cmpsb", false},
+    {64, "F2 0F 38 F0 C0", "crc32 eax, al", false},
+    {64, "F3 0F AE E8", "incsspd eax", false},
+    /* mod=3 的 `movbe`（`0F 38 F0 /r` 只收内存）没有编码：退成 db。
+     * 退化的粒度是「已读到的操作码字节」，ModRM 留给后一条——与既有
+     * `db` 用例同口径。 */
+    {64, "0F 38 F0", "db 0x0F, 0x38, 0xF0", true},
+
+    /* --- TC-066 G5：64 位模式的操作数缺省尺寸是 64 --- */
+    {64, "41 50", "push r8", false},
+    {64, "41 58", "pop r8", false},
+    {64, "41 FF 20", "jmp qword [r8]", false},
+    {64, "41 FF 10", "call qword [r8]", false},
+
+    /* --- TC-066 G6/G10：内存宽度词按类型词自己的宽度，不按目的 --- */
+    {64, "48 0F B6 00", "movzx rax, byte [rax]", false},
+    {64, "48 63 00", "movsx rax, dword [rax]", false},
+    {64, "66 41 0F B6 00", "movzx ax, byte [r8]", false},
+    {64, "66 0F 3A 14 00 02", "pextrb byte [rax], xmm0, 0x2", false},
+
+    /* --- TC-066 G7/G11：FIXED 行不接受未内嵌的 REX / 0x66 --- */
+    {64, "41 90", "xchg r8d, eax", false},  /* 不是 nop */
+    {64, "48 90", "xchg rax, rax", false},
+    {64, "66 90", "xchg ax, ax", false},    /* 66 90 不是 nop */
+    {64, "9C", "pushf", false},
+    {64, "66 9C", "pushfw", false},
+
+    /* --- TC-066 G8：x87 的 WAIT 变体不吃 0x9B（它是一条独立的 fwait） --- */
+    {64, "D9 30", "fnstenv [rax]", false},
+    {64, "DD 38", "fnstsw word [rax]", false},
+
+    /* --- TC-066 G9：长模式没有 `lfs r64` 的编码 --- */
+    {64, "48 0F B4", "db 0x48, 0x0F, 0xB4", true},
+
+    /* --- TC-066 G12：第二操作数是特殊寄存器（sreg/cr/dr/tr），以及
+     *     「宽度由目的决定、源不参与共享」的 `rm16s` --- */
+    {32, "0F 20 C0", "mov eax, cr0", false},
+    {64, "0F 20 C0", "mov rax, cr0", false},   /* 64 位行是 D64，不发 REX.W */
+    {64, "44 0F 20 C0", "mov rax, cr8", false},
+    {64, "44 0F 22 C0", "mov cr8, rax", false},
+    {32, "0F 21 C0", "mov eax, dr0", false},
+    {64, "0F 21 C0", "mov rax, dr0", false},
+    {32, "0F 24 D8", "mov eax, tr3", false},
+    {32, "0F 26 D8", "mov tr3, eax", false},
+    {32, "0F 24", "db 0x0F, 0x24", true},       /* tr0–tr2 不存在 */
+    {32, "8E C0", "mov es, ax", false},        /* N66：位宽不改变编码 */
+    {64, "8E 00", "mov es, word [rax]", false},
+    {32, "63 CB", "arpl bx, cx", false},       /* N66 + N64 */
+    {32, "63 08", "arpl word [eax], cx", false},
+    {32, "0F 02 C3", "lar eax, bx", false},    /* 宽度由目的决定 */
+    {64, "48 0F 02 C3", "lar rax, bx", false},
+    {64, "0F 03 00", "lsl eax, word [rax]", false},
+
+    /* --- TC-066 收尾：`n1` 的立即数 1 编在操作码里，文本必须写出来 --- */
+    {64, "48 D1 E0", "shl rax, 1", false},
+    {64, "D0 C0", "rol al, 1", false},
+
     /* --- EVEX（62）：前缀位域、宽度、元组与装饰符 --- */
     {64, "62 F1 6C 48 58 CB", "vaddps zmm1, zmm2, zmm3", false},
     {64, "62 F1 6E 18 58 CB", "vaddss xmm1{rn-sae}, xmm2, xmm3", false},
@@ -380,6 +476,15 @@ static const RtCase RT_CASES[] = {
      "vaddps xmm1, xmm2, [rax+0x10]\n"
      "vaddps xmm1, xmm2, [rbx+rcx*4+0x1234]\n"
      "vzeroupper\n"},
+    /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
+     * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
+     * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */
+    {64,
+     "fstsw ax\n"
+     "fstenv [rax]\n"
+     "pause\n"
+     "repe cmpsb\n"
+     "rep movsb\n"},
 };
 
 /* 单条：解码文本 + 往返。 */
