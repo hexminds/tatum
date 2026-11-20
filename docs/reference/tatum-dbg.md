@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -126,8 +126,8 @@ int 0x21
   **无法用会话再次汇编出同样的字节**（ADR-0053 D4）。
 - 反汇编器与 `tatum --disasm` 共用同一个渲染函数与同一份
   [`insns.dat`](../design-insn-tables.md)，覆盖范围见
-  [`design-disassembler.md`](../design-disassembler.md) §7：传统映射与 VEX
-  （`C4`/`C5`）已实现，EVEX（`62`）属第二批之二。
+  [`design-disassembler.md`](../design-disassembler.md) §7：传统映射、VEX
+  （`C4`/`C5`）与 EVEX（`62`）三批均已实现。
 
 ## 5. 与 `tatum` 的关系
 
@@ -153,10 +153,10 @@ int 0x21
 ## 7. 已知限制
 
 - 没有执行能力（`G`/`T`/`R`）：不在项目定位内。
-- `U` 覆盖传统映射与 VEX；EVEX 指令（`62` 起头）仍按 `db` 序列列出，
-  属[`plan/roadmap.md`](../plan/roadmap.md) §12 的 P12 第二批之二（TC-065）。
-  另有两类编码刻意退化成 `db`：`WIG` 指令带 `W1`（数据表把 `W` 当形式的一
-  部分严格比）、以及 tatum 自己产不出的合法编码（如 MOFFS-64），理由见
+- `U` 覆盖传统映射、VEX 与 EVEX（P12 三批已全部落地）。仍退化成 `db` 的
+  有三类：`WIG` 指令带 `W1`（数据表把 `W` 当形式的一部分严格比）、tatum
+  自己产不出的合法编码（如 MOFFS-64）、以及「同一文本对应两种编码」时
+  重编只能回到默认 cpu 会选的那一条（如 `vfmadd132ss` 的 EVEX 版），理由见
   [`design-disassembler.md`](../design-disassembler.md) §8。
 - 跨行前向引用不可用（§3）。
 - 位宽只有 `16`/`32`/`64`；没有 `cpu` 之外的会话内能力切换（`cpu` 可以当

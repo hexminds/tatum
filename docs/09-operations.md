@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -166,7 +166,7 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   `--dump-tokens` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。
   64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足
   往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围
-  （传统映射 + VEX 已实现、EVEX 待做）见 `design-disassembler.md` §7。
+  （传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
 
 ## 8. 备份与容灾
 
