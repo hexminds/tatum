@@ -1,0 +1,31 @@
+# 取证探针（tools/probes）
+
+本目录收的是**已经发表过的对比结论背后的取证脚本**，不是产品代码、不进
+CTest。它们存在的唯一理由：让 `docs/comparison/` 里的数字和判定可以被人
+重跑一遍，而不是只能相信文字。
+
+| 脚本 | 支撑的结论 | 对应文档 |
+| --- | --- | --- |
+| `masm_probe.py` | MASM 什么时候拒收、什么时候自己猜宽度（读 COFF `.text$mn` 原始字节） | `docs/comparison/masm-matching-model-2026-11.md` |
+| `threeway_insn.py` | MASM / NASM / tatum 在同一批语句上的字节差异 | 同上 §5 |
+| `insn_overlap_dryrun.py` | **被否证**的静态交集模型（632 / 379 对那两个数字的来源） | `docs/adr/0054-match-select-encode-layering.md` §9 |
+
+## 约定
+
+- **只读仓库内的数据**（`tools/insns.dat`、`tools/gen_insn_tables.py`），
+  写只写 `temp/probes/`（已被 `.gitignore` 忽略）。
+- **不参与构建与门禁**。探针里出现的判定若要长期生效，必须按
+  ADR-0008 开卡、落进 `tests/`，不能靠「跑一下探针」当回归。
+- `insn_overlap_dryrun.py` 是**反例留档**：它算出的「可合一对」在实测下
+  既误报又漏报，**不要**据此实现生成器校验。
+
+## 依赖
+
+- `ml64.exe`（VS 2026 自带，默认 `VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/`），
+  可用环境变量 `MASM_ML64` 覆盖。
+- NASM 3.02（默认 `~/AppData/Local/Programs/NASM/nasm.exe`），`NASM_EXE` 覆盖。
+- 已构建的 `tatum`（默认 `build/bin/Release/tatum.exe`），`TATUM` 覆盖。
+
+Windows 上用 Git Bash 手敲 `ml64` 时必须 `MSYS2_ARG_CONV_EXCL='*'`，否则
+`/c` 会被 MSYS 改写成 `C:/`，报 `fatal error A1000:cannot open file : C:/`；
+脚本走 `subprocess` 传参，不受这条影响。
