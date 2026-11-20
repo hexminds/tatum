@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.53
+version: 0.54
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20

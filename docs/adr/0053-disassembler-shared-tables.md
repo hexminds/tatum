@@ -2,7 +2,7 @@
 title: 反汇编器与汇编器共享 insns.dat 单一数据源
 doc_id: ADR-0053
 adr_id: ADR-0053
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -68,6 +68,9 @@ FAR 2、ENTER 1。即**传统映射约 899 条、向量约 1171 条**，后者�
 **D7 分两批收口。** 首批：`kind` 1 传统 SSE、2 FIXED、3 x87、4 GPR、
 5 BR、7 FAR、8 MOFFS、9 ENTER、10 3DNow!（16 位 DOS 场景全在此）。第二批：
 `kind` 0 VEX、6 EVEX。未覆盖的字节在首批按 `db` 序列输出，不静默跳过。
+第二批内部再拆两步（后续卡落地时补，不改本决定的边界）：VEX（TC-064，已落地）
+只涉操作数位置与 `W`/`L` 校验；EVEX（TC-065，待做）另加 `disp8 × N` 与装饰符
+渲染。
 
 **D8 两个出口共用一套渲染。** `tatum-dbg` 的 `U [addr [n]]`（交互）与
 `tatum --disasm <file> [--base] [--disasm-bits]`（批处理、供对拍）。格式
@@ -90,6 +93,7 @@ FAR 2、ENTER 1。即**传统映射约 899 条、向量约 1171 条**，后者�
 - 引擎不依赖 `LangObj`/符号表，可独立单测；`tatum` 与 `tatum-dbg` 的
   产物字节不受影响。
 - 第二批（VEX/EVEX）未做前，`U` 遇到 `C4`/`C5`/`62` 会输出 `db` 序列。
+  VEX 已由 TC-064 补齐，只剩 EVEX（`62`）。
   这是**已知限制**，须在 `reference/tatum-dbg.md` 与 `development-status.md`
   的已知限制表里登记，避免被当成 bug。
 - 往返判据把「文本可重编」变成硬约束：以后改 `syntax-v0.1.md` 的操作数

@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -16,7 +16,7 @@ source_of_truth: false
 > 只吃 lang 前端的语句，不吃 `%` 前缀宏）。
 
 `tatum-dbg` 是 `tatum` 的交互式前端：进去敲 `A`，逐行输入汇编语句，每行立刻
-回显「地址 字节 源码」。它只做**汇编与转储**，不执行代码、也没有反汇编。
+回显「地址 字节 源码」。它做**汇编、转储与反汇编**（`U`），但不执行代码。
 
 ## 1. 启动
 
@@ -126,8 +126,8 @@ int 0x21
   **无法用会话再次汇编出同样的字节**（ADR-0053 D4）。
 - 反汇编器与 `tatum --disasm` 共用同一个渲染函数与同一份
   [`insns.dat`](../design-insn-tables.md)，覆盖范围见
-  [`design-disassembler.md`](../design-disassembler.md) §7：传统映射已实现，
-  VEX/EVEX 属第二批。
+  [`design-disassembler.md`](../design-disassembler.md) §7：传统映射与 VEX
+  （`C4`/`C5`）已实现，EVEX（`62`）属第二批之二。
 
 ## 5. 与 `tatum` 的关系
 
@@ -153,8 +153,11 @@ int 0x21
 ## 7. 已知限制
 
 - 没有执行能力（`G`/`T`/`R`）：不在项目定位内。
-- `U` 只覆盖传统映射：VEX/EVEX 指令（`C4`/`C5`/`62` 起头）一律按 `db`
-  序列列出，属[`plan/roadmap.md`](../plan/roadmap.md) §12 的 P12 第二批。
+- `U` 覆盖传统映射与 VEX；EVEX 指令（`62` 起头）仍按 `db` 序列列出，
+  属[`plan/roadmap.md`](../plan/roadmap.md) §12 的 P12 第二批之二（TC-065）。
+  另有两类编码刻意退化成 `db`：`WIG` 指令带 `W1`（数据表把 `W` 当形式的一
+  部分严格比）、以及 tatum 自己产不出的合法编码（如 MOFFS-64），理由见
+  [`design-disassembler.md`](../design-disassembler.md) §8。
 - 跨行前向引用不可用（§3）。
 - 位宽只有 `16`/`32`/`64`；没有 `cpu` 之外的会话内能力切换（`cpu` 可以当
   普通语句写，它随会话源码一起重汇编）。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.115
+version: 0.116
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -4708,3 +4708,45 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
   指令吸收，以及符号立即数强制全宽（`cmp rax, .k` 汇编器会选 `48 83 F8` 短形式，
   往返必然不等）——这两类都属线性扫描的固有边界，写进
   `design-disassembler.md` §8。
+
+### 2026-11-20 反汇编器第二批之一：VEX（TC-064 / ADR-0053 D7）
+
+- **背景**：TC-063 收口时第二批（VEX/EVEX）按 ADR-0053 D7 另立卡。本卡先做
+  VEX，EVEX 再单独立卡——两者的成本不在同一处：VEX 是「多一个 `vvvv` 操作数」
+  的位置问题，EVEX 是「装饰符与 `disp8 × N`」的渲染权限问题，混在一张卡里
+  判据会失焦。
+- **做法**：`C5`/`C4` 在**操作码阶段**解析（不再落进「未知操作码」），解出
+  `map`/`pp`/`W`/`L`/`vvvv` 与 `R̄X̄B̄`，然后照旧按 `(class=1, map, opc)` 取候选。
+  `vvvv` 按位取反存，解码再取反一次；`R̄X̄B̄W` 合成一个「假 REX」塞回 `Ctx.rex`，
+  这样 `rex_w/rex_r/rex_x/rex_b` 四个既有助手在 VEX 上不用改一行。操作数位置不再
+  固定「第一个是 reg、最后一个是 rm」，改由 `role`/`store` 反推（NDS 的 `vvvv`
+  是第二源、NDD 的是目的且 `reg` 退化成固定组号、NDS3 的是第三源且 `rm` 前移
+  一位、`/s` 是目的落在 `rm`）。
+- **踩坑一：`/s` 的 `ext` 也是 0**。`render_kind0` 初版先判「组号 `ModRM.reg`
+  是否等于 `f->ext`」再判 `store`，于是 `C5 FA 11 08`（`vmovss m32, xmm`）
+  被组号校验 `reg == 0` 挡掉——`/s` 时 `reg` 字段放的是**源寄存器**，不是组号。
+  两个 `render_kind0`/`render_kind1` 都改成先判 `store`。
+- **踩坑二：`vx` 的宽度得由 `L` 给**。`render_reg_or_mem` 对向量寄存器取
+  `reg_w`，但 `vx`（xmm/ymm 同形）的 `reg_w` 是 **0**，代码里 `vw == 0` 一律按
+  16 走，`vaddps ymm1, ymm2, ymm3` 因此解成 `vaddps xmm1, …`。改成 `vw == 0`
+  时按 `VEX.L` 推（0/1/2 → 16/32/64）。
+- **踩坑三（计划外）：`W` 必须与形式严格相等**。原计划只写「校验 `pp` 与 `L`」。
+  实测 `C4 E3 7D 00 CA 03`（W=0）被认成 `vpermq`（只有 W1），`C4 E2 E9 00 CB`
+  （W=1）被认成 `vpshufb`（只有 W0），两向都错；`vzeroupper`/`vzeroall` 更是
+  只靠 `W` 区分（`C5 F8 77` vs `C5 FC 77`）。补上 `f->w != rex_w(c)` 后的
+  副作用是全量扫描的成功数从 1355 跳到 **1494**——多出来的是原本被错认形式
+  「抢占」、重编后字节不符的语句。代价：别的汇编器给 `WIG` 指令发 `W1` 时
+  我们会退化成 `db`（写进 `design-disassembler.md` §8，不影响往返判据）。
+- **踩坑四：`C5`/`C4` 不总是 VEX**。16 位模式下 `C5` 是 `LDS`、`C4` 是 `LES`；
+  32 位模式下只有紧随字节的高两位为 `11` 才是 VEX（Intel SDM）。判失败要把
+  游标退回 `C5` 交给传统映射，否则 `bits 16` 的用例全部解错。
+- **验证**：`test_lang_disasm` 522 → **737** 项断言（新增 28 条 VEX/退化用例：
+  `C5`/`C4`、`pp` 四档、`role` 四种、`/s`、`L0`/`L1`、扩展位 `xmm8`/`xmm10`、
+  `W` 两向错配、SIB+disp32、`vzeroupper`/`vzeroall`、16/32 位的 `LDS`/`LES`、
+  `62` 退化；另加 2 段整段往返）；`unit_disasm` 10/10 不变（golden 往返自动
+  受益，`KNOWN_NON_ROUNDTRIP` 仍为空）；Debug/Release ctest 均 **245/245**。
+  全量扫描 `test_lang_asm` 的 3116 条源码：`ok=1494 bad=1248 skip(data)=64
+  asm_fail=3`，残余失败除两条已知非缺陷外**全部是 `62` 起头的 EVEX**。
+- **残留**：EVEX 待 TC-065；`vpblendd` 一类 tatum 未收录的助记符没有对拍基线，
+  不在判据内。
+

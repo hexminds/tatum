@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.23
+version: 1.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-20
@@ -60,7 +60,11 @@ P12 反汇编器一项展望**，启动前须先补设计文档再立 ADR。此�
 判据是「反汇编文本能被 tatum 重新汇编出相同字节」。两个出口落地：
 `tatum --disasm <file.bin>`（`--disasm-bits`/`--base`）与 `tatum-dbg` 的
 `U [addr [n]]`，共用同一个渲染函数。VEX/EVEX（kind 0/6）按 ADR-0053 D7
-留给第二批。
+留给第二批。**第二批之一 VEX 已由 TC-064 落地**：`C5`/`C4` 前缀、`role`
+四种（NDS/NDD/NDS3/无 `vvvv`）、`/s`、`L0`/`L1`/`L_AUTO`、`ib`、以及 `W`
+位与形式的严格比对；16/32 位模式下 `C5`/`C4` 仍是 `LDS`/`LES`，走传统映射。
+单测从 522 增至 737，`test_lang_asm` 3116 条源码的全量往返成功数 959 →
+**1494**，残余失败全是 `62` 起头的 EVEX。EVEX（TC-065）待做。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
 移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
@@ -493,6 +497,24 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+23. **2026-11-20 反汇编器第二批之一：VEX（TC-064 / ADR-0053 D7）**：`C5` 两
+    字节与 `C4` 三字节前缀在操作码阶段解析（不再落进「未知操作码」），解出
+    `map`/`pp`/`W`/`L`/`vvvv` 与 `R̄X̄B̄` 后按 `(class=1, map, opc)` 取候选。
+    `vvvv` 是按位取反存的，解码再取反一次；`R̄X̄B̄W` 合成一个「假 REX」塞回
+    `Ctx.rex`，让既有的 `rex_w/rex_r/rex_x/rex_b` 在 VEX 上照样成立。操作数
+    位置不再固定「第一个是 reg、最后一个是 rm」，而按 `role` 反推：NDS 的
+    `vvvv` 是第二源、NDD 的是目的（`reg` 退化成固定组号、不入文本）、NDS3 的
+    是第三源且 `rm` 前移一位、`/s` 是目的落在 `rm`。四处踩坑：`/s` 的 `ext`
+    也是 0，组号校验必须排在 store 判定之后（否则 `vmovss m32, xmm` 被挡）；
+    `vx` 一类类型词的 `reg_w` 是 0，宽度得由 `VEX.L` 给（0/1 → xmm/ymm，
+    否则 `vaddps ymm1` 一律渲染成 xmm1）；**`W` 必须与形式严格相等**——
+    计划里漏了这条，实测会把 `vpermq`（仅 W1）与 `vpshufb`（仅 W0）两向
+    错认，补上后全量扫描的成功数从 1355 抬到 1494；16 位模式 `C5`/`C4` 仍
+    是 `LDS`/`LES`、32 位模式要次字节高两位为 `11` 才是 VEX（Intel SDM）。
+    `test_lang_disasm` 522 → **737** 项断言（VEX 28 条用例 + 2 段整段往返）；
+    `test_lang_asm` 的 3116 条源码全量往返：成功 959 → **1494**，非 EVEX 的
+    残余失败只剩两条已知非缺陷。EVEX（`62`）仍按 `db` 退化，留给 TC-065。
 
 22. **2026-11-20 反汇编器第一批（TC-063 / ADR-0053）**：新增 `src/lang_disasm.{h,c}`
     ——反汇编器的**唯一数据源就是 `tools/insns.dat`**（ADR-0053 D1），不另立
@@ -1608,7 +1630,8 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    每一项都需先补设计文档再立 ADR。P9/P10 已落地，P13 由 TC-057 / ADR-0049
    以决策批收口（四项不纳入），P15 由 TC-061 / ADR-0052 落地（交互式前端
    `tatum-dbg`），P12 的**第一批**由 TC-063 / ADR-0053 落地（传统映射 +
-   手写分派族，两个出口已接通），**§12 只剩 P12 第二批（VEX/EVEX）**。
+   手写分派族，两个出口已接通）、**第二批之一**由 TC-064 落地（VEX），
+   **§12 只剩 P12 第二批之二（EVEX）**。
 4. **H1 的可选后续**：符号表与交叉引用附录已由 TC-029 / ADR-0028 落地
    （`-l` 现在自带索引）。仍未做的三条属可选增强、未排期：统计信息
    （各段字节数、指令条数）、交叉引用精确到列、宏展开语句标注「来自宏」。
@@ -1648,7 +1671,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |
 | `vmovq` 的 **EVEX** 侧仍把 GPR 与内存合成一处 | `xmm16+` 或带掩码时走 EVEX 的 `r64/m64` 行，内存形式用 `W1` 而 SDM 写 `WIG`；**长度无差**（EVEX 前缀固定 4 字节），只差 W 位，语义相同 | TC-044 / ADR-0042 D4 明确不做；要做需另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | **已由 `b3bc2c4` 硬化**：现象是单轮最多 43 个、累计 264 个，但无法确定性复现（串行/并行/Debug/Release/直跑/both 共 7 次全为 0），判定为 Windows 上句柄未完全释放导致的瞬态 `unlink` 失败。现在清理改为「重试 + 不抛」，并在 golden 类进出各清扫一次（扫到内容会打印 `[清扫] N 个`）；同一提交另修掉「`--tatum` 指向不存在路径时静默回落到旧构建树」的假失败 | 收口 |
-| `tatum-dbg` 的 `U`（反汇编）未实现 | 交互器已有命令位与提示文案，缺的是反汇编器本身（`insns.dat` 反向查询、长度与操作数渲染） | 属 `plan/roadmap.md` §12 的 P12，启动前先补设计文档与 ADR |
+| `tatum-dbg` 的 `U`（反汇编）覆盖不全 | 传统映射与 VEX（`C4`/`C5`）已可解；EVEX（`62`）仍按 `db` 退化，另有两类刻意不认的编码（`WIG` 带 `W1`、tatum 产不出的 MOFFS-64），理由见 `design-disassembler.md` §8 | EVEX 属 `plan/roadmap.md` §12 的 P12 第二批之二（TC-065） |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
 | gather/scatter 的掩码可省略 | 与 NASM 一致（省略时 `EVEX.aaa=0`），SDM 视为非法编码；取字节一致优先，已在 `syntax` §9.7 注明 | 行为已定 |
@@ -1709,7 +1732,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_asm` 检查项 | 8516（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 522 |
+| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 737 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 受控文档 | 101 份（`check_docs.py` 实测）；1567 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 53 条（另有 1 份模板） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
