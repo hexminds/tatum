@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.53
+version: 0.55
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -255,6 +255,42 @@ C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
 
+### 2026-11-20：宽度冲突的文案族（TC-071）
+
+`err_width` 早先清一色填 `E_VEC`。后果在日常的错误输入里就能撞到：
+`imul eax, al`、`movsx eax, eax`、`popcnt ax, eax` 都报
+`operand 2 of … must be a xmm register`，可这些助记符的第二个操作数
+**根本不允许向量寄存器**。
+
+根因两层，只改一层不够：
+
+1. **数据层**：`r8`/`r16`/`r16/m16`/`r32/m8`/`r32/m16`/`r64/m8`/
+   `r64/m16`/`gprm8`/`gprmW`/`rm8`/`rm16`/`rm32` 共 **12 个词**的
+   `err_width` 是 `E_VEC`，`r8`/`r16` 连 `err_kind` 也是 `E_VEC_ANY`。
+   订正为同族的 `E_GPR` / `E_GPR_REGMEM` / `E_GPR_REGMEM_RANGE` /
+   `E_GPR_REGMEM_EXPL`。
+2. **代码层**：`report_match_error()` 的 `MATCH_WIDTH` 分支另有一份只认
+   `OPE_GPR`/`OPE_GPR_RANGE`/`OPE_KREG` 的 switch，**其余类别全落到
+   default**——所以光改数据没用，照样印 xmm。现把那段 switch 抽成
+   `report_operand_class()`：两列诊断类别（`err_kind` / `err_width`）
+   共用同一份文案，宽度冲突额外传 `want_vw`（= `best_vw`）与
+   `reg_only = true`；`OPE_VEC` 的 `reg_w ? reg_w : want_vw` 保持原行为。
+
+**宽度路径不再提「或内存」**：操作数已经确定是通用寄存器，那半句是噪音。
+`reg_only`（= `best_tag == MATCH_WIDTH`）让三档 REGMEM 词在宽度路径上只
+保留寄存器侧的宽度要求，`setz ax` 的文案与 TC-069 一字不差；类别不符
+（`setz xmm0`）时照旧提内存。
+
+**两个词不动，各有理由**：`cl`（`err_width = E_VEC_ANY`）——`MATCH_WIDTH`
+对它不可达，`shl al, ch` 走 `err_kind = E_CL` 报 `must be 'cl'`，比
+「8-bit general register」更准；`memg` 与其余仅内存词（`m8`/`m16`/…）
+同理——`MATCH_WIDTH` 在 `op->kind == OP_MEM` 分支就返回
+`operand size mismatch in '%s'`，`err_width` 对它们是死字段。
+
+**编码零变化**：只动诊断列，`INSN_FORMS` 与 `INSN_OP_DESCS` 的前七列
+一字未改；类型词 84 / 形式 2462 / 助记符 1204 均不变；全量往返
+`ok` 2719 / `bad` 5 与 TC-070 收口时一致。`test_lang_asm` 8564 → **8588**。
+
 ### 2026-11-20：宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）
 
 ADR-0054 D7 定了「真多解必须报错、宽度唯一不强制标注」，但当时只停在
@@ -287,8 +323,8 @@ ADR-0054 D7 定了「真多解必须报错、宽度唯一不强制标注」，�
    - GPATH 的裸内存分支补一条 `if (d->mem_w > 0) *gw = d->mem_w;`。
      现有 GPATH 类型词的 `mem_w` **全是 0**，所以该分支只服务新词。
    - `err_width` 取 `E_GPR` 而不是同族的 `E_VEC`：后者把 `setz eax`
-     报成「must be a xmm register」（`r32/m8` 那几个有同样瑕疵，不在
-     本卡范围）。
+     报成「must be a xmm register」。同族的 12 个既有词有同样瑕疵，
+     已由 TC-071 一并订正（见上）。
 2. **x87 四条数据行 `m16!` → `m16`**（`m16` 类型词早就有，语义正是
    「宽度前缀可省略」）；`X87_MEM_TYPES` 白名单加 `m16`，否则
    `X87 /m` 形式的生成期校验直接拒绝。

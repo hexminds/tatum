@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.122
+version: 0.124
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -5039,3 +5039,41 @@ tatum 保持报错。
 
 **执行命令与结果**：全量往返 `ok` 2712 → **2719**、`bad` 12 → **5**；
 `test_lang_disasm` 1524 → **1572**；形式 2462 / 助记符 1204 / 类型词 84 不变。
+### 2026-11-20 通用寄存器类型词的宽度冲突文案订正（TC-071）
+
+**修改内容**：TC-069 的遗留项（`err_width` 仍是 `E_VEC`，写错宽度报
+「must be a xmm register」）本批清掉，范围比当时记的宽——不是三个词，是 **12 个**。
+
+- `tools/gen_insn_tables.py`：`r8`/`r16`/`r16/m16`/`r32/m8`/`r32/m16`/
+  `r64/m8`/`r64/m16`/`gprm8`/`gprmW`/`rm8`/`rm16`/`rm32` 的诊断列改为对应的
+  `E_GPR*`（`r8`/`r16` 连 `err_kind` 也一并改）。
+- `src/lang_asm.c`：把 `MATCH_WIDTH` 分支里那份只认 GPR/GPR_RANGE/KREG 的
+  switch 抽成 `report_operand_class()`，两列诊断类别（`err_kind` /`err_width`）
+  共用一份文案；宽度冲突额外传 `want_vw`（= `best_vw`）与 `reg_only`，
+  于是 REGMEM 三档在宽度路径上只保留寄存器侧要求。
+- 单测：新增 12 条文案断言，全部以 `\n` 收尾，钉住行尾。
+
+**为什么必须改代码**：只改数据表无效——宽度分支的 switch 只覆盖三档，其余
+类别落到 default 的 `must be a %s register`，`reg_w` 是 1/2/4/8 时一律取
+`xmm`。这一层是实测发现的：改完表重编译，文案一字未变。
+
+| 源码 | 改前 | 改后 |
+| --- | --- | --- |
+| `imul eax, al` | must be a xmm register | 16/32/64-bit general register |
+| `movsx eax, eax` | must be a xmm register | 8-bit general register |
+| `movsxd rax, cl` | must be a xmm register | 32-bit general register |
+| `popcnt ax, eax` | must be a xmm register | 16-bit general register |
+| `setz ax` | 8-bit general register | 不变 |
+| `setz xmm0` | 8-bit general register or a memory operand | 不变（类别不符仍提内存） |
+| `paddb ymm0, xmm1` | must be a xmm register | 不变（向量词不走这条） |
+
+**不设生成期自检**（用户决定）：原计划的「GP 词的 `err_width` 落在 `E_VEC*`
+即生成失败」要配 `cl`/`memg` 白名单，规则与收益不成比例；复发由文案断言兜住。
+
+**`cl`/`memg` 不动**：`cl` 的 `MATCH_WIDTH` 不可达（`shl al, ch` 走
+`err_kind = E_CL` 报 `must be 'cl'`，更准）；仅内存词的 `MATCH_WIDTH` 在
+`op->kind == OP_MEM` 分支就返回，`err_width` 是死字段。
+
+**执行命令与结果**：Debug + Release `ctest` 各 **245/245**；`test_lang_asm`
+8564 → **8588**；全量往返 `ok` 2719 / `bad` 5 与 TC-070 一致（编码零变化）；
+类型词 84 / 形式 2462 / 助记符 1204 不变；五道门禁全绿。
