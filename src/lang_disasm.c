@@ -222,6 +222,10 @@ typedef struct {
     int32_t *head;      /* [class][map][256] → 边下标；-1 为空 */
     int32_t *edge_form; /* [nedges] 边指向的形式 */
     int32_t *edge_next; /* [nedges] 同桶下一条边；-1 结束 */
+    /* [nforms] 形式 → `INSN_DEFS` 下标；-1 表示没有归属。派生表，见
+     * `def_of_form()`（TC-090）：组扩展族一个桶里 8 条边各属不同 def，
+     * 靠 `INSN_DEFS` 线性扫的话每条指令要扫 3000–5000 步。 */
+    int32_t *form_def;
 } InsnIndex;
 
 static InsnIndex g_idx;
@@ -303,13 +307,16 @@ static void index_build(void) {
     g_idx.head = (int32_t *)malloc(sizeof(int32_t) * (size_t)nbuckets);
     g_idx.edge_form = (int32_t *)malloc(sizeof(int32_t) * (size_t)(nedges + 1));
     g_idx.edge_next = (int32_t *)malloc(sizeof(int32_t) * (size_t)(nedges + 1));
-    if (!g_idx.head || !g_idx.edge_form || !g_idx.edge_next) {
+    g_idx.form_def = (int32_t *)malloc(sizeof(int32_t) * (size_t)(n > 0 ? n : 1));
+    if (!g_idx.head || !g_idx.edge_form || !g_idx.edge_next || !g_idx.form_def) {
         free(g_idx.head);
         free(g_idx.edge_form);
         free(g_idx.edge_next);
+        free(g_idx.form_def);
         g_idx.head = NULL;
         g_idx.edge_form = NULL;
         g_idx.edge_next = NULL;
+        g_idx.form_def = NULL;
         g_idx.nedges = 0;
         g_idx.nforms = 0;
         g_idx.built = true;
@@ -339,6 +346,29 @@ static void index_build(void) {
     }
     g_idx.nedges = e;
     g_idx.nforms = n;
+
+    /* 形式 → def：`INSN_DEFS` 的 `first_form`/`n_forms` 已经是「每个 def
+     * 占一段连续形式」，反过来铺一张平坦表即可。表比边表小（2462 项），
+     * 放在同一趟建好，免得 `def_of_form()` 再去扫。 */
+    for (int i = 0; i < n; i++) {
+        g_idx.form_def[i] = -1;
+    }
+    {
+        int ndefs = (int)(sizeof INSN_DEFS / sizeof INSN_DEFS[0]);
+        for (int i = 0; i < ndefs; i++) {
+            int lo = INSN_DEFS[i].first_form;
+            int hi = lo + (int)INSN_DEFS[i].n_forms;
+            if (lo < 0) {
+                continue;
+            }
+            if (hi > n) {
+                hi = n;
+            }
+            for (int k = lo; k < hi; k++) {
+                g_idx.form_def[k] = i;
+            }
+        }
+    }
     g_idx.built = true;
 }
 
@@ -366,23 +396,37 @@ static int edge_form_at(int edge) {
     return g_idx.edge_form[edge];
 }
 
-/* form 下标 → 助记符（InsnForm 自身不带 mn）。 */
+/* form 下标 → 助记符（InsnForm 自身不带 mn）。
+ *
+ * TC-090：走 `index_build()` 建好的 `form_def` 平坦表，一次 load 出结果。
+ * 之前这里是「单条缓存 + 从 `INSN_DEFS[0]` 顺序扫」，而候选边循环对**每条
+ * 边**都调一次（`!d` 只是防御，连马上会被 `(c->reg & 7) != (f->ext & 7)`
+ * 拒掉的边也先扫一遍表）；组扩展族一个桶里 8 条边各属不同 def，缓存条条
+ * 失效，实测 3038–4986 步/指令（TC-089 隔离实验，`design-disassembler.md`
+ * §8.5）。
+ *
+ * 这里**不调 `index_build()`**：唯一调用点在候选边循环里，而它前面刚经过
+ * `bucket_head()`，索引必已建好。多这一次调用实测让 `known-repeat`
+ * （单 def、每指令只查一次）慢 1–3%。万一以后有别的调用点抢在建索引之前
+ * 用，`form_def` 还是 NULL，会自然退到下面的扫描——**慢，但不会错**。
+ *
+ * `form_def` 为 NULL 只可能是 `index_build()` 分配失败：那时同样退回扫描，
+ * **慢但不失效**。这条回退不是死代码——`index_build()` 的约定就是
+ * 「分配失败置空指针、由各调用方降级」，别删。 */
 static const InsnDef *def_of_form(int form) {
-    static const InsnDef *cache = NULL;
-    static int            cache_lo = -1, cache_hi = -1, cache_n = 0;
-    if (form >= cache_lo && form < cache_hi) {
-        return cache;
+    if (g_idx.form_def && form >= 0 && form < g_idx.nforms) {
+        int i = g_idx.form_def[form];
+        return (i >= 0) ? &INSN_DEFS[i] : NULL;
+    }
+    if (g_idx.form_def) {
+        return NULL; /* 表在，但 form 越界：与原实现一样当「没有归属」 */
     }
     int n = (int)(sizeof INSN_DEFS / sizeof INSN_DEFS[0]);
     for (int i = 0; i < n; i++) {
         int lo = INSN_DEFS[i].first_form;
-        int hi = lo + INSN_DEFS[i].n_forms;
+        int hi = lo + (int)INSN_DEFS[i].n_forms;
         if (form >= lo && form < hi) {
-            cache = &INSN_DEFS[i];
-            cache_lo = lo;
-            cache_hi = hi;
-            cache_n = n;
-            return cache;
+            return &INSN_DEFS[i];
         }
     }
     return NULL;

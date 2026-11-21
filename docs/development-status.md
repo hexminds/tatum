@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.58
+version: 1.59
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -510,6 +510,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+50. **2026-11-21 `form→def` 平坦表（TC-090）**：把 TC-089 定位到的
+    `def_of_form()` 线性扫描换成派生查表——`InsnIndex` 加 `int32_t *form_def`
+    （2462 项，形式 → `INSN_DEFS` 下标），在 `index_build()` 里与边表同一趟
+    铺好，`def_of_form()` 退化成一次 load。两处实现取向：**不在
+    `def_of_form()` 里调 `index_build()`**（多这一次调用实测让 `known-repeat`
+    慢 1–3%）、**保留扫描作为分配失败的回退**。收益全是单形态的：
+    `shl rax, 1` **6.10x**、`shl rax, 3` **5.25x**、`nop` **3.72x**、
+    `add rax, 1` **3.66x**、`add rax, 0x12345678` 3.09x、`inc rax` 2.26x；
+    单 `def` 形态 1.01–1.06x（不动）。四档 **`roundtrip` 2.6→4.7 MB/s
+    （+81%）、`random` 1.8→3.4（+89%）**、`prefix-dense` +5%、
+    `known-repeat` 0（对照组，本就无扫描）。**组扩展族与单 def 形态的差距
+    消失**（改前 4–6 倍，改后同档），说明 §8.4 那条「4 倍」背后只有一个成因。
+    语义不变由 `test_lang_disasm` 1602 项（含全量往返）与 Debug/Release 各
+    **262/262** 证明。写进 `design-disassembler.md` §8.6。
 49. **2026-11-21 拆开候选循环：`def_of_form()` 的线性扫描（TC-089 实验，
     未改代码）**：TC-088 留下「`shl rax, 3` 比 `mov rax, rbx` 慢 4.8 倍，
     钱在 `render_kind4` 的组扩展路径」这条线索，本批先做隔离实验再动代码。
@@ -2083,10 +2097,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    手写分派族，两个出口已接通）、**第二批之一**由 TC-064 落地（VEX）、
    **第二批之二**由 TC-065 落地（EVEX），**§12 的展望项至此全部收口**；
    其后 TC-066 做首批缺陷清口（传统映射十二组，残余 12 条表达力边界），
-   P12 不再有已知缺陷。**反汇编侧的性能线索已查到根**（TC-089：
-   `def_of_form()` 线性扫描，`design-disassembler.md` §8.5），改法是
-   `index_build()` 里加一张 `form→def` 平坦表，属 L1、需任务卡；**没有需求
-   判据之前它只是「免费的速度」**，排期由数据量决定。
+   P12 不再有已知缺陷。**反汇编侧的性能线索已查到根并收口**（TC-089 定位
+   `def_of_form()` 线性扫描 → TC-090 换 `form→def` 平坦表，
+   `design-disassembler.md` §8.5–§8.6）：`roundtrip` 2.6→4.7 MB/s、
+   `random` 1.8→3.4，组扩展族形态 2.3–6.1 倍。**仍无 NFR**，所以这是
+   「免费拿到的」而不是「达标」；`random` 3.4 MB/s 之后被什么限住未测，
+   再往上先立需求。
 4. **H1 的可选后续**：符号表与交叉引用附录已由 TC-029 / ADR-0028 落地
    （`-l` 现在自带索引）。仍未做的三条属可选增强、未排期：统计信息
    （各段字节数、指令条数）、交叉引用精确到列、宏展开语句标注「来自宏」。
@@ -2207,8 +2223,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
-| 反汇编吞吐 | `tools/bench_disasm.py`（**不入 CTest**，Release）：`roundtrip` **2.6 MB/s**（剪枝前 2.4）、`known-repeat` 7.1、`random` **1.8**（前 1.5）、`prefix-dense` 13.3（整段一个 `db`）；成本随**指令条数**而非字节数；剪枝后四档 +4%…+20%（TC-088）。**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
-| 反汇编成本分解 | 单形态 1 MiB、Release 实测（TC-089，`design-disassembler.md` §8.5）：循环外恒 73–92 周期；组扩展桶（8 个不同 `def`）的**候选循环内非渲染开销** 4508–7224 周期，其中 `def_of_form()` **扫描 3038–4986 步**，**1.43–1.54 周期/步**；单 `def` 桶 0 步 / 87 周期。`inc rax` 走 17 步只 1948 周期（`FF` 组的 def 靠前） |
+| 反汇编吞吐 | `tools/bench_disasm.py`（**不入 CTest**，Release，5 次中位）：`roundtrip` **4.7 MB/s**、`known-repeat` 7.2、`random` **3.4**、`prefix-dense` 13.1（整段一个 `db`）；成本随**指令条数**而非字节数。三轮优化累加：TC-088 剪枝 +4%…+20%、**TC-090 查表 `roundtrip` +81% / `random` +89%**。**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
+| 反汇编成本分解 | 单形态 1 MiB/2 MiB、Release 实测（TC-089/090，`design-disassembler.md` §8.5–§8.6）：循环外恒 73–92 周期；组扩展桶（8 个不同 `def`）改前有 4508–7224 周期落在 `def_of_form()` 的**线性扫描**（3038–4986 步，**1.43–1.54 周期/步**），单 `def` 桶 0 步 / 87 周期；**改后组扩展族 122–185 万条/秒，与单 `def` 形态同档**（前 29–42 万，4–6 倍差距消失） |
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
