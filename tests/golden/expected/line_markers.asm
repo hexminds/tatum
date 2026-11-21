@@ -8,7 +8,7 @@ db 2
     db 3
 %line 9 "<root>/cases/line_markers.tasm"
 db 4
-%line 17 "<root>/cases/line_markers.tasm" "m2"
+%line 17 "<root>/cases/line_markers.tasm" "m2" "outer"
     db 5
 %line 17 "<root>/cases/line_markers.tasm" "outer"
     db 6

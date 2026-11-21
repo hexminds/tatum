@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.65
+version: 1.66
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -510,6 +510,21 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+57. **2026-11-21 清单的展开链与 `%rep` 迭代序号（TC-095 / ADR-0064）**：
+    TC-094 只说到最内层一层宏，`%rep` 的轮次完全不出现——`%rep 2` 两轮
+    产生两条**文本相同**的语句，读者分不清是两轮还是重复。这批把 `%line`
+    的尾随字段从「一个宏名」扩成**任意多个、由内向外**，`%rep` 帧写成
+    `"@<轮次>"`（`@` 不是标识符字符，与宏名不撞），链深上限 **8**、超出写
+    `"..."`（递归宏上限 256，不截断会让标记行线性膨胀）。去重键从
+    `(文件, 行, 宏名)` 扩成 `(文件, 行, 整条链)`——同一 `%rep` 的两轮在
+    前三项上完全相同、只差 `@n`，键不收链就会把第二轮算成第一轮。lang 侧
+    把 `LangSrcMark` 的 `macro` 换成 `chain` + **`in_macro`** 两位：顶层
+    `%rep` 的链只有 `@n`，它的列号在源里有意义，不能像宏体那样丢掉。
+    行尾成 `; <- %m <- @2 <- %outer`；顺手收掉 ADR-0063 的遗留——xref 改按
+    **映射后的源位置**排序（`msg 5:8, 9` 而不是 `9, 5:8`，无列按列 0）。
+    验证：`test_lang_asm` 8686 → **8703**、两份行标记 golden 重生成
+    （`rep_line_markers` 由一条标记变两条）、Debug/Release ctest 各
+    **262/262**、七道门禁全绿。
 56. **2026-11-21 清单标注宏展开来源（TC-094 / ADR-0063）**：`-l` 在三处
     同时切到**源坐标**——语句行左列、`; symbols` 的 `line`、`; xref` 的
     `refs`。此前它们都是 `.pp` 行号，宏一展开就与源码对不上（实测 `db 1`
@@ -2323,14 +2338,14 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
 | 反汇编吞吐 | `tools/bench_disasm.py`（**不入 CTest**，Release，5 次中位）：`roundtrip` **4.7 MB/s**、`known-repeat` 7.2、`random` **3.4**、`prefix-dense` 13.1（整段一个 `db`）；成本随**指令条数**而非字节数。三轮优化累加：TC-088 剪枝 +4%…+20%、**TC-090 查表 `roundtrip` +81% / `random` +89%**。**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
 | 反汇编成本分解 | 单形态 1 MiB/2 MiB、Release 实测（TC-089/090，`design-disassembler.md` §8.5–§8.6）：循环外恒 73–92 周期；组扩展桶（8 个不同 `def`）改前有 4508–7224 周期落在 `def_of_form()` 的**线性扫描**（3038–4986 步，**1.43–1.54 周期/步**），单 `def` 桶 0 步 / 87 周期；**改后组扩展族 122–185 万条/秒，与单 `def` 形态同档**（前 29–42 万，4–6 倍差距消失） |
-| `test_lang_asm` 检查项 | 8686（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+| `test_lang_asm` 检查项 | 8703（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 116 份（`check_docs.py` 实测）；2034 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 63 条（另有 1 份模板） |
-| 诊断错误码 | **440** 个（`AS`240 / `PP`74 / `EX`54 / `PA`23 / `CL`20 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **626/626（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
-| 需求编号 | 93 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
+| 受控文档 | 117 份（`check_docs.py` 实测）；2074 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 64 条（另有 1 份模板） |
+| 诊断错误码 | **440** 个（`AS`240 / `PP`74 / `EX`54 / `PA`23 / `CL`20 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **635/635（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 需求编号 | 94 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 

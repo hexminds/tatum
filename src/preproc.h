@@ -55,7 +55,7 @@ typedef struct {
     bool    line_markers;
     bool    have_last_marker;
     char   *last_marker_file;
-    char   *last_marker_macro; /* 上次标记的宏名（NULL = 不在宏体内，ADR-0063） */
+    char   *last_marker_chain; /* 上次标记的展开链文本（空串 = 顶层，ADR-0064） */
     int     last_marker_line;
     /* 上下文栈（%push/%pop/%repl） */
     char  **ctx;

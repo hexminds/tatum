@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -19,6 +19,7 @@ source_of_truth: true
 | FR-91 | `syntax` §9.7、ADR-0061 | ADR-0061（Accepted，2026-11-21；D1 三条句法（必须占满）、D2 按元素宽度取低位、D3 六条边界、D4 新码 `AS239` 一类三文案、D5 与 `strict` 不交叉、D6 与 `& 0xFF` 同字节） | `src/lang_asm.c`（`asm_data` 的 `trunc(...)` 外壳剥离、`emit_data_value`/`emit_value` 的 `wrap`、`diag_codes.def` 的 `AS239`）、`tests/unit/test_lang_asm.c`（四宽度与算术写法并列 + 七条边界 + `db foo(1)` 回归） | `test_lang_asm`（8629 → **8657**）、Debug/Release ctest 262/262 | 已实现 |
 | FR-92 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0062 | ADR-0062（Accepted，2026-11-21；D1 `行:列` 格式、D2 列号取标识符起始列、D3 去重键扩到列（修订 ADR-0034 D1）、D4 两级排序同步、D5 槽位零增长、D6 不兼容范围、D7 仍不覆盖读写区分） | `src/lang_asm.c`（`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 加列、`xref_hash`、`asm_note_ref` 调用点、两个比较器、xref 渲染 `%d:%d`）、`tests/unit/test_lang_asm.c`（16 位 bin 的 `4:13` + ADR-0034 三条性质改写）、`tests/golden/expected/lang_listing.lst` | `test_lang_asm`（8657 → **8656**，删掉「\`7, 7\` 不存在」一条）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
 | FR-93 | `syntax` §9.5.1、`keywords` §8（`--line-markers`）、`language-spec`、`05-high-level-design` §预处理器、`guide-user-manual` §8.3、ADR-0063 | ADR-0063（Accepted，2026-11-21；D1 走中间文本内联、D2 `%line` 追加可选第三字段、D3 去重键加宏名、D4 lang 侧按位置指令消费、D5 清单呈现、D6 三处坐标统一且宏体内不带列、D7 无标记不提示、D8 不加开关） | `src/preproc.c`（`mark_output_line` 取 `TraceFrame` 最近非 `%rep` 帧、去重键加宏名）、`src/lang_ir.{c,h}`（`LangSrcMap` + 二分查找）、`src/lang_exec.c`（`exec_raw` 拦截 `%line`、`AS240`）、`src/lang_asm.c`（`src_line_of`/`src_in_macro`、表头 `(source …)`、`; source` 切换行、宏体 `; <- %名`、xref 宏内不带列并去重）、`src/diag_codes.def`（`AS240`）、`tests/golden/cases/line_markers.tasm`（加嵌套宏）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（8656 → **8686**）、`golden_line_markers`（第三字段 + 嵌套两条标记）、Debug/Release ctest 262/262、端到端 `--line-markers` + `-l` 手测 | 已实现 |
+| FR-94 | `syntax` §9.5.1、`keywords` §8（`--line-markers`）、`language-spec`、`05-high-level-design` §预处理器、`guide-user-manual` §8.3、ADR-0064 | ADR-0064（Accepted，2026-11-21；D1 尾随多字段由内向外、D2 上限 8 写 `"..."`、D3 去重键变整条链、D4 `chain` + `in_macro`、D5 行尾一条链、D6 xref 按源位置排序、D7 不覆盖每层位置/总轮数/`%while` 序号） | `src/preproc.c`（`marker_chain_text`、链去重）、`src/lang_ir.{c,h}`（`LangSrcMark.chain`/`in_macro`）、`src/lang_exec.c`（多字段解析、`@` 校验、`SRC_CHAIN_MAX`）、`src/lang_asm.c`（`SrcRef`/`srcref_cmp`、行尾链渲染）、`tests/golden/expected/{line_markers,rep_line_markers}.asm`、`tests/unit/test_lang_asm.c` | `test_lang_asm`（8686 → **8703**）、两份行标记 golden、Debug/Release ctest 262/262 | 已实现 |
 
 ## 1. 功能需求矩阵
 

@@ -33,7 +33,8 @@ typedef struct {
     int         pp_line;
     int         src_line;
     const char *file;
-    const char *macro;
+    const char *chain;    /* 显示串 `%m <- @2 <- %outer`；NULL = 顶层（ADR-0064） */
+    bool        in_macro; /* 链里有宏帧；顶层 %rep 的链只有 @n，为 false */
 } LangSrcMark;
 
 typedef struct {
@@ -52,7 +53,7 @@ void lang_ir_free(LangIr *ir);
 
 /* 位置标记表（只在带 `%line` 的输入上非空）。 */
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
-                      const char *file, const char *macro);
+                      const char *file, const char *chain, bool in_macro);
 
 /* 目标 `.pp` 行对应的标记；没有（或表为空）返回 NULL。 */
 const LangSrcMark *lang_srcmap_find(const LangSrcMap *m, int pp_line);

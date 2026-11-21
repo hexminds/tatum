@@ -2128,8 +2128,11 @@ name              size  stmts  insns   data
         \verb|tatum --line-markers -o x.pp a.asm| 再
         \verb|tatum --frontend lang -l x.lst x.pp|。带标记时表头多出
         \verb| (source a.asm)|，行号是\textbf{源文件}的行号（宏体语句取调用点
-        行，与 \verb|__LINE__| 同口径），宏体语句在源码列之后标
-        \verb|; <- %<宏名>|。不带标记时行号是预处理产物 \verb|.pp| 的行号。
+        行，与 \verb|__LINE__| 同口径），宏体与 \verb|%rep| 里的语句在源码列
+        之后标出完整\textbf{展开链}：\verb|; <- %m <- @2 <- %outer| 读作「来自
+        \verb|m|，它在 \verb|outer| 的第 2 轮里」，\verb|%rep| 用
+        \verb|@<轮次>| 表示，链深上限 8（超出以 \verb|...| 结尾）。不带标记时
+        行号是预处理产物 \verb|.pp| 的行号。
 \end{itemize}
 
 语句之后是\textbf{符号表}与\textbf{交叉引用}两节（ADR-0028）：符号表按定义
@@ -2146,9 +2149,10 @@ name              size  stmts  insns   data
 \verb|bits|/\verb|cpu| 与纯标签行）。\verb|align| 归布局类（它写填充字节
 但不是指令），\verb|nobits| 段与空段照列。
 
-限制：宏展开来源只给最内层宏名与最外层调用点，不打完整展开链；落在宏体内
-的交叉引用只到行、不带列（列是展开文本里的列，没有源意义）——\verb|msg 9, 5:8|
-就是「宏体内一处、宏外一处」；交叉引用不区分读/写（本语言没有可写符号）。
+限制：展开链只给名字与 \verb|%rep| 轮次，每层自己的调用点位置不写（只给最外层
+的行号），也不给 \verb|%rep| 的总轮数；落在宏体内的交叉引用只到行、不带列
+（列是展开文本里的列，没有源意义）——\verb|msg 5:8, 9| 就是「宏外一处带列、
+宏内一处只有行」，按源文件行号升序排；交叉引用不区分读/写。
 
 \section{诊断转储}
 \label{sec:dump}

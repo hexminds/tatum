@@ -56,7 +56,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->line_markers = false;
     pp->have_last_marker = false;
     pp->last_marker_file = NULL;
-    pp->last_marker_macro = NULL;
+    pp->last_marker_chain = NULL;
     pp->last_marker_line = 0;
     pp->ctx = NULL;
     pp->n_ctx = 0;
@@ -106,8 +106,8 @@ void pp_destroy(PP *pp) {
     pp->cap_deps = 0;
     free(pp->last_marker_file);
     pp->last_marker_file = NULL;
-    free(pp->last_marker_macro);
-    pp->last_marker_macro = NULL;
+    free(pp->last_marker_chain);
+    pp->last_marker_chain = NULL;
 }
 
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
@@ -3347,53 +3347,69 @@ static bool strip_dnl(PP *pp, TokVec *tv) {
     return true;
 }
 
-/* 当前输出行的展开来源：回溯帧里**最近的非 %rep 帧**的宏名（ADR-0063 D2）。
- * %rep 帧不是宏，迭代序号回答不了「谁生成的」，跳过；顶帧就是 %rep 时沿
- * prev 往上找，找不到（顶层语句）返回 NULL。 */
-static const char *marker_macro_name(const PP *pp) {
+/* 展开链（ADR-0064 D1/D2）：沿回溯帧**由内向外**，每帧一个引号字段。
+ * 普通宏帧写宏名，`%rep` 帧（`name` 为 NULL、`iteration > 0`）写 `"@<轮次>"`；
+ * `@` 不是标识符字符，与宏名不会撞。超过 MARK_CHAIN_MAX 层写 `"..."`——
+ * 递归宏可到 `--max-depth` 层，不截断会让标记行与清单行线性膨胀。
+ * 顶层语句（无回溯帧）得到空串。 */
+#define MARK_CHAIN_MAX 8
+
+static void marker_chain_text(const PP *pp, SBuf *out) {
+    size_t n = 0;
     for (const TraceFrame *f = pp->trace; f; f = f->prev) {
-        if (f->iteration == 0 && f->name) {
-            return f->name;
+        if (f->iteration <= 0 && !f->name) {
+            continue;
+        }
+        if (n == MARK_CHAIN_MAX) {
+            sbuf_puts(out, " \"...\"");
+            return;
+        }
+        if (n++) {
+            sbuf_putc(out, ' ');
+        }
+        if (f->iteration > 0) {
+            sbuf_printf(out, "\"@%d\"", f->iteration);
+        } else {
+            sbuf_printf(out, "\"%s\"", f->name);
         }
     }
-    return NULL;
-}
-
-/* 两次标记的宏名是否相同（NULL 表示「都不在宏体内」） */
-static bool marker_macro_same(const char *a, const char *b) {
-    if (!a || !b) {
-        return a == b;
-    }
-    return strcmp(a, b) == 0;
 }
 
 /* --line-markers：输出行的源位置变化时先写出 %line 标记。
- * 宏体行在位置后追加宏名（ADR-0063 D2）：`%line 7 "a.asm" "two"`。
- * 去重键是「文件 + 行 + 宏名」而不是「文件 + 行」（ADR-0063 D3）——同一行
- * 调用两个宏时两段展开共享同一 (文件, 行)，只比前两个字段的话第二段不会
- * 发光标，归属就错到第一个宏头上。 */
+ * 展开链跟在位置之后（ADR-0064 D1）：`%line 7 "a.asm" "m" "@2" "outer"`
+ * （标记里是裸宏名，`%` 由清单渲染时补）。
+ * 去重键是「文件 + 行 + 整条链」（ADR-0064 D3）——同一 `%rep` 的两轮在
+ * 文件、行、宏名上完全相同，只有链里的 `@1`/`@2` 不同，键不收链就会把
+ * 第二轮算成第一轮；同一行调用两个宏同理。 */
 static void mark_output_line(PP *pp, const char *file, int line) {
     if (!pp->line_markers) {
         return;
     }
     const char *f = file ? file : "<unknown>";
-    const char *mac = marker_macro_name(pp);
+    SBuf        chain;
+    sbuf_init(&chain);
+    marker_chain_text(pp, &chain);
+    const char *chain_text = chain.data ? chain.data : "";
+
     if (pp->have_last_marker && pp->last_marker_line == line &&
         pp->last_marker_file && strcmp(pp->last_marker_file, f) == 0 &&
-        marker_macro_same(pp->last_marker_macro, mac)) {
+        pp->last_marker_chain && strcmp(pp->last_marker_chain, chain_text) == 0) {
+        sbuf_free(&chain);
         return;
     }
-    if (mac) {
-        fprintf(pp->out, "%%line %d \"%s\" \"%s\"\n", line, f, mac);
+    if (chain.len) {
+        fprintf(pp->out, "%%line %d \"%s\" %.*s\n", line, f, (int)chain.len,
+                chain.data);
     } else {
         fprintf(pp->out, "%%line %d \"%s\"\n", line, f);
     }
     free(pp->last_marker_file);
     pp->last_marker_file = str_dup(f);
-    free(pp->last_marker_macro);
-    pp->last_marker_macro = mac ? str_dup(mac) : NULL;
+    free(pp->last_marker_chain);
+    pp->last_marker_chain = str_dup(chain_text);
     pp->have_last_marker = true;
     pp->last_marker_line = line;
+    sbuf_free(&chain);
 }
 
 /* 该名字是否存在任意多行宏定义（先大小写敏感、再 i 变体） */

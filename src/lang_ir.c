@@ -15,7 +15,7 @@ void lang_ir_init(LangIr *ir) {
 }
 
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
-                      const char *file, const char *macro) {
+                      const char *file, const char *chain, bool in_macro) {
     if (m->n == m->cap) {
         size_t       ncap = m->cap ? m->cap * 2 : 16;
         LangSrcMark *nv = (LangSrcMark *)realloc(m->v, ncap * sizeof *nv);
@@ -28,7 +28,8 @@ void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
     m->v[m->n].pp_line = pp_line;
     m->v[m->n].src_line = src_line;
     m->v[m->n].file = file;
-    m->v[m->n].macro = macro;
+    m->v[m->n].chain = chain;
+    m->v[m->n].in_macro = in_macro;
     m->n++;
 }
 

@@ -7973,6 +7973,23 @@ typedef struct {
  *   - 交叉引用只列**有引用的**符号，按首次引用的位置排序，(行, 列) 升序去重
  *     （列号见 ADR-0062）；定义行不算引用。
  * 空表也照常打印表头，读者才能区分「没有符号」与「这一段没输出」。 */
+/* 映射到源坐标后的引用位置（ADR-0064 D6）：`col < 0` 表示宏体内、没有列。 */
+typedef struct {
+    int line;
+    int col;
+} SrcRef;
+
+static int srcref_cmp(const void *pa, const void *pb) {
+    const SrcRef *x = (const SrcRef *)pa;
+    const SrcRef *y = (const SrcRef *)pb;
+    if (x->line != y->line) {
+        return (x->line > y->line) - (x->line < y->line);
+    }
+    const int cx = x->col < 0 ? 0 : x->col; /* 无列排在带列之前 */
+    const int cy = y->col < 0 ? 0 : y->col;
+    return (cx > cy) - (cx < cy);
+}
+
 typedef struct {
     const char *name;
     XrefPos    *refs; /* (行, 列) 升序，无重复（由 xrefs 的去重 + 排序键保证） */
@@ -8026,10 +8043,12 @@ static int src_line_of(const LangSrcMap *m, int pp_line) {
     return mk ? mk->src_line : pp_line;
 }
 
-/* 该 `.pp` 行的引用是否落在宏体内；是则列号没有源意义（ADR-0063 D6）。 */
+/* 该 `.pp` 行的引用是否落在宏体内；是则列号没有源意义（ADR-0063 D6）。
+ * 不能由「链非空」推出来：顶层 `%rep` 的链只有 `@n`，它的列号有效
+ * （ADR-0064 D4）。 */
 static bool src_in_macro(const LangSrcMap *m, int pp_line) {
     const LangSrcMark *mk = lang_srcmap_find(m, pp_line);
-    return mk && mk->macro != NULL;
+    return mk && mk->in_macro;
 }
 
 static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
@@ -8129,29 +8148,38 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
     }
     for (size_t k = 0; k < n_aggs; k++) {
         sbuf_printf(out, "%-*s  ", (int)name_w, aggs[k].name);
-        /* 位置过源坐标：宏体内的引用只到行（列在展开文本里没有源意义），
-         * 映射后同一 (行, 无列) 可能重复（宏体两处引用共用一个调用点），
-         * 打印前再去一次——这是 xref 去重键的第三次应用（ADR-0034 D1 →
-         * ADR-0062 D3 → 本处）。 */
+        /* 位置过源坐标后**重排一次**（ADR-0064 D6）：分组用的键是 `.pp`
+         * 位置，映射到源坐标后顺序可能反过来（宏内行 9 落在宏外行 5 之前）。
+         * 宏体内的引用只到行（列在展开文本里没有源意义），无列按列 0 排；
+         * 映射后同一位置可能重复（宏体两处引用共用一个调用点），打印前再
+         * 去一次——这是 xref 去重键的第三次应用（ADR-0034 D1 → ADR-0062
+         * D3 → 本处）。 */
+        SrcRef *refs = (SrcRef *)xmalloc(aggs[k].n * sizeof *refs);
+        for (size_t q = 0; q < aggs[k].n; q++) {
+            refs[q].line = src_line_of(smap, aggs[k].refs[q].line);
+            refs[q].col = src_in_macro(smap, aggs[k].refs[q].line)
+                              ? -1
+                              : aggs[k].refs[q].col;
+        }
+        qsort(refs, aggs[k].n, sizeof *refs, srcref_cmp);
         int  prev_line = -1;
         int  prev_col = -1; /* -1 = 该条不带列 */
         bool any = false;
         for (size_t q = 0; q < aggs[k].n; q++) {
-            const int  line = src_line_of(smap, aggs[k].refs[q].line);
-            const bool mbody = src_in_macro(smap, aggs[k].refs[q].line);
-            const int  col = mbody ? -1 : aggs[k].refs[q].col;
-            if (any && line == prev_line && col == prev_col) {
+            if (any && refs[q].line == prev_line && refs[q].col == prev_col) {
                 continue;
             }
-            if (col < 0) {
-                sbuf_printf(out, any ? ", %d" : "%d", line);
+            if (refs[q].col < 0) {
+                sbuf_printf(out, any ? ", %d" : "%d", refs[q].line);
             } else {
-                sbuf_printf(out, any ? ", %d:%d" : "%d:%d", line, col);
+                sbuf_printf(out, any ? ", %d:%d" : "%d:%d", refs[q].line,
+                            refs[q].col);
             }
             any = true;
-            prev_line = line;
-            prev_col = col;
+            prev_line = refs[q].line;
+            prev_col = refs[q].col;
         }
+        free(refs);
         sbuf_putc(out, '\n');
         free(aggs[k].refs);
     }
@@ -8346,8 +8374,8 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
                 sbuf_putn(out, src.data, src.len);
                 /* 宏展开来源（ADR-0063 D5）：只标在语句首行，跟在源码文本
                  * 之后，不参与列对齐——末列追加不影响前面的列。 */
-                if (mk && mk->macro) {
-                    sbuf_printf(out, "  ; <- %%%s", mk->macro);
+                if (mk && mk->chain) {
+                    sbuf_printf(out, "  ; <- %s", mk->chain);
                 }
             }
             sbuf_putc(out, '\n');

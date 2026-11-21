@@ -15130,13 +15130,14 @@ static void run_tests(void) {
             CHECK(l && strncmp(l, "start", 5) == 0 && line_ends_with(l, "5"));
         }
         /* xref：宏体内两处引用共用一个调用点 → 去重成一条 `9`（只到行，
-         * 列在展开文本里没有源意义）；宏外的引用仍是 `行:列`（D6） */
+         * 列在展开文本里没有源意义）；宏外的引用仍是 `行:列`（D6）。
+         * 排序按**映射后的源位置**（ADR-0064 D6），所以行 5 在前。 */
         {
             int xr = list_find_section(t, "; xref (");
             CHECK(xr > 0);
             l = list_nth_line(t, (size_t)xr + 2);
             CHECK(l && strncmp(l, "start", 5) == 0 &&
-                  line_ends_with(l, "9, 5:8"));
+                  line_ends_with(l, "5:8, 9"));
         }
         /* 标记不产生语句：`.text` 里 1 条标签 + 3 条数据，`bits 16` 进总计 */
         {
@@ -15170,7 +15171,92 @@ static void run_tests(void) {
                  "macro name must be a quoted string");
     asm_fail_msg("%line 4 \"a.asm\" \"m\" 9\n"
                  "bits 16\n",
-                 "malformed source marker: expected %line <line>");
+                 "macro name must be a quoted string");
+
+    /* ---------------- 展开链与 %rep 迭代序号（ADR-0064 / TC-095） ----------------
+     * 链由内向外，`@n` 是 `%rep` 轮次；`in_macro` 与「链非空」是两件事
+     * （顶层 `%rep` 的列号有效），xref 按映射后的源位置排队。 */
+    {
+        SBuf lst;
+        bool ok = asm_listing("%line 1 \"s.asm\"\n"
+                              "bits 16\n"
+                              "%line 5 \"s.asm\"\n"
+                              "start:\n"
+                              "%line 9 \"s.asm\" \"m\" \"outer\"\n"
+                              "    dw start\n"
+                              "%line 5 \"s.asm\"\n"
+                              "    dw start\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        /* 嵌套两层：行尾是完整链（由内向外） */
+        l = list_nth_line(t, 5);
+        CHECK(l && strncmp(l, "    9  0000", 11) == 0);
+        CHECK(line_ends_with(l, "dw start  ; <- %m <- %outer"));
+        /* xref 按**映射后的源位置**排：宏内的行 9 排在宏外的行 5 之后，
+         * 且宏内那条不带列（ADR-0064 D6 / ADR-0063 D6） */
+        {
+            int xr = list_find_section(t, "; xref (");
+            CHECK(xr > 0);
+            l = list_nth_line(t, (size_t)xr + 2);
+            CHECK(l && strncmp(l, "start", 5) == 0 &&
+                  line_ends_with(l, "5:8, 9"));
+        }
+        sbuf_free(&lst);
+    }
+    {
+        /* 顶层 %rep：链里只有 `@n`，**列号必须保留**（in_macro 为假） */
+        SBuf lst;
+        bool ok = asm_listing("%line 1 \"s.asm\"\n"
+                              "bits 16\n"
+                              "%line 2 \"s.asm\"\n"
+                              "start:\n"
+                              "%line 3 \"s.asm\" \"@2\"\n"
+                              "    dw start\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        l = list_nth_line(t, 5);
+        CHECK(l && line_ends_with(l, "dw start  ; <- @2"));
+        {
+            int xr = list_find_section(t, "; xref (");
+            CHECK(xr > 0);
+            l = list_nth_line(t, (size_t)xr + 2);
+            /* 顶层 %rep 不是宏体：引用仍给 `行:列` */
+            CHECK(l && line_ends_with(l, "3:8"));
+        }
+        sbuf_free(&lst);
+    }
+    {
+        /* 链深上限 8：第 9 层起写 `...`（与 preproc 的 MARK_CHAIN_MAX 一致） */
+        SBuf lst;
+        bool ok = asm_listing("%line 5 \"s.asm\" \"a1\" \"a2\" \"a3\" \"a4\" "
+                              "\"a5\" \"a6\" \"a7\" \"a8\" \"a9\"\n"
+                              "    db 1\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l = list_nth_line(t, 3); /* 表头两行 + `; section .text` */
+
+        CHECK(ok);
+        CHECK(l && line_ends_with(l, "db 1  ; <- %a1 <- %a2 <- %a3 <- %a4 <- "
+                                     "%a5 <- %a6 <- %a7 <- %a8 <- ..."));
+        sbuf_free(&lst);
+    }
+
+    /* `@` 字段的三种坏形态（ADR-0064 D4） */
+    asm_fail_msg("%line 4 \"a.asm\" \"@0\"\n"
+                 "bits 16\n",
+                 "%rep iteration starts at 1");
+    asm_fail_msg("%line 4 \"a.asm\" \"@x\"\n"
+                 "bits 16\n",
+                 "%rep iteration must be");
+    asm_fail_msg("%line 4 \"a.asm\" \"@\"\n"
+                 "bits 16\n",
+                 "%rep iteration must be");
 
     /* ---------------- 清单交叉引用的规模化（ADR-0034 / TC-035） ----------------
      * 三件事：①同一行引用多个符号时按「首次引用序」并列（不是名字序）；

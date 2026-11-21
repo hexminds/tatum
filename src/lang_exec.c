@@ -1555,6 +1555,11 @@ static bool exec_local(Exec *ex, const LangStmt *s, Scope *scope) {
  * （否则 `stmts` 会多算一条）。手写同样接受——`%` 不是合法标识符字符，
  * 与既有语句不冲突。 */
 
+/* 链深上限：与 preproc 的 MARK_CHAIN_MAX 一致。标记里已经被截断过，这里是
+ * 防御性的第二次截断（手写标记可能超长）。 */
+#define SRC_CHAIN_MAX 8
+#define SRC_CHAIN_DOTS " <- ..."
+
 static bool is_src_marker(const LangStmt *s) {
     const LangTok *v = s->u.raw.v;
     return s->u.raw.n >= 2 && v[0].kind == LANG_TOK_PUNCT &&
@@ -1578,10 +1583,10 @@ static bool exec_src_marker(Exec *ex, const LangStmt *s) {
     const LangTok *v = s->u.raw.v;
     const size_t   n = s->u.raw.n;
 
-    if (n != 4 && n != 5) {
+    if (n < 4) {
         return exec_fail(ex, s->line, s->col, "AS240",
                          "malformed source marker: expected "
-                         "%%line <line> \"<file>\" [\"<macro>\"]");
+                         "%%line <line> \"<file>\" [\"<macro>\"...]");
     }
     const char *num = v[2].text;
     long        line = 0;
@@ -1612,15 +1617,66 @@ static bool exec_src_marker(Exec *ex, const LangStmt *s) {
                          "string, got '%s'",
                          v[3].text);
     }
-    if (n == 5 && v[4].kind != LANG_TOK_STRING) {
-        return exec_fail(ex, v[4].line, v[4].col, "AS240",
-                         "malformed source marker: macro name must be a quoted "
-                         "string, got '%s'",
-                         v[4].text);
+    /* 尾随字段：任意多个引号串，每个要么是宏名、要么是 `@<轮次>`（ADR-0064
+     * D1/D4）。拼成一条**显示串**存进标记表——清单只负责印出来，不需要
+     * 保留结构化链条。`in_macro` 单独记：顶层 `%rep` 的链里只有 `@n`，
+     * 它的列号在源里有意义，不能像宏体那样丢掉（D4）。 */
+    SBuf   chain;
+    bool   in_macro = false;
+    size_t shown = 0;
+    sbuf_init(&chain);
+    for (size_t i = 4; i < n; i++) {
+        if (v[i].kind != LANG_TOK_STRING) {
+            sbuf_free(&chain);
+            return exec_fail(ex, v[i].line, v[i].col, "AS240",
+                             "malformed source marker: macro name must be a "
+                             "quoted string, got '%s'",
+                             v[i].text);
+        }
+        const char *raw = marker_text(ex, &v[i]);
+        const bool  rep = raw[0] == '@';
+        if (rep) {
+            const char *p = raw + 1;
+            if (!*p) {
+                sbuf_free(&chain);
+                return exec_fail(ex, v[i].line, v[i].col, "AS240",
+                                 "malformed source marker: %%rep iteration "
+                                 "must be \"@<n>\" with n >= 1, got '%s'",
+                                 raw);
+            }
+            for (; *p; p++) {
+                if (*p < '0' || *p > '9') {
+                    sbuf_free(&chain);
+                    return exec_fail(ex, v[i].line, v[i].col, "AS240",
+                                     "malformed source marker: %%rep iteration "
+                                     "must be \"@<n>\" with n >= 1, got '%s'",
+                                     raw);
+                }
+            }
+            if (raw[1] == '0' && raw[2] == '\0') {
+                sbuf_free(&chain);
+                return exec_fail(ex, v[i].line, v[i].col, "AS240",
+                                 "malformed source marker: %%rep iteration "
+                                 "starts at 1, got '%s'",
+                                 raw);
+            }
+        } else {
+            in_macro = true;
+        }
+        if (shown == SRC_CHAIN_MAX) {
+            sbuf_puts(&chain, SRC_CHAIN_DOTS);
+            break;
+        }
+        if (shown++) {
+            sbuf_puts(&chain, " <- ");
+        }
+        sbuf_printf(&chain, rep ? "@%s" : "%%%s", raw + (rep ? 1 : 0));
     }
+    const char *chain_text =
+        chain.len ? lang_pool_intern(ex->pool, chain.data, chain.len) : NULL;
+    sbuf_free(&chain);
     lang_srcmap_push(&ex->ir->srcmap, s->line, (int)line,
-                     marker_text(ex, &v[3]),
-                     n == 5 ? marker_text(ex, &v[4]) : NULL);
+                     marker_text(ex, &v[3]), chain_text, in_macro);
     return true;
 }
 
