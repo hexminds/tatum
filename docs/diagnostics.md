@@ -38,10 +38,10 @@ tatum: error[CL005]: <消息>                 # 无文件上下文的工具级�
 | 指标 | 数值 |
 | --- | --- |
 | 诊断调用点总数 | 586 |
-| 已打码调用点 | 180 |
-| 覆盖率 | 30.7% |
-| 已登记码 | 106 |
-| 阶段前缀 | 7 / 11 |
+| 已打码调用点 | 289 |
+| 覆盖率 | 49.3% |
+| 已登记码 | 182 |
+| 阶段前缀 | 8 / 11 |
 
 未打码的诊断按 `error: <消息>` 输出，用户可见格式与打码前完全一致。
 
@@ -58,15 +58,15 @@ tatum: error[CL005]: <消息>                 # 无文件上下文的工具级�
 | 码 | 级别 | 含义 |
 | --- | --- | --- |
 | `CL001` | error | 枚举型选项的取值不在允许集合内（如 --format、--frontend、--comment、--whitespace、--show-config、--disasm-bits） |
-| `CL002` | error | 字符型选项的取值非法（如 -p 的前缀字符、--comment 的注释起始符） |
+| `CL002` | error | 字符型选项的取值非法（-p 的前缀字符、--comment 的注释起始符、-D 的宏名） |
 | `CL003` | error | 数值型选项越界或非数字（--max-depth、--max-include、--max-rep、--max-errors） |
 | `CL004` | error | 地址类选项无法解析（--base） |
 | `CL005` | error | 同一选项被重复指定（如两个 -o、两个 --list） |
 | `CL006` | error | 选项组合互斥（如 --config 与 --no-config、--list 与 --emit-asm） |
-| `CL007` | error | 选项依赖的前置选项未满足或该前端不支持（如 --emit-asm 要求 --frontend=lang、--dependencies 之于 lang 前端） |
+| `CL007` | error | 选项依赖的前置选项未满足或该前端不支持（--emit-asm 要求 --frontend=lang、--dependencies 之于 lang 前端、从标准输入读入时 --dependencies 要求先给 -o） |
 | `CL008` | error | 缺少必需的命令行参数（无输入文件、输出文件名或清单文件名称为空） |
 | `CL009` | error | 给出多个输入文件 |
-| `CL010` | error | 输出目标冲突（清单与产物同时指向标准输出或同一路径） |
+| `CL010` | error | 输出目标冲突（清单与产物指向同一路径、输入与输出是同一个文件） |
 | `CL011` | error | 命令行选项语法错误（未知选项、选项缺参数、短选项组合非法） |
 | `CL012` | error | 显式指定的配置文件无法打开 |
 | `CL013` | error | 配置文件内容非法（语法错误或取值不合法） |
@@ -82,6 +82,8 @@ tatum: error[CL005]: <消息>                 # 无文件上下文的工具级�
 | `IO003` | error | 无法创建或打开输出文件 |
 | `IO004` | error | 写入输出文件失败 |
 | `IO005` | error | 读取输入文件失败（已打开但读取出错） |
+| `IO006` | error | 无法打开输入文件 |
+| `IO007` | error | 无法创建临时文件 |
 
 ### LX — 词法与记号
 
@@ -178,6 +180,85 @@ tatum: error[CL005]: <消息>                 # 无文件上下文的工具级�
 | `EX052` | error | 表达式意外结束（缺操作数） |
 | `EX053` | error | 表达式里的括号没有闭合 |
 | `EX054` | error | 条件表达式缺冒号（问号之后没有冒号） |
+
+### PP — 预处理器
+
+| 码 | 级别 | 含义 |
+| --- | --- | --- |
+| `PP001` | error | 条件指令 %elif/%else/%endif 找不到匹配的 %if |
+| `PP002` | error | 分支指令顺序错误（%else 之后又出现 %elif 或 %else） |
+| `PP003` | error | 条件块未以 %endif 结束 |
+| `PP004` | error | 条件指令缺少可求值的表达式 |
+| `PP005` | error | 条件指令需要一个宏名 |
+| `PP006` | error | %ifctx 或 %ifenv 需要一个上下文名或环境变量名 |
+| `PP007` | error | %ifidn 或 %ifidni 需要两个用逗号分隔的参数 |
+| `PP008` | error | 指令后缺少宏名（%define/%defstr/%str/%strcat/%undef/%unmacro） |
+| `PP009` | error | %macro 定义缺少名字或参数个数 |
+| `PP010` | error | %macro 的参数个数不是十进制数 |
+| `PP011` | error | %macro 的参数个数超过上限 |
+| `PP012` | error | %macro 的参数范围不是 MIN-MAX 形式 |
+| `PP013` | error | %macro 的参数范围非法（下限大于上限） |
+| `PP014` | error | 默认值个数多于参数个数 |
+| `PP015` | error | 参数个数之后出现多余记号 |
+| `PP016` | error | 参数表未以右括号结束 |
+| `PP017` | error | 参数表里期望一个参数名 |
+| `PP018` | error | 参数表里期望逗号或右括号 |
+| `PP019` | error | 宏的参数名重复 |
+| `PP020` | error | 参数引用 %1 一类的序号越界 |
+| `PP021` | error | 块未以对应结束指令闭合（%macro 缺 %endmacro、%rep 缺 %endrep） |
+| `PP022` | error | %endmacro 找不到匹配的 %macro |
+| `PP023` | warning | 宏被重定义 |
+| `PP024` | error | 宏重载的参数区间与既有定义重叠 |
+| `PP025` | error | 重载必须与既有定义保持相同的大小写敏感性 |
+| `PP026` | warning | %unmacro 的目标不是已定义的多行宏 |
+| `PP027` | warning | 字符常量被折叠为整数（应改用 %define 定义字符串宏） |
+| `PP028` | error | 调用的宏未定义 |
+| `PP029` | error | 宏调用的实参个数不符 |
+| `PP030` | error | 宏调用的实参个数不落在任何重载的区间内 |
+| `PP031` | error | 没有重载接受该实参个数 |
+| `PP032` | error | 递归调用宏需要先用 %rmacro 声明 |
+| `PP033` | error | 宏展开深度超过上限（疑似无限递归） |
+| `PP034` | error | 宏调用的实参表未以右括号结束 |
+| `PP035` | error | %str 的实参表未终止 |
+| `PP036` | error | %local 出现在多行宏之外 |
+| `PP037` | error | %local 未给出任何名字 |
+| `PP038` | error | %local 的实参不是标识符 |
+| `PP039` | error | 局部名在本次宏调用中重复声明 |
+| `PP040` | error | %rotate 出现在多行宏之外 |
+| `PP041` | error | %rotate 缺少旋转次数 |
+| `PP042` | error | %exitmacro 出现在多行宏之外 |
+| `PP043` | error | %exitrep 出现在 %rep 之外 |
+| `PP044` | error | %push 需要一个上下文名 |
+| `PP045` | error | %pop 不接受参数 |
+| `PP046` | error | %pop 找不到匹配的 %push |
+| `PP047` | error | %repl 需要一个上下文名 |
+| `PP048` | error | %repl 找不到匹配的 %push |
+| `PP049` | error | 预处理器内部栈扩容失败（内存不足） |
+| `PP050` | error | %include 或 %pathsearch 需要带引号的文件名 |
+| `PP051` | error | %include 的嵌套层数超过上限 |
+| `PP052` | error | 被包含的文件找不到 |
+| `PP053` | error | 依赖输出引用的文件找不到 |
+| `PP054` | error | %pathsearch 需要一个宏名和一个带引号的文件名 |
+| `PP055` | error | %pathsearch 指定的文件找不到 |
+| `PP056` | error | %str 或 %defstr 的实参不是字符串常量 |
+| `PP057` | error | %strcat 至少需要一个字符串常量 |
+| `PP058` | error | %strcat 的某个实参不是字符串常量 |
+| `PP059` | error | %substr 需要字符串、起始下标与可选的长度三个实参 |
+| `PP060` | error | %substr 缺少字符串常量实参 |
+| `PP061` | error | %substr 缺少起始下标表达式 |
+| `PP062` | error | %substr 缺少长度表达式 |
+| `PP063` | error | %substr 的起始下标为 0（下标从 1 开始） |
+| `PP064` | error | %substr 的起始下标越界 |
+| `PP065` | error | %substr 的长度为负 |
+| `PP066` | error | %rep 缺少迭代次数表达式 |
+| `PP067` | error | %rep 的迭代次数为负 |
+| `PP068` | error | %rep 的迭代次数超过上限 |
+| `PP069` | error | %endrep 找不到匹配的 %rep |
+| `PP070` | error | 未知的预处理器指令 |
+| `PP071` | error | 脚本用 %error 或 %fatal 主动报错（消息由脚本提供） |
+| `PP072` | warning | 脚本用 %warning 主动告警（消息由脚本提供） |
+| `PP073` | note | 宏展开的回溯附注（调用点或上一层展开位置） |
+| `PP074` | note | %rep 迭代的回溯附注（本行来自哪一次迭代） |
 
 ### SY — 符号表
 

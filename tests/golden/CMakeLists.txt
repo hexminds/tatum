@@ -667,7 +667,9 @@ foreach(spec ${GOLDEN_FAIL_CASES})
         PASS_REGULAR_EXPRESSION "${re}")
 endforeach()
 
-# 诊断位置格式：file:line:col: error（未知指令位于第 1 行第 1 列）
+# 诊断位置格式：file:line:col: error[码]（未知指令位于第 1 行第 1 列）。
+# 诊断码是可选契约（ADR-0056 D2），这里把位置、码、消息三者钉在同一行：
+# 任何一处回退（丢列号、丢码、改文案）都会红。
 add_test(NAME golden_fail_location
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
@@ -675,7 +677,7 @@ add_test(NAME golden_fail_location
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_fail_location PROPERTIES
     PASS_REGULAR_EXPRESSION
-    "fail_unknown_directive.tasm:1:1: error: unknown directive")
+    "fail_unknown_directive.tasm:1:1: error\\[PP070\\]: unknown directive")
 
 # %fatal 立即终止：后续行不输出，且不级联报告未闭合条件块
 add_test(NAME golden_fail_fatal

@@ -518,15 +518,15 @@ static void pp_diag_trace(void *user) {
     PP *pp = (PP *)user;
     for (const TraceFrame *f = pp->trace; f; f = f->prev) {
         if (f->iteration > 0) {
-            diag_note_at(f->file, f->line, f->col,
-                         "in %%rep body (iteration %d) from here",
-                         f->iteration);
+            diag_note_c_at("PP074", f->file, f->line, f->col,
+                           "in %%rep body (iteration %d) from here",
+                           f->iteration);
         } else if (f->single) {
-            diag_note_at(f->file, f->line, f->col,
-                         "in macro '%s' expanded from here", f->name);
+            diag_note_c_at("PP073", f->file, f->line, f->col,
+                           "in macro '%s' expanded from here", f->name);
         } else {
-            diag_note_at(f->file, f->line, f->col,
-                         "in macro '%s' invoked from here", f->name);
+            diag_note_c_at("PP073", f->file, f->line, f->col,
+                           "in macro '%s' invoked from here", f->name);
         }
     }
 }
@@ -597,8 +597,8 @@ static bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
     }
 
     if (depth != 0) {
-        diag_error_at(file, tv->v[lparen].line, tv_col(tv, lparen),
-                      "unterminated macro argument list");
+        diag_error_c_at("PP034", file, tv->v[lparen].line, tv_col(tv, lparen),
+                        "unterminated macro argument list");
         tv_free(&cur);
         args_free(out);
         return false;
@@ -751,8 +751,8 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
         }
     }
     if (j >= tv->n) {
-        diag_error_at(file, tv->v[i].line, tv_col(tv, i),
-                      "unterminated %%str argument list");
+        diag_error_c_at("PP035", file, tv->v[i].line, tv_col(tv, i),
+                        "unterminated %%str argument list");
         return false;
     }
 
@@ -793,9 +793,9 @@ static bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
 
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     if (depth >= pp->max_depth) {
-        diag_error_at(file, tv->n > 0 ? tv->v[0].line : 0, tv_col(tv, 0),
-                      "macro expansion depth exceeds %d (recursive macro?)",
-                      pp->max_depth);
+        diag_error_c_at("PP033", file, tv->n > 0 ? tv->v[0].line : 0, tv_col(tv, 0),
+                        "macro expansion depth exceeds %d (recursive macro?)",
+                        pp->max_depth);
         return false;
     }
 
@@ -908,9 +908,9 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
             return false;
         }
         if (args.n != (size_t)m->nparams) {
-            diag_error_at(file, calltok->line, calltok->col,
-                          "macro '%s' expects %d argument(s), got %lu",
-                          m->name, m->nparams, (unsigned long)args.n);
+            diag_error_c_at("PP029", file, calltok->line, calltok->col,
+                            "macro '%s' expects %d argument(s), got %lu",
+                            m->name, m->nparams, (unsigned long)args.n);
             args_free(&args);
             return false;
         }
@@ -1029,7 +1029,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     int line = tv->v[0].line;
 
     if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, line, "%%%s requires a macro name", dname);
+        diag_error_c("PP008", file, line, "%%%s requires a macro name", dname);
         return;
     }
     const char *name = tv->v[1].text;
@@ -1048,16 +1048,16 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
         bool expect_name = true;
         for (;; bi++) {
             if (bi >= tv->n || tv->v[bi].kind == TK_COMMENT) {
-                diag_error(file, line,
-                           "unterminated parameter list in %%%s", dname);
+                diag_error_c("PP016", file, line,
+                             "unterminated parameter list in %%%s", dname);
                 free(pnames);
                 return;
             }
             Tok *t = &tv->v[bi];
             if (t->kind == TK_PUNCT && strcmp(t->text, ")") == 0) {
                 if (expect_name && nparams > 0) {
-                    diag_error(file, line,
-                               "expected parameter name in %%%s", dname);
+                    diag_error_c("PP017", file, line,
+                                 "expected parameter name in %%%s", dname);
                     free(pnames);
                     return;
                 }
@@ -1069,22 +1069,22 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                     expect_name = true;
                     continue;
                 }
-                diag_error(file, line,
-                           "expected ',' or ')' in parameter list");
+                diag_error_c("PP018", file, line,
+                             "expected ',' or ')' in parameter list");
                 free(pnames);
                 return;
             }
             if (t->kind != TK_IDENT) {
-                diag_error(file, line,
-                           "expected parameter name in %%%s", dname);
+                diag_error_c("PP017", file, line,
+                             "expected parameter name in %%%s", dname);
                 free(pnames);
                 return;
             }
             for (int k = 0; k < nparams; k++) {
                 if (strcmp(pnames[k], t->text) == 0) {
-                    diag_error(file, line,
-                               "duplicate parameter name '%s' in macro '%s'",
-                               t->text, name);
+                    diag_error_c("PP019", file, line,
+                                 "duplicate parameter name '%s' in macro '%s'",
+                                 t->text, name);
                     free(pnames);
                     return;
                 }
@@ -1119,10 +1119,10 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
         if (t->kind == TK_MREF && all_digits_str(t->text)) {
             long idx = strtol(t->text, NULL, 10);
             if (idx > nparams) {
-                diag_error_at(file, t->line, t->col,
-                              "parameter %%%ld out of range in macro '%s' "
-                              "(%d parameter(s))",
-                              idx, name, nparams);
+                diag_error_c_at("PP020", file, t->line, t->col,
+                                "parameter %%%ld out of range in macro '%s' "
+                                "(%d parameter(s))",
+                                idx, name, nparams);
                 tv_free(&body);
                 free(pnames);
                 return;
@@ -1194,10 +1194,10 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             return;
         }
         if (m->body.n == 1 && m->body.v[0].kind == TK_STRING) {
-            diag_warn(file, line,
-                      "character constant %s folded into %lld in '%%%s %s'; "
-                      "use %%define for a string macro",
-                      m->body.v[0].text, (long long)val, dname, name);
+            diag_warn_c("PP027", file, line,
+                        "character constant %s folded into %lld in '%%%s %s'; "
+                        "use %%define for a string macro",
+                        m->body.v[0].text, (long long)val, dname, name);
         }
         m->value = val;
         tv_free(&m->body);
@@ -1213,7 +1213,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
 static void handle_undef(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, line, "%%undef requires a macro name");
+        diag_error_c("PP008", file, line, "%%undef requires a macro name");
         return;
     }
     /* 两个命名空间独立存储，同名定义分别删除 */
@@ -1229,12 +1229,12 @@ static void handle_undef(PP *pp, const char *file, TokVec *tv) {
 static void handle_unmacro(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, line, "%%unmacro requires a macro name");
+        diag_error_c("PP008", file, line, "%%unmacro requires a macro name");
         return;
     }
     if (!ms_remove(pp->mmacros, tv->v[1].text)) {
-        diag_warn(file, line, "multi-line macro '%s' is not defined",
-                  tv->v[1].text);
+        diag_warn_c("PP026", file, line, "multi-line macro '%s' is not defined",
+                    tv->v[1].text);
     }
 }
 
@@ -1316,7 +1316,8 @@ static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,
                            const char *dir_name, char **name_out) {
     int line = tv->v[0].line;
     if (tv->n < 2) {
-        diag_error(file, line, "%%%s requires a quoted file name", dir_name);
+        diag_error_c("PP050", file, line, "%%%s requires a quoted file name",
+                     dir_name);
         return false;
     }
     TokVec arg;
@@ -1326,7 +1327,8 @@ static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,
         return false;
     }
     if (arg.n != 1 || arg.v[0].kind != TK_STRING) {
-        diag_error(file, line, "%%%s requires a quoted file name", dir_name);
+        diag_error_c("PP050", file, line, "%%%s requires a quoted file name",
+                     dir_name);
         tv_free(&arg);
         return false;
     }
@@ -1344,14 +1346,14 @@ static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
     }
 
     if (pp->include_depth >= pp->max_include) {
-        diag_error(file, line, "%%include nesting exceeds %d levels",
-                   pp->max_include);
+        diag_error_c("PP051", file, line, "%%include nesting exceeds %d levels",
+                     pp->max_include);
         free(name);
         return;
     }
     char *path = find_include(pp, file, name);
     if (!path) {
-        diag_error(file, line, "include file '%s' not found", name);
+        diag_error_c("PP052", file, line, "include file '%s' not found", name);
         free(name);
         return;
     }
@@ -1371,7 +1373,7 @@ static void handle_depend(PP *pp, const char *file, TokVec *tv, int depth) {
     }
     char *path = find_include(pp, file, name);
     if (!path) {
-        diag_error(file, line, "depend file '%s' not found", name);
+        diag_error_c("PP053", file, line, "depend file '%s' not found", name);
         free(name);
         return;
     }
@@ -1499,7 +1501,7 @@ static bool cond_push(PP *pp, const char *file, int line,
         size_t cap = pp->cap_cond ? pp->cap_cond * 2 : 8;
         CondFrame *p = realloc(pp->conds, cap * sizeof *p);
         if (!p) {
-            diag_error(file, line, "out of memory in conditional stack");
+            diag_error_c("PP049", file, line, "out of memory in conditional stack");
             return false;
         }
         pp->conds = p;
@@ -1519,8 +1521,8 @@ static bool cond_push(PP *pp, const char *file, int line,
 static void cond_check_base(PP *pp, size_t base) {
     while (pp->n_cond > base) {
         CondFrame *f = &pp->conds[pp->n_cond - 1];
-        diag_error(f->file, f->line,
-                   "unterminated conditional block (missing %%endif)");
+        diag_error_c("PP003", f->file, f->line,
+                     "unterminated conditional block (missing %%endif)");
         pp->n_cond--;
     }
 }
@@ -1543,15 +1545,15 @@ static void handle_pathsearch(PP *pp, const char *file, TokVec *tv) {
     size_t end = arg_end(tv);
     if (end != 3 || tv->v[1].kind != TK_IDENT ||
         tv->v[2].kind != TK_STRING) {
-        diag_error(file, line,
-                   "%%pathsearch expects a macro name and a quoted file name");
+        diag_error_c("PP054", file, line,
+                     "%%pathsearch expects a macro name and a quoted file name");
         return;
     }
     size_t len = 0;
     char *name = string_decode(&tv->v[2], &len);
     char *path = find_include(pp, file, name);
     if (!path) {
-        diag_error(file, line, "pathsearch file '%s' not found", name);
+        diag_error_c("PP055", file, line, "pathsearch file '%s' not found", name);
         free(name);
         return;
     }
@@ -1574,8 +1576,8 @@ static bool cond_expr(PP *pp, const char *file, TokVec *tv) {
     tv_remove(&sub, 0, 1);
     tv_strip_comments(&sub);
     if (sub.n == 0) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "expected expression in conditional directive");
+        diag_error_c_at("PP004", file, tv->v[0].line, tv_col(tv, 0),
+                        "expected expression in conditional directive");
         tv_free(&sub);
         return false;
     }
@@ -1593,13 +1595,14 @@ static bool cond_defined(PP *pp, const char *file, TokVec *tv,
                          const char *dir, bool want_defined) {
     size_t end = arg_end(tv);
     if (end != 2) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "%%%s expects exactly one macro name", dir);
+        diag_error_c_at("PP005", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%%s expects exactly one macro name", dir);
         return false;
     }
     const Tok *t = &tv->v[1];
     if (t->kind != TK_IDENT && t->kind != TK_MREF) {
-        diag_error_at(file, t->line, t->col, "%%%s expects a macro name", dir);
+        diag_error_c_at("PP005", file, t->line, t->col, "%%%s expects a macro name",
+                        dir);
         return false;
     }
     bool exists = macro_defined(pp, t->text);
@@ -1611,8 +1614,8 @@ static bool cond_ctx(PP *pp, const char *file, TokVec *tv,
                      const char *dir, bool want_same) {
     size_t end = arg_end(tv);
     if (end != 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "%%%s expects exactly one context name", dir);
+        diag_error_c_at("PP006", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%%s expects exactly one context name", dir);
         return false;
     }
     const char *cur = pp->n_ctx > 0 ? pp->ctx[pp->n_ctx - 1] : NULL;
@@ -1627,9 +1630,9 @@ static bool cond_env(const char *file, TokVec *tv, const char *dir,
     size_t end = arg_end(tv);
     if (end != 2 ||
         (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "%%%s expects exactly one environment variable name",
-                      dir);
+        diag_error_c_at("PP006", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%%s expects exactly one environment variable name",
+                        dir);
         return false;
     }
     const char *val = getenv(tv->v[1].text);
@@ -1644,8 +1647,8 @@ static bool cond_macro(const PP *pp, const char *file, TokVec *tv,
     size_t end = arg_end(tv);
     if (end != 2 ||
         (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "%%%s expects exactly one macro name", dir);
+        diag_error_c_at("PP005", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%%s expects exactly one macro name", dir);
         return false;
     }
     bool exists = ms_find(pp->mmacros, tv->v[1].text) != NULL ||
@@ -1703,8 +1706,8 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
         }
     }
     if (comma == (size_t)-1) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "%%%s expects two arguments separated by ','", dir);
+        diag_error_c_at("PP007", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%%s expects two arguments separated by ','", dir);
         return false;
     }
 
@@ -1826,12 +1829,12 @@ static void cond_handle(PP *pp, const char *file, TokVec *tv,
     }
     case CD_ELIF: {
         if (pp->n_cond == 0) {
-            diag_error(file, line, "%%%s without matching %%if", dir);
+            diag_error_c("PP001", file, line, "%%%s without matching %%if", dir);
             return;
         }
         CondFrame *f = &pp->conds[pp->n_cond - 1];
         if (f->seen_else) {
-            diag_error(file, line, "%%%s after %%else", dir);
+            diag_error_c("PP002", file, line, "%%%s after %%else", dir);
             return;
         }
         if (f->parent && !f->taken) {
@@ -1845,12 +1848,12 @@ static void cond_handle(PP *pp, const char *file, TokVec *tv,
     }
     case CD_ELSE: {
         if (pp->n_cond == 0) {
-            diag_error(file, line, "%%else without matching %%if");
+            diag_error_c("PP001", file, line, "%%else without matching %%if");
             return;
         }
         CondFrame *f = &pp->conds[pp->n_cond - 1];
         if (f->seen_else) {
-            diag_error(file, line, "%%else after %%else");
+            diag_error_c("PP002", file, line, "%%else after %%else");
             return;
         }
         f->seen_else = true;
@@ -1860,7 +1863,7 @@ static void cond_handle(PP *pp, const char *file, TokVec *tv,
     }
     case CD_ENDIF:
         if (pp->n_cond == 0) {
-            diag_error(file, line, "%%endif without matching %%if");
+            diag_error_c("PP001", file, line, "%%endif without matching %%if");
             return;
         }
         pp->n_cond--;
@@ -1914,9 +1917,9 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
         msg = fallback;
     }
     if (is_error) {
-        diag_error_at(file, line, col, "%s", msg);
+        diag_error_c_at("PP071", file, line, col, "%s", msg);
     } else {
-        diag_warn_at(file, line, col, "%s", msg);
+        diag_warn_c_at("PP072", file, line, col, "%s", msg);
     }
     sbuf_free(&sb);
 }
@@ -1937,7 +1940,7 @@ static void handle_local(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     MacroFrame *mf = pp->mframe;
     if (!mf) {
-        diag_error(file, line, "%%local outside of a macro");
+        diag_error_c("PP036", file, line, "%%local outside of a macro");
         return;
     }
 
@@ -1946,12 +1949,12 @@ static void handle_local(PP *pp, const char *file, TokVec *tv) {
         end--;
     }
     if (end < 2) {
-        diag_error(file, line, "%%local requires at least one name");
+        diag_error_c("PP037", file, line, "%%local requires at least one name");
         return;
     }
     if (tv->v[end - 1].kind == TK_PUNCT &&
         strcmp(tv->v[end - 1].text, ",") == 0) {
-        diag_error(file, line, "%%local expects identifier names");
+        diag_error_c("PP038", file, line, "%%local expects identifier names");
         return;
     }
 
@@ -1963,12 +1966,13 @@ static void handle_local(PP *pp, const char *file, TokVec *tv) {
             stop++;
         }
         if (stop - start != 1 || tv->v[start].kind != TK_IDENT) {
-            diag_error(file, line, "%%local expects identifier names");
+            diag_error_c("PP038", file, line, "%%local expects identifier names");
             return;
         }
         const char *nm = tv->v[start].text;
         if (is_local_name(mf, nm)) {
-            diag_error(file, line, "local name '%s' already declared", nm);
+            diag_error_c("PP039", file, line, "local name '%s' already declared",
+                         nm);
             return;
         }
         if (mf->n_locals == mf->cap_locals) {
@@ -1989,7 +1993,7 @@ static void handle_local(PP *pp, const char *file, TokVec *tv) {
 static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     if (!pp->mframe) {
-        diag_error(file, line, "%%rotate outside of a macro");
+        diag_error_c("PP040", file, line, "%%rotate outside of a macro");
         return;
     }
 
@@ -2001,7 +2005,7 @@ static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
     tv_slice(tv, 1, end, &sub);
     tv_strip_comments(&sub);
     if (sub.n == 0) {
-        diag_error(file, line, "%%rotate requires a count");
+        diag_error_c("PP041", file, line, "%%rotate requires a count");
         tv_free(&sub);
         return;
     }
@@ -2040,7 +2044,8 @@ static void handle_rotate(PP *pp, const char *file, TokVec *tv) {
 
 static void handle_exitrep(PP *pp, const char *file, TokVec *tv) {
     if (!pp->rep) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0), "%%exitrep outside of a %%rep block");
+        diag_error_c_at("PP043", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%exitrep outside of a %%rep block");
         return;
     }
     pp->rep->exit = true;
@@ -2053,7 +2058,8 @@ static bool macro_exiting(const PP *pp) {
 
 static void handle_exitmacro(PP *pp, const char *file, TokVec *tv) {
     if (!pp->mframe) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0), "%%exitmacro outside of a macro");
+        diag_error_c_at("PP042", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%exitmacro outside of a macro");
         return;
     }
     pp->mframe->exit = true;
@@ -2068,7 +2074,7 @@ static bool ctx_grow(PP *pp, const char *file, int line) {
     size_t ncap = pp->cap_ctx ? pp->cap_ctx * 2 : 8;
     char **nv = (char **)realloc(pp->ctx, ncap * sizeof(char *));
     if (!nv) {
-        diag_error(file, line, "out of memory in context stack");
+        diag_error_c("PP049", file, line, "out of memory in context stack");
         return false;
     }
     pp->ctx = nv;
@@ -2083,7 +2089,8 @@ static void handle_push(PP *pp, const char *file, TokVec *tv) {
     const char *name = "";
     if (end > 1) {
         if (end != 2 || tv->v[1].kind != TK_IDENT) {
-            diag_error(file, line, "%%push expects a single context name");
+            diag_error_c("PP044", file, line,
+                         "%%push expects a single context name");
             return;
         }
         name = tv->v[1].text;
@@ -2097,11 +2104,11 @@ static void handle_push(PP *pp, const char *file, TokVec *tv) {
 static void handle_pop(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     if (arg_end(tv) != 1) {
-        diag_error(file, line, "%%pop takes no arguments");
+        diag_error_c("PP045", file, line, "%%pop takes no arguments");
         return;
     }
     if (pp->n_ctx == 0) {
-        diag_error(file, line, "%%pop without matching %%push");
+        diag_error_c("PP046", file, line, "%%pop without matching %%push");
         return;
     }
     free(pp->ctx[--pp->n_ctx]);
@@ -2112,11 +2119,11 @@ static void handle_repl(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     size_t end = arg_end(tv);
     if (end != 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, line, "%%repl requires a single context name");
+        diag_error_c("PP047", file, line, "%%repl requires a single context name");
         return;
     }
     if (pp->n_ctx == 0) {
-        diag_error(file, line, "%%repl without matching %%push");
+        diag_error_c("PP048", file, line, "%%repl without matching %%push");
         return;
     }
     char *nname = str_dup(tv->v[1].text);
@@ -2198,12 +2205,14 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
     } else if (strcasecmp(name, "substr") == 0) {
         handle_substr(pp, file, tv);
     } else if (strcasecmp(name, "endmacro") == 0) {
-        diag_error_at(file, d->line, d->col, "%%endmacro without matching %%macro");
+        diag_error_c_at("PP022", file, d->line, d->col,
+                        "%%endmacro without matching %%macro");
     } else if (strcasecmp(name, "endrep") == 0) {
-        diag_error_at(file, d->line, d->col, "%%endrep without matching %%rep");
+        diag_error_c_at("PP069", file, d->line, d->col,
+                        "%%endrep without matching %%rep");
     } else {
-        diag_error_at(file, d->line, d->col, "unknown directive '%c%s'",
-                      pp->prefix, name);
+        diag_error_c_at("PP070", file, d->line, d->col, "unknown directive '%c%s'",
+                        pp->prefix, name);
     }
     return true;
 }
@@ -2368,8 +2377,9 @@ static bool capture_block(PP *pp, Src *src, const char *file, int line,
         int ln = 0;
         char *text = NULL;
         if (!src_next(src, &ln, &text)) {
-            diag_error(file, line, "unterminated %%%s block (missing %%%s)",
-                       opens[0], close);
+            diag_error_c("PP021", file, line,
+                         "unterminated %%%s block (missing %%%s)",
+                         opens[0], close);
             return false;
         }
         TokVec tv;
@@ -2494,7 +2504,7 @@ static bool str_cmd_name(const char *dname, TokVec *tv, const char *file,
                          const char **name, int *line) {
     *line = tv->v[0].line;
     if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, *line, "%%%s requires a macro name", dname);
+        diag_error_c("PP008", file, *line, "%%%s requires a macro name", dname);
         return false;
     }
     *name = tv->v[1].text;
@@ -2510,8 +2520,8 @@ static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
     tv_strip_comments(&sub);
     bool ok = pp_expand(pp, file, &sub, 0);
     if (ok && (sub.n != 1 || sub.v[0].kind != TK_STRING)) {
-        diag_error_at(file, tv->v[0].line, tv_col(tv, 0),
-                      "%%%s expects a string constant", dname);
+        diag_error_c_at("PP056", file, tv->v[0].line, tv_col(tv, 0),
+                        "%%%s expects a string constant", dname);
         ok = false;
     }
     if (ok) {
@@ -2598,8 +2608,8 @@ static void handle_strcat(PP *pp, const char *file, TokVec *tv) {
     ArgList args;
     split_args(tv, 2, end, &args);
     if (args.n == 0) {
-        diag_error(file, line,
-                   "%%strcat expects at least one string constant");
+        diag_error_c("PP057", file, line,
+                     "%%strcat expects at least one string constant");
         args_free(&args);
         return;
     }
@@ -2613,9 +2623,9 @@ static void handle_strcat(PP *pp, const char *file, TokVec *tv) {
             break;
         }
         if (args.v[k].n != 1 || args.v[k].v[0].kind != TK_STRING) {
-            diag_error(file, line,
-                       "%%strcat argument %lu is not a string constant",
-                       (unsigned long)(k + 1));
+            diag_error_c("PP058", file, line,
+                         "%%strcat argument %lu is not a string constant",
+                         (unsigned long)(k + 1));
             ok = false;
             break;
         }
@@ -2663,9 +2673,9 @@ static void handle_substr(PP *pp, const char *file, TokVec *tv) {
     ArgList args;
     split_args(tv, 2, end, &args);
     if (args.n < 2 || args.n > 3) {
-        diag_error(file, line,
-                   "%%substr expects a string, a start index and an "
-                   "optional length");
+        diag_error_c("PP059", file, line,
+                     "%%substr expects a string, a start index and an "
+                     "optional length");
         args_free(&args);
         return;
     }
@@ -2677,14 +2687,15 @@ static void handle_substr(PP *pp, const char *file, TokVec *tv) {
     int64_t count = 0;
     bool ok = pp_expand(pp, file, &args.v[0], 0);
     if (ok && (args.v[0].n != 1 || args.v[0].v[0].kind != TK_STRING)) {
-        diag_error(file, line, "%%substr expects a string constant");
+        diag_error_c("PP060", file, line, "%%substr expects a string constant");
         ok = false;
     }
     if (ok) {
         data = string_decode(&args.v[0].v[0], &len);
         bool e = pp_expand(pp, file, &args.v[1], 0);
         if (e && args.v[1].n == 0) {
-            diag_error(file, line, "%%substr expects a start expression");
+            diag_error_c("PP061", file, line,
+                         "%%substr expects a start expression");
             e = false;
         }
         if (e) {
@@ -2695,7 +2706,8 @@ static void handle_substr(PP *pp, const char *file, TokVec *tv) {
     if (ok && has_count) {
         bool e = pp_expand(pp, file, &args.v[2], 0);
         if (e && args.v[2].n == 0) {
-            diag_error(file, line, "%%substr expects a length expression");
+            diag_error_c("PP062", file, line,
+                         "%%substr expects a length expression");
             e = false;
         }
         if (e) {
@@ -2711,21 +2723,22 @@ static void handle_substr(PP *pp, const char *file, TokVec *tv) {
         } else if (start < 0) {
             idx = (int64_t)len + start;
         } else {
-            diag_error(file, line,
-                       "%%substr start index must not be 0 (indices start "
-                       "at 1)");
+            diag_error_c("PP063", file, line,
+                         "%%substr start index must not be 0 (indices start "
+                         "at 1)");
             ok = false;
             idx = 0;
         }
         if (ok && (idx < 0 || idx >= (int64_t)len)) {
-            diag_error(file, line, "%%substr start index out of range");
+            diag_error_c("PP064", file, line, "%%substr start index out of range");
             ok = false;
         }
         if (ok) {
             int64_t maxlen = (int64_t)len - idx;
             if (has_count) {
                 if (count < 0) {
-                    diag_error(file, line, "negative length in %%substr");
+                    diag_error_c("PP065", file, line,
+                                 "negative length in %%substr");
                     ok = false;
                 } else if (count > maxlen) {
                     count = maxlen;
@@ -2839,10 +2852,10 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
         if (t->kind == TK_MREF && all_digits_str(t->text)) {
             long idx = strtol(t->text, NULL, 10);
             if (idx > mf->nargs) {
-                diag_error(file, line,
-                           "parameter %%%ld out of range in macro '%s' "
-                           "(%d parameter(s))",
-                           idx, mf->name, mf->nargs);
+                diag_error_c("PP020", file, line,
+                             "parameter %%%ld out of range in macro '%s' "
+                             "(%d parameter(s))",
+                             idx, mf->name, mf->nargs);
                 ok = false;
                 continue;
             }
@@ -2901,9 +2914,9 @@ static void mframe_locals_free(MacroFrame *mf) {
 static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
                              const char *name, int depth) {
     if (depth >= pp->max_depth) {
-        diag_error_at(file, line, tv_col(tv, 0),
-                      "macro expansion depth exceeds %d (recursive macro?)",
-                      pp->max_depth);
+        diag_error_c_at("PP033", file, line, tv_col(tv, 0),
+                        "macro expansion depth exceeds %d (recursive macro?)",
+                        pp->max_depth);
         return;
     }
 
@@ -2919,7 +2932,8 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     if (!m) {
         int col = tv_col(tv, 0);
         if (n_defs == 0) {
-            diag_error_at(file, line, col, "macro '%s' is not defined", name);
+            diag_error_c_at("PP028", file, line, col, "macro '%s' is not defined",
+                            name);
         } else if (n_defs == 1) {
             /* 单一定义沿用既有的精确诊断文字 */
             const Macro *only = ms_find(pp->mmacros, name);
@@ -2927,23 +2941,23 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
                 only = ms_find_icase(pp->mmacros, name);
             }
             if (only && only->min_params == only->max_params) {
-                diag_error_at(file, line, col,
-                              "macro '%s' expects %d argument(s), got %lu",
-                              only->name, only->nparams,
-                              (unsigned long)args.n);
+                diag_error_c_at("PP029", file, line, col,
+                                "macro '%s' expects %d argument(s), got %lu",
+                                only->name, only->nparams,
+                                (unsigned long)args.n);
             } else {
-                diag_error_at(file, line, col,
-                              "macro '%s' expects between %d and %d "
-                              "argument(s), got %lu",
-                              only ? only->name : name,
-                              only ? only->min_params : 0,
-                              only ? only->max_params : 0,
-                              (unsigned long)args.n);
+                diag_error_c_at("PP030", file, line, col,
+                                "macro '%s' expects between %d and %d "
+                                "argument(s), got %lu",
+                                only ? only->name : name,
+                                only ? only->min_params : 0,
+                                only ? only->max_params : 0,
+                                (unsigned long)args.n);
             }
         } else {
-            diag_error_at(file, line, col,
-                          "no overload of macro '%s' accepts %lu argument(s)",
-                          name, (unsigned long)args.n);
+            diag_error_c_at("PP031", file, line, col,
+                            "no overload of macro '%s' accepts %lu argument(s)",
+                            name, (unsigned long)args.n);
         }
         args_free(&args);
         return;
@@ -2956,10 +2970,10 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
             if (strcmp(f->name, m->name) == 0 &&
                 f->min_params == m->min_params &&
                 f->max_params == m->max_params) {
-                diag_error_at(file, line, tv_col(tv, 0),
-                              "recursive invocation of macro '%s' "
-                              "(declare with %%rmacro)",
-                              m->name);
+                diag_error_c_at("PP032", file, line, tv_col(tv, 0),
+                                "recursive invocation of macro '%s' "
+                                "(declare with %%rmacro)",
+                                m->name);
                 args_free(&args);
                 return;
             }
@@ -3084,43 +3098,43 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     defaults.n = 0;
 
     if (end < 3 || tv->v[1].kind != TK_IDENT) {
-        diag_error(file, line,
-                   "%%%s requires a name and a parameter count", dname);
+        diag_error_c("PP009", file, line,
+                     "%%%s requires a name and a parameter count", dname);
         sig_ok = false;
     } else {
         name = tv->v[1].text;
         if (tv->v[2].kind != TK_NUMBER ||
             !all_digits_str(tv->v[2].text)) {
-            diag_error(file, line,
-                       "%%%s parameter count must be a decimal number",
-                       dname);
+            diag_error_c("PP010", file, line,
+                         "%%%s parameter count must be a decimal number",
+                         dname);
             sig_ok = false;
         } else {
             unsigned long first = strtoul(tv->v[2].text, NULL, 10);
             if (first > (unsigned long)INT_MAX) {
-                diag_error(file, line,
-                           "%%%s parameter count is too large", dname);
+                diag_error_c("PP011", file, line,
+                             "%%%s parameter count is too large", dname);
                 sig_ok = false;
             } else if (end > 3 && tv->v[3].kind == TK_PUNCT &&
                        strcmp(tv->v[3].text, "-") == 0) {
                 /* MIN-MAX 范围形式，其后可选默认值列表 */
                 if (end < 5 || tv->v[4].kind != TK_NUMBER ||
                     !all_digits_str(tv->v[4].text)) {
-                    diag_error(file, line,
-                               "%%%s parameter range must be MIN-MAX",
-                               dname);
+                    diag_error_c("PP012", file, line,
+                                 "%%%s parameter range must be MIN-MAX",
+                                 dname);
                     sig_ok = false;
                 } else {
                     unsigned long last = strtoul(tv->v[4].text, NULL, 10);
                     if (last > (unsigned long)INT_MAX) {
-                        diag_error(file, line,
-                                   "%%%s parameter count is too large",
-                                   dname);
+                        diag_error_c("PP011", file, line,
+                                     "%%%s parameter count is too large",
+                                     dname);
                         sig_ok = false;
                     } else if (first > last) {
-                        diag_error(file, line,
-                                   "invalid parameter range %lu-%lu in "
-                                   "%%%s", first, last, dname);
+                        diag_error_c("PP013", file, line,
+                                     "invalid parameter range %lu-%lu in "
+                                     "%%%s", first, last, dname);
                         sig_ok = false;
                     } else {
                         min_params = (int)first;
@@ -3129,20 +3143,20 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
                             split_args(tv, 5, end, &defaults);
                             if (defaults.n >
                                 (size_t)(max_params - min_params)) {
-                                diag_error(file, line,
-                                           "too many default values in "
-                                           "%%%s '%s' (at most %d)",
-                                           dname, name,
-                                           max_params - min_params);
+                                diag_error_c("PP014", file, line,
+                                             "too many default values in "
+                                             "%%%s '%s' (at most %d)",
+                                             dname, name,
+                                             max_params - min_params);
                                 sig_ok = false;
                             }
                         }
                     }
                 }
             } else if (end > 3) {
-                diag_error(file, line,
-                           "unexpected token after parameter count in "
-                           "%%%s", dname);
+                diag_error_c("PP015", file, line,
+                             "unexpected token after parameter count in "
+                             "%%%s", dname);
                 sig_ok = false;
             } else {
                 min_params = (int)first;
@@ -3187,19 +3201,19 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     MsPutMultiResult res =
         ms_put_multi(pp->mmacros, m, &conflict_min, &conflict_max);
     if (res == MS_PUT_REPLACED) {
-        diag_warn(file, line, "macro '%s' redefined", m->name);
+        diag_warn_c("PP023", file, line, "macro '%s' redefined", m->name);
     } else if (res == MS_PUT_OVERLAP) {
-        diag_error(file, line,
-                   "macro '%s' overload %d-%d overlaps existing definition "
-                   "%d-%d",
-                   m->name, m->min_params, m->max_params, conflict_min,
-                   conflict_max);
+        diag_error_c("PP024", file, line,
+                     "macro '%s' overload %d-%d overlaps existing definition "
+                     "%d-%d",
+                     m->name, m->min_params, m->max_params, conflict_min,
+                     conflict_max);
         macro_free(m);
     } else if (res == MS_PUT_CASE_CONFLICT) {
-        diag_error(file, line,
-                   "macro '%s' overloads must agree on case sensitivity "
-                   "(%%macro vs %%imacro)",
-                   m->name);
+        diag_error_c("PP025", file, line,
+                     "macro '%s' overloads must agree on case sensitivity "
+                     "(%%macro vs %%imacro)",
+                     m->name);
         macro_free(m);
     }
 }
@@ -3216,7 +3230,7 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     tv_strip_comments(&sub);
     bool ok = sub.n > 0;
     if (!ok) {
-        diag_error(file, line, "expected expression in %%rep");
+        diag_error_c("PP066", file, line, "expected expression in %%rep");
     } else {
         ok = pp_expand(pp, file, &sub, depth + 1);
     }
@@ -3238,21 +3252,21 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
         return;
     }
     if (count < 0) {
-        diag_error(file, line, "negative iteration count in %%rep");
+        diag_error_c("PP067", file, line, "negative iteration count in %%rep");
         strvec_free(&body);
         return;
     }
     if (count > pp->max_rep) {
-        diag_error(file, line,
-                   "%%rep iteration count %lld exceeds limit %d",
-                   (long long)count, pp->max_rep);
+        diag_error_c("PP068", file, line,
+                     "%%rep iteration count %lld exceeds limit %d",
+                     (long long)count, pp->max_rep);
         strvec_free(&body);
         return;
     }
     if (depth >= pp->max_depth) {
-        diag_error_at(file, line, tv_col(tv, 0),
-                      "macro expansion depth exceeds %d (recursive macro?)",
-                      pp->max_depth);
+        diag_error_c_at("PP033", file, line, tv_col(tv, 0),
+                        "macro expansion depth exceeds %d (recursive macro?)",
+                        pp->max_depth);
         strvec_free(&body);
         return;
     }
@@ -3576,7 +3590,7 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
 static bool pp_do_file(PP *pp, const char *path) {
     FILE *fp = fopen(path, "r");
     if (!fp) {
-        diag_error(NULL, 0, "cannot open input file '%s'", path);
+        diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", path);
         return false;
     }
     dep_add(pp, path);
@@ -3633,7 +3647,8 @@ bool pp_define_cmdline(PP *pp, const char *def) {
     const char *value = eq ? eq + 1 : "1";
 
     if (!is_ident_name(name)) {
-        diag_error(NULL, 0, "invalid macro name '%s' in -D option", name);
+        diag_error_c("CL002", NULL, 0, "invalid macro name '%s' in -D option",
+                     name);
         free(name);
         return false;
     }
@@ -3725,9 +3740,9 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
     bool emit_deps = opt && opt->emit_dependencies != 0;
     if (emit_deps && !output &&
         (!input_name || strcmp(input_name, "<stdin>") == 0)) {
-        diag_error(NULL, 0,
-                   "dependency output requires an output file "
-                   "when reading from standard input");
+        diag_error_c("CL007", NULL, 0,
+                     "dependency output requires an output file "
+                     "when reading from standard input");
         return 1;
     }
 
@@ -3737,14 +3752,14 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
         out = tmpfile();
         if (!out) {
-            diag_error(NULL, 0, "cannot create temporary file");
+            diag_error_c("IO007", NULL, 0, "cannot create temporary file");
             return 1;
         }
     } else if (output) {
         temp_path = outfile_temp_path(output);
         out = fopen(temp_path, "w");
         if (!out) {
-            diag_error(NULL, 0, "cannot open output file '%s'", output);
+            diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
             free(temp_path);
             return 1;
         }
@@ -3833,24 +3848,27 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
                 temp_path = outfile_temp_path(output);
                 FILE *df = fopen(temp_path, "w");
                 if (!df) {
-                    diag_error(NULL, 0, "cannot open output file '%s'",
-                               output);
+                    diag_error_c("IO003", NULL, 0, "cannot open output file '%s'",
+                                 output);
                     ok = false;
                 } else {
                     if (rule.len > 0 &&
                         fwrite(rule.data, 1, rule.len, df) != rule.len) {
-                        diag_error(NULL, 0, "cannot write output file '%s'",
-                                   output);
+                        diag_error_c("IO004", NULL, 0,
+                                     "cannot write output file '%s'",
+                                     output);
                         ok = false;
                     }
                     if (fclose(df) != 0) {
-                        diag_error(NULL, 0, "cannot write output file '%s'",
-                                   output);
+                        diag_error_c("IO004", NULL, 0,
+                                     "cannot write output file '%s'",
+                                     output);
                         ok = false;
                     }
                     if (ok && !outfile_commit(temp_path, output)) {
-                        diag_error(NULL, 0, "cannot write output file '%s'",
-                                   output);
+                        diag_error_c("IO004", NULL, 0,
+                                     "cannot write output file '%s'",
+                                     output);
                         ok = false;
                     }
                 }
@@ -3861,7 +3879,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
             } else if ((rule.len > 0 &&
                         fwrite(rule.data, 1, rule.len, stdout) != rule.len) ||
                        fflush(stdout) != 0) {
-                diag_error(NULL, 0, "cannot write to standard output");
+                diag_error_c("IO002", NULL, 0, "cannot write to standard output");
                 ok = false;
             }
         }
@@ -3872,16 +3890,16 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
 
     if (output) {
         if (ferror(out)) {
-            diag_error(NULL, 0, "cannot write output file '%s'", output);
+            diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
             ok = false;
         }
         if (fclose(out) != 0) {
-            diag_error(NULL, 0, "cannot write output file '%s'", output);
+            diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
             ok = false;
         }
         /* 成功后才替换目标文件；失败时保留原有输出 */
         if (ok && !outfile_commit(temp_path, output)) {
-            diag_error(NULL, 0, "cannot write output file '%s'", output);
+            diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
             ok = false;
         }
         if (!ok) {
@@ -3889,7 +3907,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         }
         free(temp_path);
     } else if (fflush(out) != 0) {
-        diag_error(NULL, 0, "cannot write to standard output");
+        diag_error_c("IO002", NULL, 0, "cannot write to standard output");
         return 1;
     }
     return ok ? 0 : 1;
@@ -3924,13 +3942,14 @@ int tatum_run_file(const char *input, const char *output,
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
     if (input && output && outfile_same(input, output)) {
-        diag_error(NULL, 0, "input and output are the same file '%s'", output);
+        diag_error_c("CL010", NULL, 0, "input and output are the same file '%s'",
+                     output);
         diag_unbind(prev);
         return 1;
     }
     FILE *in = fopen(input, "r");
     if (!in) {
-        diag_error(NULL, 0, "cannot open input file '%s'", input);
+        diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", input);
         diag_unbind(prev);
         return 1;
     }
