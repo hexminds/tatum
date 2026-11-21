@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.139
+version: 0.141
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5834,3 +5834,62 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 （`test_diag` 124、`gen_diag_codes` 7 条校验、`unit_dbg` 30、8 个 `golden_disasm_*`、
 4 个 `golden_cli_suppress_*`、`golden_cli_show_suppressed`）一一挂上。
 需求总数 87 → **89** 条 FR（含此前未计入 07 的），追溯覆盖 96 条。
+
+### 2026-11-21 ASan 树 + fuzz 复验：诊断体系改动零发现
+
+**为什么复验**：TC-082…084 这三批改的都是内存所有权与生命周期，而它们
+恰好都不在常规 ctest 的「语义断言」视野里——`diag.c` 把 32 个抑制计数槽
+**按值**嵌进 `Diag`（不再堆分配，但 `Diag` 有了栈上实例与文件级实例两处
+归属），`dbg.c` 把 `Diag` 提到进程级 `g_diag`，`tatum_run_*` 新增
+`finish_diag` 包住「出统计 → 解绑」的顺序，`disasm_run_file` 改了签名并
+多了三处 `show_suppressed` 早退（读失败 / 空文件 / 正常结束）。这类错误的
+形态是「越界读不改退出码也不改输出」，只有 ASan 看得见。
+
+**执行与结果**（ADR-0055 的 ASan 树，`build-asan/`）：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 构建 | `tools/build.sh --asan` | 15 秒增量重建（`diag.c`/`preproc.c`/`dbg.c`/`cli.c`/`disasm_cmd.c`） |
+| fuzz 长跑 | `fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe --iterations 3000` | **3000/3000 ok**，134.7 秒，零 sanitizer 报告 |
+| 全量 ctest | `ctest --test-dir build-asan -C Debug` | **262/262 通过**，55 秒 |
+| 反汇编专项 | 临时脚本（不入库）1200 轮随机字节 | **1200/1200 ok**，零发现 |
+
+**跑全量 ASan ctest 是故意越出 D6 的**。ADR-0055 D6 写的是「ASan 树不跑
+全套，16 个单测可执行文件在插桩下慢一个数量级且收益低」。实测不成立：
+同一台机器、同一批用例，常规树 Debug 38.6 秒 / Release 30.5 秒，ASan
+Debug **55 秒**——约 1.4–1.8 倍，不是数量级。`test_lang_asm`（8588 项）与
+`test_lang_disasm`（1602 项）在 ASan 下仍是秒级，Python 黑盒用例的瓶颈是
+进程启动而不是插桩。也就是说 D6 的**结论（默认不跑全套）可以保留**、但
+**理由要改**——真正的理由是「收益低」（语义断言不查内存），不是「慢」。
+本批不改 ADR，只把实测写在这里，供 §6 复审条件二/四触发时参考。
+
+常规树基线同时复确认：Debug 38.6 秒 262/262、Release 30.5 秒 262/262
+（改的是两份文档，测试数字不变）。
+
+**发现一个覆盖缺口**：`fuzz_smoke` 的 `combos` 只有
+`("lang","bin")`/`("preproc","bin")`/`("lang","elf64")` 三种，喂的全是
+**汇编源码**——`--disasm` 一支一次都没被 fuzz 打过，而这一轮的改动恰恰
+全在 `disasm_cmd.c`。补的临时脚本按「0–4096 字节随机 blob（纯随机 /
+前缀密集 / 两者混合 / 重复 `endbr64`）× 三个位宽 × 随机 `--base` ×
+随机抑制组合（含 `DS`/`IO` 前缀形态）× `--show-suppressed` 开与关」，
+外加每 97 轮插一次「不存在的文件」把 `read_all` 失败那条早退也走到；
+空文件由 blob 长度为 0 的分支覆盖。
+
+**教训**：`ASan 全绿` 只说明**被跑到的那部分**干净。判这条之前先问
+「fuzz 到底喂了哪几条路径」，否则一次「零发现」记录的其实是不存在覆盖。
+长期覆盖要另立卡把反汇编维度并进 `fuzz_smoke`（改 `combos` + 按模式换
+判据即可，约 40 行），本批只留临时脚本与这条结论。
+
+**已知边界，不许含糊**：Windows 版 ASan **没有 LSan**，不做泄漏检测。
+所以「3000 轮零发现」覆盖的是越界读写、use-after-free、栈/全局溢出，
+**不覆盖内存泄漏**。
+
+**环境噪声（第二次遇上）**：全量 ASan ctest 首跑 261/262，`unit_python`
+因 `tests/golden/_temp_*.tmp` 积了 **43 个**（与上一轮同一个数字）触发
+宿主批量删除闸而失败；手工分四批清掉后 `unit_python` 21 秒通过、
+紧接着的全量复跑 **262/262**、跑完残留 0。判据仍是那行
+`SAFE_DELETE_BULK_CONFIRM_REQUIRED`，不是断言失败（`09-operations.md` §3）。
+
+**顺带修正的过期数字**：`development-status.md` 的「关键数字」里
+`test_diag` 还写着 100（实际 124）、受控文档 110 / 1820 处引用 / ADR 58
+（实测 112 / 1880 / 59）。
