@@ -22,6 +22,9 @@ from gen_cpu_tables import FEATURES, feat_ident
 TOOLS_DIR = Path(__file__).resolve().parent
 DAT_PATH = TOOLS_DIR / "insns.dat"
 OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
+# 清单交叉引用的访问分类表（ADR-0065 D3）：与 insns.dat 配对，
+# 缺项/字母个数不符/可访存位置写 `-` 一律拒绝生成。
+ACC_PATH = TOOLS_DIR / "xref_access.dat"
 
 # ---------------------------------------------------------------------------
 # 词汇表
@@ -585,6 +588,110 @@ def fail(line: int, msg: str) -> None:
     where = "%s:%d" % (DAT_PATH.name, line) if line else DAT_PATH.name
     sys.stderr.write("gen_insn_tables.py: %s: %s\n" % (where, msg))
     sys.exit(1)
+
+
+def acc_fail(line: int, msg: str) -> None:
+    where = "%s:%d" % (ACC_PATH.name, line) if line else ACC_PATH.name
+    sys.stderr.write("gen_insn_tables.py: %s: %s\n" % (where, msg))
+    sys.exit(1)
+
+
+# 访问类字母 -> 3 位编码（与 lang_asm.c 的 RefAccess 一致：0 不适用、
+# 1 读、2 写、3 读改写、4 取地址）。顺序变了要同步改 C 侧枚举。
+ACC_CODE = {"-": 0, "r": 1, "w": 2, "x": 3, "a": 4}
+
+
+def mem_capable(word: str) -> bool:
+    """该类型词能否是内存操作数。gpr/向量族（K_GPATH）的「仅寄存器」
+    由标志位表达，其余由 mem_w 表达（0 = 不允许内存）。"""
+    _ident, _comment, kind, flags, _w, _code, mem_w = TYPE_WORDS[word][:7]
+    if kind == 1:  # K_GPATH：gpr 族，寄存器与内存共用同一条目
+        return not (flags & 2)
+    return mem_w != 0
+
+
+def load_xref_access(per_mn: dict[str, set[int]]) -> dict[tuple[str, int], list[int]]:
+    """解析 tools/xref_access.dat（ADR-0065 D3）并做结构校验。
+
+    per_mn：助记符 -> 该助记符在 insns.dat 里出现过的操作数个数集合；
+    多于一种时键必须写成 `助记符:个数`。"""
+    if not ACC_PATH.exists():
+        acc_fail(0, "missing access table (%s)" % ACC_PATH.name)
+    table: dict[tuple[str, int], list[int]] = {}
+    seen_line: dict[tuple[str, int], int] = {}
+    for no, raw in enumerate(ACC_PATH.read_text(encoding="utf-8").splitlines(),
+                             1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            acc_fail(no, "expected `<mnemonic>[:<nops>] <letters...>`")
+        key_text = parts[0]
+        nops: int | None = None
+        if ":" in key_text:
+            mn, _, num = key_text.partition(":")
+            if not num.isdigit():
+                acc_fail(no, "operand count must be decimal in '%s'" % key_text)
+            nops = int(num)
+        else:
+            mn = key_text
+        mn = mn.lower()
+        if mn not in per_mn:
+            acc_fail(no, "unknown mnemonic '%s'" % mn)
+        if nops is None:
+            if len(per_mn[mn]) > 1:
+                acc_fail(no, "'%s' has %d operand counts; write '%s:<n>'"
+                         % (mn, len(per_mn[mn]), mn))
+            nops = next(iter(per_mn[mn]))
+        elif nops not in per_mn[mn]:
+            acc_fail(no, "'%s' never has %d operands" % (mn, nops))
+        letters: list[int] = []
+        for tok in parts[1:]:
+            for ch in tok:
+                if ch not in ACC_CODE:
+                    acc_fail(no, "unknown access letter '%s'" % ch)
+                letters.append(ACC_CODE[ch])
+        if len(letters) != nops:
+            acc_fail(no, "'%s' has %d operands but %d letters"
+                     % (key_text, nops, len(letters)))
+        key = (mn, nops)
+        if key in seen_line:
+            acc_fail(no, "duplicate entry for '%s' (first at line %d)"
+                     % (key_text, seen_line[key]))
+        seen_line[key] = no
+        table[key] = letters
+    return table
+
+
+def pack_xref_acc(forms: list[Form]) -> list[int]:
+    """把访问表摊到每个形式上（ADR-0065 D4）：4 个操作数 × 3 位。"""
+    per_mn: dict[str, set[int]] = {}
+    for f in forms:
+        per_mn.setdefault(f.mn.lower(), set()).add(len(f.ops))
+    table = load_xref_access(per_mn)
+
+    accs: list[int] = []
+    for f in forms:
+        letters = table.get((f.mn.lower(), len(f.ops)))
+        if letters is None:
+            for i, o in enumerate(f.ops):
+                if mem_capable(o):
+                    acc_fail(0, "%s:%d: form '%s' has a memory operand at "
+                             "position %d but no access entry"
+                             % (DAT_PATH.name, f.line, f.mn, i + 1))
+            accs.append(0)
+            continue
+        for i, o in enumerate(f.ops):
+            if mem_capable(o) and letters[i] == 0:
+                acc_fail(0, "%s:%d: form '%s' operand %d can be memory but its "
+                         "access letter is '-'"
+                         % (DAT_PATH.name, f.line, f.mn, i + 1))
+        packed = 0
+        for i, c in enumerate(letters):
+            packed |= c << (3 * i)
+        accs.append(packed)
+    return accs
 
 
 def feat_expr(keys: tuple[str, ...] | None) -> str:
@@ -1491,6 +1598,10 @@ typedef struct {
                               * 形式（操作数也兼容）。反汇编对这类长立即数
                               * 必须输出 `strict <w>`，否则重编会择优变短
                               * （TC-070 / ADR-0054 D8） */
+    unsigned short acc;   /* 每个操作数的访问类（ADR-0065）：3 位一档，
+                           * 第 i 个操作数取 (acc >> (3*i)) & 7，
+                           * 0=不适用 1=R 2=W 3=RW 4=A；
+                           * 数据源 tools/xref_access.dat */
     CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
 } InsnForm;
 
@@ -1504,7 +1615,7 @@ typedef struct {
 """
 
 
-def generate(forms: list[Form]) -> str:
+def generate(forms: list[Form], accs: list[int]) -> str:
     lines = [HEADER]
 
     # 操作数类型词枚举：取值顺序即 TYPE_WORDS 声明顺序（表数据依赖
@@ -1555,7 +1666,7 @@ def generate(forms: list[Form]) -> str:
         mn_groups.setdefault(f.mn, []).append(idx)
 
     lines.append("static const InsnForm INSN_FORMS[] = {\n")
-    for f in forms:
+    for fidx, f in enumerate(forms):
         ops = [OPERAND_TYPES[o] for o in f.ops] + ["0"] * (4 - len(f.ops))
         fix = ["0x%02X" % b for b in f.fix] + ["0"] * (4 - len(f.fix))
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
@@ -1573,6 +1684,7 @@ def generate(forms: list[Form]) -> str:
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
                      ".er = %d, .sae = %d, .suffix = 0x%02X, "
                      ".imm_short = %d, "
+                     ".acc = 0x%03X, "
                      ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
@@ -1587,7 +1699,7 @@ def generate(forms: list[Form]) -> str:
                         f.bcst,
                         f.er, f.sae, f.suffix,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
-                        feat_expr(f.feat), f.mn))
+                        accs[fidx], feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍
@@ -1661,7 +1773,8 @@ static const InsnDef *insn_db_lookup(const char *mn) {
 
 def main() -> int:
     forms = parse()
-    text = generate(forms)
+    accs = pack_xref_acc(forms)
+    text = generate(forms, accs)
     OUT_PATH.write_text(text, encoding="utf-8", newline="\n")
     mnemonics = len({f.mn for f in forms})
     print("generated %s: %d mnemonics, %d forms"

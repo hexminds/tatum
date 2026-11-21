@@ -23,6 +23,7 @@ insn_tables_gen 调用。
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -35,7 +36,48 @@ HEADER = ROOT / "src" / "lang_insn_tables.h"
 CPU_HEADER = ROOT / "src" / "lang_cpu_tables.h"
 
 GEN_FILES = ("gen_insn_tables.py", "gen_cpu_tables.py", "insns.dat",
-             "cpus.dat", "regs.dat")
+             "cpus.dat", "regs.dat", "xref_access.dat")
+
+# 追加的合成数据行不是真实指令，访问分类表里自然没有它们；生成器要求
+# 「可访存的形式必须有访问类」（ADR-0065 D3），这里按行的操作数个数补
+# 一条全 `x` 的存根——`x` 只是占位，用例断言的是其它字段。
+_ENC_FIRST = ("FIXED", "GPR", "VEX", "EVEX", "SSE", "3DNOW", "MOFFS",
+              "FAR", "ENTER", "BR", "void")
+
+
+def _stub_letter(nops: int) -> str:
+    return " ".join(["x"] * nops)
+
+
+def _access_stubs(rows: str) -> str:
+    """为 rows 里出现的每个 (助记符, 操作数个数) 生成访问表存根。"""
+    groups: dict[str, list[str]] = {}
+    lines: list[str] = []
+    seen: set[str] = set()
+    for raw in rows.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        head = parts[0]
+        if head == "$group":
+            name, _, rest = line.partition("{")
+            groups[name.split()[1]] = re.findall(r"(\w+)\s*:", rest)
+            continue
+        if len(parts) < 2:
+            continue
+        ops_field = parts[1]
+        if ops_field.split(".")[0] in _ENC_FIRST:
+            nops = 0
+        else:
+            nops = len(ops_field.split(","))
+        names = groups.get(head[1:], [head[1:]]) if head.startswith("$") else [head]
+        for mn in names:
+            stub = "%s:%d %s" % (mn, nops, _stub_letter(nops))
+            if nops and stub not in seen:
+                seen.add(stub)
+                lines.append(stub)
+    return "\n".join(lines) + ("\n" if lines else "")
 
 # (描述, 追加到 insns.dat 末尾的数据行, 期望出现在错误消息中的片段；
 #  片段为 None 时只要求干净失败)
@@ -201,9 +243,15 @@ def check_cpu_consistency() -> list[str]:
 
 
 def _gen_with_rows(rows: str, t: Path) -> subprocess.CompletedProcess:
-    """在临时目录 t 中用追加了 rows 的 insns.dat 运行生成器。"""
+    """在临时目录 t 中用追加了 rows 的 insns.dat 运行生成器。
+
+    同时补上合成助记符的访问表存根——否则生成器会先因为没有访问类而
+    失败，掩盖用例真正要断言的校验（ADR-0065 D3）。"""
     data = (TOOLS / "insns.dat").read_text(encoding="utf-8") + "\n" + rows + "\n"
     (t / "tools" / "insns.dat").write_text(data, encoding="utf-8")
+    acc = t / "tools" / "xref_access.dat"
+    acc.write_text(acc.read_text(encoding="utf-8") + _access_stubs(rows),
+                   encoding="utf-8")
     return _run_gen(t / "tools")
 
 
@@ -246,6 +294,40 @@ def check_good_row(desc: str, row: str, expect: str | None) -> list[str]:
     return problems
 
 
+def check_access_coverage() -> list[str]:
+    """访问分类表的覆盖率护栏（ADR-0065 D3）：删掉一条、或把可访存位置的
+    字母改成 `-`，生成器都必须拒绝。"""
+    problems: list[str] = []
+    cases = (
+        ("删掉一条访问分类", "mov", None),
+        ("可访存位置写成 '-'", "mov", "- -"),
+    )
+    for desc, mn, value in cases:
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            _copy_tools(t)
+            acc = t / "tools" / "xref_access.dat"
+            text = acc.read_text(encoding="utf-8")
+            hits = [ln for ln in text.splitlines()
+                    if ln.split() and ln.split()[0] == mn]
+            if len(hits) != 1:
+                problems.append("%s: cannot locate '%s' in the table"
+                                % (desc, mn))
+                continue
+            if value is None:
+                broken = text.replace(hits[0] + "\n", "")
+            else:
+                broken = text.replace(hits[0], "%-20s %s" % (mn, value))
+            acc.write_text(broken, encoding="utf-8")
+            proc = _run_gen(t / "tools")
+            if proc.returncode == 0:
+                problems.append("%s: generator accepted the broken table" % desc)
+            elif "access" not in proc.stderr:
+                problems.append("%s: unexpected error: %s"
+                                % (desc, proc.stderr.strip()))
+    return problems
+
+
 def main() -> int:
     problems = check_insn_consistency()
     problems += check_cpu_consistency()
@@ -253,6 +335,7 @@ def main() -> int:
         problems.extend(check_bad_row(desc, row, expect))
     for desc, row, expect in GOOD_ROWS:
         problems.extend(check_good_row(desc, row, expect))
+    problems += check_access_coverage()
 
     for problem in problems:
         sys.stderr.write("check_insn_tables: %s\n" % problem)

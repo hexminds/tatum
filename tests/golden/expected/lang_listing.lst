@@ -21,7 +21,7 @@ msg               010C  .text  12
 
 ; xref (1)
 symbol            refs
-msg               6:13
+msg               6:13 A
 
 ; stats (1 section)
 name              size  stmts  insns   data

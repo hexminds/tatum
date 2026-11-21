@@ -14841,7 +14841,7 @@ static void run_tests(void) {
         /* 只有 msg 被引用（start 只被定义，不进 xref） */
         l = list_nth_line(t, 18);
         CHECK(l && strncmp(l, "msg", 3) == 0 &&
-              line_ends_with(l, "4:13")); /* 4 行 13 列：`mov dx, msg` 的
+              line_ends_with(l, "4:13 A")); /* 4 行 13 列：`mov dx, msg` 的
                                            * `msg` 起始列（ADR-0062 D2） */
         /* 统计附录（ADR-0060）：按节头定位，不写死行号 */
         {
@@ -15137,7 +15137,7 @@ static void run_tests(void) {
             CHECK(xr > 0);
             l = list_nth_line(t, (size_t)xr + 2);
             CHECK(l && strncmp(l, "start", 5) == 0 &&
-                  line_ends_with(l, "5:8, 9"));
+                  line_ends_with(l, "5:8 A, 9 A"));
         }
         /* 标记不产生语句：`.text` 里 1 条标签 + 3 条数据，`bits 16` 进总计 */
         {
@@ -15202,7 +15202,7 @@ static void run_tests(void) {
             CHECK(xr > 0);
             l = list_nth_line(t, (size_t)xr + 2);
             CHECK(l && strncmp(l, "start", 5) == 0 &&
-                  line_ends_with(l, "5:8, 9"));
+                  line_ends_with(l, "5:8 A, 9 A"));
         }
         sbuf_free(&lst);
     }
@@ -15227,7 +15227,7 @@ static void run_tests(void) {
             CHECK(xr > 0);
             l = list_nth_line(t, (size_t)xr + 2);
             /* 顶层 %rep 不是宏体：引用仍给 `行:列` */
-            CHECK(l && line_ends_with(l, "3:8"));
+            CHECK(l && line_ends_with(l, "3:8 A"));
         }
         sbuf_free(&lst);
     }
@@ -15283,13 +15283,98 @@ static void run_tests(void) {
         xref = strstr(t, "; xref (3)");
         CHECK(xref != NULL);
         /* A 与 B 的最小引用行都是 5，按首次引用序：A 在前 */
-        pa = xref ? strstr(xref, "A                 5:8, 6:8") : NULL;
-        pb = xref ? strstr(xref, "B                 5:12") : NULL;
+        pa = xref ? strstr(xref, "A                 5:8 A, 6:8 A") : NULL;
+        pb = xref ? strstr(xref, "B                 5:12 A") : NULL;
         CHECK(pa != NULL);
         CHECK(pb != NULL);
         CHECK(pa && pb && pa < pb);
         /* `dw C - C` 同一行引用 C 两次，两个列各记一条（ADR-0062 D3） */
-        CHECK(xref && strstr(xref, "C                 7:8, 7:12\n") != NULL);
+        CHECK(xref && strstr(xref, "C                 7:8 A, 7:12 A\n")
+              != NULL);
+        sbuf_free(&lst);
+    }
+
+    /* ---------------- xref 的访问分类（ADR-0065 / TC-096） ----------------
+     * 逐类钉住：`W` 只给「指令不读这个值」的目的，算术/逻辑/移位/位测
+     * 的读改写是 `RW`，`cmp`/`test`/`push`/`bt` 只读，`lea` 的内存操作数
+     * 与立即数、数据初值、跳转目标都是 `A`（取地址，不访存）。 */
+    {
+        static const char src[] = "bits 16\n"
+                                  "msg: dw 0\n"
+                                  "    mov ax, [msg]\n"
+                                  "    mov [msg], ax\n"
+                                  "    add word [msg], 1\n"
+                                  "    cmp word [msg], 1\n"
+                                  "    push word [msg]\n"
+                                  "    lea bx, [msg]\n"
+                                  "    jmp msg\n"
+                                  "    xchg ax, [msg]\n"
+                                  "    bts word [msg], 1\n"
+                                  "    bt word [msg], 1\n"
+                                  "    imul ax, [msg]\n"
+                                  "    mov ax, msg\n"
+                                  "    dw msg\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(t && strstr(t, "3:14 R, 4:10 W, 5:15 RW, 6:15 R, 7:16 R, "
+                             "8:14 A, 9:9 A, 10:15 RW, 11:15 RW, 12:14 R, "
+                             "13:15 R, 14:13 A, 15:8 A") != NULL);
+        sbuf_free(&lst);
+    }
+    {
+        /* 向量与 x87：`/s` 存储形式是 W，`/r` 装载是 R；`fld`/`fistp` 与
+         * `fadd`/`fild` 分别落在读与写两侧；64 位的 `[msg]` 走 RIP 相对
+         * 回填路径（`RipFix` 要带着访问类走到求值时刻）。 */
+        static const char src[] = "bits 64\n"
+                                  "msg: dq 0\n"
+                                  "    movaps xmm0, [msg]\n"
+                                  "    movaps [msg], xmm0\n"
+                                  "    punpcklbw xmm0, [msg]\n"
+                                  "    pshufd xmm0, [msg], 1\n"
+                                  "    shufps xmm0, [msg], 1\n"
+                                  "    comiss xmm0, [msg]\n"
+                                  "    vaddps ymm0, ymm1, [msg]\n"
+                                  "    vmovaps [msg], ymm0\n"
+                                  "    fld dword [msg]\n"
+                                  "    fstp dword [msg]\n"
+                                  "    fadd dword [msg]\n"
+                                  "    fild word [msg]\n"
+                                  "    fistp word [msg]\n"
+                                  "    setz [msg]\n"
+                                  "    pop qword [msg]\n"
+                                  "    mov rax, msg\n"
+                                  "    jmp msg\n";
+        SBuf        lst;
+        bool        ok = asm_listing(src, LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(t && strstr(t, "3:19 R, 4:13 W, 5:22 R, 6:19 R, 7:19 R, "
+                             "8:19 R, 9:25 R, 10:14 W, 11:16 R, 12:17 W, "
+                             "13:17 R, 14:16 R, 15:17 W, 16:11 W, 17:16 W, "
+                             "18:14 A, 19:9 A") != NULL);
+        sbuf_free(&lst);
+    }
+    {
+        /* 宏体里的读与写映射到**同一个调用点行**（宏体内没有列）：
+         * 两条都要留（ADR-0065 D5），`R` 在 `W` 之前。 */
+        SBuf        lst;
+        bool        ok = asm_listing("%line 1 \"s.asm\"\n"
+                                     "bits 16\n"
+                                     "%line 2 \"s.asm\"\n"
+                                     "msg: dw 0\n"
+                                     "%line 3 \"s.asm\" \"%w\"\n"
+                                     "    mov ax, [msg]\n"
+                                     "%line 3 \"s.asm\" \"%w\"\n"
+                                     "    mov [msg], ax\n",
+                                     LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(t && strstr(t, "msg               3 R, 3 W\n") != NULL);
         sbuf_free(&lst);
     }
     {

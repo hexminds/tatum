@@ -1,0 +1,964 @@
+# 清单交叉引用（xref）的访问分类表（ADR-0065 D3）
+#
+# 键  <助记符>[:<操作数个数>]
+#     同一助记符有多个操作数个数（imul/fadd/retn/vmovsd…）时必须写
+#     `助记符:个数`；只有一种时写裸助记符。两种写法混用会被生成器拒绝。
+# 值  每个操作数一个字母，按源码书写顺序（目的在前）：
+#       r  读：该操作数指向的内存被读
+#       w  写：被写，且指令不读它
+#       x  读改写：先读后写
+#       a  只取地址/只作用于缓存行，不读写数据（lea 的内存操作数、
+#          prefetch/clflush 一类）
+#       -  该位置不可能是内存操作数（立即数、纯寄存器）
+#
+# 覆盖：某个形式在某位置可以是内存操作数时，该组合必须有一条；
+#       操作数全是立即数/寄存器的组合不必登记（生成器自动填 `-`，
+#       那里的符号引用由「立即数一律记 A」的规则处理）。
+#       tools/gen_insn_tables.py 会拒绝：缺项、字母个数与操作数个数不符、
+#       可访存的位置写 `-`、同一个键写两遍。
+#
+# 口径（ADR-0065 D2）：
+#   - `w` 只给「指令不读这个值」的目的（mov/setcc/pop/pxor 一类整值覆盖）；
+#     算术与逻辑的目的会读旧值，一律 `x`。
+#   - 分支/调用目标与 `lea` 的内存操作数是 `a` 而非 `r`：它们不访存。
+#   - x87 的内存形式只有「读」与「写」两档：fld/fadd/fcom 读，
+#     fst/fstp/fistp/fisttp 写；st(0) 的隐含读写不进表（没有名字可记）。
+#   - 立即数位置写 `-`：立即数里的符号一律记 `A`，不查表。
+
+adc                  x r
+adcx                 - r
+add                  x r
+addpd                - r
+addps                - r
+addsd                - r
+addss                - r
+addsubpd             - r
+addsubps             - r
+adox                 - r
+aesdec               - r
+aesdeclast           - r
+aesenc               - r
+aesenclast           - r
+aesimc               - r
+aeskeygenassist      - r -
+and                  x r
+andn                 - - r
+andnpd               - r
+andnps               - r
+andpd                - r
+andps                - r
+arpl                 x -
+bextr                - r -
+blendpd              - r -
+blendps              - r -
+blendvpd             - r
+blendvps             - r
+blsi                 - r
+blsmsk               - r
+blsr                 - r
+bsf                  - r
+bsr                  - r
+bt                   r -
+btc                  x -
+btr                  x -
+bts                  x -
+bzhi                 - r -
+call                 r
+clflush              a
+clflushopt           a
+clrssbsy             x
+clwb                 a
+cmova                - r
+cmovae               - r
+cmovb                - r
+cmovbe               - r
+cmovc                - r
+cmove                - r
+cmovg                - r
+cmovge               - r
+cmovl                - r
+cmovle               - r
+cmovna               - r
+cmovnae              - r
+cmovnb               - r
+cmovnbe              - r
+cmovnc               - r
+cmovne               - r
+cmovng               - r
+cmovnge              - r
+cmovnl               - r
+cmovnle              - r
+cmovno               - r
+cmovnp               - r
+cmovns               - r
+cmovnz               - r
+cmovo                - r
+cmovp                - r
+cmovpe               - r
+cmovpo               - r
+cmovs                - r
+cmovz                - r
+cmp                  r r
+cmppd                - r -
+cmpps                - r -
+cmpsd                - r -
+cmpss                - r -
+cmpxchg              x -
+cmpxchg16b           x
+cmpxchg8b            x
+comisd               - r
+comiss               - r
+crc32                - r
+cvtdq2pd             - r
+cvtdq2ps             - r
+cvtpd2dq             - r
+cvtpd2pi             - r
+cvtpd2ps             - r
+cvtpi2pd             - r
+cvtpi2ps             - r
+cvtps2dq             - r
+cvtps2pd             - r
+cvtps2pi             - r
+cvtsd2si             - r
+cvtsd2ss             - r
+cvtsi2sd             - r
+cvtsi2ss             - r
+cvtss2sd             - r
+cvtss2si             - r
+cvttpd2dq            - r
+cvttpd2pi            - r
+cvttps2dq            - r
+cvttps2pi            - r
+cvttsd2si            - r
+cvttss2si            - r
+dec                  x
+div                  r
+divpd                - r
+divps                - r
+divsd                - r
+divss                - r
+dppd                 - r -
+dpps                 - r -
+extractps            w - -
+fadd:1               r
+fcom:1               r
+fcomp:1              r
+fdiv:1               r
+fdivr:1              r
+fiadd                r
+fidiv                r
+fidivr               r
+fild                 r
+fimul                r
+fist                 w
+fistp                w
+fisttp               w
+fisub                r
+fisubr               r
+fld                  r
+fldcw                r
+fldenv               r
+fmul:1               r
+fnsave               w
+fnstcw               w
+fnstenv              w
+fnstsw:1             w
+frstor               r
+fsave                w
+fst                  w
+fstenv               w
+fstp                 w
+fstsw:1              w
+fsub:1               r
+fsubr:1              r
+fxrstor              r
+fxrstor64            r
+fxsave               w
+fxsave64             w
+gf2p8affineinvqb     - r -
+gf2p8affineqb        - r -
+gf2p8mulb            - r
+haddpd               - r
+haddps               - r
+hsubpd               - r
+hsubps               - r
+idiv                 r
+imul:1               r
+imul:2               - r
+imul:3               - r -
+inc                  x
+insertps             - r -
+invept               - r
+invvpid              - r
+jmp                  r
+kmovb                w r
+kmovd                w r
+kmovq                w r
+kmovw                w r
+lar                  - r
+lddqu                - r
+ldmxcsr              r
+lds                  - r
+lea                  - a
+les                  - r
+lfs                  - r
+lgs                  - r
+lsl                  - r
+lss                  - r
+lzcnt                - r
+maxpd                - r
+maxps                - r
+maxsd                - r
+maxss                - r
+minpd                - r
+minps                - r
+minsd                - r
+minss                - r
+mov                  w r
+movapd               w r
+movaps               w r
+movbe                w r
+movd                 w r
+movddup              - r
+movdqa               w r
+movdqu               w r
+movhpd               w r
+movhps               w r
+movlpd               w r
+movlps               w r
+movntdq              w -
+movntdqa             - r
+movnti               w -
+movntq               w -
+movntsd              w -
+movntss              w -
+movq                 w r
+movsd                w r
+movshdup             - r
+movsldup             - r
+movss                w r
+movsx                - r
+movsxd               - r
+movupd               w r
+movups               w r
+movzx                - r
+mpsadbw              - r -
+mul                  r
+mulpd                - r
+mulps                - r
+mulsd                - r
+mulss                - r
+mulx                 - - r
+neg                  x
+not                  x
+or                   x r
+orpd                 - r
+orps                 - r
+pabsb                - r
+pabsd                - r
+pabsw                - r
+packssdw             - r
+packsswb             - r
+packusdw             - r
+packuswb             - r
+paddb                - r
+paddd                - r
+paddq                - r
+paddsb               - r
+paddsw               - r
+paddusb              - r
+paddusw              - r
+paddw                - r
+palignr              - r -
+pand                 - r
+pandn                - r
+pavgb                - r
+pavgusb              - r
+pavgw                - r
+pblendvb             - r
+pblendw              - r -
+pclmulqdq            - r -
+pcmpeqb              - r
+pcmpeqd              - r
+pcmpeqq              - r
+pcmpeqw              - r
+pcmpestri            - r -
+pcmpestrm            - r -
+pcmpgtb              - r
+pcmpgtd              - r
+pcmpgtw              - r
+pcmpistri            - r -
+pcmpistrm            - r -
+pdep                 - - r
+pext                 - - r
+pextrb               w - -
+pextrd               w - -
+pextrq               w - -
+pf2id                - r
+pf2iw                - r
+pfacc                - r
+pfadd                - r
+pfcmpeq              - r
+pfcmpge              - r
+pfcmpgt              - r
+pfmax                - r
+pfmin                - r
+pfmul                - r
+pfnacc               - r
+pfpnacc              - r
+pfrcp                - r
+pfrcpit1             - r
+pfrcpit2             - r
+pfrsqit1             - r
+pfrsqrt              - r
+pfsub                - r
+pfsubr               - r
+phaddd               - r
+phaddsw              - r
+phaddw               - r
+phminposuw           - r
+phsubd               - r
+phsubsw              - r
+phsubw               - r
+pi2fd                - r
+pi2fw                - r
+pinsrb               - r -
+pinsrd               - r -
+pinsrq               - r -
+pinsrw               - r -
+pmaddubsw            - r
+pmaddwd              - r
+pmaxsb               - r
+pmaxsd               - r
+pmaxsw               - r
+pmaxub               - r
+pmaxud               - r
+pmaxuw               - r
+pminsb               - r
+pminsd               - r
+pminsw               - r
+pminub               - r
+pminud               - r
+pminuw               - r
+pmovsxbd             - r
+pmovsxbq             - r
+pmovsxbw             - r
+pmovsxdq             - r
+pmovsxwd             - r
+pmovsxwq             - r
+pmovzxbd             - r
+pmovzxbq             - r
+pmovzxbw             - r
+pmovzxdq             - r
+pmovzxwd             - r
+pmovzxwq             - r
+pmuldq               - r
+pmulhrsw             - r
+pmulhrw              - r
+pmulhuw              - r
+pmulhw               - r
+pmulld               - r
+pmullw               - r
+pmuludq              - r
+pop                  w
+popcnt               - r
+por                  - r
+prefetch             a
+prefetchnta          a
+prefetcht0           a
+prefetcht1           a
+prefetcht2           a
+prefetchw            a
+prefetchwt1          a
+psadbw               - r
+pshufb               - r
+pshufd               - r -
+pshufhw              - r -
+pshuflw              - r -
+pshufw               - r -
+psignb               - r
+psignd               - r
+psignw               - r
+pslld                - r
+psllq                - r
+psllw                - r
+psrad                - r
+psraw                - r
+psrld                - r
+psrlq                - r
+psrlw                - r
+psubb                - r
+psubd                - r
+psubq                - r
+psubsb               - r
+psubsw               - r
+psubusb              - r
+psubusw              - r
+psubw                - r
+pswapd               - r
+ptest                - r
+punpckhbw            - r
+punpckhdq            - r
+punpckhqdq           - r
+punpckhwd            - r
+punpcklbw            - r
+punpckldq            - r
+punpcklqdq           - r
+punpcklwd            - r
+push                 r
+pxor                 - r
+rcl                  x -
+rcr                  x -
+rol                  x -
+ror                  x -
+rorx                 - r -
+roundpd              - r -
+roundps              - r -
+roundsd              - r -
+roundss              - r -
+rstorssp             x
+sal                  x -
+sar                  x -
+sarx                 - r -
+sbb                  x r
+seta                 w
+setae                w
+setb                 w
+setbe                w
+setc                 w
+sete                 w
+setg                 w
+setge                w
+setl                 w
+setle                w
+setna                w
+setnae               w
+setnb                w
+setnbe               w
+setnc                w
+setne                w
+setng                w
+setnge               w
+setnl                w
+setnle               w
+setno                w
+setnp                w
+setns                w
+setnz                w
+seto                 w
+setp                 w
+setpe                w
+setpo                w
+sets                 w
+setz                 w
+sha1msg1             - r
+sha1msg2             - r
+sha1nexte            - r
+sha1rnds4            - r -
+sha256msg1           - r
+sha256msg2           - r
+sha256rnds2          - r
+shl                  x -
+shld                 x - -
+shlx                 - r -
+shr                  x -
+shrd                 x - -
+shrx                 - r -
+shufpd               - r -
+shufps               - r -
+sqrtpd               - r
+sqrtps               - r
+sqrtsd               - r
+sqrtss               - r
+stmxcsr              w
+sub                  x r
+subpd                - r
+subps                - r
+subsd                - r
+subss                - r
+test                 r -
+tzcnt                - r
+ucomisd              - r
+ucomiss              - r
+unpckhpd             - r
+unpckhps             - r
+unpcklpd             - r
+unpcklps             - r
+vaddpd               - - r
+vaddps               - - r
+vaddsd               - - r
+vaddss               - - r
+vaddsubpd            - - r
+vaddsubps            - - r
+vaesdec              - - r
+vaesdeclast          - - r
+vaesenc              - - r
+vaesenclast          - - r
+vaesimc              - r
+vaeskeygenassist     - r -
+valignd              - - r -
+valignq              - - r -
+vandnpd              - - r
+vandnps              - - r
+vandpd               - - r
+vandps               - - r
+vbroadcastsd         - r
+vbroadcastss         - r
+vcmppd               - - r -
+vcmpps               - - r -
+vcmpsd               - - r -
+vcmpss               - - r -
+vcomisd              - r
+vcomiss              - r
+vcompresspd          w -
+vcompressps          w -
+vcvtdq2pd            - r
+vcvtdq2ps            - r
+vcvtpd2dq            - r
+vcvtpd2ps            - r
+vcvtpd2qq            - r
+vcvtpd2udq           - r
+vcvtpd2uqq           - r
+vcvtph2ps            - r
+vcvtps2dq            - r
+vcvtps2pd            - r
+vcvtps2ph            w - -
+vcvtps2qq            - r
+vcvtps2uqq           - r
+vcvtqq2pd            - r
+vcvtqq2ps            - r
+vcvtsd2si            - r
+vcvtsd2ss            - - r
+vcvtsi2sd            - - r
+vcvtsi2ss            - - r
+vcvtss2sd            - - r
+vcvtss2si            - r
+vcvttpd2dq           - r
+vcvttpd2qq           - r
+vcvttpd2udq          - r
+vcvttpd2uqq          - r
+vcvttps2dq           - r
+vcvttps2qq           - r
+vcvttps2uqq          - r
+vcvttsd2si           - r
+vcvttss2si           - r
+vcvtudq2pd           - r
+vcvtuqq2pd           - r
+vcvtuqq2ps           - r
+vdbpsadbw            - - r -
+vdivpd               - - r
+vdivps               - - r
+vdivsd               - - r
+vdivss               - - r
+vexp2pd              - r
+vexp2ps              - r
+vexpandpd            - r
+vexpandps            - r
+vextractf128         w - -
+vextractf64x2        w - -
+vextracti128         w - -
+vfmadd132pd          - - r
+vfmadd132ps          - - r
+vfmadd132sd          - - r
+vfmadd132ss          - - r
+vfmadd213pd          - - r
+vfmadd213ps          - - r
+vfmadd213sd          - - r
+vfmadd213ss          - - r
+vfmadd231pd          - - r
+vfmadd231ps          - - r
+vfmadd231sd          - - r
+vfmadd231ss          - - r
+vfmaddsub132pd       - - r
+vfmaddsub132ps       - - r
+vfmaddsub213pd       - - r
+vfmaddsub213ps       - - r
+vfmaddsub231pd       - - r
+vfmaddsub231ps       - - r
+vfmsub132pd          - - r
+vfmsub132ps          - - r
+vfmsub132sd          - - r
+vfmsub132ss          - - r
+vfmsub213pd          - - r
+vfmsub213ps          - - r
+vfmsub213sd          - - r
+vfmsub213ss          - - r
+vfmsub231pd          - - r
+vfmsub231ps          - - r
+vfmsub231sd          - - r
+vfmsub231ss          - - r
+vfmsubadd132pd       - - r
+vfmsubadd132ps       - - r
+vfmsubadd213pd       - - r
+vfmsubadd213ps       - - r
+vfmsubadd231pd       - - r
+vfmsubadd231ps       - - r
+vfnmadd132pd         - - r
+vfnmadd132ps         - - r
+vfnmadd132sd         - - r
+vfnmadd132ss         - - r
+vfnmadd213pd         - - r
+vfnmadd213ps         - - r
+vfnmadd213sd         - - r
+vfnmadd213ss         - - r
+vfnmadd231pd         - - r
+vfnmadd231ps         - - r
+vfnmadd231sd         - - r
+vfnmadd231ss         - - r
+vfnmsub132pd         - - r
+vfnmsub132ps         - - r
+vfnmsub132sd         - - r
+vfnmsub132ss         - - r
+vfnmsub213pd         - - r
+vfnmsub213ps         - - r
+vfnmsub213sd         - - r
+vfnmsub213ss         - - r
+vfnmsub231pd         - - r
+vfnmsub231ps         - - r
+vfnmsub231sd         - - r
+vfnmsub231ss         - - r
+vfpclasspd           - r -
+vfpclassps           - r -
+vgatherdpd           - r
+vgatherdps           - r
+vgatherpf0dpd        a
+vgatherpf0dps        a
+vgatherpf0qpd        a
+vgatherpf0qps        a
+vgatherpf1dpd        a
+vgatherpf1dps        a
+vgatherpf1qpd        a
+vgatherpf1qps        a
+vgatherqpd           - r
+vgatherqps           - r
+vgetexppd            - r
+vgetexpps            - r
+vgetexpsd            - r
+vgetexpss            - r
+vgetmantpd           - r -
+vgetmantps           - r -
+vgf2p8affineinvqb    - - r -
+vgf2p8affineqb       - - r -
+vgf2p8mulb           - - r
+vhaddpd              - - r
+vhaddps              - - r
+vhsubpd              - - r
+vhsubps              - - r
+vinsertf128          - - r -
+vinsertf64x2         - - r -
+vinserti128          - - r -
+vlddqu               - r
+vmaskmovpd           w - r
+vmaskmovps           w - r
+vmaxpd               - - r
+vmaxps               - - r
+vmaxsd               - - r
+vmaxss               - - r
+vmclear              w
+vminpd               - - r
+vminps               - - r
+vminsd               - - r
+vminss               - - r
+vmovapd              w r
+vmovaps              w r
+vmovd                w r
+vmovddup             - r
+vmovdqa              w r
+vmovdqa32            w r
+vmovdqa64            w r
+vmovdqu              w r
+vmovdqu16            w r
+vmovdqu32            w r
+vmovdqu64            w r
+vmovdqu8             w r
+vmovntdq             w -
+vmovntpd             w -
+vmovntps             w -
+vmovq                w r
+vmovsd:2             w r
+vmovshdup            - r
+vmovsldup            - r
+vmovss:2             w r
+vmovupd              w r
+vmovups              w r
+vmptrld              r
+vmptrst              w
+vmread               w -
+vmulpd               - - r
+vmulps               - - r
+vmulsd               - - r
+vmulss               - - r
+vmwrite              - r
+vmxon                r
+vorpd                - - r
+vorps                - - r
+vp2intersectd        - - r
+vp2intersectq        - - r
+vpabsb               - r
+vpabsd               - r
+vpabsw               - r
+vpackssdw            - - r
+vpacksswb            - - r
+vpackusdw            - - r
+vpackuswb            - - r
+vpaddb               - - r
+vpaddd               - - r
+vpaddq               - - r
+vpaddsb              - - r
+vpaddsw              - - r
+vpaddusb             - - r
+vpaddusw             - - r
+vpaddw               - - r
+vpand                - - r
+vpandd               - - r
+vpandn               - - r
+vpavgb               - - r
+vpavgw               - - r
+vpbroadcastb         - r
+vpbroadcastd         - r
+vpbroadcastq         - r
+vpbroadcastw         - r
+vpclmulqdq           - - r -
+vpcmpeqb             - - r
+vpcmpeqd             - - r
+vpcmpeqq             - - r
+vpcmpeqw             - - r
+vpcmpgtb             - - r
+vpcmpgtd             - - r
+vpcmpgtq             - - r
+vpcmpgtw             - - r
+vpcompressd          w -
+vpcompressq          w -
+vpconflictd          - r
+vpconflictq          - r
+vperm2f128           - - r -
+vperm2i128           - - r -
+vpermd               - - r
+vpermi2d             - - r
+vpermi2pd            - - r
+vpermi2ps            - - r
+vpermi2q             - - r
+vpermilpd            - r r
+vpermilps            - r r
+vpermpd              - r r
+vpermps              - - r
+vpermq               - r r
+vpermt2d             - - r
+vpermt2pd            - - r
+vpermt2ps            - - r
+vpermt2q             - - r
+vpexpandd            - r
+vpexpandq            - r
+vpgatherdd           - r
+vpgatherdq           - r
+vpgatherqd           - r
+vpgatherqq           - r
+vphaddd              - - r
+vphaddsw             - - r
+vphaddw              - - r
+vphsubd              - - r
+vphsubsw             - - r
+vphsubw              - - r
+vplzcntd             - r
+vplzcntq             - r
+vpmadd52huq          - - r
+vpmadd52luq          - - r
+vpmaddubsw           - - r
+vpmaddwd             - - r
+vpmaskmovd           w - r
+vpmaskmovq           w - r
+vpmaxsb              - - r
+vpmaxsd              - - r
+vpmaxsw              - - r
+vpmaxub              - - r
+vpmaxud              - - r
+vpmaxuw              - - r
+vpminsb              - - r
+vpminsd              - - r
+vpminsw              - - r
+vpminub              - - r
+vpminud              - - r
+vpminuw              - - r
+vpmovdb              w -
+vpmovdw              w -
+vpmovqb              w -
+vpmovqd              w -
+vpmovqw              w -
+vpmovsdb             w -
+vpmovsdw             w -
+vpmovsqb             w -
+vpmovsqd             w -
+vpmovsqw             w -
+vpmovswb             w -
+vpmovsxbd            - r
+vpmovsxbq            - r
+vpmovsxbw            - r
+vpmovsxdq            - r
+vpmovsxwd            - r
+vpmovsxwq            - r
+vpmovusdb            w -
+vpmovusdw            w -
+vpmovusqb            w -
+vpmovusqd            w -
+vpmovusqw            w -
+vpmovuswb            w -
+vpmovwb              w -
+vpmovzxbd            - r
+vpmovzxbq            - r
+vpmovzxbw            - r
+vpmovzxdq            - r
+vpmovzxwd            - r
+vpmovzxwq            - r
+vpmuldq              - - r
+vpmulhrsw            - - r
+vpmulhuw             - - r
+vpmulhw              - - r
+vpmulld              - - r
+vpmullq              - - r
+vpmullw              - - r
+vpmultishiftqb       - - r
+vpmuludq             - - r
+vpor                 - - r
+vpord                - - r
+vprold               - r -
+vprolq               - r -
+vprolvd              - - r
+vprolvq              - - r
+vprord               - r -
+vprorq               - r -
+vprorvd              - - r
+vprorvq              - - r
+vpsadbw              - - r
+vpscatterdd          w -
+vpscatterdq          w -
+vpscatterqd          w -
+vpscatterqq          w -
+vpshufb              - - r
+vpshufd              - r -
+vpshufhw             - r -
+vpshuflw             - r -
+vpsignb              - - r
+vpsignd              - - r
+vpsignw              - - r
+vpslld               - r r
+vpslldq              - r -
+vpsllq               - r r
+vpsllvd              - - r
+vpsllvq              - - r
+vpsllvw              - - r
+vpsllw               - r r
+vpsrad               - r r
+vpsraq               - r -
+vpsravd              - - r
+vpsravq              - - r
+vpsravw              - - r
+vpsraw               - r r
+vpsrld               - r r
+vpsrldq              - r -
+vpsrlq               - r r
+vpsrlvd              - - r
+vpsrlvq              - - r
+vpsrlvw              - - r
+vpsrlw               - r r
+vpsubb               - - r
+vpsubd               - - r
+vpsubq               - - r
+vpsubsb              - - r
+vpsubsw              - - r
+vpsubusb             - - r
+vpsubusw             - - r
+vpsubw               - - r
+vpternlogd           - - r -
+vpternlogq           - - r -
+vptest               - r
+vptestmd             - - r
+vptestmq             - - r
+vpunpckhbw           - - r
+vpunpckhdq           - - r
+vpunpckhqdq          - - r
+vpunpckhwd           - - r
+vpunpcklbw           - - r
+vpunpckldq           - - r
+vpunpcklqdq          - - r
+vpunpcklwd           - - r
+vpxor                - - r
+vpxord               - - r
+vrangepd             - - r -
+vrangeps             - - r -
+vrangesd             - - r -
+vrangess             - - r -
+vrcp14pd             - r
+vrcp14ps             - r
+vrcp28pd             - r
+vrcp28ps             - r
+vrcp28sd             - - r
+vrcp28ss             - - r
+vreducepd            - r -
+vreduceps            - r -
+vreducesd            - r -
+vreducess            - r -
+vrndscalepd          - r -
+vrndscaleps          - r -
+vrndscalesd          - r -
+vrndscaless          - r -
+vrsqrt14pd           - r
+vrsqrt14ps           - r
+vrsqrt28pd           - r
+vrsqrt28ps           - r
+vrsqrt28sd           - - r
+vrsqrt28ss           - - r
+vscalefpd            - - r
+vscalefps            - - r
+vscalefsd            - - r
+vscalefss            - - r
+vscatterdpd          w -
+vscatterdps          w -
+vscatterpf0dpd       a
+vscatterpf0dps       a
+vscatterpf0qpd       a
+vscatterpf0qps       a
+vscatterpf1dpd       a
+vscatterpf1dps       a
+vscatterpf1qpd       a
+vscatterpf1qps       a
+vscatterqpd          w -
+vscatterqps          w -
+vshufi32x4           - - r -
+vshufi64x2           - - r -
+vshufpd              - - r -
+vshufps              - - r -
+vsqrtpd              - r
+vsqrtps              - r
+vsqrtsd              - - r
+vsqrtss              - - r
+vsubpd               - - r
+vsubps               - - r
+vsubsd               - - r
+vsubss               - - r
+vtestpd              - r
+vtestps              - r
+vucomisd             - r
+vucomiss             - r
+vunpckhpd            - - r
+vunpckhps            - - r
+vunpcklpd            - - r
+vunpcklps            - - r
+vxorpd               - - r
+vxorps               - - r
+wrssd                w -
+wrssq                w -
+wrussd               w -
+wrussq               w -
+xadd                 x -
+xchg                 x x
+xor                  x r
+xorpd                - r
+xorps                - r
+xrstor               r
+xrstor64             r
+xrstors              r
+xsave                w
+xsave64              w
+xsavec               w
+xsaveopt             w
+xsaves               w

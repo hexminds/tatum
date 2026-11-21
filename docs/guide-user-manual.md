@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.19
+version: 0.20
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -1686,7 +1686,7 @@ start             7C00   .text  3
 
 ; xref (1)
 symbol            refs
-start             5:4
+start             5:4 A
 
 ; stats (1 section)
 name              size  stmts  insns   data
@@ -1716,9 +1716,12 @@ name              size  stmts  insns   data
 
 - 语句之后是**符号表**与**交叉引用**两节（ADR-0028）：符号表按定义
   顺序，`value` 与地址列同一算法与列宽；交叉引用只列被引用过的符号，
-  每处引用给 **`行:列`**（ADR-0062，列是标识符记号的起始列、1 起），
-  按 `(行, 列)` 升序——同一行出现两次就记两条（`db msg - msg` →
-  `4:8, 4:14`）。空表只留一行 `; symbols (0)` / `; xref (0)`。
+  每处引用给 **`行:列 访问标记`**（ADR-0062 / ADR-0065，列是标识符记号
+  的起始列、1 起），按 `(行, 列)` 升序——同一行出现两次就记两条
+  （`db msg - msg` → `4:8 A, 4:14 A`）。访问标记四类：`R` 读、`W` 写、
+  `RW` 读改写（`add [msg], 1`）、`A` 只取地址不访存（`lea rax, [msg]`、
+  `mov eax, msg`、`dq msg`、跳转目标）；`W` 只给「指令不读这个值」的
+  目的。空表只留一行 `; symbols (0)` / `; xref (0)`。
 
 - 最后是**统计信息**一节（ADR-0060）：按段给 `size`（字节）与
   `stmts`/`insns`/`data`（三列都是「条」），末行 `; total` 是总计。

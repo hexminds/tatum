@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -20,6 +20,7 @@ source_of_truth: true
 | FR-92 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0062 | ADR-0062（Accepted，2026-11-21；D1 `行:列` 格式、D2 列号取标识符起始列、D3 去重键扩到列（修订 ADR-0034 D1）、D4 两级排序同步、D5 槽位零增长、D6 不兼容范围、D7 仍不覆盖读写区分） | `src/lang_asm.c`（`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 加列、`xref_hash`、`asm_note_ref` 调用点、两个比较器、xref 渲染 `%d:%d`）、`tests/unit/test_lang_asm.c`（16 位 bin 的 `4:13` + ADR-0034 三条性质改写）、`tests/golden/expected/lang_listing.lst` | `test_lang_asm`（8657 → **8656**，删掉「\`7, 7\` 不存在」一条）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
 | FR-93 | `syntax` §9.5.1、`keywords` §8（`--line-markers`）、`language-spec`、`05-high-level-design` §预处理器、`guide-user-manual` §8.3、ADR-0063 | ADR-0063（Accepted，2026-11-21；D1 走中间文本内联、D2 `%line` 追加可选第三字段、D3 去重键加宏名、D4 lang 侧按位置指令消费、D5 清单呈现、D6 三处坐标统一且宏体内不带列、D7 无标记不提示、D8 不加开关） | `src/preproc.c`（`mark_output_line` 取 `TraceFrame` 最近非 `%rep` 帧、去重键加宏名）、`src/lang_ir.{c,h}`（`LangSrcMap` + 二分查找）、`src/lang_exec.c`（`exec_raw` 拦截 `%line`、`AS240`）、`src/lang_asm.c`（`src_line_of`/`src_in_macro`、表头 `(source …)`、`; source` 切换行、宏体 `; <- %名`、xref 宏内不带列并去重）、`src/diag_codes.def`（`AS240`）、`tests/golden/cases/line_markers.tasm`（加嵌套宏）、`tests/unit/test_lang_asm.c` | `test_lang_asm`（8656 → **8686**）、`golden_line_markers`（第三字段 + 嵌套两条标记）、Debug/Release ctest 262/262、端到端 `--line-markers` + `-l` 手测 | 已实现 |
 | FR-94 | `syntax` §9.5.1、`keywords` §8（`--line-markers`）、`language-spec`、`05-high-level-design` §预处理器、`guide-user-manual` §8.3、ADR-0064 | ADR-0064（Accepted，2026-11-21；D1 尾随多字段由内向外、D2 上限 8 写 `"..."`、D3 去重键变整条链、D4 `chain` + `in_macro`、D5 行尾一条链、D6 xref 按源位置排序、D7 不覆盖每层位置/总轮数/`%while` 序号） | `src/preproc.c`（`marker_chain_text`、链去重）、`src/lang_ir.{c,h}`（`LangSrcMark.chain`/`in_macro`）、`src/lang_exec.c`（多字段解析、`@` 校验、`SRC_CHAIN_MAX`）、`src/lang_asm.c`（`SrcRef`/`srcref_cmp`、行尾链渲染）、`tests/golden/expected/{line_markers,rep_line_markers}.asm`、`tests/unit/test_lang_asm.c` | `test_lang_asm`（8686 → **8703**）、两份行标记 golden、Debug/Release ctest 262/262 | 已实现 |
+| FR-95 | `syntax` §9.5.1（访问标记与口径）、`03-requirements` FR-95、ADR-0065 | ADR-0065（Accepted，2026-11-21；D1 先补 obj 引用、D2 四类 R/W/RW/A、D3 数据源 `tools/xref_access.dat` 与覆盖率门禁、D4 访问类走参数、D5 显示 `行:列 R` 与去重键、D6 不覆盖隐式操作数） | `src/lang_asm.c`（`RefAccess`、`asm_note_ref`、`asm_eval`/`asm_eval_refs`/`eval_write`/`eval_maybe_symbol`/`mem_analyze` 的访问参数、`op_access`、`RipFix.acc`、xref 渲染）、`src/lang_insn_tables.h`（`InsnForm.acc`）、`tools/xref_access.dat`、`tools/gen_insn_tables.py`（`load_xref_access`/`pack_xref_acc`）、`tests/check_insn_tables.py`（存根 + 覆盖率护栏用例）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_listing.lst` | `test_lang_asm`（8703 → **8709**）、三组访问分类断言、`insn_tables_gen` 的覆盖率护栏、Debug/Release ctest 262/262 | 已实现 |
 
 ## 1. 功能需求矩阵
 

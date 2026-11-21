@@ -59,6 +59,31 @@ typedef struct {
     bool      expand; /* 目标 cpu 无 i386：放不下时展开成「短跳 + rel16」 */
 } BranchRec;
 
+/* 一次引用的访问类（ADR-0065 D2）。数值只用于显示排序与 3 位打包
+ * （`InsnForm.acc`），大小关系 R < W < RW < A 是显示次序的一部分。 */
+typedef enum {
+    REF_ACC_NONE  = 0, /* 该位置不参与（`acc` 里的 0，或操作数不可能是内存） */
+    REF_ACC_READ  = 1, /* R：读该内存 */
+    REF_ACC_WRITE = 2, /* W：写该内存，且指令不读它 */
+    REF_ACC_RW    = 3, /* RW：先读后写 */
+    REF_ACC_ADDR  = 4  /* A：只取地址/取值，不访存（lea/立即数/数据/跳转目标） */
+} RefAccess;
+
+static const char *ref_access_text(RefAccess acc) {
+    switch (acc) {
+    case REF_ACC_READ:
+        return "R";
+    case REF_ACC_WRITE:
+        return "W";
+    case REF_ACC_RW:
+        return "RW";
+    case REF_ACC_ADDR:
+        return "A";
+    default:
+        return "?";
+    }
+}
+
 /* RIP 相对位移回填：编码 ModRM 时指令总长尚未确定（尾随立即数在
  * ModRM 之后写入，lock/rep 前缀在指令体之外），先记下 disp32 在指令
  * 体内的偏移，指令完整拼装后由 resolve_rip_fixes 统一求值回填。 */
@@ -66,6 +91,8 @@ typedef struct {
     LangExpr *expr; /* 目标表达式，拥有所有权 */
     size_t    off;  /* 指令体内 disp32 起始偏移 */
     int       line, col;
+    RefAccess acc;  /* 该内存操作数的访问类（ADR-0065）：记录的时刻才知道
+                     * 它是第几个操作数，回填时刻 `cur_ol` 已经清掉了 */
 } RipFix;
 
 /* global/extern 声明项：符号名（拥有所有权）与声明位置（诊断用）。 */
@@ -104,13 +131,18 @@ typedef struct {
 } LstRec;
 
 /* 清单交叉引用记录（ADR-0028）：符号完整名 + 引用该符号的语句行号与列号
- * （列号 ADR-0062：取标识符记号的起始列，1 起）。
+ * （列号 ADR-0062：取标识符记号的起始列，1 起）+ 访问类（ADR-0065）。
  * 只在 want_list 为真时收集，去重后与趟序无关。 */
 typedef struct {
-    char *name; /* 拥有所有权 */
-    int   line;
-    int   col;
+    char     *name; /* 拥有所有权 */
+    int       line;
+    int       col;
+    RefAccess acc; /* ADR-0065 */
 } XrefRec;
+
+/* 前向声明：Asm 保存「当前正在发射的指令操作数表」的指针，用于把
+ * 访问类按操作数序号摊开（ADR-0065 D4）；完整定义在 parse 一侧。 */
+typedef struct OperandList OperandList;
 
 /* 交叉引用去重表的槽（ADR-0034 D1）：开放寻址，键 = (名字指针, 行号)。
  * 名字的副本归 xrefs[] 所有，这里只记指针，不重复分配。 */
@@ -189,6 +221,12 @@ typedef struct {
     size_t     n_xrefs, cap_xrefs;
     XrefSlot  *xref_slots;    /* 长度 xref_nbuckets（2 的幂），空槽 name == NULL */
     size_t     xref_nbuckets;
+    /* 当前正在发射的指令（ADR-0065 D4）：操作数表指针 + 形式的访问串，
+     * `op_access()` 靠指针差把操作数序号还原出来。`emit_insn_form()`
+     * 入口设置，`asm_stmt_inner()` 每条语句清空——离开指令发射后一律
+     * 按 `A`（取地址/取值）记，数据伪指令与分支目标都用这个默认。 */
+    const OperandList *cur_ol;
+    unsigned short     cur_acc;
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -601,8 +639,10 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
  * 汇编期表达式求值（原子只允许数字与符号引用）
  * ================================================================ */
 
-/* 记录一次符号引用（ADR-0028）。只在清单开启时收集；同一 (名字, 行)
- * 只记一次——分支松弛与两趟求值会重复命中同一处引用。
+/* 记录一次符号引用（ADR-0028；访问类见 ADR-0065）。只在清单开启时收集；
+ * 同一 (名字, 行, 列) 只记一次——分支松弛与两趟求值会重复命中同一处引用。
+ * 访问类不进键：一个记号只有一种角色，同位置出现两种类就是缺陷
+ * （ADR-0065 D5）。
  *
  * 去重走开放寻址表（ADR-0034 D1）：原先线性扫已收集表，规模一上来就是
  * 二次（10 万条引用 10.7s）。表项存名字指针，名字的副本归 xrefs[]。 */
@@ -643,9 +683,13 @@ static void xref_slots_grow(Asm *a, size_t ns) {
     a->xref_nbuckets = ns;
 }
 
-static void asm_note_ref(Asm *a, const char *name, int line, int col) {
+static void asm_note_ref(Asm *a, const char *name, int line, int col,
+                         RefAccess acc) {
     if (!a->want_list) {
         return;
+    }
+    if (acc == REF_ACC_NONE) { /* 未分类即缺陷：宁可显式标 A 也不留空 */
+        acc = REF_ACC_ADDR;
     }
     if (!a->xref_slots) {
         xref_slots_grow(a, XREF_MIN_SLOTS);
@@ -671,6 +715,7 @@ static void asm_note_ref(Asm *a, const char *name, int line, int col) {
     strcpy(rec->name, name);
     rec->line = line;
     rec->col = col;
+    rec->acc = acc;
 
     a->xref_slots[j].name = rec->name;
     a->xref_slots[j].hash = h;
@@ -681,7 +726,7 @@ static void asm_note_ref(Asm *a, const char *name, int line, int col) {
     }
 }
 
-static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
+static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
         if (!lang_parse_int(e->u.text, out)) {
@@ -723,7 +768,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
 
     case LANG_EXPR_IDENT: {
         const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
-        asm_note_ref(a, e->u.text, e->line, e->col);
+        asm_note_ref(a, e->u.text, e->line, e->col, acc);
         if (!sym) {
             diag_error_c_at("AS012", a->file, e->line, e->col,
                             "undefined symbol '%s'",
@@ -742,7 +787,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
 
     case LANG_EXPR_UNARY: {
         int64_t v;
-        if (!asm_eval(a, e->u.unary.operand, &v)) {
+        if (!asm_eval(a, e->u.unary.operand, &v, acc)) {
             return false;
         }
         return lang_eval_unary(e->u.unary.op, v, out);
@@ -752,7 +797,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
         const char *op = e->u.binary.op;
         int64_t     l, r;
 
-        if (!asm_eval(a, e->u.binary.lhs, &l)) {
+        if (!asm_eval(a, e->u.binary.lhs, &l, acc)) {
             return false;
         }
         /* 逻辑运算短路求值 */
@@ -761,7 +806,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
                 *out = 0;
                 return true;
             }
-            if (!asm_eval(a, e->u.binary.rhs, &r)) {
+            if (!asm_eval(a, e->u.binary.rhs, &r, acc)) {
                 return false;
             }
             *out = r != 0 ? 1 : 0;
@@ -772,13 +817,13 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
                 *out = 1;
                 return true;
             }
-            if (!asm_eval(a, e->u.binary.rhs, &r)) {
+            if (!asm_eval(a, e->u.binary.rhs, &r, acc)) {
                 return false;
             }
             *out = r != 0 ? 1 : 0;
             return true;
         }
-        if (!asm_eval(a, e->u.binary.rhs, &r)) {
+        if (!asm_eval(a, e->u.binary.rhs, &r, acc)) {
             return false;
         }
         return lang_eval_binary(a->file, e->line, e->col, op, l, r, out);
@@ -812,7 +857,8 @@ static bool decl_find(const DeclEntry *decls, size_t n, const char *name);
 /* 引用感知表达式求值（仅 elf64 使用；eval_write 的底层）。
  * 符号按 0 参与整数运算，由 coef/contrib 记录；合并与重定位决策由
  * eval_write 完成。 */
-static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
+static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
+                          RefAccess acc) {
     memset(out, 0, sizeof *out);
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
@@ -851,6 +897,11 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
     }
 
     case LANG_EXPR_IDENT:
+        /* ADR-0065 D1：obj 格式的符号操作数只走这条路（第二趟 eval_write），
+         * 原先这里不记引用，于是清单里只剩分支目标——`-f elf64` 下
+         * `mov eax, [msg]` 一类全丢。去重键与 asm_eval 共用，两趟命中同一
+         * 位置只留一条。 */
+        asm_note_ref(a, e->u.text, e->line, e->col, acc);
         if (!lang_symtab_find(&a->syms, e->u.text) &&
             !decl_find(a->extern_decls, a->n_externs, e->u.text)) {
             diag_error_c_at("AS012", a->file, e->line, e->col,
@@ -869,7 +920,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
         return false;
 
     case LANG_EXPR_UNARY: {
-        if (!asm_eval_refs(a, e->u.unary.operand, out)) {
+        if (!asm_eval_refs(a, e->u.unary.operand, out, acc)) {
             return false;
         }
         const char *op = e->u.unary.op;
@@ -898,7 +949,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
         SymRefs     l, r;
 
         if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
-            if (!asm_eval_refs(a, e->u.binary.lhs, &l)) {
+            if (!asm_eval_refs(a, e->u.binary.lhs, &l, acc)) {
                 return false;
             }
             if (l.n_refs > 0) {
@@ -913,7 +964,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
                 out->value = strcmp(op, "&&") == 0 ? 0 : 1;
                 return true;
             }
-            if (!asm_eval_refs(a, e->u.binary.rhs, &r)) {
+            if (!asm_eval_refs(a, e->u.binary.rhs, &r, acc)) {
                 return false;
             }
             if (r.n_refs > 0) {
@@ -927,10 +978,10 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
             return true;
         }
 
-        if (!asm_eval_refs(a, e->u.binary.lhs, &l)) {
+        if (!asm_eval_refs(a, e->u.binary.lhs, &l, acc)) {
             return false;
         }
-        if (!asm_eval_refs(a, e->u.binary.rhs, &r)) {
+        if (!asm_eval_refs(a, e->u.binary.rhs, &r, acc)) {
             return false;
         }
         if (strcmp(op, "+") == 0 || strcmp(op, "-") == 0) {
@@ -1000,9 +1051,10 @@ static int refs_merge(SymRefs *r) {
  * 目标。*name 指向表达式原文或节名（调用方复制）；*sec_idx == -1 为
  * 普通/外部符号，>= 0 为 SECTION 符号。 */
 static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
-                       bool *has_reloc, const char **name, int *sec_idx) {
+                       bool *has_reloc, const char **name, int *sec_idx,
+                       RefAccess acc) {
     SymRefs r;
-    if (!asm_eval_refs(a, e, &r)) {
+    if (!asm_eval_refs(a, e, &r, acc)) {
         return false;
     }
     int n = refs_merge(&r);
@@ -1039,7 +1091,7 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
                 return false;
             }
             *field = 0;
-            if (!asm_eval(a, e, field)) { /* 全量解析（同节，必可求值） */
+            if (!asm_eval(a, e, field, acc)) { /* 全量解析（同节，必可求值） */
                 return false;
             }
             return true;
@@ -1244,7 +1296,8 @@ static int imm_target_width(const Asm *a, int gw) {
 }
 
 /* 第一趟遇到符号引用时以 0 占位，第二趟才真正求值。 */
-static bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out) {
+static bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out,
+                              RefAccess acc) {
     if (a->pass == 1 && e && expr_has_symbol(e)) {
         *out = 0;
         return true;
@@ -1253,7 +1306,7 @@ static bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out) {
         *out = 0;
         return true;
     }
-    return asm_eval(a, e, out);
+    return asm_eval(a, e, out, acc);
 }
 
 /* 第二趟做值域检查；第一趟只确定编码长度。 */
@@ -1480,10 +1533,25 @@ typedef struct {
 
 /* 一条指令的操作数列表；最多四个（vinsertf128/vextractf128 等 AVX
  * 形式需要“目标、源、源、imm8”）。 */
-typedef struct {
+typedef struct OperandList {
     Operand ops[4];
     int     n;
 } OperandList;
+
+/* 某个操作数的访问类（ADR-0065 D4）：按指针差取序号，再解 3 位一档
+ * 的 `acc`。不在当前指令的操作数表里（分支目标、数据初值等）返回 `A`；
+ * `acc` 为 0（该位置不是内存）也返回 `A`——立即数引用本来就是取地址。 */
+static RefAccess op_access(const Asm *a, const Operand *op) {
+    if (!a->cur_ol) {
+        return REF_ACC_ADDR;
+    }
+    size_t idx = (size_t)(op - a->cur_ol->ops);
+    if (idx >= (size_t)a->cur_ol->n) {
+        return REF_ACC_ADDR;
+    }
+    unsigned v = (unsigned)((a->cur_acc >> (3 * idx)) & 7u);
+    return v ? (RefAccess)v : REF_ACC_ADDR;
+}
 
 static void operand_free(Operand *op) {
     if (op->disp) {
@@ -1623,7 +1691,7 @@ static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
         return false;
     }
     int64_t val;
-    bool    ok = asm_eval(a, e, &val);
+    bool    ok = asm_eval(a, e, &val, REF_ACC_ADDR);
     lang_expr_free(e);
     if (!ok) {
         return false;
@@ -2504,7 +2572,7 @@ static bool want_addr_prefix(const Asm *a, int abits) {
 /* disp8_scale：disp8 的缩放系数（EVEX disp8×N 压缩元组；传统/VEX
  * 传 1）。选择 disp8 时位移值必须能被 N 整除且商落在有符号 8 位。 */
 static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
-                        int disp8_scale) {
+                        int disp8_scale, RefAccess acc) {
     memset(me, 0, sizeof *me);
     bool pass2 = a->pass == 2;
     bool has_sym = m->disp && m->disp_has_symbol;
@@ -2517,7 +2585,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             const char *name = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, m->disp, &field, &has_reloc, &name,
-                            &sec_idx)) {
+                            &sec_idx, acc)) {
                 return false;
             }
             v = field;
@@ -2527,7 +2595,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
                 me->reloc_sec_idx = sec_idx;
             }
         } else if (!has_sym || pass2) {
-            if (!asm_eval(a, m->disp, &v)) {
+            if (!asm_eval(a, m->disp, &v, acc)) {
                 return false;
             }
         }
@@ -2790,6 +2858,7 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
             fx->off = b->len; /* disp32 在指令体内的起始偏移 */
             fx->line = rmop->line;
             fx->col = rmop->col;
+            fx->acc = op_access(a, rmop);
         }
         put_le(b, 0, 4);
         return true;
@@ -2830,7 +2899,7 @@ static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
             const char *name = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, fx->expr, &field, &has_reloc, &name,
-                            &sec_idx)) {
+                            &sec_idx, fx->acc)) {
                 return false;
             }
             if (has_reloc) {
@@ -2855,7 +2924,7 @@ static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
             }
         } else {
             int64_t target;
-            if (!asm_eval(a, fx->expr, &target)) {
+            if (!asm_eval(a, fx->expr, &target, fx->acc)) {
                 return false;
             }
             uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
@@ -3399,7 +3468,7 @@ static bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col,
                         "instruction requires an 8-bit immediate operand");
         return false;
     }
-    if (!eval_maybe_symbol(a, imm->imm, v) ||
+    if (!eval_maybe_symbol(a, imm->imm, v, REF_ACC_ADDR) ||
         !check_value(a, *v, 8, false, line, col, "immediate")) {
         return false;
     }
@@ -3466,7 +3535,7 @@ static bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
             return false;
         }
         int64_t v;
-        if (!eval_maybe_symbol(a, port->imm, &v)) {
+        if (!eval_maybe_symbol(a, port->imm, &v, REF_ACC_ADDR)) {
             return false;
         }
         if (!check_value(a, v, 8, false, line, col, "an 8-bit port number")) {
@@ -3519,7 +3588,7 @@ static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
     MemEnc me;
     bool   use_me = false;
     if (!m->rip_rel) {
-        if (!mem_analyze(a, m, &me, 1)) {
+        if (!mem_analyze(a, m, &me, 1, op_access(a, m))) {
             return false;
         }
         use_me = true;
@@ -3595,7 +3664,7 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
     MemEnc me;
     bool   use_me = false;
     if (op->kind == OP_MEM && !op->rip_rel) {
-        if (!mem_analyze(a, op, &me, 1)) {
+        if (!mem_analyze(a, op, &me, 1, op_access(a, op))) {
             return false;
         }
         use_me = true;
@@ -3756,7 +3825,7 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
     MemEnc me = {0};
     bool   use_me = false;
     if (rm->kind == OP_MEM && !rm->rip_rel) {
-        if (!mem_analyze(a, rm, &me, 1)) {
+        if (!mem_analyze(a, rm, &me, 1, op_access(a, rm))) {
             return false;
         }
         use_me = true;
@@ -3872,7 +3941,7 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
         /* TFV：全向量元组，N 随形式宽度（128/256/512 -> 16/32/64）。
          * T1S（VSIB）在数据行里直接登记为元素字节数（T4/T8）。 */
         int n = tuple_n == 0xFF ? (16 << ll) : tuple_n;
-        if (!mem_analyze(a, rm, &me, n ? n : 1)) {
+        if (!mem_analyze(a, rm, &me, n ? n : 1, op_access(a, rm))) {
             return false;
         }
         use_me = true;
@@ -3957,7 +4026,7 @@ static bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
     MemEnc me = {0};
     bool   use_me = false;
     if (rm->kind == OP_MEM && !rm->rip_rel) {
-        if (!mem_analyze(a, rm, &me, 1)) {
+        if (!mem_analyze(a, rm, &me, 1, op_access(a, rm))) {
             return false;
         }
         use_me = true;
@@ -4386,7 +4455,7 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
     MemEnc         me;
     bool           use_me = false;
     if (!m->rip_rel) {
-        if (!mem_analyze(a, m, &me, 1)) {
+        if (!mem_analyze(a, m, &me, 1, op_access(a, m))) {
             return false;
         }
         use_me = true;
@@ -4561,7 +4630,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             const char *name = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc,
-                            &name, &sec_idx)) {
+                            &name, &sec_idx, REF_ACC_ADDR)) {
                 return false;
             }
             if (has_reloc) {
@@ -4605,7 +4674,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     MemEnc me;
     bool   use_me = false;
     if (rmop && rmop->kind == OP_MEM && !rmop->rip_rel) {
-        if (!mem_analyze(a, rmop, &me, 1)) {
+        if (!mem_analyze(a, rmop, &me, 1, op_access(a, rmop))) {
             return false;
         }
         use_me = true;
@@ -4673,7 +4742,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                 const char *name = NULL;
                 int         sec_idx = -1;
                 if (!eval_write(a, iop->imm, &field, &has_reloc, &name,
-                                &sec_idx)) {
+                                &sec_idx, REF_ACC_ADDR)) {
                     return false;
                 }
                 if (has_reloc) {
@@ -4698,7 +4767,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             return true;
         }
         int64_t        v;
-        if (!eval_maybe_symbol(a, iop->imm, &v)) {
+        if (!eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR)) {
             return false;
         }
         /* 与 insn_imm_selectable 的 ADR-0031 D2 判据同源：64 位操作数的
@@ -4870,7 +4939,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
             const char *name = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, ol->ops[0].imm, &field, &has_reloc, &name,
-                            &sec_idx)) {
+                            &sec_idx, REF_ACC_ADDR)) {
                 return false;
             }
             if (has_reloc) {
@@ -4892,7 +4961,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
             }
         } else {
             int64_t target;
-            if (!asm_eval(a, ol->ops[0].imm, &target)) {
+            if (!asm_eval(a, ol->ops[0].imm, &target, REF_ACC_ADDR)) {
                 return false;
             }
             int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
@@ -4996,7 +5065,7 @@ static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
     put8(b, f->opc);
     for (int k = 0; k < 2; k++) {
         int64_t v = 0;
-        if (!eval_maybe_symbol(a, exprs[k], &v)) {
+        if (!eval_maybe_symbol(a, exprs[k], &v, REF_ACC_ADDR)) {
             return false;
         }
         int bytes = k == 0 ? off_w : 2;
@@ -5053,10 +5122,11 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
         /* 对象格式下绝对地址可以直接指向符号（`mov eax,[g]` 在 bits 32
          * 命中 A1，32 位模式没有 RIP-relative，ADR-0048 D3）。常量部分
          * 写进偏移字段，符号由重定位补齐——与 `dd g` 同口径。 */
-        if (!eval_write(a, op->disp, &v, &has_reloc, &rname, &rsec)) {
+        if (!eval_write(a, op->disp, &v, &has_reloc, &rname, &rsec,
+                        op_access(a, op))) {
             return false;
         }
-    } else if (!eval_maybe_symbol(a, op->disp, &v)) {
+    } else if (!eval_maybe_symbol(a, op->disp, &v, op_access(a, op))) {
         return false;
     }
     if (!disp_fits(v, off_w * 8)) {
@@ -5094,7 +5164,7 @@ static bool emit_enter_form(Asm *a, SBuf *b, const InsnForm *f,
     int64_t        v     = 0;
     int64_t        level = 0;
 
-    if (!eval_maybe_symbol(a, frame->imm, &v)) {
+    if (!eval_maybe_symbol(a, frame->imm, &v, REF_ACC_ADDR)) {
         return false;
     }
     if (v < -0x8000 || v > 0xFFFF) {
@@ -5116,6 +5186,11 @@ static bool emit_enter_form(Asm *a, SBuf *b, const InsnForm *f,
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
+    /* 当前指令的操作数表与访问串（ADR-0065 D4）：内存操作数的位移在
+     * `mem_analyze()` 里求值，那里只有操作数指针，靠这里记下的表还原
+     * 序号；`asm_stmt_inner()` 每条语句开头清空。 */
+    a->cur_ol = ol;
+    a->cur_acc = f->acc;
     /* n64：16/32 位合法、64 位拒绝。原本只属于 FIXED（push/pop 段寄存器
      * 的单字节形式 06/07/0E/16/17/1E/1F），ADR-0020 D3 把它扩到 GPR
      * 形式——`push eax`/`jmp eax` 的 32 位行在 64 位模式不可编码
@@ -5566,7 +5641,7 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
     if (imm == IMM_N1) {
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
-            !eval_maybe_symbol(a, iop->imm, &v)) {
+            !eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR)) {
             return IMM_SEL_BLOCKED;
         }
         return v == 1 ? IMM_SEL_OK : IMM_SEL_BLOCKED;
@@ -5574,7 +5649,7 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
     if (imm == IMM_IBS) {
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
-            !eval_maybe_symbol(a, iop->imm, &v) ||
+            !eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR) ||
             !imm8_ext_fits(v, imm_target_width(a, gw))) {
             return IMM_SEL_BLOCKED;
         }
@@ -5586,7 +5661,7 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
     if (imm == IMM_IDZ) {
         int64_t v;
         if (expr_has_symbol(iop->imm) ||
-            !eval_maybe_symbol(a, iop->imm, &v) || v < 0 ||
+            !eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR) || v < 0 ||
             (uint64_t)v > 0xFFFFFFFFu) {
             return IMM_SEL_BLOCKED;
         }
@@ -5599,7 +5674,7 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
     if (gw == 8 && (imm == 5 || imm == 6 || imm == 7) &&
         !expr_has_symbol(iop->imm)) {
         int64_t v;
-        if (eval_maybe_symbol(a, iop->imm, &v) &&
+        if (eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR) &&
             (int64_t)(int32_t)v != v) {
             if (range_v) {
                 *range_v = v;
@@ -6580,7 +6655,8 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         bool        has_reloc = false;
         const char *name = NULL;
         int         sec_idx = -1;
-        if (!eval_write(a, e, &field, &has_reloc, &name, &sec_idx)) {
+        if (!eval_write(a, e, &field, &has_reloc, &name, &sec_idx,
+                        REF_ACC_ADDR)) {
             return false;
         }
         Section *s = &a->secs[a->cur];
@@ -6614,7 +6690,7 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         return true;
     }
     int64_t val;
-    return asm_eval(a, e, &val) &&
+    return asm_eval(a, e, &val, REF_ACC_ADDR) &&
            emit_value(a, val, width, dir, line, col, wrap);
 }
 
@@ -6830,7 +6906,7 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     int64_t count;
-    bool    ok = asm_eval(a, expr, &count);
+    bool    ok = asm_eval(a, expr, &count, REF_ACC_ADDR);
     lang_expr_free(expr);
     if (!ok) {
         return false;
@@ -6890,7 +6966,7 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
         goto done;
     }
     int64_t n;
-    if (!asm_eval(a, nexpr, &n)) {
+    if (!asm_eval(a, nexpr, &n, REF_ACC_ADDR)) {
         goto done;
     }
     if (n <= 0 || (n & (n - 1)) != 0) {
@@ -6905,7 +6981,7 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
                                     slices[1].len, &fexpr)) {
             goto done;
         }
-        if (!eval_maybe_symbol(a, fexpr, &fill)) {
+        if (!eval_maybe_symbol(a, fexpr, &fill, REF_ACC_ADDR)) {
             goto done;
         }
         if (a->pass == 2 && !value_fits(fill, 8, false)) {
@@ -7002,7 +7078,7 @@ static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
     }
 
     int64_t v;
-    if (!asm_eval(a, e, &v)) {
+    if (!asm_eval(a, e, &v, REF_ACC_ADDR)) {
         return false;
     }
     *out = width == 4 ? (uint32_t)v : (uint64_t)v;
@@ -7117,7 +7193,7 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     int64_t val;
-    bool    ok = asm_eval(a, expr, &val);
+    bool    ok = asm_eval(a, expr, &val, REF_ACC_ADDR);
     lang_expr_free(expr);
     if (!ok) {
         return false;
@@ -7653,6 +7729,10 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
      * 分支的后果是少算一条指令（总量对不上时能发现），反过来多算一条
      * 就查不出来了（ADR-0060 D3 / TC-091）。 */
     a->cur_kind = LST_KIND_OTHER;
+    /* 只有指令发射期才有「形式的访问串」；数据伪指令、分支目标、计数
+     * 表达式里的引用一律按 `A`（取地址/取值）记（ADR-0065 D4）。 */
+    a->cur_ol = NULL;
+    a->cur_acc = 0;
     size_t body = asm_labels(a, s, &ok);
     if (!ok) {
         return false;
@@ -7960,10 +8040,12 @@ static void lst_indent(SBuf *out, size_t n) {
     }
 }
 
-/* 一个引用位置（ADR-0062）：行 + 列。列号取标识符记号的起始列（1 起）。 */
+/* 一个引用位置（ADR-0062）：行 + 列 + 访问类（ADR-0065）。
+ * 列号取标识符记号的起始列（1 起）。 */
 typedef struct {
-    int line;
-    int col;
+    int       line;
+    int       col;
+    RefAccess acc;
 } XrefPos;
 
 /* 清单的符号表与交叉引用附录（ADR-0028）。数据全部来自第一趟的
@@ -7973,10 +8055,13 @@ typedef struct {
  *   - 交叉引用只列**有引用的**符号，按首次引用的位置排序，(行, 列) 升序去重
  *     （列号见 ADR-0062）；定义行不算引用。
  * 空表也照常打印表头，读者才能区分「没有符号」与「这一段没输出」。 */
-/* 映射到源坐标后的引用位置（ADR-0064 D6）：`col < 0` 表示宏体内、没有列。 */
+/* 映射到源坐标后的引用位置（ADR-0064 D6）：`col < 0` 表示宏体内、没有列。
+ * 访问类（ADR-0065 D5）参与排序：同一映射位置可能有两处不同类的引用
+ * （宏体里的读与写共用一个调用点行），次序要确定。 */
 typedef struct {
-    int line;
-    int col;
+    int       line;
+    int       col;
+    RefAccess acc;
 } SrcRef;
 
 static int srcref_cmp(const void *pa, const void *pb) {
@@ -7987,7 +8072,10 @@ static int srcref_cmp(const void *pa, const void *pb) {
     }
     const int cx = x->col < 0 ? 0 : x->col; /* 无列排在带列之前 */
     const int cy = y->col < 0 ? 0 : y->col;
-    return (cx > cy) - (cx < cy);
+    if (cx != cy) {
+        return (cx > cy) - (cx < cy);
+    }
+    return (x->acc > y->acc) - (x->acc < y->acc);
 }
 
 typedef struct {
@@ -8130,6 +8218,7 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
         for (size_t q = k; q < end; q++) {
             g->refs[q - k].line = ord[q].line;
             g->refs[q - k].col = ord[q].col;
+            g->refs[q - k].acc = a->xrefs[ord[q].rec].acc;
             if (ord[q].rec < g->first_seen) {
                 g->first_seen = ord[q].rec;
             }
@@ -8160,24 +8249,32 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
             refs[q].col = src_in_macro(smap, aggs[k].refs[q].line)
                               ? -1
                               : aggs[k].refs[q].col;
+            refs[q].acc = aggs[k].refs[q].acc;
         }
         qsort(refs, aggs[k].n, sizeof *refs, srcref_cmp);
-        int  prev_line = -1;
-        int  prev_col = -1; /* -1 = 该条不带列 */
-        bool any = false;
+        int       prev_line = -1;
+        int       prev_col = -1; /* -1 = 该条不带列 */
+        RefAccess prev_acc = REF_ACC_NONE;
+        bool      any = false;
         for (size_t q = 0; q < aggs[k].n; q++) {
-            if (any && refs[q].line == prev_line && refs[q].col == prev_col) {
+            /* 同位置同访问只印一次；同位置上不同访问的两条都留（ADR-0065
+             * D5：宏体里的读与写会映射到同一个调用点行）。 */
+            if (any && refs[q].line == prev_line && refs[q].col == prev_col &&
+                refs[q].acc == prev_acc) {
                 continue;
             }
+            const char *acc_text = ref_access_text(refs[q].acc);
             if (refs[q].col < 0) {
-                sbuf_printf(out, any ? ", %d" : "%d", refs[q].line);
+                sbuf_printf(out, any ? ", %d %s" : "%d %s", refs[q].line,
+                            acc_text);
             } else {
-                sbuf_printf(out, any ? ", %d:%d" : "%d:%d", refs[q].line,
-                            refs[q].col);
+                sbuf_printf(out, any ? ", %d:%d %s" : "%d:%d %s",
+                            refs[q].line, refs[q].col, acc_text);
             }
             any = true;
             prev_line = refs[q].line;
             prev_col = refs[q].col;
+            prev_acc = refs[q].acc;
         }
         free(refs);
         sbuf_putc(out, '\n');
@@ -8471,7 +8568,7 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
         a->cur_override =
             (int64_t)(a->org_base + a->secs[rec->sec].file_off + rec->off);
         int64_t target;
-        if (!asm_eval(a, rec->target, &target)) {
+        if (!asm_eval(a, rec->target, &target, REF_ACC_ADDR)) {
             /* 恢复（ADR-0039 D5）：累计而不是首错返回，让同一轮里的
              * 多个未定义分支目标一次报全。 */
             ok = false;
