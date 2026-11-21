@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.15
+version: 0.16
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -1687,6 +1687,11 @@ start             7C00   .text  3
 ; xref (1)
 symbol            refs
 start             5
+
+; stats (1 section)
+name              size  stmts  insns   data
+.text             0005      3      1      1
+; total           0005      5      1      1
 ```
 
 - 表头两行（文件名、格式），段标记 `; section <名>` 在段变化时出现。
@@ -1701,8 +1706,14 @@ start             5
   顺序，`value` 与地址列同一算法与列宽；交叉引用只列被引用过的符号，
   行号升序去重。空表只留一行 `; symbols (0)` / `; xref (0)`。
 
-限制：没有统计信息（各段字节数、指令条数）；交叉引用只到行不到列；
-宏展开语句不额外标注来源。
+- 最后是**统计信息**一节（ADR-0060）：按段给 `size`（字节）与
+  `stmts`/`insns`/`data`（三列都是「条」），末行 `; total` 是总计。
+  `stmts` 按展开后的语句计，与清单行一一对应——它减去 `insns` 与 `data`
+  就是布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/
+  `bits`/`cpu` 与纯标签行）。`align` 归布局类（它写填充字节但不是指令），
+  `nobits` 段与空段照列。
+
+限制：交叉引用只到行不到列；宏展开语句不额外标注来源。
 
 ## 8.4 诊断转储
 

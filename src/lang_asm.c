@@ -83,6 +83,13 @@ typedef struct {
     LangSymType type;
 } TypeDecl;
 
+/* 语句类别（ADR-0060 D3 / TC-091）：统计附录要区分「指令条数」与
+ * 「数据声明条数」，而 `b_len` 只知道「有没有字节」——`align` 会写填充
+ * 字节却不是指令，`resb` 有大小却没有字节。类别在 `asm_stmt_inner()`
+ * 的**分派点**标注，不在渲染期拿首 token 比伪指令名（那样口径会随新
+ * 伪指令漂移）。 */
+enum { LST_KIND_OTHER = 0, LST_KIND_INSN = 1, LST_KIND_DATA = 2 };
+
 /* 清单（listing）记录：一条语句在输出中的位置与字节。
  * sec/off/size 来自第一趟布局（权威偏移），b_off/b_len 来自第二趟实际
  * 写入的字节区间（nobits 段没有字节，两者为 0）。 */
@@ -93,6 +100,7 @@ typedef struct {
     uint64_t base;  /* 该语句生效的 org 基址 */
     uint64_t b_off; /* 第二趟字节在段缓冲中的起点 */
     uint32_t b_len; /* 第二趟实际写出的字节数 */
+    int      kind;  /* LST_KIND_*；清单统计用（ADR-0060 D2） */
 } LstRec;
 
 /* 清单交叉引用记录（ADR-0028）：符号完整名 + 引用该符号的语句行号。
@@ -167,6 +175,9 @@ typedef struct {
     /* 清单记录：want_list 为真时按语句下标一一对应（ir->n 项） */
     bool        want_list;
     LstRec     *list;
+    /* 当前语句的类别（ADR-0060 D3）：`asm_stmt_inner()` 的分派点写，
+     * `asm_stmt()` 读完存进 `LstRec.kind`。 */
+    int         cur_kind;
 
     /* 清单的交叉引用（ADR-0028）：符号求值入口在 want_list 时追加，
      * (名字, 行号) 去重；渲染时按符号聚合（符号表另走 sym_order）。
@@ -7550,6 +7561,10 @@ static bool asm_validate_decls(Asm *a) {
 
 static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     bool   ok = true;
+    /* 默认「布局类」：只有真正编码指令的那条路改成 INSN。写漏一个布局
+     * 分支的后果是少算一条指令（总量对不上时能发现），反过来多算一条
+     * 就查不出来了（ADR-0060 D3 / TC-091）。 */
+    a->cur_kind = LST_KIND_OTHER;
     size_t body = asm_labels(a, s, &ok);
     if (!ok) {
         return false;
@@ -7588,16 +7603,19 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
         canon[1] = (char)(head->text[1] | 0x20);
         canon[2] = '\0';
         bool ok2 = asm_data(a, s, body + 1, canon, data_width(head->text));
+        a->cur_kind = LST_KIND_DATA;
         a->seen_stmt = true;
         return ok2;
     }
     if (strcasecmp(head->text, "float") == 0) {
         bool ok2 = asm_float_data(a, s, body + 1, 4, "float");
+        a->cur_kind = LST_KIND_DATA;
         a->seen_stmt = true;
         return ok2;
     }
     if (strcasecmp(head->text, "double") == 0) {
         bool ok2 = asm_float_data(a, s, body + 1, 8, "double");
+        a->cur_kind = LST_KIND_DATA;
         a->seen_stmt = true;
         return ok2;
     }
@@ -7642,6 +7660,7 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     if (!check_nobits_write(a, s->line, s->col)) {
         return false;
     }
+    a->cur_kind = LST_KIND_INSN;
     SBuf tmp;
     sbuf_init(&tmp);
     bool ok2 = encode_insn(a, s, body, &tmp);
@@ -7695,6 +7714,7 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
         r->b_off = off;
         r->b_len = (uint32_t)(pos1 - off);
     }
+    r->kind = a->cur_kind;
     return true;
 }
 
@@ -7997,6 +8017,76 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    siz
     free(aggs);
 }
 
+/* 统计附录（ADR-0060 / TC-091）：每段一行 + 总计一行。
+ *
+ * 口径（ADR-0060 D2）：`size` 是字节，其余三列都是「条」。`stmts` 是
+ * **展开后**落进该段的语句数，与清单行一一对应；`insns` 是类别为指令的
+ * 语句数；`data` 是数据声明语句数（`db`/`dw`/`dd`/`dq`/`float`/`double`）。
+ * 差额 = 布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/
+ * `res*`/`bits`/`cpu`/纯标签行）。
+ *
+ * 段号无效的记录（第一趟失败的语句，`sec == -1`）计入总计但不进任何段行，
+ * 所以**总计可能大于各行之和**——那正是「有语句没归到段」的意思。
+ * `nobits` 段与空段照列：前者 `size` 有值而两条为 0，后者全 0。 */
+static void render_listing_stats(const Asm *a, const LangIr *ir, SBuf *out,
+                                 int addr_w) {
+    size_t nsec = a->n_secs;
+    size_t *stmts = (size_t *)xmalloc((nsec ? nsec : 1) * sizeof *stmts);
+    size_t *insns = (size_t *)xmalloc((nsec ? nsec : 1) * sizeof *insns);
+    size_t *data = (size_t *)xmalloc((nsec ? nsec : 1) * sizeof *data);
+    memset(stmts, 0, (nsec ? nsec : 1) * sizeof *stmts);
+    memset(insns, 0, (nsec ? nsec : 1) * sizeof *insns);
+    memset(data, 0, (nsec ? nsec : 1) * sizeof *data);
+
+    size_t t_stmts = 0, t_insns = 0, t_data = 0;
+    for (size_t i = 0; i < ir->n; i++) {
+        const LstRec *r = &a->list[i];
+        const bool    ok = (r->sec >= 0) && ((size_t)r->sec < nsec);
+        const bool    is_data = (r->kind == LST_KIND_DATA);
+        const bool    is_insn = (r->kind == LST_KIND_INSN) && r->b_len > 0;
+        t_stmts++;
+        t_insns += is_insn ? 1 : 0;
+        t_data += is_data ? 1 : 0;
+        if (ok) {
+            stmts[r->sec]++;
+            insns[r->sec] += is_insn ? 1 : 0;
+            data[r->sec] += is_data ? 1 : 0;
+        }
+    }
+
+    size_t name_w = 16;
+    for (size_t k = 0; k < nsec; k++) {
+        size_t l = strlen(a->secs[k].name);
+        if (l > name_w) {
+            name_w = l;
+        }
+    }
+
+    sbuf_printf(out, "\n; stats (%zu section%s)\n", nsec,
+                nsec == 1 ? "" : "s");
+    if (nsec > 0) {
+        sbuf_printf(out, "%-*s  %-*s  %5s  %5s  %5s\n", (int)name_w, "name",
+                    addr_w, "size", "stmts", "insns", "data");
+        uint64_t t_size = 0;
+        for (size_t k = 0; k < nsec; k++) {
+            t_size += a->secs[k].size;
+            sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n",
+                        (int)name_w, a->secs[k].name, addr_w,
+                        a->secs[k].size, stmts[k], insns[k], data[k]);
+        }
+        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n",
+                    (int)name_w, "; total", addr_w, t_size, t_stmts, t_insns,
+                    t_data);
+    } else {
+        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n",
+                    (int)name_w, "; total", addr_w, (uint64_t)0, t_stmts,
+                    t_insns, t_data);
+    }
+    free(stmts);
+    free(insns);
+    free(data);
+}
+
 static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     sbuf_printf(out, "; tatum listing for %s\n",
                 a->file ? a->file : "<input>");
@@ -8082,6 +8172,7 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     }
 
     render_listing_symbols(a, out, addr_w);
+    render_listing_stats(a, ir, out, addr_w);
 }
 
 static void asm_finalize_obj(Asm *a, LangObj *obj) {

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.59
+version: 1.60
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -510,6 +510,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+51. **2026-11-21 清单统计信息附录（TC-091 / ADR-0060）**：`-l` 的产物在
+    符号表与交叉引用之后追加第四节 `; stats (N section(s))`——每段给
+    `size`（字节）+ `stmts`/`insns`/`data`（**三列同单位「条」**），末行
+    `; total`。口径是这张卡的重点（ADR-0028 当年压掉这项就是因为口径未定）：
+    `stmts` 按**展开后**计、与清单行一一对应，`stmts − insns − data` 即布局类
+    语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/`bits`/`cpu`
+    与纯标签行）；**「指令/数据」在分派点标注**（`LstRec.kind` + `Asm.cur_kind`，
+    十二个分支里只有 `encode_insn` 那条是 INSN），不在渲染期比伪指令名；
+    `align` 归布局类（写填充字节但不是指令）；`nobits` 段与空段照列，
+    无段时仍打全 0 的总计。**否决**「字节恒等式 `bytes=insn+data+pad`」
+    （`nobits` 直接破）与「并进 `; section` 头行」（打断逐行对照）。顺带把
+    清单哨兵断言从「第 N 行」改成 **按节头定位**（`list_find_section`）——
+    这已是清单第三次加节，前两次各废掉一条哨兵。验证：`test_lang_asm`
+    8588 → **8611**、`golden_lang_listing` 重生成（diff 只有新增一节）、
+    Debug/Release ctest 各 **262/262**。`syntax` §9.7 那句「不含统计信息」
+    已改写，手册 md/tex、FR-90、traceability 同步。
 50. **2026-11-21 `form→def` 平坦表（TC-090）**：把 TC-089 定位到的
     `def_of_form()` 线性扫描换成派生查表——`InsnIndex` 加 `int32_t *form_def`
     （2462 项，形式 → `INSN_DEFS` 下标），在 `index_build()` 里与边表同一趟
@@ -2103,9 +2119,10 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    `random` 1.8→3.4，组扩展族形态 2.3–6.1 倍。**仍无 NFR**，所以这是
    「免费拿到的」而不是「达标」；`random` 3.4 MB/s 之后被什么限住未测，
    再往上先立需求。
-4. **H1 的可选后续**：符号表与交叉引用附录已由 TC-029 / ADR-0028 落地
-   （`-l` 现在自带索引）。仍未做的三条属可选增强、未排期：统计信息
-   （各段字节数、指令条数）、交叉引用精确到列、宏展开语句标注「来自宏」。
+4. **H1 的可选后续**：符号表与交叉引用附录由 TC-029 / ADR-0028 落地、
+   **统计信息由 TC-091 / ADR-0060 落地**（`-l` 现在有语句行 + 三节附录）。
+   仍未做的两条属可选增强、未排期：交叉引用精确到列、宏展开语句标注
+   「来自宏」（后者需要 IR 溯源，ADR-0060 §5 也把它划在覆盖范围外）。
 5. **内存安全验证与压力基线（2026-11-21，TC-072 / TC-085 / TC-086 /
    ADR-0055）**：ASan 构建与变异 fuzz 冒烟已在（`build-asan/` + CTest
    `fuzz_smoke`），覆盖面按**出口**算而不是按轮数算（ADR-0055 D8），所以加

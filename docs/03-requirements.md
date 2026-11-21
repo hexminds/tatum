@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -164,6 +164,7 @@ source_of_truth: true
 | FR-44 | 生成物一致性：指令表、CPU 表、测试文档由生成器产出且可校验 | 已实现 |
 | FR-45 | 词法 DFA 文档化：图、JS 演示、文档 AUTOGEN 区与差分测试 | 已实现 |
 | FR-46 | 文档框架与门禁：frontmatter、ADR、ID 引用、版本提交锁 | 已实现 |
+| FR-90 | 清单的统计信息附录（ADR-0060）：`-l` 的产物在符号表与交叉引用之后追加一节 `; stats (N section(s))`——每段一行给 `size`（字节，段大小）、`stmts`（落进该段的语句数，按**展开后**计、与清单行一一对应）、`insns`（指令条数）、`data`（`db`/`dw`/`dd`/`dq`/`float`/`double` 的声明条数），末行 `; total` 给总计；三列同单位（条），`stmts − insns − data` 即布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/`bits`/`cpu` 与纯标签行）。「指令/数据」在语句分派点标注（`LstRec.kind`），不在渲染期按伪指令名判断；`align` 归布局类；`nobits` 段与空段照列；无段时仍打 `; stats (0 sections)` 与全 0 总计。产物字节零变化 | 已实现 |
 
 ## 5. 非功能需求
 

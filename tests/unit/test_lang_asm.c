@@ -114,6 +114,23 @@ static const char *list_nth_line(const char *text, size_t n) {
     return *p ? p : NULL;
 }
 
+/* 清单里第一条以 `prefix` 开头的节的表头行号（0 起）；找不到返回 -1。
+ *
+ * 附录是「逐段追加」的结构（ADR-0028 加了两节、ADR-0060 又加一节），
+ * 断言若写死「第 N 行」，每加一节都得改一遍——所以从这里起按节头定位。 */
+static int list_find_section(const char *text, const char *prefix) {
+    size_t plen = strlen(prefix);
+    for (size_t i = 0;; i++) {
+        const char *p = list_nth_line(text, i);
+        if (!p) {
+            return -1;
+        }
+        if (strncmp(p, prefix, plen) == 0) {
+            return (int)i;
+        }
+    }
+}
+
 /* 清单第 n 行的文本副本（去掉行尾换行；超长截断）。返回静态缓冲区，
  * 仅用于比较与打印，下一次调用即失效。 */
 static const char *list_line_copy(const char *text, size_t n) {
@@ -14725,7 +14742,25 @@ static void run_tests(void) {
         /* 只有 msg 被引用（start 只被定义，不进 xref） */
         l = list_nth_line(t, 18);
         CHECK(l && strncmp(l, "msg", 3) == 0 && line_ends_with(l, "4"));
-        CHECK(list_nth_line(t, 19) == NULL);
+        /* 统计附录（ADR-0060）：按节头定位，不写死行号 */
+        {
+            int st = list_find_section(t, "; stats (");
+            CHECK(st == 18 + 2); /* 空行 + 表头 */
+            CHECK_STR(list_line_copy(t, 20), "; stats (1 section)");
+            l = list_nth_line(t, 21);
+            CHECK(l && strncmp(l, "name ", 5) == 0);
+            /* .text：3 条指令共 3+2+2=7 字节，加 `msg: db "hi$", 0` 的 4 字节 */
+            l = list_nth_line(t, 22);
+            CHECK(l && strncmp(l, ".text", 5) == 0 &&
+                  strstr(l, " 000B") != NULL);
+            l = list_nth_line(t, 23);
+            CHECK(l && strncmp(l, "; total", 7) == 0 &&
+                  strstr(l, " 000B") != NULL);
+            /* 总计 7 条语句（`bits 16`/`org` 尚未进段，只进总计），
+             * 其中 3 条指令、1 条数据声明，其余是布局类 */
+            CHECK(l && strstr(l, "      7      3      1") != NULL);
+            CHECK(list_nth_line(t, 24) == NULL);
+        }
         sbuf_free(&lst);
         sbuf_free(&bin);
     }
@@ -14761,7 +14796,19 @@ static void run_tests(void) {
         CHECK_STR(list_line_copy(t, 7), "; symbols (0)");
         CHECK_STR(list_line_copy(t, 8), "");
         CHECK_STR(list_line_copy(t, 9), "; xref (0)");
-        CHECK(list_nth_line(t, 10) == NULL);
+        {
+            int st = list_find_section(t, "; stats (");
+            CHECK(st == 11);
+            CHECK_STR(list_line_copy(t, (size_t)st), "; stats (1 section)");
+            /* .text = 5 字节指令 + 12 字节数据；insns 1、data 1 */
+            l = list_nth_line(t, (size_t)st + 2);
+            CHECK(l && strncmp(l, ".text", 5) == 0 &&
+                  strstr(l, " 00000011      2      1      1") != NULL);
+            l = list_nth_line(t, (size_t)st + 3);
+            CHECK(l && strncmp(l, "; total", 7) == 0 &&
+                  strstr(l, "      2      1      1") != NULL);
+            CHECK(list_nth_line(t, (size_t)st + 4) == NULL);
+        }
         sbuf_free(&lst);
     }
 
@@ -14803,6 +14850,21 @@ static void run_tests(void) {
         CHECK(l && strncmp(l, "    6  00000000", 15) == 0);
         CHECK(l && l[17] == ' ');
         CHECK(line_ends_with(l, "resb 4"));
+        /* 统计附录：nobits 段照列——`size` 有值、两条为 0（ADR-0060 D4） */
+        {
+            int st = list_find_section(t, "; stats (");
+            CHECK(st > 0);
+            CHECK_STR(list_line_copy(t, (size_t)st), "; stats (3 sections)");
+            l = list_nth_line(t, (size_t)st + 2);
+            CHECK(l && strncmp(l, ".text", 5) == 0 &&
+                  strstr(l, " 00000005      2      1      0") != NULL);
+            l = list_nth_line(t, (size_t)st + 3);
+            CHECK(l && strncmp(l, ".data", 5) == 0 &&
+                  strstr(l, " 00000001      2      0      1") != NULL);
+            l = list_nth_line(t, (size_t)st + 4);
+            CHECK(l && strncmp(l, ".bss", 4) == 0 &&
+                  strstr(l, " 00000004      2      0      0") != NULL);
+        }
         sbuf_free(&lst);
     }
 
@@ -14811,6 +14873,7 @@ static void run_tests(void) {
         SBuf        lst;
         bool        ok = asm_listing("", LANG_FMT_BIN, &lst, NULL);
         const char *t = lst.data ? lst.data : "";
+        const char *l;
 
         CHECK(ok);
         CHECK_STR(list_line_copy(t, 0), "; tatum listing for <test>");
@@ -14819,7 +14882,17 @@ static void run_tests(void) {
         CHECK_STR(list_line_copy(t, 3), "; symbols (0)");
         CHECK_STR(list_line_copy(t, 4), "");
         CHECK_STR(list_line_copy(t, 5), "; xref (0)");
-        CHECK(list_nth_line(t, 6) == NULL);
+        {
+            int st = list_find_section(t, "; stats (");
+            CHECK(st == 7);
+            /* 一个段都没有：仍然给出全 0 的总计行（有 `; stats (0 …)` 才
+             * 能区分「没有段」与「这一段没输出」） */
+            CHECK_STR(list_line_copy(t, 7), "; stats (0 sections)");
+            l = list_nth_line(t, 8);
+            CHECK(l && strncmp(l, "; total", 7) == 0 &&
+                  strstr(l, "      0      0      0") != NULL);
+            CHECK(list_nth_line(t, 9) == NULL);
+        }
         sbuf_free(&lst);
     }
 
@@ -14860,7 +14933,23 @@ static void run_tests(void) {
         CHECK_STR(list_line_copy(t, 11), "; symbols (0)");
         CHECK_STR(list_line_copy(t, 12), "");
         CHECK_STR(list_line_copy(t, 13), "; xref (0)");
-        CHECK(list_nth_line(t, 14) == NULL);
+        {
+            int st = list_find_section(t, "; stats (");
+            CHECK(st == 15);
+            CHECK_STR(list_line_copy(t, 15), "; stats (2 sections)");
+            /* .text 9 字节（1 + 7 填充 + 1）、4 条语句里 2 条数据声明；
+             * `align` 归布局类——它写字节但不是指令（ADR-0060 D3） */
+            l = list_nth_line(t, 17);
+            CHECK(l && strncmp(l, ".text", 5) == 0 &&
+                  strstr(l, " 00000009      4      0      2") != NULL);
+            l = list_nth_line(t, 18);
+            CHECK(l && strncmp(l, ".data", 5) == 0 &&
+                  strstr(l, " 00000001      2      0      1") != NULL);
+            l = list_nth_line(t, 19);
+            CHECK(l && strncmp(l, "; total", 7) == 0 &&
+                  strstr(l, " 0000000A      6      0      3") != NULL);
+            CHECK(list_nth_line(t, 20) == NULL);
+        }
         sbuf_free(&lst);
     }
 

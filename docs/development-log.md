@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.147
+version: 0.148
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -6271,3 +6271,51 @@ golden 的 `disasm_*` 逐字节比对，Debug 与 Release 完整 ctest 各 **262
 `bench_disasm.py --shapes` 的正式形态（新加 `shl rax, 1`/`shl rax, 3`/
 `inc rax`/`add rax, 0x12345678` 四条），不再靠临时脚本；旧二进制存成
 `/tmp/tatum-base.exe` 跑同一脚本，两边同口径。
+
+## 2026-11-21 任务组 TC-091：清单的统计信息附录
+
+`-l` 早就有语句行 + 符号表 + 交叉引用三节。补最后一块：统计。
+
+**先解决的是一句话的口径问题**。ADR-0028 §3 当年把「统计信息」压在门外，
+理由不是不想要，而是「『统计』需要新的口径定义（条数按语句还是按展开行）」。
+所以 ADR-0060 的重心不在输出格式，在口径：
+
+```
+; stats (1 section)
+name              size  stmts  insns   data
+.text             001C      8      5      1
+; total           001C     11      5      1
+```
+
+- `size` 是**字节**，其余三列都是**「条」**——不在同一行混「数据字节」，
+  因为 `db "abc"` 是 1 条却 3 字节，混进去读者没法解释；
+- `stmts` 按**展开后**计，与清单行一一对应；`stmts − insns − data` 就是
+  布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/
+  `bits`/`cpu` 与纯标签行），文档里点名列出、不单独立列；
+- `nobits` 段与空段照列。省掉一行会让读者以为段不存在。
+
+**实现上唯一值得说的取向**：类别在**分派点**标注，不在渲染期判字符串。
+`LstRec` 加 `kind`、`Asm` 加 `cur_kind`，`asm_stmt_inner()` 入口先置
+「布局类」，十二个分支里只有 `encode_insn` 那条改成指令，`db`/`dw`/`dd`/
+`dq`/`float`/`double` 改成数据。**默认取布局类**是有意的：写漏一个分支
+的后果是少算一条指令（总量对不上会去查），反过来多算一条就查不出来了。
+`align` 归布局类——它写填充字节，但不是指令；这一条把 ADR-0060 里
+「OTHER = 不产出字节的语句」的措辞当场纠正了（写 ADR 时就发现定义不严）。
+
+**否决的五个**（都在 ADR §3）：加 `--list-stats` 开关（ADR-0028 已用同一
+理由否决过同类）、只给字节不给条数、**字节恒等式 `bytes = insn + data +
+pad`**（`nobits` 直接破：`resb 32` 让 `size` 涨 32 而 `bytes` 是 0）、
+渲染期字符串表判类别、并进 `; section` 头行（打断逐行对照，golden 全改）。
+
+**顺带还了一笔债**：这是清单第三次加节，前两次分别废掉「清单结束于最后
+一条语句」和「结束于 `; xref`」的哨兵断言。这次把断言改成
+`list_find_section()` 按节头定位，加第四节不该再改一遍。改完 5 处哨兵，
+`test_lang_asm` 8588 → **8611**。
+
+**验证**：`golden_lang_listing` 重生成的 diff **只有新增的一节**（这正是
+「统计不该动前面的行」的直接证据）；Debug/Release ctest 各 262/262；
+七道门禁全绿；`FR-90` 与 traceability 同步。
+
+**一处环境问题顺手记下**：双配置构建时 `tatum-dbg.vcxproj` 的 post-build
+`copy_if_different` 报 `Permission denied`——原因是上一个进程还活着
+（`tasklist` 里有 `tatum-dbg.exe`），不是代码问题。杀掉后重编一次过。
