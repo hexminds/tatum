@@ -44,7 +44,7 @@ source_of_truth: false
 
 ### golden_assign
 
-- **测试目的**：验证 %assign 数值宏与表达式求值：乘法优先级（1 + 2 * 3 得 7）、负号（-5）、左移（1 << 4 得 16）、引用已有宏（TOTAL + 1 得 8）；字符常量 'ab' 折成数值 25185（ADR-0051），在 db/dw/dd/dq 四种宽度上输出同一个十进制字面量
+- **测试目的**：验证 %assign 数值宏与表达式求值：乘法优先级（1 + 2 * 3 得 7）、负号（-5）、左移（1 << 4 得 16）、引用已有宏（TOTAL + 1 得 8）；字符常量 'ab' 折成数值 25185（ADR-0051）后，用三种合法写法覆盖四宽度——显式取低位的 db ch & 0xFF（25185 & 255 得 97）、dw/dd/dq ch（25185 落在各自值域内），并另起一行 db 'ab' 走字符串路径（逐字节 61 62，与数值折叠不是同一条路径）。用例故意不写裸 db ch：那是下游必然拒收的中间产物（由 golden_assign_charconst_db 端到端钉住），钉在 golden 里会让期望文件本身不可汇编
 - **测试条件**：输入 <golden>/cases/assign.tasm，默认配置、无附加参数；期望 <golden>/expected/assign.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %assign 表达式求值、运算符优先级、已赋值宏引用或字符常量折叠回归（若输出 'ab' 表示 ADR-0051 的纯数值语义被改回保留原文）；有意修改用例时须同步更新期望文件
 
@@ -715,6 +715,12 @@ source_of_truth: false
 - **可能出现的测试结果**：通过：stderr 为空、退出码 0；失败：--disasm 仍不读配置文件
 
 ## 错误用例
+
+### golden_assign_charconst_db
+
+- **测试目的**：端到端钉住「数据伪指令不做静默截断」这条契约（ADR-0031 D2 / FR-72）：%assign 把字符常量 'ab' 折成数值 25185 之后，db 必须报 AS023 值域错误并拒收，不能像 NASM 那样告警后截断成 0x61。够不着的两段只有串起来才测得到——折叠在 preproc、值域检查在 lang
+- **测试条件**：输入 <golden>/fail_cases/assign_charconst_db.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp 中间文件（要求退出码 0），再以 --frontend=lang -f bin 汇其中间文件（要求退出码 1）
+- **可能出现的测试结果**：通过：前段退出码 0；后段退出码 1、stderr 匹配 value 25185 out of range for db、且不留下目标文件；失败：前段就报错（用例本身坏了）、后段退出码为 0（越界值被静默接受或截断）、诊断文案变化，或失败运行仍写出了产物
 
 ### golden_lang_list_preproc
 

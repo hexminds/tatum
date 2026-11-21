@@ -1,10 +1,10 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -106,6 +106,11 @@ source_of_truth: true
   完全相同。要按字符逐字节写出，用 `%define ch 'ab'` 或直接 `db 'ab'`。
   NASM 的 `%assign` 路径同样折成 25185，只是 `db` 处告警后截断——那是
   本项目的既有偏离，不是本次引入的。
+- 这条契约由**端到端**用例钉住（`golden_assign_charconst_db`）：
+  preproc 先产出含 `db 25185` 的中间文本，再喂给 lang 要求 `AS023` 拒收
+  且不留产物。正向用例 `golden_assign` 里**不写裸 `db ch`**——它会把一个
+  下游必然拒收的中间产物钉进期望文件，让期望本身不可汇编；那里用
+  `db ch & 0xFF` 显式取低位（ADR-0031 D2 的推荐写法，与 `trunc` 同字节）。
 - 长度校验由表达式求值完成：超过 8 字节的字符常量（`'abcdefghi'`）
   报 `character constant too long (max 8 bytes)`；NASM 只告警并截取
   前 8 字节。表达式中的双引号字符串同样报错。

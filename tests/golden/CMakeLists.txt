@@ -1300,6 +1300,19 @@ add_test(NAME golden_lang_asm_range
 set_tests_properties(golden_lang_asm_range PROPERTIES
     PASS_REGULAR_EXPRESSION "out of range for db")
 
+# 端到端（preproc → lang）：%assign 把 'ab' 折成 25185 之后 db 必须被拒收。
+# 分段驱动不够——折叠发生在 preproc、值域检查发生在 lang，只有串起来才钉得住
+# 「不静默截断」这条契约（ADR-0031 D2 / ADR-0051）。
+add_test(NAME golden_assign_charconst_db
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/assign_charconst_db.tasm
+        "-DARGS2=--frontend=lang;-f;bin"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
+set_tests_properties(golden_assign_charconst_db PROPERTIES
+    PASS_REGULAR_EXPRESSION "value 25185 out of range for db")
+
 # 汇编期错误：不支持的指令助记符
 add_test(NAME golden_lang_asm_insn
     COMMAND ${CMAKE_COMMAND}

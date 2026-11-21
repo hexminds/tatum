@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.157
+version: 0.158
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -6865,3 +6865,68 @@ UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
 - **一次未定位的抖动**：clang 树首次 4 路并行全量里 `fuzz_smoke` 失败过一次，
   单跑与随后两轮全量都通过。该用例单子进程超时 10 s，首跑遇新二进制实时扫描
   是可疑原因，但没有抓到证据——**不写成已解决**。
+
+## 2026-11-22 `assign` 用例的中间产物陷阱（TC-100）
+
+复核 golden 时看到 `expected/assign.asm` 的最后四行：
+
+```
+    db 25185
+    dw 25185
+    dd 25185
+    dq 25185
+```
+
+第一行是**不可能汇编成功的**——`db` 只收 `-128..255`，25185 必然 `AS023`。
+先把三段实测分开做，确认到底哪一段有问题：
+
+| 环节 | 命令 | 结果 |
+| --- | --- | --- |
+| 预处理 | `--frontend preproc assign.tasm` | 输出 `db 25185`（只做文本展开，不做值域检查） |
+| 汇编 | `--frontend lang -f bin` 喂上一步的 `.pp` | `AS023: value 25185 out of range for db`，rc=1，**无产物** |
+| NASM 3.02 | `nasm -f bin assign.tasm` | 同样折成 25185，`db` 处 `warning: byte exceeds bounds` 后截断写 `61` |
+
+所以**产品是对的**（`syntax-v0.1.md` §9.7 / `macro-system.md` §3.1 都写明
+不做静默截断），问题在用例本身：它把「下游必然拒收的中间产物」当成期望产物
+钉住了。三个具体后果：
+
+1. 期望文件不可汇编——照它重新生成 golden 的人，会得到一个无法通过
+   `--frontend lang` 的期望；
+2. `dw`/`dd`/`dq` 三行输出完全相同，没有任何增量覆盖，用例实际只测到
+   「折叠值是 25185」这一件事；
+3. 「折叠后的越界值必须拒收」这条契约只有单测 `db 256` 与 golden `db 300`，
+   **没有一条端到端用例**把 preproc 与 lang 串起来。
+
+### 改法
+
+正向用例改成三种合法写法覆盖四宽度，并把字符串路径单列：
+
+```
+%assign ch 'ab'
+    db ch & 0xFF     ; 25185 & 255 → 97，下游可汇编
+    dw ch            ; 25185 落在 -32768..65535
+    dd ch
+    dq ch
+    db 'ab'          ; 字符串路径，逐字节 61 62
+```
+
+越界那条挪到新的失败用例，并配一个两段式驱动
+`tests/golden/run_pipeline_fail.cmake`：preproc 产出 `.pp`（要求 rc=0）→
+lang 汇它（要求 rc=1、诊断匹配、**不留产物**）。`run_fail.cmake` 只跑一次
+进程，加「第二段」会把单段失败用例的语义搅浑，所以另起一个 60 行的文件。
+
+判据自检（两条都实测，确认驱动会红而不是恒绿）：
+
+- 前段换成 `db ch & 0xFF`（下游能收）→ `lang stage accepted the preprocessed
+  input but must reject it`
+- 前段写成语法错误 → `preproc stage failed (rc=1)`
+
+### 一个语言细节
+
+lang 前端**没有注释语义**：注释由 preproc 剥离，所以 `; xref` 这类保留型
+注释会原样进入中间文件并被当成指令（`unsupported instruction 'xref'`），
+非 ASCII 注释则在 lang 侧报 `LX004 unexpected character`。用例注释因此必须
+用丢弃型 `;;`。这也解释了为什么所有 golden 的 `.asm` 期望里都没有注释行。
+
+**验证**：ctest 263/263（Debug/Release 各一次），`gen_test_docs.py` 重生成
+263 例说明，产品代码零改动。

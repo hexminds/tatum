@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.69
+version: 1.70
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,21 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+61. **2026-11-22 修正 assign 用例并补端到端越界负例（TC-100）**：原用例后四行
+    把 `db ch`（`ch` 折成 25185）钉成期望产物 `db 25185`，而这个中间产物
+    **下游必然拒收**（`AS023`）——期望文件本身不可汇编，且 `dw`/`dd`/`dq`
+    三行输出完全相同、没有增量覆盖，用例实际只测到「折叠值是 25185」。
+    改为三种合法写法覆盖四宽度（`db ch & 0xFF` 得 97、`dw`/`dd`/`dq ch`
+    落在各自值域内），另加一行 `db 'ab'` 走字符串路径（逐字节 `61 62`）。
+    新增 `golden_assign_charconst_db`：`run_pipeline_fail.cmake` 先跑 preproc
+    产出 `.pp`（要求 rc=0），再以之喂 lang（要求 rc=1、匹配
+    `value 25185 out of range for db`、**不留产物**），把「折叠在 preproc、
+    值域检查在 lang」这两段串起来——此前只有单测 `db 256` 与 golden `db 300`
+    覆盖，没有端到端用例。两处坑：lang 前端**没有注释语义**（`;` 会被当指令、
+    非 ASCII 注释报 `LX004`），用例注释必须用丢弃型 `;;`。产品代码零改动；
+    ctest **263/263**（Debug/Release）；判据自检两条（下游能收 → 驱动红；
+    前段语法错 → 驱动红）已实测。
 
 60. **2026-11-22 引入 clang-cl 验证基线并落地 UBSan 陷阱模式（TC-099 / ADR-0067）**：
     补 T-01 里「无 UBSan」这个空格，但**先把第二基线验证成立再做**——
