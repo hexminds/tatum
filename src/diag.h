@@ -92,6 +92,9 @@ void diag_note_c_at(const char *code, const char *file, int line, int col,
 void diag_tool_error_c(const char *code, const char *fmt, ...);
 
 int  diag_error_count(void);
+/* 已输出的 warning 条数（不含被抑制的）：反汇编的按类聚合用它判断
+ * 「首条是否真的发出去了」（ADR-0058 D4）。 */
+int  diag_warning_count(void);
 void diag_reset(void);
 
 /* 回溯钩子：每次错误/警告上报之后调用（note 不触发），用于输出宏展开

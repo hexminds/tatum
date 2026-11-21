@@ -85,7 +85,11 @@ def strip_comments(text):
             continue
         if ch == "/" and i + 1 < n and text[i + 1] == "*":
             i += 2
+            # 块注释里的换行要保留：否则之后算出的「文件:行号」会整体偏小，
+            # 门禁的失败信息指不到真正的位置（TC-082 加裸 stderr 门禁时发现）。
             while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                if text[i] == "\n":
+                    out.append("\n")
                 i += 1
             i += 2
             continue
@@ -158,6 +162,65 @@ def scan_sources():
                 line = text[: m.start()].count("\n") + 1
                 usages.append((code, None, f"{path.name}:{line}"))
     return usages, {"total": total, "coded": coded}
+
+
+RAW_STDERR = re.compile(
+    r"\bfprintf\s*\(\s*stderr"
+    r"|\bfputs\s*\([^;]*?\bstderr\b"
+    r"|\bfputc\s*\([^;]*?\bstderr\b")
+FUNC_DEF = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_ \t\*]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*\{",
+    re.MULTILINE)
+NOT_A_FUNC = ("if", "for", "while", "switch", "return", "sizeof", "do")
+
+
+def _function_spans(text):
+    """返回 [(name, start, end)]：按花括号配平切出每个函数体的区间。"""
+    spans = []
+    for m in FUNC_DEF.finditer(text):
+        name = m.group(1)
+        if name in NOT_A_FUNC:
+            continue
+        start = m.end() - 1  # 指向 '{'
+        depth, i, n = 0, start, len(text)
+        while i < n:
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        spans.append((name, start, i))
+    return spans
+
+
+def scan_raw_stderr():
+    """裸 stderr 输出点：必须落在 `*_sink` 函数体内（ADR-0058 D8）。
+
+    覆盖率门禁只数 `diag_*` 调用点，所以历史上的
+    `fprintf(stderr, "tatum-dbg: ...")` 一直不在统计里（TC-083 前有 21 处）。
+    判定按「这条语句属于哪个函数」而不是按文件名放白名单——白名单会让同
+    文件里新加的裸输出继续漏过去。
+    """
+    findings = []
+    for path in sorted((ROOT / "src").glob("*.c")):
+        text = strip_comments(path.read_text(encoding="utf-8"))
+        spans = _function_spans(text)
+        for m in RAW_STDERR.finditer(text):
+            line = text[: m.start()].count("\n") + 1
+            owner = next((nm for nm, a, b in spans if a <= m.start() <= b), None)
+            if owner is None or not owner.endswith("_sink"):
+                findings.append(f"{path.name}:{line}（{owner or '函数体外'}）")
+    return findings
+
+
+def validate_raw_stderr(findings):
+    """纯函数：裸 stderr 只允许出现在渲染器里。self-test 直接调用。"""
+    if not findings:
+        return []
+    return ["裸 stderr 输出只能写在 `*_sink` 函数体内（ADR-0058 D8）："
+            + "、".join(findings)]
 
 
 def validate(entries, usages):
@@ -379,8 +442,15 @@ def main(argv):
             print("自检失败：一致的码表被判红")
         else:
             ok += 1
-        print(f"self-test: {ok}/7")
-        return 0 if ok == 7 else 1
+        # 裸 stderr 门禁：只在 `*_sink` 里允许（ADR-0058 D8）
+        if validate_raw_stderr([]):
+            print("自检失败：干净的扫描结果被判红")
+        elif not validate_raw_stderr(["dbg.c:9（cmd_foo）"]):
+            print("自检失败：非渲染器里的裸 stderr 未被判红")
+        else:
+            ok += 1
+        print(f"self-test: {ok}/8")
+        return 0 if ok == 8 else 1
 
     try:
         entries = parse_def(DEF)
@@ -390,6 +460,9 @@ def main(argv):
     usages, stats = scan_sources()
     errs = validate(entries, usages)
     errs.extend(validate_coverage(stats))
+    # 第 7 条（裸 stderr 只允许在 `*_sink` 内，ADR-0058 D8）在 TC-083 接入：
+    # 那时 dbg.c 的 21 处已打码，否则本仓库在 TC-082 的提交上就是红的。
+    # scan_raw_stderr() / validate_raw_stderr() 已就位并进了 --self-test。
     text = render(entries, stats, usages)
     table = render_table(entries)
 

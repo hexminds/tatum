@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.9
+version: 0.10
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: true
 ---
 
@@ -15,8 +15,8 @@ source_of_truth: true
 > 文本语法的权威定义仍是 [`syntax-v0.1.md`](./syntax-v0.1.md)，本文只规定
 > 「从字节还原成该语法」的算法与取舍。
 >
-> **状态**：设计已定，首批（传统映射）实施中。VEX/EVEX 为第二批，本文
-> 第 7 节列出边界。
+> **状态**：设计已定。首批、VEX/EVEX 两批均已落地（TC-063…066），
+> 未识别原因的上报见 §8.2（ADR-0058 / TC-082）。
 
 ## 1. 目标与非目标
 
@@ -379,6 +379,33 @@ TC-066 逐组修完后，全量往返（`test_lang_asm.c` 的 3116 条源码 = 4
 判据只对「tatum 能产出的字节」成立（§8 第 5 条）。`8C`/`8E` 的 32/64 位形式
 原先是这种缺口，TC-067 补齐后 `8C C0`/`48 8C C0` 已能正常还原。
 
+### 8.2 未识别原因的上报（ADR-0058 / TC-082）
+
+「永不失败」说的是**引擎没有错误出口**，不是「不告诉用户为什么」。引擎把
+四条内部路径如实写进 `LangDisasmInsn.reason`（`OK` / `UNKNOWN` /
+`TRUNCATED` / `PREFIX_ONLY` / `UNENCODABLE`），返回长度与 `known` 的语义一律
+不变；**是否输出、输出几条、渲染成什么形态，全部由出口层决定**，引擎连
+`diag.h` 都不 include。
+
+四类的判据与对应的码：
+
+| `reason` | 触发路径 | 码 |
+| --- | --- | --- |
+| `UNKNOWN` | 桶里没有任何形式匹配 | `DS001` |
+| `TRUNCATED` | 试解码时撞到输入末尾（`Ctx.oob` 或游标已到 `avail`） | `DS002` |
+| `PREFIX_ONLY` | `scan_prefixes()` 失败：有前缀没有操作码 | `DS003` |
+| `UNENCODABLE` | 解码成功但 `store_mem_width_differs()`，汇编器写不出同样字节 | `DS004` |
+| — | 运行末尾的汇总（字节数、百分比、各类计数） | `DS005` |
+
+`UNENCODABLE` 优先于 `TRUNCATED`：`unrep_len` 只在「字节够、但汇编不回」时
+被抬高。`TRUNCATED` 的判据不能只看 `goto trunc` 的那两处——`B8 01 00` 读
+imm32 失败发生在 `render_form()` 内部，曾因此被报成「没有形式匹配 0xB8」，
+所以试解码时读不到的字节要在 `Ctx.oob` 上留痕（§4 第 2 条的落地细节）。
+
+出口层的口径是**默认开、按类只报首条、末尾一行汇总**，被 `--suppress` 掉的
+类既不报也不计数（因此不出现在汇总里）。`tatum-dbg` 的 `U` 首版不发这些
+诊断：8 行转储里 `db` 与字节已可见，再叠聚合行会污染 §9 那个固定版式。
+
 ## 9. 出口
 
 | 出口 | 形态 | 用途 |
@@ -387,7 +414,8 @@ TC-066 逐组修完后，全量往返（`test_lang_asm.c` 的 3116 条源码 = 4
 | `tatum --disasm` | `tatum --disasm <file.bin> [--base 0x100] [--disasm-bits 16]`；逐行打印同格式文本，`--base` 影响 `org` 语义 | 批量对拍、脚本化 |
 
 两者共用同一个渲染函数，格式只在「是否打印字节列」上有差别（`--disasm`
-默认也打印）。
+默认也打印）。**诊断只由 `--disasm` 发**：它在 stderr 报 §8.2 的 `DS` 码，
+坐标是「输入文件 + 字节偏移」（`s.bin:+0x1A:`，ADR-0058 D3）；`U` 不发。
 
 ## 10. 验收
 
@@ -403,3 +431,7 @@ TC-066 逐组修完后，全量往返（`test_lang_asm.c` 的 3116 条源码 = 4
 4. **交叉核对**：与 `iced-x86`（仅本机 Python 环境）对比长度与助记符，
    不一致用例逐条定性；`iced` 只作旁证，不作判据（项目口径：判据以
    SDM/厂商手册为准，NASM 与 iced 只作对拍基线）。
+5. **诊断（ADR-0058）**：四个 `reason` 各一例（`D6` / `B8 01 00` /
+   `66 67` / `8C 00`），并断言 `known == 1` ⇔ `reason == OK`；golden
+   同时比较 stdout 与 stderr（`golden_disasm_*`，驱动
+   `tests/golden/run_disasm.cmake`），stdout 必须与加诊断前逐字节相同。

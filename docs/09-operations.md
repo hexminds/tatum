@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -194,10 +194,17 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   `地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽
   （缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与
   地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/
-  `--dump-tokens` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。
-  64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足
-  往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围
-  （传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
+  `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，
+  不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，
+  该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。
+  覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
+- 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr
+  说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 tatum 写不
+  出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、
+  按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppress
+  DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
+  **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会
+  报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
 
 ## 8. 备份与容灾
 

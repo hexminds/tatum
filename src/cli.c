@@ -641,8 +641,12 @@ int cli_main(int argc, char **argv) {
         }
     }
 
-    /* --disasm：把输入当二进制反汇编，不进前端、不读配置、不写产物。
-     * 与装配相关的选项一律拒绝，避免「给了 -o 却什么都没写」的困惑。 */
+    /* --disasm：把输入当二进制反汇编，不进前端、不写产物。与装配相关的
+     * 选项一律拒绝，避免「给了 -o 却什么都没写」的困惑。
+     *
+     * 这里只做校验：**执行点在后**（配置合并之后），因为反汇编现在要读
+     * 配置文件（ADR-0058 D5）——抑制的三个来源必须与批处理一致，配置
+     * 写错也照常报错终止，而不是静默跳过。 */
     if (disasm) {
         if (!input) {
             diag_tool_error_c("CL008", "--disasm requires an input file");
@@ -650,14 +654,12 @@ int cli_main(int argc, char **argv) {
             rc = 2;
             goto done;
         }
-        if (output || list_file || emit_asm || dump_tokens) {
-            diag_tool_error_c("CL006", "--disasm does not combine with -o/--list/--emit-asm/--dump-tokens");
+        if (output || list_file || emit_asm || dump_tokens || show_config) {
+            diag_tool_error_c("CL006", "--disasm does not combine with -o/--list/--emit-asm/--dump-tokens/--show-config");
             usage(stderr);
             rc = 2;
             goto done;
         }
-        rc = disasm_run_file(input, disasm_bits, disasm_base, stdout);
-        goto done;
     }
 
     if (no_config && config_path) {
@@ -806,6 +808,18 @@ int cli_main(int argc, char **argv) {
     if (!config_comments_valid(&cfg, &cfg_err)) {
         diag_tool_error_c("CL013", "%s", cfg_err.message);
         rc = 2;
+        goto done;
+    }
+
+    /* --disasm 的执行点（ADR-0058 D5）：配置已经合并、校验过，抑制表
+     * 三来源齐了。它压过 --show-config actual（选项冲突已在前面挡住）。 */
+    if (disasm) {
+        const char *sup[TATUM_MAX_SUPPRESS];
+        for (int i = 0; i < cfg.n_suppress; i++) {
+            sup[i] = cfg.suppress[i];
+        }
+        rc = disasm_run_file(input, disasm_bits, disasm_base, stdout, sup,
+                             cfg.n_suppress);
         goto done;
     }
     if (cfg.line_markers) {

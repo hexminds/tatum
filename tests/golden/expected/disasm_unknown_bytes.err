@@ -1,0 +1,3 @@
+<bin>:+0x1: warning[DS001]: no instruction matches 0x66 0x8E
+<bin>:+0x6: warning[DS003]: prefix bytes 0x67 with no following opcode
+<bin>: warning[DS005]: 3 of 7 bytes (42.9%) left as data: DS001 x1, DS003 x1

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.44
+version: 1.45
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -509,6 +509,37 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+41. **2026-11-21 反汇编长出自己的诊断（TC-082 / ADR-0058）**：`DS` 前缀从
+    「零码」变成五条。核心是承认**「永不失败」不等于「不说话」**：引擎只在
+    `LangDisasmInsn` 上加一个 `reason`（`UNKNOWN`/`TRUNCATED`/`PREFIX_ONLY`/
+    `UNENCODABLE`），返回长度与 `known` 语义一字不动，连 `diag.h` 都不
+    include；报不报、报几条、怎么渲染全在出口层。推动这件事的是一段实测：
+    `90 66 8E C0 D6 66 67` 里 `66 8E` 认不出后只吃掉 2 字节就重新同步，把
+    后面的数据解成一条不存在的 `rcl dh, 0x66`，而 stderr 一个字都没有。
+    四个取舍：① 坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`），由
+    `disasm_cmd.c` 自己的 `disasm_sink` 渲染——INV-06 不用开例外，也不必动
+    公共的 `TatumDiagSink` 签名；② **默认开、按类只报首条 + 末尾一行汇总**
+    （1 KB 随机字节实测 19 条 db，逐条报会把清单挤走）；③ 被 `--suppress`
+    掉的类**不进汇总**，判据是 `diag_warning_count()` 的增量而不是调用次数
+    ——被抑制的诊断在 `report()` 里就被丢弃，只看计数器会把「以为报了」当成
+    报过；④ `--disasm` **开始读配置文件**（用户口径：配置错就报错终止），
+    推翻「不读配置」的旧契约，换来三个抑制来源与批处理一致。实现上踩到两处
+    值得记：`B8 01 00` 的截断发生在 `render_form()` 内部而不是 `goto trunc`，
+    原先被报成「没有形式匹配 0xB8」，于是给 `Ctx` 加 `oob` 在读取失败处留痕；
+    `run_case.cmake` 丢弃 stderr 且强制 rc==0，`--disasm` 又不接受 `-o`，因此
+    新写 `run_disasm.cmake`——先用 `db` 源汇编出 flat binary 再反汇编（不往
+    git 里塞二进制，`.gitattributes` 是 `* text=auto eol=lf`）。顺带发现
+    `gen_diag_codes.py` 的 `strip_comments` 丢掉块注释里的换行，导致门禁报的
+    行号整体偏小，一并修正。还有一处落地时才暴露的坑：`line == 0` 在 `diag`
+    的公共语义里是「无行号」，而偏移 0 是合法坐标（`8C 00` 这种「第一个字节
+    就写不出」的输入最常见），按 `line > 0` 判会让它永远丢坐标——改用 `-1`
+    表示空位置，汇总行故意传 `-1`（它是整份输入的统计，不是某个字节的坐标）。
+    码表 424 → **429**、覆盖率 **601/601**；`test_lang_disasm` 1572 →
+    **1602**；新增 7 个 golden（默认 / 整前缀抑制 / 按码抑制 / 干净输入 /
+    截断+不可表达 / 配置抑制 / 坏配置退 2），CTest 253 → **260**。
+    裸 stderr 的扫描与门禁第 7 条已就位但**暂未接入**（否则本提交上 `dbg.c`
+    的 21 处还未打码，仓库是红的），留到 TC-083 一起生效。
 
 40. **2026-11-21 按码抑制诊断（TC-081 / ADR-0057）**：ADR-0056 §6 条件 3
     达成。`warning`/`note` 可按码（`AS014`）或前缀（`PP`）关闭，三来源取
@@ -1921,13 +1952,17 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台验证」合并做，
    别单独装 LLVM——ADR-0055 §3 已否决一次）；压力基线（T-02）可独立补，
    口径是「峰值内存与超长行的实测数字」，不是计时。
-6. **诊断码体系收口（2026-11-21，TC-073…081 / ADR-0056 0.2 + ADR-0057）**：
-   **592/592 个调用点全部带码**，424 个码，11 个前缀里 9 个有实例（`DS`/`DB`
-   零调用点，等反汇编与 `tatum-dbg` 自己长出诊断再打）。无码输出路径已删除，
+6. **诊断码体系收口（2026-11-21，TC-073…082 / ADR-0056 0.2 + ADR-0057 +
+   ADR-0058）**：**601/601 个调用点全部带码**，429 个码，11 个前缀里 **10 个**
+   有实例（`DS` 随 TC-082 长出五条；只剩 `DB` 零码，由 TC-083 收口）。
    覆盖率是 `diag_codes_check` 的硬门禁；`warning`/`note` 可按码或前缀抑制、
-   `error` 不可抑制。剩下两件都是**新能力**而非补债：给 `DS`/`DB` 长出诊断；
-   以及 ADR-0057 §6 复审触发条件（按文件抑制、`--show-suppressed`）——
-   两者都要先立 ADR。
+   `error` 不可抑制。**但那个覆盖率口径只数 `diag_*` 调用点**：实测 `src/`
+   下仍有 25 处裸 `fprintf(stderr, …)`（`dbg.c` 21、`disasm_cmd.c` 4，
+   `diag.c` 的渲染器不计），其中 4 处已随 TC-082 打码。ADR-0058 D8 的第 7 条
+   门禁（裸 stderr 只允许出现在 `*_sink` 内）已写进 `gen_diag_codes.py` 并
+   进了 `--self-test`，**等 TC-083 把 `dbg.c` 清完再接入判红**，否则中间那次
+   提交是红的。之后只剩 ADR-0057 §6 的复审条件（按文件抑制、
+   `--show-suppressed`），要先新立 ADR。
 7. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
@@ -2021,16 +2056,16 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **253**（Debug/Release 均全通过；单元测试 17 个） |
+| CTest 用例 | **260**（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑）；ASan Debug 树实测 3000 轮零发现；**UBSan 与 libFuzzer 仍缺**（ADR-0055） |
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1572、`test_diag` 100、`test_config` 300 |
+| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 100、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 110 份（`check_docs.py` 实测）；1787 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 57 条（另有 1 份模板） |
-| 诊断错误码 | **424** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`19 / `IO`7 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **592/592（100%）**且是硬门禁；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057） |
+| 受控文档 | 110 份（`check_docs.py` 实测）；1820 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 58 条（另有 1 份模板） |
+| 诊断错误码 | **429** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`19 / `IO`7 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **601/601（100%）**且是硬门禁；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

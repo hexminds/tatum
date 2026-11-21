@@ -1466,3 +1466,93 @@ add_test(NAME golden_cli_suppress_error
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_cli_suppress_error PROPERTIES
     PASS_REGULAR_EXPRESSION "error\\[CL017\\]: suppress 'PP071'")
+
+# ---------------- 反汇编诊断（ADR-0058 / TC-082） ----------------
+# 用例源只有 `db` 字节序列，由 run_disasm.cmake 现汇编成 flat binary 再反汇编，
+# 分别比较 stdout 与 stderr（诊断是本卡的主角，不能只比 stdout）。
+
+# 四类未识别：默认开、按类只报首条、末尾一行汇总；stdout 逐字节不变
+add_test(NAME golden_disasm_unknown_bytes
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_unknown_bytes.err
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_unknown_bytes.bin
+        "-DARGS=--disasm-bits;32"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# 同一份字节、同样的清单，但 stderr 为空：--suppress DS 关掉整个前缀
+add_test(NAME golden_disasm_suppress_all
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_empty.err
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_suppress_all.bin
+        "-DARGS=--disasm-bits;32;--suppress;DS"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# 只关 DS001：DS003 仍报，汇总里也不再有 DS001 的计数（抑制即丢弃）
+add_test(NAME golden_disasm_suppress_one
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_suppress_one.err
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_suppress_one.bin
+        "-DARGS=--disasm-bits;32;--suppress;DS001"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# 干净输入：没有任何诊断
+add_test(NAME golden_disasm_clean
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_clean.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_clean.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_empty.err
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_clean.bin
+        "-DARGS=--disasm-bits;32"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# DS002 与 DS004：截断与「合法但写不出」，第一条诊断在偏移 0（+0x0 必须渲染出来）
+add_test(NAME golden_disasm_trunc_unencodable
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_trunc_unencodable.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_trunc_unencodable.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_trunc_unencodable.err
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_trunc_unencodable.bin
+        "-DARGS=--disasm-bits;32"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# 配置文件里的 suppress 对 --disasm 也生效（ADR-0058 D5：三来源对齐）
+add_test(NAME golden_disasm_suppress_config
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_empty.err
+        -DWORKING_DIR=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok/disasm_suppress_config.bin
+        "-DARGS=--disasm-bits;32"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# 配置文件非法：不静默跳过，直接 CL013 退 2（ADR-0058 D5 的代价）
+add_test(NAME golden_disasm_bad_config
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_clean.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_empty.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_bad_config.err
+        -DWORKING_DIR=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad/disasm_bad_config.bin
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok/tatum.jsonc"
+     "{ \"suppress\": [\"DS\"] }\n")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_bad/tatum.jsonc"
+     "{ bad json\n")

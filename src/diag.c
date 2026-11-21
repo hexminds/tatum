@@ -285,6 +285,12 @@ int diag_error_count(void) {
     return current_diag()->errors;
 }
 
+/* 已输出的 warning 条数：反汇编的聚合据此判断某类「首条」是否真的发出去了
+ * ——被抑制的诊断在 report() 里就被丢弃，计数不增（ADR-0058 D4）。 */
+int diag_warning_count(void) {
+    return current_diag()->warnings;
+}
+
 void diag_reset(void) {
     Diag *d = current_diag();
     d->errors = 0;

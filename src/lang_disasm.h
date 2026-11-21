@@ -10,6 +10,19 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/* 未识别的原因（ADR-0058 D1/D2）。`known == 1` 时恒为 OK。
+ *
+ * 四类的处置完全不同，所以上游需要分开上报而不是只知道「没认出来」：
+ * 前两类说明这段不是合法 x86，后两类说明是合法 x86 但 tatum 写不出来。
+ */
+enum {
+    LANG_DISASM_OK = 0,     /* 成功解码 */
+    LANG_DISASM_UNKNOWN,    /* 没有任何形式匹配（未知操作码） */
+    LANG_DISASM_TRUNCATED,  /* 剩余字节不够构成一条指令 */
+    LANG_DISASM_PREFIX_ONLY,/* 有前缀但没有操作码 */
+    LANG_DISASM_UNENCODABLE /* 解码成功但 tatum 汇编不回原字节 */
+};
+
 typedef struct {
     /* 单条指令文本（含助记符与操作数，不含地址列与字节列）。
      * 未识别时为 `db 0x..[, 0x..]` 序列。 */
@@ -18,6 +31,8 @@ typedef struct {
     int len;
     /* 1 = 成功解码；0 = 按 db 退化（未知操作码或截断）。 */
     int known;
+    /* 未识别的原因，取上面的 LANG_DISASM_* 之一。 */
+    int reason;
     /* 1 = 含 64 位 RIP 相对寻址。这种编码只能由符号产生，tatum 源语言里
      * 没有对应写法（`rip` 不是寄存器），所以往返判据对该条不适用；
      * 上层可据此在输出里标注。 */

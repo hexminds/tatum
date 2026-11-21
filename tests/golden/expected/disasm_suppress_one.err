@@ -1,0 +1,2 @@
+<bin>:+0x6: warning[DS003]: prefix bytes 0x67 with no following opcode
+<bin>: warning[DS005]: 1 of 7 bytes (14.3%) left as data: DS003 x1

@@ -641,8 +641,41 @@ static void check_rip_rel(void) {
     CHECK_I64(ins.rip_rel, 0);
 }
 
+/* 未识别原因（ADR-0058 D1/D2）：四类分开上报，且与 known 必须自洽。
+ *
+ * 期望值来源：`lang_disasm.c` 的四条返回路径——
+ *   D6       没有任何形式匹配        → UNKNOWN
+ *   B8 01 00 读 imm32 撞上输入末尾    → TRUNCATED（曾报成 UNKNOWN）
+ *   66 67    只有前缀没有操作码       → PREFIX_ONLY
+ *   8C 00    解码成功但汇编不回原字节 → UNENCODABLE（BUG-023 / TC-068 那条） */
+static void check_reason(const char *hex, int want_known, int want_reason) {
+    unsigned char body[HEX_MAX];
+    int           n = parse_hex(hex, body, sizeof body);
+    CHECK(n > 0);
+    if (n <= 0) {
+        return;
+    }
+    LangDisasmInsn ins;
+    int            len = lang_disasm_one(body, (size_t)n, 32, 0, &ins);
+    CHECK(len > 0);
+    CHECK_I64(ins.known, want_known);
+    CHECK_I64(ins.reason, want_reason);
+    /* known 与 reason 不能各说各话。 */
+    CHECK((ins.known == 1) == (ins.reason == LANG_DISASM_OK));
+}
+
+static void check_reasons(void) {
+    check_reason("D6", 0, LANG_DISASM_UNKNOWN);
+    check_reason("B8 01 00", 0, LANG_DISASM_TRUNCATED);
+    check_reason("0F", 0, LANG_DISASM_TRUNCATED);
+    check_reason("66 67", 0, LANG_DISASM_PREFIX_ONLY);
+    check_reason("8C 00", 0, LANG_DISASM_UNENCODABLE);
+    check_reason("90", 1, LANG_DISASM_OK);
+}
+
 static void run_tests(void) {
     check_rip_rel();
+    check_reasons();
     for (size_t i = 0; i < sizeof DEC_CASES / sizeof DEC_CASES[0]; i++) {
         check_one(&DEC_CASES[i]);
     }

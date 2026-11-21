@@ -1,0 +1,3 @@
+<bin>:+0x0: warning[DS004]: bytes 0x8C 0x00 are valid x86 but not expressible in tatum syntax
+<bin>:+0x2: warning[DS002]: instruction truncated: input ends inside an instruction (0xB8)
+<bin>: warning[DS005]: 3 of 5 bytes (60.0%) left as data: DS002 x1, DS004 x1

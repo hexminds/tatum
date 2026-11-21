@@ -666,6 +666,42 @@ source_of_truth: false
 - **测试条件**：输入 tests/golden/cases/lang_dump_tokens.tasm；参数 --frontend=lang --dump-tokens；驱动 run_case；期望 tests/golden/expected/lang_dump_tokens.dump
 - **可能出现的测试结果**：通过：退出码 0 且转储输出与期望逐行一致；失败：记号种类、原文转义或行列位置与实现不符（多为词法行为回归或转储格式漂移）
 
+### golden_disasm_unknown_bytes
+
+- **测试目的**：验证反汇编的未识别字节会开口（ADR-0058 D2/D4）：四类原因各一个 DS 码，默认开、按类只报首条、运行末尾一行汇总，同时 stdout 与改动前逐字节相同
+- **测试条件**：用例源 cases/disasm_unknown_bytes.tasm 只有 db 字节序列（90 66 8E C0 D6 66 67）；run_disasm.cmake 先 --frontend lang -f bin 生成 flat binary 再 --disasm --disasm-bits 32；分别比较 stdout、stderr 与退出码
+- **可能出现的测试结果**：通过：stdout 四行不变、stderr 三行（+0x1 DS001、+0x6 DS003、DS005 汇总 3 of 7 bytes 42.9%）、退出码 0；失败：少报、多报、汇总百分比或计数错、或 stdout 被改动
+
+### golden_disasm_trunc_unencodable
+
+- **测试目的**：验证 DS002（输入在指令中间结束）与 DS004（合法 x86 但 tatum 语法写不出）两类各自成码，并验证偏移 0 也渲染成 +0x0 而不是退化成无位置形态
+- **测试条件**：用例源 db 0x8C, 0x00, 0xB8, 0x01, 0x00；参数 --disasm-bits 32；run_disasm.cmake 现汇编成 flat binary 后反汇编，分别比较 stdout、stderr 与退出码
+- **可能出现的测试结果**：通过：stdout 三行、stderr 三行（+0x0 DS004、+0x2 DS002、DS005 汇总 3 of 5 bytes 60.0%，计数按 DS002 后 DS004 排列）、退出码 0；失败：偏移 0 丢坐标、两类串码或汇总计数错
+
+### golden_disasm_suppress_all
+
+- **测试目的**：验证 --suppress DS 关掉整个反汇编诊断前缀（ADR-0057 D1 + ADR-0058 D4），而清单本身不受影响
+- **测试条件**：同 golden_disasm_unknown_bytes；参数 --disasm-bits 32 --suppress DS；期望 stderr 为空文件
+- **可能出现的测试结果**：通过：stderr 为空、stdout 与不抑制时逐字节相同、退出码 0；失败：抑制未生效或清单被连带改动
+
+### golden_disasm_suppress_one
+
+- **测试目的**：验证按精确码抑制 DS001 后，其他类照报且汇总里不再出现 DS001 的计数与字节（抑制即丢弃，不参与聚合）
+- **测试条件**：同上；参数 --disasm-bits 32 --suppress DS001；期望 stderr 只剩 DS003 首条与 DS005 汇总（1 of 7 bytes 14.3%，DS003 x1）
+- **可能出现的测试结果**：通过：DS001 不出现且汇总只统计 DS003；失败：被抑制的类仍计入汇总，或 DS003 被连带抑制
+
+### golden_disasm_clean
+
+- **测试目的**：验证全部可解码时反汇编完全静默（不因「有 db 才算问题」的口径误报）
+- **测试条件**：用例源 db 0x90, 0x90, 0xC3；参数 --disasm-bits 32；期望 stderr 为空
+- **可能出现的测试结果**：通过：三行清单、stderr 空、退出码 0；失败：出现任何 DS 诊断
+
+### golden_disasm_suppress_config
+
+- **测试目的**：验证配置文件里的 suppress 对 --disasm 生效（ADR-0058 D5：三个抑制来源与批处理对齐）
+- **测试条件**：工作目录放 disasm_cfg_ok/tatum.jsonc（内容只有一条 suppress 键，值为 DS）；同一份未识别字节；无命令行抑制参数；期望 stderr 为空
+- **可能出现的测试结果**：通过：stderr 为空、退出码 0；失败：--disasm 仍不读配置文件
+
 ## 错误用例
 
 ### golden_lang_list_preproc
@@ -1339,6 +1375,12 @@ source_of_truth: false
 - **测试目的**：验证 error 级别的码不可抑制（ADR-0057 D1）：--suppress PP071 直接判用法错误，而不是静默失效
 - **测试条件**：同一输入文件；参数 --suppress=PP072 --suppress=PP071；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配 error[CL017]）
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 含 error[CL017]: suppress 'PP071': error codes cannot be suppressed；失败：error 被静默接受
+
+### golden_disasm_bad_config
+
+- **测试目的**：验证配置文件非法时 --disasm 报错终止而不是静默跳过（ADR-0058 D5 的代价，用户已确认接受）
+- **测试条件**：工作目录放 disasm_cfg_bad/tatum.jsonc（语法错误）；驱动 run_disasm（EXPECT_RC=2，期望 stderr 为 tatum.jsonc:1: error[CL013]）
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 为 CL013、stdout 为空；失败：配置错误被忽略并照常输出清单
 
 ## 单元测试
 

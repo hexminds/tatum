@@ -438,15 +438,23 @@ typedef struct {
     int64_t              mem_disp;
     bool                 rip_rel; /* 64 位 mod=0/rm=5：仅符号可编码 */
     uint64_t             base;    /* 镜像起始地址（org 语义） */
+    /* 试解码时撞到输入末尾（ADR-0058 D2）：读不到的字节不等于「不认识的
+     * 操作码」，两者要分开上报。只在候选全部失败后才会被读取。 */
+    bool                 oob;
 } Ctx;
 
 static int rd8(Ctx *c) {
-    return c->i < c->avail ? c->buf[c->i++] : -1;
+    if (c->i < c->avail) {
+        return c->buf[c->i++];
+    }
+    c->oob = true;
+    return -1;
 }
 
 /* 读小端 n 字节（n ≤ 8）；不足时返回 false 且不推进游标。 */
 static bool rd_le(Ctx *c, int n, uint64_t *v) {
     if (c->i + (size_t)n > c->avail) {
+        c->oob = true;
         return false;
     }
     uint64_t x = 0;
@@ -2245,10 +2253,13 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     out->text[0] = '\0';
     out->len = 0;
     out->known = 0;
+    out->reason = LANG_DISASM_OK;
     out->rip_rel = 0;
     /* 「解码得出、汇编不出」的候选占用的字节数：整条退 `db` 时要用它，
      * 而不是操作码结束位置（否则 `8C 00` 只 db 掉 1 字节）。 */
     int unrep_len = 0;
+    /* 读到一半撞上输入末尾（ADR-0058 D2 把「截断」与「未知」分开上报）。 */
+    int truncated = 0;
 
     Ctx c;
     memset(&c, 0, sizeof c);
@@ -2262,6 +2273,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
 
     if (!scan_prefixes(&c)) {
         /* 只有前缀、没有操作码：已读字节全部按 db 输出。 */
+        out->reason = LANG_DISASM_PREFIX_ONLY;
         out->len = (int)(c.i ? c.i : 1);
         if (out->len > (int)avail) {
             out->len = (int)avail;
@@ -2279,6 +2291,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     /* 操作码：0F → map 1；0F 38/0F 3A → map 2/3。 */
     int opc = rd8(&c);
     if (opc < 0) {
+        out->reason = LANG_DISASM_TRUNCATED;
         return 0;
     }
     c.map = 0;
@@ -2291,6 +2304,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     } else if (opc == 0x0F) {
         int b2 = rd8(&c);
         if (b2 < 0) {
+            truncated = 1;
             goto trunc;
         }
         c.map = 1;
@@ -2298,6 +2312,7 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         if (b2 == 0x38 || b2 == 0x3A) {
             int b3 = rd8(&c);
             if (b3 < 0) {
+                truncated = 1;
                 goto trunc;
             }
             c.map = (b2 == 0x38) ? 2 : 3;
@@ -2405,6 +2420,12 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 Out  o;
                 out_init(&o, tb, sizeof tb);
                 if (!render_form(&trial, f, d, &o)) {
+                    /* 渲染失败时游标停在第一个读不到的字节上，或直接标了
+                     * `oob`：这条指令「读不完」而不是「不认识」（`B8 01 00`
+                     * 曾报成「没有形式匹配 0xB8」，ADR-0058 D2）。 */
+                    if (trial.oob || trial.i >= (int)trial.avail) {
+                        truncated = 1;
+                    }
                     continue;
                 }
                 /* 解码成功但汇编不出同样的字节：退 `db`，别输出重编会变长
@@ -2450,7 +2471,13 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     }
 
 trunc:
-    /* 认不出或截断：按 db 输出本可读的字节（至少 1 个）。 */
+    /* 认不出或截断：按 db 输出本可读的字节（至少 1 个）。
+     *
+     * 四类原因在这里定性（ADR-0058 D2）：`unrep_len` 只会在「解码成功但
+     * 汇编不回原字节」时抬高，那时字节是够的，所以它优先于截断。 */
+    out->reason = unrep_len > 0 ? LANG_DISASM_UNENCODABLE
+                  : truncated   ? LANG_DISASM_TRUNCATED
+                                : LANG_DISASM_UNKNOWN;
     {
         int n = (int)c.i;
         if (unrep_len > n) {
