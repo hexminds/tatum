@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -222,6 +222,11 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 ## 8. 备份与容灾
 
-唯一副本在本地 git 仓库 + 工作区。远程仓库尚未推送（`origin/master`
-落后本地）。因此**本地磁盘损坏等于全部历史丢失**——这是当前最大的运维
-风险，缓解措施是定期授权推送远端。
+副本有两处：本地 git 仓库 + 工作区，以及远端 `origin`
+（`https://github.com/hexminds/tatum.git`）。**只提交不推送等于仍然只有
+一份**——2026-11-21 曾积压 13 个提交未推，这正是当时记录的「最大的运维
+风险」；现在口径是**收口即推送**：一个批次（或一张卡）提交完就 `git push`，
+不要攒。
+
+并发开发的注意事项：`master` 与实验分支（如 `exp/modern-macro`）各自跟踪
+远端同名分支，推送前用 `git status -sb` 确认 `ahead` 数量与当前分支。
