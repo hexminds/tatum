@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.65
+version: 0.66
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -636,6 +636,8 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     **仍缺**：UBSan 与 libFuzzer（本机无 clang）、覆盖率反馈、泄漏检测（Windows
     版 ASan 无 LSan）。
   - **性能**：反汇编四档已到 roundtrip **4.7 MB/s** / known-repeat 7.2 /
-    random **3.4** / prefix-dense 13.1（TC-087…090）。**唯一已定位未做**的是
-    TC-088 量出的 `render_kind4`「组扩展 + 立即数」路径；`random` 档之后被什么
-    限住尚未测。
+    random **3.4** / prefix-dense 13.1（TC-087…090）。组扩展族那条 4–6 倍差距
+    已由 TC-090 的 `form_def` 平坦查表吃掉，**没有第二个热点藏在后面**
+    （`design-disassembler.md` §8.6；§8.4 把差距记在 `render_kind4` 名下，
+    已被 §8.5 的隔离实验推翻）。**未查的只有一条**：`random` 到 3.4 MB/s 之后
+    被什么限住（`db` 路径？输出密度？）——再往上走**先立需求**，别猜。
