@@ -462,3 +462,13 @@ DIAG_CODE(DS002, warning, 反汇编时剩余字节不足以构成一条完整指
 DIAG_CODE(DS003, warning, 反汇编时只有前缀字节而没有操作码)
 DIAG_CODE(DS004, warning, 反汇编解码成功但 tatum 汇编不回相同字节（二进制来自别的汇编器）)
 DIAG_CODE(DS005, warning, 反汇编结束时的汇总：多少字节留作数据、各类各多少条)
+
+/* ---------------- DB：交互式前端 tatum-dbg ---------------- */
+DIAG_CODE(DB001, error, 会话输入行超过长度上限，整行被丢弃)
+DIAG_CODE(DB002, error, 会话源码缓冲已达上限，该语句未被采纳)
+DIAG_CODE(DB003, error, 交互会话里输入了不允许的指令或伪指令（bits/org 一类要改用命令）)
+DIAG_CODE(DB004, error, 交互命令的参数取值非法（地址、条数、起点、位宽）)
+DIAG_CODE(DB005, error, 地址超出当前镜像范围)
+DIAG_CODE(DB006, error, W 命令写文件失败（打不开、写失败或关闭失败）)
+DIAG_CODE(DB007, error, tatum-dbg 启动选项非法)
+DIAG_CODE(DB008, error, 未知的交互命令)

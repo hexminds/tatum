@@ -460,9 +460,10 @@ def main(argv):
     usages, stats = scan_sources()
     errs = validate(entries, usages)
     errs.extend(validate_coverage(stats))
-    # 第 7 条（裸 stderr 只允许在 `*_sink` 内，ADR-0058 D8）在 TC-083 接入：
-    # 那时 dbg.c 的 21 处已打码，否则本仓库在 TC-082 的提交上就是红的。
-    # scan_raw_stderr() / validate_raw_stderr() 已就位并进了 --self-test。
+    # 第 7 条：裸 stderr 只允许出现在 `*_sink` 渲染器里（ADR-0058 D8）。
+    # TC-083 起接入——`dbg.c` 的 21 处工具级输出已全部打码，只剩 `dbg_sink`
+    # 与 `disasm_sink` 内的渲染。
+    errs.extend(validate_raw_stderr(scan_raw_stderr()))
     text = render(entries, stats, usages)
     table = render_table(entries)
 

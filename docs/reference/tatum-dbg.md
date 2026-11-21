@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-21
 source_of_truth: false
 ---
 
@@ -85,8 +85,8 @@ int 0x21
   同一行内的前向引用也成立（`jmp l1; l1: ret`）。**跨行的前向引用不行**：
   提交时目标还不存在，会报 `undefined symbol l1` 并回滚该行——与 DOS DEBUG
   的行为一致。
-- 出错的行会被**撤回**（诊断走 stderr，如 `<dbg>:1:9: error: value 74565 out
-  of range for mov`），会话停在上一行成功的状态，可以继续输入。
+- 出错的行会被**撤回**（诊断走 stderr，如 `<dbg>:1:9: error[AS023]: value 74565
+  out of range for mov`），会话停在上一行成功的状态，可以继续输入。
 - `bits` / `org` / `section` 不能在汇编模式里写：前两者用 `B` / `O` 命令，
   `section` 不在本工具的范围里（只按 flat binary 语义装配）。
 - 会话源码上限 1 MiB，超过后拒绝新行。
@@ -143,7 +143,7 @@ int 0x21
 
 `tatum-dbg` 只链接 `tatum_core`，不写任何临时文件；`W` 是唯一的写盘动作。
 
-## 6. 退出码
+## 6. 退出码与诊断形态
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -152,6 +152,21 @@ int 0x21
 
 会话内的错误（汇编错误、命令参数错误、未知命令）不改变退出码——交互器不把
 「试探失败」当成程序失败。
+
+诊断分两种形态，都有码（`docs/diagnostics.md`）：
+
+| 形态 | 例子 | 什么时候用 |
+| --- | --- | --- |
+| 带会话坐标 | `<dbg>:1:9: error[AS023]: value 74565 out of range for mov` | 语句本身的错，坐标是**会话语句序号**（不是磁盘行号） |
+| 工具级 | `tatum-dbg: error[DB008]: unknown command 'x'; type ? for help` | 启动参数、命令参数、写文件失败——它们不对应任何语句 |
+
+工具级的 `DB` 码：`DB001` 行过长、`DB002` 会话源码满、`DB003` 写了
+`bits`/`org` 一类伪指令、`DB004` 命令参数非法、`DB005` 地址越界、
+`DB006` 写文件失败、`DB007` 启动选项非法、`DB008` 未知命令。它们全是
+`error`，因此不可抑制（交互会话也没有配置入口）。
+
+工具级消息在 `parse_args` 阶段也可能出现（`-b 12`），那时还没有任何会话
+上下文——所以前缀固定是 `tatum-dbg:` 而不是批处理的 `tatum:`。
 
 ## 7. 已知限制
 

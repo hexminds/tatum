@@ -123,14 +123,52 @@ L2：`tatum-dbg` 的 stderr 文案变化（用户可见接口，AGENTS.md §3「
 
 ## 验收标准
 
-- [ ] 21 处裸 `fprintf` 全部改码，`dbg.c` 只剩 `dbg_sink` 内的渲染
-- [ ] 8 个 `DB` 码各至少一个站点；码表 424 → 437（与 TC-082 合并计）
-- [ ] `parse_args` 阶段的错误也渲染 `tatum-dbg: error[DB007]:`（不是 `tatum:`）
-- [ ] 交互会话不因错误条数被 `CL016` 闸住（`max_errors = 0`）
-- [ ] `A`/`D`/`U`/`W` 的 stdout 逐字节不变；退出码不变
-- [ ] 门禁第 7 条对 `dbg.c` 判绿；`--self-test` 8/8
-- [ ] Debug + Release 完整 ctest 全绿；两配置 0 警告
-- [ ] 受控文档升版；`reference/tatum-dbg.md` 同步输出形态
-- [ ] 提交信息含 type 前缀与编号锚点
+- [x] 21 处裸 `fprintf` 全部改码，`dbg.c` 只剩 `dbg_sink` 内的渲染
+- [x] 8 个 `DB` 码各至少一个站点；码表 429 → **437**（与 TC-082 合并计）
+- [x] `parse_args` 阶段的错误也渲染 `tatum-dbg: error[DB007]:`（不是 `tatum:`）
+- [x] 交互会话不因错误条数被 `CL016` 闸住（`diag_init` 默认 `max_errors = 0`）
+- [x] `A`/`D`/`U`/`W` 的 stdout 逐字节不变；退出码不变
+- [x] 门禁第 7 条对 `dbg.c` 判绿（已接入 `main()`）；`--self-test` 8/8
+- [x] Debug + Release 完整 ctest 全绿（各 **260/260**）；两配置 0 警告
+- [x] 受控文档升版；`reference/tatum-dbg.md` 同步输出形态（0.5 → 0.6）
+- [x] 提交信息含 type 前缀与编号锚点
 
 ## 实际改动 / 偏离项（完成后填写）
+
+**落地与设计一致**：21 处 → 8 码（`DB001`×1 / `DB002`×1 / `DB003`×2 /
+`DB004`×6 / `DB005`×2 / `DB006`×3 / `DB007`×5 / `DB008`×1，合计 21）；
+`dbg_sink` 加工具级分支；`main()` 顶部 `diag_init` + `diag_bind`；
+门禁第 7 条接入 `main()` 判红；`reference/tatum-dbg.md` 加形态表。
+
+**偏离 3 处**：
+
+1. **不新建 `tests/unit/test_dbg.c`**，用已注册的 `unit_dbg`
+   （`tests/unit_tests_dbg.py`，27 项黑盒）扩到 **30 项**。该套件本来就逐行
+   比对 stdout/stderr，再造一份 C 单测得把交互循环在进程内跑起来，成本远大于
+   收益；新增三组断言覆盖 `DB001`/`DB004`/`DB005`/`DB006`/`DB007`/`DB008`。
+2. **不额外调 `diag_set_max_errors(&g_diag, 0)`**：`diag_init` 的默认就是 0
+   （不限制），显式再调一次反而像在覆盖什么。已在 `main()` 上方注释说明
+   「交互不设上限是刻意的，与 `TATUM_DEFAULT_MAX_ERRORS` 的批处理口径不同」。
+3. **`DB002` 没有单测**：构造 1 MiB 会话源码需要上千次全量重汇编（每提交
+   一行就重跑 lex→parse→exec→assemble），代价分钟级。它与 `DB001` 共用同一
+   条 sink 路径，靠人工验证。
+
+**顺带修的一处**：`reference/tatum-dbg.md` 里会话内错误的例子原先写
+`<dbg>:1:9: error: value 74565 out of range for mov`——那是打码前的形态，
+改成实测的 `error[AS023]`，并补了「两种诊断形态」对照表与 `DB` 码清单。
+
+**验证结果**：
+
+- `unit_dbg` 27 → **30** 项（`tool_diagnostics_carry_codes` /
+  `startup_option_errors_carry_codes` / `write_failure_carries_code`）。
+- 码表 429 → **437**、覆盖率 601 → **622/622**；`--self-test` 8/8。
+- 第 7 条门禁判绿：`dbg.c` 只剩 `dbg_sink` 的 3 处、
+  `disasm_cmd.c` 只剩 `disasm_sink` 的 3 处。
+- `A`/`D`/`U`/`W` 的 stdout 逐字节不变（30 项黑盒全过即为证）。
+- CTest **260**，Debug 与 Release 全量均通过；两配置 0 警告。
+- 门禁：`check_docs`（111 docs / 58 ADRs / 1833 id refs）、`doc_version`、
+  `gen_test_docs`、`check_insn_tables`、`check_doc_cpu_names` 全绿。
+
+**未解决问题**：`DB` 全是 `error`，按 ADR-0057 D1 不可抑制；交互会话没有
+配置入口，也用不上抑制（ADR-0058 §6 条件 4）。ADR-0056 D2 的「无码输出
+路径已删除」至此在两个前端上都成立。

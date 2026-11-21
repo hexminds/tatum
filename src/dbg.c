@@ -73,6 +73,15 @@ static void dbg_sink(void *user, int level, const char *code,
         tag[0] = '\0';
     }
 
+    /* 工具级诊断（ADR-0058 D6）：`-b 12` 这类启动参数的错发生在任何会话
+     * 语句之前，`read_line` 的「行太长」也一样。它们**没有**会话坐标，
+     * 硬套下面的分支会渲染成 `<dbg>:1:`，看着像「第 1 条语句错了」。
+     * 判据是「没有源位置」，不需要新参数：`file == NULL` 且 `line == 0`。 */
+    if (!file && line == 0) {
+        fprintf(stderr, "tatum-dbg: %s%s: %s\n", label, tag, message);
+        return;
+    }
+
     if (n < 1) {
         n = 1;
     }
@@ -143,8 +152,8 @@ static bool read_line(char *buf, size_t cap) {
         buf[--n] = '\0';
     }
     if (too_long) {
-        fprintf(stderr, "tatum-dbg: input line too long (max %d bytes)\n",
-                DBG_LINE_MAX - 1);
+        diag_error_c("DB001", NULL, 0,
+                     "input line too long (max %d bytes)", DBG_LINE_MAX - 1);
         buf[0] = '\0';
     }
     return true;
@@ -267,13 +276,12 @@ static bool forbid_directive(const char *line) {
     for (size_t k = 0; k < sizeof banned / sizeof banned[0]; k++) {
         if (strcasecmp(word, banned[k].name) == 0) {
             if (banned[k].hint) {
-                fprintf(stderr,
-                        "tatum-dbg: '%s' is not allowed here; use the %c "
-                        "command\n",
-                        banned[k].name, banned[k].hint);
+                diag_error_c("DB003", NULL, 0,
+                             "'%s' is not allowed here; use the %c command",
+                             banned[k].name, banned[k].hint);
             } else {
-                fprintf(stderr, "tatum-dbg: '%s' is not allowed here\n",
-                        banned[k].name);
+                diag_error_c("DB003", NULL, 0, "'%s' is not allowed here",
+                             banned[k].name);
             }
             return true;
         }
@@ -303,9 +311,8 @@ static void cmd_assemble(Dbg *d) {
             continue;
         }
         if (d->body.len + strlen(line) + 1 > DBG_MAX_SRC) {
-            fprintf(stderr,
-                    "tatum-dbg: session source limit (%u bytes) reached\n",
-                    DBG_MAX_SRC);
+            diag_error_c("DB002", NULL, 0,
+                         "session source limit (%u bytes) reached", DBG_MAX_SRC);
             break;
         }
 
@@ -352,24 +359,22 @@ static void cmd_dump(Dbg *d, const char *args) {
     second[0] = '\0';
     if (sscanf(args, "%63s %63s", first, second) >= 1) {
         if (!parse_hex(first, &start)) {
-            fprintf(stderr,
-                    "tatum-dbg: invalid address '%s' (hexadecimal expected)\n",
-                    first);
+            diag_error_c("DB004", NULL, 0,
+                         "invalid address '%s' (hexadecimal expected)", first);
             return;
         }
     }
     if (second[0] != '\0') {
         if (!parse_hex(second, &len)) {
-            fprintf(stderr,
-                    "tatum-dbg: invalid length '%s' (hexadecimal expected)\n",
-                    second);
+            diag_error_c("DB004", NULL, 0,
+                         "invalid length '%s' (hexadecimal expected)", second);
             return;
         }
     }
 
     if (start < d->org || start - d->org > (uint64_t)d->image.len) {
-        fprintf(stderr, "tatum-dbg: address 0x%llX is outside the image\n",
-                (unsigned long long)start);
+        diag_error_c("DB005", NULL, 0, "address 0x%llX is outside the image",
+                     (unsigned long long)start);
         return;
     }
     size_t off = (size_t)(start - d->org);
@@ -416,23 +421,21 @@ static void cmd_unassemble(Dbg *d, const char *args) {
     second[0] = '\0';
     if (sscanf(args, "%63s %63s", first, second) >= 1) {
         if (!parse_hex(first, &start)) {
-            fprintf(stderr,
-                    "tatum-dbg: invalid address '%s' (hexadecimal expected)\n",
-                    first);
+            diag_error_c("DB004", NULL, 0,
+                         "invalid address '%s' (hexadecimal expected)", first);
             return;
         }
     }
     if (second[0] != '\0') {
         if (!parse_hex(second, &count)) {
-            fprintf(stderr,
-                    "tatum-dbg: invalid count '%s' (hexadecimal expected)\n",
-                    second);
+            diag_error_c("DB004", NULL, 0,
+                         "invalid count '%s' (hexadecimal expected)", second);
             return;
         }
     }
     if (start < d->org || start - d->org >= (uint64_t)d->image.len) {
-        fprintf(stderr, "tatum-dbg: address 0x%llX is outside the image\n",
-                (unsigned long long)start);
+        diag_error_c("DB005", NULL, 0, "address 0x%llX is outside the image",
+                     (unsigned long long)start);
         return;
     }
 
@@ -462,8 +465,8 @@ static void cmd_org(Dbg *d, const char *args) {
     }
     uint64_t value;
     if (!parse_hex(args, &value)) {
-        fprintf(stderr, "tatum-dbg: invalid origin '%s' (hexadecimal expected)\n",
-                args);
+        diag_error_c("DB004", NULL, 0,
+                     "invalid origin '%s' (hexadecimal expected)", args);
         return;
     }
     uint64_t old = d->org;
@@ -487,8 +490,8 @@ static void cmd_bits(Dbg *d, const char *args) {
      * 刻意不同，否则 `b 32` 会读成 50。 */
     if (strcmp(args, "16") != 0 && strcmp(args, "32") != 0 &&
         strcmp(args, "64") != 0) {
-        fprintf(stderr, "tatum-dbg: invalid bit width '%s' (use 16, 32 or 64)\n",
-                args);
+        diag_error_c("DB004", NULL, 0,
+                     "invalid bit width '%s' (use 16, 32 or 64)", args);
         return;
     }
     int  old = d->bits;
@@ -507,17 +510,17 @@ static void cmd_write(Dbg *d, const char *args) {
     FILE       *f = fopen(path, "wb");
 
     if (!f) {
-        fprintf(stderr, "tatum-dbg: cannot open '%s' for writing\n", path);
+        diag_error_c("DB006", NULL, 0, "cannot open '%s' for writing", path);
         return;
     }
     size_t n = d->image.len;
     if (n > 0 && fwrite(d->image.data, 1, n, f) != n) {
-        fprintf(stderr, "tatum-dbg: write to '%s' failed\n", path);
+        diag_error_c("DB006", NULL, 0, "write to '%s' failed", path);
         fclose(f);
         return;
     }
     if (fclose(f) != 0) {
-        fprintf(stderr, "tatum-dbg: write to '%s' failed\n", path);
+        diag_error_c("DB006", NULL, 0, "write to '%s' failed", path);
         return;
     }
     printf("wrote %zu bytes to %s\n", n, path);
@@ -589,12 +592,13 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
             return 0;
         }
         if (ev == OPT_ERROR) {
-            fprintf(stderr, "tatum-dbg: %s\n", r.error);
+            diag_error_c("DB007", NULL, 0, "%s", r.error);
             print_usage(stderr);
             return 2;
         }
         if (ev == OPT_OPERAND) {
-            fprintf(stderr, "tatum-dbg: unexpected argument '%s'\n", r.operand);
+            diag_error_c("DB007", NULL, 0, "unexpected argument '%s'",
+                         r.operand);
             print_usage(stderr);
             return 2;
         }
@@ -602,10 +606,9 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
         case 'b':
             if (strcmp(r.arg, "16") != 0 && strcmp(r.arg, "32") != 0 &&
                 strcmp(r.arg, "64") != 0) {
-                fprintf(stderr,
-                        "tatum-dbg: invalid bit width '%s' (use 16, 32 or "
-                        "64)\n",
-                        r.arg);
+                diag_error_c("DB007", NULL, 0,
+                             "invalid bit width '%s' (use 16, 32 or 64)",
+                             r.arg);
                 print_usage(stderr);
                 return 2;
             }
@@ -613,10 +616,9 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
             break;
         case 'o':
             if (!parse_hex(r.arg, &g_opts.org)) {
-                fprintf(stderr,
-                        "tatum-dbg: invalid origin '%s' (hexadecimal "
-                        "expected)\n",
-                        r.arg);
+                diag_error_c("DB007", NULL, 0,
+                             "invalid origin '%s' (hexadecimal expected)",
+                             r.arg);
                 print_usage(stderr);
                 return 2;
             }
@@ -628,7 +630,7 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
             *want_version = true;
             break;
         default:
-            fprintf(stderr, "tatum-dbg: unknown option\n");
+            diag_error_c("DB007", NULL, 0, "unknown option");
             print_usage(stderr);
             return 2;
         }
@@ -685,17 +687,31 @@ static void cmd_loop(Dbg *d) {
             cmd_unassemble(d, args);
             break;
         default:
-            fprintf(stderr,
-                    "tatum-dbg: unknown command '%c'; type ? for help\n", cmd);
+            diag_error_c("DB008", NULL, 0,
+                         "unknown command '%c'; type ? for help", cmd);
             break;
         }
     }
 }
 
+/* 进程级诊断上下文（ADR-0058 D6）。`parse_args` 的 `-b 12` 一类错误发生在
+ * 任何 `Dbg` 存在之前，没有它就会落到 `diag.c` 的默认 sink 上渲染成
+ * `tatum: error[DB007]:`——同一个进程两种前缀。`dbg_build` 里的局部 `Diag`
+ * 每次重汇编都要设错误上限，两者靠 `diag_bind` 的嵌套正确恢复外层。
+ *
+ * `max_errors` 不另外设：`diag_init` 的默认是 0（不限制），这正是交互会话
+ * 需要的口径——连打 21 条错命令不该被「too many errors」闸住，那是批处理
+ * （`TATUM_DEFAULT_MAX_ERRORS`）的规矩。 */
+static Diag g_diag;
+
 int main(int argc, char **argv) {
     bool want_help = false;
     bool want_version = false;
-    int  rc = parse_args(argc, argv, &want_help, &want_version);
+
+    diag_init(&g_diag, dbg_sink, NULL);
+    diag_bind(&g_diag);
+
+    int rc = parse_args(argc, argv, &want_help, &want_version);
 
     if (rc != 0) {
         return rc;

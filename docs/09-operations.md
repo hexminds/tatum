@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -205,6 +205,13 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
   **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会
   报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
+- 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息
+  （启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成
+  `tatum-dbg: error[DB00x]: …`，语句本身的错仍是
+  `<dbg>:<会话语句序号>: error[ASxxx]: …`。**退出码不由诊断驱动**：会话里
+  出过错仍退 0，只有启动参数错才退 2；交互会话不设错误上限（连打多条错
+  命令不会被「too many errors」闸住）。码表与查码见
+  [`diagnostics.md`](./diagnostics.md)。
 
 ## 8. 备份与容灾
 

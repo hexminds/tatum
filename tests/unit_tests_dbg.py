@@ -12,8 +12,10 @@
   - stdin 不是终端时**不打印提示符**，输出是纯结果；
   - 汇编模式每提交一行，回显 `地址  字节  源码`；地址列宽 16 位模式为 4、
     其余为 8；字节每行最多 8 个，十六进制列宽 23，其后两空格与源码；
-  - 错误行回滚：诊断走 stderr，形如 `<dbg>:<会话语句序号>:<列>: error: ...`；
-  - 退出码：正常 0（含 stdin 结束），命令行用法错误 2。
+  - 错误行回滚：诊断走 stderr，形如 `<dbg>:<会话语句序号>:<列>: error[ASxxx]: ...`；
+    工具级消息（启动参数、命令参数、写文件失败）没有会话坐标，形如
+    `tatum-dbg: error[DBxxx]: ...`（ADR-0058 D6）；
+  - 退出码：正常 0（含 stdin 结束），命令行用法错误 2。诊断不驱动退出码。
 """
 
 from __future__ import annotations
@@ -408,6 +410,48 @@ def unassemble_unknown_byte_is_db() -> None:
         row(0x100, [0x0F], "db 0x0F"),
         row(0x100, [0x0F], "db 0x0F"),
     ])
+
+
+@case
+def tool_diagnostics_carry_codes() -> None:
+    """工具级消息一律 `tatum-dbg: error[DBxxx]:`，不伪装成第 1 条语句的错误。
+
+    这四条覆盖 DB001（行过长）/DB004（参数非法）/DB005（地址越界）/
+    DB008（未知命令）；判据里有 `tatum-dbg: error[` 这个前缀，因此同一处
+    也钉住了 ADR-0058 D6 的「工具级不走 `<dbg>:<序号>:` 形态」。
+    """
+    long_line = "a" + "x" * 1100
+    proc = run(f"x\nd zz\nd 500\n{long_line}\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(
+        proc,
+        "tatum-dbg: error[DB008]: unknown command 'x'",
+        "tatum-dbg: error[DB004]: invalid address 'zz'",
+        "tatum-dbg: error[DB005]: address 0x500 is outside the image",
+        "tatum-dbg: error[DB001]: input line too long",
+    )
+    if "<dbg>:1:" in proc.stderr:
+        raise AssertionError(
+            f"工具级诊断不该带会话坐标，实际:\n{proc.stderr}")
+
+
+@case
+def startup_option_errors_carry_codes() -> None:
+    """`parse_args` 阶段的错在 main 绑定诊断之前就会发生，仍要 tatum-dbg 前缀。"""
+    proc = run("", ("-b", "12"))
+    expect_rc(proc, 2)
+    expect_stderr_has(proc, "tatum-dbg: error[DB007]: invalid bit width '12'")
+    if "tatum: error[DB007]" in proc.stderr:
+        raise AssertionError(
+            f"启动参数错误落到了批处理前缀上，实际:\n{proc.stderr}")
+
+
+@case
+def write_failure_carries_code() -> None:
+    """W 打不开目标文件时给 DB006，会话继续（退出码仍是 0）。"""
+    proc = run("a\nnop\n\nw /nonexistent_dir_for_tatum/a.bin\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(proc, "tatum-dbg: error[DB006]: cannot open")
 
 
 # ---------------------------------------------------------------- 主流程

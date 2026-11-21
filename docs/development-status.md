@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.45
+version: 1.46
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -509,6 +509,26 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+42. **2026-11-21 交互前端也进了诊断体系（TC-083 / ADR-0058 D6/D8）**：
+    `tatum-dbg` 的 21 处工具级裸 `fprintf` 收进码表，按语义拆成
+    `DB001`–`DB008`，渲染成 `tatum-dbg: error[DB00x]: …`。拆码依据是
+    「码绑语义不绑调用点」：`U`/`D` 的地址非法、`O` 的起点非法、`B` 的位宽
+    非法都是「你给的参数不对」，合成一个 `DB004`；而「参数合法但地址越界」
+    与「写文件失败」处置不同，必须分开成 `DB005`/`DB006`。两个落地要点：
+    ① `dbg_sink` 加「没有源位置」分支（`file == NULL && line == 0`）——
+    不这么分，`-b 12` 会渲染成 `<dbg>:1:`，看着像「第 1 条语句错了」；
+    ② `main()` 顶部就 `diag_init` + `diag_bind`，否则 `parse_args` 阶段的
+    5 处错误会落到默认 sink 上渲染成 `tatum: error[DB007]:`，同一进程两种
+    前缀。交互会话**不设错误上限**（`diag_init` 默认就是 0）：连打 21 条
+    错命令被「too many errors」闸住是批处理的规矩，不该管交互；退出码也
+    仍由「会话正常结束 0 / 启动参数错 2」决定，诊断不参与。
+    **门禁第 7 条至此接入**（裸 stderr 只允许出现在 `*_sink` 函数体内，
+    按花括号配平 + 函数名后缀判定，不用文件白名单）——`dbg.c` 只剩
+    `dbg_sink` 的 3 处、`disasm_cmd.c` 只剩 `disasm_sink` 的 3 处。
+    码表 429 → **437**、覆盖率 601 → **622/622**（新增 21 个调用点）；
+    `unit_dbg` 27 → **30** 项（补工具级码、启动参数码、写文件失败三组）。
+    至此 ADR-0056 D2 的「无码输出路径已删除」在**两个前端**上都成立。
 
 41. **2026-11-21 反汇编长出自己的诊断（TC-082 / ADR-0058）**：`DS` 前缀从
     「零码」变成五条。核心是承认**「永不失败」不等于「不说话」**：引擎只在
@@ -1952,17 +1972,15 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台验证」合并做，
    别单独装 LLVM——ADR-0055 §3 已否决一次）；压力基线（T-02）可独立补，
    口径是「峰值内存与超长行的实测数字」，不是计时。
-6. **诊断码体系收口（2026-11-21，TC-073…082 / ADR-0056 0.2 + ADR-0057 +
-   ADR-0058）**：**601/601 个调用点全部带码**，429 个码，11 个前缀里 **10 个**
-   有实例（`DS` 随 TC-082 长出五条；只剩 `DB` 零码，由 TC-083 收口）。
-   覆盖率是 `diag_codes_check` 的硬门禁；`warning`/`note` 可按码或前缀抑制、
-   `error` 不可抑制。**但那个覆盖率口径只数 `diag_*` 调用点**：实测 `src/`
-   下仍有 25 处裸 `fprintf(stderr, …)`（`dbg.c` 21、`disasm_cmd.c` 4，
-   `diag.c` 的渲染器不计），其中 4 处已随 TC-082 打码。ADR-0058 D8 的第 7 条
-   门禁（裸 stderr 只允许出现在 `*_sink` 内）已写进 `gen_diag_codes.py` 并
-   进了 `--self-test`，**等 TC-083 把 `dbg.c` 清完再接入判红**，否则中间那次
-   提交是红的。之后只剩 ADR-0057 §6 的复审条件（按文件抑制、
-   `--show-suppressed`），要先新立 ADR。
+6. **诊断码体系收口（2026-11-21，TC-073…083 / ADR-0056 0.2 + ADR-0057 +
+   ADR-0058）**：**622/622 个调用点全部带码**，437 个码，11 个前缀**全部**
+   有实例。覆盖率是 `diag_codes_check` 的硬门禁；`warning`/`note` 可按码或
+   前缀抑制、`error` 不可抑制。TC-083 补上了最后一个盲区：那个覆盖率口径
+   原先只数 `diag_*` 调用点，`src/` 下 25 处裸 `fprintf(stderr, …)`
+   （`dbg.c` 21、`disasm_cmd.c` 4）全在统计之外——TC-082 打掉 4 处、
+   TC-083 打掉 21 处，ADR-0058 D8 的第 7 条门禁（裸 stderr 只允许出现在
+   `*_sink` 函数体内）**已接入判红**。至此只剩 ADR-0057 §6 的复审条件
+   （按文件抑制、`--show-suppressed`），要先新立 ADR。
 7. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
@@ -2065,7 +2083,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 100、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 受控文档 | 110 份（`check_docs.py` 实测）；1820 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 58 条（另有 1 份模板） |
-| 诊断错误码 | **429** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`19 / `IO`7 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **601/601（100%）**且是硬门禁；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057） |
+| 诊断错误码 | **437** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`19 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **622/622（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
