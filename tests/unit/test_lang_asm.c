@@ -14840,7 +14840,9 @@ static void run_tests(void) {
         CHECK(l && strncmp(l, "symbol", 6) == 0);
         /* 只有 msg 被引用（start 只被定义，不进 xref） */
         l = list_nth_line(t, 18);
-        CHECK(l && strncmp(l, "msg", 3) == 0 && line_ends_with(l, "4"));
+        CHECK(l && strncmp(l, "msg", 3) == 0 &&
+              line_ends_with(l, "4:13")); /* 4 行 13 列：`mov dx, msg` 的
+                                           * `msg` 起始列（ADR-0062 D2） */
         /* 统计附录（ADR-0060）：按节头定位，不写死行号 */
         {
             int st = list_find_section(t, "; stats (");
@@ -15083,8 +15085,11 @@ static void run_tests(void) {
 
     /* ---------------- 清单交叉引用的规模化（ADR-0034 / TC-035） ----------------
      * 三件事：①同一行引用多个符号时按「首次引用序」并列（不是名字序）；
-     * ②同一符号同一行引用多次只记一次（两趟求值 + 松弛轮都会重复命中）；
-     * ③引用数跨过哈希表的初始 256 槽后，翻倍重挂链不丢项。 */
+     * ②同一符号同一行引用多次**按列各记一条**——ADR-0062 D3 把去重键从
+     *   `(名字, 行)` 扩成 `(名字, 行, 列)`，同行两处是不同位置；
+     * ③引用数跨过哈希表的初始 256 槽后，翻倍重挂链不丢项。
+     * 两趟求值 + 松弛轮仍会重复命中同一处引用，所以「完全相同的
+     * `(名字, 行, 列)` 只记一次」这条性质要在更下层成立。 */
     {
         static const char src[] = "bits 16\n"
                                   "A: db 1\n"
@@ -15103,14 +15108,13 @@ static void run_tests(void) {
         xref = strstr(t, "; xref (3)");
         CHECK(xref != NULL);
         /* A 与 B 的最小引用行都是 5，按首次引用序：A 在前 */
-        pa = xref ? strstr(xref, "A                 5, 6") : NULL;
-        pb = xref ? strstr(xref, "B                 5") : NULL;
+        pa = xref ? strstr(xref, "A                 5:8, 6:8") : NULL;
+        pb = xref ? strstr(xref, "B                 5:12") : NULL;
         CHECK(pa != NULL);
         CHECK(pb != NULL);
         CHECK(pa && pb && pa < pb);
-        /* `dw C - C` 同一行引用 C 两次，只出现一次 */
-        CHECK(xref && strstr(xref, "C                 7\n") != NULL);
-        CHECK(xref && strstr(xref, "7, 7") == NULL);
+        /* `dw C - C` 同一行引用 C 两次，两个列各记一条（ADR-0062 D3） */
+        CHECK(xref && strstr(xref, "C                 7:8, 7:12\n") != NULL);
         sbuf_free(&lst);
     }
     {

@@ -103,11 +103,13 @@ typedef struct {
     int      kind;  /* LST_KIND_*；清单统计用（ADR-0060 D2） */
 } LstRec;
 
-/* 清单交叉引用记录（ADR-0028）：符号完整名 + 引用该符号的语句行号。
+/* 清单交叉引用记录（ADR-0028）：符号完整名 + 引用该符号的语句行号与列号
+ * （列号 ADR-0062：取标识符记号的起始列，1 起）。
  * 只在 want_list 为真时收集，去重后与趟序无关。 */
 typedef struct {
     char *name; /* 拥有所有权 */
     int   line;
+    int   col;
 } XrefRec;
 
 /* 交叉引用去重表的槽（ADR-0034 D1）：开放寻址，键 = (名字指针, 行号)。
@@ -116,6 +118,7 @@ typedef struct {
     const char *name; /* NULL = 空槽 */
     uint64_t    hash;
     int         line;
+    int         col; /* 填进原来的填充位，槽仍是 24 字节（ADR-0062 D5） */
 } XrefSlot;
 
 typedef struct {
@@ -605,13 +608,15 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
  * 二次（10 万条引用 10.7s）。表项存名字指针，名字的副本归 xrefs[]。 */
 #define XREF_MIN_SLOTS 256u
 
-static uint64_t xref_hash(const char *name, int line) {
+static uint64_t xref_hash(const char *name, int line, int col) {
     uint64_t h = 1469598103934665603ULL; /* FNV-1a */
     for (const char *s = name; *s; s++) {
         h ^= (unsigned char)*s;
         h *= 1099511628211ULL;
     }
     h ^= (uint64_t)(uint32_t)line;
+    h *= 1099511628211ULL;
+    h ^= (uint64_t)(uint32_t)col;
     h *= 1099511628211ULL;
     return h;
 }
@@ -638,18 +643,19 @@ static void xref_slots_grow(Asm *a, size_t ns) {
     a->xref_nbuckets = ns;
 }
 
-static void asm_note_ref(Asm *a, const char *name, int line) {
+static void asm_note_ref(Asm *a, const char *name, int line, int col) {
     if (!a->want_list) {
         return;
     }
     if (!a->xref_slots) {
         xref_slots_grow(a, XREF_MIN_SLOTS);
     }
-    uint64_t h = xref_hash(name, line);
+    uint64_t h = xref_hash(name, line, col);
     size_t   mask = a->xref_nbuckets - 1;
     size_t   j = (size_t)(h & (uint64_t)mask);
     while (a->xref_slots[j].name) {
         if (a->xref_slots[j].hash == h && a->xref_slots[j].line == line &&
+            a->xref_slots[j].col == col &&
             strcmp(a->xref_slots[j].name, name) == 0) {
             return;
         }
@@ -664,10 +670,12 @@ static void asm_note_ref(Asm *a, const char *name, int line) {
     rec->name = (char *)xmalloc(strlen(name) + 1);
     strcpy(rec->name, name);
     rec->line = line;
+    rec->col = col;
 
     a->xref_slots[j].name = rec->name;
     a->xref_slots[j].hash = h;
     a->xref_slots[j].line = line;
+    a->xref_slots[j].col = col;
     if (a->n_xrefs * 10 > a->xref_nbuckets * 7) { /* 装载因子 0.7 */
         xref_slots_grow(a, a->xref_nbuckets * 2);
     }
@@ -715,7 +723,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
 
     case LANG_EXPR_IDENT: {
         const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
-        asm_note_ref(a, e->u.text, e->line);
+        asm_note_ref(a, e->u.text, e->line, e->col);
         if (!sym) {
             diag_error_c_at("AS012", a->file, e->line, e->col,
                             "undefined symbol '%s'",
@@ -7952,25 +7960,32 @@ static void lst_indent(SBuf *out, size_t n) {
     }
 }
 
+/* 一个引用位置（ADR-0062）：行 + 列。列号取标识符记号的起始列（1 起）。 */
+typedef struct {
+    int line;
+    int col;
+} XrefPos;
+
 /* 清单的符号表与交叉引用附录（ADR-0028）。数据全部来自第一趟的
  * sym_order 与求值入口记录的 xrefs，不重新求值：
  *   - 符号表按**定义顺序**，value 与语句行地址同算法（org + 段 file_off +
  *     段内偏移）、同宽度（addr_w）；
- *   - 交叉引用只列**有引用的**符号，按首次引用行排序，行号升序去重；
- *     定义行不算引用。
+ *   - 交叉引用只列**有引用的**符号，按首次引用的位置排序，(行, 列) 升序去重
+ *     （列号见 ADR-0062）；定义行不算引用。
  * 空表也照常打印表头，读者才能区分「没有符号」与「这一段没输出」。 */
 typedef struct {
     const char *name;
-    int        *lines;  /* 行号升序，无重复（由 xrefs 的去重 + 排序键保证） */
+    XrefPos    *refs; /* (行, 列) 升序，无重复（由 xrefs 的去重 + 排序键保证） */
     size_t      n;
     size_t      first_seen; /* 该符号首条引用在 xrefs 里的下标（并列时的次序） */
 } XrefAgg;
 
-/* 分组用的排序键：(名字, 行号)。分组后同名相邻、组内行号已升序，
- * 于是「组内行号去重」与「逐组 qsort」都可以省掉（ADR-0034 D2）。 */
+/* 分组用的排序键：(名字, 行号, 列号)。分组后同名相邻、组内 (行,列) 已升序，
+ * 于是「组内去重」与「逐组 qsort」都可以省掉（ADR-0034 D2 / ADR-0062 D4）。 */
 typedef struct {
     const char *name;
     int         line;
+    int         col;
     size_t      rec; /* xrefs 下标，用于求聚合的 first_seen */
 } XrefOrder;
 
@@ -7981,7 +7996,10 @@ static int xref_order_cmp(const void *pa, const void *pb) {
     if (c) {
         return c;
     }
-    return (x->line > y->line) - (x->line < y->line);
+    if (x->line != y->line) {
+        return (x->line > y->line) - (x->line < y->line);
+    }
+    return (x->col > y->col) - (x->col < y->col);
 }
 
 /* 聚合排序：(最小引用行, 首次引用序)。第二个键不能省——原先的插入排序
@@ -7990,8 +8008,13 @@ static int xref_order_cmp(const void *pa, const void *pb) {
 static int xref_agg_cmp(const void *pa, const void *pb) {
     const XrefAgg *x = (const XrefAgg *)pa;
     const XrefAgg *y = (const XrefAgg *)pb;
-    if (x->lines[0] != y->lines[0]) {
-        return (x->lines[0] > y->lines[0]) - (x->lines[0] < y->lines[0]);
+    if (x->refs[0].line != y->refs[0].line) {
+        return (x->refs[0].line > y->refs[0].line) -
+               (x->refs[0].line < y->refs[0].line);
+    }
+    if (x->refs[0].col != y->refs[0].col) {
+        return (x->refs[0].col > y->refs[0].col) -
+               (x->refs[0].col < y->refs[0].col);
     }
     return (x->first_seen > y->first_seen) - (x->first_seen < y->first_seen);
 }
@@ -8047,6 +8070,7 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    siz
         for (size_t k = 0; k < a->n_xrefs; k++) {
             ord[k].name = a->xrefs[k].name;
             ord[k].line = a->xrefs[k].line;
+            ord[k].col = a->xrefs[k].col;
             ord[k].rec = k;
         }
         qsort(ord, a->n_xrefs, sizeof *ord, xref_order_cmp);
@@ -8066,10 +8090,11 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    siz
         XrefAgg *g = &aggs[n_aggs++];
         g->name = ord[k].name;
         g->n = end - k;
-        g->lines = (int *)xmalloc(g->n * sizeof *g->lines);
+        g->refs = (XrefPos *)xmalloc(g->n * sizeof *g->refs);
         g->first_seen = ord[k].rec;
         for (size_t q = k; q < end; q++) {
-            g->lines[q - k] = ord[q].line;
+            g->refs[q - k].line = ord[q].line;
+            g->refs[q - k].col = ord[q].col;
             if (ord[q].rec < g->first_seen) {
                 g->first_seen = ord[q].rec;
             }
@@ -8089,10 +8114,11 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    siz
     for (size_t k = 0; k < n_aggs; k++) {
         sbuf_printf(out, "%-*s  ", (int)name_w, aggs[k].name);
         for (size_t q = 0; q < aggs[k].n; q++) {
-            sbuf_printf(out, q ? ", %d" : "%d", aggs[k].lines[q]);
+            sbuf_printf(out, q ? ", %d:%d" : "%d:%d", aggs[k].refs[q].line,
+                        aggs[k].refs[q].col);
         }
         sbuf_putc(out, '\n');
-        free(aggs[k].lines);
+        free(aggs[k].refs);
     }
     free(aggs);
 }

@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.16
+version: 0.17
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -1686,7 +1686,7 @@ start             7C00   .text  3
 
 ; xref (1)
 symbol            refs
-start             5
+start             5:4
 
 ; stats (1 section)
 name              size  stmts  insns   data
@@ -1704,7 +1704,9 @@ name              size  stmts  insns   data
 
 - 语句之后是**符号表**与**交叉引用**两节（ADR-0028）：符号表按定义
   顺序，`value` 与地址列同一算法与列宽；交叉引用只列被引用过的符号，
-  行号升序去重。空表只留一行 `; symbols (0)` / `; xref (0)`。
+  每处引用给 **`行:列`**（ADR-0062，列是标识符记号的起始列、1 起），
+  按 `(行, 列)` 升序——同一行出现两次就记两条（`db msg - msg` →
+  `4:8, 4:14`）。空表只留一行 `; symbols (0)` / `; xref (0)`。
 
 - 最后是**统计信息**一节（ADR-0060）：按段给 `size`（字节）与
   `stmts`/`insns`/`data`（三列都是「条」），末行 `; total` 是总计。
@@ -1713,7 +1715,7 @@ name              size  stmts  insns   data
   `bits`/`cpu` 与纯标签行）。`align` 归布局类（它写填充字节但不是指令），
   `nobits` 段与空段照列。
 
-限制：交叉引用只到行不到列；宏展开语句不额外标注来源。
+限制：宏展开语句不额外标注来源；交叉引用不区分读/写（本语言没有可写符号）。
 
 ## 8.4 诊断转储
 

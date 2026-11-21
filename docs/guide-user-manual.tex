@@ -2108,7 +2108,7 @@ start             7C00   .text  3
 
 ; xref (1)
 symbol            refs
-start             5
+start             5:4
 
 ; stats (1 section)
 name              size  stmts  insns   data
@@ -2127,8 +2127,10 @@ name              size  stmts  insns   data
 \end{itemize}
 
 语句之后是\textbf{符号表}与\textbf{交叉引用}两节（ADR-0028）：符号表按定义
-顺序，\verb|value| 与地址列同一算法与列宽；交叉引用只列被引用过的符号，行号
-升序去重。空表只留一行 \verb|; symbols (0)| / \verb|; xref (0)|。
+顺序，\verb|value| 与地址列同一算法与列宽；交叉引用只列被引用过的符号，每处
+引用给 \textbf{\verb|行:列|}（ADR-0062，列是标识符记号的起始列、1 起），按
+\verb|(行, 列)| 升序——同一行出现两次就记两条（\verb|db msg - msg| →
+\verb|4:8, 4:14|）。空表只留一行 \verb|; symbols (0)| / \verb|; xref (0)|。
 
 最后是\textbf{统计信息}一节（ADR-0060）：按段给 \verb|size|（字节）与
 \verb|stmts|/\verb|insns|/\verb|data|（三列都是「条」），末行 \verb|; total|
@@ -2138,7 +2140,7 @@ name              size  stmts  insns   data
 \verb|bits|/\verb|cpu| 与纯标签行）。\verb|align| 归布局类（它写填充字节
 但不是指令），\verb|nobits| 段与空段照列。
 
-限制：交叉引用只到行不到列；宏展开语句不额外标注来源。
+限制：宏展开语句不额外标注来源；交叉引用不区分读/写（本语言没有可写符号）。
 
 \section{诊断转储}
 \label{sec:dump}
