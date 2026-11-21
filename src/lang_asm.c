@@ -8019,7 +8019,22 @@ static int xref_agg_cmp(const void *pa, const void *pb) {
     return (x->first_seen > y->first_seen) - (x->first_seen < y->first_seen);
 }
 
-static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    size_t name_w = 16;
+/* 清单里的位置一律过一遍源位置表（ADR-0063 D5/D6）：输入带 `%line` 标记时
+ * 给出源行，不带时原样返回 `.pp` 行号（既有 golden 因此零改动）。 */
+static int src_line_of(const LangSrcMap *m, int pp_line) {
+    const LangSrcMark *mk = lang_srcmap_find(m, pp_line);
+    return mk ? mk->src_line : pp_line;
+}
+
+/* 该 `.pp` 行的引用是否落在宏体内；是则列号没有源意义（ADR-0063 D6）。 */
+static bool src_in_macro(const LangSrcMap *m, int pp_line) {
+    const LangSrcMark *mk = lang_srcmap_find(m, pp_line);
+    return mk && mk->macro != NULL;
+}
+
+static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
+                                   SBuf *out, int addr_w) {
+    size_t name_w = 16;
     size_t sec_w = 4;
     for (size_t k = 0; k < a->n_sym_order; k++) {
         size_t l = strlen(a->sym_order[k].name);
@@ -8058,7 +8073,8 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    siz
             a->org_base + a->secs[sy->section].file_off + sy->offset;
         sbuf_printf(out, "%-*s  %0*" PRIX64 "  %-*s  %d\n", (int)name_w,
                     sy->name, addr_w, v, (int)sec_w,
-                    a->secs[sy->section].name, def ? def->line : 0);
+                    a->secs[sy->section].name,
+                    def ? src_line_of(smap, def->line) : 0);
     }
 
     /* 交叉引用：按符号聚合。xrefs 已按 (名字, 行) 去重（ADR-0034 D1），
@@ -8113,9 +8129,28 @@ static void render_listing_symbols(const Asm *a, SBuf *out, int addr_w) {    siz
     }
     for (size_t k = 0; k < n_aggs; k++) {
         sbuf_printf(out, "%-*s  ", (int)name_w, aggs[k].name);
+        /* 位置过源坐标：宏体内的引用只到行（列在展开文本里没有源意义），
+         * 映射后同一 (行, 无列) 可能重复（宏体两处引用共用一个调用点），
+         * 打印前再去一次——这是 xref 去重键的第三次应用（ADR-0034 D1 →
+         * ADR-0062 D3 → 本处）。 */
+        int  prev_line = -1;
+        int  prev_col = -1; /* -1 = 该条不带列 */
+        bool any = false;
         for (size_t q = 0; q < aggs[k].n; q++) {
-            sbuf_printf(out, q ? ", %d:%d" : "%d:%d", aggs[k].refs[q].line,
-                        aggs[k].refs[q].col);
+            const int  line = src_line_of(smap, aggs[k].refs[q].line);
+            const bool mbody = src_in_macro(smap, aggs[k].refs[q].line);
+            const int  col = mbody ? -1 : aggs[k].refs[q].col;
+            if (any && line == prev_line && col == prev_col) {
+                continue;
+            }
+            if (col < 0) {
+                sbuf_printf(out, any ? ", %d" : "%d", line);
+            } else {
+                sbuf_printf(out, any ? ", %d:%d" : "%d:%d", line, col);
+            }
+            any = true;
+            prev_line = line;
+            prev_col = col;
         }
         sbuf_putc(out, '\n');
         free(aggs[k].refs);
@@ -8193,23 +8228,61 @@ static void render_listing_stats(const Asm *a, const LangIr *ir, SBuf *out,
     free(data);
 }
 
+/* 源位置表里出现过的不同源文件数（0 表示没有标记）。`*first` 给出第一个。 */
+static size_t smap_sources(const LangSrcMap *m, const char **first) {
+    const char *prev = NULL;
+    size_t      n = 0;
+    for (size_t i = 0; i < m->n; i++) {
+        const char *f = m->v[i].file;
+        if (!f || (prev && strcmp(prev, f) == 0)) {
+            prev = f;
+            continue;
+        }
+        if (n++ == 0) {
+            *first = f;
+        }
+        prev = f;
+    }
+    return n;
+}
+
 static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
-    sbuf_printf(out, "; tatum listing for %s\n",
+    const LangSrcMap *smap = &ir->srcmap;
+    const char       *src0 = NULL;
+    const size_t      n_src = smap_sources(smap, &src0);
+
+    sbuf_printf(out, "; tatum listing for %s",
                 a->file ? a->file : "<input>");
+    /* 有标记才补源文件（ADR-0063 D7）：无标记时表头一字不动，既有 golden
+     * 零改动。多源（%include）时只点第一个，其余在中途用 `; source` 标出。 */
+    if (n_src == 1) {
+        sbuf_printf(out, " (source %s)", src0);
+    } else if (n_src > 1) {
+        sbuf_printf(out, " (source %s +%zu more)", src0, n_src - 1);
+    }
+    sbuf_putc(out, '\n');
     sbuf_printf(out, "; format %s\n",
                 lang_fmt_name(a->format));
 
     /* 地址列宽按文件末尾的位宽决定：同一份清单内列宽一致，便于逐行对照 */
     const int addr_w = (a->bits == 16) ? 4 : 8;
 
-    int last_sec = -2; /* -1 也合法：尚未进入任何段 */
+    int         last_sec = -2; /* -1 也合法：尚未进入任何段 */
+    const char *last_src = n_src ? src0 : NULL; /* 中途换源文件时打一行 */
     for (size_t i = 0; i < ir->n; i++) {
-        const LangIrStmt *s = &ir->v[i];
-        const LstRec     *r = &a->list[i];
+        const LangIrStmt  *s = &ir->v[i];
+        const LstRec      *r = &a->list[i];
+        const LangSrcMark *mk = lang_srcmap_find(smap, s->line);
+        const int          row_line = mk ? mk->src_line : s->line;
 
         /* 第一趟失败的语句（ADR-0039 D5 继续收错之后可能出现）记录停在初值
          * 上：sec = -1、无地址无字节。段号只在这里越界一次判定，下面沿用。 */
         const bool has_sec = r->sec >= 0 && (size_t)r->sec < a->n_secs;
+
+        if (mk && mk->file && (!last_src || strcmp(last_src, mk->file) != 0)) {
+            sbuf_printf(out, "; source %s\n", mk->file);
+            last_src = mk->file;
+        }
 
         if (r->sec != last_sec) {
             if (has_sec) {
@@ -8240,7 +8313,7 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
         }
         for (size_t row = 0; row < rows; row++) {
             if (row == 0) {
-                sbuf_printf(out, "%*d", LST_LINE_WIDTH, s->line);
+                sbuf_printf(out, "%*d", LST_LINE_WIDTH, row_line);
                 sbuf_puts(out, "  ");
                 sbuf_printf(out, "%0*" PRIX64, addr_w, addr);
             } else {
@@ -8271,13 +8344,18 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
                 }
                 sbuf_puts(out, "  ");
                 sbuf_putn(out, src.data, src.len);
+                /* 宏展开来源（ADR-0063 D5）：只标在语句首行，跟在源码文本
+                 * 之后，不参与列对齐——末列追加不影响前面的列。 */
+                if (mk && mk->macro) {
+                    sbuf_printf(out, "  ; <- %%%s", mk->macro);
+                }
             }
             sbuf_putc(out, '\n');
         }
         sbuf_free(&src);
     }
 
-    render_listing_symbols(a, out, addr_w);
+    render_listing_symbols(a, smap, out, addr_w);
     render_listing_stats(a, ir, out, addr_w);
 }
 

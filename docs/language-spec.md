@@ -1,10 +1,10 @@
 ---
 title: 汇编语言语法和语义规范
 doc_id: LANGSPEC
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -74,7 +74,8 @@ source_of_truth: true
   仍补一个 `\n`。
 - 预处理指令行不产生输出；`%dnl` 可删除整行或行尾内容。
 - `--line-markers` 在源位置变化时插入 `%line <行号> "<文件>"` 行，
-  供下游汇编器还原源位置。
+  供下游汇编器还原源位置；该行来自宏体时再追加第三个字段
+  `"<宏名>"`（`%line 7 "a.asm" "two"`，ADR-0063）。
 - `-M` 模式下不输出上述预处理文本，改为输出一条 Make 依赖规则：
   依赖来自主输入文件、成功打开的 `%include` 文件与 `%depend` 引用
   的文件（按首次出现顺序去重）；规则写入 `-o` 指定的文件或 stdout。

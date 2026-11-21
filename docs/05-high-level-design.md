@@ -1,10 +1,10 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -405,9 +405,10 @@ pp_expand(tv, depth):
   调用行在语义处理前剥离注释。
 - 多行宏的宏体行**始终**按记号渲染，不存在字节级恒等快速路径；
   其空白按当前 `whitespace` 模式处理。
-- `--line-markers`：`PP` 记录上次输出位置（文件副本 + 行号）；每次
-  输出行前调用 `mark_output_line`，位置变化时先写
-  `%line <行号> "<文件>"`。宏体行沿用调用行位置；指令行不触发标记。
+- `--line-markers`：`PP` 记录上次输出位置（文件副本 + 行号 + 宏名）；
+  每次输出行前调用 `mark_output_line`，位置或宏名变化时先写
+  `%line <行号> "<文件>"`，来自宏体时追加第三个字段 `"<宏名>"`（ADR-0063：
+  取回溯帧里最近的非 `%rep` 帧）。宏体行沿用调用行位置；指令行不触发标记。
 - `%dnl` 预扫描在词法后、指令判定前：位于行首则整行（含换行）
   无输出，否则截断该记号起的内容。
 - **原子输出**：指定输出文件时先写入同目录临时文件

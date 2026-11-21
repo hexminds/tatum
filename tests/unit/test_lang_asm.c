@@ -15083,6 +15083,95 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 源位置标记（ADR-0063 / TC-094） ----------------
+     * 输入带 `%line` 时清单**三处坐标**（语句行、符号 `line`、xref `refs`）
+     * 都切到源行，宏体语句行尾标出来源；标记本身不算语句，统计不变。
+     * `.pp` 行序是 2/4/5/6/7/8/9 的上文，源行是 4/5/9/9/5。 */
+    {
+        SBuf lst;
+        bool ok = asm_listing("%line 4 \"src.asm\"\n"
+                              "bits 16\n"
+                              "%line 5 \"src.asm\"\n"
+                              "start:\n"
+                              "%line 9 \"src.asm\" \"emit\"\n"
+                              "    dw start\n"
+                              "    dw start - start\n"
+                              "%line 5 \"src.asm\"\n"
+                              "    dw start\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l;
+
+        CHECK(ok);
+        /* 表头补源文件（D7：有标记才补，无标记一字不动） */
+        CHECK_STR(list_line_copy(t, 0),
+                  "; tatum listing for <test> (source src.asm)");
+        l = list_nth_line(t, 2);
+        CHECK(l && strncmp(l, "    4  0000", 11) == 0);
+        l = list_nth_line(t, 4);
+        CHECK(l && strncmp(l, "    5  0000", 11) == 0);
+        /* 宏体两行都取**调用点**源行 9（`__LINE__` 口径），行尾标出宏名 */
+        l = list_nth_line(t, 5);
+        CHECK(l && strncmp(l, "    9  0000", 11) == 0);
+        CHECK(line_ends_with(l, "dw start  ; <- %emit"));
+        l = list_nth_line(t, 6);
+        CHECK(l && strncmp(l, "    9  0002", 11) == 0);
+        CHECK(line_ends_with(l, "dw start - start  ; <- %emit"));
+        /* 宏调用之后的语句回到自己的源行，且没有宏名标注 */
+        l = list_nth_line(t, 7);
+        CHECK(l && strncmp(l, "    5  0004", 11) == 0);
+        CHECK(line_ends_with(l, "dw start"));
+        CHECK(l && strstr(l, "<- %") == NULL);
+        /* 符号表的 line 同步到源行 */
+        {
+            int sy = list_find_section(t, "; symbols (");
+            CHECK(sy > 0);
+            l = list_nth_line(t, (size_t)sy + 2);
+            CHECK(l && strncmp(l, "start", 5) == 0 && line_ends_with(l, "5"));
+        }
+        /* xref：宏体内两处引用共用一个调用点 → 去重成一条 `9`（只到行，
+         * 列在展开文本里没有源意义）；宏外的引用仍是 `行:列`（D6） */
+        {
+            int xr = list_find_section(t, "; xref (");
+            CHECK(xr > 0);
+            l = list_nth_line(t, (size_t)xr + 2);
+            CHECK(l && strncmp(l, "start", 5) == 0 &&
+                  line_ends_with(l, "9, 5:8"));
+        }
+        /* 标记不产生语句：`.text` 里 1 条标签 + 3 条数据，`bits 16` 进总计 */
+        {
+            int st = list_find_section(t, "; stats (");
+            CHECK(st > 0);
+            l = list_nth_line(t, (size_t)st + 2);
+            CHECK(l && strncmp(l, ".text", 5) == 0 && strstr(l, " 0006") &&
+                  strstr(l, "     4      0      3") != NULL);
+            l = list_nth_line(t, (size_t)st + 3);
+            CHECK(l && strncmp(l, "; total", 7) == 0 &&
+                  strstr(l, "     5      0      3") != NULL);
+        }
+        sbuf_free(&lst);
+    }
+
+    /* `%line` 的形态错误一律 AS240（一类六文案，逐条给不同的偏差点） */
+    asm_fail_msg("%line 4\n"
+                 "bits 16\n",
+                 "malformed source marker: expected %line <line>");
+    asm_fail_msg("%line 0 \"a.asm\"\n"
+                 "bits 16\n",
+                 "line numbers start at 1");
+    asm_fail_msg("%line 0x10 \"a.asm\"\n"
+                 "bits 16\n",
+                 "line number must be decimal");
+    asm_fail_msg("%line 4 5\n"
+                 "bits 16\n",
+                 "file name must be a quoted string");
+    asm_fail_msg("%line 4 \"a.asm\" 7\n"
+                 "bits 16\n",
+                 "macro name must be a quoted string");
+    asm_fail_msg("%line 4 \"a.asm\" \"m\" 9\n"
+                 "bits 16\n",
+                 "malformed source marker: expected %line <line>");
+
     /* ---------------- 清单交叉引用的规模化（ADR-0034 / TC-035） ----------------
      * 三件事：①同一行引用多个符号时按「首次引用序」并列（不是名字序）；
      * ②同一符号同一行引用多次**按列各记一条**——ADR-0062 D3 把去重键从

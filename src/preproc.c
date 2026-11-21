@@ -56,6 +56,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->line_markers = false;
     pp->have_last_marker = false;
     pp->last_marker_file = NULL;
+    pp->last_marker_macro = NULL;
     pp->last_marker_line = 0;
     pp->ctx = NULL;
     pp->n_ctx = 0;
@@ -105,6 +106,8 @@ void pp_destroy(PP *pp) {
     pp->cap_deps = 0;
     free(pp->last_marker_file);
     pp->last_marker_file = NULL;
+    free(pp->last_marker_macro);
+    pp->last_marker_macro = NULL;
 }
 
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
@@ -3344,19 +3347,51 @@ static bool strip_dnl(PP *pp, TokVec *tv) {
     return true;
 }
 
-/* --line-markers：输出行的源位置变化时先写出 %line 标记 */
+/* 当前输出行的展开来源：回溯帧里**最近的非 %rep 帧**的宏名（ADR-0063 D2）。
+ * %rep 帧不是宏，迭代序号回答不了「谁生成的」，跳过；顶帧就是 %rep 时沿
+ * prev 往上找，找不到（顶层语句）返回 NULL。 */
+static const char *marker_macro_name(const PP *pp) {
+    for (const TraceFrame *f = pp->trace; f; f = f->prev) {
+        if (f->iteration == 0 && f->name) {
+            return f->name;
+        }
+    }
+    return NULL;
+}
+
+/* 两次标记的宏名是否相同（NULL 表示「都不在宏体内」） */
+static bool marker_macro_same(const char *a, const char *b) {
+    if (!a || !b) {
+        return a == b;
+    }
+    return strcmp(a, b) == 0;
+}
+
+/* --line-markers：输出行的源位置变化时先写出 %line 标记。
+ * 宏体行在位置后追加宏名（ADR-0063 D2）：`%line 7 "a.asm" "two"`。
+ * 去重键是「文件 + 行 + 宏名」而不是「文件 + 行」（ADR-0063 D3）——同一行
+ * 调用两个宏时两段展开共享同一 (文件, 行)，只比前两个字段的话第二段不会
+ * 发光标，归属就错到第一个宏头上。 */
 static void mark_output_line(PP *pp, const char *file, int line) {
     if (!pp->line_markers) {
         return;
     }
     const char *f = file ? file : "<unknown>";
+    const char *mac = marker_macro_name(pp);
     if (pp->have_last_marker && pp->last_marker_line == line &&
-        pp->last_marker_file && strcmp(pp->last_marker_file, f) == 0) {
+        pp->last_marker_file && strcmp(pp->last_marker_file, f) == 0 &&
+        marker_macro_same(pp->last_marker_macro, mac)) {
         return;
     }
-    fprintf(pp->out, "%%line %d \"%s\"\n", line, f);
+    if (mac) {
+        fprintf(pp->out, "%%line %d \"%s\" \"%s\"\n", line, f, mac);
+    } else {
+        fprintf(pp->out, "%%line %d \"%s\"\n", line, f);
+    }
     free(pp->last_marker_file);
     pp->last_marker_file = str_dup(f);
+    free(pp->last_marker_macro);
+    pp->last_marker_macro = mac ? str_dup(mac) : NULL;
     pp->have_last_marker = true;
     pp->last_marker_line = line;
 }

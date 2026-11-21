@@ -2123,7 +2123,13 @@ name              size  stmts  insns   data
   \item 机器码两位大写十六进制、单空格分隔，每行最多 8 字节，超出续行；
         \verb|nobits| 节的 \verb|res*| 留空。
   \item 源码列是记号的规范化文本（\verb|mov dx, msg|、\verb|[bp+si]|）。
-  \item 空行与注释不产生记录；宏展开逐条记录，行号取源位置。
+  \item 空行与注释不产生记录；宏展开逐条记录，行号取源位置。\textbf{要看
+        真正的源行号与宏名，预处理那一步要加 \verb|--line-markers|}：
+        \verb|tatum --line-markers -o x.pp a.asm| 再
+        \verb|tatum --frontend lang -l x.lst x.pp|。带标记时表头多出
+        \verb| (source a.asm)|，行号是\textbf{源文件}的行号（宏体语句取调用点
+        行，与 \verb|__LINE__| 同口径），宏体语句在源码列之后标
+        \verb|; <- %<宏名>|。不带标记时行号是预处理产物 \verb|.pp| 的行号。
 \end{itemize}
 
 语句之后是\textbf{符号表}与\textbf{交叉引用}两节（ADR-0028）：符号表按定义
@@ -2140,7 +2146,9 @@ name              size  stmts  insns   data
 \verb|bits|/\verb|cpu| 与纯标签行）。\verb|align| 归布局类（它写填充字节
 但不是指令），\verb|nobits| 段与空段照列。
 
-限制：宏展开语句不额外标注来源；交叉引用不区分读/写（本语言没有可写符号）。
+限制：宏展开来源只给最内层宏名与最外层调用点，不打完整展开链；落在宏体内
+的交叉引用只到行、不带列（列是展开文本里的列，没有源意义）——\verb|msg 9, 5:8|
+就是「宏体内一处、宏外一处」；交叉引用不区分读/写（本语言没有可写符号）。
 
 \section{诊断转储}
 \label{sec:dump}

@@ -1,5 +1,6 @@
 #include "lang_exec.h"
 
+#include "compat.h"
 #include "diag.h"
 #include "lang_eval.h"
 #include "lang_parser.h"
@@ -1548,10 +1549,89 @@ static bool exec_local(Exec *ex, const LangStmt *s, Scope *scope) {
     return true;
 }
 
+/* ---------------- 源位置标记（ADR-0063 D4） ----------------
+ * preproc 的 --line-markers 产物是 `%line <行> "<文件>" ["<宏名>"]`。
+ * lang 侧把它当**位置指令**消费：不产生语句、不进 IR、不进清单统计
+ * （否则 `stmts` 会多算一条）。手写同样接受——`%` 不是合法标识符字符，
+ * 与既有语句不冲突。 */
+
+static bool is_src_marker(const LangStmt *s) {
+    const LangTok *v = s->u.raw.v;
+    return s->u.raw.n >= 2 && v[0].kind == LANG_TOK_PUNCT &&
+           strcmp(v[0].text, "%") == 0 && v[1].kind == LANG_TOK_IDENT &&
+           strcasecmp(v[1].text, "line") == 0;
+}
+
+/* 标记里的字符串：剥外层引号后驻留。preproc 写的是原样路径、不做转义，
+ * 这里也不解转义——两边保持对称，写进去什么就读回什么。 */
+static const char *marker_text(Exec *ex, const LangTok *t) {
+    const char *s = t->text;
+    size_t      n = strlen(s);
+    if (n >= 2 && s[0] == '"' && s[n - 1] == '"') {
+        return lang_pool_intern(ex->pool, s + 1, n - 2);
+    }
+    return lang_pool_intern(ex->pool, s, n);
+}
+
+/* 校验并登记一条位置标记；任何形态不对都报 AS240（一类一文案）。 */
+static bool exec_src_marker(Exec *ex, const LangStmt *s) {
+    const LangTok *v = s->u.raw.v;
+    const size_t   n = s->u.raw.n;
+
+    if (n != 4 && n != 5) {
+        return exec_fail(ex, s->line, s->col, "AS240",
+                         "malformed source marker: expected "
+                         "%%line <line> \"<file>\" [\"<macro>\"]");
+    }
+    const char *num = v[2].text;
+    long        line = 0;
+    for (const char *p = num; *p; p++) {
+        if (*p < '0' || *p > '9') {
+            return exec_fail(ex, v[2].line, v[2].col, "AS240",
+                             "malformed source marker: line number must be "
+                             "decimal, got '%s'",
+                             num);
+        }
+        line = line * 10 + (*p - '0');
+        if (line > INT_MAX) {
+            return exec_fail(ex, v[2].line, v[2].col, "AS240",
+                             "malformed source marker: line number out of "
+                             "range, got '%s'",
+                             num);
+        }
+    }
+    if (line <= 0) {
+        return exec_fail(ex, v[2].line, v[2].col, "AS240",
+                         "malformed source marker: line numbers start at 1, "
+                         "got '%s'",
+                         num);
+    }
+    if (v[3].kind != LANG_TOK_STRING) {
+        return exec_fail(ex, v[3].line, v[3].col, "AS240",
+                         "malformed source marker: file name must be a quoted "
+                         "string, got '%s'",
+                         v[3].text);
+    }
+    if (n == 5 && v[4].kind != LANG_TOK_STRING) {
+        return exec_fail(ex, v[4].line, v[4].col, "AS240",
+                         "malformed source marker: macro name must be a quoted "
+                         "string, got '%s'",
+                         v[4].text);
+    }
+    lang_srcmap_push(&ex->ir->srcmap, s->line, (int)line,
+                     marker_text(ex, &v[3]),
+                     n == 5 ? marker_text(ex, &v[4]) : NULL);
+    return true;
+}
+
 static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     const LangTok *v = s->u.raw.v;
     size_t         n = s->u.raw.n;
     size_t         close = 0;
+
+    if (is_src_marker(s)) {
+        return exec_src_marker(ex, s);
+    }
 
     /* stmt 参数作为整条语句替换 */
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
