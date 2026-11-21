@@ -4,6 +4,10 @@
 # ASan 构建树（-DTATUM_SANITIZE=address，ADR-0055；与 build/ 不共用）
 /build-asan/
 
+# clang-cl 验证树与 UBSan 树（ADR-0067；编译器不同，各自独立一树）
+/build-clang/
+/build-ubsan/
+
 # 临时文件夹
 /temp/
 

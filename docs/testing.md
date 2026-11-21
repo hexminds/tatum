@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -448,6 +448,29 @@ Windows（Visual Studio 多配置生成器）：
 
 单配置生成器（Makefile/Ninja）省略 `--config`/`-C` 即可。
 
+clang-cl 验证树与 UBSan 树（ADR-0067 / TC-099）：编译器不同，**各自独立一树**，
+不共 `CMakeCache`。`clang-cl` 由参数显式给出（或放 `PATH`）；用 Ninja 生成器时
+还要让 `rc.exe` 可见——否则配置会卡在 `try_compile` 的 RC 步骤
+（`RC Pass 1: command "rc /fo ..." failed`），把 Windows SDK 的 `bin/<ver>/x64`
+与 MSVC 的 `bin/Hostx64/x64` 补进 `PATH` 即可。
+
+```sh
+cmake -S . -B build-clang -G Ninja -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe
+cmake --build build-clang
+ctest --test-dir build-clang -j 4                 # 262/262，golden 逐字节一致
+
+cmake -S . -B build-ubsan -G Ninja -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe \
+      -DTATUM_SANITIZE=undefined
+cmake --build build-ubsan
+ctest --test-dir build-ubsan -j 4                 # 命中 UB 的用例以 0xC000001D 失败
+```
+
+UBSan 是**陷阱模式**：不带运行时、没有诊断文字，命中 UB 的进程以
+`0xC000001D`（`STATUS_ILLEGAL_INSTRUCTION`）终止，失败信息里只有用例名。
+要定位到源码行，拿故障地址配 `llvm-symbolizer --obj=<exe>` 反查。
+`TATUM_SANITIZE=undefined` 只接受 clang 编译器，`=address` 只接受 MSVC，
+两者用错会在配置阶段 `FATAL_ERROR`（不让「看起来支持」的假象存在）。
+
 按名称筛选：
 
 ```powershell
@@ -478,3 +501,7 @@ Windows（Visual Studio 多配置生成器）：
 - 路径相关期望值通过 `NORMALIZE` 归一化，避免写入绝对路径。
 - 输出文件安全用例依赖同名文件检测与临时文件替换，须在
   Windows/Linux/macOS 上保持相同语义。
+- **编译器维度由 clang-cl 树覆盖**（ADR-0067）：同一套用例要过 MSVC 与
+  clang-cl 两个编译器，判据是「全量绿 + golden 逐字节一致」（不一致即说明
+  依赖了未定义行为）。clang 的警告集与 MSVC `/W4` 不是同一套——新增代码
+  两边都要过，但**不为消警告改动语义**。操作系统维度（Linux/macOS）仍未覆盖。

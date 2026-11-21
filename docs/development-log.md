@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.156
+version: 0.157
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -6808,3 +6808,60 @@ Release、每类中位、**不设 CI 计时门槛**（理由同 NFR-07：共享�
   本身，不是常数项。
 - 「写设备慢 1.4 倍」没有处理：`setvbuf` 全缓冲会破坏 `tatum-dbg` 与管道的
   逐行可见性，ADR-0066 D4 明确否决，**记进文档不当缺陷**。
+
+## 2026-11-22 clang-cl 验证基线与 UBSan（TC-099 / ADR-0067）
+
+T-01 的空格「UBSan 未纳入（本机无 clang）」挂了整一年。补它之前得先过一个门：
+ADR-0055 §9 写的是「**引入 clang 基线时**重审 D1/D4/D7」，而它的否决表里
+明确记着「装 LLVM 只为 fuzz 会把『换编译器』引入成第二条未验证基线」。所以
+这一轮的正确顺序是**先证明第二条基线成立，再谈它多查一类缺陷**。
+
+### 四件实测
+
+1. **VS 不带编译器**：`VC/Tools/Llvm/{x64,ARM64}/bin` 只有 `clang-format`、
+   `clang-tidy`。另装 LLVM 23.1.6（901 284 676 字节，sha256 `16af0591…ced82b2`
+   与 GitHub 资产的 `digest` 逐字符一致）。GitHub 直连 0.37 MB/s，TUNA 镜像
+   11.4 MB/s——镜像只是传输手段，校验和以官方为准。
+2. **clang-cl 自己找得到 MSVC 与 SDK**（不跑 `vcvars` 也能编链），但 Ninja 树
+   会卡在 `try_compile` 的 RC 步骤：`rc.exe` 不在 `PATH`。补 SDK 的
+   `bin/<ver>/x64` 后配置通过。这是操作坑，不是代码问题。
+3. **clang 树 262/262 全绿**，`golden_*` 逐字节一致——**输出与 MSVC 构建一致**。
+   11 条额外警告（`missing-field-initializers`、`ST_REGS` 未使用等）都是既有
+   代码，MSVC 不报这类，本卡不清理。
+4. **官方 UBSan 运行时在 Windows 上不可用**（三条独立证据）：`/MT` 链不上
+   （`__declspec(dllimport) getenv`）、`/MD` 仍缺 `QueryVirtualMemoryInformation`
+   与 `CommandLineToArgvW`、补库后还缺 `__coe_win::ContinueOnError`；该库的
+   构建路径是 `D:/a/_work/1/s/src/vctools/asan/…`（微软侧构建），依赖私有
+   符号且不随包发布。MSVC 的 `lib/x64` 里也**没有** ubsan。
+
+### 于是改走陷阱模式
+
+`-fsanitize=undefined -fsanitize-trap=undefined`：不链运行时、与 `/MT` 共存、
+UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
+
+| 项 | 值 |
+| --- | --- |
+| 探针（`int x=INT_MAX; x=x+1`） | SIGILL，退出码 132 |
+| tatum 二进制 `ud1` 计数 | 插桩树 **803** / 常规树 **0** |
+| UBSan 树全量 CTest | **262/262**，零触发 |
+
+代价写进 ADR-0067 D6：**没有诊断文字**，只判「有没有」不判「在哪」；
+配 `llvm-symbolizer --obj=<exe>` 可把故障地址翻回源码行。它**不替代** ASan
+（越界 vs 未定义行为），Windows 的 ASan 仍无 LSan，泄漏检测还是没有。
+
+### 顺带修正一处旧守卫
+
+`TATUM_SANITIZE=address` 原来用 `if(NOT MSVC)` 守卫——**clang-cl 也满足它**
+（clang-cl 模拟 MSVC），会静默走进 ASan 分支并把运行时目录算成 LLVM 的
+`bin/`（错的目录、错的运行时）。改成按 `CMAKE_C_COMPILER_ID` 守卫：
+`address` 只认 MSVC、`undefined` 只认 Clang，两条都实测被拒。
+
+### 没做的
+
+- **libFuzzer 没接**。但「Windows 上没有 libFuzzer」是错的：clang 包带
+  `clang_rt.fuzzer{,_interceptors,_no_main}`，MSVC 的 `lib/x64` 带
+  `clang_rt.fuzzer_{MT,MD}{,d}`。缺的是**进程内 harness**（现有测试全走进程
+  边界），入口 API、语料、单轮预算、落盘方式都是独立设计问题，下一张卡再说。
+- **一次未定位的抖动**：clang 树首次 4 路并行全量里 `fuzz_smoke` 失败过一次，
+  单跑与随后两轮全量都通过。该用例单子进程超时 10 s，首跑遇新二进制实时扫描
+  是可疑原因，但没有抓到证据——**不写成已解决**。

@@ -14,19 +14,37 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# 内存安全验证（ADR-0055 / TC-072）：-DTATUM_SANITIZE=address 时给全部目标
-# 加 AddressSanitizer。与发布构建的静态 CRT（/MT）可以共存——已实测，
-# 见 ADR-0055 §1；因此这里**不动** CMAKE_MSVC_RUNTIME_LIBRARY。
+# 内存安全验证（ADR-0055 / TC-072、ADR-0067 / TC-099）：TATUM_SANITIZE 三个取值。
+# =address 给全部目标加 AddressSanitizer。与发布构建的静态 CRT（/MT）可以共存
+# ——已实测，见 ADR-0055 §1；因此这里**不动** CMAKE_MSVC_RUNTIME_LIBRARY。
 # 运行时是动态 DLL（clang_rt.asan{,_dbg}_dynamic-x86_64.dll），缺了它进程
 # 以 127 静默退出，故把 cl.exe 所在目录导出给测试侧注入 PATH。
-set(TATUM_SANITIZE "OFF" CACHE STRING "Sanitizer 构建：OFF 或 address（ADR-0055）")
-set_property(CACHE TATUM_SANITIZE PROPERTY STRINGS OFF address)
-if(NOT TATUM_SANITIZE STREQUAL "OFF")
-    if(NOT TATUM_SANITIZE STREQUAL "address")
+set(TATUM_SANITIZE "OFF" CACHE STRING
+    "Sanitizer 构建：OFF、address（MSVC / ADR-0055）或 undefined（clang-cl / ADR-0067）")
+set_property(CACHE TATUM_SANITIZE PROPERTY STRINGS OFF address undefined)
+if(NOT TATUM_SANITIZE MATCHES "^(OFF|address|undefined)$")
+    message(FATAL_ERROR
+        "TATUM_SANITIZE 只支持 OFF / address / undefined，收到：${TATUM_SANITIZE}")
+endif()
+
+# =undefined：未定义行为检查（ADR-0067）。与 =address 是两条独立的路：
+# MSVC 没有 UBSan；官方 LLVM Windows 包里的 `clang_rt.ubsan_standalone` 是
+# 按动态 CRT 编译并引用 MSVC 私有的 `__coe_win` 符号，既不能与静态 CRT 链接、
+# 符号也不随包发布（§1 实测）——所以走 **trap 模式**：不链运行时，编译期在
+# 每个检查点插 `ud1`，命中即非法指令。代价是没有诊断文字（拿不到源码行），
+# 收益是零运行时、与 `/MT` 共存、拿到故障地址后可用 `llvm-symbolizer` 反查。
+if(TATUM_SANITIZE STREQUAL "undefined")
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
         message(FATAL_ERROR
-            "TATUM_SANITIZE 只支持 OFF 或 address，收到：${TATUM_SANITIZE}")
+            "TATUM_SANITIZE=undefined 只在 clang-cl 上可用（ADR-0067）："
+            "MSVC 不提供 UBSan，当前编译器 ID 是 ${CMAKE_C_COMPILER_ID}。")
     endif()
-    if(NOT MSVC)
+    add_compile_options(-fsanitize=undefined -fsanitize-trap=undefined)
+    message(STATUS "UBSan 已启用（trap 模式：UB → ud1 非法指令，无运行时）")
+endif()
+
+if(TATUM_SANITIZE STREQUAL "address")
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "MSVC")
         message(FATAL_ERROR
             "TATUM_SANITIZE=address 只在 MSVC 上验证过（ADR-0055 D1）；"
             "换工具链须先重跑 §1 的三条实测。")

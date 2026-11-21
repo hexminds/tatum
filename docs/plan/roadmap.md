@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -623,22 +623,30 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行
   （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
+  - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
+    验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）
+    仍未做，是持续项里唯一没动过的那一半。
   - **诊断质量已收口**（TC-073…084，ADR-0056 `0.2` + 0057 / 0058 / 0059）：码空间
     `<两字母前缀><三位序号>` 全量落地，**440 个码 / 635 个调用点全部带码**、
     11 个前缀都有实例、无码输出路径已删除；`warning`/`note` 可按码或前缀抑制
     （`error` 不可抑制，`--show-suppressed` 按命中的码末尾统计），`--disasm` 与
     `tatum-dbg` 各自有前缀与 sink。诊断体系**无已知待办**；按文件抑制**维持不做**
     ——tatum 一次只编一个文件，抑制本来就是单文件粒度。
-  - **内存安全部分落地**（TC-072 / ADR-0055）：`-DTATUM_SANITIZE=address` 的 ASan
-    构建 + CTest 用例 `fuzz_smoke` 的确定性变异 fuzz（TC-085 起**两条出口都打**：
-    汇编 2/3、反汇编 1/3），实测 ASan 与本机静态 CRT 可共存；**压力基线已补**
-    （TC-086，源文本 ×19 + 9.7 MB 地板、反汇编 ×2，`%rep` 上限内 9.9 MB）。
-    **仍缺**：UBSan 与 libFuzzer（本机无 clang）、覆盖率反馈、泄漏检测（Windows
-    版 ASan 无 LSan）。
-  - **性能**：反汇编四档已到 roundtrip **4.7 MB/s** / known-repeat 7.2 /
-    random **3.4** / prefix-dense 13.1（TC-087…090）。组扩展族那条 4–6 倍差距
-    已由 TC-090 的 `form_def` 平坦查表吃掉，**没有第二个热点藏在后面**
-    （`design-disassembler.md` §8.6；§8.4 把差距记在 `render_kind4` 名下，
-    已被 §8.5 的隔离实验推翻）。**`random` 那条也已查清**（TC-097 / §8.7）：
-    限速在**输出文本生成**（占 74–91% 周期），不在解码、也不在 `db` 路径；
-    可省项（字节列查表、合并 `fprintf`）会碰用户可见的输出路径，**先立需求再动**。
+  - **内存安全部分落地**（TC-072 / ADR-0055 + **TC-099 / ADR-0067**）：
+    `-DTATUM_SANITIZE=address` 的 ASan 构建 + CTest 用例 `fuzz_smoke` 的确定性
+    变异 fuzz（TC-085 起**两条出口都打**：汇编 2/3、反汇编 1/3），实测 ASan 与
+    本机静态 CRT 可共存；**压力基线已补**（TC-086，源文本 ×19 + 9.7 MB 地板、
+    反汇编 ×2，`%rep` 上限内 9.9 MB）；**UBSan 已补**（clang-cl 验证树 +
+    `-fsanitize-trap=undefined` 陷阱模式，全量 262 用例零触发，代价是无源码行
+    定位）。**仍缺**：libFuzzer 的覆盖率引导（**运行时是有的**——clang 与 MSVC
+    都带 `clang_rt.fuzzer*`，缺的是进程内 harness）、泄漏检测（Windows 版 ASan
+    无 LSan）。
+  - **性能**：反汇编四档经 TC-087…090（定位）→ TC-097（归因）→ **TC-098 /
+    ADR-0066 收口**：roundtrip **11.3 MB/s** / known-repeat **21.4** /
+    random **8.5** / prefix-dense **123.1**，行/秒 3.47–5.59 M（改前
+    4.4 / 6.6 / 3.1 / 12.4、1.22–1.80 M）。判据是新增的 **NFR-08**
+    （`bench_disasm.py` 四档 + `--shapes`，Release 中位、**无 CI 门槛**、
+    文本逐字节不变）。组扩展族那条 4–6 倍差距已由 TC-090 的 `form_def` 平坦
+    查表吃掉，**没有第二个热点藏在后面**（`design-disassembler.md` §8.5/§8.6；
+    §8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清
+    「输出量本身就是成本」，**先立需求再动**。

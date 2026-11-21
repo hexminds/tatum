@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.68
+version: 1.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,26 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+60. **2026-11-22 引入 clang-cl 验证基线并落地 UBSan 陷阱模式（TC-099 / ADR-0067）**：
+    补 T-01 里「无 UBSan」这个空格，但**先把第二基线验证成立再做**——
+    ADR-0055 当年否决装 LLVM 的理由就是「换编译器等于引入第二条未验证的基线」，
+    所以顺序不能反。实测四条：① VS 只带 `clang-format`/`clang-tidy`，**没有
+    编译器本体**，需另装 LLVM（23.1.6，901 284 676 字节，sha256 与官方资产
+    `digest` 一致；下载走 TUNA 镜像 11.4 MB/s，GitHub 直连 0.37 MB/s）；
+    ② clang-cl 不跑 `vcvars` 也能自己找到 MSVC 与 SDK，但 **Ninja 下会卡在
+    `try_compile` 的 RC 步骤**（`rc.exe` 不在 `PATH`），补 SDK 的 `bin/<ver>/x64`
+    即通过；③ **clang 树 262/262 全绿、golden 逐字节一致**（只有 11 条 MSVC
+    不报的警告，均为既有代码）；④ 官方 `clang_rt.ubsan_standalone` 在 Windows
+    上**不可用**——按 `/MD` 构建、依赖 MSVC 私有的 `__coe_win` 且符号不随包
+    发布（`/MT` 与 `/MD` 两条路都实测过），MSVC 侧也**没有** ubsan 库。
+    于是改用**陷阱模式**（`-fsanitize=undefined -fsanitize-trap=undefined`）：
+    零运行时、与 `/MT` 共存、UB 命中即 `ud1` 非法指令（`0xC000001D`）。
+    插桩证据：tatum 二进制 `ud1` **803 个**（常规树 0），UBSan 树
+    **262/262 零触发**。`TATUM_SANITIZE` 扩为 `OFF`/`address`/`undefined`
+    并按编译器 ID 守卫，顺带**收紧**了原 `if(MSVC)`——clang-cl 也满足它，
+    会静默走进 ASan 分支且把运行时目录算错。libFuzzer 的**运行时其实存在**
+    （clang 与 MSVC 都带 `clang_rt.fuzzer*`），缺的是进程内 harness，留给下一张卡。
 
 59. **2026-11-22 反汇编整行输出去掉逐字节 `snprintf`（TC-097 / TC-098 / ADR-0066）**：
     先归因、再动手。TC-097 用「不碰代码的四组对照 + 临时 `__rdtsc` 探针」

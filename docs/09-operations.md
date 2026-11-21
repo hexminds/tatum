@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.24
+version: 0.26
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -35,7 +35,9 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
 构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release
 共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在
 `build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带
-`-C <Config>`。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），
+`-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、
+`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——
+插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），
 那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py`
 的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
 
@@ -138,6 +140,39 @@ python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
 说明出口没切过去，那次「零发现」不能算数。要单独验一条出口，用
 `--disasm-share 1.0`（只反汇编）或 `0`（只汇编）。
 
+**clang-cl 验证基线（含 UBSan）**：另有两棵可选树，`build-clang/`（原样跑同一套
+测试）与 `build-ubsan/`（加 `-DTATUM_SANITIZE=undefined`）。两者都是 ADR-0067 /
+TC-099 的产物，**只作验证**，发布口径仍是 MSVC 的 `build/`。
+
+工具链：VS 只带 `clang-format`/`clang-tidy`，**没有编译器**，需另装 LLVM。
+本机登记在 `~/tools/llvm`（仓库外，不进工作树）：
+
+| 项 | 值 |
+| --- | --- |
+| 包 | `clang+llvm-23.1.6-x86_64-pc-windows-msvc.tar.xz` |
+| 字节数 | 901 284 676 |
+| sha256 | `16af05919cf36958dfb4ddaa4fc4d9d4ff577f5daeb76bc112ea49cd8ced82b2`（与 GitHub 资产 `digest` 一致） |
+| 下载 | 清华 TUNA 镜像 11.4 MB/s；GitHub 直连约 0.37 MB/s（镜像只是传输手段，校验和以官方为准） |
+
+```sh
+# Ninja 生成器下必须让 rc.exe 可见，否则配置卡在 try_compile 的 RC 步骤
+export PATH="/c/Program Files (x86)/Windows Kits/10/bin/<ver>/x64:/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/<ver>/bin/Hostx64/x64:$PATH"
+
+cmake -S . -B build-clang -G Ninja -DCMAKE_C_COMPILER=~/tools/llvm/c/bin/clang-cl.exe
+cmake --build build-clang && ctest --test-dir build-clang -j 4
+
+cmake -S . -B build-ubsan -G Ninja -DCMAKE_C_COMPILER=~/tools/llvm/c/bin/clang-cl.exe \
+      -DTATUM_SANITIZE=undefined
+cmake --build build-ubsan && ctest --test-dir build-ubsan -j 4
+```
+
+UBSan 是**陷阱模式**（`-fsanitize-trap=undefined`）：官方包的
+`clang_rt.ubsan_standalone` 在 Windows 上链不上（按 `/MD` 构建、依赖 MSVC 私有的
+`__coe_win` 且符号不随包发布），所以不链运行时，UB 命中即 `ud1` 非法指令、
+进程以 `0xC000001D` 终止。代价是**没有诊断文字**；要源码行就配
+`llvm-symbolizer --obj=<exe>` 反查故障地址。插桩是否生效可以数 `ud1`：
+插桩树有几百个、常规树为 0（`llvm-objdump -d … | grep -c ud1`）。
+
 三个坑（ADR-0055 §1 实测，2026-11-21）：
 
 1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），
@@ -159,7 +194,7 @@ python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
 | `No CMAKE_C_COMPILER could be found`，但 `cl.exe` 存在 | 宿主同时注入 `HTTPS_PROXY` 与 `https_proxy`，MSBuild 往大小写不敏感的字典插两次，抛 `MSB6001`，cl 一次都没启动 | 构建前 `unset https_proxy http_proxy` |
-| `unit_python` 报 `SystemExit: 1` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件 | 跑 Python 测试前 `unset PYTHONPATH` |
+| `unit_python` 报 `SystemExit: 1`，或输出里出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件；**闸门按「本轮累计删除数」计**，一轮全量要删 150–200 个，所以前 50 个能过、第 51 个开始报错——看起来像「random 失败」其实是环境 | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；**别用「把临时文件放进一个目录再删」绕过**，闸会递归数目录内文件 |
 | stderr 出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`，进程随即 `SystemExit(1)` | 除路径拦截外，shim 还有一道**批量删除闸**（`safe-delete-bulk-guard.cjs`）：默认阈值 50，按「本回合被删路径下**整棵树**的文件数」累计，交互会话里是弹窗确认，无人应答即 fail-closed。触发条件是 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID` 存在——即命令由 Agent 工具调用派生；**普通终端不注入这两个变量，闸根本不存在** | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）。一次全量 `unit_python` 要删约 150~200 个临时产物（83 正常 + 69 错误 golden 用例各一个），必然越过 50，所以**别无他法**：要干净的全量结果就在普通终端或 CI 跑 `ctest`。**「把临时产物塞进一个目录再删目录」绕不过**：guard 的 `countTarget()` 会 `opendir` 递归数目录内的文件，删 200 个文件与删一个装着 200 个文件的目录是同一个计数，反而多出目录本身的遍历开销 |
 | 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
 | `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
