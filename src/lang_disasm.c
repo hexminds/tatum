@@ -2393,6 +2393,17 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 if (!f || !d) {
                     continue;
                 }
+                /* 等价剪枝（TC-088）：一旦已经有 rank=1 的胜者，后续 rank=1
+                 * 候选不可能替换它（下面 `rank < best_rank` 恒假），渲染纯属
+                 * 白做；只有 FIXED（kind==2，rank=0）仍可能胜出，所以放行。
+                 * 桶长 8 的 `83`/`C1`/`90` 因此从 8 次试渲染降到 1–2 次。
+                 *
+                 * 这不影响 `truncated` / `unrep_len` 的记账：那两个量只在
+                 * 「无胜者」（`best_rank == 99`）时才被读取，而本剪枝只在
+                 * 「已有 rank=1 胜者」时发生，两条路径不交叉。 */
+                if (best_rank == 1 && f->kind != 2) {
+                    continue;
+                }
                 /* VEX 形式只与 VEX 前缀匹配；第二趟（66 当宽度）与它无关。 */
                 if (f->kind == 0 || f->kind == 6) {
                     if (pass == 1) {
