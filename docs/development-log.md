@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.132
+version: 0.133
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5489,3 +5489,44 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 | 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
 
 **未做**：`AS` 编码侧 105 处（TC-079）；按码抑制仍未做。
+
+### 2026-11-21 诊断码推进第七批：`AS` 清零，覆盖率 100%（TC-079）
+
+**三处复用先定，再谈新码**。105 处压在 76 种文案上，其中三种与 TC-078 打过的
+文案**一字不差**：`instruction requires an 8-bit immediate operand`（`AS096`）、
+`operand size mismatch in '%s'`（`AS120`）、`value % out of range for %s`
+（`AS023`）。按 D8「码绑定语义」，同一句话在不同模块也必须同码——这也是
+100% 覆盖率的真实含义：不是「每个调用点一个码」，而是「每个语义一个码」。
+
+**一处「一次调用两种文案」没拆**。`enc_desc_rm` 的
+`allow_wide ? "'%s' requires a 16-, 32- or 64-bit register" : "'%s' requires a
+16-bit register"`：两条文案共用一个 `diag_error` 调用。拆成两个码要把它改成
+两个分支（或先求值再选格式串），属于代码重构而不是打码，本批按一个码覆盖两种
+文案，描述写成「该形式的寄存器位宽不符（16 位，或 allow_wide 时 16/32/64 位）」。
+**记在这里是为了以后拆分时知道这是刻意合并，不是漏看。**
+
+**`diag_error`（无位置）只有一处**：`lang_asm_assemble` 的
+`branch relaxation did not converge` 走 `diag_error_c(code, NULL, 0, msg)`，
+沿用「无文件/行号」的既有形态。
+
+**顺带修掉一个自己造的格式 bug，它比打码本身更值得记**。折行脚本
+`temp/tc078_wrap.py` 里 `head = f"{indent}{name}(…)"`，而替换时
+`out[:start]` **已经含缩进**——于是每处被折行的调用都多缩进一倍，而且
+`align` 脚本随后把续行也对齐到了「加倍的左括号列」，看起来「自洽」，
+一眼扫不出问题。TC-078 提交时因此带进了 12 处双倍缩进；本批在
+`emit_insn_form` 里又造出 9 处（最深的到 40 列），直到行宽检查报出
+「97 列」才回头查。判据是「缩进 = 后续语句缩进的一半」：按 `ind == 2 * ni`
+筛出 19 处、再补 2 处（后续语句是 `}` 或 `ok = false;` 的形态），一次左移
+归位。脚本已修（`head` 不带缩进），注释写明「TC-078/079 各踩一次」。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 码表 | `gen_diag_codes.py --check` | `OK 420 个码 / 586/586` |
+| 门禁自检 | `gen_diag_codes.py --self-test` | `5/5` |
+| 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
+
+**收口状态**：诊断码 420 条、11 个前缀里 9 个有实例、586 个调用点全部带码。
+按 ADR-0056 §6 触发条件 1，可以开卡把 D2 的「可选契约」收紧为「必须带码」；
+码抑制（条件 3）要新立 ADR。
