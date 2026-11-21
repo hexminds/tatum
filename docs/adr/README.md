@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.72
+version: 0.73
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -123,6 +123,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0061 | 数据伪指令的显式截断构造：`db`/`dw`/`dd`/`dq` 的操作数可整体写成 `trunc(<expr>)`，按元素宽度取低位并**跳过 `AS023` 值域检查**（掩码由伪指令宽度决定，不用手写 `& 0xFF`）；三条句法——`trunc` 起首、配对的 `)` 必须是操作数末尾（**必须占满**，否则报错指向 `trunc(expr + n)`）、逐操作数独立；六条边界（`db trunc` 无括号仍按符号、参数个数、字符串、object 模式 reloc 报错，嵌套合法）；新码 `AS239` 一类三文案；`trunc` 是**操作数外壳**不是表达式函数（`AS013` 对其他 `ident(...)` 照旧拒绝）；与 `strict`（指令立即数编码宽度）不交叉；`trunc` 必须与 `& 0xFF` 同字节。否决前缀修饰词（`db trunc -1` 有歧义）、通用函数 `trunc(v,8)`、`--data-wrap`、`as byte`、借用 `strict` | Accepted | `src/lang_asm.c` / `src/diag_codes_table.h` / `tests/gen_diag_codes.py` / `syntax-v0.1.md` §9.7 / `tests/unit/test_lang_asm.c` |
 | ADR-0062 | 清单交叉引用精确到列：`; xref` 的 `refs` 列从 `4, 7, 9` 改为 `4:13, 7:13, 9:13`（**`行:列`**，与诊断坐标同读法）；列号取**标识符记号的起始列**（1 起）；去重键从 `(名字,行)` 改为 `(名字,行,列)`——同行两处引用各记一条；分组排序与聚合排序都扩到列，ADR-0034 的「组内已升序」「次序确定」两条性质保持；`XrefSlot` 加 `col` 后仍在原有填充位内（24 B 不变），`XrefRec` 16→24 B（10 万引用 +800 KB）；**不加开关**（行号仍在前缀，旧读者按 `:` 截断）；否决保持只到行、`行,列` 逗号分隔（与列表分隔符冲突）、`行(列)`、拆两列 | Accepted | `src/lang_asm.c` / `tests/unit/test_lang_asm.c` / `tests/golden/expected/lang_listing.lst` / `syntax-v0.1.md` §9.7 / `guide-user-manual.md` |
 | ADR-0063 | 清单标注宏展开来源：`%line` 追加可选第三字段（最内层宏名），`<行>` 仍取最外层调用点；`%line` 去重键加宏名（否则同一行两个宏第二段不发光标）；lang 侧把 `%line` 当**位置指令**消费（不产生语句、不进 `stmts`），顺带修掉 `--line-markers` 产物喂回 lang 报 `AS165` 的既有缺口；清单左列行号、表头 `(source …)`、宏体行尾 `; <- %名`；符号表与 xref 行号一并切到源坐标（宏体内引用只到行、不带列）；`.pp` 无标记时表头给提示、不推断；不加命令行开关。否决独立 `%origin` 标记（要配对清除）、旁文件映射（按 `.pp` 行号做键，管道与会话内编辑即错位）、只修行号不标宏名、合流单前端（留独立议题） | Accepted | `src/preproc.c` / `src/lang_asm.c` / `tests/golden/expected/line_markers*` / `syntax-v0.1.md` §9.7 / `keywords.md` |
+| ADR-0064 | 清单的展开链与 `%rep` 迭代序号：`%line` 的尾随字段从「一个宏名」扩成**任意多个、由内向外**，`%rep` 帧写成 `"@<n>"`（`@` 不是标识符字符，与宏名不撞）；链深上限 **8**，超出写 `"..."`；去重键从 `(文件, 行, 宏名)` 扩成 `(文件, 行, 整条链)`（同一 `%rep` 两轮只差 `@n`）；lang 侧 `LangSrcMark` 换成 `chain`（池内驻留的显示串 `%m <- @2 <- %outer`）+ `in_macro` 位（顶层 `%rep` 的链只有 `@n`，列号必须保留）；清单行尾 `; <- <链>`；xref 改按**映射后的源位置**排序（宏内行 9 不再排在宏外行 5 之前，无列按列 0）。否决独立 `%trace` 配对标记、单字段拼 `m<-outer`、路径式 `outer/2/m`、只给最内层+深度计数、链放独立附录节、不设上限 | Accepted | `src/preproc.c` / `src/lang_ir.{c,h}` / `src/lang_exec.c` / `src/lang_asm.c` / `tests/golden/expected/rep_line_markers.asm` / `syntax-v0.1.md` §9.5.1 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
