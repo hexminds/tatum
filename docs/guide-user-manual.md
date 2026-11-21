@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.12
+version: 0.13
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -150,10 +150,9 @@ tatum [options] <input>
 `2` 致命（命令行用法错误或内存分配失败）；
 `77` 保留给测试脚本的 SKIP（不是 tatum 自己产生的）。
 
-诊断行带稳定错误码时形如 `文件:行:列: error[AS014]: 消息`；尚未打码的
-诊断保持 `文件:行:列: error: 消息`，两者只有多出的 `[码]` 之差。用法错误
-没有源文件位置，输出 `tatum: error[CL005]: 消息`。码表见
-[`diagnostics.md`](./diagnostics.md)。
+诊断行带稳定错误码，形如 `文件:行:列: error[AS014]: 消息`。码是必需契约
+（ADR-0056 D9），不存在无码形态。用法错误没有源文件位置，输出
+`tatum: error[CL005]: 消息`。码表见 [`diagnostics.md`](./diagnostics.md)。
 
 ## 2.2 选项全表
 

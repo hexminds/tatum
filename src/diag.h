@@ -12,7 +12,7 @@ enum {
 };
 
 /* 诊断接收器：level 为 DIAG_ERROR / DIAG_WARNING / DIAG_NOTE 之一；
- * code 为稳定错误码（如 "CL005"），NULL 表示尚未打码（ADR-0056 D2）。
+ * code 为稳定错误码（如 "CL005"）——**恒不为 NULL**（ADR-0056 D9）；
  * file 可为 NULL；line/col 为源位置（col 为 0 表示未知）；message
  * 不含换行。 */
 typedef void (*DiagSink)(void *user, int level, const char *code,
@@ -44,18 +44,9 @@ int  diag_over_limit(void);
 Diag *diag_bind(Diag *d);
 void diag_unbind(Diag *prev);
 
-/* 诊断输出：file:line:col: error/warning/note: message（col 为 0 时
- * 省略列号；note 不计数）。带码形式渲染为 error[CL005]: message。 */
-void diag_error(const char *file, int line, const char *fmt, ...);
-void diag_warn(const char *file, int line, const char *fmt, ...);
-void diag_note(const char *file, int line, const char *fmt, ...);
-void diag_error_at(const char *file, int line, int col, const char *fmt, ...);
-void diag_warn_at(const char *file, int line, int col, const char *fmt, ...);
-void diag_note_at(const char *file, int line, int col, const char *fmt, ...);
-
-/* 带稳定错误码的变体（ADR-0056 D1/D2）。code 必须是 src/diag_codes.def
- * 中登记过的码，用字符串字面量传入；未打码的诊断继续用上面的旧接口，
- * 输出格式不变。 */
+/* 诊断输出：file:line:col: error[CODE]: message（col 为 0 时省略列号；
+ * note 不计数）。码是必需契约（ADR-0056 D9），带码形式是唯一形态；
+ * 内部调用点一律走下面的 `_c` 系列。 */
 void diag_error_c(const char *code, const char *file, int line,
                   const char *fmt, ...);
 void diag_warn_c(const char *code, const char *file, int line,

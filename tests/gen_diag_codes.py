@@ -209,6 +209,20 @@ def validate(entries, usages):
     return errs
 
 
+def validate_coverage(stats):
+    """纯函数：码是必需契约（ADR-0056 D9），覆盖不足即判红。
+
+    从「展示指标」升级为门禁（TC-080）：只要有调用点没带码，`--check`
+    与生成模式都失败——否则「可选契约」在无人察觉时又会回来。
+    """
+    missing = stats["total"] - stats["coded"]
+    if missing > 0:
+        return [f"存在 {missing} 处未打码的诊断调用点"
+                f"（{stats['coded']}/{stats['total']}）："
+                "码是必需契约（ADR-0056 D9）"]
+    return []
+
+
 def render(entries, stats, usages):
     used = {c for c, _, _ in usages}
     lines = [
@@ -231,24 +245,26 @@ def render(entries, stats, usages):
         "",
         "## 1. 契约",
         "",
-        "诊断行的形态（ADR-0056 D2）：",
+        "诊断行的形态（ADR-0056 D2/D9）：",
         "",
         "```text",
-        "<文件>:<行>:<列>: error[AS014]: <消息>      # 已打码",
-        "<文件>:<行>:<列>: error: <消息>             # 尚未打码，格式与打码前一致",
-        "tatum: error[CL005]: <消息>                 # 无文件上下文的工具级诊断",
+        "<文件>:<行>:<列>: error[AS014]: <消息>",
+        "<文件>:<行>: error[AS014]: <消息>         # 行号已知、列号未知",
+        "tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊断",
         "```",
         "",
         "级别固定为三级：`error`（出现即退出码 1）、`warning`（不影响退出码）、",
         "`note`（附注，如宏展开回溯链，不计数）。码一旦发布即不再改含义、不再",
         "复用；废弃只标注不删号。",
         "",
-        "`too many errors (limit N), stopping` 这条终止说明**不带码**：它描述诊断",
-        "机制本身（错误条数已达 `--max-errors` 上限），不属于任何模块。",
+        "**码是必需契约**（ADR-0056 D9）：不存在 `error: <消息>` 这种无码形态。",
+        "`too many errors (limit N), stopping` 归 `CL016`——它由 `--max-errors`",
+        "选项触发，属选项生效导致的截断。",
         "",
         "## 2. 覆盖率",
         "",
-        "码是可选契约，按模块分批推进（ADR-0056 D2/D7）。当前进度：",
+        "覆盖率是**门禁**（ADR-0056 D9）：`diag_codes_check` 要求 100%，任何",
+        "未打码的调用点都会判红。当前进度：",
         "",
         "| 指标 | 数值 |",
         "| --- | --- |",
@@ -258,8 +274,6 @@ def render(entries, stats, usages):
         if stats["total"] else "| 覆盖率 | — |",
         f"| 已登记码 | {len(entries)} |",
         f"| 阶段前缀 | {len({c[:2] for c, _, _ in entries})} / {len(PREFIXES)} |",
-        "",
-        "未打码的诊断按 `error: <消息>` 输出，用户可见格式与打码前完全一致。",
         "",
         "调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括",
         "带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是",
@@ -310,8 +324,15 @@ def main(argv):
             print(f"自检失败：合法输入被判红 -> {good}")
         else:
             ok += 1
-        print(f"self-test: {ok}/5")
-        return 0 if ok == 5 else 1
+        # 覆盖率门禁：满覆盖通过，缺一处判红（ADR-0056 D9 / TC-080）
+        if validate_coverage({"total": 3, "coded": 3}):
+            print("自检失败：满覆盖被判红")
+        elif not validate_coverage({"total": 3, "coded": 2}):
+            print("自检失败：未打码的调用点未被判红")
+        else:
+            ok += 1
+        print(f"self-test: {ok}/6")
+        return 0 if ok == 6 else 1
 
     try:
         entries = parse_def(DEF)
@@ -320,6 +341,7 @@ def main(argv):
         return 1
     usages, stats = scan_sources()
     errs = validate(entries, usages)
+    errs.extend(validate_coverage(stats))
     text = render(entries, stats, usages)
 
     if "--check" in argv:

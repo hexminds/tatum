@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.42
+version: 1.43
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -509,6 +509,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+39. **2026-11-21 诊断码收紧 D2：码从「可选」变「必需」（TC-080 / ADR-0056
+    0.2）**：TC-079 打到 586/586 后按 §6 条件 1 复审，把「可选契约」改成
+    「必需契约」——删除 `diag_error`/`diag_warn`/`diag_note` 与三个 `_at`
+    旧接口，`default_sink` 的无码分支一并删掉，渲染从 8 条收敛到 4 条。
+    三处判断值得留档：① 唯一残留的无码诊断 `too many errors (limit N),
+    stopping` 归 **`CL016`** 而**不新立 `DG` 前缀**——它由 `--max-errors`
+    触发，属选项生效导致的截断，为一个终止说明新增第 12 个前缀成本高于收益；
+    ② `CL014`（内部错误）兼作**兜底码**，`report()` 入口 `if (!code)` 即赋它，
+    静态门禁抓漏网、运行时兜底不静默；③ 覆盖率从「展示指标」升级为**硬门禁**
+    （`validate_coverage`，生成模式也判红），`--self-test` 5 → 6 项。
+    同步收紧 `run_fail.cmake` 的 `EXPECT_ERRORS` 正则——只认带码形态，于是
+    正则本身成了「无码回归」的探测点。码表 420 → **421**，`test_diag` 83 →
+    **86**（新增 `code == NULL` 计数断言与 `CL016` 断言）。验证：Debug/Release
+    各 **249/249**；`diag_codes --check` `OK 421 个码 / 586/586`；`--self-test`
+    6/6。
 
 38. **2026-11-21 诊断码推进第七批：`AS` 清零，覆盖率到 100%（TC-079 /
     ADR-0056）**：`lang_asm.c` 编码发射侧的 **105 处**收口，全仓 **586/586
@@ -1886,12 +1902,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台验证」合并做，
    别单独装 LLVM——ADR-0055 §3 已否决一次）；压力基线（T-02）可独立补，
    口径是「峰值内存与超长行的实测数字」，不是计时。
-6. **诊断码 100% 覆盖，下一步是收紧契约（2026-11-21，TC-073…079 /
-   ADR-0056）**：**586/586 个调用点全部带码**，420 个码，11 个前缀里 9 个有
-   实例（`DS`/`DB` 零调用点，等反汇编与 `tatum-dbg` 自己长出诊断再打）。按
-   ADR-0056 §6 复审触发条件 1，可以开一张卡把 D2 的「可选契约」收紧为「必须
-   带码」：删 `default_sink` 的无码分支、`diag_*` 旧接口是否可以只留兼容层、
-   以及码抑制（`--no-warn-ASxxx`）要不要一起做——后者需要新立 ADR（§6 条件 3）。
+6. **诊断码已是必需契约，剩余只有码抑制（2026-11-21，TC-073…080 /
+   ADR-0056 0.2）**：**586/586 个调用点全部带码**，421 个码，11 个前缀里 9 个
+   有实例（`DS`/`DB` 零调用点，等反汇编与 `tatum-dbg` 自己长出诊断再打）。
+   无码输出路径已删除，覆盖率是 `diag_codes_check` 的硬门禁。仍未做的只有
+   **按码抑制**（`--no-warn-AS014` 一类）：它属 §6 复审条件 3，需新立 ADR
+   说明作用域（单文件 / 全局 / 配置项）与交互，不要顺手加个开关。
 7. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
@@ -1991,10 +2007,10 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1500 |
+| `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1572、`test_diag` 86 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 108 份（`check_docs.py` 实测）；1742 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 56 条（另有 1 份模板） |
-| 诊断错误码 | 41 个（`CL`15 / `IO`4 / `LX`4 / `PA`3 / `EX`15）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **77/496（15.5%）**，`CL`/`IO`/`LX`/`PA` 已全量、`EX` 只覆盖直接调用点，其余 7 个前缀待推进（ADR-0056） |
+| 受控文档 | 109 份（`check_docs.py` 实测）；1755 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 56 条（另有 1 份模板） |
+| 诊断错误码 | **421** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`16 / `IO`7 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **586/586（100%）**且是硬门禁；码是必需契约，无码输出路径已删除（ADR-0056 D2/D9） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

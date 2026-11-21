@@ -2,7 +2,7 @@
 title: 诊断分级与稳定错误码
 doc_id: ADR-0056
 adr_id: ADR-0056
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -11,7 +11,8 @@ source_of_truth: true
 
 # ADR-0056 诊断分级与稳定错误码
 
-- 状态：Accepted（2026-11-21，范围与格式经用户卡片确认）
+- 状态：Accepted（2026-11-21，范围与格式经用户卡片确认；同日 TC-080 按
+  §6 条件 1 触发复审，D2 收紧为必需契约并新增 D9）
 - 相关：`syntax-v0.1.md` §8.4、`keywords.md` §7、`09-operations.md` §7、
   `guide-user-manual.md`、`include/tatum/tatum.h` 的 `TatumDiagSink`、
   `testing.md` §1.1、TC-073
@@ -53,12 +54,20 @@ source_of_truth: true
 模块报的」比「用户以为在做什么」更有用。序号在各自前缀内从 `001` 连续
 分配，**永不复用**：废弃的码保留在码表里并标注「已废弃」，不删号。
 
-**D2 码是可选契约，未打码的诊断保持现有格式。**
+**D2 码是必需契约，无码输出路径已删除。**（TC-080 收紧，原为「可选契约」）
 
-`error[AS014]: message` 与 `error: message` 都合法。这样 437 个调用点可以
-按模块分批推进，任何中间状态都不破坏既有 golden；同时门禁统计并公布
-**覆盖率**（已打码调用点 / 总调用点），不允许把「机制已建」说成「已全覆盖」。
-本批只覆盖 `CL` 与 `IO`（见 D7）。
+`error[AS014]: message` 是**唯一**形态。初版把码定为可选，是为了按模块
+分七批推进（TC-073…079）而不破坏既有 golden；TC-079 打完后覆盖率达到
+586/586 = 100%，§6 条件 1 达成，于是 TC-080 执行收紧：
+
+- 删除 `diag_error`/`diag_warn`/`diag_note` 及三个 `_at` 旧接口，
+  内部只剩 `_c` 系列；
+- `default_sink` 删掉无码分支，渲染收敛为四条（见 D9）；
+- 覆盖率从「公布指标」升为 `diag_codes_check` 的**硬门禁**：任何未打码的
+  调用点判红；
+- 唯一残留的无码诊断 `too many errors (limit N), stopping` 归 `CL016`。
+
+**D8 的粒度要求在这一版仍成立**：码绑定语义而非调用点，宁可先拆细。
 
 **D3 分级上升为公共契约，值固定不变。**
 
@@ -82,9 +91,9 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
                               const char *message);
 ```
 
-`code` 为 `NULL` 表示该诊断尚未打码（D2）。放在 `level` 之后、`file`
-之前：级别与码都是「这条诊断是什么」，位置与消息是「在哪里、说了什么」，
-分组顺序即语义顺序。
+`code` 恒不为 `NULL`——D2 收紧后码是必需契约，sink 实现可无条件下标。
+放在 `level` 之后、`file` 之前：级别与码都是「这条诊断是什么」，位置与
+消息是「在哪里、说了什么」，分组顺序即语义顺序。
 
 这是**破坏性 API 变更**。理由是不接受「让库用户从 message 里正则抠码」——
 那等于把 D1 的稳定性建立在字符串格式上，正是本节开头列的缺口 1。项目
@@ -110,12 +119,12 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
 4. 一个码只对应一个级别（防同码两种级别让脚本失效）；
 5. `docs/diagnostics.md` 与 `.def` 一致（生成物同步）。
 
-**D7 本批覆盖 `CL` 与 `IO`，其余模块按批推进。**
+**D7 码按前缀分七批推进（已完成）。**
 
-`CLI`（43 处）+ `IO`（`outfile.c` 6 处 + `diag_oom`）≈ 50 个调用点、约
-25 个码。这是唯一一个**完全绕过诊断系统**的部分，收敛它本身是架构整改，
-收益最直接。其余 11 个源文件的 387 处按前缀分批（下一批建议 `LX` + `PA`，
-它们合计只有 11 处且是用户最先撞到的）。
+首批 `CL`（43 处）+ `IO`（`outfile.c` 6 处 + `diag_oom`）≈ 50 个调用点、
+约 25 个码。这是唯一一个**完全绕过诊断系统**的部分，收敛它本身是架构整改，
+收益最直接。此后 `LX`+`PA` → `EX` → 辅助出口 → `SY`+`OB` → `PP` → `AS`
+两批，TC-079 打完全部 586 个调用点。
 
 **D8 码绑定语义，不绑定调用点。**
 
@@ -123,6 +132,34 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
 检查）共用一个码。反之，**同一段文案在不同语义下必须拆码**——尤其当
 修复动作不同时（「操作数尺寸不匹配」与「操作数类型不支持」不能因为
 文案相似就共用）。
+
+**D9 收紧后的形态：无码接口删除、`CL014` 兼作兜底、覆盖率成为门禁。**
+
+1. **删除旧接口**。`diag_error`/`diag_warn`/`diag_note` 与三个 `_at`
+   变体从 `src/diag.h` 与 `src/diag.c` 一并删除；`tests/unit/test_diag.c`
+   全部改用 `_c` 系列，并统计 `code == NULL` 的次数断言为 0。
+2. **`default_sink` 只剩四条渲染路径**（按 file/line/col 的存在性分）：
+
+   | 上下文 | 渲染 |
+   | --- | --- |
+   | file + 列号 | `file:line:col: error[CODE]: msg` |
+   | file + 行号 | `file:line: error[CODE]: msg` |
+   | file 无行号 | `file: error[CODE]: msg` |
+   | 无 file | `tatum: error[CODE]: msg` |
+
+3. **`too many errors (limit N), stopping` 归 `CL016`，不新立 `DG`
+   前缀**：它由 `--max-errors` 选项触发，属「选项生效导致截断」，归命令行
+   与配置前缀站得住；为一个终止说明新增第 12 个前缀，要同步前缀表的多份
+   副本，还要按「永不删号」永久占位，成本高于收益。
+4. **`CL014` 兼作兜底码**。`report()` 入口 `if (!code) code = "CL014";`，
+   义为「内部错误：出现未处理的分支」。兜底**不静默**：静态门禁抓漏网，
+   运行时兜底保证不退回无码形态。兜底命中即代码缺陷，不是可接受状态。
+5. **覆盖率升级为门禁**。`gen_diag_codes.py` 新增纯函数
+   `validate_coverage(stats)`，`--check` 与生成模式都调用；
+   `--self-test` 增加「缺一处必须判红」用例（5 → 6 项）。
+6. **golden 计数正则收紧**。`tests/golden/run_fail.cmake` 的
+   `EXPECT_ERRORS` 从 `: error(\[码\])?: ` 改为只认带码形态——收紧之后，
+   这个正则本身就成了「无码形态回归」的探测点。
 
 ## 3. 备选与否决
 
@@ -139,12 +176,14 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
 
 - **可见行为变化**：CLI 用法错误的输出从 `tatum: no input file` 变成
   `tatum: error[CL005]: no input file`；配置文件错误去掉 `tatum: ` 前缀。
-  63 处现有失败断言全部只匹配消息正文，不受影响；但 `guide-user-manual.md`
-  与 `09-operations.md` 的示例输出需要同步。
+  TC-080 收紧后**不再存在 `error: message` 形态**，`too many errors` 也带
+  `[CL016]`。`guide-user-manual.md`、`09-operations.md`、`syntax-v0.1.md`
+  与 `testing.md` 的相应表述已同步。
 - **公共 API 破坏**：`TatumDiagSink` 签名变化。仓库内 7 个 sink 实现点
   （`preproc.c` 的 cast、6 个单测文件）同步修改；仓库外无消费者。
-- `run_fail.cmake` 的 `EXPECT_ERRORS` 计数正则从 `": error: "` 放宽为
-  兼容带码与否两种形态，避免下一批给 lang 诊断打码时集中爆红。
+  `code` 参数的语义在 TC-080 后从「可 NULL」变「非 NULL」，但签名未再变。
+- `run_fail.cmake` 的 `EXPECT_ERRORS` 计数正则先放宽、TC-080 再收紧为只认
+  带码形态：放宽是为了分批推进时不集中爆红，收紧是因为已无第二种形态。
 - 新增 `docs/diagnostics.md`（生成物，登记进 `00-index.md`）与一条 CTest
   门禁用例。
 - 码表将成为**对外承诺**：一旦发布，码的含义不再改变，废弃走「保留 +
@@ -152,7 +191,8 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
 
 ## 5. 验证
 
-- **机制级**：单测覆盖 `code == NULL` 与带码两种渲染；`TATUM_DIAG_*`
+- **机制级**：单测覆盖带码渲染的四种上下文（file+列 / file+行 / file 无
+  行 / 无 file），并统计 `code == NULL` 的次数恒为 0；`TATUM_DIAG_*`
   常量值与内部枚举一致。
 - **契约级**：CLI Golden 断言 `tatum: error[CL005]: no input file` 完整
   前缀；配置错误断言 `: error[CL0xx]: ` 且**不带** `tatum: ` 前缀。
@@ -162,8 +202,10 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
 
 ## 6. 复审触发条件
 
-1. 全部 11 个前缀打完码：D2 的「可选契约」可收紧为「必须带码」，届时
-   删除无码分支并简化 `default_sink`。
+1. ~~全部前缀打完码~~：已由 TC-079 达成（586/586 = 100%），TC-080 按本条件
+   完成收紧——D2 改为必需契约、旧无码接口与 `default_sink` 无码分支删除、
+   覆盖率成为门禁，落地细节见 D9。后续若新增前缀，同样按必需契约起手，
+   不再走「先可选、后收紧」的两段式。
 2. 出现需要「同一码两种级别」的真实场景：重新评估 D8 的「一个码一个
    级别」，或将级别从码表移到码的实例上。
 3. 用户要求按码抑制（`--no-warn-AS014` 一类）：本 ADR 不含抑制机制，

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.61
+version: 0.62
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -115,7 +115,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0054 | 匹配 / 选择 / 编码三层职责写死；**行序仍是唯一真相**（不改 ADR-0002），宽度自由形状（`push [rax]`、`mov [rax], es` 一类）改用**见证套件**取证——断言实际字节、并把「本该报错」的形状钉成反例；明确否决逐对裁决表（实测 632 → 379 对、误报为主）、运行期 `smsize` 求交（数据缺尺寸规格列）、数值评分与全局宽度秩；运行时旋钮只允许作 L1 过滤器；反汇编补 `strict` 以保往返；**宽度唯一时不强制标注**（D7，只借 MASM 的诊断分级、不借其拒收口径）；取证层级写死为**硬件实测 > 手册形式表 > 参考实现 > 解码器**（0.5 撤回「同一 iced 码 = 等价」；0.6 按 TC-069 落地 D7——34 个宽度唯一助记符放开、29 个真多解保持报错；0.7 按 TC-070 落地 D8——择优可及的长立即数标 `strict`，全量往返 12 → 5） | Proposed | `src/lang_disasm.c` / `tests/unit/` / `design-insn-tables.md` §3 / `insns.dat` 头注释 |
 
 | ADR-0055 | 内存安全验证立项：`-DTATUM_SANITIZE=address` 的 ASan 构建（实测与静态 CRT `/MT` 可共存，运行时动态 DLL 目录由 CTest 注入 `PATH`，缺失时进程以 127 静默退出）+ CTest 变异 fuzz `fuzz_smoke`（确定性 PRNG、种子变异、只判「退出码 ∈ {0,1,2} / 无 sanitizer 报告 / 不超时」）；UBSan 与 libFuzzer 因本机无 clang 明确不纳入，缺口仍登记 | Accepted | `CMakeLists.txt` / `tests/fuzz` / `tests/CMakeLists.txt` / `08-security-privacy` §2 / `09-operations` §2 |
-| ADR-0056 | 诊断码 `<两字母阶段前缀><三位序号>`（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`），渲染 `error[CL005]:`；码是**可选契约**（未打码点格式不变），门禁公布覆盖率；分级上升为公共常量 `TATUM_DIAG_*`；`TatumDiagSink` 增加 `code` 参数（破坏 ABI，0.x 接受）；CLI 43 处裸 `fprintf` 收进诊断系统，配置错误去掉 `tatum: ` 前缀；码表单一数据源 `src/diag_codes.def` + 生成 `docs/diagnostics.md` + `diag_codes_check` 门禁 | Accepted | `include/tatum/tatum.h` / `src/diag.c` / `src/cli.c` / `src/diag_codes.def` / `tests/gen_diag_codes.py` |
+| ADR-0056 | 诊断码 `<两字母阶段前缀><三位序号>`（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`），渲染 `error[CL005]:`；**码是必需契约**（TC-080 收紧：无码输出路径已删除、覆盖率是硬门禁、`too many errors` 归 `CL016`）；分级上升为公共常量 `TATUM_DIAG_*`；`TatumDiagSink` 增加 `code` 参数（破坏 ABI，0.x 接受）；CLI 43 处裸 `fprintf` 收进诊断系统，配置错误去掉 `tatum: ` 前缀；码表单一数据源 `src/diag_codes.def` + 生成 `docs/diagnostics.md` + `diag_codes_check` 门禁 | Accepted | `include/tatum/tatum.h` / `src/diag.c` / `src/cli.c` / `src/diag_codes.def` / `tests/gen_diag_codes.py` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

@@ -63,8 +63,8 @@ typedef struct {
 #define TATUM_DIAG_ERROR     1
 
 /* 诊断接收器。
- * code：稳定错误码（如 "CL005"），NULL 表示该诊断尚未打码（ADR-0056 D2）。
- *       码表见 docs/diagnostics.md；码一旦发布即不再改含义。
+ * code：稳定错误码（如 "CL005"），恒不为 NULL（ADR-0056 D9）；码表见
+ *       docs/diagnostics.md，码一旦发布即不再改含义。
  * file 可为 NULL（表示与具体文件无关，如命令行用法错误）；line/col 为源
  * 位置，col 为 0 表示列号未知；message 不含换行、不含码本身。
  * 回调在调用 tatum_run_* 的线程上同步调用。 */

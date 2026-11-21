@@ -971,7 +971,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         method.__name__ = method_name
         tests[method_name] = method
 
-    # 失败位置格式。诊断码是可选契约（ADR-0056 D2），这里连码一起钉住：
+    # 失败位置格式。诊断码是必需契约（ADR-0056 D9），这里连码一起钉住：
     # 位置、码、消息三者在同一行，任一处回退都会红。
     tests["test_fail_location"] = _make_golden_fail_method(
         "fail_cases/fail_unknown_directive.tasm",

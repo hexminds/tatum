@@ -2,7 +2,7 @@
 # 供 ctest PASS_REGULAR_EXPRESSION 匹配。
 # 可选：ARGS（额外命令行参数，按 CMake 列表给出）。
 # 可选：EXPECT_RC（精确退出码；未设置时只要求非零）。
-# 可选：EXPECT_ERRORS（stderr 里 `: error: ` 的条数；用于多错误恢复，
+# 可选：EXPECT_ERRORS（stderr 里 `: error[CODE]: ` 的条数；用于多错误恢复，
 #       注意 `too many errors (limit N), stopping` 也计入）。
 # 可选：COPY_CASE（先把 CASE 复制到该路径，再以该副本作为输入）。
 # 可选：ORIGINAL（与失败后的输入文件比较，验证源文件未被修改）。
@@ -81,9 +81,9 @@ endif()
 
 if(NOT EXPECT_ERRORS STREQUAL "")
     string(REPLACE "\r\n" "\n" err_norm "${stderr}")
-    # 已打码的诊断是 `: error[CL005]: `，未打码的是 `: error: `（ADR-0056 D2）；
-    # 两种形态都要计数，否则给 lang 前端打码后这批用例会集体失配。
-    string(REGEX MATCHALL ": error(\\[[A-Z][A-Z][0-9][0-9][0-9]\\])?: " hits
+    # 码是必需契约（ADR-0056 D9）：诊断恒为 `: error[CL005]: `。收紧后任何
+    # 退回无码形态的回归都会在这里判红（TC-080）。
+    string(REGEX MATCHALL ": error\\[[A-Z][A-Z][0-9][0-9][0-9]\\]: " hits
            "${err_norm}")
     list(LENGTH hits n_errors)
     if(NOT n_errors EQUAL EXPECT_ERRORS)

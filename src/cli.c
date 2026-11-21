@@ -529,7 +529,8 @@ int cli_main(int argc, char **argv) {
                 disasm_base = (uint64_t)v;
                 break;
             }
-            diag_tool_error_c("CL014", "internal error: unhandled option '%s'", r.name ? r.name : "");;
+            diag_tool_error_c("CL014", "internal error: unhandled option '%s'",
+                              r.name ? r.name : "");
             rc = 2;
             goto done;
         }

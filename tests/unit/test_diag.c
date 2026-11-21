@@ -10,6 +10,7 @@ typedef struct {
     int  errors;
     int  warnings;
     int  notes;
+    int  missing_code; /* code == NULL 的次数：收紧 D2 后必须恒为 0 */
     int  last_line;
     int  last_col;
     char last_file[64];
@@ -28,6 +29,9 @@ static void capture_sink(void *user, int level, const char *code,
     } else {
         c->notes++;
     }
+    if (!code) {
+        c->missing_code++;
+    }
     c->last_line = line;
     c->last_col = col;
     snprintf(c->last_file, sizeof c->last_file, "%s", file ? file : "");
@@ -39,7 +43,7 @@ static void capture_sink(void *user, int level, const char *code,
 static void trace_cb(void *user) {
     int *count = (int *)user;
     (*count)++;
-    diag_note("t.s", 1, "trace note");
+    diag_note_c("PP073", "t.s", 1, "trace note");
 }
 
 static void run_tests(void) {
@@ -50,8 +54,8 @@ static void run_tests(void) {
     Diag *prev = diag_bind(&d);
 
     /* 基本上报与计数 */
-    diag_error("a.s", 3, "boom %d", 7);
-    diag_warn("b.s", 4, "careful");
+    diag_error_c("AS014", "a.s", 3, "boom %d", 7);
+    diag_warn_c("PP072", "b.s", 4, "careful");
 
     CHECK_I64(d.errors, 1);
     CHECK_I64(d.warnings, 1);
@@ -67,7 +71,7 @@ static void run_tests(void) {
     CHECK_I64(diag_error_count(), 0);
     CHECK_I64(d.errors, 0);
     CHECK_I64(d.warnings, 0);
-    diag_error("c.s", 5, "again");
+    diag_error_c("AS014", "c.s", 5, "again");
     CHECK_STR(cap.last_msg, "again");
     CHECK_STR(cap.last_file, "c.s");
 
@@ -76,18 +80,18 @@ static void run_tests(void) {
     Diag d2;
     diag_init(&d2, capture_sink, &inner);
     Diag *prev2 = diag_bind(&d2);
-    diag_error("d.s", 6, "inner");
+    diag_error_c("AS014", "d.s", 6, "inner");
     CHECK_I64(d2.errors, 1);
     CHECK_I64(inner.errors, 1);
     CHECK_I64(d.errors, 1);
     diag_unbind(prev2);
-    diag_error("e.s", 7, "outer");
+    diag_error_c("AS014", "e.s", 7, "outer");
     CHECK_I64(d.errors, 2);
     CHECK_I64(inner.errors, 1);
     CHECK_STR(cap.last_msg, "outer");
 
     /* note 附注：经 sink 送达但不计入错误/警告 */
-    diag_note("n.s", 9, "detail %d", 1);
+    diag_note_c("PP073", "n.s", 9, "detail %d", 1);
     CHECK_I64(d.errors, 2);
     CHECK_I64(d.warnings, 0);
     CHECK_I64(cap.notes, 1);
@@ -97,29 +101,30 @@ static void run_tests(void) {
 
     /* 回溯钩子：错误后触发一次（钩子内的 note 不再触发钩子） */
     diag_set_trace(trace_cb, &trace_calls);
-    diag_error("h.s", 11, "with trace");
+    diag_error_c("AS014", "h.s", 11, "with trace");
     CHECK_I64(trace_calls, 1);
     CHECK_I64(cap.notes, 2);
     CHECK_STR(cap.last_msg, "trace note");
     CHECK_I64(d.errors, 3);
-    diag_note("n2.s", 12, "no trigger");
+    diag_note_c("PP073", "n2.s", 12, "no trigger");
     CHECK_I64(trace_calls, 1);
     CHECK_I64(cap.notes, 3);
 
     /* 清除钩子后不再触发 */
     diag_set_trace(NULL, NULL);
-    diag_error("i.s", 13, "no trace");
+    diag_error_c("AS014", "i.s", 13, "no trace");
     CHECK_I64(trace_calls, 1);
     CHECK_I64(d.errors, 4);
     CHECK_STR(cap.last_msg, "no trace");
 
     /* 带列号的诊断：sink 收到 col 并计入错误 */
-    diag_error_at("j.s", 14, 7, "at column");
+    diag_error_c_at("AS014", "j.s", 14, 7, "at column");
     CHECK_I64(cap.last_col, 7);
     CHECK_STR(cap.last_file, "j.s");
     CHECK_I64(cap.last_line, 14);
     CHECK_I64(d.errors, 5);
-    CHECK_STR(cap.last_code, ""); /* 旧接口不带码（ADR-0056 D2） */
+    /* 码是必需契约（ADR-0056 D9）：位置参数不影响码的送达 */
+    CHECK_STR(cap.last_code, "AS014");
 
     /* 稳定错误码（ADR-0056 D1/D4）：码与消息分开送达，互不污染 */
     diag_error_c("CL005", "k.s", 15, "duplicate %s", "option");
@@ -179,7 +184,7 @@ static void run_tests(void) {
         CHECK_STR(run_cap.last_msg, "boom");
 
         /* 运行结束后回到外层上下文 */
-        diag_error("f.s", 8, "restored");
+        diag_error_c("AS014", "f.s", 8, "restored");
         CHECK_I64(d.errors, 8);
         CHECK_STR(cap.last_msg, "restored");
         CHECK_I64(run_cap.errors, 1);
@@ -189,7 +194,7 @@ static void run_tests(void) {
     char longmsg[1300];
     memset(longmsg, 'x', sizeof longmsg - 1);
     longmsg[sizeof longmsg - 1] = '\0';
-    diag_error("long.s", 10, "%s", longmsg);
+    diag_error_c("AS014", "long.s", 10, "%s", longmsg);
     CHECK_I64((int)strlen(cap.last_msg), 1299);
     CHECK_STR(cap.last_file, "long.s");
     CHECK_I64(cap.last_line, 10);
@@ -203,17 +208,18 @@ static void run_tests(void) {
         diag_set_max_errors(&ld, 2);
         Diag *limit_prev = diag_bind(&ld);
 
-        diag_error("l.s", 1, "e1");
-        diag_error("l.s", 2, "e2");
+        diag_error_c("AS014", "l.s", 1, "e1");
+        diag_error_c("AS014", "l.s", 2, "e2");
         CHECK_I64(lim.errors, 2);
         CHECK(diag_over_limit() == 0);
 
-        diag_error("l.s", 3, "e3"); /* 第 3 条：改报终止说明 */
+        diag_error_c("AS014", "l.s", 3, "e3"); /* 第 3 条：改报终止说明 */
         CHECK_I64(lim.errors, 3);
         CHECK_STR(lim.last_msg, "too many errors (limit 2), stopping");
+        CHECK_STR(lim.last_code, "CL016"); /* 终止说明也带码（D9） */
         CHECK(diag_over_limit() != 0);
 
-        diag_error("l.s", 4, "e4"); /* 之后只计数、不输出 */
+        diag_error_c("AS014", "l.s", 4, "e4"); /* 之后只计数、不输出 */
         CHECK_I64(lim.errors, 3);
         CHECK_I64(diag_error_count(), 4);
 
@@ -222,13 +228,16 @@ static void run_tests(void) {
         CHECK_I64(diag_error_count(), 0);
 
         diag_set_max_errors(&ld, 0); /* 0 = 不限制 */
-        diag_error("l.s", 5, "e5");
+        diag_error_c("AS014", "l.s", 5, "e5");
         CHECK_I64(diag_error_count(), 1);
         CHECK(diag_over_limit() == 0);
 
         diag_unbind(limit_prev);
+        CHECK_I64(lim.missing_code, 0);
     }
 
+    /* 整轮下来没有任何一条诊断以 NULL 码送出（ADR-0056 D9） */
+    CHECK_I64(cap.missing_code, 0);
     diag_unbind(prev);
 }
 

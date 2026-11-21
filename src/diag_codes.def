@@ -28,8 +28,9 @@ DIAG_CODE(CL010, error, 输出目标冲突（清单与产物指向同一路径�
 DIAG_CODE(CL011, error, 命令行选项语法错误（未知选项、选项缺参数、短选项组合非法）)
 DIAG_CODE(CL012, error, 显式指定的配置文件无法打开)
 DIAG_CODE(CL013, error, 配置文件内容非法（语法错误或取值不合法）)
-DIAG_CODE(CL014, error, 内部错误：选项表与分发逻辑不一致，出现未处理的选项)
+DIAG_CODE(CL014, error, 内部错误：出现未处理的分支（选项分发、未打码的诊断点）)
 DIAG_CODE(CL015, error, 配置中的注释条目数量超过上限)
+DIAG_CODE(CL016, error, 错误条数达到 --max-errors 上限后停止上报（终止说明由诊断机制本身发出）)
 
 /* ---------------- IO：文件读写与内存 ---------------- */
 DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)
