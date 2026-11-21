@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.70
+version: 1.71
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+62. **2026-11-22 assign 用例去掉假修复，字符常量字节改由真汇编用例断言（TC-101）**：
+    TC-100 用 `db ch & 0xFF` 替掉 `db ch`，产出只有 `61`——把 `'b'` 丢了，
+    等于用静默丢数据绕开 `AS023`；`dw`/`dd`/`dq ch` 三行在文本层面又是同一个
+    字面量，纯重复。更根本的是 `golden_assign` 只跑 preproc、比的是中间文本，
+    「折成 25185 写出来是什么字节」「字符串路径与数值折叠是否同一批字节」这些
+    文档里的说法，在该用例里从未被验证过。改为：`assign.tasm` 只留算术 +
+    一行合法的 `dw ch`；新增 `golden_assign_charconst_bytes` 与成功方向的两段式
+    驱动 `run_pipeline.cmake`（preproc → lang，按十六进制逐字节比较），断言
+    `%assign` 折叠值按 `dw`/`dd`/`dq` 写回、`db 'ab'` 字符串字面量、`%define`
+    字符串宏三条路线给出同一批字符字节（18 字节），顺带证明 `PP027` 的
+    「use %define」提示照着能用。产品代码零改动；ctest **264/264**
+    （Debug/Release）；判据自检两条（期望字节写错 → 红；用例换成裸 `db ch`
+    → 红在 lang 段并带 `AS023`）已实测。
 
 61. **2026-11-22 修正 assign 用例并补端到端越界负例（TC-100）**：原用例后四行
     把 `db ch`（`ch` 折成 25185）钉成期望产物 `db 25185`，而这个中间产物

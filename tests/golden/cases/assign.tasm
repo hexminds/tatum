@@ -4,8 +4,4 @@
 %assign NEXT TOTAL + 1
     db TOTAL, NEG, SHIFTED, NEXT
 %assign ch 'ab'
-    db ch & 0xFF
     dw ch
-    dd ch
-    dq ch
-    db 'ab'

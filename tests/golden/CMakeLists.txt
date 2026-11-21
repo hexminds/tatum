@@ -1300,6 +1300,17 @@ add_test(NAME golden_lang_asm_range
 set_tests_properties(golden_lang_asm_range PROPERTIES
     PASS_REGULAR_EXPRESSION "out of range for db")
 
+# 端到端（preproc → lang）：字符常量折成数值后，按常量自身宽度写回、走字符串
+# 字面量、走 %define 字符串宏三条路线必须产出同样的字节（ADR-0031 D7 /
+# ADR-0051）。只跑前段的 golden 只能比文本，字节要真汇编一次才验得到。
+add_test(NAME golden_assign_charconst_bytes
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/assign_charconst_bytes.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/assign_charconst_bytes.hex
+        "-DARGS2=--frontend=lang;-f;bin"
+        -P ${GOLDEN_DIR}/run_pipeline.cmake)
+
 # 端到端（preproc → lang）：%assign 把 'ab' 折成 25185 之后 db 必须被拒收。
 # 分段驱动不够——折叠发生在 preproc、值域检查发生在 lang，只有串起来才钉得住
 # 「不静默截断」这条契约（ADR-0031 D2 / ADR-0051）。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.158
+version: 0.159
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -6930,3 +6930,52 @@ lang 前端**没有注释语义**：注释由 preproc 剥离，所以 `; xref` �
 
 **验证**：ctest 263/263（Debug/Release 各一次），`gen_test_docs.py` 重生成
 263 例说明，产品代码零改动。
+
+## 2026-11-22 `assign` 用例里的假修复（TC-101）
+
+TC-100 的改法留下了一处更隐蔽的问题：`db ch & 0xFF` 确实能过 lang，但它写出
+的只有 `61`——`'b'` 被丢掉了。拿它当「字符常量的正向样例」，读者看到的是
+「用一个掩码绕开报错」，而不是「这条报错是契约、正确写法是什么」。同一批
+改动里的 `dw`/`dd`/`dq ch` 在文本层面又是同一个十进制字面量：前段 golden
+比较的是文本，三行完全等价，零增量。
+
+更根本的一层：`golden_assign` 只跑 `--frontend=preproc`，比的是**中间文本**。
+文档里写着「`dw`/`dd`/`dq ch` 的字节与 NASM 相同」「字符串路径逐字节 61 62」，
+但**没有任何用例汇编过一次**。等价关系只写在文档里、测试里没有，比写错更糟。
+
+### 改法
+
+`assign.tasm` 收敛到它名字的本分：四则运算 + 一行合法的 `dw ch`。
+
+```
+%assign TOTAL 1 + 2 * 3
+%assign NEG -5
+%assign SHIFTED 1 << 4
+%assign NEXT TOTAL + 1
+    db TOTAL, NEG, SHIFTED, NEXT
+%assign ch 'ab'
+    dw ch
+```
+
+字符常量的字节另立一条**真汇编**用例 `golden_assign_charconst_bytes`，并补
+一个成功方向的两段式驱动 `tests/golden/run_pipeline.cmake`（preproc → lang，
+产物按十六进制逐字节比较），与 TC-100 的 `run_pipeline_fail.cmake` 互为正负
+两路。用例断言三条路线给出同一批字符字节：
+
+| 路线 | 写法 | 字节 |
+| --- | --- | --- |
+| 数值折叠 | `%assign ch 'ab'` + `dw`/`dd`/`dq ch` | `61 62` / `61 62 00 00` / `61 62` + 6×`00` |
+| 字符串字面量 | `db 'ab'` | `61 62` |
+| 字符串宏 | `%define cs 'ab'` + `db cs` | `61 62` |
+
+`%define` 那一路是顺手补的：`PP027` 的文案就是「use %define for a string
+macro」，但此前没有用例证明这条提示照着能用。
+
+判据自检两条（都实测，确认会红）：
+
+- 期望字节改成 `61 62` → `binary output mismatch`，并打出实际 18 字节
+- 用例换成裸 `db ch` → `lang stage failed (rc=1)` + `AS023: value 25185 out
+  of range for db`
+
+**验证**：ctest 264/264（Debug/Release 各一次），`gen_test_docs.py` 重生成
+264 例说明，`macro-system.md` §3.1 同步改写（0.6 → 0.7），产品代码零改动。

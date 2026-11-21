@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -102,15 +102,23 @@ source_of_truth: true
   判据是「宏体恰好是单个字符常量记号」：`'ab' + 0` 这类参与运算的
   写法属于求值意图，不告警。告警不阻断构建。
 - 因此 `%assign ch 'ab'` 后 `db ch` 会报 `value 25185 out of range for db`
-  （ADR-0031 D2 的不静默出码），而 `dw`/`dd`/`dq ch` 的字节与 NASM
-  完全相同。要按字符逐字节写出，用 `%define ch 'ab'` 或直接 `db 'ab'`。
+  （ADR-0031 D2 的不静默出码），而 `dw`/`dd`/`dq ch` 写出的仍是字符字节
+  （`61 62`，后两档零扩展到元素宽度），与 NASM 一致。要按字符逐字节写出，
+  用 `%define ch 'ab'` 或直接 `db 'ab'`。
   NASM 的 `%assign` 路径同样折成 25185，只是 `db` 处告警后截断——那是
   本项目的既有偏离，不是本次引入的。
 - 这条契约由**端到端**用例钉住（`golden_assign_charconst_db`）：
   preproc 先产出含 `db 25185` 的中间文本，再喂给 lang 要求 `AS023` 拒收
   且不留产物。正向用例 `golden_assign` 里**不写裸 `db ch`**——它会把一个
-  下游必然拒收的中间产物钉进期望文件，让期望本身不可汇编；那里用
-  `db ch & 0xFF` 显式取低位（ADR-0031 D2 的推荐写法，与 `trunc` 同字节）。
+  下游必然拒收的中间产物钉进期望文件，让期望本身不可汇编；那里只留
+  `dw ch` 一种合法写法（与元素宽度一致，装得下折叠值）。
+- 「折成 25185 之后写出来到底是什么字节」由另一条**真汇编**的端到端用例
+  `golden_assign_charconst_bytes` 断言：`%assign` 折叠值按 `dw`/`dd`/`dq`
+  写回、`db 'ab'` 字符串路径、`%define` 字符串宏，三条路线给出的是同一批
+  字符字节（宽度 > 1 时零扩展）。前段用例只比较中间文本，字节要跑一遍
+  lang 才验得到——因此那里**也不写** `db ch & 0xFF`：它只留低位 `61`、
+  把 `'b'` 丢掉，与 `trunc`/掩码的单测重复，作为正向样例只会把真正该看的
+  等价关系掩掉。
 - 长度校验由表达式求值完成：超过 8 字节的字符常量（`'abcdefghi'`）
   报 `character constant too long (max 8 bytes)`；NASM 只告警并截取
   前 8 字节。表达式中的双引号字符串同样报错。

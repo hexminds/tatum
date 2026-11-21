@@ -44,9 +44,15 @@ source_of_truth: false
 
 ### golden_assign
 
-- **测试目的**：验证 %assign 数值宏与表达式求值：乘法优先级（1 + 2 * 3 得 7）、负号（-5）、左移（1 << 4 得 16）、引用已有宏（TOTAL + 1 得 8）；字符常量 'ab' 折成数值 25185（ADR-0051）后，用三种合法写法覆盖四宽度——显式取低位的 db ch & 0xFF（25185 & 255 得 97）、dw/dd/dq ch（25185 落在各自值域内），并另起一行 db 'ab' 走字符串路径（逐字节 61 62，与数值折叠不是同一条路径）。用例故意不写裸 db ch：那是下游必然拒收的中间产物（由 golden_assign_charconst_db 端到端钉住），钉在 golden 里会让期望文件本身不可汇编
+- **测试目的**：验证 %assign 数值宏与表达式求值：乘法优先级（1 + 2 * 3 得 7）、负号（-5）、左移（1 << 4 得 16）、引用已有宏（TOTAL + 1 得 8）；字符常量 'ab' 按小端折成数值 25185（ADR-0051 D1）后展开为 dw 25185——dw 与常量同宽，是能装下折叠值的合法写法。用例不写裸 db ch（下游必然拒收，由 golden_assign_charconst_db 端到端钉住），也不写 db ch & 0xFF 之类的显式取低位：那会丢掉 'b'、且与 trunc/掩码的单测重复，钉进 golden 只会让期望文件看起来像在演示一个假修复。折叠值写出来的字节由 golden_assign_charconst_bytes 断言
 - **测试条件**：输入 <golden>/cases/assign.tasm，默认配置、无附加参数；期望 <golden>/expected/assign.asm，run_case.cmake 驱动比较
 - **可能出现的测试结果**：通过：预处理输出与期望文件一致（比较前 CRLF 归一化为 LF）；失败：输出差异，多为 %assign 表达式求值、运算符优先级、已赋值宏引用或字符常量折叠回归（若输出 'ab' 表示 ADR-0051 的纯数值语义被改回保留原文）；有意修改用例时须同步更新期望文件
+
+### golden_assign_charconst_bytes
+
+- **测试目的**：端到端钉住字符常量在数据伪指令里的三条等价路线：%assign 只存数值（'ab' 折成 25185 = 0x6261），按元素宽度写回即还原字符字节——dw/dd/dq 三档都断言，文本层面是同一个数值、字节层面是零扩展到元素宽度；db 'ab' 走字符串路径（ADR-0031 D7，宽度 1 无需填充）；%define 'ab' 字符串宏是 PP027 告警指引的写法，证明那条提示照着能用。前段用例 golden_assign 只比较中间文本、钉不住字节，故单立一条真汇编的用例
+- **测试条件**：输入 <golden>/cases/assign_charconst_bytes.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --frontend=lang -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较
+- **可能出现的测试结果**：通过：两段退出码均为 0，产物为 61 62 61 62 00 00 61 62 00 00 00 00 00 00 61 62 61 62（18 字节：dw/dd/dq 折叠值 + db 'ab' + %define 后的 db 'ab'）；失败：前段中断、后段拒绝（折叠值宽度写错、或字符串被当数值检查）、或字节不符（%assign 折叠值、字符串逐字节写出、零填充口径回归）；有意修改用例时须同步更新期望文件
 
 ### golden_icase
 
