@@ -131,6 +131,7 @@ DIAG_CODE(EX051, error, #return 出现在 #macro 之外)
 DIAG_CODE(EX052, error, 表达式意外结束（缺操作数）)
 DIAG_CODE(EX053, error, 表达式里的括号没有闭合)
 DIAG_CODE(EX054, error, 条件表达式缺冒号（问号之后没有冒号）)
+DIAG_CODE(EX055, error, 字符常量里的转义序列非法（未闭合、未知转义或 \x 后不是两位十六进制）)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)
@@ -458,6 +459,7 @@ DIAG_CODE(AS237, error, 该前缀不能跟在另一个指令前缀之后)
 DIAG_CODE(AS238, error, 分支松弛不收敛（内部错误）)
 DIAG_CODE(AS239, error, 数据伪指令的 trunc(…) 构造用法不对（必须占满整个操作数、恰好一个数值参数）)
 DIAG_CODE(AS240, error, 源位置标记 %line 用法不对（形如 %line <行> "<文件>" ["<宏名>"]）)
+DIAG_CODE(AS241, warning, 数值超出字段位宽并按截断写出（仅 --number-overflow warn）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

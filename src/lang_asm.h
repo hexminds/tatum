@@ -46,6 +46,9 @@ typedef struct {
 typedef struct {
     /* 分支位移策略：0 = 自动松弛到最短形式（默认）；1 = 固定 near。 */
     int          branch_relax;
+    /* 收窄点越界策略（ADR-0068）：0 = 报错拒收（默认）；1 = 警告并截断。
+     * 只影响 A 族（字段宽度固定）；B 族（值域参与形式选择）恒为错误。 */
+    int          number_overflow;
     /* 输出格式：LANG_FMT_BIN（默认）或 LANG_FMT_ELF64。 */
     LangAsmFormat format;
     /* 非 NULL 时：成功汇编后把清单（listing）文本追加到该缓冲区。

@@ -59,6 +59,7 @@ void config_defaults(TatumConfig *cfg) {
     cfg->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     cfg->max_rep = TATUM_DEFAULT_MAX_REP;
     cfg->branch_relax = TATUM_BRANCH_RELAX_AUTO;
+    cfg->number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
 }
 
 static bool is_alnum(char c) {
@@ -625,6 +626,7 @@ typedef enum {
     KEY_MAX_INCLUDE,
     KEY_MAX_REP,
     KEY_BRANCH_RELAX,
+    KEY_NUMBER_OVERFLOW,
     KEY_SUPPRESS,
     KEY_UNKNOWN
 } KeyKind;
@@ -665,6 +667,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "branch-relax") == 0) {
         return KEY_BRANCH_RELAX;
+    }
+    if (strcmp(key, "number-overflow") == 0) {
+        return KEY_NUMBER_OVERFLOW;
     }
     if (strcmp(key, "suppress") == 0) {
         return KEY_SUPPRESS;
@@ -720,6 +725,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_max_include = false;
     bool seen_max_rep = false;
     bool seen_branch_relax = false;
+    bool seen_number_overflow = false;
     bool seen_suppress = false;
     int comment_line = 0; /* 注释表相关的最近一行，用于前缀冲突诊断 */
 
@@ -785,6 +791,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_BRANCH_RELAX && seen_branch_relax) {
             return fail(c, key_line, "duplicate key 'branch-relax'");
+        }
+        if (kind == KEY_NUMBER_OVERFLOW && seen_number_overflow) {
+            return fail(c, key_line, "duplicate key 'number-overflow'");
         }
         if (kind == KEY_SUPPRESS && seen_suppress) {
             return fail(c, key_line, "duplicate key 'suppress'");
@@ -942,6 +951,27 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
                 strcmp(value, "none") == 0 ? TATUM_BRANCH_RELAX_NONE
                                            : TATUM_BRANCH_RELAX_AUTO;
             seen_branch_relax = true;
+        } else if (kind == KEY_NUMBER_OVERFLOW) {
+            char value[CONFIG_KEY_MAX];
+            size_t vlen = 0;
+            bool vovf = false;
+            if (*c->p != '"') {
+                return fail(c, value_line,
+                            "value of '%s' must be a string", key);
+            }
+            if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+                return false;
+            }
+            if (vovf || (strcmp(value, "error") != 0 &&
+                         strcmp(value, "warn") != 0)) {
+                return fail(c, value_line,
+                            "invalid value of 'number-overflow' "
+                            "(expected 'error' or 'warn')");
+            }
+            cfg->number_overflow =
+                strcmp(value, "warn") == 0 ? TATUM_NUMBER_OVERFLOW_WARN
+                                           : TATUM_NUMBER_OVERFLOW_ERROR;
+            seen_number_overflow = true;
         } else if (kind == KEY_SUPPRESS) {
             if (!parse_suppress_array(c, cfg, key_line)) {
                 return false;
@@ -1150,6 +1180,9 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fprintf(fp, ",\n  \"max-rep\": %d", cfg->max_rep);
     fprintf(fp, ",\n  \"branch-relax\": \"%s\"",
             cfg->branch_relax == TATUM_BRANCH_RELAX_NONE ? "none" : "auto");
+    fprintf(fp, ",\n  \"number-overflow\": \"%s\"",
+            cfg->number_overflow == TATUM_NUMBER_OVERFLOW_WARN ? "warn"
+                                                              : "error");
     fputs(",\n  \"suppress\": [", fp);
     for (int i = 0; i < cfg->n_suppress; i++) {
         if (i > 0) {

@@ -15,5 +15,6 @@
   "max-include": 64,
   "max-rep": 1000000,
   "branch-relax": "auto",
+  "number-overflow": "error",
   "suppress": []
 }

@@ -1196,7 +1196,11 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             macro_free(m);
             return;
         }
-        if (m->body.n == 1 && m->body.v[0].kind == TK_STRING) {
+        if (m->body.n == 1 && m->body.v[0].kind == TK_STRING &&
+            expr_charconst_nbytes(m->body.v[0].text) >= 2) {
+            /* 只有 ≥2 字节才会「按数值用就丢字节」（`db ch` 丢 'b'）。单字节
+             * （`'A'`、`'\n'`）折成字符码不丢信息，`%define` 之后字节一样，
+             * 那条建议在单字节场景是错的（ADR-0068 D9）。 */
             diag_warn_c("PP027", file, line,
                         "character constant %s folded into %lld in '%%%s %s'; "
                         "use %%define for a string macro",

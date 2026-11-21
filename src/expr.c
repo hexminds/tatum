@@ -3,6 +3,7 @@
 #include "diag.h"
 #include "strutil.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -116,7 +117,92 @@ static uint64_t parse_number(Parser *p, const Tok *t) {
     return v;
 }
 
-/* 字符常量：单引号、1..8 字节、小端打包（'ab' = 0x6261） */
+/* 解码单引号字符常量的正文到 out[0..7]（最多 8 字节，小端序由调用方打包）。
+ * 转义集合与 lang 前端的 decode_quoted 完全一致（ADR-0068 D9）：
+ * `\\` `\'` `\"` `\n` `\r` `\t` `\0` `\xHH`；其他转义报 EX055。
+ *
+ * `p` 为 NULL 时只数字节不报错（供 PP027 的判据使用）：此时失败只把
+ * 返回值置 false，调用方按「非法常量」处理即可——真正的报错发生在
+ * expr_eval 的解码路径上，同一份文本不会被静默放过。 */
+static bool decode_charconst(const char *s, size_t len, unsigned char out[8],
+                             size_t *n, Parser *p, int line) {
+    size_t k = 0;
+
+    for (size_t i = 1; i + 1 < len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '\\') {
+            i++;
+            if (i + 1 >= len) {
+                if (p) {
+                    perr(p, line, "EX055",
+                         "unterminated escape sequence in character constant");
+                }
+                return false;
+            }
+            char e = s[i];
+            switch (e) {
+            case '\\':
+                c = '\\';
+                break;
+            case '\'':
+                c = '\'';
+                break;
+            case '"':
+                c = '"';
+                break;
+            case 'n':
+                c = '\n';
+                break;
+            case 'r':
+                c = '\r';
+                break;
+            case 't':
+                c = '\t';
+                break;
+            case '0':
+                c = 0;
+                break;
+            case 'x': {
+                int hi = 0, lo = 0;
+                if (i + 3 >= len || !digit_value(s[i + 1], 16, &hi) ||
+                    !digit_value(s[i + 2], 16, &lo)) {
+                    if (p) {
+                        perr(p, line, "EX055",
+                             "invalid \\x escape in character constant");
+                    }
+                    return false;
+                }
+                c = (unsigned char)(hi * 16 + lo);
+                i += 2;
+                break;
+            }
+            default: {
+                if (p) {
+                    char msg[80];
+                    snprintf(msg, sizeof msg,
+                             "unknown escape sequence '\\%c' in character "
+                             "constant",
+                             e);
+                    perr(p, line, "EX055", msg);
+                }
+                return false;
+            }
+            }
+        }
+        if (k >= 8) {
+            if (p) {
+                perr(p, line, "EX006",
+                     "character constant too long (max 8 bytes)");
+            }
+            return false;
+        }
+        out[k++] = c;
+    }
+    *n = k;
+    return true;
+}
+
+/* 字符常量：单引号、解码转义后 1..8 字节、小端打包（'ab' = 0x6261）。 */
 static uint64_t parse_charconst(Parser *p, const Tok *t) {
     const char *s = t->text;
     size_t len = strlen(s);
@@ -127,24 +213,34 @@ static uint64_t parse_charconst(Parser *p, const Tok *t) {
         p->ok = false;
         return 0;
     }
-    /* 去掉首尾引号后的内容长度 */
-    size_t n = len >= 2 ? len - 2 : 0;
+    unsigned char bytes[8];
+    size_t n = 0;
+    if (!decode_charconst(s, len, bytes, &n, p, t->line)) {
+        return 0;
+    }
     if (n == 0) {
         diag_error_c("EX005", p->file, t->line, "empty character constant");
         p->ok = false;
         return 0;
     }
-    if (n > 8) {
-        diag_error_c("EX006", p->file, t->line,
-                   "character constant too long (max 8 bytes)");
-        p->ok = false;
-        return 0;
-    }
     uint64_t v = 0;
     for (size_t i = 0; i < n; i++) {
-        v |= (uint64_t)(unsigned char)s[i + 1] << (8 * i);
+        v |= (uint64_t)bytes[i] << (8 * i);
     }
     return v;
+}
+
+size_t expr_charconst_nbytes(const char *text) {
+    unsigned char bytes[8];
+    size_t n = 0;
+
+    if (!text || text[0] != '\'') {
+        return 0;
+    }
+    if (!decode_charconst(text, strlen(text), bytes, &n, NULL, 0)) {
+        return 0;
+    }
+    return n;
 }
 
 /* ---------------- 递归下降 ---------------- */

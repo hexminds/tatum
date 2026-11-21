@@ -124,6 +124,17 @@ add_test(NAME golden_cli_comment_priority_invalid
 set_tests_properties(golden_cli_comment_priority_invalid PROPERTIES
     PASS_REGULAR_EXPRESSION "invalid comment priority")
 
+# --number-overflow 取值非法：按用法错误拒绝（ADR-0068）
+add_test(NAME golden_cli_number_overflow_invalid
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/define_basic.tasm
+        -DARGS=--number-overflow=bogus
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_number_overflow_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid number overflow mode")
+
 # 块注释嵌套：默认关闭（首个结束符终止注释）
 add_test(NAME golden_comment_nesting_default
     COMMAND ${CMAKE_COMMAND}
@@ -1323,6 +1334,30 @@ add_test(NAME golden_assign_charconst_db
         -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
 set_tests_properties(golden_assign_charconst_db PROPERTIES
     PASS_REGULAR_EXPRESSION "value 25185 out of range for db")
+
+# 收窄点两族（ADR-0068）：warn 档下 A 族越界报 AS241 并按字段宽度截断，
+# 照常出产物。产物与 trunc / & 0xFF 同字节——这就是「收窄」的定义。
+add_test(NAME golden_number_overflow_warn
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/number_overflow_warn.hex
+        "-DARGS2=--frontend=lang;-f;bin;--number-overflow;warn"
+        -P ${GOLDEN_DIR}/run_pipeline.cmake)
+set_tests_properties(golden_number_overflow_warn PROPERTIES
+    PASS_REGULAR_EXPRESSION "AS241.+value 300 out of range for db")
+
+# 同一份源在默认档仍拒收（ADR-0031 D2 不动）：正负两路共同钉住
+# 「档位只改严厉度、不改语义」——warn 档多出来的只是 AS241 与产物。
+add_test(NAME golden_number_overflow_error
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.tasm
+        "-DARGS2=--frontend=lang;-f;bin"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
+set_tests_properties(golden_number_overflow_error PROPERTIES
+    PASS_REGULAR_EXPRESSION "AS023.+value 300 out of range for db")
 
 # 汇编期错误：不支持的指令助记符
 add_test(NAME golden_lang_asm_insn

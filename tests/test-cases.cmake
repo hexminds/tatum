@@ -97,6 +97,30 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_number_overflow_warn
+    GROUP "正常用例"
+    PURPOSE "端到端钉住收窄点的 warn 档（ADR-0068 / FR-96）：--number-overflow warn 下 A 族越界（字段宽度固定、截断即语义）报 AS241 警告并按字段宽度取低位、照常出产物——db 300 出 2C、dw 0x12345 出 45 23、dd 0x1FFFFFFFF 出 FF FF FF FF、mov al 300 出 B0 2C、mov byte [rax] 300 出 C6 00 2C。这串字节必须与 trunc(...) / & 掩码写法完全相同：warn 档只改严厉度，不改「截断」的定义"
+    CONDITIONS "输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/number_overflow_warn.hex，按字节比较"
+    RESULTS "通过：两段退出码均为 0，产物 12 字节 2C 45 23 FF FF FF FF B0 2C C6 00 2C，stderr 匹配 AS241 且文案含 truncated to 8 bits；失败：后段退出码非 0（warn 档没生效、仍按 error 拒收）、字节不符（截断宽度算错，例如 db 取 16 位）、或 AS241 没发出（诊断降级丢失）；有意修改用例时须同步更新期望文件"
+)
+
+tatum_case_descr(
+    NAME golden_number_overflow_error
+    GROUP "错误用例"
+    PURPOSE "同一份源的默认档（--number-overflow 缺省为 error）：A 族越界仍报 AS023 并拒收、不留产物（ADR-0031 D2 / FR-72 不变）。与 golden_number_overflow_warn 互为正负两路——档位只改严厉度与是否出产物，不改「越界」这件事本身的判定"
+    CONDITIONS "输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）"
+    RESULTS "通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 300 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被意外放宽成 warn，等于默认行为变更）、诊断码变成 AS241、或失败运行仍写出了产物"
+)
+
+tatum_case_descr(
+    NAME golden_cli_number_overflow_invalid
+    GROUP "错误用例"
+    PURPOSE "验证 --number-overflow 只接受 error / warn：取值 bogus 按用法错误拒绝（退出码 2），不会退回默认档继续汇编（ADR-0068 D2，与 --branch-relax 同形态）"
+    CONDITIONS "输入 <golden>/cases/define_basic.tasm，附加参数 --number-overflow=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 匹配 invalid number overflow mode；失败：退出码为 0 或 1 表示取值校验未生效（会被当成合法档位静默汇编），消息不匹配表示诊断文案或取值集合变化"
+)
+
+tatum_case_descr(
     NAME golden_icase
     GROUP "正常用例"
     PURPOSE "验证 %idefine、%iassign、%ixdefine 的大小写不敏感宏：MAGIC、Magic、magic 均命中，COUNT 与 count、PAIR 同理；%undef MAGIC 后 db magic 不再展开而原样输出"

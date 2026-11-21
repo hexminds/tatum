@@ -34,6 +34,14 @@ extern "C" {
 #define TATUM_BRANCH_RELAX_AUTO 0
 #define TATUM_BRANCH_RELAX_NONE 1
 
+/* 收窄点的越界策略（TatumOptions.number_overflow / 配置键 number-overflow，
+ * ADR-0068）。只作用于 A 族收窄点（字段宽度固定、截断即语义）：
+ * ERROR：报 AS023 并拒收（默认，与 ADR-0031 D2 一致）；
+ * WARN ：报 AS241 警告、按字段宽度截断并照常出产物（对齐 NASM 的
+ *        number-overflow 语义）。值域参与编码形式选择的 B 族恒为 error。 */
+#define TATUM_NUMBER_OVERFLOW_ERROR 0
+#define TATUM_NUMBER_OVERFLOW_WARN  1
+
 /* 前端选择（TatumOptions.frontend）。默认使用 % 前缀预处理前端。 */
 #define TATUM_FRONTEND_PREPROC 0
 #define TATUM_FRONTEND_LANG    1
@@ -109,6 +117,9 @@ typedef struct TatumOptions {
                                       * -1 表示不限制（ADR-0039 D6） */
     int branch_relax;                /* TATUM_BRANCH_RELAX_AUTO（0，默认）或
                                       * TATUM_BRANCH_RELAX_NONE，仅 lang 前端 */
+    int number_overflow;             /* TATUM_NUMBER_OVERFLOW_ERROR（0，默认）
+                                      * 或 TATUM_NUMBER_OVERFLOW_WARN，仅
+                                      * lang 前端（ADR-0068） */
     int frontend;                    /* TATUM_FRONTEND_PREPROC（默认）或
                                       * TATUM_FRONTEND_LANG */
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化

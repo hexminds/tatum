@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -99,8 +99,12 @@ source_of_truth: true
                '%assign ch'; use %define for a string macro
   ```
 
-  判据是「宏体恰好是单个字符常量记号」：`'ab' + 0` 这类参与运算的
-  写法属于求值意图，不告警。告警不阻断构建。
+  判据是「宏体恰好是单个字符常量记号，且**解码后** ≥2 字节」：`'ab' + 0`
+  这类参与运算的写法属于求值意图，不告警；单字节常量（`'A'`、`'\n'`）也
+  不告警——折成字符码不丢信息，`%define K 'A'` 之后 `db K` 出的还是 `41`，
+  那条「改用字符串宏」的建议在这里是错的（ADR-0068 D9）。告警不阻断构建。
+  转义在两个前端共用同一套规则：`%assign NL '\n'` 折成 10（不是按原文两个
+  字节折成 28252），`db NL` 出 `0A`，与 `db '\n'` 一致。
 - 因此 `%assign ch 'ab'` 后 `db ch` 会报 `value 25185 out of range for db`
   （ADR-0031 D2 的不静默出码），而 `dw`/`dd`/`dq ch` 写出的仍是字符字节
   （`61 62`，后两档零扩展到元素宽度），与 NASM 一致。要按字符逐字节写出，

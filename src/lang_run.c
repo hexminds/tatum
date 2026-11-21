@@ -114,6 +114,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
+        aopt.number_overflow =
+            (opt && opt->number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
         switch (opt ? opt->format : TATUM_FORMAT_BIN) {
         case TATUM_FORMAT_ELF64:
             aopt.format = LANG_FMT_ELF64;

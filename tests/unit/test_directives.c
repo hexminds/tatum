@@ -328,6 +328,30 @@ static void run_tests(void) {
            "db CH\n",
            "db 25186\n");
 
+    /* 转义口径与 lang 前端统一（ADR-0068 D9）：`'\n'` 折成 10，而不是按
+     * 原文两个字节折成 28252（0x6E5C）。修复前 `db X` 会因 28252 越界被
+     * 拒收，而 `db trunc(X)` 会静默写出 `5C`。 */
+    run_ok("%assign NL '\\n'\n"
+           "db NL\n",
+           "db 10\n");
+    run_ok("%assign Q '\\x41'\n"
+           "db Q\n",
+           "db 65\n");
+    /* 单字节字符常量不报 PP027：折成 65 没丢信息，`%define K 'A'` 之后
+     * `db K` 还是 41，那条「改用字符串宏」的建议在这里是错的。 */
+    run_ok("%assign K 'A'\n"
+           "db K\n",
+           "db 65\n");
+    /* 非法转义在解码点报 EX055（三处共用一码：未闭合 / 未知 / \x 非十六进制） */
+    run_err("%assign Z '\\q'\n"
+            "db Z\n",
+            "db Z\n",
+            "unknown escape sequence '\\q' in character constant", 1);
+    run_err("%assign Z '\\xZZ'\n"
+            "db Z\n",
+            "db Z\n",
+            "invalid \\x escape in character constant", 1);
+
     /* 隐藏特性：%iassign 大小写不敏感。 */
     run_ok("%iassign NUM 6 * 7\n"
            "db num\n",

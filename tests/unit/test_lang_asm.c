@@ -200,6 +200,32 @@ static void asm_ok(const char *src, const unsigned char *want,
     asm_ok_opt(src, NULL, want, want_len);
 }
 
+/* warn 档（--number-overflow warn，ADR-0068）：断言产物字节、警告条数，
+ * 且**没有错误**。A 族越界在这一档报 AS241 后按字段宽度截断，照常出产物。 */
+static void asm_warn_ok(const char *src, const LangAsmOptions *aopt,
+                        const unsigned char *want, size_t want_len,
+                        int n_warn) {
+    SBuf out;
+    bool ok = asm_src_opt(src, aopt, &out);
+
+    CHECK(ok);
+    if (!ok) {
+        fprintf(stderr, "  unexpected failure:\n%s\n", src);
+    }
+    CHECK(diag_warning_count() == n_warn);
+    CHECK(diag_error_count() == 0);
+    if (ok) {
+        CHECK(out.len == want_len);
+        if (out.len == want_len) {
+            CHECK(want_len == 0 || memcmp(out.data, want, want_len) == 0);
+        }
+        if (out.len != want_len) {
+            fprintf(stderr, "  got %zu bytes, want %zu\n", out.len, want_len);
+        }
+    }
+    sbuf_free(&out);
+}
+
 static void asm_fail(const char *src) {
     SBuf out;
     bool ok = asm_src(src, &out);
@@ -422,6 +448,55 @@ static void run_tests(void) {
     }
     asm_fail("db\n");
     asm_fail("db 1, , 2\n");
+
+    /* ---------------- 收窄点两族（ADR-0068） ---------------- */
+
+    /* 默认档（error）：A 族越界仍拒收，文案与 ADR-0031 D2 时一致 */
+    asm_fail_msg("mov al, 300\n", "value 300 out of range for mov");
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.number_overflow = 1;
+        /* warn 档：A 族报 AS241 后按**字段宽度**截断，照常出产物——与
+         * `trunc(...)` / `& 0xFF` 同字节，这就是「收窄」的定义。 */
+        {
+            const unsigned char w[] = {0x2C};
+            asm_warn_ok("db 300\n", &aopt, w, sizeof w, 1);
+        }
+        {
+            const unsigned char w[] = {0x45, 0x23};
+            asm_warn_ok("dw 0x12345\n", &aopt, w, sizeof w, 1);
+        }
+        {
+            const unsigned char w[] = {0xFF, 0xFF, 0xFF, 0xFF};
+            asm_warn_ok("dd 0x1FFFFFFFF\n", &aopt, w, sizeof w, 1);
+        }
+        {
+            const unsigned char w[] = {0xB0, 0x2C};
+            asm_warn_ok("mov al, 300\n", &aopt, w, sizeof w, 1);
+        }
+        {
+            const unsigned char w[] = {0xC6, 0x00, 0x2C};
+            asm_warn_ok("mov byte [rax], 300\n", &aopt, w, sizeof w, 1);
+        }
+        /* 每处一条，不聚合（ADR-0068 D5） */
+        {
+            const unsigned char w[] = {0x2C, 0x2D};
+            asm_warn_ok("db 300, 301\n", &aopt, w, sizeof w, 2);
+        }
+        /* `trunc` 是逐点显式声明，warn 档下依然静默（wrap 优先） */
+        {
+            const unsigned char w[] = {0x2C};
+            asm_warn_ok("db trunc(300)\n", &aopt, w, sizeof w, 0);
+        }
+        /* 默认档合法的输入，warn 档产物逐字节相同（只影响越界路径） */
+        {
+            const unsigned char w[] = {1, 2, 0xFF};
+            asm_warn_ok("db 1, 2, 0xFF\n", &aopt, w, sizeof w, 0);
+        }
+        /* B 族不受该选项影响：值域参与**形式选择**的位置照旧拒收 */
+        asm_fail_msg_opt("shl rax, -1\n", &aopt, "shift count");
+    }
     /* 字符串可出现在任何宽度（ADR-0031 D7）：整元素对齐，超出才补零 */
     {
         const unsigned char w[] = {'a', 'b'};

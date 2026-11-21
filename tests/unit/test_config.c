@@ -40,6 +40,7 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->comment_nesting != b->comment_nesting ||
         a->max_depth != b->max_depth || a->max_include != b->max_include ||
         a->max_rep != b->max_rep || a->branch_relax != b->branch_relax ||
+        a->number_overflow != b->number_overflow ||
         a->n_suppress != b->n_suppress) {
         return false;
     }
@@ -199,6 +200,17 @@ static void run_tests(void) {
                  "  \"branch-relax\": \"none\"\n}\n",
                  3, "duplicate key 'branch-relax'");
 
+    /* 收窄点越界策略（ADR-0068）：error / warn */
+    expect_ok("{\"number-overflow\": \"warn\"}", &cfg);
+    CHECK_I64(cfg.number_overflow, TATUM_NUMBER_OVERFLOW_WARN);
+    expect_ok("{\"number-overflow\": \"error\"}", &cfg);
+    CHECK_I64(cfg.number_overflow, TATUM_NUMBER_OVERFLOW_ERROR);
+    expect_error("{\"number-overflow\": \"silent\"}", 1,
+                 "expected 'error' or 'warn'");
+    expect_error("{\n  \"number-overflow\": \"warn\",\n"
+                 "  \"number-overflow\": \"error\"\n}\n",
+                 3, "duplicate key 'number-overflow'");
+
     /* 完整配置：旧键 comment、指令前缀与尾逗号 */
     expect_ok("// header\n"
               "{\n"
@@ -350,6 +362,7 @@ static void run_tests(void) {
     CHECK(strstr(json, "\"max-include\": 64") != NULL);
     CHECK(strstr(json, "\"max-rep\": 1000000") != NULL);
     CHECK(strstr(json, "\"branch-relax\": \"auto\"") != NULL);
+    CHECK(strstr(json, "\"number-overflow\": \"error\"") != NULL);
     CHECK(config_parse_text(json, &cfg, &err) == CONFIG_OK);
     CHECK(same_config(&def, &cfg));
 

@@ -67,3 +67,8 @@ if(NOT hex_actual STREQUAL hex_expected)
         "--- actual hex ---\n${hex_actual}\n"
         "--- expected hex ---\n${hex_expected}")
 endif()
+
+# 成功路径也把后段的 stderr 转给 ctest：warn 档（--number-overflow warn）
+# 的产物与默认档的截断写法同字节，但「有没有真的发出 AS241」只能从
+# stderr 看到，用例要能用 PASS_REGULAR_EXPRESSION 断言它。
+message("${err2}")

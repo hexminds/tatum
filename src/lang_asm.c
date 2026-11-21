@@ -164,6 +164,8 @@ typedef struct {
     LangSymtab  syms;
     int         pass;       /* 1 或 2 */
     LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
+    int         number_overflow; /* 0 = A 族越界报 AS023 拒收（默认）；
+                                  * 1 = 报 AS241 警告并截断（ADR-0068） */
     int         bits;       /* 代码位宽：16 或 64，由 bits 伪指令设置
                              * （默认 64）。16 位模式下默认操作数为 16、
                              * 地址按 16 位组合寄存器编码。 */
@@ -1309,13 +1311,26 @@ static bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out,
     return asm_eval(a, e, out, acc);
 }
 
-/* 第二趟做值域检查；第一趟只确定编码长度。 */
+/* 第二趟做值域检查；第一趟只确定编码长度。
+ *
+ * 越界策略分两档（ADR-0068 D2/D3）：这里是 **A 族**（字段宽度固定、
+ * 截断即语义）。warn 档报 AS241 并返回 true——字节由调用点按写死的
+ * 字段宽度截断（`put_le`/`put8` 只取低位），写出的确实是同一个数的
+ * 低位；默认档仍报 AS023 拒收。**B 族**（值域参与形式选择）不经过
+ * 这里，恒为错误。 */
 static bool check_value(Asm *a, int64_t v, int bits, bool signed_only,
                         int line, int col, const char *what) {
     if (a->pass != 2) {
         return true;
     }
     if (!value_fits(v, bits, signed_only)) {
+        if (a->number_overflow) {
+            diag_warn_c_at("AS241", a->file, line, col,
+                           "value %" PRId64 " out of range for %s, truncated "
+                           "to %d bits",
+                           v, what, bits);
+            return true;
+        }
         diag_error_c_at("AS023", a->file, line, col,
                         "value %" PRId64 " out of range for %s", v, what);
         return false;
@@ -6623,7 +6638,11 @@ static bool is_data_directive(const char *head) {
  * `wrap` 为真时**跳过值域检查**，只写低 width 字节——那是 `trunc(...)`
  * 的语义（ADR-0061 D2）。截断在这里是显式的：调用方已经声明「我只要
  * 低位」，再报 AS023 就是自相矛盾。写入字节数与检查路径完全一致，
- * 两趟定长不受影响。 */
+ * 两趟定长不受影响。
+ *
+ * `--number-overflow warn`（ADR-0068）下越界改报 AS241 警告后**继续
+ * 写低 width 字节**：与 `wrap` 的差别只在于「有没有一条警告」，字节
+ * 完全相同。`wrap` 优先——`trunc` 是逐点的显式声明，不再提示。 */
 static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
                        int line, int col, bool wrap) {
     int bits = width * 8;
@@ -6631,9 +6650,17 @@ static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
         int64_t  lo = -(int64_t)(1ULL << (bits - 1));
         uint64_t hi = (1ULL << bits) - 1;
         if (v < lo || (v >= 0 && (uint64_t)v > hi)) {
-            diag_error_c_at("AS023", a->file, line, col,
-                            "value %" PRId64 " out of range for %s", v, dir);
-            return false;
+            if (a->number_overflow) {
+                diag_warn_c_at("AS241", a->file, line, col,
+                               "value %" PRId64 " out of range for %s, "
+                               "truncated to %d bits",
+                               v, dir, bits);
+            } else {
+                diag_error_c_at("AS023", a->file, line, col,
+                                "value %" PRId64 " out of range for %s", v,
+                                dir);
+                return false;
+            }
         }
     }
     uint64_t u = (uint64_t)v;
@@ -7379,7 +7406,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
 
 static void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
-                     LangAsmFormat format) {
+                     LangAsmFormat format, int number_overflow) {
     a->file = file;
     a->pool = pool;
     a->secs = NULL;
@@ -7391,6 +7418,7 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     lang_symtab_init(&a->syms);
     a->pass = 1;
     a->format = format;
+    a->number_overflow = number_overflow;
     /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
      * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
     a->bits = lang_fmt_is_obj32(format) ? 32 : 64;
@@ -8608,9 +8636,10 @@ static LstRec *list_new(size_t nstmt) {
  * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
                        int *branch_near, bool *failed_stmt,
-                       LangAsmFormat format, bool want_list, bool *changed,
-                       Asm *out) {
-    asm_init(out, file, pool, branch_near, failed_stmt, format);
+                       LangAsmFormat format, int number_overflow,
+                       bool want_list, bool *changed, Asm *out) {
+    asm_init(out, file, pool, branch_near, failed_stmt, format,
+             number_overflow);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -8700,6 +8729,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
 
     bool          relax = !(opt && opt->branch_relax == 1);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
+    int           overflow = opt ? opt->number_overflow : 0;
     SBuf         *listing = opt ? opt->listing : NULL;
     LangAsmSpans *spans = opt ? opt->spans : NULL;
     /* 清单与逐语句字节共用同一份布局记录：任一方需要就打开收集。 */
@@ -8726,7 +8756,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             Asm      cur;
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
-                            want_list, &changed, &cur)) {
+                            overflow, want_list, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -8753,7 +8783,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
         asm_init(&a, file, pool, relax ? branch_near : NULL, failed_stmt,
-                 format);
+                 format, overflow);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);

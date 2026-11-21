@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -777,6 +777,9 @@ tatum [options] <input>
       --max-errors <n>     lang 前端：一次运行最多报多少条错误（默认 20，0 = 不限制）
       --branch-relax <auto|none>
                            lang 前端直接分支位移策略（默认 auto）
+      --number-overflow <error|warn>
+                           lang 前端收窄点越界策略（默认 error：
+                           拒收；warn：警告并按字段宽度截断）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
@@ -850,6 +853,13 @@ tatum [options] <input>
   `--frontend=lang`：`auto` 把直接 `jmp`/`jcc` 迭代松弛到可行的最短
   位移（rel8，必要时升级为 rel32）；`none` 不做松弛，固定使用 rel32。
   取值非法按用法错误拒绝（退出码 2）。
+- `--number-overflow` 只接受 `error` 或 `warn`（默认 `error`），仅作用于
+  `--frontend=lang`（ADR-0068）。`error` 下**收窄点**越界报 `AS023` 并拒收；
+  `warn` 下 A 族（字段宽度固定、截断即语义：数据项、立即数字段、8 位立即数、
+  8 位端口号）改报 `AS241` 警告、按字段宽度取低位、照常出产物、退出码 0，
+  字节与 `trunc(...)`／`&` 掩码写法相同。B 族（值域参与形式选择：符号扩展
+  imm8 的可行域、`AS200`、`AS201`、`AS205`、`EX011`）不受该档影响，恒为
+  错误。取值非法按用法错误拒绝（退出码 2）。
 - `--frontend` 只接受 `preproc` 或 `lang`（默认 `preproc`），取值非法
   按用法错误拒绝（退出码 2）。`lang` 前端默认把程序汇编为
   flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`
@@ -935,6 +945,8 @@ tatum [options] <input>
     命令行 `--max-rep`。三者取值范围均为 1–1000000000。
   - `"branch-relax"`：字符串 `"auto"` 或 `"none"`，默认 `"auto"`；
     lang 前端直接分支的位移策略，等价于命令行 `--branch-relax`。
+  - `"number-overflow"`：字符串 `"error"` 或 `"warn"`，默认 `"error"`；
+    lang 前端收窄点越界策略，等价于命令行 `--number-overflow`（ADR-0068）。
 - `comments` 数组最多 8 条规则（允许空数组与尾逗号）。每条规则是
   一个对象，支持以下键：
   - `"line"`：行注释起始符；块注释规则不得使用；

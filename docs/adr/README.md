@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.76
+version: 0.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -127,6 +127,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0065 | 清单 xref 的访问分类：`refs` 从 `4:13` 扩成 `4:13 R`，四类 `R`/`W`/`RW`/`A`（`A` = 只取地址不访存：`lea` 的内存操作数、立即数里的符号、数据初值、分支/调用目标）；`W` 刻意排除「指令也读它」（那种是 `RW`）；分类数据源是**新增的 `tools/xref_access.dat`**，键为 `(助记符, 操作数个数)`（1244 组合，`insns.dat` 的操作数序即源序、目的在前，故不必逐形式；33 个助记符有多种操作数个数，用 `助记符:个数` 写），字母只描述**内存解释**；**覆盖率由生成器强制**（缺项/字母个数不符/可访存位置写 `-` 一律报错退出，`check_insn_tables` 兜「改表忘重生成」）；访问类**作为参数**贯穿 `asm_eval`/`asm_eval_refs`/`eval_write`/`eval_maybe_symbol`/`mem_analyze`（让编译器逐个点名，不用全局状态——防「漏设一处静默继承」）；`InsnForm` 加 `acc`（3 位 × 4 操作数）；xref 去重键扩成 `(行, 列, 访问)`（宏体两处不同类引用映射到同一调用点行时都保留）；**顺带修既有缺陷**：obj 格式的引用原先只记分支目标（`asm_eval_refs` 不记引用 + 第一趟符号短路），实测 `-f elf64` 下 `msg` 的 4 处全丢。否决抄 iced 的 `OpAccess`（未安装且是别人的观点）、按编码方向自动推导（`mov`/`add` 的 `/r` 相同）、省掉 `A`、只分「写/非写」、缺项默认 `W` 不加门禁、另起 `; access` 汇总节、逐形式写字母 | Accepted | `src/lang_asm.c` / `src/lang_insn_tables.h` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `tests/unit/test_lang_asm.c` / `tests/golden/expected/lang_listing.lst` / `syntax-v0.1.md` §9.5.1 |
 | ADR-0066 | 反汇编吞吐的判据与输出文本生成的改造：新增 **NFR-08**（只按 `tools/bench_disasm.py` 四档 + `--shapes` 的端到端口径判定，Release、中位、**不设 CI 计时门槛**，且要求反汇编文本逐字节不变；理由同 NFR-07——共享机器计时必抖、口径比数字重要、输出是用户可见产物）；目标值不进 NFR 而进任务卡（本批：`out` 周期/行 ≤800、四档 ≥1.4×、行/秒 ≥2.0 M）；改造 `lang_disasm_print_row()` 为**手写拼接 + 单次 `fwrite`**（地址小写十六进制查表、字节列两字符查表，去掉逐字节 `snprintf` 与三处 `fprintf`），**行长度没有上限**（`db` 退化行会把整段并成一条）——字节列尾巴按块刷出、指令行仍一次写出，文本按 192 上限有界拷贝。否决 `setvbuf` 全缓冲（破坏 `tatum-dbg` 与管道的逐行可见性）、只合并 `fprintf`、SIMD 渲染、文本生成挪进 `lang_disasm_one`、缓存上一行列、绝对数值门槛、`--no-bytes` 类开关 | Accepted | `docs/03-requirements.md`（NFR-08）/ `src/lang_disasm.c` / `docs/design-disassembler.md` §8.8 / `07-traceability.md` |
 | ADR-0067 | 引入 clang-cl **验证基线**（不是发布基线）并落地 **UBSan 陷阱模式**：同一份 CMake 只换 `CMAKE_C_COMPILER`，独立树 `build-clang/`，判据是**全量 CTest 全绿 + golden 逐字节一致**（不一致即说明依赖未定义行为）；`TATUM_SANITIZE` 扩为 `OFF`/`address`/`undefined` 并按编译器 ID 守卫（**收紧**了原 `if(MSVC)`——clang-cl 也满足它，会静默走进 ASan 分支）；UBSan 用 `-fsanitize=undefined -fsanitize-trap=undefined` 而**不用**官方 `clang_rt.ubsan_standalone`（该库按 `/MD` 构建、依赖 MSVC 私有的 `__coe_win` 且符号不随包发布，三条实测都不通），UB → `ud1` 非法指令、零运行时、与 `/MT` 共存，代价是无诊断文字；不覆盖：无源码行定位、不替代 ASan、Windows 仍无 LSan、发布树不插桩。libFuzzer 运行时其实存在（clang 与 MSVC 都带 `clang_rt.fuzzer*`），缺的是进程内 harness，留给下一张卡 | Accepted | `CMakeLists.txt` / `docs/08-security-privacy.md` §2/§8/§9 / `docs/testing.md` §6/§8 / `docs/09-operations.md` §3 |
+| ADR-0068 | 收窄点的语义与 `--number-overflow` 两档：把「按使用位置收窄」落成可选机制。**A 族**（字段宽度固定、截断即语义：数据项 / 立即数字段 / 8 位立即数 / 8 位端口号）在 `warn` 档报新码 `AS241` 并按字段宽度取低位出产物；**B 族**（值域参与形式选择：`imm8` 符号扩展可行域 / `AS200` / `AS201` / `AS205` / `EX011`）恒为错误。默认 `error`，配置键同名；不复用 `AS023`（error 不可抑制，同码两级别会毁掉抑制表的静态可判性）；两档都不改编码长度与两趟定长；`trunc` 是逐点断言、warn 是全局放宽，不互相替代。D9 顺带统一两个前端对字符常量的转义口径（新增 `EX055`）并把 `PP027` 收窄到 ≥2 字节。否决「默认对齐 NASM」「只写条款」「把 `trunc` 推广成表达式函数」| Accepted | `src/lang_asm.c` / `src/expr.c` / `src/preproc.c` / `src/cli.c` / `src/config.c` / `src/diag_codes.def` / `docs/syntax-v0.1.md` §9.7 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

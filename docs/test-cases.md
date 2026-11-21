@@ -54,6 +54,12 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/assign_charconst_bytes.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --frontend=lang -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较
 - **可能出现的测试结果**：通过：两段退出码均为 0，产物为 61 62 61 62 00 00 61 62 00 00 00 00 00 00 61 62 61 62（18 字节：dw/dd/dq 折叠值 + db 'ab' + %define 后的 db 'ab'）；失败：前段中断、后段拒绝（折叠值宽度写错、或字符串被当数值检查）、或字节不符（%assign 折叠值、字符串逐字节写出、零填充口径回归）；有意修改用例时须同步更新期望文件
 
+### golden_number_overflow_warn
+
+- **测试目的**：端到端钉住收窄点的 warn 档（ADR-0068 / FR-96）：--number-overflow warn 下 A 族越界（字段宽度固定、截断即语义）报 AS241 警告并按字段宽度取低位、照常出产物——db 300 出 2C、dw 0x12345 出 45 23、dd 0x1FFFFFFFF 出 FF FF FF FF、mov al 300 出 B0 2C、mov byte [rax] 300 出 C6 00 2C。这串字节必须与 trunc(...) / & 掩码写法完全相同：warn 档只改严厉度，不改「截断」的定义
+- **测试条件**：输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/number_overflow_warn.hex，按字节比较
+- **可能出现的测试结果**：通过：两段退出码均为 0，产物 12 字节 2C 45 23 FF FF FF FF B0 2C C6 00 2C，stderr 匹配 AS241 且文案含 truncated to 8 bits；失败：后段退出码非 0（warn 档没生效、仍按 error 拒收）、字节不符（截断宽度算错，例如 db 取 16 位）、或 AS241 没发出（诊断降级丢失）；有意修改用例时须同步更新期望文件
+
 ### golden_icase
 
 - **测试目的**：验证 %idefine、%iassign、%ixdefine 的大小写不敏感宏：MAGIC、Magic、magic 均命中，COUNT 与 count、PAIR 同理；%undef MAGIC 后 db magic 不再展开而原样输出
@@ -727,6 +733,18 @@ source_of_truth: false
 - **测试目的**：端到端钉住「数据伪指令不做静默截断」这条契约（ADR-0031 D2 / FR-72）：%assign 把字符常量 'ab' 折成数值 25185 之后，db 必须报 AS023 值域错误并拒收，不能像 NASM 那样告警后截断成 0x61。够不着的两段只有串起来才测得到——折叠在 preproc、值域检查在 lang
 - **测试条件**：输入 <golden>/fail_cases/assign_charconst_db.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp 中间文件（要求退出码 0），再以 --frontend=lang -f bin 汇其中间文件（要求退出码 1）
 - **可能出现的测试结果**：通过：前段退出码 0；后段退出码 1、stderr 匹配 value 25185 out of range for db、且不留下目标文件；失败：前段就报错（用例本身坏了）、后段退出码为 0（越界值被静默接受或截断）、诊断文案变化，或失败运行仍写出了产物
+
+### golden_number_overflow_error
+
+- **测试目的**：同一份源的默认档（--number-overflow 缺省为 error）：A 族越界仍报 AS023 并拒收、不留产物（ADR-0031 D2 / FR-72 不变）。与 golden_number_overflow_warn 互为正负两路——档位只改严厉度与是否出产物，不改「越界」这件事本身的判定
+- **测试条件**：输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）
+- **可能出现的测试结果**：通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 300 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被意外放宽成 warn，等于默认行为变更）、诊断码变成 AS241、或失败运行仍写出了产物
+
+### golden_cli_number_overflow_invalid
+
+- **测试目的**：验证 --number-overflow 只接受 error / warn：取值 bogus 按用法错误拒绝（退出码 2），不会退回默认档继续汇编（ADR-0068 D2，与 --branch-relax 同形态）
+- **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --number-overflow=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid number overflow mode；失败：退出码为 0 或 1 表示取值校验未生效（会被当成合法档位静默汇编），消息不匹配表示诊断文案或取值集合变化
 
 ### golden_lang_list_preproc
 

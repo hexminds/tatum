@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.71
+version: 1.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,33 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+63. **2026-11-22 收窄点两族与 `--number-overflow` 两档（TC-102 / ADR-0068）**：
+    起点是一个提问「用了 `trunc` 是不是就能完美避免告警」。实测答案：在它覆盖的
+    四个数据伪指令上确实一个告警都不出，但**不是完美**——`mov al, trunc(300)`
+    报 `AS013`（`trunc` 是操作数外壳不是表达式函数）、`%assign ch 'ab'` 的
+    `PP027` 在 preproc 就报了（与下游怎么用无关）、而且它只保证「取低位」，
+    不管丢的是不是有效数据。顺着这条线索把「表达式按 64 位求值、按使用位置
+    收窄」的后半句落成机制：**A 族**（字段宽度固定、截断即语义）与 **B 族**
+    （值域参与形式选择）分开，新增 `--number-overflow <error|warn>` 与配置键
+    `"number-overflow"`，默认仍是 `error`（既有行为零变化）。`warn` 档下 A 族
+    报新码 **`AS241`**（warning 级，可被 `--suppress` 静默）、按字段宽度取低位、
+    照常出产物；`AS023` 不复用，因为 error 码不可抑制，同码两级别会毁掉抑制表
+    的静态可判性。实测 `db 300` → `2C`、`dw 0x12345` → `45 23`、
+    `mov al, 300` → `B0 2C`、`mov byte [rax], 300` → `C6 00 2C`；B 族
+    （`shl rax, -1` → `AS201`）不受影响。**不与 NASM 逐字节对齐**：
+    `push 0x100000000` 我们出 `68 00 00 00 00`（固定 imm32 字段的低位），
+    NASM 出 `6A 00`（形式选择被截断污染）。顺带修一条既有缺陷（D9）：两个
+    前端对字符常量的转义口径不一致——preproc 不解转义（`%assign X '\n'` 折成
+    28252）、lang 解转义（`db '\n'` 出 `0A`），而 `decode_char_const` 的注释
+    声称「两个前端不再各说各话」。改为共用同一份解码规则（新码 `EX055`），
+    `%assign X '\n'` 从 28252 变 10；`PP027` 收窄到「解码后 ≥2 字节」，单字节
+    （`'A'`、`'\n'`）不再报。这一条同时堵住 trunc 最危险的用法：修复前
+    `db trunc(X)` 在 `%assign X '\n'` 下静默输出 `5C`（把 28252 的末字节当成
+    `'\n'`），修复后是 `0A`。ctest **264 → 267**（Debug/Release 全绿）；
+    `test_lang_asm` 8709 → **8753**、`test_config` 300 → **311**、
+    `test_directives` 新增 5 个字符常量与转义用例；码空间 440 → **442**、
+    覆盖率 **641/641**。
 
 62. **2026-11-22 assign 用例去掉假修复，字符常量字节改由真汇编用例断言（TC-101）**：
     TC-100 用 `db ch & 0xFF` 替掉 `db ch`，产出只有 `61`——把 `'b'` 丢了，
@@ -2455,7 +2482,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 受控文档 | 117 份（`check_docs.py` 实测）；2074 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 64 条（另有 1 份模板） |
-| 诊断错误码 | **440** 个（`AS`240 / `PP`74 / `EX`54 / `PA`23 / `CL`20 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **635/635（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 诊断错误码 | **442** 个（`AS`241 / `PP`74 / `EX`55 / `PA`23 / `CL`20 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **641/641（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 94 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

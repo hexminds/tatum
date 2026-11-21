@@ -35,6 +35,7 @@ static const OptSpec OPTIONS[] = {
     {"suppress", 0, true},
     {"show-suppressed", 0, false},
     {"branch-relax", 0, true},
+    {"number-overflow", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
@@ -100,6 +101,11 @@ static void usage(FILE *fp) {
         "      --branch-relax <auto|none>\n"
         "                           let lang branches relax to the shortest form,"
         " or fix them near (default: auto)\n"
+        "      --number-overflow <error|warn>\n"
+        "                           lang frontend: reject out-of-range values,"
+        " or warn and\n"
+        "                           truncate them to the field width"
+        " (default: error)\n"
         "      --show-config <default|actual>\n"
         "                           print the built-in default configuration"
         " or the effective configuration as JSON\n"
@@ -326,6 +332,7 @@ int cli_main(int argc, char **argv) {
     char suppress_cli[TATUM_MAX_SUPPRESS][6]; /* --suppress 累积（ADR-0057） */
     int n_suppress_cli = 0;
     int branch_relax = -1;          /* -1 表示命令行未指定 */
+    int number_overflow = -1;       /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     bool show_suppressed = false;   /* ADR-0059：末尾补一条抑制统计 */
     int frontend = TATUM_FRONTEND_PREPROC;
@@ -601,6 +608,19 @@ int cli_main(int argc, char **argv) {
                 }
                 break;
             }
+            if (r.name && strcmp(r.name, "number-overflow") == 0) {
+                if (strcmp(r.arg, "error") == 0) {
+                    number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
+                } else if (strcmp(r.arg, "warn") == 0) {
+                    number_overflow = TATUM_NUMBER_OVERFLOW_WARN;
+                } else {
+                    diag_tool_error_c("CL001", "invalid number overflow mode '%s' (expected 'error' or 'warn')", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
             if (r.name && strcmp(r.name, "show-config") == 0) {
                 if (strcmp(r.arg, "default") == 0) {
                     show_config = 1;
@@ -790,6 +810,9 @@ int cli_main(int argc, char **argv) {
     if (branch_relax >= 0) {
         cfg.branch_relax = branch_relax;
     }
+    if (number_overflow >= 0) {
+        cfg.number_overflow = number_overflow;
+    }
 
     /* 抑制表（ADR-0057 D3）：环境变量 → 配置文件 → 命令行，只做并集。 */
     {
@@ -933,6 +956,7 @@ int cli_main(int argc, char **argv) {
     opt.max_rep = cfg.max_rep;
     opt.max_errors = max_errors;
     opt.branch_relax = cfg.branch_relax;
+    opt.number_overflow = cfg.number_overflow;
     opt.frontend = frontend;
     opt.emit_asm = emit_asm ? 1 : 0;
     opt.dump_tokens = dump_tokens ? 1 : 0;
