@@ -380,15 +380,15 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
             if (!fresh) {
                 int bad = label_name_operand_word(name);
                 if (bad == 1) {
-                    diag_error_at(a->file, v[i].line, v[i].col,
-                                  "label name '%s' is a register", name);
+                    diag_error_c_at("AS001", a->file, v[i].line, v[i].col,
+                                    "label name '%s' is a register", name);
                     *ok = false;
                     return i;
                 }
                 if (bad == 2) {
-                    diag_error_at(a->file, v[i].line, v[i].col,
-                                  "label name '%s' is a size specifier",
-                                  name);
+                    diag_error_c_at("AS002", a->file, v[i].line, v[i].col,
+                                    "label name '%s' is a size specifier",
+                                    name);
                     *ok = false;
                     return i;
                 }
@@ -420,10 +420,10 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                    is_punct(&v[i + 2], ":")) {
             /* .name:：局部标签，完整名 <归属基>.name */
             if (!a->last_label) {
-                diag_error_at(a->file, v[i].line, v[i].col,
-                              "local label '.%s' without preceding "
-                              "non-local label",
-                              v[i + 1].text);
+                diag_error_c_at("AS003", a->file, v[i].line, v[i].col,
+                                "local label '.%s' without preceding "
+                                "non-local label",
+                                v[i + 1].text);
                 *ok = false;
                 return i;
             }
@@ -490,8 +490,8 @@ static bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
         }
         i++;
         if (i + 1 >= len) {
-            diag_error_at(a->file, t->line, t->col,
-                          "unterminated escape sequence in string literal");
+            diag_error_c_at("AS004", a->file, t->line, t->col,
+                            "unterminated escape sequence in string literal");
             sbuf_free(&buf);
             return false;
         }
@@ -522,8 +522,8 @@ static bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
             int hi = (i + 2 < len) ? hex_val((unsigned char)s[i + 1]) : -1;
             int lo = (i + 3 < len) ? hex_val((unsigned char)s[i + 2]) : -1;
             if (hi < 0 || lo < 0) {
-                diag_error_at(a->file, t->line, t->col,
-                              "invalid \\x escape in string literal");
+                diag_error_c_at("AS005", a->file, t->line, t->col,
+                                "invalid \\x escape in string literal");
                 sbuf_free(&buf);
                 return false;
             }
@@ -532,9 +532,9 @@ static bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
             break;
         }
         default:
-            diag_error_at(a->file, t->line, t->col,
-                          "unknown escape sequence '\\%c' in string literal",
-                          e);
+            diag_error_c_at("AS006", a->file, t->line, t->col,
+                            "unknown escape sequence '\\%c' in string literal",
+                            e);
             sbuf_free(&buf);
             return false;
         }
@@ -558,19 +558,20 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
     }
     if (quote != '\'') {
         free(bytes);
-        diag_error_at(a->file, t->line, t->col,
-                      "string literal is only allowed in db");
+        diag_error_c_at("AS007", a->file, t->line, t->col,
+                        "string literal is only allowed in db");
         return false;
     }
     if (n == 0) {
         free(bytes);
-        diag_error_at(a->file, t->line, t->col, "empty character constant");
+                diag_error_c_at("AS008", a->file, t->line, t->col,
+                                "empty character constant");
         return false;
     }
     if (n > 8) {
         free(bytes);
-        diag_error_at(a->file, t->line, t->col,
-                      "character constant too long (max 8 bytes)");
+        diag_error_c_at("AS009", a->file, t->line, t->col,
+                        "character constant too long (max 8 bytes)");
         return false;
     }
     uint64_t v = 0;
@@ -665,16 +666,16 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
         if (!lang_parse_int(e->u.text, out)) {
-            diag_error_at(a->file, e->line, e->col,
-                          "invalid integer literal '%s'", e->u.text);
+            diag_error_c_at("AS010", a->file, e->line, e->col,
+                            "invalid integer literal '%s'", e->u.text);
             return false;
         }
         return true;
 
     case LANG_EXPR_FLOAT:
-        diag_error_at(a->file, e->line, e->col,
-                      "floating-point literal is only allowed in float/double "
-                      "initializers");
+        diag_error_c_at("AS011", a->file, e->line, e->col,
+                        "floating-point literal is only allowed in float/double "
+                        "initializers");
         return false;
 
     case LANG_EXPR_STRING: {
@@ -705,8 +706,9 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
         const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
         asm_note_ref(a, e->u.text, e->line);
         if (!sym) {
-            diag_error_at(a->file, e->line, e->col, "undefined symbol '%s'",
-                          e->u.text);
+                        diag_error_c_at("AS012", a->file, e->line, e->col,
+                                        "undefined symbol '%s'",
+                                        e->u.text);
             return false;
         }
         *out = (int64_t)(sym->base + a->secs[sym->section].file_off +
@@ -715,8 +717,8 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
     }
 
     case LANG_EXPR_CALL:
-        diag_error_at(a->file, e->line, e->col,
-                      "function calls are not supported in assembly operands");
+        diag_error_c_at("AS013", a->file, e->line, e->col,
+                        "function calls are not supported in assembly operands");
         return false;
 
     case LANG_EXPR_UNARY: {
@@ -763,7 +765,7 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out) {
         return lang_eval_binary(a->file, e->line, e->col, op, l, r, out);
     }
     }
-    diag_error_at(a->file, e->line, e->col, "unsupported expression");
+    diag_error_c_at("AS014", a->file, e->line, e->col, "unsupported expression");
     return false;
 }
 
@@ -796,16 +798,16 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
         if (!lang_parse_int(e->u.text, &out->value)) {
-            diag_error_at(a->file, e->line, e->col,
-                          "invalid integer literal '%s'", e->u.text);
+            diag_error_c_at("AS010", a->file, e->line, e->col,
+                            "invalid integer literal '%s'", e->u.text);
             return false;
         }
         return true;
 
     case LANG_EXPR_FLOAT:
-        diag_error_at(a->file, e->line, e->col,
-                      "floating-point literal is only allowed in float/double "
-                      "initializers");
+        diag_error_c_at("AS011", a->file, e->line, e->col,
+                        "floating-point literal is only allowed in float/double "
+                        "initializers");
         return false;
 
     case LANG_EXPR_STRING: {
@@ -832,8 +834,9 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
     case LANG_EXPR_IDENT:
         if (!lang_symtab_find(&a->syms, e->u.text) &&
             !decl_find(a->extern_decls, a->n_externs, e->u.text)) {
-            diag_error_at(a->file, e->line, e->col, "undefined symbol '%s'",
-                          e->u.text);
+                        diag_error_c_at("AS012", a->file, e->line, e->col,
+                                        "undefined symbol '%s'",
+                                        e->u.text);
             return false;
         }
         out->refs[0].name = e->u.text; /* 借用表达式原文 */
@@ -842,8 +845,8 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
         return true;
 
     case LANG_EXPR_CALL:
-        diag_error_at(a->file, e->line, e->col,
-                      "function calls are not supported in assembly operands");
+        diag_error_c_at("AS013", a->file, e->line, e->col,
+                        "function calls are not supported in assembly operands");
         return false;
 
     case LANG_EXPR_UNARY: {
@@ -862,10 +865,10 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
             return true;
         }
         if (out->n_refs > 0) {
-            diag_error_at(a->file, e->line, e->col,
-                          "symbol reference cannot be used with operator "
-                          "'%s'",
-                          op);
+            diag_error_c_at("AS015", a->file, e->line, e->col,
+                            "symbol reference cannot be used with operator "
+                            "'%s'",
+                            op);
             return false;
         }
         return lang_eval_unary(op, out->value, &out->value);
@@ -880,10 +883,10 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
                 return false;
             }
             if (l.n_refs > 0) {
-                diag_error_at(a->file, e->line, e->col,
-                              "symbol reference cannot be used with operator "
-                              "'%s'",
-                              op);
+                diag_error_c_at("AS015", a->file, e->line, e->col,
+                                "symbol reference cannot be used with operator "
+                                "'%s'",
+                                op);
                 return false;
             }
             bool sc = strcmp(op, "&&") == 0 ? l.value == 0 : l.value != 0;
@@ -895,10 +898,10 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
                 return false;
             }
             if (r.n_refs > 0) {
-                diag_error_at(a->file, e->line, e->col,
-                              "symbol reference cannot be used with operator "
-                              "'%s'",
-                              op);
+                diag_error_c_at("AS015", a->file, e->line, e->col,
+                                "symbol reference cannot be used with operator "
+                                "'%s'",
+                                op);
                 return false;
             }
             out->value = r.value != 0 ? 1 : 0;
@@ -920,8 +923,8 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
                 rv = (int64_t)(0u - (uint64_t)rv);
             }
             if (l.n_refs + r.n_refs > 8) {
-                diag_error_at(a->file, e->line, e->col,
-                              "too many symbol references in expression");
+                diag_error_c_at("AS016", a->file, e->line, e->col,
+                                "too many symbol references in expression");
                 return false;
             }
             out->value = (int64_t)((uint64_t)l.value + (uint64_t)rv);
@@ -932,17 +935,17 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out) {
             return true;
         }
         if (l.n_refs > 0 || r.n_refs > 0) {
-            diag_error_at(a->file, e->line, e->col,
-                          "symbol reference cannot be used with operator "
-                          "'%s'",
-                          op);
+            diag_error_c_at("AS015", a->file, e->line, e->col,
+                            "symbol reference cannot be used with operator "
+                            "'%s'",
+                            op);
             return false;
         }
         return lang_eval_binary(a->file, e->line, e->col, op, l.value,
                                 r.value, &out->value);
     }
     }
-    diag_error_at(a->file, e->line, e->col, "unsupported expression");
+    diag_error_c_at("AS014", a->file, e->line, e->col, "unsupported expression");
     return false;
 }
 
@@ -990,8 +993,8 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
         return true;
     }
     if (n > 2) {
-        diag_error_at(a->file, e->line, e->col,
-                      "too many symbol references in expression");
+        diag_error_c_at("AS016", a->file, e->line, e->col,
+                        "too many symbol references in expression");
         return false;
     }
     if (n == 2) {
@@ -1011,10 +1014,9 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
             int sec1 = r.refs[1].is_section ? sec_current(a)
                                             : (s1 ? s1->section : -1);
             if (sec0 < 0 || sec1 < 0 || sec0 != sec1) {
-                diag_error_at(
-                    a->file, e->line, e->col,
-                    "symbol difference requires both symbols to be defined "
-                    "in the same section");
+                diag_error_c_at("AS017", a->file, e->line, e->col,
+                                "symbol difference requires both symbols to "
+                                "be defined in the same section");
                 return false;
             }
             *field = 0;
@@ -1023,8 +1025,8 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
             }
             return true;
         }
-        diag_error_at(a->file, e->line, e->col,
-                      "sum of symbol references is not supported");
+        diag_error_c_at("AS018", a->file, e->line, e->col,
+                        "sum of symbol references is not supported");
         return false;
     }
     /* n == 1 */
@@ -1033,8 +1035,8 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
         return true; /* 如 sym - sym：消解为常量 */
     }
     if (x->coef != 1 && x->coef != -1) {
-        diag_error_at(a->file, e->line, e->col,
-                      "unsupported symbol reference combination");
+        diag_error_c_at("AS019", a->file, e->line, e->col,
+                        "unsupported symbol reference combination");
         return false;
     }
     *field = r.value + x->coef * x->contrib;
@@ -1070,34 +1072,34 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
 
     if (a->format == LANG_FMT_WIN64 && narrow) {
         /* COFF AMD64 只有 32/64 位重定位 */
-        diag_error_at(a->file, line, col,
-                      "COFF (win64) has no %d-bit relocation; widen "
-                      "the field or use -f elf64",
-                      wbits);
+        diag_error_c_at("AS020", a->file, line, col,
+                        "COFF (win64) has no %d-bit relocation; widen "
+                        "the field or use -f elf64",
+                        wbits);
         return false;
     }
     if (a->format == LANG_FMT_WIN32 && narrow) {
         /* COFF i386 同样只有 32 位重定位（ADR-0048 D5） */
-        diag_error_at(a->file, line, col,
-                      "COFF (win32) has no %d-bit relocation; widen "
-                      "the field or use -f elf32",
-                      wbits);
+        diag_error_c_at("AS020", a->file, line, col,
+                        "COFF (win32) has no %d-bit relocation; widen "
+                        "the field or use -f elf32",
+                        wbits);
         return false;
     }
     if (a->format == LANG_FMT_MACHO64) {
         if (narrow) {
-            diag_error_at(a->file, line, col,
-                          "Mach-O (macho64) has no %d-bit relocation; widen "
-                          "the field or use -f elf64",
-                          wbits);
+            diag_error_c_at("AS020", a->file, line, col,
+                            "Mach-O (macho64) has no %d-bit relocation; widen "
+                            "the field or use -f elf64",
+                            wbits);
             return false;
         }
         if (type == LANG_R_X86_64_32 || type == LANG_R_X86_64_32S) {
             /* ld64 拒绝 32 位绝对地址（64 位镜像里不可链接） */
-            diag_error_at(a->file, line, col,
-                          "Mach-O (macho64) has no 32-bit absolute "
-                          "relocation; use a 64-bit absolute or "
-                          "RIP-relative form");
+            diag_error_c_at("AS021", a->file, line, col,
+                            "Mach-O (macho64) has no 32-bit absolute "
+                            "relocation; use a 64-bit absolute or "
+                            "RIP-relative form");
             return false;
         }
     }
@@ -1106,10 +1108,10 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
          * （NASM 只发一条 32 位重定位并警告零扩展，本实现拒收，
          * ADR-0048 D4）。 */
         if (type == LANG_R_X86_64_64) {
-            diag_error_at(a->file, line, col,
-                          "%s has no 64-bit relocation; use 'dd' or a "
-                          "64-bit output format",
-                          lang_fmt_name(a->format));
+            diag_error_c_at("AS022", a->file, line, col,
+                            "%s has no 64-bit relocation; use 'dd' or a "
+                            "64-bit output format",
+                            lang_fmt_name(a->format));
             return false;
         }
     }
@@ -1242,8 +1244,8 @@ static bool check_value(Asm *a, int64_t v, int bits, bool signed_only,
         return true;
     }
     if (!value_fits(v, bits, signed_only)) {
-        diag_error_at(a->file, line, col,
-                      "value %" PRId64 " out of range for %s", v, what);
+        diag_error_c_at("AS023", a->file, line, col,
+                        "value %" PRId64 " out of range for %s", v, what);
         return false;
     }
     return true;
@@ -1283,7 +1285,7 @@ static bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
         }
         if (at_end || split) {
             if (j == piece) {
-                diag_error_at(a->file, line, col, "empty operand");
+                diag_error_c_at("AS024", a->file, line, col, "empty operand");
                 free(slices);
                 return false;
             }
@@ -1334,10 +1336,10 @@ static bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
         if (is_punct(&v[i], ".") && i + 1 < n &&
             v[i + 1].kind == LANG_TOK_IDENT) {
             if (!a->last_label) {
-                diag_error_at(a->file, v[i].line, v[i].col,
-                              "local label reference '.%s' without preceding "
-                              "non-local label",
-                              v[i + 1].text);
+                diag_error_c_at("AS025", a->file, v[i].line, v[i].col,
+                                "local label reference '.%s' without preceding "
+                                "non-local label",
+                                v[i + 1].text);
                 free(nv);
                 return false;
             }
@@ -1596,8 +1598,8 @@ static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
         return false;
     }
     if (expr_has_symbol(e)) {
-        diag_error_at(a->file, v[0].line, v[0].col,
-                      "address scale must be a constant");
+        diag_error_c_at("AS026", a->file, v[0].line, v[0].col,
+                        "address scale must be a constant");
         lang_expr_free(e);
         return false;
     }
@@ -1611,8 +1613,8 @@ static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
      * （ADR-0032 D2，只有在没有基址时才成立），6/7 无法表达。 */
     if (val != 1 && val != 2 && val != 3 && val != 4 && val != 5 &&
         val != 8 && val != 9) {
-        diag_error_at(a->file, v[0].line, v[0].col,
-                      "address scale must be 1, 2, 3, 4, 5, 8 or 9");
+        diag_error_c_at("AS027", a->file, v[0].line, v[0].col,
+                        "address scale must be 1, 2, 3, 4, 5, 8 or 9");
         return false;
     }
     *scale = (int)val;
@@ -1630,7 +1632,8 @@ static void push_punct(LangTok *v, size_t *n, const char *text, int line,
 
 static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (n == 0) {
-        diag_error_at(a->file, op->line, op->col, "empty memory operand");
+                diag_error_c_at("AS028", a->file, op->line, op->col,
+                                "empty memory operand");
         return false;
     }
     /* 段超越只接受方括号外的写法（`es:[bx]`）。写成 Intel/MASM 风格的
@@ -1640,10 +1643,10 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         if (v[k].kind == LANG_TOK_IDENT && is_punct(&v[k + 1], ":")) {
             const RegDef *sr = reg_lookup(v[k].text);
             if (sr && sr->sreg) {
-                diag_error_at(a->file, v[k].line, v[k].col,
-                              "segment override must be written outside the "
-                              "brackets ('%s:[...]')",
-                              v[k].text);
+                diag_error_c_at("AS029", a->file, v[k].line, v[k].col,
+                                "segment override must be written outside the "
+                                "brackets ('%s:[...]')",
+                                v[k].text);
                 return false;
             }
         }
@@ -1653,19 +1656,19 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
     if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "rel") == 0) {
         if (a->bits != 64) {
-            diag_error_at(a->file, v[0].line, v[0].col,
-                          "'rel' is only available in 64-bit mode");
+            diag_error_c_at("AS030", a->file, v[0].line, v[0].col,
+                            "'rel' is only available in 64-bit mode");
             return false;
         }
         if (n == 1) {
-            diag_error_at(a->file, v[0].line, v[0].col,
-                          "'rel' requires an address expression");
+            diag_error_c_at("AS031", a->file, v[0].line, v[0].col,
+                            "'rel' requires an address expression");
             return false;
         }
         for (size_t k = 1; k < n; k++) {
             if (v[k].kind == LANG_TOK_IDENT && reg_lookup(v[k].text)) {
-                diag_error_at(a->file, v[k].line, v[k].col,
-                              "registers are not allowed with 'rel'");
+                diag_error_c_at("AS032", a->file, v[k].line, v[k].col,
+                                "registers are not allowed with 'rel'");
                 return false;
             }
         }
@@ -1681,14 +1684,14 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
     if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "abs") == 0) {
         if (n == 1) {
-            diag_error_at(a->file, v[0].line, v[0].col,
-                          "'abs' requires an address expression");
+            diag_error_c_at("AS033", a->file, v[0].line, v[0].col,
+                            "'abs' requires an address expression");
             return false;
         }
         for (size_t k = 1; k < n; k++) {
             if (v[k].kind == LANG_TOK_IDENT && reg_lookup(v[k].text)) {
-                diag_error_at(a->file, v[k].line, v[k].col,
-                              "registers are not allowed with 'abs'");
+                diag_error_c_at("AS034", a->file, v[k].line, v[k].col,
+                                "registers are not allowed with 'abs'");
                 return false;
             }
         }
@@ -1714,8 +1717,8 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 terms[nt].sign = sign;
                 nt++;
             } else {
-                diag_error_at(a->file, v[0].line, v[0].col,
-                              "incomplete memory operand");
+                diag_error_c_at("AS035", a->file, v[0].line, v[0].col,
+                                "incomplete memory operand");
                 free(terms);
                 return false;
             }
@@ -1796,9 +1799,9 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 is_reg = true;
                 has_scale = true;
             } else if (slice_has_reg(tv, tn)) {
-                diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "unsupported register expression in memory "
-                              "operand");
+                diag_error_c_at("AS036", a->file, tv[0].line, tv[0].col,
+                                "unsupported register expression in memory "
+                                "operand");
                 free(dt);
                 free(terms);
                 return false;
@@ -1806,8 +1809,8 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         } else if (slice_index_reg(tv, tn, &r)) {
             is_reg = true;
         } else if (slice_has_reg(tv, tn)) {
-            diag_error_at(a->file, tv[0].line, tv[0].col,
-                          "unsupported register expression in memory operand");
+            diag_error_c_at("AS036", a->file, tv[0].line, tv[0].col,
+                            "unsupported register expression in memory operand");
             free(dt);
             free(terms);
             return false;
@@ -1815,8 +1818,8 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
         if (is_reg) {
             if (terms[t].sign < 0) {
-                diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "address register cannot be negated");
+                diag_error_c_at("AS037", a->file, tv[0].line, tv[0].col,
+                                "address register cannot be negated");
                 free(dt);
                 free(terms);
                 return false;
@@ -1827,8 +1830,8 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
              * `[rax+xmm4]` 合法）。 */
             if (r->width == 16 || r->width == 32 || r->width == 64) {
                 if (op->index) {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "too many registers in memory operand");
+                    diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
+                                    "too many registers in memory operand");
                     free(dt);
                     free(terms);
                     return false;
@@ -1842,9 +1845,9 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
             /* 段寄存器不是地址寄存器：本仓没有 [es:...] 之外的形式。 */
             if (r->sreg) {
-                diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "segment registers cannot be used as address "
-                              "registers");
+                diag_error_c_at("AS039", a->file, tv[0].line, tv[0].col,
+                                "segment registers cannot be used as address "
+                                "registers");
                 free(dt);
                 free(terms);
                 return false;
@@ -1856,27 +1859,27 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
              * （SDM 表 2-2），没有比例变址；32 位寻址是任意 GPR 加 SIB。 */
             if (a->bits == 64) {
                 if (r->width == 2) {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "16-bit addressing is not available in "
-                                  "64-bit mode");
+                    diag_error_c_at("AS040", a->file, tv[0].line, tv[0].col,
+                                    "16-bit addressing is not available in "
+                                    "64-bit mode");
                     free(dt);
                     free(terms);
                     return false;
                 }
                 if (r->width != 4 && r->width != 8) {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "address register must be a 32- or 64-bit "
-                                  "general register");
+                    diag_error_c_at("AS041", a->file, tv[0].line, tv[0].col,
+                                    "address register must be a 32- or 64-bit "
+                                    "general register");
                     free(dt);
                     free(terms);
                     return false;
                 }
             } else {
                 if (r->width == 8) {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "64-bit address register is not available "
-                                  "in %d-bit mode",
-                                  a->bits);
+                    diag_error_c_at("AS042", a->file, tv[0].line, tv[0].col,
+                                    "64-bit address register is not available "
+                                    "in %d-bit mode",
+                                    a->bits);
                     free(dt);
                     free(terms);
                     return false;
@@ -1884,17 +1887,17 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 if (r->width == 2) {
                     int c3 = r->code & 7;
                     if (c3 != 3 && c3 != 5 && c3 != 6 && c3 != 7) {
-                        diag_error_at(a->file, tv[0].line, tv[0].col,
-                                      "address register must be bx, bp, si "
-                                      "or di in 16-bit mode");
+                        diag_error_c_at("AS043", a->file, tv[0].line, tv[0].col,
+                                        "address register must be bx, bp, si "
+                                        "or di in 16-bit mode");
                         free(dt);
                         free(terms);
                         return false;
                     }
                     if (has_scale && scale != 1) {
-                        diag_error_at(a->file, tv[0].line, tv[0].col,
-                                      "scaled index is not available in 16-bit "
-                                      "addressing");
+                        diag_error_c_at("AS044", a->file, tv[0].line, tv[0].col,
+                                        "scaled index is not available in 16-bit "
+                                        "addressing");
                         free(dt);
                         free(terms);
                         return false;
@@ -1903,19 +1906,19 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 } else if (r->width == 4) {
                     if (a->bits == 16 && r->code >= 8) {
                         /* 16 位模式没有 REX，r8d..r15d 编不出来。 */
-                        diag_error_at(a->file, tv[0].line, tv[0].col,
-                                      "register '%s' is not available in "
-                                      "16-bit mode",
-                                      r->name);
+                        diag_error_c_at("AS045", a->file, tv[0].line, tv[0].col,
+                                        "register '%s' is not available in "
+                                        "16-bit mode",
+                                        r->name);
                         free(dt);
                         free(terms);
                         return false;
                     }
                 } else {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "address register must be a 16- or 32-bit "
-                                  "general register in %d-bit mode",
-                                  a->bits);
+                    diag_error_c_at("AS046", a->file, tv[0].line, tv[0].col,
+                                    "address register must be a 16- or 32-bit "
+                                    "general register in %d-bit mode",
+                                    a->bits);
                     free(dt);
                     free(terms);
                     return false;
@@ -1926,15 +1929,15 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                  * 不能作变址；r12 是 12 号（REX.X 给第 4 位），合法——
                  * 判据只能是 code == 4，不能写成 (code & 7) == 4。 */
                 if (r->code == 4) {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "rsp/r12 cannot be an index register");
+                    diag_error_c_at("AS047", a->file, tv[0].line, tv[0].col,
+                                    "rsp/r12 cannot be an index register");
                     free(dt);
                     free(terms);
                     return false;
                 }
                 if (op->index) {
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "too many registers in memory operand");
+                    diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
+                                    "too many registers in memory operand");
                     free(dt);
                     free(terms);
                     return false;
@@ -1959,10 +1962,10 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
                            (scale == 3 || scale == 5 || scale == 9)) {
                     /* 有基址时 3/5/9 表达不了（一个 base + 一个带比例
                      * index 加起来最多是「base + 2/4/8×index」）。 */
-                    diag_error_at(a->file, tv[0].line, tv[0].col,
-                                  "address scale %d cannot be encoded with a "
-                                  "base register (only 1, 2, 4, 8)",
-                                  scale);
+                    diag_error_c_at("AS048", a->file, tv[0].line, tv[0].col,
+                                    "address scale %d cannot be encoded with a "
+                                    "base register (only 1, 2, 4, 8)",
+                                    scale);
                     free(dt);
                     free(terms);
                     return false;
@@ -1975,8 +1978,8 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
             } else if (!op->index) {
                 op->index = r;
             } else {
-                diag_error_at(a->file, tv[0].line, tv[0].col,
-                              "too many registers in memory operand");
+                diag_error_c_at("AS038", a->file, tv[0].line, tv[0].col,
+                                "too many registers in memory operand");
                 free(dt);
                 free(terms);
                 return false;
@@ -1999,9 +2002,9 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * （[bx+eax] 在 NASM 是 impossible combination of address sizes）。 */
     if (op->base && op->index && !op->vsib &&
         op->base->width != op->index->width) {
-        diag_error_at(a->file, op->line, op->col,
-                      "address registers in a memory operand must have the "
-                      "same size");
+        diag_error_c_at("AS049", a->file, op->line, op->col,
+                        "address registers in a memory operand must have the "
+                        "same size");
         lang_expr_free(op->disp);
         op->disp = NULL;
         free(dt);
@@ -2014,8 +2017,8 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * （[eax+esp] → base=esp、index=eax，与 NASM 一致）。 */
     if (op->base && op->index && !op->vsib && op->index->code == 4) {
         if (op->base->code == 4) {
-            diag_error_at(a->file, op->line, op->col,
-                          "esp/rsp cannot appear twice in a memory operand");
+            diag_error_c_at("AS050", a->file, op->line, op->col,
+                            "esp/rsp cannot appear twice in a memory operand");
             lang_expr_free(op->disp);
             op->disp = NULL;
             free(dt);
@@ -2039,9 +2042,9 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         bool ok_pair = (c0 == 3 && (c1 == 6 || c1 == 7)) ||
                        (c0 == 5 && (c1 == 6 || c1 == 7));
         if (!ok_pair) {
-            diag_error_at(a->file, op->line, op->col,
-                          "invalid 16-bit address combination; use one of bx, "
-                          "bp, si, di, bx+si, bx+di, bp+si, bp+di");
+            diag_error_c_at("AS051", a->file, op->line, op->col,
+                            "invalid 16-bit address combination; use one of bx, "
+                            "bp, si, di, bx+si, bx+di, bp+si, bp+di");
             lang_expr_free(op->disp);
             op->disp = NULL;
             free(dt);
@@ -2069,9 +2072,9 @@ static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     } else if (lang_fmt_is_obj(a->format) && (op->base || op->index) &&
                op->disp_has_symbol) {
         /* D8：带寄存器的符号位移不支持。 */
-        diag_error_at(a->file, op->line, op->col,
-                      "symbol displacement with a base or index register is "
-                      "not supported");
+        diag_error_c_at("AS052", a->file, op->line, op->col,
+                        "symbol displacement with a base or index register is "
+                        "not supported");
         lang_expr_free(op->disp);
         op->disp = NULL;
         free(dt);
@@ -2089,7 +2092,7 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi,
 static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     memset(op, 0, sizeof *op);
     if (n == 0) {
-        diag_error_at(a->file, 0, 0, "missing operand");
+        diag_error_c_at("AS053", a->file, 0, 0, "missing operand");
         return false;
     }
     op->line = v[0].line;
@@ -2117,9 +2120,9 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
              * strict 标识符按普通符号处理（允许同名标签）。 */
             w = width_prefix(v[i + 1].text);
             if (!w) {
-                diag_error_at(a->file, v[i].line, v[i].col,
-                              "'strict' must be followed by byte/word/dword/"
-                              "qword");
+                diag_error_c_at("AS054", a->file, v[i].line, v[i].col,
+                                "'strict' must be followed by byte/word/dword/"
+                                "qword");
                 return false;
             }
             op->strict = true;
@@ -2130,8 +2133,8 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         break;
     }
     if (i >= n) {
-        diag_error_at(a->file, v[0].line, v[0].col,
-                      "size prefix requires a memory operand");
+        diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
+                        "size prefix requires a memory operand");
         return false;
     }
     /* 段超越前缀：`es:[bx]`（段寄存器写在方括号外）。只允许段寄存器
@@ -2147,17 +2150,17 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
              * 唯一写法（ADR-0031 D5）；其余四个报错而不是照编——编出去
              * 的前缀看着有用、实际无效，比直接拒绝更危险。 */
             if (a->bits == 64 && sr->code != 4 && sr->code != 5) {
-                diag_error_at(a->file, v[i].line, v[i].col,
-                              "segment override '%s:' has no effect in 64-bit "
-                              "mode (only fs: and gs: are recognized)",
-                              sr->name);
+                diag_error_c_at("AS056", a->file, v[i].line, v[i].col,
+                                "segment override '%s:' has no effect in 64-bit "
+                                "mode (only fs: and gs: are recognized)",
+                                sr->name);
                 return false;
             }
             op->seg = sr;
             i += 2;
             if (i >= n || !is_punct(&v[i], "[")) {
-                diag_error_at(a->file, v[i - 2].line, v[i - 2].col,
-                              "segment override requires a memory operand");
+                diag_error_c_at("AS057", a->file, v[i - 2].line, v[i - 2].col,
+                                "segment override requires a memory operand");
                 return false;
             }
         }
@@ -2167,15 +2170,15 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (op->far && i < n && v[i].kind == LANG_TOK_IDENT) {
         const RegDef *rr = reg_lookup(v[i].text);
         if (rr || x87_name_index(v[i].text) >= 0) {
-            diag_error_at(a->file, v[i].line, v[i].col,
-                          "'far' requires a memory operand or a "
-                          "<segment>:<offset> pointer");
+            diag_error_c_at("AS058", a->file, v[i].line, v[i].col,
+                            "'far' requires a memory operand or a "
+                            "<segment>:<offset> pointer");
             return false;
         }
     }
     if (op->strict && is_punct(&v[i], "[")) {
-        diag_error_at(a->file, v[i].line, v[i].col,
-                      "'strict' requires an immediate operand");
+        diag_error_c_at("AS059", a->file, v[i].line, v[i].col,
+                        "'strict' requires an immediate operand");
         return false;
     }
     if (is_punct(&v[i], "[")) {
@@ -2193,8 +2196,8 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
         }
         if (close == n) {
-            diag_error_at(a->file, v[i].line, v[i].col,
-                          "unterminated memory operand");
+            diag_error_c_at("AS060", a->file, v[i].line, v[i].col,
+                            "unterminated memory operand");
             return false;
         }
         if (!parse_mem(a, v + i + 1, close - i - 1, op)) {
@@ -2205,21 +2208,21 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             return false;
         }
         if (i != n) {
-            diag_error_at(a->file, v[i].line, v[i].col,
-                          "unexpected token after memory operand");
+            diag_error_c_at("AS061", a->file, v[i].line, v[i].col,
+                            "unexpected token after memory operand");
             return false;
         }
         return true;
     }
     if (op->width && !op->strict) {
-        diag_error_at(a->file, v[0].line, v[0].col,
-                      "size prefix requires a memory operand");
+        diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
+                        "size prefix requires a memory operand");
         return false;
     }
     if (op->strict && v[i].kind == LANG_TOK_IDENT &&
         (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
-        diag_error_at(a->file, v[i].line, v[i].col,
-                      "'strict' requires an immediate operand");
+        diag_error_c_at("AS059", a->file, v[i].line, v[i].col,
+                        "'strict' requires an immediate operand");
         return false;
     }
     /* x87 栈寄存器：`st` 与 `st(0)` 等价（索引由括号给出），
@@ -2230,14 +2233,14 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             int64_t iv;
             if (i + 4 != n || !is_punct(&v[i + 1], "(") ||
                 v[i + 2].kind != LANG_TOK_NUMBER || !is_punct(&v[i + 3], ")")) {
-                diag_error_at(a->file, v[i].line, v[i].col,
-                              "invalid x87 register; expected st, st(0) to "
-                              "st(7), or st0 to st7");
+                diag_error_c_at("AS062", a->file, v[i].line, v[i].col,
+                                "invalid x87 register; expected st, st(0) to "
+                                "st(7), or st0 to st7");
                 return false;
             }
             if (!lang_parse_int(v[i + 2].text, &iv) || iv < 0 || iv > 7) {
-                diag_error_at(a->file, v[i + 2].line, v[i + 2].col,
-                              "x87 stack register index must be 0..7");
+                diag_error_c_at("AS063", a->file, v[i + 2].line, v[i + 2].col,
+                                "x87 stack register index must be 0..7");
                 return false;
             }
             idx = (int)iv;
@@ -2256,8 +2259,8 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 return false;
             }
             if (i != n) {
-                diag_error_at(a->file, v[i].line, v[i].col,
-                              "unexpected token after register operand");
+                diag_error_c_at("AS064", a->file, v[i].line, v[i].col,
+                                "unexpected token after register operand");
                 return false;
             }
             return true;
@@ -2286,13 +2289,13 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
              * ADR-0024 §8.2）。长模式的 EA/9A 是 ptr16:64，属另一件事，
              * 这里一律拒绝。 */
             if (a->bits == 64) {
-                diag_error_at(a->file, v[colon].line, v[colon].col,
-                              "far pointer is not available in 64-bit mode");
+                diag_error_c_at("AS065", a->file, v[colon].line, v[colon].col,
+                                "far pointer is not available in 64-bit mode");
                 return false;
             }
             if (colon == i || colon + 1 >= n) {
-                diag_error_at(a->file, v[colon].line, v[colon].col,
-                              "far pointer requires '<segment>:<offset>'");
+                diag_error_c_at("AS066", a->file, v[colon].line, v[colon].col,
+                                "far pointer requires '<segment>:<offset>'");
                 return false;
             }
             LangExpr *se = NULL, *oe = NULL;
@@ -2305,10 +2308,10 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 return false;
             }
             if (expr_has_symbol(se)) {
-                diag_error_at(a->file, v[colon].line, v[colon].col,
-                              "far pointer segment must be a constant "
-                              "(0..0xFFFF); a label's value is an address, "
-                              "not a segment selector");
+                diag_error_c_at("AS067", a->file, v[colon].line, v[colon].col,
+                                "far pointer segment must be a constant "
+                                "(0..0xFFFF); a label's value is an address, "
+                                "not a segment selector");
                 lang_expr_free(se);
                 lang_expr_free(oe);
                 return false;
@@ -2320,9 +2323,9 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
     }
     if (op->far) {
-        diag_error_at(a->file, v[0].line, v[0].col,
-                      "'far' requires a memory operand or a "
-                      "<segment>:<offset> pointer");
+        diag_error_c_at("AS058", a->file, v[0].line, v[0].col,
+                        "'far' requires a memory operand or a "
+                        "<segment>:<offset> pointer");
         return false;
     }
     LangExpr *e = NULL;
@@ -2356,8 +2359,8 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
             j++;
         }
         if (j >= n) {
-            diag_error_at(a->file, v[i].line, v[i].col,
-                          "unterminated decorator");
+            diag_error_c_at("AS068", a->file, v[i].line, v[i].col,
+                            "unterminated decorator");
             return false;
         }
         buf[blen] = '\0';
@@ -2365,8 +2368,8 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
 
         if (strcasecmp(buf, "z") == 0) {
             if (seen_z) {
-                diag_error_at(a->file, t->line, t->col,
-                              "duplicate '{z}' decorator");
+                diag_error_c_at("AS069", a->file, t->line, t->col,
+                                "duplicate '{z}' decorator");
                 return false;
             }
             seen_z = true;
@@ -2379,33 +2382,33 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
                 bcst_n = (buf[3] - '0') * 10 + (buf[4] - '0');
             }
             if (bcst_n == 0 || op->bcst) {
-                diag_error_at(a->file, t->line, t->col,
-                              "invalid or duplicate broadcast decorator "
-                              "'{%s}'",
-                              buf);
+                diag_error_c_at("AS070", a->file, t->line, t->col,
+                                "invalid or duplicate broadcast decorator "
+                                "'{%s}'",
+                                buf);
                 return false;
             }
             op->bcst = bcst_n;
         } else if ((buf[0] == 'k' || buf[0] == 'K') && buf[1] >= '1' &&
                    buf[1] <= '7' && buf[2] == '\0') {
             if (seen_mask) {
-                diag_error_at(a->file, t->line, t->col,
-                              "duplicate mask decorator");
+                diag_error_c_at("AS071", a->file, t->line, t->col,
+                                "duplicate mask decorator");
                 return false;
             }
             seen_mask = true;
             op->mask = buf[1] - '0';
         } else if (strcasecmp(buf, "k0") == 0) {
-            diag_error_at(a->file, t->line, t->col,
-                          "'{k0}' is not a valid mask operand");
+            diag_error_c_at("AS072", a->file, t->line, t->col,
+                            "'{k0}' is not a valid mask operand");
             return false;
         } else if (strcasecmp(buf, "rn-sae") == 0 ||
                    strcasecmp(buf, "rd-sae") == 0 ||
                    strcasecmp(buf, "ru-sae") == 0 ||
                    strcasecmp(buf, "rz-sae") == 0) {
             if (op->rc) {
-                diag_error_at(a->file, t->line, t->col,
-                              "duplicate rounding decorator");
+                diag_error_c_at("AS073", a->file, t->line, t->col,
+                                "duplicate rounding decorator");
                 return false;
             }
             op->rc = (buf[1] == 'n' || buf[1] == 'N')   ? 1
@@ -2414,21 +2417,22 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
                                                         : 4;
         } else if (strcasecmp(buf, "sae") == 0) {
             if (op->rc) {
-                diag_error_at(a->file, t->line, t->col,
-                              "duplicate rounding decorator");
+                diag_error_c_at("AS073", a->file, t->line, t->col,
+                                "duplicate rounding decorator");
                 return false;
             }
             op->rc = 5;
         } else {
-            diag_error_at(a->file, t->line, t->col, "unknown decorator '{%s}'",
-                          buf);
+                        diag_error_c_at("AS074", a->file, t->line, t->col,
+                                        "unknown decorator '{%s}'",
+                                        buf);
             return false;
         }
         i = j + 1;
     }
     if (seen_z && !seen_mask) {
-        diag_error_at(a->file, v[*pi].line, v[*pi].col,
-                      "'{z}' requires a mask '{k1}'..'{k7}'");
+        diag_error_c_at("AS075", a->file, v[*pi].line, v[*pi].col,
+                        "'{z}' requires a mask '{k1}'..'{k7}'");
         return false;
     }
     op->zeroing = seen_z;
@@ -2550,8 +2554,8 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             me->disp = (uint64_t)v;
             if (!me->has_reloc && (pass2 || !has_sym) &&
                 !value_fits(v, 16, false)) {
-                diag_error_at(a->file, m->line, m->col,
-                              "address %" PRId64 " is not 16-bit", v);
+                diag_error_c_at("AS076", a->file, m->line, m->col,
+                                "address %" PRId64 " is not 16-bit", v);
                 return false;
             }
             return true;
@@ -2568,9 +2572,9 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         }
         if (dl == 2 && !me->has_reloc && (!has_sym || pass2) &&
             !disp_fits(v, 16)) {
-            diag_error_at(a->file, m->line, m->col,
-                          "displacement %" PRId64 " out of range for disp16",
-                          v);
+            diag_error_c_at("AS077", a->file, m->line, m->col,
+                            "displacement %" PRId64 " out of range for disp16",
+                            v);
             return false;
         }
         me->disp_len = dl;
@@ -2591,8 +2595,8 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         me->disp = (uint64_t)v;
         if (!me->has_reloc && (pass2 || !has_sym)) {
             if (!value_fits(v, 32, true)) {
-                diag_error_at(a->file, m->line, m->col,
-                              "address %" PRId64 " is not 32-bit", v);
+                diag_error_c_at("AS078", a->file, m->line, m->col,
+                                "address %" PRId64 " is not 32-bit", v);
                 return false;
             }
         }
@@ -2619,14 +2623,14 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     }
 
     if (dl == 1 && !fits8) {
-        diag_error_at(a->file, m->line, m->col,
-                      "displacement %" PRId64 " out of range for disp8", v);
+        diag_error_c_at("AS079", a->file, m->line, m->col,
+                        "displacement %" PRId64 " out of range for disp8", v);
         return false;
     }
     if (dl == 4 && !me->has_reloc && (!has_sym || pass2) &&
         !value_fits(v, 32, true)) {
-        diag_error_at(a->file, m->line, m->col,
-                      "displacement %" PRId64 " out of range for disp32", v);
+        diag_error_c_at("AS080", a->file, m->line, m->col,
+                        "displacement %" PRId64 " out of range for disp32", v);
         return false;
     }
 
@@ -2665,9 +2669,9 @@ static bool expect_nops(Asm *a, const char *mn, int got, int want, int line,
     if (got == want) {
         return true;
     }
-    diag_error_at(a->file, line, col,
-                  "instruction '%s' expects %d operand%s, got %d", mn, want,
-                  want == 1 ? "" : "s", got);
+    diag_error_c_at("AS081", a->file, line, col,
+                    "instruction '%s' expects %d operand%s, got %d", mn, want,
+                    want == 1 ? "" : "s", got);
     return false;
 }
 
@@ -2908,17 +2912,17 @@ static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
      * 而是整个操作码空间都不存在（SDM Vol.2 的 one-byte/two-byte 分界），
      * 所以用专门文案说清原因，而不是报一个用户没听过的扩展名。 */
     if (feat == CPU_FEAT_I286) {
-        diag_error_at(a->file, line, col,
-                      "instruction '%s' requires 80286 or later "
-                      "(0F-prefixed opcodes do not exist on the 8086)",
-                      mn);
+        diag_error_c_at("AS082", a->file, line, col,
+                        "instruction '%s' requires 80286 or later "
+                        "(0F-prefixed opcodes do not exist on the 8086)",
+                        mn);
         return false;
     }
-    diag_error_at(a->file, line, col,
-                  "instruction '%s' requires %s, which is not enabled by cpu "
-                  "'%s'",
-                  mn, cpu_feat_name(feat, feat_name, sizeof feat_name),
-                  a->cpu_name);
+    diag_error_c_at("AS083", a->file, line, col,
+                    "instruction '%s' requires %s, which is not enabled by cpu "
+                    "'%s'",
+                    mn, cpu_feat_name(feat, feat_name, sizeof feat_name),
+                    a->cpu_name);
     return false;
 }
 
@@ -2932,16 +2936,16 @@ static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
     /* i386 沿用 TC-017 冻结的文案（fs/gs 的断言依赖它）；其余层级
      * （如 cr8 的 x86-64）按能力显示名报，不能都说成 80386。 */
     if (r->cpu == CPU_FEAT_I386) {
-        diag_error_at(a->file, line, col,
-                      "register '%s' requires 80386 or later", r->name);
+        diag_error_c_at("AS084", a->file, line, col,
+                        "register '%s' requires 80386 or later", r->name);
     } else {
         char feat_name[192];
-        diag_error_at(a->file, line, col,
-                      "register '%s' requires %s, which is not enabled by "
-                      "cpu '%s'",
-                      r->name,
-                      cpu_feat_name(r->cpu, feat_name, sizeof feat_name),
-                      a->cpu_name);
+        diag_error_c_at("AS085", a->file, line, col,
+                        "register '%s' requires %s, which is not enabled by "
+                        "cpu '%s'",
+                        r->name,
+                        cpu_feat_name(r->cpu, feat_name, sizeof feat_name),
+                        a->cpu_name);
     }
     return false;
 }
@@ -2951,46 +2955,46 @@ static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
  * 近分支使用 rel16；32 位输出尚未实现，报错而不是静默按 64 位处理。 */
 static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
     if (body == s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "bits requires a value (16 or 64)");
+        diag_error_c_at("AS086", a->file, s->line, s->col,
+                        "bits requires a value (16 or 64)");
         return false;
     }
     const LangTok *t = &s->v[body];
     int64_t        v = 0;
 
     if (body + 1 != s->n) {
-        diag_error_at(a->file, s->v[body + 1].line, s->v[body + 1].col,
-                      "bits takes exactly one value");
+        diag_error_c_at("AS087", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                        "bits takes exactly one value");
         return false;
     }
     if (t->kind != LANG_TOK_NUMBER || !lang_parse_int(t->text, &v)) {
-        diag_error_at(a->file, t->line, t->col,
-                      "bits requires a numeric value (16, 32 or 64)");
+        diag_error_c_at("AS088", a->file, t->line, t->col,
+                        "bits requires a numeric value (16, 32 or 64)");
         return false;
     }
     if (v != 16 && v != 32 && v != 64) {
-        diag_error_at(a->file, t->line, t->col,
-                      "unsupported bit width %" PRId64 " (use 16, 32 or 64)",
-                      v);
+        diag_error_c_at("AS089", a->file, t->line, t->col,
+                        "unsupported bit width %" PRId64 " (use 16, 32 or 64)",
+                        v);
         return false;
     }
     /* 32 位与 16 位一样只有 flat binary：没有 ELF32 输出格式
      * （ADR-0024 D1，ELF32 是独立的输出格式工作）。win64 是 COFF AMD64，
      * 只有一种位宽（ADR-0045 D2）。 */
     if (v != 64 && a->format == LANG_FMT_ELF64) {
-        diag_error_at(a->file, t->line, t->col,
-                      "bits %" PRId64 " requires flat binary output", v);
+        diag_error_c_at("AS090", a->file, t->line, t->col,
+                        "bits %" PRId64 " requires flat binary output", v);
         return false;
     }
     if (v != 64 && (a->format == LANG_FMT_WIN64 ||
                     a->format == LANG_FMT_MACHO64)) {
-        diag_error_at(a->file, t->line, t->col,
-                      "format '%s' requires bits 64", lang_fmt_name(a->format));
+        diag_error_c_at("AS091", a->file, t->line, t->col,
+                        "format '%s' requires bits 64", lang_fmt_name(a->format));
         return false;
     }
     if (v != 32 && lang_fmt_is_obj32(a->format)) {
-        diag_error_at(a->file, t->line, t->col,
-                      "format '%s' requires bits 32", lang_fmt_name(a->format));
+        diag_error_c_at("AS092", a->file, t->line, t->col,
+                        "format '%s' requires bits 32", lang_fmt_name(a->format));
         return false;
     }
     a->bits = (int)v;
@@ -3001,7 +3005,7 @@ static bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
     char name[64];
 
     if (!cpu_name_from_stmt(s, body, name, sizeof name)) {
-        diag_error_at(a->file, s->line, s->col, "cpu requires a name");
+        diag_error_c_at("AS093", a->file, s->line, s->col, "cpu requires a name");
         return false;
     }
     if (cpu_name_eq(name, "all")) {
@@ -3015,12 +3019,14 @@ static bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
         d = cpu_isa_lookup(name);
     }
     if (!d) {
-        diag_error_at(a->file, s->line, s->col, "unknown cpu name '%s'", name);
+                diag_error_c_at("AS094", a->file, s->line, s->col,
+                                "unknown cpu name '%s'",
+                                name);
         return false;
     }
     if (d->max_bits < (unsigned)a->bits) {
-        diag_error_at(a->file, s->line, s->col,
-                      "cpu '%s' cannot execute %d-bit code", d->name, a->bits);
+        diag_error_c_at("AS095", a->file, s->line, s->col,
+                        "cpu '%s' cannot execute %d-bit code", d->name, a->bits);
         return false;
     }
     a->cpu_restricted = true;
@@ -5995,57 +6001,57 @@ static void report_operand_class(Asm *a, const InsnDef *d, int type,
     const InsnOpDesc *bd = &INSN_OP_DESCS[type];
     switch (cls) {
     case OPE_IMM8:
-        diag_error_at(a->file, op->line, op->col,
-                      "instruction requires an 8-bit immediate operand");
+        diag_error_c_at("AS096", a->file, op->line, op->col,
+                        "instruction requires an 8-bit immediate operand");
         return;
     case OPE_ST:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an x87 stack register",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS097", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an x87 stack register",
+                        pos + 1, d->mn);
         return;
     case OPE_ST0:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be st(0)", pos + 1, d->mn);
+        diag_error_c_at("AS098", a->file, op->line, op->col,
+                        "operand %d of '%s' must be st(0)", pos + 1, d->mn);
         return;
     case OPE_AX:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be 'ax'", pos + 1, d->mn);
+        diag_error_c_at("AS099", a->file, op->line, op->col,
+                        "operand %d of '%s' must be 'ax'", pos + 1, d->mn);
         return;
     case OPE_CL:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be 'cl'", pos + 1, d->mn);
+        diag_error_c_at("AS100", a->file, op->line, op->col,
+                        "operand %d of '%s' must be 'cl'", pos + 1, d->mn);
         return;
     case OPE_AL:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be 'al'", pos + 1, d->mn);
+        diag_error_c_at("AS101", a->file, op->line, op->col,
+                        "operand %d of '%s' must be 'al'", pos + 1, d->mn);
         return;
     case OPE_IMM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an immediate operand",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS102", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an immediate operand",
+                        pos + 1, d->mn);
         return;
     case OPE_MEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a memory operand",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS103", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a memory operand",
+                        pos + 1, d->mn);
         return;
     case OPE_VEC_REGMEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm or ymm register or "
-                      "a memory operand",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS104", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an xmm or ymm register or "
+                        "a memory operand",
+                        pos + 1, d->mn);
         return;
     case OPE_GPR:
         /* reg_w 的单位是字节，文案要的是位——漏了 * 8 会印出「2-bit」。 */
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a %d-bit general register",
-                      pos + 1, d->mn, bd->reg_w * 8);
+        diag_error_c_at("AS105", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a %d-bit general register",
+                        pos + 1, d->mn, bd->reg_w * 8);
         return;
     case OPE_GPR_RANGE:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a 16/32/64-bit general "
-                      "register",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS106", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a 16/32/64-bit general "
+                        "register",
+                        pos + 1, d->mn);
         return;
     case OPE_GPR_REGMEM:
     case OPE_GPR_REGMEM_RANGE:
@@ -6060,93 +6066,93 @@ static void report_operand_class(Asm *a, const InsnDef *d, int type,
                                       "size"
                                     : " or a memory operand";
         if (cls == OPE_GPR_REGMEM_RANGE) {
-            diag_error_at(a->file, op->line, op->col,
-                          "operand %d of '%s' must be a 16/32/64-bit general "
-                          "register%s",
-                          pos + 1, d->mn, alt);
+            diag_error_c_at("AS106", a->file, op->line, op->col,
+                            "operand %d of '%s' must be a 16/32/64-bit general "
+                            "register%s",
+                            pos + 1, d->mn, alt);
         } else {
-            diag_error_at(a->file, op->line, op->col,
-                          "operand %d of '%s' must be a %d-bit general "
-                          "register%s",
-                          pos + 1, d->mn, bd->reg_w * 8, alt);
+            diag_error_c_at("AS105", a->file, op->line, op->col,
+                            "operand %d of '%s' must be a %d-bit general "
+                            "register%s",
+                            pos + 1, d->mn, bd->reg_w * 8, alt);
         }
         return;
     }
     case OPE_VEC_MEM:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm register or a "
-                      "memory operand",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS107", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an xmm register or a "
+                        "memory operand",
+                        pos + 1, d->mn);
         return;
     case OPE_VEC: { /* 期望宽度：描述符固定宽度优先，其次共享向量宽度 */
         int want = bd->reg_w ? bd->reg_w : want_vw;
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a %s register",
-                      pos + 1, d->mn,
-                      want == 64 ? "zmm" : (want == 32 ? "ymm" : "xmm"));
+        diag_error_c_at("AS108", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a %s register",
+                        pos + 1, d->mn,
+                        want == 64 ? "zmm" : (want == 32 ? "ymm" : "xmm"));
         return;
     }
     case OPE_VEC3:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm, ymm or zmm "
-                      "register",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS109", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an xmm, ymm or zmm "
+                        "register",
+                        pos + 1, d->mn);
         return;
     case OPE_KREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a mask register",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS110", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a mask register",
+                        pos + 1, d->mn);
         return;
     case OPE_SREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a segment register "
-                      "(es, cs, ss or ds)",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS111", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a segment register "
+                        "(es, cs, ss or ds)",
+                        pos + 1, d->mn);
         return;
     case OPE_CREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a control register "
-                      "(cr0, cr2-cr4 or cr8)",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS112", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a control register "
+                        "(cr0, cr2-cr4 or cr8)",
+                        pos + 1, d->mn);
         return;
     case OPE_DREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a debug register "
-                      "(dr0-dr7)",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS113", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a debug register "
+                        "(dr0-dr7)",
+                        pos + 1, d->mn);
         return;
     case OPE_TREG:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a test register "
-                      "(tr3-tr7)",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS114", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a test register "
+                        "(tr3-tr7)",
+                        pos + 1, d->mn);
         return;
     case OPE_MMX:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an mm register or a %d-byte "
-                      "memory operand",
-                      pos + 1, d->mn, bd->mem_w > 0 ? bd->mem_w : 8);
+        diag_error_c_at("AS115", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an mm register or a %d-byte "
+                        "memory operand",
+                        pos + 1, d->mn, bd->mem_w > 0 ? bd->mem_w : 8);
         return;
     case OPE_VSIB:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a memory operand with a "
-                      "%s vector index (e.g. [rax+%s2])",
-                      pos + 1, d->mn,
-                      bd->idx_w == 64 ? "zmm"
-                                      : (bd->idx_w == 32 ? "ymm" : "xmm"),
-                      bd->idx_w == 64 ? "zmm"
-                                      : (bd->idx_w == 32 ? "ymm" : "xmm"));
+        diag_error_c_at("AS116", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a memory operand with a "
+                        "%s vector index (e.g. [rax+%s2])",
+                        pos + 1, d->mn,
+                        bd->idx_w == 64 ? "zmm"
+                        : (bd->idx_w == 32 ? "ymm" : "xmm"),
+                        bd->idx_w == 64 ? "zmm"
+                        : (bd->idx_w == 32 ? "ymm" : "xmm"));
         return;
     case OPE_FARPTR:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be a '<segment>:<offset>' "
-                      "far pointer",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS117", a->file, op->line, op->col,
+                        "operand %d of '%s' must be a '<segment>:<offset>' "
+                        "far pointer",
+                        pos + 1, d->mn);
         return;
     default:
-        diag_error_at(a->file, op->line, op->col,
-                      "operand %d of '%s' must be an xmm or ymm register",
-                      pos + 1, d->mn);
+        diag_error_c_at("AS118", a->file, op->line, op->col,
+                        "operand %d of '%s' must be an xmm or ymm register",
+                        pos + 1, d->mn);
         return;
     }
 }
@@ -6165,15 +6171,16 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
                             : bd->size_hint == OPH_BYTE  ? "byte"
                             : bd->size_hint == OPH_DWORD ? "dword"
                                                          : "dword or qword";
-        diag_error_at(a->file, op->line, op->col,
-                      "operand size required for '%s' (add %s)", d->mn,
-                      sizes);
+        diag_error_c_at("AS119", a->file, op->line, op->col,
+                        "operand size required for '%s' (add %s)", d->mn,
+                        sizes);
         return;
     }
     if (best_tag == MATCH_WIDTH) {
         if (op->kind == OP_MEM) {
-            diag_error_at(a->file, line, col, "operand size mismatch in '%s'",
-                          d->mn);
+                        diag_error_c_at("AS120", a->file, line, col,
+                                        "operand size mismatch in '%s'",
+                                        d->mn);
             return;
         }
         /* 寄存器侧的宽度冲突：与类别不符同源，只换一列诊断类别，并把
@@ -6262,7 +6269,9 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     if (strcasecmp(mn, "lmsw") == 0) {
         return enc_desc_rm(a, ol, mn, true, 6, false, b, line, col);
     }
-    diag_error_at(a->file, mline, mcol, "unsupported instruction '%s'", mn);
+        diag_error_c_at("AS121", a->file, mline, mcol,
+                        "unsupported instruction '%s'",
+                        mn);
     return false;
 }
 
@@ -6289,8 +6298,8 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
             continue;
         }
         if (k == 0) {
-            diag_error_at(a->file, v[s].line, v[s].col,
-                          "decorator must follow an operand");
+            diag_error_c_at("AS122", a->file, v[s].line, v[s].col,
+                            "decorator must follow an operand");
             return false;
         }
         at = k;
@@ -6307,20 +6316,20 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
         return false;
     }
     if (i != end) {
-        diag_error_at(a->file, v[i].line, v[i].col,
-                      "unexpected token in decorator");
+        diag_error_c_at("AS123", a->file, v[i].line, v[i].col,
+                        "unexpected token in decorator");
         return false;
     }
     if (!dec.rc) {
-        diag_error_at(a->file, v[start].line, v[start].col,
-                      "only a rounding or SAE decorator may stand alone; "
-                      "masks and broadcasts must follow an operand");
+        diag_error_c_at("AS124", a->file, v[start].line, v[start].col,
+                        "only a rounding or SAE decorator may stand alone; "
+                        "masks and broadcasts must follow an operand");
         return false;
     }
     for (size_t k = at + 1; k < count; k++) {
         if (is_punct(&v[sl[k].start], "{")) {
-            diag_error_at(a->file, v[start].line, v[start].col,
-                          "duplicate rounding decorator");
+            diag_error_c_at("AS073", a->file, v[start].line, v[start].col,
+                            "duplicate rounding decorator");
             return false;
         }
     }
@@ -6357,7 +6366,7 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
                                     &tail_line, &tail_col);
     }
     if (ok && count > 4) {
-        diag_error_at(a->file, s->line, s->col, "too many operands");
+        diag_error_c_at("AS125", a->file, s->line, s->col, "too many operands");
         ok = false;
     }
     if (ok) {
@@ -6372,8 +6381,8 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     }
     if (ok && tail_rc) {
         if (out->ops[0].rc) {
-            diag_error_at(a->file, tail_line, tail_col,
-                          "duplicate rounding decorator");
+            diag_error_c_at("AS073", a->file, tail_line, tail_col,
+                            "duplicate rounding decorator");
             ok = false;
         } else {
             out->ops[0].rc = tail_rc;
@@ -6512,8 +6521,8 @@ static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
         int64_t  lo = -(int64_t)(1ULL << (bits - 1));
         uint64_t hi = (1ULL << bits) - 1;
         if (v < lo || (v >= 0 && (uint64_t)v > hi)) {
-            diag_error_at(a->file, line, col,
-                          "value %" PRId64 " out of range for %s", v, dir);
+            diag_error_c_at("AS023", a->file, line, col,
+                            "value %" PRId64 " out of range for %s", v, dir);
             return false;
         }
     }
@@ -6578,9 +6587,9 @@ static void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
 /* nobits 节不允许产生文件字节（D10；resb/align 填充除外，已特殊处理）。 */
 static bool check_nobits_write(Asm *a, int line, int col) {
     if (a->pass == 2 && a->secs[a->cur].type == LANG_SEC_NOBITS) {
-        diag_error_at(a->file, line, col,
-                      "cannot emit data in nobits section '%s'",
-                      a->secs[a->cur].name);
+        diag_error_c_at("AS126", a->file, line, col,
+                        "cannot emit data in nobits section '%s'",
+                        a->secs[a->cur].name);
         return false;
     }
     return true;
@@ -6595,8 +6604,8 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     size_t count = 0;
 
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "%s requires at least one operand", dir);
+        diag_error_c_at("AS127", a->file, s->line, s->col,
+                        "%s requires at least one operand", dir);
         return false;
     }
     if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
@@ -6695,7 +6704,9 @@ static bool is_res_directive(const char *head) {
 static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
                     int width) {
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col, "%s requires a count", dir);
+                diag_error_c_at("AS128", a->file, s->line, s->col,
+                                "%s requires a count",
+                                dir);
         return false;
     }
     LangExpr *expr = NULL;
@@ -6703,8 +6714,8 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     if (expr_has_symbol(expr)) {
-        diag_error_at(a->file, s->line, s->col,
-                      "%s count must be a constant expression", dir);
+        diag_error_c_at("AS129", a->file, s->line, s->col,
+                        "%s count must be a constant expression", dir);
         lang_expr_free(expr);
         return false;
     }
@@ -6715,11 +6726,15 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     if (count < 0) {
-        diag_error_at(a->file, s->line, s->col, "negative %s count", dir);
+                diag_error_c_at("AS130", a->file, s->line, s->col,
+                                "negative %s count",
+                                dir);
         return false;
     }
     if ((uint64_t)count > UINT64_MAX / (uint64_t)width) {
-        diag_error_at(a->file, s->line, s->col, "%s count is too large", dir);
+                diag_error_c_at("AS131", a->file, s->line, s->col,
+                                "%s count is too large",
+                                dir);
         return false;
     }
     uint64_t total = (uint64_t)count * (uint64_t)width;
@@ -6735,8 +6750,8 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
 /* align <n>[, <fill>]：按段内偏移对齐到 2 的幂；默认填充 0x00。 */
 static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "align requires an alignment");
+        diag_error_c_at("AS132", a->file, s->line, s->col,
+                        "align requires an alignment");
         return false;
     }
     Slice *slices = NULL;
@@ -6746,8 +6761,8 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     if (count > 2) {
-        diag_error_at(a->file, s->line, s->col,
-                      "align takes at most two operands");
+        diag_error_c_at("AS133", a->file, s->line, s->col,
+                        "align takes at most two operands");
         free(slices);
         return false;
     }
@@ -6760,8 +6775,8 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
         goto done;
     }
     if (expr_has_symbol(nexpr)) {
-        diag_error_at(a->file, s->line, s->col,
-                      "align argument must be a constant power of two");
+        diag_error_c_at("AS134", a->file, s->line, s->col,
+                        "align argument must be a constant power of two");
         goto done;
     }
     int64_t n;
@@ -6769,8 +6784,8 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
         goto done;
     }
     if (n <= 0 || (n & (n - 1)) != 0) {
-        diag_error_at(a->file, s->line, s->col,
-                      "align argument must be a positive power of two");
+        diag_error_c_at("AS135", a->file, s->line, s->col,
+                        "align argument must be a positive power of two");
         goto done;
     }
 
@@ -6784,10 +6799,10 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
             goto done;
         }
         if (a->pass == 2 && !value_fits(fill, 8, false)) {
-            diag_error_at(a->file, s->line, s->col,
-                          "align fill value %" PRId64
-                          " out of range for byte",
-                          fill);
+            diag_error_c_at("AS136", a->file, s->line, s->col,
+                            "align fill value %" PRId64
+                            " out of range for byte",
+                            fill);
             goto done;
         }
     }
@@ -6822,9 +6837,9 @@ done:
 static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
                             uint64_t *out) {
     if (lang_fmt_is_obj(a->format) && expr_has_symbol(e)) {
-        diag_error_at(a->file, e->line, e->col,
-                      "symbol reference is not allowed in float/double "
-                      "initializers");
+        diag_error_c_at("AS137", a->file, e->line, e->col,
+                        "symbol reference is not allowed in float/double "
+                        "initializers");
         return false;
     }
     const LangExpr *lit = e;
@@ -6844,10 +6859,10 @@ static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
             float f = strtof(lit->u.text, &end);
             if (end == lit->u.text || *end != '\0' || errno == ERANGE ||
                 !(f <= FLT_MAX && f >= -FLT_MAX)) {
-                diag_error_at(a->file, lit->line, lit->col,
-                              "floating-point constant '%s' out of range for "
-                              "float",
-                              lit->u.text);
+                diag_error_c_at("AS138", a->file, lit->line, lit->col,
+                                "floating-point constant '%s' out of range for "
+                                "float",
+                                lit->u.text);
                 return false;
             }
             if (neg) {
@@ -6860,10 +6875,10 @@ static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
             double d = strtod(lit->u.text, &end);
             if (end == lit->u.text || *end != '\0' || errno == ERANGE ||
                 !(d <= DBL_MAX && d >= -DBL_MAX)) {
-                diag_error_at(a->file, lit->line, lit->col,
-                              "floating-point constant '%s' out of range for "
-                              "double",
-                              lit->u.text);
+                diag_error_c_at("AS139", a->file, lit->line, lit->col,
+                                "floating-point constant '%s' out of range for "
+                                "double",
+                                lit->u.text);
                 return false;
             }
             if (neg) {
@@ -6919,8 +6934,8 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
     size_t count = 0;
 
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "%s requires at least one operand", dir);
+        diag_error_c_at("AS127", a->file, s->line, s->col,
+                        "%s requires at least one operand", dir);
         return false;
     }
     if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
@@ -6959,25 +6974,26 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
 
 static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     if (lang_fmt_is_obj(a->format)) {
-        diag_error_at(a->file, s->line, s->col,
-                      "org requires flat binary output");
+        diag_error_c_at("AS140", a->file, s->line, s->col,
+                        "org requires flat binary output");
         return false;
     }
     if (a->pass == 2) {
         return true; /* org 已在第一趟处理 */
     }
     if (a->seen_org) {
-        diag_error_at(a->file, s->line, s->col, "duplicate org directive");
+                diag_error_c_at("AS141", a->file, s->line, s->col,
+                                "duplicate org directive");
         return false;
     }
     if (a->seen_stmt) {
-        diag_error_at(a->file, s->line, s->col,
-                      "org must be the first assembly statement");
+        diag_error_c_at("AS142", a->file, s->line, s->col,
+                        "org must be the first assembly statement");
         return false;
     }
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "org requires an expression");
+        diag_error_c_at("AS143", a->file, s->line, s->col,
+                        "org requires an expression");
         return false;
     }
     LangExpr *expr = NULL;
@@ -6985,8 +7001,8 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     if (expr_has_symbol(expr)) {
-        diag_error_at(a->file, s->line, s->col,
-                      "org requires a constant expression");
+        diag_error_c_at("AS144", a->file, s->line, s->col,
+                        "org requires a constant expression");
         lang_expr_free(expr);
         return false;
     }
@@ -7035,9 +7051,9 @@ static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
         }
         if (strcasecmp(t, "progbits") == 0 || strcasecmp(t, "nobits") == 0) {
             if (*seen_type) {
-                diag_error_at(a->file, line, col,
-                              "section type attributes 'progbits' and "
-                              "'nobits' are mutually exclusive");
+                diag_error_c_at("AS145", a->file, line, col,
+                                "section type attributes 'progbits' and "
+                                "'nobits' are mutually exclusive");
                 return false;
             }
             *seen_type = true;
@@ -7045,8 +7061,9 @@ static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
                                                    : LANG_SEC_NOBITS;
             return true;
         }
-        diag_error_at(a->file, line, col, "unknown section attribute '%s'",
-                      v[0].text);
+                diag_error_c_at("AS146", a->file, line, col,
+                                "unknown section attribute '%s'",
+                                v[0].text);
         return false;
     }
     if (n == 3 && v[0].kind == LANG_TOK_IDENT &&
@@ -7057,19 +7074,19 @@ static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
         }
         int64_t av;
         if (!lang_parse_int(v[2].text, &av) || av <= 0 || (av & (av - 1)) != 0) {
-            diag_error_at(a->file, line, col,
-                          "section align must be a positive power of two");
+            diag_error_c_at("AS147", a->file, line, col,
+                            "section align must be a positive power of two");
             return false;
         }
         *seen_align = true;
         *align = (uint64_t)av;
         return true;
     }
-    diag_error_at(a->file, line, col, "unknown section attribute");
+    diag_error_c_at("AS146", a->file, line, col, "unknown section attribute");
     return false;
 dup:
-    diag_error_at(a->file, line, col, "duplicate section attribute '%s'",
-                  v[0].text);
+    diag_error_c_at("AS148", a->file, line, col, "duplicate section attribute '%s'",
+                    v[0].text);
     return false;
 }
 
@@ -7088,7 +7105,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         name = namebuf;
         body += 2;
     } else {
-        diag_error_at(a->file, s->line, s->col, "section requires a name");
+                diag_error_c_at("AS149", a->file, s->line, s->col,
+                                "section requires a name");
         return false;
     }
 
@@ -7099,9 +7117,9 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     bool has_attrs = body < n && is_punct(&v[body], "(");
     if (has_attrs) {
         if (!lang_fmt_is_obj(a->format)) {
-            diag_error_at(a->file, s->line, s->col,
-                          "section attributes require an object format "
-                          "(elf64, win64, macho64, elf32, win32 or macho32)");
+            diag_error_c_at("AS150", a->file, s->line, s->col,
+                            "section attributes require an object format "
+                            "(elf64, win64, macho64, elf32, win32 or macho32)");
             return false;
         }
         size_t close = body + 1;
@@ -7116,8 +7134,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             }
         }
         if (close == n) {
-            diag_error_at(a->file, s->line, s->col,
-                          "unterminated section attribute list");
+            diag_error_c_at("AS151", a->file, s->line, s->col,
+                            "unterminated section attribute list");
             return false;
         }
         Slice *slices = NULL;
@@ -7140,13 +7158,13 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
         if (close + 1 != n) {
-            diag_error_at(a->file, v[close + 1].line, v[close + 1].col,
-                          "unexpected token after section attributes");
+            diag_error_c_at("AS152", a->file, v[close + 1].line, v[close + 1].col,
+                            "unexpected token after section attributes");
             return false;
         }
     } else if (body != n) {
-        diag_error_at(a->file, v[body].line, v[body].col,
-                      "unexpected token after section name");
+        diag_error_c_at("AS153", a->file, v[body].line, v[body].col,
+                        "unexpected token after section name");
         return false;
     }
 
@@ -7161,8 +7179,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             a->secs[idx].attrs_declared = has_attrs;
         }
     } else if (has_attrs && a->pass == 1) {
-        diag_error_at(a->file, s->line, s->col,
-                      "section '%s' attributes already declared", name);
+        diag_error_c_at("AS154", a->file, s->line, s->col,
+                        "section '%s' attributes already declared", name);
         return false;
     }
     a->cur = idx;
@@ -7312,17 +7330,17 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     const char *dir = is_global ? "global" : "extern";
 
     if (!lang_fmt_is_obj(a->format)) {
-        diag_error_at(a->file, s->line, s->col,
-                      "'%s' requires an object format "
-                      "(elf64, win64, macho64, elf32, win32 or macho32)", dir);
+        diag_error_c_at("AS155", a->file, s->line, s->col,
+                        "'%s' requires an object format "
+                        "(elf64, win64, macho64, elf32, win32 or macho32)", dir);
         return false;
     }
     if (a->pass == 2) {
         return true;
     }
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "%s requires a list of symbol names", dir);
+        diag_error_c_at("AS156", a->file, s->line, s->col,
+                        "%s requires a list of symbol names", dir);
         return false;
     }
     const LangTok *merged = NULL;
@@ -7339,8 +7357,8 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     for (size_t k = 0; ok && k < count; k++) {
         const LangTok *t = &merged[slices[k].start];
         if (slices[k].len != 1 || t->kind != LANG_TOK_IDENT) {
-            diag_error_at(a->file, t->line, t->col,
-                          "%s requires a list of symbol names", dir);
+            diag_error_c_at("AS156", a->file, t->line, t->col,
+                            "%s requires a list of symbol names", dir);
             ok = false;
             break;
         }
@@ -7399,17 +7417,17 @@ static TypeDecl *type_decl_find(TypeDecl *arr, size_t n, const char *name) {
  * 第一趟收集，第二趟空操作（符号存在性在第一趟末统一校验）。 */
 static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
     if (!lang_fmt_is_obj(a->format)) {
-        diag_error_at(a->file, s->line, s->col,
-                      "'type' requires an object format "
-                      "(elf64, win64, macho64, elf32, win32 or macho32)");
+        diag_error_c_at("AS157", a->file, s->line, s->col,
+                        "'type' requires an object format "
+                        "(elf64, win64, macho64, elf32, win32 or macho32)");
         return false;
     }
     if (a->pass == 2) {
         return true;
     }
     if (body >= s->n) {
-        diag_error_at(a->file, s->line, s->col,
-                      "type requires a symbol name and a type");
+        diag_error_c_at("AS158", a->file, s->line, s->col,
+                        "type requires a symbol name and a type");
         return false;
     }
     const LangTok *merged = NULL;
@@ -7427,18 +7445,18 @@ static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
     if (m != 2 || merged[0].kind != LANG_TOK_IDENT ||
         merged[1].kind != LANG_TOK_IDENT) {
         const LangTok *at = m > 0 ? &merged[m - 1] : &s->v[s->n - 1];
-        diag_error_at(a->file, at->line, at->col,
-                      "type requires a symbol name and a type");
+        diag_error_c_at("AS158", a->file, at->line, at->col,
+                        "type requires a symbol name and a type");
         ok = false;
     } else if (strcasecmp(merged[1].text, "function") == 0) {
         kind = LANG_SYM_FUNC;
     } else if (strcasecmp(merged[1].text, "object") == 0) {
         kind = LANG_SYM_OBJECT;
     } else {
-        diag_error_at(a->file, merged[1].line, merged[1].col,
-                      "unknown symbol type '%s'; expected 'function' "
-                      "or 'object'",
-                      merged[1].text);
+        diag_error_c_at("AS159", a->file, merged[1].line, merged[1].col,
+                        "unknown symbol type '%s'; expected 'function' "
+                        "or 'object'",
+                        merged[1].text);
         ok = false;
     }
     if (ok) {
@@ -7447,9 +7465,9 @@ static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
                                             nm->text);
         if (dup) {
             if (dup->type != kind) {
-                diag_error_at(a->file, nm->line, nm->col,
-                              "symbol '%s' already has type '%s'", nm->text,
-                              sym_type_name(dup->type));
+                diag_error_c_at("AS160", a->file, nm->line, nm->col,
+                                "symbol '%s' already has type '%s'", nm->text,
+                                sym_type_name(dup->type));
                 ok = false;
             }
         } else {
@@ -7480,27 +7498,27 @@ static bool asm_validate_decls(Asm *a) {
     for (size_t i = 0; i < a->n_globals; i++) {
         const char *name = a->global_decls[i].name;
         if (decl_find(a->extern_decls, a->n_externs, name)) {
-            diag_error_at(a->file, a->global_decls[i].line,
-                          a->global_decls[i].col,
-                          "symbol '%s' is declared both global and extern",
-                          name);
+            diag_error_c_at("AS161", a->file, a->global_decls[i].line,
+                            a->global_decls[i].col,
+                            "symbol '%s' is declared both global and extern",
+                            name);
             ok = false;
             continue;
         }
         if (!lang_symtab_find(&a->syms, name)) {
-            diag_error_at(a->file, a->global_decls[i].line,
-                          a->global_decls[i].col,
-                          "global symbol '%s' is not defined", name);
+            diag_error_c_at("AS162", a->file, a->global_decls[i].line,
+                            a->global_decls[i].col,
+                            "global symbol '%s' is not defined", name);
             ok = false;
         }
     }
     for (size_t i = 0; i < a->n_externs; i++) {
         const char *name = a->extern_decls[i].name;
         if (lang_symtab_find(&a->syms, name)) {
-            diag_error_at(a->file, a->extern_decls[i].line,
-                          a->extern_decls[i].col,
-                          "extern symbol '%s' is also defined in this file",
-                          name);
+            diag_error_c_at("AS163", a->file, a->extern_decls[i].line,
+                            a->extern_decls[i].col,
+                            "extern symbol '%s' is also defined in this file",
+                            name);
             ok = false;
         }
     }
@@ -7510,9 +7528,9 @@ static bool asm_validate_decls(Asm *a) {
         const char *name = a->type_decls[i].name;
         if (!lang_symtab_find(&a->syms, name) &&
             !decl_find(a->extern_decls, a->n_externs, name)) {
-            diag_error_at(a->file, a->type_decls[i].line,
-                          a->type_decls[i].col,
-                          "type symbol '%s' is not defined", name);
+            diag_error_c_at("AS164", a->file, a->type_decls[i].line,
+                            a->type_decls[i].col,
+                            "type symbol '%s' is not defined", name);
             ok = false;
         }
     }
@@ -7532,9 +7550,9 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
 
     const LangTok *head = &s->v[body];
     if (head->kind != LANG_TOK_IDENT) {
-        diag_error_at(a->file, head->line, head->col,
-                      "expected label, directive or instruction, got '%s'",
-                      head->text);
+        diag_error_c_at("AS165", a->file, head->line, head->col,
+                        "expected label, directive or instruction, got '%s'",
+                        head->text);
         return false;
     }
     if (strcasecmp(head->text, "global") == 0) {
