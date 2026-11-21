@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.138
+version: 0.139
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5820,3 +5820,17 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 会被当成列表分隔符，把后半截拆成独立参数——必须整串加引号
 （`"-DARGS=…;…"`），否则选项根本没传给被测程序，而失败信息只显示
 「regex not found」，看不出是参数没传进去。
+
+### 2026-11-21 补 FR-89：诊断码体系进需求与追溯
+
+诊断码体系做了九个批次（TC-073…084），却一直没有对应的需求行——`FR-41`
+只覆盖「诊断格式：级别、源位置、致命错误处理」，码空间、覆盖率门禁、抑制与
+两个输出侧出口的形态都没有需求出处。补 `FR-89`，六条可验收的口径：码是必需
+契约（11 个前缀、无码路径不存在）、`.def` 是单一数据源、覆盖率与裸 stderr
+是硬门禁、抑制三来源并集且 `error` 不可抑制、抑制是原地丢弃且
+`--show-suppressed` 出 `CL020` 统计、两个出口各有自己的 sink 与前缀。
+
+`07-traceability.md` 同步加行，把 ADR-0056/0057/0058/0059 与实现、测试
+（`test_diag` 124、`gen_diag_codes` 7 条校验、`unit_dbg` 30、8 个 `golden_disasm_*`、
+4 个 `golden_cli_suppress_*`、`golden_cli_show_suppressed`）一一挂上。
+需求总数 87 → **89** 条 FR（含此前未计入 07 的），追溯覆盖 96 条。

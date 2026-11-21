@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -155,6 +155,7 @@ source_of_truth: true
 | FR-43 | 输出文件安全：空输出、重复输出、输入输出同文件、不可写 | 已实现 |
 | FR-66 | 清单（listing）输出：`-l/--list <file>` 逐语句列出源行号、段内地址、机器码字节与规范化源码，含表头与段标记；地址列宽随位宽（16 位 4 位、64 位 8 位），超 8 字节续行；仅限 lang 前端，与 `--emit-asm`/`--dump-tokens` 互斥，不得与二进制输出同文件或同为 stdout | 已实现 |
 | FR-88 | 多错误恢复（ADR-0039）：①词法、语法、执行三层**层内继续、层间不级联**（上一层有错则不进入下一层）；②汇编层第一趟收全后跳出松弛轮，但仍用本轮布局跑第二趟收「值 / 未定义符号」类错误，随后跳过声明校验、global 应用与写出；③一条失败语句只报一条错误，恢复过程不产生次生诊断；④`--max-errors <n>` 控制错误条数上限（默认 20，`0` = 不限制；只作用于 lang 前端，`%` 前端的逐行循环不查上限），达到上限后仍计数但只补一条 `too many errors (limit N), stopping`；⑤合法输入的字节、清单、`--emit-asm` 与 `--dump-tokens` 渲染零变化 | 已实现 |
+| FR-89 | 诊断码体系（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059）：①每条诊断都带 `<两字母阶段前缀><三位序号>` 的码，11 个前缀按模块划分（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`），**无码输出路径不存在**（漏传码由内部码兜底且判红）；②码与级别以 `src/diag_codes.def` 为单一数据源，生成 `docs/diagnostics.md` 与 `src/diag_codes_table.h`，编号连续、前缀已登记；③覆盖率是硬门禁——`diag_*` 调用点必须 100% 带码，且**裸 `fprintf(stderr)` 只允许出现在 `*_sink` 渲染器内**；④`warning`/`note` 可按码或前缀抑制，三来源取并集（`TATUM_SUPPRESS` → 配置 `"suppress"` → `--suppress`），`error` **不可抑制**（指定即 `CL017` 退 2）；⑤抑制是原地丢弃（不输出、不计数、不改退出码），`--show-suppressed` 在运行末尾补一条 `CL020` 统计（按命中的码分档、绕过抑制表）；⑥输出侧两个出口各有自己的 sink 与前缀——`--disasm` 用 `DS` 且坐标是「输入文件 + 字节偏移」，`tatum-dbg` 用 `DB` 且工具级形态为 `tatum-dbg: error[DBxxx]:`（语句级仍是 `<dbg>:<会话序号>: error[ASxxx]:`） | 已实现 |
 
 ### 4.5 工具链与文档
 
