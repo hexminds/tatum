@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.62
+version: 1.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -510,6 +510,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+54. **2026-11-21 修 `syntax` §4.2 与 §8.2 的 `#expr` 矛盾（L0）**：§4.2 举例
+    `db align_up(x, 8) * 2` 说展开结果参与外层表达式，§8.2 却说「普通语句
+    不展开 `#expr` 调用，`db twice(5)` 原样输出」，实测 `db align_up(3, 4) * 2`
+    报 `AS013`（`function calls are not supported in assembly operands`）——
+    三处对不上。**§8.2 是对的**：`#expr` 的求值在宏层，`db`/指令的操作数是
+    汇编器表达式，宏层只做名字替换。实测对照：`db align_up(3, 4) * 2` 失败，
+    而 `#const padded = align_up(3, 4) * 2` + `db padded` 得 `08`——**语义
+    描述没错，是例子写错了层**。改法：§4.2 的例子换成 `#const` 形式并补一句
+    「`#expr` 调用只活在宏层表达式里，进数据伪指令要经 `#const`」；§8.2 补
+    互链与 `db 3 + 1` 的解释（加法由汇编器算）。`test_lang_asm` 里
+    `asm_fail("db foo(1)")` 升级为**断文案**的 `asm_fail_msg`（8657 不变，
+    同一位置换断言）。`test_lang_parser` 的 `#const x = align_up(v, 8) * 2`
+    与 `test_lang_exec` 的 `#const x = twice(5) + 1` 早已覆盖宏层那一侧，
+    不需要新增。
 53. **2026-11-21 数据伪指令的 `trunc(...)` 显式截断（TC-092 / ADR-0061）**：
     上一个条目把「越界报 `AS023`、不截断」写进了规范，本步给「我确实只要
     低位」一个**语言级**写法。形式按 funnyddq 的选择定为函数式

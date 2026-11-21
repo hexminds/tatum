@@ -431,7 +431,11 @@ static void run_tests(void) {
         const unsigned char w[] = {'a', 'b', 'c', 0};
         asm_ok("dw \"abc\"\n", w, sizeof w);
     }
-    asm_fail("db foo(1)\n");
+    /* 汇编器不认函数调用（syntax §8.2 / §4.2）：宏层不展开 `#expr`，
+     * `db twice(5)` 原样落到这里。断文案而不只断失败——这条 AS013 是
+     * 「宏层没展开」在汇编器侧的唯一可观察点。 */
+    asm_fail_msg("db foo(1)\n",
+                 "function calls are not supported in assembly operands");
 
     /* ---------------- 标签与符号 ---------------- */
 

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.75
+version: 0.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -348,7 +348,13 @@ source_of_truth: true
 - 每次调用在调用点求值。
 - 定义体用 `=`，不使用 `{}`；`{}` 严格保留给语句块。
 - 展开结果作为一个整体（主表达式）参与外层表达式：
-  `db align_up(x, 8) * 2` 等价于 `db (align_up 的结果) * 2`。
+  `#const padded = align_up(x, 8) * 2` 等价于
+  `#const padded = (align_up 的结果) * 2`。
+- **`#expr` 调用只活在宏层表达式里**。汇编器语句（`db`/`dw`/`dd`/`dq` 与
+  指令）的操作数是**汇编器表达式**，宏层只做名字替换、不展开函数调用：
+  `db twice(5)` 会原样交下去，由汇编器报 `AS013: function calls are not
+  supported in assembly operands`。要让它进数据伪指令，先落成 `#const`
+  （`#const v = twice(5)` + `db v`），见 §8.2。
 - 长表达式依靠 `()` 内部换行排版。
 - 零参调用必须写作 `NAME()`；不带 `()` 的 `NAME` 是标识符，不是调用。
 - 定义时参数列表必须写 `()`，零参定义写作 `#expr NAME() = expr`。
@@ -618,7 +624,9 @@ call_helper()          // 执行时 helper 已存在，展开成功
 - 普通语句中的标识符若能在当前作用域链找到编译期绑定（`#const`、
   `#var`、形参、`#local`），替换为该绑定的文本；否则保持字面。
 - 普通语句不解析表达式，也不展开 `#expr` 调用：`db a + 1` 只做名字
-  替换，`db twice(5)` 原样输出。
+  替换（`#const a = 3` 得到 `db 3 + 1`，加法由汇编器算），`db twice(5)`
+  原样输出并触发汇编器的 `AS013`。`#expr` 的用武之地是宏层表达式
+  （`#const`/`#if`/`#var` 的值），见 §4.2。
 - `ident` 实参与 `#local` 新鲜名按标识符文本替换；`tokens` 实参按
   记号序列拼接；`value` 实参替换为其十进制文本；`stmt` 实参作为
   整条语句替换。
