@@ -247,14 +247,15 @@ static void capture_sink(void *user, int level, const char *code,
     }
 }
 
-static void asm_fail_msg(const char *src, const char *needle) {
+static void asm_fail_msg_opt(const char *src, const LangAsmOptions *aopt,
+                             const char *needle) {
     SBuf out;
     bool ok;
 
     g_last_diag[0] = '\0';
     diag_init(&g_diag, capture_sink, NULL);
     diag_bind(&g_diag);
-    ok = asm_src(src, &out);
+    ok = asm_src_opt(src, aopt, &out);
     diag_init(&g_diag, quiet_sink, NULL);
     diag_bind(&g_diag);
 
@@ -271,6 +272,10 @@ static void asm_fail_msg(const char *src, const char *needle) {
                 g_last_diag, needle, src);
     }
     sbuf_free(&out);
+}
+
+static void asm_fail_msg(const char *src, const char *needle) {
+    asm_fail_msg_opt(src, NULL, needle);
 }
 
 static void run_tests(void) {
@@ -353,6 +358,67 @@ static void run_tests(void) {
     {
         const unsigned char w[] = {0x61, 0x62};
         asm_ok("db 0x6261 & 0xFF, 0x6261 >> 8\n", w, sizeof w);
+    }
+    /* `trunc(...)`（ADR-0061）：按元素宽度取低位、跳过 AS023。四种宽度都
+     * 与算术写法**并列**断言——两者必须同字节，否则是实现的掩码算错了。 */
+    {
+        const unsigned char w[] = {0x61, 0x61};
+        asm_ok("db trunc(0x6261)\ndb 0x6261 & 0xFF\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x61, 0x62, 0x61, 0x62};
+        asm_ok("dw trunc(0x6261)\ndw 0x6261 & 0xFFFF\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x61, 0x62, 0x00, 0x00,
+                                   0x61, 0x62, 0x00, 0x00};
+        asm_ok("dd trunc(0x6261)\ndd 0x6261 & 0xFFFFFFFF\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x61, 0x62, 0, 0, 0, 0, 0, 0,
+                                   0x61, 0x62, 0, 0, 0, 0, 0, 0};
+        asm_ok("dq trunc(0x6261)\ndq 0x6261 & 0xFFFFFFFFFFFFFFFF\n", w,
+               sizeof w);
+    }
+    /* 没有括号就是普通符号（与 `strict` 同构，允许同名标签/常量） */
+    {
+        const unsigned char w[] = {7};
+        asm_ok("#const trunc = 7\ndb trunc\n", w, sizeof w);
+    }
+    /* 必须占满整个操作数：允许 `trunc(x) + 1` 就等于允许表达式级函数 */
+    asm_fail_msg("db trunc(1) + 1\n", "must span the whole data operand");
+    asm_fail_msg("db trunc()\n", "exactly one operand");
+    asm_fail_msg("db trunc(1, 2)\n", "exactly one operand");
+    asm_fail_msg("db trunc('ab')\n", "requires a numeric operand");
+    /* 嵌套合法（同宽度截两次 = 一次），且不落进 AS013 */
+    {
+        const unsigned char w[] = {0x61};
+        asm_ok("db trunc(trunc(0x6261))\n", w, sizeof w);
+    }
+    /* 混排：只有带 trunc 的那个操作数被截断 */
+    {
+        const unsigned char w[] = {0x01, 'a', 'b'};
+        asm_ok("db trunc(1), 'ab'\n", w, sizeof w);
+    }
+    /* 负数与超宽常量都按低位取 */
+    {
+        const unsigned char w[] = {0xFF, 0x89, 0x89, 0x67};
+        asm_ok("db trunc(-1)\ndb trunc(0x123456789)\n"
+               "dw trunc(0x123456789)\n",
+               w, sizeof w);
+    }
+    /* bin 模式下符号有确定值，照常截断；object 模式需要重定位的那条拒绝
+     * （截断是编译期断言，链接器才知道最终值） */
+    {
+        const unsigned char w[] = {1, 0};
+        asm_ok("s: db 1\ndb trunc(s)\n", w, sizeof w);
+    }
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        asm_fail_msg_opt("section .data\ns: db 1\na: db trunc(s)\n", &aopt,
+                         "requires a numeric operand");
     }
     asm_fail("db\n");
     asm_fail("db 1, , 2\n");

@@ -456,6 +456,7 @@ DIAG_CODE(AS235, error, 该操作数必须是指定位宽的内存操作数（�
 DIAG_CODE(AS236, error, 该前缀后面必须跟一条指令)
 DIAG_CODE(AS237, error, 该前缀不能跟在另一个指令前缀之后)
 DIAG_CODE(AS238, error, 分支松弛不收敛（内部错误）)
+DIAG_CODE(AS239, error, 数据伪指令的 trunc(…) 构造用法不对（必须占满整个操作数、恰好一个数值参数）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

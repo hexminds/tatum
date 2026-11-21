@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.49
+version: 0.50
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-19
@@ -165,6 +165,7 @@ source_of_truth: true
 | FR-45 | 词法 DFA 文档化：图、JS 演示、文档 AUTOGEN 区与差分测试 | 已实现 |
 | FR-46 | 文档框架与门禁：frontmatter、ADR、ID 引用、版本提交锁 | 已实现 |
 | FR-90 | 清单的统计信息附录（ADR-0060）：`-l` 的产物在符号表与交叉引用之后追加一节 `; stats (N section(s))`——每段一行给 `size`（字节，段大小）、`stmts`（落进该段的语句数，按**展开后**计、与清单行一一对应）、`insns`（指令条数）、`data`（`db`/`dw`/`dd`/`dq`/`float`/`double` 的声明条数），末行 `; total` 给总计；三列同单位（条），`stmts − insns − data` 即布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/`bits`/`cpu` 与纯标签行）。「指令/数据」在语句分派点标注（`LstRec.kind`），不在渲染期按伪指令名判断；`align` 归布局类；`nobits` 段与空段照列；无段时仍打 `; stats (0 sections)` 与全 0 总计。产物字节零变化 | 已实现 |
+| FR-91 | 数据伪指令的显式截断构造 `trunc(...)`（ADR-0061）：`db`/`dw`/`dd`/`dq` 的每个操作数可整体写成 `trunc(<expr>)`，按**元素宽度**取低位（`expr & (2^(8*width)-1)`）并跳过 `AS023` 值域检查，写入字节数不变；三条句法——`trunc` 起首、配对的 `)` 必须是该操作数的最后一个记号（否则报 `AS239` 并指向 `trunc(expr + n)`）、逐操作数独立；六条边界——`db trunc` 无括号按普通符号（允许同名常量）、`trunc()`/`trunc(a, b)` 报「恰好一个操作数」、字符串操作数报「requires a numeric operand」、object 模式需重定位的符号同样拒绝（截断是编译期断言）、嵌套 `trunc(trunc(x))` 合法；`trunc(...)` 是**操作数外壳**而非表达式函数，`db foo(1)` 仍报 `AS013`；`trunc(x)` 与 `x & 0xFF` 必须同字节。新增诊断码 `AS239`（一类三文案） | 已实现 |
 
 ## 5. 非功能需求
 

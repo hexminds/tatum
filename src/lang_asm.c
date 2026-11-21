@@ -6535,11 +6535,16 @@ static bool is_data_directive(const char *head) {
            strcasecmp(head, "dd") == 0 || strcasecmp(head, "dq") == 0;
 }
 
-/* 值域检查并小端写出 width 字节（仅第二趟调用）。 */
+/* 值域检查并小端写出 width 字节（仅第二趟调用）。
+ *
+ * `wrap` 为真时**跳过值域检查**，只写低 width 字节——那是 `trunc(...)`
+ * 的语义（ADR-0061 D2）。截断在这里是显式的：调用方已经声明「我只要
+ * 低位」，再报 AS023 就是自相矛盾。写入字节数与检查路径完全一致，
+ * 两趟定长不受影响。 */
 static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
-                       int line, int col) {
+                       int line, int col, bool wrap) {
     int bits = width * 8;
-    if (bits < 64) {
+    if (!wrap && bits < 64) {
         int64_t  lo = -(int64_t)(1ULL << (bits - 1));
         uint64_t hi = (1ULL << bits) - 1;
         if (v < lo || (v >= 0 && (uint64_t)v > hi)) {
@@ -6561,7 +6566,7 @@ static bool emit_value(Asm *a, int64_t v, int width, const char *dir,
  * 部分，加数 = 字段值，跳过值域检查；纯常量（含同节差消解）保持原值域
  * 检查。bin：原路径（全量解析，行为不变）。 */
 static bool emit_data_value(Asm *a, const LangExpr *e, int width,
-                            const char *dir, int line, int col) {
+                            const char *dir, int line, int col, bool wrap) {
     if (lang_fmt_is_obj(a->format) && a->pass == 2 && expr_has_symbol(e)) {
         int64_t     field = 0;
         bool        has_reloc = false;
@@ -6572,6 +6577,15 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         }
         Section *s = &a->secs[a->cur];
         if (has_reloc) {
+            /* 截断是**编译期**断言（「我知道这值有多宽」），而重定位项
+             * 的最终值由链接器填、宽度不确定——两者语义冲突，直接拒绝
+             * （ADR-0061 D3）。bin 模式的符号有确定值，不走这条分支。 */
+            if (wrap) {
+                diag_error_c_at("AS239", a->file, e->line, e->col,
+                                "'trunc' requires a numeric operand "
+                                "(a relocatable symbol has no fixed value)");
+                return false;
+            }
             /* 格式对宽度的支持由 reloc_add 统一裁决（win64 无 8/16 位、
              * macho64 连 32 位绝对都没有）。 */
             if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len,
@@ -6579,7 +6593,7 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
                            e->line, e->col)) {
                 return false;
             }
-        } else if (!emit_value(a, field, width, dir, line, col)) {
+        } else if (!emit_value(a, field, width, dir, line, col, wrap)) {
             return false;
         } else {
             return true;
@@ -6592,7 +6606,8 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         return true;
     }
     int64_t val;
-    return asm_eval(a, e, &val) && emit_value(a, val, width, dir, line, col);
+    return asm_eval(a, e, &val) &&
+           emit_value(a, val, width, dir, line, col, wrap);
 }
 
 /* 向缓冲区追加 n 个相同字节（预留空间与对齐填充共用）。 */
@@ -6648,6 +6663,9 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     bool ok = true;
     for (size_t k = 0; ok && k < count; k++) {
         const LangTok *first = &s->v[slices[k].start];
+        size_t         start = slices[k].start;
+        size_t         len = slices[k].len;
+        bool           wrap = false;
         if (slices[k].len == 1 && first->kind == LANG_TOK_STRING) {
             unsigned char *str = NULL;
             size_t         n = 0;
@@ -6675,6 +6693,68 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
             free(str);
             continue;
         }
+        /* `trunc(<expr>)`（ADR-0061）：剥一层壳，内部按**原有**表达式解析。
+         * 只认「首记号是 trunc + 次记号是 `(`」这一种形状，别的一律原样交给
+         * 解析器——`db foo(1)` 因此仍报 AS013，特例不会扩散成通用函数支持。
+         * 配对的 `)` 必须是操作数末尾：允许 `trunc(ch) + 1` 就等于允许表达式
+         * 级函数，那要动解析器并推翻 AS013 的立场（ADR-0061 D1）。 */
+        while (len >= 2 && s->v[start].kind == LANG_TOK_IDENT &&
+               strcasecmp(s->v[start].text, "trunc") == 0 &&
+               is_punct(&s->v[start + 1], "(")) {
+            /* 循环剥离而不是 if：`trunc(trunc(x))` 合法（同宽度截两次，
+             * 等价一次），内层若不再剥就会被表达式解析器当函数调用报
+             * AS013——那是给 `db foo(1)` 准备的错，不该落到这里。 */
+            const LangTok *mark = &s->v[start];
+            size_t depth = 0;
+            size_t close = 0;
+            bool   closed = false;
+            for (size_t j = start + 1; j < start + len; j++) {
+                if (is_punct(&s->v[j], "(")) {
+                    depth++;
+                } else if (is_punct(&s->v[j], ")") && depth > 0 &&
+                           --depth == 0) {
+                    close = j;
+                    closed = true;
+                    break;
+                }
+            }
+            if (closed && close != start + len - 1) {
+                diag_error_c_at("AS239", a->file, mark->line, mark->col,
+                                "'trunc(...)' must span the whole data "
+                                "operand; write trunc(expr + n)");
+                ok = false;
+                break;
+            }
+            if (closed) {
+                size_t ilen = close - (start + 2);
+                size_t d2 = 0;
+                bool   many = (ilen == 0);
+                for (size_t j = start + 2; !many && j < close; j++) {
+                    if (is_punct(&s->v[j], "(")) {
+                        d2++;
+                    } else if (is_punct(&s->v[j], ")") && d2 > 0) {
+                        d2--;
+                    } else if (d2 == 0 && is_punct(&s->v[j], ",")) {
+                        many = true; /* 顶层逗号 → 多于一个参数 */
+                    }
+                }
+                if (many) {
+                    diag_error_c_at("AS239", a->file, mark->line, mark->col,
+                                    "'trunc' requires exactly one operand");
+                    ok = false;
+                    break;
+                }
+                if (s->v[start + 2].kind == LANG_TOK_STRING) {
+                    diag_error_c_at("AS239", a->file, mark->line, mark->col,
+                                    "'trunc' requires a numeric operand");
+                    ok = false;
+                    break;
+                }
+                start += 2;
+                len = ilen;
+                wrap = true;
+            }
+        }
         if (a->pass == 1) {
             a->secs[sec].size += (uint64_t)width;
             continue;
@@ -6682,8 +6762,8 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         const LangTok *merged = NULL;
         size_t         m = 0;
         bool           merged_owned = false;
-        if (!merge_local_refs(a, s->v + slices[k].start, slices[k].len,
-                              &merged, &m, &merged_owned)) {
+        if (!merge_local_refs(a, s->v + start, len, &merged, &m,
+                              &merged_owned)) {
             ok = false;
             break;
         }
@@ -6696,7 +6776,7 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
             ok = false;
             break;
         }
-        ok = emit_data_value(a, expr, width, dir, s->line, s->col);
+        ok = emit_data_value(a, expr, width, dir, s->line, s->col, wrap);
         lang_expr_free(expr);
     }
     free(slices);

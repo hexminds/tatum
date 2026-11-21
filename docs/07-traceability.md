@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.53
+version: 0.54
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -16,6 +16,7 @@ source_of_truth: true
 > **校验**：`tests/check_docs.py` 要求 `03-requirements.md` 中定义的每个
 > FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
 | FR-90 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0060 | ADR-0060（Accepted，2026-11-21；D1 默认追加不加开关、D2 一列字节三列「条」不混单位、D3 类别在分派点标注、D4 `nobits` 与空段照列、D5 位置与列宽、§4 清单哨兵改按节头定位） | `src/lang_asm.c`（`LST_KIND_*`、`LstRec.kind`、`Asm.cur_kind`、`asm_stmt_inner` 十二个分派点、`render_listing_stats`）、`tests/unit/test_lang_asm.c`（`list_find_section` + 5 处哨兵改造 + 统计断言）、`tests/golden/expected/lang_listing.lst`（追加一节） | `test_lang_asm`（8588 → **8611**）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
+| FR-91 | `syntax` §9.7、ADR-0061 | ADR-0061（Accepted，2026-11-21；D1 三条句法（必须占满）、D2 按元素宽度取低位、D3 六条边界、D4 新码 `AS239` 一类三文案、D5 与 `strict` 不交叉、D6 与 `& 0xFF` 同字节） | `src/lang_asm.c`（`asm_data` 的 `trunc(...)` 外壳剥离、`emit_data_value`/`emit_value` 的 `wrap`、`diag_codes.def` 的 `AS239`）、`tests/unit/test_lang_asm.c`（四宽度与算术写法并列 + 七条边界 + `db foo(1)` 回归） | `test_lang_asm`（8629 → **8657**）、Debug/Release ctest 262/262 | 已实现 |
 
 ## 1. 功能需求矩阵
 
