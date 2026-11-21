@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -124,6 +124,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0062 | 清单交叉引用精确到列：`; xref` 的 `refs` 列从 `4, 7, 9` 改为 `4:13, 7:13, 9:13`（**`行:列`**，与诊断坐标同读法）；列号取**标识符记号的起始列**（1 起）；去重键从 `(名字,行)` 改为 `(名字,行,列)`——同行两处引用各记一条；分组排序与聚合排序都扩到列，ADR-0034 的「组内已升序」「次序确定」两条性质保持；`XrefSlot` 加 `col` 后仍在原有填充位内（24 B 不变），`XrefRec` 16→24 B（10 万引用 +800 KB）；**不加开关**（行号仍在前缀，旧读者按 `:` 截断）；否决保持只到行、`行,列` 逗号分隔（与列表分隔符冲突）、`行(列)`、拆两列 | Accepted | `src/lang_asm.c` / `tests/unit/test_lang_asm.c` / `tests/golden/expected/lang_listing.lst` / `syntax-v0.1.md` §9.7 / `guide-user-manual.md` |
 | ADR-0063 | 清单标注宏展开来源：`%line` 追加可选第三字段（最内层宏名），`<行>` 仍取最外层调用点；`%line` 去重键加宏名（否则同一行两个宏第二段不发光标）；lang 侧把 `%line` 当**位置指令**消费（不产生语句、不进 `stmts`），顺带修掉 `--line-markers` 产物喂回 lang 报 `AS165` 的既有缺口；清单左列行号、表头 `(source …)`、宏体行尾 `; <- %名`；符号表与 xref 行号一并切到源坐标（宏体内引用只到行、不带列）；`.pp` 无标记时表头给提示、不推断；不加命令行开关。否决独立 `%origin` 标记（要配对清除）、旁文件映射（按 `.pp` 行号做键，管道与会话内编辑即错位）、只修行号不标宏名、合流单前端（留独立议题） | Accepted | `src/preproc.c` / `src/lang_asm.c` / `tests/golden/expected/line_markers*` / `syntax-v0.1.md` §9.7 / `keywords.md` |
 | ADR-0064 | 清单的展开链与 `%rep` 迭代序号：`%line` 的尾随字段从「一个宏名」扩成**任意多个、由内向外**，`%rep` 帧写成 `"@<n>"`（`@` 不是标识符字符，与宏名不撞）；链深上限 **8**，超出写 `"..."`；去重键从 `(文件, 行, 宏名)` 扩成 `(文件, 行, 整条链)`（同一 `%rep` 两轮只差 `@n`）；lang 侧 `LangSrcMark` 换成 `chain`（池内驻留的显示串 `%m <- @2 <- %outer`）+ `in_macro` 位（顶层 `%rep` 的链只有 `@n`，列号必须保留）；清单行尾 `; <- <链>`；xref 改按**映射后的源位置**排序（宏内行 9 不再排在宏外行 5 之前，无列按列 0）。否决独立 `%trace` 配对标记、单字段拼 `m<-outer`、路径式 `outer/2/m`、只给最内层+深度计数、链放独立附录节、不设上限 | Accepted | `src/preproc.c` / `src/lang_ir.{c,h}` / `src/lang_exec.c` / `src/lang_asm.c` / `tests/golden/expected/rep_line_markers.asm` / `syntax-v0.1.md` §9.5.1 |
+| ADR-0065 | 清单 xref 的访问分类：`refs` 从 `4:13` 扩成 `4:13 R`，四类 `R`/`W`/`RW`/`A`（`A` = 只取地址不访存：`lea` 的内存操作数、立即数里的符号、数据初值、分支/调用目标）；`W` 刻意排除「指令也读它」（那种是 `RW`）；分类数据源是**新增的 `tools/xref_access.dat`**，键为 `(助记符, 操作数个数)`（1244 组合，`insns.dat` 的操作数序即源序、目的在前，故不必逐形式；33 个助记符有多种操作数个数，用 `助记符:个数` 写），字母只描述**内存解释**；**覆盖率由生成器强制**（缺项/字母个数不符/可访存位置写 `-` 一律报错退出，`check_insn_tables` 兜「改表忘重生成」）；访问类**作为参数**贯穿 `asm_eval`/`asm_eval_refs`/`eval_write`/`eval_maybe_symbol`/`mem_analyze`（让编译器逐个点名，不用全局状态——防「漏设一处静默继承」）；`InsnForm` 加 `acc`（3 位 × 4 操作数）；xref 去重键扩成 `(行, 列, 访问)`（宏体两处不同类引用映射到同一调用点行时都保留）；**顺带修既有缺陷**：obj 格式的引用原先只记分支目标（`asm_eval_refs` 不记引用 + 第一趟符号短路），实测 `-f elf64` 下 `msg` 的 4 处全丢。否决抄 iced 的 `OpAccess`（未安装且是别人的观点）、按编码方向自动推导（`mov`/`add` 的 `/r` 相同）、省掉 `A`、只分「写/非写」、缺项默认 `W` 不加门禁、另起 `; access` 汇总节、逐形式写字母 | Accepted | `src/lang_asm.c` / `src/lang_insn_tables.h` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `tests/unit/test_lang_asm.c` / `tests/golden/expected/lang_listing.lst` / `syntax-v0.1.md` §9.5.1 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
