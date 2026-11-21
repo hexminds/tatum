@@ -516,17 +516,17 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             const LangObjReloc *rel = &s->relocs[r];
             uint32_t            et = elf32_reloc_type(rel->type);
             if (et == 0) {
-                diag_error(NULL, 0,
-                           "ELF32 has no relocation for internal type %u",
-                           rel->type);
+                diag_error_c("OB001", NULL, 0,
+                             "ELF32 has no relocation for internal type %u",
+                             rel->type);
                 goto fail;
             }
             if (!elf32_patch_addend(body[i], s->bytes.len, rel->offset,
                                     elf32_addend_width(et), rel->addend)) {
-                diag_error(NULL, 0,
-                           "relocation offset %u is past the end of section "
-                           "'%s'",
-                           rel->offset, s->name);
+                diag_error_c("OB002", NULL, 0,
+                             "relocation offset %u is past the end of section "
+                             "'%s'",
+                             rel->offset, s->name);
                 goto fail;
             }
         }
@@ -1034,10 +1034,10 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             const bool mapped = is64 ? coff_reloc_type(rel->type, &ctype)
                                      : coff_reloc_type32(rel->type, &ctype);
             if (!mapped) {
-                diag_error(NULL, 0,
-                           "COFF (%s) has no relocation for internal "
-                           "type %u",
-                           fmt_name, rel->type);
+                diag_error_c("OB001", NULL, 0,
+                             "COFF (%s) has no relocation for internal "
+                             "type %u",
+                             fmt_name, rel->type);
                 ok = false;
                 break;
             }
@@ -1169,10 +1169,10 @@ static bool macho_section_names(const LangObjSection *s, char sect[MACHO_NAME_MA
         }
         int n = snprintf(buf, sizeof buf, "__%s", name);
         if (n < 0 || n >= MACHO_NAME_MAX) {
-            diag_error(NULL, 0,
-                       "section name '__%s' is longer than %d characters in "
-                       "Mach-O",
-                       name, MACHO_NAME_MAX - 1);
+            diag_error_c("OB003", NULL, 0,
+                         "section name '__%s' is longer than %d characters in "
+                         "Mach-O",
+                         name, MACHO_NAME_MAX - 1);
             return false;
         }
         sect_full = buf;
@@ -1504,10 +1504,10 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
                 is64 ? macho_reloc_type(rel->type, &rtype, &pcrel, &length)
                      : macho_reloc_type32(rel->type, &pcrel, &length);
             if (!mapped) {
-                diag_error(NULL, 0,
-                           "Mach-O (%s) has no relocation for internal "
-                           "type %u",
-                           fmt_name, rel->type);
+                diag_error_c("OB001", NULL, 0,
+                             "Mach-O (%s) has no relocation for internal "
+                             "type %u",
+                             fmt_name, rel->type);
                 ok = false;
                 break;
             }

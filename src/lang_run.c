@@ -21,7 +21,7 @@ static bool read_all(FILE *in, const char *name, SBuf *out) {
         sbuf_putn(out, buf, n);
     }
     if (ferror(in)) {
-        diag_error(NULL, 0, "cannot read input file '%s'", name);
+        diag_error_c("IO005", NULL, 0, "cannot read input file '%s'", name);
         return false;
     }
     return true;
@@ -34,14 +34,14 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     diag_reset();
 
     if (opt && opt->emit_dependencies) {
-        diag_error(NULL, 0,
-                   "--dependencies is not supported by the lang frontend");
+        diag_error_c("CL007", NULL, 0,
+                     "--dependencies is not supported by the lang frontend");
         return 1;
     }
     if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
-        diag_error(NULL, 0,
-                   "--list cannot be combined with --emit-asm or "
-                   "--dump-tokens");
+        diag_error_c("CL006", NULL, 0,
+                     "--list cannot be combined with --emit-asm or "
+                     "--dump-tokens");
         return 1;
     }
 

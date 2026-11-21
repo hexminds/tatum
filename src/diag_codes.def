@@ -21,7 +21,7 @@ DIAG_CODE(CL003, error, 数值型选项越界或非数字（--max-depth、--max-
 DIAG_CODE(CL004, error, 地址类选项无法解析（--base）)
 DIAG_CODE(CL005, error, 同一选项被重复指定（如两个 -o、两个 --list）)
 DIAG_CODE(CL006, error, 选项组合互斥（如 --config 与 --no-config、--list 与 --emit-asm）)
-DIAG_CODE(CL007, error, 选项依赖的前置选项未满足（如 --emit-asm 要求 --frontend=lang）)
+DIAG_CODE(CL007, error, 选项依赖的前置选项未满足或该前端不支持（如 --emit-asm 要求 --frontend=lang、--dependencies 之于 lang 前端）)
 DIAG_CODE(CL008, error, 缺少必需的命令行参数（无输入文件、输出文件名或清单文件名称为空）)
 DIAG_CODE(CL009, error, 给出多个输入文件)
 DIAG_CODE(CL010, error, 输出目标冲突（清单与产物同时指向标准输出或同一路径）)
@@ -36,6 +36,7 @@ DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终�
 DIAG_CODE(IO002, error, 写入标准输出失败)
 DIAG_CODE(IO003, error, 无法创建或打开输出文件)
 DIAG_CODE(IO004, error, 写入输出文件失败)
+DIAG_CODE(IO005, error, 读取输入文件失败（已打开但读取出错）)
 
 /* ---------------- LX：词法与记号 ---------------- */
 DIAG_CODE(LX001, error, 字符串字面量在行末或输入结束前没有闭合（两个前端的词法共用）)
@@ -123,3 +124,12 @@ DIAG_CODE(EX051, error, #return 出现在 #macro 之外)
 DIAG_CODE(EX052, error, 表达式意外结束（缺操作数）)
 DIAG_CODE(EX053, error, 表达式里的括号没有闭合)
 DIAG_CODE(EX054, error, 条件表达式缺冒号（问号之后没有冒号）)
+
+/* ---------------- SY：符号表 ---------------- */
+DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)
+DIAG_CODE(SY002, note, 重复定义时附注前一次定义的位置（不计入错误/警告计数）)
+
+/* ---------------- OB：目标文件写出 ---------------- */
+DIAG_CODE(OB001, error, 目标格式没有对应的重定位类型（内部类型无法映射为 ELF32/COFF/Mach-O 的重定位）)
+DIAG_CODE(OB002, error, 重定位的偏移超出节区末尾（回填会越界）)
+DIAG_CODE(OB003, error, 节区名超过目标格式的长度上限（Mach-O 的段/节名上限）)

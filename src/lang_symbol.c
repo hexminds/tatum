@@ -81,9 +81,10 @@ bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name,
                         int line, int col) {
     const LangSymbol *old = lang_symtab_find(tab, name);
     if (old) {
-        diag_error_at(file, line, col, "duplicate symbol '%s'", name);
-        diag_note_at(file, old->line, old->col,
-                     "previous definition of '%s' was here", name);
+        diag_error_c_at("SY001", file, line, col, "duplicate symbol '%s'",
+                        name);
+        diag_note_c_at("SY002", file, old->line, old->col,
+                       "previous definition of '%s' was here", name);
         return false;
     }
 
