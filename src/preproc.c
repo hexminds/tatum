@@ -3922,19 +3922,51 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
  * 上限」列为复审触发条件，本次不做）。 */
 static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     int max_errors = opt ? opt->max_errors : 0;
+    DiagSuppressStatus bad = DIAG_SUPPRESS_OK;
+    const char *bad_spec = NULL;
 
     diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL,
               opt ? opt->diag_user : NULL);
+
+    /* 抑制表（ADR-0057）：先收进 Diag，非法规格等 bind 之后再报，
+     * 否则诊断会落到 fallback sink 上。 */
+    if (opt && opt->suppress) {
+        for (int i = 0; i < opt->n_suppress; i++) {
+            DiagSuppressStatus st = diag_add_suppress(d, opt->suppress[i]);
+            if (st != DIAG_SUPPRESS_OK && bad == DIAG_SUPPRESS_OK) {
+                bad = st;
+                bad_spec = opt->suppress[i];
+            }
+        }
+    }
+
+    Diag *prev;
     if (!opt || opt->frontend != TATUM_FRONTEND_LANG) {
-        return diag_bind(d);
+        prev = diag_bind(d);
+    } else {
+        if (max_errors == 0) {
+            max_errors = TATUM_DEFAULT_MAX_ERRORS;
+        } else if (max_errors < 0) {
+            max_errors = 0; /* 不限制 */
+        }
+        diag_set_max_errors(d, max_errors);
+        prev = diag_bind(d);
     }
-    if (max_errors == 0) {
-        max_errors = TATUM_DEFAULT_MAX_ERRORS;
-    } else if (max_errors < 0) {
-        max_errors = 0; /* 不限制 */
+
+    /* 库调用方给的规格非法：报错但继续（错误计数令退出码为 1）。 */
+    if (bad == DIAG_SUPPRESS_IS_ERROR) {
+        diag_error_c("CL017", NULL, 0,
+                     "suppress '%s': error codes cannot be suppressed",
+                     bad_spec);
+    } else if (bad == DIAG_SUPPRESS_FULL) {
+        diag_error_c("CL019", NULL, 0,
+                     "too many suppress specs (limit %d)",
+                     DIAG_MAX_SUPPRESS);
+    } else if (bad != DIAG_SUPPRESS_OK) {
+        diag_error_c("CL018", NULL, 0, "invalid suppress spec '%s'",
+                     bad_spec);
     }
-    diag_set_max_errors(d, max_errors);
-    return diag_bind(d);
+    return prev;
 }
 
 int tatum_run_file(const char *input, const char *output,

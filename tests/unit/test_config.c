@@ -39,8 +39,14 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->empty_ws_drop != b->empty_ws_drop ||
         a->comment_nesting != b->comment_nesting ||
         a->max_depth != b->max_depth || a->max_include != b->max_include ||
-        a->max_rep != b->max_rep || a->branch_relax != b->branch_relax) {
+        a->max_rep != b->max_rep || a->branch_relax != b->branch_relax ||
+        a->n_suppress != b->n_suppress) {
         return false;
+    }
+    for (int i = 0; i < a->n_suppress; i++) {
+        if (strcmp(a->suppress[i], b->suppress[i]) != 0) {
+            return false;
+        }
     }
     for (int i = 0; i < a->n_comments; i++) {
         const TatumComment *ca = &a->comments[i];
@@ -373,6 +379,38 @@ static void run_tests(void) {
     CHECK(strstr(json, "\"comments\": []") != NULL);
     CHECK(config_parse_text(json, &def, &err) == CONFIG_OK);
     CHECK_I64(def.n_comments, 0);
+
+    /* 抑制表（ADR-0057）：数组解析、去重、回显与非法规格 */
+    {
+        TatumConfig sc;
+        expect_ok("{\"suppress\": [\"PP072\", \"SY\", \"PP072\"]}", &sc);
+        CHECK_I64(sc.n_suppress, 2); /* 去重 */
+        CHECK_STR(sc.suppress[0], "PP072");
+        CHECK_STR(sc.suppress[1], "SY");
+        print_to_buf(&sc, json, sizeof json);
+        CHECK(strstr(json, "\"suppress\": [\"PP072\", \"SY\"]") != NULL);
+        CHECK(config_parse_text(json, &def, &err) == CONFIG_OK);
+        CHECK(same_config(&sc, &def));
+
+        /* 空数组合法 */
+        expect_ok("{\"suppress\": []}", &sc);
+        CHECK_I64(sc.n_suppress, 0);
+
+        /* error 码不可抑制；未登记与长度非法都报错 */
+        ConfigError serr;
+        CHECK(config_parse_text("{\"suppress\": [\"PP071\"]}", &sc, &serr) ==
+              CONFIG_ERROR);
+        CHECK(strstr(serr.message, "cannot be suppressed") != NULL);
+        CHECK(config_parse_text("{\"suppress\": [\"ZZ999\"]}", &sc, &serr) ==
+              CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": [\"as014\"]}", &sc, &serr) ==
+              CONFIG_ERROR);
+        CHECK(config_parse_text("{\"suppress\": [\"P\"]}", &sc, &serr) ==
+              CONFIG_ERROR);
+        /* 必须是非空字符串数组 */
+        CHECK(config_parse_text("{\"suppress\": \"PP\"}", &sc, &serr) ==
+              CONFIG_ERROR);
+    }
 
     /* 文件读取：不存在 → NOT_FOUND；存在则解析 */
     const char *tmp = "test_config_tmp.jsonc";

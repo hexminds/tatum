@@ -31,6 +31,9 @@ DIAG_CODE(CL013, error, 配置文件内容非法（语法错误或取值不合�
 DIAG_CODE(CL014, error, 内部错误：出现未处理的分支（选项分发、未打码的诊断点）)
 DIAG_CODE(CL015, error, 配置中的注释条目数量超过上限)
 DIAG_CODE(CL016, error, 错误条数达到 --max-errors 上限后停止上报（终止说明由诊断机制本身发出）)
+DIAG_CODE(CL017, error, 抑制规格指向的码级别为 error（只允许抑制 warning 与 note）)
+DIAG_CODE(CL018, error, 抑制规格非法（码或前缀未登记、长度不是 2 或 5、大小写不符）)
+DIAG_CODE(CL019, error, 抑制规格条数超过上限 64))
 
 /* ---------------- IO：文件读写与内存 ---------------- */
 DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)

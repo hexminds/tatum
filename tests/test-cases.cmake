@@ -1958,6 +1958,34 @@ tatum_case_descr(
     RESULTS "通过：退出码 2 且 stderr 含 --dump-tokens requires --frontend=lang；失败：选项校验缺失或提示文案变化")
 
 tatum_case_descr(
+    NAME golden_cli_suppress_warn
+    GROUP "错误用例"
+    PURPOSE "验证 --suppress PP072 把那条 %warning 完全丢弃（ADR-0057 D4）：退出码仍为 0、stderr 为空、不产生任何替代输出"
+    CONDITIONS "输入 tests/golden/fail_cases/suppress_warn.tasm（一行 %warning + nop）；参数 --suppress=PP072；驱动 run_fail（EXPECT_RC=0、EXPECT_ERRORS=0、FAIL_REGULAR_EXPRESSION 禁止出现 warning）"
+    RESULTS "通过：无 warning 输出且退出码 0；失败：抑制未生效（警告仍出现）或抑制越界影响退出码")
+
+tatum_case_descr(
+    NAME golden_cli_suppress_warn_keep
+    GROUP "错误用例"
+    PURPOSE "上一条的对照组：不带 --suppress 时必须出现 warning[PP072]，证明抑制用例不是「本来就没有输出」"
+    CONDITIONS "同一输入文件；无抑制参数；驱动 run_fail（EXPECT_RC=0 + PASS_REGULAR_EXPRESSION 匹配 warning[PP072]: keep me）"
+    RESULTS "通过：stderr 含 warning[PP072]: keep me 且退出码 0；失败：默认行为被改动（警告消失或降级）")
+
+tatum_case_descr(
+    NAME golden_cli_suppress_env
+    GROUP "错误用例"
+    PURPOSE "验证第三来源 TATUM_SUPPRESS 与命令行等价（ADR-0057 D3）"
+    CONDITIONS "同一输入文件；CTest 环境变量 TATUM_SUPPRESS=PP072；无命令行抑制参数；驱动 run_fail（EXPECT_RC=0 + FAIL_REGULAR_EXPRESSION 禁止出现 warning）"
+    RESULTS "通过：环境变量生效、stderr 为空；失败：环境变量未被读取或合并顺序出错")
+
+tatum_case_descr(
+    NAME golden_cli_suppress_error
+    GROUP "错误用例"
+    PURPOSE "验证 error 级别的码不可抑制（ADR-0057 D1）：--suppress PP071 直接判用法错误，而不是静默失效"
+    CONDITIONS "同一输入文件；参数 --suppress=PP072 --suppress=PP071；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配 error[CL017]）"
+    RESULTS "通过：退出码 2 且 stderr 含 error[CL017]: suppress 'PP071': error codes cannot be suppressed；失败：error 被静默接受")
+
+tatum_case_descr(
     NAME lexer_dfa_gen
     GROUP "检查脚本"
     PURPOSE "校验词法 DFA 生成器一致性：在临时目录用 tools/lexer-dfa.json 重新生成，必须与已提交的 lexer-dfa.js、corpus.json、lexer-dfa.svg 及 syntax-v0.1.md 的 AUTOGEN 区域逐字节一致；未知字符类、缺少见证、孤立状态等非法数据必须被干净拒绝"

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.71
+version: 0.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -652,6 +652,9 @@ call_helper()          // 执行时 helper 已存在，展开成功
 - 级别固定三级：`error` 计入退出码（有即 1）、`warning` 不影响退出码、
   `note` 是附注（如宏展开回溯链）且不参与计数。`too many errors` 那条
   终止说明带 `CL016`（由 `--max-errors` 触发）。
+- `warning` 与 `note` 可按码或按前缀抑制：`--suppress <码或前缀>`、环境变量
+  `TATUM_SUPPRESS`、配置项 `suppress`，三来源取并集；`error` 不可抑制
+  （ADR-0057）。抑制是原地丢弃——不输出、不计数。
 
 ## 9. 汇编语句与符号解析
 

@@ -236,6 +236,34 @@ static void run_tests(void) {
         CHECK_I64(lim.missing_code, 0);
     }
 
+    /* 按码抑制（ADR-0057）：只作用于 warning/note，被抑制即完全丢弃；
+     * error 码拒绝抑制（返回 IS_ERROR，调用方据此报 CL017）。 */
+    {
+        Capture sc = {0};
+        Diag    sd;
+        diag_init(&sd, capture_sink, &sc);
+        CHECK_I64(diag_add_suppress(&sd, "PP073"), DIAG_SUPPRESS_OK);
+        CHECK_I64(diag_add_suppress(&sd, "PP073"), DIAG_SUPPRESS_OK); /* 幂等 */
+        CHECK_I64(diag_add_suppress(&sd, "AS014"), DIAG_SUPPRESS_IS_ERROR);
+        CHECK_I64(diag_add_suppress(&sd, "ZZ999"), DIAG_SUPPRESS_BAD_SPEC);
+        CHECK_I64(diag_add_suppress(&sd, "as014"), DIAG_SUPPRESS_BAD_SPEC);
+        CHECK_I64(diag_add_suppress(&sd, "P"), DIAG_SUPPRESS_BAD_SPEC);
+        CHECK_I64(diag_add_suppress(&sd, "PP"), DIAG_SUPPRESS_OK);
+        CHECK_I64(sd.n_suppress, 2);
+
+        Diag *sp = diag_bind(&sd);
+        diag_note_c("PP073", "s.s", 1, "note dropped");
+        diag_warn_c("PP072", "s.s", 2, "warn dropped by prefix");
+        diag_error_c("AS014", "s.s", 3, "error kept");
+        CHECK_I64(sc.notes, 0);
+        CHECK_I64(sc.warnings, 0);
+        CHECK_I64(sc.errors, 1);
+        CHECK_STR(sc.last_msg, "error kept");
+        CHECK_I64(sd.suppressed, 2); /* 两条被丢弃 */
+        CHECK_I64(sd.warnings, 0);
+        diag_unbind(sp);
+    }
+
     /* 整轮下来没有任何一条诊断以 NULL 码送出（ADR-0056 D9） */
     CHECK_I64(cap.missing_code, 0);
     diag_unbind(prev);

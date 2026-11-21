@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.13
+version: 0.14
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -193,6 +193,7 @@ tatum [options] <input>
 | `--max-include <n>` | `%include` 嵌套上限 | `64` |
 | `--max-rep <n>` | 单次循环迭代上限 | `1000000` |
 | `--max-errors <n>` | lang 前端一次运行最多报多少条错误（`0` = 不限制） | `20` |
+| `--suppress <码\|前缀>` | 抑制 warning 与 note（如 `AS014`、`PP`；可重复、可逗号分隔；error 不可抑制） | 无 |
 | `--branch-relax <auto\|none>` | 分支是否松弛到最短形式 | `auto` |
 
 **信息**
@@ -1726,6 +1727,14 @@ in.asm:4:9: error: undefined symbol 'msg'
 `--max-errors <n>` 改上限、`--max-errors 0` 表示不限制；达到上限后工具补一条
 `too many errors (limit N), stopping` 并停止继续收集。`%` 前端不受这个上限
 约束（它逐行扫、逐行报）。
+
+**按码抑制**：`warning` 与 `note` 可以按码或按前缀关掉——`--suppress AS014`、
+`--suppress PP`（可重复，值内可逗号分隔）。环境变量 `TATUM_SUPPRESS` 与配置
+文件 `"suppress": [...]` 同义，三处取**并集**（环境变量 → 配置文件 → 命令行，
+只做加法、没有 `--unsuppress`）。`error` **不可抑制**：写 `--suppress PP071`
+会直接报 `error[CL017]` 并退 2，而不是静默失效。抑制是**原地丢弃**——既不
+输出也不计数；想知道当前生效表，看 `--show-config actual` 的 `suppress` 键
+（ADR-0057）。
 
 常见诊断（原文，便于检索）：
 

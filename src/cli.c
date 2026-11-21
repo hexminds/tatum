@@ -3,6 +3,7 @@
 #include "config.h"
 #include "disasm_cmd.h"
 #include "diag.h"
+#include "diag_suppress.h" /* 抑制规格校验（ADR-0057） */
 #include "opts.h"
 #include "outfile.h"
 #include "tatum/tatum.h"
@@ -31,6 +32,7 @@ static const OptSpec OPTIONS[] = {
     {"max-include", 0, true},
     {"max-rep", 0, true},
     {"max-errors", 0, true},
+    {"suppress", 0, true},
     {"branch-relax", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
@@ -87,6 +89,10 @@ static void usage(FILE *fp) {
         " (default: 1000000)\n"
         "      --max-errors <n>     lang frontend: stop after n errors"
         " (default: 20, 0 = unlimited)\n"
+        "      --suppress <spec>    silence diagnostics by code or prefix"
+        " (e.g. AS014, PP;\n"
+        "                           repeatable, comma-separated;"
+        " warnings and notes only)\n"
         "      --branch-relax <auto|none>\n"
         "                           let lang branches relax to the shortest form,"
         " or fix them near (default: auto)\n"
@@ -209,6 +215,91 @@ static void push_str(const char ***arr, int *n, const char *value) {
     *arr = na;
 }
 
+/* 解析一条抑制值：可含逗号分隔的多个规格（ADR-0057 D2/D3）。
+ * 成功后把去重后的规格追加到 dst；失败时把出错的片段写入 bad。 */
+static DiagSuppressStatus parse_suppress_value(const char *value,
+                                               char (*dst)[6], int *n,
+                                               char *bad, size_t badlen) {
+    const char *p = value;
+
+    for (;;) {
+        const char *comma = strchr(p, ',');
+        size_t len = comma ? (size_t)(comma - p) : strlen(p);
+
+        snprintf(bad, badlen, "%.*s", (int)len, p);
+        if (len != 2 && len != 5) {
+            return DIAG_SUPPRESS_BAD_SPEC;
+        }
+        char spec[6];
+        memcpy(spec, p, len);
+        spec[len] = '\0';
+
+        DiagSuppressStatus st = diag_suppress_check(spec);
+        if (st != DIAG_SUPPRESS_OK) {
+            return st;
+        }
+        bool dup = false;
+        for (int i = 0; i < *n; i++) {
+            if (strcmp(dst[i], spec) == 0) {
+                dup = true;
+                break;
+            }
+        }
+        if (!dup) {
+            if (*n >= TATUM_MAX_SUPPRESS) {
+                return DIAG_SUPPRESS_FULL;
+            }
+            memcpy(dst[*n], spec, len + 1);
+            (*n)++;
+        }
+        if (!comma) {
+            return DIAG_SUPPRESS_OK;
+        }
+        p = comma + 1;
+    }
+}
+
+/* 把一批规格并入配置：去重 + 容量检查（并集语义，ADR-0057 D3）。 */
+static DiagSuppressStatus merge_suppress(TatumConfig *cfg,
+                                         char (*src)[6], int n) {
+    for (int i = 0; i < n; i++) {
+        bool dup = false;
+        for (int j = 0; j < cfg->n_suppress; j++) {
+            if (strcmp(cfg->suppress[j], src[i]) == 0) {
+                dup = true;
+                break;
+            }
+        }
+        if (dup) {
+            continue;
+        }
+        if (cfg->n_suppress >= TATUM_MAX_SUPPRESS) {
+            return DIAG_SUPPRESS_FULL;
+        }
+        memcpy(cfg->suppress[cfg->n_suppress], src[i], strlen(src[i]) + 1);
+        cfg->n_suppress++;
+    }
+    return DIAG_SUPPRESS_OK;
+}
+
+/* 抑制规格非法时的用法错误（CL017 / CL018 / CL019）。 */
+static void report_suppress_error(DiagSuppressStatus st, const char *bad) {
+    switch (st) {
+    case DIAG_SUPPRESS_IS_ERROR:
+        diag_tool_error_c("CL017",
+                          "suppress '%s': error codes cannot be suppressed",
+                          bad);
+        break;
+    case DIAG_SUPPRESS_FULL:
+        diag_tool_error_c("CL019", "too many suppress specs (limit %d)",
+                          TATUM_MAX_SUPPRESS);
+        break;
+    default:
+        diag_tool_error_c("CL018", "invalid suppress spec '%s'", bad);
+        break;
+    }
+}
+
 int cli_main(int argc, char **argv) {
     const char *input = NULL;
     const char *output = NULL;
@@ -228,6 +319,8 @@ int cli_main(int argc, char **argv) {
     int max_include = 0;            /* 0 表示命令行未指定 */
     int max_rep = 0;                /* 0 表示命令行未指定 */
     int max_errors = 0;             /* 0 表示命令行未指定 */
+    char suppress_cli[TATUM_MAX_SUPPRESS][6]; /* --suppress 累积（ADR-0057） */
+    int n_suppress_cli = 0;
     int branch_relax = -1;          /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     int frontend = TATUM_FRONTEND_PREPROC;
@@ -253,14 +346,14 @@ int cli_main(int argc, char **argv) {
             break;
         }
         if (ev == OPT_ERROR) {
-            diag_tool_error_c("CL011", "%s", r.error);;
+            diag_tool_error_c("CL011", "%s", r.error);
             usage(stderr);
             rc = 2;
             goto done;
         }
         if (ev == OPT_OPERAND) {
             if (input) {
-                diag_tool_error_c("CL009", "multiple input files given");;
+                diag_tool_error_c("CL009", "multiple input files given");
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -273,7 +366,7 @@ int cli_main(int argc, char **argv) {
         switch (r.opt) {
         case 'o':
             if (output) {
-                diag_tool_error_c("CL005", "duplicate output option");;
+                diag_tool_error_c("CL005", "duplicate output option");
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -296,7 +389,7 @@ int cli_main(int argc, char **argv) {
             } else if (strcmp(r.arg, "macho32") == 0) {
                 format = TATUM_FORMAT_MACHO32;
             } else {
-                diag_tool_error_c("CL001", "invalid format '%s' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or 'macho32')", r.arg);;
+                diag_tool_error_c("CL001", "invalid format '%s' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or 'macho32')", r.arg);
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -310,7 +403,7 @@ int cli_main(int argc, char **argv) {
             break;
         case 'p':
             if (strlen(r.arg) != 1 || !config_prefix_char_ok(r.arg[0])) {
-                diag_tool_error_c("CL002", "invalid prefix character '%s'", r.arg);;
+                diag_tool_error_c("CL002", "invalid prefix character '%s'", r.arg);
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -322,7 +415,7 @@ int cli_main(int argc, char **argv) {
             break;
         case 'l':
             if (list_file) {
-                diag_tool_error_c("CL005", "duplicate list option");;
+                diag_tool_error_c("CL005", "duplicate list option");
                 usage(stderr);
                 rc = 2;
                 goto done;
@@ -358,7 +451,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "lang") == 0) {
                     frontend = TATUM_FRONTEND_LANG;
                 } else {
-                    diag_tool_error_c("CL001", "invalid frontend '%s' (expected 'preproc' or 'lang')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid frontend '%s' (expected 'preproc' or 'lang')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -375,7 +468,7 @@ int cli_main(int argc, char **argv) {
             }
             if (r.name && strcmp(r.name, "comment") == 0) {
                 if (strlen(r.arg) != 1 || !config_comment_char_ok(r.arg[0])) {
-                    diag_tool_error_c("CL002", "invalid comment character '%s'", r.arg);;
+                    diag_tool_error_c("CL002", "invalid comment character '%s'", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -389,7 +482,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "discard") == 0) {
                     comment_keep_priority = 0;
                 } else {
-                    diag_tool_error_c("CL001", "invalid comment priority '%s' (expected 'keep' or 'discard')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid comment priority '%s' (expected 'keep' or 'discard')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -402,7 +495,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "off") == 0) {
                     comment_nesting = 0;
                 } else {
-                    diag_tool_error_c("CL001", "invalid comment nesting mode '%s' (expected 'on' or 'off')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid comment nesting mode '%s' (expected 'on' or 'off')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -415,7 +508,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "preserve") == 0) {
                     whitespace_preserve = 1;
                 } else {
-                    diag_tool_error_c("CL001", "invalid whitespace mode '%s' (expected 'normalize' or 'preserve')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid whitespace mode '%s' (expected 'normalize' or 'preserve')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -428,7 +521,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "drop") == 0) {
                     empty_ws_drop = 1;
                 } else {
-                    diag_tool_error_c("CL001", "invalid empty whitespace mode '%s' (expected 'keep' or 'drop')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid empty whitespace mode '%s' (expected 'keep' or 'drop')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -437,7 +530,7 @@ int cli_main(int argc, char **argv) {
             }
             if (r.name && strcmp(r.name, "max-depth") == 0) {
                 if (!parse_limit(r.arg, &max_depth)) {
-                    diag_tool_error_c("CL003", "invalid max-depth '%s' (expected 1..%d)", r.arg, CLI_LIMIT_MAX);;
+                    diag_tool_error_c("CL003", "invalid max-depth '%s' (expected 1..%d)", r.arg, CLI_LIMIT_MAX);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -446,7 +539,7 @@ int cli_main(int argc, char **argv) {
             }
             if (r.name && strcmp(r.name, "max-include") == 0) {
                 if (!parse_limit(r.arg, &max_include)) {
-                    diag_tool_error_c("CL003", "invalid max-include '%s' (expected 1..%d)", r.arg, CLI_LIMIT_MAX);;
+                    diag_tool_error_c("CL003", "invalid max-include '%s' (expected 1..%d)", r.arg, CLI_LIMIT_MAX);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -455,7 +548,7 @@ int cli_main(int argc, char **argv) {
             }
             if (r.name && strcmp(r.name, "max-rep") == 0) {
                 if (!parse_limit(r.arg, &max_rep)) {
-                    diag_tool_error_c("CL003", "invalid max-rep '%s' (expected 1..%d)", r.arg, CLI_LIMIT_MAX);;
+                    diag_tool_error_c("CL003", "invalid max-rep '%s' (expected 1..%d)", r.arg, CLI_LIMIT_MAX);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -466,12 +559,24 @@ int cli_main(int argc, char **argv) {
                 /* 0 = 不限制（映射为 -1），其余 1..CLI_LIMIT_MAX（ADR-0039 D6） */
                 int v = 0;
                 if (!parse_limit_allow_zero(r.arg, &v)) {
-                    diag_tool_error_c("CL003", "invalid max-errors '%s' (expected 0..%d)", r.arg, CLI_LIMIT_MAX);;
+                    diag_tool_error_c("CL003", "invalid max-errors '%s' (expected 0..%d)", r.arg, CLI_LIMIT_MAX);
                     usage(stderr);
                     rc = 2;
                     goto done;
                 }
                 max_errors = (v == 0) ? -1 : v;
+                break;
+            }
+            if (r.name && strcmp(r.name, "suppress") == 0) {
+                char bad[16];
+                DiagSuppressStatus st = parse_suppress_value(
+                    r.arg, suppress_cli, &n_suppress_cli, bad, sizeof bad);
+                if (st != DIAG_SUPPRESS_OK) {
+                    report_suppress_error(st, bad);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
                 break;
             }
             if (r.name && strcmp(r.name, "branch-relax") == 0) {
@@ -480,7 +585,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "none") == 0) {
                     branch_relax = TATUM_BRANCH_RELAX_NONE;
                 } else {
-                    diag_tool_error_c("CL001", "invalid branch relaxation mode '%s' (expected 'auto' or 'none')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid branch relaxation mode '%s' (expected 'auto' or 'none')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -493,7 +598,7 @@ int cli_main(int argc, char **argv) {
                 } else if (strcmp(r.arg, "actual") == 0) {
                     show_config = 2;
                 } else {
-                    diag_tool_error_c("CL001", "invalid show-config mode '%s' (expected 'default' or 'actual')", r.arg);;
+                    diag_tool_error_c("CL001", "invalid show-config mode '%s' (expected 'default' or 'actual')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -508,7 +613,7 @@ int cli_main(int argc, char **argv) {
                 char *end = NULL;
                 long  v = strtol(r.arg, &end, 10);
                 if (!end || *end != '\0' || (v != 16 && v != 32 && v != 64)) {
-                    diag_tool_error_c("CL001", "invalid --disasm-bits '%s' (expected 16, 32 or 64)", r.arg);;
+                    diag_tool_error_c("CL001", "invalid --disasm-bits '%s' (expected 16, 32 or 64)", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -521,7 +626,7 @@ int cli_main(int argc, char **argv) {
                 errno = 0;
                 unsigned long long v = strtoull(r.arg, &end, 0);
                 if (!end || *end != '\0' || errno != 0) {
-                    diag_tool_error_c("CL004", "invalid --base '%s' (expected an address such as 0x100)", r.arg);;
+                    diag_tool_error_c("CL004", "invalid --base '%s' (expected an address such as 0x100)", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -540,13 +645,13 @@ int cli_main(int argc, char **argv) {
      * 与装配相关的选项一律拒绝，避免「给了 -o 却什么都没写」的困惑。 */
     if (disasm) {
         if (!input) {
-            diag_tool_error_c("CL008", "--disasm requires an input file");;
+            diag_tool_error_c("CL008", "--disasm requires an input file");
             usage(stderr);
             rc = 2;
             goto done;
         }
         if (output || list_file || emit_asm || dump_tokens) {
-            diag_tool_error_c("CL006", "--disasm does not combine with -o/--list/--emit-asm/--dump-tokens");;
+            diag_tool_error_c("CL006", "--disasm does not combine with -o/--list/--emit-asm/--dump-tokens");
             usage(stderr);
             rc = 2;
             goto done;
@@ -556,7 +661,7 @@ int cli_main(int argc, char **argv) {
     }
 
     if (no_config && config_path) {
-        diag_tool_error_c("CL006", "--config and --no-config are mutually exclusive");;
+        diag_tool_error_c("CL006", "--config and --no-config are mutually exclusive");
         rc = 2;
         goto done;
     }
@@ -571,7 +676,7 @@ int cli_main(int argc, char **argv) {
     }
 
     if (!input && !show_config) {
-        diag_tool_error_c("CL008", "no input file");;
+        diag_tool_error_c("CL008", "no input file");
         usage(stderr);
         rc = 2;
         goto done;
@@ -582,7 +687,7 @@ int cli_main(int argc, char **argv) {
         output = NULL;
     }
     if (output && output[0] == '\0') {
-        diag_tool_error_c("CL008", "empty output file name");;
+        diag_tool_error_c("CL008", "empty output file name");
         usage(stderr);
         rc = 2;
         goto done;
@@ -590,7 +695,7 @@ int cli_main(int argc, char **argv) {
 
     /* -M 且无 -o 时依赖目标由输入文件名推导；标准输入没有文件名 */
     if (dependencies && !output && input && strcmp(input, "-") == 0) {
-        diag_tool_error_c("CL008", "dependency output requires an output file when reading from standard input");;
+        diag_tool_error_c("CL008", "dependency output requires an output file when reading from standard input");
         usage(stderr);
         rc = 2;
         goto done;
@@ -606,7 +711,7 @@ int cli_main(int argc, char **argv) {
         active_config = config_path;
         cfg_status = config_load_file(config_path, &cfg, &cfg_err);
         if (cfg_status == CONFIG_NOT_FOUND) {
-            diag_tool_error_c("CL012", "cannot open configuration file '%s'", config_path);;
+            diag_tool_error_c("CL012", "cannot open configuration file '%s'", config_path);
             rc = 2;
             goto done;
         }
@@ -616,9 +721,9 @@ int cli_main(int argc, char **argv) {
     }
     if (cfg_status == CONFIG_ERROR) {
         if (cfg_err.line > 0) {
-            diag_error_c("CL013", active_config, cfg_err.line, "%s", cfg_err.message);;
+            diag_error_c("CL013", active_config, cfg_err.line, "%s", cfg_err.message);
         } else {
-            diag_error_c("CL013", active_config, 0, "%s", cfg_err.message);;
+            diag_error_c("CL013", active_config, 0, "%s", cfg_err.message);
         }
         rc = 2;
         goto done;
@@ -638,7 +743,7 @@ int cli_main(int argc, char **argv) {
         }
         if (idx < 0) {
             if (cfg.n_comments >= TATUM_MAX_COMMENTS) {
-                diag_tool_error_c("CL015", "too many comment entries (at most %d)", TATUM_MAX_COMMENTS);;
+                diag_tool_error_c("CL015", "too many comment entries (at most %d)", TATUM_MAX_COMMENTS);
                 rc = 2;
                 goto done;
             }
@@ -674,8 +779,32 @@ int cli_main(int argc, char **argv) {
     if (branch_relax >= 0) {
         cfg.branch_relax = branch_relax;
     }
+
+    /* 抑制表（ADR-0057 D3）：环境变量 → 配置文件 → 命令行，只做并集。 */
+    {
+        char bad[16] = "";
+        char env_specs[TATUM_MAX_SUPPRESS][6];
+        int  n_env = 0;
+        const char *env = getenv("TATUM_SUPPRESS");
+        DiagSuppressStatus st = DIAG_SUPPRESS_OK;
+
+        if (env && env[0] != '\0') {
+            st = parse_suppress_value(env, env_specs, &n_env, bad, sizeof bad);
+            if (st == DIAG_SUPPRESS_OK) {
+                st = merge_suppress(&cfg, env_specs, n_env);
+            }
+        }
+        if (st == DIAG_SUPPRESS_OK) {
+            st = merge_suppress(&cfg, suppress_cli, n_suppress_cli);
+        }
+        if (st != DIAG_SUPPRESS_OK) {
+            report_suppress_error(st, bad);
+            rc = 2;
+            goto done;
+        }
+    }
     if (!config_comments_valid(&cfg, &cfg_err)) {
-        diag_tool_error_c("CL013", "%s", cfg_err.message);;
+        diag_tool_error_c("CL013", "%s", cfg_err.message);
         rc = 2;
         goto done;
     }
@@ -694,68 +823,68 @@ int cli_main(int argc, char **argv) {
 
     /* 前端选项校验：--emit-asm 只适用于 lang 前端 */
     if (frontend != TATUM_FRONTEND_LANG && emit_asm) {
-        diag_tool_error_c("CL007", "--emit-asm requires --frontend=lang");;
+        diag_tool_error_c("CL007", "--emit-asm requires --frontend=lang");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (frontend != TATUM_FRONTEND_LANG && dump_tokens) {
-        diag_tool_error_c("CL007", "--dump-tokens requires --frontend=lang");;
+        diag_tool_error_c("CL007", "--dump-tokens requires --frontend=lang");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (list_file && frontend != TATUM_FRONTEND_LANG) {
-        diag_tool_error_c("CL007", "--list requires --frontend=lang");;
+        diag_tool_error_c("CL007", "--list requires --frontend=lang");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (list_file && emit_asm) {
-        diag_tool_error_c("CL006", "--list and --emit-asm are mutually exclusive");;
+        diag_tool_error_c("CL006", "--list and --emit-asm are mutually exclusive");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (list_file && dump_tokens) {
-        diag_tool_error_c("CL006", "--list and --dump-tokens are mutually exclusive");;
+        diag_tool_error_c("CL006", "--list and --dump-tokens are mutually exclusive");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (list_file && list_file[0] == '\0') {
-        diag_tool_error_c("CL008", "empty list file name");;
+        diag_tool_error_c("CL008", "empty list file name");
         usage(stderr);
         rc = 2;
         goto done;
     }
     /* 清单与二进制输出不能落在同一处：先写二进制再写清单会覆盖它 */
     if (list_file && strcmp(list_file, "-") == 0 && !output) {
-        diag_tool_error_c("CL010", "listing and output cannot both go to stdout");;
+        diag_tool_error_c("CL010", "listing and output cannot both go to stdout");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (list_file && output && outfile_same_path(list_file, output)) {
-        diag_tool_error_c("CL010", "--list and --output must be different files");;
+        diag_tool_error_c("CL010", "--list and --output must be different files");
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (format != TATUM_FORMAT_BIN && frontend != TATUM_FRONTEND_LANG) {
-        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang", format_name(format));;
+        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang", format_name(format));
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (format != TATUM_FORMAT_BIN && emit_asm) {
-        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", format_name(format));;
+        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", format_name(format));
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (frontend == TATUM_FRONTEND_LANG && dependencies) {
-        diag_tool_error_c("CL007", "--dependencies is not supported by the lang frontend");;
+        diag_tool_error_c("CL007", "--dependencies is not supported by the lang frontend");
         usage(stderr);
         rc = 2;
         goto done;
@@ -786,6 +915,12 @@ int cli_main(int argc, char **argv) {
     opt.dump_tokens = dump_tokens ? 1 : 0;
     opt.format = format;
     opt.list_file = list_file;
+    const char *suppress_ptrs[TATUM_MAX_SUPPRESS];
+    for (int i = 0; i < cfg.n_suppress; i++) {
+        suppress_ptrs[i] = cfg.suppress[i];
+    }
+    opt.suppress = suppress_ptrs;
+    opt.n_suppress = cfg.n_suppress;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

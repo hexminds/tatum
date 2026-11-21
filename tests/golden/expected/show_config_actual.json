@@ -14,5 +14,6 @@
   "max-depth": 64,
   "max-include": 32,
   "max-rep": 1000,
-  "branch-relax": "auto"
+  "branch-relax": "auto",
+  "suppress": []
 }

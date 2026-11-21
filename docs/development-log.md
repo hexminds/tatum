@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.134
+version: 0.135
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5576,3 +5576,51 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 
 **收口状态**：ADR-0056 到 0.2，D2 改写为必需契约、新增 D9 记录落地形态，
 §6 条件 1 标为已触发。剩下只有码抑制（条件 3），需新立 ADR。
+
+### 2026-11-21 按码抑制诊断（TC-081 / ADR-0057）
+
+**触发**：ADR-0056 §6 复审条件 3。它当初只写了半句——「要新立 ADR 说明抑制
+的作用域（单文件 / 全局 / 配置项）与交互」——真正要定的是四个契约点，先用
+卡片让用户拍：三处都支持、`--suppress <码|前缀>`、error 不可抑制、静默 +
+配置回显。
+
+**为什么 error 不能抑制**。ADR-0056 D3 把「error 出现即退出码 1」定为公共
+契约，INV-06 要求诊断能被调用方看见。允许抑制 error 等于提供一个「有错但
+静默」的可配置状态：CI 只看退出码就漏了，看输出又没有。所以 `--suppress
+PP071` 不是「无效」而是**报错**（`CL017`，退 2）——「以为抑制了其实没有」
+比「多一条输出」危险得多。同理，三来源里的非法值一律报错而不是忽略。
+
+**只做并集，不做减法**。环境变量 → 配置文件 → 命令行，三处取并集。没有
+`--unsuppress`：减法要定义来源追踪与优先级，而极端场景用 `--no-config`
+已经够。这条写进 ADR 是为了以后有人想加减法时先看到取舍。
+
+**坑一：C 侧不知道码的级别。** `src/diag_codes.def` 是纯数据（ADR-0056 D6
+刻意如此，C 不 include），但 D1 要求判断「这个码是不是 error」。解法是新增
+生成物 `src/diag_codes_table.h`（`{码, 级别}`），提交进仓库、由
+`diag_codes_check` 的第 6 条校验对齐——构建因此不依赖 Python，漂移又会被门禁
+抓住。只放码与级别、不放描述，避免出现第三个描述副本。
+
+**坑二：`test_config` 不链核心库。** 校验函数第一版放在 `diag.c`，`config.c`
+调用它，`test_config` 立刻 `LNK2019: 无法解析的外部符号 diag_suppress_check`
+——那个目标的 CMakeLists 是 `add_executable(test_config test_config.c
+src/config.c)`，刻意「独立于核心库」。解法是把 `diag_suppress_check` 做成
+`src/diag_suppress.h` 里的 `static inline`：只查表、不需要 `Diag` 实例，
+diag.c / config.c / cli.c 各带一份 421 项的表，代价可忽略，换掉一个跨模块
+链接依赖。**以后再往 config.c 加校验，先想到这条**。
+
+**顺带清掉 42 处 `;;`。** TC-077（CL 批次）的折行脚本在这里留下
+`diag_tool_error_c(...);;`，TC-079 只清了 14 处、没回头看 cli.c。编译能过
+（空语句）、测试不报，纯靠 `grep -c ');;'` 发现。现已全部清成单个分号，
+剩下的 2 处是 `for (;;)`。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 码表 | `gen_diag_codes.py --check` | `OK 424 个码 / 592/592` |
+| 门禁自检 | `gen_diag_codes.py --self-test` | `7/7` |
+| 全套 | `ctest -C Debug` / `-C Release` | 各 **253/253** |
+| 单测 | `test_diag` / `test_config` | 100 / 300 项 |
+
+**收口状态**：ADR-0057 落地。剩余是 ADR-0057 §6 的复审触发条件（按文件抑制、
+`--show-suppressed`）与 `DS`/`DB` 两个零调用点前缀，都要先立 ADR 再做。

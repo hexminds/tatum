@@ -19,6 +19,23 @@ typedef void (*DiagSink)(void *user, int level, const char *code,
                          const char *file, int line, int col,
                          const char *message);
 
+/* 抑制规格上限（ADR-0057 D2/D3）：三来源并集后不得超过此数。 */
+#define DIAG_MAX_SUPPRESS TATUM_MAX_SUPPRESS
+
+/* 抑制规格的校验结果（ADR-0057 D1/D2）。 */
+typedef enum {
+    DIAG_SUPPRESS_OK = 0,
+    DIAG_SUPPRESS_BAD_SPEC = -1,    /* 长度不是 2/5、大小写不符、未登记 */
+    DIAG_SUPPRESS_IS_ERROR = -2,    /* 码级别是 error，不可抑制（CL017） */
+    DIAG_SUPPRESS_FULL = -3         /* 表满（CL019） */
+} DiagSuppressStatus;
+
+/* 码 → 级别的表项：由 src/diag_codes_table.h（生成物）实例化。 */
+typedef struct {
+    const char *code;
+    int         level;
+} DiagCodeEntry;
+
 /* 诊断上下文。每次 tatum_run_* 调用使用独立实例，避免全局状态。 */
 typedef struct Diag {
     DiagSink sink;  /* NULL：输出到 stderr */
@@ -30,12 +47,23 @@ typedef struct Diag {
      * 但只额外输出一条 "too many errors (limit N), stopping"。 */
     int max_errors;
     int over_limit; /* 已达到上限：后续错误不再输出 */
+    /* 抑制表（ADR-0057）：每项为 "AS014"（精确码）或 "AS"（前缀）。
+     * 只作用于 warning/note；被抑制的诊断完全丢弃，只在此计数。 */
+    char suppress[DIAG_MAX_SUPPRESS][6];
+    int  n_suppress;
+    int  suppressed;
 } Diag;
 
 void diag_init(Diag *d, DiagSink sink, void *user);
 
 /* 设置错误条数上限；0 表示不限制。清 over_limit。 */
 void diag_set_max_errors(Diag *d, int max_errors);
+
+/* 校验一条抑制规格（ADR-0057 D2）：定义见 diag_suppress.h（static，
+ * 不依赖 Diag 实例，config.c 可独立编译）。 */
+
+/* 把一条规格加入抑制表；重复规格视为成功（幂等）。 */
+DiagSuppressStatus diag_add_suppress(Diag *d, const char *spec);
 
 /* 是否已达错误上限：恢复循环据此提前结束（ADR-0039 D6）。 */
 int  diag_over_limit(void);

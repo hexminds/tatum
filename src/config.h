@@ -25,6 +25,9 @@ typedef struct {
     int  max_rep;                              /* %rep 单次迭代上限 */
     int  branch_relax;                         /* 分支位移策略：
                                                 * TATUM_BRANCH_RELAX_AUTO/NONE */
+    char suppress[TATUM_MAX_SUPPRESS][6];      /* 抑制规格（ADR-0057）：
+                                                * "AS014"（码）或 "AS"（前缀） */
+    int  n_suppress;                           /* 抑制规格条数 */
 } TatumConfig;
 
 typedef enum {

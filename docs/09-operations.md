@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -184,6 +184,10 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   `文件:行:列: error[AS014]: 消息`——码是必需契约，不存在无码形态
   （ADR-0056 D9，码表见 `diagnostics.md`）；无文件上下文的用法错误
   为 `tatum: error[CL005]: 消息`。
+- 抑制：`--suppress <码|前缀>`（或环境变量 `TATUM_SUPPRESS`、配置文件
+  `"suppress"` 键）可关掉 `warning` 与 `note`，三来源取并集；`error` 不可
+  抑制，指定 error 码直接 `error[CL017]` 退 2。抑制是原地丢弃（不输出、
+  不计数），生效表见 `--show-config actual`（ADR-0057）。
 - `--show-config actual`：排查配置合并结果。
 - `--dump-tokens`：排查词法层问题。
 - `--disasm <file.bin>`：把一份 flat binary 反汇编成

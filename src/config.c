@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "diag_suppress.h" /* 抑制规格校验（ADR-0057）：与 CLI 共用同一套判据 */
+
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -492,6 +494,84 @@ static bool parse_comment_entry(Cursor *c, TatumConfig *cfg) {
 }
 
 /* 解析 comments 数组（允许空数组） */
+/* "suppress": ["AS014", "PP"] —— 每项一个规格（ADR-0057 D2）。
+ * 校验复用 diag_suppress_check，与 CLI 保持同一套判据。 */
+static bool parse_suppress_array(Cursor *c, TatumConfig *cfg, int key_line) {
+    if (*c->p != '[') {
+        return fail(c, key_line, "value of 'suppress' must be an array");
+    }
+    c->p++;
+    cfg->n_suppress = 0;
+    if (!skip_ws(c)) {
+        return false;
+    }
+    if (*c->p == ']') {
+        c->p++;
+        return true;
+    }
+    for (;;) {
+        char value[CONFIG_KEY_MAX];
+        size_t vlen = 0;
+        bool vovf = false;
+        int value_line = c->line;
+
+        if (*c->p != '"') {
+            return fail(c, value_line, "suppress spec must be a string");
+        }
+        if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
+            return false;
+        }
+        if (vovf) {
+            return fail(c, value_line, "suppress spec is too long");
+        }
+        DiagSuppressStatus st = diag_suppress_check(value);
+        if (st == DIAG_SUPPRESS_IS_ERROR) {
+            return fail(c, value_line,
+                        "suppress '%s': error codes cannot be suppressed",
+                        value);
+        }
+        if (st != DIAG_SUPPRESS_OK) {
+            return fail(c, value_line, "invalid suppress spec '%s'", value);
+        }
+        bool dup = false;
+        for (int i = 0; i < cfg->n_suppress; i++) {
+            if (strcmp(cfg->suppress[i], value) == 0) {
+                dup = true;
+                break;
+            }
+        }
+        if (!dup) {
+            if (cfg->n_suppress >= TATUM_MAX_SUPPRESS) {
+                return fail(c, key_line,
+                            "too many suppress specs (limit %d)",
+                            TATUM_MAX_SUPPRESS);
+            }
+            memcpy(cfg->suppress[cfg->n_suppress], value, strlen(value) + 1);
+            cfg->n_suppress++;
+        }
+        if (!skip_ws(c)) {
+            return false;
+        }
+        if (*c->p == ',') {
+            c->p++;
+            if (!skip_ws(c)) {
+                return false;
+            }
+            if (*c->p == ']') {
+                c->p++; /* 允许尾逗号 */
+                break;
+            }
+            continue;
+        }
+        if (*c->p == ']') {
+            c->p++;
+            break;
+        }
+        return fail(c, c->line, "expected ',' or ']'");
+    }
+    return true;
+}
+
 static bool parse_comments_array(Cursor *c, TatumConfig *cfg, int key_line) {
     if (*c->p != '[') {
         return fail(c, key_line, "value of 'comments' must be an array");
@@ -545,6 +625,7 @@ typedef enum {
     KEY_MAX_INCLUDE,
     KEY_MAX_REP,
     KEY_BRANCH_RELAX,
+    KEY_SUPPRESS,
     KEY_UNKNOWN
 } KeyKind;
 
@@ -584,6 +665,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "branch-relax") == 0) {
         return KEY_BRANCH_RELAX;
+    }
+    if (strcmp(key, "suppress") == 0) {
+        return KEY_SUPPRESS;
     }
     return KEY_UNKNOWN;
 }
@@ -636,6 +720,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_max_include = false;
     bool seen_max_rep = false;
     bool seen_branch_relax = false;
+    bool seen_suppress = false;
     int comment_line = 0; /* 注释表相关的最近一行，用于前缀冲突诊断 */
 
     if (!skip_ws(c)) {
@@ -700,6 +785,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_BRANCH_RELAX && seen_branch_relax) {
             return fail(c, key_line, "duplicate key 'branch-relax'");
+        }
+        if (kind == KEY_SUPPRESS && seen_suppress) {
+            return fail(c, key_line, "duplicate key 'suppress'");
         }
         if ((kind == KEY_COMMENT && seen_comments) ||
             (kind == KEY_COMMENTS && seen_comment)) {
@@ -854,6 +942,11 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
                 strcmp(value, "none") == 0 ? TATUM_BRANCH_RELAX_NONE
                                            : TATUM_BRANCH_RELAX_AUTO;
             seen_branch_relax = true;
+        } else if (kind == KEY_SUPPRESS) {
+            if (!parse_suppress_array(c, cfg, key_line)) {
+                return false;
+            }
+            seen_suppress = true;
         } else {
             char value[CONFIG_KEY_MAX];
             size_t vlen = 0;
@@ -1055,6 +1148,14 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth,
             cfg->max_include);
     fprintf(fp, ",\n  \"max-rep\": %d", cfg->max_rep);
-    fprintf(fp, ",\n  \"branch-relax\": \"%s\"\n}\n",
+    fprintf(fp, ",\n  \"branch-relax\": \"%s\"",
             cfg->branch_relax == TATUM_BRANCH_RELAX_NONE ? "none" : "auto");
+    fputs(",\n  \"suppress\": [", fp);
+    for (int i = 0; i < cfg->n_suppress; i++) {
+        if (i > 0) {
+            fputs(", ", fp);
+        }
+        print_json_str(fp, cfg->suppress[i]);
+    }
+    fputs("]\n}\n", fp);
 }

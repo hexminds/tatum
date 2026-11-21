@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEF = ROOT / "src" / "diag_codes.def"
 DOC = ROOT / "docs" / "diagnostics.md"
+TABLE = ROOT / "src" / "diag_codes_table.h"
 
 # 阶段前缀 → 中文名（ADR-0056 D1）。新增前缀必须先在这里登记。
 PREFIXES = {
@@ -48,6 +49,8 @@ TOOL_CALL = re.compile(r'\bdiag_tool_error_c\s*\(\s*"([A-Z]{2}\d{3})"')
 SINK_RE = re.compile(r'DIAG_(ERROR|WARNING|NOTE)\s*,\s*"([A-Z]{2}\d{3})"')
 LEVEL_OF = {"error": "error", "warn": "warning", "note": "note",
             "ERROR": "error", "WARNING": "warning", "NOTE": "note"}
+LEVEL_CONST = {"error": "DIAG_ERROR", "warning": "DIAG_WARNING",
+               "note": "DIAG_NOTE"}
 
 TOTAL_CALL = re.compile(
     r"\b(?:diag_(?:error|warn|note)(?:_c)?(?:_at)?|diag_tool_error_c)\s*\(")
@@ -223,6 +226,38 @@ def validate_coverage(stats):
     return []
 
 
+def render_table(entries):
+    """生成 src/diag_codes_table.h：码 → 级别的 C 静态表（ADR-0057 D6）。
+
+    只放码与级别、不放描述——描述仍只在 .def 与 docs/diagnostics.md，
+    避免出现第三个副本。`static` + 头文件守卫，仅被 src/diag.c 包含。
+    """
+    lines = [
+        "/* 由 tests/gen_diag_codes.py 从 src/diag_codes.def 生成，请勿手工编辑。",
+        " * 用途：让 C 侧判定某个码的级别（ADR-0057 D6——抑制只作用于",
+        " * warning 与 note，必须先知道码的级别）。 */",
+        "#ifndef TATUM_DIAG_CODES_TABLE_H",
+        "#define TATUM_DIAG_CODES_TABLE_H",
+        "",
+        "static const DiagCodeEntry DIAG_CODE_TABLE[] = {",
+    ]
+    for code, level, _desc in entries:
+        lines.append(f'    {{"{code}", {LEVEL_CONST[level]}}},')
+    lines.append("};")
+    lines.append("")
+    lines.append(f"#define DIAG_CODE_TABLE_LEN {len(entries)}")
+    lines.append("")
+    lines.append("#endif /* TATUM_DIAG_CODES_TABLE_H */")
+    return "\n".join(lines) + "\n"
+
+
+def validate_table(actual, entries):
+    """纯函数：已提交的 C 码表必须与 .def 逐字节一致。"""
+    if actual != render_table(entries):
+        return ["src/diag_codes_table.h 与 diag_codes.def 不一致（请重新生成）"]
+    return []
+
+
 def render(entries, stats, usages):
     used = {c for c, _, _ in usages}
     lines = [
@@ -260,6 +295,12 @@ def render(entries, stats, usages):
         "**码是必需契约**（ADR-0056 D9）：不存在 `error: <消息>` 这种无码形态。",
         "`too many errors (limit N), stopping` 归 `CL016`——它由 `--max-errors`",
         "选项触发，属选项生效导致的截断。",
+        "",
+        "`warning` 与 `note` 可按码或按前缀抑制（`--suppress AS014`、",
+        "`--suppress PP`；环境变量 `TATUM_SUPPRESS` 与配置文件 `\"suppress\"` 键",
+        "同义，三来源取并集）。`error` **不可抑制**：指定 error 码会报 `CL017`",
+        "而不是静默失效。抑制是**完全丢弃**——不输出、不计入错误/警告计数",
+        "（ADR-0057 D1/D4）。",
         "",
         "## 2. 覆盖率",
         "",
@@ -331,8 +372,15 @@ def main(argv):
             print("自检失败：未打码的调用点未被判红")
         else:
             ok += 1
-        print(f"self-test: {ok}/6")
-        return 0 if ok == 6 else 1
+        # 码表生成物：脏表判红、干净表通过（ADR-0057 D6）
+        if not validate_table("/* stale */", base):
+            print("自检失败：脏表未被判红")
+        elif validate_table(render_table(base), base):
+            print("自检失败：一致的码表被判红")
+        else:
+            ok += 1
+        print(f"self-test: {ok}/7")
+        return 0 if ok == 7 else 1
 
     try:
         entries = parse_def(DEF)
@@ -343,12 +391,16 @@ def main(argv):
     errs = validate(entries, usages)
     errs.extend(validate_coverage(stats))
     text = render(entries, stats, usages)
+    table = render_table(entries)
 
     if "--check" in argv:
         if DOC.exists() and DOC.read_text(encoding="utf-8") == text:
             pass
         else:
             errs.append("docs/diagnostics.md 与 diag_codes.def 不一致（请重新生成）")
+        errs.extend(validate_table(
+            TABLE.read_text(encoding="utf-8") if TABLE.exists() else "",
+            entries))
         if errs:
             for e in errs:
                 print(f"FAIL {e}")
@@ -362,7 +414,9 @@ def main(argv):
             print(f"FAIL {e}")
         return 1
     DOC.write_text(text, encoding="utf-8", newline="\n")
-    print(f"已生成 {DOC.relative_to(ROOT)}：{len(entries)} 个码 / 覆盖率 "
+    TABLE.write_text(table, encoding="utf-8", newline="\n")
+    print(f"已生成 {DOC.relative_to(ROOT)} 与 {TABLE.relative_to(ROOT)}："
+          f"{len(entries)} 个码 / 覆盖率 "
           f"{stats['coded']}/{stats['total']}")
     return 0
 

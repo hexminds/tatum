@@ -1,8 +1,11 @@
 #include "diag.h"
 
+#include "diag_suppress.h" /* 码 → 级别的生成表与规格校验（ADR-0057 D6） */
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* 当前上下文本应随调用栈传递；为保持现有调用点不变，使用线程局部
  * 指针绑定最近一次 run 的上下文，未绑定时退回默认 stderr 上下文。 */
@@ -67,11 +70,51 @@ void diag_init(Diag *d, DiagSink sink, void *user) {
     d->warnings = 0;
     d->max_errors = 0; /* 不限制；默认值由 TatumOptions.max_errors 决定 */
     d->over_limit = 0;
+    d->n_suppress = 0;
+    d->suppressed = 0;
 }
 
 void diag_set_max_errors(Diag *d, int max_errors) {
     d->max_errors = max_errors > 0 ? max_errors : 0;
     d->over_limit = 0;
+}
+
+/* ADR-0057 D2：规格为两字母前缀或五字符码，大小写敏感。
+ * 校验实现在 diag_suppress.h（static，config.c 也用它）。 */
+DiagSuppressStatus diag_add_suppress(Diag *d, const char *spec) {
+    DiagSuppressStatus st = diag_suppress_check(spec);
+    if (st != DIAG_SUPPRESS_OK) {
+        return st;
+    }
+    for (int i = 0; i < d->n_suppress; i++) {
+        if (strcmp(d->suppress[i], spec) == 0) {
+            return DIAG_SUPPRESS_OK; /* 三来源并集：重复即无操作 */
+        }
+    }
+    if (d->n_suppress >= DIAG_MAX_SUPPRESS) {
+        return DIAG_SUPPRESS_FULL;
+    }
+    memcpy(d->suppress[d->n_suppress], spec, strlen(spec) + 1);
+    d->n_suppress++;
+    return DIAG_SUPPRESS_OK;
+}
+
+/* 命中精确码或前缀（ADR-0057 D2）。表最多 64 项，运行时诊断条数很少。 */
+static int is_suppressed(const Diag *d, const char *code) {
+    size_t n = strlen(code);
+
+    for (int i = 0; i < d->n_suppress; i++) {
+        const char *spec = d->suppress[i];
+        size_t m = strlen(spec);
+        if (m == 2) {
+            if (code[0] == spec[0] && code[1] == spec[1]) {
+                return 1;
+            }
+        } else if (m == n && memcmp(spec, code, n) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int diag_over_limit(void) {
@@ -125,6 +168,13 @@ static void report(int level, const char *code, const char *file, int line,
      * 用内部错误码兜底，绝不退回无码形态。 */
     if (!code) {
         code = "CL014";
+    }
+
+    /* 按码抑制（ADR-0057 D4）：只作用于 warning/note，完全丢弃——
+     * 不计数、不触发回溯钩子、不进 sink。 */
+    if (level != DIAG_ERROR && is_suppressed(d, code)) {
+        d->suppressed++;
+        return;
     }
 
     /* 错误上限（ADR-0039 D6）：超限后仍计数，但不再格式化与输出。 */

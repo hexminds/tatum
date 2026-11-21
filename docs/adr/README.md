@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -116,6 +116,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 
 | ADR-0055 | 内存安全验证立项：`-DTATUM_SANITIZE=address` 的 ASan 构建（实测与静态 CRT `/MT` 可共存，运行时动态 DLL 目录由 CTest 注入 `PATH`，缺失时进程以 127 静默退出）+ CTest 变异 fuzz `fuzz_smoke`（确定性 PRNG、种子变异、只判「退出码 ∈ {0,1,2} / 无 sanitizer 报告 / 不超时」）；UBSan 与 libFuzzer 因本机无 clang 明确不纳入，缺口仍登记 | Accepted | `CMakeLists.txt` / `tests/fuzz` / `tests/CMakeLists.txt` / `08-security-privacy` §2 / `09-operations` §2 |
 | ADR-0056 | 诊断码 `<两字母阶段前缀><三位序号>`（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`），渲染 `error[CL005]:`；**码是必需契约**（TC-080 收紧：无码输出路径已删除、覆盖率是硬门禁、`too many errors` 归 `CL016`）；分级上升为公共常量 `TATUM_DIAG_*`；`TatumDiagSink` 增加 `code` 参数（破坏 ABI，0.x 接受）；CLI 43 处裸 `fprintf` 收进诊断系统，配置错误去掉 `tatum: ` 前缀；码表单一数据源 `src/diag_codes.def` + 生成 `docs/diagnostics.md` + `diag_codes_check` 门禁 | Accepted | `include/tatum/tatum.h` / `src/diag.c` / `src/cli.c` / `src/diag_codes.def` / `tests/gen_diag_codes.py` |
+| ADR-0057 | 按码抑制诊断：`--suppress <码或前缀>`、`TATUM_SUPPRESS` 环境变量、配置项 `suppress` 三来源取并集；`error` **不可抑制**（指定即 `CL017` 退 2），抑制是原地丢弃（不输出、不计数），生效表在 `--show-config actual` 回显；C 侧码级别表由 `.def` 生成为 `src/diag_codes_table.h`，`diag_codes_check` 增加第 6 条校验；`tatum-dbg` 首版不覆盖 | Accepted | `src/diag.c` / `src/diag_suppress.h` / `src/config.c` / `src/cli.c` / `tests/gen_diag_codes.py` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

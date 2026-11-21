@@ -62,6 +62,9 @@ typedef struct {
 #define TATUM_DIAG_WARNING   0
 #define TATUM_DIAG_ERROR     1
 
+/* 抑制规格表容量（ADR-0057 D3）：TatumOptions.suppress 的上限。 */
+#define TATUM_MAX_SUPPRESS 64
+
 /* 诊断接收器。
  * code：稳定错误码（如 "CL005"），恒不为 NULL（ADR-0056 D9）；码表见
  *       docs/diagnostics.md，码一旦发布即不再改含义。
@@ -120,6 +123,10 @@ typedef struct TatumOptions {
     const char *list_file;           /* NULL：不产清单；非 NULL 时把 lang
                                       * 前端的清单（listing）写入该文件，
                                       * "-" 表示标准输出 */
+    const char *const *suppress;     /* 抑制规格表（ADR-0057）：每项为码
+                                      * "AS014" 或前缀 "AS"；只对 warning 与
+                                      * note 生效，error 码不可抑制 */
+    int n_suppress;                  /* 抑制规格条数 */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

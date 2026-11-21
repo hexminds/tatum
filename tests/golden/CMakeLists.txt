@@ -1419,3 +1419,50 @@ add_test(NAME golden_lang_cli_dump_without_lang
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_cli_dump_without_lang PROPERTIES
     PASS_REGULAR_EXPRESSION "--dump-tokens requires --frontend=lang")
+
+# ---------------- 按码抑制（ADR-0057） ----------------
+# 只对 warning/note 生效，被抑制即完全丢弃：stderr 为空、退出码不变。
+
+# --suppress PP072：那条 %warning 不出现，退出码仍为 0
+add_test(NAME golden_cli_suppress_warn
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DARGS=--suppress=PP072
+        -DEXPECT_RC=0
+        -DEXPECT_ERRORS=0
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_suppress_warn PROPERTIES
+    FAIL_REGULAR_EXPRESSION "warning")
+
+# 对照组：不抑制时必须出现，证明上一条不是「本来就没输出」
+add_test(NAME golden_cli_suppress_warn_keep
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DEXPECT_RC=0
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_suppress_warn_keep PROPERTIES
+    PASS_REGULAR_EXPRESSION "warning\\[PP072\\]: keep me")
+
+# 环境变量来源（第三来源）：TATUM_SUPPRESS 同样生效
+add_test(NAME golden_cli_suppress_env
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        -DEXPECT_RC=0
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_suppress_env PROPERTIES
+    ENVIRONMENT "TATUM_SUPPRESS=PP072"
+    FAIL_REGULAR_EXPRESSION "warning")
+
+# error 码不可抑制：--suppress PP071 直接报 CL017 并退 2
+add_test(NAME golden_cli_suppress_error
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        "-DARGS=--suppress=PP072;--suppress=PP071"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_suppress_error PROPERTIES
+    PASS_REGULAR_EXPRESSION "error\\[CL017\\]: suppress 'PP071'")
