@@ -673,9 +673,130 @@ static void check_reasons(void) {
     check_reason("90", 1, LANG_DISASM_OK);
 }
 
+/* 输出行的版式（ADR-0066 / TC-098）：`lang_disasm_print_row()` 换成手写
+ * 拼接 + 单次 `fwrite` 之后，**字节序列必须与旧 `fprintf` 版式逐字节一致**。
+ *
+ * 这里的期望值由 `snprintf` 独立重建（走的是旧实现那条路径），不是拿被测
+ * 实现自证；重点是**行长度没有上限**——`db` 退化行在前缀密集时会把整段
+ * 输入并成一行，缓冲必须按块刷出（TC-098 第一版按 15 字节定长，实测在
+ * 16 MiB 的 `prefix-dense` 上直接踩栈 `0xC0000409`）。 */
+
+/* 独立重建一整行（旧 `fprintf` 版式的等价物）。 */
+static size_t expect_row(char *dst, int digits, uint64_t addr,
+                         const unsigned char *bytes, int len,
+                         const char *text, bool rip_rel) {
+    size_t p = 0;
+    p += (size_t)snprintf(dst + p, 32, "%0*llx", digits,
+                          (unsigned long long)addr);
+    p += (size_t)snprintf(dst + p, 8, "  ");
+    int shown = len < 8 ? len : 8;
+    for (int k = 0; k < shown; k++) {
+        p += (size_t)snprintf(dst + p, 8, k ? " %02X" : "%02X",
+                              (unsigned)bytes[k]);
+    }
+    for (int col = shown > 0 ? shown * 3 - 1 : 0; col < 23; col++) {
+        dst[p++] = ' ';
+    }
+    if (len > 8) {
+        dst[p++] = ' ';
+        for (int k = 8; k < len; k++) {
+            p += (size_t)snprintf(dst + p, 8, " %02X", (unsigned)bytes[k]);
+        }
+    }
+    dst[p++] = ' ';
+    dst[p++] = ' ';
+    p += (size_t)snprintf(dst + p, 256, "%s", text);
+    if (rip_rel) {
+        p += (size_t)snprintf(dst + p, 32, "  ; rip-rel");
+    }
+    dst[p++] = '\n';
+    dst[p] = '\0';
+    return p;
+}
+
+/* 跑一次渲染并读回文本。 */
+static size_t render_row(char *out, size_t cap, int digits, uint64_t addr,
+                         const unsigned char *bytes, int len,
+                         const char *text, bool rip_rel) {
+    LangDisasmInsn ins;
+    FILE          *f;
+    size_t         n;
+
+    memset(&ins, 0, sizeof ins);
+    (void)snprintf(ins.text, sizeof ins.text, "%s", text);
+    ins.rip_rel = rip_rel;
+    f = tmpfile();
+    if (!f) {
+        return 0;
+    }
+    lang_disasm_print_row(f, digits, addr, bytes, len, &ins);
+    rewind(f);
+    n = fread(out, 1, cap - 1, f);
+    out[n] = '\0';
+    fclose(f);
+    return n;
+}
+
+static void check_one_row(const char *what, int digits, uint64_t addr,
+                          const unsigned char *bytes, int len,
+                          const char *text, bool rip_rel) {
+    static char got[8192];
+    static char want[8192];
+    size_t      w = expect_row(want, digits, addr, bytes, len, text, rip_rel);
+    size_t      g;
+
+    (void)what;
+    g = render_row(got, sizeof got, digits, addr, bytes, len, text, rip_rel);
+    CHECK_I64((long long)g, (long long)w);
+    CHECK_STR(got, want);
+}
+
+static void check_print_row(void) {
+    /* ① 1 字节、文本短：字节列补齐到 23 列。 */
+    {
+        static const unsigned char b[] = {0x90};
+        check_one_row("short", 4, 0x100u, b, 1, "nop", false);
+    }
+    /* ② 15 字节（x86 单条上限）、rip-rel 后缀、地址大写字母区分：
+     *    地址必须小写、字节列必须大写。 */
+    {
+        static const unsigned char b[] = {0x48, 0x8B, 0x05, 0xAB, 0xCD,
+                                          0xEF, 0x01, 0x00, 0x90, 0x90,
+                                          0x90, 0x90, 0x90, 0x90, 0x90};
+        check_one_row("max-len", 16, 0x7FFF0000DEADBEEFull, b, 15,
+                      "mov rax, [rip+0x1EFCDAB]", true);
+    }
+    /* ③ 10 字节（MOFFS）：第 9 个字节起单空格续接，与 8 字节列同版式。 */
+    {
+        static const unsigned char b[] = {0x66, 0x67, 0xF2, 0x0F, 0x1E,
+                                          0xFA, 0x90, 0x90, 0x90, 0x90};
+        check_one_row("tail", 8, 0x10u, b, 10, "db 0x66", false);
+    }
+    /* ④ 超长行：`db` 退化成整段一行（16 MiB 的 prefix-dense 就是这样）。
+     *    这里用 300 字节跨过缓冲边界，验证按块刷出的字节序列不变。 */
+    {
+        static unsigned char b[300];
+        for (int k = 0; k < 300; k++) {
+            b[k] = (unsigned char)(0x66 + (k & 3));
+        }
+        check_one_row("chunked", 16, 0u, b, 300, "db 0x66, ...", false);
+    }
+    /* ⑤ 文本 191 字符（`text` 上限）：不许被"留位"逻辑截断。 */
+    {
+        static const unsigned char b[] = {0xC3};
+        static char                text[200];
+        for (int k = 0; k < 191; k++) {
+            text[k] = (char)('a' + k % 26);
+        }
+        text[191] = '\0';
+        check_one_row("long-text", 4, 0xFFFEu, b, 1, text, false);
+    }
+}
+
 static void run_tests(void) {
     check_rip_rel();
     check_reasons();
+    check_print_row();
     for (size_t i = 0; i < sizeof DEC_CASES / sizeof DEC_CASES[0]; i++) {
         check_one(&DEC_CASES[i]);
     }

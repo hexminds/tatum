@@ -2566,35 +2566,89 @@ int lang_disasm_addr_digits(int bits) {
 void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
                            const unsigned char *bytes, int len,
                            const LangDisasmInsn *ins) {
-    /* 字节列 8 字节宽（23 列），与 `tatum-dbg` 汇编模式的回显同版式。
+    /* 版式（ADR-0066 D3）：地址（小写、左补零到 `digits` 位）两空格、
+     * 字节列（大写、空格分隔，前 8 字节补齐到 23 列）两空格、文本；
      * 更长的（MOFFS 的 10 字节）溢出到列宽之外：字节一个不少，只是文本
-     * 顺着往后排——宁可错位也不截断字节。 */
-    enum { HEX_COLS = 8, HEX_WIDTH = HEX_COLS * 3 - 1 };
-    char   hex[HEX_COLS * 3 + 1];
-    size_t h = 0;
+     * 顺着往后排——宁可错位也不截断字节。
+     *
+     * 整行先拼进栈缓冲再一次 `fwrite`：逐字节 `snprintf`（每字节 ~150–180
+     * 周期）与三处 `fprintf` 是 `design-disassembler.md` §8.7 量到的
+     * 74–91% 成本来源。
+     *
+     * 缓冲定长，但**行不定长**：`db` 退化行在前缀密集时会把整段并成一条
+     * （`prefix-dense` 那档 16 MiB 只有一行），所以字节列尾巴按块刷出，
+     * 不能假设 `len <= 15`——真按 15 字节定长会直接踩栈（TC-098 实测
+     * `0xC0000409`）。指令行（≤15 字节）仍是一次 `fwrite`。 */
+    enum {
+        HEX_COLS  = 8,
+        HEX_WIDTH = HEX_COLS * 3 - 1,
+        /* 快速路径上界：地址 16 + 2 + 字节列 23 + 尾巴（15-8）×3 + 2 +
+         * 文本 192 + 后缀 12 + 换行。 */
+        LINE_CAP  = 16 + 2 + (HEX_COLS * 3 - 1) + 2 + (15 - HEX_COLS) * 3 +
+                    2 + 192 + 16
+    };
+    static const char HEX_LO[] = "0123456789abcdef";
+    static const char HEX_UP[] = "0123456789ABCDEF";
+    static const char SUFFIX[] = "  ; rip-rel";
+    char   line[LINE_CAP];
+    size_t p = 0;
 
-    hex[0] = '\0';
-    for (int k = 0; k < len && k < HEX_COLS; k++) {
-        int w = snprintf(hex + h, sizeof hex - h, k ? " %02X" : "%02X",
-                         (unsigned)bytes[k]);
-        if (w < 0) {
-            break;
+    /* 地址列：`%0*PRIx64` 的等价物。地址不超过位宽，列宽不会溢出。 */
+    if (digits > 16) {
+        digits = 16;
+    }
+    for (int k = digits - 1; k >= 0; k--) {
+        line[p++] = HEX_LO[(addr >> (4 * k)) & 0xFu];
+    }
+    line[p++] = ' ';
+    line[p++] = ' ';
+
+    /* 字节列：前 8 个按 `%02X` 用单空格分隔。 */
+    int shown = len < HEX_COLS ? len : HEX_COLS;
+    for (int k = 0; k < shown; k++) {
+        if (k) {
+            line[p++] = ' ';
         }
-        h += (size_t)w;
+        line[p++] = HEX_UP[(bytes[k] >> 4) & 0xFu];
+        line[p++] = HEX_UP[bytes[k] & 0xFu];
+    }
+    /* 短于 8 字节时补齐到 23 列（即 `%-*s`）；正好 8 个时已经是 23 列。 */
+    for (int w = shown > 0 ? shown * 3 - 1 : 0; w < HEX_WIDTH; w++) {
+        line[p++] = ' ';
     }
     if (len > HEX_COLS) {
-        /* 超出字节列的尾巴按两空格跟上，避免文本黏在最后一组字节后面。 */
-        fprintf(out, "%0*" PRIx64 "  %s ", digits, addr, hex);
+        /* 尾巴一个字节一组，单空格续接（`"%s "` + 一个个 `" %02X"`）。
+         * 这一段的长度**没有上限**（`db` 退化行可以是整段输入），攒满就
+         * 刷出去：刷出只是把已经拼好的字符写到流里，输出字节序列不变。 */
+        line[p++] = ' ';
         for (int k = HEX_COLS; k < len; k++) {
-            fprintf(out, " %02X", (unsigned)bytes[k]);
+            if (p + 3 > LINE_CAP) {
+                (void)fwrite(line, 1, p, out);
+                p = 0;
+            }
+            line[p++] = ' ';
+            line[p++] = HEX_UP[(bytes[k] >> 4) & 0xFu];
+            line[p++] = HEX_UP[bytes[k] & 0xFu];
         }
-        fprintf(out, "  %s", ins->text);
-    } else {
-        fprintf(out, "%0*" PRIx64 "  %-*s  %s", digits, addr, HEX_WIDTH, hex,
-                ins->text);
+    }
+    /* 后面还要接两空格 + 文本 + 后缀 + 换行（≤ 2+191+12+1），先腾地方。 */
+    if (p + 2 + 191 + 12 + 1 > LINE_CAP) {
+        (void)fwrite(line, 1, p, out);
+        p = 0;
+    }
+    line[p++] = ' ';
+    line[p++] = ' ';
+
+    /* 文本按 `text` 的 192 上限有界拷贝（不依赖它是否以 NUL 结尾）；
+     * 留出后缀 12 + 换行 1，保证 191 字符的文本也不会被截断。 */
+    for (const char *s = ins->text; *s && p < LINE_CAP - 13; s++) {
+        line[p++] = *s;
     }
     if (ins->rip_rel) {
-        fputs("  ; rip-rel", out);
+        for (const char *s = SUFFIX; *s; s++) {
+            line[p++] = *s;
+        }
     }
-    fputc('\n', out);
+    line[p++] = '\n';
+    (void)fwrite(line, 1, p, out);
 }
