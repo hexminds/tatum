@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -91,6 +91,25 @@ CTest**：计时断言在共享机器上必然抖动。口径与历史数值见
 python tools/bench_assemble.py --exe build/bin/Release/tatum \
     --lines 200000 --profile int --reps 7
 ```
+
+**压力基线（内存）**：T-02 的口径只按 `tools/bench_memory.py` 判定——同一个
+Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的
+`PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。
+同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在
+[`08-security-privacy.md`](./08-security-privacy.md) §2.1。
+
+```sh
+python tools/bench_memory.py --exe build/bin/Release/tatum --reps 3
+```
+
+两个使用约束：
+
+1. **只在 Windows 上跑**。POSIX 下脚本明确拒绝并提示改用
+   `/usr/bin/time -v` 的 "Maximum resident set size"——它刻意不提供
+   `resource.RUSAGE_CHILDREN` 的替代路径，那个值是所有子进程的历史最大值，
+   不是单次峰值，会给出**错**数。
+2. **只在 Release 上取**。Debug 的断言与不优化会把基线整体抬高，
+   ADR-0037/0038 的历史数字也都是 Release 口径。
 
 **内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore`
 已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，
