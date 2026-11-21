@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.46
+version: 1.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -509,6 +509,23 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+43. **2026-11-21 抑制的自查通道（TC-084 / ADR-0059）**：复审 ADR-0057 §6 的
+    两个触发条件，结论一个「不做」一个「做小」。**按文件抑制维持不做**——
+    补上的关键事实是 tatum 一次只编一个输入文件，`--suppress` 本来就是单文件
+    粒度，加路径 glob 只会引入「相对谁/大小写/`-` 怎么算」一类新 bug；
+    **`--show-suppressed` 落地为末尾一条统计**：
+    `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`。
+    四个口径值得记：① 被抑制的诊断**仍然完全丢弃**（不推翻 D4 的「丢弃而非
+    降级」），新增的只是计数；② 计数按**实际命中的码**而不是用户写的规格
+    ——写 `--suppress PP` 要看到 `PP071 x3, PP072 x12`，报 `PP x15` 等于把
+    输入复述一遍；③ 汇总行**绕过抑制表**直接走 sink，否则 `--suppress CL`
+    会把自查本身关掉，形成「为什么看不见统计」与「为什么看不见诊断」的死结；
+    ④ 只做 CLI 开关，不进配置与环境变量——抑制要持久化才需要三来源，自查是
+    临时手段，长期开着只是噪音。实现上计数槽**按值嵌进 `Diag`** 不动态分配
+    （它有栈上实例与文件级实例），上限 32 个不同码 + 溢出标记；批处理与
+    `--disasm` 两条出口都得在**解绑 `Diag` 之前**出统计。码表 437 → **438**，
+    `test_diag` 124 → **124** 检查项，CTest 260 → **262**。
 
 42. **2026-11-21 交互前端也进了诊断体系（TC-083 / ADR-0058 D6/D8）**：
     `tatum-dbg` 的 21 处工具级裸 `fprintf` 收进码表，按语义拆成
@@ -1979,8 +1996,10 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    原先只数 `diag_*` 调用点，`src/` 下 25 处裸 `fprintf(stderr, …)`
    （`dbg.c` 21、`disasm_cmd.c` 4）全在统计之外——TC-082 打掉 4 处、
    TC-083 打掉 21 处，ADR-0058 D8 的第 7 条门禁（裸 stderr 只允许出现在
-   `*_sink` 函数体内）**已接入判红**。至此只剩 ADR-0057 §6 的复审条件
-   （按文件抑制、`--show-suppressed`），要先新立 ADR。
+   `*_sink` 函数体内）**已接入判红**。ADR-0057 §6 的两个复审条件也由
+   ADR-0059 结案（按文件抑制维持不做、`--show-suppressed` 落地为 `CL020`
+   统计），**诊断体系至此没有已知的待办**；再往下只剩「抑制 error」与
+   「按码抑制作用域细分」两个已否决项，需要真实场景才重开。
 7. **维护性事项（随时）**：文档框架与契约层均已收口（编号化 01–09 →
    `AGENTS.md` 契约化 → 任务卡机制启用）。此后每个实现任务先建 TC 卡
    （`AGENTS.md` §2.1），按批次同步 `03-requirements.md` 的 FR 状态、
@@ -2074,7 +2093,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **260**（Debug/Release 均全通过；单元测试 17 个） |
+| CTest 用例 | **262**（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑）；ASan Debug 树实测 3000 轮零发现；**UBSan 与 libFuzzer 仍缺**（ADR-0055） |
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
@@ -2083,7 +2102,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 100、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 受控文档 | 110 份（`check_docs.py` 实测）；1820 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 58 条（另有 1 份模板） |
-| 诊断错误码 | **437** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`19 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **622/622（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058） |
+| 诊断错误码 | **438** 个（`AS`238 / `PP`74 / `EX`54 / `PA`23 / `CL`20 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **622/622（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 87 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

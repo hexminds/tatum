@@ -1445,6 +1445,20 @@ add_test(NAME golden_cli_suppress_warn_keep
 set_tests_properties(golden_cli_suppress_warn_keep PROPERTIES
     PASS_REGULAR_EXPRESSION "warning\\[PP072\\]: keep me")
 
+# --show-suppressed（ADR-0059）：被抑制的诊断仍然丢弃，只在末尾补一条统计；
+# 断言里同时要求「没有 warning 行」与「有 CL020 汇总」，两者缺一都不算过。
+add_test(NAME golden_cli_show_suppressed
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/suppress_warn.tasm
+        "-DARGS=--suppress=PP072;--show-suppressed"
+        -DEXPECT_RC=0
+        -DEXPECT_ERRORS=0
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_cli_show_suppressed PROPERTIES
+    PASS_REGULAR_EXPRESSION "note\\[CL020\\]: suppressed 1 diagnostic: PP072 x1"
+    FAIL_REGULAR_EXPRESSION "warning")
+
 # 环境变量来源（第三来源）：TATUM_SUPPRESS 同样生效
 add_test(NAME golden_cli_suppress_env
     COMMAND ${CMAKE_COMMAND}
@@ -1536,6 +1550,19 @@ add_test(NAME golden_disasm_suppress_config
         -DWORKING_DIR=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_cfg_ok/disasm_suppress_config.bin
         "-DARGS=--disasm-bits;32"
+        -P ${GOLDEN_DIR}/run_disasm.cmake)
+
+# --show-suppressed 在反汇编路径上也要生效（ADR-0059 D5 的第二条出口）：
+# DS 全部被抑制时 stderr 只剩这条统计（DS005 汇总也因「被抑制的类不计数」
+# 而不发，所以只有 DS001/DS003 两条）
+add_test(NAME golden_disasm_show_suppressed
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/disasm_unknown_bytes.tasm
+        -DEXPECTED_OUT=${GOLDEN_DIR}/expected/disasm_unknown_bytes.out
+        -DEXPECTED_ERR=${GOLDEN_DIR}/expected/disasm_show_suppressed.err
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disasm_show_suppressed.bin
+        "-DARGS=--disasm-bits;32;--suppress;DS;--show-suppressed"
         -P ${GOLDEN_DIR}/run_disasm.cmake)
 
 # 配置文件非法：不静默跳过，直接 CL013 退 2（ADR-0058 D5 的代价）

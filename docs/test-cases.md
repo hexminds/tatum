@@ -678,6 +678,18 @@ source_of_truth: false
 - **测试条件**：用例源 db 0x8C, 0x00, 0xB8, 0x01, 0x00；参数 --disasm-bits 32；run_disasm.cmake 现汇编成 flat binary 后反汇编，分别比较 stdout、stderr 与退出码
 - **可能出现的测试结果**：通过：stdout 三行、stderr 三行（+0x0 DS004、+0x2 DS002、DS005 汇总 3 of 5 bytes 60.0%，计数按 DS002 后 DS004 排列）、退出码 0；失败：偏移 0 丢坐标、两类串码或汇总计数错
 
+### golden_cli_show_suppressed
+
+- **测试目的**：验证 --show-suppressed（ADR-0059 D2）在批处理路径上的形态：被抑制的诊断仍然丢弃（stderr 里不能出现 warning 行），只在末尾补一条 note[CL020] 统计，说明丢了几条、分别是什么码
+- **测试条件**：用例源 fail_cases/suppress_warn.tasm（%warning keep me，产 PP072）；参数 --suppress=PP072 --show-suppressed；驱动 run_fail（EXPECT_RC=0 + EXPECT_ERRORS=0 + PASS_REGULAR_EXPRESSION 匹配 note[CL020]: suppressed 1 diagnostic: PP072 x1，另加 FAIL_REGULAR_EXPRESSION warning）
+- **可能出现的测试结果**：通过：stderr 只有那条 CL020、退出码 0；失败：被抑制的诊断又出现了（退回「降级」形态）或统计缺失/计数错
+
+### golden_disasm_show_suppressed
+
+- **测试目的**：验证 --show-suppressed 在反汇编这条出口上也生效（ADR-0059 D5：两处都得在解绑 Diag 之前出统计）；同时钉住「DS 全被抑制时 DS005 汇总也不发」这条既有口径
+- **测试条件**：用例源 cases/disasm_unknown_bytes.tasm；参数 --disasm-bits 32 --suppress DS --show-suppressed；期望 stderr 只有 tatum: note[CL020]: suppressed 2 diagnostics: DS001 x1, DS003 x1，stdout 与不抑制时逐字节相同
+- **可能出现的测试结果**：通过：stdout 四行不变、stderr 一行、退出码 0；失败：反汇编路径漏接统计、或 DS005 汇总在被抑制时仍然发出
+
 ### golden_disasm_suppress_all
 
 - **测试目的**：验证 --suppress DS 关掉整个反汇编诊断前缀（ADR-0057 D1 + ADR-0058 D4），而清单本身不受影响

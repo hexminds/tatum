@@ -127,6 +127,9 @@ typedef struct TatumOptions {
                                       * "AS014" 或前缀 "AS"；只对 warning 与
                                       * note 生效，error 码不可抑制 */
     int n_suppress;                  /* 抑制规格条数 */
+    int show_suppressed;             /* 非 0：运行末尾补一条抑制统计 note
+                                      * （CL020，ADR-0059），说明丢弃了多少条、
+                                      * 分别是哪些码；被抑制的诊断仍然丢弃 */
     TatumDiagSink diag_sink;         /* NULL：诊断输出到 stderr */
     void *diag_user;                 /* 原样传给 diag_sink 的用户指针 */
 } TatumOptions;

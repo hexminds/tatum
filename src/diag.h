@@ -22,6 +22,16 @@ typedef void (*DiagSink)(void *user, int level, const char *code,
 /* 抑制规格上限（ADR-0057 D2/D3）：三来源并集后不得超过此数。 */
 #define DIAG_MAX_SUPPRESS TATUM_MAX_SUPPRESS
 
+/* 抑制统计里能记住的「不同码」个数（ADR-0059 D4）。真实运行时极少超过
+ * 个位数，32 是防爆上界；超出只累加总数并在汇总末尾标 +N more codes。 */
+#define DIAG_SUPPRESS_SLOTS 32
+
+/* 抑制统计的一格：命中的码与次数（ADR-0059 D4：按命中的码，不按规格）。 */
+typedef struct {
+    char code[6]; /* 码最长 5 字符 + 结束符 */
+    int  n;
+} DiagSuppSlot;
+
 /* 抑制规格的校验结果（ADR-0057 D1/D2）。 */
 typedef enum {
     DIAG_SUPPRESS_OK = 0,
@@ -52,6 +62,11 @@ typedef struct Diag {
     char suppress[DIAG_MAX_SUPPRESS][6];
     int  n_suppress;
     int  suppressed;
+    /* 被丢弃的诊断按码分档（ADR-0059 D4）。按值嵌入、不动态分配：
+     * Diag 有栈上实例（preproc.c:bind_diag）与文件级实例（dbg.c:g_diag）。 */
+    DiagSuppSlot supp_slot[DIAG_SUPPRESS_SLOTS];
+    int          n_supp_slot;
+    int          supp_overflow; /* 槽满后无法分档的条数 */
 } Diag;
 
 void diag_init(Diag *d, DiagSink sink, void *user);
@@ -95,6 +110,11 @@ int  diag_error_count(void);
 /* 已输出的 warning 条数（不含被抑制的）：反汇编的按类聚合用它判断
  * 「首条是否真的发出去了」（ADR-0058 D4）。 */
 int  diag_warning_count(void);
+/* 输出抑制统计汇总（ADR-0059 D2/D3）：一行 note（CL020），只在确实丢弃过
+ * 诊断时输出。**绕过抑制表**——否则 `--suppress CL` 会把自查本身关掉。
+ * 由各出口在自己解绑 Diag 之前调用：批处理在 tatum_run_*、反汇编在
+ * disasm_run_file。 */
+void diag_report_suppressed(void);
 void diag_reset(void);
 
 /* 回溯钩子：每次错误/警告上报之后调用（note 不触发），用于输出宏展开

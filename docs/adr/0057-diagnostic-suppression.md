@@ -2,7 +2,7 @@
 title: 按码抑制诊断
 doc_id: ADR-0057
 adr_id: ADR-0057
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -166,7 +166,13 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
    必须同时改变退出码语义」，不能只改输出。
 2. 需要按文件/按规则抑制（`--suppress AS014:file.s`）：本 ADR 明确不做
    作用域细分，届时要新立 ADR。
+   **已复审（ADR-0059 D1，2026-11-21）：维持不做**——补上的关键事实是
+   「tatum 一次只编一个输入文件，抑制表本来就是单文件作用域」，再加路径
+   glob 只会引入「相对谁/大小写/`-` 怎么算」一类新 bug。tatum 变成一次
+   编多文件时重开。
 3. 需要 `--show-suppressed`（看得见但不算数）：届时评估是否把抑制实现为
    「降级为 note」而非「丢弃」，并同步所有 golden。
+   **已复审并落地（ADR-0059 D2，2026-11-21）：不降级**，只加一条统计
+   note（`CL020`）；D4 的「完全丢弃」不变，因此既有 golden 无需改动。
 4. 环境变量出现跨工具冲突（CI 里被别的工具设置）：改为只认
    `TATUM_` 前缀下更具体的名字，或退化为仅 CLI。

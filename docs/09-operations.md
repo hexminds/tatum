@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -205,6 +205,13 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
   **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会
   报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
+- 抑制统计（`--show-suppressed`，ADR-0059）：打开后运行末尾补一条
+  `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，
+  说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、
+  不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了
+  `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。
+  按文件抑制**不做**：tatum 一次只编一个文件，`--suppress` 本来就是单文件
+  粒度（ADR-0059 D1）。
 - 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息
   （启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成
   `tatum-dbg: error[DB00x]: …`，语句本身的错仍是

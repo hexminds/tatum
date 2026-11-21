@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.14
+version: 0.15
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -194,6 +194,7 @@ tatum [options] <input>
 | `--max-rep <n>` | 单次循环迭代上限 | `1000000` |
 | `--max-errors <n>` | lang 前端一次运行最多报多少条错误（`0` = 不限制） | `20` |
 | `--suppress <码\|前缀>` | 抑制 warning 与 note（如 `AS014`、`PP`；可重复、可逗号分隔；error 不可抑制） | 无 |
+| `--show-suppressed` | 运行末尾补一条 `note[CL020]`，说明抑制掉多少条、分别是什么码 | 关闭 |
 | `--branch-relax <auto\|none>` | 分支是否松弛到最短形式 | `auto` |
 
 **信息**
@@ -1735,6 +1736,23 @@ in.asm:4:9: error: undefined symbol 'msg'
 会直接报 `error[CL017]` 并退 2，而不是静默失效。抑制是**原地丢弃**——既不
 输出也不计数；想知道当前生效表，看 `--show-config actual` 的 `suppress` 键
 （ADR-0057）。
+
+**看得见但不算数**：加上 `--show-suppressed` 后，运行末尾会补一条统计，
+说明这次丢弃了多少条、分别是什么码：
+
+```console
+$ tatum --suppress PP072 --show-suppressed a.s -o a.bin
+tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
+```
+
+计数按**实际命中的码**分行（写 `--suppress PP` 时也报 `PP071 x3, PP072 x12`
+而不是 `PP x15`），顺序是首次命中；不同码超过 32 个时末尾标 `+N more codes`。
+这条统计**不受抑制影响**（写了 `--suppress CL` 也照发），否则自查手段会被
+抑制本身关掉。退出码不变（ADR-0059）。
+
+**按文件抑制不做**：`--suppress` 是整次运行生效的，而 tatum 一次只编一个
+文件，所以它本来就是「这个文件」的粒度；需要「不同文件不同规则」时，按文件
+分次调用并各自带抑制参数（ADR-0059 D1）。
 
 常见诊断（原文，便于检索）：
 

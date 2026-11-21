@@ -238,7 +238,8 @@ static void ds_summary(const DsStats *st) {
  * ================================================================ */
 
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
-                    const char *const *suppress, int n_suppress) {
+                    const char *const *suppress, int n_suppress,
+                    int show_suppressed) {
     unsigned char *buf = NULL;
     size_t         n = 0;
     Diag           diag;
@@ -252,11 +253,17 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
     }
 
     if (read_all(path, &buf, &n) != 0) {
+        if (show_suppressed) {
+            diag_report_suppressed();
+        }
         diag_unbind(prev);
         return 1;
     }
     if (n == 0) {
         free(buf);
+        if (show_suppressed) {
+            diag_report_suppressed();
+        }
         diag_unbind(prev);
         return 0;
     }
@@ -288,6 +295,10 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
 
     if (diag_error_count() != 0) {
         rc = 1;
+    }
+    /* 抑制统计在解绑之前（ADR-0059 D5）：它读的是本函数自建的那个 Diag。 */
+    if (show_suppressed) {
+        diag_report_suppressed();
     }
     free(buf);
     diag_unbind(prev);

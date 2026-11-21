@@ -33,7 +33,8 @@ DIAG_CODE(CL015, error, 配置中的注释条目数量超过上限)
 DIAG_CODE(CL016, error, 错误条数达到 --max-errors 上限后停止上报（终止说明由诊断机制本身发出）)
 DIAG_CODE(CL017, error, 抑制规格指向的码级别为 error（只允许抑制 warning 与 note）)
 DIAG_CODE(CL018, error, 抑制规格非法（码或前缀未登记、长度不是 2 或 5、大小写不符）)
-DIAG_CODE(CL019, error, 抑制规格条数超过上限 64))
+DIAG_CODE(CL019, error, 抑制规格条数超过上限 64)
+DIAG_CODE(CL020, note, --show-suppressed 的抑制统计汇总：丢弃了多少条、分别是哪些码)
 
 /* ---------------- IO：文件读写与内存 ---------------- */
 DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)

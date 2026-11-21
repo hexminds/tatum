@@ -33,6 +33,7 @@ static const OptSpec OPTIONS[] = {
     {"max-rep", 0, true},
     {"max-errors", 0, true},
     {"suppress", 0, true},
+    {"show-suppressed", 0, false},
     {"branch-relax", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
@@ -93,6 +94,9 @@ static void usage(FILE *fp) {
         " (e.g. AS014, PP;\n"
         "                           repeatable, comma-separated;"
         " warnings and notes only)\n"
+        "      --show-suppressed    end with a note summarizing how many"
+        " diagnostics\n"
+        "                           were silenced and by which codes\n"
         "      --branch-relax <auto|none>\n"
         "                           let lang branches relax to the shortest form,"
         " or fix them near (default: auto)\n"
@@ -323,6 +327,7 @@ int cli_main(int argc, char **argv) {
     int n_suppress_cli = 0;
     int branch_relax = -1;          /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
+    bool show_suppressed = false;   /* ADR-0059：末尾补一条抑制统计 */
     int frontend = TATUM_FRONTEND_PREPROC;
     bool emit_asm = false;
     bool dump_tokens = false;
@@ -433,6 +438,10 @@ int cli_main(int argc, char **argv) {
             rc = 0;
             goto done;
         default:
+            if (r.name && strcmp(r.name, "show-suppressed") == 0) {
+                show_suppressed = true;
+                break;
+            }
             if (r.name && strcmp(r.name, "line-markers") == 0) {
                 line_markers = true;
                 break;
@@ -819,7 +828,7 @@ int cli_main(int argc, char **argv) {
             sup[i] = cfg.suppress[i];
         }
         rc = disasm_run_file(input, disasm_bits, disasm_base, stdout, sup,
-                             cfg.n_suppress);
+                             cfg.n_suppress, show_suppressed ? 1 : 0);
         goto done;
     }
     if (cfg.line_markers) {
@@ -935,6 +944,7 @@ int cli_main(int argc, char **argv) {
     }
     opt.suppress = suppress_ptrs;
     opt.n_suppress = cfg.n_suppress;
+    opt.show_suppressed = show_suppressed ? 1 : 0;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;
 

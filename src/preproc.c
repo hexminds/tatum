@@ -3969,6 +3969,15 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     return prev;
 }
 
+/* 收尾：按需输出抑制统计（ADR-0059 D5），再解绑。汇总必须发生在解绑
+ * 之前——它读的是本次运行绑定的那个 Diag 上的计数。 */
+static void finish_diag(Diag *prev, const TatumOptions *opt) {
+    if (opt && opt->show_suppressed) {
+        diag_report_suppressed();
+    }
+    diag_unbind(prev);
+}
+
 int tatum_run_file(const char *input, const char *output,
                    const TatumOptions *opt) {
     Diag diag;
@@ -3976,20 +3985,20 @@ int tatum_run_file(const char *input, const char *output,
     if (input && output && outfile_same(input, output)) {
         diag_error_c("CL010", NULL, 0, "input and output are the same file '%s'",
                      output);
-        diag_unbind(prev);
+        finish_diag(prev, opt);
         return 1;
     }
     FILE *in = fopen(input, "r");
     if (!in) {
         diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", input);
-        diag_unbind(prev);
+        finish_diag(prev, opt);
         return 1;
     }
     int rc = (opt && opt->frontend == TATUM_FRONTEND_LANG)
                  ? lang_run_stream(in, input, output, opt)
                  : run_stream(in, input, output, opt);
     fclose(in);
-    diag_unbind(prev);
+    finish_diag(prev, opt);
     return rc;
 }
 
@@ -4001,6 +4010,6 @@ int tatum_run_stream(FILE *input, const char *input_name, const char *output,
     int rc = (opt && opt->frontend == TATUM_FRONTEND_LANG)
                  ? lang_run_stream(input, name, output, opt)
                  : run_stream(input, name, output, opt);
-    diag_unbind(prev);
+    finish_diag(prev, opt);
     return rc;
 }

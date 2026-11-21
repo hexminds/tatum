@@ -261,6 +261,74 @@ static void run_tests(void) {
         CHECK_STR(sc.last_msg, "error kept");
         CHECK_I64(sd.suppressed, 2); /* 两条被丢弃 */
         CHECK_I64(sd.warnings, 0);
+
+        /* 抑制统计（ADR-0059 D4）：按**命中的码**分档，顺序为首次命中 */
+        CHECK_I64(sd.n_supp_slot, 2);
+        CHECK_STR(sd.supp_slot[0].code, "PP073");
+        CHECK_I64(sd.supp_slot[0].n, 1);
+        CHECK_STR(sd.supp_slot[1].code, "PP072");
+        CHECK_I64(sd.supp_slot[1].n, 1);
+        diag_report_suppressed();
+        CHECK_I64(sc.notes, 1);
+        CHECK_STR(sc.last_code, "CL020");
+        CHECK_STR(sc.last_msg,
+                  "suppressed 2 diagnostics: PP073 x1, PP072 x1");
+        diag_unbind(sp);
+    }
+
+    /* 抑制统计（ADR-0059 D2/D3）：单数形态；且汇总行**绕过抑制表**——
+     * 抑制了 CL 前缀也照发，否则「自查」会被「抑制」关掉。 */
+    {
+        Capture sc = {0};
+        Diag    sd;
+        diag_init(&sd, capture_sink, &sc);
+        CHECK_I64(diag_add_suppress(&sd, "CL"), DIAG_SUPPRESS_OK);
+        Diag *sp = diag_bind(&sd);
+        diag_warn_c("CL020", NULL, 0, "a warning that happens to use CL020");
+        CHECK_I64(sd.suppressed, 1);
+        CHECK_I64(sc.warnings, 0);
+        diag_report_suppressed();
+        CHECK_I64(sc.notes, 1);
+        CHECK_STR(sc.last_code, "CL020");
+        CHECK_STR(sc.last_msg, "suppressed 1 diagnostic: CL020 x1");
+        diag_unbind(sp);
+    }
+
+    /* 抑制统计（ADR-0059 D4）：不同码超过槽位数时总数仍正确，
+     * 汇总末尾标 +N more codes。 */
+    {
+        Capture sc = {0};
+        Diag    sd;
+        diag_init(&sd, capture_sink, &sc);
+        CHECK_I64(diag_add_suppress(&sd, "PP"), DIAG_SUPPRESS_OK);
+        Diag *sp = diag_bind(&sd);
+        char  code[8];
+        for (int i = 1; i <= 40; i++) {
+            snprintf(code, sizeof code, "PP%03d", i);
+            diag_warn_c(code, "o.s", i, "dropped");
+        }
+        CHECK_I64(sd.suppressed, 40);
+        CHECK_I64(sd.n_supp_slot, DIAG_SUPPRESS_SLOTS);
+        CHECK_I64(sd.supp_overflow, 40 - DIAG_SUPPRESS_SLOTS);
+        diag_report_suppressed();
+        CHECK_STR(sc.last_code, "CL020");
+        CHECK_I64(sc.notes, 1);
+        CHECK(strstr(sc.last_msg, "suppressed 40 diagnostics: PP001 x1") !=
+              NULL);
+        CHECK(strstr(sc.last_msg, ", +8 more codes") != NULL);
+        diag_unbind(sp);
+    }
+
+    /* 没有丢弃过任何诊断时汇总整行不出现（ADR-0059 D2）。 */
+    {
+        Capture sc = {0};
+        Diag    sd;
+        diag_init(&sd, capture_sink, &sc);
+        Diag *sp = diag_bind(&sd);
+        diag_warn_c("PP072", "n.s", 1, "not suppressed");
+        diag_report_suppressed();
+        CHECK_I64(sc.notes, 0);
+        CHECK_I64(sc.warnings, 1);
         diag_unbind(sp);
     }
 

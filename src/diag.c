@@ -72,6 +72,8 @@ void diag_init(Diag *d, DiagSink sink, void *user) {
     d->over_limit = 0;
     d->n_suppress = 0;
     d->suppressed = 0;
+    d->n_supp_slot = 0;
+    d->supp_overflow = 0;
 }
 
 void diag_set_max_errors(Diag *d, int max_errors) {
@@ -119,6 +121,29 @@ static int is_suppressed(const Diag *d, const char *code) {
 
 int diag_over_limit(void) {
     return current_diag()->over_limit;
+}
+
+/* 记一格抑制统计（ADR-0059 D4）：按**命中的码**分档，不按用户写的规格。
+ * 线性查槽，槽位数上限 32，运行时诊断条数很少，代价可忽略。 */
+static void supp_count(Diag *d, const char *code) {
+    for (int i = 0; i < d->n_supp_slot; i++) {
+        if (strcmp(d->supp_slot[i].code, code) == 0) {
+            d->supp_slot[i].n++;
+            return;
+        }
+    }
+    if (d->n_supp_slot >= DIAG_SUPPRESS_SLOTS) {
+        d->supp_overflow++; /* 分档满了：只累加总数，汇总末尾标 +N more codes */
+        return;
+    }
+    DiagSuppSlot *s = &d->supp_slot[d->n_supp_slot++];
+    size_t        n = strlen(code);
+    if (n > sizeof s->code - 1) {
+        n = sizeof s->code - 1;
+    }
+    memcpy(s->code, code, n);
+    s->code[n] = '\0';
+    s->n = 1;
 }
 
 Diag *diag_bind(Diag *d) {
@@ -171,9 +196,11 @@ static void report(int level, const char *code, const char *file, int line,
     }
 
     /* 按码抑制（ADR-0057 D4）：只作用于 warning/note，完全丢弃——
-     * 不计数、不触发回溯钩子、不进 sink。 */
+     * 不计数、不触发回溯钩子、不进 sink。丢弃条数按码分档留给
+     * `--show-suppressed` 的汇总（ADR-0059 D4）。 */
     if (level != DIAG_ERROR && is_suppressed(d, code)) {
         d->suppressed++;
+        supp_count(d, code);
         return;
     }
 
@@ -291,11 +318,50 @@ int diag_warning_count(void) {
     return current_diag()->warnings;
 }
 
+/* 抑制统计汇总（ADR-0059 D2/D3）：一行 note，只在确实丢弃过诊断时输出。
+ * 直接走 emit()，**不过 report() 的抑制判定**——否则 `--suppress CL`
+ * 会把自查本身也关掉，形成「为什么看不见统计」与「为什么看不见诊断」
+ * 的死结。 */
+void diag_report_suppressed(void) {
+    Diag  *d = current_diag();
+    char   msg[768];
+    int    w;
+
+    if (d->suppressed <= 0) {
+        return;
+    }
+    w = snprintf(msg, sizeof msg, "suppressed %d diagnostic%s", d->suppressed,
+                 d->suppressed == 1 ? "" : "s");
+    size_t h = w > 0 ? (size_t)w : 0;
+
+    for (int i = 0; i < d->n_supp_slot && h < sizeof msg; i++) {
+        w = snprintf(msg + h, sizeof msg - h, "%s%s x%d", i ? ", " : ": ",
+                     d->supp_slot[i].code, d->supp_slot[i].n);
+        if (w < 0 || (size_t)w >= sizeof msg - h) {
+            break;
+        }
+        h += (size_t)w;
+    }
+    if (d->supp_overflow > 0 && h < sizeof msg) {
+        w = snprintf(msg + h, sizeof msg - h, "%s+%d more code%s",
+                     d->n_supp_slot > 0 ? ", " : ": ", d->supp_overflow,
+                     d->supp_overflow == 1 ? "" : "s");
+        if (w > 0 && (size_t)w < sizeof msg - h) {
+            h += (size_t)w;
+        }
+    }
+    emit(d, DIAG_NOTE, "CL020", NULL, 0, 0, msg);
+}
+
 void diag_reset(void) {
     Diag *d = current_diag();
     d->errors = 0;
     d->warnings = 0;
     d->over_limit = 0; /* max_errors 属于配置，不随计数复位 */
+    /* 抑制计数同属「本次运行的计数」，一并复位 */
+    d->suppressed = 0;
+    d->n_supp_slot = 0;
+    d->supp_overflow = 0;
 }
 
 void diag_oom(void) {
