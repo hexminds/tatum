@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -118,6 +118,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0056 | 诊断码 `<两字母阶段前缀><三位序号>`（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`），渲染 `error[CL005]:`；**码是必需契约**（TC-080 收紧：无码输出路径已删除、覆盖率是硬门禁、`too many errors` 归 `CL016`）；分级上升为公共常量 `TATUM_DIAG_*`；`TatumDiagSink` 增加 `code` 参数（破坏 ABI，0.x 接受）；CLI 43 处裸 `fprintf` 收进诊断系统，配置错误去掉 `tatum: ` 前缀；码表单一数据源 `src/diag_codes.def` + 生成 `docs/diagnostics.md` + `diag_codes_check` 门禁 | Accepted | `include/tatum/tatum.h` / `src/diag.c` / `src/cli.c` / `src/diag_codes.def` / `tests/gen_diag_codes.py` |
 | ADR-0057 | 按码抑制诊断：`--suppress <码或前缀>`、`TATUM_SUPPRESS` 环境变量、配置项 `suppress` 三来源取并集；`error` **不可抑制**（指定即 `CL017` 退 2），抑制是原地丢弃（不输出、不计数），生效表在 `--show-config actual` 回显；C 侧码级别表由 `.def` 生成为 `src/diag_codes_table.h`，`diag_codes_check` 增加第 6 条校验；`tatum-dbg` 首版不覆盖 | Accepted | `src/diag.c` / `src/diag_suppress.h` / `src/config.c` / `src/cli.c` / `tests/gen_diag_codes.py` |
 | ADR-0058 | 反汇编与交互前端长出自己的诊断：`LangDisasmInsn` 加 `reason`（`UNKNOWN`/`TRUNCATED`/`PREFIX_ONLY`/`UNENCODABLE`）而上报仍在出口层，引擎「永不失败」契约不变；`DS001`–`DS004` 四类分开 + `DS005` 汇总，坐标是**文件 + 字节偏移**（`s.bin:+0x1:`，由 `disasm_sink` 渲染，不改 `TatumDiagSink`）；默认开、按类只报首条、末尾一行汇总（被抑制的类不计数）；`--disasm` **开始读配置文件**（推翻「不读配置」的既有契约），三来源抑制与批处理对齐，配置非法即 `CL012`/`CL013` 退 2；`tatum-dbg` 的 21 处工具级消息打 `DB001`–`DB008`，形态 `tatum-dbg: error[DBxxx]:`，退出码不由诊断驱动；`U` 首版不发 DS；门禁增加第 7 条——裸 stderr 只允许出现在 `*_sink` 函数体内（ADR-0056 D2 的承诺由此可校验） | Accepted | `src/lang_disasm.h` / `src/lang_disasm.c` / `src/disasm_cmd.c` / `src/dbg.c` / `src/cli.c` / `tests/gen_diag_codes.py` / `design-disassembler.md` §8 |
+| ADR-0061 | 数据伪指令的显式截断修饰词：`db`/`dw`/`dd`/`dq` 的操作数前可写 `trunc`，按元素宽度取低位并**跳过 `AS023` 值域检查**（掩码由伪指令宽度决定，不用手写 `& 0xFF`）；`trunc` 是上下文修饰词不是保留字（`db trunc` 单独出现仍按符号）；四条边界——后面是运算符开头的表达式按符号、字符串操作数报错（新码 `AS239`）、object 模式需重定位的符号报错、`bin` 模式照常；与 `strict`（指令立即数编码宽度）不交叉；`trunc` 必须与 `& 0xFF` 同字节。否决「内置函数 `trunc(v,8)`」（`AS013` 禁止操作数里的函数调用）、`--data-wrap` 全局开关、`as byte`、借用 `strict` | Proposed | `src/lang_asm.c` / `src/diag_codes_table.h` / `tests/gen_diag_codes.py` / `syntax-v0.1.md` §9.7 / `tests/unit/test_lang_asm.c` |
 | ADR-0060 | 清单追加第四节 `; stats (N sections)`：`name` + **`size`（字节）** + `stmts`/`insns`/`data`（三列都是「条」，不混单位）；`stmts` 是**展开后**的语句数，与清单逐行对应，差值即布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/标签行）；**「指令/数据」在分派点标注**（`LstRec` 加类别），不在渲染期比伪指令名；`nobits` 段与空段**照列**（`size` 有值、两条为 0）；不加开关（沿用 ADR-0028 D1）；否决「字节恒等式 `bytes=insn+data+pad`」（`nobits` 段直接破）与「并进 `; section` 头行」（打断逐行对照）；顺带把清单哨兵断言从「第 N 行」改为**按节头定位** | Accepted | `src/lang_asm.c` / `tests/unit/test_lang_asm.c` / `tests/golden/` / `syntax-v0.1.md` §9.7 / `guide-user-manual.md` |
 | ADR-0059 | 复审 ADR-0057 §6 的两个触发条件：①**按文件抑制维持不做**——tatum 一次只编一个输入文件，抑制表本来就是单文件作用域，再加路径 glob 只会引入「相对谁/大小写/`-` 怎么算」一类新 bug；②`--show-suppressed` 落地为**末尾一条统计 note**（`CL020`）：`tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，被抑制的诊断仍**完全丢弃**（不推翻 D4），计数按**命中的码**而不按用户写的规格、顺序为首次命中、上限 32 个不同码 + 溢出标记；汇总行**绕过抑制表**直接走 sink（否则 `--suppress CL` 会把自查关掉）；只做 CLI 开关，不进配置与环境变量；退出码不变 | Accepted | `src/diag.c` / `src/diag.h` / `src/preproc.c` / `src/cli.c` / `src/disasm_cmd.c` / `src/opts.h` |
 
