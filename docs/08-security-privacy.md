@@ -1,7 +1,7 @@
 ---
 title: tatum 安全与隐私设计
 doc_id: SEC
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -43,7 +43,7 @@ tatum 是**本地命令行工具**：读源文件与配置文件，产出二进�
 
 | ID | 威胁 | 触发面 | 现状 | 缺口 |
 | --- | --- | --- | --- | --- |
-| T-01 | 越界读写 / 未定义行为 | 词法、解析、宏展开、编码器处理畸形记号与超长行 | 常规边界检查 + 断言；非法数据行由生成器拒绝（`check_insn_tables` 覆盖 9 例）；ASan 构建（`-DTATUM_SANITIZE=address`）与变异 fuzz（CTest `fuzz_smoke`，ADR-0055 / TC-072） | **UBSan 与 libFuzzer 未纳入**（本机无 clang）；无覆盖率反馈、无结构化变异 |
+| T-01 | 越界读写 / 未定义行为 | 词法、解析、宏展开、编码器处理畸形记号与超长行；反汇编处理任意字节（前缀密集、截断、空文件） | 常规边界检查 + 断言；非法数据行由生成器拒绝（`check_insn_tables` 覆盖 9 例）；ASan 构建（`-DTATUM_SANITIZE=address`）与变异 fuzz（CTest `fuzz_smoke`，ADR-0055 / TC-072；**两条出口都打**：汇编 2/3、反汇编 1/3，TC-085 / ADR-0055 D8） | **UBSan 与 libFuzzer 未纳入**（本机无 clang）；**无泄漏检测**（Windows 版 ASan 无 LSan）；无覆盖率反馈、无结构化变异 |
 | T-02 | 内存耗尽 | 超大文件、超长行、巨量宏展开 | 缓冲区按需增长；宏展开、`%include`、`%rep` 有硬上限（§3） | 未做压力基线（峰值内存未测量） |
 | T-03 | 无限递归 / 死循环 | 递归宏、`%include` 自包含、`%rep` 大迭代 | 深度与迭代计数上限 + 明确诊断 | 未做 fuzz；上限组合场景未系统覆盖 |
 | T-04 | 静默覆盖用户文件 | `-o` 指向已有文件或与输入同文件 | 临时文件 + 原子替换；输入=输出拒绝；`-l` 与 `-o` 同名拒绝 | 无（2026-11-18 修复 `-l` 对新建目标失效） |
@@ -56,10 +56,12 @@ tatum 是**本地命令行工具**：读源文件与配置文件，产出二进�
 
 **结论（不得含糊）**：本项目**只有部分内存安全验证**。2026-11-21 起有两条：
 `-DTATUM_SANITIZE=address` 的 ASan 构建（ADR-0055，实测与静态 CRT 可共存），
-以及 CTest 用例 `fuzz_smoke` 的确定性变异 fuzz。**仍然没有的**：UBSan
-（MSVC 不提供）、libFuzzer 的覆盖率引导、结构化/协议感知变异、压力基线
-（T-02）。因此对外只能说「已用 ASan + 变异 fuzz 覆盖了崩溃与越界这一类」，
-**不得**声称「内存安全已验证」或「无未定义行为」。这两句话的分界写在
+以及 CTest 用例 `fuzz_smoke` 的确定性变异 fuzz——**两条出口都喂**（汇编
+源码变异约 2/3、反汇编任意字节约 1/3，ADR-0055 D8 / TC-085）。**仍然没有的**：
+UBSan（MSVC 不提供）、libFuzzer 的覆盖率引导、结构化/协议感知变异、压力基线
+（T-02）、**泄漏检测**（Windows 版 ASan 不带 LSan）。因此对外只能说「已用
+ASan + 变异 fuzz 覆盖了崩溃与越界这一类」，**不得**声称「内存安全已验证」或
+「无未定义行为」，也不得把「fuzz 零发现」写成「无泄漏」。这两句话的分界写在
 ADR-0055 §2 D7，改动它需要新 ADR。
 
 ## 3. 资源约束与拒绝服务
@@ -136,8 +138,8 @@ ADR-0055 §2 D7，改动它需要新 ADR。
 | 输出文件安全四类 | 重复输出、空文件名、输入=输出、不可写 | `golden_cli_*` |
 | 清单与输出冲突 | 同文件、同为 stdout、与 `--emit-asm`/`--dump-tokens` 互斥 | `golden_lang_list_*` |
 | 诊断与退出码契约 | 成功/失败路径的 stdout、stderr、rc 三元组 | `testing.md` §4 |
-| 内存安全（部分） | ASan 构建 + 变异 fuzz 冒烟（崩溃 / 越界 / 死循环） | `tests/fuzz/fuzz_smoke.py`、`-DTATUM_SANITIZE=address`、ADR-0055 |
-| 内存安全（未覆盖） | **缺**：UBSan、libFuzzer 覆盖率引导、压力基线 | 见 §2 T-01/T-02 |
+| 内存安全（部分） | ASan 构建 + 变异 fuzz 冒烟（崩溃 / 越界 / 死循环），汇编与反汇编两条出口都覆盖 | `tests/fuzz/fuzz_smoke.py`、`-DTATUM_SANITIZE=address`、ADR-0055（D8） |
+| 内存安全（未覆盖） | **缺**：UBSan、libFuzzer 覆盖率引导、泄漏检测（Windows 无 LSan）、压力基线 | 见 §2 T-01/T-02 |
 
 ## 9. 复审触发条件
 

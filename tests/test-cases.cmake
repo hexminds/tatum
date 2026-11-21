@@ -1868,9 +1868,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME fuzz_smoke
     GROUP "检查脚本"
-    PURPOSE "变异 fuzz 冒烟：把 tests/fuzz/seeds 下的四个种子（64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异（单字节替换、词汇片段插入、区间删除、块复制、整行增删），逐轮喂给 tatum 的 lang/preproc 两个前端与 bin/elf64 两种输出；判据只有三条——退出码属于 {0,1,2}、stderr 不含 AddressSanitizer 或 runtime error、单轮不超时"
-    CONDITIONS "tests/fuzz/fuzz_smoke.py，带 --tatum <构建目录>/tatum 运行；默认 120 轮、固定 --seed 保证可复现；-DTATUM_SANITIZE=address 的构建树上同一脚本另做内存安全判定（CTest 自动注入 ASan 运行时目录到 PATH）；CTest 在找到 Python 解释器时注册"
-    RESULTS "通过：打印「N/N ok」并退出码 0；失败：打印第几轮判红与复现命令，样本与 stderr 落在 <构建目录>/fuzz-failures/，表示崩溃、死循环或越界")
+    PURPOSE "变异 fuzz 冒烟：每轮先掷出口，约 2/3 走汇编（把 tests/fuzz/seeds 下的四个种子——64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏——做确定性随机变异：单字节替换、词汇片段插入、区间删除、块复制、整行增删，喂给 lang/preproc 两个前端与 bin/elf64 两种输出），约 1/3 走反汇编（造任意字节喂给 --disasm：纯随机 / 前缀密集 / 混合 / 整块重复 endbr64，长度含 0，随机配 --disasm-bits、--base、--suppress、--show-suppressed，并周期性打「输入不存在」的早退）；两条出口共用一份判据——退出码属于 {0,1,2}、stderr 不含 AddressSanitizer 或 runtime error、单轮不超时"
+    CONDITIONS "tests/fuzz/fuzz_smoke.py，带 --tatum <构建目录>/tatum 运行；默认 120 轮、固定 --seed 保证可复现（同一 seed + 同一版脚本同一序列），出口配比由 --disasm-share 控制（默认 1/3）；-DTATUM_SANITIZE=address 的构建树上同一脚本另做内存安全判定（CTest 自动注入 ASan 运行时目录到 PATH）；CTest 在找到 Python 解释器时注册"
+    RESULTS "通过：打印「N/N ok」与 assemble=/disasm= 两档计数并退出码 0；失败：打印第几轮判红、走的哪条出口与可直接粘贴执行的复现命令，样本与 stderr 落在 <构建目录>/fuzz-failures/（汇编样本为 .asm、反汇编样本为 .bin），表示崩溃、死循环或越界")
 
 tatum_case_descr(
     NAME test_docs_sync

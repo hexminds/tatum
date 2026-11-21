@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.141
+version: 0.142
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -5893,3 +5893,74 @@ Debug **55 秒**——约 1.4–1.8 倍，不是数量级。`test_lang_asm`（85
 **顺带修正的过期数字**：`development-status.md` 的「关键数字」里
 `test_diag` 还写着 100（实际 124）、受控文档 110 / 1820 处引用 / ADR 58
 （实测 112 / 1880 / 59）。
+
+### 2026-11-21 fuzz 也打反汇编了（TC-085 / ADR-0055 D8）
+
+**从一个「假零发现」说起**。上一批 ASan 复验跑了 3000 轮 fuzz、零发现，
+但看完脚本才发现 `combos` 只有 `("lang","bin")`/`("preproc","bin")`/
+`("lang","elf64")` 三种——喂的全是**汇编源码**。`--disasm` 那一支
+（读任意二进制 → `lang_disasm_one` 逐条解 → `disasm_run_file` 渲染）一次
+都没被 fuzz 打过，而 TC-082/084 的改动**全部**在那里：新签名、三处
+`show_suppressed` 早退、`DS001`–`DS005` 聚合、`CL020` 汇总。
+
+也就是说那次「零发现」记录的是一段不存在的覆盖。当场用临时脚本补打了
+1200 轮（也零发现），但临时脚本不入库，下次改反汇编仍然只有假证据——
+所以立 TC-085 把它做成常驻覆盖。
+
+**做法：每轮先掷出口**。
+
+```python
+if rng.random() < args.disasm_share:    # 默认 1/3
+    mode, name, data = "disasm", "case.bin", binary_blob(rng)
+    extra = ["--disasm", "--disasm-bits", str(bits)]  # + --base/--suppress/--show-suppressed
+else:
+    mode, name, data = "assemble", "case.asm", mutate(rng, rng.choice(seeds))
+    extra = ["--frontend", frontend, "-f", fmt, "-o", "out.bin"]
+```
+
+四个取舍：
+
+1. **不另注册 `fuzz_disasm_smoke`**。判据复制两份迟早漂移，而且按
+   ADR-0055 D6 的 ASan 长跑是「只跑 `fuzz_smoke`」，新用例不会被带上。
+   加一个 mode 既保住「一份 `check_result()`」，又让两条出口共享同一轮数、
+   同一份失败落盘逻辑。
+2. **反汇编的输入造任意字节，重点是前缀密度**。反汇编不要求输入是文本，
+   所以不受「文本要先过词法」的约束——真正的风险在
+   `66/67/F2/F3/REX/C4/C5/62` 这些多字节前缀上（越界与截断藏在这里），
+   纯随机字节大多第一个字节就 `UNKNOWN`，反而覆盖不到「吃完前缀才发现后面
+   没了」。四种形态：纯随机、前缀密集、两者 7:3 混合、整块重复 `endbr64`。
+3. **长度含 0，并周期性指向不存在的路径**。空文件走 `n == 0` 早退（返回 0
+   且仍要出 `CL020`）；每 97 轮把输入名指向 `missing.bin` 走 `read_all`
+   失败的早退（返回 1，同样先出统计再解绑）。这两条早退是 TC-084 新加的
+   分支，之前一条都没被执行过。
+4. **确定性口径收紧**。原来说是「同一 seed 必得同一序列」；加了出口之后
+   PRNG 的消费顺序变了，旧 seed 在新脚本上得到新序列。改成「同一 seed +
+   **同一版脚本**」，写进 docstring 与 `testing.md`——否则将来拿旧 seed
+   复现不出来会以为是 bug。
+
+**代价写在 ADR 里**：120 轮短跑里汇编覆盖从 120 轮降到约 78 轮，单方向密度
+下降。理由是不这样两条出口就只能二选一；而 ASan 长跑有 3000 轮，够补回来。
+
+**执行命令与结果**：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 判据自检 | `fuzz_smoke.py --self-test` | **8/8**（`check_result` 未动，必须仍全过） |
+| 常规短跑 | `ctest -R fuzz_smoke`（Debug / ASan 树） | 通过；120 轮摘要 `assemble=78 disasm=42` |
+| 单出口 | `--disasm-share 1.0` / `0` 各 200 轮 | `disasm=200` / `assemble=200`，均通过（防「加了 mode 但没进去」） |
+| ASan 长跑 | `--iterations 3000` | **3000/3000 ok，`assemble=1970 disasm=1030`，零发现**（133.5 秒） |
+| 回归 | Debug / Release 完整 ctest | **262/262**、**262/262**（CTest 总数不变） |
+
+**顺手把 ADR-0055 的覆盖面条款补上**：新增 **D8「覆盖面按出口算，不按轮数
+算」**，五条：每轮掷出口、反汇编输入造前缀密集字节、两条出口共用一份判据、
+确定性口径收紧、新增出口时同步 `test-cases.cmake` / `testing.md` /
+`08-security-privacy.md`。最后一条的理由是**覆盖声明本身也是判据**——
+ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须能说清喂了哪几条
+路径。ADR-0055 0.1 → **0.2**，`adr/README.md` 0.65 → 0.66。
+
+**同一环境噪声又出现，这次量更大**：全量 ctest 中途 `unit_python` 判红，
+`tests/golden/_temp_*.tmp` 已经滚到 **85 个**（上一轮是 43）。规律这次看清了：
+**起点是 0 就不会留**（清干净后连跑 Debug + Release 两遍，残留都是 0）；
+**起点有残留就会滚雪球**——`unit_python` 的清扫一次删 80+ 个会被宿主的
+批量删除闸拦住，于是那一轮的文件也留着，下一轮更多。判据仍是
+`SAFE_DELETE_BULK_CONFIRM_REQUIRED`，不是断言失败（`09-operations.md` §3）。

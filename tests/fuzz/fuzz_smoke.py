@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""变异 fuzz 冒烟入口（ADR-0055 / TC-072）。
+"""变异 fuzz 冒烟入口（ADR-0055 / TC-072、TC-085）。
 
-把种子语料做确定性随机变异，喂给 ``tatum``，只判三条：
+每轮先掷 **mode**，两条出口都要打到（ADR-0055 D8）：
+
+- ``assemble``（约 2/3）：把种子语料做确定性随机变异，喂给
+  ``--frontend lang|preproc -f bin|elf64``；
+- ``disasm``（约 1/3）：造**任意字节**喂给 ``--disasm``（反汇编不要求输入
+  是文本，见 ``binary_blob``）。
+
+两条路径共用同一份判据，只判三条：
 
 1. 退出码必须属于契约集合 ``{0, 1, 2}``（``keywords.md`` §11：0 成功、
    1 处理错误、2 用法错误）。Windows 上的崩溃会以 ``0xC0000005`` 这类
@@ -20,12 +27,14 @@ fuzz 只负责「不许崩、不许卡」。
 
     # ASan 树长跑（ADR-0055 D6）
     python tests/fuzz/fuzz_smoke.py \
-        --tatum build-asan/bin/Debug/tatum.exe --iterations 2000
+        --tatum build-asan/bin/Debug/tatum.exe --iterations 3000
 
     # 判据自检：注入人造结果，确认三条判据真的会红
     python tests/fuzz/fuzz_smoke.py --self-test
 
-同一 ``--seed`` 必得同一序列（``random.Random(seed)``），失败可复现。
+**确定性口径**：同一 ``--seed`` + **同一版脚本**必得同一序列
+（``random.Random(seed)``）。改脚本（增删 mode、改消费顺序）会换序列，
+属预期——要复现旧失败样本，用当时那版脚本。
 """
 
 from __future__ import annotations
@@ -81,6 +90,47 @@ VOCAB = [
     b"%" * 40,
 ]
 
+# ================================================================
+# 反汇编 mode（ADR-0055 D8 / TC-085）
+# ================================================================
+
+# 每轮走反汇编的概率。不给比例时两个出口里 assemble 仍要保住原有密度，
+# 而反汇编单轮便宜得多（一次线性扫描，无宏展开、无布局趟），
+# 同样的轮数下 1/3 已足够覆盖它的分支。取舍写进 ADR-0055 D8。
+DISASM_SHARE = 1.0 / 3.0
+
+DISASM_BITS = (16, 32, 64)
+
+# 长度里刻意含 0：空文件走 `disasm_run_file` 的 `n == 0` 早退。
+DISASM_LENGTHS = (0, 1, 2, 5, 15, 64, 300, 1200, 4096)
+
+# 多字节前缀（段超越、操作数/地址尺寸、REX、VEX、EVEX）。越界与截断最容易
+# 藏在这些字节里——纯随机字节大多第一个字节就 `UNKNOWN`，覆盖不到「吃完前缀
+# 才发现后面没了」的分支。
+PREFIXISH = (0x66, 0x67, 0xF0, 0xF2, 0xF3, 0x2E, 0x36, 0x3E, 0x26,
+             0x64, 0x65, 0x0F, 0x8F, 0xC4, 0xC5, 0x62, 0x8C, 0x8E,
+             0xC6, 0xC7, 0xFF)
+
+# 抑制池只放**合法**规格：非法码是 CL018（退出 2，属合法用法错误），
+# 混进来只会让判据变噪音。
+DISASM_SUPPRESS = ("DS001", "DS002", "DS003", "DS004", "DS005", "DS", "IO")
+
+ENDBR64 = b"\xF3\x0F\x1E\xFA"
+
+
+def binary_blob(rng: random.Random) -> bytes:
+    """造一段喂给 ``--disasm`` 的字节。四种形态，见 TC-085 设计 §3。"""
+    length = rng.choice(DISASM_LENGTHS)
+    kind = rng.randrange(4)
+    if kind == 0:  # 纯随机
+        return bytes(rng.randrange(256) for _ in range(length))
+    if kind == 1:  # 前缀密集
+        return bytes(rng.choice(PREFIXISH) for _ in range(length))
+    if kind == 2:  # 混合：让「认不出之后重新同步」的路径也被走到
+        return bytes(rng.choice(PREFIXISH) if rng.random() < 0.7
+                     else rng.randrange(256) for _ in range(length))
+    return ENDBR64 * (length // len(ENDBR64))  # 整块重复
+
 
 def check_result(rc: int, stderr: str, timed_out: bool) -> tuple[bool, str]:
     """单轮判据。返回 ``(通过, 不通过的理由)``。"""
@@ -135,14 +185,19 @@ def load_seeds(seed_dir: str) -> list[bytes]:
     return seeds
 
 
-def run_one(tatum: str, workdir: str, data: bytes, frontend: str,
-            fmt: str, timeout: float) -> tuple[int, str, bool]:
-    src = os.path.join(workdir, "case.asm")
-    out = os.path.join(workdir, "case.bin")
-    with open(src, "wb") as handle:
-        handle.write(data)
-    cmd = [tatum, "--no-config", "--frontend", frontend, "-f", fmt,
-           "-o", out, src]
+def run_case(tatum: str, workdir: str, data: bytes | None, name: str,
+             extra_args: list[str],
+             timeout: float) -> tuple[int, str, bool]:
+    """写样本 → 调一次 ``tatum``。两个 mode 共用（差别只在 ``extra_args``）。
+
+    ``data is None`` 表示**不写文件**：用来打「输入不存在」那条早退
+    （``read_all`` 失败），此时 ``name`` 必须是一个从不落盘的路径。
+    """
+    path = os.path.join(workdir, name)
+    if data is not None:
+        with open(path, "wb") as handle:
+            handle.write(data)
+    cmd = [tatum, "--no-config", *extra_args, path]
     try:
         proc = subprocess.run(cmd, cwd=workdir, stdout=subprocess.DEVNULL,
                               stderr=subprocess.PIPE, timeout=timeout)
@@ -151,17 +206,22 @@ def run_one(tatum: str, workdir: str, data: bytes, frontend: str,
         return 0, "", True
 
 
-def save_failure(failures_dir: str, index: int, data: bytes, reason: str,
-                 stderr: str) -> str:
+def save_failure(failures_dir: str, index: int, data: bytes, sample: str,
+                 reason: str, stderr: str, reproduce: str) -> str:
+    """落样本与 stderr；复现命令必须能直接粘去跑，否则样本等于没存。"""
     os.makedirs(failures_dir, exist_ok=True)
     base = os.path.join(failures_dir, f"fail-{index:05d}")
-    with open(base + ".asm", "wb") as handle:
+    suffix = os.path.splitext(sample)[1]
+    path = base + suffix
+    with open(path, "wb") as handle:
         handle.write(data)
     with open(base + ".log", "w", encoding="utf-8", newline="\n") as handle:
         handle.write(f"reason: {reason}\n")
+        handle.write(f"sample: {path}\n")
+        handle.write(f"reproduce: {reproduce}\n")
         handle.write("stderr:\n")
         handle.write(stderr)
-    return base + ".asm"
+    return path
 
 
 def self_test() -> int:
@@ -199,6 +259,9 @@ def main() -> int:
     parser.add_argument("--iterations", type=int, default=120)
     parser.add_argument("--seed", type=int, default=20261121)
     parser.add_argument("--timeout", type=float, default=10.0)
+    parser.add_argument("--disasm-share", type=float, default=DISASM_SHARE,
+                        help="走反汇编出口的轮数比例（默认 1/3；调覆盖配比或"
+                             "强制单出口验证时用，门禁用默认值）")
     parser.add_argument("--seeds", default=os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "seeds"))
     parser.add_argument("--failures-dir", default=os.path.join("temp", "fuzz-failures"))
@@ -221,20 +284,52 @@ def main() -> int:
     started = time.time()
     failures = 0
     combos = [("lang", "bin"), ("preproc", "bin"), ("lang", "elf64")]
+    counts = {"assemble": 0, "disasm": 0}
     try:
         for index in range(1, args.iterations + 1):
-            data = mutate(rng, rng.choice(seeds))
-            frontend, fmt = combos[rng.randrange(len(combos))]
-            rc, stderr, timed_out = run_one(args.tatum, workdir, data,
-                                            frontend, fmt, args.timeout)
+            if rng.random() < args.disasm_share:
+                mode = "disasm"
+                name = "case.bin"
+                data = binary_blob(rng)
+                bits = rng.choice(DISASM_BITS)
+                extra = ["--disasm", "--disasm-bits", str(bits)]
+                if rng.random() < 0.5:
+                    # 值域取到 0xFFFFFFFF：覆盖 ds_count 的 off > INT_MAX 分界。
+                    extra += ["--base", hex(rng.randrange(1 << 32))]
+                if rng.random() < 0.4:
+                    for code in rng.sample(DISASM_SUPPRESS,
+                                           rng.randrange(1, 4)):
+                        extra.append("--suppress=" + code)
+                if rng.random() < 0.5:
+                    extra.append("--show-suppressed")
+                if index % 97 == 0:
+                    # `read_all` 失败的早退（返回 1，且仍要先出统计再解绑）。
+                    name = "missing.bin"
+                    data = None
+            else:
+                mode = "assemble"
+                name = "case.asm"
+                data = mutate(rng, rng.choice(seeds))
+                frontend, fmt = combos[rng.randrange(len(combos))]
+                extra = ["--frontend", frontend, "-f", fmt, "-o", "out.bin"]
+            counts[mode] += 1
+
+            rc, stderr, timed_out = run_case(args.tatum, workdir, data, name,
+                                             extra, args.timeout)
             ok, reason = check_result(rc, stderr, timed_out)
             if not ok:
                 failures += 1
-                path = save_failure(args.failures_dir, index, data, reason, stderr)
-                print(f"fuzz_smoke: 第 {index} 轮判红（{reason}），"
+                sample_path = os.path.join(
+                    args.failures_dir,
+                    f"fail-{index:05d}{os.path.splitext(name)[1]}")
+                reproduce = " ".join([args.tatum, "--no-config", *extra,
+                                      sample_path])
+                path = save_failure(args.failures_dir, index,
+                                    data if data is not None else b"",
+                                    name, reason, stderr, reproduce)
+                print(f"fuzz_smoke: 第 {index} 轮判红（{reason}，mode={mode}），"
                       f"样本已存 {path}", file=sys.stderr)
-                print(f"  复现： {args.tatum} --no-config --frontend {frontend} "
-                      f"-f {fmt} -o out.bin {path}", file=sys.stderr)
+                print(f"  复现： {reproduce}", file=sys.stderr)
                 return 1
             if not args.quiet and index % 40 == 0:
                 print(f"fuzz_smoke: {index}/{args.iterations} ...")
@@ -243,6 +338,7 @@ def main() -> int:
 
     elapsed = time.time() - started
     print(f"fuzz_smoke: {args.iterations}/{args.iterations} ok, "
+          f"assemble={counts['assemble']} disasm={counts['disasm']}, "
           f"seeds={len(seeds)}, seed={args.seed}, {elapsed:.1f}s")
     return 0 if failures == 0 else 1
 

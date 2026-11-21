@@ -2,7 +2,7 @@
 title: 内存安全验证：ASan 构建配置与变异 fuzz 冒烟入口
 doc_id: ADR-0055
 adr_id: ADR-0055
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -84,6 +84,32 @@ T-01 从「无」改为「部分补齐」，并写明**未覆盖项**：无 UBSa
 的结构化变异、无覆盖率反馈、无压力基线（T-02 仍开放）。不允许把
 「有 ASan + 变异 fuzz」写成「内存安全已验证」。
 
+**D8 覆盖面按「出口」算，不按「轮数」算：fuzz 必须同时打汇编与反汇编。**
+（2026-11-21 / TC-085 补记）D4–D6 落地时 `fuzz_smoke` 只喂汇编源码，走
+`--frontend lang|preproc -f bin|elf64`；`--disasm` 那一支（读任意二进制 →
+`lang_disasm_one` 逐条解 → `disasm_run_file` 渲染）**一次都没被 fuzz 打
+过**，而 TC-082/084 的改动全在那里。一次 3000 轮的 ASan 长跑因此得出
+「零发现」，实际记录的是一段不存在的覆盖。
+
+条款：
+
+1. **每轮先掷出口**，disasm 约占 1/3（`--disasm-share` 可调，门禁用默认
+   值）。反汇编单轮便宜得多（一次线性扫描，无宏展开、无布局趟），同样轮数
+   下 1/3 已够覆盖它的分支；汇编那三个 combo 要保持原有密度。
+2. **反汇编的输入造任意字节**，重点不是「合法」而是**前缀密度**（`66/67/
+   F2/F3/REX/C4/C5/62`）：越界与截断最容易藏在这些字节里，纯随机字节大多
+   第一个字节就 `UNKNOWN`。长度必须含 **0**，并周期性指向**不存在的路径**
+   以打到 `read_all` 失败那条早退。
+3. **两条出口共用同一份判据代码**（`check_result`）。不新注册第二个 CTest
+   用例——判据复制两份迟早漂移，且 ASan 长跑会自动带上反汇编。
+4. **确定性口径改为「同一 seed + 同一版脚本」**：新增出口会换 PRNG 消费
+   顺序，旧 seed 在新版脚本上得到新序列。这是 D6「同一 seed 必得同一序列」
+   的收紧说明，不是推翻。
+5. **新增出口时同步 `tests/test-cases.cmake`、`testing.md` 与
+   `08-security-privacy.md` §2 的措辞**——「零发现」的含义必须与「喂了哪些
+   出口」一致，否则就是在报告里制造假证据（ADR-0054 的取证判据层级同样
+   适用于此：覆盖声明也是判据）。
+
 ## 3. 备选与否决
 
 | 方案 | 否决理由 |
@@ -93,6 +119,7 @@ T-01 从「无」改为「部分补齐」，并写明**未覆盖项**：无 UBSa
 | 只做 fuzz 不做 sanitizer | 越界读常常不改退出码也不改输出，没有 ASan 就看不见；这正是 T-01 的核心威胁 |
 | 用 `gflags`/`_CrtSetDbgFlag` 之类替代 ASan | 只能查堆，查不到栈与全局越界，也查不到 use-after-free 的即时性 |
 | fuzz 走「随机生成整份源码」而非变异种子 | 纯随机文本几乎全在词法阶段就被拒，覆盖不到编码器；变异种子能保住结构 |
+| 反汇编单独注册 `fuzz_disasm_smoke` 用例（TC-085 备选） | 判据代码要复制一份，两份迟早漂移；且 ASan 长跑（按 D6 只跑 `fuzz_smoke`）不会自动带上它。加一个 mode 既保住「一份判据」，又让两条路径共享同一轮数与同一份失败落盘逻辑 |
 
 ## 4. 后果
 
@@ -113,9 +140,12 @@ T-01 从「无」改为「部分补齐」，并写明**未覆盖项**：无 UBSa
 - **构建级**：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` 配置成功，
   `--build build-asan --config Debug --target tatum` 产出可执行文件。
 - **用例级**：`ctest -R fuzz_smoke` 在常规 Debug/Release 树通过；
-  ASan 树手动跑 `--iterations 2000` 无 `AddressSanitizer` 字样。
-- **回归级**：常规树完整 Debug/Release ctest 全绿（数量因新增一条用例而
-  +1），全量往返数字不变（`ok 2719 / bad 5`）。
+  ASan 树手动跑 `--iterations 3000` 无 `AddressSanitizer` 字样，且摘要里的
+  `assemble=` / `disasm=` 两档计数都不为 0（D8：证明两条出口真的跑到了）。
+- **覆盖级（D8）**：`--disasm-share 1.0` 与 `0` 各跑一轮短跑，确认单出口
+  配置也不崩——防止「加了 mode 但一次没进去」的假覆盖。
+- **回归级**：常规树完整 Debug/Release ctest 全绿，全量往返数字不变
+  （`ok 2719 / bad 5`）。
 
 ## 6. 复审触发条件
 

@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -100,8 +100,12 @@ python tools/bench_assemble.py --exe build/bin/Release/tatum \
 cmake -S . -B build-asan -DTATUM_SANITIZE=address
 cmake --build build-asan --config Debug --target tatum
 python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
-    --iterations 2000
+    --iterations 3000
 ```
+
+长跑摘要必须看两档计数（`assemble=` / `disasm=`，ADR-0055 D8）：两边都为 0
+说明出口没切过去，那次「零发现」不能算数。要单独验一条出口，用
+`--disasm-share 1.0`（只反汇编）或 `0`（只汇编）。
 
 三个坑（ADR-0055 §1 实测，2026-11-21）：
 

@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -41,7 +41,7 @@ source_of_truth: true
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；新增或修改诊断码时 `gen_diag_codes.py --check`（CTest: `diag_codes_check`）；文档同步 |
-| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 2000` 长跑；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7） |
+| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8） |
 
 纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
 纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档
@@ -347,21 +347,36 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 未找到 Node 时以 77 退出按跳过处理。
 
 `fuzz_smoke`（[fuzz_smoke.py](../tests/fuzz/fuzz_smoke.py)）是**变异 fuzz
-冒烟**（ADR-0055 / TC-072）：把 `tests/fuzz/seeds/` 的四个种子（64 位
-GPR、16 位实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异——单字节
-替换（含非 UTF-8 与 NUL）、词汇片段插入、区间删除、块复制、整行增删——
-逐轮喂给 `tatum`，前端在 `lang`/`preproc` 之间轮换、输出格式在
-`bin`/`elf64` 之间轮换。判据只有三条：退出码属于 `{0,1,2}`、stderr 不含
-`AddressSanitizer` 或 `runtime error`、单轮不超时。**它不比对诊断文本、
-不要求一定编出字节**：找语义错误是 Golden 与对拍的活。
+冒烟**（ADR-0055 / TC-072、TC-085）。每轮先掷**出口**，两条都要打到：
 
-默认 120 轮、固定 `--seed 20261121`，同一 seed 必得同一变异序列，失败
-可复现；判红时把变体与 stderr 写到 `<构建目录>/fuzz-failures/` 并打印
-复现命令。在 `-DTATUM_SANITIZE=address` 的构建树上跑同一脚本即同时是
-内存安全验证（`tests/CMakeLists.txt` 会自动把 ASan 运行时目录前置到
-`PATH`，缺了它进程会以 127 无输出退出）。
+- **汇编（约 2/3）**：把 `tests/fuzz/seeds/` 的四个种子（64 位 GPR、16 位
+  实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异——单字节替换（含
+  非 UTF-8 与 NUL）、词汇片段插入、区间删除、块复制、整行增删——喂给
+  `tatum`，前端在 `lang`/`preproc` 之间轮换、输出格式在 `bin`/`elf64`
+  之间轮换。
+- **反汇编（约 1/3，TC-085 起）**：反汇编的输入不要求是文本，所以直接造
+  **任意字节**——纯随机、前缀密集（`66/67/F2/F3/REX/C4/C5/62` 一类，越界与
+  截断最容易藏在这里）、两者混合、整块重复 `endbr64`，长度含 **0**（空文件
+  早退）；命令行随机配 `--disasm-bits 16|32|64`、`--base`、
+  `--suppress=DS00x|DS|IO`、`--show-suppressed`，并周期性把输入文件名指向
+  **不存在的路径**（打 `read_all` 失败那条早退）。
 
-UBSan 与 libFuzzer 未纳入：本机无 clang，两者都做不了（ADR-0055 §2 D7）。
+两条出口**共用同一份判据**（`check_result`），只判三条：退出码属于
+`{0,1,2}`、stderr 不含 `AddressSanitizer` 或 `runtime error`、单轮不超时。
+**它不比对诊断文本、不要求一定编出字节**：找语义错误是 Golden 与对拍的活。
+
+默认 120 轮、固定 `--seed 20261121`，出口配比由 `--disasm-share` 控制
+（默认 1/3；强制单出口验证时可设 1.0 / 0）。**确定性口径是「同一 seed +
+同一版脚本」**：改脚本（增删出口、改消费顺序）会换序列，要复现旧样本得用
+当时那版脚本。判红时把变体与 stderr 写到 `<构建目录>/fuzz-failures/`
+（汇编样本 `.asm`、反汇编样本 `.bin`），并打印可直接粘贴执行的复现命令。
+在 `-DTATUM_SANITIZE=address` 的构建树上跑同一脚本即同时是内存安全验证
+（`tests/CMakeLists.txt` 会自动把 ASan 运行时目录前置到 `PATH`，缺了它
+进程会以 127 无输出退出）。
+
+UBSan、libFuzzer 与泄漏检测都未纳入：本机无 clang，Windows 版 ASan 也
+不带 LSan（ADR-0055 §2 D7）。因此「fuzz 零发现」的准确含义是**没有崩溃、
+没有越界读写、没有 UAF**，**不含内存泄漏**。
 
 `diag_codes_check`（[gen_diag_codes.py](../tests/gen_diag_codes.py)）
 校验诊断错误码表与源码的一致性（ADR-0056 D6）。单一数据源是
