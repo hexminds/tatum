@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -622,13 +622,20 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的
   `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行
   （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
-- **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。其中**诊断质量**分两线：
-  错误码机制已于 2026-11-21 立项（TC-073 / ADR-0056）——码空间
-  `<两字母前缀><三位序号>`、分级上升为公共常量、CLI 43 处裸 `fprintf` 收进诊断
-  系统、码表单一数据源 `src/diag_codes.def` 与门禁 `diag_codes_check`；`CL` 与
-  `IO` 两个前缀已全量打码，其余 9 个前缀按批推进（覆盖率见
-  `../diagnostics.md`）。**内存安全
-  验证已于 2026-11-21 部分落地**（TC-072 / ADR-0055）：`-DTATUM_SANITIZE=address`
-  的 ASan 构建 + CTest 用例 `fuzz_smoke` 的确定性变异 fuzz，实测 ASan 与本机
-  静态 CRT 可共存。**仍缺**：UBSan 与 libFuzzer（本机无 clang）、覆盖率反馈、
-  压力基线（`../08-security-privacy.md` §2 的 T-01/T-02）。
+- **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
+  - **诊断质量已收口**（TC-073…084，ADR-0056 `0.2` + 0057 / 0058 / 0059）：码空间
+    `<两字母前缀><三位序号>` 全量落地，**440 个码 / 635 个调用点全部带码**、
+    11 个前缀都有实例、无码输出路径已删除；`warning`/`note` 可按码或前缀抑制
+    （`error` 不可抑制，`--show-suppressed` 按命中的码末尾统计），`--disasm` 与
+    `tatum-dbg` 各自有前缀与 sink。诊断体系**无已知待办**；按文件抑制**维持不做**
+    ——tatum 一次只编一个文件，抑制本来就是单文件粒度。
+  - **内存安全部分落地**（TC-072 / ADR-0055）：`-DTATUM_SANITIZE=address` 的 ASan
+    构建 + CTest 用例 `fuzz_smoke` 的确定性变异 fuzz（TC-085 起**两条出口都打**：
+    汇编 2/3、反汇编 1/3），实测 ASan 与本机静态 CRT 可共存；**压力基线已补**
+    （TC-086，源文本 ×19 + 9.7 MB 地板、反汇编 ×2，`%rep` 上限内 9.9 MB）。
+    **仍缺**：UBSan 与 libFuzzer（本机无 clang）、覆盖率反馈、泄漏检测（Windows
+    版 ASan 无 LSan）。
+  - **性能**：反汇编四档已到 roundtrip **4.7 MB/s** / known-repeat 7.2 /
+    random **3.4** / prefix-dense 13.1（TC-087…090）。**唯一已定位未做**的是
+    TC-088 量出的 `render_kind4`「组扩展 + 立即数」路径；`random` 档之后被什么
+    限住尚未测。
