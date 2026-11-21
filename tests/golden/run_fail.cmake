@@ -114,4 +114,9 @@ if(NOT ORIGINAL STREQUAL "")
     endif()
 endif()
 
-execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${stderr}")
+# 把 stderr 转给 ctest 的 PASS/FAIL_REGULAR_EXPRESSION 匹配。
+# 用 message() 而不是 `cmake -E echo`：后者要把整段输出当成**一个命令行参数**
+# 再传给子进程，递归宏用例的 257 行回溯链已经到 25 KB，加上诊断码后越过
+# Windows 的命令行长度上限，execute_process 静默失败、输出为空，失败信息
+# 只剩「正则没找到」——2026-11-21 的 TC-077 在这里红过一次。
+message("${stderr}")
