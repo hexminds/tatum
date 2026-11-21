@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.148
+version: 0.149
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -6319,3 +6319,60 @@ pad`**（`nobits` 直接破：`resb 32` 让 `size` 涨 32 而 `bytes` 是 0）�
 **一处环境问题顺手记下**：双配置构建时 `tatum-dbg.vcxproj` 的 post-build
 `copy_if_different` 报 `Permission denied`——原因是上一个进程还活着
 （`tasklist` 里有 `tatum-dbg.exe`），不是代码问题。杀掉后重编一次过。
+
+## 2026-11-21 外部报告核对：`%assign ch 'ab'` + `db ch` 与 NASM 的差异
+
+**报告**：「这个结果和 nasm 不同。测试 db dw dd dq」。
+
+**先做的事是补齐复现路径**。直接拿 lang 前端跑 `%assign` 会报 `AS165`——
+`%` 指令属于预处理器，两段式链路是 `tatum`（preproc）→ `tatum --frontend lang`。
+按这条链路重跑，差异立刻收敛到一处。
+
+**差异只有一处**：`%assign ch 'ab'` 把字符常量折成 `0x6261`（**与 NASM
+逐位相同**，小端、`'a'` 在低字节），之后 `db` 装不下时：
+
+| 写法 | tatum | NASM 3.02 |
+| --- | --- | --- |
+| `a: db ch` | `error[AS023]: value 25185 out of range for db` | `warning: byte exceeds bounds` → `61` |
+| `a: dw ch` | `61 62` | `61 62` |
+| `a: dd ch` | `61 62 00 00` | 同 |
+| `a: dq ch` | `61 62` + 6×`00` | 同 |
+
+`db 256`→`00`、`db -129`→`7f`、`dw -32769`、`dd -2147483649`、
+`%assign ch 'abcd'` 都是同一类。`dq 0x10000000000000000` 则更早失败：
+tatum 报 `AS010: invalid integer literal`，NASM 警告后当 0。
+
+**字符串矩阵全部一致**（22 组，逐字节）：`db/dw 'ab'`、`dd 'ab'` 的补零、
+`dw 'abc'` → `61 62 63 00`、`dq 'abcdefghi'` 补到 16 字节、`db 1,'ab',3`、
+`dw 1,'ab',3`、空串 0 字节、`%define ch 'ab'` 后 `db ch` 写 **2 字节**。
+补零规则（ADR-0031 D7）在四种宽度上都没跑偏。
+
+**结论：不改行为。** 「超宽报错、不静默截断」是 tatum 贯穿全局的口径：
+FR-72 写「`push 0x10000` 在 `bits 16` 仍报错，不做静默截断」，
+`design-insn-tables.md` 在 `ibs` 值域与 `enter` 帧大小两处都写「不引入 NASM
+的静默截断」。截断的真实代价不是洁癖——`db ch` 悄悄只剩 `61`，文件里看着
+像正常数据，错得无声。要截断有零成本写法，都实测与 NASM 同结果：
+`db ch & 0xFF` → `61`、`db ch >> 8` → `62`、`%define ch 'ab'` 后
+`db ch` → `61 62`。
+
+**一处自我纠正**：我最初判「`AS023` 在单测里零覆盖」，实际 `asm_fail("db
+256")`/`("db -129")`/`("dw 65536")`/`("dw -32769")` 四条已在（`grep
+"out of range"` 找不到是因为那几条只断言失败、不断文案）。所以**行为本来就
+被锁住了**，缺的是文案级断言与 `dd`/`dq` 两端。真正的缺口只有一个：
+`syntax` §9.7 没写数值越界怎么办——所以外部的第一反应是「和 nasm 不同」，
+而不是「查文档」。
+
+**落地**（L0，纯文档 + 补测试，无代码改动）：
+- `syntax-v0.1.md` §9.7 加两条：四种宽度的精确值域（含 `dq` 不检查、
+  更宽字面量报 `AS010`）、越界报 `AS023` 不截断、显式截断的两个写法、
+  多字符常量小端打包与 `PP027` 的去向（`%define` 是字符串宏）。
+- `test_lang_asm.c`：`dd` 的 `4294967295`/`-2147483648` 正例与越一格反例、
+  `dq 9223372036854775808`（2^63 按位模式写出）、`AS023` 文案断言三条、
+  `db 0x6261 & 0xFF, 0x6261 >> 8` 正例。8588 → **8629**（TC-091 后 8611）。
+- Debug/Release 完整 ctest 各 262/262；`check_docs` 113 docs / 1935 id refs。
+
+**顺带发现**：`syntax` §4.2 的示例 `db align_up(x, 8) * 2` 与 §8.2 的
+「普通语句不展开 `#expr` 调用」互相矛盾——实测 `db trunc(0x6261)` 报
+`AS013: function calls are not supported in assembly operands`，说明**数据
+伪指令的操作数里没有函数调用**。这条留作独立议题（见 §4.2 的文档债），
+本批不动。

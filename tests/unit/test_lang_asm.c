@@ -325,6 +325,35 @@ static void run_tests(void) {
     asm_fail("db -129\n");
     asm_fail("dw 65536\n");
     asm_fail("dw -32769\n");
+    /* dd 的两端：无符号上界与有符号下界都收，越一格就拒 */
+    {
+        const unsigned char w[] = {0xFF, 0xFF, 0xFF, 0xFF};
+        asm_ok("dd 4294967295\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x80};
+        asm_ok("dd -2147483648\n", w, sizeof w);
+    }
+    asm_fail("dd 4294967296\n");
+    asm_fail("dd -2147483649\n");
+    /* dq 不做值域检查：2^63 与全 1 都按 64 位位模式写出（字面量只要放得
+     * 进 64 位；更宽的 `0x10000000000000000` 在词法阶段报 AS010） */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80};
+        asm_ok("dq 9223372036854775808\n", w, sizeof w);
+    }
+    /* 越界是**错误**不是警告：NASM 会 warning 后截断（`db 256` → `00`），
+     * tatum 拒收。文案钉住「哪个伪指令装不下」，避免将来被当兼容性 bug
+     * 「修」成截断（syntax §9.7、FR-72 同源）。 */
+    asm_fail_msg("db 256\n", "value 256 out of range for db");
+    asm_fail_msg("dw -32769\n", "value -32769 out of range for dw");
+    asm_fail_msg("dd 4294967296\n", "value 4294967296 out of range for dd");
+    /* 显式截断的正确写法（syntax §9.7 推荐）：取低位与 NASM 的静默截断
+     * 结果相同，但意图写在源码里 */
+    {
+        const unsigned char w[] = {0x61, 0x62};
+        asm_ok("db 0x6261 & 0xFF, 0x6261 >> 8\n", w, sizeof w);
+    }
     asm_fail("db\n");
     asm_fail("db 1, , 2\n");
     /* 字符串可出现在任何宽度（ADR-0031 D7）：整元素对齐，超出才补零 */
