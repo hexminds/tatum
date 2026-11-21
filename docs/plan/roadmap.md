@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.66
+version: 0.67
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -639,5 +639,6 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     random **3.4** / prefix-dense 13.1（TC-087…090）。组扩展族那条 4–6 倍差距
     已由 TC-090 的 `form_def` 平坦查表吃掉，**没有第二个热点藏在后面**
     （`design-disassembler.md` §8.6；§8.4 把差距记在 `render_kind4` 名下，
-    已被 §8.5 的隔离实验推翻）。**未查的只有一条**：`random` 到 3.4 MB/s 之后
-    被什么限住（`db` 路径？输出密度？）——再往上走**先立需求**，别猜。
+    已被 §8.5 的隔离实验推翻）。**`random` 那条也已查清**（TC-097 / §8.7）：
+    限速在**输出文本生成**（占 74–91% 周期），不在解码、也不在 `db` 路径；
+    可省项（字节列查表、合并 `fprintf`）会碰用户可见的输出路径，**先立需求再动**。
