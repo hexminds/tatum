@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.55
+version: 1.56
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -510,6 +510,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+47. **2026-11-21 反汇编吞吐量化（TC-087）**：TC-086 顺手量到「64 MB 随机
+    字节 45 秒」，但那一档是全随机字节，不能代表典型输入。新增
+    `tools/bench_disasm.py`（**不入 CTest**）分四类量：`roundtrip`（自己
+    汇编的 80 万行）、`known-repeat`（重复 `endbr64`）、`random`、`prefix-dense`。
+    结果（Release，5 次中位）：**2.4 / 6.8 / 1.5 / 12.4 MB/s**。三条判断：
+    ①成本是**每条指令**的固定开销——按字节只差 1.6 倍（2.4 vs 1.5），按指令
+    只差 1.3 倍（81.5 万 vs 63.3 万条/s），「真实代码」相对「随机垃圾」没有
+    数量级优势；②**形式搜索深度**才是主变量——`known-repeat` 178 万条/s，
+    是 `roundtrip` 的 2.2 倍，因为 `FIXED` 命中即止、不试候选；③**推翻了
+    TC-086 的成因猜测**：随机字节只有 **13.4%** 退化成 `db`，86.6% 都能解成
+    合法指令（平均 2.56 字节/条），45 秒是「2600 万条 × 63 万条/s」算出来的，
+    不是「逐字节重试」。外推 64 MiB ≈ 41 秒，实测 45 秒，线性无回溯。
+    另有一条第 4 类暴露的形态问题：前缀垃圾整段进一个 `db`，16 MB 只出
+    **一行**、里面 1600 万个项——快要快，但输出会爆，扫非代码文件要预期到。
+    写进 `design-disassembler.md` §8.3；`08-security-privacy.md` §2.1 第 4 条
+    的成因已更正。**只给基线不给目标**：无对应 NFR，要优化先立需求。
 46. **2026-11-21 压力基线补上了（TC-086 / T-02）**：`08-security-privacy.md`
     §2 的 T-02 从「未做压力基线（峰值内存未测量）」变成有数字。新增
     `tools/bench_memory.py`（**不入 CTest**），峰值取内核维护的
@@ -2152,6 +2168,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
+| 反汇编吞吐 | `tools/bench_disasm.py`（**不入 CTest**，Release，5 次中位）：`roundtrip` 2.4 MB/s（81.5 万条/s）、`known-repeat` 6.8 MB/s（178 万条/s）、`random` 1.5 MB/s（63.3 万条/s，仅 13.4% 退化成 `db`）、`prefix-dense` 12.4 MB/s（整段一个 `db`）；成本随**指令条数**而非字节数，形式搜索深度是主变量；**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
 | `test_lang_asm` 检查项 | 8588（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |

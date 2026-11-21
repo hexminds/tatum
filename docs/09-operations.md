@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-21
@@ -110,6 +110,18 @@ python tools/bench_memory.py --exe build/bin/Release/tatum --reps 3
    不是单次峰值，会给出**错**数。
 2. **只在 Release 上取**。Debug 的断言与不优化会把基线整体抬高，
    ADR-0037/0038 的历史数字也都是 Release 口径。
+
+**反汇编吞吐**：`tools/bench_disasm.py`（同样**不入 CTest**）把 `--disasm`
+的吞吐按四类输入分开量——自己汇编出来的真实字节、重复的已知指令、均匀随机
+字节、前缀密集字节。口径是**输入 MB / 秒**加**每条指令**两个视角：只看
+MB/s 会被「平均指令长度」骗，随机字节里 86.6% 其实能解成合法指令
+（`design-disassembler.md` §8.3）。
+
+```sh
+python tools/bench_disasm.py --exe build/bin/Release/tatum --reps 5
+```
+
+反汇编**没有性能 NFR**，这张表是基线不是验收线；要优化先立需求。
 
 **内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore`
 已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，
