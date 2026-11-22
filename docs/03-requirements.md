@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -180,6 +180,7 @@ source_of_truth: true
 | FR-100 | 传统前端支持一条命令走完「宏替换 + 汇编」（ADR-0071）：`--frontend=asm`（等价 `-a/--assemble`）先做预处理再汇编，`-o` 是产物、`-l` 是**汇编清单**（行号回指源文件、带宏展开链、含段内地址与机器码字节）；`-E/--preprocess` 显式表示只做宏替换。两段之间走内存临时流、不落中间文件；预处理失败立即返回、不级联。本条落地时默认前端仍是 `preproc`，`lang` 与既有 271 条用例行为不变（默认值其后由 FR-101 / ADR-0072 改为 `asm`） | 已实现 |
 
 | FR-101 | 默认前端改为汇编流水线（ADR-0072，取代 ADR-0071 D2）：不给 `--frontend` 时一条命令走完宏替换 + 汇编并出产物。无 `-o` 时按输入名派生——取 basename、去掉最后一个扩展名、按格式补后缀（`bin`→`.bin`、`elf32`/`elf64`/`macho32`/`macho64`→`.o`、`win32`/`win64`→`.obj`），落在**当前目录**；派生名与输入同名按「输入与输出是同一个文件」拒绝。标准输入无法派生，新增 `CL021`（rc=2，提示用 `-o`）；`-o -` 仍是显式的 stdout。`-E/--preprocess` 成为取展开文本的**唯一**入口；`-M` 未显式点名前端时回落 `preproc`（依赖生成不被堵死），与 `-a`/`--frontend=asm|lang` 同时给仍拒绝；`-l` 的内容随实际前端（默认即汇编清单，`-E -l` 是预处理清单）。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、`--show-config` 不派生（它们写 stdout 或不写文件）。破坏性变更：旧「不给 `-o` 拿展开文本」与「`-o` 指向 `.pp`」的命令须加 `-E` | 已实现 |
+| FR-102 | `times` 伪指令与 `$$` 段首偏移（ADR-0073）：`times <count> <statement>` 是**语句前缀**，计数在布局期求值（critical expression），可依赖 `$`、`$$`、本语句之前已定址的标签——前向引用与未定义报 `AS242`（文案须点出未定址的符号）、负数报 `AS243`、`0` 合法、上限复用 `--max-rep` 且先判上限再编码。body 限**一条可重复语句**（数据伪指令或指令），带标签、`org`/`section`/`align`/`bits`/`cpu` 与嵌套 `times` 一律拒绝。`$$` 为当前节基址（flat binary = `org` 基址 + 该节拼接起始，对象格式 = 0），`$-$$` 恒为节内偏移，于是 `times 510-($-$$) db 0` + `dw 0xAA55` 产出恰好 512 字节、末两字节 `55 AA`。`times` 是**上下文关键字**（`times:` 仍是标签、`db times` 仍是符号）；`resb` 的计数规则不变（`AS129` 不放宽）。清单记**一行**（`times 3 nop` 的字节是 `90 90 90`，语句类别跟随 body：body 是指令算 insns、是数据算 data），计数里的符号 xref 记 `A` | 已实现 |
 
 ## 5. 非功能需求
 

@@ -66,6 +66,18 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/charconst_truncate.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp（退出码 0，PP027 折叠告警不视为失败），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/charconst_truncate.hex，按字节比较
 - **可能出现的测试结果**：通过：两段退出码均为 0，产物 15 字节 61 61 62 61 62 63 64 61 62 63 64 65 66 67 68，stderr 匹配 AS241 且文案含 7523094288207667809；失败：后段退出码非 0（warn 档对折叠值没生效）、字节不符（截断宽度算错或 64 位拼接顺序反了）、或 AS241 没发出；有意修改用例时须同步更新期望文件
 
+### golden_times_mbr
+
+- **测试目的**：端到端钉住 times 与段首偏移 $$（ADR-0073）：IBM PC 引导扇区要求产物恰好 512 字节、末两字节 55 AA，填充量由 times 510-($-$$) db 0 按当前位置反算。产物与 nasm -f bin 逐字节一致，证明 layout 期计数、$$ 的节基址口径与 NASM 同义
+- **测试条件**：输入 <golden>/cases/times_mbr.tasm（bits 16 + org 0x7C00 + 25 字节代码 + times 填充 + dw 0xAA55）；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp，再以 --frontend=lang -f bin 汇编；期望 <golden>/expected/times_mbr.hex（512 字节），按字节比较
+- **可能出现的测试结果**：通过：两段退出码均为 0，产物 512 字节且末两字节 55 AA，其余为 0 填充；失败：产物不是 512 字节（times 计数算错、$-$$ 不是节内偏移、或 org 未参与）、尾部签名不在 510、或编码字节与 NASM 不同；有意修改用例时须同步更新期望文件
+
+### golden_times_mbr_grow
+
+- **测试目的**：钉住 times 的核心收益——布局自我约束：同一份引导扇区只把 mov ah, 0x0E（2 字节）换成 mov ax, 0x0E01（3 字节），产物仍是 512 字节、签名仍在偏移 510。手算常量（#const USED + resb 510 - USED）在这里会变成 513 字节、签名落到 511-512 且编译器不报错
+- **测试条件**：输入 <golden>/cases/times_mbr_grow.tasm（与 times_mbr 仅差一行）；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp，再以 --frontend=lang -f bin 汇编；期望 <golden>/expected/times_mbr_grow.hex，按字节比较
+- **可能出现的测试结果**：通过：产物 512 字节、末两字节 55 AA，且与 times_mbr 有 18 个字节不同（代码变长引起后续位移变化）；失败：产物 513 字节（times 未按当前位置反算）、签名不在 510、或与 nasm -f bin 不同；有意修改用例时须同步更新期望文件
+
 ### golden_icase
 
 - **测试目的**：验证 %idefine、%iassign、%ixdefine 的大小写不敏感宏：MAGIC、Magic、magic 均命中，COUNT 与 count、PAIR 同理；%undef MAGIC 后 db magic 不再展开而原样输出
@@ -799,6 +811,12 @@ source_of_truth: false
 - **测试目的**：同一份折叠常量源的默认档（--number-overflow 缺省 error）：db/dw/dd 仍按 AS023 拒收、不留产物。与 golden_charconst_truncate 配对，钉住「截断只由档位打开、不由值的来源打开」——ADR-0031 D2 的不静默截断没有被字符常量的折叠路径绕开
 - **测试条件**：输入 <golden>/cases/charconst_truncate.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）
 - **可能出现的测试结果**：通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 7523094288207667809 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被放宽）、诊断码变成 AS241（档位判定反了）、或失败运行仍写出了产物
+
+### golden_times_forward_ref
+
+- **测试目的**：钉住 times 计数是 critical expression（ADR-0073 D3）：times later-$$ db 0 里 later 在下面才定义，放置这条语句时它在符号表里不存在，必须在布局期就拒绝。诊断是 AS242 并点名符号，不是 AS012 的 undefined symbol——问题不是符号不存在，是布局期还不能要它的值
+- **测试条件**：输入 <golden>/fail_cases/times_forward_ref.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）
+- **可能出现的测试结果**：通过：后段退出码 1、stderr 匹配 AS242 且文案含 later is not defined yet、不留下目标文件；失败：后段退出码 0（前向引用被接受，布局会拿到上一轮的值）、诊断码是 AS012（丢掉了布局期这层约束）、或失败运行仍写出了产物
 
 ### golden_cli_number_overflow_invalid
 

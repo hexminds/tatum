@@ -286,8 +286,14 @@ static bool parse_atom(Parser *p, LangExpr **out) {
     }
 
     if (is_punct(t, "$")) {
-        LangExpr *e = new_expr(LANG_EXPR_CURRENT, t->line, t->col);
-        p->i++;
+        /* `$$` 是当前节的起始地址（ADR-0073 D2）。词法器把每个 `$` 切成
+         * 独立的单字符标点，所以这里按「相邻两个 `$`」识别：紧跟着第二个
+         * `$` 才是节起始，否则仍是当前地址。 */
+        bool      secbase = is_punct(peek(p, 1), "$");
+        LangExpr *e =
+            new_expr(secbase ? LANG_EXPR_SECBASE : LANG_EXPR_CURRENT, t->line,
+                     t->col);
+        p->i += secbase ? 2 : 1;
         *out = e;
         return true;
     }
@@ -1213,6 +1219,44 @@ bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
         lang_expr_free(e);
         free(buf);
         return false;
+    }
+    free(buf);
+    *out = e;
+    return true;
+}
+
+/* 解析切片开头的**一个前缀表达式**，把「吃掉几个记号」写给 used，剩下的
+ * 记号留给调用方（ADR-0073 D1：`times <count> <statement>` 需要在语句内部
+ * 找 count 与 body 的分界）。与 lang_parse_expr_tokens 的差别只有一条：
+ * 这里**不要求**吃完整个切片。
+ *
+ * 表达式解析天然在 body 的首记号处停下——`510 - ($ - $$) db 0` 里 `)`
+ * 之后紧跟标识符 `db`，没有任何运算符把它接进表达式；`3 nop` 同理。 */
+bool lang_parse_expr_prefix(const char *file, const LangTok *v, size_t n,
+                            LangExpr **out, size_t *used) {
+    LangTok  *buf;
+    Parser    p;
+    LangExpr *e = NULL;
+
+    *out = NULL;
+    if (used) {
+        *used = 0;
+    }
+    if (n == 0) {
+        diag_error_c_at("PA002", file, 1, 1, "expected expression");
+        return false;
+    }
+    buf = (LangTok *)malloc((n + 1) * sizeof *buf);
+    if (!buf) {
+        diag_oom();
+    }
+    init_slice_parser(file, v, n, buf, &p);
+    if (!parse_expr(&p, &e)) {
+        free(buf);
+        return false;
+    }
+    if (used) {
+        *used = p.i;
     }
     free(buf);
     *out = e;

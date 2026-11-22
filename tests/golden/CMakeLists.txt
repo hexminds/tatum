@@ -1485,6 +1485,37 @@ add_test(NAME golden_charconst_truncate_error
 set_tests_properties(golden_charconst_truncate_error PROPERTIES
     PASS_REGULAR_EXPRESSION "AS023.+value 7523094288207667809 out of range for db")
 
+# times 与 $$（ADR-0073）：IBM PC 引导扇区必须恰好 512 字节、末两字节 55 AA。
+# 填充量由 `times 510-($-$$) db 0` 反算，因此它与 nasm -f bin 逐字节一致。
+add_test(NAME golden_times_mbr
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/times_mbr.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/times_mbr.hex
+        "-DARGS2=--frontend=lang;-f;bin"
+        -P ${GOLDEN_DIR}/run_pipeline.cmake)
+
+# 同一份扇区只把 2 字节指令换成 3 字节：产物仍 512、签名仍落 510。
+# 这条是 ADR-0073 的核心收益——手算常量在这里会变 513 且不报错。
+add_test(NAME golden_times_mbr_grow
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/times_mbr_grow.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/times_mbr_grow.hex
+        "-DARGS2=--frontend=lang;-f;bin"
+        -P ${GOLDEN_DIR}/run_pipeline.cmake)
+
+# 计数是 critical expression：前向引用必须在布局期就拒绝（AS242 点名符号）。
+add_test(NAME golden_times_forward_ref
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/times_forward_ref.tasm
+        "-DARGS2=--frontend=lang;-f;bin"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
+set_tests_properties(golden_times_forward_ref PROPERTIES
+    PASS_REGULAR_EXPRESSION "AS242.+later' is not defined yet")
+
 # 汇编期错误：不支持的指令助记符
 add_test(NAME golden_lang_asm_insn
     COMMAND ${CMAKE_COMMAND}

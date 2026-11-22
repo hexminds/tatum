@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.85
+version: 0.86
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -757,9 +757,21 @@ dq 0x1234
   （ADR-0031 D7）。
 - `$`：当前位置，值为 `org 基址 + 段输出偏移 + 段内偏移`；同一语句内
   按操作数写出的先后顺序逐个求值。
+- `$$`：当前节的起始地址，值为 `org 基址 + 该节的段输出偏移`（对象格式
+  为节内偏移 0）。`$ - $$` 因此恒为节内偏移，与 NASM 同义（ADR-0073 D2）。
+- `times count statement`：把**一条**语句重复 count 次（ADR-0073 D1）。
+  body 可以是数据伪指令（`times 4 db 0`）或指令（`times 3 nop`）；
+  不得带标签，不得是 `org`/`section`/`align`/`bits`/`cpu`/`global`/
+  `extern`/`type`，也不得嵌套 `times`。count 是 **critical expression**：
+  在布局期（第一趟）求值，只能依赖字面量、`$`、`$$` 与本语句**之前**
+  已定址的标签——前向引用与未定义报 `AS242` 并点名符号，负数报
+  `AS243`，上限与 `%rep` 共用 `--max-rep`，`times 0 db 0` 合法（0 字节）。
+  典型用法是引导扇区的定长填充：`times 510 - ($ - $$) db 0` 之后写
+  `dw 0xAA55`，产物恰好 512 字节，且代码增删时填充量自动跟着变。
 - `resb`/`resw`/`resd`/`resq count`：预留 count 个 1/2/4/8 字节元素，
   flat binary 中写零。count 必须是第一趟可确定的常量表达式，不得
-  引用符号或 `$`，不得为负。重复语句使用 `#repeat`。
+  引用符号或 `$`，不得为负。要按内容重复写出用 `times`（见上条），
+  要重复任意语句块用 `#repeat`。
 - `align n[, fill]`：把当前段的段内偏移对齐到 n 字节，n 必须是正的
   2 的幂。填充字节默认为 0，第二操作数可指定（按 `db` 的值域）。
   对齐只影响当前段，不改变其他段。

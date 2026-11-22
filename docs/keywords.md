@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -892,8 +892,8 @@ tatum [options] <input>
   `lang` 与 `asm` 默认把程序汇编为
   flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`
   （`db` 接受双引号字符串，单引号与反引号为字符常量）、`resb`/`resw`/`resd`/
-  `resq` 预留空间、`align` 对齐、`$` 当前位置、
-  `org`/`section`/`cpu`/`bits` 伪指令（`bits 16` 产出 16 位代码）、标签与符号解析、x86-64 常用整数子集、
+  `resq` 预留空间、`align` 对齐、`times` 按次数重复一条语句、`$` 当前位置、
+  `$$` 当前节起始地址、`org`/`section`/`cpu`/`bits` 伪指令（`bits 16` 产出 16 位代码）、标签与符号解析、x86-64 常用整数子集、
   常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、
   AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送与打包
   整数子集、

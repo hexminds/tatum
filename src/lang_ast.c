@@ -19,6 +19,7 @@ void lang_expr_free(LangExpr *e) {
     case LANG_EXPR_STRING:
     case LANG_EXPR_IDENT:
     case LANG_EXPR_CURRENT:
+    case LANG_EXPR_SECBASE:
         break;
     case LANG_EXPR_CALL:
         for (size_t i = 0; i < e->u.call.n_args; i++) {

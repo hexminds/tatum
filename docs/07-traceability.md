@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -27,6 +27,7 @@ source_of_truth: true
 | FR-99 | `keywords` §7（`-l` 两前端两类清单）、`syntax` §9.5.2（预处理清单格式）、`03-requirements` FR-99、ADR-0070 | ADR-0070（Accepted，2026-11-22；D1–D7 传统前端支持 `-l`） | `src/cli.c`（删 `CL007` lang-only 拦截、`-l` 与 `-M` 互斥、帮助文案）、`src/preproc.c`（`set_output_src` / `listing_line` / `pp_write_line` / `run_stream` 清单落盘）、`src/preproc.h`（`listing` 与 `src_*` 状态） | `golden_pp_list`、`golden_pp_list_macro`、`golden_pp_list_deps`、`unit_tests.py` 的 `TestListing`、`golden_lang_listing`（零回归）、Debug/Release ctest | 已实现 |
 | FR-100 | `keywords` §7（三个前端取值与 `-E`/`-a`、`-l` 两类清单）、`syntax` §9.5/§9.5.1（流水线表头与产物语义）、`03-requirements` FR-100、ADR-0071 | ADR-0071（Accepted，2026-11-22；D1 `--frontend=asm`/`--assemble`、D2 默认不变（**已由 ADR-0072 取代**）、D3 内存临时流、D4 强制行标记、D5 `-E`、D6 `-o` 语义、D7 校验矩阵、D8 表头去重） | `include/tatum/tatum.h`（`TATUM_FRONTEND_ASM`）、`src/cli.c`（`-a`/`-E`/`asm` 取值、校验矩阵、帮助文案）、`src/preproc.c`（`run_stream_into` / `run_pipeline` / 三分派 / `bind_diag`）、`src/lang_asm.c`（表头去重） | `golden_asm_pipeline`、`golden_asm_pipeline_bin`、`unit_tests.py` 的 `TestAssemble`、既有 271 条零回归、Debug/Release ctest | 已实现 |
 | FR-101 | `keywords` §7（默认前端、`-o` 派生规则、`-M` 隐含 preproc、两类 `-l`）、`syntax` §9.5.2（预处理清单的进入方式）、`03-requirements` FR-101、ADR-0072 | ADR-0072（Accepted，2026-11-22；D1 默认 `asm`、D2 按输入名派生、D3 三类例外、D4 `-M` 回落 preproc、D5 `-l` 随前端、D6 迁移表、D7 测试口径） | `src/cli.c`（默认值、`format_suffix` / `derive_output_name`、`output_stdout`、`-M` 归一化、`-E` 归一化、帮助文案）、`src/diag_codes.def`（`CL021`）、`docs/diagnostics.md`（重生成） | `unit_tests.py` 的 `TestDefaultFrontend`（8 条）、`golden` harness 显式注入 preproc、既有 273 条按等价路径迁移、Debug/Release ctest | 已实现 |
+| FR-102 | `syntax` §9.2（`$$` 与 `times` 条目、`resb` 那条改写）、`keywords` 前端能力清单、`guide-user-manual` §9.3（`$` 填充一行改口径、A.5 删 `times` 行）、`03-requirements` FR-102、ADR-0073 | ADR-0073（Accepted，2026-11-22，v0.2；D1 前缀式语法、D2 `$$` 语义、D3 critical 判定、D4 边界与上限、D5 body 范围、D6 不放宽 `AS129`、D7 清单一行且类别跟随 body（实现时修正）、D8 上下文关键字、D9 不做项） | `src/lang_ast.h`（`LANG_EXPR_SECBASE`）、`src/lang_parser.c`（`$$` 识别、`lang_parse_expr_prefix`）、`src/lang_asm.c`（`asm_body` / `asm_times` / `first_unresolved` / eval 的 SECBASE / `Asm.max_rep`）、`src/lang_run.c`（`aopt.max_rep`）、`src/diag_codes.def`（`AS242`/`AS243`）、`docs/diagnostics.md`（重生成） | `unit_tests.py` 的 `TestTimes`（17 条）、`golden_times_mbr`、`golden_times_mbr_grow`、`golden_times_forward_ref`、与 `nasm -f bin` 逐字节对拍 | 已实现 |
 
 ## 1. 功能需求矩阵
 

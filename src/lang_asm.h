@@ -49,6 +49,9 @@ typedef struct {
     /* 收窄点越界策略（ADR-0068）：0 = 报错拒收（默认）；1 = 警告并截断。
      * 只影响 A 族（字段宽度固定）；B 族（值域参与形式选择）恒为错误。 */
     int          number_overflow;
+    /* `times` 单条语句的重复上限（ADR-0073 D4）：0 = 用公共默认
+     * TATUM_DEFAULT_MAX_REP；与 `%rep`/`#repeat` 共用 `--max-rep` 口径。 */
+    int          max_rep;
     /* 输出格式：LANG_FMT_BIN（默认）或 LANG_FMT_ELF64。 */
     LangAsmFormat format;
     /* 非 NULL 时：成功汇编后把清单（listing）文本追加到该缓冲区。

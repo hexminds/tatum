@@ -8,6 +8,7 @@
 #include "lang_parser.h"
 #include "lang_symbol.h"
 #include "quote.h"
+#include "tatum/tatum.h"
 
 #include <errno.h>
 #include <float.h>
@@ -167,6 +168,8 @@ typedef struct {
     LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
     int         number_overflow; /* 0 = A 族越界报 AS023 拒收（默认）；
                                   * 1 = 报 AS241 警告并截断（ADR-0068） */
+    int         max_rep;    /* `times` 单条语句的重复上限（ADR-0073 D4）：
+                             * 与 `%rep`/`#repeat` 共用 `--max-rep` 口径 */
     int         bits;       /* 代码位宽：16 或 64，由 bits 伪指令设置
                              * （默认 64）。16 位模式下默认操作数为 16、
                              * 地址按 16 位组合寄存器编码。 */
@@ -761,6 +764,15 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         return true;
     }
 
+    case LANG_EXPR_SECBASE: {
+        /* `$$`（ADR-0073 D2）：与 `$` 共用同一条「org 基址 + 节拼接偏移」
+         * 折算，只是不含节内偏移。松弛期的 cur_override 只改「当前位置」，
+         * 节基址不随之变化，故这里不看它。 */
+        int sec = sec_current(a);
+        *out = (int64_t)(a->org_base + a->secs[sec].file_off);
+        return true;
+    }
+
     case LANG_EXPR_IDENT: {
         const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
         asm_note_ref(a, e->u.text, e->line, e->col, acc);
@@ -887,6 +899,15 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
         out->refs[0].coef = 1;
         out->refs[0].contrib =
             (int64_t)(a->org_base + a->secs[sec].file_off + off);
+        out->n_refs = 1;
+        return true;
+    }
+
+    case LANG_EXPR_SECBASE: {
+        int sec = sec_current(a);
+        out->refs[0].is_section = true;
+        out->refs[0].coef = 1;
+        out->refs[0].contrib = (int64_t)(a->org_base + a->secs[sec].file_off);
         out->n_refs = 1;
         return true;
     }
@@ -1213,6 +1234,7 @@ static bool expr_has_symbol(const LangExpr *e) {
     switch (e->kind) {
     case LANG_EXPR_IDENT:
     case LANG_EXPR_CURRENT:
+    case LANG_EXPR_SECBASE:
     case LANG_EXPR_CALL:
         return true;
     case LANG_EXPR_UNARY:
@@ -7399,7 +7421,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
 
 static void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
-                     LangAsmFormat format, int number_overflow) {
+                     LangAsmFormat format, int number_overflow, int max_rep) {
     a->file = file;
     a->pool = pool;
     a->secs = NULL;
@@ -7412,6 +7434,7 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->pass = 1;
     a->format = format;
     a->number_overflow = number_overflow;
+    a->max_rep = max_rep > 0 ? max_rep : TATUM_DEFAULT_MAX_REP;
     /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
      * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
     a->bits = lang_fmt_is_obj32(format) ? 32 : 64;
@@ -7744,31 +7767,147 @@ static bool asm_validate_decls(Asm *a) {
     return ok;
 }
 
-static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
-    bool   ok = true;
-    /* 默认「布局类」：只有真正编码指令的那条路改成 INSN。写漏一个布局
-     * 分支的后果是少算一条指令（总量对不上时能发现），反过来多算一条
-     * 就查不出来了（ADR-0060 D3 / TC-091）。 */
-    a->cur_kind = LST_KIND_OTHER;
-    /* 只有指令发射期才有「形式的访问串」；数据伪指令、分支目标、计数
-     * 表达式里的引用一律按 `A`（取地址/取值）记（ADR-0065 D4）。 */
-    a->cur_ol = NULL;
-    a->cur_acc = 0;
-    size_t body = asm_labels(a, s, &ok);
+static bool asm_body(Asm *a, const LangIrStmt *s, size_t body);
+
+/* 递归找表达式里第一个「布局期查不到」的符号名（ADR-0073 D3）。
+ *
+ * `times` 的计数必须在放置这条语句时就确定，所以只能依赖 `$`、`$$` 与
+ * 本语句之前已定义并已定址的标签。前向引用与未定义在符号表里都查不到，
+ * 这里先扫出来报 `AS242` 并点名——让它们落到 `asm_eval` 的 `AS012`
+ * 「undefined symbol」会丢掉「布局期」这层约束，读者无从知道该把定义
+ * 前移还是改成常量。 */
+static const char *first_unresolved(const Asm *a, const LangExpr *e) {
+    switch (e->kind) {
+    case LANG_EXPR_IDENT:
+        return lang_symtab_find(&a->syms, e->u.text) ? NULL : e->u.text;
+    case LANG_EXPR_UNARY:
+        return first_unresolved(a, e->u.unary.operand);
+    case LANG_EXPR_BINARY: {
+        const char *r = first_unresolved(a, e->u.binary.lhs);
+        return r ? r : first_unresolved(a, e->u.binary.rhs);
+    }
+    case LANG_EXPR_CALL:
+        for (size_t i = 0; i < e->u.call.n_args; i++) {
+            const char *r = first_unresolved(a, e->u.call.args[i]);
+            if (r) {
+                return r;
+            }
+        }
+        return NULL;
+    default:
+        return NULL;
+    }
+}
+
+/* body 不许是位置类伪指令或嵌套 times（ADR-0073 D5）：重复它们要么让
+ * 节被切 N 次、要么让 `org` 被执行 N 次，语义都不成立。 */
+static bool times_body_forbidden(const char *t) {
+    return strcasecmp(t, "org") == 0 || strcasecmp(t, "section") == 0 ||
+           strcasecmp(t, "align") == 0 || strcasecmp(t, "bits") == 0 ||
+           strcasecmp(t, "cpu") == 0 || strcasecmp(t, "global") == 0 ||
+           strcasecmp(t, "extern") == 0 || strcasecmp(t, "type") == 0 ||
+           strcasecmp(t, "times") == 0;
+}
+
+/* `times <count> <statement>`（ADR-0073 D1 / D3 / D4 / D5）。
+ *
+ * 计数在布局期求值（允许 `$`、`$$` 与已定址标签），然后对同一条 body
+ * 反复分派——第一趟只累加长度、第二趟写出字节，由 asm_body 内部按
+ * `a->pass` 自行区分，这里不需要重复判断。清单仍按**一条语句**记
+ * （调用方 asm_stmt 只在外层记一次），故 times 归布局类、不自增
+ * insns/data，`stmts − insns − data` 的口径保持自洽。 */
+static bool asm_times(Asm *a, const LangIrStmt *s, size_t body) {
+    LangExpr *ce = NULL;
+    size_t    used = 0;
+    if (!lang_parse_expr_prefix(a->file, s->v + body + 1, s->n - body - 1, &ce,
+                                &used)) {
+        return false;
+    }
+    size_t b = body + 1 + used;
+    if (b >= s->n) {
+        diag_error_c_at("AS242", a->file, s->line, s->col,
+                        "times requires a statement after the repeat count");
+        lang_expr_free(ce);
+        return false;
+    }
+    const LangTok *bh = &s->v[b];
+    if (bh->kind != LANG_TOK_IDENT) {
+        diag_error_c_at("AS242", a->file, bh->line, bh->col,
+                        "times body must be a data directive or an "
+                        "instruction, got '%s'",
+                        bh->text);
+        lang_expr_free(ce);
+        return false;
+    }
+    if (times_body_forbidden(bh->text)) {
+        diag_error_c_at("AS242", a->file, bh->line, bh->col,
+                        "times cannot repeat '%s' (positional directive or "
+                        "nested times)",
+                        bh->text);
+        lang_expr_free(ce);
+        return false;
+    }
+    /* body 不得带标签：`times 2 lbl: nop` 会重复定义 lbl。 */
+    if (b + 1 < s->n && s->v[b + 1].kind == LANG_TOK_PUNCT &&
+        strcmp(s->v[b + 1].text, ":") == 0) {
+        diag_error_c_at("AS242", a->file, bh->line, bh->col,
+                        "times body must not carry a label");
+        lang_expr_free(ce);
+        return false;
+    }
+    const char *bad = first_unresolved(a, ce);
+    if (bad) {
+        diag_error_c_at("AS242", a->file, ce->line, ce->col,
+                        "repeat count of times must be computable at layout "
+                        "time; '%s' is not defined yet",
+                        bad);
+        lang_expr_free(ce);
+        return false;
+    }
+    int64_t n = 0;
+    bool    ok = asm_eval(a, ce, &n, REF_ACC_ADDR);
+    lang_expr_free(ce);
     if (!ok) {
         return false;
     }
-    if (body == s->n) {
-        a->seen_stmt = true; /* 纯标签语句 */
+    if (n < 0) {
+        diag_error_c_at("AS243", a->file, s->line, s->col,
+                        "repeat count of times cannot be negative (%lld)",
+                        (long long)n);
+        return false;
+    }
+    a->seen_stmt = true;
+    if (n == 0) {
         return true;
     }
+    if (n > (int64_t)a->max_rep) {
+        diag_error_c_at("AS243", a->file, s->line, s->col,
+                        "repeat count %lld exceeds limit %d", (long long)n,
+                        a->max_rep);
+        return false;
+    }
+    for (int64_t k = 0; k < n; k++) {
+        if (!asm_body(a, s, b)) {
+            return false;
+        }
+    }
+    return true;
+}
 
+/* 从 body 索引开始分派一条语句的「主体」（标签已由 asm_stmt_inner 剥掉）。
+ * 抽成独立函数是为了 `times` 能对同一段 body 反复调用（ADR-0073 D1）。 */
+static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *head = &s->v[body];
     if (head->kind != LANG_TOK_IDENT) {
         diag_error_c_at("AS165", a->file, head->line, head->col,
                         "expected label, directive or instruction, got '%s'",
                         head->text);
         return false;
+    }
+    /* `times` 是语句前缀（ADR-0073 D1），必须在其它伪指令分支之前拦下：
+     * 它的 body 可以是任何一条可重复语句，由 asm_times 再分派一次。 */
+    if (strcasecmp(head->text, "times") == 0) {
+        return asm_times(a, s, body);
     }
     if (strcasecmp(head->text, "global") == 0) {
         bool ok2 = asm_global_extern(a, s, body + 1, true);
@@ -7863,6 +8002,29 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     sbuf_free(&tmp);
     a->seen_stmt = true;
     return ok2;
+}
+
+/* 一条语句的入口：剥掉标签前缀后交给 asm_body。
+ *
+ * 默认「布局类」：只有真正编码指令的那条路改成 INSN。写漏一个布局分支的
+ * 后果是少算一条指令（总量对不上时能发现），反过来多算一条就查不出来了
+ * （ADR-0060 D3 / TC-091）。 */
+static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
+    bool ok = true;
+    a->cur_kind = LST_KIND_OTHER;
+    /* 只有指令发射期才有「形式的访问串」；数据伪指令、分支目标、计数
+     * 表达式里的引用一律按 `A`（取地址/取值）记（ADR-0065 D4）。 */
+    a->cur_ol = NULL;
+    a->cur_acc = 0;
+    size_t body = asm_labels(a, s, &ok);
+    if (!ok) {
+        return false;
+    }
+    if (body == s->n) {
+        a->seen_stmt = true; /* 纯标签语句 */
+        return true;
+    }
+    return asm_body(a, s, body);
 }
 
 /* 段内当前位置：第一趟看累计长度，第二趟看已写出的字节数。
@@ -8634,10 +8796,10 @@ static LstRec *list_new(size_t nstmt) {
  * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
                        int *branch_near, bool *failed_stmt,
-                       LangAsmFormat format, int number_overflow,
+                       LangAsmFormat format, int number_overflow, int max_rep,
                        bool want_list, bool *changed, Asm *out) {
-    asm_init(out, file, pool, branch_near, failed_stmt, format,
-             number_overflow);
+    asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow,
+             max_rep);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -8728,6 +8890,9 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     bool          relax = !(opt && opt->branch_relax == 1);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
     int           overflow = opt ? opt->number_overflow : 0;
+    /* `times` 的重复上限（ADR-0073 D4）：与 `%rep` 共用 `--max-rep`，
+     * 0 表示调用方没给，用公共默认（TATUM_DEFAULT_MAX_REP）。 */
+    int           max_rep_opt = opt ? opt->max_rep : 0;
     SBuf         *listing = opt ? opt->listing : NULL;
     LangAsmSpans *spans = opt ? opt->spans : NULL;
     /* 清单与逐语句字节共用同一份布局记录：任一方需要就打开收集。 */
@@ -8754,7 +8919,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             Asm      cur;
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
-                            overflow, want_list, &changed, &cur)) {
+                            overflow, max_rep_opt, want_list, &changed,
+                            &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -8781,7 +8947,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
         asm_init(&a, file, pool, relax ? branch_near : NULL, failed_stmt,
-                 format, overflow);
+                 format, overflow, max_rep_opt);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);

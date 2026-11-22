@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.21
+version: 0.22
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -1851,7 +1851,7 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 | 条件 | `%if`/`%endif` | `#if () { }`（前缀与块都不同） |
 | 重复 | `%rep`/`%endrep` | `#repeat (n) { }` |
 | `DUP` | `db 4 dup(0)` | `resb 4`（或 `#repeat`） |
-| `$` 填充 | `times 510-($-$$) db 0` | 不支持 `$` 作 `resb` 计数，手算常量 |
+| `$` 填充 | `times 510-($-$$) db 0` | 同样支持（`times` + `$`/`$$`，ADR-0073）；`resb` 的计数仍必须是常量 |
 | 段 | `section .text` | 同名同义（`segment` 不是别名） |
 | `org` 位置 | 可在代码之后（回算） | 必须是第一条汇编语句 |
 | `short`/`near` 提示 | 支持 | 不支持（自动松弛） |
@@ -2066,7 +2066,6 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `segment` / `ends` / `assume` / `group` | 不存在（`segment .text` 会被当成本地标签） |
 | `.code` / `.data` / `.model`（MASM 简化段） | 不存在（首字符 `.` 触发「点开头」语法错误） |
 | `end` / `equ` / `dup` / `offset` / `ptr` / `short` / `near` | 不存在 |
-| `times` | 不存在（用 `#repeat` 或 `resb`） |
 | `include`（lang 前端） | 不存在 |
 
 ## A.6 preproc 指令

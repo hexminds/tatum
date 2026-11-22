@@ -116,6 +116,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                                 : 0;
         aopt.number_overflow =
             (opt && opt->number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
+        /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；
+         * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
+        aopt.max_rep = opt ? opt->max_rep : 0;
         switch (opt ? opt->format : TATUM_FORMAT_BIN) {
         case TATUM_FORMAT_ELF64:
             aopt.format = LANG_FMT_ELF64;

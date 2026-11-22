@@ -603,6 +603,189 @@ class TestAssemble(TatumTestCase):
             self.assertFalse(lst.exists(), "失败的运行留下了清单")
 
 
+class TestTimes(TatumTestCase):
+    """`times` 伪指令与 `$$` 段首偏移（ADR-0073 / TC-107）。
+
+    这批用例要读**产物字节**，所以不能走 `run_tatum()`（它经 stdin 送源码、
+    默认补 `-E`）：标准输入无法派生产物名，且 stdout 是文本模式装不下二进制。
+    统一写临时文件 + `-o out.bin`。
+    """
+
+    def _asm(self, source, *args):
+        """汇编一段源码，返回 (proc, bytes)。bytes 为 None 表示没有产物。"""
+        assert BINARY is not None, "BINARY 未初始化"
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.tasm"
+            src.write_text(source, encoding="utf-8")
+            out = Path(d) / "t.bin"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-f", "bin", "-o", str(out), *args,
+                 str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    def assert_bytes(self, source, expect_hex, *args):
+        proc, data = self._asm(source, *args)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            "tatum 退出码 %d\nstderr:\n%s" % (proc.returncode, proc.stderr),
+        )
+        self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+        self.assertEqual(data.hex(), expect_hex, "stderr:\n%s" % proc.stderr)
+
+    def assert_fail(self, source, code, message):
+        proc, data = self._asm(source)
+        self.assertNotEqual(proc.returncode, 0, "预期非零退出码")
+        self.assertIn(code, proc.stderr)
+        self.assertIn(message, proc.stderr)
+        self.assertIsNone(data, "失败运行不得留下产物")
+
+    def test_data_repeat(self):
+        """`times N db` 重复数据伪指令：4 个零字节。"""
+        self.assert_bytes("bits 16\ntimes 4 db 0\n", "00000000")
+
+    def test_insn_repeat(self):
+        """`times N nop` 重复指令：3 个 90。"""
+        self.assert_bytes("bits 16\ntimes 3 nop\n", "909090")
+
+    def test_zero_count(self):
+        """计数 0 合法：不产出字节，也不是错误。"""
+        self.assert_bytes("bits 16\ntimes 0 db 0\n", "")
+
+    def test_word_repeat(self):
+        """元素宽度由 body 决定：dw 重复两次是 4 字节小端。"""
+        self.assert_bytes("bits 16\ntimes 2 dw 0x1234\n", "34123412")
+
+    def test_multiple_operands(self):
+        """body 的操作数列表整体重复：两遍 `1, 2`。"""
+        self.assert_bytes("bits 16\ntimes 2 db 1, 2\n", "01020102")
+
+    def test_negative_count(self):
+        """负数计数报 AS243（重复次数不能为负）。"""
+        self.assert_fail(
+            "bits 16\ntimes -1 db 0\n", "AS243", "cannot be negative"
+        )
+
+    def test_max_rep_limit(self):
+        """上限复用 --max-rep：先判上限再编码，不会为 100 个元素预分配。"""
+        proc, data = self._asm("bits 16\ntimes 100 db 0\n", "--max-rep", "10")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS243", proc.stderr)
+        self.assertIn("exceeds limit 10", proc.stderr)
+        self.assertIsNone(data, "失败运行不得留下产物")
+
+    def test_forward_reference_rejected(self):
+        """计数在布局期不可求值：前向引用报 AS242 并点名符号。"""
+        self.assert_fail(
+            "bits 16\ntimes later-$$ db 0\nlater:\n",
+            "AS242",
+            "'later' is not defined yet",
+        )
+
+    def test_label_body_rejected(self):
+        """body 带标签会重复定义同名标签，报 AS242。"""
+        self.assert_fail(
+            "bits 16\ntimes 2 lbl: nop\n", "AS242", "must not carry a label"
+        )
+
+    def test_nested_rejected(self):
+        """嵌套 times 第一版不支持，报 AS242。"""
+        self.assert_fail(
+            "bits 16\ntimes 2 times 3 db 0\n", "AS242", "cannot repeat 'times'"
+        )
+
+    def test_positional_body_rejected(self):
+        """位置类伪指令不能重复（org 执行 N 次没有语义）。"""
+        self.assert_fail(
+            "bits 16\ntimes 2 org 0x100\n", "AS242", "cannot repeat 'org'"
+        )
+
+    def test_missing_body_rejected(self):
+        """只有计数没有 body，报 AS242。"""
+        self.assert_fail(
+            "bits 16\ntimes 4\n", "AS242", "requires a statement"
+        )
+
+    def test_times_as_label(self):
+        """ADR-0073 D8：`times` 是上下文关键字，`times:` 仍是标签。"""
+        self.assert_bytes(
+            "bits 16\ntimes: db 1\ndq times\n", "010000000000000000"
+        )
+
+    def test_times_with_label_prefix(self):
+        """`start: times 3 nop` 合法：标签属于整条语句，只定义一次。"""
+        self.assert_bytes(
+            "bits 16\nstart: times 3 nop\ndq start\n",
+            "9090900000000000000000",
+        )
+
+    def test_dollar_minus_secbase(self):
+        """`$-$$` 是节内偏移：8 个 AA 之后 `$-$$` 就是 8。"""
+        self.assert_bytes(
+            "bits 16\ntimes 8 db 0xAA\ntimes ($-$$) db 0xBB\n",
+            "aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb",
+        )
+
+    MBR = """bits 16
+org 0x7C00
+start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov si, msg
+    mov ah, 0x0E
+.next:
+    lodsb
+    test al, al
+    jz .hang
+    int 0x10
+    jmp .next
+.hang:
+    hlt
+    jmp .hang
+msg: db 'Hi', 0
+    times 510 - ($ - $$) db 0
+    dw 0xAA55
+"""
+
+    def test_mbr_is_512_bytes(self):
+        """引导扇区：产物恰好 512 字节，末两字节 55 AA。"""
+        proc, data = self._asm(self.MBR)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            "tatum 退出码 %d\nstderr:\n%s" % (proc.returncode, proc.stderr),
+        )
+        self.assertIsNotNone(data)
+        self.assertEqual(len(data), 512, "引导扇区必须是 512 字节")
+        self.assertEqual(data[510:512], b"\x55\xaa", "签名必须在偏移 510")
+        self.assertEqual(data[496:510], b"\x00" * 14, "填充必须是 0")
+
+    def test_mbr_survives_code_growth(self):
+        """本卡的核心收益：把一条 2 字节指令换成 3 字节，产物仍是 512 字节。
+
+        手算常量（resb 510 - USED）在这种改动下会变成 513 字节、签名落到
+        511-512，而编译器不报错——这正是 times 510-($-$$) 存在的理由。
+        """
+        grown = self.MBR.replace("mov ah, 0x0E", "mov ax, 0x0E01")
+        self.assertNotEqual(grown, self.MBR, "替换必须命中")
+        proc, data = self._asm(grown)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            "tatum 退出码 %d\nstderr:\n%s" % (proc.returncode, proc.stderr),
+        )
+        self.assertIsNotNone(data)
+        self.assertEqual(len(data), 512, "代码变长后仍必须是 512 字节")
+        self.assertEqual(data[510:512], b"\x55\xaa", "签名必须仍在偏移 510")
+
+
 class TestDefaultFrontend(TatumTestCase):
     """默认前端是汇编流水线：不给选项就出产物（ADR-0072 / TC-106）。
 
@@ -739,6 +922,7 @@ INLINE_TEST_CLASSES = [
     TestErrors,
     TestListing,
     TestAssemble,
+    TestTimes,
     TestDefaultFrontend,
 ]
 

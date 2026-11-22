@@ -462,6 +462,8 @@ DIAG_CODE(AS238, error, 分支松弛不收敛（内部错误）)
 DIAG_CODE(AS239, error, 数据伪指令的 trunc(…) 构造用法不对（必须占满整个操作数、恰好一个数值参数）)
 DIAG_CODE(AS240, error, 源位置标记 %line 用法不对（形如 %line <行> "<文件>" ["<宏名>"]）)
 DIAG_CODE(AS241, warning, 数值超出字段位宽并按截断写出（仅 --number-overflow warn）)
+DIAG_CODE(AS242, error, times 的计数或 body 不可用（布局期不可求值、body 带标签或属于位置类伪指令、嵌套 times）)
+DIAG_CODE(AS243, error, times 的重复次数为负或超过 --max-rep 上限)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

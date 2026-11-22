@@ -24,6 +24,7 @@ typedef enum {
     LANG_EXPR_STRING, /* 字符串字面量（含引号原文） */
     LANG_EXPR_IDENT,  /* 标识符 */
     LANG_EXPR_CURRENT, /* $：当前地址（仅在汇编期求值） */
+    LANG_EXPR_SECBASE, /* $$：当前节的起始地址（仅在汇编期求值） */
     LANG_EXPR_CALL,   /* NAME(args)；零参调用写作 NAME() */
     LANG_EXPR_UNARY,  /* 一元 + - ~ ! */
     LANG_EXPR_BINARY  /* 二元运算，u.binary.op 保存运算符原文 */

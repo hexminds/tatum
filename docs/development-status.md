@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.76
+version: 1.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,29 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+68. **2026-11-22 引入 `times` 与 `$$`，布局按当前位置反算（TC-107 / ADR-0073）**：
+    起点是「能不能做 BIOS 引导扇区那种 512 字节 + 末两字节 `55 AA`」。实测
+    发现缺口在**四处不同层**：没有 `times` 伪指令、没有 `$$`、`resb` 的计数
+    只认纯常量（`AS129`）、`align` 只认 2 的幂（`AS135`）——而 `$` 本身一直
+    求值正确（`dw $` → `01 00`），所以不是「不支持当前偏移」。手算常量的写法
+    能出 512 字节产物，但把一条 2 字节指令换成 3 字节就变 **513**、签名落到
+    511–512 且**编译器不报错**，这份映像不再可引导。ADR-0073 因此定 D1–D9：
+    `times <count> <statement>` 前缀式且是**上下文关键字**（`times:` 仍是标签、
+    `db times` 仍是符号）；`$$` 不引入新算法（`org` 基址 + 节拼接偏移，对象
+    格式为 0，`$-$$` 恒为节内偏移，复用清单既有口径）；计数是 **critical
+    expression**，只在布局期求值，前向引用与未定义统一报新码 `AS242` 并
+    **点名符号**（不让它落到 `AS012` 的「不是常量」而丢掉「布局期」这层约束）；
+    `0` 合法、负数报 `AS243`、上限**复用 `--max-rep`** 且先判后编码；body
+    限定一条可重复语句，拒收带标签、位置类伪指令与嵌套；`resb` 的 `AS129`
+    **不放宽**（预留与写入是两种语义，放宽留作独立提案）。实现上
+    `asm_stmt_inner()` 拆成「剥标签 + `asm_body()`」，表达式解析器新增
+    `lang_parse_expr_prefix()`。验证：两份 MBR 源（25 / 26 字节代码）产物均
+    **512 字节**、与 `nasm -f bin` **逐字节相同**，26 字节那份是核心收益的
+    证据（手算常量会变 513）。ctest 277 → **280**（Debug 280/280 42.55 s /
+    Release 280/280 42.08 s）、`unit_tests.py` 217 → **234**（`TestTimes` 17 条）、
+    诊断码 444 → **446**（覆盖率 **665/665**）、五道门禁全绿（126 docs /
+    2379 refs / 73 ADRs）、需求新增 FR-102（置 `已实现`）。
 
 67. **2026-11-22 默认前端改为汇编流水线，`tatum a.tasm` 直接出产物（TC-106 / ADR-0072）**：
     用户实测反馈「`tatum a.tasm` 现在直接输出宏替换结果了，和以前行为不一样」。
@@ -2567,14 +2590,14 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 > `unset PYTHONPATH`（详见 `docs/09-operations.md` §3 与 `.ai/bug-log.md`
 > BUG-001~003）。
 
-## 关键数字（2026-11-21）
+## 关键数字（2026-11-22）
 
 | 指标 | 数值 |
 | --- | --- |
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **262**（Debug/Release 均全通过；单元测试 17 个） |
+| CTest 用例 | **280**（Debug/Release 均全通过；单元测试 17 个） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
@@ -2585,9 +2608,9 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 117 份（`check_docs.py` 实测）；2074 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 64 条（另有 1 份模板） |
-| 诊断错误码 | **442** 个（`AS`241 / `PP`74 / `EX`55 / `PA`23 / `CL`20 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **641/641（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
-| 需求编号 | 94 条 FR + 7 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
+| 受控文档 | 126 份（`check_docs.py` 实测）；2379 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 73 条（另有 1 份模板） |
+| 诊断错误码 | **446** 个（`AS`243 / `PP`75 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **665/665（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 
