@@ -1350,30 +1350,6 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
-    NAME golden_fail_substr_index
-    GROUP "错误用例"
-    PURPOSE "验证 %substr 起始下标的合法性：下标从 1 开始，对字符串 abc 取起始下标 0 报 start index must not be 0"
-    CONDITIONS "输入 <golden>/fail_cases/fail_substr_index.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配"
-    RESULTS "通过：非零退出且 stderr 匹配 must not be 0；失败：退出码为 0 表示 0 下标未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明"
-)
-
-tatum_case_descr(
-    NAME golden_fail_substr_range
-    GROUP "错误用例"
-    PURPOSE "验证 %substr 起始下标的范围检查：对长度 3 的字符串 abc 取起始下标 9，报 start index out of range"
-    CONDITIONS "输入 <golden>/fail_cases/fail_substr_range.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配"
-    RESULTS "通过：非零退出且 stderr 匹配 out of range；失败：退出码为 0 表示越界下标未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明"
-)
-
-tatum_case_descr(
-    NAME golden_fail_substr_length
-    GROUP "错误用例"
-    PURPOSE "验证 %substr 长度参数的合法性：起始下标 1 后给出长度 -1，报 negative length in %substr"
-    CONDITIONS "输入 <golden>/fail_cases/fail_substr_length.tasm，默认配置、无附加参数；由 run_fail.cmake 驱动，要求非零退出，stderr 按该用例登记的失败模式匹配"
-    RESULTS "通过：非零退出且 stderr 匹配 negative length；失败：退出码为 0 表示负长度未被拒绝（回归），stderr 不匹配表示诊断文案或检测逻辑变化，若有意修改期望模式须同步更新 CMakeLists 与本说明"
-)
-
-tatum_case_descr(
     NAME golden_fail_paren_zero_args
     GROUP "错误用例"
     PURPOSE "验证零参数函数式单行宏的调用检查：%define f() 定义的 f 不允许实参，调用 f(2) 报 expects 0 argument，而不是忽略多余实参"
@@ -2225,9 +2201,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME nasm_macro_matrix
     GROUP "检查脚本"
-    PURPOSE "NASM 宏/预处理器逐条对照：对 130 条用例（按 NASM 3.02 手册第 5 章预处理器的 5.1–5.14 节、第 6 章标准宏、第 7 章标准宏包分节），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝）、diff:<原因>（两边都通过但字节不同，属静默偏差，比 gap 危险）"
+    PURPOSE "NASM 宏/预处理器逐条对照：对 136 条用例（按 NASM 3.02 手册第 5 章预处理器的 5.1–5.14 节、第 6 章标准宏、第 7 章标准宏包分节），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝）、diff:<原因>（两边都通过但字节不同，属静默偏差，比 gap 危险）"
     CONDITIONS "tests/compare_nasm/nasm_macro_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录；需要环境变量的两条用例（%env、%!ENV）由脚本自行设置 PROBE_ENV"
-    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（当前 38 条逐字节相同、18 条登记为静默字节差、73 条登记为 tatum 拒收，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
+    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（TC-111 后：63 条逐字节相同、13 条登记为静默字节差、59 条登记为 tatum 拒收、1 条 nasm_err，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
 )
 
 tatum_case_descr(

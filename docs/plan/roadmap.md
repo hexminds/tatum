@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.71
+version: 0.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -630,14 +630,16 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   - **宏与预处理器层（进行中，TC-110～TC-117）**：2026-11-23 按 NASM 3.02
     手册第 5/6/7 章建 130 条探针（取证见
     [`../comparison/nasm-macro-gap-2026-11.md`](../comparison/nasm-macro-gap-2026-11.md)），
-    结果 `same` 38 / 静默 `bytes_diff` 18 / `gap` 73。**TC-110 已转正为门禁**
-    （CTest `nasm_macro_matrix`，130 条全部按实际类别登记，Debug 约 4.3 s）。
+    建档时 `same` 38 / 静默 `bytes_diff` 18 / `gap` 73。**TC-110 已转正为门禁**
+    （CTest `nasm_macro_matrix`，全部用例按实际类别登记，Debug 约 4.3 s）；
+    **TC-111 后 136 条 63 `same` / 59 `gap` / 13 `diff`**（新增 6 条钉住新口径，
+    19 条登记项转 `same`），`diff` 只剩 6.x 标准宏。
     分批如下，**每卡验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
 
     | 卡 | 范围 | 依赖 |
     | --- | --- | --- |
     | TC-110 | **已完成**：宏矩阵转正（`tests/compare_nasm/nasm_macro_matrix.py` + `EXPECT` + CTest），91 条缺口逐条登记 | — |
-    | TC-111 | 单行宏机制：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=expr`/`+` 修饰符、`%strcat`/`%substr` 的逗号与缺省/负长度 | 110 |
+    | TC-111 | **已完成**（ADR-0075）：单行宏机制 `%[...]`、`%?` 族、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr` 的逗号与缺省/负长度、`f()` 一空实参；5.3 29/31 `same`、5.4 7/7。`a+` 贪婪转 112（用例卡在 `%count`） | 110 |
     | TC-112 | 多行宏参数规格：`1+` 贪婪、`%{x:y}` 范围、`1-*`、`%+1`/`%-1` 条件码、`%unimacro` | 111 |
     | TC-113 | 预处理器函数 25 个 + `%is*()` 谓词族（`%eval`/`%num`/`%sel`/`%map`/`%env`…） | 111 |
     | TC-114 | `%ifdirective`/`%ifusable`/`%ifusing`/`%iffile`、`%note`、`%pragma`、`%line`、`%!ENV` | 110 |

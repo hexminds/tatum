@@ -114,13 +114,14 @@ bool lang_eval_binary(const char *file, int line, int col, const char *op,
         *out = l ^ r;
         return true;
     }
-    if (strcmp(op, "==") == 0 || strcmp(op, "!=") == 0 ||
+    if (strcmp(op, "==") == 0 || strcmp(op, "=") == 0 ||
+        strcmp(op, "!=") == 0 || strcmp(op, "<>") == 0 ||
         strcmp(op, "<") == 0 || strcmp(op, "<=") == 0 ||
         strcmp(op, ">") == 0 || strcmp(op, ">=") == 0) {
         bool res;
-        if (strcmp(op, "==") == 0) {
+        if (strcmp(op, "==") == 0 || strcmp(op, "=") == 0) {
             res = l == r;
-        } else if (strcmp(op, "!=") == 0) {
+        } else if (strcmp(op, "!=") == 0 || strcmp(op, "<>") == 0) {
             res = l != r;
         } else if (strcmp(op, "<") == 0) {
             res = l < r;

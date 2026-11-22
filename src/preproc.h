@@ -36,6 +36,7 @@ typedef struct {
     FILE   *out;
     int     include_depth;
     bool    fatal;         /* %fatal 置位：立即终止后续处理 */
+    bool    aliases_off;   /* %aliases off：%defalias 别名不再展开 */
     bool    line_changed;  /* 当前行是否被展开修改（内部状态） */
     /* 正在展开的宏栈（防止自递归展开） */
     const Macro **exp_stack;

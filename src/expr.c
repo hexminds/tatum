@@ -415,8 +415,13 @@ static uint64_t parse_eq(Parser *p) {
     while (p->ok) {
         if (accept_op(p, "==")) {
             a = a == parse_rel(p) ? 1 : 0;
-        } else if (accept_op(p, "!=")) {
+        } else if (accept_op(p, "!=") || accept_op(p, "<>")) {
+            /* `<>` 是「不等」，与 `!=` 同义（NASM 语义） */
             a = a != parse_rel(p) ? 1 : 0;
+        } else if (accept_op(p, "=")) {
+            /* 单 `=` 是等式比较，与 `==` 同义（NASM 语义）：宏体里
+             * `%define V(a) a=1+2` 的 `=` 不是参数修饰符，就是它。 */
+            a = a == parse_rel(p) ? 1 : 0;
         } else {
             break;
         }

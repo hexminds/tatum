@@ -1,7 +1,7 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -18,18 +18,23 @@ source_of_truth: false
 ## 1. 一句话结论
 
 按 NASM 3.02 手册第 5 章（预处理器）、第 6 章（标准宏）、第 7 章（标准宏包）
-逐条建了 **130 条探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，
-见 §2），`--syntax=nasm` 下与 `nasm -f bin` 对比：
+逐条建了 **136 条探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，
+见 §2），`--syntax=nasm` 下与 `nasm -f bin` 对比。下表是**建档时**（130 条）
+与 **TC-111 收口后**（136 条，新增 6 条钉住新口径）两个快照：
 
-| 判定 | 条数 | 含义 |
-| --- | --- | --- |
-| `same` | 38 | 两侧都过且逐字节相同 |
-| `bytes_diff` | 18 | 两侧都过但**字节不同**（用户侧静默发生） |
-| `gap` | 73 | NASM 过、tatum 拒收 |
-| `nasm_reject` | 1 | NASM 自己也拒（用例本身非法：`%define` 无参/有参同名混用） |
+| 判定 | 建档时 | TC-111 后 | 含义 |
+| --- | --- | --- | --- |
+| `same` | 38 | **63** | 两侧都过且逐字节相同 |
+| `bytes_diff` | 18 | **13** | 两侧都过但**字节不同**（用户侧静默发生） |
+| `gap` | 73 | **59** | NASM 过、tatum 拒收 |
+| `nasm_reject` | 1 | 1 | NASM 自己也拒（用例本身非法：`%define` 无参/有参同名混用） |
 
-缺口收敛成四块，规模从大到小：**预处理器函数 25 条**、**单行宏机制 16 条**、
-**第 6/7 章标准宏与宏包 22 条**、**多行宏参数规格 8 条**，其余是散件。
+TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条 29 same、
+5.4 节 7/7 same）：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、
+`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr`
+的逗号与缺省/负长度。**剩余 13 条 `diff` 全在 6.x 标准宏**（`__?FILE?__`
+日期/版本族），归 TC-116。缺口收敛成三块，规模从大到小：**预处理器函数
+25 条**、**第 6/7 章标准宏与宏包 22 条**、**多行宏参数规格 8 条**，其余是散件。
 
 另有三处「文档与 NASM 不符」，其中 **`struc NAME, base` 是 TC-109 的实质缺陷**
 （ADR-0074 D8 与实现都写成「只收一个参数」），详见 §6。
@@ -54,16 +59,17 @@ python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe \
 python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 ```
 
-**用例表只有一份**：`nasm_macro_matrix.py` 的 `CASES`（130 条，按手册章节
+**用例表只有一份**：`nasm_macro_matrix.py` 的 `CASES`（136 条，按手册章节
 分组），探针 import 它、换个口径复跑同一张表。判定表 `EXPECT` 也在矩阵里——
 探针刻意不判定，这样缺口修好之后可以先看「实际变成什么」再决定改标签。
 
 每条用例独立目录、`-o` 落到临时目录；需要伴生文件（`%include`/`%incbin`）
 的用例由用例表自带，需要环境变量的两条由脚本固定 `PROBE_ENV=hi`。
 
-> 2026-11-23 已转正（TC-110）：门禁进 CTest，130 条全部按实际类别登记，
+> 2026-11-23 已转正（TC-110）：门禁进 CTest，全部用例按实际类别登记，
 > Debug 下 `nasm_macro_matrix` 用时约 4.3 s。后续每卡结束时把对应行从
-> `gap:`/`diff:` 删掉（变 `same`），忘了改标签门禁会红。
+> `gap:`/`diff:` 删掉（变 `same`），忘了改标签门禁会红。TC-111 一次删掉了
+> 19 条登记项（并新增 6 条用例）。
 
 ## 3. 判定口径
 
@@ -79,6 +85,11 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 报 `pp-macro-def-param-single`，tatum 报未定义符号，**报错时机不同**，见 §6.3）。
 
 ## 4. 总账（按手册章节）
+
+> 下表是**建档时**（130 条）的快照。TC-111 收口后 5.3 变 31 条 / 29 same /
+> 0 diff / 1 gap、5.4 变 7 条 / 7 same、5.7 变 9 条 / 5 same；合计 136 条
+> 63 same / 59 gap / 13 diff / 1 reject。逐条现状以 `nasm_macro_matrix.py`
+> 的 `CASES` + `EXPECT` 为准（本报告是快照，不当真相）。
 
 | 章节 | 主题 | 用例 | same | gap | diff | reject |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -111,6 +122,10 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 
 ### 5.1 单行宏机制（5.3，16 条）
 
+> **2026-11-23 已收口（TC-111 / ADR-0075）**：本表 12 条 `gap` + 4 条 `diff`
+> 全部转 `same`（`=expr` 由表达式层面的 `=` 比较解决，`a+` 仍缺，卡在
+> `%count`）。保留原表作为建档快照。
+
 | 特性 | NASM | tatum 现状 | 判定 |
 | --- | --- | --- | --- |
 | 参数修饰符 `=expr`（展开后求值） | `%define V(a) a=1+2` → `3` | `AS…PA006 unexpected token '='` | gap |
@@ -129,6 +144,9 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 特殊含义」写成设计限制，但 NASM 支持，且现状是**静默错字节**，见 §6.2。
 
 ### 5.2 字符串指令（5.4，4 条）
+
+> **2026-11-23 已收口（TC-111）**：逗号可选、缺省长度 1、负长度、`start ≤ 0`
+> 当 1、越界空串全部对齐 NASM，5.4 现在 7/7 `same`。
 
 | 特性 | NASM | tatum 现状 | 判定 |
 | --- | --- | --- | --- |
@@ -235,19 +253,23 @@ NASM 自身也未定义，属正常。）
 影响：矩阵用例 `struc-with-base` 用的是 `struc p 4`（无逗号），两侧都拒——
 **用例合法，但它掩盖了「有逗号形式也没实现」这一个缺口**。修法见 TC-116。
 
-### 6.2 `%?`/`%??` 在单行宏体里：设计限制与 NASM 行为相反
+### 6.2 `%?`/`%??` 在单行宏体里：设计限制与 NASM 行为相反（已勘误）
 
 `macro-system.md` §9 写「`%?`/`%??`/`%00` 只在多行宏体中有特殊含义」，但 NASM
 5.3.5 明确它们在任何宏体内都有效（`%?` = 调用时宏名、`%??` = 声明时名字，
-大小写不敏感宏下两者可不同）。现状是**原样输出**，属静默错字节。
+大小写不敏感宏下两者可不同）。建档时现状是**原样输出**，属静默错字节。
+**2026-11-23 已修（TC-111）**：单行宏体里按「调用拼写 / 声明拼写」展开，
+`%*?`/`%*??` 同义；`macro-system.md` §9 那条限制已勘误为「仅 `%00` 仍限
+多行宏」。
 
 ### 6.3 三处小口径差异
 
 - `%define F` 与 `%define F(x)` 同名混用：NASM 在**定义时**报
   `pp-macro-def-param-single`，tatum 在**使用时**报未定义符号。两者都失败，
   但诊断时机与码不同，登记为「已一致，不一致的只是报错位置」。
-- `%substr` 缺省长度：见 §5.2（指令版 1 / 函数版 -1，tatum 统一取「到末尾」）。
-- `%strcat`/`%substr` 逗号：见 §5.2。
+- `%substr` 缺省长度：见 §5.2（指令版 1 / 函数版 -1，tatum 曾统一取「到末尾」）。
+  **已修（TC-111）**：指令版按 1；函数版仍属 TC-113。
+- `%strcat`/`%substr` 逗号：见 §5.2。**已修（TC-111）**。
 
 ## 7. 为什么先修 `bytes_diff`
 
@@ -267,7 +289,7 @@ NASM 自身也未定义，属正常。）
 | 卡 | 范围 | 手册 | 依赖 | 主要落点 |
 | --- | --- | --- | --- | --- |
 | **TC-110** | **宏矩阵转正**（**已完成 2026-11-23**）：`tests/compare_nasm/nasm_macro_matrix.py` 带 `EXPECT` 表与 `--filter`/`--sections`，注册 CTest `nasm_macro_matrix`，91 条缺口逐条登记为 `gap:`/`diff:`；探针改为复用同一张用例表 | — | 无 | `tests/compare_nasm/`、`tests/test-cases.cmake` |
-| **TC-111** | 单行宏机制：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=expr`/`+` 修饰符、`%strcat`/`%substr` 的逗号与缺省/负长度 | 5.3、5.4 | 110 | `src/preproc.c`、`src/macro.c` |
+| **TC-111** | 单行宏机制（**已完成 2026-11-23**）：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr` 的逗号与缺省/负长度、`f()` 一空实参。`a+` 贪婪修饰符转 TC-112（其矩阵用例卡在 `%count`，属 TC-113） | 5.3、5.4 | 110 | `src/preproc.c`、`src/macro.c`、`src/expr.c`、`src/lang_parser.c` |
 | **TC-112** | 多行宏参数规格：`1+` 贪婪、`%{x:y}` 范围、`1-*`、`%+1`/`%-1` 条件码、`%unimacro` | 5.6 | 111 | `src/preproc.c` |
 | **TC-113** | 预处理器函数 25 个 + `%is*()` 谓词族（`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`） | 5.5 | 111 | `src/preproc.c`（新函数分派表） |
 | **TC-114** | 条件与杂项：`%ifdirective`/`%ifusable`/`%ifusing`/`%iffile`、`%note`、`%pragma`（含 `limit rep`）、`%line`、`%!ENV` | 5.7、5.12–5.14 | 110 | `src/preproc.c`、`src/cli.c` |

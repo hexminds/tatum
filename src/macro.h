@@ -10,7 +10,8 @@ typedef enum {
     MK_EAGER,  /* %xdefine / %ixdefine：定义时展开 */
     MK_NUM,    /* %assign 系列：定义时求值为 int64 */
     MK_MULTI,  /* %macro：多行宏，宏体存于 lines */
-    MK_BUILTIN /* 预定义宏（__FILE__/__LINE__/__COUNTER__）：展开时生成 */
+    MK_BUILTIN, /* 预定义宏（__FILE__/__LINE__/__COUNTER__）：展开时生成 */
+    MK_ALIAS   /* %defalias：展开时改按 target 当前的定义展开 */
 } MacroKind;
 
 /* MK_BUILTIN 的具体内建项（0 表示非内建） */
@@ -24,6 +25,7 @@ typedef enum {
 typedef struct {
     char    *name;       /* i 变体存小写形式（存储键） */
     char    *decl_name;  /* 声明时的原始拼写（%?? 引用） */
+    char    *target;     /* 仅 MK_ALIAS：被别名的宏名 */
     MacroKind kind;
     int      builtin;    /* 仅 MK_BUILTIN：MacroBuiltin */
     bool     icase;
@@ -72,6 +74,10 @@ const Macro *ms_find_multi_args(const MacroStore *ms, const char *name,
                                 int nargs, int *n_defs);
 /* 删除（先精确匹配后不敏感匹配），未找到返回 false */
 bool ms_remove(MacroStore *ms, const char *name);
+/* 删除全部非多行宏定义（%clear）；返回删除条数 */
+size_t ms_clear_single(MacroStore *ms);
+/* 只删除别名定义（%clear defalias）；返回删除条数 */
+size_t ms_clear_alias(MacroStore *ms);
 
 Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams);
 void   macro_free(Macro *m);

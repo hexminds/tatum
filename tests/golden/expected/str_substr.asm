@@ -1,6 +1,9 @@
-    db `bcdef`
+    db `b`
     db `bcd`
-    db `ef`
-    db `de`
+    db `a`
+    db `ab`
     db `abcdef`
+    db ``
+    db `bcde`
+    db `bcd`
     db ``

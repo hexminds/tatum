@@ -1,2 +1,0 @@
-%substr S "abc", 9
-    db S

@@ -356,7 +356,10 @@ static int bin_prec(const char *op) {
     if (!strcmp(op, "&")) {
         return 5;
     }
-    if (!strcmp(op, "==") || !strcmp(op, "!=")) {
+    /* 单 `=` 与 `==` 同义、`<>` 与 `!=` 同义（NASM 语义，判据是
+     * `db 3=1+2` → 01）。都放在相等层级。 */
+    if (!strcmp(op, "==") || !strcmp(op, "!=") || !strcmp(op, "=") ||
+        !strcmp(op, "<>")) {
         return 6;
     }
     if (!strcmp(op, "<") || !strcmp(op, "<=") || !strcmp(op, ">") ||

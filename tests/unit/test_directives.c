@@ -414,6 +414,123 @@ static void run_tests(void) {
            "1\n");
 
     /* ================================================================
+     * 1b. 单行宏机制补齐（TC-111）：%[...]、%? 族、`%,`、%clear、
+     *     %defalias 家族、%idefstr/%ideftok、`=`/`<>` 比较。
+     *     每条判据都是 nasm 3.02 逐字节对拍的结果，不是「看起来合理」。
+     * ================================================================ */
+
+    /* `%[...]`：括号内**完整展开**后取文本当宏名；名字不是宏时结果即内容，
+     * 是宏就再展开一层。故 `%[foo_%[name]]`（name→bar、bar 未定义）是
+     * foo_bar，而一旦 bar 也成了宏就变成 foo_7——后者 nasm 也出未定义符号。 */
+    run_ok("%define name bar\n"
+           "%define foo_bar 22\n"
+           "db %[foo_%[name]]\n"
+           "%define n bar\n"
+           "%define bar 7\n"
+           "db %[n], %[bar]\n",
+           "db 22\n"
+           "db 7, 7\n");
+
+    /* `%[...]` 未闭合报 PP076。 */
+    run_err("%define n 1\n"
+            "db %[n\n",
+            "",
+            "unterminated %[...] macro reference", 1);
+
+    /* `%?`/`%??` 取「调用拼写 / 声明拼写」，`%*?`/`%*??` 同义（NASM 2.15.04
+     * 起把 * 形态并入这两者）；i 变体下调用拼写随实参写法变，声明拼写不变。 */
+    run_ok("%define nm(x) %str(%?)\n"
+           "%idefine Nm2(x) %str(%??)\n"
+           "%idefine Star(x) %str(%*?)\n"
+           "%idefine StarD(x) %str(%*??)\n"
+           "db nm(1), Nm2(2), star(3), STARD(4)\n",
+           "db `nm`, `Nm2`, `star`, `StarD`\n");
+
+    /* `%,`：紧随的形参展开非空时补逗号。`f()` 对有形参的单行宏是**一个空
+     * 实参**（不是 0 个），此时 `%,a` 不产逗号。 */
+    run_ok("%define f(a,b) a%,b\n"
+           "db f(1,2)\n"
+           "%define h(a) 1%,a\n"
+           "db h()\n",
+           "db 1,2\n"
+           "db 1\n");
+
+    /* `%define f()` 是零参函数式宏，`f()` 才是 0 个实参（与上一条相反）。 */
+    run_ok("%define z() 7\n"
+           "db z()\n",
+           "db 7\n");
+
+    /* `%clear` 只清单行宏（含别名）；`%clear defalias` 只清别名。 */
+    run_ok("%define a 1\n"
+           "%clear\n"
+           "%define a 2\n"
+           "db a\n"
+           "%define real2 9\n"
+           "%defalias al2 real2\n"
+           "%clear defalias\n"
+           "%define al2 8\n"
+           "db al2\n",
+           "db 2\n"
+           "db 8\n");
+
+    /* `%defalias` 不复制宏体：按 target 的**当前**定义展开，target 被重定义
+     * 后别名跟着变；`%ifdefalias` 只认别名（普通宏不算），`%undefalias`
+     * 只删别名。 */
+    run_ok("%define real 9\n"
+           "%defalias al real\n"
+           "db al\n"
+           "%undef real\n"
+           "%define real 5\n"
+           "db al\n"
+           "%idefine IReal 4\n"
+           "%idefalias IAl IReal\n"
+           "db IAL\n"
+           "%ifdefalias al\n"
+           "db 3\n"
+           "%endif\n"
+           "%undefalias al\n"
+           "%ifndefalias al\n"
+           "db 4\n"
+           "%endif\n",
+           "db 9\n"
+           "db 5\n"
+           "db 4\n"
+           "db 3\n"
+           "db 4\n");
+
+    /* `%aliases off` 后别名按未定义处理，原样留在输出里。 */
+    run_ok("%define real 9\n"
+           "%defalias al real\n"
+           "%aliases off\n"
+           "db al\n",
+           "db al\n");
+
+    /* `%defalias` 缺 target 报 PP008。 */
+    run_err("%defalias al\n",
+            "",
+            "%defalias requires an alias name and a target name", 1);
+
+    /* `%idefstr` / `%ideftok` 是大小写不敏感变体（与 %idefine 同族）。 */
+    run_ok("%idefstr S hello\n"
+           "db s, 0\n"
+           "%ideftok T \"5,6\"\n"
+           "db t\n",
+           "db `hello`, 0\n"
+           "db 5,6\n");
+
+    /* 单 `=` 与 `<>` 分别是「等于 / 不等于」（NASM 语义，`==`/`!=` 的同义写法）；
+     * 预处理表达式与 lang 表达式两条路径都要认。 */
+    run_ok("%assign v 3=1+2\n"
+           "db v\n"
+           "%if 4 <> 4\n"
+           "db 0x11\n"
+           "%else\n"
+           "db 0x22\n"
+           "%endif\n",
+           "db 1\n"
+           "db 0x22\n");
+
+    /* ================================================================
      * 2. 字符串指令：%defstr / %deftok / %strcat / %strlen / %substr
      * ================================================================ */
 
@@ -485,27 +602,36 @@ static void run_tests(void) {
             "db BAD\n",
             "unknown escape sequence '\\q' in string argument", 1);
 
-    /* 隐藏特性：%substr 索引 1 基、负数从末尾计、超长长度截断到末尾、长度 0 合法。 */
+    /* %substr：1 基、缺省长度 1、负长度到「末尾往前 |n|-1」、超长截断到末尾、
+     * 长度 0 合法、逗号可选。判据是 nasm 3.02 逐字节实测（TC-111），
+     * 与旧实现的三处差异：缺省长度（曾取「到末尾」）、负 start（曾从末尾计）、
+     * 长度 0 之外的全 0/负值不再报错。 */
     run_ok("%substr P1 \"abcdef\", 2\n"
            "%substr P2 \"abcdef\", 2, 3\n"
-           "%substr P3 \"abcdef\", -2\n"
-           "%substr P4 \"abcdef\", -3, 2\n"
            "%substr P5 \"abcdef\", 1, 99\n"
            "%substr P6 \"abcdef\", 6, 0\n"
-           "db P1, P2, P3, P4, P5, P6\n",
-           "db `bcdef`, `bcd`, `ef`, `de`, `abcdef`, ``\n");
+           "%substr P7 \"abcdef\", 2, -2\n"
+           "%substr P8 \"abcdef\" 2,3\n"
+           "db P1, P2, P5, P6, P7, P8\n",
+           "db `b`, `bcd`, `abcdef`, ``, `bcde`, `bcd`\n");
 
-    /* 隐藏特性：%substr 起始索引 0 非法（索引从 1 开始）。 */
-    run_err("%substr S \"abc\", 0\n"
-            "db 1\n",
-            "db 1\n",
-            "%substr start index must not be 0 (indices start at 1)", 1);
+    /* %substr 起始下标 ≤ 0 按 1 处理（NASM 静默同义，tatum 给告警）。 */
+    run_warn("%substr S \"abcdef\", 0, 2\n"
+             "db S\n",
+             "db `ab`\n",
+             "%substr start index 0 is treated as 1");
 
-    /* 隐藏特性：%substr 负长度非法。 */
-    run_err("%substr S \"abc\", 1, -1\n"
-            "db 1\n",
-            "db 1\n",
-            "negative length in %substr", 1);
+    /* %substr 起始下标越过串尾 → 空串（NASM 不报错，tatum 给告警）。 */
+    run_warn("%substr S \"abcdef\", 9\n"
+             "db S\n",
+             "db ``\n",
+             "%substr start index 9 is past the end of the string (6 byte(s))");
+
+    /* %substr 负长度越过串首 → 空串（同样只告警）。 */
+    run_warn("%substr S \"abc\", 2, -9\n"
+             "db S\n",
+             "db ``\n",
+             "negative length in %substr leaves an empty result");
 
     /* 隐藏特性：%str 内部先展开；括号按嵌套深度配对；逗号保留；
      * 空参数为空串；内层字符串化产生的反引号会被再次转义；

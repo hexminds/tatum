@@ -201,7 +201,7 @@ static bool match_two_char(const char *p, size_t *len) {
         }
         break;
     case '<':
-        if (p[1] == '<' || p[1] == '=') {
+        if (p[1] == '<' || p[1] == '=' || p[1] == '>') {
             *len = 2;
             return true;
         }

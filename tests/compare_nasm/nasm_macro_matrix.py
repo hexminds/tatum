@@ -76,6 +76,10 @@ c('5.3', 'ifdefalias', 'bits 16\n%define real 9\n%defalias alias real\n%ifdefali
 c('5.3', 'aliases-off', 'bits 16\n%define real 9\n%defalias alias real\n%aliases off\ndb real\n')
 c('5.3', 'cond-comma', 'bits 16\n%define f(a,b) a%,b\ndb f(1,2)\n')
 c('5.3', 'clear', 'bits 16\n%define a 1\n%clear\n%define a 2\ndb a\n')
+c('5.3', 'clear-defalias', 'bits 16\n%define real 9\n%defalias al real\n%clear defalias\n%define al 8\ndb al\n')
+c('5.3', 'alias-follows-target', 'bits 16\n%define real 9\n%defalias al real\n%undef real\n%define real 5\ndb al\n')
+c('5.3', 'define-empty-paren-arg', 'bits 16\n%define h(a) 1%,a\ndb h()\n')
+c('5.3', 'define-paren-decl-zero', 'bits 16\n%define f() 7\ndb f(), f()\n')
 
 # ---- 5.4 字符串操作 -----------------------------------------------------
 c('5.4', 'strcat-comma', 'bits 16\n%strcat s "ab", "cd"\ndb s, 0\n')
@@ -139,6 +143,8 @@ c('5.6', 'unimacro', '%imacro u 0\n db 1\n%endmacro\n%unimacro u 0\nbits 16\ndb 
 c('5.6', 'exitmacro', '%macro e 0\n db 1\n %exitmacro\n db 2\n%endmacro\nbits 16\ne\n')
 
 # ---- 5.7 条件汇编 -------------------------------------------------------
+c('5.7', 'if-eq-single', 'bits 16\n%if 3 = 3\ndb 1\n%else\ndb 2\n%endif\n')
+c('5.7', 'if-ne-angle', 'bits 16\n%if 4 <> 4\ndb 1\n%else\ndb 2\n%endif\n')
 c('5.7', 'ifnidn', 'bits 16\n%ifnidn a,b\ndb 1\n%endif\n')
 c('5.7', 'iftoken', 'bits 16\n%iftoken 1\ndb 1\n%else\ndb 2\n%endif\n')
 c('5.7', 'ifempty', 'bits 16\n%ifempty\ndb 1\n%else\ndb 2\n%endif\n')
@@ -201,29 +207,12 @@ for p in ['altreg', 'smartalign', 'fp', 'ifunc', 'masm', 'vtern']:
 # docs/comparison/nasm-macro-gap-2026-11.md §3 的分块对照；修好一条就把
 # 整条删掉（脚本会在「实际已 same」时报错，逼你改）。
 EXPECT = {
-    # -- 5.3 单行宏 --
-    'define-num-modifier': 'gap:数值修饰符 `a=1+2` 未实现（PA006）',
+    # -- 5.3 单行宏 --（TC-111 已补齐：%idefstr/%ideftok/%defalias 家族/
+    #    %clear/`%,`/`%?` 家族/`%[...]`/`=` 等式比较）
     'define-greedy-modifier': 'gap:`a+` 贪婪参数修饰符未实现（PP018）',
     'define-mixed-overload': 'nasm_err',
-    'mref': 'gap:`%[...]` 宏引用展开未实现（PA002）',
-    'self-name': 'diff:`%?` 在宏体内原样输出（NASM 展开成宏名）',
-    'decl-name': 'diff:`%??` 在宏体内原样输出（NASM 展开成声明名）',
-    'star-self-name': 'diff:`%*?` 在宏体内原样输出（NASM 展开成大小写不敏感名）',
-    'star-decl-name': 'diff:`%*??` 在宏体内原样输出',
-    'idefstr': 'gap:`%idefstr` 未实现（PP070）',
-    'ideftok': 'gap:`%ideftok` 未实现（PP070）',
-    'defalias': 'gap:`%defalias` 未实现（PP070）',
-    'idefalias': 'gap:`%idefalias` 未实现（PP070）',
-    'undefalias': 'gap:`%undefalias` 未实现（PP070）',
-    'ifdefalias': 'gap:`%ifdefalias` 未实现（PP070）',
-    'aliases-off': 'gap:`%aliases on|off` 未实现（PP070）',
-    'cond-comma': 'gap:`,` 条件参数修饰符未实现（PA002）',
-    'clear': 'gap:`%clear` 未实现（PP070）',
-    # -- 5.4 字符串操作 --
-    'strcat-nocomma': 'gap:`%strcat` 只接受逗号分隔的参数（NASM 也接受空格分隔）',
-    'substr-nocomma': 'gap:`%substr` 只接受逗号分隔的参数（PP060）',
-    'substr-default-len': 'diff:`%substr` 缺省长度：指令版应为 1（tatum 取「到末尾」）',
-    'substr-negative-len': 'gap:`%substr` 负长度未实现（PP065）',
+    # -- 5.4 字符串操作 --（TC-111 已补齐：逗号可选、缺省长度 1、负长度、
+    #    start ≤ 0 按 1、越界空串）
     # -- 5.5 预处理器函数 --
     'fn-abs': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
     'fn-b2hs': 'gap:预处理器函数未实现（只实现 %str()，PA002）',

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.81
+version: 1.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,32 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+73. **2026-11-23 单行宏机制补齐，宏矩阵 `same` 38 → 63（TC-111 / ADR-0075）**：
+    TC-110 把 130 条宏/预处理器证据钉成门禁后，本轮清掉其中**静默错字节**与
+    单行宏家族：`%[...]`（括号内**完整展开**取文本当宏名，判据是
+    `%[foo_%[name]]` 在 name→bar、bar→7 时出 `foo_7` 而非 `foo_bar`）、
+    `%?`/`%??`/`%*?`/`%*??`（调用拼写 / 声明拼写，`*` 形态同义）、`%,`
+    条件逗号、`%clear`（只清单行宏）与 `%clear defalias`、`%defalias` 家族
+    （**不复制宏体**，按 target 当前定义展开，`%aliases off` 按未定义）、
+    `%idefstr`/`%ideftok`、`=`/`<>` 进两条表达式路径的相等层级、`f()` 对有
+    形参的单行宏是**一个空实参**、`%strcat` 逗号可选。
+    **破坏性两处**：`%substr` 改 NASM 口径（缺省长度 1、start ≤ 0 当 1、
+    越界空串、负长度到 `len+n`、长度必须跟在逗号后）；`PP063`–`PP065`
+    由 error 降为 **warning**（NASM 对这三种退化输入静默，tatum 保留告警，
+    属严格侧偏离），新增 `PP076`（`%[...]` 未闭合）。
+    矩阵 **130 条 38 same / 18 diff / 73 gap** → **136 条 63 same / 13 diff /
+    59 gap / 1 nasm_err**（新增 6 条用例钉住新口径，`EXPECT` 删掉 19 条）；
+    5.3 单行宏 **29/31**（唯一 gap 是 `%define G(a+) %count(a)`，卡在
+    `%count` 属 TC-113）、5.4 字符串指令 **7/7**、5.7 条件汇编 5/9；剩余
+    13 条 `diff` 全在 6.x 标准宏（`__?FILE?__` 族，TC-116）。
+    CTest **283 → 280**（3 条 `fail_substr_*` 断言的正是被去掉的 error，
+    连用例带说明一起删）、`unit_tests.py` **271 → 268**、诊断码
+    **450 → 451**（覆盖率 **689 → 696**）、ADR 到 **75**、受控文档 129 份。
+    三条坑记在 ADR-0075 §6：`%[...]` 的「原地改 + 回扫」会多展一层、
+    `exec_source` 的字节级快路径会掩盖改动（忘了置 `line_changed` 时现象是
+    「看起来没命中」）、`PP` 新字段漏在 `pp_init()` 里初始化会读到 `0xCC`
+    （`%aliases-off` 用例此前「通过」是假的）。
 
 72. **2026-11-23 NASM 宏差距转正为门禁，CTest 282 → 283（TC-110）**：
     上一轮把宏/预处理器差距盘成 130 条探针（`same` 38 / 静默 `bytes_diff` 18 /
@@ -2667,7 +2693,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **283**（Debug/Release 均全通过；单元测试 17 个 + Python 黑盒 259 条 + 对拍/检查脚本） |
+| CTest 用例 | **280**（Debug/Release 均全通过；单元测试 17 个 + Python 黑盒 268 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
@@ -2678,8 +2704,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 128 份（`check_docs.py` 实测）；2429 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 74 条（另有 1 份模板） |
-| 诊断错误码 | **450** 个（`AS`247 / `PP`75 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **689/689（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 受控文档 | 129 份（`check_docs.py` 实测）；2448 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 75 条（另有 1 份模板） |
+| 诊断错误码 | **451** 个（`AS`247 / `PP`76 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **696/696（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
