@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.69
+version: 0.70
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -622,6 +622,38 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的
   `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行
   （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
+- **P16 NASM 兼容（进行中）**：判据是**产物与 `nasm -f bin|elf32|elf64`
+  逐字节相同**，开关 `--syntax=nasm`（默认方言一字不改），决策见 ADR-0074。
+  - **已落地**：TC-108 词法 + 基础伪指令（语料 0 → 69/71）；TC-109 `struc`
+    一族（**71/71**，`KNOWN_GAP` 清空），矩阵 67 条 / NASM 有效 58 /
+    逐字节相同 52。
+  - **宏与预处理器层（规划中，TC-110～TC-117）**：2026-11-23 按 NASM 3.02
+    手册第 5/6/7 章建 130 条探针（取证见
+    [`../comparison/nasm-macro-gap-2026-11.md`](../comparison/nasm-macro-gap-2026-11.md)），
+    结果 `same` 38 / 静默 `bytes_diff` 18 / `gap` 73。分批如下，**每卡验收
+    统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
+
+    | 卡 | 范围 | 依赖 |
+    | --- | --- | --- |
+    | TC-110 | 宏矩阵转正（`tests/compare_nasm/nasm_macro_matrix.py` + `EXPECT` + CTest），91 条缺口逐条登记 | — |
+    | TC-111 | 单行宏机制：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=expr`/`+` 修饰符、`%strcat`/`%substr` 的逗号与缺省/负长度 | 110 |
+    | TC-112 | 多行宏参数规格：`1+` 贪婪、`%{x:y}` 范围、`1-*`、`%+1`/`%-1` 条件码、`%unimacro` | 111 |
+    | TC-113 | 预处理器函数 25 个 + `%is*()` 谓词族（`%eval`/`%num`/`%sel`/`%map`/`%env`…） | 111 |
+    | TC-114 | `%ifdirective`/`%ifusable`/`%ifusing`/`%iffile`、`%note`、`%pragma`、`%line`、`%!ENV` | 110 |
+    | TC-115 | 上下文栈与栈帧：`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local` | 111 |
+    | TC-116 | 标准宏：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 111 |
+    | TC-117 | `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern` | 112、113 |
+
+    顺序理由：**110 必须最先**（没有 EXPECT 表，后续每卡都可能把别的行从
+    `same` 改成 `diff` 而无人察觉）；**111 第二**（18 条静默错字节里 17 条在
+    这一卡）；113 只碰函数分派，与 111/112 的宏引擎改动不重叠，可与之互换；
+    117 最后（`fp` 依赖 TC-116 的内置宏，`masm` 依赖 `default rel` 与
+    `[seg:addr]`，后者本身仍在 ADR-0074 §4.2 的缺口表里）。
+  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`-f bin` 多节对齐填充
+    （矩阵已用 `diff:bin-section-align` 钉住）、`default rel|abs`、
+    `[es:di]` 括号内段超越、`incbin`、`global sym` 于 `-f bin`（NASM 接受且
+    忽略无类型形式、拒绝带类型形式）、`db`/`dw` 的 8/16 位浮点（3.02 是
+    e4m3 与 half）。这些与宏层并行，不占 TC-110～117 的号。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
   - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
     验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）

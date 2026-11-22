@@ -1,10 +1,10 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-23
 source_of_truth: false
 ---
 
@@ -29,6 +29,7 @@ source_of_truth: false
 | [`bios-5150-port-report.md`](./bios-5150-port-report.md) | ROM 移植验证 | IBM 5150 BIOS 8KB 镜像经 `lang` 前端重编后语义等价；顺带暴露 BUG-016/017/018 | 2026-11-18 | 输入材料与脚本不入库，重跑需自备 ROM |
 | [`nasm-matching-model-2026-11.md`](./nasm-matching-model-2026-11.md) | NASM 匹配模型 | `MOK_FUZZY*` 是**死枚举**（2024-08 删掉了能用的尺寸推断回退，留下的刻度从未赋值），实际是首匹配；真正的强项是尺寸约束求交 + 唯一性判定 | 2026-11-20 | 上游出现 `return MOK_FUZZY*`（那意味着评分被真正实现并验证） |
 | [`masm-matching-model-2026-11.md`](./masm-matching-model-2026-11.md) | MASM 匹配模型 | MASM 既不评分也不报歧义：宽度定不下来直接 `A2023`；`8C 00`/`66 8C 00` 的 iced 裁定给出「等价 = 同一 iced 码」的口径 | 2026-11-20 | MASM 换大版本（14.51 → 更高）后诊断与探针须重跑 |
+| [`nasm-macro-gap-2026-11.md`](./nasm-macro-gap-2026-11.md) | 宏与预处理器差距 | 按手册第 5/6/7 章建 130 条探针：`same` 38、**静默 `bytes_diff` 18**、`gap` 73；缺口收敛为「预处理器函数 25 / 单行宏机制 16 / 标准宏与宏包 22 / 多行宏参数 8」四块，另指出 `struc NAME, base` 是 TC-109 的实质缺陷 | 2026-11-23 | 任一批次（TC-110～117）落地后对应行应转 `same`；NASM 升 3.03 需重跑探针 |
 | [`nasm-architecture-analysis.md`](./nasm-architecture-analysis.md) | NASM 源码架构 | NASM 3.02 的模块分层与流水线（预处理—解析—多遍编码—后端输出），编码以数据表为真相源、后端差异靠函数表隔离；逐节标注可借鉴处与历史包袱 | 2026-11-21 | NASM 换大版本后行号与函数名需重核 |
 
 ## 2. 归档规则

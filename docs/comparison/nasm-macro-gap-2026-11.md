@@ -1,0 +1,310 @@
+---
+title: NASM 宏与预处理器能力差距（2026-11）
+doc_id: COMPARE-NASM-MACRO-GAP
+version: 0.1
+status: Draft
+owner: funnyddq
+last_reviewed: 2026-11-23
+source_of_truth: false
+---
+
+# NASM 宏与预处理器能力差距（2026-11）
+
+> **非权威报告。** 本文件是某一时点的取证快照，回答「当时量到了什么、凭什么
+> 这么判」。当前行为以 `syntax-v0.1.md`、`macro-system.md`、代码与 `tests/`
+> 为准；落地方案见 [`../plan/roadmap.md`](../plan/roadmap.md) §12 的 P16。
+> 数字会随实现漂移，正文不含回归计数。
+
+## 1. 一句话结论
+
+按 NASM 3.02 手册第 5 章（预处理器）、第 6 章（标准宏）、第 7 章（标准宏包）
+逐条建了 **130 条探针**，`--syntax=nasm` 下与 `nasm -f bin` 对比：
+
+| 判定 | 条数 | 含义 |
+| --- | --- | --- |
+| `same` | 38 | 两侧都过且逐字节相同 |
+| `bytes_diff` | 18 | 两侧都过但**字节不同**（用户侧静默发生） |
+| `gap` | 73 | NASM 过、tatum 拒收 |
+| `nasm_reject` | 1 | NASM 自己也拒（用例本身非法：`%define` 无参/有参同名混用） |
+
+缺口收敛成四块，规模从大到小：**预处理器函数 25 条**、**单行宏机制 16 条**、
+**第 6/7 章标准宏与宏包 22 条**、**多行宏参数规格 8 条**，其余是散件。
+
+另有三处「文档与 NASM 不符」，其中 **`struc NAME, base` 是 TC-109 的实质缺陷**
+（ADR-0074 D8 与实现都写成「只收一个参数」），详见 §6。
+
+## 2. 取证环境与复跑
+
+| 项 | 值 |
+| --- | --- |
+| NASM | 3.02（`nasm -v`：compiled on Jun 28 2026） |
+| tatum | 提交 `b77a94b`（TC-109 收口）的 Debug 二进制 |
+| 判据产物 | `-f bin`，逐字节比对；不涉及重定位 |
+| 探针脚本 | [`tools/probes/nasm_macro_compat.py`](../../tools/probes/nasm_macro_compat.py) |
+
+```sh
+python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe
+python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe \
+    --sections 5.5 --filter fn-
+```
+
+脚本按章节分组，每条用例独立目录、`-o` 落到临时目录，**退出码恒为 0**——它是
+取证工具，不是门禁；转正为门禁的动作在 §8 的 TC-110。
+
+## 3. 判定口径
+
+沿用 ADR-0074 D4 的「逐字节相同」，但探针多分出一档，因为**缺口有两种危险
+程度**：
+
+- `gap`（tatum 报错）是**响亮的失败**：用户立刻知道不支持，能换写法。
+- `bytes_diff`（两侧都过、字节不同）是**静默的错**：源码里 `%?` 原样落进产物，
+  汇编器一声不响。本报告把 `bytes_diff` 全部列在 §7，它们优先修。
+
+`nasm_reject` 表示用例写错或该写法本就非法——这类不算缺口，但要确认「tatum
+也拒」才算行为一致（本批 1 条：`%define F` 与 `%define F(x)` 同名混用，NASM
+报 `pp-macro-def-param-single`，tatum 报未定义符号，**报错时机不同**，见 §6.3）。
+
+## 4. 总账（按手册章节）
+
+| 章节 | 主题 | 用例 | same | gap | diff | reject |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5.1 | 展开次序（续行、注释折叠） | 2 | 2 | 0 | 0 | 0 |
+| 5.3 | 单行宏 | 27 | 10 | 12 | 4 | 1 |
+| 5.4 | 字符串操作指令 | 7 | 3 | 3 | 1 | 0 |
+| 5.5 | 预处理器函数 | 26 | 1 | 25 | 0 | 0 |
+| 5.6 | 多行宏参数规格 | 19 | 11 | 8 | 0 | 0 |
+| 5.7 | 条件汇编 | 7 | 3 | 4 | 0 | 0 |
+| 5.8 | `%rep` | 2 | 2 | 0 | 0 | 0 |
+| 5.9 | 文件与依赖 | 3 | 3 | 0 | 0 | 0 |
+| 5.10 | 上下文栈 | 6 | 2 | 4 | 0 | 0 |
+| 5.11 | 栈帧指令 | 2 | 0 | 2 | 0 | 0 |
+| 5.12 | 用户诊断 | 1 | 0 | 1 | 0 | 0 |
+| 5.13 | `%pragma` | 3 | 0 | 3 | 0 | 0 |
+| 5.14 | `%line` / `%!ENV` | 2 | 0 | 2 | 0 | 0 |
+| 6 | 标准宏 | 17 | 1 | 3 | 13 | 0 |
+| 7 | 标准宏包 | 6 | 0 | 6 | 0 | 0 |
+
+先说**已经稳的**（不必再动）：续行与注释折叠、`%define`/`%xdefine` 的基本形态
+与 `!`/`&` 修饰符、`%assign`/`%undef`、`%defstr`/`%deftok`、`%+` 连接、
+`%rep`（含嵌套与 `%exitrep`）、`%include`/`%pathsearch`/`%depend`、
+`%macro` 重载与 `%%label`、默认参数 `%macro d 1-2 9`、`%0`/`%00`、
+`%rotate`（含负值）、`%1%2` 参数连接、`.nolist`、`%unmacro`、`%exitmacro`、
+条件汇编全部既有变体（`%if`/`%ifdef`/`%ifidn(i)`/`%ifnum`/`%ifstr`/`%iftoken`/
+`%ifempty`/`%ifctx`/`%ifenv`/`%ifmacro` 加 `%elif*`）、`%push`/`%pop`/`%repl`、
+`align N, db 0x90`、`%str()` 函数。
+
+## 5. 逐块缺口
+
+### 5.1 单行宏机制（5.3，16 条）
+
+| 特性 | NASM | tatum 现状 | 判定 |
+| --- | --- | --- | --- |
+| 参数修饰符 `=expr`（展开后求值） | `%define V(a) a=1+2` → `3` | `AS…PA006 unexpected token '='` | gap |
+| 参数修饰符 `+`（贪婪） | `%define G(a+)` 收全部实参 | `PP018 expected ',' or ')'` | gap |
+| `%[...]` 宏间接引用 | 先展开再拼接，`%[foo_%[name]]` | 原样残留 → `PA002` | gap |
+| `%?`（调用时的宏名） | 单行/多行宏体内都展开 | 原样输出 `%?` | **diff** |
+| `%??`（声明时的名字） | 同上 | 原样输出 `%??` | **diff** |
+| `%*?` / `%*??` | 同上（2.15.04 起） | 原样输出 | **diff** |
+| `%defalias` / `%idefalias` / `%undefalias` / `%aliases off` / `%ifdefalias` | 宏别名（可指向已删宏） | `PP070 unknown directive` | gap |
+| `%,` 条件逗号 | 后随展开非空才出逗号 | `PA002` | gap |
+| `%clear`（含 `%clear defalias`） | 清空宏表 | `PP070` | gap |
+| `%idefstr` / `%ideftok` | `i` 变体 | `PP070` | gap |
+
+`!`（不剥空白）与 `&`（转字符串）**已实现且逐字节相同**——`%define S(a) %str(a!)`
+与 `%str(a&)` 两条实测一致。注意 `macro-system.md` §9 把「单行宏体内 `%?` 无
+特殊含义」写成设计限制，但 NASM 支持，且现状是**静默错字节**，见 §6.2。
+
+### 5.2 字符串指令（5.4，4 条）
+
+| 特性 | NASM | tatum 现状 | 判定 |
+| --- | --- | --- | --- |
+| `%strcat`/`%substr` 的逗号**可选** | `%strcat s "ab" "cd"` 合法 | `PP058`/`PP060` 要求逗号 | gap（严格） |
+| `%substr` 缺省长度 | 指令版缺省 **1**（`"abcdef", 3` → `"c"`） | 取「到末尾」→ `"cdef"` | **diff** |
+| `%substr` 负长度 | `-2` = 到倒数第二字符之前 | `PP065 negative length` | gap |
+
+带逗号的写法（`%substr s "abcdef", 2, 3`）两侧一致，所以这不是「没实现」，
+是**参数切分口径**与 NASM 不同。
+
+### 5.3 预处理器函数（5.5，25 条）
+
+手册 5.5 列了 26 个函数（NASM 2.16 起）。tatum **只实现了 `%str()`**，其余
+25 个全部落在表达式解析器的 `PA002`：
+
+- **数值/转换**：`%abs` `%eval` `%hex` `%num` `%chr` `%ord`
+- **字符串**：`%strlen` `%substr` `%strcat` `%hs2b` `%b2hs` `%tok`
+- **列表**：`%count` `%sel` `%find` `%findi` `%map` `%cond` `%null` `%selbits`
+- **环境/文件**：`%env` `%pathsearch` `%realpath` `%depend` `%limit`
+- **谓词族 `%is*()`**：`%isdef` `%isid` `%isnum` `%isstr` `%istoken` `%isempty`
+  `%isctx` `%isenv` `%ismacro` `%isidn` …（现报 `EX008 unexpected token`）
+
+注意这是**两套东西**：`%strlen`/`%substr`/`%strcat` 既有**指令形式**（5.4，已实
+现），又有**函数形式**（5.5，未实现），两者的缺省参数不同（`%substr()` 缺省
+长度是 `-1`，指令版是 `1`）。
+
+### 5.4 多行宏参数规格（5.6，8 条）
+
+| 特性 | NASM | tatum 现状 | 判定 |
+| --- | --- | --- | --- |
+| 贪婪参数 `%macro g 1+` | 多余实参连逗号并入末位 | `PP015` | gap |
+| 参数范围 `%{x:y}` | 支持反序 `%{3:2}`、负数 `%{-1:-1}` | `PA002` | gap |
+| 上限无穷 `%macro d 1-* 9` | `*` = 无上限 | `PP012`（只认 `MIN-MAX`） | gap |
+| 条件码参数 `%+1` / `%-1` | 校验 / 取反条件码 | `AS121 'j1'` / `PA002` | gap |
+
+`.nolist`、默认参数、`%0`、`%00`、`%rotate`、`%unmacro`、`%exitmacro` 均已一致。
+
+### 5.5 条件与杂项指令（5.7 / 5.12 / 5.13 / 5.14，10 条）
+
+| 特性 | tatum 现状 |
+| --- | --- |
+| `%ifdirective`（测指令/伪指令是否存在） | `PP070` |
+| `%ifusable` / `%ifusing`（宏包可用/已用） | `PP070`（`%use` 也没有） |
+| `%iffile`（文件可读） | `PP070` |
+| `%note`（只进清单文件） | `PP070` |
+| `%pragma`（`ignore`/`preproc`/`limit`/`asm`/`list`/`output`…） | `PP070` |
+| `%line n[+m] [file]` | `PP070` |
+| `%!ENV`（读环境变量） | 原样残留 → `PA002` |
+
+### 5.6 上下文栈与栈帧（5.10 / 5.11，6 条）
+
+`%push`/`%pop`/`%repl`/`%ifctx` 都在，但**上下文局部名字没实现**，于是这组
+指令目前基本无用：
+
+| 特性 | tatum 现状 |
+| --- | --- |
+| `%$name` 上下文局部标签 | `PP070 unknown directive '%$val'` |
+| `%$$name` 外层上下文标签 | `PP070` |
+| `%define %$localmac` / `%assign %$x` | `PP008`（名字不被接受） |
+| `%pop name`（名字不匹配报错） | `PP045 %pop takes no arguments` |
+| `%stacksize` / `%arg` / `%local` | `PP070` / `PP008` |
+
+### 5.7 标准宏（第 6 章，16 条）
+
+13 个 `__?…?__` 内置宏**全部缺失**（tatum 只有自有方言的 `__FILE__`、
+`__LINE__`、`__COUNTER__`，三个都不带 `__?…?__` 拼写）：
+
+`__?FILE?__` `__?LINE?__` `__?BITS?__` `__?PASS?__` `__?OUTPUT_FORMAT?__`
+`__?DATE?__` `__?TIME?__` `__?DATE_NUM?__` `__?POSIX_TIME?__`
+`__?NASM_MAJOR?__` `__?NASM_VER?__` `__?NASM_LIMITS?__` `__?SECT?__`
+
+（`__?DEBUG_FORMAT?__`、`__?NASM_SNAPSHOT?__`、`__?USE_fp?__` 在本次条件下
+NASM 自身也未定义，属正常。）
+
+另三项：
+
+| 特性 | NASM | tatum 现状 |
+| --- | --- | --- |
+| `struc NAME, base` | 支持第二参数（成员值整体偏移） | `AS244 struc takes a single structure name` |
+| `alignb N` | 等价 `align N, resb 1` | `AS121 unsupported instruction 'alignb'` |
+| `sectalign N`（含 `on`/`off`） | 改节对齐属性，单调增长 | `AS121` |
+
+`align N, db 0x90` 已一致。
+
+### 5.8 标准宏包（第 7 章，6 条）
+
+`%use` 未实现（`PP070`），因此六个包全部不可用：`altreg`（别名寄存器）、
+`smartalign`（更聪明的 `ALIGN` + `ALIGNMODE`）、`fp`（`float8/16/32/64`、
+`Inf`/`NaN`/`bf16`）、`ifunc`（`ilog2*`）、`masm`（`PTR`/`SEGMENT`/`PROC`/
+`TBYTE`/`FLAT`/`OFFSET`）、`vtern`（`VPTERNLOG` 立即数助手）。
+
+## 6. 三处「文档与实现不符」
+
+### 6.1 `struc NAME, base`：手册与 ADR 冲突，ADR 错
+
+- 手册 6.14.1：「`STRUC` 接受 1 或 2 个参数……第二个（可选）是结构的**基础
+  偏移量**」，例子 `struc mytype, -40`。
+- NASM 3.02 实测：`struc pt, -40` + `.x resd 1` → `pt`/`pt.x` 都是 **-40**、
+  `pt_size` = 4，`nasm -e` 展开是 `[absolute -40]` + `pt:`。
+- ADR-0074 D8 与 TC-109 卡写的是「`struc` 只收一个参数（`%imacro struc 1`，
+  `%1` 贪婪）」。这个结论是从**无逗号写法** `struc p 4` 的失败推出来的，
+  结论本身错。
+
+影响：矩阵用例 `struc-with-base` 用的是 `struc p 4`（无逗号），两侧都拒——
+**用例合法，但它掩盖了「有逗号形式也没实现」这一个缺口**。修法见 TC-116。
+
+### 6.2 `%?`/`%??` 在单行宏体里：设计限制与 NASM 行为相反
+
+`macro-system.md` §9 写「`%?`/`%??`/`%00` 只在多行宏体中有特殊含义」，但 NASM
+5.3.5 明确它们在任何宏体内都有效（`%?` = 调用时宏名、`%??` = 声明时名字，
+大小写不敏感宏下两者可不同）。现状是**原样输出**，属静默错字节。
+
+### 6.3 三处小口径差异
+
+- `%define F` 与 `%define F(x)` 同名混用：NASM 在**定义时**报
+  `pp-macro-def-param-single`，tatum 在**使用时**报未定义符号。两者都失败，
+  但诊断时机与码不同，登记为「已一致，不一致的只是报错位置」。
+- `%substr` 缺省长度：见 §5.2（指令版 1 / 函数版 -1，tatum 统一取「到末尾」）。
+- `%strcat`/`%substr` 逗号：见 §5.2。
+
+## 7. 为什么先修 `bytes_diff`
+
+18 条 `bytes_diff` 里 13 条是标准宏（`%ifdef __?LINE?__` 走到假分支——因为
+宏不存在，不报错，**静默换分支**），4 条是 `%?`/`%??`/`%*?`/`%*??`（拼进产物
+的字节是 `%?` 三个字符），1 条是 `%substr` 缺省长度。
+
+这类问题的共同点：**用户拿不到任何信号**。而 `gap` 至少会红。所以批次顺序上
+把「先建矩阵把 91 条钉成登记项」放在最前（TC-110），单行宏机制紧随
+（TC-111），而不是从体量最大的预处理器函数开刀。
+
+## 8. 开发计划
+
+八张卡，一张一提交，验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」。
+卡号连续、不复用；每卡开工前按 `process/definition-of-ready.md` 就绪。
+
+| 卡 | 范围 | 手册 | 依赖 | 主要落点 |
+| --- | --- | --- | --- | --- |
+| **TC-110** | **宏矩阵转正**：把探针改成 `tests/compare_nasm/nasm_macro_matrix.py`（带 `EXPECT` 表、`--filter`、CTest 注册），91 条缺口逐条登记为 `gap:`/`diff:` | — | 无 | `tests/compare_nasm/` |
+| **TC-111** | 单行宏机制：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=expr`/`+` 修饰符、`%strcat`/`%substr` 的逗号与缺省/负长度 | 5.3、5.4 | 110 | `src/preproc.c`、`src/macro.c` |
+| **TC-112** | 多行宏参数规格：`1+` 贪婪、`%{x:y}` 范围、`1-*`、`%+1`/`%-1` 条件码、`%unimacro` | 5.6 | 111 | `src/preproc.c` |
+| **TC-113** | 预处理器函数 25 个 + `%is*()` 谓词族（`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`） | 5.5 | 111 | `src/preproc.c`（新函数分派表） |
+| **TC-114** | 条件与杂项：`%ifdirective`/`%ifusable`/`%ifusing`/`%iffile`、`%note`、`%pragma`（含 `limit rep`）、`%line`、`%!ENV` | 5.7、5.12–5.14 | 110 | `src/preproc.c`、`src/cli.c` |
+| **TC-115** | 上下文栈与栈帧：`%$`/`%$$` 标签与宏、`%pop name`、`%stacksize`/`%arg`/`%local` | 5.10、5.11 | 111 | `src/preproc.c` |
+| **TC-116** | 标准宏（第 6 章）：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 6.1–6.15 | 111 | `src/preproc.c`、`src/lang_asm.c`、ADR-0074 修订 |
+| **TC-117** | 标准宏包（第 7 章）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern` | 7.1–7.6 | 112、113 | `src/preproc.c`（内嵌包源） |
+
+### 8.1 各卡的完成判据
+
+除「矩阵行转 `same`」外，每卡都要：
+
+1. `unit_tests.py` 补正例 + 负例（新诊断码要能触发）；
+2. 新诊断码进 `diag_codes.def`（`PP…` 继续往后，本文档不预占号）并重生成
+   `diagnostics.md`；
+3. 默认方言（不带 `--syntax=nasm`）零回归——凡会影响通用路径的改动（如
+   `%substr` 缺省长度）必须在 tatum 方言下保持原语义，或在 ADR 里写明是有意统一；
+4. `macro-system.md` 同步（§9 的「已知限制」会随着 `%?`、`%set` 等落地而缩小）；
+5. `syntax-v0.1.md` §9.5.3 的「尚未支持」清单逐项划掉。
+
+### 8.2 建议的落地顺序与理由
+
+```
+TC-110（判据） → TC-111（静默错字节） → TC-112（正交，小）
+      → TC-113（体量最大，独立） → TC-114 → TC-115 → TC-116 → TC-117
+```
+
+- **110 必须最先**：没有 EXPECT 表，后续七卡每改一处都可能把别的行从 `same`
+  改成 `diff` 而无人察觉。
+- **111 第二**：18 条静默错字节里有 17 条在这一卡。
+- **113 可并行**：它只碰函数分派，与 111/112 的宏引擎改动互不重叠；若想缩短
+  反馈周期，可与 112 互换。
+- **116 里的 `struc` 修正**要单独占一个提交并在 ADR-0074 补勘误——它是**已发布
+  结论的否定**，不能混在「新增标准宏」里静默改掉。
+- **117 最后**：`fp` 包依赖函数式 `__?float32?__`（TC-116 的内置宏），
+  `smartalign` 依赖 `%if`/`%assign` 的稳定行为，`masm` 依赖 `[seg:addr]` 与
+  `default rel`（后者本身还在 §4.2 的缺口表里）。
+
+## 9. 明确不做与延后
+
+| 项 | 处置 | 理由 |
+| --- | --- | --- |
+| `%stacksize`/`%arg`/`%local` | TC-115 内**最后**做，可整卡延后 | MASM 时代栈帧辅助，真实 NASM 源码里罕见；`%local` 还有「必须先定义 `%$localsize`」的坑 |
+| `%map()` 的 `:group` 分组、`%num()` 的 base 2–64 全字符集、`%limit()` 的 `current/reset/default/maximum` | TC-113 先做默认参数，其余按需 | 长尾；先保证带默认参数的形态逐字节相同 |
+| `%pragma` 的 `output`/`debug`/格式名命名空间 | 只做「未知 pragma 不报错」+ `preproc`/`limit`/`list`/`asm` | 输出格式相关 pragma 会牵动后端（`gprefix` 等），与宏兼容无关 |
+| `__?PASS?__` 的 0/3 取值 | 只做 1/2（预备遍/最终遍） | 手册自己写「尽可能避免使用」；`-M`/`-E` 语义另属前端问题 |
+| `masm` 包的 `SEGMENT`/`PROC` 全套 | 只做 `PTR`/`FLAT`/`OFFSET`/`TBYTE`/`END`/`ST(0)` | 段/过程语法是另一套汇编方言，`%use masm` 的定位是「吃机器生成代码」 |
+
+## 10. 失效条件
+
+本报告的结论在下列任一情况发生时作废，需重跑探针重写：
+
+- NASM 升级到 3.03+（`%limit()` 的取值集合、`%ifdirective` 的配平规则都在变）；
+- `src/preproc.c` 的函数分派或宏引擎被重构；
+- 上表任一张卡落地——那时对应行应已转 `same`，报告只留作历史取证。
