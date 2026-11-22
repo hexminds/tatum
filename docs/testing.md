@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -181,8 +181,11 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 
 - 输入：`tests/golden/cases/<name>.tasm`。
 - 期望：`tests/golden/expected/<name>.asm`。
-- 驱动：`run_case.cmake`，以 `-o <构建目录>/<name>.out` 运行
-  `tatum`，随后比较输出与期望文件。
+- 驱动：`run_case.cmake`。ARGS 没点名前端或执行模式时**先补 `-E`**
+  （ADR-0072 起默认前端是 `asm`，会真的汇编出产物，而这套用例比较的是
+  预处理展开文本），再以 `-o <构建目录>/<name>.out` 运行 `tatum <case>`，
+  随后比较输出与期望文件。`-E` 与 `--frontend=preproc` 同义，用短形式是为了
+  让测试报告里显示的命令与手工输入一致（报告生成器复现的是同一条判据）。
 
 驱动脚本支持的参数：
 
@@ -212,9 +215,10 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 ### 4.2 错误用例
 
 - 输入：`tests/golden/fail_cases/<name>.tasm`。
-- 驱动：`run_fail.cmake`，要求进程以非零退出码结束，并把捕获的
-  stderr 输出到 stdout，供 CTest 的 `PASS_REGULAR_EXPRESSION`
-  匹配错误消息。
+- 驱动：`run_fail.cmake`。与正常用例同样先补 `-E`（ARGS 未点名前端或执行
+  模式时；负向用例绝大多数钉的是预处理阶段的诊断），要求进程以非零退出码
+  结束，并把捕获的 stderr 输出到 stdout，供 CTest 的
+  `PASS_REGULAR_EXPRESSION` 匹配错误消息。
 
 驱动脚本支持的参数：
 

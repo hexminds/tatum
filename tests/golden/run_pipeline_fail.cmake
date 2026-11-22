@@ -8,12 +8,12 @@
 # 知道。ADR-0031 D2 的「db 不做静默截断」就是这类契约。
 #
 # 必需：EXE、CASE、ARGS2（后段参数，含 --frontend=lang）
-# 可选：ARGS1（前段参数，默认 `--frontend=preproc`）、EXPECT_RC（默认 1）
+# 可选：ARGS1（前段参数，默认 `-E`，即 `--preprocess`）、EXPECT_RC（默认 1）
 if(NOT DEFINED CASE)
     message(FATAL_ERROR "CASE is required")
 endif()
 if(NOT DEFINED ARGS1)
-    set(ARGS1 "--frontend=preproc")
+    set(ARGS1 "-E")
 endif()
 if(NOT DEFINED ARGS2)
     message(FATAL_ERROR "ARGS2 is required")

@@ -18,13 +18,16 @@ if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
 # ADR-0072 起默认前端是 asm（出产物），而本套 golden 比较的是**预处理文本**。
-# ARGS 里没点名前端或执行模式时显式补 --frontend=preproc；点名了就完全交给
-# 用例（--frontend / -a / -E / --emit-asm / --dump-tokens / --disasm）。
+# ARGS 里没点名前端或执行模式时显式补 -E（`--preprocess` 的短形式，取展开
+# 文本的唯一入口）；点名了就完全交给用例（--frontend / -a / -E / --emit-asm /
+# --dump-tokens / --disasm）。用短形式而不是 --frontend=preproc，是为了让
+# 报告里「实际执行的命令」与人手敲的一致——`tests/gen_test_report.py` 复现
+# 的也是这一条，两处判据必须同改。
 if(NOT ARGS MATCHES "--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm|(^| )-a( |$)|(^| )-E( |$)")
     if(ARGS STREQUAL "")
-        set(ARGS "--frontend=preproc")
+        set(ARGS "-E")
     else()
-        set(ARGS "--frontend=preproc;${ARGS}")
+        set(ARGS "-E;${ARGS}")
     endif()
 endif()
 if(NOT DEFINED HEX)

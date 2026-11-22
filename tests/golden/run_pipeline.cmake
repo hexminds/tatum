@@ -11,7 +11,7 @@
 # 这是预期内的提示（ADR-0051 D2），不阻断构建。
 #
 # 必需：EXE、CASE、EXPECTED、ARGS2
-# 可选：ARGS1（前段参数，默认 `--frontend=preproc`）、OUT（默认按用例名取）
+# 可选：ARGS1（前段参数，默认 `-E`，即 `--preprocess`）
 if(NOT DEFINED CASE)
     message(FATAL_ERROR "CASE is required")
 endif()
@@ -19,7 +19,7 @@ if(NOT DEFINED EXPECTED)
     message(FATAL_ERROR "EXPECTED is required")
 endif()
 if(NOT DEFINED ARGS1)
-    set(ARGS1 "--frontend=preproc")
+    set(ARGS1 "-E")
 endif()
 if(NOT DEFINED ARGS2)
     message(FATAL_ERROR "ARGS2 is required")

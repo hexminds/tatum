@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.77
+version: 1.78
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -509,6 +509,25 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+69. **2026-11-22 测试报告显示的是「没跑过的命令」（测试基础设施修复）**：
+    用户照 `tests/report/cases/golden_define_basic.html` 复现时发现「实际执行的
+    命令」没有 `-E`——而 ADR-0072 起默认前端是 `asm`，照这条跑是「汇编出产物」
+    而不是这套 golden 比较的「展开文本」，即报告显示了一条从未执行过的命令。
+    根因：真实链路 `ctest → cmake -P run_case.cmake → tatum` 里，harness 会在
+    `ARGS` 未点名前端时**自己补** `--frontend=preproc`，而
+    `gen_test_report.py` 的 `run_command()` 只翻译 `-D` 参数、没有复现这条补全；
+    同类漏译还有 `run_pipeline`（两段命令）、`run_default`（`cd OUT_DIR` 后
+    不给参数）、`run_disasm`（先现身汇编再反汇编）三类，原来都退化成整条
+    `cmake -P` 调用。改法：四个 harness 的默认补参统一改为短形式 **`-E`**
+    （与 `--frontend=preproc` 逐字节等价，但是 ADR-0072 定义的唯一入口，且与
+    手工输入一致）；`run_command()` 抽出 `with_default_frontend()`，判据与
+    harness 的正则逐字对齐，并补齐上述四个分支与 `NO_CASE` 的空输入参数问题。
+    钉住它的是新增 `TestReportCommand`（4 条，直接 import 报告模块断言字符串）；
+    判据另一半是「照命令能跑通」——手工执行报告里的 `define_basic` 与
+    `times_mbr` 一律得到与 expected 逐字节相同的产物。`unit_tests.py` 234 →
+    **238**；ctest 仍 **280/280**（Debug 39.31 s / Release 39.95 s）；五道门禁
+    全绿（126 docs / 2387 refs）；`testing.md` §4.1/§4.2 与 ADR-0072 D7 已同步。
 
 68. **2026-11-22 引入 `times` 与 `$$`，布局按当前位置反算（TC-107 / ADR-0073）**：
     起点是「能不能做 BIOS 引导扇区那种 512 字节 + 末两字节 `55 AA`」。实测
@@ -2608,7 +2627,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 126 份（`check_docs.py` 实测）；2379 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 73 条（另有 1 份模板） |
+| 受控文档 | 126 份（`check_docs.py` 实测）；2387 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 73 条（另有 1 份模板） |
 | 诊断错误码 | **446** 个（`AS`243 / `PP`75 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **665/665（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

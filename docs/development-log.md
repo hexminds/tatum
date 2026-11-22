@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.165
+version: 0.166
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -7522,3 +7522,64 @@ ctest 277 → **280**（Debug **280/280** 42.55 s / Release **280/280** 42.08 s�
 （`AS242`、`AS243`），调用点 657 → **665**，覆盖率 **665/665**；五道门禁全绿
 （**126** docs / **2379** refs / **73** ADRs / 280 用例均有说明）；需求新增
 FR-102（置 `已实现`）。
+
+## 2026-11-22 测试报告显示的是「没跑过的命令」（测试基础设施修复）
+
+用户照 `tests/report/cases/golden_define_basic.html` 复现用例，发现「实际执行的
+命令」是：
+
+```
+tatum.exe -o define_basic.out define_basic.tasm
+```
+
+**没有 `-E`**。而 ADR-0072 起默认前端是 `asm`——照这条命令跑，做的是「汇编并
+出产物」，而这套 golden 比较的是**预处理展开文本**。也就是说报告显示的是一条
+从未执行过的命令。
+
+### 根因：报告侧没有复现 harness 的补参
+
+真实链路是 `ctest → cmake -D… -P run_case.cmake → tatum`。harness 在
+`ARGS` 未点名前端时**自己补** `--frontend=preproc`（ADR-0072 D7）；
+`gen_test_report.py` 的 `run_command()` 只把 `-D` 参数翻译成人能读的一行，
+**没有复现这条补全**。于是「实际执行的命令」少一段。
+
+同一处还有三类漏译：
+
+| 驱动 | 真实行为 | 报告原来显示的 |
+| --- | --- | --- |
+| `run_case` / `run_fail` | 补前端后运行 | 缺 `-E` |
+| `run_pipeline` / `_fail` | **两段**命令（先 `-E` 出 `.pp`，再 `-f bin` 汇编） | 整条 `cmake -P` 调用 |
+| `run_default` | `cd OUT_DIR && tatum <case>`（不给 `-o`、不给前端） | 整条 `cmake -P` 调用 |
+| `run_disasm` | 先 `--frontend lang -f bin` 现身汇编，再 `--disasm` | 整条 `cmake -P` 调用 |
+
+### 改法：补全参数改用短形式 `-E`，并让报告复现判定
+
+- 四个 harness（`run_case` / `run_fail` / `run_pipeline` / `run_pipeline_fail`）
+  的默认补参从 `--frontend=preproc` 改为 **`-E`**。两者逐字节等价（实测同一份
+  `define_basic.tasm` 产物 `cmp` 相同），但 `-E` 是 ADR-0072 定义的「取展开
+  文本的唯一入口」，且短形式与手工输入一致。
+- `run_command()` 抽出 `with_default_frontend()`，判据与 harness 的正则**逐字
+  对齐**（`--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm`
+  加 `-a`/`-E` 的词边界），未点名才补 `-E`；同时补齐 pipeline（两段用 `&&`
+  连接）、`run_default`（带 `cd /d`）、`run_disasm`（两条）四个分支，并顺手修
+  正 `run_fail` 的 `NO_CASE` 用例被追加了一个空输入参数的问题。
+- `-D` 里的路径与推导出的 `.pp`/`.bin` 统一用正斜杠（Windows 上 `Path` 拼接
+  默认给反斜杠，同一屏两种分隔符让复制粘贴变难）。
+
+### 钉住它的测试
+
+`tests/unit_tests.py` 新增 `TestReportCommand`（4 条），直接 import
+`gen_test_report` 断言：未点名前端时命令含 `-E`、已点名时不重复补、`run_fail`
+不带 `-o`、pipeline 出现两段与 `&&`。只改显示不改行为，所以断言落在字符串上
+是够的——判据的另一半是「照命令能跑通」：手工执行报告里的 `define_basic` 与
+`times_mbr` 两条命令，文本与二进制产物分别与 expected **逐字节相同**。
+
+文档侧同步：`testing.md` §4.1/§4.2 的驱动说明补上「先补 `-E`」，ADR-0072 D7
+加注「实现改用短形式 `-E`，判据不变」，`test-cases.cmake` 里 10 处
+「`--frontend=preproc`」的措辞改为 `-E`。
+
+### 数字
+
+`unit_tests.py` 234 → **238**；ctest 仍 **280/280**（Debug 39.31 s /
+Release 39.95 s）；五道门禁全绿（126 docs / 2380 refs / 73 ADRs）；报告按
+Release 重新生成，280 条全部重渲染。

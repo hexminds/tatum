@@ -297,12 +297,34 @@ def ctest_command(name, ctest, build_dir, config):
     return line + f" -R \"^{name}$\" --output-on-failure"
 
 
-def run_command(name, commands, is_windows):
+# 与 tests/golden/run_case.cmake、run_fail.cmake 里的 ARGS 判据必须一字不差：
+# 那两个脚本在「没点名前端或执行模式」时补的是 `-E`（`--preprocess` 的短形式，
+# ADR-0072 起取展开文本的唯一入口）。这里若漏了这条补全，报告就会显示一条
+# **从未执行过**的命令——2026-11-22 用户照报告复现 golden_define_basic 时发现
+# 少了 `-E`（默认前端已是 asm，少了它跑的是汇编而不是文本展开）。
+FRONTEND_GIVEN_RE = re.compile(
+    r"--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm"
+    r"|(^| )-a( |$)|(^| )-E( |$)")
+
+
+def with_default_frontend(args):
+    """复现 run_case.cmake / run_fail.cmake 的补全：未点名前端就补 `-E`。"""
+    if FRONTEND_GIVEN_RE.search(" ".join(args)):
+        return list(args)
+    return ["-E", *args]
+
+
+def run_command(name, ctx):
     """从 ctest 命令数组还原「实际执行的命令」。
 
-    驱动脚本（run_case/run_fail/run_deps）走 -D 参数，直接展开成人能读的
-    一行；其他用例（单元/宏/直接调 CLI）原样拼接。
+    驱动脚本走 -D 参数，按脚本内部的真实拼装顺序展开成人能读的命令行
+    （含脚本自己补的参数——不补就会显示出一条没跑过的命令）；其他用例
+    （单元/宏/直接调 CLI）原样拼接。
     """
+    commands = ctx["commands"]
+    is_windows = ctx["is_windows"]
+    build_dir = Path(ctx["build_dir"])
+
     argv = commands.get(name)
     if not argv:
         return ""
@@ -321,27 +343,37 @@ def run_command(name, commands, is_windows):
         if m:
             drv[m.group(1)] = m.group(2)
 
+    def cmake_list(key):
+        return [item for item in drv.get(key, "").split(";") if item]
+
+    def cd_prefix(wd):
+        if not wd:
+            return ""
+        return f'cd /d "{wd}" && ' if is_windows else f'cd "{wd}" && '
+
     prefix = ""
     if drv.get("ENV_NAME"):
         if is_windows:
             prefix += f'set "{drv["ENV_NAME"]}={drv.get("ENV_VALUE", "")}" && '
         else:
             prefix += f'{drv["ENV_NAME"]}={drv.get("ENV_VALUE", "")} '
-    if drv.get("WORKING_DIR"):
-        wd = drv["WORKING_DIR"]
-        prefix += f'cd /d "{wd}" && ' if is_windows else f'cd "{wd}" && '
+    # run_default 的进程 cwd 是 OUT_DIR（不是 WORKING_DIR），单独处理。
+    if script != "run_default.cmake":
+        prefix += cd_prefix(drv.get("WORKING_DIR"))
 
-    def cmake_list(key):
-        return [item for item in drv.get(key, "").split(";") if item]
+    exe = shell_quote(drv.get("EXE", ""))
 
     if script in ("run_case.cmake", "run_fail.cmake"):
         case = drv.get("COPY_CASE") or drv.get("CASE", "")
-        line = shell_quote(drv.get("EXE", ""))
-        for item in cmake_list("ARGS"):
+        args = with_default_frontend(cmake_list("ARGS"))
+        line = exe
+        for item in args:
             line += " " + shell_quote(item)
         if script == "run_case.cmake":
             line += " -o " + shell_quote(drv.get("OUT", ""))
-        if drv.get("USE_STDIN"):
+        if drv.get("NO_CASE"):
+            pass  # 「缺输入文件」用例：脚本不追加输入参数
+        elif drv.get("USE_STDIN"):
             line += " - " + shell_quote(case)
         else:
             line += " " + shell_quote(case)
@@ -349,15 +381,57 @@ def run_command(name, commands, is_windows):
             for item in cmake_list("ARGS_POST"):
                 line += " " + shell_quote(item)
     elif script == "run_deps.cmake":
-        line = shell_quote(drv.get("EXE", "")) + " -M"
+        line = exe + " -M"
         for item in cmake_list("ARGS"):
             line += " " + shell_quote(item)
         if drv.get("DEPS_OUT"):
             line += " -o " + shell_quote(drv["DEPS_OUT"])
         line += " " + shell_quote(drv.get("CASE", ""))
+    elif script in ("run_pipeline.cmake", "run_pipeline_fail.cmake"):
+        # 两段式：前段出中间 `.pp`、后段汇编它。中间文件与产物默认落在
+        # `build/tests/golden/<stem>.pp|.bin`（脚本里的 CMAKE_CURRENT_BINARY_DIR）。
+        corpus = drv.get("CASE", "")
+        stem = drv.get("STEM") or Path(corpus).stem
+        golden_bin = build_dir / "tests" / "golden"
+        # 统一用正斜杠：与 CMake 传进来的 OUT/OUT_DIR 视觉一致（Windows 上
+        # Path 拼接默认给反斜杠，同一屏里两种分隔符会让复制粘贴变难）。
+        pp = (golden_bin / f"{stem}.pp").as_posix()
+        args1 = cmake_list("ARGS1") or ["-E"]
+        if script == "run_pipeline.cmake":
+            out = drv.get("OUT") or (golden_bin / f"{stem}.bin").as_posix()
+        else:
+            out = (golden_bin / f"{stem}.out").as_posix()
+        stage1 = exe
+        for item in args1:
+            stage1 += " " + shell_quote(item)
+        stage1 += " -o " + shell_quote(pp) + " " + shell_quote(corpus)
+        stage2 = exe
+        for item in cmake_list("ARGS2"):
+            stage2 += " " + shell_quote(item)
+        stage2 += " -o " + shell_quote(out) + " " + shell_quote(pp)
+        line = stage1 + " && " + stage2
+    elif script == "run_default.cmake":
+        # 不给 -o、不给 --frontend；cwd 是 OUT_DIR，产物由输入名派生
+        out_dir = drv.get("OUT_DIR", "")
+        line = cd_prefix(out_dir) + exe + " " + shell_quote(drv.get("CASE", ""))
+        return (prefix + line) if prefix else line
+    elif script == "run_disasm.cmake":
+        # 先现汇编成 flat binary（cwd 里按 basename 落盘），再反汇编它
+        wd = drv.get("WORKING_DIR", "")
+        bin_name = Path(drv.get("OUT", "")).name
+        case_abs = drv.get("CASE", "")
+        build_line = (exe + " --no-config --frontend lang -f bin -o "
+                      + shell_quote(bin_name) + " " + shell_quote(case_abs))
+        dis_line = exe + " --disasm " + shell_quote(bin_name)
+        for item in cmake_list("ARGS"):
+            dis_line += " " + shell_quote(item)
+        line = build_line + " && " + dis_line
+        if wd:
+            line += f"    # cwd: {wd}"
     else:
         line = join_command(argv)
     return prefix + line
+
 
 
 # ============================================================
@@ -383,7 +457,7 @@ def case_page(case, ctx):
             "          <button type=\"button\" class=\"cmdbtn\" data-cmd=\"cmd-ctest\">复制命令</button>\n"
             "        </div>\n"
             "      </div>\n")
-    executed = run_command(name, ctx["commands"], ctx["is_windows"])
+    executed = run_command(name, ctx)
     if executed:
         cmd_rows += (
             "      <div class=\"fname\">实际执行的命令</div>\n"

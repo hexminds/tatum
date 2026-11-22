@@ -912,6 +912,69 @@ class TestDefaultFrontend(TatumTestCase):
             self.assertFalse((Path(d) / "case.bin").exists(), "--emit-asm 也写了产物")
 
 
+def _report_module():
+    """导入 tests/gen_test_report.py（纯函数，模块级无副作用）。"""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gen_test_report  # noqa: E402  （依赖 sys.path 调整）
+
+    return gen_test_report
+
+
+class TestReportCommand(unittest.TestCase):
+    """报告里「实际执行的命令」必须等于真实跑的那条。
+
+    2026-11-22 用户照 `tests/report/cases/golden_define_basic.html` 复现时发现
+    命令里没有 `-E`：报告只照抄 ctest 的 `-D` 参数，没复现 harness 内部补的
+    默认前端。ADR-0072 起默认前端是 `asm`，少了 `-E` 跑的是「汇编」而不是这套
+    golden 要比较的「文本展开」——显示的是一条从未执行过的命令。
+    """
+
+    def setUp(self):
+        self.mod = _report_module()
+        self.ctx = {"commands": {}, "is_windows": True,
+                    "build_dir": "C:/repo/build"}
+
+    def _run(self, name, *argv):
+        self.ctx["commands"][name] = list(argv)
+        return self.mod.run_command(name, self.ctx)
+
+    def test_case_without_frontend_gets_dash_e(self):
+        """run_case 未点名前端 → 命令里带 `-E`（与 run_case.cmake 一致）。"""
+        line = self._run(
+            "golden_define_basic", "cmake",
+            "-DEXE=C:/t/tatum.exe", "-DCASE=C:/g/define_basic.tasm",
+            "-DOUT=C:/b/define_basic.out", "-P", "C:/g/run_case.cmake")
+        self.assertIn("tatum.exe -E -o", line)
+        self.assertIn("define_basic.tasm", line)
+
+    def test_case_with_frontend_not_doubled(self):
+        """ARGS 已点名前端 → 不重复补 `-E`。"""
+        line = self._run(
+            "golden_x", "cmake", "-DEXE=t.exe", "-DCASE=c.tasm",
+            "-DOUT=o.out", "-DARGS=--frontend=preproc",
+            "-P", "run_case.cmake")
+        self.assertIn("--frontend=preproc", line)
+        self.assertNotIn(" -E ", line)
+
+    def test_fail_case_gets_dash_e_without_output(self):
+        """run_fail 未点名前端 → 带 `-E`，且不出现 `-o`（失败用例不产出）。"""
+        line = self._run(
+            "golden_f", "cmake", "-DEXE=t.exe", "-DCASE=c.tasm",
+            "-P", "run_fail.cmake")
+        self.assertIn(" -E ", line)
+        self.assertNotIn(" -o ", line)
+
+    def test_pipeline_shows_both_stages(self):
+        """两段式用例显示两条命令，前段是 `-E`、后段是 ARGS2。"""
+        line = self._run(
+            "golden_p", "cmake", "-DEXE=t.exe", "-DCASE=C:/g/a.tasm",
+            "-DARGS2=--frontend=lang;-f;bin", "-P", "run_pipeline.cmake")
+        self.assertIn(" && ", line)
+        self.assertIn(" -E ", line)
+        self.assertIn("--frontend=lang", line)
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -924,6 +987,7 @@ INLINE_TEST_CLASSES = [
     TestAssemble,
     TestTimes,
     TestDefaultFrontend,
+    TestReportCommand,
 ]
 
 

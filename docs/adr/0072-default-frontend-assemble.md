@@ -1,10 +1,10 @@
 ---
 title: 默认前端改为汇编流水线：一条命令即出产物
 adr_id: ADR-0072
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -127,6 +127,8 @@ tatum -E a.tasm -l a.lst           # 预处理清单：行号 + 展开语句 + �
 - `tests/golden/run_case.cmake`：ARGS 里没有出现 `--frontend` / `-a` /
   `--assemble` / `-E` / `--preprocess` / `--emit-asm` / `--dump-tokens` /
   `--disasm` 时，统一注入 `--frontend=preproc`——这套用例比的是预处理文本。
+  （2026-11-22 起实现注入的是短形式 `-E`，两者同义；判据不变。改短形式的
+  原因是测试报告要显示「实际执行的命令」，短形式与人手敲的一致。）
 - `tests/unit_tests.py`：`run_tatum()` 同理注入 `-E`（它是「经 stdin 比展开
   文本」的助手）。要测真实默认的用例自己绕开助手直接起进程。
 - 新增用例钉住新默认：派生名与字节、`-E` 仍出文本、`-M` 仍出规则、
