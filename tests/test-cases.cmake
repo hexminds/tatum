@@ -83,9 +83,17 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_assign_charconst_bytes
     GROUP "正常用例"
-    PURPOSE "端到端钉住字符常量在数据伪指令里的三条等价路线：%assign 只存数值（'ab' 折成 25185 = 0x6261），按元素宽度写回即还原字符字节——dw/dd/dq 三档都断言，文本层面是同一个数值、字节层面是零扩展到元素宽度；db 'ab' 走字符串路径（ADR-0031 D7，宽度 1 无需填充）；%define 'ab' 字符串宏是 PP027 告警指引的写法，证明那条提示照着能用。前段用例 golden_assign 只比较中间文本、钉不住字节，故单立一条真汇编的用例"
+    PURPOSE "端到端钉住字符常量在数据伪指令里的四条路线：%assign 只存数值（'ab' 折成 25185 = 0x6261），按元素宽度写回即还原字符字节——dw/dd/dq 三档都断言，文本层面是同一个数值、字节层面是零扩展到元素宽度；64 位满宽用 8 个字符顶到上限，'abcdefgh' 折成 7523094288207667809 = 0x6867666564636261，只有 dq 装得下，这是「上限 8 字节」的正向一侧；db 'ab' 走字符串路径（ADR-0031 D7，宽度 1 无需填充）；%define 'ab' 字符串宏是 PP027 告警指引的写法，证明那条提示照着能用。前段用例 golden_assign 只比较中间文本、钉不住字节，故单立一条真汇编的用例"
     CONDITIONS "输入 <golden>/cases/assign_charconst_bytes.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp 中间文件（要求退出码 0，%assign 折叠的 PP027 警告不视为失败），再以 --frontend=lang -f bin 汇编中间文件；期望 <golden>/expected/assign_charconst_bytes.hex，按字节比较"
-    RESULTS "通过：两段退出码均为 0，产物为 61 62 61 62 00 00 61 62 00 00 00 00 00 00 61 62 61 62（18 字节：dw/dd/dq 折叠值 + db 'ab' + %define 后的 db 'ab'）；失败：前段中断、后段拒绝（折叠值宽度写错、或字符串被当数值检查）、或字节不符（%assign 折叠值、字符串逐字节写出、零填充口径回归）；有意修改用例时须同步更新期望文件"
+    RESULTS "通过：两段退出码均为 0，产物为 61 62 61 62 00 00 61 62 00 00 00 00 00 00 61 62 63 64 65 66 67 68 61 62 61 62（26 字节：dw/dd/dq 三档折叠值 + dq 满宽 8 字符 + db 'ab' + %define 后的 db 'ab'）；失败：前段中断、后段拒绝（折叠值宽度写错、或字符串被当数值检查）、或字节不符（%assign 折叠值、64 位拼接顺序、字符串逐字节写出、零填充口径回归）；有意修改用例时须同步更新期望文件"
+)
+
+tatum_case_descr(
+    NAME golden_assign_charconst_too_long
+    GROUP "错误用例"
+    PURPOSE "钉住字符常量的 64 位上限（EX006）：'abcdefghi' 是 9 个字符 = 72 位，%assign 折叠时就必须拒收，不能静默取前 8 个字节、也不能退回 NASM 的「告警加截断」——上限是硬边界。与 golden_assign_charconst_bytes 的 8 字符满宽互为正负两侧：同一条上限，一边折成 0x6867666564636261 能装进 dq，一边多一个字符就出界"
+    CONDITIONS "输入 <golden>/fail_cases/assign_charconst_too_long.tasm；由 run_fail.cmake 驱动（ARGS 缺省补 --frontend=preproc），EXPECT_RC=1、EXPECT_ERRORS=1，stderr 匹配 EX006 与 character constant too long"
+    RESULTS "通过：退出码 1、恰好 1 条 error、文案含 character constant too long (max 8 bytes)；失败：退出码 0（上限被放宽或静默截断前 8 字节）、错误条数不是 1（次生错误泄漏，例如后续 %else 或 %endif 失去配对）、或诊断码不再是 EX006；有意修改用例时须同步更新期望文案"
 )
 
 tatum_case_descr(
@@ -110,6 +118,22 @@ tatum_case_descr(
     PURPOSE "同一份源的默认档（--number-overflow 缺省为 error）：A 族越界仍报 AS023 并拒收、不留产物（ADR-0031 D2 / FR-72 不变）。与 golden_number_overflow_warn 互为正负两路——档位只改严厉度与是否出产物，不改「越界」这件事本身的判定"
     CONDITIONS "输入 <golden>/cases/number_overflow_warn.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）"
     RESULTS "通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 300 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被意外放宽成 warn，等于默认行为变更）、诊断码变成 AS241、或失败运行仍写出了产物"
+)
+
+tatum_case_descr(
+    NAME golden_charconst_truncate
+    GROUP "正常用例"
+    PURPOSE "钉住「折叠值与字面量走同一条 A 族通道」（ADR-0068 D2/D3）：warn 档下 %assign 折出的 64 位常量装进 db/dw/dd/dq 时按字段宽度截断并各报 AS241——db 出 61、dw 出 61 62、dd 出 61 62 63 64、dq 满宽不告警（出 61 62 63 64 65 66 67 68）。它证明 warn 档不区分值来自字面量还是宏折叠，也把「字符常量折叠 → 越界截断」串成闭环"
+    CONDITIONS "输入 <golden>/cases/charconst_truncate.tasm；run_pipeline.cmake 先以 --frontend=preproc 产出 .pp（退出码 0，PP027 折叠告警不视为失败），再以 --frontend=lang -f bin --number-overflow warn 汇编（退出码 0、stderr 带 AS241）；期望 <golden>/expected/charconst_truncate.hex，按字节比较"
+    RESULTS "通过：两段退出码均为 0，产物 15 字节 61 61 62 61 62 63 64 61 62 63 64 65 66 67 68，stderr 匹配 AS241 且文案含 7523094288207667809；失败：后段退出码非 0（warn 档对折叠值没生效）、字节不符（截断宽度算错或 64 位拼接顺序反了）、或 AS241 没发出；有意修改用例时须同步更新期望文件"
+)
+
+tatum_case_descr(
+    NAME golden_charconst_truncate_error
+    GROUP "错误用例"
+    PURPOSE "同一份折叠常量源的默认档（--number-overflow 缺省 error）：db/dw/dd 仍按 AS023 拒收、不留产物。与 golden_charconst_truncate 配对，钉住「截断只由档位打开、不由值的来源打开」——ADR-0031 D2 的不静默截断没有被字符常量的折叠路径绕开"
+    CONDITIONS "输入 <golden>/cases/charconst_truncate.tasm；run_pipeline_fail.cmake 先以 --frontend=preproc 产出 .pp（退出码 0），再以 --frontend=lang -f bin 汇编（要求退出码 1、无产物）"
+    RESULTS "通过：后段退出码 1、stderr 匹配 AS023 且文案含 value 7523094288207667809 out of range for db、不留下目标文件；失败：后段退出码 0（默认档被放宽）、诊断码变成 AS241（档位判定反了）、或失败运行仍写出了产物"
 )
 
 tatum_case_descr(

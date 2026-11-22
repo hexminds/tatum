@@ -1407,6 +1407,20 @@ add_test(NAME golden_assign_charconst_bytes
         "-DARGS2=--frontend=lang;-f;bin"
         -P ${GOLDEN_DIR}/run_pipeline.cmake)
 
+# 上限的负向一侧：字符常量最多 64 位（8 字节），'abcdefghi' 是 72 位，必须
+# 在 %assign 折叠时就拒收（EX006），不能静默取前 8 个字节。与上一条的 8 字符
+# 满宽互为正负——同一条上限，一边能装进 dq、一边多一个字符就出界。
+# 报错发生在 preproc，走单段驱动即可（不需要 lang）。
+add_test(NAME golden_assign_charconst_too_long
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/fail_cases/assign_charconst_too_long.tasm
+        -DEXPECT_RC=1
+        -DEXPECT_ERRORS=1
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_assign_charconst_too_long PROPERTIES
+    PASS_REGULAR_EXPRESSION "EX006.+character constant too long")
+
 # 端到端（preproc → lang）：%assign 把 'ab' 折成 25185 之后 db 必须被拒收。
 # 分段驱动不够——折叠发生在 preproc、值域检查发生在 lang，只有串起来才钉得住
 # 「不静默截断」这条契约（ADR-0031 D2 / ADR-0051）。
@@ -1444,6 +1458,32 @@ add_test(NAME golden_number_overflow_error
         -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
 set_tests_properties(golden_number_overflow_error PROPERTIES
     PASS_REGULAR_EXPRESSION "AS023.+value 300 out of range for db")
+
+# 折叠值与字面量走同一条 A 族通道：%assign 折出的 64 位常量装进 db/dw/dd 时，
+# warn 档照样按字段宽度截断（ADR-0068 D2/D3）。这条把「字符常量 → 折叠 →
+# 越界截断」串成闭环，证明 warn 档不区分值来自字面量还是宏折叠。
+add_test(NAME golden_charconst_truncate
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/charconst_truncate.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/charconst_truncate.hex
+        "-DARGS2=--frontend=lang;-f;bin;--number-overflow;warn"
+        -P ${GOLDEN_DIR}/run_pipeline.cmake)
+set_tests_properties(golden_charconst_truncate PROPERTIES
+    PASS_REGULAR_EXPRESSION "AS241.+value 7523094288207667809 out of range for db")
+
+# 同一份源的默认档：仍按 AS023 拒收（ADR-0031 D2 / ADR-0068 D4 不因来源放宽）。
+# 与上一条配对，钉住「截断只由档位打开、不由值来源打开」。
+add_test(NAME golden_charconst_truncate_error
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/charconst_truncate.tasm
+        -DSTEM=charconst_truncate_error
+        "-DARGS2=--frontend=lang;-f;bin"
+        -DEXPECT_RC=1
+        -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)
+set_tests_properties(golden_charconst_truncate_error PROPERTIES
+    PASS_REGULAR_EXPRESSION "AS023.+value 7523094288207667809 out of range for db")
 
 # 汇编期错误：不支持的指令助记符
 add_test(NAME golden_lang_asm_insn
