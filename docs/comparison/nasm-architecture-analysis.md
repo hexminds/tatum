@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 源码架构分析
 doc_id: COMPARE-NASM-ARCH
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -85,7 +85,8 @@ tiny.asm: info: assembly completed after 1+2+2 passes
 
 三点结论：
 
-1. **遍数是常量，与源码规模无关**：六份源里最小的两行、最大的 30 万行，`-O0` 都是 5 遍。
+1. **遍数是常量，与源码规模无关**：六份源里最小的两行、最大的 30 万行，`-O0` 都是 5 遍
+   （全部按 `-f bin` 量，该格式的下限见 §3.1.1）。
    优化的只是 `PASS_OPT` 的重复次数——`jumps.asm` 在 `-Ox` 下跑了 **2004 遍**，
    耗时 33.38 s，是 `-O0` 的 476 倍；而同一份源按 `-E` 物化后走 `-a` 只需 0.06 s。
 2. **重复展开的成本取决于 pp 有多重**：`heavy.asm` 全量 5.1–6.9 s（跨进程波动大）、
@@ -96,12 +97,90 @@ tiny.asm: info: assembly completed after 1+2+2 passes
    `plain.asm` 0.94×，因为 `-a` 要重新读入一份比原文大得多的展开文本
    （`rep.asm`：43 字节源 → 3.9 MB 展开）。**收益来自「少算一遍 pp」，不是来自「少做一遍 I/O」**。
 
-不能简单缓存这份展开物，原因是它并非源文本的纯函数：`__?PASS?__` 是文档化宏
-（`doc/stdmac.src`：准备遍为 1、最终遍为 2、仅预处理为 3），`pp_reset_stdmac()`
-每遍现算；`%if` 的求值走 `evaluate(ppscan, ...)` 且必须通过 `is_simple`
-（`asm/preproc.c:3211`），读的是「这一遍此刻」已知的符号位置。要缓存就得做
-「本段展开是否依赖遍号/位置/符号」的依赖分析，或者把整份展开物化（`%rep` 能
-生成 GB 级）。NASM 选了第三条：内存与源码规模无关，CPU 乘以遍数。
+#### 3.1.1 遍数模型：下限 4 遍，没有「固定 2 趟」
+
+遍数由 `asm/nasm.c:1817-1832` 的状态机决定，一共六态、三条转移规则
+（枚举见 `include/nasm.h:1510-1517`）：
+
+```
+case PASS_INIT:  _pass_type = PASS_FIRST;            // 无条件
+case PASS_OPT:   if (global_offset_changed) break;   // 原地再来一遍
+default:         _pass_type++;                       // FIRST/STAB/FINAL 各前进一档
+```
+
+只有 `PASS_OPT` 才检查 `global_offset_changed`，`PASS_FIRST → PASS_OPT` 是
+**无条件**推进的，因此 `PASS_OPT` 至少执行一次；再加上必走的 `PASS_STAB` 与
+`PASS_FINAL`，**结构性下限就是 4 遍**，与 `-O` 档位、与源码内容都无关。`-Ov`
+打印的 `1+A+B` 里，首位 `1` 是 `print_final_report()` 写死的字面量
+（`asm/nasm.c:1771-1785`），`A` 是优化遍数，`B` 恒为 `STAB+FINAL`。
+
+同一份两行源，换格式就把下限抬到 5（`tools/probes/nasm_passes/pass_model.py`）：
+
+| 输出格式 | `-O0` | `-Ox` |
+| --- | --- | --- |
+| `-f bin` | `1+2+2` = 5 | `1+2+2` = 5 |
+| `-f elf64` | `1+1+2` = 4 | `1+1+2` = 4 |
+| `-f win64` | `1+1+2` = 4 | `1+1+2` = 4 |
+| `-f macho64` | `1+1+2` = 4 | `1+1+2` = 4 |
+
+多出来的这一遍在 `-f bin` 自己身上：`output/outbin.c:1191-1192` 只在
+`!pass_first()` 时调用 `bin_define_section_labels()`，这些段起始标签首次创建被
+`asm/labels.c:515-519` 的 `created || ...` 记成一次 change，于是 `PASS_OPT` 再转一圈。
+其余三种格式在首遍之后没有新标签，第一遍 `PASS_OPT` 就收敛。
+
+`-O` 档位不改变下限，只改变 `PASS_OPT` 的重复次数。16 组「前向 `jmp` + 130 字节
+填充」的源上：
+
+| 档位 | 遍数 | 档位定义（`include/nasm.h`） |
+| --- | --- | --- |
+| `-O0` | `1+2+2` = 5 | `OPTIM_LEVEL_0`：`STRICT_INSTR + STRICT_OSIZE + STRICT_OPER + NO_JMP_RELAX`（`:838-840`，注释 `0.98 behavior`） |
+| `-O1` | `1+2+2` = 5 | `OPTIM_LEVEL_1`：把 `STRICT_OPER` 换成 `NO_Jcc_RELAX`，另加 `DISABLE_FWREF`（`:843-845`，`0.98.09 behavior`） |
+| `-O2` / `-Ox` | `1+17+2` = 20 | `OPTIM_ALL_ENABLED`（0），正向松弛全开 |
+
+打开的松弛就是上界的来源：目标未知时 `jmp_match()` 按 rel8「乐观」处理
+（`asm/assemble.c:739-742`，注释 `Be optimistic in pass 1`），装不下就长大，
+长大又移动后面所有标签，于是再收敛。**每遍只吃下一级收缩**，所以遍数随级联
+线性长（`-O2`，`-f bin`）：
+
+| 组数 n | 1 | 2 | 4 | 8 | 16 | 32 | 2000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 遍数 | 5 | 6 | 8 | 12 | 20 | 36 | **2004**（33.38 s） |
+
+护栏在 `asm/nasm.c:1904-1930`：`LIMIT_STALLED` / `LIMIT_PASSES` 超限报
+`ERR_UNDEAD` 并提示递归 EQU、宏滥用，所以「无上界」在工程上是被截断的。
+
+「固定 2 趟」的说法有三个来源，都不是在讲总遍数：语义上确实是两段——`asm/assemble.c:7-8`
+声明入口为 `insn_size()`（非最终遍）与 `assemble()`（最终遍），`:4080` 按
+`pass_final()` 分派，`PASS_STAB` / `PASS_FINAL` 的注释直接写着
+`original pass 1` / `original pass 2`（`include/nasm.h:1515-1516`）；`-O0`/`-O1`
+的语义至今锁在 0.98 上，而 0.98.09 的变更记录把它们描述为
+**strict two-pass assembly**（`doc/changes.src:2255-2273`）；`doc/internal.doc`
+的 pass one / pass two 叙述也是那一代接口。3.02 的手册正文只说
+**optional multi-pass optimizer**（`doc/lang.src:899-906`），`doc/*.src` 里检索不到
+「NASM is a two-pass assembler」。
+
+#### 3.1.2 物化为什么不等价：三组可复现实验
+
+不能简单缓存这份展开物，原因是它并非源文本的纯函数。三组源，真汇编与 `-E`
+给出不同结论（脚本同上，第 4 节）：
+
+| 源 | 真汇编产出 | `-E` |
+| --- | --- | --- |
+| `%assign off $-$$` + `db off` | `90 01`（`off` = 1） | `rc=1`：`error: '$' not supported in preprocess-only mode` |
+| `%if (here - $$) == 5` | `00 00 00 00 00 11`（条件成立） | `rc=1`：`error: symbol references not supported in preprocess-only mode` |
+| `%if __?PASS?__ == 2` → `db 0xAA` / `%else db 0xBB` | `AA` | `rc=0`，展开成 `db 0xBB` |
+
+机制在 `asm/eval.c:917-944`：预处理器做表达式求值时直接读 `location`（`$` / `$$`）
+并调 `lookup_label()` 查符号表，只有 `location.known == false`（即 `-E` 模式）
+才在 `:926-931` 报 `not supported in preprocess-only mode`。`%if` 走的
+`evaluate(ppscan, ...)`（`asm/preproc.c:3211`）读的就是「这一遍此刻」的符号位置。
+`__?PASS?__` 则是 `asm/preproc.c:8614-8638` 每遍重定义的宏（依赖收集 0、
+预备遍 1、最终遍 2、仅预处理 3），`doc/stdmac.src:244-251` 明文文档化并建议别用。
+
+所以「先展开一次、再汇编 N 遍」对 NASM 不是优化，而是换了一个语言子集：上表
+前两行在 `-E` 下根本编不出来，第三行即使编得出来，得到的也是预备遍的文本。
+NASM 的应对是把物化做成**用户显式选择的**两步（`-E` 落盘 + `-a` 消费），默认
+仍每遍重跑；内存占用与源码规模无关，代价是 CPU 乘以遍数。
 
 对 tatum 的意义：默认 `asm` 流水线是「物化一次、只展一遍」，而 tatum 的 pp
 不读汇编状态（没有 `$`、没有遍号宏），所以这个选择不丢语义，只少付了上面
