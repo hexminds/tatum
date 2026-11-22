@@ -38,11 +38,10 @@ from elf_sections import alloc_sections  # noqa: E402
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 DEFAULT_CORPUS = os.path.join(ROOT, 'tests', 'corpus', 'libjpeg-turbo-simd')
 
-# 已知缺口：路径 → 原因。当前只剩 `struc` 一族（ADR-0074 §4.2）。
-KNOWN_GAP = {
-    'simd/i386/jchuff-sse2.asm': 'struc',
-    'simd/x86_64/jchuff-sse2.asm': 'struc',
-}
+# 已知缺口：路径 → 原因。TC-109 之后 `struc` 一族已实现，表为空——机制
+# 留着：新发现的缺口按同一形状登记，补上后必须删条目（否则脚本报「已通过
+# 但登记为缺口」）。
+KNOWN_GAP = {}
 
 
 def jobs(corpus):
@@ -96,7 +95,11 @@ def one(job, cfg):
     except Exception as e:  # noqa: BLE001
         return {'file': rel.replace(os.sep, '/'), 'result': 'compare_error',
                 'detail': str(e)}
-    if na != nb:
+    # 只比**节名集合**，不比节头顺序：判据是「节的字节相同」，节头顺序是
+    # 元数据。NASM 的 ELF 后端按固定顺序发节（.text 在前），tatum 按声明
+    # 顺序（本语料里 `SECTION SEG_CONST` 在前，于是 .data 在前），链接结果
+    # 不受影响。
+    if sorted(na) != sorted(nb):
         return {'file': rel.replace(os.sep, '/'), 'result': 'section_set_diff',
                 'detail': '%s vs %s' % (na, nb)}
     diff = [n for n in na if a[n] != b[n]]

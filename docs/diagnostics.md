@@ -45,10 +45,10 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 673 |
-| 已打码调用点 | 673 |
+| 诊断调用点总数 | 689 |
+| 已打码调用点 | 689 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 446 |
+| 已登记码 | 450 |
 | 阶段前缀 | 11 / 11 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括
@@ -521,6 +521,10 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS241` | warning | 数值超出字段位宽并按截断写出（仅 --number-overflow warn） |
 | `AS242` | error | times 的计数或 body 不可用（布局期不可求值、body 带标签或属于位置类伪指令、嵌套 times） |
 | `AS243` | error | times 的重复次数为负或超过 --max-rep 上限 |
+| `AS244` | error | struc 与 istruc 需要结构名（endstruc 与 iend 需要配对的 struc 与 istruc） |
+| `AS245` | error | at 或 iend 不在 istruc 之内、成员名不在当前结构里、或补零数为负 |
+| `AS246` | error | struc 不允许嵌套（NASM 的 endstruc 恢复外层具名节，嵌套语义不可用） |
+| `AS247` | error | struc 定义里出现会产出字节的语句（绝对偏移上下文只允许标签、equ 与 res 系列） |
 
 ### SY — 符号表
 

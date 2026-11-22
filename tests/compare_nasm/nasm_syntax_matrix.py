@@ -20,10 +20,13 @@
 same          nasm 与 tatum 都必须通过，且产物逐字节相同
 nasm_err      两侧都必须拒绝（NASM 自己也不接受这种写法）
 gap:<原因>    NASM 通过、tatum 拒绝，原因见标签（ADR-0074 §4.2 的登记项）
+diff:<原因>   两侧都通过但字节不同，原因见标签（已登记、尚未修的偏差）
 ============  ========================================================
 
-``gap`` 修掉之后**必须**同步改标签：本脚本会在「实际已通过但登记为 gap」
-时报错，这是刻意的防漂移设计（与 ``nasm_diff.py`` 同规矩）。
+``gap`` / ``diff`` 修掉之后**必须**同步改标签：本脚本会在「实际已逐字节相同
+但登记为 gap/diff」时报错，这是刻意的防漂移设计（与 ``nasm_diff.py`` 同规矩）。
+``diff`` 与 ``gap`` 的差别只在 tatum 是「拒收」还是「照编但字节不同」——
+后者更危险，因为它在用户侧静默发生。
 """
 
 import argparse
@@ -65,6 +68,9 @@ CASES = [
     ('underscore-digits', 'bits 16\ndw 1_000\n'),
     ('section-align', 'bits 64\nsection .text align=16\ndb 1\n'),
     ('section-plain', 'bits 64\nsection .text\ndb 1\n'),
+    # `-f bin` 里 NASM 按节把每个节对齐（默认 4）后才拼接，tatum 直接紧排。
+    # 与 struc 无关，是 bin 后端的老账，登记成 diff 而不是一并混进 struc 用例。
+    ('bin-section-align', 'bits 32\nsection .text\ndb 0x11\nsection .data\ndb 0xAA\n'),
     ('global-type', 'bits 64\nsection .text\nglobal _start:function\n_start:\n    ret\n'),
     ('extern', 'bits 64\nextern puts\nsection .text\n    call puts\n'),
     ('common', 'bits 64\ncommon buf 64:64\n'),
@@ -77,6 +83,26 @@ CASES = [
     ('rel-address', 'bits 64\nsection .text\nglobal f\nf:\n    mov rax, [rel f]\n'),
     ('default-rel', 'bits 64\ndefault rel\nsection .text\n    mov rax, [x]\nx:  dq 0\n'),
     ('struc', 'struc point\n    .x resd 1\n    .y resd 1\nendstruc\nbits 32\np: istruc point\n    at point.x, dd 1\n    at point.y, dd 2\niend\n'),
+    # struc 成员是绝对偏移：`dd p.a, p.b, p.c, p_size` 几个常量必须与 NASM 同值。
+    # 成员只能用 `res*`（NASM 的 struc 在 [ABSOLUTE] 空间里，发字节会报错）。
+    ('struc-members', 'struc p\n    .a resd 1\n    .b resw 1\n    .c resb 1\nendstruc\nbits 32\ndd p.a, p.b, p.c, p_size\n'),
+    # endstruc 恢复的是「进入时具名的节」，不是「进入时的绝对段」——
+    # 在 .data 里定义 struc 而让后面误落 .text 就差一整节。.text 这里写足
+    # 4 字节，免得撞上 `-f bin` 的节对齐差（见 bin-section-align 用例）。
+    ('struc-in-data', 'bits 32\nsection .text\ndb 0x11,0x12,0x13,0x14\nsection .data\ndb 0xAA\nstruc p\n    .x resd 1\nendstruc\ndd p_size\ndb 0x22\n'),
+    # `at .member`（相对当前 istruc 结构名）+ iend 补零到 NAME_size
+    ('struc-at-dot', 'struc p\n    .x resd 1\n    .y resd 1\nendstruc\nbits 32\nq: istruc p\n    at .x, dd 1\niend\ndb 0x7F\n'),
+    ('struc-resb-tail', 'struc buf\n    .len resd 1\n    .data resb 6\nendstruc\nbits 32\ndd buf_size\n'),
+    # 嵌套 struc：NASM 的 endstruc 恢复外层具名节，外层 NAME_size 变成
+    # 「节偏移 - 0」、内层之后的 .member 落进真实节且仍归内层名（宏上下文
+    # 没有 %pop）。实测 outer_size 随 .text/.data 内容变化，属实现副产物，
+    # tatum 直接拒收（AS246）。
+    ('struc-nested', 'struc outer\n    .x resd 1\n    struc inner\n        .y resd 1\n    endstruc\nendstruc\nbits 32\ndd outer_size\n'),
+    ('struc-db-inside', 'struc s\n    .a resd 1\n    db 1\nendstruc\n'),
+    ('struc-with-base', 'struc p 4\n    .x resd 1\nendstruc\n'),
+    ('at-outside-istruc', 'struc p\n    .x resd 1\nendstruc\nbits 32\n    at p.x, dd 1\n'),
+    ('iend-outside-istruc', 'struc p\n    .x resd 1\nendstruc\nbits 32\niend\n'),
+    ('at-unknown-member', 'struc p\n    .x resd 1\nendstruc\nbits 32\nq: istruc p\n    at p.y, dd 1\niend\n'),
     ('resb', 'bits 16\nbuf: resb 16\n'),
     ('align', 'bits 16\ndb 1\nalign 16\ndb 2\n'),
     ('times-dd', 'bits 32\ntimes 4 dd 0\n'),
@@ -103,14 +129,21 @@ EXPECT = {
     'colon-equals': 'nasm_err',
     'rel-address': 'gap:global 于 -f bin 要求对象格式（AS155）',
     'default-rel': 'gap:default rel|abs 未实现（AS121）',
-    'struc': 'gap:struc/istruc/at/iend 未实现（AS121/AS003）',
+    'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
     'brackets-seg': 'gap:[es:di] 括号内段超越未支持（AS029）',
     'incbin': 'gap:incbin 未实现',
-    # 这三种写法 NASM 在 -f bin 下自己就拒绝（二进格式没有符号类型与外部引用），
+    'bin-section-align': 'diff:-f bin 多节时 NASM 按节对齐填充（默认 4），tatum 紧排',
+    # 这几种写法 NASM 在 -f bin 下自己就拒绝（二进格式没有符号类型与外部引用；
+    # struc 只收一个名字、struc 里不能发字节、at/iend 必须在 istruc 内），
     # 两侧都必须报错，故登记为 nasm_err 而不是 gap。
     'common': 'nasm_err',
     'global-type': 'nasm_err',
     'extern': 'nasm_err',
+    'struc-with-base': 'nasm_err',
+    'struc-db-inside': 'nasm_err',
+    'at-outside-istruc': 'nasm_err',
+    'iend-outside-istruc': 'nasm_err',
+    'at-unknown-member': 'nasm_err',
 }
 
 
@@ -176,13 +209,19 @@ def main():
         want = EXPECT.get(name, 'same')
         want_kind = want.split(':', 1)[0]
         got = classify(want, rc_n, rc_t, same)
-        # gap 条目只要求「nasm 通过、tatum 拒绝」；tatum 一旦也通过了，
-        # 说明缺口被补上，标签必须同步——这时判失败，而不是静默通过。
-        ok = (got == want_kind) if not want.startswith('gap:') else \
-             (got == 'tatum_err')
-        if want.startswith('gap:') and got == 'same':
-            ok = False
-            got = 'same（gap 已补上，请更新 EXPECT）'
+        # gap 条目只要求「nasm 通过、tatum 拒绝」；diff 条目只要求「两侧都
+        # 通过但字节不同」。任一情况被修掉，标签必须同步——这时判失败，
+        # 而不是静默通过。
+        if want.startswith('gap:'):
+            ok = (got == 'tatum_err')
+            if got == 'same':
+                got = 'same（gap 已补上，请更新 EXPECT）'
+        elif want.startswith('diff:'):
+            ok = (got == 'bytes_diff')
+            if got == 'same':
+                got = 'same（diff 已消除，请更新 EXPECT）'
+        else:
+            ok = (got == want_kind)
         if not ok:
             bad += 1
         note = ''
@@ -191,17 +230,20 @@ def main():
         elif rc_t != 0:
             lines = [l for l in out_t.splitlines() if 'error' in l]
             note = (lines or ['?'])[0].split('error')[-1][:70]
-        elif want_kind not in ('same', 'gap'):
+        elif got == 'bytes_diff':
+            note = 'n=%d t=%d 字节' % (len(nb), len(tb))
+        elif want_kind not in ('same', 'gap', 'diff'):
             note = 'nasm=%d' % rc_n
         rows.append((name, rc_n == 0, rc_t == 0, got, want, ok, note))
 
     if not a.filter or a.verbose:
-        print('%-26s %-5s %-5s %-14s %-7s %s'
-              % ('case', 'nasm', 'tatum', 'expected', 'ok', 'note'))
+        print('%-26s %-5s %-5s %-11s %-11s %-4s %s'
+              % ('case', 'nasm', 'tatum', 'got', 'expect', 'ok', 'note'))
         for r in rows:
-            print('%-26s %-5s %-5s %-14s %-7s %s'
+            print('%-26s %-5s %-5s %-11s %-11s %-4s %s'
                   % (r[0], 'ok' if r[1] else 'FAIL', 'ok' if r[2] else 'FAIL',
-                     r[4].split(':', 1)[0], 'yes' if r[5] else 'NO', r[6]))
+                     r[3], r[4].split(':', 1)[0], 'yes' if r[5] else 'NO',
+                     r[6]))
 
     n_nasm = sum(1 for r in rows if r[1])
     n_same = sum(1 for r in rows if r[3] == 'same')

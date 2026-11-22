@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.87
+version: 0.88
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -1198,17 +1198,24 @@ nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据�
 nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 8]`、
 `(eax - 1) * 1` 与去括号写法等价）都按 NASM 语义处理；寄存器被乘过比例
 （哪怕 `* 1`）时按 NASM 的 NOTBASE 规则让出基址位，`[eax*1 + esi]` 因此
-编成 base=esi、index=eax。
+编成 base=esi、index=eax。括号内的 `dword` 是**地址尺寸**声明
+（`[dword rdi - 2]` 强制 disp32），与操作数宽度无关。
+
+`struc`/`endstruc`/`istruc`/`at`/`iend` 按 NASM 的标准宏语义实现：成员是
+绝对偏移（`NAME.member`）、`endstruc` 定义 `NAME_size` 并回到**进入时具名的
+节**、`istruc`/`at`/`iend` 按成员偏移补零。这些名字不进符号表（tatum 没有
+绝对段，用 `equ` 常量承载），节字节不受影响；`struc` 只收一个名字、不支持
+嵌套（`AS246`），理由见 ADR-0074 §4.4。
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`incbin`、
-`struc`/`endstruc`/`istruc`/`at`/`iend`、`default rel|abs`、`[es:di]`
-括号内段超越、`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`、
-`db`/`dw` 的 8/16 位浮点字面量、括号内的 `dword` 一类地址尺寸强制。
+`default rel|abs`、`[es:di]` 括号内段超越、`global sym:function`（对象格式）、
+`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`、`db`/`dw` 的
+8/16 位浮点字面量。
 
-覆盖（2026-11-23 实测）：入库语料 libjpeg-turbo SIMD 的 71 个可独立汇编
-文件 **69 个与 NASM 逐字节相同**（余 2 个只用到 `struc`）；51 条 NASM
-写法对照里 NASM 有效 46 条，tatum **42 条逐字节相同**（余 4 条正是上段的
-`global` 于 `-f bin`、`default rel`、`struc`、`[es:di]`）。
+覆盖（2026-11-23 TC-109 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
+独立汇编文件 **71 个全部与 NASM 逐字节相同**；67 条 NASM 写法对照里 NASM
+有效 58 条，tatum **52 条逐字节相同**，余 6 条全部登记（5 条拒收、1 条
+`-f bin` 多节对齐字节差）。
 
 ### 9.6 指令编码
 

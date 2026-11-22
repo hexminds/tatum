@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -12,11 +12,12 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-23T01:26+08:00 选定「逐字节相同」+
   「`--syntax=nasm`」+「词法 + 基础伪指令先行」。新增语言方言，按
-  `process/change-control.md` §5 属 L2；默认方言不变，既有 280 条用例零迁移）
-- **日期**：2026-11-23
+  `process/change-control.md` §5 属 L2；默认方言不变，既有用例零迁移）
+- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71）
 - **影响范围**：`include/tatum/tatum.h`（`syntax` 字段）、`src/cli.c`（`--syntax`）、
   `src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（`equ`、`section` 属性、
-  裸内存默认宽度、`align` 填充）、`src/lang_run.c`（选项透传）、`tests/`
+  裸内存默认宽度、`align` 填充、`struc` 一族、内存表达式的 NASM 口径）、
+  `src/lang_run.c`（选项透传）、`tests/`
 - **相关**：ADR-0070/0072（前端与流水线）、ADR-0069（引号与转义）、
   ADR-0068（收窄点与 critical）、ADR-0073（`times`/`$$`，NASM 写法的基础）
 
@@ -99,18 +100,26 @@ source_of_truth: true
 
 ### D4 判据：逐字节相同，不是「能编过」
 
-入库语料 **71/71 与 `nasm -f elf32/elf64` 的 SHF_ALLOC PROGBITS 节字节相同**，
-且语法矩阵 **46/46 逐字节相同**。两个判据都可脚本复现（见 §5）。
-「能编过但字节不同」按缺陷处理。
+TC-109 收口时（v0.3）的两个数：
 
-### D5 分批：本批只做词法与基础伪指令
+- 入库语料 **71/71 与 `nasm -f elf32/elf64` 的 SHF_ALLOC PROGBITS 节字节相同**
+  （91 个 `.asm` 里 NASM 自己也编不过 20 个，余下 71 个可独立汇编）。
+- 语法矩阵 **58 条 NASM 有效、52 条逐字节相同**；余 6 条全部登记：
+  5 条 `gap:`（tatum 拒收，§4.2）+ 1 条 `diff:`（两侧都过但字节不同：
+  `-f bin` 多节对齐，§4.1）。
 
-本 ADR 之后的 TC-108 落地 D2 全部 + D3 全部。以下留给后续卡，且必须在本
-文件 §4 的偏离表里逐条登记，不得静默缺失：
+两个判据都可脚本复现（见 §5），且脚本自带防漂移：缺口补上而 `EXPECT` /
+`KNOWN_GAP` 没改就判失败。「能编过但字节不同」按缺陷处理。
 
-- `incbin`、`struc/endstruc/istruc/at/iend`、`default rel|abs`、`short`/`near`
-  /`far` 分支尺寸提示、`[es:di]` 括号内段超越、`common`/`static`、
-  `wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`。
+### D5 分批：词法与基础伪指令 → `struc` 一族
+
+TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以下仍属后续，
+且必须在 §4.2 的偏离表里逐条登记，不得静默缺失：
+
+- `default rel|abs`、`[es:di]` 括号内段超越、`incbin`、
+  `global sym:function`（对象格式）、`db`/`dw` 的 8/16 位浮点、
+  `-f bin` 的多节对齐、`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、
+  `%pragma`。
 
 ### D6 偏离与超集（明确保留）
 
@@ -120,12 +129,49 @@ source_of_truth: true
   NASM 也报错）。
 - tatum 方言的严格侧（未知转义报错、裸内存必须写宽度）**只在 tatum 模式**
   生效；nasm 模式按 NASM 行为放行。
+- `struc` 的名字**不进符号表**（tatum 没有绝对段，成员落在 equ 常量表里，
+  见 §4.4）。`-l` 的符号区与 ELF `.symtab` 里没有 `NAME` / `NAME.member` /
+  `NAME_size`；节字节不受影响。
 
 ### D7 诊断沿用既有码
 
-不新增诊断码：词法仍用 `LX001`–`LX004`、汇编仍用 `AS…`。方言差异只改变
-「什么算合法」，不改变「报错怎么报」。`equ` 的前向引用复用 `AS012`
+方言差异只改变「什么算合法」，不改变「报错怎么报」：词法仍用
+`LX001`–`LX004`、汇编仍用 `AS…`。`equ` 的前向引用复用 `AS012`
 （undefined symbol）——这正是 NASM 的 `symbol not defined` 语义。
+
+例外只有一处：TC-109 为 `struc` 一族新增 **`AS244`–`AS247`** 四个码
+（结构名缺失/配对、`at`/`iend` 越界与负补零、嵌套、结构内发字节）。
+理由与 ADR-0056 一致——「同一片语义有四种失败方式」时挤进一个码会让
+抑制表与文档都失去分辨力。
+
+### D8 `struc` 一族按标准宏的真实展开复刻
+
+`struc`/`endstruc`/`istruc`/`at`/`iend` 在 NASM 里不是内置指令，是
+`macros/standard.mac` 里的标准宏。以 `nasm -e` 的展开为准（`-e` 是**唯一**
+可靠依据，别按「看起来像什么」推断）：
+
+```
+struc NAME   →  [absolute 0] + `NAME:`
+.member res* →  推进绝对偏移
+endstruc     →  `NAME_size equ ($-NAME)` + 恢复**进入时具名**的节
+istruc NAME  →  `%$strucname = NAME`、`%$strucstart = $`
+at m, stmt   →  `times (m - NAME) - ($ - strucstart) db 0` + `stmt`
+iend         →  `times NAME_size - ($ - strucstart) db 0`
+```
+
+三条从实测得出的硬约束：
+
+1. **`struc` 只收一个参数**。3.02 的宏是 `%imacro struc 1`，`%1` 贪婪吞掉
+   其余记号：`struc p 4` 展开成标签 `p 4:`，随后 `p_size` 未定义。故
+   `struc NAME base` 这种写法在 NASM 里根本不是特性，tatum 报 `AS244`。
+2. **`endstruc` 恢复的是「进入时具名的节」**，不是「进入时的绝对段」。
+   实测：在 `section .data` 里定义 struc，之后的数据仍落 `.data`
+   （`11 12 13 14 aa 04 00 00 00 22` 这类字节只有这条口径才对）。
+3. **嵌套不可用**，理由与处置见 §4.4。
+
+tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯数值，求值器
+不用改，`dd NAME.member` 与 `[ebx + NAME.member]` 照旧。代价是这些名字
+不进符号表（D6 的最后一条）。
 
 ## 3. 替代方案
 
@@ -149,6 +195,11 @@ source_of_truth: true
 - **flat binary 的 `section align=` 暂不生效**：会与 NASM 产生字节差。语料
   全是对象格式，不受影响；一旦有人用 `-f bin` + `section align=16`，必须
   先补这一项。
+- **`-f bin` 多节拼接时 NASM 按节对齐（默认 4）填充，tatum 紧排**（TC-109
+  实测新发现，与 `struc` 无关）。例：`.text` 里 1 字节 + `.data` 里 1 字节，
+  NASM 出 `11 00 00 00 aa`，tatum 出 `11 aa`。语料走对象格式不受影响；
+  矩阵里登记为 `diff:bin-section-align`（两侧都过、字节不同），修好之后
+  脚本会要求改标签。
 - **逐字节相同是长尾**：语法接受只是第一步，编码偏好（`mov eax, ebx` 取
   `8B C3` 而非 `89 D8`）、`align` 填充、`push [mem]` 的模式默认宽度、
   重定位加数口径都会造成字节差。判据仍是「语料 + 矩阵两个脚本全绿」，
@@ -156,18 +207,97 @@ source_of_truth: true
 
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
-以下各项在 nasm 方言下**按 NASM 语义报错**，不假装支持。前四项是本批
-（TC-108）之外的后续卡，其余是长尾。
+以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，
+单独标出），不假装支持。状态以 2026-11-23（TC-109 收口）实测为准。
 
 | 项 | NASM 行为 | 当前 tatum | 后续 |
 | --- | --- | --- | --- |
-| `struc`/`endstruc`/`istruc`/`at`/`iend` | 结构体定义与实例化，字段是绝对偏移 | `AS121`/`AS003`（成员被当成孤立局部标签） | **TC-109**（语料 2 个文件的唯一阻塞项） |
-| `default rel` / `default abs` | 切换 `[sym]` 的默认寻址 | `AS121`（被当指令） | TC-109 一并 |
-| `global sym:function` 于 `-f bin` | 接受（只影响符号类型） | `AS155`（`global` 要求对象格式） | TC-109 评估 |
-| `[es:di]` 括号内段超越 | 接受 | `A## 6. 实现记录
+| `default rel` / `default abs` | 切换 `[sym]` 的默认寻址 | `AS121`（被当指令） | 未排卡 |
+| `[es:di]` 括号内段超越 | 接受 | `AS029`（要求写成 `es:[di]`） | 未排卡 |
+| `incbin` | 读入外部文件的字节 | 未实现 | 未排卡 |
+| `global sym:function`（对象格式） | 接受，只改符号类型 | `AS156`（只认符号名列表） | 未排卡；`-f bin` 下两侧都拒，矩阵记为 `nasm_err` |
+| `db`/`dw` 的 8/16 位浮点字面量 | `db 1.5`→`00`、`dw 1.5`→`00 3E`（半精度） | `AS011` | 未排卡（`dd`/`dq` 已支持） |
+| `-f bin` 多节对齐填充 | 按节对齐（默认 4）后拼接 | 紧排 | 见 §4.1 的 `diff:` 登记 |
+| `wrt ..gotpc` 一类 ELF 修饰 | 接受 | 未验证 | 长尾 |
+| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 无此开关 | 长尾 |
+| `%pragma` | 预处理层伪指令 | 未实现 | 长尾 |
 
-实现落在 TC-108，代码集中在三个文件：`src/cli.c`（`--syntax`）、
-`src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（本 ADR 的绝大部分语义）。
+已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`
+（TC-109，D8，实现口径与偏离见 §4.4）。
+
+### 4.3 内存表达式的 NASM 口径（TC-109 顺带校准）
+
+`struc` 成员把「常量 + 符号 + 寄存器」的混合表达式推到极限，四处的
+NASM 行为与直觉不同，全部按实测改写，并在矩阵里各有一条用例：
+
+- **括号只是分组**（`asm/eval.c` 的 `expr6` 里 `case '('` 直接返回内层）。
+  `(eax - 16)` 与 `eax - 16` 等价；但 `a - (b + 4)` ≠ `a - b + 4`，
+  减号后面的括号组必须**递归分配**而不是删括号（`[eax - (128 + 4)]`
+  NASM 出 `8D A0 7C FF FF FF`，删括号会错成 `8D 60 84`）。
+- **`[dword rdi - 2]` 强制 disp32**：括号内的 `dword` 是**地址尺寸**声明，
+  不是操作数宽度（`lea rdi, [dword rdi - 2]` 即使 -2 装得进 disp8 也发
+  disp32）。
+- **两个无比例寄存器同在时，base = 名字字典序小的那个**。NASM 在
+  `add_vectors` 里给同类型项相加置 `EAH_SUMMED`（`asm/eval.c`），此后
+  `parse_mref` 遍历按类型排好序的表达式向量、第一个无比例 GPR 当 base；
+  实测 `[rbx+r9]`→base=r9、`[r10+r8]`→base=r10、`[esi+edi]`→base=edi，
+  与编码号、与 `regs.dat` 的枚举顺序都不一致（`regs.dat` 本身是字母序，
+  所以 64 位下看起来像按枚举序）。`esp`/`rsp` 例外：作不了变址，恒当 base。
+- **系数为 0 的项不算引用**：`[tbl + (m - m)]` 里 `(m - m)` 消成 0 之后
+  不应再报「sum of symbol references」（`AS018`）。
+
+### 4.4 `struc` 一族的实现口径与偏离（D8）
+
+实现（`src/lang_asm.c` 的 `asm_struc`/`asm_endstruc`/`asm_istruc`/`asm_at`/
+`asm_iend`）：
+
+- 不引「绝对段」，用 `equ` 常量表承载 `NAME` / `NAME.member` / `NAME_size`；
+  `define_label()` 在 `struc` 上下文里改写成 `asm_equ_set(off)`，语法的
+  三个标签分支（`name:`、`.name:`、无冒号局部标签）共用同一个入口。
+- `asm_res` 在 `struc` 上下文里只推进偏移计数器，不进任何节。
+- `endstruc` 恢复 `a->cur`（进入时具名的节）并定义 `NAME_size`。
+- `at`/`iend` 按成员偏移与 `NAME_size` 补零，再交给 `asm_body` 走正常发射。
+
+三处**有意偏离**：
+
+1. **成员名不进符号表**：`-l` 的符号区与 ELF `.symtab` 里没有 `NAME.member`。
+   NASM 用绝对符号表示它们，tatum 用 equ 常量。节字节不受影响（判据只看
+   `SHF_ALLOC PROGBITS`），但符号表对比会有差。要补需引入绝对符号类别，
+   属另一张卡的规模。
+2. **嵌套 `struc` 拒收（`AS246`）**。NASM 的 `endstruc` 恢复的是**具名的节**，
+   内层 `endstruc` 会把当前空间从绝对段拽回该节，于是外层 `NAME_size`
+   变成「节偏移 − 0」，内层之后写的 `.member` 也落进真实节、且归属仍是
+   内层名字（宏上下文没有 `%pop`）。实测 `struc outer / .x resd 1 /
+   struc inner / .y resd 1 / endstruc / endstruc`：`.text` 空时
+   `outer_size = 0`，`.data` 已有 1 字节时 `outer_size = 1`。这是宏实现的
+   副产物而非可用语义，复刻它等于把 bug 固化，故直接拒收并在矩阵里登记
+   `gap:struc-nested`（nasm 通过、tatum 拒收）。
+3. **`struc NAME base` 不存在**：见 D8 第 1 条，tatum 报 `AS244`。
+
+## 5. 判据脚本与防漂移
+
+两个常设脚本，都在 CTest 里（找不到 `nasm` 记 SKIP，不当失败）：
+
+| 脚本 | 用例数 | 判据 | 登记机制 |
+| --- | --- | --- | --- |
+| `tests/compare_nasm/nasm_syntax_matrix.py` | 67 条写法 | `-f bin` 产物逐字节相同 | `EXPECT` 表的 `gap:` / `diff:` 标签 |
+| `tools/corpus/nasm_syntax_corpus.py` | 语料 71 个 eligible | `-f elf32/elf64` 的 `SHF_ALLOC PROGBITS` 节字节相同 | `KNOWN_GAP`（路径 → 原因） |
+
+两者都刻意做成**防漂移**：缺口补上而登记没改就判失败。`diff:` 这个标签是
+TC-109 新加的——它表示「两侧都过但字节不同」，比 `gap:` 更危险，因为它在
+用户侧静默发生而不是拒收；此前这种偏差无处登记，只能混进 `same` 里假装
+通过。
+
+矩阵的用例覆盖 D2（词法）、D3（基础伪指令）、D8（`struc` 一族），外加
+§4.2 表里的每一项未做项各一条。语料脚本只统计 `nasm` 自己编得过的文件
+（91 个里 20 个编不过，多为片段或依赖未定义的外部条件）。
+
+## 6. 实现记录
+
+实现分两张卡：TC-108（词法 + 基础伪指令）与 TC-109（`struc` 一族）。
+代码集中在四个文件：`src/cli.c`（`--syntax`）、`src/lang_lexer.c`
+（NASM 词法）、`src/lang_asm.c`（本 ADR 的绝大部分语义）、
+`src/diag_codes.def`（`AS244`–`AS247`）。
 
 ### 6.1 与词法相关（D2）
 
@@ -193,17 +323,24 @@ source_of_truth: true
 | 整型数据伪指令的浮点字面量 | `emit_data_value` + `eval_float_bits` | `dd 1.5`=`00 00 C0 3F` |
 | `align N` 填 `0x90` | `asm_align` | 与 NASM 逐字节 |
 | 孤立局部标签、`rep` 不作标签 | `asm_labels` | jchuff/jcsample 实测 |
+| `struc` 一族（D8） | `asm_struc`/`asm_endstruc`/`asm_istruc`/`asm_at`/`asm_iend` | 语料 71/71；矩阵 `struc*` 5 条逐字节相同 |
+| `struc` 上下文的标签与 `res*` | `define_label` / `asm_res`（`struc_depth` 分支） | `resd 1` 只推进偏移、不进节 |
+| SUMMED 后的 base/index 归属 | `mem_analyze`（`nconst >= 2` 分支） | `[rbx+r9]`/`[esi+edi]` 与 NASM 同字节 |
+| 括号内 `dword` 强制 disp32 | `Operand.addr_force32` | `lea rdi,[dword rdi - 2]` 6 字节 |
+| 零系数项不参与引用计数 | `refs_merge` 合并后过滤 | `[tbl + (m - m)]` 不再报 `AS018` |
+| 重定位符号口径（本文件定义 → 节符号） | `eval_write` | `global tbl` 的引用与 NASM 同 4 字节 |
 
-### 6.3 覆盖（2026-11-23 实测，Debug 二进制）
+### 6.3 覆盖（2026-11-23 TC-109 收口，Debug 二进制）
 
 - 语料 `tests/corpus/libjpeg-turbo-simd`：91 个文件里 nasm 自身编不过 20 个，
-  可独立汇编 71 个，**69 个与 NASM 逐字节相同**（起点 0/71）；余 2 个
-  （`simd/{i386,x86_64}/jchuff-sse2.asm`）只差 `struc`，见 §4.2。
-- 语法矩阵 51 条：NASM 有效 46 条，tatum **42 条逐字节相同**（起点 22/46）；
-  余 4 条正是 §4.2 表里的 `global` 于 `-f bin`、`default rel`、`struc`、
-  `[es:di]`。
-- 默认方言零回归：Debug 全量 CTest **280/280**、`tests/unit_tests.py` 238 条
-  全绿；五道文档门禁全绿。
+  可独立汇编 71 个，**71 个全部与 NASM 逐字节相同**（`KNOWN_GAP` 已清空；
+  起点 0/71，TC-108 收口时 69/71）。
+- 语法矩阵 67 条：NASM 有效 58 条，tatum **52 条逐字节相同**；余 6 条全部
+  登记（5 条 `gap:`：`default rel`、`global` 于 `-f bin` 的引用口径、
+  `[es:di]`、`incbin`、嵌套 `struc`；1 条 `diff:`：`-f bin` 多节对齐）。
+- 默认方言零回归：Debug 与 Release 全量 CTest、`tests/unit_tests.py` 全绿
+  （`TestNasmSyntax` 由 21 条增到 33 条）；五道文档门禁全绿。
+
 
 ### 6.4 顺带纠正的文档
 

@@ -464,6 +464,10 @@ DIAG_CODE(AS240, error, 源位置标记 %line 用法不对（形如 %line <行> 
 DIAG_CODE(AS241, warning, 数值超出字段位宽并按截断写出（仅 --number-overflow warn）)
 DIAG_CODE(AS242, error, times 的计数或 body 不可用（布局期不可求值、body 带标签或属于位置类伪指令、嵌套 times）)
 DIAG_CODE(AS243, error, times 的重复次数为负或超过 --max-rep 上限)
+DIAG_CODE(AS244, error, struc 与 istruc 需要结构名（endstruc 与 iend 需要配对的 struc 与 istruc）)
+DIAG_CODE(AS245, error, at 或 iend 不在 istruc 之内、成员名不在当前结构里、或补零数为负)
+DIAG_CODE(AS246, error, struc 不允许嵌套（NASM 的 endstruc 恢复外层具名节，嵌套语义不可用）)
+DIAG_CODE(AS247, error, struc 定义里出现会产出字节的语句（绝对偏移上下文只允许标签、equ 与 res 系列）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

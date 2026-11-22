@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.79
+version: 1.80
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,26 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+71. **2026-11-23 补上 `struc` 一族，语料推到 71/71（TC-109 / ADR-0074 D8）**：
+    TC-108 留下的最后两个文件（`simd/{i386,x86_64}/jchuff-sse2.asm`）只差
+    `struc`。`nasm -e` 展开证明它**不是内置指令而是标准宏**，据此拿到三条
+    硬约束：`struc` 只收一个参数（`%1` 贪婪，`struc p 4` 是标签 `p 4:`）、
+    `endstruc` 恢复的是「进入时具名的节」（在 `.data` 里定义 struc 后数据仍
+    落 `.data`）、嵌套不可用（内层 `endstruc` 把空间拽回具名节，外层
+    `NAME_size` 变成「节偏移 − 0」）。实现不引绝对段，用 `equ` 常量表承载
+    成员与 `NAME_size`（代价是这些名字不进符号表，登记为偏离），嵌套直接
+    拒收（`AS246`）。顺带校准四条内存表达式口径：括号只是分组但减号后的
+    括号组必须递归分配、括号内 `dword` 强制 disp32、SUMMED 之后 base 取
+    **名字字典序小**的那个（120 组实测，`regs.dat` 的字母序让「按编码号」
+    在 64 位下看起来也对）、零系数项不算引用。另修一处与 `struc` 无关的
+    老账：`eval_write` 的重定位判据改成「本文件定义 → 打节符号」，与 NASM
+    的 `elf_add_reloc` 一致（`global tbl` 的引用曾差 4 字节）。矩阵新增
+    `diff:` 档（两侧都过但字节不同，此前只能混进 `same` 假装通过），首条
+    登记 `-f bin` 多节对齐差。结果：语料 **69/71 → 71/71**（`KNOWN_GAP`
+    清空、机制保留）、矩阵 **67 条 / 58 有效 / 52 逐字节相同**、`unit_tests`
+    **259 → 271**、诊断码 **446 → 450**。ADR-0074 升 0.3（补 D8、§4.3、§4.4，
+    重写 §4.2 并补回被前次编辑吞掉的 §5）。
 
 70. **2026-11-23 引入 `--syntax=nasm`，未修改的 NASM 源直接汇编（TC-108 / ADR-0074）**：
     预处理器那一层早已与 NASM 等价（71/71 的 pp 产物交给 NASM 逐字节相同），

@@ -1130,6 +1130,83 @@ class TestNasmSyntax(TatumTestCase):
         """`insns.dat` 里 `xmmreg*` 那位可省：`vpalignr xmm0, xmm1, 4`。"""
         self.assert_hex(["bits 32", "vpalignr xmm0, xmm1, 4"], "c4e3790fc104")
 
+    # ---- struc 一族（D8 / TC-109） ----
+    #
+    # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的
+    # 标准宏（`nasm -e` 可展开），期望值全部取自 `nasm -f bin` 同源实测。
+
+    STRUC_P = ["struc p", "    .a resd 1", "    .b resw 1", "    .c resb 1",
+               "endstruc"]
+
+    def test_struc_member_offsets(self):
+        """成员是绝对偏移常量：p.a=0、p.b=4、p.c=6、p_size=7。"""
+        self.assert_hex(self.STRUC_P + ["bits 32", "dd p.a, p.b, p.c, p_size"],
+                        "00000000040000000600000007000000")
+
+    def test_struc_rejected_in_tatum(self):
+        """隔离：默认方言没有 struc，仍按未知指令拒绝（AS121）。"""
+        self.assert_fail(self.STRUC_P + ["bits 32", "dd p.a"], "AS121",
+                         self.TATUM)
+
+    def test_istruc_at_iend(self):
+        """`at .x, dd 1` 从结构起点补零，`iend` 补到 p_size。"""
+        self.assert_hex(
+            ["struc p", "    .x resd 1", "    .y resd 1", "endstruc",
+             "bits 32", "p1: istruc p", "    at .x, dd 1", "iend",
+             "db 0x7F"],
+            "01000000000000007f")
+
+    def test_struc_definition_in_data_restores_section(self):
+        """endstruc 恢复的是**进入时具名的节**：在 .data 里定义 struc 后，
+        后面的 `dd p_size` 仍落 .data（不是回 .text）。"""
+        self.assert_hex(
+            ["bits 32", "section .text", "db 0x11,0x12,0x13,0x14",
+             "section .data", "db 0xAA"] + self.STRUC_P +
+            ["dd p_size", "db 0x22"],
+            # .text 四字节 + .data：aa + p_size(7) + 22
+            "11121314aa0700000022")
+
+    def test_struc_definition_emits_no_bytes(self):
+        """struc 定义本身不产出任何字节（只有 istruc 之后的语句会）。"""
+        self.assert_hex(self.STRUC_P + ["bits 32", "db 0x7F"], "7f")
+
+    def test_struc_cannot_emit_bytes(self):
+        """绝对偏移上下文里发字节是错（NASM: [ABSOLUTE] space），AS247。"""
+        self.assert_fail(["struc s", "    .a resd 1", "    db 1", "endstruc"],
+                         "AS247")
+
+    def test_nested_struc_rejected(self):
+        """嵌套 struc 拒收（AS246）：NASM 的 endstruc 恢复外层具名节，
+        嵌套时外层 NAME_size 变成「节偏移 - 0」，属实现副产物。"""
+        self.assert_fail(
+            ["struc outer", "    .x resd 1", "    struc inner",
+             "        .y resd 1", "    endstruc", "endstruc"],
+            "AS246")
+
+    def test_struc_takes_single_name(self):
+        """`struc p 4` 在 NASM 3.02 里是标签 `p 4:`（宏只有一个参数）。"""
+        self.assert_fail(["struc p 4", "    .x resd 1", "endstruc"], "AS244")
+
+    def test_endstruc_without_struc(self):
+        """没有配对的 struc（AS244）。"""
+        self.assert_fail(["bits 32", "endstruc"], "AS244")
+
+    def test_at_outside_istruc(self):
+        """`at` 必须在 istruc 之内（AS245）。"""
+        self.assert_fail(self.STRUC_P + ["bits 32", "    at p.a, dd 1"],
+                         "AS245")
+
+    def test_iend_without_istruc(self):
+        """`iend` 必须在 istruc 之内（AS245）。"""
+        self.assert_fail(self.STRUC_P + ["bits 32", "iend"], "AS245")
+
+    def test_at_unknown_member(self):
+        """成员名不在结构里（AS245）。"""
+        self.assert_fail(
+            self.STRUC_P + ["bits 32", "q: istruc p", "    at p.z, dd 1",
+                            "iend"],
+            "AS245")
+
     # ---- 开关本身 ----
 
     def test_invalid_syntax_value(self):

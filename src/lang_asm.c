@@ -182,6 +182,25 @@ typedef struct {
     int         nasm;       /* 非 0：NASM 方言（ADR-0074 D3）。只影响
                              * `equ`、section 空格属性、裸内存默认宽度、
                              * `align` 默认填充与 `d16` 的模式默认。 */
+
+    /* NASM `struc` 一族（TC-109 / ADR-0074 D8）：绝对偏移定义上下文。
+     * NASM 用 `[absolute N]` 实现，tatum 没有绝对段，改用已有的 equ 常量表
+     * ——成员值是纯数值，表达式求值不用改。不嵌套（详见 asm_struc 上方
+     * 注释），数组只留一位；留成数组是为了让 `struc_depth` 的读法统一。 */
+    struct {
+        const char *name;  /* 结构名（同时是 equ 名），借用驻留池 */
+        int64_t     base;  /* 起始偏移（NASM 3.02 固定 0） */
+        int64_t     off;   /* 当前绝对偏移 */
+        int         sec;   /* 进入前的段下标（-1 = 尚未进段），endstruc 恢复 */
+    } struc[1];
+    int         struc_depth;
+
+    /* `istruc`/`at`/`iend`：正在实例化的结构与起点（段内偏移）。 */
+    bool        in_istruc;
+    const char *istruc_name;   /* 结构名（借用驻留池） */
+    int64_t     istruc_base;   /* 结构名对应的绝对基值 */
+    int64_t     istruc_size;   /* `NAME_size` 的值 */
+    uint64_t    istruc_start;  /* 实例化起点（段内偏移） */
     int         bits;       /* 代码位宽：16 或 64，由 bits 伪指令设置
                              * （默认 64）。16 位模式下默认操作数为 16、
                              * 地址按 16 位组合寄存器编码。 */
@@ -395,14 +414,20 @@ static int sec_current(Asm *a) {
 /* 归属基直接指向记号文本（已在池里），不再复制。 */
 static void set_last_label(Asm *a, const char *name) { a->last_label = name; }
 
-/* 组装「归属基.局部名」的完整名并驻留进池；返回借用指针，不释放。 */
-static const char *local_full_name(Asm *a, const char *local) {
-    size_t len = strlen(a->last_label) + 1 + strlen(local);
+/* 「基.成员」拼名并驻留进池；返回借用指针，不释放。局部标签
+ * （`主标.局部`）与 struc 成员（`结构.成员`）共用这一条。 */
+static const char *dotted_name(Asm *a, const char *base, const char *member) {
+    size_t len = strlen(base) + 1 + strlen(member);
     char  *buf = (char *)xmalloc(len + 1);
-    snprintf(buf, len + 1, "%s.%s", a->last_label, local);
+    snprintf(buf, len + 1, "%s.%s", base, member);
     const char *full = lang_pool_intern(a->pool, buf, len);
     free(buf);
     return full;
+}
+
+/* 组装「归属基.局部名」的完整名；返回借用指针，不释放。 */
+static const char *local_full_name(Asm *a, const char *local) {
+    return dotted_name(a, a->last_label, local);
 }
 
 /* NASM 方言 `equ` 常量表（ADR-0074 D3）：查找命中返回 true 并给出数值。
@@ -451,6 +476,27 @@ static void asm_equ_set(Asm *a, const char *name, int64_t value) {
     rec->name = (char *)xmalloc(strlen(name) + 1);
     strcpy(rec->name, name);
     return rec;
+}
+
+/* 定义一个标签。struc 上下文里写 equ 常量（绝对偏移，TC-109 / ADR-0074
+ * D8），否则走符号表——`asm_labels` 的三个分支都经这里，免得多处漏改。
+ * 返回 false 表示重复定义（诊断已发）。 */
+static bool define_label(Asm *a, const char *name, int line, int col) {
+    if (a->struc_depth > 0) {
+        asm_equ_set(a, name, a->struc[a->struc_depth - 1].off);
+        return true;
+    }
+    int sec = sec_current(a);
+    if (!lang_symtab_define(&a->syms, a->file, name, sec, a->org_base,
+                            a->secs[sec].size, line, col)) {
+        return false;
+    }
+    LangObjSym *rec = asm_sym_order_append(a, name);
+    rec->section = sec;
+    rec->offset = a->secs[sec].size;
+    rec->global = false;
+    rec->section_sym = false;
+    return true;
 }
 
 /* 定义见下方（放在 width_prefix 之后：要复用寄存器表与宽度词表）。
@@ -536,22 +582,10 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                     return i;
                 }
             }
-            if (a->pass == 1) {
-                int sec = sec_current(a);
-                if (!lang_symtab_define(&a->syms, a->file, name, sec,
-                                        a->org_base, a->secs[sec].size,
-                                        v[i].line, v[i].col)) {
+            if (a->struc_depth > 0 || a->pass == 1) {
+                if (!define_label(a, name, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
-                }
-                /* 记录符号出现序（elf64 符号表顺序用；bin 模式无害） */
-                {
-                    LangObjSym *rec = asm_sym_order_append(a, name);
-                    rec->section = sec;
-                    rec->offset = a->secs[sec].size;
-                    rec->global = false;
-                    rec->section_sym = false;
-                    /* name 由 asm_sym_order_append 复制 */
                 }
             }
             if (!fresh) {
@@ -577,25 +611,33 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                 set_last_label(a, "..@orphan");
             }
             const char *full = local_full_name(a, v[i + 1].text);
-            if (a->pass == 1) {
-                int sec = sec_current(a);
-                if (!lang_symtab_define(&a->syms, a->file, full, sec,
-                                        a->org_base, a->secs[sec].size,
-                                        v[i].line, v[i].col)) {
+            if (a->struc_depth > 0 || a->pass == 1) {
+                if (!define_label(a, full, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
                 }
-                /* 记录符号出现序（elf64 符号表顺序用；bin 模式无害） */
-                {
-                    LangObjSym *rec = asm_sym_order_append(a, full);
-                    rec->section = sec;
-                    rec->offset = a->secs[sec].size;
-                    rec->global = false;
-                    rec->section_sym = false;
-                    /* name 由 asm_sym_order_append 复制 */
-                }
             }
             i += 3; /* full 借用驻留池，不释放 */
+        } else if (a->nasm && is_punct(&v[i], ".") && i + 1 < n &&
+                   v[i + 1].kind == LANG_TOK_IDENT &&
+                   ((i + 2 < n && nasm_opens_stmt(&v[i + 2])) ||
+                    i + 2 >= n)) {
+            /* 无冒号的局部标签（NASM：`.member resd 1`，TC-109）：完整名
+             * `<归属基>.<member>`。`.` 是 PUNCT、后面才是 IDENT，上面
+             * 两个分支都接不住。判据与无冒号非局部标签同源：后一个词必须
+             * 是语句头，否则不当标签（`[eax] + 4` 一类不会走到这里，但
+             * 保守起见仍按同一判据）。 */
+            if (!a->last_label) {
+                set_last_label(a, "..@orphan");
+            }
+            const char *full = local_full_name(a, v[i + 1].text);
+            if (a->struc_depth > 0 || a->pass == 1) {
+                if (!define_label(a, full, v[i].line, v[i].col)) {
+                    *ok = false;
+                    return i;
+                }
+            }
+            i += 2;
         } else if (a->nasm && v[i].kind == LANG_TOK_IDENT &&
                    !nasm_opens_stmt(&v[i]) &&
                    ((i + 1 < n && v[i + 1].kind == LANG_TOK_IDENT &&
@@ -621,19 +663,11 @@ static size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                 *ok = false;
                 return i;
             }
-            if (a->pass == 1) {
-                int sec = sec_current(a);
-                if (!lang_symtab_define(&a->syms, a->file, name, sec,
-                                        a->org_base, a->secs[sec].size,
-                                        v[i].line, v[i].col)) {
+            if (a->struc_depth > 0 || a->pass == 1) {
+                if (!define_label(a, name, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
                 }
-                LangObjSym *rec = asm_sym_order_append(a, name);
-                rec->section = sec;
-                rec->offset = a->secs[sec].size;
-                rec->global = false;
-                rec->section_sym = false;
             }
             set_last_label(a, name);
             i += 1;
@@ -1204,8 +1238,16 @@ static int refs_merge(SymRefs *r) {
             r->refs[n++] = *x;
         }
     }
-    r->n_refs = n;
-    return n;
+    /* 系数消成 0 的项（`sym - sym`、`(a - a)`）不再算引用：否则
+     * `[tbl + (m - m)]` 会被当成「两个符号之和」报 AS018。 */
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        if (r->refs[i].coef != 0) {
+            r->refs[m++] = r->refs[i];
+        }
+    }
+    r->n_refs = m;
+    return m;
 }
 
 /* 求值写入表达式（elf64 第二趟）：产出字段常量值与至多一个重定位
@@ -1278,8 +1320,12 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
      * 完全相同（S_section + offset = S_symbol），但字段字节与 NASM 一致
      * ——tatum 原先字段恒 0、重定位打符号本身，语料里每个绝对引用都会
      * 差 4 字节。全局符号与 extern 仍打符号本身：链接期可被插入/替换。 */
-    if (a->nasm && !pc_rel && x->coef == 1 && !x->is_section &&
-        !decl_find(a->global_decls, a->n_globals, x->name)) {
+    /* 判据不是「局部还是全局」，而是「本文件里有没有定义」：NASM 的 ELF
+     * 后端按**段**发重定位（outelf.c: elf_add_reloc 只认 segment），符号
+     * 只要在本文件里定义过就落到节符号 + 节内偏移，只有 extern 才打符号
+     * 本身。用 global 声明当判据会让 `global tbl` 的引用差 4 字节
+     * （jchuff-sse2 的 `_jpeg_nbits_table` 实测）。 */
+    if (a->nasm && !pc_rel && x->coef == 1 && !x->is_section) {
         const LangSymbol *ls = lang_symtab_find(&a->syms, x->name);
         if (ls && ls->section >= 0) {
             *field = r.value + (int64_t)ls->offset;
@@ -1720,6 +1766,8 @@ typedef struct {
     const RegDef *reg;     /* OP_REG */
     int           st;      /* OP_ST：x87 栈寄存器下标 0..7 */
     bool          rip_rel; /* [rel ...] */
+    bool          addr_force32; /* NASM 方言：括号内写 `dword` 强制 disp32
+                                 * （`lea rdi, [dword rdi - 2]`）。ADR-0074 D8 */
     bool          vsib;    /* OP_MEM：变址是向量寄存器（VSIB，gather/scatter） */
     const RegDef *base;
     const RegDef *index;
@@ -2124,6 +2172,7 @@ static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
 
     int64_t        prod = 1;    /* 常量因子之积 */
     const LangTok *reg = NULL;  /* 唯一的寄存器因子 */
+    const LangTok *sym = NULL;  /* 唯一的符号因子（乘数为 1 时原样搬走） */
     const LangTok *grp = NULL;  /* 唯一的「括号加减组」因子 */
     size_t         grp_len = 0, ngrp = 0;
     bool           other = false;
@@ -2156,20 +2205,37 @@ static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
             prod *= cv;
             continue;
         }
-        other = true; /* 符号名一类：原样交给旧路径 */
+        if (fn == 1 && fv[0].kind == LANG_TOK_IDENT && !sym) {
+            /* 符号名：乘数为 1 时原样搬到展开后的序列里，这样
+             * `[esi + sym + (ecx-16)*4]` 能分配开（乘数不为 1 时交回旧路径，
+             * `sym*4` 的缩放规则由旧路径判）。 */
+            sym = fv;
+            continue;
+        }
+        other = true; /* 其余形状：原样交给旧路径 */
     }
     if (other) {
         return false;
     }
     if (grp) {
-        if (reg || nf < 2) {
+        if (reg) {
             return false;
+        }
+        if (nf < 2) {
+            /* 括号组单独成项（`[eax - (128 + 4)]`）：括号只是分组，递归
+             * 展开并把外层符号带进去——直接删括号会把 `a - (b + 4)` 变成
+             * `a - b + 4`。 */
+            return nasm_dist_emit(a, b, grp, grp_len, prod * mul, sign,
+                                  scaled, first);
         }
         return nasm_dist_emit(a, b, grp, grp_len, prod * mul, sign, true,
                               first);
     }
 
     int64_t p = prod * mul;
+    if (sym && p != 1) {
+        return false; /* `sym*n` 的缩放不在这里分配 */
+    }
     if (p < 0) {
         p = -p;
         sign = -sign;
@@ -2180,6 +2246,15 @@ static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
         fb_push_punct(b, "-", line, col);
     }
     *first = false;
+    if (sym) {
+        if (b->n < b->cap) {
+            b->v[b->n++] = *sym;
+        } else {
+            b->ovf = true;
+            return false;
+        }
+        return true;
+    }
     if (!reg) {
         fb_push_number(b, p, line, col);
         return true;
@@ -2245,8 +2320,12 @@ static bool nasm_needs_distribute(const LangTok *v, size_t n) {
         if (close >= n || !inner_add) {
             continue;
         }
+        /* 需要分配的三类形状：`(...) * k`、`k * (...)`、以及
+         * `- (...)`——减号后面直接删括号会把组内各项的符号弄反
+         * （`a - (b + 4)` ≠ `a - b + 4`）。 */
         if ((close + 1 < n && is_punct(&v[close + 1], "*")) ||
-            (i > 0 && is_punct(&v[i - 1], "*"))) {
+            (i > 0 && is_punct(&v[i - 1], "*")) ||
+            (i > 0 && is_punct(&v[i - 1], "-"))) {
             return true;
         }
     }
@@ -2258,8 +2337,42 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op);
 /* 地址项解析入口：nasm 方言下先试着把「括号加减组 × 常数」分配开。
  * 展开失败就按原记号走旧路径（该报什么错就还报什么错）。 */
 static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
-    if (!a->nasm || n == 0 || !nasm_needs_distribute(v, n)) {
+    if (!a->nasm || n == 0) {
         return parse_mem_flat(a, v, n, op);
+    }
+    /* 括号内的地址尺寸强制：`lea rdi, [dword rdi - 2]` 在 NASM 里强制
+     * disp32（哪怕 -2 装得进 disp8）。只认 `dword`——`qword` 是 64 位
+     * 绝对地址（moffs），语料不用，仍按未知标识符报错（ADR-0074 D8）。 */
+    if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "dword") == 0 &&
+        n > 1) {
+        op->addr_force32 = true;
+        v++;
+        n--;
+    }
+    if (!nasm_needs_distribute(v, n)) {
+        /* 括号只是分组（NASM 的 eval.c 直接消掉）：没有「括号组 × 常数」
+         * 的形状时，去掉全部括号不改变语义。不去的话 `(ecx - 16)` 会被
+         * 项解析器当成「不支持的寄存器表达式」（AS036）。 */
+        bool paren = false;
+        for (size_t i = 0; i < n; i++) {
+            if (is_punct(&v[i], "(") || is_punct(&v[i], ")")) {
+                paren = true;
+                break;
+            }
+        }
+        if (!paren) {
+            return parse_mem_flat(a, v, n, op);
+        }
+        LangTok *blk = (LangTok *)xmalloc(n * sizeof *blk);
+        size_t   m = 0;
+        for (size_t i = 0; i < n; i++) {
+            if (!is_punct(&v[i], "(") && !is_punct(&v[i], ")")) {
+                blk[m++] = v[i];
+            }
+        }
+        bool ok = parse_mem_flat(a, blk, m, op);
+        free(blk);
+        return ok;
     }
     size_t    cap = 2 * n + 8;
     LangTok  *blk = (LangTok *)xmalloc(cap * sizeof *blk);
@@ -2407,6 +2520,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     LangTok *dt = (LangTok *)xmalloc((2 * n + 2) * sizeof *dt);
     size_t   dn = 0;
     bool     first_const = true;
+    int      nconst = 0; /* 纯常量项个数（判 NASM 的 EAH_SUMMED，见收尾处） */
 
     for (size_t t = 0; t < nt; t++) {
         const LangTok *tv = v + terms[t].start;
@@ -2657,6 +2771,24 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 return false;
             }
         } else {
+            /* 纯常量项（项内没有标识符）：NASM 的 add_vectors 合并两个同类
+             * 项时把 hint 置成 EAH_SUMMED（asm/eval.c 开头），此后 base 不再
+             * 按源序取首个寄存器。数量在收尾处用。 */
+            bool    has_sym = false;
+            int64_t cv0 = 0;
+            for (size_t k = 0; k < tn; k++) {
+                /* equ 常量与 struc 成员在 NASM 里是**绝对符号**，求值时
+                 * 落成 EXPR_SIMPLE，与普通数字同类型——它们也算「常量项」，
+                 * 两个常量项同样会触发 EAH_SUMMED。 */
+                if (tv[k].kind == LANG_TOK_IDENT &&
+                    !asm_equ_find(a, tv[k].text, &cv0)) {
+                    has_sym = true;
+                    break;
+                }
+            }
+            if (!has_sym) {
+                nconst++;
+            }
             if (!first_const) {
                 push_punct(dt, &dn, terms[t].sign < 0 ? "-" : "+",
                            tv[0].line, tv[0].col);
@@ -2677,6 +2809,26 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (a->nasm && scaled_base && op->index && op->base == scaled_base &&
         !op->vsib && op->scale == 1 &&
         op->index->width == scaled_base->width) {
+        const RegDef *sw = op->base;
+        op->base = op->index;
+        op->index = sw;
+    }
+
+    /* EAH_SUMMED 之后 NASM 不再按源序取基址：`asm/parser.c: parse_mref`
+     * 遍历按类型排好序的表达式向量，第一个无比例的 GPR 当基址。位移里有
+     * 两个以上常量项时 hint 被置成 SUMMED（`asm/eval.c` 的 add_vectors），
+     * 于是 `[esi + (ecx - 16) + 0x400]` 编成 base=ecx、index=esi——不按这条
+     * 走就跟 NASM 差一个 SIB 字节。
+     *
+     * 取哪个作基址由**寄存器名**定：实测 NASM 3.02 取名字字典序小的那个
+     * （`[rbx+r9]` → base=r9，`[r10+r8]` → base=r10，`[esi+edi]` → base=edi），
+     * 与编码号、与 regs.dat 的枚举顺序都不一致——regs.dat 本身是字母序，
+     * 所以 64 位下「按枚举序」看起来也对，换到 32 位就错。esp/rsp 例外：
+     * 它作不了变址，恒当基址（下面的专用分支）。 */
+    if (a->nasm && nconst >= 2 && op->base && op->index && !op->vsib &&
+        op->scale == 1 && !scaled_base &&
+        op->base->width == op->index->width &&
+        strcmp(op->base->name, op->index->name) > 0) {
         const RegDef *sw = op->base;
         op->base = op->index;
         op->index = sw;
@@ -2753,9 +2905,11 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (lang_fmt_is_obj(a->format) && a->bits == 64 && !op->base &&
         !op->index && op->disp_has_symbol) {
         op->rip_rel = true;
-    } else if (lang_fmt_is_obj(a->format) && (op->base || op->index) &&
-               op->disp_has_symbol) {
-        /* D8：带寄存器的符号位移不支持。 */
+    } else if (!a->nasm && lang_fmt_is_obj(a->format) &&
+               (op->base || op->index) && op->disp_has_symbol) {
+        /* D8：带寄存器的符号位移不支持。nasm 方言下这条路放开——NASM 在
+         * 这里发绝对 disp32 + R_X86_64_32S（32 位格式映射成 R_386_32），
+         * 与 `[reg + sym + idx*scale]` 的编码一致（ADR-0074 D8）。 */
         diag_error_c_at("AS052", a->file, op->line, op->col,
                         "symbol displacement with a base or index register is "
                         "not supported");
@@ -3336,7 +3490,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     bool fits8 = disp8_scale > 1
                      ? (v % disp8_scale == 0 && value_fits(q, 8, true))
                      : value_fits(v, 8, true);
-    if (has_sym) {
+    if (has_sym || m->addr_force32) {
         dl = 4;
     } else if (b3 == 5) {
         /* rbp/r13 的 mod=00 表示 RIP 相对，必须显式位移 */
@@ -7677,6 +7831,11 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     uint64_t total = (uint64_t)count * (uint64_t)width;
+    if (a->struc_depth > 0) {
+        /* 绝对偏移上下文：只推进计数器，不碰段（NASM 的绝对段语义）。 */
+        a->struc[a->struc_depth - 1].off += (int64_t)total;
+        return true;
+    }
     int      sec = sec_current(a);
     if (a->pass == 1) {
         a->secs[sec].size += total;
@@ -8224,6 +8383,14 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
                      * 松弛轮用的是栈上的 Asm（2026-11-23 踩过段错误） */
     a->n_equs = 0;
     a->cap_equs = 0;
+    /* struc 一族的上下文（TC-109）：同上，不 memset 就必须逐个置初值，
+     * 否则 struc_depth 是栈上垃圾值，`struc NAME` 会写穿 struc[] 数组。 */
+    a->struc_depth = 0;
+    a->in_istruc = false;
+    a->istruc_name = NULL;
+    a->istruc_base = 0;
+    a->istruc_size = 0;
+    a->istruc_start = 0;
     a->pass = 1;
     a->format = format;
     a->number_overflow = number_overflow;
@@ -8565,6 +8732,8 @@ static bool asm_validate_decls(Asm *a) {
 }
 
 static bool asm_body(Asm *a, const LangIrStmt *s, size_t body);
+/* 段内当前位置（定义在 asm_stmt 之后）：struc 的 at/iend 要按位置补零。 */
+static uint64_t stmt_pos(const Asm *a, int sec);
 
 /* 递归找表达式里第一个「布局期查不到」的符号名（ADR-0073 D3）。
  *
@@ -8715,6 +8884,223 @@ static bool asm_equ(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
+/* ---------------- NASM 的 struc 一族（ADR-0074 D8 / TC-109） ----------------
+ *
+ * NASM 把它当 macros/standard.mac 里的标准宏（`nasm -e` 实测展开）：
+ *   struc NAME         →  `[absolute 0]` + `NAME:`
+ *   `.member res*`     →  推进绝对偏移
+ *   endstruc           →  `NAME_size equ ($-NAME)` + 恢复进入时**具名**的节
+ *   istruc / at / iend →  按成员绝对偏移补零后写数据
+ *
+ * tatum 没有绝对段，改用已有的 equ 常量表（ADR-0074 D3）：成员值是纯数值，
+ * 求值器不用改，`[esi + NAME.member]` 与 `dd NAME.member` 照旧。
+ * **已知偏离**：这些名字不进符号表（`-l` 的符号区与 ELF `.symtab` 里没有），
+ * 与 NASM 的绝对值符号不同；节字节不受影响。
+ *
+ * **`struc` 只收一个名字**（NASM 3.02 的宏是 `%imacro struc 1`，`%1` 贪婪吞掉
+ * 其余记号：`struc point 4` 展开成标签 `point 4:`，随后 `point_size` 未定义）。
+ * 不支持嵌套：NASM 的 `endstruc` 恢复的是**进入时具名的节**，内层 `endstruc`
+ * 会把当前空间从绝对段拽回该节，于是外层 `NAME_size = $-NAME` 变成「节偏移
+ * 减 0」，内层之后写的 `.member` 也落进真实节、且归属仍是内层名字（宏上下文
+ * 没有 `%pop`）。实测 `struc outer / .x resd 1 / struc inner / .y resd 1 /
+ * endstruc / endstruc` 给出 `outer_size = 0`（.text 空）或 `= 1`（.data 已有
+ * 1 字节），是宏实现的副产物而非可用语义。这里直接拒绝（AS246），并在
+ * `tests/compare_nasm/nasm_syntax_matrix.py` 里登记为 gap。
+ */
+
+/* `NAME_size`（NASM 的 `%{$strucname}_size`）。 */
+static const char *struc_size_name(Asm *a, const char *name) {
+    size_t len = strlen(name) + 5; /* "_size" */
+    char  *buf = (char *)xmalloc(len + 1);
+    snprintf(buf, len + 1, "%s_size", name);
+    const char *out = lang_pool_intern(a->pool, buf, len);
+    free(buf);
+    return out;
+}
+
+/* 在段里补 count 个零字节（布局期只加长度，第二趟才真写）。 */
+static void emit_zero_fill(Asm *a, int sec, uint64_t count) {
+    if (count == 0) {
+        return;
+    }
+    if (a->pass == 1) {
+        a->secs[sec].size += count;
+    } else if (a->secs[sec].type != LANG_SEC_NOBITS) {
+        sbuf_fill(&a->secs[sec].bytes, 0, count);
+    }
+}
+
+/* `struc NAME`：进入绝对偏移上下文。 */
+static bool asm_struc(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->struc_depth > 0) {
+        diag_error_c_at("AS246", a->file, s->line, s->col,
+                        "'%s' is inside a struc definition; nested struc is "
+                        "not supported (NASM's endstruc restores the enclosing "
+                        "section)",
+                        s->v[body].text);
+        return false;
+    }
+    if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
+        diag_error_c_at("AS244", a->file, s->line, s->col,
+                        "struc requires a structure name");
+        return false;
+    }
+    if (body + 2 < s->n) {
+        diag_error_c_at("AS244", a->file, s->line, s->col,
+                        "struc takes a single structure name");
+        return false;
+    }
+    /* NASM 3.02 的宏固定发 `[absolute 0]`，没有基址参数（见上方注释）。 */
+    int64_t     base = 0;
+    /* 名字记号已在驻留池里，直接借用。 */
+    const char *name = s->v[body + 1].text;
+    a->struc[a->struc_depth].name = name;
+    a->struc[a->struc_depth].base = base;
+    a->struc[a->struc_depth].off = base;
+    a->struc[a->struc_depth].sec = a->cur;
+    a->struc_depth++;
+    asm_equ_set(a, name, base);
+    /* NASM 的宏在 `[absolute N]` 之后发一条 `NAME:`，它就是后续 `.member`
+     * 的归属基。 */
+    set_last_label(a, name);
+    a->seen_stmt = true;
+    return true;
+}
+
+/* `endstruc`：定义 `NAME_size`，回到进入 struc 前的段。 */
+static bool asm_endstruc(Asm *a, const LangIrStmt *s) {
+    if (a->struc_depth <= 0) {
+        diag_error_c_at("AS244", a->file, s->line, s->col,
+                        "endstruc without matching struc");
+        return false;
+    }
+    int     k = a->struc_depth - 1;
+    int64_t size = a->struc[k].off - a->struc[k].base;
+    asm_equ_set(a, struc_size_name(a, a->struc[k].name), size);
+    a->cur = a->struc[k].sec;
+    a->struc_depth--;
+    a->seen_stmt = true;
+    return true;
+}
+
+/* `istruc NAME`：记下结构名与实例化起点，其后由 `at`/`iend` 补零。 */
+static bool asm_istruc(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->in_istruc) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "istruc inside another istruc");
+        return false;
+    }
+    if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
+        diag_error_c_at("AS244", a->file, s->line, s->col,
+                        "istruc requires a structure name");
+        return false;
+    }
+    const char *name = s->v[body + 1].text;
+    int64_t     base = 0;
+    int64_t     size = 0;
+    if (!asm_equ_find(a, name, &base)) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "unknown structure '%s'", name);
+        return false;
+    }
+    if (!asm_equ_find(a, struc_size_name(a, name), &size)) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "'%s' is not a complete structure (missing its "
+                        "endstruc)",
+                        name);
+        return false;
+    }
+    int sec = sec_current(a);
+    a->in_istruc = true;
+    a->istruc_name = name;
+    a->istruc_base = base;
+    a->istruc_size = size;
+    a->istruc_start = stmt_pos(a, sec);
+    a->seen_stmt = true;
+    return true;
+}
+
+/* `at <成员>[, <语句>]`：补零到成员偏移，再把右侧语句交给 asm_body。
+ *
+ * 成员名以 `.` 开头时拼成 `结构.成员`（NASM 的 at 宏对 `.` 开头单独处理），
+ * 否则按独立名字查。 */
+static bool asm_at(Asm *a, const LangIrStmt *s, size_t body) {
+    if (!a->in_istruc) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "at outside istruc");
+        return false;
+    }
+    if (body + 1 >= s->n) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "at requires a member name");
+        return false;
+    }
+    /* 第一个顶层逗号切开：左边成员名，右边要写的语句。 */
+    size_t comma = s->n;
+    int    depth = 0;
+    for (size_t k = body + 1; k < s->n; k++) {
+        if (is_punct(&s->v[k], "[") || is_punct(&s->v[k], "(")) {
+            depth++;
+        } else if (is_punct(&s->v[k], "]") || is_punct(&s->v[k], ")")) {
+            depth--;
+        } else if (depth == 0 && is_punct(&s->v[k], ",")) {
+            comma = k;
+            break;
+        }
+    }
+    const char *mname = NULL;
+    if (is_punct(&s->v[body + 1], ".") && body + 2 < s->n &&
+        s->v[body + 2].kind == LANG_TOK_IDENT) {
+        mname = dotted_name(a, a->istruc_name, s->v[body + 2].text);
+    } else {
+        mname = s->v[body + 1].text;
+    }
+    int64_t target = 0;
+    if (!asm_equ_find(a, mname, &target)) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "'%s' is not a member of '%s'", mname,
+                        a->istruc_name);
+        return false;
+    }
+    int      sec = sec_current(a);
+    int64_t  here = (int64_t)stmt_pos(a, sec);
+    int64_t  pad = (target - a->istruc_base) -
+                   (here - (int64_t)a->istruc_start);
+    if (pad < 0) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "at member '%s' overlaps data already written", mname);
+        return false;
+    }
+    emit_zero_fill(a, sec, (uint64_t)pad);
+    a->seen_stmt = true;
+    if (comma < s->n) {
+        return asm_body(a, s, comma + 1);
+    }
+    return true;
+}
+
+/* `iend`：补零到结构总长度。 */
+static bool asm_iend(Asm *a, const LangIrStmt *s) {
+    if (!a->in_istruc) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "iend without matching istruc");
+        return false;
+    }
+    int     sec = sec_current(a);
+    int64_t here = (int64_t)stmt_pos(a, sec);
+    int64_t pad = a->istruc_size - (here - (int64_t)a->istruc_start);
+    if (pad < 0) {
+        diag_error_c_at("AS245", a->file, s->line, s->col,
+                        "istruc of '%s' wrote past the end of the structure",
+                        a->istruc_name);
+        return false;
+    }
+    emit_zero_fill(a, sec, (uint64_t)pad);
+    a->in_istruc = false;
+    a->seen_stmt = true;
+    return true;
+}
+
 static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *head = &s->v[body];
     if (head->kind != LANG_TOK_IDENT) {
@@ -8733,6 +9119,18 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         s->v[body + 1].kind == LANG_TOK_IDENT &&
         strcasecmp(s->v[body + 1].text, "equ") == 0) {
         return asm_equ(a, s, body);
+    }
+    /* struc 是绝对偏移上下文，没有位置可写（NASM 同样拒绝：绝对段不能
+     * 发射数据）。`res*`、`equ`、标签与 struc 自己的伪指令不受影响。 */
+    if (a->struc_depth > 0 &&
+        (is_data_directive(head->text) ||
+         strcasecmp(head->text, "float") == 0 ||
+         strcasecmp(head->text, "double") == 0 ||
+         strcasecmp(head->text, "align") == 0)) {
+        diag_error_c_at("AS247", a->file, s->line, s->col,
+                        "'%s' cannot emit bytes inside a struc definition",
+                        head->text);
+        return false;
     }
     if (strcasecmp(head->text, "global") == 0) {
         bool ok2 = asm_global_extern(a, s, body + 1, true);
@@ -8787,6 +9185,23 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         a->seen_stmt = true;
         return ok2;
     }
+    /* NASM 的 struc 一族（ADR-0074 D8 / TC-109）：只在 nasm 方言下认，
+     * 默认方言里 `struc foo` 仍按未知语句报错，不悄悄改语义。 */
+    if (a->nasm && strcasecmp(head->text, "struc") == 0) {
+        return asm_struc(a, s, body);
+    }
+    if (a->nasm && strcasecmp(head->text, "endstruc") == 0) {
+        return asm_endstruc(a, s);
+    }
+    if (a->nasm && strcasecmp(head->text, "istruc") == 0) {
+        return asm_istruc(a, s, body);
+    }
+    if (a->nasm && strcasecmp(head->text, "at") == 0) {
+        return asm_at(a, s, body);
+    }
+    if (a->nasm && strcasecmp(head->text, "iend") == 0) {
+        return asm_iend(a, s);
+    }
     if (is_res_directive(head->text)) {
         char canon[5];
         snprintf(canon, sizeof canon, "res%c", (char)(head->text[3] | 0x20));
@@ -8809,6 +9224,12 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         return asm_cpu(a, s, body + 1);
     }
 
+    if (a->struc_depth > 0) {
+        diag_error_c_at("AS247", a->file, s->line, s->col,
+                        "instructions cannot be used inside a struc "
+                        "definition");
+        return false;
+    }
     int sec = sec_current(a);
     if (!check_nobits_write(a, s->line, s->col)) {
         return false;
