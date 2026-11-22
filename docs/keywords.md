@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -882,11 +882,14 @@ tatum [options] <input>
   给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
   记号之间单空格），不生成二进制；`--emit-asm` 用于其他前端按
   用法错误拒绝（退出码 2）。
-- `-l, --list <file>` 只在 lang 前端且真正汇编时有效：输出逐语句的
-  清单（行号、段内地址、机器码字节、规范化源码），格式见
-  `docs/syntax-v0.1.md` §9.5.1。它要求 `--frontend=lang`（否则退出码
-  2），与 `--emit-asm`、`--dump-tokens` 互斥，且不能与 `-o` 指向同一
-  文件或同时写标准输出。
+- `-l, --list <file>` 把清单写入 `<file>`，**内容按前端分两类**：
+  lang 前端（且真正汇编时）是**汇编清单**——逐语句的行号、段内地址、
+  机器码字节与规范化源码，另附符号、交叉引用与统计三节，格式见
+  `docs/syntax-v0.1.md` §9.5.1；preproc 前端（默认）是**预处理清单**——
+  行号、展开后语句、宏展开链与文件切换标记，**不含地址与字节**，格式见
+  §9.5.2。预处理阶段没有段布局与编码，给不出来就不假装给（ADR-0070）。
+  与 `--emit-asm`、`--dump-tokens`、`-M/--dependencies` 互斥，且不能与
+  `-o` 指向同一文件或同时写标准输出（`-l -` 与默认的 stdout 输出冲突）。
 - 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`
   （列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带
   用法。

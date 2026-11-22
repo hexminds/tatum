@@ -59,6 +59,11 @@ void pp_init(PP *pp, FILE *out) {
     pp->last_marker_file = NULL;
     pp->last_marker_chain = NULL;
     pp->last_marker_line = 0;
+    pp->listing = NULL;
+    pp->src_line = 0;
+    pp->src_file = NULL;
+    pp->src_chain = NULL;
+    pp->list_cur_file = NULL;
     pp->ctx = NULL;
     pp->n_ctx = 0;
     pp->cap_ctx = 0;
@@ -109,6 +114,12 @@ void pp_destroy(PP *pp) {
     pp->last_marker_file = NULL;
     free(pp->last_marker_chain);
     pp->last_marker_chain = NULL;
+    free(pp->src_file);
+    pp->src_file = NULL;
+    free(pp->src_chain);
+    pp->src_chain = NULL;
+    free(pp->list_cur_file);
+    pp->list_cur_file = NULL;
 }
 
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
@@ -3455,35 +3466,82 @@ static void marker_chain_text(const PP *pp, SBuf *out) {
  * 去重键是「文件 + 行 + 整条链」（ADR-0064 D3）——同一 `%rep` 的两轮在
  * 文件、行、宏名上完全相同，只有链里的 `@1`/`@2` 不同，键不收链就会把
  * 第二轮算成第一轮；同一行调用两个宏同理。 */
-static void mark_output_line(PP *pp, const char *file, int line) {
-    if (!pp->line_markers) {
-        return;
-    }
+/* 记录「当前输出行来自哪儿」。清单（-l）与 %line 共用这份状态。
+ * 与 marker 的关键差别是**不去重**：清单要每一条语句的来源，而 %rep 同一行
+ * 的两轮在文件/行/链上完全相同，去重会把第二轮吞掉（ADR-0070 D3）。 */
+static void set_output_src(PP *pp, const char *file, int line) {
     const char *f = file ? file : "<unknown>";
-    SBuf        chain;
+    pp->src_line = line;
+    if (!pp->src_file || strcmp(pp->src_file, f) != 0) {
+        free(pp->src_file);
+        pp->src_file = str_dup(f);
+    }
+    SBuf chain;
     sbuf_init(&chain);
     marker_chain_text(pp, &chain);
     const char *chain_text = chain.data ? chain.data : "";
+    if (!pp->src_chain || strcmp(pp->src_chain, chain_text) != 0) {
+        free(pp->src_chain);
+        pp->src_chain = str_dup(chain_text);
+    }
+    sbuf_free(&chain);
+}
 
-    if (pp->have_last_marker && pp->last_marker_line == line &&
-        pp->last_marker_file && strcmp(pp->last_marker_file, f) == 0 &&
-        pp->last_marker_chain && strcmp(pp->last_marker_chain, chain_text) == 0) {
-        sbuf_free(&chain);
+/* 清单的一行（ADR-0070 D2）：行号 + 展开后语句原样；有展开链时行尾追加
+ * `; <链>`。语句文本已经按 --whitespace / --empty-ws 渲染完，这里不二次
+ * 规范化（D6）。空行不进清单——清单列的是「语句」，与 lang 侧一致。 */
+static void listing_line(PP *pp, const char *text) {
+    if (!pp->listing || !text || !text[0]) {
         return;
     }
-    if (chain.len) {
-        fprintf(pp->out, "%%line %d \"%s\" %.*s\n", line, f, (int)chain.len,
-                chain.data);
+    /* 文件切换要显式标出来：%include 之后行号从 1 重新开始，只有行号列
+     * 会分不清是哪份文件（与 lang 清单打 `; section` 同一个道理）。 */
+    const char *f = pp->src_file ? pp->src_file : "<unknown>";
+    if (!pp->list_cur_file || strcmp(pp->list_cur_file, f) != 0) {
+        sbuf_printf(pp->listing, "; file %s\n", f);
+        free(pp->list_cur_file);
+        pp->list_cur_file = str_dup(f);
+    }
+    sbuf_printf(pp->listing, "%5d  %s", pp->src_line, text ? text : "");
+    if (pp->src_chain && pp->src_chain[0]) {
+        sbuf_printf(pp->listing, "  ; %s", pp->src_chain);
+    }
+    sbuf_putc(pp->listing, '\n');
+}
+
+/* 写一条输出语句，并在开清单时同步记一行。 */
+static void pp_write_line(PP *pp, const char *text) {
+    fputs(text, pp->out);
+    listing_line(pp, text);
+    fputc('\n', pp->out);
+}
+
+static void mark_output_line(PP *pp, const char *file, int line) {
+    if (!pp->line_markers && !pp->listing) {
+        return;
+    }
+    set_output_src(pp, file, line);
+    if (!pp->line_markers) {
+        return;
+    }
+    if (pp->have_last_marker && pp->last_marker_line == pp->src_line &&
+        pp->last_marker_file && strcmp(pp->last_marker_file, pp->src_file) == 0 &&
+        pp->last_marker_chain && pp->src_chain &&
+        strcmp(pp->last_marker_chain, pp->src_chain) == 0) {
+        return;
+    }
+    if (pp->src_chain && pp->src_chain[0]) {
+        fprintf(pp->out, "%%line %d \"%s\" %s\n", pp->src_line, pp->src_file,
+                pp->src_chain);
     } else {
-        fprintf(pp->out, "%%line %d \"%s\"\n", line, f);
+        fprintf(pp->out, "%%line %d \"%s\"\n", pp->src_line, pp->src_file);
     }
     free(pp->last_marker_file);
-    pp->last_marker_file = str_dup(f);
+    pp->last_marker_file = str_dup(pp->src_file ? pp->src_file : "");
     free(pp->last_marker_chain);
-    pp->last_marker_chain = str_dup(chain_text);
+    pp->last_marker_chain = str_dup(pp->src_chain ? pp->src_chain : "");
     pp->have_last_marker = true;
-    pp->last_marker_line = line;
-    sbuf_free(&chain);
+    pp->last_marker_line = pp->src_line;
 }
 
 /* 该名字是否存在任意多行宏定义（先大小写敏感、再 i 变体） */
@@ -3615,10 +3673,11 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
                     pp_render(&seg, pp->prefix, &r);
                 }
                 if (r.data) {
-                    fputs(r.data, pp->out);
+                    pp_write_line(pp, r.data);
+                } else {
+                    pp_write_line(pp, "");
                 }
                 sbuf_free(&r);
-                fputc('\n', pp->out);
                 tv_free(&seg);
                 start = end;
                 p = end;
@@ -3675,7 +3734,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         mark_output_line(pp, file, line_no);
         if (!pp->line_changed && !in_macro_body &&
             !tv_has_discarded_comment(&tv)) {
-            fputs(text, pp->out); /* 快速路径：字节级恒等 */
+            pp_write_line(pp, text); /* 快速路径：字节级恒等 */
         } else {
             SBuf r;
             sbuf_init(&r);
@@ -3684,12 +3743,9 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
             } else {
                 pp_render(&tv, pp->prefix, &r);
             }
-            if (r.data) {
-                fputs(r.data, pp->out);
-            }
+            pp_write_line(pp, r.data ? r.data : "");
             sbuf_free(&r);
         }
-        fputc('\n', pp->out);
     }
     tv_free(&tv);
     return true;
@@ -3892,6 +3948,17 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
 
     PP pp;
     pp_init(&pp, out);
+    /* 预处理清单（ADR-0070）：先攒在内存里，成功后一次写出——预处理失败
+     * 不留半个清单，也就没有清理临时文件的路径（D5）。 */
+    const char *list_file = opt ? opt->list_file : NULL;
+    SBuf        listing;
+    sbuf_init(&listing);
+    if (list_file) {
+        pp.listing = &listing;
+        sbuf_printf(&listing, "; tatum preprocessed listing for %s\n",
+                    input_name && input_name[0] ? input_name : "<stdin>");
+        sbuf_puts(&listing, "; frontend preproc\n");
+    }
     if (opt) {
         if (opt->prefix) {
             pp.prefix = opt->prefix;
@@ -4009,6 +4076,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
             }
         }
         sbuf_free(&rule);
+        sbuf_free(&listing);
         return ok ? 0 : 1;
     }
     sbuf_free(&rule);
@@ -4033,8 +4101,18 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         free(temp_path);
     } else if (fflush(out) != 0) {
         diag_error_c("IO002", NULL, 0, "cannot write to standard output");
-        return 1;
+        ok = false;
     }
+
+    /* 清单在产物落盘成功之后才写（ADR-0070 D5）；"-" 走标准输出。 */
+    if (ok && list_file) {
+        const char *dst = strcmp(list_file, "-") == 0 ? NULL : list_file;
+        if (!outfile_write_text(dst, listing.data ? listing.data : "",
+                                listing.len)) {
+            ok = false;
+        }
+    }
+    sbuf_free(&listing);
     return ok ? 0 : 1;
 }
 

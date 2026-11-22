@@ -582,6 +582,18 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/lang_listing.tasm（bits 16 + org 0x100 + cpu 8086 的 .COM 小程序），附加参数 --frontend=lang 与 -l 指定清单文件；run_case.cmake 以 COMPARE 比较清单文本而非二进制；期望 <golden>/expected/lang_listing.lst，路径前缀由 NORMALIZE 归一为 <root>
 - **可能出现的测试结果**：通过：清单文本与期望逐行一致，二进制同时照常生成；失败：文本差异，多为地址列宽、字节切分、续行缩进、段标记或源码列渲染回归
 
+### golden_pp_list
+
+- **测试目的**：验证传统前端（preproc）的预处理清单：行号 + 展开后语句 + 文件标记，不含地址与机器码（ADR-0070 D1/D2）
+- **测试条件**：输入 <golden>/cases/pp_list.tasm，参数 -l 指向临时清单文件；由 run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>
+- **可能出现的测试结果**：通过：清单逐行等于 expected/pp_list.lst（头部两行、; file 一行、四条语句行）；失败：行号错位、混入地址列、或头部标识缺失
+
+### golden_pp_list_macro
+
+- **测试目的**：验证展开链尾注与 %rep 不去重：宏调用带 ; `m`、%rep 两轮各带 ; `@1`/`@2`、%include 切换打 ; file（ADR-0070 D2/D3）
+- **测试条件**：输入 <golden>/cases/pp_list_macro.tasm（%define + %macro + %rep 2 + %include pp_list_inc.tasm），参数 -l；run_case.cmake 比文本
+- **可能出现的测试结果**：通过：第 7 行出现两次且链不同，include 前后各打一次 ; file；失败：只出现一次（说明复用了 marker 的去重），或链文本缺失
+
 ### golden_lang_cli_branch_auto
 
 - **测试目的**：验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.tasm 的 jmp done 生成 eb 01，前后 ret 生成 c3
@@ -758,11 +770,11 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/define_basic.tasm，附加参数 --number-overflow=bogus；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 invalid number overflow mode；失败：退出码为 0 或 1 表示取值校验未生效（会被当成合法档位静默汇编），消息不匹配表示诊断文案或取值集合变化
 
-### golden_lang_list_preproc
+### golden_pp_list_deps
 
-- **测试目的**：验证清单选项只适用于 lang 前端：默认 --frontend=preproc 时给出明确拒绝而不是静默忽略
-- **测试条件**：输入 <golden>/cases/lang_bin.tasm，附加参数 -l 与一个清单路径且不指定 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=2
-- **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --list requires --frontend=lang；失败：退出码不符或缺少该诊断，多为前端选项校验顺序回归
+- **测试目的**：验证 -l 与 -M 互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）
+- **测试条件**：输入 <golden>/cases/pp_list.tasm，参数 -l 与 -M 同时给出；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 含 --list and --dependencies are mutually exclusive；失败：静默接受或诊断文案不符
 
 ### golden_lang_list_emit_asm
 

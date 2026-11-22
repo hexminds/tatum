@@ -126,10 +126,10 @@ static void usage(FILE *fp) {
         "(default: 16)\n"
         "      --base <addr>        image base address for disassembly "
         "(default: 0)\n"
-        "  -l, --list <file>        lang frontend: write a source listing"
-        " to <file>\n"
-        "                           ('-' = stdout; needs a different file"
-        " than -o)\n"
+        "  -l, --list <file>        write a source listing to <file>\n"
+        "                           (lang: addresses and bytes; preproc: line\n"
+        "                           numbers and macro chains; '-' = stdout,\n"
+        "                           needs a different file than -o)\n"
         "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>\n"
         "                           lang frontend output format (default:"
         " bin)\n"
@@ -880,14 +880,15 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
-    if (list_file && frontend != TATUM_FRONTEND_LANG) {
-        diag_tool_error_c("CL007", "--list requires --frontend=lang");
+    if (list_file && emit_asm) {
+        diag_tool_error_c("CL006", "--list and --emit-asm are mutually exclusive");
         usage(stderr);
         rc = 2;
         goto done;
     }
-    if (list_file && emit_asm) {
-        diag_tool_error_c("CL006", "--list and --emit-asm are mutually exclusive");
+    /* -M 的语义是「出依赖规则、丢弃预处理结果」，没有可列的语句（ADR-0070 D4） */
+    if (list_file && dependencies) {
+        diag_tool_error_c("CL006", "--list and --dependencies are mutually exclusive");
         usage(stderr);
         rc = 2;
         goto done;

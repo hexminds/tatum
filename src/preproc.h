@@ -57,6 +57,13 @@ typedef struct {
     char   *last_marker_file;
     char   *last_marker_chain; /* 上次标记的展开链文本（空串 = 顶层，ADR-0064） */
     int     last_marker_line;
+    /* 预处理清单（-l，ADR-0070）：非 NULL 时每条输出语句追加一行。
+     * 与 line_markers 完全独立——清单要每行的来源，marker 要变化的来源。 */
+    SBuf   *listing;
+    int     src_line;   /* 当前输出语句的逻辑行号 */
+    char   *src_file;   /* 当前输出语句的来源文件 */
+    char   *src_chain;  /* 当前输出语句的展开链文本（空串 = 顶层） */
+    char   *list_cur_file; /* 清单里最近一次打出的 `; file` 标记 */
     /* 上下文栈（%push/%pop/%repl） */
     char  **ctx;
     size_t  n_ctx, cap_ctx;

@@ -31,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -377,6 +378,47 @@ class TestErrors(TatumTestCase):
         )
 
 
+class TestListing(TatumTestCase):
+    """预处理清单（-l）在传统前端上的契约（ADR-0070 / TC-104）。"""
+
+    def _run_file(self, directory, source, *args):
+        assert BINARY is not None, "BINARY 未初始化"
+        src = Path(directory) / "case.tasm"
+        src.write_text(source, encoding="utf-8")
+        lst = Path(directory) / "case.lst"
+        proc = subprocess.run(
+            [BINARY, "--no-config", *args, "-l", str(lst), str(src)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return proc, lst
+
+    def test_preproc_listing_written(self):
+        """默认前端（preproc）给 -l 就出清单，头部是预处理清单标识。"""
+        with tempfile.TemporaryDirectory() as d:
+            proc, lst = self._run_file(d, "    db 1\n")
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            self.assertTrue(lst.exists(), "清单文件没有生成")
+            text = lst.read_text(encoding="utf-8")
+            self.assertIn("; tatum preprocessed listing for", text)
+            self.assertIn("; frontend preproc", text)
+
+    def test_list_and_stdout_conflict(self):
+        """-l - 且没有 -o：清单与产物都要 stdout，必须拒绝（CL010）。"""
+        proc = self.run_tatum("    db 1\n", "-l", "-")
+        self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
+        self.assertIn("listing and output cannot both go to stdout", proc.stderr)
+
+    def test_list_not_written_on_failure(self):
+        """预处理失败时不产出清单（ADR-0070 D5）。"""
+        with tempfile.TemporaryDirectory() as d:
+            proc, lst = self._run_file(d, "%error boom\n")
+            self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+            self.assertFalse(lst.exists(), "失败的运行留下了清单文件")
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -385,6 +427,7 @@ INLINE_TEST_CLASSES = [
     TestRepetition,
     TestString,
     TestErrors,
+    TestListing,
 ]
 
 

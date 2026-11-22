@@ -1070,16 +1070,42 @@ add_test(NAME golden_lang_listing
         -DNORMALIZE=${GOLDEN_DIR}
         -P ${GOLDEN_DIR}/run_case.cmake)
 
-# 清单选项只适用于 lang 前端
-add_test(NAME golden_lang_list_preproc
+# 传统前端的预处理清单（ADR-0070 / TC-104）：行号 + 展开后语句，
+# 没有地址与字节。文件切换打 `; file`，行尾只在该语句处于展开中时带链。
+add_test(NAME golden_pp_list
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
-        -DCASE=${GOLDEN_DIR}/cases/lang_bin.tasm
-        "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/lang_list.unused.lst"
+        -DCASE=${GOLDEN_DIR}/cases/pp_list.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/pp_list.lst
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pp_list.pp
+        "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/pp_list.lst"
+        -DCOMPARE=${CMAKE_CURRENT_BINARY_DIR}/pp_list.lst
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 宏、%rep 与 %include 一起：钉住「有链才写尾注」「%rep 同一行两轮在清单里
+# 是两行」（marker 会去重，清单不会——这正是两者的分工）与 `; file` 切换。
+add_test(NAME golden_pp_list_macro
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/pp_list_macro.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/pp_list_macro.lst
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pp_list_macro.pp
+        "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/pp_list_macro.lst"
+        -DCOMPARE=${CMAKE_CURRENT_BINARY_DIR}/pp_list_macro.lst
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 清单与依赖规则互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）
+add_test(NAME golden_pp_list_deps
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/pp_list.tasm
+        "-DARGS=-l;${CMAKE_CURRENT_BINARY_DIR}/pp_list_deps.unused.lst;-M"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
-set_tests_properties(golden_lang_list_preproc PROPERTIES
-    PASS_REGULAR_EXPRESSION "--list requires --frontend=lang")
+set_tests_properties(golden_pp_list_deps PROPERTIES
+    PASS_REGULAR_EXPRESSION "--list and --dependencies are mutually exclusive")
 
 # 清单与 --emit-asm 互斥（都没有二进制可列）
 add_test(NAME golden_lang_list_emit_asm

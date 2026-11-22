@@ -1,0 +1,7 @@
+; tatum preprocessed listing for <root>/cases/pp_list.tasm
+; frontend preproc
+; file <root>/cases/pp_list.tasm
+    1  bits 16
+    2  start:
+    3      mov ax, 1
+    4      db 0x90

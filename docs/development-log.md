@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.161
+version: 0.162
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -7120,3 +7120,98 @@ ctest **267 → 269**（`golden_quote_semantics` + `golden_str_defstr_pipeline`�
 修法是给两个脚本加可选 `STEM`（默认仍是 `NAME_WE`），负向那条传
 `-DSTEM=number_overflow_error`。规矩记进 BUG-024：**并行的用例之间，任何
 写盘路径都必须是用例名的函数，不能是输入文件名的函数。**
+
+## 2026-11-22 传统前端支持 -l，输出预处理清单（TC-104 / ADR-0070）
+
+### 起点：一句报障，一个有意契约
+
+「传统前端不支持 `-l` 输出列表文件。」查下来不是 bug：
+
+```
+$ tatum -l out.lst a.tasm
+tatum: error[CL007]: --list requires --frontend=lang      # rc=2 + 整篇 usage
+```
+
+`cli.c` 里是硬性校验，`keywords.md` §7 也写明「`-l` 只在 lang 前端且真正
+汇编时有效：输出逐语句的清单（行号、段内地址、机器码字节、规范化源码）」。
+
+症结是**把「清单」等同于「汇编清单」**。传统前端是预处理器，没有段布局、
+没有编码，给不出地址与字节；但它**不缺行号**——`--line-markers` 早就在给：
+
+```
+%line 5 "l3.tasm" "m"
+    db 3
+%line 6 "l3.tasm"
+    db 1
+```
+
+它的问题只是形态：`%line` 是给下游汇编器的指令，而且**去重**（同一 文件+
+行+链 只发一次），一对多的展开在 marker 上分不开。
+
+### 取向：诚实优先于对称
+
+用户选定「传统前端也走 `-l`，输出展开清单」。ADR-0070 的两个要点：
+
+1. **内容按前端分两类**，靠头部 `; frontend preproc` 区分，不靠文件名；
+2. **不新增选项**。给不出来（地址、字节、符号、xref）就不假装给，
+   但也别为此让用户记两个开关。
+
+被否：`-l` 隐式切 lang（预处理源码不一定是合法汇编，`-o` 产物语义塌方）、
+`--list-expanded`（多一个开关）、两前端同格式留空地址列（暗示「本该有地址」）。
+
+### 实现：先解耦，再渲染
+
+最容易做错的一步是来源状态。`mark_output_line()` 原先第一件事就是
+`if (!pp->line_markers) return;`——清单要来源就不能搭在这条路径上。
+拆成两步：
+
+- `set_output_src()`：**每条语句无条件更新** `src_line` / `src_file` /
+  `src_chain`，**不去重**；
+- `mark_output_line()`：读 `src_*`，再按「文件 + 行 + 整条链」去重决定要不要
+  发 `%line`。**去重键与语义一个字没动**（ADR-0064 D3 仍成立）。
+
+于是两者分工清楚了：`%rep` 同一行的两轮，marker 带 `@1`/`@2` 各发一次，
+**清单里是两行**——这正是清单比 marker 多给的东西，也是 golden
+`golden_pp_list_macro` 要钉的判据（若清单复用了 marker 的去重，这一条会红）。
+
+清单渲染成 `SBuf`、成功后一次写出（与 lang 侧同构），失败不留半个清单。
+输出点收敛成 `pp_write_line()` 一处，三处原先各自的 `fputs + fputc('\n')`
+都改走它。
+
+### 顺带补的设计缺口：`%include` 之后行号会重来
+
+第一版清单只有行号列，`%include` 之后行号从 1 重新开始，**分不清是哪份
+文件**。加 `; file <路径>` 标记（与 lang 清单打 `; section` 同一道理）：
+
+```
+; tatum preprocessed listing for <root>/cases/pp_list_macro.tasm
+; frontend preproc
+; file <root>/cases/pp_list_macro.tasm
+    5      db 3  ; "m"
+    7      db 1  ; "@1"
+    7      db 1  ; "@2"
+; file <root>/cases/pp_list_inc.tasm
+    1      db 0xAA
+    2      db 0xBB
+; file <root>/cases/pp_list_macro.tasm
+   10      db 2
+```
+
+### CLI 侧
+
+- 删 `--list requires --frontend=lang` 那条 `CL007`（`--dump-tokens`、
+  `--format` 两条保留）。
+- 新增 `-l` 与 `-M` 的 `CL006` 互斥：`-M` 丢弃预处理结果，没有可列的语句。
+- `-l -` 与输出都去 stdout 的冲突**沿用 `CL010`**，不新增判据。
+- `--help` 里 `-l` 的描述改成两类清单各一句。
+
+### 判据自检
+
+把 `set_output_src()` 改回「marker 开着才更新」→ `golden_pp_list` 全行号变 0，
+必须红。这是 D3 的核心，也是这次最容易回退的地方。
+
+### 数字
+
+ctest **269 → 271**（删 `golden_lang_list_preproc`，加 `golden_pp_list` /
+`golden_pp_list_macro` / `golden_pp_list_deps`）；`unit_tests.py` 199 → **202**
+（`TestListing` 三条）。**lang 清单字节零差异**已实测（`diff` 无输出）。

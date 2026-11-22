@@ -1,0 +1,11 @@
+; tatum preprocessed listing for <root>/cases/pp_list_macro.tasm
+; frontend preproc
+; file <root>/cases/pp_list_macro.tasm
+    5      db 3  ; "m"
+    7      db 1  ; "@1"
+    7      db 1  ; "@2"
+; file <root>/cases/pp_list_inc.tasm
+    1      db 0xAA
+    2      db 0xBB
+; file <root>/cases/pp_list_macro.tasm
+   10      db 2

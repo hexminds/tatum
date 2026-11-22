@@ -820,11 +820,27 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
-    NAME golden_lang_list_preproc
+    NAME golden_pp_list
+    GROUP "正常用例"
+    PURPOSE "验证传统前端（preproc）的预处理清单：行号 + 展开后语句 + 文件标记，不含地址与机器码（ADR-0070 D1/D2）"
+    CONDITIONS "输入 <golden>/cases/pp_list.tasm，参数 -l 指向临时清单文件；由 run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>"
+    RESULTS "通过：清单逐行等于 expected/pp_list.lst（头部两行、; file 一行、四条语句行）；失败：行号错位、混入地址列、或头部标识缺失"
+)
+
+tatum_case_descr(
+    NAME golden_pp_list_macro
+    GROUP "正常用例"
+    PURPOSE "验证展开链尾注与 %rep 不去重：宏调用带 ; `m`、%rep 两轮各带 ; `@1`/`@2`、%include 切换打 ; file（ADR-0070 D2/D3）"
+    CONDITIONS "输入 <golden>/cases/pp_list_macro.tasm（%define + %macro + %rep 2 + %include pp_list_inc.tasm），参数 -l；run_case.cmake 比文本"
+    RESULTS "通过：第 7 行出现两次且链不同，include 前后各打一次 ; file；失败：只出现一次（说明复用了 marker 的去重），或链文本缺失"
+)
+
+tatum_case_descr(
+    NAME golden_pp_list_deps
     GROUP "错误用例"
-    PURPOSE "验证清单选项只适用于 lang 前端：默认 --frontend=preproc 时给出明确拒绝而不是静默忽略"
-    CONDITIONS "输入 <golden>/cases/lang_bin.tasm，附加参数 -l 与一个清单路径且不指定 --frontend=lang；由 run_fail.cmake 驱动，EXPECT_RC=2"
-    RESULTS "通过：退出码 2 且 stderr 含 --list requires --frontend=lang；失败：退出码不符或缺少该诊断，多为前端选项校验顺序回归"
+    PURPOSE "验证 -l 与 -M 互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）"
+    CONDITIONS "输入 <golden>/cases/pp_list.tasm，参数 -l 与 -M 同时给出；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 含 --list and --dependencies are mutually exclusive；失败：静默接受或诊断文案不符"
 )
 
 tatum_case_descr(

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.73
+version: 1.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,35 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+65. **2026-11-22 传统前端支持 `-l`，输出预处理清单（TC-104 / ADR-0070）**：
+    起点是一句报障：「传统前端不支持 `-l` 输出列表文件」。查下来这**不是
+    bug 而是写进文档的有意契约**——`cli.c` 硬性要求 `list_file &&
+    frontend == LANG`，`keywords.md` §7 也写明「`-l` 只在 lang 前端且真正
+    汇编时有效」。症结在于把「清单」等同于「汇编清单」：传统前端是预处理器，
+    **没有段布局与编码，给不出地址与字节**。但它**不缺行号**——
+    `--line-markers` 早就在给「展开后文本 + 逻辑行号 + 展开链」。据此新增
+    ADR-0070：`-l` 两个前端都接受，内容按前端分两类（lang = 汇编清单，
+    现状零改动；preproc = 预处理清单：行号 + 展开后语句 + 宏展开链 +
+    `; file` 文件切换标记，无地址无字节）。**取向是「诚实优先于对称」**：
+    给不出来就不假装给，也不新增 `--list-expanded` 让用户先想「我这个前端
+    该用哪个开关」；被否的两个方案（`-l` 隐式切 lang、两前端同格式留空地址列）
+    写在 ADR §4。实现上最关键的一步是**把来源状态与 `--line-markers`
+    解耦**：`mark_output_line()` 原先第一件事就是 `if (!line_markers)
+    return`，清单要来源就不能搭在这条路径上，于是拆成「`set_output_src()`
+    每条语句无条件更新、不去重」+「读来源再决定要不要发 `%line`」。去重键
+    与语义**一个字没动**（ADR-0064 D3 仍成立），但两者分工反而清楚了：
+    `%rep` 同一行的两轮在 marker 上带 `@1`/`@2` 各发一次、在清单里是**两行**
+    ——这正是清单比 marker 多给的东西。清单先攒 `SBuf`、成功后一次写出，
+    与 lang 侧同构，失败不留半个清单。顺带补上一个设计缺口：`%include`
+    之后行号从 1 重新开始，光有行号列分不清是哪份文件，于是加 `; file`
+    标记（与 lang 清单打 `; section` 同一道理）。`-l` 与 `-M` 新增 `CL006`
+    互斥（`-M` 丢弃预处理结果，没有可列的语句），`--list requires
+    --frontend=lang` 那条 `CL007` 删除。ctest 269 → **271**（删
+    `golden_lang_list_preproc`、加 `golden_pp_list` / `golden_pp_list_macro`
+    / `golden_pp_list_deps`）；`unit_tests.py` 199 → **202**（新增
+    `TestListing` 三条：清单能出、`-l -` 与 stdout 冲突报 `CL010`、失败不留
+    清单）。lang 清单**字节零差异**是硬判据，已实测。
 
 64. **2026-11-22 引号转义语义对齐 NASM（TC-103 / ADR-0069）**：
     起因是一句纠正：NASM 的单引号与双引号都**不处理转义**，只有反引号处理。
