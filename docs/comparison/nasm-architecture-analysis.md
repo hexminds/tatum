@@ -1,10 +1,10 @@
 ---
 title: NASM 3.02 源码架构分析
 doc_id: COMPARE-NASM-ARCH
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-22
 source_of_truth: false
 ---
 
@@ -58,6 +58,55 @@ asm/nasm.c:638 main()
 | 反汇编 | `disasm/`（disasm.c/prefix.c/sync.c/ndisasm.c） | 与汇编器共享指令数据和 `libnasm.a`，行为层独立为 `libdis.a` |
 
 后端数据流：`parse_line` → `process_insn` → `out(struct out_data *)`（`asm/assemble.c:339`）→ `dfmt->linenum()` / listing / 宏调试 → `nasm_ofmt_output()`（`:271`，新旧接口转换）→ `ofmt->output()` → `cleanup()` 生成文件。对象后端在掌握段索引后会**反向**调用 `dfmt->debug_output()`（如 `output/outelf.c:1113`、`outmacho.c:557`）写 DWARF 行号。
+
+### 3.1 遍数的实测代价：预处理器每遍都要重跑
+
+`pp_reset()` 在遍循环体内，因此「多遍」意味着源码被**重读、重词法、重展开**
+同样多次。`-Ov` 会把这件事直接打印出来（`asm/nasm.c` 的 `pass_count()` 反算
+`A+B+C`）：
+
+```
+$ nasm -O0 -Ov -f bin -o /dev/null tiny.asm
+tiny.asm: info: assembly completed after 1+2+2 passes
+```
+
+`tiny.asm` 只有两行（`bits 32` / `mov eax, 1`），照样 5 遍。实测六份源
+（2026-11-22，NASM 3.02，Windows，每项取 3 次最小值；复现脚本
+`tools/probes/nasm_passes/run.py`）：
+
+| 源 | 源行数 | 展开行数 | 遍数 `-O0` | 遍数 `-Ox` | 全量 `-O0` | 全量 `-Ox` | 仅展开 `-E` | 仅汇编 `-a` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `tiny.asm`（2 行裸指令） | 2 | 3 | 5 | 5 | 0.01 s | 0.01 s | 0.01 s | 0.01 s |
+| `rep.asm`（`%rep 300000`） | 4 | 300004 | 5 | 5 | 1.50 s | 1.53 s | 0.16 s | 1.72 s |
+| `heavy.asm`（`%rep` + `%if` + `%assign`） | 10 | 300004 | 5 | 5 | 5.1–6.9 s | 5.1–6.9 s | 0.88 s | 1.88 s |
+| `plain.asm`（30 万条 `mov`） | 300001 | 300002 | 5 | 5 | 1.80 s | 1.84 s | 0.22 s | 1.71 s |
+| `mac.asm`（6 万次单行宏） | 60007 | 300002 | 5 | 5 | 1.64 s | 1.63 s | 0.30 s | 2.22 s |
+| `jumps.asm`（2000 组前向 `jmp`） | 6001 | 6002 | 5 | **2004** | 0.07 s | **33.38 s** | 0.02 s | 0.06 s |
+
+三点结论：
+
+1. **遍数是常量，与源码规模无关**：六份源里最小的两行、最大的 30 万行，`-O0` 都是 5 遍。
+   优化的只是 `PASS_OPT` 的重复次数——`jumps.asm` 在 `-Ox` 下跑了 **2004 遍**，
+   耗时 33.38 s，是 `-O0` 的 476 倍；而同一份源按 `-E` 物化后走 `-a` 只需 0.06 s。
+2. **重复展开的成本取决于 pp 有多重**：`heavy.asm` 全量 5.1–6.9 s（跨进程波动大）、
+   跳过展开 1.88 s，即 **63%–73%** 的时间在把同一次展开重算 5 遍；而 `plain.asm`
+   （每行只是切词再拼回）只浪费 5%。所以「重跑 pp 很贵」这句话只在宏/条件密集时成立。
+3. **物化不是普遍加速**：`-E` 落盘 + `-a` 消费，只有 pp 真的贵时才划算
+   （`heavy.asm` 1.8–2.5×）；pp 便宜时反而更慢——`mac.asm` 0.65×、`rep.asm` 0.80×、
+   `plain.asm` 0.94×，因为 `-a` 要重新读入一份比原文大得多的展开文本
+   （`rep.asm`：43 字节源 → 3.9 MB 展开）。**收益来自「少算一遍 pp」，不是来自「少做一遍 I/O」**。
+
+不能简单缓存这份展开物，原因是它并非源文本的纯函数：`__?PASS?__` 是文档化宏
+（`doc/stdmac.src`：准备遍为 1、最终遍为 2、仅预处理为 3），`pp_reset_stdmac()`
+每遍现算；`%if` 的求值走 `evaluate(ppscan, ...)` 且必须通过 `is_simple`
+（`asm/preproc.c:3211`），读的是「这一遍此刻」已知的符号位置。要缓存就得做
+「本段展开是否依赖遍号/位置/符号」的依赖分析，或者把整份展开物化（`%rep` 能
+生成 GB 级）。NASM 选了第三条：内存与源码规模无关，CPU 乘以遍数。
+
+对 tatum 的意义：默认 `asm` 流水线是「物化一次、只展一遍」，而 tatum 的 pp
+不读汇编状态（没有 `$`、没有遍号宏），所以这个选择不丢语义，只少付了上面
+这笔「灵活性税」。反过来说，哪天给 tatum 加 `__?PASS?__` 或让 `%if` 读 `$`，
+默认流水线就必须退化成每遍重跑，否则那个语义是假的。
 
 ## 四、功能模块要点
 

@@ -10,6 +10,7 @@ CTest。它们存在的唯一理由：让 `docs/comparison/` 里的数字和判�
 | `threeway_insn.py` | MASM / NASM / tatum 在同一批语句上的字节差异 | 同上 §5 |
 | `insn_overlap_dryrun.py` | **被否证**的静态交集模型（632 / 379 对那两个数字的来源） | `docs/adr/0054-match-select-encode-layering.md` §9 |
 | `hw/sreg_mem_width.{asm,c}` | `8C` 的内存目的**恒写 2 字节**（`66`/`REX.W` 只改寄存器侧）——推翻了 ADR-0018 §1.2 的旧判断 | `docs/adr/0018-mov-sreg-operand-width.md` §1.4 |
+| `nasm_passes/run.py` | NASM 每个源都是 5 遍（`1+2+2`），`-Ox` 遇可优化前向跳转可跑到 2004 遍；「重复展开」占全量耗时 5%–73% 取决于 pp 轻重，物化（`-E`+`-a`）只在 pp 贵时（1.8–2.5×）划算 | `docs/comparison/nasm-architecture-analysis.md` §3.1 |
 
 `hw/` 与其它脚本不同：它不是查第三方工具，而是**执行硬件**（`ml64` 发原始
 字节 + C 侧填 `0xFF` 读回）。行为事实类的问题（写几个字节、置不置高位）
