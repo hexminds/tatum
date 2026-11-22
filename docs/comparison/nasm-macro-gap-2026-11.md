@@ -1,7 +1,7 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -18,7 +18,8 @@ source_of_truth: false
 ## 1. 一句话结论
 
 按 NASM 3.02 手册第 5 章（预处理器）、第 6 章（标准宏）、第 7 章（标准宏包）
-逐条建了 **130 条探针**，`--syntax=nasm` 下与 `nasm -f bin` 对比：
+逐条建了 **130 条探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，
+见 §2），`--syntax=nasm` 下与 `nasm -f bin` 对比：
 
 | 判定 | 条数 | 含义 |
 | --- | --- | --- |
@@ -40,16 +41,29 @@ source_of_truth: false
 | NASM | 3.02（`nasm -v`：compiled on Jun 28 2026） |
 | tatum | 提交 `b77a94b`（TC-109 收口）的 Debug 二进制 |
 | 判据产物 | `-f bin`，逐字节比对；不涉及重定位 |
-| 探针脚本 | [`tools/probes/nasm_macro_compat.py`](../../tools/probes/nasm_macro_compat.py) |
+| 取证探针 | [`tools/probes/nasm_macro_compat.py`](../../tools/probes/nasm_macro_compat.py) |
+| 门禁用例 | [`tests/compare_nasm/nasm_macro_matrix.py`](../../tests/compare_nasm/nasm_macro_matrix.py)（CTest：`nasm_macro_matrix`） |
 
 ```sh
+# 取证：报实际类别、不判定、恒退出 0
 python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe
 python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe \
     --sections 5.5 --filter fn-
+
+# 门禁：与 EXPECT 表比对，不符即退出 1
+python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 ```
 
-脚本按章节分组，每条用例独立目录、`-o` 落到临时目录，**退出码恒为 0**——它是
-取证工具，不是门禁；转正为门禁的动作在 §8 的 TC-110。
+**用例表只有一份**：`nasm_macro_matrix.py` 的 `CASES`（130 条，按手册章节
+分组），探针 import 它、换个口径复跑同一张表。判定表 `EXPECT` 也在矩阵里——
+探针刻意不判定，这样缺口修好之后可以先看「实际变成什么」再决定改标签。
+
+每条用例独立目录、`-o` 落到临时目录；需要伴生文件（`%include`/`%incbin`）
+的用例由用例表自带，需要环境变量的两条由脚本固定 `PROBE_ENV=hi`。
+
+> 2026-11-23 已转正（TC-110）：门禁进 CTest，130 条全部按实际类别登记，
+> Debug 下 `nasm_macro_matrix` 用时约 4.3 s。后续每卡结束时把对应行从
+> `gap:`/`diff:` 删掉（变 `same`），忘了改标签门禁会红。
 
 ## 3. 判定口径
 
@@ -252,7 +266,7 @@ NASM 自身也未定义，属正常。）
 
 | 卡 | 范围 | 手册 | 依赖 | 主要落点 |
 | --- | --- | --- | --- | --- |
-| **TC-110** | **宏矩阵转正**：把探针改成 `tests/compare_nasm/nasm_macro_matrix.py`（带 `EXPECT` 表、`--filter`、CTest 注册），91 条缺口逐条登记为 `gap:`/`diff:` | — | 无 | `tests/compare_nasm/` |
+| **TC-110** | **宏矩阵转正**（**已完成 2026-11-23**）：`tests/compare_nasm/nasm_macro_matrix.py` 带 `EXPECT` 表与 `--filter`/`--sections`，注册 CTest `nasm_macro_matrix`，91 条缺口逐条登记为 `gap:`/`diff:`；探针改为复用同一张用例表 | — | 无 | `tests/compare_nasm/`、`tests/test-cases.cmake` |
 | **TC-111** | 单行宏机制：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=expr`/`+` 修饰符、`%strcat`/`%substr` 的逗号与缺省/负长度 | 5.3、5.4 | 110 | `src/preproc.c`、`src/macro.c` |
 | **TC-112** | 多行宏参数规格：`1+` 贪婪、`%{x:y}` 范围、`1-*`、`%+1`/`%-1` 条件码、`%unimacro` | 5.6 | 111 | `src/preproc.c` |
 | **TC-113** | 预处理器函数 25 个 + `%is*()` 谓词族（`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`） | 5.5 | 111 | `src/preproc.c`（新函数分派表） |

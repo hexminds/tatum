@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+"""NASM 宏/预处理器逐条对照：同一段源码，``nasm`` 与 ``tatum --syntax=nasm``
+各编一次（``-f bin``），判据是**逐字节相同**，不是「tatum 有没有报错」。
+
+这是 `--syntax=nasm` 在宏层的常设约束（ADR-0074 D4/§5.1）。用例按 NASM 3.02
+手册的章节组织：第 5 章（预处理器 5.1–5.14）、第 6 章（标准宏）、第 7 章
+（标准宏包）。缺口清单与分类见 `docs/comparison/nasm-macro-gap-2026-11.md`。
+
+用法::
+
+    python tests/compare_nasm/nasm_macro_matrix.py --tatum <path/to/tatum> \
+        [--nasm <path/to/nasm>] [--filter SUBSTR] [--sections 5.3,5.5] [--verbose]
+
+退出码：0 每条用例的实际类别与 ``EXPECT`` 表登记的一致；1 有用例不符；
+77 找不到 NASM（CTest 记为 SKIP）。
+
+用例的期望标签（``EXPECT`` 表，未登记的默认 ``same``）：
+
+============  ========================================================
+same          nasm 与 tatum 都必须通过，且产物逐字节相同
+nasm_err      两侧都必须拒绝（NASM 自己也不接受这种写法）
+gap:<原因>    NASM 通过、tatum 拒绝，原因见标签（对应报告的缺口分块）
+diff:<原因>   两侧都通过但字节不同，原因见标签（静默偏差，比 gap 危险）
+============  ========================================================
+
+``gap`` / ``diff`` 修掉之后**必须**同步改标签：本脚本会在「实际已逐字节相同
+但登记为 gap/diff」时报错，这是刻意的防漂移设计（与 ``nasm_syntax_matrix.py``
+同规矩）。TC-111～117 每卡的验收就是「对应行改标签后本用例仍绿」。
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+# 用例：(章节, 名称, 源码, 需要的伴随文件)。名称是 EXPECT 的键，也是报告里
+# 的用例名——**改名等于换登记项**，别顺手改。
+CASES = []
+
+
+def c(sec, name, src, extra=None):
+    CASES.append((sec, name, src, extra or {}))
+
+
+# ---- 5.1 展开次序 -------------------------------------------------------
+c('5.1', 'line-continuation', 'bits 16\ndb 1, \\\n 2, \\\n 3\n')
+c('5.1', 'comment-after-folding', 'bits 16\ndb 1, \\\n 2 ; tail\n')
+
+# ---- 5.3 单行宏 ---------------------------------------------------------
+c('5.3', 'define-plain', 'bits 16\n%define N 5\ndb N\n')
+c('5.3', 'define-params', 'bits 16\n%define M(a,b) a+b\ndb M(1,2)\n')
+c('5.3', 'define-num-modifier', 'bits 16\n%define V(a) a=1+2\ndb V(3)\n')
+c('5.3', 'define-bang-modifier', 'bits 16\n%define S(a) %str(a!)\ndb S(2 + 2), 0\n')
+c('5.3', 'define-amp-modifier', 'bits 16\n%define S(a) %str(a&)\ndb S(hi), 0\n')
+c('5.3', 'define-greedy-modifier', 'bits 16\n%define G(a+) %count(a)\ndb G(1,2,3)\n')
+c('5.3', 'define-mixed-overload', 'bits 16\n%define F 1\n%define F(x) x\ndb F, F(3)\n')
+c('5.3', 'xdefine', 'bits 16\n%define A 1\n%define B A\n%xdefine C A\n%undef A\n%define A 2\ndb B, C\n')
+c('5.3', 'mref', 'bits 16\n%define name bar\n%define foo_bar 22\ndb %[foo_%[name]]\n')
+c('5.3', 'plus-join', 'bits 16\n%define cat(a,b) a%+b\ndb cat(1,2)\n')
+c('5.3', 'self-name', 'bits 16\n%define nm(x) %str(%?)\ndb nm(1), 0\n')
+c('5.3', 'decl-name', 'bits 16\n%idefine Nm(x) %str(%??)\ndb NM(1), 0\n')
+c('5.3', 'star-self-name', 'bits 16\n%idefine Foo(x) %str(%*?)\ndb foo(1), 0\n')
+c('5.3', 'star-decl-name', 'bits 16\n%idefine Foo(x) %str(%*??)\ndb FOO(1), 0\n')
+c('5.3', 'undef', 'bits 16\n%define A 1\n%undef A\n%define A 2\ndb A\n')
+c('5.3', 'assign', 'bits 16\n%assign n 3\n%assign n n+1\ndb n\n')
+c('5.3', 'defstr', 'bits 16\n%defstr s hello\ndb s, 0\n')
+c('5.3', 'idefstr', 'bits 16\n%idefstr S hello\ndb S, 0\n')
+c('5.3', 'deftok', 'bits 16\n%deftok t "1,2"\ndb t\n')
+c('5.3', 'ideftok', 'bits 16\n%ideftok T "1,2"\ndb T\n')
+c('5.3', 'defalias', 'bits 16\n%define real 9\n%defalias alias real\ndb alias\n')
+c('5.3', 'idefalias', 'bits 16\n%idefine real 9\n%idefalias alias real\ndb ALIAS\n')
+c('5.3', 'undefalias', 'bits 16\n%define real 9\n%defalias alias real\n%undefalias alias\n%define alias 3\ndb alias\n')
+c('5.3', 'ifdefalias', 'bits 16\n%define real 9\n%defalias alias real\n%ifdefalias alias\ndb 1\n%endif\n')
+c('5.3', 'aliases-off', 'bits 16\n%define real 9\n%defalias alias real\n%aliases off\ndb real\n')
+c('5.3', 'cond-comma', 'bits 16\n%define f(a,b) a%,b\ndb f(1,2)\n')
+c('5.3', 'clear', 'bits 16\n%define a 1\n%clear\n%define a 2\ndb a\n')
+
+# ---- 5.4 字符串操作 -----------------------------------------------------
+c('5.4', 'strcat-comma', 'bits 16\n%strcat s "ab", "cd"\ndb s, 0\n')
+c('5.4', 'strcat-nocomma', 'bits 16\n%strcat s "ab" "cd"\ndb s, 0\n')
+c('5.4', 'strlen', 'bits 16\n%strlen n "abcd"\ndb n\n')
+c('5.4', 'substr-comma', 'bits 16\n%substr s "abcdef", 2, 3\ndb s, 0\n')
+c('5.4', 'substr-nocomma', 'bits 16\n%substr s "abcdef" 2,3\ndb s, 0\n')
+c('5.4', 'substr-default-len', 'bits 16\n%substr s "abcdef", 3\ndb s, 0\n')
+c('5.4', 'substr-negative-len', 'bits 16\n%substr s "abcdef", 2, -2\ndb s, 0\n')
+
+# ---- 5.5 预处理器函数 ---------------------------------------------------
+FNS = [
+    ('abs', 'db %abs(-3)'),
+    ('b2hs', 'dw %strlen(%b2hs(0x4142))'),
+    ('chr', 'db %chr(65)'),
+    ('cond', 'db %cond(1,7,8)'),
+    ('count', 'db %count(1,2,3)'),
+    ('eval', 'db %eval(1+2)'),
+    ('find', 'db %find(3,10,20,30)'),
+    ('hex', 'dw %hex(255)'),
+    ('hs2b', 'db %hs2b("4142")'),
+    ('num', 'db %strlen(%num(255))'),
+    ('null', 'db 1%null(,2)'),
+    ('ord', 'db %ord("A")'),
+    ('sel', 'db %sel(2,10,20,30)'),
+    ('selbits', 'db %selbits(1,2,4)'),
+    ('str', 'db %str(1,2), 0'),
+    ('strlen', 'db %strlen("abcd")'),
+    ('substr', 'db %substr("abcdef",2,3), 0'),
+    ('env', 'db %strlen(%env(PROBE_ENV)), 0'),
+    ('realpath', 'db %strlen(%realpath("a.asm"))'),
+    ('limit', 'db %strlen(%limit("rep")), 0'),
+    ('map', 'db %count(%map(%sel,:,3,7,8,9)), 0'),
+    ('tok', '%define t %tok("1,2")\ndb t'),
+]
+for n, body in FNS:
+    c('5.5', 'fn-' + n, 'bits 16\n' + body + '\n')
+for n, body in [('isdef', '%isdef(a) >= 1'), ('isidn', '%isidn(1,1)'),
+                ('isnum', '%isnum(12)'), ('isstr', '%isstr("x")')]:
+    c('5.5', 'is-' + n, 'bits 16\n%define a 1\n%if ' + body + '\ndb 1\n%endif\n')
+
+# ---- 5.6 多行宏 ---------------------------------------------------------
+c('5.6', 'overload', '%macro m 1\n db 0x%1\n%endmacro\n%macro m 2\n db 0x%1, 0x%2\n%endmacro\nbits 16\nm 1\nm 2,3\n')
+c('5.6', 'local-label', '%macro lp 0\n%%top:\n jmp %%top\n%endmacro\nbits 16\nlp\nlp\n')
+c('5.6', 'greedy-param', '%macro g 1+\n db %1\n%endmacro\nbits 16\ng 1,2,3\n')
+c('5.6', 'param-range', '%macro r 3\n db %{1:2}\n db %{3:2}\n%endmacro\nbits 16\nr 1,2,3\n')
+c('5.6', 'param-range-rev', '%macro r 3\n db %{3:2}\n%endmacro\nbits 16\nr 1,2,3\n')
+c('5.6', 'param-range-neg', '%macro r 3\n db %{-1:-1}\n%endmacro\nbits 16\nr 1,2,3\n')
+c('5.6', 'default-param', '%macro d 1-2 9\n db %1, %2\n%endmacro\nbits 16\nd 1\n')
+c('5.6', 'default-unbounded', '%macro d 1-* 9\n db %1\n%endmacro\nbits 16\nd 1,2,3\n')
+c('5.6', 'argc-zero', '%macro z 2\n db %0, %1, %2\n%endmacro\nbits 16\nz 5,6\n')
+c('5.6', 'double-zero', 'bits 16\nlab:\n%macro p 0\n db 1\n%endmacro\np\n')
+c('5.6', 'rotate', '%macro rot 3\n db %1\n %rotate 1\n db %1\n%endmacro\nbits 16\nrot 1,2,3\n')
+c('5.6', 'rotate-negative', '%macro rot 3\n db %1\n %rotate -1\n db %1\n%endmacro\nbits 16\nrot 1,2,3\n')
+c('5.6', 'param-join', '%macro j 2\n%1%2:\n%endmacro\nbits 16\nj la,bel\n db 1\n')
+c('5.6', 'condcode-invert', '%macro jc 1\n j%-1 %%skip\n nop\n%%skip:\n%endmacro\nbits 16\njc nz\n')
+c('5.6', 'condcode-check', '%macro jc 1\n j%+1 %%t\n%%t:\n%endmacro\nbits 16\njc z\n')
+c('5.6', 'nolist', '%macro q 1.nolist\n db %1\n%endmacro\nbits 16\nq 5\n')
+c('5.6', 'unmacro', '%macro u 0\n db 1\n%endmacro\n%unmacro u 0\nbits 16\ndb 2\n')
+c('5.6', 'unimacro', '%imacro u 0\n db 1\n%endmacro\n%unimacro u 0\nbits 16\ndb 2\n')
+c('5.6', 'exitmacro', '%macro e 0\n db 1\n %exitmacro\n db 2\n%endmacro\nbits 16\ne\n')
+
+# ---- 5.7 条件汇编 -------------------------------------------------------
+c('5.7', 'ifnidn', 'bits 16\n%ifnidn a,b\ndb 1\n%endif\n')
+c('5.7', 'iftoken', 'bits 16\n%iftoken 1\ndb 1\n%else\ndb 2\n%endif\n')
+c('5.7', 'ifempty', 'bits 16\n%ifempty\ndb 1\n%else\ndb 2\n%endif\n')
+c('5.7', 'ifdirective', 'bits 16\n%ifdirective %define\ndb 1\n%else\ndb 2\n%endif\n')
+c('5.7', 'ifusable', 'bits 16\n%ifusable fp\ndb 1\n%else\ndb 2\n%endif\n')
+c('5.7', 'ifusing', 'bits 16\n%use fp\n%ifusing fp\ndb 1\n%else\ndb 2\n%endif\n')
+c('5.7', 'iffile', 'bits 16\n%iffile "payload.bin"\ndb 1\n%else\ndb 2\n%endif\n',
+  {'payload.bin': b'\x01'})
+
+# ---- 5.8 %rep -----------------------------------------------------------
+c('5.8', 'rep-exitrep', 'bits 16\n%rep 5\n db 1\n %exitrep\n db 2\n%endrep\n')
+c('5.8', 'rep-nested', 'bits 16\n%rep 2\n %rep 2\n  db 7\n %endrep\n%endrep\n')
+
+# ---- 5.9 文件与依赖 -----------------------------------------------------
+c('5.9', 'include', '%include "inc1.inc"\nbits 16\ndb 9\n', {'inc1.inc': b'db 1,2\n'})
+c('5.9', 'pathsearch', 'bits 16\n%pathsearch p "inc1.inc"\ndb 3\n', {'inc1.inc': b'db 1,2\n'})
+c('5.9', 'depend', 'bits 16\n%depend "payload.bin"\ndb 1\n', {'payload.bin': b'\x01'})
+
+# ---- 5.10 上下文栈 ------------------------------------------------------
+c('5.10', 'push-pop', 'bits 16\n%push ctx1\ndb 1\n%pop\n')
+c('5.10', 'pop-name', 'bits 16\n%push a\n%pop a\ndb 1\n')
+c('5.10', 'ctx-label', 'bits 16\n%push c\n%$val equ 7\ndb %$val\n%pop\n')
+c('5.10', 'ctx-outer-label', 'bits 16\n%push a\n%$v equ 1\n%push b\ndb %$$v\n%pop\n%pop\n')
+c('5.10', 'ctx-macro', 'bits 16\n%push c\n%define %$loc 4\ndb %$loc\n%pop\n')
+c('5.10', 'repl', 'bits 16\n%push a\n%repl b\n%ifctx b\ndb 1\n%endif\n%pop\n')
+
+# ---- 5.11 栈帧 ---------------------------------------------------------
+c('5.11', 'arg', 'bits 32\n%push f\n%stacksize flat\n%arg x:dword\nmov eax, 0\n%pop\n')
+c('5.11', 'local', 'bits 32\n%push f\n%assign %$localsize 8\n%stacksize flat\n%local t:dword\nmov eax, 0\n%pop\n')
+
+# ---- 5.12 用户诊断 -----------------------------------------------------
+c('5.12', 'note', 'bits 16\n%note "hi"\ndb 1\n')
+
+# ---- 5.13 %pragma ------------------------------------------------------
+c('5.13', 'pragma-ignore', 'bits 16\n%pragma ignore whatever\ndb 1\n')
+c('5.13', 'pragma-preproc', 'bits 16\n%pragma preproc sane_empty_expansion\ndb 1\n')
+c('5.13', 'pragma-limit-rep', '%pragma limit rep 3\nbits 16\n%rep 2\ndb 1\n%endrep\n')
+
+# ---- 5.14 其他 ---------------------------------------------------------
+c('5.14', 'line-directive', '%line 100+1\nbits 16\ndb 1\n')
+c('5.14', 'env-bang', 'bits 16\ndb %strlen(%!PROBE_ENV), 0\n')
+
+# ---- 6.x 标准宏 --------------------------------------------------------
+for m in ['__?FILE?__', '__?LINE?__', '__?BITS?__', '__?PASS?__',
+          '__?OUTPUT_FORMAT?__', '__?DATE?__', '__?TIME?__',
+          '__?NASM_MAJOR?__', '__?NASM_VER?__', '__?NASM_LIMITS?__',
+          '__?LIST_OPTIONS?__', '__?SECT?__', '__?DEFAULT?__']:
+    c('6.x', 'stdmac-' + m.strip('_?').replace('?__', '').lower().replace('_', '-'),
+      'bits 32\n%%ifdef %s\ndb 1\n%%else\ndb 2\n%%endif\n' % m)
+c('6.x', 'struc-base', 'bits 16\nstruc pt, -40\n .x resd 1\nendstruc\ndd pt, pt.x, pt_size\n')
+c('6.x', 'alignb', 'bits 16\ndb 1\nalignb 4\ndb 2\n')
+c('6.x', 'sectalign', 'bits 16\nsectalign 16\ndb 1\n')
+c('6.x', 'align-two-args', 'bits 16\ndb 1\nalign 4, db 0x90\ndb 2\n')
+
+# ---- 7.x 标准宏包 -----------------------------------------------------
+for p in ['altreg', 'smartalign', 'fp', 'ifunc', 'masm', 'vtern']:
+    c('7.x', 'use-' + p, 'bits 16\n%%use %s\ndb 1\n' % p)
+
+# 期望标签：未登记者按 `same` 判。gap/diff 的字符串写清原因，便于与报告
+# docs/comparison/nasm-macro-gap-2026-11.md §3 的分块对照；修好一条就把
+# 整条删掉（脚本会在「实际已 same」时报错，逼你改）。
+EXPECT = {
+    # -- 5.3 单行宏 --
+    'define-num-modifier': 'gap:数值修饰符 `a=1+2` 未实现（PA006）',
+    'define-greedy-modifier': 'gap:`a+` 贪婪参数修饰符未实现（PP018）',
+    'define-mixed-overload': 'nasm_err',
+    'mref': 'gap:`%[...]` 宏引用展开未实现（PA002）',
+    'self-name': 'diff:`%?` 在宏体内原样输出（NASM 展开成宏名）',
+    'decl-name': 'diff:`%??` 在宏体内原样输出（NASM 展开成声明名）',
+    'star-self-name': 'diff:`%*?` 在宏体内原样输出（NASM 展开成大小写不敏感名）',
+    'star-decl-name': 'diff:`%*??` 在宏体内原样输出',
+    'idefstr': 'gap:`%idefstr` 未实现（PP070）',
+    'ideftok': 'gap:`%ideftok` 未实现（PP070）',
+    'defalias': 'gap:`%defalias` 未实现（PP070）',
+    'idefalias': 'gap:`%idefalias` 未实现（PP070）',
+    'undefalias': 'gap:`%undefalias` 未实现（PP070）',
+    'ifdefalias': 'gap:`%ifdefalias` 未实现（PP070）',
+    'aliases-off': 'gap:`%aliases on|off` 未实现（PP070）',
+    'cond-comma': 'gap:`,` 条件参数修饰符未实现（PA002）',
+    'clear': 'gap:`%clear` 未实现（PP070）',
+    # -- 5.4 字符串操作 --
+    'strcat-nocomma': 'gap:`%strcat` 只接受逗号分隔的参数（NASM 也接受空格分隔）',
+    'substr-nocomma': 'gap:`%substr` 只接受逗号分隔的参数（PP060）',
+    'substr-default-len': 'diff:`%substr` 缺省长度：指令版应为 1（tatum 取「到末尾」）',
+    'substr-negative-len': 'gap:`%substr` 负长度未实现（PP065）',
+    # -- 5.5 预处理器函数 --
+    'fn-abs': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-b2hs': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-chr': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-cond': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-count': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-eval': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-find': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-hex': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-hs2b': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-num': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-null': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-ord': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-sel': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-selbits': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-strlen': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-substr': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-env': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-realpath': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-limit': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-map': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'fn-tok': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
+    'is-isdef': 'gap:`%is*()` 谓词族未实现（EX008）',
+    'is-isidn': 'gap:`%is*()` 谓词族未实现（EX008）',
+    'is-isnum': 'gap:`%is*()` 谓词族未实现（EX008）',
+    'is-isstr': 'gap:`%is*()` 谓词族未实现（EX008）',
+    # -- 5.6 多行宏 --
+    'greedy-param': 'gap:`%macro NAME 1+` 贪婪参数未实现（PP015）',
+    'param-range': 'gap:`%{1:2}` 参数范围未实现（PA002）',
+    'param-range-rev': 'gap:`%{1:2}` 参数范围未实现（PA002）',
+    'param-range-neg': 'gap:`%{-1:-1}` 负参数号未实现（PA002）',
+    'default-unbounded': 'gap:`1-*` 无上界范围未实现（PP012）',
+    'condcode-invert': 'gap:`%-1` 条件码反转未实现（PA002）',
+    'condcode-check': 'gap:`%+1` 条件码校验未实现（拼接成 `j1` → AS121）',
+    'unimacro': 'gap:`%unimacro` 未实现（PP070）',
+    # -- 5.7 条件汇编 --
+    'ifdirective': 'gap:`%ifdirective` 未实现（PP070）',
+    'ifusable': 'gap:`%ifusable` 未实现（PP070）',
+    'ifusing': 'gap:`%ifusing` 未实现（PP070）',
+    'iffile': 'gap:`%iffile` 未实现（PP070）',
+    # -- 5.10 上下文栈 --
+    'pop-name': 'gap:`%pop NAME` 带名校验未实现（PP045）',
+    'ctx-label': 'gap:`%$name` 上下文局部名未实现（PP070）',
+    'ctx-outer-label': 'gap:`%$$name` 外层上下文名未实现（PP070）',
+    'ctx-macro': 'gap:上下文局部宏名（`%define %$loc`）未实现（PP008）',
+    # -- 5.11 栈帧 --
+    'arg': 'gap:`%stacksize`/`%arg` 未实现（PP070）',
+    'local': 'gap:`%local` 与 `%$localsize` 未实现（PP008）',
+    # -- 5.12 用户诊断 --
+    'note': 'gap:`%note` 未实现（PP070）',
+    # -- 5.13 %pragma --
+    'pragma-ignore': 'gap:`%pragma` 未实现（PP070）',
+    'pragma-preproc': 'gap:`%pragma` 未实现（PP070）',
+    'pragma-limit-rep': 'gap:`%pragma` 未实现（PP070）',
+    # -- 5.14 其他 --
+    'line-directive': 'gap:`%line` 未实现（PP070）',
+    'env-bang': 'gap:`%!ENV` 未实现（PA002）',
+    # -- 6.x 标准宏 --
+    'stdmac-file': 'diff:`__?FILE?__` 未定义（NASM 有，13 个内置宏全缺）',
+    'stdmac-line': 'diff:`__?LINE?__` 未定义',
+    'stdmac-bits': 'diff:`__?BITS?__` 未定义',
+    'stdmac-pass': 'diff:`__?PASS?__` 未定义',
+    'stdmac-output-format': 'diff:`__?OUTPUT_FORMAT?__` 未定义',
+    'stdmac-date': 'diff:`__?DATE?__` 未定义',
+    'stdmac-time': 'diff:`__?TIME?__` 未定义',
+    'stdmac-nasm-major': 'diff:`__?NASM_MAJOR?__` 未定义',
+    'stdmac-nasm-ver': 'diff:`__?NASM_VER?__` 未定义',
+    'stdmac-nasm-limits': 'diff:`__?NASM_LIMITS?__` 未定义',
+    'stdmac-list-options': 'diff:`__?LIST_OPTIONS?__` 未定义',
+    'stdmac-sect': 'diff:`__?SECT?__` 未定义',
+    'stdmac-default': 'diff:`__?DEFAULT?__` 未定义',
+    'struc-base': 'gap:`struc NAME, base` 的第二参数被拒（AS244，见 TC-109 勘误）',
+    'alignb': 'gap:`alignb` 未实现（AS121）',
+    'sectalign': 'gap:`sectalign` 未实现（AS121）',
+    # -- 7.x 标准宏包 --
+    'use-altreg': 'gap:`%use` 与 altreg 宏包未实现（PP070）',
+    'use-smartalign': 'gap:`%use` 与 smartalign 宏包未实现（PP070）',
+    'use-fp': 'gap:`%use` 与 fp 宏包未实现（PP070）',
+    'use-ifunc': 'gap:`%use` 与 ifunc 宏包未实现（PP070）',
+    'use-masm': 'gap:`%use` 与 masm 宏包未实现（PP070）',
+    'use-vtern': 'gap:`%use` 与 vtern 宏包未实现（PP070）',
+}
+
+
+def run(cmd, cwd, env):
+    try:
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                           errors='replace', env=env, timeout=30)
+    except subprocess.TimeoutExpired:
+        return 99, 'TIMEOUT'
+    return p.returncode, (p.stdout or '') + (p.stderr or '')
+
+
+def first_error(text):
+    for line in text.splitlines():
+        if 'error' in line:
+            return line.strip()
+    return (text.strip().splitlines() or [''])[0]
+
+
+def classify(rc_n, rc_t, same):
+    if rc_n == 99 or rc_t == 99:
+        return 'timeout'
+    if rc_n != 0:
+        return 'nasm_err'
+    if rc_t != 0:
+        return 'tatum_err'
+    return 'same' if same else 'bytes_diff'
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tatum', required=True)
+    ap.add_argument('--nasm', default=None)
+    ap.add_argument('--syntax', default='nasm')
+    ap.add_argument('--filter', default=None)
+    ap.add_argument('--sections', default=None,
+                    help='逗号分隔的章节前缀，如 5.3,5.5')
+    ap.add_argument('--verbose', action='store_true')
+    a = ap.parse_args()
+
+    nasm = a.nasm or shutil.which('nasm')
+    if not nasm:
+        print('SKIP: 找不到 nasm（--nasm 指定或放进 PATH）')
+        return 77
+    if not os.path.isfile(a.tatum):
+        print('SKIP: 找不到 tatum: %s' % a.tatum)
+        return 77
+
+    secs = tuple(a.sections.split(',')) if a.sections else None
+    env = dict(os.environ)
+    # `fn-env` / `env-bang` 两条要读环境变量；给个固定值免得随机器漂。
+    env['PROBE_ENV'] = 'hi'
+    root = tempfile.mkdtemp(prefix='tatum-nasm-macro-')
+    rows = []
+    bad = 0
+    try:
+        for sec, name, src, extra in CASES:
+            if a.filter and a.filter not in name:
+                continue
+            if secs and not sec.startswith(secs):
+                continue
+            d = os.path.join(root, name)
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, 'a.asm'), 'w',
+                      encoding='utf-8', newline='\n') as f:
+                f.write(src)
+            for fn, data in extra.items():
+                with open(os.path.join(d, fn), 'wb') as f:
+                    f.write(data)
+            rc_n, out_n = run([nasm, '-f', 'bin', '-o', 'a.bin', 'a.asm'], d, env)
+            rc_t, out_t = run([a.tatum, '--no-config', '--frontend=asm',
+                               '--syntax', a.syntax,
+                               '-f', 'bin', '-o', 't.bin', 'a.asm'], d, env)
+            same = False
+            nb = tb = b''
+            if rc_n == 0 and rc_t == 0:
+                with open(os.path.join(d, 'a.bin'), 'rb') as f:
+                    nb = f.read()
+                with open(os.path.join(d, 't.bin'), 'rb') as f:
+                    tb = f.read()
+                same = nb == tb
+
+            want = EXPECT.get(name, 'same')
+            want_kind = want.split(':', 1)[0]
+            got = classify(rc_n, rc_t, same)
+            # 统计用原始类别；got 之后会被人读的提示语改写（「已补上，请更新
+            # EXPECT」），拿它计数会把同一档算漏，汇总就成了假数。
+            raw = got
+            # gap 只要求「nasm 过、tatum 拒」，diff 只要求「两侧都过但字节
+            # 不同」。任一情况被修掉，标签必须同步——判失败，不静默通过。
+            if want.startswith('gap:'):
+                ok = (got == 'tatum_err')
+                if got == 'same':
+                    got = 'same（gap 已补上，请更新 EXPECT）'
+            elif want.startswith('diff:'):
+                ok = (got == 'bytes_diff')
+                if got == 'same':
+                    got = 'same（diff 已消除，请更新 EXPECT）'
+            else:
+                ok = (got == want_kind)
+            if not ok:
+                bad += 1
+            note = ''
+            if rc_n != 0:
+                note = 'nasm: ' + first_error(out_n)[:70]
+            elif rc_t != 0:
+                note = 'tatum: ' + first_error(out_t)[:70]
+            elif got == 'bytes_diff':
+                note = 'n=%s t=%s' % (nb.hex()[:16], tb.hex()[:16])
+            rows.append((sec, name, got, raw, want, ok, note))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    if not a.filter or a.verbose:
+        print('%-6s %-24s %-9s %-9s %-4s %s'
+              % ('sect', 'case', 'got', 'expect', 'ok', 'note'))
+        for sec, name, got, raw, want, ok, note in rows:
+            print('%-6s %-24s %-9s %-9s %-4s %s'
+                  % (sec, name, got, want.split(':', 1)[0],
+                     'yes' if ok else 'NO', note))
+
+    # 按章节小结：缺口清空的进度就是这么看的（TC-111～117 逐卡往下压）。
+    stats = {}
+    for sec, name, got, raw, want, ok, note in rows:
+        s = stats.setdefault(sec, {'total': 0, 'same': 0, 'gap': 0,
+                                   'diff': 0, 'err': 0, 'bad': 0})
+        s['total'] += 1
+        if raw == 'same':
+            s['same'] += 1
+        elif raw == 'bytes_diff':
+            s['diff'] += 1
+        elif raw in ('tatum_err', 'timeout'):
+            s['gap'] += 1
+        else:
+            s['err'] += 1
+        if not ok:
+            s['bad'] += 1
+    print('\n%-6s %-6s %-5s %-5s %-5s' % ('sect', 'total', 'same', 'diff', 'gap'))
+    for sec in sorted(stats):
+        s = stats[sec]
+        print('%-6s %-6d %-5d %-5d %-5d'
+              % (sec, s['total'], s['same'], s['diff'], s['gap']))
+    n_same = sum(1 for r in rows if r[3] == 'same')
+    n_diff = sum(1 for r in rows if r[3] == 'bytes_diff')
+    n_gap = sum(1 for r in rows if r[3] in ('tatum_err', 'timeout'))
+    print('\n%d 条：逐字节相同 %d，静默字节差 %d，tatum 拒收 %d，与 EXPECT 不符 %d'
+          % (len(rows), n_same, n_diff, n_gap, bad))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

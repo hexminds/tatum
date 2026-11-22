@@ -2217,17 +2217,25 @@ tatum_case_descr(
 tatum_case_descr(
     NAME nasm_syntax_matrix
     GROUP "检查脚本"
-    PURPOSE "NASM 方言逐条对照：对 56 条 NASM 写法（覆盖 ADR-0074 D2 的词法规则与 D3 的伪指令，外加括号分组、NOTBASE 的 base/index 互换、VEX 可省略操作数、整型数据伪指令里的浮点字面量），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝，原因对应 ADR-0074 §4.2 的登记项）"
+    PURPOSE "NASM 方言逐条对照：对 67 条 NASM 写法（覆盖 ADR-0074 D2 的词法规则与 D3 的伪指令，外加 struc 一族、括号分组、NOTBASE 的 base/index 互换、VEX 可省略操作数、整型数据伪指令里的浮点字面量），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝，原因对应 ADR-0074 §4.2 的登记项）、diff:<原因>（两边都通过但字节不同）"
     CONDITIONS "tests/compare_nasm/nasm_syntax_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录"
-    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（当前 52 条 NASM 通过、47 条逐字节相同、5 条登记为已知缺口）；失败：某条实际类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），stderr 给出用例名、期望类别与两侧诊断首行"
+    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（当前 58 条 NASM 通过、52 条逐字节相同、5 条登记为已知缺口 + 1 条登记为字节差）；失败：某条实际类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），输出给出用例名、实际/期望类别与两侧诊断首行"
+)
+
+tatum_case_descr(
+    NAME nasm_macro_matrix
+    GROUP "检查脚本"
+    PURPOSE "NASM 宏/预处理器逐条对照：对 130 条用例（按 NASM 3.02 手册第 5 章预处理器的 5.1–5.14 节、第 6 章标准宏、第 7 章标准宏包分节），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝）、diff:<原因>（两边都通过但字节不同，属静默偏差，比 gap 危险）"
+    CONDITIONS "tests/compare_nasm/nasm_macro_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录；需要环境变量的两条用例（%env、%!ENV）由脚本自行设置 PROBE_ENV"
+    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（当前 38 条逐字节相同、18 条登记为静默字节差、73 条登记为 tatum 拒收，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
 )
 
 tatum_case_descr(
     NAME nasm_corpus_syntax
     GROUP "检查脚本"
-    PURPOSE "语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（当前只剩用到 struc 的 jchuff-sse2 两个），缺口补上而条目没删也算失败"
+    PURPOSE "语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（TC-109 后已清空，机制保留），缺口补上而条目没删也算失败"
     CONDITIONS "tools/corpus/nasm_syntax_corpus.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 或语料目录缺失时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录，单次约 1 分钟"
-    RESULTS "通过：退出码 0，eligible 的每个文件要么逐字节相同、要么在 KNOWN_GAP 里登记（当前 69 通过 + 2 已知缺口）；失败：出现未登记的文件失败（tatum 报错、节集合不同或字节不同），或某文件已能编过却仍登记为缺口，输出给出文件名、诊断码与首个错误"
+    RESULTS "通过：退出码 0，eligible 的每个文件要么逐字节相同、要么在 KNOWN_GAP 里登记（当前 71/71 逐字节相同）；失败：出现未登记的文件失败（tatum 报错、节集合不同或字节不同），或某文件已能编过却仍登记为缺口，输出给出文件名、诊断码与首个错误"
 )
 
 tatum_case_descr(

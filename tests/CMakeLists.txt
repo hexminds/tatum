@@ -51,6 +51,17 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(nasm_syntax_matrix PROPERTIES SKIP_RETURN_CODE 77)
 
+    # NASM 宏/预处理器逐条对照（ADR-0074 §5.1 的宏层）：130 条用例按 NASM
+    # 3.02 手册第 5/6/7 章组织，判据同样是产物逐字节相同。EXPECT 表登记了
+    # 缺口的类别与原因（gap:/diff:），缺口补上后必须同步改标签，否则本用例
+    # 失败——防漂移的设计与上面两条一致。取证脚本
+    # tools/probes/nasm_macro_compat.py 复用同一张用例表（只报实际、不判定）。
+    add_test(NAME nasm_macro_matrix
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/nasm_macro_matrix.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(nasm_macro_matrix PROPERTIES SKIP_RETURN_CODE 77)
+
     # 语料端到端（ADR-0074 §5.2）：入库的 NASM 语料（libjpeg-turbo SIMD，
     # 71 个可独立汇编的文件）直接交给 tatum --syntax=nasm，按 SHF_ALLOC
     # PROGBITS 节字节与 nasm 比。NASM 自己也编不过的片段文件不进分母；
