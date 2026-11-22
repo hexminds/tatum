@@ -380,6 +380,7 @@ Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
     m->n_lines = 0;
     m->min_params = nparams;
     m->max_params = nparams;
+    m->greedy = false;
     m->defaults = NULL;
     m->n_defaults = 0;
     return m;

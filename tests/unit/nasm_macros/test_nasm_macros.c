@@ -192,14 +192,17 @@ static void run_tests(void) {
 
     /* 来源：nasm/test/macro-defaults.asm（改写）
      * 隐藏特性：%0 是顶层逗号分隔的实参个数；空格分隔的多个记号仍算
-     * 一个实参；缺省位置按默认值补齐（1-2 a）。 */
+     * 一个实参；缺省位置按默认值补齐（1-2 a）。
+     * `%0` 的口径按 nasm 3.02 实测（ADR-0076 D3）：补齐到
+     * `min + 默认值个数`，所以 `mmac_one one` 的 `%0` 是 **2** 而不是 1
+     * （`nasm -E` 出 `db 2,one,a`）。旧断言 `db 1,one,a` 是补齐前的口径。 */
     run_ok("%macro mmac_one 1-2 a\n"
            "db %0,%1,%2\n"
            "%endmacro\n"
            "mmac_one one\n"
            "mmac_one one two\n",
-           "db 1,one,a\n"
-           "db 1,one two,a\n");
+           "db 2,one,a\n"
+           "db 2,one two,a\n");
 
     /* 来源：nasm/test/macro-defaults.asm（改写）
      * 隐藏特性：默认值按"已就位实参"代入，因此可引用更早的 %1。 */
@@ -260,26 +263,29 @@ static void run_tests(void) {
            "db 2,\n");
 
     /* 来源：nasm/test/emptyarg.asm（改写）
-     * 隐藏特性：1-5 def2,...,def5 逐个补齐缺省位；给出的实参优先。 */
+     * 隐藏特性：1-5 def2,...,def5 逐个补齐缺省位；给出的实参优先。
+     * `%0` 按 ADR-0076 D3 取补齐后的个数：两者都是
+     * `min(1) + 4 个默认值` = 5（nasm 3.02 实测）。 */
     run_ok("%macro defargs 1-5 def2,def3,def4,def5\n"
            "db %0,%1,%2,%3,%4,%5\n"
            "%endmacro\n"
            "defargs one\n"
            "defargs one,two\n",
-           "db 1,one,def2,def3,def4,def5\n"
-           "db 2,one,two,def3,def4,def5\n");
+           "db 5,one,def2,def3,def4,def5\n"
+           "db 5,one,two,def3,def4,def5\n");
 
     /* 来源：nasm/test/macro-defaults.asm（改写）
-     * 隐藏特性：默认值参与 %rotate；0 个实参时 %0 为 0、%1/%2 均为
-     * 默认值。 */
+     * 隐藏特性：默认值参与 %rotate；0 个实参时 `%1`/`%2` 均为默认值。
+     * `%0` 按 ADR-0076 D3 恒为 `0 + 2 个默认值` = 2（nasm 3.02 的
+     * `nasm -E` 出 `db 2,x,y`），不再随传入个数变化。 */
     run_ok("%macro e 0-2 x,y\n"
            "db %0,%1,%2\n"
            "%endmacro\n"
            "e\n"
            "e 1\n"
            "e 1,2\n",
-           "db 0,x,y\n"
-           "db 1,1,y\n"
+           "db 2,x,y\n"
+           "db 2,1,y\n"
            "db 2,1,2\n");
 
     /* 来源：nasm/test/emptyarg.asm（改写）

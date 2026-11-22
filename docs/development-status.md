@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.82
+version: 1.83
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,27 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+74. **2026-11-23 多行宏参数规格对齐 NASM，宏矩阵 `same` 63 → 77（TC-112 / ADR-0076）**：
+    5.6 节剩下 8 条 `gap` 一次清零，并在写卡时对拍出**第 9 处**偏差（矩阵
+    没覆盖）：带默认值时 `%0` 的口径。落地内容——`MIN+` 贪婪（最后一个
+    形参吸收剩余实参、`argc = min`）、`MIN-*` 无上界（`max_params = INT_MAX`
+    复用重载匹配与 overlap 检查）、`%{A:B}`/`%{A}` 范围（正/反向、负索引
+    按补齐后个数、越界报 `PP077`）、`%+N`/`%-N` 条件码校验与反转（15 对
+    反向表，`pe↔po` / `nae→ae` / `na→a` 三处不能按「加/去 n」推，非条件码
+    报 `PP078`）、`%unimacro`（与 `%unmacro` 同语义）。
+    **破坏性一处**：默认值补齐改为「补到 `min + 默认值个数`」（截断到
+    `max`），`%0` 取补齐后个数——`%macro r 1-3 7` 调 `r 5` 时 `%0` 是 **2**
+    （原先 1、且补到 `max_params`）。三处既有断言（`test_nasm_macros` 两组、
+    `test_directives` 两组、`macro_range`/`macro_default_expr` 两条 golden）
+    按 nasm 3.02 实测改写。
+    矩阵 **136 条 63 same / 13 diff / 59 gap** → **142 条 77 same / 13 diff /
+    51 gap**（新增 6 条钉住新口径、删 8 条登记项），5.6 节 **25 条 25 same**。
+    CTest **280**（不变）、`unit_tests.py` **268**（不变）、诊断码 **451 → 453**
+    （覆盖 **696 → 704**）、ADR **75 → 76**、受控文档 **130** 份。
+    一处回归与一处坑记在 ADR-0076 §6：`%N` 在「补齐不补到 `max`」之后会
+    索引到实参数组之外（语料 `jchuff-sse2.asm` 直接段错误），守卫要按
+    `mf->args.n` 而不是 `actual_nargs`（默认值解析期间后者还是旧值）。
 
 73. **2026-11-23 单行宏机制补齐，宏矩阵 `same` 38 → 63（TC-111 / ADR-0075）**：
     TC-110 把 130 条宏/预处理器证据钉成门禁后，本轮清掉其中**静默错字节**与
@@ -2704,8 +2725,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 129 份（`check_docs.py` 实测）；2448 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 75 条（另有 1 份模板） |
-| 诊断错误码 | **451** 个（`AS`247 / `PP`76 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **696/696（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 受控文档 | 130 份（`check_docs.py` 实测）；2467 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 76 条（另有 1 份模板） |
+| 诊断错误码 | **453** 个（`AS`247 / `PP`78 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **704/704（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

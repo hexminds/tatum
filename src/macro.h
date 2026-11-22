@@ -39,7 +39,9 @@ typedef struct {
     size_t   n_lines;
     /* 仅 MK_MULTI：允许的实参个数范围（精确形式时 min == max） */
     int      min_params;
-    int      max_params;
+    int      max_params;   /* 无上界（`MIN-*` / `MIN+`）时为 INT_MAX */
+    /* 仅 MK_MULTI：`MIN+` 贪婪形参——最后一个形参吸收剩余实参（ADR-0076 D2） */
+    bool     greedy;
     /* 仅 MK_MULTI：可选参数默认值，按 MIN+1 起的参数位置顺序对应 */
     TokVec  *defaults;
     size_t   n_defaults;

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.89
+version: 0.90
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -1215,7 +1215,9 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 
 宏层（手册第 5 章）的对齐现状不在本表：`%substr` 取 NASM 口径后，`%[...]`/
 自名/条件逗号/别名族均与 NASM 逐字节相同（`tests/compare_nasm/nasm_macro_matrix.py`
-的 5.3、5.4 两节），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
+的 5.3、5.4 两节）；多行宏参数的 `MIN+` 贪婪、`MIN-*` 无上界、
+`%{A:B}` 范围、`%+N`/`%-N` 条件码与 `%unimacro` 也已对齐（5.6 节，
+ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`incbin`、
 `default rel|abs`、`[es:di]` 括号内段超越、`global sym:function`（对象格式）、

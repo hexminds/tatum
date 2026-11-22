@@ -140,6 +140,12 @@ c('5.6', 'condcode-check', '%macro jc 1\n j%+1 %%t\n%%t:\n%endmacro\nbits 16\njc
 c('5.6', 'nolist', '%macro q 1.nolist\n db %1\n%endmacro\nbits 16\nq 5\n')
 c('5.6', 'unmacro', '%macro u 0\n db 1\n%endmacro\n%unmacro u 0\nbits 16\ndb 2\n')
 c('5.6', 'unimacro', '%imacro u 0\n db 1\n%endmacro\n%unimacro u 0\nbits 16\ndb 2\n')
+c('5.6', 'default-fill-zero', '%macro r 1-3 7\n db %0\n%endmacro\nbits 16\nr 5\n')
+c('5.6', 'default-unbounded-fill', '%macro d 1-* 9\n db %0, %2\n%endmacro\nbits 16\nd 1\n')
+c('5.6', 'greedy-two', '%macro t 2+\n db %0, %1, %2\n%endmacro\nbits 16\nt 1,2,3,4\n')
+c('5.6', 'param-range-single', '%macro r 3\n db %{1}, %{2}\n%endmacro\nbits 16\nr 5,6,7\n')
+c('5.6', 'condcode-invert-e', '%macro jc 1\n j%-1 %%t\n nop\n%%t:\n%endmacro\nbits 16\njc e\njc pe\n')
+c('5.6', 'unimacro-case', '%imacro U 0\n db 1\n%endmacro\n%unimacro u 0\nbits 16\ndb 2\n')
 c('5.6', 'exitmacro', '%macro e 0\n db 1\n %exitmacro\n db 2\n%endmacro\nbits 16\ne\n')
 
 # ---- 5.7 条件汇编 -------------------------------------------------------
@@ -239,15 +245,9 @@ EXPECT = {
     'is-isidn': 'gap:`%is*()` 谓词族未实现（EX008）',
     'is-isnum': 'gap:`%is*()` 谓词族未实现（EX008）',
     'is-isstr': 'gap:`%is*()` 谓词族未实现（EX008）',
-    # -- 5.6 多行宏 --
-    'greedy-param': 'gap:`%macro NAME 1+` 贪婪参数未实现（PP015）',
-    'param-range': 'gap:`%{1:2}` 参数范围未实现（PA002）',
-    'param-range-rev': 'gap:`%{1:2}` 参数范围未实现（PA002）',
-    'param-range-neg': 'gap:`%{-1:-1}` 负参数号未实现（PA002）',
-    'default-unbounded': 'gap:`1-*` 无上界范围未实现（PP012）',
-    'condcode-invert': 'gap:`%-1` 条件码反转未实现（PA002）',
-    'condcode-check': 'gap:`%+1` 条件码校验未实现（拼接成 `j1` → AS121）',
-    'unimacro': 'gap:`%unimacro` 未实现（PP070）',
+    # -- 5.6 多行宏 --（TC-112 已补齐：`MIN+` 贪婪、`MIN-*` 无上界、
+    #    `%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`、
+    #    默认值补齐口径）
     # -- 5.7 条件汇编 --
     'ifdirective': 'gap:`%ifdirective` 未实现（PP070）',
     'ifusable': 'gap:`%ifusable` 未实现（PP070）',

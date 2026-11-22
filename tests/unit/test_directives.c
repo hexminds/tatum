@@ -789,15 +789,16 @@ static void run_tests(void) {
             "%endmacro without matching %macro", 1);
 
     /* 隐藏特性：范围形式 MIN-MAX 与默认值按位置对应（第 k 个缺省取列表第
-     * k-min 项）；%0 是实际传入个数（含空实参）。 */
+     * k-min 项）；%0 是**补齐后**的个数（`min + 默认值个数`，ADR-0076 D3 —
+     * nasm 3.02 的 `nasm -E` 对 `opt 1` 出 `db 3, 1, 30, 40`）。 */
     run_ok("%macro opt 1-3 30,40\n"
            "db %0, %1, %2, %3\n"
            "%endmacro\n"
            "opt 1\n"
            "opt 1, 2\n"
            "opt 1, 2, 3\n",
-           "db 1, 1, 30, 40\n"
-           "db 2, 1, 2, 40\n"
+           "db 3, 1, 30, 40\n"
+           "db 3, 1, 2, 40\n"
            "db 3, 1, 2, 3\n");
 
     /* 隐藏特性：默认值中的 %N 按已就位实参解析（可引用更早的参数）。 */
@@ -805,7 +806,7 @@ static void run_tests(void) {
            "db %0, %1, %2\n"
            "%endmacro\n"
            "two 5\n",
-           "db 1, 5, 5\n");
+           "db 2, 5, 5\n");
 
     /* 隐藏特性：实参个数不在声明范围内时报错（范围形式给出区间）。 */
     run_err("%macro opt 1-3\n"
