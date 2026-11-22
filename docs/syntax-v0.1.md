@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.84
+version: 0.85
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -19,7 +19,8 @@ source_of_truth: true
 >
 > 本文描述 `exp/modern-macro` 分支上的目标语言。仓库同时保留 `%` 前缀的
 > 宏预处理器（见 `docs/keywords.md`），两者互相独立；新语言前端需显式
-> 指定 `--frontend=lang`，默认把程序汇编为 flat binary，`--emit-asm`
+> 指定 `--frontend=lang`（输入须已展开），默认前端是 `asm`——一条命令
+> 走完宏替换与汇编、默认把程序汇编为 flat binary（ADR-0072），`--emit-asm`
 > 输出语句 IR 的规范化文本（诊断转储）。
 >
 > 本文只记录已经确定的设计；尚未确定的部分集中列在第 11 节，并以
@@ -1125,7 +1126,7 @@ symbol            refs
 
 #### 9.5.2 预处理清单格式
 
-`--frontend=preproc`（默认前端）的 `-l` 输出**预处理清单**（ADR-0070）。
+`--frontend=preproc`（`-E` 也是它）的 `-l` 输出**预处理清单**（ADR-0070）。
 它只描述预处理阶段的事实：**没有段内地址、没有机器码字节、没有符号与
 交叉引用**——那些要等汇编阶段才有，编不出来就不假装给。
 

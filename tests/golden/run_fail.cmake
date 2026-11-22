@@ -14,6 +14,15 @@
 if(NOT DEFINED ARGS)
     set(ARGS "")
 endif()
+# ADR-0072 起默认前端是 asm；本套负向用例绝大多数钉的是预处理阶段的诊断。
+# ARGS 里没点名前端或执行模式时补 --frontend=preproc，点名了就交给用例。
+if(NOT ARGS MATCHES "--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm|(^| )-a( |$)|(^| )-E( |$)")
+    if(ARGS STREQUAL "")
+        set(ARGS "--frontend=preproc")
+    else()
+        set(ARGS "--frontend=preproc;${ARGS}")
+    endif()
+endif()
 if(NOT DEFINED NO_CASE)
     set(NO_CASE "")
 endif()

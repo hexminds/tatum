@@ -1,5 +1,7 @@
 # 运行 tatum 处理 CASE，输出与 EXPECTED 比较（行尾归一化后按文本比较）。
-# 可选：ARGS（额外命令行参数，如 -I 目录或 -D 定义）。
+# 可选：ARGS（额外命令行参数，如 -I 目录或 -D 定义）。ARGS 未点名前端或
+#        执行模式时，本脚本补 --frontend=preproc（ADR-0072 D7：默认前端已是 asm，
+#        而这套用例比较的是预处理文本）。
 # 可选：ARGS_POST（置于操作数之后的参数，用于验证 GNU 排列语义）。
 # 可选：USE_STDIN（非空时以 "-" 作为输入，CASE 内容经标准输入传入）。
 # 可选：NORMALIZE（路径前缀，实际/期望输出中的该前缀替换为 <root>）。
@@ -14,6 +16,16 @@
 #       副产物文件）。
 if(NOT DEFINED ARGS)
     set(ARGS "")
+endif()
+# ADR-0072 起默认前端是 asm（出产物），而本套 golden 比较的是**预处理文本**。
+# ARGS 里没点名前端或执行模式时显式补 --frontend=preproc；点名了就完全交给
+# 用例（--frontend / -a / -E / --emit-asm / --dump-tokens / --disasm）。
+if(NOT ARGS MATCHES "--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm|(^| )-a( |$)|(^| )-E( |$)")
+    if(ARGS STREQUAL "")
+        set(ARGS "--frontend=preproc")
+    else()
+        set(ARGS "--frontend=preproc;${ARGS}")
+    endif()
 endif()
 if(NOT DEFINED HEX)
     set(HEX "")

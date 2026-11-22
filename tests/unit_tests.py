@@ -141,6 +141,19 @@ def _normalize_line_endings(text: str) -> str:
     """把 CRLF 统一转为 LF，行尾归一化。"""
     return text.replace("\r\n", "\n")
 
+# 这些参数一旦出现，说明调用方自己选定了前端或执行模式；断言「比预处理文本」
+# 的助手与 golden 生成器据此决定是否补 `-E` / `--frontend=preproc`
+# （ADR-0072 D7：默认前端已翻到 asm）。
+MODE_ARGS = (
+    "-E",
+    "--preprocess",
+    "-a",
+    "--assemble",
+    "--emit-asm",
+    "--dump-tokens",
+    "--disasm",
+)
+
 
 def _read_normalized_text(path: Path) -> str:
     """读取文件并归一化行尾。"""
@@ -159,11 +172,22 @@ def _file_to_hex(path: Path) -> str:
 
 
 class TatumTestCase(unittest.TestCase):
-    """黑盒测试基类：经 stdin 送入源码，捕获 stdout/stderr。"""
+    """黑盒测试基类：经 stdin 送入源码，捕获 stdout/stderr。
+
+    ADR-0072 起默认前端是 `asm`（出产物），而本助手的语义是「比预处理
+    文本」，因此默认补一个 `-E`；调用方自己点名了前端或模式（下列参数）时
+    不再补——那说明这条用例要测的就是那条路径。
+    """
+
+    _MODE_ARGS = MODE_ARGS
 
     def run_tatum(self, source: str, *args: str) -> subprocess.CompletedProcess:
         assert BINARY is not None, "BINARY 未初始化"
-        cmd = [BINARY, "--no-config", *args, "-"]
+        explicit = any(
+            a in self._MODE_ARGS or a.startswith("--frontend") for a in args
+        )
+        prefix = () if explicit else ("-E",)
+        cmd = [BINARY, "--no-config", *prefix, *args, "-"]
         return subprocess.run(
             cmd,
             input=source,
@@ -396,9 +420,9 @@ class TestListing(TatumTestCase):
         return proc, lst
 
     def test_preproc_listing_written(self):
-        """默认前端（preproc）给 -l 就出清单，头部是预处理清单标识。"""
+        """--frontend=preproc 给 -l 就出清单，头部是预处理清单标识。"""
         with tempfile.TemporaryDirectory() as d:
-            proc, lst = self._run_file(d, "    db 1\n")
+            proc, lst = self._run_file(d, "    db 1\n", "--frontend=preproc")
             self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
             self.assertTrue(lst.exists(), "清单文件没有生成")
             text = lst.read_text(encoding="utf-8")
@@ -414,7 +438,7 @@ class TestListing(TatumTestCase):
     def test_list_not_written_on_failure(self):
         """预处理失败时不产出清单（ADR-0070 D5）。"""
         with tempfile.TemporaryDirectory() as d:
-            proc, lst = self._run_file(d, "%error boom\n")
+            proc, lst = self._run_file(d, "%error boom\n", "--frontend=preproc")
             self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
             self.assertFalse(lst.exists(), "失败的运行留下了清单文件")
 
@@ -446,20 +470,28 @@ class TestAssemble(TatumTestCase):
         )
         return proc, src
 
-    def test_preprocess_flag_matches_default(self):
-        """-E 与不给 --frontend 的输出逐字节相同（只是把默认行为说出来）。"""
+    def test_preprocess_flag_matches_preproc_frontend(self):
+        """-E 与 --frontend=preproc 逐字节相同（同一件事的两种写法）。"""
         with tempfile.TemporaryDirectory() as d:
-            plain, src = self._run_src(d)
-            self.assertEqual(plain.returncode, 0, "stderr:\n%s" % plain.stderr)
-            explicit = subprocess.run(
+            src = Path(d) / "case.tasm"
+            src.write_text(self.SRC, encoding="utf-8")
+            short = subprocess.run(
                 [BINARY, "--no-config", "-E", str(src)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
             )
-            self.assertEqual(explicit.returncode, 0, "stderr:\n%s" % explicit.stderr)
-            self.assertEqual(plain.stdout, explicit.stdout)
+            self.assertEqual(short.returncode, 0, "stderr:\n%s" % short.stderr)
+            long = subprocess.run(
+                [BINARY, "--no-config", "--frontend=preproc", str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(long.returncode, 0, "stderr:\n%s" % long.stderr)
+            self.assertEqual(short.stdout, long.stdout)
 
     def test_assemble_matches_two_step(self):
         """--assemble 的二进制与「先预处理再汇编」逐字节一致。"""
@@ -470,7 +502,8 @@ class TestAssemble(TatumTestCase):
 
             pp = Path(d) / "case.pp"
             step1 = subprocess.run(
-                [BINARY, "--no-config", "--line-markers", "-o", str(pp), str(src)],
+                [BINARY, "--no-config", "--frontend=preproc", "--line-markers",
+                 "-o", str(pp), str(src)],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -513,7 +546,8 @@ class TestAssemble(TatumTestCase):
 
             pp = Path(d) / "case64.pp"
             subprocess.run(
-                [BINARY, "--no-config", "-o", str(pp), str(src)],
+                [BINARY, "--no-config", "--frontend=preproc", "-o", str(pp),
+                 str(src)],
                 capture_output=True,
                 check=True,
             )
@@ -569,6 +603,132 @@ class TestAssemble(TatumTestCase):
             self.assertFalse(lst.exists(), "失败的运行留下了清单")
 
 
+class TestDefaultFrontend(TatumTestCase):
+    """默认前端是汇编流水线：不给选项就出产物（ADR-0072 / TC-106）。
+
+    这几条绕开 `run_tatum()`（它默认补 `-E`），直接起进程——要测的正是
+    「什么都不给」时的行为。
+    """
+
+    SRC16 = (
+        "%define N 3\n"
+        "bits 16\n"
+        "start:\n"
+        "    db N\n"
+        "    jmp start\n"
+    )
+
+    SRC64 = "bits 64\nstart:\n    mov rax, rbx\n    jmp start\n"
+
+    def _case(self, directory, text=None, name="case.tasm"):
+        src = Path(directory) / name
+        src.write_text(self.SRC16 if text is None else text, encoding="utf-8")
+        return src
+
+    def _run(self, directory, *args):
+        assert BINARY is not None, "BINARY 未初始化"
+        return subprocess.run(
+            [BINARY, "--no-config", *args],
+            cwd=str(directory),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    def test_default_writes_derived_binary(self):
+        """不给 -o 就在 cwd 派生 <输入名>.bin，字节与 -a -o 相同。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = self._case(d)
+            proc = self._run(d, str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            derived = Path(d) / "case.bin"
+            self.assertTrue(derived.exists(), "没有派生产物 case.bin")
+            explicit = Path(d) / "explicit.bin"
+            proc = self._run(d, "-a", "-o", str(explicit), str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            self.assertEqual(derived.read_bytes(), explicit.read_bytes())
+
+    def test_default_elf64_derives_object(self):
+        """-f elf64 派生 .o（不是 .bin），且与显式 -o 的对象逐字节相同。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = self._case(d, self.SRC64, name="case64.tasm")
+            proc = self._run(d, "-f", "elf64", str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            derived = Path(d) / "case64.o"
+            self.assertTrue(derived.exists(), "没有派生产物 case64.o")
+            self.assertFalse((Path(d) / "case64.bin").exists(), "派生了错误的扩展名")
+            explicit = Path(d) / "explicit.o"
+            proc = self._run(d, "-f", "elf64", "-o", str(explicit), str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            self.assertEqual(derived.read_bytes(), explicit.read_bytes())
+
+    def test_default_listing_is_assembly(self):
+        """默认的 -l 是汇编清单（有地址列），不是预处理清单。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = self._case(d)
+            lst = Path(d) / "case.lst"
+            proc = self._run(d, "-l", str(lst), str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            text = lst.read_text(encoding="utf-8")
+            self.assertIn("; format bin", text)
+            self.assertNotIn("; frontend preproc", text)
+            self.assertIn("0000", text)
+
+    def test_preprocess_flag_prints_text_only(self):
+        """-E 仍出展开文本，且不落任何产物文件。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = self._case(d)
+            proc = self._run(d, "-E", str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            self.assertIn("    db 3", proc.stdout)
+            self.assertFalse((Path(d) / "case.bin").exists(), "-E 也写了产物")
+
+    def test_dependencies_imply_preprocess(self):
+        """-M 没点名前端时回落 preproc：依赖规则照出，不生成产物。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = self._case(d)
+            proc = self._run(d, "-M", str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            self.assertIn("case.tasm", proc.stdout)
+            self.assertFalse((Path(d) / "case.bin").exists(), "-M 也写了产物")
+
+    def test_stdin_without_output_is_rejected(self):
+        """标准输入无法派生名字：CL021，rc=2。"""
+        assert BINARY is not None, "BINARY 未初始化"
+        proc = subprocess.run(
+            [BINARY, "--no-config", "-"],
+            input="nop\n",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
+        self.assertIn("CL021", proc.stderr)
+        self.assertIn("use -o", proc.stderr)
+
+    def test_stdin_with_dash_output_writes_stdout(self):
+        """`-o -` 是显式的 stdout：进管道拿二进制，不被派生规则挡住。"""
+        assert BINARY is not None, "BINARY 未初始化"
+        proc = subprocess.run(
+            [BINARY, "--no-config", "-", "-o", "-"],
+            input=b"nop\n",
+            capture_output=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+        self.assertEqual(proc.stdout, b"\x90")
+
+    def test_emit_asm_does_not_derive(self):
+        """--emit-asm 替代汇编，不写产物，IR 走 stdout。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = self._case(d)
+            proc = self._run(d, "--emit-asm", str(src))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+            self.assertIn("db 3", proc.stdout)
+            self.assertFalse((Path(d) / "case.bin").exists(), "--emit-asm 也写了产物")
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -579,6 +739,7 @@ INLINE_TEST_CLASSES = [
     TestErrors,
     TestListing,
     TestAssemble,
+    TestDefaultFrontend,
 ]
 
 
@@ -616,6 +777,26 @@ def sweep_stale_temp_files() -> int:
     return removed
 
 
+def _explicit_mode(args) -> bool:
+    """args 里是否已经点名了前端或执行模式（ADR-0072 D7）。"""
+    for a in args or ():
+        if a in MODE_ARGS or a.startswith("--frontend"):
+            return True
+    return False
+
+
+def _with_preproc_default(args) -> list[str]:
+    """golden 用例比的是预处理文本：没点名前端就显式补 preproc。
+
+    默认前端自 ADR-0072 起是 `asm`，不补这一条就会把「期望展开文本」的用例
+    变成「期望二进制」——那属于换了一条用例，不是换默认值该付的代价。
+    """
+    args = list(args or [])
+    if _explicit_mode(args):
+        return args
+    return ["--frontend=preproc", *args]
+
+
 def _make_golden_pass_method(
     case_relpath: str,
     expected_relpath: str,
@@ -644,7 +825,7 @@ def _make_golden_pass_method(
                 environ[env_name] = env_value or ""
 
             cmd_args = [BINARY]
-            cmd_args.extend(args or [])
+            cmd_args.extend(_with_preproc_default(args))
             if not capture_stdout:
                 cmd_args.extend(["-o", str(temp_out)])
             if use_stdin:
@@ -730,7 +911,7 @@ def _make_golden_fail_method(
 
         environ = os.environ.copy()
         cmd_args = [BINARY]
-        cmd_args.extend(args or [])
+        cmd_args.extend(_with_preproc_default(args))
         if use_stdin:
             cmd_args.append("-")
         else:
@@ -973,7 +1154,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         try:
             assert BINARY is not None, "BINARY 未初始化"
             proc = subprocess.run(
-                [BINARY, "-o", str(temp_out), str(temp_include_abs)],
+                [BINARY, "--frontend=preproc", "-o", str(temp_out), str(temp_include_abs)],
                 capture_output=True,
                 cwd=str(GOLDEN_DIR),
             )
@@ -1045,7 +1226,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
         temp_out.write_text("stale\n", encoding="utf-8")
         try:
             proc = subprocess.run(
-                [BINARY, "-o", str(temp_out), str(case_path)],
+                [BINARY, "--frontend=preproc", "-o", str(temp_out), str(case_path)],
                 capture_output=True,
                 cwd=str(GOLDEN_DIR),
             )
@@ -1399,8 +1580,8 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     )
     tests["test_fail_lang_cli_emit_without_lang"] = _make_golden_fail_method(
         "cases/lang_basic.tasm",
-        r"--emit-asm requires --frontend=lang",
-        args=["--emit-asm"],
+        r"--emit-asm requires --frontend=lang or --assemble",
+        args=["--frontend=preproc", "--emit-asm"],
         expect_rc=2,
     )
     tests["test_fail_lang_cli_invalid_frontend"] = _make_golden_fail_method(

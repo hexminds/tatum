@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.75
+version: 1.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,24 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+67. **2026-11-22 默认前端改为汇编流水线，`tatum a.tasm` 直接出产物（TC-106 / ADR-0072）**：
+    用户实测反馈「`tatum a.tasm` 现在直接输出宏替换结果了，和以前行为不一样」。
+    先核对是否回归：拿 TC-103 之前的二进制（`build-clang`，02:15）与 HEAD
+    对同三份输入逐字节比，**完全相同**——`TATUM_FRONTEND_PREPROC` 作为默认值
+    从引入 `--frontend` 的那次提交起就没动过，工具更早只有预处理一段。所以
+    分歧不在实现而在**默认值本身**：ADR-0071 D2 把「不换语义」当成硬约束，
+    用户要的恰恰是无选项即出产物。ADR-0072 取代 D2：默认 `asm`（一条命令
+    宏替换 + 汇编），无 `-o` 时按输入名派生（`bin`→`.bin`、`elf`/`macho`→`.o`、
+    `win`→`.obj`，落 cwd），标准输入无法派生报新码 `CL021`，`-o -` 仍显式
+    写 stdout；`-E` 成为取展开文本的**唯一**入口；`-M` 未点名前端时回落
+    `preproc`（依赖生成不被堵死）；`-l` 随默认变成汇编清单。三类例外不派生
+    （`-E`、`--emit-asm`/`--dump-tokens`、`--disasm`/`--show-config`）。代价
+    写在 ADR 的迁移表里：旧「无 `-o` 拿文本」的命令要加 `-E`。测试口径同步
+    收紧——golden 两套 harness 与 `run_tatum()` 在未点名前端时显式补
+    `--frontend=preproc`/`-E`，新增 `TestDefaultFrontend` 8 条钉住派生名、
+    字节一致、`-M`、`CL021` 与「默认 `-l` 是汇编清单」。ctest **274/274**（Debug 37.75 s / Release 36.14 s）、
+    `unit_tests.py` 209 → **217**、诊断码 443 → **444**（覆盖率 657/657）。
 
 66. **2026-11-22 一条命令走完「宏替换 + 汇编」，`-E` 单出展开结果（TC-105 / ADR-0071）**：
     诉求是两句：「宏替换输出宏替换以后的结果」「列表功能输出汇编后的代码」。

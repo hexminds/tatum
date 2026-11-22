@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -10,8 +10,9 @@ source_of_truth: true
 
 # tatum 宏语言参考（M6）
 
-tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，
-输出为纯文本，供下游汇编器消费。
+tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，输出为纯文本，
+供下游汇编器消费。工具本身自带汇编阶段：默认一条命令走完「宏替换 + 汇编」
+并出产物（ADR-0072），本文描述的宏语言在 `-E` 下单独可见。
 
 ## 1. 词法规则
 
@@ -757,7 +758,7 @@ show            ; → db show, Show
 ```
 tatum [options] <input>
 
-  -o, --output <file>      输出文件（默认 stdout，"-" 表示 stdout）
+  -o, --output <file>      输出文件（默认按输入名派生，见下；"-" 表示 stdout）
   -I, --include <dir>      %include 搜索目录（可多次）
   -D, --define <name[=v]>  预定义宏（默认值为 1；按 %define 无参宏处理）
   -p, --prefix <char>      指令前缀字符（默认 '%'；须为单个标点字符）
@@ -788,11 +789,11 @@ tatum [options] <input>
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
-  -M, --dependencies       输出 Make 依赖规则，不输出展开文本
+  -M, --dependencies       输出 Make 依赖规则，不输出产物（隐含 preproc）
       --frontend <preproc|lang|asm>
-                           选择前端（默认 preproc）
-  -a, --assemble           等价 --frontend=asm：先宏替换再汇编
-  -E, --preprocess         只做宏替换，输出展开文本（默认行为）
+                           选择前端（默认 asm：先宏替换再汇编）
+  -a, --assemble           显式选择默认流水线（等价 --frontend=asm）
+  -E, --preprocess         只做宏替换，输出展开文本（取展开文本的唯一入口）
       --emit-asm           会汇编的前端：把语句 IR 转储为规范化汇编文本，
                            而不是汇编
       --dump-tokens        会汇编的前端：词法后转储记号流（调试）
@@ -802,6 +803,17 @@ tatum [options] <input>
   --                       结束选项解析
 ```
 
+- 默认前端是 `asm`（ADR-0072）：不给 `--frontend` 就是「先宏替换、再汇编」，
+  一条命令出产物。要**只**拿宏替换结果必须显式 `-E`。
+- 不给 `-o` 时产物名由输入名派生，落在**当前目录**：去掉输入文件最后一个
+  扩展名，再按格式补后缀——`-f bin` → `.bin`，`elf32`/`elf64`/`macho32`/
+  `macho64` → `.o`，`win32`/`win64` → `.obj`。`tatum sub/a.tasm` 在 cwd 写
+  `a.bin`，不写 `sub/`；派生名与输入同名时按「输入与输出是同一个文件」拒绝。
+  标准输入（`-`）没有名字可派生，必须显式 `-o`（`CL021`）；`-o -` 是显式的
+  stdout，不进派生规则。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、
+  `--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
+- `-M` 只属于预处理阶段：未显式给前端时回落 `preproc`，依赖规则照旧写
+  stdout 或 `-o`；与 `-a`/`--frontend=asm|lang` 同时给按用法错误拒绝。
 - 参数解析遵循 GNU 惯例：
   - 短选项可聚簇：`-hV`；带参短选项的参数可粘连：`-Ifoo`、
     `-DFOO=1`，也可分离：`-I foo`。
@@ -866,16 +878,16 @@ tatum [options] <input>
   字节与 `trunc(...)`／`&` 掩码写法相同。B 族（值域参与形式选择：符号扩展
   imm8 的可行域、`AS200`、`AS201`、`AS205`、`EX011`）不受该档影响，恒为
   错误。取值非法按用法错误拒绝（退出码 2）。
-- `--frontend` 接受 `preproc`、`lang` 或 `asm`（默认 `preproc`），取值非法
+- `--frontend` 接受 `preproc`、`lang` 或 `asm`（默认 `asm`），取值非法
   按用法错误拒绝（退出码 2）。三个取值对应三个**阶段**，没有隐式切换
-  （ADR-0071）：
+  （ADR-0071 / ADR-0072）：
   - `preproc`：只做宏替换，输出展开文本。`-E/--preprocess` 是同一件事的
-    显式写法——默认行为可命名，脚本也就不怕默认值将来变动。
+    显式写法，也是取展开文本的**唯一**入口——默认值不会替你选它。
   - `lang`：只汇编，输入**必须已经预处理**（喂未展开的 `%define` 会报
     `AS165`）。
-  - `asm`：一条命令走完两段（preproc → lang）。`-a/--assemble` 是它的
-    等价写法；两者同时给且取值一致不算冲突，与 `preproc`/`lang` 同时给
-    按用法错误拒绝。
+  - `asm`：一条命令走完两段（preproc → lang）。它是**默认值**；
+    `-a/--assemble` 是显式写法。两者同时给且取值一致不算冲突，与
+    `preproc`/`lang` 同时给按用法错误拒绝。
 
   `lang` 与 `asm` 默认把程序汇编为
   flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`
@@ -898,11 +910,12 @@ tatum [options] <input>
   机器码字节与规范化源码，另附符号、交叉引用与统计三节，格式见
   `docs/syntax-v0.1.md` §9.5.1；`asm` 下的行号回指**源文件**并带宏展开链
   （流水线内部恒开行标记），`lang` 下则是输入文本自身的行号。
-  `preproc` 前端（默认）是**预处理清单**——
+  `preproc` 前端（`-E` 或 `--frontend=preproc`）是**预处理清单**——
   行号、展开后语句、宏展开链与文件切换标记，**不含地址与字节**，格式见
   §9.5.2。预处理阶段没有段布局与编码，给不出来就不假装给（ADR-0070）。
   与 `--emit-asm`、`--dump-tokens`、`-M/--dependencies` 互斥，且不能与
-  `-o` 指向同一文件或同时写标准输出（`-l -` 与默认的 stdout 输出冲突）。
+  `-o` 指向同一文件；`-l -` 要独占 stdout，因此不能同时有产物写 stdout
+  （默认派生到文件时不冲突，`-E` 或 `-o -` 时冲突）。
 - 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`
   （列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带
   用法。

@@ -1121,6 +1121,17 @@ add_test(NAME golden_asm_pipeline_bin
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 默认调用即可出产物：不给 -o、不给 --frontend，产物名由输入名派生（ADR-0072）
+add_test(NAME golden_cli_default_derives_bin
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/default_derive.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/default_derive.hex
+        -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/default_derive
+        -P ${GOLDEN_DIR}/run_default.cmake)
+set_tests_properties(golden_cli_default_derives_bin PROPERTIES
+    PASS_REGULAR_EXPRESSION "derived ok")
+
 # 清单与依赖规则互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）
 add_test(NAME golden_pp_list_deps
     COMMAND ${CMAKE_COMMAND}
@@ -1144,11 +1155,13 @@ set_tests_properties(golden_lang_list_emit_asm PROPERTIES
     PASS_REGULAR_EXPRESSION "--list and --emit-asm are mutually exclusive")
 
 # 清单与二进制输出不能同时去 stdout
+# 清单与产物都要 stdout：-l - 与 -o - 同时出现（ADR-0072 起默认产物落文件，
+# 所以要显式 -o - 才构成冲突）
 add_test(NAME golden_lang_list_stdout
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DCASE=${GOLDEN_DIR}/cases/lang_listing.tasm
-        "-DARGS=--frontend=lang;-l;-"
+        "-DARGS=--frontend=lang;-o;-;-l;-"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_list_stdout PROPERTIES
@@ -1279,11 +1292,11 @@ add_test(NAME golden_lang_cli_emit_without_lang
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
-        -DARGS=--emit-asm
+        "-DARGS=--frontend=preproc;--emit-asm"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_cli_emit_without_lang PROPERTIES
-    PASS_REGULAR_EXPRESSION "--emit-asm requires --frontend=lang")
+    PASS_REGULAR_EXPRESSION "--emit-asm requires --frontend=lang or --assemble")
 
 # --frontend 取值非法
 add_test(NAME golden_lang_cli_invalid_frontend
@@ -1546,11 +1559,11 @@ add_test(NAME golden_lang_cli_dump_without_lang
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DCASE=${GOLDEN_DIR}/cases/lang_basic.tasm
-        -DARGS=--dump-tokens
+        "-DARGS=--frontend=preproc;--dump-tokens"
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_cli_dump_without_lang PROPERTIES
-    PASS_REGULAR_EXPRESSION "--dump-tokens requires --frontend=lang")
+    PASS_REGULAR_EXPRESSION "--dump-tokens requires --frontend=lang or --assemble")
 
 # ---------------- 按码抑制（ADR-0057） ----------------
 # 只对 warning/note 生效，被抑制即完全丢弃：stderr 为空、退出码不变。

@@ -852,6 +852,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_cli_default_derives_bin
+    GROUP "正常用例"
+    PURPOSE "验证默认调用（不给 -o、不给 --frontend）就出产物：先宏替换再汇编，产物名由输入名派生（ADR-0072 D1/D2）"
+    CONDITIONS "输入 <golden>/cases/default_derive.tasm（%define + bits 16 + 标签 + 分支，自包含无 %include），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节"
+    RESULTS "通过：cwd 下生成 default_derive.bin 且十六进制等于 03ebfd（证明派生产物落在 cwd 而不是输入所在目录）；失败：没有产物、命名不是 .bin，或字节不同"
+)
+
+tatum_case_descr(
     NAME golden_pp_list_deps
     GROUP "错误用例"
     PURPOSE "验证 -l 与 -M 互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）"
@@ -870,8 +878,8 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_lang_list_stdout
     GROUP "错误用例"
-    PURPOSE "验证清单与二进制输出不能同时写到标准输出：-o 缺省时 -l 为 - 会覆盖二进制字节"
-    CONDITIONS "输入 <golden>/cases/lang_listing.tasm，附加参数 --frontend=lang 与 -l - 且不带 -o；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    PURPOSE "验证清单与二进制输出不能同时写到标准输出：-o - 与 -l - 同占 stdout 时拒绝，避免清单覆盖二进制字节"
+    CONDITIONS "输入 <golden>/cases/lang_listing.tasm，附加参数 --frontend=lang、-o - 与 -l -（显式要 stdout，不触发派生）；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 含 listing and output cannot both go to stdout；失败：退出码不符或缺少该诊断，多为输出目标冲突校验回归"
 )
 
@@ -1714,9 +1722,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_lang_cli_emit_without_lang
     GROUP "错误用例"
-    PURPOSE "验证 --emit-asm 只适用于 lang 前端：未指定 --frontend=lang 时按用法错误拒绝（退出码 2）"
-    CONDITIONS "输入 <golden>/cases/lang_basic.tasm，附加参数 --emit-asm，前端保持默认的 preproc；由 run_fail.cmake 驱动，EXPECT_RC=2"
-    RESULTS "通过：退出码 2 且 stderr 匹配 --emit-asm requires --frontend=lang；失败：退出码为 0 或 1 表示前端选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化"
+    PURPOSE "验证 --emit-asm 只适用于会汇编的前端：显式给 --frontend=preproc 时按用法错误拒绝（退出码 2）"
+    CONDITIONS "输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=preproc 与 --emit-asm（ADR-0072 起默认是 asm，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    RESULTS "通过：退出码 2 且 stderr 匹配 --emit-asm requires --frontend=lang or --assemble；失败：退出码为 0 或 1 表示前端选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化"
 )
 
 tatum_case_descr(
@@ -2041,9 +2049,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_lang_cli_dump_without_lang
     GROUP "错误用例"
-    PURPOSE "验证 --dump-tokens 只适用于 lang 前端：默认 preproc 前端下给出该选项按用法错误拒绝（退出码 2 且提示 requires --frontend=lang）"
-    CONDITIONS "输入 tests/golden/cases/lang_basic.tasm；参数 --dump-tokens；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配提示）"
-    RESULTS "通过：退出码 2 且 stderr 含 --dump-tokens requires --frontend=lang；失败：选项校验缺失或提示文案变化")
+    PURPOSE "验证 --dump-tokens 只适用于会汇编的前端：显式 --frontend=preproc 下给出该选项按用法错误拒绝（退出码 2 且提示 requires --frontend=lang or --assemble）"
+    CONDITIONS "输入 tests/golden/cases/lang_basic.tasm；参数 --frontend=preproc 与 --dump-tokens；驱动 run_fail（EXPECT_RC=2 + PASS_REGULAR_EXPRESSION 匹配提示）"
+    RESULTS "通过：退出码 2 且 stderr 含 --dump-tokens requires --frontend=lang or --assemble；失败：选项校验缺失或提示文案变化")
 
 tatum_case_descr(
     NAME golden_cli_suppress_warn

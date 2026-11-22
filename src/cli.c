@@ -55,13 +55,13 @@ static const OptSpec OPTIONS[] = {
 
 static void usage(FILE *fp) {
     fprintf(fp,
-        "tatum " TATUM_VERSION " - macro preprocessor for assembly\n"
+        "tatum " TATUM_VERSION " - x86 macro assembler\n"
         "\n"
         "usage: tatum [options] <input>\n"
         "\n"
         "options:\n"
-        "  -o, --output <file>      write output to <file>"
-        " (default: stdout, '-' = stdout)\n"
+        "  -o, --output <file>      write output to <file> (default: derived\n"
+        "                           from <input>, see below; '-' = stdout)\n"
         "  -I, --include <dir>      add %%include search directory"
         " (repeatable)\n"
         "  -D, --define <name[=v]>  predefine macro"
@@ -112,21 +112,23 @@ static void usage(FILE *fp) {
         "                           print the built-in default configuration"
         " or the effective configuration as JSON\n"
         "      --line-markers       emit %%line markers before output lines\n"
-        "  -M, --dependencies       emit a Make dependency rule instead of output\n"
+        "  -M, --dependencies       emit a Make dependency rule instead of"
+        " output\n"
+        "                           (implies --frontend=preproc)\n"
         "      --frontend <preproc|lang|asm>\n"
         "                           select the processing frontend"
-        " (default: preproc)\n"
+        " (default: asm)\n"
         "                           preproc = expand macros only, lang = only\n"
         "                           assemble already-expanded input, asm =\n"
         "                           preprocess then assemble in one run\n"
-        "  -a, --assemble           same as --frontend=asm: preprocess the\n"
-        "                           source, then assemble it\n"
-        "  -E, --preprocess         stop after macro expansion (the default\n"
-        "                           behaviour, stated explicitly)\n"
+        "  -a, --assemble           same as --frontend=asm, stated explicitly\n"
+        "  -E, --preprocess         stop after macro expansion: write the\n"
+        "                           expanded text (the only way to get it)\n"
         "      --emit-asm           assembling frontends: dump the statement IR"
         " as\n"
         "                           normalized assembly text instead of"
         " assembling\n"
+        "                           (writes to stdout unless -o is given)\n"
         "      --dump-tokens        assembling frontends: dump the token stream"
         " after\n"
         "                           lexing\n"
@@ -157,6 +159,12 @@ static void usage(FILE *fp) {
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
         "\n"
+        "Without -o the output is written to <name><ext> in the current\n"
+        "directory, where <name> is the input file name without its last\n"
+        "extension and <ext> is .bin for -f bin, .o for elf/macho and .obj\n"
+        "for win. Reading from standard input needs an explicit -o. Use -E\n"
+        "to print the expanded source text instead of assembling.\n"
+        "\n"
         "Use '-' as <input> to read from standard input. Short options may\n"
         "be combined (-hV) and take attached arguments (-Ifoo, -DFOO=1);\n"
         "long options accept --name=value and unambiguous prefixes.\n");
@@ -181,6 +189,45 @@ static const char *format_name(int format) {
     default:
         return "bin";
     }
+}
+
+/* 派生产物名的后缀（ADR-0072 D2）：与 format 一一对应，未知格式回落 .bin */
+static const char *format_suffix(int format) {
+    switch (format) {
+    case TATUM_FORMAT_ELF64:
+    case TATUM_FORMAT_ELF32:
+    case TATUM_FORMAT_MACHO64:
+    case TATUM_FORMAT_MACHO32:
+        return ".o";
+    case TATUM_FORMAT_WIN64:
+    case TATUM_FORMAT_WIN32:
+        return ".obj";
+    case TATUM_FORMAT_BIN:
+    default:
+        return ".bin";
+    }
+}
+
+/* 无 -o 时按输入名派生产物名（ADR-0072 D2）：取 basename、去掉最后一个
+ * 扩展名（点在首位时保留，`.tasm` 这种纯隐藏文件名不剥），拼格式后缀，
+ * 落在当前目录。返回堆内存，调用方负责 free。 */
+static char *derive_output_name(const char *input, int format) {
+    const char *base = input;
+    for (const char *p = input; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    size_t stem = (dot && dot != base) ? (size_t)(dot - base) : strlen(base);
+    const char *suffix = format_suffix(format);
+    char *name = malloc(stem + strlen(suffix) + 1);
+    if (!name) {
+        return NULL;
+    }
+    memcpy(name, base, stem);
+    strcpy(name + stem, suffix);
+    return name;
 }
 
 /* 预处理器上限的取值范围：与配置文件一致（1..1000000000） */
@@ -347,13 +394,17 @@ int cli_main(int argc, char **argv) {
     int number_overflow = -1;       /* -1 表示命令行未指定 */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     bool show_suppressed = false;   /* ADR-0059：末尾补一条抑制统计 */
-    int frontend = TATUM_FRONTEND_PREPROC;
+    /* 默认前端是汇编流水线（ADR-0072 D1）：无选项即出产物，只出展开文本
+     * 必须显式 -E。ADR-0071 D2「默认不动」由 ADR-0072 取代。 */
+    int frontend = TATUM_FRONTEND_ASM;
     bool frontend_given = false;    /* 是否显式给过 --frontend */
     bool assemble = false;          /* -a/--assemble：等价 --frontend=asm */
     bool preprocess_only = false;   /* -E/--preprocess：只做宏替换 */
     bool emit_asm = false;
     bool dump_tokens = false;
     const char *list_file = NULL;
+    char *derived_output = NULL;    /* 派生产物名（ADR-0072 D2），需 free */
+    bool output_stdout = false;     /* -o - ：用户点名要 stdout，不派生 */
     bool        disasm = false;
     int         disasm_bits = 16;
     uint64_t    disasm_base = 0;
@@ -738,9 +789,11 @@ int cli_main(int argc, char **argv) {
         goto done;
     }
 
-    /* GNU 惯例：-o - 表示 stdout */
+    /* GNU 惯例：-o - 表示 stdout。与「没给 -o」必须分开（ADR-0072 D3）：
+     * 前者是用户点名要 stdout，后者才按输入名派生。 */
     if (output && strcmp(output, "-") == 0) {
         output = NULL;
+        output_stdout = true;
     }
     if (output && output[0] == '\0') {
         diag_tool_error_c("CL008", "empty output file name");
@@ -907,15 +960,51 @@ int cli_main(int argc, char **argv) {
         }
         frontend = TATUM_FRONTEND_ASM;
     }
-    /* -E 的语义是「只到宏替换」，不能同时要求汇编（ADR-0071 D5） */
-    if (preprocess_only && frontend != TATUM_FRONTEND_PREPROC) {
-        diag_tool_error_c("CL006",
-                          "--preprocess (-E) cannot be combined with an "
-                          "assembling frontend (--assemble or "
-                          "--frontend=asm|lang)");
-        usage(stderr);
-        rc = 2;
-        goto done;
+    /* -E 就是要「只到宏替换」（ADR-0071 D5 / ADR-0072 D1）：它自己选定
+     * preproc，与显式要求汇编的写法冲突（--assemble 或 --frontend=asm|lang）；
+     * 与默认值不冲突——默认虽是 asm，-E 是显式点名的另一个模式。 */
+    if (preprocess_only) {
+        if (assemble || (frontend_given && frontend != TATUM_FRONTEND_PREPROC)) {
+            diag_tool_error_c("CL006",
+                              "--preprocess (-E) cannot be combined with an "
+                              "assembling frontend (--assemble or "
+                              "--frontend=asm|lang)");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        frontend = TATUM_FRONTEND_PREPROC;
+    }
+    /* -M 只属于预处理阶段（ADR-0072 D4）：没显式点名前端就回落 preproc，
+     * 否则「默认汇编」会把依赖生成这条路堵死（-M 与 asm 互斥）。 */
+    if (dependencies && !frontend_given && !assemble) {
+        frontend = TATUM_FRONTEND_PREPROC;
+    }
+
+    /* 默认汇编时没给 -o 就派生产物名（ADR-0072 D2/D3）：名字只由输入名与
+     * 格式决定，落在当前目录，可写进 Makefile。三类例外不派生——只出文本
+     * （-E）、替代汇编（--emit-asm / --dump-tokens）、与前端无关
+     * （--disasm / --show-config）：它们本来就该写 stdout 或不写文件。
+     * 派生放在所有 -o/-l 冲突判定之前，下游只看见最终产物路径。 */
+    if (!output && !output_stdout && !disasm && !emit_asm && !dump_tokens &&
+        !show_config && frontend != TATUM_FRONTEND_PREPROC) {
+        if (!input || strcmp(input, "-") == 0) {
+            diag_tool_error_c("CL021",
+                              "cannot derive an output file name from standard "
+                              "input; use -o");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        derived_output = derive_output_name(input, format);
+        if (!derived_output) {
+            diag_tool_error_c("CL014",
+                              "cannot derive an output file name from '%s'",
+                              input);
+            rc = 2;
+            goto done;
+        }
+        output = derived_output;
     }
 
     /* 前端选项校验：--emit-asm 只适用于会汇编的前端（lang 或 asm） */
@@ -1038,6 +1127,7 @@ int cli_main(int argc, char **argv) {
     }
 
 done:
+    free(derived_output);
     free(incdirs);
     free(defines);
     return rc;

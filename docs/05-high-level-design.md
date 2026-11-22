@@ -1,7 +1,7 @@
 ---
 title: tatum 架构说明
 doc_id: ARCH
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -33,8 +33,8 @@ source_of_truth: true
 - `include/tatum/tatum.h`：公共 API（库化预留）。提供
   `tatum_run_file`（按路径）与 `tatum_run_stream`（按已打开流，
   供标准输入使用）两个入口；`TatumOptions.frontend` 选择 `%` 预处理器
-  （`TATUM_FRONTEND_PREPROC`，默认）或新语言前端
-  （`TATUM_FRONTEND_LANG`）。
+  （`TATUM_FRONTEND_PREPROC`）、新语言前端（`TATUM_FRONTEND_LANG`）或
+  两段串联的流水线（`TATUM_FRONTEND_ASM`，CLI 的默认值）。
 - `strutil`：动态字符串缓冲区与字符串工具，无依赖。
 - `diag`：诊断上下文（sink 回调 + 错误/警告计数）。每次
   `tatum_run_*` 创建并绑定独立的 `Diag`，结束后恢复调用方上下文；
@@ -269,11 +269,16 @@ source_of_truth: true
   不实现解析细节；`--show-config default|actual` 用 `config_print`
   输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；
   `-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出
-  文件名按用法错误处理。`--frontend preproc|lang` 选择前端；
-  lang 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化
-  语句 IR 文本（诊断转储），只适用于 lang 前端；lang 前端与 `-M`
-  互斥；`-l/--list <file>` 要求 lang 前端，与 `--emit-asm`/
-  `--dump-tokens` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件
+  文件名按用法错误处理。`--frontend preproc|lang|asm` 选择前端，
+  **默认 `asm`**（ADR-0072）：先宏替换再汇编，一条命令出产物；不给
+  `-o` 时按输入名派生产物名（`.bin` / `.o` / `.obj`，落在当前目录），
+  标准输入无法派生报 `CL021`。`-E/--preprocess` 是 `preproc` 的显式
+  写法，也是取展开文本的唯一入口。`lang` 前端默认汇编为 flat binary，
+  `--emit-asm` 改为输出规范化语句 IR 文本（诊断转储），只适用于会
+  汇编的前端；`-M` 只属于预处理阶段（未点名前端时回落 `preproc`），
+  与会汇编的前端互斥。`-l/--list <file>` 两个前端都接受，内容按实际
+  前端分两类（汇编清单 / 预处理清单，ADR-0070），与 `--emit-asm`/
+  `--dump-tokens`/`-M` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件
   判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则
   首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）
   拒绝。

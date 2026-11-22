@@ -1,7 +1,7 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.20
+version: 0.21
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -43,20 +43,23 @@ source_of_truth: false
 
 ## 1.1 tatum 是什么
 
-tatum 是一个单二进制的汇编工具，内含**两个互斥的前端**：
+tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条流水线**：
 
 | 前端 | 选项 | 输入语言 | 用途 |
 | --- | --- | --- | --- |
-| preproc | 默认（`--frontend=preproc`） | 以 `%` 开头的 NASM 风格预处理器 | 宏预处理与文本生成，可作通用预处理器 |
-| lang | `--frontend=lang` | 本手册描述的自有语言 | 汇编：宏、伪指令、指令编码、输出 |
+| asm（默认） | 不给选项，或 `-a`/`--frontend=asm` | 两种都行：先展开 `%` 宏，再汇编 | 一条命令出产物，日常用法 |
+| preproc | `-E` / `--frontend=preproc` | 以 `%` 开头的 NASM 风格预处理器 | 只出展开文本，或作通用预处理器 |
+| lang | `--frontend=lang` | 本手册描述的自有语言，输入**须已展开** | 只汇编，喂给流水线第二段 |
 
-两者共用同一份二进制与同一套命令行框架，但**语法与语义完全独立**：
-preproc 前端不认 `#const`，lang 前端不认 `%define`。选错前端的典型症状
-是把源码原样抄进输出文件——因为 preproc 前端只是文本处理器。
+`asm` 只是「先 preproc 再 lang」的串联，不引入第三套语法；`-E` 就是原来
+的默认行为，现在必须点名。两种语法**语义完全独立**：preproc 不认 `#const`，
+lang 不认 `%define`。选错前端的典型症状是把源码原样抄进输出文件。
 
 ```bash
-tatum --frontend lang -f bin -o boot.bin boot.asm    # 汇编
-tatum pre.txt -o out.txt                             # 预处理（默认前端）
+tatum boot.asm                     # 默认：汇编，产物 boot.bin（无 -o 时按输入名派生）
+tatum -f elf64 boot.asm            # 同上，产物 boot.o
+tatum -E pre.txt -o out.txt        # 只做宏替换，展开文本写 out.txt
+tatum -E pre.txt                   # 只做宏替换，展开文本进 stdout
 ```
 
 ## 1.2 第一个程序

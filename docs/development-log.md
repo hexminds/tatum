@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.163
+version: 0.164
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -7322,3 +7322,98 @@ ctest **271 → 273**（`golden_asm_pipeline` / `golden_asm_pipeline_bin`）；
 Release 39.0 s 全绿。一条命令与两步式的 `.bin`、`-f elf64` 对象**逐字节
 相同**；清单除表头一行外逐行相同。诊断码 443 / 覆盖率 649 → **655**
 （新增 6 个调用点，全部来自新的互斥校验）。
+
+## 2026-11-22 默认前端改为汇编流水线（TC-106 / ADR-0072）
+
+### 起点：先证明「没有回归」，再讨论默认值
+
+用户的原话是「`tatum a.tasm` 现在直接输出宏替换结果了，和以前行为不一样」。
+第一件事不是改代码，是核对这句话：
+
+```
+$ tatum a.tasm                       # TC-103 之前构建的二进制（build-clang，02:15）
+mov eax, 42                          # 与 HEAD 的输出 od -c 逐字节相同
+```
+
+三份输入（单宏、含注释与 `%rep`、无宏）都比过，逐字节一致；`git log -S` 也
+显示 `TATUM_FRONTEND_PREPROC` 作为默认值从引入 `--frontend` 的 468e435 起
+就没动过，更早的工具只有预处理一段。**没有回归**。
+
+所以问题在默认值：ADR-0071 收口时把「默认前端不动」写成了硬约束（D2），
+理由是 271 条用例与用户脚本；用户要的正是「无选项即出产物」。ADR-0072
+取代 D2，并把当时的代价估计一并记下来——代价算对了，只是这次决定付。
+
+### 默认值与派生规则
+
+`frontend` 的初值改成 `TATUM_FRONTEND_ASM`。无 `-o` 时派生：
+
+```c
+static const char *format_suffix(int format) {   /* bin→.bin, elf/macho→.o, win→.obj */
+    ...
+}
+static char *derive_output_name(const char *input, int format) {
+    /* basename → 去掉最后一个扩展名（点在首位时保留）→ 拼后缀 */
+}
+```
+
+派生放在所有 `-o`/`-l` 冲突判定**之前**，下游只看见最终产物路径；这也让
+`-l -` 从「与 stdout 冲突」变成合法（产物落文件、清单独占 stdout）。
+
+### 两个坑
+
+**`-o -` 不能等同于「没给 `-o`」。** 既有代码把 `-o -` 归一成 `output = NULL`，
+派生规则一上来就把 `printf 'nop' | tatum - -o -` 判成 `CL021`。加 `output_stdout`
+位把「用户点名要 stdout」与「没给」分开，前者跳过派生。
+
+**`-E` 必须先把前端压在 `preproc`。** 原判据是「`-E` 且前端不是 `preproc` 就
+报错」，默认翻到 `asm` 后 `-E` 单独用就自己撞自己。改为：`-E` 显式选
+`preproc`，只在同时出现 `-a`/`--frontend=asm|lang` 时报 `CL006`（那才是矛盾）。
+
+**`-M` 得自己回落。** `-M` 只属于预处理阶段，默认 `asm` 会让
+`--dependencies is not supported with --assemble` 把一个能用的用法改坏。
+未显式点名前端时回落 `preproc`；显式 `-a -M` 仍然拒绝。
+
+### 正文字典
+
+`--help` 的抬头从「macro preprocessor for assembly」改成「x86 macro
+assembler」；`-o` 说明默认派生；`--frontend` 的默认值改 `asm`；`-E` 写明
+「取展开文本的唯一入口」；末尾加一段派生规则。措辞与 `keywords` §7、
+`syntax` §9.5、`05-high-level-design` 的 CLI 段保持同一套说法。
+
+### 测试口径：把「隐含依赖默认值」摊开
+
+默认值一动，95 条 golden 与全部预处理单测都变成「期望二进制」。处理方式是
+**注入而不是改用例内容**：
+
+- `tests/golden/run_case.cmake` 与 `run_fail.cmake`：ARGS 里没有出现
+  `--frontend` / `-a` / `--assemble` / `-E` / `--preprocess` / `--emit-asm` /
+  `--dump-tokens` / `--disasm` 时，注入 `--frontend=preproc`；
+- `tests/unit_tests.py` 的 `run_tatum()` 同一套判据注入 `-E`，golden 生成器
+  用 `_with_preproc_default()`；
+- 真正依赖默认值的用例改成显式：`TestListing` 的两条加
+  `--frontend=preproc`，`TestAssemble` 的两条两步式对照第一步加
+  `--frontend=preproc`，`--emit-asm`/`--dump-tokens` 的负向用例改成显式
+  `--frontend=preproc`（否则现在不再报错）。
+
+`golden_lang_list_stdout` 的判据本身变了：`-l -` 不再冲突，要冲突得显式
+`-o -`。这条按新语义改断言，不是为了让测试变绿——同一份源码现在确实能
+同时拿到文件产物与 stdout 清单。
+
+新增 `TestDefaultFrontend` 八条：派生 `.bin` 与 `-a -o` 字节一致、`-f elf64`
+派生 `.o`、默认 `-l` 是汇编清单（有地址、没有 `; frontend preproc`）、`-E`
+只出文本不落文件、`-M` 仍出规则不出产物、标准输入无 `-o` 报 `CL021`、
+`-o -` 进管道拿二进制、`--emit-asm` 不派生。
+
+### 判据自检
+
+把派生条件里的 `!emit_asm` 去掉 → `tatum --emit-asm a.tasm` 会写出 `a.bin`，
+`test_emit_asm_does_not_derive` 必须红。同样，把 `output_stdout` 判据去掉 →
+`test_stdin_with_dash_output_writes_stdout` 必须红。
+
+### 数字
+
+ctest **274/274**（Debug 37.75 s / Release 36.14 s，新增 `golden_cli_default_derives_bin`）；
+`unit_tests.py` 209 → **217**（`TestDefaultFrontend` 八条）；诊断码 443 → **444**
+（新码 `CL021`），覆盖率 655 → **657/657**；五道门禁全绿（125 docs / 72 ADR / 2356 refs）。
+`tatum a.tasm` 与 `tatum -a -o a.bin a.tasm` 的产物**逐字节相同**；
+`-E` 的输出与改动前的默认输出逐字节相同。
