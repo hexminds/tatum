@@ -419,6 +419,156 @@ class TestListing(TatumTestCase):
             self.assertFalse(lst.exists(), "失败的运行留下了清单文件")
 
 
+class TestAssemble(TatumTestCase):
+    """一条命令走完宏替换 + 汇编（ADR-0071 / TC-105）。"""
+
+    SRC = (
+        "%define N 3\n"
+        "%macro f 1\n"
+        "    db %1\n"
+        "%endmacro\n"
+        "bits 16\n"
+        "start:\n"
+        "f N\n"
+        "    jmp start\n"
+    )
+
+    def _run_src(self, directory, *args):
+        assert BINARY is not None, "BINARY 未初始化"
+        src = Path(directory) / "case.tasm"
+        src.write_text(self.SRC, encoding="utf-8")
+        proc = subprocess.run(
+            [BINARY, "--no-config", *args, str(src)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return proc, src
+
+    def test_preprocess_flag_matches_default(self):
+        """-E 与不给 --frontend 的输出逐字节相同（只是把默认行为说出来）。"""
+        with tempfile.TemporaryDirectory() as d:
+            plain, src = self._run_src(d)
+            self.assertEqual(plain.returncode, 0, "stderr:\n%s" % plain.stderr)
+            explicit = subprocess.run(
+                [BINARY, "--no-config", "-E", str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(explicit.returncode, 0, "stderr:\n%s" % explicit.stderr)
+            self.assertEqual(plain.stdout, explicit.stdout)
+
+    def test_assemble_matches_two_step(self):
+        """--assemble 的二进制与「先预处理再汇编」逐字节一致。"""
+        with tempfile.TemporaryDirectory() as d:
+            one = Path(d) / "one.bin"
+            proc, src = self._run_src(d, "--assemble", "-o", str(one))
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+
+            pp = Path(d) / "case.pp"
+            step1 = subprocess.run(
+                [BINARY, "--no-config", "--line-markers", "-o", str(pp), str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(step1.returncode, 0, "stderr:\n%s" % step1.stderr)
+            two = Path(d) / "two.bin"
+            step2 = subprocess.run(
+                [BINARY, "--no-config", "--frontend=lang", "-o", str(two), str(pp)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(step2.returncode, 0, "stderr:\n%s" % step2.stderr)
+            self.assertEqual(one.read_bytes(), two.read_bytes())
+
+    def test_assemble_elf64_matches_two_step(self):
+        """对象格式同样成立：-f elf64 的一条命令 ≡ 两步式。"""
+        src64 = (
+            "%define REG rax\n"
+            "bits 64\n"
+            "start:\n"
+            "    mov REG, 60\n"
+            "    jmp start\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "case64.tasm"
+            src.write_text(src64, encoding="utf-8")
+            one = Path(d) / "one.o"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--assemble", "-f", "elf64",
+                 "-o", str(one), str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(proc.returncode, 0, "stderr:\n%s" % proc.stderr)
+
+            pp = Path(d) / "case64.pp"
+            subprocess.run(
+                [BINARY, "--no-config", "-o", str(pp), str(src)],
+                capture_output=True,
+                check=True,
+            )
+            two = Path(d) / "two.o"
+            step2 = subprocess.run(
+                [BINARY, "--no-config", "--frontend=lang", "-f", "elf64",
+                 "-o", str(two), str(pp)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(step2.returncode, 0, "stderr:\n%s" % step2.stderr)
+            self.assertEqual(one.read_bytes(), two.read_bytes())
+
+    def test_preprocess_conflicts_with_assemble(self):
+        """-E 是「只到宏替换」，不能同时要求汇编（CL006）。"""
+        proc = self.run_tatum("    db 1\n", "-E", "--assemble")
+        self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
+        self.assertIn("--preprocess (-E) cannot be combined", proc.stderr)
+
+    def test_assemble_conflicts_with_dependencies(self):
+        """-M 丢弃预处理结果，后面没有可汇编的东西（CL007）。"""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "case.bin"
+            proc, _src = self._run_src(d, "--assemble", "-M", "-o", str(out))
+            self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
+            self.assertIn("--dependencies is not supported", proc.stderr)
+
+    def test_assemble_conflicts_with_lang_frontend(self):
+        """--assemble 与 --frontend=lang 互相矛盾（CL006）。"""
+        proc = self.run_tatum("    db 1\n", "--assemble", "--frontend=lang")
+        self.assertEqual(proc.returncode, 2, "stderr:\n%s" % proc.stderr)
+        self.assertIn("mutually exclusive", proc.stderr)
+
+    def test_assemble_failure_writes_nothing(self):
+        """预处理失败就停：不产出二进制，也不产出清单（ADR-0039 D2）。"""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "case.bin"
+            lst = Path(d) / "case.lst"
+            src = Path(d) / "case.tasm"
+            src.write_text("%error boom\n    nop\n", encoding="utf-8")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--assemble", "-o", str(out),
+                 "-l", str(lst), str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+            self.assertFalse(out.exists(), "失败的运行留下了二进制")
+            self.assertFalse(lst.exists(), "失败的运行留下了清单")
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -428,6 +578,7 @@ INLINE_TEST_CLASSES = [
     TestString,
     TestErrors,
     TestListing,
+    TestAssemble,
 ]
 
 

@@ -1,10 +1,10 @@
 ---
 title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-22
 source_of_truth: true
 ---
 
@@ -208,8 +208,9 @@ source_of_truth: true
 ## 6. 测试方案与 CLI
 
 **CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；
-`--format=elf64` 要求 `--frontend=lang`（`%` 预处理器输出文本，
-不能产目标文件），与 `--emit-asm` 互斥报错。
+`--format=elf64` 要求会汇编的前端（`--frontend=lang`，或 `--assemble`
+先预处理再汇编；纯 `preproc` 前端输出文本，不能产目标文件），
+与 `--emit-asm` 互斥报错。
 
 **测试组成**：
 

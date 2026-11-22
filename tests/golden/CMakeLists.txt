@@ -1096,6 +1096,31 @@ add_test(NAME golden_pp_list_macro
         -DNORMALIZE=${GOLDEN_DIR}
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 一条命令走完宏替换 + 汇编（ADR-0071）：--assemble 下 -l 是汇编清单——
+# 行号回指源文件、宏展开链带 @n、地址与机器码字节俱全。表头不重复
+# `(source ...)`（D8）。
+add_test(NAME golden_asm_pipeline
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/asm_pipeline.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/asm_pipeline.lst
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline.bin
+        "-DARGS=--assemble;-l;${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline.lst"
+        -DCOMPARE=${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline.lst
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 同一条命令的产物与两步式逐字节一致（钉住「流水线只负责接起来」）
+add_test(NAME golden_asm_pipeline_bin
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/asm_pipeline.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/asm_pipeline.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/asm_pipeline_hex.bin
+        -DARGS=--assemble
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 清单与依赖规则互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）
 add_test(NAME golden_pp_list_deps
     COMMAND ${CMAKE_COMMAND}

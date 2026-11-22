@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.83
+version: 0.84
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -1014,13 +1014,17 @@ dq 0x1234
 ### 9.5 输出与 CLI
 
 - `--frontend=lang` 默认把程序汇编为 flat binary（`-o` 指定输出
-  文件，缺省写标准输出）。
-- `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>`：lang
-  前端输出格式，默认 bin。`bin` 之外的六个都产出可重定位目标文件
+  文件，缺省写标准输出）。`--frontend=asm`（等价 `-a/--assemble`）先做
+  宏替换再汇编，`-o` 同样是产物；`-E/--preprocess` 反之，只输出展开
+  文本（ADR-0071）。
+- `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>`：会汇编的
+  前端（`lang` 与 `asm`）的输出格式，默认 bin。`bin` 之外的六个都产出
+  可重定位目标文件
   （ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，以及
   i386 的 ELF32 / COFF / Mach-O，分别见 ADR-0024、ADR-0045、ADR-0047、
-  ADR-0048），都要求 `--frontend=lang`（否则报
-  `tatum: --format=<格式名> requires --frontend=lang`），且与
+  ADR-0048），都要求会汇编的前端（否则报
+  `tatum: --format=<格式名> requires --frontend=lang or --assemble`），
+  且与
   `--emit-asm` 互斥（报 `tatum: --format=<格式名> and --emit-asm
   are mutually exclusive`）；非法值报 `tatum: invalid format '<值>'
   (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or
@@ -1028,10 +1032,11 @@ dq 0x1234
   `-o` 或标准输出写出（Windows 下为二进制模式）。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 - `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。
-  仅在 `--frontend=lang` 且真正汇编时有效：默认前端报
-  `tatum: --list requires --frontend=lang`，与 `--emit-asm` /
-  `--dump-tokens` 互斥（分别报 `tatum: --list and --emit-asm are
-  mutually exclusive` / `... --dump-tokens ...`），清单与 `-o` 不能
+  内容按前端分两类：会汇编的前端（`lang`/`asm`）是**汇编清单**（§9.5.1），
+  `preproc`（默认）是**预处理清单**（§9.5.2）。与 `--emit-asm` /
+  `--dump-tokens` / `-M` 互斥（分别报 `tatum: --list and --emit-asm are
+  mutually exclusive` / `... --dump-tokens ...` / `... --dependencies ...`），
+  清单与 `-o` 不能
   指向同一文件（报 `tatum: --list and --output must be different
   files`，目标文件尚不存在时同样拒绝），两者也不能同为标准输出（报
   `tatum: listing and output cannot both go to stdout`）。清单写出在
@@ -1061,7 +1066,9 @@ symbol            refs
 - **表头**两行：输入文件名与输出格式。文件名取命令行给出的路径原文。
   输入带 `%line` 源位置标记时（见下文），表头在第一行追加
   ` (source <源文件名>)`；多源（`%include`）时点第一个并在后文用
-  `; source <文件名>` 标出切换点。
+  `; source <文件名>` 标出切换点。**流水线模式**（`--frontend=asm`）
+  下喂给汇编阶段的输入名就是源文件本身，此时 `(source ...)` 与
+  `for ...` 会重复同一路径，后缀省略（ADR-0071 D8）。
 - **段标记** `; section <名>` 在该语句的当前节发生变化时输出；`org`、
   `cpu`、`bits` 一类尚未进入任何节的语句之前不输出。
 - **行号列**为该语句在源文件中的起始行号，右对齐占 5 列。输入不带

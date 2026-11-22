@@ -594,6 +594,18 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/cases/pp_list_macro.tasm（%define + %macro + %rep 2 + %include pp_list_inc.tasm），参数 -l；run_case.cmake 比文本
 - **可能出现的测试结果**：通过：第 7 行出现两次且链不同，include 前后各打一次 ; file；失败：只出现一次（说明复用了 marker 的去重），或链文本缺失
 
+### golden_asm_pipeline
+
+- **测试目的**：验证一条命令走完宏替换 + 汇编（--assemble）时 -l 给的是汇编清单：源行号、宏展开链、段内地址与机器码字节俱全（ADR-0071 D1/D4）
+- **测试条件**：输入 <golden>/cases/asm_pipeline.tasm（%define + %macro + %rep 3 + %include pp_list_inc.tasm + 分支），参数 --assemble 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>
+- **可能出现的测试结果**：通过：清单逐行等于 expected/asm_pipeline.lst（表头不带 (source ...)、三条 db 带 <- @1 <- %fill、include 切换打 ; source、末尾 symbols/xref/stats 与 000A 字节一致）；失败：行号是 .pp 的、宏链缺失，或地址/字节列为空
+
+### golden_asm_pipeline_bin
+
+- **测试目的**：验证流水线产物与两步式等价：--assemble 的 flat binary 逐字节等于「先预处理再汇编」（ADR-0071 D3）
+- **测试条件**：同一份 cases/asm_pipeline.tasm，参数 --assemble；run_case.cmake 以 HEX 比二进制
+- **可能出现的测试结果**：通过：十六进制等于 expected/asm_pipeline.hex（030303aabbb83412ebf6）；失败：字节不同，多为流水线里配置未透传或行标记误入产物
+
 ### golden_lang_cli_branch_auto
 
 - **测试目的**：验证直接分支默认采用 auto 松弛策略并选择 rel8 编码；输入 lang_branch.tasm 的 jmp done 生成 eb 01，前后 ret 生成 c3

@@ -1,0 +1,27 @@
+; tatum listing for <root>/cases/asm_pipeline.tasm
+; format bin
+    7  0000                           bits 16
+; section .text
+    8  0000                           start:
+    9  0000  03                       db 3  ; <- @1 <- %fill
+    9  0001  03                       db 3  ; <- @2 <- %fill
+    9  0002  03                       db 3  ; <- @3 <- %fill
+; source <root>/cases/pp_list_inc.tasm
+    1  0003  AA                       db 0xAA
+    2  0004  BB                       db 0xBB
+; source <root>/cases/asm_pipeline.tasm
+   11  0005  B8 34 12                 mov ax, 0x1234
+   12  0008  EB F6                    jmp start
+
+; symbols (1)
+name              value  sec    line
+start             0000  .text  8
+
+; xref (1)
+symbol            refs
+start             12:9 A
+
+; stats (1 section)
+name              size  stmts  insns   data
+.text             000A      8      2      5
+; total           000A      9      2      5

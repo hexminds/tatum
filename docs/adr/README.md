@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.79
+version: 0.80
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -130,6 +130,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0068 | 收窄点的语义与 `--number-overflow` 两档：把「按使用位置收窄」落成可选机制。**A 族**（字段宽度固定、截断即语义：数据项 / 立即数字段 / 8 位立即数 / 8 位端口号）在 `warn` 档报新码 `AS241` 并按字段宽度取低位出产物；**B 族**（值域参与形式选择：`imm8` 符号扩展可行域 / `AS200` / `AS201` / `AS205` / `EX011`）恒为错误。默认 `error`，配置键同名；不复用 `AS023`（error 不可抑制，同码两级别会毁掉抑制表的静态可判性）；两档都不改编码长度与两趟定长；`trunc` 是逐点断言、warn 是全局放宽，不互相替代。D9 顺带统一两个前端对字符常量的转义口径（新增 `EX055`）并把 `PP027` 收窄到 ≥2 字节。否决「默认对齐 NASM」「只写条款」「把 `trunc` 推广成表达式函数」| Accepted | `src/lang_asm.c` / `src/expr.c` / `src/preproc.c` / `src/cli.c` / `src/config.c` / `src/diag_codes.def` / `docs/syntax-v0.1.md` §9.7 |
 | ADR-0069 | 引号字面量的转义语义对齐 NASM：转义从「绑在引号上」改为「绑在反引号上」——单引号 `'...'` 与双引号 `"..."` **不处理**任何转义，反引号 `` `...` `` 处理 NASM 全集（`\\ \' \" \` \?`、`\a \b \e \f \n \r \t \v`、八进制 `\NNN` 取低 8 位、`\xH`/`\xHH`、`\uHHHH`/`\UHHHHHHHH` 编 UTF-8）。字符常量允许单引号与反引号、双引号仍拒（有意偏离）。顺带修掉 preproc → lang 在字符串上的断裂：`string_encode()` 输出反引号串，而 lang 词法器原先不认。新增唯一解码实现 `src/quote.c`（`expr.c` / `lang_asm.c` / `preproc.c` 三处薄包装）。严格侧偏离三处：未知转义、零位数值转义、代理区/超范围码点均报错，NASM 静默通过。不留兼容开关；ADR-0068 D9 的语义结论由此取代 | Accepted | `src/quote.c` / `src/quote.h` / `src/lang_lexer.c` / `src/lang_asm.c` / `src/expr.c` / `src/preproc.c` / `docs/syntax-v0.1.md` §2.4 |
 | ADR-0070 | 传统前端（preproc）也支持 `-l`，输出预处理清单：内容按前端分两类——lang 是汇编清单（地址、字节、符号、xref、stats，现状不变），preproc 是预处理清单（行号 + 展开后语句 + 宏展开链 + `; file` 文件切换标记，**不含地址与字节**，编不出来就不假装给）。来源状态与 `--line-markers` 解耦：每条语句无条件更新、不去重（`%rep` 同一行两轮在清单里是两行，marker 仍按「文件+行+链」去重）。删掉 `--list requires --frontend=lang` 那条 `CL007`，新增 `-l` 与 `-M` 的 `CL006` 互斥；清单先攒 `SBuf` 成功后一次写出，失败不留半个清单。格式见 `syntax` §9.5.2 | Accepted | `src/cli.c` / `src/preproc.c` / `src/preproc.h` / `docs/keywords.md` §7 / `docs/syntax-v0.1.md` §9.5.2 |
+| ADR-0071 | 传统前端一条命令走完「宏替换 + 汇编」：`--frontend` 增加 `asm`（等价 `-a/--assemble`），先预处理再汇编；`-E/--preprocess` 显式表示只做宏替换。两段之间走 `tmpfile()` 内存流、不落中间 `.pp`，预处理失败立即返回不级联；流水线内部恒开行标记，因此 `-l` 的汇编清单行号回指**源文件**、带宏展开链。默认前端仍是 `preproc`，`lang` 语义不变；`-o` 按模式承载唯一产物。 | Accepted | `include/tatum/tatum.h` / `src/cli.c` / `src/preproc.c` / `src/lang_asm.c` / `docs/keywords.md` §7 / `docs/syntax-v0.1.md` §9.5 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

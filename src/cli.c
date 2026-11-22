@@ -40,6 +40,8 @@ static const OptSpec OPTIONS[] = {
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
     {"frontend", 0, true},
+    {"assemble", 'a', false},
+    {"preprocess", 'E', false},
     {"emit-asm", 0, false},
     {"dump-tokens", 0, false},
     {"list", 'l', true},
@@ -111,15 +113,23 @@ static void usage(FILE *fp) {
         " or the effective configuration as JSON\n"
         "      --line-markers       emit %%line markers before output lines\n"
         "  -M, --dependencies       emit a Make dependency rule instead of output\n"
-        "      --frontend <preproc|lang>\n"
+        "      --frontend <preproc|lang|asm>\n"
         "                           select the processing frontend"
         " (default: preproc)\n"
-        "      --emit-asm           lang frontend: dump the statement IR as"
-        " normalized\n"
-        "                           assembly text instead of assembling to"
-        " a flat binary\n"
-        "      --dump-tokens        lang frontend: dump the token stream"
-        " after lexing\n"
+        "                           preproc = expand macros only, lang = only\n"
+        "                           assemble already-expanded input, asm =\n"
+        "                           preprocess then assemble in one run\n"
+        "  -a, --assemble           same as --frontend=asm: preprocess the\n"
+        "                           source, then assemble it\n"
+        "  -E, --preprocess         stop after macro expansion (the default\n"
+        "                           behaviour, stated explicitly)\n"
+        "      --emit-asm           assembling frontends: dump the statement IR"
+        " as\n"
+        "                           normalized assembly text instead of"
+        " assembling\n"
+        "      --dump-tokens        assembling frontends: dump the token stream"
+        " after\n"
+        "                           lexing\n"
         "      --disasm             disassemble a flat binary instead of "
         "assembling\n"
         "      --disasm-bits <n>    disassembly mode width: 16, 32 or 64 "
@@ -127,12 +137,14 @@ static void usage(FILE *fp) {
         "      --base <addr>        image base address for disassembly "
         "(default: 0)\n"
         "  -l, --list <file>        write a source listing to <file>\n"
-        "                           (lang: addresses and bytes; preproc: line\n"
-        "                           numbers and macro chains; '-' = stdout,\n"
-        "                           needs a different file than -o)\n"
+        "                           (assembling frontends: addresses and"
+        " bytes;\n"
+        "                           preproc: line numbers and macro chains;\n"
+        "                           '-' = stdout, needs a different file"
+        " than -o)\n"
         "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>\n"
-        "                           lang frontend output format (default:"
-        " bin)\n"
+        "                           assembling frontend output format"
+        " (default: bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
         " object file,\n"
         "                           win64 a COFF AMD64 object, macho64 a"
@@ -336,6 +348,9 @@ int cli_main(int argc, char **argv) {
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     bool show_suppressed = false;   /* ADR-0059：末尾补一条抑制统计 */
     int frontend = TATUM_FRONTEND_PREPROC;
+    bool frontend_given = false;    /* 是否显式给过 --frontend */
+    bool assemble = false;          /* -a/--assemble：等价 --frontend=asm */
+    bool preprocess_only = false;   /* -E/--preprocess：只做宏替换 */
     bool emit_asm = false;
     bool dump_tokens = false;
     const char *list_file = NULL;
@@ -425,6 +440,12 @@ int cli_main(int argc, char **argv) {
         case 'M':
             dependencies = true;
             break;
+        case 'a':
+            assemble = true;
+            break;
+        case 'E':
+            preprocess_only = true;
+            break;
         case 'l':
             if (list_file) {
                 diag_tool_error_c("CL005", "duplicate list option");
@@ -466,12 +487,15 @@ int cli_main(int argc, char **argv) {
                     frontend = TATUM_FRONTEND_PREPROC;
                 } else if (strcmp(r.arg, "lang") == 0) {
                     frontend = TATUM_FRONTEND_LANG;
+                } else if (strcmp(r.arg, "asm") == 0) {
+                    frontend = TATUM_FRONTEND_ASM;
                 } else {
-                    diag_tool_error_c("CL001", "invalid frontend '%s' (expected 'preproc' or 'lang')", r.arg);
+                    diag_tool_error_c("CL001", "invalid frontend '%s' (expected 'preproc', 'lang' or 'asm')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
                 }
+                frontend_given = true;
                 break;
             }
             if (r.name && strcmp(r.name, "config") == 0) {
@@ -683,8 +707,9 @@ int cli_main(int argc, char **argv) {
             rc = 2;
             goto done;
         }
-        if (output || list_file || emit_asm || dump_tokens || show_config) {
-            diag_tool_error_c("CL006", "--disasm does not combine with -o/--list/--emit-asm/--dump-tokens/--show-config");
+        if (output || list_file || emit_asm || dump_tokens || show_config ||
+            assemble || preprocess_only) {
+            diag_tool_error_c("CL006", "--disasm does not combine with -o/--list/--emit-asm/--dump-tokens/--show-config/--assemble/-E");
             usage(stderr);
             rc = 2;
             goto done;
@@ -867,15 +892,41 @@ int cli_main(int argc, char **argv) {
         goto done;
     }
 
-    /* 前端选项校验：--emit-asm 只适用于 lang 前端 */
-    if (frontend != TATUM_FRONTEND_LANG && emit_asm) {
-        diag_tool_error_c("CL007", "--emit-asm requires --frontend=lang");
+    /* 前端归一化（ADR-0071 D1）：--assemble 与 --frontend=asm 是同一件事的
+     * 两种写法，同时给且取值一致时不算冲突；与另一个取值同时给则矛盾。
+     * 归一化放在所有「会不会汇编」的判定之前，后面的校验只看 frontend。 */
+    if (assemble) {
+        if (frontend_given && frontend != TATUM_FRONTEND_ASM) {
+            diag_tool_error_c("CL006",
+                              "--assemble and --frontend=%s are mutually exclusive",
+                              frontend == TATUM_FRONTEND_PREPROC ? "preproc"
+                                                                 : "lang");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        frontend = TATUM_FRONTEND_ASM;
+    }
+    /* -E 的语义是「只到宏替换」，不能同时要求汇编（ADR-0071 D5） */
+    if (preprocess_only && frontend != TATUM_FRONTEND_PREPROC) {
+        diag_tool_error_c("CL006",
+                          "--preprocess (-E) cannot be combined with an "
+                          "assembling frontend (--assemble or "
+                          "--frontend=asm|lang)");
         usage(stderr);
         rc = 2;
         goto done;
     }
-    if (frontend != TATUM_FRONTEND_LANG && dump_tokens) {
-        diag_tool_error_c("CL007", "--dump-tokens requires --frontend=lang");
+
+    /* 前端选项校验：--emit-asm 只适用于会汇编的前端（lang 或 asm） */
+    if (frontend == TATUM_FRONTEND_PREPROC && emit_asm) {
+        diag_tool_error_c("CL007", "--emit-asm requires --frontend=lang or --assemble");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (frontend == TATUM_FRONTEND_PREPROC && dump_tokens) {
+        diag_tool_error_c("CL007", "--dump-tokens requires --frontend=lang or --assemble");
         usage(stderr);
         rc = 2;
         goto done;
@@ -918,8 +969,8 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
-    if (format != TATUM_FORMAT_BIN && frontend != TATUM_FRONTEND_LANG) {
-        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang", format_name(format));
+    if (format != TATUM_FORMAT_BIN && frontend == TATUM_FRONTEND_PREPROC) {
+        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble", format_name(format));
         usage(stderr);
         rc = 2;
         goto done;
@@ -932,6 +983,13 @@ int cli_main(int argc, char **argv) {
     }
     if (frontend == TATUM_FRONTEND_LANG && dependencies) {
         diag_tool_error_c("CL007", "--dependencies is not supported by the lang frontend");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    /* -M 丢弃预处理结果，没有东西可以交给汇编阶段（ADR-0071 D7） */
+    if (frontend == TATUM_FRONTEND_ASM && dependencies) {
+        diag_tool_error_c("CL007", "--dependencies is not supported with --assemble");
         usage(stderr);
         rc = 2;
         goto done;

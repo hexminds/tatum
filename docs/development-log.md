@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.162
+version: 0.163
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -7215,3 +7215,110 @@ tatum: error[CL007]: --list requires --frontend=lang      # rc=2 + 整篇 usage
 ctest **269 → 271**（删 `golden_lang_list_preproc`，加 `golden_pp_list` /
 `golden_pp_list_macro` / `golden_pp_list_deps`）；`unit_tests.py` 199 → **202**
 （`TestListing` 三条）。**lang 清单字节零差异**已实测（`diff` 无输出）。
+
+## 2026-11-22 一条命令走完「宏替换 + 汇编」（TC-105 / ADR-0071）
+
+### 起点：两个功能都不缺，缺的是把它们接起来
+
+用户两句话：「宏替换输出宏替换以后的结果」「列表功能输出汇编后的代码」。
+
+先查现状，两个功能各自都在：
+
+```
+$ tatum a.tasm -o a.pp                            # 展开文本
+$ tatum --frontend=lang a.pp -l a.lst -o a.bin    # 汇编清单
+```
+
+但把它们用到**同一份源文件**上就断了——`lang` 不做预处理：
+
+```
+$ tatum --frontend=lang -f bin -l a.lst a.tasm
+a.tasm:1:1: error[AS165]: expected label, directive or instruction, got '%'
+a.tasm:5:1: error[AS121]: unsupported instruction 'm'
+```
+
+默认前端下 `-l` 给的是预处理清单（ADR-0070），**没有地址与字节**；那是
+预处理阶段的事实，不是缺陷。所以「列表功能输出汇编后的代码」在默认前端上
+根本拿不到。
+
+还有第二个坑，更隐蔽：清单里要出现**源文件行号与宏链**，第一步必须亲手加
+`--line-markers`。忘了就退化成 `.pp` 行号、没有宏链，而错误信息里一个字都
+不提这件事。
+
+### 取向：加一个前端取值，不动默认
+
+三条被测过的路：
+
+1. **默认前端改成汇编器**——最像 NASM，但同一批命令行集体换语义：
+   `tatum a.tasm` 从「往 stdout 吐展开文本」变成「吐二进制」，`-o` 也从
+   文本变产物。271 条用例里绝大多数依赖前者，用户脚本同理。
+2. **`-l` 出现时隐式串起两段**——`-l -o x` 的 `-o` 到底是文本还是二进制
+   说不清，且同一份源码在有无 `-l` 时产物不同。最坏的一类隐式行为。
+3. **加第三个前端取值 `asm`**，`-a/--assemble` 作等价写法；`-E` 把
+   「只做宏替换」显式化。
+
+选 3。三个取值对应三个阶段，没有隐式切换：
+
+| 取值 | 做什么 | `-o` | `-l` |
+| --- | --- | --- | --- |
+| `preproc`（默认） | 只展开 | 展开文本 | 预处理清单 |
+| `lang` | 只汇编（输入须已展开） | 产物 | 汇编清单 |
+| `asm` | 两段都做 | 产物 | 汇编清单（带源行号 + 宏链） |
+
+`-E` 与默认行为等价，加它不是为了改变行为，而是**让功能可命名**——顺带
+挡住「将来默认值变动时脚本静默换语义」。
+
+### 实现：把「往哪写」与「怎么写」拆开
+
+`run_stream()` 原先自己管落盘：`output` → `outfile_temp_path()` → 写完
+`outfile_commit()`。流水线要的是「写到这个已经打开的流里」，于是拆成
+`run_stream_into(in, name, output, sink, opt)`：
+
+- `sink == NULL`：原样（temp + commit，`-M` 走 `tmpfile()` 丢弃）；
+- `sink != NULL`：直接写，跳过 temp/commit 与 `-M`，只确认 `fflush` 成功。
+
+`run_pipeline()` 就是：
+
+```c
+FILE *mid = tmpfile();
+TatumOptions pp_opt = *opt;           /* 第一段 */
+pp_opt.emit_line_markers = 1;         /* 清单/符号要回指源文件（D4） */
+pp_opt.list_file = NULL;              /* 清单属于汇编阶段 */
+rc = run_stream_into(in, name, NULL, mid, &pp_opt);
+if (rc) { fclose(mid); return rc; }   /* 不级联（ADR-0039 D2） */
+fseek(mid, 0, SEEK_SET);
+TatumOptions ln_opt = *opt;           /* 第二段 */
+ln_opt.frontend = TATUM_FRONTEND_LANG;
+rc = lang_run_stream(mid, name, output, &ln_opt);
+```
+
+**不落中间 `.pp` 是有意的**：用户没要这个文件，落盘就要管命名、覆盖与清理；
+`tmpfile()` 由 CRT 管生命周期；更重要的是——中间产物一旦可见就会被当成契约。
+
+**强制开标记不改变任何用户可见输出**：中间流不落盘、不进 `-o`，`%line` 只
+在流水线内部流转。
+
+### 表头去重（D8）
+
+`asm` 模式下喂给汇编阶段的输入名就是源文件本身，表头会打成
+`for a.tasm (source C:/.../a.tasm)`。改成「源文件 == 输入名时整段省略」：
+
+```text
+; tatum listing for C:/.../cases/asm_pipeline.tasm
+```
+
+`lang` 两步式的输入名是 `.pp`、源文件是 `.tasm`，两者不同，**表头一字不变**
+（`golden_lang_listing` 改前改后 diff 无输出）。
+
+### 判据自检
+
+把 `pp_opt.emit_line_markers = 1` 改回 0 → 清单行号变成 `.pp` 的、宏链消失，
+`golden_asm_pipeline` 必须红。这是 D4 的核心，也是这次最容易回退的地方。
+
+### 数字
+
+ctest **271 → 273**（`golden_asm_pipeline` / `golden_asm_pipeline_bin`）；
+`unit_tests.py` 202 → **209**（`TestAssemble` 七条）。Debug 38.0 s /
+Release 39.0 s 全绿。一条命令与两步式的 `.bin`、`-f elf64` 对象**逐字节
+相同**；清单除表头一行外逐行相同。诊断码 443 / 覆盖率 649 → **655**
+（新增 6 个调用点，全部来自新的互斥校验）。

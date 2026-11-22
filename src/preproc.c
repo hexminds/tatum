@@ -3913,12 +3913,16 @@ static void build_dep_rule(const PP *pp, const char *target, SBuf *out) {
     sbuf_putc(out, '\n');
 }
 
-/* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索 */
-static int run_stream(FILE *in, const char *input_name, const char *output,
-                      const TatumOptions *opt) {
+/* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索。
+ *
+ * `sink` 非 NULL 时直接往它写，跳过「临时文件 + 成功后替换」的落盘逻辑
+ * 与 `-M` 分支——调用方（`run_pipeline()`）负责关闭与回收。这条路径
+ * 只用于「预处理结果喂给下一段」：用户可见的产物一律走 `output`。 */
+static int run_stream_into(FILE *in, const char *input_name, const char *output,
+                           FILE *sink, const TatumOptions *opt) {
     diag_reset();
 
-    bool emit_deps = opt && opt->emit_dependencies != 0;
+    bool emit_deps = !sink && opt && opt->emit_dependencies != 0;
     if (emit_deps && !output &&
         (!input_name || strcmp(input_name, "<stdin>") == 0)) {
         diag_error_c("CL007", NULL, 0,
@@ -3927,22 +3931,25 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
         return 1;
     }
 
-    FILE *out = stdout;
+    FILE *out = sink;
     char *temp_path = NULL;
-    if (emit_deps) {
-        /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
-        out = tmpfile();
-        if (!out) {
-            diag_error_c("IO007", NULL, 0, "cannot create temporary file");
-            return 1;
-        }
-    } else if (output) {
-        temp_path = outfile_temp_path(output);
-        out = fopen(temp_path, "w");
-        if (!out) {
-            diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
-            free(temp_path);
-            return 1;
+    if (!sink) {
+        out = stdout;
+        if (emit_deps) {
+            /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
+            out = tmpfile();
+            if (!out) {
+                diag_error_c("IO007", NULL, 0, "cannot create temporary file");
+                return 1;
+            }
+        } else if (output) {
+            temp_path = outfile_temp_path(output);
+            out = fopen(temp_path, "w");
+            if (!out) {
+                diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
+                free(temp_path);
+                return 1;
+            }
         }
     }
 
@@ -4081,6 +4088,19 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
     }
     sbuf_free(&rule);
 
+    /* 中间流：不关闭（调用方还要读它），只确认写成功。清单与依赖在流水线
+     * 里恒关，`listing` 因此不会非空。 */
+    if (sink) {
+        bool wrote = !ferror(out) && fflush(out) == 0;
+        if (!wrote) {
+            diag_error_c("IO004", NULL, 0,
+                         "cannot write preprocessed intermediate for '%s'",
+                         input_name ? input_name : "<stdin>");
+        }
+        sbuf_free(&listing);
+        return (ok && wrote) ? 0 : 1;
+    }
+
     if (output) {
         if (ferror(out)) {
             diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
@@ -4116,6 +4136,51 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
     return ok ? 0 : 1;
 }
 
+/* 传统前端的常规入口：产物与清单按 output / list_file 落盘，行为与引入
+ * 流水线之前完全一致。 */
+static int run_stream(FILE *in, const char *input_name, const char *output,
+                      const TatumOptions *opt) {
+    return run_stream_into(in, input_name, output, NULL, opt);
+}
+
+/* 两段串联（ADR-0071 D3）：预处理写进临时流，再交给 lang 阶段。
+ * 中间流不落盘；第一段失败立即返回，不级联到汇编阶段（ADR-0039 D2）。 */
+static int run_pipeline(FILE *in, const char *input_name, const char *output,
+                        const TatumOptions *opt) {
+    FILE *mid = tmpfile();
+    if (!mid) {
+        diag_error_c("IO007", NULL, 0, "cannot create temporary file");
+        return 1;
+    }
+
+    /* 第一段：只做预处理。行标记恒开（ADR-0071 D4）——汇编清单与符号表的
+     * 行号要回指源文件；清单属于汇编阶段，这里必须清空。 */
+    TatumOptions pp_opt = *opt;
+    pp_opt.frontend = TATUM_FRONTEND_PREPROC;
+    pp_opt.emit_line_markers = 1;
+    pp_opt.list_file = NULL;
+    pp_opt.emit_dependencies = 0;
+    pp_opt.emit_asm = 0;
+    pp_opt.dump_tokens = 0;
+
+    int rc = run_stream_into(in, input_name, NULL, mid, &pp_opt);
+    if (rc == 0 && fseek(mid, 0, SEEK_SET) != 0) {
+        diag_error_c("IO005", NULL, 0, "cannot rewind the temporary file");
+        rc = 1;
+    }
+    if (rc != 0) {
+        fclose(mid);
+        return rc;
+    }
+
+    /* 第二段：输入名仍是源文件——诊断与清单表头都按用户的视角写。 */
+    TatumOptions ln_opt = *opt;
+    ln_opt.frontend = TATUM_FRONTEND_LANG;
+    rc = lang_run_stream(mid, input_name, output, &ln_opt);
+    fclose(mid);
+    return rc;
+}
+
 /* 按调用方配置创建并绑定诊断上下文；返回之前绑定的上下文。
  * 错误上限（ADR-0039 D6）：0 = 内置默认，-1 = 不限制，N > 0 = 上限。
  *
@@ -4144,7 +4209,7 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     }
 
     Diag *prev;
-    if (!opt || opt->frontend != TATUM_FRONTEND_LANG) {
+    if (!opt || opt->frontend == TATUM_FRONTEND_PREPROC) {
         prev = diag_bind(d);
     } else {
         if (max_errors == 0) {
@@ -4197,9 +4262,18 @@ int tatum_run_file(const char *input, const char *output,
         finish_diag(prev, opt);
         return 1;
     }
-    int rc = (opt && opt->frontend == TATUM_FRONTEND_LANG)
-                 ? lang_run_stream(in, input, output, opt)
-                 : run_stream(in, input, output, opt);
+    int rc;
+    switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
+    case TATUM_FRONTEND_LANG:
+        rc = lang_run_stream(in, input, output, opt);
+        break;
+    case TATUM_FRONTEND_ASM:
+        rc = run_pipeline(in, input, output, opt);
+        break;
+    default:
+        rc = run_stream(in, input, output, opt);
+        break;
+    }
     fclose(in);
     finish_diag(prev, opt);
     return rc;
@@ -4210,9 +4284,18 @@ int tatum_run_stream(FILE *input, const char *input_name, const char *output,
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
     const char *name = input_name ? input_name : "<stdin>";
-    int rc = (opt && opt->frontend == TATUM_FRONTEND_LANG)
-                 ? lang_run_stream(input, name, output, opt)
-                 : run_stream(input, name, output, opt);
+    int         rc;
+    switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
+    case TATUM_FRONTEND_LANG:
+        rc = lang_run_stream(input, name, output, opt);
+        break;
+    case TATUM_FRONTEND_ASM:
+        rc = run_pipeline(input, name, output, opt);
+        break;
+    default:
+        rc = run_stream(input, name, output, opt);
+        break;
+    }
     finish_diag(prev, opt);
     return rc;
 }

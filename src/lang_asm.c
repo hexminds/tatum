@@ -8400,11 +8400,16 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     sbuf_printf(out, "; tatum listing for %s",
                 a->file ? a->file : "<input>");
     /* 有标记才补源文件（ADR-0063 D7）：无标记时表头一字不动，既有 golden
-     * 零改动。多源（%include）时只点第一个，其余在中途用 `; source` 标出。 */
-    if (n_src == 1) {
-        sbuf_printf(out, " (source %s)", src0);
-    } else if (n_src > 1) {
-        sbuf_printf(out, " (source %s +%zu more)", src0, n_src - 1);
+     * 零改动。多源（%include）时只点第一个，其余在中途用 `; source` 标出。
+     * 流水线模式（ADR-0071 D8）下喂给 lang 的输入名就是源文件本身，此时
+     * `(source ...)` 会与 `for ...` 重复同一路径，整个后缀省略。 */
+    const bool src_is_input = src0 && a->file && strcmp(src0, a->file) == 0;
+    if (!src_is_input) {
+        if (n_src == 1) {
+            sbuf_printf(out, " (source %s)", src0);
+        } else if (n_src > 1) {
+            sbuf_printf(out, " (source %s +%zu more)", src0, n_src - 1);
+        }
     }
     sbuf_putc(out, '\n');
     sbuf_printf(out, "; format %s\n",

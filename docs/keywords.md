@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -789,13 +789,14 @@ tatum [options] <input>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
   -M, --dependencies       输出 Make 依赖规则，不输出展开文本
-      --frontend <preproc|lang>
+      --frontend <preproc|lang|asm>
                            选择前端（默认 preproc）
-      --emit-asm           lang 前端：把语句 IR 转储为规范化汇编文本，
-                           而不是汇编为 flat binary
-      --dump-tokens        lang 前端：词法后转储记号流（调试）
-  -l, --list <file>        lang 前端：把清单（listing）写入 <file>，
-                           '-' 表示标准输出
+  -a, --assemble           等价 --frontend=asm：先宏替换再汇编
+  -E, --preprocess         只做宏替换，输出展开文本（默认行为）
+      --emit-asm           会汇编的前端：把语句 IR 转储为规范化汇编文本，
+                           而不是汇编
+      --dump-tokens        会汇编的前端：词法后转储记号流（调试）
+  -l, --list <file>        把清单（listing）写入 <file>，'-' 表示标准输出
   -h, --help               帮助
   -V, --version            版本
   --                       结束选项解析
@@ -865,10 +866,20 @@ tatum [options] <input>
   字节与 `trunc(...)`／`&` 掩码写法相同。B 族（值域参与形式选择：符号扩展
   imm8 的可行域、`AS200`、`AS201`、`AS205`、`EX011`）不受该档影响，恒为
   错误。取值非法按用法错误拒绝（退出码 2）。
-- `--frontend` 只接受 `preproc` 或 `lang`（默认 `preproc`），取值非法
-  按用法错误拒绝（退出码 2）。`lang` 前端默认把程序汇编为
+- `--frontend` 接受 `preproc`、`lang` 或 `asm`（默认 `preproc`），取值非法
+  按用法错误拒绝（退出码 2）。三个取值对应三个**阶段**，没有隐式切换
+  （ADR-0071）：
+  - `preproc`：只做宏替换，输出展开文本。`-E/--preprocess` 是同一件事的
+    显式写法——默认行为可命名，脚本也就不怕默认值将来变动。
+  - `lang`：只汇编，输入**必须已经预处理**（喂未展开的 `%define` 会报
+    `AS165`）。
+  - `asm`：一条命令走完两段（preproc → lang）。`-a/--assemble` 是它的
+    等价写法；两者同时给且取值一致不算冲突，与 `preproc`/`lang` 同时给
+    按用法错误拒绝。
+
+  `lang` 与 `asm` 默认把程序汇编为
   flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`
-  （`db` 接受双引号字符串，单引号为字符常量）、`resb`/`resw`/`resd`/
+  （`db` 接受双引号字符串，单引号与反引号为字符常量）、`resb`/`resw`/`resd`/
   `resq` 预留空间、`align` 对齐、`$` 当前位置、
   `org`/`section`/`cpu`/`bits` 伪指令（`bits 16` 产出 16 位代码）、标签与符号解析、x86-64 常用整数子集、
   常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、
@@ -880,12 +891,14 @@ tatum [options] <input>
   `docs/syntax-v0.1.md` 第 9 节），
   与 `-M/--dependencies` 互斥；
   给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，
-  记号之间单空格），不生成二进制；`--emit-asm` 用于其他前端按
-  用法错误拒绝（退出码 2）。
+  记号之间单空格），不生成二进制；`--emit-asm` 在 `preproc` 前端按
+  用法错误拒绝（退出码 2），在 `asm` 下作用于流水线的汇编阶段。
 - `-l, --list <file>` 把清单写入 `<file>`，**内容按前端分两类**：
-  lang 前端（且真正汇编时）是**汇编清单**——逐语句的行号、段内地址、
+  会汇编的前端（`lang` 与 `asm`）是**汇编清单**——逐语句的行号、段内地址、
   机器码字节与规范化源码，另附符号、交叉引用与统计三节，格式见
-  `docs/syntax-v0.1.md` §9.5.1；preproc 前端（默认）是**预处理清单**——
+  `docs/syntax-v0.1.md` §9.5.1；`asm` 下的行号回指**源文件**并带宏展开链
+  （流水线内部恒开行标记），`lang` 下则是输入文本自身的行号。
+  `preproc` 前端（默认）是**预处理清单**——
   行号、展开后语句、宏展开链与文件切换标记，**不含地址与字节**，格式见
   §9.5.2。预处理阶段没有段布局与编码，给不出来就不假装给（ADR-0070）。
   与 `--emit-asm`、`--dump-tokens`、`-M/--dependencies` 互斥，且不能与

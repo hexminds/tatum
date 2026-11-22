@@ -836,6 +836,22 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_asm_pipeline
+    GROUP "正常用例"
+    PURPOSE "验证一条命令走完宏替换 + 汇编（--assemble）时 -l 给的是汇编清单：源行号、宏展开链、段内地址与机器码字节俱全（ADR-0071 D1/D4）"
+    CONDITIONS "输入 <golden>/cases/asm_pipeline.tasm（%define + %macro + %rep 3 + %include pp_list_inc.tasm + 分支），参数 --assemble 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比清单文本，NORMALIZE 把绝对路径换成 <root>"
+    RESULTS "通过：清单逐行等于 expected/asm_pipeline.lst（表头不带 (source ...)、三条 db 带 <- @1 <- %fill、include 切换打 ; source、末尾 symbols/xref/stats 与 000A 字节一致）；失败：行号是 .pp 的、宏链缺失，或地址/字节列为空"
+)
+
+tatum_case_descr(
+    NAME golden_asm_pipeline_bin
+    GROUP "正常用例"
+    PURPOSE "验证流水线产物与两步式等价：--assemble 的 flat binary 逐字节等于「先预处理再汇编」（ADR-0071 D3）"
+    CONDITIONS "同一份 cases/asm_pipeline.tasm，参数 --assemble；run_case.cmake 以 HEX 比二进制"
+    RESULTS "通过：十六进制等于 expected/asm_pipeline.hex（030303aabbb83412ebf6）；失败：字节不同，多为流水线里配置未透传或行标记误入产物"
+)
+
+tatum_case_descr(
     NAME golden_pp_list_deps
     GROUP "错误用例"
     PURPOSE "验证 -l 与 -M 互斥：-M 丢弃预处理结果，没有可列的语句（ADR-0070 D4）"

@@ -44,7 +44,8 @@ extern "C" {
 
 /* 前端选择（TatumOptions.frontend）。默认使用 % 前缀预处理前端。 */
 #define TATUM_FRONTEND_PREPROC 0
-#define TATUM_FRONTEND_LANG    1
+#define TATUM_FRONTEND_LANG    1 /* 只汇编：输入须已经预处理 */
+#define TATUM_FRONTEND_ASM     2 /* 预处理 + 汇编：一条命令走完两段（ADR-0071） */
 
 /* 输出格式（TatumOptions.format / -f/--format）。仅 lang 前端有效。 */
 #define TATUM_FORMAT_BIN   0
@@ -120,8 +121,10 @@ typedef struct TatumOptions {
     int number_overflow;             /* TATUM_NUMBER_OVERFLOW_ERROR（0，默认）
                                       * 或 TATUM_NUMBER_OVERFLOW_WARN，仅
                                       * lang 前端（ADR-0068） */
-    int frontend;                    /* TATUM_FRONTEND_PREPROC（默认）或
-                                      * TATUM_FRONTEND_LANG */
+    int frontend;                    /* TATUM_FRONTEND_PREPROC（默认）、
+                                      * TATUM_FRONTEND_LANG（只汇编）或
+                                      * TATUM_FRONTEND_ASM（预处理 + 汇编，
+                                      * ADR-0071） */
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化
                                       * 汇编文本；0：汇编为 flat binary（默认） */
     int dump_tokens;                 /* 非 0：lang 前端词法后转储记号流

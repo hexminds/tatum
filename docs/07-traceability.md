@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -25,6 +25,7 @@ source_of_truth: true
 | FR-97 | `syntax` §2.4（两段共用转义规则）、§9.7（`PP027` 收窄）、`macro` §3.1、`03-requirements` FR-97、ADR-0068 D9 | ADR-0068（Accepted，2026-11-22；D9 转义口径统一 + `PP027` 收窄到 ≥2 字节） | `src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/expr.h`、`src/preproc.c`（`PP027` 判据）、`src/diag_codes.def`（`EX055`） | `test_directives`（新增 5 个字符常量与转义用例）、Debug/Release ctest 267/267 | 已实现 |
 | FR-98 | `syntax` §2.4（三种引号与转义集合）、§2.5（`STR_BT` 与 `backtick` 类）、`macro` §3.1（`PP027` 文案分岔）、`03-requirements` FR-98、ADR-0069 | ADR-0069（Accepted，2026-11-22；D1–D7 引号转义语义对齐 NASM） | `src/quote.c` / `src/quote.h`（新增，唯一解码实现）、`src/lang_lexer.c`（`scan_string`）、`src/lang_asm.c`（`decode_quoted` / `decode_char_const`）、`src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/preproc.c`（`string_decode` / `string_encode` / `PP027` 文案 / `PP075`）、`src/diag_codes.def`（`PP075`）、`tools/lexer-dfa.json` + `tools/gen_lexer_dfa.py` | `test_lang_asm`（引号与转义语义段）、`test_directives`（`%assign` 两向 + `%strlen` 字节数 + `PP075`）、`test_lang_lexer`（`STR_BT`）、`golden_quote_semantics`、Debug/Release ctest | 已实现 |
 | FR-99 | `keywords` §7（`-l` 两前端两类清单）、`syntax` §9.5.2（预处理清单格式）、`03-requirements` FR-99、ADR-0070 | ADR-0070（Accepted，2026-11-22；D1–D7 传统前端支持 `-l`） | `src/cli.c`（删 `CL007` lang-only 拦截、`-l` 与 `-M` 互斥、帮助文案）、`src/preproc.c`（`set_output_src` / `listing_line` / `pp_write_line` / `run_stream` 清单落盘）、`src/preproc.h`（`listing` 与 `src_*` 状态） | `golden_pp_list`、`golden_pp_list_macro`、`golden_pp_list_deps`、`unit_tests.py` 的 `TestListing`、`golden_lang_listing`（零回归）、Debug/Release ctest | 已实现 |
+| FR-100 | `keywords` §7（三个前端取值与 `-E`/`-a`、`-l` 两类清单）、`syntax` §9.5/§9.5.1（流水线表头与产物语义）、`03-requirements` FR-100、ADR-0071 | ADR-0071（Accepted，2026-11-22；D1 `--frontend=asm`/`--assemble`、D2 默认不变、D3 内存临时流、D4 强制行标记、D5 `-E`、D6 `-o` 语义、D7 校验矩阵、D8 表头去重） | `include/tatum/tatum.h`（`TATUM_FRONTEND_ASM`）、`src/cli.c`（`-a`/`-E`/`asm` 取值、校验矩阵、帮助文案）、`src/preproc.c`（`run_stream_into` / `run_pipeline` / 三分派 / `bind_diag`）、`src/lang_asm.c`（表头去重） | `golden_asm_pipeline`、`golden_asm_pipeline_bin`、`unit_tests.py` 的 `TestAssemble`、既有 271 条零回归、Debug/Release ctest | 已实现 |
 
 ## 1. 功能需求矩阵
 
