@@ -992,6 +992,8 @@ vextractf128 xmm/m128,ymm,imm8     VEX.66.0F3A:19/s+ib avx
 vextracti128 xmm/m128,ymm,imm8     VEX.66.0F3A:39/s+ib avx2
 vperm2f128  ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:06/r+ib avx
 vperm2i128  ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:46/r+ib avx2
+vpalignr    xmm,xmm,xmm/m128,imm8  VEX.NDS.66.0F3A:0F/r+ib avx
+vpalignr    ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:0F/r+ib avx2
 
 vpermilps   vx,vx/mvx,imm8  VEX.66.0F3A:04/r+ib  avx
 vpermilps   vzx,vzx/mvzx,imm8 EVEX.66.0F3A:04/r+ib.TFV avx512f

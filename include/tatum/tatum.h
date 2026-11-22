@@ -42,6 +42,15 @@ extern "C" {
 #define TATUM_NUMBER_OVERFLOW_ERROR 0
 #define TATUM_NUMBER_OVERFLOW_WARN  1
 
+/* 语法方言（TatumOptions.syntax，ADR-0074）。与 frontend 正交：
+ * TATUM：tatum 自己的语言（docs/syntax-v0.1.md），默认；
+ * NASM  ：按 NASM 3.02 的字符表与数字规则复刻的兼容方言——`;` 是行注释、
+ *         标识符含 `$ # @ ~ ? .`、`$hex`/`0FFh`/`1_000` 等字面量成立，
+ *         并接受 `equ` 与 `section .name align=N`。
+ * 只影响汇编前端（lang / asm），不影响预处理器。 */
+#define TATUM_SYNTAX_TATUM 0
+#define TATUM_SYNTAX_NASM  1
+
 /* 前端选择（TatumOptions.frontend）。0 是结构体零值（% 前缀预处理器）；
  * CLI 的默认值是 TATUM_FRONTEND_ASM，见 ADR-0072。 */
 #define TATUM_FRONTEND_PREPROC 0
@@ -126,6 +135,9 @@ typedef struct TatumOptions {
                                       * TATUM_FRONTEND_LANG（只汇编）或
                                       * TATUM_FRONTEND_ASM（预处理 + 汇编，
                                       * CLI 默认，ADR-0071/0072） */
+    int syntax;                      /* TATUM_SYNTAX_TATUM（零值，默认）或
+                                      * TATUM_SYNTAX_NASM，仅汇编前端
+                                      * （ADR-0074） */
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化
                                       * 汇编文本；0：汇编为 flat binary（默认） */
     int dump_tokens;                 /* 非 0：lang 前端词法后转储记号流

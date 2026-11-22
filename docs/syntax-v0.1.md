@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.86
+version: 0.87
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -1043,6 +1043,11 @@ dq 0x1234
   (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or
   'macho32')`。目标文件同样经
   `-o` 或标准输出写出（Windows 下为二进制模式）。
+- `--syntax <tatum|nasm>`：汇编语言**方言**，默认 `tatum`（ADR-0074）。
+  与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，
+  `--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报
+  `tatum: invalid syntax '<值>' (expected 'tatum' or 'nasm')`。取值差异见
+  §9.5.3。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 - `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。
   内容按前端分两类：会汇编的前端（`lang`/`asm`）是**汇编清单**（§9.5.1），
@@ -1170,6 +1175,40 @@ symbol            refs
 
 要看带地址与字节的清单，用 `--frontend=lang`（§9.5.1）；若源码本身是
 预处理产物，直接 `tatum --frontend lang -l x.lst x.pp`。
+
+#### 9.5.3 方言开关 `--syntax=nasm`
+
+nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据是产物与
+`nasm -f bin|elf32|elf64` **逐字节相同**，不是「能编过」（ADR-0074 D4）。
+默认方言 `tatum` 的行为一字不改。
+
+| 项 | tatum（默认） | nasm |
+| --- | --- | --- |
+| `;` | 同行语句分隔符 | 行注释到行尾 |
+| 注释 | `;`、`//`、`/* */` | `;`、`//`、`/* */`（后两者是刻意超集） |
+| 标识符 | `[A-Za-z_][A-Za-z0-9_]*` | 追加 `.` `@` `?` `$` `#` `~` 与非 ASCII 字节 |
+| 数字 | `0x` / `0b` / `0o` 前缀 | 前缀 `0<字母>`、`$` 前缀、后缀字母、`_` 分隔符（`readnum` 口径） |
+| 本地标签 | 必须有前置非局部标签（`AS003`） | 允许孤立 `.name`（挂到合成归属基） |
+| 裸内存 | 必须写宽度前缀 | 默认 byte；`push`/`jmp` 一类按模式默认宽度 |
+| 立即数宽度声明 | 只认 `strict` 一族 | `byte`/`word`/… 只约束形式选择（`add eax, dword 1` 仍发 `83 C0 01`） |
+| 分支距离 | 自动松弛 | 另认 `short`/`near` 强制距离（`near` 不参与松弛） |
+| 整型数据伪指令 | 浮点字面量报 `AS011` | `dd`/`dq` 接受浮点字面量并按该宽度写浮点位模式（`dd 1.5` → `00 00 C0 3F`） |
+| `align` 填充 | 第二参数缺省报错 | 缺省 `0x90`（NASM 的 `ALIGN` 宏默认 `nop`） |
+
+nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 8]`、
+`(eax - 1) * 1` 与去括号写法等价）都按 NASM 语义处理；寄存器被乘过比例
+（哪怕 `* 1`）时按 NASM 的 NOTBASE 规则让出基址位，`[eax*1 + esi]` 因此
+编成 base=esi、index=eax。
+
+**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`incbin`、
+`struc`/`endstruc`/`istruc`/`at`/`iend`、`default rel|abs`、`[es:di]`
+括号内段超越、`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`、
+`db`/`dw` 的 8/16 位浮点字面量、括号内的 `dword` 一类地址尺寸强制。
+
+覆盖（2026-11-23 实测）：入库语料 libjpeg-turbo SIMD 的 71 个可独立汇编
+文件 **69 个与 NASM 逐字节相同**（余 2 个只用到 `struc`）；51 条 NASM
+写法对照里 NASM 有效 46 条，tatum **42 条逐字节相同**（余 4 条正是上段的
+`global` 于 `-f bin`、`default rel`、`struc`、`[es:di]`）。
 
 ### 9.6 指令编码
 

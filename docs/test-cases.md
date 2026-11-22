@@ -1680,6 +1680,18 @@ source_of_truth: false
 - **测试条件**：tests/compare_nasm/nasm_diff.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录
 - **可能出现的测试结果**：通过：退出码 0，每条用例的实际类别与 EXPECT 表登记的一致（未登记者默认 same）；失败：某用例类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），stderr 给出源码写法、实际/期望类别与两侧字节
 
+### nasm_syntax_matrix
+
+- **测试目的**：NASM 方言逐条对照：对 56 条 NASM 写法（覆盖 ADR-0074 D2 的词法规则与 D3 的伪指令，外加括号分组、NOTBASE 的 base/index 互换、VEX 可省略操作数、整型数据伪指令里的浮点字面量），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝，原因对应 ADR-0074 §4.2 的登记项）
+- **测试条件**：tests/compare_nasm/nasm_syntax_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录
+- **可能出现的测试结果**：通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（当前 52 条 NASM 通过、47 条逐字节相同、5 条登记为已知缺口）；失败：某条实际类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），stderr 给出用例名、期望类别与两侧诊断首行
+
+### nasm_corpus_syntax
+
+- **测试目的**：语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（当前只剩用到 struc 的 jchuff-sse2 两个），缺口补上而条目没删也算失败
+- **测试条件**：tools/corpus/nasm_syntax_corpus.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 或语料目录缺失时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录，单次约 1 分钟
+- **可能出现的测试结果**：通过：退出码 0，eligible 的每个文件要么逐字节相同、要么在 KNOWN_GAP 里登记（当前 69 通过 + 2 已知缺口）；失败：出现未登记的文件失败（tatum 报错、节集合不同或字节不同），或某文件已能编过却仍登记为缺口，输出给出文件名、诊断码与首个错误
+
 ### iced_check_8086
 
 - **测试目的**：8086 解码回读：对 nasm_diff.py 同一套 286 条写法，用 iced-x86 1.22.0 把 tatum 产出的字节按 16 位反汇编，核对四条判据——解码长度之和等于代码长度（无残留/越界字节）、解出且仅解出一条指令（含 rep/lock 前缀的写法也算一条）、助记符与源码一致（别名归一：sal/shl、jz/je、retn/ret、loopz/loope 等）、源码写出的通用寄存器出现在解码结果里（用于抓「写 16 位、编 32 位」一类静默降级，BUG-012 即此法发现）

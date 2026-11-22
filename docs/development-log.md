@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.166
+version: 0.167
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -7583,3 +7583,75 @@ tatum.exe -o define_basic.out define_basic.tasm
 `unit_tests.py` 234 → **238**；ctest 仍 **280/280**（Debug 39.31 s /
 Release 39.95 s）；五道门禁全绿（126 docs / 2380 refs / 73 ADRs）；报告按
 Release 重新生成，280 条全部重渲染。
+
+## 2026-11-23 引入 `--syntax=nasm`：让未修改的 NASM 源直接汇编（TC-108 / ADR-0074）
+
+### 起点与判据
+
+上一批把预处理器那一层做到了与 NASM 等价（71/71 可独立汇编的文件，pp 产物
+交给 NASM 逐字节相同）。但同一批源码直接走汇编前端是 **0/71**：错误集中在
+`LX004 '@'` 3269、`LX003` 936、`LX001` 168（`;` 注释里的撇号被当开引号）。
+
+本批的判据不是「能编过」，而是**与 `nasm -f bin|elf32|elf64` 逐字节相同**。
+默认方言不动，兼容以显式开关 `--syntax=nasm` 引入（与 `--frontend` 正交）。
+
+### 一路上撞到的 NASM 语义（都写进了 ADR-0074 §4.3）
+
+- **立即数宽度声明不是 strict**：`add eax, dword 1` 仍发 `83 C0 01`；
+  `mov ecx, word 1` 报 `invalid operand sizes`。判据是「byte 只认 1 字节
+  字段，更宽声明接受精确宽度或 imm8 符号扩展」。
+- **括号只是分组**：`[(eax) + 8]`、`[((esi) + (1) * 8 * (2))]`、
+  `[esi + (eax - 1) * 1]` 与去括号写法等价（`asm/eval.c` 直接消掉括号）。
+  这一条修掉 659 条 `AS036`。
+- **被乘过比例的寄存器不能当基址**（`scalar_mult` 对比例 1 也打 NOTBASE）：
+  `[eax*1 + esi]` 编成 base=esi、index=eax。语义等价但不换就差两字节。
+- **`short`/`near` 是编码强制**：`jz near .x` 目标在眼前也发 `0F 84`；
+  且本地近分支**当场算位移、不产生重定位**——这一条修掉 24 个文件里
+  只有重定位加数不同的 `bytes_diff`。
+- **无基址绝对地址不走 SIB**：16/32 位下 `[sym]` 是 `mod=00 rm=101 + disp32`
+  （7 字节）。tatum 原来无基址一律走 SIB（8 字节）。
+- **重定位加数口径**：引用本文件定义的局部符号时，重定位打到**节符号**、
+  字段写符号的节内偏移。
+- **无冒号标签要看首个词**：`rep stosb` 的两个词都是关键字，把 `rep` 当标签
+  会让后面的 `.local` 全挂错基（`duplicate symbol 'rep'`，7 条）。
+- **孤立局部标签合法**：文件开头直接 `.start:` 能编，成员挂在匿名基上。
+- **整型数据伪指令接受浮点字面量**：`dd 1.5` 是 fp32 位模式 `00 00 C0 3F`，
+  不是整数截断。语料里有 7 个文件靠这条（`PD_0_382 times 4 dd 0.382...`）。
+
+### 实现与覆盖
+
+代码集中在 `src/lang_asm.c`（语义）、`src/lang_lexer.c`（词法）、
+`src/cli.c`（开关）。逐项落点见 TC-108 的「实际改动」与 ADR-0074 §6.2。
+
+| 指标 | 起点 | 现在 |
+| --- | --- | --- |
+| 语料（71 个 eligible） | 0/71 | **69/71 逐字节相同**，`bytes_diff=0` |
+| 语法矩阵（脚本已扩到 56 条） | 22/46 | **47/52**，其余 5 条登记为缺口 |
+| 默认方言 CTest | 280/280 | **282/282**（新增两条对拍用例） |
+| `unit_tests.py` | 238 | **259**（新增 `TestNasmSyntax` 21 条） |
+
+余下 2 个文件（`simd/{i386,x86_64}/jchuff-sse2.asm`）只差 `struc`：它们的
+结构体字段是 `struc` 定义的绝对偏移，缺了就退化成「孤立局部标签 + 符号
+位移」，于是同时报 `AS003`/`AS165`/`AS052`/`AS121`/`CL016`。另 4 条矩阵缺口
+是 `default rel`、`global sym:function` 于 `-f bin`、`[es:di]`、`incbin`。
+全部登记在 ADR-0074 §4.2，由 `EXPECT` / `KNOWN_GAP` 两张表钉住。
+
+### 测试转正
+
+两条对拍脚本入库并注册成 CTest，各带一张「已知缺口」表：缺口补上而表没改
+时用例**失败**（防漂移，与 `nasm_diff_8086` 同一套规矩）。
+
+- `tests/compare_nasm/nasm_syntax_matrix.py` → `nasm_syntax_matrix`（56 条写法）
+- `tools/corpus/nasm_syntax_corpus.py` → `nasm_corpus_syntax`（71 个 eligible
+  文件，按 `SHF_ALLOC PROGBITS` 节字节比）
+
+单测侧 `TestNasmSyntax` 21 条里有一半是**隔离断言**：同一份输入在
+`--syntax=tatum` 下必须仍按旧语义报错（`LX004`/`LX003`/`AS198`/`AS011`/
+`AS003`）或产出旧字节（`db 1; db 2` 两个字节、`align` 填 0），防止方言开关
+漏传或 NASM 语义泄漏进默认路径。
+
+### 顺带发现的缺陷
+
+`--frontend=asm` 下 lang 阶段的诊断行号是中间流行号而非源行号（3 行的源报
+第 6 行）。根因是流水线恒开 `%line` 标记（ADR-0071 D4），而 `LangSrcMap`
+只给清单用、诊断路径不查表。已登记 **BUG-025**，修复要单独一张卡。

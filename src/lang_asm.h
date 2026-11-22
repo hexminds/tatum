@@ -52,6 +52,9 @@ typedef struct {
     /* `times` 单条语句的重复上限（ADR-0073 D4）：0 = 用公共默认
      * TATUM_DEFAULT_MAX_REP；与 `%rep`/`#repeat` 共用 `--max-rep` 口径。 */
     int          max_rep;
+    /* 非 0：按 NASM 方言汇编（ADR-0074 D3）——`equ`、`section .name align=N`、
+     * 裸内存默认 byte、`align` 默认填 0x90、`d16` 取模式默认宽度。 */
+    int          nasm;
     /* 输出格式：LANG_FMT_BIN（默认）或 LANG_FMT_ELF64。 */
     LangAsmFormat format;
     /* 非 NULL 时：成功汇编后把清单（listing）文本追加到该缓冲区。

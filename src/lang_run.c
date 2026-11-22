@@ -59,6 +59,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     lang_tokvec_init(&toks);
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
+    lopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
     bool ok = lang_lex(name, src.data ? src.data : "", &lopt, pool, &toks);
     sbuf_free(&src);
     if (opt && opt->dump_tokens) {
@@ -119,6 +120,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
         aopt.max_rep = opt ? opt->max_rep : 0;
+        aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
         switch (opt ? opt->format : TATUM_FORMAT_BIN) {
         case TATUM_FORMAT_ELF64:
             aopt.format = LANG_FMT_ELF64;

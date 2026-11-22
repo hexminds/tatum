@@ -1,10 +1,10 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: true
 ---
 
@@ -786,6 +786,9 @@ tatum [options] <input>
       --number-overflow <error|warn>
                            lang 前端收窄点越界策略（默认 error：
                            拒收；warn：警告并按字段宽度截断）
+      --syntax <tatum|nasm>
+                           汇编语言方言（默认 tatum；nasm 是 NASM 兼容方言，
+                           与 --frontend 正交，详见 syntax-v0.1 §9.5.3）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --line-markers       输出行前写出 %line 源位置标记
@@ -814,6 +817,10 @@ tatum [options] <input>
   `--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
 - `-M` 只属于预处理阶段：未显式给前端时回落 `preproc`，依赖规则照旧写
   stdout 或 `-o`；与 `-a`/`--frontend=asm|lang` 同时给按用法错误拒绝。
+- `--syntax` 选的是**汇编语言方言**，与 `--frontend` 正交：`--syntax=nasm -E`
+  仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。默认
+  `tatum` 不动既有语义；nasm 方言的词法差异与未支持项见
+  `syntax-v0.1.md` §9.5.3 与 ADR-0074。
 - 参数解析遵循 GNU 惯例：
   - 短选项可聚簇：`-hV`；带参短选项的参数可粘连：`-Ifoo`、
     `-DFOO=1`，也可分离：`-I foo`。

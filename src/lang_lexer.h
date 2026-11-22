@@ -29,6 +29,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 typedef enum {
     LANG_TOK_EOF,     /* 输入结束 */
@@ -56,6 +57,7 @@ typedef struct {
 
 typedef struct {
     char meta_prefix; /* 元语句前缀，0 表示使用默认 '#' */
+    bool nasm;        /* 非 0：按 NASM 方言词法扫描（ADR-0074 D2） */
 } LangLexOptions;
 
 void lang_tokvec_init(LangTokVec *tv);
@@ -63,6 +65,12 @@ void lang_tokvec_free(LangTokVec *tv);
 
 /* 填入默认词法选项（元语句前缀 '#'）。 */
 void lang_lex_options_init(LangLexOptions *opt);
+
+/* 按 NASM 规则解码整数字面量（ADR-0074 D2）：前缀 `0<字母>` 与 `$`、后缀
+ * `<字母>`、`_` 分隔符；进制字母表照 NASM 的 radix_letter（b/y=2、o/q=8、
+ * h/x=16、d/t=10），前缀与后缀同时出现时取较大基数。整串必须被吃掉且每
+ * 位数在基数范围内，否则返回 false（由调用方报非法字面量）。 */
+bool lang_parse_int_nasm(const char *text, int64_t *out);
 
 /* 扫描完整源码并把记号追加到 out（out 由调用方初始化）。记号文本驻留
  * 在 pool 里并在记号生命周期内借用它，因此 pool 必须晚于 out 释放。

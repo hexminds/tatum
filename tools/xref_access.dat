@@ -731,6 +731,7 @@ vpcompressd          w -
 vpcompressq          w -
 vpconflictd          - r
 vpconflictq          - r
+vpalignr             - - r -
 vperm2f128           - - r -
 vperm2i128           - - r -
 vpermd               - - r

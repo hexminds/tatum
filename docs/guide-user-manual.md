@@ -1,10 +1,10 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.22
+version: 0.23
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: false
 ---
 
@@ -175,13 +175,14 @@ tatum [options] <input>
 
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
-| `--frontend <preproc\|lang>` | 选择前端 | `preproc` |
+| `--frontend <preproc\|lang\|asm>` | 选择前端 | `asm` |
 | `-I, --include <dir>` | 追加 `%include` 搜索目录（可重复） | 无 |
 | `-D, --define <name[=v]>` | 预定义宏（可重复，默认值 `1`） | 无 |
 | `-p, --prefix <char>` | preproc 前端的指令前缀字符（只对该前端生效） | `%` |
 | `--config <file>` | 载入配置文件 | `./tatum.jsonc` |
 | `--no-config` | 不载入默认配置文件 | — |
 | `--show-config <default\|actual>` | 打印内置默认或生效配置（JSON） | — |
+| `--syntax <tatum\|nasm>` | 汇编语言方言（nasm 为 NASM 兼容方言，见 `syntax-v0.1.md` §9.5.3 与 ADR-0074） | `tatum` |
 
 **词法与展开（主要影响 preproc 前端）**
 

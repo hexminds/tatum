@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.82
+version: 0.83
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-23
 source_of_truth: false
 ---
 
@@ -133,6 +133,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0071 | 传统前端一条命令走完「宏替换 + 汇编」：`--frontend` 增加 `asm`（等价 `-a/--assemble`），先预处理再汇编；`-E/--preprocess` 显式表示只做宏替换。两段之间走 `tmpfile()` 内存流、不落中间 `.pp`，预处理失败立即返回不级联；流水线内部恒开行标记，因此 `-l` 的汇编清单行号回指**源文件**、带宏展开链。默认前端仍是 `preproc`（**D2 已由 ADR-0072 取代**），`lang` 语义不变；`-o` 按模式承载唯一产物。 | Accepted | `include/tatum/tatum.h` / `src/cli.c` / `src/preproc.c` / `src/lang_asm.c` / `docs/keywords.md` §7 / `docs/syntax-v0.1.md` §9.5 |
 | ADR-0072 | 默认前端从 `preproc` 翻到 `asm`：`tatum a.tasm` 一条命令走完宏替换 + 汇编并出产物；无 `-o` 时按输入名派生（`bin`→`.bin`、`elf`/`macho`→`.o`、`win`→`.obj`，落在 cwd），标准输入无法派生报新码 `CL021`；`-E` 成为「只出展开文本」的唯一入口；`-M` 未指定前端时回落 `preproc`；`-l` 随默认变成汇编清单。三类例外不派生（`-E`、`--emit-asm`/`--dump-tokens`、`--disasm`/`--show-config`）。取代 ADR-0071 D2，破坏性变更附迁移表 | Accepted | `src/cli.c` / `src/diag_codes.def` / `docs/keywords.md` §7 / `docs/syntax-v0.1.md` §9.5 / `tests/golden/run_case.cmake` |
 | ADR-0073 | 引入 `times <count> <statement>` 前缀式伪指令与 `$$` 段首偏移，让布局按当前位置反算重复次数（`times 510-($-$$) db 0` + `dw 0xAA55` 产出恰好 512 字节、末两字节 `55 AA` 的引导扇区）。计数是 **critical expression**：只在布局期求值，可依赖 `$`/`$$`/已定址标签，前向引用与未定义报新码 `AS242`、负数报 `AS243`；`0` 合法，上限复用 `--max-rep` 且先判后编码。body 限定一条可重复语句（数据伪指令或指令），拒收带标签、位置类伪指令与嵌套。`$$` 在 flat binary 是节拼接起始、对象格式为 0，`$-$$` 恒为节内偏移。`resb` 的 `AS129` 不放宽（与 D1 不冲突，留作独立提案）。`times` 是上下文关键字，`times:` 仍是标签 | Accepted | `src/lang_lexer.c` / `src/lang_parser.c` / `src/lang_asm.c` / `src/diag_codes.def` / `docs/syntax-v0.1.md` / `docs/keywords.md` |
+| ADR-0074 | 引入 `--syntax <tatum|nasm>`（默认 `tatum`）显式方言，与 `--frontend` 正交：nasm 模式复刻 NASM 3.02 的词法（标识符含 `.`/`@`/`?` 与非 ASCII、`;` 行注释、`readnum` 的基数前缀/后缀与 `_` 分隔、`$` 的三种歧义）与基础伪指令（`equ`、`section .n align=`、裸内存默认 byte、`align` 填 `0x90`），判据是**逐字节相同**而非「能编过」。默认方言不变、既有 280 条用例零迁移；`incbin`/`struc`/`default rel`/`[es:di]`/`wrt ..gotpc` 等留后续卡并在偏离表登记。不新增诊断码，方言只改「什么算合法」 | Accepted | `include/tatum/tatum.h` / `src/cli.c` / `src/lang_lexer.c` / `src/lang_asm.c` / `src/lang_run.c` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

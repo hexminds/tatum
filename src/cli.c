@@ -40,6 +40,7 @@ static const OptSpec OPTIONS[] = {
     {"line-markers", 0, false},
     {"dependencies", 'M', false},
     {"frontend", 0, true},
+    {"syntax", 0, true},
     {"assemble", 'a', false},
     {"preprocess", 'E', false},
     {"emit-asm", 0, false},
@@ -121,6 +122,10 @@ static void usage(FILE *fp) {
         "                           preproc = expand macros only, lang = only\n"
         "                           assemble already-expanded input, asm =\n"
         "                           preprocess then assemble in one run\n"
+        "      --syntax <tatum|nasm>\n"
+        "                           assembly syntax dialect (default: tatum)\n"
+        "                           nasm = NASM 3.02 compatible lexing plus\n"
+        "                           equ / section align= / bare-memory width\n"
         "  -a, --assemble           same as --frontend=asm, stated explicitly\n"
         "  -E, --preprocess         stop after macro expansion: write the\n"
         "                           expanded text (the only way to get it)\n"
@@ -392,6 +397,7 @@ int cli_main(int argc, char **argv) {
     int n_suppress_cli = 0;
     int branch_relax = -1;          /* -1 表示命令行未指定 */
     int number_overflow = -1;       /* -1 表示命令行未指定 */
+    int syntax = TATUM_SYNTAX_TATUM; /* 语法方言（ADR-0074），默认 tatum */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     bool show_suppressed = false;   /* ADR-0059：末尾补一条抑制统计 */
     /* 默认前端是汇编流水线（ADR-0072 D1）：无选项即出产物，只出展开文本
@@ -690,6 +696,20 @@ int cli_main(int argc, char **argv) {
                     number_overflow = TATUM_NUMBER_OVERFLOW_WARN;
                 } else {
                     diag_tool_error_c("CL001", "invalid number overflow mode '%s' (expected 'error' or 'warn')", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "syntax") == 0) {
+                if (strcmp(r.arg, "tatum") == 0) {
+                    syntax = TATUM_SYNTAX_TATUM;
+                } else if (strcmp(r.arg, "nasm") == 0) {
+                    syntax = TATUM_SYNTAX_NASM;
+                } else {
+                    diag_tool_error_c("CL001", "invalid syntax '%s' "
+                                      "(expected 'tatum' or 'nasm')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -1106,6 +1126,7 @@ int cli_main(int argc, char **argv) {
     opt.branch_relax = cfg.branch_relax;
     opt.number_overflow = cfg.number_overflow;
     opt.frontend = frontend;
+    opt.syntax = syntax;
     opt.emit_asm = emit_asm ? 1 : 0;
     opt.dump_tokens = dump_tokens ? 1 : 0;
     opt.format = format;

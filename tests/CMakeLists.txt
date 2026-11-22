@@ -41,6 +41,27 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(nasm_diff_8086 PROPERTIES SKIP_RETURN_CODE 77)
 
+    # NASM 方言逐条对照（ADR-0074 §5.1）：同一段 NASM 写法分别交给
+    # nasm 与 tatum --syntax=nasm，判据是产物逐字节相同。脚本内 EXPECT 表
+    # 登记了已知缺口（struc/default rel/[es:di]/incbin），缺口补上后必须
+    # 同步改标签，否则本用例失败——与 nasm_diff_8086 同一套防漂移设计。
+    add_test(NAME nasm_syntax_matrix
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/compare_nasm/nasm_syntax_matrix.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(nasm_syntax_matrix PROPERTIES SKIP_RETURN_CODE 77)
+
+    # 语料端到端（ADR-0074 §5.2）：入库的 NASM 语料（libjpeg-turbo SIMD，
+    # 71 个可独立汇编的文件）直接交给 tatum --syntax=nasm，按 SHF_ALLOC
+    # PROGBITS 节字节与 nasm 比。NASM 自己也编不过的片段文件不进分母；
+    # 仍挂着的缺口登记在脚本的 KNOWN_GAP 里（当前只剩 struc 一族）。
+    add_test(NAME nasm_corpus_syntax
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/../tools/corpus/nasm_syntax_corpus.py
+                --tatum $<TARGET_FILE:tatum> --jobs 4)
+    set_tests_properties(nasm_corpus_syntax PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900)
+
     # 8086 解码回读：用 iced-x86 把 tatum 的产物按 16 位反汇编，核对
     # 「解码长度之和 == 代码长度」「一条指令」「助记符一致」「源码里写的
     # 通用寄存器出现在解码结果里」。与 nasm_diff_8086 分工：一个比字节，

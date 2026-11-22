@@ -940,3 +940,38 @@
   不能是「输入文件名」的函数。** 同一份输入被多条用例复用时（正/负两路、
   不同档位、不同前端），这是必然踩到的坑；串行门禁会把这类缺陷一直藏着，
   直到某天开了 `-j` 才以「flaky」的面目出现。
+
+## BUG-025 `--frontend=asm` 下 lang 阶段诊断的行号是 `.pp` 行，不是源行
+
+- **类别**：诊断质量（默认前端给出的位置指错文件行）
+- **日期**：2026-11-23T02:10:00+08:00
+- **现象**：同一份源、同一处错误，两个前端报的行号差一倍——
+  ```
+  $ tatum --frontend=lang -f bin -o x.bin ln3.asm
+  ln3.asm:3:1: error[AS198]: operand size required for 'mov' ...
+  $ tatum --frontend=asm  -f bin -o x.bin ln3.asm
+  ln3.asm:6:1: error[AS198]: operand size required for 'mov' ...
+  ```
+  源文件只有 3 行，错误在**第 3 行**。默认前端（ADR-0072 之后默认就是
+  `asm`）报 6；`--frontend=lang` 报 3（正确）。
+- **触发条件**：`--frontend=asm` 或 `-a`，且 lang 阶段产生任何诊断。
+  pp 阶段自己的 `PP…` 诊断不受影响。语料里凡是脚本按 `--frontend=asm`
+  聚合错误的场合都会看到偏移（这也是 `temp/nasm_err_lines.py` 当初改成
+  「先 `-E` 落 `.pp`、再 `--frontend=lang` 编 `.pp`」两段走的原因）。
+- **根因（已定位）**：`run_pipeline()`（`src/preproc.c`）把
+  `pp_opt.emit_line_markers` 恒置 1（ADR-0071 D4），于是中间流是「一行
+  `%line 源行 "文件"` + 一行语句」的形态；lang 侧把标记收进
+  `LangSrcMap`（ADR-0063 D4）只供**清单/符号表**用
+  （`src/lang_asm.c:9128` 附近），**诊断路径不查这张表**，直接把语句在
+  中间流里的行号（`pp_line`）当源行打印。理论上应为
+  `src_line`/`file`/`chain`。
+- **影响**：位置信息错（行号约等于 2×源行，文件字段恰好是源文件名，
+  更迷惑），不影响产物字节与退出码。
+- **修复**：未修。正确做法是在诊断出口按 `lang_srcmap_find(a->srcmap,
+  line)` 映射一次（`file`/`line`/`chain` 三者都要换），并把映射放进
+  `Asm` 可访问的位置；这会同时影响 `AS…`/`LX…` 全部诊断与
+  `--show-suppressed` 的统计文案，需要单独一张卡与全量 golden 复核。
+- **验证**：`temp/syn/ln3.asm`（3 行，第 3 行 `mov [eax], 1`）两前端对比，
+  见「现象」段。
+- **教训**：**中间产物带位置标记，就必须在所有出口消费它，不能只给清单用。**
+  「清单行号对得上」曾让这条缺陷看起来像已修——实际只有清单查表。

@@ -975,6 +975,177 @@ class TestReportCommand(unittest.TestCase):
         self.assertIn("--frontend=lang", line)
 
 
+class TestNasmSyntax(TatumTestCase):
+    """`--syntax=nasm` 方言（ADR-0074 / TC-108）。
+
+    判据是**逐字节相同**：下面的期望字节全部取自 `nasm -f bin` 同源实测，
+    不是「tatum 现在输出什么」。每条都配一条隔离断言——同一份输入在默认
+    方言（`--syntax=tatum`）下仍按旧语义报错或产出旧字节，防止方言开关漏传、
+    或 NASM 语义泄漏进默认路径。
+
+    这批用例要读产物，所以不用 `run_tatum()`（它经 stdin 送源码、默认补
+    `-E`），统一写临时文件 + `-o`。
+    """
+
+    def _asm(self, lines, *args):
+        """汇编一段源码（按行给，避免源码里的换行被工具层改写）。
+
+        返回 (proc, bytes)；bytes 为 None 表示没有产物。
+        """
+        assert BINARY is not None, "BINARY 未初始化"
+        source = "".join(line + "\n" for line in lines)
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(source, encoding="utf-8", newline="\n")
+            out = Path(d) / "t.bin"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-f", "bin", "-o", str(out), *args,
+                 str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    # 默认方言下的对照：同一份源码不带 --syntax，用来钉「方言隔离」。
+    TATUM = ("--syntax=tatum", "--frontend=asm")
+    NASM = ("--syntax=nasm", "--frontend=asm")
+
+    def assert_hex(self, lines, expect_hex, args=None, msg=""):
+        args = self.NASM if args is None else args
+        proc, data = self._asm(lines, *args)
+        self.assertEqual(
+            proc.returncode, 0,
+            "tatum 退出码 %d%s\nstderr://n%s"
+            % (proc.returncode, (" " + msg) if msg else "", proc.stderr),
+        )
+        self.assertIsNotNone(data, "没有产物\nstderr://n%s" % proc.stderr)
+        self.assertEqual(data.hex(), expect_hex,
+                         "%s\nstderr://n%s" % (msg, proc.stderr))
+
+    def assert_fail(self, lines, code, args=None, msg=""):
+        args = self.NASM if args is None else args
+        proc, _ = self._asm(lines, *args)
+        self.assertNotEqual(proc.returncode, 0, "预期非零退出码 %s" % msg)
+        self.assertIn(code, proc.stderr, "%s\nstderr://n%s" % (msg, proc.stderr))
+
+    # ---- 词法（D2） ----
+
+    def test_semicolon_is_line_comment(self):
+        """nasm 模式 `;` 是行注释：`db 1; db 2` 只出一个字节。"""
+        self.assert_hex(["bits 16", "db 1; db 2"], "01")
+
+    def test_semicolon_still_separates_in_tatum(self):
+        """隔离：默认方言里 `;` 仍是同行语句分隔符（两个字节）。"""
+        self.assert_hex(["bits 16", "db 1; db 2"], "0102", self.TATUM)
+
+    def test_at_sign_in_identifier(self):
+        """`@` 是 NASM 的标识符字符（`a@b` 合法）。"""
+        self.assert_hex(["bits 16", "a@b: db 1"], "01")
+
+    def test_at_sign_rejected_in_tatum(self):
+        """隔离：默认方言仍把 `@` 当非法字符（LX004）。"""
+        self.assert_fail(["bits 16", "a@b: db 1"], "LX004", self.TATUM)
+
+    def test_readnum_suffix_and_underscore(self):
+        """`0q17` 是八进制、`1_000` 的 `_` 是分隔符（readnum 口径）。"""
+        self.assert_hex(["bits 16", "dw 0q17", "dw 1_000"], "0f00e803")
+
+    def test_suffix_numeric_rejected_in_tatum(self):
+        """隔离：默认方言不认基数字母后缀（LX003）。"""
+        self.assert_fail(["bits 16", "dw 0q17"], "LX003", self.TATUM)
+
+    def test_orphan_local_label(self):
+        """孤立局部标签（文件开头直接 `.start:`）在 NASM 里合法。"""
+        self.assert_hex(
+            ["bits 16", ".start:", "    nop", "    jmp .start"], "90ebfd")
+
+    def test_orphan_local_label_rejected_in_tatum(self):
+        """隔离：默认方言仍要求局部标签前面有非局部标签（AS003）。"""
+        self.assert_fail(["bits 16", ".start:", "    nop"], "AS003", self.TATUM)
+
+    # ---- 基础伪指令与默认宽度（D3） ----
+
+    def test_bare_memory_defaults_to_byte(self):
+        """裸内存默认 byte：`mov [eax], 1` → C6 00 01。"""
+        self.assert_hex(["bits 32", "mov [eax], 1"], "c60001")
+
+    def test_bare_memory_rejected_in_tatum(self):
+        """隔离：默认方言要求写宽度前缀（AS198）。"""
+        self.assert_fail(["bits 32", "mov [eax], 1"], "AS198", self.TATUM)
+
+    def test_immediate_width_declaration_is_not_strict(self):
+        """`dword` 声明只约束形式选择：仍落 imm8 符号扩展 `83 C0 01`。"""
+        self.assert_hex(["bits 32", "add eax, dword 1"], "83c001")
+
+    def test_align_fills_with_nop(self):
+        """`align N` 缺省填充 0x90（NASM 的 ALIGN 宏默认 `nop`）。"""
+        self.assert_hex(["bits 16", "db 1", "align 4", "db 2"], "0190909002")
+
+    def test_align_fills_with_zero_in_tatum(self):
+        """隔离：默认方言 `align` 缺省填 0。"""
+        self.assert_hex(["bits 16", "db 1", "align 4", "db 2"],
+                        "0100000002", self.TATUM)
+
+    # ---- 分支距离 ----
+
+    def test_near_forces_rel32(self):
+        """`jz near` 即使目标在眼前也发 0F 84。"""
+        self.assert_hex(
+            ["bits 32", "foo:", "    jz near .x", "    nop", ".x: ret"],
+            "0f840100000090c3")
+
+    def test_short_forces_rel8(self):
+        """`jmp short` 发 EB（短操作码在 opc2 那一格）。"""
+        self.assert_hex(
+            ["bits 32", "foo:", "    jmp short .z", "    nop", ".z: ret"],
+            "eb0190c3")
+
+    # ---- 寻址 ----
+
+    def test_paren_is_only_grouping(self):
+        """`(eax - 1) * 1` 与去括号写法同字节。"""
+        self.assert_hex(
+            ["bits 32", "mov dl, byte [esi + (eax - 1) * 1]"], "8a5406ff")
+
+    def test_scaled_register_is_never_base(self):
+        """显式 `* 1` 的寄存器让出基址位（NASM 的 NOTBASE）。"""
+        self.assert_hex(["bits 32", "mov dl, byte [eax * 1 + esi]"], "8a1406")
+
+    # ---- 数据伪指令 ----
+
+    def test_float_literal_in_integer_data(self):
+        """`dd 1.5` 按单精度位模式写出（不是整数截断）。"""
+        self.assert_hex(["bits 32", "dd 1.5"], "0000c03f")
+
+    def test_float_literal_rejected_in_tatum(self):
+        """隔离：默认方言的 `dd` 仍拒收浮点字面量（AS011）。"""
+        self.assert_fail(["bits 32", "dd 1.5"], "AS011", self.TATUM)
+
+    # ---- 指令表 ----
+
+    def test_vex_omitted_operand(self):
+        """`insns.dat` 里 `xmmreg*` 那位可省：`vpalignr xmm0, xmm1, 4`。"""
+        self.assert_hex(["bits 32", "vpalignr xmm0, xmm1, 4"], "c4e3790fc104")
+
+    # ---- 开关本身 ----
+
+    def test_invalid_syntax_value(self):
+        """`--syntax` 非法值按用法错误拒绝（退出码 2）。"""
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text("bits 16\ndb 1\n", encoding="utf-8")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-E", str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("invalid syntax", proc.stderr)
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -987,6 +1158,7 @@ INLINE_TEST_CLASSES = [
     TestAssemble,
     TestTimes,
     TestDefaultFrontend,
+    TestNasmSyntax,
     TestReportCommand,
 ]
 

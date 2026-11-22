@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""NASM 写法逐条对照：同一段源码，``nasm`` 与 ``tatum --syntax=nasm`` 各编
+一次，判据是**逐字节相同**（``-f bin``），不是「tatum 有没有报错」。
+
+这是 ``--syntax=nasm`` 的常设约束（ADR-0074 D4/§5.1）：语法接受只是第一步，
+编码偏好（``mov eax, ebx`` 取 ``8B C3`` 而非 ``89 D8``）、``align`` 填充、
+裸内存默认宽度、重定位加数口径都会造成字节差，只有逐字节比对才守得住。
+
+用法::
+
+    python tests/compare_nasm/nasm_syntax_matrix.py --tatum <path/to/tatum> \
+        [--nasm <path/to/nasm>] [--verbose] [--filter SUBSTR]
+
+退出码：0 每条用例的实际类别与 ``EXPECT`` 表登记的一致；1 有用例不符；
+77 找不到 NASM（CTest 记为 SKIP）。
+
+用例的期望标签（``EXPECT`` 表，未登记的默认 ``same``）：
+
+============  ========================================================
+same          nasm 与 tatum 都必须通过，且产物逐字节相同
+nasm_err      两侧都必须拒绝（NASM 自己也不接受这种写法）
+gap:<原因>    NASM 通过、tatum 拒绝，原因见标签（ADR-0074 §4.2 的登记项）
+============  ========================================================
+
+``gap`` 修掉之后**必须**同步改标签：本脚本会在「实际已通过但登记为 gap」
+时报错，这是刻意的防漂移设计（与 ``nasm_diff.py`` 同规矩）。
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+# 用例：名称 → 源码。覆盖 ADR-0074 D2（词法）与 D3（基础伪指令）的全部条目，
+# 外加少数已知未支持项（登记在 EXPECT 的 gap 标签里）。
+CASES = [
+    ('semicolon-line-comment', '; just a comment\nbits 16\ndb 1\n'),
+    ('semicolon-trailing', 'bits 16\ndb 1 ; trailing note\n'),
+    ('comment-with-quote', "; don't do this\nbits 16\ndb 1\n"),
+    ('comment-with-at', '; mail a@b.c\nbits 16\ndb 1\n'),
+    ('slash-comment', 'bits 16 // tatum style\ndb 1\n'),
+    ('at-in-ident', 'bits 16\na@b: db 1\n'),
+    ('dollar-in-ident', 'bits 16\na$b: db 1\n'),
+    ('hash-and-tilde-ident', 'bits 16\na#b: db 1\n'),
+    ('dot-local-label', 'bits 16\nstart:\n.loop:\n    jmp .loop\n'),
+    ('bare-mem-immediate', 'bits 32\nmov [eax], 1\n'),
+    ('bare-mem-reg', 'bits 32\nmov [eax], ebx\n'),
+    ('equ-const', 'bits 16\nfoo equ 5\ndb foo\n'),
+    ('equ-res', 'bits 16\nfoo equ 0x1234\ndw foo\n'),
+    ('incbin', 'bits 16\nincbin "payload.bin"\n'),
+    ('dq-float', 'bits 64\ndq 1.5\n'),
+    ('dd-float', 'bits 32\ndd 1.5, -2.613125929752753055713286\n'),
+    ('dw-string', 'bits 16\ndw "hi"\n'),
+    ('dd-string', 'bits 32\ndd "hi"\n'),
+    ('hex-dollar-prefix', 'bits 16\ndw $1234\n'),
+    ('hex-0h-suffix', 'bits 16\ndw 01234h\n'),
+    ('hex-0x', 'bits 16\ndw 0x1234\n'),
+    ('bin-0b', 'bits 16\ndw 0b1010_1010\n'),
+    ('oct-0o', 'bits 16\ndw 0o17\n'),
+    ('oct-0q', 'bits 16\ndw 0q17\n'),
+    ('bin-0y', 'bits 16\ndw 0y1010\n'),
+    ('dec-0t', 'bits 16\ndw 0t99\n'),
+    ('underscore-digits', 'bits 16\ndw 1_000\n'),
+    ('section-align', 'bits 64\nsection .text align=16\ndb 1\n'),
+    ('section-plain', 'bits 64\nsection .text\ndb 1\n'),
+    ('global-type', 'bits 64\nsection .text\nglobal _start:function\n_start:\n    ret\n'),
+    ('extern', 'bits 64\nextern puts\nsection .text\n    call puts\n'),
+    ('common', 'bits 64\ncommon buf 64:64\n'),
+    ('local-label-nasm', 'bits 64\nfoo:\n.local:\n    jmp .local\n'),
+    ('macro-one-line', '%define M(x) x*2\nbits 16\ndb M(3)\n'),
+    ('multiline-macro', '%macro push2 1\n    push %1\n    push %1\n%endmacro\nbits 16\npush2 ax\n'),
+    ('ifdef', '%define A\n%ifdef A\nbits 16\n%else\nbits 32\n%endif\ndb 1\n'),
+    ('rep-macro', '%rep 3\ndb 0xAA\n%endrep\n'),
+    ('assign', '%assign n 4\ntimes n db 0\n'),
+    ('rel-address', 'bits 64\nsection .text\nglobal f\nf:\n    mov rax, [rel f]\n'),
+    ('default-rel', 'bits 64\ndefault rel\nsection .text\n    mov rax, [x]\nx:  dq 0\n'),
+    ('struc', 'struc point\n    .x resd 1\n    .y resd 1\nendstruc\nbits 32\np: istruc point\n    at point.x, dd 1\n    at point.y, dd 2\niend\n'),
+    ('resb', 'bits 16\nbuf: resb 16\n'),
+    ('align', 'bits 16\ndb 1\nalign 16\ndb 2\n'),
+    ('times-dd', 'bits 32\ntimes 4 dd 0\n'),
+    ('dup-32bit', 'bits 32\ndd 1, 2, 3\n'),
+    ('string-with-backslash', 'bits 16\ndb "a\\nb"\n'),
+    ('backtick-escape', 'bits 16\ndb `a\\nb`\n'),
+    ('charconst-in-arith', 'bits 16\ndw \'ab\' + 1\n'),
+    ('brackets-seg', 'bits 16\nmov ax, [es:di]\n'),
+    ('far-jump', 'bits 16\njmp 0x1234:0x5678\n'),
+    ('numeric-label', 'bits 16\n.start:\n    jmp .start\n'),
+    ('colon-equals', 'bits 16\nfoo := 5\ndb foo\n'),
+    # 括号只是分组：`(eax - 1) * 1` 与去括号写法同字节（NASM eval.c）
+    ('paren-group', 'bits 32\nmov dl, byte [esi + (eax - 1) * 1]\n'),
+    # 被乘过比例的寄存器不作基址（NOTBASE），base/index 互换
+    ('scaled-not-base', 'bits 32\nmov dl, byte [eax * 1 + esi]\n'),
+    # VEX 可省略的中位操作数（insns.dat 的 `xmmreg*`）
+    ('vex-omitted-nds', 'bits 32\nvpalignr xmm0, xmm1, 4\n'),
+    # 整型数据伪指令里的浮点字面量按该宽度的浮点格式写位模式
+    ('dd-float-bulk', 'bits 32\ntimes 2 dd 1.847759065022573512256366\n'),
+]
+
+# 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
+EXPECT = {
+    'colon-equals': 'nasm_err',
+    'rel-address': 'gap:global 于 -f bin 要求对象格式（AS155）',
+    'default-rel': 'gap:default rel|abs 未实现（AS121）',
+    'struc': 'gap:struc/istruc/at/iend 未实现（AS121/AS003）',
+    'brackets-seg': 'gap:[es:di] 括号内段超越未支持（AS029）',
+    'incbin': 'gap:incbin 未实现',
+    # 这三种写法 NASM 在 -f bin 下自己就拒绝（二进格式没有符号类型与外部引用），
+    # 两侧都必须报错，故登记为 nasm_err 而不是 gap。
+    'common': 'nasm_err',
+    'global-type': 'nasm_err',
+    'extern': 'nasm_err',
+}
+
+
+def run(cmd, cwd):
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                       errors='replace')
+    return p.returncode, (p.stdout or '') + (p.stderr or '')
+
+
+def classify(want, rc_n, rc_t, same):
+    """实际类别（与 EXPECT 同构）。"""
+    if rc_n != 0:
+        return 'nasm_err'
+    if rc_t != 0:
+        return 'tatum_err'
+    return 'same' if same else 'bytes_diff'
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tatum', required=True)
+    ap.add_argument('--nasm', default=None)
+    ap.add_argument('--syntax', default='nasm')
+    ap.add_argument('--filter', default=None)
+    ap.add_argument('--verbose', action='store_true')
+    a = ap.parse_args()
+
+    nasm = a.nasm or shutil.which('nasm')
+    if not nasm:
+        print('SKIP: 找不到 nasm（--nasm 指定或放进 PATH）')
+        return 77
+    if not os.path.exists(a.tatum):
+        print('SKIP: 找不到 tatum: %s' % a.tatum)
+        return 77
+
+    work = tempfile.mkdtemp(prefix='tatum-nasm-matrix-')
+
+    rows = []
+    bad = 0
+    for name, src in CASES:
+        if a.filter and a.filter not in name:
+            continue
+        d = os.path.join(work, name)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, 'case.asm'), 'w', encoding='utf-8',
+                  newline='\n') as f:
+            f.write(src)
+        # incbin 用例要读同目录的 payload.bin（nasm 的搜索路径是当前目录）
+        with open(os.path.join(d, 'payload.bin'), 'wb') as f:
+            f.write(bytes(range(4)))
+        rc_n, out_n = run([nasm, '-f', 'bin', '-o', 'n.bin', 'case.asm'], d)
+        rc_t, out_t = run([a.tatum, '--no-config', '--frontend=asm',
+                           '--syntax', a.syntax,
+                           '-f', 'bin', '-o', 't.bin', 'case.asm'], d)
+        same = False
+        if rc_n == 0 and rc_t == 0:
+            with open(os.path.join(d, 'n.bin'), 'rb') as f:
+                nb = f.read()
+            with open(os.path.join(d, 't.bin'), 'rb') as f:
+                tb = f.read()
+            same = nb == tb
+
+        want = EXPECT.get(name, 'same')
+        want_kind = want.split(':', 1)[0]
+        got = classify(want, rc_n, rc_t, same)
+        # gap 条目只要求「nasm 通过、tatum 拒绝」；tatum 一旦也通过了，
+        # 说明缺口被补上，标签必须同步——这时判失败，而不是静默通过。
+        ok = (got == want_kind) if not want.startswith('gap:') else \
+             (got == 'tatum_err')
+        if want.startswith('gap:') and got == 'same':
+            ok = False
+            got = 'same（gap 已补上，请更新 EXPECT）'
+        if not ok:
+            bad += 1
+        note = ''
+        if rc_n != 0:
+            note = 'nasm: ' + (out_n.strip().splitlines() or ['?'])[0][:70]
+        elif rc_t != 0:
+            lines = [l for l in out_t.splitlines() if 'error' in l]
+            note = (lines or ['?'])[0].split('error')[-1][:70]
+        elif want_kind not in ('same', 'gap'):
+            note = 'nasm=%d' % rc_n
+        rows.append((name, rc_n == 0, rc_t == 0, got, want, ok, note))
+
+    if not a.filter or a.verbose:
+        print('%-26s %-5s %-5s %-14s %-7s %s'
+              % ('case', 'nasm', 'tatum', 'expected', 'ok', 'note'))
+        for r in rows:
+            print('%-26s %-5s %-5s %-14s %-7s %s'
+                  % (r[0], 'ok' if r[1] else 'FAIL', 'ok' if r[2] else 'FAIL',
+                     r[4].split(':', 1)[0], 'yes' if r[5] else 'NO', r[6]))
+
+    n_nasm = sum(1 for r in rows if r[1])
+    n_same = sum(1 for r in rows if r[3] == 'same')
+    print('\n%d 条：nasm 通过 %d，逐字节相同 %d，与 EXPECT 不符 %d'
+          % (len(rows), n_nasm, n_same, bad))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

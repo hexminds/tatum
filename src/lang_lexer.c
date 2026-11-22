@@ -3,6 +3,7 @@
 #include "diag.h"
 #include "strutil.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,6 +12,7 @@ typedef struct {
     const char *line_start; /* 当前行首字符 */
     int         line;       /* 当前行号，从 1 开始 */
     int         depth;      /* () 与 [] 的嵌套深度 */
+    bool        nasm;       /* 按 NASM 方言扫描（ADR-0074 D2） */
     const char *file;
     LangPool   *pool; /* 记号文本驻留于此（ADR-0037） */
 } Lexer;
@@ -56,6 +58,7 @@ static void push_tok(Lexer *lx, LangTokVec *out, LangTokKind kind,
 
 void lang_lex_options_init(LangLexOptions *opt) {
     opt->meta_prefix = '#';
+    opt->nasm = false;
 }
 
 /* ---------------- 字符分类 ---------------- */
@@ -75,6 +78,104 @@ static bool is_id_start(int c) {
 }
 
 static bool is_id_char(int c) { return is_id_start(c) || is_digit(c); }
+
+/* NASM 的标识符字符集（include/nctype.h + nasmlib/nctype.c）：
+ *   IDSTART = 字母、'_'、'.'、'@'、'?'，以及无 ctype 的非 ASCII 字节；
+ *   ID      = 上面的集合 + 数字 + '$'、'#'、'~'。
+ * 这里**故意不把 '.' 当首字符**：单个 `.name` 仍按「`.` + 标识符」两个记号
+ * 产出，交给汇编器的局部引用合并（`merge_local_refs`）——那条路径已经支持
+ * 归属基与 `..@N.name`。以 `..` 开头的标识符由 scan_source 单独整体扫描
+ * （`..start`、pp 产出的 `..@6.bs`）。 */
+static bool is_nasm_id_start(int c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' ||
+           c == '@' || c == '?' || (unsigned char)c >= 0x80;
+}
+
+static bool is_nasm_id_char(int c) {
+    return is_nasm_id_start(c) || is_digit(c) || c == '.' || c == '$' ||
+           c == '#' || c == '~';
+}
+
+/* NASM 的进制字母（include/nasmlib.h:radix_letter）。 */
+static int nasm_radix_letter(char c) {
+    switch (c) {
+    case 'b': case 'B':
+    case 'y': case 'Y':
+        return 2;
+    case 'o': case 'O':
+    case 'q': case 'Q':
+        return 8;
+    case 'h': case 'H':
+    case 'x': case 'X':
+        return 16;
+    case 'd': case 'D':
+    case 't': case 'T':
+        return 10;
+    default:
+        return 0;
+    }
+}
+
+bool lang_parse_int_nasm(const char *text, int64_t *out) {
+    if (!text || !*text || *text == '-') {
+        return false;
+    }
+    const char *r = text;
+    const char *q = text + strlen(text);
+    int         len = (int)(q - r);
+    int         pradix = 0, sradix = 0, radix;
+    size_t      plen = 0, slen = 0;
+
+    if (len > 2 && r[0] == '0' && (pradix = nasm_radix_letter(r[1])) != 0) {
+        plen = 2;
+    } else if (len > 1 && r[0] == '$') {
+        pradix = 16;
+        plen = 1;
+    }
+    if (len > 1 && (sradix = nasm_radix_letter(q[-1])) != 0) {
+        slen = 1;
+    }
+    /* 前缀与后缀同时出现时取较大基数（NASM readnum 的原判据）。 */
+    if (pradix > sradix) {
+        radix = pradix;
+        r += plen;
+    } else if (sradix > pradix) {
+        radix = sradix;
+        q -= slen;
+    } else {
+        radix = 10;
+    }
+    if (r >= q) {
+        return false;
+    }
+
+    uint64_t v = 0;
+    for (const char *p = r; p < q; p++) {
+        char c = *p;
+        int  d;
+        if (c == '_') {
+            continue; /* NASM 允许任意位置的 '_' 分隔符 */
+        }
+        if (c >= '0' && c <= '9') {
+            d = c - '0';
+        } else if (c >= 'a' && c <= 'f') {
+            d = c - 'a' + 10;
+        } else if (c >= 'A' && c <= 'F') {
+            d = c - 'A' + 10;
+        } else {
+            return false;
+        }
+        if (d >= radix) {
+            return false;
+        }
+        if (v > (UINT64_MAX - (uint64_t)d) / (uint64_t)radix) {
+            return false;
+        }
+        v = v * (uint64_t)radix + (uint64_t)d;
+    }
+    *out = (int64_t)v;
+    return true;
+}
 
 /* 单字符标点与运算符 */
 static bool is_punct(int c) {
@@ -161,10 +262,77 @@ static bool scan_ident(Lexer *lx, LangTokVec *out) {
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
 
-    while (is_id_char((unsigned char)*lx->p)) {
+    while (lx->nasm ? is_nasm_id_char((unsigned char)*lx->p)
+                    : is_id_char((unsigned char)*lx->p)) {
         lx->p++;
     }
     push_tok(lx, out, LANG_TOK_IDENT, s, (size_t)(lx->p - s), line, col);
+    return true;
+}
+
+/* NASM 的数字/浮点扫描（asm/stdscan.c 的循环照搬）：'h'/'x' 切十六进制、
+ * 'e'/'p' 带符号切浮点、其余字母数字与 '_' 一律吃进，'.' 标记浮点。
+ * 合法性（进制与数位）留给 lang_parse_int_nasm，与本文件其余数字一致：
+ * 词法只负责切出记号原文。 */
+static bool scan_number_nasm(Lexer *lx, LangTokVec *out) {
+    const char *s = lx->p;
+    int line = lx->line;
+    int col = (int)(lx->p - lx->line_start) + 1;
+    const char *q = lx->p;
+    bool is_hex = false;
+    bool has_e = false;
+    bool is_float = false;
+
+    if (*q == '$') {
+        q++;
+        is_hex = true;
+    }
+    for (;;) {
+        char c = *q;
+        if (c == '\0' || c == '\n' || c == '\r') {
+            break;
+        }
+        if (!is_hex && (c == 'e' || c == 'E')) {
+            has_e = true;
+            if (q[1] == '+' || q[1] == '-') {
+                is_float = true;
+                q += 2;
+            } else {
+                q++;
+            }
+            continue;
+        }
+        if (c == 'h' || c == 'H' || c == 'x' || c == 'X') {
+            is_hex = true;
+            q++;
+            continue;
+        }
+        if (c == 'p' || c == 'P') {
+            is_float = true;
+            q++;
+            if (*q == '+' || *q == '-') {
+                q++;
+            }
+            continue;
+        }
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+            (c >= 'A' && c <= 'Z') || c == '_' || c == '$') {
+            q++;
+            continue;
+        }
+        if (c == '.') {
+            is_float = true;
+            q++;
+            continue;
+        }
+        break;
+    }
+    if (has_e && !is_hex) {
+        is_float = true;
+    }
+    lx->p = q;
+    push_tok(lx, out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
+             (size_t)(q - s), line, col);
     return true;
 }
 
@@ -318,8 +486,8 @@ static bool scan_string(Lexer *lx, LangTokVec *out) {
     return true;
 }
 
-static bool scan_line_comment(Lexer *lx) {
-    const char *p = lx->p + 2;
+static bool scan_line_comment(Lexer *lx, size_t skip) {
+    const char *p = lx->p + skip;
 
     while (*p && *p != '\n' && *p != '\r') {
         p++;
@@ -358,6 +526,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
     lx.line_start = text;
     lx.line = 1;
     lx.depth = 0;
+    lx.nasm = opt->nasm;
     lx.file = file;
     lx.pool = pool;
 
@@ -387,7 +556,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
         }
 
         if (c == '/' && lx.p[1] == '/') {
-            if (!scan_line_comment(&lx)) {
+            if (!scan_line_comment(&lx, 2)) {
                 return false;
             }
             continue;
@@ -399,15 +568,47 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
             continue;
         }
 
-        if (is_id_start((unsigned char)c)) {
+        /* NASM 方言：`;` 是行注释（asm/stdscan.c 遇 ';' 直接返回 EOS）。
+         * tatum 方言里 `;` 仍是同行语句分隔符。 */
+        if (lx.nasm && c == ';') {
+            if (!scan_line_comment(&lx, 1)) {
+                return false;
+            }
+            continue;
+        }
+
+        /* NASM 方言：`..` 开头的标识符（`..start`、pp 产出的 `..@6.bs`）
+         * 整体扫描；`0..5` 这类区间后面跟数字，不进这里。 */
+        if (lx.nasm && c == '.' && lx.p[1] == '.' &&
+            is_nasm_id_start((unsigned char)lx.p[2])) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }
             continue;
         }
 
+        if (lx.nasm ? is_nasm_id_start((unsigned char)c)
+                    : is_id_start((unsigned char)c)) {
+            if (!scan_ident(&lx, out)) {
+                return false;
+            }
+            continue;
+        }
+
+        /* NASM 方言：`$` 后接十六进制数字是数字字面量（`$1234`）。 */
+        if (lx.nasm && c == '$' && is_hexdig((unsigned char)lx.p[1])) {
+            if (!scan_number_nasm(&lx, out)) {
+                return false;
+            }
+            continue;
+        }
+
         if (is_digit((unsigned char)c)) {
-            if (!scan_number(&lx, out)) {
+            if (lx.nasm) {
+                if (!scan_number_nasm(&lx, out)) {
+                    return false;
+                }
+            } else if (!scan_number(&lx, out)) {
                 return false;
             }
             continue;
