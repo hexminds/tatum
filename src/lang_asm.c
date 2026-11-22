@@ -7,6 +7,7 @@
 #include "lang_insn_tables.h"
 #include "lang_parser.h"
 #include "lang_symbol.h"
+#include "quote.h"
 
 #include <errno.h>
 #include <float.h>
@@ -525,77 +526,65 @@ static int hex_val(int c) {
     return -1;
 }
 
-/* 解码带引号的字面量（text 含首尾引号）。成功时 *bytes 为 malloc 分配
- * 的字节串（长度 0 时为 NULL），*n 为字节数，*quote 为引号字符。
- * 支持的转义：\\ \' \" \n \r \t \0 \xHH；其他转义报错。 */
+/* 解码带引号的字面量（text 含首尾引号）。成功时 *bytes 为 malloc 分配的
+ * 字节串（长度 0 时为 NULL），*n 为字节数，*quote 为引号字符。
+ *
+ * 语义见 ADR-0069：单/双引号不处理转义、反引号处理 NASM 全集；唯一实现
+ * 在 src/quote.c，本函数只把 QuoteStatus 翻译成本前端的诊断码。 */
 static bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
                           size_t *n, char *quote) {
-    const char *s = t->text;
-    size_t      len = strlen(s);
-    SBuf        buf;
+    const char   *s = t->text;
+    size_t        len = strlen(s);
+    unsigned char tmp[1024];
+    size_t        got = 0;
+    QuoteErr      qe = {QUOTE_OK, 0, 0};
 
-    sbuf_init(&buf);
     *quote = s[0];
-    for (size_t i = 1; i + 1 < len; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c != '\\') {
-            sbuf_putc(&buf, (char)c);
-            continue;
-        }
-        i++;
-        if (i + 1 >= len) {
-            diag_error_c_at("AS004", a->file, t->line, t->col,
-                            "unterminated escape sequence in string literal");
-            sbuf_free(&buf);
-            return false;
-        }
-        char e = s[i];
-        switch (e) {
-        case '\\':
-            c = '\\';
-            break;
-        case '\'':
-            c = '\'';
-            break;
-        case '"':
-            c = '"';
-            break;
-        case 'n':
-            c = '\n';
-            break;
-        case 'r':
-            c = '\r';
-            break;
-        case 't':
-            c = '\t';
-            break;
-        case '0':
-            c = 0;
-            break;
-        case 'x': {
-            int hi = (i + 2 < len) ? hex_val((unsigned char)s[i + 1]) : -1;
-            int lo = (i + 3 < len) ? hex_val((unsigned char)s[i + 2]) : -1;
-            if (hi < 0 || lo < 0) {
-                diag_error_c_at("AS005", a->file, t->line, t->col,
-                                "invalid \\x escape in string literal");
-                sbuf_free(&buf);
-                return false;
-            }
-            c = (unsigned char)(hi * 16 + lo);
-            i += 2;
-            break;
-        }
-        default:
-            diag_error_c_at("AS006", a->file, t->line, t->col,
-                            "unknown escape sequence '\\%c' in string literal",
-                            e);
-            sbuf_free(&buf);
-            return false;
-        }
-        sbuf_putc(&buf, (char)c);
+    if (len > sizeof tmp) {
+        diag_error_c_at("AS004", a->file, t->line, t->col,
+                        "string literal too long");
+        return false;
     }
-    *n = buf.len;
-    *bytes = (unsigned char *)sbuf_steal(&buf);
+    QuoteStatus st = quote_decode(s, len, tmp, sizeof tmp, &got, &qe);
+    switch (st) {
+    case QUOTE_OK:
+        break;
+    case QUOTE_ERR_ESCAPE_EOL:
+        diag_error_c_at("AS004", a->file, t->line, t->col,
+                        "unterminated escape sequence in string literal");
+        return false;
+    case QUOTE_ERR_BAD_HEX:
+        diag_error_c_at("AS005", a->file, t->line, t->col,
+                        "invalid \\x escape in string literal");
+        return false;
+    case QUOTE_ERR_BAD_UNICODE:
+        diag_error_c_at("AS005", a->file, t->line, t->col,
+                        "invalid \\u or \\U escape in string literal");
+        return false;
+    case QUOTE_ERR_UNKNOWN_ESCAPE: {
+        char msg[96];
+        snprintf(msg, sizeof msg,
+                 "unknown escape sequence '\\%c' in string literal", qe.esc);
+        diag_error_c_at("AS006", a->file, t->line, t->col, msg);
+        return false;
+    }
+    default:
+        diag_error_c_at("AS004", a->file, t->line, t->col,
+                        "invalid string literal");
+        return false;
+    }
+
+    *n = got;
+    if (got == 0) {
+        *bytes = NULL;
+        return true;
+    }
+    *bytes = (unsigned char *)malloc(got);
+    if (!*bytes) {
+        diag_oom();
+        return false;
+    }
+    memcpy(*bytes, tmp, got);
     return true;
 }
 
@@ -610,10 +599,14 @@ static bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
     if (!decode_quoted(a, t, &bytes, &n, &quote)) {
         return false;
     }
-    if (quote != '\'') {
+    /* 字符常量只认单引号与反引号（ADR-0069 D3）；双引号在这里是数据串，
+     * 出现在表达式位置就是用法错误。 */
+    if (quote != '\'' && quote != '`') {
         free(bytes);
         diag_error_c_at("AS007", a->file, t->line, t->col,
-                        "string literal is only allowed in db");
+                        "double-quoted strings are only allowed in db; "
+                        "use single quotes or backquotes for a character "
+                        "constant");
         return false;
     }
     if (n == 0) {

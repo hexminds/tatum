@@ -2,6 +2,7 @@
 
 #include "compat.h"
 #include "diag.h"
+#include "quote.h"
 #include "expr.h"
 #include "lang_run.h"
 #include "outfile.h"
@@ -322,54 +323,98 @@ void pp_render_preserve(const TokVec *tv, char prefix, SBuf *out) {
  * 字符串工具（%defstr/%deftok/%strcat/%strlen/%substr/%str 共用）
  * ================================================================ */
 
-/* 取出字符串字面量的内容（去掉两侧引号）。
- * 单/双引号串按原文；反引号串处理反斜杠转义对：
- * \\ ` \' \" \n \t \r，其余 \x 取 x。 */
-static char *string_decode(const Tok *t, size_t *len_out) {
-    SBuf b;
-    sbuf_init(&b);
-    const char *s = t->text;
-    size_t n = strlen(s);
-    size_t end = n >= 2 ? n - 1 : 1;
-    char quote = n >= 1 ? s[0] : '\'';
-    size_t i = 1;
-    while (i < end) {
-        if (quote == '`' && s[i] == '\\' && i + 1 < end) {
-            char e = s[i + 1];
-            switch (e) {
-            case 'n':
-                sbuf_putc(&b, '\n');
-                break;
-            case 't':
-                sbuf_putc(&b, '\t');
-                break;
-            case 'r':
-                sbuf_putc(&b, '\r');
-                break;
-            default:
-                sbuf_putc(&b, e);
-                break;
-            }
-            i += 2;
-            continue;
-        }
-        sbuf_putc(&b, s[i++]);
+/* 取出字符串字面量的内容（去掉两侧引号）。语义与数据上下文一致
+ * （ADR-0069）：单/双引号不处理转义、反引号处理 NASM 全集；唯一实现在
+ * src/quote.c。
+ *
+ * 解码失败时报 PP075 并返回 NULL——调用方必须中止当前指令，否则后续的
+ * 长度/下标检查会派生第二条诊断（ADR-0039 D3）。 */
+static char *string_decode(const char *file, const Tok *t, size_t *len_out) {
+    const char    *s = t->text;
+    size_t         n = strlen(s);
+    unsigned char *tmp = NULL;
+    size_t         got = 0;
+    QuoteErr       qe = {QUOTE_OK, 0, 0};
+    SBuf           b;
+
+    *len_out = 0;
+    if (n < 2) {
+        return NULL; /* lexer 保证带两侧引号，走不到这里 */
     }
+    tmp = (unsigned char *)malloc(n + 1);
+    if (!tmp) {
+        diag_oom();
+        return NULL;
+    }
+    QuoteStatus st = quote_decode(s, n, tmp, n, &got, &qe);
+    if (st != QUOTE_OK) {
+        char        msg[96];
+        const char *text = "invalid escape sequence in string argument";
+        switch (st) {
+        case QUOTE_ERR_ESCAPE_EOL:
+            text = "unterminated escape sequence in string argument";
+            break;
+        case QUOTE_ERR_BAD_HEX:
+            text = "invalid \\x escape in string argument";
+            break;
+        case QUOTE_ERR_BAD_UNICODE:
+            text = "invalid \\u or \\U escape in string argument";
+            break;
+        case QUOTE_ERR_UNKNOWN_ESCAPE:
+            snprintf(msg, sizeof msg,
+                     "unknown escape sequence '\\%c' in string argument",
+                     qe.esc);
+            text = msg;
+            break;
+        default:
+            break;
+        }
+        diag_error_c_at("PP075", file, t->line, t->col + (int)qe.off, text);
+        free(tmp);
+        return NULL;
+    }
+    sbuf_init(&b);
+    sbuf_putn(&b, (const char *)tmp, got);
+    free(tmp);
     *len_out = b.len;
     return sbuf_steal(&b);
 }
 
-/* 把字节序列编码为反引号字符串字面量（\ 与 ` 加反斜杠转义） */
+/* 把字节序列编码为反引号字符串字面量。反引号串是唯一处理转义的引号
+ * （ADR-0069），因此控制字符必须回写成转义序列——否则真换行会进到中间
+ * 文本、把一条语句劈成两行。 */
 static char *string_encode(const char *data, size_t len) {
     SBuf b;
     sbuf_init(&b);
     sbuf_putc(&b, '`');
     for (size_t i = 0; i < len; i++) {
-        char c = data[i];
-        if (c == '\\' || c == '`') {
-            sbuf_putc(&b, '\\');
+        unsigned char c = (unsigned char)data[i];
+        switch (c) {
+        case '\\':
+            sbuf_putn(&b, "\\\\", 2);
+            break;
+        case '`':
+            sbuf_putn(&b, "\\`", 2);
+            break;
+        case '\n':
+            sbuf_putn(&b, "\\n", 2);
+            break;
+        case '\r':
+            sbuf_putn(&b, "\\r", 2);
+            break;
+        case '\t':
+            sbuf_putn(&b, "\\t", 2);
+            break;
+        default:
+            if (c < 0x20 || c == 0x7F) {
+                char hex[8];
+                snprintf(hex, sizeof hex, "\\x%02X", c);
+                sbuf_putn(&b, hex, strlen(hex));
+            } else {
+                sbuf_putc(&b, (char)c);
+            }
+            break;
         }
-        sbuf_putc(&b, c);
     }
     sbuf_putc(&b, '`');
     return sbuf_steal(&b);
@@ -1199,12 +1244,24 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
         if (m->body.n == 1 && m->body.v[0].kind == TK_STRING &&
             expr_charconst_nbytes(m->body.v[0].text) >= 2) {
             /* 只有 ≥2 字节才会「按数值用就丢字节」（`db ch` 丢 'b'）。单字节
-             * （`'A'`、`'\n'`）折成字符码不丢信息，`%define` 之后字节一样，
-             * 那条建议在单字节场景是错的（ADR-0068 D9）。 */
-            diag_warn_c("PP027", file, line,
-                        "character constant %s folded into %lld in '%%%s %s'; "
-                        "use %%define for a string macro",
-                        m->body.v[0].text, (long long)val, dname, name);
+             * （`'A'`）折成字符码不丢信息，`%define` 之后字节一样。
+             *
+             * 单/双引号不处理转义（ADR-0069 D1），所以 `'\n'` 是 2 字节、
+             * 也会走到这里——它的原意通常是「换行符」，此时建议改 `%define`
+             * 是错的，该指路到反引号常量。 */
+            if (strchr(m->body.v[0].text, '\\')) {
+                diag_warn_c("PP027", file, line,
+                            "character constant %s folded into %lld in "
+                            "'%%%s %s'; single quotes do not process escapes, "
+                            "so the backslash is a literal byte -- use a "
+                            "backquoted constant for the escape",
+                            m->body.v[0].text, (long long)val, dname, name);
+            } else {
+                diag_warn_c("PP027", file, line,
+                            "character constant %s folded into %lld in "
+                            "'%%%s %s'; use %%define for a string macro",
+                            m->body.v[0].text, (long long)val, dname, name);
+            }
         }
         m->value = val;
         tv_free(&m->body);
@@ -1340,9 +1397,9 @@ static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,
         return false;
     }
     size_t len = 0;
-    *name_out = string_decode(&arg.v[0], &len);
+    *name_out = string_decode(file, &arg.v[0], &len);
     tv_free(&arg);
-    return true;
+    return *name_out != NULL;
 }
 
 static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
@@ -1557,7 +1614,10 @@ static void handle_pathsearch(PP *pp, const char *file, TokVec *tv) {
         return;
     }
     size_t len = 0;
-    char *name = string_decode(&tv->v[2], &len);
+    char *name = string_decode(file, &tv->v[2], &len);
+    if (!name) {
+        return;
+    }
     char *path = find_include(pp, file, name);
     if (!path) {
         diag_error_c("PP055", file, line, "pathsearch file '%s' not found", name);
@@ -2532,7 +2592,10 @@ static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
         ok = false;
     }
     if (ok) {
-        *data = string_decode(&sub.v[0], len);
+        *data = string_decode(file, &sub.v[0], len);
+        if (!*data) {
+            ok = false;
+        }
     }
     tv_free(&sub);
     return ok;
@@ -2637,7 +2700,11 @@ static void handle_strcat(PP *pp, const char *file, TokVec *tv) {
             break;
         }
         size_t len = 0;
-        char *d = string_decode(&args.v[k].v[0], &len);
+        char *d = string_decode(file, &args.v[k].v[0], &len);
+        if (!d) {
+            ok = false;
+            break;
+        }
         sbuf_putn(&cat, d, len);
         free(d);
     }
@@ -2698,7 +2765,10 @@ static void handle_substr(PP *pp, const char *file, TokVec *tv) {
         ok = false;
     }
     if (ok) {
-        data = string_decode(&args.v[0].v[0], &len);
+        data = string_decode(file, &args.v[0].v[0], &len);
+        ok = (data != NULL);
+    }
+    if (ok) {
         bool e = pp_expand(pp, file, &args.v[1], 0);
         if (e && args.v[1].n == 0) {
             diag_error_c("PP061", file, line,

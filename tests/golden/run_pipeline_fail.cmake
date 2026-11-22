@@ -22,7 +22,12 @@ if(NOT DEFINED EXPECT_RC)
     set(EXPECT_RC 1)
 endif()
 
+# 可选：STEM（中间文件主干，默认取 CASE 的文件名）。同一份 CASE 被正/负两路
+# 复用时必须显式区分，理由见 run_pipeline.cmake 同位置注释（BUG-024）。
 get_filename_component(_name "${CASE}" NAME_WE)
+if(DEFINED STEM)
+    set(_name "${STEM}")
+endif()
 set(_pp "${CMAKE_CURRENT_BINARY_DIR}/${_name}.pp")
 set(_out "${CMAKE_CURRENT_BINARY_DIR}/${_name}.out")
 

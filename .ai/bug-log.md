@@ -913,3 +913,30 @@
   据此断言「`8C 00` 写 4 字节」。**同一份取证里 iced 的两处输出互相矛盾，
   当年只取了一处。** 解码器可以当第二意见，不能当判据；行为事实用硬件探针，
   形式声明用手册（ADR-0054 §9 的 0.5 条把层级写死）。
+
+## BUG-024 复用同一 CASE 的两条 pipeline 用例共享中间 `.pp` 路径，`ctest -j` 下互抢
+
+- **类别**：测试缺陷（用例间不隔离，只在并行下暴露）
+- **日期**：2026-11-22T12:30:00+08:00
+- **现象**：`ctest -j 6` 跑全量时 `golden_number_overflow_error` 偶发失败，
+  报的是 `preproc stage failed (rc=1); the case must preprocess cleanly`
+  加 `error[IO004]: cannot write output file
+  'build/tests/golden/number_overflow_warn.pp'`——**与它要断言的
+  `AS023` 毫无关系**。串行跑、或单独跑这一条，永远不复现。
+- **触发条件**：两条用例用 `-DCASE=` 指向**同一份源文件**，且都交给
+  `run_pipeline.cmake` / `run_pipeline_fail.cmake` 驱动；两个脚本都用
+  `get_filename_component(_name "${CASE}" NAME_WE)` 推导中间文件路径，
+  于是 `_pp` 落在同一个 `<NAME_WE>.pp` 上。`--number-overflow` 的正/负两路
+  正是这个形状（ADR-0068 D7 要求同一份源同时钉住 warn 档与默认档）。
+- **根因**：中间产物路径只由 CASE 决定，不由**用例**决定。TC-102 引入
+  负向那条时只改了 `ARGS2` 与 `EXPECT_RC`，没人注意两条用例共用了输出路径。
+- **修复**（TC-103 附带；缺陷由 TC-102 引入、在 TC-103 的并行验证中发现）：
+  两个驱动脚本加可选 `STEM`（默认仍是 `NAME_WE`），
+  负向用例传 `-DSTEM=number_overflow_error`。其余用例行为零变化。
+- **验证**：`ctest --test-dir build -C Debug` → 269/269；
+  `-C Release` → 269/269；`-R "golden_number_overflow" -j 8` 连跑 20 轮
+  全通过（修复前在 `-j 6` 全量里实测复现过 1 次，串行从不复现）。
+- **教训**：**并行的测试用例之间，任何写盘路径都必须是「用例名」的函数，
+  不能是「输入文件名」的函数。** 同一份输入被多条用例复用时（正/负两路、
+  不同档位、不同前端），这是必然踩到的坑；串行门禁会把这类缺陷一直藏着，
+  直到某天开了 `-j` 才以「flaky」的面目出现。

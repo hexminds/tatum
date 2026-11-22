@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.160
+version: 0.161
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -7043,3 +7043,80 @@ imm8」这个事实反过来改了形式选择。ADR 的观察 2、D3、§5 三�
 ctest **264 → 267**（Debug/Release 全绿）；`test_lang_asm` 8709 → **8753**、
 `test_config` 300 → **311**、`test_directives` 新增 5 个用例；码空间
 440 → **442**、覆盖率 **641/641**。
+
+## 2026-11-22 引号转义语义对齐 NASM（TC-103 / ADR-0069）
+
+一句话起点：「NASM 的单引号和双引号都是无转义，反引号转义」。这句话把上一批
+（TC-102 D9）刚做的「两个前端统一到解码后」判成了方向错误——不是实现有 bug，
+而是**转义绑错了对象**：我们把它绑在「引号」上，NASM 绑在「反引号」上。
+
+### 顺着这句话发现的流水线断裂
+
+preproc 的 `string_encode()` 一直输出反引号串（`%defstr` / `%str` / `%deftok`
+回写的都是这种形态），而 lang 词法器只认 `'` 与 `"`。于是
+`tests/golden/expected/` 里 `str_defstr.asm`、`str_str.asm`、`prefix.asm`、
+`define_param.asm` 四个反引号形态的用例，只被 `run_case.cmake`（比中间文本）
+覆盖过，从未进过 `run_pipeline.cmake` 的字节级校验——**中间产物合法、
+下游不认，但没人测这一段**。这类缺口与 TC-100 的「golden 钉了不可汇编的
+中间产物」是同一个根因：测试停在了流水线的半途。
+
+### NASM 3.02 实测真值
+
+| 写法 | 输出 |
+| --- | --- |
+| `db 'a\nb'` / `db "a\nb"` | `61 5C 6E 62`（不处理转义） |
+| `` db `a\nb` `` | `61 0A 62` |
+| `db 'it''s'` / `db "it""s"` | error: comma expected（**没有双写逃逸**） |
+| `` db `\a\b\e\f\v` `` | `07 08 1B 0C 0B` |
+| `` db `\0\101\x41` `` | `00 41 41` |
+| `` db `\400` `` | `00`（八进制 256 取低 8 位） |
+| `` db `\x4` `` | `04`（吃 1–2 位） |
+| `` db `\u00e9` `` / `` db `\U0001F600` `` | `C3 A9` / `F0 9F 98 80` |
+| `` db `\q` `` | `71`（**静默取字符**） |
+| `` db `\uD800` `` | `ED A0 80`（**直出非法 UTF-8**） |
+
+### 落地
+
+新增 ADR-0069（D1–D7）与 `src/quote.c`：一份解码实现、三个薄包装
+（`expr.c` / `lang_asm.c` / `preproc.c`）。词法侧只有反引号在 `\` 处跳字符，
+单/双引号遇同引号即结束；DFA 数据同步加 `STR_BT` 状态与 `backtick` 字符类，
+删掉 `STR --backslash--> STR_ESC`。字符常量接受单引号与反引号，双引号仍只
+用于数据串（有意偏离 NASM，登记在 ADR §5）。`PP027` 判据不变，文案按是否
+含反斜杠分岔——`%assign X '\n'` 现在是 2 字节，报 PP027 并指路反引号，这比
+上一批的「单字节不报」更正确。
+
+严格侧偏离三处：未知转义、零位数值转义（`\x` 后无位）、代理区与超范围码点，
+NASM 三处都静默通过，我们报错。理由写在 D5：诊断体系是核心契约，静默产生
+非法 UTF-8 不可接受。
+
+顺带修 `string_encode()`：原先只转义反斜杠与反引号，真换行会原样写进反引号
+串、把一条语句劈成两行。现在控制字符按 `\n` `\r` `\t` `\xHH` 回写。
+
+### 判据自检
+
+- `quote_decode` 的反引号分支改成「所有引号都解转义」→ `test_lang_asm` 的红
+  落在 `db "a\nb"`、`db "\\"`、`dq '\n'` 三处
+- `scan_string` 改回「所有引号都跳转义」→ `test_lang_lexer` 的
+  `check_fail("\"a\\\"b\"")` 与 `test_lang_asm` 的 `db 'it''s'` 一起红
+
+### 数字
+
+ctest **267 → 269**（`golden_quote_semantics` + `golden_str_defstr_pipeline`；
+后者是第一次把 preproc 回写的反引号串送进 lang 并按字节比对，正好补上
+「两端各自自洽、中间不通」这个盲区）；`test_lang_asm` 8753 → **8773**、
+`test_directives` 701 → **719**、`test_lang_lexer` 264 → **269**；
+`unit_tests.py` 199 条；码空间 442 → **443**（`PP075`），覆盖率 **649/649**。
+
+### 顺带修 BUG-024：pipeline 用例的中间文件名必须是「用例名」的函数
+
+`--number-overflow` 的正/负两路（`golden_number_overflow_warn` /
+`golden_number_overflow_error`）按 ADR-0068 D7 共用同一份源。两个驱动脚本都
+用 `get_filename_component(_name "${CASE}" NAME_WE)` 推中间 `.pp`，于是两条
+用例写同一个 `number_overflow_warn.pp`。`ctest -j 6` 下负向那条撞上
+`error[IO004]: cannot write output file`，然后被 `run_pipeline_fail.cmake`
+判成「preproc stage failed」——**与它要断言的 `AS023` 毫无关系**，串行跑
+永远不复现。
+
+修法是给两个脚本加可选 `STEM`（默认仍是 `NAME_WE`），负向那条传
+`-DSTEM=number_overflow_error`。规矩记进 BUG-024：**并行的用例之间，任何
+写盘路径都必须是用例名的函数，不能是输入文件名的函数。**

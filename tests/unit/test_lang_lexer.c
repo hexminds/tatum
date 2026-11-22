@@ -193,12 +193,21 @@ static void run_tests(void) {
     check_tok(&tv.v[1], LANG_TOK_STRING, "'x'");
     lang_tokvec_free(&tv);
 
-    CHECK(lex("\"a\\\"b\"", &tv) == 2);
-    check_tok(&tv.v[0], LANG_TOK_STRING, "\"a\\\"b\"");
-    lang_tokvec_free(&tv);
+    /* 双引号不处理转义（ADR-0069）：「\"」不是逃逸，串在第二个引号处结束，
+     * 剩下的 b 与尾部孤立引号构成一次词法错误——与 NASM 一致。 */
+    check_fail("\"a\\\"b\"");
 
     CHECK(lex("\"a\\nb\"", &tv) == 2);
     check_tok(&tv.v[0], LANG_TOK_STRING, "\"a\\nb\"");
+    lang_tokvec_free(&tv);
+
+    /* 反引号串：反斜杠吃掉下一个字符，所以 \` 不结束串。 */
+    CHECK(lex("`a\\`b`", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_STRING, "`a\\`b`");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("`a\\nb`", &tv) == 2);
+    check_tok(&tv.v[0], LANG_TOK_STRING, "`a\\nb`");
     lang_tokvec_free(&tv);
 
     check_fail("\"abc");

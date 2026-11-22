@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.77
+version: 0.78
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -128,6 +128,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0066 | 反汇编吞吐的判据与输出文本生成的改造：新增 **NFR-08**（只按 `tools/bench_disasm.py` 四档 + `--shapes` 的端到端口径判定，Release、中位、**不设 CI 计时门槛**，且要求反汇编文本逐字节不变；理由同 NFR-07——共享机器计时必抖、口径比数字重要、输出是用户可见产物）；目标值不进 NFR 而进任务卡（本批：`out` 周期/行 ≤800、四档 ≥1.4×、行/秒 ≥2.0 M）；改造 `lang_disasm_print_row()` 为**手写拼接 + 单次 `fwrite`**（地址小写十六进制查表、字节列两字符查表，去掉逐字节 `snprintf` 与三处 `fprintf`），**行长度没有上限**（`db` 退化行会把整段并成一条）——字节列尾巴按块刷出、指令行仍一次写出，文本按 192 上限有界拷贝。否决 `setvbuf` 全缓冲（破坏 `tatum-dbg` 与管道的逐行可见性）、只合并 `fprintf`、SIMD 渲染、文本生成挪进 `lang_disasm_one`、缓存上一行列、绝对数值门槛、`--no-bytes` 类开关 | Accepted | `docs/03-requirements.md`（NFR-08）/ `src/lang_disasm.c` / `docs/design-disassembler.md` §8.8 / `07-traceability.md` |
 | ADR-0067 | 引入 clang-cl **验证基线**（不是发布基线）并落地 **UBSan 陷阱模式**：同一份 CMake 只换 `CMAKE_C_COMPILER`，独立树 `build-clang/`，判据是**全量 CTest 全绿 + golden 逐字节一致**（不一致即说明依赖未定义行为）；`TATUM_SANITIZE` 扩为 `OFF`/`address`/`undefined` 并按编译器 ID 守卫（**收紧**了原 `if(MSVC)`——clang-cl 也满足它，会静默走进 ASan 分支）；UBSan 用 `-fsanitize=undefined -fsanitize-trap=undefined` 而**不用**官方 `clang_rt.ubsan_standalone`（该库按 `/MD` 构建、依赖 MSVC 私有的 `__coe_win` 且符号不随包发布，三条实测都不通），UB → `ud1` 非法指令、零运行时、与 `/MT` 共存，代价是无诊断文字；不覆盖：无源码行定位、不替代 ASan、Windows 仍无 LSan、发布树不插桩。libFuzzer 运行时其实存在（clang 与 MSVC 都带 `clang_rt.fuzzer*`），缺的是进程内 harness，留给下一张卡 | Accepted | `CMakeLists.txt` / `docs/08-security-privacy.md` §2/§8/§9 / `docs/testing.md` §6/§8 / `docs/09-operations.md` §3 |
 | ADR-0068 | 收窄点的语义与 `--number-overflow` 两档：把「按使用位置收窄」落成可选机制。**A 族**（字段宽度固定、截断即语义：数据项 / 立即数字段 / 8 位立即数 / 8 位端口号）在 `warn` 档报新码 `AS241` 并按字段宽度取低位出产物；**B 族**（值域参与形式选择：`imm8` 符号扩展可行域 / `AS200` / `AS201` / `AS205` / `EX011`）恒为错误。默认 `error`，配置键同名；不复用 `AS023`（error 不可抑制，同码两级别会毁掉抑制表的静态可判性）；两档都不改编码长度与两趟定长；`trunc` 是逐点断言、warn 是全局放宽，不互相替代。D9 顺带统一两个前端对字符常量的转义口径（新增 `EX055`）并把 `PP027` 收窄到 ≥2 字节。否决「默认对齐 NASM」「只写条款」「把 `trunc` 推广成表达式函数」| Accepted | `src/lang_asm.c` / `src/expr.c` / `src/preproc.c` / `src/cli.c` / `src/config.c` / `src/diag_codes.def` / `docs/syntax-v0.1.md` §9.7 |
+| ADR-0069 | 引号字面量的转义语义对齐 NASM：转义从「绑在引号上」改为「绑在反引号上」——单引号 `'...'` 与双引号 `"..."` **不处理**任何转义，反引号 `` `...` `` 处理 NASM 全集（`\\ \' \" \` \?`、`\a \b \e \f \n \r \t \v`、八进制 `\NNN` 取低 8 位、`\xH`/`\xHH`、`\uHHHH`/`\UHHHHHHHH` 编 UTF-8）。字符常量允许单引号与反引号、双引号仍拒（有意偏离）。顺带修掉 preproc → lang 在字符串上的断裂：`string_encode()` 输出反引号串，而 lang 词法器原先不认。新增唯一解码实现 `src/quote.c`（`expr.c` / `lang_asm.c` / `preproc.c` 三处薄包装）。严格侧偏离三处：未知转义、零位数值转义、代理区/超范围码点均报错，NASM 静默通过。不留兼容开关；ADR-0068 D9 的语义结论由此取代 | Accepted | `src/quote.c` / `src/quote.h` / `src/lang_lexer.c` / `src/lang_asm.c` / `src/expr.c` / `src/preproc.c` / `docs/syntax-v0.1.md` §2.4 |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

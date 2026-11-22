@@ -280,11 +280,13 @@ static bool scan_string(Lexer *lx, LangTokVec *out) {
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
     const char quote = *lx->p;
+    const bool esc = (quote == '`');
     const char *p = lx->p + 1;
 
     while (*p) {
-        if (*p == '\\') {
-            /* 反斜杠转义下一个字符；行尾之前必须有字符 */
+        /* 只有反引号串里反斜杠才吃掉下一个字符（ADR-0069 D1）。单/双引号
+         * 不解转义，`'\n'` 在三字符处就结束；也没有双写逃逸。 */
+        if (esc && *p == '\\') {
             if (p[1] == '\0' || p[1] == '\n' || p[1] == '\r') {
                 break;
             }
@@ -411,7 +413,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
             continue;
         }
 
-        if (c == '\'' || c == '"') {
+        if (c == '\'' || c == '"' || c == '`') {
             if (!scan_string(&lx, out)) {
                 return false;
             }

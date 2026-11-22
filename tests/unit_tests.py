@@ -321,7 +321,19 @@ class TestExpression(TatumTestCase):
         self.assert_error("%assign ch 'abcdefghi'\n", "character constant too long")
 
     def test_assign_charconst_dquote_rejected(self):
-        self.assert_error('%assign ch "ab"\n', "only single-quoted character constants")
+        # ADR-0069：表达式位置的字符常量接受单引号与反引号，双引号仍拒收。
+        self.assert_error(
+            '%assign ch "ab"\n',
+            "only single-quoted or backquoted character constants",
+        )
+
+    def test_assign_charconst_backtick_accepted(self):
+        """ADR-0069：反引号字符常量解转义后折成数值。"""
+        self.assert_output(
+            "%assign ch `\\n`\n"
+            "    dd ch\n",
+            "    dd 10\n",
+        )
 
 
 class TestRepetition(TatumTestCase):

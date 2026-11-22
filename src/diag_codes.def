@@ -217,6 +217,7 @@ DIAG_CODE(PP071, error, 脚本用 %error 或 %fatal 主动报错（消息由脚�
 DIAG_CODE(PP072, warning, 脚本用 %warning 主动告警（消息由脚本提供）)
 DIAG_CODE(PP073, note, 宏展开的回溯附注（调用点或上一层展开位置）)
 DIAG_CODE(PP074, note, %rep 迭代的回溯附注（本行来自哪一次迭代）)
+DIAG_CODE(PP075, error, 字符串实参里的转义序列非法（%strlen/%substr/%str/%deftok 等共用；ADR-0069）)
 
 /* ---------------- AS：汇编与编码 ---------------- */
 DIAG_CODE(AS001, error, 标签名与寄存器同名（该标签定义后永远引用不到）)

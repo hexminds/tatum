@@ -20,7 +20,9 @@
     "'a\nb'",
     "(1,\n2)",
     "{ a\nb }",
-    "\"a\\"
+    "\"a\\",
+    "`a\\nb`",
+    "`a\\`b`"
   ],
   "states": [
     {
@@ -77,15 +79,23 @@
       "group": "string",
       "x": 60,
       "y": 220,
-      "desc": "'...' 或 \"...\"；原文保留（含引号与转义序列），不可跨行"
+      "desc": "'...' 或 \"...\"；原文保留（含引号），不处理转义，不可跨行"
+    },
+    {
+      "id": "STR_BT",
+      "name": "反引号串",
+      "group": "string",
+      "x": 60,
+      "y": 300,
+      "desc": "`...`；反斜杠转义对（NASM 全集），不可跨行"
     },
     {
       "id": "STR_ESC",
-      "name": "字符串转义",
+      "name": "反引号串转义",
       "group": "string",
-      "x": 170,
-      "y": 220,
-      "desc": "已见反斜杠：跳过下一字符；下一字符为行尾或 EOF 时报未闭合"
+      "x": 180,
+      "y": 300,
+      "desc": "反引号串内已见反斜杠：跳过下一字符；下一字符为行尾或 EOF 时报未闭合"
     },
     {
       "id": "ZERO",
@@ -357,6 +367,14 @@
     },
     {
       "from": "START",
+      "to": "STR_BT",
+      "on": "backtick",
+      "action": {},
+      "record": true,
+      "witness": "`a`"
+    },
+    {
+      "from": "START",
       "to": "START",
       "on": "meta",
       "action": {
@@ -623,13 +641,6 @@
     },
     {
       "from": "STR",
-      "to": "STR_ESC",
-      "on": "backslash",
-      "action": {},
-      "witness": "\"a\\nb\""
-    },
-    {
-      "from": "STR",
       "to": "ERR",
       "on": "newline",
       "action": {
@@ -656,6 +667,49 @@
       "witness": "\"ab\""
     },
     {
+      "from": "STR_BT",
+      "to": "START",
+      "on": "backtick",
+      "action": {
+        "emit": "STRING"
+      },
+      "witness": "`a`"
+    },
+    {
+      "from": "STR_BT",
+      "to": "STR_ESC",
+      "on": "backslash",
+      "action": {},
+      "witness": "`a\\nb`"
+    },
+    {
+      "from": "STR_BT",
+      "to": "ERR",
+      "on": "newline",
+      "action": {
+        "error": "unterminated string literal",
+        "at": "start"
+      },
+      "witness": "`ab\n"
+    },
+    {
+      "from": "STR_BT",
+      "to": "ERR",
+      "on": "eof",
+      "action": {
+        "error": "unterminated string literal",
+        "at": "start"
+      },
+      "witness": "`ab"
+    },
+    {
+      "from": "STR_BT",
+      "to": "STR_BT",
+      "on": "any",
+      "action": {},
+      "witness": "`ab`"
+    },
+    {
       "from": "STR_ESC",
       "to": "ERR",
       "on": "newline",
@@ -677,10 +731,10 @@
     },
     {
       "from": "STR_ESC",
-      "to": "STR",
+      "to": "STR_BT",
       "on": "any",
       "action": {},
-      "witness": "\"a\\nb\""
+      "witness": "`a\\nb`"
     },
     {
       "from": "ZERO",
@@ -1327,7 +1381,7 @@
 
   /* 注意：不含 backslash —— 反斜杠不属于任何具体字符类（不在 is_punct
    * 中），必须落进 other 由 START 报 unexpected character。 */
-  var SPECIFIC = ['newline', 'ws', 'slash', 'star', 'quote',
+  var SPECIFIC = ['newline', 'ws', 'slash', 'star', 'quote', 'backtick',
                   'semi', 'meta', 'dot', 'lt', 'gt', 'eq', 'bang', 'amp',
                   'pipe', 'punct', 'id_start', 'digit'];
 
@@ -1359,6 +1413,7 @@
       case 'quote':
         if (stateId === 'STR') { return ch === quote; }
         return ch === '\'' || ch === '"';
+      case 'backtick': return ch === '`';
       case 'semi': return ch === ';';
       case 'meta': return ch === DATA.meta_prefix;
       case 'dot': return ch === '.';

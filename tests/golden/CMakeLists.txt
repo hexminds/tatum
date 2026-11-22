@@ -1001,6 +1001,17 @@ add_test(NAME golden_lang_desc_rm_prefix
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# 引号与转义语义（ADR-0069）：单/双引号不处理转义、反引号处理 NASM 全集
+add_test(NAME golden_quote_semantics
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/quote_semantics.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/quote_semantics.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/quote_semantics.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # 汇编期设施：$、align、res*、字符串与字符常量
 add_test(NAME golden_lang_facilities
     COMMAND ${CMAKE_COMMAND}
@@ -1311,6 +1322,16 @@ add_test(NAME golden_lang_asm_range
 set_tests_properties(golden_lang_asm_range PROPERTIES
     PASS_REGULAR_EXPRESSION "out of range for db")
 
+# preproc 输出的反引号串必须能被 lang 接受（ADR-0069）：%defstr 回写的中间
+# 文本一律是反引号形态，改前 lang 词法器根本不认（LX004），这条链一直没测。
+add_test(NAME golden_str_defstr_pipeline
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/str_defstr.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/str_defstr.hex
+        "-DARGS2=--frontend=lang;-f;bin"
+        -P ${GOLDEN_DIR}/run_pipeline.cmake)
+
 # 端到端（preproc → lang）：字符常量折成数值后，按常量自身宽度写回、走字符串
 # 字面量、走 %define 字符串宏三条路线必须产出同样的字节（ADR-0031 D7 /
 # ADR-0051）。只跑前段的 golden 只能比文本，字节要真汇编一次才验得到。
@@ -1353,6 +1374,7 @@ add_test(NAME golden_number_overflow_error
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
         -DCASE=${GOLDEN_DIR}/cases/number_overflow_warn.tasm
+        -DSTEM=number_overflow_error
         "-DARGS2=--frontend=lang;-f;bin"
         -DEXPECT_RC=1
         -P ${GOLDEN_DIR}/run_pipeline_fail.cmake)

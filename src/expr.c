@@ -1,6 +1,7 @@
 #include "expr.h"
 
 #include "diag.h"
+#include "quote.h"
 #include "strutil.h"
 
 #include <stdio.h>
@@ -117,99 +118,76 @@ static uint64_t parse_number(Parser *p, const Tok *t) {
     return v;
 }
 
-/* 解码单引号字符常量的正文到 out[0..7]（最多 8 字节，小端序由调用方打包）。
- * 转义集合与 lang 前端的 decode_quoted 完全一致（ADR-0068 D9）：
- * `\\` `\'` `\"` `\n` `\r` `\t` `\0` `\xHH`；其他转义报 EX055。
+/* 解码字符常量的正文到 out[0..7]（最多 8 字节，小端序由调用方打包）。
  *
- * `p` 为 NULL 时只数字节不报错（供 PP027 的判据使用）：此时失败只把
- * 返回值置 false，调用方按「非法常量」处理即可——真正的报错发生在
- * expr_eval 的解码路径上，同一份文本不会被静默放过。 */
+ * 转义语义由 src/quote.c 统一实现（ADR-0069）：单引号不处理转义、
+ * 反引号处理 NASM 全集。两个前端不再各写一份转义表。`p` 为 NULL 时
+ * 只数字节不报错（供 PP027 的判据使用）。 */
 static bool decode_charconst(const char *s, size_t len, unsigned char out[8],
                              size_t *n, Parser *p, int line) {
-    size_t k = 0;
+    unsigned char tmp[256];
+    size_t        got = 0;
+    QuoteErr      qe = {QUOTE_OK, 0, 0};
 
-    for (size_t i = 1; i + 1 < len; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c == '\\') {
-            i++;
-            if (i + 1 >= len) {
-                if (p) {
-                    perr(p, line, "EX055",
-                         "unterminated escape sequence in character constant");
-                }
-                return false;
-            }
-            char e = s[i];
-            switch (e) {
-            case '\\':
-                c = '\\';
-                break;
-            case '\'':
-                c = '\'';
-                break;
-            case '"':
-                c = '"';
-                break;
-            case 'n':
-                c = '\n';
-                break;
-            case 'r':
-                c = '\r';
-                break;
-            case 't':
-                c = '\t';
-                break;
-            case '0':
-                c = 0;
-                break;
-            case 'x': {
-                int hi = 0, lo = 0;
-                if (i + 3 >= len || !digit_value(s[i + 1], 16, &hi) ||
-                    !digit_value(s[i + 2], 16, &lo)) {
-                    if (p) {
-                        perr(p, line, "EX055",
-                             "invalid \\x escape in character constant");
-                    }
-                    return false;
-                }
-                c = (unsigned char)(hi * 16 + lo);
-                i += 2;
-                break;
-            }
-            default: {
-                if (p) {
-                    char msg[80];
-                    snprintf(msg, sizeof msg,
-                             "unknown escape sequence '\\%c' in character "
-                             "constant",
-                             e);
-                    perr(p, line, "EX055", msg);
-                }
-                return false;
-            }
-            }
+    if (len > sizeof tmp) {
+        if (p) {
+            perr(p, line, "EX006",
+                 "character constant too long (max 8 bytes)");
         }
-        if (k >= 8) {
-            if (p) {
-                perr(p, line, "EX006",
-                     "character constant too long (max 8 bytes)");
-            }
-            return false;
-        }
-        out[k++] = c;
+        return false;
     }
-    *n = k;
+    QuoteStatus st = quote_decode(s, len, tmp, sizeof tmp, &got, &qe);
+    if (st != QUOTE_OK) {
+        if (p) {
+            switch (st) {
+            case QUOTE_ERR_ESCAPE_EOL:
+                perr(p, line, "EX055",
+                     "unterminated escape sequence in character constant");
+                break;
+            case QUOTE_ERR_BAD_HEX:
+                perr(p, line, "EX055",
+                     "invalid \\x escape in character constant");
+                break;
+            case QUOTE_ERR_BAD_UNICODE:
+                perr(p, line, "EX055",
+                     "invalid \\u or \\U escape in character constant");
+                break;
+            case QUOTE_ERR_UNKNOWN_ESCAPE: {
+                char msg[80];
+                snprintf(msg, sizeof msg,
+                         "unknown escape sequence '\\%c' in character "
+                         "constant",
+                         qe.esc);
+                perr(p, line, "EX055", msg);
+                break;
+            }
+            default:
+                perr(p, line, "EX055", "invalid character constant");
+                break;
+            }
+        }
+        return false;
+    }
+    if (got > 8) {
+        if (p) {
+            perr(p, line, "EX006", "character constant too long (max 8 bytes)");
+        }
+        return false;
+    }
+    memcpy(out, tmp, got);
+    *n = got;
     return true;
 }
 
-/* 字符常量：单引号、解码转义后 1..8 字节、小端打包（'ab' = 0x6261）。 */
+/* 字符常量：单引号或反引号，解码后 1..8 字节、小端打包（'ab' = 0x6261）。
+ * 双引号只用于数据串（ADR-0069 D3）。 */
 static uint64_t parse_charconst(Parser *p, const Tok *t) {
     const char *s = t->text;
     size_t len = strlen(s);
-    if (s[0] != '\'') {
+    if (s[0] != '\'' && s[0] != '`') {
         diag_error_c("EX004", p->file, t->line,
-                   "only single-quoted character constants are allowed "
-                   "in expressions");
+                   "only single-quoted or backquoted character constants are "
+                   "allowed in expressions");
         p->ok = false;
         return 0;
     }
@@ -234,7 +212,7 @@ size_t expr_charconst_nbytes(const char *text) {
     unsigned char bytes[8];
     size_t n = 0;
 
-    if (!text || text[0] != '\'') {
+    if (!text || (text[0] != '\'' && text[0] != '`')) {
         return 0;
     }
     if (!decode_charconst(text, strlen(text), bytes, &n, NULL, 0)) {

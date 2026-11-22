@@ -21,7 +21,8 @@ import re
 import sys
 
 VALID_CLASSES = {
-    "newline", "ws", "slash", "star", "backslash", "quote", "semi", "meta",
+    "newline", "ws", "slash", "star", "backslash", "quote", "backtick",
+    "semi", "meta",
     "dot", "lt", "gt", "eq", "bang", "amp", "pipe", "punct_open",
     "punct_close", "punct", "id_start", "id_char", "digit", "digit_nonzero",
     "digit0", "hexdig", "bindig", "octdig", "xX", "bB", "oO", "tT", "eE",
@@ -122,7 +123,7 @@ ENGINE_TEMPLATE = r"""/* 本文件由 tools/gen_lexer_dfa.py 从 tools/lexer-dfa
 
   /* 注意：不含 backslash —— 反斜杠不属于任何具体字符类（不在 is_punct
    * 中），必须落进 other 由 START 报 unexpected character。 */
-  var SPECIFIC = ['newline', 'ws', 'slash', 'star', 'quote',
+  var SPECIFIC = ['newline', 'ws', 'slash', 'star', 'quote', 'backtick',
                   'semi', 'meta', 'dot', 'lt', 'gt', 'eq', 'bang', 'amp',
                   'pipe', 'punct', 'id_start', 'digit'];
 
@@ -154,6 +155,7 @@ ENGINE_TEMPLATE = r"""/* 本文件由 tools/gen_lexer_dfa.py 从 tools/lexer-dfa
       case 'quote':
         if (stateId === 'STR') { return ch === quote; }
         return ch === '\'' || ch === '"';
+      case 'backtick': return ch === '`';
       case 'semi': return ch === ';';
       case 'meta': return ch === DATA.meta_prefix;
       case 'dot': return ch === '.';

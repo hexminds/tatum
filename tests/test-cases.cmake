@@ -908,11 +908,27 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_str_defstr_pipeline
+    GROUP "正常用例"
+    PURPOSE "验证 preproc 到 lang 的字符串链路（ADR-0069）：%defstr 回写的中间文本是反引号形态，改前 lang 词法器不认（LX004）；本条把 hello world、含引号与反斜杠的实参、数值宏展开四种形态端到端汇编成字节"
+    CONDITIONS "输入 <golden>/cases/str_defstr.tasm；run_pipeline.cmake 先跑 preproc 得到中间文本，再以 --frontend=lang -f bin 汇编，按十六进制字节比较 <golden>/expected/str_defstr.hex"
+    RESULTS "通过：18 字节与期望一致（含 %defstr 保留的引号原文）；失败：中间文本或反引号串解码回归"
+)
+
+tatum_case_descr(
+    NAME golden_quote_semantics
+    GROUP "正常用例"
+    PURPOSE "验证引号与转义语义（ADR-0069）：单/双引号串原样保留反斜杠、反引号串解码 NASM 全集转义（控制字符、八进制、\\xH、\\u/\\U 的 UTF-8 编码、五个单字符转义），以及反引号与单引号字符常量进立即数的字节"
+    CONDITIONS "输入 <golden>/cases/quote_semantics.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/quote_semantics.hex"
+    RESULTS "通过：字节与期望一致（单/双引号串 61 5c 6e 62、反引号串 61 0a 62 起）；失败：字节差异，多为引号转义语义或字符常量打包回归"
+)
+
+tatum_case_descr(
     NAME golden_lang_facilities
     GROUP "正常用例"
-    PURPOSE "验证汇编期设施：$ 表示当前位置、align 对齐、resw 与 resb 保留空间，以及带换行转义的字符串 Hi 和字符常量 A 加 1 的编码"
+    PURPOSE "验证汇编期设施：$ 表示当前位置、align 对齐、resw 与 resb 保留空间，以及双引号串 Hi\\n（不处理转义，四个字节）和字符常量 A 加 1 的编码"
     CONDITIONS "输入 <golden>/cases/lang_facilities.tasm，附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按十六进制字节比较；期望 <golden>/expected/lang_facilities.hex"
-    RESULTS "通过：二进制字节与期望一致，包含字符串字节 48 69 0a 与末尾 42；失败：字节差异，多为位置计数、对齐填充、保留空间或字符串字符常量编码回归"
+    RESULTS "通过：二进制字节与期望一致，包含字符串字节 48 69 5c 6e 与末尾 42；失败：字节差异，多为位置计数、对齐填充、保留空间或字符串字符常量编码回归"
 )
 
 tatum_case_descr(

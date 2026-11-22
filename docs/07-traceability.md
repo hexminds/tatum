@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -23,6 +23,7 @@ source_of_truth: true
 | FR-95 | `syntax` §9.5.1（访问标记与口径）、`03-requirements` FR-95、ADR-0065 | ADR-0065（Accepted，2026-11-21；D1 先补 obj 引用、D2 四类 R/W/RW/A、D3 数据源 `tools/xref_access.dat` 与覆盖率门禁、D4 访问类走参数、D5 显示 `行:列 R` 与去重键、D6 不覆盖隐式操作数） | `src/lang_asm.c`（`RefAccess`、`asm_note_ref`、`asm_eval`/`asm_eval_refs`/`eval_write`/`eval_maybe_symbol`/`mem_analyze` 的访问参数、`op_access`、`RipFix.acc`、xref 渲染）、`src/lang_insn_tables.h`（`InsnForm.acc`）、`tools/xref_access.dat`、`tools/gen_insn_tables.py`（`load_xref_access`/`pack_xref_acc`）、`tests/check_insn_tables.py`（存根 + 覆盖率护栏用例）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_listing.lst` | `test_lang_asm`（8703 → **8709**）、三组访问分类断言、`insn_tables_gen` 的覆盖率护栏、Debug/Release ctest 262/262 | 已实现 |
 | FR-96 | `syntax` §9.7（收窄点两族与两档）、`03-requirements` FR-96、`keywords`（`--number-overflow` / `"number-overflow"`）、ADR-0068 | ADR-0068（Accepted，2026-11-22；D1 A/B 两族、D2 选项与默认 `error`、D3 warn 只覆盖 A 族、D4 新码 `AS241` 不复用 `AS023`、D5 可被抑制、D6 不改编码长度与两趟定长、D7 与 `trunc` 的分工、D8 移位偏离登记） | `src/lang_asm.c`（`check_value` / `emit_value` / `Asm.number_overflow` / `asm_init` / `relax_step`）、`src/lang_asm.h`、`src/lang_run.c`、`src/cli.c`、`src/config.c` / `src/config.h`、`include/tatum/tatum.h`、`src/diag_codes.def`（`AS241`） | `test_lang_asm`（8709 → **8753**）、`test_config`（300 → **311**）、`golden_number_overflow_warn` / `golden_number_overflow_error` / `golden_cli_number_overflow_invalid`、Debug/Release ctest 264 → 267 | 已实现 |
 | FR-97 | `syntax` §2.4（两段共用转义规则）、§9.7（`PP027` 收窄）、`macro` §3.1、`03-requirements` FR-97、ADR-0068 D9 | ADR-0068（Accepted，2026-11-22；D9 转义口径统一 + `PP027` 收窄到 ≥2 字节） | `src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/expr.h`、`src/preproc.c`（`PP027` 判据）、`src/diag_codes.def`（`EX055`） | `test_directives`（新增 5 个字符常量与转义用例）、Debug/Release ctest 267/267 | 已实现 |
+| FR-98 | `syntax` §2.4（三种引号与转义集合）、§2.5（`STR_BT` 与 `backtick` 类）、`macro` §3.1（`PP027` 文案分岔）、`03-requirements` FR-98、ADR-0069 | ADR-0069（Accepted，2026-11-22；D1–D7 引号转义语义对齐 NASM） | `src/quote.c` / `src/quote.h`（新增，唯一解码实现）、`src/lang_lexer.c`（`scan_string`）、`src/lang_asm.c`（`decode_quoted` / `decode_char_const`）、`src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/preproc.c`（`string_decode` / `string_encode` / `PP027` 文案 / `PP075`）、`src/diag_codes.def`（`PP075`）、`tools/lexer-dfa.json` + `tools/gen_lexer_dfa.py` | `test_lang_asm`（引号与转义语义段）、`test_directives`（`%assign` 两向 + `%strlen` 字节数 + `PP075`）、`test_lang_lexer`（`STR_BT`）、`golden_quote_semantics`、Debug/Release ctest | 已实现 |
 
 ## 1. 功能需求矩阵
 

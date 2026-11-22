@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.81
+version: 0.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -87,19 +87,31 @@ source_of_truth: true
     （后两组可选但至少出现其一；`1.5`、`1e3`、`2.5E-4`，广播段后
     仍可接小数/指数段，如 `1to16.5`）；只在 `float`/`double` 数据
     伪指令中合法（见 9.2），出现在其他表达式中报错。
-- 字符串字面量：
-  - 双引号 `"..."` 与单引号 `'...'` 都是字节串，两者等价（ADR-0031
-    D7）。作为数据伪指令的操作数时逐字节写出（见 9.2）；出现在其他
-    表达式位置时按**多字节字符常量**处理：1..8 字节、小端打包为整数
-    （`'ab'` = 0x6261），超过 8 字节报
-    `character constant too long (max 8 bytes)`；
-  - 两者都支持转义：`\\`、`\'`、`\"`、`\n`、`\r`、`\t`、`\0`、
-    `\xHH`（两位十六进制）；其他转义报错；
+- 字符串字面量（ADR-0069）：
+  - 三种引号都是字节串：单引号 `'...'`、双引号 `"..."`、反引号
+    `` `...` ``。前两者**不处理任何转义**——`'a\nb'` 与 `"a\nb"` 都是
+    四个字节，`db "C:\path"` 里的反斜杠原样保留；反引号处理转义（下一条）。
+    三种引号都**没有双写逃逸**：`'it''s'` 是「`'it'` 后跟 `'s'`」，
+    第二个串未闭合，报词法错误（与 NASM 一致）。
+  - 反引号转义集合：`\\`、`\'`、`\"`、`\?`，以及反斜杠后跟反引号本身；
+    `\a` `\b` `\e` `\f` `\n` `\r` `\t` `\v` 八个控制字符；八进制
+    `\NNN`（1–3 位，取低 8 位，`\400` = 0）；`\xH` / `\xHH`（1–2 位
+    十六进制）；`\uHHHH`（1–4 位）与 `\UHHHHHHHH`（1–8 位），码点按
+    UTF-8 编成 1–4 字节。
+  - 反引号转义的严格侧例外（NASM 静默通过，这里报错）：未知转义
+    （反引号串里的 `\q`）、零位数值转义（`\x` 后无十六进制位）、代理区
+    码点（`\uD800`）、超过 `0x10FFFF` 的码点。
+  - 作为数据伪指令的操作数时逐字节写出（见 9.2）；出现在其他表达式位置
+    时按**多字节字符常量**处理：1..8 字节、小端打包为整数（`'ab'` =
+    0x6261），超过 8 字节报
+    `character constant too long (max 8 bytes)`。字符常量接受单引号与
+    反引号，双引号仍只用于数据串（ADR-0069 D3）。
   - 不允许跨行，未闭合时报 `unterminated string literal`；
-  - 词法阶段保留原文（含引号与转义序列），解码在求值／汇编期进行；
-    **两个前端共用同一套转义规则**（ADR-0068 D9）：`%assign X '\n'` 折成
-    10、`db '\n'` 也出 `0A`，不再是「preproc 按原文字节数、lang 解转义」；
-    空字符常量（`''`）报 `empty character constant`。
+  - 词法阶段保留原文（含引号），解码在求值／汇编期进行。`%strlen` /
+    `%substr` / `%str` / `%deftok` 与 `db` 共用同一份解码实现
+    （`src/quote.c`，ADR-0069 D4），所以 `%strlen` 对反引号串 `a\x41`
+    与 `db` 对同一个串都算 2 字节。
+  - 空字符常量（`''`，或一对空反引号）报 `empty character constant`。
 
 ### 2.5 词法自动机（形式化 DFA）
 
@@ -144,7 +156,9 @@ source_of_truth: true
 带 `record` 标记：把当前 (行, 列) 记为记号起点，后续发射动作取
 起点到当前位置的原文。`quote` 类与状态有关：在 `STR` 态匹配的是
 **存储的开引号字符**（因此 `"a'` 中的 `'` 不是闭合符），其余状态
-匹配 `'` 或 `"`。
+匹配 `'` 或 `"`；`backtick` 类单独匹配反引号，只在 `START` 与
+`STR_BT` 上使用。单/双引号串的 `\` 走 `any`（普通字节），只有
+`STR_BT` 里的 `\` 进 `STR_ESC` 并吃掉下一个字符（ADR-0069）。
 
 **图示。** 全自动机转移图见 [lexer-dfa.svg](img/lexer-dfa.svg)；
 交互演示器见 docs/web/index.html「词法自动机」章节（可输入源码片段
@@ -162,8 +176,9 @@ source_of_truth: true
 | `BCOMM` | 块注释 | comment | 吞字符直到 */（不嵌套）；内部换行推进行号、不产生语句边界 |
 | `BCOMM_STAR` | 块注释星号 | comment | 块注释内已见 '*'，等待 '/' 闭合 |
 | `IDENT` | 标识符 | main | [A-Za-z_][A-Za-z0-9_]*，仅 ASCII |
-| `STR` | 字符串 | string | '...' 或 "..."；原文保留（含引号与转义序列），不可跨行 |
-| `STR_ESC` | 字符串转义 | string | 已见反斜杠：跳过下一字符；下一字符为行尾或 EOF 时报未闭合 |
+| `STR` | 字符串 | string | '...' 或 "..."；原文保留（含引号），不处理转义，不可跨行 |
+| `STR_BT` | 反引号串 | string | `...`；反斜杠转义对（NASM 全集），不可跨行 |
+| `STR_ESC` | 反引号串转义 | string | 反引号串内已见反斜杠：跳过下一字符；下一字符为行尾或 EOF 时报未闭合 |
 | `ZERO` | 前导 0 | number | 数字记号以 '0' 开头：按次字符分派 0x/0b/0o 或十进制 |
 | `DIGITS` | 十进制整数 | number | 十进制整数位；可接 1toN 广播段、小数段或指数段 |
 | `D_T` | 广播 t | number | 整数后已见 t/T：必须接 o/O，否则非法数字字面量 |
@@ -202,6 +217,7 @@ source_of_truth: true
 | `START` | `digit0` | — | `any` | — | `ZERO` | `"0"` |
 | `START` | `digit_nonzero` | — | `any` | — | `DIGITS` | `"9"` |
 | `START` | `quote` | — | `any` | — | `STR` | `"\"a\""` |
+| `START` | `backtick` | — | `any` | — | `STR_BT` | `"`a`"` |
 | `START` | `meta` | — | `any` | 发 `META` | `START` | `"#x"` |
 | `START` | `semi` | — | `any` | 发 `SEMI` | `START` | `";"` |
 | `START` | `dot` | — | `any` | — | `DOT1` | `"."` |
@@ -233,13 +249,17 @@ source_of_truth: true
 | `IDENT` | `id_char` | — | `any` | — | `IDENT` | `"ab"` |
 | `IDENT` | `else` | — | `any` | 发 `IDENT` 不消费 | `START` | `"ab"` |
 | `STR` | `quote` | — | `any` | 发 `STRING` | `START` | `"\"a\""` |
-| `STR` | `backslash` | — | `any` | — | `STR_ESC` | `"\"a\\nb\""` |
 | `STR` | `newline` | — | `any` | 错 `unterminated string literal`（start） | `ERR` | `"\"ab\n"` |
 | `STR` | `eof` | — | `any` | 错 `unterminated string literal`（start） | `ERR` | `"\"ab"` |
 | `STR` | `any` | — | `any` | — | `STR` | `"\"ab\""` |
+| `STR_BT` | `backtick` | — | `any` | 发 `STRING` | `START` | `"`a`"` |
+| `STR_BT` | `backslash` | — | `any` | — | `STR_ESC` | `"`a\\nb`"` |
+| `STR_BT` | `newline` | — | `any` | 错 `unterminated string literal`（start） | `ERR` | `"`ab\n"` |
+| `STR_BT` | `eof` | — | `any` | 错 `unterminated string literal`（start） | `ERR` | `"`ab"` |
+| `STR_BT` | `any` | — | `any` | — | `STR_BT` | `"`ab`"` |
 | `STR_ESC` | `newline` | — | `any` | 错 `unterminated string literal`（start） | `ERR` | `"\"a\\\n"` |
 | `STR_ESC` | `eof` | — | `any` | 错 `unterminated string literal`（start） | `ERR` | `"\"a\\"` |
-| `STR_ESC` | `any` | — | `any` | — | `STR` | `"\"a\\nb\""` |
+| `STR_ESC` | `any` | — | `any` | — | `STR_BT` | `"`a\\nb`"` |
 | `ZERO` | `xX` | — | `any` | — | `HEX0` | `"0x1"` |
 | `ZERO` | `bB` | — | `any` | — | `BIN0` | `"0b1"` |
 | `ZERO` | `oO` | — | `any` | — | `OCT0` | `"0o1"` |
@@ -366,8 +386,8 @@ source_of_truth: true
 - 原子：数字、字符串、标识符、`$`、调用 `NAME(args)`、括号 `(expr)`。
 - `$` 表示当前位置，值为 `org 基址 + 段输出偏移 + 段内偏移`；只能在
   汇编期求值（见 9.2），出现在执行期表达式中报错。
-- 字符串字面量不产生执行期值：单引号字符常量在汇编期按字节值参与
-  表达式，双引号字符串只允许作为 `db` 操作数。
+- 字符串字面量不产生执行期值：单引号或反引号字符常量在汇编期按字节值
+  参与表达式，双引号字符串只允许作为 `db` 操作数（ADR-0069 D3）。
 - 调用参数是表达式，按顶层逗号分隔；零参调用写作 `NAME()`。
 - 一元运算符：`+` `-` `~` `!`。
 - 二元运算符按 C 风格优先级从低到高：
@@ -727,7 +747,7 @@ dq 0x1234
   字面量只在此处合法。
 - 操作数是逗号分隔的表达式，至少一个；在汇编期按第 8.3 节规则求值
   为 int64。表达式原子允许数字、标识符（符号引用）、`$` 与多字节
-  字符常量；引号记号（单双引号等价）作为**字符串**逐字节输出（不追加
+  字符常量；引号记号（三种引号）作为**字符串**逐字节输出（不追加
   NUL），可出现在 `db`/`dw`/`dd`/`dq` 中（见下一条）；出现在指令操作数
   中报错；调用形式报错。
 - 字符串操作数按解码后的字节原样写出，可与其他表达式混用；空字符串
@@ -1820,8 +1840,9 @@ symbol            refs
 - 展开链只给**名字与 `%rep` 轮次**（ADR-0064）：每层自己的调用点位置不写
   （只给最外层的行号）、`%rep` 只给「第几轮」不给总轮数、`%while`/`%for`
   一类循环没有序号、链深超过 8 层以 `...` 结尾。
-- 字符串在 `db`/`dw`/`dd`/`dq` 中都支持（单双引号等价，宽度 > 1 时
-  零填充到元素宽度，ADR-0031 D7）；指令操作数中的字符串报错。
+- 字符串在 `db`/`dw`/`dd`/`dq` 中都支持（三种引号，转义只属于反引号，
+  宽度 > 1 时零填充到元素宽度，ADR-0031 D7 / ADR-0069）；指令操作数中的
+  字符串报错。
 - **收窄点**（narrowing site）指字段宽度由编码结构或伪指令固定、而表达式
   值是 64 位整数的位置，按「值决定字段装什么」还是「值决定选哪个字段」分
   两族（ADR-0068）。**A 族**是前者：数据伪指令的每个数值项、指令立即数字段、

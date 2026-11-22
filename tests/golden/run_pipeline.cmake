@@ -25,7 +25,14 @@ if(NOT DEFINED ARGS2)
     message(FATAL_ERROR "ARGS2 is required")
 endif()
 
+# 可选：STEM（中间文件主干，默认取 CASE 的文件名）。同一份 CASE 被正/负两路
+# 复用时必须显式区分——否则两条用例的中间 `.pp` 撞同一路径，`ctest -j` 下
+# 一条会把另一条正在写的文件覆盖掉，报的是 `IO004: cannot write output file`
+# 这种与语义无关的错（TC-103 附带，BUG-024）。
 get_filename_component(_name "${CASE}" NAME_WE)
+if(DEFINED STEM)
+    set(_name "${STEM}")
+endif()
 set(_pp "${CMAKE_CURRENT_BINARY_DIR}/${_name}.pp")
 if(NOT DEFINED OUT)
     set(OUT "${CMAKE_CURRENT_BINARY_DIR}/${_name}.bin")

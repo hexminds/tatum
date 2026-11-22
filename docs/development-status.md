@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.72
+version: 1.73
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -509,6 +509,42 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+64. **2026-11-22 引号转义语义对齐 NASM（TC-103 / ADR-0069）**：
+    起因是一句纠正：NASM 的单引号与双引号都**不处理转义**，只有反引号处理。
+    核查下来这不只是「转义表写错」，而是把转义**绑在了引号上而不是反引号上**，
+    并且顺着它发现 preproc → lang 的流水线在字符串上天然断裂：preproc 的
+    `string_encode()` 输出反引号串（`%defstr` / `%str` / `%deftok` 回写的都是
+    这种形态），而 lang 词法器只认 `'` 与 `"`，一个反引号字符串直接报三条
+    `LX004`；`tests/golden/expected/` 里四个反引号形态的用例只被 `run_case`
+    （比中间文本）覆盖过，从未进过 `run_pipeline` 的字节级校验，所以断裂一直
+    没被发现。实测 NASM 3.02 得到完整真值：单/双引号串不处理转义
+    （`db 'a\nb'` 是 4 字节）、三种引号都**没有双写逃逸**（`db 'it''s'` 报
+    comma expected）、反引号支持 `\a \b \e \f \n \r \t \v`、八进制
+    `\NNN`（取低 8 位，`\400` = 0）、`\xH`/`\xHH`（1–2 位）、
+    `\uHHHH`/`\UHHHHHHHH` 编 UTF-8，而未知转义 `\q` **静默取字符**、代理区
+    与超范围码点**直出非法 UTF-8**。据此新增 ADR-0069：D1 三种引号的语义分派；
+    D2 转义集合取 NASM 全集；D3 字符常量接受单引号与反引号、双引号仍只用于
+    数据串；D4 唯一解码实现 `src/quote.c`（`expr.c` / `lang_asm.c` /
+    `preproc.c` 三处薄包装）；D5 严格侧偏离三处（未知转义、零位数值转义、
+    非法码点报错——NASM 静默通过）；D6 `PP027` 判据不变、文案按是否含反斜杠
+    分岔（`%assign X '\n'` 是 2 字节，报 PP027 并指路反引号）；D7 不留兼容
+    开关。词法 DFA 同步新增 `STR_BT` 状态与 `backtick` 字符类，`STR` 的
+    `backslash → STR_ESC` 边删除（单/双引号里的反斜杠是普通字节）。顺带修
+    `string_encode()` 只转义反斜杠与反引号、不转义控制字符的缺陷——真换行会让
+    反引号串跨行、把一条语句劈成两行。实测：`db "Hi\n", 0` 从
+    `48 69 0A 00` 变 `48 69 5C 6E 00`（与 NASM 逐字节一致）、反引号形态的
+    `db Hi\n` 从 `LX004` 变 `48 69 0A`、`%assign X '\n'` 从 10 变 28252 +
+    `PP027`、`mov eax, `` `\n` `` ` 从 `LX004` 变 `B8 0A 00 00 00`。
+    ctest **267 → 269**（新增 `golden_quote_semantics` 与
+    `golden_str_defstr_pipeline`——后者是**第一次**把 preproc 回写的反引号串
+    送进 lang 并比字节，正好补上那条断裂的盲区）；`test_lang_asm` 8753 →
+    **8773**、`test_directives` 701 → **719**、`test_lang_lexer` 264 → **269**；
+    码空间 442 → **443**（新增 `PP075`，字符串实参里的转义非法），覆盖率
+    **649/649**。验证时顺带查出 **BUG-024**：`--number-overflow` 的正/负两路
+    共用同一份 CASE，中间 `.pp` 路径只由 CASE 文件名决定，`ctest -j` 下两条
+    用例互抢——报出来的是 `IO004: cannot write output file`，与它们要断言的
+    `AS023`/`AS241` 无关。两个 pipeline 驱动脚本加可选 `STEM` 修掉。
 
 63. **2026-11-22 收窄点两族与 `--number-overflow` 两档（TC-102 / ADR-0068）**：
     起点是一个提问「用了 `trunc` 是不是就能完美避免告警」。实测答案：在它覆盖的

@@ -328,13 +328,19 @@ static void run_tests(void) {
            "db CH\n",
            "db 25186\n");
 
-    /* 转义口径与 lang 前端统一（ADR-0068 D9）：`'\n'` 折成 10，而不是按
-     * 原文两个字节折成 28252（0x6E5C）。修复前 `db X` 会因 28252 越界被
-     * 拒收，而 `db trunc(X)` 会静默写出 `5C`。 */
-    run_ok("%assign NL '\\n'\n"
+    /* 转义只属于反引号（ADR-0069 D1）：`\n` 折成 10。 */
+    run_ok("%assign NL `\\n`\n"
            "db NL\n",
            "db 10\n");
-    run_ok("%assign Q '\\x41'\n"
+    /* 单引号不处理转义：'\n' 是两个字节 5C 6E = 28252，折成数值会丢字节，
+     * 因此 PP027 照报，但文案要指路到反引号（D6）。 */
+    run_warn("%assign BS '\\n'\n"
+             "db BS\n",
+             "db 28252\n",
+             "character constant '\\n' folded into 28252 in '%assign BS'; "
+             "single quotes do not process escapes, so the backslash is a "
+             "literal byte -- use a backquoted constant for the escape");
+    run_ok("%assign Q `\\x41`\n"
            "db Q\n",
            "db 65\n");
     /* 单字节字符常量不报 PP027：折成 65 没丢信息，`%define K 'A'` 之后
@@ -342,12 +348,20 @@ static void run_tests(void) {
     run_ok("%assign K 'A'\n"
            "db K\n",
            "db 65\n");
+    /* 单引号里的反斜杠是普通字节：'\q' 折成 0x715C = 29020，不报解码错误；
+     * 但它同样是 2 字节常量，PP027 按 D6 的文案指路反引号。 */
+    run_warn("%assign LIT '\\q'\n"
+             "db LIT\n",
+             "db 29020\n",
+             "character constant '\\q' folded into 29020 in '%assign LIT'; "
+             "single quotes do not process escapes, so the backslash is a "
+             "literal byte -- use a backquoted constant for the escape");
     /* 非法转义在解码点报 EX055（三处共用一码：未闭合 / 未知 / \x 非十六进制） */
-    run_err("%assign Z '\\q'\n"
+    run_err("%assign Z `\\q`\n"
             "db Z\n",
             "db Z\n",
             "unknown escape sequence '\\q' in character constant", 1);
-    run_err("%assign Z '\\xZZ'\n"
+    run_err("%assign Z `\\xZZ`\n"
             "db Z\n",
             "db Z\n",
             "invalid \\x escape in character constant", 1);
@@ -454,6 +468,22 @@ static void run_tests(void) {
            "%strlen L3 \"\"\n"
            "db L1, L2, L3\n",
            "db 5, 3, 0\n");
+
+    /* 单/双引号不处理转义（ADR-0069）：同样五个字符写成 'a\nb' 是 4 字节；
+     * 反引号里的 \u00e9 编成 UTF-8 的两个字节。 */
+    run_ok("%strlen S1 'a\\nb'\n"
+           "%strlen S2 \"a\\nb\"\n"
+           "%strlen S3 `\\u00e9`\n"
+           "%strlen S4 `\\x41`\n"
+           "db S1, S2, S3, S4\n",
+           "db 4, 4, 2, 1\n");
+
+    /* 字符串实参里的非法转义报 PP075，且不派生第二条诊断：%strlen 解码失败
+     * 后直接中止，不再拿长度去算。 */
+    run_err("%strlen BAD `\\q`\n"
+            "db BAD\n",
+            "db BAD\n",
+            "unknown escape sequence '\\q' in string argument", 1);
 
     /* 隐藏特性：%substr 索引 1 基、负数从末尾计、超长长度截断到末尾、长度 0 合法。 */
     run_ok("%substr P1 \"abcdef\", 2\n"

@@ -8,6 +8,9 @@
 /build-clang/
 /build-ubsan/
 
+# libFuzzer 插桩树（覆盖率构建，ADR-0067 D7 的后续；不进仓库）
+/build-fuzz/
+
 # 临时文件夹
 /temp/
 

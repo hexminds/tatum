@@ -449,6 +449,48 @@ static void run_tests(void) {
     asm_fail("db\n");
     asm_fail("db 1, , 2\n");
 
+    /* ---------------- 引号与转义语义（ADR-0069） ---------------- */
+    {
+        /* 控制字符全集：\a \b \e \f \n \r \t \v。 */
+        const unsigned char w[] = {0x07, 0x08, 0x1B, 0x0C, 0x0A, 0x0D,
+                                   0x09, 0x0B};
+        asm_ok("db `\\a\\b\\e\\f\\n\\r\\t\\v`\n", w, sizeof w);
+    }
+    {
+        /* 八进制最多 3 位且取低 8 位（\400 = 0）；\x 吃 1..2 位。 */
+        const unsigned char w[] = {0x00, 0x41, 0x41, 0x04, 0x00};
+        asm_ok("db `\\0\\101\\x41\\x4\\400`\n", w, sizeof w);
+    }
+    {
+        /* \u/\U 把码点编成 UTF-8。 */
+        const unsigned char w[] = {0xC3, 0xA9, 0xF0, 0x9F, 0x98, 0x80};
+        asm_ok("db `\\u00e9\\U0001F600`\n", w, sizeof w);
+    }
+    {
+        /* 五个单字符转义：\\ \' \" \` \?。 */
+        const unsigned char w[] = {'\\', '\'', '"', '`', '?'};
+        asm_ok("db `\\\\\\'\\\"\\`\\?`\n", w, sizeof w);
+    }
+    {
+        /* 反引号可做字符常量。 */
+        const unsigned char w[] = {0xB8, 0x0A, 0x00, 0x00, 0x00};
+        asm_ok("mov eax, `\\n`\n", w, sizeof w);
+    }
+    {
+        /* 单引号字符常量不解转义：'\n' 是 5C 6E -> 0x6E5C。 */
+        const unsigned char w[] = {0xB8, 0x5C, 0x6E, 0x00, 0x00};
+        asm_ok("mov eax, '\\n'\n", w, sizeof w);
+    }
+    /* 双引号在表达式位置仍拒收（ADR-0069 D3）。 */
+    asm_fail_msg("mov eax, \"A\"\n", "use single quotes or backquotes");
+    /* 严格侧偏离四条（D5）：NASM 静默通过，我们报错。 */
+    asm_fail_msg("db `\\q`\n", "unknown escape sequence");
+    asm_fail_msg("db `\\x`\n", "invalid \\x escape");
+    asm_fail_msg("db `\\uD800`\n", "invalid \\u or \\U escape");
+    asm_fail_msg("db `\\U00110000`\n", "invalid \\u or \\U escape");
+    /* 空反引号串不产生字节。 */
+    asm_ok("db ``\n", NULL, 0);
+
     /* ---------------- 收窄点两族（ADR-0068） ---------------- */
 
     /* 默认档（error）：A 族越界仍拒收，文案与 ADR-0031 D2 时一致 */
@@ -3427,20 +3469,38 @@ static void run_tests(void) {
     }
     asm_ok("db \"\"\n", NULL, 0);
     {
-        const unsigned char w[] = {0x61, 0x0A, 0x62};
+        const unsigned char w[] = {0x61, 0x5C, 0x6E, 0x62};
         asm_ok("db \"a\\nb\"\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x61, 0x09, 0x62};
+        /* 反引号才处理转义（ADR-0069 D1）。 */
+        const unsigned char w[] = {0x61, 0x0A, 0x62};
+        asm_ok("db `a\\nb`\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x61, 0x5C, 0x74, 0x62};
         asm_ok("db \"a\\tb\"\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x41, 0x42};
+        const unsigned char w[] = {0x61, 0x09, 0x62};
+        asm_ok("db `a\\tb`\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x5C, 0x78, 0x34, 0x31,
+                                   0x5C, 0x78, 0x34, 0x32};
         asm_ok("db \"\\x41\\x42\"\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x5C};
+        const unsigned char w[] = {0x41, 0x42};
+        asm_ok("db `\\x41\\x42`\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x5C, 0x5C};
         asm_ok("db \"\\\\\"\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x5C};
+        asm_ok("db `\\\\`\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x41};
@@ -3456,34 +3516,15 @@ static void run_tests(void) {
     }
     {
         const unsigned char w[] = {0x0A, 0, 0, 0, 0, 0, 0, 0};
+        asm_ok("dq `\\n`\n", w, sizeof w);
+    }
+    {
+        /* 单引号的 '\n' 是两个字节 5C 6E，按小端打包进 dq。 */
+        const unsigned char w[] = {0x5C, 0x6E, 0, 0, 0, 0, 0, 0};
         asm_ok("dq '\\n'\n", w, sizeof w);
     }
-    {
-        const unsigned char w[] = {0x41, 0x42, 0x43, 0x44};
-        asm_ok("db \"ABC\", 'D'\n", w, sizeof w);
-    }
-    /* 字符串在任何数据宽度都可用（ADR-0031 D7）；双引号仍不能进指令操作数 */
-    {
-        const unsigned char w[] = {0x61, 0x62, 0x00, 0x00};
-        asm_ok("dd \"ab\"\n", w, sizeof w);
-    }
-    {
-        const unsigned char w[] = {0x61, 0x00};
-        asm_ok("dw \"a\"\n", w, sizeof w);
-    }
-    asm_fail("mov rax, \"a\"\n");
-    /* 单引号多字节：数据里是字符串，表达式里是小端打包的整数 */
-    {
-        const unsigned char w[] = {0x41, 0x42};
-        asm_ok("db 'AB'\n", w, sizeof w);
-    }
-    {
-        const unsigned char w[] = {0xB8, 0x61, 0x62, 0x63, 0x64};
-        asm_ok("mov eax, 'abcd'\n", w, sizeof w);
-    }
-    asm_fail("mov rax, 'abcdefghi'\n"); /* 超过 8 字节 */
-    asm_fail("db \"\\q\"\n");
-    asm_fail("db \"\\x4\"\n");
+    asm_fail("db `\\q`\n");
+    asm_fail("db `\\x`\n");
     asm_fail("db \"abc\n");
 
     /* ---------------- 字符串指令与串前缀 ---------------- */
