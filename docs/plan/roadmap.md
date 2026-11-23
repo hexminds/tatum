@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.75
+version: 0.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -637,8 +637,9 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     **TC-113 后 155 条 117 `same` / 24 `gap` / 13 `diff`**（5.5 节 26→39 条全
     `same`、5.3 转 31/31、5.14 的 `%!ENV` 转 `same`）；**TC-114 后 161 条
     129 `same` / 17 `gap` / 13 `diff` / 2 `nasm_err`**（5.7 的 `%ifdirective`/
-    `%iffile`、5.12 `%note`、5.13 三条 `%pragma`、5.14 `%line` 全部转 `same`），
-    `diff` 只剩 6.x 标准宏。
+    `%iffile`、5.12 `%note`、5.13 三条 `%pragma`、5.14 `%line` 全部转 `same`）；
+    **TC-115 后 172 条 146 `same` / 11 `gap` / 13 `diff` / 2 `nasm_err`**
+    （5.10 12/12、5.11 7/7），`diff` 只剩 6.x 标准宏。
     分批如下，**每卡验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
 
     | 卡 | 范围 | 依赖 |
@@ -648,7 +649,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     | TC-112 | **已完成**（ADR-0076）：`1+` 贪婪、`1-*` 无上界、`%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`，并修正默认值补齐下的 `%0` 口径（破坏性）；5.6 节 25/25 `same` | 111 |
     | TC-113 | **已完成**（ADR-0077）：26 个预处理器函数 + `%is*()` 谓词族 26 个；顺带落地 `%define` 的形参声明修饰符（`&`/`&&`/`!`）与贪婪 `a+`、`%!NAME`、`%ifnum` 正负号口径；5.5 节 39/39 `same`、5.3 转 31/31 | 111 |
     | TC-114 | **已完成**（ADR-0078）：`%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类，`%is*()` 四个对应项、`%note`（只进预处理清单）、`%pragma`（`ignore`/`preproc`/`limit`，其余静默）、`%line`（只改报告）、`%!` 引号形态；`%limit` 的 current/reset 分开、maximum 改 4294967295。5.7 9/11、5.12 1/1、5.13 5/6（1 条 `nasm_err`）、5.14 3/3。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 `diff`） | 110、113 |
-    | TC-115 | 上下文栈与栈帧：`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local` | 111 |
+    | TC-115 | **已完成**（ADR-0079）：`%$`/`%$$` 局部名（未命中降级为 `..@<序号>.` 标识符）、`%pop name` 大小写不敏感且不匹配不弹栈、匿名 `%push`/`%repl`、`%stacksize`/`%arg`/`%local NAME:SIZE`（照抄 NASM 的内建实现，只定义 `(寄存器±偏移)` 宏、不生成代码） | 111 |
     | TC-116 | 标准宏：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 111 |
     | TC-117 | `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及随 `%use` 一起才成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing` | 112、113、114 |
 

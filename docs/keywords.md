@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -456,6 +456,34 @@ db L                 ; 第 3 行 → db 3（调用行，不是定义行）
 - `%pragma` 的未知命名空间/未知键**一律静默**（手册明确「不是错误」）。
 - `%line n[+m] [文件]`：`n` 是本行的行号，其后每行加 `m`（缺省 1）；作用域
   是本文件，`%include` 进新文件时还原。
+
+### 3.17 上下文局部名与栈帧 `%$` / `%stacksize` / `%arg` / `%local`
+
+```
+%push func
+%define %$counter 1      ; 本层局部宏（大小写敏感）
+db %$counter            ; → db 1
+%$loop: dec ax          ; 局部标签 → ..@1.loop
+jmp %$loop              ; → jmp ..@1.loop
+%push inner
+db %$$counter           ; 上一层（%$ 的个数 = 层数）
+%pop
+%pop func                ; 带名校验，大小写不敏感；不匹配不弹栈
+```
+
+```
+%stacksize flat         ; 也可 flat64 / small / large
+%arg  a:dword, b:word   ; a ≡ (ebp+8)、b ≡ (ebp+12)
+%assign %$localsize 0
+%local t:dword          ; t ≡ (ebp-4)，并把 %$localsize 累加成 4
+mov eax, [a]            ; → mov eax, [(ebp+8)]
+```
+
+- `%$name` 先查本层局部宏，未命中就当标识符 `..@<上下文序号>.<名字>`。
+- 局部宏名大小写**敏感**；`%pop` 的名字比较**不敏感**，不匹配只报错不弹栈。
+- `%push` / `%repl` / `%pop` 都可以省略名字（匿名上下文）。
+- `%local` 带冒号是 TASM 局部变量，不带冒号是宏局部标签（§4.9）。
+- 全部只影响名字，不生成 `enter`/`leave`/`sub esp` 一类的代码。
 
 ## 4. 多行宏与循环
 

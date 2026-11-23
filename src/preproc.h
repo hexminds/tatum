@@ -18,6 +18,16 @@ struct MacroFrame;
 struct RepFrame;
 struct TraceFrame;
 
+/* 上下文栈的一层（ADR-0079 D1）。
+ * number 是创建序号，`%$name` 未命中局部宏时降级为标识符
+ * `..@<number>.<name>`；locals 是本层 `%define %$name` 的命名空间
+ * （大小写敏感，与全局 ms_find 的两趟查找不同）。 */
+typedef struct {
+    char       *name;     /* NULL = 匿名上下文 */
+    unsigned long number;
+    MacroStore *locals;
+} PPCtx;
+
 typedef struct {
     MacroStore *macros;  /* 单行宏命名空间（%define 系列、字符串指令） */
     MacroStore *mmacros; /* 多行宏命名空间（%macro 系列） */
@@ -74,9 +84,16 @@ typedef struct {
     char   *src_file;   /* 当前输出语句的来源文件 */
     char   *src_chain;  /* 当前输出语句的展开链文本（空串 = 顶层） */
     char   *list_cur_file; /* 清单里最近一次打出的 `; file` 标记 */
-    /* 上下文栈（%push/%pop/%repl） */
-    char  **ctx;
+    /* 上下文栈（%push/%pop/%repl，ADR-0079 D1） */
+    PPCtx  *ctx;
     size_t  n_ctx, cap_ctx;
+    unsigned long ctx_serial; /* 上下文创建序号（与 macro_serial 独立） */
+    /* 栈帧状态（%stacksize/%arg/%local，ADR-0079 D5）：**全局**、不进
+     * 上下文帧，与 NASM 的静态变量等价。 */
+    int     sf_stacksize;  /* 参数/局部量的对齐粒度：flat 4、flat64 8、small/large 2 */
+    int     sf_argoff;     /* 下一个参数的偏移（%arg 累加，%stacksize 重置） */
+    int     sf_localoff;   /* 已分配的局部量总和（%local 取负后定义） */
+    const char *sf_ptr;    /* 基址寄存器名："ebp" / "rbp" / "bp" */
     /* 依赖列表（主输入、%include 与 %depend），保持首次出现顺序并去重 */
     char  **deps;
     size_t  n_deps, cap_deps;

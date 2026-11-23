@@ -2203,7 +2203,7 @@ tatum_case_descr(
     GROUP "检查脚本"
     PURPOSE "NASM 宏/预处理器逐条对照：对 155 条用例（按 NASM 3.02 手册第 5 章预处理器的 5.1–5.14 节、第 6 章标准宏、第 7 章标准宏包分节），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝）、diff:<原因>（两边都通过但字节不同，属静默偏差，比 gap 危险）"
     CONDITIONS "tests/compare_nasm/nasm_macro_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录；需要环境变量的两条用例（%env、%!ENV）由脚本自行设置 PROBE_ENV"
-    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（TC-114 后共 161 条：129 条逐字节相同、13 条登记为静默字节差、17 条登记为 tatum 拒收、2 条 nasm_err，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
+    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（TC-115 后共 172 条：146 条逐字节相同、13 条登记为静默字节差、11 条登记为 tatum 拒收、2 条 nasm_err，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
 )
 
 tatum_case_descr(

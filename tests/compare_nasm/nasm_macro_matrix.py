@@ -194,17 +194,36 @@ c('5.9', 'include', '%include "inc1.inc"\nbits 16\ndb 9\n', {'inc1.inc': b'db 1,
 c('5.9', 'pathsearch', 'bits 16\n%pathsearch p "inc1.inc"\ndb 3\n', {'inc1.inc': b'db 1,2\n'})
 c('5.9', 'depend', 'bits 16\n%depend "payload.bin"\ndb 1\n', {'payload.bin': b'\x01'})
 
-# ---- 5.10 上下文栈 ------------------------------------------------------
+# ---- 5.10 上下文栈（TC-115：%$/ %$$/ %pop name） ----------------------
 c('5.10', 'push-pop', 'bits 16\n%push ctx1\ndb 1\n%pop\n')
 c('5.10', 'pop-name', 'bits 16\n%push a\n%pop a\ndb 1\n')
+c('5.10', 'pop-name-icase', 'bits 16\n%push Abc\n%pop aBC\ndb 1\n')
+c('5.10', 'push-anon', 'bits 16\n%push\n%$v equ 2\ndb %$v\n%pop\n')
 c('5.10', 'ctx-label', 'bits 16\n%push c\n%$val equ 7\ndb %$val\n%pop\n')
+c('5.10', 'ctx-label-jmp', 'bits 16\n%push c\n%$l: db 3\njmp %$l\n%pop\n')
 c('5.10', 'ctx-outer-label', 'bits 16\n%push a\n%$v equ 1\n%push b\ndb %$$v\n%pop\n%pop\n')
+c('5.10', 'ctx-three-deep', 'bits 16\n%push a\n%push b\n%push c\n'
+                            '%$x equ 1\n%$$y equ 2\n%$$$z equ 3\ndb %$x, %$$y, %$$$z\n'
+                            '%pop\n%pop\n%pop\n')
 c('5.10', 'ctx-macro', 'bits 16\n%push c\n%define %$loc 4\ndb %$loc\n%pop\n')
+c('5.10', 'ctx-macro-icase', 'bits 16\n%push c\n%define %$Loc 1\n%define %$loc 2\ndb %$Loc, %$loc\n%pop\n')
 c('5.10', 'repl', 'bits 16\n%push a\n%repl b\n%ifctx b\ndb 1\n%endif\n%pop\n')
+c('5.10', 'repl-anon', 'bits 16\n%push a\n%repl\ndb 1\n%pop\n')
 
-# ---- 5.11 栈帧 ---------------------------------------------------------
-c('5.11', 'arg', 'bits 32\n%push f\n%stacksize flat\n%arg x:dword\nmov eax, 0\n%pop\n')
-c('5.11', 'local', 'bits 32\n%push f\n%assign %$localsize 8\n%stacksize flat\n%local t:dword\nmov eax, 0\n%pop\n')
+# ---- 5.11 栈帧（TC-115：%stacksize/%arg/%local NAME:SIZE） --------------
+c('5.11', 'arg', 'bits 32\n%push f\n%stacksize flat\n%arg x:dword\nmov eax, [x]\n%pop\n')
+c('5.11', 'arg-multi', 'bits 32\n%stacksize flat\n%arg a:word, b:dword\n%arg c:oword\n'
+                       'mov eax, [a]\nmov eax, [b]\nmov eax, [c]\n')
+c('5.11', 'arg-flat64', 'bits 64\n%stacksize flat64\n%arg a:dword, b:qword\n'
+                        'mov rax, [a]\nmov rax, [b]\n')
+c('5.11', 'arg-small', 'bits 16\n%stacksize small\n%arg a:word, b:word\n'
+                       'mov ax, [a]\nmov ax, [b]\n')
+c('5.11', 'arg-large', 'bits 16\n%stacksize large\n%arg a:word\nmov ax, [a]\n')
+c('5.11', 'local', 'bits 32\n%push f\n%assign %$localsize 0\n%stacksize flat\n'
+                   '%local t:dword\nmov eax, [t]\n%pop\n')
+c('5.11', 'local-multi', 'bits 32\n%push f\n%assign %$localsize 0\n%stacksize flat\n'
+                         '%local a:dword, b:word\n%local c:byte\ndb %$localsize\n'
+                         'mov eax, [a]\nmov eax, [b]\nmov eax, [c]\n%pop\n')
 
 # ---- 5.12 用户诊断 -----------------------------------------------------
 c('5.12', 'note', 'bits 16\n%note "hi"\ndb 1\n')
@@ -261,14 +280,8 @@ EXPECT = {
     #    %ifusable/%ifusing 依赖 %use，随 TC-117 落地，ADR-0078 D1）
     'ifusable': 'gap:`%ifusable` 依赖 `%use`（TC-117）',
     'ifusing': 'gap:`%ifusing` 依赖 `%use`（TC-117）',
-    # -- 5.10 上下文栈 --
-    'pop-name': 'gap:`%pop NAME` 带名校验未实现（PP045）',
-    'ctx-label': 'gap:`%$name` 上下文局部名未实现（PP070）',
-    'ctx-outer-label': 'gap:`%$$name` 外层上下文名未实现（PP070）',
-    'ctx-macro': 'gap:上下文局部宏名（`%define %$loc`）未实现（PP008）',
-    # -- 5.11 栈帧 --
-    'arg': 'gap:`%stacksize`/`%arg` 未实现（PP070）',
-    'local': 'gap:`%local` 与 `%$localsize` 未实现（PP008）',
+    # -- 5.10 上下文栈 --（TC-115 补齐 `%$`/`%$$`、`%pop NAME`、匿名 push）
+    # -- 5.11 栈帧 --（TC-115 补齐 `%stacksize`/`%arg`/`%local NAME:SIZE`）
     # -- 5.12 用户诊断 --（TC-114 补齐 %note：只进清单）
     # -- 5.13 %pragma --（TC-114 补齐；两侧都拒的用例按 nasm_err 登记）
     'pragma-limit-enforced': 'nasm_err',

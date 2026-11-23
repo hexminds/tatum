@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -512,6 +512,81 @@ NASM 同名同义同默认值：
   对应的行号，其后每行加 `m`（缺省 1，`+0` 表示都同号），`n` 可以是 0；
   作用域是当前文件（`%include` 进新文件时还原）。汇编清单与行标记会跟着走，
   但 `asm` 前端的**诊断**行号仍按中间流行号报（BUG-025，未修）。
+
+### 3.12 上下文局部名与栈帧（NASM 方言，ADR-0079）
+
+#### 3.12.1 `%$name` / `%$$name`
+
+`%push` 压入的每个上下文都有自己的**局部命名空间**：
+
+| 写法 | 含义 |
+| --- | --- |
+| `%$name` | 栈顶上下文的局部名（向上数第 1 层） |
+| `%$$name` | 再上一层（第 2 层），依此类推——`$` 的个数就是层数 |
+
+局部名有两种身份，按「先查局部宏」判定：
+
+```
+%push c
+%define %$loc 4      ; 定义本层局部单行宏（大小写敏感）
+db %$loc            ; → db 4
+%$val equ 7         ; 没定义过局部宏 %$val：按标识符处理
+db %$val            ; → db ..@1.val
+%pop
+```
+
+- 未命中局部宏时降级为标识符 `..@<上下文序号>.<名字>`。序号是**创建序号**
+  （全局单调递增，`%push` 一次加一，弹出不回收），与 `%%label`/`%local`
+  用的宏调用序号是两套计数器。
+- 局部宏名**大小写敏感**（`%$Loc` 与 `%$loc` 互不相干）；`%pop NAME` 的
+  上下文名比较却**大小写不敏感**，且名字不匹配时**不弹栈**（只报错），
+  否则后续 `%$name` 会整体错位。
+- `%push` / `%repl` 可以不带名字（匿名上下文），`%pop` 也可以不带名字；
+  省略名字时 `%ifctx a` 一律为假。
+- 没有 `%push` 时用 `%$name` 报 `PP090`；`$` 的个数超过栈深报 `PP091`。
+
+#### 3.12.2 `%stacksize` / `%arg` / `%local NAME:SIZE`
+
+这三条是 TASM 风格的栈帧辅助，**只定义名字、不生成任何代码**，与 `bits`
+无关（状态是全局的，`%pop` 之后仍然有效）：
+
+| 模型 | 对齐粒度 | 基址寄存器 | 第一个参数 |
+| --- | --- | --- | --- |
+| `flat` | 4 | `ebp` | `ebp+8` |
+| `flat64` | 8 | `rbp` | `rbp+16` |
+| `small` | 2 | `bp` | `bp+6` |
+| `large` | 2 | `bp` | `bp+4` |
+
+```
+%stacksize flat
+%arg a:word, b:dword      ; a ≡ (ebp+8)、b ≡ (ebp+12)：按 4 字节栈槽对齐
+%arg c:oword              ; c ≡ (ebp+16)，步长 16
+mov eax, [a]              ; → mov eax, [(ebp+8)]
+```
+
+- 每个名字被定义成**全局**单行宏（`%pop` 之后仍可见），展开体是
+  `(寄存器±偏移)`，所以取值要自己写方括号。
+- `%local NAME:SIZE` 用**负**偏移，并在指令末尾把 `%$localsize`
+  **累加赋值**（`%$localsize = 本次总量 + 旧值`），所以要先在当前上下文里
+  `%assign %$localsize 0`：
+
+```
+%push f
+%assign %$localsize 0
+%stacksize flat
+%local t:dword            ; t ≡ (ebp-4)，%$localsize 变成 4
+%local u:word             ; u ≡ (ebp-8)
+%pop
+```
+
+- `%local` 有两种含义，按**第一个名字后面有没有冒号**区分：有冒号是这里的
+  TASM 局部变量；没有冒号（`%local a, b`）是 §4.9 的**宏局部标签**。
+  NASM 3.02 对后者直接报语法错（它只认 `%%foo`），tatum 保留旧形态，
+  属有意偏离（ADR-0079 D5）。
+- 尺寸名只认 `byte`/`word`/`dword`/`qword`/`tword`/`oword`/`yword`/`zword`，
+  其它名字报 `PP096`；结构缺失（缺名字/冒号/类型）报 `PP095`；
+  `%stacksize` 的模型非法报 `PP094`；`%local` 找不到 `%$localsize` 报
+  `PP097`。
 
 ## 4. 多行宏
 

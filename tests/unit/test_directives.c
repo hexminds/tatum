@@ -1445,12 +1445,20 @@ static void run_tests(void) {
             "db 1\n",
             "%repl without matching %push", 1);
 
-    /* 隐藏特性：%repl 缺少上下文名时报错。 */
-    run_err("%push a\n"
-            "%repl\n"
+    /* %repl 省略名字合法：栈顶变为匿名上下文（NASM 同义，ADR-0079 D4）。 */
+    run_ok("%push a\n"
+           "%repl\n"
+           "%ifctx a\n"
+           "db 9\n"
+           "%else\n"
+           "db 1\n"
+           "%endif\n"
+           "%pop\n",
+           "db 1\n");
+    run_err("%repl 1\n"
             "db 1\n",
             "db 1\n",
-            "%repl requires a single context name", 1);
+            "%repl expects a context identifier", 1);
 
     /* ================================================================
      * 8. 环境变量条件：%ifenv / %ifnenv
@@ -2032,6 +2040,67 @@ static void run_tests(void) {
     run_ok("db %!\"TATUM_UNIT_ENV_ON\", 0\n", "db hi, 0\n");
     run_warn("db %!\"TATUM_UNIT_ENV_NOPE\", 0\n", "db , 0\n",
              "nonexistent environment variable 'TATUM_UNIT_ENV_NOPE'");
+    /* ---- 上下文局部名与栈帧（ADR-0079 / TC-115） ---- */
+
+    /* %$name / %$$name：命中本层局部宏则展开，否则降级为 ..@<序号>.<名字> */
+    run_ok("%push c\n%$val equ 7\ndb %$val\n%pop\n",
+           "..@1.val equ 7\ndb ..@1.val\n");
+    run_ok("%push a\n%$v equ 1\n%push b\ndb %$$v\n%pop\n%pop\n",
+           "..@1.v equ 1\ndb ..@1.v\n");
+    run_ok("%push c\n%define %$loc 4\ndb %$loc\n%pop\n", "db 4\n");
+    run_ok("%push c\n%assign %$n 5\ndb %$n\n%pop\n", "db 5\n");
+    /* 局部宏名大小写敏感；%pop 的名字比较大小写不敏感 */
+    run_ok("%push c\n%define %$Loc 1\n%define %$loc 2\ndb %$Loc, %$loc\n%pop\n",
+           "db 1, 2\n");
+    run_ok("%push Abc\n%pop aBC\ndb 1\n", "db 1\n");
+    /* 匿名上下文；编号是创建序号，弹出不回收 */
+    run_ok("%push\n%$v equ 2\ndb %$v\n%pop\n", "..@1.v equ 2\ndb ..@1.v\n");
+    run_ok("%push a\n%pop\n%push b\n%$x equ 1\ndb %$x\n%pop\n",
+           "..@2.x equ 1\ndb ..@2.x\n");
+    /* 错误路径：栈空、层数不足、%pop 名字不匹配（不弹栈） */
+    run_err("%$x equ 1\ndb 1\n", "%$x equ 1\ndb 1\n",
+            "'%$x': context stack is empty", 1);
+    run_err("%push a\n%$$x equ 1\n%pop\n", "%$$x equ 1\n",
+            "'x': context stack is only 1 level deep", 1);
+    run_err("%push a\n%push b\n%pop a\ndb %$x\n%pop\n%pop\n", "db ..@2.x\n",
+            "'%pop' in wrong context: b, expected a", 1);
+
+    /* %stacksize：四种模型的偏移与基址寄存器，与 bits 无关 */
+    run_ok("%stacksize flat\n%arg a:word\nmov eax, [a]\n",
+           "mov eax, [(ebp+8)]\n");
+    run_ok("%stacksize flat64\n%arg a:dword\nmov rax, [a]\n",
+           "mov rax, [(rbp+16)]\n");
+    run_ok("%stacksize small\n%arg a:word\nmov ax, [a]\n", "mov ax, [(bp+6)]\n");
+    run_ok("%stacksize large\n%arg a:word\nmov ax, [a]\n", "mov ax, [(bp+4)]\n");
+    /* 步长按栈槽对齐；一行多参数；ArgOffset 跨指令累加 */
+    run_ok("%stacksize flat\n%arg a:word, b:dword\n%arg c:oword\n"
+           "mov eax, [a]\nmov eax, [b]\nmov eax, [c]\n",
+           "mov eax, [(ebp+8)]\nmov eax, [(ebp+12)]\nmov eax, [(ebp+16)]\n");
+    /* %local：负偏移 + %$localsize 累加（尾缀 `= N` 忽略） */
+    run_ok("%push f\n%assign %$localsize 0\n%stacksize flat\n"
+           "%local a:dword, b:word\n%local c:byte = 8\ndb %$localsize\n"
+           "mov eax, [a]\nmov eax, [b]\nmov eax, [c]\n%pop\n",
+           "db 12\nmov eax, [(ebp-4)]\nmov eax, [(ebp-8)]\nmov eax, [(ebp-12)]\n");
+    /* 无冒号的 %local 仍是宏局部标签（有意偏离，ADR-0079 D5） */
+    run_err("%local a\n", "", "%local outside of a macro", 1);
+    /* 错误路径 */
+    run_err("%stacksize tiny\ndb 1\n", "db 1\n",
+            "'%stacksize' invalid size type 'tiny'", 1);
+    run_err("%stacksize\ndb 1\n", "db 1\n",
+            "%stacksize requires a stack model (flat, flat64, small, large)", 1);
+    run_err("%arg\ndb 1\n", "db 1\n",
+            "%arg expects at least one 'NAME:SIZE' declaration", 1);
+    run_err("%arg a\ndb 1\n", "db 1\n",
+            "%arg expects 'NAME:SIZE' declarations", 1);
+    run_err("%arg a:\ndb 1\n", "db 1\n",
+            "%arg is missing the size type of 'a'", 1);
+    run_err("%arg a:foo\ndb 1\n", "db 1\n",
+            "'foo' is not a size type in %arg", 1);
+    run_err("%local t:dword\ndb 1\n", "db 1\n",
+            "'%$localsize': context stack is empty", 1);
+    run_err("%push f\n%local t:dword\ndb 1\n%pop\n", "db 1\n",
+            "%local needs %$localsize defined by %assign in the current "
+            "context", 1);
 }
 
 TEST_MAIN()

@@ -1,7 +1,7 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -19,26 +19,26 @@ source_of_truth: false
 
 按 NASM 3.02 手册第 5 章（预处理器）、第 6 章（标准宏）、第 7 章（标准宏包）
 逐条建了**探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，见 §2），
-`--syntax=nasm` 下与 `nasm -f bin` 对比。下表是五个快照：**建档时**（130 条）、
+`--syntax=nasm` 下与 `nasm -f bin` 对比。下表是六个快照：**建档时**（130 条）、
 **TC-111 后**（136 条）、**TC-112 后**（142 条）、**TC-113 后**（155 条）、
-**TC-114 后**（161 条）：
+**TC-114 后**（161 条）、**TC-115 后**（172 条）：
 
-| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | 含义 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `same` | 38 | 63 | 77 | 117 | **129** | 两侧都过且逐字节相同 |
-| `bytes_diff` | 18 | 13 | 13 | 13 | **13** | 两侧都过但**字节不同**（用户侧静默发生） |
-| `gap` | 73 | 59 | 51 | 24 | **17** | NASM 过、tatum 拒收 |
-| `nasm_reject` | 1 | 1 | 1 | 1 | **2** | 两侧都拒（用例本身非法） |
+| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | TC-115 后 | 含义 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `same` | 38 | 63 | 77 | 117 | 129 | **146** | 两侧都过且逐字节相同 |
+| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | **13** | 两侧都过但**字节不同**（用户侧静默发生） |
+| `gap` | 73 | 59 | 51 | 24 | 17 | **11** | NASM 过、tatum 拒收 |
+| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | **2** | 两侧都拒（用例本身非法） |
 
 TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条 29 same、
 5.4 节 7/7 same）。TC-113 把**预处理器函数**整块清零（5.5 节 39 条 39 same），
 并顺带清掉 5.3 最后一条 `gap`（`a+` 贪婪形参）与 5.14 的 `%!ENV`。TC-114 把
 **条件与杂项**清零（5.7 的 `%ifdirective`/`%iffile`、5.12 `%note`、5.13 三条
 `%pragma`、5.14 `%line`），5.7 从 4 gap 降到 2（`%ifusable`/`%ifusing` 依赖
-`%use`，随 TC-117）。**剩余 13 条 `diff` 全在 6.x 标准宏**（`__?FILE?__`
-日期/版本族），归 TC-116。剩下的 17 条 `gap` 集中在**上下文栈与栈帧**
-（5.10/5.11，6 条）、**标准宏与宏包**（6.x/7.x，9 条）与 **`%ifusable`/
-`%ifusing`**（2 条）。
+`%use`，随 TC-117）。TC-115 把**上下文栈与栈帧**清零（5.10 12/12、
+5.11 7/7）。**剩余 13 条 `diff` 全在 6.x 标准宏**（`__?FILE?__` 日期/版本族），
+归 TC-116。剩下的 11 条 `gap` 集中在**标准宏与宏包**（6.x 3 条 + 7.x 6 条）
+与 **`%ifusable`/`%ifusing`**（2 条）。
 
 另有三处「文档与 NASM 不符」，其中 **`struc NAME, base` 是 TC-109 的实质缺陷**
 （ADR-0074 D8 与实现都写成「只收一个参数」），详见 §6。
@@ -95,8 +95,10 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 > 5.6 变 25 条 / 25 same。TC-113 后 5.5 变 39 条 / 39 same、5.3 变
 > 31 条 / 31 same、5.14 变 2 条 / 1 same / 1 gap。**TC-114 后 5.7 变 11 条 /
 > 9 same / 2 gap、5.12 1 条 / 1 same、5.13 变 6 条 / 5 same / 1 nasm_err、
-> 5.14 变 3 条 / 3 same**（新增 6 条钉口径的用例、删 7 条登记项）；合计
-> **161 条 129 same / 13 diff / 17 gap / 2 nasm_err**。逐条现状以
+> 5.14 变 3 条 / 3 same**（新增 6 条钉口径的用例、删 7 条登记项）。**TC-115
+> 后 5.10 变 12 条 / 12 same、5.11 变 7 条 / 7 same**（新增 11 条钉口径的
+> 用例、删 6 条登记项）；合计 **172 条 146 same / 13 diff / 11 gap /
+> 2 nasm_err**。逐条现状以
 > `nasm_macro_matrix.py` 的 `CASES` + `EXPECT` 为准（本报告是快照，
 > 不当真相）。
 
@@ -225,18 +227,23 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 所以 `align`/`struc` 族 tatum 答 1（NASM 答 0，那边是 stdmac 宏）、
 `dt`/`incbin`/`%use` tatum 答 0（未实现）。完整对照表在 ADR-0078 D2。
 
-### 5.6 上下文栈与栈帧（5.10 / 5.11，6 条）
+### 5.6 上下文栈与栈帧（5.10 / 5.11，6 条，TC-115 已清零）
 
-`%push`/`%pop`/`%repl`/`%ifctx` 都在，但**上下文局部名字没实现**，于是这组
-指令目前基本无用：
+`%push`/`%pop`/`%repl`/`%ifctx` 早在 P4 就在，但**上下文局部名字**一直缺，
+于是这组指令只能当「给 `%ifctx` 打标签」用。TC-115 补齐后（ADR-0079）：
 
-| 特性 | tatum 现状 |
-| --- | --- |
-| `%$name` 上下文局部标签 | `PP070 unknown directive '%$val'` |
-| `%$$name` 外层上下文标签 | `PP070` |
-| `%define %$localmac` / `%assign %$x` | `PP008`（名字不被接受） |
-| `%pop name`（名字不匹配报错） | `PP045 %pop takes no arguments` |
-| `%stacksize` / `%arg` / `%local` | `PP070` / `PP008` |
+| 特性 | TC-115 前 | TC-115 后 |
+| --- | --- | --- |
+| `%$name` 上下文局部标签 | `PP070 unknown directive '%$val'` | 标识符 `..@<序号>.val`（12/12 `same`） |
+| `%$$name` 外层上下文名 | `PP070` | 按 `$` 个数上溯 N 层 |
+| `%define %$localmac` / `%assign %$x` | `PP008` | 落到本层命名空间，**大小写敏感** |
+| `%pop name`（名字不匹配报错） | `PP045 %pop takes no arguments` | 大小写不敏感比较，不匹配**不弹栈**（`PP092`） |
+| `%stacksize` / `%arg` / `%local NAME:SIZE` | `PP070` / `PP008` | 照抄 NASM 的 `case PP_STACKSIZE/PP_ARG/PP_LOCAL` |
+
+保留一条**有意偏离**：`%local foo`（无冒号）在 NASM 3.02 是语法错（宏局部
+标签只认 `%%foo`），tatum 仍按宏局部标签处理；带冒号的 `%local t:dword`
+才是 TASM 局部变量。另外 `%local` 只认 `%assign` 形态的 `%$localsize`
+（NASM 会展开再求值，`%define %$localsize 8` 也能用），报 `PP097`。
 
 ### 5.7 标准宏（第 6 章，16 条）
 
@@ -351,7 +358,7 @@ NASM 自身也未定义，属正常。）
 | **TC-112** | 多行宏参数规格（**已完成 2026-11-23**）：`1+` 贪婪、`1-*` 无上界、`%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`，并修正默认值补齐下的 `%0` 口径（破坏性）。5.6 节 25 条 25 same | 5.6 | 111 | `src/preproc.c`、`src/preproc.h`、`src/macro.{h,c}` |
 | **TC-113** | 预处理器函数（**已完成 2026-11-23**）：25 个函数 + `%is*()` 谓词族（`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`）。5.5 节 39 条 39 same | 5.5 | 111 | `src/preproc.c`（新函数分派表） |
 | **TC-114** | 条件与杂项（**已完成 2026-11-23**）：`%ifdirective`/`%iffile` 及 `%is*()` 对应项、`%note`、`%pragma`（含 `limit`）、`%line`、`%!` 引号形态。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 diff，ADR-0078 D1） | 5.7、5.12–5.14 | 110 | `src/preproc.c` |
-| **TC-115** | 上下文栈与栈帧：`%$`/`%$$` 标签与宏、`%pop name`、`%stacksize`/`%arg`/`%local` | 5.10、5.11 | 111 | `src/preproc.c` |
+| **TC-115** | **已完成**（ADR-0079）：`%$`/`%$$` 标签与宏、`%pop name`、匿名上下文、`%stacksize`/`%arg`/`%local NAME:SIZE` | 5.10、5.11 | 111 | `src/preproc.c` |
 | **TC-116** | 标准宏（第 6 章）：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 6.1–6.15 | 111 | `src/preproc.c`、`src/lang_asm.c`、ADR-0074 修订 |
 | **TC-117** | 标准宏包（第 7 章）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及**随 `%use` 一起才能成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`** | 7.1–7.6 | 112、113、114 | `src/preproc.c`（内嵌包源） |
 
@@ -371,7 +378,7 @@ NASM 自身也未定义，属正常。）
 
 ```
 TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数，已完成）
-      → TC-113（已完成） → TC-114（已完成） → TC-115 → TC-116 → TC-117
+      → TC-113（已完成） → TC-114（已完成） → TC-115（已完成） → TC-116 → TC-117
 ```
 
 - **110 必须最先**：没有 EXPECT 表，后续七卡每改一处都可能把别的行从 `same`
@@ -389,7 +396,7 @@ TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数�
 
 | 项 | 处置 | 理由 |
 | --- | --- | --- |
-| `%stacksize`/`%arg`/`%local` | TC-115 内**最后**做，可整卡延后 | MASM 时代栈帧辅助，真实 NASM 源码里罕见；`%local` 还有「必须先定义 `%$localsize`」的坑 |
+| `%stacksize`/`%arg`/`%local` | **TC-115 已做**（ADR-0079），但只做名字与偏移、不生成代码 | MASM 时代栈帧辅助，真实 NASM 源码里罕见；NASM 自己也不生成 `enter`/`leave` |
 | `%map()` 的 `:group` 分组、`%num()` 的 base 2–64 全字符集、`%limit()` 的 `current/reset/default/maximum` | TC-113 先做默认参数，其余按需 | 长尾；先保证带默认参数的形态逐字节相同 |
 | `%pragma` 的 `output`/`debug`/格式名命名空间 | 只做「未知 pragma 不报错」+ `preproc`/`limit`/`list`/`asm` | 输出格式相关 pragma 会牵动后端（`gprefix` 等），与宏兼容无关 |
 | `__?PASS?__` 的 0/3 取值 | 只做 1/2（预备遍/最终遍） | 手册自己写「尽可能避免使用」；`-M`/`-E` 语义另属前端问题 |

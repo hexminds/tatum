@@ -71,10 +71,18 @@ void pp_init(PP *pp, FILE *out) {
     pp->src_line = 0;
     pp->src_file = NULL;
     pp->src_chain = NULL;
+    /* 上下文栈（ADR-0079）：清零由下面统一做 */
     pp->list_cur_file = NULL;
     pp->ctx = NULL;
     pp->n_ctx = 0;
     pp->cap_ctx = 0;
+    pp->ctx_serial = 0;
+    /* 栈帧状态：默认模型与 NASM 一致（16 位栈、near 帧、参数从 +4 起）。
+     * 单位字节，与 bits 无关（ADR-0079 D5）。 */
+    pp->sf_stacksize = 2;
+    pp->sf_argoff = 4;
+    pp->sf_localoff = 0;
+    pp->sf_ptr = "bp";
     pp->deps = NULL;
     pp->n_deps = 0;
     pp->cap_deps = 0;
@@ -108,7 +116,8 @@ void pp_destroy(PP *pp) {
     pp->rep = NULL;
     pp->trace = NULL;
     for (size_t i = 0; i < pp->n_ctx; i++) {
-        free(pp->ctx[i]);
+        ms_free(pp->ctx[i].locals);
+        free(pp->ctx[i].name);
     }
     free(pp->ctx);
     pp->ctx = NULL;
@@ -959,6 +968,75 @@ static bool ppfunc_expand(PP *pp, const char *file, TokVec *tv, size_t *pi,
 static void pf_fix_lead(TokVec *out, size_t from, const Tok *at);
 static void pf_fix_lead_empty(TokVec *tv, size_t pos, int sp_before);
 
+/* ---------------- 上下文局部名 `%$name` / `%$$name`（ADR-0079） ------------- */
+
+/* 记号是否为「`%` + 若干净美元 + 名字」形态。只有 `$` 没有名字
+ * （`%$`、`%$$`）时是字面输出，不算上下文名。 */
+static bool mref_is_ctx_name(const char *s) {
+    size_t k = 0;
+    while (s[k] == '$') {
+        k++;
+    }
+    return k > 0 && s[k] != '\0';
+}
+
+/* 解析上下文名：k 个 `$` = 从栈顶往下数第 k 层。
+ * 返回目标下标；出错返回 -1（已报码）。*bare 给出不含 `$` 的名字。 */
+static long ctx_resolve(PP *pp, const char *file, const Tok *t,
+                        const char **bare) {
+    const char *s = t->text;
+    size_t k = 0;
+    while (s[k] == '$') {
+        k++;
+    }
+    *bare = s + k;
+    if (pp->n_ctx == 0) {
+        diag_error_c_at("PP090", file, t->line, t->col,
+                        "'%%%s': context stack is empty", s);
+        return -1;
+    }
+    if (k > pp->n_ctx) {
+        diag_error_c_at("PP091", file, t->line, t->col,
+                        "'%s': context stack is only %zu level%s deep",
+                        *bare, pp->n_ctx, pp->n_ctx == 1 ? "" : "s");
+        return -1;
+    }
+    return (long)pp->n_ctx - (long)k;
+}
+
+/* 命中本上下文的局部宏就展开，否则降级成标识符 `..@<序号>.<名字>`。 */
+static bool ctx_name_expand(PP *pp, const char *file, TokVec *tv, size_t *pi,
+                            int depth) {
+    Tok *t = &tv->v[*pi];
+    const char *bare = NULL;
+    long idx = ctx_resolve(pp, file, t, &bare);
+    if (idx < 0) {
+        (*pi)++; /* 已报错：记号原样保留，与本实现「报错即丢弃该行」一致 */
+        return true;
+    }
+    PPCtx *c = &pp->ctx[idx];
+    const Macro *m = ms_find(c->locals, bare);
+    if (m && !exp_in_progress(pp, m)) {
+        size_t next = *pi;
+        if (!expand_macro_at(pp, file, tv, *pi, m, depth, &next)) {
+            return false;
+        }
+        *pi = next;
+        return true;
+    }
+    size_t blen = strlen(bare) + 32;
+    char *full = (char *)malloc(blen);
+    if (!full) {
+        diag_oom();
+    }
+    snprintf(full, blen, "..@%lu.%s", c->number, bare);
+    free(t->text);
+    t->text = full;
+    t->kind = TK_IDENT;
+    pp->line_changed = true; /* 否则字节级恒等快速路径会写回原文 */
+    return true;
+}
+
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     if (depth >= pp->max_depth) {
         diag_error_c_at("PP033", file, tv->n > 0 ? tv->v[0].line : 0, tv_col(tv, 0),
@@ -1052,6 +1130,12 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
         }
 
         if (t->kind == TK_MREF) {
+            if (mref_is_ctx_name(t->text)) {
+                if (!ctx_name_expand(pp, file, tv, &i, depth)) {
+                    return false;
+                }
+                continue;
+            }
             if (!ppfunc_expand(pp, file, tv, &i, depth)) {
                 return false;
             }
@@ -1312,6 +1396,28 @@ static bool all_digits_str(const char *s) {
 }
 
 /* 处理 %define 全家桶（define/xdefine/idefine/ixdefine/assign/iassign） */
+/* 名字记号的解析结果（ADR-0079 D2）：普通标识符落在全局 `pp->macros`，
+ * `%$name` / `%$$name` 落在目标上下文的局部命名空间（大小写敏感）。
+ * 返回 1 = 全局，2 = 上下文局部，0 = 形态不合法（调用方报码），
+ * -1 = 上下文解析已报错。 */
+static int name_target(PP *pp, const char *file, const Tok *t,
+                       MacroStore **store, const char **bare) {
+    if (t->kind == TK_IDENT) {
+        *store = pp->macros;
+        *bare = t->text;
+        return 1;
+    }
+    if (t->kind == TK_MREF && mref_is_ctx_name(t->text)) {
+        long idx = ctx_resolve(pp, file, t, bare);
+        if (idx < 0) {
+            return -1;
+        }
+        *store = pp->ctx[idx].locals;
+        return 2;
+    }
+    return 0;
+}
+
 static void handle_define(PP *pp, const char *file, TokVec *tv,
                           MacroKind kind, bool icase, int depth) {
     /* 注释对语义透明：定义行中的行/块注释均不参与形参与宏体解析 */
@@ -1319,11 +1425,16 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     const char *dname = tv->v[0].text;
     int line = tv->v[0].line;
 
-    if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error_c("PP008", file, line, "%%%s requires a macro name", dname);
+    MacroStore *store = NULL;
+    const char *name = NULL;
+    int nk = tv->n < 2 ? 0 : name_target(pp, file, &tv->v[1], &store, &name);
+    if (nk <= 0) {
+        if (nk == 0) {
+            diag_error_c("PP008", file, line, "%%%s requires a macro name",
+                         dname);
+        }
         return;
     }
-    const char *name = tv->v[1].text;
 
     /* 紧邻无空格的参数列表：记录形参名，供宏体中的裸标识符引用。
      * 名字借用 tv 的存储，在本函数结束前有效。 */
@@ -1609,18 +1720,23 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     /* `%assign` 的语义就是可重复赋值（`%rep` 里的计数器），替换旧定义
      * 不告警（ADR-0031 D8）；单行宏（`%define`/`%xdefine` 族）同样静默，
      * 与 NASM 一致（ADR-0040 D2）。 */
-    ms_put(pp->macros, m);
+    ms_put(store, m);
 }
 
 static void handle_undef(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
-    if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error_c("PP008", file, line, "%%undef requires a macro name");
+    MacroStore *store = NULL;
+    const char *name = NULL;
+    int nk = tv->n < 2 ? 0 : name_target(pp, file, &tv->v[1], &store, &name);
+    if (nk <= 0) {
+        if (nk == 0) {
+            diag_error_c("PP008", file, line, "%%undef requires a macro name");
+        }
         return;
     }
-    /* 两个命名空间独立存储，同名定义分别删除 */
-    bool removed = ms_remove(pp->macros, tv->v[1].text);
-    if (ms_remove(pp->mmacros, tv->v[1].text)) {
+    /* 两个命名空间独立存储，同名定义分别删除；上下文局部名只在本层删 */
+    bool removed = ms_remove(store, name);
+    if (nk == 1 && ms_remove(pp->mmacros, name)) {
         removed = true;
     }
     /* 未定义即无事可删：NASM 静默，这里也不告警（ADR-0040 D3）。 */
@@ -2147,7 +2263,7 @@ static bool cond_ctx(PP *pp, const char *file, TokVec *tv,
                         "%%%s expects exactly one context name", dir);
         return false;
     }
-    const char *cur = pp->n_ctx > 0 ? pp->ctx[pp->n_ctx - 1] : NULL;
+    const char *cur = pp->n_ctx > 0 ? pp->ctx[pp->n_ctx - 1].name : NULL;
     bool same = cur != NULL && strcmp(cur, tv->v[1].text) == 0;
     return want_same ? same : !same;
 }
@@ -2866,8 +2982,17 @@ static bool is_local_name(const MacroFrame *mf, const char *name) {
 
 /* %local name1, name2, ...：声明当前多行宏调用内的局部标识符。
  * 声明只影响后续宏体行；同一调用中重复声明报错。 */
+static void handle_local_typed(PP *pp, const char *file, TokVec *tv);
+
 static void handle_local(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
+    /* 带类型的形态是 TASM 局部变量（`%local t:dword`），与宏局部标签
+     * 同名不同义，按冒号区分（ADR-0079 D5）。 */
+    if (tv->n >= 4 && tv->v[1].kind == TK_IDENT &&
+        tv->v[2].kind == TK_PUNCT && strcmp(tv->v[2].text, ":") == 0) {
+        handle_local_typed(pp, file, tv);
+        return;
+    }
     MacroFrame *mf = pp->mframe;
     if (!mf) {
         diag_error_c("PP036", file, line, "%%local outside of a macro");
@@ -2995,14 +3120,14 @@ static void handle_exitmacro(PP *pp, const char *file, TokVec *tv) {
     pp->mframe->exit = true;
 }
 
-/* ---------------- 上下文栈（%push/%pop/%repl） ---------------- */
+/* ---------------- 上下文栈（%push/%pop/%repl，ADR-0079） ---------------- */
 
 static bool ctx_grow(PP *pp, const char *file, int line) {
     if (pp->n_ctx < pp->cap_ctx) {
         return true;
     }
     size_t ncap = pp->cap_ctx ? pp->cap_ctx * 2 : 8;
-    char **nv = (char **)realloc(pp->ctx, ncap * sizeof(char *));
+    PPCtx *nv = (PPCtx *)realloc(pp->ctx, ncap * sizeof(PPCtx));
     if (!nv) {
         diag_error_c("PP049", file, line, "out of memory in context stack");
         return false;
@@ -3012,53 +3137,335 @@ static bool ctx_grow(PP *pp, const char *file, int line) {
     return true;
 }
 
-/* %push [name]：压入新上下文；省略名字时使用空名 */
+/* 上下文名之后的杂物：NASM 只告警并忽略，这里同义（PP093）。 */
+static void ctx_warn_trailing(const char *file, const TokVec *tv, size_t from) {
+    if (from < tv->n) {
+        diag_warn_c("PP093", file, tv->v[from].line,
+                    "trailing garbage after '%%%s' ignored", tv->v[0].text);
+    }
+}
+
+/* %push [name]：压入新上下文；省略名字时是匿名上下文（name = NULL） */
 static void handle_push(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     size_t end = arg_end(tv);
-    const char *name = "";
+    const char *name = NULL;
     if (end > 1) {
-        if (end != 2 || tv->v[1].kind != TK_IDENT) {
+        if (tv->v[1].kind != TK_IDENT) {
             diag_error_c("PP044", file, line,
-                         "%%push expects a single context name");
+                         "%%push expects a context identifier");
             return;
         }
         name = tv->v[1].text;
+        ctx_warn_trailing(file, tv, end);
     }
     if (!ctx_grow(pp, file, line)) {
         return;
     }
-    pp->ctx[pp->n_ctx++] = str_dup(name);
+    PPCtx *c = &pp->ctx[pp->n_ctx++];
+    c->name = name ? str_dup(name) : NULL;
+    c->number = ++pp->ctx_serial;
+    c->locals = ms_new();
+    if (!c->locals) {
+        diag_error_c("PP049", file, line, "out of memory in context stack");
+        pp->n_ctx--;
+        free(c->name);
+        return;
+    }
+}
+
+static void ctx_pop(PP *pp) {
+    PPCtx *top = &pp->ctx[pp->n_ctx - 1];
+    ms_free(top->locals);
+    free(top->name);
+    pp->n_ctx--;
 }
 
 static void handle_pop(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
-    if (arg_end(tv) != 1) {
-        diag_error_c("PP045", file, line, "%%pop takes no arguments");
-        return;
-    }
+    size_t end = arg_end(tv);
     if (pp->n_ctx == 0) {
         diag_error_c("PP046", file, line, "%%pop without matching %%push");
         return;
     }
-    free(pp->ctx[--pp->n_ctx]);
+    if (end > 1) {
+        if (tv->v[1].kind != TK_IDENT) {
+            diag_error_c("PP045", file, line,
+                         "%%pop expects a context identifier");
+            return;
+        }
+        /* 名字比较**大小写不敏感**（NASM 源码 nasm_stricmp）；
+         * 不匹配时**不弹栈**——否则后续 %$name 会整体错位。 */
+        const char *topname = pp->ctx[pp->n_ctx - 1].name;
+        if (!topname || strcasecmp(topname, tv->v[1].text) != 0) {
+            diag_error_c("PP092", file, line,
+                         "'%%pop' in wrong context: %s, expected %s",
+                         topname ? topname : "anonymous", tv->v[1].text);
+            return;
+        }
+        if (end > 2) {
+            ctx_warn_trailing(file, tv, end);
+        }
+    }
+    ctx_pop(pp);
 }
 
-/* %repl name：替换栈顶上下文的名称 */
+/* %repl [name]：替换栈顶上下文的名称；省略名字时变为匿名 */
 static void handle_repl(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     size_t end = arg_end(tv);
-    if (end != 2 || tv->v[1].kind != TK_IDENT) {
-        diag_error_c("PP047", file, line, "%%repl requires a single context name");
-        return;
+    const char *name = NULL;
+    if (end > 1) {
+        if (tv->v[1].kind != TK_IDENT) {
+            diag_error_c("PP047", file, line,
+                         "%%repl expects a context identifier");
+            return;
+        }
+        name = tv->v[1].text;
+        if (end > 2) {
+            ctx_warn_trailing(file, tv, end);
+        }
     }
     if (pp->n_ctx == 0) {
         diag_error_c("PP048", file, line, "%%repl without matching %%push");
         return;
     }
-    char *nname = str_dup(tv->v[1].text);
-    free(pp->ctx[pp->n_ctx - 1]);
-    pp->ctx[pp->n_ctx - 1] = nname;
+    char *nname = name ? str_dup(name) : NULL;
+    free(pp->ctx[pp->n_ctx - 1].name);
+    pp->ctx[pp->n_ctx - 1].name = nname;
+}
+
+/* ---------------- 栈帧指令（%stacksize/%arg/%local，ADR-0079 D5） -------- */
+
+/* 尺寸名 → 字节数（NASM 的 TOKEN_SIZE 表，与 parse_size 同源）。
+ * 未知名字返回 0。 */
+static int size_by_name(const char *s) {
+    static const struct {
+        const char *name;
+        int bytes;
+    } tab[] = {
+        { "byte", 1 },   { "word", 2 },   { "dword", 4 },  { "qword", 8 },
+        { "tword", 10 }, { "oword", 16 }, { "yword", 32 }, { "zword", 64 },
+    };
+    for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++) {
+        if (!strcasecmp(s, tab[i].name)) {
+            return tab[i].bytes;
+        }
+    }
+    return 0;
+}
+
+/* 按栈槽粒度向上取整（NASM 的 `size = ALIGN(size, StackSize)`）。 */
+static int sf_align(PP *pp, int size) {
+    int g = pp->sf_stacksize > 0 ? pp->sf_stacksize : 2;
+    return (size + g - 1) / g * g;
+}
+
+static Tok sf_tok(TokKind kind, char *text, int line) {
+    Tok t;
+    memset(&t, 0, sizeof t);
+    t.kind = kind;
+    t.text = text;
+    t.line = line;
+    return t;
+}
+
+/* 定义 `(寄存器±偏移)` 形态的**全局**单行宏（NASM define_stack_smacro）。
+ * 记号间不设前导空白，渲染出来就是 `(ebp+8)`。 */
+static void define_stack_macro(PP *pp, int line, const char *name, int offset) {
+    TokVec b;
+    tv_init(&b);
+    tv_push(&b, sf_tok(TK_PUNCT, str_dup("("), line));
+    tv_push(&b, sf_tok(TK_IDENT, str_dup(pp->sf_ptr), line));
+    char num[32];
+    if (offset < 0) {
+        tv_push(&b, sf_tok(TK_PUNCT, str_dup("-"), line));
+        snprintf(num, sizeof num, "%d", -offset);
+    } else {
+        tv_push(&b, sf_tok(TK_PUNCT, str_dup("+"), line));
+        snprintf(num, sizeof num, "%d", offset);
+    }
+    tv_push(&b, sf_tok(TK_NUMBER, str_dup(num), line));
+    tv_push(&b, sf_tok(TK_PUNCT, str_dup(")"), line));
+    Macro *m = macro_new(name, MK_LAZY, false, 0);
+    tv_free(&m->body);
+    m->body = b;
+    ms_put(pp->macros, m);
+}
+
+/* 解析 `NAME:SIZE` 形参，返回名字与对齐后的步长；失败返回 false（已报码）。
+ * *ip 指向名字记号，成功时移到该声明之后。 */
+static bool sf_parse_decl(PP *pp, const char *file, TokVec *tv, size_t end,
+                          size_t *ip, const char **name, int *step,
+                          const char *dname) {
+    size_t i = *ip;
+    if (i >= end || tv->v[i].kind != TK_IDENT) {
+        diag_error_c("PP095", file, tv->v[0].line,
+                     "%%%s expects 'NAME:SIZE' declarations", dname);
+        return false;
+    }
+    const char *nm = tv->v[i].text;
+    i++;
+    if (i >= end || tv->v[i].kind != TK_PUNCT ||
+        strcmp(tv->v[i].text, ":") != 0) {
+        diag_error_c("PP095", file, tv->v[0].line,
+                     "%%%s expects 'NAME:SIZE' declarations", dname);
+        return false;
+    }
+    i++;
+    if (i >= end || tv->v[i].kind != TK_IDENT) {
+        diag_error_c("PP095", file, tv->v[0].line,
+                     "%%%s is missing the size type of '%s'", dname, nm);
+        return false;
+    }
+    int bytes = size_by_name(tv->v[i].text);
+    if (!bytes) {
+        diag_error_c("PP096", file, tv->v[0].line,
+                     "'%s' is not a size type in %%%s", tv->v[i].text, dname);
+        return false;
+    }
+    i++;
+    *ip = i;
+    *name = nm;
+    *step = sf_align(pp, bytes);
+    return true;
+}
+
+/* %stacksize flat|flat64|small|large：设定参数/局部量的基址与粒度。
+ * 与 bits 无关，且是**全局**状态（NASM 用静态变量，ADR-0079 D5）。 */
+static void handle_stacksize(PP *pp, const char *file, TokVec *tv) {
+    int line = tv->v[0].line;
+    size_t end = arg_end(tv);
+    if (end < 2 || tv->v[1].kind != TK_IDENT) {
+        diag_error_c("PP094", file, line,
+                     "%%stacksize requires a stack model "
+                     "(flat, flat64, small, large)");
+        return;
+    }
+    const char *mod = tv->v[1].text;
+    if (!strcasecmp(mod, "flat")) {
+        pp->sf_stacksize = 4;
+        pp->sf_ptr = "ebp";
+        pp->sf_argoff = 8;
+        pp->sf_localoff = 0;
+    } else if (!strcasecmp(mod, "flat64")) {
+        pp->sf_stacksize = 8;
+        pp->sf_ptr = "rbp";
+        pp->sf_argoff = 16;
+        pp->sf_localoff = 0;
+    } else if (!strcasecmp(mod, "large")) {
+        pp->sf_stacksize = 2;
+        pp->sf_ptr = "bp";
+        pp->sf_argoff = 4;
+        pp->sf_localoff = 0;
+    } else if (!strcasecmp(mod, "small")) {
+        pp->sf_stacksize = 2;
+        pp->sf_ptr = "bp";
+        pp->sf_argoff = 6;
+        pp->sf_localoff = 0;
+    } else {
+        diag_error_c("PP094", file, line,
+                     "'%%stacksize' invalid size type '%s'", mod);
+    }
+}
+
+/* %arg a:dword, b:word …：定义参数名（全局单行宏，正向偏移，ADR-0079 D5） */
+static void handle_arg(PP *pp, const char *file, TokVec *tv) {
+    int line = tv->v[0].line;
+    size_t end = arg_end(tv);
+    size_t i = 1;
+    if (i >= end) {
+        diag_error_c("PP095", file, line,
+                     "%%arg expects at least one 'NAME:SIZE' declaration");
+        return;
+    }
+    int off = pp->sf_argoff;
+    for (;;) {
+        const char *nm = NULL;
+        int step = 0;
+        if (!sf_parse_decl(pp, file, tv, end, &i, &nm, &step, "arg")) {
+            return;
+        }
+        define_stack_macro(pp, line, nm, off);
+        off += step;
+        if (i >= end) {
+            break;
+        }
+        if (tv->v[i].kind == TK_PUNCT && strcmp(tv->v[i].text, ",") == 0) {
+            i++;
+            continue;
+        }
+        diag_error_c("PP095", file, line,
+                     "%%arg expects ',' or end of line after a declaration");
+        return;
+    }
+    pp->sf_argoff = off;
+}
+
+/* %local t:dword, u:word …：TASM 局部变量（负偏移）+ 累加 %$localsize。
+ * 无冒号的形态是 tatum 既有的宏局部标签，不走这里（ADR-0079 D5）。 */
+static void handle_local_typed(PP *pp, const char *file, TokVec *tv) {
+    int line = tv->v[0].line;
+    size_t end = arg_end(tv);
+    /* TASM 的尾缀 `= LocalSize` 被忽略 */
+    for (size_t k = 1; k < end; k++) {
+        if (tv->v[k].kind == TK_PUNCT && strcmp(tv->v[k].text, "=") == 0) {
+            end = k;
+            break;
+        }
+    }
+    size_t i = 1;
+    int off = pp->sf_localoff;
+    int total = 0;
+    for (;;) {
+        const char *nm = NULL;
+        int step = 0;
+        if (!sf_parse_decl(pp, file, tv, end, &i, &nm, &step, "local")) {
+            return;
+        }
+        off += step; /* 先加后取负：第一个局部量在 -step 处 */
+        define_stack_macro(pp, line, nm, -off);
+        total += step;
+        if (i >= end) {
+            break;
+        }
+        if (tv->v[i].kind == TK_PUNCT && strcmp(tv->v[i].text, ",") == 0) {
+            i++;
+            continue;
+        }
+        diag_error_c("PP095", file, line,
+                     "%%local expects ',' or end of line after a declaration");
+        return;
+    }
+    pp->sf_localoff = off;
+    /* %$localsize = 本指令的 total + 旧值（NASM assign_smacro 同义） */
+    if (pp->n_ctx == 0) {
+        diag_error_c("PP090", file, line,
+                     "'%%$localsize': context stack is empty");
+        return;
+    }
+    PPCtx *c = &pp->ctx[pp->n_ctx - 1];
+    const Macro *old = ms_find(c->locals, "localsize");
+    int64_t base = 0;
+    if (old) {
+        if (old->kind != MK_NUM) {
+            diag_error_c("PP097", file, line,
+                         "%%local needs %%$localsize defined by %%assign "
+                         "in the current context");
+            return;
+        }
+        base = old->value;
+    } else {
+        diag_error_c("PP097", file, line,
+                     "%%local needs %%$localsize defined by %%assign "
+                     "in the current context");
+        return;
+    }
+    Macro *m = macro_new("localsize", MK_NUM, false, 0);
+    tv_free(&m->body);
+    tv_init(&m->body);
+    m->value = base + total;
+    ms_put(c->locals, m);
 }
 
 /* 字符串宏指令（实现位于宏执行引擎一节，因依赖实参切分工具） */
@@ -3078,6 +3485,12 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
         return false;
     }
     const char *name = d->text;
+
+    if (mref_is_ctx_name(name)) {
+        /* `%$name` / `%$$name` 是上下文局部名而非指令：落回普通语句路径，
+         * 由 pp_expand 解析（ADR-0079 D2）。 */
+        return false;
+    }
 
     if (pp_cond_directive(pp, file, tv)) {
         return true;
@@ -3134,6 +3547,10 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
         handle_rotate(pp, file, tv);
     } else if (strcasecmp(name, "local") == 0) {
         handle_local(pp, file, tv);
+    } else if (strcasecmp(name, "stacksize") == 0) {
+        handle_stacksize(pp, file, tv);
+    } else if (strcasecmp(name, "arg") == 0) {
+        handle_arg(pp, file, tv);
     } else if (strcasecmp(name, "exitrep") == 0) {
         handle_exitrep(pp, file, tv);
     } else if (strcasecmp(name, "exitmacro") == 0) {
@@ -6357,8 +6774,11 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         }
     }
 
-    if (sig < tv.n && tv.v[sig].kind == TK_MREF) {
-        /* 指令行：注释对语义透明（指令行本身无输出） */
+    if (sig < tv.n && tv.v[sig].kind == TK_MREF &&
+        !mref_is_ctx_name(tv.v[sig].text)) {
+        /* 指令行：注释对语义透明（指令行本身无输出）。
+         * 行首是 `%$name`/`%$$name` 时不是指令，落到下面的展开路径
+         * （ADR-0079 D2），否则 `%$val equ 7` 会被当成未知指令吞掉。 */
         if (sig > 0) {
             tv_remove(&tv, 0, sig);
         }

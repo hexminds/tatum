@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.173
+version: 0.174
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -8121,3 +8121,62 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 剩下 17 条缺口：5.10/5.11 上下文栈与栈帧（6 条，TC-115）、5.7 的
 `%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏（3 条，TC-116）、
 7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。
+
+## 2026-11-23 上下文局部名与栈帧补齐（TC-115 / ADR-0079）
+
+`%push`/`%pop`/`%repl` 从 P4 就在，但上下文一直是「只有名字」的空壳：
+`%$name` 报 `PP070`、`%define %$name` 报 `PP008`、`%pop name` 报 `PP045`，
+`%stacksize`/`%arg`/`%local NAME:SIZE` 三条干脆没有。这 6 条 `gap` 因此
+在 `nasm_macro_matrix` 里躺了很久，5.10 只有 2/6、5.11 是 0/2。
+
+这次先把 NASM 3.02 的行为量干净再动手，结论都写进了 ADR-0079 §2：
+
+- `%$name` 是「先查本层局部宏、查不到就当标识符」的**双重身份**。实测
+  `%$val equ 7` 在 `%push c` 里变成 `..@1.val equ 7`，而
+  `%define %$v 11` 之后 `db %$v` 出的是宏体。命不命中取决于**局部宏名的
+  大小写**（`%define %$V` 不认 `%$v`），但 `%pop NAME` 的名字比较却是
+  **大小写不敏感**——这两个方向相反的口径都是 NASM 源码里的现成行为
+  （`nasm_stricmp` 只用在 `%pop` 上），照抄。
+- `%pop` 名字不匹配时**不弹栈**（只报错），这点很关键：弹了的话后续
+  `%$name` 会整体错位，错误会以「未定义符号」的形式在很远的地方炸开。
+- `%stacksize`/`%arg`/`%local` 在 NASM 里**不是标准宏而是预处理器内建**
+  （`asm/preproc.c` 的 `case PP_STACKSIZE/PP_ARG/PP_LOCAL`）。所以不能靠
+  `%use` 或宏包实现，只能照那段 C 翻译：四模型的
+  `StackSize`/`StackPointer`/`ArgOffset` 是**与 bits 无关**的常量
+  （flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6），
+  `%arg` 按 `ALIGN(size, StackSize)` 累加并定义 `(reg+off)` 形态的
+  **全局**单行宏，`%local` 先加再取负、末尾把 `%$localsize` 累加赋值。
+  `small` 的 6 与 `large` 的 4 看着像反的，但源码与实测都是这个数，
+  手册没给数值——这类点只能照抄，不能按「直觉」改。
+
+实现上两处踩坑：
+
+1. **行首 dispatch**：`%$val equ 7` 的第一个记号是 MREF（`$val`），
+   `exec_line` 的「指令行」分支会独占这条语句并调 `pp_directive_depth()`。
+   那里直接 `return false` 不够——语句已经被吞掉了（`%$val equ 7` 整行
+   消失、不报错）。改成在分支条件里排除 `%$name` 形态，让它落到普通
+   语句的展开路径。
+2. **字节级恒等快速路径**：`%$name` 降级成标识符时没有置
+   `pp->line_changed`，输出走「原文照抄」分支，`db %$val` 又变回
+   `db %$val`。这类改动必须显式标记行已修改。
+
+`%local` 与既有的宏局部标签同名不同义，按「第一个名字后面有没有冒号」
+区分：有冒号走 TASM 局部变量，没有冒号保持 tatum 的老行为（NASM 3.02
+对 `%local foo` 直接报语法错，属**有意偏离**，已在 `docs/macro-system.md`
+§3.12.2 与对比报告 §5.6 登记）。另外 `%local` 只认 `%assign` 形态的
+`%$localsize`，`%define %$localsize 8` 会报新码 `PP097`——NASM 那里是
+「`4+` 表达式语法错」，换成一句说明白的话更值。
+
+| 指标 | TC-114 后 | TC-115 后 |
+| --- | --- | --- |
+| 宏矩阵 | 161 条 129/13/17/2 | **172 条 146/13/11/2** |
+| 5.10 上下文栈 | 2/6 | **12/12** |
+| 5.11 栈帧 | 0/2 | **7/7** |
+| `EXPECT` 登记 | 32 | **26** |
+| 诊断码 / 覆盖 | 464 / 721 | **472 / 738** |
+| ADR | 78 | **79** |
+| CTest（Debug/Release） | 280 / 280 | **280 / 280** |
+| `test_directives` | 1205 checks | **1313 checks** |
+
+剩下 11 条缺口：5.7 的 `%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏
+（3 条，TC-116）、7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。

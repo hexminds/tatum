@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.85
+version: 1.86
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+77. **2026-11-23 上下文局部名与栈帧补齐，宏矩阵 `gap` 17 → 11（TC-115 / ADR-0079）**：
+    `%$name`/`%$$name` 按**连续的 `$` 个数**上溯层数，命中本层局部宏就展开、
+    否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，
+    与 `%%label` 的宏调用序号分开计数）。局部宏名**大小写敏感**，而
+    `%pop NAME` 的上下文名比较**不敏感**、不匹配时**不弹栈**（`PP092`）；
+    `%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄）。`%stacksize` 是
+    **全局**状态且与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、
+    small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE`
+    按 `ALIGN(size, StackSize)` 累加并定义 `(寄存器±偏移)` 形态的**全局**单行
+    宏，`%local` 结束时把 `%$localsize` 累加赋值；`%local` 带冒号才是 TASM
+    局部变量、无冒号保持既有宏局部标签（NASM 3.02 对后者报语法错，有意偏离）。
+    矩阵 **161 条 129 same / 13 diff / 17 gap / 2 nasm_err** → **172 条
+    146 same / 13 diff / 11 gap / 2 nasm_err**（5.10 12/12、5.11 7/7；新增
+    11 条钉口径的用例、删 6 条登记项）。诊断码 **464 → 472**（`PP090`–`PP097`）、
+    ADR **78 → 79**、受控文档 **132 → 133** 份。
 
 76. **2026-11-23 条件与杂项指令补齐，宏矩阵 `gap` 24 → 17（TC-114 / ADR-0078）**：
     `%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类
