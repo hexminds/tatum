@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -475,6 +475,43 @@ NASM 同名同义同默认值：
 %define p(x) x      db %map(p,1,2,3)   →  01 02 03（数值）
 %define q(&x) x     db %map(q,1,2,3)   →  31 32 33（'1','2','3'）
 ```
+
+### 3.11 杂项指令（NASM 方言，ADR-0078）
+
+#### 3.11.1 `%ifdirective` / `%iffile` 与它们的 `%is*()`
+
+| 指令 | 判定 | 备注 |
+| --- | --- | --- |
+| `%ifdirective <名>` | 该名字是不是**本实现**支持的预处理器指令或汇编伪指令 | 预处理器指令要带 `%`，伪指令用裸名；只看第一个记号 |
+| `%iffile "<路径>"` | 该路径存在且是普通文件 | 实参**必须**是引号串；**不搜索** include 路径（要搜就 `%pathsearch()` 包一层） |
+
+两者都可写成 `%is*()` 函数（`%isdirective(name)`、`%isfile("p")`）与负向形式
+（`%ifndirective`、`%isnfile` 等），还都有 `%elif…` 变体。引号串先解码再判，
+所以 `%ifdirective "%ifndef"` 与不带引号等价。
+
+`%ifdirective` 回答的是 **tatum 的能力**，不是抄 NASM 的表：
+
+```
+%ifdirective %define     ; 1
+%ifdirective db          ; 1（汇编伪指令，裸名）
+%ifdirective mov         ; 0（指令不是伪指令）
+%ifdirective %use        ; 0（tatum 还没有 %use，TC-117）
+%ifdirective align       ; 1（tatum 把它当伪指令；NASM 里是 stdmac 宏，答 0）
+```
+
+#### 3.11.2 `%note`、`%pragma`、`%line`
+
+- `%note <消息>`：只往**清单**里写一行（控制台与错误输出都没有）。消息不加
+  引号时其中的单行宏会被展开；没有 `-l` 时是纯 no-op。tatum 只在**预处理
+  清单**（`-E`/`preproc` 前端的 `-l`）里渲染它，汇编清单不渲染（ADR-0078 D4）。
+- `%pragma <命名空间> <指令> [实参…]`：**未知的 pragma 不是错误**，一律静默
+  忽略。已实现 `ignore`（无条件忽略）、`preproc sane_empty_expansion`
+  （只记账）、`limit <键> <值>`（`rep`/`macro-levels`/`include`，值必须十进制，
+  0 表示不限制）。
+- `%line n[+m] [文件]`：把报告用的行号/文件名改掉，**不影响字节**。`n` 是本行
+  对应的行号，其后每行加 `m`（缺省 1，`+0` 表示都同号），`n` 可以是 0；
+  作用域是当前文件（`%include` 进新文件时还原）。汇编清单与行标记会跟着走，
+  但 `asm` 前端的**诊断**行号仍按中间流行号报（BUG-025，未修）。
 
 ## 4. 多行宏
 

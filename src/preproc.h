@@ -37,6 +37,8 @@ typedef struct {
     int     include_depth;
     bool    fatal;         /* %fatal 置位：立即终止后续处理 */
     bool    aliases_off;   /* %aliases off：%defalias 别名不再展开 */
+    bool    sane_empty;    /* %pragma preproc sane_empty_expansion：只记账，
+                            * tatum 的多行宏实参切分只有一种口径（ADR-0078 D5） */
     bool    line_changed;  /* 当前行是否被展开修改（内部状态） */
     /* 正在展开的宏栈（防止自递归展开） */
     const Macro **exp_stack;
@@ -51,6 +53,12 @@ typedef struct {
     struct TraceFrame *trace;
     unsigned long macro_serial; /* %% 局部标签序号 */
     int     cur_line;    /* 当前执行的逻辑行号（__LINE__ 预定义宏） */
+    /* %line 的报告用位置（ADR-0078 D6）：只影响诊断/清单/行标记，不影响字节。
+     * 作用域是当前文件，pp_do_stream() 进出时清零与还原。 */
+    int     line_off;    /* 显示行号 = 物理行号 + line_off */
+    int     line_inc;    /* 每行递增量（%line n+m 的 m，缺省 1） */
+    char   *line_file;   /* 显示用文件名（%line n file 的 file；NULL = 流名） */
+    const char *cur_path; /* 当前在读文件的真实路径（%include 相对搜索用） */
     int64_t counter;     /* 单调递增计数（__COUNTER__ 预定义宏） */
     int     bits;        /* 当前模式 16/32/64（%selbits() 用，ADR-0077 D7） */
     /* 行标记（--line-markers） */

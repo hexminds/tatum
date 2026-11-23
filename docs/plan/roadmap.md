@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.74
+version: 0.75
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -635,7 +635,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     **TC-111 后 136 条 63 `same` / 59 `gap` / 13 `diff`**（新增 6 条钉住新口径，
     19 条登记项转 `same`）；**TC-112 后 142 条 77 `same` / 51 `gap` / 13 `diff`**；
     **TC-113 后 155 条 117 `same` / 24 `gap` / 13 `diff`**（5.5 节 26→39 条全
-    `same`、5.3 转 31/31、5.14 的 `%!ENV` 转 `same`），`diff` 只剩 6.x 标准宏。
+    `same`、5.3 转 31/31、5.14 的 `%!ENV` 转 `same`）；**TC-114 后 161 条
+    129 `same` / 17 `gap` / 13 `diff` / 2 `nasm_err`**（5.7 的 `%ifdirective`/
+    `%iffile`、5.12 `%note`、5.13 三条 `%pragma`、5.14 `%line` 全部转 `same`），
+    `diff` 只剩 6.x 标准宏。
     分批如下，**每卡验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
 
     | 卡 | 范围 | 依赖 |
@@ -644,10 +647,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     | TC-111 | **已完成**（ADR-0075）：单行宏机制 `%[...]`、`%?` 族、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr` 的逗号与缺省/负长度、`f()` 一空实参；5.3 29/31 `same`、5.4 7/7。`a+` 贪婪转 112（用例卡在 `%count`） | 110 |
     | TC-112 | **已完成**（ADR-0076）：`1+` 贪婪、`1-*` 无上界、`%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`，并修正默认值补齐下的 `%0` 口径（破坏性）；5.6 节 25/25 `same` | 111 |
     | TC-113 | **已完成**（ADR-0077）：26 个预处理器函数 + `%is*()` 谓词族 26 个；顺带落地 `%define` 的形参声明修饰符（`&`/`&&`/`!`）与贪婪 `a+`、`%!NAME`、`%ifnum` 正负号口径；5.5 节 39/39 `same`、5.3 转 31/31 | 111 |
-    | TC-114 | `%ifdirective`/`%isndirective`/`%ifusable`/`%isusable`/`%isusing`/`%iffile`/`%isfile`、`%note`、`%pragma`（含 `limit`）、`%line`、`%!{...}` 的引号形态 | 110、113 |
+    | TC-114 | **已完成**（ADR-0078）：`%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类，`%is*()` 四个对应项、`%note`（只进预处理清单）、`%pragma`（`ignore`/`preproc`/`limit`，其余静默）、`%line`（只改报告）、`%!` 引号形态；`%limit` 的 current/reset 分开、maximum 改 4294967295。5.7 9/11、5.12 1/1、5.13 5/6（1 条 `nasm_err`）、5.14 3/3。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 `diff`） | 110、113 |
     | TC-115 | 上下文栈与栈帧：`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local` | 111 |
     | TC-116 | 标准宏：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 111 |
-    | TC-117 | `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern` | 112、113 |
+    | TC-117 | `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及随 `%use` 一起才成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing` | 112、113、114 |
 
     顺序理由：**110 必须最先**（没有 EXPECT 表，后续每卡都可能把别的行从
     `same` 改成 `diff` 而无人察觉）；**111 第二**（18 条静默错字节里 17 条在

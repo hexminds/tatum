@@ -176,6 +176,14 @@ c('5.7', 'ifusable', 'bits 16\n%ifusable fp\ndb 1\n%else\ndb 2\n%endif\n')
 c('5.7', 'ifusing', 'bits 16\n%use fp\n%ifusing fp\ndb 1\n%else\ndb 2\n%endif\n')
 c('5.7', 'iffile', 'bits 16\n%iffile "payload.bin"\ndb 1\n%else\ndb 2\n%endif\n',
   {'payload.bin': b'\x01'})
+# 无参 → 假；汇编伪指令裸名；指令名（不是伪指令）→ 假（ADR-0078 D2）
+c('5.7', 'ifdirective-bare', 'bits 16\n%ifdirective\ndb 1\n%else\ndb 2\n%endif\n'
+  '%ifdirective db\ndb 3\n%else\ndb 4\n%endif\n'
+  '%ifdirective mov\ndb 5\n%else\ndb 6\n%endif\n')
+# 三种引号都认；`%pathsearch()` 包一层才是「按搜索路径找」
+c('5.7', 'iffile-quotes', 'bits 16\n%iffile "payload.bin"\ndb 1\n%else\ndb 2\n%endif\n'
+  '%iffile `payload.bin`\ndb 3\n%else\ndb 4\n%endif\n'
+  "%iffile 'nope.bin'\ndb 5\n%else\ndb 6\n%endif\n", {'payload.bin': b'\x01'})
 
 # ---- 5.8 %rep -----------------------------------------------------------
 c('5.8', 'rep-exitrep', 'bits 16\n%rep 5\n db 1\n %exitrep\n db 2\n%endrep\n')
@@ -205,9 +213,18 @@ c('5.12', 'note', 'bits 16\n%note "hi"\ndb 1\n')
 c('5.13', 'pragma-ignore', 'bits 16\n%pragma ignore whatever\ndb 1\n')
 c('5.13', 'pragma-preproc', 'bits 16\n%pragma preproc sane_empty_expansion\ndb 1\n')
 c('5.13', 'pragma-limit-rep', '%pragma limit rep 3\nbits 16\n%rep 2\ndb 1\n%endrep\n')
+# 上限生效：两侧都必须拒（文案不同不影响判据）；0 = 不限制
+c('5.13', 'pragma-limit-enforced', '%pragma limit rep 1\nbits 16\n%rep 2\ndb 1\n%endrep\n')
+c('5.13', 'pragma-limit-zero', '%pragma limit rep 0\nbits 16\n%rep 3\ndb 7\n%endrep\n')
+# 未知命名空间/未知键一律静默（手册明确「不是错误」）
+c('5.13', 'pragma-unknown', 'bits 16\n%pragma nosuchns ns arg\n%pragma limit nosuch 5\n'
+  'dd %limit(nosuch), %limit(rep)\n')
 
 # ---- 5.14 其他 ---------------------------------------------------------
 c('5.14', 'line-directive', '%line 100+1\nbits 16\ndb 1\n')
+# 增量 2 / 行号 0 / 文件名（都只影响报告，字节不变）
+c('5.14', 'line-inc-name', '%line 100+2\nbits 16\ndb 1\n%line 0\ndb 2\n'
+  '%line 50 other.asm\ndb 3\n')
 c('5.14', 'env-bang', 'bits 16\ndb %strlen(%!PROBE_ENV), 0\n')
 
 # ---- 6.x 标准宏 --------------------------------------------------------
@@ -240,11 +257,10 @@ EXPECT = {
     # -- 5.6 多行宏 --（TC-112 已补齐：`MIN+` 贪婪、`MIN-*` 无上界、
     #    `%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`、
     #    默认值补齐口径）
-    # -- 5.7 条件汇编 --
-    'ifdirective': 'gap:`%ifdirective` 未实现（PP070）',
-    'ifusable': 'gap:`%ifusable` 未实现（PP070）',
-    'ifusing': 'gap:`%ifusing` 未实现（PP070）',
-    'iffile': 'gap:`%iffile` 未实现（PP070）',
+    # -- 5.7 条件汇编 --（TC-114 补齐 %ifdirective/%iffile 与 %is*() 对应项；
+    #    %ifusable/%ifusing 依赖 %use，随 TC-117 落地，ADR-0078 D1）
+    'ifusable': 'gap:`%ifusable` 依赖 `%use`（TC-117）',
+    'ifusing': 'gap:`%ifusing` 依赖 `%use`（TC-117）',
     # -- 5.10 上下文栈 --
     'pop-name': 'gap:`%pop NAME` 带名校验未实现（PP045）',
     'ctx-label': 'gap:`%$name` 上下文局部名未实现（PP070）',
@@ -253,14 +269,10 @@ EXPECT = {
     # -- 5.11 栈帧 --
     'arg': 'gap:`%stacksize`/`%arg` 未实现（PP070）',
     'local': 'gap:`%local` 与 `%$localsize` 未实现（PP008）',
-    # -- 5.12 用户诊断 --
-    'note': 'gap:`%note` 未实现（PP070）',
-    # -- 5.13 %pragma --
-    'pragma-ignore': 'gap:`%pragma` 未实现（PP070）',
-    'pragma-preproc': 'gap:`%pragma` 未实现（PP070）',
-    'pragma-limit-rep': 'gap:`%pragma` 未实现（PP070）',
-    # -- 5.14 其他 --
-    'line-directive': 'gap:`%line` 未实现（PP070）',
+    # -- 5.12 用户诊断 --（TC-114 补齐 %note：只进清单）
+    # -- 5.13 %pragma --（TC-114 补齐；两侧都拒的用例按 nasm_err 登记）
+    'pragma-limit-enforced': 'nasm_err',
+    # -- 5.14 其他 --（TC-114 补齐 %line）
     # -- 6.x 标准宏 --
     'stdmac-file': 'diff:`__?FILE?__` 未定义（NASM 有，13 个内置宏全缺）',
     'stdmac-line': 'diff:`__?LINE?__` 未定义',

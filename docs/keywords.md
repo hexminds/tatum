@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -433,6 +433,29 @@ db __LINE__          ; 第 1 行 → db 1
 %define L __LINE__
 db L                 ; 第 3 行 → db 3（调用行，不是定义行）
 ```
+
+### 3.16 杂项指令 `%ifdirective` / `%iffile` / `%note` / `%pragma` / `%line`
+
+```
+%ifdirective %define        ; 名字是不是本实现的指令/伪指令（伪指令用裸名）
+%ifndirective %use
+%iffile "inc/a.inc"         ; 路径存在且是普通文件（不搜 include 路径）
+%ifnfile "nope.bin"
+%note 消息                  ; 只进预处理清单；消息里的单行宏会展开
+%pragma ignore anything     ; 无条件忽略
+%pragma preproc sane_empty_expansion
+%pragma limit rep 100000    ; rep / macro-levels / include；0 = 不限制
+%line 100+1 "orig.s"        ; 只改报告用的行号与文件名，不影响字节
+```
+
+- `%ifdirective` / `%iffile` 都有 `%elif…` 变体与 `%is*()` 函数形态：
+  `%isdirective(name)`、`%isndirective(name)`、`%isfile("p")`、`%isnfile("p")`。
+- 两者都只看**第一个记号**；引号串先解码再判（`%ifdirective "%ifndef"`
+  等价于 `%ifdirective %ifndef`）。
+- `%iffile` 的实参**必须**是引号串，多余实参告警 `PP089` 后忽略。
+- `%pragma` 的未知命名空间/未知键**一律静默**（手册明确「不是错误」）。
+- `%line n[+m] [文件]`：`n` 是本行的行号，其后每行加 `m`（缺省 1）；作用域
+  是本文件，`%include` 进新文件时还原。
 
 ## 4. 多行宏与循环
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.172
+version: 0.173
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -8026,3 +8026,98 @@ tatum 本来就先展开实参，接受后忽略即可」——**这个推断是
 剩下的 24 条缺口：5.10–5.13 上下文栈/栈帧/`%note`/`%pragma`（10 条，
 TC-115 / TC-114）、5.7 条件杂项与 `%ifusable`（5 条，TC-114）、6.x/7.x
 标准宏与宏包（9 条，TC-116 / TC-117）。13 条 `diff` 仍全在 6.x。
+
+## 2026-11-23 条件与杂项指令补齐，%ifusable 被挪走（TC-114 / ADR-0078）
+
+### 起点
+
+矩阵剩 24 条 `gap`，5.7 / 5.12 / 5.13 / 5.14 那 10 条卡在同一个原因：这些
+指令一条都没实现，全落在 `PP070`。它们彼此无关，却共享一个前提——**判据只能
+靠实测**，因为手册在几处与 3.02 的实际行为不符。
+
+### `%ifdirective` 回答的是「tatum 支持什么」，不是「NASM 支持什么」
+
+手册 5.7.10 的措辞是「当前版本 NASM 支持的预处理器指令 / 汇编指令 / 伪指令」。
+照抄 NASM 的表看似「更兼容」，实际会让 `%ifdirective incbin` 返回 1 而
+`incbin` 随后报 `AS121`——正好是这条指令要避免的失败模式。所以两张表按
+分派链建：预处理器指令同步 `pp_directive_depth()` 与 `COND_DIRS[]`，汇编伪
+指令同步 `lang_asm.c` 的 `asm_body()`。
+
+由此产生的差异**不是缺口**，是能力差：
+
+```
+%ifdirective align    tatum 1 / nasm 0   （NASM 里 ALIGN 是 stdmac 宏）
+%ifdirective struc    tatum 1 / nasm 0   （同上）
+%ifdirective dt       tatum 0 / nasm 1   （tatum 没有 80 位数据伪指令）
+%ifdirective %use     tatum 0 / nasm 1   （TC-117）
+```
+
+两个实测细节：参数**只看第一个记号**（`%ifdirective %define x` → 1、
+`%ifdirective x %define` → 0，两边都不告警）；手册说有 `[db]` 方括号形式，
+3.02 **不认**（`%ifdirective [bits]` → 0）。
+
+### `%ifusable`/`%ifusing` 为什么不在这张卡
+
+原计划把它们一起做掉。实测发现 NASM 的标准宏包是**编进二进制**的（安装目录
+里没有 `*.mac`；`-I .` 指向含 `zz.mac` 的目录，`%ifusable zz` 仍是 0），所以
+`%ifusable fp` 只能靠内建表回答 1。而 tatum 还没有 `%use`：
+
+- 先答 1 → 用户按 `%ifusable fp` 放行的代码会在紧接着的 `%use fp` 上失败，
+  **谎报能力**；
+- 先答 0 → 与 NASM 字节不同，在矩阵里从 `gap` 变成 `diff`，**更危险**。
+
+两条路都不行，于是随 `%use` 一起挪进 TC-117。这也是对原计划的一次修订，
+理由记在 ADR-0078 D1。
+
+### `%line` 的偏移必须相对「当前显示行」
+
+第一版写成 `line_off = n - 物理行`，看起来对，实测直接报
+`AS240 malformed source marker: line number must be decimal, got '-'`——
+因为 `exec_line` 传给 `handle_line` 的记号 `line` 已经是**显示行号**（
+`pp->line_off` 早就在累加），于是偏移被算了两遍，得到 `%line -101`。
+改成 `line_off = n - 记号行 + 旧偏移` 才对齐。
+
+`%line` 的效果也验证清楚：汇编清单**会**跟着走（`; source fake.asm` + `8`），
+但 `asm` 前端的**诊断**行号仍按中间流行号报——那就是已知的 BUG-025
+（`LangSrcMap` 只给清单用），修它时 `%line` 会自动补齐到诊断上。
+
+### `%note` 与 `%pragma`：两个「不该报错」的地方
+
+- `%note` 只往清单里写一行，控制台与错误输出都没有（手册 5.12）。tatum 只在
+  **预处理清单**里渲染它；汇编清单由 `lang_asm.c` 从 IR 生成，PP 与它之间没有
+  通道，为一条装饰性输出开 IR 侧信道不值当（记为已知偏离）。
+- `%pragma` 的未知命名空间**不是错误**（手册 5.13 明说），与 tatum 其它「未知
+  即报错」的口径相反，照抄。`%pragma preproc sane_empty_expansion` 在 NASM 里
+  只关掉一条 legacy 告警——同一份源码加不加它字节完全一致，所以 tatum 只记账。
+
+顺带修了 `%limit` 的三处口径（都在 NASM 上实测过）：
+
+```
+%pragma limit rep 3
+%limit(rep)          → 3
+%limit(rep,reset)    → 1000000      ← 回编译期默认，不是当前值
+%limit(rep,maximum)  → 4294967295   ← 不是 INT64_MAX
+%pragma limit rep 0  → 不限制（%rep 3 通过）
+```
+
+### `%!` 没有花括号形态
+
+roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名含非标识符字符
+时必须写成引号串」并指向 5.14.2；实测 `%!{TATUM.X}` 被**原样输出**后在表达式
+层报错，而 `%!"TATUM.X"` / `%!'TATUM.X'` 都被当作变量名解析。故落地的是
+「`%!` + 引号串」，并纠正了 roadmap 与报告里的措辞。
+
+### 数字
+
+| 指标 | 起点 | 现在 |
+| --- | --- | --- |
+| 宏矩阵 | 155 条：117 同 / 13 差 / 24 缺 / 1 双侧拒 | **161 条：129 同 / 13 差 / 17 缺 / 2 双侧拒** |
+| 5.7 条件汇编 | 9 条：5 同 / 4 缺 | **11 条：9 同 / 2 缺** |
+| 5.13 `%pragma` | 3 条：0 同 | **6 条：5 同 / 1 双侧拒** |
+| `EXPECT` 登记项 | 38 | **32**（删 7 条已补齐项，新增 1 条双侧拒） |
+| 诊断码 | 460 / 覆盖 717 | **464 / 覆盖 721** |
+| ADR | 77 | **78** |
+
+剩下 17 条缺口：5.10/5.11 上下文栈与栈帧（6 条，TC-115）、5.7 的
+`%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏（3 条，TC-116）、
+7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。

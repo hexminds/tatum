@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.84
+version: 1.85
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,25 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+76. **2026-11-23 条件与杂项指令补齐，宏矩阵 `gap` 24 → 17（TC-114 / ADR-0078）**：
+    `%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类
+    （`CA_DIR`/`CA_FILE`，带 `%elif` 变体），`%isdirective`/`%isndirective`/
+    `%isfile`/`%isnfile` 四个函数复用同一求值器。**`%ifdirective` 回答的是
+    tatum 自己的能力**：两张名字表分别与 `pp_directive_depth()`、`asm_body()`
+    的分派链同步，只看第一个记号、引号串先解码；与 NASM 的差异（`align`/
+    `struc` 族 tatum 1 nasm 0，`dt`/`incbin`/`%use` tatum 0 nasm 1）逐条列出。
+    `%note` 只进预处理清单；`%pragma` 的未知命名空间/未知键**一律静默**
+    （手册明确「不是错误」），实现 `ignore`、`preproc sane_empty_expansion`、
+    `limit`（0 = 不限制）；`%line` 只改报告、作用域按文件、`%include` 还原；
+    `%!` 后接引号串落地（**没有** `%!{...}` 形态——手册与 3.02 实测都没有）。
+    顺带修正 `%limit`：`reset`/`default` 回编译期默认、`maximum` 改
+    `4294967295`。**`%ifusable`/`%ifusing` 移交 TC-117**：没有 `%use` 时答 1
+    是谎报能力、答 0 是静默 `diff`。
+    矩阵 **155 条 117 same / 13 diff / 24 gap / 1 nasm_err** → **161 条
+    129 same / 13 diff / 17 gap / 2 nasm_err**（新增 6 条钉口径的用例、删 7 条
+    登记项）；5.7 9/11、5.12 1/1、5.13 5/6、5.14 3/3。诊断码 **460 → 464**
+    （`PP086`–`PP089`）、ADR **77 → 78**、受控文档 **131 → 132** 份。
 
 75. **2026-11-23 预处理器函数整块补齐，宏矩阵 `same` 77 → 117（TC-113 / ADR-0077）**：
     手册 5.5 的 26 个函数（`%abs`/`%eval`/`%hex`/`%count`/`%find`/`%ord`/

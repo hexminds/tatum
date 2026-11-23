@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
 static void pp_diag_trace(void *user);
@@ -41,6 +43,11 @@ void pp_init(PP *pp, FILE *out) {
     pp->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     pp->max_rep = TATUM_DEFAULT_MAX_REP;
     pp->aliases_off = false;
+    pp->sane_empty = false;
+    pp->line_off = 0;
+    pp->line_inc = 1;
+    pp->line_file = NULL;
+    pp->cur_path = NULL;
     pp->out = out;
     pp->include_depth = 0;
     pp->fatal = false;
@@ -95,6 +102,8 @@ void pp_destroy(PP *pp) {
     pp->conds = NULL;
     pp->n_cond = 0;
     pp->cap_cond = 0;
+    free(pp->line_file);
+    pp->line_file = NULL;
     pp->mframe = NULL;
     pp->rep = NULL;
     pp->trace = NULL;
@@ -968,20 +977,36 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
         if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
             i + 2 < tv->n && tv->v[i + 1].kind == TK_PUNCT &&
             strcmp(tv->v[i + 1].text, "!") == 0 && !tv->v[i + 1].sp_before &&
-            (tv->v[i + 2].kind == TK_IDENT || tv->v[i + 2].kind == TK_MREF)) {
-            const char *val = getenv(tv->v[i + 2].text);
+            (tv->v[i + 2].kind == TK_IDENT || tv->v[i + 2].kind == TK_MREF ||
+             tv->v[i + 2].kind == TK_STRING)) {
+            /* 变量名含非标识符字符时写成引号串（手册 5.7.13 指向 5.14.2；
+             * 实测 `%!"A.B"` 与 `%!'A.B'` 都被当名字解析。手册与实测都**没有**
+             * `%!{...}` 花括号形态——3.02 把它原样输出后在表达式层报错。 */
+            char  *namebuf = NULL;
+            const char *vname = tv->v[i + 2].text;
+            if (tv->v[i + 2].kind == TK_STRING) {
+                size_t nlen = 0;
+                namebuf = string_decode(file, &tv->v[i + 2], &nlen);
+                if (!namebuf) {
+                    return false;
+                }
+                vname = namebuf;
+            }
+            const char *val = getenv(vname);
             TokVec repl;
             tv_init(&repl);
             if (val) {
                 if (val[0] && !pp_lex(pp, file, t->line, val, true, &repl)) {
                     tv_free(&repl);
+                    free(namebuf);
                     return false;
                 }
             } else {
                 diag_warn_c_at("PP085", file, t->line, t->col,
-                               "nonexistent environment variable '%s'",
-                               tv->v[i + 2].text);
+                               "nonexistent environment variable '%s'", vname);
             }
+            free(namebuf);
+            namebuf = NULL;
             if (!pp_expand(pp, file, &repl, depth + 1)) {
                 tv_free(&repl);
                 return false;
@@ -1740,7 +1765,9 @@ static char *find_include(PP *pp, const char *cur_file, const char *name) {
     if (is_absolute_path(name)) {
         return file_exists(name) ? str_dup(name) : NULL;
     }
-    char *dir = dir_of(cur_file);
+    /* `%line` 改的是**显示名**，不是真实路径：相对搜索仍按实际在读的文件
+     * 所在目录（ADR-0078 D6）。 */
+    char *dir = dir_of(pp->cur_path ? pp->cur_path : cur_file);
     SBuf cand;
     sbuf_init(&cand);
     sbuf_printf(&cand, "%s/%s", dir, name);
@@ -1881,7 +1908,11 @@ typedef enum {
     CA_MDEF,   /* 多行宏已定义 */
     CA_NMDEF,  /* 多行宏未定义 */
     CA_DEFALIAS,  /* 别名已定义（%ifdefalias） */
-    CA_NDEFALIAS  /* 别名未定义 */
+    CA_NDEFALIAS, /* 别名未定义 */
+    CA_DIR,       /* 是 tatum 支持的指令/伪指令（%ifdirective） */
+    CA_NDIR,      /* 不是（%ifndirective） */
+    CA_FILE,      /* 引号串命名的文件可读（%iffile） */
+    CA_NFILE      /* 不可读（%ifnfile） */
 } CondArg;
 
 static const struct {
@@ -1912,6 +1943,14 @@ static const struct {
     { "ifnmacro",  CD_IF,    CA_NMDEF },
     { "ifdefalias",    CD_IF,   CA_DEFALIAS  },
     { "ifndefalias",   CD_IF,   CA_NDEFALIAS },
+    { "ifdirective",   CD_IF,   CA_DIR   },
+    { "ifndirective",  CD_IF,   CA_NDIR  },
+    { "iffile",        CD_IF,   CA_FILE  },
+    { "ifnfile",       CD_IF,   CA_NFILE },
+    { "elifdirective", CD_ELIF, CA_DIR   },
+    { "elifndirective", CD_ELIF, CA_NDIR  },
+    { "eliffile",      CD_ELIF, CA_FILE  },
+    { "elifnfile",     CD_ELIF, CA_NFILE },
     { "elifdefalias",  CD_ELIF, CA_DEFALIAS  },
     { "elifndefalias", CD_ELIF, CA_NDEFALIAS },
     { "elif",      CD_ELIF,  CA_EXPR  },
@@ -2327,18 +2366,146 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
     return ok && same == want_same;
 }
 
+/* ---------------- %ifdirective / %iffile（ADR-0078） ---------------- */
+
+/* 预处理器指令名表（不含 '%'）。同步源：`pp_directive_depth()` 的分派链、
+ * `COND_DIRS[]`（条件指令另走 cond_lookup）、`exec_line()` 的
+ * `%macro`/`%imacro`/`%rmacro`/`%irmacro`/`%rep` 分支、`strip_dnl()` 的
+ * `%dnl`。**新增指令时必须同时改这里**，否则 `%ifdirective` 会答 0
+ * （ADR-0078 D2 的漂移风险就是这么来的）。 */
+static const char *const PP_DIR_NAMES[] = {
+    "define", "xdefine", "idefine", "ixdefine", "assign", "iassign",
+    "undef", "defalias", "idefalias", "undefalias", "aliases", "clear",
+    "unmacro", "unimacro", "include", "depend", "error", "warning", "fatal",
+    "pathsearch", "rotate", "local", "exitrep", "exitmacro", "push", "pop",
+    "repl", "defstr", "idefstr", "deftok", "ideftok", "strcat", "strlen",
+    "substr", "endmacro", "endrep", "macro", "imacro", "rmacro", "irmacro",
+    "rep", "dnl", "pragma", "line", "note", NULL
+};
+
+/* 汇编伪指令名表。同步源是 `lang_asm.c` 的 `asm_body()` 分派链。
+ * `equ` 单列——它是 `name equ expr` 的第二个记号，不在分派链上；
+ * `times` **不列**——它是语句前缀，NASM 3.02 的 `%ifdirective times` 也是 0。 */
+static const char *const ASM_DIR_NAMES[] = {
+    "db", "dw", "dd", "dq", "resb", "resw", "resd", "resq",
+    "float", "double", "global", "extern", "type", "org", "section", "align",
+    "bits", "cpu", "struc", "endstruc", "istruc", "at", "iend", "equ", NULL
+};
+
+static bool dir_in_list(const char *const *list, const char *name) {
+    for (size_t i = 0; list[i]; i++) {
+        if (strcasecmp(list[i], name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 名字是否为预处理器指令（不带 '%'）：条件指令在 COND_DIRS 里，其余在表里 */
+static bool dir_is_preproc(const char *name) {
+    CondKind k;
+    CondArg  a;
+    if (cond_lookup(name, &k, &a)) {
+        return true;
+    }
+    return dir_in_list(PP_DIR_NAMES, name);
+}
+
+/* `%ifdirective` / `%isdirective()`：已展开的第一个记号是预处理器指令
+ * （记号种类 TK_MREF，`%` 前缀已剥）或汇编伪指令（裸标识符）。
+ * 引号串先解码再判（手册 5.7.10：`%ifdirective "%ifndef"` 等价于不带引号）。
+ * **只看第一个记号**：多记号静默取首个（实测 `%ifdirective %define x` → 1、
+ * `%ifdirective x %define` → 0，两边都不告警）。 */
+static bool cond_dir(PP *pp, const char *file, const TokVec *sub, bool negate) {
+    bool r = false;
+    if (sub->n > 0) {
+        const Tok *t = &sub->v[0];
+        if (t->kind == TK_MREF) {
+            r = dir_is_preproc(t->text);
+        } else if (t->kind == TK_IDENT) {
+            r = dir_in_list(ASM_DIR_NAMES, t->text);
+        } else if (t->kind == TK_STRING) {
+            size_t n = 0;
+            char  *s = string_decode(file, t, &n);
+            if (!s) {
+                return false; /* 转义错误已由 string_decode 报出 */
+            }
+            if (s[0] == pp->prefix) {
+                r = dir_is_preproc(s + 1);
+            } else {
+                r = dir_in_list(ASM_DIR_NAMES, s);
+            }
+            free(s);
+        }
+    }
+    return negate ? !r : r;
+}
+
+/* 文件存在且是普通文件。不能只看 fopen：目录在 Windows 上打不开、在类 Unix
+ * 上能打开，两种平台会给出不同答案（`%iffile "sub/"` 实测是 0）。 */
+static bool file_is_readable(const char *path) {
+#ifdef _WIN32
+    struct _stat64 st;
+    if (_stat64(path, &st) != 0) {
+        return false;
+    }
+    return (st.st_mode & _S_IFREG) != 0;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0) {
+        return false;
+    }
+    return S_ISREG(st.st_mode);
+#endif
+}
+
+/* `%iffile` / `%isfile()`：实参必须是引号字符串（手册 5.7.12：**不搜索**
+ * include 路径，要搜就用 `%pathsearch()` 包一层）。多余记号告警 `PP089`
+ * 后忽略——与 NASM 的 `pp-trailing` 一致。 */
+static bool cond_file(const char *file, const char *dir, const TokVec *tv,
+                      const TokVec *sub, bool negate) {
+    int line = tv->n > 0 ? tv->v[0].line : 0;
+    int col = tv_col(tv, 0);
+    if (sub->n < 1 || sub->v[0].kind != TK_STRING) {
+        diag_error_c_at("PP087", file, line, col, "`%%%s' expects a file name",
+                        dir);
+        return false;
+    }
+    if (sub->n > 1) {
+        diag_warn_c_at("PP089", file, line, col,
+                       "trailing garbage after `%%%s' ignored", dir);
+    }
+    size_t n = 0;
+    char  *path = string_decode(file, &sub->v[0], &n);
+    if (!path) {
+        return false;
+    }
+    bool found = file_is_readable(path);
+    free(path);
+    return negate ? !found : found;
+}
+
 /* %ifnum / %ifstr / %iftoken / %ifempty（及各自负向形式）：参数先宏展开，
  * 再判断形状，negate 取反结果；展开失败一律为假（与极性无关） */
 static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
-                      bool negate) {
+                      bool negate, const char *dir) {
     TokVec sub;
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
     tv_strip_comments(&sub);
     bool ok = pp_expand(pp, file, &sub, 0);
     bool r = false;
+    bool neg_done = false; /* 极性已在子判定里处理过 */
     if (ok) {
         switch (arg) {
+        case CA_DIR:
+            r = cond_dir(pp, file, &sub, negate);
+            neg_done = true;
+            break;
+        case CA_FILE:
+            r = cond_file(file, dir, tv, &sub, negate);
+            neg_done = true;
+            break;
         case CA_NUM: {
             /* 手册 5.7.7：`%ifnum` 认「可带正负号的整数常量」，不是表达式。
              * `-1` 在记号层面是 `-` + `1` 两个记号，故先剥一层符号
@@ -2364,7 +2531,7 @@ static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
         default:
             break;
         }
-        if (negate) {
+        if (negate && !neg_done) {
             r = !r;
         }
     }
@@ -2390,21 +2557,29 @@ static bool cond_eval(PP *pp, const char *file, TokVec *tv,
     case CA_NIDNI:
         return cond_idn(pp, file, tv, dir, true, false);
     case CA_NUM:
-        return cond_kind(pp, file, tv, CA_NUM, false);
+        return cond_kind(pp, file, tv, CA_NUM, false, dir);
     case CA_NNUM:
-        return cond_kind(pp, file, tv, CA_NUM, true);
+        return cond_kind(pp, file, tv, CA_NUM, true, dir);
     case CA_STR:
-        return cond_kind(pp, file, tv, CA_STR, false);
+        return cond_kind(pp, file, tv, CA_STR, false, dir);
     case CA_NSTR:
-        return cond_kind(pp, file, tv, CA_STR, true);
+        return cond_kind(pp, file, tv, CA_STR, true, dir);
     case CA_TOKEN:
-        return cond_kind(pp, file, tv, CA_TOKEN, false);
+        return cond_kind(pp, file, tv, CA_TOKEN, false, dir);
     case CA_NTOKEN:
-        return cond_kind(pp, file, tv, CA_TOKEN, true);
+        return cond_kind(pp, file, tv, CA_TOKEN, true, dir);
     case CA_EMPTY:
-        return cond_kind(pp, file, tv, CA_EMPTY, false);
+        return cond_kind(pp, file, tv, CA_EMPTY, false, dir);
     case CA_NEMPTY:
-        return cond_kind(pp, file, tv, CA_EMPTY, true);
+        return cond_kind(pp, file, tv, CA_EMPTY, true, dir);
+    case CA_DIR:
+        return cond_kind(pp, file, tv, CA_DIR, false, dir);
+    case CA_NDIR:
+        return cond_kind(pp, file, tv, CA_DIR, true, dir);
+    case CA_FILE:
+        return cond_kind(pp, file, tv, CA_FILE, false, dir);
+    case CA_NFILE:
+        return cond_kind(pp, file, tv, CA_FILE, true, dir);
     case CA_CTX:
         return cond_ctx(pp, file, tv, dir, true);
     case CA_NCTX:
@@ -2541,6 +2716,142 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
         diag_warn_c_at("PP072", file, line, col, "%s", msg);
     }
     sbuf_free(&sb);
+}
+
+/* `%note <msg>`（手册 5.12）：只往清单里写一行，控制台与错误输出都没有。
+ * 消息走与 `%error`/`%warning` 相同的渲染路径（不加引号时单行宏会被展开），
+ * 实测 `%note val is W` → `note: val is 42`。没有清单时是纯粹的 no-op
+ * （NASM 同样什么都不输出）。汇编清单不渲染 note 行，见 ADR-0078 D4。 */
+static void handle_note(PP *pp, const char *file, TokVec *tv) {
+    TokVec sub;
+    tv_clone(&sub, tv);
+    tv_remove(&sub, 0, 1);
+    size_t end = sub.n;
+    while (end > 0 && tok_is_comment(&sub.v[end - 1])) {
+        end--;
+    }
+    tv_remove(&sub, end, sub.n - end);
+    /* 整个消息就是一个字符串常量时按字符串语义取文本（NASM 的清单里是
+     * `note: plain`，不是 `note: "plain"`） */
+    char *decoded = NULL;
+    if (sub.n == 1 && sub.v[0].kind == TK_STRING) {
+        size_t dn = 0;
+        decoded = string_decode(file, &sub.v[0], &dn);
+        if (!decoded) {
+            tv_free(&sub);
+            return;
+        }
+    }
+    if (!pp_expand(pp, file, &sub, 0)) {
+        tv_free(&sub);
+        free(decoded);
+        return;
+    }
+    SBuf sb;
+    sbuf_init(&sb);
+    if (decoded) {
+        sbuf_puts(&sb, decoded);
+    } else {
+        pp_render(&sub, pp->prefix, &sb);
+    }
+    tv_free(&sub);
+    free(decoded);
+    const char *msg = sb.data ? sb.data : "";
+    while (*msg == ' ' || *msg == '\t') {
+        msg++;
+    }
+    if (pp->listing) {
+        sbuf_puts(pp->listing, "; note: ");
+        sbuf_puts(pp->listing, msg);
+        sbuf_putc(pp->listing, '\n');
+    }
+    sbuf_free(&sb);
+}
+
+/* `%pragma <namespace> <directive> [args…]`（手册 5.13）。**未知的 pragma
+ * 不是错误**——这是手册明确写下的定位（前向兼容的开关面），与 tatum 其它
+ * 「未知即报错」的口径相反，照抄。已实现的命名空间见 ADR-0078 D5。 */
+static void handle_pragma(PP *pp, const char *file, TokVec *tv) {
+    size_t end = arg_end(tv);
+    if (end < 2) {
+        return; /* 空 pragma：静默（实测 NASM 也给不出诊断） */
+    }
+    const Tok *ns = &tv->v[1];
+    if (ns->kind != TK_IDENT) {
+        return;
+    }
+    if (strcasecmp(ns->text, "ignore") == 0) {
+        return;
+    }
+    if (strcasecmp(ns->text, "preproc") == 0) {
+        if (end >= 3 && tv->v[2].kind == TK_IDENT &&
+            strcasecmp(tv->v[2].text, "sane_empty_expansion") == 0) {
+            pp->sane_empty = true;
+        }
+        return;
+    }
+    if (strcasecmp(ns->text, "limit") != 0) {
+        return; /* asm/list/output/debug/格式名：接受并忽略 */
+    }
+    if (end < 4 || tv->v[2].kind != TK_IDENT) {
+        return;
+    }
+    const char *key = tv->v[2].text;
+    const Tok  *val = &tv->v[3];
+    if (val->kind != TK_NUMBER || !all_digits_str(val->text)) {
+        diag_error_c_at("PP088", file, val->line, val->col,
+                        "%%pragma limit expects a decimal value, got '%s'",
+                        val->text);
+        return;
+    }
+    long long v = strtoll(val->text, NULL, 10);
+    if (strcasecmp(key, "rep") == 0) {
+        pp->max_rep = v > INT_MAX ? INT_MAX : (int)v;
+    } else if (strcasecmp(key, "macro-levels") == 0) {
+        pp->max_depth = v > INT_MAX ? INT_MAX : (int)v;
+    } else if (strcasecmp(key, "include") == 0) {
+        pp->max_include = v > INT_MAX ? INT_MAX : (int)v;
+    }
+    /* 未知键静默忽略：NASM 同样不报错（实测 `%pragma limit nosuch 5`） */
+}
+
+/* `%line n[+m] [file]`（手册 5.14.1）：只改**报告**用的行号与文件名，
+ * 与字节无关。`n` 是本行对应到原文件的行号，其后每行加 `m`（缺省 1）；
+ * `%line 100+0` 让后续所有行同号（实测）。文件名可为引号串，其后的实参
+ * 忽略（手册明说）。行号可以是 0。作用域是当前文件——`%include` 进新文件
+ * 时由 `pp_do_stream()` 清零并还原（ADR-0078 D6）。 */
+static void handle_line(PP *pp, const char *file, TokVec *tv) {
+    size_t end = arg_end(tv);
+    if (end < 2 || tv->v[1].kind != TK_NUMBER ||
+        !all_digits_str(tv->v[1].text)) {
+        diag_error_c_at("PP086", file, tv->v[0].line, tv->v[0].col,
+                        "`%%line' expects a line number");
+        return;
+    }
+    long base = strtol(tv->v[1].text, NULL, 10);
+    long inc = 1;
+    size_t k = 2;
+    if (k + 1 < end && tv->v[k].kind == TK_PUNCT &&
+        strcmp(tv->v[k].text, "+") == 0 && tv->v[k + 1].kind == TK_NUMBER &&
+        all_digits_str(tv->v[k + 1].text)) {
+        inc = strtol(tv->v[k + 1].text, NULL, 10);
+        k += 2;
+    }
+    if (k < end && tv->v[k].kind == TK_STRING) {
+        size_t n = 0;
+        char  *nm = string_decode(file, &tv->v[k], &n);
+        if (!nm) {
+            return; /* 转义错误已由 string_decode 报出 */
+        }
+        free(pp->line_file);
+        pp->line_file = nm;
+    }
+    /* 记号的 `line` 已经是**显示行号**（exec_line 传进去的就是它），故偏移要
+     * 相对当前偏移再算一层：off_new 使下一行显示为 base + m（后缀那一步
+     * `off += inc - 1` 由 exec_source 统一做）。 */
+    pp->line_off = (int)(base - tv->v[0].line + pp->line_off);
+    pp->line_inc = (int)(inc < 0 ? 0 : inc);
+    pp->cur_line = (int)base;
 }
 
 /* 当前宏调用是否已用 %local 声明该名字 */
@@ -2813,6 +3124,12 @@ static bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
         pp->fatal = true;
     } else if (strcasecmp(name, "pathsearch") == 0) {
         handle_pathsearch(pp, file, tv);
+    } else if (strcasecmp(name, "note") == 0) {
+        handle_note(pp, file, tv);
+    } else if (strcasecmp(name, "pragma") == 0) {
+        handle_pragma(pp, file, tv);
+    } else if (strcasecmp(name, "line") == 0) {
+        handle_line(pp, file, tv);
     } else if (strcasecmp(name, "rotate") == 0) {
         handle_rotate(pp, file, tv);
     } else if (strcasecmp(name, "local") == 0) {
@@ -4537,12 +4854,13 @@ static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos,
         if (strcasecmp(name, PP_LIMITS[i].name) != 0) {
             continue;
         }
-        if (def_ok) {
+        if (def_ok || reset_ok) {
+            /* reset = 回到编译期默认（`%pragma limit` 只动 current） */
             result = PP_LIMITS[i].def;
         } else if (max_ok) {
-            result = INT64_MAX;
+            /* NASM 实测 4294967295，不是 INT64_MAX */
+            result = 0xffffffffLL;
         } else {
-            /* current / reset：tatum 尚无 %pragma limit，两者等价 */
             result = PP_LIMITS[i].cur(pp);
         }
         break;
@@ -4803,6 +5121,10 @@ static const struct PpFuncEntry PP_FUNCS[] = {
     {"isndef", true, CA_NDEF, false, NULL},
     {"isdefalias", true, CA_DEFALIAS, false, NULL},
     {"isndefalias", true, CA_NDEFALIAS, false, NULL},
+    {"isdirective", true, CA_DIR, false, NULL},
+    {"isndirective", true, CA_NDIR, false, NULL},
+    {"isfile", true, CA_FILE, false, NULL},
+    {"isnfile", true, CA_NFILE, false, NULL},
     {"isidn", true, CA_IDN, false, NULL},
     {"isnidn", true, CA_NIDN, false, NULL},
     {"isidni", true, CA_IDNI, false, NULL},
@@ -5642,7 +5964,8 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
         strvec_free(&body);
         return;
     }
-    if (count > pp->max_rep) {
+    /* 上限为 0 表示不限制（`%pragma limit rep 0`，实测 NASM 通过） */
+    if (pp->max_rep > 0 && count > pp->max_rep) {
         diag_error_c("PP068", file, line,
                      "%%rep iteration count %lld exceeds limit %d",
                      (long long)count, pp->max_rep);
@@ -5708,7 +6031,17 @@ static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
         if (!src_next(src, &line_no, &text)) {
             break;
         }
-        exec_line(pp, src, src->file, line_no, text, in_macro_body, depth);
+        /* `%line` 的报告偏移只作用于文件源（宏体行沿用定义处行号） */
+        int shown = line_no;
+        if (src->fp) {
+            shown += pp->line_off;
+        }
+        pp->cur_path = src->file;
+        exec_line(pp, src, pp->line_file ? pp->line_file : src->file, shown,
+                  text, in_macro_body, depth);
+        if (src->fp) {
+            pp->line_off += pp->line_inc - 1;
+        }
         free(text);
     }
     return true;
@@ -6086,11 +6419,26 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 /* 执行一个已打开的输入流（文件或标准输入），不负责关闭 */
 static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     size_t base = pp->n_cond;
+    /* `%line` 的作用域是本文件：进来清零，出去把调用方的状态还回去
+     * （`%include` 就是这样嵌套的，ADR-0078 D6） */
+    int         save_off = pp->line_off;
+    int         save_inc = pp->line_inc;
+    char       *save_file = pp->line_file;
+    const char *save_path = pp->cur_path;
+    pp->line_off = 0;
+    pp->line_inc = 1;
+    pp->line_file = NULL;
+    pp->cur_path = name;
     Src src;
     LexRules rules = pp_rules(pp);
     src_init_file(&src, fp, name, &rules);
     exec_source(pp, &src, false, 0);
     src_destroy(&src);
+    free(pp->line_file);
+    pp->line_off = save_off;
+    pp->line_inc = save_inc;
+    pp->line_file = save_file;
+    pp->cur_path = save_path;
     /* 条件块不得跨文件：本文件未闭合的 %if 在此报错并弹出；
      * %fatal 已终止处理时静默丢弃并保留栈一致。 */
     if (pp->fatal) {

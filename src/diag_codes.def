@@ -229,6 +229,10 @@ DIAG_CODE(PP082, error, %map() 的规格非法（宏名缺失或不存在 / 分�
 DIAG_CODE(PP083, error, %limit() 的第二个实参必须是 current/reset/default/maximum)
 DIAG_CODE(PP084, warning, %sel()/%cond()/%selbits() 的选择值越界，展开为空)
 DIAG_CODE(PP085, warning, %!NAME 引用的环境变量不存在，展开为空)
+DIAG_CODE(PP086, error, %line 的行号不是十进制整数)
+DIAG_CODE(PP087, error, %iffile/%isfile 的实参不是引号字符串)
+DIAG_CODE(PP088, error, %pragma limit 的值不是十进制整数)
+DIAG_CODE(PP089, warning, %iffile/%isfile 的多余实参被忽略)
 
 /* ---------------- AS：汇编与编码 ---------------- */
 DIAG_CODE(AS001, error, 标签名与寄存器同名（该标签定义后永远引用不到）)

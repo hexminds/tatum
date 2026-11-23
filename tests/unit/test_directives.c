@@ -1965,6 +1965,73 @@ static void run_tests(void) {
             "%num base 65 is out of range (2-64)", 1);
     run_err("db %realpath(abc)\n", "",
             "%realpath expects a quoted string", 1);
+
+    /* ---------------- 条件与杂项指令（ADR-0078） ---------------- */
+    /* %ifdirective：预处理器指令带 %、汇编伪指令裸名，其余（含指令名）为假 */
+    run_ok("%ifdirective %define\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective %nosuch\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    run_ok("%ifdirective db\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective mov\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    /* 无参 → 假；引号串先解码再判；只看第一个记号 */
+    run_ok("%ifdirective\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    run_ok("%ifdirective \"%ifndef\"\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective %define x\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective x %define\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    run_ok("%ifndirective %nosuch\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("db %isdirective(%define), %isndirective(%nosuch)\n", "db 1, 1\n");
+    run_ok("%if 0\ndb 0\n%elifdirective %define\ndb 1\n%endif\n", "db 1\n");
+
+    /* %iffile：实参必须是引号串；目录不算文件；不搜索 include 路径 */
+    FILE *iff = fopen("unit_iffile.bin", "wb");
+    CHECK(iff != NULL);
+    fputs("x", iff);
+    fclose(iff);
+    run_ok("%iffile \"unit_iffile.bin\"\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%iffile \"nosuch.bin\"\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    run_ok("%iffile \"sub/\"\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    run_ok("db %isfile(\"unit_iffile.bin\"), %isnfile(\"nosuch.bin\")\n",
+           "db 1, 1\n");
+    /* 多余实参告警后忽略（NASM 的 pp-trailing 口径） */
+    run_warn("%iffile \"unit_iffile.bin\" \"nosuch.bin\"\ndb 1\n%else\ndb 2\n%endif\n",
+             "db 1\n", "trailing garbage after `%iffile' ignored");
+    run_err("%iffile\ndb 1\n", "db 1\n", "`%iffile' expects a file name", 1);
+    run_err("db %isfile(1)\n", "db 0\n", "`%isfile' expects a file name", 1);
+    remove("unit_iffile.bin");
+
+    /* %note：没有清单时纯 no-op（消息照常展开，不产生诊断） */
+    run_ok("%note \"hi\"\ndb 1\n", "db 1\n");
+    run_ok("%define W 42\n%note val is W\ndb 1\n", "db 1\n");
+
+    /* %pragma：未知命名空间/未知键静默；limit 改活动值 */
+    run_ok("%pragma ignore whatever\ndb 1\n", "db 1\n");
+    run_ok("%pragma nosuchns ns arg\ndb 1\n", "db 1\n");
+    run_ok("%pragma preproc sane_empty_expansion\ndb 1\n", "db 1\n");
+    run_ok("%pragma limit nosuch 5\ndb 1\n", "db 1\n");
+    run_ok("%pragma limit rep 3\ndb %limit(rep)\n", "db 3\n");
+    /* current 与 reset/default 分开：reset 回编译期默认 */
+    run_ok("%pragma limit rep 3\ndd %limit(rep), %limit(rep,reset)\n",
+           "dd 3, 1000000\n");
+    run_ok("dd %limit(rep,maximum)\n", "dd 4294967295\n");
+    /* 上限 0 = 不限制 */
+    run_ok("%pragma limit rep 0\n%rep 3\ndb 7\n%endrep\n",
+           "db 7\ndb 7\ndb 7\n");
+    run_err("%pragma limit rep 1\n%rep 2\ndb 1\n%endrep\n", "",
+            "%rep iteration count 2 exceeds limit 1", 1);
+    run_err("%pragma limit rep xx\ndb 1\n", "db 1\n",
+            "%pragma limit expects a decimal value, got 'xx'", 1);
+
+    /* %line 只改报告（字节不变）；非法行号报错 */
+    run_ok("%line 100\ndb 1\n", "db 1\n");
+    run_ok("%line 100+2\ndb 1\n%line 0\ndb 2\n", "db 1\ndb 2\n");
+    run_ok("%line 50 other.asm\ndb 1\n", "db 1\n");
+    run_err("%line abc\ndb 1\n", "db 1\n",
+            "`%line' expects a line number", 1);
+
+    /* %! + 引号串：变量名含非标识符字符时用它（手册 5.7.13 → 5.14.2） */
+    CHECK(env_set("TATUM_UNIT_ENV_ON", "hi") == 0);
+    run_ok("db %!\"TATUM_UNIT_ENV_ON\", 0\n", "db hi, 0\n");
+    run_warn("db %!\"TATUM_UNIT_ENV_NOPE\", 0\n", "db , 0\n",
+             "nonexistent environment variable 'TATUM_UNIT_ENV_NOPE'");
 }
 
 TEST_MAIN()
