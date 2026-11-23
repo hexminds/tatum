@@ -3492,6 +3492,35 @@ static void run_tests(void) {
                "section .data\ndb 0xAA\n", tight, sizeof tight);
     }
 
+    /* NASM `default rel|abs`（ADR-0083 / TC-119），逐字节判据同 nasm 3.02。 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        const unsigned char dr[] = {
+            0x48, 0x8B, 0x05, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0
+        };
+        asm_ok_opt("bits 64\ndefault rel\nmov rax, [x]\nx: dq 0\n",
+                   &aopt, dr, sizeof dr);
+        const unsigned char da[] = {
+            0x48, 0x8B, 0x04, 0x25, 0x08, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0
+        };
+        asm_ok_opt("bits 64\ndefault rel\ndefault abs\nmov rax, [x]\nx: dq 0\n",
+                   &aopt, da, sizeof da);
+        asm_ok_opt("bits 64\ndefault rel\nmov rax, [abs x]\nx: dq 0\n",
+                   &aopt, da, sizeof da);
+        asm_ok_opt("bits 64\ndefault abs\nmov rax, [rel x]\nx: dq 0\n",
+                   &aopt, dr, sizeof dr);
+        const unsigned char d32[] = {0xA1, 0x05, 0, 0, 0, 0, 0, 0, 0};
+        asm_ok_opt("bits 32\ndefault rel\nmov eax, [x]\nx: dd 0\n",
+                   &aopt, d32, sizeof d32);
+        asm_fail_msg_opt("bits 64\ndefault weird\nmov rax, [x]\nx: dq 0\n",
+                         &aopt, "invalid parameter");
+        asm_fail_msg("default rel\n", "unsupported instruction 'default'");
+    }
+
     /* resb/resw/resd/resq：预留零字节，数量必须第一趟可确定 */
     {
         const unsigned char w[] = {0, 0, 0};

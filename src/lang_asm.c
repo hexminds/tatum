@@ -183,6 +183,8 @@ typedef struct {
     int         nasm;       /* 非 0：NASM 方言（ADR-0074 D3）。只影响
                              * `equ`、section 空格属性、裸内存默认宽度、
                              * `align` 默认填充与 `d16` 的模式默认。 */
+    int         default_mode; /* NASM `default rel|abs`：-1 未声明、
+                               * 0 abs、1 rel（ADR-0083 D2） */
 
     /* NASM `struc` 一族（TC-109 / ADR-0074 D8）：绝对偏移定义上下文。
      * NASM 用 `[absolute N]` 实现，tatum 没有绝对段，改用已有的 equ 常量表
@@ -2914,11 +2916,15 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
         op->disp = e;
         op->disp_has_symbol = expr_has_symbol(a, e);
     }
-    /* 对象格式 + 无基址/变址 + 位移含符号 → 默认 RIP-relative。
-     * **只有 bits 64 有这种寻址方式**（ADR-0048 D3）：32 位格式下
-     * `[sym]` 是绝对的 disp32，重定位走 R_386_32 / DIR32 / VANILLA。 */
-    if (lang_fmt_is_obj(a->format) && a->bits == 64 && !op->base &&
-        !op->index && op->disp_has_symbol) {
+    /* 无基址/变址 + 位移含符号的默认寻址。**只有 bits 64 有 RIP-relative**
+     * （ADR-0048 D3）：32 位下 `[sym]` 始终是绝对 disp32。对象格式原本
+     * 默认 RIP-relative；NASM 方言显式 `default abs` 关掉它，`default rel`
+     * 则让 flat binary 也走相对（ADR-0083 D3）。未声明时保持原口径。 */
+    bool obj_rel = lang_fmt_is_obj(a->format) && a->bits == 64;
+    bool nasm_rel = a->nasm && a->bits == 64 && a->default_mode == 1;
+    bool nasm_abs = a->nasm && a->default_mode == 0;
+    if (!op->base && !op->index && op->disp_has_symbol &&
+        (nasm_rel || (obj_rel && !nasm_abs))) {
         op->rip_rel = true;
     } else if (!a->nasm && lang_fmt_is_obj(a->format) &&
                (op->base || op->index) && op->disp_has_symbol) {
@@ -3895,6 +3901,42 @@ static bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     a->bits = (int)v;
+    return true;
+}
+
+/* NASM `default rel|abs`（ADR-0083）：只改裸 `[符号_expr]` 的默认寻址，
+ * 不产生字节。多个参数按 NASM 的记号流口径依次应用，最后一个生效；
+ * 逗号只是分隔符。fs/gs/bnd/nobnd 等本卡不支持，明确报错。 */
+static bool asm_default(Asm *a, const LangIrStmt *s, size_t body) {
+    int  mode = a->default_mode;
+    bool seen = false;
+    for (size_t i = body; i < s->n; i++) {
+        const LangTok *t = &s->v[i];
+        if (is_punct(t, ",")) {
+            continue;
+        }
+        if (t->kind == LANG_TOK_IDENT && strcasecmp(t->text, "rel") == 0) {
+            mode = 1;
+            seen = true;
+            continue;
+        }
+        if (t->kind == LANG_TOK_IDENT && strcasecmp(t->text, "abs") == 0) {
+            mode = 0;
+            seen = true;
+            continue;
+        }
+        diag_error_c_at("AS249", a->file, t->line, t->col,
+                        "invalid parameter to 'default' directive "
+                        "(expected rel or abs)");
+        return false;
+    }
+    if (!seen) {
+        diag_error_c_at("AS249", a->file, s->line, s->col,
+                        "invalid parameter to 'default' directive "
+                        "(expected rel or abs)");
+        return false;
+    }
+    a->default_mode = mode;
     return true;
 }
 
@@ -8516,6 +8558,7 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->number_overflow = number_overflow;
     a->max_rep = max_rep > 0 ? max_rep : TATUM_DEFAULT_MAX_REP;
     a->nasm = nasm;
+    a->default_mode = -1;
     /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
      * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
     a->bits = lang_fmt_is_obj32(format) ? 32 : 64;
@@ -9340,6 +9383,13 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         bool ok2 = asm_sectalign(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
+    }
+    if (a->nasm && strcasecmp(head->text, "default") == 0) {
+        /* 位置类指令：带标签前缀时才参与 org 位置检查（同 bits）。 */
+        if (body > 0) {
+            a->seen_stmt = true;
+        }
+        return asm_default(a, s, body + 1);
     }
     /* NASM 的 struc 一族（ADR-0074 D8 / TC-109）：只在 nasm 方言下认，
      * 默认方言里 `struc foo` 仍按未知语句报错，不悄悄改语义。 */

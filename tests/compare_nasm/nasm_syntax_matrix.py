@@ -88,6 +88,12 @@ CASES = [
     ('assign', '%assign n 4\ntimes n db 0\n'),
     ('rel-address', 'bits 64\nsection .text\nglobal f\nf:\n    mov rax, [rel f]\n'),
     ('default-rel', 'bits 64\ndefault rel\nsection .text\n    mov rax, [x]\nx:  dq 0\n'),
+    ('default-abs', 'bits 64\ndefault rel\ndefault abs\nsection .text\n    mov rax, [x]\nx:  dq 0\n'),
+    ('default-multi', 'bits 64\ndefault rel abs\nsection .text\n    mov rax, [x]\nx:  dq 0\n'),
+    ('default-explicit-abs', 'bits 64\ndefault rel\nsection .text\n    mov rax, [abs x]\nx:  dq 0\n'),
+    ('default-explicit-rel', 'bits 64\ndefault abs\nsection .text\n    mov rax, [rel x]\nx:  dq 0\n'),
+    ('default-32', 'bits 32\ndefault rel\nsection .text\n    mov eax, [x]\nx:  dd 0\n'),
+    ('default-invalid', 'bits 64\ndefault weird\nsection .text\n    mov rax, [x]\nx:  dq 0\n'),
     ('struc', 'struc point\n    .x resd 1\n    .y resd 1\nendstruc\nbits 32\np: istruc point\n    at point.x, dd 1\n    at point.y, dd 2\niend\n'),
     # struc 成员是绝对偏移：`dd p.a, p.b, p.c, p_size` 几个常量必须与 NASM 同值。
     # 成员只能用 `res*`（NASM 的 struc 在 [ABSOLUTE] 空间里，发字节会报错）。
@@ -134,7 +140,6 @@ CASES = [
 EXPECT = {
     'colon-equals': 'nasm_err',
     'rel-address': 'gap:global 于 -f bin 要求对象格式（AS155）',
-    'default-rel': 'gap:default rel|abs 未实现（AS121）',
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
     'brackets-seg': 'gap:[es:di] 括号内段超越未支持（AS029）',
     'incbin': 'gap:incbin 未实现',
@@ -142,6 +147,7 @@ EXPECT = {
     # struc 只收一个名字、struc 里不能发字节、at/iend 必须在 istruc 内），
     # 两侧都必须报错，故登记为 nasm_err 而不是 gap。
     'common': 'nasm_err',
+    'default-invalid': 'nasm_err',
     'global-type': 'nasm_err',
     'extern': 'nasm_err',
     'struc-with-base': 'nasm_err',

@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -14,7 +14,8 @@ source_of_truth: true
   「`--syntax=nasm`」+「词法 + 基础伪指令先行」。新增语言方言，按
   `process/change-control.md` §5 属 L2；默认方言不变，既有用例零迁移）
 - **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；
-  v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐）
+  v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐；
+  v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`）
 - **影响范围**：`include/tatum/tatum.h`（`syntax` 字段）、`src/cli.c`（`--syntax`）、
   `src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（`equ`、`section` 属性、
   裸内存默认宽度、`align` 填充、`struc` 一族、内存表达式的 NASM 口径）、
@@ -207,11 +208,11 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
 以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，
-单独标出），不假装支持。状态以 2026-11-23（TC-118 收口）实测为准。
+单独标出），不假装支持。状态以 2026-11-23（TC-119 收口）实测为准。
 
 | 项 | NASM 行为 | 当前 tatum | 后续 |
 | --- | --- | --- | --- |
-| `default rel` / `default abs` | 切换 `[sym]` 的默认寻址 | `AS121`（被当指令） | 未排卡 |
+| `default rel` / `default abs` | 切换 `[sym]` 的默认寻址 | 已按 ADR-0083 实现 | TC-119 完成，矩阵保留回切/覆盖正例 |
 | `[es:di]` 括号内段超越 | 接受 | `AS029`（要求写成 `es:[di]`） | 未排卡 |
 | `incbin` | 读入外部文件的字节 | 未实现 | 未排卡 |
 | `global sym:function`（对象格式） | 接受，只改符号类型 | `AS156`（只认符号名列表） | 未排卡；`-f bin` 下两侧都拒，矩阵记为 `nasm_err` |

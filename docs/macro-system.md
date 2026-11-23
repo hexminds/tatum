@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -497,6 +497,7 @@ NASM 同名同义同默认值：
 %ifdirective mov         ; 0（指令不是伪指令）
 %ifdirective %use        ; 1（TC-117 起 %use 已实现）
 %ifdirective align       ; 1（tatum 把它当伪指令；NASM 里是 stdmac 宏，答 0）
+%ifdirective default     ; 1（TC-119 起 default rel|abs 已实现）
 ```
 
 #### 3.11.2 `%note`、`%pragma`、`%line`
@@ -636,7 +637,7 @@ sectalign 16         ; 单调抬节对齐、不生成字节；on/off 只切标�
 | `smartalign` | `align 16` | 覆盖内置 `align`，按模式生成多字节 nop |
 | `fp` | `dd float32(1.5), float32(Inf)` | `floatize` 出整数位模式；`bf16` 多行宏 |
 | `ifunc` | `dd ilog2(8)` | `ilog2e/w/f/c` 四种非 2 幂口径 |
-| `masm` | `mov eax, dword ptr foo` | 吞掉 `flat:`；用户侧 `default rel` 仍不支持 |
+| `masm` | `mov eax, dword ptr foo` | 吞掉 `flat:`；包内 `default rel` 仍只在加载时吞掉，用户侧已由 TC-119 支持 |
 | `vtern` | `vpternlogd xmm1,xmm2,xmm3,0xaa` | `%?` 自名调同名真指令，不递归 |
 
 能力谓词按**包表**与**本文件加载状态**判定，不按宏是否定义：

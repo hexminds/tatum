@@ -2015,6 +2015,8 @@ static void run_tests(void) {
     run_ok("%ifdirective %define\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
     run_ok("%ifdirective %nosuch\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
     run_ok("%ifdirective db\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    /* ADR-0083：`default` 现在是汇编伪指令，能力回答必须跟着分派链走。 */
+    run_ok("%ifdirective default\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
     run_ok("%ifdirective mov\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
     /* 无参 → 假；引号串先解码再判；只看第一个记号 */
     run_ok("%ifdirective\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");

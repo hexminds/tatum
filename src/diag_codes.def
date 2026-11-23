@@ -497,6 +497,7 @@ DIAG_CODE(AS245, error, at 或 iend 不在 istruc 之内、成员名不在当前
 DIAG_CODE(AS246, error, struc 不允许嵌套（NASM 的 endstruc 恢复外层具名节，嵌套语义不可用）)
 DIAG_CODE(AS247, error, struc 定义里出现会产出字节的语句（绝对偏移上下文只允许标签、equ 与 res 系列）)
 DIAG_CODE(AS248, error, sectalign 的对齐值缺失、非常量或不是 2 的正幂)
+DIAG_CODE(AS249, error, NASM default 伪指令缺少参数或含不支持参数（只接受 rel/abs）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

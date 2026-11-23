@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.79
+version: 0.80
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -662,13 +662,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     117 最后（实际落地时确认 `fp` 依赖本卡新增的 `floatize` 内建 token；
     `masm` 包里的 `default rel` 仅在加载时吞掉，用户侧仍未实现，§4.2 的
     缺口表不变）。
-  - **已补的兼容缺口（TC-118 / ADR-0082）**：`-f bin` 多节对齐填充，
-    `diff:bin-section-align` 已消除；语法矩阵保留显式对齐、节序、`org`、
-    空节与 `.bss` 正例防漂移。
-  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`default rel|abs`、
-    `[es:di]` 括号内段超越、`incbin`、`global sym` 于 `-f bin`（NASM 接受且
-    忽略无类型形式、拒绝带类型形式）、`db`/`dw` 的 8/16 位浮点（3.02 是
-    e4m3 与 half）。这些与宏层并行，不占 TC-110～117 的号。
+  - **已补的兼容缺口**：TC-118 / ADR-0082 补 `-f bin` 多节对齐填充，
+    `diff:bin-section-align` 已消除；TC-119 / ADR-0083 补
+    `default rel|abs`，矩阵保留回切、显式覆盖与 32 位接受正例。
+  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`[es:di]` 括号内段超越、
+    `incbin`、`global sym` 于 `-f bin`（NASM 接受且忽略无类型形式、拒绝带
+    类型形式）、`db`/`dw` 的 8/16 位浮点（3.02 是 e4m3 与 half）。这些与
+    宏层并行，不占 TC-110～117 的号。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
   - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
     验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）

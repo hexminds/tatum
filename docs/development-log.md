@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.177
+version: 0.178
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -8299,3 +8299,45 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `test_lang_obj` checks | 700 | **720** |
 | `test_lang_asm` checks | 8709 | **8799** |
 | ADR | 81 | **82** |
+
+## 2026-11-23T19:26:53+08:00 TC-119：NASM `default rel|abs`
+
+- **提交**：随 TC-119 提交（哈希见 `git log`）。
+- **修改内容**：只在 `--syntax=nasm` 下把 `default` 收成位置类伪指令；
+  接受 `rel`/`abs` 记号序列（逗号分隔、最后生效），状态写入
+  `Asm.default_mode`。裸 `[符号_expr]` 在 64 位无基址/变址时按该状态选择
+  RIP-relative；显式 `[rel]`/`[abs]` 优先，`default abs` 能关掉对象格式
+  原有的默认相对；16/32 位接受但不产生相对寻址。`%ifdirective default`
+  随分派链转 1。
+- **修改范围**：`src/lang_asm.c`、`src/preproc.c`、`src/diag_codes.def`
+  与生成的 `src/diag_codes_table.h` / `docs/diagnostics.md`、矩阵、单测、
+  ADR-0074/0083、ADR 索引、宏系统文档、路线图与状态文档。
+- **新增测试**：语法矩阵由 73 → **79 条**，新增 `default-abs`、
+  `default-multi`、`default-explicit-abs`、`default-explicit-rel`、
+  `default-32`、`default-invalid`；`test_lang_asm` 加逐字节与负例，
+  `test_directives` 加 `%ifdirective default`。
+- **执行命令/结果**：本机 15 组 NASM/tatum 样本除双方都拒的非法参数外
+  全部逐字节一致；`nasm_syntax_matrix` **79 条：nasm 通过 69，逐字节相同
+  65，`EXPECT` 不符 0**，`gap` 5 → 4；Debug `test_lang_asm` 8813 checks、
+  `test_directives` 1389 checks 通过。其余全量验证结果见提交说明。
+- **遗留问题**：`default fs|gs` 与 `default bnd|nobnd` 明确报 `AS249`；
+  方括号 `[default rel]` 不纳入 lang 方言；矩阵里的 `rel-address`
+  （`global f` 于 `-f bin`）仍是独立缺口。
+
+关键取证与决策：
+
+- NASM 3.02 `asm/directiv.c` 的 `D_DEFAULT` 把参数当记号流读，`S_REL`
+  置位、`S_ABS` 清位，逗号只是分隔符，最后一个生效；非法参数报
+  `invalid parameter to [default] directive`。
+- `default rel` 只影响**无基址/变址且位移含符号**的裸内存；纯常量仍绝对，
+  `[rbx+x]` 里符号仍是绝对 disp32。局部标号与写在 `bits` 之前都有效。
+- 未声明 `default` 时保持 tatum 既有口径（bin 绝对、对象格式相对），
+  只有显式 `default abs` 才覆盖对象格式的默认相对，避免无关 golden 漂移。
+
+| 指标 | TC-118 后 | TC-119 后 |
+| --- | --- | --- |
+| 语法矩阵 | 73 条 59 same / 0 diff / 5 gap | **79 条 65 same / 0 diff / 4 gap** |
+| `gap` 登记 | 5 | **4** |
+| 诊断码 / 覆盖 | 479 / 754 | **480 / 756** |
+| `test_lang_asm` checks | 8799 | **8813** |
+| ADR | 82 | **83** |

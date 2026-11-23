@@ -3301,8 +3301,8 @@ static const char *const PP_DIR_NAMES[] = {
 static const char *const ASM_DIR_NAMES[] = {
     "db", "dw", "dd", "dq", "resb", "resw", "resd", "resq",
     "float", "double", "global", "extern", "type", "org", "section", "align",
-    "alignb", "sectalign", "bits", "cpu", "struc", "endstruc", "istruc", "at",
-    "iend", "equ", NULL
+    "alignb", "sectalign", "bits", "cpu", "default", "struc", "endstruc",
+    "istruc", "at", "iend", "equ", NULL
 };
 
 static bool dir_in_list(const char *const *list, const char *name) {
