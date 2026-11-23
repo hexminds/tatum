@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.77
+version: 0.78
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -627,7 +627,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   - **已落地**：TC-108 词法 + 基础伪指令（语料 0 → 69/71）；TC-109 `struc`
     一族（**71/71**，`KNOWN_GAP` 清空），矩阵 67 条 / NASM 有效 58 /
     逐字节相同 52。
-  - **宏与预处理器层（进行中，TC-110～TC-117）**：2026-11-23 按 NASM 3.02
+  - **宏与预处理器层（TC-110～TC-117 已完成）**：2026-11-23 按 NASM 3.02
     手册第 5/6/7 章建 130 条探针（取证见
     [`../comparison/nasm-macro-gap-2026-11.md`](../comparison/nasm-macro-gap-2026-11.md)），
     建档时 `same` 38 / 静默 `bytes_diff` 18 / `gap` 73。**TC-110 已转正为门禁**
@@ -639,8 +639,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     129 `same` / 17 `gap` / 13 `diff` / 2 `nasm_err`**（5.7 的 `%ifdirective`/
     `%iffile`、5.12 `%note`、5.13 三条 `%pragma`、5.14 `%line` 全部转 `same`）；
     **TC-115 后 172 条 146 `same` / 11 `gap` / 13 `diff` / 2 `nasm_err`**
-    （5.10 12/12、5.11 7/7）；**TC-116 后 176 条 166 `same` / 8 `gap` /
-    0 `diff` / 2 `nasm_err`**（6.x 21/21，`diff` 归零）。
+    （5.10 12/12、5.11 7/7）；    **TC-116 后 176 条 166 `same` / 8 `gap` /
+    0 `diff` / 2 `nasm_err`**（6.x 21/21，`diff` 归零）；
+    **TC-117 后 186 条 183 `same` / 0 `gap` / 0 `diff` / 3 `nasm_err`**
+    （7.x 14/14，`gap` 归零）。
     分批如下，**每卡验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
 
     | 卡 | 范围 | 依赖 |
@@ -652,13 +654,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     | TC-114 | **已完成**（ADR-0078）：`%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类，`%is*()` 四个对应项、`%note`（只进预处理清单）、`%pragma`（`ignore`/`preproc`/`limit`，其余静默）、`%line`（只改报告）、`%!` 引号形态；`%limit` 的 current/reset 分开、maximum 改 4294967295。5.7 9/11、5.12 1/1、5.13 5/6（1 条 `nasm_err`）、5.14 3/3。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 `diff`） | 110、113 |
     | TC-115 | **已完成**（ADR-0079）：`%$`/`%$$` 局部名（未命中降级为 `..@<序号>.` 标识符）、`%pop name` 大小写不敏感且不匹配不弹栈、匿名 `%push`/`%repl`、`%stacksize`/`%arg`/`%local NAME:SIZE`（照抄 NASM 的内建实现，只定义 `(寄存器±偏移)` 宏、不生成代码） | 111 |
     | TC-116 | **已完成**（ADR-0080）：27 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign`；6.x 21/21 same、`diff` 清零，新增 `AS248` | 111 |
-    | TC-117 | `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及随 `%use` 一起才成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing` | 112、113、114 |
+    | TC-117 | **已完成**（ADR-0081）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及随 `%use` 一起才成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`；7.x 14/14，`gap` 归零 | 112、113、114 |
 
     顺序理由：**110 必须最先**（没有 EXPECT 表，后续每卡都可能把别的行从
     `same` 改成 `diff` 而无人察觉）；**111 第二**（18 条静默错字节里 17 条在
     这一卡）；113 只碰函数分派，与 111/112 的宏引擎改动不重叠，可与之互换；
-    117 最后（`fp` 依赖 TC-116 的内置宏，`masm` 依赖 `default rel` 与
-    `[seg:addr]`，后者本身仍在 ADR-0074 §4.2 的缺口表里）。
+    117 最后（实际落地时确认 `fp` 依赖本卡新增的 `floatize` 内建 token；
+    `masm` 包里的 `default rel` 仅在加载时吞掉，用户侧仍未实现，§4.2 的
+    缺口表不变）。
   - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`-f bin` 多节对齐填充
     （矩阵已用 `diff:bin-section-align` 钉住）、`default rel|abs`、
     `[es:di]` 括号内段超越、`incbin`、`global sym` 于 `-f bin`（NASM 接受且

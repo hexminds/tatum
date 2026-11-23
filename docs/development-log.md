@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.175
+version: 0.176
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -8216,3 +8216,45 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `EXPECT` 登记 | 26 | **10** |
 | 诊断码 / 覆盖 | 472 / 738 | **473 / 743** |
 | ADR | 79 | **80** |
+
+### 2026-11-23T18:49:18+08:00 TC-117：标准宏包（`%use`、能力谓词与六个内嵌包）
+
+- **提交**：随 TC-117 提交（哈希见 `git log`）。
+- **修改内容**：实现 `%use` 内嵌包表、六个 NASM 3.02 标准宏包、能力谓词
+  （`if/ifn/elif/elifn` × `usable/using` 与四个 `%is*()`）、
+  `floatize`/`ilog2`/MASM token 内建，并补齐 smartalign 与 vtern 暴露的
+  三处前置缺口（相邻 `%[...]` 粘贴、`$`/`$$` 预处理期替换、`..@N.name`
+  局部标号整记号扫描）。`%defalias` 跟随目标的定义语义同步修正。
+- **修改范围**：`src/preproc.c/.h`、`src/nasm_use_pkgs.h`（新增，带 NASM
+  BSD-2-Clause 头）、`src/macro.h`、`src/lexer.h/.c`、`src/lang_lexer.c`、
+  `src/diag_codes.def`、`src/diag_codes_table.h`（生成）、矩阵与单测。
+- **新增测试**：宏矩阵从 176 → **186 条**（六包功能用例、能力谓词否定/
+  函数形态、包宏名探测、未知包负例），`test_directives` 补 10 组；
+  新增 `PP098`–`PP103`。
+- **执行命令/结果**：`nasm_macro_matrix` 186 条 **183 same / 0 diff /
+  0 gap / 3 nasm_err**，`EXPECT` 零不符；`gen_diag_codes --check` 报
+  479 码 / 754 调用点全覆盖。Debug 构建与 `test_directives`（1385 checks）
+  已绿；Debug/Release CTest、`unit_tests.py` 与七道门禁结果见提交说明。
+- **遗留问题**：`float80*`/`float128*` 受 double 源限制；用户侧
+  `default rel` 仍未支持（MASM 包内那一行只在加载时吞掉）；ADR-0074 §4.2
+  的其它语法缺口不受本卡影响。
+
+关键取证与决策：
+
+- `%use` 加载的是**编进二进制**的内嵌包，`-I` 指目录也没用；能力谓词按
+  包表与加载标志判定（`usable = 在包表中`、`using = 本文件已加载`），
+  不能靠「宏是否定义」猜，否则没 `%use` 时答 1 是谎报能力。
+- `macros.pl` 注入的 `__USE_<PKG>__` 别名目标少一个下划线，是 NASM 自己的
+  笔误。tatum 原先 `%ifdef` 只看别名项存在，误判为真；改成跟随目标后
+  与 NASM 一致（ADR-0081 D12）。
+- `smartalign` 逼出两处底层缺口：`FOO_%[N]` 要先粘成完整名字再展开；
+  词法器把 `$`/`$$` 给成单个 `TK_IDENT`，不是两个 `TK_PUNCT`。此外
+  `..@N.name` 在 tatum 方言下会以零长度记号卡死词法循环。
+
+| 指标 | TC-116 后 | TC-117 后 |
+| --- | --- | --- |
+| 宏矩阵 | 176 条 166/0/8/2 | **186 条 183/0/0/3** |
+| 7.x 标准宏包 | 0/6 same | **14/14** |
+| `EXPECT` 登记 | 10 | **3** |
+| 诊断码 / 覆盖 | 473 / 743 | **479 / 754** |
+| ADR | 80 | **81** |

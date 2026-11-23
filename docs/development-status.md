@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.87
+version: 1.88
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+79. **2026-11-23 标准宏包落地，宏矩阵 `gap` 8 → 0（TC-117 / ADR-0081）**：
+    `%use` 走内嵌包表（`altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，
+    大小写不敏感，`-I` 不参与搜索），包源码执行时丢输出与清单、保留宏定义
+    副作用。能力谓词按包表与加载标志判定，新增 `if/ifn/elif/elifn` ×
+    `usable/using` 与 `%is*()` 四形态；没有 `%use` 时不谎报能力。`floatize`
+    出整数位模式，`ilog2` 四种非 2 幂口径按包源码复现；MASM `ptr`/`flat`
+    只在包加载后改写。落地中补了三处前置缺口：相邻 `%[...]` 先粘贴再展开、
+    `$`/`$$` 按 `TK_IDENT` 文本替换（`$$` = 0）、`..@N.name` 在 tatum 方言也
+    整体扫描；`%defalias` 跟随目标，`%ifdef` 不再把目标缺失的别名算作已定义。
+    矩阵 **176 条 166 same / 0 diff / 8 gap / 2 nasm_err** → **186 条
+    183 same / 0 diff / 0 gap / 3 nasm_err**（7.x 14/14；新增 10 条用例，
+    删 8 条 `EXPECT` 登记）。诊断码 **473 → 479**（`PP098`–`PP103`）、
+    覆盖 **754/754**、ADR **80 → 81**。
 
 78. **2026-11-23 标准宏补齐，宏矩阵 `diff` 13 → 0（TC-116 / ADR-0080）**：
     `__?…?__` 族 27 个名字按无参内置宏实现（大小写敏感、`%ifdef`/`%undef`
@@ -2794,7 +2808,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang` 其它检查项 | `test_lang_obj` 700（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 受控文档 | 130 份（`check_docs.py` 实测）；2467 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 76 条（另有 1 份模板） |
-| 诊断错误码 | **453** 个（`AS`247 / `PP`78 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **704/704（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 诊断错误码 | **479** 个（`AS`248 / `PP`103 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **754/754（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

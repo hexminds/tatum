@@ -24,7 +24,14 @@ typedef enum {
      * 取值与形态由 stdmac_expand() 统一生成。与上面三个分开是因为
      * `__?LINE?__` 取**记号所在行**（宏体内是定义处），而 `__LINE__`
      * 取调用点行号——两条语义，不能共用一个 builtin（ADR-0080 D2）。 */
-    BUILTIN_STDMAC = 4
+    BUILTIN_STDMAC = 4,
+    /* 标准宏包依赖的 NASM 内建 token（ADR-0081 D4）：tatum 没有独立的
+     * 表达式 token 层，改由带参/无参内建宏实现。 */
+    BUILTIN_FLOATIZE = 5,    /* __?float*?__ / __?bfloat16?__：产整数位模式 */
+    BUILTIN_FLOAT_SPECIAL = 6, /* __?Infinity?__/__?QNaN?__/__?SNaN?__ 标记 */
+    BUILTIN_ILOG2 = 7,       /* __?ilog2*?__：整数对数 */
+    BUILTIN_MASM_PTR = 8,    /* __?masm_ptr?__：内存引用标记 */
+    BUILTIN_MASM_FLAT = 9    /* __?masm_flat?__：flat: 段标记 */
 } MacroBuiltin;
 
 typedef struct {

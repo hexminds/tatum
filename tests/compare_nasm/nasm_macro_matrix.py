@@ -184,6 +184,19 @@ c('5.7', 'ifdirective-bare', 'bits 16\n%ifdirective\ndb 1\n%else\ndb 2\n%endif\n
 c('5.7', 'iffile-quotes', 'bits 16\n%iffile "payload.bin"\ndb 1\n%else\ndb 2\n%endif\n'
   '%iffile `payload.bin`\ndb 3\n%else\ndb 4\n%endif\n'
   "%iffile 'nope.bin'\ndb 5\n%else\ndb 6\n%endif\n", {'payload.bin': b'\x01'})
+# 能力谓词（TC-117）：usable 看包表、using 看加载状态；四种否定/elif 与
+# 四个函数形态都要走同一份判定，不许各抄一份（ADR-0081 D3）。
+c('5.7', 'usable-predicates',
+  'bits 16\n%ifusable fp\ndb 1\n%else\ndb 2\n%endif\n'
+  '%ifusable nope\ndb 3\n%else\ndb 4\n%endif\n'
+  '%ifusing fp\ndb 5\n%else\ndb 6\n%endif\n'
+  '%use "FP"\n%ifusing fp\ndb 7\n%else\ndb 8\n%endif\n'
+  'db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)\n')
+c('5.7', 'using-negated',
+  'bits 16\n%ifnusable nope\ndb 1\n%else\ndb 2\n%endif\n'
+  '%ifnusing nope\ndb 3\n%else\ndb 4\n%endif\n'
+  '%ifusable fp\ndb 5\n%elifusable nope\ndb 6\n%else\ndb 7\n%endif\n'
+  'db %isnusable(nope), %isnusing(nope)\n')
 
 # ---- 5.8 %rep -----------------------------------------------------------
 c('5.8', 'rep-exitrep', 'bits 16\n%rep 5\n db 1\n %exitrep\n db 2\n%endrep\n')
@@ -267,6 +280,31 @@ c('6.x', 'stdmac-sect-value', 'bits 16\nsection .data\ndb 1\n'
 # ---- 7.x 标准宏包 -----------------------------------------------------
 for p in ['altreg', 'smartalign', 'fp', 'ifunc', 'masm', 'vtern']:
     c('7.x', 'use-' + p, 'bits 16\n%%use %s\ndb 1\n' % p)
+# 功能用例：只验证「包能加载」会让空包蒙混过关，下面每条都用包里的宏或
+# 语义产出真实字节（TC-117 任务卡的验收项）。
+c('7.x', 'use-altreg-regs', 'bits 64\n%use altreg\n'
+  'mov r0l, r3h\nmov r8l, r9b\nmov r0, r7\n')
+c('7.x', 'use-smartalign-pad', 'bits 16\n%use smartalign\n'
+  'db 1\nalign 4\ndb 2\nalign 16\ndb 3\n')
+c('7.x', 'use-fp-values', 'bits 64\n%use fp\n'
+  'db float8(1.5), float8(-2.0)\ndw float16(1.5), bfloat16(1.5)\n'
+  'dd float32(1.5), float32(Inf), float32(NaN), float32(SNaN)\n'
+  'dq float64(1.5), float64(-0.0)\n'
+  'bf16 -3.1415, NaN, 2000.0, +Inf\n')
+c('7.x', 'use-ifunc-values', 'bits 64\n%use ifunc\n'
+  'dd ilog2(8), ilog2e(16), ilog2f(10), ilog2c(10)\n'
+  'dd ilog2w(8), ilog2fw(10), ilog2cw(10)\n')
+c('7.x', 'use-masm-ptr', 'bits 32\n%use masm\n'
+  'foo dd 1\nmov eax, dword ptr foo\nmov eax, dword ptr flat:foo\n'
+  'mov eax, offset foo\nmov eax, foo\nfld tbyte [foo]\n')
+c('7.x', 'use-vtern-immediate', 'bits 64\n%use vtern\n'
+  'vpternlogd xmm1, xmm2, xmm3, 0xaa\n'
+  'vpternlogq ymm1, ymm2, ymm3, 0xcc\n')
+c('7.x', 'use-package-macros', 'bits 16\n%use fp\n'
+  '%ifdef __?USE_FP?__\ndb 1\n%else\ndb 2\n%endif\n'
+  '%ifdef __USE_FP__\ndb 3\n%else\ndb 4\n%endif\n'
+  '%ifdef __?USEFP?__\ndb 5\n%else\ndb 6\n%endif\n')
+c('7.x', 'use-unknown-package', 'bits 16\n%use nope\ndb 1\n')
 
 # 期望标签：未登记者按 `same` 判。gap/diff 的字符串写清原因，便于与报告
 # docs/comparison/nasm-macro-gap-2026-11.md §3 的分块对照；修好一条就把
@@ -283,9 +321,8 @@ EXPECT = {
     #    `%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`、
     #    默认值补齐口径）
     # -- 5.7 条件汇编 --（TC-114 补齐 %ifdirective/%iffile 与 %is*() 对应项；
-    #    %ifusable/%ifusing 依赖 %use，随 TC-117 落地，ADR-0078 D1）
-    'ifusable': 'gap:`%ifusable` 依赖 `%use`（TC-117）',
-    'ifusing': 'gap:`%ifusing` 依赖 `%use`（TC-117）',
+    #    TC-117 补齐 %ifusable/%ifusing 及四个否定/elif 形态，ADR-0078 D1、
+    #    ADR-0081 D3）
     # -- 5.10 上下文栈 --（TC-115 补齐 `%$`/`%$$`、`%pop NAME`、匿名 push）
     # -- 5.11 栈帧 --（TC-115 补齐 `%stacksize`/`%arg`/`%local NAME:SIZE`）
     # -- 5.12 用户诊断 --（TC-114 补齐 %note：只进清单）
@@ -294,13 +331,9 @@ EXPECT = {
     # -- 5.14 其他 --（TC-114 补齐 %line）
     # -- 6.x 标准宏 --（TC-116 已补齐：24 个内置宏、`struc NAME, base`、
     #    `alignb`、`sectalign`；新增 4 条钉值用例）
-    # -- 7.x 标准宏包 --
-    'use-altreg': 'gap:`%use` 与 altreg 宏包未实现（PP070）',
-    'use-smartalign': 'gap:`%use` 与 smartalign 宏包未实现（PP070）',
-    'use-fp': 'gap:`%use` 与 fp 宏包未实现（PP070）',
-    'use-ifunc': 'gap:`%use` 与 ifunc 宏包未实现（PP070）',
-    'use-masm': 'gap:`%use` 与 masm 宏包未实现（PP070）',
-    'use-vtern': 'gap:`%use` 与 vtern 宏包未实现（PP070）',
+    # -- 7.x 标准宏包 --（TC-117 六个包全部落地；两侧都拒的未知包按
+    #    nasm_err 登记，防的是「静默装上一个假包」）
+    'use-unknown-package': 'nasm_err',
 }
 
 

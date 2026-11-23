@@ -2137,6 +2137,39 @@ static void run_tests(void) {
     run_err("%push f\n%local t:dword\ndb 1\n%pop\n", "db 1\n",
             "%local needs %$localsize defined by %assign in the current "
             "context", 1);
+
+    /* ---- 标准宏包 `%use` 与能力谓词（ADR-0081 / TC-117） ---- */
+
+    /* 包源码的输出被丢弃，但宏定义副作用留下；加载本身也不发告警 */
+    run_ok("%use fp\n%ifdef float8\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    /* macros.pl 的别名少一个下划线：USE_FP 真、USE_FP（无内嵌下划线）假。
+     * `%ifdef` 必须跟着别名走到目标，目标未定义就算假（不是「别名存在即真」）。 */
+    run_ok("%use fp\n"
+           "%ifdef __?USE_FP?__\ndb 1\n%else\ndb 2\n%endif\n"
+           "%ifdef __USE_FP__\ndb 3\n%else\ndb 4\n%endif\n",
+           "db 1\ndb 4\n");
+    /* usable 看包表（未加载也为真），using 只看加载状态 */
+    run_ok("%ifusable fp\ndb 1\n%else\ndb 2\n%endif\n"
+           "%ifusing fp\ndb 3\n%else\ndb 4\n%endif\n"
+           "%use fp\n%ifusing fp\ndb 5\n%endif\n",
+           "db 1\ndb 4\ndb 5\n");
+    run_err("%use nope\ndb 1\n", "db 1\n",
+            "unknown `%use' package: `nope'", 1);
+
+    /* `%[...]` 紧贴在标识符两侧要先粘成完整名字再展开（smartalign 依赖） */
+    run_ok("%define N 16\n%define FOO_16 7\ndb FOO_%[N]\n", "db 7\n");
+    /* smartalign 的 `%assign` 在汇编前就要 `$`/`$$`：bin 模型下 `$$` = 0 */
+    run_ok("%use smartalign\ndb 1\n%assign X ($-$$)\ndb X\n", "db 1\ndb 1\n");
+    /* `%?` 自名带不展开标记：`vtern` 能调到同名真指令而不是递归进宏 */
+    run_ok("%use vtern\nvpternlogd xmm1,xmm2,xmm3,0xaa\n",
+           "  vpternlogd xmm1,xmm2,xmm3,(0xaa)\n");
+    /* MASM 包的 `ptr` 只在包加载后改写，`flat:` 前缀被吞掉 */
+    run_ok("%use masm\nmov eax, dword ptr foo\n",
+           "mov eax, dword [foo]\n");
+    /* 两个带参内建：floatize 出整数位模式，ilog2 出 log2 值 */
+    run_ok("%use fp\ndb float8(1.5), float8(-2.0)\ndw float16(1.5)\n",
+           "db 60, 192\ndw 15872\n");
+    run_ok("%use ifunc\ndd ilog2(8), ilog2e(16)\n", "dd (3), (4)\n");
 }
 
 TEST_MAIN()

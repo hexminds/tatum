@@ -261,9 +261,12 @@ static bool scan_ident(Lexer *lx, LangTokVec *out) {
     const char *s = lx->p;
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
+    /* `..@N.name` 是预处理器产出的全局局部标号，tatum 方言也要整体吞掉；
+     * 否则这里以零长度返回、外层指针不动，会原地死循环。 */
+    bool nasm_chars = lx->nasm || (s[0] == '.' && s[1] == '.');
 
-    while (lx->nasm ? is_nasm_id_char((unsigned char)*lx->p)
-                    : is_id_char((unsigned char)*lx->p)) {
+    while (nasm_chars ? is_nasm_id_char((unsigned char)*lx->p)
+                      : is_id_char((unsigned char)*lx->p)) {
         lx->p++;
     }
     push_tok(lx, out, LANG_TOK_IDENT, s, (size_t)(lx->p - s), line, col);
@@ -577,9 +580,11 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
             continue;
         }
 
-        /* NASM 方言：`..` 开头的标识符（`..start`、pp 产出的 `..@6.bs`）
-         * 整体扫描；`0..5` 这类区间后面跟数字，不进这里。 */
-        if (lx.nasm && c == '.' && lx.p[1] == '.' &&
+        /* `..` 开头的标识符（`..start`、pp 产出的 `..@6.bs`）整体扫描；
+         * 它不只属于 NASM 方言——预处理器在任何方言下都会产出 `..@N.name`
+         * 作为上下文局部标号（TC-117 smartalign）。`0..5` 这类区间以数字
+         * 开头，不进这里。 */
+        if (c == '.' && lx.p[1] == '.' &&
             is_nasm_id_start((unsigned char)lx.p[2])) {
             if (!scan_ident(&lx, out)) {
                 return false;

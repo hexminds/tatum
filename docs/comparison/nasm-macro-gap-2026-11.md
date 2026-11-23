@@ -1,7 +1,7 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.8
+version: 0.9
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -19,16 +19,17 @@ source_of_truth: false
 
 按 NASM 3.02 手册第 5 章（预处理器）、第 6 章（标准宏）、第 7 章（标准宏包）
 逐条建了**探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，见 §2），
-`--syntax=nasm` 下与 `nasm -f bin` 对比。下表是六个快照：**建档时**（130 条）、
+`--syntax=nasm` 下与 `nasm -f bin` 对比。下表是八个快照：**建档时**（130 条）、
 **TC-111 后**（136 条）、**TC-112 后**（142 条）、**TC-113 后**（155 条）、
-**TC-114 后**（161 条）、**TC-115 后**（172 条）、**TC-116 后**（176 条）：
+**TC-114 后**（161 条）、**TC-115 后**（172 条）、**TC-116 后**（176 条）、
+**TC-117 后**（186 条）：
 
-| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | TC-115 后 | TC-116 后 | 含义 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `same` | 38 | 63 | 77 | 117 | 129 | 146 | **166** | 两侧都过且逐字节相同 |
-| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | 13 | **0** | 两侧都过但**字节不同**（用户侧静默发生） |
-| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | **8** | NASM 过、tatum 拒收 |
-| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | 2 | **2** | 两侧都拒（用例本身非法） |
+| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | TC-115 后 | TC-116 后 | TC-117 后 | 含义 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `same` | 38 | 63 | 77 | 117 | 129 | 146 | 166 | **183** | 两侧都过且逐字节相同 |
+| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | 13 | 0 | **0** | 两侧都过但**字节不同**（用户侧静默发生） |
+| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | 8 | **0** | NASM 过、tatum 拒收 |
+| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | 2 | 2 | **3** | 两侧都拒（用例本身非法） |
 
 TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条 29 same、
 5.4 节 7/7 same）。TC-113 把**预处理器函数**整块清零（5.5 节 39 条 39 same），
@@ -38,8 +39,9 @@ TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条
 `%use`，随 TC-117）。TC-115 把**上下文栈与栈帧**清零（5.10 12/12、
 5.11 7/7）。TC-116 把 **6.x 标准宏整块清零**（17/17 same，13 条静默 `diff`
 与 3 条 `gap` 全部转正，另新增 4 条钉值用例），**`bytes_diff` 归零**。
-剩下的 8 条 `gap` 全部依赖 `%use`：5.7 的 `%ifusable`/`%ifusing` 两条与
-7.x 的六个宏包用例，归 TC-117。
+TC-117 把最后 8 条 `gap` 全部转正：`%use`、六个内嵌宏包与能力谓词落地，
+并补了 10 条功能用例（只验「包能加载」的用例不算数）。`gap` 与 `bytes_diff`
+**双双归零**；新增的 1 条 `nasm_reject` 是未知包负例。
 
 「文档与 NASM 不符」里的 **`struc NAME, base`** 已在 TC-116 修正
 （ADR-0080 D6 勘误 ADR-0074 D8），详见 §6.1。
@@ -64,7 +66,7 @@ python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe \
 python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 ```
 
-**用例表只有一份**：`nasm_macro_matrix.py` 的 `CASES`（142 条，按手册章节
+**用例表只有一份**：`nasm_macro_matrix.py` 的 `CASES`（186 条，按手册章节
 分组），探针 import 它、换个口径复跑同一张表。判定表 `EXPECT` 也在矩阵里——
 探针刻意不判定，这样缺口修好之后可以先看「实际变成什么」再决定改标签。
 
@@ -99,8 +101,10 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 > 5.14 变 3 条 / 3 same**（新增 6 条钉口径的用例、删 7 条登记项）。**TC-115
 > 后 5.10 变 12 条 / 12 same、5.11 变 7 条 / 7 same**（新增 11 条钉口径的
 > 用例、删 6 条登记项）。**TC-116 后 6.x 变 21 条 / 21 same**（新增 4 条
-> 钉值用例、删 16 条登记项）；合计 **176 条 166 same / 0 diff / 8 gap /
-> 2 nasm_err**，`diff` 归零。逐条现状以
+> 钉值用例、删 16 条登记项）；**TC-117 后 7.x 变 14 条 / 14 same**（六包
+> 加载 + 六包功能 + 包宏名 + 未知包负例），5.7 变 13 条 / 13 same，合计
+> **186 条 183 same / 0 diff / 0 gap / 3 nasm_err**，`diff` 与 `gap` 均归零。
+> 逐条现状以
 > `nasm_macro_matrix.py` 的 `CASES` + `EXPECT` 为准（本报告是快照，
 > 不当真相）。
 
@@ -218,7 +222,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 | --- | --- | --- |
 | `%ifdirective`（测指令/伪指令是否存在） | `PP070` | `same`（回答 tatum 自己的能力，见 ADR-0078 D2） |
 | `%iffile`（文件可读） | `PP070` | `same`（必须引号串、不搜 include 路径） |
-| `%ifusable` / `%ifusing`（宏包可用/已用） | `PP070` | `gap`（依赖 `%use`，归 TC-117） |
+| `%ifusable` / `%ifusing`（宏包可用/已用） | `PP070` | `same`（TC-117：`usable` 看包表、`using` 看加载状态） |
 | `%note`（只进清单文件） | `PP070` | `same`（只进预处理清单，汇编清单不渲染） |
 | `%pragma`（`ignore`/`preproc`/`limit`/`asm`/`list`/`output`…） | `PP070` | `same`（未知命名空间静默；`limit` 生效） |
 | `%line n[+m] [file]` | `PP070` | `same`（只改报告） |
@@ -227,7 +231,8 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 
 `%ifdirective` 与 NASM 的差异**不是缺口**：它回答的是「本实现支持什么」，
 所以 `align`/`struc` 族 tatum 答 1（NASM 答 0，那边是 stdmac 宏）、
-`dt`/`incbin`/`%use` tatum 答 0（未实现）。完整对照表在 ADR-0078 D2。
+`%use` 从 TC-117 起答 1（两边一致），`dt`/`incbin` 仍答 0（未实现）。
+完整对照表在 ADR-0078 D2（该表的 `%use` 行是当时快照）。
 
 ### 5.6 上下文栈与栈帧（5.10 / 5.11，6 条，TC-115 已清零）
 
@@ -270,12 +275,18 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 
 `align N, db 0x90` 仍一致。
 
-### 5.8 标准宏包（第 7 章，6 条）
+### 5.8 标准宏包（第 7 章，TC-117 已清零）
 
-`%use` 未实现（`PP070`），因此六个包全部不可用：`altreg`（别名寄存器）、
+建档时 `%use` 未实现（`PP070`），六个包全部不可用：`altreg`（别名寄存器）、
 `smartalign`（更聪明的 `ALIGN` + `ALIGNMODE`）、`fp`（`float8/16/32/64`、
 `Inf`/`NaN`/`bf16`）、`ifunc`（`ilog2*`）、`masm`（`PTR`/`SEGMENT`/`PROC`/
 `TBYTE`/`FLAT`/`OFFSET`）、`vtern`（`VPTERNLOG` 立即数助手）。
+
+**2026-11-23 已修（TC-117 / ADR-0081）**：六个包编进二进制，按 NASM 的包名
+查表加载；能力谓词按包表/加载状态判定。7.x 现有 14 条用例：6 条加载、
+6 条功能、1 条 `__?USE…?__` 宏名探测、1 条未知包负例，全部与 NASM 一致。
+落地时还顺带补了三处前置缺口——相邻 `%[...]` 粘贴、预处理器里的 `$`/`$$`
+替换、`..@N.name` 局部标号在 tatum 方言的整记号扫描（§2.4 / D9–D11）。
 
 ## 6. 三处「文档与实现不符」
 
@@ -365,7 +376,7 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 | **TC-114** | 条件与杂项（**已完成 2026-11-23**）：`%ifdirective`/`%iffile` 及 `%is*()` 对应项、`%note`、`%pragma`（含 `limit`）、`%line`、`%!` 引号形态。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 diff，ADR-0078 D1） | 5.7、5.12–5.14 | 110 | `src/preproc.c` |
 | **TC-115** | **已完成**（ADR-0079）：`%$`/`%$$` 标签与宏、`%pop name`、匿名上下文、`%stacksize`/`%arg`/`%local NAME:SIZE` | 5.10、5.11 | 111 | `src/preproc.c` |
 | **TC-116** | **已完成**（ADR-0080）：27 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign`；6.x 17/17 same，`diff` 清零 | 6.1–6.15 | 111 | `src/preproc.c`、`src/lang_asm.c`、`src/diag_codes.def` |
-| **TC-117** | 标准宏包（第 7 章）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及**随 `%use` 一起才能成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`** | 7.1–7.6 | 112、113、114 | `src/preproc.c`（内嵌包源） |
+| **TC-117** | **已完成（ADR-0081）**：标准宏包（第 7 章）——`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及**随 `%use` 一起才能成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`**；7.x 14/14、`gap` 归零 | 7.1–7.6 | 112、113、114 | `src/preproc.c`、`src/nasm_use_pkgs.h`、`src/lang_lexer.c` |
 
 ### 8.1 各卡的完成判据
 
@@ -383,7 +394,7 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 
 ```
 TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数，已完成）
-      → TC-113（已完成） → TC-114（已完成） → TC-115（已完成） → TC-116（已完成） → TC-117
+      → TC-113（已完成） → TC-114（已完成） → TC-115（已完成） → TC-116（已完成） → TC-117（已完成）
 ```
 
 - **110 必须最先**：没有 EXPECT 表，后续七卡每改一处都可能把别的行从 `same`
@@ -393,9 +404,10 @@ TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数�
   反馈周期，可与 112 互换。
 - **116 里的 `struc` 修正**要单独占一个提交并在 ADR-0074 补勘误——它是**已发布
   结论的否定**，不能混在「新增标准宏」里静默改掉。
-- **117 最后**：`fp` 包依赖函数式 `__?float32?__`（TC-116 的内置宏），
-  `smartalign` 依赖 `%if`/`%assign` 的稳定行为，`masm` 依赖 `[seg:addr]` 与
-  `default rel`（后者本身还在 §4.2 的缺口表里）。
+- **117 最后**：落地后确认 `fp` 依赖的是 `floatize` 内建 token（本卡随包补齐），
+  不是 TC-116 的普通 `__?float32?__`；`smartalign` 依赖相邻 `%[...]` 与
+  `$`/`$$` 的预处理期求值；`masm` 里的 `default rel` 只在包加载时被吞掉，
+  用户侧仍未实现（§4.2 的原判断保留为历史记录，结论由 ADR-0081 取代）。
 
 ## 9. 明确不做与延后
 

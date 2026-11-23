@@ -210,6 +210,7 @@ static void push_tok(TokVec *out, TokKind kind, const char *s, size_t n,
     }
     t.index = 0;
     t.keep = keep;
+    t.no_expand = false;
     tv_push(out, t);
 }
 

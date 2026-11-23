@@ -241,6 +241,12 @@ DIAG_CODE(PP094, error, %stacksize 缺少或非法的栈模型)
 DIAG_CODE(PP095, error, %arg/%local 的变量声明缺名字、缺冒号或缺类型)
 DIAG_CODE(PP096, error, %arg/%local 的类型不是尺寸名)
 DIAG_CODE(PP097, error, %local 需要当前上下文已用 %assign 定义 %$localsize)
+DIAG_CODE(PP098, error, %use 或宏包能力谓词缺少包名)
+DIAG_CODE(PP099, error, 未知的标准宏包名)
+DIAG_CODE(PP100, warning, %use 或宏包能力谓词的行尾多余记号被忽略)
+DIAG_CODE(PP101, error, 浮点转换函数的实参不是浮点常量或特殊记号)
+DIAG_CODE(PP102, error, ilog2e 的实参不是 2 的幂)
+DIAG_CODE(PP103, warning, ilog2w 或 ilog2cw 的实参不是 2 的幂)
 
 /* ---------------- AS：汇编与编码 ---------------- */
 DIAG_CODE(AS001, error, 标签名与寄存器同名（该标签定义后永远引用不到）)

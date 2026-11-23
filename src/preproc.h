@@ -12,6 +12,7 @@
 
 /* 内置默认上限见 tatum.h 的 TATUM_DEFAULT_MAX_*（可由配置键
  * max-depth/max-include/max-rep 与命令行覆盖） */
+#define TATUM_USE_PKG_COUNT 6
 
 struct CondFrame;
 struct MacroFrame;
@@ -75,6 +76,14 @@ typedef struct {
     const char *ofmt;    /* 输出格式名（"bin"/"elf64"…，`__?OUTPUT_FORMAT?__`） */
     int     pass;        /* `__?PASS?__`：3 = 只预处理，2 = 终趟 */
     char   *sect;        /* 当前节名（`__?SECT?__`），默认 ".text" */
+    /* smartalign 的宏体在 `%assign` 里要求 `$`/`$$` 的当前值（ADR-0081 D7）。
+     * 只在加载 smartalign 后由输出语句做轻量记账，普通路径不用。 */
+    int64_t loc;
+    /* 标准宏包（ADR-0081）：每个包一个加载标志；masm_loaded 打开
+     * MASM `ptr`/`flat` 的记号改写，避免影响通用路径。 */
+    bool    use_loaded[TATUM_USE_PKG_COUNT];
+    bool    masm_loaded;
+    bool    loading_package; /* 正在执行内嵌包源码：NASM 对 %unmacro 未定义不告警 */
     /* 行标记（--line-markers） */
     bool    line_markers;
     bool    have_last_marker;

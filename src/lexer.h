@@ -31,6 +31,7 @@ typedef struct {
     char   *ws;        /* 前面的原始空白文本（preserve 渲染模式使用；可为 NULL） */
     int     index;     /* 仅 TK_PARAM 使用 */
     int     keep;      /* 仅行/块注释：非 0 表示原文透传到输出 */
+    bool    no_expand; /* 非 0：本记号不得再作为宏名展开（`%?` 自名用） */
 } Tok;
 
 typedef struct {

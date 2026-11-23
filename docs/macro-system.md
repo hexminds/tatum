@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -495,7 +495,7 @@ NASM 同名同义同默认值：
 %ifdirective %define     ; 1
 %ifdirective db          ; 1（汇编伪指令，裸名）
 %ifdirective mov         ; 0（指令不是伪指令）
-%ifdirective %use        ; 0（tatum 还没有 %use，TC-117）
+%ifdirective %use        ; 1（TC-117 起 %use 已实现）
 %ifdirective align       ; 1（tatum 把它当伪指令；NASM 里是 stdmac 宏，答 0）
 ```
 
@@ -623,6 +623,44 @@ sectalign 16         ; 单调抬节对齐、不生成字节；on/off 只切标�
 
 `alignb` 复用 `align` 的参数校验（`AS132`–`AS136`）；`sectalign` 的对齐值
 缺失、非常量或不是 2 的正幂报 `AS248`。
+
+### 3.13 标准宏包 `%use`（ADR-0081，TC-117）
+
+`%use <包名>` 加载 NASM 3.02 的六个内嵌宏包；包名大小写不敏感，可裸写
+或带引号。**包源码编进二进制**，`-I` 指目录也不会改成从文件加载，这点是
+有意与 `%include` 区分的。重复加载无副作用；未知包报 `PP099`。
+
+| 包 | 典型用法 | 额外说明 |
+| --- | --- | --- |
+| `altreg` | `mov r0l, r3h` | 数字寄存器别名 |
+| `smartalign` | `align 16` | 覆盖内置 `align`，按模式生成多字节 nop |
+| `fp` | `dd float32(1.5), float32(Inf)` | `floatize` 出整数位模式；`bf16` 多行宏 |
+| `ifunc` | `dd ilog2(8)` | `ilog2e/w/f/c` 四种非 2 幂口径 |
+| `masm` | `mov eax, dword ptr foo` | 吞掉 `flat:`；用户侧 `default rel` 仍不支持 |
+| `vtern` | `vpternlogd xmm1,xmm2,xmm3,0xaa` | `%?` 自名调同名真指令，不递归 |
+
+能力谓词按**包表**与**本文件加载状态**判定，不按宏是否定义：
+
+```
+%ifusable fp        ; 1（这个版本有 fp 包）
+%ifusing  fp        ; 0（本文件还没 %use）
+%use fp
+%ifusing  fp        ; 1
+db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)   ; 1,0,1,0
+```
+
+否定/elif 形态 `%ifnusable`/`%ifnusing`/`%elifusable`/`%elifnusing` 与
+函数形态 `%isnusable()`/`%isnusing()` 同源。包源码里的非定义行不进 `-E`
+输出，也不进清单；`%unmacro`/`%unimacro` 在加载期间对未定义静默。
+
+`macros.pl` 注入的 `__USE_<PKG>__` 别名目标少一个下划线，这是 NASM 自身的
+笔误：跟着它做，`%use fp` 后 `%ifdef __?USE_FP?__` 为真、`__USE_FP__` 为假。
+不要「顺手修好」，否则会静默改用户分支。
+
+`smartalign` 的 `%[...]` 紧贴标识符（如 `__?ALIGN_%[__?BITS?__]BIT_GROUP?__`）
+按「先粘成完整名字再展开」处理；`%assign` 在汇编前就能读到 `$`/`$$`，
+其中 `$$` 在 bin 平面模型下为 0。预处理器产出的 `..@N.name` 局部标号在
+两种方言下都整体扫描，不会因零长度记号卡死词法循环。
 
 ## 4. 多行宏
 
