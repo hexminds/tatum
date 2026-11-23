@@ -3460,6 +3460,38 @@ static void run_tests(void) {
         asm_fail_msg_opt("bits 16\nsectalign 3\n", &aopt, "not power of two");
     }
 
+    /* NASM bin 多节按节对齐拼接（ADR-0082 / TC-118）。 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        const unsigned char base[] = {0x11, 0, 0, 0, 0xAA};
+        asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
+                   "section .data\ndb 0xAA\n", &aopt, base, sizeof base);
+        const unsigned char align16[] = {
+            0x11, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0xAA
+        };
+        asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
+                   "section .data align=16\ndb 0xAA\n",
+                   &aopt, align16, sizeof align16);
+        asm_ok_opt("bits 32\nsection .data\ndb 0xAA\n"
+                   "section .text\ndb 0x11\n", &aopt, base, sizeof base);
+        asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
+                   "section .empty\nsection .data\ndb 0xAA\n",
+                   &aopt, base, sizeof base);
+        asm_ok_opt("bits 32\nsection .text\ndb 0x11\n"
+                   "section .bss\nresb 3\n"
+                   "section .data\ndb 0xAA\n", &aopt, base, sizeof base);
+        const unsigned char org3[] = {0x11, 0xAA};
+        asm_ok_opt("bits 32\norg 3\nsection .text\ndb 0x11\n"
+                   "section .data\ndb 0xAA\n", &aopt, org3, sizeof org3);
+        /* tatum 方言仍紧排，不受 NASM 节对齐影响。 */
+        const unsigned char tight[] = {0x11, 0xAA};
+        asm_ok("bits 32\nsection .text\ndb 0x11\n"
+               "section .data\ndb 0xAA\n", tight, sizeof tight);
+    }
+
     /* resb/resw/resd/resq：预留零字节，数量必须第一趟可确定 */
     {
         const unsigned char w[] = {0, 0, 0};

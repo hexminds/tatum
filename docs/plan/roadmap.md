@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.78
+version: 0.79
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -662,8 +662,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     117 最后（实际落地时确认 `fp` 依赖本卡新增的 `floatize` 内建 token；
     `masm` 包里的 `default rel` 仅在加载时吞掉，用户侧仍未实现，§4.2 的
     缺口表不变）。
-  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`-f bin` 多节对齐填充
-    （矩阵已用 `diff:bin-section-align` 钉住）、`default rel|abs`、
+  - **已补的兼容缺口（TC-118 / ADR-0082）**：`-f bin` 多节对齐填充，
+    `diff:bin-section-align` 已消除；语法矩阵保留显式对齐、节序、`org`、
+    空节与 `.bss` 正例防漂移。
+  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`default rel|abs`、
     `[es:di]` 括号内段超越、`incbin`、`global sym` 于 `-f bin`（NASM 接受且
     忽略无类型形式、拒绝带类型形式）、`db`/`dw` 的 8/16 位浮点（3.02 是
     e4m3 与 half）。这些与宏层并行，不占 TC-110～117 的号。

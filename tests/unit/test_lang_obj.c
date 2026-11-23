@@ -76,6 +76,59 @@ static void test_bin_writer_empty(void) {
     CHECK(1);
 }
 
+/* ADR-0082 D4：bin writer 的节间零填充、空节与 nobits 口径。 */
+static void test_bin_writer_nasm_section_align(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    obj.bin_section_align = true;
+    int s0 = lang_obj_add_section(&obj, ".text");
+    int s1 = lang_obj_add_section(&obj, ".empty");
+    int s2 = lang_obj_add_section(&obj, ".bss");
+    int s3 = lang_obj_add_section(&obj, ".data");
+    obj.secs[s0].align = 4;
+    obj.secs[s0].size = 1;
+    sbuf_putc(&obj.secs[s0].bytes, 0x11);
+    obj.secs[s1].align = 4;
+    obj.secs[s1].size = 0;
+    obj.secs[s2].type = LANG_SEC_NOBITS;
+    obj.secs[s2].align = 4;
+    obj.secs[s2].size = 3;
+    obj.secs[s3].align = 16;
+    obj.secs[s3].size = 1;
+    sbuf_putc(&obj.secs[s3].bytes, 0xAA);
+
+    SBuf out;
+    sbuf_init(&out);
+    lang_obj_write_bin(&obj, &out);
+    CHECK_I64(out.len, 17);
+    CHECK_I64((unsigned char)out.data[0], 0x11);
+    for (size_t i = 1; i < 16; i++) {
+        CHECK_I64((unsigned char)out.data[i], 0);
+    }
+    CHECK_I64((unsigned char)out.data[16], 0xAA);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+
+    /* org 不写进文件，只作对齐基准：org 3 + 两个默认 align=4 的节 */
+    lang_obj_init(&obj);
+    obj.bin_section_align = true;
+    obj.org_base = 3;
+    s0 = lang_obj_add_section(&obj, ".text");
+    s1 = lang_obj_add_section(&obj, ".data");
+    obj.secs[s0].align = 4;
+    obj.secs[s0].size = 1;
+    sbuf_putc(&obj.secs[s0].bytes, 1);
+    obj.secs[s1].align = 4;
+    obj.secs[s1].size = 1;
+    sbuf_putc(&obj.secs[s1].bytes, 2);
+    sbuf_init(&out);
+    lang_obj_write_bin(&obj, &out);
+    CHECK_I64(out.len, 2);
+    CHECK(memcmp(out.data, "\x01\x02", 2) == 0);
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 /* ---------- 全链路 harness：lex -> parse -> exec -> assemble ---------- */
 
 /* 汇编源码为 LangObj；aopt 为 NULL 时默认 bin。 */
@@ -1779,6 +1832,7 @@ static void test_obj32_errors(void) {
 static void run_tests(void) {
     test_bin_writer_concat();
     test_bin_writer_empty();
+    test_bin_writer_nasm_section_align();
     test_global_extern_basic();
     test_global_extern_errors();
     test_section_attrs();

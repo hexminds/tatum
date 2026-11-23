@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.176
+version: 0.177
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -8258,3 +8258,44 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `EXPECT` 登记 | 10 | **3** |
 | 诊断码 / 覆盖 | 473 / 743 | **479 / 754** |
 | ADR | 80 | **81** |
+
+## 2026-11-23T19:14:09+08:00 TC-118：`-f bin` 多节按 NASM 对齐拼接
+
+- **提交**：随 TC-118 提交（哈希见 `git log`）。
+- **修改内容**：只给 `--syntax=nasm -f bin` 补 NASM 的节间零填充：预建空
+  `.text`、新节按首现序，默认节对齐 4、显式 `align=` 生效、`.bss` 为
+  nobits；`LangObj` 带 `bin_section_align` / `org_base`，bin writer 区分
+  文件游标与布局游标，空节推进布局但不写字节。tatum 方言与所有对象格式
+  的既有字节不变。
+- **修改范围**：`src/lang_asm.c`、`src/lang_obj.c/.h`、
+  `tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_obj.c`、
+  `tests/unit/test_lang_asm.c`、ADR-0074/0082、ADR 索引、路线图与状态文档。
+- **新增测试**：语法矩阵由 67 → **73 条**，新增 `bin-section-align1`、
+  `bin-section-align-explicit`、`bin-section-order`、`bin-section-org`、
+  `bin-section-empty`、`bin-section-bss`；`test_lang_obj` 加 writer 直测、
+  `test_lang_asm` 加全链路与 tatum 紧排反例。
+- **执行命令/结果**：本机 18 组 NASM/tatum 取证全部逐字节一致；
+  `nasm_syntax_matrix` **73 条：nasm 通过 64，逐字节相同 59，`EXPECT` 不符 0**，
+  `diff` 归零；Debug `test_lang_obj` 720 checks、`test_lang_asm` 8799 checks
+  通过。其余全量验证结果见提交说明。
+- **遗留问题**：ADR-0074 §4.2 的 `default rel|abs`、括号内段超越、`incbin`
+  等 5 条 `gap` 未动；NASM bin 的 `start=` / `follows=` / `vfollows=`
+  高级节属性仍明确拒收。
+
+关键取证与决策：
+
+- NASM 3.02 `output/outbin.c` 先建默认 `.text`，所以 `.data` 先写时产物仍是
+  `.text` → `.data`；`bin_cleanup()` 把 nobits 节摘出 progbits 链，故 `.bss`
+  不占文件字节，也不推动后续 progbits 的文件偏移。
+- 节间填充由 `fwritezero()` 写零；默认 `align=4`，`org` 给首节起点但不写
+  进文件，只作为对齐基准。`align N` 伪指令填 `0x90`，与节间零填充分开。
+- 零长节要推进**布局游标**而不能推进**文件游标**；writer 因而保留
+  `addr`/`pend` 两个游标，否则中间空节会吞掉后续节的零填充。
+
+| 指标 | TC-117 后 | TC-118 后 |
+| --- | --- | --- |
+| 语法矩阵 | 67 条 52 same / 1 diff / 5 gap | **73 条 59 same / 0 diff / 5 gap** |
+| `diff` 登记 | 1 | **0** |
+| `test_lang_obj` checks | 700 | **720** |
+| `test_lang_asm` checks | 8709 | **8799** |
+| ADR | 81 | **82** |

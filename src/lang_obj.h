@@ -59,6 +59,8 @@ typedef struct {
     LangSecType    type;
     uint32_t       flags;
     uint64_t       align;
+    bool           align_declared; /* 显式写过 `align=`（ADR-0082 D4：
+                                    * nasm bin 首节只有显式对齐才抬 org） */
     uint64_t       size;
     SBuf           bytes;
     LangObjReloc  *relocs;
@@ -92,6 +94,11 @@ typedef struct {
     size_t          n_secs, cap_secs;
     LangObjSym     *syms; /* syms[0] 为 NULL 符号 */
     size_t          n_syms, cap_syms;
+    /* ADR-0082 D4：仅 `--syntax=nasm -f bin` 时由 lang_asm 置位。writer
+     * 按节对齐写零填充；其余情况保持原有紧排。org_base 只参与对齐基准，
+     * 不改变产物前缀（NASM 的 org 不写进文件）。 */
+    bool            bin_section_align;
+    uint64_t        org_base;
 } LangObj;
 
 void lang_obj_init(LangObj *obj);

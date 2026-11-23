@@ -68,9 +68,15 @@ CASES = [
     ('underscore-digits', 'bits 16\ndw 1_000\n'),
     ('section-align', 'bits 64\nsection .text align=16\ndb 1\n'),
     ('section-plain', 'bits 64\nsection .text\ndb 1\n'),
-    # `-f bin` 里 NASM 按节把每个节对齐（默认 4）后才拼接，tatum 直接紧排。
-    # 与 struc 无关，是 bin 后端的老账，登记成 diff 而不是一并混进 struc 用例。
+    # `-f bin` 多节拼接按 NASM 的节属性对齐（默认 4、零填充）；TC-118 已修。
+    # 其余用例分别钉住显式 align、节序、org 基准、空节与 nobits 的口径。
     ('bin-section-align', 'bits 32\nsection .text\ndb 0x11\nsection .data\ndb 0xAA\n'),
+    ('bin-section-align1', 'bits 32\nsection .text align=1\ndb 0x11\nsection .data align=1\ndb 0xAA\n'),
+    ('bin-section-align-explicit', 'bits 32\nsection .text\ndb 0x11\nsection .data align=16\ndb 0xAA\n'),
+    ('bin-section-order', 'bits 32\nsection .data\ndb 0xAA\nsection .text\ndb 0x11\n'),
+    ('bin-section-org', 'bits 32\norg 3\nsection .text\ndb 0x11\nsection .data\ndb 0xAA\n'),
+    ('bin-section-empty', 'bits 32\nsection .text\ndb 0x11\nsection .empty\nsection .data\ndb 0xAA\n'),
+    ('bin-section-bss', 'bits 32\nsection .text\ndb 0x11\nsection .bss\nresb 3\nsection .data\ndb 0xAA\n'),
     ('global-type', 'bits 64\nsection .text\nglobal _start:function\n_start:\n    ret\n'),
     ('extern', 'bits 64\nextern puts\nsection .text\n    call puts\n'),
     ('common', 'bits 64\ncommon buf 64:64\n'),
@@ -132,7 +138,6 @@ EXPECT = {
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
     'brackets-seg': 'gap:[es:di] 括号内段超越未支持（AS029）',
     'incbin': 'gap:incbin 未实现',
-    'bin-section-align': 'diff:-f bin 多节时 NASM 按节对齐填充（默认 4），tatum 紧排',
     # 这几种写法 NASM 在 -f bin 下自己就拒绝（二进格式没有符号类型与外部引用；
     # struc 只收一个名字、struc 里不能发字节、at/iend 必须在 istruc 内），
     # 两侧都必须报错，故登记为 nasm_err 而不是 gap。

@@ -43,6 +43,7 @@ typedef struct {
     uint64_t    attr_align;      /* align 伪指令声明的对齐（2 的幂） */
     uint64_t    max_align;       /* 节内最大数据/指令对齐 */
     bool        attrs_declared;  /* 是否显式声明过节属性 */
+    bool        align_declared;  /* 是否显式声明过 `align=`（ADR-0082 D4） */
     AsmReloc   *relocs;          /* 重定位表 */
     size_t      n_relocs, cap_relocs;
 } Section;
@@ -386,14 +387,27 @@ static int sec_ensure(Asm *a, const char *name) {
         s->type = stype;
         s->flags = sflags;
         s->attr_align = salign;
+    } else if (a->nasm) {
+        /* ADR-0082 D2/D3：NASM bin 的初始 .text 与按需节有自己的默认
+         * 属性——默认对齐 4，.bss 是 nobits（不写进文件）。 */
+        s->type = strcmp(name, ".bss") == 0 ? LANG_SEC_NOBITS
+                                            : LANG_SEC_PROGBITS;
+        s->flags = ELF64_SHF_ALLOC;
+        if (strcmp(name, ".data") == 0 || strcmp(name, ".bss") == 0) {
+            s->flags |= ELF64_SHF_WRITE;
+        } else if (strcmp(name, ".text") == 0) {
+            s->flags |= ELF64_SHF_EXECINSTR;
+        }
+        s->attr_align = 4;
     } else {
-        /* bin 模式无节属性：保持 flat binary 的旧行为（全 progbits）。 */
+        /* tatum 方言的 bin 模式无节属性：保持 flat binary 旧行为。 */
         s->type = LANG_SEC_PROGBITS;
         s->flags = ELF64_SHF_ALLOC;
         s->attr_align = 1;
     }
     s->max_align = 1;
     s->attrs_declared = false;
+    s->align_declared = false;
     s->relocs = NULL;
     s->n_relocs = s->cap_relocs = 0;
     return (int)a->n_secs++;
@@ -8307,10 +8321,24 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     uint32_t    aflags;
     uint64_t    aalign;
     sec_default_attrs(name, &atype, &aflags, &aalign);
+    if (a->nasm && a->format == LANG_FMT_BIN) {
+        /* ADR-0082 D3：NASM bin 的节默认对齐恒为 4，不再用对象格式的
+         * `.text`=16 / `.data`=8；`.bss` 仍为 nobits。 */
+        atype = strcmp(name, ".bss") == 0 ? LANG_SEC_NOBITS
+                                          : LANG_SEC_PROGBITS;
+        aflags = ELF64_SHF_ALLOC;
+        if (strcmp(name, ".data") == 0 || strcmp(name, ".bss") == 0) {
+            aflags |= ELF64_SHF_WRITE;
+        } else if (strcmp(name, ".text") == 0) {
+            aflags |= ELF64_SHF_EXECINSTR;
+        }
+        aalign = 4;
+    }
     bool has_attrs = body < n && is_punct(&v[body], "(");
     bool attrs_nasm = false;
+    bool align_declared = false;
     /* NASM 的属性写法是空格分隔、无括号：`section .text align=16 progbits`
-     * （ADR-0074 D3）。bin 格式接受但 align= 暂不生效（ADR-0074 §4）。 */
+     * （ADR-0074 D3）。bin 格式下 `align=` 按 ADR-0082 D3 生效。 */
     if (a->nasm && !has_attrs && body < n) {
         bool seen_type = false, seen_align = false;
         bool seen_exec = false, seen_write = false, seen_alloc = false;
@@ -8365,6 +8393,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
         attrs_nasm = true;
+        align_declared = seen_align;
     }
     if (has_attrs) {
         if (!lang_fmt_is_obj(a->format)) {
@@ -8408,6 +8437,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         if (!ok) {
             return false;
         }
+        align_declared = seen_align;
         if (close + 1 != n) {
             diag_error_c_at("AS152", a->file, v[close + 1].line, v[close + 1].col,
                             "unexpected token after section attributes");
@@ -8419,20 +8449,34 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
 
+    bool nasm_bin = a->nasm && a->format == LANG_FMT_BIN;
     int idx = sec_find(a, name);
     if (idx < 0) {
         idx = sec_ensure(a, name);
-        /* 节属性（含 D5 默认）仅在 elf64 模式生效；bin 模式保持纯切换。 */
-        if (lang_fmt_is_obj(a->format)) {
+        /* 对象格式走 D5 默认；NASM bin 也有自己的默认与显式 align=
+         * （ADR-0082）。tatum 方言 bin 仍是纯切换。 */
+        if (lang_fmt_is_obj(a->format) || nasm_bin) {
             a->secs[idx].type = atype;
             a->secs[idx].flags = aflags;
             a->secs[idx].attr_align = aalign;
             a->secs[idx].attrs_declared = has_attrs || attrs_nasm;
+            a->secs[idx].align_declared = align_declared;
         }
-    } else if ((has_attrs || attrs_nasm) && a->pass == 1) {
-        diag_error_c_at("AS154", a->file, s->line, s->col,
-                        "section '%s' attributes already declared", name);
-        return false;
+    } else if (has_attrs || attrs_nasm) {
+        /* nasm bin 的 .text 在 asm_init 里预建，第一次写 section .text
+         * align=... 是声明属性而不是重复声明；真正的重复仍报 AS154。 */
+        if (a->pass == 1 && (!nasm_bin || a->secs[idx].attrs_declared)) {
+            diag_error_c_at("AS154", a->file, s->line, s->col,
+                            "section '%s' attributes already declared", name);
+            return false;
+        }
+        if (nasm_bin) {
+            a->secs[idx].type = atype;
+            a->secs[idx].flags = aflags;
+            a->secs[idx].attr_align = aalign;
+            a->secs[idx].attrs_declared = true;
+            a->secs[idx].align_declared = align_declared;
+        }
     }
     a->cur = idx;
     return true;
@@ -8475,6 +8519,12 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
      * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
     a->bits = lang_fmt_is_obj32(format) ? 32 : 64;
+    /* ADR-0082 D2：NASM bin 解析器一开始就有空 .text 节，且它是当前节。
+     * 这样「先写 .data 再写 .text」的输出顺序与 NASM 一致；空节不占
+     * 文件字节，单节源码的产物不变。 */
+    if (a->nasm && format == LANG_FMT_BIN) {
+        a->cur = sec_ensure(a, ".text");
+    }
     a->sym_order = NULL;
     a->n_sym_order = 0;
     a->cap_sym_order = 0;
@@ -10025,14 +10075,24 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
 }
 
 static void asm_finalize_obj(Asm *a, LangObj *obj) {
+    obj->bin_section_align = a->nasm && a->format == LANG_FMT_BIN;
+    obj->org_base = obj->bin_section_align ? a->org_base : 0;
     for (size_t k = 0; k < a->n_secs; k++) {
         Section  *s = &a->secs[k];
         int       idx = lang_obj_add_section(obj, s->name);
         LangObjSection *os = &obj->secs[(size_t)idx];
         os->type = s->type;
         os->flags = s->flags;
-        os->align = s->attr_align > s->max_align ? s->attr_align
-                                                 : s->max_align;
+        /* ADR-0082：bin 的节间对齐只认 `section align=`，不把节内
+         * `align N` 伪指令的最大对齐混进来（NASM 的 outbin 也只读
+         * 节属性）；对象格式仍维持 sh_addralign 的既有口径。 */
+        if (obj->bin_section_align) {
+            os->align = s->attr_align;
+        } else {
+            os->align = s->attr_align > s->max_align ? s->attr_align
+                                                     : s->max_align;
+        }
+        os->align_declared = s->align_declared;
         os->size = s->size;
         os->bytes = s->bytes;
         sbuf_init(&s->bytes); /* 所有权移交，asm_dispose 不再释放内容 */

@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -13,7 +13,8 @@ source_of_truth: true
 - **状态**：Accepted（funnyddq 2026-11-23T01:26+08:00 选定「逐字节相同」+
   「`--syntax=nasm`」+「词法 + 基础伪指令先行」。新增语言方言，按
   `process/change-control.md` §5 属 L2；默认方言不变，既有用例零迁移）
-- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71）
+- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；
+  v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐）
 - **影响范围**：`include/tatum/tatum.h`（`syntax` 字段）、`src/cli.c`（`--syntax`）、
   `src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（`equ`、`section` 属性、
   裸内存默认宽度、`align` 填充、`struc` 一族、内存表达式的 NASM 口径）、
@@ -192,14 +193,12 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 - **`..@N.name` 与 `..start`**：整串扫描后，`#for i in 0..5` 里的 `..`
   仍是运算符（后面跟数字，不是标识符字符），但 `0..foo` 这种写法不再成立；
   nasm 模式不支持 `#for` 区间即可，不视为回归。
-- **flat binary 的 `section align=` 暂不生效**：会与 NASM 产生字节差。语料
-  全是对象格式，不受影响；一旦有人用 `-f bin` + `section align=16`，必须
-  先补这一项。
-- **`-f bin` 多节拼接时 NASM 按节对齐（默认 4）填充，tatum 紧排**（TC-109
-  实测新发现，与 `struc` 无关）。例：`.text` 里 1 字节 + `.data` 里 1 字节，
-  NASM 出 `11 00 00 00 aa`，tatum 出 `11 aa`。语料走对象格式不受影响；
-  矩阵里登记为 `diff:bin-section-align`（两侧都过、字节不同），修好之后
-  脚本会要求改标签。
+- **flat binary 的 `section align=` 已按 NASM 语义生效**（TC-118 /
+  ADR-0082）：仅 `--syntax=nasm -f bin` 下按节属性对齐、零填充，空节与
+  nobits 节不写文件；tatum 方言的紧排与对象格式字节不变。
+- **`-f bin` 多节拼接的 `diff:bin-section-align` 已消除**（TC-118）。例：
+  `.text` 里 1 字节 + `.data` 里 1 字节，两侧都出 `11 00 00 00 aa`；
+  矩阵保留显式对齐、节序、`org`、空节与 `.bss` 正例防漂移。
 - **逐字节相同是长尾**：语法接受只是第一步，编码偏好（`mov eax, ebx` 取
   `8B C3` 而非 `89 D8`）、`align` 填充、`push [mem]` 的模式默认宽度、
   重定位加数口径都会造成字节差。判据仍是「语料 + 矩阵两个脚本全绿」，
@@ -208,7 +207,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
 以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，
-单独标出），不假装支持。状态以 2026-11-23（TC-109 收口）实测为准。
+单独标出），不假装支持。状态以 2026-11-23（TC-118 收口）实测为准。
 
 | 项 | NASM 行为 | 当前 tatum | 后续 |
 | --- | --- | --- | --- |
@@ -217,7 +216,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `incbin` | 读入外部文件的字节 | 未实现 | 未排卡 |
 | `global sym:function`（对象格式） | 接受，只改符号类型 | `AS156`（只认符号名列表） | 未排卡；`-f bin` 下两侧都拒，矩阵记为 `nasm_err` |
 | `db`/`dw` 的 8/16 位浮点字面量 | `db 1.5`→`00`、`dw 1.5`→`00 3E`（半精度） | `AS011` | 未排卡（`dd`/`dq` 已支持） |
-| `-f bin` 多节对齐填充 | 按节对齐（默认 4）后拼接 | 紧排 | 见 §4.1 的 `diff:` 登记 |
+| `-f bin` 多节对齐填充 | 按节对齐（默认 4）后拼接 | 已按 ADR-0082 对齐 | TC-118 完成，矩阵保留正例防漂移 |
 | `wrt ..gotpc` 一类 ELF 修饰 | 接受 | 未验证 | 长尾 |
 | `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 无此开关 | 长尾 |
 | `%pragma` | 预处理层伪指令 | 未实现 | 长尾 |
