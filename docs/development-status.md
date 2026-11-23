@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.83
+version: 1.84
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,26 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+75. **2026-11-23 预处理器函数整块补齐，宏矩阵 `same` 77 → 117（TC-113 / ADR-0077）**：
+    手册 5.5 的 26 个函数（`%abs`/`%eval`/`%hex`/`%count`/`%find`/`%ord`/
+    `%strlen`/`%limit`/`%substr`/`%strcat`/`%b2hs`/`%hs2b`/`%chr`/`%num`/`%tok`/
+    `%sel`/`%cond`/`%selbits`/`%null`/`%map`/`%env`/`%realpath`/`%pathsearch`/
+    `%depend`/`%str`）与 `%is*()` 谓词族 26 个一次落地。实现形态是「内建
+    单行宏」：分派挂在 `pp_expand()` 的 `%name` 分支上，实参切分复用
+    `parse_args()`（`{}` 剥离/顶层逗号/括号配平），谓词族直接复用 `%if` 的
+    求值器，不新起一套。
+    三处**静默**偏差顺带修掉（矩阵原先没覆盖，见报告 §6.5）：`%define f(&x)`
+    的 `&` 是「实参展开后**转引号字符串**」而不是「要求展开」（按后者实现会
+    静默把 `'1'` 写成 `1`）；`%ifnum -12` 原先判假（`-12` 是两个记号）；
+    不实现 `%!NAME` 会让 `%strlen(%!X)` 把名字当文本数长度。`%define G(a+)`
+    的贪婪形参同批落地，5.3 节最后一条 `gap` 转 `same`。
+    矩阵 **142 条 77 same / 13 diff / 51 gap** → **155 条 117 same / 13 diff /
+    24 gap**（新增 13 条钉口径与边界、删 27 条登记项），5.5 节 **39 条 39 same**、
+    5.3 节 **31 条 31 same**。诊断码 **453 → 460**（`PP079`–`PP085`）、
+    ADR **76 → 77**、受控文档 **131** 份 / **2490** 处 ID 引用；CTest
+    **280/280**（Debug + Release）、`unit_tests.py` **268**、语料
+    `nasm_corpus_syntax` **71/71**。
 
 74. **2026-11-23 多行宏参数规格对齐 NASM，宏矩阵 `same` 63 → 77（TC-112 / ADR-0076）**：
     5.6 节剩下 8 条 `gap` 一次清零，并在写卡时对拍出**第 9 处**偏差（矩阵

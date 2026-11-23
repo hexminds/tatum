@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -368,7 +368,46 @@ db %str(1, 2)    ; → db `1, 2`
 db %str()        ; → db ``
 ```
 
-### 3.14 预定义宏 `__FILE__` / `__LINE__` / `__COUNTER__`
+### 3.14 预处理器函数 `%name(...)`
+
+```
+%abs(expr)            %eval(expr, ...)      %hex(expr)      %count(args...)
+%find(arg, list...)   %findi(arg, list...)  %strlen(str)    %ord(str[,idx[,len]])
+%limit(name[,which])  %substr(str,start[,len])               %strcat(s, ...)
+%hs2b(hexstr, ...)    %b2hs(str[, sep])     %chr(int, ...)  %num(v[,digits[,base]])
+%tok(str)             %sel(n, args...)      %cond(x,y[,z])  %selbits(a16[,a32[,a64]])
+%null(args...)        %map(spec, args...)   %env(name[,def...])
+%realpath(str)        %pathsearch(str)      %depend(str)
+%is...(...)           %str(记号...)
+```
+
+手册 5.5 的这一族本质是**内建单行宏**：按实参展开为字符串，可用于任何会做
+单行宏展开的位置。完整口径（缺省值、惰性、`%num` 的位数与进制、`%limit` 的
+键名、`%is*()` 的子集）见
+[`macro-system.md`](./macro-system.md) §3.10。
+
+三条最容易踩的：
+
+- **只认紧邻无空格的 `(`**；没有 `(` 时按字面量透传。函数名大小写不敏感。
+- `%substr()` 的缺省长度是 `-1`（到串尾），而**指令** `%substr` 是 `1`；
+  `%ord()` 的缺省长度反过来是 `1`。
+- `%count` **不展开**实参（`%count(%count(1,2,3))` 是 `1`），只有 `%[...]`
+  间接引用会被先解决。
+
+```
+db %eval(1+2*3)          ; → db 7
+db %strlen('abcd')       ; → db 4
+db %sel(2,10,20,30)      ; → db 20
+db %count(%[L])          ; → db 3（L = a,b,46）
+```
+
+另外 `%!NAME` 取环境变量值并按记号插入（`%!` 不是函数，但同属这一层）：
+
+```
+db %!PATH, 0             ; 变量不存在时告警 PP085 并展开为空
+```
+
+### 3.15 预定义宏 `__FILE__` / `__LINE__` / `__COUNTER__`
 
 预处理器内置三个单行宏，采用 C 传统命名：
 

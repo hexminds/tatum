@@ -1872,6 +1872,99 @@ static void run_tests(void) {
                "unknown directive '%bogus'", 1,
                "./unit_inc_bt.inc:4: in macro 'm' invoked from here\n");
     remove("unit_inc_bt.inc");
+
+    /* ---------------- 预处理器函数（ADR-0077） ---------------- */
+    /* 数值族 */
+    run_ok("db %abs(-3)\n", "db 3\n");
+    run_ok("db %abs(1-5)\n", "db 4\n");
+    run_ok("db %eval(1+2*3)\n", "db 7\n");
+    run_ok("db %eval(2+3,2*3)\n", "db 5,6\n");
+    run_ok("dw %hex(255)\n", "dw 0xff\n");
+    run_ok("db %count(1,2,3)\n", "db 3\n");
+    run_ok("db %count()\n", "db 1\n");
+    run_ok("db %count(a,)\n", "db 2\n");
+    /* %count 不展开单行宏与嵌套函数调用，只做 %[...] 间接展开 */
+    run_ok("%define L a,b,46\ndb %count(L)\n", "db 1\n");
+    run_ok("%define L a,b,46\ndb %count(%[L])\n", "db 3\n");
+    run_ok("db %count(%count(1,2,3))\n", "db 1\n");
+    run_ok("db %find(a,b,a,c)\n", "db 2\n");
+    run_ok("db %find(a,b,c,d)\n", "db 0\n");
+    run_ok("db %findi(A,b,a,c)\n", "db 2\n");
+    run_ok("db %strlen('abcd')\n", "db 4\n");
+    run_ok("db %strlen(12)\n", "db 2\n");
+    run_ok("db %strlen(%chr(0))\n", "db 1\n");
+    run_ok("db %ord('A')\n", "db 65\n");
+    run_ok("db %ord('ABCD',2,2)\n", "db 66,67\n");
+    run_ok("db %ord('ABCD',2,0)\n", "db\n");
+    /* 字符串族 */
+    run_ok("db %substr('abcdef',2), 0\n", "db `bcdef`, 0\n");
+    run_ok("db %substr('abcdef',2,3), 0\n", "db `bcd`, 0\n");
+    run_ok("db %substr('abcdef',9,2), 0\n", "db ``, 0\n");
+    run_ok("db %strcat('ab','cd'), 0\n", "db `abcd`, 0\n");
+    run_ok("db %strcat(), 0\n", "db ``, 0\n");
+    run_ok("db %b2hs('AB'), 0\n", "db `4142`, 0\n");
+    run_ok("db %b2hs('AB',':'), 0\n", "db `41:42`, 0\n");
+    run_ok("db %hs2b('41 42'), 0\n", "db `AB`, 0\n");
+    run_ok("db %chr(65,66), 0\n", "db `AB`, 0\n");
+    run_ok("db %num(255), 0\n", "db `255`, 0\n");
+    run_ok("db %num(255,4), 0\n", "db `0255`, 0\n");
+    run_ok("db %num(255,2), 0\n", "db `55`, 0\n");
+    run_ok("db %num(255,0,-16), 0\n", "db `0xff`, 0\n");
+    run_ok("db %num(0), 0\n", "db `0`, 0\n");
+    run_ok("%define t %tok('1,2')\ndb t\n", "db 1,2\n");
+    /* 选择族 */
+    run_ok("db %sel(2,10,20,30)\n", "db 20\n");
+    run_ok("db %cond(1,7,8)\n", "db 7\n");
+    run_ok("db %cond(0,7,8)\n", "db 8\n");
+    run_ok("bits 16\ndb %selbits(1,2,4)\n", "bits 16\ndb 1\n");
+    run_ok("bits 32\ndb %selbits(1,2,4)\n", "bits 32\ndb 2\n");
+    run_ok("bits 64\ndb %selbits(1,2)\n", "bits 64\ndb 2\n");
+    run_ok("db 1%null(,2), 3\n", "db 1, 3\n");
+    /* %sel 越界：告警 + 空展开 */
+    run_warn("db %sel(0,10), 0x55\n", "db , 0x55\n",
+             "%sel selector 0 is out of range, expanding to nothing");
+    /* %map：宏参数的分组与 `&` 形参修饰符（字符串化） */
+    run_ok("%define p(x) x\n%define q(&x) x\ndb %map(p,1,2), %map(q,1,2)\n",
+           "db 1,2, `1`,`2`\n");
+    run_ok("%define m(x,y) y\ndb %map(m::2,10,11,12,13)\n", "db 11,13\n");
+    /* 谓词族：与 %if 同一份求值器 */
+    run_ok("%define a 1\ndb %isdef(a)\n", "db 1\n");
+    run_ok("db %isdef(nosuch)\n", "db 0\n");
+    run_ok("db %isdef(%strlen)\n", "db 1\n");
+    /* 预处理器函数在 % 前缀命名空间里：裸标识符不算定义 */
+    run_ok("db %isdef(strlen)\n", "db 0\n");
+    run_ok("db %isidn(1,1)\n", "db 1\n");
+    run_ok("db %isidn(1,2)\n", "db 0\n");
+    run_ok("db %isidni(A,a)\n", "db 1\n");
+    run_ok("db %isnum(12)\n", "db 1\n");
+    run_ok("db %isnum(-12)\n", "db 1\n");
+    run_ok("db %isnum('12')\n", "db 0\n");
+    run_ok("db %isstr('x')\n", "db 1\n");
+    run_ok("db %istoken(-1)\n", "db 0\n");
+    run_ok("db %isempty()\n", "db 1\n");
+    run_ok("db %isnempty()\n", "db 0\n");
+    /* %define 形参声明修饰符：`&` 转引号字符串，`a+` 贪婪 */
+    run_ok("%define f(&x) x\ndb f(hi)\n", "db `hi`\n");
+    run_ok("%define f(&&x) x\ndb f('hi')\n", "db 'hi'\n");
+    run_ok("%define G(a+) a\ndb G(4,5,6)\n", "db 4,5,6\n");
+    run_ok("%define G(a+) %count(a)\ndb G(1,2,3)\n", "db 3\n");
+    /* %!NAME：环境变量值按记号插入；不存在则告警 + 空展开 */
+    CHECK(env_set("TATUM_UNIT_ENV_ON", "hi") == 0);
+    run_ok("db %!TATUM_UNIT_ENV_ON, 0\n", "db hi, 0\n");
+    run_ok("db %strlen(%!TATUM_UNIT_ENV_ON)\n", "db 2\n");
+    run_warn("db %!TATUM_UNIT_ENV_NOPE, 0\n", "db , 0\n",
+             "nonexistent environment variable 'TATUM_UNIT_ENV_NOPE'");
+    /* 参数个数与类型错误 */
+    run_err("db %abs(1,2)\n", "",
+            "%abs expects 1 argument(s), got 2", 1);
+    run_err("db %num(1,2,3,4)\n", "",
+            "%num expects 1-3 argument(s), got 4", 1);
+    run_err("db %num(1,0,-7)\n", "",
+            "%num base -7 is not supported (use 2-64 or -2/-8/-10/-16)", 1);
+    run_err("db %num(1,0,65)\n", "",
+            "%num base 65 is out of range (2-64)", 1);
+    run_err("db %realpath(abc)\n", "",
+            "%realpath expects a quoted string", 1);
 }
 
 TEST_MAIN()

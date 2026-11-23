@@ -222,6 +222,13 @@ DIAG_CODE(PP075, error, 字符串实参里的转义序列非法（%strlen/%subst
 DIAG_CODE(PP076, error, %[...] 宏间接引用缺少配对的 ])
 DIAG_CODE(PP077, error, %{A:B} 参数范围的端点越过当前实参个数（1..%0 或负索引）)
 DIAG_CODE(PP078, error, %+N/%-N 的实参不是条件码)
+DIAG_CODE(PP079, error, 预处理器函数的实参个数不对)
+DIAG_CODE(PP080, error, 预处理器函数要求带引号的字符串实参)
+DIAG_CODE(PP081, error, %num() 的位数（0-255）或进制（2-64 或 -2/-8/-10/-16）越界)
+DIAG_CODE(PP082, error, %map() 的规格非法（宏名缺失或不存在 / 分组大小不是正整数 / 实参数与形参不符）)
+DIAG_CODE(PP083, error, %limit() 的第二个实参必须是 current/reset/default/maximum)
+DIAG_CODE(PP084, warning, %sel()/%cond()/%selbits() 的选择值越界，展开为空)
+DIAG_CODE(PP085, warning, %!NAME 引用的环境变量不存在，展开为空)
 
 /* ---------------- AS：汇编与编码 ---------------- */
 DIAG_CODE(AS001, error, 标签名与寄存器同名（该标签定义后永远引用不到）)

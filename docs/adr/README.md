@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.85
+version: 0.86
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -136,6 +136,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0074 | 引入 `--syntax <tatum|nasm>`（默认 `tatum`）显式方言，与 `--frontend` 正交：nasm 模式复刻 NASM 3.02 的词法（标识符含 `.`/`@`/`?` 与非 ASCII、`;` 行注释、`readnum` 的基数前缀/后缀与 `_` 分隔、`$` 的三种歧义）与基础伪指令（`equ`、`section .n align=`、裸内存默认 byte、`align` 填 `0x90`），判据是**逐字节相同**而非「能编过」。默认方言不变、既有 280 条用例零迁移；`incbin`/`struc`/`default rel`/`[es:di]`/`wrt ..gotpc` 等留后续卡并在偏离表登记。不新增诊断码，方言只改「什么算合法」 | Accepted | `include/tatum/tatum.h` / `src/cli.c` / `src/lang_lexer.c` / `src/lang_asm.c` / `src/lang_run.c` / `tests/` |
 | ADR-0075 | 单行宏与表达式向 NASM 对齐（TC-111）：`%[...]` 括号内**完整展开**取文本当宏名（判据是 `%[foo_%[name]]` 在 name→bar、bar→7 时出 `foo_7` 而不是 `foo_bar`）；`%?`/`%??`/`%*?`/`%*??` 统一为「调用拼写 / 声明拼写」（`*` 形态是同义历史拼写，作废 `macro-system.md` §9 的「单行宏不纳入」记录）；`%,` 条件逗号；`%defalias` 家族**不复制宏体**、按 target 当前定义展开（§aliases off 按未定义）；`%clear` 只清单行宏、`%clear defalias` 只清别名；`%idefstr`/`%ideftok`；`=` 与 `<>` 进两条表达式路径的相等层级；`f()` 对有形参的单行宏是**一个空实参**；`%strcat` 逗号可选。**破坏性**：`%substr` 改 NASM 口径（缺省长度 1、start ≤ 0 当 1、越界空串、负长度到 `len+n`、长度必须跟在逗号后），`PP063`–`PP065` 由 error 降为 warning（NASM 静默、tatum 告警的严格侧偏离），新增 `PP076`。矩阵 130 条 38 same → 136 条 63 same，13 条 `diff` 仅剩 6.x 标准宏 | Accepted | `src/preproc.c` / `src/preproc.h` / `src/macro.{h,c}` / `src/expr.c` / `src/lang_parser.c` / `src/lang_eval.c` / `src/lexer.c` / `src/lang_lexer.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0076 | 多行宏参数规格向 NASM 对齐（TC-112）：`MIN+` 贪婪（最后一个形参吸收剩余实参、`argc = min`）、`MIN-*` 无上界（`max_params = INT_MAX` 复用重载匹配与 overlap 检查）、`%{A:B}`/`%{A}` 范围（正向/反向、负索引按补齐后个数、越界报新码 `PP077`）、`%+N`/`%-N` 条件码校验与反转（15 对反向表，`pe↔po`/`nae→ae`/`na→a` 不能按「加去 n」推，非条件码报新码 `PP078`）、`%unimacro`（与 `%unmacro` 同语义，按名删不看计数）。**破坏性**：默认值补齐口径改为「补到 `min + 默认值个数`」，`%0` 因而不是传入个数（`%macro r 1-3 7` 调 `r 5` 时 `%0` 是 2、`r 5` 于 `1-3` 无默认值时是 1），文档 §3.6「计数口径 = 调用事实」随之改写。矩阵 5.6 节 19 条全 same，总数 136 条 63 same → 142 条 77 same | Accepted | `src/preproc.c` / `src/preproc.h` / `src/macro.h` / `src/macro.c` / `src/diag_codes.def` / `tests/` |
+
+| ADR-0077 | 预处理器函数向 NASM 对齐（TC-113）：手册 5.5 的 26 个函数按「内建单行宏」模型落在 `pp_expand` 的 `%name` 分支上，表驱动分派、参数切分复用 `parse_args()`（`{}` 剥离/顶层逗号/括号配平），`%str()` 由特判并入表内（行为不变）。惰性口径按实测钉住：`%sel`/`%cond`/`%selbits` 只展开选中项、`%null` 全不展开、`%find` 命中即停、**`%count` 只做 `%[...]` 间接展开**（`%count(%count(1,2,3))` 是 1）。数值口径：`%abs` 按无符号幅值、`%hex` 小写 `0x`、`%eval` 多值逗号。字符串口径：`%chr` mod 256、`%b2hs` 小写、`%num` 的位数（短补零/长留末位/上限 255）与进制（2..64，负值只认 -2/-8/-10/-16）。`%substr()` 函数版缺省长度 **-1**（指令版 1）而 `%ord()` 缺省长度 **1**，两套并存不统一。`%limit()` 用 tatum 自有键名（`rep`/`macro-levels`/`include`/`errors`），只有 `rep` 与 NASM 同名同义同默认值。`%selbits` 需预处理器跟踪 `bits`/`[bits]`（`PP.bits`；`nasm -E` 的 BITS 上下文不可信，只信字节）。`%is*()` 族 26 个复用既有 `cond_*()` 求值器，值域限 tatum 已有的 `%if` 条件；`%isdef(%fn)` 认函数名而 `%isdef(fn)` 不认。新增 `PP079`–`PP084` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

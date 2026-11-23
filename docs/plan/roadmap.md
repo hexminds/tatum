@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -633,8 +633,9 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     建档时 `same` 38 / 静默 `bytes_diff` 18 / `gap` 73。**TC-110 已转正为门禁**
     （CTest `nasm_macro_matrix`，全部用例按实际类别登记，Debug 约 4.3 s）；
     **TC-111 后 136 条 63 `same` / 59 `gap` / 13 `diff`**（新增 6 条钉住新口径，
-    19 条登记项转 `same`）；**TC-112 后 142 条 77 `same` / 51 `gap` / 13 `diff`**
-    （5.6 节 19→25 条全 `same`），`diff` 只剩 6.x 标准宏。
+    19 条登记项转 `same`）；**TC-112 后 142 条 77 `same` / 51 `gap` / 13 `diff`**；
+    **TC-113 后 155 条 117 `same` / 24 `gap` / 13 `diff`**（5.5 节 26→39 条全
+    `same`、5.3 转 31/31、5.14 的 `%!ENV` 转 `same`），`diff` 只剩 6.x 标准宏。
     分批如下，**每卡验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
 
     | 卡 | 范围 | 依赖 |
@@ -642,8 +643,8 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     | TC-110 | **已完成**：宏矩阵转正（`tests/compare_nasm/nasm_macro_matrix.py` + `EXPECT` + CTest），91 条缺口逐条登记 | — |
     | TC-111 | **已完成**（ADR-0075）：单行宏机制 `%[...]`、`%?` 族、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr` 的逗号与缺省/负长度、`f()` 一空实参；5.3 29/31 `same`、5.4 7/7。`a+` 贪婪转 112（用例卡在 `%count`） | 110 |
     | TC-112 | **已完成**（ADR-0076）：`1+` 贪婪、`1-*` 无上界、`%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`，并修正默认值补齐下的 `%0` 口径（破坏性）；5.6 节 25/25 `same` | 111 |
-    | TC-113 | 预处理器函数 25 个 + `%is*()` 谓词族（`%eval`/`%num`/`%sel`/`%map`/`%env`…） | 111 |
-    | TC-114 | `%ifdirective`/`%ifusable`/`%ifusing`/`%iffile`、`%note`、`%pragma`、`%line`、`%!ENV` | 110 |
+    | TC-113 | **已完成**（ADR-0077）：26 个预处理器函数 + `%is*()` 谓词族 26 个；顺带落地 `%define` 的形参声明修饰符（`&`/`&&`/`!`）与贪婪 `a+`、`%!NAME`、`%ifnum` 正负号口径；5.5 节 39/39 `same`、5.3 转 31/31 | 111 |
+    | TC-114 | `%ifdirective`/`%isndirective`/`%ifusable`/`%isusable`/`%isusing`/`%iffile`/`%isfile`、`%note`、`%pragma`（含 `limit`）、`%line`、`%!{...}` 的引号形态 | 110、113 |
     | TC-115 | 上下文栈与栈帧：`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local` | 111 |
     | TC-116 | 标准宏：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 111 |
     | TC-117 | `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern` | 112、113 |

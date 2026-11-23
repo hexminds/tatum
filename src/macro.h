@@ -32,6 +32,10 @@ typedef struct {
     bool     recursive;  /* %rmacro/%irmacro：允许递归调用 */
     int      nparams;    /* 单行宏形参个数；多行宏等于 max_params */
     int      paren_decl; /* 定义时是否书写了参数列表() */
+    /* 仅单行宏：形参声明修饰符（ADR-0077 D9），按形参顺序一项一字节。
+     * 1 = `&`（代入前展开再转引号字符串）、2 = `&&`（已是字符串不重复加引号）、
+     * 4 = `!`（不剥空白与花括号）。NULL 表示全部无形修饰。 */
+    unsigned char *param_mod;
     TokVec   body;       /* MK_NUM 时为空 */
     int64_t  value;      /* 仅 MK_NUM */
     /* 仅 MK_MULTI：%macro 捕获的宏体原始逻辑行（已去行尾，保留缩进） */

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.90
+version: 0.91
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -1186,7 +1186,9 @@ nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据�
 不按方言分叉：TC-111 把单行宏机制与字符串指令整体对齐 NASM（`%[...]`、
 `%?`/`%??`/`%*?`/`%*??`、`%,`、`%defalias` 家族、`%clear`、`%idefstr`/
 `%ideftok`、`%strcat`/`%substr` 的实参切分与长度口径、`=`/`<>` 比较），
-两方言同时生效，破坏性部分记在 ADR-0075 §4。
+两方言同时生效，破坏性部分记在 ADR-0075 §4。TC-113 又补齐了手册 5.5 的
+26 个预处理器函数与 `%is*()` 谓词族（口径见 `macro-system.md` §3.10），
+以及 `%define` 的形参声明修饰符 `&`/`&&`/`!` 与贪婪 `a+`（ADR-0077）。
 
 | 项 | tatum（默认） | nasm |
 | --- | --- | --- |

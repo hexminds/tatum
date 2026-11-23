@@ -114,6 +114,23 @@ FNS = [
     ('limit', 'db %strlen(%limit("rep")), 0'),
     ('map', 'db %count(%map(%sel,:,3,7,8,9)), 0'),
     ('tok', '%define t %tok("1,2")\ndb t'),
+    # %count 的展开口径（ADR-0077 D3）：只做 %[...] 间接展开
+    ('count-nested', 'db %count(%count(1,2,3))'),
+    ('count-empty', 'db %count()'),
+    ('count-indirect', '%define L a,b,46\ndb %count(%[L])'),
+    # %map 直接产出（矩阵里那条被 %count 挡住了，测不到）
+    ('map-direct', '%define m(&x) x\ndb %map(m,1,2,3)'),
+    ('map-groups', '%define m(&x,y) y\ndb %map(m::2,10,11,12,13)'),
+    # %map 规格的三种参数列表形态：省略 = 无参数、`()` = 一个空参数、写出值
+    ('map-noparams', '%define z(x) %count(x)\ndb %map(z:,1,2)'),
+    ('map-emptyparam', '%define w(x,y) y\ndb %map(w:(),1,2)'),
+    ('map-fixedparam', '%define w(x,y) y\ndb %map(w:(9),1,2)'),
+    # 边界值
+    ('abs-min', 'dq %abs(-9223372036854775808)'),
+    ('hex-neg', 'db %strlen(%hex(-1))'),
+    ('num-prefix', 'db %num(255,0,-16), 0'),
+    ('ord-range', 'db %ord("ABCD",2,2)'),
+    ('substr-fn-default', 'db %substr("xyzw",2), 0'),
 ]
 for n, body in FNS:
     c('5.5', 'fn-' + n, 'bits 16\n' + body + '\n')
@@ -213,38 +230,13 @@ for p in ['altreg', 'smartalign', 'fp', 'ifunc', 'masm', 'vtern']:
 # docs/comparison/nasm-macro-gap-2026-11.md §3 的分块对照；修好一条就把
 # 整条删掉（脚本会在「实际已 same」时报错，逼你改）。
 EXPECT = {
-    # -- 5.3 单行宏 --（TC-111 已补齐：%idefstr/%ideftok/%defalias 家族/
-    #    %clear/`%,`/`%?` 家族/`%[...]`/`=` 等式比较）
-    'define-greedy-modifier': 'gap:`a+` 贪婪参数修饰符未实现（PP018）',
+    # -- 5.3 单行宏 --（TC-111 补齐 %idefstr/%ideftok/%defalias 家族/%clear/
+    #    `%,`/`%?` 家族/`%[...]`/`=` 等式比较；TC-113 补齐 `a+` 贪婪形参与
+    #    形参声明修饰符 `&`/`&&`/`!`）
     'define-mixed-overload': 'nasm_err',
     # -- 5.4 字符串操作 --（TC-111 已补齐：逗号可选、缺省长度 1、负长度、
     #    start ≤ 0 按 1、越界空串）
-    # -- 5.5 预处理器函数 --
-    'fn-abs': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-b2hs': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-chr': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-cond': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-count': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-eval': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-find': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-hex': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-hs2b': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-num': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-null': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-ord': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-sel': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-selbits': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-strlen': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-substr': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-env': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-realpath': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-limit': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-map': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'fn-tok': 'gap:预处理器函数未实现（只实现 %str()，PA002）',
-    'is-isdef': 'gap:`%is*()` 谓词族未实现（EX008）',
-    'is-isidn': 'gap:`%is*()` 谓词族未实现（EX008）',
-    'is-isnum': 'gap:`%is*()` 谓词族未实现（EX008）',
-    'is-isstr': 'gap:`%is*()` 谓词族未实现（EX008）',
+    # -- 5.5 预处理器函数 --（TC-113 已补齐：25 个函数 + `%is*()` 谓词族）
     # -- 5.6 多行宏 --（TC-112 已补齐：`MIN+` 贪婪、`MIN-*` 无上界、
     #    `%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`、
     #    默认值补齐口径）
@@ -269,7 +261,6 @@ EXPECT = {
     'pragma-limit-rep': 'gap:`%pragma` 未实现（PP070）',
     # -- 5.14 其他 --
     'line-directive': 'gap:`%line` 未实现（PP070）',
-    'env-bang': 'gap:`%!ENV` 未实现（PA002）',
     # -- 6.x 标准宏 --
     'stdmac-file': 'diff:`__?FILE?__` 未定义（NASM 有，13 个内置宏全缺）',
     'stdmac-line': 'diff:`__?LINE?__` 未定义',

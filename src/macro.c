@@ -374,6 +374,7 @@ Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
     m->recursive = false;
     m->nparams = nparams;
     m->paren_decl = 0;
+    m->param_mod = NULL;
     tv_init(&m->body);
     m->value = 0;
     m->lines = NULL;
@@ -402,5 +403,6 @@ void macro_free(Macro *m) {
         tv_free(&m->defaults[i]);
     }
     free(m->defaults);
+    free(m->param_mod);
     free(m);
 }

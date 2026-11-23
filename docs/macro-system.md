@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.11
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -360,6 +360,120 @@ TARGET 之后被 `%undef` 或重定义，别名**跟着变**：
 %undef real
 %define real 5
 db al          ; NASM 与 tatum 都是 5
+```
+
+### 3.10 预处理器函数（NASM 方言，ADR-0077）
+
+手册 5.5 的 26 个函数本质是**内建单行宏**：按实参展开为字符串，可用于任何
+会做单行宏展开的位置。因此它们和用户单行宏共用同一个展开循环
+（`pp_expand()` 的 `%name` 分支 + 一张分派表），不经过表达式解析器。
+
+调用形态只认**紧邻无空格的 `(`**；没有 `(` 时按字面量透传。实参切分复用
+`parse_args()`：`{}` 剥离、顶层逗号切分、圆括号配平（这正是 NASM 对函数
+实参的规则）。函数名大小写不敏感（`%EVAL` 与 `%eval` 等价）。
+
+| 分组 | 函数 | 备注 |
+| --- | --- | --- |
+| 数值 | `%abs` `%eval` `%hex` `%count` `%find` `%findi` `%strlen` `%ord` `%limit` | `%abs` 按无符号幅值（`INT64_MIN` 不带负号）；`%hex` 小写 `0x`；`%eval` 多实参输出逗号分隔 |
+| 字符串 | `%str` `%substr` `%strcat` `%hs2b` `%b2hs` `%chr` `%num` `%tok` | `%chr` 取 mod 256；`%b2hs` 小写；`%num` 见下 |
+| 选择/空 | `%sel` `%cond` `%selbits` `%null` `%map` | 只展开被选中的实参 |
+| 环境/文件 | `%env` `%realpath` `%pathsearch` `%depend` | 见下 |
+| 谓词 | `%is*()` 26 个 | 见 §3.10.3 |
+
+#### 3.10.1 缺省值与惰性
+
+- `%substr()` 的缺省长度是 **`-1`**（到串尾），而**指令** `%substr` 的缺省
+  长度是 `1`——两套口径并存，不要统一。
+- `%ord()` 的缺省长度是 **`1`**（与 `%substr` 相反），索引同为 1 基、
+  `start ≤ 0` 当 1。
+- `%null()` 实参既**不展开**也不输出；`%sel`/`%cond`/`%selbits` 只展开选中那
+  一个；`%find`/`%findi` 命中即停。
+- **`%count` 只做 `%[...]` 间接展开**，单行宏与嵌套函数调用一概不展开：
+
+  ```
+  %define L a,b,46
+  db %count(L)             ; 1
+  db %count(%[L])          ; 3
+  db %count(%count(1,2,3)) ; 1（内层根本没求值）
+  db %count()              ; 1（空实参列表是一个空实参）
+  ```
+
+- **空展开不留记号**（`%sel` 越界、`%null`、`%!NAME` 找不到），被替换记号的
+  前导空白交给其后那个记号：`db %sel(0,x), 3` → `db , 3`（不是 `db, 3`）。
+  非空展开同理，接管者是新段的第一个记号——漏了两者会得到 `db,` / `dbhi`
+  这类黏连（ADR-0077 D3.1）。
+
+#### 3.10.2 `%num` 与 `%limit`
+
+`%num(value[, digits[, base]])`：第一实参按**无符号 64 位**编码。`digits`
+为负（含缺省、`0`）时按自然长度；为正时短则左补 `0`、长则只保留**末位**
+`digits` 位（上限 255）。`base` 取 `2..64`，负值只认 `-2/-8/-10/-16`
+（分别前置 `0b/0q/0d/0x`）；字符集 64 号：`0-9 a-z A-Z @ _`。
+
+`%limit(name[, which])` 的键名**沿用 tatum `--max-*` 口径**，只有 `rep` 与
+NASM 同名同义同默认值：
+
+| 键 | 对应开关 | 默认 |
+| --- | --- | --- |
+| `rep` | `--max-rep` | 1000000 |
+| `macro-levels` | `--max-depth` | 256 |
+| `include` | `--max-include` | 64 |
+
+`which` 取 `current`（缺省）/`reset`/`default`/`maximum`；尚无
+`%pragma limit`，故 `current == reset`。未知键返回 `0`（`errors` 也算未知：
+`--max-errors` 只挂 lang 段）。
+
+#### 3.10.3 `%is*()` 谓词族
+
+每个 `%if` 变体都有一个对应函数（含 `%isn*` 负向形式），展开为 `1`/`0`，
+可在源码任意位置使用。tatum 已实现的是「`%if` 条件已支持」的那批：
+
+```
+%is %isn %isdef %isndef %isdefalias %isndefalias
+%isidn %isnidn %isidni %isnidni %isid %isnid
+%isnum %isnnum %isstr %isnstr %istoken %isntoken
+%isempty %isnempty %isctx %isnctx %isenv %isnenv
+%ismacro %isnmacro
+```
+
+实现方式是构造「指令 + 实参」形状的记号流，喂给 `%if` 的**同一份**求值器，
+所以 `%isidn(a,a)` 与 `%ifidn a,a` 不会漂移。`%ifnum` 与 `%isnum` 都认
+可带 `+`/`-` 号的整数常量（`%isnum(-12)` 是 1）。
+
+`%isdef(%strlen)` 是 `1`、`%isdef(strlen)` 是 `0`——预处理器函数在 `%` 前缀
+命名空间里，裸标识符不算。
+
+未实现（依赖尚未落地的上游特性）：`%isdirective`/`%isndirective`（要
+`%ifdirective`）、`%isusable`/`%isusing`（要 `%use`）、`%isfile`/`%isnfile`
+（要 `%iffile`）。
+
+#### 3.10.4 环境与文件
+
+| 函数 | 口径 |
+| --- | --- |
+| `%env(name[, default...])` | 变量存在 → 带引号的值；不存在 → 额外实参原样（可多个）；都没有 → 空串 |
+| `%!NAME` | 变量值按词法切成记号插入；变量不存在 → 告警 `PP085` + 空展开 |
+| `%realpath(s)` | 文件存在 → 绝对路径，否则原样（**不**搜 include 路径） |
+| `%pathsearch(s)` | **只在 include 路径**里找（不查源文件目录、不查 CWD），找不到原样 |
+| `%depend(s)` | 登记进依赖表并原样返回 |
+
+#### 3.10.5 形参声明修饰符（`%define`）
+
+手册 5.3.1 的三个修饰符在 tatum 里按字面落地（`Macro.param_mod` 按形参
+顺序一项一字节）：
+
+| 写法 | 语义 |
+| --- | --- |
+| `%define f(&x)` | 实参**展开后转引号字符串**；实参本身是字符串则再引一次 |
+| `%define f(&&x)` | 同上，但实参已是字符串时不重复加引号 |
+| `%define f(!x)` | 不剥空白与花括号（tatum 的实参收集恒剥离，此位目前是占位） |
+| `%define f(a+)` | 贪婪：末位形参吸收剩余实参（逗号连接） |
+
+`&` 的口径容易误判成「只是要求展开」，实测会差出静默错字节：
+
+```
+%define p(x) x      db %map(p,1,2,3)   →  01 02 03（数值）
+%define q(&x) x     db %map(q,1,2,3)   →  31 32 33（'1','2','3'）
 ```
 
 ## 4. 多行宏
