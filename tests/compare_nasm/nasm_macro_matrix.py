@@ -257,6 +257,12 @@ c('6.x', 'struc-base', 'bits 16\nstruc pt, -40\n .x resd 1\nendstruc\ndd pt, pt.
 c('6.x', 'alignb', 'bits 16\ndb 1\nalignb 4\ndb 2\n')
 c('6.x', 'sectalign', 'bits 16\nsectalign 16\ndb 1\n')
 c('6.x', 'align-two-args', 'bits 16\ndb 1\nalign 4, db 0x90\ndb 2\n')
+# 钉值用例：只判 `%ifdef` 会放过「定义了但值错」的静默偏差
+c('6.x', 'stdmac-values', 'bits 32\ndb __?NASM_MAJOR?__, __?NASM_MINOR?__, __?BITS?__, __?PASS?__\n')
+c('6.x', 'stdmac-file', 'db __?FILE?__, 0\n')
+c('6.x', 'stdmac-output-format', '%defstr s __?OUTPUT_FORMAT?__\ndb s, 0\n')
+c('6.x', 'stdmac-sect-value', 'bits 16\nsection .data\ndb 1\n'
+  '%ifidn __?SECT?__, [section .data]\ndb 2\n%else\ndb 3\n%endif\n')
 
 # ---- 7.x 标准宏包 -----------------------------------------------------
 for p in ['altreg', 'smartalign', 'fp', 'ifunc', 'masm', 'vtern']:
@@ -286,23 +292,8 @@ EXPECT = {
     # -- 5.13 %pragma --（TC-114 补齐；两侧都拒的用例按 nasm_err 登记）
     'pragma-limit-enforced': 'nasm_err',
     # -- 5.14 其他 --（TC-114 补齐 %line）
-    # -- 6.x 标准宏 --
-    'stdmac-file': 'diff:`__?FILE?__` 未定义（NASM 有，13 个内置宏全缺）',
-    'stdmac-line': 'diff:`__?LINE?__` 未定义',
-    'stdmac-bits': 'diff:`__?BITS?__` 未定义',
-    'stdmac-pass': 'diff:`__?PASS?__` 未定义',
-    'stdmac-output-format': 'diff:`__?OUTPUT_FORMAT?__` 未定义',
-    'stdmac-date': 'diff:`__?DATE?__` 未定义',
-    'stdmac-time': 'diff:`__?TIME?__` 未定义',
-    'stdmac-nasm-major': 'diff:`__?NASM_MAJOR?__` 未定义',
-    'stdmac-nasm-ver': 'diff:`__?NASM_VER?__` 未定义',
-    'stdmac-nasm-limits': 'diff:`__?NASM_LIMITS?__` 未定义',
-    'stdmac-list-options': 'diff:`__?LIST_OPTIONS?__` 未定义',
-    'stdmac-sect': 'diff:`__?SECT?__` 未定义',
-    'stdmac-default': 'diff:`__?DEFAULT?__` 未定义',
-    'struc-base': 'gap:`struc NAME, base` 的第二参数被拒（AS244，见 TC-109 勘误）',
-    'alignb': 'gap:`alignb` 未实现（AS121）',
-    'sectalign': 'gap:`sectalign` 未实现（AS121）',
+    # -- 6.x 标准宏 --（TC-116 已补齐：24 个内置宏、`struc NAME, base`、
+    #    `alignb`、`sectalign`；新增 4 条钉值用例）
     # -- 7.x 标准宏包 --
     'use-altreg': 'gap:`%use` 与 altreg 宏包未实现（PP070）',
     'use-smartalign': 'gap:`%use` 与 smartalign 宏包未实现（PP070）',

@@ -1,6 +1,7 @@
 #include "preproc.h"
 
 #include "compat.h"
+#include "cli.h"
 #include "diag.h"
 #include "quote.h"
 #include "expr.h"
@@ -8,6 +9,7 @@
 #include "outfile.h"
 
 #include <limits.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,44 @@ static Macro *pp_builtin_new(const char *name, MacroBuiltin which) {
     Macro *m = macro_new(name, MK_BUILTIN, false, 0);
     m->builtin = which;
     return m;
+}
+
+/* ---------------- 标准宏族 `__?…?__`（ADR-0080） ---------------- */
+
+/* NASM 3.02 实际定义的 27 个名字（逐个 `%ifdef` 量过，ADR-0080 §2.1）。
+ * 不列 `__?DEBUG_FORMAT?__` / `__?NASM_SNAPSHOT?__` / `__?ENDIAN?__`——
+ * 3.02 自身也没定义，补上反而是另一种谎报。 */
+static const char *const PP_STDMAC_NAMES[] = {
+    "FILE", "LINE", "BITS", "PTR", "PASS", "OUTPUT_FORMAT", "SECT",
+    "DEFAULT", "LIST_OPTIONS", "LIST_OPTIONS_DEFAULT", "NASM_LIMITS",
+    "NASM_VER", "NASM_MAJOR", "NASM_MINOR", "NASM_SUBMINOR",
+    "NASM_PATCHLEVEL", "NASM_VERSION_ID",
+    "DATE", "DATE_NUM", "TIME", "TIME_NUM", "POSIX_TIME",
+    "UTC_DATE", "UTC_DATE_NUM", "UTC_TIME", "UTC_TIME_NUM",
+    "SECTALIGN_ALIGN_UPDATES_SECTION", NULL
+};
+
+static void pp_register_stdmacs(PP *pp) {
+    for (size_t i = 0; PP_STDMAC_NAMES[i]; i++) {
+        const char *n = PP_STDMAC_NAMES[i];
+        SBuf full;
+        sbuf_init(&full);
+        sbuf_puts(&full, "__?");
+        sbuf_puts(&full, n);
+        sbuf_puts(&full, "?__");
+        Macro *m = pp_builtin_new(full.data, BUILTIN_STDMAC);
+        m->stdmac = n;
+        (void)ms_put(pp->macros, m);
+        sbuf_free(&full);
+    }
+}
+
+void pp_set_output_format(PP *pp, const char *name) {
+    pp->ofmt = name && name[0] ? name : "bin";
+}
+
+void pp_set_pass(PP *pp, int pass) {
+    pp->pass = pass;
 }
 
 void pp_init(PP *pp, FILE *out) {
@@ -89,10 +129,16 @@ void pp_init(PP *pp, FILE *out) {
     pp->cur_line = 0;
     pp->counter = 0;
     pp->bits = 16; /* NASM 的初始模式 */
+    /* 标准宏族要报的构建期事实（ADR-0080 D5）：默认 bin / 只预处理 / .text。
+     * 真正的值由前端用 pp_set_output_format()/pp_set_pass() 覆盖。 */
+    pp->ofmt = "bin";
+    pp->pass = 3;
+    pp->sect = str_dup(".text");
     /* 预定义宏（C 传统风格）：可 %undef 删除、可重定义（走重定义警告） */
     (void)ms_put(pp->macros, pp_builtin_new("__FILE__", BUILTIN_FILE));
     (void)ms_put(pp->macros, pp_builtin_new("__LINE__", BUILTIN_LINE));
     (void)ms_put(pp->macros, pp_builtin_new("__COUNTER__", BUILTIN_COUNTER));
+    pp_register_stdmacs(pp);
     /* 宏体内诊断附带回溯链（PP 存活期间占用钩子） */
     diag_set_trace(pp_diag_trace, pp);
 }
@@ -112,6 +158,8 @@ void pp_destroy(PP *pp) {
     pp->cap_cond = 0;
     free(pp->line_file);
     pp->line_file = NULL;
+    free(pp->sect);
+    pp->sect = NULL;
     pp->mframe = NULL;
     pp->rep = NULL;
     pp->trace = NULL;
@@ -730,6 +778,235 @@ static void push_ident_at(TokVec *out, const char *text, const Tok *pos,
     tv_push(out, c);
 }
 
+/* `%limit` 的极限名表（ADR-0077 D8）。`__?NASM_LIMITS?__` 与 `%limit()`
+ * 共用这一份（ADR-0080 D4）——两处各抄一份迟早对不上。 */
+/* %limit(name[, which])：键名沿用 tatum `--max-*` 口径，未知键 → 0 */
+struct PpLimit {
+    const char *name;
+    int64_t (*cur)(const PP *pp);
+    int64_t def;
+};
+
+static int64_t pf_lim_rep(const PP *pp) { return pp->max_rep; }
+static int64_t pf_lim_depth(const PP *pp) { return pp->max_depth; }
+static int64_t pf_lim_include(const PP *pp) { return pp->max_include; }
+
+static const struct PpLimit PP_LIMITS[] = {
+    {"rep", pf_lim_rep, TATUM_DEFAULT_MAX_REP},
+    {"macro-levels", pf_lim_depth, TATUM_DEFAULT_MAX_DEPTH},
+    {"include", pf_lim_include, TATUM_DEFAULT_MAX_INCLUDE},
+};
+
+/* ---------------- 标准宏族 `__?…?__` 的展开（ADR-0080 D1/D2） ---------- */
+
+/* 生成一条展开产物记号。sp_before 显式给出：多记号宏的第一个继承调用点
+ * 的前导空白，其余自带间距（否则 `[section .text]` 会渲染成三个空格）。 */
+static void push_num_repl(TokVec *repl, const Tok *calltok, int64_t v);
+
+static void push_std_tok(TokVec *out, TokKind kind, const char *text,
+                         const Tok *at, int sp_before) {
+    Tok t = {0};
+    t.kind = kind;
+    t.text = str_dup(text);
+    t.line = at->line;
+    t.col = at->col;
+    t.sp_before = sp_before;
+    t.sp_count = sp_before;
+    tv_push(out, t);
+}
+
+static void push_std_str(TokVec *out, const char *s, char quote,
+                         const Tok *at) {
+    SBuf b;
+    sbuf_init(&b);
+    sbuf_putc(&b, quote);
+    sbuf_puts(&b, s);
+    sbuf_putc(&b, quote);
+    push_std_tok(out, TK_STRING, b.data, at, at->sp_before);
+    sbuf_free(&b);
+}
+
+/* 取本地时间或 UTC（`__?DATE?__` 族）。拿不到时退化为 1970-01-01。 */
+static void stdmac_now(int utc, struct tm *out) {
+    time_t     t = time(NULL);
+    struct tm *p = utc ? gmtime(&t) : localtime(&t);
+    if (p) {
+        *out = *p;
+    } else {
+        memset(out, 0, sizeof *out);
+        out->tm_year = 70;
+        out->tm_mday = 1;
+    }
+}
+
+static void stdmac_expand(PP *pp, const char *file, const char *name,
+                          const Tok *at, TokVec *out) {
+    struct tm tm;
+    char      buf[64];
+
+    if (strcmp(name, "FILE") == 0) {
+        /* NASM 给的是单引号串；tatum 统一走 string_encode（反引号），
+         * `db` 出来的字节相同，`%defstr` 的文本不同（ADR-0080 §4）。 */
+        Tok t = {0};
+        t.kind = TK_STRING;
+        t.text = string_encode(file, strlen(file));
+        t.line = at->line;
+        t.col = at->col;
+        t.sp_before = at->sp_before;
+        t.sp_count = at->sp_count;
+        t.ws = at->ws ? str_dup(at->ws) : NULL;
+        tv_push(out, t);
+        return;
+    }
+    if (strcmp(name, "LINE") == 0) {
+        /* 记号自带的行号：宏体里的 `__?LINE?__` 报**定义处**行（实测），
+         * 与 `__LINE__` 的调用点语义是两回事（ADR-0080 D2）。 */
+        push_num_repl(out, at, at->def_line ? at->def_line : at->line);
+        return;
+    }
+    if (strcmp(name, "BITS") == 0) {
+        push_num_repl(out, at, pp->bits);
+        return;
+    }
+    if (strcmp(name, "PTR") == 0) {
+        push_std_tok(out, TK_IDENT,
+                     pp->bits >= 64 ? "qword"
+                                    : (pp->bits >= 32 ? "dword" : "word"),
+                     at, at->sp_before);
+        return;
+    }
+    if (strcmp(name, "PASS") == 0) {
+        push_num_repl(out, at, pp->pass);
+        return;
+    }
+    if (strcmp(name, "OUTPUT_FORMAT") == 0) {
+        /* 裸标识符，不是引号串——实测 `db __?OUTPUT_FORMAT?__` 报
+         * `symbol 'bin' not defined`。 */
+        push_std_tok(out, TK_IDENT, pp->ofmt ? pp->ofmt : "bin", at,
+                     at->sp_before);
+        return;
+    }
+    if (strcmp(name, "SECT") == 0) {
+        SBuf b;
+        sbuf_init(&b);
+        sbuf_puts(&b, "[section ");
+        sbuf_puts(&b, pp->sect && pp->sect[0] ? pp->sect : ".text");
+        sbuf_putc(&b, ']');
+        TokVec sub;
+        tv_init(&sub);
+        if (lex_line_quiet(file, at->line, b.data, pp->prefix, ';', &sub)) {
+            for (size_t k = 0; k < sub.n; k++) {
+                Tok c = tok_clone(&sub.v[k]);
+                c.line = at->line;
+                free(c.ws);
+                c.ws = NULL;
+                c.sp_before = k == 0 ? at->sp_before : (k == 2 ? 1 : 0);
+                c.sp_count = c.sp_before;
+                tv_push(out, c);
+            }
+        }
+        tv_free(&sub);
+        sbuf_free(&b);
+        return;
+    }
+    if (strcmp(name, "DEFAULT") == 0) {
+        /* tatum 不支持 `[default]`，恒报默认状态（ADR-0080 §4）。 */
+        static const struct {
+            const char *text;
+            int         space;
+        } toks[] = {
+            { "abs", 0 },  { ",", 0 }, { "fs", 0 }, { ":", 0 }, { "abs", 0 },
+            { ",", 0 },    { "gs", 0 }, { ":", 0 }, { "abs", 0 }, { ",", 0 },
+            { "nobnd", 0 },
+        };
+        for (size_t k = 0; k < sizeof toks / sizeof toks[0]; k++) {
+            const char *w = toks[k].text;
+            bool punct = w[0] == ',' || w[0] == ':';
+            push_std_tok(out, punct ? TK_PUNCT : TK_IDENT, w, at,
+                         k == 0 ? at->sp_before : toks[k].space);
+        }
+        return;
+    }
+    if (strcmp(name, "LIST_OPTIONS") == 0 ||
+        strcmp(name, "LIST_OPTIONS_DEFAULT") == 0) {
+        /* tatum 没有 `-l` 子选项，永远是空串（NASM 无选项时同为 `''`）。 */
+        push_std_str(out, "", '\'', at);
+        return;
+    }
+    if (strcmp(name, "NASM_LIMITS") == 0) {
+        /* 报 tatum 自己的极限名，与 `%limit` 同源（ADR-0080 D4）。 */
+        for (size_t k = 0; k < sizeof PP_LIMITS / sizeof PP_LIMITS[0]; k++) {
+            if (k) {
+                push_std_tok(out, TK_PUNCT, ",", at, 0);
+            }
+            push_std_str(out, PP_LIMITS[k].name, '\'', at);
+        }
+        return;
+    }
+    if (strcmp(name, "NASM_VER") == 0) {
+        /* 方言兼容级别，不是 tatum 自身版本（ADR-0080 D3）。 */
+        push_std_str(out, "3.02", '"', at);
+        return;
+    }
+    if (strcmp(name, "NASM_MAJOR") == 0) {
+        push_num_repl(out, at, 3);
+        return;
+    }
+    if (strcmp(name, "NASM_MINOR") == 0) {
+        push_num_repl(out, at, 2);
+        return;
+    }
+    if (strcmp(name, "NASM_SUBMINOR") == 0) {
+        push_num_repl(out, at, 0);
+        return;
+    }
+    if (strcmp(name, "NASM_PATCHLEVEL") == 0) {
+        push_num_repl(out, at, 0);
+        return;
+    }
+    if (strcmp(name, "NASM_VERSION_ID") == 0) {
+        push_num_repl(out, at, 0x03020000LL);
+        return;
+    }
+    if (strcmp(name, "SECTALIGN_ALIGN_UPDATES_SECTION") == 0) {
+        /* tatum 的 `align` 不顺带 `sectalign`（ADR-0080 §4），所以答 0。 */
+        push_num_repl(out, at, 0);
+        return;
+    }
+    if (strcmp(name, "DATE") == 0 || strcmp(name, "UTC_DATE") == 0) {
+        stdmac_now(name[0] == 'U', &tm);
+        strftime(buf, sizeof buf, "%Y-%m-%d", &tm);
+        push_std_str(out, buf, '"', at);
+        return;
+    }
+    if (strcmp(name, "DATE_NUM") == 0 || strcmp(name, "UTC_DATE_NUM") == 0) {
+        stdmac_now(name[0] == 'U', &tm);
+        strftime(buf, sizeof buf, "%Y%m%d", &tm);
+        push_num_repl(out, at, strtoll(buf, NULL, 10));
+        return;
+    }
+    if (strcmp(name, "TIME") == 0 || strcmp(name, "UTC_TIME") == 0) {
+        stdmac_now(name[0] == 'U', &tm);
+        strftime(buf, sizeof buf, "%H:%M:%S", &tm);
+        push_std_str(out, buf, '"', at);
+        return;
+    }
+    if (strcmp(name, "TIME_NUM") == 0 || strcmp(name, "UTC_TIME_NUM") == 0) {
+        /* `HHMMSS`，不是秒数——实测 17:12:38 → 171238（ADR-0080 §2.1）。 */
+        stdmac_now(name[0] == 'U', &tm);
+        push_num_repl(out, at,
+                      (int64_t)tm.tm_hour * 10000 + (int64_t)tm.tm_min * 100 +
+                          tm.tm_sec);
+        return;
+    }
+    if (strcmp(name, "POSIX_TIME") == 0) {
+        push_num_repl(out, at, (int64_t)time(NULL));
+        return;
+    }
+    /* 表里没有的名字走不到这里；真到了就当未定义，原样保留调用。 */
+    push_std_tok(out, TK_IDENT, at->text, at, at->sp_before);
+}
+
 /* 形参声明修饰符（ADR-0077 D9 补）：`&` = 代入前展开再转引号字符串，
  * `&&` = 已经是字符串时不重复加引号，`!` = 不剥空白与花括号（tatum 的实参
  * 收集本来就剥离，见 ADR-0077 的偏离说明）。 */
@@ -1216,6 +1493,10 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                 push_num_repl(&repl, calltok, pp->cur_line);
             } else if (m->builtin == BUILTIN_COUNTER) {
                 push_num_repl(&repl, calltok, pp->counter++);
+            } else if (m->builtin == BUILTIN_STDMAC) {
+                /* `__?…?__` 标准宏族（ADR-0080 D1） */
+                stdmac_expand(pp, file, m->stdmac ? m->stdmac : "", calltok,
+                              &repl);
             } else {
                 Tok t = {0};
                 t.kind = TK_STRING;
@@ -2505,7 +2786,8 @@ static const char *const PP_DIR_NAMES[] = {
 static const char *const ASM_DIR_NAMES[] = {
     "db", "dw", "dd", "dq", "resb", "resw", "resd", "resq",
     "float", "double", "global", "extern", "type", "org", "section", "align",
-    "bits", "cpu", "struc", "endstruc", "istruc", "at", "iend", "equ", NULL
+    "alignb", "sectalign", "bits", "cpu", "struc", "endstruc", "istruc", "at",
+    "iend", "equ", NULL
 };
 
 static bool dir_in_list(const char *const *list, const char *name) {
@@ -3662,6 +3944,7 @@ typedef struct {
     SBuf buf;               /* 文件源复用缓冲 */
     char *const *lines;     /* 内存源 */
     const int *line_nums;   /* 内存源逐行行号；NULL 表示统一使用 mem_line */
+    const int *def_line_nums; /* 宏体定义处行号（只喂 __?LINE?__，不改诊断） */
     size_t nlines;
     size_t ip;
     int  mem_line;          /* 内存源的默认行号（调用点） */
@@ -5194,23 +5477,6 @@ static bool pf_depend(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-/* %limit(name[, which])：键名沿用 tatum `--max-*` 口径，未知键 → 0 */
-struct PpLimit {
-    const char *name;
-    int64_t (*cur)(const PP *pp);
-    int64_t def;
-};
-
-static int64_t pf_lim_rep(const PP *pp) { return pp->max_rep; }
-static int64_t pf_lim_depth(const PP *pp) { return pp->max_depth; }
-static int64_t pf_lim_include(const PP *pp) { return pp->max_include; }
-
-static const struct PpLimit PP_LIMITS[] = {
-    {"rep", pf_lim_rep, TATUM_DEFAULT_MAX_REP},
-    {"macro-levels", pf_lim_depth, TATUM_DEFAULT_MAX_DEPTH},
-    {"include", pf_lim_include, TATUM_DEFAULT_MAX_INCLUDE},
-};
-
 static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos,
                      size_t end, const Tok *call, ArgList *args, int depth,
                      TokVec *out) {
@@ -5953,7 +6219,8 @@ static bool body_substitute(const MacroFrame *mf, const TokVec *in,
 
 static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth);
 static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
-                      const char *text, bool in_macro_body, int depth);
+                      int def_line, const char *text, bool in_macro_body,
+                      int depth);
 
 /* 释放 %local 声明的局部标识符 */
 static void mframe_locals_free(MacroFrame *mf) {
@@ -6146,6 +6413,8 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     size_t base = pp->n_cond;
     Src body;
     src_init_lines(&body, mf.body.v, NULL, mf.body.n, line, file);
+    /* 定义处行号只给 __?LINE?__；诊断/行标记仍沿用调用点行号。 */
+    body.def_line_nums = m->line_nos;
     exec_source(pp, &body, true, depth + 1);
     src_destroy(&body);
     pp->trace = tf.prev;
@@ -6315,9 +6584,11 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     defaults.v = NULL;
     defaults.n = 0;
     m->lines = body.v;
+    m->line_nos = body.ln;
     m->n_lines = body.n;
     /* 所有权转移给宏，避免重复释放 */
     body.v = NULL;
+    body.ln = NULL;
     body.n = 0;
     body.cap = 0;
 
@@ -6454,8 +6725,11 @@ static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
             shown += pp->line_off;
         }
         pp->cur_path = src->file;
+        int def_line = src->def_line_nums && src->ip > 0
+                           ? src->def_line_nums[src->ip - 1]
+                           : shown;
         exec_line(pp, src, pp->line_file ? pp->line_file : src->file, shown,
-                  text, in_macro_body, depth);
+                  def_line, text, in_macro_body, depth);
         if (src->fp) {
             pp->line_off += pp->line_inc - 1;
         }
@@ -6590,6 +6864,41 @@ static void track_bits(PP *pp, const TokVec *tv) {
     pp->bits = (int)v;
 }
 
+/* 跟踪裸 `section NAME [属性]`：`__?SECT?__` 报的是整段——NASM 的
+ * `section` 宏用贪婪的 `1+`，实测 `section .text align=16` 得到的是
+ * `[section .text align=16]` 而不是只有名字。
+ * **方括号形式 `[section x]` 不更新**：NASM 那边它就是汇编指令、不走宏，
+ * 这里照抄这条怪癖（ADR-0080 D5）。 */
+static void track_section(PP *pp, const TokVec *tv) {
+    size_t i = tv_first_significant(tv);
+    if (i >= tv->n) {
+        return;
+    }
+    if (tv->v[i].kind != TK_IDENT || strcasecmp(tv->v[i].text, "section") != 0) {
+        return;
+    }
+    TokVec rest;
+    tv_init(&rest);
+    for (size_t k = i + 1; k < tv->n; k++) {
+        if (tok_is_comment(&tv->v[k])) {
+            break;
+        }
+        tv_push(&rest, tok_clone(&tv->v[k]));
+    }
+    if (rest.n == 0) {
+        tv_free(&rest);
+        return;
+    }
+    rest.v[0].sp_before = 0; /* 去掉 `section` 后面的那个空格 */
+    rest.v[0].sp_count = 0;
+    SBuf b;
+    sbuf_init(&b);
+    pp_render(&rest, pp->prefix, &b);
+    free(pp->sect);
+    pp->sect = sbuf_steal(&b);
+    tv_free(&rest);
+}
+
 /* 写一条输出语句，并在开清单时同步记一行。 */
 static void pp_write_line(PP *pp, const char *text) {
     fputs(text, pp->out);
@@ -6631,8 +6940,17 @@ static bool has_multi_macro(PP *pp, const char *name) {
            ms_find_icase(pp->mmacros, name) != NULL;
 }
 
+/* 给本行词法记号盖上「定义处行号」。它与诊断用的 line 分开：
+ * `__?LINE?__` 报定义处，`__LINE__`/回溯链仍报调用处（ADR-0080 D2）。 */
+static void tag_def_line(TokVec *tv, int def_line) {
+    for (size_t i = 0; i < tv->n; i++) {
+        tv->v[i].def_line = def_line;
+    }
+}
+
 static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
-                      const char *text, bool in_macro_body, int depth) {
+                      int def_line, const char *text, bool in_macro_body,
+                      int depth) {
     TokVec tv;
 
     /* __LINE__ 预定义宏取当前执行的逻辑行号：宏体行沿用调用点行号 */
@@ -6643,6 +6961,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         if (!pp_lex(pp, file, line_no, text, true, &tv)) {
             return true;
         }
+        tag_def_line(&tv, def_line);
         /* 条件指令即使位于假分支也需代入宏参数：前面的 %if 为假后，
          * 后续 %elif 的条件仍要按本次调用的实参求值。 */
         size_t sig = tv_first_significant(&tv);
@@ -6673,6 +6992,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     if (!pp_lex(pp, file, line_no, text, false, &tv)) {
         return true; /* 诊断已报告，跳过本行 */
     }
+    tag_def_line(&tv, def_line);
 
     pp->line_changed = false;
 
@@ -6816,6 +7136,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 
     if (pp_expand(pp, file, &tv, depth)) {
         track_bits(pp, &tv);
+        track_section(pp, &tv);
         mark_output_line(pp, file, line_no);
         if (!pp->line_changed && !in_macro_body &&
             !tv_has_discarded_comment(&tv)) {
@@ -7019,7 +7340,7 @@ static void build_dep_rule(const PP *pp, const char *target, SBuf *out) {
  * 与 `-M` 分支——调用方（`run_pipeline()`）负责关闭与回收。这条路径
  * 只用于「预处理结果喂给下一段」：用户可见的产物一律走 `output`。 */
 static int run_stream_into(FILE *in, const char *input_name, const char *output,
-                           FILE *sink, const TatumOptions *opt) {
+                           FILE *sink, const TatumOptions *opt, int pass) {
     diag_reset();
 
     bool emit_deps = !sink && opt && opt->emit_dependencies != 0;
@@ -7055,6 +7376,11 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
 
     PP pp;
     pp_init(&pp, out);
+    /* 标准宏族要报的构建期事实（ADR-0080 D1）：格式名与趟号。趟号由调用方
+     * 给定——只预处理是 3，`asm` 流水线的第一段也按**终趟** 2 报，这样
+     * `db __?PASS?__` 的字节与 NASM 的终趟一致。 */
+    pp_set_output_format(&pp, opt ? tatum_format_name(opt->format) : "bin");
+    pp_set_pass(&pp, pass);
     /* 预处理清单（ADR-0070）：先攒在内存里，成功后一次写出——预处理失败
      * 不留半个清单，也就没有清理临时文件的路径（D5）。 */
     const char *list_file = opt ? opt->list_file : NULL;
@@ -7240,7 +7566,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
  * 流水线之前完全一致。 */
 static int run_stream(FILE *in, const char *input_name, const char *output,
                       const TatumOptions *opt) {
-    return run_stream_into(in, input_name, output, NULL, opt);
+    return run_stream_into(in, input_name, output, NULL, opt, 3);
 }
 
 /* 两段串联（ADR-0071 D3）：预处理写进临时流，再交给 lang 阶段。
@@ -7263,7 +7589,7 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
     pp_opt.emit_asm = 0;
     pp_opt.dump_tokens = 0;
 
-    int rc = run_stream_into(in, input_name, NULL, mid, &pp_opt);
+    int rc = run_stream_into(in, input_name, NULL, mid, &pp_opt, 2);
     if (rc == 0 && fseek(mid, 0, SEEK_SET) != 0) {
         diag_error_c("IO005", NULL, 0, "cannot rewind the temporary file");
         rc = 1;

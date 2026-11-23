@@ -71,6 +71,10 @@ typedef struct {
     const char *cur_path; /* 当前在读文件的真实路径（%include 相对搜索用） */
     int64_t counter;     /* 单调递增计数（__COUNTER__ 预定义宏） */
     int     bits;        /* 当前模式 16/32/64（%selbits() 用，ADR-0077 D7） */
+    /* 标准宏族（ADR-0080）：`__?…?__` 要报的构建期事实 */
+    const char *ofmt;    /* 输出格式名（"bin"/"elf64"…，`__?OUTPUT_FORMAT?__`） */
+    int     pass;        /* `__?PASS?__`：3 = 只预处理，2 = 终趟 */
+    char   *sect;        /* 当前节名（`__?SECT?__`），默认 ".text" */
     /* 行标记（--line-markers） */
     bool    line_markers;
     bool    have_last_marker;
@@ -102,6 +106,10 @@ typedef struct {
 void pp_init(PP *pp, FILE *out);
 void pp_destroy(PP *pp);
 void pp_set_include_dirs(PP *pp, const char *const *dirs, int n);
+/* 构建期事实（ADR-0080）：`__?OUTPUT_FORMAT?__` 与 `__?PASS?__` 取值。
+ * 不设时默认 bin / 3（只预处理），单元测试按默认值断言。 */
+void pp_set_output_format(PP *pp, const char *name);
+void pp_set_pass(PP *pp, int pass);
 bool pp_define_cmdline(PP *pp, const char *def); /* "name" 或 "name=value" */
 bool pp_process_file(PP *pp, const char *path);
 /* 处理已打开的输入流；name 用于诊断与 %include 相对搜索。不关闭 fp。 */

@@ -2,6 +2,7 @@
 
 #include "diag.h"
 #include "strutil.h"
+#include "tatum/tatum.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -187,4 +188,24 @@ bool outfile_write_binary(const char *output, const void *data, size_t len) {
     }
     free(temp);
     return ok;
+}
+
+const char *tatum_format_name(int format) {
+    switch (format) {
+    case TATUM_FORMAT_ELF64:
+        return "elf64";
+    case TATUM_FORMAT_WIN64:
+        return "win64";
+    case TATUM_FORMAT_MACHO64:
+        return "macho64";
+    case TATUM_FORMAT_ELF32:
+        return "elf32";
+    case TATUM_FORMAT_WIN32:
+        return "win32";
+    case TATUM_FORMAT_MACHO32:
+        return "macho32";
+    case TATUM_FORMAT_BIN:
+    default:
+        return "bin";
+    }
 }

@@ -24,6 +24,7 @@ typedef struct {
     TokKind kind;
     char   *text;      /* 拥有所有权的原文 */
     int     line;
+    int     def_line;  /* 定义处行号：__?LINE?__ 用，普通诊断仍看 line */
     int     col;
     int     sp_before; /* 前面是否有空白 */
     int     sp_count;  /* 前面原始空白字符数（preserve 渲染模式使用） */

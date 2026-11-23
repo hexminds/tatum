@@ -19,7 +19,12 @@ typedef enum {
     BUILTIN_NONE = 0,
     BUILTIN_FILE = 1,    /* __FILE__：当前行源文件名，字符串 */
     BUILTIN_LINE = 2,    /* __LINE__：当前执行的逻辑行号，数值 */
-    BUILTIN_COUNTER = 3  /* __COUNTER__：每次展开递增的计数，数值 */
+    BUILTIN_COUNTER = 3, /* __COUNTER__：每次展开递增的计数，数值 */
+    /* __?…?__ 标准宏族（ADR-0080 D1）：具体是哪一个看 Macro.stdmac，
+     * 取值与形态由 stdmac_expand() 统一生成。与上面三个分开是因为
+     * `__?LINE?__` 取**记号所在行**（宏体内是定义处），而 `__LINE__`
+     * 取调用点行号——两条语义，不能共用一个 builtin（ADR-0080 D2）。 */
+    BUILTIN_STDMAC = 4
 } MacroBuiltin;
 
 typedef struct {
@@ -28,6 +33,9 @@ typedef struct {
     char    *target;     /* 仅 MK_ALIAS：被别名的宏名 */
     MacroKind kind;
     int      builtin;    /* 仅 MK_BUILTIN：MacroBuiltin */
+    /* 仅 BUILTIN_STDMAC：`__?…?__` 里的名字（借用静态串，如 "FILE"）。
+     * 与声明名分开是因为条件名大小写固定、且要能按族统一分派。 */
+    const char *stdmac;
     bool     icase;
     bool     recursive;  /* %rmacro/%irmacro：允许递归调用 */
     int      nparams;    /* 单行宏形参个数；多行宏等于 max_params */
@@ -40,6 +48,7 @@ typedef struct {
     int64_t  value;      /* 仅 MK_NUM */
     /* 仅 MK_MULTI：%macro 捕获的宏体原始逻辑行（已去行尾，保留缩进） */
     char   **lines;
+    int     *line_nos;   /* 每行在源文件中的定义行号（`__?LINE?__` 用） */
     size_t   n_lines;
     /* 仅 MK_MULTI：允许的实参个数范围（精确形式时 min == max） */
     int      min_params;

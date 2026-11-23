@@ -51,6 +51,12 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
     memset(&opt, 0, sizeof opt);
     sbuf_init(out);
     lang_lex_options_init(&lex_opt);
+    /* NASM 方言必须同时传给词法/执行/汇编三段；只给 aopt.nasm 会让
+     * `.x` 裸标签与 `struc` 的解析仍走 tatum 方言（TC-116 踩过）。 */
+    if (aopt && aopt->nasm) {
+        opt.syntax = TATUM_SYNTAX_NASM;
+        lex_opt.nasm = 1;
+    }
     lang_tokvec_init(&tv);
     diag_reset();
     if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
@@ -3432,6 +3438,27 @@ static void run_tests(void) {
     asm_fail("align $\n");
     asm_fail("align 4, 256\n");
     asm_fail("align 4, 1, 2\n");
+
+    /* NASM 方言标准宏（ADR-0080 D6/D7），逐字节判据同 nasm 3.02 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        const unsigned char w[] = {0xd8, 0xff, 0xff, 0xff,
+                                   0xd8, 0xff, 0xff, 0xff,
+                                   0x04, 0x00, 0x00, 0x00};
+        asm_ok_opt("bits 16\nstruc pt, -40\n .x resd 1\nendstruc\n"
+                   "dd pt, pt.x, pt_size\n", &aopt, w, sizeof w);
+        asm_fail_msg_opt("bits 16\nstruc pt -40\n", &aopt,
+                         "optional ', <base>'");
+        const unsigned char ab[] = {1, 0, 0, 0, 2};
+        asm_ok_opt("bits 16\ndb 1\nalignb 4\ndb 2\n", &aopt, ab, sizeof ab);
+        const unsigned char sa[] = {1};
+        asm_ok_opt("bits 16\nsectalign 16\ndb 1\n", &aopt, sa, sizeof sa);
+        asm_ok_opt("bits 16\nsectalign on\nsectalign off\ndb 1\n", &aopt,
+                   sa, sizeof sa);
+        asm_fail_msg_opt("bits 16\nsectalign 3\n", &aopt, "not power of two");
+    }
 
     /* resb/resw/resd/resq：预留零字节，数量必须第一趟可确定 */
     {

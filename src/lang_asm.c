@@ -189,7 +189,7 @@ typedef struct {
      * 注释），数组只留一位；留成数组是为了让 `struc_depth` 的读法统一。 */
     struct {
         const char *name;  /* 结构名（同时是 equ 名），借用驻留池 */
-        int64_t     base;  /* 起始偏移（NASM 3.02 固定 0） */
+        int64_t     base;  /* 起始偏移（struc NAME, base，缺省 0） */
         int64_t     off;   /* 当前绝对偏移 */
         int         sec;   /* 进入前的段下标（-1 = 尚未进段），endstruc 恢复 */
     } struc[1];
@@ -516,8 +516,9 @@ static bool nasm_opens_stmt(const LangTok *t) {
     }
     const char *w = t->text;
     static const char *const dirs[] = {
-        "times", "global", "extern", "type", "org", "section", "align", "bits",
-        "cpu", "db", "dw", "dd", "dq", "dt", "ddq", "do", "dy", "dz", "resb",
+        "times", "global", "extern", "type", "org", "section", "align", "alignb",
+        "sectalign", "bits", "cpu", "db", "dw", "dd", "dq", "dt", "ddq", "do",
+        "dy", "dz", "resb",
         "resw", "resd", "resq", "rest", "resdq", "reso", "resy", "resz",
         "float", "double", "default", "common", "absolute", "group", "static",
         "struc", "endstruc", "istruc", "iend", "at",
@@ -7845,8 +7846,11 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     return true;
 }
 
-/* align <n>[, <fill>]：按段内偏移对齐到 2 的幂；默认填充 0x00。 */
-static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
+/* align/alignb <n>[, <fill>]：按段内偏移对齐到 2 的幂。
+ * NASM 的 `align` 默认填 0x90（standard.mac 默认参数是 nop），`alignb`
+ * 默认填 0（走 resb）；第二参数都按同一套指令/数值形态解释。 */
+static bool asm_align_ex(Asm *a, const LangIrStmt *s, size_t body,
+                         bool zero_fill) {
     if (body >= s->n) {
         diag_error_c_at("AS132", a->file, s->line, s->col,
                         "align requires an alignment");
@@ -7887,9 +7891,8 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
         goto done;
     }
 
-    /* NASM 的 ALIGN 是宏（macros/standard.mac），默认第二参数是 `nop`，
-     * 所以默认填充字节是 0x90——数据段也一样（`alignb` 才填 0）。 */
-    int64_t fill = a->nasm ? 0x90 : 0;
+    /* NASM 的 `align` 默认第二参数是 nop（填 0x90），`alignb` 走 resb（填 0）。 */
+    int64_t fill = zero_fill ? 0 : (a->nasm ? 0x90 : 0);
     if (count == 2) {
         size_t fstart = slices[1].start;
         size_t flen = slices[1].len;
@@ -7924,6 +7927,22 @@ static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
         }
     }
 
+    /* alignb 在 struc 里展开成 resb（ADR-0080 D7）：只推进绝对偏移，
+     * 不碰当前节、`max_align` 与填充字节。 */
+    if (a->struc_depth > 0) {
+        if (!zero_fill) {
+            diag_error_c_at("AS247", a->file, s->line, s->col,
+                            "align inside a struc would emit bytes");
+            goto done;
+        }
+        int64_t  cur = a->struc[a->struc_depth - 1].off;
+        uint64_t mod = (uint64_t)(((cur % n) + n) % n);
+        a->struc[a->struc_depth - 1].off +=
+            (int64_t)(((uint64_t)n - mod) % (uint64_t)n);
+        ok = true;
+        goto done;
+    }
+
     int      sec = sec_current(a);
     if ((uint64_t)n > a->secs[sec].max_align) {
         a->secs[sec].max_align = (uint64_t)n;
@@ -7943,6 +7962,63 @@ done:
     lang_expr_free(nexpr);
     lang_expr_free(fexpr);
     free(slices);
+    return ok;
+}
+
+static bool asm_align(Asm *a, const LangIrStmt *s, size_t body) {
+    return asm_align_ex(a, s, body, false);
+}
+
+static bool asm_alignb(Asm *a, const LangIrStmt *s, size_t body) {
+    return asm_align_ex(a, s, body, true);
+}
+
+/* sectalign <n>：只抬当前节的声明对齐，不生成字节。
+ * `on`/`off` 是 NASM 标准宏吃掉的开关（控制 align 是否顺带 sectalign）；
+ * tatum 的 align 不顺带，所以这里接受但不改变行为（ADR-0080 D7）。 */
+static bool asm_sectalign(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body >= s->n) {
+        diag_error_c_at("AS248", a->file, s->line, s->col,
+                        "sectalign requires an alignment");
+        return false;
+    }
+    const LangTok *first = &s->v[body];
+    if (first->kind == LANG_TOK_IDENT &&
+        (strcasecmp(first->text, "on") == 0 ||
+         strcasecmp(first->text, "off") == 0)) {
+        a->seen_stmt = true;
+        return true;
+    }
+
+    LangExpr *e = NULL;
+    bool      ok = false;
+    if (!lang_parse_expr_tokens(a->file, s->v + body, s->n - body, &e)) {
+        goto done;
+    }
+    if (expr_has_symbol(a, e)) {
+        diag_error_c_at("AS248", a->file, s->line, s->col,
+                        "segment alignment must be a constant power of two");
+        goto done;
+    }
+    int64_t n;
+    if (!asm_eval(a, e, &n, REF_ACC_ADDR)) {
+        goto done;
+    }
+    if (n <= 0 || (n & (n - 1)) != 0) {
+        diag_error_c_at("AS248", a->file, s->line, s->col,
+                        "segment alignment '%" PRId64 "' is not power of two",
+                        n);
+        goto done;
+    }
+    int sec = sec_current(a);
+    if ((uint64_t)n > a->secs[sec].attr_align) {
+        a->secs[sec].attr_align = (uint64_t)n;
+    }
+    a->secs[sec].attrs_declared = true;
+    ok = true;
+
+done:
+    lang_expr_free(e);
     return ok;
 }
 
@@ -8945,15 +9021,35 @@ static bool asm_struc(Asm *a, const LangIrStmt *s, size_t body) {
                         "struc requires a structure name");
         return false;
     }
-    if (body + 2 < s->n) {
-        diag_error_c_at("AS244", a->file, s->line, s->col,
-                        "struc takes a single structure name");
-        return false;
-    }
-    /* NASM 3.02 的宏固定发 `[absolute 0]`，没有基址参数（见上方注释）。 */
+    /* NASM 3.02 的宏是 `struc 1-2.nolist 0`：第二参数可选，但必须带逗号
+     * （`struc pt, -40` 有效、`struc pt -40` 无效；TC-109 卡「只收一个
+     * 参数」的结论已由 ADR-0080 D6 勘误）。 */
     int64_t     base = 0;
     /* 名字记号已在驻留池里，直接借用。 */
     const char *name = s->v[body + 1].text;
+    if (body + 2 < s->n) {
+        if (!is_punct(&s->v[body + 2], ",") || body + 3 >= s->n) {
+            diag_error_c_at("AS244", a->file, s->line, s->col,
+                            "struc takes an optional ', <base>' after its name");
+            return false;
+        }
+        LangExpr *e = NULL;
+        if (!lang_parse_expr_tokens(a->file, s->v + body + 3,
+                                    s->n - body - 3, &e)) {
+            return false;
+        }
+        if (expr_has_symbol(a, e)) {
+            diag_error_c_at("AS244", a->file, s->line, s->col,
+                            "struc base must be a constant expression");
+            lang_expr_free(e);
+            return false;
+        }
+        bool ok = asm_eval(a, e, &base, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (!ok) {
+            return false;
+        }
+    }
     a->struc[a->struc_depth].name = name;
     a->struc[a->struc_depth].base = base;
     a->struc[a->struc_depth].off = base;
@@ -9182,6 +9278,16 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (strcasecmp(head->text, "align") == 0) {
         bool ok2 = asm_align(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (a->nasm && strcasecmp(head->text, "alignb") == 0) {
+        bool ok2 = asm_alignb(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (a->nasm && strcasecmp(head->text, "sectalign") == 0) {
+        bool ok2 = asm_sectalign(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
     }

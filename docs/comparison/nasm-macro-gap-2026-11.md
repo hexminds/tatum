@@ -1,7 +1,7 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -21,14 +21,14 @@ source_of_truth: false
 逐条建了**探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，见 §2），
 `--syntax=nasm` 下与 `nasm -f bin` 对比。下表是六个快照：**建档时**（130 条）、
 **TC-111 后**（136 条）、**TC-112 后**（142 条）、**TC-113 后**（155 条）、
-**TC-114 后**（161 条）、**TC-115 后**（172 条）：
+**TC-114 后**（161 条）、**TC-115 后**（172 条）、**TC-116 后**（176 条）：
 
-| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | TC-115 后 | 含义 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `same` | 38 | 63 | 77 | 117 | 129 | **146** | 两侧都过且逐字节相同 |
-| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | **13** | 两侧都过但**字节不同**（用户侧静默发生） |
-| `gap` | 73 | 59 | 51 | 24 | 17 | **11** | NASM 过、tatum 拒收 |
-| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | **2** | 两侧都拒（用例本身非法） |
+| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | TC-115 后 | TC-116 后 | 含义 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `same` | 38 | 63 | 77 | 117 | 129 | 146 | **166** | 两侧都过且逐字节相同 |
+| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | 13 | **0** | 两侧都过但**字节不同**（用户侧静默发生） |
+| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | **8** | NASM 过、tatum 拒收 |
+| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | 2 | **2** | 两侧都拒（用例本身非法） |
 
 TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条 29 same、
 5.4 节 7/7 same）。TC-113 把**预处理器函数**整块清零（5.5 节 39 条 39 same），
@@ -36,12 +36,13 @@ TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条
 **条件与杂项**清零（5.7 的 `%ifdirective`/`%iffile`、5.12 `%note`、5.13 三条
 `%pragma`、5.14 `%line`），5.7 从 4 gap 降到 2（`%ifusable`/`%ifusing` 依赖
 `%use`，随 TC-117）。TC-115 把**上下文栈与栈帧**清零（5.10 12/12、
-5.11 7/7）。**剩余 13 条 `diff` 全在 6.x 标准宏**（`__?FILE?__` 日期/版本族），
-归 TC-116。剩下的 11 条 `gap` 集中在**标准宏与宏包**（6.x 3 条 + 7.x 6 条）
-与 **`%ifusable`/`%ifusing`**（2 条）。
+5.11 7/7）。TC-116 把 **6.x 标准宏整块清零**（17/17 same，13 条静默 `diff`
+与 3 条 `gap` 全部转正，另新增 4 条钉值用例），**`bytes_diff` 归零**。
+剩下的 8 条 `gap` 全部依赖 `%use`：5.7 的 `%ifusable`/`%ifusing` 两条与
+7.x 的六个宏包用例，归 TC-117。
 
-另有三处「文档与 NASM 不符」，其中 **`struc NAME, base` 是 TC-109 的实质缺陷**
-（ADR-0074 D8 与实现都写成「只收一个参数」），详见 §6。
+「文档与 NASM 不符」里的 **`struc NAME, base`** 已在 TC-116 修正
+（ADR-0080 D6 勘误 ADR-0074 D8），详见 §6.1。
 
 ## 2. 取证环境与复跑
 
@@ -97,8 +98,9 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 > 9 same / 2 gap、5.12 1 条 / 1 same、5.13 变 6 条 / 5 same / 1 nasm_err、
 > 5.14 变 3 条 / 3 same**（新增 6 条钉口径的用例、删 7 条登记项）。**TC-115
 > 后 5.10 变 12 条 / 12 same、5.11 变 7 条 / 7 same**（新增 11 条钉口径的
-> 用例、删 6 条登记项）；合计 **172 条 146 same / 13 diff / 11 gap /
-> 2 nasm_err**。逐条现状以
+> 用例、删 6 条登记项）。**TC-116 后 6.x 变 21 条 / 21 same**（新增 4 条
+> 钉值用例、删 16 条登记项）；合计 **176 条 166 same / 0 diff / 8 gap /
+> 2 nasm_err**，`diff` 归零。逐条现状以
 > `nasm_macro_matrix.py` 的 `CASES` + `EXPECT` 为准（本报告是快照，
 > 不当真相）。
 
@@ -117,7 +119,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 | 5.12 | 用户诊断 | 1 | 0 | 1 | 0 | 0 |
 | 5.13 | `%pragma` | 3 | 0 | 3 | 0 | 0 |
 | 5.14 | `%line` / `%!ENV` | 2 | 0 | 2 | 0 | 0 |
-| 6 | 标准宏 | 17 | 1 | 3 | 13 | 0 |
+| 6 | 标准宏（TC-116 后） | 21 | 21 | 0 | 0 | 0 |
 | 7 | 标准宏包 | 6 | 0 | 6 | 0 | 0 |
 
 先说**已经稳的**（不必再动）：续行与注释折叠、`%define`/`%xdefine` 的基本形态
@@ -245,27 +247,28 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 才是 TASM 局部变量。另外 `%local` 只认 `%assign` 形态的 `%$localsize`
 （NASM 会展开再求值，`%define %$localsize 8` 也能用），报 `PP097`。
 
-### 5.7 标准宏（第 6 章，16 条）
+### 5.7 标准宏（第 6 章，21 条；TC-116 已清零）
 
-13 个 `__?…?__` 内置宏**全部缺失**（tatum 只有自有方言的 `__FILE__`、
-`__LINE__`、`__COUNTER__`，三个都不带 `__?…?__` 拼写）：
+建档时 13 个矩阵用例全部走 `%ifdef` 的假分支，**静默错字节**（不是报错）：
+tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
+`__?…?__` 拼写。TC-116 实现了 27 个名字（13 个矩阵名 + 日期/UTC 变体、
+`PTR`、`LIST_OPTIONS_DEFAULT`、版本细分、`SECTALIGN_ALIGN_UPDATES_SECTION`），
+并新增 `__?FILE?__`/`OUTPUT_FORMAT`/`SECT`/数值族的钉值用例。
 
-`__?FILE?__` `__?LINE?__` `__?BITS?__` `__?PASS?__` `__?OUTPUT_FORMAT?__`
-`__?DATE?__` `__?TIME?__` `__?DATE_NUM?__` `__?POSIX_TIME?__`
-`__?NASM_MAJOR?__` `__?NASM_VER?__` `__?NASM_LIMITS?__` `__?SECT?__`
+有意偏离（都记在 ADR-0080 §4）：`-E` 下 tatum 的 `BITS`/`PTR` 反映 `[bits]`
+而 NASM 恒 16；`FILE` 用反引号串（`db` 字节同，`%defstr` 文本不同）；
+版本族报**方言兼容级别 3.02**而非 tatum 自身版本；`NASM_LIMITS` 与 `%limit`
+同源报 tatum 自己的极限名；不支持 `[default]`，`DEFAULT` 恒报默认串。
 
-（`__?DEBUG_FORMAT?__`、`__?NASM_SNAPSHOT?__`、`__?USE_fp?__` 在本次条件下
-NASM 自身也未定义，属正常。）
+另三项也已转正：
 
-另三项：
-
-| 特性 | NASM | tatum 现状 |
+| 特性 | NASM 3.02 | tatum（TC-116 后） |
 | --- | --- | --- |
-| `struc NAME, base` | 支持第二参数（成员值整体偏移） | `AS244 struc takes a single structure name` |
-| `alignb N` | 等价 `align N, resb 1` | `AS121 unsupported instruction 'alignb'` |
-| `sectalign N`（含 `on`/`off`） | 改节对齐属性，单调增长 | `AS121` |
+| `struc NAME, base` | 宏签名 `1-2`，第二参数必须带逗号 | 同；成员偏移 = base + 累加，`pt_size` = 4 |
+| `alignb N` | 等价 `resb` 补齐，填 0 | 同；struc 内只推进绝对偏移 |
+| `sectalign N`（含 `on`/`off`） | 单调改节对齐；`on/off` 是宏开关 | 同；非法值报 `AS248` |
 
-`align N, db 0x90` 已一致。
+`align N, db 0x90` 仍一致。
 
 ### 5.8 标准宏包（第 7 章，6 条）
 
@@ -287,7 +290,9 @@ NASM 自身也未定义，属正常。）
   结论本身错。
 
 影响：矩阵用例 `struc-with-base` 用的是 `struc p 4`（无逗号），两侧都拒——
-**用例合法，但它掩盖了「有逗号形式也没实现」这一个缺口**。修法见 TC-116。
+**用例合法，但它掩盖了「有逗号形式也没实现」这一个缺口**。
+**2026-11-23 已修（TC-116 / ADR-0080 D6）**：`struc NAME, <expr>` 落地，
+无逗号形式仍拒；ADR-0074 D8 由 ADR-0080 勘误。
 
 ### 6.2 `%?`/`%??` 在单行宏体里：设计限制与 NASM 行为相反（已勘误）
 
@@ -338,7 +343,7 @@ NASM 自身也未定义，属正常。）
 
 ## 7. 为什么先修 `bytes_diff`
 
-18 条 `bytes_diff` 里 13 条是标准宏（TC-111 修掉 4 条 `%?` 族与 1 条 `%substr` 后，只剩这 13 条）（`%ifdef __?LINE?__` 走到假分支——因为
+18 条 `bytes_diff` 里 13 条是标准宏（TC-111 修掉 4 条 `%?` 族与 1 条 `%substr` 后，只剩这 13 条；**TC-116 已清零**）（`%ifdef __?LINE?__` 走到假分支——因为
 宏不存在，不报错，**静默换分支**），4 条是 `%?`/`%??`/`%*?`/`%*??`（拼进产物
 的字节是 `%?` 三个字符），1 条是 `%substr` 缺省长度。
 
@@ -359,7 +364,7 @@ NASM 自身也未定义，属正常。）
 | **TC-113** | 预处理器函数（**已完成 2026-11-23**）：25 个函数 + `%is*()` 谓词族（`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`）。5.5 节 39 条 39 same | 5.5 | 111 | `src/preproc.c`（新函数分派表） |
 | **TC-114** | 条件与杂项（**已完成 2026-11-23**）：`%ifdirective`/`%iffile` 及 `%is*()` 对应项、`%note`、`%pragma`（含 `limit`）、`%line`、`%!` 引号形态。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 diff，ADR-0078 D1） | 5.7、5.12–5.14 | 110 | `src/preproc.c` |
 | **TC-115** | **已完成**（ADR-0079）：`%$`/`%$$` 标签与宏、`%pop name`、匿名上下文、`%stacksize`/`%arg`/`%local NAME:SIZE` | 5.10、5.11 | 111 | `src/preproc.c` |
-| **TC-116** | 标准宏（第 6 章）：13 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign` | 6.1–6.15 | 111 | `src/preproc.c`、`src/lang_asm.c`、ADR-0074 修订 |
+| **TC-116** | **已完成**（ADR-0080）：27 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign`；6.x 17/17 same，`diff` 清零 | 6.1–6.15 | 111 | `src/preproc.c`、`src/lang_asm.c`、`src/diag_codes.def` |
 | **TC-117** | 标准宏包（第 7 章）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及**随 `%use` 一起才能成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`** | 7.1–7.6 | 112、113、114 | `src/preproc.c`（内嵌包源） |
 
 ### 8.1 各卡的完成判据
@@ -378,7 +383,7 @@ NASM 自身也未定义，属正常。）
 
 ```
 TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数，已完成）
-      → TC-113（已完成） → TC-114（已完成） → TC-115（已完成） → TC-116 → TC-117
+      → TC-113（已完成） → TC-114（已完成） → TC-115（已完成） → TC-116（已完成） → TC-117
 ```
 
 - **110 必须最先**：没有 EXPECT 表，后续七卡每改一处都可能把别的行从 `same`

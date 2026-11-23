@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.174
+version: 0.175
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -8180,3 +8180,39 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 
 剩下 11 条缺口：5.7 的 `%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏
 （3 条，TC-116）、7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。
+
+### 2026-11-23T17:41:13+08:00 TC-116：标准宏（`__?…?__` / `struc, base` / `alignb` / `sectalign`）
+
+- **提交**：随 TC-116 提交（哈希见 `git log`）。
+- **修改内容**：把 6.x 的 13 条静默 `diff` 与 3 条 `gap` 全部转成 `same`。
+- **修改范围**：`src/macro.h`、`src/preproc.c/.h`、`src/outfile.c/.h`、
+  `src/cli.c`、`src/lang_asm.c`、`src/diag_codes.def`、矩阵与单测。
+- **新增测试**：矩阵新增 4 条钉值用例（数值族、文件名、输出格式、节名），
+  `test_directives` 补标准宏族 8 组，`test_lang_asm` 补 `struc, base`、无逗号
+  拒收、`alignb`、`sectalign` 正例与非法对齐负例；新增 `AS248`。
+- **执行命令/结果**：`nasm_macro_matrix` 6.x 21/21 same，全表 `diff` 归零；
+  Debug/Release CTest、`unit_tests.py` 与七道文档门禁结果见提交说明。
+- **遗留问题**：剩余 6 条 `gap` 全部依赖 `%use`（TC-117）；`-E` 下
+  `BITS`/`PTR` 与 NASM 的已知偏离记在 ADR-0080 §4。
+
+关键取证与决策：
+
+- `__?PASS?__` 的 `-f bin` 终趟值是 **2**、`-E` 是 3；
+  `__?TIME_NUM?__` 是 `HHMMSS`（17:12:38 → 171238）而不是秒数——两条都只能
+  实测。版本族报方言兼容级别 **3.02**：真实源码会用 `__?NASM_MAJOR?__`
+  选分支，报 tatum 自身的 0 会静默走旧分支（ADR-0080 D3）。
+- `__?LINE?__` 在宏体里报**定义处**行号，与 `__LINE__` 的调用点语义不同，
+  所以另开 `BUILTIN_STDMAC` 而不是复用 `BUILTIN_LINE`。
+- `__?SECT?__` 只被**裸** `section NAME` 更新，`[section x]` 不更新——这是
+  NASM 标准宏实现的怪癖，照抄而非「修正」。
+- `struc NAME, base` 是 TC-109 的实质缺陷：宏签名是 `1-2`，第二参数必须带
+  逗号（`struc pt, -40` 有效、`struc pt -40` 无效）；ADR-0074 D8 由
+  ADR-0080 D6 勘误。`alignb` 在 struc 内走 `resb` 语义，只推进绝对偏移。
+
+| 指标 | TC-115 后 | TC-116 后 |
+| --- | --- | --- |
+| 宏矩阵 | 172 条 146/13/11/2 | **176 条 166/0/8/2** |
+| 6.x 标准宏 | 1/17 same | **21/21** |
+| `EXPECT` 登记 | 26 | **10** |
+| 诊断码 / 覆盖 | 472 / 738 | **473 / 743** |
+| ADR | 79 | **80** |

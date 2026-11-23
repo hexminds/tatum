@@ -1,7 +1,7 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -587,6 +587,42 @@ mov eax, [a]              ; → mov eax, [(ebp+8)]
   其它名字报 `PP096`；结构缺失（缺名字/冒号/类型）报 `PP095`；
   `%stacksize` 的模型非法报 `PP094`；`%local` 找不到 `%$localsize` 报
   `PP097`。
+
+### 3.13 标准宏（NASM 方言，ADR-0080）
+
+`__?…?__` 族是**无参内置宏**（与 `__FILE__` 并列），大小写敏感，`%ifdef`/
+`%undef` 自动生效。27 个名字里常用的取值形态：
+
+| 形态 | 宏 | 说明 |
+| --- | --- | --- |
+| 数值 | `LINE` / `BITS` / `PASS` | `PASS`：只预处理 3、汇编终趟 2 |
+| 引号串 | `FILE` / `DATE` / `TIME` / `NASM_VER` | tatum 的 `FILE` 用反引号（`db` 字节同，`%defstr` 文本不同） |
+| 裸标识符 | `PTR` / `OUTPUT_FORMAT` / `NASM_MAJOR` 等 | `db __?OUTPUT_FORMAT?__` 因而不是数据串 |
+| 记号序列 | `SECT` / `DEFAULT` / `NASM_LIMITS` | `SECT` 默认 `[section .text]` |
+
+- `__?LINE?__` 取**记号所在行**：多行宏体内是定义处行号，与 `__LINE__`
+  （调用点）不同。
+- `__?SECT?__` 只被**裸** `section NAME` 更新，`[section NAME]` 不更新；
+  tatum 没有 `segment`/`absolute` 指令。
+- 版本族报**方言兼容级别 3.02**（`__?NASM_VER?__` = `"3.02"`、MAJOR 3、
+  MINOR 2，`VERSION_ID` = `0x03020000`），不是 tatum 自身版本；
+  `__?NASM_LIMITS?__` 与 `%limit` 同源报 tatum 自己的极限名。
+- 已知偏离：`-E` 下 `BITS`/`PTR` 反映 `[bits]`（NASM 恒 16）；tatum 不支持
+  `[default]`，`DEFAULT` 恒报默认串；`SOURCE_DATE_EPOCH` 不生效。
+
+汇编侧三个标准宏（只在 `--syntax=nasm` 下认）：
+
+```
+struc pt, -40        ; pt = pt.x = -40，pt_size = 4；无逗号形式仍拒
+ .x resd 1
+endstruc
+db 1
+alignb 4             ; 填 0 → 01 00 00 00；struc 内只推进绝对偏移
+sectalign 16         ; 单调抬节对齐、不生成字节；on/off 只切标志
+```
+
+`alignb` 复用 `align` 的参数校验（`AS132`–`AS136`）；`sectalign` 的对齐值
+缺失、非常量或不是 2 的正幂报 `AS248`。
 
 ## 4. 多行宏
 

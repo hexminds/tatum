@@ -124,6 +124,9 @@ static void run_ok(const char *src, const char *want) {
     CHECK(r.ok);
     CHECK_I64(r.cap.errors, 0);
     CHECK_I64(r.cap.warnings, 0);
+    if (strcmp(r.out, want) != 0) {
+        fprintf(stderr, "  source:\n%s", src);
+    }
     CHECK_STR(r.out, want);
 }
 
@@ -1774,6 +1777,39 @@ static void run_tests(void) {
            "M\n",
            "db 0\n"
            "db 1\n");
+
+    /* ================================================================
+     * 12b. 标准宏族 __?…?__（ADR-0080）
+     * ================================================================ */
+
+    /* 内置宏参与 %ifdef，且大小写敏感 */
+    run_ok("%ifdef __?FILE?__\ndb 1\n%else\ndb 2\n%endif\n"
+           "%ifdef __?file?__\ndb 3\n%else\ndb 4\n%endif\n",
+           "db 1\n"
+           "db 4\n");
+
+    /* 数值族：默认 pass=3（只预处理）、bits=16，版本报方言兼容级别 */
+    run_ok("db __?BITS?__, __?PASS?__, __?NASM_MAJOR?__, __?NASM_MINOR?__\n",
+           "db 16, 3, 3, 2\n");
+    run_ok("bits 64\ndb __?BITS?__, __?PTR?__\n",
+           "bits 64\ndb 64, qword\n");
+
+    /* __?LINE?__ 取记号所在行（宏体内 = 定义处），与 __LINE__ 不同 */
+    run_ok("%macro M 0\ndb __?LINE?__\n%endmacro\nM\n",
+           "db 2\n");
+
+    /* 裸标识符形态与反引号文件名 */
+    run_ok("db __?OUTPUT_FORMAT?__\n", "db bin\n");
+    run_ok("db __?FILE?__\n", "db `in.s`\n");
+
+    /* __?SECT?__ 只跟裸 section，方括号形式不更新 */
+    run_ok("section .data\ndb __?SECT?__\n"
+           "[section .rodata]\ndb __?SECT?__\n",
+           "section .data\ndb [section .data]\n"
+           "[section .rodata]\ndb [section .data]\n");
+
+    /* 与预定义宏一样可 %undef */
+    run_ok("%undef __?FILE?__\ndb __?FILE?__\n", "db __?FILE?__\n");
 
     /* ================================================================
      * 13. 宏展开回溯链（宏体内诊断附带 note，由内向外）

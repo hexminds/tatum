@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.86
+version: 1.87
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -509,6 +509,19 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+78. **2026-11-23 标准宏补齐，宏矩阵 `diff` 13 → 0（TC-116 / ADR-0080）**：
+    `__?…?__` 族 27 个名字按无参内置宏实现（大小写敏感、`%ifdef`/`%undef`
+    自动成立）；`__?LINE?__` 取记号所在行（宏体内是定义处）而与 `__LINE__`
+    分开；`__?PASS?__` 由流水线传参（`-E` 3 / 汇编终趟 2）、
+    `__?OUTPUT_FORMAT?__` 复用核心库的 `tatum_format_name()`；版本族报方言
+    兼容级别 3.02，`__?NASM_LIMITS?__` 与 `%limit` 同源；`__?SECT?__` 只跟裸
+    `section NAME`。汇编侧 `struc NAME, base`（第二参数可选但必须带逗号）、
+    `alignb N`（填 0、struc 内只推进绝对偏移）、`sectalign N`（单调抬节对齐，
+    `on/off` 只切标志）落地，非法对齐报 `AS248`。矩阵 **172 条
+    146 same / 13 diff / 11 gap / 2 nasm_err** → **176 条 166 same / 0 diff /
+    8 gap / 2 nasm_err**（6.x 21/21、新增 4 条钉值用例、删 16 条登记项），
+    剩余 `gap` 全依赖 `%use`（TC-117）。诊断码 **472 → 473**、ADR **79 → 80**。
 
 77. **2026-11-23 上下文局部名与栈帧补齐，宏矩阵 `gap` 17 → 11（TC-115 / ADR-0079）**：
     `%$name`/`%$$name` 按**连续的 `$` 个数**上溯层数，命中本层局部宏就展开、

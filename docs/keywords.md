@@ -1,7 +1,7 @@
 ---
 title: tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -433,6 +433,23 @@ db __LINE__          ; 第 1 行 → db 1
 %define L __LINE__
 db L                 ; 第 3 行 → db 3（调用行，不是定义行）
 ```
+
+### 3.15a 标准宏 `__?…?__`（NASM 方言，ADR-0080）
+
+```
+db __?FILE?__          ; 反引号串，内容与 __FILE__ 同源
+db __?LINE?__          ; 记号所在行（宏体内 = 定义处，与 __LINE__ 不同）
+db __?BITS?__, __?PASS?__   ; 当前位宽 / 趟号（汇编终趟 2、只预处理 3）
+db __?OUTPUT_FORMAT?__ ; 裸标识符 bin/elf64/…，不是字符串
+db __?SECT?__          ; [section .text] 等记号序列
+db __?NASM_VER?__      ; "3.02"（方言兼容级别，不是 tatum 自身版本）
+```
+
+- 27 个名字都按**无参内置宏**实现，大小写敏感；`%ifdef`/`%undef`
+  与其它内置宏一致。完整清单与有意偏离见 `macro-system.md` §3.13。
+- `__?SECT?__` 只由裸 `section NAME` 更新，`[section NAME]` 不更新。
+- 另有汇编侧三个标准宏：`struc NAME, base`（第二参数可选但必须带逗号）、
+  `alignb N`（填 0）、`sectalign N`（单调抬节对齐，`on/off` 只切标志）。
 
 ### 3.16 杂项指令 `%ifdirective` / `%iffile` / `%note` / `%pragma` / `%line`
 

@@ -1,6 +1,11 @@
 #ifndef TATUM_OUTFILE_H
 #define TATUM_OUTFILE_H
 
+/* 输出格式的规范名（`TATUM_FORMAT_*` → "bin"/"elf64"/…）。放在这里而不是
+ * CLI 里，是因为预处理器也要用：`__?OUTPUT_FORMAT?__` 报的就是它
+ * （ADR-0080 D1），而预处理器属于核心库、不链接 CLI。未知值回落 "bin"。 */
+const char *tatum_format_name(int format);
+
 /* 输出文件的共享工具：同文件判定、同目录临时路径、原子替换与整段写入。
  * 供 % 前缀预处理器与新语言前端共用，避免重复实现平台相关逻辑。 */
 

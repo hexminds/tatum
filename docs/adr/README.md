@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.88
+version: 0.89
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-23
@@ -139,6 +139,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 
 | ADR-0077 | 预处理器函数向 NASM 对齐（TC-113）：手册 5.5 的 26 个函数按「内建单行宏」模型落在 `pp_expand` 的 `%name` 分支上，表驱动分派、参数切分复用 `parse_args()`（`{}` 剥离/顶层逗号/括号配平），`%str()` 由特判并入表内（行为不变）。惰性口径按实测钉住：`%sel`/`%cond`/`%selbits` 只展开选中项、`%null` 全不展开、`%find` 命中即停、**`%count` 只做 `%[...]` 间接展开**（`%count(%count(1,2,3))` 是 1）。数值口径：`%abs` 按无符号幅值、`%hex` 小写 `0x`、`%eval` 多值逗号。字符串口径：`%chr` mod 256、`%b2hs` 小写、`%num` 的位数（短补零/长留末位/上限 255）与进制（2..64，负值只认 -2/-8/-10/-16）。`%substr()` 函数版缺省长度 **-1**（指令版 1）而 `%ord()` 缺省长度 **1**，两套并存不统一。`%limit()` 用 tatum 自有键名（`rep`/`macro-levels`/`include`/`errors`），只有 `rep` 与 NASM 同名同义同默认值。`%selbits` 需预处理器跟踪 `bits`/`[bits]`（`PP.bits`；`nasm -E` 的 BITS 上下文不可信，只信字节）。`%is*()` 族 26 个复用既有 `cond_*()` 求值器，值域限 tatum 已有的 `%if` 条件；`%isdef(%fn)` 认函数名而 `%isdef(fn)` 不认。新增 `PP079`–`PP084` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 | ADR-0078 | 条件与杂项指令补齐（TC-114）：`%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类（`CA_DIR`/`CA_FILE`），`%is*()` 对应项复用同一求值器；**`%ifdirective` 回答的是 tatum 自己的能力**，两张名字表（预处理器指令 / 汇编伪指令）分别与 `pp_directive_depth()` 与 `asm_body()` 的分派链同步，参数只看第一个记号、引号串先解码、手册说的 `[]` 形式 3.02 实测不认故不做；与 NASM 的差异（`align`/`struc` 族 tatum 1 nasm 0、`dt`/`incbin`/`%use` tatum 0 nasm 1）逐条列出。`%iffile` 只按给定路径找、不搜 include 路径、目录不算文件、多余实参告警后忽略。`%note` 只进预处理清单（汇编清单不渲染，记偏离）。`%pragma` 的未知命名空间/未知键**一律静默**（手册明确「不是错误」），只实现 `ignore`、`preproc sane_empty_expansion`（只记账）与 `limit`。`%line` 只改报告（清单与标记跟着走；`asm` 前端诊断仍受 BUG-025 影响），作用域按文件、`%include` 还原。`%limit` 的 `current` 与 `reset` 分开、`maximum` 改 4294967295，`%pragma limit rep 0` = 不限制。`%!` 后接引号串是**手册与实测唯一支持**的形态（没有 `%!{...}`）。`%ifusable`/`%ifusing` 推迟到 TC-117（先答 1 是谎报能力、先答 0 是静默 diff）。新增 `PP086`–`PP089` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
+| ADR-0080 | 标准宏（TC-116）：`__?…?__` 族按无参内置宏实现、名字大小写敏感；`__?LINE?__` 取记号所在行（宏体内是定义处），与 `__LINE__` 分开；版本族报**方言兼容级别 3.02**，`__?NASM_LIMITS?__` 与 `%limit` 同源报 tatum 自己的极限名；`__?SECT?__` 只跟裸 `section NAME`（方括号形式不更新）；`struc NAME, base` 第二参数可选但必须带逗号，成员偏移 = base + 累加；`alignb N` 默认填 0（struc 内只推进绝对偏移），`sectalign N` 单调抬节对齐、`on/off` 只切标志。新增 `AS248` | Accepted | `src/preproc.c` / `src/lang_asm.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效

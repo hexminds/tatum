@@ -176,26 +176,6 @@ static void usage(FILE *fp) {
 }
 
 /* 格式名回写：诊断里复用，避免各处三目表达式漏掉新格式 */
-static const char *format_name(int format) {
-    switch (format) {
-    case TATUM_FORMAT_ELF64:
-        return "elf64";
-    case TATUM_FORMAT_WIN64:
-        return "win64";
-    case TATUM_FORMAT_MACHO64:
-        return "macho64";
-    case TATUM_FORMAT_ELF32:
-        return "elf32";
-    case TATUM_FORMAT_WIN32:
-        return "win32";
-    case TATUM_FORMAT_MACHO32:
-        return "macho32";
-    case TATUM_FORMAT_BIN:
-    default:
-        return "bin";
-    }
-}
-
 /* 派生产物名的后缀（ADR-0072 D2）：与 format 一一对应，未知格式回落 .bin */
 static const char *format_suffix(int format) {
     switch (format) {
@@ -1079,13 +1059,13 @@ int cli_main(int argc, char **argv) {
         goto done;
     }
     if (format != TATUM_FORMAT_BIN && frontend == TATUM_FRONTEND_PREPROC) {
-        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble", format_name(format));
+        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble", tatum_format_name(format));
         usage(stderr);
         rc = 2;
         goto done;
     }
     if (format != TATUM_FORMAT_BIN && emit_asm) {
-        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", format_name(format));
+        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", tatum_format_name(format));
         usage(stderr);
         rc = 2;
         goto done;
