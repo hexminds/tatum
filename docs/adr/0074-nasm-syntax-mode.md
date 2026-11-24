@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -15,7 +15,8 @@ source_of_truth: true
   `process/change-control.md` §5 属 L2；默认方言不变，既有用例零迁移）
 - **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；
   v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐；
-  v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`）
+  v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`；
+  v0.14：TC-128 补齐 `wrt ..gotoff/..got/..plt/..sym`，见 ADR-0092）
 - **影响范围**：`include/tatum/tatum.h`（`syntax` 字段）、`src/cli.c`（`--syntax`）、
   `src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（`equ`、`section` 属性、
   裸内存默认宽度、`align` 填充、`struc` 一族、内存表达式的 NASM 口径）、
@@ -121,7 +122,8 @@ TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以
 - `%pragma`，以及对象格式的 ELF bind/visibility 与
   Mach-O `private_extern`（TC-125 登记 gap）。`default rel|abs`、`[es:di]`、
   `incbin`、`-f bin` 多节对齐、`db`/`dw` 浮点、对象格式 `global sym:type`、
-  `wrt ..gotpc` 与 `-O`（TC-108…127）均已完成，移出本列表。
+  `wrt ..gotpc`、`wrt ..gotoff/..got/..plt/..sym` 与 `-O`（TC-108…128）
+  均已完成，移出本列表。
 
 ### D6 偏离与超集（明确保留）
 
@@ -223,7 +225,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `db`/`dw` 的 8/16 位浮点字面量 | `db 1.5`→`3c`、`dw 1.5`→`00 3e`（exp4/mant3 与 exp5/mant10） | 已按 ADR-0087/0088 在 `--syntax=nasm` 下支持；默认方言仍报 `AS011` | TC-123 完成；TC-124 把舍入改为 round-half-even 后中点值与 NASM 逐字节相同、矩阵 diff 归零 |
 | `-f bin` 多节对齐填充 | 按节对齐（默认 4）后拼接 | 已按 ADR-0082 对齐 | TC-118 完成，矩阵保留正例防漂移 |
 | `wrt ..gotpc` | ELF32 `R_386_GOTPC` / ELF64 `R_X86_64_GOTPC32`，PC 相对用 `R_X86_64_GOTPCREL` | 已按 ADR-0090 在 `--syntax=nasm` + `elf32`/`elf64` 下支持；默认方言仍 `PA006` | TC-126 完成，单测与 ELF32 结构对拍钉住字段/加数 |
-| `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | `AS256`（登记 gap） | 待真实语料触发再开卡 |
+| `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | 已按 ADR-0092 在 `--syntax=nasm` + `elf32`/`elf64` 下支持：类型/符号/字段口径与 NASM 对齐，不合法组合报 `AS256` | TC-128 完成；ELF32 `..plt` 局部与 `sym+4`、ELF32 `dq` 配本族修饰登记为 gap |
 | `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
 | `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
 | `%pragma` | 预处理层伪指令 | 未实现 | 长尾 |
@@ -237,6 +239,9 @@ ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC
 ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，
 中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对
 字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、
+`wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128，ADR-0092；类型/符号/加数
+按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，
+ELF32 的局部/常量偏移形式登记 gap）、
 `-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物，`-O0`/`-O1` 按
 上表单列拒收）。
 

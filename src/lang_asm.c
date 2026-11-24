@@ -373,39 +373,192 @@ static bool expr_has_wrt(const LangExpr *e) {
     }
 }
 
-/* `wrt` 修饰的语义判据（ADR-0090 D1/D2）：只在 nasm 方言 + ELF 对象格式
- * 下有效，且只认小写 `..gotpc`。`..gotoff`/`..got`/`..plt`/`..sym` 仍登记
- * gap，一律 AS256——不能退化成普通表达式以外的静默行为。 */
+/* `wrt` 修饰的语义判据（ADR-0090 D1/D2、ADR-0092 D1）：只在 nasm 方言 +
+ * ELF 对象格式下有效，认 `..gotpc`/`..gotoff`/`..got`/`..plt`/`..sym`。
+ * 名字大小写敏感；其他名字一律 AS256——不能退化成普通表达式以外的静默
+ * 行为。 */
+enum {
+    WRT_KIND_GOTPC = 0,
+    WRT_KIND_GOTOFF,
+    WRT_KIND_GOT,
+    WRT_KIND_PLT,
+    WRT_KIND_SYM,
+    WRT_KIND_NONE = -1,
+};
+
+static int wrt_kind(const char *special) {
+    if (strcmp(special, "..gotpc") == 0) {
+        return WRT_KIND_GOTPC;
+    }
+    if (strcmp(special, "..gotoff") == 0) {
+        return WRT_KIND_GOTOFF;
+    }
+    if (strcmp(special, "..got") == 0) {
+        return WRT_KIND_GOT;
+    }
+    if (strcmp(special, "..plt") == 0) {
+        return WRT_KIND_PLT;
+    }
+    if (strcmp(special, "..sym") == 0) {
+        return WRT_KIND_SYM;
+    }
+    return WRT_KIND_NONE;
+}
+
 static bool nasm_wrt_check(Asm *a, const char *special, int line, int col) {
-    if (strcmp(special, "..gotpc") != 0) {
+    if (wrt_kind(special) == WRT_KIND_NONE) {
         diag_error_c_at("AS256", a->file, line, col,
                         "unsupported 'wrt' special symbol '%s'", special);
         return false;
     }
     if (a->format != LANG_FMT_ELF32 && a->format != LANG_FMT_ELF64) {
         diag_error_c_at("AS256", a->file, line, col,
-                        "'wrt ..gotpc' requires elf32 or elf64 output");
+                        "'wrt %s' requires elf32 or elf64 output", special);
         return false;
     }
     return true;
 }
 
-/* `wrt ..gotpc` 的字段/加数口径（ADR-0090 D3，判据来自 NASM 3.02 实测）：
- * 非 PC 相对时加数 = 求值结果 + 字段在节内偏移（ELF32 的 REL 把加数写进
- * 字段，ELF64 的 RELA 字段清零）；PC 相对时加数恒为 −4、字段清零。 */
-static int64_t gotpc_field(Asm *a, bool pc, int64_t value, uint32_t off,
-                           uint32_t *type, int64_t *addend) {
-    if (pc) {
-        *type   = LANG_R_X86_64_GOTPCREL;
+static uint32_t reloc_type_for_width(int width);
+
+/* `wrt` 的字段/加数口径（ADR-0090 D3、ADR-0092 D2–D6，判据来自 NASM 3.02
+ * 实测）。`width` 是目标字段宽度（字节），`pc` 是 PC 相对上下文，
+ * `signed_disp` 标记 ELF64 的 32 位有符号位移（`[abs]`/`lea`）。
+ * 成功时写 `*type`/`*field`/`*addend`；不合法的组合报 AS256 并返回 false。 */
+static bool wrt_field(Asm *a, const char *special, bool pc, int width,
+                      bool signed_disp, int64_t value, uint32_t off,
+                      uint32_t *type, int64_t *field, int64_t *addend,
+                      int line, int col) {
+    bool elf32 = a->format == LANG_FMT_ELF32;
+    *field  = value;
+    *addend = value;
+    switch (wrt_kind(special)) {
+    case WRT_KIND_GOTPC:
+        if (width != 4) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..gotpc' requires a 32-bit field");
+            return false;
+        }
+        if (pc) {
+            *type   = LANG_R_X86_64_GOTPCREL;
+            *addend = value - 4;
+            return true;
+        }
+        *type   = LANG_R_X86_64_GOTPC32;
+        *addend = value + (int64_t)off;
+        if (elf32) {
+            *field = value + (int64_t)off; /* REL：加数就在字段里 */
+        } else {
+            *field = 0; /* RELA：字段清零 */
+        }
+        return true;
+    case WRT_KIND_GOTOFF:
+        if (pc) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "ELF format cannot produce PC-relative "
+                            "'wrt ..gotoff' references");
+            return false;
+        }
+        if (elf32) {
+            if (width != 4) {
+                diag_error_c_at("AS256", a->file, line, col,
+                                "'wrt ..gotoff' requires a 32-bit field "
+                                "in elf32");
+                return false;
+            }
+            *type   = LANG_R_ELF32_GOTOFF;
+            *addend = value;
+            return true;
+        }
+        if (width != 8) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..gotoff' requires a 64-bit field in elf64");
+            return false;
+        }
+        *type   = LANG_R_X86_64_GOTOFF64;
+        *field  = 0;
+        *addend = value;
+        return true;
+    case WRT_KIND_GOT:
+        if (pc) {
+            if (elf32) {
+                diag_error_c_at("AS256", a->file, line, col,
+                                "ELF32 format cannot produce PC-relative "
+                                "'wrt ..got' references");
+                return false;
+            }
+            if (width != 4) {
+                diag_error_c_at("AS256", a->file, line, col,
+                                "'wrt ..got' requires a 32-bit field here");
+                return false;
+            }
+            *type   = LANG_R_X86_64_GOTPCREL;
+            *addend = value - 4;
+            return true;
+        }
+        if (width == 4) {
+            *type = LANG_R_X86_64_GOT32;
+        } else if (width == 8 && !elf32) {
+            *type = LANG_R_X86_64_GOT64;
+        } else {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..got' requires a 32-bit field%s",
+                            elf32 ? "" : " or a 64-bit field");
+            return false;
+        }
+        if (!elf32) {
+            *field = 0; /* RELA */
+        }
+        return true;
+    case WRT_KIND_PLT:
+        if (!pc) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "ELF format cannot produce non-PC-relative "
+                            "'wrt ..plt' references");
+            return false;
+        }
+        if (width != 4) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..plt' requires a 32-bit field");
+            return false;
+        }
+        *type   = elf32 ? LANG_R_ELF32_PLT32 : LANG_R_X86_64_PLT32;
         *addend = value - 4;
-        return value;
+        if (elf32) {
+            *field = value - 4; /* REL */
+        } else {
+            *field = 0; /* RELA */
+        }
+        return true;
+    case WRT_KIND_SYM:
+        if (pc) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..sym' requires a non-PC-relative field");
+            return false;
+        }
+        if (width == 8 && elf32) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..sym' requires a 32-bit or narrower field "
+                            "in elf32");
+            return false;
+        }
+        if (width != 1 && width != 2 && width != 4 && width != 8) {
+            diag_error_c_at("AS256", a->file, line, col,
+                            "'wrt ..sym' requires a 1/2/4/8-byte field");
+            return false;
+        }
+        *type = (width == 4 && signed_disp && !elf32)
+                    ? LANG_R_X86_64_32S
+                    : reloc_type_for_width(width);
+        if (!elf32) {
+            *field = 0; /* RELA */
+        }
+        return true;
+    default:
+        diag_error_c_at("AS256", a->file, line, col,
+                        "unsupported 'wrt' special symbol '%s'", special);
+        return false;
     }
-    *type   = LANG_R_X86_64_GOTPC32;
-    *addend = value + (int64_t)off;
-    if (a->format == LANG_FMT_ELF32) {
-        return value + (int64_t)off; /* REL：加数就在字段里 */
-    }
-    return 0; /* RELA：字段清零 */
 }
 
 /* ================================================================
@@ -1409,6 +1562,17 @@ static int refs_merge(SymRefs *r) {
     return m;
 }
 
+/* 符号是否在本文件里声明过 `global`（ADR-0092 D3/D4/D5：`..got`/`..plt`/
+ * `..sym` 只接受 extern 或声明为 global 的符号，普通局部拒）。 */
+static bool sym_is_global_decl(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_globals; i++) {
+        if (strcmp(a->global_decls[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* 求值写入表达式（elf64 第二趟）：产出字段常量值与至多一个重定位
  * 目标。*name 指向表达式原文或节名（调用方复制）；*sec_idx == -1 为
  * 普通/外部符号，>= 0 为 SECTION 符号。 */
@@ -1428,7 +1592,7 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
     if (r.wrt && !nasm_wrt_check(a, r.wrt, e->line, e->col)) {
         return false;
     }
-    if (r.wrt && pc_rel) {
+    if (r.wrt && pc_rel && wrt_kind(r.wrt) == WRT_KIND_GOTPC) {
         /* PC 相对上下文（rip-relative 内存、call/jmp，ADR-0090 D3）：NASM
          * 只接受**裸外部符号**——常量偏移报 “invalid access to an external
          * symbol”，本文件定义的符号会让 NASM 自身 panic，两者都不纳入
@@ -1502,6 +1666,29 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
                         "unsupported symbol reference combination");
         return false;
     }
+    int wk = r.wrt ? wrt_kind(r.wrt) : WRT_KIND_NONE;
+    if (wk == WRT_KIND_GOT || wk == WRT_KIND_PLT || wk == WRT_KIND_SYM) {
+        /* ADR-0092 D3–D5：三者都要求符号级重定位，普通局部没有全局符号
+         * 条目（NASM 报 “unable to find a suitable global symbol”）。 */
+        const LangSymbol *ls = x->is_section
+                                   ? NULL
+                                   : lang_symtab_find(&a->syms, x->name);
+        bool ext  = !x->is_section && (!ls || ls->section < 0) &&
+                    decl_find(a->extern_decls, a->n_externs, x->name);
+        bool glob = !x->is_section && sym_is_global_decl(a, x->name);
+        if (x->coef != 1 || (!ext && !glob)) {
+            diag_error_c_at("AS256", a->file, e->line, e->col,
+                            "'wrt %s' requires a plain external or global "
+                            "symbol", r.wrt);
+            return false;
+        }
+        if (wk != WRT_KIND_SYM && r.value != 0) {
+            diag_error_c_at("AS256", a->file, e->line, e->col,
+                            "'wrt %s' requires a symbol without a constant "
+                            "offset", r.wrt);
+            return false;
+        }
+    }
     *field = r.value + x->coef * x->contrib;
     *has_reloc = true;
     /* NASM 的加数口径（ADR-0074 D3）：引用**本文件定义的局部符号**时，
@@ -1514,7 +1701,8 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
      * 只要在本文件里定义过就落到节符号 + 节内偏移，只有 extern 才打符号
      * 本身。用 global 声明当判据会让 `global tbl` 的引用差 4 字节
      * （jchuff-sse2 的 `_jpeg_nbits_table` 实测）。 */
-    if (a->nasm && !pc_rel && x->coef == 1 && !x->is_section) {
+    if (a->nasm && !pc_rel && x->coef == 1 && !x->is_section &&
+        wk != WRT_KIND_GOT && wk != WRT_KIND_PLT && wk != WRT_KIND_SYM) {
         const LangSymbol *ls = lang_symtab_find(&a->syms, x->name);
         if (ls && ls->section >= 0) {
             *field = r.value + (int64_t)ls->offset;
@@ -1570,6 +1758,28 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
         }
         diag_error_c_at("AS256", a->file, line, col,
                         "'wrt ..gotpc' is only available in elf32/elf64");
+        return false;
+    }
+
+    if (type == LANG_R_X86_64_GOT32 || type == LANG_R_X86_64_GOT64 ||
+        type == LANG_R_X86_64_GOTOFF64 || type == LANG_R_ELF32_PLT32 ||
+        type == LANG_R_ELF32_GOTOFF) {
+        /* `wrt ..got`/`..plt`/`..gotoff` 的新增类型（ADR-0092 D7）。格式
+         * 白名单在这里兜底；具体上下文与宽度已由 wrt_field 裁决。 */
+        bool ok = (a->format == LANG_FMT_ELF64 &&
+                   type != LANG_R_ELF32_PLT32 &&
+                   type != LANG_R_ELF32_GOTOFF) ||
+                  (a->format == LANG_FMT_ELF32 &&
+                   type != LANG_R_X86_64_GOT64 &&
+                   type != LANG_R_X86_64_GOTOFF64);
+        if (ok) {
+            return true;
+        }
+        diag_error_c_at("AS256", a->file, line, col,
+                        "this 'wrt' relocation is only available in %s",
+                        (type == LANG_R_X86_64_GOT64 ||
+                         type == LANG_R_X86_64_GOTOFF64) ? "elf64"
+                                                         : "elf32");
         return false;
     }
 
@@ -3923,12 +4133,16 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
     uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
     uint64_t dispv = me->disp;
     if (me->has_reloc && me->reloc_wrt) {
-        /* `wrt ..gotpc` 的绝对 disp32（ADR-0090 D3）：字段值与加数都要
-         * 先按公式改写，再写字节。 */
+        /* `wrt` 的绝对位移（ADR-0090 D3、ADR-0092 D2–D6）：字段值与加数
+         * 都先按公式改写，再写字节。 */
         uint32_t type   = 0;
         int64_t  addend = 0;
-        dispv = (uint64_t)gotpc_field(a, false, (int64_t)me->disp, off,
-                                      &type, &addend);
+        int64_t  field  = (int64_t)me->disp;
+        if (!wrt_field(a, me->reloc_wrt, false, me->disp_len, true, field, off,
+                       &type, &field, &addend, line, col)) {
+            return false;
+        }
+        dispv = (uint64_t)field;
         if (!reloc_add(a, a->cur, off, type, me->reloc_name,
                        me->reloc_sec_idx, addend, line, col)) {
             return false;
@@ -3964,11 +4178,14 @@ static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
                 return false;
             }
             if (has_reloc && wrt) {
-                /* `wrt ..gotpc` 的 PC 相对形态（ADR-0090 D3）：rip-relative
-                 * 内存与 `call`/`jmp` 一样用 GOTPCREL，加数 = 字段值 − 4。 */
+                /* PC 相对形态（ADR-0090 D3、ADR-0092 D3–D4）：rip-relative
+                 * 内存与 `call`/`jmp` 共用一套口径，加数 = 字段值 − 4。 */
                 uint32_t type   = 0;
                 int64_t  addend = 0;
-                field = gotpc_field(a, true, field, off, &type, &addend);
+                if (!wrt_field(a, wrt, true, 4, false, field, 0, &type, &field,
+                               &addend, fx->line, fx->col)) {
+                    return false;
+                }
                 if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend,
                                fx->line, fx->col)) {
                     return false;
@@ -5752,19 +5969,22 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                             &name, &sec_idx, REF_ACC_ADDR, false, &wrt)) {
                 return false;
             }
+            uint32_t rtype   = LANG_R_X86_64_64;
+            int64_t  raddend = field;
             if (wrt) {
-                /* GOTPC 只有 32 位字段语义；`mov r64, sym wrt ..gotpc`
-                 * 在 NASM 里退化成 64 位字段里的 32 位重定位，拒绝。 */
-                diag_error_c_at("AS256", a->file, ol->ops[imm_idx].line,
-                                ol->ops[imm_idx].col,
-                                "'wrt ..gotpc' requires a 32-bit field");
-                return false;
+                /* 64 位字段口径（ADR-0092 D2–D5）：`..gotpc`/`..plt` 只有
+                 * 32 位字段语义，在此一律拒绝；`..gotoff`/`..got`/`..sym`
+                 * 走 8 字节重定位。 */
+                if (!wrt_field(a, wrt, false, 8, false, field, 0, &rtype,
+                               &field, &raddend, ol->ops[imm_idx].line,
+                               ol->ops[imm_idx].col)) {
+                    return false;
+                }
             }
             if (has_reloc) {
                 if (!reloc_add(a, a->cur,
                                (uint32_t)(a->secs[a->cur].bytes.len + b->len),
-                               LANG_R_X86_64_64, name, sec_idx, field,
-                               line, col)) {
+                               rtype, name, sec_idx, raddend, line, col)) {
                     return false;
                 }
             }
@@ -5875,16 +6095,15 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                 }
                 uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
                 if (has_reloc && wrt) {
-                    /* `wrt ..gotpc`（ADR-0090 D3）：只认 32 位立即数字段；
-                     * 字段值 = 加数（ELF32 REL）或 0（ELF64 RELA）。 */
+                    /* `wrt` 立即数（ADR-0090 D3、ADR-0092 D2–D6）：宽度由
+                     * 指令形式决定，合法性统一交给 wrt_field。 */
                     uint32_t type   = 0;
                     int64_t  addend = 0;
-                    if (width != 4) {
-                        diag_error_c_at("AS256", a->file, iop->line, iop->col,
-                                        "'wrt ..gotpc' requires a 32-bit field");
+                    if (!wrt_field(a, wrt, false, width, false, field, off,
+                                   &type, &field, &addend, iop->line,
+                                   iop->col)) {
                         return false;
                     }
-                    field = gotpc_field(a, false, field, off, &type, &addend);
                     if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend,
                                    iop->line, iop->col)) {
                         return false;
@@ -6102,12 +6321,16 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
                 return false;
             }
             if (has_reloc && wrt) {
-                /* `call/jmp sym wrt ..gotpc`：GOTPCREL，加数 = 字段值 − 4
-                 * （ADR-0090 D3；左侧必须是裸外部符号，已在 eval_write
-                 * 收口）。 */
+                /* `call/jmp sym wrt ..*`：PC 相对 32 位（ADR-0090 D3、
+                 * ADR-0092 D3–D4），加数 = 字段值 − 4；符号要求已在
+                 * eval_write 收口。 */
                 uint32_t type   = 0;
                 int64_t  addend = 0;
-                disp = field = gotpc_field(a, true, field, 0, &type, &addend);
+                if (!wrt_field(a, wrt, true, 4, false, field, 0, &type, &field,
+                               &addend, line, col)) {
+                    return false;
+                }
+                disp = field;
                 if (!reloc_add(a, a->cur,
                                (uint32_t)(a->secs[a->cur].bytes.len + b->len),
                                type, name, sec_idx, addend, line, col)) {
@@ -6311,14 +6534,12 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
     uint32_t rtype = 0;
     int64_t  raddend = v;
     if (has_reloc && wrt) {
-        /* `wrt ..gotpc` 的绝对地址字段（ADR-0090 D3）。16 位偏移没有
-         * GOTPC 语义，直接拒绝。 */
-        if (off_w != 4) {
-            diag_error_c_at("AS256", a->file, op->line, op->col,
-                            "'wrt ..gotpc' requires a 32-bit field");
+        /* `wrt` 的绝对地址字段（ADR-0090 D3、ADR-0092 D2–D6）：宽度由
+         * 地址尺寸决定，合法性统一交给 wrt_field。 */
+        if (!wrt_field(a, wrt, false, off_w, false, v, roff, &rtype, &v,
+                       &raddend, op->line, op->col)) {
             return false;
         }
-        v = gotpc_field(a, false, v, roff, &rtype, &raddend);
     } else if (has_reloc) {
         rtype = reloc_type_for_width(off_w);
     }
@@ -7936,18 +8157,16 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         }
         Section *s = &a->secs[a->cur];
         if (has_reloc && wrt) {
-            /* `dd sym wrt ..gotpc`（ADR-0090 D3）。NASM 在这里不检查字段
-             * 宽度，db/dw 会写出「1/2 字节字段 + 32 位重定位」的坏对象；
-             * 本实现只接受 32 位字段（登记为偏离）。 */
+            /* 数据字段上的 `wrt`（ADR-0090 D3、ADR-0092 D2–D6）。NASM 在
+             * 这里不检查字段宽度，会写出「1/2 字节字段 + 宽重定位」的坏
+             * 对象；本实现按 wrt_field 的宽度规则拒收（登记为偏离）。 */
             uint32_t type   = 0;
             int64_t  addend = 0;
-            if (width != 4) {
-                diag_error_c_at("AS256", a->file, e->line, e->col,
-                                "'wrt ..gotpc' requires a 32-bit field");
+            if (!wrt_field(a, wrt, false, width, false, field,
+                           (uint32_t)s->bytes.len, &type, &field, &addend,
+                           e->line, e->col)) {
                 return false;
             }
-            field = gotpc_field(a, false, field, (uint32_t)s->bytes.len,
-                                &type, &addend);
             if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len, type, name,
                            sec_idx, addend, e->line, e->col)) {
                 return false;

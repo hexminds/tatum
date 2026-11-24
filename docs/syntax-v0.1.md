@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.99
+version: 1.00
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1267,14 +1267,36 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   对象格式默认 rip-relative 不同），显式 `rel` 仍走 GOTPCREL。
 - 只接受 32 位字段：`db`/`dw` 与 `mov r64, sym wrt ..gotpc` 报 `AS256`
   ——NASM 会把这些写成「窄字段 + 32 位重定位」的坏对象，属有意偏离。
-- 特殊符号名**大小写敏感**；`..gotoff`/`..got`/`..plt`/`..sym` 与其他目标报
-  `AS256`，非 ELF 输出格式同样报 `AS256`，默认方言仍报 `PA006`。
+- 特殊符号名**大小写敏感**；其他目标报 `AS256`，非 ELF 输出格式同样报
+  `AS256`，默认方言仍报 `PA006`。
 
-**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
-`..gotoff`/`..got`/`..plt`/`..sym` 一类其他 ELF 修饰、`%pragma`，以及对象
-格式的 ELF bind/visibility 与 Mach-O `private_extern`。
-（`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc`、`-O` 已完成，
-移出本列表。）
+同族的其余四个 PIC 修饰（TC-128 / ADR-0092）也已按 NASM 3.02 实测补齐：
+
+- `..gotoff`：非 PC 相对字段。ELF32 只接受 32 位字段 → `R_386_GOTOFF`，
+  字段与加数 = 表达式值；ELF64 只接受 8 字节字段 → `R_X86_64_GOTOFF64`，
+  字段清零、RELA 加数 = 表达式值。本文件定义的符号（未 `global`）按既有
+  规则改写成节符号，加数加上符号节内偏移。
+- `..got`：左侧必须是裸符号（系数 1），可为 `extern` 或本文件声明
+  `global`，普通局部报 `AS256`。ELF32 只接受 32 位非 PC 字段 →
+  `R_386_GOT32`；ELF64 32 位非 PC → `R_X86_64_GOT32`、64 位非 PC →
+  `R_X86_64_GOT64`、PC 相对 32 位 → `R_X86_64_GOTPCREL`（加数 − 4）。
+- `..plt`：只接受 PC 相对 32 位字段（`call`/`jmp`、rip-relative 内存）。
+  ELF32 → `R_386_PLT32`，ELF64 → `R_X86_64_PLT32`，加数 = 值 − 4；
+  非 PC 上下文报 `AS256`。
+- `..sym`：只接受非 PC 绝对字段，强制重定位打符号本身（不改写节符号）。
+  1/2/4/8 字节字段分别用对应绝对类型；ELF64 的 32 位有符号位移上下文
+  （`[abs]`/`lea`）用 `R_X86_64_32S`；ELF32 的 8 字节字段按 ADR-0048 D4
+  拒收，报 `AS256`。
+- 宽度不足/超出的组合一律报 `AS256`，不退化成「窄字段 + 宽重定位」的
+  坏对象；纯常量左侧被接受且忽略修饰，不产生重定位。
+- 与 NASM 的有意偏离：ELF32 `dd sym+4 wrt ..sym` 本实现保留常量 4
+  （NASM 的 REL 字段写 0，会丢常量）；ELF32 `..plt` 的普通局部与
+  `sym+4` 形式统一按 `AS256` 拒收（NASM 接受并落节符号，登记 gap）。
+
+**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`%pragma`，
+以及对象格式的 ELF bind/visibility 与 Mach-O `private_extern`。
+（`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc`、
+`wrt ..gotoff/..got/..plt/..sym`、`-O` 已完成，移出本列表。）
 
 覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
 独立汇编文件 **71 个全部与 NASM 逐字节相同**；117 条 NASM 写法对照里 NASM

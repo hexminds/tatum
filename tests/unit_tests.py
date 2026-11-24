@@ -1186,7 +1186,8 @@ class TestNasmSyntax(TatumTestCase):
                     roff, info, add = v if rela else (v[0], v[1], 0)
                     rtype, sym = info & 0xFF, info >> 8
                 if not rela:
-                    add = int.from_bytes(text[roff:roff + 4], "little",
+                    width = 1 if rtype == 22 else 2 if rtype == 20 else 4
+                    add = int.from_bytes(text[roff:roff + width], "little",
                                          signed=True)
                 out.append((roff, rtype,
                             symnames[sym] if sym < len(symnames) else "",
@@ -1458,8 +1459,6 @@ class TestNasmSyntax(TatumTestCase):
         bad = [
             ("elf64", ["bits 64", "section .text", "extern sym",
                        "dd sym wrt ..GOTPC"]),
-            ("elf64", ["bits 64", "section .text", "extern sym",
-                       "dd sym wrt ..gotoff"]),
             ("elf32", ["bits 32", "section .text", "extern sym",
                        "call sym wrt ..gotpc"]),
             ("elf64", ["bits 64", "section .text", "extern sym",
@@ -1477,6 +1476,168 @@ class TestNasmSyntax(TatumTestCase):
             # PC 相对上下文的左侧必须是裸外部符号。
             ("elf64", ["bits 64", "section .text", "extern sym",
                        "lea rax, [rel sym+4 wrt ..gotpc]"]),
+        ]
+        for fmt, lines in bad:
+            with self.subTest(fmt=fmt, source=lines[-1]):
+                proc, _ = self._asm_obj(lines, fmt, *self.NASM)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("AS256", proc.stderr)
+
+    # ---- NASM ELF wrt 远端修饰（TC-128 / ADR-0092） ----
+
+    def test_obj_wrt_family_elf64(self):
+        """ELF64：GOTOFF64/GOT32/GOT64/PLT32/符号级重定位的字节与加数。"""
+        cases = [
+            (["bits 64", "section .text", "extern sym",
+              "dq sym+4 wrt ..gotoff"],
+             "00" * 8, [(0, 25, "sym", 4)]),
+            (["bits 64", "section .text", "extern sym",
+              "mov rax, sym wrt ..gotoff"],
+             "48b80000000000000000", [(2, 25, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "call sym wrt ..plt"],
+             "e800000000", [(1, 4, "sym", -4)]),
+            (["bits 64", "section .text", "extern sym",
+              "lea rax, [rel sym wrt ..plt]"],
+             "488d0500000000", [(3, 4, "sym", -4)]),
+            (["bits 64", "section .text", "extern sym",
+              "dd sym wrt ..got"],
+             "00000000", [(0, 3, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "dq sym wrt ..got"],
+             "00" * 8, [(0, 27, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "mov rax, sym wrt ..got"],
+             "48b80000000000000000", [(2, 27, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "call sym wrt ..got"],
+             "e800000000", [(1, 9, "sym", -4)]),
+            (["bits 64", "section .text", "extern sym",
+              "dd sym wrt ..sym"],
+             "00000000", [(0, 10, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "dq sym+4 wrt ..sym"],
+             "00" * 8, [(0, 1, "sym", 4)]),
+            (["bits 64", "section .text", "extern sym",
+              "mov eax, [sym wrt ..sym]"],
+             "8b042500000000", [(3, 11, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "mov eax, sym wrt ..sym"],
+             "b800000000", [(1, 10, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "db sym wrt ..sym"],
+             "00", [(0, 14, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "dw sym wrt ..sym"],
+             "0000", [(0, 12, "sym", 0)]),
+            # 声明 global 的本文件符号：重定位打符号本身，不改写节符号。
+            (["bits 64", "global loc", "section .text",
+              "dd loc wrt ..sym", "loc:"],
+             "00000000", [(0, 10, "loc", 0)]),
+            # 纯常量：修饰被忽略，不产生重定位。
+            (["bits 64", "section .text", "dd 5 wrt ..got"],
+             "05000000", []),
+        ]
+        for lines, text, relocs in cases:
+            with self.subTest(source=lines[-1]):
+                proc, data = self._asm_obj(lines, "elf64", *self.NASM)
+                self.assertEqual(proc.returncode, 0,
+                                 "tatum 退出码 %d\nstderr:\n%s" %
+                                 (proc.returncode, proc.stderr))
+                self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+                got_text, got_relocs = self._elf_relocs(data, True)
+                self.assertEqual(got_text.hex(), text)
+                self.assertEqual(got_relocs, relocs)
+
+    def test_obj_wrt_family_elf32(self):
+        """ELF32：REL 加数进字段，GOTOFF 不加字段偏移，符号级重定位打符号。"""
+        cases = [
+            (["bits 32", "section .text", "extern sym",
+              "dd sym wrt ..gotoff"],
+             "00000000", [(0, 9, "sym", 0)]),
+            (["bits 32", "section .text", "extern sym",
+              "dd sym+4 wrt ..gotoff"],
+             "04000000", [(0, 9, "sym", 4)]),
+            (["bits 32", "section .text", "extern sym",
+              "mov eax, [ebx+sym+4 wrt ..gotoff]"],
+             "8b8304000000", [(2, 9, "sym", 4)]),
+            (["bits 32", "section .text", "extern sym",
+              "mov eax, [ebx+sym wrt ..got]"],
+             "8b8300000000", [(2, 3, "sym", 0)]),
+            (["bits 32", "section .text", "extern sym",
+              "call sym wrt ..plt"],
+             "e8fcffffff", [(1, 4, "sym", -4)]),
+            (["bits 32", "section .text", "extern sym",
+              "dd sym wrt ..sym"],
+             "00000000", [(0, 1, "sym", 0)]),
+            (["bits 32", "section .text", "extern sym",
+              "db sym wrt ..sym"],
+             "00", [(0, 22, "sym", 0)]),
+            (["bits 32", "section .text", "extern sym",
+              "dw sym wrt ..sym"],
+             "0000", [(0, 20, "sym", 0)]),
+            (["bits 32", "global loc", "section .text",
+              "dd loc wrt ..sym", "loc:"],
+             "00000000", [(0, 1, "loc", 0)]),
+            # 普通本文件符号配 ..gotoff：落到节符号，加数 = 符号节内偏移。
+            # 节符号在本实现里命名为节名（NASM 的 st_name 为空串，属既有
+            # 对象命名差异，不影响重定位目标与加数）。
+            (["bits 32", "section .text", "dd loc wrt ..gotoff", "loc:"],
+             "04000000", [(0, 9, ".text", 4)]),
+        ]
+        for lines, text, relocs in cases:
+            with self.subTest(source=lines[-1]):
+                proc, data = self._asm_obj(lines, "elf32", *self.NASM)
+                self.assertEqual(proc.returncode, 0,
+                                 "tatum 退出码 %d\nstderr:\n%s" %
+                                 (proc.returncode, proc.stderr))
+                self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+                got_text, got_relocs = self._elf_relocs(data, False)
+                self.assertEqual(got_text.hex(), text)
+                self.assertEqual(got_relocs, relocs)
+
+    def test_obj_wrt_family_rejected(self):
+        """格式、上下文、宽度与符号要求都由 AS256 收口。"""
+        bad = [
+            # 上下文：gotoff/got 的 PC 相对、plt 的非 PC 相对、sym 的 PC 相对。
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "mov eax, [rel sym wrt ..gotoff]"]),
+            ("elf32", ["bits 32", "section .text", "extern sym",
+                       "call sym wrt ..got"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..plt"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "lea rax, [rel sym wrt ..sym]"]),
+            # 宽度：gotoff 只认 ELF32-4/ELF64-8，sym 在 ELF32 只到 32 位。
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..gotoff"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "mov eax, [sym wrt ..gotoff]"]),
+            ("elf32", ["bits 32", "section .text", "extern sym",
+                       "dw sym wrt ..gotoff"]),
+            ("elf32", ["bits 32", "section .text", "extern sym",
+                       "dq sym wrt ..gotoff"]),
+            ("elf32", ["bits 32", "section .text", "extern sym",
+                       "dq sym wrt ..sym"]),
+            # 符号要求：got/sym/plt 的普通局部与常量偏移。
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd loc wrt ..got", "loc:"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd loc wrt ..sym", "loc:"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym+4 wrt ..got"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "call sym+4 wrt ..plt"]),
+            # 名字大小写与未知修饰。
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..GOT"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..gotfoo"]),
+            # 非 ELF 格式。
+            ("win64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..got"]),
+            ("macho64", ["bits 64", "section .text", "extern sym",
+                         "dd sym wrt ..plt"]),
         ]
         for fmt, lines in bad:
             with self.subTest(fmt=fmt, source=lines[-1]):

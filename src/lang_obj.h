@@ -33,20 +33,26 @@ typedef enum {
 typedef enum { LANG_SEC_PROGBITS = 0, LANG_SEC_NOBITS = 1 } LangSecType;
 
 /* ELF64 x86-64 重定位类型（System V ABI）。
- * `GOTPC32`/`GOTPCREL` 对应 NASM 的 `wrt ..gotpc`（ADR-0090）：前者给出
- * 「字段位置到 GOT 基址」的距离（非 PC 相对 32 位字段），后者是 PC 相对
- * 上下文（rip-relative 内存、`call`/`jmp`）下的同一语义。ELF32 复用
- * `GOTPC32` 编号，由 writer 映射成 `R_386_GOTPC`。 */
+ * `GOTPC32`/`GOTPCREL` 对应 NASM 的 `wrt ..gotpc`（ADR-0090）；`GOT32`/
+ * `GOT64`/`GOTOFF64` 对应 `..got`/`..gotoff`（ADR-0092）。ELF32 复用同一
+ * 编号的 `GOT32`，其余由 writer 映射；`LANG_R_ELF32_PLT32`/
+ * `LANG_R_ELF32_GOTOFF` 是只给 ELF32 用的 staging 编号（避免与 ELF64 的
+ * 4/9 冲突），不会流到 ELF64 writer。 */
 enum {
     LANG_R_X86_64_64       = 1,
     LANG_R_X86_64_PC32     = 2,
+    LANG_R_X86_64_GOT32    = 3,
     LANG_R_X86_64_PLT32    = 4,
     LANG_R_X86_64_GOTPCREL = 9,
-    LANG_R_X86_64_GOTPC32  = 26,
     LANG_R_X86_64_32    = 10,
     LANG_R_X86_64_32S   = 11,
     LANG_R_X86_64_16    = 12,
     LANG_R_X86_64_8     = 14,
+    LANG_R_X86_64_GOTOFF64 = 25,
+    LANG_R_X86_64_GOTPC32  = 26,
+    LANG_R_X86_64_GOT64    = 27,
+    LANG_R_ELF32_PLT32     = 1004,
+    LANG_R_ELF32_GOTOFF    = 1009,
 };
 
 /* 重定位项：offset 为被重定位字段在节内的起始偏移；sym 为 LangObj.syms
@@ -247,13 +253,17 @@ enum {
 };
 
 /* i386 重定位类型（System V ABI，gABI 表 4.9）。`GOTPC` 承载 `wrt ..gotpc`
- * 的 32 位非 PC 相对语义（ADR-0090 D4）。 */
+ * 的 32 位非 PC 相对语义（ADR-0090 D4）；`GOT32`/`PLT32`/`GOTOFF` 承载
+ * `wrt ..got`/`..plt`/`..gotoff`（ADR-0092）。 */
 enum {
-    LANG_R_386_32    = 1,
-    LANG_R_386_PC32  = 2,
-    LANG_R_386_GOTPC = 10,
-    LANG_R_386_16    = 20,
-    LANG_R_386_8     = 22,
+    LANG_R_386_32     = 1,
+    LANG_R_386_PC32   = 2,
+    LANG_R_386_GOT32  = 3,
+    LANG_R_386_PLT32  = 4,
+    LANG_R_386_GOTOFF = 9,
+    LANG_R_386_GOTPC  = 10,
+    LANG_R_386_16     = 20,
+    LANG_R_386_8      = 22,
 };
 
 typedef struct {

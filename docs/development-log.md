@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.186
+version: 0.187
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8646,3 +8646,43 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 | 诊断码 / 覆盖 | 487 / 785 | **488 / 787** |
 | ADR | 90 | **91** |
 | 受控文档 / ID 引用 | 144 / 2776 | **145 / 2793** |
+
+## 2026-11-24T16:21:41+08:00 TC-128：NASM ELF `wrt ..gotoff/..got/..plt/..sym`
+
+用户在 P16 剩余兼容缺口里选择本族修饰；接续前一位协作者留下的半成品
+（ADR-0092、TC-128 卡、`src/lang_asm.c` 的 `wrt_field`、`lang_obj.{c,h}`
+类型映射与部分单测），修正三处实现缺陷后收口。
+
+- **取证**：`temp/wrt2/{probe,probe2,…,probe5}.py` 对 NASM 3.02 实测
+  elf32/elf64 两格式 × `db/dw/dd/dq` × 内存绝对/rip 相对/`lea`/立即数/
+  `call`/`jmp`/`moffs` × 本地/extern/`global` × 常量与非 ELF 格式。
+  结论写进 ADR-0092 的表 1–表 4。
+- **实现**：`wrt_field()` 统一按（格式, PC/非 PC, 字段宽度, 符号）给出
+  重定位类型、字段与 RELA 加数；六个发射点（ModRM 绝对、rip 相对、
+  立即数、分支、moffs、数据伪指令）全部改走它。`..got`/`..plt`/`..sym`
+  在求值期要求裸符号且是 extern 或本文件 `global`，否则 `AS256`；
+  `..gotoff` 沿用既有「本地符号落节符号」改写。`lang_obj.h` 增加
+  ELF32 暂存类型与 ELF64 canonical 类型，`elf32_reloc_type()` 完成映射。
+- **红/绿阶段**：新增 `test_obj_wrt_family_elf64`、`_elf32`、`_rejected`
+  三组用例。实现前因 `AS256` 误拒 19 处失败；补上 extern 识别后降到 6
+  处；再修 rip 相对/分支两处 `wrt_field` 实参顺序（`&field,&addend`
+  写反，导致文本字段写成 −4）与 `mov r64, imm64` 仍走旧 gotpc 32 位
+  检查后全绿。
+- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py`
+  **282/282**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵
+  186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（146 份 /
+  2817 处引用 / 92 ADR）、`gen_diag_codes --check`（488 码 / 799 覆盖）、
+  `gen_test_docs --check`、`doc_version --check`、三份生成物检查与
+  `git diff --check` 全绿。
+- **偏离 / gap**：不复刻 NASM 的 ELF32 `dd sym+4 wrt ..sym` 丢常量缺陷
+  （本实现保留 4）；ELF32 `..plt` 的普通局部与 `sym+4` 形式统一 `AS256`
+  （NASM 接受并落节符号）；ELF32 `dq` 配 `..gotoff`/`..sym` 按 ADR-0048
+  D4 拒收。均登记在 ADR-0092 §4 与 ADR-0074 §4。未提交，等待用户授权。
+
+| 指标 | TC-127 后 | TC-128 后 |
+| --- | --- | --- |
+| CTest / `unit_tests.py` | 280 / 279 | 280 / **282** |
+| 语法矩阵 / 宏矩阵 / 语料 | 117 / 186 / 71 | 117 / 186 / 71（不变） |
+| 诊断码 / 覆盖 | 488 / 787 | 488 / **799** |
+| ADR | 91 | **92** |
+| 受控文档 / ID 引用 | 145 / 2793 | **146 / 2817** |
