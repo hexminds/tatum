@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.99
+version: 2.00
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # 当前开发状态
 
-> **快照日期：2026-11-21**。本文件是当前状态快照，每完成一个批次后
+> **快照日期：2026-11-24**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/plan/roadmap.md`，文档地图见 `docs/00-index.md`。
 >
@@ -510,6 +510,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+91. **2026-11-24 对象格式符号 bind/visibility 与 Mach-O `private_extern`（TC-129 / ADR-0093）**：
+    在 `--syntax=nasm` + 对象格式下补齐 NASM 的符号特殊词。ELF32/ELF64
+    接受 `weak`→`STB_WEAK`、`hidden`/`protected`/`internal`/`default`→
+    `st_other` 可见性 2/3/1/0、`gnu_ifunc`→`STT_GNU_IFUNC`（`st_info=0x1A`），
+    `extern bar:weak` 落弱未定义符号；Mach-O 接受 `private_extern`，只给
+    **已定义**符号置 `N_PEXT`（`n_type=0x1F`），未定义的 extern 仍是
+    `0x01`（复刻 NASM 实测）。一个符号只允许一个特殊词：同值幂等，
+    异词（含类型词与 bind/visibility 交叉）报新码 `AS257`，类型词之间
+    沿用 `AS160`。COFF 与跨格式词仍 `AS255`；默认方言仍 `AS156`、bin
+    带类型仍 `AS253`，两处零变化。Diagnostics 码 **488 → 489**、调用点
+    **799 → 800**、ADR **92 → 93**、受控文档 **146 → 147**、ID 引用
+    **2817 → 2841**、`unit_tests.py` **282 → 289**。CTest 仍 **280**；
+    语法矩阵保持 117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条
+    （183 same）、语料 71/71。
 90. **2026-11-24 NASM ELF `wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128 / ADR-0092）**：
     在 `--syntax=nasm` + `elf32`/`elf64` 下补齐其余四个 PIC 修饰，类型、
     符号与字段/加数按 NASM 3.02 实测对齐。`..gotoff` 只收非 PC 字段

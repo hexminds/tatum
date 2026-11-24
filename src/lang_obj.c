@@ -22,6 +22,18 @@ static void *xrealloc(void *p, size_t n) {
     return r;
 }
 
+/* ADR-0093 D4：ELF 的 st_info 绑定位读 `bind`（weak/global/local），类型位
+ * 读 `sym_type`；节符号恒为 LOCAL + STT_SECTION。st_other 只有可见性低两位。 */
+static unsigned elf_sym_info(const LangObjSym *s) {
+    unsigned bind = s->section_sym ? ELF64_STB_LOCAL : (unsigned)s->bind;
+    unsigned type = s->section_sym ? ELF64_STT_SECTION : (unsigned)s->sym_type;
+    return (bind << 4) | type;
+}
+
+static unsigned elf_sym_other(const LangObjSym *s) {
+    return s->section_sym ? 0u : (unsigned)s->vis;
+}
+
 void lang_obj_init(LangObj *obj) {
     memset(obj, 0, sizeof *obj);
 }
@@ -74,6 +86,10 @@ size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
     s->global = global;
     s->section_sym = section_sym;
     s->sym_type = LANG_SYM_NOTYPE;
+    /* ADR-0093 D4：bind 默认由 global 派生；vis/private_extern 由声明覆盖。 */
+    s->bind = global ? LANG_BIND_GLOBAL : LANG_BIND_LOCAL;
+    s->vis = LANG_VIS_DEFAULT;
+    s->private_extern = false;
     return obj->n_syms++;
 }
 
@@ -311,13 +327,8 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
         for (i = 0; i < obj->n_syms; i++) {
             const LangObjSym *s = &obj->syms[i];
             put_u32(out, no);
-            put_u8(out, (unsigned)((s->global ? ELF64_STB_GLOBAL
-                                              : ELF64_STB_LOCAL)
-                                        << 4) |
-                            (s->section_sym
-                                 ? ELF64_STT_SECTION
-                                 : (unsigned)s->sym_type));
-            put_u8(out, 0); /* st_other */
+            put_u8(out, (unsigned char)elf_sym_info(s));
+            put_u8(out, (unsigned char)elf_sym_other(s)); /* st_other */
             put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
             put_u64(out, s->offset);
             put_u64(out, 0); /* st_size */
@@ -681,13 +692,8 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             put_u32(out, no);
             put_u32(out, (uint32_t)s->offset);
             put_u32(out, 0); /* st_size */
-            put_u8(out, (unsigned)((s->global ? ELF64_STB_GLOBAL
-                                              : ELF64_STB_LOCAL)
-                                        << 4) |
-                            (s->section_sym
-                                 ? ELF64_STT_SECTION
-                                 : (unsigned)s->sym_type));
-            put_u8(out, 0); /* st_other */
+            put_u8(out, (unsigned char)elf_sym_info(s));
+            put_u8(out, (unsigned char)elf_sym_other(s)); /* st_other */
             put_u16(out, s->section < 0 ? 0 : (unsigned)(s->section + 1));
             no += (uint32_t)strlen(s->name) + 1;
         }
@@ -1613,9 +1619,13 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
                     continue;
                 }
                 put_u32(out, strx[i]);
-                put_u8(out, (unsigned)(undef ? (MACHO_N_UNDF | MACHO_N_EXT)
-                                             : (MACHO_N_SECT |
-                                                (s->global ? MACHO_N_EXT : 0))));
+                /* ADR-0093：`private_extern` 只在已定义符号上置 N_PEXT
+                 * （NASM 实测未定义符号仍是 N_UNDF|N_EXT）。 */
+                put_u8(out, (unsigned char)(undef
+                             ? (MACHO_N_UNDF | MACHO_N_EXT)
+                             : (MACHO_N_SECT |
+                                (s->global ? MACHO_N_EXT : 0) |
+                                (s->private_extern ? MACHO_N_PEXT : 0))));
                 put_u8(out, (unsigned)(undef ? 0 : s->section + 1));
                 put_u16(out, 0); /* n_desc */
                 /* n_value 是对象内的地址（节地址 + 节内偏移） */

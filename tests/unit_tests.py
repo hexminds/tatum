@@ -1104,7 +1104,7 @@ class TestNasmSyntax(TatumTestCase):
 
     @staticmethod
     def _elf64_syms(data):
-        """解析 ELF64 .symtab：名字 -> (st_info, st_shndx)。"""
+        """解析 ELF64 .symtab：名字 -> (st_info, st_other, st_shndx)。"""
         shoff = struct.unpack_from("<Q", data, 0x28)[0]
         shentsize = struct.unpack_from("<H", data, 0x3A)[0]
         shnum = struct.unpack_from("<H", data, 0x3C)[0]
@@ -1120,12 +1120,67 @@ class TestNasmSyntax(TatumTestCase):
             symdata = data[sh[4]:sh[4] + sh[5]]
             entsize = sh[9] or 24  # sh_entsize
             for off in range(0, len(symdata), entsize):
-                name, info, _other, shndx, _value, _size = struct.unpack_from(
+                name, info, other, shndx, _value, _size = struct.unpack_from(
                     "<IBBHQQ", symdata, off)
                 end = data.find(b"\0", stroff + name)
                 sym_name = data[stroff + name:end].decode("utf-8", "replace")
                 if sym_name:
-                    out[sym_name] = (info, shndx)
+                    out[sym_name] = (info, other, shndx)
+        return out
+
+    @staticmethod
+    def _elf32_syms(data):
+        """解析 ELF32 .symtab：名字 -> (st_info, st_other, st_shndx)。"""
+        shoff = struct.unpack_from("<I", data, 0x20)[0]
+        shentsize = struct.unpack_from("<H", data, 0x2E)[0]
+        shnum = struct.unpack_from("<H", data, 0x30)[0]
+        shs = []
+        for i in range(shnum):
+            shs.append(struct.unpack_from("<IIIIIIIIII", data,
+                                          shoff + i * shentsize))
+        out = {}
+        for sh in shs:
+            if sh[1] != 2:
+                continue
+            stroff = shs[sh[6]][4]
+            symdata = data[sh[4]:sh[4] + sh[5]]
+            entsize = sh[9] or 16
+            for off in range(0, len(symdata), entsize):
+                name, _value, _size, info, other, shndx = struct.unpack_from(
+                    "<IIIBBH", symdata, off)
+                end = data.find(b"\0", stroff + name)
+                sym_name = data[stroff + name:end].decode("utf-8", "replace")
+                if sym_name:
+                    out[sym_name] = (info, other, shndx)
+        return out
+
+    @staticmethod
+    def _macho_syms(data, is64=True):
+        """解析 Mach-O LC_SYMTAB：名字 -> (n_type, n_sect, n_desc)。"""
+        ncmds = struct.unpack_from("<I", data, 16)[0]
+        off = 32 if is64 else 28  # mach_header_64 比 mach_header 多 4 字节
+        out = {}
+        for _ in range(ncmds):
+            cmd, cmdsize = struct.unpack_from("<II", data, off)
+            if cmd == 2:  # LC_SYMTAB
+                symoff, nsyms, stroff, _strsize = struct.unpack_from(
+                    "<IIII", data, off + 8)
+                entsize = 16 if is64 else 12
+                for j in range(nsyms):
+                    so = symoff + j * entsize
+                    if is64:
+                        n_strx, n_type, n_sect, n_desc, _v = \
+                            struct.unpack_from("<IBBHQ", data, so)
+                    else:
+                        n_strx, n_type, n_sect, n_desc, _v = \
+                            struct.unpack_from("<IBBHI", data, so)
+                    if n_strx == 0:
+                        continue
+                    end = data.find(b"\0", stroff + n_strx)
+                    sym_name = data[stroff + n_strx:end].decode("utf-8",
+                                                                "replace")
+                    out[sym_name] = (n_type, n_sect, n_desc)
+            off += cmdsize
         return out
 
     @staticmethod
@@ -1334,12 +1389,12 @@ class TestNasmSyntax(TatumTestCase):
         self.assertEqual(syms.get("d", (None, None))[0], 0x11)
         self.assertEqual(syms.get("o", (None, None))[0], 0x11)
         self.assertEqual(syms.get("n", (None, None))[0], 0x10)
-        self.assertEqual(syms.get("ext"), (0x12, 0))
+        self.assertEqual(syms.get("ext"), (0x12, 0, 0))
 
     def test_obj_global_type_rejected_words(self):
         """无模型/格式不支持的类型词必须报错，不能静默丢类型。"""
         proc, _ = self._asm_obj(
-            ["bits 64", "global foo:weak", "foo: ret"],
+            ["bits 64", "global foo:syscall", "foo: ret"],
             "elf64", *self.NASM)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("AS255", proc.stderr)
@@ -1364,6 +1419,126 @@ class TestNasmSyntax(TatumTestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("AS156", proc.stderr)
         self.assert_fail(["bits 16", "global foo:function", "foo: db 1"],
+                         "AS253")
+
+    # ---- 对象格式符号 bind/visibility 与 private_extern（TC-129 / ADR-0093） ----
+
+    def test_obj_sym_bind_vis_elf64(self):
+        """ELF64：weak→STB_WEAK，hidden/protected/internal/default→st_other，
+        gnu_ifunc→STT_GNU_IFUNC；数值与 NASM 3.02 实测一致（ADR-0093 §2.2）。"""
+        proc, data = self._asm_obj(
+            ["bits 64",
+             "section .text",
+             "global w:weak",
+             "global h:hidden",
+             "global p:protected",
+             "global i:internal",
+             "global d:default",
+             "global g:gnu_ifunc",
+             "w: ret", "h: ret", "p: ret", "i: ret", "d: ret", "g: ret"],
+            "elf64", *self.NASM)
+        self.assertEqual(proc.returncode, 0,
+                         "tatum 退出码 %d\nstderr:\n%s" %
+                         (proc.returncode, proc.stderr))
+        self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+        syms = self._elf64_syms(data)
+        self.assertEqual(syms.get("w"), (0x20, 0, 1))
+        self.assertEqual(syms.get("h"), (0x10, 2, 1))
+        self.assertEqual(syms.get("p"), (0x10, 3, 1))
+        self.assertEqual(syms.get("i"), (0x10, 1, 1))
+        self.assertEqual(syms.get("d"), (0x10, 0, 1))
+        self.assertEqual(syms.get("g"), (0x1A, 0, 1))
+
+    def test_obj_sym_bind_vis_elf32(self):
+        """ELF32 的 st_info/st_other 与 ELF64 同口径。"""
+        proc, data = self._asm_obj(
+            ["bits 32",
+             "section .text",
+             "global w:weak",
+             "global h:hidden",
+             "global g:gnu_ifunc",
+             "w: ret", "h: ret", "g: ret"],
+            "elf32", *self.NASM)
+        self.assertEqual(proc.returncode, 0,
+                         "tatum 退出码 %d\nstderr:\n%s" %
+                         (proc.returncode, proc.stderr))
+        self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+        syms = self._elf32_syms(data)
+        self.assertEqual(syms.get("w"), (0x20, 0, 1))
+        self.assertEqual(syms.get("h"), (0x10, 2, 1))
+        self.assertEqual(syms.get("g"), (0x1A, 0, 1))
+
+    def test_obj_sym_bind_vis_extern_elf64(self):
+        """extern bar:weak 落弱未定义符号（st_shndx=0）。"""
+        proc, data = self._asm_obj(
+            ["bits 64",
+             "section .text",
+             "global foo",
+             "extern bar:weak",
+             "foo: call bar",
+             "ret"],
+            "elf64", *self.NASM)
+        self.assertEqual(proc.returncode, 0,
+                         "tatum 退出码 %d\nstderr:\n%s" %
+                         (proc.returncode, proc.stderr))
+        self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+        self.assertEqual(self._elf64_syms(data).get("bar"), (0x20, 0, 0))
+
+    def test_obj_private_extern_macho(self):
+        """Mach-O：已定义符号置 N_PEXT（0x1F）；未定义的 extern 不带（0x01）。"""
+        for fmt, is64, bits in (("macho64", True, 64), ("macho32", False, 32)):
+            proc, data = self._asm_obj(
+                ["bits %d" % bits,
+                 "section .text",
+                 "global foo:private_extern",
+                 "extern bar:private_extern",
+                 "foo: call bar",
+                 "ret"],
+                fmt, *self.NASM)
+            self.assertEqual(proc.returncode, 0,
+                             "%s 退出码 %d\nstderr:\n%s" %
+                             (fmt, proc.returncode, proc.stderr))
+            self.assertIsNotNone(data, "%s 没有产物\nstderr:\n%s" %
+                                 (fmt, proc.stderr))
+            syms = self._macho_syms(data, is64)
+            self.assertEqual(syms.get("foo", (None,))[0], 0x1F, fmt)
+            self.assertEqual(syms.get("bar", (None,))[0], 0x01, fmt)
+
+    def test_obj_sym_attr_rejected(self):
+        """bind/visibility 与 private_extern 的跨格式词仍报 AS255。"""
+        for fmt, word in (("elf64", "private_extern"),
+                          ("win64", "weak"),
+                          ("win32", "hidden"),
+                          ("macho64", "gnu_ifunc")):
+            lines = (["bits 32"] if fmt == "win32" else ["bits 64"])
+            lines += ["global foo:%s" % word, "foo: ret"]
+            proc, _ = self._asm_obj(lines, fmt, *self.NASM)
+            self.assertNotEqual(proc.returncode, 0, "%s/%s 应被拒" % (fmt, word))
+            self.assertIn("AS255", proc.stderr, "%s/%s" % (fmt, word))
+
+    def test_obj_sym_attr_inconsistent(self):
+        """一个符号两个不同特殊词报 AS257；同词重复幂等。"""
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:weak", "global foo:hidden", "foo: ret"],
+            "elf64", *self.NASM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS257", proc.stderr)
+        self.assertIn("inconsistent attributes", proc.stderr)
+
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:weak", "global foo:weak", "foo: ret"],
+            "elf64", *self.NASM)
+        self.assertEqual(proc.returncode, 0,
+                         "同词重复应幂等\nstderr:\n%s" % proc.stderr)
+
+    def test_obj_sym_attr_dialect_isolation(self):
+        """默认方言仍 AS156；bin 带 bind 词仍按 ADR-0086 报 AS253。"""
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:weak", "foo: ret"],
+            "elf64", *self.TATUM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS156", proc.stderr)
+        self.assert_fail(["bits 16", "global foo:weak", "foo: db 1"],
                          "AS253")
 
     # ---- NASM ELF wrt ..gotpc（TC-126 / ADR-0090） ----

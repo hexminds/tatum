@@ -1,7 +1,7 @@
 ---
 title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-22
@@ -193,9 +193,13 @@ source_of_truth: true
   符号按出现序（binding：global 标签=GLOBAL、其余=LOCAL、
   extern=GLOBAL+SHN_UNDEF）；`st_value`=节内偏移，`st_size=0`
   （不算标签距离，链接器不依赖；`type` 只改 `st_info` 的类型半字节，
-  见 ADR-0046 D6），`st_other=STV_DEFAULT`。节符号恒 `STT_SECTION`，
-  用户符号取 `LANG_SYM_*`：`NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)，与
-  `STT_*` 数值对齐。
+  见 ADR-0046 D6）。节符号恒 `STT_SECTION`，用户符号取 `LANG_SYM_*`：
+  `NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)/`IFUNC`(10)，与 `STT_*` 数值对齐。
+  `st_info` 的绑定半字节取 `LANG_BIND_*`（LOCAL/GLOBAL/WEAK，对齐
+  `STB_*`），`st_other` 取 `LANG_VIS_*`（DEFAULT/INTERNAL/HIDDEN/
+  PROTECTED，对齐 `STV_*`）——二者由 NASM 的 `weak` 与
+  `hidden`/`protected`/`internal`/`default` 声明改写（TC-129 /
+  ADR-0093），默认 GLOBAL/DEFAULT。
 - `nobits` 节字节不写入文件（resb 只增长 sh_size）。
 - 字符串表初版不去重，直接追加。
 - 符号表分组（对"用户符号按出现序"的澄清）：NULL → 各节 SECTION 符号
@@ -388,7 +392,9 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 
 `nlist_64`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` +
 `n_value u64`。`n_type`：本地定义 `N_SECT`(0x0e)、全局定义
-`N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；`n_sect` 为 1 基节号，
+`N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；NASM `private_extern`
+只给**已定义**符号再加 `N_PEXT`(0x10) → `0x1f`，未定义的 extern 仍是
+`0x01`（TC-129 / ADR-0093）；`n_sect` 为 1 基节号，
 未定义写 0；`n_desc` 恒 0。节符号不进 Mach-O 符号表（那边没有这个概念），
 只写用户符号。
 

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.00
+version: 1.01
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1250,9 +1250,23 @@ NASM 方言的对象格式下，`global` / `extern` 的符号列表允许每项�
   `STT_FUNC` / `STT_OBJECT` / `STT_NOTYPE`；`data` 与 `object` 同义。
 - COFF win32/win64 只接受 `function`，写 `Type = 0x0020`；其余类型词报
   `AS255`，与 NASM 的拒收一致。
-- Mach-O 拒绝所有类型词（本实现未支持 `private_extern`），报 `AS255`。
+- Mach-O 只接受 `private_extern`（置已定义符号的 `N_PEXT`），其余词报
+  `AS255`。
 - 与 tatum 的 `type NAME KIND`（§9.5）共用同一类型声明路径；同符号
   两次不同类型仍报 `AS160`，同类型幂等。默认方言仍报 `AS156`。
+
+同一 `name:特殊词` 位置还接受符号绑定与可见性（TC-129 / ADR-0093），
+一个符号只允许一个特殊词：
+
+- ELF32/ELF64：`weak` → `STB_WEAK`（类型仍 NOTYPE）；`hidden` /
+  `protected` / `internal` / `default` → `st_other` 可见性 2/3/1/0；
+  `gnu_ifunc` → `STT_GNU_IFUNC`（`st_info=0x1A`）。`extern bar:weak`
+  同样落弱未定义符号（`st_shndx=0`）。
+- Mach-O：`private_extern` 只对**已定义**符号置 `N_PEXT`
+  （`n_type=0x1F`）；未定义的 `extern bar:private_extern` 仍是
+  `N_UNDF|N_EXT`（`0x01`），复刻 NASM 3.02 实测。
+- 同一个符号声明两个不同特殊词（含类型词与 bind/visibility 交叉）报
+  `AS257`；同值重复幂等。COFF 与跨格式词仍报 `AS255`。
 
 NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..gotpc`
 （TC-126 / ADR-0090），产出与 NASM 同款的 GOT 相对重定位：
@@ -1293,10 +1307,10 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   （NASM 的 REL 字段写 0，会丢常量）；ELF32 `..plt` 的普通局部与
   `sym+4` 形式统一按 `AS256` 拒收（NASM 接受并落节符号，登记 gap）。
 
-**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`%pragma`，
-以及对象格式的 ELF bind/visibility 与 Mach-O `private_extern`。
+**尚未支持（按 NASM 语义报错）**：`%pragma`。
 （`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc`、
-`wrt ..gotoff/..got/..plt/..sym`、`-O` 已完成，移出本列表。）
+`wrt ..gotoff/..got/..plt/..sym`、`-O`、ELF bind/visibility 与 Mach-O
+`private_extern` 已完成，移出本列表。）
 
 覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
 独立汇编文件 **71 个全部与 NASM 逐字节相同**；117 条 NASM 写法对照里 NASM

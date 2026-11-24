@@ -105,13 +105,24 @@ typedef struct {
     int   line, col;
 } DeclEntry;
 
-/* `type` 指令声明项（ADR-0046）：符号名（拥有所有权）、声明位置与类型。
- * 与 global/extern 分开存：它们的校验规则不同（type 允许 extern 符号，
- * global 要求有定义），混在一个数组里会让校验分不清来源。 */
+/* 符号特殊属性的种类（ADR-0093 D3）：一个 `TypeDecl` 只承载一种属性，
+ * 同一符号出现两个不同属性时报 AS257（类型词之间沿用 AS160）。 */
+typedef enum {
+    SYM_ATTR_TYPE = 0, /* sym_type */
+    SYM_ATTR_BIND,     /* weak */
+    SYM_ATTR_VIS,      /* hidden/protected/internal/default */
+    SYM_ATTR_PRIVEXT   /* Mach-O private_extern */
+} SymAttrKind;
+
+/* `type` 指令与 NASM `global sym:特殊词` 声明项（ADR-0046 / ADR-0089 /
+ * ADR-0093）：符号名（拥有所有权）、声明位置与一种特殊属性。 */
 typedef struct {
-    char       *name;
-    int         line, col;
-    LangSymType type;
+    char        *name;
+    int          line, col;
+    SymAttrKind  kind;
+    LangSymType  type;
+    LangSymBind  bind;
+    LangSymVis   vis;
 } TypeDecl;
 
 /* 语句类别（ADR-0060 D3 / TC-091）：统计附录要区分「指令条数」与
@@ -9472,16 +9483,58 @@ static bool decl_find(const DeclEntry *decls, size_t n, const char *name) {
 static const char *sym_type_name(LangSymType t);
 static TypeDecl  *type_decl_find(TypeDecl *arr, size_t n, const char *name);
 
-static bool type_decl_set(Asm *a, const LangTok *nm, LangSymType kind) {
+static const char *sym_attr_name(SymAttrKind kind, LangSymType type,
+                                 LangSymVis vis) {
+    switch (kind) {
+    case SYM_ATTR_TYPE:
+        return sym_type_name(type);
+    case SYM_ATTR_BIND:
+        return "weak";
+    case SYM_ATTR_VIS:
+        switch (vis) {
+        case LANG_VIS_INTERNAL:  return "internal";
+        case LANG_VIS_HIDDEN:    return "hidden";
+        case LANG_VIS_PROTECTED: return "protected";
+        default:                 return "default";
+        }
+    default:
+        return "private_extern";
+    }
+}
+
+/* 登记一条符号特殊属性（ADR-0046 / ADR-0089 / ADR-0093）。同一符号只允许
+ * 一种属性：同值幂等，类型词之间冲突报 AS160，其余（跨种类或可见性不同）
+ * 报 AS257。 */
+static bool sym_attr_set(Asm *a, const LangTok *nm, const TypeDecl *val) {
     TypeDecl *dup = type_decl_find(a->type_decls, a->n_types, nm->text);
     if (dup) {
-        if (dup->type != kind) {
+        bool same;
+        if (dup->kind != val->kind) {
+            same = false;
+        } else {
+            switch (val->kind) {
+            case SYM_ATTR_TYPE:   same = dup->type == val->type; break;
+            case SYM_ATTR_BIND:   same = dup->bind == val->bind; break;
+            case SYM_ATTR_VIS:    same = dup->vis == val->vis; break;
+            default:              same = true; break; /* PRIVEXT 幂等 */
+            }
+        }
+        if (same) {
+            return true; /* 重复声明同值幂等 */
+        }
+        if (dup->kind == SYM_ATTR_TYPE && val->kind == SYM_ATTR_TYPE) {
             diag_error_c_at("AS160", a->file, nm->line, nm->col,
                             "symbol '%s' already has type '%s'", nm->text,
                             sym_type_name(dup->type));
-            return false;
+        } else {
+            diag_error_c_at(
+                "AS257", a->file, nm->line, nm->col,
+                "symbol '%s' has inconsistent attributes '%s' and '%s'",
+                nm->text,
+                sym_attr_name(dup->kind, dup->type, dup->vis),
+                sym_attr_name(val->kind, val->type, val->vis));
         }
-        return true; /* 重复声明同值幂等 */
+        return false;
     }
     if (a->n_types == a->cap_types) {
         size_t ncap = a->cap_types ? a->cap_types * 2 : 8;
@@ -9494,34 +9547,74 @@ static bool type_decl_set(Asm *a, const LangTok *nm, LangSymType kind) {
     strcpy(d->name, nm->text);
     d->line = nm->line;
     d->col = nm->col;
-    d->type = kind;
+    d->kind = val->kind;
+    d->type = val->type;
+    d->bind = val->bind;
+    d->vis = val->vis;
     return true;
 }
 
-/* ADR-0089 D2：类型词的可接受面按输出格式收口。ELF 有 STT_FUNC/OBJECT/
- * NOTYPE 三档；COFF 只有 DT_FCN；Mach-O 后端只认 private_extern（本卡未
- * 实现），因此 function/data 等一律报 AS255，不静默丢类型。 */
-static bool nasm_parse_sym_type(Asm *a, const LangTok *word,
-                                const char *sym, LangSymType *out) {
+/* ADR-0089 D2 / ADR-0093 D2：特殊词的可接受面按输出格式收口。
+ * ELF32/64 收 function/data/object/notype（类型）、weak（绑定）、
+ * hidden/protected/internal/default（可见性）与 gnu_ifunc（STT_GNU_IFUNC）；
+ * COFF 只收 function；Mach-O 只收 private_extern。其余一律 AS255，不静默
+ * 丢链接语义。`out` 只填 kind 与对应字段。 */
+static bool nasm_parse_sym_attr(Asm *a, const LangTok *word,
+                                const char *sym, TypeDecl *out) {
     bool elf = a->format == LANG_FMT_ELF64 || a->format == LANG_FMT_ELF32;
     bool coff = a->format == LANG_FMT_WIN64 || a->format == LANG_FMT_WIN32;
-    (void)coff; /* Mach-O 与未知词同走 AS255 */
 
-    if (strcasecmp(word->text, "function") == 0 && (elf || coff)) {
-        *out = LANG_SYM_FUNC;
-        return true;
-    }
-    if (strcasecmp(word->text, "data") == 0 && elf) {
-        *out = LANG_SYM_OBJECT;
-        return true;
-    }
-    if (strcasecmp(word->text, "object") == 0 && elf) {
-        *out = LANG_SYM_OBJECT;
-        return true;
-    }
-    if (strcasecmp(word->text, "notype") == 0 && elf) {
-        *out = LANG_SYM_NOTYPE;
-        return true;
+    out->kind = SYM_ATTR_TYPE;
+    out->type = LANG_SYM_NOTYPE;
+    out->bind = LANG_BIND_GLOBAL;
+    out->vis = LANG_VIS_DEFAULT;
+
+    if (elf) {
+        if (strcasecmp(word->text, "function") == 0) {
+            out->type = LANG_SYM_FUNC;
+            return true;
+        }
+        if (strcasecmp(word->text, "data") == 0 ||
+            strcasecmp(word->text, "object") == 0) {
+            out->type = LANG_SYM_OBJECT;
+            return true;
+        }
+        if (strcasecmp(word->text, "notype") == 0) {
+            out->type = LANG_SYM_NOTYPE;
+            return true;
+        }
+        if (strcasecmp(word->text, "gnu_ifunc") == 0) {
+            out->type = LANG_SYM_IFUNC;
+            return true;
+        }
+        if (strcasecmp(word->text, "weak") == 0) {
+            out->kind = SYM_ATTR_BIND;
+            out->bind = LANG_BIND_WEAK;
+            return true;
+        }
+        if (strcasecmp(word->text, "hidden") == 0 ||
+            strcasecmp(word->text, "protected") == 0 ||
+            strcasecmp(word->text, "internal") == 0 ||
+            strcasecmp(word->text, "default") == 0) {
+            out->kind = SYM_ATTR_VIS;
+            out->vis = strcasecmp(word->text, "hidden") == 0    ? LANG_VIS_HIDDEN
+                       : strcasecmp(word->text, "protected") == 0
+                           ? LANG_VIS_PROTECTED
+                       : strcasecmp(word->text, "internal") == 0
+                           ? LANG_VIS_INTERNAL
+                           : LANG_VIS_DEFAULT;
+            return true;
+        }
+    } else if (coff) {
+        if (strcasecmp(word->text, "function") == 0) {
+            out->type = LANG_SYM_FUNC;
+            return true;
+        }
+    } else { /* macho32 / macho64 */
+        if (strcasecmp(word->text, "private_extern") == 0) {
+            out->kind = SYM_ATTR_PRIVEXT;
+            return true;
+        }
     }
     diag_error_c_at("AS255", a->file, word->line, word->col,
                     "unsupported special symbol type '%s' on '%s'",
@@ -9587,13 +9680,13 @@ static bool asm_global_extern_nasm_obj(Asm *a, const LangIrStmt *s,
             break;
         }
         const LangTok *nm = &merged[i++];
-        LangSymType    kind = LANG_SYM_NOTYPE;
+        TypeDecl       attr;
         bool           typed = false;
         if (i < m && is_punct(&merged[i], ":")) {
             i++;
             if (i < m && merged[i].kind == LANG_TOK_IDENT) {
                 const LangTok *word = &merged[i++];
-                ok = nasm_parse_sym_type(a, word, nm->text, &kind);
+                ok = nasm_parse_sym_attr(a, word, nm->text, &attr);
                 typed = ok;
             }
             /* 末尾空冒号按无类型（ADR-0086 D3 的同款判据） */
@@ -9602,7 +9695,7 @@ static bool asm_global_extern_nasm_obj(Asm *a, const LangIrStmt *s,
             ok = decl_add(a, nm, is_global);
         }
         if (ok && typed) {
-            ok = type_decl_set(a, nm, kind);
+            ok = sym_attr_set(a, nm, &attr);
         }
     }
     if (merged_owned) {
@@ -9693,9 +9786,14 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     return ok;
 }
 
-/* 类型名的规范拼写（诊断用）。`function` 之外的都叫 `object`。 */
+/* 符号类型的规范拼写（诊断用，ADR-0093 起含 gnu_ifunc/notype）。 */
 static const char *sym_type_name(LangSymType t) {
-    return t == LANG_SYM_FUNC ? "function" : "object";
+    switch (t) {
+    case LANG_SYM_FUNC:  return "function";
+    case LANG_SYM_OBJECT: return "object";
+    case LANG_SYM_IFUNC: return "gnu_ifunc";
+    default:             return "notype";
+    }
 }
 
 static TypeDecl *type_decl_find(TypeDecl *arr, size_t n, const char *name) {
@@ -9756,7 +9854,12 @@ static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
         ok = false;
     }
     if (ok) {
-        ok = type_decl_set(a, &merged[0], kind);
+        TypeDecl attr;
+        attr.kind = SYM_ATTR_TYPE;
+        attr.type = kind;
+        attr.bind = LANG_BIND_GLOBAL;
+        attr.vis = LANG_VIS_DEFAULT;
+        ok = sym_attr_set(a, &merged[0], &attr);
     }
     if (merged_owned) {
         free((void *)merged); /* 文本借用池，只释放数组 */
@@ -11087,6 +11190,13 @@ static void asm_finalize_obj(Asm *a, LangObj *obj) {
             size_t si = lang_obj_add_sym(obj, rec->name, rec->section,
                                          rec->offset, rec->global, false);
             obj->syms[si].sym_type = rec->sym_type;
+            /* 默认 bind 已由 lang_obj_add_sym 按 global 派生；只有 weak 这类
+             * 显式非 LOCAL 声明才覆盖（ADR-0093 D4）。 */
+            if (rec->bind != LANG_BIND_LOCAL) {
+                obj->syms[si].bind = rec->bind;
+            }
+            obj->syms[si].vis = rec->vis;
+            obj->syms[si].private_extern = rec->private_extern;
         }
     }
     /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。
@@ -11390,8 +11500,16 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             for (size_t i = 0; i < a.n_types; i++) {
                 const NameIdx *hit = name_idx_find(tmap, tmap_n,
                                                   a.type_decls[i].name);
-                if (hit) {
-                    a.sym_order[hit->idx].sym_type = a.type_decls[i].type;
+                if (!hit) {
+                    continue;
+                }
+                const TypeDecl *td = &a.type_decls[i];
+                LangObjSym     *rec = &a.sym_order[hit->idx];
+                switch (td->kind) {
+                case SYM_ATTR_TYPE:   rec->sym_type = td->type; break;
+                case SYM_ATTR_BIND:   rec->bind = td->bind; break;
+                case SYM_ATTR_VIS:    rec->vis = td->vis; break;
+                default:              rec->private_extern = true; break;
                 }
             }
             free(tmap);

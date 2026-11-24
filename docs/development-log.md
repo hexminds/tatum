@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.187
+version: 0.188
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8686,3 +8686,43 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 | 诊断码 / 覆盖 | 488 / 787 | 488 / **799** |
 | ADR | 91 | **92** |
 | 受控文档 / ID 引用 | 145 / 2793 | **146 / 2817** |
+
+## 2026-11-24T17:10:00+08:00 TC-129：对象格式符号 bind/visibility 与 Mach-O `private_extern`
+
+接续 P16 剩余的实质兼容缺口（ADR-0074 §4.2）：NASM 的 ELF 符号绑定/
+可见性特殊词与 Mach-O `private_extern` 原先一律 `AS255`，静默忽略会改变
+链接语义，故按 `--syntax=nasm` + 对象格式补齐（ADR-0093、TC-129 卡）。
+
+- **取证**：`temp/bfprobe/probe.py`–`probe4.py` 对 NASM 3.02 实测
+  elf32/elf64/macho32/macho64/win32/win64：ELF `weak`→`st_info=0x20`、
+  `hidden/protected/internal/default`→`st_other=2/3/1/0`、`gnu_ifunc`→
+  `0x1A`；Mach-O 已定义 `private_extern`→`n_type=0x1F`，未定义的 extern
+  仍是 `0x01`（不带 `N_PEXT`）；每符号只允许一个特殊词，异词报
+  ``inconsistent attributes``；COFF 只收 `function`。结论写进 ADR-0093 §2。
+- **实现**：`LangObjSym` 增 `bind`/`vis`/`private_extern`，`LangSymType` 增
+  `LANG_SYM_IFUNC=10`；`lang_obj_add_sym()` 按 `global` 派生默认 bind；
+  ELF64/ELF32 writer 的 `st_info` 改读 `bind`、`st_other` 写 `vis`；
+  Mach-O 只给已定义符号 OR `N_PEXT`。`lang_asm.c` 把 `TypeDecl` 扩为
+  单属性载体（`SymAttrKind`），`nasm_parse_sym_type`→`nasm_parse_sym_attr`、
+  `type_decl_set`→`sym_attr_set`，一个符号两个不同特殊词报新码 `AS257`
+  （类型词之间沿用 `AS160`）。默认方言/bin/COFF 分支零改动。
+- **红/绿阶段**：新增 `test_obj_sym_bind_vis_elf64`、`_elf32`、
+  `_extern_elf64`、`test_obj_private_extern_macho`、`_rejected`、
+  `_inconsistent`、`_dialect_isolation` 七例；扩展 `_elf64_syms` 读
+  `st_other`，新增 `_elf32_syms`、`_macho_syms`（32 位头 28 字节）。
+- **验证**：Debug/Release CTest、`unit_tests.py` **289/289**、语法矩阵
+  117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same）、语料
+  71/71；七道门禁全绿（`check_docs` 147 份 / 2841 处引用 / 93 ADR、
+  `gen_diag_codes --check` 489 码 / 800 覆盖）。
+- **偏离 / gap**：Mach-O 未定义 extern 的 `private_extern` 不置 `N_PEXT`
+  （复刻 NASM 实测）；`weak` 与 `function` 不能同时声明（NASM 同款）；
+  ADR-0074 §4.2 的 `%pragma` 行实测已实现，属过期登记，待用户确认后单独
+  修正。未提交，等待用户授权。
+
+| 指标 | TC-128 后 | TC-129 后 |
+| --- | --- | --- |
+| CTest / `unit_tests.py` | 280 / 282 | 280 / **289** |
+| 语法矩阵 / 宏矩阵 / 语料 | 117 / 186 / 71 | 117 / 186 / 71（不变） |
+| 诊断码 / 覆盖 | 488 / 799 | **489 / 800** |
+| ADR | 92 | **93** |
+| 受控文档 / ID 引用 | 146 / 2817 | **147 / 2841** |

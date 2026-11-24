@@ -506,6 +506,7 @@ DIAG_CODE(AS253, error, binary output format does not support special symbol typ
 DIAG_CODE(AS254, error, db/dw 浮点字面量无法解析（仅 NASM 方言的 8/16 位浮点）)
 DIAG_CODE(AS255, error, unsupported special symbol type in NASM global/extern declaration)
 DIAG_CODE(AS256, error, NASM wrt 修饰不可用：特殊符号不支持、输出格式非 ELF，或字段宽度不是 32 位)
+DIAG_CODE(AS257, error, 同一符号声明了两个不同的特殊属性（bind/visibility/private_extern 与类型词不可混用）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

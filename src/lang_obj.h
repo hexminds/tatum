@@ -86,12 +86,31 @@ typedef struct {
 typedef enum {
     LANG_SYM_NOTYPE = 0,
     LANG_SYM_OBJECT = 1,
-    LANG_SYM_FUNC   = 2
+    LANG_SYM_FUNC   = 2,
+    LANG_SYM_IFUNC  = 10 /* STT_GNU_IFUNC，ADR-0093 */
 } LangSymType;
+
+/* 符号绑定（取值与 ELF `STB_*` 对齐，ADR-0093 D4）。 */
+typedef enum {
+    LANG_BIND_LOCAL  = 0,
+    LANG_BIND_GLOBAL = 1,
+    LANG_BIND_WEAK   = 2
+} LangSymBind;
+
+/* 符号可见性（取值与 ELF `STV_*` 对齐，ADR-0093 D4）。 */
+typedef enum {
+    LANG_VIS_DEFAULT   = 0,
+    LANG_VIS_INTERNAL  = 1,
+    LANG_VIS_HIDDEN    = 2,
+    LANG_VIS_PROTECTED = 3
+} LangSymVis;
 
 /* 符号：section == -1 表示 UNDEF（extern）；offset 为节内偏移；
  * section_sym 为节符号（STT_SECTION，名同节名）；sym_type 由 `type`
- * 指令声明，未声明为 NOTYPE。 */
+ * 指令或 NASM `global sym:type` 声明，未声明为 NOTYPE。
+ * bind/vis/private_extern 由 NASM 的 `weak`/`hidden`/… 与
+ * `private_extern` 声明（ADR-0093）；`global` 布尔仍决定 LOCAL/非 LOCAL
+ * 分组与 COFF StorageClass。 */
 typedef struct {
     char        *name; /* 拥有所有权 */
     int          section;
@@ -99,6 +118,9 @@ typedef struct {
     bool         global;
     bool         section_sym;
     LangSymType  sym_type;
+    LangSymBind  bind;
+    LangSymVis   vis;
+    bool         private_extern;
 } LangObjSym;
 
 typedef struct {
@@ -180,6 +202,7 @@ enum {
     ELF64_SHF_EXECINSTR = 0x4,
     ELF64_STB_LOCAL    = 0,
     ELF64_STB_GLOBAL   = 1,
+    ELF64_STB_WEAK     = 2,
     ELF64_STT_NOTYPE   = 0,
     ELF64_STT_OBJECT   = 1,
     ELF64_STT_FUNC     = 2,
@@ -445,6 +468,7 @@ enum {
     MACHO_N_UNDF = 0x00,
     MACHO_N_SECT = 0x0E,
     MACHO_N_EXT  = 0x01,
+    MACHO_N_PEXT = 0x10, /* private extern（ADR-0093；仅已定义符号发射） */
 
     /* 重定位类型（X86_64_RELOC_*） */
     MACHO_X86_64_RELOC_UNSIGNED = 0,
