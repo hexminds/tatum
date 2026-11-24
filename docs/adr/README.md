@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.95
+version: 0.96
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -146,6 +146,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0084 | NASM 方括号内段超越（TC-120）：只在 `--syntax=nasm` 下接受 `[es:di]`，默认方言仍报 `AS029`；只认方括号内首位的段寄存器 + `:`，错位与冲突写法拒收；与方括号外路径共用 `apply_seg_override()`，cpu 层级、64 位只认 `fs:`/`gs:`（`AS056`）与最多一个（`AS228`）三处门控一致；64 位其余段前缀维持拒绝，矩阵登记为 `gap`；不新增诊断码 | Accepted | `src/lang_asm.c` / `tests/` |
 | ADR-0085 | NASM `incbin`（TC-121）：只在 `--syntax=nasm` 下接受 `incbin "file"[, skip[, count]]`，默认方言仍报 `AS121`；字符串文件名、`-I` 回退搜索，skip/count 布局期求值且非负，夹到文件剩余长度；汇编层直接读文件（不走 `%pathsearch`/`%depend`，`-M` 不含被嵌文件，登记偏离）；`times` 复用既有分派，`%ifdirective incbin` 转 1；新增 `AS250`–`AS252` | Accepted | `src/lang_asm.c` / `src/lang_run.c` / `src/preproc.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0086 | `-f bin` 无类型 `global`/`extern`（TC-122）：只在 `--syntax=nasm -f bin` 下放宽，默认方言仍报 `AS155`、对象格式不变；裸符号名声明无操作、不产字节；带类型与 `..name` 报 `AS253`（声明处即拒，比 NASM 的符号定义处更早，登记为 gap）；末尾空冒号可接受；对象格式的带类型声明仍是另一缺口 | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `tests/` |
+| ADR-0087 | NASM `db`/`dw` 浮点（TC-123）：只在 `--syntax=nasm` 下把 1.5 一类字面量写成 NASM 的 exp4/mant3 与 exp5/mant10 位模式，默认方言仍报 `AS011`；单次 tie-down 舍入加规格化/非规格化/Inf 饱和，两个 dw 中点值与 NASM 两段舍入差 1 LSB，矩阵以 `diff:` 显式登记；新增 `AS254`（D3 舍入已由 ADR-0088 取代） | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `tests/` |
+| ADR-0088 | `db`/`dw` 浮点舍入改 round-half-even（TC-124）：取代 ADR-0087 D3 的 ties-down；`nasm_small_float_bits()` 规格化与非规格化两处改 ties-to-even（保留位奇才进位）；上界中点（如 `dw 65520.0`）不进位 clamp 到 maxfinite，严格超过才写 Inf；矩阵 `dw-float-tie1`/`tie2` 由 `diff:` 转 `same`、新增上界用例，diff 归零；默认方言与 `dd`/`dq` 路径不变，不新增诊断码 | Accepted | `src/lang_asm.c` / `tests/` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效

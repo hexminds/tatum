@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.93
+version: 1.94
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -509,6 +509,17 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+85. **2026-11-24 NASM `db`/`dw` 浮点落地（TC-123 / ADR-0087）**：只在
+    `--syntax=nasm` 下把 `db 1.5` 写成 exp4/mant3（bias 7）的 `3c`、
+    `dw 1.5` 写成 exp5/mant10（bias 15）的 `003e`；默认方言仍报
+    `AS011`。用 `strtod()` + 4/11 位有效位的 tie-down 舍入处理规格化、
+    非规格化与 Inf 饱和；NASM 的 `float_const()` 两段舍入在两个 dw
+    中点值上差 1 LSB（`1.00341796875`、`0.500732421875`），矩阵以
+    `diff:` 显式登记。新增 `AS254`。语法矩阵 **108 条 86 same /
+    0 diff / 2 gap** → **116 条 92 same / 2 diff / 2 gap**；诊断码
+    **484 → 485**、覆盖 **769 → 771**、ADR **86 → 87**、
+    受控文档 **140 → 141**、`test_lang_asm` **8877 → 8909**。
 
 84. **2026-11-24 `-f bin` 无类型 `global`/`extern`（TC-122 / ADR-0086）**：
     只在 `--syntax=nasm -f bin` 放宽，默认方言仍报 `AS155`、对象格式
@@ -2797,7 +2808,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
 | gather/scatter 的掩码可省略 | 与 NASM 一致（省略时 `EVEX.aaa=0`），SDM 视为非法编码；取字节一致优先，已在 `syntax` §9.7 注明 | 行为已定 |
 | FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
-| NASM 方言未支持项 | `db`/`dw` 的 8/16 位浮点、`global sym:function` 于对象格式、`wrt ..gotpc`、`-O`、`%pragma`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 是刻意偏离；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
+| NASM 方言未支持项 | `global sym:function` 于对象格式、`wrt ..gotpc`、`-O`、`%pragma`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap`、两个 dw 浮点中点值的 `diff:` 均为登记偏离；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | 3 行的源报第 6 行：流水线恒开 `%line` 标记，`LangSrcMap` 只给清单用、诊断路径不查表。不影响产物与退出码 | 修复要动诊断出口（`file`/`line`/`chain` 三者都换）并复核全量 golden，单独开卡 |
 | 词法 DFA 计划 4 条 deferred minors | 见计划文档末尾「实施记录」 | 择机修复 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
@@ -2861,8 +2872,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 720（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 140 份（`check_docs.py` 实测）；2677 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 86 条（另有 1 份模板） |
-| 诊断错误码 | **484** 个（`AS`253 / `PP`103 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **769/769（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
+| 受控文档 | 141 份（`check_docs.py` 实测）；2697 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 87 条（另有 1 份模板） |
+| 诊断错误码 | **485** 个（`AS`254 / `PP`103 / `EX`55 / `PA`23 / `CL`21 / `IO`7 / `DB`8 / `DS`5 / `LX`4 / `OB`3 / `SY`2）；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **771/771（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

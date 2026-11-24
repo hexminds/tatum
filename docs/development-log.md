@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.181
+version: 0.182
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8452,3 +8452,37 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `test_lang_asm` checks | 8862 | **8877** |
 | ADR | 85 | **86** |
 | 受控文档 | 139 | **140** |
+
+## 2026-11-24T11:06:11+08:00 TC-123：NASM `db`/`dw` 的 8/16 位浮点
+
+用户在 TC-122 推送后选择继续 P16 的最后一项已排卡 compat 缺口。开工前
+先写 ADR-0087 与 TC-123 卡并置 Confirmed。
+
+- **取证**：NASM 3.02 `asm/floats.c` 的 `fp_formats[]` 与 `float_const()`；
+  112 条逐字节探针覆盖普通值、溢出饱和、非规格化与中点值。确认 `db` 是
+  exp4/mant3（bias 7）、`dw` 是 exp5/mant10（bias 15），均隐含 1。
+- **实现**：只在 `--syntax=nasm` 下把浮点字面量写成 1/2 字节位模式，默认
+  方言仍 `AS011`，`dd`/`dq` 不动；`nasm_small_float_bits()` 用 `strtod()`
+  + 4/11 位有效位 ties 向下舍入，处理规格化/非规格化/Inf 饱和；
+  `eval_float_bits()` 按 width 1/2/4/8 显式分支。新增 `AS254`。
+- **测试**：矩阵 +8 条 `db-float*` / `dw-float*`，其中 2 条中点值以
+  `diff:` 显式登记；`test_lang_asm` 8877 → **8909 checks**。
+- **验证**：红阶段 8 条新正例全 `AS011`；绿阶段 float filter 11 条
+  9 same；全量语法矩阵 **116 条 92 same / 2 diff / 2 gap**；宏矩阵
+  186 条 183 same、语料 71/71；七道文档门禁全绿（141 docs / 2695
+  id refs）。构建与测试插曲：MSBuild `HTTPS_PROXY`/`https_proxy` 大小写
+  重复键、`unit_python` 全量并跑时 `_temp_*` 守卫误触发，均按已知做法处理。
+- **偏离 / 重要发现**：dw 中点值与 NASM 的 round-half-even 差 1 LSB，
+  矩阵登记 2 条 `diff:`。收口期全枚举取证（10240 个二进制中点）发现
+  差异面更广（2932 处），但现实十进制写法 190/190 一致；根因是 tie
+  规则不同且 NASM 两段舍入不可由单次 tie-even 复现。本卡按已 Confirmed
+  的 D3/D4 方案收口，彻底对齐须另立 ADR 与任务卡（ADR-0087 §8）。
+
+| 指标 | TC-122 后 | TC-123 后 |
+| --- | --- | --- |
+| 语法矩阵 | 108 条 86 same / 0 diff / 2 gap | **116 条 92 same / 2 diff / 2 gap** |
+| `diff` 登记 | 0 | **2**（dw 中点值） |
+| 诊断码 / 覆盖 | 484 / 769 | **485 / 771** |
+| `test_lang_asm` checks | 8877 | **8909** |
+| ADR | 86 | **87** |
+| 受控文档 | 140 | **141** |

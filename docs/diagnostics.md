@@ -45,10 +45,10 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 769 |
-| 已打码调用点 | 769 |
+| 诊断调用点总数 | 771 |
+| 已打码调用点 | 771 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 484 |
+| 已登记码 | 485 |
 | 阶段前缀 | 11 / 11 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括
@@ -559,6 +559,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS251` | error | NASM incbin 的 skip/count 必须是布局期可求值的非负整数 |
 | `AS252` | error | NASM incbin 打不开或读不出指定文件 |
 | `AS253` | error | binary output format does not support special symbol types or common variables |
+| `AS254` | error | db/dw 浮点字面量无法解析（仅 NASM 方言的 8/16 位浮点） |
 
 ### SY — 符号表
 

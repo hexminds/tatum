@@ -68,6 +68,15 @@ CASES = [
     ('incbin-four-args', 'bits 16\nincbin "payload.bin", 1, 2, 3\n'),
     ('dq-float', 'bits 64\ndq 1.5\n'),
     ('dd-float', 'bits 32\ndd 1.5, -2.613125929752753055713286\n'),
+    # TC-123 / ADR-0087：db = exp4/mant3（bias 7），dw = exp5/mant10。
+    ('db-float', 'bits 16\ndb 1.5, -1.5, 0.5, 1.0, 2.0, 0.1\n'),
+    ('db-float-overflow', 'bits 16\ndb 480.0, 1e38, -1e38\n'),
+    ('db-float-subnormal', 'bits 16\ndb 0.001, 1e-4, 1e-8\n'),
+    ('dw-float', 'bits 16\ndw 1.5, -1.5, 0.1, 3.140625\n'),
+    ('dw-float-overflow', 'bits 16\ndw 65504.0, 65520.0, 65521.0, 65536.0, 1e38\n'),
+    ('dw-float-subnormal', 'bits 16\ndw 1e-4, 1e-8\n'),
+    ('dw-float-tie1', 'bits 16\ndw 1.00341796875\n'),
+    ('dw-float-tie2', 'bits 16\ndw 0.500732421875\n'),
     ('dw-string', 'bits 16\ndw "hi"\n'),
     ('dd-string', 'bits 32\ndd "hi"\n'),
     ('hex-dollar-prefix', 'bits 16\ndw $1234\n'),
@@ -174,6 +183,10 @@ EXPECT = {
     # 声明处拒收；两侧都拒绝，语义一致，登记 nasm_err。
     'global-typed-data': 'nasm_err',
     'global-typed-global': 'nasm_err',
+    # TC-123 / ADR-0087 D4：NASM 的 float_const 两段舍入在两个中点值上与
+    # tatum 的单次 tie-down 舍入差 1 LSB。显式登记 diff，禁止静默通过。
+    'dw-float-tie1': 'diff:NASM 两段舍入在 dw 中点值上差 1 LSB',
+    'dw-float-tie2': 'diff:NASM 两段舍入在 dw 中点值上差 1 LSB',
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
     # incbin 的所有负例 NASM 自己就拒绝（宏参数个数、%pathsearch 文件名、
     # skip/count 非数值），两侧都报错，登记 nasm_err 而非 gap。

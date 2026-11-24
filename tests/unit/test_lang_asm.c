@@ -16063,6 +16063,73 @@ static void run_tests(void) {
         sbuf_free(&bin);
     }
 
+    /* ---------------- TC-123 / ADR-0087：db/dw 的 8/16 位浮点 ------------ */
+    {
+        LangAsmOptions nopt;
+        SBuf bin;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+
+        CHECK(asm_src_opt("bits 16\ndb 1.5, -1.5, 0.5, 1.0, 2.0, 0.1\n",
+                          &nopt, &bin));
+        CHECK(bin.len == 6);
+        CHECK((unsigned char)bin.data[0] == 0x3c);
+        CHECK((unsigned char)bin.data[1] == 0xbc);
+        CHECK((unsigned char)bin.data[2] == 0x30);
+        CHECK((unsigned char)bin.data[3] == 0x38);
+        CHECK((unsigned char)bin.data[4] == 0x40);
+        CHECK((unsigned char)bin.data[5] == 0x1d);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\ndb 480.0, 1e38, -1e38\n", &nopt, &bin));
+        CHECK(bin.len == 3);
+        CHECK((unsigned char)bin.data[0] == 0x7f);
+        CHECK((unsigned char)bin.data[1] == 0x78);
+        CHECK((unsigned char)bin.data[2] == 0xf8);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\ndb 0.001, 1e-4, 1e-8\n", &nopt, &bin));
+        CHECK(bin.len == 3);
+        CHECK((unsigned char)bin.data[0] == 0x01);
+        CHECK((unsigned char)bin.data[1] == 0x00);
+        CHECK((unsigned char)bin.data[2] == 0x00);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\ndw 1.5, -1.5, 0.1, 3.140625\n",
+                          &nopt, &bin));
+        CHECK(bin.len == 8);
+        CHECK((unsigned char)bin.data[0] == 0x00 &&
+              (unsigned char)bin.data[1] == 0x3e);
+        CHECK((unsigned char)bin.data[2] == 0x00 &&
+              (unsigned char)bin.data[3] == 0xbe);
+        CHECK((unsigned char)bin.data[4] == 0x66 &&
+              (unsigned char)bin.data[5] == 0x2e);
+        CHECK((unsigned char)bin.data[6] == 0x48 &&
+              (unsigned char)bin.data[7] == 0x42);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\ndw 65504.0, 65520.0, 65521.0, 65536.0\n",
+                          &nopt, &bin));
+        CHECK(bin.len == 8);
+        CHECK((unsigned char)bin.data[0] == 0xff &&
+              (unsigned char)bin.data[1] == 0x7b);
+        CHECK((unsigned char)bin.data[2] == 0xff &&
+              (unsigned char)bin.data[3] == 0x7b);
+        CHECK((unsigned char)bin.data[4] == 0x00 &&
+              (unsigned char)bin.data[5] == 0x7c);
+        CHECK((unsigned char)bin.data[6] == 0x00 &&
+              (unsigned char)bin.data[7] == 0x7c);
+        sbuf_free(&bin);
+
+        /* 默认方言的 AS011 口径不变。 */
+        LangAsmOptions topt;
+        memset(&topt, 0, sizeof topt);
+        CHECK(!asm_src_opt("bits 16\ndb 1.5\n", &topt, &bin));
+        sbuf_free(&bin);
+        CHECK(!asm_src_opt("bits 16\ndw 1.5\n", &topt, &bin));
+        sbuf_free(&bin);
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

@@ -502,6 +502,7 @@ DIAG_CODE(AS250, error, NASM incbin 需要字符串文件名、1 至 3 个参数
 DIAG_CODE(AS251, error, NASM incbin 的 skip/count 必须是布局期可求值的非负整数)
 DIAG_CODE(AS252, error, NASM incbin 打不开或读不出指定文件)
 DIAG_CODE(AS253, error, binary output format does not support special symbol types or common variables)
+DIAG_CODE(AS254, error, db/dw 浮点字面量无法解析（仅 NASM 方言的 8/16 位浮点）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

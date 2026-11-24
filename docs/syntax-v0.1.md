@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.94
+version: 0.95
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1222,6 +1222,11 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 的 5.3、5.4 两节）；多行宏参数的 `MIN+` 贪婪、`MIN-*` 无上界、
 `%{A:B}` 范围、`%+N`/`%-N` 条件码与 `%unimacro` 也已对齐（5.6 节，
 ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
+
+NASM 方言下 `db`/`dw` 接受浮点字面量（TC-123 / ADR-0087）：`db` 用 exp4/
+mant3（bias 7）、`dw` 用 exp5/mant10（bias 15）写位模式，溢出饱和到 Inf
+位模式；默认方言仍报 `AS011`。两个 dw 中点值因 NASM 的两段舍入有 1 LSB
+差，已登记在矩阵 `diff:` 中。
 
 NASM 方言下 `incbin "file"[, skip[, count]]` 把外部文件的字节原样写入
 当前节（TC-121 / ADR-0085）：skip/count 必须在布局期可求值且非负，

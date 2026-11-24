@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <float.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7638,8 +7639,8 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
     /* NASM 方言：`dd <float>` / `dq <float>` 按浮点格式写位模式。
      * db/dw 在 NASM 里对应 8/16 位浮点格式，本实现暂不支持（见
      * ADR-0074 §4 偏离表），仍走下面的整数路径报 AS011。 */
-    if (a->nasm && (width == 4 || width == 8) && !wrap &&
-        is_float_literal(e)) {
+    if (a->nasm && (width == 1 || width == 2 || width == 4 || width == 8) &&
+        !wrap && is_float_literal(e)) {
         uint64_t bits = 0;
         if (!eval_float_bits(a, e, width, &bits)) {
             return false;
@@ -8272,6 +8273,61 @@ done:
 /* 把浮点字面量原文转换为 IEEE 位模式；接受可带一元 + 或 - 的字面量。
  * 其他表达式按整数位模式求值（与 NASM 的整数位模式写法一致），此时
  * 浮点字面量出现在表达式中会由 asm_eval 报错。 */
+/* NASM 3.02 的 fp_formats[FLOAT_8/FLOAT_16]（ADR-0087 D2）：
+ * 8 位 = exp4/mant3/bias7，16 位 = exp5/mant10/bias15，均为隐含 1。
+ * 先按 4/11 位有效位做一次 tie-down 舍入，再处理规格化/非规格化/溢出。
+ * 三个 dw 中点值与 NASM 的两段舍入差 1 LSB，矩阵以 diff: 显式登记。 */
+static bool nasm_small_float_bits(Asm *a, const LangExpr *lit, double d,
+                                  int width, uint64_t *out) {
+    const int mbits = width == 1 ? 3 : 10;
+    const int ebits = width == 1 ? 4 : 5;
+    const int bias = (1 << (ebits - 1)) - 1;
+    const int maxfield = (1 << ebits) - 1;
+    const int prec = width == 1 ? 4 : 11;
+    const uint64_t sign = signbit(d) ? (1ull << (mbits + ebits)) : 0;
+    const double   absd = fabs(d);
+
+    if (!isfinite(d)) {
+        diag_error_c_at("AS254", a->file, lit->line, lit->col,
+                        "floating-point literal '%s' cannot be parsed",
+                        lit->u.text);
+        return false;
+    }
+    if (absd == 0) {
+        *out = sign;
+        return true;
+    }
+    int    e = 0;
+    double frac = frexp(absd, &e); /* absd = frac * 2^e, frac in [0.5,1) */
+    e -= 1;                        /* absd = m2 * 2^e, m2 in [1,2) */
+    double scaled = ldexp(frac * 2.0, prec - 1);
+    uint64_t lo = (uint64_t)floor(scaled);
+    if (scaled - (double)lo > 0.5) { /* tie 向下 */
+        lo++;
+    }
+    if (lo == (1ull << prec)) {
+        lo >>= 1;
+        e++;
+    }
+    int ef = e + bias;
+    if (ef > maxfield) {
+        *out = sign | ((uint64_t)maxfield << mbits); /* Inf 位模式 */
+        return true;
+    }
+    if (ef <= 0) {
+        double sub = ldexp(absd, bias + mbits - 1);
+        uint64_t v = (uint64_t)floor(sub);
+        if (sub - (double)v > 0.5) {
+            v++;
+        }
+        *out = sign | (v > (1ull << mbits) ? (1ull << mbits) : v);
+        return true;
+    }
+    uint64_t mant = lo >> (prec - 1 - mbits);
+    *out = sign | ((uint64_t)ef << mbits) | (mant & ((1ull << mbits) - 1));
+    return true;
+}
+
 static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
                             uint64_t *out) {
     if (lang_fmt_is_obj(a->format) && expr_has_symbol(a, e)) {
@@ -8293,7 +8349,19 @@ static bool eval_float_bits(Asm *a, const LangExpr *e, int width,
     if (lit->kind == LANG_EXPR_FLOAT) {
         char *end = NULL;
         errno = 0;
-        if (width == 4) {
+        if (width == 1 || width == 2) {
+            double d = strtod(lit->u.text, &end);
+            if (end == lit->u.text || *end != '\0' || errno == ERANGE) {
+                diag_error_c_at("AS254", a->file, lit->line, lit->col,
+                                "floating-point constant '%s' cannot be "
+                                "parsed", lit->u.text);
+                return false;
+            }
+            if (neg) {
+                d = -d;
+            }
+            return nasm_small_float_bits(a, lit, d, width, out);
+        } else if (width == 4) {
             float f = strtof(lit->u.text, &end);
             if (end == lit->u.text || *end != '\0' || errno == ERANGE ||
                 !(f <= FLT_MAX && f >= -FLT_MAX)) {
