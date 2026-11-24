@@ -42,6 +42,8 @@ SYM_CLASS_STATIC = 3
 
 # 每个用例给同一份源分别喂给 tatum（lang 前端）与 NASM；第三项可选，
 # 用于「两侧语法不同」的用例（目前只有 `type` 指令）。
+# 第四项可选：传给 tatum 的额外参数（如 `--syntax=nasm`），用于两侧语法
+# 相同的 NASM 方言用例。
 CASES: list[tuple[str, ...]] = [
     (
         "call + 绝对寻址 + 全局符号",
@@ -95,6 +97,17 @@ CASES: list[tuple[str, ...]] = [
         "    ret\n"
         "section .data\n"
         "counter: dq 0\n",
+    ),
+    (
+        # TC-125 / ADR-0089：NASM 方言的 `global add:function` 直接落
+        # COFF Type=0x20；两侧源码相同，只是 tatum 要开 --syntax=nasm。
+        "global sym:function（nasm 方言）",
+        "global add:function\n"
+        "section .text\n"
+        "add:\n"
+        "    ret\n",
+        None,
+        ["--syntax=nasm"],
     ),
 ]
 
@@ -222,7 +235,8 @@ def run(cmd: list[str], cwd: str) -> None:
 
 
 def compare_case(name: str, src: str, tatum: str, nasm: str, workdir: str,
-                 nasm_src: str | None = None) -> list[str]:
+                 nasm_src: str | None = None,
+                 tatum_extra: list[str] | None = None) -> list[str]:
     src_path = os.path.join(workdir, "case.asm")
     with open(src_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(src)
@@ -239,7 +253,7 @@ def compare_case(name: str, src: str, tatum: str, nasm: str, workdir: str,
             os.remove(path)
 
     run([tatum, "--no-config", "--frontend", "lang", "-f", "win64",
-         "-o", ours_path, src_path], workdir)
+         *(tatum_extra or []), "-o", ours_path, src_path], workdir)
     run([nasm, "-f", "win64", "-o", theirs_path, nasm_src_path], workdir)
 
     ours = parse_coff(open(ours_path, "rb").read())
@@ -295,11 +309,15 @@ def main() -> int:
             name = case[0]
             src = case[1]
             nasm_src = case[2] if len(case) > 2 else None
-            case_dir = os.path.join(workdir, name.replace(" ", "_").replace("+", "p"))
+            tatum_extra = case[3] if len(case) > 3 else []
+            case_dir = os.path.join(
+                workdir,
+                name.replace(" ", "_").replace("+", "p").replace(":", "_"))
             os.makedirs(case_dir, exist_ok=True)
             try:
                 failures.extend(
-                    compare_case(name, src, tatum, nasm, case_dir, nasm_src)
+                    compare_case(name, src, tatum, nasm, case_dir, nasm_src,
+                                 tatum_extra)
                 )
             except CoffError as exc:
                 failures.append("[%s] 无法比较：%s" % (name, exc))

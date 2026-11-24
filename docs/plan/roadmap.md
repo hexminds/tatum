@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.85
+version: 0.86
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -673,11 +673,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     无类型 `global`/`extern`（默认方言仍 `AS155`，带类型报 `AS253`）；
     TC-123 / ADR-0087 补 `db`/`dw` 的 8/16 位浮点；TC-124 / ADR-0088
     把舍入改为 round-half-even（上界中点 clamp 到 maxfinite），中点值与
-    NASM 逐字节相同、矩阵 diff 归零。
-  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`global sym:function`
-    于对象格式、`wrt ..gotpc`、`-O` 级别、`%pragma`。64 位 `es:`/`cs:`/
-    `ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5），矩阵登记为 `gap`；
-    `-f bin` 带类型 `global` 的早拒也登记为 `gap`（ADR-0086 D3）。
+    NASM 逐字节相同、矩阵 diff 归零；TC-125 / ADR-0089 补对象格式的
+    `global sym:type`（ELF 四类型词、COFF 仅 function、Mach-O 拒收），
+    复用 ADR-0046 的 TypeDecl 路径并新增 `AS255`。
+  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`wrt ..gotpc`、
+    `-O` 级别、`%pragma`，以及 ELF bind/visibility 与 Mach-O
+    `private_extern`（TC-125 登记 gap）。64 位 `es:`/`cs:`/`ss:`/`ds:`
+    前缀维持拒绝（ADR-0031 D5），矩阵登记为 `gap`；`-f bin` 带类型
+    `global` 的早拒也登记为 `gap`（ADR-0086 D3）。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
   - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
     验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）

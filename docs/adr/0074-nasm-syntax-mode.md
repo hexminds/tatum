@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -118,10 +118,11 @@ TC-109 收口时（v0.3）的两个数：
 TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以下仍属后续，
 且必须在 §4.2 的偏离表里逐条登记，不得静默缺失：
 
-- `default rel|abs`、`[es:di]` 括号内段超越、`incbin`、
-  `global sym:function`（对象格式）、`-f bin` 的多节对齐、
-  `wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`。（`db`/`dw`
-  的 8/16 位浮点已由 TC-123/TC-124 完成，移出本列表。）
+- `wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`，以及对象格式的
+  ELF bind/visibility 与 Mach-O `private_extern`（TC-125 登记 gap）。
+  `default rel|abs`、`[es:di]`、`incbin`、`-f bin` 多节对齐、
+  `db`/`dw` 浮点与对象格式 `global sym:type`（TC-108…125）均已完成，
+  移出本列表。
 
 ### D6 偏离与超集（明确保留）
 
@@ -216,7 +217,9 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `[es:di]` 括号内段超越 | 接受 | 已按 ADR-0084 在 `--syntax=nasm` 下支持；默认方言仍报 `AS029` | TC-120 完成，矩阵保留 disp/32 位/远间接/`les` 正例与错位、冲突反例 |
 | 64 位 `[es:rbx]` 等 | 照发前缀（硬件忽略） | `AS056`（长模式只认 `fs:`/`gs:`） | 维持 ADR-0031 D5；矩阵登记为 `gap` |
 | `incbin` | 读入外部文件的字节 | 已按 ADR-0085 在 `--syntax=nasm` 下支持；默认方言仍报 `AS121` | TC-121 完成；`-M` 不含被嵌文件（登记偏离） |
-| `global sym:function`（对象格式） | 接受，只改符号类型 | `AS156`（只认符号名列表） | 未排卡；`-f bin` 下带类型两侧都拒，矩阵记为 `nasm_err` |
+| `global sym:function`（对象格式） | ELF 收 function/data/object/notype，COFF 只收 function，Mach-O 拒 | 已按 ADR-0089 在 `--syntax=nasm` + 对象格式下接受，复用 ADR-0046 的 TypeDecl | TC-125 完成；`-f bin` 下带类型两侧都拒，矩阵仍为 `nasm_err` |
+| ELF `weak`/`hidden`/`protected`/`internal`/`default`/`gnu_ifunc` | 改符号绑定或可见性 | `AS255`（tatum 无 bind/visibility 模型） | 登记 `gap`；静默忽略会改变链接语义 |
+| Mach-O `private_extern` | 置 `N_PEXT` | `AS255`（tatum 无该模型） | 登记 `gap`；不静默吞掉 |
 | `global sym` 于 `-f bin` | 接受无类型声明、不产字节；带类型在符号定义处报错 | 已按 ADR-0086 在 `--syntax=nasm -f bin` 下接受无类型形式；默认方言仍 `AS155` | TC-122 完成；带类型在声明处即报 `AS253`（登记为 gap） |
 | `db`/`dw` 的 8/16 位浮点字面量 | `db 1.5`→`3c`、`dw 1.5`→`00 3e`（exp4/mant3 与 exp5/mant10） | 已按 ADR-0087/0088 在 `--syntax=nasm` 下支持；默认方言仍报 `AS011` | TC-123 完成；TC-124 把舍入改为 round-half-even 后中点值与 NASM 逐字节相同、矩阵 diff 归零 |
 | `-f bin` 多节对齐填充 | 按节对齐（默认 4）后拼接 | 已按 ADR-0082 对齐 | TC-118 完成，矩阵保留正例防漂移 |

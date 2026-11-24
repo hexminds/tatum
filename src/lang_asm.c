@@ -8957,6 +8957,150 @@ static bool decl_find(const DeclEntry *decls, size_t n, const char *name) {
     return false;
 }
 
+/* ADR-0089：下面两个 helper 在 asm_global_extern 之前定义，供 nasm 方言
+ * 的 `name:type` 与 tatum 既有的 `type NAME KIND` 共用同一 TypeDecl 路径。 */
+static const char *sym_type_name(LangSymType t);
+static TypeDecl  *type_decl_find(TypeDecl *arr, size_t n, const char *name);
+
+static bool type_decl_set(Asm *a, const LangTok *nm, LangSymType kind) {
+    TypeDecl *dup = type_decl_find(a->type_decls, a->n_types, nm->text);
+    if (dup) {
+        if (dup->type != kind) {
+            diag_error_c_at("AS160", a->file, nm->line, nm->col,
+                            "symbol '%s' already has type '%s'", nm->text,
+                            sym_type_name(dup->type));
+            return false;
+        }
+        return true; /* 重复声明同值幂等 */
+    }
+    if (a->n_types == a->cap_types) {
+        size_t ncap = a->cap_types ? a->cap_types * 2 : 8;
+        a->type_decls = (TypeDecl *)xrealloc(
+            a->type_decls, ncap * sizeof *a->type_decls);
+        a->cap_types = ncap;
+    }
+    TypeDecl *d = &a->type_decls[a->n_types++];
+    d->name = (char *)xmalloc(strlen(nm->text) + 1);
+    strcpy(d->name, nm->text);
+    d->line = nm->line;
+    d->col = nm->col;
+    d->type = kind;
+    return true;
+}
+
+/* ADR-0089 D2：类型词的可接受面按输出格式收口。ELF 有 STT_FUNC/OBJECT/
+ * NOTYPE 三档；COFF 只有 DT_FCN；Mach-O 后端只认 private_extern（本卡未
+ * 实现），因此 function/data 等一律报 AS255，不静默丢类型。 */
+static bool nasm_parse_sym_type(Asm *a, const LangTok *word,
+                                const char *sym, LangSymType *out) {
+    bool elf = a->format == LANG_FMT_ELF64 || a->format == LANG_FMT_ELF32;
+    bool coff = a->format == LANG_FMT_WIN64 || a->format == LANG_FMT_WIN32;
+    (void)coff; /* Mach-O 与未知词同走 AS255 */
+
+    if (strcasecmp(word->text, "function") == 0 && (elf || coff)) {
+        *out = LANG_SYM_FUNC;
+        return true;
+    }
+    if (strcasecmp(word->text, "data") == 0 && elf) {
+        *out = LANG_SYM_OBJECT;
+        return true;
+    }
+    if (strcasecmp(word->text, "object") == 0 && elf) {
+        *out = LANG_SYM_OBJECT;
+        return true;
+    }
+    if (strcasecmp(word->text, "notype") == 0 && elf) {
+        *out = LANG_SYM_NOTYPE;
+        return true;
+    }
+    diag_error_c_at("AS255", a->file, word->line, word->col,
+                    "unsupported special symbol type '%s' on '%s'",
+                    word->text, sym);
+    return false;
+}
+
+/* 登记一条 global/extern 声明；重复声明幂等。 */
+static bool decl_add(Asm *a, const LangTok *t, bool is_global) {
+    DeclEntry *arr = is_global ? a->global_decls : a->extern_decls;
+    size_t    *np = is_global ? &a->n_globals : &a->n_externs;
+    size_t    *cap = is_global ? &a->cap_globals : &a->cap_externs;
+    if (decl_find(arr, *np, t->text)) {
+        return true;
+    }
+    if (*np == *cap) {
+        size_t ncap = *cap ? *cap * 2 : 8;
+        arr = (DeclEntry *)xrealloc(arr, ncap * sizeof *arr);
+        *cap = ncap;
+        if (is_global) {
+            a->global_decls = arr;
+        } else {
+            a->extern_decls = arr;
+        }
+    }
+    arr[*np].name = (char *)xmalloc(strlen(t->text) + 1);
+    strcpy(arr[*np].name, t->text);
+    arr[*np].line = t->line;
+    arr[*np].col = t->col;
+    (*np)++;
+    if (!is_global) {
+        /* extern 即进符号表（SHN_UNDEF），即使从未被引用 */
+        LangObjSym *rec = asm_sym_order_append(a, t->text);
+        rec->section = -1;
+        rec->global = true;
+    }
+    return true;
+}
+
+/* ADR-0089 D3：`--syntax=nasm` 对象格式下的符号列表。逗号或空白都可分隔，
+ * 每项形如 `name` / `name:type`；末尾空冒号按无类型。 */
+static bool asm_global_extern_nasm_obj(Asm *a, const LangIrStmt *s,
+                                       size_t body, bool is_global) {
+    const LangTok *merged = NULL;
+    size_t         m = 0;
+    bool           merged_owned = false;
+    bool           ok = true;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m,
+                          &merged_owned)) {
+        return false;
+    }
+    size_t i = 0;
+    while (ok && i < m) {
+        if (is_punct(&merged[i], ",")) {
+            i++;
+            continue;
+        }
+        if (merged[i].kind != LANG_TOK_IDENT) {
+            diag_error_c_at("AS156", a->file, merged[i].line, merged[i].col,
+                            "%s requires a list of symbol names",
+                            is_global ? "global" : "extern");
+            ok = false;
+            break;
+        }
+        const LangTok *nm = &merged[i++];
+        LangSymType    kind = LANG_SYM_NOTYPE;
+        bool           typed = false;
+        if (i < m && is_punct(&merged[i], ":")) {
+            i++;
+            if (i < m && merged[i].kind == LANG_TOK_IDENT) {
+                const LangTok *word = &merged[i++];
+                ok = nasm_parse_sym_type(a, word, nm->text, &kind);
+                typed = ok;
+            }
+            /* 末尾空冒号按无类型（ADR-0086 D3 的同款判据） */
+        }
+        if (ok) {
+            ok = decl_add(a, nm, is_global);
+        }
+        if (ok && typed) {
+            ok = type_decl_set(a, nm, kind);
+        }
+    }
+    if (merged_owned) {
+        free((void *)merged); /* 文本借用池，只释放数组 */
+    }
+    return ok;
+}
+
 /* global/extern 语句：逗号分隔的符号名列表（.name 先归属当前归属基）。
  * 第一趟收集声明；第二趟为空操作（语法已在第一趟校验）。 */
 static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
@@ -8998,6 +9142,11 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     if (a->pass == 2) {
         return true;
     }
+    if (a->nasm) {
+        /* ADR-0089 D1：对象格式 + NASM 方言走独立的符号列表解析；默认
+         * 方言仍用下面这段只认裸符号名的旧路径。 */
+        return asm_global_extern_nasm_obj(a, s, body, is_global);
+    }
     if (body >= s->n) {
         diag_error_c_at("AS156", a->file, s->line, s->col,
                         "%s requires a list of symbol names", dir);
@@ -9022,32 +9171,9 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
             ok = false;
             break;
         }
-        DeclEntry *arr = is_global ? a->global_decls : a->extern_decls;
-        size_t    *np = is_global ? &a->n_globals : &a->n_externs;
-        size_t    *cap = is_global ? &a->cap_globals : &a->cap_externs;
-        if (decl_find(arr, *np, t->text)) {
-            continue; /* 重复声明幂等 */
-        }
-        if (*np == *cap) {
-            size_t ncap = *cap ? *cap * 2 : 8;
-            arr = (DeclEntry *)xrealloc(arr, ncap * sizeof *arr);
-            *cap = ncap;
-            if (is_global) {
-                a->global_decls = arr;
-            } else {
-                a->extern_decls = arr;
-            }
-        }
-        arr[*np].name = (char *)xmalloc(strlen(t->text) + 1);
-        strcpy(arr[*np].name, t->text);
-        arr[*np].line = t->line;
-        arr[*np].col = t->col;
-        (*np)++;
-        if (!is_global) {
-            /* extern 即进符号表（SHN_UNDEF），即使从未被引用 */
-            LangObjSym *rec = asm_sym_order_append(a, t->text);
-            rec->section = -1;
-            rec->global = true;
+        if (!decl_add(a, t, is_global)) {
+            ok = false;
+            break;
         }
     }
     free(slices);
@@ -9120,30 +9246,7 @@ static bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
         ok = false;
     }
     if (ok) {
-        const LangTok *nm = &merged[0];
-        TypeDecl      *dup = type_decl_find(a->type_decls, a->n_types,
-                                            nm->text);
-        if (dup) {
-            if (dup->type != kind) {
-                diag_error_c_at("AS160", a->file, nm->line, nm->col,
-                                "symbol '%s' already has type '%s'", nm->text,
-                                sym_type_name(dup->type));
-                ok = false;
-            }
-        } else {
-            if (a->n_types == a->cap_types) {
-                size_t ncap = a->cap_types ? a->cap_types * 2 : 8;
-                a->type_decls = (TypeDecl *)xrealloc(
-                    a->type_decls, ncap * sizeof *a->type_decls);
-                a->cap_types = ncap;
-            }
-            TypeDecl *d = &a->type_decls[a->n_types++];
-            d->name = (char *)xmalloc(strlen(nm->text) + 1);
-            strcpy(d->name, nm->text);
-            d->line = nm->line;
-            d->col = nm->col;
-            d->type = kind;
-        }
+        ok = type_decl_set(a, &merged[0], kind);
     }
     if (merged_owned) {
         free((void *)merged); /* 文本借用池，只释放数组 */

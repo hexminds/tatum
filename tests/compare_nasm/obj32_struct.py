@@ -167,6 +167,18 @@ CASES: list[dict] = [
                         "section .data\n"
                         "counter: dd 0\n",
     },
+    {
+        # TC-125 / ADR-0089：两侧都用 NASM 方言的 `global add:function`；
+        # ELF32 看 st_info=0x12，win32 看 COFF Type=0x20，macho32 两侧都拒。
+        "name": "global sym:function（nasm 方言）",
+        "src": "global add:function\n"
+               "section .text\n"
+               "add:\n"
+               "    ret\n",
+        "tatum_extra": ["--syntax=nasm"],
+        "compare_symtype": True,
+        "expect_fail": {"macho32"},
+    },
 ]
 
 
@@ -182,7 +194,7 @@ def _signed(chunk: bytes) -> int:
     return int.from_bytes(chunk, "little", signed=True)
 
 
-def parse_elf32(data: bytes) -> dict:
+def parse_elf32(data: bytes, with_type: bool = False) -> dict:
     if len(data) < ELF32_EHDR or data[:4] != b"\x7fELF":
         raise Obj32Error("不是 ELF 文件")
     if data[4] != 1:
@@ -252,15 +264,29 @@ def parse_elf32(data: bytes) -> dict:
             relocs.append(_reloc_rec(sections[secname]["data"], secname, off,
                                      kind, resolve(info >> 8)))
 
-    sym_set = {
-        (s["name"], s["bind"], names[s["sect"]], s["value"])
-        for s in syms
-        if s["name"] and s["type"] != ELF32_STT_SECTION and 0 < s["sect"] < len(names)
-    }
-    # 未定义的全局符号（extern）也要比
-    sym_set |= {(s["name"], "global", None, 0)
-                for s in syms
-                if s["name"] and s["sect"] == 0 and s["bind"] == "global"}
+    # TC-125：带类型 global 的用例要比较 st_info 低 4 位；既有 `type` 指令
+    # 用例延续旧口径（tatum 写 STT_OBJECT 而 NASM 无类型写 STT_NOTYPE，
+    # 属于 ADR-0046 的既有有意差异），不能在这里顺手改写判据。
+    if with_type:
+        sym_set = {
+            (s["name"], s["bind"], names[s["sect"]], s["value"], s["type"])
+            for s in syms
+            if s["name"] and s["type"] != ELF32_STT_SECTION
+            and 0 < s["sect"] < len(names)
+        }
+        sym_set |= {(s["name"], "global", None, 0, s["type"])
+                    for s in syms
+                    if s["name"] and s["sect"] == 0 and s["bind"] == "global"}
+    else:
+        sym_set = {
+            (s["name"], s["bind"], names[s["sect"]], s["value"])
+            for s in syms
+            if s["name"] and s["type"] != ELF32_STT_SECTION
+            and 0 < s["sect"] < len(names)
+        }
+        sym_set |= {(s["name"], "global", None, 0)
+                    for s in syms
+                    if s["name"] and s["sect"] == 0 and s["bind"] == "global"}
 
     return {
         "sections": sections,
@@ -542,6 +568,7 @@ def compare_case(case: dict, fmt: str, tatum: str, nasm: str,
             os.remove(path)
 
     ours_rc = run([tatum, "--no-config", "--frontend", "lang", "-f", fmt,
+                   *(case.get("tatum_extra", [])),
                    "-o", ours_path, src_path], workdir)
     theirs_rc = run([nasm, "-f", fmt, "-o", theirs_path, nasm_path], workdir)
 
@@ -558,8 +585,14 @@ def compare_case(case: dict, fmt: str, tatum: str, nasm: str,
     if theirs_rc != 0:
         return [label + "NASM 失败（退出码 %d）" % theirs_rc]
 
-    ours = PARSERS[fmt](open(ours_path, "rb").read())
-    theirs = PARSERS[fmt](open(theirs_path, "rb").read())
+    if fmt == "elf32":
+        ours = parse_elf32(open(ours_path, "rb").read(),
+                           case.get("compare_symtype", False))
+        theirs = parse_elf32(open(theirs_path, "rb").read(),
+                             case.get("compare_symtype", False))
+    else:
+        ours = PARSERS[fmt](open(ours_path, "rb").read())
+        theirs = PARSERS[fmt](open(theirs_path, "rb").read())
 
     diffs = []
     for key, value in ours["meta"].items():

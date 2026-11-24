@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.183
+version: 0.184
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8521,3 +8521,43 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 | `test_lang_asm` checks | 8909 | **8918** |
 | ADR | 87 | **88** |
 | 受控文档 | 141 | **142** |
+
+## 2026-11-24T12:18:12+08:00 TC-125：对象格式接受 `global sym:type`
+
+用户在 P16 缺口选项卡中选择「对象格式 global sym:function（推荐）」。
+开工前先写 ADR-0089 与 TC-125 卡并置 Confirmed；对象格式不看逐字节，
+判据落到节字节与符号表字段。交接见 `.ai/sessions/SESSION-20261124-06.md`。
+
+- **取证**：`temp/gsym/{probe3,alltypes,dump_syms,coff_probe}.py` 对 NASM
+  3.02 逐格式、逐类型词实测：ELF 收 `function`/`data`/`object`/`notype`
+  （`weak`/`hidden` 等 NASM 也收，但 tatum 无 bind/visibility 模型）；
+  COFF 只收 `function`；Mach-O 全拒。ELF `st_info` 为 `0x12`/`0x11`/`0x10`，
+  COFF function 为 `Type=0x20`、`StorageClass=0x02`。
+- **红阶段**：结构对拍用例改为两端都写 `global add:function`，当前
+  tatum 报 `AS156`；ELF64 单测对 `st_info` 的断言同步失败。
+- **实现**：`asm_global_extern()` 在 nasm + 对象格式下转入新分支，
+  `name[:type]` 支持逗号/空白分隔；复用 ADR-0046 的 `TypeDecl` 路径，
+  不改 writer。新增 `type_decl_set()`、`decl_add()`、
+  `nasm_parse_sym_type()`；类型不支持/未知报新码 `AS255`。默认方言
+  `AS156`、`-f bin` 的 `AS253`、`type` 指令与 `dd`/`dq` 零变化。
+- **绿阶段**：`unit_tests.py` +3 项，钉住 ELF64 `st_info`、格式/词表
+  负例与方言隔离；`coff_struct.py` / `obj32_struct.py` 各 +1 项，
+  5 个用例结构对拍一致，ELF32 新用例新增 `st_info` 类型位比较。
+- **验证**：Debug/Release CTest 各 280/280（含 `unit_python`），
+  `unit_tests.py` **271/271**，三判据 117/186/71 全绿，七道门禁全绿；
+  `test_lang_asm` 8918 checks 不变。构建插曲：`tools/build.sh -c both`
+  退出态报 failed 但 Debug/Release 产物均已生成；`LNK1235` 按
+  `env-build.md` 定点清 lib/obj 后恢复；PowerShell 下用 ctest 全路径。
+- **偏离**：ELF `weak`/`hidden` 与 Mach-O `private_extern` 报 `AS255`
+  （登记 gap，不静默丢链接语义）；未定义的 typed `global` 仍按既有
+  `AS162` + `AS164` 拒绝；ELF32 旧 `type` 用例未改比较口径，避免把
+  ADR-0046 的有意差异误判为回归。未提交，等待用户授权。
+
+| 指标 | TC-124 后 | TC-125 后 |
+| --- | --- | --- |
+| CTest / `unit_tests.py` | 280 / 268 | **280 / 271** |
+| 语法矩阵 / 宏矩阵 / 语料 | 117 / 186 / 71 | 117 / 186 / 71（不变） |
+| 诊断码 / 覆盖 | 485 / 771 | **486 / 773** |
+| `test_lang_asm` checks | 8918 | 8918（不变） |
+| ADR | 88 | **89** |
+| 受控文档 / ID 引用 | 142 / 2723 | **143 / 2756** |

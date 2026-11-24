@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.96
+version: 0.97
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -955,9 +955,9 @@ dq 0x1234
   - 声明的 extern 即进符号表（SHN_UNDEF），即使从未被引用。
   - 对象格式下 `global` 的符号 binding=GLOBAL，其余标签 LOCAL
     （COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，
-    本地为 `STATIC`）。flat binary 下 `global`/`extern` 一律报错
-    （`'global' requires an object format (elf64, win64 or macho64)`
-    风格，与 org 报错一致）。
+    本地为 `STATIC`）。flat binary 下默认方言的 `global`/`extern` 报错
+    （`'global' requires an object format …` 风格，与 org 报错一致）；
+    `--syntax=nasm` 下接受无类型声明（ADR-0086），带类型报 `AS253`。
   - 符号类型默认 `STT_NOTYPE`（COFF `Type = 0`）；要标函数/对象
     用 `type` 指令，见下一条。
 - `type name kind`：给符号标类型（ADR-0046），`kind` 取 `function`
@@ -1200,7 +1200,7 @@ nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据�
 | 裸内存 | 必须写宽度前缀 | 默认 byte；`push`/`jmp` 一类按模式默认宽度 |
 | 立即数宽度声明 | 只认 `strict` 一族 | `byte`/`word`/… 只约束形式选择（`add eax, dword 1` 仍发 `83 C0 01`） |
 | 分支距离 | 自动松弛 | 另认 `short`/`near` 强制距离（`near` 不参与松弛） |
-| 整型数据伪指令 | 浮点字面量报 `AS011` | `dd`/`dq` 接受浮点字面量并按该宽度写浮点位模式（`dd 1.5` → `00 00 C0 3F`） |
+| 整型数据伪指令 | 浮点字面量报 `AS011` | `db`/`dw`/`dd`/`dq` 接受浮点字面量并按该宽度写浮点位模式（`dd 1.5` → `00 00 C0 3F`） |
 | `align` 填充 | 第二参数缺省报错 | 缺省 `0x90`（NASM 的 `ALIGN` 宏默认 `nop`） |
 
 nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 8]`、
@@ -1236,12 +1236,23 @@ count 夹到文件剩余长度；路径先按字面找、再查 `-I` 目录。�
 
 NASM 方言的 `-f bin` 下，`global` / `extern` 后接裸符号名列表（可为空）
 被接受且不产生字节（TC-122 / ADR-0086）；带 `:function` 一类特殊符号类型
-报 `AS253`。默认方言与对象格式路径不变。
+报 `AS253`。默认方言不变。
+
+NASM 方言的对象格式下，`global` / `extern` 的符号列表允许每项写成
+`name:type`，逗号或空白分隔，末尾空冒号按无类型（TC-125 / ADR-0089）：
+
+- ELF32/ELF64 接受 `function` / `data` / `object` / `notype`，分别落
+  `STT_FUNC` / `STT_OBJECT` / `STT_NOTYPE`；`data` 与 `object` 同义。
+- COFF win32/win64 只接受 `function`，写 `Type = 0x0020`；其余类型词报
+  `AS255`，与 NASM 的拒收一致。
+- Mach-O 拒绝所有类型词（本实现未支持 `private_extern`），报 `AS255`。
+- 与 tatum 的 `type NAME KIND`（§9.5）共用同一类型声明路径；同符号
+  两次不同类型仍报 `AS160`，同类型幂等。默认方言仍报 `AS156`。
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
-`global sym:function`（对象格式）、
-`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`。
-（`db`/`dw` 的 8/16 位浮点字面量已由 TC-123/TC-124 完成，移出本列表。）
+`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`，以及对象格式的
+ELF bind/visibility 与 Mach-O `private_extern`。
+（`db`/`dw` 浮点、对象格式 `global sym:type` 已完成，移出本列表。）
 
 覆盖（2026-11-23 TC-109 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
 独立汇编文件 **71 个全部与 NASM 逐字节相同**；67 条 NASM 写法对照里 NASM

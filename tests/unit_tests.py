@@ -29,6 +29,7 @@ import argparse
 import functools
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1009,6 +1010,51 @@ class TestNasmSyntax(TatumTestCase):
             data = out.read_bytes() if out.exists() else None
         return proc, data
 
+    def _asm_obj(self, lines, fmt, *args):
+        """汇编到对象文件；返回 (proc, bytes)，用于检查符号表字段。"""
+        assert BINARY is not None, "BINARY 未初始化"
+        source = "".join(line + "\n" for line in lines)
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(source, encoding="utf-8", newline="\n")
+            out = Path(d) / "t.o"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-f", fmt, "-o", str(out), *args,
+                 str(src)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    @staticmethod
+    def _elf64_syms(data):
+        """解析 ELF64 .symtab：名字 -> (st_info, st_shndx)。"""
+        shoff = struct.unpack_from("<Q", data, 0x28)[0]
+        shentsize = struct.unpack_from("<H", data, 0x3A)[0]
+        shnum = struct.unpack_from("<H", data, 0x3C)[0]
+        shs = []
+        for i in range(shnum):
+            shs.append(struct.unpack_from("<IIQQQQIIQQ", data,
+                                          shoff + i * shentsize))
+        out = {}
+        for sh in shs:
+            if sh[1] != 2:  # SHT_SYMTAB
+                continue
+            stroff = shs[sh[6]][4]  # sh_link -> .strtab 的文件偏移
+            symdata = data[sh[4]:sh[4] + sh[5]]
+            entsize = sh[9] or 24  # sh_entsize
+            for off in range(0, len(symdata), entsize):
+                name, info, _other, shndx, _value, _size = struct.unpack_from(
+                    "<IBBHQQ", symdata, off)
+                end = data.find(b"\0", stroff + name)
+                sym_name = data[stroff + name:end].decode("utf-8", "replace")
+                if sym_name:
+                    out[sym_name] = (info, shndx)
+        return out
+
     # 默认方言下的对照：同一份源码不带 --syntax，用来钉「方言隔离」。
     TATUM = ("--syntax=tatum", "--frontend=asm")
     NASM = ("--syntax=nasm", "--frontend=asm")
@@ -1123,6 +1169,63 @@ class TestNasmSyntax(TatumTestCase):
     def test_float_literal_rejected_in_tatum(self):
         """隔离：默认方言的 `dd` 仍拒收浮点字面量（AS011）。"""
         self.assert_fail(["bits 32", "dd 1.5"], "AS011", self.TATUM)
+
+    # ---- 对象格式的 global sym:type（TC-125 / ADR-0089） ----
+
+    def test_obj_global_type_words_elf64(self):
+        """ELF64 的 st_info 与 NASM 实测一致；逗号/空白列表都接受。"""
+        proc, data = self._asm_obj(
+            ["bits 64",
+             "section .text",
+             "extern ext:function",
+             "global f:function, d:data",
+             "global o:object n:notype",
+             "f: ret",
+             "d: db 1",
+             "o: db 2",
+             "n: ret",
+             "call ext"],
+            "elf64", *self.NASM)
+        self.assertEqual(proc.returncode, 0,
+                         "tatum 退出码 %d\nstderr:\n%s" %
+                         (proc.returncode, proc.stderr))
+        self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+        syms = self._elf64_syms(data)
+        self.assertEqual(syms.get("f", (None, None))[0], 0x12)
+        self.assertEqual(syms.get("d", (None, None))[0], 0x11)
+        self.assertEqual(syms.get("o", (None, None))[0], 0x11)
+        self.assertEqual(syms.get("n", (None, None))[0], 0x10)
+        self.assertEqual(syms.get("ext"), (0x12, 0))
+
+    def test_obj_global_type_rejected_words(self):
+        """无模型/格式不支持的类型词必须报错，不能静默丢类型。"""
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:weak", "foo: ret"],
+            "elf64", *self.NASM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS255", proc.stderr)
+
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:data", "foo: ret"],
+            "win64", *self.NASM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS255", proc.stderr)
+
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:function", "foo: ret"],
+            "macho64", *self.NASM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS255", proc.stderr)
+
+    def test_obj_global_type_dialect_isolation(self):
+        """默认方言仍 AS156；bin 仍按 ADR-0086 报 AS253。"""
+        proc, _ = self._asm_obj(
+            ["bits 64", "global foo:function", "foo: ret"],
+            "elf64", *self.TATUM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("AS156", proc.stderr)
+        self.assert_fail(["bits 16", "global foo:function", "foo: db 1"],
+                         "AS253")
 
     # ---- 指令表 ----
 
