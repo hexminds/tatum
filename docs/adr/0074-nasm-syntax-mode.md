@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -118,10 +118,10 @@ TC-109 收口时（v0.3）的两个数：
 TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以下仍属后续，
 且必须在 §4.2 的偏离表里逐条登记，不得静默缺失：
 
-- `-O` 择优级别、`%pragma`，以及对象格式的 ELF bind/visibility 与
+- `%pragma`，以及对象格式的 ELF bind/visibility 与
   Mach-O `private_extern`（TC-125 登记 gap）。`default rel|abs`、`[es:di]`、
-  `incbin`、`-f bin` 多节对齐、`db`/`dw` 浮点、对象格式 `global sym:type`
-  与 `wrt ..gotpc`（TC-108…126）均已完成，移出本列表。
+  `incbin`、`-f bin` 多节对齐、`db`/`dw` 浮点、对象格式 `global sym:type`、
+  `wrt ..gotpc` 与 `-O`（TC-108…127）均已完成，移出本列表。
 
 ### D6 偏离与超集（明确保留）
 
@@ -208,7 +208,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
 以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，
-单独标出），不假装支持。状态以 2026-11-24（TC-126 收口）实测为准。
+单独标出），不假装支持。状态以 2026-11-24（TC-127 收口）实测为准。
 
 | 项 | NASM 行为 | 当前 tatum | 后续 |
 | --- | --- | --- | --- |
@@ -225,7 +225,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `wrt ..gotpc` | ELF32 `R_386_GOTPC` / ELF64 `R_X86_64_GOTPC32`，PC 相对用 `R_X86_64_GOTPCREL` | 已按 ADR-0090 在 `--syntax=nasm` + `elf32`/`elf64` 下支持；默认方言仍 `PA006` | TC-126 完成，单测与 ELF32 结构对拍钉住字段/加数 |
 | `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | `AS256`（登记 gap） | 待真实语料触发再开卡 |
 | `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
-| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 无此开关 | 长尾 |
+| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
 | `%pragma` | 预处理层伪指令 | 未实现 | 长尾 |
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`
@@ -236,7 +236,9 @@ ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` �
 ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，
 ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，
 中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对
-字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）。
+字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、
+`-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物，`-O0`/`-O1` 按
+上表单列拒收）。
 
 ### 4.3 内存表达式的 NASM 口径（TC-109 顺带校准）
 

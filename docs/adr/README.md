@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.99
+version: 1.00
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -150,6 +150,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0088 | `db`/`dw` 浮点舍入改 round-half-even（TC-124）：取代 ADR-0087 D3 的 ties-down；`nasm_small_float_bits()` 规格化与非规格化两处改 ties-to-even（保留位奇才进位）；上界中点（如 `dw 65520.0`）不进位 clamp 到 maxfinite，严格超过才写 Inf；矩阵 `dw-float-tie1`/`tie2` 由 `diff:` 转 `same`、新增上界用例，diff 归零；默认方言与 `dd`/`dq` 路径不变，不新增诊断码 | Accepted | `src/lang_asm.c` / `tests/` |
 | ADR-0089 | 对象格式接受 NASM `global sym:type`（TC-125）：只在 `--syntax=nasm` + 对象格式下解析；ELF 收 function/data/object/notype，COFF 只收 function，Mach-O 全拒；复用 ADR-0046 的 `TypeDecl` 单一路径，不扩符号字段；ELF bind/visibility 与 Mach-O `private_extern` 登记 gap；新增 `AS255` | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0090 | NASM ELF `wrt ..gotpc`（TC-126）：只在 `--syntax=nasm` + ELF32/ELF64 下识别；非 PC 相对 32 位字段发 `R_386_GOTPC` / `R_X86_64_GOTPC32`（字段或加数 = 表达式值 + 字段节内偏移），ELF64 的 `call`/`jmp` 发 `R_X86_64_GOTPCREL`（加数 = 表达式值 − 4）；其他特殊符号/格式/上下文报 `AS256` 并登记 gap；`..gotoff`/`..got`/`..plt`/`..sym` 不在范围 | Accepted | `src/lang_asm.c` / `src/lang_obj.{c,h}` / `src/diag_codes.def` / `tests/` |
+| ADR-0091 | NASM `-O` 优化级别开关（TC-127）：新增 `-O<level>`，`level >= 2`（含 `-Ox`、`-O3`…`-O10`、溢出饱和）接受且**不改变产物**（tatum 唯一择优口径 ≡ NASM `-O2`/`-Ox`，18 条写法逐字节相同）；`level <= 1`、非数字、缺参数报新码 `CL022`——NASM 在 `-O0`/`-O1` 下产出不同字节，静默接受会变成 `diff`；不实现三档、不支持 `--optimize` 长选项 | Accepted | `src/cli.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效

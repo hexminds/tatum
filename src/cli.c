@@ -50,6 +50,7 @@ static const OptSpec OPTIONS[] = {
     {"disasm-bits", 0, true},
     {"base", 0, true},
     {"format", 'f', true},
+    {NULL, 'O', true},
     {"help", 'h', false},
     {"version", 'V', false},
 };
@@ -160,6 +161,9 @@ static void usage(FILE *fp) {
         " elf32/win32/macho32\n"
         "                           are the i386 counterparts and require"
         " bits 32\n"
+        "  -O <n>                   optimization level: only one tier exists,\n"
+        "                           equivalent to NASM -O2 and above; -O0/-O1\n"
+        "                           are rejected (default: the -O2 tier)\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -256,6 +260,38 @@ static bool parse_limit_allow_zero(const char *arg, int *out) {
     }
     *out = (int)value;
     return true;
+}
+
+/* `-O<level>` 的取值解析（ADR-0091 D3）：十进制，允许前导 `+` 与前导零，
+ * 溢出饱和到上限；小写 `x` 是 NASM 的最高档写法（大写 `X` NASM 也拒）。
+ * 负数、空串与非数字返回 -1。 */
+#define CLI_OPT_LEVEL_MAX 99
+
+static int parse_opt_level(const char *arg) {
+    if (!arg || !*arg) {
+        return -1;
+    }
+    const char *p = arg;
+    if (*p == '+') {
+        p++;
+    }
+    if (*p == 'x') {
+        return p[1] ? -1 : CLI_OPT_LEVEL_MAX;
+    }
+    if (*p < '0' || *p > '9') {
+        return -1;
+    }
+    long value = 0;
+    for (; *p; p++) {
+        if (*p < '0' || *p > '9') {
+            return -1;
+        }
+        value = value * 10 + (*p - '0');
+        if (value > CLI_OPT_LEVEL_MAX) {
+            value = CLI_OPT_LEVEL_MAX;
+        }
+    }
+    return (int)value;
 }
 
 /* 追加一个字符串元素（借用 argv 指针，不复制） */
@@ -395,6 +431,7 @@ int cli_main(int argc, char **argv) {
     int         disasm_bits = 16;
     uint64_t    disasm_base = 0;
     int format = TATUM_FORMAT_BIN;
+    const char *opt_level_arg = NULL; /* -O 的原始取值，最后生效（ADR-0091） */
     const char *config_path = NULL;
     bool no_config = false;
     int rc = 0;
@@ -458,6 +495,11 @@ int cli_main(int argc, char **argv) {
                 rc = 2;
                 goto done;
             }
+            break;
+        case 'O':
+            /* 只记原始取值，校验放到选项扫描之后：重复出现时最后生效，
+             * 与 NASM 一致（ADR-0091 D3）。 */
+            opt_level_arg = r.arg;
             break;
         case 'I':
             push_str(&incdirs, &n_incdirs, r.arg);
@@ -740,6 +782,25 @@ int cli_main(int argc, char **argv) {
             }
             diag_tool_error_c("CL014", "internal error: unhandled option '%s'",
                               r.name ? r.name : "");
+            rc = 2;
+            goto done;
+        }
+    }
+
+    /* -O<level>：本实现只有一档择优，字节上等价 NASM -O2 及以上（ADR-0091）。
+     * 因此 level >= 2 接受且不影响产物；level <= 1 会改变 NASM 的编码，静默
+     * 接受就变成字节不同的 `diff`，故显式拒收。 */
+    if (opt_level_arg) {
+        int level = parse_opt_level(opt_level_arg);
+        if (level < 0) {
+            diag_tool_error_c("CL022", "invalid optimization level '%s' (expected a decimal level or 'x')", opt_level_arg);
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        if (level < 2) {
+            diag_tool_error_c("CL022", "optimization level %d is not supported: this assembler implements only the -O2 tier, and NASM encodes -O0/-O1 differently", level);
+            usage(stderr);
             rc = 2;
             goto done;
         }

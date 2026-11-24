@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.98
+version: 0.99
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1045,6 +1045,11 @@ dq 0x1234
   (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or
   'macho32')`。目标文件同样经
   `-o` 或标准输出写出（Windows 下为二进制模式）。
+- `-O<n>`：优化级别，**纯兼容开关，不改变产物**（ADR-0091）。本实现只有
+  一档择优，字节上等价 NASM 的 `-O2` 及以上；`-O2`/`-O3`/`-O10`/`-Ox`
+  （以及前导零、`+` 号与溢出的十进制值）接受，`-O0`/`-O1` 与非数字取值
+  （含大写 `X`）报 `tatum: error[CL022]: ...` 并以退出码 2 结束。重复出现
+  时最后生效；`-O` 只有短选项形式，没有长选项别名。
 - `--syntax <tatum|nasm>`：汇编语言**方言**，默认 `tatum`（ADR-0074）。
   与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，
   `--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报
@@ -1266,9 +1271,9 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `AS256`，非 ELF 输出格式同样报 `AS256`，默认方言仍报 `PA006`。
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
-`..gotoff`/`..got`/`..plt`/`..sym` 一类其他 ELF 修饰、`-O` 择优级别、
-`%pragma`，以及对象格式的 ELF bind/visibility 与 Mach-O `private_extern`。
-（`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc` 已完成，
+`..gotoff`/`..got`/`..plt`/`..sym` 一类其他 ELF 修饰、`%pragma`，以及对象
+格式的 ELF bind/visibility 与 Mach-O `private_extern`。
+（`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc`、`-O` 已完成，
 移出本列表。）
 
 覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可

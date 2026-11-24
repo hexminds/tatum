@@ -913,6 +913,79 @@ class TestDefaultFrontend(TatumTestCase):
             self.assertFalse((Path(d) / "case.bin").exists(), "--emit-asm 也写了产物")
 
 
+class TestOptimizeFlag(unittest.TestCase):
+    """`-O` 优化级别开关（TC-127 / ADR-0091）。
+
+    tatum 只有一档择优，字节上等价 NASM `-O2`/`-Ox`（取证见
+    `temp/opt/probe*.py`）。所以 `level >= 2` 接受且**不改变产物**；
+    `-O0`/`-O1` 会改变 NASM 的编码，静默接受就变成 `diff`，故显式拒收。
+
+    这里绕开 `TatumTestCase`（它会补 `-E`）直接起进程——要测的是 argv。
+    """
+
+    SRC = "bits 32\nadd eax, 1\njmp l\nl:\n"
+
+    def _run(self, directory, *args):
+        assert BINARY is not None, "BINARY 未初始化"
+        src = Path(directory) / "o.asm"
+        if not src.exists():
+            src.write_text(self.SRC, encoding="utf-8")
+        out = Path(directory) / "o.bin"
+        if out.exists():
+            out.unlink()
+        proc = subprocess.run(
+            [BINARY, "--no-config", *args, "-f", "bin", "-o", str(out),
+             str(src)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        data = out.read_bytes() if proc.returncode == 0 and out.exists() else None
+        return proc, data
+
+    def test_accepts_level2_and_above(self):
+        """`-O2` 及以上（含 `-Ox`、前导零、`+` 号）接受且产物与不带 -O 相同。"""
+        with tempfile.TemporaryDirectory() as d:
+            base, base_data = self._run(d)
+            self.assertEqual(base.returncode, 0, "stderr:\n%s" % base.stderr)
+            self.assertIsNotNone(base_data, "没有产物\nstderr:\n%s" % base.stderr)
+            for flag in ("-O2", "-O3", "-O10", "-Ox", "-O02", "-O+2", "-O99"):
+                with self.subTest(flag=flag):
+                    proc, data = self._run(d, flag)
+                    self.assertEqual(proc.returncode, 0,
+                                     "%s 退出码 %d\nstderr:\n%s" %
+                                     (flag, proc.returncode, proc.stderr))
+                    self.assertEqual(data, base_data,
+                                     "%s 改变了产物字节" % flag)
+
+    def test_rejects_level0_and_1(self):
+        """`-O0`/`-O1`（含前导零）报 CL022：这两档在 NASM 里编码不同。"""
+        with tempfile.TemporaryDirectory() as d:
+            for flag in ("-O0", "-O1", "-O00", "-O01"):
+                with self.subTest(flag=flag):
+                    proc, _ = self._run(d, flag)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("CL022", proc.stderr)
+
+    def test_rejects_bad_value(self):
+        """非数字、负数与缺参数都报 CL022，不退化成静默通过。"""
+        with tempfile.TemporaryDirectory() as d:
+            for args in (("-Oz",), ("-OX",), ("-O-1",), ("-O", "abc")):
+                with self.subTest(args=args):
+                    proc, _ = self._run(d, *args)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("CL022", proc.stderr)
+
+    def test_last_flag_wins(self):
+        """重复出现时最后生效（与 NASM 一致）。"""
+        with tempfile.TemporaryDirectory() as d:
+            base, base_data = self._run(d)
+            self.assertEqual(base.returncode, 0, "stderr:\n%s" % base.stderr)
+            ok, data = self._run(d, "-O0", "-O2")
+            self.assertEqual(ok.returncode, 0, "stderr:\n%s" % ok.stderr)
+            self.assertEqual(data, base_data)
+            bad, _ = self._run(d, "-O2", "-O0")
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("CL022", bad.stderr)
+
+
 def _report_module():
     """导入 tests/gen_test_report.py（纯函数，模块级无副作用）。"""
     if str(Path(__file__).resolve().parent) not in sys.path:
@@ -1528,6 +1601,7 @@ INLINE_TEST_CLASSES = [
     TestAssemble,
     TestTimes,
     TestDefaultFrontend,
+    TestOptimizeFlag,
     TestNasmSyntax,
     TestReportCommand,
 ]
