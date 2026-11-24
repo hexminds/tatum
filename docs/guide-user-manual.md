@@ -1,10 +1,10 @@
 ---
 title: tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.23
+version: 0.24
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-24
 source_of_truth: false
 ---
 
@@ -130,7 +130,7 @@ tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
 | 场景 | NASM | tatum |
 | --- | --- | --- |
 | 内存操作数宽度无法推导 | 猜 32/64 位 | 报 `operand size required`，要求写 `byte`/`word`/`dword`/`qword` |
-| 段超越写法 | `cs:[bx]` 与 `es mov ax,[bx]` 都收 | 只收方括号外的 `es:[bx]` |
+| 段超越写法 | `cs:[bx]` 与 `es mov ax,[bx]` 都收 | 默认方言只收方括号外的 `es:[bx]`；`--syntax=nasm` 也收 `[es:bx]` |
 | 隐含内存访问的段前缀 | 当成裸字节前缀，可以独占一行 | 只有语句首词一种写法，不跨行 |
 | `loop` 目标超出 rel8 | 静默截断位移 | 报 `branch target out of range` |
 | 长条件分支（8086/286） | 展开成 `短跳 + jmp rel16` | 目前发 386 的 `0F 8x`（未收口，见 9.2） |
@@ -1443,8 +1443,10 @@ mov al, cs:[bx]
 
 产物：`26 8B 07` `2E 8A 07`。
 
-- 只接受方括号外的写法：`[es:bx]` 报
+- 默认方言只接受方括号外的写法：`[es:bx]` 报
   `segment override must be written outside the brackets`。
+- `--syntax=nasm` 下也接受 NASM 的方括号内写法（`[es:bx]` 与 `es:[bx]`
+  同字节，ADR-0084）；段寄存器必须在方括号内首位。
 - 整条指令最多一个段超越。
 - 「前缀语句」写法 `es mov ax, [bx]` 报错——这是刻意的偏离，避免同一件
   事有两种写法。
@@ -1834,7 +1836,7 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 | 写法 | NASM | tatum | 理由 |
 | --- | --- | --- | --- |
 | `push word 0x1234` | 接受 | 报错 | 立即数宽度由形式与值域决定 |
-| `[es:bx]` | 接受 | 报错 | 段超越只有一种写法 |
+| `[es:bx]` | 接受 | 默认方言报错（nasm 方言接受） | 段超越只有一种写法 |
 | `es mov ax, [bx]` | 接受 | 报错 | 同一件事不给两种写法 |
 | `cs stosb` | 静默编 `2E AA` | 报错 | ES 不可超越，前缀被硬件忽略 |
 | `cs` 独占一行 | 编出裸前缀字节 | 报错 | 前缀词不跨行 |
@@ -1856,7 +1858,7 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 | 段 | `section .text` | 同名同义（`segment` 不是别名） |
 | `org` 位置 | 可在代码之后（回算） | 必须是第一条汇编语句 |
 | `short`/`near` 提示 | 支持 | 不支持（自动松弛） |
-| 段超越 | `cs:[bx]`、`es mov`、前缀独占行 | 只有 `es:[bx]`，或隐含访问用前缀词 |
+| 段超越 | `cs:[bx]`、`es mov`、前缀独占行 | 默认方言只有 `es:[bx]`（nasm 方言也收 `[es:bx]`），或隐含访问用前缀词 |
 | 简写内存尺寸 | 可省 | 必须写 `byte`/`word`/`dword`/`qword` |
 | 8086 短编码 | 64 位模式也选 `93`/`04`/`A0` | 只在 `bits 16` 生效（64 位字节零变化） |
 
@@ -2050,7 +2052,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `far` | 内存操作数前 / `<seg>:<off>` | 远指针 |
 | `rel` / `abs` | 方括号内 | RIP 相对 / 显式绝对 |
 | `rep` `repe` `repz` `repne` `repnz` `lock` | 语句首 | 前缀词 |
-| `es` `cs` `ss` `ds` | 方括号外或语句首 | 段超越 / 段前缀词 |
+| `es` `cs` `ss` `ds` | 方括号外（nasm 也可方括号内）或语句首 | 段超越 / 段前缀词 |
 
 ## A.4 保留的寄存器名
 

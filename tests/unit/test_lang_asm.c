@@ -3521,6 +3521,38 @@ static void run_tests(void) {
         asm_fail_msg("default rel\n", "unsupported instruction 'default'");
     }
 
+    /* NASM 方括号内段超越（ADR-0084 / TC-120），逐字节判据同 nasm 3.02。 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("bits 16\nmov ax, [es:di]\n",
+                   &aopt, (const unsigned char *)"\x26\x8B\x05", 3);
+        asm_ok_opt("bits 16\nmov ax, [es:di+4]\n",
+                   &aopt, (const unsigned char *)"\x26\x8B\x45\x04", 4);
+        asm_ok_opt("bits 16\nmov ax, [cs:bx]\n",
+                   &aopt, (const unsigned char *)"\x2E\x8B\x07", 3);
+        asm_ok_opt("bits 32\nmov eax, [fs:eax]\n",
+                   &aopt, (const unsigned char *)"\x64\x8B\x00", 3);
+        asm_ok_opt("bits 16\njmp far [es:bx+si+8]\n",
+                   &aopt, (const unsigned char *)"\x26\xFF\x68\x08", 4);
+        asm_ok_opt("bits 16\nles dx, [es:di+0x10]\n",
+                   &aopt, (const unsigned char *)"\x26\xC4\x55\x10", 4);
+        /* 长模式仍只认 fs/gs（ADR-0031 D5），不跟随 NASM 照发无效前缀。 */
+        asm_ok_opt("bits 64\nmov rax, [fs:rbx]\n",
+                   &aopt, (const unsigned char *)"\x64\x48\x8B\x03", 4);
+        /* 段寄存器必须写在方括号内首位：错位与冲突都拒收。 */
+        asm_fail_msg_opt("bits 16\nmov ax, [bx+es:di]\n", &aopt,
+                         "segment override must be written outside the brackets");
+        asm_fail_msg_opt("bits 16\nmov ax, [es:ds:di]\n", &aopt,
+                         "at most one segment override is allowed per instruction");
+        asm_fail_msg_opt("bits 16\nmov ax, ds:[es:bx]\n", &aopt,
+                         "at most one segment override is allowed per instruction");
+        asm_fail_msg_opt("bits 64\nmov rax, [es:rbx]\n", &aopt,
+                         "has no effect in 64-bit mode");
+        /* 默认方言不变：`[es:bx]` 仍报 AS029（见 16 位段超越用例）。 */
+    }
+
     /* resb/resw/resd/resq：预留零字节，数量必须第一趟可确定 */
     {
         const unsigned char w[] = {0, 0, 0};

@@ -2351,11 +2351,52 @@ static bool nasm_needs_distribute(const LangTok *v, size_t n) {
 
 static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op);
 
+/* 记下段超越（ADR-0084）：方括号外的 `es:[bx]` 与 nasm 方言方括号内的
+ * `[es:bx]` 共用这一处校验，保证两种写法的门控完全一致——cpu 能力、
+ * 长模式只认 fs/gs、整条指令最多一个。 */
+static bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr,
+                               int line, int col) {
+    if (op->seg) {
+        diag_error_c_at("AS228", a->file, line, col,
+                        "at most one segment override is allowed per "
+                        "instruction");
+        return false;
+    }
+    if (!reg_cpu_allows(a, sr, line, col)) {
+        return false;
+    }
+    /* 长模式只认 FS/GS 两个段超越（SDM：CS/DS/ES/SS 的前缀在 64 位模式
+     * 被忽略）。放行 FS/GS 是 TLS 与 per-CPU 访问的唯一写法（ADR-0031
+     * D5）；其余四个报错而不是照编——编出去的前缀看着有用、实际无效，
+     * 比直接拒绝更危险。 */
+    if (a->bits == 64 && sr->code != 4 && sr->code != 5) {
+        diag_error_c_at("AS056", a->file, line, col,
+                        "segment override '%s:' has no effect in 64-bit "
+                        "mode (only fs: and gs: are recognized)",
+                        sr->name);
+        return false;
+    }
+    op->seg = sr;
+    return true;
+}
+
 /* 地址项解析入口：nasm 方言下先试着把「括号加减组 × 常数」分配开。
  * 展开失败就按原记号走旧路径（该报什么错就还报什么错）。 */
 static bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (!a->nasm || n == 0) {
         return parse_mem_flat(a, v, n, op);
+    }
+    /* NASM 也接受把段超越写在方括号内（`[es:di]`，ADR-0084）。只认首位
+     * 的段寄存器 + 冒号；`[bx+es:di]` 这类错位写法仍落到 parse_mem_flat
+     * 的 AS029 拒收。剥掉前缀后递归，后续的 dword 强制与括号分配照旧。 */
+    if (n >= 2 && v[0].kind == LANG_TOK_IDENT && is_punct(&v[1], ":")) {
+        const RegDef *sr = reg_lookup(v[0].text);
+        if (sr && sr->sreg) {
+            if (!apply_seg_override(a, op, sr, v[0].line, v[0].col)) {
+                return false;
+            }
+            return parse_mem(a, v + 2, n - 2, op);
+        }
     }
     /* 括号内的地址尺寸强制：`lea rdi, [dword rdi - 2]` 在 NASM 里强制
      * disp32（哪怕 -2 装得进 disp8）。只认 `dword`——`qword` 是 64 位
@@ -3018,21 +3059,9 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (i + 1 < n && v[i].kind == LANG_TOK_IDENT && is_punct(&v[i + 1], ":")) {
         const RegDef *sr = reg_lookup(v[i].text);
         if (sr && sr->sreg) {
-            if (!reg_cpu_allows(a, sr, v[i].line, v[i].col)) {
+            if (!apply_seg_override(a, op, sr, v[i].line, v[i].col)) {
                 return false;
             }
-            /* 长模式只认 FS/GS 两个段超越（SDM：CS/DS/ES/SS 的前缀在
-             * 64 位模式被忽略）。放行 FS/GS 是 TLS 与 per-CPU 访问的
-             * 唯一写法（ADR-0031 D5）；其余四个报错而不是照编——编出去
-             * 的前缀看着有用、实际无效，比直接拒绝更危险。 */
-            if (a->bits == 64 && sr->code != 4 && sr->code != 5) {
-                diag_error_c_at("AS056", a->file, v[i].line, v[i].col,
-                                "segment override '%s:' has no effect in 64-bit "
-                                "mode (only fs: and gs: are recognized)",
-                                sr->name);
-                return false;
-            }
-            op->seg = sr;
             i += 2;
             if (i >= n || !is_punct(&v[i], "[")) {
                 diag_error_c_at("AS057", a->file, v[i - 2].line, v[i - 2].col,

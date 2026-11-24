@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.91
+version: 0.92
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-24
 source_of_truth: true
 ---
 
@@ -1207,7 +1207,9 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 `(eax - 1) * 1` 与去括号写法等价）都按 NASM 语义处理；寄存器被乘过比例
 （哪怕 `* 1`）时按 NASM 的 NOTBASE 规则让出基址位，`[eax*1 + esi]` 因此
 编成 base=esi、index=eax。括号内的 `dword` 是**地址尺寸**声明
-（`[dword rdi - 2]` 强制 disp32），与操作数宽度无关。
+（`[dword rdi - 2]` 强制 disp32），与操作数宽度无关。段超越也可以写在
+方括号内（`[es:di]` 与 `es:[di]` 同字节，ADR-0084）；段寄存器必须位于
+方括号内首位，整条指令最多一个段超越。
 
 `struc`/`endstruc`/`istruc`/`at`/`iend` 按 NASM 的标准宏语义实现：成员是
 绝对偏移（`NAME.member`）、`endstruc` 定义 `NAME_size` 并回到**进入时具名的
@@ -1222,7 +1224,7 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`incbin`、
-`default rel|abs`、`[es:di]` 括号内段超越、`global sym:function`（对象格式）、
+`global sym:function`（对象格式）、
 `wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`、`db`/`dw` 的
 8/16 位浮点字面量。
 
@@ -1891,8 +1893,10 @@ ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
     （`sgdt`/`sldt`/`smsw` 等）同样发前缀：`sgdt fs:[bx]` →
     `64 0F 01 07`，`smsw word [eax]` → `67 0F 01 20`。整条指令最多
     一个段前缀；`es mov ax, [bx]` 这种
-    「前缀语句」写法与 `[es:bx]` 这种「前缀在方括号内」的写法都报错
-    （见 9.7 的三处刻意偏离）。仅在 `bits 16` 与 `bits 32` 生效
+    「前缀语句」写法在默认方言报错，`[es:bx]` 这种「前缀在方括号内」
+    的写法也只在默认方言报错——`--syntax=nasm` 下按 NASM 语义接受
+    （ADR-0084，`[es:di]` 与 `es:[di]` 同字节），段寄存器必须是方括号内
+    首位、整条指令最多一个。仅在 `bits 16` 与 `bits 32` 生效
     （`bits 32` 的 `mov eax, es:[eax]` → `26 8B 00`）。
   - 段前缀词：内存操作数**由指令隐含**、没有方括号可挂时，段寄存器可以
     写成与 `rep`/`lock` 同层的**语句首词**——`cs xlatb`（`2E D7`）、
@@ -2060,8 +2064,9 @@ ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
   （`jmp 0x1000:target-0x10000`）。
 - 段超越与远指针的**刻意偏离 NASM**（ADR-0009 §3 / ADR-0013 §2 /
   ADR-0027 D2 / ADR-0031 D5）：
-  段超越只接受方括号外的 `es:[bx]`（`[es:bx]` 报
-  `segment override must be written outside the brackets`）；
+  默认方言只接受方括号外的 `es:[bx]`（`[es:bx]` 报
+  `segment override must be written outside the brackets`）；nasm 方言
+  按 ADR-0084 也接受方括号内写法，但段寄存器须在首位、整条指令最多一个；
   **64 位模式只认 `fs:`/`gs:`**（`mov rax, fs:[0x28]` → `64 48 8B 04 25
   28 00 00 00`），`cs:`/`ds:`/`es:`/`ss:` 报
   `segment override 'ds:' has no effect in 64-bit mode (only fs: and gs:

@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.56
+version: 0.57
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-24
 source_of_truth: true
 ---
 
@@ -1354,8 +1354,10 @@ NASM 3.02 逐字节一致。
 
 **对 NASM 的三条刻意偏离**（详见 ADR-0009 §3）：
 
-1. 段超越必须写在方括号外：`es:[bx]` 合法，`[es:bx]` 报
+1. 段超越必须写在方括号外（**默认方言**）：`es:[bx]` 合法，`[es:bx]` 报
    `segment override must be written outside the brackets ('es:[...]')`。
+   `--syntax=nasm` 下按 ADR-0084 也接受方括号内写法（`[es:di]` 与
+   `es:[di]` 同字节），段寄存器须在首位、整条指令最多一个。
 2. 每条指令至多一个段超越（NASM 允许 `mov ax, es:[bx]` 与 `ds:[si]`
    混写，后者被静默忽略）。
 3. 远间接必须写 `far`：`jmp far [bx]` 合法，`jmp [bx]` 必须被拒绝——

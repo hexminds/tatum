@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.80
+version: 0.81
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-24
 source_of_truth: true
 ---
 
@@ -664,11 +664,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     缺口表不变）。
   - **已补的兼容缺口**：TC-118 / ADR-0082 补 `-f bin` 多节对齐填充，
     `diff:bin-section-align` 已消除；TC-119 / ADR-0083 补
-    `default rel|abs`，矩阵保留回切、显式覆盖与 32 位接受正例。
-  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`[es:di]` 括号内段超越、
-    `incbin`、`global sym` 于 `-f bin`（NASM 接受且忽略无类型形式、拒绝带
+    `default rel|abs`，矩阵保留回切、显式覆盖与 32 位接受正例；
+    TC-120 / ADR-0084 补 `[es:di]` 括号内段超越（默认方言仍 AS029），
+    矩阵保留 disp/32 位/远间接/`les` 正例与错位、冲突反例。
+  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`incbin`、
+    `global sym` 于 `-f bin`（NASM 接受且忽略无类型形式、拒绝带
     类型形式）、`db`/`dw` 的 8/16 位浮点（3.02 是 e4m3 与 half）。这些与
-    宏层并行，不占 TC-110～117 的号。
+    宏层并行，不占 TC-110～117 的号。64 位 `es:`/`cs:`/`ss:`/`ds:` 前缀
+    维持拒绝（ADR-0031 D5），矩阵登记为 `gap`。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
   - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
     验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）

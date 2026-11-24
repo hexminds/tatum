@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.178
+version: 0.179
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-24
 source_of_truth: true
 ---
 
@@ -8341,3 +8341,50 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | 诊断码 / 覆盖 | 479 / 754 | **480 / 756** |
 | `test_lang_asm` checks | 8799 | **8813** |
 | ADR | 82 | **83** |
+
+## 2026-11-24T07:50:27+08:00 TC-120：NASM 方括号内段超越 `[es:di]`
+
+- **提交**：随 TC-120 提交（哈希见 `git log`）。
+- **修改内容**：只在 `--syntax=nasm` 下接受方括号内段超越。`parse_mem()`
+  在括号分配与 `dword` 地址尺寸强制之前，若首位是段寄存器 + `:`，记下
+  段超越后递归解析剩余记号；方括号内外的两条路径共用新增的
+  `apply_seg_override()`，cpu 层级、64 位只认 `fs:`/`gs:`（`AS056`）、
+  整条指令最多一个（`AS228`）三处门控完全一致。默认方言仍由
+  `parse_mem_flat()` 的 `AS029` 拒收；`[bx+es:di]` 仍报 `AS029`，
+  `[es:ds:di]` 与 `ds:[es:bx]` 报 `AS228`。64 位 `[es:rbx]` 维持拒绝
+  （ADR-0031 D5），矩阵登记为 `gap`。
+- **修改范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
+  `tests/compare_nasm/nasm_syntax_matrix.py`、ADR-0084 与 ADR-0074 §4.2、
+  语法参考、指令表设计文档、用户手册（md + tex）、ADR 索引、路线图与
+  状态文档。
+- **新增测试**：语法矩阵 79 → **89 条**，新增 `brackets-seg-disp`、
+  `-cs`、`-32`、`-far`、`-les`、`-64-fs`、`-not-first`、`-conflict`、
+  `-outside-conflict`、`-64-es`；`test_lang_asm` 加 10 组逐字节与负例。
+- **执行命令/结果**：`nasm_syntax_matrix` **89 条：nasm 通过 76，
+  逐字节相同 72，`EXPECT` 不符 0**，`gap` 仍 4（`brackets-seg` 转 same，
+  新增 64 位 `es:` 一项）；Debug `test_lang_asm` **8835 checks** 通过；
+  `check_docs.py` 138 份文档 / 2631 处 ID 引用通过。
+- **遗留问题**：64 位 `es:`/`cs:`/`ss:`/`ds:` 明确拒绝并登记为 `gap`；
+  `[es:0x10]` 的 moffs 形式未纳入本卡矩阵；`incbin`、`-f bin` 的
+  `global sym`、`db`/`dw` 浮点仍是独立缺口。
+
+关键取证与决策：
+
+- NASM 3.02 `-f bin`：`mov ax, [es:di]` → `26 8B 05`，与 `es:[di]`
+  同字节；`[es:di+4]` → `26 8B 45 04`；`[cs:bx]` → `2E 8B 07`；
+  `bits 32 / mov eax, [fs:eax]` → `64 8B 00`；`jmp far [es:bx+si+8]`
+  → `26 FF 68 08`；`les dx, [es:di+0x10]` → `26 C4 55 10`。
+- NASM 拒绝 `[bx+es:di]`（invalid segment override）、`[es:ds:di]` 与
+  `ds:[es:bx]`（conflicting segment overrides）；tatum 分别用 `AS029`
+  与 `AS228` 拒收，语义一致，不新增诊断码。
+- 64 位下 NASM 照发 `es:` 前缀（`26 48 8B 03`），但硬件忽略它；维持
+  ADR-0031 D5 的拒绝口径，在 ADR-0074 §4.2 与矩阵里显式登记偏离。
+
+| 指标 | TC-119 后 | TC-120 后 |
+| --- | --- | --- |
+| 语法矩阵 | 79 条 65 same / 0 diff / 4 gap | **89 条 72 same / 0 diff / 4 gap** |
+| `gap` 登记 | 4 | **4**（换项：`brackets-seg` → 64 位 `es:`） |
+| 诊断码 / 覆盖 | 480 / 756 | **480 / 757** |
+| `test_lang_asm` checks | 8813 | **8835** |
+| ADR | 83 | **84** |
+| 受控文档 | 137 | **138** |

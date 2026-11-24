@@ -252,7 +252,8 @@ tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
 内存操作数宽度无法推导 & 猜 32/64 位 & 报 \tc{operand size required}，要求写
   \verb|byte| / \verb|word| / \verb|dword| / \verb|qword| \\
 段超越写法 & \tc{cs:[bx]} 与 \tc{es mov ax,[bx]} 都收 &
-  只收方括号外的 \verb|es:[bx]| \\
+  默认方言只收方括号外的 \verb|es:[bx]|；\verb|--syntax=nasm| 也收
+  \verb|[es:bx]| \\
 隐含内存访问的段前缀 & 当成裸字节前缀，可以独占一行 &
   只有语句首词一种写法，不跨行 \\
 \tc{loop} 目标超出 rel8 & 静默截断位移 & 报 \tc{branch target out of range} \\
@@ -1775,8 +1776,11 @@ mov al, cs:[bx]
 \produce{26 8B 07 \textbar{} 2E 8A 07}
 
 \begin{itemize}
-  \item 只接受方括号外的写法：\verb|[es:bx]| 报
+  \item 默认方言只接受方括号外的写法：\verb|[es:bx]| 报
         \tc{segment override must be written outside the brackets}。
+  \item \verb|--syntax=nasm| 下也接受 NASM 的方括号内写法
+        （\verb|[es:bx]| 与 \verb|es:[bx]| 同字节，ADR-0084）；
+        段寄存器必须在方括号内首位。
   \item 整条指令最多一个段超越。
   \item 「前缀语句」写法 \verb|es mov ax, [bx]| 报错——这是刻意的偏离，
         避免同一件事有两种写法。
@@ -2250,7 +2254,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 \bottomrule
 \endlastfoot
 \tc{push word 0x1234} & 接受 & 报错 & 立即数宽度由形式与值域决定 \\
-\tc{[es:bx]} & 接受 & 报错 & 段超越只有一种写法 \\
+\tc{[es:bx]} & 接受 & 默认方言报错（nasm 方言接受） & 段超越只有一种写法 \\
 \tc{es mov ax, [bx]} & 接受 & 报错 & 同一件事不给两种写法 \\
 \tc{cs stosb} & 静默编 \tc{2E AA} & 报错 & ES 不可超越，前缀被硬件忽略 \\
 \tc{cs} 独占一行 & 编出裸前缀字节 & 报错 & 前缀词不跨行 \\
@@ -2281,7 +2285,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 \tc{org} 位置 & 可在代码之后（回算） & 必须是第一条汇编语句 \\
 \tc{short} / \tc{near} 提示 & 支持 & 不支持（自动松弛） \\
 段超越 & \tc{cs:[bx]}、\tc{es mov}、前缀独占行 &
-  只有 \tc{es:[bx]}，或隐含访问用前缀词 \\
+  默认方言只有 \tc{es:[bx]}（nasm 方言也收 \tc{[es:bx]}），或隐含访问用前缀词 \\
 简写内存尺寸 & 可省 & 必须写 \tc{byte} / \tc{word} / \tc{dword} / \tc{qword} \\
 8086 短编码 & 64 位模式也选 \tc{93} / \tc{04} / \tc{A0} &
   只在 \tc{bits 16} 生效（64 位字节零变化） \\
@@ -2525,7 +2529,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 \tc{far} & 内存操作数前 / \tc{<seg>:<off>} & 远指针 \\
 \tc{rel} / \tc{abs} & 方括号内 & RIP 相对 / 显式绝对 \\
 \tc{rep} \tc{repe} \tc{repz} \tc{repne} \tc{repnz} \tc{lock} & 语句首 & 前缀词 \\
-\tc{es} \tc{cs} \tc{ss} \tc{ds} & 方括号外或语句首 & 段超越 / 段前缀词 \\
+\tc{es} \tc{cs} \tc{ss} \tc{ds} & 方括号外（nasm 也可方括号内）或语句首 & 段超越 / 段前缀词 \\
 \bottomrule
 \end{tabularx}
 

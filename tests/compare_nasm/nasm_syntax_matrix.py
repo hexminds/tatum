@@ -123,6 +123,16 @@ CASES = [
     ('backtick-escape', 'bits 16\ndb `a\\nb`\n'),
     ('charconst-in-arith', 'bits 16\ndw \'ab\' + 1\n'),
     ('brackets-seg', 'bits 16\nmov ax, [es:di]\n'),
+    ('brackets-seg-disp', 'bits 16\nmov ax, [es:di+4]\n'),
+    ('brackets-seg-cs', 'bits 16\nmov ax, [cs:bx]\n'),
+    ('brackets-seg-32', 'bits 32\nmov eax, [fs:eax]\n'),
+    ('brackets-seg-far', 'bits 16\njmp far [es:bx+si+8]\n'),
+    ('brackets-seg-les', 'bits 16\nles dx, [es:di+0x10]\n'),
+    ('brackets-seg-64-fs', 'bits 64\nmov rax, [fs:rbx]\n'),
+    ('brackets-seg-not-first', 'bits 16\nmov ax, [bx+es:di]\n'),
+    ('brackets-seg-conflict', 'bits 16\nmov ax, [es:ds:di]\n'),
+    ('brackets-seg-outside-conflict', 'bits 16\nmov ax, ds:[es:bx]\n'),
+    ('brackets-seg-64-es', 'bits 64\nmov rax, [es:rbx]\n'),
     ('far-jump', 'bits 16\njmp 0x1234:0x5678\n'),
     ('numeric-label', 'bits 16\n.start:\n    jmp .start\n'),
     ('colon-equals', 'bits 16\nfoo := 5\ndb foo\n'),
@@ -141,8 +151,10 @@ EXPECT = {
     'colon-equals': 'nasm_err',
     'rel-address': 'gap:global 于 -f bin 要求对象格式（AS155）',
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
-    'brackets-seg': 'gap:[es:di] 括号内段超越未支持（AS029）',
     'incbin': 'gap:incbin 未实现',
+    # 64 位下 NASM 照发 es:/cs:/ss:/ds: 前缀（硬件忽略），tatum 按
+    # ADR-0031 D5 报 AS056；fs/gs 两侧逐字节相同，不登记。
+    'brackets-seg-64-es': 'gap:64 位 es:/cs:/ss:/ds: 前缀 tatum 拒绝（AS056）',
     # 这几种写法 NASM 在 -f bin 下自己就拒绝（二进格式没有符号类型与外部引用；
     # struc 只收一个名字、struc 里不能发字节、at/iend 必须在 istruc 内），
     # 两侧都必须报错，故登记为 nasm_err 而不是 gap。
@@ -155,6 +167,11 @@ EXPECT = {
     'at-outside-istruc': 'nasm_err',
     'iend-outside-istruc': 'nasm_err',
     'at-unknown-member': 'nasm_err',
+    # 段超越必须写在方括号内首位、整条指令只能有一个；NASM 与 tatum
+    # 都拒绝这三种错位/冲突写法（文案不同，语义一致）。
+    'brackets-seg-not-first': 'nasm_err',
+    'brackets-seg-conflict': 'nasm_err',
+    'brackets-seg-outside-conflict': 'nasm_err',
 }
 
 
