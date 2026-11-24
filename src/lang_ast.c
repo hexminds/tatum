@@ -27,6 +27,9 @@ void lang_expr_free(LangExpr *e) {
         }
         free(e->u.call.args);
         break;
+    case LANG_EXPR_WRT:
+        lang_expr_free(e->u.wrt.expr);
+        break;
     case LANG_EXPR_UNARY:
         lang_expr_free(e->u.unary.operand);
         break;

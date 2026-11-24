@@ -293,6 +293,121 @@ static bool is_punct(const LangTok *t, const char *text) {
     return t->kind == LANG_TOK_PUNCT && strcmp(t->text, text) == 0;
 }
 
+/* 表达式入口（ADR-0090 D1）：nasm 方言在**汇编层**识别后缀 `wrt NAME`，
+ * 默认方言继续走原解析器（因此仍是 PA006）。这里不碰 lang_parser.c：
+ * `wrt` 不是语言级运算符，只是 NASM 给对象格式的重定位修饰。 */
+static bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
+    *out = NULL;
+    if (!a->nasm) {
+        return lang_parse_expr_tokens(a->file, v, n, out);
+    }
+
+    int par = 0, brk = 0, brace = 0;
+    size_t w = n;
+    for (size_t i = 0; i < n; i++) {
+        if (is_punct(&v[i], "(")) {
+            par++;
+        } else if (is_punct(&v[i], ")")) {
+            if (par > 0) {
+                par--;
+            }
+        } else if (is_punct(&v[i], "[")) {
+            brk++;
+        } else if (is_punct(&v[i], "]")) {
+            if (brk > 0) {
+                brk--;
+            }
+        } else if (is_punct(&v[i], "{")) {
+            brace++;
+        } else if (is_punct(&v[i], "}")) {
+            if (brace > 0) {
+                brace--;
+            }
+        } else if (par == 0 && brk == 0 && brace == 0 &&
+                   v[i].kind == LANG_TOK_IDENT &&
+                   strcmp(v[i].text, "wrt") == 0) {
+            w = i;
+        }
+    }
+    if (w == n) {
+        return lang_parse_expr_tokens(a->file, v, n, out);
+    }
+    if (w == 0 || w + 2 != n || v[w + 1].kind != LANG_TOK_IDENT) {
+        diag_error_c_at("AS256", a->file, v[w].line, v[w].col,
+                        "invalid 'wrt' modifier");
+        return false;
+    }
+
+    LangExpr *lhs = NULL;
+    if (!lang_parse_expr_tokens(a->file, v, w, &lhs)) {
+        return false;
+    }
+    LangExpr *e = (LangExpr *)xmalloc(sizeof *e);
+    memset(e, 0, sizeof *e);
+    e->kind  = LANG_EXPR_WRT;
+    e->line  = v[w].line;
+    e->col   = v[w].col;
+    e->u.wrt.special = v[w + 1].text; /* 借用记号池 */
+    e->u.wrt.expr    = lhs;
+    *out = e;
+    return true;
+}
+
+/* 表达式里是否带 `wrt` 修饰（ADR-0090）。解析期用它决定无基址 `[sym]`
+ * 的默认寻址：NASM 的隐式默认是绝对，tatum 对象格式默认相对，带 `wrt`
+ * 时必须跟 NASM 一致（否则 `mov eax,[sym wrt ..gotpc]` 编码都不同）。 */
+static bool expr_has_wrt(const LangExpr *e) {
+    if (!e) {
+        return false;
+    }
+    switch (e->kind) {
+    case LANG_EXPR_WRT:
+        return true;
+    case LANG_EXPR_UNARY:
+        return expr_has_wrt(e->u.unary.operand);
+    case LANG_EXPR_BINARY:
+        return expr_has_wrt(e->u.binary.lhs) ||
+               expr_has_wrt(e->u.binary.rhs);
+    default:
+        return false;
+    }
+}
+
+/* `wrt` 修饰的语义判据（ADR-0090 D1/D2）：只在 nasm 方言 + ELF 对象格式
+ * 下有效，且只认小写 `..gotpc`。`..gotoff`/`..got`/`..plt`/`..sym` 仍登记
+ * gap，一律 AS256——不能退化成普通表达式以外的静默行为。 */
+static bool nasm_wrt_check(Asm *a, const char *special, int line, int col) {
+    if (strcmp(special, "..gotpc") != 0) {
+        diag_error_c_at("AS256", a->file, line, col,
+                        "unsupported 'wrt' special symbol '%s'", special);
+        return false;
+    }
+    if (a->format != LANG_FMT_ELF32 && a->format != LANG_FMT_ELF64) {
+        diag_error_c_at("AS256", a->file, line, col,
+                        "'wrt ..gotpc' requires elf32 or elf64 output");
+        return false;
+    }
+    return true;
+}
+
+/* `wrt ..gotpc` 的字段/加数口径（ADR-0090 D3，判据来自 NASM 3.02 实测）：
+ * 非 PC 相对时加数 = 求值结果 + 字段在节内偏移（ELF32 的 REL 把加数写进
+ * 字段，ELF64 的 RELA 字段清零）；PC 相对时加数恒为 −4、字段清零。 */
+static int64_t gotpc_field(Asm *a, bool pc, int64_t value, uint32_t off,
+                           uint32_t *type, int64_t *addend) {
+    if (pc) {
+        *type   = LANG_R_X86_64_GOTPCREL;
+        *addend = value - 4;
+        return value;
+    }
+    *type   = LANG_R_X86_64_GOTPC32;
+    *addend = value + (int64_t)off;
+    if (a->format == LANG_FMT_ELF32) {
+        return value + (int64_t)off; /* REL：加数就在字段里 */
+    }
+    return 0; /* RELA：字段清零 */
+}
+
 /* ================================================================
  * 段管理
  * ================================================================ */
@@ -989,6 +1104,12 @@ static bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
                         "function calls are not supported in assembly operands");
         return false;
 
+    case LANG_EXPR_WRT:
+        if (!nasm_wrt_check(a, e->u.wrt.special, e->line, e->col)) {
+            return false;
+        }
+        return asm_eval(a, e->u.wrt.expr, out, acc);
+
     case LANG_EXPR_UNARY: {
         int64_t v;
         if (!asm_eval(a, e->u.unary.operand, &v, acc)) {
@@ -1053,6 +1174,7 @@ typedef struct {
     int64_t value;
     SymRef  refs[8];
     int     n_refs;
+    const char *wrt; /* ADR-0090：nasm 后缀修饰名（借用表达式原文） */
 } SymRefs;
 
 /* 定义见下方 global/extern 声明区。 */
@@ -1138,6 +1260,18 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
         diag_error_c_at("AS013", a->file, e->line, e->col,
                         "function calls are not supported in assembly operands");
         return false;
+
+    case LANG_EXPR_WRT:
+        if (!asm_eval_refs(a, e->u.wrt.expr, out, acc)) {
+            return false;
+        }
+        if (out->wrt && strcmp(out->wrt, e->u.wrt.special) != 0) {
+            diag_error_c_at("AS256", a->file, e->line, e->col,
+                            "conflicting 'wrt' modifiers");
+            return false;
+        }
+        out->wrt = e->u.wrt.special;
+        return true;
 
     case LANG_EXPR_UNARY: {
         if (!asm_eval_refs(a, e->u.unary.operand, out, acc)) {
@@ -1280,7 +1414,7 @@ static int refs_merge(SymRefs *r) {
  * 普通/外部符号，>= 0 为 SECTION 符号。 */
 static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
                        bool *has_reloc, const char **name, int *sec_idx,
-                       RefAccess acc, bool pc_rel) {
+                       RefAccess acc, bool pc_rel, const char **wrt) {
     SymRefs r;
     if (!asm_eval_refs(a, e, &r, acc)) {
         return false;
@@ -1288,7 +1422,37 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
     int n = refs_merge(&r);
     *field = r.value;
     *has_reloc = false;
+    if (wrt) {
+        *wrt = NULL;
+    }
+    if (r.wrt && !nasm_wrt_check(a, r.wrt, e->line, e->col)) {
+        return false;
+    }
+    if (r.wrt && pc_rel) {
+        /* PC 相对上下文（rip-relative 内存、call/jmp，ADR-0090 D3）：NASM
+         * 只接受**裸外部符号**——常量偏移报 “invalid access to an external
+         * symbol”，本文件定义的符号会让 NASM 自身 panic，两者都不纳入
+         * 兼容面。ELF32 则完全没有 PC 相对的 GOT 重定位类型。 */
+        if (a->format == LANG_FMT_ELF32) {
+            diag_error_c_at("AS256", a->file, e->line, e->col,
+                            "'wrt ..gotpc' cannot produce PC-relative GOT "
+                            "references in elf32");
+            return false;
+        }
+        const LangSymbol *ls = (n == 1 && !r.refs[0].is_section)
+                                   ? lang_symtab_find(&a->syms, r.refs[0].name)
+                                   : NULL;
+        if (n != 1 || r.refs[0].coef != 1 || r.value != 0 ||
+            r.refs[0].is_section || (ls && ls->section >= 0)) {
+            diag_error_c_at("AS256", a->file, e->line, e->col,
+                            "'wrt ..gotpc' in a PC-relative operand requires "
+                            "a plain external symbol");
+            return false;
+        }
+    }
     if (n == 0) {
+        /* 纯常量：NASM 接受 `dd 5 wrt ..gotpc` 并忽略修饰（实测），
+         * 这里同样按常量写出，不留下拉修饰。 */
         return true;
     }
     if (n > 2) {
@@ -1356,11 +1520,17 @@ static bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
             *field = r.value + (int64_t)ls->offset;
             *name = a->secs[ls->section].name;
             *sec_idx = ls->section;
+            if (wrt) {
+                *wrt = r.wrt;
+            }
             return true;
         }
     }
     *name = x->is_section ? a->secs[sec_current(a)].name : x->name;
     *sec_idx = x->is_section ? sec_current(a) : -1;
+    if (wrt) {
+        *wrt = r.wrt;
+    }
     return true;
 }
 
@@ -1387,6 +1557,21 @@ static uint32_t reloc_type_for_width(int w) {
 static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
     int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
+
+    /* `wrt ..gotpc` 的两种类型只有 ELF 有（ADR-0090 D4）。ELF64 两种都认，
+     * ELF32 只认 GOTPC32（映射成 R_386_GOTPC）；PC 相对的 GOTPCREL 在
+     * eval_write 里已按格式拒收，这里的兜底只为守住唯一关口。 */
+    if (type == LANG_R_X86_64_GOTPC32 || type == LANG_R_X86_64_GOTPCREL) {
+        if (a->format == LANG_FMT_ELF64) {
+            return true;
+        }
+        if (a->format == LANG_FMT_ELF32 && type == LANG_R_X86_64_GOTPC32) {
+            return true;
+        }
+        diag_error_c_at("AS256", a->file, line, col,
+                        "'wrt ..gotpc' is only available in elf32/elf64");
+        return false;
+    }
 
     if (a->format == LANG_FMT_WIN64 && narrow) {
         /* COFF AMD64 只有 32/64 位重定位 */
@@ -1473,6 +1658,10 @@ static bool expr_has_symbol(const Asm *a, const LangExpr *e) {
     case LANG_EXPR_SECBASE:
     case LANG_EXPR_CALL:
         return true;
+    case LANG_EXPR_WRT:
+        /* 修饰不影响「是否引用符号」（ADR-0090）：第一趟仍要按最宽形式
+         * 估长度，漏掉这一支会让 `mov eax,[sym wrt ..gotpc]` 两趟不等长。 */
+        return expr_has_symbol(a, e->u.wrt.expr);
     case LANG_EXPR_UNARY:
         return expr_has_symbol(a, e->u.unary.operand);
     case LANG_EXPR_BINARY:
@@ -2005,7 +2194,7 @@ typedef struct {
 
 static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
     LangExpr *e = NULL;
-    if (!lang_parse_expr_tokens(a->file, v, n, &e)) {
+    if (!asm_parse_expr(a, v, n, &e)) {
         return false;
     }
     if (expr_has_symbol(a, e)) {
@@ -2503,7 +2692,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
         }
         LangExpr *e = NULL;
-        if (!lang_parse_expr_tokens(a->file, v + 1, n - 1, &e)) {
+        if (!asm_parse_expr(a, v + 1, n - 1, &e)) {
             return false;
         }
         op->rip_rel = true;
@@ -2526,7 +2715,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
         }
         LangExpr *e = NULL;
-        if (!lang_parse_expr_tokens(a->file, v + 1, n - 1, &e)) {
+        if (!asm_parse_expr(a, v + 1, n - 1, &e)) {
             return false;
         }
         op->rip_rel = false; /* 显式绝对 */
@@ -2957,7 +3146,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
     if (dn > 0) {
         LangExpr *e = NULL;
-        if (!lang_parse_expr_tokens(a->file, dt, dn, &e)) {
+        if (!asm_parse_expr(a, dt, dn, &e)) {
             free(dt);
             free(terms);
             return false;
@@ -2972,8 +3161,13 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     bool obj_rel = lang_fmt_is_obj(a->format) && a->bits == 64;
     bool nasm_rel = a->nasm && a->bits == 64 && a->default_mode == 1;
     bool nasm_abs = a->nasm && a->default_mode == 0;
+    /* `wrt ..gotpc` 强制隐式绝对（ADR-0090 D3）：NASM 的隐式默认就是 abs
+     * （`-w+implicit-abs-deprecated` 只是警告），而 tatum 对象格式默认
+     * rip-relative。带修饰的裸 `[sym]` 必须与 NASM 同形，否则连操作码都
+     * 不同；显式 `default rel` 仍尊重用户的相对意图（走 GOTPCREL）。 */
+    bool wrt_abs = op->disp && expr_has_wrt(op->disp) && !nasm_rel;
     if (!op->base && !op->index && op->disp_has_symbol &&
-        (nasm_rel || (obj_rel && !nasm_abs))) {
+        !wrt_abs && (nasm_rel || (obj_rel && !nasm_abs))) {
         op->rip_rel = true;
     } else if (!a->nasm && lang_fmt_is_obj(a->format) &&
                (op->base || op->index) && op->disp_has_symbol) {
@@ -3220,10 +3414,10 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 return false;
             }
             LangExpr *se = NULL, *oe = NULL;
-            if (!lang_parse_expr_tokens(a->file, v + i, colon - i, &se)) {
+            if (!asm_parse_expr(a, v + i, colon - i, &se)) {
                 return false;
             }
-            if (!lang_parse_expr_tokens(a->file, v + colon + 1,
+            if (!asm_parse_expr(a, v + colon + 1,
                                         n - colon - 1, &oe)) {
                 lang_expr_free(se);
                 return false;
@@ -3250,7 +3444,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         return false;
     }
     LangExpr *e = NULL;
-    if (!lang_parse_expr_tokens(a->file, v + i, n - i, &e)) {
+    if (!asm_parse_expr(a, v + i, n - i, &e)) {
         return false;
     }
     op->kind = OP_IMM;
@@ -3375,6 +3569,7 @@ typedef struct {
     bool        has_reloc;    /* elf64：disp 含符号引用（绝对 disp32） */
     const char *reloc_name;   /* 目标符号名（借用表达式原文） */
     int         reloc_sec_idx; /* -1 或节下标（SECTION 符号） */
+    const char *reloc_wrt;    /* `wrt ..gotpc` 修饰名（ADR-0090） */
 } MemEnc;
 
 /* 地址尺寸（bit）由操作数决定，模式只提供默认值（ADR-0023 D1）：
@@ -3419,7 +3614,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             const char *name = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, m->disp, &field, &has_reloc, &name,
-                            &sec_idx, acc, m->rip_rel)) {
+                            &sec_idx, acc, m->rip_rel, &me->reloc_wrt)) {
                 return false;
             }
             v = field;
@@ -3724,11 +3919,24 @@ static bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
         put8(b, (ss << 6) | ((me->sib_index & 7) << 3) |
                     (me->sib_base & 7));
     }
-    put_le(b, me->disp, me->disp_len);
-    if (me->has_reloc) {
+    /* disp 字段在节内的起点：此刻 b 里还没有位移字节。 */
+    uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
+    uint64_t dispv = me->disp;
+    if (me->has_reloc && me->reloc_wrt) {
+        /* `wrt ..gotpc` 的绝对 disp32（ADR-0090 D3）：字段值与加数都要
+         * 先按公式改写，再写字节。 */
+        uint32_t type   = 0;
+        int64_t  addend = 0;
+        dispv = (uint64_t)gotpc_field(a, false, (int64_t)me->disp, off,
+                                      &type, &addend);
+        if (!reloc_add(a, a->cur, off, type, me->reloc_name,
+                       me->reloc_sec_idx, addend, line, col)) {
+            return false;
+        }
+    }
+    put_le(b, dispv, me->disp_len);
+    if (me->has_reloc && !me->reloc_wrt) {
         /* [abs sym]：disp32 绝对 → R_X86_64_32S，加数 = 字段值 */
-        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len -
-                                  me->disp_len);
         if (!reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name,
                        me->reloc_sec_idx, (int64_t)me->disp, line, col)) {
             return false;
@@ -3749,12 +3957,24 @@ static bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
             int64_t     field = 0;
             bool        has_reloc = false;
             const char *name = NULL;
+            const char *wrt = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, fx->expr, &field, &has_reloc, &name,
-                            &sec_idx, fx->acc, true)) {
+                            &sec_idx, fx->acc, true, &wrt)) {
                 return false;
             }
-            if (has_reloc) {
+            if (has_reloc && wrt) {
+                /* `wrt ..gotpc` 的 PC 相对形态（ADR-0090 D3）：rip-relative
+                 * 内存与 `call`/`jmp` 一样用 GOTPCREL，加数 = 字段值 − 4。 */
+                uint32_t type   = 0;
+                int64_t  addend = 0;
+                field = gotpc_field(a, true, field, off, &type, &addend);
+                if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend,
+                               fx->line, fx->col)) {
+                    return false;
+                }
+                disp = field;
+            } else if (has_reloc) {
                 /* 字段写用户位移；加数 = 字段值 − 4。 */
                 if (!reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name,
                                sec_idx, field - 4, fx->line, fx->col)) {
@@ -5526,9 +5746,18 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             int64_t     field = 0;
             bool        has_reloc = false;
             const char *name = NULL;
+            const char *wrt = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc,
-                            &name, &sec_idx, REF_ACC_ADDR, false)) {
+                            &name, &sec_idx, REF_ACC_ADDR, false, &wrt)) {
+                return false;
+            }
+            if (wrt) {
+                /* GOTPC 只有 32 位字段语义；`mov r64, sym wrt ..gotpc`
+                 * 在 NASM 里退化成 64 位字段里的 32 位重定位，拒绝。 */
+                diag_error_c_at("AS256", a->file, ol->ops[imm_idx].line,
+                                ol->ops[imm_idx].col,
+                                "'wrt ..gotpc' requires a 32-bit field");
                 return false;
             }
             if (has_reloc) {
@@ -5638,15 +5867,30 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                 int64_t     field = 0;
                 bool        has_reloc = false;
                 const char *name = NULL;
+                const char *wrt = NULL;
                 int         sec_idx = -1;
                 if (!eval_write(a, iop->imm, &field, &has_reloc, &name,
-                                &sec_idx, REF_ACC_ADDR, false)) {
+                                &sec_idx, REF_ACC_ADDR, false, &wrt)) {
                     return false;
                 }
-                if (has_reloc) {
-                    if (!reloc_add(a, a->cur,
-                                   (uint32_t)(a->secs[a->cur].bytes.len +
-                                              b->len),
+                uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
+                if (has_reloc && wrt) {
+                    /* `wrt ..gotpc`（ADR-0090 D3）：只认 32 位立即数字段；
+                     * 字段值 = 加数（ELF32 REL）或 0（ELF64 RELA）。 */
+                    uint32_t type   = 0;
+                    int64_t  addend = 0;
+                    if (width != 4) {
+                        diag_error_c_at("AS256", a->file, iop->line, iop->col,
+                                        "'wrt ..gotpc' requires a 32-bit field");
+                        return false;
+                    }
+                    field = gotpc_field(a, false, field, off, &type, &addend);
+                    if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend,
+                                   iop->line, iop->col)) {
+                        return false;
+                    }
+                } else if (has_reloc) {
+                    if (!reloc_add(a, a->cur, off,
                                    width == 8 ? LANG_R_X86_64_64
                                               : LANG_R_X86_64_32,
                                    name, sec_idx, field, iop->line,
@@ -5851,12 +6095,25 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
             int64_t     field = 0;
             bool        has_reloc = false;
             const char *name = NULL;
+            const char *wrt = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, ol->ops[0].imm, &field, &has_reloc, &name,
-                            &sec_idx, REF_ACC_ADDR, true)) {
+                            &sec_idx, REF_ACC_ADDR, true, &wrt)) {
                 return false;
             }
-            if (has_reloc) {
+            if (has_reloc && wrt) {
+                /* `call/jmp sym wrt ..gotpc`：GOTPCREL，加数 = 字段值 − 4
+                 * （ADR-0090 D3；左侧必须是裸外部符号，已在 eval_write
+                 * 收口）。 */
+                uint32_t type   = 0;
+                int64_t  addend = 0;
+                disp = field = gotpc_field(a, true, field, 0, &type, &addend);
+                if (!reloc_add(a, a->cur,
+                               (uint32_t)(a->secs[a->cur].bytes.len + b->len),
+                               type, name, sec_idx, addend, line, col)) {
+                    return false;
+                }
+            } else if (has_reloc) {
                 disp = field;
                 if (!reloc_add(a, a->cur,
                                (uint32_t)(a->secs[a->cur].bytes.len + b->len),
@@ -6032,17 +6289,38 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
     int64_t     v = 0;
     bool        has_reloc = false;
     const char *rname = NULL;
+    const char *wrt = NULL;
     int         rsec = -1;
     if (lang_fmt_is_obj(a->format) && a->pass == 2 && expr_has_symbol(a, op->disp)) {
         /* 对象格式下绝对地址可以直接指向符号（`mov eax,[g]` 在 bits 32
          * 命中 A1，32 位模式没有 RIP-relative，ADR-0048 D3）。常量部分
          * 写进偏移字段，符号由重定位补齐——与 `dd g` 同口径。 */
         if (!eval_write(a, op->disp, &v, &has_reloc, &rname, &rsec,
-                        op_access(a, op), false)) {
+                        op_access(a, op), false, &wrt)) {
             return false;
         }
     } else if (!eval_maybe_symbol(a, op->disp, &v, op_access(a, op))) {
         return false;
+    }
+    if (want_size_prefix(a, mem_w)) {
+        put8(b, 0x66);
+    }
+    put8(b, f->opc);
+    /* 偏移字段在节内的起点：此刻 b 里已有前缀与操作码。 */
+    uint32_t roff = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
+    uint32_t rtype = 0;
+    int64_t  raddend = v;
+    if (has_reloc && wrt) {
+        /* `wrt ..gotpc` 的绝对地址字段（ADR-0090 D3）。16 位偏移没有
+         * GOTPC 语义，直接拒绝。 */
+        if (off_w != 4) {
+            diag_error_c_at("AS256", a->file, op->line, op->col,
+                            "'wrt ..gotpc' requires a 32-bit field");
+            return false;
+        }
+        v = gotpc_field(a, false, v, roff, &rtype, &raddend);
+    } else if (has_reloc) {
+        rtype = reloc_type_for_width(off_w);
     }
     if (!disp_fits(v, off_w * 8)) {
         diag_error_c_at("AS209", a->file, op->line, op->col,
@@ -6051,15 +6329,10 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
                         v, off_w * 8);
         return false;
     }
-    if (want_size_prefix(a, mem_w)) {
-        put8(b, 0x66);
-    }
-    put8(b, f->opc);
     put_le(b, (uint64_t)v, off_w);
     if (has_reloc) {
-        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len - off_w);
-        if (!reloc_add(a, a->cur, off, reloc_type_for_width(off_w), rname, rsec,
-                       v, op->line, op->col)) {
+        if (!reloc_add(a, a->cur, roff, rtype, rname, rsec, raddend,
+                       op->line, op->col)) {
             return false;
         }
     }
@@ -7655,13 +7928,31 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         int64_t     field = 0;
         bool        has_reloc = false;
         const char *name = NULL;
+        const char *wrt = NULL;
         int         sec_idx = -1;
         if (!eval_write(a, e, &field, &has_reloc, &name, &sec_idx,
-                        REF_ACC_ADDR, false)) {
+                        REF_ACC_ADDR, false, &wrt)) {
             return false;
         }
         Section *s = &a->secs[a->cur];
-        if (has_reloc) {
+        if (has_reloc && wrt) {
+            /* `dd sym wrt ..gotpc`（ADR-0090 D3）。NASM 在这里不检查字段
+             * 宽度，db/dw 会写出「1/2 字节字段 + 32 位重定位」的坏对象；
+             * 本实现只接受 32 位字段（登记为偏离）。 */
+            uint32_t type   = 0;
+            int64_t  addend = 0;
+            if (width != 4) {
+                diag_error_c_at("AS256", a->file, e->line, e->col,
+                                "'wrt ..gotpc' requires a 32-bit field");
+                return false;
+            }
+            field = gotpc_field(a, false, field, (uint32_t)s->bytes.len,
+                                &type, &addend);
+            if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len, type, name,
+                           sec_idx, addend, e->line, e->col)) {
+                return false;
+            }
+        } else if (has_reloc) {
             /* 截断是**编译期**断言（「我知道这值有多宽」），而重定位项
              * 的最终值由链接器填、宽度不确定——两者语义冲突，直接拒绝
              * （ADR-0061 D3）。bin 模式的符号有确定值，不走这条分支。 */
@@ -7853,7 +8144,7 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
             break;
         }
         LangExpr *expr = NULL;
-        bool      pe = lang_parse_expr_tokens(a->file, merged, m, &expr);
+        bool      pe = asm_parse_expr(a, merged, m, &expr);
         if (merged_owned) {
             free((void *)merged);
         }
@@ -7925,7 +8216,7 @@ static bool asm_incbin(Asm *a, const LangIrStmt *s, size_t body) {
     int64_t want = -1;
     for (size_t k = 1; ok && k < count; k++) {
         LangExpr *e = NULL;
-        if (!lang_parse_expr_tokens(a->file, s->v + slices[k].start,
+        if (!asm_parse_expr(a, s->v + slices[k].start,
                                     slices[k].len, &e)) {
             ok = false;
             break;
@@ -8050,7 +8341,7 @@ static bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         return false;
     }
     LangExpr *expr = NULL;
-    if (!lang_parse_expr_tokens(a->file, s->v + body, s->n - body, &expr)) {
+    if (!asm_parse_expr(a, s->v + body, s->n - body, &expr)) {
         return false;
     }
     if (expr_has_symbol(a, expr)) {
@@ -8118,7 +8409,7 @@ static bool asm_align_ex(Asm *a, const LangIrStmt *s, size_t body,
     LangExpr *fexpr = NULL;
     bool      ok = false;
 
-    if (!lang_parse_expr_tokens(a->file, s->v + slices[0].start,
+    if (!asm_parse_expr(a, s->v + slices[0].start,
                                 slices[0].len, &nexpr)) {
         goto done;
     }
@@ -8156,7 +8447,7 @@ static bool asm_align_ex(Asm *a, const LangIrStmt *s, size_t body,
             }
         }
         if (!taken) {
-            if (!lang_parse_expr_tokens(a->file, s->v + fstart, flen,
+            if (!asm_parse_expr(a, s->v + fstart, flen,
                                         &fexpr)) {
                 goto done;
             }
@@ -8238,7 +8529,7 @@ static bool asm_sectalign(Asm *a, const LangIrStmt *s, size_t body) {
 
     LangExpr *e = NULL;
     bool      ok = false;
-    if (!lang_parse_expr_tokens(a->file, s->v + body, s->n - body, &e)) {
+    if (!asm_parse_expr(a, s->v + body, s->n - body, &e)) {
         goto done;
     }
     if (expr_has_symbol(a, e)) {
@@ -8426,7 +8717,7 @@ static bool eval_float_operand(Asm *a, const LangTok *v, size_t n, int width,
         return false;
     }
     LangExpr *expr = NULL;
-    bool      ok = lang_parse_expr_tokens(a->file, merged, m, &expr);
+    bool      ok = asm_parse_expr(a, merged, m, &expr);
     if (merged_owned) {
         free((void *)merged);
     }
@@ -8514,7 +8805,7 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     LangExpr *expr = NULL;
-    if (!lang_parse_expr_tokens(a->file, s->v + body, s->n - body, &expr)) {
+    if (!asm_parse_expr(a, s->v + body, s->n - body, &expr)) {
         return false;
     }
     if (expr_has_symbol(a, expr)) {
@@ -9324,6 +9615,8 @@ static const char *first_unresolved(const Asm *a, const LangExpr *e) {
     }
     case LANG_EXPR_UNARY:
         return first_unresolved(a, e->u.unary.operand);
+    case LANG_EXPR_WRT:
+        return first_unresolved(a, e->u.wrt.expr);
     case LANG_EXPR_BINARY: {
         const char *r = first_unresolved(a, e->u.binary.lhs);
         return r ? r : first_unresolved(a, e->u.binary.rhs);
@@ -9446,7 +9739,7 @@ static bool asm_equ(Asm *a, const LangIrStmt *s, size_t body) {
     size_t      start = body + 2;
 
     LangExpr *e = NULL;
-    if (!lang_parse_expr_tokens(a->file, s->v + start, s->n - start, &e)) {
+    if (!asm_parse_expr(a, s->v + start, s->n - start, &e)) {
         return false;
     }
     int64_t v = 0;
@@ -9534,7 +9827,7 @@ static bool asm_struc(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
         LangExpr *e = NULL;
-        if (!lang_parse_expr_tokens(a->file, s->v + body + 3,
+        if (!asm_parse_expr(a, s->v + body + 3,
                                     s->n - body - 3, &e)) {
             return false;
         }
@@ -10599,6 +10892,10 @@ static bool expr_refs_extern(const Asm *a, const LangExpr *e) {
     switch (e->kind) {
     case LANG_EXPR_IDENT:
         return lang_symtab_find(&a->syms, e->u.text) == NULL;
+    case LANG_EXPR_WRT:
+        /* `call/jmp sym wrt ..gotpc` 的左侧仍是外部符号判定的对象；
+         * 漏掉这一支会把带修饰的外部目标误判成本地标签（ADR-0090）。 */
+        return expr_refs_extern(a, e->u.wrt.expr);
     case LANG_EXPR_UNARY:
         return expr_refs_extern(a, e->u.unary.operand);
     case LANG_EXPR_BINARY:

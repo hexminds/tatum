@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -118,11 +118,10 @@ TC-109 收口时（v0.3）的两个数：
 TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以下仍属后续，
 且必须在 §4.2 的偏离表里逐条登记，不得静默缺失：
 
-- `wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`，以及对象格式的
-  ELF bind/visibility 与 Mach-O `private_extern`（TC-125 登记 gap）。
-  `default rel|abs`、`[es:di]`、`incbin`、`-f bin` 多节对齐、
-  `db`/`dw` 浮点与对象格式 `global sym:type`（TC-108…125）均已完成，
-  移出本列表。
+- `-O` 择优级别、`%pragma`，以及对象格式的 ELF bind/visibility 与
+  Mach-O `private_extern`（TC-125 登记 gap）。`default rel|abs`、`[es:di]`、
+  `incbin`、`-f bin` 多节对齐、`db`/`dw` 浮点、对象格式 `global sym:type`
+  与 `wrt ..gotpc`（TC-108…126）均已完成，移出本列表。
 
 ### D6 偏离与超集（明确保留）
 
@@ -209,7 +208,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
 以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，
-单独标出），不假装支持。状态以 2026-11-24（TC-120 收口）实测为准。
+单独标出），不假装支持。状态以 2026-11-24（TC-126 收口）实测为准。
 
 | 项 | NASM 行为 | 当前 tatum | 后续 |
 | --- | --- | --- | --- |
@@ -223,7 +222,9 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `global sym` 于 `-f bin` | 接受无类型声明、不产字节；带类型在符号定义处报错 | 已按 ADR-0086 在 `--syntax=nasm -f bin` 下接受无类型形式；默认方言仍 `AS155` | TC-122 完成；带类型在声明处即报 `AS253`（登记为 gap） |
 | `db`/`dw` 的 8/16 位浮点字面量 | `db 1.5`→`3c`、`dw 1.5`→`00 3e`（exp4/mant3 与 exp5/mant10） | 已按 ADR-0087/0088 在 `--syntax=nasm` 下支持；默认方言仍报 `AS011` | TC-123 完成；TC-124 把舍入改为 round-half-even 后中点值与 NASM 逐字节相同、矩阵 diff 归零 |
 | `-f bin` 多节对齐填充 | 按节对齐（默认 4）后拼接 | 已按 ADR-0082 对齐 | TC-118 完成，矩阵保留正例防漂移 |
-| `wrt ..gotpc` 一类 ELF 修饰 | 接受 | 未验证 | 长尾 |
+| `wrt ..gotpc` | ELF32 `R_386_GOTPC` / ELF64 `R_X86_64_GOTPC32`，PC 相对用 `R_X86_64_GOTPCREL` | 已按 ADR-0090 在 `--syntax=nasm` + `elf32`/`elf64` 下支持；默认方言仍 `PA006` | TC-126 完成，单测与 ELF32 结构对拍钉住字段/加数 |
+| `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | `AS256`（登记 gap） | 待真实语料触发再开卡 |
+| `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
 | `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 无此开关 | 长尾 |
 | `%pragma` | 预处理层伪指令 | 未实现 | 长尾 |
 
@@ -234,7 +235,8 @@ ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` �
 `-M` 依赖不含被嵌文件）、`-f bin` 无类型 `global`/`extern`（TC-122，
 ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，
 ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，
-中点值与 NASM 逐字节相同）。
+中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对
+字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）。
 
 ### 4.3 内存表达式的 NASM 口径（TC-109 顺带校准）
 

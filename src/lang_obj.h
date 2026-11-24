@@ -32,11 +32,17 @@ typedef enum {
 /* 节类型（sh_type 映射） */
 typedef enum { LANG_SEC_PROGBITS = 0, LANG_SEC_NOBITS = 1 } LangSecType;
 
-/* ELF64 x86-64 重定位类型（System V ABI） */
+/* ELF64 x86-64 重定位类型（System V ABI）。
+ * `GOTPC32`/`GOTPCREL` 对应 NASM 的 `wrt ..gotpc`（ADR-0090）：前者给出
+ * 「字段位置到 GOT 基址」的距离（非 PC 相对 32 位字段），后者是 PC 相对
+ * 上下文（rip-relative 内存、`call`/`jmp`）下的同一语义。ELF32 复用
+ * `GOTPC32` 编号，由 writer 映射成 `R_386_GOTPC`。 */
 enum {
-    LANG_R_X86_64_64    = 1,
-    LANG_R_X86_64_PC32  = 2,
-    LANG_R_X86_64_PLT32 = 4,
+    LANG_R_X86_64_64       = 1,
+    LANG_R_X86_64_PC32     = 2,
+    LANG_R_X86_64_PLT32    = 4,
+    LANG_R_X86_64_GOTPCREL = 9,
+    LANG_R_X86_64_GOTPC32  = 26,
     LANG_R_X86_64_32    = 10,
     LANG_R_X86_64_32S   = 11,
     LANG_R_X86_64_16    = 12,
@@ -240,12 +246,14 @@ enum {
     ELF32_SHDR_LEN   = 40, /* sizeof(Elf32Shdr) */
 };
 
-/* i386 重定位类型（System V ABI，gABI 表 4.9） */
+/* i386 重定位类型（System V ABI，gABI 表 4.9）。`GOTPC` 承载 `wrt ..gotpc`
+ * 的 32 位非 PC 相对语义（ADR-0090 D4）。 */
 enum {
-    LANG_R_386_32   = 1,
-    LANG_R_386_PC32 = 2,
-    LANG_R_386_16   = 20,
-    LANG_R_386_8    = 22,
+    LANG_R_386_32    = 1,
+    LANG_R_386_PC32  = 2,
+    LANG_R_386_GOTPC = 10,
+    LANG_R_386_16    = 20,
+    LANG_R_386_8     = 22,
 };
 
 typedef struct {

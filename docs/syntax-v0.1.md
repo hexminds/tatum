@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.97
+version: 0.98
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1249,15 +1249,32 @@ NASM 方言的对象格式下，`global` / `extern` 的符号列表允许每项�
 - 与 tatum 的 `type NAME KIND`（§9.5）共用同一类型声明路径；同符号
   两次不同类型仍报 `AS160`，同类型幂等。默认方言仍报 `AS156`。
 
-**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
-`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`，以及对象格式的
-ELF bind/visibility 与 Mach-O `private_extern`。
-（`db`/`dw` 浮点、对象格式 `global sym:type` 已完成，移出本列表。）
+NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..gotpc`
+（TC-126 / ADR-0090），产出与 NASM 同款的 GOT 相对重定位：
 
-覆盖（2026-11-23 TC-109 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
-独立汇编文件 **71 个全部与 NASM 逐字节相同**；67 条 NASM 写法对照里 NASM
-有效 58 条，tatum **52 条逐字节相同**，余 6 条全部登记（5 条拒收、1 条
-`-f bin` 多节对齐字节差）。
+- **非 PC 相对 32 位字段**（`dd`、`mov eax, sym`、`[abs sym]`、moffs 偏移）：
+  ELF32 发 `R_386_GOTPC`，字段写「表达式值 + 字段节内偏移」；ELF64 发
+  `R_X86_64_GOTPC32`，字段清零、同一数值进 RELA 加数。
+- **PC 相对上下文**（`call`/`jmp` 目标，以及 `[rel sym]` / `default rel` 下的
+  裸 `[sym]`）：ELF64 发 `R_X86_64_GOTPCREL`、加数 = 表达式值 − 4，左侧必须
+  是裸外部符号（常量偏移或本文件已定义符号报 `AS256`）；ELF32 报 `AS256`。
+- nasm 方言下带该修饰的无基址 `[sym]` 按 NASM 的隐式 `abs` 编码（与 tatum
+  对象格式默认 rip-relative 不同），显式 `rel` 仍走 GOTPCREL。
+- 只接受 32 位字段：`db`/`dw` 与 `mov r64, sym wrt ..gotpc` 报 `AS256`
+  ——NASM 会把这些写成「窄字段 + 32 位重定位」的坏对象，属有意偏离。
+- 特殊符号名**大小写敏感**；`..gotoff`/`..got`/`..plt`/`..sym` 与其他目标报
+  `AS256`，非 ELF 输出格式同样报 `AS256`，默认方言仍报 `PA006`。
+
+**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
+`..gotoff`/`..got`/`..plt`/`..sym` 一类其他 ELF 修饰、`-O` 择优级别、
+`%pragma`，以及对象格式的 ELF bind/visibility 与 Mach-O `private_extern`。
+（`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc` 已完成，
+移出本列表。）
+
+覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
+独立汇编文件 **71 个全部与 NASM 逐字节相同**；117 条 NASM 写法对照里 NASM
+有效 97 条，tatum **95 条逐字节相同**，余 2 条登记为 `gap:`（嵌套 `struc`、
+64 位 `es:` 段前缀），无 `diff`。
 
 ### 9.6 指令编码
 

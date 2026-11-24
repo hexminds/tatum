@@ -1055,6 +1055,71 @@ class TestNasmSyntax(TatumTestCase):
                     out[sym_name] = (info, shndx)
         return out
 
+    @staticmethod
+    def _elf_sections(data, is64):
+        """返回 (节名 -> (偏移, 大小), section headers)。"""
+        if is64:
+            shoff = struct.unpack_from("<Q", data, 0x28)[0]
+            shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x3A)
+            fmt = "<IIQQQQIIQQ"
+            symfmt = "<IBBHQQ"
+            relfmt_rela, relfmt_rel = "<QQq", "<QQ"
+        else:
+            shoff = struct.unpack_from("<I", data, 0x20)[0]
+            shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2E)
+            fmt = "<IIIIIIIIII"
+            symfmt = "<IIIBBH"
+            relfmt_rela, relfmt_rel = "<IIi", "<II"
+        shs = [struct.unpack_from(fmt, data, shoff + i * shentsize)
+               for i in range(shnum)]
+        base = shs[shstrndx][4]
+        names = {}
+        for i, sh in enumerate(shs):
+            end = data.find(b"\0", base + sh[0])
+            names[data[base + sh[0]:end].decode("utf-8", "replace")] = i
+        return shs, names, symfmt, relfmt_rela, relfmt_rel
+
+    @classmethod
+    def _elf_relocs(cls, data, is64):
+        """返回 (.text 字节, [(offset, type, symbol, addend/field)])。"""
+        shs, names, symfmt, relfmt_rela, relfmt_rel = cls._elf_sections(
+            data, is64)
+        text = b""
+        if ".text" in names:
+            sh = shs[names[".text"]]
+            text = data[sh[4]:sh[4] + sh[5]]
+        symsh = next((s for s in shs if s[1] == 2), None)
+        symnames = []
+        if symsh is not None:
+            stroff = shs[symsh[6]][4]
+            for off in range(symsh[4], symsh[4] + symsh[5],
+                             struct.calcsize(symfmt)):
+                v = struct.unpack_from(symfmt, data, off)
+                end = data.find(b"\0", stroff + v[0])
+                symnames.append(data[stroff + v[0]:end]
+                                .decode("utf-8", "replace"))
+        out = []
+        for sh in shs:
+            if sh[1] not in (4, 9):  # SHT_RELA / SHT_REL
+                continue
+            rela = sh[1] == 4
+            relfmt = relfmt_rela if rela else relfmt_rel
+            for off in range(sh[4], sh[4] + sh[5], struct.calcsize(relfmt)):
+                v = struct.unpack_from(relfmt, data, off)
+                if is64:
+                    roff, info, add = v if rela else (v[0], v[1], 0)
+                    rtype, sym = info & 0xFFFFFFFF, info >> 32
+                else:
+                    roff, info, add = v if rela else (v[0], v[1], 0)
+                    rtype, sym = info & 0xFF, info >> 8
+                if not rela:
+                    add = int.from_bytes(text[roff:roff + 4], "little",
+                                         signed=True)
+                out.append((roff, rtype,
+                            symnames[sym] if sym < len(symnames) else "",
+                            add))
+        return text, out
+
     # 默认方言下的对照：同一份源码不带 --syntax，用来钉「方言隔离」。
     TATUM = ("--syntax=tatum", "--frontend=asm")
     NASM = ("--syntax=nasm", "--frontend=asm")
@@ -1226,6 +1291,131 @@ class TestNasmSyntax(TatumTestCase):
         self.assertIn("AS156", proc.stderr)
         self.assert_fail(["bits 16", "global foo:function", "foo: db 1"],
                          "AS253")
+
+    # ---- NASM ELF wrt ..gotpc（TC-126 / ADR-0090） ----
+
+    def test_obj_wrt_gotpc_elf64(self):
+        """非 PC 用 GOTPC32，call/jmp 用 GOTPCREL；字段与加数逐项钉住。"""
+        cases = [
+            (["bits 64", "section .text", "extern sym",
+              "dd sym wrt ..gotpc"],
+             "00000000", [(0, 26, "sym", 0)]),
+            (["bits 64", "section .text", "extern sym",
+              "mov eax, sym wrt ..gotpc"],
+             "b800000000", [(1, 26, "sym", 1)]),
+            (["bits 64", "section .text", "extern sym",
+              "mov eax, [sym wrt ..gotpc]"],
+             "8b042500000000", [(3, 26, "sym", 3)]),
+            (["bits 64", "section .text", "extern sym",
+              "lea rax, [sym wrt ..gotpc]"],
+             "488d042500000000", [(4, 26, "sym", 4)]),
+            (["bits 64", "section .text", "extern sym",
+              "call sym wrt ..gotpc"],
+             "e800000000", [(1, 9, "sym", -4)]),
+            (["bits 64", "section .text", "extern sym",
+              "jmp sym wrt ..gotpc"],
+             "e900000000", [(1, 9, "sym", -4)]),
+            # 显式 `rel` 走 GOTPCREL（PC 相对上下文），与 `default rel`
+            # 下的裸 `[sym]` 同口径。
+            (["bits 64", "section .text", "extern sym",
+              "lea rax, [rel sym wrt ..gotpc]"],
+             "488d0500000000", [(3, 9, "sym", -4)]),
+            # 纯常量：NASM 接受并忽略修饰，不产生重定位。
+            (["bits 64", "section .text", "dd 5 wrt ..gotpc"],
+             "05000000", []),
+        ]
+        for lines, text, relocs in cases:
+            with self.subTest(source=lines[-1]):
+                proc, data = self._asm_obj(lines, "elf64", *self.NASM)
+                self.assertEqual(proc.returncode, 0,
+                                 "tatum 退出码 %d\nstderr:\n%s" %
+                                 (proc.returncode, proc.stderr))
+                self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+                got_text, got_relocs = self._elf_relocs(data, True)
+                self.assertEqual(got_text.hex(), text)
+                self.assertEqual(got_relocs, relocs)
+
+    def test_obj_wrt_gotpc_elf32(self):
+        """ELF32 是 REL：加数在字段里，PC 相对上下文由 NASM 拒绝。"""
+        cases = [
+            (["bits 32", "section .text", "extern sym",
+              "dd sym wrt ..gotpc"],
+             "00000000", [(0, 10, "sym", 0)]),
+            (["bits 32", "section .text", "extern sym",
+              "dd sym+4 wrt ..gotpc"],
+             "04000000", [(0, 10, "sym", 4)]),
+            (["bits 32", "section .text", "extern sym",
+              "mov eax, [sym wrt ..gotpc]"],
+             "a101000000", [(1, 10, "sym", 1)]),
+        ]
+        for lines, text, relocs in cases:
+            with self.subTest(source=lines[-1]):
+                proc, data = self._asm_obj(lines, "elf32", *self.NASM)
+                self.assertEqual(proc.returncode, 0,
+                                 "tatum 退出码 %d\nstderr:\n%s" %
+                                 (proc.returncode, proc.stderr))
+                self.assertIsNotNone(data, "没有产物\nstderr:\n%s" % proc.stderr)
+                got_text, got_relocs = self._elf_relocs(data, False)
+                self.assertEqual(got_text.hex(), text)
+                self.assertEqual(got_relocs, relocs)
+
+    def test_obj_wrt_gotpc_local_symbol(self):
+        """本文件定义的符号：重定位落节符号，加数 = 符号节内偏移 + 字段偏移。"""
+        proc, data = self._asm_obj(
+            ["bits 64", "section .text", "db 1,2,3", "sym:",
+             "dd sym wrt ..gotpc"], "elf64", *self.NASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        text, relocs = self._elf_relocs(data, True)
+        self.assertEqual(text.hex(), "01020300000000")
+        # 字段偏移 3 + 符号偏移 3 = 6（NASM 3.02 实测同值）。
+        self.assertEqual([r[:2] for r in relocs], [(3, 26)])
+        self.assertEqual(relocs[0][3], 6)
+
+        proc, data = self._asm_obj(
+            ["bits 32", "section .text", "db 1,2,3,4,5",
+             "mov eax, [sym wrt ..gotpc]", "sym:"], "elf32", *self.NASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        text, relocs = self._elf_relocs(data, False)
+        self.assertEqual(text.hex(), "0102030405a110000000")
+        self.assertEqual([r[:2] for r in relocs], [(6, 10)])
+        self.assertEqual(relocs[0][3], 0x10)  # 符号 10 + 字段 6
+
+    def test_obj_wrt_gotpc_rejected(self):
+        """非 ELF、其他特殊符号、ELF32 PC 相对与默认方言都不得静默通过。"""
+        bad = [
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..GOTPC"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..gotoff"]),
+            ("elf32", ["bits 32", "section .text", "extern sym",
+                       "call sym wrt ..gotpc"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "call sym+4 wrt ..gotpc"]),
+            ("win64", ["bits 64", "section .text", "extern sym",
+                       "dd sym wrt ..gotpc"]),
+            ("macho64", ["bits 64", "section .text", "extern sym",
+                         "dd sym wrt ..gotpc"]),
+            # 字段宽度：NASM 会把 32 位 GOTPC 重定位塞进 db/dw 或 64 位
+            # 立即数字段（坏对象），本实现只接受 32 位字段（ADR-0090 D6）。
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "db sym wrt ..gotpc"]),
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "mov rax, sym wrt ..gotpc"]),
+            # PC 相对上下文的左侧必须是裸外部符号。
+            ("elf64", ["bits 64", "section .text", "extern sym",
+                       "lea rax, [rel sym+4 wrt ..gotpc]"]),
+        ]
+        for fmt, lines in bad:
+            with self.subTest(fmt=fmt, source=lines[-1]):
+                proc, _ = self._asm_obj(lines, fmt, *self.NASM)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("AS256", proc.stderr)
+
+        proc, _ = self._asm_obj(
+            ["bits 64", "section .text", "extern sym",
+             "dd sym wrt ..gotpc"], "elf64", *self.TATUM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("PA006", proc.stderr)
 
     # ---- 指令表 ----
 

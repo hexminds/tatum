@@ -45,10 +45,10 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 773 |
-| 已打码调用点 | 773 |
+| 诊断调用点总数 | 785 |
+| 已打码调用点 | 785 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 486 |
+| 已登记码 | 487 |
 | 阶段前缀 | 11 / 11 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括
@@ -561,6 +561,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS253` | error | binary output format does not support special symbol types or common variables |
 | `AS254` | error | db/dw 浮点字面量无法解析（仅 NASM 方言的 8/16 位浮点） |
 | `AS255` | error | unsupported special symbol type in NASM global/extern declaration |
+| `AS256` | error | NASM wrt 修饰不可用：特殊符号不支持、输出格式非 ELF，或字段宽度不是 32 位 |
 
 ### SY — 符号表
 

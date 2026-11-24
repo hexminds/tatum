@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.184
+version: 0.185
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8561,3 +8561,47 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 | `test_lang_asm` checks | 8918 | 8918（不变） |
 | ADR | 88 | **89** |
 | 受控文档 / ID 引用 | 142 / 2723 | **143 / 2756** |
+
+## 2026-11-24T14:21:33+08:00 TC-126：NASM ELF `wrt ..gotpc`
+
+用户在 P16 缺口选项卡中选择「wrt ..gotpc（推荐）」。按 ADR-0054 的取证
+层级先对 NASM 3.02 实测，再写 ADR-0090 与 TC-126 卡（Confirmed）后动代码。
+
+- **取证**：`temp/gotpc/{probe,probe2,data_probe,local_probe,dump_relocs,
+  verify}.py` 逐格式、逐上下文实测。ELF32 非 PC 相对发 `R_386_GOTPC`
+  （REL，加数写字段）；ELF64 同场景发 `R_X86_64_GOTPC32`（RELA，字段 0、
+  加数 = 表达式值 + 字段节内偏移）；ELF64 的 `call`/`jmp` 与
+  `[rel sym]`/`default rel` 发 `R_X86_64_GOTPCREL`（加数 = 值 − 4）；
+  win32/win64/macho32/macho64/bin 一律当「未定义符号」拒绝；特殊符号名
+  大小写敏感。`dd 5 wrt ..gotpc` 被 NASM 静默忽略修饰；`db`/`dw`/
+  `mov r64` 也被接受，但会把 32 位重定位写进窄字段（坏对象）。
+- **红阶段**：3 个单测共 15 项与 `obj32_struct.py` 新用例全部因 `PA006`
+  失败。
+- **实现**：`lang_ast` 增加 `LANG_EXPR_WRT`（`special` + 内层表达式），
+  `asm_parse_expr()` 在 nasm 方言下识别后缀 `wrt NAME`（不碰
+  `lang_parser.c`，默认方言仍是 `PA006`）；`asm_eval`/`asm_eval_refs`/
+  `expr_has_symbol`/`first_unresolved`/`expr_refs_extern` 全部认这一支。
+  `eval_write()` 增加 `wrt` 出参并在 PC 相对上下文收口「裸外部符号」；
+  `gotpc_field()` 一处决定字段值与加数。新增内部类型
+  `LANG_R_X86_64_GOTPC32`(26)/`GOTPCREL`(9) 与 `LANG_R_386_GOTPC`(10)，
+  ELF32 writer 按 D4 映射，仍过 `reloc_add()` 唯一关口。带修饰的裸
+  `[sym]` 强制隐式绝对（NASM 的默认寻址），`default rel`/`[rel]` 仍相对。
+  新增诊断码 `AS256`。
+- **绿阶段**：`unit_tests.py` +4 项（ELF64 八种上下文、ELF32 三种、
+  本地符号加数公式、负例九条），`obj32_struct.py` +1 个用例（两侧都失败
+  的 win32/macho32 走 `expect_fail`）。最终 `verify.py` 并排比对 6 组
+  样例，除两处有意偏离外与 NASM 逐字节相同。
+- **验证**：Debug/Release CTest 各 280/280，`unit_tests.py`
+  **275/275**，三判据 117/186/71 全绿，七道门禁全绿。
+- **偏离**：`..gotoff`/`..got`/`..plt`/`..sym` 报 `AS256`（登记 gap）；
+  窄字段（`db`/`dw`/`mov r64`）拒收而 NASM 接受（ADR-0090 D6，NASM 侧
+  产出坏对象）；ELF 节符号带名字（NASM 为空名），属既有符号命名口径。
+  未提交，等待用户授权。
+
+| 指标 | TC-125 后 | TC-126 后 |
+| --- | --- | --- |
+| CTest / `unit_tests.py` | 280 / 271 | 280 / **275** |
+| 语法矩阵 / 宏矩阵 / 语料 | 117 / 186 / 71 | 117 / 186 / 71（不变） |
+| 诊断码 / 覆盖 | 486 / 773 | **487 / 785** |
+| ADR | 89 | **90** |
+| 受控文档 / ID 引用 | 143 / 2756 | **144 / 2776** |

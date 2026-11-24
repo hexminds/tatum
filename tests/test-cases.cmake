@@ -2239,9 +2239,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME obj32_struct
     GROUP "检查脚本"
-    PURPOSE "32 位三格式（elf32/win32/macho32）结构对拍：5 个用例（call+绝对寻址+数据重定位+bss、四节含本地符号与长符号名、窄字段重定位 16/8 位、符号 type 的 function/object、NASM 方言 global add:function）分别用 tatum -f elf32/-f win32/-f macho32 与 NASM 3.02 同格式产出对象文件，解析后比较四组事实——格式标识（e_machine / Machine / cputype+cpusubtype+filetype 与结构尺寸）、节的 (名字, 大小, 屏蔽重定位字段后的字节) 集合、重定位集合 (节名, 字段偏移, 归一成 abs32/pc32/abs16/abs8 的语义类型, 目标)，其中已定义目标折成「所在节 + 节内有效偏移＝符号值+字段值」、未定义目标比符号名，以及符号集合 (名字, 绑定, 所在节, 节内值)。TC-125 的 ELF32 用例还比较 st_info 类型位 0x12，macho32 两侧都拒。不比 align、节文件偏移、Mach-O 的 addr 与节 flags 的 LOC/EXT_RELOC 两位、COFF 的节 flags 与 TimeDateStamp/元符号：ELF32 的 REL 把加数写进字段、NASM 的 macho32 把 pc 相对位移写成 0−指令末尾，两者链接语义等价但字节不同（ADR-0048 D8）。win32 的 16/8 位重定位用例两侧都必须报错（ADR-0048 D5）"
+    PURPOSE "32 位三格式（elf32/win32/macho32）结构对拍：6 个用例（call+绝对寻址+数据重定位+bss、四节含本地符号与长符号名、窄字段重定位 16/8 位、符号 type 的 function/object、NASM 方言 global add:function、NASM 方言 wrt ..gotpc）分别用 tatum -f elf32/-f win32/-f macho32 与 NASM 3.02 同格式产出对象文件，解析后比较四组事实——格式标识（e_machine / Machine / cputype+cpusubtype+filetype 与结构尺寸）、节的 (名字, 大小, 屏蔽重定位字段后的字节) 集合、重定位集合 (节名, 字段偏移, 归一成 abs32/pc32/gotpc/abs16/abs8 的语义类型, 目标)，其中已定义目标折成「所在节 + 节内有效偏移＝符号值+字段值」、未定义目标比符号名，以及符号集合 (名字, 绑定, 所在节, 节内值)。TC-125 的 ELF32 用例还比较 st_info 类型位 0x12；TC-126 的用例钉住 ELF32 的 R_386_GOTPC，win32 与 macho32 两侧都拒（wrt ..gotpc 非 ELF）。不比 align、节文件偏移、Mach-O 的 addr 与节 flags 的 LOC/EXT_RELOC 两位、COFF 的节 flags 与 TimeDateStamp/元符号：ELF32 的 REL 把加数写进字段、NASM 的 macho32 把 pc 相对位移写成 0−指令末尾，两者链接语义等价但字节不同（ADR-0048 D8）。win32 的 16/8 位重定位用例两侧都必须报错（ADR-0048 D5）"
     CONDITIONS "tests/compare_nasm/obj32_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件"
-    RESULTS "通过：退出码 0，5 个用例 × 3 格式的结构与 NASM 一致；失败：某组合的格式字段、节字节或大小、重定位集合、符号集合不同，或本应报错的 win32 窄重定位意外成功，stderr 给出「用例名 / 格式」与两侧表项")
+    RESULTS "通过：退出码 0，6 个用例 × 3 格式的结构与 NASM 一致；失败：某组合的格式字段、节字节或大小、重定位集合、符号集合不同，或本应报错的 win32 窄重定位意外成功，stderr 给出「用例名 / 格式」与两侧表项")
 
 tatum_case_descr(
     NAME check_docs

@@ -26,6 +26,7 @@ typedef enum {
     LANG_EXPR_CURRENT, /* $：当前地址（仅在汇编期求值） */
     LANG_EXPR_SECBASE, /* $$：当前节的起始地址（仅在汇编期求值） */
     LANG_EXPR_CALL,   /* NAME(args)；零参调用写作 NAME() */
+    LANG_EXPR_WRT,    /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
     LANG_EXPR_UNARY,  /* 一元 + - ~ ! */
     LANG_EXPR_BINARY  /* 二元运算，u.binary.op 保存运算符原文 */
 } LangExprKind;
@@ -41,6 +42,10 @@ struct LangExpr {
             LangExpr **args;
             size_t     n_args;
         } call;
+        struct {
+            const char *special; /* 特殊符号名（借用记号池） */
+            LangExpr   *expr;
+        } wrt;
         struct {
             const char *op;
             LangExpr    *operand;

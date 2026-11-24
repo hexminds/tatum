@@ -86,9 +86,9 @@ MACHO_S_ZEROFILL = 0x1
 MACHO_ATTR_LOC_EXT = 0x300  # 只比类型/属性，忽略「有无本地/外部重定位」两位
 
 # 语义类型归一：三种格式的编号在这里对齐，宽度由类型推出
-ELF32_KINDS = {1: "abs32", 2: "pc32", 20: "abs16", 22: "abs8"}
+ELF32_KINDS = {1: "abs32", 2: "pc32", 10: "gotpc", 20: "abs16", 22: "abs8"}
 COFF_KINDS = {0x6: "abs32", 0x14: "pc32"}
-KIND_WIDTH = {"abs8": 1, "abs16": 2, "abs32": 4, "pc32": 4}
+KIND_WIDTH = {"abs8": 1, "abs16": 2, "abs32": 4, "pc32": 4, "gotpc": 4}
 
 # 每个用例：name / src（tatum 侧，三种格式共用）/ 可选 nasm 侧逐格式源
 # / 可选 nasm_default（只给 nasm 用的源）/ 可选 expect_fail（格式集合）
@@ -178,6 +178,17 @@ CASES: list[dict] = [
         "tatum_extra": ["--syntax=nasm"],
         "compare_symtype": True,
         "expect_fail": {"macho32"},
+    },
+    {
+        # TC-126 / ADR-0090：ELF32 非 PC 上下文挂 R_386_GOTPC；
+        # win32 与 macho32 都把 ..gotpc 当未定义符号拒绝。
+        "name": "wrt ..gotpc（nasm 方言）",
+        "src": "extern sym\n"
+               "section .text\n"
+               "    dd sym wrt ..gotpc\n"
+               "    mov eax, [sym wrt ..gotpc]\n",
+        "tatum_extra": ["--syntax=nasm"],
+        "expect_fail": {"win32", "macho32"},
     },
 ]
 

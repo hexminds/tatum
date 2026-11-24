@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 1.96
+version: 1.97
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -510,6 +510,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+88. **2026-11-24 NASM ELF `wrt ..gotpc`（TC-126 / ADR-0090）**：
+    在 `--syntax=nasm` + `elf32`/`elf64` 下接受后缀修饰 `expr wrt ..gotpc`。
+    非 PC 相对 32 位字段（`dd`、`mov imm`、`[abs]`、moffs）发 `R_386_GOTPC`
+    （ELF32，加数写字段）/ `R_X86_64_GOTPC32`（ELF64，加数进 RELA），
+    加数 = 表达式值 + 字段节内偏移；ELF64 的 `call`/`jmp` 与 `rel` 内存发
+    `R_X86_64_GOTPCREL`（加数 = 表达式值 − 4），左侧必须是裸外部符号。
+    带修饰的裸 `[sym]` 按 NASM 的隐式 `abs` 编码，`default rel` 仍走
+    GOTPCREL。非 ELF 格式、其他 `wrt` 特殊符号、ELF32 PC 相对与窄字段
+    （`db`/`dw`/`mov r64`）报 `AS256`；默认方言仍 `PA006`。ELF32 结构对拍
+    与 ELF64 单测（节字节 + 重定位四元组）全部与 NASM 一致。诊断码
+    **486 → 487**、覆盖 **773 → 785**、ADR **89 → 90**、受控文档
+    **143 → 144**、`unit_tests.py` **271 → 275**。CTest 仍 **280**；
+    语法矩阵保持 117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条
+    （183 same）、语料 71/71。
 87. **2026-11-24 对象格式 `global sym:type`（TC-125 / ADR-0089）**：
     在 `--syntax=nasm` + 对象格式下接受 `global`/`extern` 的 `:type`
     后缀；ELF 收 function/data/object/notype，COFF 只收 function，
@@ -2827,7 +2841,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
 | gather/scatter 的掩码可省略 | 与 NASM 一致（省略时 `EVEX.aaa=0`），SDM 视为非法编码；取字节一致优先，已在 `syntax` §9.7 注明 | 行为已定 |
 | FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
-| NASM 方言未支持项 | `wrt ..gotpc`、`-O`、`%pragma`，对象格式 ELF bind/visibility 与 Mach-O `private_extern`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 为登记偏离；对象格式 `global sym:type` 已由 TC-125 落地（未定义符号仍按既有 `AS162`/`AS164` 拒绝）；`db`/`dw` 浮点中点值已由 TC-124 对齐；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
+| NASM 方言未支持项 | `-O`、`%pragma`，`..gotoff`/`..got`/`..plt`/`..sym` 一族 `wrt` 修饰，对象格式 ELF bind/visibility 与 Mach-O `private_extern`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 为登记偏离；对象格式 `global sym:type` 已由 TC-125、`wrt ..gotpc` 已由 TC-126 落地（GOTPC 的窄字段按 ADR-0090 D6 有意拒收）；`db`/`dw` 浮点中点值已由 TC-124 对齐；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | 3 行的源报第 6 行：流水线恒开 `%line` 标记，`LangSrcMap` 只给清单用、诊断路径不查表。不影响产物与退出码 | 修复要动诊断出口（`file`/`line`/`chain` 三者都换）并复核全量 golden，单独开卡 |
 | 词法 DFA 计划 4 条 deferred minors | 见计划文档末尾「实施记录」 | 择机修复 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
@@ -2873,14 +2887,14 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 > `unset PYTHONPATH`（详见 `docs/09-operations.md` §3 与 `.ai/bug-log.md`
 > BUG-001~003）。
 
-## 关键数字（2026-11-23）
+## 关键数字（2026-11-24）
 
 | 指标 | 数值 |
 | --- | --- |
 | `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **280**（Debug/Release 均全通过；单元测试 17 个 + Python 黑盒 271 条 + 对拍/检查脚本） |
+| CTest 用例 | **280**（Debug/Release 均全通过；单元测试 17 个 + Python 黑盒 275 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |

@@ -531,6 +531,10 @@ static bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
     case LANG_EXPR_CALL:
         return eval_call(ex, e, scope, out);
 
+    case LANG_EXPR_WRT:
+        return exec_fail(ex, e->line, e->col, "EX022",
+                         "'wrt' modifier is only available in the assembler");
+
     case LANG_EXPR_UNARY: {
         int64_t v;
         if (!eval_expr(ex, e->u.unary.operand, scope, &v)) {

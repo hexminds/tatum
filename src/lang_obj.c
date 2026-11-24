@@ -461,6 +461,10 @@ static uint32_t elf32_reloc_type(uint32_t type) {
     case LANG_R_X86_64_PC32:
     case LANG_R_X86_64_PLT32:
         return LANG_R_386_PC32;
+    case LANG_R_X86_64_GOTPC32:
+        /* `wrt ..gotpc` 的非 PC 相对形态（ADR-0090 D4）。GOTPCREL 没有
+         * 32 位对应类型，发射阶段已在 PC 相对上下文拒收。 */
+        return LANG_R_386_GOTPC;
     case LANG_R_X86_64_16:
         return LANG_R_386_16;
     case LANG_R_X86_64_8:
