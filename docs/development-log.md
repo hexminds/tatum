@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.179
+version: 0.180
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8388,3 +8388,37 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `test_lang_asm` checks | 8813 | **8835** |
 | ADR | 83 | **84** |
 | 受控文档 | 137 | **138** |
+
+## 2026-11-24T10:17:12+08:00 TC-121：NASM `incbin` 落地
+
+用户「请继续执行任务」；按 roadmap §12 P16 的缺口优先级在 TC-120 后接
+`incbin`。先写矩阵用例并跑红阶段（8 条正例 `tatum_err`），再实现。
+
+- **取证**：NASM 3.02 的 `asm/assemble.c` `I_INCBIN` 分支、`asm/parser.c`
+  的 `critical` 求值、`macros/standard.mac` 的 `%imacro incbin`；本地 18 条
+  逐字节探针覆盖 skip/count 夹取、`times`、表达式、`-I` 搜索与负例。
+- **实现**：只在 `--syntax=nasm` 下接受；`Asm` / `LangAsmOptions` 各加
+  `-I` 搜索目录并在 `asm_init()` / `relax_step()` / `lang_run.c` 两处构造
+  中接线；新增 `asm_incbin()` 复用 `split_operands()` / `decode_quoted()` /
+  `lang_parse_expr_tokens()` / `first_unresolved()` / `asm_eval()`，第一趟
+  算长度、第二趟读字节；`first_unresolved()` 同时认 NASM `equ` 常量。
+  `%ifdirective incbin` 随 `ASM_DIR_NAMES[]` 转 1。
+- **诊断**：新增 `AS250`（语法）、`AS251`（布局期不可求值/负数）、
+  `AS252`（打不开或读不出）；生成物 `diag_codes_table.h` 与
+  `docs/diagnostics.md` 由脚本重生成。
+- **测试**：语法矩阵 89 → **101 条**（nasm 通过 83、逐字节相同 80、
+  `EXPECT` 不符 0、`gap` 4 → 3）；`test_lang_asm` 8835 → **8862 checks**；
+  `nasm_macro_matrix` 183 same、`nasm_corpus_syntax` 71/71 不退化。
+- **验证**：Debug CTest 280/280、七道文档门禁全绿；`unit_tests.py`、
+  Release 全量待下一轮双配置命令确认。
+- **偏离**：汇编层读文件不经 `%pathsearch`/`%depend`，`-M` 不含被嵌文件；
+  相对路径按进程 CWD 解析（ADR-0085 D8 登记）。
+
+| 指标 | TC-120 后 | TC-121 后 |
+| --- | --- | --- |
+| 语法矩阵 | 89 条 72 same / 0 diff / 4 gap | **101 条 80 same / 0 diff / 3 gap** |
+| `gap` 登记 | 4 | **3**（`incbin` 转 same） |
+| 诊断码 / 覆盖 | 480 / 757 | **483 / 767** |
+| `test_lang_asm` checks | 8835 | **8862** |
+| ADR | 84 | **85** |
+| 受控文档 | 138 | **139** |

@@ -55,6 +55,10 @@ typedef struct {
     /* 非 0：按 NASM 方言汇编（ADR-0074 D3）——`equ`、`section .name align=N`、
      * 裸内存默认 byte、`align` 默认填 0x90、`d16` 取模式默认宽度。 */
     int          nasm;
+    /* `incbin` 的文件搜索目录（ADR-0085 D4）：先按字面路径找，再依次
+     * 尝试这些目录。借用 TatumOptions 的数组，调用方保证生命周期。 */
+    const char *const *include_dirs;
+    int          n_include_dirs;
     /* 输出格式：LANG_FMT_BIN（默认）或 LANG_FMT_ELF64。 */
     LangAsmFormat format;
     /* 非 NULL 时：成功汇编后把清单（listing）文本追加到该缓冲区。

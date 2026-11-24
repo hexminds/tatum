@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.92
+version: 0.93
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1223,7 +1223,12 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 `%{A:B}` 范围、`%+N`/`%-N` 条件码与 `%unimacro` 也已对齐（5.6 节，
 ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
 
-**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：`incbin`、
+NASM 方言下 `incbin "file"[, skip[, count]]` 把外部文件的字节原样写入
+当前节（TC-121 / ADR-0085）：skip/count 必须在布局期可求值且非负，
+count 夹到文件剩余长度；路径先按字面找、再查 `-I` 目录。默认方言仍
+报 `AS121`。嵌入的文件不进 `-M` 依赖列表（已登记偏离）。
+
+**尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
 `global sym:function`（对象格式）、
 `wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`、`db`/`dw` 的
 8/16 位浮点字面量。

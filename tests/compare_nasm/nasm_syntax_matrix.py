@@ -52,7 +52,20 @@ CASES = [
     ('bare-mem-reg', 'bits 32\nmov [eax], ebx\n'),
     ('equ-const', 'bits 16\nfoo equ 5\ndb foo\n'),
     ('equ-res', 'bits 16\nfoo equ 0x1234\ndw foo\n'),
+    # TC-121 / ADR-0085：incbin 的 skip / count 口径（payload.bin = 00 01 02 03）。
     ('incbin', 'bits 16\nincbin "payload.bin"\n'),
+    ('incbin-skip', 'bits 16\nincbin "payload.bin", 1\n'),
+    ('incbin-skip-count', 'bits 16\nincbin "payload.bin", 1, 2\n'),
+    ('incbin-count-zero', 'bits 16\nincbin "payload.bin", 0, 0\n'),
+    ('incbin-skip-eof', 'bits 16\nincbin "payload.bin", 99\n'),
+    ('incbin-count-over', 'bits 16\nincbin "payload.bin", 2, 99\n'),
+    ('incbin-expr', 'bits 16\nX equ 2\nincbin "payload.bin", X, X+1\n'),
+    ('incbin-times', 'bits 16\ntimes 2 incbin "payload.bin", 1, 3\n'),
+    ('incbin-missing', 'bits 16\nincbin "missing.bin"\n'),
+    ('incbin-no-arg', 'bits 16\nincbin\n'),
+    ('incbin-non-string', 'bits 16\nincbin 123\n'),
+    ('incbin-second-str', 'bits 16\nincbin "payload.bin", "x"\n'),
+    ('incbin-four-args', 'bits 16\nincbin "payload.bin", 1, 2, 3\n'),
     ('dq-float', 'bits 64\ndq 1.5\n'),
     ('dd-float', 'bits 32\ndd 1.5, -2.613125929752753055713286\n'),
     ('dw-string', 'bits 16\ndw "hi"\n'),
@@ -151,7 +164,13 @@ EXPECT = {
     'colon-equals': 'nasm_err',
     'rel-address': 'gap:global 于 -f bin 要求对象格式（AS155）',
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
-    'incbin': 'gap:incbin 未实现',
+    # incbin 的所有负例 NASM 自己就拒绝（宏参数个数、%pathsearch 文件名、
+    # skip/count 非数值），两侧都报错，登记 nasm_err 而非 gap。
+    'incbin-missing': 'nasm_err',
+    'incbin-no-arg': 'nasm_err',
+    'incbin-non-string': 'nasm_err',
+    'incbin-second-str': 'nasm_err',
+    'incbin-four-args': 'nasm_err',
     # 64 位下 NASM 照发 es:/cs:/ss:/ds: 前缀（硬件忽略），tatum 按
     # ADR-0031 D5 报 AS056；fs/gs 两侧逐字节相同，不登记。
     'brackets-seg-64-es': 'gap:64 位 es:/cs:/ss:/ds: 前缀 tatum 拒绝（AS056）',

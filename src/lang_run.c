@@ -121,6 +121,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
         aopt.max_rep = opt ? opt->max_rep : 0;
         aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+        /* `incbin` 与 `%include` 共用 -I 搜索目录（ADR-0085 D4）。 */
+        aopt.include_dirs = opt ? opt->include_dirs : NULL;
+        aopt.n_include_dirs = opt ? opt->n_include_dirs : 0;
         switch (opt ? opt->format : TATUM_FORMAT_BIN) {
         case TATUM_FORMAT_ELF64:
             aopt.format = LANG_FMT_ELF64;

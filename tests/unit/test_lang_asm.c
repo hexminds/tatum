@@ -17,7 +17,17 @@
 #include "lang_parser.h"
 #include "strutil.h"
 
+#include <stdio.h>
 #include <string.h>
+#ifdef _MSC_VER
+#include <direct.h>
+#define TATUM_TEST_MKDIR(d) _mkdir(d)
+#define TATUM_TEST_RMDIR(d) _rmdir(d)
+#else
+#include <sys/stat.h>
+#define TATUM_TEST_MKDIR(d) mkdir(d, 0700)
+#define TATUM_TEST_RMDIR(d) rmdir(d)
+#endif
 
 /* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
 static LangPool *g_pool;
@@ -15899,6 +15909,113 @@ static void run_tests(void) {
     asm_fail_msg("bits 64\npaddb xmm0, ymm1\n",
                  "operand 2 of 'paddb' must be a xmm register\n");
     asm_fail_msg("bits 64\nshl al, ch\n", "must be 'cl'\n");
+
+    /* ---------------- TC-121 / ADR-0085：NASM incbin ----------------
+     * 判据是与 NASM 3.02 逐字节相同；这里另外钉住方言隔离、-I 搜索与
+     * 语法/文件负例。伴生文件写在 CWD（ctest 的工作目录可写），退出前删。 */
+    {
+        const char *payload = "tatum_incbin_payload.bin";
+        FILE *f = fopen(payload, "wb");
+        CHECK(f != NULL);
+        if (f) {
+            unsigned char bytes[16];
+            for (int i = 0; i < 16; i++) {
+                bytes[i] = (unsigned char)i;
+            }
+            CHECK(fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes);
+            fclose(f);
+
+            LangAsmOptions nopt;
+            SBuf bin;
+            memset(&nopt, 0, sizeof nopt);
+            nopt.nasm = 1;
+
+            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\"\n",
+                              &nopt, &bin));
+            CHECK(bin.len == 16);
+            CHECK(memcmp(bin.data, bytes, 16) == 0);
+            sbuf_free(&bin);
+
+            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2\n",
+                              &nopt, &bin));
+            CHECK(bin.len == 2);
+            CHECK(bin.data[0] == 1 && bin.data[1] == 2);
+            sbuf_free(&bin);
+
+            CHECK(asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 15, 99\n",
+                              &nopt, &bin));
+            CHECK(bin.len == 1 && bin.data[0] == 15);
+            sbuf_free(&bin);
+
+            CHECK(asm_src_opt("bits 16\nX equ 2\n"
+                              "incbin \"tatum_incbin_payload.bin\", X, X+1\n",
+                              &nopt, &bin));
+            CHECK(bin.len == 3);
+            CHECK(bin.data[0] == 2 && bin.data[1] == 3 && bin.data[2] == 4);
+            sbuf_free(&bin);
+
+            CHECK(asm_src_opt("bits 16\ntimes 2 incbin "
+                              "\"tatum_incbin_payload.bin\", 1, 3\n",
+                              &nopt, &bin));
+            CHECK(bin.len == 6);
+            CHECK(memcmp(bin.data, bytes + 1, 3) == 0);
+            CHECK(memcmp(bin.data + 3, bytes + 1, 3) == 0);
+            sbuf_free(&bin);
+
+            /* -I 搜索：字面路径不存在时回退到 include 目录。 */
+            const char *sub = "tatum_incbin_dir";
+            const char *alt = "tatum_incbin_dir/alt.bin";
+            {
+                FILE *probe = fopen(alt, "rb");
+                if (probe) {
+                    fclose(probe);
+                } else {
+                    (void)TATUM_TEST_MKDIR(sub);
+                }
+            }
+            FILE *g = fopen(alt, "wb");
+            CHECK(g != NULL);
+            if (g) {
+                fputc(0xAA, g);
+                fputc(0xBB, g);
+                fclose(g);
+                const char *dirs[1] = { sub };
+                nopt.include_dirs = dirs;
+                nopt.n_include_dirs = 1;
+                CHECK(asm_src_opt("bits 16\nincbin \"alt.bin\"\n",
+                                  &nopt, &bin));
+                CHECK(bin.len == 2);
+                CHECK((unsigned char)bin.data[0] == 0xAA &&
+                      (unsigned char)bin.data[1] == 0xBB);
+                sbuf_free(&bin);
+                nopt.include_dirs = NULL;
+                nopt.n_include_dirs = 0;
+                remove(alt);
+                (void)TATUM_TEST_RMDIR(sub);
+            }
+
+            /* 默认方言不开 incbin；语法与文件负例都必须失败。 */
+            LangAsmOptions topt;
+            memset(&topt, 0, sizeof topt);
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\"\n",
+                               &topt, &bin));
+            sbuf_free(&bin);
+            CHECK(!asm_src_opt("bits 16\nincbin\n", &nopt, &bin));
+            sbuf_free(&bin);
+            CHECK(!asm_src_opt("bits 16\nincbin 123\n", &nopt, &bin));
+            sbuf_free(&bin);
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", 1, 2, 3\n",
+                               &nopt, &bin));
+            sbuf_free(&bin);
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_missing.bin\"\n",
+                               &nopt, &bin));
+            sbuf_free(&bin);
+            CHECK(!asm_src_opt("bits 16\nincbin \"tatum_incbin_payload.bin\", -1\n",
+                               &nopt, &bin));
+            sbuf_free(&bin);
+            remove(payload);
+        }
+    }
 
     lang_pool_free(g_pool);
     g_pool = NULL;

@@ -185,6 +185,9 @@ typedef struct {
                              * `align` 默认填充与 `d16` 的模式默认。 */
     int         default_mode; /* NASM `default rel|abs`：-1 未声明、
                                * 0 abs、1 rel（ADR-0083 D2） */
+    /* `incbin` 的文件搜索目录（ADR-0085 D4），借用调用方数组。 */
+    const char *const *include_dirs;
+    int         n_include_dirs;
 
     /* NASM `struc` 一族（TC-109 / ADR-0074 D8）：绝对偏移定义上下文。
      * NASM 用 `[absolute N]` 实现，tatum 没有绝对段，改用已有的 equ 常量表
@@ -523,6 +526,10 @@ static int label_name_operand_word(const char *name);
  * 之后，操作数解析（早于它）要用，故在此前置声明。 */
 static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col);
 
+/* 定义在本文件后半段（asm_times 附近）；incbin 的 skip/count 也要在布局期
+ * 查未决符号，故提前声明。 */
+static const char *first_unresolved(const Asm *a, const LangExpr *e);
+
 /* NASM 允许省略标签冒号（`名字 指令/伪指令`）。判据反着写：只有**后一个
  * 记号是已知语句头**时，前一个裸标识符才算标签——这样 `mov eax, ebx`
  * 的 `mov` 不会被误当标签。只认语句头，不去枚举「所有非语句头的名字」。 */
@@ -534,7 +541,7 @@ static bool nasm_opens_stmt(const LangTok *t) {
     static const char *const dirs[] = {
         "times", "global", "extern", "type", "org", "section", "align", "alignb",
         "sectalign", "bits", "cpu", "db", "dw", "dd", "dq", "dt", "ddq", "do",
-        "dy", "dz", "resb",
+        "dy", "dz", "incbin", "resb",
         "resw", "resd", "resq", "rest", "resdq", "reso", "resy", "resz",
         "float", "double", "default", "common", "absolute", "group", "static",
         "struc", "endstruc", "istruc", "iend", "at",
@@ -7860,6 +7867,159 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     return ok;
 }
 
+/* `incbin "file"[, skip[, count]]`（TC-121 / ADR-0085，仅 NASM 方言）。
+ *
+ * 与 NASM 的 I_INCBIN 不同，这里在汇编层直接读文件：预处理器已经把源文件
+ * 展开完了，`--frontend=lang` 的输入可能根本没走过 %pathsearch。skip/count
+ * 必须在布局期求值（NASM 也把它们标成 critical），第一趟只算长度、第二趟
+ * 才读字节。文件先按字面路径找，再依次试 -I 目录；-M 依赖表不含被嵌文件
+ * （ADR-0085 D8 的登记偏离）。 */
+static bool asm_incbin(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body >= s->n) {
+        diag_error_c_at("AS250", a->file, s->line, s->col,
+                        "incbin requires a quoted file name");
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t count = 0;
+    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
+                        &count)) {
+        return false;
+    }
+    bool ok = true;
+    if (count < 1 || count > 3) {
+        diag_error_c_at("AS250", a->file, s->line, s->col,
+                        "incbin takes a file name and at most two numbers");
+        ok = false;
+        goto done_slices;
+    }
+    const LangTok *fn = &s->v[slices[0].start];
+    if (slices[0].len != 1 || fn->kind != LANG_TOK_STRING) {
+        diag_error_c_at("AS250", a->file, fn->line, fn->col,
+                        "incbin expects a quoted file name");
+        ok = false;
+        goto done_slices;
+    }
+    unsigned char *raw = NULL;
+    size_t raw_n = 0;
+    char quote = 0;
+    if (!decode_quoted(a, fn, &raw, &raw_n, &quote)) {
+        ok = false;
+        goto done_slices;
+    }
+    if (!raw_n || memchr(raw, 0, raw_n)) {
+        free(raw);
+        diag_error_c_at("AS250", a->file, fn->line, fn->col,
+                        "incbin file name must be a non-empty string "
+                        "without NUL bytes");
+        ok = false;
+        goto done_slices;
+    }
+    char *name = (char *)xmalloc(raw_n + 1);
+    memcpy(name, raw, raw_n);
+    name[raw_n] = '\0';
+    free(raw);
+
+    int64_t skip = 0;
+    int64_t want = -1;
+    for (size_t k = 1; ok && k < count; k++) {
+        LangExpr *e = NULL;
+        if (!lang_parse_expr_tokens(a->file, s->v + slices[k].start,
+                                    slices[k].len, &e)) {
+            ok = false;
+            break;
+        }
+        const char *bad = first_unresolved(a, e);
+        if (bad) {
+            diag_error_c_at("AS251", a->file, e->line, e->col,
+                            "incbin skip/count must be computable at layout "
+                            "time; '%s' is not defined yet", bad);
+            ok = false;
+        } else {
+            int64_t v = 0;
+            if (!asm_eval(a, e, &v, REF_ACC_ADDR)) {
+                ok = false;
+            } else if (v < 0) {
+                diag_error_c_at("AS251", a->file, e->line, e->col,
+                                "incbin skip/count cannot be negative (%lld)",
+                                (long long)v);
+                ok = false;
+            } else if (k == 1) {
+                skip = v;
+            } else {
+                want = v;
+            }
+        }
+        lang_expr_free(e);
+    }
+
+    FILE *f = NULL;
+    if (ok) {
+        f = fopen(name, "rb");
+        for (int i = 0; !f && i < a->n_include_dirs; i++) {
+            size_t len = strlen(a->include_dirs[i]) + 1 + raw_n + 1;
+            char  *cand = (char *)xmalloc(len);
+            snprintf(cand, len, "%s/%s", a->include_dirs[i], name);
+            f = fopen(cand, "rb");
+            free(cand);
+        }
+        if (!f) {
+            diag_error_c_at("AS252", a->file, fn->line, fn->col,
+                            "cannot open incbin file '%s'", name);
+            ok = false;
+        }
+    }
+    free(name);
+
+    if (ok) {
+        if (fseek(f, 0, SEEK_END) != 0) {
+            diag_error_c_at("AS252", a->file, fn->line, fn->col,
+                            "cannot determine size of incbin file");
+            ok = false;
+        } else {
+            long whole = ftell(f);
+            if (whole < 0) {
+                diag_error_c_at("AS252", a->file, fn->line, fn->col,
+                                "cannot determine size of incbin file");
+                ok = false;
+            } else {
+                uint64_t len = 0;
+                if (skip < (int64_t)whole) {
+                    uint64_t avail = (uint64_t)whole - (uint64_t)skip;
+                    len = (want >= 0 && (uint64_t)want < avail)
+                              ? (uint64_t)want
+                              : avail;
+                }
+                int sec = sec_current(a);
+                if (!check_nobits_write(a, fn->line, fn->col)) {
+                    ok = false;
+                } else {
+                    if (a->pass == 1) {
+                        a->secs[sec].size += len;
+                    } else if (len > 0) {
+                        unsigned char *buf = (unsigned char *)xmalloc((size_t)len);
+                        if (fseek(f, (long)skip, SEEK_SET) != 0 ||
+                            fread(buf, 1, (size_t)len, f) != len) {
+                            diag_error_c_at("AS252", a->file, fn->line, fn->col,
+                                            "cannot read incbin file");
+                            ok = false;
+                        } else {
+                            sbuf_putn(&a->secs[sec].bytes, (const char *)buf,
+                                      (size_t)len);
+                        }
+                        free(buf);
+                    }
+                }
+            }
+        }
+        fclose(f);
+    }
+
+done_slices:
+    free(slices);
+    return ok;
+}
+
 /* resb/resw/resd/resq：预留指定数量的零字节；数量必须是第一趟可确定
  * 的常量表达式（不含符号与 $）。 */
 static int res_width(const char *head) {
@@ -8560,7 +8720,8 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
 static void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
                      LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm) {
+                     int nasm, const char *const *include_dirs,
+                     int n_include_dirs) {
     a->file = file;
     a->pool = pool;
     a->secs = NULL;
@@ -8588,6 +8749,8 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->max_rep = max_rep > 0 ? max_rep : TATUM_DEFAULT_MAX_REP;
     a->nasm = nasm;
     a->default_mode = -1;
+    a->include_dirs = include_dirs;
+    a->n_include_dirs = n_include_dirs;
     /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
      * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
     a->bits = lang_fmt_is_obj32(format) ? 32 : 64;
@@ -8942,8 +9105,15 @@ static uint64_t stmt_pos(const Asm *a, int sec);
  * 前移还是改成常量。 */
 static const char *first_unresolved(const Asm *a, const LangExpr *e) {
     switch (e->kind) {
-    case LANG_EXPR_IDENT:
-        return lang_symtab_find(&a->syms, e->u.text) ? NULL : e->u.text;
+    case LANG_EXPR_IDENT: {
+        /* NASM 的 `equ` 常量存在独立表里，但同样是布局期可求值的纯数值
+         * （ADR-0085 D3；`times` 也受益）。 */
+        int64_t dummy = 0;
+        return lang_symtab_find(&a->syms, e->u.text) ||
+                       asm_equ_find(a, e->u.text, &dummy)
+                   ? NULL
+                   : e->u.text;
+    }
     case LANG_EXPR_UNARY:
         return first_unresolved(a, e->u.unary.operand);
     case LANG_EXPR_BINARY: {
@@ -9344,6 +9514,7 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         (is_data_directive(head->text) ||
          strcasecmp(head->text, "float") == 0 ||
          strcasecmp(head->text, "double") == 0 ||
+         strcasecmp(head->text, "incbin") == 0 ||
          strcasecmp(head->text, "align") == 0)) {
         diag_error_c_at("AS247", a->file, s->line, s->col,
                         "'%s' cannot emit bytes inside a struc definition",
@@ -9384,6 +9555,13 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (strcasecmp(head->text, "double") == 0) {
         bool ok2 = asm_float_data(a, s, body + 1, 8, "double");
+        a->cur_kind = LST_KIND_DATA;
+        a->seen_stmt = true;
+        return ok2;
+    }
+    /* ADR-0085 D1：incbin 只在 NASM 方言开放；默认方言仍报 AS121。 */
+    if (a->nasm && strcasecmp(head->text, "incbin") == 0) {
+        bool ok2 = asm_incbin(a, s, body + 1);
         a->cur_kind = LST_KIND_DATA;
         a->seen_stmt = true;
         return ok2;
@@ -10288,9 +10466,11 @@ static LstRec *list_new(size_t nstmt) {
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
                        int *branch_near, bool *failed_stmt,
                        LangAsmFormat format, int number_overflow, int max_rep,
-                       int nasm, bool want_list, bool *changed, Asm *out) {
+                       int nasm, const char *const *include_dirs,
+                       int n_include_dirs, bool want_list, bool *changed,
+                       Asm *out) {
     asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow,
-             max_rep, nasm);
+             max_rep, nasm, include_dirs, n_include_dirs);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -10386,6 +10566,9 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     int           max_rep_opt = opt ? opt->max_rep : 0;
     /* NASM 方言（ADR-0074 D3）：只改 equ/section/裸内存/align/d16 的语义。 */
     int           nasm_opt = opt ? opt->nasm : 0;
+    /* `incbin` 的搜索目录（ADR-0085 D4），借用调用方数组。 */
+    const char *const *incdirs = opt ? opt->include_dirs : NULL;
+    int           n_incdirs = opt ? opt->n_include_dirs : 0;
     SBuf         *listing = opt ? opt->listing : NULL;
     LangAsmSpans *spans = opt ? opt->spans : NULL;
     /* 清单与逐语句字节共用同一份布局记录：任一方需要就打开收集。 */
@@ -10412,8 +10595,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             Asm      cur;
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
-                            overflow, max_rep_opt, nasm_opt, want_list,
-                            &changed, &cur)) {
+                            overflow, max_rep_opt, nasm_opt, incdirs, n_incdirs,
+                            want_list, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -10440,7 +10623,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
         asm_init(&a, file, pool, relax ? branch_near : NULL, failed_stmt,
-                 format, overflow, max_rep_opt, nasm_opt);
+                 format, overflow, max_rep_opt, nasm_opt, incdirs, n_incdirs);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);
