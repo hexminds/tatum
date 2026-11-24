@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.182
+version: 0.183
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8486,3 +8486,38 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `test_lang_asm` checks | 8877 | **8909** |
 | ADR | 86 | **87** |
 | 受控文档 | 140 | **141** |
+
+## 2026-11-24T11:32:53+08:00 TC-124：`db`/`dw` 舍入改 round-half-even
+
+TC-123 收口期 ADR-0087 §8 的全枚举取证发现 ties-down 与 NASM 的
+round-half-even 在中点值上系统性差异；用户在选项卡明确要求「直接采用
+round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
+
+- **取证**：NASM `asm/floats.c` 的 `ieee_round()` 在默认 `FLOAT_RC_NEAR`
+  下是 ties-to-even；上界扫描确认 `65520.0`（maxfinite 与 Inf 的中点）
+  clamp 到 `0x7bff`，`65520.5` 才写 Inf。112 条矩阵样本模拟：纯 tie-even
+  会让 2 条中点 `diff:` 转 `same`，但会让 65520.0 回归——故 D2 的
+  「上界中点不进位」是必需的。
+- **红阶段**：矩阵把 tie1/tie2 的 `EXPECT` 从 `diff:` 改为 `same`，新增
+  `dw-float-boundary`；当前 ties-down 实现报 2 条 `bytes_diff`。
+- **实现**：`nasm_small_float_bits()` 规格化与非规格化两处改
+  `rem > 0.5 || (rem == 0.5 && 保留位奇)` 进位；tie-even 进位抵达上界且
+  `absd < 2^(bias+1)` 时不进位（D2 clamp）。诊断码不变。
+- **绿阶段**：float filter 12 条全 same；全量语法矩阵 **117 条 95 same /
+  0 diff / 2 gap**（原 2 diff 归零，新增 1 条上界用例）；
+  `test_lang_asm` 8909 → **8918 checks**。
+- **验证**：Debug/Release CTest 各 279/279（排除受会话级删除配额影响的
+  `unit_python`），`unit_tests.py` 均 268/268，三判据 117/186/71 全绿，
+  七道门禁全绿；`dd`/`dq` 与 float/double golden 零退化。
+- **偏离**：全枚举 10240 二进制中点里 tie-even 仍与 NASM 有极少数双精度
+  边界差异（NASM 两段舍入不可单次复现）；不影响矩阵与现实十进制写法，
+  ADR-0088 §2.3 记录，未达方案 B 移植门槛。
+
+| 指标 | TC-123 后 | TC-124 后 |
+| --- | --- | --- |
+| 语法矩阵 | 116 条 92 same / 2 diff / 2 gap | **117 条 95 same / 0 diff / 2 gap** |
+| `diff` 登记 | 2（dw 中点） | **0** |
+| 诊断码 / 覆盖 | 485 / 771 | 485 / 771（不变） |
+| `test_lang_asm` checks | 8909 | **8918** |
+| ADR | 87 | **88** |
+| 受控文档 | 141 | **142** |

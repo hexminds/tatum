@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.84
+version: 0.85
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -671,8 +671,9 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     `-I` 回退搜索，skip/count 布局期求值且非负，`%ifdirective incbin`
     转 1；`-M` 不含被嵌文件是登记偏离；    TC-122 / ADR-0086 补 `-f bin`
     无类型 `global`/`extern`（默认方言仍 `AS155`，带类型报 `AS253`）；
-    TC-123 / ADR-0087 补 `db`/`dw` 的 8/16 位浮点（两个 dw 中点值以
-    `diff:` 登记）。
+    TC-123 / ADR-0087 补 `db`/`dw` 的 8/16 位浮点；TC-124 / ADR-0088
+    把舍入改为 round-half-even（上界中点 clamp 到 maxfinite），中点值与
+    NASM 逐字节相同、矩阵 diff 归零。
   - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`global sym:function`
     于对象格式、`wrt ..gotpc`、`-O` 级别、`%pragma`。64 位 `es:`/`cs:`/
     `ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5），矩阵登记为 `gap`；

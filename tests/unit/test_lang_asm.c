@@ -16121,6 +16121,29 @@ static void run_tests(void) {
               (unsigned char)bin.data[7] == 0x7c);
         sbuf_free(&bin);
 
+        /* TC-124 / ADR-0088：round-half-even——两个中点值进位到偶数尾数，
+         * 与 NASM 逐字节相同（旧 ties-down 为 0x3c03 / 0x3801）。 */
+        CHECK(asm_src_opt("bits 16\ndw 1.00341796875, 0.500732421875\n",
+                          &nopt, &bin));
+        CHECK(bin.len == 4);
+        CHECK((unsigned char)bin.data[0] == 0x04 &&
+              (unsigned char)bin.data[1] == 0x3c);
+        CHECK((unsigned char)bin.data[2] == 0x02 &&
+              (unsigned char)bin.data[3] == 0x38);
+        sbuf_free(&bin);
+
+        /* 上界 clamp：65519.5/65520.0 保 maxfinite，65520.5 才写 Inf。 */
+        CHECK(asm_src_opt("bits 16\ndw 65519.5, 65520.0, 65520.5\n",
+                          &nopt, &bin));
+        CHECK(bin.len == 6);
+        CHECK((unsigned char)bin.data[0] == 0xff &&
+              (unsigned char)bin.data[1] == 0x7b);
+        CHECK((unsigned char)bin.data[2] == 0xff &&
+              (unsigned char)bin.data[3] == 0x7b);
+        CHECK((unsigned char)bin.data[4] == 0x00 &&
+              (unsigned char)bin.data[5] == 0x7c);
+        sbuf_free(&bin);
+
         /* 默认方言的 AS011 口径不变。 */
         LangAsmOptions topt;
         memset(&topt, 0, sizeof topt);

@@ -77,6 +77,9 @@ CASES = [
     ('dw-float-subnormal', 'bits 16\ndw 1e-4, 1e-8\n'),
     ('dw-float-tie1', 'bits 16\ndw 1.00341796875\n'),
     ('dw-float-tie2', 'bits 16\ndw 0.500732421875\n'),
+    # TC-124 / ADR-0088：上界中点 65520.0 clamp 到 maxfinite(0x7bff)，
+    # 65520.5/65521.0 才写 Inf(0x7c00)——tie-even 不得引入上界回归。
+    ('dw-float-boundary', 'bits 16\ndw 65519.5, 65520.0, 65520.5, 65521.0\n'),
     ('dw-string', 'bits 16\ndw "hi"\n'),
     ('dd-string', 'bits 32\ndd "hi"\n'),
     ('hex-dollar-prefix', 'bits 16\ndw $1234\n'),
@@ -185,8 +188,6 @@ EXPECT = {
     'global-typed-global': 'nasm_err',
     # TC-123 / ADR-0087 D4：NASM 的 float_const 两段舍入在两个中点值上与
     # tatum 的单次 tie-down 舍入差 1 LSB。显式登记 diff，禁止静默通过。
-    'dw-float-tie1': 'diff:NASM 两段舍入在 dw 中点值上差 1 LSB',
-    'dw-float-tie2': 'diff:NASM 两段舍入在 dw 中点值上差 1 LSB',
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
     # incbin 的所有负例 NASM 自己就拒绝（宏参数个数、%pathsearch 文件名、
     # skip/count 非数值），两侧都报错，登记 nasm_err 而非 gap。

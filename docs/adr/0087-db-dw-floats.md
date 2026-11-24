@@ -1,7 +1,7 @@
 ---
 title: NASM db/dw 的 8/16 位浮点字面量
 adr_id: ADR-0087
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -142,3 +142,7 @@ binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 tatum 仍报 `AS011`。NASM 3.
   方案，§2.3 与矩阵判据未变；扩大到方案 B 属新黄区改动，须另立 ADR
   与任务卡。若后续真实源文件命中此类中点并造成错误数据，按 §6 触发
   重开。
+- **后续（2026-11-24 TC-124 / ADR-0088）**：用户明确要求采用
+  round-half-even，D3 已由 ADR-0088 取代：ties 向下 → ties-to-even，
+  并以「上界中点不进位」clamp 处理 65520 一类边界；矩阵 2 条 `diff:`
+  转 `same`、diff 归零。§8 的「须另立 ADR」由此兑现。

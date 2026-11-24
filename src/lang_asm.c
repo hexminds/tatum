@@ -8275,8 +8275,9 @@ done:
  * 浮点字面量出现在表达式中会由 asm_eval 报错。 */
 /* NASM 3.02 的 fp_formats[FLOAT_8/FLOAT_16]（ADR-0087 D2）：
  * 8 位 = exp4/mant3/bias7，16 位 = exp5/mant10/bias15，均为隐含 1。
- * 先按 4/11 位有效位做一次 tie-down 舍入，再处理规格化/非规格化/溢出。
- * 三个 dw 中点值与 NASM 的两段舍入差 1 LSB，矩阵以 diff: 显式登记。 */
+ * 按 4/11 位有效位做一次 round-half-even 舍入（ADR-0088 D1，取代
+ * ADR-0087 D3 的 ties-down），再处理规格化/非规格化/溢出。上界中点
+ * clamp 到 maxfinite（ADR-0088 D2）。 */
 static bool nasm_small_float_bits(Asm *a, const LangExpr *lit, double d,
                                   int width, uint64_t *out) {
     const int mbits = width == 1 ? 3 : 10;
@@ -8302,7 +8303,16 @@ static bool nasm_small_float_bits(Asm *a, const LangExpr *lit, double d,
     e -= 1;                        /* absd = m2 * 2^e, m2 in [1,2) */
     double scaled = ldexp(frac * 2.0, prec - 1);
     uint64_t lo = (uint64_t)floor(scaled);
-    if (scaled - (double)lo > 0.5) { /* tie 向下 */
+    double   rem = scaled - (double)lo;
+    /* ADR-0088 D1：round-half-even（ties-to-even），取代 ties 向下。 */
+    bool up = rem > 0.5 || (rem == 0.5 && (lo & 1));
+    /* ADR-0088 D2：上界中点（如 dw 65520.0，maxfinite 与 Inf 的正中）
+     * NASM 不进位、clamp 到 maxfinite；只有值严格超过 Inf 阈值才写 Inf。 */
+    if (up && rem == 0.5 && e + bias + 1 >= maxfield &&
+        absd < ldexp(1.0, bias + 1)) {
+        up = false;
+    }
+    if (up) {
         lo++;
     }
     if (lo == (1ull << prec)) {
@@ -8317,7 +8327,8 @@ static bool nasm_small_float_bits(Asm *a, const LangExpr *lit, double d,
     if (ef <= 0) {
         double sub = ldexp(absd, bias + mbits - 1);
         uint64_t v = (uint64_t)floor(sub);
-        if (sub - (double)v > 0.5) {
+        double   rem2 = sub - (double)v;
+        if (rem2 > 0.5 || (rem2 == 0.5 && (v & 1))) { /* ties-to-even */
             v++;
         }
         *out = sign | (v > (1ull << mbits) ? (1ull << mbits) : v);

@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.95
+version: 0.96
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1223,10 +1223,11 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 `%{A:B}` 范围、`%+N`/`%-N` 条件码与 `%unimacro` 也已对齐（5.6 节，
 ADR-0076），仍缺的按 ADR-0075 §6 与 roadmap §12 P16 分卡推进。
 
-NASM 方言下 `db`/`dw` 接受浮点字面量（TC-123 / ADR-0087）：`db` 用 exp4/
-mant3（bias 7）、`dw` 用 exp5/mant10（bias 15）写位模式，溢出饱和到 Inf
-位模式；默认方言仍报 `AS011`。两个 dw 中点值因 NASM 的两段舍入有 1 LSB
-差，已登记在矩阵 `diff:` 中。
+NASM 方言下 `db`/`dw` 接受浮点字面量（TC-123 / ADR-0087；TC-124 /
+ADR-0088）：`db` 用 exp4/mant3（bias 7）、`dw` 用 exp5/mant10（bias 15）
+写位模式，溢出饱和到 Inf；默认方言仍报 `AS011`。舍入用 round-half-even
+（ties-to-even，保留位奇才进位）；上界中点（如 `dw 65520.0`）不进位、
+clamp 到最大有限值，只有严格超过才写 Inf。中点值与 NASM 逐字节相同。
 
 NASM 方言下 `incbin "file"[, skip[, count]]` 把外部文件的字节原样写入
 当前节（TC-121 / ADR-0085）：skip/count 必须在布局期可求值且非负，
@@ -1239,8 +1240,8 @@ NASM 方言的 `-f bin` 下，`global` / `extern` 后接裸符号名列表（可
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
 `global sym:function`（对象格式）、
-`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`、`db`/`dw` 的
-8/16 位浮点字面量。
+`wrt ..gotpc` 一类 ELF 修饰、`-O` 择优级别、`%pragma`。
+（`db`/`dw` 的 8/16 位浮点字面量已由 TC-123/TC-124 完成，移出本列表。）
 
 覆盖（2026-11-23 TC-109 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
 独立汇编文件 **71 个全部与 NASM 逐字节相同**；67 条 NASM 写法对照里 NASM
