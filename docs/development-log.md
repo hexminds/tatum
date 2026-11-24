@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.180
+version: 0.181
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -8422,3 +8422,33 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | `test_lang_asm` checks | 8835 | **8862** |
 | ADR | 84 | **85** |
 | 受控文档 | 138 | **139** |
+
+## 2026-11-24T10:31:47+08:00 TC-122：`-f bin` 无类型 `global`/`extern`
+
+用户在 TC-121 提交后选择继续 P16 缺口；取证 NASM 3.02 `output/outbin.c`
+的 `bin_deflabel()` 与 13 条逐字节探针，确认 bin 后端接受无类型声明、
+只在符号定义处对带类型形式报错。
+
+- **实现**：`asm_global_extern()` 在 `!lang_fmt_is_obj()` 分支里先判方言；
+  nasm 方言扫操作数，`...:` 后还有记号或 `..name` 报新码 `AS253`，其余
+  当无操作（不登记声明、不产字节）。默认方言仍 `AS155`，对象格式路径不动。
+- **偏离**：tatum 在声明处即拒收带类型形式，NASM 到符号定义处才报错；
+  「声明类型却不定义符号」的源 NASM 接受而 tatum 拒收，按 ADR-0086 D3
+  登记为 gap（不是静默 diff）。
+- **构建插曲**：首次链接命中已知 `LNK1235`（tatum_core.lib COFF 符号表
+  损坏），按 env-build.md 删该 lib 与 `tatum_core.dir/Debug/*.obj` 后
+  重建恢复，未删整棵构建树。
+- **测试**：矩阵 101 → **108 条**（nasm 通过 88、逐字节相同 86、`EXPECT`
+  不符 0、gap 3 → 2），`rel-address` 由 `gap` 转 `same`；
+  `test_lang_asm` 8862 → **8877 checks**。
+- **诊断码** 483 → **484**，覆盖 767 → **769**；ADR 85 → **86**。
+- **未提交**：等用户授权 GPG 提交。
+
+| 指标 | TC-121 后 | TC-122 后 |
+| --- | --- | --- |
+| 语法矩阵 | 101 条 80 same / 0 diff / 3 gap | **108 条 86 same / 0 diff / 2 gap** |
+| `gap` 登记 | 3 | **2**（`rel-address` 转 same） |
+| 诊断码 / 覆盖 | 483 / 767 | **484 / 769** |
+| `test_lang_asm` checks | 8862 | **8877** |
+| ADR | 85 | **86** |
+| 受控文档 | 139 | **140** |

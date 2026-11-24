@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 0.94
+version: 0.95
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -145,6 +145,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0083 | NASM `default rel|abs`（TC-119）：只在 `--syntax=nasm` 下认位置伪指令，参数按记号流读取、逗号分隔、最后生效；`Asm.default_mode` 控制无基址/变址且位移含符号时的 RIP-relative 默认值，显式 `[rel]`/`[abs]` 优先，`default abs` 可关掉对象格式既有默认；16/32 位接受但不产生相对寻址；`%ifdirective default` 转 1，新增 `AS249` | Accepted | `src/lang_asm.c` / `src/preproc.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0084 | NASM 方括号内段超越（TC-120）：只在 `--syntax=nasm` 下接受 `[es:di]`，默认方言仍报 `AS029`；只认方括号内首位的段寄存器 + `:`，错位与冲突写法拒收；与方括号外路径共用 `apply_seg_override()`，cpu 层级、64 位只认 `fs:`/`gs:`（`AS056`）与最多一个（`AS228`）三处门控一致；64 位其余段前缀维持拒绝，矩阵登记为 `gap`；不新增诊断码 | Accepted | `src/lang_asm.c` / `tests/` |
 | ADR-0085 | NASM `incbin`（TC-121）：只在 `--syntax=nasm` 下接受 `incbin "file"[, skip[, count]]`，默认方言仍报 `AS121`；字符串文件名、`-I` 回退搜索，skip/count 布局期求值且非负，夹到文件剩余长度；汇编层直接读文件（不走 `%pathsearch`/`%depend`，`-M` 不含被嵌文件，登记偏离）；`times` 复用既有分派，`%ifdirective incbin` 转 1；新增 `AS250`–`AS252` | Accepted | `src/lang_asm.c` / `src/lang_run.c` / `src/preproc.c` / `src/diag_codes.def` / `tests/` |
+| ADR-0086 | `-f bin` 无类型 `global`/`extern`（TC-122）：只在 `--syntax=nasm -f bin` 下放宽，默认方言仍报 `AS155`、对象格式不变；裸符号名声明无操作、不产字节；带类型与 `..name` 报 `AS253`（声明处即拒，比 NASM 的符号定义处更早，登记为 gap）；末尾空冒号可接受；对象格式的带类型声明仍是另一缺口 | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效

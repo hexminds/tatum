@@ -1,7 +1,7 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 0.93
+version: 0.94
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-24
@@ -1227,6 +1227,10 @@ NASM 方言下 `incbin "file"[, skip[, count]]` 把外部文件的字节原样�
 当前节（TC-121 / ADR-0085）：skip/count 必须在布局期可求值且非负，
 count 夹到文件剩余长度；路径先按字面找、再查 `-I` 目录。默认方言仍
 报 `AS121`。嵌入的文件不进 `-M` 依赖列表（已登记偏离）。
+
+NASM 方言的 `-f bin` 下，`global` / `extern` 后接裸符号名列表（可为空）
+被接受且不产生字节（TC-122 / ADR-0086）；带 `:function` 一类特殊符号类型
+报 `AS253`。默认方言与对象格式路径不变。
 
 **尚未支持（按 NASM 语义报错，逐条登记在 ADR-0074 §4）**：
 `global sym:function`（对象格式）、

@@ -16017,6 +16017,52 @@ static void run_tests(void) {
         }
     }
 
+    /* ---------------- TC-122 / ADR-0086：-f bin 的无类型 global ---------- */
+    {
+        LangAsmOptions nopt;
+        SBuf bin;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+
+        CHECK(asm_src_opt("bits 16\nglobal foo\nfoo: db 1\n", &nopt, &bin));
+        CHECK(bin.len == 1 && (unsigned char)bin.data[0] == 1);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\nglobal foo, bar\nfoo: db 1\nbar: db 2\n",
+                          &nopt, &bin));
+        CHECK(bin.len == 2);
+        CHECK((unsigned char)bin.data[0] == 1 &&
+              (unsigned char)bin.data[1] == 2);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\nglobal foo\ndb 1\n", &nopt, &bin));
+        CHECK(bin.len == 1 && (unsigned char)bin.data[0] == 1);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\nglobal\ndb 1\n", &nopt, &bin));
+        CHECK(bin.len == 1 && (unsigned char)bin.data[0] == 1);
+        sbuf_free(&bin);
+
+        CHECK(asm_src_opt("bits 16\nextern foo\ndb 1\n", &nopt, &bin));
+        CHECK(bin.len == 1 && (unsigned char)bin.data[0] == 1);
+        sbuf_free(&bin);
+
+        /* 带类型与特殊名字必须拒收；默认方言仍报 AS155。 */
+        CHECK(!asm_src_opt("bits 16\nglobal foo:function\nfoo: db 1\n",
+                           &nopt, &bin));
+        sbuf_free(&bin);
+        CHECK(!asm_src_opt("bits 16\nglobal foo:data\nfoo: db 1\n",
+                           &nopt, &bin));
+        sbuf_free(&bin);
+        CHECK(!asm_src_opt("bits 16\nglobal ..foo\ndb 1\n", &nopt, &bin));
+        sbuf_free(&bin);
+
+        LangAsmOptions topt;
+        memset(&topt, 0, sizeof topt);
+        CHECK(!asm_src_opt("bits 16\nglobal foo\nfoo: db 1\n", &topt, &bin));
+        sbuf_free(&bin);
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

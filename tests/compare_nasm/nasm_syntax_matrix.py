@@ -91,6 +91,14 @@ CASES = [
     ('bin-section-empty', 'bits 32\nsection .text\ndb 0x11\nsection .empty\nsection .data\ndb 0xAA\n'),
     ('bin-section-bss', 'bits 32\nsection .text\ndb 0x11\nsection .bss\nresb 3\nsection .data\ndb 0xAA\n'),
     ('global-type', 'bits 64\nsection .text\nglobal _start:function\n_start:\n    ret\n'),
+    # TC-122 / ADR-0086：-f bin 下无类型 global/extern 被 NASM 接受且无字节。
+    ('global-plain', 'bits 16\nglobal foo\nfoo: db 1\n'),
+    ('global-multi', 'bits 16\nglobal foo, bar\nfoo: db 1\nbar: db 2\n'),
+    ('global-undef', 'bits 16\nglobal foo\ndb 1\n'),
+    ('global-empty', 'bits 16\nglobal\ndb 1\n'),
+    ('global-extern-plain', 'bits 16\nextern foo\ndb 1\n'),
+    ('global-typed-data', 'bits 16\nglobal foo:data\nfoo: db 1\n'),
+    ('global-typed-global', 'bits 16\nglobal foo:global\nfoo: db 1\n'),
     ('extern', 'bits 64\nextern puts\nsection .text\n    call puts\n'),
     ('common', 'bits 64\ncommon buf 64:64\n'),
     ('local-label-nasm', 'bits 64\nfoo:\n.local:\n    jmp .local\n'),
@@ -162,7 +170,10 @@ CASES = [
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
 EXPECT = {
     'colon-equals': 'nasm_err',
-    'rel-address': 'gap:global 于 -f bin 要求对象格式（AS155）',
+    # TC-122：带类型的 global 在 -f bin 下 NASM 于符号定义处报错，tatum 在
+    # 声明处拒收；两侧都拒绝，语义一致，登记 nasm_err。
+    'global-typed-data': 'nasm_err',
+    'global-typed-global': 'nasm_err',
     'struc-nested': 'gap:嵌套 struc 语义不确定，tatum 拒收（AS246）',
     # incbin 的所有负例 NASM 自己就拒绝（宏参数个数、%pathsearch 文件名、
     # skip/count 非数值），两侧都报错，登记 nasm_err 而非 gap。

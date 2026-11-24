@@ -8885,10 +8885,36 @@ static bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
     const char *dir = is_global ? "global" : "extern";
 
     if (!lang_fmt_is_obj(a->format)) {
-        diag_error_c_at("AS155", a->file, s->line, s->col,
-                        "'%s' requires an object format "
-                        "(elf64, win64, macho64, elf32, win32 or macho32)", dir);
-        return false;
+        if (!a->nasm) {
+            diag_error_c_at("AS155", a->file, s->line, s->col,
+                            "'%s' requires an object format "
+                            "(elf64, win64, macho64, elf32, win32 or macho32)",
+                            dir);
+            return false;
+        }
+        /* ADR-0086 D1–D4：NASM 的 bin 后端接受无类型 global/extern，只是把
+         * 名字记进 map 文件标签表，不产任何字节。带类型的写法在 NASM 里
+         * 要到符号定义处才报错；这里在声明处就拒收（不会静默错字节，见
+         * ADR-0086 D3 的登记偏离）。末尾空冒号 `foo:` 不算类型。 */
+        if (a->pass == 1) {
+            for (size_t i = body; i < s->n; i++) {
+                const LangTok *t = &s->v[i];
+                if (is_punct(t, ":") && i + 1 < s->n) {
+                    diag_error_c_at("AS253", a->file, t->line, t->col,
+                                    "binary output format does not support "
+                                    "special symbol types");
+                    return false;
+                }
+                if (t->kind == LANG_TOK_IDENT && strncmp(t->text, "..", 2) == 0 &&
+                    t->text[2] && t->text[2] != '@') {
+                    diag_error_c_at("AS253", a->file, t->line, t->col,
+                                    "unrecognised special symbol '%s'",
+                                    t->text);
+                    return false;
+                }
+            }
+        }
+        return true;
     }
     if (a->pass == 2) {
         return true;
