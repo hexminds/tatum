@@ -1,10 +1,10 @@
 ---
 title: tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -341,7 +341,7 @@ NASM 只能写 `global f:function`），脚本对每个用例接受可选的第�
 
 | 段 | 大小 | 说明 |
 | --- | --- | --- |
-| 头 | 32 | `magic 0xfeedfacf`、`cputype 0x01000007`、`cpusubtype 3`、`filetype 1`、`flags 0`、`reserved 0` |
+| 头 | 32 | `magic 0xfeedfacf`、`cputype 0x01000007`、`cpusubtype 3`、`filetype 1`、`flags 0`（`%pragma macho subsections_via_symbols` 时为 `0x2000`）、`reserved 0` |
 | `LC_SEGMENT_64` | 72 + 80 × N | 单个无名段：`vmaddr 0`、`fileoff = 32 + sizeofcmds`、`maxprot = initprot = 7` |
 | `LC_SYMTAB` | 24 | **完全没有符号时不发**，`ncmds` 随之从 2 变 1 |
 | 节数据 | 各 progbits 节 | 按节 `align` 上抬后顺序写，空隙填 0；zerofill 节不占文件 |
@@ -352,6 +352,12 @@ NASM 只能写 `global f:function`），脚本对每个用例接受可选的第�
 `vmsize = 末节 addr + 末节 size`；`filesize` 覆盖从 `fileoff` 到最后一个
 progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节头的 `align` 字段
 写 `log2(节 align)`；`zerofill` 节 `offset = 0`。
+
+头的 `flags` 只有一位会置：写了 `%pragma macho subsections_via_symbols`
+（ADR-0094）时写 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），其余情况恒 0。
+同一个 pragma 还按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，
+见 `syntax-v0.1.md` §9.5）；两者是同一开关的两半，writer 只看对象上的
+`macho_subsections_via_symbols` 字段。macho32 同款。
 
 ### 8.2 节名映射
 
@@ -474,7 +480,7 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
 
 | 段 | 大小 | 说明 |
 | --- | --- | --- |
-| 头 | 28 | `magic 0xfeedface`、`cputype 7`、`cpusubtype 3`、`filetype 1`（无 `reserved`） |
+| 头 | 28 | `magic 0xfeedface`、`cputype 7`、`cpusubtype 3`、`filetype 1`、`flags` 同上（`0` 或 `0x2000`）（无 `reserved`） |
 | `LC_SEGMENT` | 56 + 68 × N | 字段各窄一半；`vmaddr 0`、`prot 7/7` |
 | `LC_SYMTAB` | 24 | 无符号时不发 |
 | 节数据 | 各 progbits 节 | 按 `align` 上抬填零，zerofill 不占文件 |

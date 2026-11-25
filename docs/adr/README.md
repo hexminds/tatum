@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -153,6 +153,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0091 | NASM `-O` 优化级别开关（TC-127）：新增 `-O<level>`，`level >= 2`（含 `-Ox`、`-O3`…`-O10`、溢出饱和）接受且**不改变产物**（tatum 唯一择优口径 ≡ NASM `-O2`/`-Ox`，18 条写法逐字节相同）；`level <= 1`、非数字、缺参数报新码 `CL022`——NASM 在 `-O0`/`-O1` 下产出不同字节，静默接受会变成 `diff`；不实现三档、不支持 `--optimize` 长选项 | Accepted | `src/cli.c` / `src/diag_codes.def` / `tests/` |
 | ADR-0092 | NASM ELF `wrt ..gotoff/..got/..plt/..sym`（TC-128）：在 `--syntax=nasm` + `elf32`/`elf64` 下按 NASM 3.02 实测补齐其余四个 PIC 修饰；`..gotoff` 非 PC（ELF32 32 位 / ELF64 8 字节，本地符号落节符号），`..got` 裸符号（ELF32 `GOT32`、ELF64 `GOT32`/`GOT64`/`GOTPCREL`），`..plt` 仅 PC 相对 32 位（加数 −4），`..sym` 非 PC 1/2/4/8 字节强制符号级重定位；不合法格式/宽度/上下文/符号报 `AS256`；不复刻 NASM 的 ELF32 `..sym` 丢常量缺陷，登记为偏离 | Accepted | `src/lang_asm.c` / `src/lang_obj.{c,h}` / `tests/` |
 | ADR-0093 | 对象格式符号 bind/visibility 与 Mach-O `private_extern`（TC-129）：`--syntax=nasm` + 对象格式下，ELF32/64 接受 `weak`（`STB_WEAK`）、`hidden`/`protected`/`internal`/`default`（`st_other` 可见性）与 `gnu_ifunc`（`STT_GNU_IFUNC`=10）；Mach-O 接受 `private_extern`（已定义符号置 `N_PEXT`，未定义的 extern 不置）。一个符号只允许一个特殊词，同值幂等、异词报新码 `AS257`（类型词之间沿用 `AS160`）；COFF 与跨格式词仍 `AS255`，默认方言/bin 分支零变化 | Accepted | `src/lang_asm.c` / `src/lang_obj.{c,h}` / `src/diag_codes.def` / `tests/` |
+| ADR-0094 | Mach-O `%pragma macho subsections_via_symbols`（TC-130）：`--syntax=nasm` + `macho32`/`macho64` 下把 mach 头 flags 置 `MH_SUBSECTIONS_VIA_SYMBOLS`（0x2000），并按 NASM 语义同时关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，显式 `short`/`near`、`call`、`loop`/`jcxz` 与立即数择优不变）；命名空间须与当前格式匹配（`macho` 通吃 macho32/macho64）、大小写不敏感，非 macho 格式静默无效；多余实参报新码 `PP104`；空 `%pragma macho` 与 `no_dead_strip`（3.02 恒报错）登记为 gap；跨段状态用新头 `src/pragma.h` 的 `TatumPragmas` 显式传递，不引全局、不改公共 API；与 `--syntax` 正交（默认方言写它同样生效） | Accepted | `src/preproc.{c,h}` / `src/pragma.h` / `src/lang_run.{c,h}` / `src/lang_asm.c` / `src/lang_obj.{c,h}` / `src/diag_codes.def` / `tests/` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效

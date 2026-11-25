@@ -3,6 +3,7 @@
 
 #include "lexer.h"
 #include "macro.h"
+#include "pragma.h"
 #include "strutil.h"
 #include "tatum/tatum.h"
 
@@ -76,6 +77,10 @@ typedef struct {
     const char *ofmt;    /* 输出格式名（"bin"/"elf64"…，`__?OUTPUT_FORMAT?__`） */
     int     pass;        /* `__?PASS?__`：3 = 只预处理，2 = 终趟 */
     char   *sect;        /* 当前节名（`__?SECT?__`），默认 ".text" */
+    /* 会改产物的 `%pragma` 开关（ADR-0094 D6）：由调用方持有、这里只写。
+     * NULL 表示没人接收（只预处理，或单元测试直接建 PP），此时 pragma
+     * 照常接受但不记状态。 */
+    TatumPragmas *pragmas;
     /* smartalign 的宏体在 `%assign` 里要求 `$`/`$$` 的当前值（ADR-0081 D7）。
      * 只在加载 smartalign 后由输出语句做轻量记账，普通路径不用。 */
     int64_t loc;
@@ -119,6 +124,8 @@ void pp_set_include_dirs(PP *pp, const char *const *dirs, int n);
  * 不设时默认 bin / 3（只预处理），单元测试按默认值断言。 */
 void pp_set_output_format(PP *pp, const char *name);
 void pp_set_pass(PP *pp, int pass);
+/* 会改产物的 `%pragma` 接收者（ADR-0094 D6）：NULL = 不记状态。 */
+void pp_set_pragmas(PP *pp, TatumPragmas *pragmas);
 bool pp_define_cmdline(PP *pp, const char *def); /* "name" 或 "name=value" */
 bool pp_process_file(PP *pp, const char *path);
 /* 处理已打开的输入流；name 用于诊断与 %include 相对搜索。不关闭 fp。 */

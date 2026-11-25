@@ -1,16 +1,16 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.00
+version: 2.01
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
 # 当前开发状态
 
-> **快照日期：2026-11-24**。本文件是当前状态快照，每完成一个批次后
+> **快照日期：2026-11-25**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/plan/roadmap.md`，文档地图见 `docs/00-index.md`。
 >
@@ -509,6 +509,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+92. **2026-11-25 Mach-O `%pragma macho subsections_via_symbols`（TC-130 / ADR-0094）**：
+    ADR-0074 §4.2 的最后一条实质缺口。实测发现这个 pragma 有**两个**效果：
+    头 flags 置 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），以及关闭 NASM 的
+    jmp-match（`jmp`/`jcc` 前向后向全走近形 `E9`/`0F 8x`，显式 `short`/`near`、
+    `call`、`loop`/`jcxz` 与立即数择优不动），所以只补头标志会留下整片静默
+    字节差。命名空间须与格式匹配（`macho` 通吃 macho32/macho64）、大小写不敏感、
+    非 macho 格式静默无效；多余实参报新码 `PP104`；`no_dead_strip`（3.02 恒报错）
+    与空 `%pragma macho`（3.02 崩溃）登记为 gap。跨段状态用新头 `src/pragma.h`
+    的 `TatumPragmas` 显式穿过 `run_pipeline → lang_run → lang_asm → LangObj`。
+    Diagnostics 码 **489 → 490**、调用点 **800 → 801**、ADR **93 → 94**、
+    受控文档 **147 → 148**、ID 引用 **2841 → 2871**、`unit_tests.py`
+    **289 → 293**。CTest 仍 **280**；语法矩阵 117（95 same / 2 gap / 0 diff）、
+    宏矩阵 186（183 same）、语料 71/71。**P16 至此收口**，剩余项均为登记的有意偏离。
 
 91. **2026-11-24 对象格式符号 bind/visibility 与 Mach-O `private_extern`（TC-129 / ADR-0093）**：
     在 `--syntax=nasm` + 对象格式下补齐 NASM 的符号特殊词。ELF32/ELF64

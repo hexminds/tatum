@@ -1,10 +1,10 @@
 ---
 title: tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.01
+version: 1.02
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -1307,10 +1307,28 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   （NASM 的 REL 字段写 0，会丢常量）；ELF32 `..plt` 的普通局部与
   `sym+4` 形式统一按 `AS256` 拒收（NASM 接受并落节符号，登记 gap）。
 
-**尚未支持（按 NASM 语义报错）**：`%pragma`。
+`%pragma`（NASM 手册 5.13）由预处理器处理：`ignore`、`preproc`
+（`sane_empty_expansion`）与 `limit`（`rep`/`macro-levels`/`include`）三个
+命名空间有实际效果，其余命名空间与未知子指令静默（ADR-0078 D5）。其中
+唯一会改产物的是 Mach-O 的格式设施（TC-130 / ADR-0094）：
+
+- `%pragma macho subsections_via_symbols` 在 `-f macho32`/`-f macho64` 下把
+  头 `flags` 置 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），并**关闭跳转短形
+  择优**：所有 `jmp`/`jcc`（前向与后向）一律走近形 `E9 rel32` /
+  `0F 8x rel32`；显式 `short`/`near`、`call` 与 `loop`/`jcxz` 一族不受影响，
+  立即数择优（`add eax, 1` → `83 C0 01`）也不受影响。重复书写幂等。
+- 命名空间须与当前格式匹配（`macho` 通吃 macho32/macho64，`macho32` 只在
+  macho32 下生效）；命名空间与子指令都大小写不敏感。非 macho 格式下静默
+  接受、无效果（跳转仍是短形）。它与 `--syntax` 正交：默认方言里写它同样
+  生效，不写它的源在任何方言下产物零变化。
+- 多余实参报 `PP104`；只有命名空间没有子指令时静默（NASM 3.02 在此崩溃）。
+  `%pragma macho no_dead_strip <sym>` 在 3.02 下对任何符号都报
+  `cannot parse contents after symbol`，本实现静默忽略（登记为 gap）。
+
+**尚未支持（按 NASM 语义报错）**：无。
 （`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc`、
-`wrt ..gotoff/..got/..plt/..sym`、`-O`、ELF bind/visibility 与 Mach-O
-`private_extern` 已完成，移出本列表。）
+`wrt ..gotoff/..got/..plt/..sym`、`-O`、ELF bind/visibility、Mach-O
+`private_extern` 与 `%pragma` 的格式设施均已完成，移出本列表。）
 
 覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
 独立汇编文件 **71 个全部与 NASM 逐字节相同**；117 条 NASM 写法对照里 NASM

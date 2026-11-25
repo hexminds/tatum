@@ -133,6 +133,10 @@ typedef struct {
      * 不改变产物前缀（NASM 的 org 不写进文件）。 */
     bool            bin_section_align;
     uint64_t        org_base;
+    /* ADR-0094 D1：`%pragma macho subsections_via_symbols` 生效时置位，
+     * macho32/macho64 的 writer 把头 flags 写成
+     * MACHO_MH_SUBSECTIONS_VIA_SYMBOLS。 */
+    bool            macho_subsections_via_symbols;
 } LangObj;
 
 void lang_obj_init(LangObj *obj);
@@ -440,6 +444,7 @@ enum {
     MACHO_CPU_TYPE_I386 = 7,
     MACHO_CPU_SUBTYPE_I386_ALL = 3,
     MACHO_FILETYPE_OBJECT = 1, /* MH_OBJECT */
+    MACHO_MH_SUBSECTIONS_VIA_SYMBOLS = 0x2000, /* 头 flags（ADR-0094 D1） */
 
     MACHO_HEADER_LEN      = 32,
     MACHO_HEADER_LEN_32   = 28, /* 32 位头没有 reserved 字段 */

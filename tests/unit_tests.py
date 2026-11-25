@@ -1184,6 +1184,35 @@ class TestNasmSyntax(TatumTestCase):
         return out
 
     @staticmethod
+    def _macho_flags(data):
+        """Mach-O 头的 flags（64/32 位头都在第 24 字节，ADR-0094）。"""
+        return struct.unpack_from("<I", data, 24)[0]
+
+    @staticmethod
+    def _macho_text(data, is64=True):
+        """取第一段第一节的字节（测试里只有 __text）。"""
+        ncmds = struct.unpack_from("<I", data, 16)[0]
+        off = 32 if is64 else 28  # mach_header_64 比 mach_header 多 4 字节
+        for _ in range(ncmds):
+            cmd, cmdsize = struct.unpack_from("<II", data, off)
+            if cmd in (1, 0x19):  # LC_SEGMENT / LC_SEGMENT_64
+                if is64:
+                    nsects = struct.unpack_from("<I", data, off + 64)[0]
+                    so = off + 72
+                    size = struct.unpack_from("<Q", data, so + 40)[0]
+                    offset = struct.unpack_from("<I", data, so + 48)[0]
+                else:
+                    nsects = struct.unpack_from("<I", data, off + 48)[0]
+                    so = off + 56
+                    size = struct.unpack_from("<I", data, so + 36)[0]
+                    offset = struct.unpack_from("<I", data, so + 40)[0]
+                if nsects:
+                    return data[offset:offset + size]
+                return b""
+            off += cmdsize
+        return b""
+
+    @staticmethod
     def _elf_sections(data, is64):
         """返回 (节名 -> (偏移, 大小), section headers)。"""
         if is64:
@@ -1540,6 +1569,112 @@ class TestNasmSyntax(TatumTestCase):
         self.assertIn("AS156", proc.stderr)
         self.assert_fail(["bits 16", "global foo:weak", "foo: db 1"],
                          "AS253")
+
+    # ---- Mach-O %pragma macho subsections_via_symbols（TC-130 / ADR-0094） ----
+
+    def test_pragma_macho_ssvs_flags(self):
+        """头 flags 置 MH_SUBSECTIONS_VIA_SYMBOLS（0x2000），两次幂等。"""
+        for fmt, is64, bits in (("macho64", True, 64), ("macho32", False, 32)):
+            lines = ["%pragma macho subsections_via_symbols", "bits %d" % bits,
+                     "section .text", "ret"]
+            proc, data = self._asm_obj(lines, fmt, *self.NASM)
+            self.assertEqual(proc.returncode, 0,
+                             "%s 退出码 %d\nstderr://n%s" %
+                             (fmt, proc.returncode, proc.stderr))
+            self.assertEqual(self._macho_flags(data), 0x2000, fmt)
+            # 不写 pragma 时仍是 0（默认路径零变化）
+            proc, data = self._asm_obj(lines[1:], fmt, *self.NASM)
+            self.assertEqual(proc.returncode, 0, fmt)
+            self.assertEqual(self._macho_flags(data), 0, fmt)
+            # 重复书写幂等
+            proc, data = self._asm_obj(
+                [lines[0], lines[0]] + lines[1:], fmt, *self.NASM)
+            self.assertEqual(proc.returncode, 0, fmt)
+            self.assertEqual(self._macho_flags(data), 0x2000, fmt)
+
+    def test_pragma_macho_ssvs_jumps(self):
+        """带 pragma 时关闭跳转短形择优：jmp/jcc 一律近形（含后向）。"""
+        cases = [
+            # (macho64，源码，__text 黄金字节；来自 NASM 3.02 实测)
+            (["section .text", "jmp lbl", "nop", "lbl:", "ret"],
+             "e90100000090c3"),
+            (["section .text", "top:", "nop", "jmp top"],
+             "90e9faffffff"),
+            (["section .text", "jz lbl", "nop", "lbl:", "ret"],
+             "0f840100000090c3"),
+            # 显式 short / call / loop 不受影响
+            (["section .text", "jmp short lbl", "nop", "lbl:", "ret"],
+             "eb0190c3"),
+            (["section .text", "call lbl", "nop", "lbl:", "ret"],
+             "e80100000090c3"),
+            (["section .text", "top:", "loop top"],
+             "e2fe"),
+        ]
+        pragma = ["%pragma macho subsections_via_symbols"]
+        for lines, golden in cases:
+            proc, data = self._asm_obj(pragma + lines, "macho64", *self.NASM)
+            self.assertEqual(proc.returncode, 0,
+                             "%s\nstderr://n%s" % (lines, proc.stderr))
+            self.assertEqual(self._macho_text(data, True).hex(), golden,
+                             "带 pragma：%s" % lines)
+        # 同一批源码不带 pragma 时仍是短形（默认路径不受影响）
+        proc, data = self._asm_obj(cases[0][0], "macho64", *self.NASM)
+        self.assertEqual(self._macho_text(data, True).hex(), "eb0190c3")
+        # macho32 同样走近形
+        proc, data = self._asm_obj(pragma + ["bits 32"] + cases[0][0],
+                                   "macho32", *self.NASM)
+        self.assertEqual(self._macho_text(data, False).hex(),
+                         "e90100000090c3")
+
+    def test_pragma_macho_ssvs_scope(self):
+        """命名空间须与格式匹配；非 macho 格式静默无效（NASM 同款）。"""
+        body = ["section .text", "jmp lbl", "nop", "lbl:", "ret"]
+        # 命名空间不匹配：macho32 写在 macho64 里、macho64 写在 macho32 里
+        for fmt, ns, is64 in (("macho64", "macho32", True),
+                              ("macho32", "macho64", False)):
+            proc, data = self._asm_obj(
+                ["%%pragma %s subsections_via_symbols" % ns, "bits %d" %
+                 (64 if is64 else 32)] + body, fmt, *self.NASM)
+            self.assertEqual(proc.returncode, 0, fmt)
+            self.assertEqual(self._macho_flags(data), 0, fmt)
+            self.assertEqual(self._macho_text(data, is64).hex(), "eb0190c3",
+                             fmt)
+        # 大小写不敏感
+        proc, data = self._asm_obj(
+            ["%pragma MACHO SUBSECTIONS_VIA_SYMBOLS", "bits 64"] + body,
+            "macho64", *self.NASM)
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(self._macho_flags(data), 0x2000)
+        # 未知子指令、未知命名空间：静默、无效果
+        for line in ("%pragma macho nosuch", "%pragma nosuchns subsections_via_symbols"):
+            proc, data = self._asm_obj([line, "bits 64"] + body, "macho64",
+                                       *self.NASM)
+            self.assertEqual(proc.returncode, 0, line)
+            self.assertEqual(self._macho_flags(data), 0, line)
+        # 非 macho 格式：静默接受，跳转仍是短形
+        for fmt, extra in (("elf64", ["bits 64"]), ("bin", ["bits 64"])):
+            proc, data = self._asm_obj(
+                ["%pragma macho subsections_via_symbols"] + extra + body,
+                fmt, *self.NASM)
+            self.assertEqual(proc.returncode, 0, fmt)
+            text = (self._elf_relocs(data, True)[0] if fmt == "elf64" else data)
+            self.assertEqual(text.hex(), "eb0190c3", fmt)
+
+    def test_pragma_macho_ssvs_bad_arg(self):
+        """多余实参报 PP104；空 `%pragma macho` 静默（NASM 3.02 崩溃）。"""
+        proc, data = self._asm_obj(
+            ["%pragma macho subsections_via_symbols 1", "bits 64",
+             "section .text", "ret"], "macho64", *self.NASM)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("PP104", proc.stderr)
+        self.assertIsNone(data)
+
+        proc, data = self._asm_obj(["%pragma macho", "bits 64",
+                                    "section .text", "ret"],
+                                   "macho64", *self.NASM)
+        self.assertEqual(proc.returncode, 0,
+                         "空 pragma 应静默\nstderr://n%s" % proc.stderr)
+        self.assertEqual(self._macho_flags(data), 0)
 
     # ---- NASM ELF wrt ..gotpc（TC-126 / ADR-0090） ----
 

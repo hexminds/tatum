@@ -1,10 +1,10 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -121,11 +121,11 @@ TC-109 收口时（v0.3）的两个数：
 TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以下仍属后续，
 且必须在 §4.2 的偏离表里逐条登记，不得静默缺失：
 
-- `%pragma`，以及对象格式的 ELF bind/visibility 与
-  Mach-O `private_extern`（TC-125 登记 gap）。`default rel|abs`、`[es:di]`、
-  `incbin`、`-f bin` 多节对齐、`db`/`dw` 浮点、对象格式 `global sym:type`、
-  `wrt ..gotpc`、`wrt ..gotoff/..got/..plt/..sym` 与 `-O`（TC-108…128）
-  均已完成，移出本列表。
+- 无（TC-130 之后本列表清空）。`default rel|abs`、`[es:di]`、`incbin`、
+  `-f bin` 多节对齐、`db`/`dw` 浮点、对象格式 `global sym:type`、
+  `wrt ..gotpc`、`wrt ..gotoff/..got/..plt/..sym`、`-O`、`%pragma` 与
+  对象格式的 ELF bind/visibility / Mach-O `private_extern`
+  （TC-108…130）均已完成，移出本列表。
 
 ### D6 偏离与超集（明确保留）
 
@@ -230,7 +230,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | 已按 ADR-0092 在 `--syntax=nasm` + `elf32`/`elf64` 下支持：类型/符号/字段口径与 NASM 对齐，不合法组合报 `AS256` | TC-128 完成；ELF32 `..plt` 局部与 `sym+4`、ELF32 `dq` 配本族修饰登记为 gap |
 | `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
 | `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
-| `%pragma` | 预处理层伪指令 | 未实现 | 长尾 |
+| `%pragma` | 预处理层伪指令；`macho` 命名空间的 `subsections_via_symbols` 会改产物 | 已按 ADR-0078 D5 接受 `ignore`/`preproc`/`limit`（其余命名空间静默）；`macho` 的 `subsections_via_symbols` 按 ADR-0094 落头 flags `0x2000` 并**关闭跳转短形择优**（所有 `jmp`/`jcc` 走近形），与 `--syntax` 正交 | TC-130 完成；`no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）登记为 gap，见 ADR-0094 D5 |
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`
 （TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，
@@ -245,7 +245,9 @@ ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，
 按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，
 ELF32 的局部/常量偏移形式登记 gap）、
 `-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物，`-O0`/`-O1` 按
-上表单列拒收）。
+上表单列拒收）、`%pragma` 的格式设施（TC-130，ADR-0094；macho 的
+`subsections_via_symbols` 落 `MH_SUBSECTIONS_VIA_SYMBOLS` 并关闭跳转短形
+择优，其余命名空间维持 ADR-0078 D5 的口径）。
 
 ### 4.3 内存表达式的 NASM 口径（TC-109 顺带校准）
 

@@ -11386,8 +11386,17 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
                        const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj) {
     size_t nstmt = ir->n ? ir->n : 1;
+    /* `%pragma macho subsections_via_symbols`（ADR-0094 D2）：NASM 在这个
+     * pragma 里同时关掉 jmp-match，`jmp`/`jcc` 一律按近形发射、不再缩短。
+     * 实现上把松弛表的初值写成 1（近形）——`relax_check_branches()` 见到
+     * 非 0 就整条跳过，于是既不升级也不降级。显式 `short`/`near`
+     * （`br_dist`）在 `emit_branch_form()` 里先于本表判定，`call` 与
+     * `loop`/`jcxz` 一族不走本表，两者都不受影响（实测见 ADR-0094 §2.4）。 */
+    bool   ssvs = opt && opt->macho_subsections_via_symbols != 0;
     int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
-    memset(branch_near, 0, nstmt * sizeof *branch_near);
+    for (size_t i = 0; i < nstmt; i++) {
+        branch_near[i] = ssvs ? 1 : 0;
+    }
     /* 第一趟报过错的语句：第二趟跳过，避免重复诊断（ADR-0039 D5）。 */
     bool  *failed_stmt = (bool *)xmalloc(nstmt * sizeof *failed_stmt);
     memset(failed_stmt, 0, nstmt * sizeof *failed_stmt);
@@ -11538,6 +11547,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     }
     if (ok) {
         asm_finalize_obj(&a, obj);
+        obj->macho_subsections_via_symbols = ssvs;
         if (spans) {
             /* 必须在 finalize 之后：节缓冲此时已归 obj 所有 */
             collect_spans(&a, obj, ir, spans);

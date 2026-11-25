@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.188
+version: 0.189
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -8726,3 +8726,51 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 | 诊断码 / 覆盖 | 488 / 799 | **489 / 800** |
 | ADR | 92 | **93** |
 | 受控文档 / ID 引用 | 146 / 2817 | **147 / 2841** |
+
+## 2026-11-25T08:25:00+08:00 TC-130：Mach-O `%pragma macho subsections_via_symbols`
+
+P16 的最后一条实质缺口（ADR-0074 §4.2），也是 P16 收口的标志（ADR-0094、
+TC-130 卡）。
+
+- **取证**：`temp/pragma/*.asm` 对 NASM 3.02 逐条实测。头 flags：写了
+  pragma 才是 `0x2000`（macho32/macho64 相同、重复幂等、其余字节不变）。
+  命名空间：`macho` 通吃、`macho32`/`macho64` 只在同名格式生效、大小写不
+  敏感；非 macho 格式静默无效。**关键发现**：pragma 还置
+  `OPTIM_DISABLE_JMP_MATCH`，`jmp`/`jcc` 前向后向全走近形（`E9`/`0F 8x`），
+  显式 `short`/`near`、`call`、`loop`/`jcxz` 与立即数择优不受影响，
+  `-O0`…`-Ox` 都不改变结果，写在文件中间时**它前面**的跳转也变近形
+  （全局开关）。多余实参报 `bad argument to %pragma macho
+  subsections_via_symbols`；空 `%pragma macho` 在 3.02 崩溃
+  （`0xC0000005`）；`no_dead_strip <sym>` 对任何符号恒报
+  `cannot parse contents after symbol`（3.02 缺陷，主线按节属性实现）。
+- **实现**：新增 `src/pragma.h` 的 `TatumPragmas`，由 `run_pipeline()`
+  持有，经 `run_stream_into()` → `lang_run_stream()` → `LangAsmOptions`
+  → `LangObj` 一路显式传递（两段流水线之间只传文本，不能用全局）。
+  `handle_pragma()` 增 macho 分支（按 `pp->ofmt` 匹配命名空间）；Mach-O
+  writer 的头 flags 改读对象字段；`lang_asm_assemble()` 在开关置位时把
+  `branch_near[]` 初值写成 1——`relax_check_branches()` 见到非 0 即跳过，
+  于是既不升级也不降级。新码 `PP104`。
+- **红/绿阶段**：新增 `test_pragma_macho_ssvs_flags`、`_jumps`、`_scope`、
+  `_bad_arg` 四例；四例在改实现前全失败（旧二进制：flags 为 0、跳转仍
+  `EB`、多余实参静默）。
+- **与 NASM 对拍**：13 条探针（`j1`/`j2`/`k1`–`k4`/`m4`/`s1`–`s4`/`o2`/
+  `p_mid`）按「头 flags + 节字节 + 符号表」三项比对**全部相同**；混合用例
+  （函数/数据/前向后向跳转/`jmp short`/`loop`/`call extern`）在 macho64 下
+  三项全同，macho32 只剩既有的「extern `call` 的 pc 相对加数」差异
+  （`obj32_struct.py` 早已登记，与本卡无关）。
+- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py`
+  **293/293**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵
+  186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（148 份 /
+  2871 处引用 / 94 ADR）、`gen_diag_codes --check`（490 码 / 801 覆盖）、
+  `gen_test_docs --check`、`doc_version --check` 全绿。
+- **偏离 / gap**：`no_dead_strip` 与空 `%pragma macho` 不造语义
+  （3.02 分别恒报错与崩溃）；该 pragma 与 `--syntax` 正交（默认方言里写
+  它同样生效），不写它的源在任何方言下产物零变化。未提交，等待用户授权。
+
+| 指标 | TC-129 后 | TC-130 后 |
+| --- | --- | --- |
+| CTest / `unit_tests.py` | 280 / 289 | 280 / **293** |
+| 语法矩阵 / 宏矩阵 / 语料 | 117 / 186 / 71 | 117 / 186 / 71（不变） |
+| 诊断码 / 覆盖 | 489 / 800 | **490 / 801** |
+| ADR | 93 | **94** |
+| 受控文档 / ID 引用 | 147 / 2841 | **148 / 2871** |

@@ -147,6 +147,10 @@ void pp_set_pass(PP *pp, int pass) {
     pp->pass = pass;
 }
 
+void pp_set_pragmas(PP *pp, TatumPragmas *pragmas) {
+    pp->pragmas = pragmas;
+}
+
 void pp_init(PP *pp, FILE *out) {
     pp->macros = ms_new();
     pp->mmacros = ms_new();
@@ -213,6 +217,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->ofmt = "bin";
     pp->pass = 3;
     pp->sect = str_dup(".text");
+    pp->pragmas = NULL;
     pp->loc = 0;
     memset(pp->use_loaded, 0, sizeof pp->use_loaded);
     pp->masm_loaded = false;
@@ -3743,9 +3748,46 @@ static void handle_note(PP *pp, const char *file, TokVec *tv) {
     sbuf_free(&sb);
 }
 
+/* 命名空间是不是**当前** Mach-O 格式的 pragma 设施（ADR-0094 D3）：通用
+ * 名 `macho` 通吃 macho32/macho64，带位宽的名字只在同名格式下成立。
+ * 大小写不敏感（NASM 用 nasm_stricmp）。非 macho 格式一律不认，于是
+ * `bin`/`elf64` 下同一个 pragma 静默无效——与实测一致。 */
+static bool pragma_ns_is_macho(const PP *pp, const char *ns) {
+    bool macho = pp->ofmt && (strcmp(pp->ofmt, "macho32") == 0 ||
+                              strcmp(pp->ofmt, "macho64") == 0);
+    if (!macho) {
+        return false;
+    }
+    return strcasecmp(ns, "macho") == 0 || strcasecmp(ns, pp->ofmt) == 0;
+}
+
+/* `%pragma macho …`（ADR-0094 D1/D5）：目前只有 `subsections_via_symbols`
+ * 会改产物（Mach-O 头 flags 0x2000，并关闭跳转短形择优）。未知子指令
+ * 静默；只有命名空间没有子指令时 NASM 3.02 直接崩（实测 0xC0000005），
+ * 复刻崩溃没有意义，按静默处理。 */
+static void handle_pragma_macho(PP *pp, const char *file, TokVec *tv,
+                                size_t end) {
+    if (end < 3 || tv->v[2].kind != TK_IDENT) {
+        return;
+    }
+    if (strcasecmp(tv->v[2].text, "subsections_via_symbols") != 0) {
+        return;
+    }
+    if (end > 3) {
+        diag_error_c_at("PP104", file, tv->v[3].line, tv->v[3].col,
+                        "%%pragma %s subsections_via_symbols takes no argument",
+                        tv->v[1].text);
+        return;
+    }
+    if (pp->pragmas) {
+        pp->pragmas->macho_subsections_via_symbols = true;
+    }
+}
+
 /* `%pragma <namespace> <directive> [args…]`（手册 5.13）。**未知的 pragma
  * 不是错误**——这是手册明确写下的定位（前向兼容的开关面），与 tatum 其它
- * 「未知即报错」的口径相反，照抄。已实现的命名空间见 ADR-0078 D5。 */
+ * 「未知即报错」的口径相反，照抄。已实现的命名空间见 ADR-0078 D5；
+ * 会改产物的 macho 命名空间见 ADR-0094。 */
 static void handle_pragma(PP *pp, const char *file, TokVec *tv) {
     size_t end = arg_end(tv);
     if (end < 2) {
@@ -3763,6 +3805,10 @@ static void handle_pragma(PP *pp, const char *file, TokVec *tv) {
             strcasecmp(tv->v[2].text, "sane_empty_expansion") == 0) {
             pp->sane_empty = true;
         }
+        return;
+    }
+    if (pragma_ns_is_macho(pp, ns->text)) {
+        handle_pragma_macho(pp, file, tv, end);
         return;
     }
     if (strcasecmp(ns->text, "limit") != 0) {
@@ -8251,7 +8297,8 @@ static void build_dep_rule(const PP *pp, const char *target, SBuf *out) {
  * 与 `-M` 分支——调用方（`run_pipeline()`）负责关闭与回收。这条路径
  * 只用于「预处理结果喂给下一段」：用户可见的产物一律走 `output`。 */
 static int run_stream_into(FILE *in, const char *input_name, const char *output,
-                           FILE *sink, const TatumOptions *opt, int pass) {
+                           FILE *sink, const TatumOptions *opt, int pass,
+                           TatumPragmas *pragmas) {
     diag_reset();
 
     bool emit_deps = !sink && opt && opt->emit_dependencies != 0;
@@ -8292,6 +8339,9 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
      * `db __?PASS?__` 的字节与 NASM 的终趟一致。 */
     pp_set_output_format(&pp, opt ? tatum_format_name(opt->format) : "bin");
     pp_set_pass(&pp, pass);
+    /* 会改产物的 `%pragma` 状态（ADR-0094 D6）：两段流水线里由第一段写、
+     * 第二段读；只预处理时调用方传 NULL。 */
+    pp_set_pragmas(&pp, pragmas);
     /* 预处理清单（ADR-0070）：先攒在内存里，成功后一次写出——预处理失败
      * 不留半个清单，也就没有清理临时文件的路径（D5）。 */
     const char *list_file = opt ? opt->list_file : NULL;
@@ -8477,7 +8527,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
  * 流水线之前完全一致。 */
 static int run_stream(FILE *in, const char *input_name, const char *output,
                       const TatumOptions *opt) {
-    return run_stream_into(in, input_name, output, NULL, opt, 3);
+    return run_stream_into(in, input_name, output, NULL, opt, 3, NULL);
 }
 
 /* 两段串联（ADR-0071 D3）：预处理写进临时流，再交给 lang 阶段。
@@ -8500,7 +8550,11 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
     pp_opt.emit_asm = 0;
     pp_opt.dump_tokens = 0;
 
-    int rc = run_stream_into(in, input_name, NULL, mid, &pp_opt, 2);
+    /* 第一段写、第二段读的 `%pragma` 状态（ADR-0094 D6）；两个阶段在同一个
+     * 进程里，结构体放在栈上就够，不需要全局。 */
+    TatumPragmas pragmas = {0};
+
+    int rc = run_stream_into(in, input_name, NULL, mid, &pp_opt, 2, &pragmas);
     if (rc == 0 && fseek(mid, 0, SEEK_SET) != 0) {
         diag_error_c("IO005", NULL, 0, "cannot rewind the temporary file");
         rc = 1;
@@ -8513,7 +8567,7 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
     /* 第二段：输入名仍是源文件——诊断与清单表头都按用户的视角写。 */
     TatumOptions ln_opt = *opt;
     ln_opt.frontend = TATUM_FRONTEND_LANG;
-    rc = lang_run_stream(mid, input_name, output, &ln_opt);
+    rc = lang_run_stream(mid, input_name, output, &ln_opt, &pragmas);
     fclose(mid);
     return rc;
 }
@@ -8602,7 +8656,7 @@ int tatum_run_file(const char *input, const char *output,
     int rc;
     switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
     case TATUM_FRONTEND_LANG:
-        rc = lang_run_stream(in, input, output, opt);
+        rc = lang_run_stream(in, input, output, opt, NULL);
         break;
     case TATUM_FRONTEND_ASM:
         rc = run_pipeline(in, input, output, opt);
@@ -8624,7 +8678,7 @@ int tatum_run_stream(FILE *input, const char *input_name, const char *output,
     int         rc;
     switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
     case TATUM_FRONTEND_LANG:
-        rc = lang_run_stream(input, name, output, opt);
+        rc = lang_run_stream(input, name, output, opt, NULL);
         break;
     case TATUM_FRONTEND_ASM:
         rc = run_pipeline(input, name, output, opt);

@@ -28,7 +28,7 @@ static bool read_all(FILE *in, const char *name, SBuf *out) {
 }
 
 int lang_run_stream(FILE *in, const char *input_name, const char *output,
-                    const TatumOptions *opt) {
+                    const TatumOptions *opt, const TatumPragmas *pragmas) {
     const char *name = input_name ? input_name : "<stdin>";
 
     diag_reset();
@@ -121,6 +121,10 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
         aopt.max_rep = opt ? opt->max_rep : 0;
         aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+        /* `%pragma macho subsections_via_symbols`（ADR-0094）：头 flags 与
+         * 跳转短形择优都由这一个开关控制。 */
+        aopt.macho_subsections_via_symbols =
+            pragmas && pragmas->macho_subsections_via_symbols;
         /* `incbin` 与 `%include` 共用 -I 搜索目录（ADR-0085 D4）。 */
         aopt.include_dirs = opt ? opt->include_dirs : NULL;
         aopt.n_include_dirs = opt ? opt->n_include_dirs : 0;

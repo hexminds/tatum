@@ -1,10 +1,10 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.9
+version: 0.10
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -415,7 +415,7 @@ TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数�
 | --- | --- | --- |
 | `%stacksize`/`%arg`/`%local` | **TC-115 已做**（ADR-0079），但只做名字与偏移、不生成代码 | MASM 时代栈帧辅助，真实 NASM 源码里罕见；NASM 自己也不生成 `enter`/`leave` |
 | `%map()` 的 `:group` 分组、`%num()` 的 base 2–64 全字符集、`%limit()` 的 `current/reset/default/maximum` | TC-113 先做默认参数，其余按需 | 长尾；先保证带默认参数的形态逐字节相同 |
-| `%pragma` 的 `output`/`debug`/格式名命名空间 | 只做「未知 pragma 不报错」+ `preproc`/`limit`/`list`/`asm` | 输出格式相关 pragma 会牵动后端（`gprefix` 等），与宏兼容无关 |
+| `%pragma` 的 `output`/`debug`/其余格式名命名空间 | 只做「未知 pragma 不报错」+ `preproc`/`limit`/`list`/`asm`；Mach-O 的 `subsections_via_symbols` 由 **TC-130 / ADR-0094** 补齐（改头 flags 与跳转短形择优），其余会牵动后端的格式名 pragma（`gprefix` 等）仍不做 | 宏兼容性已与这些命名空间无关；只有确实改产物的 pragma 才值得单独排卡 |
 | `__?PASS?__` 的 0/3 取值 | 只做 1/2（预备遍/最终遍） | 手册自己写「尽可能避免使用」；`-M`/`-E` 语义另属前端问题 |
 | `masm` 包的 `SEGMENT`/`PROC` 全套 | 只做 `PTR`/`FLAT`/`OFFSET`/`TBYTE`/`END`/`ST(0)` | 段/过程语法是另一套汇编方言，`%use masm` 的定位是「吃机器生成代码」 |
 

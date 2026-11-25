@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.90
+version: 0.91
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -622,7 +622,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的
   `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行
   （`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
-- **P16 NASM 兼容（进行中）**：判据是**产物与 `nasm -f bin|elf32|elf64`
+- **P16 NASM 兼容（已收口，2026-11-25）**：判据是**产物与 `nasm -f bin|elf32|elf64`
   逐字节相同**，开关 `--syntax=nasm`（默认方言一字不改），决策见 ADR-0074。
   - **已落地**：TC-108 词法 + 基础伪指令（语料 0 → 69/71）；TC-109 `struc`
     一族（**71/71**，`KNOWN_GAP` 清空），矩阵 67 条 / NASM 有效 58 /
@@ -685,11 +685,15 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     报 `AS256`，ELF32 局部 `..plt` 与 `dq` 配本族修饰登记为 gap）；
     TC-129 / ADR-0093 补 ELF `weak`/`hidden`/`protected`/`internal`/
     `default`/`gnu_ifunc` 与 Mach-O `private_extern`（一个符号一个特殊词，
-    异词报 `AS257`；COFF 与跨格式词仍 `AS255`）。
-  - **待补的兼容缺口（ADR-0074 §4.2，按优先级）**：`%pragma`。
-    64 位 `es:`/`cs:`/`ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5），
-    矩阵登记为 `gap`；`-f bin` 带类型 `global` 的早拒也登记为 `gap`
-    （ADR-0086 D3）。
+    异词报 `AS257`；COFF 与跨格式词仍 `AS255`）；TC-130 / ADR-0094 补
+    Mach-O `%pragma macho subsections_via_symbols`（头 flags `0x2000` +
+    关闭跳转短形择优，多余实参报 `PP104`）。
+  - **剩余项均为登记的有意偏离（ADR-0074 §4.2 表内单列，不再排卡）**：
+    64 位 `es:`/`cs:`/`ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5，矩阵登记
+    `gap`）；`-f bin` 带类型 `global` 的早拒（ADR-0086 D3）；
+    `wrt ..gotpc` 窄字段拒收（ADR-0090 D6）；`-O0`/`-O1` 报 `CL022`
+    （ADR-0091）；`%pragma macho no_dead_strip`（3.02 恒报错）与空
+    `%pragma macho`（3.02 崩溃）不造语义（ADR-0094 D5）。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
   - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
     验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）

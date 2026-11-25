@@ -1467,7 +1467,11 @@ static bool macho_write(const LangObj *obj, SBuf *out, bool is64) {
     put_u32(out, MACHO_FILETYPE_OBJECT);
     put_u32(out, has_symtab ? 2u : 1u); /* ncmds */
     put_u32(out, sizeofcmds);
-    put_u32(out, 0); /* flags */
+    /* 头 flags：只有 `%pragma macho subsections_via_symbols` 会置位
+     * （ADR-0094 D1），其余情况恒为 0。 */
+    put_u32(out, obj->macho_subsections_via_symbols
+                     ? (uint32_t)MACHO_MH_SUBSECTIONS_VIA_SYMBOLS
+                     : 0u);
     if (is64) {
         put_u32(out, 0); /* reserved：32 位头没有这个字段 */
     }
