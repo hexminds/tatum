@@ -56,6 +56,8 @@ typedef struct {
     /* 仅 MK_MULTI：%macro 捕获的宏体原始逻辑行（已去行尾，保留缩进） */
     char   **lines;
     int     *line_nos;   /* 每行在源文件中的定义行号（`__?LINE?__` 用） */
+    char    *def_file;   /* 仅 MK_MULTI：定义时已生效的报告文件名（PP105 用） */
+    int      def_off;    /* 仅 MK_MULTI：定义时的 %line 行号偏移（PP105 用） */
     size_t   n_lines;
     /* 仅 MK_MULTI：允许的实参个数范围（精确形式时 min == max） */
     int      min_params;

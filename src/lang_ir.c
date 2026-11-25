@@ -8,6 +8,37 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_MSC_VER)
+#  define LANG_IR_TLS __declspec(thread)
+#else
+#  define LANG_IR_TLS _Thread_local
+#endif
+
+static LANG_IR_TLS const LangSrcMark *t_active_mark;
+
+void lang_srcmap_set_active(const LangSrcMark *mk) {
+    t_active_mark = mk;
+}
+
+void lang_srdefs_trace(void) {
+    const LangSrcMark *mk = t_active_mark;
+    if (!mk || mk->defs.n == 0) {
+        return;
+    }
+    /* `#def` 里已经是源坐标；remap 再跑一次会把它当中转行号换掉
+     * （ADR-0098 D4）。发出这批 note 期间临时摘掉钩子，发完装回。 */
+    DiagRemapFn saved = NULL;
+    void       *saved_user = NULL;
+    diag_get_remap(&saved, &saved_user);
+    diag_set_remap(NULL, NULL);
+    for (size_t i = mk->defs.n; i > 0; i--) {
+        const LangMacroDef *d = &mk->defs.v[i - 1];
+        diag_note_c_at("PP105", d->file, d->line, 0,
+                       "from macro '%s' defined here", d->name);
+    }
+    diag_set_remap(saved, saved_user);
+}
+
 void lang_ir_init(LangIr *ir) {
     ir->v = NULL;
     ir->n = 0;
@@ -18,7 +49,8 @@ void lang_ir_init(LangIr *ir) {
 }
 
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
-                      const char *file, const char *chain, bool in_macro) {
+                      const char *file, const char *chain, bool in_macro,
+                      const LangMacroDef *defs, size_t n_defs) {
     if (m->n == m->cap) {
         size_t       ncap = m->cap ? m->cap * 2 : 16;
         LangSrcMark *nv = (LangSrcMark *)realloc(m->v, ncap * sizeof *nv);
@@ -28,12 +60,37 @@ void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
         m->v = nv;
         m->cap = ncap;
     }
-    m->v[m->n].pp_line = pp_line;
-    m->v[m->n].src_line = src_line;
-    m->v[m->n].file = file;
-    m->v[m->n].chain = chain;
-    m->v[m->n].in_macro = in_macro;
+    LangSrcMark *mk = &m->v[m->n];
+    mk->pp_line = pp_line;
+    mk->src_line = src_line;
+    mk->file = file;
+    mk->chain = chain;
+    mk->in_macro = in_macro;
+    mk->defs.v = NULL;
+    mk->defs.n = mk->defs.cap = 0;
+    if (n_defs) {
+        LangMacroDef *nd = (LangMacroDef *)malloc(n_defs * sizeof *nd);
+        if (!nd) {
+            diag_oom();
+        }
+        memcpy(nd, defs, n_defs * sizeof *nd);
+        mk->defs.v = nd;
+        mk->defs.n = mk->defs.cap = n_defs;
+    }
     m->n++;
+}
+
+void lang_srcmap_clear(LangSrcMap *m) {
+    if (!m) {
+        return;
+    }
+    for (size_t i = 0; i < m->n; i++) {
+        free(m->v[i].defs.v);
+    }
+    free(m->v);
+    m->v = NULL;
+    m->n = 0;
+    m->cap = 0;
 }
 
 const LangSrcMark *lang_srcmap_find(const LangSrcMap *m, int pp_line) {
@@ -60,10 +117,8 @@ void lang_ir_free(LangIr *ir) {
     ir->v = NULL;
     ir->n = 0;
     ir->cap = 0;
-    free(ir->srcmap.v); /* 标记文本借用池，只释放数组 */
-    ir->srcmap.v = NULL;
-    ir->srcmap.n = 0;
-    ir->srcmap.cap = 0;
+    lang_srcmap_clear(&ir->srcmap); /* 标记文本借用池，只释放数组 */
+
 }
 
 void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {
@@ -141,7 +196,7 @@ void lang_srcmap_build(const LangTokVec *tv, LangPool *pool,
         if (st == LANG_SRCMARK_OK) {
             mk.pp_line = t->line;
             lang_srcmap_push(map, mk.pp_line, mk.src_line, mk.file, mk.chain,
-                             mk.in_macro);
+                             mk.in_macro, mk.defs.v, mk.defs.n);
         }
         i = j;
     }
@@ -225,13 +280,15 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
                    "malformed source marker: file name must be a quoted "
                    "string, got '%s'", v[3].text);
     }
-    /* 尾随字段：任意多个引号串，每个要么是宏名、要么是 `@<轮次>`（ADR-0064
-     * D1/D4）。拼成一条**显示串**存进标记表——清单只负责印出来，不需要
-     * 保留结构化链条。`in_macro` 单独记：顶层 `%rep` 的链里只有 `@n`，
-     * 它的列号在源里有意义，不能像宏体那样丢掉（D4）。 */
-    SBuf   chain;
-    bool   in_macro = false;
-    size_t shown = 0;
+    /* 尾随字段：任意多个引号串。普通字段是宏名或 `@<轮次>`（ADR-0064
+     * D1/D4），拼成一条**显示串**给清单用；`#def` 起的三元组是
+     * ADR-0098 的定义处坐标，结构化存进 defs，不进显示串。
+     * `in_macro` 单独记：顶层 `%rep` 的链里只有 `@n`，它的列号在源里
+     * 有意义，不能像宏体那样丢掉（D4）。 */
+    SBuf           chain;
+    LangMacroDefs  defs = {0};
+    bool           in_macro = false;
+    size_t         shown = 0;
     sbuf_init(&chain);
     for (size_t i = 4; i < n; i++) {
         if (v[i].kind != LANG_TOK_STRING) {
@@ -240,10 +297,66 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
                                        "must be a quoted string, got '%s'",
                                        v[i].text);
             sbuf_free(&chain);
+            free(defs.v);
             return st;
         }
         const char *raw = marker_text(pool, &v[i]);
-        const bool  rep = raw[0] == '@';
+        if (strcmp(raw, "#def") == 0) {
+            if (i + 3 >= n || v[i + 1].kind != LANG_TOK_STRING ||
+                v[i + 2].kind != LANG_TOK_STRING ||
+                v[i + 3].kind != LANG_TOK_STRING) {
+                LangSrcMarkStatus st =
+                    bad(err, i, bad_idx,
+                        "malformed source marker: #def needs "
+                        "\"<macro>\" \"<file>\" \"<line>\"", NULL);
+                sbuf_free(&chain);
+                free(defs.v);
+                return st;
+            }
+            const char *lns = marker_text(pool, &v[i + 3]);
+            long        dl = 0;
+            bool        digits = *lns != '\0';
+            for (const char *p = lns; *p; p++) {
+                if (*p < '0' || *p > '9') {
+                    digits = false;
+                    break;
+                }
+                dl = dl * 10 + (*p - '0');
+                if (dl > INT_MAX) {
+                    digits = false;
+                    break;
+                }
+            }
+            if (!digits || dl <= 0) {
+                LangSrcMarkStatus st =
+                    bad(err, i + 3, bad_idx,
+                        "malformed source marker: #def line must be "
+                        "decimal and positive, got '%s'", lns);
+                sbuf_free(&chain);
+                free(defs.v);
+                return st;
+            }
+            in_macro = true;
+            if (defs.n < SRC_CHAIN_MAX) {
+                if (defs.n == defs.cap) {
+                    size_t        ncap = defs.cap ? defs.cap * 2 : 4;
+                    LangMacroDef *nd = (LangMacroDef *)realloc(
+                        defs.v, ncap * sizeof *nd);
+                    if (!nd) {
+                        diag_oom();
+                    }
+                    defs.v = nd;
+                    defs.cap = ncap;
+                }
+                defs.v[defs.n].name = marker_text(pool, &v[i + 1]);
+                defs.v[defs.n].file = marker_text(pool, &v[i + 2]);
+                defs.v[defs.n].line = (int)dl;
+                defs.n++;
+            }
+            i += 3; /* for 循环的下一次 i++ 会跳过这组的三个字段 */
+            continue;
+        }
+        const bool rep = raw[0] == '@';
         if (rep) {
             const char *p = raw + 1;
             if (!*p) {
@@ -252,6 +365,7 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
                                            "iteration must be \"@<n>\" with "
                                            "n >= 1, got '%s'", raw);
                 sbuf_free(&chain);
+                free(defs.v);
                 return st;
             }
             for (; *p; p++) {
@@ -262,6 +376,7 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
                                                "\"@<n>\" with n >= 1, "
                                                "got '%s'", raw);
                     sbuf_free(&chain);
+                    free(defs.v);
                     return st;
                 }
             }
@@ -271,6 +386,7 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
                                            "iteration starts at 1, got '%s'",
                                            raw);
                 sbuf_free(&chain);
+                free(defs.v);
                 return st;
             }
         } else {
@@ -295,6 +411,9 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
         out->file = marker_text(pool, &v[3]);
         out->chain = chain_text;
         out->in_macro = in_macro;
+        out->defs = defs;
+    } else {
+        free(defs.v);
     }
     return LANG_SRCMARK_OK;
 }

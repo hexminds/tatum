@@ -1,7 +1,7 @@
 ---
 title: 诊断位置的源映射（把 lang 阶段的行号换成源行）
 adr_id: ADR-0095
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -166,6 +166,12 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
 `mac.asm:5:5: error[AS198]: …`，没有 NASM 的 `... from macro 'm' defined
 here` 那一行。登记为 gap（§6）。
 
+> 2026-11-25 补记：这条 gap 已由 **TC-134 / ADR-0098** 补齐。做法不是
+> 复用链串，而是在 `%line` 链字段之后追加可选的 `#def "<宏名>" "<定义文件>"
+> "<定义行>"` 三元组（inner→outer），由 `lang_srcmark_parse()` 唯一解析；
+> pp 阶段沿回溯帧直接发新码 `PP105`。D5 原本「链串不参与诊断」的约束
+> 保持不变——链串仍只给清单用，`#def` 是独立后缀。
+
 ### D6 作用范围只到「管线里的中间流」，`LX…` 不覆盖
 
 `--frontend=asm` / `-a`（默认）被修；`--frontend=lang` 喂普通源时表为空
@@ -212,5 +218,8 @@ here` 那一行。登记为 gap（§6）。
 
 - `LX…` 位置错误已由 TC-133 / ADR-0097 补齐；若 preproc 侧
   `src/lexer.c` 的 `LX001`/`LX002` 也要改口径，另开卡，不在本 ADR 范围。
-- 要给宏体诊断补「定义处」附注（需扩 `%line` 字段，重审 D5）。
-- `%line` 增加新字段或新形态（重审 D3 的解析器与建表停止规则）。
+- 宏体诊断的「定义处」附注已由 TC-134 / ADR-0098 补齐；若 NASM 后续
+  改变附注文案、顺序或触发条件（例如给单行宏也附注），重审 ADR-0098，
+  不在本 ADR 范围。
+- `%line` 增加新字段或新形态（重审 D3 的解析器与建表停止规则；`#def`
+  后缀本身已由 ADR-0098 D3 登记）。

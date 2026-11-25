@@ -14,6 +14,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ADR-0098：trace 槽在 exec 阶段被 `exec_trace` 借用，清钩时一并清掉
+ * lang_ir 里记的当前标记，避免下一轮诊断多出附注。 */
+static void lang_trace_clear(void) {
+    diag_set_trace(NULL, NULL);
+    lang_srcmap_set_active(NULL);
+}
+
 /* 诊断位置重映射（ADR-0095 D1/D4）：中间流每个输出行前都有一行 `%line`，
  * 所以 lang 阶段拿到的行号是**中间流行号**（约 2× 源行）。这里查一次位置
  * 表把 (file, line) 换成源坐标；宏体（`in_macro`）的列号在源里没有意义，
@@ -21,17 +28,27 @@
 static void lang_diag_remap(void *user, const char **file, int *line, int *col) {
     const LangSrcMap *m = (const LangSrcMap *)user;
     if (!m || m->n == 0 || !file || !*file || *line <= 0) {
+        lang_srcmap_set_active(NULL);
         return;
     }
     const LangSrcMark *mk = lang_srcmap_find(m, *line);
     if (!mk || mk->src_line <= 0 || !mk->file) {
+        lang_srcmap_set_active(NULL);
         return;
     }
+    lang_srcmap_set_active(mk);
     *file = mk->file;
     *line = mk->src_line;
     if (mk->in_macro) {
         *col = 0;
     }
+}
+
+/* ADR-0098：pp 写出的 `#def` 三元组在这里变成用户可见的 PP105。
+ * defs 是 inner→outer 存的，打印按 NASM 的 outer→inner 逆序。 */
+static void lang_macro_defs_trace(void *user) {
+    (void)user;
+    lang_srdefs_trace();
 }
 
 /* ADR-0097 D1：`LX…` 在 lex 内发出，正式位置表要等 lex 结束才建。带
@@ -60,13 +77,6 @@ static bool src_has_line_marker(const char *src) {
         }
     }
     return false;
-}
-
-static void lang_srcmap_clear(LangSrcMap *m) {
-    free(m->v);
-    m->v = NULL;
-    m->n = 0;
-    m->cap = 0;
 }
 
 static bool lang_srcmap_build_early(const char *name, const char *text,
@@ -102,13 +112,17 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     const char *name = input_name ? input_name : "<stdin>";
 
     diag_reset();
+    diag_set_trace(lang_macro_defs_trace, NULL);
+    lang_srcmap_set_active(NULL);
 
     if (opt && opt->emit_dependencies) {
+        lang_trace_clear();
         diag_error_c("CL007", NULL, 0,
                      "--dependencies is not supported by the lang frontend");
         return 1;
     }
     if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
+        lang_trace_clear();
         diag_error_c("CL006", NULL, 0,
                      "--list cannot be combined with --emit-asm or "
                      "--dump-tokens");
@@ -118,6 +132,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     SBuf src;
     sbuf_init(&src);
     if (!read_all(in, name, &src)) {
+        lang_trace_clear();
         sbuf_free(&src);
         return 1;
     }
@@ -156,11 +171,13 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         lang_lex_dump_tokens(&toks, &d);
         bool wok = outfile_write_text(output, d.data ? d.data : "", d.len);
         sbuf_free(&d);
+        lang_trace_clear();
         lang_tokvec_free(&toks);
         lang_pool_free(pool);
         return (ok && wok) ? 0 : 1;
     }
     if (!ok) {
+        lang_trace_clear();
         lang_tokvec_free(&toks);
         lang_pool_free(pool);
         return 1;
@@ -178,6 +195,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     lang_tokvec_free(&toks);            /* 空操作，保留以明示生命周期 */
     if (!ok) {
         diag_set_remap(NULL, NULL); /* 出口清钩子（ADR-0095 D1） */
+        lang_trace_clear();         /* ADR-0098：附注钩子也要清 */
         lang_module_free(&mod);
         lang_ir_free(&ir);
         lang_pool_free(pool);
@@ -185,6 +203,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     }
 
     ok = lang_exec(name, &mod, opt, pool, &ir);
+    /* exec 借走并清过 trace 槽；汇编阶段的诊断还要发附注。 */
+    diag_set_trace(lang_macro_defs_trace, NULL);
 
     if (ok && opt && opt->emit_asm) {
         /* 诊断转储：规范化语句 IR 文本 */
@@ -291,6 +311,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     }
 
     diag_set_remap(NULL, NULL); /* 出口清钩子：CL/IO 一类诊断不该被映射 */
+    lang_trace_clear();
     lang_ir_free(&ir);
     lang_module_free(&mod);
     lang_pool_free(pool); /* 最后一个借用者释放后才回收文本 */
@@ -314,6 +335,8 @@ void lang_run_image_free(LangRunImage *img) {
  * lang_run_stream 一致——池晚于所有借用者释放（ADR-0037）。 */
 bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     diag_reset();
+    diag_set_trace(lang_macro_defs_trace, NULL);
+    lang_srcmap_set_active(NULL);
 
     LangPool *pool = lang_pool_new();
 
@@ -337,6 +360,7 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
         lang_srcmap_clear(&early);
     }
     if (!ok) {
+        lang_trace_clear();
         lang_tokvec_free(&toks);
         lang_pool_free(pool);
         return false;
@@ -354,6 +378,7 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     lang_tokvec_free(&toks);
     if (!ok) {
         diag_set_remap(NULL, NULL);
+        lang_trace_clear();
         lang_module_free(&mod);
         lang_ir_free(&ir);
         lang_pool_free(pool);
@@ -361,6 +386,7 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     }
 
     ok = lang_exec(name, &mod, NULL, pool, &ir);
+    diag_set_trace(lang_macro_defs_trace, NULL); /* exec 借走并清过 trace 槽 */
     if (ok) {
         LangObj obj;
         LangAsmOptions aopt;
@@ -379,6 +405,7 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     }
 
     diag_set_remap(NULL, NULL);
+    lang_trace_clear();
     lang_ir_free(&ir);
     lang_module_free(&mod);
     lang_pool_free(pool);

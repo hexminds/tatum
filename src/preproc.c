@@ -189,6 +189,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->have_last_marker = false;
     pp->last_marker_file = NULL;
     pp->last_marker_chain = NULL;
+    pp->last_marker_defs = NULL;
     pp->last_marker_line = 0;
     pp->listing = NULL;
     pp->src_line = 0;
@@ -271,6 +272,8 @@ void pp_destroy(PP *pp) {
     pp->last_marker_file = NULL;
     free(pp->last_marker_chain);
     pp->last_marker_chain = NULL;
+    free(pp->last_marker_defs);
+    pp->last_marker_defs = NULL;
     free(pp->src_file);
     pp->src_file = NULL;
     free(pp->src_chain);
@@ -707,6 +710,7 @@ typedef struct MacroFrame {
     char   *name;      /* 存储键副本（递归检测与诊断） */
     char   *declared;  /* 声明拼写副本（%??） */
     char   *invoked;   /* 调用拼写副本（%?） */
+    char   *def_file_copy; /* 定义处文件名的帧内副本（防止宏重定义后悬空） */
     int     nargs;     /* 形参个数上限（max_params） */
     int     actual_nargs; /* 补齐后的实参个数（%0 与 %{A:B} 的端点口径） */
     int     min_params;   /* 本次调用命中的定义范围（重载/递归检测） */
@@ -725,9 +729,25 @@ typedef struct TraceFrame {
     const char *file;
     int line;
     int col;
+    const char *def_file; /* 多行宏：定义时生效的报告文件名；否则 NULL */
+    int def_off;          /* 多行宏：定义时的 %line 偏移，不随调用点变化 */
+    int def_line;         /* 多行宏：当前宏体行的报告行号，逐行刷新 */
     int iteration;     /* > 0 表示 %rep 帧（当前迭代序号） */
     bool single;       /* true：单行宏展开；false：多行宏调用 */
 } TraceFrame;
+
+/* ADR-0098：定义处附注按 NASM 的「外层→内层」顺序输出，而帧链是
+ * inner→outer，所以递归到链尾再往回发。只有多行宏帧带定义坐标。 */
+static void pp_defs_trace_rev(const TraceFrame *f) {
+    if (!f) {
+        return;
+    }
+    pp_defs_trace_rev(f->prev);
+    if (!f->single && f->iteration <= 0 && f->def_file && f->def_line > 0) {
+        diag_note_c_at("PP105", f->def_file, f->def_line, 0,
+                       "from macro '%s' defined here", f->name);
+    }
+}
 
 /* 诊断回溯钩子：宏展开/执行体中发生错误/警告时，由内向外逐帧输出
  * 调用链。多行宏、单行宏展开与 %rep 迭代都建立帧。 */
@@ -746,6 +766,7 @@ static void pp_diag_trace(void *user) {
                            "in macro '%s' invoked from here", f->name);
         }
     }
+    pp_defs_trace_rev(pp->trace);
 }
 
 /* 从 tv[lparen]（"(" 记号）解析实参列表。
@@ -1997,6 +2018,9 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     tf.file = file;
     tf.line = calltok->line;
     tf.col = calltok->col;
+    tf.def_file = NULL;  /* 单行宏不附注（NASM 3.02 实测） */
+    tf.def_off = 0;
+    tf.def_line = 0;
     tf.iteration = 0;
     tf.single = true;
     pp->trace = &tf;
@@ -7205,6 +7229,7 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     mf.prev = pp->mframe;
     mf.args = args;
     mf.name = str_dup(m->name);
+    mf.def_file_copy = m->def_file ? str_dup(m->def_file) : NULL;
     mf.declared = str_dup(m->decl_name);
     mf.invoked = str_dup(tv->v[0].text);
     mf.nargs = actual; /* 默认值解析期间只能引用已就位实参 */
@@ -7267,6 +7292,9 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     tf.file = file;
     tf.line = line;
     tf.col = tv_col(tv, 0);
+    tf.def_file = mf.def_file_copy;
+    tf.def_off = m->def_off;
+    tf.def_line = 0; /* exec_source() 每取一行宏体就刷新 */
     tf.iteration = 0;
     tf.single = false;
     pp->trace = &tf;
@@ -7289,6 +7317,7 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     strvec_free(&mf.body);
     args_free(&mf.args);
     free(mf.name);
+    free(mf.def_file_copy);
     free(mf.declared);
     free(mf.invoked);
     mframe_locals_free(&mf);
@@ -7465,6 +7494,8 @@ static void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     defaults.n = 0;
     m->lines = body.v;
     m->line_nos = body.ln;
+    m->def_file = str_dup(file); /* 定义时生效的报告名（ADR-0098 D1） */
+    m->def_off = pp->line_off;   /* 定义时的 %line 偏移，调用后再变也不影响附注 */
     m->n_lines = body.n;
     /* 所有权转移给宏，避免重复释放 */
     body.v = NULL;
@@ -7559,6 +7590,9 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     tf.file = file;
     tf.line = line;
     tf.col = tv_col(tv, 0);
+    tf.def_file = NULL;  /* %rep 帧不产生 PP105 */
+    tf.def_off = 0;
+    tf.def_line = 0;
     tf.iteration = 0;
     tf.single = false;
     pp->trace = &tf;
@@ -7579,6 +7613,17 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
         cond_check_base(pp, base);
     }
     strvec_free(&body);
+}
+
+/* 当前最内层多行宏帧：`%rep` 帧夹在中间时跳过去，让外层宏帧停在
+ * 真正调用内层的那一行（ADR-0098 D1）。 */
+static TraceFrame *active_macro_trace(PP *pp) {
+    for (TraceFrame *f = pp->trace; f; f = f->prev) {
+        if (!f->single && f->iteration <= 0 && f->def_file) {
+            return f;
+        }
+    }
+    return NULL;
 }
 
 static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
@@ -7608,6 +7653,15 @@ static bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
         int def_line = src->def_line_nums && src->ip > 0
                            ? src->def_line_nums[src->ip - 1]
                            : shown;
+        /* ADR-0098：宏体每行的报告坐标同时喂给 PP105 与 `%line` 后缀。
+         * 用定义时快照的 %line 偏移——调用点之后再改 %line 不应改写
+         * 「定义处」（NASM 3.02 实测）。 */
+        if (src->def_line_nums && src->ip > 0) {
+            TraceFrame *tf = active_macro_trace(pp);
+            if (tf) {
+                tf->def_line = def_line + tf->def_off;
+            }
+        }
         exec_line(pp, src, pp->line_file ? pp->line_file : src->file, shown,
                   def_line, text, in_macro_body, depth);
         if (src->fp) {
@@ -7707,6 +7761,25 @@ static void marker_chain_text(const PP *pp, SBuf *out) {
         } else {
             sbuf_printf(out, "\"%s\"", f->name);
         }
+    }
+}
+
+/* ADR-0098：把当前输出行涉及的多行宏帧定义坐标附在链字段之后。
+ * 顺序仍是 inner→outer（lang 侧打印附注时逆序），每个宏帧四个引号字段。
+ * 这里不写截断标记——链字段已有 `"..."`，再写一个非三元组只会让
+ * `lang_srcmark_parse()` 把它当宏名；到上限直接停止追加即可。 */
+static void marker_defs_text(const PP *pp, SBuf *out) {
+    size_t n = 0;
+    for (const TraceFrame *f = pp->trace; f; f = f->prev) {
+        if (f->single || f->iteration > 0 || !f->def_file || f->def_line <= 0) {
+            continue;
+        }
+        if (n == MARK_CHAIN_MAX) {
+            return;
+        }
+        n++;
+        sbuf_printf(out, " \"#def\" \"%s\" \"%s\" \"%d\"", f->name,
+                    f->def_file, f->def_line);
     }
 }
 
@@ -7842,15 +7915,24 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     if (!pp->line_markers) {
         return;
     }
+    SBuf defs;
+    sbuf_init(&defs);
+    marker_defs_text(pp, &defs);
+    const char *defs_text = defs.data ? defs.data : "";
+    const char *last_defs = pp->last_marker_defs ? pp->last_marker_defs : "";
     if (pp->have_last_marker && pp->last_marker_line == pp->src_line &&
         pp->last_marker_file && strcmp(pp->last_marker_file, pp->src_file) == 0 &&
         pp->last_marker_chain && pp->src_chain &&
-        strcmp(pp->last_marker_chain, pp->src_chain) == 0) {
+        strcmp(pp->last_marker_chain, pp->src_chain) == 0 &&
+        strcmp(last_defs, defs_text) == 0) {
+        sbuf_free(&defs);
         return;
     }
-    if (pp->src_chain && pp->src_chain[0]) {
-        fprintf(pp->out, "%%line %d \"%s\" %s\n", pp->src_line, pp->src_file,
-                pp->src_chain);
+    bool have_chain = pp->src_chain && pp->src_chain[0];
+    bool have_defs = defs_text[0] != '\0';
+    if (have_chain || have_defs) {
+        fprintf(pp->out, "%%line %d \"%s\" %s%s\n", pp->src_line, pp->src_file,
+                have_chain ? pp->src_chain : "", defs_text);
     } else {
         fprintf(pp->out, "%%line %d \"%s\"\n", pp->src_line, pp->src_file);
     }
@@ -7858,6 +7940,9 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     pp->last_marker_file = str_dup(pp->src_file ? pp->src_file : "");
     free(pp->last_marker_chain);
     pp->last_marker_chain = str_dup(pp->src_chain ? pp->src_chain : "");
+    free(pp->last_marker_defs);
+    pp->last_marker_defs = str_dup(defs_text);
+    sbuf_free(&defs);
     pp->have_last_marker = true;
     pp->last_marker_line = pp->src_line;
 }

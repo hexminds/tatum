@@ -168,6 +168,15 @@ void diag_set_remap(DiagRemapFn fn, void *user) {
     t_remap_user = user;
 }
 
+void diag_get_remap(DiagRemapFn *fn, void **user) {
+    if (fn) {
+        *fn = t_remap_fn;
+    }
+    if (user) {
+        *user = t_remap_user;
+    }
+}
+
 /* 交给 sink 并按需触发回溯钩子：计数已在 report 里处理。 */
 static void emit(Diag *d, int level, const char *code, const char *file,
                  int line, int col, const char *msg) {
@@ -380,6 +389,10 @@ void diag_reset(void) {
      * 却没清干净，会把下一次诊断映射到旧表上（ADR-0095 D1）。 */
     t_remap_fn = NULL;
     t_remap_user = NULL;
+    /* 回溯钩子同理（ADR-0098）：pp 与 lang 分阶段复用同一个槽，
+     * 上一轮没清干净会把附注挂到这一轮的诊断上。 */
+    t_trace_fn = NULL;
+    t_trace_user = NULL;
 }
 
 void diag_oom(void) {

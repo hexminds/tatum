@@ -1816,7 +1816,9 @@ static void run_tests(void) {
      * ================================================================ */
 
     /* 隐藏特性：多行宏体内的错误附带 note，指出错误来自哪个宏调用；
-     * note 位置为该宏的调用点（宏体行号统一指向调用行）。 */
+     * note 位置为该宏的调用点（宏体行号统一指向调用行）。
+     * ADR-0098：调用链 note 之后还附带定义处 note（PP105），指向
+     * 实际产生诊断的宏体行，而不是 %macro 指令行。 */
     run_err_bt("%macro m 0\n"
                "%bogus\n"
                "%endmacro\n"
@@ -1824,9 +1826,10 @@ static void run_tests(void) {
                "m\n",
                "db 1\n",
                "unknown directive '%bogus'", 1,
-               "in.s:5: in macro 'm' invoked from here\n");
+               "in.s:5: in macro 'm' invoked from here\n"
+               "in.s:2: from macro 'm' defined here\n");
 
-    /* 隐藏特性：嵌套宏的回溯链由内向外逐帧列出。 */
+    /* 隐藏特性：嵌套宏的回溯链由内向外逐帧列出；定义处附注按外层→内层。 */
     run_err_bt("%macro outer 0\n"
                "inner\n"
                "%endmacro\n"
@@ -1837,7 +1840,9 @@ static void run_tests(void) {
                "",
                "unknown directive '%bogus'", 1,
                "in.s:7: in macro 'inner' invoked from here\n"
-               "in.s:7: in macro 'outer' invoked from here\n");
+               "in.s:7: in macro 'outer' invoked from here\n"
+               "in.s:2: from macro 'outer' defined here\n"
+               "in.s:5: from macro 'inner' defined here\n");
 
     /* 隐藏特性：顶层（不在任何宏内）的错误不附带 note。 */
     run_err_bt("%bogus\n",
@@ -1845,7 +1850,8 @@ static void run_tests(void) {
                "unknown directive '%bogus'", 1,
                "");
 
-    /* 隐藏特性：每条错误各自附带一份回溯链（不是每行合并一次）。 */
+    /* 隐藏特性：每条错误各自附带一份回溯链（不是每行合并一次），
+     * 定义处 note 也随链各自发一份，指向各自出错的宏体行。 */
     run_err_bt("%macro m 0\n"
                "%bogus\n"
                "%bogus2\n"
@@ -1854,9 +1860,12 @@ static void run_tests(void) {
                "",
                "unknown directive '%bogus2'", 2,
                "in.s:5: in macro 'm' invoked from here\n"
-               "in.s:5: in macro 'm' invoked from here\n");
+               "in.s:2: from macro 'm' defined here\n"
+               "in.s:5: in macro 'm' invoked from here\n"
+               "in.s:3: from macro 'm' defined here\n");
 
-    /* 隐藏特性：宏体内的警告同样附带回溯 note，且 note 不计入警告数。 */
+    /* 隐藏特性：宏体内的警告同样附带回溯 note，且 note 不计入警告数；
+     * 定义处 note 计入 notes，但仍不计入 warnings/errors。 */
     {
         Run r = do_run("%macro m 0\n"
                        "%warning careful\n"
@@ -1866,13 +1875,15 @@ static void run_tests(void) {
         CHECK(r.ok);
         CHECK_I64(r.cap.errors, 0);
         CHECK_I64(r.cap.warnings, 1);
-        CHECK_I64(r.cap.notes, 1);
+        CHECK_I64(r.cap.notes, 2);
         CHECK_STR(r.cap.last_msg, "careful");
         CHECK_STR(r.cap.notes_text,
-                  "in.s:4: in macro 'm' invoked from here\n");
+                  "in.s:4: in macro 'm' invoked from here\n"
+                  "in.s:2: from macro 'm' defined here\n");
     }
 
-    /* %rep 迭代建立回溯帧：先列出 %rep 帧，再列出外围宏链。 */
+    /* %rep 迭代建立回溯帧：先列出 %rep 帧，再列出外围宏链。
+     * %rep 帧自身不出定义处附注，外层宏帧的坐标停在转交诊断的 %rep 行。 */
     run_err_bt("%macro m 0\n"
                "%rep 1\n"
                "%bogus\n"
@@ -1882,9 +1893,11 @@ static void run_tests(void) {
                "",
                "unknown directive '%bogus'", 1,
                "in.s:6: in %rep body (iteration 1) from here\n"
-               "in.s:6: in macro 'm' invoked from here\n");
+               "in.s:6: in macro 'm' invoked from here\n"
+               "in.s:2: from macro 'm' defined here\n");
 
-    /* 单行宏展开建立回溯帧：先列出单行宏帧，再列出外围多行宏。 */
+    /* 单行宏展开建立回溯帧：先列出单行宏帧，再列出外围多行宏。
+     * 单行宏（%define）不出定义处附注，只有多行宏 m 出。 */
     run_err_bt("%define s %str(abc\n"
                "%macro m 0\n"
                "db s\n"
@@ -1893,7 +1906,8 @@ static void run_tests(void) {
                "",
                "unterminated %str argument list", 1,
                "in.s:5: in macro 's' expanded from here\n"
-               "in.s:5: in macro 'm' invoked from here\n");
+               "in.s:5: in macro 'm' invoked from here\n"
+               "in.s:3: from macro 'm' defined here\n");
 
     /* 嵌套单行宏：由内向外列出各展开帧。 */
     run_err_bt("%define C() 1\n"
@@ -1905,7 +1919,8 @@ static void run_tests(void) {
                "in.s:3: in macro 'F' expanded from here\n"
                "in.s:4: in macro 'G' expanded from here\n");
 
-    /* 隐藏特性：宏在 %include 文件中调用时，note 位置指向包含文件。 */
+    /* 隐藏特性：宏在 %include 文件中调用时，note 位置指向包含文件；
+     * 定义处附注也用定义时所在的文件，而不是主文件。 */
     CHECK(write_file("unit_inc_bt.inc",
                      "%macro m 0\n"
                      "%bogus\n"
@@ -1914,7 +1929,8 @@ static void run_tests(void) {
     run_err_bt("%include \"unit_inc_bt.inc\"\n",
                "",
                "unknown directive '%bogus'", 1,
-               "./unit_inc_bt.inc:4: in macro 'm' invoked from here\n");
+               "./unit_inc_bt.inc:4: in macro 'm' invoked from here\n"
+               "./unit_inc_bt.inc:2: from macro 'm' defined here\n");
     remove("unit_inc_bt.inc");
 
     /* ---------------- 预处理器函数（ADR-0077） ---------------- */

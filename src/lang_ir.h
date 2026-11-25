@@ -29,12 +29,25 @@ typedef struct {
  * 表按 `pp_line` 升序（标记在输入里就按行递增出现）；查询取「`pp_line`
  * 最近的、不超过目标行的那条」。宏体多行共享一个标记，因此**不做行号
  * 插值**——`src_line` 原样返回，这正是「宏体行沿用调用点行号」的口径。 */
+/* ADR-0098：`%line` 的 `#def` 三元组，指向宏体里产生/转交诊断的那一行。 */
+typedef struct {
+    const char *name;
+    const char *file;
+    int         line;
+} LangMacroDef;
+
+typedef struct {
+    LangMacroDef *v;
+    size_t        n, cap;
+} LangMacroDefs;
+
 typedef struct {
     int         pp_line;
     int         src_line;
     const char *file;
     const char *chain;    /* 显示串 `%m <- @2 <- %outer`；NULL = 顶层（ADR-0064） */
     bool        in_macro; /* 链里有宏帧；顶层 %rep 的链只有 @n，为 false */
+    LangMacroDefs defs;   /* 宏体定义坐标，inner→outer（ADR-0098） */
 } LangSrcMark;
 
 typedef struct {
@@ -53,10 +66,20 @@ void lang_ir_free(LangIr *ir);
 
 /* 位置标记表（只在带 `%line` 的输入上非空）。 */
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
-                      const char *file, const char *chain, bool in_macro);
+                      const char *file, const char *chain, bool in_macro,
+                      const LangMacroDef *defs, size_t n_defs);
+
+/* 清空位置表（连 `defs` 数组一起释放；字符串借用 LangPool，不单独 free）。 */
+void lang_srcmap_clear(LangSrcMap *m);
 
 /* 目标 `.pp` 行对应的标记；没有（或表为空）返回 NULL。 */
 const LangSrcMark *lang_srcmap_find(const LangSrcMap *m, int pp_line);
+
+/* ADR-0098：诊断重映射命中时记下当前标记；trace 钩子调用
+ * `lang_srdefs_trace()` 发 PP105。线程局部，与 diag 的钩子同生命周期。
+ * 放在这里是因为 `lang_exec` 与 `lang_run` 分阶段共用同一个 trace 槽。 */
+void lang_srcmap_set_active(const LangSrcMark *mk);
+void lang_srdefs_trace(void);
 
 /* 按行扫一遍记号流，把 `%line` 标记建成位置表（ADR-0095 D2）。**必须在
  * parse 之前调用**——parse 阶段的 `PA…` 诊断也要查这张表。标记独占一行，

@@ -640,6 +640,8 @@ static void exec_trace(void *user) {
         diag_note_c_at("EX015", f->file, f->line, f->col, "in expansion of %s '%s'",
                      f->is_expr ? "#expr" : "#macro", f->name);
     }
+    /* ADR-0098：exec 借用 trace 槽期间也要输出 `%line` 的 `#def` 附注。 */
+    lang_srdefs_trace();
 }
 
 /* ================================================================
@@ -1584,7 +1586,9 @@ static bool exec_src_marker(Exec *ex, const LangStmt *s) {
         if (st == LANG_SRCMARK_OK && ex->own_srcmap) {
             mk.pp_line = s->line;
             lang_srcmap_push(&ex->ir->srcmap, mk.pp_line, mk.src_line, mk.file,
-                             mk.chain, mk.in_macro);
+                             mk.chain, mk.in_macro, mk.defs.v, mk.defs.n);
+        } else if (st == LANG_SRCMARK_OK) {
+            free(mk.defs.v);
         }
         return true;
     }

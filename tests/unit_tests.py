@@ -1295,6 +1295,173 @@ class TestLexSourceMap(TatumTestCase):
         self.assertIn(":2:1: error[AS198]", exec_proc.stderr)
 
 
+class TestMacroDefinitionNote(TatumTestCase):
+    """宏体诊断的定义处附注（ADR-0098 / TC-134）。
+
+    NASM 3.02 的主位置落在调用行，附注按外层→内层指向每层宏体里
+    实际产生（或转交）诊断的那一行。这里断言用户可见的 `PP105`，
+    并守住主诊断、产物与清单链不变。
+    """
+
+    def _run(self, files, args, name="t.asm"):
+        assert BINARY is not None, "BINARY 未初始化"
+        d = tempfile.mkdtemp()
+        for rel, text in files.items():
+            f = Path(d) / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8", newline="\n")
+        argv = [BINARY, "--no-config", *args,
+                str(Path(d) / name) if name else "-"]
+        proc = subprocess.run(
+            argv, cwd=d, capture_output=True, text=True,
+            encoding="utf-8", errors="replace")
+        return proc, Path(d)
+
+    ASM_ARGS = ["--frontend=asm", "-f", "bin", "-o", "t.bin"]
+
+    def test_basic_note_after_main(self):
+        src = ("%macro m 0\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               "section .text\n"
+               "m\n"
+               "ret\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":5: error[AS198]", proc.stderr)
+        self.assertIn(":2: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+        self.assertLess(proc.stderr.index("error[AS198]"),
+                        proc.stderr.index("note[PP105]"))
+
+    def test_body_line_not_open(self):
+        """附注指产生诊断的宏体行，不是 `%macro` 指令行。"""
+        src = ("%macro m 0\n"
+               "\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               "section .text\n"
+               "m\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":3: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+        self.assertNotIn(":1: note[PP105]", proc.stderr)
+
+    def test_nested_order(self):
+        src = ("%macro inner 0\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               "%macro outer 0\n"
+               "    inner\n"
+               "%endmacro\n"
+               "section .text\n"
+               "outer\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        outer = proc.stderr.index("t.asm:5: note[PP105]: from macro 'outer' defined here")
+        inner = proc.stderr.index("t.asm:2: note[PP105]: from macro 'inner' defined here")
+        self.assertLess(outer, inner, proc.stderr)
+
+    def test_include_uses_definition_file(self):
+        proc, _ = self._run(
+            {"t.asm": '%include "defs.inc"\nsection .text\nm\n',
+             "inc/defs.inc": ("%macro m 0\n"
+                              "    mov [eax], 1\n"
+                              "%endmacro\n")},
+            self.ASM_ARGS + ["-I", "inc"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn("t.asm:3: error[AS198]", proc.stderr)
+        self.assertIn("defs.inc:2: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+
+    def test_line_marker_before_definition(self):
+        src = ('%line 100 "virtual.asm"\n'
+               "%macro m 0\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               "section .text\n"
+               "m\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn("virtual.asm:102: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+        self.assertIn("virtual.asm:105: error[AS198]", proc.stderr)
+
+    def test_line_marker_only_at_call(self):
+        src = ("%macro m 0\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               '%line 100 "virtual.asm"\n'
+               "section .text\n"
+               "m\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn("virtual.asm:102: error[AS198]", proc.stderr)
+        self.assertIn("t.asm:2: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+
+    def test_single_line_macro_has_no_note(self):
+        src = ("%define m mov [eax], 1\n"
+               "section .text\n"
+               "m\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":3:1: error[AS198]", proc.stderr)
+        self.assertNotIn("PP105", proc.stderr)
+
+    def test_pp_stage_error_has_note(self):
+        src = ("%macro m 0\n"
+               "%fatal boom\n"
+               "%endmacro\n"
+               "section .text\n"
+               "m\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS)
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn("error[PP071]: boom", proc.stderr)
+        self.assertIn(":2: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+
+    def test_manual_lang_marker(self):
+        src = ('%line 2 "t.asm" "m" "#def" "m" "d.asm" "2"\n'
+               "mov [eax], 1\n")
+        proc, _ = self._run(
+            {"t.asm": src},
+            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn("t.asm:2: error[AS198]", proc.stderr)
+        self.assertIn("d.asm:2: note[PP105]: from macro 'm' defined here",
+                      proc.stderr)
+
+    def test_suppress_removes_only_note(self):
+        src = ("%macro m 0\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               "section .text\n"
+               "m\n")
+        proc, _ = self._run({"t.asm": src}, self.ASM_ARGS + ["--suppress", "PP105"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":5: error[AS198]", proc.stderr)
+        self.assertNotIn("PP105", proc.stderr)
+
+    def test_object_and_listing_unchanged(self):
+        macro_src = ("%macro m 0\n"
+                     "    nop\n"
+                     "%endmacro\n"
+                     "section .text\n"
+                     "m\n")
+        p1, d1 = self._run({"t.asm": macro_src},
+                           self.ASM_ARGS + ["-l", "t.lst"])
+        p2, d2 = self._run({"t.asm": "section .text\nnop\n"}, self.ASM_ARGS)
+        self.assertEqual(p1.returncode, 0, "stderr:\n%s" % p1.stderr)
+        self.assertEqual(p2.returncode, 0, "stderr:\n%s" % p2.stderr)
+        self.assertEqual((d1 / "t.bin").read_bytes(),
+                         (d2 / "t.bin").read_bytes())
+        listing = (d1 / "t.lst").read_text(encoding="utf-8")
+        self.assertIn("; <- %m", listing)
+        self.assertNotIn("#def", listing)
+
+
 class TestNasmSyntax(TatumTestCase):
     """`--syntax=nasm` 方言（ADR-0074 / TC-108）。
 
@@ -2412,6 +2579,7 @@ INLINE_TEST_CLASSES = [
     TestDefaultFrontend,
     TestDiagSourceMap,
     TestLexSourceMap,
+    TestMacroDefinitionNote,
     TestReadBuffer,
     TestOptimizeFlag,
     TestNasmSyntax,

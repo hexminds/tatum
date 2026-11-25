@@ -95,6 +95,7 @@ typedef struct {
     bool    have_last_marker;
     char   *last_marker_file;
     char   *last_marker_chain; /* 上次标记的展开链文本（空串 = 顶层，ADR-0064） */
+    char   *last_marker_defs;  /* 上次标记的定义处附注字段（ADR-0098） */
     int     last_marker_line;
     /* 预处理清单（-l，ADR-0070）：非 NULL 时每条输出语句追加一行。
      * 与 line_markers 完全独立——清单要每行的来源，marker 要变化的来源。 */

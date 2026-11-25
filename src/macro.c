@@ -379,6 +379,8 @@ Macro *macro_new(const char *name, MacroKind kind, bool icase, int nparams) {
     m->value = 0;
     m->lines = NULL;
     m->line_nos = NULL;
+    m->def_file = NULL;
+    m->def_off = 0;
     m->n_lines = 0;
     m->min_params = nparams;
     m->max_params = nparams;
@@ -401,6 +403,7 @@ void macro_free(Macro *m) {
     }
     free(m->lines);
     free(m->line_nos);
+    free(m->def_file);
     for (size_t i = 0; i < m->n_defaults; i++) {
         tv_free(&m->defaults[i]);
     }
