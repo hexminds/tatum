@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.191
+version: 0.192
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -8817,4 +8817,23 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 | 语法矩阵 / 宏矩阵 / 语料 | 117 / 186 / 71 | 117 / 186 / 71（不变） |
 | 诊断码 / 调用点 | 490 / 801 | 490 / **793** |
 | ADR | 94 | **95** |
+
+## 2026-11-25T11:59:41+08:00 文档 0.25：CI 分支对齐与站点构建复核
+
+文档中心的 `18a30d8` 把三个工作流的 push 触发分支写成 `main`，而本仓本地
+与远端的默认分支都是 `master`（`git ls-remote --symref origin HEAD` →
+`refs/heads/master`）：`ci.yml` 的源码构建、`docs-ci.yml` 的分支校验与
+`docs-deploy.yml` 的发布链路在 `master` 推送时都不会触发。
+
+- **修改范围**：三个工作流的分支名与相关注释（`main` → `master`），
+  共 4 处；站点代码与受控文档正文不动。
+- **验证**：`npm run docs:build` 构建成功（39 s，151 页；仅有
+  chunk > 500 kB 的警告）。本机沙箱的 safe-delete 批量删除保护两次拦住
+  生成目录重建，放行后完成；CI 的 Ubuntu 环境无此限制。
+  `check_docs` 149 份 / 2899 处 ID 引用 / 95 ADR，`gen_test_docs --check`
+  280 用例，`gen_diag_codes --check` 490 码 / 793 调用点，
+  `doc_version --check` 全绿。
+- **遗留**：本次修复前已有两笔提交未推送（`d32388d`、`18a30d8`）；
+  `master` 上的自动发布仍受「未配置 Secrets 时只构建不上线」约束，
+  已手工上线的站点不受影响。
 | 受控文档 / ID 引用 | 148 / 2871 | **149 / 2899** |
