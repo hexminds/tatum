@@ -14,6 +14,7 @@
   "max-depth": 256,
   "max-include": 64,
   "max-rep": 1000000,
+  "read-buffer": 0,
   "branch-relax": "auto",
   "number-overflow": "error",
   "suppress": []

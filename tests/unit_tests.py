@@ -2192,6 +2192,98 @@ class TestNasmSyntax(TatumTestCase):
         self.assertIn("invalid syntax", proc.stderr)
 
 
+class TestReadBuffer(TatumTestCase):
+    """可切换流式读入（ADR-0096 / TC-132）。
+
+    判据是「双模式逐字节恒等」：同一份源码在 N=0（原 fgets 按行路径）
+    与任意合法 N>0（环形缓冲路径）下，展开文本必须完全相同。
+    """
+
+    SIMPLE = "%define X 42\ndb X\n"
+
+    def _compare(self, source, sizes=(1, 2, 16, 64, 4096), extra=()):
+        base = self.run_tatum(source, "--read-buffer=0", *extra)
+        self.assertEqual(base.returncode, 0, base.stderr)
+        for n in sizes:
+            proc = self.run_tatum(source, f"--read-buffer={n}", *extra)
+            self.assertEqual(proc.returncode, 0, "N=%d: %s" % (n, proc.stderr))
+            self.assertEqual(proc.stdout, base.stdout, "N=%d 输出不一致" % n)
+        return base.stdout
+
+    def test_simple_matches_line_mode(self):
+        self.assertEqual(self._compare(self.SIMPLE).splitlines(), ["db 42"])
+
+    def test_long_line_grows_ring(self):
+        src = "; " + "x" * 200000 + "\ndb 1\n"
+        self._compare(src, sizes=(1, 8, 64, 4096))
+
+    def test_continuation_across_ring_wrap(self):
+        src = "db 1 + \\\n 2\n%define A \\\n 7\ndb A\n"
+        self._compare(src, sizes=(1, 2, 16, 32))
+
+    def test_block_comment_across_ring(self):
+        src = "/* first\nsecond\nthird */\ndb 9\n"
+        self._compare(src, sizes=(1, 5, 16))
+
+    def test_crlf_and_missing_final_newline(self):
+        self._compare("db 1\r\ndb 2", sizes=(1, 3, 64))
+
+    def test_line_markers_included(self):
+        out = self._compare(self.SIMPLE, sizes=(1, 16),
+                            extra=("--line-markers",))
+        self.assertIn("%line", out)
+
+    def test_config_key_and_cli_override(self):
+        assert BINARY is not None, "BINARY 未初始化"
+        d = tempfile.mkdtemp()
+        cfg = Path(d) / "tatum.jsonc"
+        cfg.write_text('{\n  "read-buffer": 64\n}\n', encoding="utf-8",
+                       newline="\n")
+        argv = [BINARY, "--config", str(cfg), "-E", "-o", "-", "-"]
+        proc = subprocess.run(argv, cwd=d, input=self.SIMPLE,
+                              capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        shown = subprocess.run(
+            [BINARY, "--config", str(cfg), "--show-config=actual"], cwd=d,
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace")
+        self.assertIn('"read-buffer": 64', shown.stdout)
+        argv[1:1] = ["--read-buffer=8"]
+        overridden = subprocess.run(argv, cwd=d, input=self.SIMPLE,
+                                    capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace")
+        self.assertEqual(overridden.returncode, 0, overridden.stderr)
+        self.assertEqual(overridden.stdout, proc.stdout)
+
+    def test_include_line_markers_match(self):
+        assert BINARY is not None, "BINARY 未初始化"
+        d = tempfile.mkdtemp()
+        (Path(d) / "inc.asm").write_text("db 3\n", encoding="utf-8",
+                                        newline="\n")
+        (Path(d) / "t.asm").write_text('%include "inc.asm"\n',
+                                       encoding="utf-8", newline="\n")
+        base = subprocess.run(
+            [BINARY, "--no-config", "-E", "--line-markers", "-o", "-",
+             str(Path(d) / "t.asm")],
+            cwd=d, capture_output=True, text=True, encoding="utf-8",
+            errors="replace")
+        self.assertEqual(base.returncode, 0, base.stderr)
+        streamed = subprocess.run(
+            [BINARY, "--no-config", "-E", "--line-markers",
+             "--read-buffer=16", "-o", "-", str(Path(d) / "t.asm")],
+            cwd=d, capture_output=True, text=True, encoding="utf-8",
+            errors="replace")
+        self.assertEqual(streamed.returncode, 0, streamed.stderr)
+        self.assertEqual(streamed.stdout, base.stdout)
+
+    def test_invalid_values(self):
+        for bad in ("-1", "abc", "16777217"):
+            proc = self.run_tatum(self.SIMPLE, f"--read-buffer={bad}")
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertIn("invalid read-buffer", proc.stderr)
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -2205,6 +2297,7 @@ INLINE_TEST_CLASSES = [
     TestTimes,
     TestDefaultFrontend,
     TestDiagSourceMap,
+    TestReadBuffer,
     TestOptimizeFlag,
     TestNasmSyntax,
     TestReportCommand,

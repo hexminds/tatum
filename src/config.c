@@ -58,6 +58,7 @@ void config_defaults(TatumConfig *cfg) {
     cfg->max_depth = TATUM_DEFAULT_MAX_DEPTH;
     cfg->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     cfg->max_rep = TATUM_DEFAULT_MAX_REP;
+    cfg->read_buffer = TATUM_DEFAULT_READ_BUFFER;
     cfg->branch_relax = TATUM_BRANCH_RELAX_AUTO;
     cfg->number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
 }
@@ -300,6 +301,30 @@ static bool parse_positive_int(Cursor *c, const char *key, int *out) {
     if (value < 1) {
         return fail(c, value_line, "value of '%s' must be between 1 and %d",
                     key, CONFIG_INT_MAX);
+    }
+    *out = (int)value;
+    return true;
+}
+
+/* read-buffer 允许 0（按行读入），上限由公共头给出。 */
+static bool parse_read_buffer(Cursor *c, int *out) {
+    int value_line = c->line;
+    if (!(*c->p >= '0' && *c->p <= '9')) {
+        return fail(c, value_line, "value of 'read-buffer' must be an integer");
+    }
+    long long value = 0;
+    while (*c->p >= '0' && *c->p <= '9') {
+        value = value * 10 + (*c->p - '0');
+        if (value > TATUM_MAX_READ_BUFFER) {
+            return fail(c, value_line,
+                        "value of 'read-buffer' must be between 0 and %u",
+                        TATUM_MAX_READ_BUFFER);
+        }
+        c->p++;
+    }
+    char next = *c->p;
+    if (next == '.' || next == '+' || next == '-' || is_alnum(next)) {
+        return fail(c, value_line, "value of 'read-buffer' must be an integer");
     }
     *out = (int)value;
     return true;
@@ -627,6 +652,7 @@ typedef enum {
     KEY_MAX_REP,
     KEY_BRANCH_RELAX,
     KEY_NUMBER_OVERFLOW,
+    KEY_READ_BUFFER,
     KEY_SUPPRESS,
     KEY_UNKNOWN
 } KeyKind;
@@ -670,6 +696,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "number-overflow") == 0) {
         return KEY_NUMBER_OVERFLOW;
+    }
+    if (strcmp(key, "read-buffer") == 0) {
+        return KEY_READ_BUFFER;
     }
     if (strcmp(key, "suppress") == 0) {
         return KEY_SUPPRESS;
@@ -724,6 +753,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_max_depth = false;
     bool seen_max_include = false;
     bool seen_max_rep = false;
+    bool seen_read_buffer = false;
     bool seen_branch_relax = false;
     bool seen_number_overflow = false;
     bool seen_suppress = false;
@@ -788,6 +818,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_MAX_REP && seen_max_rep) {
             return fail(c, key_line, "duplicate key 'max-rep'");
+        }
+        if (kind == KEY_READ_BUFFER && seen_read_buffer) {
+            return fail(c, key_line, "duplicate key 'read-buffer'");
         }
         if (kind == KEY_BRANCH_RELAX && seen_branch_relax) {
             return fail(c, key_line, "duplicate key 'branch-relax'");
@@ -930,6 +963,11 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
                 return false;
             }
             seen_max_rep = true;
+        } else if (kind == KEY_READ_BUFFER) {
+            if (!parse_read_buffer(c, &cfg->read_buffer)) {
+                return false;
+            }
+            seen_read_buffer = true;
         } else if (kind == KEY_BRANCH_RELAX) {
             char value[CONFIG_KEY_MAX];
             size_t vlen = 0;
@@ -1178,6 +1216,7 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth,
             cfg->max_include);
     fprintf(fp, ",\n  \"max-rep\": %d", cfg->max_rep);
+    fprintf(fp, ",\n  \"read-buffer\": %d", cfg->read_buffer);
     fprintf(fp, ",\n  \"branch-relax\": \"%s\"",
             cfg->branch_relax == TATUM_BRANCH_RELAX_NONE ? "none" : "auto");
     fprintf(fp, ",\n  \"number-overflow\": \"%s\"",

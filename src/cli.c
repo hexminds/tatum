@@ -32,6 +32,7 @@ static const OptSpec OPTIONS[] = {
     {"max-include", 0, true},
     {"max-rep", 0, true},
     {"max-errors", 0, true},
+    {"read-buffer", 0, true},
     {"suppress", 0, true},
     {"show-suppressed", 0, false},
     {"branch-relax", 0, true},
@@ -95,6 +96,10 @@ static void usage(FILE *fp) {
         " (default: 1000000)\n"
         "      --max-errors <n>     lang frontend: stop after n errors"
         " (default: 20, 0 = unlimited)\n"
+        "      --read-buffer <n>    preproc: stream input with a ring buffer"
+        " of <n>\n"
+        "                           bytes (0 = line reads, default 0;"
+        " max 16777216)\n"
         "      --suppress <spec>    silence diagnostics by code or prefix"
         " (e.g. AS014, PP;\n"
         "                           repeatable, comma-separated;"
@@ -409,6 +414,7 @@ int cli_main(int argc, char **argv) {
     int max_include = 0;            /* 0 表示命令行未指定 */
     int max_rep = 0;                /* 0 表示命令行未指定 */
     int max_errors = 0;             /* 0 表示命令行未指定 */
+    int read_buffer = -1;           /* -1 表示命令行未指定；0 = 按行读入 */
     char suppress_cli[TATUM_MAX_SUPPRESS][6]; /* --suppress 累积（ADR-0057） */
     int n_suppress_cli = 0;
     int branch_relax = -1;          /* -1 表示命令行未指定 */
@@ -672,6 +678,18 @@ int cli_main(int argc, char **argv) {
                     rc = 2;
                     goto done;
                 }
+                break;
+            }
+            if (r.name && strcmp(r.name, "read-buffer") == 0) {
+                int n = -1;
+                if (!parse_limit_allow_zero(r.arg, &n) ||
+                    n > (int)TATUM_MAX_READ_BUFFER) {
+                    diag_tool_error_c("CL003", "invalid read-buffer '%s' (expected 0..%u)", r.arg, TATUM_MAX_READ_BUFFER);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                read_buffer = n;
                 break;
             }
             if (r.name && strcmp(r.name, "max-errors") == 0) {
@@ -946,6 +964,9 @@ int cli_main(int argc, char **argv) {
     if (max_rep > 0) {
         cfg.max_rep = max_rep;
     }
+    if (read_buffer >= 0) {
+        cfg.read_buffer = read_buffer;
+    }
     if (branch_relax >= 0) {
         cfg.branch_relax = branch_relax;
     }
@@ -1163,6 +1184,7 @@ int cli_main(int argc, char **argv) {
     opt.max_depth = cfg.max_depth;
     opt.max_include = cfg.max_include;
     opt.max_rep = cfg.max_rep;
+    opt.read_buffer = cfg.read_buffer;
     opt.max_errors = max_errors;
     opt.branch_relax = cfg.branch_relax;
     opt.number_overflow = cfg.number_overflow;

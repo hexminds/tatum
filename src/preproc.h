@@ -45,6 +45,7 @@ typedef struct {
     int     max_depth;             /* 宏展开递归上限 */
     int     max_include;           /* %include 嵌套上限 */
     int     max_rep;               /* %rep 单次迭代上限 */
+    int     read_buffer;           /* 环形读缓冲初始容量；0 = 按行读入 */
     FILE   *out;
     int     include_depth;
     bool    fatal;         /* %fatal 置位：立即终止后续处理 */

@@ -23,6 +23,8 @@ typedef struct {
     int  max_depth;                            /* 宏展开递归上限 */
     int  max_include;                          /* %include 嵌套上限 */
     int  max_rep;                              /* %rep 单次迭代上限 */
+    int  read_buffer;                          /* 预处理环形读缓冲容量；
+                                                * 0 = 按行读入（ADR-0096） */
     int  branch_relax;                         /* 分支位移策略：
                                                 * TATUM_BRANCH_RELAX_AUTO/NONE */
     int  number_overflow;                      /* 收窄点越界策略（ADR-0068）：

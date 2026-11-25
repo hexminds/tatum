@@ -17,7 +17,6 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
-static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start);
 static void pp_diag_trace(void *user);
 
 /* ================================================================
@@ -165,6 +164,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->max_depth = TATUM_DEFAULT_MAX_DEPTH;
     pp->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     pp->max_rep = TATUM_DEFAULT_MAX_REP;
+    pp->read_buffer = TATUM_DEFAULT_READ_BUFFER;
     pp->aliases_off = false;
     pp->sane_empty = false;
     pp->line_off = 0;
@@ -4559,10 +4559,135 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
  * 行处理与文件处理
  * ================================================================ */
 
-/* 读取一个逻辑行（以 \ 结尾的物理行续接）。
- * *cur 为已读物理行数（会按本次读取数递增）；*start 返回逻辑行起始行号。
- * 返回 false 表示 EOF（out 为空）。 */
-static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start) {
+/* 行源：文件或内存中的宏体/%rep 体。
+ * 文件源有两条读入路径（ADR-0096）：ring == NULL 走原 fgets 按行路径；
+ * 非 NULL 时 ring 是容量为 ring_cap 的环形缓冲，head/tail/used 描述
+ * 有效区，两段都可能回绕到数组开头。状态按 Src 实例保存，%include
+ * 递归时各源文件互不干扰。 */
+typedef struct {
+    FILE *fp;               /* 非空表示文件源 */
+    const char *path;
+    int  cur;               /* 已读物理行数 */
+    SBuf buf;               /* 文件源复用缓冲（逻辑行内容） */
+    char *ring;             /* 环形读缓冲；NULL = 按行读入 */
+    size_t ring_cap;
+    size_t ring_head;
+    size_t ring_tail;
+    size_t ring_used;
+    const char *const *lines; /* 内存源（宏体或内嵌宏包） */
+    const int *line_nums;   /* 内存源逐行行号；NULL 表示统一使用 mem_line */
+    const int *def_line_nums; /* 宏体定义处行号（只喂 __?LINE?__，不改诊断） */
+    size_t nlines;
+    size_t ip;
+    int  mem_line;          /* 内存源的默认行号（调用点） */
+    const char *file;       /* 诊断文件名 */
+    const LexRules *rules;  /* 文件源多行记录组装所用的词法规则 */
+} Src;
+
+/* 从逻辑偏移 off 起的一段连续有效字节（至多到环尾或 used 末尾）。 */
+static size_t ring_segment(const Src *s, size_t off, const char **p) {
+    size_t i = (s->ring_head + off) % s->ring_cap;
+    *p = s->ring + i;
+    size_t n = s->ring_used - off;
+    size_t to_end = s->ring_cap - i;
+    return n < to_end ? n : to_end;
+}
+
+static bool ring_find_nl(const Src *s, size_t *off_out) {
+    size_t off = 0;
+    while (off < s->ring_used) {
+        const char *p;
+        size_t n = ring_segment(s, off, &p);
+        const char *q = (const char *)memchr(p, '\n', n);
+        if (q) {
+            *off_out = off + (size_t)(q - p);
+            return true;
+        }
+        off += n;
+    }
+    return false;
+}
+
+/* 把 [0, off) 追加到 out，并丢掉这段与紧随其后的 '\n'。 */
+static void ring_take(Src *s, size_t off, SBuf *out) {
+    size_t done = 0;
+    while (done < off) {
+        const char *p;
+        size_t n = ring_segment(s, done, &p);
+        size_t want = off - done;
+        if (n > want) {
+            n = want;
+        }
+        sbuf_putn(out, p, n);
+        done += n;
+    }
+    size_t drop = off + 1;
+    s->ring_head = (s->ring_head + drop) % s->ring_cap;
+    s->ring_used -= drop;
+    if (s->ring_used == 0) {
+        s->ring_tail = s->ring_head;
+    }
+}
+
+/* 一次 fread 填满空闲区，允许回绕到 0 继续填第二段；不搬移已有字节。 */
+static size_t ring_fill(Src *s) {
+    size_t free_n = s->ring_cap - s->ring_used;
+    if (free_n == 0) {
+        return 0;
+    }
+    size_t first = s->ring_cap - s->ring_tail;
+    if (first > free_n) {
+        first = free_n;
+    }
+    size_t n1 = fread(s->ring + s->ring_tail, 1, first, s->fp);
+    s->ring_tail = (s->ring_tail + n1) % s->ring_cap;
+    s->ring_used += n1;
+    if (n1 < first) {
+        return n1;
+    }
+    size_t second = free_n - first;
+    if (second == 0) {
+        return n1;
+    }
+    size_t n2 = fread(s->ring + s->ring_tail, 1, second, s->fp);
+    s->ring_tail = (s->ring_tail + n2) % s->ring_cap;
+    s->ring_used += n2;
+    return n1 + n2;
+}
+
+/* 环已满仍无换行：容量翻倍，把有效区线性化到新缓冲的 [0, used)。 */
+static void ring_grow(Src *s) {
+    if (s->ring_cap > (size_t)-1 / 2) {
+        diag_oom();
+    }
+    size_t ncap = s->ring_cap * 2;
+    char *nd = (char *)malloc(ncap);
+    if (!nd) {
+        diag_oom();
+    }
+    size_t done = 0;
+    while (done < s->ring_used) {
+        const char *p;
+        size_t n = ring_segment(s, done, &p);
+        size_t want = s->ring_used - done;
+        if (n > want) {
+            n = want;
+        }
+        memcpy(nd + done, p, n);
+        done += n;
+    }
+    free(s->ring);
+    s->ring = nd;
+    s->ring_cap = ncap;
+    s->ring_head = 0;
+    s->ring_tail = s->ring_used % ncap;
+}
+
+/* 默认按行路径：与 ADR-0096 之前逐字节一致。 */
+static bool read_logical_line_line(Src *s, int *start) {
+    FILE *fp = s->fp;
+    SBuf *out = &s->buf;
+    int *cur = &s->cur;
     out->len = 0;
     if (out->data) {
         out->data[0] = '\0';
@@ -4573,7 +4698,6 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start) {
     bool first = true;
 
     for (;;) {
-        /* 读一个物理行（超长行分段追加） */
         bool eof = false;
         for (;;) {
             if (!fgets(buf, sizeof buf, fp)) {
@@ -4588,7 +4712,6 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start) {
         }
         (*cur)++;
 
-        /* 剥 \n 与 \r */
         while (out->len > 0 &&
                (out->data[out->len - 1] == '\n' ||
                 out->data[out->len - 1] == '\r')) {
@@ -4596,14 +4719,12 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start) {
         }
 
         if (eof) {
-            /* 文件末尾无换行：若什么都没读到则 EOF */
             if (first && out->len == 0) {
                 return false;
             }
             return true;
         }
 
-        /* 续行：末尾是 \ */
         if (out->len > 0 && out->data[out->len - 1] == '\\') {
             out->data[--out->len] = '\0';
             first = false;
@@ -4613,34 +4734,86 @@ static bool read_logical_line(FILE *fp, SBuf *out, int *cur, int *start) {
     }
 }
 
+/* 环形流路径：语义与按行路径相同，物理行计数、剥 \r、续行与 EOF 一致。 */
+static bool read_logical_line_stream(Src *s, int *start) {
+    SBuf *out = &s->buf;
+    out->len = 0;
+    if (out->data) {
+        out->data[0] = '\0';
+    }
+    *start = s->cur + 1;
+    bool first = true;
+
+    for (;;) {
+        size_t nl = 0;
+        if (ring_find_nl(s, &nl)) {
+            ring_take(s, nl, out); /* '\n' 本身不入 out，与剥尾效果相同 */
+            s->cur++;
+            while (out->len > 0 &&
+                   (out->data[out->len - 1] == '\n' ||
+                    out->data[out->len - 1] == '\r')) {
+                out->data[--out->len] = '\0';
+            }
+            if (out->len > 0 && out->data[out->len - 1] == '\\') {
+                out->data[--out->len] = '\0';
+                first = false;
+                continue;
+            }
+            return true;
+        }
+        if (s->ring_used == s->ring_cap) {
+            ring_grow(s);
+        }
+        if (ring_fill(s) == 0) {
+            if (first && s->ring_used == 0) {
+                return false;
+            }
+            size_t done = 0;
+            while (done < s->ring_used) {
+                const char *p;
+                size_t n = ring_segment(s, done, &p);
+                sbuf_putn(out, p, n);
+                done += n;
+            }
+            s->ring_head = 0;
+            s->ring_tail = 0;
+            s->ring_used = 0;
+            while (out->len > 0 &&
+                   (out->data[out->len - 1] == '\n' ||
+                    out->data[out->len - 1] == '\r')) {
+                out->data[--out->len] = '\0';
+            }
+            return true;
+        }
+    }
+}
+
+/* 读取一个逻辑行（以 \ 结尾的物理行续接）。
+ * *start 返回逻辑行起始行号；返回 false 表示 EOF。 */
+static bool read_logical_line(Src *s, int *start) {
+    return s->ring ? read_logical_line_stream(s, start)
+                   : read_logical_line_line(s, start);
+}
+
 /* ================================================================
  * 多行宏执行引擎
  * ================================================================ */
 
-/* 行源：文件或内存中的宏体/%rep 体 */
-typedef struct {
-    FILE *fp;               /* 非空表示文件源 */
-    const char *path;
-    int  cur;               /* 已读物理行数 */
-    SBuf buf;               /* 文件源复用缓冲 */
-    const char *const *lines; /* 内存源（宏体或内嵌宏包） */
-    const int *line_nums;   /* 内存源逐行行号；NULL 表示统一使用 mem_line */
-    const int *def_line_nums; /* 宏体定义处行号（只喂 __?LINE?__，不改诊断） */
-    size_t nlines;
-    size_t ip;
-    int  mem_line;          /* 内存源的默认行号（调用点） */
-    const char *file;       /* 诊断文件名 */
-    const LexRules *rules;  /* 文件源多行记录组装所用的词法规则 */
-} Src;
-
 static void src_init_file(Src *s, FILE *fp, const char *path,
-                          const LexRules *rules) {
+                          const LexRules *rules, int read_buffer) {
     memset(s, 0, sizeof *s);
     s->fp = fp;
     s->path = path;
     s->file = path;
     s->rules = rules;
     sbuf_init(&s->buf);
+    if (read_buffer > 0) {
+        s->ring = (char *)malloc((size_t)read_buffer);
+        if (!s->ring) {
+            diag_oom();
+        }
+        s->ring_cap = (size_t)read_buffer;
+    }
 }
 
 static void src_init_lines(Src *s, const char *const *lines, const int *line_nums,
@@ -4656,13 +4829,14 @@ static void src_init_lines(Src *s, const char *const *lines, const int *line_num
 static void src_destroy(Src *s) {
     if (s->fp) {
         sbuf_free(&s->buf);
+        free(s->ring);
     }
 }
 
 static bool src_next(Src *s, int *line_no, char **out) {
     if (s->fp) {
         int start = 0;
-        if (!read_logical_line(s->fp, &s->buf, &s->cur, &start)) {
+        if (!read_logical_line(s, &start)) {
             return false;
         }
         SBuf rec;
@@ -4678,7 +4852,7 @@ static bool src_next(Src *s, int *line_no, char **out) {
                                    rec.data ? rec.data : "", true, &probe);
         while (!complete) {
             int nstart = 0;
-            if (!read_logical_line(s->fp, &s->buf, &s->cur, &nstart)) {
+            if (!read_logical_line(s, &nstart)) {
                 break; /* EOF：交给上层报告未闭合块注释 */
             }
             sbuf_putc(&rec, '\n');
@@ -8129,7 +8303,7 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     pp->cur_path = name;
     Src src;
     LexRules rules = pp_rules(pp);
-    src_init_file(&src, fp, name, &rules);
+    src_init_file(&src, fp, name, &rules, pp->read_buffer);
     exec_source(pp, &src, false, 0);
     src_destroy(&src);
     free(pp->line_file);
@@ -8390,6 +8564,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
         pp.whitespace_preserve = opt->whitespace_preserve;
         pp.empty_ws_drop = opt->empty_ws_drop;
         pp.comment_nesting = opt->comment_nesting;
+        pp.read_buffer = opt->read_buffer; /* 0 保持按行路径 */
         if (opt->max_depth > 0) {
             pp.max_depth = opt->max_depth;
         }

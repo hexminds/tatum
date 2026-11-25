@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.25
+version: 0.26
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -197,6 +197,7 @@ tatum [options] <input>
 | `--max-include <n>` | `%include` 嵌套上限 | `64` |
 | `--max-rep <n>` | 单次循环迭代上限 | `1000000` |
 | `--max-errors <n>` | lang 前端一次运行最多报多少条错误（`0` = 不限制） | `20` |
+| `--read-buffer <n>` | preproc 读入缓冲区字节数：`0` 走原 `fgets` 按行路径，`n > 0` 用环形流读入（满时翻倍扩容）；上限 16777216（ADR-0096） | `0` |
 | `--suppress <码\|前缀>` | 抑制 warning 与 note（如 `AS014`、`PP`；可重复、可逗号分隔；error 不可抑制） | 无 |
 | `--show-suppressed` | 运行末尾补一条 `note[CL020]`，说明抑制掉多少条、分别是什么码 | 关闭 |
 | `--branch-relax <auto\|none>` | 分支是否松弛到最短形式 | `auto` |
@@ -887,6 +888,12 @@ call_helper()
 | 宏展开深度 | 256 | `max-depth` / `--max-depth` |
 | `#include` 嵌套 | 64 | `max-include` / `--max-include` |
 | 单次循环迭代数 | 1000000 | `max-rep` / `--max-rep` |
+| preproc 读入块大小 | 0（按行读入） | `read-buffer` / `--read-buffer` |
+
+`read-buffer > 0` 时环形缓冲满且未遇换行会自动翻倍扩容，每个 `%include`
+源文件各持一份；两种读入模式对同一源码的产物必须逐字节相同。
+含 NUL 字节的源码不在支持范围：按行路径的 `fgets`/`strlen` 会在 NUL
+截断，环形路径按字节处理，两者不保证一致（ADR-0096 D5）。
 
 ```asm
 #macro countdown(n: value) {

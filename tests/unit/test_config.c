@@ -39,7 +39,8 @@ static bool same_config(const TatumConfig *a, const TatumConfig *b) {
         a->empty_ws_drop != b->empty_ws_drop ||
         a->comment_nesting != b->comment_nesting ||
         a->max_depth != b->max_depth || a->max_include != b->max_include ||
-        a->max_rep != b->max_rep || a->branch_relax != b->branch_relax ||
+        a->max_rep != b->max_rep || a->read_buffer != b->read_buffer ||
+        a->branch_relax != b->branch_relax ||
         a->number_overflow != b->number_overflow ||
         a->n_suppress != b->n_suppress) {
         return false;
@@ -188,6 +189,19 @@ static void run_tests(void) {
                  "duplicate key 'max-include'");
     expect_error("{\n  \"max-rep\": 1,\n  \"max-rep\": 2\n}\n", 3,
                  "duplicate key 'max-rep'");
+
+    /* 流读入块大小（ADR-0096）：0..16777216，0 = 按行读入 */
+    expect_ok("{\"read-buffer\": 0}", &cfg);
+    CHECK_I64(cfg.read_buffer, 0);
+    expect_ok("{\"read-buffer\": 1}", &cfg);
+    CHECK_I64(cfg.read_buffer, 1);
+    expect_ok("{\"read-buffer\": 16777216}", &cfg);
+    CHECK_I64(cfg.read_buffer, 16777216);
+    expect_error("{\"read-buffer\": -1}", 1, "must be an integer");
+    expect_error("{\"read-buffer\": 1.5}", 1, "must be an integer");
+    expect_error("{\"read-buffer\": 16777217}", 1, "between 0 and");
+    expect_error("{\n  \"read-buffer\": 8,\n  \"read-buffer\": 16\n}\n", 3,
+                 "duplicate key 'read-buffer'");
 
     /* 分支位移策略：auto / none */
     expect_ok("{\"branch-relax\": \"none\"}", &cfg);

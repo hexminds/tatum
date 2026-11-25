@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.93
+version: 0.94
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -725,6 +725,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     两条 gap 登记在案：`LX…`（词法在位置表建好之前跑）与 NASM 那条
     「`… from macro 'x' defined here`」附注（Tatum 的链里没有定义位置，
     ADR-0095 D5）。
+  - **预处理读入（TC-132 / ADR-0096，2026-11-25）**：`--read-buffer <N>`
+    （配置键 `read-buffer`）在 `N=0` 时保持原 `fgets` 按行路径，`N>0`
+    走环形流读入，满且未遇换行时翻倍扩容。两条路径长期并存，后续任何
+    读入语义变更都必须同时守住「双模式逐字节恒等」。基准
+    `tools/bench/preproc_read.py`（不入 CTest）在 Release / 71 文件语料上
+    相对 `N=0` 仅 ±1%，合成语料 ±7% 内，没有普遍提速证据，默认不改。
+    含 NUL 的源码不在支持范围（ADR-0096 D5）。
   - **性能**：反汇编四档经 TC-087…090（定位）→ TC-097（归因）→ **TC-098 /
     ADR-0066 收口**：roundtrip **11.3 MB/s** / known-repeat **21.4** /
     random **8.5** / prefix-dense **123.1**，行/秒 3.47–5.59 M（改前

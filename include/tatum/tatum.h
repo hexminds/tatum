@@ -24,6 +24,12 @@ extern "C" {
 #define TATUM_DEFAULT_MAX_INCLUDE 64      /* %include 嵌套上限 */
 #define TATUM_DEFAULT_MAX_REP     1000000 /* %rep 单次迭代上限 */
 
+/* 预处理读入方式（TatumOptions.read_buffer / 配置键 read-buffer，ADR-0096）。
+ * 0：现行 fgets 按行读入（默认）；>0：环形缓冲的初始容量（字节），
+ * 满且未遇换行时翻倍。上限防止误写超大值导致一次性巨量分配。 */
+#define TATUM_DEFAULT_READ_BUFFER 0
+#define TATUM_MAX_READ_BUFFER    (16u * 1024u * 1024u)
+
 /* 错误条数上限的内置默认值（ADR-0039 D6）。多错误恢复会把「一个文件只报
  * 一条」变成「可能报上千条」，无上限会把有效信息淹掉；要看全量就给
  * --max-errors 0（TatumOptions.max_errors = -1）。 */
@@ -123,6 +129,9 @@ typedef struct TatumOptions {
                                       * （TATUM_DEFAULT_MAX_INCLUDE） */
     int max_rep;                     /* %rep 单次迭代上限；0 表示内置默认
                                       * （TATUM_DEFAULT_MAX_REP） */
+    int read_buffer;                 /* 预处理环形读缓冲初始容量（字节）；
+                                      * 0 = 按行读入（默认，ADR-0096），
+                                      * 1…TATUM_MAX_READ_BUFFER = 流模式 */
     int max_errors;                  /* 错误条数上限；0 表示内置默认
                                       * （TATUM_DEFAULT_MAX_ERRORS），
                                       * -1 表示不限制（ADR-0039 D6） */
