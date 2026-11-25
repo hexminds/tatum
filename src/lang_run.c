@@ -34,6 +34,55 @@ static void lang_diag_remap(void *user, const char **file, int *line, int *col) 
     }
 }
 
+/* ADR-0097 D1：`LX…` 在 lex 内发出，正式位置表要等 lex 结束才建。带
+ * `%line` 的输入先用 quiet 试扫一遍建早表，让词法诊断也能查到源坐标；
+ * 没有标记的输入完全跳过这一步。 */
+static char lang_ascii_lower(char c) {
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+static bool lang_ci_prefix(const char *p, const char *lit) {
+    while (*lit) {
+        if (lang_ascii_lower(*p++) != *lit++) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool src_has_line_marker(const char *src) {
+    if (!src) {
+        return false;
+    }
+    for (const char *p = src; *p; p++) {
+        if (*p == '%' && lang_ci_prefix(p + 1, "line")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void lang_srcmap_clear(LangSrcMap *m) {
+    free(m->v);
+    m->v = NULL;
+    m->n = 0;
+    m->cap = 0;
+}
+
+static bool lang_srcmap_build_early(const char *name, const char *text,
+                                    const LangLexOptions *lopt, LangPool *pool,
+                                    LangSrcMap *early) {
+    LangLexOptions qopt = *lopt;
+    LangTokVec     probe;
+
+    qopt.quiet = true;
+    lang_tokvec_init(&probe);
+    (void)lang_lex(name, text, &qopt, pool, &probe);
+    lang_srcmap_build(&probe, pool, early);
+    lang_tokvec_free(&probe);
+    return early->n != 0;
+}
+
 static bool read_all(FILE *in, const char *name, SBuf *out) {
     char   buf[4096];
     size_t n;
@@ -81,7 +130,23 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
     lopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+
+    /* 早表只活到正式 lex 结束（ADR-0097 D2）：试扫用的记号数组随即释放，
+     * 表里的文件/链字符串仍借用 pool，因此 pool 留到最后释放。 */
+    LangSrcMap early = {0};
+    bool       have_early = false;
+    if (src_has_line_marker(src.data)) {
+        have_early = lang_srcmap_build_early(name, src.data ? src.data : "",
+                                             &lopt, pool, &early);
+        if (have_early) {
+            diag_set_remap(lang_diag_remap, &early);
+        }
+    }
     bool ok = lang_lex(name, src.data ? src.data : "", &lopt, pool, &toks);
+    diag_set_remap(NULL, NULL); /* 早表窗口结束，后续诊断查正式表 */
+    if (have_early) {
+        lang_srcmap_clear(&early);
+    }
     sbuf_free(&src);
     if (opt && opt->dump_tokens) {
         /* 调试转储：词法后立即输出记号流（词法失败也转储已扫到的部分），
@@ -256,7 +321,21 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     lang_tokvec_init(&toks);
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
+
+    LangSrcMap early = {0};
+    bool       have_early = false;
+    if (src_has_line_marker(src)) {
+        have_early = lang_srcmap_build_early(name, src ? src : "", &lopt,
+                                             pool, &early);
+        if (have_early) {
+            diag_set_remap(lang_diag_remap, &early);
+        }
+    }
     bool ok = lang_lex(name, src ? src : "", &lopt, pool, &toks);
+    diag_set_remap(NULL, NULL);
+    if (have_early) {
+        lang_srcmap_clear(&early);
+    }
     if (!ok) {
         lang_tokvec_free(&toks);
         lang_pool_free(pool);

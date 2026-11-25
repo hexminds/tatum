@@ -1181,6 +1181,120 @@ class TestDiagSourceMap(TatumTestCase):
                       "must be a quoted string, got 'foo'", proc.stderr)
 
 
+class TestLexSourceMap(TatumTestCase):
+    """词法诊断报源坐标（ADR-0097 / TC-133）。
+
+    `LX…` 在 lex 内部发出，早于 ADR-0095 的正式位置表；这组用例钉住
+    「静默试扫建早表」后的用户可见结果：带 `%line` 的输入报源坐标，
+    无标记输入、转储文本与其它诊断码零变化。
+    """
+
+    def _run(self, files, args, name="t.asm"):
+        """在临时目录写文件并起进程；返回 (proc, Path(directory))。"""
+        assert BINARY is not None, "BINARY 未初始化"
+        d = tempfile.mkdtemp()
+        for rel, text in files.items():
+            f = Path(d) / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8", newline="\n")
+        argv = [BINARY, "--no-config", *args,
+                str(Path(d) / name) if name else "-"]
+        proc = subprocess.run(
+            argv,
+            cwd=d,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return proc, Path(d)
+
+    @staticmethod
+    def _marked(statement):
+        """手工 `%line` 标记：第 2 条语句对应源第 2 行。"""
+        return ('%line 1 "t.asm"\nsection .text\n'
+                '%line 2 "t.asm"\n' + statement + '\nret\n')
+
+    def test_invalid_numeric_asm_reports_source_line(self):
+        """`LX003` 在 asm 前端报源行（现状报中间流行 4）。"""
+        src = "section .text\nmov ax, 12ab\nret\n"
+        proc, _ = self._run({"t.asm": src},
+                            ["--frontend=asm", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":2:9: error[LX003]", proc.stderr)
+        self.assertNotIn(":4:9", proc.stderr)
+
+    def test_unexpected_char_asm_reports_source_line(self):
+        """`LX004` 同样要报源行（现状报中间流行 6）。"""
+        src = "section .text\nnop\n@\nret\n"
+        proc, _ = self._run({"t.asm": src},
+                            ["--frontend=asm", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":3:1: error[LX004]", proc.stderr)
+        self.assertNotIn(":6:1", proc.stderr)
+
+    def test_unterminated_string_lang_reports_source_line(self):
+        """`LX001` 在带标记的 lang 输入上报源行（现状报 4）。"""
+        proc, _ = self._run(
+            {"t.asm": self._marked('"abc')},
+            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":2:1: error[LX001]: unterminated string literal",
+                      proc.stderr)
+        self.assertNotIn(":4:1", proc.stderr)
+
+    def test_unterminated_block_comment_lang_reports_source_line(self):
+        """`LX002` 在带标记的 lang 输入上报源行（现状报 4）。"""
+        proc, _ = self._run(
+            {"t.asm": self._marked("/* open")},
+            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":2:1: error[LX002]", proc.stderr)
+        self.assertNotIn(":4:1", proc.stderr)
+
+    def test_include_reports_included_file_and_line(self):
+        """`%include` 内的词法错报被包含文件，不报主文件与中间流行。"""
+        proc, _ = self._run(
+            {"t.asm": '%include "sub.asm"\nsection .text\nret\n',
+             "inc/sub.asm": "section .text\nnop\nnop @\n"},
+            ["--frontend=asm", "-f", "bin", "-o", "t.bin", "-I", "inc"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn("inc/sub.asm:3:5: error[LX004]", proc.stderr)
+        self.assertNotIn(".asm:6:5", proc.stderr)
+
+    def test_dump_tokens_unchanged(self):
+        """试扫不能污染 `--dump-tokens`：诊断只发一条，转储仍按中间流。"""
+        proc, d = self._run(
+            {"t.asm": self._marked("nop @")},
+            ["--frontend=lang", "--dump-tokens", "-o", "t.dump"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertEqual(proc.stderr.count("error[LX004]"), 1, proc.stderr)
+        self.assertIn(":2:5: error[LX004]", proc.stderr)
+        text = (d / "t.dump").read_text(encoding="utf-8")
+        self.assertIn('4:1 IDENT "nop"', text)
+        self.assertIn('6:1 EOF ""', text)
+
+    def test_lang_without_markers_unchanged(self):
+        """裸 `--frontend=lang` 输入没有标记：位置与改前逐字相同。"""
+        src = "section .text\nnop\n@\nret\n"
+        proc, _ = self._run({"t.asm": src},
+                            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr:\n%s" % proc.stderr)
+        self.assertIn(":3:1: error[LX004]", proc.stderr)
+
+    def test_lex_and_exec_share_source_line(self):
+        """早表只服务 lex：同一样本里 `LX…` 与 `AS…` 都报同一源行。"""
+        prefix = '%line 1 "t.asm"\nsection .text\n%line 2 "t.asm"\n'
+        lex_proc, _ = self._run(
+            {"t.asm": prefix + "@\nret\n"},
+            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        exec_proc, _ = self._run(
+            {"t.asm": prefix + "mov [eax], 1\nret\n"},
+            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertIn(":2:1: error[LX004]", lex_proc.stderr)
+        self.assertIn(":2:1: error[AS198]", exec_proc.stderr)
+
+
 class TestNasmSyntax(TatumTestCase):
     """`--syntax=nasm` 方言（ADR-0074 / TC-108）。
 
@@ -2297,6 +2411,7 @@ INLINE_TEST_CLASSES = [
     TestTimes,
     TestDefaultFrontend,
     TestDiagSourceMap,
+    TestLexSourceMap,
     TestReadBuffer,
     TestOptimizeFlag,
     TestNasmSyntax,

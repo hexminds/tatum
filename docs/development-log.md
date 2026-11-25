@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.193
+version: 0.194
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -8877,3 +8877,41 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 | 受控文档 / ID 引用 | 149 / 2899 | **151 / 2916** |
 | 诊断码 / 调用点 | 490 / 793 | 490 / **794** |
 | ADR | 95 | **96** |
+
+## 2026-11-25T14:09:11+08:00 TC-133：词法诊断报源坐标（ADR-0097）
+
+- **取证**：ADR-0095 的位置表在 lex 之后才建，`LX001`–`LX004` 在
+  `src/lang_lexer.c` 内部发出（实测 lang 侧 **7 处**调用点），
+  所以带 `%line` 的中间流上 `LX003` 报 `:4:9`（源第 2 行）、
+  `LX004` 报 `:6:1`（源第 3 行），`%include` 内的错报主文件名。
+  preproc 侧 `LX001`/`LX002` 本来就在源行上报，不在范围内。
+- **决策**：用户批准静默试扫方案（ADR-0097 v0.3 Accepted）。
+  `LangLexOptions` 增内部 `quiet`；`lang_run` 仅在探测到 `%line`
+  时用 quiet 试扫一遍，复用 `lang_srcmap_build()` 建早表，正式 lex
+  期间把诊断重映射钩子指向早表；lex 一返回就清钩子并释放早表，
+  成功路径再装 ADR-0095 的正式表。`AS…`/`PA…`/`EX…` 仍查正式表。
+- **实现**：`src/lang_lexer.h/.c` 的 7 处 `LX…` 出口统一受 `quiet`
+  控制；`src/lang_run.c` 增 `%line` 大小写不敏感快探、
+  `lang_srcmap_build_early()` 与 `lang_srcmap_clear()`，stream/image
+  两个出口都做早表→正式表的钩子切换。`--dump-tokens` 转储仍按中间流。
+- **红/绿**：`TestLexSourceMap` 8 例，旧二进制上 **7 红 1 绿**，
+  实现后全绿；无标记 `--frontend=lang` 守卫与 TC-131 的位置用例仍绿。
+- **验证**：`unit_tests.py` **312 → 320** 全绿；Debug/Release CTest
+  各 **280/280**（跑 CTest 前 `unset PYTHONPATH`，避开宿主 safe-delete
+  shim 造成的 `unit_python` 假失败）；三判据 117（95 same / 0 diff）/
+  186（183 same）/ 71/71 不漂移；七道门禁全绿。
+- **基准**：Release 7 轮中位。`--dump-tokens` 带标记 N 行对比无标记
+  2N 行：+12.7%（N=2000）/ +35.8%（10000）/ +83.1%（40000）；
+  完整 lang 装配同语句数对比：+1.9% / +25.8% / +58.9%（含标记本身
+  开销，为上界）。小规模不可见，超长输入触及 ADR-0097 §5 复审线；
+  本卡不改设计，增量建表另开卡。
+- **偏离/gap**：preproc 侧词法不动；NASM 的「宏定义处」附注仍是
+  ADR-0095 D5 的 gap。钩子切换点是新增不变量，测试已覆盖失败与
+  成功两条出口。
+
+| 指标 | TC-132 后 | TC-133 后 |
+| --- | --- | --- |
+| CTest / `unit_tests.py` | 280 / 312 | 280 / **320** |
+| 受控文档 / ID 引用 | 151 / 2916 | **152 / 2945** |
+| 诊断码 / 调用点 | 490 / 794 | 490 / 794 |
+| ADR | 96 | **97** |

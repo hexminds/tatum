@@ -58,6 +58,9 @@ typedef struct {
 typedef struct {
     char meta_prefix; /* 元语句前缀，0 表示使用默认 '#' */
     bool nasm;        /* 非 0：按 NASM 方言词法扫描（ADR-0074 D2） */
+    /* ADR-0097 D1：仅供 lang_run 建早表时的静默试扫；库调用方必须保持
+     * false，否则会丢掉 LX001–LX004 诊断。 */
+    bool quiet;
 } LangLexOptions;
 
 void lang_tokvec_init(LangTokVec *tv);

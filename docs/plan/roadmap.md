@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.94
+version: 0.95
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -720,11 +720,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     `clang_rt.fuzzer{,_no_main}-x86_64.lib` 齐备，harness 用
     `tmpfile()` 喂 `run_pipeline` 即可）、泄漏检测（Windows 版 ASan
     无 LSan）。
-  - **诊断位置（TC-131 / ADR-0095，2026-11-25）**：默认前端的 lang 阶段诊断
-    从此报源坐标（`AS…`/`PA…`/`EX…` 全部），`%include` 内的错误报被包含文件。
-    两条 gap 登记在案：`LX…`（词法在位置表建好之前跑）与 NASM 那条
-    「`… from macro 'x' defined here`」附注（Tatum 的链里没有定义位置，
-    ADR-0095 D5）。
+  - **诊断位置（TC-131 / ADR-0095，TC-133 / ADR-0097，2026-11-25）**：
+    默认前端的 lang 阶段诊断从此报源坐标（`AS…`/`PA…`/`EX…` 全部），
+    `%include` 内的错误报被包含文件；TC-133 又把 `LX001`–`LX004` 接进
+    同一口径（lex 前静默试扫建早表，lex 后换回 ADR-0095 的正式表）。
+    仍缺的只有 NASM 那条「`… from macro 'x' defined here`」附注
+    （Tatum 的链里没有定义位置，ADR-0095 D5）。带 `%line` 输入的双扫
+    开销已量化（ADR-0097 §7）；超长输入若成为热点，另开卡改增量建表。
   - **预处理读入（TC-132 / ADR-0096，2026-11-25）**：`--read-buffer <N>`
     （配置键 `read-buffer`）在 `N=0` 时保持原 `fgets` 按行路径，`N>0`
     走环形流读入，满且未遇换行时翻倍扩容。两条路径长期并存，后续任何
