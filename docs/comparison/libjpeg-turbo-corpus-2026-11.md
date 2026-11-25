@@ -1,10 +1,10 @@
 ---
 title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
 doc_id: REPORT-LJT-CORPUS
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -89,7 +89,7 @@ NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限
   把两边都编成目标文件，差异就只剩语义差异。
 - **只比可分配节**。符号表、节头顺序、重定位条目由 NASM 生成，与预处理是否
   等价无关；拿整文件 `cmp` 会把 NASM 自己的时间戳类差异算成缺陷。
-- **分母只算 NASM 自己也编得过的文件**。基线就失败的片段不算 tatum 的问题。
+- **分母只算 NASM 自己也编得过的文件**。基线就失败的片段不算 Tatum 的问题。
 
 ## 4. 结果 A：端到端预处理
 
@@ -111,7 +111,7 @@ simd/nasm/jsimdext.inc:342: error: unexpected token after parameter count in %im
 
 `.nolist` 是 NASM 3.x 的「不要把本宏的展开写进清单」修饰，允许直接跟在参数
 个数后面（也可以跟在区间之后、默认值之前：`%imacro ALIGNX 1-2.nolist 0xFFFF`）。
-tatum 解析到这里就停，所以整份语料一行都出不来——**0 / 71 不是 71 个不同的
+Tatum 解析到这里就停，所以整份语料一行都出不来——**0 / 71 不是 71 个不同的
 问题，是一个问题的 71 次复现**。
 
 ### 4.2 修掉缺口后：71 / 71
@@ -144,7 +144,7 @@ ADR-0040 之前，要先把 `jsimdext.inc` 里 9 处 `.nolist` 删掉（其余�
 | 现象 | `%macro foo 1.nolist` 与 `%imacro bar 1.nolist` 都报 `unexpected token after parameter count in %macro` / `… in %imacro` |
 | NASM 行为 | 允许；`.nolist` 只影响清单输出，不影响展开 |
 | 影响 | 只要某一层 include 用了它，整份翻译单元一行产物都没有 |
-| 判据 | 与本项目其它「清单/诊断修饰不改变语义」的处理一致，接受后**忽略**（tatum 不出清单，`.nolist` 无对应语义） |
+| 判据 | 与本项目其它「清单/诊断修饰不改变语义」的处理一致，接受后**忽略**（Tatum 不出清单，`.nolist` 无对应语义） |
 | 状态 | **已修**（TC-041 / ADR-0040 D1）：紧跟参数个数或 `MIN-MAX` 区间的 `.nolist` 从记号流摘除，大小写不敏感；位置不对或拼错仍报错 |
 
 修复前的复现（两行即可，不需要语料；现在退出码 0）：
@@ -159,9 +159,9 @@ foo 1
 `tatum --no-config -o out.txt q.asm` → `error: unexpected token after
 parameter count in %macro`。
 
-### 5.2 P3（噪音，**已修**）：两处 NASM 不告警、tatum 告警的写法
+### 5.2 P3（噪音，**已修**）：两处 NASM 不告警、Tatum 告警的写法
 
-| 写法 | tatum | NASM 3.02 | 出现次数 |
+| 写法 | Tatum | NASM 3.02 | 出现次数 |
 | --- | --- | --- | --- |
 | `%undef PIC`（`PIC` 本来就没定义） | `warning: macro 'PIC' is not defined` | 静默 | 71 / 71 文件，每文件 1 次 |
 | `%define mmA xmm0` 重复定义同名宏 | `warning: macro 'mmA' redefined` | 静默 | 35 次 |
@@ -192,12 +192,12 @@ parameter count in %macro`。
 | --- | --- | --- |
 | 逐字节相同 | 3,529（63.6%） | 4,386（79.0%） |
 | **字节不同** | 10（0.2%） | 20（0.4%） |
-| tatum 拒绝 | 752（13.5%） | 1,128（20.3%） |
+| Tatum 拒绝 | 752（13.5%） | 1,128（20.3%） |
 | 该位宽下本就不合法（NASM 也拒） | 1,260（22.7%） | 17（0.3%） |
 
 `bits 32` 的 `nasm_reject` 偏多，是因为探针把两套源码混在一起抽行，64 位独有的
 写法在 `bits 32` 下本来就编不过（NASM 报 `instruction not supported in 32-bit
-mode`），不是 tatum 的问题。把「两边都能编」当分母：
+mode`），不是 Tatum 的问题。把「两边都能编」当分母：
 
 | 判据 | bits 32 | bits 64 |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ mode`），不是 tatum 的问题。把「两边都能编」当分母：
 
 ### 6.3 `vmovq`：30 条字节差异的判定
 
-| 写法 | NASM | tatum |
+| 写法 | NASM | Tatum |
 | --- | --- | --- |
 | `vmovq xmm1, [esi+ecx]` | `C5 FA 7E 0C 0E`（VEX2，`F3.0F.WIG 7E`） | `C4 E1 F9 6E 0C 0E`（VEX3，`66.0F.W1 6E`） |
 | `vmovq [edi], xmm0` | `C5 F9 D6 07`（VEX2，`66.0F.WIG D6`） | `C4 E1 F9 7E 07`（VEX3，`66.0F.W1 7E`） |
@@ -235,7 +235,7 @@ mode`），不是 tatum 的问题。把「两边都能编」当分母：
 两点判断依据，顺序不能反：
 
 1. **先看是不是语义错**。SDM 里 `66.0F.W1 7E /r` 只登记给 `r64` 目的，
-   内存目的的规定编码是 `66.0F.WIG D6`；tatum 在内存目的上用了 `7E`。这类
+   内存目的的规定编码是 `66.0F.WIG D6`；Tatum 在内存目的上用了 `7E`。这类
    「越出登记表」的编码不能靠解码器推断——iced 对两种字节都解成
    `vmovq qword ptr [rdi], xmm0`（store），但解码器宽容不等于硬件容忍。
 2. **再用真实 CPU 判**。把两种编码各自编成一段
@@ -271,9 +271,9 @@ mode`），不是 tatum 的问题。把「两边都能编」当分母：
 - **没有验证 `lang` 前端的 NASM 兼容度**。按
   [`../language-spec.md`](../language-spec.md) §1，`lang` 是与 NASM 无关的
   另一门语言；§6 的拒绝项大多是语法差异（括号分组、立即数宽度词、两操作数
-  简写），不能读成「tatum 编不出这些指令」。
-- **§4 的 71/71 不能外推成「tatum 能编 NASM 源码」**。这条链路上 NASM 仍是
-  汇编器，tatum 只做预处理；它证明的是**预处理语义等价**。
+  简写），不能读成「Tatum 编不出这些指令」。
+- **§4 的 71/71 不能外推成「Tatum 能编 NASM 源码」**。这条链路上 NASM 仍是
+  汇编器，Tatum 只做预处理；它证明的是**预处理语义等价**。
 - **没有覆盖 16 位与实模式**。语料里没有 16 位代码，`bits 16` 的正确性由
   `tests/compare_nasm/` 的 306 例矩阵负责。
 - **没有做性能结论**。§4 的展开行数只用来标定规模；耗时未采集，不与

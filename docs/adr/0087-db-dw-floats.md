@@ -1,10 +1,10 @@
 ---
 title: NASM db/dw 的 8/16 位浮点字面量
 adr_id: ADR-0087
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -22,7 +22,7 @@ source_of_truth: true
 ## 1. 背景
 
 ADR-0074 §4.2 登记的 `db`/`dw` 浮点缺口：`dd`/`dq` 已按 IEEE binary32/
-binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 tatum 仍报 `AS011`。NASM 3.02
+binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 Tatum 仍报 `AS011`。NASM 3.02
 把它们分别当 8 位与 16 位 IEEE 格式写入。
 
 ## 2. 实测事实
@@ -67,14 +67,14 @@ binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 tatum 仍报 `AS011`。NASM 3.
 ## 3. 决策
 
 - **D1 作用面**：只在 `--syntax=nasm` 下把 `db`/`dw` 的**浮点字面量**
-  写成 1/2 字节位模式；tatum 默认方言仍报 `AS011`（ADR-0074 D3）。
+  写成 1/2 字节位模式；Tatum 默认方言仍报 `AS011`（ADR-0074 D3）。
   `dd`/`dq` 路径完全不动。
 - **D2 格式**：`db` → exp4/mant3、bias 7；`dw` → exp5/mant10、bias 15。
   两者都用隐含 1；尾数从双精度 `strtod()` 结果按 4/11 位有效位舍入。
 - **D3 舍入与边界**：ties 向下（向零）；规格化数舍入进位时指数加一，
   超过字段上限写 Inf 位模式（`db` 的 `0x78`/`0xf8`，`dw` 的
   `0x7c00`/`0xfc00`）；指数 ≤ 0 走非规格化路径，舍入后为 0 则写 0。
-- **D4 已知 `diff:`**：ADR-0087 §2.3 的 dw 中点值，tatum 的位模式与
+- **D4 已知 `diff:`**：ADR-0087 §2.3 的 dw 中点值，Tatum 的位模式与
   NASM 差 1 个最低有效位。矩阵登记其中 2 条（`dw-float-tie1` /
   `dw-float-tie2`），**必须以 `diff:` 显式登记**，禁止静默通过。
   §8 记录了更广的中点差异面与本卡不修的理由。
@@ -85,7 +85,7 @@ binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 tatum 仍报 `AS011`。NASM 3.
 
 ## 4. 替代方案
 
-- **A 两个方言都支持**：改 tatum 默认方言的 `AS011` 既有行为，推翻
+- **A 两个方言都支持**：改 Tatum 默认方言的 `AS011` 既有行为，推翻
   ADR-0074 D3，否决。
 - **B 精确移植 NASM 的任意精度浮点转换器**：`ieee_flconvert` 有 6 limbs
   与十进制大整数运算，约 300 行；收益只覆盖恰好落在二进制中点的字面量
@@ -114,7 +114,7 @@ binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 tatum 仍报 `AS011`。NASM 3.
 
 - 先写矩阵用例跑红阶段，再实现；`dd`/`dq` 与 `float`/`double` 的
   golden 必须零退化。
-- 单测逐字节覆盖 §2.2 的样本；方言隔离断言 tatum 方言仍 `AS011`。
+- 单测逐字节覆盖 §2.2 的样本；方言隔离断言 Tatum 方言仍 `AS011`。
 - 回归：Debug/Release CTest、`tests/unit_tests.py`、三个 NASM 判据脚本
   与七道文档门禁全绿。
 
@@ -122,9 +122,9 @@ binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 tatum 仍报 `AS011`。NASM 3.
 
 §2.3 的 58 个 dw 样本只是稀疏取样。收口期用**全枚举精确中点**
 `(1 + (m+0.5)/1024) × 2^k`（k ∈ [-5,5)，m ∈ [0,1024)，共 10240 个
-二进制可精确表示的中点值）对拍 NASM 与 tatum，实测：
+二进制可精确表示的中点值）对拍 NASM 与 Tatum，实测：
 
-- tatum 与 NASM 有 **2932 / 10240** 处差 1 LSB；按 NASM 结果尾数奇偶
+- Tatum 与 NASM 有 **2932 / 10240** 处差 1 LSB；按 NASM 结果尾数奇偶
   分层：`NASM` 尾数为奇数时 2188/2188 全一致，为偶数时 2932/8052 不一致。
   根因是 NASM `ieee_round()` 在 `FLOAT_RC_NEAR` 下是 round-half-even
   （`test_bit(mant, bits-1)` 判奇偶），而本卡的 `nasm_small_float_bits()`

@@ -1,10 +1,10 @@
 ---
 title: 80386 指令集补完（阶段三：控制/调试/测试寄存器）
 adr_id: ADR-0022
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -32,7 +32,7 @@ ADR-0020 §1.1 的 **S3**：`mov` 与 386 的控制寄存器（CR）、调试寄
 
 ### 1.1 当前实测（`temp/build-v2`，2026-11-18，`bits 16` + `cpu 386`）
 
-| 源码 | tatum（现在） | NASM 3.02 |
+| 源码 | Tatum（现在） | NASM 3.02 |
 | --- | --- | --- |
 | `mov eax, cr0` | `undefined symbol 'cr0'` | `0F 20 C0` |
 | `mov ecx, cr3` | 同上 | `0F 20 D9` |
@@ -297,7 +297,7 @@ TC-020 给 `n64` 写的「择优」逻辑判据是「存在 `n64` 形式且操�
 
 D5 的原话是「按 SDM 收」，实施后确认差异比预期更显眼：
 
-| 源码 | tatum | NASM 3.02 |
+| 源码 | Tatum | NASM 3.02 |
 | --- | --- | --- |
 | `mov eax, tr0` | `undefined symbol 'tr0'` | `0F 24 C0` |
 | `mov eax, cr5` | `undefined symbol 'cr5'` | `0F 20 E8` |

@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -49,7 +49,7 @@ source_of_truth: true
 | 360 | `PP001` | `%elif without matching %if` | 只出现在 NASM 本身也编不过的 20 个片段文件上，不计入分母 |
 
 同时用 51 条「同一段 NASM 写法」对照（`nasm -f bin` 与 `tatum -f bin` 各编一次）：
-**NASM 有效 46 条，tatum 过 22 条，其中 21 条逐字节相同**。未过的 24 条分成
+**NASM 有效 46 条，Tatum 过 22 条，其中 21 条逐字节相同**。未过的 24 条分成
 四类：`;` 注释（4）、标识符字符集（3）、数字字面量（7）、伪指令与语法
 （`equ`、`section ... align=`、裸内存默认宽度、`align` 填充、`default rel`、
 `struc`、`[es:di]`、`short`）。
@@ -59,7 +59,7 @@ source_of_truth: true
 `syntax-v0.1.md` §1 把「现代、简洁、不受 MASM/NASM 传统语法束缚」写成了
 设计目标，`nasm-gap-analysis-2026-11.md` §2.4 也把裸内存默认宽度、`equ`
 一类差异标为「既定设计，不做改动」。把默认方言改成 NASM 会让 280 条用例
-与全部文档示例失去意义，且失去 tatum 自己的严格侧（未知转义、裸内存必须
+与全部文档示例失去意义，且失去 Tatum 自己的严格侧（未知转义、裸内存必须
 写宽度）。因此兼容必须以**显式方言**引入。
 
 ## 2. 决策
@@ -80,7 +80,7 @@ source_of_truth: true
 | 标识符首字符 | 字母、`_`、`.`、`@`、`?`，以及无 ctype 的非 ASCII 字节 | 同表 |
 | 标识符后续 | 首字符集 + 数字 + `$`、`#`、`~` | 同表 |
 | `..@N.name` | `.` 是 IDSTART，整串是一个标识符 | 以 `..` 开头时整串扫描（`..start` 同）；单个 `.name` 仍留作「`.` + 标识符」，交给既有的局部引用合并（`merge_local_refs`），不动既有语义 |
-| `;` | 行注释（`stdscan` 遇 `;` 返回 EOS） | nasm 模式下行注释到行尾；tatum 模式下 `;` 仍是同行语句分隔符 |
+| `;` | 行注释（`stdscan` 遇 `;` 返回 EOS） | nasm 模式下行注释到行尾；Tatum 模式下 `;` 仍是同行语句分隔符 |
 | 整数 | 前缀 `0x`/`0h`/`0b`/`0y`/`0o`/`0q`/`0d`/`0t` 与 `$`；后缀 `<字母>`；`_` 分隔符 | 按 `readnum` 的 `radix_letter` 表：`b/y`=2、`o/q`=8、`h/x`=16、`d/t`=10；前缀与后缀都出现时**取较大基数** |
 | `$` 歧义 | `$` 后接数字 → 十六进制数；`$` 后接标识符字符 → 转义符号名；其余是 HERE | 同判据；`$$` 仍是 BASE |
 | 浮点 | 含 `.`、`e±`、`p±` → 浮点记号 | 沿用现有 FLOAT 记号 |
@@ -92,12 +92,12 @@ source_of_truth: true
   不能前向引用）。语义与 `#const` 同级，但只在本方言里出现；引用它得到纯
   数值，不产生重定位。
 - **`section .name align=N [progbits|nobits]`**：NASM 用空格分隔的属性写法
-  （tatum 方言是 `section .name (align=N, ...)`）。对象格式下映射到既有的
+  （Tatum 方言是 `section .name (align=N, ...)`）。对象格式下映射到既有的
   `attr_align`/`type`/`flags`；flat binary 下 `align=` 暂不生效（记入 §4 风险）。
 - **裸内存默认宽度**：`mov [eax], 1`、`add [eax], 1`、`inc [eax]` 一律按
   **byte**（NASM 3.02 实测 `C6 00 01`、`80 00 01`、`FE 00`）。`push`/`call`/
   `jmp` 一类没有「字节」解释的形式，按**模式默认宽度**（`d16` 在 16/32/64 位
-  分别取 2/4/8），这条同时修掉 tatum 现在 `bits 32` 下 `push [eax]` 发
+  分别取 2/4/8），这条同时修掉 Tatum 现在 `bits 32` 下 `push [eax]` 发
   `66 FF 30`（NASM 是 `FF 30`）的字节差。
 - **`align`**：NASM 的 `ALIGN` 是宏，默认第二参数是 `nop`，即**填充字节
   0x90**（数据段也一样，`alignb` 才是 0）。nasm 模式下 `align N` 填 0x90，
@@ -110,7 +110,7 @@ TC-109 收口时（v0.3）的两个数：
 - 入库语料 **71/71 与 `nasm -f elf32/elf64` 的 SHF_ALLOC PROGBITS 节字节相同**
   （91 个 `.asm` 里 NASM 自己也编不过 20 个，余下 71 个可独立汇编）。
 - 语法矩阵 **58 条 NASM 有效、52 条逐字节相同**；余 6 条全部登记：
-  5 条 `gap:`（tatum 拒收，§4.2）+ 1 条 `diff:`（两侧都过但字节不同：
+  5 条 `gap:`（Tatum 拒收，§4.2）+ 1 条 `diff:`（两侧都过但字节不同：
   `-f bin` 多节对齐，§4.1）。
 
 两个判据都可脚本复现（见 §5），且脚本自带防漂移：缺口补上而 `EXPECT` /
@@ -129,13 +129,13 @@ TC-108 落地 D2 全部 + D3 全部；TC-109 落地 D8（`struc` 一族）。以
 
 ### D6 偏离与超集（明确保留）
 
-- nasm 模式下 `//` 与 `/* */` **仍然接受**（tatum 扩展，是超集，不影响 NASM
+- nasm 模式下 `//` 与 `/* */` **仍然接受**（Tatum 扩展，是超集，不影响 NASM
   源码）；`;` 不再作语句分隔符。
 - `global`/`extern` 仍要求对象格式（与 NASM 的 `-f bin` 行为一致：bin 下
   NASM 也报错）。
-- tatum 方言的严格侧（未知转义报错、裸内存必须写宽度）**只在 tatum 模式**
+- Tatum 方言的严格侧（未知转义报错、裸内存必须写宽度）**只在 Tatum 模式**
   生效；nasm 模式按 NASM 行为放行。
-- `struc` 的名字**不进符号表**（tatum 没有绝对段，成员落在 equ 常量表里，
+- `struc` 的名字**不进符号表**（Tatum 没有绝对段，成员落在 equ 常量表里，
   见 §4.4）。`-l` 的符号区与 ELF `.symtab` 里没有 `NAME` / `NAME.member` /
   `NAME_size`；节字节不受影响。
 
@@ -169,13 +169,13 @@ iend         →  `times NAME_size - ($ - strucstart) db 0`
 
 1. **`struc` 只收一个参数**。3.02 的宏是 `%imacro struc 1`，`%1` 贪婪吞掉
    其余记号：`struc p 4` 展开成标签 `p 4:`，随后 `p_size` 未定义。故
-   `struc NAME base` 这种写法在 NASM 里根本不是特性，tatum 报 `AS244`。
+   `struc NAME base` 这种写法在 NASM 里根本不是特性，Tatum 报 `AS244`。
 2. **`endstruc` 恢复的是「进入时具名的节」**，不是「进入时的绝对段」。
    实测：在 `section .data` 里定义 struc，之后的数据仍落 `.data`
    （`11 12 13 14 aa 04 00 00 00 22` 这类字节只有这条口径才对）。
 3. **嵌套不可用**，理由与处置见 §4.4。
 
-tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯数值，求值器
+Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯数值，求值器
 不用改，`dd NAME.member` 与 `[ebx + NAME.member]` 照旧。代价是这些名字
 不进符号表（D6 的最后一条）。
 
@@ -185,7 +185,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
   `--frontend` 与 `-E`/`-a` 的互斥矩阵要整体重写，文档与用例的组合也翻倍。
   正交开关代价更小，且 `--syntax=nasm -E` 这种组合天然可用。
 - **B 直接把默认方言改成 NASM**：见 §1.3，破坏既有语义与全部示例。
-- **C 写一个 `.asm` → tatum 方言的源码转换器**：转换器要自己实现宏展开后的
+- **C 写一个 `.asm` → Tatum 方言的源码转换器**：转换器要自己实现宏展开后的
   全部语法差异，等于第二套前端，且转换后再报错的行号与原文件对不上。
 
 ## 4. 风险与已知偏离
@@ -193,14 +193,14 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 ### 4.1 风险
 
 - **`;` 的语义切换**：nasm 模式下 `db 1; db 2` 变成「一条语句 + 注释」。
-  这是 NASM 的真实语义，但对习惯了 tatum 同行分隔符的人是行为变化——只能
+  这是 NASM 的真实语义，但对习惯了 Tatum 同行分隔符的人是行为变化——只能
   靠 `--syntax` 的显式选择隔离。
 - **`..@N.name` 与 `..start`**：整串扫描后，`#for i in 0..5` 里的 `..`
   仍是运算符（后面跟数字，不是标识符字符），但 `0..foo` 这种写法不再成立；
   nasm 模式不支持 `#for` 区间即可，不视为回归。
 - **flat binary 的 `section align=` 已按 NASM 语义生效**（TC-118 /
   ADR-0082）：仅 `--syntax=nasm -f bin` 下按节属性对齐、零填充，空节与
-  nobits 节不写文件；tatum 方言的紧排与对象格式字节不变。
+  nobits 节不写文件；Tatum 方言的紧排与对象格式字节不变。
 - **`-f bin` 多节拼接的 `diff:bin-section-align` 已消除**（TC-118）。例：
   `.text` 里 1 字节 + `.data` 里 1 字节，两侧都出 `11 00 00 00 aa`；
   矩阵保留显式对齐、节序、`org`、空节与 `.bss` 正例防漂移。
@@ -214,7 +214,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，
 单独标出），不假装支持。状态以 2026-11-24（TC-127 收口）实测为准。
 
-| 项 | NASM 行为 | 当前 tatum | 后续 |
+| 项 | NASM 行为 | 当前 Tatum | 后续 |
 | --- | --- | --- | --- |
 | `default rel` / `default abs` | 切换 `[sym]` 的默认寻址 | 已按 ADR-0083 实现 | TC-119 完成，矩阵保留回切/覆盖正例 |
 | `[es:di]` 括号内段超越 | 接受 | 已按 ADR-0084 在 `--syntax=nasm` 下支持；默认方言仍报 `AS029` | TC-120 完成，矩阵保留 disp/32 位/远间接/`les` 正例与错位、冲突反例 |
@@ -229,7 +229,7 @@ tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `wrt ..gotpc` | ELF32 `R_386_GOTPC` / ELF64 `R_X86_64_GOTPC32`，PC 相对用 `R_X86_64_GOTPCREL` | 已按 ADR-0090 在 `--syntax=nasm` + `elf32`/`elf64` 下支持；默认方言仍 `PA006` | TC-126 完成，单测与 ELF32 结构对拍钉住字段/加数 |
 | `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | 已按 ADR-0092 在 `--syntax=nasm` + `elf32`/`elf64` 下支持：类型/符号/字段口径与 NASM 对齐，不合法组合报 `AS256` | TC-128 完成；ELF32 `..plt` 局部与 `sym+4`、ELF32 `dq` 配本族修饰登记为 gap |
 | `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
-| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
+| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（Tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
 | `%pragma` | 预处理层伪指令；`macho` 命名空间的 `subsections_via_symbols` 会改产物 | 已按 ADR-0078 D5 接受 `ignore`/`preproc`/`limit`（其余命名空间静默）；`macho` 的 `subsections_via_symbols` 按 ADR-0094 落头 flags `0x2000` 并**关闭跳转短形择优**（所有 `jmp`/`jcc` 走近形），与 `--syntax` 正交 | TC-130 完成；`no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）登记为 gap，见 ADR-0094 D5 |
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`
@@ -285,7 +285,7 @@ NASM 行为与直觉不同，全部按实测改写，并在矩阵里各有一条
 三处**有意偏离**：
 
 1. **成员名不进符号表**：`-l` 的符号区与 ELF `.symtab` 里没有 `NAME.member`。
-   NASM 用绝对符号表示它们，tatum 用 equ 常量。节字节不受影响（判据只看
+   NASM 用绝对符号表示它们，Tatum 用 equ 常量。节字节不受影响（判据只看
    `SHF_ALLOC PROGBITS`），但符号表对比会有差。要补需引入绝对符号类别，
    属另一张卡的规模。
 2. **嵌套 `struc` 拒收（`AS246`）**。NASM 的 `endstruc` 恢复的是**具名的节**，
@@ -295,8 +295,8 @@ NASM 行为与直觉不同，全部按实测改写，并在矩阵里各有一条
    struc inner / .y resd 1 / endstruc / endstruc`：`.text` 空时
    `outer_size = 0`，`.data` 已有 1 字节时 `outer_size = 1`。这是宏实现的
    副产物而非可用语义，复刻它等于把 bug 固化，故直接拒收并在矩阵里登记
-   `gap:struc-nested`（nasm 通过、tatum 拒收）。
-3. **`struc NAME base` 不存在**：见 D8 第 1 条，tatum 报 `AS244`。
+   `gap:struc-nested`（nasm 通过、Tatum 拒收）。
+3. **`struc NAME base` 不存在**：见 D8 第 1 条，Tatum 报 `AS244`。
 
 ## 5. 判据脚本与防漂移
 
@@ -327,7 +327,7 @@ TC-109 新加的——它表示「两侧都过但字节不同」，比 `gap:` �
 
 - `LangLexOptions.nasm` 开关；标识符字符表、`;` 行注释、`..@N.name` 整串
   扫描、`readnum` 的进制前后缀与 `_` 分隔符、`$` 的三义判定。
-- 非 ASCII 字节按 NASM 的 ctype 处理（tatum 模式仍报 `LX004`）。
+- 非 ASCII 字节按 NASM 的 ctype 处理（Tatum 模式仍报 `LX004`）。
 
 ### 6.2 与伪指令和编码相关（D3）
 
@@ -359,7 +359,7 @@ TC-109 新加的——它表示「两侧都过但字节不同」，比 `gap:` �
 - 语料 `tests/corpus/libjpeg-turbo-simd`：91 个文件里 nasm 自身编不过 20 个，
   可独立汇编 71 个，**71 个全部与 NASM 逐字节相同**（`KNOWN_GAP` 已清空；
   起点 0/71，TC-108 收口时 69/71）。
-- 语法矩阵 67 条：NASM 有效 58 条，tatum **52 条逐字节相同**；余 6 条全部
+- 语法矩阵 67 条：NASM 有效 58 条，Tatum **52 条逐字节相同**；余 6 条全部
   登记（5 条 `gap:`：`default rel`、`global` 于 `-f bin` 的引用口径、
   `[es:di]`、`incbin`、嵌套 `struc`；1 条 `diff:`：`-f bin` 多节对齐）。
 - 默认方言零回归：Debug 与 Release 全量 CTest、`tests/unit_tests.py` 全绿

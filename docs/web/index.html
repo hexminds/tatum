@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tatum · 汇编语言与宏预处理器技术文档</title>
+    <title>Tatum · 汇编语言与宏预处理器技术文档</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -17,7 +17,7 @@
     <header class="topbar">
       <div class="logo">
         <span class="mark">t</span>
-        tatum
+        Tatum
         <small>assembler · macro processor</small>
       </div>
       <nav class="topnav">
@@ -77,9 +77,9 @@
         <!-- HERO -->
         <div class="hero" id="hero">
           <div class="tag">◆ 一门语法清晰、可扩展的汇编语言及其工具链</div>
-          <h1>tatum<br /><span class="grad">现代汇编语言 &amp; 宏预处理器</span></h1>
+          <h1>Tatum<br /><span class="grad">现代汇编语言 &amp; 宏预处理器</span></h1>
           <p class="lead">
-            tatum 是面向汇编的宏预处理器与汇编语言前端。它借鉴 m4 与 NASM 的宏语义，
+            Tatum 是面向汇编的宏预处理器与汇编语言前端。它借鉴 m4 与 NASM 的宏语义，
             输出规范文本或 flat binary，供下游汇编器消费；内置一套完整的宏系统、
             条件汇编、文件包含、字符串处理与 int64 表达式求值。
           </p>
@@ -112,7 +112,7 @@
           <div class="kicker"><span class="dot"></span>Design Philosophy</div>
           <h2 class="sec-title">设计思想</h2>
           <p class="sec-lead">
-            tatum 的设计由一组明确原则驱动：正确性优先于实现便利、简单优先于不必要的抽象、
+            Tatum 的设计由一组明确原则驱动：正确性优先于实现便利、简单优先于不必要的抽象、
             明确行为优先于隐式行为，并始终在语言特性之间保持一致性。
           </p>
 
@@ -488,7 +488,7 @@ f(1,
             <strong>数据同源与差分验证</strong>：本页状态图、δ 解释器与差分语料均由
             <code>tools/gen_lexer_dfa.py</code> 从 <code>tools/lexer-dfa.json</code> 生成；
             CTest 用例 <code>lexer_dfa_diff</code> 用覆盖全部转移边与错误路径的见证语料，
-            把 JS 引擎输出与真 tatum 逐字节比对，<code>lexer_dfa_gen</code> 校验再生成
+            把 JS 引擎输出与真 Tatum 逐字节比对，<code>lexer_dfa_gen</code> 校验再生成
             一致性。修改词法行为时必须同步更新数据源并重新生成。
           </div>
         </section>
@@ -498,7 +498,7 @@ f(1,
           <div class="kicker"><span class="dot"></span>Macro System · 重点</div>
           <h2 class="sec-title">宏系统设计</h2>
           <p class="sec-lead">
-            宏系统是 tatum 的核心。它在 <code>%</code> 前端采用 m4/NASM 式宏语义，
+            宏系统是 Tatum 的核心。它在 <code>%</code> 前端采用 m4/NASM 式宏语义，
             在新语言前端演化为类型标注的 <code>#macro</code>/<code>#expr</code> 体系。
             本页重点展开 <code>%</code> 前端的宏系统，覆盖数据结构、单行宏、多行宏、<code>%rep</code> 与递归保护。
           </p>
@@ -1308,8 +1308,8 @@ ctest --test-dir build --output-on-failure</pre>
     </div>
 
     <footer>
-      <p>tatum · 现代汇编语言与宏预处理器技术文档 —— 基于 <code>docs/</code> 下设计文档与源码整理。</p>
-      <p style="margin-top:6px;">© 2026 tatum project</p>
+      <p>Tatum · 现代汇编语言与宏预处理器技术文档 —— 基于 <code>docs/</code> 下设计文档与源码整理。</p>
+      <p style="margin-top:6px;">© 2026 Tatum project</p>
     </footer>
 
     <script src="js/lexer-dfa.js" defer></script>

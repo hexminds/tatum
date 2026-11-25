@@ -1,14 +1,14 @@
 ---
-title: tatum 用户手册
+title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.24
+version: 0.25
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
-# tatum 用户手册
+# Tatum 用户手册
 
 > **性质**：面向使用者的功能说明与示例集，不是规范。语法细节的权威出处是
 > [`syntax-v0.1.md`](./syntax-v0.1.md)，宏语义是
@@ -23,7 +23,7 @@ source_of_truth: false
 > `temp/um_check.py`（开发期脚本，不入库）批量跑过，输出的字节与诊断
 > 与文中一致。
 >
-> **版本对应**：tatum 0.1.0，`insns.dat` 2557 行 / 2209 个形式 /
+> **版本对应**：Tatum 0.1.0，`insns.dat` 2557 行 / 2209 个形式 /
 > 1042 个助记符（2026-11-18）。
 
 ## 怎么读这本书
@@ -41,9 +41,9 @@ source_of_truth: false
 
 # 第 1 章 概览
 
-## 1.1 tatum 是什么
+## 1.1 Tatum 是什么
 
-tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条流水线**：
+Tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条流水线**：
 
 | 前端 | 选项 | 输入语言 | 用途 |
 | --- | --- | --- | --- |
@@ -125,9 +125,9 @@ msg:    db "tatum", 0
 
 ## 1.4 设计取向：明确优先于隐式
 
-tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
+Tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
 
-| 场景 | NASM | tatum |
+| 场景 | NASM | Tatum |
 | --- | --- | --- |
 | 内存操作数宽度无法推导 | 猜 32/64 位 | 报 `operand size required`，要求写 `byte`/`word`/`dword`/`qword` |
 | 段超越写法 | `cs:[bx]` 与 `es mov ax,[bx]` 都收 | 默认方言只收方括号外的 `es:[bx]`；`--syntax=nasm` 也收 `[es:bx]` |
@@ -151,7 +151,7 @@ tatum [options] <input>
 
 退出码：`0` 成功；`1` 有诊断（语法错误、值域错误、I/O 错误等）；
 `2` 致命（命令行用法错误或内存分配失败）；
-`77` 保留给测试脚本的 SKIP（不是 tatum 自己产生的）。
+`77` 保留给测试脚本的 SKIP（不是 Tatum 自己产生的）。
 
 诊断行带稳定错误码，形如 `文件:行:列: error[AS014]: 消息`。码是必需契约
 （ADR-0056 D9），不存在无码形态。用法错误没有源文件位置，输出
@@ -1787,7 +1787,7 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 这条统计**不受抑制影响**（写了 `--suppress CL` 也照发），否则自查手段会被
 抑制本身关掉。退出码不变（ADR-0059）。
 
-**按文件抑制不做**：`--suppress` 是整次运行生效的，而 tatum 一次只编一个
+**按文件抑制不做**：`--suppress` 是整次运行生效的，而 Tatum 一次只编一个
 文件，所以它本来就是「这个文件」的粒度；需要「不同文件不同规则」时，按文件
 分次调用并各自带抑制参数（ADR-0059 D1）。
 
@@ -1833,7 +1833,7 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 
 **刻意的偏离**（不是缺陷）：
 
-| 写法 | NASM | tatum | 理由 |
+| 写法 | NASM | Tatum | 理由 |
 | --- | --- | --- | --- |
 | `push word 0x1234` | 接受 | 报错 | 立即数宽度由形式与值域决定 |
 | `[es:bx]` | 接受 | 默认方言报错（nasm 方言接受） | 段超越只有一种写法 |
@@ -1846,7 +1846,7 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 
 ## 9.3 与 NASM 的差异速查
 
-| 主题 | NASM | tatum |
+| 主题 | NASM | Tatum |
 | --- | --- | --- |
 | 注释 | `;` | `//` 与 `/* */`；`;` 是语句分隔符 |
 | 常量 | `equ` | `#const` |
@@ -2004,7 +2004,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | 工具 | 用途 |
 | --- | --- |
 | `tests/compare_nasm/nasm_diff.py` | 8086 对拍矩阵，与 NASM 逐例比对字节 |
-| `tests/compare_nasm/iced_check.py` | 用 iced-x86 反汇编 tatum 产物，核对「长度和」「助记符」「寄存器未降级」 |
+| `tests/compare_nasm/iced_check.py` | 用 iced-x86 反汇编 Tatum 产物，核对「长度和」「助记符」「寄存器未降级」 |
 
 两者都缺依赖时 SKIP（退出码 77），不阻塞其他测试。
 

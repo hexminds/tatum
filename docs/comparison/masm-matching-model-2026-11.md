@@ -1,10 +1,10 @@
 ---
 title: MASM 指令匹配模型考察（VS 2026 / 14.51）
 doc_id: COMPARE-MASM-MATCHING
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -20,7 +20,7 @@ source_of_truth: false
 > 二进制。因此本文不引源码，只走三条可复现的证据路径：① 从
 > `ml64.exe` 里提取**诊断串表**（错误分类学 = 判据阶段的镜像）；
 > ② 逐条**行为探针**（真汇编、读 COFF `.text` 原始字节）；
-> ③ **三方对拍**（MASM / NASM 3.02 / tatum 同一语句）。§8 给全部命令。
+> ③ **三方对拍**（MASM / NASM 3.02 / Tatum 同一语句）。§8 给全部命令。
 
 ## 0. 这份报告回答什么
 
@@ -31,33 +31,33 @@ ADR-0054 的争论：指令匹配要不要拆「硬性过滤 → 匹配评分 �
 
 1. MASM 有没有候选评分 / 歧义裁决？
 2. 它怎么处理「操作数宽度没写」这一类必然歧义的输入？
-3. 它的错误分类学对 tatum 的 `MATCH_KIND`/`MATCH_WIDTH` 有没有可借之处？
+3. 它的错误分类学对 Tatum 的 `MATCH_KIND`/`MATCH_WIDTH` 有没有可借之处？
 
 ## 1. 结论（先给判断）
 
 1. **MASM 既不评分，也不报歧义——它把决定权推回源码。** 里面对应的诊断是
    `A2023 instruction operand must have size`：宽度定不下来就拒绝汇编，
    而不是在候选里挑一个。**这是第三种消除歧义的手段**，与前两份报告里的
-   「人工行序（tatum）」「尺寸求交 + 唯一性（NASM）」并列。
+   「人工行序（Tatum）」「尺寸求交 + 唯一性（NASM）」并列。
 
 2. **代价与收益都很清楚**：它只需要判「宽度定了没有」（一个布尔），不需要
    证明「两个候选等价」（那是 ADR-0054 里估 100–150 行的 silent 试编）。
-   代价是**拒收大量今天 tatum / NASM 能编的写法**（`call [rax]`、
+   代价是**拒收大量今天 Tatum / NASM 能编的写法**（`call [rax]`、
    `inc [rax]`、`mov [rax], 1`、`fld [rax]`、`setz [rax]` 全部报错）。
 
 3. **三家对「裸内存」是三种不同答案**（§5）：`call [rax]` MASM 报错 /
-   NASM `FF 10` / tatum `FF 10`；`inc [rax]` MASM 报错 / NASM **`FE 00`（byte！）**
-   / tatum 报错。**没有一家是对的或错的，这是口径差异**——所以任何「与外部
+   NASM `FF 10` / Tatum `FF 10`；`inc [rax]` MASM 报错 / NASM **`FE 00`（byte！）**
+   / Tatum 报错。**没有一家是对的或错的，这是口径差异**——所以任何「与外部
    汇编器逐字节对拍」的基线都必须**按家分开**，不能混用。
 
 4. **等价编码真实存在，且三家各选各的**：`mov eax, ebx` MASM 发 `8B C3`、
-   NASM / tatum 发 `89 D8`（等长、同语义，方向位相反）；`mov rax, es`
+   NASM / Tatum 发 `89 D8`（等长、同语义，方向位相反）；`mov rax, es`
    MASM 发 `48 8C C0`、NASM 发 `8C C0`（后者被 iced 解成 `mov eax, es`，
    但写寄存器时结果相同）。**这几个格子就是 ADR-0054 说的 `equivalent`
    类别**——判据只能是语义（iced 代码名）或各家自己的基线，**不能是跨家字节**。
 
 5. **可借的是诊断分级，不是匹配算法**。MASM 的 34 条 `instruction/operand`
-   消息分成三层（类型门 → 尺寸门 → 编码门，§3），正好对上 tatum 现在挤在
+   消息分成三层（类型门 → 尺寸门 → 编码门，§3），正好对上 Tatum 现在挤在
    四个布尔里的 `best_pos`/`feat_full`/`imm_blocked`/`bcst_mismatch`。
    把匹配结果升级成分级错误码，是**不动编码路径**的纯收益。
 
@@ -69,7 +69,7 @@ ADR-0054 的争论：指令匹配要不要拆「硬性过滤 → 匹配评分 �
 | 路径 | `C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\ml64.exe` |
 | 大小 | 752,016 字节（单文件，指令表与诊断串都内嵌） |
 | 源码 | **无**。VS 2026 只发二进制，微软从未公开 MASM 源码 |
-| 对照物 | NASM 3.02（`~/AppData/Local/Programs/NASM/`）、tatum `build/bin/Release`（`--frontend lang -f bin`） |
+| 对照物 | NASM 3.02（`~/AppData/Local/Programs/NASM/`）、Tatum `build/bin/Release`（`--frontend lang -f bin`） |
 | 解码裁定 | `iced-x86`（`~/AppData/Local/Programs/Python/Python315`） |
 
 **Git Bash 里跑 `ml64` 必须加 `MSYS2_ARG_CONV_EXCL='*'`**：MSYS 会把 `/c`
@@ -174,11 +174,11 @@ MASM 的可观测行为里**不存在「多个候选都合法，选一个」这�
 的内存形式」；`push`/`pop` 靠模式默认；其余一律 `A2023`。**「猜一个最像的」
 这件事在 MASM 里不存在。**
 
-## 6. 三方对拍（MASM / NASM 3.02 / tatum）
+## 6. 三方对拍（MASM / NASM 3.02 / Tatum）
 
 `←` 表示三家字节一致。
 
-| 用例 | MASM 14.51 | NASM 3.02 | tatum |
+| 用例 | MASM 14.51 | NASM 3.02 | Tatum |
 | --- | --- | --- | --- |
 | `push [rax]` | `FF 30` | `FF 30` | `FF 30` ← |
 | `pop [rax]` | `8F 00` | `8F 00` | `8F 00` ← |
@@ -212,7 +212,7 @@ MASM 的可观测行为里**不存在「多个候选都合法，选一个」这�
 三条值得单独说的：
 
 - **`mov eax, ebx`**：MASM 选 `8B`（reg ← r/m，目的在 ModRM.reg），
-  NASM / tatum 选 `89`（r/m ← reg）。等长、同语义。**这是 MASM 唯一
+  NASM / Tatum 选 `89`（r/m ← reg）。等长、同语义。**这是 MASM 唯一
   可观测到的「编码偏好」**，方向与 `xor eax, eax` → `33 C0`、
   `xchg eax, ecx` → `91` 一致：能省字节就省，省不了就选 reg 在 reg 侧。
 - **`inc [rax]`**：NASM 发 `FE 00`（`inc byte ptr [rax]`，iced 确认
@@ -236,20 +236,20 @@ MASM 的可观测行为里**不存在「多个候选都合法，选一个」这�
 结论：**`8C 00` 与 `66 8C 00` 写内存都是 2 字节**，差别只在「目的若是
 寄存器，写 16 位还是 32 位」。所以
 
-- tatum 发 `66 8C 00`（`word` 形式）是**精确**的，只是比 MASM/NASM 多一字节；
-- tatum 接受 `mov dword [rax], es` / `mov qword [rax], es` 并给 `8C 00` /
+- Tatum 发 `66 8C 00`（`word` 形式）是**精确**的，只是比 MASM/NASM 多一字节；
+- Tatum 接受 `mov dword [rax], es` / `mov qword [rax], es` 并给 `8C 00` /
   `48 8C 00`，MASM/NASM 都拒收——**这不是「无歧义的放宽」，是谎报宽度**：
   三条编码的内存侧都是 2 字节（`memory_size = 2`），`dword` / `qword` 标注
   不生效。已登记 BUG-023（2026-11-20）；
 - `mov rax, es` 处 NASM 掉 `REX.W`（`8C C0`），因为对寄存器目的而言零扩展
-  结果相同；MASM 与 tatum 都保留。
+  结果相同；MASM 与 Tatum 都保留。
 
 **这三个格子正好是 ADR-0054 `equivalent` 类的三个实例**：语义相同、字节不同、
 各家自选。反过来说：**任何「拿 MASM 当逐字节基线」的做法都会在这几格假红。**
 
-## 8. 与 NASM / tatum 的模型对照
+## 8. 与 NASM / Tatum 的模型对照
 
-| 维度 | tatum（现状） | NASM 3.02 | MASM 14.51 |
+| 维度 | Tatum（现状） | NASM 3.02 | MASM 14.51 |
 | --- | --- | --- | --- |
 | 候选表示 | 数据表 `insns.dat`，按行序 | 模板链，按行序 | 内部指令表（不可见） |
 | 消除歧义的手段 | **人工行序 + 注释契约** | 尺寸求交 `smsize &= isize[i]` + `is_power2` 唯一性 | **要求源码显式**（`A2023`） |
@@ -260,10 +260,10 @@ MASM 的可观测行为里**不存在「多个候选都合法，选一个」这�
 | 歧义可观测性 | 静默（靠 golden 兜） | 静默（`merr` 严格大于） | **显式拒绝** |
 
 一句话：**三者都在「不让机器猜」这条线上，但手段的成本不同**——
-tatum 靠人守行序（便宜但会漏），NASM 靠尺寸求交（要数据带规格），
+Tatum 靠人守行序（便宜但会漏），NASM 靠尺寸求交（要数据带规格），
 MASM 靠拒收（最便宜，代价是表达能力）。
 
-## 9. 对 tatum 的判据（状态：部分已落地）
+## 9. 对 Tatum 的判据（状态：部分已落地）
 
 > **2026-11-20 更新**：本节五条建议已逐条处置，落地位置：
 >
@@ -283,7 +283,7 @@ MASM 靠拒收（最便宜，代价是表达能力）。
    仅三处出现，全是本轮自述），不能当判据。站得住的理由是这个拒收集合
    里混了两种东西：
    - `inc [rax]` / `add [rax], 1` / `mov [rax], 1`：**真多解**
-     （`FE 00` / `FF 00` / `48 FF 00` 都合法），拒收是对的，tatum 今天
+     （`FE 00` / `FF 00` / `48 FF 00` 都合法），拒收是对的，Tatum 今天
      也拒收——这一格三家里只有 NASM 悄悄选了最窄的 `FE 00`；
    - `call [rax]` / `jmp [rax]` / `setz [rax]` / `fld [rax]`：长模式下宽度
      **唯一**（`FF /2` 只有 `r/m64`、`setz` 只有 `m8`），再要求显式标注
@@ -310,7 +310,7 @@ MASM 靠拒收（最便宜，代价是表达能力）。
 4. **见证套件（ADR-0054 D2）要加三格**：`mov word [rax], es`、
    `mov dword [rax], es`、`mov eax, ebx` —— 前者锁住 `66` 的归属，后者锁住
    方向位。理由是这三格**三家各不相同**，一旦有人按 MASM/NASM 的字节去
-   「修正」tatum，只有 golden 能挡住。
+   「修正」Tatum，只有 golden 能挡住。
 5. **跨家对拍基线必须按家分开**（本仓已有 `nasm_diff.py`）。本文 §6 的表
    可以直接作为「与 MASM 对拍时的已知差异白名单」的起点。
 
@@ -319,7 +319,7 @@ MASM 靠拒收（最便宜，代价是表达能力）。
 - **ml64 14.51 已经吃 APX**：`add r16, r17` = `D5 58 03 C1`、
   `push r16` = `D5 10 50`（`D5` 是 REX2 前缀）。诊断串里也有
   `EGPRs (r16-r31) are not supported for this instruction`——说明它按指导偶
-  支持，只是部分形式不支持。tatum 侧尚无 APX，属路线图议题。
+  支持，只是部分形式不支持。Tatum 侧尚无 APX，属路线图议题。
 - **MASM 对「哪些形式接受裸内存」是逐形式的**，且不一致：
   `movups xmm0, [rax]` 接受，`movq xmm0, [rax]` 不接受；
   `vaddps zmm0, zmm1, [rax]` 接受，`vpmovsxbw xmm0, [rax]` 不接受。

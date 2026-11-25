@@ -2,10 +2,10 @@
 title: 反汇编与交互前端的诊断（DS / DB）
 doc_id: ADR-0058
 adr_id: ADR-0058
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -47,9 +47,9 @@ ADR-0056 把「码是必需契约」写死，TC-080 删掉了无码输出路径�
 | 未知操作码 | 没有任何形式匹配 | 这段可能根本不是代码 |
 | 指令截断 | `trunc:` 标号，剩余字节不够 | 文件被截了，或起点不对 |
 | 只有前缀、没有操作码 | `!scan_prefixes(&c)` | 同上 |
-| 解码成功但 tatum 汇编不回原字节 | `store_mem_width_differs` / `unrep_len` | 二进制来自别的汇编器，属语法表达力边界 |
+| 解码成功但 Tatum 汇编不回原字节 | `store_mem_width_differs` / `unrep_len` | 二进制来自别的汇编器，属语法表达力边界 |
 
-前两类是「这段不是合法 x86」，后两类是「是合法 x86，但不是 tatum 能写出来
+前两类是「这段不是合法 x86」，后两类是「是合法 x86，但不是 Tatum 能写出来
 的」——混在一起，用户既无法判断问题性质，也不知道该不该继续读这份清单。
 
 第三个小缺口：`tatum-dbg` 的 23 处工具级消息（`tatum-dbg: unknown command
@@ -73,7 +73,7 @@ int reason;
 反汇编器依旧没有「错误」这个出口（`design-disassembler.md` §8）。`reason`
 只是把已有的四条内部路径如实上报，日志与统计完全由出口层决定。
 
-不把原因写进 `db` 文本（`db 0x66 ; unknown`）——文本必须始终能被 tatum
+不把原因写进 `db` 文本（`db 0x66 ; unknown`）——文本必须始终能被 Tatum
 重新汇编出相同字节，注释会破坏往返判据。
 
 **D2 四类未识别各一个码，另加一个汇总码，全部是 `warning`。**
@@ -83,11 +83,11 @@ int reason;
 | `DS001` | warning | 没有任何形式匹配 | `no instruction matches 0x66 0x8E` |
 | `DS002` | warning | 剩余字节不够构成一条指令 | `instruction truncated: 3 of 5 bytes available` |
 | `DS003` | warning | 有前缀但没有操作码 | `prefix byte 0x67 with no following opcode` |
-| `DS004` | warning | 解码成功但 tatum 汇编不回原字节 | `bytes 0x66 0x8E 0xC0 are valid x86 but not expressible in tatum syntax` |
+| `DS004` | warning | 解码成功但 Tatum 汇编不回原字节 | `bytes 0x66 0x8E 0xC0 are valid x86 but not expressible in tatum syntax` |
 | `DS005` | warning | 运行结束时的汇总 | `3 of 7 bytes (42.9%) left as data: DS001 x2, DS003 x1` |
 
 四类分开的理由是**处置完全不同**（见 §1 的表）：把 DS001 与 DS004 合并会
-让「这段不是代码」和「这段是代码只是 tatum 写不出来」失去区分，而后者正是
+让「这段不是代码」和「这段是代码只是 Tatum 写不出来」失去区分，而后者正是
 `design-disassembler.md` §8.1 一直在维护的那类边界。
 
 `DS005` 的百分比 `P` 保留一位小数；分母是本次输入的字节总数，分子是所有
@@ -219,7 +219,7 @@ $ echo $?
 | 方案 | 否决理由 |
 | --- | --- |
 | 未识别字节直接报 `error` 并退 1 | 与「反汇编器永不失败」直接冲突；`U` 的用途就是转储任意字节，退 1 等于让工具不可用 |
-| 原因写进 `db` 文本（`db 0x66 ; unknown`） | 注释破坏往返判据：文本必须能被 tatum 重新汇编出相同字节 |
+| 原因写进 `db` 文本（`db 0x66 ; unknown`） | 注释破坏往返判据：文本必须能被 Tatum 重新汇编出相同字节 |
 | 四类合成一个 `DS001`，细分只写在 message 里 | 排障时无法只筛「真未知」；四类处置完全不同 |
 | 逐条报（不聚合） | 1 KB 随机数据 19 行、非代码段上千行，把清单挤走；且 `--disasm` 的常见调用是「整份二进制过一遍」 |
 | 默认关，新增 `--disasm-diag` | 默认发现不了问题，等于不做；该选项还要占一个 CLI 槽位 |

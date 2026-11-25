@@ -1,10 +1,10 @@
 ---
 title: NASM -f bin 下接受无类型 global/extern
 adr_id: ADR-0086
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -31,10 +31,10 @@ f:
     mov rax, [rel f]
 ```
 
-tatum 在 `-f bin` 下对 `global` 一律报 `AS155`（requires an object format）。
+Tatum 在 `-f bin` 下对 `global` 一律报 `AS155`（requires an object format）。
 NASM 3.02 的 bin 后端则接受**无类型**的 `global`/`extern` 声明，只是把它们
 记进 map 文件的标签表，不产生任何字节；带类型后缀（`:function` / `:data` /
-`:global`）才报错。因此这条 `gap` 里既有「tatum 纲纪过严」也有「本来就不该
+`:global`）才报错。因此这条 `gap` 里既有「Tatum 纲纪过严」也有「本来就不该
 有字节差」两层，按 ADR-0074 §4.2 排进 P16。
 
 ## 2. 实测事实
@@ -71,7 +71,7 @@ NASM 3.02 的 bin 后端则接受**无类型**的 `global`/`extern` 声明，只
 ## 3. 决策
 
 - **D1 作用面**：只在 `--syntax=nasm` **且** `format == bin` 下放宽；
-  tatum 默认方言仍报 `AS155`（ADR-0074 D3 的默认方言边界）。对象格式
+  Tatum 默认方言仍报 `AS155`（ADR-0074 D3 的默认方言边界）。对象格式
   （elf64/win64/macho64/elf32/win32/macho32）的现有路径完全不动。
 - **D2 接受范围**：`global` / `extern` 后接 0..N 个逗号分隔的**裸符号名**，
   不做声明登记、不产生字节、不影响符号顺序与清单统计（bin 下本来就没有
@@ -80,17 +80,17 @@ NASM 3.02 的 bin 后端则接受**无类型**的 `global`/`extern` 声明，只
 - **D3 带类型形式**：在声明处就拒收「`:` 后还有记号」的写法（`:function` /
   `:data` / `:global` / `:function 1`），报新码 `AS253`
   （`binary output format does not support special symbol types`）。这与
-  NASM 的报错坐标不同（它在符号定义处报错），但**凡 NASM 拒绝的源 tatum
+  NASM 的报错坐标不同（它在符号定义处报错），但**凡 NASM 拒绝的源 Tatum
   也拒绝**，不会产生静默错字节。代价是「声明了类型却从不定义该符号」的源
-  NASM 接受而 tatum 拒收——登记为 `gap`（ADR-0074 §4.2 的口径），不假装
+  NASM 接受而 Tatum 拒收——登记为 `gap`（ADR-0074 §4.2 的口径），不假装
   支持。
   **`global foo:` 的末尾空冒号按 NASM 接受**：源码里 `special == NULL`
   即可，末尾冒号不构成类型；精确判据是「`:` 后还有记号」。
 - **D4 特殊名字**：`..name`（两个点起始且第三字符不是 `@`）按 NASM 报
-  `AS253`；`..@N.name`（局部引用合并产物）不受影响。tatum 默认方言本就
+  `AS253`；`..@N.name`（局部引用合并产物）不受影响。Tatum 默认方言本就
   不接受这种名字，不需要额外门控。
 - **D5 对象格式的带类型声明**：NASM 在对象格式下接受 `global foo:function`，
-  tatum 仍报 `AS156`——这是 ADR-0074 §4.2 已登记的**另一项**缺口，本卡
+  Tatum 仍报 `AS156`——这是 ADR-0074 §4.2 已登记的**另一项**缺口，本卡
   不改，避免把两件事混在一起。
 - **D6 诊断**：新增 `AS253`；`AS155` / `AS156` 文案与调用点不变。新码由
   `gen_diag_codes.py` 重生成码表与文档，只增不改。
@@ -100,7 +100,7 @@ NASM 3.02 的 bin 后端则接受**无类型**的 `global`/`extern` 声明，只
 
 ## 4. 替代方案
 
-- **A 两个方言都在 bin 下接受**：改 tatum 默认方言的语言可见行为，
+- **A 两个方言都在 bin 下接受**：改 Tatum 默认方言的语言可见行为，
   推翻 ADR-0074 D3 的边界，否决。
 - **B 当作无操作、连语法都不校验**：那会让 `global foo:function` 在 bin 下
   被静默吞掉，而 NASM 明确报错——属于「静默差异」这类最危险的兼容缺口，
@@ -115,7 +115,7 @@ NASM 3.02 的 bin 后端则接受**无类型**的 `global`/`extern` 声明，只
 - `asm_global_extern()` 多一条 bin 分支，`AS253` 与既有 `AS156` 在「带类型」
   这一语义上有重叠，维护者需要按 ADR 区分「bin 无特殊符号类型」与
   「对象格式的声明语法不对」。
-- `global` 空参数在 tatum 默认方言仍报错，nasm 方言接受——两方言的
+- `global` 空参数在 Tatum 默认方言仍报错，nasm 方言接受——两方言的
   `AS155` / 无操作差异需要在单测里显式钉住，避免日后被「统一」掉。
 
 ## 6. 复审触发条件
@@ -128,7 +128,7 @@ NASM 3.02 的 bin 后端则接受**无类型**的 `global`/`extern` 声明，只
 ## 7. 风险与验证
 
 - 必须先写矩阵反例再实现：`global-type` 已登记 `nasm_err`，新实现必须让
-  tatum 仍拒收（只是换成 `AS253`），不能变成静默接受。
+  Tatum 仍拒收（只是换成 `AS253`），不能变成静默接受。
 - `rel-address` 从 `gap` 转 `same` 后要确认 `[rel f]` 的字节没变——本卡只
   放宽声明，不碰寻址。
 - 回归：Debug/Release CTest、tests/unit_tests.py、三个 NASM 判据脚本与

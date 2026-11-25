@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -172,7 +172,7 @@ int 0x21
 
 - 没有执行能力（`G`/`T`/`R`）：不在项目定位内。
 - `U` 覆盖传统映射、VEX 与 EVEX（P12 三批已全部落地）。仍退化成 `db` 的
-  有三类：`WIG` 指令带 `W1`（数据表把 `W` 当形式的一部分严格比）、tatum
+  有三类：`WIG` 指令带 `W1`（数据表把 `W` 当形式的一部分严格比）、Tatum
   自己产不出的合法编码（如 MOFFS-64）、以及「同一文本对应两种编码」时
   重编只能回到默认 cpu 会选的那一条（如 `vfmadd132ss` 的 EVEX 版），理由见
   [`design-disassembler.md`](../design-disassembler.md) §8。

@@ -1,10 +1,10 @@
 ---
 title: 对象格式符号 bind/visibility 与 Mach-O private_extern
 adr_id: ADR-0093
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -71,7 +71,7 @@ foo:weak+hidden`、`global foo:function:weak`、`global foo:function:hidden`
 ## 3. 决策
 
 - **D1 作用面**：只在 `--syntax=nasm` + 对象格式下解析特殊词。默认
-  tatum 方言仍报 `AS156`；`-f bin` 仍走 ADR-0086（无类型接受、带类型
+  Tatum 方言仍报 `AS156`；`-f bin` 仍走 ADR-0086（无类型接受、带类型
   `AS253`）。两处都不动。
 - **D2 词表与落点**：
   - ELF32/ELF64：`function`/`data`/`object`/`notype` 落 `sym_type`（既有）；
@@ -104,7 +104,7 @@ foo:weak+hidden`、`global foo:function:weak`、`global foo:function:hidden`
 - **A 在 writer 里按名字特判**：把 bind/visibility 语义散落到三个 writer，
   且绕过 `TypeDecl` 单一路径，否决。
 - **B 允许一个符号组合多个特殊词**：NASM 3.02 自己就拒收（§2.1），
-  实现超集只会让「同一源码在 NASM 编不过、在 tatum 编得过」，违反
+  实现超集只会让「同一源码在 NASM 编不过、在 Tatum 编得过」，违反
   「按 NASM 语义报错」，否决。
 - **C 静默忽略 bind/visibility**：会改变链接语义（抢占/导出），最危险
   的 `diff`，否决（与 ADR-0089 D4 同理）。

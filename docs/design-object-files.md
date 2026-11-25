@@ -1,14 +1,14 @@
 ---
-title: tatum 目标文件输出设计（ELF64 与 COFF）
+title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
-# tatum 目标文件输出设计（P9：ELF64 与 COFF）
+# Tatum 目标文件输出设计（P9：ELF64 与 COFF）
 
 > 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核
 > 对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构
@@ -223,11 +223,11 @@ source_of_truth: true
    elf64 下报错、节属性在 flat 下报错、跨节差、extern 与定义冲突、
    global 未定义、extern 参与算术、`float`/指令 imm8 带符号引用、
    rel8 遇 extern 强制 near 等。
-2. **交叉核对**：等价源码分别用 tatum `-f elf64` 与 NASM `-f elf64`
+2. **交叉核对**：等价源码分别用 Tatum `-f elf64` 与 NASM `-f elf64`
    汇编（NASM 侧写 `default rel`），用 MSYS2 `readelf -S/-s/-r` 输出
    对比节（名/类型/旗标/对齐）、符号（名/绑定/shndx/值）、重定位
    （偏移/类型/目标符号/加数）语义一致。
-3. **链接冒烟**：MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 tatum
+3. **链接冒烟**：MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum
    产出的目标文件，验收 = 成功产出 ET_EXEC 且无错误（已用 NASM
    对象验证本机工具链可用；Windows 无法运行 ELF 可执行，运行验证
    留 Linux 侧）。
@@ -319,7 +319,7 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
 | 位宽 | 16/32/64 都可（但 16/32 需 flat binary，见 §3.3） | 只有 64，其它位宽直接报错 |
 | 加数 | `.rela.*` 显式字段 | 折进被重定位字段 |
 | 8/16 位重定位 | 支持 | 无对应类型，报错 |
-| 时间戳 / `.file` | 无 | 无（NASM 有，tatum 刻意不写） |
+| 时间戳 / `.file` | 无 | 无（NASM 有，Tatum 刻意不写） |
 | 长名字 | `.shstrtab` | 符号/节名共用字符串表，`/偏移` 表示 |
 
 ### 7.6 验证口径
@@ -329,7 +329,7 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
 （`tests/compare_nasm/coff_struct.py`）：同名的节字节、重定位四元组
 `(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值, Type)`
 三张表相等；`NOBITS` 比大小不比字节。符号 Type 一并比较，`type` 指令
-（ADR-0046）因此也被覆盖；该类用例两侧源不同（tatum 写 `type f function`，
+（ADR-0046）因此也被覆盖；该类用例两侧源不同（Tatum 写 `type f function`，
 NASM 只能写 `global f:function`），脚本对每个用例接受可选的第二份源。
 
 ## 8. Mach-O（macho64）writer 细节
@@ -409,7 +409,7 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 
 ### 8.5 与 NASM 的差异清单
 
-| 项 | tatum | NASM 3.02 |
+| 项 | Tatum | NASM 3.02 |
 | --- | --- | --- |
 | 节 `align` / 节间缝隙 | 真实对齐（16/8），文件里填 0 | 一律 0，首尾相接 |
 | 节内重定位顺序 | `r_address` 升序 | 创建顺序（实测是降序） |
@@ -425,7 +425,7 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 重定位**集合** `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、
 符号**集合** `(名字, n_type, 节名, n_value − 节 addr)`。
 
-`type` 用例两侧源不同：tatum 写 `type f function`，NASM 的 macho64 没有
+`type` 用例两侧源不同：Tatum 写 `type f function`，NASM 的 macho64 没有
 符号类型语法，断言的是「加了 `type` 产物逐字节不变」。
 
 ## 9. 32 位目标文件（elf32 / win32 / macho32）
@@ -499,7 +499,7 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
 
 ### 9.5 与 NASM 的差异清单
 
-| 项 | tatum | NASM 3.02 |
+| 项 | Tatum | NASM 3.02 |
 | --- | --- | --- |
 | pc 相对字段的加数 | 写 0（与自家 macho64 一致，靠重定位） | macho32 写 `0 − 指令末尾偏移`（`call` → `fbffffff`） |
 | 本地符号重定位 | ELF32 指向真实符号、字段写 0 | 指向节符号、字段写节内偏移 |

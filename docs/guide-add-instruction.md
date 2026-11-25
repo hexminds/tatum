@@ -1,10 +1,10 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -102,7 +102,7 @@ printf 'bits 64\nvpaddb zmm1, zmm2, zmm3\n' > temp/probe.asm
 python -c "print(open('temp/probe.bin','rb').read().hex())"
 ```
 
-NASM 探测源不需要 `cpu` 指令；tatum 测试源需要 `cpu <扩展>` 行。
+NASM 探测源不需要 `cpu` 指令；Tatum 测试源需要 `cpu <扩展>` 行。
 
 ### 4.2 判断改动层级
 
@@ -119,7 +119,7 @@ NASM 探测源不需要 `cpu` 指令；tatum 测试源需要 `cpu <扩展>` 行�
 
 ### 4.3 写测试（RED）
 
-期望字节必须来自 NASM（独立来源），不得用 tatum 自身输出作为期望值。
+期望字节必须来自 NASM（独立来源），不得用 Tatum 自身输出作为期望值。
 
 ```c
 {
@@ -237,9 +237,9 @@ EVEX 常用组合：
 - `/s`：存储形式，目的在 ModRM.rm，源在 ModRM.reg；
 - `.T4/.T8/.T16...`：固定 disp8 比例；`.TFV`：比例随形式宽度。
 
-### 5.2 元组换算（NASM → tatum）
+### 5.2 元组换算（NASM → Tatum）
 
-| NASM 标注 | 含义 | tatum 写法 |
+| NASM 标注 | 含义 | Tatum 写法 |
 | --- | --- | --- |
 | `fv` | full vector | `TFV` |
 | `hv` | half vector | 按 L 逐行写 `T8`/`T16`/`T32` |
@@ -247,7 +247,7 @@ EVEX 常用组合：
 | `t2`（extract/insert f64x2） | 128 位元组 | `T16` |
 | QV/HV/OV | 固定输出宽度 | 按行写对应字面 `Tn` |
 
-注意：`T2` 在 tatum 中表示“比例 2”，不是“128 位元组”；不要把
+注意：`T2` 在 Tatum 中表示“比例 2”，不是“128 位元组”；不要把
 NASM 的元组类型名直接当比例值。
 
 ### 5.3 测试矩阵
@@ -263,14 +263,14 @@ NASM 的元组类型名直接当比例值。
 
 ## 6. 常见陷阱（B2 实测）
 
-1. **VEX 优先**：xmm/ymm 无装饰符时，NASM 与 tatum 都优先选 VEX；
+1. **VEX 优先**：xmm/ymm 无装饰符时，NASM 与 Tatum 都优先选 VEX；
    要测 EVEX，必须加 `{k}` 等装饰符。
 2. **扩展归属反直觉**：EVEX 的 `vandps/pd`、`vandnps/pd`、
    `vorps/pd`、`vxorps/pd` 属 avx512dq，不是 avx512f。
 3. **元素宽度决定扩展**：`vpunpckl/h dq/qdq` 处理 dword/qword，
    属 avx512f；只有 bw/wd 属 avx512bw。
 4. **元组名混淆**：extract/insert f64x2 的 NASM `t2` 是 16 字节，
-   tatum 写 `.T16`；`.T2` 是比例 2。
+   Tatum 写 `.T16`；`.T2` 是比例 2。
 5. **k 目的规则**：k 目的不允许 `{z}`；内存目的不允许 `{z}`；存储
    形式的掩码挂在作为目的的 ModRM.rm 上。
 6. **广播校验**：`N × 元素字节数` 必须等于形式向量宽度；没有向量
@@ -396,14 +396,14 @@ NASM 的元组类型名直接当比例值。
     ER；只抑制异常、舍入方式唯一 → SAE。
 31. **对拍用例必须写全操作数、写明内存尺寸**：NASM 收 NDS 的两操作数
     简写（`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），也允许 `[rax]` 在
-    m32/m64 双形式下默认取小的；tatum 两者都要求显式（写全三操作数、
-    标 `dword`/`qword`）。这类差异表现为「NASM 通过、tatum 报错」，
+    m32/m64 双形式下默认取小的；Tatum 两者都要求显式（写全三操作数、
+    标 `dword`/`qword`）。这类差异表现为「NASM 通过、Tatum 报错」，
     很容易被误判成实现 bug——先看是不是简写或省了尺寸修饰。
 
 32. **独立装饰符组不限最后一段**：带立即数的指令 NASM 把 `{sae}` 写在
     imm8 **之前**（`vcmpps k1, zmm2, zmm3, {sae}, 0`），若解析器只把
     「最后一段」当独立装饰符组，就会把它当成第五个操作数报
-    `too many operands`，表现为「NASM 通过、tatum 报错」。应按顺序找
+    `too many operands`，表现为「NASM 通过、Tatum 报错」。应按顺序找
     第一个以 `{` 开头的段，摘下后前移其余操作数；同时防住两个独立组
     并存的写法。测试时三种位置（imm8 前、尾部独立、挂目的）都该覆盖，
     字节必须相同。
@@ -486,7 +486,7 @@ NASM 的元组类型名直接当比例值。
     为保留值、rm=ecx）——不报错、语义全错。为此新增 `NDS3` 角色，
     并把「恰三操作数、无 `/s` 与 `+ib`」写进生成器校验。另记两点：
     NASM 数据里的 `*` 标记才是「进 vvvv」的位（`MULX` 标 `vex.ndd`
-    但 `*` 在第二操作数，故 tatum 侧对应 `NDS`，写 `NDD` 会把 dest1
+    但 `*` 在第二操作数，故 Tatum 侧对应 `NDS`，写 `NDD` 会把 dest1
     塞进 vvvv）；新角色还要进 `FLAGS` 白名单，否则生成器直接报
     `unknown encoding flag`。
 
@@ -553,7 +553,7 @@ NASM 的元组类型名直接当比例值。
 加指令时：
 
 - [ ] 先写测试，确认 RED
-- [ ] 正例字节来自 NASM，不是 tatum
+- [ ] 正例字节来自 NASM，不是 Tatum
 - [ ] 覆盖三种宽度 + disp8 边界 + 装饰符
 - [ ] 负例覆盖门控/宽度/装饰符/操作数数量/广播 N
 - [ ] 数据行连续且 VEX 在前、EVEX 在后

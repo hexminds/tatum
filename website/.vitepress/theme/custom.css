@@ -1,0 +1,13 @@
+/**
+ * 文档表格普遍较宽（需求矩阵、追踪矩阵、诊断码表），放宽正文宽度，
+ * 并让表格在窄屏下横向滚动而不是压扁单元格。
+ */
+.VPDoc .content-container {
+  max-width: 860px;
+}
+
+.vp-doc table {
+  display: block;
+  overflow-x: auto;
+  white-space: nowrap;
+}

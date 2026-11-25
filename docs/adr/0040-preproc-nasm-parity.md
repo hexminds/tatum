@@ -1,10 +1,10 @@
 ---
 title: 接受 .nolist 修饰，并把单行宏重定义与 %undef 未定义改为静默
 adr_id: ADR-0040
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -22,13 +22,13 @@ source_of_truth: true
 
 用 libjpeg-turbo 的 SIMD 汇编（91 文件 / 36,881 行，32/64 位各一套）做端到端
 对拍，71 个可独立汇编的文件**全部**编不出任何产物：`jsimdext.inc` 有 9 处
-`%imacro … 1.nolist`，tatum 在参数个数之后遇到 `.nolist` 直接报
+`%imacro … 1.nolist`，Tatum 在参数个数之后遇到 `.nolist` 直接报
 `unexpected token after parameter count`。整份翻译单元因此一行都没有输出，
 缺口修掉之前无法判断其余语义是否正确（实测报告 §4.1）。
 
 同一份语料还暴露两类**只报噪音、不影响输出**的偏差，累计 106 条：
 
-| 写法 | tatum | NASM 3.02 |
+| 写法 | Tatum | NASM 3.02 |
 | --- | --- | --- |
 | `%undef PIC`（`PIC` 本来没定义） | `warning: macro 'PIC' is not defined` | 静默 |
 | `%define mmA xmm0` 重复定义 | `warning: macro 'mmA' redefined` | 静默 |

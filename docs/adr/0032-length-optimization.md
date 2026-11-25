@@ -1,10 +1,10 @@
 ---
 title: 编码长度择优（mov imm32 零扩展短形式、[reg*s] 地址压缩）
 adr_id: ADR-0032
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -23,7 +23,7 @@ source_of_truth: true
 2026-11-19 的 NASM 对拍把「同义但更长」的写法列成一张表，其中两条在
 TC-032 之后仍然存在：
 
-| 写法 | tatum（改前） | NASM | 差 |
+| 写法 | Tatum（改前） | NASM | 差 |
 | --- | --- | --- | --- |
 | `mov rax, 0x1234` | `48 C7 C0 34 12 00 00`（7） | `B8 34 12 00 00`（5） | +2 |
 | `mov r8, 0x1234` | `49 C7 C0 34 12 00 00`（7） | `41 B8 34 12 00 00`（6） | +1 |
@@ -31,7 +31,7 @@ TC-032 之后仍然存在：
 | `mov rax, [rax*2]` | `48 8B 04 45 00 00 00 00`（8） | `48 8B 04 00`（4） | +4 |
 | `mov rax, [rax*3]` | 报「address scale must be 1, 2, 4 or 8」 | `48 8B 04 40`（4） | 编不出 |
 
-200k 行合成语料上 tatum 比 NASM 大 2.1%（600000B vs 587500B）——对
+200k 行合成语料上 Tatum 比 NASM 大 2.1%（600000B vs 587500B）——对
 引导扇区、ROM 这类尺寸敏感场景是实质差异，本项目自己就有 8086 目标。
 
 根因有两条，互相独立：
@@ -143,7 +143,7 @@ mov         gpr64,imm         GPR.NONE:B8/o+io         -
   `tatum --no-config --frontend lang -f bin` 逐例比对。
 - 实测字节（本机 2026-11-19）：
 
-  | 写法 | NASM | tatum（本 ADR 后） |
+  | 写法 | NASM | Tatum（本 ADR 后） |
   | --- | --- | --- |
   | `mov rax, 0x1234` | `B8 34 12 00 00` | 同 |
   | `mov rax, 0xFFFFFFFF` | `B8 FF FF FF FF` | 同 |

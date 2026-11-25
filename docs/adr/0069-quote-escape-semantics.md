@@ -1,10 +1,10 @@
 ---
 title: 引号字面量的转义语义对齐 NASM（单/双引号不转义，反引号转义）
 adr_id: ADR-0069
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -31,7 +31,7 @@ source_of_truth: true
 现状是「所有引号都解转义」，与 NASM 相反。三处实测（2026-11-22，
 `build/bin/tatum.exe`，`--frontend lang`）：
 
-| 源码 | tatum 现状 | NASM 3.02 |
+| 源码 | Tatum 现状 | NASM 3.02 |
 | --- | --- | --- |
 | `db "Hi\n", 0` | `48 69 0A 00` | `48 69 5C 6E 00` |
 | ``db `Hi\n`, 0`` | `LX004: unexpected character '`'` ×3 | `48 69 0A 00` |

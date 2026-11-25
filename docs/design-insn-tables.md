@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -105,22 +105,22 @@ NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、
 
 NASM 占优：
 
-- **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；tatum
+- **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；Tatum
   70 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。
   `al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖——
   阻断点不在类型词，而在 `/n` GPR 形式只接受 `void` 或单个 `imm`
   （见 §5「E」条的实测）。
 - **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），
-  tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选
-  movabs，tatum 直接报值域错误。tatum 的松弛只覆盖分支，无立即数
+  Tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选
+  movabs，Tatum 直接报值域错误。Tatum 的松弛只覆盖分支，无立即数
   缩短、无 `strict`。
 - **数据密度**：组宏展开，维护成本低。
-- **查找性能**：完美哈希 vs tatum 的 853 个助记符二分查找（每个指令
+- **查找性能**：完美哈希 vs Tatum 的 853 个助记符二分查找（每个指令
   语句一次；`reg_lookup` 同理，仍为线性）。
-- **前瞻性**：EVEX/APX 在 NASM 已是纯数据；tatum 到 AVX-512 需要第
+- **前瞻性**：EVEX/APX 在 NASM 已是纯数据；Tatum 到 AVX-512 需要第
   ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
 
-tatum 占优：
+Tatum 占优：
 
 - **简单性与构建独立性**：无 Perl、无字节码解释器、构建期不依赖代码
   生成；生成物入库，`tests/check_insn_tables.py` 在 CI 里校验重新生成
@@ -128,21 +128,21 @@ tatum 占优：
 - **诊断质量**：最佳匹配错误链给出"operand N of 'x' must be …"级别
   的定制信息；NASM 只有 `MERR_OPSIZEMISMATCH` 类笼统错误。
 - **引擎规模与历史包袱**：NASM `assemble.c` 4197 行承载三十年特殊
-  旗标（HLE/ZU/NF!/APX/…）；tatum 匹配/发射分层清晰。
+  旗标（HLE/ZU/NF!/APX/…）；Tatum 匹配/发射分层清晰。
 - **数据校验更主动**：生成器校验角色约定（ModRM.reg/vvvv 必须纯
   寄存器等）并拒绝非法行；NASM 的很多约束只在运行时暴露。
 
 设计取舍：
 
 - **首匹配的两种维持方式**：两侧实际都是「表里第一个完全匹配的形式胜出」。
-  tatum 用数据排序 + 生成器校验（`insns.dat` 头部注释「第一条完全匹配的
+  Tatum 用数据排序 + 生成器校验（`insns.dat` 头部注释「第一条完全匹配的
   形式胜出，值域敏感的形式应写在前面」，A2 校验强制同签名下窄立即数在前）；
   NASM 的行序**只靠注释**维护，且多为反汇编服务。NASM 枚举里的
   `MOK_FUZZY1..8`「评分」从未被赋值（2024-08 的重构删掉了原先那段尺寸
   推断回退），不能当作「NASM 有评分」的依据——详见
   [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md)
   §2.3。
-- **消除歧义的三条路线**（MASM 提供了第三种）：tatum 靠人守行序 + 生成器
+- **消除歧义的三条路线**（MASM 提供了第三种）：Tatum 靠人守行序 + 生成器
   校验，NASM 靠尺寸约束求交后判唯一，MASM 靠**拒绝汇编**
   （`A2023 instruction operand must have size`：宽度定不下来就报错，不在
   候选里挑一个）。三家都不做评分，MASM 连「多候选同分」这一步都不存在。
@@ -418,7 +418,7 @@ mov  r64/m16,sreg   GPR.NONE:8C/s          # 48 8C C0 / 66 8C 00
    4 字节）比拒收更危险——它不报错、还编出了字节。现在报
    `operand 1 of 'mov' must be a 2-byte memory operand (explicit size is
    4 bytes)`，与 MASM `A2022` / NASM `invalid operand sizes` 一致。
-2. **`66` 仍发**。`8C 00` 与 `66 8C 00` 在硬件上等价，tatum 只产后者
+2. **`66` 仍发**。`8C 00` 与 `66 8C 00` 在硬件上等价，Tatum 只产后者
    （字节自描述、与 SDM 的操作数尺寸文本一致）。代价是 `8C 00` /
    `48 8C 00` 成为**汇编不出**的编码，反汇编整条退 `db`——判据是
    「`/s` + 内存目的 + 类型词两侧宽度不等 + **不是向量类型词**」
@@ -608,7 +608,7 @@ movabs 特殊路径。
 `and rax, 0x7fffffff` 不受影响。
 
 **偏离 NASM（D2）**：NASM 对 `and rax, -1` 只给 warning、照编
-`48 83 E0 FF`（值错）。tatum 选择报错——**值正确优先于「能编出来」**。
+`48 83 E0 FF`（值错）。Tatum 选择报错——**值正确优先于「能编出来」**。
 不引入零扩展择优（`B8 id` 5 字节 + 隐式零扩展）是留给择优层的独立议题。
 
 **② 累加器短形式的 64 位成员（D3）。** `$arith` 组只有 `ax`/`eax` 两行
@@ -1252,13 +1252,13 @@ NASM 选 `83`。故 `ax` 的累加器行必须排在 `83 /N + ibs` **之后**、
 
 1. `xor ax, 0xFFFF` 这类「无符号写法但值为 -1」的立即数：
    **已由 ADR-0025 D2 修掉**——`ibs` 的值域改为「imm8 符号扩展可还原」
-   之后，tatum 与 NASM 一样选 `83 F0 FF`。以下是修前的记录：
-   NASM 按符号扩展理解，选 `83 F0 FF`；tatum 的 `ibs` 值域只接受
+   之后，Tatum 与 NASM 一样选 `83 F0 FF`。以下是修前的记录：
+   NASM 按符号扩展理解，选 `83 F0 FF`；Tatum 的 `ibs` 值域只接受
    `-128..127`，于是落到累加器形式 `35 FF FF`。两者同长（3 字节）、
    语义不同？——语义相同（`xor ax, 0xFFFF` 就是 `xor ax, -1`），
-   只是 tatum 的 `ibs` 判据更窄。
+   只是 Tatum 的 `ibs` 判据更窄。
 2. 符号偏移的 `mov al, [msg]`：NASM 在 64 位/16 位都直接编 `A0`，
-   tatum 回退 ModRM（`8A 06 …`），多 1 字节——16 位偏移的重定位未实现
+   Tatum 回退 ModRM（`8A 06 …`），多 1 字节——16 位偏移的重定位未实现
    （ADR-0012 D5）。
 
 **验证**：`test_lang_asm` 6970 项全绿（本批 +112）；`nasm_diff_8086`
@@ -1495,10 +1495,10 @@ ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
 
 **验证**：`test_lang_asm` 6504 项（新增 94 项）；Debug/Release ctest
 215/215；NASM 3.02 `[BITS 16]` 逐条对拍 122 例，其中 114 例字节完全
-相同，7 例是 tatum 统一采用通用形式（`inc ax` 用 `FF C0`、`xchg ax, bx`
+相同，7 例是 Tatum 统一采用通用形式（`inc ax` 用 `FF C0`、`xchg ax, bx`
 用 `87 D8`、`shl ax, 1` 用 `C1 E0 01`、`mov al, [disp16]` 用 ModRM、
-`add ax, imm16` 用 `81 /0`），1 例是 tatum 不支持 NASM 的 `short`
-关键字（tatum 用自动松弛达到同样效果）。
+`add ax, imm16` 用 `81 /0`），1 例是 Tatum 不支持 NASM 的 `short`
+关键字（Tatum 用自动松弛达到同样效果）。
 
 **未做**（已写入 `syntax-v0.1.md` §9.7）：段超越前缀、远指针
 （`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。
@@ -1522,7 +1522,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 | 项 | 可迁移性 | 阻断点 | 结论 |
 |---|---|---|---|
 | E1 | **不可**（生成器级硬阻断） | `/n` GPR 形式只接受 `void` 或**单个 `imm`**；`out` 的端口立即数在**第一位**（引擎硬编 `imm_idx = nops-1`）；`al`/`dx`/`eax` 三个固定寄存器类型词不存在（只有 `ax`、`cl`）；`in ax, dx` 需要**强制**发射 `66`，而 GPR 规格只提供抑制开关 `N66`，没有强制开关 | 维持手写 |
-| E2 | **部分**（字节可不变，诊断必变） | `sldt` 一族可用 `r16/m16` + `GPR.N66.0F:00/N` 复现；`smsw` 需拆两行（`gprW` + `m16`）；`sgdt` 一族只能用 `m` 词，会**放宽**显式宽度（NASM 接受 `sgdt qword [rax]`，tatum 现在拒绝）；诊断文案必然从手写的定制措辞退化为通用「operand N of 'x' must be …」 | 暂不迁移，可作独立批次 |
+| E2 | **部分**（字节可不变，诊断必变） | `sldt` 一族可用 `r16/m16` + `GPR.N66.0F:00/N` 复现；`smsw` 需拆两行（`gprW` + `m16`）；`sgdt` 一族只能用 `m` 词，会**放宽**显式宽度（NASM 接受 `sgdt qword [rax]`，Tatum 现在拒绝）；诊断文案必然从手写的定制措辞退化为通用「operand N of 'x' must be …」 | 暂不迁移，可作独立批次 |
 | E3 | **可**，字节与个数诊断都能不变 | 20 个 `FIXED` 行（`movsw` = `FIXED.66A5`、`movsq` = `FIXED.48A5`）；`movsd`/`cmpsd` 的空表行**必须放在同名 SSE 形式之后**，否则「expects N operands」文案会翻面（见下第三条实测）；`rep`/`repe`/`repne` 的 `mn→cond` 表仍必须保留 | 收益边际，暂不迁移 |
 
 **三条实测证据**
@@ -1555,7 +1555,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 而 `sldt`/`str`/`smsw` 三个助记符都有 16/32/64 三种操作数大小
 （`allow_wide = true`），于是 16 位与 32 位写法编出**同一串字节**：
 
-| 源码 | tatum | NASM 3.02 | iced-x86 1.22.0 解码 tatum 字节 |
+| 源码 | Tatum | NASM 3.02 | iced-x86 1.22.0 解码 Tatum 字节 |
 |---|---|---|---|
 | `sldt ax` | `0F 00 C0` | `66 0F 00 C0` | `sldt eax`（32 位目的，零扩展到 RAX） |
 | `str ax` | `0F 00 C8` | `66 0F 00 C8` | `str ebx` |
@@ -1628,7 +1628,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
      `0F 7E D8`（reg=mm3、rm=eax）；`movd mm3, eax` 才是 `/r`
      （`0F 6E D8`）。64 位 GPR 一律写 `movq`（REX.W）。
   3. NASM 把 `movd mm0, rax` 当 `movq` 收下（发 REX.W），但
-     `movd xmm0, rax` 它自己报错——tatum 两个方向都按 SDM 拒绝。
+     `movd xmm0, rax` 它自己报错——Tatum 两个方向都按 SDM 拒绝。
   4. `pextrw`/`pmovmskb` 把 GPR 放 ModRM.reg、mm 放 rm
      （`pextrw eax, mm3, 3` → `0F C5 C3 03`）；`pinsrw` 相反
      （`0F C4 D8 03`）。
@@ -1645,7 +1645,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   sse 台阶上），因此 `cpu sse2` 单独编不出 `paddb mm0, mm1`，要用
   `cpu mmx` 或含该位的型号。本批未改这条既有语义，只在 `syntax`
   §9.7 写明。
-- **验证**：NASM 3.02 对拍 **188 例 0 差异**（含 3 条「tatum 更严」
+- **验证**：NASM 3.02 对拍 **188 例 0 差异**（含 3 条「Tatum 更严」
   单侧断言与 16 条门控）；iced-x86 1.22.0 解码 25 例全一致；
   13 个历史对拍套件共 1500 例全 0 差异（合计 1688 例）；
   `test_lang_asm` 6292→**6410**；Debug/Release ctest 均 **215/215**、
@@ -1684,11 +1684,11 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   6. 高位寄存器只靠 REX 扩展：xmm8–15 合法（`66 41 0F 78 C1`），
      xmm16 起被拒——没有 EVEX 回退。
   7. 立即数值域的既有差异延续：NASM 把 `extrq xmm1, 256, 0` 静默截成
-     `0x00`，tatum 报越界；长度语义（≤64）两侧都不校验。
+     `0x00`，Tatum 报越界；长度语义（≤64）两侧都不校验。
 - **门控**：`sse4a` 与 `sse4.1`/`sse4.2` 同挂 `sse3`，三者是**兄弟而非
   父子**——`cpu sse3`/`sse41`/`sse42` 一律编不出这四条，要 `cpu sse4a`
   或含该键的 AMD 型号（`k10`、`zen4` 等）。
-- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控、3 条「tatum 更严」
+- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控、3 条「Tatum 更严」
   单侧断言）；iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用
   `immediate8`/`immediate8_2nd` 核对）；12 个历史对拍套件（B4、B5 七片、
   D1、D2、D3、D4，共 1426 例）全 0 差异；`test_lang_asm` 6204→6292；
@@ -1715,7 +1715,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
      （NDS）；`bzhi`/`sarx`/`shlx`/`shrx` 是 `dest, rm源, vvvv源`
      （NDS3）。判据看 NASM 数据里的 `*` 标在哪一位，不按助记符语义猜。
   2. **MULX 在 NASM 数据里写作 `vex.ndd`**，但 `$dq MULX reg#,reg#*,rm#`
-     的 `*` 落在第二操作数——`*` 才是「进 vvvv」的标记，故 tatum 侧
+     的 `*` 落在第二操作数——`*` 才是「进 vvvv」的标记，故 Tatum 侧
      是 `NDS` 而不是 `NDD`（写 NDD 会把 dest1 塞进 vvvv）。
   3. **RORX 没有 vvvv**（保留值 1111），且 imm8 是**真值**：`255` 照收、
      `-1` 编成 0xFF、`256` 报错（NASM 把 256 截成 0 静默编出另一条）。
@@ -1726,7 +1726,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   `ROLE` 词典不够，生成器会直接 `unknown encoding flag 'NDS3'`。
   首轮还漏了 `role` 赋值里的 `NDS3` 分支（`"NDS" in flags` 是精确
   成员判断，`NDS3` 不命中），表现为整族按 role=0 编码。
-- **验证**：NASM 3.02 对拍 91 例 0 差异（含 5 条门控与 4 条「tatum
+- **验证**：NASM 3.02 对拍 91 例 0 差异（含 5 条门控与 4 条「Tatum
   更严」单侧断言：imm8 越界不截断、NDS 两操作数简写不收）；iced-x86
   1.22.0 解码 24 例，助记符/操作数编号/内存元素宽度全一致；10 个历史
   对拍套件（B5 七片、D1 FMA、D2 F16C、D3 AES/VAES，共 1230 例）全
@@ -1760,7 +1760,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
      `62 …`）；VL<512 时照常额外要求 `avx512vl`。
   5. **NASM 的 VAES 门控不可信**：它的 `VEX.128` 行标
      `AVX,SANDYBRIDGE`（等于说「有 AVX 就能编 VAES」），256 位与
-     EVEX 行才标 `VAES`。tatum 一律要求 `vaes`——只对齐字节，不对齐
+     EVEX 行才标 `VAES`。Tatum 一律要求 `vaes`——只对齐字节，不对齐
      门控。
   6. **传统 AES-NI 的 pp 恒为 66**（`66 0F 38 DC..DF`、`DB`、
      `0F3A DF`），不是 F3/F2。
@@ -1798,7 +1798,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 - **五条实测结论**：
   1. **源/目的宽度恒差一档**：载入 `xmm←m64`、`ymm←m128`、`zmm←m256`，
      存储反向。NASM 拒绝同宽写法（128 位目的配 m128 报
-     `invalid operand sizes`），tatum 的模式表按字面宽度匹配，天然一致；
+     `invalid operand sizes`），Tatum 的模式表按字面宽度匹配，天然一致；
      两侧都不存在「猜得出对面宽度」的余地。
   2. **元组 `hvm` 按窄的一侧取**：载入看源宽、存储看目的宽，即
      T8/T16/T32。同一个位移在不同宽度下落在不同 disp8 上
@@ -1817,9 +1817,9 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
      `include/disp8.h` 里标着「XXX: consider RC/SAE here?!」的未处理分支
      （`ea_evex_flags` 清 RC 时把 LL 一并清成 0，`HVM` 的 N 从 32 掉到 8，
      `[rax+32]` 编成 `48 04` 而非 `48 01`），iced-x86 直接判该编码为
-     `(bad)`。tatum 因此**明确拒绝**（比 NASM 严格），见 FR-59。另外
+     `(bad)`。Tatum 因此**明确拒绝**（比 NASM 严格），见 FR-59。另外
      `vcvtps2ph` 的舍入由 **imm8 低 2 位**承担（bit2 表示改用 MXCSR），
-     不是 `{rn-sae}` 装饰符；越界值（8、255）NASM 与 tatum 都按 imm8
+     不是 `{rn-sae}` 装饰符；越界值（8、255）NASM 与 Tatum 都按 imm8
      原样收，不做值域校验。
 - **顺带修掉一个潜伏缺陷**（存储形式的舍入装饰符取不到，BUG-010）：
   - 现象：`vcvtps2ph ymm1, zmm2, {sae}, 3` 编出 `62 f3 7d 48`（b 位丢失），
@@ -1836,7 +1836,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 - **验证**：`test_lang_asm` 5776→5888（新增 56 个用例 = 31 正例 + 25 反例，
   检查项按用例计 2 项）；NASM 3.02 对拍 76 例 0 差异
   （`temp/gs/cmp_d2.py`：53 正例逐字节 + 11 例双方都拒 + 9 例 cpu 门控
-  单侧断言 + 3 例「tatum 比 NASM 严」单侧断言）；Debug/Release 各 215/215
+  单侧断言 + 3 例「Tatum 比 NASM 严」单侧断言）；Debug/Release 各 215/215
   零告警；10 个历史对拍套件
   （C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）全 0 差异。
 
@@ -1871,8 +1871,8 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
      **不含 `fma`**。见下方缺陷修复。
   6. **同一操作数上两个舍入装饰符**：NASM 静默接受并给出无意义字节
      （`vfmadd132ps zmm1, zmm2, zmm3, {rn-sae}, {rd-sae}` 编出与单
-     装饰符相同的字节），tatum 报 `duplicate rounding decorator`。
-     tatum 更严，属正确行为，对拍脚本单列 STRICT 段。
+     装饰符相同的字节），Tatum 报 `duplicate rounding decorator`。
+     Tatum 更严，属正确行为，对拍脚本单列 STRICT 段。
 - **顺带修掉一个跨片门控缺陷**（影响所有混合 VEX/EVEX 助记符，不限
   本片）：
   - **现象**：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报
@@ -1892,13 +1892,13 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
     行为，也因此单元测试里同一条汇编在 `cpu fma` 与 `cpu avx512f` 下
     期望字节**不同**。
 - **验证**：NASM 3.02 对拍 461 例 0 差异（428 正例、22 例双方都拒、
-  7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例 tatum 语法超集
+  7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例 Tatum 语法超集
   单侧断言）；`test_lang_asm` 4858→5776。门控修复后 10 个历史对拍
   套件（B4 105、C3 73、B5 六片 85/87/71/101/46/87/141、C8 73）全
   0 差异，**没有**任何既有助记符的字节或接受集被改动。
 - **本片不动解析器**：`extract_tail_decorator` 的放宽是上一片（k 目的
   比较）做的，FMA 只是第一个受益人——`{rn-sae}` 写在末尾的写法本来
-  就成立，写在目的上的写法属 tatum 超集（NASM 拒）。
+  就成立，写在目的上的写法属 Tatum 超集（NASM 拒）。
 
 ### 2026-11-16：B5 标量转换的 EVEX 形式（P8 后续，第六片）
 
@@ -1936,8 +1936,8 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 - **验证**：NASM 3.02 对拍 87 例 0 差异（62 正例、0 单侧、2 例语法超集
   单侧断言、23 例双方都拒）；`test_lang_asm` 4500→4668。
 - **两处既有差异（非本片引入，不修）**：NASM 收 NDS 的两操作数简写
-  （`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），tatum 要求写全三操作数；
-  `vcvtsi2ss xmm1, xmm2, [rax]` 不带尺寸时 NASM 默认 dword，tatum 要求
+  （`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），Tatum 要求写全三操作数；
+  `vcvtsi2ss xmm1, xmm2, [rax]` 不带尺寸时 NASM 默认 dword，Tatum 要求
   显式 `dword`/`qword`（m32/m64 双形式歧义）。两者都是「明确优先于隐式」
   的设计选择，但对拍脚本必须写全，否则会误报。
 
@@ -2009,7 +2009,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
      的检查。函数改名为注释里的「独立装饰符组」，参数类型由
      `const Slice *` 改为 `Slice *`（需要就地前移）。
 - **验证**：NASM 3.02 对拍 101 例 0 差异（66 正例、25 例双方都拒绝、
-  7 例 cpu 门控单侧断言、3 例 tatum 语法超集单侧断言）；`test_lang_asm`
+  7 例 cpu 门控单侧断言、3 例 Tatum 语法超集单侧断言）；`test_lang_asm`
   4668→4858。B5 前六片与本片自身的回归、B4 105、C3 73、B2.5 76 全
   0 差异——解析器放宽后**没有**任何既有用例改变字节。
 
@@ -2299,7 +2299,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   内存 + 三行广播；`vcvtpd2ps` 原先只有 L2 与 L0，缺 L1。
 - **顺带修正**：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄行原写
   `xmm,mvx`（L1），会把**无宽度前缀**的内存源默认成 256 位，NASM 给的是
-  128 位（`c5 f9 5a 48 20` vs tatum 的 `c5 fd 5a 48 20`）——静默错误
+  128 位（`c5 f9 5a 48 20` vs Tatum 的 `c5 fd 5a 48 20`）——静默错误
   字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后，既有单元用例
   `vcvtpd2ps xmm0, [rax]` 的期望值随之更正。
 - **测试**：新增 24 例（三宽度各形态、内存 disp8 压缩、三档广播、
@@ -2359,7 +2359,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   avx512dq）；`vpmullq`、`vfpclassps/pd`、`vextractf64x2`/
   `vinsertf64x2`、`vrangeps/pd`（打包形式）共 12 行。`vextract/
   insert f64x2` 使用 T16 元组（NASM 的 `t2` 为 16 字节，不是
-  tatum 的 T2=×2）。`vfpclass` 的 2 个广播形式因只有 k 目的、
+  Tatum 的 T2=×2）。`vfpclass` 的 2 个广播形式因只有 k 目的、
   无向量操作数无法推断宽度，未登记；普通内存源按 128 位（LL=0）
   编码。`vandps` 等 EVEX 形式属 DQ 而非 F，与计划预设一致。
 - **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/
@@ -2509,7 +2509,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   完整套件 Debug/Release 204/204。
 - **已知缺口（留给 B3）**：xmm/ymm 的 EVEX 形式仍未按 avx512vl
   门控（沿用 B1.2 约定，vzx 行只登记 avx512f）；NASM 交叉核对时
-  xmm/ymm EVEX 形式以 `cpu avx512vl` 汇编，字节与 tatum 一致。
+  xmm/ymm EVEX 形式以 `cpu avx512vl` 汇编，字节与 Tatum 一致。
 
 ### 2026-11-10：B1.2 AVX-512 移位与旋转（P8）
 
@@ -2543,7 +2543,7 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 ### 2026-11-10：C8 第四批（标量 EVEX 与嵌入式舍入/SAE）
 
 - **嵌入式舍入/SAE**：`{rn-sae}`/`{rd-sae}`/`{ru-sae}`/`{rz-sae}`/
-  `{sae}` 装饰符（目标操作数，tatum 语法与 NASM 的尾部独立装饰符
+  `{sae}` 装饰符（目标操作数，Tatum 语法与 NASM 的尾部独立装饰符
   等价）；`Operand.rc`（1..4=RC 值、5=sae）；编码进 EVEX.b=1 与
   LL 位（rn=00..rz=11，sae=00）；仅标量（l==0）形式、与广播互斥。
   `parse_decorators` 重构为多记号装饰符（`rn-sae` 词法上是

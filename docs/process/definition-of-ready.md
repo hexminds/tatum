@@ -1,10 +1,10 @@
 ---
 title: 任务就绪定义（DoR）
 doc_id: PROC-DOR
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -16,7 +16,7 @@ source_of_truth: true
 
 ## 1. 为什么需要 DoR
 
-tatum 的返工多数不是写错代码，而是**开工时对"完成的样子"没有共识**。
+Tatum 的返工多数不是写错代码，而是**开工时对"完成的样子"没有共识**。
 典型例子：「支持 AVX-512」可以指补数据行、可以指加 `avx512vl` 门控、
 也可以指更新 `syntax-v0.1.md` §9 的覆盖表——三种理解的工作量与验证方式
 差一个量级。等写完再对齐，成本已经付出去了。

@@ -2,10 +2,10 @@
 title: 按码抑制诊断
 doc_id: ADR-0057
 adr_id: ADR-0057
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -24,8 +24,8 @@ ADR-0056 把码定为必需契约后，码有了第二个用途：**用户按码
 
 真实需求有三类：
 
-1. **语料对拍**：拿 tatum 处理第三方源码时，某些 warning 是上游风格问题，
-   不是 tatum 的缺陷，逐条忽略不现实；
+1. **语料对拍**：拿 Tatum 处理第三方源码时，某些 warning 是上游风格问题，
+   不是 Tatum 的缺陷，逐条忽略不现实；
 2. **刻意偏离**：项目自己决定在某些场景容忍某条 warning（例如刻意使用非
    标准语法），要在构建脚本里明确写出来，而不是靠肉眼过滤 stderr；
 3. **CI 收敛**：把「新出现的告警」与「已知可接受告警」分开。
@@ -167,8 +167,8 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
 2. 需要按文件/按规则抑制（`--suppress AS014:file.s`）：本 ADR 明确不做
    作用域细分，届时要新立 ADR。
    **已复审（ADR-0059 D1，2026-11-21）：维持不做**——补上的关键事实是
-   「tatum 一次只编一个输入文件，抑制表本来就是单文件作用域」，再加路径
-   glob 只会引入「相对谁/大小写/`-` 怎么算」一类新 bug。tatum 变成一次
+   「Tatum 一次只编一个输入文件，抑制表本来就是单文件作用域」，再加路径
+   glob 只会引入「相对谁/大小写/`-` 怎么算」一类新 bug。Tatum 变成一次
    编多文件时重开。
 3. 需要 `--show-suppressed`（看得见但不算数）：届时评估是否把抑制实现为
    「降级为 note」而非「丢弃」，并同步所有 golden。

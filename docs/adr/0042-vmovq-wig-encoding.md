@@ -1,10 +1,10 @@
 ---
 title: vmovq 的内存形式改用 WIG 编码，拆开 GPR 与内存源的数据行
 adr_id: ADR-0042
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -27,7 +27,7 @@ source_of_truth: true
 | `VMOVQ xmm2/m64, xmm1` | `VEX.128.66.0F.WIG D6 /r` | 忽略 | VEX2 |
 | `VMOVQ r64, xmm1` | `VEX.128.66.0F.W1 7E /r` | **必须 1** | VEX3 |
 
-tatum 只写了两条，把「GPR 或内存」合成一行：
+Tatum 只写了两条，把「GPR 或内存」合成一行：
 
 ```text
 vmovq  xmm,r64/m64   VEX.W.66.0F:6E/r   avx     ; 691
@@ -39,9 +39,9 @@ vmovq  r64/m64,xmm   VEX.W.66.0F:7E/s   avx     ; 692
 本来就是 VEX2。但 `vmovq` 必须加 `VEX.W` 才能表示 64 位，于是合成把内存
 操作数也拖进了 VEX3 前缀——**每个内存形式白白长 1 字节**。
 
-实测（NASM 3.02 与 tatum 各在独立目录组装同一条语句）：
+实测（NASM 3.02 与 Tatum 各在独立目录组装同一条语句）：
 
-| 源 | NASM | tatum（改前） |
+| 源 | NASM | Tatum（改前） |
 | --- | --- | --- |
 | `vmovq xmm0, [rax]` | `C5 FA 7E 00` | `C4 E1 F9 6E 00` |
 | `vmovq [rax], xmm0` | `C5 F9 D6 00` | `C4 E1 F9 7E 00` |
@@ -106,7 +106,7 @@ vmovq  m64,xmm       VEX.66.0F:D6/s    avx   ; 新增
 | --- | --- |
 | 保留合成行，在发射端「内存操作数时改发 VEX2」 | 一行数据要表达「GPR 走 W1、内存走 WIG」两种前缀，只能靠发射端按操作数种类分支——把数据表的表达能力问题写成代码里的特例 |
 | 引入通用「多匹配取最短」 | 改动面覆盖匹配循环与发射，收益只有这一条；且会改变大量未知语句的择优结果，与「不主动重排既有编码」相冲突 |
-| 直接照 NASM 改成 `xmm, xmm/m64` 合成词 | tatum 类型词表里没有 `xmm/m64`；新增会把「同编码」与「异编码」两种情况混在一处（见 D1） |
+| 直接照 NASM 改成 `xmm, xmm/m64` 合成词 | Tatum 类型词表里没有 `xmm/m64`；新增会把「同编码」与「异编码」两种情况混在一处（见 D1） |
 | 连 EVEX 一起拆 | 见 D4：长度无差、验证面另算，混进来会让本次的验收判据变模糊 |
 
 ## 4. 后果

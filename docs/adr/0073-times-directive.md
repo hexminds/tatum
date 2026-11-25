@@ -1,10 +1,10 @@
 ---
 title: 引入 times 伪指令与 $$ 段首偏移：让布局按当前位置反算重复次数
 adr_id: ADR-0073
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -116,7 +116,7 @@ dw 0xAA55
 - **本语句之前**已定义并已定址的标签。
 
 拒收：前向引用（`times later - $$ db 0`，`later` 在后面）、未定义符号、
-外部符号、需要重定位的值。理由是 tatum 的布局是单遍推进——放置这条语句时
+外部符号、需要重定位的值。理由是 Tatum 的布局是单遍推进——放置这条语句时
 必须知道它占多少字节，否则它之后所有地址都是猜的。
 
 这条与 NASM 的 critical expression（手册 §crit）同义：NASM 也拒绝

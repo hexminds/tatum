@@ -1,10 +1,10 @@
 ---
 title: 标准宏包（`%use`、能力谓词与六个内嵌包）
 adr_id: ADR-0081
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -96,7 +96,7 @@ TC-116 只做了 `__?…?__` 的**普通**标准宏，没有做 `floatize`/`ifun
 ### 2.3 内建 token 的字节口径
 
 NASM `asm/floats.c` 的 `floatize` 把浮点常量转成**目标格式的整数位模式**
-再进表达式求值；因此 tatum 在预处理器里产出整数即可，`dd`/`dw`/`db`
+再进表达式求值；因此 Tatum 在预处理器里产出整数即可，`dd`/`dw`/`db`
 写出的字节相同。实测（`%use fp`）：
 
 ```text
@@ -132,16 +132,16 @@ mov eax, offset foo           -> b8 00 00 00 00
 不先把这三处补上，六个包虽然能加载，功能用例仍会失败或卡死：
 
 1. `FOO_%[N]`：NASM 把紧贴在标识符/数字两侧的 `%[...]` 先粘成完整名字
-   （`FOO_16`）再参与宏展开；tatum 原先只处理 `%[...]` 作为**独立**记号，
+   （`FOO_16`）再参与宏展开；Tatum 原先只处理 `%[...]` 作为**独立**记号，
    于是 smartalign 的 `__?ALIGN_%[__?BITS?__]BIT_GROUP?__` 停在半展开名字。
 2. smartalign 的 `%assign %$pad (((%1) - (($-$$) % (%1))) % (%1))` 在汇编前
    就要 `$` 的值。词法器把 `$` 与 `$$` 都给成 `TK_IDENT`，且 `$$` 是**单个**
    记号；原实现按 `TK_PUNCT` 的两个 `$` 找，永远替换不到。
-3. `%push` 产出的 `..@N.name` 在 tatum 方言下被 `lang_lexer` 以零长度记号
+3. `%push` 产出的 `..@N.name` 在 Tatum 方言下被 `lang_lexer` 以零长度记号
    扫出，外层指针不前进，形成原地死循环。
 
 另有一处既有偏差：`%defalias A B` 在 B 未定义时，NASM 的 `%ifdef A` 为假；
-tatum 原先只看别名项是否存在，导致包内那个 NASM 笔误别名被误判为真。
+Tatum 原先只看别名项是否存在，导致包内那个 NASM 笔误别名被误判为真。
 
 ## 3. 决策
 
@@ -173,7 +173,7 @@ tatum 原先只看别名项是否存在，导致包内那个 NASM 笔误别名�
 
 ### D4 包依赖的 NASM token 落在预处理器内建宏上
 
-tatum 没有独立的表达式 token 层，故把 `__?float*?__` / `__?ilog2*?__` /
+Tatum 没有独立的表达式 token 层，故把 `__?float*?__` / `__?ilog2*?__` /
 `__?Infinity?__` 等注册为 `MK_BUILTIN` 的函数/对象形态：
 `nparams = 1` 的内建在 `expand_macro_at()` 的实参展开之后、通用代入之前
 转到专用函数；无参的内建展开为一个不透明标记名，只给浮点转换函数识别。
@@ -230,7 +230,7 @@ tatum 没有独立的表达式 token 层，故把 `__?float*?__` / `__?ilog2*?__
 
 `lang_lexer` 对以 `..` 开头且后接 NASM 标识符首字符的序列调用
 `scan_ident()`；`scan_ident()` 在该形态下改用 NASM 字符集，即使当前是
-tatum 方言。否则零长度记号会让词法循环卡死。
+Tatum 方言。否则零长度记号会让词法循环卡死。
 
 ### D12 别名跟随目标；包内 `%unimacro` 静默
 

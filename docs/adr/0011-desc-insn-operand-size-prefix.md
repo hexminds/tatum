@@ -1,10 +1,10 @@
 ---
 title: 描述符类指令的 16 位操作数必须发射 0x66
 adr_id: ADR-0011
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -24,7 +24,7 @@ source_of_truth: true
 `allow_wide = true`），而该函数**只按 `w == 8` 发射 REX.W，从不为 16 位
 操作数发射 `0x66`**。后果是 16 位与 32 位写法编出同一串字节：
 
-| 源码（`bits 64`） | tatum 现产物 | NASM 3.02 | iced-x86 1.22.0 解码 tatum 字节 |
+| 源码（`bits 64`） | Tatum 现产物 | NASM 3.02 | iced-x86 1.22.0 解码 Tatum 字节 |
 | --- | --- | --- | --- |
 | `sldt ax` | `0F 00 C0` | `66 0F 00 C0` | `sldt eax`（写 EAX，RAX 高 48 位清零） |
 | `str ax` | `0F 00 C8` | `66 0F 00 C8` | `str eax` |
@@ -34,7 +34,7 @@ source_of_truth: true
 
 同一函数在**反方向**还有两处静默错编（`bits 16`）：
 
-| 源码（`bits 16`） | tatum 现产物 | NASM 3.02 | iced-x86 16 位解码 tatum 字节 |
+| 源码（`bits 16`） | Tatum 现产物 | NASM 3.02 | iced-x86 16 位解码 Tatum 字节 |
 | --- | --- | --- | --- |
 | `sldt eax` | `0F 00 C0` | `66 0F 00 C0` | `sldt ax`（32 位目的被降成 16 位） |
 | `smsw rax` | `0F 01 E0` | `error: instruction not supported in 16-bit mode` | `smsw ax`（64 位目的被降成 16 位） |
@@ -64,7 +64,7 @@ source_of_truth: true
 漏发 `66`（编成 `smsw eax`），而 iced 对 `66 0F 01 E0` 解码为
 `smsw ax`、对 `0F 01 E0` 解码为 `smsw eax`——NASM 在此是错的。本项目
 的取舍是**字节必须表达源码写的操作数宽度**，与「NASM 丢 REX.W」
-（`smsw rax`，tatum 更正确）同一条原则。该差异记入
+（`smsw rax`，Tatum 更正确）同一条原则。该差异记入
 `syntax-v0.1.md` §9.7 的刻意偏离清单。
 
 **（4）`bits 16` 下 64 位寄存器一律拒绝。** `w == 8 && bits != 64` 时

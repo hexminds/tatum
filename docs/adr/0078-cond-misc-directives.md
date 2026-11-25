@@ -1,10 +1,10 @@
 ---
 title: 条件与杂项指令补齐（`%ifdirective`/`%iffile`/`%note`/`%pragma`/`%line`）
 adr_id: ADR-0078
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -25,7 +25,7 @@ source_of_truth: true
 ## 1. 背景
 
 `nasm_macro_matrix` 剩 24 条 `gap` 里，5.7 / 5.12 / 5.13 / 5.14 共 10 条卡在
-同一类原因：这些指令 tatum 一条都没实现，全落在 `PP070 unknown directive`。
+同一类原因：这些指令 Tatum 一条都没实现，全落在 `PP070 unknown directive`。
 它们彼此无关，却共享一个前提——**判据只能靠实测**，因为手册在某些点上与
 3.02 的实际行为不符（见 D2、D8）。
 
@@ -38,15 +38,15 @@ source_of_truth: true
 - NASM 的标准宏包是**编进二进制的**（安装目录里没有任何 `*.mac`；`-I .`
   指向含 `zz.mac` 的目录，`%ifusable zz` 仍是 0），所以 `%ifusable fp` 只能
   靠内建表回答 1。
-- tatum 目前没有 `%use`。若本卡先答 1，用户按 `%ifusable fp` 放行的代码会在
+- Tatum 目前没有 `%use`。若本卡先答 1，用户按 `%ifusable fp` 放行的代码会在
   紧接着的 `%use fp` 上失败——**谎报能力**；若答 0，则与 NASM 字节不同，
   在矩阵里变成 `diff:`（比 `gap:` 更危险的静默差异）。
 - 两条路都不可接受，故这两个谓词与 `%use` 一起在 TC-117 落地。
 
-### D2 `%ifdirective` 回答的是 **tatum 的能力**，不是 NASM 的表
+### D2 `%ifdirective` 回答的是 **Tatum 的能力**，不是 NASM 的表
 
 手册 5.7.10 的定义是「当前版本 NASM 支持的预处理器指令 / 汇编指令 /
-伪指令」。对 tatum 就是「tatum 支持的名字」。照抄 NASM 的表会让
+伪指令」。对 Tatum 就是「Tatum 支持的名字」。照抄 NASM 的表会让
 `%ifdirective incbin` 返回 1 而 `incbin` 随后报 `AS121`——正是该指令要
 避免的失败模式。
 
@@ -62,17 +62,17 @@ source_of_truth: true
 （`%ifdirective "%ifndef"` 与 `%ifdirective %ifndef` 等价）。手册说有
 `[db]` 方括号形式，**实测 3.02 不认**（`%ifdirective [bits]` → 0），故不做。
 
-与 NASM 3.02 的已知差异（照 tatum 表回答的必然结果，逐条实测）：
+与 NASM 3.02 的已知差异（照 Tatum 表回答的必然结果，逐条实测）：
 
-| 名字 | tatum | NASM 3.02 | 原因 |
+| 名字 | Tatum | NASM 3.02 | 原因 |
 | --- | --- | --- | --- |
 | `align`、`struc`、`endstruc`、`istruc`、`at`、`iend` | 1 | 0 | NASM 里是 stdmac 宏，不是伪指令 |
 | `double` | 1 | 0 | NASM 的 `double` 是 `dq` 的别名宏 |
 | `type` | 1 | 0 | NASM 的 `type` 只在 obj 格式下存在 |
 | `times` | 0 | 0 | 两边都当语句前缀，不算伪指令 |
-| `dt`、`do`、`dy`、`dz`、`rest`、`reso`、`resy`、`resz` | 0 | 1 | tatum 未实现这些宽度 |
-| `incbin`、`sectalign`、`default`、`common`、`absolute`、`static`、`segment`、`import` | 0 | 1 | tatum 未实现 |
-| `%use` | 0 | 1 | tatum 未实现 `%use`（TC-117） |
+| `dt`、`do`、`dy`、`dz`、`rest`、`reso`、`resy`、`resz` | 0 | 1 | Tatum 未实现这些宽度 |
+| `incbin`、`sectalign`、`default`、`common`、`absolute`、`static`、`segment`、`import` | 0 | 1 | Tatum 未实现 |
+| `%use` | 0 | 1 | Tatum 未实现 `%use`（TC-117） |
 
 ### D3 `%iffile` 只按给定路径找，不搜索 include 路径
 
@@ -86,7 +86,7 @@ source_of_truth: true
 `-l` 时完全无输出；消息不加引号时单行宏会被展开（`%note val is W` →
 `note: val is 42`）。
 
-tatum 的实现：消息走与 `%error`/`%warning` **同一条渲染路径**（宏展开 +
+Tatum 的实现：消息走与 `%error`/`%warning` **同一条渲染路径**（宏展开 +
 `pp_render`），然后追加到 `pp->listing`——即 `-l` 且前端为 `preproc` 时的
 预处理清单。整个消息恰好是一个字符串常量时按字符串语义取文本（NASM 的
 清单里是 `note: plain` 而不是 `note: "plain"`）。汇编清单（`asm`/`lang` 前端的 `-l`）不渲染 note 行：那份清单由
@@ -98,7 +98,7 @@ note 表。
 
 手册 5.13 明确「an unknown `%pragma` directive is not an error」（实测
 `%pragma nosuchns ns`、`%pragma ignore whatever` 都没有任何输出）。这与
-tatum 其它「未知即报错」的口径相反，但照抄——`%pragma` 的定位就是
+Tatum 其它「未知即报错」的口径相反，但照抄——`%pragma` 的定位就是
 **前向兼容的开关面**。
 
 已实现的命名空间：
@@ -112,7 +112,7 @@ tatum 其它「未知即报错」的口径相反，但照抄——`%pragma` 的�
 
 `%pragma preproc sane_empty_expansion` 在 NASM 里只关掉「无花括号空实参」的
 历史兼容告警（实测：同一份源码加不加它，字节完全一致，只少一条
-`pp-macro-params-legacy` 警告）。tatum 的多行宏实参切分（ADR-0076）只有一种
+`pp-macro-params-legacy` 警告）。Tatum 的多行宏实参切分（ADR-0076）只有一种
 口径、也不发那条告警，故该 pragma 只记账。
 
 ### D6 `%line n[+m] [file]` 只影响报告

@@ -1,10 +1,10 @@
 ---
 title: 引入 clang-cl 验证基线并落地 UBSan（陷阱模式）
 adr_id: ADR-0067
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -67,7 +67,7 @@ source_of_truth: true
 6. **陷阱模式成立**：`-fsanitize=undefined -fsanitize-trap=undefined` 不链任何
    运行时，与静态 CRT 共存；探针（`int x = INT_MAX; x = x + 1;`）运行即
    非法指令（SIGILL，退出码 132），反汇编里是 `ud1`（`67 0F B9 00`）。
-   tatum 二进制里 `ud1` 计数：**插桩树 803 / 常规树 0**——插桩确实生效。
+   Tatum 二进制里 `ud1` 计数：**插桩树 803 / 常规树 0**——插桩确实生效。
    该树全量 CTest **262/262 通过**，**零触发**。
 7. **libFuzzer 的运行时是有的**：clang 包带 `clang_rt.fuzzer{,_interceptors,
    _no_main}-x86_64.lib`，MSVC 的 `lib/x64` 带 `clang_rt.fuzzer_{MT,MD}{,d}-x86_64.lib`。

@@ -1,14 +1,14 @@
 ---
-title: tatum vs NASM 差距分析与改进落地报告（2026-11）
+title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 0.8
+version: 0.9
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
-# tatum vs NASM 差距分析与改进落地报告
+# Tatum vs NASM 差距分析与改进落地报告
 
 > **本文件是对比分析报告，不是行为事实的权威来源。** 与
 > [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md)、
@@ -85,7 +85,7 @@ source_of_truth: false
 
 ### 2.2 已修：编码长度（原先与「无等长缺口」的结论冲突）
 
-| 写法 | 修前 tatum | NASM | 修后 tatum |
+| 写法 | 修前 Tatum | NASM | 修后 Tatum |
 | --- | --- | --- | --- |
 | `add rax, imm32` 等 8 条算术 | `48 81 /r id`（7） | `48 05 id`（6） | `48 05 id`（6） |
 | `test rax, imm32` | `48 F7 /0 id`（7） | `48 A9 id`（6） | `48 A9 id`（6） |
@@ -129,14 +129,14 @@ x87 名字现在由 `x87_name_index()` 统一收 `st`/`st(N)`/`st0`–`st7` 三�
 
 ### 2.4 伪指令与语法（既定设计，不做改动）
 
-| 特性 | NASM | tatum | 说明 |
+| 特性 | NASM | Tatum | 说明 |
 | --- | --- | --- | --- |
 | `incbin` | 有 | 无 | 嵌二进制固件/字库，无替代（只能靠预处理器） |
 | `times` | 有 | 无 | `resb`/`#repeat` 可替代，但移植要改代码 |
 | `equ` | 有 | 无（`#const`） | 明确的设计选择，但 NASM 代码全要改 |
 | `dq 1.5` | 有 | 报错（要 `double`） | 小摩擦 |
 | `dw "hi"` | 有 | 报错（字符串只允许 `db`） | 小摩擦 |
-| `mov [eax], 1` | 默认 byte，**不警告** | 报错 | tatum 更安全；依赖默认值的 NASM 代码会编不过 |
+| `mov [eax], 1` | 默认 byte，**不警告** | 报错 | Tatum 更安全；依赖默认值的 NASM 代码会编不过 |
 
 这些是**语言设计**差异，按 [`../syntax-v0.1.md`](../syntax-v0.1.md) 执行，
 不因为「NASM 能编」而改。
@@ -248,7 +248,7 @@ section .text + nop     → sh_addralign 由 1 改为 ≥16
 
 ### 4.1 横向对比（2026-11-19，Release）
 
-| 场景 | tatum | NASM 3.02 | 比值 |
+| 场景 | Tatum | NASM 3.02 | 比值 |
 | --- | --- | --- | --- |
 | 200k 行 `int`（汇编） | **0.585s** | 1.290s | 0.45× |
 | 200k 行 `vec`（AVX/SSE） | **0.613s** | 1.390s | 0.44× |
@@ -374,15 +374,15 @@ cmake --build temp/build-rel --config Release
 
 | 写法 | NASM 3.02 | 判据结论 |
 | --- | --- | --- |
-| `crc32 rax, byte [rbx]` | 漏 `REX.W`（`F2 0F 38 F0`，iced 回读成 `crc32 eax, …`） | **tatum 正确**（`F2 48 0F 38 F0`） |
-| `and rax, 0xFFFFFFFF` | 发 `48 83 E0 FF`（值错字节，只告警） | **tatum 报错**（不静默出值错字节） |
+| `crc32 rax, byte [rbx]` | 漏 `REX.W`（`F2 0F 38 F0`，iced 回读成 `crc32 eax, …`） | **Tatum 正确**（`F2 48 0F 38 F0`） |
+| `and rax, 0xFFFFFFFF` | 发 `48 83 E0 FF`（值错字节，只告警） | **Tatum 报错**（不静默出值错字节） |
 | `add rax, 0xFFFFFFFF` | 发 `48 83 C0 FF`（同上） | 同上 |
-| `smsw`（16 位）、描述符族的 64 位形式 | 漏 `0x66` / `REX.W` | tatum 正确（BUG-015） |
+| `smsw`（16 位）、描述符族的 64 位形式 | 漏 `0x66` / `REX.W` | Tatum 正确（BUG-015） |
 | `[rax*2]` | 用 base/index 技巧编成 `[rax+rax]`，更短 | 语义等价，属优化（TC-033 已跟上） |
-| `xchg eax, eax` | `87 C0` | tatum 发 `90`（NOP），等价且更短 |
-| `vgetexpss xmm0, xmm1`（SDM 的两操作数形式） | **拒收**：只认 `vgetexpss xmm0, xmm1, xmm2`，并把 vvvv 编成 op1（`62 F2 75 …`） | **tatum 按 SDM**：两操作数、vvvv 保留为 1111（`62 F2 7D …`）；`vgetexpsd` 同 |
-| `sysretq` | 不认（当孤儿标签，0 字节 + `label-orphan` 警告） | 不是判据：tatum 的助记符名按 SDM 收窄（SYSRET 只有 `sysret`），与 NASM 认不认无关 |
-| `pmulhrw mm1, mm2`（3DNow! `0F 0F /r B7`） | **不认这个写法**（`instruction expected`）——3.x 只留 AMD 的 `pmulhrwa`，字节同为 `0F 0F CA B7` | **tatum 登记**（`0F 0F CA B7`）：3DNow! 不在 SDM 里，权威是 AMD APM Vol 3（`pmulhrw`）；字节基线与 NASM 的 `pmulhrwa` 逐字节一致（2026-11-20 复核，见 §7.1） |
+| `xchg eax, eax` | `87 C0` | Tatum 发 `90`（NOP），等价且更短 |
+| `vgetexpss xmm0, xmm1`（SDM 的两操作数形式） | **拒收**：只认 `vgetexpss xmm0, xmm1, xmm2`，并把 vvvv 编成 op1（`62 F2 75 …`） | **Tatum 按 SDM**：两操作数、vvvv 保留为 1111（`62 F2 7D …`）；`vgetexpsd` 同 |
+| `sysretq` | 不认（当孤儿标签，0 字节 + `label-orphan` 警告） | 不是判据：Tatum 的助记符名按 SDM 收窄（SYSRET 只有 `sysret`），与 NASM 认不认无关 |
+| `pmulhrw mm1, mm2`（3DNow! `0F 0F /r B7`） | **不认这个写法**（`instruction expected`）——3.x 只留 AMD 的 `pmulhrwa`，字节同为 `0F 0F CA B7` | **Tatum 登记**（`0F 0F CA B7`）：3DNow! 不在 SDM 里，权威是 AMD APM Vol 3（`pmulhrw`）；字节基线与 NASM 的 `pmulhrwa` 逐字节一致（2026-11-20 复核，见 §7.1） |
 | `cpu athlon`（NASM 的 `cpu` 指令） | 不认这个型号名（`unknown CPU type or flag`） | 与本实现无关（两边 cpu 名词表本就不同） |
 
 判据始终是「与 SDM 一致 + 解码能还原源码写法」，不是「NASM 怎么写」。

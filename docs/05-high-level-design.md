@@ -1,14 +1,14 @@
 ---
-title: tatum 架构说明
+title: Tatum 架构说明
 doc_id: ARCH
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
-# tatum 架构说明（M6）
+# Tatum 架构说明（M6）
 
 ## 1. 模块划分
 
@@ -615,7 +615,7 @@ pp_expand(tv, depth):
   `src/opts.c`，验证短选项聚簇、粘连/分离参数、长选项
   `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息。
   `nasm_macros/test_nasm_macros` 把 NASM 测试套件（BSD-2-Clause）中的
-  宏/预处理器用例按 tatum 语义改写为只验证预处理输出文本的单元测试
+  宏/预处理器用例按 Tatum 语义改写为只验证预处理输出文本的单元测试
   （`%macro` 参数范围与默认值、`%rotate`/`%rep`/`%exitrep`、条件族、
   `%+`、`%xdefine` 时机、嵌套 `%include`），并以 CTest 用例名
   `macro_nasm_macros`（标签 `macro`）独立分类。

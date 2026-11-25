@@ -1,7 +1,7 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.10
+version: 0.11
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -28,7 +28,7 @@ source_of_truth: false
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `same` | 38 | 63 | 77 | 117 | 129 | 146 | 166 | **183** | 两侧都过且逐字节相同 |
 | `bytes_diff` | 18 | 13 | 13 | 13 | 13 | 13 | 0 | **0** | 两侧都过但**字节不同**（用户侧静默发生） |
-| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | 8 | **0** | NASM 过、tatum 拒收 |
+| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | 8 | **0** | NASM 过、Tatum 拒收 |
 | `nasm_reject` | 1 | 1 | 1 | 1 | 2 | 2 | 2 | **3** | 两侧都拒（用例本身非法） |
 
 TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条 29 same、
@@ -51,7 +51,7 @@ TC-117 把最后 8 条 `gap` 全部转正：`%use`、六个内嵌宏包与能力
 | 项 | 值 |
 | --- | --- |
 | NASM | 3.02（`nasm -v`：compiled on Jun 28 2026） |
-| tatum | 提交 `b77a94b`（TC-109 收口）的 Debug 二进制 |
+| Tatum | 提交 `b77a94b`（TC-109 收口）的 Debug 二进制 |
 | 判据产物 | `-f bin`，逐字节比对；不涉及重定位 |
 | 取证探针 | [`tools/probes/nasm_macro_compat.py`](../../tools/probes/nasm_macro_compat.py) |
 | 门禁用例 | [`tests/compare_nasm/nasm_macro_matrix.py`](../../tests/compare_nasm/nasm_macro_matrix.py)（CTest：`nasm_macro_matrix`） |
@@ -83,13 +83,13 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 沿用 ADR-0074 D4 的「逐字节相同」，但探针多分出一档，因为**缺口有两种危险
 程度**：
 
-- `gap`（tatum 报错）是**响亮的失败**：用户立刻知道不支持，能换写法。
+- `gap`（Tatum 报错）是**响亮的失败**：用户立刻知道不支持，能换写法。
 - `bytes_diff`（两侧都过、字节不同）是**静默的错**：源码里 `%?` 原样落进产物，
   汇编器一声不响。本报告把 `bytes_diff` 全部列在 §7，它们优先修。
 
-`nasm_reject` 表示用例写错或该写法本就非法——这类不算缺口，但要确认「tatum
+`nasm_reject` 表示用例写错或该写法本就非法——这类不算缺口，但要确认「Tatum
 也拒」才算行为一致（本批 1 条：`%define F` 与 `%define F(x)` 同名混用，NASM
-报 `pp-macro-def-param-single`，tatum 报未定义符号，**报错时机不同**，见 §6.3）。
+报 `pp-macro-def-param-single`，Tatum 报未定义符号，**报错时机不同**，见 §6.3）。
 
 ## 4. 总账（按手册章节）
 
@@ -143,7 +143,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 > 全部转 `same`（`=expr` 由表达式层面的 `=` 比较解决，`a+` 仍缺，卡在
 > `%count`）。保留原表作为建档快照。
 
-| 特性 | NASM | tatum 现状 | 判定 |
+| 特性 | NASM | Tatum 现状 | 判定 |
 | --- | --- | --- | --- |
 | 参数修饰符 `=expr`（展开后求值） | `%define V(a) a=1+2` → `3` | `AS…PA006 unexpected token '='` | gap |
 | 参数修饰符 `+`（贪婪） | `%define G(a+)` 收全部实参 | `PP018 expected ',' or ')'` | gap |
@@ -165,7 +165,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 > **2026-11-23 已收口（TC-111）**：逗号可选、缺省长度 1、负长度、`start ≤ 0`
 > 当 1、越界空串全部对齐 NASM，5.4 现在 7/7 `same`。
 
-| 特性 | NASM | tatum 现状 | 判定 |
+| 特性 | NASM | Tatum 现状 | 判定 |
 | --- | --- | --- | --- |
 | `%strcat`/`%substr` 的逗号**可选** | `%strcat s "ab" "cd"` 合法 | `PP058`/`PP060` 要求逗号 | gap（严格） |
 | `%substr` 缺省长度 | 指令版缺省 **1**（`"abcdef", 3` → `"c"`） | 取「到末尾」→ `"cdef"` | **diff** |
@@ -182,7 +182,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 > 引号字符串」不是「要求展开」）、`%ifnum` 不认 `+`/`-` 号、以及不实现
 > `%!NAME` 会让 `%strlen(%!X)` 把名字当文本数长度。保留原表作为建档快照。
 
-手册 5.5 列了 26 个函数（NASM 2.16 起）。建档时 tatum **只实现了 `%str()`**，
+手册 5.5 列了 26 个函数（NASM 2.16 起）。建档时 Tatum **只实现了 `%str()`**，
 其余 25 个全部落在表达式解析器的 `PA002`：
 
 - **数值/转换**：`%abs` `%eval` `%hex` `%num` `%chr` `%ord`
@@ -200,10 +200,10 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 
 > **2026-11-23 已收口（TC-112 / ADR-0076）**：本表 8 条 `gap` 全部转
 > `same`。另外量出一处矩阵没覆盖的偏差——带默认值时 `%0` 的口径
-> 是「补齐后个数」，tatum 原先是「传入个数」——一并改掉，5.6 节现在
+> 是「补齐后个数」，Tatum 原先是「传入个数」——一并改掉，5.6 节现在
 > 25 条 25 `same`。保留原表作为建档快照。
 
-| 特性 | NASM | tatum 现状 | 判定 |
+| 特性 | NASM | Tatum 现状 | 判定 |
 | --- | --- | --- | --- |
 | 贪婪参数 `%macro g 1+` | 多余实参连逗号并入末位 | `PP015` | gap |
 | 参数范围 `%{x:y}` | 支持反序 `%{3:2}`、负数 `%{-1:-1}` | `PA002` | gap |
@@ -220,7 +220,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 
 | 特性 | 建档时 | 现在 |
 | --- | --- | --- |
-| `%ifdirective`（测指令/伪指令是否存在） | `PP070` | `same`（回答 tatum 自己的能力，见 ADR-0078 D2） |
+| `%ifdirective`（测指令/伪指令是否存在） | `PP070` | `same`（回答 Tatum 自己的能力，见 ADR-0078 D2） |
 | `%iffile`（文件可读） | `PP070` | `same`（必须引号串、不搜 include 路径） |
 | `%ifusable` / `%ifusing`（宏包可用/已用） | `PP070` | `same`（TC-117：`usable` 看包表、`using` 看加载状态） |
 | `%note`（只进清单文件） | `PP070` | `same`（只进预处理清单，汇编清单不渲染） |
@@ -230,7 +230,7 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 | `%!ENV`（读环境变量） | `PA002` | `same`，并支持引号串变量名（`%!"A.B"`） |
 
 `%ifdirective` 与 NASM 的差异**不是缺口**：它回答的是「本实现支持什么」，
-所以 `align`/`struc` 族 tatum 答 1（NASM 答 0，那边是 stdmac 宏）、
+所以 `align`/`struc` 族 Tatum 答 1（NASM 答 0，那边是 stdmac 宏）、
 `%use` 从 TC-117 起答 1（两边一致），`dt`/`incbin` 仍答 0（未实现）。
 完整对照表在 ADR-0078 D2（该表的 `%use` 行是当时快照）。
 
@@ -248,26 +248,26 @@ python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 | `%stacksize` / `%arg` / `%local NAME:SIZE` | `PP070` / `PP008` | 照抄 NASM 的 `case PP_STACKSIZE/PP_ARG/PP_LOCAL` |
 
 保留一条**有意偏离**：`%local foo`（无冒号）在 NASM 3.02 是语法错（宏局部
-标签只认 `%%foo`），tatum 仍按宏局部标签处理；带冒号的 `%local t:dword`
+标签只认 `%%foo`），Tatum 仍按宏局部标签处理；带冒号的 `%local t:dword`
 才是 TASM 局部变量。另外 `%local` 只认 `%assign` 形态的 `%$localsize`
 （NASM 会展开再求值，`%define %$localsize 8` 也能用），报 `PP097`。
 
 ### 5.7 标准宏（第 6 章，21 条；TC-116 已清零）
 
 建档时 13 个矩阵用例全部走 `%ifdef` 的假分支，**静默错字节**（不是报错）：
-tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
+Tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 `__?…?__` 拼写。TC-116 实现了 27 个名字（13 个矩阵名 + 日期/UTC 变体、
 `PTR`、`LIST_OPTIONS_DEFAULT`、版本细分、`SECTALIGN_ALIGN_UPDATES_SECTION`），
 并新增 `__?FILE?__`/`OUTPUT_FORMAT`/`SECT`/数值族的钉值用例。
 
-有意偏离（都记在 ADR-0080 §4）：`-E` 下 tatum 的 `BITS`/`PTR` 反映 `[bits]`
+有意偏离（都记在 ADR-0080 §4）：`-E` 下 Tatum 的 `BITS`/`PTR` 反映 `[bits]`
 而 NASM 恒 16；`FILE` 用反引号串（`db` 字节同，`%defstr` 文本不同）；
-版本族报**方言兼容级别 3.02**而非 tatum 自身版本；`NASM_LIMITS` 与 `%limit`
-同源报 tatum 自己的极限名；不支持 `[default]`，`DEFAULT` 恒报默认串。
+版本族报**方言兼容级别 3.02**而非 Tatum 自身版本；`NASM_LIMITS` 与 `%limit`
+同源报 Tatum 自己的极限名；不支持 `[default]`，`DEFAULT` 恒报默认串。
 
 另三项也已转正：
 
-| 特性 | NASM 3.02 | tatum（TC-116 后） |
+| 特性 | NASM 3.02 | Tatum（TC-116 后） |
 | --- | --- | --- |
 | `struc NAME, base` | 宏签名 `1-2`，第二参数必须带逗号 | 同；成员偏移 = base + 累加，`pt_size` = 4 |
 | `alignb N` | 等价 `resb` 补齐，填 0 | 同；struc 内只推进绝对偏移 |
@@ -286,7 +286,7 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 查表加载；能力谓词按包表/加载状态判定。7.x 现有 14 条用例：6 条加载、
 6 条功能、1 条 `__?USE…?__` 宏名探测、1 条未知包负例，全部与 NASM 一致。
 落地时还顺带补了三处前置缺口——相邻 `%[...]` 粘贴、预处理器里的 `$`/`$$`
-替换、`..@N.name` 局部标号在 tatum 方言的整记号扫描（§2.4 / D9–D11）。
+替换、`..@N.name` 局部标号在 Tatum 方言的整记号扫描（§2.4 / D9–D11）。
 
 ## 6. 三处「文档与实现不符」
 
@@ -317,9 +317,9 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 ### 6.3 三处小口径差异
 
 - `%define F` 与 `%define F(x)` 同名混用：NASM 在**定义时**报
-  `pp-macro-def-param-single`，tatum 在**使用时**报未定义符号。两者都失败，
+  `pp-macro-def-param-single`，Tatum 在**使用时**报未定义符号。两者都失败，
   但诊断时机与码不同，登记为「已一致，不一致的只是报错位置」。
-- `%substr` 缺省长度：见 §5.2（指令版 1 / 函数版 -1，tatum 曾统一取「到末尾」）。
+- `%substr` 缺省长度：见 §5.2（指令版 1 / 函数版 -1，Tatum 曾统一取「到末尾」）。
   **已修（TC-111）**：指令版按 1；函数版仍属 TC-113。
 - `%strcat`/`%substr` 逗号：见 §5.2。**已修（TC-111）**。
 
@@ -328,11 +328,11 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 写 TC-112 的卡时对拍发现，另有三处差异**不在 142 条用例覆盖范围内**，
 按「登记而不假装没有」处理，暂不修：
 
-| 差异 | NASM 3.02 | tatum | 影响面 |
+| 差异 | NASM 3.02 | Tatum | 影响面 |
 | --- | --- | --- | --- |
 | 多行宏调用的**尾随空实参** | 丢弃并告警（`dropping trailing empty parameter`）：`r 1,` 是 **1** 个实参 | 保留空实参 → `%0` 差 1 | 只在写尾随逗号的调用上；会连带 `%{A:B}` 越界判定 |
 | `%unmacro`/`%unimacro` 的计数 | 按 `min-max` 定位具体重载，签名不匹配则什么都不删（静默） | 按名删**全部**重载，未命中告警 | 同名多重载时删多了 |
-| `%macro d 1 9`（精确形参后跟默认值） | 接受并告警 `too many default macro parameters`（默认值无效） | 报 `PP015` 拒绝 | 只在写错规格时；NASM 是告警、tatum 是错误 |
+| `%macro d 1 9`（精确形参后跟默认值） | 接受并告警 `too many default macro parameters`（默认值无效） | 报 `PP015` 拒绝 | 只在写错规格时；NASM 是告警、Tatum 是错误 |
 
 前两条属于「调用侧/删除侧」的语义，改动面比参数规格大（要动 `split_args`
 与 `ms_remove` 的契约），留到后续卡；第三条若要改，得给 `PP015` 找到新的
@@ -343,7 +343,7 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 写 TC-113 的对拍用例时撞出来的，都不在原 130 条探针里，且都是「两侧都过、
 结果不同」这一类：
 
-| 差异 | NASM 3.02 | tatum（修前） | 结论 |
+| 差异 | NASM 3.02 | Tatum（修前） | 结论 |
 | --- | --- | --- | --- |
 | `%define f(&x)` 的 `&` | 实参**展开后转引号字符串**（已是字符串则再引一次），`&&` 不重复引 | `PP017` 拒绝形参列表 | 修（ADR-0077 D9）：手册 5.5.14 的 `%map` 例子就靠它，按「只是要求展开」实现会静默出数值而不是字符串 |
 | `%ifnum -12` / `%isnum(-12)` | `1`（手册 5.7.7：可带 `+`/`-` 号的整数常量） | `0`（`-12` 是 `-` + `12` 两个记号，`CA_NUM` 要求恰好一个） | 修（ADR-0077 D11）：`%if`/`%elif`/`%isnum` 三条路径同时受益 |
@@ -386,7 +386,7 @@ tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带
 2. 新诊断码进 `diag_codes.def`（`PP…` 继续往后，本文档不预占号）并重生成
    `diagnostics.md`；
 3. 默认方言（不带 `--syntax=nasm`）零回归——凡会影响通用路径的改动（如
-   `%substr` 缺省长度）必须在 tatum 方言下保持原语义，或在 ADR 里写明是有意统一；
+   `%substr` 缺省长度）必须在 Tatum 方言下保持原语义，或在 ADR 里写明是有意统一；
 4. `macro-system.md` 同步（§9 的「已知限制」会随着 `%?`、`%set` 等落地而缩小）；
 5. `syntax-v0.1.md` §9.5.3 的「尚未支持」清单逐项划掉。
 

@@ -1,10 +1,10 @@
 ---
 title: NASM `default rel|abs` 全局寻址默认值
 adr_id: ADR-0083
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -31,7 +31,7 @@ section .text
 x:  dq 0
 ```
 
-NASM 产出 `48 8B 05 00 00 00 00 ...`，tatum 把 `default` 当未知指令报
+NASM 产出 `48 8B 05 00 00 00 00 ...`，Tatum 把 `default` 当未知指令报
 `AS121`。`[rel ...]` 早已支持，缺的是**全局默认值**与 `abs` 的回切。
 本卡只做这一条；矩阵里另一条 `rel-address` 同时含 `global f`，那是
 `-f bin` 符号声明的独立缺口，不在此卡内。
@@ -92,7 +92,7 @@ case D_DEFAULT: /* [DEFAULT] */
 
 ## 3. 决策
 
-- **D1 作用面**：只在 `--syntax=nasm` 下认 `default` 伪指令；默认 tatum
+- **D1 作用面**：只在 `--syntax=nasm` 下认 `default` 伪指令；默认 Tatum
   方言里它仍是未知语句，语义不变。
 - **D2 语法与状态**：新增位置类伪指令 `asm_default()`，接受一串以空白或
   逗号分隔的 `rel` / `abs`，最后一个写入 `Asm.default_mode`
@@ -102,7 +102,7 @@ case D_DEFAULT: /* [DEFAULT] */
 - **D3 内存默认值**：`Operand` 解析里显式 `[rel ...]` / `[abs ...]` 仍
   优先返回。普通 `[...]` 在 `bits == 64`、无基址/变址且位移含符号时，
   若 `default_mode == rel` 则置 `rip_rel`；若 `default_mode == abs` 则
-  明确不置（包括关掉对象格式原有的 tatum 默认 RIP 相对）。未声明时保留
+  明确不置（包括关掉对象格式原有的 Tatum 默认 RIP 相对）。未声明时保留
   既有口径：bin 绝对，对象格式仍默认 RIP 相对。**纯常量不转相对**，
   有基址/变址时不转相对。
 - **D4 非 64 位**：`default rel` 与 `default abs` 都合法保存，编码期因
@@ -125,7 +125,7 @@ case D_DEFAULT: /* [DEFAULT] */
   且会破坏行列映射，否决。
 - **C 让 bin 模式无条件默认 RIP 相对**：会改掉无 `default` 的既有字节，
   破坏 ADR-0074 的方言隔离，否决。
-- **D 把对象格式默认也改成 NASM 的绝对**：这是 tatum 既有语义
+- **D 把对象格式默认也改成 NASM 的绝对**：这是 Tatum 既有语义
   （ADR-0031 / 对象格式设计），超出本卡；只在用户显式 `default abs`
   时覆盖，未声明保持原样。
 

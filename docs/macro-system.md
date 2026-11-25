@@ -1,10 +1,10 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -252,7 +252,7 @@ tv_push(&cur, tok_clone(t)); /* 其余记号（含花括号内逗号）进入当
   “`%` 后数字即参数索引”一条规则，不引入新的保留字或第二套计数
   语法。
 - **与 NASM 的认知兼容**：NASM 的 `%0` 语义相同，熟悉 NASM 的
-  用户零学习成本。tatum 的差异是 `%` 后的整串数字作为一个参数
+  用户零学习成本。Tatum 的差异是 `%` 后的整串数字作为一个参数
   记号（§3.1），因此 `%12` 即第 12 参，无需 NASM 的 `%{10}` 消歧
   写法。`%00` 的局部标签前缀含义只在多行宏体中生效（§4.3 的
   替换表先于数字索引匹配）；单行宏体中 `%00` 按纯数字解析为
@@ -410,7 +410,7 @@ db al          ; NASM 与 tatum 都是 5
 `digits` 位（上限 255）。`base` 取 `2..64`，负值只认 `-2/-8/-10/-16`
 （分别前置 `0b/0q/0d/0x`）；字符集 64 号：`0-9 a-z A-Z @ _`。
 
-`%limit(name[, which])` 的键名**沿用 tatum `--max-*` 口径**，只有 `rep` 与
+`%limit(name[, which])` 的键名**沿用 Tatum `--max-*` 口径**，只有 `rep` 与
 NASM 同名同义同默认值：
 
 | 键 | 对应开关 | 默认 |
@@ -426,7 +426,7 @@ NASM 同名同义同默认值：
 #### 3.10.3 `%is*()` 谓词族
 
 每个 `%if` 变体都有一个对应函数（含 `%isn*` 负向形式），展开为 `1`/`0`，
-可在源码任意位置使用。tatum 已实现的是「`%if` 条件已支持」的那批：
+可在源码任意位置使用。Tatum 已实现的是「`%if` 条件已支持」的那批：
 
 ```
 %is %isn %isdef %isndef %isdefalias %isndefalias
@@ -459,14 +459,14 @@ NASM 同名同义同默认值：
 
 #### 3.10.5 形参声明修饰符（`%define`）
 
-手册 5.3.1 的三个修饰符在 tatum 里按字面落地（`Macro.param_mod` 按形参
+手册 5.3.1 的三个修饰符在 Tatum 里按字面落地（`Macro.param_mod` 按形参
 顺序一项一字节）：
 
 | 写法 | 语义 |
 | --- | --- |
 | `%define f(&x)` | 实参**展开后转引号字符串**；实参本身是字符串则再引一次 |
 | `%define f(&&x)` | 同上，但实参已是字符串时不重复加引号 |
-| `%define f(!x)` | 不剥空白与花括号（tatum 的实参收集恒剥离，此位目前是占位） |
+| `%define f(!x)` | 不剥空白与花括号（Tatum 的实参收集恒剥离，此位目前是占位） |
 | `%define f(a+)` | 贪婪：末位形参吸收剩余实参（逗号连接） |
 
 `&` 的口径容易误判成「只是要求展开」，实测会差出静默错字节：
@@ -489,7 +489,7 @@ NASM 同名同义同默认值：
 （`%ifndirective`、`%isnfile` 等），还都有 `%elif…` 变体。引号串先解码再判，
 所以 `%ifdirective "%ifndef"` 与不带引号等价。
 
-`%ifdirective` 回答的是 **tatum 的能力**，不是抄 NASM 的表：
+`%ifdirective` 回答的是 **Tatum 的能力**，不是抄 NASM 的表：
 
 ```
 %ifdirective %define     ; 1
@@ -503,7 +503,7 @@ NASM 同名同义同默认值：
 #### 3.11.2 `%note`、`%pragma`、`%line`
 
 - `%note <消息>`：只往**清单**里写一行（控制台与错误输出都没有）。消息不加
-  引号时其中的单行宏会被展开；没有 `-l` 时是纯 no-op。tatum 只在**预处理
+  引号时其中的单行宏会被展开；没有 `-l` 时是纯 no-op。Tatum 只在**预处理
   清单**（`-E`/`preproc` 前端的 `-l`）里渲染它，汇编清单不渲染（ADR-0078 D4）。
 - `%pragma <命名空间> <指令> [实参…]`：**未知的 pragma 不是错误**，一律静默
   忽略。已实现 `ignore`（无条件忽略）、`preproc sane_empty_expansion`
@@ -582,7 +582,7 @@ mov eax, [a]              ; → mov eax, [(ebp+8)]
 
 - `%local` 有两种含义，按**第一个名字后面有没有冒号**区分：有冒号是这里的
   TASM 局部变量；没有冒号（`%local a, b`）是 §4.9 的**宏局部标签**。
-  NASM 3.02 对后者直接报语法错（它只认 `%%foo`），tatum 保留旧形态，
+  NASM 3.02 对后者直接报语法错（它只认 `%%foo`），Tatum 保留旧形态，
   属有意偏离（ADR-0079 D5）。
 - 尺寸名只认 `byte`/`word`/`dword`/`qword`/`tword`/`oword`/`yword`/`zword`，
   其它名字报 `PP096`；结构缺失（缺名字/冒号/类型）报 `PP095`；
@@ -597,18 +597,18 @@ mov eax, [a]              ; → mov eax, [(ebp+8)]
 | 形态 | 宏 | 说明 |
 | --- | --- | --- |
 | 数值 | `LINE` / `BITS` / `PASS` | `PASS`：只预处理 3、汇编终趟 2 |
-| 引号串 | `FILE` / `DATE` / `TIME` / `NASM_VER` | tatum 的 `FILE` 用反引号（`db` 字节同，`%defstr` 文本不同） |
+| 引号串 | `FILE` / `DATE` / `TIME` / `NASM_VER` | Tatum 的 `FILE` 用反引号（`db` 字节同，`%defstr` 文本不同） |
 | 裸标识符 | `PTR` / `OUTPUT_FORMAT` / `NASM_MAJOR` 等 | `db __?OUTPUT_FORMAT?__` 因而不是数据串 |
 | 记号序列 | `SECT` / `DEFAULT` / `NASM_LIMITS` | `SECT` 默认 `[section .text]` |
 
 - `__?LINE?__` 取**记号所在行**：多行宏体内是定义处行号，与 `__LINE__`
   （调用点）不同。
 - `__?SECT?__` 只被**裸** `section NAME` 更新，`[section NAME]` 不更新；
-  tatum 没有 `segment`/`absolute` 指令。
+  Tatum 没有 `segment`/`absolute` 指令。
 - 版本族报**方言兼容级别 3.02**（`__?NASM_VER?__` = `"3.02"`、MAJOR 3、
-  MINOR 2，`VERSION_ID` = `0x03020000`），不是 tatum 自身版本；
-  `__?NASM_LIMITS?__` 与 `%limit` 同源报 tatum 自己的极限名。
-- 已知偏离：`-E` 下 `BITS`/`PTR` 反映 `[bits]`（NASM 恒 16）；tatum 不支持
+  MINOR 2，`VERSION_ID` = `0x03020000`），不是 Tatum 自身版本；
+  `__?NASM_LIMITS?__` 与 `%limit` 同源报 Tatum 自己的极限名。
+- 已知偏离：`-E` 下 `BITS`/`PTR` 反映 `[bits]`（NASM 恒 16）；Tatum 不支持
   `[default]`，`DEFAULT` 恒报默认串；`SOURCE_DATE_EPOCH` 不生效。
 
 汇编侧三个标准宏（只在 `--syntax=nasm` 下认）：

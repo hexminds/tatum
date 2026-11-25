@@ -1023,7 +1023,7 @@ tatum_case_descr(
     NAME golden_lang_8086_short
     GROUP "正常用例"
     PURPOSE "验证 bits 16 的 8086 原生短编码与三个别名：A0–A3（mov al/ax 与绝对地址互传，含段超越 26 A1 34 12）、90+r（xchg ax,bx=93 与 xchg ax,ax=90）、40+r/48+r（inc ax=40、dec si=4E）、累加器立即数 04/05…3C/3D 与 A8/A9，以及 retn/retn 4、loopz/loopnz"
-    CONDITIONS "输入 <golden>/cases/lang_8086_short.tasm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）"
+    CONDITIONS "输入 <golden>/cases/lang_8086_short.tasm（先 bits 16 段 83 字节、后 bits 64 段 23 字节），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/lang_8086_short.hex（106 字节；bits 16 段与 NASM 3.02 逐字节一致，bits 64 段按 ADR-0012 D1 锁「不变」——NASM 在 64 位也选 93/04/A8，Tatum 只在 16 位选短编码，故两侧不同是刻意的；42 条指令已用 iced-x86 1.22.0 按对应位宽逐条反汇编核对）"
     RESULTS "通过：字节含 a03412/a13412/a23412/a33412/26a13412/93/90/40/4e/0412/053412/83c012/a812/a93412/c3/c20400/e1fe/e0fe；失败：字节差异，多为 moffs 未生效（仍出 8A 06）、inc/dec 退回 FF /N、累加器立即数退回 80/81、或短行被长行的行序抢先"
 )
 
@@ -1475,7 +1475,7 @@ tatum_case_descr(
     NAME golden_cli_depend_stdin
     GROUP "错误用例"
     PURPOSE "验证 -M 依赖模式与标准输入组合且未给 -o 时无法推导依赖目标，按用法错误拒绝（退出码 2），而不是输出空目标规则"
-    CONDITIONS "输入 <golden>/cases/define_basic.tasm，附加参数 -M；USE_STDIN=1 使 tatum 以 - 读取标准输入且无 -o；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/define_basic.tasm，附加参数 -M；USE_STDIN=1 使 Tatum 以 - 读取标准输入且无 -o；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 匹配 dependency output requires an output file；失败：退出码为 0 或 1 表示该选项组合未被拒绝，消息不匹配表示诊断文案或 -M 前置校验变化"
 )
 
@@ -1967,7 +1967,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME unit_python
     GROUP "检查脚本"
-    PURPOSE "Python 黑盒单元测试：调用编译出的 tatum 可执行文件，以断言式测试验证命令行行为与输出；交互运行支持彩色输出，CTest 下以 --no-color --quiet 保持日志干净"
+    PURPOSE "Python 黑盒单元测试：调用编译出的 Tatum 可执行文件，以断言式测试验证命令行行为与输出；交互运行支持彩色输出，CTest 下以 --no-color --quiet 保持日志干净"
     CONDITIONS "tests/unit_tests.py，带 --no-color --quiet --tatum <构建目录>/tatum 运行；CTest 在找到 Python 解释器时注册，未找到则跳过"
     RESULTS "通过：退出码 0，全部断言通过；失败：断言失败并打印用例名与差异，表示命令行或输出行为回归")
 
@@ -2115,7 +2115,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_disasm_trunc_unencodable
     GROUP "正常用例"
-    PURPOSE "验证 DS002（输入在指令中间结束）与 DS004（合法 x86 但 tatum 语法写不出）两类各自成码，并验证偏移 0 也渲染成 +0x0 而不是退化成无位置形态"
+    PURPOSE "验证 DS002（输入在指令中间结束）与 DS004（合法 x86 但 Tatum 语法写不出）两类各自成码，并验证偏移 0 也渲染成 +0x0 而不是退化成无位置形态"
     CONDITIONS "用例源 db 0x8C, 0x00, 0xB8, 0x01, 0x00；参数 --disasm-bits 32；run_disasm.cmake 现汇编成 flat binary 后反汇编，分别比较 stdout、stderr 与退出码"
     RESULTS "通过：stdout 三行、stderr 三行（+0x0 DS004、+0x2 DS002、DS005 汇总 3 of 5 bytes 60.0%，计数按 DS002 后 DS004 排列）、退出码 0；失败：偏移 0 丢坐标、两类串码或汇总计数错")
 
@@ -2185,7 +2185,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME nasm_diff_8086
     GROUP "检查脚本"
-    PURPOSE "8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）"
+    PURPOSE "8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 Tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）"
     CONDITIONS "tests/compare_nasm/nasm_diff.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录"
     RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 表登记的一致（未登记者默认 same）；失败：某用例类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），stderr 给出源码写法、实际/期望类别与两侧字节"
 )
@@ -2193,7 +2193,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME nasm_syntax_matrix
     GROUP "检查脚本"
-    PURPOSE "NASM 方言逐条对照：对 67 条 NASM 写法（覆盖 ADR-0074 D2 的词法规则与 D3 的伪指令，外加 struc 一族、括号分组、NOTBASE 的 base/index 互换、VEX 可省略操作数、整型数据伪指令里的浮点字面量），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝，原因对应 ADR-0074 §4.2 的登记项）、diff:<原因>（两边都通过但字节不同）"
+    PURPOSE "NASM 方言逐条对照：对 67 条 NASM 写法（覆盖 ADR-0074 D2 的词法规则与 D3 的伪指令，外加 struc 一族、括号分组、NOTBASE 的 base/index 互换、VEX 可省略操作数、整型数据伪指令里的浮点字面量），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 Tatum 拒绝，原因对应 ADR-0074 §4.2 的登记项）、diff:<原因>（两边都通过但字节不同）"
     CONDITIONS "tests/compare_nasm/nasm_syntax_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录"
     RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（当前 58 条 NASM 通过、52 条逐字节相同、5 条登记为已知缺口 + 1 条登记为字节差）；失败：某条实际类别与登记不符（编码行为漂移，或缺口修掉后忘了同步标签），输出给出用例名、实际/期望类别与两侧诊断首行"
 )
@@ -2201,9 +2201,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME nasm_macro_matrix
     GROUP "检查脚本"
-    PURPOSE "NASM 宏/预处理器逐条对照：对 155 条用例（按 NASM 3.02 手册第 5 章预处理器的 5.1–5.14 节、第 6 章标准宏、第 7 章标准宏包分节），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 tatum 拒绝）、diff:<原因>（两边都通过但字节不同，属静默偏差，比 gap 危险）"
+    PURPOSE "NASM 宏/预处理器逐条对照：对 155 条用例（按 NASM 3.02 手册第 5 章预处理器的 5.1–5.14 节、第 6 章标准宏、第 7 章标准宏包分节），分别用 nasm 3.02 与 tatum --syntax=nasm 各编一次 -f bin 并逐字节比较，按脚本内的 EXPECT 表判定类别——same（两边通过且字节相同）、nasm_err（两边都必须拒绝）、gap:<原因>（NASM 通过而 Tatum 拒绝）、diff:<原因>（两边都通过但字节不同，属静默偏差，比 gap 危险）"
     CONDITIONS "tests/compare_nasm/nasm_macro_matrix.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录；需要环境变量的两条用例（%env、%!ENV）由脚本自行设置 PROBE_ENV"
-    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（TC-116 后共 176 条：166 条逐字节相同、0 条登记为静默字节差、8 条登记为 tatum 拒收、2 条 nasm_err，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
+    RESULTS "通过：退出码 0，每条用例的实际类别与 EXPECT 登记一致（TC-116 后共 176 条：166 条逐字节相同、0 条登记为静默字节差、8 条登记为 Tatum 拒收、2 条 nasm_err，缺口分块见 docs/comparison/nasm-macro-gap-2026-11.md）；失败：某条实际类别与登记不符（宏层行为漂移，或缺口修掉后忘了同步标签），输出给出章节、用例名、实际/期望类别与两侧诊断首行，并按章节打印缺口计数"
 )
 
 tatum_case_descr(
@@ -2211,28 +2211,28 @@ tatum_case_descr(
     GROUP "检查脚本"
     PURPOSE "语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（TC-109 后已清空，机制保留），缺口补上而条目没删也算失败"
     CONDITIONS "tools/corpus/nasm_syntax_corpus.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 或语料目录缺失时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录，单次约 1 分钟"
-    RESULTS "通过：退出码 0，eligible 的每个文件要么逐字节相同、要么在 KNOWN_GAP 里登记（当前 71/71 逐字节相同）；失败：出现未登记的文件失败（tatum 报错、节集合不同或字节不同），或某文件已能编过却仍登记为缺口，输出给出文件名、诊断码与首个错误"
+    RESULTS "通过：退出码 0，eligible 的每个文件要么逐字节相同、要么在 KNOWN_GAP 里登记（当前 71/71 逐字节相同）；失败：出现未登记的文件失败（Tatum 报错、节集合不同或字节不同），或某文件已能编过却仍登记为缺口，输出给出文件名、诊断码与首个错误"
 )
 
 tatum_case_descr(
     NAME iced_check_8086
     GROUP "检查脚本"
-    PURPOSE "8086 解码回读：对 nasm_diff.py 同一套 286 条写法，用 iced-x86 1.22.0 把 tatum 产出的字节按 16 位反汇编，核对四条判据——解码长度之和等于代码长度（无残留/越界字节）、解出且仅解出一条指令（含 rep/lock 前缀的写法也算一条）、助记符与源码一致（别名归一：sal/shl、jz/je、retn/ret、loopz/loope 等）、源码写出的通用寄存器出现在解码结果里（用于抓「写 16 位、编 32 位」一类静默降级，BUG-012 即此法发现）"
-    CONDITIONS "tests/compare_nasm/iced_check.py --tatum <构建目录>/tatum；需要 Python 包 iced-x86（pip install iced-x86），未安装时以 77 退出按跳过处理；tatum 报错的写法（已知缺口）跳过不判"
-    RESULTS "通过：退出码 0，266 例（另 20 例因 tatum 报错跳过）全部满足四条判据；失败：某例字节无法按 16 位解完、解出多条指令、助记符不符或寄存器宽度被改，输出给出源码写法、实际字节与解码文本"
+    PURPOSE "8086 解码回读：对 nasm_diff.py 同一套 286 条写法，用 iced-x86 1.22.0 把 Tatum 产出的字节按 16 位反汇编，核对四条判据——解码长度之和等于代码长度（无残留/越界字节）、解出且仅解出一条指令（含 rep/lock 前缀的写法也算一条）、助记符与源码一致（别名归一：sal/shl、jz/je、retn/ret、loopz/loope 等）、源码写出的通用寄存器出现在解码结果里（用于抓「写 16 位、编 32 位」一类静默降级，BUG-012 即此法发现）"
+    CONDITIONS "tests/compare_nasm/iced_check.py --tatum <构建目录>/tatum；需要 Python 包 iced-x86（pip install iced-x86），未安装时以 77 退出按跳过处理；Tatum 报错的写法（已知缺口）跳过不判"
+    RESULTS "通过：退出码 0，266 例（另 20 例因 Tatum 报错跳过）全部满足四条判据；失败：某例字节无法按 16 位解完、解出多条指令、助记符不符或寄存器宽度被改，输出给出源码写法、实际字节与解码文本"
 )
 
 tatum_case_descr(
     NAME win64_coff_struct
     GROUP "检查脚本"
-    PURPOSE "COFF（win64）结构对拍：5 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss、符号 type 的 function/object、NASM 方言 global add:function）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值, Type)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）。type 用例两侧源不同（tatum 写 type f function，NASM 写 global f:function，ADR-0046），TC-125 用例两侧都用 --syntax=nasm 的 global add:function 并断言 COFF Type=0x20（ADR-0089）"
+    PURPOSE "COFF（win64）结构对拍：5 个用例（call+绝对寻址+全局符号、数据节 64 位重定位、三节含 bss、符号 type 的 function/object、NASM 方言 global add:function）分别用 tatum -f win64 与 NASM 3.02 -f win64 产出 .obj，解析后比较三张表——同名节的字节序列（.bss 比大小）、重定位四元组 (目标节名, offset, COFF 类型, 目标符号名)、全局符号集合 (名字, 所在节名, 值, Type)。不比整文件：NASM 写 TimeDateStamp 与记录绝对路径的 .file 符号，逐字节不可比（ADR-0045 D5）。type 用例两侧源不同（Tatum 写 type f function，NASM 写 global f:function，ADR-0046），TC-125 用例两侧都用 --syntax=nasm 的 global add:function 并断言 COFF Type=0x20（ADR-0089）"
     CONDITIONS "tests/compare_nasm/coff_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件"
     RESULTS "通过：退出码 0，5 个用例的节/重定位/全局符号均与 NASM 一致；失败：某用例的节字节、重定位四元组或全局符号集合不同，stderr 给出用例名、两侧字节与两侧表项")
 
 tatum_case_descr(
     NAME macho64_struct
     GROUP "检查脚本"
-    PURPOSE "Mach-O（macho64）结构对拍：3 个用例（call+rip 相对+数据 64 位重定位+bss、四节含本地符号与长符号名、符号 type 的 function/object）分别用 tatum -f macho64 与 NASM 3.02 -f macho64 产出 .o，解析后比较四组事实——头字段（magic/cputype/cpusubtype/filetype/ncmds/sizeofcmds）、单个无名段的 vmaddr/maxprot/initprot、节的 (sectname, segname, size, flags, 字节)、重定位集合 (节名, 节内 offset, pcrel, length, extern, type, 目标符号名)、符号集合 (名字, n_type, 节名, 节内 value)。不比 addr/offset/align/vmsize/filesize 与重定位顺序：tatum 按节对齐上抬偏移并在文件填零、重定位按 addr 升序，NASM 的 align 恒 0、重定位按创建顺序（ADR-0047 D6 三条刻意差异）。类型用例两侧源不同：tatum 写 type f function，NASM 的 macho64 无符号类型语法，断言的是 type 不产生字节（ADR-0047 D3）"
+    PURPOSE "Mach-O（macho64）结构对拍：3 个用例（call+rip 相对+数据 64 位重定位+bss、四节含本地符号与长符号名、符号 type 的 function/object）分别用 tatum -f macho64 与 NASM 3.02 -f macho64 产出 .o，解析后比较四组事实——头字段（magic/cputype/cpusubtype/filetype/ncmds/sizeofcmds）、单个无名段的 vmaddr/maxprot/initprot、节的 (sectname, segname, size, flags, 字节)、重定位集合 (节名, 节内 offset, pcrel, length, extern, type, 目标符号名)、符号集合 (名字, n_type, 节名, 节内 value)。不比 addr/offset/align/vmsize/filesize 与重定位顺序：Tatum 按节对齐上抬偏移并在文件填零、重定位按 addr 升序，NASM 的 align 恒 0、重定位按创建顺序（ADR-0047 D6 三条刻意差异）。类型用例两侧源不同：Tatum 写 type f function，NASM 的 macho64 无符号类型语法，断言的是 type 不产生字节（ADR-0047 D3）"
     CONDITIONS "tests/compare_nasm/macho_struct.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 时以 77 退出按跳过处理。脚本为只读对拍，临时目录写系统临时文件"
     RESULTS "通过：退出码 0，3 个用例的段/节/重定位/符号均与 NASM 一致；失败：某用例的头字段、节字节或大小、flags、重定位集合、符号集合不同，stderr 给出用例名与两侧表项")
 

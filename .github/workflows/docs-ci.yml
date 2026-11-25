@@ -1,0 +1,61 @@
+name: docs-ci
+
+# 文档与站点在 PR 和非 main 分支上的校验；main 的发布由 docs-deploy 负责。
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'website/**'
+      - 'AGENTS.md'
+      - 'CMakeLists.txt'
+      - '.github/workflows/docs-ci.yml'
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'docs/**'
+      - 'website/**'
+      - 'AGENTS.md'
+      - 'CMakeLists.txt'
+      - '.github/workflows/docs-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check document framework
+        run: python3 tests/check_docs.py
+
+      - name: Check generated test-case index
+        run: python3 tests/gen_test_docs.py --check
+
+      - name: Check document version bump
+        run: python3 tests/doc_version.py --check
+
+  site-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install site dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Build site
+        working-directory: website
+        run: npm run docs:build

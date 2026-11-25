@@ -1,6 +1,6 @@
 % !TEX program = xelatex
 % ---------------------------------------------------------------------------
-%  tatum 用户手册（LaTeX 版）
+%  Tatum 用户手册（LaTeX 版）
 %
 %  与 docs/guide-user-manual.md 同源：章节、示例、产物字节一一对应。
 %  编译：xelatex guide-user-manual.tex   （跑两趟，目录与交叉引用才稳定）
@@ -16,10 +16,10 @@
 \usepackage[hidelinks,bookmarksnumbered]{hyperref}
 
 \hypersetup{
-  pdftitle={tatum 用户手册},
-  pdfauthor={tatum project},
+  pdftitle={Tatum 用户手册},
+  pdfauthor={Tatum project},
   pdfsubject={GUIDE-USER 0.1},
-  pdfkeywords={tatum, assembler, x86, 汇编器, 用户手册}
+  pdfkeywords={Tatum, assembler, x86, 汇编器, 用户手册}
 }
 
 % ---------------------------------------------------------------- 字体与版式
@@ -83,7 +83,7 @@
 \begin{titlepage}
   \centering
   \vspace*{2.6cm}
-  {\sffamily\bfseries\fontsize{38}{44}\selectfont tatum\par}
+  {\sffamily\bfseries\fontsize{38}{44}\selectfont Tatum\par}
   \vspace{0.5cm}
   {\Huge\bfseries 用户手册\par}
   \vspace{1.4cm}
@@ -96,7 +96,7 @@
     \toprule
     文档编号 & GUIDE-USER \\
     文档版本 & 0.1（Draft） \\
-    代码版本 & tatum 0.1.0 \\
+    代码版本 & Tatum 0.1.0 \\
     指令数据 & \texttt{insns.dat} 2557 行 / 2209 形式 / 1042 助记符 \\
     日期     & 2026-11-18 \\
     \bottomrule
@@ -124,7 +124,7 @@ preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突
 \end{note}
 
 \begin{note}
-\textbf{版本对应}：tatum 0.1.0，\verb|insns.dat| 2557 行 / 2209 个形式 /
+\textbf{版本对应}：Tatum 0.1.0，\verb|insns.dat| 2557 行 / 2209 个形式 /
 1042 个助记符（2026-11-18）。
 \end{note}
 
@@ -151,9 +151,9 @@ preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突
 \chapter{概览}
 \label{ch:overview}
 
-\section{tatum 是什么}
+\section{Tatum 是什么}
 
-tatum 是一个单二进制的汇编工具，内含\textbf{两个互斥的前端}：
+Tatum 是一个单二进制的汇编工具，内含\textbf{两个互斥的前端}：
 
 \noindent
 \begin{tabularx}{\linewidth}{@{}llL@{}}
@@ -242,12 +242,12 @@ msg:    db "tatum", 0
 
 \section{设计取向：明确优先于隐式}
 
-tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
+Tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
 
 \noindent
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.2cm}L@{}}
 \toprule
-场景 & NASM & tatum \\
+场景 & NASM & Tatum \\
 \midrule
 内存操作数宽度无法推导 & 猜 32/64 位 & 报 \tc{operand size required}，要求写
   \verb|byte| / \verb|word| / \verb|dword| / \verb|qword| \\
@@ -277,7 +277,7 @@ tatum [options] <input>
 \verb|--| 之后的参数不再当选项解析。
 
 退出码：\verb|0| 成功；\verb|1| 有诊断（语法错误、值域错误、I/O 错误等）；
-\verb|77| 保留给测试脚本的 SKIP（不是 tatum 自己产生的）。
+\verb|77| 保留给测试脚本的 SKIP（不是 Tatum 自己产生的）。
 
 \section{选项全表}
 \label{sec:cli-opts}
@@ -2248,7 +2248,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 \noindent
 \begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}L@{}}
 \toprule
-写法 & NASM & tatum & 理由 \\
+写法 & NASM & Tatum & 理由 \\
 \midrule
 \endhead
 \bottomrule
@@ -2269,7 +2269,7 @@ in.asm:4:9: error: undefined symbol 'msg'
 \noindent
 \begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4.6cm}L@{}}
 \toprule
-主题 & NASM & tatum \\
+主题 & NASM & Tatum \\
 \midrule
 \endhead
 \bottomrule
@@ -2463,7 +2463,7 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 工具 & 用途 \\
 \midrule
 \tc{tests/compare_nasm/nasm_diff.py} & 8086 对拍矩阵，与 NASM 逐例比对字节 \\
-\tc{tests/compare_nasm/iced_check.py} & 用 iced-x86 反汇编 tatum 产物，核对
+\tc{tests/compare_nasm/iced_check.py} & 用 iced-x86 反汇编 Tatum 产物，核对
   「长度和」「助记符」「寄存器未降级」 \\
 \bottomrule
 \end{tabularx}

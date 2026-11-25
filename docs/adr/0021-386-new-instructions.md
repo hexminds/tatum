@@ -1,10 +1,10 @@
 ---
 title: 80386 指令集补完（阶段二：386 新增指令）
 adr_id: ADR-0021
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -30,7 +30,7 @@ ADR-0020 §1.1 把「80386 的全部指令」分成五段，S1 已完成。本�
 
 ### 1.1 当前实测（`temp/build-v2`，2026-11-18，`bits 16` + `cpu 386`）
 
-| 源码 | tatum（现在） | NASM 3.02 |
+| 源码 | Tatum（现在） | NASM 3.02 |
 | --- | --- | --- |
 | `shld ax, bx, 4` | `unsupported instruction 'shld'` | `0F A4 D8 04` |
 | `shld ax, bx, cl` | 同上 | `0F A5 D8` |
@@ -53,14 +53,14 @@ ADR-0020 §1.1 把「80386 的全部指令」分成五段，S1 已完成。本�
 改 `pushad`/`pushfd` 要动 `FIXED.o16`/`FIXED.o32` 那四行，实测期间发现
 它们在 `bits 64` 下本来就错：
 
-| `bits 64` 源码 | tatum（现在） | NASM 3.02 |
+| `bits 64` 源码 | Tatum（现在） | NASM 3.02 |
 | --- | --- | --- |
 | `pusha` / `popa` | `66 60` / `66 61` | `error: instruction not supported in 64-bit mode` |
 | `pushf` / `popf` | `66 9C` / `66 9D` | `9C` / `9D` |
 | `pushfw` / `popfw` | `unsupported instruction` | `66 9C` / `66 9D` |
 
-- `pusha`/`popa` 在 64 位模式根本不存在，tatum 却发出 `66 60`（错码）。
-- `pushf`/`popf` 在 64 位模式压的是 64 位 RFLAGS（`9C`），tatum 当成
+- `pusha`/`popa` 在 64 位模式根本不存在，Tatum 却发出 `66 60`（错码）。
+- `pushf`/`popf` 在 64 位模式压的是 64 位 RFLAGS（`9C`），Tatum 当成
   16 位形式发了 `66`——**这是 `FIXED.o16` 在 `bits 64` 下的系统性误解**：
   `o16` 的含义是「本形式的操作数宽度是 16」，而 `pushf` 的宽度其实是
   **模式默认宽度**（16 位模式 16、32 位模式 32、64 位模式 64）。

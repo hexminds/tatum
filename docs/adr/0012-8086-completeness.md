@@ -1,10 +1,10 @@
 ---
 title: 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 adr_id: ADR-0012
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -25,21 +25,21 @@ source_of_truth: true
 
 「8086 助记符清单已收口」（只剩 `esc`，NASM 也不接受 `esc <imm>`）之后，
 本轮做了**形式级**对拍：286 个代表写法，`bits 16` + `cpu 8086`，
-tatum 与 NASM 3.02 逐字节比较（`temp/bios8086/matrix.py`）。结果：
+Tatum 与 NASM 3.02 逐字节比较（`temp/bios8086/matrix.py`）。结果：
 
 | 分类 | 数量 | 含义 |
 | --- | --- | --- |
 | 完全相同 | 210 | — |
-| 长度不同 | 53 | tatum 用了更长但语义等价的编码（缺短形式） |
+| 长度不同 | 53 | Tatum 用了更长但语义等价的编码（缺短形式） |
 | 同长不同字节 | 1 | `xchg al, bl` 的 `86 D8` vs `86 C3`，两串都合法且等价 |
-| tatum 报错 | 7 | 5 条是 `loop` 一族目标本身超出 rel8（NASM 静默截断，tatum 报错正确）；1 条 `jmp short`（刻意不支持）；1 条 `loopz`/`loopnz` 缺别名 |
-| NASM 报错 | 2 | `cpu 8086` 下 `movzx`/`lgdt` 被 tatum 放行 |
+| Tatum 报错 | 7 | 5 条是 `loop` 一族目标本身超出 rel8（NASM 静默截断，Tatum 报错正确）；1 条 `jmp short`（刻意不支持）；1 条 `loopz`/`loopnz` 缺别名 |
+| NASM 报错 | 2 | `cpu 8086` 下 `movzx`/`lgdt` 被 Tatum 放行 |
 
 53 条长度差里藏着四类问题，其中一类不是「长短」而是**正确性**：
 
 **（1）8086 短编码形式全部缺失（长度差 25 条）。**
 
-| 源码 | tatum 现产物 | NASM / 8086 原生 |
+| 源码 | Tatum 现产物 | NASM / 8086 原生 |
 | --- | --- | --- |
 | `inc ax` / `dec ax` | `FF C0` / `FF C8` | `40` / `48` |
 | `xchg ax, bx`（含反向、`xchg ax, ax`） | `87 D8` / `87 C3` / `87 C0` | `93` / `93` / `90` |
@@ -55,7 +55,7 @@ feature 列是 `-`，于是 `cpu 8086` 下 `movzx ax, al`（`0F B6 C0`）、
 `cpu 8086` 下报 `no instruction for this cpu level`。
 
 **（3）长条件分支用了 386 编码（正确性，且会被第 2 条连带暴露）。
-8086/286 没有 `Jcc rel16`（`0F 8x`）。目标超出 rel8 时，tatum 现在直接
+8086/286 没有 `Jcc rel16`（`0F 8x`）。目标超出 rel8 时，Tatum 现在直接
 发 `0F 8x`；`cpu 8086` 下这串字节在真机上不是条件跳转。NASM 的做法是
 展开成「反条件短跳 + `jmp rel16`」：`je far_l` 在 +200 处 →
 `75 03 E9 C8 00`（5 字节）。**
@@ -164,7 +164,7 @@ TC-009（短编码 + 别名）与 TC-010（0F 门控 + 长分支展开）。
    `nasm_err` 均已归零，`tatum_err` 剩 `jmp short`、越界 `loop` 与
    `cs stosb` 三类刻意更严格的写法。
 3. **解码回读**：`tests/compare_nasm/iced_check.py`（CTest:
-   `iced_check_8086`）对同一套用例用 iced-x86 反汇编 tatum 的产物，
+   `iced_check_8086`）对同一套用例用 iced-x86 反汇编 Tatum 的产物，
    核对长度、指令条数、助记符与寄存器宽度——短编码改动后这条必须
    全绿，它能抓住「字节变了但语义也变了」的错误。
 3. **回归**：`bits 64` 的全部 Golden 与单元断言字节不变；`bits 16`

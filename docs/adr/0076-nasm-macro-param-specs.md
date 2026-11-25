@@ -1,10 +1,10 @@
 ---
 title: 多行宏参数规格向 NASM 对齐（`MIN+`/`MIN-*` 贪婪与无上界、`%{A:B}` 范围、`%+N`/`%-N` 条件码、`%unimacro`、默认值补齐口径）
 adr_id: ADR-0076
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -78,7 +78,7 @@ overlap 检查复用，不需要新字段表示「无上界」。`1-*` 与 `1+` 
 **这是本卡唯一破坏性变更。** NASM 只把实参补到 `min_params + n_defaults`
 （受 `max_params` 截断），`%0`/`%{A:B}`/负索引看到的都是补齐后的个数：
 
-| 定义 | 调用 | nasm `%0` | tatum（改前） |
+| 定义 | 调用 | nasm `%0` | Tatum（改前） |
 | --- | --- | --- | --- |
 | `%macro r 1-3 7` | `r 5` | **2** | 1 |
 | `%macro r 1-3 7,8` | `r 5` | **3** | 1 |
@@ -182,7 +182,7 @@ overlap 检查复用，不需要新字段表示「无上界」。`1-*` 与 `1+` 
 ## 7. 不做
 
 - `0+`（NASM 的退化形态，`%0`=0 且 `%1` 空）：报 `PP012`。
-- `%unmacro`/`%unimacro` 的**按签名**删除：tatum 仍按名删全部重载
+- `%unmacro`/`%unimacro` 的**按签名**删除：Tatum 仍按名删全部重载
   （`%unmacro` 既有行为，本卡不扩大改动面）。NASM 按 `min-max` 定位具体
   重载，两者在「同名多重载」时有差异，矩阵未覆盖，登记在
   `docs/comparison/nasm-macro-gap-2026-11.md` §6.4。

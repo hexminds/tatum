@@ -1,10 +1,10 @@
 ---
 title: x86 移位与循环移位指令：计数为 1 时的编码
 doc_id: COMPAT-SHIFT-ONE
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -132,12 +132,12 @@ shl ax, cl
 作为专门的编码形式处理，而不是把它们限定为仅在 `BITS 16 / CPU 8086`
 下使用。
 
-> **tatum 的现行取舍与上一句不同，这是有意的。** tatum 只在 `bits 16` 下
+> **Tatum 的现行取舍与上一句不同，这是有意的。** Tatum 只在 `bits 16` 下
 > 启用计数为 1 的专用形式（`n1` 后缀，ADR-0010），`bits 64` 的字节保持
 > 完全不变（`shl rax, 1` 仍编 `48 C1 E0 01`）；理由见 ADR-0012 D1——
 > 「64 位字节零变化」是可验证性要求，短形式只在 16 位/8086 目标收益明确。
-> 因此本节记的是「通用汇编器可以怎么做」，不是「tatum 这里该改」；判断
-> tatum 是否有缺口以 `development-status.md` 与 ADR-0012 为准。
+> 因此本节记的是「通用汇编器可以怎么做」，不是「Tatum 这里该改」；判断
+> Tatum 是否有缺口以 `development-status.md` 与 ADR-0012 为准。
 
 ### 建议的编码结果
 
@@ -164,5 +164,5 @@ shl ax, cl
 -   汇编器应根据目标 CPU
     的指令编码支持情况进行选择，同时将编码优化策略与 CPU
     兼容性检查分开。
--   tatum 的落地口径：`n1` 专用形式只在 `bits 16` 生效（ADR-0010、
+-   Tatum 的落地口径：`n1` 专用形式只在 `bits 16` 生效（ADR-0010、
     ADR-0012 D1），64 位模式保守不动。

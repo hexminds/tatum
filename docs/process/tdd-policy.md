@@ -1,10 +1,10 @@
 ---
 title: TDD 政策
 doc_id: PROC-TDD
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -16,7 +16,7 @@ source_of_truth: true
 
 ## 1. 为什么需要单独一份
 
-教科书的 red-green-refactor 假设被测对象是随时可调用的函数。tatum 的
+教科书的 red-green-refactor 假设被测对象是随时可调用的函数。Tatum 的
 大部分工作是**数据驱动的编码表**：要测的行为由 `tools/insns.dat` 的行、
 `tools/cpus.dat` 的门控和编码器的匹配顺序共同决定。直接套用教科书形式，
 会得到"先写一个必然通过的空测试"这种假红阶段。

@@ -1,10 +1,10 @@
 ---
 title: 数据伪指令的显式截断构造
 adr_id: ADR-0061
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -140,7 +140,7 @@ d: dq trunc(ch)          ; 61 62 00 00 00 00 00 00（dq 本就装得下，等价
 | 前缀修饰词 `db trunc ch` | `trunc` 后跟一元运算符开头的表达式时无法区分「截断」与「符号运算」（`db trunc -1`），要多一条「后面不能是运算符」的特殊规则；括号形式用两个字符换掉这条规则 |
 | 通用表达式函数 `trunc(v, 8)` | 要改表达式解析器、在求值器里传元素宽度，且与 `AS013` 的立场正面冲突；宽度已由伪指令给出，第二参数是冗余 |
 | CLI 开关 `--data-wrap` | 全局改变语义，无法逐个操作数控制；与 ADR-0028 否掉 `--list-stats` 的理由同类（能用默认行为表达的事不加开关） |
-| `db ch as byte` | tatum 没有类型系统，`as` 无处依附 |
+| `db ch as byte` | Tatum 没有类型系统，`as` 无处依附 |
 | 借用 `strict` 扩展（`db strict byte ch`） | `strict` 的语义是「编码宽度」而不是「截断」，借用会让同一个词在两个位置含义不同 |
 
 ## 4. 代价与风险

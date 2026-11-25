@@ -1,10 +1,10 @@
 ---
 title: 术语表
 doc_id: GLOSSARY
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -33,7 +33,7 @@ source_of_truth: true
 
 | 术语 | 定义 | 禁止用法 |
 | --- | --- | --- |
-| **预处理语言** | tatum 的宏与条件处理层，先于指令编码执行。 | 「宏语言」 |
+| **预处理语言** | Tatum 的宏与条件处理层，先于指令编码执行。 | 「宏语言」 |
 | **翻译单元** | 一次汇编的完整输入（主文件 + 其 `%include` 展开）。 | 「源文件」 |
 | **宏实参分解** | 按逗号切分宏调用实参时对方括号与嵌套的跟踪规则（ADR-0004）。 | 「参数解析」 |
 | **单行宏 / 多行宏** | `%define` 展开为文本 / `%macro` 展开为语句序列。 | 「简单宏 / 复杂宏」 |

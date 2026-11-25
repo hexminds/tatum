@@ -1,10 +1,10 @@
 ---
 title: 上下文局部名与栈帧指令（`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local`）
 adr_id: ADR-0079
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -25,7 +25,7 @@ source_of_truth: true
 `nasm_macro_matrix` 5.10（上下文栈）与 5.11（栈帧）共 6 条 `gap`，根因是
 **上下文只有名字、没有任何名字空间**：
 
-| 特性 | tatum 现状（TC-114 后） |
+| 特性 | Tatum 现状（TC-114 后） |
 | --- | --- |
 | `%$name` 上下文局部标签 | `PP070 unknown directive '%$val'` |
 | `%$$name` 外层上下文名 | 同上 |
@@ -59,7 +59,7 @@ jmp %$$$l3     →  jmp ..@1.l3
   不随弹出回收：push/pop/push 得到 2 号）。
 - `%$top` 在**没有** `%push` 时报 `` `%$top': context stack is empty ``。
 - `%$$x` 只有 1 层深时报 `` `x': context stack is only 1 level deep ``；
-  该行**原样漏到输出**（NASM 的 detoken 失败后不清理），tatum 不复刻这个
+  该行**原样漏到输出**（NASM 的 detoken 失败后不清理），Tatum 不复刻这个
   泄漏，见 D2。
 
 ### 2.2 `%$name` 有双重身份
@@ -148,7 +148,7 @@ bits 32 ; %stacksize flat
   **上下文局部宏**，没有 `%push` 时报 `` `%$localsize': context stack is
   empty ``，且首次未预先 `%assign` 时得到 `4+` → `expression syntax error`。
 - TASM 的尾缀 `= LocalSize` 被忽略（`%local t:dword = 4` 与不带 `=` 同义）。
-- `%local` 与 tatum 既有的「宏局部标签」指令**同名不同义**，见 D5。
+- `%local` 与 Tatum 既有的「宏局部标签」指令**同名不同义**，见 D5。
 
 ## 3. 决策
 
@@ -179,7 +179,7 @@ typedef struct {
 `%$val equ 7`、`jmp %$lab`、`%$lab:` 三种形态共用一条路径，不需要给
 「行首 `%$name`」单开分支。
 
-**不复刻** NASM「解析失败后整行原样漏到输出」的行为（2.1 末尾）：tatum
+**不复刻** NASM「解析失败后整行原样漏到输出」的行为（2.1 末尾）：Tatum
 报错后丢弃该行，与其余诊断路径一致（ADR-0039 层内继续、层间不级联）。
 
 **行首 dispatch 例外**：`exec_line` 的指令分派遇到以 `$` 开头的 MREF 时
@@ -210,16 +210,16 @@ typedef struct {
 ### D5 `%stacksize` / `%arg` / `%local` 按 NASM 的 C 实现照抄，不做「改进」
 
 这三条在 NASM 里**不是标准宏**而是预处理器内建（`asm/preproc.c` 的
-`case PP_STACKSIZE` / `PP_ARG` / `PP_LOCAL`）。tatum 同样内建，语义照 §2.4–2.6，
+`case PP_STACKSIZE` / `PP_ARG` / `PP_LOCAL`）。Tatum 同样内建，语义照 §2.4–2.6，
 包括看起来反了的 `small`(6) / `large`(4) 与「与 `bits` 无关」。
 
-`%local` 与 tatum 既有的宏局部标签**同名不同义**，按第一个名字后面有没有
+`%local` 与 Tatum 既有的宏局部标签**同名不同义**，按第一个名字后面有没有
 `:` 区分：
 
 - 有 `:` → TASM 局部变量（本次新增，NASM 语义）。
-- 没有 `:` → 保持 tatum 既有的宏局部标签（`%local a, b`）。这是**有意偏离**
+- 没有 `:` → 保持 Tatum 既有的宏局部标签（`%local a, b`）。这是**有意偏离**
   NASM 3.02：3.02 对 `%local foo` 报 `` syntax error processing `%local'
-  directive ``（宏局部标签只能用 `%%foo`）。tatum 的这个形态已在
+  directive ``（宏局部标签只能用 `%%foo`）。Tatum 的这个形态已在
   `keywords.md` §4.9 与矩阵之外的用例里公开，收窄它属于破坏性变更，
   不在本卡范围；记入 `docs/comparison/nasm-macro-gap-2026-11.md` 的偏离表。
 
@@ -243,8 +243,8 @@ typedef struct {
 
 （`PP096` 是「类型无法解析」，与 `PP095` 的「结构性缺失」分开：NASM 两种
 文案也不同——`missing size type parameter` vs `invalid size type`。
-`PP097` 也是**有意偏离**：NASM 那里是「`4+` 表达式语法错」，tatum 换成一条
-说明白的话；另外 tatum 只认 `%assign` 建立的数值定义，`%define %$localsize 8`
+`PP097` 也是**有意偏离**：NASM 那里是「`4+` 表达式语法错」，Tatum 换成一条
+说明白的话；另外 Tatum 只认 `%assign` 建立的数值定义，`%define %$localsize 8`
 会报这一条，而 NASM 会展开再求值。）
 
 ## 4. 后果

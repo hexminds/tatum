@@ -29,7 +29,7 @@
 
 - 新建 `src/lang_obj.h` / `src/lang_obj.c`：目标对象中间表示（节/符号/重定位）+ `bin`/`elf64` 两个 writer + ELF64 磁盘结构声明与常量。
 - 新建 `tests/unit/test_lang_obj.c`：IR 构建、两个 writer 字节级 golden、elf64 全错误路径（用与 `test_lang_asm.c` 相同的 lex→parse→exec→assemble 全链路 harness）。
-- 新建 `tests/manual/check_elf64_cross.py`：tatum vs NASM 交叉核对脚本（readelf 输出归一化对比，不进 CTest）。
+- 新建 `tests/manual/check_elf64_cross.py`：Tatum vs NASM 交叉核对脚本（readelf 输出归一化对比，不进 CTest）。
 - 新建 golden 用例：`tests/golden/cases/lang_elf64_basic.tasm`、`tests/golden/expected/lang_elf64_basic.hex`、`tests/golden/fail_cases/lang_elf64_org.tasm`、`tests/golden/fail_cases/lang_elf64_cross_diff.tasm`、`tests/golden/fail_cases/lang_elf64_imm_sym.tasm`。
 - 修改 `src/lang_asm.h` / `src/lang_asm.c`：签名改为产出 `LangObj`；`global`/`extern`/节属性解析；引用感知表达式求值；各写值处重定位收集；按格式区分地址计算。
 - 修改 `src/lang_run.c`、`src/cli.c`、`include/tatum/tatum.h`：`-f/--format` 选项与接线。

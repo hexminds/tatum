@@ -1,10 +1,10 @@
 ---
 title: `moffs` 绝对地址接受符号偏移（修订 ADR-0012 D5）
 adr_id: ADR-0016
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -26,7 +26,7 @@ ADR-0012 D5 规定：`A0`–`A3` 的绝对地址形式**只接受常量偏移**�
 
 实测（2026-11-18，`temp/build-v2`，`bits 16` + `org 0x100`）：
 
-| 源码 | tatum | NASM 3.02 | 差 |
+| 源码 | Tatum | NASM 3.02 | 差 |
 | --- | --- | --- | --- |
 | `mov al, [msg]` | `8A 06 00 01`（4B） | `A0 00 01`（3B） | 1 字节 |
 | `mov ax, [msg]` | `8B 06 00 01`（4B） | `A1 00 01`（3B） | 1 字节 |

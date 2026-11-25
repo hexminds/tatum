@@ -1,10 +1,10 @@
 ---
 title: 收窄点的语义与 --number-overflow 两档
 adr_id: ADR-0068
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -42,9 +42,9 @@ rc=1、不出产物。NASM 默认是「warning + 截断 + 照常出产物」。�
 抑制，error 不可），没有 `-Werror` / `-Wno-error` 这一层。所以这件事
 不是「改一个默认值」，而是补一个缺失的机制。
 
-## 2. 实测（NASM 3.02 与 tatum Debug，2026-11-22）
+## 2. 实测（NASM 3.02 与 Tatum Debug，2026-11-22）
 
-| 写法 | NASM 3.02 | tatum 现状 |
+| 写法 | NASM 3.02 | Tatum 现状 |
 | --- | --- | --- |
 | `db 300` | `warning: byte exceeds bounds` → `2C`，rc=0 | `error[AS023]`，rc=1 |
 | `dw 0x12345` | `warning: word exceeds bounds` → `45 23`，rc=0 | `error[AS023]`，rc=1 |

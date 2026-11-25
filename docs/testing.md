@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -15,7 +15,7 @@ source_of_truth: true
 
 ## 1. 目标与范围
 
-测试用于验证 tatum 宏预处理器在以下方面的行为：
+测试用于验证 Tatum 宏预处理器在以下方面的行为：
 
 - 词法分析与记号分类。
 - 表达式求值与错误检测。
@@ -114,7 +114,7 @@ tests/
 | `same` | 必须与 NASM 逐字节相同（未登记项默认如此） |
 | `bytes` | 两侧同长但字节不同，且语义等价（如 `xchg al, bl`） |
 | `len` | 两侧都成功但长度不同（已知缺口；2026-11-18 后只剩长条件分支的 `0F 8x` 与 `jmp short`，归 TC-010） |
-| `tatum_err` / `nasm_err` | 单侧拒绝（缺口或 tatum 过宽） |
+| `tatum_err` / `nasm_err` | 单侧拒绝（缺口或 Tatum 过宽） |
 | `both_err` | 两侧都拒绝（非法写法，用来锁住能力门控） |
 
 缺口修掉后必须同步把标签改成 `same`（或 `both_err`），否则用例失败
@@ -122,7 +122,7 @@ tests/
 
 **判责靠 iced-x86，不靠 NASM。** `tests/compare_nasm/iced_check.py`
 （CTest: `iced_check_8086`，缺 Python 包 `iced-x86` 时 SKIP 77）用第三方
-解码器反汇编 tatum 自己的产物，核对四条判据：解码长度之和等于代码
+解码器反汇编 Tatum 自己的产物，核对四条判据：解码长度之和等于代码
 长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、源码写出的
 通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默
 降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷
@@ -130,7 +130,7 @@ tests/
 
 **真实程序验证（`tools/bios-port/`，不进 CTest）** 用 IBM 5150 BIOS
 （ROM 日期 `04/24/81`）做端到端校验：`masm2tatum.py` 把 MASM 源码翻成
-`lang` 前端可编译的 `.tasm`，`cmp_rom.py` 用 iced-x86 把 tatum 产物与原始
+`lang` 前端可编译的 `.tasm`，`cmp_rom.py` 用 iced-x86 把 Tatum 产物与原始
 8KB ROM 逐条比对。输入材料是外部文件、不入库（默认放 `temp/bios/`，可用
 `TATUM_BIOS_DIR` 覆盖），所以不注册成用例；判据是「8192 字节、复位向量与
 ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下必然分叉，不作判据。
@@ -309,10 +309,10 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
   在报告中也会以 `macro_` 前缀显示。
 - elf64 的 P9 验收另有两项不进 CTest 的人工步骤（设计文档
   `docs/design-object-files.md` 第 6 节）：NASM 交叉核对
-  （`tests/manual/check_elf64_cross.py`：等价源码分别用 tatum
+  （`tests/manual/check_elf64_cross.py`：等价源码分别用 Tatum
   `-f elf64` 与 NASM `-f elf64`（`default rel`）汇编，readelf
   `-S/-s/-r` 归一化后对比节/符号/重定位语义）与链接冒烟
-  （MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 tatum 目标文件，
+  （MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum 目标文件，
   验收 = 成功产出 ET_EXEC 且无错误）。
 
 ### 4.4 附加脚本检查：文档与数据一致性

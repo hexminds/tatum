@@ -1,10 +1,10 @@
 ---
 title: FIXED 规格补「非 64 位」模式限定，收口段寄存器 push/pop 的静默放行
 adr_id: ADR-0014
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -25,7 +25,7 @@ source_of_truth: true
 `pop ds` 七条**全部编出单字节**（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），
 而 NASM 3.02 对七条全部报 `instruction not supported in 64-bit mode`。
 64 位模式只剩 `push fs`/`push gs`（`0F A0`/`0F A8`）与对应 `pop` 合法，
-而 `fs`/`gs` 在 tatum 尚未登记为寄存器（属 16 位边角，另一张卡）。
+而 `fs`/`gs` 在 Tatum 尚未登记为寄存器（属 16 位边角，另一张卡）。
 
 根因在数据层的表达能力：`FIXED` 规格的编码串只认三个前缀
 （`ENC_FIXED_RE` 的 `o16`/`o32`/`m64`），其中 `m64` 表达的是
@@ -36,7 +36,7 @@ source_of_truth: true
 
 现状实测（`bits 64`，2026-11-18，`temp/build-v2`）：
 
-| 源码 | tatum | NASM 3.02 |
+| 源码 | Tatum | NASM 3.02 |
 | --- | --- | --- |
 | `push es` / `pop es` | `06` / `07` | 报 `instruction not supported in 64-bit mode` |
 | `push cs` | `0E` | 同上 |

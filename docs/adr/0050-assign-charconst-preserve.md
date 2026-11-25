@@ -1,10 +1,10 @@
 ---
 title: `%assign` 遇到纯字符常量时保留原文
 adr_id: ADR-0050
-version: 0.2
+version: 0.3
 status: Superseded
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -29,13 +29,13 @@ source_of_truth: true
     db ch
 ```
 
-实测三条路径（NASM 3.02 与 tatum 同一份源）：
+实测三条路径（NASM 3.02 与 Tatum 同一份源）：
 
 | 路径 | preproc 输出 | `db` 的字节 |
 | --- | --- | --- |
 | NASM `%assign` | `db 25185` | 告警 `byte exceeds bounds` 后写 `61` |
-| tatum `%assign`（改前） | `db 25185` | lang 前端报 `value 25185 out of range for db`，无产物 |
-| NASM / tatum `%define` | `db 'ab'` | 写 `61 62` |
+| Tatum `%assign`（改前） | `db 25185` | lang 前端报 `value 25185 out of range for db`，无产物 |
+| NASM / Tatum `%define` | `db 'ab'` | 写 `61 62` |
 
 根因在 `MK_NUM`：求值把字符常量按 1..8 字节小端打包成 `int64`，展开时
 只写十进制字面量。于是 `db ch` 从「字符串逐字节写出」退化成「数值截断」，

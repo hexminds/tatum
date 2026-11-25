@@ -1,16 +1,16 @@
 ---
-title: tatum 宏语言参考
+title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
-# tatum 宏语言参考（M6）
+# Tatum 宏语言参考（M6）
 
-tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，输出为纯文本，
+Tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，输出为纯文本，
 供下游汇编器消费。工具本身自带汇编阶段：默认一条命令走完「宏替换 + 汇编」
 并出产物（ADR-0072），本文描述的宏语言在 `-E` 下单独可见。
 
@@ -526,7 +526,7 @@ mov eax, [a]            ; → mov eax, [(ebp+8)]
     `最少 == 最多`。
   - `.nolist`：可选的清单修饰（NASM 3.x），跟在参数个数或
     `最少-最多` 之后、默认值列表之前，如 `%imacro ALIGNZ 1.nolist`
-    与 `%macro m 1-2.nolist 5`。tatum 不产出清单，故**接受并忽略**；
+    与 `%macro m 1-2.nolist 5`。Tatum 不产出清单，故**接受并忽略**；
     大小写不敏感。位置不正确（如 `1.nolist.nolist`）或拼错
     （`1.nolsti`）仍按 `unexpected token after parameter count` 报错
     （ADR-0040 D1）。

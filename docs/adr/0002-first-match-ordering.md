@@ -1,10 +1,10 @@
 ---
 title: 指令匹配采用首匹配，用数据行序表达优先级
 adr_id: ADR-0002
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -74,5 +74,5 @@ NASM 的做法是对全部模板打分（`MOK_GOOD` / `MOK_FUZZYn`），配合 `
 ## 6. 依据
 
 - `docs/design-insn-tables.md` §3 第 4 点（NASM 评分匹配对比）、
-  第 97 行（tatum 用数据排序表达优先级）。
+  第 97 行（Tatum 用数据排序表达优先级）。
 - `docs/plan/risks.md` 的行序风险条目。

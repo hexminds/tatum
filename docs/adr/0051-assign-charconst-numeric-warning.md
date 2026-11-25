@@ -1,10 +1,10 @@
 ---
 title: `%assign` 恢复纯数值语义，字符常量折叠处告警
 adr_id: ADR-0051
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -25,7 +25,7 @@ ADR-0050 D1 让 `%assign` 在宏体恰好是一个字符常量记号时保留原
 其后果，用户的判断是「不合理」——`%assign` 的契约是**数值**，不该按
 操作数形态改变自己是什么类型的宏。
 
-三条实测证据（前置 `%assign ch 'ab'`，除注明外均为 tatum Debug）：
+三条实测证据（前置 `%assign ch 'ab'`，除注明外均为 Tatum Debug）：
 
 | 语句 | ADR-0050 之后 | NASM 3.02 |
 | --- | --- | --- |

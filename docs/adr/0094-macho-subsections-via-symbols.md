@@ -1,7 +1,7 @@
 ---
 title: Mach-O %pragma macho subsections_via_symbols 与跳转短形择优的联动
 adr_id: ADR-0094
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -120,7 +120,7 @@ pragma 生效时，**所有** `jmp`/`jcc` 一律按近形发射（`E9 rel32` /
 本来就知道 `pp->ofmt`（ADR-0080 D1）。
 
 **与 `--syntax` 正交**：`%pragma` 是预处理指令，`subsections_via_symbols`
-管的是**输出格式**而不是语法，所以默认 tatum 方言下写它同样生效（不打
+管的是**输出格式**而不是语法，所以默认 Tatum 方言下写它同样生效（不打
 `--syntax=nasm` 也一样）。不写它的源在任何方言下产物零变化——这一点由
 `tests/unit_tests.py` 的 §「不带 pragma 仍是 0 / 短形」两组断言守住。
 
@@ -163,7 +163,7 @@ typedef struct { bool macho_subsections_via_symbols; } TatumPragmas;
 ## 5. 负面后果
 
 - **产物变大**：带这个 pragma 的源，每条 `jmp`/`jcc` 多 3–4 字节。这是
-  NASM 的行为，用户显式写 pragma 才会触发，但不能当成「tatum 变差了」。
+  NASM 的行为，用户显式写 pragma 才会触发，但不能当成「Tatum 变差了」。
 - **引入第二个编码档**：这是项目里第一次出现「同一份源码按开关产出不同
   长度的跳转」。将来做 `-O0`/`-O1`（TC-127 的登记 gap）时必须复用 D2 的
   开关，不要再立一套，否则两处语义会漂。

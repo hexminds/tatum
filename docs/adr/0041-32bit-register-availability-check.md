@@ -1,10 +1,10 @@
 ---
 title: 把 16/32 位模式的寄存器可用性校验收到形式发射统一入口
 adr_id: ADR-0041
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -19,7 +19,7 @@ source_of_truth: true
 ## 1. 背景与问题
 
 16 位与 32 位模式没有 REX 前缀，`r8`–`r15`、`spl`/`bpl`/`sil`/`dil`、
-`xmm8`–`xmm15` 一类寄存器在那个模式下**不可编码**。tatum 已经有一条判据：
+`xmm8`–`xmm15` 一类寄存器在那个模式下**不可编码**。Tatum 已经有一条判据：
 
 ```c
 if (a->bits != 64) {

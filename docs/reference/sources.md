@@ -1,16 +1,16 @@
 ---
-title: tatum 外部参考资料
+title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
 # 外部参考资料
 
-本文件登记 tatum 的**外部依据**：规范来自哪里、对拍基线用哪个工具、哪些
+本文件登记 Tatum 的**外部依据**：规范来自哪里、对拍基线用哪个工具、哪些
 方案被评估后否决。它不是权威——与
 [`syntax-v0.1.md`](../syntax-v0.1.md)、
 [`design-insn-tables.md`](../design-insn-tables.md) 冲突时以那两份为准；
@@ -64,5 +64,5 @@ source_of_truth: false
 
 - S-01 的具体页码/表号只在 `design-insn-tables.md` §5 零散出现，未逐条登记。
 - S-02/S-03 只记版本号，没有校验和；若将来进入 CI 固定环境，应补锁定方式。
-- 缺"Linux 平台上 NASM 与 tatum 的差异抽样"记录（当前对拍在 Windows 完成，
+- 缺"Linux 平台上 NASM 与 Tatum 的差异抽样"记录（当前对拍在 Windows 完成，
   `05-high-level-design.md` §7 要求声明未验证范围）。

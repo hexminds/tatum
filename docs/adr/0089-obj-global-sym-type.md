@@ -1,10 +1,10 @@
 ---
 title: 对象格式下接受 NASM global sym:function
 adr_id: ADR-0089
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -16,12 +16,12 @@ source_of_truth: true
   `tests/unit_tests.py`、`tests/compare_nasm/coff_struct.py`、
   `tests/compare_nasm/obj32_struct.py` 与文档。
 - **相关**：ADR-0074（NASM 方言与逐字节判据）、ADR-0086（bin 下无类型
-  global/extern）、ADR-0046（tatum 既有 `type` 指令）、ADR-0054（取证层级）
+  global/extern）、ADR-0046（Tatum 既有 `type` 指令）、ADR-0054（取证层级）
 
 ## 1. 背景
 
 ADR-0086 只放宽了 `--syntax=nasm -f bin` 下的**无类型** `global`/`extern`；
-对象格式的带类型声明仍是 ADR-0074 §4.2 登记的缺口。当前 tatum 对
+对象格式的带类型声明仍是 ADR-0074 §4.2 登记的缺口。当前 Tatum 对
 `global foo:function` 报 `AS156`（`global requires a list of symbol names`），
 而 NASM 3.02 在 ELF/COFF 下把它当作「声明 + 符号类型」接受，只会改变
 符号表里的类型字段，不改变节字节。
@@ -53,22 +53,22 @@ Mach-O 后端只认 `private_extern`（`output/outmacho.c` 的
   `notype` → `0x10`（`STT_NOTYPE`）。
 - COFF（`temp/gsym/coff_probe.py`）：`function` →
   `Type=0x0020`（`DT_FCN`）、`StorageClass=0x02`（external）；
-  `data`/`object` 等被 NASM 拒绝，不能把 tatum 的「静默写 0」当成兼容。
+  `data`/`object` 等被 NASM 拒绝，不能把 Tatum 的「静默写 0」当成兼容。
 - 源码依据：`output/outelf.c` 的 `elf_deflabel()` 与 `output/outcoff.c` 的
   `coff_deflabel()`。判据仍是 NASM 3.02 的实测输出，源码只用于解释。
 
 ### 2.3 与既有 `type` 指令的关系
 
-tatum 的 `type NAME function|object`（ADR-0046）已经能把类型写进
+Tatum 的 `type NAME function|object`（ADR-0046）已经能把类型写进
 `TypeDecl`，最终由符号出现序应用为 `LangObj.syms[].sym_type`。NASM 侧
-`global NAME:function` 与 tatum 侧 `global NAME` + `type NAME function`
+`global NAME:function` 与 Tatum 侧 `global NAME` + `type NAME function`
 在结构对拍脚本里已经等价（`coff_struct.py` / `obj32_struct.py` 的现有用例）。
 因此本卡不新增符号字段，只新增一条通向同一 `TypeDecl` 的语法入口。
 
 ## 3. 决策
 
 - **D1 作用面**：只在 `--syntax=nasm` **且** `lang_fmt_is_obj(format)` 下
-  解析带类型声明。默认 tatum 方言仍报 `AS156`；`-f bin` 分支仍按 ADR-0086
+  解析带类型声明。默认 Tatum 方言仍报 `AS156`；`-f bin` 分支仍按 ADR-0086
   报 `AS253`，两处都不动。
 - **D2 词表按格式收口**：
   - ELF32/ELF64：`function` → `LANG_SYM_FUNC`；`data`/`object` →
@@ -77,7 +77,7 @@ tatum 的 `type NAME function|object`（ADR-0046）已经能把类型写进
   - Mach-O：所有类型词都拒（与 NASM 一致），不假装落点。
   - `weak`/`hidden`/`protected`/`internal`/`default`/`gnu_ifunc`/`private_extern`
     与未知词一律报新码 `AS255`。ELF/Mach-O 里 NASM 接受其中一部分，但
-    tatum 没有 bind/visibility 模型；静默忽略会改变链接语义，故登记为
+    Tatum 没有 bind/visibility 模型；静默忽略会改变链接语义，故登记为
     `gap`，不静默通过。
 - **D3 语法**：`global`/`extern` 的符号列表允许逗号**或空白**分隔，每项
   是 `name` 或 `name:type`；末尾空冒号（`name:`）按无类型处理（沿用
@@ -94,7 +94,7 @@ tatum 的 `type NAME function|object`（ADR-0046）已经能把类型写进
   不实现 Mach-O `private_extern`；不碰 `wrt ..gotpc`、`-O`、`%pragma`；
   不改默认方言。以上均登记为偏离或后续缺口，不静默吞掉。未定义的
   `global foo:function` 仍被 ADR-0046 的既有校验（`AS162` + `AS164`）拒绝，
-  与普通 `global foo` 未定义的口径一致；NASM 接受但 tatum 不产符号，
+  与普通 `global foo` 未定义的口径一致；NASM 接受但 Tatum 不产符号，
   作为既有 gap 处理，不在本卡扩面。
 
 ## 4. 替代方案
@@ -113,7 +113,7 @@ tatum 的 `type NAME function|object`（ADR-0046）已经能把类型写进
   从此既产声明又产类型，维护者需要按 ADR-0086/0089 区分 bin 与对象格式。
 - 新的 `AS255` 与 `AS160` 在「同一符号声明两次不同类型」时可能只报其中
   一条，取决于先后顺序；测试覆盖先后两种顺序，保证至少一条错误足够定位。
-- ELF 的 `weak`/`hidden` 仍是 gap：用户写这类 NASM 源会被 tatum 拒绝，
+- ELF 的 `weak`/`hidden` 仍是 gap：用户写这类 NASM 源会被 Tatum 拒绝，
   不会静默产出错误链接属性。
 
 ## 6. 复审触发条件
@@ -127,7 +127,7 @@ tatum 的 `type NAME function|object`（ADR-0046）已经能把类型写进
 ## 7. 风险与验证
 
 - 先写红阶段：结构对拍脚本把类型用例的两端都改成 `global add:function`，
-  当前 tatum 应报 `AS156`；单测同时钉住默认方言与 bin 分支零变化。
+  当前 Tatum 应报 `AS156`；单测同时钉住默认方言与 bin 分支零变化。
 - 绿阶段要求：ELF32/ELF64 的 `st_info`、COFF 的 `Type`/`StorageClass`
   与 NASM 一致；Mach-O、未知词、格式不支持词两侧都拒。
 - 回归：Debug/Release CTest、`unit_tests.py`、三判据与七道门禁全绿；

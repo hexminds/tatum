@@ -1,10 +1,10 @@
 ---
 title: 80286 系统指令族：LAR / LSL / ARPL（其余 13 条已在手写路径）
 adr_id: ADR-0026
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -107,7 +107,7 @@ arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
 
 ### D5 与 NASM 3.02 的刻意偏离
 
-| 写法 | NASM 3.02 | tatum | 判据 |
+| 写法 | NASM 3.02 | Tatum | 判据 |
 | --- | --- | --- | --- |
 | `bits 64` 的 `lar rax, bx` / `lar rax, [rax]` | `0F 02 C3` / `0F 02 00`（漏 `REX.W`） | `48 …` | SDM 的 `LAR r64, r/m16` 是 REX.W 形式 |
 | `lar eax, ebx`（源写 32 位寄存器） | 接受，按 r/m16 编码 | 报错 | 源恒 r/m16；NASM 的产物解码回 `lar eax, bx`，与源码写法不一致 |

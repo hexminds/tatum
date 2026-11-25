@@ -1,10 +1,10 @@
 ---
-title: tatum 文档索引
+title: Tatum 文档索引
 doc_id: INDEX
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -42,7 +42,7 @@ source_of_truth: true
 | 09 | [`09-operations.md`](./09-operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
 **06 为什么是七份文件**：lucia 的 LLD 面对的是模块数有限的 TypeScript 单体，
-一份文件放得下；tatum 的低层契约分为语言行为、宏语义、指令表、目标文件
+一份文件放得下；Tatum 的低层契约分为语言行为、宏语义、指令表、目标文件
 四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。因此 `06`
 是**角色编号**，由七份主题文档共同承担；索引在此登记，不另造空的 `06-*.md`
 目录页。
@@ -88,8 +88,8 @@ source_of_truth: true
 | 兼容 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议（非权威，落地结论见 ADR-0010、ADR-0012） | Draft | 否（报告） |
 | 报告 | [`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md) | IBM 5150 BIOS 移植的完整验证：8KB ROM 语义等价、530 组编码差异归因、33 字节布局漂移拆解、三条缺陷的成因（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) | 与 NASM 的**差距与改进落地**报告：功能/编码长度/架构/性能四面的实测清单，逐项标注已修（TC-032～TC-035、ADR-0031～0034）与未修，含 NASM 自身缺陷的判责记录（非权威） | Draft | 否（报告） |
-| 报告 | [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md) | **真实语料验收**：libjpeg-turbo SIMD 汇编 91 文件 / 36,881 行（32 位 i386 + 64 位 x86_64），tatum 预处理 + NASM 汇编的端到端对拍（原样 0/71，去 `.nolist` 后 71/71 字节相同），含指令混合探针与 `vmovq` 实机判定（非权威） | Draft | 否（报告） |
-| 报告 | [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md) | **MASM 匹配模型考察**（VS 2026 / ml64 14.51，无公开源码，走诊断串表 + 行为探针 + 三方对拍）：MASM 既不评分也不报歧义，宽度定不下来就 `A2023` 拒收；三家对裸内存三种答案（`inc [rax]` NASM 发 `FE 00`、MASM/tatum 报错）；`8C`/`8E` 的等价编码三家各异，跨家字节对拍必须按家分开（非权威，落地结论待 ADR） | Draft | 否（报告） |
+| 报告 | [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md) | **真实语料验收**：libjpeg-turbo SIMD 汇编 91 文件 / 36,881 行（32 位 i386 + 64 位 x86_64），Tatum 预处理 + NASM 汇编的端到端对拍（原样 0/71，去 `.nolist` 后 71/71 字节相同），含指令混合探针与 `vmovq` 实机判定（非权威） | Draft | 否（报告） |
+| 报告 | [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md) | **MASM 匹配模型考察**（VS 2026 / ml64 14.51，无公开源码，走诊断串表 + 行为探针 + 三方对拍）：MASM 既不评分也不报歧义，宽度定不下来就 `A2023` 拒收；三家对裸内存三种答案（`inc [rax]` NASM 发 `FE 00`、MASM/Tatum 报错）；`8C`/`8E` 的等价编码三家各异，跨家字节对拍必须按家分开（非权威，落地结论待 ADR） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md) | **NASM 匹配模型调研**：`MOK_FUZZY*` 评分是死枚举（2024-08 删掉了能用的尺寸推断回退、留下的刻度从未赋值）、实际是首匹配、真正的强项是尺寸约束求交 + 唯一性判定；给出「匹配 / 选择 / 编码」三层职责与 `prio` 声明的判据（非权威，落地结论待 ADR） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-macro-gap-2026-11.md`](./comparison/nasm-macro-gap-2026-11.md) | **宏与预处理器差距**：按 NASM 手册第 5/6/7 章建 130 条探针（`same` 38、静默 `bytes_diff` 18、`gap` 73），缺口收敛为预处理器函数 25 / 单行宏机制 16 / 标准宏与宏包 22 / 多行宏参数 8 四块，并指出 `struc NAME, base` 是 TC-109 的实质缺陷、`%substr` 缺省长度与 `%?`/`%??` 是静默错字节（非权威，落地计划见 `plan/roadmap.md` §12 P16） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-architecture-analysis.md`](./comparison/nasm-architecture-analysis.md) | **NASM 3.02 源码架构分析**：预处理—解析—多遍编码—后端输出的流水线分层、数据表驱动的编码、格式后端的函数表隔离，逐节标注可借鉴处与历史包袱（非权威，用于设计对照） | Draft | 否（报告） |

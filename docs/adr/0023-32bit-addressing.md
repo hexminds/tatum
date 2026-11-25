@@ -1,10 +1,10 @@
 ---
 title: 80386 指令集补完（阶段四：32 位地址）
 adr_id: ADR-0023
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -30,7 +30,7 @@ ADR-0020 §1.1 的 **S4**：`0x67` 地址尺寸前缀 + 32 位寻址（`[eax]`�
 
 ### 1.1 当前实测（`temp/build-v2`，2026-11-18，`bits 16`）
 
-| 源码 | tatum（现在） | NASM 3.02 |
+| 源码 | Tatum（现在） | NASM 3.02 |
 | --- | --- | --- |
 | `mov eax, [eax]` | `address register must be bx, bp, si or di in 16-bit mode` | `67 66 8B 00` |
 | `mov eax, [eax+4]` | 同上 | `67 66 8B 40 04` |
@@ -52,7 +52,7 @@ ADR-0020 §1.1 的 **S4**：`0x67` 地址尺寸前缀 + 32 位寻址（`[eax]`�
 
 `bits 64`：
 
-| 源码 | tatum（现在） | NASM 3.02 |
+| 源码 | Tatum（现在） | NASM 3.02 |
 | --- | --- | --- |
 | `mov rax, [eax]` | `address register must be 64-bit` | `67 48 8B 00` |
 | `mov eax, [ebx+ecx*4]` | 同上 | `67 8B 04 8B` |
@@ -63,11 +63,11 @@ ADR-0020 §1.1 的 **S4**：`0x67` 地址尺寸前缀 + 32 位寻址（`[eax]`�
 这三条都不属于「缺 32 位地址」，但它们就在这段要改的代码里，
 不修就会被 32 位寻址的用例放大。
 
-1. **`[rax+rsp]` 静默丢变址**：tatum 给 `48 8B 04 20`——SIB 的
+1. **`[rax+rsp]` 静默丢变址**：Tatum 给 `48 8B 04 20`——SIB 的
    index 字段 = 4，而 4 在 SIB 里表示「无变址」，还原出来是 `[rax]`。
    NASM 给 `48 8B 04 04`（base=rsp、index=rax）。**同样的错码在
    `[eax+esp]` 上会一模一样**（32 位地址 SIB 同一张表）。
-2. **`[rax+r12*2]` 被误拒**：tatum 报 `rsp/r12 cannot be an index
+2. **`[rax+r12*2]` 被误拒**：Tatum 报 `rsp/r12 cannot be an index
    register`。判据写的是 `(code & 7) == 4`，把 r12 与 rsp 混成一个。
    实际上 r12 作变址完全合法（`REX.X` 给出第 4 位，NASM 给
    `4a 8B 04 60`），只有 `code == 4`（esp/rsp）才是「无变址」。

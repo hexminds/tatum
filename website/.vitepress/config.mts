@@ -1,0 +1,255 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vitepress'
+
+const configDir = path.dirname(fileURLToPath(import.meta.url))
+// 构建用的文档镜像由 scripts/prepare-docs.mjs 生成；源文档始终在 docs/
+const docsDir = path.resolve(configDir, '../.docs')
+const sourceDocsDir = path.resolve(configDir, '../../docs')
+const repoUrl = 'https://github.com/hexminds/tatum'
+
+/**
+ * 从文档镜像的 frontmatter 读取标题；缺失时回退到首个一级标题。
+ * 镜像内容来自 docs/，站点不改写任何受控文档。
+ */
+function readTitle(file: string): string {
+  const raw = fs.readFileSync(file, 'utf8')
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)
+  let title = ''
+  if (frontmatter) {
+    const matched = /^title:\s*(.+)$/m.exec(frontmatter[1])
+    if (matched) title = matched[1].trim().replace(/^['"]|['"]$/g, '')
+  }
+  if (!title) {
+    const heading = /^#\s+(.+)$/m.exec(raw)
+    title = heading ? heading[1].trim() : path.basename(file, '.md')
+  }
+  // 侧栏是纯文本渲染，去掉行内代码反引号，避免标题里露出 `fs` 这种写法。
+  return title.replace(/`/g, '')
+}
+
+function readAdrId(file: string): string | undefined {
+  const raw = fs.readFileSync(file, 'utf8')
+  const matched = /^adr_id:\s*(ADR-\d+)$/m.exec(raw)
+  return matched?.[1]
+}
+
+function docLink(sub: string, name: string): string {
+  if (name === 'README.md') return `/${sub}/`
+  if (sub === '' && name === '00-index.md') return '/'
+  return `/${sub ? `${sub}/` : ''}${name.replace(/\.md$/, '')}`
+}
+
+function docTitle(sub: string, name: string): string {
+  return readTitle(path.join(docsDir, sub, name))
+}
+
+function docItems(sub: string, names: string[]) {
+  return names.map((name) => ({ text: docTitle(sub, name), link: docLink(sub, name) }))
+}
+
+function allDocs(sub: string, exclude: string[] = []) {
+  const abs = path.join(docsDir, sub)
+  return fs
+    .readdirSync(abs, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => entry.name)
+    .filter((name) => !exclude.includes(name))
+    .sort((a, b) => a.localeCompare(b, 'en'))
+}
+
+function adrItems() {
+  return allDocs('adr', ['0000-template.md', 'README.md']).map((name) => {
+    const abs = path.join(docsDir, 'adr', name)
+    const id = readAdrId(abs)
+    return {
+      text: id ? `${id} ${readTitle(abs)}` : readTitle(abs),
+      link: docLink('adr', name)
+    }
+  })
+}
+
+const base = process.env.DOCS_BASE || '/'
+
+/** 站点同时展示软件版本（CMakeLists.txt）与文档版本（docs/00-index.md），二者随源码仓库同步。 */
+function readSoftwareVersion(): string {
+  try {
+    const cmake = fs.readFileSync(path.resolve(configDir, '../../CMakeLists.txt'), 'utf8')
+    return /project\s*\(\s*tatum\s+VERSION\s+([0-9][0-9.]*)/i.exec(cmake)?.[1] ?? 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+function readDocsVersion(): string {
+  try {
+    const raw = fs.readFileSync(path.join(sourceDocsDir, '00-index.md'), 'utf8')
+    return /^version:\s*(.+)$/m.exec(raw)?.[1].trim().replace(/^['"]|['"]$/g, '') ?? 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+const softwareVersion = readSoftwareVersion()
+const docsVersion = readDocsVersion()
+
+export default defineConfig({
+  lang: 'zh-CN',
+  title: 'Tatum文档中心',
+  description: 'Tatum：面向 x86 的汇编器与宏预处理器 — 文档中心',
+  base,
+  srcDir: docsDir,
+  cleanUrls: false,
+  rewrites: {
+    '00-index.md': 'index.md',
+    'adr/README.md': 'adr/index.md',
+    'comparison/README.md': 'comparison/index.md'
+  },
+  // 站外链接（仓库根目录的 AGENTS.md、源码、脚本、任务卡等）不在 docs/ 内，
+  // 天然无法成为站点页面；其余相对链接仍由 VitePress 做死链检查。
+  ignoreDeadLinks: [
+    // 指向仓库根目录（AGENTS.md、源码、脚本、任务卡、探针等）的链接不可能是站点页面
+    /^\.\/\.\.\/(?:\.\.\/)*(?:AGENTS|CMakeLists|\.ai|\.githooks|src|include|tools|tests|docs|temp|build)/,
+    /^\.\/superpowers\//,
+    /^\.\/web\//
+  ],
+  head: [['meta', { name: 'theme-color', content: '#2f6f4f' }]],
+  markdown: {
+    // 文档里大量尖括号占位符（如 <segment>:<offset>、<golden>/cases/…）未用代码段包裹；
+    // 关闭内联 HTML 才能按字面展示，同时避免 Vue 把它们当未闭合标签。
+    html: false,
+    // 文档里的 ```nasm 代码块沿用 x86 汇编语法高亮
+    languageAlias: { nasm: 'asm', tasm: 'asm' }
+  },
+  themeConfig: {
+    nav: [
+      { text: '首页', link: '/' },
+      { text: '用户手册', link: '/guide-user-manual' },
+      { text: '语言规范', link: '/syntax-v0.1' },
+      { text: '架构', link: '/05-high-level-design' },
+      { text: 'ADR', link: '/adr/' },
+      { text: '路线图', link: '/plan/roadmap' },
+      { text: '开发状态', link: '/development-status' },
+      { text: `v${softwareVersion} · 文档 ${docsVersion}`, link: '/development-status' }
+    ],
+    sidebar: {
+      '/adr/': [{ text: '架构决策记录', items: [{ text: 'ADR 索引与规则', link: '/adr/' }, ...adrItems()] }],
+      '/plan/': [
+        { text: '计划', items: docItems('plan', allDocs('plan')) }
+      ],
+      '/process/': [
+        { text: '流程', items: docItems('process', allDocs('process')) }
+      ],
+      '/reference/': [
+        { text: '参考', items: docItems('reference', allDocs('reference')) }
+      ],
+      '/comparison/': [
+        {
+          text: '对比与分析报告（非权威）',
+          items: [
+            { text: '归档索引', link: '/comparison/' },
+            ...docItems('comparison', allDocs('comparison', ['README.md']))
+          ]
+        }
+      ],
+      '/compatibility/': [
+        { text: '兼容性说明（非权威）', items: docItems('compatibility', allDocs('compatibility')) }
+      ],
+      '/': [
+        {
+          text: '概览与章程',
+          items: docItems('', [
+            '00-index.md',
+            '01-charter.md',
+            '02-glossary.md',
+            '03-requirements.md',
+            '04-tech-selection.md',
+            'development-status.md'
+          ])
+        },
+        {
+          text: '架构与设计',
+          items: docItems('', [
+            '05-high-level-design.md',
+            'design-insn-tables.md',
+            'design-object-files.md',
+            'design-assembler-passes.md',
+            'design-text-pool.md',
+            'design-disassembler.md'
+          ])
+        },
+        {
+          text: '语言规范',
+          items: docItems('', [
+            'language-spec.md',
+            'syntax-v0.1.md',
+            'macro-system.md',
+            'keywords.md'
+          ])
+        },
+        {
+          text: '指南',
+          items: docItems('', ['guide-user-manual.md', 'guide-add-instruction.md', 'c-coding-style.md'])
+        },
+        {
+          text: '质量与运维',
+          items: docItems('', [
+            'testing.md',
+            'test-cases.md',
+            'diagnostics.md',
+            '09-operations.md',
+            '08-security-privacy.md',
+            '07-traceability.md'
+          ])
+        },
+        {
+          text: '编年与计划',
+          items: docItems('', ['development-log.md', 'development-plan.md'])
+        }
+      ]
+    },
+    search: {
+      provider: 'local',
+      options: {
+        detailedView: true,
+        translations: {
+          button: {
+            buttonText: '搜索文档',
+            buttonAriaLabel: '搜索文档'
+          },
+          modal: {
+            displayDetails: '显示详情',
+            resetButtonTitle: '清除查询条件',
+            backButtonTitle: '返回',
+            noResultsText: '没有找到结果',
+            footer: {
+              selectText: '选择',
+              selectKeyAriaLabel: '回车',
+              navigateText: '切换',
+              navigateUpKeyAriaLabel: '向上',
+              navigateDownKeyAriaLabel: '向下',
+              closeText: '关闭',
+              closeKeyAriaLabel: 'Esc'
+            }
+          }
+        }
+      }
+    },
+    outline: { level: [2, 3], label: '本页目录' },
+    docFooter: { prev: '上一页', next: '下一页' },
+    sidebarMenuLabel: '目录',
+    returnToTopLabel: '回到顶部',
+    darkModeSwitchLabel: '外观',
+    lightModeSwitchLabel: '浅色模式',
+    socialLinks: [{ icon: 'github', link: repoUrl }],
+    editLink: {
+      pattern: `${repoUrl}/edit/main/docs/:path`,
+      text: '在 GitHub 上编辑此页'
+    },
+    footer: {
+      message: `软件版本 ${softwareVersion} · 文档版本 ${docsVersion}；文档内容以仓库内 docs/ 受控文档为准`,
+      copyright: 'tatum · 汇编器与宏预处理器'
+    }
+  }
+})

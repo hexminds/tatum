@@ -1,10 +1,10 @@
 ---
 title: `-f bin` 多节按 NASM 对齐拼接
 adr_id: ADR-0082
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -32,13 +32,13 @@ section .data
 db 0xAA
 ```
 
-NASM 3.02 出 `11 00 00 00 aa`，tatum 出 `11 aa`。两侧都接受源码，
+NASM 3.02 出 `11 00 00 00 aa`，Tatum 出 `11 aa`。两侧都接受源码，
 但产物静默不同；这不是「暂不支持」而是「已经产出错误字节」，所以优先于
 剩余 5 条 `gap` 处理。
 
 ADR-0074 §4 当时明确写「flat binary 的 `section align=` 暂不生效」
-「`-f bin` 多节拼接时 NASM 按节对齐（默认 4），tatum 紧排」。本 ADR
-取代这两条：只在 `--syntax=nasm -f bin` 下补齐，默认 tatum 方言的
+「`-f bin` 多节拼接时 NASM 按节对齐（默认 4），Tatum 紧排」。本 ADR
+取代这两条：只在 `--syntax=nasm -f bin` 下补齐，默认 Tatum 方言的
 flat binary 紧排语义不动。
 
 ## 2. 实测事实
@@ -122,7 +122,7 @@ addr = s->start + s->length;
 ## 3. 决策
 
 - **D1 作用面**：仅 `--syntax=nasm` 且 `-f bin` 时启用 NASM 节对齐拼接。
-  默认 tatum 方言、对象格式与 `tatum-dbg` 的既有字节不变。
+  默认 Tatum 方言、对象格式与 `tatum-dbg` 的既有字节不变。
 - **D2 默认节与节序**：NASM bin 模式在汇编开始前预建空 `.text`（progbits），
   当前节即 `.text`；后续新节按首次出现顺序追加。`.bss` 按需创建时标
   nobits，输出时跳过。本卡不支持 `start=` / `follows=` / `vstart=` 与
@@ -144,7 +144,7 @@ addr = s->start + s->length;
 ## 4. 替代方案
 
 - **A 只改矩阵用例的期望字节**：掩盖静默错字节，判据失效，否决。
-- **B 所有方言、所有格式都按节对齐**：会改掉 tatum 方言既有 flat binary
+- **B 所有方言、所有格式都按节对齐**：会改掉 Tatum 方言既有 flat binary
   产物和大量 golden，超出 `--syntax=nasm` 的隔离边界，否决。
 - **C 完整移植 NASM `start=` / `follows=` / `vfollows=` 分组排序**：源码解析
   与诊断面都会显著扩大；当前矩阵和语料没有这些写法，先按 D2 明确拒收，

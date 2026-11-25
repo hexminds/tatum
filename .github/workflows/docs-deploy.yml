@@ -1,0 +1,65 @@
+name: docs-deploy
+
+# 文档中心发布：构建 VitePress 站点，rsync 到服务器独立目录，
+# 由 nginx 以子域名 tatum.hexminds.com 对外提供（与主站 /var/www/hexminds/
+# 互不影响）。站点以根路径部署，base 保持默认的 /。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'website/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/docs-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install site dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Build site
+        working-directory: website
+        run: npm run docs:build
+
+      - name: rsync 上线（未配置 Secrets 时显式跳过）
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_DEST: /var/www/tatum/
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
+            echo "::warning::未配置部署 Secrets（SSH_HOST / SSH_USER / SSH_PRIVATE_KEY），本次只构建不上线"
+            exit 0
+          fi
+          PORT="${SSH_PORT:-22}"
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          eval "$(ssh-agent -s)"
+          ssh-add ~/.ssh/deploy_key
+          # 首次部署用 keyscan 记录主机指纹（TOFU）；更严格的核对流程见主站 docs/08-deployment.md §5
+          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -p "$PORT" "$SSH_USER@$SSH_HOST" "mkdir -p '$DEPLOY_DEST'"
+          rsync -az --delete -e "ssh -p $PORT" website/.vitepress/dist/ "$SSH_USER@$SSH_HOST:$DEPLOY_DEST"
+          echo "已同步到 $SSH_USER@$SSH_HOST:$PORT:$DEPLOY_DEST"

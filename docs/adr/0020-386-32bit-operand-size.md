@@ -1,10 +1,10 @@
 ---
 title: 80386 指令集补完（阶段一：32 位操作数尺寸）
 adr_id: ADR-0020
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -44,7 +44,7 @@ S1 是 S3 的前置（`mov eax, cr0` 的寄存器是 r32）。S2 与 S1 独立�
 
 ### 1.2 当前实测（`temp/build-v2`，2026-11-18，`bits 16` + `cpu 386`）
 
-| 源码 | tatum（现在） | NASM 3.02 |
+| 源码 | Tatum（现在） | NASM 3.02 |
 | --- | --- | --- |
 | `mov eax, ebx` | `32-bit operand is not available in 16-bit mode` | `66 89 D8` |
 | `add eax, 1` | 同上 | `66 83 C0 01` |
@@ -202,7 +202,7 @@ bits 64`，S5 处理。本 ADR 的所有改动都在 `bits 16` 与 `bits 64` 两
 
 | 面 | 判据 |
 | --- | --- |
-| 单元测试 | 新增 ≥ 30 条：§1.2 表中每个 tatum 报错的写法都要变正例，字节逐个对齐 NASM 3.02；`bits 16` 的既有 16 位断言**零变化**；`bits 64` 的既有断言**零变化**（`0x66` 判据对 width == 2 的结果不变） |
+| 单元测试 | 新增 ≥ 30 条：§1.2 表中每个 Tatum 报错的写法都要变正例，字节逐个对齐 NASM 3.02；`bits 16` 的既有 16 位断言**零变化**；`bits 64` 的既有断言**零变化**（`0x66` 判据对 width == 2 的结果不变） |
 | 负例 | `bits 16` 下 `push rax`/`mov rax, rbx` 仍报 64 位不可用；`bits 64` 下 `push eax`/`jmp eax` 报「非 64 位模式」（新 `N64` 守卫）；`[eax]` 仍报地址寄存器错 |
 | `nasm_diff_8086` | 现有 303 例零变化（矩阵 HEADER 固定 `cpu 8086`，而 32 位操作数要 `i386`，故不进矩阵）→ 新增用例需自带上调 CPU，与 `enter` 同处置：**不加进 CASES**，字节由单测 + 一次性 NASM 对拍钉住 |
 | `iced_check_8086` | 复用 `nasm_diff.CASES`，故无新增；32 位操作数的字节用一次性 iced 核对（解出 `Code` 的 32 位变体） |

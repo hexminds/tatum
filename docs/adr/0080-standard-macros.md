@@ -1,10 +1,10 @@
 ---
 title: 标准宏（`__?…?__` 内置宏族、`struc NAME, base`、`alignb`、`sectalign`）
 adr_id: ADR-0080
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -70,7 +70,7 @@ Jun 28 2026`。
 - `__?TIME_NUM?__` = `HH*10000 + MM*100 + SS`。按「秒数」「`HHMMSS` 十进制」
   猜都会错，只能实测（`17:12:38` → 171238）。
 - **`SOURCE_DATE_EPOCH` 不生效**：`SOURCE_DATE_EPOCH=1000000000 nasm` 仍
-  给出当天日期，所以 tatum 不做可复现时间（做了反而与 NASM 不同）。
+  给出当天日期，所以 Tatum 不做可复现时间（做了反而与 NASM 不同）。
 
 ### 2.2 `__?LINE?__` 在宏体里是**定义处**行号
 
@@ -82,7 +82,7 @@ db __?LINE?__     ; 第 5 行 → 5
 m                 ; 第 6 行 → 展开出 3
 ```
 
-`__?LINE?__` 与 tatum 既有的 `__LINE__` 是**两条不同语义**：`__LINE__` 取
+`__?LINE?__` 与 Tatum 既有的 `__LINE__` 是**两条不同语义**：`__LINE__` 取
 调用点行号（`pp->cur_line`），`__?LINE?__` 取记号所在的源行。两者不能共用
 一个 builtin。
 
@@ -95,8 +95,8 @@ bits 32
 db __?BITS?__      ; nasm -E → 16；nasm -f bin → 32
 ```
 
-tatum 的预处理器**一直**跟踪 `[bits]`（`track_bits()`，`%selbits()` 要用，
-ADR-0077 D7），所以 tatum 的 `-E` 会报 32。`-f bin` 下两者一致——判据是字节，
+Tatum 的预处理器**一直**跟踪 `[bits]`（`track_bits()`，`%selbits()` 要用，
+ADR-0077 D7），所以 Tatum 的 `-E` 会报 32。`-f bin` 下两者一致——判据是字节，
 不受影响；`-E` 文本差异记为已知偏离。
 
 ### 2.4 `__?SECT?__` 只被**裸** `section` 宏更新
@@ -133,20 +133,20 @@ section .data
 `__?LINE?__` 取**记号自带的行号**（`calltok->line`），宏体记号沿用定义处行
 （`tok_clone` 已保留）。`__LINE?__` 不复用 `BUILTIN_LINE`。
 
-### D3 版本族报**方言兼容级别 3.02**，不报 tatum 自身版本
+### D3 版本族报**方言兼容级别 3.02**，不报 Tatum 自身版本
 
 `__?NASM_VER?__` = `"3.02"`、`MAJOR` = 3、`MINOR` = 2、`SUBMINOR` = 0、
 `PATCHLEVEL` = 0、`VERSION_ID` = 0x03020000。
 
 理由：`__?NASM_MAJOR?__` 会被真实源码用来**选分支**（`%if __?NASM_MAJOR?__ >= 2`）。
-报 tatum 自身的 0 会让这类源码静默走旧分支、产出与 NASM 不同的字节——这正是
+报 Tatum 自身的 0 会让这类源码静默走旧分支、产出与 NASM 不同的字节——这正是
 本项目最怕的失败模式；报 3.02 则要么一致，要么在用到未实现的特性时**响亮**
 失败。这与 ADR-0078 D2（`%ifdirective` 答「本实现能力」）不矛盾：那边问的是
 「有没有这条指令」，这边问的是「按哪个方言版本解释」。
 
-tatum 自身版本仍由 `--version` 给出。
+Tatum 自身版本仍由 `--version` 给出。
 
-### D4 `__?NASM_LIMITS?__` 报**tatum 自己的**极限名
+### D4 `__?NASM_LIMITS?__` 报**Tatum 自己的**极限名
 
 `'rep','macro-levels','include'`——与 `%limit` 的 `PP_LIMITS[]` **同源**，
 不照抄 NASM 的九个名字。照抄的话 `%limit('passes')` 会答 0（能力谎报），
@@ -154,8 +154,8 @@ tatum 自身版本仍由 `--version` 给出。
 
 ### D5 `__?SECT?__` 只在**裸** `section NAME` 更新，默认 `[section .text]`
 
-与 NASM 的宏实现等价，包括「`[section x]` 不更新」这条怪癖。tatum 没有
-`segment`/`absolute` 指令，故只有 `section` 一个更新源。tatum 的 `section`
+与 NASM 的宏实现等价，包括「`[section x]` 不更新」这条怪癖。Tatum 没有
+`segment`/`absolute` 指令，故只有 `section` 一个更新源。Tatum 的 `section`
 是真指令（不是宏），跟踪点放在预处理器里（与 `track_bits()` 并列）。
 
 ### D6 `struc NAME, base`：第二参数是表达式，缺省 0
@@ -193,8 +193,8 @@ tatum 自身版本仍由 `--version` 给出。
 - 已知偏离（都记进 `docs/macro-system.md` 与对比报告）：
   1. `-E` 下 `__?BITS?__`/`__?PTR?__` 反映 `[bits]`，NASM 恒 16；
   2. `__?FILE?__` 用反引号串（`db` 字节相同，`%defstr` 文本不同）；
-  3. tatum 不支持 `[default]`，`__?DEFAULT?__` 恒为默认串；
-  4. `__?NASM_VER?__` 是方言兼容级别，不是 tatum 自身版本；
+  3. Tatum 不支持 `[default]`，`__?DEFAULT?__` 恒为默认串；
+  4. `__?NASM_VER?__` 是方言兼容级别，不是 Tatum 自身版本；
   5. `struct` 的 `align`（非 `alignb`）不像 NASM 那样顺带 `sectalign`，
      多节 `-f bin` 对齐填充仍未做。
 - 新增 1 个诊断码 → 码总数 472 → 473。

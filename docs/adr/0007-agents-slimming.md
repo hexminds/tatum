@@ -1,10 +1,10 @@
 ---
 title: ADR-0007 契约瘦身以章节编号不变为前提
 adr_id: ADR-0007
-version: 0.2
+version: 0.3
 status: Superseded
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -53,7 +53,7 @@ source_of_truth: true
 - **B. 不瘦身，保持单体**：零风险，但每轮会话都要读 600 行才能取到规则，
   与「上下文加载要分级」自相矛盾。**否决**。
 - **C. 把 `AGENTS.md` 缩到 130 行（对齐 lucia）**：lucia 是全新项目，
-  引用网是同时建立的；tatum 有 40 份文档的既有引用，且验证矩阵与生成物
+  引用网是同时建立的；Tatum 有 40 份文档的既有引用，且验证矩阵与生成物
   清单必须留在契约层。缩到 130 行必然要拆分 §6.1，代价大于收益。**否决**。
 
 ## 后果

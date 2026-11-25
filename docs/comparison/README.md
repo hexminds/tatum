@@ -1,10 +1,10 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -23,7 +23,7 @@ source_of_truth: false
 
 | 文件 | 主题 | 一句话结论 | 落盘 | 失效条件 |
 | --- | --- | --- | --- | --- |
-| [`nasm-comparison.md`](./nasm-comparison.md) | 架构对比 | 设计哲学与模块边界的分工：tatum 以 SDM 为准，NASM 只是逐字节对拍基线 | 2026-11-19 | 架构大改（如换匹配模型）时整节重写 |
+| [`nasm-comparison.md`](./nasm-comparison.md) | 架构对比 | 设计哲学与模块边界的分工：Tatum 以 SDM 为准，NASM 只是逐字节对拍基线 | 2026-11-19 | 架构大改（如换匹配模型）时整节重写 |
 | [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) | 差距与改进落地 | 功能 / 编码长度 / 性能三类差距的实测清单与修复进度 | 2026-11-20 | 每条差距修完后该行转为「已落地」；不要当作当前缺口清单 |
 | [`libjpeg-turbo-corpus-2026-11.md`](./libjpeg-turbo-corpus-2026-11.md) | 真实语料验收 | libjpeg-turbo SIMD 汇编 71 个文件经 `preproc` 前端 + NASM 汇编后**逐字节相同**（71/71）；原样 0/71 的原因是把 `.nolist` 当指令 | 2026-11-19 | `tests/corpus/libjpeg-turbo-simd/` 的字节一旦被改动（`UPSTREAM.md` 记 `ab2cb1a9` + sha256） |
 | [`bios-5150-port-report.md`](./bios-5150-port-report.md) | ROM 移植验证 | IBM 5150 BIOS 8KB 镜像经 `lang` 前端重编后语义等价；顺带暴露 BUG-016/017/018 | 2026-11-18 | 输入材料与脚本不入库，重跑需自备 ROM |
@@ -53,7 +53,7 @@ source_of_truth: false
 | NASM 源码 | `nasm-3.02-50-gfbdc88565`，`~/github/netwide-assembler/nasm` |
 | MASM | `ml64.exe 14.51.36260.0`（VS 2026，无公开源码） |
 | 反汇编裁定 | `iced-x86`（Python 3.15） |
-| tatum | 2026-11-18…20 各报告落盘时的 `master` HEAD，见 `development-log.md` |
+| Tatum | 2026-11-18…20 各报告落盘时的 `master` HEAD，见 `development-log.md` |
 
 ## 4. 结论的去向
 

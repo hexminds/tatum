@@ -1,10 +1,10 @@
 ---
 title: 正确性补口（imm64、rax 累加器、别名、64 位段超越、ELF 对齐、字符常量）
 adr_id: ADR-0031
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -32,7 +32,7 @@ source_of_truth: true
 | 编号 | 现象 | 实测 |
 | --- | --- | --- |
 | P1 | `mov rax, 0x100000000` 报 `value out of range` | NASM `48 B8 00 00 00 00 01 00 00 00`；64 位立即数只挂在 `movabs` 上 |
-| P2 | `mov rax, 0xFFFFFFFF` **静默编成 `mov rax, -1`** | tatum `48 C7 C0 FF FF FF FF`；NASM `B8 FF FF FF FF`（零扩展）——两者语义不同，tatum 错 |
+| P2 | `mov rax, 0xFFFFFFFF` **静默编成 `mov rax, -1`** | Tatum `48 C7 C0 FF FF FF FF`；NASM `B8 FF FF FF FF`（零扩展）——两者语义不同，Tatum 错 |
 | P3 | `add rax, 0x1234` 比 NASM 长 1 字节、`test rax, 0x1234` 长 1 字节 | 累加器短形式只做到 `al/ax/eax`，没有 `rax` 行 |
 | P4 | 64 位模式**任何**段超越都被拒 | `mov rax, fs:[0x28]` 是 TLS/栈保护的唯一写法，两条语法都堵死 |
 | P5 | `movsxd`、`pushfq`/`popfq`、`st0`–`st7` 不认识 | 反汇编文本与编译器产物直接汇编失败 |

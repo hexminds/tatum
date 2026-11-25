@@ -1,10 +1,10 @@
 ---
 title: 短形式与立即数宽度择优
 adr_id: ADR-0025
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -44,7 +44,7 @@ ADR-0020 §7.4 与 ADR-0024 §7.4 各自登记了一批「语义正确、但比 
 3. **`push imm` 的 `68` 靠三行模式旗标互斥，表达不了「宽度随模式」**。
    `B16`/`B32`/`B64` 三行分别配 `iw`/`id`/`is`，代价是 64 位模式的
    `is` 是「有符号 32 位」，于是 `push 0x80000000`（NASM
-   `68 00 00 00 80`）在 tatum 报错。这是 S5b 已经在 moffs / 远指针上
+   `68 00 00 00 80`）在 Tatum 报错。这是 S5b 已经在 moffs / 远指针上
    解决过的同一类问题（ADR-0024 §8）。
 
 ## 2. 决策
@@ -119,7 +119,7 @@ push imm GPR.NONE:68/n+iz  i80186
 ### D4 验收判据
 
 与 NASM 3.02 在 `bits 16`/`bits 32`/`bits 64` 三模式下逐字节一致，
-**唯一例外**是「超宽立即数」：tatum 报错、NASM 截断（刻意偏离，
+**唯一例外**是「超宽立即数」：Tatum 报错、NASM 截断（刻意偏离，
 ADR-0010 的既有原则）。
 
 ## 3. 备选方案与否决理由
@@ -154,7 +154,7 @@ ADR-0010 的既有原则）。
 
 ## 5. 不覆盖（刻意留在本 ADR 之外）
 
-- `xchg al, bl` 的编码选择：tatum `86 D8`、NASM `86 C3`，两条都是
+- `xchg al, bl` 的编码选择：Tatum `86 D8`、NASM `86 C3`，两条都是
   `86 /s`/`/r` 的合法写法且语义相同（矩阵已登记 `EXPECT = "bytes"`）。
   不为了「与 NASM 同字节」去改 `/s` 的取法。
 - `les`/`lds` 的显式 `dword`、长模式的 moffs：ADR-0024 §8.4 的推迟项。

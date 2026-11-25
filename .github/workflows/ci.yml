@@ -1,0 +1,56 @@
+name: ci
+
+# 只负责产品源码：编译 + 完整 ctest。文档与站点由 docs-ci / docs-deploy 负责。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install external checkers
+        # 缺 NASM / iced-x86 时对拍用例会 SKIP 77；装上才能真的逐字节核对。
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm
+          python3 -m pip install iced-x86
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+
+      - name: Build
+        run: cmake --build build --parallel "$(nproc)"
+
+      - name: Test
+        # 单元测试会执行 `tatum --no-config -` 读 stdin，必须重定向避免挂住。
+        run: ctest --test-dir build --output-on-failure --parallel 4 < /dev/null

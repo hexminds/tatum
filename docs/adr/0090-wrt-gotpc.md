@@ -1,10 +1,10 @@
 ---
 title: NASM ELF wrt ..gotpc 修饰
 adr_id: ADR-0090
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -21,7 +21,7 @@ source_of_truth: true
 ## 1. 背景
 
 ADR-0074 §4.2 把 `wrt ..gotpc` 一类 ELF 修饰登记为 P16 长尾缺口。当前
-tatum 在词法/表达式阶段就把 `wrt` 当多余记号，报 `PA006: unexpected token
+Tatum 在词法/表达式阶段就把 `wrt` 当多余记号，报 `PA006: unexpected token
 'wrt' after expression`；NASM 3.02 在 ELF 输出格式下把它当作 PIC 重定位
 修饰接受。本卡只处理 `..gotpc`；`..gotoff`、`..got`、`..plt`、`..sym`
 等同族修饰不在范围内，继续登记 gap。
@@ -147,7 +147,7 @@ true)`。实测输出是判据，源码只解释公式。
   重定位发射点都要识别它；漏一处可能在第一趟漏估长度。
 - ELF32 与 ELF64 的字段/加数口径不同（REL 写字段、RELA 写加数），
   测试必须分别钉住两种，否则容易只在一种格式上通过。
-- `..gotpc` 的真实链接语义依赖链接器构造 GOT；本卡只保证 tatum 产出的
+- `..gotpc` 的真实链接语义依赖链接器构造 GOT；本卡只保证 Tatum 产出的
   对象与 NASM 的节字节/重定位一致，不验证最终可执行映像。
 
 ## 6. 复审触发条件

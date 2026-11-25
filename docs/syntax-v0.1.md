@@ -1,14 +1,14 @@
 ---
-title: tatum 语言语法规范 v0.1
+title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.02
+version: 1.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
-# tatum 语言语法规范 v0.1（设计草案）
+# Tatum 语言语法规范 v0.1（设计草案）
 
 > **读者**：开发者、测试人员、AI Agent（强制约束见 `AGENTS.md`）。
 >
@@ -1195,7 +1195,7 @@ nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据�
 26 个预处理器函数与 `%is*()` 谓词族（口径见 `macro-system.md` §3.10），
 以及 `%define` 的形参声明修饰符 `&`/`&&`/`!` 与贪婪 `a+`（ADR-0077）。
 
-| 项 | tatum（默认） | nasm |
+| 项 | Tatum（默认） | nasm |
 | --- | --- | --- |
 | `;` | 同行语句分隔符 | 行注释到行尾 |
 | 注释 | `;`、`//`、`/* */` | `;`、`//`、`/* */`（后两者是刻意超集） |
@@ -1218,7 +1218,7 @@ nasm 方言下 `equ`、`section .name align=N`、括号只作分组（`[(eax) + 
 
 `struc`/`endstruc`/`istruc`/`at`/`iend` 按 NASM 的标准宏语义实现：成员是
 绝对偏移（`NAME.member`）、`endstruc` 定义 `NAME_size` 并回到**进入时具名的
-节**、`istruc`/`at`/`iend` 按成员偏移补零。这些名字不进符号表（tatum 没有
+节**、`istruc`/`at`/`iend` 按成员偏移补零。这些名字不进符号表（Tatum 没有
 绝对段，用 `equ` 常量承载），节字节不受影响；`struc` 只收一个名字、不支持
 嵌套（`AS246`），理由见 ADR-0074 §4.4。
 
@@ -1252,7 +1252,7 @@ NASM 方言的对象格式下，`global` / `extern` 的符号列表允许每项�
   `AS255`，与 NASM 的拒收一致。
 - Mach-O 只接受 `private_extern`（置已定义符号的 `N_PEXT`），其余词报
   `AS255`。
-- 与 tatum 的 `type NAME KIND`（§9.5）共用同一类型声明路径；同符号
+- 与 Tatum 的 `type NAME KIND`（§9.5）共用同一类型声明路径；同符号
   两次不同类型仍报 `AS160`，同类型幂等。默认方言仍报 `AS156`。
 
 同一 `name:特殊词` 位置还接受符号绑定与可见性（TC-129 / ADR-0093），
@@ -1277,7 +1277,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 - **PC 相对上下文**（`call`/`jmp` 目标，以及 `[rel sym]` / `default rel` 下的
   裸 `[sym]`）：ELF64 发 `R_X86_64_GOTPCREL`、加数 = 表达式值 − 4，左侧必须
   是裸外部符号（常量偏移或本文件已定义符号报 `AS256`）；ELF32 报 `AS256`。
-- nasm 方言下带该修饰的无基址 `[sym]` 按 NASM 的隐式 `abs` 编码（与 tatum
+- nasm 方言下带该修饰的无基址 `[sym]` 按 NASM 的隐式 `abs` 编码（与 Tatum
   对象格式默认 rip-relative 不同），显式 `rel` 仍走 GOTPCREL。
 - 只接受 32 位字段：`db`/`dw` 与 `mov r64, sym wrt ..gotpc` 报 `AS256`
   ——NASM 会把这些写成「窄字段 + 32 位重定位」的坏对象，属有意偏离。
@@ -1332,7 +1332,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 
 覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可
 独立汇编文件 **71 个全部与 NASM 逐字节相同**；117 条 NASM 写法对照里 NASM
-有效 97 条，tatum **95 条逐字节相同**，余 2 条登记为 `gap:`（嵌套 `struc`、
+有效 97 条，Tatum **95 条逐字节相同**，余 2 条登记为 `gap:`（嵌套 `struc`、
 64 位 `es:` 段前缀），无 `diff`。
 
 ### 9.6 指令编码
@@ -2183,7 +2183,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `'far' requires a memory operand or a <segment>:<offset> pointer`。
   段前缀词另有两处偏离：`cs stosb`/`cs scasb` **报错**（NASM 静默编
   `2E AA`，但 ES 段不可超越、前缀被硬件忽略）；前缀词**不跨行**
-  （NASM 把前缀当字节，`cs` 独占一行再接下一条指令可编；tatum 报
+  （NASM 把前缀当字节，`cs` 独占一行再接下一条指令可编；Tatum 报
   `'cs' must be followed by an instruction`，且不会产出裸前缀字节）。
 - `xchg` 的**寄存器定向**刻意与 NASM 不同（ADR-0030 D3）：两个操作数
   都是寄存器时，本仓把**第二个**放进 ModRM.reg（`xchg al, bl` → `86 D8`，

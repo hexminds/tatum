@@ -1,10 +1,10 @@
 ---
 title: 8086 目标的编码正确性：能力边界与隐式 1 形式
 adr_id: ADR-0010
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -26,7 +26,7 @@ source_of_truth: true
 
 **（1）186 专有编码在 `cpu 8086` 下照样发出。** 实测（本仓库二进制）：
 
-| 源码 | tatum 现产物 | 8086 是否合法 |
+| 源码 | Tatum 现产物 | 8086 是否合法 |
 | --- | --- | --- |
 | `shl ax, 1` | `C1 E0 01` | 否（`C0`/`C1` 是 80186 新增） |
 | `rol ax, 1` | `C1 C0 01` | 否 |
@@ -55,7 +55,7 @@ NASM 3.02 在同样条件下给出相反行为（§6 实测表）：`cpu 8086` �
 **（3）文档与需求把这件事记反了。** `docs/syntax-v0.1.md` §9.7 与
 `docs/development-status.md` 的缺口表把上述差异写成「语义均等价，
 只影响代码长度」；`docs/development-log.md` 的 G1 对拍记录把
-`shl ax, 1`=`C1 E0 01`、`rol ax, 1`=`C1 C0 01` 归入「7 例 tatum
+`shl ax, 1`=`C1 E0 01`、`rol ax, 1`=`C1 C0 01` 归入「7 例 Tatum
 统一采用通用形式」；FR-65 更把 `pusha`/`popa`/`insb`/`insw`/`outsb`/
 `outsw` 列为「8086 无操作数指令」。三处都是 ISA 归属错误：这些是
 80186 新增，不是 8086 指令。
@@ -175,7 +175,7 @@ G3 的定性由「纯优化」改为「含正确性（`D0`/`D1` 是 8086 唯一�
   生成器注释与 `check_insn_tables.py` 的合法规则要同步；后缀数量
   增长会让「立即数后缀 + 值域排序」这条契约继续变复杂。
 - 已知未消除的偏差：`imul bx, 3` 仍编 `69 DB 03 00`，NASM 编
-  `6B DB 03`（tatum 的 `imul gprW,imm` 只登记 `iz` 形式）。两者都是
+  `6B DB 03`（Tatum 的 `imul gprW,imm` 只登记 `iz` 形式）。两者都是
   186 编码，不影响 8086 判定，本批不动，记入状态表。
 
 ## 5. 复审触发条件

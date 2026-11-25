@@ -1,10 +1,10 @@
 ---
 title: `mov` 与段寄存器（`8C`/`8E`）的操作数宽度语义
 adr_id: ADR-0018
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -33,7 +33,7 @@ BUG-019 记录于 TC-017 的验证过程中：`bits 64` 下 `mov ax, fs` 与 NAS
 
 ### 1.1 实测事实（`bits 64`）
 
-| 源码 | tatum | NASM 3.02 | iced-x86 解码 `8C C0` | 判定 |
+| 源码 | Tatum | NASM 3.02 | iced-x86 解码 `8C C0` | 判定 |
 | --- | --- | --- | --- | --- |
 | `mov ax, es` | `8C C0` | `66 8C C0` | `mov eax, es` | **静默错宽**：写 4 字节而非 2 字节 |
 | `mov ax, fs` | `8C E0` | `66 8C E0` | `mov eax, fs` | 同上 |
@@ -193,10 +193,10 @@ mov  sreg,r64/m16     GPR.D64.N66.NONE:8E/r  -
 `8C 00`），与 SDM「`16` 位操作数尺寸需 `66`」冲突。按既有口径
 （ADR-0012 §5、BUG-015 处置）：
 
-- tatum 产出 `66 8C 00`；
+- Tatum 产出 `66 8C 00`；
 - `nasm_diff` 该用例标 `bytes`（**双方都能编，字节不同**），
   注释写明 NASM 缺陷与 iced 的判据；
-- `iced_check` 用 iced 回读 tatum 的产物，`Code` 必须是
+- `iced_check` 用 iced 回读 Tatum 的产物，`Code` 必须是
   `MOV_rm16_Sreg`（287），能还原源码写法。
 
 ### D6 台账订正与「测量假象」的记录
@@ -281,7 +281,7 @@ mov         r64/m16,sreg      GPR.NONE:8C/s         x86-64
   operand (explicit size is 4 bytes)`）——接受它等于让标注落空（BUG-023）；
 - 寄存器目的三条（`8C C0` / `48 8C C0` / `66 8C C0`）字节零变化；
 - 裸内存 `mov [rax], es` 与显式 `mov word [rax], es` 都仍是 `66 8C 00`；
-- 解码侧：`8C 00` / `48 8C 00` 成为 tatum 汇编不出的编码，反汇编整条退
+- 解码侧：`8C 00` / `48 8C 00` 成为 Tatum 汇编不出的编码，反汇编整条退
   `db`。判据是「`/s` + 内存目的 + 类型词两侧宽度不等」，不特判助记符。
 
 顺带补上 TC-066 遗漏的判据：`8C` 的 `r32/m32` 行让 `bits 64` 的

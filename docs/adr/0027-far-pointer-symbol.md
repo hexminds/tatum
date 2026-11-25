@@ -1,10 +1,10 @@
 ---
 title: 远指针的符号求值（bin）与「不做重定位」的边界
 adr_id: ADR-0027
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -163,7 +163,7 @@ ELF 里定义「段字段」与「偏移字段」各自的类型与可加性，�
 NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）实测，
 `-f bin`，`xxd` 核对：
 
-| 源码（`bits 16` + `org 0x7C00`） | NASM 字节 | tatum（本 ADR 后） |
+| 源码（`bits 16` + `org 0x7C00`） | NASM 字节 | Tatum（本 ADR 后） |
 | --- | --- | --- |
 | `jmp 0x1000:target`（`target` 在 `0x7C05`） | `EA 05 7C 00 10` | 同 |
 | `call 0x1000:target` | `9A 05 7C 00 10` | 同 |

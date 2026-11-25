@@ -1,10 +1,10 @@
 ---
 title: NASM incbin 读入外部二进制文件
 adr_id: ADR-0085
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -29,7 +29,7 @@ bits 16
 incbin "payload.bin"
 ```
 
-NASM 3.02 把文件字节原样写入当前节；tatum 报 `AS121`（unsupported
+NASM 3.02 把文件字节原样写入当前节；Tatum 报 `AS121`（unsupported
 instruction）。这是 ADR-0074 §4.2 登记的未支持项，也是 roadmap P16 里
 `incbin` 之后只剩 `global sym` 与 8/16 位浮点两项之前的优先缺口。
 `incbin` 是嵌入固件、位图、字库数据的唯一手段，没有等价的预处理替代。
@@ -70,7 +70,7 @@ NASM 把 skip/count 标为 `critical`，第一趟就必须求值（未定义符�
 
 ## 3. 决策
 
-- **D1 作用面**：只在 `--syntax=nasm` 下接受 `incbin`；tatum 默认方言仍
+- **D1 作用面**：只在 `--syntax=nasm` 下接受 `incbin`；Tatum 默认方言仍
   报 `AS121`，ADR-0074 D3「默认方言一字不改」的边界不变。
 - **D2 语法**：1–3 个操作数。第一个必须是**字符串常量**（解码后作文件
   名，引号与转义沿用 `decode_quoted()`，即 ADR-0069 的三引号口径）；
@@ -93,7 +93,7 @@ NASM 把 skip/count 标为 `critical`，第一趟就必须求值（未定义符�
 - **D7 诊断**：新增 `AS250`（语法）、`AS251`（负数/布局期不可求值）、
   `AS252`（打不开或读取失败）；`AS121` / `AS126` / `AS247` 复用。
   新码只增不改，由 `gen_diag_codes.py` 重生成码表。
-- **D8 已知偏离**：tatum 的 `incbin` 在汇编层读文件，不经过预处理器的
+- **D8 已知偏离**：Tatum 的 `incbin` 在汇编层读文件，不经过预处理器的
   `%pathsearch`/`%depend`，因此 `-M` 依赖输出**不**包含被嵌文件；
   相对路径按进程 CWD 解析，不按源文件目录解析。两者都登记为偏离，
   不伪装成 NASM 行为。
@@ -101,10 +101,10 @@ NASM 把 skip/count 标为 `critical`，第一趟就必须求值（未定义符�
 ## 4. 替代方案
 
 - **A 在预处理层实现标准宏**：照抄 NASM 的 `%imacro incbin`，靠
-  `%pathsearch` + `%depend` 得到路径与依赖。否决：tatum 的
+  `%pathsearch` + `%depend` 得到路径与依赖。否决：Tatum 的
   `--frontend=lang` 消费的是已展开文本，宏方案会让直接喂 lang 的输入
   无法使用 `incbin`；且文件大小/裁切仍要在汇编层做，等于两处实现。
-- **B 两个方言都开放**：改 tatum 默认方言的语言可见行为，推翻
+- **B 两个方言都开放**：改 Tatum 默认方言的语言可见行为，推翻
   ADR-0074 D3 的边界，否决。
 - **C 第一趟就把文件读进内存缓存**：省一次 I/O，但两趟之间文件可能
   变化，且让 `Asm` 持有大块字节缓冲、松弛轮复制成本上升；否决，按
@@ -135,6 +135,6 @@ NASM 把 skip/count 标为 `critical`，第一趟就必须求值（未定义符�
 - 矩阵：`incbin` 从 `gap:` 转 `same`；新增 skip、skip+count、count 为 0、
   skip 越界、count 越界、表达式、`times` 正例与缺参、非字符串、非数值、
   四参数、文件不存在负例（`nasm_err`）。
-- 单测：逐字节断言上述样本；方言隔离断言 tatum 方言仍 `AS121`。
+- 单测：逐字节断言上述样本；方言隔离断言 Tatum 方言仍 `AS121`。
 - 回归：Debug/Release CTest、`tests/unit_tests.py`、`nasm_corpus_syntax`、
   `nasm_macro_matrix` 与七道文档门禁全绿；诊断码 480 → 483、覆盖同步。

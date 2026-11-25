@@ -1,16 +1,16 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
 # 构建、发布与运维
 
-> tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件
+> Tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件
 > 因此只覆盖**构建、产物、发布、回滚、环境限制**五件事。
 
 ## 1. 环境要求
@@ -177,7 +177,7 @@ UBSan 是**陷阱模式**（`-fsanitize-trap=undefined`）：官方包的
 
 1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），
    位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`。缺了它进程以 **127 且无任何
-   输出**退出——看着像「找不到 tatum」，其实是找不到运行库。CTest 用例
+   输出**退出——看着像「找不到 Tatum」，其实是找不到运行库。CTest 用例
    `fuzz_smoke` 已由 CMake 自动注入该目录，手工跑才需要自己加 `PATH`。
 2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改
    `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须
@@ -269,7 +269,7 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。
   覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
 - 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr
-  说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 tatum 写不
+  说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不
   出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、
   按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppress
   DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
@@ -280,7 +280,7 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
   说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、
   不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了
   `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。
-  按文件抑制**不做**：tatum 一次只编一个文件，`--suppress` 本来就是单文件
+  按文件抑制**不做**：Tatum 一次只编一个文件，`--suppress` 本来就是单文件
   粒度（ADR-0059 D1）。
 - 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息
   （启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成

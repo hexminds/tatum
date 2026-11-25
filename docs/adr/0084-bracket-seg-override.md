@@ -1,10 +1,10 @@
 ---
 title: NASM 方括号内段超越 `[es:di]`
 adr_id: ADR-0084
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -28,9 +28,9 @@ bits 16
 mov ax, [es:di]
 ```
 
-NASM 3.02 产出 `26 8B 05`，与 `es:[di]` 同字节；tatum 报 `AS029`
+NASM 3.02 产出 `26 8B 05`，与 `es:[di]` 同字节；Tatum 报 `AS029`
 （`segment override must be written outside the brackets`）。ADR-0009 §3
-把「只收方括号外」列为刻意偏离，但那是在 tatum 默认方言下保护既有
+把「只收方括号外」列为刻意偏离，但那是在 Tatum 默认方言下保护既有
 语义；`--syntax=nasm` 的目标是接受 NASM 源，这条限制在该方言下没有
 理由保留。
 
@@ -40,7 +40,7 @@ NASM 3.02 产出 `26 8B 05`，与 `es:[di]` 同字节；tatum 报 `AS029`
 
 - 参考实现：NASM version 3.02 compiled on Jun 28 2026；`nasm -f bin`
   逐字节读回（临时脚本，不进门禁）。
-- 与 ADR-0074 D4 一致：判据是逐字节相同，不是「tatum 不报错」。
+- 与 ADR-0074 D4 一致：判据是逐字节相同，不是「Tatum 不报错」。
 
 ### 2.2 逐字节样本（`-f bin`）
 
@@ -61,7 +61,7 @@ NASM 3.02 产出 `26 8B 05`，与 `es:[di]` 同字节；tatum 报 `AS029`
 
 ## 3. 决策
 
-- **D1 作用面**：只在 `--syntax=nasm` 下接受方括号内的段超越；tatum
+- **D1 作用面**：只在 `--syntax=nasm` 下接受方括号内的段超越；Tatum
   默认方言继续报 `AS029`，ADR-0009 §3 的刻意偏离对默认方言不变。
 - **D2 语法位置**：只认方括号内**首位**的「段寄存器 + 冒号」，剥掉后
   继续按既有地址表达式解析。`[bx+es:di]`、`[di:es]` 这类错位写法仍
@@ -71,7 +71,7 @@ NASM 3.02 产出 `26 8B 05`，与 `es:[di]` 同字节；tatum 报 `AS029`
   （`es:[bx]`）与括号内路径共用同一套检查——`reg_cpu_allows()` 的 cpu
   层级、64 位只认 `fs`/`gs` 的 `AS056`、重复段超越的 `AS228`。不复制
   规则，避免两种写法的门控漂移。
-- **D4 冲突写法**：`[es:ds:di]` 与 `ds:[es:bx]` 在 tatum 报 `AS228`
+- **D4 冲突写法**：`[es:ds:di]` 与 `ds:[es:bx]` 在 Tatum 报 `AS228`
   （每条指令最多一个段超越）。NASM 的文案是 `conflicting segment
   overrides`，语义相同，不新增诊断码。
 - **D5 长模式**：64 位下 `es:`/`cs:`/`ss:`/`ds:` 仍按 ADR-0031 D5 报

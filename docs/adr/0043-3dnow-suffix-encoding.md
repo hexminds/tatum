@@ -1,10 +1,10 @@
 ---
 title: 3DNow! 采用「0F 0F /r + 后缀 imm8」的独立编码种类（kind=10）
 adr_id: ADR-0043
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -130,7 +130,7 @@ Intel SDM 里，权威是 AMD APM Vol 3，`PMULHRW` 在 `0F 0F /r B7` 上确实
 **补记（2026-11-20）**：复核发现 NASM 3.02 并非没有这条编码，而是**换了名字**
 ——它把 `0F 0F /r B7` 登记为 `pmulhrwa`（AMD 版），`pmulhrw` 这个词条被删。
 `pmulhrwa mm1, mm2` → `0F 0F CA B7`、`pmulhrwa mm3, [eax]` → `0F 0F 18 B7`，
-与 tatum 的 `pmulhrw` 逐字节一致（`ndisasm` 反读同字节亦为 `pmulhrwa`）。
+与 Tatum 的 `pmulhrw` 逐字节一致（`ndisasm` 反读同字节亦为 `pmulhrwa`）。
 故 D6 的「只能靠 iced 核对」升级为「NASM 的 `pmulhrwa` 作字节基线 + iced
 回读」，**助记符名仍取 `pmulhrw`**（APM 与 iced 的写法）。
 

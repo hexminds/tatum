@@ -1,14 +1,14 @@
 ---
-title: tatum 开发计划（已拆分）
+title: Tatum 开发计划（已拆分）
 doc_id: PLAN
-version: 0.3
+version: 0.4
 status: Deprecated
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
-# tatum 开发计划（已拆分）
+# Tatum 开发计划（已拆分）
 
 > **本文件已废弃（2026-11-15）**，内容拆分为两份，请直接读拆分后的文档：
 >

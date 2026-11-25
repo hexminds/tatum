@@ -1,10 +1,10 @@
 ---
 title: NASM 3.02 源码架构分析
 doc_id: COMPARE-NASM-ARCH
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
@@ -182,9 +182,9 @@ default:         _pass_type++;                       // FIRST/STAB/FINAL 各前�
 NASM 的应对是把物化做成**用户显式选择的**两步（`-E` 落盘 + `-a` 消费），默认
 仍每遍重跑；内存占用与源码规模无关，代价是 CPU 乘以遍数。
 
-对 tatum 的意义：默认 `asm` 流水线是「物化一次、只展一遍」，而 tatum 的 pp
+对 Tatum 的意义：默认 `asm` 流水线是「物化一次、只展一遍」，而 Tatum 的 pp
 不读汇编状态（没有 `$`、没有遍号宏），所以这个选择不丢语义，只少付了上面
-这笔「灵活性税」。反过来说，哪天给 tatum 加 `__?PASS?__` 或让 `%if` 读 `$`，
+这笔「灵活性税」。反过来说，哪天给 Tatum 加 `__?PASS?__` 或让 `%if` 读 `$`，
 默认流水线就必须退化成每遍重跑，否则那个语义是假的。
 
 ## 四、功能模块要点

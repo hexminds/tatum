@@ -1,10 +1,10 @@
 ---
 title: 既有编码/清单小问题清理（xchg 短形式、les 显式宽度、清单 seg:off）
 adr_id: ADR-0030
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -30,10 +30,10 @@ source_of_truth: true
 
 | 现象 | 实测 | 性质 |
 | --- | --- | --- |
-| `xchg rax, rbx` | tatum `48 87 D8`，NASM `48 93` | **真实长度差**（3 字节 vs 2 字节） |
-| `les eax, dword [eax]` | tatum 报 `operand size mismatch`，NASM 编 `C4 00` | **缺写法**（显式宽度被拒） |
-| `xchg al, bl` | tatum `86 D8`，NASM `86 C3` | 等价编码、**同长** |
-| `rep movsw`（`bits 32`） | tatum `F3 66 A5`，NASM `66 F3 A5` | 等价前缀序、**同长** |
+| `xchg rax, rbx` | Tatum `48 87 D8`，NASM `48 93` | **真实长度差**（3 字节 vs 2 字节） |
+| `les eax, dword [eax]` | Tatum 报 `operand size mismatch`，NASM 编 `C4 00` | **缺写法**（显式宽度被拒） |
+| `xchg al, bl` | Tatum `86 D8`，NASM `86 C3` | 等价编码、**同长** |
+| `rep movsw`（`bits 32`） | Tatum `F3 66 A5`，NASM `66 F3 A5` | 等价前缀序、**同长** |
 | 清单 `seg:off` | `0x1234: 0x5678`（冒号后多一个空格） | 纯排版 |
 
 ## 2. 决策

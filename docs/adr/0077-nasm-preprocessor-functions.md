@@ -1,10 +1,10 @@
 ---
 title: 预处理器函数向 NASM 对齐（25 个函数 + `%is*()` 谓词族）
 adr_id: ADR-0077
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -24,7 +24,7 @@ source_of_truth: true
 ## 1. 背景
 
 手册 5.5 列了 26 个预处理器函数（NASM 2.16 引入，3.x 继续扩充）。
-`nasm_macro_matrix` 的 5.5 节 26 条用例里 tatum **只过 1 条**（`%str()`），
+`nasm_macro_matrix` 的 5.5 节 26 条用例里 Tatum **只过 1 条**（`%str()`），
 其余 25 条全部落在表达式解析器的 `PA002` / `EX008`。
 
 手册 5.5 开宗明义：预处理器函数**本质是内建的单行宏**——按参数展开为
@@ -137,9 +137,9 @@ typedef struct {
 - 值 `0` 输出 `'0'`（**手册「0 总是生成空字符串」与 3.02 实测不符**，以实测为准：
   `%num(0)` 长度 1、`%num(0,4)` 是 `'0000'`）。
 
-### D6 `%limit()` 用 tatum 自己的键名
+### D6 `%limit()` 用 Tatum 自己的键名
 
-`%limit(name[, which])`。**键名沿用 tatum `--max-*` 的口径**，不假装认
+`%limit(name[, which])`。**键名沿用 Tatum `--max-*` 的口径**，不假装认
 NASM 的限制名：
 
 | 键 | 对应 | 默认 |
@@ -152,7 +152,7 @@ NASM 的限制名：
 `--max-errors` 不在预处理器视野里（ADR-0072 起它只挂 lang 段的第二趟），
 故 `errors` 报 `0` 而不是假装有值。
 
-`which`：`current`（缺省）/ `reset` / `default` / `maximum`。tatum 尚无
+`which`：`current`（缺省）/ `reset` / `default` / `maximum`。Tatum 尚无
 `%pragma limit`（TC-114），故 `current == reset`；`default` 取
 `TATUM_DEFAULT_*`；`maximum` 取 `INT64_MAX`。
 
@@ -162,7 +162,7 @@ NASM 的限制名：
 ### D7 `%selbits()` 需要预处理器跟踪 BITS
 
 `%selbits(a16[,a32[,a64]])` 按当前模式选参数，参数不足三个时**最后一个重复**。
-tatum 的预处理器原先不解释 `bits`，本卡加 `PP.bits`：预处理器在输出一条语句
+Tatum 的预处理器原先不解释 `bits`，本卡加 `PP.bits`：预处理器在输出一条语句
 前，若其规范化后是 `bits N` 或 `[bits N]`（`N ∈ {16,32,64}`），就更新该状态
 （`bits` 在宏体内出现时同样生效——NASM 也是逐行流式处理）。
 
@@ -172,7 +172,7 @@ tatum 的预处理器原先不解释 `bits`，本卡加 `PP.bits`：预处理器
 ### D8 `%is*()` 族
 
 表格见手册 5.5.12：每个 `%if` 变体都有一个对应函数，含 `%isn*` 负向形式。
-本卡实现的**值域 = tatum 已有的 `%if` 条件**：
+本卡实现的**值域 = Tatum 已有的 `%if` 条件**：
 
 ```
 %is %isn %isdef %isndef %isdefalias %isndefalias
@@ -243,7 +243,7 @@ tatum 的预处理器原先不解释 `bits`，本卡加 `PP.bits`：预处理器
 ### D11 `%ifnum` 认得正负号
 
 手册 5.7.7：`%ifnum` 测的是「可带 `+`/`-` 号的整数常量，**不是表达式**」。
-实测 `%isnum(-12)` 与 `%isnum(+12)` 都是 1，而 tatum 的 `CA_NUM` 原先要求
+实测 `%isnum(-12)` 与 `%isnum(+12)` 都是 1，而 Tatum 的 `CA_NUM` 原先要求
 「恰好一个 `TK_NUMBER` 记号」——`-12` 在记号层面是 `-` + `12` 两个记号，
 于是 `%ifnum -12` 判成假。本卡在 `cond_kind()` 里先剥一层符号再判，
 `%if`/`%elif`/`%isnum` 三条路径同时受益（原先是一处**静默**的行为差异，

@@ -1,14 +1,14 @@
 ---
-title: tatum 与 NASM 架构对比报告
+title: Tatum 与 NASM 架构对比报告
 doc_id: COMPARE-NASM
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-25
 source_of_truth: false
 ---
 
-# tatum 与 NASM 架构对比报告
+# Tatum 与 NASM 架构对比报告
 
 > 本文件是**架构对比**（设计哲学、模块边界）；同一目录下的
 > [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) 是
@@ -28,20 +28,20 @@ source_of_truth: false
 
 ## 1. 结论摘要
 
-tatum 与 NASM 是**两种设计哲学**：
+Tatum 与 NASM 是**两种设计哲学**：
 
 - **NASM** 是「工业级、全覆盖、历史兼容」的成熟产品，用字节码 IR +
   评分匹配换取极致的数据密度与优化灵活性，代价是三十年级累积的复杂度
   与笼统的诊断。
-- **tatum** 是「小而美、可解释、易扩展」的教学/研究型汇编器，用固定字段
+- **Tatum** 是「小而美、可解释、易扩展」的教学/研究型汇编器，用固定字段
   模式引擎 + 三层数据驱动 + 全解析语句模型换取简洁、诊断质量与跨平台
   确定性，代价是覆盖窄、优化弱、生态空。
 
-一句话：NASM 赢在**能力与兼容**，tatum 赢在**架构洁净度与可解释性**。
+一句话：NASM 赢在**能力与兼容**，Tatum 赢在**架构洁净度与可解释性**。
 
-## 2. tatum 架构要点
+## 2. Tatum 架构要点
 
-tatum 用 C11 写成，目标是把 x86/x86-64 源码稳定地汇编成 flat binary 或
+Tatum 用 C11 写成，目标是把 x86/x86-64 源码稳定地汇编成 flat binary 或
 ELF64 目标文件（`ET_REL`），并内置一整套宏预处理器。核心架构决策如下。
 
 ### 2.1 双前端：一个可执行文件、两套独立语言管道
@@ -121,7 +121,7 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h → lang_asm.c
 
 ## 3. 与 NASM 的核心差异
 
-| 维度 | NASM | tatum |
+| 维度 | NASM | Tatum |
 | --- | --- | --- |
 | 指令数据表达 | 字节码 IR：`insns.dat` 编码字符串经 `insns.pl` 编译成压缩字节码，`assemble.c` 里的解释器执行 | 固定字段 `InsnForm` 表 + 模式引擎直接 `emit_*_form` 发射，无字节码、无解释器 |
 | 前缀建模 | 前缀本身也写成数据（如 `evex.nf0.nd0...`），通用编码器解释 | 编码种类硬编码在生成器 + C 引擎（类数见 `design-insn-tables.md`），新前缀类走第③层改 C |
@@ -133,10 +133,10 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h → lang_asm.c
 | 语法 | 传统 `%`/`$` 风格，兼容历史 | 现代 C 风格 `#`/`{}`/`//`，不兼容 NASM |
 | 输出 | 多种格式（bin/obj/elf64/macho…） | 仅 flat binary + ELF64 |
 
-## 4. tatum 的优势
+## 4. Tatum 的优势
 
 1. **架构简单、无历史包袱。** NASM 的 `assemble.c` 承载三十年级特殊旗标
-   （HLE/ZU/NF!/APX…）；tatum 匹配/发射分层清晰，编码规格分类直白，无
+   （HLE/ZU/NF!/APX…）；Tatum 匹配/发射分层清晰，编码规格分类直白，无
    Perl、无字节码解释器，构建期不依赖代码生成。
 2. **构建独立性极强。** 只依赖 C11 标准库 + CMake，工具脚本只依赖 Python 3
    标准库（INV-05），克隆即可构建；生成物入库并靠 `check_insn_tables.py`
@@ -150,7 +150,7 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h → lang_asm.c
    传统汇编器的隐式行为与宏卫生陷阱；ELF64 重定位语义定义精确，与
    System V ABI 一致。
 
-## 5. tatum 的劣势
+## 5. Tatum 的劣势
 
 1. **指令覆盖远不及 NASM。** 当前是 x86-64 常用子集（千余助记符级），
    AVX-512 尚有族内缺口、gather/scatter 与 VEX 时代仍在补；NASM 覆盖
@@ -174,11 +174,11 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h → lang_asm.c
 
 - NASM 的价值在**能力边界**：覆盖全、优化强、生态成熟，适合生产环境与
   作为对拍基线。
-- tatum 的价值在**架构质量**：把「规范、实现、测试三者一致」（INV-01）与
+- Tatum 的价值在**架构质量**：把「规范、实现、测试三者一致」（INV-01）与
   「生成物不手改」（INV-02）当成架构级不变量来对待——这在单人维护、AI
   协作的仓库里，是远比指令覆盖率更稀缺的工程质量。
 
-两者并非同一赛道：tatum 不追求取代 NASM，而是追求「同一份源码在三平台
+两者并非同一赛道：Tatum 不追求取代 NASM，而是追求「同一份源码在三平台
 产出相同字节」（INV-08）与「行为可解释」这两个 NASM 因历史包袱难以
 彻底兑现的目标。
 
