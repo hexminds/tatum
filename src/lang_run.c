@@ -13,6 +13,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* 诊断位置重映射（ADR-0095 D1/D4）：中间流每个输出行前都有一行 `%line`，
+ * 所以 lang 阶段拿到的行号是**中间流行号**（约 2× 源行）。这里查一次位置
+ * 表把 (file, line) 换成源坐标；宏体（`in_macro`）的列号在源里没有意义，
+ * 直接抹掉——主位置落在调用行，与 NASM 的主位置一致。 */
+static void lang_diag_remap(void *user, const char **file, int *line, int *col) {
+    const LangSrcMap *m = (const LangSrcMap *)user;
+    if (!m || m->n == 0 || !file || !*file || *line <= 0) {
+        return;
+    }
+    const LangSrcMark *mk = lang_srcmap_find(m, *line);
+    if (!mk || mk->src_line <= 0 || !mk->file) {
+        return;
+    }
+    *file = mk->file;
+    *line = mk->src_line;
+    if (mk->in_macro) {
+        *col = 0;
+    }
+}
+
 static bool read_all(FILE *in, const char *name, SBuf *out) {
     char   buf[4096];
     size_t n;
@@ -80,17 +101,24 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         return 1;
     }
 
+    /* 位置表必须在 parse 之前建好（ADR-0095 D2）：`PA…` 诊断发生在 parse
+     * 阶段，表晚一步就查不到，行号会退回中间流行号。 */
+    LangIr ir;
+    lang_ir_init(&ir);
+    lang_srcmap_build(&toks, pool, &ir.srcmap);
+    diag_set_remap(lang_diag_remap, &ir.srcmap);
+
     LangModule mod;
     ok = lang_parse(name, &toks, &mod); /* 记号数组移交 mod（ADR-0038） */
     lang_tokvec_free(&toks);            /* 空操作，保留以明示生命周期 */
     if (!ok) {
+        diag_set_remap(NULL, NULL); /* 出口清钩子（ADR-0095 D1） */
         lang_module_free(&mod);
+        lang_ir_free(&ir);
         lang_pool_free(pool);
         return 1;
     }
 
-    LangIr ir;
-    lang_ir_init(&ir);
     ok = lang_exec(name, &mod, opt, pool, &ir);
 
     if (ok && opt && opt->emit_asm) {
@@ -197,6 +225,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         lang_obj_free(&obj);
     }
 
+    diag_set_remap(NULL, NULL); /* 出口清钩子：CL/IO 一类诊断不该被映射 */
     lang_ir_free(&ir);
     lang_module_free(&mod);
     lang_pool_free(pool); /* 最后一个借用者释放后才回收文本 */
@@ -234,17 +263,24 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
         return false;
     }
 
+    /* 与 lang_run_stream 同款：表先行、钩子装上，parse 阶段的诊断才查得到表
+     * （ADR-0095 D2）。 */
+    LangIr ir;
+    lang_ir_init(&ir);
+    lang_srcmap_build(&toks, pool, &ir.srcmap);
+    diag_set_remap(lang_diag_remap, &ir.srcmap);
+
     LangModule mod;
     ok = lang_parse(name, &toks, &mod); /* 记号数组移交 mod（ADR-0038） */
     lang_tokvec_free(&toks);
     if (!ok) {
+        diag_set_remap(NULL, NULL);
         lang_module_free(&mod);
+        lang_ir_free(&ir);
         lang_pool_free(pool);
         return false;
     }
 
-    LangIr ir;
-    lang_ir_init(&ir);
     ok = lang_exec(name, &mod, NULL, pool, &ir);
     if (ok) {
         LangObj obj;
@@ -263,6 +299,7 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
         }
     }
 
+    diag_set_remap(NULL, NULL);
     lang_ir_free(&ir);
     lang_module_free(&mod);
     lang_pool_free(pool);

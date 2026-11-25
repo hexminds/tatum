@@ -114,6 +114,10 @@ typedef struct {
     const TatumOptions *opt;
     LangPool        *pool; /* 文本驻留池，借用其文本（ADR-0037） */
     LangIr          *ir;
+    /* 位置表由谁建（ADR-0095 D2）：`lang_run` 在 parse 之前就建好了（表非空
+     * → 这里不重复建）；直接调 `lang_exec` 的调用方（单测、嵌入式）拿到的是
+     * 空表，由 exec 自己兜底——「产出的 IR 总带位置表」这条契约不能破。 */
+    bool             own_srcmap;
     Scope            global;
     MacroDefNode    *macros;
     ExprDefNode     *exprs;
@@ -1559,129 +1563,36 @@ static bool exec_local(Exec *ex, const LangStmt *s, Scope *scope) {
  * （否则 `stmts` 会多算一条）。手写同样接受——`%` 不是合法标识符字符，
  * 与既有语句不冲突。 */
 
-/* 链深上限：与 preproc 的 MARK_CHAIN_MAX 一致。标记里已经被截断过，这里是
- * 防御性的第二次截断（手写标记可能超长）。 */
-#define SRC_CHAIN_MAX 8
-#define SRC_CHAIN_DOTS " <- ..."
-
 static bool is_src_marker(const LangStmt *s) {
-    const LangTok *v = s->u.raw.v;
-    return s->u.raw.n >= 2 && v[0].kind == LANG_TOK_PUNCT &&
-           strcmp(v[0].text, "%") == 0 && v[1].kind == LANG_TOK_IDENT &&
-           strcasecmp(v[1].text, "line") == 0;
+    return lang_srcmark_looks_like(s->u.raw.v, s->u.raw.n);
 }
 
-/* 标记里的字符串：剥外层引号后驻留。preproc 写的是原样路径、不做转义，
- * 这里也不解转义——两边保持对称，写进去什么就读回什么。 */
-static const char *marker_text(Exec *ex, const LangTok *t) {
-    const char *s = t->text;
-    size_t      n = strlen(s);
-    if (n >= 2 && s[0] == '"' && s[n - 1] == '"') {
-        return lang_pool_intern(ex->pool, s + 1, n - 2);
-    }
-    return lang_pool_intern(ex->pool, s, n);
-}
-
-/* 校验并登记一条位置标记；任何形态不对都报 AS240（一类一文案）。 */
+/* 标记只**校验**、不建表：表由 `lang_run` 在 parse 之前一次建好
+ * （ADR-0095 D2）——否则 parse 阶段的 `PA…` 诊断查不到表。解析口径与
+ * 建表阶段共用 `lang_srcmark_parse()`，文案也只写在那一边。 */
 static bool exec_src_marker(Exec *ex, const LangStmt *s) {
     const LangTok *v = s->u.raw.v;
-    const size_t   n = s->u.raw.n;
+    size_t         bad_idx = 0;
+    LangSrcMark    mk;
+    SBuf           err;
 
-    if (n < 4) {
-        return exec_fail(ex, s->line, s->col, "AS240",
-                         "malformed source marker: expected "
-                         "%%line <line> \"<file>\" [\"<macro>\"...]");
+    sbuf_init(&err);
+    LangSrcMarkStatus st = lang_srcmark_parse(v, s->u.raw.n, ex->pool, &mk,
+                                              &bad_idx, &err);
+    if (st != LANG_SRCMARK_BAD) {
+        sbuf_free(&err);
+        if (st == LANG_SRCMARK_OK && ex->own_srcmap) {
+            mk.pp_line = s->line;
+            lang_srcmap_push(&ex->ir->srcmap, mk.pp_line, mk.src_line, mk.file,
+                             mk.chain, mk.in_macro);
+        }
+        return true;
     }
-    const char *num = v[2].text;
-    long        line = 0;
-    for (const char *p = num; *p; p++) {
-        if (*p < '0' || *p > '9') {
-            return exec_fail(ex, v[2].line, v[2].col, "AS240",
-                             "malformed source marker: line number must be "
-                             "decimal, got '%s'",
-                             num);
-        }
-        line = line * 10 + (*p - '0');
-        if (line > INT_MAX) {
-            return exec_fail(ex, v[2].line, v[2].col, "AS240",
-                             "malformed source marker: line number out of "
-                             "range, got '%s'",
-                             num);
-        }
-    }
-    if (line <= 0) {
-        return exec_fail(ex, v[2].line, v[2].col, "AS240",
-                         "malformed source marker: line numbers start at 1, "
-                         "got '%s'",
-                         num);
-    }
-    if (v[3].kind != LANG_TOK_STRING) {
-        return exec_fail(ex, v[3].line, v[3].col, "AS240",
-                         "malformed source marker: file name must be a quoted "
-                         "string, got '%s'",
-                         v[3].text);
-    }
-    /* 尾随字段：任意多个引号串，每个要么是宏名、要么是 `@<轮次>`（ADR-0064
-     * D1/D4）。拼成一条**显示串**存进标记表——清单只负责印出来，不需要
-     * 保留结构化链条。`in_macro` 单独记：顶层 `%rep` 的链里只有 `@n`，
-     * 它的列号在源里有意义，不能像宏体那样丢掉（D4）。 */
-    SBuf   chain;
-    bool   in_macro = false;
-    size_t shown = 0;
-    sbuf_init(&chain);
-    for (size_t i = 4; i < n; i++) {
-        if (v[i].kind != LANG_TOK_STRING) {
-            sbuf_free(&chain);
-            return exec_fail(ex, v[i].line, v[i].col, "AS240",
-                             "malformed source marker: macro name must be a "
-                             "quoted string, got '%s'",
-                             v[i].text);
-        }
-        const char *raw = marker_text(ex, &v[i]);
-        const bool  rep = raw[0] == '@';
-        if (rep) {
-            const char *p = raw + 1;
-            if (!*p) {
-                sbuf_free(&chain);
-                return exec_fail(ex, v[i].line, v[i].col, "AS240",
-                                 "malformed source marker: %%rep iteration "
-                                 "must be \"@<n>\" with n >= 1, got '%s'",
-                                 raw);
-            }
-            for (; *p; p++) {
-                if (*p < '0' || *p > '9') {
-                    sbuf_free(&chain);
-                    return exec_fail(ex, v[i].line, v[i].col, "AS240",
-                                     "malformed source marker: %%rep iteration "
-                                     "must be \"@<n>\" with n >= 1, got '%s'",
-                                     raw);
-                }
-            }
-            if (raw[1] == '0' && raw[2] == '\0') {
-                sbuf_free(&chain);
-                return exec_fail(ex, v[i].line, v[i].col, "AS240",
-                                 "malformed source marker: %%rep iteration "
-                                 "starts at 1, got '%s'",
-                                 raw);
-            }
-        } else {
-            in_macro = true;
-        }
-        if (shown == SRC_CHAIN_MAX) {
-            sbuf_puts(&chain, SRC_CHAIN_DOTS);
-            break;
-        }
-        if (shown++) {
-            sbuf_puts(&chain, " <- ");
-        }
-        sbuf_printf(&chain, rep ? "@%s" : "%%%s", raw + (rep ? 1 : 0));
-    }
-    const char *chain_text =
-        chain.len ? lang_pool_intern(ex->pool, chain.data, chain.len) : NULL;
-    sbuf_free(&chain);
-    lang_srcmap_push(&ex->ir->srcmap, s->line, (int)line,
-                     marker_text(ex, &v[3]), chain_text, in_macro);
-    return true;
+    const LangTok *t = bad_idx < s->u.raw.n ? &v[bad_idx] : &v[0];
+    bool ok = exec_fail(ex, t->line, t->col, "AS240", "%s",
+                        err.data ? err.data : "malformed source marker");
+    sbuf_free(&err);
+    return ok;
 }
 
 static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
@@ -2129,6 +2040,7 @@ bool lang_exec(const char *file, const LangModule *mod,
     ex.opt = opt;
     ex.pool = pool;
     ex.ir = out;
+    ex.own_srcmap = out->srcmap.n == 0;
     ex.max_depth = (opt && opt->max_depth > 0) ? opt->max_depth
                                                : TATUM_DEFAULT_MAX_DEPTH;
     ex.max_rep = (opt && opt->max_rep > 0) ? opt->max_rep

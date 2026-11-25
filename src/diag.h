@@ -123,6 +123,13 @@ void diag_reset(void);
 typedef void (*DiagTraceFn)(void *user);
 void diag_set_trace(DiagTraceFn fn, void *user);
 
+/* 位置重映射：诊断上报前把 (file, line, col) 就地换成源坐标（ADR-0095）。
+ * 只在 lang 阶段用——中间流带 `%line` 标记，诊断默认拿到的是中间流行号。
+ * 钩子**不必**修改全部三项：不映射就把原值留回去。线程局部，传 NULL 清除；
+ * `diag_reset()` 也会清除（库内连跑两次不会串味）。 */
+typedef void (*DiagRemapFn)(void *user, const char **file, int *line, int *col);
+void diag_set_remap(DiagRemapFn fn, void *user);
+
 /* 内存分配失败：经当前诊断上下文报告后以退出码 2 终止（不返回）。 */
 void diag_oom(void);
 

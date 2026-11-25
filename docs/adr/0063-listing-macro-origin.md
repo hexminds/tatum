@@ -1,10 +1,10 @@
 ---
 title: 清单标注宏展开来源（位置通道：`%line` 携带宏名）
 adr_id: ADR-0063
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-25
 source_of_truth: true
 ---
 
@@ -150,6 +150,12 @@ typedef struct TraceFrame {
 
 手写 `%line` 享受同样待遇（`%` 不是合法标识符字符，与既有语句不冲突），
 语义按「声明此后的源位置」定义，写进 `keywords.md`。
+
+> **补注（TC-131 / ADR-0095，2026-11-25）**：本决策当初只把表接到了清单、
+> 符号表与 xref，**诊断出口没查表**——默认前端报的行号都是中间流行号
+> （BUG-025）。ADR-0095 把表前移到 parse 之前并在 `diag` 的 `report()` 里
+> 查一次，诊断从此也报源坐标；`AS240` 的解析与文案同时收进
+> `lang_srcmark_parse()`。
 
 ### D5 清单呈现：行号列换成源行，宏体行尾标出来源
 

@@ -58,6 +58,13 @@ void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
 /* 目标 `.pp` 行对应的标记；没有（或表为空）返回 NULL。 */
 const LangSrcMark *lang_srcmap_find(const LangSrcMap *m, int pp_line);
 
+/* 按行扫一遍记号流，把 `%line` 标记建成位置表（ADR-0095 D2）。**必须在
+ * parse 之前调用**——parse 阶段的 `PA…` 诊断也要查这张表。标记独占一行，
+ * 所以取「同行、到换行或分号为止」的切口就够，不需要完整语句切分。遇到
+ * 形态不对的标记就**停止建表**（后面一行都不再映射），把报错留给执行器：
+ * `AS240` 只在那一处发。 */
+void lang_srcmap_build(const LangTokVec *tv, LangPool *pool, LangSrcMap *map);
+
 /* 追加一条语句并接管 toks 的所有权（n 为 0 时不追加，直接释放）。 */
 void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col);
 
@@ -65,6 +72,28 @@ void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col);
  * 它。要求该数组晚于 ir 释放（ADR-0038 D5）。 */
 void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line,
                         int col);
+
+/* 标记（`%line`）语句的解析状态（ADR-0095 D3）。判据只有这一份：建表
+ * 阶段（`lang_run`）与执行器（`lang_exec`）都走 `lang_srcmark_parse()`，
+ * 免得「表里没有、执行器认」这种漂移。 */
+typedef enum {
+    LANG_SRCMARK_NOT_MARKER = 0, /* 不是标记语句，调用方照常处理 */
+    LANG_SRCMARK_OK,             /* 解析成功，out 有效 */
+    LANG_SRCMARK_BAD             /* 是标记但形态不对，err 里有现成文案 */
+} LangSrcMarkStatus;
+
+/* 一条语句是否长得像标记（`%` + 标识符 `line`，大小写不敏感）。 */
+bool lang_srcmark_looks_like(const LangTok *v, size_t n);
+
+/* 解析一条标记语句，v/n 为**一条语句**的记号切片。
+ *
+ * 成功时把 `src_line`/`file`/`chain`/`in_macro` 写进 out（文本驻留 pool，
+ * `out->pp_line` 由调用方填）。失败（`LANG_SRCMARK_BAD`）时把
+ * `malformed source marker: …` 的**完整文案**写进 err、出错记号的下标写进
+ * `bad_idx`；两个出参都可为 NULL（只关心成败的调用方传 NULL）。 */
+LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
+                                     LangPool *pool, LangSrcMark *out,
+                                     size_t *bad_idx, SBuf *err);
 
 /* 渲染为规范化汇编文本：每条语句一行，记号之间以单个空格分隔。 */
 void lang_ir_render(const LangIr *ir, SBuf *out);

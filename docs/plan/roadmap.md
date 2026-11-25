@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.91
+version: 0.93
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -409,7 +409,7 @@ k 的位置，未改 EVEX 路径。
   会静默接受 `{k1}` 并编出非法编码）；512 位内存按 TFV 压缩 disp8
   （64 字节刻度）；EVEX 128/256 只能由高编号寄存器触发。
 - **门控不抄 NASM**：NASM 把 VEX.128 VAES 标成只要 `AVX`，
-  tatum 一律要求 `vaes`（只对齐字节，不对齐门控）。
+  Tatum 一律要求 `vaes`（只对齐字节，不对齐门控）。
 - **顺带修两处**：① 形状全中、只缺扩展时改报能力缺口（原先给
   「操作数必须是 xmm/ymm」，误导）；② Intel 型号行自 Westmere 起
   全缺 `aes`、VAES 型号缺 `vaes`（BUG-011），已补齐 17 + 7 个型号。
@@ -432,9 +432,9 @@ k 的位置，未改 EVEX 路径。
   每条两行 W0/W1，rm 统一写 `r32,r32/m32,r32` 这类含内存的类型词。
 - **四条易错事实**：两种操作数顺序并存（PDEP/PEXT/MULX 是 NDS，
   BZHI 一族是 NDS3）；NASM 给 MULX 标 `vex.ndd` 但 `*` 在第二操作数，
-  故 tatum 侧是 NDS；RORX 无 vvvv 且 imm8 是真值（`-1`→0xFF、
+  故 Tatum 侧是 NDS；RORX 无 vvvv 且 imm8 是真值（`-1`→0xFF、
   `256` 报错）；四条 NDS3 的 pp 全不相同（NP/F3/66/F2）。
-- **验证**：NASM 3.02 对拍 91 例 0 差异（含 4 条「tatum 更严」单侧
+- **验证**：NASM 3.02 对拍 91 例 0 差异（含 4 条「Tatum 更严」单侧
   断言）；iced-x86 1.22.0 解码 24 例全一致；10 个历史套件全 0 差异；
   `test_lang_asm` 6042→6204；Debug/Release ctest 均 215/215。细节见
   `design-insn-tables.md` §5。
@@ -470,7 +470,7 @@ k 的位置，未改 EVEX 路径。
   `emit_legacy_modrm` 增加 `mmx_rm` 分支。
 - **数据**：82 个形式 / 70 个助记符（形式 2022→2104、助记符 995→1010）。
   MMX 原始集用 `mmx`、SSE 追加的形式用 `sse`、SSE2 追加的用 `sse2`。
-- **验证**：NASM 3.02 对拍 188 例 0 差异（含 3 条「tatum 更严」与
+- **验证**：NASM 3.02 对拍 188 例 0 差异（含 3 条「Tatum 更严」与
   16 条门控）；iced-x86 1.22.0 解码 25 例全一致；13 个历史套件
   1500 例零回归；`test_lang_asm` 6292→6410；Debug/Release ctest 均
   215/215。细节见 `design-insn-tables.md` §5。
@@ -584,7 +584,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   **第一批已落地**（TC-063，2026-11-20）：传统映射（kind 1/2/3/4/5/7/8/9/10）
   + 手写分派族（字符串、`in`/`out`、`0F 00`/`0F 01` 描述符组）全部可解，
   两个出口 `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用同一渲染函数。判据是
-  「反汇编文本能被 tatum 重新汇编出相同字节」——单测 522 项断言 + golden
+  「反汇编文本能被 Tatum 重新汇编出相同字节」——单测 522 项断言 + golden
   逐语句往返 67 条全绿。**第二批之一 VEX 已落地**（TC-064，2026-11-20）：
   `C5`/`C4` 前缀、`role` 四种（NDS/NDD/NDS3/无 vvvv）、`/s`、`L0`/`L1`/
   `L_AUTO`、`ib`、`W` 严格比对；单测增至 737 项，全量扫描 `test_lang_asm`
@@ -697,13 +697,15 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
   - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为
     验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）
-    仍未做，是持续项里唯一没动过的那一半。
+    仍未做，是持续项里唯一没动过的那一半。2026-11-25 复核：本机做不了
+    （`wsl.exe` 在安全策略黑名单里、无 docker、无远程 Linux 主机），要动得先
+    有环境，届时按「CMake 补 POSIX 分支 + golden 逐字节相同」立卡。
   - **诊断质量已收口**（TC-073…084，ADR-0056 `0.2` + 0057 / 0058 / 0059）：码空间
     `<两字母前缀><三位序号>` 全量落地，**442 个码 / 641 个调用点全部带码**、
     11 个前缀都有实例、无码输出路径已删除；`warning`/`note` 可按码或前缀抑制
     （`error` 不可抑制，`--show-suppressed` 按命中的码末尾统计），`--disasm` 与
     `tatum-dbg` 各自有前缀与 sink。诊断体系**无已知待办**；按文件抑制**维持不做**
-    ——tatum 一次只编一个文件，抑制本来就是单文件粒度。2026-11-22 补了两条
+    ——Tatum 一次只编一个文件，抑制本来就是单文件粒度。2026-11-22 补了两条
     （ADR-0068）：收窄点的 `--number-overflow` 两档（新码 `AS241`，warning 级、
     可抑制）与字符常量转义口径统一（新码 `EX055`），码空间 440 → 442、
     调用点 635 → 641。
@@ -714,8 +716,15 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     反汇编 ×2，`%rep` 上限内 9.9 MB）；**UBSan 已补**（clang-cl 验证树 +
     `-fsanitize-trap=undefined` 陷阱模式，全量 262 用例零触发，代价是无源码行
     定位）。**仍缺**：libFuzzer 的覆盖率引导（**运行时是有的**——clang 与 MSVC
-    都带 `clang_rt.fuzzer*`，缺的是进程内 harness）、泄漏检测（Windows 版 ASan
+    都带 `clang_rt.fuzzer*`，缺的是进程内 harness；2026-11-25 复核：`~/tools/llvm/c` 里
+    `clang_rt.fuzzer{,_no_main}-x86_64.lib` 齐备，harness 用
+    `tmpfile()` 喂 `run_pipeline` 即可）、泄漏检测（Windows 版 ASan
     无 LSan）。
+  - **诊断位置（TC-131 / ADR-0095，2026-11-25）**：默认前端的 lang 阶段诊断
+    从此报源坐标（`AS…`/`PA…`/`EX…` 全部），`%include` 内的错误报被包含文件。
+    两条 gap 登记在案：`LX…`（词法在位置表建好之前跑）与 NASM 那条
+    「`… from macro 'x' defined here`」附注（Tatum 的链里没有定义位置，
+    ADR-0095 D5）。
   - **性能**：反汇编四档经 TC-087…090（定位）→ TC-097（归因）→ **TC-098 /
     ADR-0066 收口**：roundtrip **11.3 MB/s** / known-repeat **21.4** /
     random **8.5** / prefix-dense **123.1**，行/秒 3.47–5.59 M（改前

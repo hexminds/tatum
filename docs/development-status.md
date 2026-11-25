@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.01
+version: 2.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -57,7 +57,7 @@ P12 反汇编器一项展望**，启动前须先补设计文档再立 ADR。此�
 新增 `src/lang_disasm.c`，与汇编器共用 `tools/insns.dat` 而不另立解码表，
 传统映射（GPR/FIXED/分支/SSE/x87/MOFFS/远指针/ENTER/3DNow!）加三个手写
 分派族的镜像（字符串、`in`/`out`、`0F 00`/`0F 01` 描述符组）全部可解；
-判据是「反汇编文本能被 tatum 重新汇编出相同字节」。两个出口落地：
+判据是「反汇编文本能被 Tatum 重新汇编出相同字节」。两个出口落地：
 `tatum --disasm <file.bin>`（`--disasm-bits`/`--base`）与 `tatum-dbg` 的
 `U [addr [n]]`，共用同一个渲染函数。VEX/EVEX（kind 0/6）按 ADR-0053 D7
 留给第二批。**第二批之一 VEX 已由 TC-064 落地**：`C5`/`C4` 前缀、`role`
@@ -78,7 +78,7 @@ P12 反汇编器一项展望**，启动前须先补设计文档再立 ADR。此�
 切字节，长指令被截断），新口径 4622 条语句里成功 2692、失败 12；单测
 1019 → **1455** 项。
 8086 目标已「可产出 8KB ROM」：IBM 5150 BIOS 全量
-移植的 tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
+移植的 Tatum 产物 8123 字节，一次装进 8KB；`cpu 8086` 的编码边界随
 G6 收口——8086 侧对拍矩阵的 `len` 与 `nasm_err` 两类缺口已归零。
 80386 侧按 ADR-0020 §1.1 分五段推进，**五段全部落地**：S1（32 位操作数
 尺寸）、S2（386 新增指令）、S3（控制/调试/测试寄存器）、S4（32 位地址）
@@ -281,7 +281,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    OBJECT），`-f win64` 只接受 `function`。验证：`test_lang_obj`
    391 → **427** 项（断言 `st_info` 字节与 COFF `Type`）；
    `coff_struct.py` 的全局符号比较加入 `Type` 并新增第 4 个用例
-   （两侧源不同：tatum 写 `type f function`，NASM 只能写
+   （两侧源不同：Tatum 写 `type f function`，NASM 只能写
    `global f:function`）；ELF 侧走人工脚本
    `tests/manual/check_elf64_cross.py --nasm-src`，符号类型列零差异
    （只剩 `.data` 对齐、`.file` 符号、`PLT32` vs `PC32` 三项既有差异）。
@@ -510,6 +510,23 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+93. **2026-11-25 诊断位置的源映射（TC-131 / ADR-0095，修 BUG-025）**：
+    默认前端 `asm` 的中间流每行语句前插一行 `%line`，lang 侧只把标记收进
+    `LangSrcMap` 给清单/符号表/xref 用，诊断出口直接印中间流行号——于是
+    行号约 2× 源行，`%include` 里的错误还报成主文件（实测：3 行源报
+    `:6:1`、`%include` 内报 `t.asm:2:1`）。`AS…` 257 码 / `PA…` 23 码 /
+    `EX…` 全部受影响。修法是 diag 的 `report()` 加一个线程局部位置重映射
+    钩子（照抄 `diag_set_trace()`，**400+ 调用点零改动**），并把位置表
+    **从 exec 前移到 parse 之前**（按行扫记号建表），否则 `PA…` 修不到。
+    标记解析收进 `lang_srcmark_parse()` 一处（`AS240` 八条文案逐字不变），
+    `in_macro` 为真时列号置 0（主位置落在调用行，与 NASM 主位置一致）。
+    `lang_exec()` 保留兜底建表（表为空才建），保住「产出的 IR 总带位置表」
+    这条契约。诊断调用点 **801 → 793**（8 条 `exec_fail` 折成 1 条）、
+    ADR **94 → 95**、受控文档 **148 → 149**、ID 引用 **2871 → 2899**、
+    `unit_tests.py` **293 → 303**（新增 10 例，其中 6 例在旧实现上全红）。
+    CTest 仍 **280**；语法矩阵 117（95 same / 2 gap / 0 diff）、宏矩阵 186
+    （183 same）、语料 71/71。两条 gap 登记：`LX…` 与「宏定义处附注」。
+
 92. **2026-11-25 Mach-O `%pragma macho subsections_via_symbols`（TC-130 / ADR-0094）**：
     ADR-0074 §4.2 的最后一条实质缺口。实测发现这个 pragma 有**两个**效果：
     头 flags 置 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），以及关闭 NASM 的
@@ -554,7 +571,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     （95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same）、语料 71/71。
 89. **2026-11-24 NASM `-O` 优化级别开关（TC-127 / ADR-0091）**：
     新增 CLI `-O<level>`（纯短选项，无长选项别名，避免 `--o` 的唯一
-    前缀歧义）。tatum 只有一档择优，字节上等价 NASM `-O2` 及以上，故
+    前缀歧义）。Tatum 只有一档择优，字节上等价 NASM `-O2` 及以上，故
     `level >= 2`（含 `-O2`/`-O3`/`-O10`/`-Ox`、前导零、`+` 号与溢出的
     十进制值）接受且**不改变产物**；`-O0`/`-O1` 与非数字取值（含大写
     `X`）报新码 `CL022`、退出码 2——NASM 在 `-O0`/`-O1` 下编码不同，
@@ -657,7 +674,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     零填充、空节与 nobits 不写文件，`org` 是对齐基准而非文件前缀；预建空
     `.text` 决定 `.data` 先写时的输出顺序。实现只在 `--syntax=nasm -f bin`
     下启用：节默认对齐 4、显式 `align=` 生效、`.bss` 为 nobits；`LangObj`
-    带布局标志与 `org_base`，bin writer 按节对齐写零填充，tatum 方言仍紧排。
+    带布局标志与 `org_base`，bin writer 按节对齐写零填充，Tatum 方言仍紧排。
     语法矩阵 **67 条 52 same / 1 diff / 5 gap** → **73 条 59 same / 0 diff /
     5 gap**（新增显式对齐、节序、`org`、空节、`.bss` 正例），宏矩阵与语料
     不退化。ADR **81 → 82**，诊断码仍 479 / 754。
@@ -669,7 +686,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     `usable/using` 与 `%is*()` 四形态；没有 `%use` 时不谎报能力。`floatize`
     出整数位模式，`ilog2` 四种非 2 幂口径按包源码复现；MASM `ptr`/`flat`
     只在包加载后改写。落地中补了三处前置缺口：相邻 `%[...]` 先粘贴再展开、
-    `$`/`$$` 按 `TK_IDENT` 文本替换（`$$` = 0）、`..@N.name` 在 tatum 方言也
+    `$`/`$$` 按 `TK_IDENT` 文本替换（`$$` = 0）、`..@N.name` 在 Tatum 方言也
     整体扫描；`%defalias` 跟随目标，`%ifdef` 不再把目标缺失的别名算作已定义。
     矩阵 **176 条 166 same / 0 diff / 8 gap / 2 nasm_err** → **186 条
     183 same / 0 diff / 0 gap / 3 nasm_err**（7.x 14/14；新增 10 条用例，
@@ -709,9 +726,9 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     `%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类
     （`CA_DIR`/`CA_FILE`，带 `%elif` 变体），`%isdirective`/`%isndirective`/
     `%isfile`/`%isnfile` 四个函数复用同一求值器。**`%ifdirective` 回答的是
-    tatum 自己的能力**：两张名字表分别与 `pp_directive_depth()`、`asm_body()`
+    Tatum 自己的能力**：两张名字表分别与 `pp_directive_depth()`、`asm_body()`
     的分派链同步，只看第一个记号、引号串先解码；与 NASM 的差异（`align`/
-    `struc` 族 tatum 1 nasm 0，`dt`/`incbin`/`%use` tatum 0 nasm 1）逐条列出。
+    `struc` 族 Tatum 1 nasm 0，`dt`/`incbin`/`%use` Tatum 0 nasm 1）逐条列出。
     `%note` 只进预处理清单；`%pragma` 的未知命名空间/未知键**一律静默**
     （手册明确「不是错误」），实现 `ignore`、`preproc sane_empty_expansion`、
     `limit`（0 = 不限制）；`%line` 只改报告、作用域按文件、`%include` 还原；
@@ -776,7 +793,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     形参的单行宏是**一个空实参**、`%strcat` 逗号可选。
     **破坏性两处**：`%substr` 改 NASM 口径（缺省长度 1、start ≤ 0 当 1、
     越界空串、负长度到 `len+n`、长度必须跟在逗号后）；`PP063`–`PP065`
-    由 error 降为 **warning**（NASM 对这三种退化输入静默，tatum 保留告警，
+    由 error 降为 **warning**（NASM 对这三种退化输入静默，Tatum 保留告警，
     属严格侧偏离），新增 `PP076`（`%[...]` 未闭合）。
     矩阵 **130 条 38 same / 18 diff / 73 gap** → **136 条 63 same / 13 diff /
     59 gap / 1 nasm_err**（新增 6 条用例钉住新口径，`EXPECT` 删掉 19 条）；
@@ -1056,7 +1073,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     发布（`/MT` 与 `/MD` 两条路都实测过），MSVC 侧也**没有** ubsan 库。
     于是改用**陷阱模式**（`-fsanitize=undefined -fsanitize-trap=undefined`）：
     零运行时、与 `/MT` 共存、UB 命中即 `ud1` 非法指令（`0xC000001D`）。
-    插桩证据：tatum 二进制 `ud1` **803 个**（常规树 0），UBSan 树
+    插桩证据：Tatum 二进制 `ud1` **803 个**（常规树 0），UBSan 树
     **262/262 零触发**。`TATUM_SANITIZE` 扩为 `OFF`/`address`/`undefined`
     并按编译器 ID 守卫，顺带**收紧**了原 `if(MSVC)`——clang-cl 也满足它，
     会静默走进 ASan 分支且把运行时目录算错。libFuzzer 的**运行时其实存在**
@@ -1208,10 +1225,10 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 52. **2026-11-21 数据伪指令的值域口径写进规范（`db` 溢出是错误，不是截断）**：
     起因是外部报告「`%assign ch 'ab'` + `db ch` 的结果和 NASM 不同」。查下来
     **差异只有一处**：`%assign` 把 `'ab'` 折成 `0x6261`（与 NASM 逐位相同），
-    之后 `db` 装不下时 tatum 报 `AS023` 拒收、NASM 给 `byte exceeds bounds`
+    之后 `db` 装不下时 Tatum 报 `AS023` 拒收、NASM 给 `byte exceeds bounds`
     警告后截成 `61`。`dw`/`dd`/`dq` 三档与 `0x6261` 逐字节一致；字符串矩阵
     （含 `dw 'abc'` 补零、`dq 'abcdefghi'` 补到 16 字节、`db 1,'ab',3`）
-    **22 组全部相同**。这是 tatum 贯穿全局的口径（FR-72「立即数不做静默
+    **22 组全部相同**。这是 Tatum 贯穿全局的口径（FR-72「立即数不做静默
     截断」、`design-insn-tables.md` 两处），不是数据伪指令的孤例，故**行为
     不动**。补的是规范与断言：`syntax` §9.7 新增两条（四种宽度的精确值域
     `-128..255`/`-32768..65535`/`-2147483648..4294967295`/`dq` 不检查、
@@ -1354,7 +1371,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 43. **2026-11-21 抑制的自查通道（TC-084 / ADR-0059）**：复审 ADR-0057 §6 的
     两个触发条件，结论一个「不做」一个「做小」。**按文件抑制维持不做**——
-    补上的关键事实是 tatum 一次只编一个输入文件，`--suppress` 本来就是单文件
+    补上的关键事实是 Tatum 一次只编一个输入文件，`--suppress` 本来就是单文件
     粒度，加路径 glob 只会引入「相对谁/大小写/`-` 怎么算」一类新 bug；
     **`--show-suppressed` 落地为末尾一条统计**：
     `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`。
@@ -1491,7 +1508,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     输入文件）与 `IO007`（建不了临时文件）。码表 106 → **182**，覆盖率
     180/586（30.7%）→ **289/586（49.3%）**；未打码前缀只剩 `AS`（297）、
     `DS`、`DB`。两处需要留档的判断：① `%error`/`%warning` 是脚本自己发的
-    消息，也给码（`PP071`/`PP072`），让 CI 能区分「脚本主动报」与「tatum
+    消息，也给码（`PP071`/`PP072`），让 CI 能区分「脚本主动报」与「Tatum
     发现」；② `test_fail_location` 的正则从 `error: ` 改成钉住 `error[PP070]`，
     位置、码、消息三处任一回退都会红——这是本批唯一被改动语义的既有断言。
     验证：Debug/Release 各 **249/249**；`diag_codes --check`
@@ -1708,7 +1725,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 22. **2026-11-20 反汇编器第一批（TC-063 / ADR-0053）**：新增 `src/lang_disasm.{h,c}`
     ——反汇编器的**唯一数据源就是 `tools/insns.dat`**（ADR-0053 D1），不另立
     解码表；按 (class, map, opc) 建候选索引、桶内保持表序当优先级，命中后按
-    `kind` 分派渲染。判据是**往返**：输出文本必须能被 tatum 重新汇编出相同
+    `kind` 分派渲染。判据是**往返**：输出文本必须能被 Tatum 重新汇编出相同
     字节（ADR-0053 D3），源语言表达不了的编码（64 位 RIP 相对、`tatum` 产不
     出的 MOFFS-64）显式标记或退化成 `db`，绝不静默跳过。索引改成「(形式, 桶)
     → 一条边」而不是「形式 → 链指针」——`90/r` 一类的 `/o` 形式低 3 位是寄存器
@@ -2083,7 +2100,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    `cpu_feat_name` 报。寄存器 184 → **204**、形式 2252 → **2262**、
    类型词 77 → **80**、助记符 1056 不变。验证：`test_lang_asm`
    7538 → **7586**；53 条写法 × `bits 16`/`bits 64` 逐例独立目录与
-   NASM 3.02 对拍，只有 `mov eax, tr0` 一处是**刻意**不同（tatum 拒、
+   NASM 3.02 对拍，只有 `mov eax, tr0` 一处是**刻意**不同（Tatum 拒、
    NASM 编 `0F 24 C0`）；`nasm_diff`（303 例）与 `iced_check`（276 例）
    零 mismatch；完整 Debug/Release ctest 232/232。**80386 只剩
    S4（32 位地址）/S5（`bits 32`）两段**。
@@ -2162,7 +2179,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    「已知不覆盖」据此收窄到只剩 `bits 32`。形式 2213 → 2214、
    助记符 1042 → 1043。验证：`test_lang_asm` 7280 → 7312；
    `nasm_diff`（303 例）与 `iced_check`（276 例）零 mismatch——186+
-   指令的正例不进矩阵（NASM 的 CPU 名是 `186`，与 tatum 的 `80186`
+   指令的正例不进矩阵（NASM 的 CPU 名是 `186`，与 Tatum 的 `80186`
    不同名，同一份源码无法两侧对拍，`leave` 同此处置）；完整
    Debug/Release ctest 232/232。
 41. **2026-11-18 `8C`/`8E` 的操作数宽度语义（TC-018 / ADR-0018，BUG-019）**：
@@ -2266,7 +2283,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 47. **2026-11-18 隐含内存访问指令的段前缀词（TC-012 / ADR-0013）**：
    `xlat`/`lods*`/`movs*`/`cmps*` 的内存操作数由指令**隐含**，源码里没有
-   方括号可挂段超越，此前 `XLAT CS:表` 这类写法在 tatum 无法表达。新增
+   方括号可挂段超越，此前 `XLAT CS:表` 这类写法在 Tatum 无法表达。新增
    **段前缀词**（与 `rep`/`lock` 同层、同语句）：`cs xlatb` → `2E D7`、
    `es xlatb` → `26 D7`、`ss lodsb` → `36 AC`、`cs movsb` → `2E A4`、
    `cs movsd` → `2E 66 A5`（段前缀仍在 `0x66` 之前，与 NASM 一致）。
@@ -2480,7 +2497,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    `80186`/`80188`/`80286` 可用。**一处实测纠错**：`[bp+si]`/`[bp+di]`
    的 `mod=00` 合法（只有 `[bp]` 单寄存器被 disp16 占用），首轮按
    「bp 参与就要位移」写错，被 NASM 对拍抓到。NASM 3.02 `[BITS 16]`
-   逐条对拍 122 例（114 例字节完全相同，7 例为 tatum 统一采用通用
+   逐条对拍 122 例（114 例字节完全相同，7 例为 Tatum 统一采用通用
    形式、1 例为不支持 `short` 关键字），`test_lang_asm` 6410→**6504**，
    Debug/Release ctest 均 **215/215**。
 61. **2026-11-18 E 手写编码器迁移评估（P8 计划内最后一项，仅文档）**：结论是**三类都暂不迁移**。E1 `in`/`out` 有生成器级硬阻断——`/n` GPR 形式只接受 `void` 或单个 `imm`（`out` 的端口立即数在第一位，而引擎硬编 `imm_idx = nops-1`），且 `in ax, dx` 需要**强制** `66`，规格只有抑制开关 `N66`。E2 描述符指令可用 `r16/m16` + `GPR.N66` 复现字节（`smsw` 需拆两行、`sgdt` 用 `m` 会放宽显式宽度），E3 字符串可用 20 个 `FIXED` 行（空表行须排在同名 SSE 形式之后），但两者的诊断文案都会从手写定制措辞退化为通用「operand N of 'x' must be …」，与「迁移必须保证诊断不变」的前提冲突；共同成本在诊断质量而非编码。证据用生成器 `parse()` 直接喂候选行验过（`temp/e/probe_e.py`）。**顺带发现 BUG-012**：`sldt ax`/`str ax`/`smsw ax` 不发 `66`，与各自的 32 位写法编出同一串字节（iced 解码为 `sldt eax`），已登记待决策。纯文档，无代码改动，Doc 门禁通过。
@@ -2519,7 +2536,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    一个非立即数」前移一位，只改 vvvv 会编出「vvvv 保留、rm=第三操作
    数」的错字节且不报错。四条易错事实：两种操作数顺序并存（PDEP/
    PEXT/MULX 是 NDS，BZHI 一族是 NDS3）；NASM 给 MULX 标 `vex.ndd`
-   但 `*` 在第二操作数，故 tatum 侧是 NDS；RORX 无 vvvv 且 imm8 是
+   但 `*` 在第二操作数，故 Tatum 侧是 NDS；RORX 无 vvvv 且 imm8 是
    真值（`-1` 编成 0xFF、`256` 报错）；四条 NDS3 的 pp 全不相同
    （NP/F3/66/F2）。八条都没有 16 位形式，vvvv 位置只收寄存器。
    NASM 3.02 对拍 91 例 0 差异、iced-x86 1.22.0 解码 24 例全一致，
@@ -2535,7 +2552,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    permitted、iced 报不支持 opmask，数据行标 `NM`）；512 位内存源按
    **TFV** 压缩 disp8（64 字节刻度）；EVEX 128/256 只能由 xmm16–31
    触发。**门控不抄 NASM**：NASM 把 VEX.128 VAES 标成只要 AVX，
-   tatum 一律要求 `vaes`。为表达「AVX ∧ AES」，`cpus.dat` 的 `parent`
+   Tatum 一律要求 `vaes`。为表达「AVX ∧ AES」，`cpus.dat` 的 `parent`
    支持逗号（`vaes` = `avx,aes`，DAG 闭包）、`insns.dat` 的 `feat`
    支持 `a+b`（位与），`cpu` 语法不变。顺带修两处：形状全中只缺扩展
    时改报能力缺口（原先给误导性的「操作数必须是 xmm/ymm」）；Intel
@@ -2885,16 +2902,16 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | 64 位操作数的立即数长度择优 | **已实施**（TC-033 / ADR-0032 D1）：非负且 ≤ `0xFFFFFFFF` 走零扩展短形式 `B8+r id`，负数走 `C7/iz`，超界走 `B8/io`。仍不做的是内存目的（`C7 /0` 已是唯一编码） | 收口 |
 | `prefetchw`/`prefetchwt1` 的门控过宽 | **已由 TC-050 / ADR-0044 收口**：新增正交键 `prefetchw`（`CPUID.80000001H:ECX[8]`，AMD K6-2 起 14 个型号 + Intel Broadwell 起 12 个型号补键）与 `prefetchwt1`（`CPUID.(EAX=7,ECX=0):ECX[0]`），后者另加 `knl` 型号行承载（否则这条指令谁也编不出来）；`cpu sse`/`cpu haswell` 不再放行 `prefetchw`、`cpu icelake` 不放行 `prefetchwt1`，属**故意的收紧** | 收口 |
 | GFNI 一族（`vgf2p8affineqb`/`vgf2p8mulb` 等）未登记 | 不在 TC-044 建立的缺口清单内（清单是按当时的候选写法量的），属独立扩展 | 需要时单独一批，纯数据行 |
-| 3DNow! 的 `pmulhrw` 只有 iced 验证 | **已有第二基线**（2026-11-20 复核）：NASM 3.02 是把这条编码登记成 `pmulhrwa`（AMD 版）、删了 `pmulhrw` 词条，`0F 0F /r B7` 的字节与 tatum 逐字节一致；助记符名仍按 AMD APM Vol 3 取 `pmulhrw` | 收口（ADR-0043 D6 补记、`comparison/nasm-gap-analysis` §7.1） |
+| 3DNow! 的 `pmulhrw` 只有 iced 验证 | **已有第二基线**（2026-11-20 复核）：NASM 3.02 是把这条编码登记成 `pmulhrwa`（AMD 版）、删了 `pmulhrw` 词条，`0F 0F /r B7` 的字节与 Tatum 逐字节一致；助记符名仍按 AMD APM Vol 3 取 `pmulhrw` | 收口（ADR-0043 D6 补记、`comparison/nasm-gap-analysis` §7.1） |
 | `vmovq` 的编码长度不择优 | **已由 TC-044 / ADR-0042 收口**：VEX 部分拆成五行，内存形式改走 `WIG`（VEX2），与 NASM 逐字节一致，语料 30 条字节差归零 | 收口 |
 | `vmovq` 的 **EVEX** 侧仍把 GPR 与内存合成一处 | `xmm16+` 或带掩码时走 EVEX 的 `r64/m64` 行，内存形式用 `W1` 而 SDM 写 `WIG`；**长度无差**（EVEX 前缀固定 4 字节），只差 W 位，语义相同 | TC-044 / ADR-0042 D4 明确不做；要做需另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例 |
 | 全量 ctest 偶发遗留 `tests/golden/_temp_*.tmp` | **已由 `b3bc2c4` 硬化**：现象是单轮最多 43 个、累计 264 个，但无法确定性复现（串行/并行/Debug/Release/直跑/both 共 7 次全为 0），判定为 Windows 上句柄未完全释放导致的瞬态 `unlink` 失败。现在清理改为「重试 + 不抛」，并在 golden 类进出各清扫一次（扫到内容会打印 `[清扫] N 个`）；同一提交另修掉「`--tatum` 指向不存在路径时静默回落到旧构建树」的假失败。**2026-11-21 复现一次**：进入本轮时积了 43 个，`unit_python` 因宿主的批量删除闸（阈值 50/次调用）连删不动而失败两次，手工清掉 37 个后立即恢复——**是环境不是回归**，判据看的是 `SAFE_DELETE_BULK_CONFIRM_REQUIRED` 这行，不是断言失败 | 收口（环境性，见 `09-operations.md` §3） |
 | 内存安全验证只补齐一半 | ASan + 变异 fuzz 已落地（TC-072 / ADR-0055）：`build-asan/` 独立树 + CTest `fuzz_smoke`，**两条出口都覆盖**（TC-085 / ADR-0055 D8：汇编 2/3、反汇编 1/3）。**压力基线已补**（TC-086 / `08-security-privacy.md` §2.1：源文本 ×19、反汇编 ×2、`%rep` 上限内 9.9 MB），但它给的是**数字不是上限**——文件大小与行长仍无硬上限。**仍缺** UBSan、libFuzzer 的覆盖率反馈、结构化变异；**泄漏检测做不了**（Windows 版 ASan 无 LSan）。2026-11-21 复验：3000 轮 fuzz（`disasm=1030`）与 ASan 树全量 262/262 零发现 | 复审触发条件见 ADR-0055 §6 与 `08-security-privacy.md` §9 第 7 条；补齐 UBSan/fuzz 时同步 `08-security-privacy.md` §2/§8 与 `testing.md` §1.1 |
-| `tatum-dbg` 的 `U`（反汇编）有少数编码刻意不认 | 传统映射、VEX（`C4`/`C5`）与 EVEX（`62`）三批已全部可解，首批的 131 条缺陷由 TC-066 清口；全量往返仍不一致的 **12 条**全是文本表达力边界：立即数择优 7（长 `i32` 形式被重编成短的 `imm8` 形式）、`rip-rel` 4、cpu 门控二义 1（`vfmadd132ss`）；另有三类刻意不认：`WIG` 带 `W1`、tatum 产不出的 MOFFS-64、数据表里没有的形式。理由见 `design-disassembler.md` §8/§8.1 | 表达力边界，不再是待做项 |
+| `tatum-dbg` 的 `U`（反汇编）有少数编码刻意不认 | 传统映射、VEX（`C4`/`C5`）与 EVEX（`62`）三批已全部可解，首批的 131 条缺陷由 TC-066 清口；全量往返仍不一致的 **12 条**全是文本表达力边界：立即数择优 7（长 `i32` 形式被重编成短的 `imm8` 形式）、`rip-rel` 4、cpu 门控二义 1（`vfmadd132ss`）；另有三类刻意不认：`WIG` 带 `W1`、Tatum 产不出的 MOFFS-64、数据表里没有的形式。理由见 `design-disassembler.md` §8/§8.1 | 表达力边界，不再是待做项 |
 | `extrq`/`insertq` 的 imm8 长度语义（≤64）不校验 | 与 NASM 一致（两侧都不校验），编码期只按 imm8 值域拦到 255 | 行为已定，文档已注明 |
 | `cpu sse2` 单独编不出 MMX 原始集 | `cpus.dat` 的 `mmx` 是独立键（父级 `-`，不在 sse 台阶上），故 `paddb mm0, mm1` 需要 `cpu mmx` 或含该位的型号（`core2`/`haswell`/`zen4`）；本批未改这条既有 `cpu` 语义 | 行为已定，`syntax` §9.7 已注明 |
 | gather/scatter 的掩码可省略 | 与 NASM 一致（省略时 `EVEX.aaa=0`），SDM 视为非法编码；取字节一致优先，已在 `syntax` §9.7 注明 | 行为已定 |
-| FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
+| FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，Tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
 | NASM 方言未支持项 | `%pragma`，`..gotoff`/`..got`/`..plt`/`..sym` 一族 `wrt` 修饰，对象格式 ELF bind/visibility 与 Mach-O `private_extern`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 为登记偏离；对象格式 `global sym:type` 已由 TC-125、`wrt ..gotpc` 已由 TC-126、`-O` 已由 TC-127 落地（GOTPC 的窄字段按 ADR-0090 D6 有意拒收，`-O0`/`-O1` 按 ADR-0091 D2 拒收）；`db`/`dw` 浮点中点值已由 TC-124 对齐；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | 3 行的源报第 6 行：流水线恒开 `%line` 标记，`LangSrcMap` 只给清单用、诊断路径不查表。不影响产物与退出码 | 修复要动诊断出口（`file`/`line`/`chain` 三者都换）并复核全量 golden，单独开卡 |
 | 词法 DFA 计划 4 条 deferred minors | 见计划文档末尾「实施记录」 | 择机修复 |

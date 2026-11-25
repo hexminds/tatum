@@ -1,9 +1,12 @@
 #include "lang_ir.h"
 
+#include "compat.h"
 #include "diag.h"
 #include "lang_ast.h"
 
+#include <limits.h>
 #include <stdlib.h>
+#include <string.h>
 
 void lang_ir_init(LangIr *ir) {
     ir->v = NULL;
@@ -106,4 +109,192 @@ void lang_ir_render(const LangIr *ir, SBuf *out) {
         }
         sbuf_putc(out, '\n');
     }
+}
+
+void lang_srcmap_build(const LangTokVec *tv, LangPool *pool,
+                       LangSrcMap *map) {
+    size_t i = 0;
+    while (i < tv->n) {
+        const LangTok *t = &tv->v[i];
+        if (t->kind == LANG_TOK_NEWLINE || t->kind == LANG_TOK_SEMI) {
+            i++;
+            continue;
+        }
+        if (t->kind != LANG_TOK_PUNCT || strcmp(t->text, "%") != 0) {
+            i++;
+            continue;
+        }
+        /* 标记独占一行（pp 写出来的形态）：取「同行、到换行/分号为止」的
+         * 切口。链深上限是 8，所以一行不超过十几个记号。 */
+        size_t j = i;
+        while (j < tv->n && tv->v[j].line == t->line &&
+               tv->v[j].kind != LANG_TOK_NEWLINE &&
+               tv->v[j].kind != LANG_TOK_SEMI) {
+            j++;
+        }
+        LangSrcMark       mk;
+        LangSrcMarkStatus st =
+            lang_srcmark_parse(&tv->v[i], j - i, pool, &mk, NULL, NULL);
+        if (st == LANG_SRCMARK_BAD) {
+            return; /* 停止建表：报错由执行器的 AS240 负责（ADR-0095 D3） */
+        }
+        if (st == LANG_SRCMARK_OK) {
+            mk.pp_line = t->line;
+            lang_srcmap_push(map, mk.pp_line, mk.src_line, mk.file, mk.chain,
+                             mk.in_macro);
+        }
+        i = j;
+    }
+}
+
+/* ---------------------------------------------------------------- 位置标记
+ * `%line <行> "<文件>" ["<宏>"|"@<轮次>"…]` 的解析（ADR-0063 D4 / ADR-0095
+ * D3）。判据只有这一份：建表阶段与执行器共用，文案也只写一次，执行器只
+ * 负责把 `LANG_SRCMARK_BAD` 翻成 `AS240`。 */
+
+/* 链深上限：与 preproc 的 MARK_CHAIN_MAX 一致。标记里已经被截断过，这里是
+ * 防御性的第二次截断（手写标记可能超长）。 */
+#define SRC_CHAIN_MAX 8
+#define SRC_CHAIN_DOTS " <- ..."
+
+bool lang_srcmark_looks_like(const LangTok *v, size_t n) {
+    return n >= 2 && v[0].kind == LANG_TOK_PUNCT &&
+           strcmp(v[0].text, "%") == 0 && v[1].kind == LANG_TOK_IDENT &&
+           strcasecmp(v[1].text, "line") == 0;
+}
+
+/* 标记里的字符串：剥外层引号后驻留。preproc 写的是原样路径、不做转义，
+ * 这里也不解转义——两边保持对称，写进去什么就读回什么。 */
+static const char *marker_text(LangPool *pool, const LangTok *t) {
+    const char *s = t->text;
+    size_t      n = strlen(s);
+    if (n >= 2 && s[0] == '"' && s[n - 1] == '"') {
+        return lang_pool_intern(pool, s + 1, n - 2);
+    }
+    return lang_pool_intern(pool, s, n);
+}
+
+static LangSrcMarkStatus bad(SBuf *err, size_t idx, size_t *bad_idx,
+                             const char *fmt, const char *arg) {
+    if (bad_idx) {
+        *bad_idx = idx;
+    }
+    if (err) {
+        if (arg) {
+            sbuf_printf(err, fmt, arg);
+        } else {
+            sbuf_printf(err, "%s", fmt);
+        }
+    }
+    return LANG_SRCMARK_BAD;
+}
+
+LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
+                                     LangPool *pool, LangSrcMark *out,
+                                     size_t *bad_idx, SBuf *err) {
+    if (!lang_srcmark_looks_like(v, n)) {
+        return LANG_SRCMARK_NOT_MARKER;
+    }
+    if (n < 4) {
+        return bad(err, 0, bad_idx,
+                   "malformed source marker: expected "
+                   "%line <line> \"<file>\" [\"<macro>\"...]", NULL);
+    }
+    const char *num = v[2].text;
+    long        line = 0;
+    for (const char *p = num; *p; p++) {
+        if (*p < '0' || *p > '9') {
+            return bad(err, 2, bad_idx,
+                       "malformed source marker: line number must be "
+                       "decimal, got '%s'", num);
+        }
+        line = line * 10 + (*p - '0');
+        if (line > INT_MAX) {
+            return bad(err, 2, bad_idx,
+                       "malformed source marker: line number out of "
+                       "range, got '%s'", num);
+        }
+    }
+    if (line <= 0) {
+        return bad(err, 2, bad_idx,
+                   "malformed source marker: line numbers start at 1, "
+                   "got '%s'", num);
+    }
+    if (v[3].kind != LANG_TOK_STRING) {
+        return bad(err, 3, bad_idx,
+                   "malformed source marker: file name must be a quoted "
+                   "string, got '%s'", v[3].text);
+    }
+    /* 尾随字段：任意多个引号串，每个要么是宏名、要么是 `@<轮次>`（ADR-0064
+     * D1/D4）。拼成一条**显示串**存进标记表——清单只负责印出来，不需要
+     * 保留结构化链条。`in_macro` 单独记：顶层 `%rep` 的链里只有 `@n`，
+     * 它的列号在源里有意义，不能像宏体那样丢掉（D4）。 */
+    SBuf   chain;
+    bool   in_macro = false;
+    size_t shown = 0;
+    sbuf_init(&chain);
+    for (size_t i = 4; i < n; i++) {
+        if (v[i].kind != LANG_TOK_STRING) {
+            LangSrcMarkStatus st = bad(err, i, bad_idx,
+                                       "malformed source marker: macro name "
+                                       "must be a quoted string, got '%s'",
+                                       v[i].text);
+            sbuf_free(&chain);
+            return st;
+        }
+        const char *raw = marker_text(pool, &v[i]);
+        const bool  rep = raw[0] == '@';
+        if (rep) {
+            const char *p = raw + 1;
+            if (!*p) {
+                LangSrcMarkStatus st = bad(err, i, bad_idx,
+                                           "malformed source marker: %%rep "
+                                           "iteration must be \"@<n>\" with "
+                                           "n >= 1, got '%s'", raw);
+                sbuf_free(&chain);
+                return st;
+            }
+            for (; *p; p++) {
+                if (*p < '0' || *p > '9') {
+                    LangSrcMarkStatus st = bad(err, i, bad_idx,
+                                               "malformed source marker: "
+                                               "%%rep iteration must be "
+                                               "\"@<n>\" with n >= 1, "
+                                               "got '%s'", raw);
+                    sbuf_free(&chain);
+                    return st;
+                }
+            }
+            if (raw[1] == '0' && raw[2] == '\0') {
+                LangSrcMarkStatus st = bad(err, i, bad_idx,
+                                           "malformed source marker: %%rep "
+                                           "iteration starts at 1, got '%s'",
+                                           raw);
+                sbuf_free(&chain);
+                return st;
+            }
+        } else {
+            in_macro = true;
+        }
+        if (shown == SRC_CHAIN_MAX) {
+            sbuf_puts(&chain, SRC_CHAIN_DOTS);
+            break;
+        }
+        if (shown++) {
+            sbuf_puts(&chain, " <- ");
+        }
+        sbuf_printf(&chain, rep ? "@%s" : "%%%s", raw + (rep ? 1 : 0));
+    }
+    const char *chain_text =
+        chain.len ? lang_pool_intern(pool, chain.data, chain.len) : NULL;
+    sbuf_free(&chain);
+
+    if (out) {
+        out->pp_line = 0; /* 由调用方填（标记语句自己在中间流里的行号） */
+        out->src_line = (int)line;
+        out->file = marker_text(pool, &v[3]);
+        out->chain = chain_text;
+        out->in_macro = in_macro;
+    }
+    return LANG_SRCMARK_OK;
 }

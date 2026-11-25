@@ -1049,6 +1049,138 @@ class TestReportCommand(unittest.TestCase):
         self.assertIn("--frontend=lang", line)
 
 
+class TestDiagSourceMap(TatumTestCase):
+    """诊断报源坐标（ADR-0095 / TC-131，修 BUG-025）。
+
+    默认前端 `asm` 的中间流每个输出行前都有一行 `%line`，所以 lang 阶段
+    拿到的行号是**中间流行号**（约 2× 源行）、`%include` 里出错还报成主
+    文件名。这组用例直接起进程（要读真实 stderr 的位置字段），断言的都是
+    「源坐标」这个事实，不依赖具体实现。
+    """
+
+    def _run(self, files, args, stdin_text=None, name="t.asm"):
+        """在临时目录里写文件并起进程；返回 (proc, Path(directory))。
+
+        files 是 {相对路径: 内容}；主输入固定为 `name`。
+        """
+        assert BINARY is not None, "BINARY 未初始化"
+        d = tempfile.mkdtemp()
+        for rel, text in files.items():
+            f = Path(d) / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8", newline="\n")
+        argv = [BINARY, "--no-config", *args,
+                str(Path(d) / name) if name else "-"]
+        proc = subprocess.run(
+            argv,
+            cwd=d,
+            input=stdin_text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return proc, Path(d)
+
+    def test_exec_position_is_source_line(self):
+        """exec 阶段（AS198）：3 行源里第 3 行报错就报 3，不是中间流 6。"""
+        src = "section .text\nmov ax, bx\nmov [eax], 1\n"
+        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+                                             "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":3:1: error[AS198]", proc.stderr)
+        self.assertNotIn(":6:1", proc.stderr)
+
+    def test_parse_position_is_source_line(self):
+        """parse 阶段（PA011）：同样要报源行——建表必须在 parse 之前。"""
+        src = "section .text\nmov eax, [1\nret\n"
+        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+                                             "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":2:1: error[PA011]", proc.stderr)
+        self.assertNotIn(":4:1", proc.stderr)
+
+    def test_include_reports_included_file(self):
+        """`%include` 里的错误报被包含文件，不报主文件。"""
+        proc, _ = self._run(
+            {"t.asm": '%include "sub.asm"\nsection .text\nret\n',
+             "inc/sub.asm": "mov [eax], 1\n"},
+            ["--frontend=asm", "-f", "bin", "-o", "t.bin", "-I", "inc"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn("sub.asm:1:1: error[AS198]", proc.stderr)
+        self.assertNotIn("t.asm:2", proc.stderr)
+
+    def test_macro_body_reports_call_site_without_column(self):
+        """宏体里的错误报**调用行**、且不带列号（列号在源里没有意义）。
+
+        主位置与 NASM 3.02 一致（ADR-0095 §2.2）。
+        """
+        src = ("%macro m 0\n"
+               "    mov [eax], 1\n"
+               "%endmacro\n"
+               "section .text\n"
+               "m\n"
+               "ret\n")
+        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+                                             "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":5: error[AS198]", proc.stderr)
+        self.assertNotIn(":4:5", proc.stderr)
+
+    def test_rep_body_keeps_column(self):
+        """顶层 `%rep` 的链里只有 `@n`（`in_macro` 为假）：列号保留。"""
+        src = "section .text\n%rep 2\n    mov [eax], 1\n%endrep\n"
+        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+                                             "-o", "t.bin"])
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(":3:5: error[AS198]", proc.stderr)
+
+    def test_stdin_position_is_source_line(self):
+        """从标准输入读时同样映射（中间流一样带标记）。"""
+        src = "section .text\nmov ax, bx\nmov [eax], 1\n"
+        proc, d = self._run({}, ["--frontend=asm", "-f", "bin", "-o",
+                                 "t.bin"], stdin_text=src, name=None)
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":3:1: error[AS198]", proc.stderr)
+
+    def test_lang_frontend_position_unchanged(self):
+        """`--frontend=lang` 的输入没有标记：位置与改前逐字相同。"""
+        src = "section .text\nmov ax, bx\nmov [eax], 1\n"
+        proc, _ = self._run({"t.asm": src}, ["--frontend=lang", "-f", "bin",
+                                             "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":3:1: error[AS198]", proc.stderr)
+
+    def test_pp_position_unchanged(self):
+        """预处理器自己的诊断本来就在源行上，映射不参与（不该被改成别的）。"""
+        src = "section .text\nnop\n%endif\nret\n"
+        proc, _ = self._run({"t.asm": src}, ["--frontend=asm", "-f", "bin",
+                                             "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":3: error[PP001]", proc.stderr)
+
+    def test_listing_keeps_source_lines(self):
+        """清单的行号列仍是源行（它本来就查表；防建表判据漂移）。"""
+        src = "section .text\nnop\nnop\nnop\nret\n"
+        proc, d = self._run({"t.asm": src},
+                            ["--frontend=asm", "-f", "bin", "-o", "t.bin",
+                             "-l", "t.lst"])
+        self.assertEqual(proc.returncode, 0, "stderr://n%s" % proc.stderr)
+        text = (d / "t.lst").read_text(encoding="utf-8")
+        nums = [int(ln.split()[0]) for ln in text.splitlines()
+                if ln.startswith("    ") and ln.split()
+                and ln.split()[0].isdigit()]
+        self.assertEqual(nums, [1, 2, 3, 4, 5], text)
+
+    def test_malformed_marker_message_unchanged(self):
+        """AS240 的八条文案逐字不变（解析器搬走后仍由执行器发）。"""
+        proc, _ = self._run({"t.asm": '%line 3 foo\nret\n'},
+                            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 1, "stderr://n%s" % proc.stderr)
+        self.assertIn(":1:9: error[AS240]: malformed source marker: file name "
+                      "must be a quoted string, got 'foo'", proc.stderr)
+
+
 class TestNasmSyntax(TatumTestCase):
     """`--syntax=nasm` 方言（ADR-0074 / TC-108）。
 
@@ -2072,6 +2204,7 @@ INLINE_TEST_CLASSES = [
     TestAssemble,
     TestTimes,
     TestDefaultFrontend,
+    TestDiagSourceMap,
     TestOptimizeFlag,
     TestNasmSyntax,
     TestReportCommand,

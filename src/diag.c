@@ -51,6 +51,8 @@ static DIAG_TLS Diag t_fallback;
 static DIAG_TLS int t_fallback_ready;
 static DIAG_TLS DiagTraceFn t_trace_fn;
 static DIAG_TLS void *t_trace_user;
+static DIAG_TLS DiagRemapFn t_remap_fn;
+static DIAG_TLS void *t_remap_user;
 
 static Diag *current_diag(void) {
     if (t_current) {
@@ -161,6 +163,11 @@ void diag_set_trace(DiagTraceFn fn, void *user) {
     t_trace_user = user;
 }
 
+void diag_set_remap(DiagRemapFn fn, void *user) {
+    t_remap_fn = fn;
+    t_remap_user = user;
+}
+
 /* 交给 sink 并按需触发回溯钩子：计数已在 report 里处理。 */
 static void emit(Diag *d, int level, const char *code, const char *file,
                  int line, int col, const char *msg) {
@@ -193,6 +200,13 @@ static void report(int level, const char *code, const char *file, int line,
      * 用内部错误码兜底，绝不退回无码形态。 */
     if (!code) {
         code = "CL014";
+    }
+
+    /* 位置重映射（ADR-0095 D1）：lang 阶段把中间流行号换成源坐标。钩子是
+     * 线程局部的，只在装配阶段的 lang 侧装；放在抑制判定之前，保证
+     * report_limit() 与 sink 看到的是同一份位置。 */
+    if (t_remap_fn) {
+        t_remap_fn(t_remap_user, &file, &line, &col);
     }
 
     /* 按码抑制（ADR-0057 D4）：只作用于 warning/note，完全丢弃——
@@ -362,6 +376,10 @@ void diag_reset(void) {
     d->suppressed = 0;
     d->n_supp_slot = 0;
     d->supp_overflow = 0;
+    /* 位置重映射也属于「本轮运行的状态」：库内连跑两次时，上一轮装了钩子
+     * 却没清干净，会把下一次诊断映射到旧表上（ADR-0095 D1）。 */
+    t_remap_fn = NULL;
+    t_remap_user = NULL;
 }
 
 void diag_oom(void) {

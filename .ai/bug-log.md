@@ -967,7 +967,16 @@
   `src_line`/`file`/`chain`。
 - **影响**：位置信息错（行号约等于 2×源行，文件字段恰好是源文件名，
   更迷惑），不影响产物字节与退出码。
-- **修复**：未修。正确做法是在诊断出口按 `lang_srcmap_find(a->srcmap,
+- **修复**：**已修（TC-131 / ADR-0095，2026-11-25）**。比原判断多一层：
+  位置表只由 `lang_exec` 在**执行** `%line` 时建，而 parse 在 exec 之前，
+  所以「只让诊断出口查表」修不到 `PA…`。落地做法：diag 的 `report()` 加
+  线程局部位置重映射钩子（400+ 调用点零改动）＋ 建表前移到 parse 之前
+  （按行扫记号）＋ 标记解析收成 `lang_srcmark_parse()` 一处。`in_macro`
+  为真时列号置 0（主位置落在调用行，与 NASM 3.02 的主位置一致）；两条
+  gap 另记（`LX…`、NASM 的「定义处」附注）。验证：新增 10 例
+  （`TestDiagSourceMap`），Debug/Release CTest 各 280/280、三判据不变。
+  原判断保留在下面，作为「只查表不够」的教训。
+- **原判断**：正确做法是在诊断出口按 `lang_srcmap_find(a->srcmap,
   line)` 映射一次（`file`/`line`/`chain` 三者都要换），并把映射放进
   `Asm` 可访问的位置；这会同时影响 `AS…`/`LX…` 全部诊断与
   `--show-suppressed` 的统计文案，需要单独一张卡与全量 golden 复核。
