@@ -2883,6 +2883,10 @@ vaeskeygenassist    xmm,xmm/m128,imm8       VEX.66.0F3A:DF/r+ib   vaes
 # 0F3A.44；VEX 版是 NDS 三操作数 + imm8（NASM：C4 E3 71 44 C2 00）。
 pclmulqdq           xmm,xmm/m128,imm8       SSE.66.0F3A:44/r+ib   pclmul
 vpclmulqdq          vx,vx,vx/mvx,imm8       VEX.NDS.66.0F3A:44/r+ib  avx
+# TC-135：EVEX 512 位形式（NASM `62 f3 6d 48 44 cb 11`）。显式 zmm 避免
+# 128/256 位首匹配落到本行；NM 与 NASM 的「掩码不允许」一致；TFV 压缩
+# disp8 按 64 字节（元素宽度），与 VAES 的 EVEX 行同构。
+vpclmulqdq          zmm,zmm,zmm/m512,imm8   EVEX.NDS.NM.66.0F3A:44/r+ib.TFV  vpclmulqdq+avx512f
 
 # SHA（TC-045）：整族没有前缀（NP），map 是 0F38 与 0F3A 两种。
 # `sha1rnds4` 是唯一带 imm8 的（imm8 是轮常量，值域 0..3 不额外校验，

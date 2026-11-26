@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.197
+version: 0.198
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -8985,3 +8985,25 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   `%line`」判据，与 §3 否决路径冲突。将来若万行级输入成常规
   负载，优先重审「诊断队列」方案（不改判据）。写入 ADR-0097
   §7.2（版本 0.5）与状态数字。
+
+## 2026-11-26T10:16:13+08:00 TC-135：`vpclmulqdq` EVEX 512 位形式
+
+- **取证**：NASM 3.02 逐例实测——`zmm` 形式编出
+  `62 f3 6d 48 44 cb 11`（EVEX.W0/66/0F3A/imm8/LL=512/TFV）；
+  `{k}`/`{z}` 均报 `mask not permitted`；128/256 位仍是 VEX。
+  顺带纠正两处过时结论：GFNI 一族已由 TC-051 完整落地（legacy/
+  VEX/EVEX 共 10 行），gather 两操作数 EVEX 与 NASM 逐字节一致、
+  NASM 三操作数写法编出 VEX 且与 SDM 的 EVEX-only 冲突，均不补。
+- **变更级别**：L1（纯数据行 + CPU 键，编码种类已有 VAES/vshufi32x4
+  先例），按索引规则不需 ADR；任务卡 TC-135 经用户批准转 Confirmed。
+- **改动**：`insns.dat` 加 1 行 `zmm,zmm,zmm/m512,imm8`
+  `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`；`cpus.dat` 加正交键
+  `vpclmulqdq`（父 `avx,pclmul`，min_bits 64）并给 icelake、
+  tigerlake、sapphirerapids、zen4 补键；生成物重生成。
+- **两处偏离**：① `--syntax=tatum` 下新指令同样可用——ADR-0074 D3
+  的方言只切词法/伪指令，指令表共享；守卫例改为两方言字节一致。
+  ② CPU 门控反例诊断码是 `AS083`（能力缺口）而非 `AS118`（宽度）。
+- **验证**：红阶段 7 例中 4 失败（3 正例 + 门控）；绿阶段 7/7。
+  `unit_tests.py` **331 → 338**；Debug/Release CTest 各 **280/280**；
+  三判据（117/186/71）与七道门禁、`check_doc_cpu_names`（57 键/62 型号）
+  全绿。`syntax-v0.1.md` §9.3/§9.x 同步。

@@ -2472,6 +2472,60 @@ class TestNasmSyntax(TatumTestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertIn("invalid syntax", proc.stderr)
 
+    # ---- vpclmulqdq EVEX（TC-135）：期望字节取自 NASM 3.02 实测 ----
+
+    EVEX_P = ["bits 64", "cpu sapphirerapids"]
+
+    def test_vpclmulqdq_evex_zmm_reg(self):
+        """512 位寄存器形式：NASM `62 f3 6d 48 44 cb 11`。"""
+        self.assert_hex(self.EVEX_P + ["vpclmulqdq zmm1, zmm2, zmm3, 0x11"],
+                        "62f36d4844cb11")
+
+    def test_vpclmulqdq_evex_imm8_bounds(self):
+        """imm8 全值域放行：0x00 / 0xff 两侧都编（NASM 不校验位语义）。"""
+        self.assert_hex(self.EVEX_P + ["vpclmulqdq zmm1, zmm2, zmm3, 0"],
+                        "62f36d4844cb00")
+        self.assert_hex(self.EVEX_P + ["vpclmulqdq zmm1, zmm2, zmm3, 0xff"],
+                        "62f36d4844cbff")
+
+    def test_vpclmulqdq_evex_mem_disp8_scale(self):
+        """内存源 disp8 按 TFV（×64）压缩：`[rax+64]` → disp8=01。"""
+        self.assert_hex(
+            self.EVEX_P + ["vpclmulqdq zmm1, zmm2, [rax], 0x11"],
+            "62f36d48440811")
+        self.assert_hex(
+            self.EVEX_P + ["vpclmulqdq zmm1, zmm2, [rax+64], 0x11"],
+            "62f36d4844480111")
+
+    def test_vpclmulqdq_evex_rejects_mask(self):
+        """`NM`：掩码与归零被拒（AS213），与 NASM 3.02 的拒绝口径一致。"""
+        self.assert_fail(
+            self.EVEX_P + ["vpclmulqdq zmm1{k1}{z}, zmm2, zmm3, 0x11"],
+            "AS213")
+
+    def test_vpclmulqdq_vex_unchanged(self):
+        """回归：128/256 位 VEX 两档字节零变化。"""
+        self.assert_hex(self.EVEX_P + ["vpclmulqdq xmm1, xmm2, xmm3, 0x11"],
+                        "c4e36944cb11")
+        self.assert_hex(self.EVEX_P + ["vpclmulqdq ymm1, ymm2, ymm3, 0x11"],
+                        "c4e36d44cb11")
+
+    def test_vpclmulqdq_evex_cpu_gate(self):
+        """有 avx512f 但无 vpclmulqdq 键的型号拒收 512 位形式。
+
+        `skylake-avx512` / `cascadelake` 早于 Ice Lake，没有该扩展；
+        门控用 `ortho` 键，不能靠 avx512f 继承误放行。
+        """
+        self.assert_fail(["bits 64", "cpu skylake-avx512",
+                          "vpclmulqdq zmm1, zmm2, zmm3, 0x11"],
+                         "AS083")
+
+    def test_vpclmulqdq_evex_shared_across_dialects(self):
+        """指令表按方言共享（ADR-0074 D3）：`--syntax` 只切词法/伪指令，
+        新指令形式在默认方言同样可用，且字节一致。"""
+        self.assert_hex(self.EVEX_P + ["vpclmulqdq zmm1, zmm2, zmm3, 0x11"],
+                        "62f36d4844cb11", args=self.TATUM)
+
 
 class TestReadBuffer(TatumTestCase):
     """可切换流式读入（ADR-0096 / TC-132）。

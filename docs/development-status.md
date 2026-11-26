@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.8
+version: 2.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -509,6 +509,18 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+97. **2026-11-26 `vpclmulqdq` 的 EVEX 512 位形式（TC-135）**：补
+    `insns.dat` 一行 `zmm,zmm,zmm/m512,imm8` 形式
+    （`EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，NASM 实测
+    `62 f3 6d 48 44 cb 11`），`cpus.dat` 追加正交键 `vpclmulqdq`
+    （父 `avx,pclmul`）并给 icelake / tigerlake / sapphirerapids /
+    zen4 补键；skylake-avx512/cascadelake 无该键，报 `AS083` 能力缺口。
+    EVEX 行标 `NM`：掩码/广播拒收与 NASM 3.02 一致（NASM 对
+    `{k}`/`{z}` 报 `mask not permitted`）。VEX/legacy 两档字节零变化。
+    生成物 2462→**2465** 形式、56→**57** 特性；`unit_tests.py`
+    **331 → 338**（7 例），Debug/Release CTest 各 **280/280**、
+    三判据与七道门禁全绿。`syntax-v0.1.md` §9.3/§9.x 同步。
 
 96. **2026-11-25 宏体诊断补定义处附注（TC-134 / ADR-0098）**：补齐
     ADR-0095 D5 的最后一条诊断 gap。`Macro` 记定义时已生效的
@@ -3002,10 +3014,10 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 3090 行（含注释）；2462 个形式、1204 个助记符 |
+| `insns.dat` 数据行 | 3094 行（含注释）；2465 个形式、1205 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **280**（Debug/Release 均 280/280；单元测试 17 个 + Python 黑盒 331 条 + 对拍/检查脚本） |
+| CTest 用例 | **280**（Debug/Release 均 280/280；单元测试 17 个 + Python 黑盒 338 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
@@ -3018,7 +3030,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 720（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 124、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 153 份（`check_docs.py` 实测）；2978 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 98 条（另有 1 份模板） |
+| 受控文档 | 153 份（`check_docs.py` 实测）；2979 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 98 条（另有 1 份模板） |
 | 诊断错误码 | **491** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **796/796（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056 / ADR-0057 / ADR-0058 / ADR-0059） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

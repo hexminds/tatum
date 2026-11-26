@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -813,6 +813,8 @@ dq 0x1234
     `avx512vl`、`avx512er`、`avx512pf`、`avx512ifma`（IFMA）、
     `avx512vbmi`（VBMI）、`avx512vp2intersect`（VP2INTERSECT）、
     `gfni`（GFNI，Galois 域仿射变换与乘法，`CPUID.(EAX=7,ECX=0):ECX[8]`）、
+    `vpclmulqdq`（VPCLMULQDQ，`CPUID.(EAX=7,ECX=0):EBX[10]`，Ice Lake 起；
+    512 位 EVEX 形式另需 `avx512f`）、
     `prefetchw`（PREFETCHW，`CPUID.80000001H:ECX[8]`）、`prefetchwt1`
     （PREFETCHWT1，`CPUID.(EAX=7,ECX=0):ECX[0]`，目前只有 `knl` 具备）。
     另有底层键 `x87`、`mmx`、
@@ -2368,8 +2370,10 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   故 `cpu bmi2` 也能编这五条。
   PCLMULQDQ 已补：`pclmulqdq` 是 legacy `66 0F3A 44` + imm8；
   `vpclmulqdq` 是 VEX NDS 三操作数 + imm8 的 128/256 两档
-  （`C4 E3 71 44 /r ib`）。**EVEX 形式未做**（`vpclmulqdq` 的 512 位
-  与掩码形式需要 `vpclmulqdq` 独立扩展键，当前没有）。
+  （`C4 E3 71 44 /r ib`）；512 位 EVEX 形式（`zmm` 目的，
+  `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，NASM `62 f3 6d 48 44 cb 11`）
+  由 TC-135 补齐，需 `cpu vpclmulqdq` 与 `avx512f`（Ice Lake 起）。
+  EVEX 行标 `NM`：掩码/归零与广播均被拒，与 NASM 3.02 口径一致。
   SHA 已补七条：`sha1msg1`/`sha1msg2`/`sha1nexte`/`sha256msg1`/
   `sha256msg2`/`sha256rnds2`（`NP 0F38 C8..CD`）与 `sha1rnds4`
   （`NP 0F3A CC` + imm8）。整族**没有前缀**（NP）、**没有 VEX/EVEX
