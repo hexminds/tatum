@@ -2834,6 +2834,309 @@ class TestReadBuffer(TatumTestCase):
             self.assertIn("invalid read-buffer", proc.stderr)
 
 
+class TestMachoDebugInfo(TestDwarfDebugInfo):
+    """`-g` 的 Mach-O DWARF 2 输出（TC-138 / ADR-0101）。
+
+    继承 ELF 版的 ULEB/行表解码器；只重写 Mach-O 节表解析与编译目标。
+    """
+
+    SRC64 = ("bits 64\n"
+             "global _start\n"
+             "section .text\n"
+             "_start:\n"
+             "  mov eax, 1\n"
+             "  ret\n")
+    SRC32 = SRC64.replace("bits 64", "bits 32")
+
+    def _compile(self, fmt="macho64", *args, source=None):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC64 if source is None else source,
+                           encoding="utf-8", newline="\n")
+            out = Path(d) / "t.o"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-g", "-f", fmt, "-o", str(out),
+                 *args, str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    @staticmethod
+    def _macho_sections(data):
+        """返回 {(seg, sect): (addr, size, off, flags, nreloc)}。"""
+        magic = struct.unpack_from("<I", data, 0)[0]
+        is64 = magic == 0xFEEDFACF
+        ncmds = struct.unpack_from("<I", data, 16)[0]
+        p = 32 if is64 else 28
+        out = {}
+        for _ in range(ncmds):
+            cmd, cmdsize = struct.unpack_from("<II", data, p)
+            if cmd in (0x1, 0x19):
+                is_seg64 = cmd == 0x19
+                n = struct.unpack_from("<I", data,
+                                       p + (64 if is_seg64 else 48))[0]
+                base = p + (72 if is_seg64 else 56)
+                width = 80 if is_seg64 else 68
+                for j in range(n):
+                    sp = base + j * width
+                    sect = data[sp:sp + 16].rstrip(b"\0").decode("ascii")
+                    seg = data[sp + 16:sp + 32].rstrip(b"\0").decode("ascii")
+                    if is_seg64:
+                        addr, size = struct.unpack_from("<QQ", data, sp + 32)
+                        off = struct.unpack_from("<I", data, sp + 48)[0]
+                        flags = struct.unpack_from("<I", data, sp + 64)[0]
+                    else:
+                        addr, size = struct.unpack_from("<II", data, sp + 32)
+                        off = struct.unpack_from("<I", data, sp + 40)[0]
+                        flags = struct.unpack_from("<I", data, sp + 56)[0]
+                    nreloc = struct.unpack_from("<I", data, sp +
+                                                (60 if is_seg64 else 52))[0]
+                    out[(seg, sect)] = (addr, size, off, flags, nreloc)
+            p += cmdsize
+        return out
+
+    def _section_blob(self, data, sect):
+        secs = self._macho_sections(data)
+        for (seg, name), (addr, size, off, flags, nreloc) in secs.items():
+            if name == sect:
+                return data[off:off + size]
+        self.fail("missing section %s" % sect)
+
+    def test_macho64_has_dwarf_sections(self):
+        proc, data = self._compile("macho64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._macho_sections(data)
+        for name in ("__debug_abbrev", "__debug_info", "__debug_line",
+                     "__debug_str"):
+            self.assertIn(("__DWARF", name), secs, "missing %s" % name)
+            self.assertEqual(secs[("__DWARF", name)][3], 0x02000000,
+                             "flags of %s" % name)
+            self.assertEqual(secs[("__DWARF", name)][4], 0,
+                             "nreloc of %s must be 0" % name)
+        self.assertNotIn(("__DWARF", "__debug_aranges"), secs)
+
+    def test_macho64_cu_version_is_2(self):
+        proc, data = self._compile("macho64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        blob = self._section_blob(data, "__debug_info")
+        self.assertEqual(struct.unpack_from("<H", blob, 4)[0], 2)
+
+    def test_macho64_debug_str_present(self):
+        proc, data = self._compile("macho64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        blob = self._section_blob(data, "__debug_str")
+        self.assertGreater(len(blob), 0)
+        self.assertIn(b"\0", blob)
+
+    def test_macho64_line_rows_match_source(self):
+        proc, data = self._compile("macho64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        blob = self._section_blob(data, "__debug_line")
+        hlen = struct.unpack_from("<I", blob, 6)[0]
+        opcode_base = blob[14]
+        pos = 15 + opcode_base - 1
+        while True:
+            end = blob.index(b"\0", pos)
+            pos = end + 1
+            if blob[end] == 0:
+                break
+        while True:
+            end = blob.index(b"\0", pos)
+            pos = end + 1
+            if blob[end] == 0:
+                break
+            for _ in range(3):
+                _, pos = self._uleb(blob, pos)
+        pos = 10 + hlen
+        rows = []
+        line = 1
+        while pos < len(blob):
+            op = blob[pos]
+            pos += 1
+            if op == 0:
+                length, pos = self._uleb(blob, pos)
+                end = pos + length
+                sub = blob[pos]
+                pos += 1
+                if sub == 0x02:
+                    rows.append(("addr", int.from_bytes(blob[pos:end], "little")))
+                elif sub == 0x01:
+                    rows.append(("end", line))
+                pos = end
+            elif op == 0x01:
+                rows.append(("line", line))
+            elif op == 0x03:
+                delta, pos = self._sleb(blob, pos)
+                line += delta
+            else:
+                self.fail("unexpected line opcode %#x" % op)
+        lines = [v for kind, v in rows if kind == "line"]
+        self.assertIn(5, lines, "mov 的源行未进行表: %r" % rows)
+        self.assertIn(6, lines, "ret 的源行未进行表: %r" % rows)
+        self.assertEqual(sum(1 for k, _ in rows if k == "end"), 1)
+        addrs = [v for kind, v in rows if kind == "addr"]
+        self.assertEqual(addrs[0], 0, "第一个 set_address 应为 0")
+
+    def test_macho32_has_dwarf_sections(self):
+        proc, data = self._compile(
+            "macho32", source=self.SRC32)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._macho_sections(data)
+        for name in ("__debug_info", "__debug_line", "__debug_str"):
+            self.assertIn(("__DWARF", name), secs, "missing %s" % name)
+        blob = self._section_blob(data, "__debug_info")
+        self.assertEqual(struct.unpack_from("<H", blob, 4)[0], 2)
+
+    def test_g_with_bin_still_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC64, encoding="utf-8")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-g", "-f", "bin", "-o",
+                 str(Path(d) / "t.bin"), str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CL006", proc.stderr)
+
+
+class TestWinDebugInfo(TestDwarfDebugInfo):
+    """`-g` 的 win32/win64 CodeView 8 输出（TC-139 / ADR-0101）。
+
+    只用标准库解析 COFF 节表与 CodeView 子节/记录（子节 = kind+size+payload，
+    符号记录 = len+kind+data），不依赖第三方库。
+    """
+
+    SRC64 = ("bits 64\n"
+             "global _start\n"
+             "section .text\n"
+             "_start:\n"
+             "  mov eax, 1\n"
+             "  ret\n")
+    SRC32 = SRC64.replace("bits 64", "bits 32")
+
+    def _compile(self, fmt="win64", *args, source=None):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC64 if source is None else source,
+                           encoding="utf-8", newline="\n")
+            out = Path(d) / "t.obj"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-g", "-f", fmt, "-o", str(out),
+                 *args, str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    @staticmethod
+    def _coff_sections(data):
+        n = struct.unpack_from("<H", data, 2)[0]
+        out = {}
+        for i in range(n):
+            o = 20 + i * 40
+            name = data[o:o + 8].rstrip(b"\0").decode("ascii", "replace")
+            size, ptr, nreloc = (struct.unpack_from("<I", data, o + 16)[0],
+                                 struct.unpack_from("<I", data, o + 20)[0],
+                                 struct.unpack_from("<H", data, o + 32)[0])
+            flags = struct.unpack_from("<I", data, o + 36)[0]
+            out[name] = (size, ptr, nreloc, flags)
+        return out
+
+    @staticmethod
+    def _cv_subsections(blob):
+        sig = struct.unpack_from("<I", blob, 0)[0]
+        subs = {}
+        p = 4
+        while p + 8 <= len(blob):
+            kind, size = struct.unpack_from("<II", blob, p)
+            subs[kind] = blob[p + 8:p + 8 + size]
+            p += 8 + size
+        return sig, subs
+
+    @staticmethod
+    def _cv_symbols(payload):
+        """返回 [(kind, data_bytes)]。"""
+        out = []
+        p = 0
+        while p + 4 <= len(payload):
+            length, kind = struct.unpack_from("<HH", payload, p)
+            if length < 2 or p + 2 + length > len(payload):
+                break
+            out.append((kind, payload[p + 4:p + 2 + length]))
+            p += 2 + length
+        return out
+
+    def test_win64_has_codeview_sections(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        for name in (".debug$S", ".debug$T"):
+            self.assertIn(name, secs, "missing %s" % name)
+            self.assertEqual(secs[name][3], 0x42100040)
+        size, ptr, nreloc, _ = secs[".debug$S"]
+        self.assertEqual(nreloc, 4)
+
+    def test_win64_debug_signatures(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        sblob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        tbl = data[secs[".debug$T"][1]:secs[".debug$T"][1] + secs[".debug$T"][0]]
+        self.assertEqual(struct.unpack_from("<I", sblob, 0)[0], 4)
+        self.assertEqual(struct.unpack_from("<I", tbl, 0)[0], 4)
+
+    def test_win64_has_four_subsections(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        sblob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        sig, subs = self._cv_subsections(sblob)
+        for kind in (0xf3, 0xf4, 0xf2, 0xf1):
+            self.assertIn(kind, subs, "missing subsection %#x" % kind)
+
+    def test_win64_symbols_have_objname_compile_label(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        sblob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        _, subs = self._cv_subsections(sblob)
+        syms = self._cv_symbols(subs[0xf1])
+        kinds = [k for k, _ in syms]
+        self.assertIn(0x1101, kinds, "missing S_OBJNAME")  # 0x1101
+        self.assertIn(0x1116, kinds, "missing S_COMPILE2")  # 0x1116
+        self.assertTrue(any(0x1105 == k for k in kinds), "missing S_LABEL32")
+
+    def test_win64_type_records(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        tbl = data[secs[".debug$T"][1]:secs[".debug$T"][1] + secs[".debug$T"][0]]
+        p = 4
+        kinds = []
+        while p + 4 <= len(tbl):
+            length, kind = struct.unpack_from("<HH", tbl, p)
+            if length < 2:
+                break
+            kinds.append(kind)
+            p += 2 + length
+        self.assertIn(0x1201, kinds, "missing LF_ARGLIST")
+        self.assertIn(0x1008, kinds, "missing LF_PROCEDURE")
+
+    def test_win32_has_codeview_sections(self):
+        proc, data = self._compile("win32", source=self.SRC32)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        for name in (".debug$S", ".debug$T"):
+            self.assertIn(name, secs, "missing %s" % name)
+        sblob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        _, subs = self._cv_subsections(sblob)
+        self.assertIn(0xf1, subs)
+
+
 class TestWarningErrorPolicy(TatumTestCase):
     """-W/-w 警告提升（TC-137 / ADR-0100）。
 
@@ -2926,6 +3229,8 @@ INLINE_TEST_CLASSES = [
     TestLexSourceMap,
     TestMacroDefinitionNote,
     TestDwarfDebugInfo,
+    TestMachoDebugInfo,
+    TestWinDebugInfo,
     TestWarningErrorPolicy,
     TestReadBuffer,
     TestOptimizeFlag,

@@ -163,7 +163,8 @@ static void usage(FILE *fp) {
         "                           preproc: line numbers and macro chains;\n"
         "                           '-' = stdout, needs a different file"
         " than -o)\n"
-        "  -g, --debug-info    emit DWARF 3 debug info (elf32/elf64 only)\n"
+        "  -g, --debug-info    emit debug info (DWARF for elf/macho,\n"
+        "                           CodeView for win; all object formats)\n"
         "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>\n"
         "                           assembling frontend output format"
         " (default: bin)\n"
@@ -1252,8 +1253,9 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
-    /* -g 只在会真正写 ELF 对象的前端生效（ADR-0099 D1/D5）。复用 CL006
-     * 而非新增诊断码：这些都是「选项组合无意义」的用法错误。 */
+    /* -g 只在会真正写对象的前端生效（ADR-0099 D1/D5、ADR-0101 D4）。
+     * 复用 CL006 而非新增诊断码：这些都是「选项组合无意义」的用法错误。
+     * bin 恒拒；六种对象格式均可（ADR-0101：ELF/Mach-O=DWARF，win=CodeView）。 */
     if (cfg.debug_info) {
         if (frontend == TATUM_FRONTEND_PREPROC || emit_asm || dump_tokens) {
             diag_tool_error_c("CL006", "--debug-info requires an assembling frontend");
@@ -1261,8 +1263,8 @@ int cli_main(int argc, char **argv) {
             rc = 2;
             goto done;
         }
-        if (format != TATUM_FORMAT_ELF32 && format != TATUM_FORMAT_ELF64) {
-            diag_tool_error_c("CL006", "--debug-info requires -f elf32 or -f elf64");
+        if (format == TATUM_FORMAT_BIN) {
+            diag_tool_error_c("CL006", "--debug-info requires an object format (not bin)");
             usage(stderr);
             rc = 2;
             goto done;

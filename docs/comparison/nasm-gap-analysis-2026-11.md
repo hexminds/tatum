@@ -1,10 +1,10 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.1
+version: 1.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-26
+last_reviewed: 2026-11-27
 source_of_truth: false
 ---
 
@@ -55,7 +55,7 @@ source_of_truth: false
 | T4 | `#const` 作用域线性查找 | **已落地**（16k 常量 −94%） | TC-036 / ADR-0035 |
 | T5 | 记号驻留 + arena | **部分落地**：文本驻留与 arena 已做（−18%），节点/记号数组 arena 未做 | TC-038 / ADR-0037（剩余项见 `../plan/roadmap.md` §12 P14） |
 | T7 | 指令覆盖补口（PCLMUL/SHA/CET/系统族/BMI1/x87 环境/AVX-512/3DNow!） | **五批已落地、清点归零**（TC-045…049 共 136 条） | TC-045…048（纯数据行，无 ADR）、TC-049（新编码种类 → ADR-0043） |
-| T8 | `-g` DWARF（ELF32/ELF64） | **部分落地**（TC-136 / ADR-0099，2026-11-26）：DWARF 3 CU + 行表，NASM 同源码语义对拍一致；win CodeView 与 Mach-O 另卡 | ADR-0099 |
+| T8 | `-g` 调试信息（全对象格式） | **已落地**（TC-136/138/139，ADR-0099/0101）：ELF 的 DWARF 3、Mach-O 的 DWARF 2（`__DWARF` 四节）、win 的 CodeView 8（`.debug$S`/`.debug$T`）；同源码语义对拍一致 | ADR-0099 / ADR-0101 |
 | T8 | `-w`/`-Werror` 警告分级 | **已落地**（TC-137 / ADR-0100，2026-11-26）：`-Werror`/`-w+error` 全局提升、`-Werror=<码或前缀>` 按规格提升、`-Wno-<码或前缀>` 作 `--suppress` 别名；抑制先于提升、note 不提升 | ADR-0100 |
 
 一条经验已写进流程：**对比测试结论必须落到本目录**（`docs/comparison/`），
@@ -151,9 +151,11 @@ x87 名字现在由 `x87_name_index()` 统一收 `st`/`st(N)`/`st0`–`st7` 三�
   非法规格报 `CL023`。有意偏离：规格只用 Tatum 的 11 个两位前缀或五位码，
   不照搬 NASM 的 `user`/`pp-*` 语义类；纯 enable（`-WPP072`）明确拒收，
   因为 Tatum 没有默认 off 的 warning。配置键与 `--disasm` 出口不在范围。
-- **`-g` DWARF**：ELF32/ELF64 已补齐（TC-136 / ADR-0099），
-  `pyelftools` 语义对拍与 NASM 3.02 的行表一致；本机无 gdb，
-  消费者端到端验证仍待补；win CodeView 与 Mach-O 未做（T8）。
+- **`-g` 调试信息**：ELF32/ELF64 的 DWARF 3（TC-136 / ADR-0099）、
+  Mach-O 32/64 的 DWARF 2（TC-138）、win32/win64 的 CodeView 8（TC-139）
+  均已补齐，语义对拍与 NASM 3.02 一致；有意偏离：producer/绝对路径不同、
+  逐字节不可比；局部变量/类型 DIE 与 `.debug_frame` 未实现。本机无 gdb /
+  llvm-pdbutil，消费者端到端验证仍待补。
 - `--help` 首行仍写「macro preprocessor for assembly」，与汇编器定位不符。
 
 ## 3. 架构
@@ -335,7 +337,7 @@ IR 又把执行结果**再复制一份**（`tb_push_clone`）。3.7M 个记号 �
 | **T5** | 记号驻留 + arena | 内存 −3～4×，词法 −20%～−30% | 中（改动面广，需全量回归） |
 | **T6′** | 通用长度择优层（若引入 `-O`） | 产物再降 | 中-高（诊断不得回退） |
 | **T7** | 指令覆盖补口 | 真实代码可编 | 低（纯数据，逐条对拍） |
-| **T8** | `-g` DWARF（ELF32/64，TC-136）、`-w/-Werror`（TC-137） | 可调试 + 可控噪声 | 已收口；win CodeView / Mach-O `-g` 另卡 |
+| **T8** | `-g` 调试信息（ELF DWARF3 / Mach-O DWARF2 / win CodeView8，TC-136/138/139）、`-w/-Werror`（TC-137） | 可调试 + 可控噪声 | 已收口；消费者端到端验证待补 |
 
 前置动作（按 `process/change-control.md`）：T3/T4′/T5/T6′/T8 属黄区，需先写
 ADR + TC 卡；T7 是纯数据改动，仍要卡但可合并成一张「数据补口」卡。

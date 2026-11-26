@@ -2,6 +2,7 @@
 
 #include "diag.h"
 #include "dwarf.h"
+#include "codeview.h"
 #include "lang_asm.h"
 #include "lang_exec.h"
 #include "lang_lexer.h"
@@ -223,9 +224,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         SBuf           listing;
         LangAsmSpans   spans;
         const char    *list_file = opt ? opt->list_file : NULL;
+        /* ADR-0099/0101：-g 对六种对象格式生效，bin 在 CLI 已拒（CL006）。 */
         bool           want_debug = opt && opt->debug_info &&
-                                    (opt->format == TATUM_FORMAT_ELF32 ||
-                                     opt->format == TATUM_FORMAT_ELF64);
+                                    opt->format != TATUM_FORMAT_BIN;
         sbuf_init(&listing);
         memset(&spans, 0, sizeof spans);
         /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
@@ -277,8 +278,25 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.spans = want_debug ? &spans : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
         if (ok && want_debug) {
-            ok = dwarf_emit_elf(&obj, &spans, &ir.srcmap, name,
-                                aopt.format == LANG_FMT_ELF64);
+            bool dbg64 = (aopt.format == LANG_FMT_ELF64 ||
+                          aopt.format == LANG_FMT_WIN64 ||
+                          aopt.format == LANG_FMT_MACHO64);
+            switch (aopt.format) {
+            case LANG_FMT_ELF32:
+            case LANG_FMT_ELF64:
+                ok = dwarf_emit_elf(&obj, &spans, &ir.srcmap, name, dbg64);
+                break;
+            case LANG_FMT_MACHO32:
+            case LANG_FMT_MACHO64:
+                ok = dwarf_emit_macho(&obj, &spans, &ir.srcmap, name, dbg64);
+                break;
+            case LANG_FMT_WIN32:
+            case LANG_FMT_WIN64:
+                ok = codeview_emit_win(&obj, &spans, &ir.srcmap, name, dbg64);
+                break;
+            default:
+                break;
+            }
         }
         if (ok) {
             SBuf out;

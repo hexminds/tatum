@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.200
+version: 0.201
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-26
+last_reviewed: 2026-11-27
 source_of_truth: true
 ---
 
@@ -9063,3 +9063,26 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   C 单测 `test_diag` 124→133、`unit_tests.py` 346→356；
   Debug/Release CTest 各 280/280；三判据与七道门禁全绿。
   诊断码 491→492、调用点 798→802。
+
+## 2026-11-27T07:34:54+08:00 TC-138/139：`-g` 扩到 Mach-O 与 win（ADR-0101）
+
+- **取证**：NASM 3.02 逐字节实测推翻 ADR-0101 初稿的两处推测——
+  ① Mach-O 的 4 个 `__debug_*` 节 `nreloc` 全 0、地址写节内偏移（不是挂
+  重定位）；② win 的 `.debug$S` 是子节序列（kind+size+payload），
+  符号记录只有 `S_OBJNAME`/`S_COMPILE2`/`S_LABEL32`，**没有**
+  `S_GPROC32`/`S_END`。flags 逐位拆出 `0x42100040` =
+  DISCARDABLE|ALIGN_1|INIT|R。两处已记回 ADR-0101 §1.1。
+- **改动**：`src/dwarf.{c,h}` 加 flavor 参数与 `dwarf_emit_macho()`，
+  ELF 路径字节零变化；新模块 `src/codeview.{c,h}` 生成 CodeView 8；
+  `src/lang_obj.c` 给 Mach-O 的 `.debug_*` 特判 `__DWARF` 段 +
+  `S_ATTR_DEBUG`、给 COFF 调试节特判 flags；`src/cli.c` 放开六种
+  对象格式、`-f bin` 仍报 `CL006`；`src/lang_run.c` 按格式分派。
+- **验证**：红阶段 Mach-O 5 例 + win 6 例全红；绿阶段 36 例全绿
+  （含继承的 ELF 8 例）；同源码 ELF 行表用 `pyelftools` 与 NASM
+  逐项一致（addr0→line5、addr5→line6）。`unit_tests.py` 356→384，
+  Debug/Release CTest 各 280/280，三判据与七道门禁全绿；诊断码
+  492 不变、调用点 802→803（`codeview.c` 的 `diag_oom()`）。
+- **一个集成坑**：`macho_section_names()` 的 `.debug_` 分支最初提前
+  `return`，跳过公共的 `memcpy(sect, sect_full, …)`，导致节名写成
+  栈垃圾（源文件路径的 UTF-16 片段）；改为设 `is_debug` 标志、走公共
+  拷贝后再按 flags 分支返回。

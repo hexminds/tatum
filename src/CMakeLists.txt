@@ -16,6 +16,7 @@ add_library(tatum_core STATIC
     lang_run.c
     lang_obj.c
     dwarf.c
+    codeview.c
     outfile.c
     macro.c
     expr.c

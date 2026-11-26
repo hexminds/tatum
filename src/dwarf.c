@@ -21,6 +21,7 @@
 #define DW_FORM_DATA2 0x05
 #define DW_FORM_DATA4 0x06
 #define DW_FORM_STRING 0x08
+#define DW_FORM_STRX   0x0e /* DW_FORM_strp（Mach-O DWARF 2） */
 #define DW_FORM_FLAG  0x0c
 #define DW_LANG_MIPS_ASM 0x8001
 
@@ -28,6 +29,10 @@
 #define DW_LNS_ADVANCE_LINE  0x03
 #define DW_LNE_END_SEQUENCE  0x01
 #define DW_LNE_SET_ADDRESS   0x02
+
+/* flavor：ELF = DWARF 3 / 地址挂重定位 / 第 4 节 aranges；
+ * Mach-O = DWARF 2 / 地址写节内偏移不挂重定位 / 第 4 节 str。 */
+typedef enum { DF_ELF, DF_MACHO } DwarfFlavor;
 
 typedef struct {
     uint32_t offset;
@@ -136,14 +141,41 @@ static uint32_t section_symbol(const LangObj *obj, int sec) {
     return 1; /* 兜底：所有对象都至少有 NULL 符号 + 节符号 */
 }
 
-static void emit_abbrev(SBuf *b) {
+/* 写一个地址字段：ELF 走重定位；Mach-O 直接写节内偏移（NASM 实测
+ * 4 个 __debug_* 节 nreloc 全 0，ADR-0101 D2）。 */
+static void put_patch_addr(SBuf *b, DwarfRelocs *rs, DwarfFlavor flavor,
+                           uint64_t value, bool is64, uint32_t sym) {
+    if (flavor == DF_MACHO) {
+        put_addr(b, value, is64);
+        return;
+    }
+    size_t at = b->len;
+    put_addr(b, 0, is64);
+    reloc_at(rs, at, addr_reloc(is64), sym, (int64_t)value);
+}
+
+/* 写一个字符串属性：ELF 用 DW_FORM_string 内联，Mach-O 用 DW_FORM_strp
+ * 指向 .debug_str 的偏移。 */
+static void put_str_attr(SBuf *b, SBuf *str, DwarfFlavor flavor,
+                         const char *s) {
+    if (flavor == DF_MACHO) {
+        uint32_t off = (uint32_t)str->len;
+        put_cstr(str, s);
+        put_u32(b, off);
+    } else {
+        put_cstr(b, s);
+    }
+}
+
+static void emit_abbrev(SBuf *b, DwarfFlavor flavor) {
+    unsigned sf = (flavor == DF_MACHO) ? DW_FORM_STRX : DW_FORM_STRING;
     /* CU */
     put_uleb(b, 1);
     put_uleb(b, DW_TAG_COMPILE_UNIT);
     put_uleb(b, 1);
-    put_uleb(b, DW_AT_PRODUCER);  put_uleb(b, DW_FORM_STRING);
-    put_uleb(b, DW_AT_NAME);      put_uleb(b, DW_FORM_STRING);
-    put_uleb(b, DW_AT_COMP_DIR);  put_uleb(b, DW_FORM_STRING);
+    put_uleb(b, DW_AT_PRODUCER);  put_uleb(b, sf);
+    put_uleb(b, DW_AT_NAME);      put_uleb(b, sf);
+    put_uleb(b, DW_AT_COMP_DIR);  put_uleb(b, sf);
     put_uleb(b, DW_AT_LANGUAGE);  put_uleb(b, DW_FORM_DATA2);
     put_uleb(b, DW_AT_LOW_PC);    put_uleb(b, DW_FORM_ADDR);
     put_uleb(b, DW_AT_HIGH_PC);   put_uleb(b, DW_FORM_ADDR);
@@ -153,7 +185,7 @@ static void emit_abbrev(SBuf *b) {
     put_uleb(b, 2);
     put_uleb(b, DW_TAG_SUBPROGRAM);
     put_uleb(b, 0);
-    put_uleb(b, DW_AT_NAME);     put_uleb(b, DW_FORM_STRING);
+    put_uleb(b, DW_AT_NAME);     put_uleb(b, sf);
     put_uleb(b, DW_AT_LOW_PC);   put_uleb(b, DW_FORM_ADDR);
     put_uleb(b, DW_AT_EXTERNAL); put_uleb(b, DW_FORM_FLAG);
     put_uleb(b, 0); put_uleb(b, 0);
@@ -161,26 +193,22 @@ static void emit_abbrev(SBuf *b) {
 }
 
 /* CU DIE + 全局函数 subprogram DIE，最后补 null DIE。 */
-static void emit_info(SBuf *b, DwarfRelocs *rs, const LangObj *obj,
+static void emit_info(SBuf *b, SBuf *str, DwarfRelocs *rs, const LangObj *obj,
                       int text_sec, const char *name, uint32_t sym,
-                      uint64_t text_size, bool is64) {
+                      uint64_t text_size, bool is64, DwarfFlavor flavor) {
     size_t unit_start = b->len;
     put_u32(b, 0); /* unit_length，回填 */
-    put_u16(b, 3);
+    put_u16(b, flavor == DF_MACHO ? 2 : 3);
     put_u32(b, 0); /* abbrev offset */
     put_u8(b, is64 ? 8 : 4);
 
     put_uleb(b, 1);
-    put_cstr(b, "Tatum");
-    put_cstr(b, name);
-    put_cstr(b, "");
+    put_str_attr(b, str, flavor, "Tatum");
+    put_str_attr(b, str, flavor, name);
+    put_str_attr(b, str, flavor, "");
     put_u16(b, DW_LANG_MIPS_ASM);
-    size_t at = b->len;
-    put_addr(b, 0, is64);
-    reloc_at(rs, at, addr_reloc(is64), sym, 0);
-    at = b->len;
-    put_addr(b, text_size, is64);
-    reloc_at(rs, at, addr_reloc(is64), sym, (int64_t)text_size);
+    put_patch_addr(b, rs, flavor, 0, is64, sym);
+    put_patch_addr(b, rs, flavor, text_size, is64, sym);
     put_u32(b, 0); /* stmt_list */
 
     /* NASM 为 `.text` 里定义的每个标签生成 subprogram，不限于 global。
@@ -191,10 +219,8 @@ static void emit_info(SBuf *b, DwarfRelocs *rs, const LangObj *obj,
             continue;
         }
         put_uleb(b, 2);
-        put_cstr(b, s->name);
-        at = b->len;
-        put_addr(b, s->offset, is64);
-        reloc_at(rs, at, addr_reloc(is64), sym, (int64_t)s->offset);
+        put_str_attr(b, str, flavor, s->name);
+        put_patch_addr(b, rs, flavor, s->offset, is64, sym);
         put_u8(b, 1); /* DW_AT_external */
     }
     put_uleb(b, 0); /* 结束 DIE 树 */
@@ -207,10 +233,10 @@ static void emit_info(SBuf *b, DwarfRelocs *rs, const LangObj *obj,
 static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans,
                       const LangSrcMap *srcmap, const char *name,
                       uint32_t sym, int text_sec, uint64_t text_size,
-                      bool is64) {
+                      bool is64, DwarfFlavor flavor) {
     size_t unit_start = b->len;
     put_u32(b, 0);
-    put_u16(b, 3);
+    put_u16(b, flavor == DF_MACHO ? 2 : 3);
     size_t hlen_off = b->len;
     put_u32(b, 0);
     put_u8(b, 1);    /* min_inst_length */
@@ -248,9 +274,7 @@ static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans,
             put_u8(b, 0);
             put_uleb(b, (uint64_t)(is64 ? 9 : 5));
             put_u8(b, DW_LNE_SET_ADDRESS);
-            size_t at = b->len;
-            put_addr(b, sp->addr, is64);
-            reloc_at(rs, at, addr_reloc(is64), sym, (int64_t)sp->addr);
+            put_patch_addr(b, rs, flavor, sp->addr, is64, sym);
             put_u8(b, DW_LNS_ADVANCE_LINE);
             put_sleb(b, src_line - line);
             line = src_line;
@@ -262,9 +286,7 @@ static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans,
     put_u8(b, 0);
     put_uleb(b, (uint64_t)(is64 ? 9 : 5));
     put_u8(b, DW_LNE_SET_ADDRESS);
-    size_t end_at = b->len;
-    put_addr(b, text_size, is64);
-    reloc_at(rs, end_at, addr_reloc(is64), sym, (int64_t)text_size);
+    put_patch_addr(b, rs, flavor, text_size, is64, sym);
     put_u8(b, 0);
     put_uleb(b, 1);
     put_u8(b, DW_LNE_END_SEQUENCE);
@@ -286,19 +308,15 @@ static void emit_aranges(SBuf *b, DwarfRelocs *rs, uint32_t sym,
             put_u8(b, 0);
         }
     }
-    size_t at = b->len;
-    put_addr(b, 0, is64);
-    reloc_at(rs, at, addr_reloc(is64), sym, 0);
-    at = b->len;
-    put_addr(b, text_size, is64);
-    reloc_at(rs, at, addr_reloc(is64), sym, (int64_t)text_size);
+    put_patch_addr(b, rs, DF_ELF, 0, is64, sym);
+    put_patch_addr(b, rs, DF_ELF, text_size, is64, sym);
     put_addr(b, 0, is64);
     put_addr(b, 0, is64);
     uint32_t total = (uint32_t)(b->len - unit_start - 4);
     memcpy(b->data + unit_start, &total, 4);
 }
 
-/* 建节、写字节、挂重定位。顺序固定为 abbrev/info/line/aranges。 */
+/* 建节、写字节、挂重定位。ELF 顺序固定 abbrev/info/line/aranges。 */
 static bool commit_section(LangObj *obj, const char *name, const SBuf *data,
                            const DwarfRelocs *rs) {
     int idx = lang_obj_add_section(obj, name);
@@ -320,6 +338,7 @@ static bool commit_section(LangObj *obj, const char *name, const SBuf *data,
 
 bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans,
                     const LangSrcMap *srcmap, const char *name, bool is64) {
+    static const DwarfRelocs empty = {0};
     if (!obj || !name) {
         return false;
     }
@@ -340,12 +359,12 @@ bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans,
     memset(&rl, 0, sizeof rl);
     memset(&ra, 0, sizeof ra);
 
-    emit_abbrev(&abbrev);
-    emit_info(&info, &ri, obj, sec, name, sym, text_size, is64);
-    emit_line(&line, &rl, spans, srcmap, name, sym, sec, text_size, is64);
+    emit_abbrev(&abbrev, DF_ELF);
+    emit_info(&info, NULL, &ri, obj, sec, name, sym, text_size, is64, DF_ELF);
+    emit_line(&line, &rl, spans, srcmap, name, sym, sec, text_size, is64, DF_ELF);
     emit_aranges(&aranges, &ra, sym, text_size, is64);
 
-    bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &(DwarfRelocs){0}) &&
+    bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &empty) &&
               commit_section(obj, ".debug_info", &info, &ri) &&
               commit_section(obj, ".debug_line", &line, &rl) &&
               commit_section(obj, ".debug_aranges", &aranges, &ra);
@@ -357,5 +376,49 @@ bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans,
     free(ri.v);
     free(rl.v);
     free(ra.v);
+    return ok;
+}
+
+bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans,
+                      const LangSrcMap *srcmap, const char *name, bool is64) {
+    static const DwarfRelocs empty = {0};
+    if (!obj || !name) {
+        return false;
+    }
+    int sec = text_section(obj);
+    if (sec < 0) {
+        return false;
+    }
+    uint32_t sym = section_symbol(obj, sec);
+    uint64_t text_size = obj->secs[sec].size;
+
+    SBuf abbrev, info, line, str;
+    DwarfRelocs ri, rl;
+    sbuf_init(&abbrev);
+    sbuf_init(&info);
+    sbuf_init(&line);
+    sbuf_init(&str);
+    memset(&ri, 0, sizeof ri);
+    memset(&rl, 0, sizeof rl);
+
+    emit_abbrev(&abbrev, DF_MACHO);
+    emit_info(&info, &str, &ri, obj, sec, name, sym, text_size, is64, DF_MACHO);
+    emit_line(&line, &rl, spans, srcmap, name, sym, sec, text_size, is64,
+              DF_MACHO);
+
+    /* 4 节均不挂重定位：地址字段在 emit 阶段已写死为节内偏移。 */
+    bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &empty) &&
+              commit_section(obj, ".debug_info", &info, &empty) &&
+              commit_section(obj, ".debug_line", &line, &empty) &&
+              commit_section(obj, ".debug_str", &str, &empty);
+    (void)ri;
+    (void)rl;
+
+    sbuf_free(&abbrev);
+    sbuf_free(&info);
+    sbuf_free(&line);
+    sbuf_free(&str);
+    free(ri.v);
+    free(rl.v);
     return ok;
 }

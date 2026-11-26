@@ -866,6 +866,13 @@ static uint32_t coff_align_bits(uint64_t align) {
 }
 
 static uint32_t coff_section_flags(const LangObjSection *s) {
+    /* CodeView 调试节（ADR-0101 / TC-139）：NASM 实测 flags=0x42100040
+     * = MEM_DISCARDABLE(0x02000000) | ALIGN_1BYTES | INIT_DATA | MEM_READ。 */
+    if (strcmp(s->name, ".debug$S") == 0 ||
+        strcmp(s->name, ".debug$T") == 0) {
+        return COFF_SCN_MEM_DISCARDABLE | COFF_SCN_ALIGN_1BYTES |
+               COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ;
+    }
     uint32_t f = coff_align_bits(s->align >= 1 ? s->align : 1);
     if (s->type == LANG_SEC_NOBITS) {
         return f | COFF_SCN_CNT_UNINIT_DATA | COFF_SCN_MEM_READ |
@@ -1197,6 +1204,8 @@ static bool macho_section_names(const LangObjSection *s, char sect[MACHO_NAME_MA
     const char *name = s->name;
     const char *sect_full = NULL;
     const char *seg_full = NULL;
+    char buf[MACHO_NAME_MAX];
+    bool is_debug = false;
 
     if (strcmp(name, ".text") == 0) {
         sect_full = "__text";
@@ -1210,9 +1219,21 @@ static bool macho_section_names(const LangObjSection *s, char sect[MACHO_NAME_MA
     } else if (strcmp(name, ".rodata") == 0) {
         sect_full = "__const";
         seg_full = "__TEXT";
+    } else if (strncmp(name, ".debug_", 7) == 0) {
+        /* DWARF 调试节（ADR-0101 / TC-138）：NASM 把 .debug_* 落成
+         * __DWARF 段的 __debug_*，flags=S_ATTR_DEBUG，且不带重定位位。 */
+        int n = snprintf(buf, sizeof buf, "__%s", name + 1);
+        if (n < 0 || n >= MACHO_NAME_MAX) {
+            diag_error_c("OB003", NULL, 0,
+                         "section name '__%s' is longer than %d characters in "
+                         "Mach-O", name + 1, MACHO_NAME_MAX - 1);
+            return false;
+        }
+        sect_full = buf;
+        seg_full = "__DWARF";
+        is_debug = true;
     }
 
-    char buf[MACHO_NAME_MAX];
     if (sect_full == NULL) {
         /* 自动映射：去掉前导点，加 "__" 前缀 */
         if (name[0] == '.') {
@@ -1234,6 +1255,11 @@ static bool macho_section_names(const LangObjSection *s, char sect[MACHO_NAME_MA
     memset(seg, 0, MACHO_NAME_MAX);
     memcpy(sect, sect_full, strlen(sect_full));
     memcpy(seg, seg_full, strlen(seg_full));
+
+    if (is_debug) {
+        *type_bits = MACHO_S_ATTR_DEBUG;
+        return true;
+    }
 
     uint32_t bits = (s->type == LANG_SEC_NOBITS) ? MACHO_S_ZEROFILL
                                                  : MACHO_S_REGULAR;
