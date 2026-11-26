@@ -37,6 +37,7 @@ DIAG_CODE(CL019, error, 抑制规格条数超过上限 64)
 DIAG_CODE(CL020, note, --show-suppressed 的抑制统计汇总：丢弃了多少条、分别是哪些码)
 DIAG_CODE(CL021, error, 汇编时无法从标准输入派生输出文件名（不给 -o 时产物名由输入名推导）)
 DIAG_CODE(CL022, error, -O 优化级别取值非法：本实现只有一档择优，等价 NASM -O2 及以上，-O0/-O1 与非数字取值拒收)
+DIAG_CODE(CL023, error, -W/-w 警告选项规格非法：纯 enable、未知规格或规格不指向 warning)
 
 /* ---------------- IO：文件读写与内存 ---------------- */
 DIAG_CODE(IO001, error, 内存分配失败（致命，立即以退出码 2 终止）)

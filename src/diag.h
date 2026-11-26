@@ -40,6 +40,21 @@ typedef enum {
     DIAG_SUPPRESS_FULL = -3         /* 表满（CL019） */
 } DiagSuppressStatus;
 
+/* 警告提升规格上限（ADR-0100 D4）：与抑制表共用一个容量常量。 */
+#define DIAG_MAX_WARN_ERROR TATUM_MAX_SUPPRESS
+
+/* 一条提升/取消提升操作；spec 为两位前缀或五位码。 */
+typedef struct {
+    char spec[6];
+    int  promote; /* 1：-Werror=<spec>；0：-Wno-error=<spec> */
+} DiagWarnOp;
+
+typedef enum {
+    DIAG_WARN_OK = 0,
+    DIAG_WARN_BAD_SPEC = -1, /* 未登记或不指向 warning（CL023） */
+    DIAG_WARN_FULL = -2      /* 规格表满（CL023） */
+} DiagWarnStatus;
+
 /* 码 → 级别的表项：由 src/diag_codes_table.h（生成物）实例化。 */
 typedef struct {
     const char *code;
@@ -67,6 +82,11 @@ typedef struct Diag {
     DiagSuppSlot supp_slot[DIAG_SUPPRESS_SLOTS];
     int          n_supp_slot;
     int          supp_overflow; /* 槽满后无法分档的条数 */
+    /* 警告提升（ADR-0100 D4）：全局布尔 + 有序规格覆盖表。
+     * 抑制判定先于提升，note 永不提升。 */
+    int        warn_error_all;
+    DiagWarnOp warn_ops[DIAG_MAX_WARN_ERROR];
+    int        n_warn_ops;
 } Diag;
 
 void diag_init(Diag *d, DiagSink sink, void *user);
@@ -79,6 +99,12 @@ void diag_set_max_errors(Diag *d, int max_errors);
 
 /* 把一条规格加入抑制表；重复规格视为成功（幂等）。 */
 DiagSuppressStatus diag_add_suppress(Diag *d, const char *spec);
+
+/* 警告提升配置（ADR-0100）：diag_set_warn_error_all 设全局档；
+ * diag_add_warn_op 按出现顺序追加一条提升/取消提升规格。规格必须
+ * 至少命中一个 warning 码，否则返回 DIAG_WARN_BAD_SPEC。 */
+void diag_set_warn_error_all(Diag *d, int on);
+DiagWarnStatus diag_add_warn_op(Diag *d, const char *spec, int promote);
 
 /* 是否已达错误上限：恢复循环据此提前结束（ADR-0039 D6）。 */
 int  diag_over_limit(void);

@@ -2834,6 +2834,82 @@ class TestReadBuffer(TatumTestCase):
             self.assertIn("invalid read-buffer", proc.stderr)
 
 
+class TestWarningErrorPolicy(TatumTestCase):
+    """-W/-w 警告提升（TC-137 / ADR-0100）。
+
+    规格词表沿用两位前缀 / 五位码；抑制先于提升，note 与 error 不参与。
+    """
+
+    SRC = "%warning hello\n%!TATUM_UNDEF_XYZ\n"
+
+    def test_global_promotion(self):
+        proc = self.run_tatum("%warning hello\n", "-Werror")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("error[PP072]: hello", proc.stderr)
+        self.assertNotIn("warning[PP072]", proc.stderr)
+
+    def test_short_w_global_promotion(self):
+        proc = self.run_tatum("%warning hello\n", "-w+error")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("error[PP072]: hello", proc.stderr)
+
+    def test_promote_one_code(self):
+        proc = self.run_tatum(self.SRC, "-Werror=PP072")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("error[PP072]: hello", proc.stderr)
+        self.assertIn("warning[PP085]", proc.stderr)
+
+    def test_promote_prefix(self):
+        proc = self.run_tatum(self.SRC, "-Werror=PP")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("error[PP072]: hello", proc.stderr)
+        self.assertIn("error[PP085]", proc.stderr)
+
+    def test_demote_override(self):
+        proc = self.run_tatum(self.SRC, "-Werror", "-Wno-error=PP072")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("warning[PP072]: hello", proc.stderr)
+        self.assertIn("error[PP085]", proc.stderr)
+
+    def test_disable_wins_over_promotion(self):
+        proc = self.run_tatum(self.SRC, "-Wno-PP072", "-Werror")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertNotIn("PP072", proc.stderr)
+        self.assertIn("error[PP085]", proc.stderr)
+
+    def test_suppress_wins_over_promotion(self):
+        proc = self.run_tatum("%warning hello\n", "--suppress", "PP072",
+                              "-Werror")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("PP072", proc.stderr)
+
+    def test_pure_enable_rejected(self):
+        proc = self.run_tatum("%warning hello\n", "-WPP072")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("CL023", proc.stderr)
+        self.assertIn("enabled by default", proc.stderr)
+
+    def test_note_and_error_specs_rejected(self):
+        for spec in ("CL020", "AS014"):
+            with self.subTest(spec=spec):
+                proc = self.run_tatum("%warning hello\n", "-Werror=" + spec)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertIn("CL023", proc.stderr)
+
+    def test_promotion_writes_no_output(self):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text("%warning hello\n", encoding="utf-8", newline="\n")
+            out = Path(d) / "t.pp"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-E", "-Werror", "-o", str(out),
+                 str(src)], capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertFalse(out.exists(), "提升为 error 后不应产出文件")
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -2850,6 +2926,7 @@ INLINE_TEST_CLASSES = [
     TestLexSourceMap,
     TestMacroDefinitionNote,
     TestDwarfDebugInfo,
+    TestWarningErrorPolicy,
     TestReadBuffer,
     TestOptimizeFlag,
     TestNasmSyntax,

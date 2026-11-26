@@ -165,6 +165,13 @@ typedef struct TatumOptions {
                                       * "AS014" 或前缀 "AS"；只对 warning 与
                                       * note 生效，error 码不可抑制 */
     int n_suppress;                  /* 抑制规格条数 */
+    /* 警告提升（ADR-0100 / TC-137）：warn_error 非 0 时把所有 warning
+     * 提升为 error；warn_error_specs 每项为 "PP072"（提升）或 "-PP072"
+     * （取消提升），按出现顺序覆盖，精确码优先于两位前缀。抑制先于
+     * 提升；note 永不提升。NULL/0 表示不提升。 */
+    int warn_error;
+    const char *const *warn_error_specs;
+    int n_warn_error_specs;
     int show_suppressed;             /* 非 0：运行末尾补一条抑制统计 note
                                       * （CL020，ADR-0059），说明丢弃了多少条、
                                       * 分别是哪些码；被抑制的诊断仍然丢弃 */

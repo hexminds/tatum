@@ -190,6 +190,58 @@ static void run_tests(void) {
         CHECK_I64(run_cap.errors, 1);
     }
 
+    /* 公共 API 的警告提升（ADR-0100 D5 / TC-137）：命令行之外，库调用方
+     * 用 TatumOptions.warn_error 与 warn_error_specs 也能改级别。 */
+    {
+        const char *warn_src = "%warning hello\n";
+        const char *demote[] = {"-PP072"};
+
+        FILE *w = tmpfile();
+        CHECK(w != NULL);
+        if (w) {
+            fputs(warn_src, w);
+            rewind(w);
+            Capture wc = {0};
+            TatumOptions wo = {0};
+            wo.prefix = '%';
+            wo.warn_error = 1;
+            wo.diag_sink = capture_sink;
+            wo.diag_user = &wc;
+            int wrc = tatum_run_stream(w, "warn.s", "test_warn_output.txt",
+                                       &wo);
+            fclose(w);
+            remove("test_warn_output.txt");
+            remove("test_warn_output.txt.tmp");
+            CHECK_I64(wrc, 1);
+            CHECK_I64(wc.errors, 1);
+            CHECK_I64(wc.warnings, 0);
+            CHECK_STR(wc.last_code, "PP072");
+        }
+
+        FILE *d = tmpfile();
+        CHECK(d != NULL);
+        if (d) {
+            fputs(warn_src, d);
+            rewind(d);
+            Capture dc = {0};
+            TatumOptions dop = {0};
+            dop.prefix = '%';
+            dop.warn_error = 1;
+            dop.warn_error_specs = demote;
+            dop.n_warn_error_specs = 1;
+            dop.diag_sink = capture_sink;
+            dop.diag_user = &dc;
+            int drc = tatum_run_stream(d, "warn.s", "test_warn_output2.txt",
+                                       &dop);
+            fclose(d);
+            remove("test_warn_output2.txt");
+            remove("test_warn_output2.txt.tmp");
+            CHECK_I64(drc, 0);
+            CHECK_I64(dc.errors, 0);
+            CHECK_I64(dc.warnings, 1);
+        }
+    }
+
     /* 超过 1024 字节的消息完整上报（堆缓冲路径） */
     char longmsg[1300];
     memset(longmsg, 'x', sizeof longmsg - 1);

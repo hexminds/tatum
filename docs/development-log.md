@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.199
+version: 0.200
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-26
 source_of_truth: true
 ---
 
@@ -9034,3 +9034,32 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **验证**：红阶段 8 例全失败→绿阶段 8/8；`unit_tests.py` 338→346；
   Debug/Release CTest 各 280/280；三判据与七道门禁全绿；诊断码
   调用点 796→798（两处新 `CL006`），码表已重生成。
+
+## 2026-11-26T19:23:23+08:00 TC-137：-W/-w 警告分级
+
+- **取证**：NASM 3.02 `-h -w` 给出 `-w+x`/`-w-x`/`-w[+-]error[=x]`
+  四组与 60 余个语义类；8 组逐例实测确认——提升后级别变 error、
+  退出码 1、无产物，文案保留原类标签；`-Wno-x` 禁用，`-Werror`
+  与 `-Wno-error=x` 可叠加覆盖。`-Wfoobar` 静默（该类默认 off）。
+- **变更级别**：L2（CLI/公共结构/诊断语义），ADR-0100 经用户卡片
+  批准转 Accepted，TC-137 转 Confirmed。范围只含 CLI + 公共
+  `TatumOptions` 字段。
+- **改动**：`src/cli.c` 加短选项 `W`/`w` 与解析；`src/diag.{c,h}`
+  的 `report()` 在抑制之后、计数之前把 warning 改成 error，全局布尔
+  + 有序规格覆盖表实现「精确码 > 前缀、同级后写覆盖」；
+  `src/diag_suppress.h` 增共用的 warning 规格校验；`preproc.c`
+  的 `bind_diag()` 把公共 API 字段装进 `Diag`；新增 `CL023`。
+- **三处偏离（已写入 ADR-0100）**：① 规格用 Tatum 的 11 个两位前缀
+  或五位码，不照搬 NASM 的 `user`/`pp-*` 语义类；② 纯 enable
+  明确报错（Tatum 无默认 off 的 warning，且与 ADR-0057 D3 并集
+  无减法冲突）；③ 本卡不加配置键、不接 `--disasm`（后者报
+  `CL006`），避免扩大 golden 与签名改动面。
+- **调用点计数**：新增三处 `diag_*_c`（CLI/库规格错各一处 `CL023`、
+  disasm 组合错一处 `CL006`），798→802（拆开 CLI 报错分支后又多
+  一处）。曾怀疑生成脚本的「包装出口」启发式误判新函数
+  （形参含 `code` 且邻近有 `diag_*_c`），把参数改名
+  `diag_code` 后计数未变，确认 802 是真实值。
+- **验证**：红阶段 10 例在改动前二进制上全红，绿阶段 10/10；
+  C 单测 `test_diag` 124→133、`unit_tests.py` 346→356；
+  Debug/Release CTest 各 280/280；三判据与七道门禁全绿。
+  诊断码 491→492、调用点 798→802。

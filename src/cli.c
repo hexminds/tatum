@@ -35,6 +35,8 @@ static const OptSpec OPTIONS[] = {
     {"read-buffer", 0, true},
     {"suppress", 0, true},
     {"show-suppressed", 0, false},
+    {NULL, 'W', true}, /* -Werror / -Wno-* / -Werror=<spec>（ADR-0100） */
+    {NULL, 'w', true}, /* -w+error / -w-* / -w+error=<spec> */
     {"branch-relax", 0, true},
     {"number-overflow", 0, true},
     {"show-config", 0, true},
@@ -108,6 +110,11 @@ static void usage(FILE *fp) {
         "      --show-suppressed    end with a note summarizing how many"
         " diagnostics\n"
         "                           were silenced and by which codes\n"
+        "  -Werror, -w+error    promote all warnings to errors (exit 1);\n"
+        "  -Wno-error           cancel that promotion\n"
+        "  -Werror=<spec>       promote one warning code or PP-style prefix;\n"
+        "  -Wno-error=<spec>    cancel promotion for that spec\n"
+        "  -Wno-<spec>          disable a warning/note (like --suppress)\n"
         "      --branch-relax <auto|none>\n"
         "                           let lang branches relax to the shortest form,"
         " or fix them near (default: auto)\n"
@@ -397,6 +404,79 @@ static void report_suppress_error(DiagSuppressStatus st, const char *bad) {
     }
 }
 
+/* 警告提升的 CLI 累积状态（ADR-0100 D1/D4）。规格字串带前导 '-' 表示
+ * 取消提升；全局档 last-write-wins，规格级精确码覆盖前缀。 */
+typedef struct {
+    int  all; /* -1：未指定；0：-Wno-error；1：-Werror */
+    char specs[TATUM_MAX_SUPPRESS][7];
+    int  n_specs;
+} WarnCli;
+
+static void report_warn_error(const char *bad) {
+    diag_tool_error_c("CL023", "%s", bad);
+}
+
+/* 解析 -W<arg> / -w<arg>。成功返回 true；失败把说明写入 bad。
+ * -Wno-<spec> 走既有抑制表（ADR-0057 并集），本函数只管提升层。 */
+static bool parse_warn_value(const char *arg, WarnCli *w,
+                             char (*suppress_dst)[6], int *n_suppress,
+                             char *bad, size_t badlen) {
+    const char *a = arg;
+    int promote = 1;
+
+    if (*a == '+') {
+        a++;
+    } else if (*a == '-') {
+        a++;
+        promote = 0;
+    } else if (strncmp(a, "no-", 3) == 0) {
+        a += 3;
+        promote = 0;
+    }
+
+    if (strcmp(a, "error") == 0) {
+        w->all = promote ? 1 : 0;
+        return true;
+    }
+    if (strncmp(a, "error=", 6) == 0) {
+        const char *spec = a + 6;
+        char stored[7];
+        if (!diag_warn_spec_valid(spec)) {
+            snprintf(bad, badlen, "invalid warning spec '%s' (expected a warning code or prefix)",
+                     spec);
+            return false;
+        }
+        snprintf(stored, sizeof stored, "%s%s", promote ? "" : "-", spec);
+        for (int i = 0; i < w->n_specs; i++) {
+            if (strcmp(w->specs[i], stored) == 0) {
+                return true;
+            }
+        }
+        if (w->n_specs >= TATUM_MAX_SUPPRESS) {
+            snprintf(bad, badlen, "too many warning specs (limit %d)",
+                     TATUM_MAX_SUPPRESS);
+            return false;
+        }
+        memcpy(w->specs[w->n_specs++], stored, strlen(stored) + 1);
+        return true;
+    }
+
+    size_t len = strlen(a);
+    if (len == 2 || len == 5) {
+        if (promote) {
+            /* Tatum 没有默认 off 的 warning，纯 enable 只能是空操作；
+             * 与 ADR-0057 D3 的「并集无减法」也会冲突，明确报错（D3）。 */
+            snprintf(bad, badlen, "warning '%s' is enabled by default; use -Wno-%s to disable it",
+                     a, a);
+            return false;
+        }
+        return parse_suppress_value(a, suppress_dst, n_suppress, bad,
+                                    badlen) == DIAG_SUPPRESS_OK;
+    }
+    snprintf(bad, badlen, "invalid warning option '%s'", arg);
+    return false;
+}
+
 int cli_main(int argc, char **argv) {
     const char *input = NULL;
     const char *output = NULL;
@@ -420,6 +500,9 @@ int cli_main(int argc, char **argv) {
     int read_buffer = -1;           /* -1 表示命令行未指定；0 = 按行读入 */
     char suppress_cli[TATUM_MAX_SUPPRESS][6]; /* --suppress 累积（ADR-0057） */
     int n_suppress_cli = 0;
+    WarnCli warn_cli; /* -W/-w 提升层（ADR-0100） */
+    warn_cli.all = -1;
+    warn_cli.n_specs = 0;
     int branch_relax = -1;          /* -1 表示命令行未指定 */
     int number_overflow = -1;       /* -1 表示命令行未指定 */
     int syntax = TATUM_SYNTAX_TATUM; /* 语法方言（ADR-0074），默认 tatum */
@@ -486,6 +569,18 @@ int cli_main(int argc, char **argv) {
         case 'g':
             debug_info = true;
             break;
+        case 'W':
+        case 'w': {
+            char bad[160];
+            if (!parse_warn_value(r.arg, &warn_cli, suppress_cli,
+                                  &n_suppress_cli, bad, sizeof bad)) {
+                report_warn_error(bad);
+                usage(stderr);
+                rc = 2;
+                goto done;
+            }
+            break;
+        }
         case 'f':
             if (strcmp(r.arg, "bin") == 0) {
                 format = TATUM_FORMAT_BIN;
@@ -839,6 +934,14 @@ int cli_main(int argc, char **argv) {
     if (disasm) {
         if (!input) {
             diag_tool_error_c("CL008", "--disasm requires an input file");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        if (warn_cli.all >= 0 || warn_cli.n_specs > 0) {
+            /* 提升层只接在批处理入口的 Diag 上；反汇编出口另走自己的
+             * Diag（ADR-0058 D5），本卡不扩它的签名（ADR-0100 D7）。 */
+            diag_tool_error_c("CL006", "--disasm does not combine with -W/-w");
             usage(stderr);
             rc = 2;
             goto done;
@@ -1226,6 +1329,13 @@ int cli_main(int argc, char **argv) {
     }
     opt.suppress = suppress_ptrs;
     opt.n_suppress = cfg.n_suppress;
+    opt.warn_error = warn_cli.all > 0 ? 1 : 0;
+    const char *warn_ptrs[TATUM_MAX_SUPPRESS];
+    for (int i = 0; i < warn_cli.n_specs; i++) {
+        warn_ptrs[i] = warn_cli.specs[i];
+    }
+    opt.warn_error_specs = warn_ptrs;
+    opt.n_warn_error_specs = warn_cli.n_specs;
     opt.show_suppressed = show_suppressed ? 1 : 0;
     opt.diag_sink = NULL;
     opt.diag_user = NULL;

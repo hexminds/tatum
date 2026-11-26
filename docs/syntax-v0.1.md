@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.5
+version: 1.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-26
 source_of_truth: true
 ---
 
@@ -688,6 +688,9 @@ call_helper()          // 执行时 helper 已存在，展开成功
 - `warning` 与 `note` 可按码或按前缀抑制：`--suppress <码或前缀>`、环境变量
   `TATUM_SUPPRESS`、配置项 `suppress`，三来源取并集；`error` 不可抑制
   （ADR-0057）。抑制是原地丢弃——不输出、不计数。
+- `warning` 可用 `-W/-w` 族提升为 `error`（ADR-0100 / TC-137）：规格沿用
+  两位前缀或五位码，**抑制先于提升**，`note` 永不提升；提升后码与文案
+  不变，但计入退出码并受 `--max-errors` 约束。详见 §9.5。
 
 ## 9. 汇编语句与符号解析
 
@@ -1061,6 +1064,18 @@ dq 0x1234
   （布尔，命令行覆盖配置）。与 `bin`/win/macho 格式及 `-E`/`--emit-asm`/
   `--dump-tokens` 组合报 `tatum: error[CL006]: ...`；win 的 CodeView 8
   与 Mach-O 的 `__debug_*` 不在本阶段范围内。
+- `-Werror` / `-w+error`：把所有 `warning` 提升为 `error`（退出码 1、不
+  产出），`-Wno-error` / `-w-error` 取消提升（ADR-0100 / TC-137）。
+  `-Werror=<码或前缀>` / `-w+error=<码或前缀>` 只提升指定规格，
+  `-Wno-error=<码或前缀>` / `-w-error=<码或前缀>` 取消；精确码覆盖
+  两位前缀，同级后写覆盖前写。`-Wno-<码或前缀>` / `-w-<码或前缀>` 是
+  `--suppress` 的别名，仍走三来源并集。只支持短选项拼写（无长别名）。
+  Tatum 没有默认关闭的 warning，纯 enable（`-WPP072`、`-w+PP072`）
+  报 `tatum: error[CL023]: ...` 并以退出码 2 结束；未登记规格、只指向
+  error/note 的规格同样报 `CL023`。与 NASM 的语义类
+  （`user`、`pp-*` …）不同，规格只用 11 个两位前缀或五位码；提升层
+  只有 CLI 与公共 `TatumOptions` 字段，没有配置键，也不作用于
+  `--disasm`（组合报 `CL006`）。
 - `--syntax <tatum|nasm>`：汇编语言**方言**，默认 `tatum`（ADR-0074）。
   与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，
   `--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报

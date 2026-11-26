@@ -76,6 +76,8 @@ void diag_init(Diag *d, DiagSink sink, void *user) {
     d->suppressed = 0;
     d->n_supp_slot = 0;
     d->supp_overflow = 0;
+    d->warn_error_all = 0;
+    d->n_warn_ops = 0;
 }
 
 void diag_set_max_errors(Diag *d, int max_errors) {
@@ -101,6 +103,55 @@ DiagSuppressStatus diag_add_suppress(Diag *d, const char *spec) {
     memcpy(d->suppress[d->n_suppress], spec, strlen(spec) + 1);
     d->n_suppress++;
     return DIAG_SUPPRESS_OK;
+}
+
+void diag_set_warn_error_all(Diag *d, int on) {
+    d->warn_error_all = on ? 1 : 0;
+}
+
+DiagWarnStatus diag_add_warn_op(Diag *d, const char *spec, int promote) {
+    if (!diag_warn_spec_valid(spec)) {
+        return DIAG_WARN_BAD_SPEC;
+    }
+    for (int i = 0; i < d->n_warn_ops; i++) {
+        if (strcmp(d->warn_ops[i].spec, spec) == 0) {
+            /* 同级后写覆盖前写（ADR-0100 D4） */
+            d->warn_ops[i].promote = promote ? 1 : 0;
+            return DIAG_WARN_OK;
+        }
+    }
+    if (d->n_warn_ops >= DIAG_MAX_WARN_ERROR) {
+        return DIAG_WARN_FULL;
+    }
+    DiagWarnOp *op = &d->warn_ops[d->n_warn_ops++];
+    size_t n = strlen(spec);
+    memcpy(op->spec, spec, n + 1);
+    op->promote = promote ? 1 : 0;
+    return DIAG_WARN_OK;
+}
+
+/* 提升判定（ADR-0100 D4）：精确码优先于前缀，同级取最后一次。
+ * 只对 warning 调用；调用方已先做完抑制判定。 */
+static int warn_is_error(const Diag *d, const char *diag_code) {
+    size_t n = strlen(diag_code);
+    int    promote = d->warn_error_all;
+
+    /* 先扫前缀级，再扫精确码级；精确级命中会覆盖前缀级结果。 */
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < d->n_warn_ops; i++) {
+            const char *spec = d->warn_ops[i].spec;
+            size_t m = strlen(spec);
+            if ((m == 5) != pass) {
+                continue;
+            }
+            if ((m == 2 && diag_code[0] == spec[0] &&
+                 diag_code[1] == spec[1]) ||
+                (m == 5 && m == n && memcmp(spec, diag_code, n) == 0)) {
+                promote = d->warn_ops[i].promote;
+            }
+        }
+    }
+    return promote;
 }
 
 /* 命中精确码或前缀（ADR-0057 D2）。表最多 64 项，运行时诊断条数很少。 */
@@ -225,6 +276,12 @@ static void report(int level, const char *code, const char *file, int line,
         d->suppressed++;
         supp_count(d, code);
         return;
+    }
+
+    /* 警告提升（ADR-0100 D4）：抑制之后、计数之前改级别，码与文案不变。
+     * 于是错误上限、回溯钩子、退出码看到的都是提升后的 error。 */
+    if (level == DIAG_WARNING && warn_is_error(d, code)) {
+        level = DIAG_ERROR;
     }
 
     /* 错误上限（ADR-0039 D6）：超限后仍计数，但不再格式化与输出。 */

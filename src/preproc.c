@@ -8843,6 +8843,8 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     int max_errors = opt ? opt->max_errors : 0;
     DiagSuppressStatus bad = DIAG_SUPPRESS_OK;
     const char *bad_spec = NULL;
+    DiagWarnStatus bad_warn = DIAG_WARN_OK;
+    const char *bad_warn_spec = NULL;
 
     diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL,
               opt ? opt->diag_user : NULL);
@@ -8855,6 +8857,24 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
             if (st != DIAG_SUPPRESS_OK && bad == DIAG_SUPPRESS_OK) {
                 bad = st;
                 bad_spec = opt->suppress[i];
+            }
+        }
+    }
+
+    /* 警告提升（ADR-0100 D5）：库调用方给非法规格时报 CL023，但不阻断
+     * 运行；与抑制规格的既有口径一致。 */
+    if (opt && opt->warn_error) {
+        diag_set_warn_error_all(d, 1);
+    }
+    if (opt && opt->warn_error_specs) {
+        for (int i = 0; i < opt->n_warn_error_specs; i++) {
+            const char *spec = opt->warn_error_specs[i];
+            int demote = spec && spec[0] == '-';
+            DiagWarnStatus st = diag_add_warn_op(d, demote ? spec + 1 : spec,
+                                                 demote ? 0 : 1);
+            if (st != DIAG_WARN_OK && bad_warn == DIAG_WARN_OK) {
+                bad_warn = st;
+                bad_warn_spec = spec;
             }
         }
     }
@@ -8884,6 +8904,15 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     } else if (bad != DIAG_SUPPRESS_OK) {
         diag_error_c("CL018", NULL, 0, "invalid suppress spec '%s'",
                      bad_spec);
+    }
+    if (bad_warn == DIAG_WARN_FULL) {
+        diag_error_c("CL023", NULL, 0,
+                     "too many warning specs (limit %d)",
+                     (int)TATUM_MAX_SUPPRESS);
+    } else if (bad_warn != DIAG_WARN_OK) {
+        diag_error_c("CL023", NULL, 0,
+                     "invalid warning spec '%s' (expected a warning code or prefix)",
+                     bad_warn_spec ? bad_warn_spec : "");
     }
     return prev;
 }
