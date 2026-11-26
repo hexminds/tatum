@@ -1,6 +1,7 @@
 #include "lang_run.h"
 
 #include "diag.h"
+#include "dwarf.h"
 #include "lang_asm.h"
 #include "lang_exec.h"
 #include "lang_lexer.h"
@@ -220,8 +221,13 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         lang_obj_init(&obj);
         LangAsmOptions aopt;
         SBuf           listing;
+        LangAsmSpans   spans;
         const char    *list_file = opt ? opt->list_file : NULL;
+        bool           want_debug = opt && opt->debug_info &&
+                                    (opt->format == TATUM_FORMAT_ELF32 ||
+                                     opt->format == TATUM_FORMAT_ELF64);
         sbuf_init(&listing);
+        memset(&spans, 0, sizeof spans);
         /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
          * 会让没写到的字段带着栈垃圾走进汇编器。 */
         memset(&aopt, 0, sizeof aopt);
@@ -266,7 +272,14 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
             break;
         }
         aopt.listing = list_file ? &listing : NULL;
+        /* ADR-0099：DWARF 行表要逐语句地址，与 `-l` 清单同源，复用
+         * spans 收集（只在 -g 时打开，避免普通路径多分配字节副本）。 */
+        aopt.spans = want_debug ? &spans : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
+        if (ok && want_debug) {
+            ok = dwarf_emit_elf(&obj, &spans, &ir.srcmap, name,
+                                aopt.format == LANG_FMT_ELF64);
+        }
         if (ok) {
             SBuf out;
             sbuf_init(&out);
@@ -307,6 +320,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                                     listing.len);
         }
         sbuf_free(&listing);
+        lang_asm_spans_free(&spans);
         lang_obj_free(&obj);
     }
 

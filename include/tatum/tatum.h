@@ -132,6 +132,8 @@ typedef struct TatumOptions {
     int read_buffer;                 /* 预处理环形读缓冲初始容量（字节）；
                                       * 0 = 按行读入（默认，ADR-0096），
                                       * 1…TATUM_MAX_READ_BUFFER = 流模式 */
+    int debug_info;                  /* 非 0：ELF32/ELF64 输出 DWARF 3
+                                      * 调试信息（ADR-0099 / TC-136） */
     int max_errors;                  /* 错误条数上限；0 表示内置默认
                                       * （TATUM_DEFAULT_MAX_ERRORS），
                                       * -1 表示不限制（ADR-0039 D6） */

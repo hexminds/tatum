@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.198
+version: 0.199
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -9007,3 +9007,30 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   `unit_tests.py` **331 → 338**；Debug/Release CTest 各 **280/280**；
   三判据（117/186/71）与七道门禁、`check_doc_cpu_names`（57 键/62 型号）
   全绿。`syntax-v0.1.md` §9.3/§9.x 同步。
+
+## 2026-11-26T14:48:11+08:00 TC-136：ELF32/ELF64 的 -g DWARF 调试信息
+
+- **取证**：NASM 3.02 `-h -F` 与产物解析——ELF32/64 默认 DWARF 3，
+  win32/64 走 CodeView 8，Mach-O 走 `__debug_*`，bin 无调试格式。
+  `pyelftools 0.33` 实测 NASM elf64 的 CU version=3，行表把每条产生
+  字节的语句映射到源行；Tatum 侧 `LangAsmSpan`（ADR-0052 D5）与
+  `LangSrcMap`（ADR-0063/0095）已提供同一份数据，不需新判据。
+- **变更级别**：L2（CLI/API 与生成物契约），ADR-0099 经用户批准转
+  Accepted，TC-136 转 Confirmed；范围限定 ELF32/ELF64 最小可用子集。
+- **改动**：新增 `src/dwarf.{c,h}`（ULEB/SLEB、abbrev、CU/函数 DIE、
+  行表与 aranges），调试节作为普通 `LangObjSection` 追加，重定位挂到
+  `.text` 节符号；CLI 加 `-g`/`--debug-info` 与配置键，非法组合复用
+  `CL006`；`lang_run` 仅在 `-g` 时请求 spans；CMake 登记新源文件。
+- **对拍**：`pyelftools` 语义比较（开发机脚本 `temp/compare_dwarf.py`，
+  不入门禁）——CU version 一致，NASM/Tatum 行表均为
+  `[(0,5),(5,6),(6,6,end)]`；ELF32 的 `.rel.debug_*` 用 `R_386_32`，
+  ELF64 的 `.rela.debug_*` 用 `R_X86_64_64`，符号都指 `.text`。
+- **两处修正**：① subprogram DIE 不能只给 global function，NASM 为
+  `.text` 内每个标签都生成；② `end_sequence` 前要再发一次
+  `set_address(text_size)`，否则结束地址停在最后一条指令起点。
+- **边界**：无 gdb/readelf，消费者端到端验证未做；`%line` 多文件
+  场景的文件表只列入口文件；win CodeView / Mach-O / 局部变量 DIE
+  与 `-w`/`-Werror` 另卡。
+- **验证**：红阶段 8 例全失败→绿阶段 8/8；`unit_tests.py` 338→346；
+  Debug/Release CTest 各 280/280；三判据与七道门禁全绿；诊断码
+  调用点 796→798（两处新 `CL006`），码表已重生成。

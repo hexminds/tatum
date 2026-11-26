@@ -1,7 +1,7 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 0.9
+version: 1.0
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -55,7 +55,8 @@ source_of_truth: false
 | T4 | `#const` 作用域线性查找 | **已落地**（16k 常量 −94%） | TC-036 / ADR-0035 |
 | T5 | 记号驻留 + arena | **部分落地**：文本驻留与 arena 已做（−18%），节点/记号数组 arena 未做 | TC-038 / ADR-0037（剩余项见 `../plan/roadmap.md` §12 P14） |
 | T7 | 指令覆盖补口（PCLMUL/SHA/CET/系统族/BMI1/x87 环境/AVX-512/3DNow!） | **五批已落地、清点归零**（TC-045…049 共 136 条） | TC-045…048（纯数据行，无 ADR）、TC-049（新编码种类 → ADR-0043） |
-| T8 | `-g` DWARF、`-w/-Werror` | **未做** | 新子系统，需 ADR |
+| T8 | `-g` DWARF（ELF32/ELF64） | **部分落地**（TC-136 / ADR-0099，2026-11-26）：DWARF 3 CU + 行表，NASM 同源码语义对拍一致；win CodeView 与 Mach-O 另卡 | ADR-0099 |
+| T8 | `-w`/`-Werror` 警告分级 | **未做** | 新子系统，需 ADR |
 
 一条经验已写进流程：**对比测试结论必须落到本目录**（`docs/comparison/`），
 临时目录里的分析稿在结论形成后要么转正、要么删除，不允许长期挂着当半权威。
@@ -147,7 +148,9 @@ x87 名字现在由 `x87_name_index()` 统一收 `st`/`st(N)`/`st0`–`st7` 三�
   文案、宏展开回溯链。这块领先 NASM 一档，应保持。
 - **缺 warning 分级**：没有 `-w`/`-Werror`/`-Wno-*`。目前唯一的自动 warning
   是预处理器重定义，用户无法关（T8）。
-- **缺 `-g` DWARF**：产物无法在 gdb 里按源码/符号调试（T8）。
+- **`-g` DWARF**：ELF32/ELF64 已补齐（TC-136 / ADR-0099），
+  `pyelftools` 语义对拍与 NASM 3.02 的行表一致；本机无 gdb，
+  消费者端到端验证仍待补；win CodeView 与 Mach-O 未做（T8）。
 - `--help` 首行仍写「macro preprocessor for assembly」，与汇编器定位不符。
 
 ## 3. 架构

@@ -25,6 +25,8 @@ typedef struct {
     int  max_rep;                              /* %rep 单次迭代上限 */
     int  read_buffer;                          /* 预处理环形读缓冲容量；
                                                 * 0 = 按行读入（ADR-0096） */
+    int  debug_info;                           /* 非 0：输出 DWARF 调试信息
+                                                * （ADR-0099 / TC-136） */
     int  branch_relax;                         /* 分支位移策略：
                                                 * TATUM_BRANCH_RELAX_AUTO/NONE */
     int  number_overflow;                      /* 收窄点越界策略（ADR-0068）：

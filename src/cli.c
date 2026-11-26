@@ -39,6 +39,7 @@ static const OptSpec OPTIONS[] = {
     {"number-overflow", 0, true},
     {"show-config", 0, true},
     {"line-markers", 0, false},
+    {"debug-info", 'g', false},
     {"dependencies", 'M', false},
     {"frontend", 0, true},
     {"syntax", 0, true},
@@ -155,6 +156,7 @@ static void usage(FILE *fp) {
         "                           preproc: line numbers and macro chains;\n"
         "                           '-' = stdout, needs a different file"
         " than -o)\n"
+        "  -g, --debug-info    emit DWARF 3 debug info (elf32/elf64 only)\n"
         "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>\n"
         "                           assembling frontend output format"
         " (default: bin)\n"
@@ -403,6 +405,7 @@ int cli_main(int argc, char **argv) {
     const char **defines = NULL;
     int n_defines = 0;
     bool line_markers = false;
+    bool debug_info = false;
     bool dependencies = false;
     char prefix = 0;        /* 0 表示命令行未指定，沿用配置文件/默认 */
     char comment = 0;       /* 0 表示命令行未指定 */
@@ -479,6 +482,9 @@ int cli_main(int argc, char **argv) {
                 goto done;
             }
             output = r.arg;
+            break;
+        case 'g':
+            debug_info = true;
             break;
         case 'f':
             if (strcmp(r.arg, "bin") == 0) {
@@ -967,6 +973,9 @@ int cli_main(int argc, char **argv) {
     if (read_buffer >= 0) {
         cfg.read_buffer = read_buffer;
     }
+    if (debug_info) {
+        cfg.debug_info = 1;
+    }
     if (branch_relax >= 0) {
         cfg.branch_relax = branch_relax;
     }
@@ -1140,6 +1149,22 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
+    /* -g 只在会真正写 ELF 对象的前端生效（ADR-0099 D1/D5）。复用 CL006
+     * 而非新增诊断码：这些都是「选项组合无意义」的用法错误。 */
+    if (cfg.debug_info) {
+        if (frontend == TATUM_FRONTEND_PREPROC || emit_asm || dump_tokens) {
+            diag_tool_error_c("CL006", "--debug-info requires an assembling frontend");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+        if (format != TATUM_FORMAT_ELF32 && format != TATUM_FORMAT_ELF64) {
+            diag_tool_error_c("CL006", "--debug-info requires -f elf32 or -f elf64");
+            usage(stderr);
+            rc = 2;
+            goto done;
+        }
+    }
     if (format != TATUM_FORMAT_BIN && frontend == TATUM_FRONTEND_PREPROC) {
         diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble", tatum_format_name(format));
         usage(stderr);
@@ -1185,6 +1210,7 @@ int cli_main(int argc, char **argv) {
     opt.max_include = cfg.max_include;
     opt.max_rep = cfg.max_rep;
     opt.read_buffer = cfg.read_buffer;
+    opt.debug_info = cfg.debug_info;
     opt.max_errors = max_errors;
     opt.branch_relax = cfg.branch_relax;
     opt.number_overflow = cfg.number_overflow;

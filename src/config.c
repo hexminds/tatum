@@ -59,6 +59,7 @@ void config_defaults(TatumConfig *cfg) {
     cfg->max_include = TATUM_DEFAULT_MAX_INCLUDE;
     cfg->max_rep = TATUM_DEFAULT_MAX_REP;
     cfg->read_buffer = TATUM_DEFAULT_READ_BUFFER;
+    cfg->debug_info = 0;
     cfg->branch_relax = TATUM_BRANCH_RELAX_AUTO;
     cfg->number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
 }
@@ -653,6 +654,7 @@ typedef enum {
     KEY_BRANCH_RELAX,
     KEY_NUMBER_OVERFLOW,
     KEY_READ_BUFFER,
+    KEY_DEBUG_INFO,
     KEY_SUPPRESS,
     KEY_UNKNOWN
 } KeyKind;
@@ -669,6 +671,9 @@ static KeyKind key_kind(const char *key) {
     }
     if (strcmp(key, "line-markers") == 0) {
         return KEY_LINE_MARKERS;
+    }
+    if (strcmp(key, "debug-info") == 0) {
+        return KEY_DEBUG_INFO;
     }
     if (strcmp(key, "comment-priority") == 0) {
         return KEY_COMMENT_PRIORITY;
@@ -746,6 +751,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
     bool seen_comments = false;
     bool seen_prefix = false;
     bool seen_markers = false;
+    bool seen_debug_info = false;
     bool seen_priority = false;
     bool seen_whitespace = false;
     bool seen_empty_ws = false;
@@ -797,6 +803,9 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         }
         if (kind == KEY_LINE_MARKERS && seen_markers) {
             return fail(c, key_line, "duplicate key 'line-markers'");
+        }
+        if (kind == KEY_DEBUG_INFO && seen_debug_info) {
+            return fail(c, key_line, "duplicate key 'debug-info'");
         }
         if (kind == KEY_COMMENT_PRIORITY && seen_priority) {
             return fail(c, key_line, "duplicate key 'comment-priority'");
@@ -857,6 +866,14 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             }
             cfg->line_markers = value ? 1 : 0;
             seen_markers = true;
+        } else if (kind == KEY_DEBUG_INFO) {
+            bool value = false;
+            if (!parse_bool(c, &value)) {
+                return fail(c, value_line,
+                            "value of 'debug-info' must be a boolean");
+            }
+            cfg->debug_info = value ? 1 : 0;
+            seen_debug_info = true;
         } else if (kind == KEY_COMMENTS) {
             if (!parse_comments_array(c, cfg, key_line)) {
                 return false;
@@ -1205,6 +1222,8 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     print_json_str(fp, prefix);
     fputs(",\n  \"line-markers\": ", fp);
     fputs(cfg->line_markers ? "true" : "false", fp);
+    fputs(",\n  \"debug-info\": ", fp);
+    fputs(cfg->debug_info ? "true" : "false", fp);
     fputs(",\n  \"comment-priority\": ", fp);
     fputs(cfg->comment_keep_priority ? "\"keep\"" : "\"discard\"", fp);
     fputs(",\n  \"whitespace\": ", fp);

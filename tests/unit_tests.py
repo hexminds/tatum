@@ -2527,6 +2527,221 @@ class TestNasmSyntax(TatumTestCase):
                         "62f36d4844cb11", args=self.TATUM)
 
 
+class TestDwarfDebugInfo(TatumTestCase):
+    """`-g` 的 ELF DWARF 3 输出（TC-136 / ADR-0099）。
+
+    只用标准库解析产物：构建门禁不得依赖第三方库；`pyelftools` 只在
+    开发机上做完整的语义对拍，不进本类。
+    """
+
+    SRC = ("bits 64\n"
+           "global _start\n"
+           "section .text\n"
+           "_start:\n"
+           "  mov eax, 1\n"
+           "  ret\n")
+
+    @staticmethod
+    def _uleb(data, pos):
+        val = 0
+        shift = 0
+        while True:
+            b = data[pos]
+            pos += 1
+            val |= (b & 0x7f) << shift
+            if not b & 0x80:
+                return val, pos
+            shift += 7
+
+    @staticmethod
+    def _sleb(data, pos):
+        val = 0
+        shift = 0
+        while True:
+            b = data[pos]
+            pos += 1
+            val |= (b & 0x7f) << shift
+            shift += 7
+            if not b & 0x80:
+                if b & 0x40:
+                    val -= 1 << shift
+                return val, pos
+
+    @staticmethod
+    def _cstr(data, pos):
+        end = data.index(b"\0", pos)
+        return data[pos:end].decode("utf-8", "replace"), end + 1
+
+    def _compile(self, fmt="elf64", *args, source=None):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC if source is None else source,
+                           encoding="utf-8", newline="\n")
+            out = Path(d) / "t.o"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-g", "-f", fmt, "-o", str(out),
+                 *args, str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    @staticmethod
+    def _sections(data, is64):
+        if is64:
+            shoff = struct.unpack_from("<Q", data, 0x28)[0]
+            ent, num = struct.unpack_from("<HH", data, 0x3A)
+            shstr = struct.unpack_from("<H", data, 0x3E)[0]
+            get = lambda o: struct.unpack_from("<IIQQQQ", data, o)
+        else:
+            shoff = struct.unpack_from("<I", data, 0x20)[0]
+            ent, num = struct.unpack_from("<HH", data, 0x2E)
+            shstr = struct.unpack_from("<H", data, 0x32)[0]
+            get = lambda o: struct.unpack_from("<IIIIII", data, o)
+        hs = [get(shoff + i * ent) for i in range(num)]
+        stroff = hs[shstr][4]
+        out = {}
+        for h in hs:
+            start = stroff + h[0]
+            end = data.index(b"\0", start)
+            out[data[start:end].decode("ascii")] = (h[4], h[5])
+        return out
+
+    def _line_rows(self, data, is64):
+        secs = self._sections(data, is64)
+        off, size = secs[".debug_line"]
+        lp = data[off:off + size]
+        hlen = struct.unpack_from("<I", lp, 6)[0]
+        opcode_base = lp[14]
+        pos = 15 + opcode_base - 1
+        while True:  # include dirs
+            end = lp.index(b"\0", pos)
+            pos = end + 1
+            if lp[end] == 0:
+                break
+        while True:  # file names
+            end = lp.index(b"\0", pos)
+            pos = end + 1
+            if lp[end] == 0:
+                break
+            for _ in range(3):
+                _, pos = self._uleb(lp, pos)
+        pos = 10 + hlen
+        rows = []
+        addr_size = 8 if is64 else 4
+        line = 1
+        while pos < len(lp):
+            op = lp[pos]
+            pos += 1
+            if op == 0:
+                length, pos = self._uleb(lp, pos)
+                end = pos + length
+                sub = lp[pos]
+                pos += 1
+                if sub == 0x02:  # DW_LNE_set_address
+                    rows.append(("addr", int.from_bytes(lp[pos:end], "little")))
+                elif sub == 0x01:  # DW_LNE_end_sequence
+                    rows.append(("end", line))
+                pos = end
+            elif op == 0x01:  # DW_LNS_copy
+                rows.append(("line", line))
+            elif op == 0x03:  # DW_LNS_advance_line
+                delta, pos = self._sleb(lp, pos)
+                line += delta
+            else:
+                self.fail("unexpected line opcode %#x" % op)
+        return rows
+
+    def test_elf64_has_dwarf_sections(self):
+        proc, data = self._compile("elf64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._sections(data, True)
+        for name in (".debug_info", ".debug_abbrev", ".debug_line",
+                     ".debug_aranges", ".rela.debug_info",
+                     ".rela.debug_line", ".rela.debug_aranges"):
+            self.assertIn(name, secs, "missing %s" % name)
+
+    def test_elf64_cu_version_is_3(self):
+        proc, data = self._compile("elf64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._sections(data, True)
+        off, _ = secs[".debug_info"]
+        self.assertEqual(struct.unpack_from("<H", data, off + 4)[0], 3)
+
+    def test_elf64_line_rows_match_source(self):
+        proc, data = self._compile("elf64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = self._line_rows(data, True)
+        lines = [v for kind, v in rows if kind == "line"]
+        self.assertIn(5, lines, "mov 的源行未进行表: %r" % rows)
+        self.assertIn(6, lines, "ret 的源行未进行表: %r" % rows)
+        self.assertEqual(sum(1 for k, _ in rows if k == "end"), 1)
+
+    def test_elf32_has_dwarf_sections(self):
+        proc, data = self._compile(
+            "elf32", source=self.SRC.replace("bits 64", "bits 32"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._sections(data, False)
+        for name in (".debug_info", ".debug_line", ".debug_aranges"):
+            self.assertIn(name, secs)
+        self.assertEqual(struct.unpack_from("<H", data,
+                                            secs[".debug_info"][0] + 4)[0], 3)
+
+    def test_g_with_bin_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC, encoding="utf-8")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-g", "-f", "bin", "-o",
+                 str(Path(d) / "t.bin"), str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CL006", proc.stderr)
+
+    def test_g_with_preprocess_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC, encoding="utf-8")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-g", "-E", str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CL006", proc.stderr)
+
+    def test_show_config_has_debug_info(self):
+        assert BINARY is not None
+        proc = subprocess.run(
+            [BINARY, "--no-config", "--show-config", "default"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('"debug-info": false', proc.stdout)
+
+    def test_no_g_object_bytes_unchanged(self):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC, encoding="utf-8", newline="\n")
+            out = Path(d) / "t.o"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-f", "elf64", "-o", str(out),
+                 str(src)], capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            plain = out.read_bytes()
+        proc, dbg = self._compile("elf64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        plain_secs = self._sections(plain, True)
+        dbg_secs = self._sections(dbg, True)
+        for name, (off, size) in plain_secs.items():
+            if name in (".shstrtab", ".symtab", ".strtab"):
+                continue
+            self.assertIn(name, dbg_secs)
+            self.assertEqual(dbg_secs[name][1], size, "section %s size" % name)
+
+
 class TestReadBuffer(TatumTestCase):
     """可切换流式读入（ADR-0096 / TC-132）。
 
@@ -2634,6 +2849,7 @@ INLINE_TEST_CLASSES = [
     TestDiagSourceMap,
     TestLexSourceMap,
     TestMacroDefinitionNote,
+    TestDwarfDebugInfo,
     TestReadBuffer,
     TestOptimizeFlag,
     TestNasmSyntax,

@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.4
+version: 1.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-25
@@ -1052,6 +1052,15 @@ dq 0x1234
   （以及前导零、`+` 号与溢出的十进制值）接受，`-O0`/`-O1` 与非数字取值
   （含大写 `X`）报 `tatum: error[CL022]: ...` 并以退出码 2 结束。重复出现
   时最后生效；`-O` 只有短选项形式，没有长选项别名。
+- `-g, --debug-info`：输出 **DWARF 3** 调试信息（ADR-0099 / TC-136）。
+  第一阶段只覆盖 `-f elf32`/`-f elf64`：产物追加 `.debug_info`、
+  `.debug_abbrev`、`.debug_line`、`.debug_aranges` 四个节与对应重定位节，
+  CU 记录源文件、编译目录与代码节地址范围，行表把每条产生字节的语句
+  映射到源行（坐标来自 `LangAsmSpans` + `LangSrcMap`，无 `%line` 时直接用
+  输入行）。无 `-g` 时对象字节零变化；配置文件键同名为 `debug-info`
+  （布尔，命令行覆盖配置）。与 `bin`/win/macho 格式及 `-E`/`--emit-asm`/
+  `--dump-tokens` 组合报 `tatum: error[CL006]: ...`；win 的 CodeView 8
+  与 Mach-O 的 `__debug_*` 不在本阶段范围内。
 - `--syntax <tatum|nasm>`：汇编语言**方言**，默认 `tatum`（ADR-0074）。
   与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，
   `--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报
