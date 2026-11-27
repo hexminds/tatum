@@ -1,7 +1,7 @@
 ---
 title: 汇编前端 -g 调试信息的其它目标格式（Mach-O DWARF / win CodeView 8）
 adr_id: ADR-0101
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -164,6 +164,35 @@ LLVM 文档与 NASM 实测双重取证代替。
   一一对应（宏展开/ `%line` 场景），暂停并按 ADR-0099 §4 的口径复审，
   不靠放宽判据放行。
 - NASM 升级（当前基线 3.02）改变任一格式默认调试格式 → 重新取证 §1。
+
+### 4.1 消费者端复审（2026-11-27T08:32:13+08:00）
+
+本机找到 MSVC 14.52 工具链中的 `llvm-symbolizer.exe` / `link.exe` /
+`dumpbin.exe` 后，补做真实消费者验证。判据从「自写解析器结构合法」
+升级为「消费者能读出源码行 / 能链接」，当前结论是**三类产物不等价**：
+
+- **Mach-O 通过**：`llvm-symbolizer` 对 `-f macho64 -g` 对象输出
+  `t.asm:5:0` / `t.asm:6:0`，rc=0。D2 的「不挂重定位、写节内偏移」
+  被真实消费者确认。
+- **ELF 未通过**：`llvm-symbolizer` 报
+  `address range table at offset 0x0 has a premature terminator entry at offset 0x10`，
+  只给 `_start` 与 `??:0:0`。逐字节对照 NASM：`.debug_aranges` 中
+  Tatum 把 `high_pc` 写成占位 0 + 重定位加数 6（`.rela.debug_aranges`
+  offset `0x18`），未重定位的未链接对象里 `(low_pc,high_pc)=(0,0)`
+  被 LLVM 当作提前终止项；NASM 的 `high_pc` 直接写常量 6，只有
+  `low_pc` 走重定位。`src/dwarf.c` 的 `emit_aranges()` 应对 `high_pc`
+  写常量，修复需新卡批准。
+- **win 未通过**：MSVC `link.exe /DEBUG` 对 Tatum `win64 -g` 对象报
+  `LNK1235` + `LNK4209`，NASM 同源码对象 rc=0；无 `-g` 的 Tatum
+  对象也报 `LNK1235`，说明 COFF 符号表有更基础的兼容性缺陷——
+  `coff_write()` 写出全零首符号，临时删除后无调试对象可链接。
+  `-g` 对象另有 CodeView 结构偏差：f3/f4/f2/f1 子节未做 4 字节对齐
+  （Tatum 下一子节从 `0x13` 起，NASM 从 `0x4c` 起）；`.debug$T`
+  的 `LF_PROCEDURE` 数据为 8 字节，NASM 为 12 字节。临时修符号表
+  与重定位类型后仍 `LNK4209`，`llvm-symbolizer` 无源码行。
+
+本节只登记事实与判据升级；不在此改代码。三类修复应另立 ADR/任务卡，
+获批后再实现并重跑消费者验证。
 
 ## 5. 验收
 

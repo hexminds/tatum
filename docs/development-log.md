@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.202
+version: 0.203
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9100,3 +9100,34 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   `gen_diag_codes --check`（492 码 / 803 调用点）、`gen_test_docs --check`
   （280 用例）与 `check_doc_cpu_names` 全过；VitePress 重建 157 篇，
   ADR-0101 自动进侧栏与搜索索引，页脚显示文档版本 0.26。
+
+## 2026-11-27T08:32:13+08:00 调试信息消费者端验证（取证完成，未改码）
+
+- **范围**：把 `docs/adr/0101-debug-info-other-formats.md` §5 的「结构合法
+  + NASM 语义对拍」升级为真实消费者判据。工具为 MSVC 14.52 的
+  `llvm-symbolizer.exe` / `link.exe` / `dumpbin.exe` 与 Python
+  `pyelftools==0.33`；证据在 `temp/debug-consumer/`（`t64.o` / `t64.mo` /
+  `t64.obj` 对照 `n64.o` / `n64.obj`，以及 `evidence-*.txt`）。
+- **Mach-O 通过**：`llvm-symbolizer --obj=t64.mo` 输出 `t.asm:5:0` /
+  `t.asm:6:0`，rc=0；ADR-0101 D2 的不挂重定位口径被消费者确认。
+- **ELF 未通过**：`llvm-symbolizer --obj=t64.o` 报
+  `warning: address range table at offset 0x0 has a premature terminator entry at offset 0x10`，
+  只解析到 `_start` 与 `??:0:0`。逐字节对照 NASM：Tatum
+  `.debug_aranges` 的 `high_pc` 是占位 0 + 重定位加数 6
+  （`.rela.debug_aranges` offset `0x18`），NASM 直接写常量 6；
+  临时把该字段改成 6 后消费者能解析出正确源码行。代码位置：
+  `src/dwarf.c` 的 `emit_aranges()`。
+- **win 未通过**：MSVC `link.exe /DEBUG` 对 Tatum `t64.obj` 报
+  `LNK1235` + `LNK4209`（rc=211），对 NASM `n64.obj` rc=0；无 `-g`
+  的 Tatum 对象同样 `LNK1235`。`coff_write()` 首条符号全零是更基础的
+  缺陷，临时删除后可链接。`-g` 对象另有两类 CodeView 偏差：
+  ① f3/f4/f2/f1 子节未 4 字节对齐（Tatum 下一个头在 `0x13`，
+  NASM 在 `0x4c`）；② `.debug$T` 的 `LF_PROCEDURE` 数据 8 字节，
+  NASM 12 字节。临时修符号表与重定位类型后仍 `LNK4209` 且
+  `llvm-symbolizer` 无源码行。
+- **处置**：事实记入 ADR-0101 §4.1（version 1.0→1.1）与状态快照；
+  本轮不改源码、不跑构建、不提交修复。三类问题需另立 ADR/任务卡，
+  获批后再以「真实消费者可读」为验收口径实现。
+- **门禁**：`check_docs` 156 份 / 3061 ID 引用、`doc_version --check`、
+  `gen_diag_codes --check`（492 / 803）、`gen_test_docs --check`（280）
+  与 `check_doc_cpu_names` 全过；VitePress 未重建（未改站点内容）。

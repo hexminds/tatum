@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.13
+version: 2.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -510,6 +510,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+102. **2026-11-27 调试信息消费者端验证（取证完成，未改码）**：本机找到
+     MSVC 14.52 的 `llvm-symbolizer.exe` / `link.exe` / `dumpbin.exe`
+     后补做真实消费者验证。**Mach-O 通过**：`llvm-symbolizer` 解析
+     `-g` 对象得到 `t.asm:5:0` / `t.asm:6:0`。**ELF 未通过**：报
+     `premature terminator entry at offset 0x10`；对照 NASM 定位到
+     `.debug_aranges` 的 `high_pc` 被写成占位 0 + 重定位加数 6，
+     未链接对象里成为 `(0,0)` 终止项；NASM 直接写常量 6。
+     **win 未通过**：`link.exe /DEBUG` 报 `LNK1235` + `LNK4209`
+     （NASM rc=0），无 `-g` 对象同样 `LNK1235`；COFF 首条全零符号
+     是更基础的问题，另有 CodeView 子节未 4 字节对齐与
+     `LF_PROCEDURE` 数据短 4 字节。结论已写入
+     `docs/adr/0101-debug-info-other-formats.md` §4.1；修复需另立
+     ADR/TC 获批，本轮不改源码、不跑构建。文档门禁复测全过：
+     `check_docs` 156 份 / 3061 ID 引用、`doc_version --check`、
+     `gen_diag_codes --check`（492 / 803）、`gen_test_docs --check`
+     （280）与 `check_doc_cpu_names`。
 101. **2026-11-27 文档中心 0.26 同步**：`docs/00-index.md` 0.25→0.26
      （站点页脚显示的文档版本同步刷新），`docs/guide-user-manual.md`
      0.26→0.27：选项表补齐 `-g/--debug-info`、`-O<n>` 与 `-W/-w` 族；
@@ -3079,7 +3095,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 720（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 133、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 156 份（`check_docs.py` 实测）；3059 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 101 条（另有 1 份模板） |
+| 受控文档 | 156 份（`check_docs.py` 实测）；3061 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 101 条（另有 1 份模板） |
 | 诊断错误码 | **492** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **803/803（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
