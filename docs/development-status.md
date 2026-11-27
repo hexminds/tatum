@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.12
+version: 2.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # 当前开发状态
 
-> **快照日期：2026-11-25**。本文件是当前状态快照，每完成一个批次后
+> **快照日期：2026-11-27**。本文件是当前状态快照，每完成一个批次后
 > **整体重写**；完整历史见 `docs/development-log.md`，阶段计划与范围
 > 边界见 `docs/plan/roadmap.md`，文档地图见 `docs/00-index.md`。
 >
@@ -510,6 +510,18 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+101. **2026-11-27 文档中心 0.26 同步**：`docs/00-index.md` 0.25→0.26
+     （站点页脚显示的文档版本同步刷新），`docs/guide-user-manual.md`
+     0.26→0.27：选项表补齐 `-g/--debug-info`、`-O<n>` 与 `-W/-w` 族；
+     第 8 章新增调试信息一节，覆盖 ELF DWARF 3 / Mach-O DWARF 2 /
+     win CodeView 8；第 9 章补 warning→error 提升、`CL023` 与三条新
+     诊断表项；订正手册中过时的前端默认值、指令表规模与「COFF/Mach-O
+     无目标文件格式」说法。属纯文档改动，无源码与测试变更。验证：
+     `check_docs`（156 份 / 3059 ID 引用）、`doc_version --check`、
+     `gen_diag_codes --check`（492 码 / 803 调用点）、
+     `gen_test_docs --check`（280 用例）、`check_doc_cpu_names` 全过；
+     VitePress 重建 157 篇，ADR-0101 自动进侧栏与搜索索引，站点页脚
+     显示文档版本 0.26。
 100. **2026-11-27 `-g` 调试信息扩到 Mach-O 与 win（TC-138/139 / ADR-0101）**：
      分两卡把 `-g` 从 ELF 扩到全部六种对象格式。**Mach-O**（TC-138）：DWARF 2，
      `__DWARF` 段的 `__debug_abbrev/info/line/str` 四节，字符串用 `DW_FORM_strp`、
@@ -3067,7 +3079,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 720（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 133、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 156 份（`check_docs.py` 实测）；3050 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 101 条（另有 1 份模板） |
+| 受控文档 | 156 份（`check_docs.py` 实测）；3059 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 101 条（另有 1 份模板） |
 | 诊断错误码 | **492** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **803/803（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

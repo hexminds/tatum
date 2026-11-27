@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.201
+version: 0.202
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9086,3 +9086,17 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   `return`，跳过公共的 `memcpy(sect, sect_full, …)`，导致节名写成
   栈垃圾（源文件路径的 UTF-16 片段）；改为设 `is_debug` 标志、走公共
   拷贝后再按 flags 分支返回。
+
+## 2026-11-27T08:05:41+08:00 文档中心 0.26：用户手册同步新功能
+
+- **范围**：`docs/00-index.md` 0.25→0.26（站点页脚版本）；
+  `docs/guide-user-manual.md` 0.26→0.27。手册选项表补 `-g/--debug-info`、
+  `-O<n>` 与 `-W/-w` 族；第 8 章新增「调试信息」并顺延清单/转储节号；
+  第 9 章补 warning→error 提升、`CL023` 与三条诊断表项；订正过时的
+  默认前端、指令表规模及「COFF/Mach-O 无目标文件格式」说法。
+  `docs/development-status.md` 2.12→2.13（快照日期与关键数字同步），
+  本文件 0.201→0.202。无源码与测试改动。
+- **验证**：`check_docs`（156 份 / 3059 ID 引用）、`doc_version --check`、
+  `gen_diag_codes --check`（492 码 / 803 调用点）、`gen_test_docs --check`
+  （280 用例）与 `check_doc_cpu_names` 全过；VitePress 重建 157 篇，
+  ADR-0101 自动进侧栏与搜索索引，页脚显示文档版本 0.26。

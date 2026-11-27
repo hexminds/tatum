@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.26
+version: 0.27
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-27
 source_of_truth: false
 ---
 
@@ -23,8 +23,8 @@ source_of_truth: false
 > `temp/um_check.py`（开发期脚本，不入库）批量跑过，输出的字节与诊断
 > 与文中一致。
 >
-> **版本对应**：Tatum 0.1.0，`insns.dat` 2557 行 / 2209 个形式 /
-> 1042 个助记符（2026-11-18）。
+> **版本对应**：Tatum 0.1.0，`insns.dat` 3094 行（含注释）/ 2465 个形式 /
+> 1205 个助记符（2026-11-27）。
 
 ## 怎么读这本书
 
@@ -33,7 +33,7 @@ source_of_truth: false
 | 第一次用 | 第 1 章 → 第 2 章 → 第 3 章，然后照着第 5、6 章的示例改 |
 | 要写实模式程序 | 第 5 章（`org`/`section`/`bits`）+ 第 6.6–6.7 节（段超越、远指针） |
 | 要写宏/生成代码 | 第 4 章全章，尤其 4.5（参数类别）与 4.6（`#local`） |
-| 要产目标文件 | 第 5.7、5.10 节与第 8.2 节 |
+| 要产目标文件 | 第 5.7、5.10 节与第 8.2 节；调试信息见第 8.3 节 |
 | 从 NASM 迁过来 | 第 9.3 节的差异速查表 |
 | 查关键字 | 附录 A（元语句、伪指令、修饰符、preproc 指令全表） |
 
@@ -133,7 +133,7 @@ Tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
 | 段超越写法 | `cs:[bx]` 与 `es mov ax,[bx]` 都收 | 默认方言只收方括号外的 `es:[bx]`；`--syntax=nasm` 也收 `[es:bx]` |
 | 隐含内存访问的段前缀 | 当成裸字节前缀，可以独占一行 | 只有语句首词一种写法，不跨行 |
 | `loop` 目标超出 rel8 | 静默截断位移 | 报 `branch target out of range` |
-| 长条件分支（8086/286） | 展开成 `短跳 + jmp rel16` | 目前发 386 的 `0F 8x`（未收口，见 9.2） |
+| 长条件分支（8086/286） | 展开成 `短跳 + jmp rel16` | 同法展开成 `75 03 E9 <rel16>`（TC-010 / ADR-0012 D2/D3） |
 
 ---
 
@@ -165,6 +165,8 @@ tatum [options] <input>
 | --- | --- | --- |
 | `-o, --output <file>` | 输出文件；`-` 为标准输出 | 标准输出 |
 | `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32>` | lang 前端的输出格式 | `bin` |
+| `-g, --debug-info` | 对象格式写调试信息：ELF 用 DWARF 3、Mach-O 用 DWARF 2、win 用 CodeView 8（ADR-0099/0101）；`bin` 报 `CL006` | 关 |
+| `-O<n>` | 优化级别兼容开关：只有一档（等价 NASM `-O2` 及以上），`-O0`/`-O1` 报 `CL022`；只有短选项写法，不改变产物 | 内置择优档 |
 | `-l, --list <file>` | 写清单（listing）；`-` 为标准输出 | 不写 |
 | `--emit-asm` | 只转储规范化语句 IR 文本，不产二进制 | 关 |
 | `--dump-tokens` | 只转储词法记号流 | 关 |
@@ -200,6 +202,9 @@ tatum [options] <input>
 | `--read-buffer <n>` | preproc 读入缓冲区字节数：`0` 走原 `fgets` 按行路径，`n > 0` 用环形流读入（满时翻倍扩容）；上限 16777216（ADR-0096） | `0` |
 | `--suppress <码\|前缀>` | 抑制 warning 与 note（如 `AS014`、`PP`；可重复、可逗号分隔；error 不可抑制） | 无 |
 | `--show-suppressed` | 运行末尾补一条 `note[CL020]`，说明抑制掉多少条、分别是什么码 | 关闭 |
+| `-Werror` / `-w+error` | 把所有 warning 提升为 error（退出码 1、不产出）；`-Wno-error` / `-w-error` 取消（ADR-0100） | 关 |
+| `-Werror=<码\|前缀>` / `-w+error=<码\|前缀>` | 按码或两位前缀提升 warning；`-Wno-error=<码\|前缀>` 取消该规格的覆盖 | 无 |
+| `-Wno-<码\|前缀>` / `-w-<码\|前缀>` | `--suppress` 的别名，禁用 warning/note | 无 |
 | `--branch-relax <auto\|none>` | 分支是否松弛到最短形式 | `auto` |
 
 **信息**
@@ -233,9 +238,10 @@ echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
 tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 ```
 
-`-f elf64` 要求 `--frontend=lang`（否则报
-`tatum: --format=elf64 requires --frontend=lang`），且与 `--emit-asm`
-互斥。`-f win64` 同样要求，报错文案把 `elf64` 换成 `win64`。
+`-f elf64` 要求会汇编的前端（默认 `asm` 或显式 `--frontend=lang`），
+否则报 `tatum: error[CL007]: --format=elf64 requires --frontend=lang
+or --assemble`；与 `--emit-asm` 互斥（报 `CL006`）。六种对象格式同一
+规则，报错文案把 `elf64` 换成对应格式名。
 
 **产 COFF（win64）目标文件**
 
@@ -266,6 +272,17 @@ absolute or RIP-relative form`，改用 `mov rax, sym` 或 `[sym]`
 `__const/__TEXT`），其余名字自动变成 `__<原名>`，落在 `__TEXT`
 （可执行节）或 `__DATA`，超过 15 字符报错而不是截断；④ `type` 指令
 在这一格式下不产生字节（`nlist_64` 没有类型位）。
+
+**带调试信息的目标文件**
+
+```bash
+tatum --no-config --frontend lang -f elf64  -g -o m.o   m.asm
+tatum --no-config --frontend lang -f macho64 -g -o m.o   m.asm
+tatum --no-config --frontend lang -f win64  -g -o m.obj m.asm
+```
+
+`-g` / `--debug-info` 对六种对象格式都有效：ELF 写 DWARF 3、Mach-O 写
+DWARF 2、win 写 CodeView 8；`-f bin` 报 `CL006`。详见第 8.3 节。
 
 **产 32 位目标文件（elf32 / win32 / macho32）**
 
@@ -322,6 +339,10 @@ jne ..@2.done
 ```bash
 tatum --show-config actual
 ```
+
+`debug-info`（布尔）对应 `-g`，命令行覆盖配置文件。警告提升层只有命令行
+`-W/-w` 与公共 API 字段，**没有配置键**；`--suppress` 对应的 `suppress`
+键可与 `-Wno-<规格>` 并用，抑制始终先于提升（ADR-0100 D6）。
 
 ---
 
@@ -1582,9 +1603,9 @@ SDM 视为非法），`{z}` 一律拒绝。
 
 | 指标 | 数值 |
 | --- | --- |
-| `tools/insns.dat` 数据行 | 2557 行（含注释） |
-| 编码形式 | 2209 个 |
-| 助记符 | 1042 个 |
+| `tools/insns.dat` 数据行 | 3094 行（含注释） |
+| 编码形式 | 2465 个 |
+| 助记符 | 1205 个 |
 
 指令表是单一数据源：`tools/gen_insn_tables.py` 生成
 `src/lang_insn_tables.h`，新增指令只改数据文件。完整形式表以
@@ -1634,8 +1655,8 @@ SDM 视为非法），`{z}` 一律拒绝。
 | 其他 | 位计数/CRC/字节序（`crc32`/`bswap`）、随机数（`rdrand`/`rdseed`）、端口 I/O（`in`/`out`/`ins*`/`outs*`）、缓存控制（`prefetch*`/`clflush`/`clflushopt`） |
 
 **取向**：这是「常用子集」，不是全指令集。AVX-512 覆盖 EVEX 首批与
-BW/DQ/CD/ER/PF/VL 的主要族；3DNow! 无数据行；COFF/Mach-O 无目标文件
-格式。
+BW/DQ/CD/ER/PF/VL 的主要族；3DNow! 无数据行；六种对象格式（ELF/COFF/
+Mach-O 各 32/64 位）均已支持，见第 8 章。
 
 ---
 
@@ -1677,7 +1698,31 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 `常量 − sym` 的语义是「符号恒以正号参与」（链接结果 = S + addend），与
 NASM 一致。
 
-## 8.3 清单（listing）
+## 8.3 调试信息（`-g`）
+
+`-g` / `--debug-info` 让会汇编的前端在对象文件里附调试信息。配置文件键
+同名（布尔），命令行覆盖配置；**无 `-g` 时对象字节零变化**（ADR-0099 /
+ADR-0101）。
+
+| 格式 | 调试信息 | 主要节 |
+| --- | --- | --- |
+| `-f elf32`、`-f elf64` | DWARF 3 | `.debug_info`、`.debug_abbrev`、`.debug_line`、`.debug_aranges` 及对应重定位节 |
+| `-f macho32`、`-f macho64` | DWARF 2 | `__DWARF` 段的 `__debug_abbrev`、`__debug_info`、`__debug_line`、`__debug_str`；节 flags `0x02000000` |
+| `-f win32`、`-f win64` | CodeView 8 | `.debug$S`（签名 4 + f3/f4/f2/f1 子节）与 `.debug$T`（签名 4 + `LF_ARGLIST` / `LF_PROCEDURE`）；节 flags `0x42100040` |
+
+三族都给 CU/compiland 记录源文件与代码地址范围，行表把每条产生字节的
+语句映射到源行。坐标来自 `LangAsmSpans` + `LangSrcMap`：两段式流程带
+`--line-markers` 时回指原始源行，否则用喂给汇编器的输入行。ELF 的地址字段
+走重定位；Mach-O 写节内偏移且 `nreloc=0`、字符串用 `DW_FORM_strp`、不产
+`__debug_aranges`；win 的符号记录是 `S_OBJNAME` / `S_COMPILE2` /
+`S_LABEL32`。这些都是**语义对拍**（producer 与绝对路径不同，不承诺逐字节
+与 NASM 相同）。
+
+限制：局部变量与类型 DIE、`.debug_frame` 不在范围内；`-f bin` 报 `CL006`，
+`-E` / `--emit-asm` / `--dump-tokens` 也报 `CL006`（`--debug-info requires
+an assembling frontend`）。
+
+## 8.4 清单（listing）
 
 ```bash
 tatum --no-config --frontend lang -f bin -l out.lst -o out.bin in.asm
@@ -1748,7 +1793,7 @@ name              size  stmts  insns   data
 是展开文本里的列，没有源意义）——`msg 5:8, 9` 就是「宏外一处带列、宏内一处
 只有行」，按源文件行号升序排；交叉引用不区分读/写（本语言没有可写符号）。
 
-## 8.4 诊断转储
+## 8.5 诊断转储
 
 `--emit-asm` 把语句 IR 渲染成规范化文本（一条语句一行），`--dump-tokens`
 输出词法记号流。两者都不产二进制，且与 `-f elf64`、`-l` 互斥。它们的
@@ -1798,6 +1843,25 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 文件，所以它本来就是「这个文件」的粒度；需要「不同文件不同规则」时，按文件
 分次调用并各自带抑制参数（ADR-0059 D1）。
 
+**警告提升（`-W/-w` 族，ADR-0100）**：`warning` 可按码或两位前缀提升为
+`error`，级别在计数前改写，码与文案不变；提升后计入退出码 1、受
+`--max-errors` 约束，并**不产出文件**：
+
+```console
+$ tatum --no-config -E -Werror warn.s
+warn.s:1:1: error[PP072]: hello
+```
+
+`-Werror` / `-w+error` 提升全部 warning，`-Wno-error` / `-w-error` 取消；
+`-Werror=<码\|前缀>` / `-w+error=<码\|前缀>` 按规格提升，
+`-Wno-error=<码\|前缀>` / `-w-error=<码\|前缀>` 取消该规格的覆盖。精确码
+优先于两位前缀，同级后写覆盖前写。`-Wno-<码\|前缀>` / `-w-<码\|前缀>` 是
+`--suppress` 的别名，走同一张三来源并集；**抑制先于提升**，被抑制的码
+不会被提升成 error。`note` 永不提升，`error` 不可抑制。规格只用 Tatum 的
+11 个两位前缀或五位码（不照搬 NASM 的 `user` / `pp-*` 语义类）；纯 enable
+（`-WPP072`）、未登记规格、只指向 error/note 的规格都报 `CL023` 并退 2。
+本族只有短选项写法，**没有配置键**，也不接 `--disasm`（组合报 `CL006`）。
+
 常见诊断（原文，便于检索）：
 
 | 消息片段 | 含义 |
@@ -1824,6 +1888,9 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 | `format 'elf32' requires bits 32` | 32 位格式配了 `bits 16`/`bits 64`（三个格式同一句式） |
 | `elf32 has no 64-bit relocation` | 32 位格式下 `dq sym`（win32/macho32 同句式） |
 | `COFF (win32) has no 16-bit relocation` | win32 下 `db`/`dw` 引用符号 |
+| `--debug-info requires an object format (not bin)` | `-g` 配 `-f bin` 或非汇编前端（`CL006`） |
+| `optimization level 0 is not supported` | `-O0`/`-O1` 等非本实现档位（`CL022`） |
+| `warning '...' is enabled by default; use -Wno-... to disable it` | `-W/-w` 纯 enable（`CL023`）；非法规格或只指向 error/note 的规格同码 |
 
 ## 9.2 已知限制
 
@@ -1875,15 +1942,17 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 
 ## 10.1 何时用它
 
-preproc 是**默认**前端，只做文本替换与生成，不认识汇编语句：它的输出
-就是一段文本，除非你把输出再接给 `lang` 前端，否则不会产生机器码。
-它适合：
+preproc 是三个前端之一，只做文本替换与生成，不认识汇编语句：它的输出
+就是一段文本，除非你把输出再接给会汇编的前端，否则不会产生机器码。
+**默认前端是 `asm`**（先 preproc、再 lang）；只跑 preproc 必须点名 `-E`
+或 `--frontend=preproc`。它适合：
 
 - 给别的工具生成配置/表格/代码文本；
 - 处理历史遗留的 `%` 宏脚本。
 
-写汇编一律用 `--frontend=lang`。混用的后果很直观——源码会被原样抄进
-输出文件。
+日常写汇编直接用默认 `asm` 前端；已有展开好的输入才用 `--frontend=lang`。
+把含 `%` 宏的源码直接喂给 `lang` 会原样抄进输出文件——这是选错前端的
+典型症状。
 
 ## 10.2 最小示例
 
@@ -2105,6 +2174,6 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | 前缀词、段超越、段前缀词 | 6.6 |
 | 远指针、近间接 | 6.7 |
 | 装饰符、VSIB | 6.8、6.9 |
-| 输出格式与清单 | 8.1–8.3 |
+| 输出格式、调试信息与清单 | 8.1–8.5 |
 | preproc 前端 | 10.2 |
 
