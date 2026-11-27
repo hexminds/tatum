@@ -438,9 +438,10 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
 - [x] 主题覆盖、优先级、`--show-colors` 往返、非法主题退出码 2 均有断言
 - [x] `lang_disasm_print_row_themed` 与 `print_row` 逐字节一致
       （`check_row_consistency()` 五例；原计划的 `format_row` 见偏离 1）
-- [ ] Windows Terminal / conhost / Linux 终端各人工验证一次；
-      VT 不可用时 `auto` 降级、`always` 报 `DB010`/`CL024`
-      （**本会话只有管道环境，未做真终端人工验证**，见偏离 4）
+- [x] Windows Terminal 人工验证（2026-11-27 用户回执「正常变色了」）：
+      17 个角色在真终端可见、`mov eax, 1` 三色可分（TC-144 修默认值后）
+- [ ] conhost 老终端（VT 关闭）与 Linux xterm 未跑：`auto` 降级、
+      `always` 报 `DB010`/`CL024` 只有代码路径，无实测
 - [x] Debug/Release CTest（各 281）、`unit_tests.py`、三判据、七道门禁全绿
 - [x] 受控文档、状态、编年与 ADR 索引同步；诊断码覆盖率仍 100%（817/817）
 
