@@ -50,6 +50,7 @@ void lang_obj_free(LangObj *obj) {
         free(obj->syms[i].name);
     }
     free(obj->syms);
+    free(obj->coff_debug_file);
     memset(obj, 0, sizeof *obj);
 }
 
@@ -91,6 +92,15 @@ size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
     s->vis = LANG_VIS_DEFAULT;
     s->private_extern = false;
     return obj->n_syms++;
+}
+
+void lang_obj_set_debug_file(LangObj *obj, const char *name) {
+    free(obj->coff_debug_file);
+    obj->coff_debug_file = NULL;
+    if (name && name[0]) {
+        obj->coff_debug_file = (char *)xmalloc(strlen(name) + 1);
+        strcpy(obj->coff_debug_file, name);
+    }
 }
 
 void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type,
@@ -904,6 +914,12 @@ static bool coff_reloc_type(uint32_t type, uint16_t *out) {
     case LANG_R_X86_64_PLT32:
         *out = COFF_REL_AMD64_REL32;
         return true;
+    case LANG_R_COFF_SECTION:
+        *out = COFF_REL_AMD64_SECTION;
+        return true;
+    case LANG_R_COFF_SECREL:
+        *out = COFF_REL_AMD64_SECREL;
+        return true;
     default:
         return false;
     }
@@ -922,9 +938,40 @@ static bool coff_reloc_type32(uint32_t type, uint16_t *out) {
     case LANG_R_X86_64_PLT32:
         *out = COFF_REL_I386_REL32;
         return true;
+    case LANG_R_COFF_SECTION:
+        *out = COFF_REL_I386_SECTION;
+        return true;
+    case LANG_R_COFF_SECREL:
+        *out = COFF_REL_I386_SECREL;
+        return true;
     default:
         return false;
     }
+}
+
+/* COFF REL 没有显式加数字段：加数必须先写回被重定位字节。
+ * 字段宽度按重定位类型定：ADDR64 为 8，CodeView SECTION 为 2（NASM
+ * 实测 S_LABEL32 的段号字段），其余 4。ADR-0102 D3。 */
+static uint32_t coff_addend_width(uint16_t type, bool is64) {
+    if (is64 && type == COFF_REL_AMD64_ADDR64) {
+        return 8;
+    }
+    if (type == COFF_REL_AMD64_SECTION || type == COFF_REL_I386_SECTION) {
+        return 2;
+    }
+    return 4;
+}
+
+static bool coff_patch_addend(unsigned char *buf, size_t len, uint32_t off,
+                              uint32_t width, int64_t addend) {
+    if ((size_t)off + width > len) {
+        return false;
+    }
+    uint64_t v = (uint64_t)addend;
+    for (uint32_t i = 0; i < width; i++) {
+        buf[off + i] = (unsigned char)((v >> (8 * i)) & 0xFF);
+    }
+    return true;
 }
 
 /* 字符串表：开头 4 字节是表长（含自身）。名字按需追加，返回相对表首的
@@ -942,18 +989,19 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     const char  *fmt_name = is64 ? "win64" : "win32";
     const size_t n_secs = obj->n_secs;
     const size_t n_ir_syms = obj->n_syms;
+    const char  *dbg_file = obj->coff_debug_file;
+    const bool   has_file = dbg_file && dbg_file[0];
+    const size_t file_syms = has_file ? 2 : 0; /* .file + aux */
 
-    /* 1. 符号表布局：0 = 空符号；每节 1 个 STATIC 节符号 + 1 个 aux；
-     *    其余（非节符号）按 IR 顺序。 */
+    /* ADR-0102 D2：COFF 符号表没有空首项；`-g` 时首条是 .file + aux。 */
     size_t n_user_syms = 0;
     for (size_t i = 1; i < n_ir_syms; i++) {
         if (!obj->syms[i].section_sym) {
             n_user_syms++;
         }
     }
-    const size_t n_syms = 1 + 2 * n_secs + n_user_syms;
+    const size_t n_syms = file_syms + 2 * n_secs + n_user_syms;
 
-    /* IR 符号下标 -> COFF 符号下标（重定位项要转） */
     uint32_t *ir2coff =
         (uint32_t *)xmalloc((n_ir_syms ? n_ir_syms : 1) * sizeof *ir2coff);
     for (size_t i = 0; i < n_ir_syms; i++) {
@@ -961,11 +1009,12 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     }
     for (size_t i = 1; i < n_ir_syms; i++) {
         if (obj->syms[i].section_sym && obj->syms[i].section >= 0) {
-            ir2coff[i] = (uint32_t)(1 + 2 * (size_t)obj->syms[i].section);
+            ir2coff[i] = (uint32_t)(file_syms +
+                                    2 * (size_t)obj->syms[i].section);
         }
     }
     {
-        uint32_t next = (uint32_t)(1 + 2 * n_secs);
+        uint32_t next = (uint32_t)(file_syms + 2 * n_secs);
         for (size_t i = 1; i < n_ir_syms; i++) {
             if (!obj->syms[i].section_sym) {
                 ir2coff[i] = next++;
@@ -973,10 +1022,9 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         }
     }
 
-    /* 2. 字符串表先行：节头与符号表都要先知道偏移 */
     SBuf strtab;
     sbuf_init(&strtab);
-    put_u32(&strtab, 0); /* 长度前缀占位：偏移从 4 起 */
+    put_u32(&strtab, 0);
 
     uint32_t *sec_name_off =
         (uint32_t *)xmalloc((n_secs ? n_secs : 1) * sizeof *sec_name_off);
@@ -1005,7 +1053,66 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         }
     }
 
-    /* 3. 布局：文件头 → 节头表 → 节数据 → 重定位 → 符号表 → 字符串表 */
+    /* ADR-0102 D3：COFF REL 没有 addend 字段，先按类型把加数写回节字节。 */
+    unsigned char **body =
+        (unsigned char **)xmalloc((n_secs ? n_secs : 1) * sizeof *body);
+    for (size_t i = 0; i < n_secs; i++) {
+        body[i] = NULL;
+        const LangObjSection *s = &obj->secs[i];
+        if (s->type != LANG_SEC_NOBITS && s->bytes.len > 0) {
+            body[i] = (unsigned char *)xmalloc(s->bytes.len);
+            memcpy(body[i], s->bytes.data, s->bytes.len);
+        }
+    }
+    bool ok = true;
+    for (size_t i = 0; ok && i < n_secs; i++) {
+        const LangObjSection *s = &obj->secs[i];
+        for (size_t r = 0; ok && r < s->n_relocs; r++) {
+            const LangObjReloc *rel = &s->relocs[r];
+            uint16_t            ctype = 0;
+            const bool mapped = is64 ? coff_reloc_type(rel->type, &ctype)
+                                     : coff_reloc_type32(rel->type, &ctype);
+            if (!mapped) {
+                diag_error_c("OB001", NULL, 0,
+                             "COFF (%s) has no relocation for internal "
+                             "type %u",
+                             fmt_name, rel->type);
+                ok = false;
+                break;
+            }
+            /* ADR-0102 D3：只有 CodeView 的 SECTION/SECREL 字段需要写回
+             * 加数；普通 REL32/ADDR32 的加数由 COFF 重定位语义隐含，写了
+             * 会改变既有普通对象字节（win64_coff_struct 对拍）。 */
+            if (rel->type != LANG_R_COFF_SECTION &&
+                rel->type != LANG_R_COFF_SECREL) {
+                continue;
+            }
+            uint32_t width = coff_addend_width(ctype, is64);
+            if (!body[i] || !coff_patch_addend(body[i], s->bytes.len,
+                                               rel->offset, width,
+                                               rel->addend)) {
+                diag_error_c("OB002", NULL, 0,
+                             "relocation offset %u is past the end of "
+                             "section '%s'",
+                             rel->offset, s->name);
+                ok = false;
+                break;
+            }
+        }
+    }
+    if (!ok) {
+        for (size_t i = 0; i < n_secs; i++) {
+            free(body[i]);
+        }
+        free(body);
+        sbuf_free(&strtab);
+        free(sec_name_off);
+        free(sym_name_off);
+        free(ir2coff);
+        return false;
+    }
+
+    /* 布局：文件头 → 节头表 → 节数据 → 重定位 → 符号表 → 字符串表 */
     const uint64_t hdr_end =
         COFF_FILE_HEADER_LEN + (uint64_t)COFF_SECTION_HDR_LEN * n_secs;
 
@@ -1036,16 +1143,14 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     const uint64_t symptr = off;
     const uint64_t strptr = symptr + (uint64_t)n_syms * COFF_SYM_LEN;
 
-    /* 4. 文件头 */
     put_u16(out, is64 ? COFF_MACHINE_AMD64 : COFF_MACHINE_I386);
     put_u16(out, (unsigned)n_secs);
-    put_u32(out, 0); /* TimeDateStamp：可复现，恒 0 */
+    put_u32(out, 0);
     put_u32(out, (uint32_t)symptr);
     put_u32(out, (uint32_t)n_syms);
-    put_u16(out, 0); /* SizeOfOptionalHeader */
-    put_u16(out, 0); /* Characteristics */
+    put_u16(out, 0);
+    put_u16(out, 0);
 
-    /* 5. 节头表 */
     for (size_t i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         if (sec_name_off[i] != 0) {
@@ -1060,30 +1165,27 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                 put_u8(out, k < (int)n ? (unsigned)s->name[k] : 0);
             }
         }
-        put_u32(out, 0); /* VirtualSize：对象文件恒 0 */
-        put_u32(out, 0); /* VirtualAddress */
+        put_u32(out, 0);
+        put_u32(out, 0);
         put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS
                                     ? s->size
-                                    : s->bytes.len)); /* SizeOfRawData */
+                                    : s->bytes.len));
         put_u32(out, (uint32_t)raw_ptr[i]);
         put_u32(out, (uint32_t)rel_ptr[i]);
-        put_u32(out, 0); /* PointerToLinenumbers */
+        put_u32(out, 0);
         put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu
                                                       : s->n_relocs));
-        put_u16(out, 0); /* NumberOfLinenumbers */
+        put_u16(out, 0);
         put_u32(out, coff_section_flags(s));
     }
 
-    /* 6. 节数据（NOBITS 不占文件字节） */
     for (size_t i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
-        if (s->type == LANG_SEC_PROGBITS && s->bytes.len > 0) {
-            sbuf_putn(out, s->bytes.data, s->bytes.len);
+        if (s->type == LANG_SEC_PROGBITS && s->bytes.len > 0 && body[i]) {
+            sbuf_putn(out, (const char *)body[i], s->bytes.len);
         }
     }
 
-    /* 7. 重定位 */
-    bool ok = true;
     for (size_t i = 0; ok && i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         for (size_t r = 0; ok && r < s->n_relocs; r++) {
@@ -1105,10 +1207,22 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         }
     }
 
-    /* 8. 符号表：空符号 → 每节的 STATIC 节符号 + aux → 其余符号 */
     if (ok) {
-        for (int k = 0; k < COFF_SYM_LEN; k++) {
-            put_u8(out, 0);
+        if (has_file) {
+            const char file_sym_name[] = ".file";
+            size_t     n = sizeof file_sym_name - 1;
+            for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
+                put_u8(out, k < (int)n ? (unsigned)file_sym_name[k] : 0);
+            }
+            put_u32(out, 0);
+            put_u16(out, (unsigned)(int16_t)-2); /* IMAGE_SYM_DEBUG */
+            put_u16(out, 0);
+            put_u8(out, COFF_SYM_CLASS_DEBUG);
+            put_u8(out, 1);
+            n = strlen(dbg_file);
+            for (int k = 0; k < COFF_SYM_LEN; k++) {
+                put_u8(out, (size_t)k < n ? (unsigned)dbg_file[k] : 0);
+            }
         }
         for (size_t i = 0; i < n_secs; i++) {
             const LangObjSection *s = &obj->secs[i];
@@ -1117,13 +1231,11 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
                 put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
             }
-            put_u32(out, 0);                    /* Value */
-            put_u16(out, (unsigned)(i + 1));    /* SectionNumber */
-            put_u16(out, 0);                    /* Type */
-            put_u8(out, COFF_SYM_CLASS_STATIC); /* StorageClass */
-            put_u8(out, 1);                     /* NumberOfAuxSymbols */
-            /* aux 节定义：Length / RelocCount / LinenumCount / CheckSum /
-             * Number / Selection / 填充 */
+            put_u32(out, 0);
+            put_u16(out, (unsigned)(i + 1));
+            put_u16(out, 0);
+            put_u8(out, COFF_SYM_CLASS_STATIC);
+            put_u8(out, 1);
             put_u32(out, (uint32_t)s->size);
             put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu
                                                           : s->n_relocs));
@@ -1153,20 +1265,18 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                     put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
                 }
             }
-            put_u32(out, (uint32_t)s->offset); /* Value */
+            put_u32(out, (uint32_t)s->offset);
             put_u16(out, (unsigned)(s->section < 0 ? 0 : s->section + 1));
-            /* Type：只有函数有码；数据符号写 0（ADR-0046 D4） */
             put_u16(out, (unsigned)(s->sym_type == LANG_SYM_FUNC
                                         ? COFF_SYM_DTYPE_FUNCTION
                                         : 0));
             put_u8(out, (unsigned)((s->section < 0 || s->global)
                                        ? COFF_SYM_CLASS_EXTERNAL
                                        : COFF_SYM_CLASS_STATIC));
-            put_u8(out, 0); /* NumberOfAuxSymbols */
+            put_u8(out, 0);
         }
     }
 
-    /* 9. 字符串表 */
     if (ok) {
         while (out->len < strptr) {
             put_u8(out, 0);
@@ -1174,6 +1284,10 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         sbuf_putn(out, strtab.data, strtab.len);
     }
 
+    for (size_t i = 0; i < n_secs; i++) {
+        free(body[i]);
+    }
+    free(body);
     sbuf_free(&strtab);
     free(sec_name_off);
     free(sym_name_off);

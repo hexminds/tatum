@@ -88,14 +88,30 @@ static uint32_t section_symbol(const LangObj *obj, int sec) {
     return 1;
 }
 
-/* 写一个可重定位的 32 位地址字段。COFF 侧：节符号用 ADDR32NB(0x0b)，
- * 用户符号用 ADDR32(0x0a)（NASM 实测 off=108/112 指向节符号 0x0b，
- * off=278/282 指向标签符号 0x0a）。 */
+/* 写一个可重定位字段：地址字段 32 位 SECREL，段号字段 16 位 SECTION
+ * （ADR-0102 D3；NASM 3.02 的 S_LABEL32 段号只有 2 字节）。 */
 static void put_addr_field(SBuf *b, CvRelocs *rs, uint32_t value,
-                           uint32_t sym, bool section_sym) {
+                           uint32_t sym, uint32_t reloc_type) {
     size_t at = b->len;
     put_u32(b, 0);
-    reloc_at(rs, at, section_sym ? 0x000b : 0x000a, sym, (int64_t)value);
+    reloc_at(rs, at, reloc_type, sym, (int64_t)value);
+}
+
+static void put_u16_field(SBuf *b, CvRelocs *rs, uint32_t value,
+                          uint32_t sym, uint32_t reloc_type) {
+    size_t at = b->len;
+    put_u16(b, 0);
+    reloc_at(rs, at, reloc_type, sym, (int64_t)value);
+}
+
+/* C13 字段重定位类型（ADR-0102 D3）：地址字段 SECREL、段号字段 SECTION。 */
+#define CV_REL_SECREL LANG_R_COFF_SECREL
+#define CV_REL_SECTION LANG_R_COFF_SECTION
+
+static void pad4(SBuf *b) {
+    while ((b->len & 3u) != 0) {
+        put_u8(b, 0);
+    }
 }
 
 /* 子节封装：kind + size（回填）+ payload。 */
@@ -180,6 +196,7 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
     if (!obj || !name) {
         return false;
     }
+    lang_obj_set_debug_file(obj, name); /* ADR-0102 D2：COFF `.file` */
     int text_sec = text_section(obj);
     if (text_sec < 0) {
         return false;
@@ -199,6 +216,7 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
         put_u32(&s, CV_SS_STRTAB);
         put_u32(&s, (uint32_t)p.len);
         sbuf_putn(&s, p.data, p.len);
+        pad4(&s);
         sbuf_free(&p);
     }
     /* --- f4 FILECHKSMS --- */
@@ -207,17 +225,35 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
         put_u32(&s, CV_SS_FILECHKS);
         put_u32(&s, (uint32_t)p.len);
         sbuf_putn(&s, p.data, p.len);
+        pad4(&s);
         sbuf_free(&p);
     }
-    /* --- f2 LINES --- */
+    /* --- f2 LINES（C13；ADR-0102 D3） --- */
     {
-        size_t sub_start = s.len;
         put_u32(&s, CV_SS_LINES);
         size_t size_at = s.len;
         put_u32(&s, 0);
-        put_u32(&s, 0); /* section index (seg) */
-        put_u32(&s, 0); /* padding */
+        put_addr_field(&s, &rs, 0, text_sym, CV_REL_SECREL);
+        put_addr_field(&s, &rs, 0, text_sym, CV_REL_SECTION);
         put_u32(&s, (uint32_t)text_size); /* section size */
+
+        size_t n_lines = 0;
+        if (spans) {
+            for (size_t i = 0; i < spans->n; i++) {
+                const LangAsmSpan *sp = &spans->v[i];
+                if (sp->len > 0 && sp->sec == text_sec) {
+                    n_lines++;
+                }
+            }
+        }
+        size_t block_size = 16 + 4 * n_lines +
+                            (n_lines ? 4 * (n_lines - 1) : 0);
+        put_u32(&s, 0);                  /* line block header word0 */
+        put_u32(&s, 2);                  /* NameIndex: f3 中的源文件 */
+        put_u32(&s, (uint32_t)block_size); /* BlockSize */
+        put_u32(&s, 0);                  /* flags */
+
+        bool first = true;
         if (spans) {
             for (size_t i = 0; i < spans->n; i++) {
                 const LangAsmSpan *sp = &spans->v[i];
@@ -231,17 +267,19 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
                         src_line = mk->src_line;
                     }
                 }
-                put_addr_field(&s, &rs, (uint32_t)sp->addr, text_sym, true);
+                if (!first) {
+                    put_u32(&s, (uint32_t)sp->addr); /* 段内地址增量 */
+                }
                 put_u32(&s, 0x80000000u | (uint32_t)src_line);
+                first = false;
             }
         }
         uint32_t sz = (uint32_t)(s.len - size_at - 4);
         memcpy(s.data + size_at, &sz, 4);
-        (void)sub_start;
+        pad4(&s);
     }
     /* --- f1 SYMBOLS --- */
     {
-        size_t sub_start = s.len;
         put_u32(&s, CV_SS_SYMBOLS);
         size_t size_at = s.len;
         put_u32(&s, 0);
@@ -253,16 +291,17 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
         put_cstr(&s, name);
         sym_record_end(&s, rec);
 
-        /* S_COMPILE2: flags(u32) + machine(u32) + ver(4B) + producer */
+        /* S_COMPILE2: flags/machine/version/producer（NASM 3.02 布局） */
         rec = s.len;
         sym_record_begin(&s, S_COMPILE2);
-        put_u32(&s, 0x00d0);  /* language=asm, flags */
-        put_u32(&s, 0);       /* machine placeholder */
-        put_u8(&s, 3); put_u8(&s, 2); put_u8(&s, 0); put_u8(&s, 0);
+        put_u32(&s, 0x4e);
+        put_u32(&s, 0x00d0);
+        put_u32(&s, 0);
+        put_u16(&s, 3); put_u16(&s, 2); put_u32(&s, 0);
         put_cstr(&s, "Tatum");
         sym_record_end(&s, rec);
 
-        /* S_LABEL32: flags(u32) + offset(u32, reloc) + segment:u16 + name */
+        /* S_LABEL32: flags(u32) + offset(u32, SECREL) + segment(u16, SECTION) */
         for (size_t i = 1; i < obj->n_syms; i++) {
             const LangObjSym *sym = &obj->syms[i];
             if (sym->section_sym || sym->section != text_sec) {
@@ -271,16 +310,15 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
             rec = s.len;
             sym_record_begin(&s, S_LABEL32);
             put_u32(&s, 0);
-            put_addr_field(&s, &rs, (uint32_t)sym->offset, text_sym, true);
-            /* NASM 的 S_LABEL32 segment 也是可重定位 32 位字段（实测
-             * off=278/282 两个重定位），值 1 = .text 节号。 */
-            put_addr_field(&s, &rs, 1, text_sym, true);
+            put_addr_field(&s, &rs, (uint32_t)sym->offset, text_sym,
+                           CV_REL_SECREL);
+            put_u16_field(&s, &rs, 0, text_sym, CV_REL_SECTION);
             put_cstr(&s, sym->name);
             sym_record_end(&s, rec);
         }
         uint32_t sz = (uint32_t)(s.len - size_at - 4);
         memcpy(s.data + size_at, &sz, 4);
-        (void)sub_start;
+        pad4(&s);
     }
 
     /* .debug$T: LF_ARGLIST(0) + LF_PROCEDURE(void()) */
@@ -291,10 +329,11 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
         static const unsigned char arglist[] = {0, 0, 0, 0};
         type_record(&t, LF_ARGLIST, arglist, sizeof arglist);
         static const unsigned char proc[] = {
-            0, 0, 0, 0,  /* return type: T_NOTYPE */
-            0,           /* calling convention: near C */
-            0,           /* parameter count */
-            0, 0         /* arg list index */
+            3, 0, 0, 0,     /* return type: T_VOID */
+            0,              /* calling convention: near C */
+            0,              /* options */
+            0, 0,           /* parameter count */
+            0x00, 0x10, 0, 0 /* arg list index: 0x1000 (LF_ARGLIST) */
         };
         type_record(&t, LF_PROCEDURE, proc, sizeof proc);
     }

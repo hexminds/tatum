@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.203
+version: 0.205
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9131,3 +9131,56 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **门禁**：`check_docs` 156 份 / 3061 ID 引用、`doc_version --check`、
   `gen_diag_codes --check`（492 / 803）、`gen_test_docs --check`（280）
   与 `check_doc_cpu_names` 全过；VitePress 未重建（未改站点内容）。
+
+## 2026-11-27T08:54:41+08:00 消费者兼容性修复立卡（ADR-0102 / TC-140/141）
+
+- **新文档**：`docs/adr/0102-debug-consumer-compatibility.md`（Proposed，
+  version 0.1）与两张 Draft 卡：
+  `.ai/task-cards/TC-140-elf-aranges-consumer-fix.md`、
+  `.ai/task-cards/TC-141-win-coff-codeview-consumer-fix.md`；
+  ADR 索引 1.14→1.15，状态与编年同步升版。
+- **决策草案**：ELF 的 `high_pc` 写常量；COFF 去全零首符号并在 `-g`
+  时补 `.file`；CodeView 补子节 4 字节对齐、C13 line block、
+  `S_LABEL32` 2 字节 segment、`LF_PROCEDURE` 12 字节数据、
+  `SECREL`/`SECTION` 重定位类型与 addend 写回。验收分门禁级字段断言
+  与证据级真实消费者两级，外部工具不进 CI 硬依赖。
+- **原型边界**：`temp/debug-consumer/t64-cvfix*.obj` 逐步补齐结构后
+  `link.exe /DEBUG` rc=0，但 `llvm-symbolizer` 仍无源码行；ADR 与
+  TC-141 把源码行列为硬验收，禁止用「能链接」代替。
+- **状态**：两卡仍为 Draft、ADR 为 Proposed；未改源码、未跑构建，
+  等待用户批准后开工。
+- **门禁**：`check_docs` 157 份 / 3075 ID 引用 / 102 ADR，
+  `doc_version --check` 全过；诊断码、测试文档与 CPU 名门禁未受影响。
+
+## 2026-11-27T11:20:29+08:00 消费者兼容性修复落地（TC-140/141 / ADR-0102）
+
+- **ELF（TC-140）**：`emit_aranges()` 的 `high_pc` 由重定位占位改为
+  `put_addr(text_size, is64)`，`low_pc` 仍挂 `DF_ELF`。实施中发现对齐
+  补齐只写在 `is64` 分支：ELF32 的表头也是 12 字节，首项从 12 起，
+  `llvm-symbolizer` 报 `length that is not a multiple of the tuple size`
+  （仍给行号，属带告警可用）；改为两种位宽一律补到 16，与 NASM 逐字节
+  一致（32 位 `len=28`、`high_pc` 在 +20）。已回写 ADR-0102 D1 与 §6。
+- **win（TC-141）**：`coff_write()` 去掉全零首符号、下标整体左移、
+  重定位 `SymbolTableIndex` 重算；`-g` 时首条写 `.file`
+  （`IMAGE_SYM_DEBUG`/class 103）+ 18 字节 aux，入口在
+  `codeview_emit_win()` 调 `lang_obj_set_debug_file()`；`SECTION`/`SECREL`
+  两类字段在写节字节前回填 addend（普通 `REL32`/`ADDR32` 不回填，
+  否则改变既有普通对象字节，偏离已记 ADR §6）。CodeView 补子节 4 字节
+  对齐、f2 改 C13 line block、`S_LABEL32` 段号 2 字节、
+  `LF_PROCEDURE` 12 字节 + arglist 索引 `0x1000`、`S_COMPILE2` 按 NASM
+  布局重写。
+- **红阶段**：用 `git archive HEAD` 构建旧二进制跑新断言，12 failed /
+  3 errors（ELF32/ELF64 aranges、win `.file` 首条、无空首符号、重定位
+  类型、子节对齐、f2 行块、`S_LABEL32` 段宽、`.debug$T` 布局）。
+- **证据级**：MSVC 14.52 `link.exe -DEBUG` 对 win64/win32 均 rc=0
+  （无 `LNK1235`/`LNK4209`）；`llvm-symbolizer` 对 ELF32/ELF64/win32/
+  win64 链接产物都输出 `t.asm:5:0` / `t.asm:6:0`。未链接的 win 对象单独
+  解析仍是 `??:0:0`（无节基址），验收以链接产物为准。
+- **门禁**：Debug/Release CTest 各 280/280；`unit_tests.py` 397；
+  `test_lang_obj` 702；诊断调用点 803→805（新增两处 COFF 错误路径）；
+  `check_docs` 157 份 / 3075 ID 引用 / 102 ADR；`doc_version --check`
+  全过。
+- **卡与文档**：TC-140/141 转 `Completed` 并回填「实际改动 / 偏离项」，
+  ADR-0102 升 0.3（新增 §6 实施结论），`syntax-v0.1.md` 1.8 补消费者口径，
+  状态 2.16 与 ADR 索引 1.15 同步；过程记
+  [SESSION-20261127-02](../.ai/sessions/SESSION-20261127-02.md)。

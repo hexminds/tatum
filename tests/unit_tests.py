@@ -2662,6 +2662,34 @@ class TestDwarfDebugInfo(TatumTestCase):
                      ".rela.debug_line", ".rela.debug_aranges"):
             self.assertIn(name, secs, "missing %s" % name)
 
+    def test_elf64_aranges_high_pc_has_no_reloc(self):
+        proc, data = self._compile("elf64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._sections(data, True)
+        aoff, _ = secs[".debug_aranges"]
+        roff, rsize = secs[".rela.debug_aranges"]
+        relocs = {struct.unpack_from("<Q", data, roff + 24 * i)[0]
+                  for i in range(rsize // 24)}
+        self.assertIn(16, relocs, "low_pc 应保留重定位")
+        self.assertNotIn(24, relocs, "high_pc 不应挂重定位")
+        self.assertEqual(struct.unpack_from("<Q", data, aoff + 24)[0], 6)
+
+    def test_elf32_aranges_high_pc_has_no_reloc(self):
+        proc, data = self._compile(
+            "elf32", source=self.SRC.replace("bits 64", "bits 32"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._sections(data, False)
+        aoff, _ = secs[".debug_aranges"]
+        roff, rsize = secs[".rel.debug_aranges"]
+        relocs = {struct.unpack_from("<I", data, roff + 8 * i)[0]
+                  for i in range(rsize // 8)}
+        self.assertIn(16, relocs, "low_pc 应保留重定位")
+        self.assertNotIn(20, relocs, "high_pc 不应挂重定位")
+        # ADR-0102 D1：32 位表头 12 字节，同样补到 16 才满足「项大小整数倍」。
+        # 28 = 12 表头 + 4 补齐 + 8 项 + 8 终止项（NASM 3.02 实测同值）。
+        self.assertEqual(struct.unpack_from("<I", data, aoff)[0], 28)
+        self.assertEqual(struct.unpack_from("<I", data, aoff + 20)[0], 6)
+
     def test_elf64_cu_version_is_3(self):
         proc, data = self._compile("elf64")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -3054,7 +3082,7 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
         while p + 8 <= len(blob):
             kind, size = struct.unpack_from("<II", blob, p)
             subs[kind] = blob[p + 8:p + 8 + size]
-            p += 8 + size
+            p = (p + 8 + size + 3) & ~3  # ADR-0102 D3：子节 4 字节对齐
         return sig, subs
 
     @staticmethod
@@ -3068,6 +3096,47 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
                 break
             out.append((kind, payload[p + 4:p + 2 + length]))
             p += 2 + length
+        return out
+
+    @staticmethod
+    def _coff_symbols(data):
+        symptr, nsym = struct.unpack_from("<II", data, 8)
+        out = []
+        p = symptr
+        for _ in range(nsym):
+            b = data[p:p + 18]
+            p += 18
+            name = b[:8].rstrip(b"\0").decode("ascii", "replace")
+            val, sec, typ, cls, naux = struct.unpack_from("<IhHBB", b, 8)
+            out.append((name, val, sec, typ, cls, naux))
+        return out
+
+    @staticmethod
+    def _coff_relocs(data, wanted):
+        n = struct.unpack_from("<H", data, 2)[0]
+        for i in range(n):
+            o = 20 + i * 40
+            name = data[o:o + 8].rstrip(b"\0").decode("ascii", "replace")
+            if name != wanted:
+                continue
+            ptr = struct.unpack_from("<I", data, o + 24)[0]
+            count = struct.unpack_from("<H", data, o + 32)[0]
+            out = []
+            for k in range(count):
+                off, sym = struct.unpack_from("<II", data, ptr + 10 * k)
+                typ = struct.unpack_from("<H", data, ptr + 10 * k + 8)[0]
+                out.append((off, sym, typ))
+            return out
+        return []
+
+    @staticmethod
+    def _cv_subsection_offsets(blob):
+        out = []
+        p = 4
+        while p + 8 <= len(blob):
+            out.append(p)
+            size = struct.unpack_from("<I", blob, p + 4)[0]
+            p = (p + 8 + size + 3) & ~3
         return out
 
     def test_win64_has_codeview_sections(self):
@@ -3125,6 +3194,84 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
             p += 2 + length
         self.assertIn(0x1201, kinds, "missing LF_ARGLIST")
         self.assertIn(0x1008, kinds, "missing LF_PROCEDURE")
+
+    def test_win64_symbol_table_starts_with_file(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        syms = self._coff_symbols(data)
+        self.assertEqual(syms[0][0], ".file")
+        self.assertEqual(syms[0][4], 103)  # IMAGE_SYM_CLASS_DEBUG
+        self.assertEqual(syms[0][5], 1)
+
+    def test_win_no_debug_has_no_null_first_symbol(self):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(self.SRC64, encoding="utf-8", newline="\n")
+            out = Path(d) / "t.obj"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-f", "win64", "-o", str(out),
+                 str(src)], capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            data = out.read_bytes()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        syms = self._coff_symbols(data)
+        self.assertTrue(syms[0][0], "COFF 首符号不得是全零项")
+
+    def test_win64_debug_reloc_types(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        relocs = self._coff_relocs(data, ".debug$S")
+        self.assertEqual([t for _, _, t in relocs], [0x0b, 0x0a, 0x0b, 0x0a])
+        self.assertEqual(len({sym for _, sym, _ in relocs}), 1)
+
+    def test_win64_cv_subsections_are_aligned(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        blob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        offsets = self._cv_subsection_offsets(blob)
+        self.assertTrue(offsets, "未解析到子节")
+        self.assertTrue(all(p % 4 == 0 for p in offsets), offsets)
+
+    def test_win64_line_block_layout(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        blob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        _, subs = self._cv_subsections(blob)
+        f2 = subs[0xf2]
+        self.assertEqual(len(f2), 40)
+        self.assertEqual(struct.unpack_from("<I", f2, 8)[0], 6)  # code size
+        self.assertEqual(struct.unpack_from("<I", f2, 16)[0], 2)  # NameIndex
+        self.assertEqual(struct.unpack_from("<I", f2, 20)[0], 28)  # BlockSize
+        self.assertEqual(f2[28:32], b"\x05\x00\x00\x80")
+        self.assertEqual(f2[36:40], b"\x06\x00\x00\x80")
+
+    def test_win64_label32_segment_is_u16(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        blob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        _, subs = self._cv_subsections(blob)
+        syms = self._cv_symbols(subs[0xf1])
+        label = [payload for kind, payload in syms if kind == 0x1105]
+        self.assertTrue(label)
+        self.assertEqual(label[0][8:10], b"\0\0")
+
+    def test_win64_type_records_use_nasm_layout(self):
+        proc, data = self._compile("win64")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        tbl = data[secs[".debug$T"][1]:secs[".debug$T"][1] + secs[".debug$T"][0]]
+        p = 4
+        records = {}
+        while p + 4 <= len(tbl):
+            length, kind = struct.unpack_from("<HH", tbl, p)
+            records[kind] = tbl[p + 4:p + 2 + length]
+            p += 2 + length
+        self.assertEqual(records[0x1201], b"\0\0\0\0")
+        self.assertEqual(records[0x1008][8:12], b"\x00\x10\x00\x00")
 
     def test_win32_has_codeview_sections(self):
         proc, data = self._compile("win32", source=self.SRC32)

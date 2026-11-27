@@ -53,6 +53,10 @@ enum {
     LANG_R_X86_64_GOT64    = 27,
     LANG_R_ELF32_PLT32     = 1004,
     LANG_R_ELF32_GOTOFF    = 1009,
+    /* ADR-0102 D3：CodeView 调试字段专用，writer 按机器写成 COFF
+     * SECTION/SECREL（NASM 3.02 在 win32/win64 都用 0x0a/0x0b）。 */
+    LANG_R_COFF_SECTION    = 1010,
+    LANG_R_COFF_SECREL     = 1011,
 };
 
 /* 重定位项：offset 为被重定位字段在节内的起始偏移；sym 为 LangObj.syms
@@ -137,6 +141,9 @@ typedef struct {
      * macho32/macho64 的 writer 把头 flags 写成
      * MACHO_MH_SUBSECTIONS_VIA_SYMBOLS。 */
     bool            macho_subsections_via_symbols;
+    /* ADR-0102 D2：`-g` 时由 codeview  emitter 写入源文件名，COFF writer
+     * 在符号表首部生成 `.file` + aux；非 win/无 -g 时为 NULL。 */
+    char           *coff_debug_file;
 } LangObj;
 
 void lang_obj_init(LangObj *obj);
@@ -149,6 +156,9 @@ int lang_obj_add_section(LangObj *obj, const char *name);
  * 的写法，如把 `type` 指令声明的类型写进 sym_type）。name 会被复制。 */
 size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
                         uint64_t offset, bool global, bool section_sym);
+
+/* 设置 COFF `-g` 的 `.file` 源文件名；可重复调用，name 会被复制。 */
+void lang_obj_set_debug_file(LangObj *obj, const char *name);
 
 /* 向节的符号追加重定位项。 */
 void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type,
@@ -171,8 +181,8 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out);
 /* COFF AMD64 目标文件（win64，docs/design-object-files.md 第 7 节）。
  * 布局：文件头(20) → 节头表(40×N) → 节数据（按首现顺序紧接）→
  * 各节重定位（10 字节/项）→ 符号表（18 字节/项，含节符号的 aux）
- * → 字符串表（4 字节长度前缀）。不写 TimeDateStamp 与 .file 符号
- * （ADR-0045 D5：产物必须可复现）。 */
+ * → 字符串表（4 字节长度前缀）。不写 TimeDateStamp（ADR-0045 D5）；
+ * `-g` 时首条写 `.file` + aux（ADR-0102 D2）。 */
 bool lang_obj_write_win64(const LangObj *obj, SBuf *out);
 
 /* Mach-O x86-64 目标文件（macho64，docs/design-object-files.md 第 8 节）。
@@ -376,6 +386,7 @@ enum {
     /* 符号存储类（IMAGE_SYM_CLASS_*） */
     COFF_SYM_CLASS_EXTERNAL = 2,
     COFF_SYM_CLASS_STATIC   = 3,
+    COFF_SYM_CLASS_DEBUG    = 103, /* `-g` 的 `.file`（ADR-0102 D2） */
 
     /* 符号 Type 字段：只有函数有码（`DTYPE_FUNCTION << 4`，ADR-0046 D4） */
     COFF_SYM_DTYPE_FUNCTION = 0x0020,
@@ -387,6 +398,9 @@ enum {
     COFF_REL_AMD64_REL32   = 0x0004,
     COFF_REL_AMD64_SECTION = 0x000A,
     COFF_REL_AMD64_SECREL  = 0x000B,
+    /* NASM 3.02 的 win32 CodeView 调试字段也写 0x0a/0x0b（ADR-0102 D3）。 */
+    COFF_REL_I386_SECTION  = 0x000A,
+    COFF_REL_I386_SECREL   = 0x000B,
 
     /* i386 重定位类型（IMAGE_REL_I386_*）。只有 DIR32 / REL32 与内部
      * 类型对得上；16/8 位在 COFF i386 里没有可用类型（DIR16/REL16 存在

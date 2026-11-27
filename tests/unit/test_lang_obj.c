@@ -925,7 +925,7 @@ static void test_win64_writer_minimal(void) {
     CHECK_I64(rd_u16(p + 2), 1);  /* NumberOfSections */
     CHECK_I64(rd_u32(p + 4), 0);  /* TimeDateStamp：可复现（ADR-0045 D5） */
     CHECK_I64(rd_u32(p + 8), 61); /* 符号表 = 20 + 40 + 1 字节数据 */
-    CHECK_I64(rd_u32(p + 12), 3); /* 空符号 + .text + aux */
+    CHECK_I64(rd_u32(p + 12), 2); /* ADR-0102 D2：.text + aux，无空首符号 */
     CHECK_I64(rd_u16(p + 16), 0); /* SizeOfOptionalHeader */
     CHECK_I64(rd_u16(p + 18), 0); /* Characteristics */
 
@@ -941,12 +941,8 @@ static void test_win64_writer_minimal(void) {
                   COFF_SCN_ALIGN_16BYTES);
     CHECK_I64(p[60], 0x90);
 
-    /* 符号表：空符号 → .text STATIC + 1 个 aux 节定义 */
-    const unsigned char *s0 = p + 61;
-    for (int k = 0; k < COFF_SYM_LEN; k++) {
-        CHECK_I64(s0[k], 0);
-    }
-    const unsigned char *s1 = p + 61 + COFF_SYM_LEN;
+    /* 符号表：.text STATIC + 1 个 aux 节定义（无空首符号） */
+    const unsigned char *s1 = p + 61;
     CHECK(memcmp(s1, ".text\0\0\0", 8) == 0);
     CHECK_I64(rd_u32(s1 + 8), 0);  /* Value */
     CHECK_I64(rd_u16(s1 + 12), 1); /* SectionNumber */
@@ -958,8 +954,8 @@ static void test_win64_writer_minimal(void) {
     CHECK_I64(rd_u16(aux + 4), 0); /* RelocCount */
 
     /* 字符串表：只有 4 字节长度前缀 */
-    CHECK_I64(rd_u32(p + 61 + 3 * COFF_SYM_LEN), 4);
-    CHECK_I64(out.len, 61 + 3 * COFF_SYM_LEN + 4);
+    CHECK_I64(rd_u32(p + 61 + 2 * COFF_SYM_LEN), 4);
+    CHECK_I64(out.len, 61 + 2 * COFF_SYM_LEN + 4);
 
     sbuf_free(&out);
     lang_obj_free(&obj);
@@ -996,7 +992,7 @@ static void test_win64_full_chain(void) {
     const uint32_t nsyms = rd_u32(p + 12);
     const uint32_t relptr = rd_u32(p + 44);
     CHECK_I64(rd_u16(p + 52), 2); /* NumberOfRelocations */
-    CHECK_I64(nsyms, 5);          /* 空符号 + .text+aux + g + f */
+    CHECK_I64(nsyms, 4);          /* .text+aux + g + f（无空首符号） */
 
     /* 重定位 [0]：call g → REL32，符号名 g */
     CHECK_I64(rd_u32(p + relptr), 1);
@@ -1630,8 +1626,8 @@ static void test_win32_writer_minimal(void) {
     CHECK_I64(rd_u16(p), COFF_MACHINE_I386); /* 0x014C */
     CHECK_I64(rd_u16(p + 2), 1);             /* NumberOfSections */
     CHECK_I64(rd_u32(p + 4), 0);             /* TimeDateStamp 恒 0 */
-    CHECK_I64(rd_u32(p + 12), 3);            /* 空符号 + 节符号 + aux */
-    CHECK_I64(out.len, 119);
+    CHECK_I64(rd_u32(p + 12), 2);            /* 节符号 + aux（无空首符号） */
+    CHECK_I64(out.len, 101);
 
     /* 节头：Name / SizeOfRawData / PointerToRawData */
     const unsigned char *sh = p + COFF_FILE_HEADER_LEN;

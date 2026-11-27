@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.7
+version: 1.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -1059,18 +1059,27 @@ dq 0x1234
   ADR-0101）：
   - `-f elf32`/`-f elf64`：**DWARF 3**，追加 `.debug_info`、
     `.debug_abbrev`、`.debug_line`、`.debug_aranges` 四节与对应重定位节；
+    `.debug_aranges` 的 `low_pc` 挂重定位、`high_pc` 写常量，表头之后
+    补齐到 16 字节使首项落在 8 字节边界（32 位也一样，ADR-0102）；
   - `-f macho32`/`-f macho64`：**DWARF 2**（TC-138），`__DWARF` 段的
     `__debug_abbrev`/`__debug_info`/`__debug_line`/`__debug_str` 四节，
     字符串用 `DW_FORM_strp`、地址写节内偏移不挂重定位、节 flags
     `0x02000000`（NASM 3.02 实测，无 `__debug_aranges`）；
-  - `-f win32`/`-f win64`：**CodeView 8**（TC-139），`.debug$S`（sig=4，
-    子节 f3 STRTAB / f4 FILECHKSMS / f2 LINES / f1 SYMBOLS）与
-    `.debug$T`（sig=4，`LF_ARGLIST` + `LF_PROCEDURE`），节 flags
-    `0x42100040`。
+  - `-f win32`/`-f win64`：**CodeView 8**（TC-139 / TC-141），`.debug$S`
+    （sig=4，子节 f3 STRTAB / f4 FILECHKSMS / f2 LINES / f1 SYMBOLS，每个
+    子节后补 0–3 字节对齐到 4 字节边界）与 `.debug$T`（sig=4，
+    `LF_ARGLIST` + `LF_PROCEDURE`，后者 12 字节数据、arglist 索引 `0x1000`），
+    节 flags `0x42100040`；f2 用 C13 line block（`NameIndex` + `BlockSize`
+    + 首项绝对地址、其余项段内增量），地址字段用 `SECREL`、段号字段用
+    `SECTION`；COFF 符号表首条在 `-g` 时为 `.file`（class 103）+ aux，
+    无 `-g` 也**不再有全零首符号**（ADR-0102）。
   CU/compiland 记录源文件与代码地址范围，行表把每条产生字节的语句映射到
   源行（坐标来自 `LangAsmSpans` + `LangSrcMap`，无 `%line` 时直接用输入行）；
-  验证是语义对拍而非逐字节（producer/绝对路径不同）。无 `-g` 时对象字节
-  零变化；配置文件键同名为 `debug-info`（布尔，命令行覆盖配置）。
+  验证是语义对拍而非逐字节（producer/绝对路径不同）。真实消费者已验证
+  （ADR-0102 §6）：`llvm-symbolizer` 对 ELF32/ELF64 与 win32/win64 链接
+  产物都能给出源码行，win 的链接由 MSVC `link.exe /DEBUG` rc=0 完成。
+  无 `-g` 时对象字节零变化（win 只有「去全零首符号」这一处必要变化）；
+  配置文件键同名为 `debug-info`（布尔，命令行覆盖配置）。
   与 `-f bin` 及 `-E`/`--emit-asm`/`--dump-tokens` 组合报
   `tatum: error[CL006]: ...`。局部变量/类型 DIE、`.debug_frame` 不在范围内。
 - `-Werror` / `-w+error`：把所有 `warning` 提升为 `error`（退出码 1、不

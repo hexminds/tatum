@@ -303,13 +303,16 @@ static void emit_aranges(SBuf *b, DwarfRelocs *rs, uint32_t sym,
     put_u32(b, 0); /* debug_info offset */
     put_u8(b, is64 ? 8 : 4);
     put_u8(b, 0); /* segment selector size */
-    if (is64) {
-        while ((b->len & 7u) != 0) {
-            put_u8(b, 0);
-        }
+    /* ADR-0102 D1：首项必须落在「单个项大小」的整数倍上（32 位也是
+     * 8 字节一项）。ELF32 头只有 12 字节，同样要补到 16；否则 LLVM 报
+     * `length that is not a multiple of the tuple size`，NASM 同位置补 4 个 0。 */
+    while ((b->len & 7u) != 0) {
+        put_u8(b, 0);
     }
     put_patch_addr(b, rs, DF_ELF, 0, is64, sym);
-    put_patch_addr(b, rs, DF_ELF, text_size, is64, sym);
+    /* ADR-0102 D1：NASM 只给 low_pc 挂重定位，high_pc 直接写常量。
+     * 未链接对象里若两项都是 0，LLVM 会把表首项当提前终止项。 */
+    put_addr(b, text_size, is64);
     put_addr(b, 0, is64);
     put_addr(b, 0, is64);
     uint32_t total = (uint32_t)(b->len - unit_start - 4);
