@@ -10,6 +10,7 @@
  * 上一次成功的状态。 */
 
 #include "compat.h"
+#include "console.h"
 #include "diag.h"
 #include "lang_disasm.h"
 #include "lang_run.h"
@@ -870,6 +871,11 @@ static Diag g_diag;
 int main(int argc, char **argv) {
     bool want_help = false;
     bool want_version = false;
+
+    /* 控制台代码页对齐（TC-147）：raw 模式读的是 UTF-16 码元、编辑器内部
+     * 一律 UTF-8，只有控制台按 936 解释才会把中文回显成乱码。放在
+     * `parse_args` 之前——它自己也会往 stderr 写错。 */
+    tatum_console_utf8();
 
     diag_init(&g_diag, dbg_sink, NULL);
     diag_bind(&g_diag);

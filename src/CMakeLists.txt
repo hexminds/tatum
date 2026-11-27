@@ -3,6 +3,7 @@ add_library(tatum_core STATIC
     diag.c
     theme.c
     lineedit.c
+    console.c
     quote.c
     lexer.c
     lang_pool.c

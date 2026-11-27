@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.211
+version: 0.212
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: true
 ---
 
@@ -9440,3 +9440,43 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   说法）、`05-high-level-design` 的 `--line-markers` 段补两类附注、
   `03-requirements` 新增 FR-103、`07-traceability` 补行；受控文档 161 份 /
   **3211** 处 ID 引用 / **106** ADR。
+
+## 2026-11-28T00:28:08+08:00 控制台代码页对齐（TC-147，修 BUG-026）
+
+**卡片**：TC-147（L1，无 ADR；判据见卡内「级别判定」）。**Bug**：BUG-026。
+
+- **症状与误判的岔路**。「`; 中文注释 abc` 显示乱码」「手输中文也是乱码」
+  听起来像输入解码坏了，实际输入侧完全正确：raw 模式走
+  `ReadConsoleInputW`，拿到的是 UTF-16 码元，`le_apply` 把它编成 UTF-8
+  存进缓冲区——缓冲区里的字节是对的。错在**回显的解码**：中文 Windows 的
+  控制台代码页是 936（实测 `chcp` = 936、`ACP` = 936），把 UTF-8 字节按
+  GBK 解释就成 `涓` 一类。定位只花了三步：`chcp` → 确认缓冲区编码路径 →
+  排除输入侧，全程没进调试器。
+- **修法是环境适配，不是编码转换**。新增 `src/console.{c,h}`：
+  `tatum_console_utf8()` 在两个 `main` 的首行各调一次（早于任何输出，
+  `tatum-dbg` 还要早于 `parse_args`，因为它自己也会往 stderr 写错）。
+  判据 `GetConsoleMode()` 成功才算控制台——重定向到文件/管道时该调用
+  失败，于是**一个字节都不碰**；这是「管道输出逐字节不变」这条强验收的
+  实现基础。代码页是**控制台**的状态、跨进程共享，改过就 `atexit` 恢复，
+  否则调用方 shell 会在本次运行之后一直按 UTF-8 解释 GBK 输出。
+- **否决了三条路**：`WriteConsoleW` 直写宽字符（只治 raw 重绘，治不了
+  `printf` 走的诊断/清单/帮助，还得改 `le_render` 的 `FILE*` 契约）；
+  `_setmode(_O_BINARY)`（那是换行翻译，不解 GBK，还会改掉既有输出字节）；
+  按控制台代码页把 UTF-8 转成 GBK 再写（方向反了，丢 emoji 与生僻字）。
+  ADR 层面的同形先例是 `theme.c` 的 `vt_status()`：同样是启动时改控制台
+  状态让 ANSI 被解释，同类改动不另立 ADR。
+- **顺带覆盖了 TC-146 的中文注解**：`tatum -l` 的 `; 占 N 字节` 在 936
+  控制台上同样是乱码，这条一起好了。
+- **测试只能断言性质**。进程是否挂控制台由运行环境决定（CTest 的 stdout
+  是管道，但 stdin 可能仍是控制台），所以 `test_console` 不写死期望值，
+  只钉三条：调用前后 `GetConsoleOutputCP()` 要么不变、要么正好 `CP_UTF8`；
+  返回值与实际状态一致；重复调用恒 `false`。红阶段是缺 `console.h` 的
+  `C1083`，绿阶段 3 项通过。真正的可见效果（中文不再乱码、退出后
+  `chcp` 仍是 936）只能真终端人工，写进卡的验收并留待回执。
+- **数字**：CTest 282 → **283**（新目标 `test_console`）、单元测试 19 →
+  **20** 个；`unit_tests.py` 仍 417、三判据与全部 Golden 逐字节不变。
+- **文档**：`09-operations` §3 增「乱码 → 代码页」排查行（现象/根因/处理，
+  含「强杀不恢复」的处置）、`05-high-level-design` §7.3 补控制台侧与
+  §7.5 平台模块清单（`theme.c` / `lineedit.c` / `console.c`）、
+  `reference/tatum-dbg` 新增 §9.1「中文与代码页」、`03-requirements`
+  无新增 FR（这是修 bug，符合既有 UTF-8 约定）。

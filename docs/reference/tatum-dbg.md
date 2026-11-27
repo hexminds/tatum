@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.10
+version: 0.11
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: false
 ---
 
@@ -309,3 +309,15 @@ POSIX 关 `ICANON`/`ECHO`），自己逐个读键、自己重绘整行——于�
 不满足条件时（管道、重定向、`--color=never`、`NO_COLOR`、`TERM=dumb`、
 raw 启用失败）整条退回 `fgets` 行模式：没有提示符、没有任何 `ESC`、
 输出与上色前逐字节相同。这条降级没有开关，也不需要开关。
+
+### 9.1 中文与代码页
+
+缓冲区里一律是 UTF-8 字节：Windows 侧从 `ReadConsoleInputW` 拿 UTF-16 码元
+后转 UTF-8，POSIX 侧自己按 UTF-8 解码按键字节。**乱码只可能出在回显那一侧**：
+中文 Windows 的控制台代码页默认 936（GBK），UTF-8 字节按 GBK 解释就成
+`涓` 一类。所以启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页
+切到 UTF-8，退出时恢复（TC-147）；重定向的流一个字节都不碰，所以写进
+文件的仍是 UTF-8，用 UTF-8 编辑器打开即可。
+
+这一条也是「`; 中文注释 abc` 显示正确、宽度按 2 列算」的前提——代码页若
+不是 UTF-8，回显的是乱码，宽度表再准也无从体现。

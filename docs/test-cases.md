@@ -1552,6 +1552,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_lineedit.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；平台层（le_term_init/le_read_key）不覆盖，重绘字节流经 tmpfile 读回比对
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示编辑语义或重绘协议回归（重绘协议是本实现的确定契约，改实现须同步改期望值）
 
+### test_console
+
+- **测试目的**：验证控制台代码页对齐（TC-147）：把 Windows 控制台的输出（以及输入，若 stdin 是控制台）代码页切到 UTF-8，且对重定向的流一点不碰——调用前后 GetConsoleOutputCP() 要么不变、要么正好是 CP_UTF8（不出现第三种值），返回值与实际状态一致，重复调用幂等（恒返回 false）；POSIX 上恒为 false
+- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；进程是否挂控制台由运行环境决定（stdout 是管道、stdin 可能仍是控制台），故只断言性质不写死期望值
+- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印失败行号，表示代码页被改成 UTF-8 之外的值、返回值与实际状态不符，或重复调用仍在改动
+
 ### test_lang_disasm
 
 - **测试目的**：验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味

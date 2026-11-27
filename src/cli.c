@@ -1,6 +1,7 @@
 #include "cli.h"
 
 #include "config.h"
+#include "console.h"
 #include "disasm_cmd.h"
 #include "diag.h"
 #include "diag_suppress.h" /* 抑制规格校验（ADR-0057） */
@@ -509,6 +510,11 @@ static bool parse_warn_value(const char *arg, WarnCli *w,
 }
 
 int cli_main(int argc, char **argv) {
+    /* 控制台的输出代码页（TC-147）：本程序写出去的一律是 UTF-8 字节，
+     * 中文 Windows 的控制台默认按 936 解释，中文会成乱码。这里在**任何
+     * 输出之前**对齐一次，退出时由 atexit 恢复。重定向的流不受影响。 */
+    tatum_console_utf8();
+
     const char *input = NULL;
     const char *output = NULL;
     const char **incdirs = NULL;

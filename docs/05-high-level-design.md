@@ -1,10 +1,10 @@
 ---
 title: Tatum 架构说明
 doc_id: ARCH
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: true
 ---
 
@@ -653,9 +653,13 @@ pp_expand(tv, depth):
    `.editorconfig` 的 `end_of_line = lf` 强制）；确需 CRLF 的文件
    （如将来的 `.bat`/`.cmd`）必须在两处显式豁免。
 3. 字符编码：源文件按 UTF-8 读写；输出编码行为改变属于语言可见行为，
-   需 ADR。
+   需 ADR。**控制台侧**是另一回事：进程启动时把 Windows 控制台的输出/输入
+   代码页对齐到 UTF-8（`console.c`，退出恢复），那是让控制台按我们的字节
+   约定解释——写出去的字节不变，重定向流一个字节都不碰（TC-147）。
 4. 整数类型宽度与对齐、`char` 符号性：不得依赖实现定义行为。
-5. 平台特定行为不得当作通用行为；平台 API 只经 `compat.h` 访问。
+5. 平台特定行为不得当作通用行为；`strcasecmp` 一类单点差异经 `compat.h`，
+   需要系统调用的平台层各收在各模块 `.c` 的 `#if` 分支里、不进任何头文件：
+   `theme.c`（VT 启用）、`lineedit.c`（raw 模式读写）、`console.c`（代码页）。
 6. 无法在非本平台验证时，必须在测试报告中声明未验证范围，不得声称
    跨平台功能已完成。
 
