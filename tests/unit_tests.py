@@ -2937,7 +2937,7 @@ class TestColorTheme(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             out = proc.stdout
             self.assertIn(b"\x1b[90m0000000000000000\x1b[0m", out)
-            self.assertIn(b"\x1b[1mmov\x1b[0m", out)
+            self.assertIn(b"\x1b[1;94mmov\x1b[0m", out)
             self.assertIn(b"\x1b[36meax\x1b[0m", out)
             self.assertIn(b"\x1b[35m0x3c\x1b[0m", out)
 

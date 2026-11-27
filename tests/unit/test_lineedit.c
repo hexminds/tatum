@@ -305,6 +305,61 @@ static void control_chars_become_spaces(void) {
     le_free(&st);
 }
 
+/* Tab 展开成「下一个制表位」（ADR-0103 §7）：按显示列算，不按字节算。 */
+static void tab_advances_to_next_stop(void) {
+    LeState st;
+    char    buf[64];
+
+    le_init(&st, 64);
+    CHECK_I64(st.tab_width, 4); /* 默认 4 列 */
+    le_apply(&st, key(LE_KEY_TAB), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "    "); /* 行首落满一格 */
+
+    /* 行中按列对齐：第 2 列补 2 格。 */
+    le_clear(&st);
+    type_text(&st, "ab");
+    le_apply(&st, key(LE_KEY_TAB), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "ab  ");
+
+    /* 正好停在制表位上：再走完整一格。 */
+    le_apply(&st, key(LE_KEY_TAB), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "ab      ");
+
+    /* 宽字符占 2 列：`中` 之后补 2 格，不是 3 格（字节数会算错）。 */
+    le_clear(&st);
+    le_apply(&st, chr(0x4E2D), NULL);
+    le_apply(&st, key(LE_KEY_TAB), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "中  ");
+
+    /* 主题文件的 `"tab": 8` 经 `le_set_tab_width` 进来。 */
+    le_clear(&st);
+    le_set_tab_width(&st, 8);
+    le_apply(&st, key(LE_KEY_TAB), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "        ");
+
+    /* 越界钳到 1..16；<=0 回默认值。 */
+    le_set_tab_width(&st, 0);
+    CHECK_I64(st.tab_width, 4);
+    le_set_tab_width(&st, -3);
+    CHECK_I64(st.tab_width, 4);
+    le_set_tab_width(&st, 99);
+    CHECK_I64(st.tab_width, 16);
+    le_free(&st);
+
+    /* 撞到插入上限就停，并置「截断」（与其它插入一致）。 */
+    le_init(&st, 5); /* 最多 4 字节 */
+    le_set_tab_width(&st, 8);
+    le_apply(&st, key(LE_KEY_TAB), NULL);
+    CHECK(st.buf.len == 4);
+    CHECK(le_take_truncated(&st));
+    le_free(&st);
+}
+
 static void render_plain_single_row(void) {
     LeState      st;
     char         out[256];
@@ -430,14 +485,15 @@ static void render_colors_the_line(void) {
     type_text(&st, "mov ax, 1");
 
     render(&st, "- ", 0, &th, 1, out, sizeof out);
-    CHECK(strstr(out, "\x1b[1m") != NULL);  /* 助记符默认样式 "1" */
-    CHECK(strstr(out, "\x1b[36m") != NULL); /* 寄存器默认样式 "36" */
+    CHECK(strstr(out, "\x1b[1;94m") != NULL); /* 助记符默认样式 "1;94" */
+    CHECK(strstr(out, "\x1b[36m") != NULL);   /* 寄存器默认样式 "36" */
     strip_sgr(out, plain, sizeof plain);
     CHECK_STR(plain, "\r- mov ax, 1\x1b[K\r\x1b[11C");
 
-    /* 关闭着色：字节流里没有任何 SGR。 */
+    /* 关闭着色：字节流里没有任何 SGR（光标控制序列仍在，它们不是颜色）。 */
     render(&st, "- ", 0, &th, 0, out, sizeof out);
-    CHECK(strstr(out, "\x1b[1m") == NULL);
+    CHECK(strstr(out, "\x1b[1;94m") == NULL);
+    CHECK(strstr(out, "\x1b[36m") == NULL);
     CHECK_STR(out, "\r- mov ax, 1\x1b[K\r\x1b[11C");
 
     le_free(&st);
@@ -489,6 +545,7 @@ static void run_tests(void) {
     history_navigation();
     truncation_is_reported();
     control_chars_become_spaces();
+    tab_advances_to_next_stop();
     render_plain_single_row();
     render_wraps_at_terminal_width();
     render_wraps_wide_chars_whole();

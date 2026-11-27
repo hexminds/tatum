@@ -93,6 +93,7 @@ typedef struct {
     int    hist_idx;  /* -1 = 当前草稿；>=0 = 历史下标 */
     bool   full_redraw; /* Ctrl-L 请求清屏重绘 */
     int    term_cols; /* 终端宽度，<=0 按 80 列 */
+    int    tab_width; /* Tab 制表位宽度（列），来自主题文件的 "tab"，默认 4 */
     int    rows;      /* 上次渲染占用行数（含折行），用于擦除 */
     int    cur_row;   /* 上次渲染后光标所在行 */
     int    cur_col;   /* 上次渲染后光标所在列 */
@@ -103,6 +104,10 @@ void le_free(LeState *st);
 /* 清空缓冲区与光标（提交或取消之后调用），保留 cap 与终端宽度。 */
 void le_clear(LeState *st);
 void le_set_term_cols(LeState *st, int cols);
+/* Tab 制表位宽度（列，1..16）。超出范围钳到边界，<=0 恢复默认 4。
+ * 数值来自主题文件的 `"tab"`（ADR-0103 §7），由调用方在 `le_init`
+ * 之后灌进来——编辑器核心不读配置文件。 */
+void le_set_tab_width(LeState *st, int cols);
 /* 取出并清除「撞上限」标记。 */
 bool le_take_truncated(LeState *st);
 

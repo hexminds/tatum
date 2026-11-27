@@ -499,7 +499,7 @@ def color_always_highlights_echo() -> None:
     expect_rc(proc, 0)
     out = proc.stdout
     assert "\x1b[33m" not in out  # 这里是助记符而非标签
-    assert "\x1b[1mmov\x1b[0m" in out, out
+    assert "\x1b[1;94mmov\x1b[0m" in out, out
     assert "\x1b[36max\x1b[0m" in out, out
     assert "\x1b[35m0x1234\x1b[0m" in out, out
     # 地址列按 address 角色（90）
@@ -537,6 +537,7 @@ def show_colors_roundtrip() -> None:
     shown = run("q\n", ("--show-colors",))
     expect_rc(shown, 0)
     assert '"color": "auto"' in shown.stdout
+    assert '"tab": 4' in shown.stdout
     assert '"register": "36"' in shown.stdout
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "shown.jsonc"
@@ -561,6 +562,23 @@ def theme_override_changes_roles() -> None:
         expect_rc(proc, 0)
         assert "\x1b[38;5;214mmov\x1b[0m" in proc.stdout, proc.stdout
         assert "\x1b[1;32max\x1b[0m" in proc.stdout, proc.stdout
+
+
+@case
+def theme_tab_width_key() -> None:
+    """主题文件的 "tab": N 决定制表位宽度；越界报 DB009（ADR-0103 §7）。"""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "t.jsonc"
+        path.write_text('{ "tab": 8 }\n', encoding="utf-8")
+        shown = run("q\n", ("--theme", str(path), "--show-colors"))
+        expect_rc(shown, 0)
+        assert '"tab": 8' in shown.stdout, shown.stdout
+
+        path.write_text('{ "tab": 0 }\n', encoding="utf-8")
+        bad = run("q\n", ("--theme", str(path),))
+        assert bad.returncode == 2, bad.returncode
+        assert "[DB009]" in bad.stderr, bad.stderr
+        assert "out of range" in bad.stderr, bad.stderr
 
 
 @case

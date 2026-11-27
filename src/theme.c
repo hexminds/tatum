@@ -40,13 +40,18 @@ static const char *const ROLE_NAMES[TATUM_ROLE_COUNT] = {
 };
 
 /* 默认值优先保证深色与浅色背景都可读：主色只用加粗、青、品红、绿、灰；
- * 地址/字节/标点默认低干扰（空串表示不着色）。 */
+ * 地址/字节/标点默认低干扰（空串表示不着色）。
+ *
+ * `mnemonic` 用**亮蓝**（`94`）而不是「只加粗」：多数终端把 `1` 渲染成
+ * 「同色加粗」，在默认前景色上看不出任何变化，等于没上色（2026-11-27
+ * 实测：`mov eax` 里 `mov` 看着是白的）。94 与 `keyword` 的 34 同色系
+ * 但亮度不同，不依赖加粗是否生效。 */
 static const char *const ROLE_DEFAULT[TATUM_ROLE_COUNT] = {
     /* prompt    */ "1;32",
     /* address   */ "90",
     /* bytes     */ "",
     /* ascii     */ "90",
-    /* mnemonic  */ "1",
+    /* mnemonic  */ "1;94",
     /* register  */ "36",
     /* immediate */ "35",
     /* keyword   */ "1;34",
@@ -69,6 +74,8 @@ void theme_defaults(TatumTheme *t) {
     }
     t->mode = TATUM_COLOR_AUTO;
     t->mode_from_file = 0;
+    t->tab_width = THEME_TAB_DEFAULT;
+    t->tab_from_file = 0;
 }
 
 const char *theme_role_name(TatumRole role) {
@@ -234,6 +241,10 @@ static bool tstring(TCursor *c, char *buf, size_t cap) {
 /* 应用一个键值对；重复键单独报错（后写覆盖前写会让配置难以推理）。 */
 static bool tapply(TCursor *c, int key_line, TatumTheme *t, const char *key,
                    const char *val, unsigned *seen) {
+    if (strcmp(key, "tab") == 0) {
+        return tfail(c, key_line,
+                     "theme key 'tab' expects a number, e.g. \"tab\": 4");
+    }
     if (strcmp(key, "color") == 0) {
         int m = theme_mode_from_name(val);
         if (m < 0) {
@@ -267,6 +278,31 @@ static bool tapply(TCursor *c, int key_line, TatumTheme *t, const char *key,
     }
     *seen |= 1u << (unsigned)(role + 1);
     memcpy(t->style[role], val, strlen(val) + 1);
+    return true;
+}
+
+/* 数值键（ADR-0103 §7）。目前只有 `tab`：它的值是裸整数，不是字符串。
+ * 单独一路是为了不把数字塞进 `val` 再二次解析——那样 `"tab": 4x` 这种
+ * 半截数字会先过字符串再在转换时失败，错误行号会指错地方。 */
+static bool tapply_int(TCursor *c, int key_line, TatumTheme *t, const char *key,
+                       long num, unsigned *seen) {
+    const unsigned tab_bit = 1u << 19;
+
+    if (strcmp(key, "tab") != 0) {
+        return tfail(c, key_line,
+                     "theme key '%s' expects a quoted string, not a number",
+                     key);
+    }
+    if (*seen & tab_bit) {
+        return tfail(c, key_line, "duplicate theme key 'tab'");
+    }
+    if (num < 1 || num > THEME_TAB_MAX) {
+        return tfail(c, key_line, "tab width %ld is out of range (1..%d)", num,
+                     THEME_TAB_MAX);
+    }
+    *seen |= tab_bit;
+    t->tab_width = (int)num;
+    t->tab_from_file = 1;
     return true;
 }
 
@@ -320,10 +356,32 @@ ThemeStatus theme_parse_text(const char *text, TatumTheme *t, ThemeError *err) {
             if (!tskip(&c)) {
                 return THEME_ERROR;
             }
-            if (!tstring(&c, val, sizeof val)) {
-                return THEME_ERROR;
-            }
-            if (!tapply(&c, key_line, t, key, val, &seen)) {
+            /* 值有两种形态：带引号的字符串（角色 SGR 与 "color"），
+             * 或裸整数（目前只有 "tab"）。 */
+            if (*c.p == '"') {
+                if (!tstring(&c, val, sizeof val)) {
+                    return THEME_ERROR;
+                }
+                if (!tapply(&c, key_line, t, key, val, &seen)) {
+                    return THEME_ERROR;
+                }
+            } else if (*c.p >= '0' && *c.p <= '9') {
+                long num = 0;
+                while (*c.p >= '0' && *c.p <= '9') {
+                    num = num * 10 + (long)(*c.p - '0');
+                    if (num > 1000000) {
+                        (void)tfail(&c, key_line, "number too large for '%s'",
+                                    key);
+                        return THEME_ERROR;
+                    }
+                    c.p++;
+                }
+                if (!tapply_int(&c, key_line, t, key, num, &seen)) {
+                    return THEME_ERROR;
+                }
+            } else {
+                (void)tfail(&c, c.line,
+                            "expected a string or a number after '%s'", key);
                 return THEME_ERROR;
             }
             if (!tskip(&c)) {
@@ -420,9 +478,12 @@ ThemeStatus theme_load_file(const char *path, TatumTheme *t, ThemeError *err) {
 }
 
 void theme_print(FILE *out, const TatumTheme *t) {
+    int tab = t->tab_width > 0 ? t->tab_width : THEME_TAB_DEFAULT;
+
     fputs("{\n", out);
     fputs("  // tatum theme: empty string means \"no styling\"\n", out);
     fprintf(out, "  \"color\": \"%s\",\n", theme_mode_name(t->mode));
+    fprintf(out, "  \"tab\": %d,\n", tab);
     for (int r = 0; r < TATUM_ROLE_COUNT; r++) {
         fprintf(out, "  \"%s\": \"%s\"%s\n", ROLE_NAMES[r], t->style[r],
                 r + 1 < TATUM_ROLE_COUNT ? "," : "");

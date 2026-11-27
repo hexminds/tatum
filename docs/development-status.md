@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.19
+version: 2.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -509,6 +509,18 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+108. **2026-11-27 制表位与助记符配色修订（TC-144 / ADR-0103 §7）**：真终端
+     试用回执两条问题。其一 Tab 只前进一格——改为「推进到下一个制表位」，
+     宽度由主题文件新增的数值键 `"tab": N`（1..16，默认 4）决定，按**显示列**
+     计算（宽字符 2 列），落进缓冲区的是空格。其二 `mov eax` 的 `mov` 看着
+     没上色——不是分类器的错，`mnemonic` 默认值是 `1`（只加粗），多数终端把
+     它渲染成同色加粗；改为 `1;94`（加粗亮蓝），与 `keyword` 的 `1;34`
+     同色系不同亮度。主题文件语法因此从「只有字符串值」扩为「字符串 +
+     一个整数键」，`theme_print`/`--show-colors` 多一行、往返仍成立；
+     越界与类型错误走既有 `DB009`，**不新增诊断码**。`test_theme` 132→158、
+     `test_lineedit` 96→108、`unit_tests_dbg.py` 45→46；CTest 仍 282，
+     `unit_tests.py` 414 不变，三判据与七道门禁全绿。
 
 107. **2026-11-27 实时高亮落地（TC-143 / ADR-0104）**：新增 `src/lineedit.{c,h}`
      （核心 + 两个平台分支 + 东亚宽度表 + ESC 匹配器，约 1000 行）并把
@@ -3157,9 +3169,9 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_asm` 检查项 | 8835（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 132（主题文件接受/拒绝路径、分类器断言、关闭路径逐字节）、`test_lineedit` 96（编辑语义与重绘协议）、`test_diag` 133、`test_config` 329 |
+| `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 158（主题文件接受/拒绝路径、`tab` 数值键、分类器断言、关闭路径逐字节）、`test_lineedit` 108（编辑语义、Tab 制表位、重绘协议）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 159 份（`check_docs.py` 实测）；3151 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 104 条（另有 1 份模板） |
+| 受控文档 | 159 份（`check_docs.py` 实测）；3156 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 104 条（另有 1 份模板） |
 | 诊断错误码 | **495** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **818/818（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

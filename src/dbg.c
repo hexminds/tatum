@@ -970,6 +970,8 @@ int main(int argc, char **argv) {
     if (d.tty && d.color_out && le_term_init()) {
         d.raw = true;
         le_init(&d.le, DBG_LINE_MAX);
+        /* Tab 制表位宽度来自主题文件（ADR-0103 §7）：默认 4，`"tab": N` 覆盖。 */
+        le_set_tab_width(&d.le, d.theme.tab_width);
     }
 
     /* banner 的版本串按 prompt 角色着色（ADR-0103 D5 的 8 个输出点之一：

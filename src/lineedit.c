@@ -211,6 +211,7 @@ void le_init(LeState *st, size_t cap) {
     st->cap = cap > 1 ? cap - 1 : 1; /* 与 `fgets(buf, cap)` 同口径：留 1 字节 */
     st->hist_idx = -1;
     st->term_cols = 0;
+    st->tab_width = THEME_TAB_DEFAULT;
 }
 
 void le_free(LeState *st) {
@@ -237,6 +238,16 @@ void le_clear(LeState *st) {
 }
 
 void le_set_term_cols(LeState *st, int cols) { st->term_cols = cols; }
+
+void le_set_tab_width(LeState *st, int cols) {
+    if (cols <= 0) {
+        cols = THEME_TAB_DEFAULT;
+    }
+    if (cols > THEME_TAB_MAX) {
+        cols = THEME_TAB_MAX;
+    }
+    st->tab_width = cols;
+}
 
 bool le_take_truncated(LeState *st) {
     bool t = st->truncated;
@@ -366,10 +377,19 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
         break;
     case LE_KEY_ENTER:
         return LE_EVENT_SUBMIT;
-    case LE_KEY_TAB:
-        /* 单行汇编输入里制表没有语义，按一个空格插入。 */
-        insert_cp(st, ' ');
+    case LE_KEY_TAB: {
+        /* 制表位展开（ADR-0103 §7 / TC-144）：按**显示列**算下一个
+         * 制表位，宽字符占 2 列，所以不能按字节数算。缓冲里落的是空格
+         * 而不是 `\t`——汇编器的制表符只是空白，落空格让 `trim_line`
+         * 与列宽计算都保持单一实现。 */
+        int w = st->tab_width > 0 ? st->tab_width : THEME_TAB_DEFAULT;
+        int col = le_text_width(st->buf.data, st->cursor);
+        int n = w - (col % w);
+        for (int i = 0; i < n; i++) {
+            insert_cp(st, ' ');
+        }
         break;
+    }
     case LE_KEY_BACKSPACE:
         if (st->cursor > 0) {
             delete_range(st, prev_cp(st->buf.data, st->cursor), st->cursor);

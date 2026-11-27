@@ -58,11 +58,13 @@ static void defaults_are_complete(void) {
     CHECK_I64(TATUM_ROLE_COUNT, 17);
     CHECK(t.mode == TATUM_COLOR_AUTO);
     CHECK_I64(t.mode_from_file, 0);
+    CHECK_I64(t.tab_width, 4);
+    CHECK_I64(t.tab_from_file, 0);
     CHECK_STR(t.style[TATUM_ROLE_PROMPT], "1;32");
     CHECK_STR(t.style[TATUM_ROLE_ADDRESS], "90");
     CHECK_STR(t.style[TATUM_ROLE_BYTES], ""); /* 默认不着色 */
     CHECK_STR(t.style[TATUM_ROLE_ASCII], "90");
-    CHECK_STR(t.style[TATUM_ROLE_MNEMONIC], "1");
+    CHECK_STR(t.style[TATUM_ROLE_MNEMONIC], "1;94");
     CHECK_STR(t.style[TATUM_ROLE_REGISTER], "36");
     CHECK_STR(t.style[TATUM_ROLE_IMMEDIATE], "35");
     CHECK_STR(t.style[TATUM_ROLE_KEYWORD], "1;34");
@@ -126,7 +128,7 @@ static void parse_accepts_jsonc_subset(void) {
     CHECK_STR(t.style[TATUM_ROLE_BYTES], "");
     CHECK_STR(t.style[TATUM_ROLE_PUNCT], "38;2;1;2;3");
     /* 未出现的角色仍用默认值 */
-    CHECK_STR(t.style[TATUM_ROLE_MNEMONIC], "1");
+    CHECK_STR(t.style[TATUM_ROLE_MNEMONIC], "1;94");
 }
 
 static void parse_accepts_bom_and_trailing_comma(void) {
@@ -208,6 +210,40 @@ static void parse_rejects_non_string_value(void) {
 
 /* ---------------------------------------------------------------- 往返 */
 
+static void parse_tab_key(void) {
+    TatumTheme t;
+    ThemeError err;
+
+    /* 裸整数：1..16 接受，记下来源。 */
+    CHECK(theme_parse_text("{\"tab\": 8}", &t, &err) == THEME_OK);
+    CHECK_I64(t.tab_width, 8);
+    CHECK_I64(t.tab_from_file, 1);
+    CHECK(theme_parse_text("{\"tab\": 1}", &t, &err) == THEME_OK);
+    CHECK_I64(t.tab_width, 1);
+    CHECK(theme_parse_text("{\"tab\": 16}", &t, &err) == THEME_OK);
+    CHECK_I64(t.tab_width, 16);
+
+    /* 未出现时是默认值 4。 */
+    CHECK(theme_parse_text("{}", &t, &err) == THEME_OK);
+    CHECK_I64(t.tab_width, 4);
+    CHECK_I64(t.tab_from_file, 0);
+
+    /* 越界、写成字符串、重复、半截数字都要拒收。 */
+    CHECK(theme_parse_text("{\"tab\": 0}", &t, &err) == THEME_ERROR);
+    CHECK(err.line == 1);
+    CHECK(theme_parse_text("{\"tab\": 17}", &t, &err) == THEME_ERROR);
+    CHECK(theme_parse_text("{\"tab\": \"8\"}", &t, &err) == THEME_ERROR);
+    CHECK(strstr(err.message, "number") != NULL);
+    CHECK(theme_parse_text("{\"tab\": 4, \"tab\": 8}", &t, &err) ==
+          THEME_ERROR);
+    CHECK(strstr(err.message, "duplicate") != NULL);
+    CHECK(theme_parse_text("{\"tab\": 4x}", &t, &err) == THEME_ERROR);
+    CHECK(theme_parse_text("{\"tab\": }", &t, &err) == THEME_ERROR);
+    /* 角色键不允许裸整数（只有 `tab` 是数值键）。 */
+    CHECK(theme_parse_text("{\"label\": 33}", &t, &err) == THEME_ERROR);
+    CHECK(strstr(err.message, "quoted string") != NULL);
+}
+
 static void print_output_can_be_reparsed(void) {
     TatumTheme a;
     TatumTheme b;
@@ -219,11 +255,16 @@ static void print_output_can_be_reparsed(void) {
            sizeof "38;5;45");
     a.mode = TATUM_COLOR_NEVER;
     a.mode_from_file = 1;
+    a.tab_width = 8;
+    a.tab_from_file = 1;
 
     CHECK(print_theme(&a, text, sizeof text) > 0);
+    CHECK(strstr(text, "\"tab\": 8") != NULL);
     CHECK(theme_parse_text(text, &b, &err) == THEME_OK);
     CHECK(b.mode == TATUM_COLOR_NEVER);
     CHECK_I64(b.mode_from_file, 1);
+    CHECK_I64(b.tab_width, 8);
+    CHECK_I64(b.tab_from_file, 1);
     for (int r = 0; r < TATUM_ROLE_COUNT; r++) {
         CHECK_STR(b.style[r], a.style[r]);
     }
@@ -238,7 +279,7 @@ static void classify_disasm_line(void) {
     theme_defaults(&t);
     render(&t, TATUM_TEXT_DISASM, "mov eax, 0x3c", out, sizeof out);
     CHECK_STR(out,
-              "\x1b[1mmov\x1b[0m \x1b[36meax\x1b[0m, "
+              "\x1b[1;94mmov\x1b[0m \x1b[36meax\x1b[0m, "
               "\x1b[35m0x3c\x1b[0m");
 }
 
@@ -251,7 +292,7 @@ static void classify_source_line(void) {
     /* 标签定义 + 助记符 + 寄存器 + 立即数 */
     render(&t, TATUM_TEXT_SOURCE, "start: mov ax, 1", out, sizeof out);
     CHECK_STR(out,
-              "\x1b[33mstart\x1b[0m: \x1b[1mmov\x1b[0m "
+              "\x1b[33mstart\x1b[0m: \x1b[1;94mmov\x1b[0m "
               "\x1b[36max\x1b[0m, \x1b[35m1\x1b[0m");
 
     /* 段寄存器后随 ':' 仍是寄存器，不是标签定义 */
@@ -264,16 +305,16 @@ static void classify_source_line(void) {
 
     /* 行注释到行尾整体是 comment */
     render(&t, TATUM_TEXT_SOURCE, "nop // why", out, sizeof out);
-    CHECK_STR(out, "\x1b[1mnop\x1b[0m \x1b[2m// why\x1b[0m");
+    CHECK_STR(out, "\x1b[1;94mnop\x1b[0m \x1b[2m// why\x1b[0m");
 
     /* `;` 在源码里是语句分隔符：不着色为注释，且其后重置「语句首」 */
     render(&t, TATUM_TEXT_SOURCE, "nop;ret", out, sizeof out);
-    CHECK_STR(out, "\x1b[1mnop\x1b[0m;\x1b[1mret\x1b[0m");
+    CHECK_STR(out, "\x1b[1;94mnop\x1b[0m;\x1b[1;94mret\x1b[0m");
 
     /* rep 前缀不消耗「语句首」 */
     render(&t, TATUM_TEXT_SOURCE, "rep movsb", out, sizeof out);
     CHECK_STR(out,
-              "\x1b[1mrep\x1b[0m \x1b[1mmovsb\x1b[0m");
+              "\x1b[1;94mrep\x1b[0m \x1b[1;94mmovsb\x1b[0m");
 
     /* 元前缀与其后的词整体是关键字 */
     render(&t, TATUM_TEXT_SOURCE, "#include \"x\"", out, sizeof out);
@@ -368,6 +409,7 @@ static void run_tests(void) {
     parse_rejects_bad_mode();
     parse_rejects_bad_sgr();
     parse_rejects_non_string_value();
+    parse_tab_key();
     print_output_can_be_reparsed();
     classify_disasm_line();
     classify_source_line();

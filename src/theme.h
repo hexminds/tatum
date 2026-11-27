@@ -1,7 +1,8 @@
 /* 终端配色与主题（ADR-0103）。
  *
  * 只做「输出层」的事：角色表、SGR 包裹、扁平 JSONC 主题解析、
- * 颜色模式判定，以及一个**显示级**文本分类器（`theme_text`）。
+ * 颜色模式判定、Tab 制表位宽度，以及一个**显示级**文本分类器
+ * （`theme_text`）。
  * 分类错了只影响颜色，不影响字节与诊断——它不是词法器的第二份实现。
  *
  * 关闭（`enabled == false`）时所有原语都是「直接写原字节」，因此管道
@@ -54,10 +55,17 @@ typedef enum {
 /* 主题文件的默认名：两个二进制共用，与 `tatum.jsonc` 无关（D2）。 */
 #define THEME_DEFAULT_FILE "tatum-theme.jsonc"
 
+/* Tab 展开宽度（ADR-0103 §7）：主题文件里 `"tab": N` 指定，1..16。
+ * 默认 4——按「下一个制表位」展开，不是固定插 4 个空格。 */
+#define THEME_TAB_DEFAULT 4
+#define THEME_TAB_MAX 16
+
 typedef struct {
     char           style[TATUM_ROLE_COUNT][THEME_STYLE_MAX];
     TatumColorMode mode;
     int            mode_from_file; /* 1：主题文件给过 "color" */
+    int            tab_width;      /* Tab 制表位宽度（列），1..16 */
+    int            tab_from_file;  /* 1：主题文件给过 "tab" */
 } TatumTheme;
 
 typedef struct {
