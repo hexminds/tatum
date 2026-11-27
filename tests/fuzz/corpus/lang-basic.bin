@@ -1,0 +1,5 @@
+abits 16
+org 0x100
+mov ax, 0x1234
+mov [bx], ax
+int 0x21

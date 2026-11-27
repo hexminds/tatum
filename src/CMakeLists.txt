@@ -29,6 +29,14 @@ target_include_directories(tatum_core PUBLIC
     ${PROJECT_SOURCE_DIR}/include
 )
 
+# 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时
+# 由 tests/fuzz 的 harness 提供。此树下 tatum / tatum-dbg 不构建：它们链同一个
+# 库却拿不到 sancov 运行时，链接必然失败，留着只会误导。
+if(TATUM_FUZZ STREQUAL "ON")
+    target_compile_options(tatum_core PRIVATE -fsanitize=fuzzer-no-link)
+    return()
+endif()
+
 add_executable(tatum main.c cli.c opts.c config.c disasm_cmd.c)
 target_link_libraries(tatum PRIVATE tatum_core)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")

@@ -1,8 +1,8 @@
 ---
 title: 覆盖率引导 fuzz：libFuzzer 的进程内 harness
 adr_id: ADR-0105
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
 source_of_truth: false
@@ -10,7 +10,7 @@ source_of_truth: false
 
 # ADR-0105 覆盖率引导 fuzz：libFuzzer 的进程内 harness
 
-- **状态**：Proposed（2026-11-27，待确认后转 `Accepted`）
+- **状态**：Accepted（2026-11-27，用户确认开工；实施结论见 §7）
 - **日期**：2026-11-27
 - **影响范围**：`tests/fuzz/fuzz_tatum.c`（新增）、`tests/fuzz/tatum.dict`
   （新增）、`tests/fuzz/corpus/`（新增种子）、`CMakeLists.txt`（新选项
@@ -156,3 +156,83 @@ CI 不接这条——CI 是 MSVC，接了必然 SKIP，徒增噪声。
 - 若将来要 fuzz 第三条出口（清单 `-l`、对象格式写入、`-M` 依赖输出）→
   重新评估 harness 的分派方式，本 ADR 的 D2 只覆盖汇编与反汇编。
 - 若 clang 的 fuzzer 运行时在 Windows 上出现 ABI 变动 → 重审 D5 的链接方式。
+
+## 7. 实施结论（2026-11-27）
+
+落地文件与 D1–D8 一致，但有四处必须记下来的偏离——其中第一处改变了
+「ASan 也在跑」这个预期，直接影响 `08-security-privacy.md` 的结论。
+
+### 7.1 实测数字
+
+`temp/build145-fuzz`（clang-cl 23.1.6 + Ninja + `-DTATUM_FUZZ=ON`，Release）：
+
+| 指标 | 值 |
+| --- | --- |
+| 2 万轮耗时 | 43 s（CTest 里 37 s，含语料复制） |
+| 执行速度 | 465 exec/s |
+| 覆盖 | `cov: 3452` 条边、`ft: 13280` 个特征 |
+| 语料增长 | 11 个种子 → 1512 个单元 / 451 KB（构建目录，不进仓库） |
+| 崩溃 | 0（2 万轮内） |
+
+单轮最慢 0 s（`slowest_unit_time_sec: 0`），峰值 RSS 45 MB——`max_len=65536`
+与 `max_errors=8` 的上界是够用的，没有出现「深递归把一轮拖成秒级」的
+情况，D4 的担心在这批语料上没兑现。
+
+### 7.2 偏离 1（重要）：不叠 ASan
+
+D4/D5 写的是「ASan + 覆盖率」。实际做不到，原因是这台机器上的 LLVM 23
+只发布**动态** ASan（`clang_rt.asan_dynamic-x86_64.dll`，要求 `/MD`），
+而同版本的 `clang_rt.fuzzer-x86_64.lib` 自带**静态** CRT 对象。两者一起链：
+
+- 链接期出现上百条 `LNK4217 locally defined symbol imported`（libFuzzer 的
+  `fwrite`/`fclose`/`abort` 与 libucrt 的同名符号打架）；
+- 运行期在**空输入**上就报 `AddressSanitizer: global-buffer-overflow`，
+  栈是 `_asan_wrap_strlen` ← `LLVMFuzzerMutate`——错误在 libFuzzer 自己
+  里面，是两套 CRT 交错后的假报。
+
+因此 harness **只做覆盖率插桩**（`-fsanitize=fuzzer`，静态 CRT `/MT`，
+与 libFuzzer 运行时一致）。内存安全仍是 MSVC ASan 树（`build-asan`）+
+`fuzz_smoke` 的职责：fuzz 长出来的语料要拿回那棵树上回放，命令写在
+`docs/09-operations.md`。**这一条不粉饰**：`08-security-privacy.md` §2 里
+「libFuzzer 覆盖率引导」可以改成「已接」，但「ASan 覆盖 fuzz 输入」仍不算
+补齐——真要补齐得换一份带静态 ASan 的 LLVM，或在 MSVC 侧另写 harness
+（MSVC 没有 libFuzzer 插桩，只能做覆盖率无关的变异）。
+
+### 7.3 偏离 2：链接改由 clang-cl 驱动
+
+CMake 对 MSVC 风格工具链默认用 `cmake -E vs_link_exe` 包一层，最终直接调
+`lld-link`。这条路上 `-fsanitize=fuzzer` 传不到 clang 驱动，运行时库不会
+被加进来（先是缺 `__sanitizer_cov_8bit_counters_init`，手工补库后又撞上
+7.2 的假崩）。做法：在 `TATUM_FUZZ=ON` 时覆写
+
+```cmake
+set(CMAKE_C_LINK_EXECUTABLE
+    "<CMAKE_C_COMPILER> <OBJECTS> -o <TARGET> -fsanitize=fuzzer <LINK_LIBRARIES>")
+```
+
+注意不能展开 `<LINK_FLAGS>`：里面是 `/machine:x64`、`/subsystem:console`
+这类链接器开关，clang-cl 驱动会把它们当成输入文件（实测报
+「no such file or directory: '/machine:x64'」）。代价是不嵌 manifest，
+测试二进制不需要。
+
+### 7.4 偏离 3：fuzz 树只产 harness
+
+核心库带 `fuzzer-no-link` 插桩，`tatum` / `tatum-dbg` / 单元测试链同一个库
+却拿不到 sancov 运行时，链接必然失败。所以 `src/CMakeLists.txt` 与
+`tests/CMakeLists.txt` 在 `TATUM_FUZZ=ON` 时提前 `return()`：该树里只有
+`fuzz_tatum` 一个目标、CTest 里只有 `fuzz_short` 一条。默认树一行都不受影响
+（实测 Debug 树仍 282/282）。
+
+### 7.5 偏离 4：语料复制到构建目录
+
+fuzz 会往第一个语料目录里**生长**（2 万轮多出 1415 个单元）。若直接用
+`tests/fuzz/corpus`，仓库会被写脏。改为 `file(COPY ...)` 到构建目录，
+CTest 跑可写那份；崩溃产物（`crash-*`）也落在构建目录。
+
+### 7.6 一处观察（未刻意处理）
+
+链接时 clang-cl 还会自动带入 `clang_rt.ubsan_standalone-x86_64.lib`
+（同样是一串 `LNK4217` 警告）。也就是说这批对象实际带着 UB 检查在跑——
+这比预期的多一层保护，代价是几百条链接警告。没有关掉它：警告不影响产物，
+而关掉要额外找 `-fno-sanitize=undefined` 的位置；若将来要静音，先确认
+它确实不是 `-fsanitize=fuzzer` 必需的依赖。

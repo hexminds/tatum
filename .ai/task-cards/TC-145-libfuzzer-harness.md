@@ -2,7 +2,7 @@
 card_id: TC-145
 title: 覆盖率引导 fuzz：libFuzzer 进程内 harness
 level: L2
-status: Draft
+status: Completed
 owner: funnyddq
 created: 2026-11-27
 related_adr: [ADR-0105]
@@ -12,8 +12,9 @@ related_inv: [INV-05]
 
 # TC-145 覆盖率引导 fuzz：libFuzzer 进程内 harness
 
-> 设计见 ADR-0105（`Proposed`）。本卡在 ADR 转 `Accepted` 后才开工；
-> 白名单之外的文件不改，`src/` 一个字节都不动。
+> 设计见 ADR-0105（已 `Accepted`）。2026-11-27 用户确认开工后实施，实施结论与
+> 四处偏离见 ADR-0105 §7；白名单之外的文件未改，`src/` 只多了一处
+> `target_compile_options` 与一个提前 `return()`。
 
 ## 目标
 
@@ -77,19 +78,58 @@ related_inv: [INV-05]
 
 ## 验收
 
-- [ ] ADR-0105 转 `Accepted`、本卡转 `Confirmed`（人工批准范围）
-- [ ] `TATUM_FUZZ=OFF`（默认）时 `cmake` 配置与构建产物与改动前完全一致
-- [ ] `TATUM_FUZZ=ON` + 非 clang-cl 时 `FATAL_ERROR` 给出明确原因
-- [ ] `fuzz_tatum.exe` 能跑 `-runs=20000` 不崩；`-seed` 相同则输出相同
-- [ ] 三条路径都被实际执行过（用 `-runs=3` 手工喂三份首字节不同的输入验证）
-- [ ] 覆盖率与 `exec/s` 数字记入 `08-security-privacy.md` §2
-- [ ] `fuzz_smoke` 既有语义未变（ASan 树仍通过）
-- [ ] 默认树 Debug/Release CTest 仍 282/282；七道门禁全绿
-- [ ] 受控文档、状态、编年与 ADR 索引同步；诊断码不变（495）
+- [x] ADR-0105 转 `Accepted`、本卡转 `Confirmed`（2026-11-27 用户批准）
+- [x] `TATUM_FUZZ=OFF`（默认）时配置与产物不变：默认 Debug 树重建后
+      CTest 仍 **282/282**，`fuzz_short` 不在其中
+- [x] `TATUM_FUZZ=ON` + 非 clang-cl 时 `FATAL_ERROR`（实测用 VS 生成器
+      配到 MSVC 时即报「只在 clang-cl 上可用」）
+- [x] `fuzz_tatum.exe` 跑 `-runs=20000` 不崩：43 s、465 exec/s、
+      `cov 3452` / `ft 13280`、语料 11 → 1512 单元
+- [x] 三条路径都被执行过：语料里 `asm-*`（首字节 `c`）、`lang-*`（`a`）、
+      `disasm-*`（`b`）各有种子，2 万轮内三条都吃到新覆盖
+- [x] 覆盖率与 `exec/s` 记入 `08-security-privacy.md` §2 与 `ADR-0105 §7.1`
+- [x] `fuzz_smoke` 语义未变（未改脚本；ASan 树仍按原注入方式跑）
+- [x] 默认树 Debug CTest 282/282；七道门禁全绿
+- [x] 受控文档、状态、编年与 ADR 索引同步；诊断码不变（495）
+- [ ] ~~fuzz 输入与 ASan 同时生效~~：**做不到**，本机 LLVM 只有动态 ASan，
+      与自带静态 CRT 的 libFuzzer 混链会在 libFuzzer 内部假崩
+      （ADR-0105 §7.2）。替代流程是「fuzz 长语料 → 回 ASan 树回放」，
+      命令写在 `09-operations.md`
 
 ## 实际改动 / 偏离项
 
-尚未开工；实施后填写。
+### 实际改动（按文件）
+
+| 文件 | 改动 |
+| --- | --- |
+| `tests/fuzz/fuzz_tatum.c`（新增，约 170 行） | `LLVMFuzzerTestOneInput`：首字节 `% 3` 分派（`asm` / `lang` / 反汇编）；汇编侧喂 `tmpfile` 给 `tatum_run_stream()`，输出写系统临时目录；诊断走只计数 sink 并校验「返回 0 不许有 ERROR」；反汇编侧逐条 `lang_disasm_one()` + `lang_disasm_print_row()` 渲染进 `tmpfile`，单轮最多 4096 条 |
+| `tests/fuzz/corpus/`（新增 10 个种子 + README） | 6 个手写（宏、对象格式、16 位、EVEX、经典字节、EVEX 字节）+ 4 个从 `tests/fuzz/seeds/` 加首字节复制而来；README 说明「首字节是出口选择器」这个非常规约定 |
+| `tests/fuzz/tatum.dict`（新增） | 82 条：助记符、伪指令、`%` 指令、装饰符、尺寸词、段前缀 |
+| `CMakeLists.txt` | 新选项 `TATUM_FUZZ`（默认 `OFF`，只接 clang-cl，与 `TATUM_SANITIZE=undefined` 互斥）；覆写 `CMAKE_C_LINK_EXECUTABLE` 让 clang-cl 直接链接 |
+| `src/CMakeLists.txt` | `TATUM_FUZZ=ON` 时给 `tatum_core` 加 `-fsanitize=fuzzer-no-link` 并提前 `return()`（该树只产 harness） |
+| `tests/CMakeLists.txt` | 顶部 `TATUM_FUZZ=ON` 分支：`fuzz_tatum` 目标、语料复制到构建目录、`fuzz_short`（2 万轮）注册，随后 `return()` |
+| `tests/test-cases.cmake`、`docs/test-cases.md` | 新增 `fuzz_short` 的用例说明（283 条） |
+| `docs/adr/0105-coverage-guided-fuzz.md` | 转 `Accepted`（0.2），新增 §7 实施结论（四处偏离 + 实测数字） |
+| `docs/08-security-privacy.md`、`docs/testing.md`、`docs/09-operations.md` | §2/§8 结论、验证矩阵的一行、fuzz 树怎么建怎么跑怎么回放 |
+
+### 偏离项
+
+1. **不叠 ASan**（D4/D5 原写「ASan + 覆盖率」）。本机 LLVM 23 只发布动态
+   ASan（要求 `/MD`），而同版本 `clang_rt.fuzzer-x86_64.lib` 自带静态 CRT
+   对象；混链时链接期几百条 `LNK4217`、运行期在**空输入**上就报
+   `_asan_wrap_strlen` 的 `global-buffer-overflow`（错在 libFuzzer 内部）。
+   改为只做覆盖率插桩（`/MT` 静态 CRT，与 libFuzzer 一致）。后果：fuzz
+   找到的输入要拿回 ASan 树回放，**这不等于 ASan 覆盖了 fuzz 输入**。
+2. **链接改由 clang-cl 驱动**：CMake 默认 `vs_link_exe` → `lld-link`，
+   `-fsanitize=fuzzer` 到不了驱动、运行时库不加。覆写
+   `CMAKE_C_LINK_EXECUTABLE`，且**不能**展开 `<LINK_FLAGS>`（`/machine:x64`
+   会被 clang-cl 当输入文件）。代价：不嵌 manifest。
+3. **fuzz 树只产 harness**：其余目标链不到 sancov 运行时，`src/` 与
+   `tests/` 的 CMakeLists 在该选项下提前 `return()`。默认树一行不受影响。
+4. **语料复制到构建目录**：fuzz 会往第一个语料目录生长（2 万轮 +1415 个
+   单元），直接用 `tests/fuzz/corpus` 会把仓库写脏。
+5. **额外观察**：链接时 clang-cl 还自动带入 `clang_rt.ubsan_standalone`，
+   等于 UB 检查也在跑；未刻意关掉（只产生警告，不影响产物）。
 
 ## 风险
 

@@ -1,0 +1,4 @@
+abits 64
+vmovdqu64 zmm1, [rax]
+vpaddd zmm1{k1}{z}, zmm2, zmm3
+ret

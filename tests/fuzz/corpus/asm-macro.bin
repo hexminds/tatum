@@ -1,0 +1,7 @@
+c%define N 4
+%rep N
+nop
+%endrep
+mov ax, 0x1234
+jmp short done
+done:/nint 0x21

@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -139,6 +139,41 @@ python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
 长跑摘要必须看两档计数（`assemble=` / `disasm=`，ADR-0055 D8）：两边都为 0
 说明出口没切过去，那次「零发现」不能算数。要单独验一条出口，用
 `--disasm-share 1.0`（只反汇编）或 `0`（只汇编）。
+
+**覆盖率引导 fuzz（libFuzzer）**：第四棵可选树，用 `-DTATUM_FUZZ=ON` 打开
+进程内 harness（ADR-0105 / TC-145）。它必须用 clang-cl + Ninja：CMake 对
+MSVC 风格工具链默认走 `vs_link_exe`，那条路上 `-fsanitize=fuzzer` 到不了
+clang 驱动（ADR-0105 §7.3）。**默认树与 CI 完全不受影响**——选项默认 `OFF`，
+该树里也只产 `fuzz_tatum` 一个目标（§7.4）。
+
+```sh
+cmake -S . -B temp/fuzz -G Ninja \
+    -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe \
+    -DCMAKE_MAKE_PROGRAM=<vs>/Ninja/ninja.exe \
+    -DCMAKE_BUILD_TYPE=Release -DTATUM_FUZZ=ON
+cmake --build temp/fuzz --target fuzz_tatum
+ctest --test-dir temp/fuzz -C Release        # 只有 fuzz_short（2 万轮，约 40 s）
+```
+
+长跑用手动命令（`-max_total_time` 单位是秒）：
+
+```sh
+temp/fuzz/tests/fuzz_tatum.exe -max_total_time=86400 -max_len=65536 \
+    -dict=tests/fuzz/tatum.dict temp/fuzz/tests/fuzz/corpus
+```
+
+**它不是 ASan 树**（ADR-0105 §7.2：本机 LLVM 只有动态 ASan，与自带静态 CRT 的
+libFuzzer 运行时混链会在 libFuzzer 内部假崩）。所以长出来的语料要拿回 ASan
+树回放一遍：
+
+```sh
+for f in temp/fuzz/tests/fuzz/corpus/*; do
+    build-asan/bin/Debug/tatum.exe --lang "$f" -o /dev/null 2>&1 | head -3
+done
+```
+
+崩溃产物是构建目录下的 `crash-*`：先 `-minimize_crash=1` 最小化，再另开
+BUG 卡定性——**不在 fuzz 用例里修**（ADR-0105 D8）。
 
 **clang-cl 验证基线（含 UBSan）**：另有两棵可选树，`build-clang/`（原样跑同一套
 测试）与 `build-ubsan/`（加 `-DTATUM_SANITIZE=undefined`）。两者都是 ADR-0067 /

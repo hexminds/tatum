@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.209
+version: 0.210
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9349,3 +9349,50 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **文档**：`reference/tatum-dbg.md` 0.9→0.10（§8.2 助记符默认值 + 为什么
   不用「只加粗」、§8.3 主题文件的数值键、§9 按键表加 `Tab` 行与制表位说明）、
   ADR-0103 §7、ADR 索引 1.19、状态 2.20、测试文档 282 条。
+
+## 2026-11-27T23:04:23+08:00 覆盖率引导 fuzz 落地（TC-145 / ADR-0105）
+
+安全缺口清单里最后没动的一项（`08-security-privacy.md` §2 T-01 的「libFuzzer
+未接 harness」）接上了，但**没能顺带把 ASan 叠上去**，下面第 1 条是本轮最该
+记住的事。
+
+- **harness 形态**：`tests/fuzz/fuzz_tatum.c`，一个 `LLVMFuzzerTestOneInput`
+  按首字节 `% 3` 分派——`asm` 全前端、`lang` 前端、反汇编逐条
+  `lang_disasm_one()`，比例 2/3 + 1/3 沿用 ADR-0055 D8。汇编侧只走公共
+  `tatum_run_stream()`：`run_pipeline()` 是 `preproc.c` 里的 `static`，硬接
+  内部符号会把「公共 API 不破坏已有输出」这条契约漏在覆盖之外。输出写系统
+  临时目录（`tatum_run_stream` 要的是路径不是 `FILE*`），诊断换只计数 sink
+  ——默认 sink 每条都刷 stderr，那是 fuzz 循环里最大的 I/O 开销。
+- **契约断言只写一向**：`rc == 0 && 出现 ERROR 诊断` → `abort()`。反方向
+  （非 0 却没有 ERROR）不成立，致命 OOM 也返回非 0。
+- **实测**：2 万轮 43 s、465 exec/s、`cov 3452` / `ft 13280`、语料 11 →
+  1512 单元 / 451 KB、零崩溃、峰值 RSS 45 MB、单轮最慢 0 s。
+- **偏离 1（重要）：不叠 ASan**。本机 LLVM 23 只发布**动态** ASan
+  （`clang_rt.asan_dynamic-x86_64.dll`，要求 `/MD`），而同版本
+  `clang_rt.fuzzer-x86_64.lib` 自带**静态** CRT 对象。混链的后果：链接期
+  几百条 `LNK4217`，运行期在**空输入**上就报
+  `AddressSanitizer: global-buffer-overflow`，栈是 `_asan_wrap_strlen`
+  ← `LLVMFuzzerMutate`——错在 libFuzzer 自己里面。全盘搜过，这台机器上没有
+  `clang_rt.asan-x86_64.lib`（静态 ASan）。所以 harness 只做覆盖率插桩
+  （`/MT`，与 fuzzer 运行时一致），**fuzz 输入与 ASan 仍不能同时生效**；
+  `08-security-privacy.md` §2 如实写了这条「仍缺」，并把
+  「fuzz 长语料 → 回 ASan 树回放」写进 `09-operations.md`。
+- **偏离 2：链接必须绕开 `vs_link_exe`**。CMake 对 MSVC 风格工具链默认
+  `cmake -E vs_link_exe` → `lld-link`，`-fsanitize=fuzzer` 到不了 clang 驱动
+  （先缺 `__sanitizer_cov_8bit_counters_init`，手工补库后又撞上第 1 条的假崩）。
+  覆写 `CMAKE_C_LINK_EXECUTABLE` 让 clang-cl 直接链接，且**不能展开
+  `<LINK_FLAGS>`**——`/machine:x64`、`/subsystem:console` 会被当成输入文件
+  报「no such file or directory」。
+- **偏离 3：fuzz 树只产 harness**。核心库带 `fuzzer-no-link`，其余目标链不到
+  sancov 运行时，`src/` 与 `tests/` 的 CMakeLists 在该选项下提前 `return()`。
+  默认树验证过：重建后 CTest 仍 **282/282**。
+- **偏离 4：语料复制到构建目录**。fuzz 会往第一个语料目录生长（2 万轮多出
+  1415 个单元），直接用仓库里的 `tests/fuzz/corpus` 会写脏工作树——第一次跑
+  完确实写了 1737 个文件，已按「40 位十六进制文件名」清掉。
+- **环境坑**：`vcvars64.bat` 会调 `reg.exe`，本机安全策略禁用它，所以
+  Ninja 树不能靠 vcvars 起环境；改成在 bat 里手写 `INCLUDE`/`LIB`（MSVC
+  14.52.37025 + SDK 10.0.26100.0）。生成器也得用 Ninja + 显式
+  `CMAKE_C_COMPILER=clang-cl.exe`——VS 生成器会忽略该变量、退回 `cl.exe`。
+- **数字**：`test-cases` 282 → **283**（`fuzz_short` 说明），CTest 默认树仍
+  282/282，`unit_tests.py` 414 / `unit_tests_dbg.py` 46 不变，诊断码 495
+  不变，受控文档 160 份 / 105 ADR / 3186 处 ID 引用，ADR 索引 1.21。

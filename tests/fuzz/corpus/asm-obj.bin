@@ -1,0 +1,7 @@
+cbits 64
+global main
+extern puts
+main:/n  lea rdi, [rel msg]
+  call puts
+  ret
+msg: db 'hi', 0

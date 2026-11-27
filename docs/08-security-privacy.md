@@ -1,10 +1,10 @@
 ---
 title: Tatum 安全与隐私设计
 doc_id: SEC
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-27
 source_of_truth: true
 ---
 
@@ -60,9 +60,13 @@ CTest 用例 `fuzz_smoke` 的确定性变异 fuzz——**两条出口都喂**（
 约 2/3、反汇编任意字节约 1/3，ADR-0055 D8 / TC-085），以及 2026-11-22 起的
 **UBSan 陷阱模式构建**（ADR-0067 / TC-099：clang-cl 树、`-fsanitize=undefined
 -fsanitize-trap=undefined`、UB → `ud1`、零运行时，全量 262 用例零触发）。
-**仍然没有的**：libFuzzer 的覆盖率引导（**运行时是有的**，缺的是进程内 harness）、
-结构化/协议感知变异、**泄漏检测**（Windows 版 ASan 不带 LSan）、UBSan 的
-源码行定位（陷阱模式只判有无）。T-02 的压力基线已补（§2.1，TC-086），但它
+2026-11-27 起另加**覆盖率引导的进程内 fuzz**（ADR-0105 / TC-145：libFuzzer
+驱动 `tests/fuzz/fuzz_tatum.c`，2 万轮 465 exec/s、`cov 3452` / `ft 13280`，
+`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册）。
+**仍然没有的**：fuzz 输入与 ASan 同时生效（本机 LLVM 23 只有动态 ASan，
+与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩，ADR-0105 §7.2
+因此只做覆盖率插桩——长出来的语料要拿回 ASan 树回放）、结构化/协议感知变异、
+**泄漏检测**（Windows 版 ASan 不带 LSan）、UBSan 的源码行定位。T-02 的压力基线已补（§2.1，TC-086），但它
 给出的是**数字**而不是上限：内存仍随输入规模线性增长。因此对外只能说「已用
 ASan + UBSan（陷阱）+ 变异 fuzz 覆盖了崩溃、越界与常见未定义行为这一类」，
 **不得**声称「内存安全已验证」或「无未定义行为」，也不得把「fuzz 零发现」
@@ -195,9 +199,9 @@ Release 二进制；峰值取内核维护的 `PeakWorkingSetSize`（不是轮询
 | 输出文件安全四类 | 重复输出、空文件名、输入=输出、不可写 | `golden_cli_*` |
 | 清单与输出冲突 | 同文件、同为 stdout、与 `--emit-asm`/`--dump-tokens` 互斥 | `golden_lang_list_*` |
 | 诊断与退出码契约 | 成功/失败路径的 stdout、stderr、rc 三元组 | `testing.md` §4 |
-| 内存安全（部分） | ASan 构建 + 变异 fuzz 冒烟（崩溃 / 越界 / 死循环），汇编与反汇编两条出口都覆盖 | `tests/fuzz/fuzz_smoke.py`、`-DTATUM_SANITIZE=address`、ADR-0055（D8） |
+| 内存安全（部分） | ASan 构建 + 变异 fuzz 冒烟（崩溃 / 越界 / 死循环），汇编与反汇编两条出口都覆盖；另加覆盖率引导的进程内 fuzz（只在 clang-cl 树，**不带 ASan**，ADR-0105 §7.2） | `tests/fuzz/fuzz_smoke.py`、`tests/fuzz/fuzz_tatum.c`、`-DTATUM_SANITIZE=address`、`-DTATUM_FUZZ=ON`、ADR-0055（D8）、ADR-0105 |
 | 未定义行为（部分） | UBSan 陷阱模式构建：命中即 `ud1` 非法指令，零运行时；**只判有无、不判位置** | `-DTATUM_SANITIZE=undefined`（clang-cl 树）、ADR-0067 |
-| 内存安全（未覆盖） | **缺**：libFuzzer 覆盖率引导（运行时存在、缺 harness）、泄漏检测（Windows 无 LSan） | 见 §2 T-01 |
+| 内存安全（未覆盖） | **缺**：fuzz 输入与 ASan 同时生效（需带静态 ASan 的 LLVM，或 MSVC 侧另写 harness）、泄漏检测（Windows 无 LSan） | 见 §2 T-01、ADR-0105 §7.2 |
 | 资源耗尽（部分） | 峰值**已量化**（§2.1：源文本 ×19、反汇编 ×2、`%rep` 上限内 9.9 MB），但**输入规模无上限**；`%rep`/深度/包含层数的拒绝由 Golden 钉住 | `tools/bench_memory.py`（不入 CTest）、`tests/golden/CMakeLists.txt`、§2 T-02 |
 
 ## 9. 复审触发条件
@@ -212,7 +216,9 @@ Release 二进制；峰值取内核维护的 `PeakWorkingSetSize`（不是轮询
 6. 补齐 ASan/UBSan 或 fuzz 后（需同步 §2 结论与 §8 清单）。**已触发两次**：
    2026-11-21（ADR-0055）落地 ASan + 变异 fuzz；2026-11-22（ADR-0067）落地
    clang-cl 验证基线与 UBSan 陷阱模式，§2 结论、T-01/T-09 与 §8 清单均已同步。
-   仍缺的是 libFuzzer 的覆盖率引导（缺 harness）与泄漏检测，下次补齐时重审。
+   **第三次触发 2026-11-27**（ADR-0105 / TC-145）：libFuzzer 覆盖率引导落地，
+   §2 结论与 T-01/§8 清单已同步；但 fuzz 输入与 ASan 仍不能同时生效（同款
+   LLVM 只有动态 ASan，见 ADR-0105 §7.2），泄漏检测仍缺，下次补齐时重审。
 7. **§2.1 的压力基线数字变化一个量级**，或为输入规模、行长引入硬上限
    （那会同时改 §3 的配置项表与 CLI 契约，属红区）。2026-11-21 首次测量
    （TC-086）不触发重审：它只把「未测量」变成「已测量」，没有改变现状。

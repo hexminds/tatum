@@ -1,3 +1,39 @@
+# 覆盖率引导 fuzz（ADR-0105 / TC-145）：本树只产 harness。其余测试都链
+# tatum_core，而核心库只插桩不链 sancov 运行时，注册上去必然链接失败——
+# 所以整份列表在 fuzz 树里直接返回，CTest 里只有 fuzz_short 一条。
+if(TATUM_FUZZ STREQUAL "ON")
+    add_executable(fuzz_tatum fuzz/fuzz_tatum.c)
+    target_link_libraries(fuzz_tatum PRIVATE tatum_core)
+    # 与核心库的 `fuzzer-no-link` 配套：本目标额外链 libFuzzer 运行时
+    # （它自带 main）。注意不能与 fuzzer-no-link 同时出现在同一命令行。
+    # 由 clang-cl 驱动链接（见顶层 CMakeLists 里对 CMAKE_C_LINK_EXECUTABLE
+    # 的覆写），所以 `-fsanitize=fuzzer` 会自己带上 libFuzzer 运行时与 main。
+    target_compile_options(fuzz_tatum PRIVATE -fsanitize=fuzzer)
+    target_link_options(fuzz_tatum PRIVATE -fsanitize=fuzzer)
+
+    # 短跑：2 万轮、单轮 10 s 上限。长跑手动：
+    #   fuzz_tatum -max_total_time=86400 -dict=tests/fuzz/tatum.dict tests/fuzz/corpus
+    # 种子是只读输入，而 fuzz 会往第一个语料目录里生长（实测 2 万轮长出
+    # 1415 个新单元）。所以复制到构建目录，CTest 用可写那份，仓库里的
+    # corpus 保持不变；崩溃产物也落在构建目录。
+    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus"
+         DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/fuzz")
+
+    add_test(NAME fuzz_short
+        COMMAND fuzz_tatum
+                -runs=20000
+                -max_len=65536
+                -timeout=10
+                -print_final_stats=1
+                -dict=${CMAKE_CURRENT_SOURCE_DIR}/fuzz/tatum.dict
+                ${CMAKE_CURRENT_BINARY_DIR}/fuzz/corpus)
+    if(TATUM_FUZZ_RUNTIME_DIR)
+        set_tests_properties(fuzz_short PROPERTIES
+            ENVIRONMENT "PATH=${TATUM_FUZZ_RUNTIME_DIR}\;$ENV{PATH}")
+    endif()
+    return()
+endif()
+
 add_subdirectory(unit)
 add_subdirectory(golden)
 

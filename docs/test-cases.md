@@ -1644,6 +1644,12 @@ source_of_truth: false
 - **测试条件**：tests/fuzz/fuzz_smoke.py，带 --tatum <构建目录>/tatum 运行；默认 120 轮、固定 --seed 保证可复现（同一 seed + 同一版脚本同一序列），出口配比由 --disasm-share 控制（默认 1/3）；-DTATUM_SANITIZE=address 的构建树上同一脚本另做内存安全判定（CTest 自动注入 ASan 运行时目录到 PATH）；CTest 在找到 Python 解释器时注册
 - **可能出现的测试结果**：通过：打印「N/N ok」与 assemble=/disasm= 两档计数并退出码 0；失败：打印第几轮判红、走的哪条出口与可直接粘贴执行的复现命令，样本与 stderr 落在 <构建目录>/fuzz-failures/（汇编样本为 .asm、反汇编样本为 .bin），表示崩溃、死循环或越界
 
+### fuzz_short
+
+- **测试目的**：覆盖率引导 fuzz（ADR-0105 / TC-145）：libFuzzer 驱动进程内 harness，按输入首字节的 2/3 + 1/3 分派——汇编侧走公共 `tatum_run_stream()`（`asm` 全前端与 `lang` 前端各占一半，输出到系统临时文件、诊断走只计数 sink，并校验「返回 0 就不允许出现 ERROR 诊断」这条契约），反汇编侧逐条 `lang_disasm_one()` 并把每行渲染进 tmpfile；2 万轮、单轮 10 s 上限
+- **测试条件**：只在 -DTATUM_FUZZ=ON 的 clang-cl 树里注册（默认 MSVC 树与 CI 无 clang_rt.fuzzer，注册上去只会永远 SKIP）；语料从 tests/fuzz/corpus 复制到构建目录后作为可写语料使用，词典 tests/fuzz/tatum.dict
+- **可能出现的测试结果**：通过：打印「Done N runs」与 cov/ft/exec/s 统计并退出码 0；失败：libFuzzer 报崩溃/超时并把最小化输入写成构建目录下的 crash-*（另开 BUG 卡定性，不在本用例内修）
+
 ### test_docs_sync
 
 - **测试目的**：校验测试用例说明的覆盖与同步：tests/test-cases.cmake 必须覆盖全部注册的 CTest 用例且无多余条目、分组合法，重新生成的 docs/test-cases.md 必须与已提交文档逐字节一致

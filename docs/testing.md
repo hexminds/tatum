@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-27
 source_of_truth: true
 ---
 
@@ -41,7 +41,7 @@ source_of_truth: true
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；新增或修改诊断码时 `gen_diag_codes.py --check`（CTest: `diag_codes_check`）；文档同步 |
-| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8） |
+| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2） |
 
 纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
 纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档
@@ -377,6 +377,20 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 在 `-DTATUM_SANITIZE=address` 的构建树上跑同一脚本即同时是内存安全验证
 （`tests/CMakeLists.txt` 会自动把 ASan 运行时目录前置到 `PATH`，缺了它
 进程会以 127 无输出退出）。
+
+`fuzz_short`（[fuzz_tatum.c](../tests/fuzz/fuzz_tatum.c)）是**覆盖率引导 fuzz**
+（ADR-0105 / TC-145），与上面的黑盒变异互补：
+
+- **只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树里注册**。默认 MSVC 树与 CI 没有
+  `clang_rt.fuzzer`，注册上去只会永远 SKIP，所以这条**不进默认 CTest 数字**。
+- 进程内调用：按输入首字节 `% 3` 分派到 `asm` 全前端、`lang` 前端、
+  `lang_disasm_one()` 逐条解码（比例 2/3 + 1/3，与 `fuzz_smoke` 同口径）。
+  汇编侧走公共 `tatum_run_stream()`，并校验「返回 0 就不允许出现 ERROR 诊断」。
+- **不带 ASan**：本机 LLVM 23 只有动态 ASan，与自带静态 CRT 的 libFuzzer
+  运行时混链会在 libFuzzer 内部假崩（ADR-0105 §7.2）。所以长出来的语料要
+  拿回 ASan 树回放，命令见 `09-operations.md`。
+- 语料是只读输入：CTest 会把它复制到构建目录再跑，仓库里的
+  `tests/fuzz/corpus` 不会被 fuzz 写脏；崩溃产物 `crash-*` 落在构建目录。
 
 UBSan、libFuzzer 与泄漏检测都未纳入：本机无 clang，Windows 版 ASan 也
 不带 LSan（ADR-0055 §2 D7）。因此「fuzz 零发现」的准确含义是**没有崩溃、

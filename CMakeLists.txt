@@ -59,8 +59,57 @@ if(TATUM_SANITIZE STREQUAL "address")
     message(STATUS "ASan 已启用；运行时 DLL 目录 ${TATUM_SANITIZER_RUNTIME_DIR}")
 endif()
 
-enable_testing()
+# 覆盖率引导 fuzz（ADR-0105 / TC-145）：TATUM_FUZZ=ON 时核心库只编进覆盖率
+# 插桩（`-fsanitize=fuzzer-no-link`），harness 用 `-fsanitize=fuzzer` 链
+# libFuzzer 运行时。**默认 OFF**：默认树（MSVC）与 CI 上这条路径完全不存在，
+# 产物与改动前一致。
+#
+# 不复用 TATUM_SANITIZE：那个选项的取值（OFF|address|undefined）已被
+# ADR-0055 D1 与 ADR-0067 排满，塞第四种取值会让两条既有语义互相干扰。
+set(TATUM_FUZZ "OFF" CACHE STRING
+    "覆盖率引导 fuzz（ADR-0105）：OFF，或 ON（只接 clang-cl）")
+set_property(CACHE TATUM_FUZZ PROPERTY STRINGS OFF ON)
+if(NOT TATUM_FUZZ MATCHES "^(OFF|ON)$")
+    message(FATAL_ERROR "TATUM_FUZZ 只支持 OFF / ON，收到：${TATUM_FUZZ}")
+endif()
+if(TATUM_FUZZ STREQUAL "ON")
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR
+            "TATUM_FUZZ=ON 只在 clang-cl 上可用（ADR-0105 D5）：libFuzzer 的"
+            "插桩与运行时都是 clang 的；当前编译器 ID 是 ${CMAKE_C_COMPILER_ID}。")
+    endif()
+    if(TATUM_SANITIZE STREQUAL "undefined")
+        message(FATAL_ERROR
+            "TATUM_FUZZ 不能与 TATUM_SANITIZE=undefined 同开：trap 模式故意不链"
+            "运行时，与 libFuzzer 需要的 ASan 运行时冲突。")
+    endif()
+    # 覆盖率插桩：核心库只插桩（fuzzer-no-link，见 src/CMakeLists.txt），
+    # 运行时由 harness 提供。**不叠 ASan**：本机 LLVM 23 只发布动态 ASan
+    # （clang_rt.asan_dynamic-*.dll，要求 /MD），而同版本的 libFuzzer 运行时
+    # 自带静态 CRT 对象，两者一起链会在 libFuzzer 内部报假的内存越界
+    # （实测：空输入即触发 `_asan_wrap_strlen` 的 global-buffer-overflow）。
+    # 内存安全仍由 MSVC ASan 树（build-asan）+ `fuzz_smoke` 负责，见 ADR-0105 §7。
+    # 链接放回 clang-cl 驱动：CMake 对 MSVC 风格工具链默认走
+    # `cmake -E vs_link_exe` → lld-link，这条路上 `-fsanitize=*` 到不了驱动。
+    # 只保留对象、目标与库：`<LINK_FLAGS>` 里是 `/machine:x64`、
+    # `/subsystem:console` 这类链接器开关，clang-cl 驱动会把它们当输入文件。
+    set(CMAKE_C_LINK_EXECUTABLE
+        "<CMAKE_C_COMPILER> <OBJECTS> -o <TARGET> -fsanitize=fuzzer <LINK_LIBRARIES>")
 
+    get_filename_component(_tatum_fuzz_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+    file(GLOB TATUM_FUZZ_RUNTIME_DIRS
+        "${_tatum_fuzz_bin}/../lib/clang/*/lib/windows")
+    if(NOT TATUM_FUZZ_RUNTIME_DIRS)
+        message(FATAL_ERROR
+            "找不到 clang 运行时目录（期望 <llvm>/lib/clang/<ver>/lib/windows）；"
+            "TATUM_FUZZ=ON 需要 clang_rt.fuzzer-*.lib。")
+    endif()
+    list(GET TATUM_FUZZ_RUNTIME_DIRS 0 TATUM_FUZZ_RUNTIME_DIR)
+    message(STATUS
+        "libFuzzer 已启用（ASan + 覆盖率插桩）；运行时目录 ${TATUM_FUZZ_RUNTIME_DIR}")
+endif()
+
+enable_testing()
 add_subdirectory(src)
 add_subdirectory(tests)
 
