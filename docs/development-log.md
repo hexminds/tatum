@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.210
+version: 0.211
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9396,3 +9396,47 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **数字**：`test-cases` 282 → **283**（`fuzz_short` 说明），CTest 默认树仍
   282/282，`unit_tests.py` 414 / `unit_tests_dbg.py` 46 不变，诊断码 495
   不变，受控文档 160 份 / 105 ADR / 3186 处 ID 引用，ADR 索引 1.21。
+
+## 2026-11-27T23:28:53+08:00 清单展开链增强（TC-146 / ADR-0106）
+
+**卡片**：TC-146（L2，Confirmed → Completed）。**ADR**：0106 0.2
+（Proposed → Accepted，修订 D2/D3）。
+
+- **开工前复核推翻了两条前提**。ADR-0106 0.1 的 D3 说「`%for`/`%while` 当前
+  不进链、帧的 `iteration` 为 0」，复核发现 tatum **根本没有这两个指令**：
+  `pp_directive_depth()` 的分派链里没有它们（落到末尾的 `PP070 unknown
+  directive`），全仓也没有按 `while`/`for` 建帧的代码。源头是
+  `syntax-v0.1.md` §9.7 那句「`%while`/`%for` 一类循环没有序号」——把
+  「`%rep` 之外的循环」当成既有能力写，同样过时。D3 整条作废，`@<i>/?` 的
+  问号形态随之删除（永远不出现的死形态）。
+- **`#at` 的真实语义**。`TraceFrame.file/line` 就是调用点：`invoke_multiline`
+  给宏体的 `src_init_lines(..., line, file)` 里 `line_nums = NULL`、起始行号
+  是调用行，而 `src_next()` 对内存源不递增 `mem_line`——所以**宏体所有行的
+  `line_no` 都等于调用行号**。宏体内再调宏时，内层帧记的也是这个行号，正好
+  是「内层宏的调用点」。副作用要写清：同一条语句触发的多层宏，`#at` 全部
+  相同（不是 bug，是 `__LINE__` 口径）；跨文件或手写标记才有区分度。
+- **`#at` 与链的对齐**用顺序而不是名字：`marker_at_text()` 的跳过条件
+  （`iteration > 0 || !name`）与 `marker_chain_text()` 的宏名分支互为补集，
+  所以第 k 个 `#at` 严格对应第 k 个宏名；`lang_ir.c` 拼串时遇到 `@n` 不消费。
+  这条不变式写进了两侧注释，改动任一侧都要同步。
+- **`lang_srcmark_parse()` 改成两趟**。`#at` 出现在链字段之后，一趟「边解析
+  边拼串」拿不到位置。第一趟收集 `MarkerChainItem` / `ats` / `defs`，第二趟
+  统一拼显示串——显示串仍只由 `lang_ir.c` 生成（ADR-0106 D5 不变），清单侧
+  零改动。
+- **顺带修掉两处既有泄漏**：`lang_srcmap_build()` 与 `lang_exec.c` 的
+  `lang_srcmark_parse()` 调用点在 `push`（内部 memcpy）之后没有释放
+  `mk.defs.v`。现在 `defs` 与新的 `ats` 都在 push 后 free。
+- **`nobits` 占用**：`render_listing()` 在 `row == 0 && src.len > 0` 分支里
+  判断 `r->b_len == 0 && r->size > 0`，追加 `; 占 N 字节`（在链注释之前）。
+  `size` 取第一趟布局值——`resb 4*N` 与 `align` 的填充量只有布局后才知道。
+- **数字**：`test_lang_asm` 8900 → **8933**（`#at` 渲染、`@i/n` 与旧形态混排、
+  `nobits` 占用三组 + 三条畸形文案）；`unit_tests.py` 414 → **417**（新类
+  `TestListingChain`：`#at`/总数端到端、旧形态兼容、`@0`/`@2/0`/`@2/` 拒收）。
+  **红阶段 11 项失败**，绿后全绿。四个 golden 期望更新（`line_markers` /
+  `rep_line_markers` / `pp_list_macro` / `asm_pipeline`），
+  `golden_asm_pipeline_bin` 仍逐字节相同 → 产物字节零变化。CTest 仍 **282**
+  （新用例并进既有目标）。
+- **文档**：`syntax` §9.7 展开链段重写（连带删掉 `%while`/`%for` 的过时
+  说法）、`05-high-level-design` 的 `--line-markers` 段补两类附注、
+  `03-requirements` 新增 FR-103、`07-traceability` 补行；受控文档 161 份 /
+  **3211** 处 ID 引用 / **106** ADR。

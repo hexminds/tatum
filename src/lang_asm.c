@@ -11153,6 +11153,14 @@ static void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
                 }
                 sbuf_puts(out, "  ");
                 sbuf_putn(out, src.data, src.len);
+                /* ADR-0106 D4：「有大小、没字节」的行（nobits 段的 `res*`、
+                 * 段内 `align`）把占用量写出来。`size` 取第一趟布局的结果，
+                 * 与地址列同源——`resb 4*N` 与 `align` 的填充量只有布局后
+                 * 才确定，按源码里的数量重算会算错。只在 `b_len == 0` 时
+                 * 追加：有字节的行由字节列说明长度，再加一遍是噪声。 */
+                if (r->b_len == 0 && r->size > 0) {
+                    sbuf_printf(out, "  ; 占 %" PRIu64 " 字节", r->size);
+                }
                 /* 宏展开来源（ADR-0063 D5）：只标在语句首行，跟在源码文本
                  * 之后，不参与列对齐——末列追加不影响前面的列。 */
                 if (mk && mk->chain) {

@@ -15196,7 +15196,7 @@ static void run_tests(void) {
         l = list_nth_line(t, 10);
         CHECK(l && strncmp(l, "    6  00000000", 15) == 0);
         CHECK(l && l[17] == ' ');
-        CHECK(line_ends_with(l, "resb 4"));
+        CHECK(line_ends_with(l, "resb 4  ; 占 4 字节"));
         /* 统计附录：nobits 段照列——`size` 有值、两条为 0（ADR-0060 D4） */
         {
             int st = list_find_section(t, "; stats (");
@@ -15399,6 +15399,63 @@ static void run_tests(void) {
         sbuf_free(&lst);
     }
 
+    /* ---------------- 展开链增强（ADR-0106 D1/D2/D4） ----------------
+     * D1：`#at` 给每层宏的调用点，按宏帧顺序与链里的宏名一一配对
+     * （链里的 `@n` 不消费 `#at`）；D2：`%rep` 的总轮数写成 `@<i>/<n>`，
+     * 旧形态 `@<n>` 仍被接受；D4：nobits 段「有大小没字节」的行标出占用。 */
+    {
+        SBuf lst;
+        bool ok = asm_listing("%line 5 \"s.asm\"\n"
+                              "bits 16\n"
+                              "%line 9 \"s.asm\" \"m\" \"outer\""
+                              " \"#at\" \"s.asm\" \"9\""
+                              " \"#at\" \"main.asm\" \"3\"\n"
+                              "    dw 0\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(strstr(t, "dw 0  ; <- %m (s.asm:9) <- %outer (main.asm:3)") !=
+              NULL);
+        sbuf_free(&lst);
+    }
+    {
+        SBuf lst;
+        bool ok = asm_listing("%line 5 \"s.asm\"\n"
+                              "bits 16\n"
+                              "%line 9 \"s.asm\" \"@2/5\" \"m\""
+                              " \"#at\" \"a.asm\" \"7\"\n"
+                              "    dw 0\n"
+                              "%line 9 \"s.asm\" \"m\" \"@2\"\n"
+                              "    dw 0\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        /* 轮次字段在链首，`#at` 只配给紧跟着的宏名 */
+        CHECK(strstr(t, "dw 0  ; <- @2/5 <- %m (a.asm:7)") != NULL);
+        /* 旧形态：没有总数、也没有 `#at` 时链保持原样 */
+        CHECK(strstr(t, "dw 0  ; <- %m <- @2") != NULL);
+        sbuf_free(&lst);
+    }
+    {
+        SBuf lst;
+        bool ok = asm_listing("section .data\n"
+                              "    db 1\n"
+                              "section .bss\n"
+                              "    resb 16\n"
+                              "    resd 2\n",
+                              LANG_FMT_ELF64, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(strstr(t, "resb 16  ; 占 16 字节") != NULL);
+        CHECK(strstr(t, "resd 2  ; 占 8 字节") != NULL);
+        /* 有字节的行由字节列说明长度，不再重复 */
+        CHECK(strstr(t, "db 1  ; 占") == NULL);
+        sbuf_free(&lst);
+    }
+
     /* `%line` 的形态错误一律 AS240（一类六文案，逐条给不同的偏差点） */
     asm_fail_msg("%line 4\n"
                  "bits 16\n",
@@ -15418,6 +15475,16 @@ static void run_tests(void) {
     asm_fail_msg("%line 4 \"a.asm\" \"m\" 9\n"
                  "bits 16\n",
                  "macro name must be a quoted string");
+    /* ADR-0106 D1/D2：`#at` 三元组与 `@<i>/<n>` 的形态错误 */
+    asm_fail_msg("%line 4 \"a.asm\" \"#at\"\n"
+                 "bits 16\n",
+                 "#at needs \"<file>\" \"<line>\"");
+    asm_fail_msg("%line 4 \"a.asm\" \"#at\" \"a.asm\" \"x\"\n"
+                 "bits 16\n",
+                 "#at line must be decimal and positive");
+    asm_fail_msg("%line 4 \"a.asm\" \"@2/\"\n"
+                 "bits 16\n",
+                 "iteration must be");
 
     /* ---------------- 展开链与 %rep 迭代序号（ADR-0064 / TC-095） ----------------
      * 链由内向外，`@n` 是 `%rep` 轮次；`in_macro` 与「链非空」是两件事
@@ -15496,7 +15563,7 @@ static void run_tests(void) {
     /* `@` 字段的三种坏形态（ADR-0064 D4） */
     asm_fail_msg("%line 4 \"a.asm\" \"@0\"\n"
                  "bits 16\n",
-                 "%rep iteration starts at 1");
+                 "%rep iteration must be");
     asm_fail_msg("%line 4 \"a.asm\" \"@x\"\n"
                  "bits 16\n",
                  "%rep iteration must be");

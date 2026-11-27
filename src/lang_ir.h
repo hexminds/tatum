@@ -41,13 +41,26 @@ typedef struct {
     size_t        n, cap;
 } LangMacroDefs;
 
+/* ADR-0106 D1：`%line` 的 `#at` 三元组，指向某一层宏的**调用点**。
+ * 数组按宏帧顺序（inner→outer）排，与链里的宏名一一对应（`@n` 不占位）。 */
+typedef struct {
+    const char *file;
+    int         line;
+} LangMacroAt;
+
+typedef struct {
+    LangMacroAt *v;
+    size_t       n, cap;
+} LangMacroAts;
+
 typedef struct {
     int         pp_line;
     int         src_line;
     const char *file;
-    const char *chain;    /* 显示串 `%m <- @2 <- %outer`；NULL = 顶层（ADR-0064） */
+    const char *chain;    /* 显示串 `%m (a.asm:12) <- @2/5`；NULL = 顶层（ADR-0106） */
     bool        in_macro; /* 链里有宏帧；顶层 %rep 的链只有 @n，为 false */
     LangMacroDefs defs;   /* 宏体定义坐标，inner→outer（ADR-0098） */
+    LangMacroAts  ats;    /* 每层宏的调用点，inner→outer（ADR-0106） */
 } LangSrcMark;
 
 typedef struct {
@@ -67,9 +80,11 @@ void lang_ir_free(LangIr *ir);
 /* 位置标记表（只在带 `%line` 的输入上非空）。 */
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
                       const char *file, const char *chain, bool in_macro,
-                      const LangMacroDef *defs, size_t n_defs);
+                      const LangMacroDef *defs, size_t n_defs,
+                      const LangMacroAt *ats, size_t n_ats);
 
-/* 清空位置表（连 `defs` 数组一起释放；字符串借用 LangPool，不单独 free）。 */
+/* 清空位置表（连 `defs`/`ats` 数组一起释放；字符串借用 LangPool，不单独
+ * free）。 */
 void lang_srcmap_clear(LangSrcMap *m);
 
 /* 目标 `.pp` 行对应的标记；没有（或表为空）返回 NULL。 */

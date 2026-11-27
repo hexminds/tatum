@@ -1586,9 +1586,14 @@ static bool exec_src_marker(Exec *ex, const LangStmt *s) {
         if (st == LANG_SRCMARK_OK && ex->own_srcmap) {
             mk.pp_line = s->line;
             lang_srcmap_push(&ex->ir->srcmap, mk.pp_line, mk.src_line, mk.file,
-                             mk.chain, mk.in_macro, mk.defs.v, mk.defs.n);
+                             mk.chain, mk.in_macro, mk.defs.v, mk.defs.n,
+                             mk.ats.v, mk.ats.n);
+            /* push 里已经 memcpy 过，parse 出来的两组数组归这里释放。 */
+            free(mk.defs.v);
+            free(mk.ats.v);
         } else if (st == LANG_SRCMARK_OK) {
             free(mk.defs.v);
+            free(mk.ats.v);
         }
         return true;
     }

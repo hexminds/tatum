@@ -190,6 +190,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->last_marker_file = NULL;
     pp->last_marker_chain = NULL;
     pp->last_marker_defs = NULL;
+    pp->last_marker_ats = NULL;
     pp->last_marker_line = 0;
     pp->listing = NULL;
     pp->src_line = 0;
@@ -274,6 +275,8 @@ void pp_destroy(PP *pp) {
     pp->last_marker_chain = NULL;
     free(pp->last_marker_defs);
     pp->last_marker_defs = NULL;
+    free(pp->last_marker_ats);
+    pp->last_marker_ats = NULL;
     free(pp->src_file);
     pp->src_file = NULL;
     free(pp->src_chain);
@@ -732,7 +735,8 @@ typedef struct TraceFrame {
     const char *def_file; /* 多行宏：定义时生效的报告文件名；否则 NULL */
     int def_off;          /* 多行宏：定义时的 %line 偏移，不随调用点变化 */
     int def_line;         /* 多行宏：当前宏体行的报告行号，逐行刷新 */
-    int iteration;     /* > 0 表示 %rep 帧（当前迭代序号） */
+    int iteration;     /* > 0 表示多轮帧（当前迭代序号） */
+    int iter_total;    /* 多轮帧的总轮数；0 = 未知（ADR-0106 D2） */
     bool single;       /* true：单行宏展开；false：多行宏调用 */
 } TraceFrame;
 
@@ -2022,6 +2026,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     tf.def_off = 0;
     tf.def_line = 0;
     tf.iteration = 0;
+    tf.iter_total = 0;
     tf.single = true;
     pp->trace = &tf;
     bool ok = pp_expand(pp, file, &repl, depth + 1);
@@ -7296,6 +7301,7 @@ static void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     tf.def_off = m->def_off;
     tf.def_line = 0; /* exec_source() 每取一行宏体就刷新 */
     tf.iteration = 0;
+    tf.iter_total = 0;
     tf.single = false;
     pp->trace = &tf;
     size_t base = pp->n_cond;
@@ -7594,6 +7600,9 @@ static void handle_rep(PP *pp, Src *src, const char *file, int line,
     tf.def_off = 0;
     tf.def_line = 0;
     tf.iteration = 0;
+    /* ADR-0106 D2：总数在展开前就定了，写进帧里给链字段用。
+     * `count` 是 int64，链里按 int 打印，超上限时钳位（max_rep 通常远小）。 */
+    tf.iter_total = count > INT_MAX ? INT_MAX : (int)count;
     tf.single = false;
     pp->trace = &tf;
     for (int64_t i = 0; i < count && !rf.exit && !macro_exiting(pp); i++) {
@@ -7736,8 +7745,10 @@ static bool strip_dnl(PP *pp, TokVec *tv) {
     return true;
 }
 
-/* 展开链（ADR-0064 D1/D2）：沿回溯帧**由内向外**，每帧一个引号字段。
- * 普通宏帧写宏名，`%rep` 帧（`name` 为 NULL、`iteration > 0`）写 `"@<轮次>"`；
+/* 展开链（ADR-0064 D1/D2、ADR-0106 D2）：沿回溯帧**由内向外**，每帧一个
+ * 引号字段。普通宏帧写宏名，多轮帧（`name` 为 NULL、`iteration > 0`）写
+ * `"@<轮次>/<总轮数>"`；总数未知时只写 `"@<轮次>"`（ADR-0106 D2 的旧形态，
+ * 手写标记与将来的循环构造走这一支）。
  * `@` 不是标识符字符，与宏名不会撞。超过 MARK_CHAIN_MAX 层写 `"..."`——
  * 递归宏可到 `--max-depth` 层，不截断会让标记行与清单行线性膨胀。
  * 顶层语句（无回溯帧）得到空串。 */
@@ -7757,10 +7768,38 @@ static void marker_chain_text(const PP *pp, SBuf *out) {
             sbuf_putc(out, ' ');
         }
         if (f->iteration > 0) {
-            sbuf_printf(out, "\"@%d\"", f->iteration);
+            if (f->iter_total > 0) {
+                sbuf_printf(out, "\"@%d/%d\"", f->iteration, f->iter_total);
+            } else {
+                sbuf_printf(out, "\"@%d\"", f->iteration);
+            }
         } else {
             sbuf_printf(out, "\"%s\"", f->name);
         }
+    }
+}
+
+/* ADR-0106 D1：链上每一层宏的**调用点**，写成 `"#at" "<文件>" "<行>"`。
+ * 遍历条件必须与上面 marker_chain_text() 的**宏名分支逐字相同**
+ * （`iteration > 0 || !name` 跳过），这样第 k 个 `#at` 严格对应链里第 k 个
+ * 宏名——`lang_srcmark_parse()` 靠这个顺序配对，标记里不再重复写宏名。
+ * `TraceFrame.file/line` 就是调用点：宏体各行的 line_no 都等于调用点行号
+ * （见 invoke_multiline 的 src_init_lines(..., line, file)），所以宏体内再
+ * 调宏时内层帧记的也是「外层调用点」，与源文件对得上。
+ * 与 `#def` 一样不写截断标记：到上限停止追加，避免 lang 侧把它当宏名。 */
+static void marker_at_text(const PP *pp, SBuf *out) {
+    size_t n = 0;
+    for (const TraceFrame *f = pp->trace; f; f = f->prev) {
+        if (f->iteration > 0 || !f->name) {
+            continue;
+        }
+        if (n == MARK_CHAIN_MAX) {
+            return;
+        }
+        n++;
+        sbuf_printf(out, " \"#at\" \"%s\" \"%d\"",
+                    f->file ? f->file : "<unknown>",
+                    f->line > 0 ? f->line : 1);
     }
 }
 
@@ -7920,19 +7959,27 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     marker_defs_text(pp, &defs);
     const char *defs_text = defs.data ? defs.data : "";
     const char *last_defs = pp->last_marker_defs ? pp->last_marker_defs : "";
+    /* 调用点附注（ADR-0106 D1）也进去重键：同一行两次调用同一个单行宏时
+     * 链完全相同，只有 `#at` 不同——不收它就会把第二处吞掉。 */
+    SBuf ats;
+    sbuf_init(&ats);
+    marker_at_text(pp, &ats);
+    const char *ats_text = ats.data ? ats.data : "";
+    const char *last_ats = pp->last_marker_ats ? pp->last_marker_ats : "";
     if (pp->have_last_marker && pp->last_marker_line == pp->src_line &&
         pp->last_marker_file && strcmp(pp->last_marker_file, pp->src_file) == 0 &&
         pp->last_marker_chain && pp->src_chain &&
         strcmp(pp->last_marker_chain, pp->src_chain) == 0 &&
-        strcmp(last_defs, defs_text) == 0) {
+        strcmp(last_defs, defs_text) == 0 && strcmp(last_ats, ats_text) == 0) {
         sbuf_free(&defs);
+        sbuf_free(&ats);
         return;
     }
     bool have_chain = pp->src_chain && pp->src_chain[0];
-    bool have_defs = defs_text[0] != '\0';
-    if (have_chain || have_defs) {
-        fprintf(pp->out, "%%line %d \"%s\" %s%s\n", pp->src_line, pp->src_file,
-                have_chain ? pp->src_chain : "", defs_text);
+    if (have_chain || defs_text[0] != '\0' || ats_text[0] != '\0') {
+        fprintf(pp->out, "%%line %d \"%s\" %s%s%s\n", pp->src_line,
+                pp->src_file, have_chain ? pp->src_chain : "", ats_text,
+                defs_text);
     } else {
         fprintf(pp->out, "%%line %d \"%s\"\n", pp->src_line, pp->src_file);
     }
@@ -7942,7 +7989,10 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     pp->last_marker_chain = str_dup(pp->src_chain ? pp->src_chain : "");
     free(pp->last_marker_defs);
     pp->last_marker_defs = str_dup(defs_text);
+    free(pp->last_marker_ats);
+    pp->last_marker_ats = str_dup(ats_text);
     sbuf_free(&defs);
+    sbuf_free(&ats);
     pp->have_last_marker = true;
     pp->last_marker_line = pp->src_line;
 }

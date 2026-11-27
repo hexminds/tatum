@@ -1465,6 +1465,67 @@ class TestMacroDefinitionNote(TatumTestCase):
         self.assertNotIn("#def", listing)
 
 
+class TestListingChain(TatumTestCase):
+    """清单展开链的两条增强（ADR-0106 / TC-146）。
+
+    `%line` 标记里新增 `"#at" "<file>" "<line>"`（每层宏的调用点）与
+    `@<i>/<n>`（`%rep` 总轮数）。这里跑真流水线只看 preproc 写出的标记
+    形态；渲染成清单由 C 单测与 golden 覆盖。
+    """
+
+    def _run(self, files, args, name="t.asm"):
+        assert BINARY is not None, "BINARY 未初始化"
+        d = tempfile.mkdtemp()
+        for rel, text in files.items():
+            f = Path(d) / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8", newline="\n")
+        argv = [BINARY, "--no-config", *args,
+                str(Path(d) / name) if name else "-"]
+        proc = subprocess.run(
+            argv, cwd=d, capture_output=True, text=True,
+            encoding="utf-8", errors="replace")
+        return proc, Path(d)
+
+    def test_at_and_rep_total_in_markers(self):
+        src = ("%macro inner 0\n"
+               "    dw 1\n"
+               "%endmacro\n"
+               "%macro mid 0\n"
+               "    inner\n"
+               "%endmacro\n"
+               "bits 16\n"
+               "%rep 3\n"
+               "    mid\n"
+               "%endrep\n")
+        proc, _ = self._run({"t.asm": src}, ["-E", "--line-markers"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = proc.stdout
+        # 总数写进轮次字段，三轮各不相同
+        self.assertIn('"@1/3"', out)
+        self.assertIn('"@3/3"', out)
+        # 两层宏 → 两个 `#at`（%rep 帧不占位）；宏体行不插值，所以都指向
+        # 同一条 `mid` 调用语句（第 9 行）
+        self.assertEqual(out.count('"#at"'), 6, out)
+        # 调用点的 file 是全路径（用例目录是临时目录），只钉文件名与行号
+        self.assertEqual(out.count('t.asm" "9"'), 6, out)
+
+    def test_old_form_still_accepted(self):
+        # `%line` 是 preproc 的输入指令，手工标记要走 `--frontend=lang`
+        src = '%line 4 "t.asm" "m" "@2"\nbits 16\ndw 1\n'
+        proc, _ = self._run({"t.asm": src},
+                            ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_zeroes_rejected(self):
+        for bad in ('"@0"', '"@2/0"', '"@2/"'):
+            src = '%%line 4 "t.asm" %s\nbits 16\ndw 1\n' % bad
+            proc, _ = self._run({"t.asm": src},
+                                ["--frontend=lang", "-f", "bin", "-o", "t.bin"])
+            self.assertEqual(proc.returncode, 1, "%s 应被拒绝" % bad)
+            self.assertIn("AS240", proc.stderr)
+
+
 class TestNasmSyntax(TatumTestCase):
     """`--syntax=nasm` 方言（ADR-0074 / TC-108）。
 
@@ -3574,6 +3635,7 @@ INLINE_TEST_CLASSES = [
     TestDiagSourceMap,
     TestLexSourceMap,
     TestMacroDefinitionNote,
+    TestListingChain,
     TestDwarfDebugInfo,
     TestMachoDebugInfo,
     TestWinDebugInfo,
