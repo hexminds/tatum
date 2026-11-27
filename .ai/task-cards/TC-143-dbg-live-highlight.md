@@ -242,3 +242,73 @@ typedef struct {
 9. **`docs/guide-user-manual.md` 未改**：那份手册只讲 `tatum` 的选项，
    没有 `tatum-dbg` 的章节（交互前端在 `reference/tatum-dbg.md`）。本卡
    也没给 `tatum` 加任何东西，所以没有可写的位置。
+
+---
+
+## 手工验证清单（真终端，待回执）
+
+两条未勾的验收（TC-142 的「真终端配色」与 TC-143 的「真终端行编辑」）都在
+这里一次跑完。**本会话只有管道环境（`isatty` 恒假），所以下面每一条都
+未经机器验证**；跑完把「实际现象」逐条回执即可勾掉。
+
+二进制：Debug 树 `temp/build137-dbg/bin/Debug/tatum{,-dbg}.exe`；Release 树
+`temp/build137-rel/bin/Release/`（仓库标准布局是 `build/bin/<Config>/`，
+换树后路径同理）。
+
+### A. Windows Terminal / conhost（在 Windows 的 shell 里直接跑，别走管道）
+
+1. **边敲边变色**（本卡主功能）
+   ```text
+   tatum-dbg
+   a
+   mov ax, 0x1234          ← 打到最后一个字符也**别按回车**
+   ```
+   期望：`mov` 加粗、`ax` 青色（`36`）、`0x1234` 品红（`35`），
+   **在敲的过程中就变色**（不是回车之后）。若只在回车后变色，说明走了
+   `fgets` 降级路径——先查 `--color=never`/`NO_COLOR`/是否真的在终端里。
+2. **行编辑**：`←`/`→`/`Home`/`End`、行中退格、`Del`、`Ctrl-U`/`Ctrl-K`/
+   `Ctrl-W`/`Ctrl-L`。期望：光标与文本一致、删除落在整字上、
+   `Ctrl-L` 清屏后重绘当前行且内容不丢。
+3. **宽字符对齐**：输入 `; 中文注释测试 abc`。期望：光标紧跟最后一个字符，
+   不左右漂；把光标移到汉字之间按 `Del`，删掉的是**整个汉字**而不是半个。
+4. **折行**：粘一段超过一屏宽的注释（或把窗口拉窄再打长行）。
+   期望：折行处不错位，`↑` 之后重绘仍对齐；从第二段起没有颜色（已知取舍）。
+5. **历史**：回车提交 3 条不同语句，`↑` 逐条翻、`↓` 回到刚才打的草稿；
+   命令态与 `A` 模式的历史互相独立。
+6. **括号粘贴**：复制 3 行汇编，粘贴进 `A` 模式。期望：**不逐行提交**，
+   换行变成空格（单行编辑器的取舍）。若逐行提交了，说明终端没发
+   `ESC[200~` 标记——记下终端名与版本，这是 ADR-0104 D4 写明的最坏情况。
+7. **`Ctrl-C` / `Ctrl-D`**：`Ctrl-C` 丢弃当前行并给新提示符（进程不退出）；
+   空行 `Ctrl-D`（Windows 也接受 `Ctrl-Z`）结束会话。
+8. **退出后回显**：`q` 或 `Ctrl-D` 退出后，在当前 shell 里敲字。
+   期望：**正常回显**。若没回显，敲 `reset` 恢复，并记下是哪条退出路径。
+9. **关闭颜色即退回行模式**：`tatum-dbg --color=never`。
+   期望：有提示符但**没有行编辑**（方向键会打出 `^[[D` 这类字面序列）、
+   输出里没有任何 `ESC`。这是 D1 的刻意设计，不是 bug。
+10. **配色本体**：`tatum-dbg --show-colors` 打印 17 个角色；把它存成
+    `tatum-theme.jsonc` 再 `--theme tatum-theme.jsonc` 重进，颜色应一致。
+
+### B. `tatum` 批处理（同一个终端）
+
+11. `tatum --disasm --disasm-bits 64 --base 0x1000 some.bin | more`
+    期望：地址灰、字节默认无色、助记符/寄存器/立即数按角色。
+12. `tatum --color=never --disasm ... | cat -v` 期望：无 `^[` 出现。
+13. 故意写坏一行：`echo 'mov ax,' > bad.asm; tatum bad.asm`
+    期望：`error[AS0xx]` 的 `error` 与码上色，消息正文不出格。
+
+### C. 老 conhost 上的降级（可选，有环境才做）
+
+14. 在**关闭 VT** 的老 conhost 里跑 `tatum bad.asm --color=always`。
+    期望：一条 `warning[CL024]`（`tatum-dbg` 是 `warning[DB010]`），
+    随后是纯文本输出、退出码不变。
+
+### D. POSIX xterm / Linux 终端
+
+15. 重复 A 的 1–8 与 B 的 11–13。额外确认 `↑` 与 `Ctrl-C` 在
+    常见 shell 习惯下不打架（`ISIG` 已关，`^C` 由程序自己打）。
+
+### 回执格式
+
+按编号给「通过 / 不通过 + 现象 + 终端名与版本」，我据此勾掉卡里的两条
+验收并更新 `docs/development-status.md` 的未完成事项；不通过的条目按
+现象定位（`fgets` 降级误判、宽度表缺段、VT 未启用、终端不发粘贴标记）。
