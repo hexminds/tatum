@@ -9,7 +9,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
 
 - 版本：`0.1.0`（pre-1.0，命令行与目标文件细节仍可能调整）
 - 状态快照：2026-11-27 — 1205 个助记符 / 2465 个编码形式、7 种输出格式、
-  492 个带码诊断、CTest 280 项。当前进度见
+  495 个带码诊断、CTest 282 项。当前进度见
   [`docs/development-status.md`](docs/development-status.md)。
 - 文档中心：<https://tatum.hexminds.com>
 
@@ -222,5 +222,14 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档另有
 
 ## 许可
 
-仓库当前没有 `LICENSE` 文件，授权方式尚未声明。使用、分发或嵌入前请先与
-维护者确认。
+Tatum 是**专有软件**，保留所有权利。仓库根目录的 [`LICENSE`](LICENSE) 是唯一的
+授权依据：除版权持有人另行签署的书面协议外，不授予使用、复制、修改、分发、
+再许可或出售本软件及其衍生作品的任何权利。许可咨询请联系
+Hexminds Corporation（北京海客汇智科技有限公司）。
+
+仓库内含两处第三方组件，按其自身许可授权，就这两处而言**优先于** `LICENSE`：
+
+- `src/nasm_use_pkgs.h` —— NASM 标准宏包，BSD-2-Clause（Copyright 1996-2025
+  The NASM Authors）；文件头的许可与版权声明不得删除或修改。
+- `tests/corpus/libjpeg-turbo-simd/` —— 测试语料，zlib License，组件级说明见
+  该目录下的 `LICENSE.md`。

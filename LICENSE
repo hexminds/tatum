@@ -1,0 +1,141 @@
+Tatum — Proprietary Software License
+
+Copyright (c) 2026 Hexminds Corporation.
+All rights reserved.
+
+This software, together with its associated documentation, source code, data
+files and build scripts (collectively, "the Software"), is proprietary. It is
+made available for reference only.
+
+1. No grant of rights
+
+   No license or right, express or implied, is granted to use, copy, modify,
+   translate, build for production use, distribute, publish, sublicense, sell,
+   rent, lease or otherwise exploit the Software or any derivative work of it,
+   except as expressly permitted in a separate written agreement signed by the
+   copyright holder.
+
+2. The only permitted acts
+
+   You may (a) view the Software where the copyright holder or its hosting
+   platform publishes it, and (b) make a single copy for backup or archival
+   purposes, in each case provided that every copyright, license and
+   attribution notice is retained. These are the only permissions granted by
+   this file.
+
+3. Contributions
+
+   Unless a separate written agreement states otherwise, any contribution you
+   intentionally submit for inclusion in the Software is provided under the
+   terms of this file, and you grant the copyright holder a perpetual,
+   worldwide, royalty-free, irrevocable license to use, modify, distribute and
+   relicense that contribution.
+
+4. Third-party components
+
+   The Software contains or is distributed with components owned by third
+   parties and governed by their own licenses. For those components their
+   licenses prevail over this file:
+
+     - src/nasm_use_pkgs.h — NASM standard macro packages, BSD-2-Clause,
+       Copyright 1996-2025 The NASM Authors.
+     - tests/corpus/libjpeg-turbo-simd/ — test corpus, distributed under the
+       zlib License and the component licenses stated in its LICENSE.md.
+
+   Copyright, license and attribution notices in those components must not be
+   removed or altered.
+
+5. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+6. Limitation of liability
+
+   IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR
+   OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+   ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OF OR
+   OTHER DEALINGS IN THE SOFTWARE.
+
+7. Termination
+
+   Any permission granted by this file terminates automatically upon breach of
+   any of its terms. On termination you must cease all use of the Software and
+   destroy all copies in your possession or control.
+
+8. Governing law
+
+   This file is governed by the laws of the People's Republic of China, without
+   regard to its conflict-of-law rules.
+
+9. Contact
+
+   Licensing enquiries: Hexminds Corporation.
+
+==============================================================================
+
+Tatum 专有软件许可
+
+版权所有 (c) 2026 北京海客汇智科技有限公司（Hexminds Corporation）。
+保留所有权利。
+
+本软件及其相关文档、源代码、数据文件与构建脚本（以下合称"本软件"）为专有
+软件，仅为查阅目的提供。
+
+1. 不授予权利
+
+   除版权持有人另行签署的书面协议明确许可外，本文件不授予任何明示或默示的
+   许可或权利，包括但不限于使用、复制、修改、翻译、为生产目的构建、分发、
+   发布、再许可、出售、出租、租赁或以其他方式利用本软件及其任何衍生作品。
+
+2. 唯一允许的行为
+
+   您可以（a）在版权持有人或其托管平台发布本软件的范围内查阅本软件，
+   （b）为备份或存档目的制作一份副本；两种情形均须完整保留全部版权、许可
+   与署名声明。除此之外的行为均未获授权。
+
+3. 贡献
+
+   除另有书面协议约定外，您有意提交以并入本软件的任何贡献，均按本文件的
+   条款提供；您同时授予版权持有人永久、全球范围、免费、不可撤销的许可，
+   以使用、修改、分发该贡献并对其重新许可。
+
+4. 第三方组件
+
+   本软件包含或随附由第三方拥有、按其自身许可授权的组件。就该等组件而言，
+   其自身许可优先于本文件：
+
+     - src/nasm_use_pkgs.h —— NASM 标准宏包，BSD-2-Clause，
+       版权所有 1996-2025 The NASM Authors。
+     - tests/corpus/libjpeg-turbo-simd/ —— 测试语料，按 zlib License 及其
+       LICENSE.md 所列组件许可分发。
+
+   上述组件中的版权、许可与署名声明不得删除或修改。
+
+5. 不提供担保
+
+   本软件按"现状"提供，不附带任何明示或默示的担保，包括但不限于对适销性、
+   特定用途适用性及不侵权的担保。
+
+6. 责任限制
+
+   在任何情况下，版权持有人均不就任何索赔、损害或其他责任（无论基于合同、
+   侵权或其他）承担责任，该等责任源于或与本软件或其使用或其他处置相关。
+
+7. 终止
+
+   您违反本文件任何条款时，本文件授予的一切许可自动终止。终止后您必须停止
+   一切使用，并销毁您持有或控制的所有副本。
+
+8. 适用法律
+
+   本文件适用中华人民共和国法律，不考虑其冲突法规则。
+
+9. 联系方式
+
+   许可咨询：北京海客汇智科技有限公司（Hexminds Corporation）。
+
+==============================================================================
+
+本中文译文与上列英文条款同义，仅供参考；两者不一致时，以英文为准。
