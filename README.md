@@ -23,11 +23,12 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
 | CPU 门控 | `cpu 8086` / `286` / `386` 等能力分级，超范围指令按级拒绝 |
 | 输出格式 | `bin`、`elf32`、`elf64`、`win32`、`win64`、`macho32`、`macho64`；节、符号、重定位、`global`/`extern` 与符号类型 |
 | 调试信息 | `-g`：ELF / Mach-O 用 DWARF 3，COFF 用 CodeView 8；`llvm-symbolizer` 与 `link.exe /DEBUG` 可直接消费 |
-| 诊断 | 492 个带码诊断（`AS`/`LX`/`PA`/`PP`/`CL`/`DS` 等共 11 个阶段前缀）；warning/note 可按码或前缀抑制，error 不可抑制 |
+| 诊断 | 495 个带码诊断（`AS`/`LX`/`PA`/`PP`/`CL`/`DS` 等共 11 个阶段前缀）；warning/note 可按码或前缀抑制，error 不可抑制 |
 | 辅助输出 | `-l` 清单（地址、字节、符号表、交叉引用）、`-M` Make 依赖、`--emit-asm`、`--dump-tokens`、`--show-config` |
 | 配置 | `tatum.jsonc`（默认读取，`--no-config` 关闭）+ 同名命令行选项覆盖 |
 | 反汇编 | `--disasm` 处理 flat binary（16/32/64 位）；`tatum-dbg` 是 DOS DEBUG 风格的交互式前端 |
 | 终端配色 | 诊断与 `--disasm` 可按 17 个角色着色；`./tatum-theme.jsonc`（JSONC）覆盖任意角色的 SGR；默认 `auto`，管道/重定向/`NO_COLOR` 下自动关闭、输出逐字节不变（ADR-0103） |
+| 交互行编辑 | `tatum-dbg` 在终端里自己做行编辑与**实时高亮**：方向键/Home/End/Ctrl-A-E-K-U-W、`↑` 历史、UTF-8 宽字符折行、括号粘贴；非终端时整条退回 `fgets`（ADR-0104） |
 | NASM 方言 | `--syntax nasm`：对齐 NASM 3.02 的词法与伪指令（`equ`、`section align=`、`[es:di]`、`default rel`、`wrt ..gotpc`、`struc`、`incbin` 等），少数刻意偏离登记在 ADR |
 
 ## 快速开始

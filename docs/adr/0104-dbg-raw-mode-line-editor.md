@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 的 raw-mode 行编辑器与实时语法高亮
 adr_id: ADR-0104
-version: 0.1
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -202,3 +202,41 @@ typedef enum {
   Windows Terminal 与 conhost 均支持）。
 - 宽字符列宽：Unicode EastAsianWidth 属性（`W`/`F` 记 2 列）。
 - 项目内约束：INV-05、ADR-0052 D1/D6、ADR-0103 D3/D6、T-07。
+
+## 7. 实施结论（2026-11-27）
+
+按本 ADR 落地 `src/lineedit.{c,h}`（核心 + 两个平台分支 + 宽度表 + ESC
+匹配器，约 1000 行）、`tests/unit/test_lineedit.c`（96 项）与 `dbg.c`
+的接线。四处偏离，都不是语义收缩：
+
+1. **`le_render` 写 `FILE*` 而不是 `SBuf`**（D6 原文要求写 `SBuf`）。
+   理由：唯一的着色入口 `theme_text()` 是 `FILE*` 接口（ADR-0103 D5 的
+   决定）；改成 `SBuf` 要么在 `lineedit.c` 里复制一遍 SGR 发射逻辑，
+   要么改 `theme.c`——后者不在本卡白名单里。`FILE*` 还有个实际好处：
+   重绘本来就要立即 `fflush` 才能看到效果。单测改用 `tmpfile()` 读回，
+   断言的字节流与真实终端一致。
+2. **光标回位用「`\r` + `ESC[<n>C`」**，不是 D3 第 4 条的
+   「`ESC[<n>D` 从行尾左移」。从第 0 列右移是幂等的：无论上一次渲染
+   结束时光标停在哪，结果都是同一个位置；左移则要求「行尾列」算得准，
+   而满行时终端处于待折行状态，那个值并不可靠。
+3. **折行后的续段按纯文本渲染**（不重新分类）。`theme_text()` 是无状态
+   单行分类器，对续段重新调用会把长注释的尾巴染成代码色、把字符串的
+   尾巴染成标签；保持纯文本比染错更可接受。代价是超过一屏宽的源码行
+   从第二段起没有颜色。
+4. **Windows 上 `Ctrl-Z` 也当 EOF**（D8 只写了 `Ctrl-D`）：Windows 没有
+   `Ctrl-D` 习惯，`cmd.exe` 用 `Ctrl-Z` 表示输入结束。不新增选项，
+   POSIX 侧仍是 `Ctrl-D`。
+
+另外两处实现选择（未偏离，但 D4 没写细）：
+
+- 粘贴进来的换行/制表/控制符一律**按空格插入**：单行编辑器里没有别的
+  落点，逐行提交又会把一次粘贴拆成多条语句。
+- Windows 的括号粘贴标记靠「键流里出现字面 `ESC[200~`」检测，与 POSIX
+  共用同一个匹配器。终端不发标记时（老 conhost）退化成逐行提交，
+  正是 D4 写明的最坏情况。
+
+**验证**：`test_lineedit` 96 项固定重绘协议与编辑语义；`unit_tests_dbg.py`
+45 条（新增两条：管道下无任何重绘序列、`0x03` 在管道里只是普通字节）；
+Debug/Release CTest 各 282/282；`unit_tests.py` 414 不变（本卡不碰
+`tatum`）。**真终端（Windows Terminal / conhost / xterm）的人工验证未做**
+——本会话只有管道环境，这一项留在任务卡的验收清单里未勾。

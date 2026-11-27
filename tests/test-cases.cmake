@@ -1895,6 +1895,13 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示角色表、解析器或分类器回归")
 
 tatum_case_descr(
+    NAME test_lineedit
+    GROUP "单元测试"
+    PURPOSE "验证 raw-mode 行编辑器（ADR-0104）：历史的环形缓冲/连续去重/空行不入史、东亚宽度表（CJK 与假名记 2 列、组合字符与控制符记 0 列）与非法 UTF-8 的按字节前进、码点边界上的插入/退格/删除/左右移/Home/End、Ctrl-K/U/W 的删到行尾/行首/前一个词、空行 Ctrl-D 报 EOF 而非空行 Ctrl-D 删字、Ctrl-C 报取消、撞缓冲上限置 truncated、粘贴进来的控制符按空格插入，以及 le_render 的重绘协议（单行「回车 + 提示符 + 文本 + 擦除 + 光标回位」、满行补真换行、宽字符整字折行、多行时按上次行数上移、Ctrl-L 清屏重绘、行首命令字用 command 角色）"
+    CONDITIONS "tests/unit/test_lineedit.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；平台层（le_term_init/le_read_key）不覆盖，重绘字节流经 tmpfile 读回比对"
+    RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示编辑语义或重绘协议回归（重绘协议是本实现的确定契约，改实现须同步改期望值）")
+
+tatum_case_descr(
     NAME test_lang_disasm
     GROUP "单元测试"
     PURPOSE "验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味"

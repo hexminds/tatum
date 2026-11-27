@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.207
+version: 0.208
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9271,3 +9271,48 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   （`CL024`/`DB009`/`DB010`）覆盖率 **817/817**、`check_docs` 159 份 /
   3140 处 ID 引用 / 104 ADR。
 - **下一步**：TC-143 实时高亮（ADR-0104），卡已 `Confirmed`，尚未开工。
+
+## 2026-11-27T21:58:08+08:00 实时高亮落地（TC-143 / ADR-0104）
+
+- **新模块**：`src/lineedit.{c,h}`（约 1000 行）进 `tatum_core`，分三层——
+  编辑器核心（`le_init`/`le_apply`/`le_render`，不碰任何平台头）、平台层
+  （`le_term_init`/`le_restore`/`le_read_key`，Windows 走
+  `ReadConsoleInputW`、POSIX 走 `termios` raw + 逐字节解析）、共用件
+  （东亚宽度表 20 段宽 + 16 段零宽、ESC 序列匹配表、回填队列）。
+- **接线**：`dbg.c` 的 `read_line` 抽出 `trim_line` 与统一入口
+  `dbg_read_line`——`tty && color_out && le_term_init()` 三者同时成立才进
+  raw 路径，否则照旧打提示符 + `fgets`。`cmd_loop` 与 `cmd_assemble`
+  改用该入口，`Ctrl-C` 只丢当前行（命令态回提示符、`A` 模式继续问下一行）。
+- **三处实施判断（已写 ADR-0104 §7）**：
+  ① `le_render` 写 `FILE*` 而不是 `SBuf`——唯一着色入口 `theme_text()` 就是
+  `FILE*` 接口，改 `SBuf` 要么复制 SGR 发射逻辑、要么动 `theme.c`（不在白名单）；
+  ② 光标回位用「`\r` + `ESC[<n>C`」而非「行尾 `ESC[<n>D`」——满行时终端处于
+  待折行状态，行尾列算不准，从第 0 列右移是幂等的；
+  ③ 折行后的续段按纯文本渲染——无状态分类器重跑会把长注释的尾巴染成代码色。
+  另有两处实现选择：Windows 的 `Ctrl-Z` 也当 EOF（`cmd.exe` 的习惯）；
+  粘贴进来的换行/制表/控制符按空格插入（单行编辑器没有别的落点）。
+- **降级**：`stdin`/`stdout` 任一不是终端、`--color=never`、`NO_COLOR`、
+  `TERM=dumb`、raw 启用失败——整条退回 `fgets`，无提示符重绘、无任何 `ESC`。
+  终端恢复覆盖 `Q`/`Ctrl-D`/读错误三条路径，`le_restore` 幂等 + `atexit` 兜底。
+- **测试**：新增 `test_lineedit` 96 项（历史环形与去重、宽度表、码点边界的
+  插入/退格/删除/左右移、Ctrl-K/U/W、空行 Ctrl-D 报 EOF 而非空行 Ctrl-D
+  删字、撞上限置 truncated、控制符按空格、重绘协议五类形态、命令字着色）；
+  `unit_tests_dbg.py` 43→45（管道下无 `ESC[?2004h`/`ESC[K`/`ESC[2J`/
+  `ESC[<n>A`、`0x03` 在管道里只是普通字节）。
+- **红阶段不足（记录，不掩饰）**：本卡的实现全在新文件里，旧树没有
+  `test_lineedit` 这个目标，所以「红」只能是「目标不存在」；两条新增黑盒
+  断言（管道无重绘序列、`0x03` 是普通字节）在旧二进制上**本来就成立**——
+  它们守的是「降级不许倒退」，不是「功能缺失」。这与 TC-140/141 那种
+  「旧二进制跑新断言必红」的形态不同：本卡没有能先红后绿的既有断言，
+  真正的保护来自 96 项新单测对重绘协议的钉死。
+- **门禁与回归**：Debug/Release CTest 各 **282/282**；`unit_tests.py` 414
+  不变（本卡不碰 `tatum`）；`unit_tests_dbg.py` 45；三判据照旧
+  （117 / 186 / 71）；诊断码 **495** 不变、调用点 805→**818**（`DB001` 在
+  raw 路径上多一个报点），覆盖率 818/818。
+- **文档**：`reference/tatum-dbg.md` 0.8→0.9（新增 §9 行编辑与实时高亮：
+  按键表、宽字符排版、括号粘贴、恢复终端的处置；§7 已知限制重写）、
+  `09-operations.md` 0.28→0.29（新增「退出后 shell 不回显」的排查行）、
+  `README.md` 加「交互行编辑」能力行并把诊断码数改成 495、ADR-0104 升 0.3
+  （新增 §7 实施结论）、ADR 索引 1.18、状态 2.19、测试文档 282 条。
+- **未勾验收**：真终端（conhost / Windows Terminal / xterm）的人工验证
+  仍未做——本会话只有管道环境。逻辑侧由 96 项单测与两条黑盒断言覆盖。

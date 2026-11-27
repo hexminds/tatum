@@ -2,7 +2,7 @@
 card_id: TC-143
 title: tatum-dbg raw-mode 行编辑器与实时语法高亮
 level: L2
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-11-27
 related_adr: [ADR-0104]
@@ -17,7 +17,8 @@ related_inv: [INV-05, INV-07]
 >
 > 2026-11-27 用户确认四项范围：Windows + POSIX 双平台、完整行编辑
 > （含括号粘贴与 UTF-8 宽字符）、命令态与 A 模式都高亮、先 TC-142
-> 后本卡。设计固化为 ADR-0104（Accepted），本卡 `Confirmed`。
+> 后本卡。设计固化为 ADR-0104，本卡已 `Completed`——实施结论与四处
+> 偏离见文末「实际改动 / 偏离项」与 ADR-0104 §7。
 
 ## 目标
 
@@ -175,18 +176,64 @@ typedef struct {
 
 ## 验收
 
-- [ ] ADR-0104 `Accepted`、本卡 `Confirmed`、ADR-0103 D7 加取代指针
-- [ ] 红阶段：`test_lineedit` 与「管道无 ESC」断言在未实现时失败，
-      记录失败数
-- [ ] 绿阶段：`test_lineedit`、`unit_tests_dbg.py`、`unit_tests.py`
-      与 Debug/Release CTest 全绿
-- [ ] 管道模式输出与改动前逐字节相同；`--color=never` 无 `ESC`
-- [ ] 宽字符列宽与折行、括号粘贴不提交、历史翻页均有单测
-- [ ] 终端状态在三条退出路径上恢复（人工验证 + 代码走查）
+- [x] ADR-0104 `Accepted`、本卡 `Confirmed`、ADR-0103 D7 加取代指针
+- [x] 红阶段：**只能记「不足」**——实现全在新文件里，旧树没有
+      `test_lineedit` 这个目标，所以「红」等于「目标不存在」；两条新增黑盒
+      断言（管道无重绘序列、`0x03` 是普通字节）在旧二进制上本来就成立，
+      它们守的是「降级不许倒退」。没有可先红后绿的既有断言（见 ADR §7 末）
+- [x] 绿阶段：`test_lineedit` 96 项、`unit_tests_dbg.py` 45/45、
+      `unit_tests.py` 414/414、Debug/Release CTest 各 282/282
+- [x] 管道模式输出与改动前逐字节相同；`--color=never` 无 `ESC`
+- [ ] ~~宽字符列宽与折行、括号粘贴不提交、历史翻页均有单测~~
+      前两项与历史翻页已覆盖（`render_wraps_wide_chars_whole`、
+      `control_chars_become_spaces`、`history_navigation`）；
+      **「粘贴不提交」在平台层，没有单测**——`le_read_line` 只会因
+      `LE_KEY_ENTER` 提交，而粘贴态的换行被平台层映射成 `LE_KEY_CHAR`，
+      这条靠代码走查确认，未做自动化覆盖
+- [x] 终端状态在三条退出路径上恢复（代码走查：`cmd_loop` 返回后
+      `le_restore()` + `atexit` 兜底 + `le_restore` 幂等）
 - [ ] Windows Terminal / conhost / Linux xterm 各人工验证一次
-- [ ] 三判据与七道门禁全绿（本卡不新增诊断码，覆盖率不变）
-- [ ] 受控文档、状态、编年与 ADR 索引同步
+      （**未做**：本会话只有管道环境，见偏离项）
+- [x] 三判据与七道门禁全绿（诊断码 495 不变，调用点 805→818）
+- [x] 受控文档、状态、编年与 ADR 索引同步
 
 ## 实际改动 / 偏离项
 
-尚未开工；实施后填写。
+### 实际改动（按文件）
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/lineedit.h`（新增） | `LeKeyKind`/`LeKey`/`LeEvent`/`LeLineStatus`、`LeHistory`、`LeState`；核心 API `le_init`/`le_free`/`le_clear`/`le_apply`/`le_render`/`le_char_width`/`le_text_width`；平台 API `le_term_init`/`le_restore`/`le_read_key`/`le_read_line`。一个平台头都不引 |
+| `src/lineedit.c`（新增，约 1000 行） | 历史环形缓冲（100 条、去重、草稿回填）；UTF-8 编解码与码点边界编辑；东亚宽度表（20 段宽 + 16 段零宽）；`le_apply` 的按键语义；`layout`/`seg_end`/`emit_text`/`le_render` 的整行重绘；ESC 序列匹配表与回填队列；Windows 分支（`ReadConsoleInputW`、控制台模式、`GetConsoleScreenBufferInfo`）与 POSIX 分支（`termios`、`read(2)`、`ioctl(TIOCGWINSZ)`） |
+| `src/dbg.c` | `trim_line` 抽出；`Dbg` 增 `raw`/`le`/`hist_cmd`/`hist_src`；新增 `dbg_read_line`（raw 与否的唯一入口，raw 时提示符由重绘输出）；`cmd_loop` 与 `cmd_assemble` 改用它；`Ctrl-C` 只丢当前行；启动时 `tty && color_out && le_term_init()` 才进 raw；退出时 `le_restore` + 释放 |
+| `src/CMakeLists.txt` | `lineedit.c` 进 `tatum_core` |
+| `tests/unit/test_lineedit.c`（新增） | 17 个用例 / 96 项：历史、宽度表、码点边界编辑、Ctrl-K/U/W、提交/EOF/取消、撞上限、控制符、五类重绘形态、命令字着色 |
+| `tests/unit/CMakeLists.txt`、`tests/test-cases.cmake` | 注册 `test_lineedit`（CTest 281→282，用例说明 282 条） |
+| `tests/unit_tests_dbg.py` | 新增 2 条：管道下无任何重绘序列、`0x03` 在管道里只是普通字节；43→45 |
+
+### 偏离项
+
+1. **`le_render` 写 `FILE*`，不是 `SBuf`**（ADR-0104 D6 原文要求写 `SBuf`）。
+   唯一的着色入口 `theme_text()` 是 `FILE*` 接口；改成 `SBuf` 要么在
+   `lineedit.c` 里复制一遍 SGR 发射逻辑，要么改 `theme.c`——后者不在本卡
+   白名单。单测用 `tmpfile()` 读回，断言的字节流与真实终端一致。
+2. **光标回位用「`\r` + `ESC[<n>C`」**，不是 D3 第 4 条的「从行尾
+   `ESC[<n>D` 左移」：满行时终端处于待折行状态，行尾列并不可靠；
+   从第 0 列右移是幂等的。
+3. **折行后的续段按纯文本渲染**（不重新分类）：无状态分类器重跑会把长
+   注释的尾巴染成代码色、把字符串尾巴染成标签；保持纯文本比染错可接受。
+   代价是超过终端宽度的源码行从第二段起没有颜色。
+4. **Windows 的 `Ctrl-Z` 也当 EOF**（D8 只写了 `Ctrl-D`）：Windows 没有
+   `Ctrl-D` 习惯，`cmd.exe` 用 `Ctrl-Z` 表示输入结束。不新增选项。
+5. **粘贴进来的换行/制表/控制符按空格插入**：单行编辑器没有别的落点，
+   逐行提交又会把一次粘贴拆成多条语句。
+6. **Windows 的括号粘贴靠「键流里出现字面 `ESC[200~`」检测**，与 POSIX
+   共用同一个匹配器；终端不发标记时退化成逐行提交，正是 D4 写明的最坏
+   情况。**「粘贴不提交」没有自动化覆盖**（平台层），只有代码走查。
+7. **真终端人工验证未做**：本会话只有管道环境（`isatty` 恒假），
+   `conhost` / Windows Terminal / xterm 上都没有跑过。替代证据是 96 项
+   单测固定的重绘协议与 45 条黑盒断言守住的降级路径。该项留在验收清单
+   未勾，已记入状态快照的未完成事项。
+8. **`docs/guide-user-manual.md` 未改**：那份手册只讲 `tatum` 的选项，
+   没有 `tatum-dbg` 的章节（交互前端在 `reference/tatum-dbg.md`）。本卡
+   也没给 `tatum` 加任何东西，所以没有可写的位置。

@@ -1,0 +1,502 @@
+/* raw-mode 行编辑器的单测（ADR-0104 / TC-143）。
+ *
+ * 平台层（`le_term_init` / `le_read_key`）不在覆盖范围内——它需要真终端，
+ * 由人工在 Windows Terminal / conhost / xterm 上验证（卡里的证据级验收）。
+ * 这里用合成键事件驱动 `le_apply`，再用 `le_render` 把重绘字节流写进
+ * tmpfile 后逐字节比对：重绘协议是**本实现的确定契约**，改了就得同步改
+ * 这里的期望值。 */
+
+#include "test.h"
+
+#include "lineedit.h"
+#include "theme.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* 把一次重绘读进缓冲区。 */
+static size_t render(LeState *st, const char *prompt, int command_line,
+                     const TatumTheme *t, int color, char *out, size_t cap) {
+    FILE  *f = tmpfile();
+    size_t n;
+
+    if (!f) {
+        out[0] = '\0';
+        return 0;
+    }
+    le_render(f, st, prompt, command_line, t, color);
+    rewind(f);
+    n = fread(out, 1, cap - 1, f);
+    out[n] = '\0';
+    fclose(f);
+    return n;
+}
+
+/* 去掉 SGR（`ESC [ 数字/分号 m`），保留光标控制序列。 */
+static size_t strip_sgr(const char *in, char *out, size_t cap) {
+    size_t o = 0;
+
+    for (size_t i = 0; in[i] != '\0' && o + 1 < cap; i++) {
+        if ((unsigned char)in[i] == 0x1B && in[i + 1] == '[') {
+            size_t j = i + 2;
+            while (in[j] == ';' || (in[j] >= '0' && in[j] <= '9')) {
+                j++;
+            }
+            if (in[j] == 'm') {
+                i = j;
+                continue;
+            }
+        }
+        out[o++] = in[i];
+    }
+    out[o] = '\0';
+    return o;
+}
+
+static LeKey key(LeKeyKind k) {
+    LeKey r;
+    r.kind = k;
+    r.cp = 0;
+    return r;
+}
+
+static LeKey chr(uint32_t cp) {
+    LeKey r;
+    r.kind = LE_KEY_CHAR;
+    r.cp = cp;
+    return r;
+}
+
+static void type_text(LeState *st, const char *s) {
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        le_apply(st, chr((unsigned char)s[i]), NULL);
+    }
+}
+
+static void text_of(const LeState *st, char *out, size_t cap) {
+    size_t n = st->buf.len;
+    if (n + 1 > cap) {
+        n = cap - 1;
+    }
+    if (n > 0 && st->buf.data != NULL) {
+        memcpy(out, st->buf.data, n);
+    }
+    out[n] = '\0';
+}
+
+/* ------------------------------------------------------------------ */
+
+static void history_basics(void) {
+    LeHistory h;
+    char      buf[32];
+
+    le_history_init(&h);
+    CHECK(le_history_len(&h) == 0);
+
+    le_history_add(&h, "");
+    CHECK(le_history_len(&h) == 0);
+
+    le_history_add(&h, "one");
+    le_history_add(&h, "two");
+    le_history_add(&h, "two"); /* 连续重复不入史 */
+    CHECK(le_history_len(&h) == 2);
+    CHECK_STR(le_history_get(&h, 0), "two");
+    CHECK_STR(le_history_get(&h, 1), "one");
+    CHECK(le_history_get(&h, 2) == NULL);
+    CHECK(le_history_get(&h, -1) == NULL);
+
+    /* 环形：灌满 + 溢出后仍是最近 100 条。 */
+    for (int i = 0; i < 105; i++) {
+        snprintf(buf, sizeof buf, "l%d", i);
+        le_history_add(&h, buf);
+    }
+    CHECK(le_history_len(&h) == LE_HISTORY_MAX);
+    CHECK_STR(le_history_get(&h, 0), "l104");
+    CHECK_STR(le_history_get(&h, 99), "l5");
+
+    le_history_free(&h);
+    CHECK(h.count == 0);
+}
+
+static void width_table(void) {
+    CHECK(le_char_width('a') == 1);
+    CHECK(le_char_width(' ') == 1);
+    CHECK(le_char_width(0x4E2D) == 2); /* 中 */
+    CHECK(le_char_width(0x30A2) == 2); /* ア */
+    CHECK(le_char_width(0xAC00) == 2); /* 가 */
+    CHECK(le_char_width(0xFF21) == 2); /* Ａ */
+    CHECK(le_char_width(0x0301) == 0); /* 组合尖音符 */
+    CHECK(le_char_width('\t') == 0);
+    CHECK(le_char_width(0x7F) == 0);
+
+    CHECK(le_text_width("abc", 3) == 3);
+    CHECK(le_text_width("a\xE4\xB8\xAD", 4) == 3);
+    CHECK(le_text_width("", 0) == 0);
+    /* 非法 UTF-8 按 1 字节前进（不劈半、不越界）。 */
+    CHECK(le_text_width("\xFF", 1) == 1);
+}
+
+static void insert_and_move(void) {
+    LeState st;
+    char    buf[32];
+
+    le_init(&st, sizeof buf);
+    type_text(&st, "abc");
+    CHECK(st.buf.len == 3);
+    CHECK(st.cursor == 3);
+
+    le_apply(&st, key(LE_KEY_LEFT), NULL);
+    CHECK(st.cursor == 2);
+    le_apply(&st, chr('X'), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "abXc");
+    CHECK(st.cursor == 3);
+
+    le_apply(&st, key(LE_KEY_HOME), NULL);
+    CHECK(st.cursor == 0);
+    le_apply(&st, chr('1'), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "1abXc");
+
+    le_apply(&st, key(LE_KEY_END), NULL);
+    CHECK(st.cursor == st.buf.len);
+    le_apply(&st, key(LE_KEY_RIGHT), NULL);
+    CHECK(st.cursor == st.buf.len); /* 行尾右移不越界 */
+
+    le_free(&st);
+}
+
+static void backspace_delete_codepoint(void) {
+    LeState st;
+
+    le_init(&st, 64);
+    /* 中文 = 3 字节：退格必须整字删，不能劈成半个码点。 */
+    le_apply(&st, chr(0x4E2D), NULL);
+    le_apply(&st, chr(0x6587), NULL);
+    CHECK(st.buf.len == 6);
+    le_apply(&st, key(LE_KEY_BACKSPACE), NULL);
+    CHECK(st.buf.len == 3);
+    CHECK(st.cursor == 3);
+    le_apply(&st, key(LE_KEY_HOME), NULL);
+    le_apply(&st, key(LE_KEY_DELETE), NULL);
+    CHECK(st.buf.len == 0);
+    le_apply(&st, key(LE_KEY_BACKSPACE), NULL); /* 空行退格是空操作 */
+    CHECK(st.buf.len == 0);
+    le_apply(&st, key(LE_KEY_DELETE), NULL);
+    CHECK(st.buf.len == 0);
+    le_free(&st);
+}
+
+static void ctrl_kill_family(void) {
+    LeState st;
+    char    buf[32];
+
+    le_init(&st, sizeof buf);
+    type_text(&st, "a b c");
+    le_apply(&st, key(LE_KEY_CTRL_W), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "a b ");
+    le_apply(&st, key(LE_KEY_CTRL_U), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "");
+
+    type_text(&st, "abcd");
+    le_apply(&st, key(LE_KEY_LEFT), NULL);
+    le_apply(&st, key(LE_KEY_LEFT), NULL);
+    le_apply(&st, key(LE_KEY_CTRL_K), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "ab");
+    CHECK(st.cursor == 2);
+
+    /* Ctrl-W 先跳过行尾空白，再删掉一个词。 */
+    type_text(&st, " xy  ");
+    le_apply(&st, key(LE_KEY_CTRL_W), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "ab ");
+    le_free(&st);
+}
+
+static void submit_and_eof(void) {
+    LeState st;
+
+    le_init(&st, 16);
+    CHECK(le_apply(&st, key(LE_KEY_ENTER), NULL) == LE_EVENT_SUBMIT);
+
+    /* 空行 Ctrl-D = EOF；非空 Ctrl-D = 删光标处的字。 */
+    CHECK(le_apply(&st, key(LE_KEY_CTRL_D), NULL) == LE_EVENT_EOF);
+    le_apply(&st, chr('a'), NULL);
+    le_apply(&st, chr('b'), NULL);
+    le_apply(&st, key(LE_KEY_HOME), NULL);
+    CHECK(le_apply(&st, key(LE_KEY_CTRL_D), NULL) == LE_EVENT_NEXT);
+    CHECK(st.buf.len == 1);
+    CHECK(st.cursor == 0);
+
+    CHECK(le_apply(&st, key(LE_KEY_CTRL_C), NULL) == LE_EVENT_CANCEL);
+    CHECK(le_apply(&st, key(LE_KEY_CTRL_L), NULL) == LE_EVENT_NEXT);
+    CHECK(st.full_redraw);
+    le_free(&st);
+}
+
+static void history_navigation(void) {
+    LeState   st;
+    LeHistory h;
+    char      buf[32];
+
+    le_history_init(&h);
+    le_history_add(&h, "one");
+    le_history_add(&h, "two");
+
+    le_init(&st, sizeof buf);
+    type_text(&st, "draft");
+
+    le_apply(&st, key(LE_KEY_UP), &h);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "two");
+    CHECK(st.cursor == 3);
+
+    le_apply(&st, key(LE_KEY_UP), &h);
+    CHECK_STR(st.buf.data, "one");
+    le_apply(&st, key(LE_KEY_UP), &h); /* 到顶不越界 */
+    CHECK_STR(st.buf.data, "one");
+
+    le_apply(&st, key(LE_KEY_DOWN), &h);
+    CHECK_STR(st.buf.data, "two");
+    le_apply(&st, key(LE_KEY_DOWN), &h); /* 回到草稿 */
+    CHECK_STR(st.buf.data, "draft");
+    le_apply(&st, key(LE_KEY_DOWN), &h); /* 已在草稿：空操作 */
+    CHECK_STR(st.buf.data, "draft");
+
+    /* 空历史时上下翻是空操作。 */
+    LeHistory empty;
+    le_history_init(&empty);
+    le_apply(&st, key(LE_KEY_END), NULL);
+    le_apply(&st, key(LE_KEY_CTRL_U), NULL);
+    CHECK(st.buf.len == 0);
+    le_apply(&st, key(LE_KEY_DOWN), NULL); /* 空历史：仍是空操作 */
+    CHECK(st.buf.len == 0);
+
+    le_free(&st);
+    le_history_free(&h);
+    le_history_free(&empty);
+}
+
+static void truncation_is_reported(void) {
+    LeState st;
+
+    le_init(&st, 4); /* 最多 3 字节：与 `fgets(buf, 4)` 同口径 */
+    type_text(&st, "abcd");
+    CHECK(st.buf.len == 3);
+    CHECK(st.truncated);
+    CHECK(le_take_truncated(&st));
+    CHECK(!le_take_truncated(&st));
+    le_free(&st);
+}
+
+static void control_chars_become_spaces(void) {
+    LeState st;
+
+    le_init(&st, 32);
+    /* 粘贴进来的换行/制表按空格插入，不能把一次粘贴拆成多次提交。 */
+    le_apply(&st, chr('\n'), NULL);
+    le_apply(&st, chr('\t'), NULL);
+    le_apply(&st, chr(0x7F), NULL);
+    CHECK(st.buf.len == 3);
+    CHECK_STR(st.buf.data, "   ");
+    le_free(&st);
+}
+
+static void render_plain_single_row(void) {
+    LeState      st;
+    char         out[256];
+    TatumTheme   th;
+
+    theme_defaults(&th);
+    le_init(&st, 32);
+    le_set_term_cols(&st, 80);
+    type_text(&st, "abc");
+
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r- abc\x1b[K\r\x1b[5C");
+    CHECK(st.rows == 1);
+    CHECK(st.cur_row == 0);
+    CHECK(st.cur_col == 5);
+
+    /* 光标在行中：只在最后一处 `ESC[<n>C` 上不同。 */
+    le_apply(&st, key(LE_KEY_HOME), NULL);
+    le_apply(&st, key(LE_KEY_RIGHT), NULL);
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r- abc\x1b[K\r\x1b[3C");
+    CHECK(st.cur_col == 3);
+
+    /* 空行：提示符 + 擦除 + 回到第 2 列。 */
+    le_apply(&st, key(LE_KEY_END), NULL);
+    le_apply(&st, key(LE_KEY_CTRL_U), NULL);
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r- \x1b[K\r\x1b[2C");
+
+    le_free(&st);
+}
+
+static void render_wraps_at_terminal_width(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 10);
+    type_text(&st, "abcdefgh"); /* 2 列提示符 + 8 列 = 正好 10 */
+
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    /* 填满一行时补一个真换行，光标落到下一行行首。 */
+    CHECK_STR(out, "\r- abcdefgh\x1b[K\r\n\x1b[K\r");
+    CHECK(st.rows == 2);
+    CHECK(st.cur_row == 1);
+    CHECK(st.cur_col == 0);
+
+    le_free(&st);
+}
+
+static void render_wraps_wide_chars_whole(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 6);
+    /* 2 列提示符 + 三个 2 列汉字：第三个整字换行，不在列边界劈开。 */
+    le_apply(&st, chr(0x4E2D), NULL);
+    le_apply(&st, chr(0x6587), NULL);
+    le_apply(&st, chr(0x5B57), NULL);
+
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r- \xE4\xB8\xAD\xE6\x96\x87\x1b[K\r\n"
+                   "\xE5\xAD\x97\x1b[K\r\x1b[2C");
+    CHECK(st.rows == 2);
+    CHECK(st.cur_row == 1);
+    CHECK(st.cur_col == 2);
+
+    le_free(&st);
+}
+
+static void render_moves_up_by_previous_rows(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 10);
+    type_text(&st, "abcdefgh");
+
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK(st.cur_row == 1);
+    /* 第二次重绘先从当前行上移 1 行回到本次渲染的起点。 */
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK(out[0] == '\r' || (unsigned char)out[0] == 0x1B);
+    CHECK_STR(out, "\x1b[1A\r- abcdefgh\x1b[K\r\n\x1b[K\r");
+
+    le_free(&st);
+}
+
+static void render_full_redraw_clears_screen(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 32);
+    le_set_term_cols(&st, 80);
+    type_text(&st, "nop");
+    le_apply(&st, key(LE_KEY_CTRL_L), NULL);
+
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\x1b[2J\x1b[H\r- nop\x1b[K\r\x1b[5C");
+    CHECK(!st.full_redraw);
+
+    le_free(&st);
+}
+
+static void render_colors_the_line(void) {
+    LeState    st;
+    char       out[1024];
+    char       plain[1024];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+    type_text(&st, "mov ax, 1");
+
+    render(&st, "- ", 0, &th, 1, out, sizeof out);
+    CHECK(strstr(out, "\x1b[1m") != NULL);  /* 助记符默认样式 "1" */
+    CHECK(strstr(out, "\x1b[36m") != NULL); /* 寄存器默认样式 "36" */
+    strip_sgr(out, plain, sizeof plain);
+    CHECK_STR(plain, "\r- mov ax, 1\x1b[K\r\x1b[11C");
+
+    /* 关闭着色：字节流里没有任何 SGR。 */
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK(strstr(out, "\x1b[1m") == NULL);
+    CHECK_STR(out, "\r- mov ax, 1\x1b[K\r\x1b[11C");
+
+    le_free(&st);
+}
+
+static void render_colors_command_word(void) {
+    LeState    st;
+    char       out[1024];
+    char       plain[1024];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+    type_text(&st, "d 100");
+
+    render(&st, "- ", 1, &th, 1, out, sizeof out);
+    CHECK(strstr(out, "\x1b[1;36m") != NULL); /* command 角色默认样式 */
+    strip_sgr(out, plain, sizeof plain);
+    CHECK_STR(plain, "\r- d 100\x1b[K\r\x1b[7C");
+
+    le_free(&st);
+}
+
+static void render_plain_when_color_off_on_wrap(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 10);
+    type_text(&st, "mov ax,bx"); /* 9 列 + 2 列提示符 = 11 > 10 */
+
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r- mov ax,b\x1b[K\r\nx\x1b[K\r\x1b[1C");
+    CHECK(st.rows == 2);
+
+    le_free(&st);
+}
+
+static void run_tests(void) {
+    history_basics();
+    width_table();
+    insert_and_move();
+    backspace_delete_codepoint();
+    ctrl_kill_family();
+    submit_and_eof();
+    history_navigation();
+    truncation_is_reported();
+    control_chars_become_spaces();
+    render_plain_single_row();
+    render_wraps_at_terminal_width();
+    render_wraps_wide_chars_whole();
+    render_moves_up_by_previous_rows();
+    render_full_redraw_clears_screen();
+    render_colors_the_line();
+    render_colors_command_word();
+    render_plain_when_color_off_on_wrap();
+}
+
+TEST_MAIN()

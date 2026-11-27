@@ -13,6 +13,7 @@
 #include "diag.h"
 #include "lang_disasm.h"
 #include "lang_run.h"
+#include "lineedit.h"
 #include "opts.h"
 #include "strutil.h"
 #include "theme.h"
@@ -52,6 +53,12 @@ typedef struct {
     TatumTheme theme;
     bool       color_out;
     bool       color_err;
+    /* 实时高亮（ADR-0104）：只有 tty + 颜色开启 + raw 模式启用成功时才为真。
+     * 为假时整条走 `fgets`，输出与上色前逐字节相同。 */
+    bool       raw;
+    LeState    le;
+    LeHistory  hist_cmd;
+    LeHistory  hist_src;
 } Dbg;
 
 /* ================================================================
@@ -145,6 +152,14 @@ static bool parse_hex(const char *s, uint64_t *out) {
 
 /* 读一行（去掉行尾换行与空白）。返回 false 表示输入结束。
  * 超长行被截断丢弃：宁可让用户重敲，也不拿半行去汇编。 */
+static void trim_line(char *buf) {
+    size_t n = strlen(buf);
+    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' ||
+                     buf[n - 1] == '\t' || buf[n - 1] == ' ')) {
+        buf[--n] = '\0';
+    }
+}
+
 static bool read_line(char *buf, size_t cap) {
     if (!fgets(buf, (int)cap, stdin)) {
         return false;
@@ -158,16 +173,49 @@ static bool read_line(char *buf, size_t cap) {
         }
         too_long = true;
     }
-    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' ||
-                     buf[n - 1] == '\t' || buf[n - 1] == ' ')) {
-        buf[--n] = '\0';
-    }
+    trim_line(buf);
     if (too_long) {
         diag_error_c("DB001", NULL, 0,
                      "input line too long (max %d bytes)", DBG_LINE_MAX - 1);
         buf[0] = '\0';
     }
     return true;
+}
+
+/* 行读取的三种结局（ADR-0104 D1）。`Ctrl-C` 只丢弃当前行，不结束会话。 */
+typedef enum { DBG_LINE_OK = 0, DBG_LINE_EOF, DBG_LINE_CANCEL } DbgLineResult;
+
+/* 两条输入路径的唯一入口：raw 成功时提示符与高亮由 `le_render` 输出，
+ * 否则在这里打印提示符再 `fgets`——与上色前逐字节相同。 */
+static DbgLineResult dbg_read_line(Dbg *d, char *buf, size_t cap,
+                                   const char *prompt, int command_line,
+                                   LeHistory *hist) {
+    if (d->raw) {
+        LeLineStatus st = le_read_line(&d->le, hist, prompt, command_line,
+                                       &d->theme, d->color_out, buf, cap);
+        if (le_take_truncated(&d->le)) {
+            diag_error_c("DB001", NULL, 0,
+                         "input line too long (max %d bytes)",
+                         DBG_LINE_MAX - 1);
+            buf[0] = '\0';
+        }
+        if (st == LE_LINE_EOF) {
+            return DBG_LINE_EOF;
+        }
+        if (st == LE_LINE_CANCEL) {
+            return DBG_LINE_CANCEL;
+        }
+        trim_line(buf);
+        if (buf[0] != '\0') {
+            le_history_add(hist, buf);
+        }
+        return DBG_LINE_OK;
+    }
+    if (d->tty) {
+        theme_put(stdout, &d->theme, TATUM_ROLE_PROMPT, d->color_out, prompt);
+        fflush(stdout);
+    }
+    return read_line(buf, cap) ? DBG_LINE_OK : DBG_LINE_EOF;
 }
 
 /* ================================================================
@@ -317,16 +365,16 @@ static void cmd_assemble(Dbg *d) {
     uint64_t a_start = d->org + (uint64_t)d->image.len;
 
     for (;;) {
-        if (d->tty) {
-            char addr[24];
-            snprintf(addr, sizeof addr, "%0*llX", addr_width(d),
-                     (unsigned long long)(d->org + d->image.len));
-            theme_put(stdout, &d->theme, TATUM_ROLE_PROMPT, d->color_out, addr);
-            fputs("  ", stdout);
-            fflush(stdout);
-        }
-        if (!read_line(line, sizeof line)) {
+        char prompt[32];
+        snprintf(prompt, sizeof prompt, "%0*llX  ", addr_width(d),
+                 (unsigned long long)(d->org + d->image.len));
+        DbgLineResult r =
+            dbg_read_line(d, line, sizeof line, prompt, 0, &d->hist_src);
+        if (r == DBG_LINE_EOF) {
             break;
+        }
+        if (r == DBG_LINE_CANCEL) {
+            continue;
         }
         if (line[0] == '\0') {
             break;
@@ -755,13 +803,13 @@ static void cmd_loop(Dbg *d) {
     char line[DBG_LINE_MAX];
 
     for (;;) {
-        if (d->tty) {
-            theme_put(stdout, &d->theme, TATUM_ROLE_PROMPT, d->color_out,
-                      "- ");
-            fflush(stdout);
-        }
-        if (!read_line(line, sizeof line)) {
+        DbgLineResult r =
+            dbg_read_line(d, line, sizeof line, "- ", 1, &d->hist_cmd);
+        if (r == DBG_LINE_EOF) {
             return;
+        }
+        if (r == DBG_LINE_CANCEL) {
+            continue;
         }
 
         char *p = line;
@@ -915,6 +963,14 @@ int main(int argc, char **argv) {
     }
     sbuf_init(&d.body);
     sbuf_init(&d.image);
+    le_history_init(&d.hist_cmd);
+    le_history_init(&d.hist_src);
+    /* 实时高亮（ADR-0104 D1）：tty + 颜色开启 + raw 启用成功三者同时成立
+     * 才进 raw 路径。任一不满足就整条退回 `fgets`，管道路径永不出现 ESC。 */
+    if (d.tty && d.color_out && le_term_init()) {
+        d.raw = true;
+        le_init(&d.le, DBG_LINE_MAX);
+    }
 
     /* banner 的版本串按 prompt 角色着色（ADR-0103 D5 的 8 个输出点之一：
      * 它是会话的第一行，与提示符同一视觉层级）。 */
@@ -925,6 +981,14 @@ int main(int argc, char **argv) {
 
     cmd_loop(&d);
 
+    /* 终端恢复优先于一切（ADR-0104 D8）：正常退出、`Ctrl-D`、读错误
+     * 三条路径都落到这里，`le_restore` 自身幂等，`atexit` 再兜一层。 */
+    le_restore();
+    if (d.raw) {
+        le_free(&d.le);
+    }
+    le_history_free(&d.hist_cmd);
+    le_history_free(&d.hist_src);
     sbuf_free(&d.body);
     sbuf_free(&d.image);
     return 0;

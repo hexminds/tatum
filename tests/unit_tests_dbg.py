@@ -610,6 +610,36 @@ def explicit_always_beats_no_color() -> None:
     assert ANSI in proc.stdout
 
 
+# ---------------------------------------------------------------- 行编辑器（TC-143）
+@case
+def raw_mode_never_enters_on_pipe() -> None:
+    """管道下永不进 raw 路径：既没有括号粘贴开关，也没有任何重绘序列。
+
+    这是 ADR-0104 D1 的「降级必须无损」——即使 `--color=always` 把颜色
+    打开了，stdin 不是终端时也不能出现 `ESC[K` / `ESC[2J` / `ESC[?2004h`
+    这类只有交互终端才该看到的东西。
+    """
+    proc = run("a\nmov ax, 1\n\nd 100 2\nq\n", ("--color=always",))
+    expect_rc(proc, 0)
+    for seq in ("\x1b[?2004h", "\x1b[?2004l", "\x1b[K", "\x1b[2J", "\x1b[1A",
+                "\x1b[2A"):
+        assert seq not in proc.stdout, f"管道输出里出现了重绘序列 {seq!r}"
+    # 内容仍然是逐行回显，与 raw 路径无关（源码行按角色分了色，先剥 SGR）。
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", proc.stdout)
+    assert "0100  B8 01 00" in plain, plain
+    assert "mov ax, 1" in plain, plain
+
+
+@case
+def ctrl_c_byte_is_plain_input_on_pipe() -> None:
+    """管道里 0x03 只是普通字节（不拦截、不退出），会话照旧继续。"""
+    proc = run("a\nnop\n\n\x03\nq\n")
+    expect_rc(proc, 0)
+    assert ANSI not in proc.stdout
+    # 那次提交把 0x03 当源码行，必然报错；错误之后会话仍接受 q 并正常退出。
+    assert "[DB008]" not in proc.stdout
+
+
 # ---------------------------------------------------------------- 主流程
 def main() -> int:
     global EXE
