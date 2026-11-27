@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.22
+version: 2.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -3189,7 +3189,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 158（主题文件接受/拒绝路径、`tab` 数值键、分类器断言、关闭路径逐字节）、`test_lineedit` 108（编辑语义、Tab 制表位、重绘协议）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 160 份（`check_docs.py` 实测）；3188 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 105 条（另有 1 份模板） |
+| 受控文档 | 161 份（`check_docs.py` 实测）；3199 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 106 条（另有 1 份模板） |
 | 诊断错误码 | **495** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **818/818（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
