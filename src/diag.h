@@ -2,6 +2,7 @@
 #define TATUM_DIAG_H
 
 #include "tatum/tatum.h"
+#include "theme.h"
 
 /* 诊断级别：取值来自公共头（ADR-0056 D3），此处只做短名别名。
  * note 是附加说明（如宏展开回溯链），不计入错误/警告计数。 */
@@ -60,6 +61,15 @@ typedef struct {
     const char *code;
     int         level;
 } DiagCodeEntry;
+
+/* 默认诊断渲染（ADR-0103 D5）：格式只此一处。
+ *
+ * `enabled == false`（或 theme 为 NULL）时输出与上色前逐字节相同——
+ * `tatum` 的 golden、管道输出都靠这一条。开启时只包裹 `error` 标签与
+ * `[CODE]` 里的码，位置前缀与消息正文保持原样。 */
+void diag_render_default(FILE *out, const TatumTheme *theme, int enabled,
+                         int level, const char *code, const char *file,
+                         int line, int col, const char *message);
 
 /* 诊断上下文。每次 tatum_run_* 调用使用独立实例，避免全局状态。 */
 typedef struct Diag {

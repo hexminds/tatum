@@ -87,4 +87,13 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
                        const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj);
 
+/* 只读名字判定（ADR-0103 D6 / TC-142）：供显示层的配色分类器复用汇编器
+ * 已有的 REGS 与 insns.dat，避免出现第二份名字表。
+ *
+ * 大小写不敏感；只回答「这个名字是不是寄存器/助记符」，不检查 CPU 能力、
+ * 不产生诊断、不影响任何编码结果。名字表由 tools/regs.dat 与
+ * tools/insns.dat 生成，新增指令时两者自动同步。 */
+bool lang_is_register(const char *name);
+bool lang_is_mnemonic(const char *name);
+
 #endif /* TATUM_LANG_ASM_H */

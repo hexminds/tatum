@@ -10,6 +10,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "theme.h"
+
 /* 未识别的原因（ADR-0058 D1/D2）。`known == 1` 时恒为 OK。
  *
  * 四类的处置完全不同，所以上游需要分开上报而不是只知道「没认出来」：
@@ -55,5 +57,17 @@ int lang_disasm_addr_digits(int bits);
 void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
                            const unsigned char *bytes, int len,
                            const LangDisasmInsn *ins);
+
+/* 带角色的同一版式（ADR-0103 D5）：地址 / 字节 / 文本 / `; rip-rel`
+ * 分别套 `address`/`bytes`/分类器/`comment` 角色。
+ *
+ * **`enabled == false` 时输出与 `lang_disasm_print_row` 逐字节相同**，
+ * 这是两条路径一致性的判据（`test_lang_disasm` 用语料逐行比对）。
+ * 关闭颜色时调用方仍应走 `print_row` 快路径——本函数供开启时使用，
+ * 存在只为「同一版式可被单测证明」这一目的。 */
+void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme,
+                                  int enabled, int digits, uint64_t addr,
+                                  const unsigned char *bytes, int len,
+                                  const LangDisasmInsn *ins);
 
 #endif /* TATUM_LANG_DISASM_H */

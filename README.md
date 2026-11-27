@@ -27,6 +27,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
 | 辅助输出 | `-l` 清单（地址、字节、符号表、交叉引用）、`-M` Make 依赖、`--emit-asm`、`--dump-tokens`、`--show-config` |
 | 配置 | `tatum.jsonc`（默认读取，`--no-config` 关闭）+ 同名命令行选项覆盖 |
 | 反汇编 | `--disasm` 处理 flat binary（16/32/64 位）；`tatum-dbg` 是 DOS DEBUG 风格的交互式前端 |
+| 终端配色 | 诊断与 `--disasm` 可按 17 个角色着色；`./tatum-theme.jsonc`（JSONC）覆盖任意角色的 SGR；默认 `auto`，管道/重定向/`NO_COLOR` 下自动关闭、输出逐字节不变（ADR-0103） |
 | NASM 方言 | `--syntax nasm`：对齐 NASM 3.02 的词法与伪指令（`equ`、`section align=`、`[es:di]`、`default rel`、`wrt ..gotpc`、`struc`、`incbin` 等），少数刻意偏离登记在 ADR |
 
 ## 快速开始

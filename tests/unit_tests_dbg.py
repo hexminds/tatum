@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -58,8 +59,12 @@ def drow(addr: int, data: list[int], width: int = 4) -> str:
 # ---------------------------------------------------------------- 运行与断言
 def run(script: str, args: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     assert EXE is not None, "EXE 未初始化"
+    # 主题文件与用例无关：默认不读，避免工作目录里恰好有
+    # tatum-theme.jsonc 时污染既有断言（TC-142）。用例自己给了
+    # --theme 时不再追加（两者互斥）。
+    base = () if any(a.startswith("--theme") for a in args) else ("--no-theme",)
     return subprocess.run(
-        [EXE, *args],
+        [EXE, *base, *args],
         input=script,
         capture_output=True,
         text=True,
@@ -452,6 +457,157 @@ def write_failure_carries_code() -> None:
     proc = run("a\nnop\n\nw /nonexistent_dir_for_tatum/a.bin\nq\n")
     expect_rc(proc, 0)
     expect_stderr_has(proc, "tatum-dbg: error[DB006]: cannot open")
+
+
+# ---------------------------------------------------------------- 配色（TC-142）
+ANSI = "\x1b["
+
+
+def run_env(script: str, args: tuple[str, ...] = (), env=None):
+    """按需改环境变量（NO_COLOR / CLICOLOR_FORCE 的优先级用例）。"""
+    assert EXE is not None, "EXE 未初始化"
+    base = dict(os.environ)
+    base.pop("NO_COLOR", None)
+    base.pop("CLICOLOR_FORCE", None)
+    if env:
+        base.update(env)
+    theme = () if any(a.startswith("--theme") for a in args) else ("--no-theme",)
+    return subprocess.run(
+        [EXE, *theme, *args],
+        input=script,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=base,
+    )
+
+
+@case
+def default_pipe_has_no_escape() -> None:
+    """管道下 auto 关闭：整段输出没有 ESC（降级后与改动前逐字节相同）。"""
+    proc = run("a\nmov ax, 1\n\nd 100 2\n?\nq\n")
+    expect_rc(proc, 0)
+    assert ANSI not in proc.stdout, "默认输出不应有 ESC"
+    assert ANSI not in proc.stderr, "默认诊断不应有 ESC"
+
+
+@case
+def color_always_highlights_echo() -> None:
+    """--color=always：A 模式回显的源码行按角色着色。"""
+    proc = run("a\nmov ax, 0x1234\n\nq\n", ("--color=always",))
+    expect_rc(proc, 0)
+    out = proc.stdout
+    assert "\x1b[33m" not in out  # 这里是助记符而非标签
+    assert "\x1b[1mmov\x1b[0m" in out, out
+    assert "\x1b[36max\x1b[0m" in out, out
+    assert "\x1b[35m0x1234\x1b[0m" in out, out
+    # 地址列按 address 角色（90）
+    assert "\x1b[90m0100\x1b[0m" in out, out
+
+
+@case
+def color_never_has_no_escape() -> None:
+    """--color=never：即使显式要求也不产生 ESC。"""
+    proc = run("a\nmov ax, 1\n\nq\n", ("--color=never",))
+    expect_rc(proc, 0)
+    assert ANSI not in proc.stdout
+    assert ANSI not in proc.stderr
+
+
+@case
+def color_always_marks_diagnostics() -> None:
+    """诊断的 error 标签与码按角色包裹，消息正文保持原样。"""
+    proc = run("a\nnop eax\n\nq\n", ("--color=always",))
+    expect_rc(proc, 0)
+    assert "\x1b[1;31merror\x1b[0m[\x1b[2m" in proc.stderr, proc.stderr
+
+
+@case
+def color_always_marks_command_table() -> None:
+    """`?` 命令表的命令词按 command 角色着色，列宽不变。"""
+    proc = run("?\nq\n", ("--color=always",))
+    expect_rc(proc, 0)
+    assert "  \x1b[1;36mD [addr [len]]\x1b[0m  hex dump" in proc.stdout, proc.stdout
+
+
+@case
+def show_colors_roundtrip() -> None:
+    """--show-colors 的输出可以被 --theme 重读，且行为一致。"""
+    shown = run("q\n", ("--show-colors",))
+    expect_rc(shown, 0)
+    assert '"color": "auto"' in shown.stdout
+    assert '"register": "36"' in shown.stdout
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "shown.jsonc"
+        path.write_text(shown.stdout, encoding="utf-8")
+        a = run("a\nmov ax, 1\n\nq\n", ("--color=always",))
+        b = run("a\nmov ax, 1\n\nq\n",
+                ("--theme", str(path), "--color=always"))
+        assert a.stdout == b.stdout, "重读主题后输出应完全一致"
+
+
+@case
+def theme_override_changes_roles() -> None:
+    """主题文件覆盖生效：寄存器改成加粗绿，助记符改成 256 色。"""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "t.jsonc"
+        path.write_text(
+            '{\n  "register": "1;32",\n  "mnemonic": "38;5;214",\n}\n',
+            encoding="utf-8",
+        )
+        proc = run("a\nmov ax, 1\n\nq\n",
+                   ("--theme", str(path), "--color=always"))
+        expect_rc(proc, 0)
+        assert "\x1b[38;5;214mmov\x1b[0m" in proc.stdout, proc.stdout
+        assert "\x1b[1;32max\x1b[0m" in proc.stdout, proc.stdout
+
+
+@case
+def theme_error_exits_2() -> None:
+    """非法主题：DB009 + 文件名与行号，退出码 2（ADR-0103 D8）。"""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "bad.jsonc"
+        path.write_text('{\n  "registr": "36"\n}\n', encoding="utf-8")
+        proc = run("q\n", ("--theme", str(path)))
+        expect_rc(proc, 2)
+        expect_stderr_has(proc, "error[DB009]", "bad.jsonc:2:")
+
+
+@case
+def theme_missing_file_exits_2() -> None:
+    proc = run("q\n", ("--theme", "no-such-theme.jsonc"))
+    expect_rc(proc, 2)
+    expect_stderr_has(proc, "error[DB009]", "cannot open theme file")
+
+
+@case
+def theme_and_no_theme_conflict() -> None:
+    proc = run("q\n", ("--theme", "x.jsonc", "--no-theme"))
+    expect_rc(proc, 2)
+    expect_stderr_has(proc, "error[DB007]")
+
+
+@case
+def bad_color_value_exits_2() -> None:
+    proc = run("q\n", ("--color=sometimes",))
+    expect_rc(proc, 2)
+    expect_stderr_has(proc, "error[DB007]", "invalid --color value")
+
+
+@case
+def no_color_env_disables_auto() -> None:
+    proc = run_env("a\nnop\n\nq\n", (), env={"NO_COLOR": "1"})
+    expect_rc(proc, 0)
+    assert ANSI not in proc.stdout
+
+
+@case
+def explicit_always_beats_no_color() -> None:
+    proc = run_env("a\nnop\n\nq\n", ("--color=always",),
+                   env={"NO_COLOR": "1"})
+    expect_rc(proc, 0)
+    assert ANSI in proc.stdout
 
 
 # ---------------------------------------------------------------- 主流程

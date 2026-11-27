@@ -27,23 +27,41 @@ static const char *level_label(int level) {
 }
 
 /* 码是必需契约（ADR-0056 D9），渲染恒为 `<level>[<code>]`；
- * 只剩「有无 file / line / col」四个分支。 */
+ * 只剩「有无 file / line / col」四个分支。上色只包裹标签与码
+ * （ADR-0103 D5），关闭时逐字节等同旧实现。 */
+void diag_render_default(FILE *out, const TatumTheme *theme, int enabled,
+                         int level, const char *code, const char *file,
+                         int line, int col, const char *message) {
+    const char *label = level_label(level);
+    TatumRole   role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
+                       : level == DIAG_WARNING ? TATUM_ROLE_WARNING
+                                               : TATUM_ROLE_NOTE;
+
+    if (!file) {
+        fputs("tatum: ", out);
+    } else if (col > 0) {
+        fprintf(out, "%s:%d:%d: ", file, line, col);
+    } else if (line > 0) {
+        fprintf(out, "%s:%d: ", file, line);
+    } else {
+        fprintf(out, "%s: ", file);
+    }
+    theme_put(out, theme, role, enabled != 0, label);
+    fputc('[', out);
+    if (code) {
+        theme_put(out, theme, TATUM_ROLE_CODE, enabled != 0, code);
+    }
+    fputs("]: ", out);
+    fputs(message, out);
+    fputc('\n', out);
+}
+
 static void default_sink(void *user, int level, const char *code,
                          const char *file, int line, int col,
                          const char *message) {
-    const char *label = level_label(level);
     (void)user;
-    if (!file) {
-        fprintf(stderr, "tatum: %s[%s]: %s\n", label, code, message);
-    } else if (col > 0) {
-        fprintf(stderr, "%s:%d:%d: %s[%s]: %s\n", file, line, col, label,
-                code, message);
-    } else if (line > 0) {
-        fprintf(stderr, "%s:%d: %s[%s]: %s\n", file, line, label, code,
-                message);
-    } else {
-        fprintf(stderr, "%s: %s[%s]: %s\n", file, label, code, message);
-    }
+    diag_render_default(stderr, NULL, 0, level, code, file, line, col,
+                        message);
 }
 
 static DIAG_TLS Diag *t_current;

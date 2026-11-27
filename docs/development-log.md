@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.206
+version: 0.207
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9215,3 +9215,59 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **下一步**：按卡内红阶段先写 `--color=always` 与主题解析断言，再实现；
   本轮**未改任何代码**。
 
+## 2026-11-27T21:26:12+08:00 终端配色落地（TC-142 / ADR-0103）
+
+- **新模块**：`src/theme.{c,h}`（约 770 行）进 `tatum_core`，承载六件事——
+  17 个角色表与默认 SGR、扁平 JSONC 主题解析（只认字符串键值，`//` 与
+  `/* */` 注释、尾逗号、可选 BOM）、SGR 校验（只允许 `[0-9;]`、1–31 字符、
+  首尾与 `;;` 拒绝）、按流决策（`--color` > 文件 `mode` > `NO_COLOR` >
+  `CLICOLOR_FORCE` > `auto`，Windows 另走 VT 启用）、SGR 原语
+  （关闭/空样式全早退）、显示层分类器 `theme_text()`。
+- **分类器不建第二份名字表**：`lang_asm.c` 新增 `lang_is_register()` /
+  `lang_is_mnemonic()`，前者查 `REGS` 索引、后者查 `insns.dat` 派生的
+  指令库与 `string_lookup`（`rep`/`lock` 一族），分类器只判「这个标识符
+  属于哪类」而不重做词法。`TatumTextMode` 区分源文本与反汇编：
+  `;` 在源里是语句分隔符、在反汇编里是注释起始。
+- **诊断共用格式**：`diag.c` 抽出 `diag_render_default(out, theme, enabled,
+  ...)`，`default_sink` 以 `theme=NULL, enabled=0` 调它，因此纯文本路径的
+  字节一个也没改；`tatum` 与 `tatum-dbg` 各自的 sink 传入主题后只有
+  级别与码上色，位置前缀仍是纯文本（对比度过 `--show-colors` 可自查）。
+- **偏离（已写 ADR-0103 §6）**：① 原计划的 `lang_disasm_format_row()`
+  返回字符串改成流式 `lang_disasm_print_row_themed()`（零分配，长尾按
+  256 字节分块写在同一对 begin/end 里），与 `print_row` 的一致性由
+  `check_row_consistency()` 五例守住（短行 / 满长 + `rip-rel` / MOFFS 长尾 /
+  300 字节分块 / 191 字符文本）；② `--show-colors` 两个二进制都用
+  `theme_print()` 打印可回读的 JSONC；③ 横幅里的 `tatum-dbg` 用 `prompt`
+  角色。
+- **修掉的分类器 bug**：标签定义原本把「语句已开始」清掉，导致
+  `start: mov ax, 1` 的 `mov` 被当标签上色。改为标签定义保留语句首状态，
+  段超越前缀 `es:` 与伪指令路径不受影响；`test_theme` 里三条断言锁住。
+- **选项**：`--color=<auto|always|never>`、`--theme <path>`、`--no-theme`、
+  `--show-colors`，两个二进制同形；`--theme` 与 `--no-theme` 互斥
+  （`CL006` / `DB007`）。显式 `--theme` 找不到报 `CL012`、解析失败报
+  `CL013`（带 `file:line`，dbg 侧折进 `DB009` 的消息里，因为
+  `dbg_sink` 会折叠行号）。请求彩色但 VT 启用失败降级并发 `CL024` /
+  `DB010` warning。
+- **红阶段与测试**：`test_theme` 132 项（默认表逐条、角色/模式名往返、
+  接受路径含注释/尾逗号/BOM/空串/256 色/`38;2`、拒绝路径含未知键/重复键/
+  `color` 非法/首字符非 `[0-9;]`/31 字符通过与 32 失败/非字符串/尾部残留/
+  数组、`theme_print` 回读往返、源与反汇编两类分类器断言、关闭路径纯文本、
+  原语 no-op）；`test_lang_disasm` 1602→1622；`unit_tests.py` 397→414
+  （`TestColorTheme` 17 条，含 `NO_COLOR`/`CLICOLOR_FORCE`/`TERM=dumb`/
+  `--color=always` 压过 `NO_COLOR`）；`unit_tests_dbg.py` 30→43。
+  两个黑盒套件默认追加 `--no-theme`，避免工作目录里残留的主题文件
+  影响断言。
+- **门禁与回归**：Debug/Release CTest 各 **281/281**；三判据照旧
+  （语法矩阵 117 条 95 same / 0 不符，宏矩阵 186 条 183 same / 0 静默字节差，
+  真实语料 91 文件 / eligible 71 通过 71）；`bench_disasm.py` Release 4 MiB
+  三形态中位与登记基线同档（`roundtrip` 9.5 / `known-repeat` 17.8 /
+  `random` 7.1 / `prefix-dense` 79.4 MB/s），关闭路径无可见成本。
+- **文档**：`reference/tatum-dbg.md` 0.7→0.8（新增 §8 配色与主题：
+  开关与优先级、角色表、主题文件）、`keywords.md` 0.22→0.23、
+  `guide-user-manual.md` 0.27→0.28、`09-operations.md` 0.27→0.28
+  （无颜色 / 日志里混进 ESC / `CL024` / `DB010` 四条排查）、`README.md`
+  能力表加「终端配色」、ADR-0103 升 0.2（D7 标为已被 ADR-0104 取代 +
+  新增 §6 实施结论）、ADR 索引 1.17、状态 2.18、诊断码 **495** 个
+  （`CL024`/`DB009`/`DB010`）覆盖率 **817/817**、`check_docs` 159 份 /
+  3140 处 ID 引用 / 104 ADR。
+- **下一步**：TC-143 实时高亮（ADR-0104），卡已 `Confirmed`，尚未开工。

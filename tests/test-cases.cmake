@@ -1888,6 +1888,13 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示对象文件布局或重定位计算回归")
 
 tatum_case_descr(
+    NAME test_theme
+    GROUP "单元测试"
+    PURPOSE "验证终端配色模块（ADR-0103）：17 个角色默认值完整且精确、角色名与枚举双向映射、扁平 JSONC 主题的接受路径（注释、尾逗号、BOM、空字符串、256 色与 38;2 真彩色）与拒绝路径（未知键、重复键、非法 color、SGR 含字母/反斜杠/首尾或双分号/超长且报出正确行号）、theme_print 输出可被自身重新解析，以及显示级分类器对反汇编行与源码行（标签定义、段寄存器后随冒号、数据伪指令、字符串、行注释、语句分隔符、rep 前缀、元前缀、局部标签）的分段角色"
+    CONDITIONS "tests/unit/test_theme.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；渲染结果经 tmpfile 读回比对"
+    RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示角色表、解析器或分类器回归")
+
+tatum_case_descr(
     NAME test_lang_disasm
     GROUP "单元测试"
     PURPOSE "验证反汇编器：一张表同时验解码文本与往返（重新汇编出的字节必须与原字节一致），覆盖 FIXED、/o 与 +rd 族、16 位八种寻址、32/64 位 SIB 与无基址、RIP 相对标记、/n /N /s 与立即数、rel8/rel16/条件分支/jcxz 族、MOFFS、远指针、ENTER、x87、3DNow!、MMX、传统 SSE 的 pp=0/1/2/3、字符串族、描述符族、in/out，以及 lock/段/67 前缀与认不出退化成 db；另有整段多语句往返用例抓前缀串味"

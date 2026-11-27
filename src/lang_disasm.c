@@ -2652,3 +2652,89 @@ void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
     line[p++] = '\n';
     (void)fwrite(line, 1, p, out);
 }
+
+/* 带角色的同一版式（ADR-0103 D5）。版式常量必须与 print_row 完全一致；
+ * `test_lang_disasm` 用「同一批行分别走两条路径、逐字节比对」把这件事
+ * 变成可执行的断言，而不是两处实现靠人眼对齐。 */
+void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme,
+                                  int enabled, int digits, uint64_t addr,
+                                  const unsigned char *bytes, int len,
+                                  const LangDisasmInsn *ins) {
+    enum {
+        HEX_COLS  = 8,
+        HEX_WIDTH = HEX_COLS * 3 - 1,
+        TEXT_CAP  = 192
+    };
+    static const char HEX_LO[] = "0123456789abcdef";
+    static const char HEX_UP[] = "0123456789ABCDEF";
+    static const char SUFFIX[] = "  ; rip-rel";
+    char   addr_buf[17];
+    char   hex_buf[HEX_WIDTH + 1];
+    char   text[TEXT_CAP];
+    size_t p = 0;
+
+    if (digits > 16) {
+        digits = 16;
+    }
+    for (int k = digits - 1; k >= 0; k--) {
+        addr_buf[p++] = HEX_LO[(addr >> (4 * k)) & 0xFu];
+    }
+    addr_buf[p] = '\0';
+    theme_put(out, theme, TATUM_ROLE_ADDRESS, enabled != 0, addr_buf);
+    fputs("  ", out);
+
+    /* 前 8 字节：`AA BB CC`，不带补齐（补齐的空白单独写，避免给空白
+     * 上背景色）。 */
+    int shown = len < HEX_COLS ? len : HEX_COLS;
+    p = 0;
+    for (int k = 0; k < shown; k++) {
+        if (k) {
+            hex_buf[p++] = ' ';
+        }
+        hex_buf[p++] = HEX_UP[(bytes[k] >> 4) & 0xFu];
+        hex_buf[p++] = HEX_UP[bytes[k] & 0xFu];
+    }
+    hex_buf[p] = '\0';
+    theme_putn(out, theme, TATUM_ROLE_BYTES, enabled != 0, hex_buf, p);
+
+    for (int w = shown > 0 ? shown * 3 - 1 : 0; w < HEX_WIDTH; w++) {
+        fputc(' ', out);
+    }
+    if (len > HEX_COLS) {
+        /* 尾巴长度没有上限（`db` 退化行可以是整段输入）：分块写出，
+         * 整段只包一次 begin/end，ESC 不会随块数增长。 */
+        char   chunk[256];
+        size_t cp = 0;
+        fputc(' ', out);
+        theme_begin(out, theme, TATUM_ROLE_BYTES, enabled != 0);
+        for (int k = HEX_COLS; k < len; k++) {
+            if (cp + 3 > sizeof chunk) {
+                (void)fwrite(chunk, 1, cp, out);
+                cp = 0;
+            }
+            chunk[cp++] = ' ';
+            chunk[cp++] = HEX_UP[(bytes[k] >> 4) & 0xFu];
+            chunk[cp++] = HEX_UP[bytes[k] & 0xFu];
+        }
+        if (cp > 0) {
+            (void)fwrite(chunk, 1, cp, out);
+        }
+        theme_end(out, theme, TATUM_ROLE_BYTES, enabled != 0);
+    }
+
+    fputs("  ", out);
+
+    /* 文本按 192 上限有界拷贝（与 print_row 同口径，不依赖 ins->text
+     * 是否以 NUL 结尾）。 */
+    p = 0;
+    for (const char *s = ins->text; *s && p < TEXT_CAP - 1; s++) {
+        text[p++] = *s;
+    }
+    text[p] = '\0';
+    theme_text(out, theme, enabled != 0, TATUM_TEXT_DISASM, text);
+
+    if (ins->rip_rel) {
+        theme_put(out, theme, TATUM_ROLE_COMMENT, enabled != 0, SUFFIX);
+    }
+    fputc('\n', out);
+}

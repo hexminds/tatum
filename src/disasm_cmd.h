@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "theme.h"
+
 /* 把 path 指向的文件按 flat binary 反汇编到 out。
  *
  * path 为 "-" 时读标准输入。bits 取 16/32/64；base 是镜像起始地址
@@ -13,9 +15,14 @@
  * suppress / n_suppress 是**已校验过**的抑制规格（ADR-0058 D5：三来源在
  * cli 侧并集后才进来），用于关掉 DS 诊断；为 NULL 时不抑制。
  * show_suppressed 非 0 时，返回前在 stderr 补一条抑制统计（`CL020`，
- * ADR-0059 D5）——必须在解绑本函数自建的 Diag 之前做，否则计数已丢。 */
+ * ADR-0059 D5）——必须在解绑本函数自建的 Diag 之前做，否则计数已丢。
+ *
+ * theme 为 NULL 或 color_out/color_err 为 0 时输出与上色前逐字节相同
+ * （ADR-0103 D5）：`--disasm` 的行仍走 `print_row` 快路径，诊断仍走
+ * 无样式渲染。 */
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
                     const char *const *suppress, int n_suppress,
-                    int show_suppressed);
+                    int show_suppressed, const TatumTheme *theme,
+                    int color_out, int color_err);
 
 #endif /* TATUM_DISASM_CMD_H */

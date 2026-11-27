@@ -2,7 +2,7 @@
 card_id: TC-142
 title: tatum / tatum-dbg 终端配色与可配置主题
 level: L2
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-11-27
 related_adr: [ADR-0103]
@@ -12,9 +12,9 @@ related_inv: [INV-05, INV-07]
 
 # TC-142 tatum / tatum-dbg 终端配色与可配置主题
 
-> **设计已确认（2026-11-27）：ADR-0103 已 `Accepted`，本卡转
-> `Confirmed`；尚未写实现代码。** 开工时按卡内红→绿顺序实施，
-> 白名单之外的文件不改。
+> **已实施（2026-11-27）：ADR-0103 已 `Accepted`，本卡 `Completed`；
+> 实施结论与三处偏离见文末「实际改动 / 偏离项」与 ADR-0103 §6。**
+> 立项时按卡内红→绿顺序实施，白名单之外的文件未改。
 >
 > 范围（2026-11-27 用户确认）：`tatum-dbg` 与 `tatum` 批处理**都**上色；
 > 默认 `auto`；17 个角色；主题文件独立于 `tatum.jsonc`。因为批处理共用，
@@ -426,19 +426,23 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
 
 ## 验收
 
-- [ ] ADR-0103 转 `Accepted`、本卡转 `Confirmed`（人工批准范围）
-- [ ] 红阶段：`--color=always` 断言与 `test_theme` 在未实现时失败，
-      记录失败数
-- [ ] 绿阶段：`unit_python` / `unit_dbg` 全绿；两个二进制的默认管道输出
-      与改动前逐字节相同
-- [ ] `--color=always` 的 SGR 序列确定；`--color=never` 无 `ESC`
-- [ ] `tatum --disasm` 颜色关闭时仍走 `print_row`；吞吐与基线同档
-- [ ] 主题覆盖、优先级、`--show-colors` 往返、非法主题退出码 2 均有断言
-- [ ] `lang_disasm_format_row` 与 `print_row` 语料逐字节一致
+- [x] ADR-0103 转 `Accepted`、本卡转 `Confirmed`（人工批准范围）
+- [x] 红阶段：`--color=always` 断言与 `test_theme` 在未实现时失败，
+      记录失败数（`git archive HEAD` 另建 `temp/red142/build`：旧二进制对
+      4 个新选项一律 `CL011`/`DB007`；`TestColorTheme` 17 条里 15 失败、
+      `unit_tests_dbg.py` 43 条里 1 通过——过的正是「默认纯文本」两条）
+- [x] 绿阶段：`unit_python`（414）/ `unit_dbg`（43）全绿；两个二进制的默认
+      管道输出与改动前逐字节相同（golden 与既有断言一条未改）
+- [x] `--color=always` 的 SGR 序列确定；`--color=never` 无 `ESC`
+- [x] `tatum --disasm` 颜色关闭时仍走 `print_row`；吞吐与基线同档
+- [x] 主题覆盖、优先级、`--show-colors` 往返、非法主题退出码 2 均有断言
+- [x] `lang_disasm_print_row_themed` 与 `print_row` 逐字节一致
+      （`check_row_consistency()` 五例；原计划的 `format_row` 见偏离 1）
 - [ ] Windows Terminal / conhost / Linux 终端各人工验证一次；
       VT 不可用时 `auto` 降级、`always` 报 `DB010`/`CL024`
-- [ ] Debug/Release CTest、`unit_tests.py`、三判据、七道门禁全绿
-- [ ] 受控文档、状态、编年与 ADR 索引同步；诊断码覆盖率仍 100%
+      （**本会话只有管道环境，未做真终端人工验证**，见偏离 4）
+- [x] Debug/Release CTest（各 281）、`unit_tests.py`、三判据、七道门禁全绿
+- [x] 受控文档、状态、编年与 ADR 索引同步；诊断码覆盖率仍 100%（817/817）
 
 ## 确认记录
 
@@ -455,4 +459,53 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
 
 ## 实际改动 / 偏离项
 
-尚未开工；实施后按「实际改动 / 偏离项」填写。
+### 实际改动（按文件）
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/theme.h`（新增） | `TatumRole`（17 + `COUNT`）、`TatumColorMode`、`TatumTextMode`、`THEME_STYLE_MAX=32`、`TatumTheme`、`ThemeError`/`ThemeStatus`，以及 `theme_*` 全部原型（含 `theme_resolve_mode` / `theme_stream_enabled` / `theme_print` / `theme_text`） |
+| `src/theme.c`（新增，约 770 行） | 角色名与默认值表、`sgr_valid()`、扁平 JSONC 解析（`tapply`/`tstring` + 拒绝路径）、`theme_load_file`（整流读入、按需翻倍）、`theme_print`（可回读）、`theme_resolve_mode`、`vt_status()`/`theme_stream_enabled()`（`windows.h` 只在本 `.c` 内）、SGR 原语、显示关键词表与 `theme_text()` |
+| `src/diag.{c,h}` | 新增 `diag_render_default(out, theme, enabled, level, code, file, line, col, message)`；`default_sink` 以 `theme=NULL, enabled=0` 转调，格式只此一处 |
+| `src/cli.c` | 4 个选项 + usage、`CliDiagCtx`/`cli_diag_sink`、主题加载（`CL012`/`CL013`）、`--show-colors`、`theme_resolve_mode` + 双流 `theme_stream_enabled`（失败发 `CL024`）、`--disasm` 传主题与两个 `color_*` |
+| `src/dbg.c` | `Dbg` 增 `theme`/`color_out`/`color_err`；`dbg_sink` 上色（`user` 为空时退纯文本，覆盖 `Dbg` 建立前的启动错误）；`print_span`/`cmd_dump`/`cmd_unassemble`、两个提示符、`?` 命令表、`O/B/W` 回显、横幅全部走角色；4 个选项 + `DB007`/`DB009`/`DB010` |
+| `src/lang_asm.{c,h}` | 导出 `lang_is_register()` / `lang_is_mnemonic()`（复用 `REGS` 与 `insns.dat`，不建第二份表） |
+| `src/lang_disasm.{c,h}` | 新增 `lang_disasm_print_row_themed()`（流式，长尾 256 字节分块）；`print_row` **一字未改** |
+| `src/disasm_cmd.{c,h}` | `disasm_run_file` 增主题与两个 `color_*`；`DisasmSinkCtx` 走 `diag_user`；行输出按开关二选一 |
+| `src/CMakeLists.txt` | `theme.c` 进 `tatum_core` |
+| `src/diag_codes.def` | `CL024`（warning）、`DB009`（error）、`DB010`（warning）；码表 492→495、调用点 805→817 |
+| `tests/unit/test_theme.c`（新增） | 16 个函数 / 132 项：默认表、名字往返、JSONC 接受与拒绝、`theme_print` 往返、分类器、关闭路径 |
+| `tests/unit/test_lang_disasm.c` | 新增 `render_row_themed()` + `check_row_consistency()` 与 5 例；1602→1622 |
+| `tests/unit/CMakeLists.txt`、`tests/test-cases.cmake` | 注册 `test_theme`（CTest 280→281，用例说明 281 条） |
+| `tests/unit_tests.py` | `TestColorTheme` 17 条；`run_tatum` 默认注入 `--no-theme`（调用方给了 `--theme*` 时不注入），397→414 |
+| `tests/unit_tests_dbg.py` | 13 条新用例 + `run_env()` + `run()` 注入 `--no-theme`，30→43 |
+
+### 偏离项
+
+1. **`lang_disasm_format_row()` → `lang_disasm_print_row_themed()`**。
+   原设计返回带偏移的 `LangDisasmRow`（要 `SBuf`，即每行一次分配）；
+   实做改为**流式打印**：地址一段、字节列（补白按列算）、文本走
+   `theme_text()`、`; rip-rel` 后缀一段，长 `db` 尾巴按 256 字节分块写在
+   同一对 begin/end 里。`print_row` 仍是一字未改的快路径，两者一致性由
+   `check_row_consistency()` 五例（短行 / 满长 + `rip-rel` / MOFFS 长尾 /
+   300 字节分块 / 191 字符文本）逐字节守住。已回写 ADR-0103 §6。
+2. **`--show-colors` 两个二进制都走 `theme_print()`**，不复用
+   `config.c` 的 JSON 写出器（那是 `--show-config` 的结构化输出，
+   schema 不同）。`theme_print()` 的输出可被 `theme_parse_text()` 回读，
+   由 C 单测与两个黑盒套件各断言一次往返。
+3. **横幅的 `tatum-dbg` 用 `prompt` 角色**（设计里 `command` 只给了
+   命令表与回显）。理由是横幅就是「程序名 + 参数」，与提示符同族；
+   若将来要单独降干扰，加一个角色即可，不改其它角色。
+4. **真终端人工验证未做**：本会话只有管道环境（`isatty` 恒假），
+   `auto` 的真终端分支与 `always` 的降级路径没有在 conhost / Windows
+   Terminal / Linux xterm 上人工看过。替代证据是 `--color=always` 的确切
+   SGR 断言、两个二进制 `--show-colors` 的自检、以及 `vt_status()` 的
+   失败分支（`CL024`/`DB010`）有单测。**该项留在验收清单未勾**，
+   已记入状态快照的未完成事项。
+5. **白名单小出入**：卡里写 `tests/CMakeLists.txt`，实际单元测试目标清单
+   在 `tests/unit/CMakeLists.txt`（顶层 `tests/CMakeLists.txt` 只
+   `add_subdirectory(unit)`），改的是后者。
+6. **红阶段的信号是「功能整体缺失」而非逐条断言精度**：两个黑盒套件默认
+   注入 `--no-theme`，旧二进制直接 `CL011`/`DB007` 拒收，所以
+   `TestColorTheme` 只 2 条绿（「默认无 ESC」与「纯文本诊断格式」），
+   dbg 只 1 条绿（默认纯文本）。这符合预期，但说明红阶段不能用来
+   验证断言粒度——粒度靠绿阶段的变异（临时改默认值）观察，未做。

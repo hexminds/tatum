@@ -4500,6 +4500,20 @@ static const StrInsnDef *string_lookup(const char *mn) {
     return NULL;
 }
 
+/* 只读名字判定（ADR-0103 D6）：显示层（配色分类器）复用这里的表，
+ * 不再维护第二份寄存器/助记符名单。两个查找都忽略大小写，与汇编器
+ * 的接受口径一致；不检查 CPU 能力，也不产生诊断。 */
+bool lang_is_register(const char *name) {
+    return name != NULL && name[0] != '\0' && reg_lookup(name) != NULL;
+}
+
+bool lang_is_mnemonic(const char *name) {
+    if (name == NULL || name[0] == '\0') {
+        return false;
+    }
+    return insn_db_lookup(name) != NULL || string_lookup(name) != NULL;
+}
+
 static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
                        int line, int col) {
     if (!expect_nops(a, d->mn, ol->n, 0, line, col)) {

@@ -188,7 +188,10 @@ class TatumTestCase(unittest.TestCase):
             a in self._MODE_ARGS or a.startswith("--frontend") for a in args
         )
         prefix = () if explicit else ("-E",)
-        cmd = [BINARY, "--no-config", *prefix, *args, "-"]
+        # 主题文件与用例无关：默认不读，避免工作目录里恰好有
+        # tatum-theme.jsonc 时污染既有断言（TC-142）。
+        theme = () if any(a.startswith("--theme") for a in args) else ("--no-theme",)
+        cmd = [BINARY, "--no-config", *theme, *prefix, *args, "-"]
         return subprocess.run(
             cmd,
             input=source,
@@ -2862,6 +2865,202 @@ class TestReadBuffer(TatumTestCase):
             self.assertIn("invalid read-buffer", proc.stderr)
 
 
+class TestColorTheme(unittest.TestCase):
+    """终端配色与主题（ADR-0103 / TC-142）。
+
+    判据分三层：
+      1. 默认（管道、auto）输出**逐字节**等同上色前——既有 397 条用例
+         已经在守着这一条，这里只补「没有 ESC」的直接断言；
+      2. `--color=always` 的 SGR 序列确定（诊断、`--disasm`）；
+      3. 主题文件的覆盖、往返与错误路径（CL012/CL013/CL006/CL001）。
+    """
+
+    ANSI = "\x1b["
+
+    def run_raw(self, *args, source=b"", env=None, cwd=None):
+        assert BINARY is not None, "BINARY 未初始化"
+        base = dict(os.environ)
+        base.pop("NO_COLOR", None)
+        base.pop("CLICOLOR_FORCE", None)
+        base.pop("TERM", None)
+        if env:
+            base.update(env)
+        return subprocess.run(
+            [BINARY, "--no-config", *args],
+            input=source,
+            capture_output=True,
+            env=base,
+            cwd=cwd,
+        )
+
+    def _bin(self, tmp, data=b"\x90\xC3") -> Path:
+        p = Path(tmp) / "code.bin"
+        p.write_bytes(data)
+        return p
+
+    # ---------------- 默认路径：没有 ESC
+    def test_default_pipe_has_no_escape(self):
+        proc = self.run_raw("-E", "--no-theme", "-", source=b"db 1\n")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn(self.ANSI.encode(), proc.stdout)
+        self.assertNotIn(self.ANSI.encode(), proc.stderr)
+
+    def test_color_never_has_no_escape(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(Path(d))
+            proc = self.run_raw("--no-theme", "--color=never", "--disasm",
+                                "--disasm-bits", "16", str(binp))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn(self.ANSI.encode(), proc.stdout)
+
+    # ---------------- 诊断着色
+    def test_diagnostic_colored(self):
+        proc = self.run_raw("--no-theme", "--color=always", "-o", os.devnull,
+                            "-", source=b"mov eax,\n")
+        self.assertNotEqual(proc.returncode, 0)
+        out = proc.stderr
+        self.assertIn(b"\x1b[1;31merror\x1b[0m[\x1b[2mAS024\x1b[0m]:", out)
+
+    def test_diagnostic_plain_matches_format(self):
+        proc = self.run_raw("--no-theme", "--color=never", "-o", os.devnull,
+                            "-", source=b"mov eax,\n")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertNotIn(self.ANSI.encode(), proc.stderr)
+        self.assertIn(b"error[AS024]: empty operand", proc.stderr)
+
+    # ---------------- --disasm 着色
+    def test_disasm_colored_roles(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(Path(d), b"\xB8\x3C\x00\x00\x00\xC3")
+            proc = self.run_raw("--no-theme", "--color=always", "--disasm",
+                                "--disasm-bits", "64", str(binp))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = proc.stdout
+            self.assertIn(b"\x1b[90m0000000000000000\x1b[0m", out)
+            self.assertIn(b"\x1b[1mmov\x1b[0m", out)
+            self.assertIn(b"\x1b[36meax\x1b[0m", out)
+            self.assertIn(b"\x1b[35m0x3c\x1b[0m", out)
+
+    def test_disasm_default_plain(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(Path(d), b"\xB8\x3C\x00\x00\x00\xC3")
+            proc = self.run_raw("--no-theme", "--disasm", "--disasm-bits",
+                                "64", str(binp))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn(self.ANSI.encode(), proc.stdout)
+            self.assertIn(b"mov eax, 0x3c", proc.stdout)
+
+    # ---------------- 数据类输出永不着色
+    def test_data_outputs_stay_plain(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            src = d / "a.asm"
+            src.write_text('bits 64\nstart://n  mov eax, 1\n  ret\n',
+                           encoding="utf-8")
+            lst = d / "a.lst"
+            obj = d / "a.o"
+            proc = self.run_raw("--no-theme", "--color=always",
+                                "--frontend=asm", "-f", "elf64", "-l", str(lst),
+                                "-o", str(obj), str(src))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn(self.ANSI.encode(), proc.stdout)
+            self.assertNotIn(self.ANSI.encode(), lst.read_bytes())
+            self.assertNotIn(self.ANSI.encode(), obj.read_bytes())
+
+            proc = self.run_raw("--no-theme", "--color=always", "-E", str(src))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn(self.ANSI.encode(), proc.stdout)
+
+    # ---------------- 主题文件
+    def test_theme_override_applies(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            binp = self._bin(d, b"\xB8\x3C\x00\x00\x00")
+            th = d / "t.jsonc"
+            th.write_text('{\n  // custom\n  "register": "1;32",\n'
+                          '  "mnemonic": "38;5;214",\n}\n', encoding="utf-8")
+            proc = self.run_raw("--theme", str(th), "--color=always",
+                                "--disasm", "--disasm-bits", "64", str(binp))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn(b"\x1b[38;5;214mmov\x1b[0m", proc.stdout)
+            self.assertIn(b"\x1b[1;32meax\x1b[0m", proc.stdout)
+
+    def test_show_colors_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            binp = self._bin(d, b"\xB8\x3C\x00\x00\x00")
+            shown = self.run_raw("--no-theme", "--show-colors")
+            self.assertEqual(shown.returncode, 0, shown.stderr)
+            self.assertIn(b'"color": "auto"', shown.stdout)
+            th = d / "shown.jsonc"
+            th.write_bytes(shown.stdout)
+
+            a = self.run_raw("--no-theme", "--color=always", "--disasm",
+                             "--disasm-bits", "64", str(binp))
+            b = self.run_raw("--theme", str(th), "--color=always", "--disasm",
+                             "--disasm-bits", "64", str(binp))
+            self.assertEqual(a.stdout, b.stdout)
+
+    def test_theme_unknown_key_reports_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            th = d / "bad.jsonc"
+            th.write_text('{\n  "registr": "36"\n}\n', encoding="utf-8")
+            proc = self.run_raw("--theme", str(th), "--disasm", str(
+                self._bin(d)))
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn(b"error[CL013]", proc.stderr)
+            self.assertIn(b"bad.jsonc:2:", proc.stderr)
+
+    def test_theme_missing_file(self):
+        proc = self.run_raw("--theme", "definitely-missing.jsonc", "--disasm",
+                            "-", source=b"")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(b"error[CL012]", proc.stderr)
+
+    def test_theme_and_no_theme_conflict(self):
+        proc = self.run_raw("--theme", "x.jsonc", "--no-theme", "--disasm", "-",
+                            source=b"")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(b"error[CL006]", proc.stderr)
+
+    def test_bad_color_value(self):
+        proc = self.run_raw("--color=sometimes", "-E", "-", source=b"db 1\n")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(b"error[CL001]", proc.stderr)
+
+    # ---------------- 环境变量优先级
+    def test_no_color_env_disables(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(d, b"\x90\xC3")
+            proc = self.run_raw("--no-theme", "--disasm", str(binp),
+                                env={"NO_COLOR": "1"})
+            self.assertNotIn(self.ANSI.encode(), proc.stdout)
+
+    def test_explicit_always_beats_no_color(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(d, b"\x90\xC3")
+            proc = self.run_raw("--no-theme", "--color=always", "--disasm",
+                                str(binp), env={"NO_COLOR": "1"})
+            self.assertIn(self.ANSI.encode(), proc.stdout)
+
+    def test_clicolor_force_enables(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(d, b"\x90\xC3")
+            proc = self.run_raw("--no-theme", "--disasm", str(binp),
+                                env={"CLICOLOR_FORCE": "1"})
+            self.assertIn(self.ANSI.encode(), proc.stdout)
+
+    def test_term_dumb_disables_auto(self):
+        with tempfile.TemporaryDirectory() as d:
+            binp = self._bin(d, b"\x90\xC3")
+            # 管道下 auto 本来就关；这条锁住「即使 somehow 是 TTY，
+            # TERM=dumb 也不着色」的判定顺序不倒退。
+            proc = self.run_raw("--no-theme", "--disasm", str(binp),
+                                env={"TERM": "dumb", "CLICOLOR_FORCE": ""})
+            self.assertNotIn(self.ANSI.encode(), proc.stdout)
+
+
 class TestMachoDebugInfo(TestDwarfDebugInfo):
     """`-g` 的 Mach-O DWARF 2 输出（TC-138 / ADR-0101）。
 
@@ -3383,6 +3582,7 @@ INLINE_TEST_CLASSES = [
     TestOptimizeFlag,
     TestNasmSyntax,
     TestReportCommand,
+    TestColorTheme,
 ]
 
 

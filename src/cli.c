@@ -7,6 +7,7 @@
 #include "opts.h"
 #include "outfile.h"
 #include "tatum/tatum.h"
+#include "theme.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,22 @@
 #ifndef TATUM_VERSION
 #define TATUM_VERSION "0.1.0"
 #endif
+
+/* 带样式的诊断 sink（ADR-0103 D5）：格式由 diag_render_default 独家决定，
+ * 关闭时与默认 sink 逐字节相同。user 指向本文件的 CliDiagCtx。 */
+typedef struct {
+    const TatumTheme *theme;
+    int               enabled;
+} CliDiagCtx;
+
+static void cli_diag_sink(void *user, int level, const char *code,
+                          const char *file, int line, int col,
+                          const char *message) {
+    CliDiagCtx *ctx = (CliDiagCtx *)user;
+    diag_render_default(stderr, ctx ? ctx->theme : NULL,
+                        ctx ? ctx->enabled : 0, level, code, file, line, col,
+                        message);
+}
 
 static const OptSpec OPTIONS[] = {
     {"output", 'o', true},
@@ -40,6 +57,10 @@ static const OptSpec OPTIONS[] = {
     {"branch-relax", 0, true},
     {"number-overflow", 0, true},
     {"show-config", 0, true},
+    {"color", 0, true},
+    {"theme", 0, true},
+    {"no-theme", 0, false},
+    {"show-colors", 0, false},
     {"line-markers", 0, false},
     {"debug-info", 'g', false},
     {"dependencies", 'M', false},
@@ -126,6 +147,15 @@ static void usage(FILE *fp) {
         "      --show-config <default|actual>\n"
         "                           print the built-in default configuration"
         " or the effective configuration as JSON\n"
+        "      --color <auto|always|never>\n"
+        "                           colourise diagnostics and --disasm"
+        " output (default: auto)\n"
+        "      --theme <file>       read colour roles from <file>"
+        " (default: tatum-theme.jsonc\n"
+        "                           when present)\n"
+        "      --no-theme           do not read the default theme file\n"
+        "      --show-colors        print the effective colour theme as"
+        " JSONC and exit\n"
         "      --line-markers       emit %%line markers before output lines\n"
         "  -M, --dependencies       emit a Make dependency rule instead of"
         " output\n"
@@ -508,6 +538,13 @@ int cli_main(int argc, char **argv) {
     int number_overflow = -1;       /* -1 表示命令行未指定 */
     int syntax = TATUM_SYNTAX_TATUM; /* 语法方言（ADR-0074），默认 tatum */
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
+    /* 配色（ADR-0103 D2）：--color 显式值 > 主题文件 "color" > 环境变量。
+     * color_given 区分「用户给了 auto」与「没给」，前者压过主题文件。 */
+    int         color_mode = TATUM_COLOR_AUTO;
+    bool        color_given = false;
+    const char *theme_path = NULL;
+    bool        no_theme = false;
+    bool        show_colors = false;
     bool show_suppressed = false;   /* ADR-0059：末尾补一条抑制统计 */
     /* 默认前端是汇编流水线（ADR-0072 D1）：无选项即出产物，只出展开文本
      * 必须显式 -E。ADR-0071 D2「默认不动」由 ADR-0072 取代。 */
@@ -871,6 +908,30 @@ int cli_main(int argc, char **argv) {
                 }
                 break;
             }
+            if (r.name && strcmp(r.name, "color") == 0) {
+                int m = theme_mode_from_name(r.arg);
+                if (m < 0) {
+                    diag_tool_error_c("CL001", "invalid --color value '%s' (expected 'auto', 'always' or 'never')", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                color_mode = m;
+                color_given = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "theme") == 0) {
+                theme_path = r.arg;
+                break;
+            }
+            if (r.name && strcmp(r.name, "no-theme") == 0) {
+                no_theme = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "show-colors") == 0) {
+                show_colors = true;
+                break;
+            }
             if (r.name && strcmp(r.name, "disasm") == 0) {
                 disasm = true;
                 break;
@@ -960,6 +1021,71 @@ int cli_main(int argc, char **argv) {
         diag_tool_error_c("CL006", "--config and --no-config are mutually exclusive");
         rc = 2;
         goto done;
+    }
+
+    /* 配色主题（ADR-0103 D2/D4）：独立于 tatum.jsonc。--theme 指定时
+     * 打不开是错误；默认文件不存在则静默用内置默认。 */
+    if (no_theme && theme_path) {
+        diag_tool_error_c("CL006", "--theme and --no-theme are mutually exclusive");
+        rc = 2;
+        goto done;
+    }
+
+    TatumTheme theme;
+    theme_defaults(&theme);
+    {
+        ThemeError terr;
+        terr.line = 0;
+        terr.message[0] = '\0';
+        const char *active_theme =
+            theme_path ? theme_path : (no_theme ? NULL : THEME_DEFAULT_FILE);
+        if (active_theme) {
+            ThemeStatus ts = theme_load_file(active_theme, &theme, &terr);
+            if (ts == THEME_NOT_FOUND) {
+                if (theme_path) {
+                    diag_tool_error_c("CL012", "cannot open theme file '%s'", theme_path);
+                    rc = 2;
+                    goto done;
+                }
+            } else if (ts == THEME_ERROR) {
+                if (terr.line > 0) {
+                    diag_error_c("CL013", active_theme, terr.line, "%s", terr.message);
+                } else {
+                    diag_error_c("CL013", active_theme, 0, "%s", terr.message);
+                }
+                rc = 2;
+                goto done;
+            }
+        }
+    }
+
+    if (show_colors) {
+        /* 打印**生效**主题：命令行 --color 也并进去，输出可以直接当配置
+         * 模板被 --theme 重读（往返断言见 unit_tests.py）。 */
+        if (color_given) {
+            theme.mode = (TatumColorMode)color_mode;
+            theme.mode_from_file = 1;
+        }
+        theme_print(stdout, &theme);
+        rc = 0;
+        goto done;
+    }
+
+    TatumColorMode active_mode =
+        theme_resolve_mode((TatumColorMode)color_mode, color_given, &theme);
+    bool vt_out_failed = false;
+    bool vt_err_failed = false;
+    bool color_out = theme_stream_enabled(stdout, active_mode, &vt_out_failed);
+    bool color_err = theme_stream_enabled(stderr, active_mode, &vt_err_failed);
+
+    CliDiagCtx diag_ctx;
+    diag_ctx.theme = &theme;
+    diag_ctx.enabled = color_err ? 1 : 0;
+    if (vt_out_failed || vt_err_failed) {
+        /* 请求了彩色、但该流是控制台且 VT 启用失败：退回单色并告知一次。
+         * 此处 stderr 已判定为无色，警告本身就是纯文本。 */
+        diag_warn_c("CL024", NULL, 0,
+                    "terminal does not support ANSI colours; output stays plain");
     }
 
     /* --show-config default：输出内置默认配置，不读取配置文件/输入文件 */
@@ -1124,7 +1250,8 @@ int cli_main(int argc, char **argv) {
             sup[i] = cfg.suppress[i];
         }
         rc = disasm_run_file(input, disasm_bits, disasm_base, stdout, sup,
-                             cfg.n_suppress, show_suppressed ? 1 : 0);
+                             cfg.n_suppress, show_suppressed ? 1 : 0, &theme,
+                             color_out ? 1 : 0, color_err ? 1 : 0);
         goto done;
     }
     if (cfg.line_markers) {
@@ -1339,8 +1466,8 @@ int cli_main(int argc, char **argv) {
     opt.warn_error_specs = warn_ptrs;
     opt.n_warn_error_specs = warn_cli.n_specs;
     opt.show_suppressed = show_suppressed ? 1 : 0;
-    opt.diag_sink = NULL;
-    opt.diag_user = NULL;
+    opt.diag_sink = cli_diag_sink;
+    opt.diag_user = &diag_ctx;
 
     if (strcmp(input, "-") == 0) {
         rc = tatum_run_stream(stdin, "<stdin>", output, &opt);

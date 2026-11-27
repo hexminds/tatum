@@ -1,6 +1,7 @@
 add_library(tatum_core STATIC
     strutil.c
     diag.c
+    theme.c
     quote.c
     lexer.c
     lang_pool.c

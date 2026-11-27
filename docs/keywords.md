@@ -1,10 +1,10 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-27
 source_of_truth: true
 ---
 
@@ -898,6 +898,13 @@ tatum [options] <input>
                            与 --frontend 正交，详见 syntax-v0.1 §9.5.3）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
+      --color <auto|always|never>
+                           诊断与 --disasm 的配色模式（默认 auto：按流判定
+                           isatty/TERM/Windows VT，管道恒为纯文本）
+      --theme <file>       从 <file> 读配色主题（默认读 ./tatum-theme.jsonc，
+                           存在时生效；独立于 tatum.jsonc）
+      --no-theme           不读默认主题文件，用内置配色
+      --show-colors        打印生效配色（JSONC，可当配置模板）并退出
       --line-markers       输出行前写出 %line 源位置标记
   -M, --dependencies       输出 Make 依赖规则，不输出产物（隐含 preproc）
       --frontend <preproc|lang|asm>
@@ -924,6 +931,13 @@ tatum [options] <input>
   `--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
 - `-M` 只属于预处理阶段：未显式给前端时回落 `preproc`，依赖规则照旧写
   stdout 或 `-o`；与 `-a`/`--frontend=asm|lang` 同时给按用法错误拒绝。
+- `--color` 只影响**人读的输出**：诊断（stderr）与 `--disasm` 的行
+  （stdout）。数据类输出——`-o` 产物、`-l` 清单、`-E` 展开文本、
+  `--emit-asm`、`--dump-tokens`、`-M` 依赖、`--show-config` 的 JSON——
+  永远是纯文本，不会被 SGR 污染。关闭（管道、重定向、`NO_COLOR`、
+  `TERM=dumb`、无 VT 的控制台）时输出与上色前逐字节相同。角色表、
+  主题文件格式与优先级见 `adr/0103-terminal-color-theme.md` 与
+  `reference/tatum-dbg.md` §8。
 - `--syntax` 选的是**汇编语言方言**，与 `--frontend` 正交：`--syntax=nasm -E`
   仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。默认
   `tatum` 不动既有语义；nasm 方言的词法差异与未支持项见

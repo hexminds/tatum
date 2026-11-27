@@ -32,23 +32,40 @@
  *
  * 空位置用 **-1** 而不是 0：`line == 0` 在 `diag` 的公共语义里表示「无行号」，
  * 但偏移 0 是一个合法的坐标（文件头的第一个字节认不出是最常见的情形）。
- * 两者只能用符号区分，否则 `+0x0` 永远渲染不出来。 */
+ * 两者只能用符号区分，否则 `+0x0` 永远渲染不出来。
+ *
+ * 上色（ADR-0103 D5）：只包裹标签与码；`enabled == 0` 时逐字节等同旧输出。 */
+typedef struct {
+    const TatumTheme *theme;
+    int               enabled;
+} DisasmSinkCtx;
+
 static void disasm_sink(void *user, int level, const char *code,
                         const char *file, int line, int col,
                         const char *message) {
-    const char *label = level == DIAG_ERROR     ? "error"
-                        : level == DIAG_WARNING ? "warning"
-                                                : "note";
-    (void)user;
+    const char    *label = level == DIAG_ERROR     ? "error"
+                           : level == DIAG_WARNING ? "warning"
+                                                   : "note";
+    TatumRole      role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
+                          : level == DIAG_WARNING ? TATUM_ROLE_WARNING
+                                                  : TATUM_ROLE_NOTE;
+    DisasmSinkCtx *ctx = (DisasmSinkCtx *)user;
+    const TatumTheme *theme = ctx ? ctx->theme : NULL;
+    int            enabled = ctx ? ctx->enabled : 0;
     (void)col;
     if (!file) {
-        fprintf(stderr, "tatum: %s[%s]: %s\n", label, code, message);
+        fputs("tatum: ", stderr);
     } else if (line >= 0) {
-        fprintf(stderr, "%s:+0x%X: %s[%s]: %s\n", file, line, label, code,
-                message);
+        fprintf(stderr, "%s:+0x%X: ", file, line);
     } else {
-        fprintf(stderr, "%s: %s[%s]: %s\n", file, label, code, message);
+        fprintf(stderr, "%s: ", file);
     }
+    theme_put(stderr, theme, role, enabled != 0, label);
+    fputc('[', stderr);
+    theme_put(stderr, theme, TATUM_ROLE_CODE, enabled != 0, code);
+    fputs("]: ", stderr);
+    fputs(message, stderr);
+    fputc('\n', stderr);
 }
 
 /* ================================================================
@@ -239,13 +256,17 @@ static void ds_summary(const DsStats *st) {
 
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
                     const char *const *suppress, int n_suppress,
-                    int show_suppressed) {
+                    int show_suppressed, const TatumTheme *theme,
+                    int color_out, int color_err) {
     unsigned char *buf = NULL;
     size_t         n = 0;
     Diag           diag;
+    DisasmSinkCtx  sink_ctx;
     int            rc = 0;
 
-    diag_init(&diag, disasm_sink, NULL);
+    sink_ctx.theme = theme;
+    sink_ctx.enabled = color_err;
+    diag_init(&diag, disasm_sink, &sink_ctx);
     Diag *prev = diag_bind(&diag);
     /* 规格在 cli 侧已经校验过（CL017/CL018），这里只管灌进表里。 */
     for (int i = 0; i < n_suppress; i++) {
@@ -284,7 +305,14 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
         if (len <= 0) {
             break;
         }
-        lang_disasm_print_row(out, digits, addr, buf + off, len, &ins);
+        if (color_out) {
+            lang_disasm_print_row_themed(out, theme, color_out, digits, addr,
+                                         buf + off, len, &ins);
+        } else {
+            /* 颜色关闭（含所有管道/基准）走快路径：ADR-0066 的吞吐基线
+             * 就是量这条路径，ADR-0103 D5 明确不为着色改它。 */
+            lang_disasm_print_row(out, digits, addr, buf + off, len, &ins);
+        }
         if (ins.reason != LANG_DISASM_OK) {
             ds_count(&st, ins.reason, (uint64_t)off, buf + off, len);
         }

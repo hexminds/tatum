@@ -737,6 +737,46 @@ static size_t render_row(char *out, size_t cap, int digits, uint64_t addr,
     return n;
 }
 
+/* 同一条行分别走「快路径」与「带角色的渲染」：后者的 enabled 传 0，
+ * 输出必须与 print_row 逐字节相同（ADR-0103 D5 的一致性判据）。
+ * 版式在两边各写一次，靠这条断言防漂移。 */
+static size_t render_row_themed(char *out, size_t cap, int digits,
+                                uint64_t addr, const unsigned char *bytes,
+                                int len, const char *text, bool rip_rel) {
+    LangDisasmInsn ins;
+    FILE          *f;
+    size_t         n;
+
+    memset(&ins, 0, sizeof ins);
+    (void)snprintf(ins.text, sizeof ins.text, "%s", text);
+    ins.rip_rel = rip_rel;
+    f = tmpfile();
+    if (!f) {
+        return 0;
+    }
+    lang_disasm_print_row_themed(f, NULL, 0, digits, addr, bytes, len, &ins);
+    rewind(f);
+    n = fread(out, 1, cap - 1, f);
+    out[n] = '\0';
+    fclose(f);
+    return n;
+}
+
+static void check_row_consistency(const char *what, int digits, uint64_t addr,
+                                  const unsigned char *bytes, int len,
+                                  const char *text, bool rip_rel) {
+    static char plain[8192];
+    static char themed[8192];
+    size_t      np = render_row(plain, sizeof plain, digits, addr, bytes, len,
+                                text, rip_rel);
+    size_t      nt = render_row_themed(themed, sizeof themed, digits, addr,
+                                       bytes, len, text, rip_rel);
+
+    (void)what;
+    CHECK_I64((long long)nt, (long long)np);
+    CHECK_STR(themed, plain);
+}
+
 static void check_one_row(const char *what, int digits, uint64_t addr,
                           const unsigned char *bytes, int len,
                           const char *text, bool rip_rel) {
@@ -790,6 +830,42 @@ static void check_print_row(void) {
         }
         text[191] = '\0';
         check_one_row("long-text", 4, 0xFFFEu, b, 1, text, false);
+    }
+
+    /* 带角色渲染（enabled = 0）与快路径必须逐字节一致：覆盖短行、
+     * 15 字节上限、MOFFS 尾巴、超长分块行与 rip-rel 后缀。 */
+    {
+        static const unsigned char b1[] = {0x90};
+        check_row_consistency("short", 4, 0x100u, b1, 1, "nop", false);
+    }
+    {
+        static const unsigned char b2[] = {0x48, 0x8B, 0x05, 0xAB, 0xCD,
+                                           0xEF, 0x01, 0x00, 0x90, 0x90,
+                                           0x90, 0x90, 0x90, 0x90, 0x90};
+        check_row_consistency("max-len", 16, 0x7FFF0000DEADBEEFull, b2, 15,
+                              "mov rax, [rip+0x1EFCDAB]", true);
+    }
+    {
+        static const unsigned char b3[] = {0x66, 0x67, 0xF2, 0x0F, 0x1E,
+                                           0xFA, 0x90, 0x90, 0x90, 0x90};
+        check_row_consistency("tail", 8, 0x10u, b3, 10, "db 0x66", false);
+    }
+    {
+        static unsigned char b4[300];
+        for (int k = 0; k < 300; k++) {
+            b4[k] = (unsigned char)(0x66 + (k & 3));
+        }
+        check_row_consistency("chunked", 16, 0u, b4, 300, "db 0x66, ...",
+                              false);
+    }
+    {
+        static const unsigned char b5[] = {0xC3};
+        static char                text[200];
+        for (int k = 0; k < 191; k++) {
+            text[k] = (char)('a' + k % 26);
+        }
+        text[191] = '\0';
+        check_row_consistency("long-text", 4, 0xFFFEu, b5, 1, text, false);
     }
 }
 

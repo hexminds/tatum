@@ -15,6 +15,7 @@
 #include "lang_run.h"
 #include "opts.h"
 #include "strutil.h"
+#include "theme.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -47,6 +48,10 @@ typedef struct {
     SBuf     image; /* 最近一次成功装配的 flat binary 字节 */
     uint64_t upos;  /* `U` 的起点游标：缺省从上次 `U`/`A` 的位置继续 */
     bool     tty;   /* stdin 与 stdout 都连终端：只有这时才打印提示符 */
+    /* 配色（ADR-0103 D5）：两个流各自判定，诊断走 stderr、其余走 stdout。 */
+    TatumTheme theme;
+    bool       color_out;
+    bool       color_err;
 } Dbg;
 
 /* ================================================================
@@ -59,39 +64,45 @@ typedef struct {
 static void dbg_sink(void *user, int level, const char *code,
                      const char *file, int line,
                      int col, const char *message) {
-    (void)user;
+    /* 启动参数的错误发生在 Dbg 存在之前（user == NULL）：那时没有主题，
+     * 按纯文本渲染。会话内的诊断走 user 指向的 Dbg（ADR-0103 D5）。 */
+    const Dbg *d = (const Dbg *)user;
+    const TatumTheme *theme = d ? &d->theme : NULL;
+    int         enabled = d ? (d->color_err ? 1 : 0) : 0;
     const char *label = level == DIAG_ERROR     ? "error"
                         : level == DIAG_WARNING ? "warning"
                                                 : "note";
+    TatumRole   role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
+                       : level == DIAG_WARNING ? TATUM_ROLE_WARNING
+                                               : TATUM_ROLE_NOTE;
     int         n = line - DBG_PREAMBLE_LINES;
-    char        tag[24];
-
-    /* 码只在存在时渲染（ADR-0056 D2）；tatum-dbg 与批处理前端口径一致。 */
-    if (code) {
-        snprintf(tag, sizeof tag, "[%s]", code);
-    } else {
-        tag[0] = '\0';
-    }
 
     /* 工具级诊断（ADR-0058 D6）：`-b 12` 这类启动参数的错发生在任何会话
      * 语句之前，`read_line` 的「行太长」也一样。它们**没有**会话坐标，
      * 硬套下面的分支会渲染成 `<dbg>:1:`，看着像「第 1 条语句错了」。
      * 判据是「没有源位置」，不需要新参数：`file == NULL` 且 `line == 0`。 */
     if (!file && line == 0) {
-        fprintf(stderr, "tatum-dbg: %s%s: %s\n", label, tag, message);
-        return;
+        fputs("tatum-dbg: ", stderr);
+    } else {
+        if (n < 1) {
+            n = 1;
+        }
+        if (col > 0) {
+            fprintf(stderr, "%s:%d:%d: ", file ? file : "<dbg>", n, col);
+        } else {
+            fprintf(stderr, "%s:%d: ", file ? file : "<dbg>", n);
+        }
     }
 
-    if (n < 1) {
-        n = 1;
+    theme_put(stderr, theme, role, enabled != 0, label);
+    fputc('[', stderr);
+    /* 码只在存在时渲染（ADR-0056 D2）；tatum-dbg 与批处理前端口径一致。 */
+    if (code) {
+        theme_put(stderr, theme, TATUM_ROLE_CODE, enabled != 0, code);
     }
-    if (col > 0) {
-        fprintf(stderr, "%s:%d:%d: %s%s: %s\n", file ? file : "<dbg>", n, col,
-                label, tag, message);
-    } else {
-        fprintf(stderr, "%s:%d: %s%s: %s\n", file ? file : "<dbg>", n, label,
-                tag, message);
-    }
+    fputs("]: ", stderr);
+    fputs(message, stderr);
+    fputc('\n', stderr);
 }
 
 /* ================================================================
@@ -224,7 +235,11 @@ static void print_span(const Dbg *d, const LangAsmSpan *sp, const char *src) {
             n = DBG_BYTES_PER_ROW;
         }
 
-        printf("%0*llX  ", w, (unsigned long long)(sp->addr + base));
+        char addr[24];
+        snprintf(addr, sizeof addr, "%0*llX", w,
+                 (unsigned long long)(sp->addr + base));
+        theme_put(stdout, &d->theme, TATUM_ROLE_ADDRESS, d->color_out, addr);
+        fputs("  ", stdout);
 
         SBuf hex;
         sbuf_init(&hex);
@@ -235,10 +250,16 @@ static void print_span(const Dbg *d, const LangAsmSpan *sp, const char *src) {
             sbuf_printf(&hex, "%02X",
                         (unsigned)(sp->bytes ? sp->bytes[base + i] : 0));
         }
+        const char *hx = hex.data ? hex.data : "";
+        theme_put(stdout, &d->theme, TATUM_ROLE_BYTES, d->color_out, hx);
         if (r == 0 && src) {
-            printf("%-*s  %s", DBG_HEX_WIDTH, hex.data ? hex.data : "", src);
-        } else if (hex.len > 0) {
-            printf("%s", hex.data);
+            /* 源码行按显示级分类器着色（ADR-0103 D6）：`A` 模式回显的
+             * 这一行是程序打印的，不是终端 echo，所以能上色。 */
+            for (int pad = (int)hex.len; pad < DBG_HEX_WIDTH; pad++) {
+                fputc(' ', stdout);
+            }
+            fputs("  ", stdout);
+            theme_text(stdout, &d->theme, d->color_out, TATUM_TEXT_SOURCE, src);
         }
         sbuf_free(&hex);
         putchar('\n');
@@ -297,8 +318,11 @@ static void cmd_assemble(Dbg *d) {
 
     for (;;) {
         if (d->tty) {
-            printf("%0*llX  ", addr_width(d),
-                   (unsigned long long)(d->org + d->image.len));
+            char addr[24];
+            snprintf(addr, sizeof addr, "%0*llX", addr_width(d),
+                     (unsigned long long)(d->org + d->image.len));
+            theme_put(stdout, &d->theme, TATUM_ROLE_PROMPT, d->color_out, addr);
+            fputs("  ", stdout);
             fflush(stdout);
         }
         if (!read_line(line, sizeof line)) {
@@ -388,8 +412,11 @@ static void cmd_dump(Dbg *d, const char *args) {
         if (n > DBG_DUMP_PER_ROW) {
             n = DBG_DUMP_PER_ROW;
         }
-        printf("%0*llX  ", addr_width(d),
-               (unsigned long long)(start + at));
+        char addr[24];
+        snprintf(addr, sizeof addr, "%0*llX", addr_width(d),
+                 (unsigned long long)(start + at));
+        theme_put(stdout, &d->theme, TATUM_ROLE_ADDRESS, d->color_out, addr);
+        fputs("  ", stdout);
         SBuf hex;
         SBuf txt;
         sbuf_init(&hex);
@@ -402,8 +429,15 @@ static void cmd_dump(Dbg *d, const char *args) {
             sbuf_printf(&hex, "%02X", (unsigned)b);
             sbuf_putc(&txt, (b >= 32 && b < 127) ? (char)b : '.');
         }
-        printf("%-*s  %s\n", DBG_DUMP_HEX_WIDTH, hex.data ? hex.data : "",
-               txt.data ? txt.data : "");
+        theme_put(stdout, &d->theme, TATUM_ROLE_BYTES, d->color_out,
+                  hex.data ? hex.data : "");
+        for (int pad = (int)hex.len; pad < DBG_DUMP_HEX_WIDTH; pad++) {
+            fputc(' ', stdout);
+        }
+        fputs("  ", stdout);
+        theme_put(stdout, &d->theme, TATUM_ROLE_ASCII, d->color_out,
+                  txt.data ? txt.data : "");
+        fputc('\n', stdout);
         sbuf_free(&hex);
         sbuf_free(&txt);
     }
@@ -451,7 +485,12 @@ static void cmd_unassemble(Dbg *d, const char *args) {
         if (len <= 0) {
             break;
         }
-        lang_disasm_print_row(stdout, digits, addr, data + off, len, &ins);
+        if (d->color_out) {
+            lang_disasm_print_row_themed(stdout, &d->theme, 1, digits, addr,
+                                         data + off, len, &ins);
+        } else {
+            lang_disasm_print_row(stdout, digits, addr, data + off, len, &ins);
+        }
         off += (size_t)len;
         addr += (uint64_t)len;
     }
@@ -460,7 +499,8 @@ static void cmd_unassemble(Dbg *d, const char *args) {
 
 static void cmd_org(Dbg *d, const char *args) {
     if (*args == '\0') {
-        printf("org 0x%llX\n", (unsigned long long)d->org);
+        theme_put(stdout, &d->theme, TATUM_ROLE_COMMAND, d->color_out, "org");
+        printf(" 0x%llX\n", (unsigned long long)d->org);
         return;
     }
     uint64_t value;
@@ -478,12 +518,14 @@ static void cmd_org(Dbg *d, const char *args) {
         return;
     }
     d->upos = d->org;
-    printf("org 0x%llX\n", (unsigned long long)d->org);
+    theme_put(stdout, &d->theme, TATUM_ROLE_COMMAND, d->color_out, "org");
+    printf(" 0x%llX\n", (unsigned long long)d->org);
 }
 
 static void cmd_bits(Dbg *d, const char *args) {
     if (*args == '\0') {
-        printf("bits %d\n", d->bits);
+        theme_put(stdout, &d->theme, TATUM_ROLE_COMMAND, d->color_out, "bits");
+        printf(" %d\n", d->bits);
         return;
     }
     /* 位宽按十进制读：`b 16` 是 16 位，不是 0x16 —— 与地址的十六进制约定
@@ -502,7 +544,8 @@ static void cmd_bits(Dbg *d, const char *args) {
         return;
     }
     d->upos = d->org;
-    printf("bits %d\n", d->bits);
+    theme_put(stdout, &d->theme, TATUM_ROLE_COMMAND, d->color_out, "bits");
+    printf(" %d\n", d->bits);
 }
 
 static void cmd_write(Dbg *d, const char *args) {
@@ -523,26 +566,44 @@ static void cmd_write(Dbg *d, const char *args) {
         diag_error_c("DB006", NULL, 0, "write to '%s' failed", path);
         return;
     }
-    printf("wrote %zu bytes to %s\n", n, path);
+    theme_put(stdout, &d->theme, TATUM_ROLE_COMMAND, d->color_out, "wrote");
+    printf(" %zu bytes to %s\n", n, path);
 }
 
-static void print_commands(void) {
-    fputs("  A               enter assemble mode (empty line returns)\n"
-          "  D [addr [len]]  hex dump (default: from origin to end of image)\n"
-          "  O [addr]        show or set origin (hexadecimal)\n"
-          "  B [16|32|64]    show or set bit width\n"
-          "  W [file]        write flat binary (default: " DBG_DEFAULT_FILE
-          ")\n"
-          "  U [addr [n]]    unassemble (default: 8 instructions from the "
-          "last U/A position)\n"
-          "  Q               quit\n"
-          "  ?               this help\n",
-          stdout);
+/* 命令表的一行：命令词按 `command` 角色，随后补到 16 列再写说明。
+ * 关闭颜色时与原来的定长文本逐字节相同（`%-16s` 的等价物）。
+ * d 为 NULL（`--help` 与用法错误）时没有主题，按纯文本输出。 */
+static void put_cmd_row(const Dbg *d, const char *label, const char *text) {
+    const TatumTheme *theme = d ? &d->theme : NULL;
+    int               enabled = d ? (d->color_out ? 1 : 0) : 0;
+
+    fputs("  ", stdout);
+    theme_put(stdout, theme, TATUM_ROLE_COMMAND, enabled != 0, label);
+    for (size_t n = strlen(label); n < 16; n++) {
+        fputc(' ', stdout);
+    }
+    fputs(text, stdout);
+    fputc('\n', stdout);
 }
 
-static void print_help(void) {
+static void print_commands(const Dbg *d) {
+    put_cmd_row(d, "A", "enter assemble mode (empty line returns)");
+    put_cmd_row(d, "D [addr [len]]",
+                "hex dump (default: from origin to end of image)");
+    put_cmd_row(d, "O [addr]", "show or set origin (hexadecimal)");
+    put_cmd_row(d, "B [16|32|64]", "show or set bit width");
+    put_cmd_row(d, "W [file]",
+                "write flat binary (default: " DBG_DEFAULT_FILE ")");
+    put_cmd_row(d, "U [addr [n]]",
+                "unassemble (default: 8 instructions from the last U/A "
+                "position)");
+    put_cmd_row(d, "Q", "quit");
+    put_cmd_row(d, "?", "this help");
+}
+
+static void print_help(const Dbg *d) {
     fputs("tatum-dbg: interactive assembler front end.\ncommands:\n", stdout);
-    print_commands();
+    print_commands(d);
 }
 
 static void print_usage(FILE *out) {
@@ -552,11 +613,19 @@ static void print_usage(FILE *out) {
           "from stdin.\n"
           "commands:\n",
           out);
-    print_commands();
+    print_commands(NULL);
     fputs("\noptions:\n"
           "  -b, --bits <16|32|64>  initial bit width (default: 16)\n"
           "  -o, --org <addr>       initial origin, hexadecimal (default: "
           "0x100)\n"
+          "      --color <auto|always|never>\n"
+          "                           colourise output (default: auto)\n"
+          "      --theme <file>       read colour roles from <file>"
+          " (default: tatum-theme.jsonc\n"
+          "                           when present)\n"
+          "      --no-theme           do not read the default theme file\n"
+          "      --show-colors        print the effective colour theme as"
+          " JSONC and exit\n"
           "  -h, --help             show this help and exit\n"
           "  -V, --version          print version and exit\n",
           out);
@@ -565,11 +634,20 @@ static void print_usage(FILE *out) {
 static struct {
     int      bits;
     uint64_t org;
+    int      color_mode;   /* TATUM_COLOR_AUTO / ALWAYS / NEVER */
+    bool     color_given;  /* 用户显式给过 --color（压过主题文件） */
+    const char *theme_path;
+    bool     no_theme;
+    bool     show_colors;
 } g_opts;
 
 static const OptSpec DBG_OPTIONS[] = {
     {"bits", 'b', true},
     {"org", 'o', true},
+    {"color", 0, true},
+    {"theme", 0, true},
+    {"no-theme", 0, false},
+    {"show-colors", 0, false},
     {"help", 'h', false},
     {"version", 'V', false},
 };
@@ -581,6 +659,11 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
 
     g_opts.bits = DBG_DEFAULT_BITS;
     g_opts.org = DBG_DEFAULT_ORG;
+    g_opts.color_mode = TATUM_COLOR_AUTO;
+    g_opts.color_given = false;
+    g_opts.theme_path = NULL;
+    g_opts.no_theme = false;
+    g_opts.show_colors = false;
     *want_help = false;
     *want_version = false;
 
@@ -629,6 +712,37 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
         case 'V':
             *want_version = true;
             break;
+        case 0: /* 纯长选项（ADR-0103 D2） */
+            if (r.name && strcmp(r.name, "color") == 0) {
+                int m = theme_mode_from_name(r.arg);
+                if (m < 0) {
+                    diag_error_c("DB007", NULL, 0,
+                                 "invalid --color value '%s' (expected 'auto', "
+                                 "'always' or 'never')",
+                                 r.arg);
+                    print_usage(stderr);
+                    return 2;
+                }
+                g_opts.color_mode = m;
+                g_opts.color_given = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "theme") == 0) {
+                g_opts.theme_path = r.arg;
+                break;
+            }
+            if (r.name && strcmp(r.name, "no-theme") == 0) {
+                g_opts.no_theme = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "show-colors") == 0) {
+                g_opts.show_colors = true;
+                break;
+            }
+            diag_error_c("DB007", NULL, 0, "unknown option '%s'",
+                         r.name ? r.name : "");
+            print_usage(stderr);
+            return 2;
         default:
             diag_error_c("DB007", NULL, 0, "unknown option");
             print_usage(stderr);
@@ -642,7 +756,8 @@ static void cmd_loop(Dbg *d) {
 
     for (;;) {
         if (d->tty) {
-            fputs("- ", stdout);
+            theme_put(stdout, &d->theme, TATUM_ROLE_PROMPT, d->color_out,
+                      "- ");
             fflush(stdout);
         }
         if (!read_line(line, sizeof line)) {
@@ -681,7 +796,7 @@ static void cmd_loop(Dbg *d) {
         case 'q':
             return;
         case '?':
-            print_help();
+            print_help(d);
             break;
         case 'u':
             cmd_unassemble(d, args);
@@ -725,16 +840,86 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    /* 配色主题（ADR-0103 D2/D4）：与 tatum.jsonc 无关，两个二进制共用
+     * 同一份 tatum-theme.jsonc。--theme 打不开/内容非法用 DB009
+     * （ADR-0103 D8）；默认文件不存在则静默用内置默认。 */
+    if (g_opts.no_theme && g_opts.theme_path) {
+        diag_error_c("DB007", NULL, 0,
+                     "--theme and --no-theme are mutually exclusive");
+        return 2;
+    }
+
+    TatumTheme theme;
+    theme_defaults(&theme);
+    {
+        ThemeError terr;
+        terr.line = 0;
+        terr.message[0] = '\0';
+        const char *active = g_opts.theme_path
+                                 ? g_opts.theme_path
+                                 : (g_opts.no_theme ? NULL : THEME_DEFAULT_FILE);
+        if (active) {
+            ThemeStatus ts = theme_load_file(active, &theme, &terr);
+            if (ts == THEME_NOT_FOUND) {
+                if (g_opts.theme_path) {
+                    diag_error_c("DB009", NULL, 0,
+                                 "cannot open theme file '%s'",
+                                 g_opts.theme_path);
+                    return 2;
+                }
+            } else if (ts == THEME_ERROR) {
+                /* 主题文件的坐标不是会话语句坐标，不走 dbg_sink 的行号
+                 * 回折（那会减掉前导行数），直接把 file:line 写进消息。 */
+                char msg[320];
+                if (terr.line > 0) {
+                    snprintf(msg, sizeof msg, "%s:%d: %s", active, terr.line,
+                             terr.message);
+                } else {
+                    snprintf(msg, sizeof msg, "%s: %s", active, terr.message);
+                }
+                diag_error_c("DB009", NULL, 0, "%s", msg);
+                return 2;
+            }
+        }
+    }
+
+    if (g_opts.show_colors) {
+        if (g_opts.color_given) {
+            theme.mode = (TatumColorMode)g_opts.color_mode;
+            theme.mode_from_file = 1;
+        }
+        theme_print(stdout, &theme);
+        return 0;
+    }
+
     Dbg d;
     memset(&d, 0, sizeof d);
     d.bits = g_opts.bits;
     d.org = g_opts.org;
     d.upos = d.org;
     d.tty = tatum_isatty(stdin) && tatum_isatty(stdout);
+    d.theme = theme;
+    {
+        TatumColorMode mode = theme_resolve_mode(
+            (TatumColorMode)g_opts.color_mode, g_opts.color_given, &theme);
+        bool vt_out = false;
+        bool vt_err = false;
+        d.color_out = theme_stream_enabled(stdout, mode, &vt_out);
+        d.color_err = theme_stream_enabled(stderr, mode, &vt_err);
+        if (vt_out || vt_err) {
+            /* 请求了彩色、但控制台不支持 VT：退回单色并说一次（D8）。 */
+            diag_warn_c("DB010", NULL, 0,
+                        "terminal does not support ANSI colours; output stays "
+                        "plain");
+        }
+    }
     sbuf_init(&d.body);
     sbuf_init(&d.image);
 
-    printf("tatum-dbg %s (bits %d, org 0x%llX)\n", TATUM_VERSION, d.bits,
+    /* banner 的版本串按 prompt 角色着色（ADR-0103 D5 的 8 个输出点之一：
+     * 它是会话的第一行，与提示符同一视觉层级）。 */
+    theme_put(stdout, &d.theme, TATUM_ROLE_PROMPT, d.color_out, "tatum-dbg");
+    printf(" %s (bits %d, org 0x%llX)\n", TATUM_VERSION, d.bits,
            (unsigned long long)d.org);
     fflush(stdout);
 

@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.27
+version: 0.28
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -172,6 +172,10 @@ tatum [options] <input>
 | `--dump-tokens` | 只转储词法记号流 | 关 |
 | `-M, --dependencies` | 输出 Make 依赖规则而非产物 | 关 |
 | `--line-markers` | 输出行前加 `%line` 标记（preproc） | 关 |
+| `--color <auto\|always\|never>` | 诊断与 `--disasm` 行的配色模式；数据类输出永不着色（ADR-0103） | `auto`（按流判定，管道恒为纯文本） |
+| `--theme <file>` | 读配色主题；独立于 `tatum.jsonc`，与 `tatum-dbg` 共用格式 | `./tatum-theme.jsonc`（存在时） |
+| `--no-theme` | 不读默认主题文件 | — |
+| `--show-colors` | 打印生效配色（JSONC，可当配置模板）并退出 | — |
 
 **前端与输入**
 
