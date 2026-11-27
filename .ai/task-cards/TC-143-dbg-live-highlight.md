@@ -234,6 +234,11 @@ typedef struct {
    `conhost` / Windows Terminal / xterm 上都没有跑过。替代证据是 96 项
    单测固定的重绘协议与 45 条黑盒断言守住的降级路径。该项留在验收清单
    未勾，已记入状态快照的未完成事项。
-8. **`docs/guide-user-manual.md` 未改**：那份手册只讲 `tatum` 的选项，
+8. **`src/lineedit.c` 1228 行，踩到 ADR-0104 §5 的 1200 行复审触发线**：
+   决定暂不拆成 `lineedit_win.c`/`lineedit_posix.c`——平台层已集中在文件
+   末尾两个互斥的 `#if` 分支里，拆开会让两套实现不再能上下对照，且改动
+   跨平台代码时要在两个文件里找对应位置。触发条件保留，下次改平台层时
+   再评估（若加第三套终端则必须拆）。
+9. **`docs/guide-user-manual.md` 未改**：那份手册只讲 `tatum` 的选项，
    没有 `tatum-dbg` 的章节（交互前端在 `reference/tatum-dbg.md`）。本卡
    也没给 `tatum` 加任何东西，所以没有可写的位置。
