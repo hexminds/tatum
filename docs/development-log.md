@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.205
+version: 0.206
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -9184,3 +9184,34 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   ADR-0102 升 0.3（新增 §6 实施结论），`syntax-v0.1.md` 1.8 补消费者口径，
   状态 2.16 与 ADR 索引 1.15 同步；过程记
   [SESSION-20261127-02](../.ai/sessions/SESSION-20261127-02.md)。
+
+## 2026-11-27T21:02:11+08:00 终端配色设计立项（ADR-0103 / TC-142）
+
+- **需求**：`tatum-dbg` 在支持的终端上给命令、寄存器、立即数、关键字等
+  着色，并提供可定制的配色方案；用户随后确认 **`tatum` 批处理也上色**
+  （诊断 + `--disasm`）。
+- **范围**：`tatum-dbg` 的交互输出；`tatum` 的诊断与 `--disasm` 行。
+  数据类输出（`-o`/`-l`/`-E`/`--emit-asm`/`--dump-tokens`/`-M`/
+  `--show-config`）保持纯文本；`tatum --help` 也不着色。
+- **配置**：两个二进制共享 `./tatum-theme.jsonc`（独立于 `tatum.jsonc`），
+  `--theme`/`--no-theme`；17 个角色，值为 SGR 参数（只允许 `[0-9;]`）。
+- **判定**：默认 `auto`，stdout/stderr 分别判；`NO_COLOR`、
+  `CLICOLOR_FORCE`、`TERM=dumb`、isatty、Windows VT 依次决定；
+  `--color=always|never` 可覆盖。关闭时输出与今天逐字节相同。
+- **实现取向**：`src/theme.{c,h}` 进 `tatum_core`（角色/SGR/扁平 JSONC/
+  显示级分类器/VT）；`diag.c` 抽 `diag_render_default()` 让纯文本与
+  着色共用格式，`tatum` 经 `TatumOptions.diag_sink` 注入；`U` 与
+  `--disasm` 的颜色关闭仍走 `print_row` 快路径，开启才用新增的
+  `lang_disasm_format_row()` 四段；寄存器/助记符判定复用 `REGS` 与
+  `insns.dat`，不建第二份表。
+- **明确不做**：实时输入高亮（终端 echo）、数据输出着色、第三方库、
+  背景色探测、主题预设。
+- **新码**：`DB009`（dbg 主题配置错误）、`DB010`（dbg 降级 warning）、
+  `CL024`（tatum 降级 warning）；tatum 主题文件错误复用 `CL012`/`CL013`。
+- **文档与门禁**：新增 ADR-0103（0.1，Accepted）与
+  `TC-142-dbg-color-theme.md`（Draft → Confirmed）；ADR 索引 1.16；
+  状态 2.17（新增「最近完成」105）；`check_docs` 158 份 / 3101 ID 引用 /
+  103 ADR，其余门禁未受影响。
+- **下一步**：按卡内红阶段先写 `--color=always` 与主题解析断言，再实现；
+  本轮**未改任何代码**。
+

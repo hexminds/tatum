@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.16
+version: 2.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -510,6 +510,13 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+105. **2026-11-27 终端配色设计立项（ADR-0103 / TC-142，待实施）**：
+     用户确认四项范围——主题文件独立于 `tatum.jsonc`、默认 `auto`、
+     17 个角色、`tatum` 批处理同步上色。新增共享 `tatum-theme.jsonc` 与
+     `src/theme.{c,h}`；`tatum` 只给诊断与 `--disasm` 上色，数据类输出保持
+     纯文本；`--disasm` 颜色关闭仍走 `print_row` 快路径；Windows 走 VT
+     启用并支持降级。ADR-0103 转 `Accepted`、TC-142 转 `Confirmed`，
+     尚未写实现代码。
 104. **2026-11-27 消费者兼容性修复落地（TC-140/141 / ADR-0102）**：
      ELF 的 `.debug_aranges` 由 `high_pc` 写常量起手，实施中发现 32 位
      表头同样要补到 16 字节才满足「项大小整数倍」，一并修掉（旧产物
@@ -3119,7 +3126,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1602、`test_diag` 133、`test_config` 300 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 157 份（`check_docs.py` 实测）；3084 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 102 条（另有 1 份模板） |
+| 受控文档 | 158 份（`check_docs.py` 实测）；3101 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 103 条（另有 1 份模板） |
 | 诊断错误码 | **492** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **805/805（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 102 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
