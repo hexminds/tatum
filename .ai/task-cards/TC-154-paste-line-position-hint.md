@@ -133,21 +133,23 @@ related_inv: [INV-01]
       `build/tests/unit/Debug/test_lineedit.exe` 报 `7 of 242 checks failed`
 - [x] 绿阶段：实现后相关测试全绿 —— `test_lineedit` **242 checks passed**
       （220 → 242）；`test_theme` **162 checks passed**（`ROLE_COUNT` 17→18）
-- [ ] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证（Debug/Release 全量
-      CTest + 三道文档门禁）
-- [ ] 生成物：本卡不涉生成物
-- [ ] 受控文档按本卡仅一轮 `+0.1` 升版
-- [ ] 提交信息含 type 前缀与 TC/ADR 锚点
-- [ ] 无新增编译警告
-- [ ] 真终端回执（Windows Terminal 与 conhost 各粘 3 行：灰色 `1/3` 出现在
-      地址之后、提交后递增、最后一行后消失）
+- [x] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证（Debug/Release 全量
+      CTest + 三道文档门禁）—— 各 **283/283**；门禁绿
+- [x] 生成物：本卡不涉生成物
+- [x] 受控文档按本卡仅一轮 `+0.1` 升版（落地轮与回执轮各一次）
+- [x] 提交信息含 type 前缀与 TC/ADR 锚点
+- [x] 无新增编译警告（Release 仅既有的 `preproc.c:2944` C4090、
+      `test_diag.c:221` C4456）
+- [x] 真终端回执（Windows Terminal 与 conhost 各粘 3 行：灰色 `1/3` 出现在
+      地址之后、提交后递增、最后一行后消失）—— 2026-11-29T00:20 用户回执
+      「工作正常」，两种终端均含 D7 的「已提交行不残留序号」
 
 ## 需要同步的文档
 
-- [ ] `docs/adr/0110-*.md`（Accepted + 实施结论）
-- [ ] `docs/adr/README.md`（索引状态与影响范围）
-- [ ] `docs/reference/tatum-dbg.md` §9（排队提示与主题键 `hint`）
-- [ ] `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
+- [x] `docs/adr/0110-*.md`（Accepted + 实施结论）
+- [x] `docs/adr/README.md`（索引状态与影响范围）
+- [x] `docs/reference/tatum-dbg.md` §9（排队提示与主题键 `hint`）
+- [x] `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 
 ## 实际改动 / 偏离项（完成后填写）
 
@@ -181,6 +183,9 @@ related_inv: [INV-01]
 ——已提交的行不该带提示。ADR-0110 §D7 记录，`pend_flush()` 的清零点相应
 调整（只清 `pend_total`）。
 
-**未解决**：真终端回执（Windows Terminal 与 conhost 各粘 3 行，看灰色 `1/3`
-是否出现在地址之后、提交后递增、最后一行后消失，以及**已提交行不残留序号**）。
+**真终端回执（2026-11-29T00:20，用户「工作正常」）**：Windows Terminal 与老
+conhost 各粘 3 行，灰色 `1/3` 出现在地址之后、三次 `Enter` 逐行递增到 `3/3`、
+末行提交后消失，**已提交行不残留序号**（D7 生效）。本卡验收项全部勾选；仍有意的
+空白是未验的两个边界（粘贴含空行、`Ctrl-C` 丢弃剩余行）与 Linux xterm 15
+（待环境），不影响本卡收口。
 

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.46
+version: 2.47
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -519,10 +519,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
      主循环空转）。新增主题角色 `hint`（默认 `90`），追加在枚举末尾，
      既有角色数值与旧主题文件不受影响。红阶段空渲染 `7 of 242 checks
      failed`；绿阶段 `test_lineedit` **242**（220 → 242）、`test_theme`
-     **162**。Debug/Release 全量 CTest 各 **283/283**；真终端回执待补。
+     **162**。Debug/Release 全量 CTest 各 **283/283**；三道门禁全绿。
      首轮实测后补 **D7**：提交 / `Ctrl-C` / EOF 时先把这一行重绘成无提示的
      样子再换行，已提交的行里不留序号（用户回执「回车以后，清掉前面的
-     `1/3`」）。
+     `1/3`」）；D7 落地后真终端回执「工作正常」
+     （2026-11-29T00:20 用户确认：Windows Terminal 与老 conhost 上 3 行
+     粘贴的灰色 `1/3`→`2/3`→`3/3` 逐行递增、提交后不残留、末行后消失）。
 
 124. **2026-11-28 多行粘贴按行排队（TC-153 / ADR-0109）**：粘贴内的换行
      从「落成空格」改为**行边界**，`\r\n`/`\n\r` 合并、`\r\r` 计两个边界；
@@ -3289,7 +3291,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，Tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
 | NASM 方言未支持项 | `%pragma`，`..gotoff`/`..got`/`..plt`/`..sym` 一族 `wrt` 修饰，对象格式 ELF bind/visibility 与 Mach-O `private_extern`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 为登记偏离；对象格式 `global sym:type` 已由 TC-125、`wrt ..gotpc` 已由 TC-126、`-O` 已由 TC-127 落地（GOTPC 的窄字段按 ADR-0090 D6 有意拒收，`-O0`/`-O1` 按 ADR-0091 D2 拒收）；`db`/`dw` 浮点中点值已由 TC-124 对齐；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | **已修（TC-131 / ADR-0095，TC-133 / ADR-0097，TC-134 / ADR-0098）**：diag 出口加线程局部位置重映射钩子、位置表前移到 parse 之前，`AS…`/`PA…`/`EX…` 全报源坐标；`LX001`–`LX004` 由 lex 前静默试扫早表补齐；NASM 的宏定义处附注由 `PP105` + `%line #def` 后缀补齐（只多行宏，外层→内层） | 结案，不再作为待做项 |
-| `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal "正常变色" → TC-144 后"工作正常"；2026-11-28 Windows pwsh 再次回执有颜色）：raw 生效、边敲边变色、Tab 制表位推进。2026-11-28 回执定位 **BUG-027**（折行重绘旧行残留、屏幕重复显示）已由 TC-150 修复（机器侧 `test_lineedit` 当时 115 项全绿、现 220 项，真终端同序列复测通过、无残影）；**BUG-028**（Windows `ReadConsoleInputW` 无括号粘贴标记，3 行粘贴逐行提交）的输入通道已由 TC-152 / ADR-0108 换成 VT 字节流：支持 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端修好；收到标记后多行粘贴按行排队（TC-153 / ADR-0109），第一行进缓冲、其余逐条按 `Enter` 提交。拒绝该标志的终端按平台限制保留逐行提交。另有清单第 10 项 `--theme -` 命令勘误、第 9 项已澄清（Windows cooked 模式由 conhost 提供行编辑与历史，`↑`/`↓` 翻历史是控制台行为，非本程序 raw 历史）；第 1 项 `mov` 蓝色符合默认 `1;94`，非回归。**仍空**：老 conhost 的 VT 可用分支已回执（`error` 红、`AS024` 灰、无 warning），VT 失败分支已由只读 `CONOUT$` 探针确定性覆盖（`CL024`/`DB010`）；清单 2/5/7/8（行编辑按键、历史、Ctrl-C/Ctrl-Z、退出后回显）与 11–13（批处理着色、`--color=never` 无 ESC、错误格式）均已逐条回执通过；清单 3（中文宽字符 Del）已回执通过；Linux xterm 15 仍未跑 | BUG-027 人工项已收口（终端版本未提供，沿用 Windows pwsh 环境）；第 9 项按平台差异收口、不改代码；BUG-028 的输入通道已按 ADR-0108 改走 VT 字节流（失败回退 native 路径、不引入按键计时猜测），Windows Terminal 与老 conhost 的 3 行粘贴均已回执通过（2026-11-28T23:17 与 23:22；TC-153 后为第一行进缓冲、三次 `Enter` 逐行原样汇编，**conhost 也接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`**，原先「conhost 只能逐行提交」的判断作废），仅 xterm 待补；清单 1–14 均已覆盖，仅剩 Linux xterm 15 待环境；终端残留「无回显」处置见 `09-operations.md` §3 |
+| `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal "正常变色" → TC-144 后"工作正常"；2026-11-28 Windows pwsh 再次回执有颜色）：raw 生效、边敲边变色、Tab 制表位推进。2026-11-28 回执定位 **BUG-027**（折行重绘旧行残留、屏幕重复显示）已由 TC-150 修复（机器侧 `test_lineedit` 当时 115 项全绿、现 220 项，真终端同序列复测通过、无残影）；**BUG-028**（Windows `ReadConsoleInputW` 无括号粘贴标记，3 行粘贴逐行提交）的输入通道已由 TC-152 / ADR-0108 换成 VT 字节流：支持 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端修好；收到标记后多行粘贴按行排队（TC-153 / ADR-0109），第一行进缓冲、其余逐条按 `Enter` 提交。拒绝该标志的终端按平台限制保留逐行提交。另有清单第 10 项 `--theme -` 命令勘误、第 9 项已澄清（Windows cooked 模式由 conhost 提供行编辑与历史，`↑`/`↓` 翻历史是控制台行为，非本程序 raw 历史）；第 1 项 `mov` 蓝色符合默认 `1;94`，非回归。**仍空**：老 conhost 的 VT 可用分支已回执（`error` 红、`AS024` 灰、无 warning），VT 失败分支已由只读 `CONOUT$` 探针确定性覆盖（`CL024`/`DB010`）；清单 2/5/7/8（行编辑按键、历史、Ctrl-C/Ctrl-Z、退出后回显）与 11–13（批处理着色、`--color=never` 无 ESC、错误格式）均已逐条回执通过；清单 3（中文宽字符 Del）已回执通过；Linux xterm 15 仍未跑 | BUG-027 人工项已收口（终端版本未提供，沿用 Windows pwsh 环境）；第 9 项按平台差异收口、不改代码；BUG-028 的输入通道已按 ADR-0108 改走 VT 字节流（失败回退 native 路径、不引入按键计时猜测），Windows Terminal 与老 conhost 的 3 行粘贴均已回执通过（2026-11-28T23:17 与 23:22；TC-153 后为第一行进缓冲、三次 `Enter` 逐行原样汇编，**conhost 也接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`**，原先「conhost 只能逐行提交」的判断作废；TC-154 的行首灰色 `n/total` 提示与 D7 擦除在两者上同样回执「工作正常」，2026-11-29T00:20），仅 xterm 待补；清单 1–14 均已覆盖，仅剩 Linux xterm 15 待环境；终端残留「无回显」处置见 `09-operations.md` §3 |
 | 词法 DFA 计划 4 条 deferred minors | **已清（TC-151，2026-11-28）**：golden 用例补 `//` 行注释；演示器 `EOF` 只由数据产出、多转移标签分行；`syntax-v0.1.md` §2.5 术语改为 Mealy 式。浏览器视觉确认仍为人工项 | 收口 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
 | corpus 不含 `\r` | C 文本模式会把 CRLF 翻译为 LF | 文档已注明 |

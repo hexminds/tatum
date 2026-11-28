@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.232
+version: 0.233
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -9871,6 +9871,11 @@ C4456）都是既有的，本轮未碰这两处。
 单测仍 `test_lineedit` 242 / `test_theme` 162（`le_read_line` 不在单测覆盖内，
 这条靠真终端验）；Debug/Release 各 283/283；三道门禁绿。
 
+### 真终端回执（2026-11-29T00:20）
 
-
-
+D7 落地后用户在 **Windows Terminal 与老 conhost** 上各粘 3 行，回执「工作正常」：
+行首灰色 `1/3` 出现在地址之后，三次 `Enter` 逐行递增到 `3/3`，最后一行提交后
+提示消失，**已提交的历史行不残留序号**。TC-154 的真终端项至此收口，卡保持
+`Confirmed`；仍有意的空白是「粘贴含空行」「`Ctrl-C` 丢弃剩余行」两个边界与
+Linux xterm 15（后者待环境）。提示宽度计入起点列的副作用也在真终端上复核：
+折行与 `↑` 回填都不带序号，与单测期望一致。
