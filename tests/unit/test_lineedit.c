@@ -708,27 +708,79 @@ static void paste_drops_blank_lines(void) {
     le_free(&st);
 }
 
-static void paste_queue_cap_falls_back_to_space(void) {
+static void paste_queue_cap_drops_rest_keeps_order(void) {
+    LeState    st;
+    char       buf[32];
+    char       out[256];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+    for (int i = 0; i < LE_PEND_MAX; i++) {
+        type_text(&st, "x");
+        le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    }
+    CHECK(le_pending_count(&st) == LE_PEND_MAX);
+    CHECK(st.pend_total == LE_PEND_MAX);
+    CHECK(le_pending_take_dropped(&st) == 0);
+
+    /* 队满：这一行**整行丢弃**，不再退回「落空格合并」（ADR-0111 D1、
+     * BUG-030——旧行为把后半截连成一行、还抢在已排队的行前面提交）。 */
+    type_text(&st, "y");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "");
+    CHECK(le_pending_count(&st) == LE_PEND_MAX);
+
+    /* 饱和之后每一行都丢，缓冲区保持为空。 */
+    type_text(&st, "z");
+    type_text(&st, "w");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "");
+    CHECK(le_pending_take_dropped(&st) == 2);
+    CHECK(le_pending_take_dropped(&st) == 0); /* 读后清零 */
+
+    /* `PASTE_END` 一律回填队首（D2）：用户眼前是第 1 行，不是合并出来的
+     * 尾段；提交顺序与粘贴顺序一致。 */
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "x");
+    CHECK(st.pend_shown == 1);
+    CHECK(st.pend_total == LE_PEND_MAX);
+    CHECK(le_pending_count(&st) == LE_PEND_MAX - 1);
+
+    /* 提示分母停在 256，序号从 1 起：`1/256 ` 占 6 列，光标落在第 8 列。 */
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r1/256 x\x1b[K\r\x1b[7C");
+
+    le_free(&st);
+}
+
+static void paste_queue_dropped_cleared_by_cancel(void) {
     LeState st;
-    char    buf[32];
 
     le_init(&st, 64);
     for (int i = 0; i < LE_PEND_MAX; i++) {
         type_text(&st, "x");
         le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
     }
-    CHECK(le_pending_count(&st) == LE_PEND_MAX);
-
-    /* 队满：后续换行退回旧行为（落空格），内容不丢、行不再切分。 */
     type_text(&st, "y");
     le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
-    text_of(&st, buf, sizeof buf);
-    CHECK_STR(buf, "y ");
-    CHECK(le_pending_count(&st) == LE_PEND_MAX);
+    CHECK(le_apply(&st, key(LE_KEY_CTRL_C), NULL) == LE_EVENT_CANCEL);
+    CHECK(le_pending_take_dropped(&st) == 0); /* D4：取消不再报丢弃 */
+    CHECK(le_pending_count(&st) == 0);
 
-    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
-    text_of(&st, buf, sizeof buf);
-    CHECK_STR(buf, "y "); /* 队满时不做队首回填，避免打乱顺序 */
+    /* EOF 出口同理。 */
+    for (int i = 0; i < LE_PEND_MAX; i++) {
+        type_text(&st, "x");
+        le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    }
+    type_text(&st, "y");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    CHECK(le_apply(&st, key(LE_KEY_EOF), NULL) == LE_EVENT_EOF);
+    CHECK(le_pending_take_dropped(&st) == 0);
 
     le_free(&st);
 }
@@ -965,7 +1017,8 @@ static void run_tests(void) {
     stream_utf8_two_three_four_bytes();
     paste_queue_and_prefill();
     paste_drops_blank_lines();
-    paste_queue_cap_falls_back_to_space();
+    paste_queue_cap_drops_rest_keeps_order();
+    paste_queue_dropped_cleared_by_cancel();
     cancel_and_eof_flush_queue();
     render_hint_counts_and_clears();
     render_hint_absent_for_single_line();
