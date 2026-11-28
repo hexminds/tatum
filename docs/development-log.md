@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.226
+version: 0.227
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9709,3 +9709,43 @@ TC-143 卡主表与回执表已回填；状态快照新增完成条目 120。清
 283/283，属环境瞬态写盘失败（与 `09-operations.md` §3 的 Windows
 句柄/临时文件现象同类），不改代码。两配置构建零 warning；
 `docs/test-cases.md` 重新生成逐字节一致。
+
+## 2026-11-28T22:26:00+08:00 Windows raw 输入改走 VT 字节流（TC-152 / ADR-0108）
+
+BUG-028 的实质修复：Windows 侧不再只用 `ReadConsoleInputW` 读键事件，
+而是在输入句柄上再试 `ENABLE_VIRTUAL_TERMINAL_INPUT`，成功则改读
+`ReadFile(CONIN$)` 的 VT 字节流，与 POSIX 共用**一份**字节级解析器
+（`le_read_key_stream()`，含 `ESC_TABLE`、括号粘贴、UTF-8 解码、ASCII
+控制键与回填队列）。设置失败的终端退回原 native 路径，现象按平台限制
+保留——不是「设了标志就好」，标记只在 VT 字节流里存在。
+
+- 红阶段：先写字节流注入用例（`ESC[200~…\r\n…ESC[201~\r` 断言粘贴内
+  `\r`/`\n` 落字符、退出后同一个 `\r` 恢复 `ENTER`；外加减/方向键与
+  中文控制流混排），实现对空桩时报 `45 of 160 checks failed`。
+- 绿阶段：`test_lineedit` **170 checks passed**（160 → 170，新增三档
+  UTF-8 用例）。
+- **过程中查出一条老缺陷并修掉（BUG-029）**：UTF-8 组装先按首字节左移、
+  循环里每个续字节又左移 6 位，整串多移一个位宽——`中` 0x4E2D 解成
+  0x4000E2D，POSIX 上非 ASCII 输入一直落成 4 字节非法 UTF-8。首字节
+  改为只取有效位；新用例用 é / 中 / 😀 三档断言码点。ADR-0108 §3.2 原
+  写「POSIX 行为逐字节不变」，实际按此偏离，记在 §9.2。
+- 另外两处实现取舍：Windows 的 `Ctrl-Z` 在共享解析器里按
+  `#if defined(_WIN32)` 保留为 `LE_KEY_EOF`（native 路径 ADR-0104 D8 的
+  习惯，POSIX 不变）；`ReadFile` 失败一律返回 −1 走 EOF 出口，不把读
+  失败当空行提交，`ERROR_OPERATION_ABORTED` 也不循环重试。
+
+验证：Debug/Release 全量 CTest 各 **283/283**，单测与 golden 全部通过；
+三道门禁全绿（`check_docs` 163 docs / 3330 ID 引用、`gen_test_docs
+--check` 284 注册用例、`doc_version --check`）。受控文档一轮 `+0.1`：
+REF-DBG 0.12→0.13、OPS 0.33→0.34、状态 2.40→2.41、ADR 0.1→0.2、
+ADR 索引 1.26→1.27。
+
+两个环境坑：①`build/bin/Debug/tatum-dbg.exe` 被 16:56 那次真终端验证
+留下的会话占着，链接报 `LNK1168`（错误 32），结束进程后正常；②清库
+重建时 `tatum_core.lib` 报 `LNK1235`（损坏的 COFF 符号表），按
+`09-operations.md` §3 删 lib 与该目录 `*.obj` 后恢复。清库重编还暴露
+一条**陈旧的** `C4090`（`src/preproc.c` 2944，`macro_defined()` 的
+`const PP *` 传给 `macro_resolve(PP *)`），与本卡无关、未改（不在白名单）。
+
+真终端矩阵仍为空：Windows Terminal 与老 conhost 各需一次 3 行粘贴回执，
+外加 TC-143 清单 2/3/5/7/8 复跑。**回执到齐前不宣称 BUG-028 已修。**

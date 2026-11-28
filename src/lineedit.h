@@ -134,6 +134,16 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
  * 平台层
  * ================================================================ */
 
+/* 字节流解析器（ADR-0108）：POSIX 的 `read()` 与 Windows 的 VT
+ * `ReadFile()` 共用同一份 ESC/UTF-8/括号粘贴判据，不再写第二份。
+ * `reader` 返回 1 = 读到一个字节、0 = EOF、-1 = 读错误。 */
+typedef int (*LeByteReader)(void *ctx, unsigned char *out);
+/* 清空解析器状态（粘贴标记、ESC 半成品、UTF-8 半成品、回填队列）。
+ * 切换终端模式或单测注入新流时调用。 */
+void le_input_reset(void);
+/* 从字节流读出一个归一后的键；返回值同 `le_read_key`。 */
+int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx);
+
 /* 把 stdin/stdout 切到 raw 模式并开启括号粘贴。失败返回 false，
  * 调用方应整条退回行模式。成功时会注册 `atexit` 兜底还原。 */
 bool le_term_init(void);

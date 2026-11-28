@@ -564,6 +564,91 @@ static void render_plain_when_color_off_on_wrap(void) {
     le_free(&st);
 }
 
+/* ---- 共享字节流解析器（ADR-0108 / TC-152） ---- */
+
+typedef struct {
+    const unsigned char *data;
+    size_t len;
+    size_t pos;
+} ByteStream;
+
+static int stream_reader(void *ctx, unsigned char *out) {
+    ByteStream *s = (ByteStream *)ctx;
+    if (s->pos >= s->len) {
+        return 0;
+    }
+    *out = s->data[s->pos++];
+    return 1;
+}
+
+static LeKey next_stream_key(ByteStream *s) {
+    LeKey k;
+    k.kind = LE_KEY_UNKNOWN;
+    k.cp = 0;
+    CHECK(le_read_key_stream(&k, stream_reader, s) == 1);
+    return k;
+}
+
+static void expect_key(ByteStream *s, LeKeyKind kind, uint32_t cp) {
+    LeKey k = next_stream_key(s);
+    CHECK(k.kind == kind);
+    if (kind == LE_KEY_CHAR) {
+        CHECK_I64(k.cp, cp);
+    }
+}
+
+static void stream_bracketed_paste_keeps_lines(void) {
+    static const unsigned char in[] =
+        "\x1b[200~db 1\r\ndb 2\x1b[201~\r";
+    ByteStream s = { in, sizeof in - 1, 0 };
+    LeKey      k;
+
+    le_input_reset();
+    expect_key(&s, LE_KEY_CHAR, 'd');
+    expect_key(&s, LE_KEY_CHAR, 'b');
+    expect_key(&s, LE_KEY_CHAR, ' ');
+    expect_key(&s, LE_KEY_CHAR, '1');
+    /* 粘贴内的 CR/LF 是字符（编辑器核心把控制符落成空格），不是提交。 */
+    expect_key(&s, LE_KEY_CHAR, '\r');
+    expect_key(&s, LE_KEY_CHAR, '\n');
+    expect_key(&s, LE_KEY_CHAR, 'd');
+    expect_key(&s, LE_KEY_CHAR, 'b');
+    expect_key(&s, LE_KEY_CHAR, ' ');
+    expect_key(&s, LE_KEY_CHAR, '2');
+    /* 退出粘贴后，同一个 CR 恢复成 ENTER。 */
+    expect_key(&s, LE_KEY_ENTER, 0);
+    CHECK(le_read_key_stream(&k, stream_reader, &s) == 0);
+}
+
+static void stream_esc_utf8_and_ctrl_shared(void) {
+    static const unsigned char in[] =
+        "\x1b[A\x1b[H\x1b[3~\xe4\xb8\xad\x01";
+    ByteStream s = { in, sizeof in - 1, 0 };
+    LeKey      k;
+
+    le_input_reset();
+    expect_key(&s, LE_KEY_UP, 0);
+    expect_key(&s, LE_KEY_HOME, 0);
+    expect_key(&s, LE_KEY_DELETE, 0);
+    expect_key(&s, LE_KEY_CHAR, 0x4E2D); /* 中 */
+    expect_key(&s, LE_KEY_CTRL_A, 0);
+    CHECK(le_read_key_stream(&k, stream_reader, &s) == 0);
+}
+
+static void stream_utf8_two_three_four_bytes(void) {
+    /* é = C3 A9、中 = E4 B8 AD、😀 = F0 9F 98 80：三档宽度都要还原成原码点
+     * （BUG-029：旧实现每个码点都多移了 6 位）。 */
+    static const unsigned char in[] = "\xc3\xa9\xe4\xb8\xad\xf0\x9f\x98\x80";
+    ByteStream s = { in, sizeof in - 1, 0 };
+    LeKey      k;
+
+    le_input_reset();
+    expect_key(&s, LE_KEY_CHAR, 0xE9);
+    expect_key(&s, LE_KEY_CHAR, 0x4E2D);
+    expect_key(&s, LE_KEY_CHAR, 0x1F600);
+    CHECK(le_read_key_stream(&k, stream_reader, &s) == 0);
+}
+
 static void run_tests(void) {
     history_basics();
     width_table();
@@ -584,6 +669,9 @@ static void run_tests(void) {
     render_colors_the_line();
     render_colors_command_word();
     render_plain_when_color_off_on_wrap();
+    stream_bracketed_paste_keeps_lines();
+    stream_esc_utf8_and_ctrl_shared();
+    stream_utf8_two_three_four_bytes();
 }
 
 TEST_MAIN()

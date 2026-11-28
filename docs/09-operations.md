@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -266,7 +266,8 @@ cmake --build build-ubsan-report --target ubsan_probe
 | 后台跑 `ctest` 整个挂住，某 `tatum` 进程 CPU 0、十几分钟无输出 | `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，后台管道不回 EOF | 后台/非交互跑必须重定向：`ctest ... < /dev/null` |
 | 退出 `tatum-dbg` 之后 shell 里**敲字不回显**、换行也不正常 | 交互式前端在终端里会关掉行规程（`ICANON`/`ECHO`，Windows 是 `ENABLE_LINE_INPUT`/`ENABLE_ECHO_INPUT`）来自己做行编辑与实时高亮（ADR-0104）。正常退出、`Ctrl-D`、读错误三条路径都会还原终端并 `atexit` 兜底，所以这条只应出现在进程被强杀（任务管理器、崩溃、断开的 SSH）时 | POSIX 敲 `stty sane`，Windows 敲 `reset`（或关掉这个终端窗口重开）。判断是不是它：`stty -a` 里 `icanon`/`echo` 前有 `-`。**不要**因此把交互式前端退回行模式——那是 `--color=never` 之外的第二个判据，ADR-0104 D1 已否决 |
 | 终端里 `tatum` / `tatum-dbg` 的输出**没有颜色**（或重定向后日志里出现 `ESC` 转义） | 颜色默认 `auto`：按 stdout/stderr **分别**判定——不是终端、`NO_COLOR` 非空、`TERM=dumb`、Windows 控制台未启用 VT 都会关闭；反过来 `--color=always` 与 `CLICOLOR_FORCE` 会让管道里也带 SGR | 先 `--color=always` 确认配色本身生效；再查 `NO_COLOR` / `CLICOLOR_FORCE` / `TERM` 三个环境变量。Windows 上若看到 `warning[CL024]`（`tatum`）或 `warning[DB010]`（`tatum-dbg`），说明控制台拒绝 `ENABLE_VIRTUAL_TERMINAL_PROCESSING`（老 conhost），只能换终端或保持单色。主题文件写错是 `error[CL013]` / `error[DB009]`（带 `文件:行号`），不是这一条 |
-| 终端里手输的中文或含中文的输出（清单注解 `; 占 N 字节`、`tatum-dbg` 的源码回显）显示成乱码，`中` 变成 `涓` 一类 | 程序内部一律 UTF-8 字节；中文 Windows 的控制台代码页默认 **936（GBK）**，同一串字节按 GBK 解释就成了乱码。输入侧没有问题：raw 模式读 `ReadConsoleInputW`，拿到的是 UTF-16 码元，与代码页无关——乱码只出在**回显的解码**这一步 | `tatum` / `tatum-dbg` 启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页切到 65001，退出时 `atexit` 恢复（TC-147）。仍乱码时按序排查：① `chcp` 看当前是不是 936；② 进程是否被强杀（强杀不会恢复，重开终端即可）；③ 只看重定向出来的文件时用 UTF-8 打开，别用 GBK 编辑器——那些字节本来就是 UTF-8 |
+| 终端里手输的中文或含中文的输出（清单注解 `; 占 N 字节`、`tatum-dbg` 的源码回显）显示成乱码，`中` 变成 `涓` 一类 | 程序内部一律 UTF-8 字节；中文 Windows 的控制台代码页默认 **936（GBK）**，同一串字节按 GBK 解释就成了乱码。输入侧现在有两路：VT 字节路径按控制台的**输入**代码页交付字节（同一次启动切换把它定在 65001，所以到手就是 UTF-8），native 键事件路径读 `ReadConsoleInputW` 的 UTF-16 码元、与代码页无关——乱码只出在**回显的解码**这一步 | `tatum` / `tatum-dbg` 启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页切到 65001，退出时 `atexit` 恢复（TC-147）。仍乱码时按序排查：① `chcp` 看当前是不是 936；② 进程是否被强杀（强杀不会恢复，重开终端即可）；③ 只看重定向出来的文件时用 UTF-8 打开，别用 GBK 编辑器——那些字节本来就是 UTF-8 |
+| 往 `tatum-dbg` 里粘贴多行汇编，被**逐行提交**、前几行已经执行 | 括号粘贴标记（`ESC[200~`）只从 VT 输入字节流到达应用（ADR-0108）。Windows 上 `ENABLE_VIRTUAL_TERMINAL_INPUT` 设置失败的终端会退回 `ReadConsoleInputW` 键事件路径，标记根本不到达，换行就是普通 `VK_RETURN`（BUG-028） | 先用 Windows Terminal 等支持 VT 输入的终端；仍逐行提交说明当前终端不支持，只能逐行粘贴，或把代码写成文件用 `tatum -f <fmt> in.asm` 汇编。**没有「粘贴模式」开关**，也不要靠按键计时或剪贴板猜测——那会误判正常快速输入 |
 | `git push` 报 `Recv failure: Connection was reset`，或卡约 80 秒后 TLS EOF | 机器上经 socks/HTTP 代理访问 GitHub 时：① Git for Windows 默认的 schannel 后端在 TLS renegotiation 后可能被对端 reset；② 代理主机写成 `localhost` 时先解析成 `::1`，而代理只监听 IPv4 | **代理属开发者本机配置，不入库**（端口、协议因机器而异）。排查顺序：先 `git config --get-regexp 'proxy|sslBackend'` 确认取值与本机客户端一致；再试 `git -c http.sslBackend=openssl`，正常则写成本仓 repo-local 配置；代理地址用 `127.0.0.1` 避开 `::1`；socks 用 `socks5h` 让 DNS 在代理侧解析。repo-local 配置新克隆不会带过去，需重设 |
 
 登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。

@@ -765,15 +765,192 @@ static EscMatcher g_esc;
 static bool g_paste;
 static Pending g_pend;
 
+/* UTF-8 多字节半成品。放在共享区（ADR-0108）：POSIX 的 `read()` 与
+ * Windows 的 VT `ReadFile()` 走同一份解码，Windows 的 native 代理对
+ * 路径另有自己的 `g_high_surrogate`。 */
+static unsigned char g_u8[4];
+static int            g_u8n;
+static int            g_u8need;
+
+void le_input_reset(void) {
+    g_esc.active = false;
+    g_esc.n = 0;
+    g_paste = false;
+    g_pend.head = 0;
+    g_pend.count = 0;
+    g_u8n = 0;
+    g_u8need = 0;
+}
+
+/* 字节流 → 键的唯一实现（ADR-0108 D2）。判据与历史行为一致：ESC 序列先喂
+ * `esc_feed()`，其次 UTF-8 续字节，再次 ASCII 控制键，最后是非法字节丢弃。
+ * 粘贴期内除 DEL 外一律当字符，换行因此不提交。相对 POSIX 旧实现只动了
+ * UTF-8 码点组装（BUG-029）与 Windows 侧的 Ctrl-Z（见下面的 `case 0x1A`）。 */
+int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
+    for (;;) {
+        if (pending_pop(&g_pend, key)) {
+            return 1;
+        }
+        unsigned char c = 0;
+        int           r = reader(ctx, &c);
+        if (r == 0) {
+            return 0;
+        }
+        if (r < 0) {
+            return -1;
+        }
+        if (g_esc.active) {
+            LeKey     m;
+            EscResult er = esc_feed(&g_esc, (char)c, &m);
+            if (er == ESC_PENDING) {
+                continue;
+            }
+            if (er == ESC_KEY) {
+                *key = m;
+                return 1;
+            }
+            if (er == ESC_PASTE_ON) {
+                g_paste = true;
+                continue;
+            }
+            if (er == ESC_PASTE_OFF) {
+                g_paste = false;
+                continue;
+            }
+            /* 坏序列：丢掉 ESC，把后面已收的字符当普通字符回填。 */
+            g_esc.active = false;
+            for (int i = 0; i < g_esc.n; i++) {
+                pending_push(&g_pend, char_key((uint32_t)g_esc.buf[i]));
+            }
+            continue;
+        }
+        if (c == 0x1B) {
+            esc_start(&g_esc);
+            continue;
+        }
+        if (g_u8n > 0) {
+            g_u8[g_u8n++] = c;
+            if (g_u8n < g_u8need) {
+                continue;
+            }
+            /* 首字节只取有效位、不再移位：下面的循环已经每个续字节移 6 位。
+             * 旧实现多移了一次（2 字节 <<6、3 字节 <<12、4 字节 <<18），
+             * 每个非 ASCII 码点都被放大成越界值（`中` 0x4E2D → 0x4000E2D），
+             * 见 BUG-029。 */
+            uint32_t cp = 0;
+            if (g_u8need == 2) {
+                cp = (uint32_t)g_u8[0] & 0x1Fu;
+            } else if (g_u8need == 3) {
+                cp = (uint32_t)g_u8[0] & 0x0Fu;
+            } else {
+                cp = (uint32_t)g_u8[0] & 0x07u;
+            }
+            for (int i = 1; i < g_u8need; i++) {
+                cp = (cp << 6) | ((uint32_t)g_u8[i] & 0x3Fu);
+            }
+            g_u8n = 0;
+            *key = char_key(cp);
+            return 1;
+        }
+        if (c < 0x80) {
+            if (g_paste) {
+                if (c == 0x7F) {
+                    continue;
+                }
+                *key = char_key((uint32_t)c);
+                return 1;
+            }
+            switch (c) {
+            case 0x01:
+                key->kind = LE_KEY_CTRL_A;
+                break;
+            case 0x02:
+                key->kind = LE_KEY_CTRL_B;
+                break;
+            case 0x03:
+                key->kind = LE_KEY_CTRL_C;
+                break;
+            case 0x04:
+                key->kind = LE_KEY_CTRL_D;
+                break;
+            case 0x05:
+                key->kind = LE_KEY_CTRL_E;
+                break;
+            case 0x0B:
+                key->kind = LE_KEY_CTRL_K;
+                break;
+            case 0x0C:
+                key->kind = LE_KEY_CTRL_L;
+                break;
+            case 0x15:
+                key->kind = LE_KEY_CTRL_U;
+                break;
+            case 0x17:
+                key->kind = LE_KEY_CTRL_W;
+                break;
+            case 0x1A:
+#if defined(_WIN32)
+                /* cmd/pwsh 的习惯：Ctrl-Z 是 EOF（ADR-0104 D8）。native 路径
+                 * 一直这么绑，换成字节流后不能丢——ADR-0108 §5 要求 Ctrl 键
+                 * 口径沿用。 */
+                key->kind = LE_KEY_EOF;
+                break;
+#else
+                continue; /* POSIX 上 Ctrl-Z 不绑动作，保持原样 */
+#endif
+            case 0x0D:
+            case 0x0A:
+                key->kind = LE_KEY_ENTER;
+                break;
+            case 0x09:
+                key->kind = LE_KEY_TAB;
+                break;
+            case 0x08:
+            case 0x7F:
+                key->kind = LE_KEY_BACKSPACE;
+                break;
+            default:
+                if (c >= 0x20) {
+                    *key = char_key((uint32_t)c);
+                    return 1;
+                }
+                continue;
+            }
+            key->cp = 0;
+            return 1;
+        }
+        if ((c & 0xE0) == 0xC0) {
+            g_u8need = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            g_u8need = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            g_u8need = 4;
+        } else {
+            continue; /* 非法首字节：丢弃 */
+        }
+        g_u8[0] = c;
+        g_u8n = 1;
+    }
+}
+
 #if defined(_WIN32)
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 
+/* 旧 SDK 的 wincon.h 没有这个标志（ADR-0108 §3）：值取自
+ * 《SetConsoleMode》文档，硬编码不影响新 SDK。 */
+#ifndef ENABLE_VIRTUAL_TERMINAL_INPUT
+#define ENABLE_VIRTUAL_TERMINAL_INPUT 0x0200
+#endif
+
 static HANDLE g_in;
 static DWORD  g_saved_mode;
 static WCHAR  g_high_surrogate;
+/* VT 字节路径是否启用（ADR-0108 D1）：`le_term_init()` 设置成功才为真，
+ * 为假时退回 native `ReadConsoleInputW`，两条路径不同时读同一个句柄。 */
+static bool g_vt_input;
 
 static int term_cols_now(void) {
     CONSOLE_SCREEN_BUFFER_INFO bi;
@@ -804,11 +981,17 @@ bool le_term_init(void) {
     DWORD mode = g_saved_mode &
                  ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT |
                    ENABLE_PROCESSED_INPUT);
-    if (!SetConsoleMode(g_in, mode)) {
+    /* 括号粘贴只在 VT 输入模式下成立（ADR-0108 §2.3/§2.4）：标记走
+     * 字节流、native 键事件里看不到。能开就开，开不了保持原行为。 */
+    g_vt_input = false;
+    if (SetConsoleMode(g_in, mode | ENABLE_VIRTUAL_TERMINAL_INPUT)) {
+        g_vt_input = true;
+    } else if (!SetConsoleMode(g_in, mode)) {
         return false;
     }
     g_raw = true;
     g_high_surrogate = 0;
+    le_input_reset();
     if (!g_atexit_done) {
         atexit(le_restore);
         g_atexit_done = true;
@@ -828,7 +1011,22 @@ void le_restore(void) {
     g_raw = false;
 }
 
-int le_read_key(LeKey *key) {
+/* CONIN$ 的字节源（ADR-0108 D1）：VT 模式下 `ReadFile` 按输入代码页
+ * 交付字节；`tatum_console_utf8()`（TC-147）已把控制台输入 CP 切到
+ * 65001，因此非 ASCII 到达这里就是 UTF-8 序列，与 POSIX 分支共用同一份
+ * 解码。读失败如实返回 -1，绝不当成空行提交（ADR-0108 §5）。 */
+static int vt_byte_reader(void *ctx, unsigned char *out) {
+    (void)ctx;
+    DWORD got = 0;
+    if (!ReadFile(g_in, out, 1, &got, NULL)) {
+        return -1;
+    }
+    return got > 0 ? 1 : 0;
+}
+
+/* native 回退路径（不支持 VT 输入的终端）：`ReadConsoleInputW` 的键事件。
+ * 这条路径拿不到括号粘贴标记，BUG-028 的多行粘贴现象在此如实保留。 */
+static int read_key_native(LeKey *key) {
     INPUT_RECORD rec;
     DWORD        got = 0;
 
@@ -1005,6 +1203,13 @@ int le_read_key(LeKey *key) {
     }
 }
 
+int le_read_key(LeKey *key) {
+    if (g_vt_input) {
+        return le_read_key_stream(key, vt_byte_reader, NULL);
+    }
+    return read_key_native(key);
+}
+
 #else /* POSIX */
 
 #include <errno.h>
@@ -1013,9 +1218,6 @@ int le_read_key(LeKey *key) {
 #include <unistd.h>
 
 static struct termios g_saved_term;
-static unsigned char  g_u8[4];
-static int            g_u8n;
-static int            g_u8need;
 
 static int term_cols_now(void) {
     struct winsize ws;
@@ -1047,7 +1249,7 @@ bool le_term_init(void) {
         return false;
     }
     g_raw = true;
-    g_u8n = 0;
+    le_input_reset();
     if (!g_atexit_done) {
         atexit(le_restore);
         g_atexit_done = true;
@@ -1067,140 +1269,26 @@ void le_restore(void) {
     g_raw = false;
 }
 
-int le_read_key(LeKey *key) {
+/* stdin 的字节源：把 EINTR 当重试，其余错误如实上报（ADR-0108 D2）。 */
+static int stdin_byte_reader(void *ctx, unsigned char *out) {
+    (void)ctx;
     for (;;) {
-        if (pending_pop(&g_pend, key)) {
+        ssize_t got = read(STDIN_FILENO, out, 1);
+        if (got == 1) {
             return 1;
         }
-        unsigned char c = 0;
-        ssize_t       got = read(STDIN_FILENO, &c, 1);
         if (got == 0) {
             return 0;
         }
-        if (got < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return -1;
-        }
-        if (g_esc.active) {
-            LeKey     m;
-            EscResult r = esc_feed(&g_esc, (char)c, &m);
-            if (r == ESC_PENDING) {
-                continue;
-            }
-            if (r == ESC_KEY) {
-                *key = m;
-                return 1;
-            }
-            if (r == ESC_PASTE_ON) {
-                g_paste = true;
-                continue;
-            }
-            if (r == ESC_PASTE_OFF) {
-                g_paste = false;
-                continue;
-            }
-            /* 坏序列：丢掉 ESC，把后面已收的字符当普通字符回填。 */
-            g_esc.active = false;
-            for (int i = 0; i < g_esc.n; i++) {
-                pending_push(&g_pend, char_key((uint32_t)g_esc.buf[i]));
-            }
+        if (errno == EINTR) {
             continue;
         }
-        if (c == 0x1B) {
-            esc_start(&g_esc);
-            continue;
-        }
-        if (g_u8n > 0) {
-            g_u8[g_u8n++] = c;
-            if (g_u8n < g_u8need) {
-                continue;
-            }
-            uint32_t cp = 0;
-            if (g_u8need == 2) {
-                cp = ((uint32_t)g_u8[0] & 0x1Fu) << 6;
-            } else if (g_u8need == 3) {
-                cp = ((uint32_t)g_u8[0] & 0x0Fu) << 12;
-            } else {
-                cp = ((uint32_t)g_u8[0] & 0x07u) << 18;
-            }
-            for (int i = 1; i < g_u8need; i++) {
-                cp = (cp << 6) | ((uint32_t)g_u8[i] & 0x3Fu);
-            }
-            g_u8n = 0;
-            *key = char_key(cp);
-            return 1;
-        }
-        if (c < 0x80) {
-            if (g_paste) {
-                if (c == 0x7F) {
-                    continue;
-                }
-                *key = char_key((uint32_t)c);
-                return 1;
-            }
-            switch (c) {
-            case 0x01:
-                key->kind = LE_KEY_CTRL_A;
-                break;
-            case 0x02:
-                key->kind = LE_KEY_CTRL_B;
-                break;
-            case 0x03:
-                key->kind = LE_KEY_CTRL_C;
-                break;
-            case 0x04:
-                key->kind = LE_KEY_CTRL_D;
-                break;
-            case 0x05:
-                key->kind = LE_KEY_CTRL_E;
-                break;
-            case 0x0B:
-                key->kind = LE_KEY_CTRL_K;
-                break;
-            case 0x0C:
-                key->kind = LE_KEY_CTRL_L;
-                break;
-            case 0x15:
-                key->kind = LE_KEY_CTRL_U;
-                break;
-            case 0x17:
-                key->kind = LE_KEY_CTRL_W;
-                break;
-            case 0x0D:
-            case 0x0A:
-                key->kind = LE_KEY_ENTER;
-                break;
-            case 0x09:
-                key->kind = LE_KEY_TAB;
-                break;
-            case 0x08:
-            case 0x7F:
-                key->kind = LE_KEY_BACKSPACE;
-                break;
-            default:
-                if (c >= 0x20) {
-                    *key = char_key((uint32_t)c);
-                    return 1;
-                }
-                continue;
-            }
-            key->cp = 0;
-            return 1;
-        }
-        if ((c & 0xE0) == 0xC0) {
-            g_u8need = 2;
-        } else if ((c & 0xF0) == 0xE0) {
-            g_u8need = 3;
-        } else if ((c & 0xF8) == 0xF0) {
-            g_u8need = 4;
-        } else {
-            continue; /* 非法首字节：丢弃 */
-        }
-        g_u8[0] = c;
-        g_u8n = 1;
+        return -1;
     }
+}
+
+int le_read_key(LeKey *key) {
+    return le_read_key_stream(key, stdin_byte_reader, NULL);
 }
 
 #endif

@@ -2,7 +2,7 @@
 card_id: TC-152
 title: Windows raw 输入改用 VT 字节流以支持括号粘贴（BUG-028）
 level: L2
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-11-28
 related_adr: [ADR-0108]
@@ -91,24 +91,57 @@ related_inv: [INV-01, INV-05]
 
 ## 执行清单
 
-- [ ] ADR-0108 由用户确认升为 `Accepted`
-- [ ] 本卡由用户确认升为 `Confirmed`
-- [ ] 红阶段：写测试并看到失败（记录命令 + 失败数）
-- [ ] 绿阶段：实现后相关测试全绿（记录命令 + 通过数）
-- [ ] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证
+- [x] ADR-0108 由用户确认升为 `Accepted`
+- [x] 本卡由用户确认升为 `Confirmed`
+- [x] 红阶段：写测试并看到失败 —— 空桩下 `45 of 160 checks failed`
+      （`bash tools/build.sh -c debug -t test_lineedit` +
+      `build/tests/unit/Debug/test_lineedit.exe`，日志 `temp/build152-red.log`）
+- [x] 绿阶段：`170 checks passed`（含新增的括号粘贴与三档 UTF-8 用例）
+- [x] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证 —— Debug / Release
+      全量 CTest 各 **283/283**（`temp/ctest152-dbg2.log`、
+      `temp/ctest152-rel.log`），三道门禁全绿（`check_docs` 163 docs /
+      3330 ID 引用、`gen_test_docs --check` 284 用例、`doc_version --check`）
 - [ ] 真终端矩阵逐项回执；无回执不宣称 BUG-028 已修
-- [ ] 生成物：本卡不涉生成物
-- [ ] 受控文档按本卡仅一轮 `+0.1` 升版
+- [x] 生成物：本卡不涉生成物
+- [x] 受控文档按本卡仅一轮 `+0.1` 升版（REF-DBG 0.12→0.13、OPS 0.33→0.34）
 - [ ] 提交信息含 type 前缀与 TC/ADR/BUG 锚点
 
 ## 需要同步的文档
 
-- [ ] `docs/adr/0108-*.md`（Accepted + 实施结论）
-- [ ] `docs/adr/README.md`（索引状态）
-- [ ] `docs/reference/tatum-dbg.md`、`docs/09-operations.md`
-- [ ] `.ai/bug-log.md`、`docs/development-status.md`、
-      `docs/development-log.md`、`.ai/sessions/`
+- [x] `docs/adr/0108-*.md`（Accepted + 实施结论 §9）
+- [x] `docs/adr/README.md`（索引状态）
+- [x] `docs/reference/tatum-dbg.md`、`docs/09-operations.md`
+- [x] `.ai/bug-log.md`（BUG-028 修复/验证、新登记 BUG-029）、
+      `docs/development-status.md`、`docs/development-log.md`、
+      `.ai/sessions/SESSION-20261128-13.md`
 
 ## 实际改动 / 偏离项（完成后填写）
 
-待实施。
+**改动**：
+
+- `src/lineedit.c`：新增共享字节解析器 `le_read_key_stream()` 与
+  `le_input_reset()`（ESC 表 / 括号粘贴 / UTF-8 / ASCII 控制键的唯一实现）；
+  POSIX `le_read_key()` 改为「`stdin` 字节源 + 共享解析器」；Windows
+  原实现在改名 `read_key_native()` 后按 `g_vt_input` 分派，新增
+  `vt_byte_reader()`（`ReadFile` 读 CONIN$）。`le_term_init()` 先试带
+  `ENABLE_VIRTUAL_TERMINAL_INPUT` 的模式，失败回退不带该标志的模式；
+  旧 SDK 用 `0x0200` 兜底宏。
+- `src/lineedit.h`：`LeByteReader` / `le_input_reset()` /
+  `le_read_key_stream()` 三个平台层声明；`LeKey`/`LeEvent`/`le_read_line()`
+  签名未动。
+- `tests/unit/test_lineedit.c`：`stream_bracketed_paste_keeps_lines`、
+  `stream_esc_utf8_and_ctrl_shared`（既有）、
+  `stream_utf8_two_three_four_bytes`，共 3 条字节流用例（160 → 170 checks）。
+
+**偏离项**（同 ADR-0108 §9.2）：
+
+1. POSIX 不再「逐字节不变」：修掉 UTF-8 组装多移一位的缺陷（BUG-029，
+   `中` 0x4E2D 原解成 0x4000E2D）。ASCII 与 ESC 序列映射未变。
+2. Windows 的 `Ctrl-Z` 在共享解析器里按 `#if defined(_WIN32)` 保留为
+   `LE_KEY_EOF`（native 路径 ADR-0104 D8 的习惯）；POSIX 上该字节仍不绑动作。
+3. `ReadFile` 失败一律返回 −1 走 EOF 出口，`ERROR_OPERATION_ABORTED`
+   不循环重试——避免把读失败当空行提交。
+
+**未完成**：Debug/Release 全量 CTest 与三道文档门禁的当轮记录（构建时
+`build/bin/Debug/tatum-dbg.exe` 被两个运行中的 `tatum-dbg` 会话占用，
+`LNK1168` 待重跑）；真终端矩阵回执。

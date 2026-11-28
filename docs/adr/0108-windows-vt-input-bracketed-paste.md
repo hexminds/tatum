@@ -1,8 +1,8 @@
 ---
 title: Windows raw 输入改用 VT 字节流以支持括号粘贴
 adr_id: ADR-0108
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
 source_of_truth: false
@@ -10,8 +10,8 @@ source_of_truth: false
 
 # ADR-0108 Windows raw 输入改用 VT 字节流以支持括号粘贴
 
-- **状态**：Proposed（2026-11-28，用户选「立卡设计 VT 输入路径改造」；
-  只写设计，不改代码。实现前须把本 ADR 升到 `Accepted` 并确认 TC-152）
+- **状态**：Accepted（2026-11-28，用户在草稿审阅后选
+  「Accept ADR + Confirm 卡并开工」；实施结论见 §9）
 - **日期**：2026-11-28
 - **影响范围**：`src/lineedit.c`（Windows 平台输入层、共享字节解析器、
   模式保存/恢复）、`tests/unit/test_lineedit.c`（字节流注入用例）、
@@ -64,7 +64,8 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
    复用现有 `EscMatcher`、`ESC_TABLE`、UTF-8 解码、Ctrl 键与 `ENTER`
    判据。POSIX 的 `read(STDIN_FILENO, …)` 与 Windows VT 的
    `ReadFile(CONIN$)` 都喂给同一函数；**不再维护第二份「哪些字节是
-   粘贴标记」的判据**。
+   粘贴标记」的判据**。（原文要求「保持 POSIX 行为逐字节不变」；实施时
+   发现并修掉了非 ASCII 解码的老缺陷，例外与理由见 §9.2 第 1 条。）
 3. Windows native 回退路径保持现状：不支持 VT 输入的终端仍可正常
    单行编辑，但多行粘贴仍会逐行提交，按 BUG-028 如实登记，不用
    计时/剪贴板猜测补救。
@@ -121,5 +122,53 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
 
 ## 8. 当前状态
 
-本 ADR 为 `Proposed`。用户已选择「立卡设计」，对应任务卡 TC-152
-（Draft）。**在 ADR 升为 `Accepted` 且卡 `Confirmed` 之前不得改产品代码。**
+`Accepted`（2026-11-28），实施结论见 §9。任务卡 TC-152 已 `Confirmed` 并落地。
+真终端矩阵（Windows Terminal / 老 conhost 的 3 行粘贴 + TC-143 清单复跑）
+是**未完成项**，在回执到齐前不宣称 BUG-028 全平台已修。
+
+## 9. 实施结论
+
+### 9.1 落地内容
+
+- `src/lineedit.c`：抽出 `le_read_key_stream(LeKey *, LeByteReader, void *)`
+  作为**唯一**的字节级解析实现（ESC 表、括号粘贴、UTF-8 解码、ASCII 控制键），
+  `le_input_reset()` 清空粘贴标记 / ESC 半成品 / UTF-8 半成品 / 回填队列。
+  POSIX 的 `le_read_key()` 变成「`stdin` 字节源 + 共享解析器」两行；
+  Windows 的 native 实现改名 `read_key_native()`，`le_read_key()` 按
+  `g_vt_input` 分派。
+- `le_term_init()`（Windows）：先试
+  `SetConsoleMode(mode | ENABLE_VIRTUAL_TERMINAL_INPUT)`，成功置
+  `g_vt_input = true`；失败再试不带该标志的 `mode`，两者都失败才返回 false。
+  `ENABLE_VIRTUAL_TERMINAL_INPUT` 在旧 SDK 里没有定义，文件内给了 `0x0200`
+  的兜底宏。`le_restore()` 仍按进入时保存的 `g_saved_mode` 整体还原，
+  VT 标志随之撤销。
+- 头文件新增两个平台层声明（`LeByteReader` / `le_input_reset()` /
+  `le_read_key_stream()`）。**`LeKey` / `LeEvent` / `le_read_line()` 签名、
+  CLI、诊断码、配置键与产物字节均未变**；新增的是三平台共用的内部入口，
+  不构成对外契约扩张（INV-01 口径：规范与实现一致，无新承诺）。
+
+### 9.2 与设计的偏离（三处，均已在卡里记录）
+
+1. **POSIX 不是「逐字节不变」**：抽实现时暴露出 UTF-8 组装多移一个位宽
+   （`中` 0x4E2D 解成 0x4000E2D），非 ASCII 码点在 POSIX 上一直落成 4 字节
+   非法 UTF-8。§3.2 原写「保持 POSIX 行为逐字节不变」，实际按 bug 修掉，
+   登记为 BUG-029。**这是朝正确方向的唯一一处行为变化**，ASCII 与 ESC
+   序列的字节到键映射未变。
+2. **Windows Ctrl-Z 保留为 EOF**：共享解析器按 `#if defined(_WIN32)` 把
+   `0x1A` 映射成 `LE_KEY_EOF`（native 路径 ADR-0104 D8 的习惯），POSIX 上
+   该字节仍不绑动作。取舍是「同一份实现 + 一个编译期分支」，而不是给
+   `LeByteReader` 加能力位——后者会让平台差异渗进回调契约。
+3. **`ReadFile` 的失败不重试**：`vt_byte_reader()` 对任何读失败直接返回
+   −1，由 `le_read_line()` 走 EOF 出口，避免把失败当成空行提交（§5 的
+   硬要求）。`ERROR_OPERATION_ABORTED` 也按 −1 处理，不循环重试。
+
+### 9.3 验证
+
+- 红阶段：`tests/unit/test_lineedit.c` 先写用例、实现对空桩，报
+  `45 of 160 checks failed`（`temp/build152-red.log` 与运行输出）。
+- 绿阶段：`test_lineedit` **170 checks passed**（新增两条：括号粘贴内的
+  `\r`/`\n` 落字符且 `ESC[201~` 之后同一个 CR 恢复 ENTER；é / 中 / 😀
+  三档 UTF-8 宽度）。Debug / Release 全量 CTest 各 **283/283**，golden
+  与产物字节无变化；三道文档门禁（`check_docs` / `gen_test_docs --check` /
+  `doc_version --check`）全绿。真终端回执仍为空（§8）。
+
