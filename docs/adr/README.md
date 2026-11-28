@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.28
+version: 1.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -168,6 +168,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0107 | UBSan 源码行定位与 libFuzzer 结构化变异（TC-148 / TC-149）：新增 `undefined-report`（自定义 `__ubsan_handle_*` 打印 `runtime error: ... at file:line:col`，不链本机不可用的官方运行时）；`LLVMFuzzerCustomMutator` 由 TC-149 恢复链接并实测（2 万轮全绿、同 seed 结果一致）。§8 记录 19 个 handler、探针行号、四条回退的链接尝试与 `munmap` 误报的定位 | Accepted | `CMakeLists.txt` / `tests/ubsan/` / `tests/fuzz/fuzz_tatum.c` / `tests/fuzz/win_sanitizer_shims.c` / `docs/08-security-privacy.md` / `docs/testing.md` / `docs/09-operations.md` |
 | ADR-0108 | Windows raw 输入改用 VT 字节流以支持括号粘贴（TC-152）：`le_term_init()` 在输入句柄上尝试 `ENABLE_VIRTUAL_TERMINAL_INPUT`，成功则 `ReadFile` 读 VT 字节、与 POSIX 共用一份 ESC/UTF-8 解析器；失败回退现有 `ReadConsoleInputW` native 路径（仍无括号粘贴）。公开 `LeKey`/`LeEvent`、CLI、诊断与产物不变；不引入计时/剪贴板猜测。实现前须 Accepted + TC-152 Confirmed | Accepted | `src/lineedit.{c,h}` / `tests/unit/test_lineedit.c` / `docs/reference/tatum-dbg.md` |
 | ADR-0109 | 多行粘贴按行排队，不再合并为一行（TC-153）：解析器把粘贴内 `\r`/`\n` 变为 `LE_KEY_PASTE_LINE`（成对序列合并）、`ESC[201~` 变为 `LE_KEY_PASTE_END`；编辑器核心把当前缓冲压入会话内 FIFO（上限 256 行），粘贴结束时缓冲显示第一行、其余待提交，每次 Enter 提交一行并在下次读行时自动预填。缓冲区仍不含 `\n`，单行渲染协议、`le_read_line` 签名、CLI、诊断码与产物字节不变；粘贴仍不触发提交。取代 ADR-0104 §D4 的「换行当普通字符插入」 | Accepted | `src/lineedit.{c,h}` / `tests/unit/test_lineedit.c` / `docs/reference/tatum-dbg.md` / `docs/adr/0104-dbg-raw-mode-line-editor.md` |
+| ADR-0110 | 粘贴排队行显示行首位置提示（TC-154）：`LeState` 增 `pend_total`/`pend_shown`，`le_render` 在 prompt 之后、内容之前输出灰色 `n/total`（如 `1/3`）并把它算进起点列宽，折行/光标/擦除协议不变；仅当 `pend_total >= 2` 且当前行来自队列时显示，用户自输入与历史回填不显示。新增主题角色 `hint`（默认 `90`）；窄终端（前缀占满列宽）不显示以防渲染空转。`le_read_line` 签名、CLI、诊断码与产物字节不变 | Proposed | `src/lineedit.{c,h}` / `src/theme.{c,h}` / `tests/unit/test_lineedit.c` / `tests/unit/test_theme.c` / `docs/reference/tatum-dbg.md` |
 | ADR-0095 | 诊断位置的源映射（TC-131，修 BUG-025）：默认前端 `asm` 的中间流带 `%line`，lang 侧只把标记收进 `LangSrcMap` 给清单/符号表/xref 用，诊断出口直接印中间流行号（约 2× 源行，`%include` 内错误还报成主文件）——`AS…` 257 码 / `PA…` 23 码 / `EX…` 全受影响。改为在 `diag` 的 `report()` 加线程局部的位置重映射钩子（照抄 `diag_set_trace()`，400+ 调用点零改动），并把建表从 `lang_exec` **前移到 parse 之前**（按行扫记号建表，否则 `PA…` 修不到）；标记解析抽成 `lang_srcmark_parse()` 一处，`AS240` 八条文案逐字不变；`in_macro` 为真时列号置 0；链串不参与诊断（NASM 的附注指向宏定义处，Tatum 的链里没有定义位置；该 gap 已由 ADR-0098 用独立 `#def` 后缀补齐，链串仍只给清单用）；`LX…` 在表建好之前跑，也在范围外；`lang_exec()` 仍保留兜底建表（表为空才建），因为 C 单测与 `lang_run_image` 直接调它，「产出的 IR 总带位置表」不能破 | Accepted | `src/diag.{c,h}` / `src/lang_ir.{c,h}` / `src/lang_exec.c` / `src/lang_run.c` / `tests/unit_tests.py` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 Tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 

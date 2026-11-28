@@ -1,7 +1,7 @@
 ---
 title: Windows raw 输入改用 VT 字节流以支持括号粘贴
 adr_id: ADR-0108
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -94,8 +94,10 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
 - Windows 输入语义会随路径切换而变化：方向键/Home/End/Delete 在 VT
   路径是 ESC 序列，Ctrl 键在字节流中的表示需实测；任何与现有按键
   行为不一致都算回归，必须由 TC-143 的真终端清单挡住。
-- 老 conhost / 不支持 VT 输入的终端仍无括号粘贴；需在参考手册写清
-  能力分列，不能承诺「Windows 全面支持」。
+- 不支持 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端仍无括号粘贴；需在参考
+  手册写清能力分列，不能承诺「Windows 全面支持」。**实测修正
+  （2026-11-28T23:22）**：老 conhost 接受该标志、3 行粘贴也按行排队，
+  回退路径在本机没有可触发的终端，代码与登记说明仍保留。
 - `ReadFile` 与 `ReadConsoleInputW` 的阻塞/错误语义不同；VT 路径必须
   正确保留 EOF/错误返回，不能把读失败当成空行提交。
 - 管道、`--color=never`、`NO_COLOR`、`TERM=dumb` 仍走 `fgets`，本决策
@@ -123,10 +125,10 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
 ## 8. 当前状态
 
 `Accepted`（2026-11-28），实施结论见 §9。任务卡 TC-152 已 `Confirmed` 并落地。
-真终端矩阵中 **Windows Terminal 的 3 行粘贴已回执通过**
-（2026-11-28T23:17，「工作正常」，粘贴不再逐行提交）；老 conhost 的 3 行粘贴
-与 TC-143 清单 2/3/5/7/8 复跑仍是**未完成项**，在回执到齐前不宣称 BUG-028
-全平台已修。
+真终端矩阵中 **Windows Terminal 与老 conhost 的 3 行粘贴均已回执通过**
+（2026-11-28T23:17 与 23:22：粘贴不再逐行提交，且两边都按行排队——conhost
+同样接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`）；TC-143 清单 2/3/5/7/8 复跑
+仍是**未完成项**。
 
 ## 9. 实施结论
 
@@ -173,5 +175,6 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
   三档 UTF-8 宽度）。Debug / Release 全量 CTest 各 **283/283**，golden
   与产物字节无变化；三道文档门禁（`check_docs` / `gen_test_docs --check` /
   `doc_version --check`）全绿。真终端回执：Windows Terminal 3 行粘贴已通过
-  （2026-11-28T23:17），老 conhost 与 TC-143 清单复跑仍空（§8）。
+  （2026-11-28T23:17）；老 conhost 同样走 VT 路径、3 行粘贴按行排队
+  （2026-11-28T23:22）；TC-143 清单复跑仍空（§8）。
 

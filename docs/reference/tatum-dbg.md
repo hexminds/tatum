@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.14
+version: 0.15
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -187,9 +187,11 @@ int 0x21
 - 单行编辑，没有多行编辑、语法补全与 vi 键位（ADR-0104 §5 的复审触发条件）。
 - 历史只在内存里（上限 100 条），不落盘：写文件会把敲过的路径留在磁盘上。
 - 超宽行折行后的续段按纯文本显示（不重新分类），长注释的尾巴会比首段暗。
-- Windows 侧的括号粘贴标记依赖终端把它们当字面 ESC 序列送进键流；
-  若终端不发（老 conhost），多行粘贴会逐行提交——与行模式下的行为一致，
-  不倒退（ADR-0104 D4 已写明这是最坏情况）。
+- Windows 侧的括号粘贴标记依赖终端把它们当字面 ESC 序列送进键流。
+  Windows Terminal 与老 conhost 都已实测发出（后者也接受
+  `ENABLE_VIRTUAL_TERMINAL_INPUT`）；只有既拒绝该输入标志、又不发标记的
+  终端才会退回逐行提交——与行模式下的行为一致，不倒退
+  （ADR-0104 D4 已写明这是最坏情况）。
 - 实时高亮只在 `stdin`/`stdout` 都是终端、且颜色判定开启时生效；
   管道、重定向、`--color=never`、`NO_COLOR` 一律退回行模式，
   输出与上色前逐字节相同（§9）。
@@ -315,8 +317,9 @@ Windows 侧有两条读取通道，进哪条由启动时的尝试结果决定（
   256 行，超出后剩余换行退回旧的「按空格合并」，内容不丢但不再分行；
   `Ctrl-C` 丢弃当前行并清空队列。**Windows 上这条只对 VT 路径
   成立**：应用向终端请求了括号粘贴，但标记只能从 VT 字节流拿到（ADR-0108）。
-  退回 native 路径的老终端（不接受 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的
-  conhost）仍会逐行提交，此时请逐行粘贴，或把代码写成文件用
+  老 conhost 与 Windows Terminal 都已实测走通（conhost 也接受
+  `ENABLE_VIRTUAL_TERMINAL_INPUT`，3 行粘贴同样逐行排队）；只有设置失败、
+  退回 native 路径的终端才会逐行提交，那时请逐行粘贴，或把代码写成文件用
   `tatum -f <fmt> in.asm` 汇编。这里**没有**「粘贴模式」开关，也不靠
   按键计时或剪贴板猜测粘贴。
 - 退出时（`Q`、`Ctrl-D`、读错误）都会恢复终端原状态并关掉括号粘贴；

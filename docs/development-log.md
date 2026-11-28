@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.229
+version: 0.230
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9806,4 +9806,21 @@ TC-153 后是「第一行进缓冲、其余排队，三次 `Enter` 逐行原样�
   覆盖表。
 
 终端版本用户未提供，沿用此前 Windows Terminal + pwsh 环境，已在台账注明。
+
+## 2026-11-28T23:23:36+08:00 老 conhost 也走 VT 输入，3 行粘贴按行排队
+
+用户回执：老 conhost 粘 3 行同样按行排队。这条推翻了一项长期判断——
+ADR-0108 起草时假定 conhost 不接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`、只能
+退回 `ReadConsoleInputW` 逐行提交；实测它接受该标志，于是回退路径在本机
+没有可触发的终端，`le_term_init()` 的两个分支实际只跑到 VT 这一条。
+
+- 文档按事实改正（不是把旧结论硬留着）：BUG-028 里的「conhost 按平台
+  限制保留」删除，改为「3 行粘贴已回执、回退路径无实测终端」；ADR-0108
+  §5 负面后果 / §8 / §9.3，ADR-0109 §4 / §7，REF-DBG 两处粘贴说明，
+  TC-152 与 TC-153 卡的验收项，状态第 124 条与跨终端覆盖表同步。
+- 意义：BUG-028 的两条 Windows 路径（Windows Terminal、老 conhost）都已
+  实测不再逐行提交，回退路径从「主要风险」降级为「理论保留」。
+- 仍空：TC-143 清单 2/3/5/7/8 复跑、`--color=never` 降级、Linux xterm、
+  粘贴含空行与 `Ctrl-C` 丢弃剩余行两个边界。
+
 

@@ -1,7 +1,7 @@
 ---
 title: 多行粘贴按行排队，不再合并为一行
 adr_id: ADR-0109
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -102,7 +102,9 @@ if (cp < 0x20 || cp == 0x7F) {
   本版不加视觉标记（与历史回填同视觉），若实际使用中造成困惑，按 §5 复审。
 - 队列非空时再次粘贴，新行按 FIFO 排到已有待提交行之后，不按视觉顺序
   重排——少见路径，行为可解释但不「聪明」。
-- 老 conhost 的 native 回退路径没有括号标记，仍是逐行提交，不受益。
+- native 回退路径没有括号标记，仍是逐行提交，不受益；**实测修正
+  （2026-11-28T23:22）**：老 conhost 走的是 VT 路径、3 行粘贴也按行排队，
+  回退路径在本机无终端可触发。
 
 ## 5. 复审触发条件
 
@@ -136,8 +138,8 @@ if (cp < 0x20 || cp == 0x7F) {
 - 整体：Debug/Release 全量 CTest + 三道文档门禁（`check_docs` /
   `gen_test_docs --check` / `doc_version --check`）。
 - 真终端（用户回执）：Windows Terminal 与 POSIX xterm 各粘 3 行，确认
-  三行都在、每行一次 Enter 后原样进入 `A` 模式；老 conhost 仍逐行提交
-  属登记限制。
+  三行都在、每行一次 Enter 后原样进入 `A` 模式（Windows Terminal 与
+  老 conhost 均已回执）。
 
 ## 8. 当前状态
 
