@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.29
+version: 2.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -3195,7 +3195,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | 8 个跟踪文件无末尾换行 | 本批未统一 `insert_final_newline`；保存时可能被编辑器补换行 | 如需统一另开一批 |
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
 | `development-log.md` 增长 | **已评估（2026-11-28）**：9550 行 / 643 KB，远超原设 1,000 行 / 100 KB 阈值；但文件开头已声明「禁止整读，用 `grep -n '^### '` 定位后按行号读」，体积不影响使用。分卷会打断 63 处跨文档引用、破坏 append-only，且改文档框架属红区 | **决定不分卷**；原「达到阈值再做」撤销，理由见 `development-log.md` 同日勘误条 |
-| 无 ASan/UBSan 构建与 fuzz | `08-security-privacy.md` §2 已列为安全缺口；当前只有常规边界检查 | 待立项 |
+| 无 ASan/UBSan 构建与 fuzz | **已撤销（2026-11-28）**：这是 2026-11-21 之前的旧状态。ASan 构建与 `fuzz_smoke`（TC-072 / ADR-0055）、UBSan 陷阱模式（TC-099 / ADR-0067）、UBSan 行定位（TC-148 / ADR-0107）、libFuzzer 覆盖率 harness（TC-145 / ADR-0105，TC-149 恢复运行）均已落地 | 不再是缺口；实测数字与残余边界见本文件「内存安全验证」行及 `08-security-privacy.md` §2 |
 | 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
 
 工作区状态：B2.1–B2.4 数据批次、新增指令指南、文档框架 P1 骨架

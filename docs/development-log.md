@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.216
+version: 0.217
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9566,3 +9566,15 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 **结论**：保持单卷 append-only，原遗留项改为「决定不分卷」，不再挂着
 一条不会执行的债。若将来真的需要检索加速，优先加外部导航索引，
 不搬动本文件条目。
+
+## 2026-11-28T15:33:29+08:00 勘误：撤销「无 ASan/UBSan 构建与 fuzz」遗留项
+
+`development-status.md` 遗留表里这条仍写「已列为安全缺口，当前只有常规
+边界检查，待立项」，是 2026-11-21 之前的口径。实际四条都已落地并进
+本编年：ASan 构建 + `fuzz_smoke`（TC-072 / ADR-0055）、UBSan 陷阱
+（TC-099 / ADR-0067）、UBSan 行定位（TC-148 / ADR-0107）、libFuzzer
+覆盖率 harness（TC-145 / ADR-0105，TC-149 恢复运行）。
+
+台账改为「已撤销」，不再重复维护数字——实际能力与残余边界
+（Windows ASan 无 LSan、fuzz 与 ASan 不能同开）以同文件
+「内存安全验证」行和 `08-security-privacy.md` §2 为准。
