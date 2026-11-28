@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.221
+version: 0.222
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9630,3 +9630,20 @@ DOSKEY 历史**，方向键由控制台在 `fgets` 之前处理；POSIX cooked �
 
 本次只覆盖第一分支；VT 失败分支与 Linux xterm 仍需环境。终端具体
 版本未提供。不改代码。
+
+## 2026-11-28T17:30:22+08:00 VT 启用失败分支确定性覆盖（TC-143）
+
+`theme_stream_enabled()` 的 VT 失败分支原先依赖「不支持 VT 的老控制台」，
+现代 conhost 很难复现。找到确定性方法：用 `CreateFileA("CONOUT$",
+GENERIC_READ, ...)` 打开只读控制台输出句柄替换 stdout——
+`GetConsoleMode()` 成功，`SetConsoleMode(h, mode|0x4)` 返回
+`ERROR_ACCESS_DENIED`（5），正好满足 `vt_status()` 返回 -1 的条件。
+
+- `tatum --color=always temp\bad.asm`：`warning[CL024]: terminal does
+  not support ANSI colours; output stays plain` + 纯文本
+  `error[AS024]: empty operand`，rc=1。
+- `tatum-dbg --color=always`：`warning[DB010]` 同一文案，rc=0。
+
+探针源码（`temp/vt_probe.c`、`temp/vt_fail_probe.c`、
+`temp/vt_fail_launcher.c`、`temp/vt_fail_dbg_launcher.c`）只在 `temp/`
+留档，未入库；不改产品代码。清单 14 两分支已覆盖，Linux xterm 仍待环境。

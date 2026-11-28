@@ -294,7 +294,7 @@ typedef struct {
 
 | # | 操作 | 期望 | 状态 | 实际现象 / 终端名与版本（待填） |
 | --- | --- | --- | --- | --- |
-| 14 | 老 conhost（VT 启用失败时）跑 `tatum bad.asm --color=always` | **只有 VT 启用失败**才出一条 `warning[CL024]`（`tatum-dbg` 为 `warning[DB010]`）后转纯文本；VT 启用成功则按角色着色、无 warning；两种分支退出码均不变 | 已回执（VT 可用分支） | `tatum.exe --color always bad.asm` 输出 `bad.asm:1:1: error[AS024]: empty operand`，无 warning；`error` 红色、`AS024` 灰色——conhost 的 VT 已启用成功。终端版本未提供。**VT 启用失败分支仍未实测** |
+| 14 | 老 conhost（VT 启用失败时）跑 `tatum bad.asm --color=always` | **只有 VT 启用失败**才出一条 `warning[CL024]`（`tatum-dbg` 为 `warning[DB010]`）后转纯文本；VT 启用成功则按角色着色、无 warning；两种分支退出码均不变 | 两分支均已覆盖 | **VT 可用**（用户真终端）：`error` 红、`AS024` 灰、无 warning；版本未提供。**VT 失败**（确定性探针）：把 stdout 换成只读 `CONOUT$`（`GetConsoleMode` 成功、`SetConsoleMode` 失败），`tatum --color=always` 得 `warning[CL024]` + 纯文本 `error[AS024]`、rc=1；`tatum-dbg --color=always` 得 `warning[DB010]`、rc=0。探针源码只留在 `temp/`，未入库 |
 | 15 | xterm / Linux 终端重复 1–8 与 11–13 | 同 A/B；另确认 `↑` 与 `Ctrl-C` 在常见 shell 习惯下不打架（`ISIG` 已关） | 未跑（无环境） | （填） |
 
 ### 2026-11-28 回执（Windows pwsh，逐条）
