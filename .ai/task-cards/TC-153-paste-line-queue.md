@@ -28,7 +28,7 @@ related_inv: [INV-01]
   `src/lineedit.c:816`（`ESC[201~` 只翻状态）、`src/lineedit.c:1300`
   （`le_read_line` 的循环）
 - 规范：`docs/reference/tatum-dbg.md` §9（`A` 模式 `;` 分隔语句）
-- 上游：`docs/plan/roadmap.md` P17（交互式调试器体验）
+- 上游：`docs/plan/roadmap.md` §12 P17（交互式调试器体验，在办）
 
 ## 变更级别与理由
 

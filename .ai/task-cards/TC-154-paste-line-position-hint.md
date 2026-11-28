@@ -28,7 +28,7 @@ related_inv: [INV-01]
   `PASTE_END` / `CANCEL` / `EOF` 分支；`src/theme.c` 的 `ROLE_NAMES` /
   `ROLE_DEFAULT`
 - 规范：`docs/reference/tatum-dbg.md` §9
-- 上游：`docs/plan/roadmap.md` P17（交互式调试器体验）
+- 上游：`docs/plan/roadmap.md` §12 P17（交互式调试器体验，在办）
 
 ## 变更级别与理由
 

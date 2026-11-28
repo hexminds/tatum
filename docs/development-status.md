@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.47
+version: 2.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -509,6 +509,16 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+126. **2026-11-29 P17 阶段归位（文档收口）**：TC-153/TC-154 两张卡的
+     `related_task` 与「上游」都引用 `plan/roadmap.md` 的 **P17（交互式
+     调试器体验）**，但路线图里从来没有这一节——悬空引用。`roadmap.md` §12
+     由「后续阶段展望」改为「后续阶段展望与在办阶段」，首条新增 P17：范围限定
+     在 `tatum-dbg` 的**输入与显示**，登记已落地的 TC-150 / TC-152 / TC-153 /
+     TC-154 与 BUG-027 / BUG-028 / BUG-029，未完成的三个边界（粘贴含空行、
+     `Ctrl-C` 丢弃剩余行、xterm 第 15 项）与两条硬验收（管道输入零 `ESC`、
+     重定向流逐字节不变）一并写明；§2 开头「当前无在办阶段」同步改正。
+     路线图 `0.96 → 0.97`。产品代码零改动。
 
 125. **2026-11-28 粘贴排队行显示行首位置提示（TC-154 / ADR-0110）**：粘贴
      切出两行以上时，`le_render` 在提示符之后、内容之前输出灰色 `n/total`
@@ -3356,7 +3366,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 242（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 165 份（`check_docs.py` 实测）；3376 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 110 条（另有 1 份模板） |
+| 受控文档 | 165 份（`check_docs.py` 实测）；3386 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 110 条（另有 1 份模板） |
 | 诊断错误码 | **495** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **818/818（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
