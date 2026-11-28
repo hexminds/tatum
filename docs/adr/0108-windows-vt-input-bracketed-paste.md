@@ -1,7 +1,7 @@
 ---
 title: Windows raw 输入改用 VT 字节流以支持括号粘贴
 adr_id: ADR-0108
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -123,8 +123,10 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
 ## 8. 当前状态
 
 `Accepted`（2026-11-28），实施结论见 §9。任务卡 TC-152 已 `Confirmed` 并落地。
-真终端矩阵（Windows Terminal / 老 conhost 的 3 行粘贴 + TC-143 清单复跑）
-是**未完成项**，在回执到齐前不宣称 BUG-028 全平台已修。
+真终端矩阵中 **Windows Terminal 的 3 行粘贴已回执通过**
+（2026-11-28T23:17，「工作正常」，粘贴不再逐行提交）；老 conhost 的 3 行粘贴
+与 TC-143 清单 2/3/5/7/8 复跑仍是**未完成项**，在回执到齐前不宣称 BUG-028
+全平台已修。
 
 ## 9. 实施结论
 
@@ -170,5 +172,6 @@ Windows 侧用 `ReadConsoleInputW` 读 `KEY_EVENT`，且从未在输入句柄上
   `\r`/`\n` 落字符且 `ESC[201~` 之后同一个 CR 恢复 ENTER；é / 中 / 😀
   三档 UTF-8 宽度）。Debug / Release 全量 CTest 各 **283/283**，golden
   与产物字节无变化；三道文档门禁（`check_docs` / `gen_test_docs --check` /
-  `doc_version --check`）全绿。真终端回执仍为空（§8）。
+  `doc_version --check`）全绿。真终端回执：Windows Terminal 3 行粘贴已通过
+  （2026-11-28T23:17），老 conhost 与 TC-143 清单复跑仍空（§8）。
 

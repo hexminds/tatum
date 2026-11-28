@@ -1,7 +1,7 @@
 ---
 title: 多行粘贴按行排队，不再合并为一行
 adr_id: ADR-0109
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -142,8 +142,9 @@ if (cp < 0x20 || cp == 0x7F) {
 ## 8. 当前状态
 
 `Accepted`（2026-11-28），实施结论见 §9；任务卡 TC-153 已 `Confirmed` 并
-落地。真终端回执（Windows Terminal + xterm 的 3 行粘贴）**仍为空**，
-在回执到齐前不宣称交互改动已在所有终端生效。
+落地。真终端回执：**Windows Terminal 的 3 行粘贴已通过**（2026-11-28T23:17，
+第一行进缓冲、三次 `Enter` 逐行原样汇编）；POSIX xterm 仍空，在 xterm 回执
+到齐前不宣称交互改动已在所有终端生效。
 
 ## 9. 实施结论
 
@@ -182,4 +183,6 @@ if (cp < 0x20 || cp == 0x7F) {
   堆到上限，队列长度恒 0）。
 - 绿阶段：`test_lineedit` **220 checks passed**（170 → 220）；Debug/Release
   全量 CTest 各 283/283；三道文档门禁全绿。
-- 真终端：待用户回执（3 行粘贴 → 三次 Enter，逐行原样进 `A` 模式）。
+- 真终端：Windows Terminal 已回执（2026-11-28T23:17「工作正常」：3 行粘贴
+  → 三次 Enter，逐行原样进 `A` 模式）；xterm 待环境，粘贴含空行与
+  `Ctrl-C` 丢弃剩余行两个边界未单独回执。

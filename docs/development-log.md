@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.228
+version: 0.229
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9786,3 +9786,24 @@ lib 与该目录 `*.obj` 后恢复。
 
 真终端回执仍为空：需要在 Windows Terminal 与 xterm 各粘三行，确认「三次
 Enter、三行原样进 `A` 模式」；回执到齐前 TC-153 保持 `Confirmed`。
+
+## 2026-11-28T23:19:59+08:00 真终端回执：粘贴行为主路径收口（TC-152 / TC-153）
+
+用户回执「工作正常」。同一操作（`A` 模式下粘 `mov ax, 1` / `mov bx, 2` /
+`add ax, bx`）在两版二进制上的观察分别成立：TC-152 后是「三行合并成一行」，
+TC-153 后是「第一行进缓冲、其余排队，三次 `Enter` 逐行原样汇编」——前一句
+同时证明 VT 路径生效（不再逐行提交），后一句证明排队链路接通。
+
+- **BUG-028 主路径关闭**：Windows + VT 字节流下粘贴不再逐行提交，用户回执
+  确认。老 conhost 走 native 回退路径（拿不到括号标记），逐行提交仍按平台
+  限制保留，本轮未回执。
+- **TC-153**：主路径行为已实测；`test_lineedit` 220 项与 Debug/Release 各
+  283/283 对应最终代码。两张卡均保持 `Confirmed`——TC-152 差老 conhost 与
+  TC-143 清单 2/3/5/7/8 复跑，TC-153 差 POSIX xterm 与「粘贴含空行」
+  「`Ctrl-C` 丢弃剩余行」两个边界。
+- 文档回填：`.ai/bug-log.md` BUG-028 验证段、TC-152 / TC-153 卡验收项、
+  ADR-0108 §8 与 §9.3、ADR-0109 §8 与 §9.3、状态快照第 124 条与跨终端
+  覆盖表。
+
+终端版本用户未提供，沿用此前 Windows Terminal + pwsh 环境，已在台账注明。
+

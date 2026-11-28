@@ -1070,10 +1070,17 @@
   的现象按平台限制保留。不是「设了标志就好」——标记只存在于 VT 字节流里。
   另修掉共享解析器里非 ASCII 码点多移一位的老缺陷（BUG-029）。
 - **验证**：机器侧已绿——`tests/unit/test_lineedit.c` 注入
-  `ESC[200~…\r\n…ESC[201~\r`，断言粘贴内 `\r`/`\n` 是字符、退出后的 `\r`
-  恢复 ENTER（`stream_bracketed_paste_keeps_lines`），Debug/Release 全量
-  CTest 通过。**真终端回执待补**：Windows Terminal 与老 conhost 各跑一次
-  3 行粘贴，附终端名与版本；老 conhost 若逐行提交即为预期（回退路径）。
+  `ESC[200~…\r\n…ESC[201~`，断言粘贴内的 `\r`/`\n` 是行边界键、退出后的
+  `\r` 恢复 ENTER（`stream_bracketed_paste_keeps_lines`、
+  `stream_paste_line_boundaries`），Debug/Release 全量 CTest 通过。
+- **真终端回执（2026-11-28T23:17，Windows Terminal + pwsh，版本未提供）**：
+  TC-152 落地后同一操作（`A` 模式粘 `mov ax, 1` / `mov bx, 2` /
+  `add ax, bx`）**不再逐行提交**，用户回执「工作正常」——逐行执行这一
+  现象消失，VT 路径确认生效。TC-153 落地后同一序列为「第一行进缓冲、
+  其余排队，三次 Enter 逐行原样汇编」，用户再次回执「工作正常」。
+  **主路径关闭**；未单独回执项：老 conhost（无括号标记，逐行提交按
+  平台限制保留）、Linux xterm（待环境）、粘贴含空行与 `Ctrl-C` 丢弃
+  剩余行的边界行为。
 - **教训**：括号粘贴是终端主动发给应用的协议，应用不能单方面开启。
   跨平台验收必须按平台分列，不能把 POSIX 的行为写成通用承诺。
 

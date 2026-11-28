@@ -101,7 +101,12 @@ related_inv: [INV-01, INV-05]
       全量 CTest 各 **283/283**（`temp/ctest152-dbg2.log`、
       `temp/ctest152-rel.log`），三道门禁全绿（`check_docs` 163 docs /
       3330 ID 引用、`gen_test_docs --check` 284 用例、`doc_version --check`）
-- [ ] 真终端矩阵逐项回执；无回执不宣称 BUG-028 已修
+- [x] 真终端 3 行粘贴 · Windows Terminal + pwsh（2026-11-28T23:17 用户回执
+      「工作正常」）：粘贴不再逐行提交，VT 路径确认生效。终端版本未提供，
+      沿用此前环境。
+- [ ] 真终端矩阵其余项：老 conhost 3 行粘贴、TC-143 清单 2/3/5/7/8 重跑、
+      `--color=never` 降级。**未回执前不宣称 BUG-028 全面关闭**（主路径已关，
+      回退路径按平台限制保留）。
 - [x] 生成物：本卡不涉生成物
 - [x] 受控文档按本卡仅一轮 `+0.1` 升版（REF-DBG 0.12→0.13、OPS 0.33→0.34）
 - [ ] 提交信息含 type 前缀与 TC/ADR/BUG 锚点

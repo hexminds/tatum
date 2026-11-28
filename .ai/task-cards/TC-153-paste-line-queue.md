@@ -125,7 +125,10 @@ related_inv: [INV-01]
 - [x] 受控文档按本卡仅一轮 `+0.1` 升版
 - [x] 提交信息含 type 前缀与 TC/ADR 锚点
 - [x] 无新增编译警告
-- [ ] 真终端回执（Windows Terminal + xterm 3 行粘贴）；无回执不宣称已生效
+- [x] 真终端回执 · Windows Terminal + pwsh（2026-11-28T23:17 用户回执
+      「工作正常」：三行粘贴第一行进缓冲、三次 Enter 逐行原样汇编）
+- [ ] 真终端回执 · Linux xterm（待环境）；粘贴含空行与 `Ctrl-C` 丢弃剩余行
+      两个边界未单独回执
 
 ## 需要同步的文档
 
@@ -158,5 +161,6 @@ related_inv: [INV-01]
 `pend_overflow`」，但该标志随后无条件复位，属死赋值，收尾改为「压不进去
 就保持当前行不动」。
 
-**未解决**：真终端回执（Windows Terminal / xterm 各粘 3 行）；老 conhost
-无括号标记，按平台限制仍逐行提交。
+**未解决**：Windows Terminal 主路径已回执（2026-11-28T23:17「工作正常」）；
+Linux xterm 待环境；粘贴含空行、`Ctrl-C` 丢弃剩余行两个边界未单独回执；
+老 conhost 无括号标记，按平台限制仍逐行提交。
