@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: true
 ---
 
@@ -41,7 +41,7 @@ source_of_truth: true
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；新增或修改诊断码时 `gen_diag_codes.py --check`（CTest: `diag_codes_check`）；文档同步 |
-| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2） |
+| sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；另加 UBSan report 树：`-DTATUM_SANITIZE=undefined-report` 后构建 `ubsan_probe`，人工核对源码行号（ADR-0107 §8.1）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2、ADR-0107 §8）。**本机注意**：MSVC 工具链升级后 `-DTATUM_FUZZ=ON` 树已不可链接，原版 harness 同样失败，修复归 TC-149（ADR-0107 §8.2） |
 
 纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
 纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档
@@ -392,9 +392,12 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 - 语料是只读输入：CTest 会把它复制到构建目录再跑，仓库里的
   `tests/fuzz/corpus` 不会被 fuzz 写脏；崩溃产物 `crash-*` 落在构建目录。
 
-UBSan、libFuzzer 与泄漏检测都未纳入：本机无 clang，Windows 版 ASan 也
-不带 LSan（ADR-0055 §2 D7）。因此「fuzz 零发现」的准确含义是**没有崩溃、
-没有越界读写、没有 UAF**，**不含内存泄漏**。
+UBSan（陷阱与行定位两种模式）与 libFuzzer 现已纳入，但不带 ASan，且本机
+Windows 版 ASan 无 LSan（ADR-0055 §2 D7、ADR-0105 §7.2、ADR-0107 §8）。
+另需如实说明：TC-148 的结构化变异器已写入 harness、编译通过，但本机
+`-DTATUM_FUZZ=ON` 树已不可链接（原版 harness 同样失败），未跑过一轮 fuzz，
+修复归 TC-149。因此「fuzz 零发现」的准确含义是**当时那轮没有崩溃、
+没有越界读写、没有 UAF**，**不含内存泄漏**，也不代表当前工具链可复现。
 
 `diag_codes_check`（[gen_diag_codes.py](../tests/gen_diag_codes.py)）
 校验诊断错误码表与源码的一致性（ADR-0056 D6）。单一数据源是
@@ -484,10 +487,20 @@ ctest --test-dir build-ubsan -j 4                 # 命中 UB 的用例以 0xC00
 ```
 
 UBSan 是**陷阱模式**：不带运行时、没有诊断文字，命中 UB 的进程以
-`0xC000001D`（`STATUS_ILLEGAL_INSTRUCTION`）终止，失败信息里只有用例名。
-要定位到源码行，拿故障地址配 `llvm-symbolizer --obj=<exe>` 反查。
-`TATUM_SANITIZE=undefined` 只接受 clang 编译器，`=address` 只接受 MSVC，
-两者用错会在配置阶段 `FATAL_ERROR`（不让「看起来支持」的假象存在）。
+`0xC000001D`（`STATUS_ILLEGAL_INSTRUCTION`）终止，失败信息里只有用例名；
+陷阱进程直接终止，没有可反查的故障地址。要源码行另建 report 模式树：
+
+```sh
+cmake -S . -B build-ubsan-report -G Ninja -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe \
+      -DTATUM_SANITIZE=undefined-report
+cmake --build build-ubsan-report --target ubsan_probe
+# stderr: runtime error: signed integer overflow at .../tests/ubsan/probe.c:12:11
+```
+
+它用自定义 `__ubsan_handle_*` 顶掉本机链不上的官方运行时（19 个 handler，
+清单见 ADR-0107 §8.1），全量 CTest 与陷阱树零 UB 触发。`TATUM_SANITIZE`
+的四个取值中，`undefined` / `undefined-report` 只接受 clang 编译器，
+`address` 只接受 MSVC，用错会在配置阶段 `FATAL_ERROR`。
 
 按名称筛选：
 

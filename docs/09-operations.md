@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -204,9 +204,33 @@ cmake --build build-ubsan && ctest --test-dir build-ubsan -j 4
 UBSan 是**陷阱模式**（`-fsanitize-trap=undefined`）：官方包的
 `clang_rt.ubsan_standalone` 在 Windows 上链不上（按 `/MD` 构建、依赖 MSVC 私有的
 `__coe_win` 且符号不随包发布），所以不链运行时，UB 命中即 `ud1` 非法指令、
-进程以 `0xC000001D` 终止。代价是**没有诊断文字**；要源码行就配
-`llvm-symbolizer --obj=<exe>` 反查故障地址。插桩是否生效可以数 `ud1`：
-插桩树有几百个、常规树为 0（`llvm-objdump -d … | grep -c ud1`）。
+进程以 `0xC000001D` 终止。代价是**没有诊断文字**；陷阱进程直接终止，拿不到
+可反查的故障地址，需要源码行时改用下面的 report 模式。插桩是否生效可以数
+`ud1`：插桩树有几百个、常规树为 0（`llvm-objdump -d … | grep -c ud1`）。
+
+**UBSan 源码行定位（report 模式）**：第五棵可选树，用
+`-DTATUM_SANITIZE=undefined-report`（ADR-0107 / TC-148）。同样只用 clang-cl +
+Ninja，编译期保留 `-fsanitize=undefined` 但不加 trap，链接期排除官方
+`clang_rt.ubsan_standalone`，由 `tests/ubsan/ubsan_report.c` 自己实现
+`__ubsan_handle_*`：
+
+```sh
+cmake -S . -B build-ubsan-report -G Ninja \
+    -DCMAKE_C_COMPILER=~/tools/llvm/c/bin/clang-cl.exe \
+    -DTATUM_SANITIZE=undefined-report
+cmake --build build-ubsan-report --target ubsan_probe
+./build-ubsan-report/ubsan_probe.exe
+# stderr: runtime error: signed integer overflow at .../tests/ubsan/probe.c:12:11
+```
+
+`runtime error` 前缀与 UBSan 标准一致，`fuzz_smoke.py` 的判据无需改动即可
+识别；`abort()` 的退出码 `0xC0000409` 仍不属于契约集合 `{0,1,2}`。两棵树
+（`undefined` 与 `undefined-report`）用同一组插桩，只换命中时的行为，可并行
+保留：前者守「零运行时」，后者用于定位。handler 清单与实测数字见 ADR-0107 §8.1。
+
+**注意**：随 MSVC 工具链升级，本机 `-DTATUM_FUZZ=ON` 树当前**不可链接**
+（原版 harness 同样失败，见 ADR-0107 §8.2；修复归 TC-149）。上面那条 fuzz
+配置命令是 ADR-0105 当时的口径，不要在本机上当作已验证流程。
 
 三个坑（ADR-0055 §1 实测，2026-11-21）：
 

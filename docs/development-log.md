@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.212
+version: 0.213
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9480,3 +9480,33 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   §7.5 平台模块清单（`theme.c` / `lineedit.c` / `console.c`）、
   `reference/tatum-dbg` 新增 §9.1「中文与代码页」、`03-requirements`
   无新增 FR（这是修 bug，符合既有 UTF-8 约定）。
+
+## 2026-11-28T12:24:20+08:00 UBSan 行定位落地，fuzz 树阻塞另立卡（TC-148 / ADR-0107）
+
+**卡片**：TC-148（L2，Confirmed，**部分完成**，不标 Completed）。
+**ADR**：0107 0.2（Proposed → Accepted，§8 实施结论）。**后续**：TC-149（Draft）。
+
+- **探针先行，避免第二个 TC-146**。开工前在 `temp/probe-ubsan*` 上实证：
+  官方 `clang_rt.ubsan_standalone` 确实链不上（`getenv` / `__coe_win` /
+  `Sym*`），但自己实现 handler + 链接期排除该库能拿到
+  `temp\probe-ubsan.c:6:11`；libFuzzer 运行时里有 `LLVMFuzzerCustomMutatorDef`
+  弱符号。ADR 的 D1/D2/D4 建立在实测而非推断上。
+- **UBSan report 模式**：`undefined-report` 与既有 trap 模式正交，共用插桩、
+  只换命中行为。handler 从链接错误增量补齐（先 4 个跑通探针，再补到 19 个
+  全量无未定义符号），清单写进 ADR §8.1。输出沿用 UBSan 标准前缀
+  `runtime error: ... at file:line:col`——ADR-0055 的 `fuzz_smoke.py` 判据因此
+  零改动。
+- **两个 CMake 坑**：clang-cl + Ninja 下 CMake 直接调 lld-link，`-Wl,`
+  前缀被当未知参数忽略，必须用原生 `/NODEFAULTLIB:`；`link_libraries()` 是
+  目录作用域，要在 `add_subdirectory()` 之前调用才能让所有目标解析到 handler。
+- **结构化变异卡在工具链，不是卡在代码**。harness 的 `LLVMFuzzerCustomMutator`
+  按行/空白切 token，做替换/删除/插入/交换，`seed` 驱动，自带字节级兜底
+  （不调用 `LLVMFuzzerMutate`，避免拉入 sanitizer 符号化对象）。但它从未跑过
+  一轮：判定性实验把 harness 恢复成 `HEAD` 原版重建，链接**同样失败**，证明
+  `-DTATUM_FUZZ=ON` 树在本机已因工具链升级失效（ADR-0105 §7.6 的「只有警告」
+  已变硬失败）。四条尝试（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main`
+  自写 main、`-fno-sanitize=undefined`、给 fuzz 树链 handler）全试全退，
+  记录进 ADR §8.2，修复与覆盖率/确定性验证移入 TC-149。
+- **收口方式**：UBSan 部分交付，变异器源码保留但明确标「编译通过、未验证」；
+  TC-148 保持 `Confirmed`。对外口径同步收紧：`08-security-privacy` 与
+  `testing.md` 不再把「fuzz 零发现」写成当前工具链可复现的结论。

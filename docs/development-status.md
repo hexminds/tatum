@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.25
+version: 2.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-27
@@ -509,6 +509,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+112. **2026-11-28 UBSan 源码行定位（TC-148 / ADR-0107，部分完成）**：安全侧
+     留空里的两项之一落地。`TATUM_SANITIZE` 加正交取值 `undefined-report`：
+     编译保留 `-fsanitize=undefined`、不加 trap，链接期排除本机链不上的
+     `clang_rt.ubsan_standalone`，由新增 `tests/ubsan/ubsan_report.c` 的 **19 个**
+     自定义 `__ubsan_handle_*` 打印 `runtime error: <类型> at <文件>:<行>:<列>`
+     后 `abort()`。`runtime error` 前缀让 ADR-0055 的 `fuzz_smoke.py` 判据零改动
+     复用。探针 `tests/ubsan/probe.c` 实测输出 `probe.c:12:11`、退出码
+     `0xC0000409`；`temp/build148-report` 全量 283 项中 **282 项功能/golden
+     全绿且零 UB 触发**（唯一失败是当时的 `check_docs`，新卡未入索引）。
+     **两块中的结构化变异未收口**：`LLVMFuzzerCustomMutator` 源码已写、编译
+     通过，但 `-DTATUM_FUZZ=ON` 树在本机已不可链接——判定性实验（恢复 HEAD
+     原版 harness 重建）同样失败，证明是工具链现状（MSVC 14.51→14.52）而非
+     本卡引入；四条修复尝试全部回退，移入 **TC-149**。ADR-0107 §8 如实记录，
+     TC-148 保持 `Confirmed` 不标完成。文档：`08-security-privacy` §2/§8/§9、
+     `09-operations`、`testing.md` 同步两种 UBSan 模式与 fuzz 树阻塞。
 
 111. **2026-11-28 控制台代码页对齐 UTF-8（TC-147，修 BUG-026）**：真终端里
      中文全成乱码——用户回执「`; 中文注释 abc` 显示乱码」「手输中文也是乱码」。
@@ -3211,7 +3227,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
 | CTest 用例 | **283**（Debug/Release 均 283/283；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入此数；单元测试 20 个 + Python 黑盒 417 条与 `tatum-dbg` 45 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
-| 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；**无泄漏检测（Windows ASan 无 LSan）、UBSan 与 libFuzzer 仍缺** |
+| 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；UBSan 陷阱模式（ADR-0067）+ 源码行定位模式 `undefined-report`（ADR-0107 / TC-148，19 个自定义 handler，282 项零 UB 触发）；libFuzzer 覆盖率 harness 已接（ADR-0105）但**本机随工具链升级已不可链接**，原版 harness 同样失败，修复归 TC-149；**无泄漏检测（Windows ASan 无 LSan）、fuzz 输入与 ASan 不能同开** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
 | 反汇编吞吐 | `tools/bench_disasm.py`（**不入 CTest**，Release，5 次中位）：`roundtrip` **4.7 MB/s**、`known-repeat` 7.2、`random` **3.4**、`prefix-dense` 13.1（整段一个 `db`）；成本随**指令条数**而非字节数。三轮优化累加：TC-088 剪枝 +4%…+20%、**TC-090 查表 `roundtrip` +81% / `random` +89%**。**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
 | 预处理读入基准 | `tools/bench/preproc_read.py`（**不入 CTest**，Release 7 轮中位）：71 文件真实语料相对 `N=0`（1.542 s）为 −1.2%…+1.1%；合成 2 万短行 −6%、单行 10 KB +6.8% 以内。没有普遍提速证据，默认仍为按行读入；报告见 `comparison/preproc-read-buffer-2026-11.md` |
@@ -3222,7 +3238,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 158（主题文件接受/拒绝路径、`tab` 数值键、分类器断言、关闭路径逐字节）、`test_lineedit` 108（编辑语义、Tab 制表位、重绘协议）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 161 份（`check_docs.py` 实测）；3211 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 106 条（另有 1 份模板） |
+| 受控文档 | 162 份（`check_docs.py` 实测）；3271 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 107 条（另有 1 份模板） |
 | 诊断错误码 | **495** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **818/818（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

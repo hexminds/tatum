@@ -20,27 +20,42 @@ endif()
 # 运行时是动态 DLL（clang_rt.asan{,_dbg}_dynamic-x86_64.dll），缺了它进程
 # 以 127 静默退出，故把 cl.exe 所在目录导出给测试侧注入 PATH。
 set(TATUM_SANITIZE "OFF" CACHE STRING
-    "Sanitizer 构建：OFF、address（MSVC / ADR-0055）或 undefined（clang-cl / ADR-0067）")
-set_property(CACHE TATUM_SANITIZE PROPERTY STRINGS OFF address undefined)
-if(NOT TATUM_SANITIZE MATCHES "^(OFF|address|undefined)$")
+    "Sanitizer 构建：OFF、address（MSVC / ADR-0055）、undefined（clang-cl trap / ADR-0067）或 undefined-report（clang-cl / ADR-0107）")
+set_property(CACHE TATUM_SANITIZE PROPERTY STRINGS OFF address undefined undefined-report)
+if(NOT TATUM_SANITIZE MATCHES "^(OFF|address|undefined|undefined-report)$")
     message(FATAL_ERROR
-        "TATUM_SANITIZE 只支持 OFF / address / undefined，收到：${TATUM_SANITIZE}")
+        "TATUM_SANITIZE 只支持 OFF / address / undefined / undefined-report，收到：${TATUM_SANITIZE}")
 endif()
 
-# =undefined：未定义行为检查（ADR-0067）。与 =address 是两条独立的路：
-# MSVC 没有 UBSan；官方 LLVM Windows 包里的 `clang_rt.ubsan_standalone` 是
-# 按动态 CRT 编译并引用 MSVC 私有的 `__coe_win` 符号，既不能与静态 CRT 链接、
-# 符号也不随包发布（§1 实测）——所以走 **trap 模式**：不链运行时，编译期在
-# 每个检查点插 `ud1`，命中即非法指令。代价是没有诊断文字（拿不到源码行），
-# 收益是零运行时、与 `/MT` 共存、拿到故障地址后可用 `llvm-symbolizer` 反查。
-if(TATUM_SANITIZE STREQUAL "undefined")
+# =undefined / =undefined-report：未定义行为检查（ADR-0067 / ADR-0107）。
+# 与 =address 是两条独立的路：MSVC 没有 UBSan；官方 LLVM Windows 包里的
+# `clang_rt.ubsan_standalone` 按动态 CRT 编译并引用 MSVC 私有的 `__coe_win`
+# 符号，既不能与静态 CRT 链接、符号也不随包发布（ADR-0067 §2.5 实测）。
+# 两种 clang-cl 模式共用同一组插桩，只换「命中时怎么办」：
+#   undefined        → trap：编译期插 `ud1`，零运行时、没有诊断文字；
+#   undefined-report → 自定义 handler：排除 .drectve 请求的官方运行时，
+#                      由 tests/ubsan/ubsan_report.c 打印 文件:行:列 后 abort。
+if(TATUM_SANITIZE STREQUAL "undefined" OR TATUM_SANITIZE STREQUAL "undefined-report")
     if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
         message(FATAL_ERROR
-            "TATUM_SANITIZE=undefined 只在 clang-cl 上可用（ADR-0067）："
-            "MSVC 不提供 UBSan，当前编译器 ID 是 ${CMAKE_C_COMPILER_ID}。")
+            "TATUM_SANITIZE=${TATUM_SANITIZE} 只在 clang-cl 上可用"
+            "（ADR-0067 / ADR-0107）：MSVC 不提供 UBSan，当前编译器 ID 是 "
+            "${CMAKE_C_COMPILER_ID}。")
     endif()
-    add_compile_options(-fsanitize=undefined -fsanitize-trap=undefined)
-    message(STATUS "UBSan 已启用（trap 模式：UB → ud1 非法指令，无运行时）")
+    add_compile_options(-fsanitize=undefined)
+    if(TATUM_SANITIZE STREQUAL "undefined")
+        add_compile_options(-fsanitize-trap=undefined)
+        message(STATUS "UBSan 已启用（trap 模式：UB → ud1 非法指令，无运行时）")
+    else()
+        # 编译产物的 .drectve 会请求 clang_rt.ubsan_standalone；它在本机链不上
+        # （缺 getenv / __coe_win / Sym*，见 ADR-0107 §2）。排除后由自定义
+        # handler 顶上所有 __ubsan_handle_* 符号，仍不需要第三方运行时。
+        # 注意：clang-cl + Ninja 下 CMake 直接调 lld-link，`-Wl,` 前缀会被
+        # 当作未知参数忽略（实测），必须传 lld-link 原生的 /NODEFAULTLIB:。
+        add_link_options("/NODEFAULTLIB:clang_rt.ubsan_standalone-x86_64.lib")
+        message(STATUS
+            "UBSan 已启用（report 模式：handler 打印源码行，官方运行时已排除）")
+    endif()
 endif()
 
 if(TATUM_SANITIZE STREQUAL "address")
@@ -64,8 +79,9 @@ endif()
 # libFuzzer 运行时。**默认 OFF**：默认树（MSVC）与 CI 上这条路径完全不存在，
 # 产物与改动前一致。
 #
-# 不复用 TATUM_SANITIZE：那个选项的取值（OFF|address|undefined）已被
-# ADR-0055 D1 与 ADR-0067 排满，塞第四种取值会让两条既有语义互相干扰。
+# 不复用 TATUM_SANITIZE：那个选项的取值（OFF|address|undefined|
+# undefined-report）已被 ADR-0055 D1、ADR-0067 与 ADR-0107 排满，塞进来的
+# 取值会让几条既有语义互相干扰。
 set(TATUM_FUZZ "OFF" CACHE STRING
     "覆盖率引导 fuzz（ADR-0105）：OFF，或 ON（只接 clang-cl）")
 set_property(CACHE TATUM_FUZZ PROPERTY STRINGS OFF ON)
@@ -78,10 +94,10 @@ if(TATUM_FUZZ STREQUAL "ON")
             "TATUM_FUZZ=ON 只在 clang-cl 上可用（ADR-0105 D5）：libFuzzer 的"
             "插桩与运行时都是 clang 的；当前编译器 ID 是 ${CMAKE_C_COMPILER_ID}。")
     endif()
-    if(TATUM_SANITIZE STREQUAL "undefined")
+    if(TATUM_SANITIZE STREQUAL "undefined" OR TATUM_SANITIZE STREQUAL "undefined-report")
         message(FATAL_ERROR
-            "TATUM_FUZZ 不能与 TATUM_SANITIZE=undefined 同开：trap 模式故意不链"
-            "运行时，与 libFuzzer 需要的 ASan 运行时冲突。")
+            "TATUM_FUZZ 不能与 TATUM_SANITIZE=${TATUM_SANITIZE} 同开：UBSan 树"
+            "不链 sancov 运行时，与 libFuzzer 的链接方式冲突（ADR-0107 D6）。")
     endif()
     # 覆盖率插桩：核心库只插桩（fuzzer-no-link，见 src/CMakeLists.txt），
     # 运行时由 harness 提供。**不叠 ASan**：本机 LLVM 23 只发布动态 ASan
@@ -107,6 +123,19 @@ if(TATUM_FUZZ STREQUAL "ON")
     list(GET TATUM_FUZZ_RUNTIME_DIRS 0 TATUM_FUZZ_RUNTIME_DIR)
     message(STATUS
         "libFuzzer 已启用（ASan + 覆盖率插桩）；运行时目录 ${TATUM_FUZZ_RUNTIME_DIR}")
+endif()
+
+# UBSan report 模式（ADR-0107 / TC-148）：handler 自己实现，不链官方运行时。
+# link_libraries() 是目录作用域，必须放在 add_subdirectory 之前，这样本树里
+# 定义的所有可执行文件（tatum、tatum-dbg、单测与 probe）都能解析到 handler。
+# handler 自身用 -fno-sanitize=undefined 编译，避免自举。
+if(TATUM_SANITIZE STREQUAL "undefined-report")
+    add_library(tatum_ubsan_report STATIC tests/ubsan/ubsan_report.c)
+    target_compile_options(tatum_ubsan_report PRIVATE -fno-sanitize=undefined)
+    link_libraries(tatum_ubsan_report)
+
+    # 人工探针：故意触发一次溢出，验证报告里的行号与检查类型。
+    add_executable(ubsan_probe tests/ubsan/probe.c)
 endif()
 
 enable_testing()
