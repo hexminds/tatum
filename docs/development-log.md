@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.224
+version: 0.225
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9674,3 +9674,12 @@ GENERIC_READ, ...)` 打开只读控制台输出句柄替换 stdout——
 
 TC-143 卡主表与回执表已回填；状态快照新增完成条目 120。清单 3
 （中文宽字符 Del）与 Linux xterm 15 仍待回执。终端版本未提供。
+
+## 2026-11-28T18:31:57+08:00 TC-143 清单 3 中文宽字符 Del 回执
+
+用户在 Windows pwsh 的 `A` 模式输入 `// 中文注释测试 abc`，把光标移到
+汉字之间按 `Del`，回执「通过：删整字、光标不漂」。TC-143 卡主表与
+回执表已回填，状态快照新增完成条目 121。
+
+至此 TC-143 清单 1–14 全部有真终端回执（含第 14 项两分支），
+只剩 Linux xterm 15 需要 Linux/WSL 环境。终端版本未提供；不改代码。
