@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.214
+version: 0.215
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9533,3 +9533,18 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
   `cov 699` / `ft 1266` 完全一致；增长语料下 `cov 3674` / `ft 14191`
   （只记录不设阈值）；默认 Debug/Release 各 283/283。未验证 Linux /
   macOS 的 fuzz 树。
+
+## 2026-11-28T15:07:04+08:00 TC-148 收口为 Completed（TC-149 补齐最后一块）
+
+**卡片**：TC-148（L2，Confirmed → **Completed**）。TC-149 已把结构化变异器
+从「编译通过、未验证」推进到实测通过，卡内原「部分完成」注释与验收清单
+同步改为收口口径。
+
+- 验收清单最后四项全部勾选：同 seed 两次 `cov 699` / `ft 1266` 一致、
+  增长语料下 `cov 3674` / `ft 14191`、默认 Debug/Release 各 283/283、
+  七道门禁全绿、交接记录与偏离项填写完毕。
+- 同步删掉各处的「当前不可链接 / 未验证 / 修复归 TC-149」旧口径：
+  `08-security-privacy` §2 T-01 与结论段、`testing.md`、
+  `development-status.md` 条目 112 与内存安全验证表、`adr/README.md`
+  的 ADR-0107 索引行。历史条目（上一轮日志 12:24:20）按 append-only
+  保留，不改写。

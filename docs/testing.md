@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -394,10 +394,10 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 
 UBSan（陷阱与行定位两种模式）与 libFuzzer 现已纳入，但不带 ASan，且本机
 Windows 版 ASan 无 LSan（ADR-0055 §2 D7、ADR-0105 §7.2、ADR-0107 §8）。
-另需如实说明：TC-148 的结构化变异器已写入 harness、编译通过，但本机
-`-DTATUM_FUZZ=ON` 树已不可链接（原版 harness 同样失败），未跑过一轮 fuzz，
-修复归 TC-149。因此「fuzz 零发现」的准确含义是**当时那轮没有崩溃、
-没有越界读写、没有 UAF**，**不含内存泄漏**，也不代表当前工具链可复现。
+另需如实说明：TC-148 的结构化变异器由 TC-149 恢复链接后已实测接管
+（2 万轮全绿、同 seed 两次 `cov`/`ft` 一致，ADR-0107 §8.2）。因此
+「fuzz 零发现」的准确含义是**那轮没有崩溃、没有越界读写、没有 UAF**，
+**不含内存泄漏**；Linux / macOS 的 fuzz 树未在本机验证。
 
 `diag_codes_check`（[gen_diag_codes.py](../tests/gen_diag_codes.py)）
 校验诊断错误码表与源码的一致性（ADR-0056 D6）。单一数据源是

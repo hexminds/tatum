@@ -2,7 +2,7 @@
 card_id: TC-148
 title: UBSan 源码行定位与 libFuzzer 结构化变异
 level: L2
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-11-28
 related_adr: [ADR-0107]
@@ -121,16 +121,15 @@ related_inv: [INV-05, INV-01]
 - [x] `undefined-report` 探针输出确切源码行号与检查类型，退出码异常终止
 - [x] handler 集合完整（链接无未定义符号），清单写入 ADR §8
 - [x] `undefined` 树仍全绿、零触发；`address` 树不受影响
-- [ ] **（阻塞 → TC-149）**自定义变异器接管成功；同 seed 两次结果相同；
-  覆盖率不低于基线量级
-- [ ] 默认树 Debug/Release CTest 与黑盒/golden/三判据逐字节零变化
-- [ ] 七道门禁全绿；安全文档与状态/编年同步
-- [ ] 交接记录写入 `.ai/sessions/`，卡内「实际改动 / 偏离项」填写完毕
+- [x] 自定义变异器接管成功；同 seed 两次结果相同（`cov 699` / `ft 1266`）；
+  覆盖率对照基线量级（增长语料下 `cov 3674` / `ft 14191`）
+- [x] 默认树 Debug/Release CTest 与黑盒/golden/三判据逐字节零变化（各 283/283）
+- [x] 七道门禁全绿；安全文档与状态/编年同步
+- [x] 交接记录写入 `.ai/sessions/`，卡内「实际改动 / 偏离项」填写完毕
 
-> **部分完成（2026-11-28）**：UBSan 行定位已交付；结构化变异器源码已写且
-> 编译通过，但 `-DTATUM_FUZZ=ON` 树因工具链升级已不可链接（原版 harness
-> 同样失败，见 ADR §8.2），未跑过一轮 fuzz。本卡保持 `Confirmed`，修复
-> 与验证移入 TC-149；不要标 `Completed`。
+> **收口（2026-11-28，TC-149）**：UBSan 行定位先前已交付；结构化变异器的
+> 链接与运行时阻塞由 TC-149 修复并实测通过（2 万轮全绿、同 seed 确定性
+> 成立，见 ADR §8.2）。本卡两块目标均已达成，转 `Completed`。
 
 ## 白名单
 
@@ -150,8 +149,7 @@ related_inv: [INV-05, INV-01]
    全量链接无未定义符号，最终 19 个清单见 ADR §8.1。没有照抄完整接口表。
 3. **自定义变异器的兜底不再调用 `LLVMFuzzerMutate`**（偏离 D4 文字）：
    该导出符号会把 sanitizer 符号化对象拉进链接；改为自带字节级变异，
-   语义等价且零外部符号依赖。因 fuzz 树整体不可链接，这条偏离尚未实测。
-4. **TC-145 的 fuzz 树在本机已失效**：判定性实验（恢复 HEAD 原版 harness
+   语义等价且零外部符号依赖。TC-149 已在真实 fuzz 跑动中验证该兜底。
+4. **TC-145 的 fuzz 树曾在本机失效**：判定性实验（恢复 HEAD 原版 harness
    重建）同样链接失败，证明与本次改动无关。四条修复尝试全部回退，
-   `CMakeLists.txt` 与 `tests/CMakeLists.txt` 的 fuzz 分支恢复原样。
-   变异器源码留在工作树，等待 TC-149。ADR §8.2/§8.3 已如实记录。
+   ADR §8.2/§8.3 已如实记录。TC-149 已恢复该树，变异器拿到实测数字。
