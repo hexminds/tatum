@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.220
+version: 0.221
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9616,3 +9616,17 @@ DOSKEY 历史**，方向键由控制台在 `fgets` 之前处理；POSIX cooked �
 未提供；这是屏幕可见性质的证据级验收，管道单测只提供字节流证据，
 两条互补。TC-150 与 TC-143 第 4 项的人工验收勾为通过，BUG-027
 验证字段与状态快照同步；不改代码。
+
+## 2026-11-28T17:13:32+08:00 老 conhost 清单 14 回执（TC-143）
+
+用户在老 conhost 跑 `tatum.exe --color always bad.asm`，输出
+`bad.asm:1:1: error[AS024]: empty operand`，没有 `CL024`，且 `error`
+呈红色、`AS024` 呈灰色。结论是该 conhost 的 VT 启用成功，
+`theme_stream_enabled()` 返回 true 属正确分支；清单 14 原判据只写了
+「VT 启用失败 → warning 后纯文本」，已改为按 VT 能力分列：
+
+- VT 可用：按角色着色、无 warning、退出码不变；
+- VT 启用失败：一条 `warning[CL024]`（dbg 为 `warning[DB010]`）后纯文本。
+
+本次只覆盖第一分支；VT 失败分支与 Linux xterm 仍需环境。终端具体
+版本未提供。不改代码。

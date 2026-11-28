@@ -294,7 +294,7 @@ typedef struct {
 
 | # | 操作 | 期望 | 状态 | 实际现象 / 终端名与版本（待填） |
 | --- | --- | --- | --- | --- |
-| 14 | 关闭 VT 的老 conhost 跑 `tatum bad.asm --color=always` | 一条 `warning[CL024]`（`tatum-dbg` 为 `warning[DB010]`），随后纯文本、退出码不变 | 未跑（无环境） | （填） |
+| 14 | 老 conhost（VT 启用失败时）跑 `tatum bad.asm --color=always` | **只有 VT 启用失败**才出一条 `warning[CL024]`（`tatum-dbg` 为 `warning[DB010]`）后转纯文本；VT 启用成功则按角色着色、无 warning；两种分支退出码均不变 | 已回执（VT 可用分支） | `tatum.exe --color always bad.asm` 输出 `bad.asm:1:1: error[AS024]: empty operand`，无 warning；`error` 红色、`AS024` 灰色——conhost 的 VT 已启用成功。终端版本未提供。**VT 启用失败分支仍未实测** |
 | 15 | xterm / Linux 终端重复 1–8 与 11–13 | 同 A/B；另确认 `↑` 与 `Ctrl-C` 在常见 shell 习惯下不打架（`ISIG` 已关） | 未跑（无环境） | （填） |
 
 ### 2026-11-28 回执（Windows pwsh，逐条）
