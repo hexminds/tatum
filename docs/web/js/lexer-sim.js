@@ -82,6 +82,15 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  /* LABEL_SPANS_HELPER_START */
+  function edgeLabelSpans(ts, x) {
+    return ts.map(function (t, i) {
+      return '<tspan x="' + x + '" dy="' + (i === 0 ? '0' : '11') + '">' +
+        esc(t.on + ' | ' + actionText(t)) + '</tspan>';
+    }).join('');
+  }
+  /* LABEL_SPANS_HELPER_END */
+
   function renderGraph() {
     var W = maxX - minX + PAD * 2, H = maxY - minY + PAD * 2;
     var gx = function (x) { return x - minX + PAD; };
@@ -101,17 +110,14 @@
       var isErr = parts[1] === 'ERR';
       var cls = 'sim-edge' + (isErr ? ' sim-edge-err' : '') +
         ' sim-edge-' + esc(parts[0]) + '-' + esc(parts[1]);
-      var label = ts.map(function (t) {
-        return esc(t.on + ' | ' + actionText(t));
-      }).join('\n');
       if (parts[0] === parts[1]) {
         var cx = gx(a.x), cy = gy(a.y) - 30;
         svg.push('<path class="' + cls + '" d="M' + (cx + 16) + ',' + cy +
           ' a16,16 0 1,1 -32,0" fill="none" stroke-width="1.2" ' +
           'marker-end="url(' + (isErr ? '#sim-arw-red' : '#sim-arw') + ')"/>');
         svg.push('<text class="sim-edge-label" x="' + cx + '" y="' + (cy - 12) +
-          '" text-anchor="middle" font-size="8"><tspan x="' + cx + '">' +
-          label + '</tspan></text>');
+          '" text-anchor="middle" font-size="8">' +
+          edgeLabelSpans(ts, cx) + '</text>');
         return;
       }
       var x1 = gx(a.x), y1 = gy(a.y), x2 = gx(b.x), y2 = gy(b.y);
@@ -120,8 +126,8 @@
         'marker-end="url(' + (isErr ? '#sim-arw-red' : '#sim-arw') + ')"/>');
       var mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - 4;
       svg.push('<text class="sim-edge-label" x="' + mx + '" y="' + my +
-        '" text-anchor="middle" font-size="8"><tspan x="' + mx + '">' +
-        label + '</tspan></text>');
+        '" text-anchor="middle" font-size="8">' +
+        edgeLabelSpans(ts, mx) + '</text>');
     });
     data.states.forEach(function (s) {
       var x = gx(s.x), y = gy(s.y), w = 108, h = 40;
@@ -251,10 +257,6 @@
       btnStep.disabled = true;
     } else {
       renderTokens(result.tokens.length);
-      var li = document.createElement('li');
-      li.className = 'sim-kind';
-      li.textContent = 'EOF';
-      tokenList.appendChild(li);
       btnStep.disabled = true;
     }
     return false;

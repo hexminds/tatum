@@ -7,3 +7,4 @@ f(1,
   2);
 arr[0..8] tail...
 $ + 1
+// line comment

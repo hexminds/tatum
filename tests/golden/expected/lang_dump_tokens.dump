@@ -45,4 +45,5 @@
 9:3 PUNCT "+"
 9:5 NUMBER "1"
 9:6 NEWLINE "\n"
-10:1 EOF ""
+10:16 NEWLINE "\n"
+11:1 EOF ""

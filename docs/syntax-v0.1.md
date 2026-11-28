@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.9
+version: 1.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: true
 ---
 
@@ -134,7 +134,7 @@ source_of_truth: true
 - δ 表中**转移数组顺序即分派优先级**（同状态下先匹配先得）；个别
   转移带 ≤1 字符的前瞻（如小数点必须后随数字才进入小数段）——这是
   记法上的便利，等价的全消费自动机恒存在。
-- 记号发射是 Moore 式的：动作挂在转移上（发 `IDENT`/`NUMBER`/…、
+- 记号发射是 Mealy 式的：动作挂在转移上（发 `IDENT`/`NUMBER`/…、
   更新 d，或报错）。「不消费」转移表示回退到 START 重新分派当前
   字符。
 - 错误语义：发出诊断并**终止**扫描（退出码 1），已扫到的记号保留

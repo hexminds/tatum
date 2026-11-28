@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.225
+version: 0.226
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9683,3 +9683,29 @@ TC-143 卡主表与回执表已回填；状态快照新增完成条目 120。清
 
 至此 TC-143 清单 1–14 全部有真终端回执（含第 14 项两分支），
 只剩 Linux xterm 15 需要 Linux/WSL 环境。终端版本未提供；不改代码。
+
+## 2026-11-28T19:33:43+08:00 TC-151 清理词法 DFA 四条 deferred minors
+
+按 2026-11-11 实施记录遗留清单逐条收口：
+
+- `tests/golden/cases/lang_dump_tokens.tasm` 末尾补 `// line comment`，
+  让 `golden_lang_dump_tokens` 真正覆盖它一直声称的行注释；期望转储
+  增加 `10:16 NEWLINE`、EOF 顺延到 `11:1`。红阶段
+  `ctest -C Debug -R '^golden_lang_dump_tokens$'` 1 项失败（实际多两行），
+  绿阶段该用例与复用同一输入的 `golden_lang_list_dump_tokens`
+  Debug/Release 均通过。
+- `docs/web/js/lexer-sim.js`：成功收尾不再手动追加 `EOF`（数据层
+  `DFA.simulate()` 已产出）；同一状态对的多条转移标签改为多个
+  `<tspan x=… dy="0|11">`，口径与静态 SVG 生成器一致。
+  `node --check` 与 `temp/node-label-check.js` 纯函数探针通过；
+  浏览器视觉确认（EOF 一次、标签分行）留人工项，不在无自动化环境声称通过。
+- `docs/syntax-v0.1.md` §2.5（AUTOGEN 区块外）「Moore 式」订正为
+  「Mealy 式」；动作挂在转移上的机制描述本来就正确，只改术语标签。
+  词法 DFA 数据、生成器与 C 源码零改动。
+
+全量验证：Release CTest 283/283；Debug 首轮有 3 条 golden 用例
+（`if_nested`/`comment_drop_block`/`comment_priority_keep`）报
+`IO004 cannot write output file`，三条单跑即过、Debug 全量重跑
+283/283，属环境瞬态写盘失败（与 `09-operations.md` §3 的 Windows
+句柄/临时文件现象同类），不改代码。两配置构建零 warning；
+`docs/test-cases.md` 重新生成逐字节一致。
