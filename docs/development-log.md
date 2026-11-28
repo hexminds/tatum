@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.235
+version: 0.236
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -9910,3 +9910,38 @@ Release 日志里那两条从 TC-148 起就被当成「既有」豁免掉的警�
 
 这才是「无新增警告」验收的干净基线：以前每轮都要先说「那两条是既有的」。
 产品行为零变化，不涉产物字节、CLI 与诊断码。
+
+### 粘贴队列饱和：整行丢弃并显式告知（2026-11-29，TC-156 / ADR-0111）
+
+清警告之后接着读粘贴链路，发现 ADR-0109 §2.4 的「队满退回落空格、内容
+不丢」在实际代码里是另一回事：
+
+- `PASTE_END` 的 `if (!pend_overflow && pend_n > 0)` 在队满时**跳过队首
+  回填**，于是被空格合并出来的尾段留在缓冲区，**第一个被提交**；先入队的
+  256 行反倒在它之后才逐条浮出。顺序整个颠倒。
+- 尾段是第 257 行起到粘贴结束的全部内容用空格连成一行，作为汇编语句没有
+  意义——既不是原来的多行，也不是能汇编的一行。
+- `pend_total` 只数真正入队的行，提示停在 `256/256`，用户得不到任何
+  「被截断」的信号。
+
+单测那句「队满时不做队首回填，避免打乱顺序」把因果写反了，所以红灯从来
+没亮过。ADR-0111 定：队满即**整行丢弃**（`pend_overflow` → `pend_dropped`
+计数）、`PASTE_END` 一律回填队首、`tatum-dbg` 取一次计数发
+`warning[DB011]`，取消与 EOF 出口清零不报。
+
+- 红阶段（先改代码、留旧断言）：`2 of 242 checks failed`，`got ""` /
+  `got "x"` vs `want "y "`——两处失败正好对应 BUG-030 的两个后果。
+- 绿阶段：`test_lineedit` **256**（242 → 256），新增
+  `paste_queue_cap_drops_rest_keeps_order` 与
+  `paste_queue_dropped_cleared_by_cancel`。
+- 诊断码 **495 → 496**（`DB011`，warning）、调用点 **818 → 819**，
+  `gen_diag_codes.py --check` 覆盖率 819/819。
+- Debug/Release 全量 CTest 各 **283/283**；`unit_tests.py` 417、
+  `unit_tests_dbg.py` 46/46；两配置构建零 warning。
+- 文档：新增 ADR-0111 与 TC-156、BUG-030；`tatum-dbg.md` §9 与 §6 的
+  DB 码清单同步（顺手把「DB 码全是 error、不可抑制」这句改正——`DB010`
+  起就已经有 warning 了，而 `tatum-dbg` 没有 `-w` 入口，两条 warning
+  恒输出）；roadmap P17 补记本卡；STATUS 2.49 → 2.50、LOG 0.235 → 0.236、
+  roadmap 0.97 → 0.98。
+
+饱和要粘 300 行才触发，仍只有单测覆盖；真终端回执不进本卡验收。

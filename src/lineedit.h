@@ -108,7 +108,7 @@ typedef struct {
     char **pend;      /* 每行一份 NUL 结尾的副本，队首在 [0] */
     int    pend_n;
     int    pend_cap;
-    bool   pend_overflow; /* 队满后本次粘贴的后续换行退回落空格 */
+    int    pend_dropped; /* 本次粘贴因队满被整行丢弃的行数（ADR-0111） */
     /* 行首位置提示（ADR-0110）：只在「当前行来自粘贴队列」且总数 >= 2 时
      * 显示。`pend_total` 是本次粘贴**已入队**的行数（含队首），`pend_shown`
      * 是当前缓冲行在其中的序号（1 起；0 = 不是排队来的行）。 */
@@ -136,6 +136,9 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist);
  * 只读队列长度，供调试与单测断言。 */
 bool le_pending_prefill(LeState *st);
 int  le_pending_count(const LeState *st);
+/* 取出并清零「本次粘贴被丢弃的行数」（ADR-0111 D3）。队满之后的行整行
+ * 丢弃，前端据此发一条 `DB011`；`Ctrl-C` / EOF 已把计数清掉，读回 0。 */
+int  le_pending_take_dropped(LeState *st);
 
 /* 显示宽度（D3）：东亚 W/F 记 2 列，组合字符与控制符记 0 列。
  * 不调 `wcwidth`（Windows 上没有，且各平台表不一致）。 */

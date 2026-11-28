@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.97
+version: 0.98
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -577,9 +577,11 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
     换行变成**行边界**（会话内 FIFO 上限 256 行，粘贴仍不触发提交，缓冲区不含
     `\n`）；TC-154 / ADR-0110 在排队行行首显示灰色 `n/total`，宽度并入
     `layout()`/`seg_end()` 共用的起点列，§D7 规定提交/取消/EOF 时先重绘成
-    无提示的样子再换行。真终端回执：Windows Terminal 与老 conhost 的
-    `BUG-028`、三行粘贴与提示均通过（conhost 也接受该 VT 标志，原「conhost
-    只能逐行提交」的判断作废）。
+    无提示的样子再换行；TC-156 / ADR-0111 把队列饱和的收尾从「换行落空格
+    合并」改成**整行丢弃 + 顺序不变 + `warning[DB011]`**（旧行为会把第 257
+    行之后并成一行、还抢在已排队的 256 行之前提交，见 BUG-030）。真终端
+    回执：Windows Terminal 与老 conhost 的 `BUG-028`、三行粘贴与提示均
+    通过（conhost 也接受该 VT 标志，原「conhost 只能逐行提交」的判断作废）。
   - **未完成（已登记，不单独排卡）**：粘贴内容**含空行**（空行不入队，
     `A` 模式下空提交等于退出汇编）与 `Ctrl-C` 丢弃剩余行两个边界的真终端
     回执；Linux xterm 的 VT 分支（环境受限，与「跨平台验证」同一个前置）；

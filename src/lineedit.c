@@ -218,7 +218,7 @@ void le_init(LeState *st, size_t cap) {
  * 待提交队列（ADR-0109）：粘贴切出来的后续行
  * ================================================================ */
 
-/* 压入队尾；队满或分配失败返回 false，调用方据此退回「落空格」的旧行为。 */
+/* 压入队尾；队满或分配失败返回 false，调用方据此**整行丢弃**（ADR-0111）。 */
 static bool pend_push(LeState *st, const char *s, size_t n) {
     char *copy;
 
@@ -274,7 +274,8 @@ static void pend_flush(LeState *st) {
         st->pend[i] = NULL;
     }
     st->pend_n = 0;
-    st->pend_overflow = false;
+    /* 取消 / EOF 是用户主动放弃这批内容，不再报「丢了多少行」（ADR-0111 D4）。 */
+    st->pend_dropped = 0;
     /* 行号提示与队列同源：队列没了，序号就没有意义（ADR-0110 D6）。
      * `pend_shown` 刻意**不**在这里清——取消/EOF 之后还要靠它判断「这一行
      * 刚才带过提示」，好把提示从屏幕上擦掉（D7）；它由下一次
@@ -482,6 +483,17 @@ int le_pending_count(const LeState *st) {
     return st != NULL ? st->pend_n : 0;
 }
 
+int le_pending_take_dropped(LeState *st) {
+    int n;
+
+    if (st == NULL) {
+        return 0;
+    }
+    n = st->pend_dropped;
+    st->pend_dropped = 0;
+    return n;
+}
+
 LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
     switch (key.kind) {
     case LE_KEY_CHAR:
@@ -573,16 +585,13 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
         return LE_EVENT_EOF;
     case LE_KEY_PASTE_LINE:
         /* 行边界（ADR-0109）：当前行整行入队，缓冲让给下一行。空行不入队
-         * ——`A` 模式里一次空提交就是「退出汇编」，粘贴带的空行不该触发它。 */
-        if (st->pend_overflow) {
-            insert_cp(st, ' ');
-            break;
-        }
+         * ——`A` 模式里一次空提交就是「退出汇编」，粘贴带的空行不该触发它。
+         * 队满则整行丢弃（ADR-0111 D1）：以前退回「落空格合并」，那条路径
+         * 会把后半个粘贴连成一行、还抢在已排队的行前面提交（BUG-030）。 */
         if (st->buf.len > 0) {
             if (!pend_push(st, st->buf.data, st->buf.len)) {
-                /* 队满：退回旧行为（落空格续在同一行），内容不丢。 */
-                st->pend_overflow = true;
-                insert_cp(st, ' ');
+                st->pend_dropped++;
+                buf_reset(st);
                 break;
             }
             st->pend_total++; /* 分母只数真正入队的行（ADR-0110 D1） */
@@ -591,29 +600,27 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
         break;
     case LE_KEY_PASTE_END:
         /* 粘贴结束：最后一段入队，再把队首放回缓冲——用户眼前是第一行，
-         * 其余各行按 Enter 逐条浮出（预填在 `le_read_line` 入口）。 */
-        if (!st->pend_overflow && st->pend_n > 0) {
+         * 其余各行按 Enter 逐条浮出（预填在 `le_read_line` 入口）。饱和时
+         * 也照样回填（ADR-0111 D2）：队里那批行是本次粘贴的开头，先让它们
+         * 走，提交顺序才与粘贴顺序一致。 */
+        if (st->pend_n > 0) {
             char *head;
-            bool  pushed = true;
 
-            /* 恰好卡在队满时压不进去：保持当前行不动，内容不丢，顺序由
-             * 用户按 Enter 自己消化。 */
             if (st->buf.len > 0) {
-                pushed = pend_push(st, st->buf.data, st->buf.len);
-                if (pushed) {
+                if (!pend_push(st, st->buf.data, st->buf.len)) {
+                    st->pend_dropped++; /* 最后一段也没挤进去 */
+                    buf_reset(st);
+                } else {
                     st->pend_total++;
                 }
             }
-            if (pushed) {
-                head = pend_pop(st);
-                if (head != NULL) {
-                    replace_all(st, head);
-                    free(head);
-                    st->pend_shown = 1; /* 队首就是第 1 行（ADR-0110） */
-                }
+            head = pend_pop(st);
+            if (head != NULL) {
+                replace_all(st, head);
+                free(head);
+                st->pend_shown = 1; /* 队首就是第 1 行（ADR-0110） */
             }
         }
-        st->pend_overflow = false;
         break;
     case LE_KEY_NONE:
     case LE_KEY_UNKNOWN:

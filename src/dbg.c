@@ -206,6 +206,16 @@ static DbgLineResult dbg_read_line(Dbg *d, char *buf, size_t cap,
         if (st == LE_LINE_CANCEL) {
             return DBG_LINE_CANCEL;
         }
+        /* 粘贴超过队列上限：那批行是整行丢掉的，说一次（ADR-0111 D3）。
+         * 取消 / EOF 出口已把计数清掉，所以这里只会为「真的采纳了第一行」
+         * 的粘贴报一次。 */
+        int dropped = le_pending_take_dropped(&d->le);
+        if (dropped > 0) {
+            diag_warn_c("DB011", NULL, 0,
+                        "paste exceeds the %d-line queue; %d trailing line(s) "
+                        "dropped",
+                        LE_PEND_MAX, dropped);
+        }
         trim_line(buf);
         if (buf[0] != '\0') {
             le_history_add(hist, buf);
