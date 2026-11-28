@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.234
+version: 0.235
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -9892,3 +9892,21 @@ P17，把这一串工作归到同一个范围里：**`tatum-dbg` 的输入与显
 `ESC`、重定向流逐字节不变）一并登记，避免以后又被当成「新需求」重开。
 §2 开头的「当前无在办阶段」同步改为「P17 在办」。路线图 0.96 → 0.97，
 产品代码零改动。
+
+### 清理两条陈旧编译警告（2026-11-29，TC-155）
+
+Release 日志里那两条从 TC-148 起就被当成「既有」豁免掉的警告终于清掉：
+
+- `src/preproc.c` **C4090**：`macro_defined(const PP *pp, …)` 把 `pp` 传给
+  形参为 `PP *` 的 `macro_resolve()`。沿「谁读谁 const」改形参（前置声明与
+  定义两处），函数体只走 `ms_find(const MacroStore *)`，不需要任何内部改动；
+  调用点不动。
+- `tests/unit/test_diag.c:221` **C4456**：内层 `FILE *d` 遮蔽函数作用域的
+  `Diag d`，改名 `FILE *wd`，与相邻的 `FILE *w` 对称。外层 `Diag d` 有 40
+  余处引用，不动。
+- 验证：两配置构建日志 `warning` 计数 **0**（`temp/build155-dbg.log`、
+  `temp/build155-rel.log`）；Debug/Release 全量 CTest 各 **283/283**；
+  `unit_tests.py` **417**、`unit_tests_dbg.py` **46/46**，数字全不变。
+
+这才是「无新增警告」验收的干净基线：以前每轮都要先说「那两条是既有的」。
+产品行为零变化，不涉产物字节、CLI 与诊断码。

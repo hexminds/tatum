@@ -77,7 +77,7 @@ static const UsePkg USE_PKGS[TATUM_USE_PKG_COUNT] = {
 };
 
 static bool pp_load_use_package(PP *pp, const UsePkg *pkg);
-static const Macro *macro_resolve(PP *pp, const char *name);
+static const Macro *macro_resolve(const PP *pp, const char *name);
 
 static const UsePkg *use_pkg_find(const char *name) {
     if (!name) {
@@ -3069,7 +3069,7 @@ static void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst) {
 }
 
 /* 解析别名链，拿到真正承载宏体的那一项（成环或目标缺失返回 NULL）。 */
-static const Macro *macro_resolve(PP *pp, const char *name) {
+static const Macro *macro_resolve(const PP *pp, const char *name) {
     const Macro *m = ms_find(pp->macros, name);
     if (!m) {
         m = ms_find_icase(pp->macros, name);

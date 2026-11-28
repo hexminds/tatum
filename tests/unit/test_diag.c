@@ -218,11 +218,11 @@ static void run_tests(void) {
             CHECK_STR(wc.last_code, "PP072");
         }
 
-        FILE *d = tmpfile();
-        CHECK(d != NULL);
-        if (d) {
-            fputs(warn_src, d);
-            rewind(d);
+        FILE *wd = tmpfile();
+        CHECK(wd != NULL);
+        if (wd) {
+            fputs(warn_src, wd);
+            rewind(wd);
             Capture dc = {0};
             TatumOptions dop = {0};
             dop.prefix = '%';
@@ -231,9 +231,9 @@ static void run_tests(void) {
             dop.n_warn_error_specs = 1;
             dop.diag_sink = capture_sink;
             dop.diag_user = &dc;
-            int drc = tatum_run_stream(d, "warn.s", "test_warn_output2.txt",
+            int drc = tatum_run_stream(wd, "warn.s", "test_warn_output2.txt",
                                        &dop);
-            fclose(d);
+            fclose(wd);
             remove("test_warn_output2.txt");
             remove("test_warn_output2.txt.tmp");
             CHECK_I64(drc, 0);

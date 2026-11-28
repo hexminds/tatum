@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.48
+version: 2.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -509,6 +509,15 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+127. **2026-11-29 清理两条陈旧编译警告（TC-155）**：`src/preproc.c` 的
+     `macro_resolve()` 形参 const 化（`PP *` → `const PP *`，前置声明与定义
+     两处），修 `macro_defined()` 把 `const PP *pp` 传进去的 **C4090**；
+     `tests/unit/test_diag.c` 内层 `FILE *d` 改名 `FILE *wd`，修遮蔽外层
+     `Diag d` 的 **C4456**（外层变量 40 余处引用，不动）。Debug/Release 两配置
+     构建日志此后**零警告**——此前三轮「无新增警告」验收都靠「这两条是既有的」
+     豁免，现在这条验收才是干净信号。产品行为零变化，CTest 各 283/283、
+     `unit_tests.py` 417、`unit_tests_dbg.py` 46/46。
 
 126. **2026-11-29 P17 阶段归位（文档收口）**：TC-153/TC-154 两张卡的
      `related_task` 与「上游」都引用 `plan/roadmap.md` 的 **P17（交互式
