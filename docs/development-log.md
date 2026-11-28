@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.222
+version: 0.223
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9647,3 +9647,16 @@ GENERIC_READ, ...)` 打开只读控制台输出句柄替换 stdout——
 探针源码（`temp/vt_probe.c`、`temp/vt_fail_probe.c`、
 `temp/vt_fail_launcher.c`、`temp/vt_fail_dbg_launcher.c`）只在 `temp/`
 留档，未入库；不改产品代码。清单 14 两分支已覆盖，Linux xterm 仍待环境。
+
+## 2026-11-28T18:06:14+08:00 TC-143 行编辑组回执（2/5/7/8）
+
+用户在 Windows pwsh 真终端逐项操作后回执四项全部通过：
+
+- 2：←/→/Home/End、行中退格、Del、Ctrl-U/K/W/L 的光标与文本一致，
+  Ctrl-L 清屏后当前行保留；
+- 5：提交 3 条语句后 ↑/↓ 正常翻历史，命令态与 A 模式历史独立；
+- 7：Ctrl-C 只丢当前行、进程不退出，空行 Ctrl-Z 正常结束；
+- 8：q 退出后 shell 敲字正常回显，终端状态已恢复。
+
+终端版本未提供。TC-143 卡的主表与 2026-11-28 回执表均已回填；
+状态快照新增完成条目 119。清单 11–13 与 Linux xterm 仍待回执。
