@@ -7,6 +7,7 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
 
 ![Language: C](https://img.shields.io/badge/language-C-orange.svg)
+![Language: Python](https://img.shields.io/badge/language-Python-blue.svg)
 ![C Standard](https://img.shields.io/badge/C-C11-orange.svg)
 ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.16-blue.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
