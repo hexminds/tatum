@@ -32,6 +32,11 @@ related_inv: [INV-05]
   （MSVC 14.52.37025）已变成硬失败；§8.2 详细记录四条无效尝试。
 - ADR-0107 §8.2：变异器源码已在 `tests/fuzz/fuzz_tatum.c`，编译通过、
   零外部符号依赖，但从未跑过一轮 fuzz。
+- 2026-11-28 只读探针（详情见 ADR-0107 §8.2）：补 `dbghelp.lib`、
+  `ntdll.lib` 与三个符号桩（两个 `__coe_win::*` 加
+  `__imp_QueryVirtualMemoryInformation`）后 `fuzz_tatum.exe` 可链接、
+  `-runs=0` 正常退出；`-runs>=3` 必现 libFuzzer `ERROR: Failed to
+  munmap`，2 万轮基线仍不可复现，**卡保持 Draft**。
 
 ## 级别判定
 
@@ -102,4 +107,8 @@ ADR-0107 §8.2 的四条（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main`
 
 ## 实际改动 / 偏离项
 
-尚未开工；实施后填写。
+尚未正式开工（卡仍为 Draft）。2026-11-28 只读探针结论见「依据」最后一条
+与 ADR-0107 §8.2，探针产物只在 `temp/`，仓库工作树零改动。偏离项：原取向
+隐含「补齐符号即可让 fuzz 树可用」，探针证明它只走到链接成功这一步，
+运行时 `munmap` 失败仍未解；正式开工须先定位该失败，不得把补桩当作
+修复完成。

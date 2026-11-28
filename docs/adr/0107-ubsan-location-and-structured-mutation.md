@@ -1,7 +1,7 @@
 ---
 title: UBSan 源码行定位与 libFuzzer 结构化变异
 adr_id: ADR-0107
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -221,6 +221,19 @@ ADR-0105 §7.6 记录的「只有 LNK4217 警告」在本机已变成硬失败�
 因此顶层 `CMakeLists.txt` 与 `tests/CMakeLists.txt` 的 fuzz 分支已恢复
 原样；变异器源码保留在工作树，等 TC-149 修复链接后再做覆盖率对照与
 同 seed 确定性复验。D5 的「覆盖率只记录不设门禁」判据仍然有效。
+
+**TC-149 只读探针（2026-11-28，未改仓库源码）**：在 `temp/build145-fuzz`
+手工重链，验证了卡内方案的第一步——除 `dbghelp.lib` / `ntdll.lib` 外还需
+三个符号桩：`__coe_win::ContinueOnError`、`__coe_win::RawWrite`（C++ 私有
+符号）以及 `__imp_QueryVirtualMemoryInformation`（数据符号，转发
+`NtQueryVirtualMemory` 并按 Win32 `BOOL` 返回）。补齐后 `fuzz_tatum.exe`
+链接成功（约 3.2 MB），`-runs=0` 正常退出 0，`cov 179` / `ft 179`，
+报告 14966 个 inline 8-bit counters，自定义变异器被识别。但 `-runs>=3`
+时 libFuzzer 报 `ERROR: Failed to munmap` 并停在第 3 个输入；
+`ContinueOnError` 返回真/假、`QueryVirtualMemoryInformation` 返回 `BOOL`/
+`NTSTATUS` 四种组合均复现，根因未定位。**结论**：链接阻塞可解，但混链
+ubsan runtime 与 libFuzzer 的运行时失败使 2 万轮基线仍不可复现；TC-149
+保持 `Draft`，本 ADR 不宣称 fuzz 树可用。探针产物只在 `temp/`，工作树零改动。
 
 ### 8.3 对 ADR-0105 的影响
 
