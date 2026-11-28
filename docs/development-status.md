@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.30
+version: 2.31
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -3187,7 +3187,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，Tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
 | NASM 方言未支持项 | `%pragma`，`..gotoff`/`..got`/`..plt`/`..sym` 一族 `wrt` 修饰，对象格式 ELF bind/visibility 与 Mach-O `private_extern`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 为登记偏离；对象格式 `global sym:type` 已由 TC-125、`wrt ..gotpc` 已由 TC-126、`-O` 已由 TC-127 落地（GOTPC 的窄字段按 ADR-0090 D6 有意拒收，`-O0`/`-O1` 按 ADR-0091 D2 拒收）；`db`/`dw` 浮点中点值已由 TC-124 对齐；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | **已修（TC-131 / ADR-0095，TC-133 / ADR-0097，TC-134 / ADR-0098）**：diag 出口加线程局部位置重映射钩子、位置表前移到 parse 之前，`AS…`/`PA…`/`EX…` 全报源坐标；`LX001`–`LX004` 由 lex 前静默试扫早表补齐；NASM 的宏定义处附注由 `PP105` + `%line #def` 后缀补齐（只多行宏，外层→内层） | 结案，不再作为待做项 |
-| `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal，用户回执「正常变色了」→ TC-144 修默认值后「工作正常」）：raw 路径生效、边敲边变色、Tab 按制表位推进。**仍空**：conhost 老终端与 Linux xterm 未跑；清单 15 项里宽字符 `Del` 删整字、多行粘贴不提交、退出后 shell 回显三项只有代码走查、无逐条现象回执 | 有环境时按 TC-143 卡「手工验证明细 + 回执记录」补跑；终端残留「无回显」的处置见 `09-operations.md` §3 |
+| `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal "正常变色" → TC-144 后"工作正常"；2026-11-28 Windows pwsh 再次回执有颜色）：raw 生效、边敲边变色、Tab 制表位推进。2026-11-28 回执定位 **BUG-027**（折行重绘旧行残留、屏幕重复显示）与 **BUG-028**（Windows `ReadConsoleInputW` 无括号粘贴标记，3 行粘贴逐行提交），另有清单第 10 项 `--theme -` 命令勘误、第 9 项 `--color=never` 下方向键现象待澄清；第 1 项 `mov` 蓝色符合默认 `1;94`，非回归。**仍空**：老 conhost 与 Linux xterm 未跑；宽字符 `Del` 删整字、退出后 shell 回显仍无逐条回执 | 两个 BUG 按契约另开卡修复，不在 TC-143 内改行为；第 9 项请补实际启动命令与终端名/版本；跨终端按 TC-143 卡表格补跑；终端残留「无回显」处置见 `09-operations.md` §3 |
 | 词法 DFA 计划 4 条 deferred minors | 见计划文档末尾「实施记录」 | 择机修复 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
 | corpus 不含 `\r` | C 文本模式会把 CRLF 翻译为 LF | 文档已注明 |
