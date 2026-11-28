@@ -450,7 +450,36 @@ static void render_moves_up_by_previous_rows(void) {
     /* 第二次重绘先从当前行上移 1 行回到本次渲染的起点。 */
     render(&st, "- ", 0, &th, 0, out, sizeof out);
     CHECK(out[0] == '\r' || (unsigned char)out[0] == 0x1B);
-    CHECK_STR(out, "\x1b[1A\r- abcdefgh\x1b[K\r\n\x1b[K\r");
+    CHECK_STR(out, "\x1b[1A\r\x1b[K\r\n\x1b[K\x1b[1A\r"
+                   "- abcdefgh\x1b[K\r\n\x1b[K\r");
+
+    le_free(&st);
+}
+
+static void render_clears_stale_rows_when_shorter(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 10);
+    type_text(&st, "abcdefgh"); /* 2 列提示符 + 8 列 = 正好 2 行 */
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK(st.rows == 2);
+    CHECK(st.cur_row == 1);
+
+    le_apply(&st, key(LE_KEY_CTRL_U), NULL);
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    /* 旧画面的两行先按 ESC[K 清除，再画新内容。 */
+    CHECK_STR(out, "\x1b[1A\r\x1b[K\r\n\x1b[K\x1b[1A\r- \x1b[K\r\x1b[2C");
+    CHECK(st.rows == 1);
+    CHECK(st.cur_row == 0);
+    CHECK(st.cur_col == 2);
+
+    /* 单行 → 单行不走清行序列，既有字节流保持不变。 */
+    render(&st, "- ", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r- \x1b[K\r\x1b[2C");
 
     le_free(&st);
 }
@@ -550,6 +579,7 @@ static void run_tests(void) {
     render_wraps_at_terminal_width();
     render_wraps_wide_chars_whole();
     render_moves_up_by_previous_rows();
+    render_clears_stale_rows_when_shorter();
     render_full_redraw_clears_screen();
     render_colors_the_line();
     render_colors_command_word();

@@ -584,6 +584,7 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
         st->cur_row = 0;
         st->cur_col = 0;
     }
+    int old_rows = st->rows;
 
     layout(st, cols, prompt_cols, &rows, &crow, &ccol);
 
@@ -592,6 +593,19 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
         fprintf(out, "\x1b[%dA", st->cur_row);
     }
     fputc('\r', out);
+
+    /* 旧画面比新内容高时，只清新内容覆盖的行会留下残影（BUG-027）。
+     * 先按旧行数逐行清干净再回到首行；单行画面无需额外序列。 */
+    if (old_rows > 1) {
+        for (int r = 0; r < old_rows; r++) {
+            fputs("\x1b[K", out);
+            if (r + 1 < old_rows) {
+                fputs("\r\n", out);
+            }
+        }
+        fprintf(out, "\x1b[%dA", old_rows - 1);
+        fputc('\r', out);
+    }
 
     size_t pos = 0;
     int    col = prompt_cols;
@@ -1198,9 +1212,12 @@ int le_read_key(LeKey *key) {
 LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
                           int command_line, const TatumTheme *theme, int color,
                           char *out, size_t outcap) {
-    le_set_term_cols(st, term_cols_now());
-
     for (;;) {
+        /* 行编辑期间窗口可能变窄：每次重绘前重取列宽（BUG-027）。 */
+        int cols = term_cols_now();
+        if (cols > 0) {
+            le_set_term_cols(st, cols);
+        }
         le_render(stdout, st, prompt, command_line, theme, color);
 
         LeKey k;
