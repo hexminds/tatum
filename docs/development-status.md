@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.26
+version: 2.27
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: true
 ---
 
@@ -509,6 +509,20 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+113. **2026-11-28 恢复 clang-cl fuzz 树（TC-149 / ADR-0107）**：MSVC
+     14.51→14.52 之后 `-DTATUM_FUZZ=ON` 树链接失败（恢复 HEAD 原版 harness
+     同样失败，证明不是 TC-148 引入）。Windows 分支新增
+     `tests/fuzz/win_sanitizer_shims.c`（C 源文件 + GNU 汇编别名导出上游
+     C++ 修饰名），补 `__coe_win::*` / `QueryVirtualMemoryInformation` 缺失
+     符号，链 `dbghelp` / `ntdll`，并用 `/FORCE:MULTIPLE` 让桩覆盖混链时
+     误报释放失败的两个 sanitizer 函数。探针确认失败地址是合法
+     `MEM_COMMIT` 区域、`VirtualFree` 被误判；只覆盖 `UnmapOrDie` 无效，
+     必须同时覆盖 `ReportMunmapFailureAndDie`。实测 `fuzz_short` 2 万轮
+     40.11 s 全绿；同 `-seed=42` 两次 `cov 699` / `ft 1266` 一致；增长
+     语料下 `cov 3674` / `ft 14191`（原基线 3452 / 13280，只记录不设
+     阈值）；默认 Debug/Release 各 283/283 零变化。`duplicate symbol`
+     警告属预期；Linux / macOS 未验证。
 
 112. **2026-11-28 UBSan 源码行定位（TC-148 / ADR-0107，部分完成）**：安全侧
      留空里的两项之一落地。`TATUM_SANITIZE` 加正交取值 `undefined-report`：
@@ -3225,7 +3239,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3094 行（含注释）；2465 个形式、1205 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **283**（Debug/Release 均 283/283；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入此数；单元测试 20 个 + Python 黑盒 417 条与 `tatum-dbg` 45 条 + 对拍/检查脚本） |
+| CTest 用例 | **283**（Debug/Release 均 283/283；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册、TC-149 后 2 万轮实测全绿，不计入此数；单元测试 20 个 + Python 黑盒 417 条与 `tatum-dbg` 45 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；UBSan 陷阱模式（ADR-0067）+ 源码行定位模式 `undefined-report`（ADR-0107 / TC-148，19 个自定义 handler，282 项零 UB 触发）；libFuzzer 覆盖率 harness 已接（ADR-0105）但**本机随工具链升级已不可链接**，原版 harness 同样失败，修复归 TC-149；**无泄漏检测（Windows ASan 无 LSan）、fuzz 输入与 ASan 不能同开** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |

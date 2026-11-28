@@ -109,8 +109,19 @@ if(TATUM_FUZZ STREQUAL "ON")
     # `cmake -E vs_link_exe` → lld-link，这条路上 `-fsanitize=*` 到不了驱动。
     # 只保留对象、目标与库：`<LINK_FLAGS>` 里是 `/machine:x64`、
     # `/subsystem:console` 这类链接器开关，clang-cl 驱动会把它们当输入文件。
-    set(CMAKE_C_LINK_EXECUTABLE
-        "<CMAKE_C_COMPILER> <OBJECTS> -o <TARGET> -fsanitize=fuzzer <LINK_LIBRARIES>")
+    # /FORCE:MULTIPLE：桩与本机的 clang_rt.ubsan_standalone 定义了同名符号，
+    # 必须让桩的版本胜出，否则 -runs>=3 必现 "Failed to munmap"（TC-149）。
+    # Windows 专用桩以静态库加入；libFuzzer/ubsan 缺的 Sym* 与
+    # QueryVirtualMemoryInformation 分别由 dbghelp.lib / ntdll.lib 补上。
+    if(WIN32)
+        add_library(tatum_fuzz_shims STATIC tests/fuzz/win_sanitizer_shims.c)
+        link_libraries(tatum_fuzz_shims dbghelp ntdll)
+        set(CMAKE_C_LINK_EXECUTABLE
+            "<CMAKE_C_COMPILER> <OBJECTS> -o <TARGET> -fsanitize=fuzzer /link /FORCE:MULTIPLE <LINK_LIBRARIES>")
+    else()
+        set(CMAKE_C_LINK_EXECUTABLE
+            "<CMAKE_C_COMPILER> <OBJECTS> -o <TARGET> -fsanitize=fuzzer <LINK_LIBRARIES>")
+    endif()
 
     get_filename_component(_tatum_fuzz_bin "${CMAKE_C_COMPILER}" DIRECTORY)
     file(GLOB TATUM_FUZZ_RUNTIME_DIRS

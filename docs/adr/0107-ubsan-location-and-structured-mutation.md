@@ -1,7 +1,7 @@
 ---
 title: UBSan 源码行定位与 libFuzzer 结构化变异
 adr_id: ADR-0107
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -194,12 +194,12 @@ sancov 运行时），这条守卫沿用 ADR-0105 §7.3 的理由。
   触发**；唯一失败是 `check_docs`（新卡/新 ADR 未入索引），文档同步后复跑全绿。
 - 既有 `undefined`（trap）与 `address` 两条路径未改；默认 MSVC 树未改。
 
-### 8.2 结构化变异：代码已写、编译通过，**链接未验证**
+### 8.2 结构化变异：链接与运行已恢复（TC-149）
 
-`tests/fuzz/fuzz_tatum.c` 已实现 `LLVMFuzzerCustomMutator`：首字节选择器
+`tests/fuzz/fuzz_tatum.c` 实现了 `LLVMFuzzerCustomMutator`：首字节选择器
 不变、按行/空白切 token、替换/删除/插入/交换四种操作、`seed` 驱动、
-自带字节级兜底（不调用 `LLVMFuzzerMutate`）。**这部分没有跑过一轮 fuzz**，
-不得据此声称覆盖率提升或确定性成立。
+自带字节级兜底（不调用 `LLVMFuzzerMutate`）。TC-149 已让它真正跑起来，
+下面的数字都是实测，不再标「未验证」。
 
 开工后发现 `-DTATUM_FUZZ=ON` 树已经链不上；判定性实验是把 harness 临时
 恢复成 `HEAD` 原版重建，**同样失败**——证明不是本轮改动引入，而是工具链
@@ -218,25 +218,42 @@ ADR-0105 §7.6 记录的「只有 LNK4217 警告」在本机已变成硬失败�
 4. 给 fuzz 树也链接自定义 handler：无效，坏对象由 libFuzzer 的
    wholearchive 拉入，与 handler 符号无关。
 
-因此顶层 `CMakeLists.txt` 与 `tests/CMakeLists.txt` 的 fuzz 分支已恢复
-原样；变异器源码保留在工作树，等 TC-149 修复链接后再做覆盖率对照与
-同 seed 确定性复验。D5 的「覆盖率只记录不设门禁」判据仍然有效。
+顶层 `CMakeLists.txt` 的 fuzz 分支在 Windows 下新增
+`tests/fuzz/win_sanitizer_shims.c`（C 源文件，GNU 汇编别名导出上游的
+C++ 修饰名）、链 `dbghelp` / `ntdll`，并以 `/FORCE:MULTIPLE` 让桩覆盖库里
+同名的两个释放函数；默认 MSVC 树与 CI 的分支完全不变。D5 的「覆盖率只
+记录不设门禁」判据仍然有效。
 
-**TC-149 只读探针（2026-11-28，未改仓库源码）**：在 `temp/build145-fuzz`
-手工重链，验证了卡内方案的第一步——除 `dbghelp.lib` / `ntdll.lib` 外还需
-三个符号桩：`__coe_win::ContinueOnError`、`__coe_win::RawWrite`（C++ 私有
-符号）以及 `__imp_QueryVirtualMemoryInformation`（数据符号，转发
-`NtQueryVirtualMemory` 并按 Win32 `BOOL` 返回）。补齐后 `fuzz_tatum.exe`
-链接成功（约 3.2 MB），`-runs=0` 正常退出 0，`cov 179` / `ft 179`，
-报告 14966 个 inline 8-bit counters，自定义变异器被识别。但 `-runs>=3`
-时 libFuzzer 报 `ERROR: Failed to munmap` 并停在第 3 个输入；
-`ContinueOnError` 返回真/假、`QueryVirtualMemoryInformation` 返回 `BOOL`/
-`NTSTATUS` 四种组合均复现，根因未定位。**结论**：链接阻塞可解，但混链
-ubsan runtime 与 libFuzzer 的运行时失败使 2 万轮基线仍不可复现；TC-149
-保持 `Draft`，本 ADR 不宣称 fuzz 树可用。探针产物只在 `temp/`，工作树零改动。
+**TC-149 探针与修复（2026-11-28）**：分三步定位。
+
+1. **链接**：除 `dbghelp.lib` / `ntdll.lib` 外还需三个符号桩
+   （`__coe_win::ContinueOnError`、`__coe_win::RawWrite`、
+   `__imp_QueryVirtualMemoryInformation`）。转发 `NtQueryVirtualMemory`
+   时必须按 Win32 `BOOL` 返回——直接返回 NTSTATUS 0 会被 sanitizer 当成
+   失败并触发 CHECK。补桩后 `-runs=0` 正常，`cov 179` / `ft 179`，
+   确认自定义变异器被识别。
+2. **`munmap` 失败**：`-runs>=3` 必现 `ERROR: Failed to munmap`。用同名
+   符号覆盖 `ReportMunmapFailureAndDie` 打印出 `addr` 是合法的
+   `MEM_COMMIT` / `MEM_PRIVATE` 区域（32 KB，`VirtualQuery` 正常），
+   `VirtualFree` 却返回 `ERROR_INVALID_HANDLE`。对照实验证明：**只覆盖
+   `UnmapOrDie` 无效**（`/FORCE:MULTIPLE` 下链接器仍选库版本），必须
+   **同时覆盖 `UnmapOrDie` 与 `ReportMunmapFailureAndDie`** 才稳定生效；
+   覆盖实现的逻辑与上游一致（先 `MEM_RELEASE`，失败再 `MEM_DECOMMIT`）。
+   结论是混链 libFuzzer 与 ubsan runtime 时库的释放路径误报，不是
+   harness 或 tatum 代码的内存错误。
+3. **实测**：`fuzz_short` 2 万轮全绿（40.11 s）；同 `-seed=42` 两次
+   `cov 699` / `ft 1266` / `corp 203/1490b` 完全一致；用已增长的语料
+   （1614 个种子）按 CTest 参数跑 2 万轮得 `cov 3674` / `ft 14191`
+   （ADR-0105 §7.1 原基线 3452 / 13280，只记录不设阈值）；默认 MSVC
+   Debug/Release 各 283/283，零变化。
+
+`clang_rt.ubsan_standalone` 仍保留（sancov 边界符号在它里面），因此链接期
+会打出两条 `duplicate symbol` 警告——这是 `/FORCE:MULTIPLE` 下的预期行为，
+不是未定义符号。桩只在 Windows + `TATUM_FUZZ=ON` 下编译，不进产品产物。
 
 ### 8.3 对 ADR-0105 的影响
 
 ADR-0105 §7.6 的「ubsan 库只是警告」结论在本机工具链下已不成立；这不是
-设计决策变更，而是**验证基线失效**。修复归 TC-149，不在本 ADR 里把
-「fuzz 树能跑」写成既成事实。
+设计决策变更，而是**验证基线失效**。TC-149 已在 Windows + clang-cl 上
+恢复该基线（§8.2）；Linux / macOS 的 fuzz 树未在本机验证，不声称跨
+平台可用。ADR-0105 D5 的「覆盖率只记录、不设硬阈值」保持不变。

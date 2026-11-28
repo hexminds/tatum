@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -228,9 +228,12 @@ cmake --build build-ubsan-report --target ubsan_probe
 （`undefined` 与 `undefined-report`）用同一组插桩，只换命中时的行为，可并行
 保留：前者守「零运行时」，后者用于定位。handler 清单与实测数字见 ADR-0107 §8.1。
 
-**注意**：随 MSVC 工具链升级，本机 `-DTATUM_FUZZ=ON` 树当前**不可链接**
-（原版 harness 同样失败，见 ADR-0107 §8.2；修复归 TC-149）。上面那条 fuzz
-配置命令是 ADR-0105 当时的口径，不要在本机上当作已验证流程。
+**Windows + clang-cl 注意**（TC-149 / ADR-0107 §8.2）：随 MSVC 工具链升级，
+本机 `clang_rt.ubsan_standalone` 引用了未随包发布的私有符号；fuzz 分支现在
+会自动编译 `tests/fuzz/win_sanitizer_shims.c`、链 `dbghelp` / `ntdll`，并以
+`/FORCE:MULTIPLE` 让桩覆盖库里误报释放失败的两个函数。链接期出现两条
+`duplicate symbol` 警告是预期行为，不是错误。桩只在
+`TATUM_FUZZ=ON` 下生效，不进产品产物；Linux / macOS 的 fuzz 树未在本机验证。
 
 三个坑（ADR-0055 §1 实测，2026-11-21）：
 

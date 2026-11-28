@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.213
+version: 0.214
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9510,3 +9510,26 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **收口方式**：UBSan 部分交付，变异器源码保留但明确标「编译通过、未验证」；
   TC-148 保持 `Confirmed`。对外口径同步收紧：`08-security-privacy` 与
   `testing.md` 不再把「fuzz 零发现」写成当前工具链可复现的结论。
+
+## 2026-11-28T15:03:24+08:00 恢复 clang-cl fuzz 树并复现 2 万轮基线（TC-149 / ADR-0107）
+
+**卡片**：TC-149（L1，Confirmed → Completed）。**ADR**：0107 0.4（§8.2 实施结论）。
+
+- **判定性实验延续**：上一轮已证明链接失败与 TC-148 无关（恢复 HEAD 原版
+  harness 同样失败）。本轮把「补符号即可恢复」的假设继续证伪：补齐
+  `dbghelp.lib` / `ntdll.lib` 与三个私有符号桩后链接成功、`-runs=0` 正常，
+  但 `-runs>=3` 必现 `ERROR: Failed to munmap`。
+- **同名符号探针**：覆盖 `ReportMunmapFailureAndDie` 打印出失败地址是
+  32 KB 的 `MEM_COMMIT` / `MEM_PRIVATE` 区域，`VirtualQuery` 正常、
+  `VirtualFree` 却返回 `ERROR_INVALID_HANDLE`——是混链 libFuzzer 与 ubsan
+  运行时的释放路径误报，不是 tatum 代码的内存错误。对照实验发现只覆盖
+  `UnmapOrDie` 无效（`/FORCE:MULTIPLE` 下链接器仍选库版本），必须同时
+  覆盖两个符号才稳定生效。
+- **落法**：新增 `tests/fuzz/win_sanitizer_shims.c`，用 GNU 汇编别名从 C
+  源文件导出上游 C++ 修饰名，保持项目「构建只依赖 C11 + CMake」；只在
+  `TATUM_FUZZ=ON` 的 Windows 分支启用，默认树与 CI 零改动。保留 ubsan
+  库以保住 sancov 边界，`duplicate symbol` 警告是预期。
+- **验证**：`fuzz_short` 2 万轮 40.11 s 全绿；同 `-seed=42` 两次
+  `cov 699` / `ft 1266` 完全一致；增长语料下 `cov 3674` / `ft 14191`
+  （只记录不设阈值）；默认 Debug/Release 各 283/283。未验证 Linux /
+  macOS 的 fuzz 树。

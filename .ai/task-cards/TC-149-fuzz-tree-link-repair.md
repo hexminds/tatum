@@ -2,7 +2,7 @@
 card_id: TC-149
 title: 修复 clang-cl fuzz 树链接并验证结构化变异
 level: L1
-status: Draft
+status: Completed
 owner: funnyddq
 created: 2026-11-28
 related_adr: [ADR-0105, ADR-0107]
@@ -32,11 +32,13 @@ related_inv: [INV-05]
   （MSVC 14.52.37025）已变成硬失败；§8.2 详细记录四条无效尝试。
 - ADR-0107 §8.2：变异器源码已在 `tests/fuzz/fuzz_tatum.c`，编译通过、
   零外部符号依赖，但从未跑过一轮 fuzz。
-- 2026-11-28 只读探针（详情见 ADR-0107 §8.2）：补 `dbghelp.lib`、
+- 2026-11-28 探针（详情见 ADR-0107 §8.2）：补 `dbghelp.lib`、
   `ntdll.lib` 与三个符号桩（两个 `__coe_win::*` 加
   `__imp_QueryVirtualMemoryInformation`）后 `fuzz_tatum.exe` 可链接、
   `-runs=0` 正常退出；`-runs>=3` 必现 libFuzzer `ERROR: Failed to
-  munmap`，2 万轮基线仍不可复现，**卡保持 Draft**。
+  munmap`。同名符号探针证明：失败地址是合法的 `MEM_COMMIT` 区域，
+  `VirtualFree` 被误判为失败；必须**同时**覆盖 `UnmapOrDie` 与
+  `ReportMunmapFailureAndDie` 才稳定生效（只覆盖前者时链接器仍选库版本）。
 
 ## 级别判定
 
@@ -60,12 +62,18 @@ CLI、诊断或生成物契约；问题与四次失败尝试已在 Accepted 的 
 ### 取向
 
 先做**最小侵入**修复：在不排除 `clang_rt.ubsan_standalone` 的前提下，
-让它引用的缺失符号得到满足（链接器 `/ALTERNATENAME` 把 C++ 私有符号
-重定向到 C 桩 + `dbghelp.lib` 补 `Sym*`），从而保住库里定义的两组 sancov
-边界符号。若这条路不通，再评估自补 `__start___sancov_cntrs` /
-`__stop___sancov_pcs`（COFF 下需显式定义，不能指望链接器自动生成）。
+让它引用的缺失符号得到满足（C 桩以 GNU 汇编别名导出 C++ 修饰名 +
+`dbghelp.lib` / `ntdll.lib`），从而保住库里定义的两组 sancov 边界符号。
+2026-11-28 探针证明：只补链接符号后 `-runs>=3` 必现 `Failed to munmap`
+——根因是 ubsan 库提供的 `UnmapOrDie` / `ReportMunmapFailureAndDie` 在
+libFuzzer + ubsan 混链的 Windows CRT 环境下误判释放失败。因此 C 桩还要
+**同时覆盖这两个符号**（只覆盖 `UnmapOrDie` 不够：`/FORCE:MULTIPLE`
+下链接器仍可能选库版本）。覆盖实现沿用上游逻辑：先 `MEM_RELEASE`，
+失败再 `MEM_DECOMMIT`，仍失败才报告。
 
 不再尝试的四条见「依据」，逐条都在 ADR-0107 §8.2 有失败证据。
+不采用自补 sancov 边界：插桩目标只引用边界符号、不定义它们，COFF 下
+自补需要精确匹配 14965 个 counter 的范围，比覆盖两个释放函数侵入更大。
 
 ### 兼容性与影响面
 
@@ -93,11 +101,11 @@ ADR-0107 §8.2 的四条（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main`
 
 ## 验收清单
 
-- [ ] fuzz 树链接恢复，`fuzz_short` 2 万轮零崩溃
-- [ ] 结构化变异器跑通；同 seed 两次结果相同；覆盖率对照写入 ADR §8
-- [ ] 默认树 Debug/Release CTest 与黑盒/golden/三判据零变化
-- [ ] 七道门禁全绿；ADR/状态/编年与 TC-148 同步收口
-- [ ] 交接记录写入 `.ai/sessions/`
+- [x] fuzz 树链接恢复，`fuzz_short` 2 万轮零崩溃（40.11 s）
+- [x] 结构化变异器跑通；同 seed 两次结果相同；覆盖率对照写入 ADR §8
+- [x] 默认树 Debug/Release CTest 与黑盒/golden/三判据零变化（各 283/283）
+- [x] 七道门禁全绿；ADR/状态/编年与 TC-148 同步收口
+- [x] 交接记录写入 `.ai/sessions/`
 
 ## 白名单
 
@@ -107,8 +115,18 @@ ADR-0107 §8.2 的四条（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main`
 
 ## 实际改动 / 偏离项
 
-尚未正式开工（卡仍为 Draft）。2026-11-28 只读探针结论见「依据」最后一条
-与 ADR-0107 §8.2，探针产物只在 `temp/`，仓库工作树零改动。偏离项：原取向
-隐含「补齐符号即可让 fuzz 树可用」，探针证明它只走到链接成功这一步，
-运行时 `munmap` 失败仍未解；正式开工须先定位该失败，不得把补桩当作
-修复完成。
+- `CMakeLists.txt`：仅 `TATUM_FUZZ=ON` 的 Windows 分支新增
+  `tatum_fuzz_shims` 静态库、链 `dbghelp` / `ntdll`、
+  `CMAKE_C_LINK_EXECUTABLE` 加 `/link /FORCE:MULTIPLE`；非 Windows 分支
+  保持原样，默认树零改动。
+- `tests/fuzz/win_sanitizer_shims.c`（新增）：C 源文件，GNU 汇编别名导出
+  上游 C++ 修饰名；补链接期缺失符号并覆盖两个释放函数。
+- 偏离项：原取向只写「补符号保住 sancov 边界」，探针证明补符号后仍有
+  运行时 `munmap` 误报；方案已在同一张卡的「设计方案 / 取向」里先更新，
+  再按更新后的方案实现。未采用自补 sancov 边界：插桩目标只引用边界
+  符号、不定义它们，COFF 下自补需精确匹配 14966 个 counter 的范围。
+- 已知边界：`/FORCE:MULTIPLE` 会产生两条 `duplicate symbol` 警告，
+  属预期；Linux / macOS 的 fuzz 树未在本机验证，不声称跨平台可用。
+- 验证：`fuzz_short` 2 万轮 40.11 s 全绿；同 `-seed=42` 两次
+  `cov 699` / `ft 1266` 一致；增长语料下 `cov 3674` / `ft 14191`；
+  默认 Debug/Release 各 283/283。
