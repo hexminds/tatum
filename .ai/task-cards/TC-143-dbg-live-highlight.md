@@ -279,7 +279,7 @@ typedef struct {
 | 6 | 复制 3 行汇编粘进 `A` 模式 | **不逐行提交**，换行变空格；若逐行提交，记下终端名与版本（未发 `ESC[200~`） | **不通过（BUG-028，平台限制）** | Windows pwsh 下复制 3 行粘贴：逐行提交，停在第 3 行、前两行已提交。`ReadConsoleInputW` 收到的是逐字符 `KEY_EVENT`，终端未发 `ESC[200~`/`ESC[201~`，`g_paste` 恒假 |
 | 7 | `Ctrl-C`；空行 `Ctrl-D`（Windows 可用 `Ctrl-Z`） | `Ctrl-C` 只丢当前行、进程不退出；空行结束会话 | 待回执 | （填） |
 | 8 | `q` 或 `Ctrl-D` 退出后，在当前 shell 里敲字 | **正常回显**；若无回显，敲 `reset` 并记下是哪条退出路径 | 待回执 | （填） |
-| 9 | `tatum-dbg --color=never` | 有提示符但**无行编辑**，方向键打出 `^[[D`；输出无任何 `ESC` | 待澄清 | 回执称「方向键上下还能用，可显示历史输入」。代码路径下 `--color=never` → `d.color_out=false` → `d.raw=false` → `fgets`，按设计不可能有历史；请确认实际启动命令是否带该参数，或现象出现在无参数会话 |
+| 9 | `tatum-dbg --color=never` | 有提示符但**无本程序行编辑**，输出无任何 `ESC`；Windows cooked 模式下 `↑`/`↓` 可由 conhost 翻历史，POSIX 下方向键按原文交给应用 | 已澄清（平台差异） | 用户确认确实带 `--color=never`；`color_out=false → raw=false → fgets` 无误。`↑` 的历史来自 conhost（Windows Terminal 下为 OpenConsole）为 cooked 输入提供的行编辑/DOSKEY，不是本程序历史；清单原期望按 POSIX 口径写错，已改 `docs/reference/tatum-dbg.md` §9 |
 | 10 | `tatum-dbg --show-colors > tatum-theme.jsonc` → `tatum-dbg --theme tatum-theme.jsonc` | 17 个角色；主题覆盖前后颜色一致 | 清单命令勘误 | 用户用 `--show-colors \| tatum-dbg --theme -`，报不认。`--theme` 只接受文件路径、不支持 `-`（`theme_load_file` 按文件名打开）；已把第 10 项操作改为先重定向到文件 |
 
 ### B. `tatum` 批处理（同一终端，11–13）
@@ -304,7 +304,7 @@ typedef struct {
 | 1 | 有颜色、加粗观感不符 | `mov` 蓝色、看不出加粗；默认 `mnemonic=1;94` 的 `94` 即亮蓝，属当前设计，不是 TC-144 回归。若想要更醒目的角色色，改主题文件即可，不另开卡 |
 | 4 | 不通过 → BUG-027 | 拉窄窗口打超长行，同一行重复 3 次；`le_render` 只清新内容覆盖的行尾，旧行残留，且编辑中窗口变化不重取列宽 |
 | 6 | 不通过 → BUG-028 | 复制 3 行逐行提交；Windows `ReadConsoleInputW` 收不到括号粘贴标记，`g_paste` 恒假 |
-| 9 | 待澄清 | 与代码路径矛盾（该模式必走 `fgets`），需补实际启动命令与终端名/版本 |
+| 9 | 已澄清：平台差异，不改代码 | 确实带 `--color=never`；`↑`/`↓` 历史由 conhost cooked 模式提供，非 raw 路径。清单与参考手册口径已修正 |
 | 10 | 清单勘误 | `--theme` 不支持 `-`；第 10 项操作已改为先重定向到文件 |
 
 ### 已有回执（2026-11-27，Windows Terminal）

@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.11
+version: 0.12
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -309,6 +309,12 @@ POSIX 关 `ICANON`/`ECHO`），自己逐个读键、自己重绘整行——于�
 不满足条件时（管道、重定向、`--color=never`、`NO_COLOR`、`TERM=dumb`、
 raw 启用失败）整条退回 `fgets` 行模式：没有提示符、没有任何 `ESC`、
 输出与上色前逐字节相同。这条降级没有开关，也不需要开关。
+
+Windows 的 cooked 模式由 conhost（Windows Terminal 下是 OpenConsole）提供
+行编辑与 DOSKEY 历史，所以 `↑`/`↓` 可能翻出之前敲过的行；那是控制台
+替 `fgets` 做的输入预处理，不是本程序的历史，也不产生 `ESC`。POSIX 的
+cooked 终端通常把方向键原文交给应用，`fgets` 下会看到 `^[[A`/`^[[D`
+一类字节。两边行为不同，不能互相套用（TC-143 清单第 9 项澄清）。
 
 ### 9.1 中文与代码页
 

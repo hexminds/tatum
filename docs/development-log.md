@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.218
+version: 0.219
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9594,3 +9594,16 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 管道路径零变化。机器侧证据固定了「旧 2 行 → 新 1 行」的完整字节序列
 与「单行 → 单行」不变；真终端同一序列仍待用户回填，BUG-028 按平台
 限制维持不修。
+
+## 2026-11-28T16:33:03+08:00 澄清 TC-143 清单第 9 项（纯文档）
+
+用户确认回执时确实以 `--color=never` 启动，且 `↑`/`↓` 仍能翻出历史。
+代码路径不变：`theme_stream_enabled()` 在 NEVER 下返回 false →
+`d.raw=false` → `fgets`，应用内不可能有历史。差异来自平台：**Windows
+cooked 输入由 conhost（Windows Terminal 下为 OpenConsole）提供行编辑与
+DOSKEY 历史**，方向键由控制台在 `fgets` 之前处理；POSIX cooked 终端
+通常把方向键原文交给应用，才看得到 `^[[A`/`^[[D`。
+
+结论是清单第 9 项原期望按 POSIX 口径写错，不是代码缺陷。已改
+`docs/reference/tatum-dbg.md` §9、TC-143 卡的两处回执表与状态快照；
+不改任何源文件、测试与行为。
