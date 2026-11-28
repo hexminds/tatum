@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.41
+version: 2.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -509,6 +509,15 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+124. **2026-11-28 多行粘贴按行排队（TC-153 / ADR-0109）**：粘贴内的换行
+     从「落成空格」改为**行边界**，`\r\n`/`\n\r` 合并、`\r\r` 计两个边界；
+     第一行留在缓冲，其余进会话内 FIFO（上限 256 行），每次 `Enter` 提交
+     一行并在下次读行时自动预填，`Ctrl-C`/EOF 清空队列。缓冲区仍不含
+     `\n`，单行渲染协议与 170 项渲染断言逐字节不变；粘贴仍不触发提交。
+     红阶段空实现 `34 of 220 checks failed`；绿阶段 `test_lineedit`
+     **220 checks passed**（170 → 220）。Debug/Release 全量 CTest 各
+     **283/283**；三道门禁全绿；真终端回执待补，卡保持 `Confirmed`。
 
 123. **2026-11-28 Windows raw 输入改走 VT 字节流（TC-152 / ADR-0108）**：
      `le_term_init()` 在输入句柄上再试 `ENABLE_VIRTUAL_TERMINAL_INPUT`，
@@ -3262,7 +3271,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | FMA 的两处既有语法差异 | NASM 收 NDS 两操作数简写与隐式内存尺寸，Tatum 要求写全三操作数与显式 `dword`/`qword`——属既有的「明确优先于隐式」选择，非本片引入 | 行为已定，文档已注明 |
 | NASM 方言未支持项 | `%pragma`，`..gotoff`/`..got`/`..plt`/`..sym` 一族 `wrt` 修饰，对象格式 ELF bind/visibility 与 Mach-O `private_extern`；`incbin` 已落地但 `-M` 不含被嵌文件 | 逐条登记在 ADR-0074 §4.2；64 位 `es:` 等前缀与 `-f bin` 带类型 `global` 的 `gap` 为登记偏离；对象格式 `global sym:type` 已由 TC-125、`wrt ..gotpc` 已由 TC-126、`-O` 已由 TC-127 落地（GOTPC 的窄字段按 ADR-0090 D6 有意拒收，`-O0`/`-O1` 按 ADR-0091 D2 拒收）；`db`/`dw` 浮点中点值已由 TC-124 对齐；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） |
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | **已修（TC-131 / ADR-0095，TC-133 / ADR-0097，TC-134 / ADR-0098）**：diag 出口加线程局部位置重映射钩子、位置表前移到 parse 之前，`AS…`/`PA…`/`EX…` 全报源坐标；`LX001`–`LX004` 由 lex 前静默试扫早表补齐；NASM 的宏定义处附注由 `PP105` + `%line #def` 后缀补齐（只多行宏，外层→内层） | 结案，不再作为待做项 |
-| `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal "正常变色" → TC-144 后"工作正常"；2026-11-28 Windows pwsh 再次回执有颜色）：raw 生效、边敲边变色、Tab 制表位推进。2026-11-28 回执定位 **BUG-027**（折行重绘旧行残留、屏幕重复显示）已由 TC-150 修复（机器侧 `test_lineedit` 当时 115 项全绿、现 170 项，真终端同序列复测通过、无残影）；**BUG-028**（Windows `ReadConsoleInputW` 无括号粘贴标记，3 行粘贴逐行提交）的输入通道已由 TC-152 / ADR-0108 换成 VT 字节流：支持 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端修好，拒绝该标志的终端按平台限制保留。另有清单第 10 项 `--theme -` 命令勘误、第 9 项已澄清（Windows cooked 模式由 conhost 提供行编辑与历史，`↑`/`↓` 翻历史是控制台行为，非本程序 raw 历史）；第 1 项 `mov` 蓝色符合默认 `1;94`，非回归。**仍空**：老 conhost 的 VT 可用分支已回执（`error` 红、`AS024` 灰、无 warning），VT 失败分支已由只读 `CONOUT$` 探针确定性覆盖（`CL024`/`DB010`）；清单 2/5/7/8（行编辑按键、历史、Ctrl-C/Ctrl-Z、退出后回显）与 11–13（批处理着色、`--color=never` 无 ESC、错误格式）均已逐条回执通过；清单 3（中文宽字符 Del）已回执通过；Linux xterm 15 仍未跑 | BUG-027 人工项已收口（终端版本未提供，沿用 Windows pwsh 环境）；第 9 项按平台差异收口、不改代码；BUG-028 的输入通道已按 ADR-0108 改走 VT 字节流（失败回退 native 路径、不引入按键计时猜测），真终端 3 行粘贴回执待补；清单 1–14 均已覆盖，仅剩 Linux xterm 15 待环境；终端残留「无回显」处置见 `09-operations.md` §3 |
+| `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal "正常变色" → TC-144 后"工作正常"；2026-11-28 Windows pwsh 再次回执有颜色）：raw 生效、边敲边变色、Tab 制表位推进。2026-11-28 回执定位 **BUG-027**（折行重绘旧行残留、屏幕重复显示）已由 TC-150 修复（机器侧 `test_lineedit` 当时 115 项全绿、现 220 项，真终端同序列复测通过、无残影）；**BUG-028**（Windows `ReadConsoleInputW` 无括号粘贴标记，3 行粘贴逐行提交）的输入通道已由 TC-152 / ADR-0108 换成 VT 字节流：支持 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端修好；收到标记后多行粘贴按行排队（TC-153 / ADR-0109），第一行进缓冲、其余逐条按 `Enter` 提交。拒绝该标志的终端按平台限制保留逐行提交。另有清单第 10 项 `--theme -` 命令勘误、第 9 项已澄清（Windows cooked 模式由 conhost 提供行编辑与历史，`↑`/`↓` 翻历史是控制台行为，非本程序 raw 历史）；第 1 项 `mov` 蓝色符合默认 `1;94`，非回归。**仍空**：老 conhost 的 VT 可用分支已回执（`error` 红、`AS024` 灰、无 warning），VT 失败分支已由只读 `CONOUT$` 探针确定性覆盖（`CL024`/`DB010`）；清单 2/5/7/8（行编辑按键、历史、Ctrl-C/Ctrl-Z、退出后回显）与 11–13（批处理着色、`--color=never` 无 ESC、错误格式）均已逐条回执通过；清单 3（中文宽字符 Del）已回执通过；Linux xterm 15 仍未跑 | BUG-027 人工项已收口（终端版本未提供，沿用 Windows pwsh 环境）；第 9 项按平台差异收口、不改代码；BUG-028 的输入通道已按 ADR-0108 改走 VT 字节流（失败回退 native 路径、不引入按键计时猜测），真终端 3 行粘贴回执待补；清单 1–14 均已覆盖，仅剩 Linux xterm 15 待环境；终端残留「无回显」处置见 `09-operations.md` §3 |
 | 词法 DFA 计划 4 条 deferred minors | **已清（TC-151，2026-11-28）**：golden 用例补 `//` 行注释；演示器 `EOF` 只由数据产出、多转移标签分行；`syntax-v0.1.md` §2.5 术语改为 Mealy 式。浏览器视觉确认仍为人工项 | 收口 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
 | corpus 不含 `\r` | C 文本模式会把 CRLF 翻译为 LF | 文档已注明 |
@@ -3325,9 +3334,9 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_asm` 检查项 | 8933（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 158（主题文件接受/拒绝路径、`tab` 数值键、分类器断言、关闭路径逐字节）、`test_lineedit` 170（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
+| `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 158（主题文件接受/拒绝路径、`tab` 数值键、分类器断言、关闭路径逐字节）、`test_lineedit` 220（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 163 份（`check_docs.py` 实测）；3330 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 108 条（另有 1 份模板） |
+| 受控文档 | 164 份（`check_docs.py` 实测）；3352 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 109 条（另有 1 份模板） |
 | 诊断错误码 | **495** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **818/818（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

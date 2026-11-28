@@ -214,9 +214,85 @@ void le_init(LeState *st, size_t cap) {
     st->tab_width = THEME_TAB_DEFAULT;
 }
 
+/* ================================================================
+ * 待提交队列（ADR-0109）：粘贴切出来的后续行
+ * ================================================================ */
+
+/* 压入队尾；队满或分配失败返回 false，调用方据此退回「落空格」的旧行为。 */
+static bool pend_push(LeState *st, const char *s, size_t n) {
+    char *copy;
+
+    if (st->pend_n >= LE_PEND_MAX) {
+        return false;
+    }
+    if (st->pend_n == st->pend_cap) {
+        int    ncap = st->pend_cap > 0 ? st->pend_cap * 2 : 8;
+        char **np;
+
+        if (ncap > LE_PEND_MAX) {
+            ncap = LE_PEND_MAX;
+        }
+        np = (char **)realloc(st->pend, (size_t)ncap * sizeof *np);
+        if (np == NULL) {
+            return false;
+        }
+        st->pend = np;
+        st->pend_cap = ncap;
+    }
+    copy = (char *)malloc(n + 1);
+    if (copy == NULL) {
+        return false;
+    }
+    if (n > 0) {
+        memcpy(copy, s, n);
+    }
+    copy[n] = '\0';
+    st->pend[st->pend_n++] = copy;
+    return true;
+}
+
+/* 弹出队首，所有权交给调用方；空队列返回 NULL。 */
+static char *pend_pop(LeState *st) {
+    char *line;
+
+    if (st->pend_n == 0) {
+        return NULL;
+    }
+    line = st->pend[0];
+    if (st->pend_n > 1) {
+        memmove(st->pend, st->pend + 1,
+                (size_t)(st->pend_n - 1) * sizeof *st->pend);
+    }
+    st->pend_n--;
+    return line;
+}
+
+/* 丢弃全部待提交行（取消 / EOF / 释放）。容量留着复用。 */
+static void pend_flush(LeState *st) {
+    for (int i = 0; i < st->pend_n; i++) {
+        free(st->pend[i]);
+        st->pend[i] = NULL;
+    }
+    st->pend_n = 0;
+    st->pend_overflow = false;
+}
+
+/* 只清当前行：不动队列、不动 `truncated`（提交与换行切分共用）。 */
+static void buf_reset(LeState *st) {
+    st->buf.len = 0;
+    if (st->buf.data != NULL) {
+        st->buf.data[0] = '\0';
+    }
+    st->cursor = 0;
+}
+
 void le_free(LeState *st) {
     sbuf_free(&st->buf);
     sbuf_free(&st->draft);
+    pend_flush(st);
+    free(st->pend);
+    st->pend = NULL;
+    st->pend_cap = 0;
 }
 
 void le_clear(LeState *st) {
@@ -370,6 +446,26 @@ static void history_down(LeState *st, LeHistory *h) {
     replace_all(st, le_history_get(h, st->hist_idx));
 }
 
+bool le_pending_prefill(LeState *st) {
+    char *line;
+
+    /* 只在行首预填：缓冲里已有内容时不动它，免得把用户正在敲的字吞掉。 */
+    if (st == NULL || st->pend_n == 0 || st->buf.len != 0) {
+        return false;
+    }
+    line = pend_pop(st);
+    if (line == NULL) {
+        return false;
+    }
+    replace_all(st, line);
+    free(line);
+    return true;
+}
+
+int le_pending_count(const LeState *st) {
+    return st != NULL ? st->pend_n : 0;
+}
+
 LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
     switch (key.kind) {
     case LE_KEY_CHAR:
@@ -444,9 +540,11 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
         history_down(st, hist);
         break;
     case LE_KEY_CTRL_C:
+        pend_flush(st);
         return LE_EVENT_CANCEL;
     case LE_KEY_CTRL_D:
         if (st->buf.len == 0) {
+            pend_flush(st);
             return LE_EVENT_EOF;
         }
         if (st->cursor < st->buf.len) {
@@ -455,7 +553,43 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
         }
         break;
     case LE_KEY_EOF:
+        pend_flush(st);
         return LE_EVENT_EOF;
+    case LE_KEY_PASTE_LINE:
+        /* 行边界（ADR-0109）：当前行整行入队，缓冲让给下一行。空行不入队
+         * ——`A` 模式里一次空提交就是「退出汇编」，粘贴带的空行不该触发它。 */
+        if (st->pend_overflow) {
+            insert_cp(st, ' ');
+            break;
+        }
+        if (st->buf.len > 0 &&
+            !pend_push(st, st->buf.data, st->buf.len)) {
+            /* 队满：退回旧行为（落空格续在同一行），内容不丢。 */
+            st->pend_overflow = true;
+            insert_cp(st, ' ');
+            break;
+        }
+        buf_reset(st);
+        break;
+    case LE_KEY_PASTE_END:
+        /* 粘贴结束：最后一段入队，再把队首放回缓冲——用户眼前是第一行，
+         * 其余各行按 Enter 逐条浮出（预填在 `le_read_line` 入口）。 */
+        if (!st->pend_overflow && st->pend_n > 0) {
+            char *head;
+
+            /* 恰好卡在队满时压不进去：保持当前行不动，内容不丢，顺序由
+             * 用户按 Enter 自己消化。 */
+            if (st->buf.len == 0 ||
+                pend_push(st, st->buf.data, st->buf.len)) {
+                head = pend_pop(st);
+                if (head != NULL) {
+                    replace_all(st, head);
+                    free(head);
+                }
+            }
+        }
+        st->pend_overflow = false;
+        break;
     case LE_KEY_NONE:
     case LE_KEY_UNKNOWN:
     default:
@@ -759,11 +893,12 @@ static LeKey char_key(uint32_t cp) {
     return k;
 }
 
-static bool g_raw;
-static bool g_atexit_done;
-static EscMatcher g_esc;
-static bool g_paste;
-static Pending g_pend;
+static bool          g_raw;
+static bool          g_atexit_done;
+static EscMatcher    g_esc;
+static bool          g_paste;
+static unsigned char g_paste_nl; /* 上一个粘贴内换行字节（CRLF/LFCR 配对用） */
+static Pending       g_pend;
 
 /* UTF-8 多字节半成品。放在共享区（ADR-0108）：POSIX 的 `read()` 与
  * Windows 的 VT `ReadFile()` 走同一份解码，Windows 的 native 代理对
@@ -776,6 +911,7 @@ void le_input_reset(void) {
     g_esc.active = false;
     g_esc.n = 0;
     g_paste = false;
+    g_paste_nl = 0;
     g_pend.head = 0;
     g_pend.count = 0;
     g_u8n = 0;
@@ -815,7 +951,12 @@ int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
             }
             if (er == ESC_PASTE_OFF) {
                 g_paste = false;
-                continue;
+                g_paste_nl = 0;
+                /* 粘贴结束要告诉编辑器核心（ADR-0109）：它据此把最后一段
+                 * 入队、再把队首放回缓冲。此前这一支只翻状态、不产键。 */
+                key->kind = LE_KEY_PASTE_END;
+                key->cp = 0;
+                return 1;
             }
             /* 坏序列：丢掉 ESC，把后面已收的字符当普通字符回填。 */
             g_esc.active = false;
@@ -825,6 +966,7 @@ int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
             continue;
         }
         if (c == 0x1B) {
+            g_paste_nl = 0;
             esc_start(&g_esc);
             continue;
         }
@@ -857,6 +999,19 @@ int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
                 if (c == 0x7F) {
                     continue;
                 }
+                if (c == 0x0D || c == 0x0A) {
+                    /* 粘贴内的换行是行边界（ADR-0109）：CRLF / LFCR 这类成对
+                     * 序列只算一个边界，避免凭空多出空行。 */
+                    if (g_paste_nl != 0 && g_paste_nl != c) {
+                        g_paste_nl = 0;
+                        continue;
+                    }
+                    g_paste_nl = c;
+                    key->kind = LE_KEY_PASTE_LINE;
+                    key->cp = 0;
+                    return 1;
+                }
+                g_paste_nl = 0;
                 *key = char_key((uint32_t)c);
                 return 1;
             }
@@ -1300,6 +1455,10 @@ int le_read_key(LeKey *key) {
 LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
                           int command_line, const TatumTheme *theme, int color,
                           char *out, size_t outcap) {
+    /* 粘贴排队（ADR-0109）：上一条提交后，待提交行的队首在这里就位——
+     * 用户眼前就是「下一条」，按 Enter 即可提交。 */
+    (void)le_pending_prefill(st);
+
     for (;;) {
         /* 行编辑期间窗口可能变窄：每次重绘前重取列宽（BUG-027）。 */
         int cols = term_cols_now();
@@ -1313,10 +1472,12 @@ LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
         if (r == 0) {
             fputc('\n', stdout);
             fflush(stdout);
+            pend_flush(st);
             return LE_LINE_EOF;
         }
         if (r < 0) {
             le_clear(st);
+            pend_flush(st);
             return LE_LINE_EOF;
         }
 

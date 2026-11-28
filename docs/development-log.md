@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.227
+version: 0.228
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9749,3 +9749,40 @@ ADR 索引 1.26→1.27。
 
 真终端矩阵仍为空：Windows Terminal 与老 conhost 各需一次 3 行粘贴回执，
 外加 TC-143 清单 2/3/5/7/8 复跑。**回执到齐前不宣称 BUG-028 已修。**
+## 2026-11-28T23:02:20+08:00 多行粘贴按行排队（TC-153 / ADR-0109）
+
+BUG-028 的收尾：TC-152 让 Windows 也收到了括号标记，但「收到标记之后
+换行怎么处理」这一环仍停在 ADR-0104 的「当普通字符插入」，实现落在
+`insert_cp()`——粘贴内的 `\r`/`\n` 一律改写成空格。用户实测三行粘贴
+进 `A` 模式得到 `mov ax, 1 mov bx, 2 add ax, bx` 一行，既不是原文也不是
+合法语句（tatum 同行多语句要 `;`）。三条既有约束交叉：粘贴不能触发
+提交（安全）、缓冲区不能有 `\n`（单行渲染）、内容要保真。前两条都成立，
+被牺牲的第三条不必牺牲——分行可以只存在于队列里。
+
+- 键模型新增 `LE_KEY_PASTE_LINE`（粘贴内行边界，`\r\n`/`\n\r` 合并、
+  `\r\r` 计两个）与 `LE_KEY_PASTE_END`（`ESC[201~`，此前只翻 `g_paste`
+  不产键）。解析器只做「哪几个字节是边界」，切行与排队全在编辑器核心。
+- `LeState` 增待提交队列（每行一份 `malloc` 副本，上限 256 行）：
+  `PASTE_LINE` 把当前行入队并清缓冲，`PASTE_END` 把最后一段入队再把队首
+  放回缓冲；`le_read_line` 入口 `le_pending_prefill()` 逐条就位；
+  `Ctrl-C`/`Ctrl-D`（空行）/EOF 清队列；`le_clear()` 不动队列。
+- **两处偏离方案**（ADR-0109 §9.2）：①空行不入队——`A` 模式一次空提交
+  就是「退出汇编」，粘贴带的空行会让人中途掉出模式；②队满时置
+  `pend_overflow`，本次粘贴后续换行都落空格且 `PASTE_END` 不做回填，
+  保证顺序不乱、内容不丢。
+
+验证：红阶段空实现 `34 of 220 checks failed`；绿阶段 `test_lineedit`
+**220 checks passed**（170 → 220，新增粘贴切行、队列预填、空行丢弃、
+队满回退、取消/EOF 清空五组）。Debug/Release 全量 CTest 各 **283/283**
+（最终代码两配置各跑一遍）；三道门禁全绿（`check_docs` 164 docs /
+3352 ID 引用、`gen_test_docs --check` 284 用例、`doc_version --check`）。
+受控文档一轮 `+0.1`：REF-DBG 0.13→0.14、ADR-0104 0.4→0.5、ADR 索引
+1.27→1.28、状态 2.41→2.42、编年 0.227→0.228；新增 ADR-0109（0.1）。
+
+两个环境坑（都不影响结论）：①Debug 的 `tatum-dbg.exe` 被 22:42 那次真
+终端验证会话占着，`LNK1168`（错误 32），用户关掉后正常；②清库重编又撞
+`LNK1235`（`tatum_core.lib` 损坏符号表），按 `09-operations.md` §3 删
+lib 与该目录 `*.obj` 后恢复。
+
+真终端回执仍为空：需要在 Windows Terminal 与 xterm 各粘三行，确认「三次
+Enter、三行原样进 `A` 模式」；回执到齐前 TC-153 保持 `Confirmed`。

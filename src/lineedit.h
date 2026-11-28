@@ -24,6 +24,9 @@
 /* 历史条数上限（D5）：只在内存里，不落盘。 */
 #define LE_HISTORY_MAX 100
 
+/* 待提交队列上限（ADR-0109 §2.4）：粘贴切出的行数。超过后退回落空格合并。 */
+#define LE_PEND_MAX 256
+
 /* 键模型（D2）。平台层只产出这几种事件，编辑器核心不做终端解析。 */
 typedef enum {
     LE_KEY_NONE = 0,
@@ -48,6 +51,8 @@ typedef enum {
     LE_KEY_CTRL_W,
     LE_KEY_CTRL_C,
     LE_KEY_EOF,
+    LE_KEY_PASTE_LINE, /* 粘贴态下的行边界（ADR-0109），不进缓冲 */
+    LE_KEY_PASTE_END,  /* `ESC[201~`：粘贴结束，队列就位 */
     LE_KEY_UNKNOWN
 } LeKeyKind;
 
@@ -97,6 +102,12 @@ typedef struct {
     int    rows;      /* 上次渲染占用行数（含折行），用于擦除 */
     int    cur_row;   /* 上次渲染后光标所在行 */
     int    cur_col;   /* 上次渲染后光标所在列 */
+    /* 待提交队列（ADR-0109）：粘贴切出来的后续行。缓冲区永远只放当前行，
+     * 队列只放「已确定、还没轮到编辑」的行；两者都不含 `\n`。 */
+    char **pend;      /* 每行一份 NUL 结尾的副本，队首在 [0] */
+    int    pend_n;
+    int    pend_cap;
+    bool   pend_overflow; /* 队满后本次粘贴的后续换行退回落空格 */
 } LeState;
 
 void le_init(LeState *st, size_t cap);
@@ -113,6 +124,12 @@ bool le_take_truncated(LeState *st);
 
 /* 键处理（D2 表）。`hist` 可为 NULL（不接历史）。 */
 LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist);
+
+/* 待提交队列（ADR-0109）。缓冲为空时取队首填入缓冲（整行替换、光标落
+ * 行尾，与翻历史回填同一视觉），返回是否真的填入；`le_pending_count`
+ * 只读队列长度，供调试与单测断言。 */
+bool le_pending_prefill(LeState *st);
+int  le_pending_count(const LeState *st);
 
 /* 显示宽度（D3）：东亚 W/F 记 2 列，组合字符与控制符记 0 列。
  * 不调 `wcwidth`（Windows 上没有，且各平台表不一致）。 */

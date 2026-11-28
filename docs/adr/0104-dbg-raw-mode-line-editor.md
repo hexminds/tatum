@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg 的 raw-mode 行编辑器与实时语法高亮
 adr_id: ADR-0104
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: false
 ---
 
@@ -231,6 +231,9 @@ typedef enum {
 
 - 粘贴进来的换行/制表/控制符一律**按空格插入**：单行编辑器里没有别的
   落点，逐行提交又会把一次粘贴拆成多条语句。
+  **（2026-11-28 修订）**：其中「换行」一条已被 ADR-0109 取代——粘贴内的
+  换行改为行边界，按行排队、逐行提交；制表与控制符仍落空格。原文保留
+  以存历史，实施以 ADR-0109 为准。
 - Windows 的括号粘贴标记靠「键流里出现字面 `ESC[200~`」检测，与 POSIX
   共用同一个匹配器。终端不发标记时（老 conhost）退化成逐行提交，
   正是 D4 写明的最坏情况。

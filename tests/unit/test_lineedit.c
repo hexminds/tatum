@@ -608,16 +608,154 @@ static void stream_bracketed_paste_keeps_lines(void) {
     expect_key(&s, LE_KEY_CHAR, 'b');
     expect_key(&s, LE_KEY_CHAR, ' ');
     expect_key(&s, LE_KEY_CHAR, '1');
-    /* 粘贴内的 CR/LF 是字符（编辑器核心把控制符落成空格），不是提交。 */
-    expect_key(&s, LE_KEY_CHAR, '\r');
-    expect_key(&s, LE_KEY_CHAR, '\n');
+    /* 粘贴内的 CR/LF 是行边界（ADR-0109），由编辑器切行，不再落成空格。 */
+    expect_key(&s, LE_KEY_PASTE_LINE, 0);
     expect_key(&s, LE_KEY_CHAR, 'd');
     expect_key(&s, LE_KEY_CHAR, 'b');
     expect_key(&s, LE_KEY_CHAR, ' ');
     expect_key(&s, LE_KEY_CHAR, '2');
+    expect_key(&s, LE_KEY_PASTE_END, 0);
     /* 退出粘贴后，同一个 CR 恢复成 ENTER。 */
     expect_key(&s, LE_KEY_ENTER, 0);
     CHECK(le_read_key_stream(&k, stream_reader, &s) == 0);
+}
+
+static void stream_paste_line_boundaries(void) {
+    /* `\r\n` 合并成一个边界；`\n\r` 同理；`\r\r` 是两个边界。 */
+    static const unsigned char in[] =
+        "\x1b[200~a\r\nb\n\rc\r\rd\x1b[201~";
+    ByteStream s = { in, sizeof in - 1, 0 };
+    LeKey      k;
+
+    le_input_reset();
+    expect_key(&s, LE_KEY_CHAR, 'a');
+    expect_key(&s, LE_KEY_PASTE_LINE, 0);
+    expect_key(&s, LE_KEY_CHAR, 'b');
+    expect_key(&s, LE_KEY_PASTE_LINE, 0);
+    expect_key(&s, LE_KEY_CHAR, 'c');
+    expect_key(&s, LE_KEY_PASTE_LINE, 0);
+    expect_key(&s, LE_KEY_PASTE_LINE, 0);
+    expect_key(&s, LE_KEY_CHAR, 'd');
+    expect_key(&s, LE_KEY_PASTE_END, 0);
+    CHECK(le_read_key_stream(&k, stream_reader, &s) == 0);
+}
+
+/* ---- 待提交队列（ADR-0109 / TC-153） ---- */
+
+static void paste_queue_and_prefill(void) {
+    LeState st;
+    char    buf[32];
+
+    le_init(&st, 64);
+    type_text(&st, "mov ax, 1");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "mov bx, 2");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "add ax, bx");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+
+    /* 粘贴结束时缓冲显示第一行，其余按原序排队。 */
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "mov ax, 1");
+    CHECK(st.cursor == st.buf.len);
+    CHECK(le_pending_count(&st) == 2);
+
+    /* 提交第一行；队列不动，下一次读行入口预填第二行。 */
+    CHECK(le_apply(&st, key(LE_KEY_ENTER), NULL) == LE_EVENT_SUBMIT);
+    le_clear(&st);
+    CHECK(le_pending_count(&st) == 2);
+    CHECK(le_pending_prefill(&st));
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "mov bx, 2");
+    CHECK(st.cursor == st.buf.len);
+    CHECK(le_pending_count(&st) == 1);
+
+    /* 缓冲非空时不预填（预填只在行首发生）。 */
+    CHECK(!le_pending_prefill(&st));
+    CHECK(le_pending_count(&st) == 1);
+
+    le_clear(&st);
+    CHECK(le_pending_prefill(&st));
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "add ax, bx");
+    CHECK(le_pending_count(&st) == 0);
+    CHECK(!le_pending_prefill(&st));
+
+    le_free(&st);
+}
+
+static void paste_drops_blank_lines(void) {
+    /* `A` 模式里空行是「退出汇编」，粘贴带的空行不能变成一次空提交。 */
+    LeState st;
+    char    buf[32];
+
+    le_init(&st, 64);
+    type_text(&st, "a");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL); /* 空行 */
+    type_text(&st, "b");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "a");
+    CHECK(le_pending_count(&st) == 1);
+
+    le_clear(&st);
+    CHECK(le_pending_prefill(&st));
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "b");
+
+    le_free(&st);
+}
+
+static void paste_queue_cap_falls_back_to_space(void) {
+    LeState st;
+    char    buf[32];
+
+    le_init(&st, 64);
+    for (int i = 0; i < LE_PEND_MAX; i++) {
+        type_text(&st, "x");
+        le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    }
+    CHECK(le_pending_count(&st) == LE_PEND_MAX);
+
+    /* 队满：后续换行退回旧行为（落空格），内容不丢、行不再切分。 */
+    type_text(&st, "y");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "y ");
+    CHECK(le_pending_count(&st) == LE_PEND_MAX);
+
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+    text_of(&st, buf, sizeof buf);
+    CHECK_STR(buf, "y "); /* 队满时不做队首回填，避免打乱顺序 */
+
+    le_free(&st);
+}
+
+static void cancel_and_eof_flush_queue(void) {
+    LeState st;
+
+    le_init(&st, 64);
+    type_text(&st, "a");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "b");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+    CHECK(le_pending_count(&st) == 1);
+    CHECK(le_apply(&st, key(LE_KEY_CTRL_C), NULL) == LE_EVENT_CANCEL);
+    CHECK(le_pending_count(&st) == 0);
+
+    le_clear(&st);
+    type_text(&st, "a");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "b");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+    CHECK(le_pending_count(&st) == 1);
+    le_clear(&st); /* 模拟提交第一行 */
+    CHECK(le_apply(&st, key(LE_KEY_EOF), NULL) == LE_EVENT_EOF);
+    CHECK(le_pending_count(&st) == 0);
+
+    le_free(&st);
 }
 
 static void stream_esc_utf8_and_ctrl_shared(void) {
@@ -670,8 +808,13 @@ static void run_tests(void) {
     render_colors_command_word();
     render_plain_when_color_off_on_wrap();
     stream_bracketed_paste_keeps_lines();
+    stream_paste_line_boundaries();
     stream_esc_utf8_and_ctrl_shared();
     stream_utf8_two_three_four_bytes();
+    paste_queue_and_prefill();
+    paste_drops_blank_lines();
+    paste_queue_cap_falls_back_to_space();
+    cancel_and_eof_flush_queue();
 }
 
 TEST_MAIN()
