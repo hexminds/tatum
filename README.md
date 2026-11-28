@@ -7,8 +7,8 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
 
 ![Language: C](https://img.shields.io/badge/language-C-orange.svg)
-![Language: Python](https://img.shields.io/badge/language-Python-blue.svg)
 ![C Standard](https://img.shields.io/badge/C-C11-orange.svg)
+![Language: Python](https://img.shields.io/badge/language-Python-blue.svg)
 ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.16-blue.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
@@ -220,7 +220,8 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档另有
 
 - 不提供链接器与加载器，不生成可执行文件；只产出目标文件或 flat binary。
 - 只有一档优化：`-O0` / `-O1` 被拒绝（`CL022`）。
-- 默认方言中 `;` 是语句分隔符而非注释；需要 NASM 习惯时用 `--syntax nasm`。
+- 默认方言中 `;` 是同行语句分隔符而非注释，行注释用 `//` 或 `/* */`；
+  需要 NASM 习惯时用 `tatum --syntax nasm`（`tatum-dbg` 目前没有该选项）。
 - `--syntax nasm` 是逐字节对齐的方言，不是完整兼容层；刻意偏离见
   [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md) 与相关 ADR。
 - 反汇编只接受 flat binary，默认 16 位，需显式 `--disasm-bits 32|64`。

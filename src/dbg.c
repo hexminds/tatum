@@ -648,6 +648,8 @@ static void print_commands(const Dbg *d) {
                 "position)");
     put_cmd_row(d, "Q", "quit");
     put_cmd_row(d, "?", "this help");
+    fputs("\nNote: in A mode use // or /* */ for comments; ';' ends a statement "
+          "on the same line.\n", stdout);
 }
 
 static void print_help(const Dbg *d) {
