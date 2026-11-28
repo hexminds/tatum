@@ -33,6 +33,8 @@ typedef enum {
     TATUM_ROLE_WARNING,
     TATUM_ROLE_NOTE,
     TATUM_ROLE_CODE,
+    TATUM_ROLE_HINT, /* 交互提示（ADR-0110：粘贴排队行号），追加在末尾，
+                      * 现有角色数值不变 */
     TATUM_ROLE_COUNT
 } TatumRole;
 

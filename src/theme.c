@@ -36,7 +36,7 @@
 static const char *const ROLE_NAMES[TATUM_ROLE_COUNT] = {
     "prompt",  "address", "bytes",   "ascii",    "mnemonic", "register",
     "immediate", "keyword", "label", "string",   "comment",  "punct",
-    "command", "error",   "warning", "note",     "code",
+    "command", "error",   "warning", "note",     "code",     "hint",
 };
 
 /* 默认值优先保证深色与浅色背景都可读：主色只用加粗、青、品红、绿、灰；
@@ -64,6 +64,7 @@ static const char *const ROLE_DEFAULT[TATUM_ROLE_COUNT] = {
     /* warning   */ "1;33",
     /* note      */ "1;36",
     /* code      */ "2",
+    /* hint      */ "90",
 };
 
 void theme_defaults(TatumTheme *t) {

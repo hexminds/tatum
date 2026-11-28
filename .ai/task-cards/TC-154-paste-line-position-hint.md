@@ -2,7 +2,7 @@
 card_id: TC-154
 title: 粘贴排队行显示行首位置提示（1/3）
 level: L2
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-11-28
 related_adr: [ADR-0110]
@@ -126,10 +126,13 @@ related_inv: [INV-01]
 
 ## 验收
 
-- [ ] ADR-0110 由用户确认升为 `Accepted`
-- [ ] 本卡由用户确认升为 `Confirmed`
-- [ ] 红阶段：先写测试并看到失败（记录命令 + 失败数）
-- [ ] 绿阶段：实现后相关测试全绿（记录命令 + 通过数）
+- [x] ADR-0110 由用户确认升为 `Accepted`
+- [x] 本卡由用户确认升为 `Confirmed`
+- [x] 红阶段：先写测试并看到失败 —— 计数与枚举就位、渲染留空桩，
+      `bash tools/build.sh -c debug -t test_lineedit` 后
+      `build/tests/unit/Debug/test_lineedit.exe` 报 `7 of 242 checks failed`
+- [x] 绿阶段：实现后相关测试全绿 —— `test_lineedit` **242 checks passed**
+      （220 → 242）；`test_theme` **162 checks passed**（`ROLE_COUNT` 17→18）
 - [ ] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证（Debug/Release 全量
       CTest + 三道文档门禁）
 - [ ] 生成物：本卡不涉生成物
@@ -148,4 +151,29 @@ related_inv: [INV-01]
 
 ## 实际改动 / 偏离项（完成后填写）
 
-待实施。
+**落地**
+- `src/lineedit.h`：`LeState` 增 `pend_total` / `pend_shown`；头注释声明
+  `hint` 是唯一的角色例外。
+- `src/lineedit.c`：`pend_flush()` 一并清两个计数（取消 / EOF / 释放同源）；
+  `PASTE_LINE` 与 `PASTE_END` 入队成功后累加 `pend_total`（队满不累加，
+  分母只数真正入队的行）；`PASTE_END` 回填队首后置 `pend_shown = 1`；
+  `le_pending_prefill()` pop 成功递增、队空清零；`le_render` 生成
+  `"n/total "`、把宽度并入 `prefix_cols`（`layout()` 形参由 `prompt_cols`
+  改名 `prefix_cols`，算法未变），首段以 `TATUM_ROLE_HINT` 输出。
+- `src/theme.{h,c}`：`TATUM_ROLE_HINT` 追加在枚举末尾，`ROLE_NAMES` /
+  `ROLE_DEFAULT` 同序加 `"hint"` / `"90"`。
+- `tests/unit/test_lineedit.c`：新增 `render_hint_counts_and_clears`、
+  `render_hint_absent_for_single_line`、`render_hint_absent_for_manual_input`、
+  `render_hint_absent_after_history_recall`、`render_hint_counts_toward_wrap`、
+  `render_hint_narrow_term_falls_back`。
+- `tests/unit/test_theme.c`：`ROLE_COUNT` 17 → 18，断言 `hint` 默认 `90`。
+
+**红/绿证据**：红 `7 of 242 checks failed`（渲染留空桩）；绿
+`test_lineedit` **242 checks passed**（220 → 242）、`test_theme`
+**162 checks passed**。
+
+**偏离**：无。窄终端防御、队满分母、`le_clear()` 不动提示均按 ADR §2 实现。
+
+**未解决**：真终端回执（Windows Terminal 与 conhost 各粘 3 行，看灰色 `1/3`
+是否出现在地址之后、提交后递增、最后一行后消失）。
+

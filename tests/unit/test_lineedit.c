@@ -758,6 +758,158 @@ static void cancel_and_eof_flush_queue(void) {
     le_free(&st);
 }
 
+/* ---- 行首位置提示（ADR-0110 / TC-154） ---- */
+
+static void render_hint_counts_and_clears(void) {
+    LeState    st;
+    char       out[256];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+    type_text(&st, "aa");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "bb");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "cc");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+
+    /* 第一行：`1/3 ` 占 4 列，光标落在内容末尾的第 6 列。 */
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r1/3 aa\x1b[K\r\x1b[6C");
+
+    /* 提交第一行 → 预填第二行，序号推进。 */
+    CHECK(le_apply(&st, key(LE_KEY_ENTER), NULL) == LE_EVENT_SUBMIT);
+    le_clear(&st);
+    CHECK(le_pending_prefill(&st));
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r2/3 bb\x1b[K\r\x1b[6C");
+
+    le_clear(&st);
+    CHECK(le_pending_prefill(&st));
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r3/3 cc\x1b[K\r\x1b[6C");
+
+    /* 最后一行提交后队列耗尽，提示随之消失。 */
+    le_clear(&st);
+    CHECK(!le_pending_prefill(&st));
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r\x1b[K\r");
+    CHECK(st.pend_total == 0);
+    CHECK(st.pend_shown == 0);
+
+    le_free(&st);
+}
+
+static void render_hint_absent_for_single_line(void) {
+    LeState    st;
+    char       out[256];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+
+    /* 单行 + 结尾换行：切出 1 行入队又立刻回填，总数仍是 1——不显示 1/1。 */
+    type_text(&st, "aa");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+    CHECK(st.pend_total == 1);
+    CHECK(st.pend_shown == 1);
+
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\raa\x1b[K\r\x1b[2C");
+
+    le_free(&st);
+}
+
+static void render_hint_absent_for_manual_input(void) {
+    LeState    st;
+    char       out[256];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+    type_text(&st, "one");
+
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\rone\x1b[K\r\x1b[3C");
+
+    le_free(&st);
+}
+
+static void render_hint_absent_after_history_recall(void) {
+    LeState    st;
+    char       out[256];
+    TatumTheme th;
+    LeHistory  h;
+
+    theme_defaults(&th);
+    le_history_init(&h);
+    le_history_add(&h, "one");
+
+    le_init(&st, 64);
+    le_set_term_cols(&st, 80);
+    le_apply(&st, key(LE_KEY_UP), &h);
+
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\rone\x1b[K\r\x1b[3C");
+    CHECK(st.pend_total == 0);
+
+    le_history_free(&h);
+    le_free(&st);
+}
+
+static void render_hint_counts_toward_wrap(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 10);
+    /* 4 列提示 + 6 列内容 = 正好 10：提示计入列宽，所以这里就折行了。 */
+    type_text(&st, "abcdef");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "bb");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "cc");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+
+    render(&st, "", 0, &th, 0, out, sizeof out);
+    CHECK_STR(out, "\r1/3 abcdef\x1b[K\r\n\x1b[K\r");
+    CHECK(st.rows == 2);
+    CHECK(st.cur_row == 1);
+    CHECK(st.cur_col == 0);
+
+    le_free(&st);
+}
+
+static void render_hint_narrow_term_falls_back(void) {
+    LeState    st;
+    char       out[512];
+    TatumTheme th;
+
+    theme_defaults(&th);
+    le_init(&st, 64);
+    le_set_term_cols(&st, 12);
+    type_text(&st, "aa");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "bb");
+    le_apply(&st, key(LE_KEY_PASTE_LINE), NULL);
+    type_text(&st, "cc");
+    le_apply(&st, key(LE_KEY_PASTE_END), NULL);
+
+    /* prompt 10 列 + 提示 4 列已超 12 列：不显示提示，且渲染必须正常返回。 */
+    render(&st, "0123456789", 0, &th, 0, out, sizeof out);
+    CHECK(strstr(out, "1/3") == NULL);
+    CHECK(st.pend_total == 3);
+
+    le_free(&st);
+}
+
 static void stream_esc_utf8_and_ctrl_shared(void) {
     static const unsigned char in[] =
         "\x1b[A\x1b[H\x1b[3~\xe4\xb8\xad\x01";
@@ -815,6 +967,12 @@ static void run_tests(void) {
     paste_drops_blank_lines();
     paste_queue_cap_falls_back_to_space();
     cancel_and_eof_flush_queue();
+    render_hint_counts_and_clears();
+    render_hint_absent_for_single_line();
+    render_hint_absent_for_manual_input();
+    render_hint_absent_after_history_recall();
+    render_hint_counts_toward_wrap();
+    render_hint_narrow_term_falls_back();
 }
 
 TEST_MAIN()

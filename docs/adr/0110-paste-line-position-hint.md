@@ -1,8 +1,8 @@
 ---
 title: 粘贴排队行显示行首位置提示（1/3）
 adr_id: ADR-0110
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
 source_of_truth: false
@@ -10,7 +10,8 @@ source_of_truth: false
 
 # ADR-0110 粘贴排队行显示行首位置提示（1/3）
 
-- **状态**：Proposed（待用户 Accept；对应任务卡 TC-154 `Draft`）
+- **状态**：Accepted（2026-11-28，用户在草稿审阅后选「Accept + Confirm 并
+  开工」；实施结论见 §9）
 - **日期**：2026-11-28
 - **影响范围**：`src/lineedit.{c,h}`（`LeState` 两个计数、`le_render` 行首
   前缀）、`src/theme.{c,h}`（新增角色 `hint`）、`tests/unit/test_lineedit.c`、
@@ -129,5 +130,39 @@ TC-153 起草时把「行尾淡色 `…+2`」列为可选项、并按「不做�
 
 ## 8. 当前状态
 
-`Proposed`。**在用户 Accept 本 ADR 且 TC-154 升为 `Confirmed` 之前，不得改
-产品代码**（`AGENTS.md` §2 第 5 条）。
+`Accepted`（2026-11-28），实施结论见 §9；任务卡 TC-154 已 `Confirmed` 并落地。
+真终端回执待补：Windows Terminal 与老 conhost 各粘 3 行，确认灰色 `1/3`
+出现在地址之后、提交后递增、最后一行提交后消失。
+
+## 9. 实施结论
+
+### 9.1 落地内容
+
+- `src/lineedit.h`：`LeState` 增 `pend_total` / `pend_shown`；头注释同步
+  「唯一的角色例外是 `hint`」。
+- `src/lineedit.c`：`PASTE_LINE` 与 `PASTE_END` 在入队成功后累加
+  `pend_total`（队满不累加，分母只数真正入队的行）；`PASTE_END` 回填队首后
+  置 `pend_shown = 1`；`le_pending_prefill()` pop 成功时递增、队空时清零；
+  `pend_flush()` 一并清两个计数（取消 / EOF / 释放同源）；`le_render`
+  生成 `"n/total "`、把宽度加进 `prefix_cols`（`layout()` 形参由
+  `prompt_cols` 改名为 `prefix_cols`，算法不变），首段用
+  `TATUM_ROLE_HINT` 输出。
+- `src/theme.{h,c}`：`TATUM_ROLE_HINT` 追加在枚举末尾（现有角色数值不变），
+  `ROLE_NAMES` 加 `"hint"`、`ROLE_DEFAULT` 加 `"90"`。
+- `tests/unit/test_lineedit.c`：新增 6 个用例——计数与消失、单行不显示、
+  手工输入不显示、历史回填不显示、计入列宽、窄终端回退。
+  `tests/unit/test_theme.c`：`ROLE_COUNT` 17 → 18，并断言 `hint` 默认 `90`。
+
+### 9.2 与设计的偏离
+
+无。窄终端防御、队满分母只数入队行、`le_clear()` 不动提示，三条都按 §2
+实现，没有额外取舍。
+
+### 9.3 验证
+
+- 红阶段：先加枚举/字段/计数，渲染留空桩 → `7 of 242 checks failed`
+  （缺提示的三行、折行位移与 `rows`/`cur_row`/`cur_col` 四条）。
+- 绿阶段：`test_lineedit` **242 checks passed**（220 → 242）；
+  `test_theme` **162 checks passed**。
+- 双配置全量 CTest 与三道文档门禁见 `docs/development-status.md` 当轮记录。
+

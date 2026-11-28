@@ -275,6 +275,9 @@ static void pend_flush(LeState *st) {
     }
     st->pend_n = 0;
     st->pend_overflow = false;
+    /* 行号提示与队列同源：队列没了，序号就没有意义（ADR-0110 D6）。 */
+    st->pend_total = 0;
+    st->pend_shown = 0;
 }
 
 /* 只清当前行：不动队列、不动 `truncated`（提交与换行切分共用）。 */
@@ -449,8 +452,17 @@ static void history_down(LeState *st, LeHistory *h) {
 bool le_pending_prefill(LeState *st) {
     char *line;
 
+    if (st == NULL) {
+        return false;
+    }
+    /* 队列耗尽：粘贴上下文结束，行号提示跟着消失（ADR-0110 D6）。 */
+    if (st->pend_n == 0) {
+        st->pend_total = 0;
+        st->pend_shown = 0;
+        return false;
+    }
     /* 只在行首预填：缓冲里已有内容时不动它，免得把用户正在敲的字吞掉。 */
-    if (st == NULL || st->pend_n == 0 || st->buf.len != 0) {
+    if (st->buf.len != 0) {
         return false;
     }
     line = pend_pop(st);
@@ -459,6 +471,8 @@ bool le_pending_prefill(LeState *st) {
     }
     replace_all(st, line);
     free(line);
+    /* 序号跟着队首推进；初值由 `PASTE_END` 置 1，这里兜一层防越界。 */
+    st->pend_shown = st->pend_shown < 1 ? 1 : st->pend_shown + 1;
     return true;
 }
 
@@ -562,12 +576,14 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
             insert_cp(st, ' ');
             break;
         }
-        if (st->buf.len > 0 &&
-            !pend_push(st, st->buf.data, st->buf.len)) {
-            /* 队满：退回旧行为（落空格续在同一行），内容不丢。 */
-            st->pend_overflow = true;
-            insert_cp(st, ' ');
-            break;
+        if (st->buf.len > 0) {
+            if (!pend_push(st, st->buf.data, st->buf.len)) {
+                /* 队满：退回旧行为（落空格续在同一行），内容不丢。 */
+                st->pend_overflow = true;
+                insert_cp(st, ' ');
+                break;
+            }
+            st->pend_total++; /* 分母只数真正入队的行（ADR-0110 D1） */
         }
         buf_reset(st);
         break;
@@ -576,15 +592,22 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
          * 其余各行按 Enter 逐条浮出（预填在 `le_read_line` 入口）。 */
         if (!st->pend_overflow && st->pend_n > 0) {
             char *head;
+            bool  pushed = true;
 
             /* 恰好卡在队满时压不进去：保持当前行不动，内容不丢，顺序由
              * 用户按 Enter 自己消化。 */
-            if (st->buf.len == 0 ||
-                pend_push(st, st->buf.data, st->buf.len)) {
+            if (st->buf.len > 0) {
+                pushed = pend_push(st, st->buf.data, st->buf.len);
+                if (pushed) {
+                    st->pend_total++;
+                }
+            }
+            if (pushed) {
                 head = pend_pop(st);
                 if (head != NULL) {
                     replace_all(st, head);
                     free(head);
+                    st->pend_shown = 1; /* 队首就是第 1 行（ADR-0110） */
                 }
             }
         }
@@ -624,13 +647,16 @@ static size_t seg_end(const char *s, size_t n, size_t start, int cols,
 }
 
 /* 一次排版：占用行数 + 光标所在 (行, 列)。emit 阶段必须用同一套规则，
- * 否则多行擦除会错行。 */
-static void layout(const LeState *st, int cols, int prompt_cols, int *rows,
+ * 否则多行擦除会错行。
+ *
+ * `prefix_cols` 是行首前缀（提示符 + 行号提示，见 ADR-0110）的显示宽度，
+ * 也是内容的起始列——排版与 emit 共用它，折行点才不会两处算错。 */
+static void layout(const LeState *st, int cols, int prefix_cols, int *rows,
                    int *crow, int *ccol) {
     const char *s = st->buf.data != NULL ? st->buf.data : "";
     size_t      n = st->buf.len;
     size_t      i = 0;
-    int         row = 0, col = prompt_cols;
+    int         row = 0, col = prefix_cols;
     int         cr = 0, cc = 0;
     bool        done = false;
 
@@ -709,7 +735,24 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
     size_t      n = st->buf.len;
     const char *pr = prompt != NULL ? prompt : "";
     int         prompt_cols = le_text_width(pr, strlen(pr));
+    char        hint[24];
+    int         hint_cols = 0;
+    int         prefix_cols;
     int         rows = 1, crow = 0, ccol = 0;
+
+    /* 行首位置提示（ADR-0110）：只在「当前行来自粘贴队列」且总数 >= 2 时
+     * 出现。窄终端上前缀会把内容区挤光时就干脆不显示——`seg_end()` 在
+     * 起点列已满时返回不前进的偏移，`le_render` 的主循环会空转。 */
+    hint[0] = '\0';
+    if (st->pend_total >= 2 && st->pend_shown > 0) {
+        snprintf(hint, sizeof hint, "%d/%d ", st->pend_shown, st->pend_total);
+        hint_cols = le_text_width(hint, strlen(hint));
+        if (prompt_cols + hint_cols >= cols) {
+            hint[0] = '\0';
+            hint_cols = 0;
+        }
+    }
+    prefix_cols = prompt_cols + hint_cols;
 
     if (st->full_redraw) {
         fputs("\x1b[2J\x1b[H", out);
@@ -720,7 +763,7 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
     }
     int old_rows = st->rows;
 
-    layout(st, cols, prompt_cols, &rows, &crow, &ccol);
+    layout(st, cols, prefix_cols, &rows, &crow, &ccol);
 
     /* 回到本次渲染的起点，再整行重打（D3）。 */
     if (st->cur_row > 0) {
@@ -742,7 +785,7 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
     }
 
     size_t pos = 0;
-    int    col = prompt_cols;
+    int    col = prefix_cols;
     int    row = 0;
     bool   first = true;
 
@@ -750,6 +793,10 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
         size_t e = seg_end(s, n, pos, cols, &col);
         if (first) {
             theme_put(out, theme, TATUM_ROLE_PROMPT, color != 0, pr);
+            if (hint[0] != '\0') {
+                /* 提示只在视觉第一行出现，续段与提示符同待遇（D3）。 */
+                theme_put(out, theme, TATUM_ROLE_HINT, color != 0, hint);
+            }
             first = false;
         }
         if (e > pos) {

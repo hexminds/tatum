@@ -1,10 +1,10 @@
 ---
 title: 为 tatum 与 tatum-dbg 增加终端配色与可配置主题
 adr_id: ADR-0103
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 source_of_truth: false
 ---
 
@@ -95,6 +95,8 @@ source_of_truth: false
 角色是固定枚举，名字即配置键：`prompt`、`address`、`bytes`、`ascii`、
 `mnemonic`、`register`、`immediate`、`keyword`、`label`、`string`、
 `comment`、`punct`、`command`、`error`、`warning`、`note`、`code`。
+（ADR-0110 追加第 18 个 `hint`——粘贴排队行的行首 `1/3`，默认 `90`；追加在
+枚举末尾，既有角色的数值与已写好的主题文件都不受影响。）
 默认值以加粗、青、品红、绿、灰为主（深/浅背景都可读）；地址与字节默认
 低干扰，`bytes`/`punct` 默认不着色。
 

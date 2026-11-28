@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.230
+version: 0.231
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9822,5 +9822,35 @@ ADR-0108 起草时假定 conhost 不接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`、只
   实测不再逐行提交，回退路径从「主要风险」降级为「理论保留」。
 - 仍空：TC-143 清单 2/3/5/7/8 复跑、`--color=never` 降级、Linux xterm、
   粘贴含空行与 `Ctrl-C` 丢弃剩余行两个边界。
+
+## 2026-11-28T23:43:58+08:00 粘贴排队行显示行首位置提示（TC-154 / ADR-0110）
+
+用户提需求：粘多行时行首给一个灰色 `1/3`、`2/3`、`3/3`。这是 TC-153 遗留的
+「队列不可见」的正解——起草时把「行尾 `+2`」按「不做」写进方案，真终端实测
+后用户要行首版。
+
+- 接入点只有一个：`le_render` 的起点列。`layout()` 与 `seg_end()` 本来就共用
+  `prompt_cols`，把提示宽度并进去，折行 / 光标 / 擦除三处自动一致；形参改名
+  `prefix_cols`，算法一行未改。**本次最重要的取舍**：任何「渲染时插一段文本」
+  的实现若绕开起点列，都得在折行与光标定位里各补一次同样逻辑。
+- 计数只在入队成功处累加（队满不累加，分母只数真正入队的行）；`pend_shown`
+  由 `PASTE_END` 置 1、预填时递增、队空清零；`pend_flush()` 与队列同源清理，
+  取消 / EOF 不会留半截提示。`le_clear()` 刻意不动提示——队列还在，序号仍有效。
+- 新增主题角色 `hint`（默认 `90`，与 `address` 同灰，不依赖 faint 是否生效）。
+  加角色要同步 `ROLE_NAMES` / `ROLE_DEFAULT`（两者同序，解析与打印都靠它们）
+  与 `test_theme` 的 `ROLE_COUNT` 断言；ADR-0103 D4 的键表补一行指向 0110。
+- 窄终端：前缀占满列宽时干脆不显示。`seg_end()` 在起点列已满时返回不前进的
+  偏移，`le_render` 的 `for (;;)` 会空转——这个风险 prompt 本身已有，提示会放大。
+
+验证：红（计数就位、渲染留空桩）`7 of 242 checks failed`；绿 `test_lineedit`
+**242**（220 → 242）、`test_theme` **162**（`ROLE_COUNT` 17 → 18）；
+Debug/Release 全量 CTest 各 **283/283**（`temp/ctest154-dbg.log`、
+`temp/ctest154-rel.log`）；三道门禁绿（165 docs / 3373 ID 引用 / 110 ADR）。
+Release 日志里的两条警告（`preproc.c:2944` 的 C4090、`test_diag.c:221` 的
+C4456）都是既有的，本轮未碰这两处。
+
+真终端回执待补：Windows Terminal 与 conhost 各粘 3 行，确认灰色 `1/3` 出现在
+地址之后、提交后递增、最后一行提交后消失。
+
 
 

@@ -55,7 +55,7 @@ static void defaults_are_complete(void) {
     TatumTheme t;
 
     theme_defaults(&t);
-    CHECK_I64(TATUM_ROLE_COUNT, 17);
+    CHECK_I64(TATUM_ROLE_COUNT, 18);
     CHECK(t.mode == TATUM_COLOR_AUTO);
     CHECK_I64(t.mode_from_file, 0);
     CHECK_I64(t.tab_width, 4);
@@ -77,6 +77,8 @@ static void defaults_are_complete(void) {
     CHECK_STR(t.style[TATUM_ROLE_WARNING], "1;33");
     CHECK_STR(t.style[TATUM_ROLE_NOTE], "1;36");
     CHECK_STR(t.style[TATUM_ROLE_CODE], "2");
+    /* ADR-0110：交互提示用亮黑（address 的灰），不依赖 faint 是否生效。 */
+    CHECK_STR(t.style[TATUM_ROLE_HINT], "90");
 }
 
 static void role_names_roundtrip(void) {

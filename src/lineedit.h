@@ -8,7 +8,8 @@
  *     把终端切成 raw 模式并读出一个键、退出时把终端还原。`windows.h` 与
  *     `termios.h` 只出现在 `lineedit.c` 的实现分支里，不进任何头文件。
  *
- * 着色只调 `theme_text()`（ADR-0103），不新增角色、选项或诊断码。
+ * 着色只调 `theme_text()`（ADR-0103），不新增选项或诊断码。唯一的角色
+ * 例外是 ADR-0110 的 `hint`（粘贴排队行号，默认 `90`），只服务这一处。
  * 任一前置条件不满足时整条退回 `fgets` 行模式，输出与今天逐字节相同。 */
 #ifndef TATUM_LINEEDIT_H
 #define TATUM_LINEEDIT_H
@@ -108,6 +109,11 @@ typedef struct {
     int    pend_n;
     int    pend_cap;
     bool   pend_overflow; /* 队满后本次粘贴的后续换行退回落空格 */
+    /* 行首位置提示（ADR-0110）：只在「当前行来自粘贴队列」且总数 >= 2 时
+     * 显示。`pend_total` 是本次粘贴**已入队**的行数（含队首），`pend_shown`
+     * 是当前缓冲行在其中的序号（1 起；0 = 不是排队来的行）。 */
+    int    pend_total;
+    int    pend_shown;
 } LeState;
 
 void le_init(LeState *st, size_t cap);
