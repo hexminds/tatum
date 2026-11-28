@@ -1,5 +1,16 @@
 # Tatum
 
+[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](docs/development-status.md)
+
+[![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
+
+![Language: C](https://img.shields.io/badge/language-C-orange.svg)
+![C Standard](https://img.shields.io/badge/C-C11-orange.svg)
+![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.16-blue.svg)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
+
 Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完成宏预处理、汇编、
 目标文件生成与反汇编，不引入第三方运行时依赖，可在 Windows / Linux / macOS
 上构建使用。设计目标是同一份源码在任何平台上产出同一份字节。
