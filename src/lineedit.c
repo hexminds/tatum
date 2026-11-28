@@ -275,9 +275,11 @@ static void pend_flush(LeState *st) {
     }
     st->pend_n = 0;
     st->pend_overflow = false;
-    /* 行号提示与队列同源：队列没了，序号就没有意义（ADR-0110 D6）。 */
+    /* 行号提示与队列同源：队列没了，序号就没有意义（ADR-0110 D6）。
+     * `pend_shown` 刻意**不**在这里清——取消/EOF 之后还要靠它判断「这一行
+     * 刚才带过提示」，好把提示从屏幕上擦掉（D7）；它由下一次
+     * `le_pending_prefill()`（队空分支）或新的 `PASTE_END` 重置。 */
     st->pend_total = 0;
-    st->pend_shown = 0;
 }
 
 /* 只清当前行：不动队列、不动 `truncated`（提交与换行切分共用）。 */
@@ -831,6 +833,25 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
     st->rows = row;
     st->cur_row = crow;
     st->cur_col = ccol;
+}
+
+/* 行结束时把这一行重画成「无行号提示」的样子（ADR-0110 D7）。
+ *
+ * 提示描述的是「正在编辑的排队行」，提交 / `Ctrl-C` / EOF 之后就不成立了；
+ * 不重画它就会跟着这一行留在屏幕上，被当成内容的一部分。普通行
+ * （`pend_shown <= 0`）零额外输出；取消路径下 `pend_total` 已被
+ * `pend_flush()` 清零，所以这里重绘出来本来就没有提示。 */
+static void render_without_hint(LeState *st, const char *prompt,
+                                int command_line, const TatumTheme *theme,
+                                int color) {
+    int shown = st->pend_shown;
+
+    if (shown <= 0) {
+        return;
+    }
+    st->pend_shown = 0;
+    le_render(stdout, st, prompt, command_line, theme, color);
+    st->pend_shown = shown;
 }
 
 /* ================================================================
@@ -1530,6 +1551,10 @@ LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
 
         LeEvent ev = le_apply(st, k, hist);
         if (ev == LE_EVENT_SUBMIT) {
+            /* 这一行会留在屏幕上，行号提示只描述「正在编辑」（ADR-0110 D7）：
+             * 换行前重绘一次去掉它，否则历史行里会累积 `1/3` `2/3` 这类已
+             * 不再成立的序号，看着像内容的一部分。 */
+            render_without_hint(st, prompt, command_line, theme, color);
             fputc('\n', stdout);
             fflush(stdout);
             size_t n = st->buf.len;
@@ -1546,12 +1571,14 @@ LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
             return LE_LINE_OK;
         }
         if (ev == LE_EVENT_EOF) {
+            render_without_hint(st, prompt, command_line, theme, color);
             fputc('\n', stdout);
             fflush(stdout);
             le_clear(st);
             return LE_LINE_EOF;
         }
         if (ev == LE_EVENT_CANCEL) {
+            render_without_hint(st, prompt, command_line, theme, color);
             fputs("^C\n", stdout);
             fflush(stdout);
             le_clear(st);

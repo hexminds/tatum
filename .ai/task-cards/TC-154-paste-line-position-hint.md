@@ -167,13 +167,20 @@ related_inv: [INV-01]
   `render_hint_absent_after_history_recall`、`render_hint_counts_toward_wrap`、
   `render_hint_narrow_term_falls_back`。
 - `tests/unit/test_theme.c`：`ROLE_COUNT` 17 → 18，断言 `hint` 默认 `90`。
+- `src/lineedit.c`（**D7，用户实测后补充**）：`le_read_line` 的 `SUBMIT` /
+  `EOF` / `CANCEL` 三个出口先调 `render_without_hint()` 重绘一次无提示的行，
+  再换行 / 输出 `^C`；`pend_flush()` 改为只清 `pend_total`、保留 `pend_shown`
+  供「刚才带过提示」的判断。
 
 **红/绿证据**：红 `7 of 242 checks failed`（渲染留空桩）；绿
 `test_lineedit` **242 checks passed**（220 → 242）、`test_theme`
 **162 checks passed**。
 
-**偏离**：无。窄终端防御、队满分母、`le_clear()` 不动提示均按 ADR §2 实现。
+**偏离**：窄终端防御、队满分母、`le_clear()` 不动提示均按 ADR §2 实现。
+**D7 是设计外补充**：首轮真终端实测用户回执「回车以后，清掉前面的 `1/3`」
+——已提交的行不该带提示。ADR-0110 §D7 记录，`pend_flush()` 的清零点相应
+调整（只清 `pend_total`）。
 
 **未解决**：真终端回执（Windows Terminal 与 conhost 各粘 3 行，看灰色 `1/3`
-是否出现在地址之后、提交后递增、最后一行后消失）。
+是否出现在地址之后、提交后递增、最后一行后消失，以及**已提交行不残留序号**）。
 

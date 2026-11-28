@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.231
+version: 0.232
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 source_of_truth: true
 ---
 
@@ -9851,6 +9851,26 @@ C4456）都是既有的，本轮未碰这两处。
 
 真终端回执待补：Windows Terminal 与 conhost 各粘 3 行，确认灰色 `1/3` 出现在
 地址之后、提交后递增、最后一行提交后消失。
+
+### 补充：提交时把提示擦掉（ADR-0110 §D7，同日）
+
+首版落地只做「显示」，用户实测后的第一句反馈是「回车以后，清掉前面的
+`1/3`」——`A` 模式每提交一行就多一行历史，行号跟着留在屏幕上，看着像内容
+的一部分。提示描述的是「正在编辑」，行一结束就不成立，所以：
+
+- `le_read_line` 的 `SUBMIT` / `EOF` / `CANCEL` 三个出口在换行（或输出
+  `^C`）之前调 `render_without_hint()`：临时把 `pend_shown` 置 0、渲染一次、
+  再恢复。只在 `pend_shown > 0` 时做，普通行零额外输出。
+- **顺带修正一处状态耦合**：`pend_flush()` 原来把 `pend_shown` 一起清零，
+  于是 `Ctrl-C` / EOF 路径上就没法判断「这一行刚才带过提示」，擦不掉。改为
+  只清 `pend_total`（提示条件因此失效），`pend_shown` 留给出口判断，由下一次
+  `le_pending_prefill()` 队空分支或新的 `PASTE_END` 重置。
+- 代价：行结束时多一次整行重绘（一条 `\r` + 本行内容），慢终端上可能看到
+  轻微闪动；换来的是历史行干净。
+
+单测仍 `test_lineedit` 242 / `test_theme` 162（`le_read_line` 不在单测覆盖内，
+这条靠真终端验）；Debug/Release 各 283/283；三道门禁绿。
+
 
 
 
