@@ -286,9 +286,9 @@ typedef struct {
 
 | # | 操作 | 期望 | 状态 | 实际现象 / 终端名与版本（待填） |
 | --- | --- | --- | --- | --- |
-| 11 | `tatum --disasm --disasm-bits 64 --base 0x1000 some.bin \| more` | 地址灰、字节默认色、助记符/寄存器/立即数按角色 | 待回执 | （填） |
-| 12 | `tatum --color=never --disasm ... \| cat -v` | 无 `^[` | 待回执 | （填） |
-| 13 | `echo 'mov ax,' > bad.asm; tatum bad.asm` | `error[AS0xx]` 的 `error` 与码上色，消息正文不出格 | 待回执 | （填） |
+| 11 | `tatum --disasm --disasm-bits 64 --base 0x1000 some.bin`（如需分页加 `--color=always`；单纯 `\| more` 在 auto 下会关色） | 地址灰、字节默认色、助记符/寄存器/立即数按角色 | 通过（2026-11-28 回执） | 按角色着色正确；`temp\sample.bin` = `b8 01 00 00 00 c3` |
+| 12 | `tatum --color=never --disasm ... \| cat -v` | 无 `^[` | 通过（2026-11-28 回执） | `cat -v` 下无任何 `^[`（ESC），输出纯文本 |
+| 13 | `echo 'mov ax,' > bad.asm; tatum bad.asm` | `error[AS0xx]` 的 `error` 与码上色，消息正文不出格 | 通过（2026-11-28 回执） | `error[AS024]` 的 `error`/码按角色着色，消息正文格式正确 |
 
 ### C/D. 老 conhost 与 POSIX xterm（14–15，有环境才做）
 
@@ -306,6 +306,9 @@ typedef struct {
 | 5 | 通过 | 3 条语句提交后 ↑/↓ 正常翻历史；命令态与 A 模式历史独立 |
 | 7 | 通过 | Ctrl-C 只丢当前行、进程不退出；空行 Ctrl-Z 正常结束会话 |
 | 8 | 通过 | q 退出后 shell 敲字正常回显，无终端残留 |
+| 11 | 通过 | --disasm 的地址/字节/助记符/寄存器/立即数按角色着色 |
+| 12 | 通过 | --color=never + cat -v 下无 `^[` |
+| 13 | 通过 | `error[AS024]` 的 error 与码着色，消息正文格式正确 |
 | 4 | 修复后复测通过（TC-150） | 同一序列（拉窄窗口 → 超长行 → `Ctrl-U` → 短行）回执「通过，无残影」；沿用 Windows pwsh 环境，版本未提供 |
 | 6 | 不通过 → BUG-028 | 复制 3 行逐行提交；Windows `ReadConsoleInputW` 收不到括号粘贴标记，`g_paste` 恒假 |
 | 9 | 已澄清：平台差异，不改代码 | 确实带 `--color=never`；`↑`/`↓` 历史由 conhost cooked 模式提供，非 raw 路径。清单与参考手册口径已修正 |

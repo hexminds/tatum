@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.223
+version: 0.224
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-28
@@ -9660,3 +9660,17 @@ GENERIC_READ, ...)` 打开只读控制台输出句柄替换 stdout——
 
 终端版本未提供。TC-143 卡的主表与 2026-11-28 回执表均已回填；
 状态快照新增完成条目 119。清单 11–13 与 Linux xterm 仍待回执。
+
+## 2026-11-28T18:20:44+08:00 TC-143 批处理组回执（11–13）
+
+用户在 Windows pwsh 回执三项全部通过：
+
+- 11：`tatum --disasm --disasm-bits 64 --base 0x1000 temp\sample.bin`
+  （`b8 01 00 00 00 c3`）的地址、字节、助记符、寄存器、立即数
+  按角色着色。清单原写 `| more`，auto 模式下管道会关色，实际按
+  「直连或加 `--color=always`」验证，已把操作列改正。
+- 12：`--color=never ... | cat -v` 无任何 `^[`。
+- 13：`error[AS024]` 的 `error` 与码着色，消息正文不出格。
+
+TC-143 卡主表与回执表已回填；状态快照新增完成条目 120。清单 3
+（中文宽字符 Del）与 Linux xterm 15 仍待回执。终端版本未提供。
