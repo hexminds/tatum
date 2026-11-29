@@ -70,6 +70,12 @@ typedef struct {
     /* 持久断点（ADR-0113 / TC-161）：会话属性，A/B/O 重装配时保留。 */
     uint64_t   bp[DBG_MAX_BREAKPOINTS];
     int        nbp;
+    /* 条件断点与只写观察点（ADR-0114 / TC-162）：同为会话属性。
+     * 条件表达式按用户原文保存，求值在每次地址命中时现解析。 */
+    struct { uint64_t addr; char expr[64]; } cbp[DBG_MAX_BREAKPOINTS];
+    int        ncbp;
+    uint64_t   wp[DBG_MAX_BREAKPOINTS];
+    int        nwp;
 } Dbg;
 
 /* ================================================================
@@ -929,6 +935,292 @@ static void cmd_breakpoint(Dbg *d, const char *args) {
     printf("breakpoint added: %04llX\n", (unsigned long long)addr);
 }
 
+/* ---- 条件表达式（ADR-0114 / TC-162）：单个比较，不引入解析库。 ---- */
+enum { CO_REG, CO_FLAG, CO_MEM, CO_IMM };
+enum { CO_EQ, CO_NE, CO_LT, CO_GT, CO_LE, CO_GE };
+
+typedef struct {
+    int      kind;
+    int      index; /* 寄存器索引 / 标志位号 / 内存地址 */
+    uint64_t imm;
+} CondOperand;
+
+typedef struct {
+    CondOperand lhs;
+    CondOperand rhs;
+    int         op;
+} CondExpr;
+
+static int cond_operand(const char *s, size_t n, CondOperand *out) {
+    char buf[32];
+    size_t i;
+
+    if (n == 0 || n >= sizeof buf) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        buf[i] = s[i];
+    }
+    buf[n] = '\0';
+
+    if (n > 6 && strncmp(buf, "byte[", 5) == 0 && buf[n - 1] == ']') {
+        uint64_t addr = 0;
+        buf[n - 1] = '\0';
+        if (!parse_hex(buf + 5, &addr) || addr > 0xFFFF) {
+            return 0;
+        }
+        out->kind = CO_MEM;
+        out->index = (int)addr;
+        return 1;
+    }
+    if (exec_reg_index(buf) >= 0) {
+        out->kind = CO_REG;
+        out->index = exec_reg_index(buf);
+        return 1;
+    }
+    if (flag_bit(buf) >= 0) {
+        out->kind = CO_FLAG;
+        out->index = flag_bit(buf);
+        return 1;
+    }
+    if (!parse_hex(buf, &out->imm)) {
+        return 0;
+    }
+    out->kind = CO_IMM;
+    return 1;
+}
+
+static uint64_t cond_value(const Dbg *d, const CondOperand *o) {
+    if (o->kind == CO_REG) {
+        return exec_reg_get(&d->cpu, o->index, 0);
+    }
+    if (o->kind == CO_FLAG) {
+        return (uint64_t)exec_flag_get(&d->cpu, o->index);
+    }
+    if (o->kind == CO_MEM) {
+        return exec_mem_get(&d->cpu, (uint16_t)o->index);
+    }
+    return o->imm;
+}
+
+static int cond_parse(const char *text, CondExpr *out) {
+    const char *p = text;
+    const char *op_at = NULL;
+    size_t lhs_n;
+    int op = -1;
+    int op_len = 0;
+
+    while (*p) {
+        if (*p == '!' && p[1] == '=') {
+            op = CO_NE; op_at = p; op_len = 2; break;
+        }
+        if (*p == '<' && p[1] == '=') {
+            op = CO_LE; op_at = p; op_len = 2; break;
+        }
+        if (*p == '>' && p[1] == '=') {
+            op = CO_GE; op_at = p; op_len = 2; break;
+        }
+        if (*p == '=') { op = CO_EQ; op_at = p; op_len = 1; break; }
+        if (*p == '<') { op = CO_LT; op_at = p; op_len = 1; break; }
+        if (*p == '>') { op = CO_GT; op_at = p; op_len = 1; break; }
+        p++;
+    }
+    if (!op_at) {
+        return 0;
+    }
+    lhs_n = (size_t)(op_at - text);
+    if (lhs_n == 0 || op_at[op_len] == '\0') {
+        return 0;
+    }
+    if (!cond_operand(text, lhs_n, &out->lhs)) {
+        return 0;
+    }
+    if (!cond_operand(op_at + op_len, strlen(op_at + op_len), &out->rhs)) {
+        return 0;
+    }
+    out->op = op;
+    return 1;
+}
+
+static int cond_eval(const Dbg *d, const CondExpr *e) {
+    uint64_t a = cond_value(d, &e->lhs);
+    uint64_t b = cond_value(d, &e->rhs);
+
+    switch (e->op) {
+    case CO_EQ: return a == b;
+    case CO_NE: return a != b;
+    case CO_LT: return a < b;
+    case CO_GT: return a > b;
+    case CO_LE: return a <= b;
+    case CO_GE: return a >= b;
+    default:    return 0;
+    }
+}
+
+/* C [addr expr | -addr | *]：条件断点的列出/添加/删除/清空。 */
+static void cmd_cond_bp(Dbg *d, const char *args) {
+    char tok[32];
+    char expr[64];
+    CondExpr ce;
+    const char *num;
+    uint64_t addr = 0;
+    int remove = 0;
+    int found = -1;
+
+    while (*args == ' ' || *args == '\t') {
+        args++;
+    }
+    if (*args == '\0') {
+        if (d->ncbp == 0) {
+            puts("conditional breakpoints: (none)");
+            return;
+        }
+        fputs("conditional breakpoints:", stdout);
+        for (int i = 0; i < d->ncbp; i++) {
+            printf(" %04llX %s", (unsigned long long)d->cbp[i].addr,
+                   d->cbp[i].expr);
+        }
+        fputc('\n', stdout);
+        return;
+    }
+    if (sscanf(args, "%31s %63s", tok, expr) != 2) {
+        diag_error_c("DB004", NULL, 0,
+                     "conditional breakpoint needs an address and an expression");
+        return;
+    }
+    if (strcmp(tok, "*") == 0) {
+        d->ncbp = 0;
+        puts("conditional breakpoints cleared");
+        return;
+    }
+    num = tok;
+    if (*num == '-') {
+        remove = 1;
+        num++;
+    }
+    if (!parse_hex(num, &addr)) {
+        diag_error_c("DB004", NULL, 0, "invalid breakpoint '%s'", tok);
+        return;
+    }
+    if (remove) {
+        for (int i = 0; i < d->ncbp; i++) {
+            if (d->cbp[i].addr == addr) {
+                found = i;
+                break;
+            }
+        }
+        if (found < 0) {
+            diag_error_c("DB004", NULL, 0,
+                         "conditional breakpoint 0x%llX is not set",
+                         (unsigned long long)addr);
+            return;
+        }
+        for (int i = found; i + 1 < d->ncbp; i++) {
+            d->cbp[i] = d->cbp[i + 1];
+        }
+        d->ncbp--;
+        printf("conditional breakpoint removed: %04llX\n",
+               (unsigned long long)addr);
+        return;
+    }
+    if (!cond_parse(expr, &ce)) {
+        diag_error_c("DB004", NULL, 0, "invalid condition '%s'", expr);
+        return;
+    }
+    for (int i = 0; i < d->ncbp; i++) {
+        if (d->cbp[i].addr == addr) {
+            printf("conditional breakpoint added: %04llX (%s)\n",
+                   (unsigned long long)addr, expr);
+            return; /* 同地址幂等：保留首次条件 */
+        }
+    }
+    if (d->ncbp >= DBG_MAX_BREAKPOINTS) {
+        diag_error_c("DB004", NULL, 0, "too many conditional breakpoints (max %d)",
+                     DBG_MAX_BREAKPOINTS);
+        return;
+    }
+    d->cbp[d->ncbp].addr = addr;
+    strcpy(d->cbp[d->ncbp].expr, expr);
+    d->ncbp++;
+    printf("conditional breakpoint added: %04llX (%s)\n",
+           (unsigned long long)addr, expr);
+}
+
+/* M [addr | -addr | *]：只写观察点的列出/添加/删除/清空。 */
+static void cmd_watch(Dbg *d, const char *args) {
+    char tok[32];
+
+    while (*args == ' ' || *args == '\t') {
+        args++;
+    }
+    if (*args == '\0') {
+        if (d->nwp == 0) {
+            puts("watchpoints: (none)");
+            return;
+        }
+        fputs("watchpoints:", stdout);
+        for (int i = 0; i < d->nwp; i++) {
+            printf(" %04llX", (unsigned long long)d->wp[i]);
+        }
+        fputc('\n', stdout);
+        return;
+    }
+    if (sscanf(args, "%31s", tok) != 1) {
+        diag_error_c("DB004", NULL, 0, "invalid watchpoint argument");
+        return;
+    }
+    if (strcmp(tok, "*") == 0) {
+        d->nwp = 0;
+        puts("watchpoints cleared");
+        return;
+    }
+
+    int remove = 0;
+    const char *num = tok;
+    if (*num == '-') {
+        remove = 1;
+        num++;
+    }
+    uint64_t addr = 0;
+    if (!parse_hex(num, &addr)) {
+        diag_error_c("DB004", NULL, 0, "invalid watchpoint '%s'", tok);
+        return;
+    }
+    if (remove) {
+        int found = -1;
+        for (int i = 0; i < d->nwp; i++) {
+            if (d->wp[i] == addr) {
+                found = i;
+                break;
+            }
+        }
+        if (found < 0) {
+            diag_error_c("DB004", NULL, 0, "watchpoint 0x%llX is not set",
+                         (unsigned long long)addr);
+            return;
+        }
+        for (int i = found; i + 1 < d->nwp; i++) {
+            d->wp[i] = d->wp[i + 1];
+        }
+        d->nwp--;
+        printf("watchpoint removed: %04llX\n", (unsigned long long)addr);
+        return;
+    }
+    for (int i = 0; i < d->nwp; i++) {
+        if (d->wp[i] == addr) {
+            printf("watchpoint added: %04llX\n", (unsigned long long)addr);
+            return;
+        }
+    }
+    if (d->nwp >= DBG_MAX_BREAKPOINTS) {
+        diag_error_c("DB004", NULL, 0, "too many watchpoints (max %d)",
+                     DBG_MAX_BREAKPOINTS);
+        return;
+    }
+    d->wp[d->nwp++] = addr;
+    printf("watchpoint added: %04llX\n", (unsigned long long)addr);
+}
+
 /* F [flag[=0|1]]：符号列出或置位/清零单个标志位。 */
 static void cmd_flags(Dbg *d, const char *args) {
     static const int order[] = {EXEC_F_CF, EXEC_F_PF, EXEC_F_AF, EXEC_F_ZF,
@@ -1051,6 +1343,8 @@ static void cmd_go(Dbg *d, const char *args) {
         uint64_t ip = d->cpu.ip;
         ExecResult r;
         int hit = 0;
+        int ci = -1;
+        uint8_t before[DBG_MAX_BREAKPOINTS];
 
         for (int i = 0; i < nbp; i++) {
             if (bp[i] == ip) {
@@ -1064,6 +1358,29 @@ static void cmd_go(Dbg *d, const char *args) {
             printf("breakpoint at %0*llX\n", lang_disasm_addr_digits(d->bits),
                    (unsigned long long)ip);
             return;
+        }
+
+        /* ADR-0114：条件断点在地址命中、指令尚未执行时求值。 */
+        for (int i = 0; i < d->ncbp; i++) {
+            CondExpr ce;
+            if (d->cbp[i].addr == ip && cond_parse(d->cbp[i].expr, &ce) &&
+                cond_eval(d, &ce)) {
+                ci = i;
+                break;
+            }
+        }
+        if (ci >= 0) {
+            print_exec_row(d, ip);
+            print_reg_summary(d);
+            printf("breakpoint at %0*llX (%s)\n",
+                   lang_disasm_addr_digits(d->bits), (unsigned long long)ip,
+                   d->cbp[ci].expr);
+            return;
+        }
+
+        /* ADR-0114：只写观察点按指令边界做快照，检测净变化。 */
+        for (int i = 0; i < d->nwp; i++) {
+            before[i] = exec_mem_get(&d->cpu, (uint16_t)d->wp[i]);
         }
 
         r = exec_step(&d->cpu);
@@ -1084,6 +1401,14 @@ static void cmd_go(Dbg *d, const char *args) {
             print_reg_summary(d);
             printf("halted\n");
             return;
+        }
+        for (int i = 0; i < d->nwp; i++) {
+            if (exec_mem_get(&d->cpu, (uint16_t)d->wp[i]) != before[i]) {
+                print_exec_row(d, ip);
+                print_reg_summary(d);
+                printf("watchpoint at %04llX\n", (unsigned long long)d->wp[i]);
+                return;
+            }
         }
     }
     diag_error_c("DB013", NULL, 0,
@@ -1151,6 +1476,10 @@ static void print_commands(const Dbg *d) {
                 "show flags or set one flag (0/1)");
     put_cmd_row(d, "G [addr [bp ...]]",
                 "run until HLT or breakpoint (includes persistent ones)");
+    put_cmd_row(d, "C [addr expr | -addr | *]",
+                "list / add / remove / clear conditional breakpoints");
+    put_cmd_row(d, "M [addr | -addr | *]",
+                "list / add / remove / clear write watchpoints");
     put_cmd_row(d, "Q", "quit");
     put_cmd_row(d, "?", "this help");
     fputs("\nNote: in A mode use // or /* */ for comments; ';' ends a statement "
@@ -1368,6 +1697,12 @@ static void cmd_loop(Dbg *d) {
             break;
         case 'p':
             cmd_breakpoint(d, args);
+            break;
+        case 'c':
+            cmd_cond_bp(d, args);
+            break;
+        case 'm':
+            cmd_watch(d, args);
             break;
         case 'f':
             cmd_flags(d, args);

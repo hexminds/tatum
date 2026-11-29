@@ -851,6 +851,103 @@ def flags_rejects_bad_args() -> None:
     ), body_lines(proc)
 
 
+# ---------------------------------------------------------------- 条件断点与观察点（TC-162）
+@case
+def conditional_breakpoint_stops_only_when_true() -> None:
+    """C 条件为假时继续、为真时才停；同一地址第二次经过命中。"""
+    # 0100 mov ax,1 / 0103 mov ax,0x1234 / 0106 jmp 0103 / 0108 hlt
+    proc = run(
+        "a\nmov ax, 1\nmov ax, 0x1234\njmp 0x103\nhlt\n\n"
+        "c 103 ax=1234\ng\nr ax\nq\n"
+    )
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert sum(1 for l in lines if l == "breakpoint at 0103 (ax=1234)") == 1, lines
+    assert lines[-1] == "AX=1234", lines
+
+
+@case
+def conditional_breakpoint_flag_condition() -> None:
+    """C 支持标志条件：cmp 置 ZF 后到 0102 才停。"""
+    proc = run("a\ncmp ax, ax\nnop\nhlt\n\nc 102 zf=1\ng\nr ip\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert "breakpoint at 0102 (zf=1)" in lines, lines
+    assert lines[-1] == "IP=0102", lines
+
+
+@case
+def conditional_breakpoint_rejects_bad_expr() -> None:
+    """C 的未知寄存器、非法运算符与非法地址报 DB004，状态不变。"""
+    proc = run("c 100 zz=1\nc 100 ax=>1\nc zz ax=1\nf\nq\n")
+    expect_rc(proc, 0)
+    assert proc.stderr.count("[DB004]") == 3, proc.stderr
+    assert body_lines(proc)[-1] == (
+        "CF=0 PF=0 AF=0 ZF=0 SF=0 TF=0 IF=0 DF=0 OF=0"
+    ), body_lines(proc)
+
+
+@case
+def watchpoint_stops_on_write() -> None:
+    """M 监控的地址被写入后停，输出观察地址与当前 IP。"""
+    # 0100 mov byte [0x200],1（C6 形式）/ 0105 hlt
+    proc = run("a\nmov byte [0x200], 1\nhlt\n\nm 200\ng\nr ip\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert "watchpoint at 0200" in lines, lines
+    assert lines[-1] == "IP=0105", lines
+
+
+@case
+def watchpoint_ignores_reads_only() -> None:
+    """只写观察点不因读内存而停，程序正常 HLT。"""
+    proc = run("a\nmov bl, [0x200]\nhlt\n\nm 200\ng\nq\n")
+    expect_rc(proc, 0)
+    assert "[DB008]" not in proc.stderr, proc.stderr
+    lines = body_lines(proc)
+    assert "halted" in lines, lines
+    assert not any(l.startswith("watchpoint at ") for l in lines), lines
+
+
+@case
+def watchpoint_net_change_limitation() -> None:
+    """指令边界快照的固有限制：写回原值检测不到。"""
+    proc = run("a\nmov byte [0x200], 1\nhlt\n\ne 200 1\nm 200\ng\nq\n")
+    expect_rc(proc, 0)
+    assert "[DB008]" not in proc.stderr, proc.stderr
+    lines = body_lines(proc)
+    assert "halted" in lines, lines
+    assert not any(l.startswith("watchpoint at ") for l in lines), lines
+
+
+@case
+def watchpoint_list_add_remove_clear() -> None:
+    """M 无参列出、带地址添加、-addr 删除、* 清空（与 P 同构）。"""
+    proc = run("m\nm 200\nm 201\nm\nm -200\nm\nm *\nm\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        "watchpoints: (none)",
+        "watchpoint added: 0200",
+        "watchpoint added: 0201",
+        "watchpoints: 0200 0201",
+        "watchpoint removed: 0200",
+        "watchpoints: 0201",
+        "watchpoints cleared",
+        "watchpoints: (none)",
+    ])
+
+
+@case
+def c_and_m_survive_reassemble() -> None:
+    """C/M 与 P 一样是会话属性：A 重装配后仍参与 G。"""
+    code = "a\nmov ax, 1\nhlt\n\n"
+    proc = run(code + "c 103 ax=1\nm 200\n" + code + "g\nr ip\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert "breakpoint at 0103 (ax=1)" in lines, lines
+    assert lines[-1] == "IP=0103", lines
+
+
 # ---------------------------------------------------------------- 主流程
 def main() -> int:
     global EXE
