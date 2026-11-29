@@ -2,7 +2,8 @@
  *
  * 进入命令态后按单字母命令操作（DOS DEBUG 风格）：`A` 进汇编模式逐行
  * 输入语句，每提交一行就回显「地址 字节 源码」；`D` 转储、`O`/`B` 改
- * 起点与位宽、`W` 写 flat binary、`Q` 退出。
+ * 起点与位宽、`U` 反汇编、`R` 寄存器、`T` 单步（ADR-0112）、`W` 写
+ * flat binary、`Q` 退出。
  *
  * 会话模型：`bits` / `org` 两条前导行 + 不断增长的语句文本。每次提交都
  * 把整段会话重新走一遍 lex→parse→exec→assemble（ADR-0052 D2），因此
@@ -12,6 +13,7 @@
 #include "compat.h"
 #include "console.h"
 #include "diag.h"
+#include "exec.h"
 #include "lang_disasm.h"
 #include "lang_run.h"
 #include "lineedit.h"
@@ -37,6 +39,8 @@
 #define DBG_HEX_WIDTH      (DBG_BYTES_PER_ROW * 3 - 1)
 #define DBG_DUMP_HEX_WIDTH (DBG_DUMP_PER_ROW * 3 - 1)
 #define DBG_DEFAULT_FILE   "tatum-dbg.bin"
+#define DBG_MAX_GO_STEPS   1000000u /* G 连续执行步数上限（ADR-0112 / TC-160） */
+#define DBG_MAX_BREAKPOINTS 8
 
 #ifndef TATUM_VERSION
 #  define TATUM_VERSION "0.1.0"
@@ -60,6 +64,9 @@ typedef struct {
     LeState    le;
     LeHistory  hist_cmd;
     LeHistory  hist_src;
+    /* 离线执行状态（ADR-0112 / TC-159）：镜像采纳时重置，R/T 命令访问。 */
+    ExecCpu    cpu;
+    uint8_t    mem[EXEC_MEM_SIZE];
 } Dbg;
 
 /* ================================================================
@@ -265,6 +272,10 @@ static void adopt_image(Dbg *d, const LangRunImage *img) {
     if (img->bytes.len > 0) {
         sbuf_putn(&d->image, img->bytes.data, img->bytes.len);
     }
+    /* 镜像变化后 CPU 状态回到初值：旧镜像的单步结果不能带到新会话。 */
+    memset(d->mem, 0, sizeof d->mem);
+    exec_init(&d->cpu, d->bits, (uint16_t)d->org, d->mem);
+    exec_load_image(&d->cpu, (const uint8_t *)d->image.data, d->image.len);
 }
 
 /* 改 bits/org 之后重建镜像。失败时调用方负责回滚设置并再次调用本函数。 */
@@ -607,6 +618,237 @@ static void cmd_bits(Dbg *d, const char *args) {
     printf(" %d\n", d->bits);
 }
 
+/* ---- 离线执行：R（寄存器）与 T（单步），ADR-0112 / TC-159 ---- */
+
+static void print_reg(const Dbg *d, const char *name, int index, int high) {
+    uint64_t v = exec_reg_get(&d->cpu, index, high);
+    int      w = high ? 2 : (d->bits == 64 ? 16 : d->bits == 32 ? 8 : 4);
+
+    printf("%s=%0*llX", name, w, (unsigned long long)v);
+}
+
+static void cmd_reg(Dbg *d, const char *args) {
+    char     name[16];
+    char    *eq;
+    size_t   n = 0;
+    int      index, high;
+    uint64_t value = 0;
+
+    if (*args == '\0') {
+        static const int order[] = {EXEC_AX, EXEC_CX, EXEC_DX, EXEC_BX,
+                                    EXEC_SP, EXEC_BP, EXEC_SI, EXEC_DI};
+        for (size_t i = 0; i < 8; i++) {
+            if (i) {
+                fputc(' ', stdout);
+            }
+            print_reg(d, exec_reg_name(order[i], d->bits, 0), order[i], 0);
+        }
+        fputc(' ', stdout);
+        print_reg(d, exec_reg_name(EXEC_IP, d->bits, 0), EXEC_IP, 0);
+        fputc(' ', stdout);
+        print_reg(d, exec_reg_name(EXEC_FLAGS, d->bits, 0), EXEC_FLAGS, 0);
+        fputc('\n', stdout);
+
+        static const int segs[] = {EXEC_CS, EXEC_DS, EXEC_ES, EXEC_SS};
+        for (size_t i = 0; i < 4; i++) {
+            if (i) {
+                fputc(' ', stdout);
+            }
+            print_reg(d, exec_reg_name(segs[i], d->bits, 0), segs[i], 0);
+        }
+        fputc('\n', stdout);
+        if (d->bits == 64) {
+            for (size_t i = 0; i < 8; i++) {
+                if (i) {
+                    fputc(' ', stdout);
+                }
+                int idx = EXEC_R8 + (int)i;
+                print_reg(d, exec_reg_name(idx, 64, 0), idx, 0);
+            }
+            fputc('\n', stdout);
+        }
+        return;
+    }
+
+    while (*args && *args != '=' && n < sizeof name - 1) {
+        name[n++] = *args++;
+    }
+    name[n] = '\0';
+    eq = strchr(args, '=');
+    index = exec_reg_index(name);
+    high = exec_reg_is_high_byte(name);
+    if (index < 0) {
+        diag_error_c("DB004", NULL, 0, "invalid register '%s'", name);
+        return;
+    }
+    if (eq) {
+        if (!parse_hex(eq + 1, &value) || value > 0xFFFFu) {
+            diag_error_c("DB004", NULL, 0,
+                         "invalid register value '%s'", eq + 1);
+            return;
+        }
+        exec_reg_set(&d->cpu, index, high, value);
+    }
+    print_reg(d, exec_reg_name(index, d->bits, high), index, high);
+    fputc('\n', stdout);
+}
+
+static void print_reg_summary(const Dbg *d) {
+    static const int order[] = {EXEC_AX, EXEC_BX, EXEC_CX, EXEC_DX,
+                                EXEC_SP, EXEC_BP, EXEC_SI, EXEC_DI};
+    for (size_t i = 0; i < 8; i++) {
+        if (i) {
+            fputc(' ', stdout);
+        }
+        print_reg(d, exec_reg_name(order[i], d->bits, 0), order[i], 0);
+    }
+    fputc(' ', stdout);
+    print_reg(d, exec_reg_name(EXEC_IP, d->bits, 0), EXEC_IP, 0);
+    fputc(' ', stdout);
+    print_reg(d, exec_reg_name(EXEC_FLAGS, d->bits, 0), EXEC_FLAGS, 0);
+    fputc('\n', stdout);
+}
+
+/* 反汇编当前 IP 处的一条指令，版式与 U 完全一致（ADR-0053 D6）。 */
+static void print_exec_row(const Dbg *d, uint64_t ip) {
+    unsigned char bytes[16];
+    size_t        avail = 0;
+    LangDisasmInsn ins;
+    int            len;
+
+    if (ip >= d->org && ip - d->org < d->image.len) {
+        size_t off = (size_t)(ip - d->org);
+        avail = d->image.len - off;
+        if (avail > sizeof bytes) {
+            avail = sizeof bytes;
+        }
+        memcpy(bytes, d->image.data + off, avail);
+    }
+    if (avail == 0) {
+        return;
+    }
+    len = lang_disasm_one(bytes, avail, d->bits, ip, &ins);
+    if (len <= 0) {
+        len = 1;
+    }
+    lang_disasm_print_row(stdout, lang_disasm_addr_digits(d->bits), ip,
+                          bytes, len, &ins);
+}
+
+static void cmd_step(Dbg *d, const char *args) {
+    int n = 1;
+
+    if (*args) {
+        char *end = NULL;
+        long v = strtol(args, &end, 10);
+        if (end == args || *end != '\0' || v < 1 || v > 1000) {
+            diag_error_c("DB004", NULL, 0,
+                         "invalid step count '%s' (1..1000)", args);
+            return;
+        }
+        n = (int)v;
+    }
+
+    for (int k = 0; k < n; k++) {
+        uint64_t   ip = d->cpu.ip;
+        ExecResult r = exec_step(&d->cpu);
+
+        if (r != EXEC_OK) {
+            diag_error_c("DB012", NULL, 0, "step failed: %s",
+                         exec_result_message(r));
+            return;
+        }
+        print_exec_row(d, ip);
+        print_reg_summary(d);
+    }
+}
+
+/* G [addr [bp ...]]：连续执行到 HLT / 断点 / 步数上限。 */
+static void cmd_go(Dbg *d, const char *args) {
+    uint64_t bp[DBG_MAX_BREAKPOINTS];
+    int      nbp = 0;
+    uint64_t start = d->cpu.ip;
+    int      have_start = 0;
+    const char *p = args;
+
+    while (*p) {
+        char     tok[32];
+        size_t   n = 0;
+        uint64_t v = 0;
+
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        if (!*p) {
+            break;
+        }
+        while (*p && *p != ' ' && *p != '\t' && n < sizeof tok - 1) {
+            tok[n++] = *p++;
+        }
+        tok[n] = '\0';
+        if (!parse_hex(tok, &v)) {
+            diag_error_c("DB004", NULL, 0,
+                         "invalid address or breakpoint '%s'", tok);
+            return;
+        }
+        if (!have_start) {
+            start = v;
+            have_start = 1;
+        } else {
+            if (nbp >= DBG_MAX_BREAKPOINTS) {
+                diag_error_c("DB004", NULL, 0,
+                             "too many breakpoints (max %d)", DBG_MAX_BREAKPOINTS);
+                return;
+            }
+            bp[nbp++] = v;
+        }
+    }
+
+    d->cpu.ip = (uint16_t)start;
+    for (unsigned long steps = 0; steps < DBG_MAX_GO_STEPS; steps++) {
+        uint64_t ip = d->cpu.ip;
+        ExecResult r;
+        int hit = 0;
+
+        for (int i = 0; i < nbp; i++) {
+            if (bp[i] == ip) {
+                hit = 1;
+                break;
+            }
+        }
+        if (hit) {
+            print_exec_row(d, ip);
+            print_reg_summary(d);
+            printf("breakpoint at %0*llX\n", lang_disasm_addr_digits(d->bits),
+                   (unsigned long long)ip);
+            return;
+        }
+
+        r = exec_step(&d->cpu);
+        if (r == EXEC_ERR_HALTED) {
+            /* HLT 之后 IP 已前进；显示停机前那条指令。 */
+            print_exec_row(d, ip);
+            print_reg_summary(d);
+            printf("halted\n");
+            return;
+        }
+        if (r != EXEC_OK) {
+            diag_error_c("DB012", NULL, 0, "run failed: %s",
+                         exec_result_message(r));
+            return;
+        }
+        if (d->cpu.halted) {
+            print_exec_row(d, ip);
+            print_reg_summary(d);
+            printf("halted\n");
+            return;
+        }
+    }
+    diag_error_c("DB013", NULL, 0,
+                 "step limit reached (%u instructions); CPU left at 0x%llX",
+                 DBG_MAX_GO_STEPS, (unsigned long long)d->cpu.ip);
+}
+
 static void cmd_write(Dbg *d, const char *args) {
     const char *path = *args ? args : DBG_DEFAULT_FILE;
     FILE       *f = fopen(path, "wb");
@@ -656,6 +898,11 @@ static void print_commands(const Dbg *d) {
     put_cmd_row(d, "U [addr [n]]",
                 "unassemble (default: 8 instructions from the last U/A "
                 "position)");
+    put_cmd_row(d, "R [reg[=value]]",
+                "show registers or read/write one (hexadecimal)");
+    put_cmd_row(d, "T [n]", "single-step n instructions (default: 1)");
+    put_cmd_row(d, "G [addr [bp ...]]",
+                "run until HLT or breakpoint (max 8 breakpoints)");
     put_cmd_row(d, "Q", "quit");
     put_cmd_row(d, "?", "this help");
     fputs("\nNote: in A mode use // or /* */ for comments; ';' ends a statement "
@@ -862,6 +1109,15 @@ static void cmd_loop(Dbg *d) {
         case 'u':
             cmd_unassemble(d, args);
             break;
+        case 'r':
+            cmd_reg(d, args);
+            break;
+        case 't':
+            cmd_step(d, args);
+            break;
+        case 'g':
+            cmd_go(d, args);
+            break;
         default:
             diag_error_c("DB008", NULL, 0,
                          "unknown command '%c'; type ? for help", cmd);
@@ -981,6 +1237,9 @@ int main(int argc, char **argv) {
     }
     sbuf_init(&d.body);
     sbuf_init(&d.image);
+    /* 命令态一进入就有合法 CPU 初值：`R` 在任何 A 命令之前也可用。 */
+    memset(d.mem, 0, sizeof d.mem);
+    exec_init(&d.cpu, d.bits, (uint16_t)d.org, d.mem);
     le_history_init(&d.hist_cmd);
     le_history_init(&d.hist_src);
     /* 实时高亮（ADR-0104 D1）：tty + 颜色开启 + raw 启用成功三者同时成立

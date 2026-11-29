@@ -24,6 +24,7 @@ add_library(tatum_core STATIC
     macro.c
     expr.c
     preproc.c
+    exec.c
 )
 target_include_directories(tatum_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

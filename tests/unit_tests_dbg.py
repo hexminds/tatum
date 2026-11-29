@@ -658,6 +658,102 @@ def ctrl_c_byte_is_plain_input_on_pipe() -> None:
     assert "[DB008]" not in proc.stdout
 
 
+# ---------------------------------------------------------------- 执行（ADR-0112 / TC-159）
+@case
+def exec_register_view_and_set() -> None:
+    """R 打印 16 位寄存器组；R reg 查看、R reg=value 设置（十六进制）。"""
+    proc = run("r\nr ax\nr ax=1234\nr ax\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        "AX=0000 CX=0000 DX=0000 BX=0000 SP=FFFE BP=0000 SI=0000 DI=0000 IP=0100 FLAGS=0000",
+        "CS=0000 DS=0000 ES=0000 SS=0000",
+        "AX=0000",
+        "AX=1234",
+        "AX=1234",
+    ])
+
+
+@case
+def exec_step_single_and_multiple() -> None:
+    """T 执行 mov 后打印反汇编行与寄存器摘要；T 2 含 HLT 后停机报错。"""
+    proc = run("a\nmov ax, 0x1234\nhlt\n\nt\nt 2\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xB8, 0x34, 0x12], "mov ax, 0x1234"),
+        row(0x103, [0xF4], "hlt"),
+        "0100  B8 34 12                 mov ax, 0x1234",
+        "AX=1234 BX=0000 CX=0000 DX=0000 SP=FFFE BP=0000 SI=0000 DI=0000 IP=0103 FLAGS=0000",
+        "0103  F4                       hlt",
+        "AX=1234 BX=0000 CX=0000 DX=0000 SP=FFFE BP=0000 SI=0000 DI=0000 IP=0104 FLAGS=0000",
+    ])
+    expect_stderr_has(proc, "[DB012]")
+
+
+@case
+def exec_rejects_unsupported_without_state_change() -> None:
+    """白名单外指令（int 0x21）拒绝执行，IP 与寄存器保持不变。"""
+    proc = run("a\nint 0x21\n\nt\nr ip\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(proc, "[DB012]")
+    lines = body_lines(proc)
+    assert lines[-1] == "IP=0100", lines
+
+
+@case
+def exec_rejects_bad_register_value() -> None:
+    """非法寄存器名与非法数值都报 DB004，不改变状态。"""
+    proc = run("r nope\nr ax=zz\nr ax\nq\n")
+    expect_rc(proc, 0)
+    assert proc.stderr.count("[DB004]") == 2, proc.stderr
+    lines = body_lines(proc)
+    assert lines == ["AX=0000"], lines
+
+
+# ---------------------------------------------------------------- G 连续执行（TC-160）
+@case
+def go_to_halt() -> None:
+    """G 从指定地址执行到 HLT，打印停机处反汇编、寄存器摘要与 halted。"""
+    proc = run("a\nmov ax, 1\nhlt\n\ng 100\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        row(0x100, [0xB8, 0x01, 0x00], "mov ax, 1"),
+        row(0x103, [0xF4], "hlt"),
+        "0103  F4                       hlt",
+        "AX=0001 BX=0000 CX=0000 DX=0000 SP=FFFE BP=0000 SI=0000 DI=0000 IP=0104 FLAGS=0000",
+        "halted",
+    ])
+
+
+@case
+def go_stops_at_breakpoint() -> None:
+    """G 的第二个及以后参数是断点地址；停在断点处、不执行该指令。"""
+    proc = run("a\nmov ax, 1\nmov bx, 2\nhlt\n\ng 100 103\nr ip\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert "0103  BB 02 00                 mov bx, 0x2" in lines, lines
+    assert any(l.startswith("AX=0001 BX=0000") and "IP=0103" in l for l in lines), lines
+    assert lines[-2] == "breakpoint at 0103", lines
+    assert lines[-1] == "IP=0103", lines
+
+
+@case
+def go_step_limit_reports_db013() -> None:
+    """自跳转死循环在步数上限处报 DB013，交互器仍继续接受命令。"""
+    proc = run("a\ndb 0xEB, 0xFE\n\ng 100\nr ip\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(proc, "[DB013]")
+    assert body_lines(proc)[-1] == "IP=0100", body_lines(proc)
+
+
+@case
+def go_rejects_bad_breakpoint() -> None:
+    """非十六进制的断点参数报 DB004，不改变 IP。"""
+    proc = run("g 100 xyz\nr ip\nq\n")
+    expect_rc(proc, 0)
+    expect_stderr_has(proc, "[DB004]")
+    assert body_lines(proc) == ["IP=0100"], body_lines(proc)
+
+
 # ---------------------------------------------------------------- 主流程
 def main() -> int:
     global EXE
