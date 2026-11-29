@@ -2002,7 +2002,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME unit_dbg
     GROUP "检查脚本"
-    PURPOSE "交互式汇编前端 tatum-dbg 的黑盒测试：经 stdin 送入命令序列，逐行比对 banner、A 模式的地址与字节回显、D 转储、O 与 B 的切换回滚、U 反汇编、R 寄存器查看/设置、T 单步与 HLT 后停机、G 连续执行到 HLT/断点/DB013 步数上限、W 落盘字节，并断言 stderr 文案（含 DB012/DB013）与退出码；工具级消息必须带 DB 码（tatum-dbg: error[DBxxx]:）且不伪装成第 1 条语句的错误，语句本身的错仍带会话坐标与 AS 码"
+    PURPOSE "交互式汇编前端 tatum-dbg 的黑盒测试：经 stdin 送入命令序列，逐行比对 banner、A 模式的地址与字节回显、D 执行内存转储（含执行后栈写入可见）、O 与 B 的切换回滚、U 反汇编、R 寄存器查看/设置、T 单步与 HLT 后停机、E 写执行内存、P 持久断点（A 重装配后保留、G 无参并入）、F 标志位查看/置位、G 连续执行到 HLT/断点/DB013 步数上限、W 落盘字节，并断言 stderr 文案（含 DB004/DB005/DB012/DB013）与退出码；工具级消息必须带 DB 码（tatum-dbg: error[DBxxx]:）且不伪装成第 1 条语句的错误，语句本身的错仍带会话坐标与 AS 码"
     CONDITIONS "tests/unit_tests_dbg.py，带 --exe <构建目录>/tatum-dbg 运行；stdin 不是终端因此不打印提示符，输出为纯结果；CTest 在找到 Python 解释器时注册，未找到则跳过"
     RESULTS "通过：退出码 0 且全部用例 ok；失败：打印用例名与期望/实际行差异，表示交互器契约、逐语句字节收集或诊断形态回归")
 

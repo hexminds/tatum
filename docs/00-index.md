@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -59,7 +59,7 @@ source_of_truth: true
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
 | [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
-| [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、16 位整数白名单、标志语义、单步与 `R`/`T` 命令契约、DB012 口径（ADR-0112 授权，TC-159 实施） | Draft | **是（执行引擎契约）** |
+| [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、整数白名单、标志语义、单步与 `R`/`T`/`G` 命令契约、DB012/DB013 口径（ADR-0112 授权，TC-159/160 实施）；§8.1 增补 `E`/`P`/`F` 与 `D` 数据源统一（ADR-0113 / TC-161） | Draft | **是（执行引擎契约）** |
 | [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
 | [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
 

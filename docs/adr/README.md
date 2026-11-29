@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.33
+version: 1.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -174,6 +174,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 Tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
 
 | ADR-0112 | 界定机器码执行引擎的范围与启动条件（TC-158 方案 → TC-159 实施，**2026-11-29 用户批准**）：撤销 Non-goal 第 4 条、ADR-0052 D4 执行部分标注被取代、roadmap 新增 P18；授权 16 位整数子集的 `T`/`R` 最小闭环，32/64、向量、I/O 另案 | Accepted | `docs/01-charter.md` / `docs/adr/0052` / `docs/plan/roadmap.md` |
+| ADR-0113 | `tatum-dbg` 调试命令集扩展（TC-161，**2026-11-29 用户批准完整方案**）：`D` 数据源由汇编镜像改为执行内存 `d->mem`（显式地址放宽到 64 KiB）；新增 `E`（写执行内存）、`P`（持久断点）、`F`（单标志位读写）；`G` 无显式 bp 时并入 `P` 断点。诊断复用 `DB004`/`DB005`，`W` 仍落汇编镜像，指令白名单与 `tatum` 批处理零变化 | Accepted | `src/exec.{c,h}` / `src/dbg.c` / `docs/reference/tatum-dbg.md` / `docs/design-execution-engine.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

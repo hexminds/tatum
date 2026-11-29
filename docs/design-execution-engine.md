@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -167,8 +167,24 @@ Operation 与 Flags Affected；操作码字节另用 NASM 3.02 汇编同样语�
 | `R AX` | 打印单寄存器（名称大小写不敏感；16 位可用 AH/CH/DH/BH） |
 | `R AX=1234` | 设置寄存器（十六进制，允许 `0x`；越界值报 `DB004`） |
 | `T [n]` | 单步 1 或 n 条；每条后打印反汇编行（复用 `U` 版式）与固定字段摘要行 `AX=… BX=… CX=… DX=… SP=… BP=… SI=… DI=… IP=… FLAGS=…`（16 位四位大写十六进制） |
-| `G [addr [bp ...]]` | 连续执行：从 `addr`（缺省当前 IP）跑到 HLT 或断点；`bp` 是最多 8 个十六进制断点地址；停在断点或 HLT 时打印位置与寄存器摘要 |
+| `G [addr [bp ...]]` | 连续执行：从 `addr`（缺省当前 IP）跑到 HLT 或断点；`bp` 是最多 8 个十六进制断点地址；停在断点或 HLT 时打印位置与寄存器摘要（ADR-0113 起并入 `P` 的持久断点） |
+| `E addr byte [byte ...]` | 按十六进制字节写执行内存（ADR-0113 / TC-161），见 §8.1 |
+| `P [addr \| -addr \| *]` | 持久断点的列出/添加/删除/清空（最多 8 个，重装配后保留） |
+| `F [flag[=0\|1]]` | 符号列出 9 个标志位或置位/清零单个（SDM Vol.1 §3.4.3 顺序） |
+| `D [addr [len]]` | ADR-0113 起转储执行内存 `d->mem`，显式 `addr` 放宽到整个 64 KiB |
 | `U [addr [n]]` | 既有反汇编命令，不变 |
+
+### 8.1 调试命令集（ADR-0113）
+
+- `E` 先把全部字节解析到局部数组再写（失败零副作用）；地址/字节非法
+  报 `DB004`，地址超出 `EXEC_MEM_SIZE` 报 `DB005`。不写 `d->image`，
+  下次 `A`/`B`/`O` 重装配会覆盖。
+- `P` 断点是会话属性，存 `Dbg.bp[]`；`G` 的显式 bp 与持久 bp 合并去重
+  后用于本次运行，不写回持久表。上限沿用 `DBG_MAX_BREAKPOINTS`。
+- `F` 的位号用 `exec.h` 的 `EXEC_F_*`，访问函数为 `exec_flag_get/set`；
+  `D` 的数据源改为 `exec_mem_get` 背后的同一份 `d->mem`。
+- `exec_mem_get/set` 与 `exec_flag_get/set` 都是 `ExecCpu` 上的薄访问
+  函数，不改 IP、其余寄存器或执行语义，保持 ADR-0112 的可重入约束。
 
 - 管道输入仍不打印提示符（ADR-0052 D6），输出逐行可比对。
 - 颜色仍走既有主题体系；`T` 的反汇编行由 `lang_disasm_print_row()` 渲染，
