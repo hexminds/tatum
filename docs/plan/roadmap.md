@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.103
+version: 0.105
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -608,7 +608,11 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   近似倒数与倒数平方根形式（`0F 52/53` 的 SSE 与 VEX 形态），只加
   `insns.dat` 数据行与访存分类，反汇编随唯一源自动获得解码；第二批
   TC-166 / ADR-0118 把 SSE 谓词别名扩到全族（传统 8 短名 ×4 + VEX
-  45 token ×4，含 k 目标形式），实现从静态表改成「前缀解析 + 谓词表」。
+  45 token ×4，含 k 目标形式），实现从静态表改成「前缀解析 + 谓词表」；
+  第三批 TC-167 / ADR-0119 补 `pcmpgtq` 全族（SSE4.2 两操作数与 VEX
+  三操作数，2 行数据 + 1 条访存分类）；同批探针发现的诊断缺陷由
+  TC-168 / ADR-0120 / BUG-031 收口（内存缺显式尺寸改报 `AS119`，
+  与 VEX 形态同口径）。
   其余候选（VEX/EVEX 新扩展、x87、TBM、KeyLocker、MOVDIRI 等）
   按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64

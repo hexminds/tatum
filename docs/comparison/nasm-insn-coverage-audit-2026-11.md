@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 942 |
-| 候选缺口 | 336 |
+| 两侧都成功（非缺口） | 944 |
+| 候选缺口 | 334 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -51,8 +51,8 @@ source_of_truth: false
 | `blsic eax, ebx` | 2:1: error[AS121]: unsupported instruction 'blsic' |
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
 | `cldemote [eax]` | 2:1: error[AS121]: unsupported instruction 'cldemote' |
-| `cvtsi2sd xmm0, [eax]` | 2:16: error[AS105]: operand 2 of 'cvtsi2sd' must be a 32-bit general register |
-| `cvtsi2ss xmm0, [eax]` | 2:16: error[AS105]: operand 2 of 'cvtsi2ss' must be a 32-bit general register |
+| `cvtsi2sd xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2sd' (add dword or qword) |
+| `cvtsi2ss xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2ss' (add dword or qword) |
 | `db` | 2:1: error[AS127]: db requires at least one operand |
 | `dd` | 2:1: error[AS127]: dd requires at least one operand |
 | `do` | 2:1: error[AS121]: unsupported instruction 'do' |
@@ -137,7 +137,6 @@ source_of_truth: false
 | `pclmulhqlqdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'pclmulhqlqdq' |
 | `pclmullqhqdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'pclmullqhqdq' |
 | `pclmullqlqdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'pclmullqlqdq' |
-| `pcmpgtq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'pcmpgtq' |
 | `pop2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'pop2' |
 | `pop2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'pop2p' |
 | `popp rax` | 2:1: error[AS121]: unsupported instruction 'popp' |
@@ -291,7 +290,6 @@ source_of_truth: false
 | `vpclmulhqlqdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpclmulhqlqdq' |
 | `vpclmullqhqdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpclmullqhqdq' |
 | `vpclmullqlqdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpclmullqlqdq' |
-| `vpcmpgtq xmm0, xmm1` | 2:10: error[AS110]: operand 1 of 'vpcmpgtq' must be a mask register |
 | `vpcompressb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpcompressb' |
 | `vpcompressw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpcompressw' |
 | `vpdpbusd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpdpbusd' |
@@ -971,7 +969,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 942 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 944 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

@@ -314,6 +314,12 @@ CASES = [
     ('vcmp2-gt-sd', 'bits 64\nvcmpgtsd xmm0, xmm1\n'),
     ('vcmp2-nge-sd', 'bits 64\nvcmpngesd xmm0, xmm1\n'),
     ('vcmp2-ngt-sd', 'bits 64\nvcmpngtsd xmm0, xmm1\n'),
+
+    # TC-167 / ADR-0119：64 位元素宽的打包比较（0F 38 37 的 W0 形态）。
+    ('cmpq-pcmpgtq', 'bits 64\npcmpgtq xmm0, xmm1\n'),
+    ('cmpq-pcmpgtq-mem', 'bits 64\npcmpgtq xmm0, [ebx]\n'),
+    ('cmpq-vpcmpgtq', 'bits 64\nvpcmpgtq xmm0, xmm1, xmm2\n'),
+    ('cmpq-vpcmpgtq-ymm-mem', 'bits 64\nvpcmpgtq ymm0, ymm1, [ebx]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

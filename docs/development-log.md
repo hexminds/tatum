@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.244
+version: 0.246
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10135,3 +10135,55 @@ NASM 接受，说明 `eq_oq` 只在 VEX 形式缺位。
 之后的正文并加自测断言，版本号交回文档门禁管理。报告随之刷新为两侧
 成功 942 / 候选 336 / 未定 599。
 
+
+### 2026-11-30 P20 第三批补码：pcmpgtq 全族（TC-167 / ADR-0119）
+
+按 ADR-0115 D5「候选不等于缺陷，补码须另开卡」继续处理审计候选。探针
+（`temp/probe`）先验真伪：`pcmpgtq xmm0, xmm1`=`66 0F 38 37 C1`、
+`vpcmpgtq xmm0, xmm1, xmm2`=`C4 E2 71 37 C2`，tatum 前者报 `AS121`、
+后者报 `AS110 must be a mask register`，确认是同一条编码的 `W0` 半边走失；
+`pcmpgtq mm0, mm1` 两侧都拒（ISA 无 MMX 形式），不是缺口。判断为遗漏的
+依据是同族齐全：`pcmpgtb/w/d` 的 SSE 与 MMX 形式都在表内，AVX-512 的
+`vpcmpgtq k,vzx,vzx/mvzx`（`W1`）早已落地并有单测。
+
+实现只加 2 行数据（`pcmpgtq xmm,xmm/m128  SSE.66.0F38:37/r sse42`、
+`vpcmpgtq vx,vx,vx/mvx  VEX.NDS.66.0F38:37/r avx2`）与 1 条访存分类
+`pcmpgtq - r`，`lang_asm.c` 与生成器零改动；反汇编随唯一源自动获得解码，
+`test_lang_disasm` 的往返块（含 `pcmpgtq xmm2, [eax]`）一次通过。
+
+一处方案偏离：起草时把 VEX 行计划放在 VEX 段的 `vpcmpgtd` 旁，被生成器
+拒绝——`gen_insn_tables.py` 硬性要求同一助记符的形式相邻（报
+`forms of 'vpcmpgtq' must be consecutive`）。最终落点在 AVX-512 段既有
+`W1` k 形式之后，并在 `insns.dat` 就地留注释说明原因；ADR-0119 §2 D2
+按实现改写，未按代码回填成「本来就这么计划」。
+
+验证：矩阵 249→**253**（`same` 227→231、不符 0）、宏矩阵 186/183 不变、
+`test_lang_asm` 9026→**9050**、`test_lang_disasm` 1622→**1660**；审计
+报告再生成后两侧成功 **944** / 候选 **334** / 未定 599，`pcmpgtq` 与
+`vpcmpgtq` 两条候选消失（`--check` 逐字节复现）。
+
+### 2026-11-30 P20 诊断修正：内存缺显式尺寸的优先级（TC-168 / ADR-0120）
+
+`pcmpgtq` 探针顺带撞到一处同族不同话：`cvtsi2sd xmm0, [eax]` 报
+`AS105 must be a 32-bit general register`，而 `vcvtsi2sd xmm0, xmm1,
+[eax]` 报 `AS119 operand size required (add dword or qword)`。两条都收
+内存操作数，按前一句提示改不出来——要补的只是 `dword`/`qword`。
+
+根因在失败候选的选取条件 `if (pos > best_pos)`（严格大于）。`cvtsi2sd`
+的行序是 `r32`/`r64`/`m32!`/`m64!`：前两条对内存操作数在 pos 1 报
+`MATCH_KIND`（只收寄存器），后两条在同一位报 `MATCH_NEED_SIZE`；同位置
+平局时行序在前的 `r32` 胜出，诊断就落成类型错误。VEX 形态没有同位的
+「只收寄存器」候选，`NEED_SIZE` 天然胜出，所以一直报得对。
+
+修复只在平局处加一条规则：`tag == MATCH_NEED_SIZE`、`best_tag ==
+MATCH_KIND` 且失配操作数是内存时让 `NEED_SIZE` 胜出（ADR-0120 D1）。
+三条否决路径都写进 ADR：调 `insns.dat` 行序（行序属于语义，INV-04）、
+按助记符特判（违反 INV-03）、一律 NEED_SIZE 优先（会把「写错类别」
+误报成「缺尺寸」，与 ADR-0054 §8 相反）。
+
+红阶段第一次写断言时踩了个小坑：`asm_fail_msg()` 的 capture_sink 只收
+**文案**、不收码，`"[AS119]"` 永远匹配不上，红了 4 条却指错了方向。
+改成按文案原文（`operand size required for 'cvtsi2sd'`）后 3 条真红。
+绿阶段 `test_lang_asm` 9050→**9058**，邻居场景实测未变
+（`mov [rax], cr0`、`addsd xmm0, eax`、`paddd xmm0, eax`、`setz [rax]`），
+审计报告两条候选的诊断文本刷新、分类计数 944/334/599 不变。

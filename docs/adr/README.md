@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.39
+version: 1.41
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -180,6 +180,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0116 | SSE 谓词比较助记符别名（TC-164，**2026-11-30 用户批准完整方案**）：补 20 个 `cmp<cc>{ps,pd,ss,sd}` 别名（`cc` 为 eq/lt/le/unord/ord），在 `lang_asm.c` 源码层注入 imm8 后复用基础指令编码（表结构已由 ADR-0118 换成解析式入口），不动指令表与反汇编；判据是与 NASM 3.02 逐字节相同（60/60 实测） | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
 | ADR-0117 | SSE/VEX 近似倒数与倒数平方根补码（TC-165，**2026-11-30T01:24:41+08:00 用户批准完整方案**）：补 `rsqrtps`/`rsqrtss`/`rcpps`/`rcpss`（`0F 52/53`，门控 `sse`）与 VEX 版 `vrsqrtps`/`vrsqrtss`/`vrcpps`/`vrcpss`（门控 `avx`），只加 `insns.dat` 数据行与 `xref_access.dat` 访存分类，反汇编随唯一源自动解码；不改编码器源码、不新增诊断码 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` |
 | ADR-0118 | vcmp 谓词别名全族（TC-166，**2026-11-30T02:13:29+08:00 用户批准完整方案**）：把 TC-164 的 20 条静态别名表换成「前缀解析 + 谓词表」（46 项 token → SDM 谓词编号 0–31），覆盖传统 `cmp` 的 8 个短名与 `vcmp` 的 45 个 token × 4 类型，xmm/ymm 与 k 目标两种形状都接受；`eq_oq` 整族排除（VEX 形式 NASM 自拒，k 目标形式登记为已知缺口）。`insns.dat`/生成器/反汇编零改动 | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
+| ADR-0119 | pcmpgtq 全族（TC-167，**2026-11-30T07:39:00+08:00 用户批准并实现**）：补 SSE4.2 两操作数 `pcmpgtq xmm,xmm/m128`（`66 0F 38 37 /r`）与 VEX 三操作数 `vpcmpgtq vx,vx,vx/mvx`（`W0`），共 2 行数据 + 1 条访存分类；同族 `pcmpgtb/w/d` 与 `W1` 的 k 目标形式早已在表内，判为遗漏。生成器要求同助记符形式相邻，VEX 行落点在既有 k 形式之后 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
+| ADR-0120 | 内存操作数缺显式尺寸时的诊断优先级（TC-168，**2026-11-30T07:46:09+08:00 用户批准**）：`enc_insn_db()` 的失败候选原用 `pos > best_pos` 严格大于，同位置平局时行序在前的「只收寄存器」形式会抢走诊断，使 `cvtsi2sd xmm0, [eax]` 报类型错误而同族 VEX 形态报缺尺寸；改为平局时「内存 + `MATCH_NEED_SIZE` 胜过 `MATCH_KIND`」，不动行序（INV-04）、不特判助记符（INV-03）、不改诊断码集 | Accepted | `src/lang_asm.c` / `tests/unit/test_lang_asm.c` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

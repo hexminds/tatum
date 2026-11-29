@@ -1319,6 +1319,8 @@ pcmpestrm        xmm,xmm/m128,imm8      SSE.66.0F3A:60/r+ib                sse42
 pcmpestri        xmm,xmm/m128,imm8      SSE.66.0F3A:61/r+ib                sse42
 pcmpistrm        xmm,xmm/m128,imm8      SSE.66.0F3A:62/r+ib                sse42
 pcmpistri        xmm,xmm/m128,imm8      SSE.66.0F3A:63/r+ib                sse42
+# 64 位元素宽的打包比较（SSE4.2；无 MMX 形式，SDM PCMPGTQ）。
+pcmpgtq          xmm,xmm/m128           SSE.66.0F38:37/r                   sse42
 
 # ---------------- SSE/SSE2 半宽与通道传送 ----------------
 
@@ -2295,6 +2297,9 @@ vmovdqu8    mvzx,vzx        EVEX.F2.0F:7F/s.TFV   avx512bw
 
 # ---------------- AVX-512：掩码目标比较/测试、转换（新助记符） ----------------
 vpcmpgtq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:37/r.TFV avx512f
+# 同一个助记符的形式必须相邻（生成器硬性检查），故 W0 的 VEX 形态留在此处，
+# 而不是 VEX 段的 vpcmpgtb/w/d 旁边（ADR-0119 D2）。
+vpcmpgtq    vx,vx,vx/mvx    VEX.NDS.66.0F38:37/r        avx2
 vptestmd    k,vzx,vzx/mvzx  EVEX.NDS.66.0F38:27/r.TFV avx512f
 vptestmq    k,vzx,vzx/mvzx  EVEX.NDS.W.66.0F38:27/r.TFV avx512f
 

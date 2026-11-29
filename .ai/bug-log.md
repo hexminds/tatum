@@ -1140,3 +1140,30 @@
   内容归属或顺序，就必须有断言把顺序本身钉住，否则定案文字会与实际
   行为长期背离而没有人发现。
 
+
+## BUG-031 内存缺显式尺寸被报成「必须是通用寄存器」（SSE 形态）
+
+- **现象**：`bits 64` 下 `cvtsi2sd xmm0, [eax]` 与 `cvtsi2ss xmm0, [eax]`
+  报 `error[AS105]: operand 2 of 'cvtsi2sd' must be a 32-bit general register`，
+  而同族 VEX 形态 `vcvtsi2sd xmm0, xmm1, [eax]` 报的是
+  `error[AS119]: operand size required ... (add dword or qword)`。
+  两条指令都收内存操作数（`m32!`/`m64!`），按提示改不出来——用户被引向
+  「换成寄存器」，真正要补的只是宽度词。
+- **根因**：`enc_insn_db()` 全部形式落空时按「失配位置最靠后」挑一条报，
+  判定是 `if (pos > best_pos)`（严格大于）。`cvtsi2sd` 的行序是
+  `r32`/`r64`/`m32!`/`m64!`，前两条对内存操作数在 pos 1 报
+  `MATCH_KIND`（只收寄存器），后两条在同一位报 `MATCH_NEED_SIZE`；
+  同位置平局时行序在前的 `r32` 胜出，诊断遂变成类型错误。
+- **修复**：在平局处加一条规则——`tag == MATCH_NEED_SIZE`、
+  `best_tag == MATCH_KIND` 且失配操作数是内存时，让 `NEED_SIZE` 胜出
+  （ADR-0120 D1 / TC-168）。不改行序（INV-04）、不按助记符特判（INV-03）、
+  不改诊断码集。
+- **验证**：`tests/unit/test_lang_asm.c` 三条新断言（两条缺尺寸、一条
+  寄存器写错仍报类型错误）先红后绿（`3 of 9058 checks failed` →
+  `9058 checks passed`）；双侧邻居场景实测未变（`mov [rax], cr0`、
+  `addsd xmm0, eax`、`paddd xmm0, eax`、`setz [rax]`）；Debug/Release
+  全量 CTest 各 284/284。审计报告两条候选的诊断文本随之刷新，
+  分类计数 944/334/599 不变。
+- **教训**：诊断优先级规则一旦建立在「行序」上，数据行的书写顺序就会
+  偷偷决定用户看到的错误信息；同族不同形态（SSE 与 VEX）报两种话，
+  往往不是语义差异，而是候选集差异——查这类问题的入口是行序，不是文案。

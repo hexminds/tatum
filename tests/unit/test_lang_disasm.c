@@ -513,6 +513,12 @@ static const RtCase RT_CASES[] = {
      "rcpss xmm5, xmm6\n"
      "vrcpss xmm0, xmm1, xmm2\n"
      "vrsqrtps ymm0, ymm1\n"},
+    /* TC-167 / ADR-0119：0F 38 37 的 W0 形态往返（SSE 两操作数 + VEX 三操作数）。 */
+    {64,
+     "pcmpgtq xmm0, xmm1\n"
+     "pcmpgtq xmm2, [eax]\n"
+     "vpcmpgtq xmm0, xmm1, xmm2\n"
+     "vpcmpgtq ymm3, ymm4, ymm5\n"},
     {64,
      "rep movsb\n"
      "movsq\n"

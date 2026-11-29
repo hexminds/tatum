@@ -7573,7 +7573,20 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
              * 路径同样需要它们，放在这里不必每条路径各写一遍。 */
             return emit_insn_form(a, d, f, ol, vw, gw, b, line, col);
         }
-        if (pos > best_pos) {
+        /* 同一失配位置上的两个候选里，「内存缺显式宽度」比「只收寄存器的
+         * 类型不符」更贴近用户要补的东西（ADR-0120 D1）：`cvtsi2sd xmm0,
+         * [eax]` 的首个形式是只收寄存器的 `r32`（报 KIND），同一助记符的
+         * `m32!/m64!` 形式在问尺寸（报 NEED_SIZE）；严格大于会让行序在前的
+         * 那条抢走诊断，把「补个 dword」说成「必须是通用寄存器」，而 VEX
+         * 形态（没有同位的只收寄存器候选）一直报得对。行序属于语义
+         * （INV-04），所以平局规则改在这里而不是重排数据行。 */
+        bool better = pos > best_pos;
+        if (!better && pos == best_pos && tag == MATCH_NEED_SIZE &&
+            best_tag == MATCH_KIND && pos < (int)ol->n &&
+            ol->ops[pos].kind == OP_MEM) {
+            better = true;
+        }
+        if (better) {
             best_pos = pos;
             best_tag = tag;
             best_type = f->ops[pos];

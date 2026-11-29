@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.13
+version: 1.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -1489,8 +1489,10 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `pmovsxbw`/`pmovsxbd`/`pmovsxbq`/`pmovsxwd`/`pmovsxwq`/
   `pmovsxdq`、`pmovzxbw`/`pmovzxbd`/`pmovzxbq`/`pmovzxwd`/
   `pmovzxwq`/`pmovzxdq`、`ptest`。
-- 字符串比较（SSE4.2）：`pcmpestri`/`pcmpestrm`、`pcmpistri`/
-  `pcmpistrm`（第三操作数为 imm8）。
+- SSE4.2：字符串比较 `pcmpestri`/`pcmpestrm`、`pcmpistri`/
+  `pcmpistrm`（第三操作数为 imm8），以及 64 位元素宽打包比较 `pcmpgtq`
+  （`66 0F 38 37 /r`，两操作数，门控 `sse42`；对应 SDM `PCMPGTQ`，
+  ISA 里没有 MMX 形式，64 位元素也无法用 SSE2 的 `pcmpgtd` 表达）。
 - AVX（VEX 编码浮点/传送子集）：`vmovaps`/`vmovapd`/`vmovups`/
   `vmovupd`、`vmovdqa`/`vmovdqu`（xmm/ymm 与 xmm/ymm/m128/m256）、
   `vmovss`/`vmovsd`（两操作数装载/存储，或三操作数寄存器合并形式）、
@@ -1568,7 +1570,8 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   形式）、掩码目标比较/测试
   `vpcmpeqd`/`vpcmpeqq`/`vpcmpgtd`/`vpcmpgtq`/`vptestmd`/`vptestmq`
   （目的为 k0..k7，编码进 ModRM.reg；`{kN}` 写掩码编码进 aaa，
-  k 目的不允许 `{z}`）、转换 `vcvtdq2ps`（等宽）/`vcvtps2pd`
+  k 目的不允许 `{z}`；其中 `vpcmpgtq` 另有 W0 的 VEX 三操作数形式，
+  见 AVX2 段 `vpcmpgt*`）、转换 `vcvtdq2ps`（等宽）/`vcvtps2pd`
   （源宽为目标一半，HV 元组 disp8×32）/`vcvtpd2ps`（目标宽为源
   一半，L2 强制 512 形式）、压缩/扩展 `vcompressps`/`vcompresspd`
   与 `vexpandps`/`vexpandpd`（目的可为寄存器或内存，内存形式按

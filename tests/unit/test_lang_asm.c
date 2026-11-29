@@ -2323,6 +2323,51 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("vrsqrtss"));
         CHECK(!lang_is_mnemonic("rcpsss"));
     }
+    /* TC-167 / ADR-0119：64 位元素宽打包比较（0F 38 37 的 W0 形态）。 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0x37, 0xC1};
+        asm_ok("bits 16\npcmpgtq xmm0, xmm1\n", w, sizeof w);
+        asm_ok("bits 32\npcmpgtq xmm0, xmm1\n", w, sizeof w);
+        asm_ok("bits 64\npcmpgtq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* 内存操作数走同一 ModRM 路径（64 位下用 [rax]，避免 0x67 前缀）。 */
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0x37, 0x00};
+        asm_ok("pcmpgtq xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0x37, 0xC2};
+        asm_ok("vpcmpgtq xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x75, 0x37, 0xC2};
+        asm_ok("vpcmpgtq ymm0, ymm1, ymm2\n", w, sizeof w);
+    }
+    {
+        /* 负例：ISA 无 MMX 形式；VEX 必须三操作数；CPU 门控 sse42/avx2。 */
+        asm_fail("bits 64\npcmpgtq mm0, mm1\n");
+        asm_fail("bits 64\nvpcmpgtq xmm0, xmm1\n");
+        asm_fail("bits 64\npcmpgtq xmm0, xmm1, xmm2\n");
+        asm_fail("cpu 8086\npcmpgtq xmm0, xmm1\n");
+        asm_fail("cpu 8086\nvpcmpgtq ymm0, ymm1, ymm2\n");
+    }
+    {
+        CHECK(lang_is_mnemonic("pcmpgtq"));
+        CHECK(!lang_is_mnemonic("pcmpgtqq"));
+    }
+    /* TC-168 / ADR-0120：同一助记符有「只收寄存器」与「收内存但要显式
+     * 宽度」两种形式时，内存缺尺寸必须报缺尺寸（与 VEX 形态一致），
+     * 寄存器写错仍报类型错误。注意 `asm_fail_msg` 只收文案、不收码，
+     * 断言用文案原文。 */
+    {
+        asm_fail_msg("cvtsi2sd xmm0, [rax]\n",
+                     "operand size required for 'cvtsi2sd'");
+        asm_fail_msg("cvtsi2sd xmm0, [rax]\n", "dword or qword");
+        asm_fail_msg("cvtsi2ss xmm0, [rax]\n",
+                     "operand size required for 'cvtsi2ss'");
+        asm_fail_msg("cvtsi2sd xmm0, bl\n",
+                     "must be a 32-bit general register");
+    }
     /* TC-166 / ADR-0118：vcmp 谓词别名走解析式入口，imm8 为 SDM 谓词编号。 */
     {
         const unsigned char w[] = {0xC5, 0xF0, 0xC2, 0xC2, 0x00};
