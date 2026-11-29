@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.99
+version: 0.100
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -594,6 +594,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   设计见 `docs/design-execution-engine.md`。TC-159 交付 16 位整数白名单的
   单步 `T` 与寄存器查看/设置 `R`，新增诊断码 DB012；TC-160（后续）做
   32/64 位整数子集与 `G` 连续执行。向量、系统 I/O、JIT 不在授权范围。
+- **P19 指令覆盖审计（在办，2026-11-30 起）**：由 ADR-0115 授权、
+  TC-163 实施。现行三判据只覆盖已选语料，本阶段以 NASM 3.02 手册
+  Appendix F 为手册层级候选全集，用固定操作数模板做黑盒双汇编
+  （`nasm` 与 `tatum --syntax nasm`），产出「NASM 接受而 tatum 拒绝」
+  的候选清单与三类计数；`tools/audit_insn_coverage.py` 可 `--check`
+  复核，报告落 `comparison/`。只读产出，不补指令、不改三判据；补码
+  须另开 ADR/TC 并逐条定判据。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

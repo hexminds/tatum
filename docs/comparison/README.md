@@ -1,10 +1,10 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -33,6 +33,7 @@ source_of_truth: false
 | [`nasm-architecture-analysis.md`](./nasm-architecture-analysis.md) | NASM 源码架构 | NASM 3.02 的模块分层与流水线（预处理—解析—多遍编码—后端输出），编码以数据表为真相源、后端差异靠函数表隔离；逐节标注可借鉴处与历史包袱 | 2026-11-21 | NASM 换大版本后行号与函数名需重核 |
 | [`nasm-syntax-linebreak-evidence-2026-11.md`](./nasm-syntax-linebreak-evidence-2026-11.md) | 换行处理与 NASM 兼容剩余缺口取证 | 续行分两层：预处理层认行尾 `\`、lang 词法层只认 `()`/`[]` 内换行，默认 `asm` 双路径逐字节一致；`--syntax=nasm` 的两条 gap 与有意偏离清单；手册 §3.3 括号跨行例子在默认前端报 `PA002`（未开卡） | 2026-11-29 | 手册或 lang/preproc 分层行为改动后按新 ADR / 任务卡更新；不得把本文当当前行为权威 |
 | [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md) | 16/32/64 覆盖与执行能力探针 | 现行三判据全绿（CTest 283/283、矩阵 117/186、语料 71/71、往返 1622 项）；`tatum-dbg` 加单步/寄存器撞 Non-goal + ADR-0052 D4 + P17 边界，无现成 CPU 状态可复用 | 2026-11-29 | ADR-0112 批准或判据扩充后按新卡更新；不得把本文当当前行为权威 |
+| [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md) | 指令覆盖审计 | 以 NASM 3.02 手册 Appendix F 为候选全集、固定模板黑盒双汇编，只给「NASM 接受而 tatum 拒绝」的候选清单与三类计数；字面差集含别名/手写族假阳性，不作缺口判据（ADR-0115 / TC-163） | 2026-11-30 | NASM 版本或 `TEMPLATE_VERSION` 变动后须重跑 `--check`；候选补码按新 ADR/TC 承接，不得把本文当当前行为权威 |
 
 ## 2. 归档规则
 

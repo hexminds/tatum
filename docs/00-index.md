@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.31
+version: 0.32
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -96,6 +96,7 @@ source_of_truth: true
 | 报告 | [`comparison/nasm-architecture-analysis.md`](./comparison/nasm-architecture-analysis.md) | **NASM 3.02 源码架构分析**：预处理—解析—多遍编码—后端输出的流水线分层、数据表驱动的编码、格式后端的函数表隔离，逐节标注可借鉴处与历史包袱（非权威，用于设计对照） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-syntax-linebreak-evidence-2026-11.md`](./comparison/nasm-syntax-linebreak-evidence-2026-11.md) | **换行处理与 NASM 兼容剩余缺口取证**：续行的预处理层/lang 词法层分工与三路逐字节实测、`--syntax=nasm` 两条 gap 与有意偏离清单、手册 §3.3 括号跨行例子在默认 `asm` 前端报 `PA002` 的分层不一致（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
 | 报告 | [`comparison/instruction-coverage-probe-2026-11.md`](./comparison/instruction-coverage-probe-2026-11.md) | **16/32/64 覆盖与执行能力探针**：现行三判据全绿（CTest 283/283、语法/宏矩阵 117/186、语料 71/71、往返 1622 项）、无已知位宽缺口；`tatum-dbg` 加单步/寄存器撞 Non-goal + ADR-0052 D4 + P17 边界，代码无 CPU 状态可复用（非权威） | Draft | 否（报告） |
+| 报告 | [`comparison/nasm-insn-coverage-audit-2026-11.md`](./comparison/nasm-insn-coverage-audit-2026-11.md) | **NASM 3.02 指令覆盖审计**：以手册 Appendix F 为候选全集、固定模板黑盒双汇编，给出「NASM 接受而 tatum 拒绝」的候选清单与三类计数；字面差集含别名/手写族假阳性，不作为缺口判据（ADR-0115 / TC-163，非权威） | Draft | 否（报告） |
 
 **对比测试报告的登记规则**：今后所有「与 NASM（或其它实现）的对比、对拍、
 差距分析」类文档一律登记在本表并落进 `comparison/`，`source_of_truth: false`，
