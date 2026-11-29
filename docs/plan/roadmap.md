@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.101
+version: 0.103
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -603,6 +603,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   须另开 ADR/TC 并逐条定判据。**首批补码 TC-164 / ADR-0116 已落地**：
   20 个 SSE 谓词比较别名（`cmp<cc>{ps,pd,ss,sd}`）在源码层注入 imm8
   后复用基础指令编码，判据是与 NASM 3.02 逐字节相同。
+- **P20 补码（在办，2026-11-30 起）**：按 ADR-0115 D5「候选不等于缺陷，
+  补码须另开卡」逐批处理审计候选。首批 TC-165 / ADR-0117 补 8 个
+  近似倒数与倒数平方根形式（`0F 52/53` 的 SSE 与 VEX 形态），只加
+  `insns.dat` 数据行与访存分类，反汇编随唯一源自动获得解码；第二批
+  TC-166 / ADR-0118 把 SSE 谓词别名扩到全族（传统 8 短名 ×4 + VEX
+  45 token ×4，含 k 目标形式），实现从静态表改成「前缀解析 + 谓词表」。
+  其余候选（VEX/EVEX 新扩展、x87、TBM、KeyLocker、MOVDIRI 等）
+  按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

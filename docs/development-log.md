@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.242
+version: 0.244
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10085,3 +10085,53 @@ frontmatter，改为由脚本自身生成归档 frontmatter 后重生成。现�
 指令表与既有 golden 产物字节零变化。ADR D5 的细化：CPU 门控诊断
 由基础指令产生（显示基础助记符），别名入口自身的操作数个数错误
 保留别名原文。
+
+### 2026-11-30 P20 首批补码：SSE/VEX 近似倒数族（TC-165 / ADR-0117）
+
+用户经选项卡片选定「批准 ADR-0117 / TC-165」并要求随本批刷新审计报告
+（2026-11-30T01:24:41+08:00）。开工前的只读探针把「候选」定性成「真
+缺口」：`rcpps xmm0, xmm1` 等 8 个形式被 tatum 以 `AS121` 拒绝，而同族
+AVX-512 ER 的 `vrcp14ps`/`vrcp28ps` 早已在 `insns.dat` 内，SSE 段也有
+相邻的 `sqrtps`，说明 `0F 52/53` 整族是遗漏而非有意偏离。同时确认审计
+报告里 `lea`/`fadd`/`movabs`/`dw`/`org` 等条目是固定模板造成的误报
+（两侧都支持、字节相同），补码时不再按字面差集计数。
+
+红阶段：8 条矩阵用例（`recip-*`）先红（矩阵 137→145，不符 8），单测补
+三模式正例、内存操作数、VEX 三操作数与 6 条负例，反汇编往返加一段
+`0F 52/53` 混合用例。绿阶段只加数据：`tools/insns.dat` 8 行（SSE 段
+紧随 `sqrtps`/`sqrtss`，VEX 段紧随 `vsqrtsd`）与
+`tools/xref_access.dat` 8 条访存分类（生成器对缺项直接拒绝），随后
+重生成 `src/lang_insn_tables.h`（1213 助记符 / 2473 形式）。编码器源码
+零改动，反汇编因「`insns.dat` 是唯一源」自动获得解码。
+
+两处期望在测试里被实测纠正：`rcpps xmm0, [eax]` 在 64 位下会带 `0x67`
+地址宽度前缀（改用 `[rax]`）；`vrcpps xmm0, xmm1` 是合法的 VEX.128
+两操作数形式，负例改为三操作数与 `ymm` 目标。
+
+### 2026-11-30 P20 第二批：vcmp 谓词别名全族（TC-166 / ADR-0118）
+
+用户经选项卡片选定「批准 ADR-0118 / TC-166」（2026-11-30T02:13:29+08:00）。
+只读探针先锁事实：332 组「别名 vs 基础指令 + imm8」中 302 组逐字节相同；
+30 组被 NASM 3.02 自拒——24 个是传统 `cmp*` 的后缀名（`cmpgeps`/
+`cmptrueps`/`cmpfalseps` 等，传统立即数只有 0–7），6 组是 VEX 的
+`vcmpeq_oq*`。另外 `vcmpeq_oqps k1, xmm0, xmm1` 这类 **k 目标**写法
+NASM 接受，说明 `eq_oq` 只在 VEX 形式缺位。
+
+红阶段加 59 条矩阵用例（32 个规范 token 的 ps、14 个短名的 pd、传统
+`neq`/`nlt`/`nle` × 四类型与两处形状抽查），单测补 6 个正例与 5 个负例；
+绿阶段把 TC-164 的 `CMP_PREDS` 20 条静态表换成「前缀解析 + 谓词表」：
+`cmp_alias_parse()` 拆 `[v]cmp<token><type>`，46 项 token → imm 0–31
+（传统族只认 8 个短名，VEX 族认 45 项），成功后注入 imm8 走基础编码。
+实测发现 k 目标形式无需额外判断——注入后由 `vcmpps k, vzx, vzx, imm8`
+的 EVEX 形式自动编码，`vcmpeqps k1, xmm0, xmm1` 与 NASM 逐字节相同，
+因此 ADR-0118 的 D1/D3 当场按实测改写：k 目标纳入范围，只把 `eq_oq`
+整族排除（含其 k 目标形式，登记为已知缺口）。
+
+`lang_is_mnemonic()` 改用同一解析（不分配内存、逐字符小写比较），
+高亮与汇编接受口径一致。
+刷新审计报告时发现一处工具冲突：报告带归档 frontmatter，而
+`doc_version.py --bump` 会改 `version` 行，`--check` 又是逐字节比对，
+两者必然互相打架（980 vs 980 行、只差版本号）。改为只对拍 frontmatter
+之后的正文并加自测断言，版本号交回文档门禁管理。报告随之刷新为两侧
+成功 942 / 候选 336 / 未定 599。
+

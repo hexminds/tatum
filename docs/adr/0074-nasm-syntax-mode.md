@@ -1,10 +1,10 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -231,6 +231,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
 | `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（Tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
 | `%pragma` | 预处理层伪指令；`macho` 命名空间的 `subsections_via_symbols` 会改产物 | 已按 ADR-0078 D5 接受 `ignore`/`preproc`/`limit`（其余命名空间静默）；`macho` 的 `subsections_via_symbols` 按 ADR-0094 落头 flags `0x2000` 并**关闭跳转短形择优**（所有 `jmp`/`jcc` 走近形），与 `--syntax` 正交 | TC-130 完成；`no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）登记为 gap，见 ADR-0094 D5 |
+| `vcmpeq_oq{ps,pd,ss,sd}` 的 k 目标形式 | 接受（`vcmpeq_oqps k1, xmm0, xmm1`=`62 F1 7C 08 C2 C9 00`）；其 VEX 形式（xmm/ymm 目标）自己就拒 | `AS121`：`eq_oq` 整族不入谓词别名表 | ADR-0118 D3 登记的**已知接受缺口**；其余 45 个谓词 token 的 VEX 与 k 目标两种形状均与 NASM 一致 |
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`
 （TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，

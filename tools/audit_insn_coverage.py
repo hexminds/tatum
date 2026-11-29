@@ -109,6 +109,20 @@ def template_fingerprint() -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
+def report_body(text: str) -> str:
+    """去掉归档 frontmatter 后的正文。
+
+    frontmatter 里的 `version` 由 `tests/doc_version.py --bump` 维护，
+    与审计结果无关；`--check` 只对拍正文，否则每次升版都会假报差异。
+    """
+    if not text.startswith("---\n"):
+        return text
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        return text
+    return text[end + 5:]
+
+
 def render_report(entries: list[Entry], groups: dict[str, list[tuple[str, str]]],
                   source_note: str) -> str:
     """纯函数渲染报告，保证同输入逐字节相同、同一源码只列一次。"""
@@ -202,6 +216,9 @@ def self_test() -> int:
     assert "movdiri [eax], eax" in report and "error[AS122]" in report
     assert report.startswith("---\n") and "doc_id: COMPARE-INSN-COVERAGE-AUDIT" in report
     assert render_report(got, groups, "nasmdoc.pdf 3.02") == report
+    # frontmatter 的 version 由 doc_version.py 维护，不参与 --check 对拍。
+    assert report_body("---\nversion: 0.1\n---\nbody\n") == "body\n"
+    assert report_body("body\n") == "body\n"
 
     # 附录 F 同一助记符有多条 addressing mode，报告必须按源码去重。
     dup = {k: list(v) for k, v in groups.items()}
@@ -308,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.report or not Path(args.report).is_file():
             raise SystemExit("--check needs an existing --report")
         old = Path(args.report).read_text(encoding="utf-8")
-        if old == report:
+        if report_body(old) == report_body(report):
             print("check: report matches current audit")
             return 0
         print(f"check: report differs ({len(old.splitlines())} vs "

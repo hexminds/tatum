@@ -2323,6 +2323,68 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("vrsqrtss"));
         CHECK(!lang_is_mnemonic("rcpsss"));
     }
+    /* TC-166 / ADR-0118：vcmp 谓词别名走解析式入口，imm8 为 SDM 谓词编号。 */
+    {
+        const unsigned char w[] = {0xC5, 0xF0, 0xC2, 0xC2, 0x00};
+        asm_ok("vcmpeqps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF4, 0xC2, 0xC2, 0x01};
+        asm_ok("vcmplt_osps ymm0, ymm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF1, 0xC2, 0xC2, 0x19};
+        asm_ok("vcmpnge_uqpd xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF4, 0xC2, 0xC2, 0x0B};
+        asm_ok("vcmpfalseps ymm0, ymm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF0, 0xC2, 0xC2, 0x1F};
+        asm_ok("vcmptrue_usps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF3, 0xC2, 0x00, 0x16};
+        asm_ok("vcmpnle_uqsd xmm0, xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        /* 传统 SSE：8 个短谓词，新增 neq/nlt/nle 后全族可用。 */
+        const unsigned char w[] = {0x0F, 0xC2, 0xC1, 0x04};
+        asm_ok("cmpneqps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xC2, 0xC1, 0x06};
+        asm_ok("cmpnless xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0xC2, 0xC1, 0x04};
+        asm_ok("cmpneqsd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* 省略中位是 NASM 方言特性：tatum 方言要求三操作数（NASM 侧见矩阵
+         * 的 `vcmp2-*` 用例）。 */
+        asm_fail("vcmpeqps xmm0, xmm1\n");
+    }
+    {
+        /* k 目标形式（EVEX）随基础指令自动可用。 */
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x08, 0xC2, 0xC9, 0x00};
+        asm_ok("vcmpeqps k1, xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* 负例：传统族没有 `_os` 后缀；`eq_oq` 整族排除（VEX 形式 NASM
+         * 也拒，k 目标形式属登记的已知缺口）。 */
+        asm_fail("cmpneq_osps xmm0, xmm1\n");
+        asm_fail("vcmpeq_oqps xmm0, xmm1, xmm2\n");
+        asm_fail("vcmpeq_oqps k1, xmm0, xmm1\n");
+        asm_fail("vcmpngeps\n");
+        asm_fail("vcmpnge_uqxx xmm0, xmm1, xmm2\n");
+    }
+    {
+        CHECK(lang_is_mnemonic("vcmpnge_uqpd"));
+        CHECK(lang_is_mnemonic("cmpneqsd"));
+        CHECK(!lang_is_mnemonic("vcmpnge_uqxx"));
+    }
     {
         const unsigned char w[] = {0x0F, 0xC6, 0xC1, 0x1B};
         asm_ok("shufps xmm0, xmm1, 0x1B\n", w, sizeof w);

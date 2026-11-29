@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.11
+version: 1.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -1433,12 +1433,29 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `cvtps2pd`/`cvtpd2ps`/`cvtdq2ps`/`cvtps2dq`/`cvttps2dq`/
   `cvtdq2pd`/`cvtpd2dq`/`cvttpd2dq`。内存操作数的浮点/整数宽度由
   助记符或显式宽度前缀决定。
-- 谓词比较别名（TC-164 / ADR-0116）：`cmp<cc>{ps,pd,ss,sd}`，
-  `cc ∈ {eq, lt, le, unord, ord}`，等价于对应的
-  `cmpps`/`cmppd`/`cmpss`/`cmpsd` 加 imm8，取值依次为
-  `eq=0`、`lt=1`、`le=2`、`unord=3`、`ord=7`；例如
-  `cmpeqps xmm0, xmm1` 编 `0F C2 C1 00`。别名只在源码层接受，
-  反汇编仍输出基础助记符与 imm8；CPU 门控与基础指令相同（SSE/SSE2）。
+- 近似倒数（TC-165 / ADR-0117）：`rsqrtps`/`rsqrtss`（`0F 52`）与
+  `rcpps`/`rcpss`（`0F 53`）为两操作数 SSE 形式，CPU 门控 `sse`；
+  VEX 版 `vrsqrtps`/`vrcpps` 两操作数、`vrsqrtss`/`vrcpss` 三操作数，
+  门控 `avx`。结果是硬件的近似值（精度低于 `sqrtps` 精确形式），
+  与 AVX-512 ER 的 `vrcp14*`/`vrcp28*` 也不是同一指令。
+- 谓词比较别名（TC-164 / ADR-0116，TC-166 / ADR-0118 扩为全族）：名字形状
+  是 `cmp<token><type>` 与 `vcmp<token><type>`，`type ∈ {ps, pd, ss, sd}`，
+  等价于对应的 `cmpps`/`cmppd`/`cmpss`/`cmpsd`（VEX 版加 `v` 前缀）加一个
+  imm8。imm8 是 SDM 的谓词编号：`0=EQ_OQ`、`1=LT_OS`、`2=LE_OS`、
+  `3=UNORD_Q`、`4=NEQ_UQ`、`5=NLT_US`、`6=NLE_US`、`7=ORD_Q`、`8=EQ_UQ`、
+  `9=NGE_US`、`10=NGT_US`、`11=FALSE_OQ`、`12=NEQ_OQ`、`13=GE_OS`、
+  `14=GT_OS`、`15=TRUE_UQ`、`16=EQ_OS`、`17=LT_OQ`、`18=LE_OQ`、
+  `19=UNORD_S`、`20=NEQ_US`、`21=NLT_UQ`、`22=NLE_UQ`、`23=ORD_S`、
+  `24=EQ_US`、`25=NGE_UQ`、`26=NGT_UQ`、`27=FALSE_OS`、`28=NEQ_OS`、
+  `29=GE_OQ`、`30=GT_OQ`、`31=TRUE_US`；短名 `eq`/`lt`/`le`/`unord`/
+  `neq`/`nlt`/`nle`/`ord`/`false`/`true`/`ge`/`gt`/`nge`/`ngt` 依次等价于
+  `EQ_OQ`/`LT_OS`/`LE_OS`/`UNORD_Q`/`NEQ_UQ`/`NLT_US`/`NLE_US`/`ORD_Q`/
+  `FALSE_OQ`/`TRUE_UQ`/`GE_OS`/`GT_OS`/`NGE_US`/`NGT_US`。传统 `cmp`
+  只接受 8 个短名（立即数 0–7），`vcmp` 接受除 `eq_oq` 外的 45 个 token。
+  例如 `cmpeqps xmm0, xmm1` 编 `0F C2 C1 00`、`vcmplt_osps ymm0, ymm1,
+  ymm2` 编 `C5 F4 C2 C2 01`、`vcmpeqps k1, xmm0, xmm1` 编 EVEX 形式
+  `62 F1 7C 08 C2 C9 00`。别名只在源码层接受，反汇编仍输出基础助记符与
+  imm8；CPU 门控与基础指令相同（`sse`/`sse2`/`avx`）。
 - 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、
   `movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、
   `paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/

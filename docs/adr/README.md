@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.37
+version: 1.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -177,7 +177,9 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0113 | `tatum-dbg` 调试命令集扩展（TC-161，**2026-11-29 用户批准完整方案**）：`D` 数据源由汇编镜像改为执行内存 `d->mem`（显式地址放宽到 64 KiB）；新增 `E`（写执行内存）、`P`（持久断点）、`F`（单标志位读写）；`G` 无显式 bp 时并入 `P` 断点。诊断复用 `DB004`/`DB005`，`W` 仍落汇编镜像，指令白名单与 `tatum` 批处理零变化 | Accepted | `src/exec.{c,h}` / `src/dbg.c` / `docs/reference/tatum-dbg.md` / `docs/design-execution-engine.md` |
 | ADR-0114 | `tatum-dbg` 条件断点与只写观察点（TC-162，**2026-11-29 用户批准完整方案**）：新增 `C <addr> <expr>`（单比较条件断点）与 `M [addr\|-addr\|*]`（指令边界快照的只写观察点），全部在 `src/dbg.c` 层实现、`exec.{h,c}` 零改动；读观察点/复合表达式另案，诊断复用 `DB004` | Accepted | `src/dbg.c` / `tests/unit_tests_dbg.py` / `docs/reference/tatum-dbg.md` / `docs/design-execution-engine.md` |
 | ADR-0115 | 指令覆盖审计的判据与语料（TC-163，**2026-11-30 用户批准完整方案**）：以 NASM 3.02 手册 Appendix F 为手册层级候选全集，固定操作数模板黑盒双汇编（`nasm` + `tatum --syntax nasm`），只输出「NASM 接受而 tatum 拒绝」的候选并分三类；两侧都失败归未定，不把字面差集当缺口；只读产出脚本与报告，不补指令、不改三判据 | Accepted | `tools/audit_insn_coverage.py` / `docs/comparison/nasm-insn-coverage-audit-2026-11.md` |
-| ADR-0116 | SSE 谓词比较助记符别名（TC-164，**2026-11-30 用户批准完整方案**）：补 20 个 `cmp<cc>{ps,pd,ss,sd}` 别名（`cc` 为 eq/lt/le/unord/ord），在 `lang_asm.c` 源码层注入 imm8 后复用基础指令编码，不动指令表与反汇编；判据是与 NASM 3.02 逐字节相同（60/60 实测） | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
+| ADR-0116 | SSE 谓词比较助记符别名（TC-164，**2026-11-30 用户批准完整方案**）：补 20 个 `cmp<cc>{ps,pd,ss,sd}` 别名（`cc` 为 eq/lt/le/unord/ord），在 `lang_asm.c` 源码层注入 imm8 后复用基础指令编码（表结构已由 ADR-0118 换成解析式入口），不动指令表与反汇编；判据是与 NASM 3.02 逐字节相同（60/60 实测） | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
+| ADR-0117 | SSE/VEX 近似倒数与倒数平方根补码（TC-165，**2026-11-30T01:24:41+08:00 用户批准完整方案**）：补 `rsqrtps`/`rsqrtss`/`rcpps`/`rcpss`（`0F 52/53`，门控 `sse`）与 VEX 版 `vrsqrtps`/`vrsqrtss`/`vrcpps`/`vrcpss`（门控 `avx`），只加 `insns.dat` 数据行与 `xref_access.dat` 访存分类，反汇编随唯一源自动解码；不改编码器源码、不新增诊断码 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` |
+| ADR-0118 | vcmp 谓词别名全族（TC-166，**2026-11-30T02:13:29+08:00 用户批准完整方案**）：把 TC-164 的 20 条静态别名表换成「前缀解析 + 谓词表」（46 项 token → SDM 谓词编号 0–31），覆盖传统 `cmp` 的 8 个短名与 `vcmp` 的 45 个 token × 4 类型，xmm/ymm 与 k 目标两种形状都接受；`eq_oq` 整族排除（VEX 形式 NASM 自拒，k 目标形式登记为已知缺口）。`insns.dat`/生成器/反汇编零改动 | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

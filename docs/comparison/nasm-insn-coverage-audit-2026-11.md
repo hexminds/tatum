@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 758 |
-| 候选缺口 | 520 |
+| 两侧都成功（非缺口） | 942 |
+| 候选缺口 | 336 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -51,38 +51,6 @@ source_of_truth: false
 | `blsic eax, ebx` | 2:1: error[AS121]: unsupported instruction 'blsic' |
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
 | `cldemote [eax]` | 2:1: error[AS121]: unsupported instruction 'cldemote' |
-| `cmpeqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpeqpd' |
-| `cmpeqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpeqps' |
-| `cmpeqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpeqsd' |
-| `cmpeqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpeqss' |
-| `cmplepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmplepd' |
-| `cmpleps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpleps' |
-| `cmplesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmplesd' |
-| `cmpless xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpless' |
-| `cmpltpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpltpd' |
-| `cmpltps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpltps' |
-| `cmpltsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpltsd' |
-| `cmpltss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpltss' |
-| `cmpneqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpneqpd' |
-| `cmpneqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpneqps' |
-| `cmpneqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpneqsd' |
-| `cmpneqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpneqss' |
-| `cmpnlepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnlepd' |
-| `cmpnleps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnleps' |
-| `cmpnlesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnlesd' |
-| `cmpnless xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnless' |
-| `cmpnltpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnltpd' |
-| `cmpnltps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnltps' |
-| `cmpnltsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnltsd' |
-| `cmpnltss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpnltss' |
-| `cmpordpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpordpd' |
-| `cmpordps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpordps' |
-| `cmpordsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpordsd' |
-| `cmpordss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpordss' |
-| `cmpunordpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpunordpd' |
-| `cmpunordps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpunordps' |
-| `cmpunordsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpunordsd' |
-| `cmpunordss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'cmpunordss' |
 | `cvtsi2sd xmm0, [eax]` | 2:16: error[AS105]: operand 2 of 'cvtsi2sd' must be a 32-bit general register |
 | `cvtsi2ss xmm0, [eax]` | 2:16: error[AS105]: operand 2 of 'cvtsi2ss' must be a 32-bit general register |
 | `db` | 2:1: error[AS127]: db requires at least one operand |
@@ -180,11 +148,7 @@ source_of_truth: false
 | `push2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2' |
 | `push2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2p' |
 | `pushp rax` | 2:1: error[AS121]: unsupported instruction 'pushp' |
-| `rcpps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'rcpps' |
-| `rcpss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'rcpss' |
 | `rdpid eax` | 2:1: error[AS121]: unsupported instruction 'rdpid' |
-| `rsqrtps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'rsqrtps' |
-| `rsqrtss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'rsqrtss' |
 | `salx eax, ebx` | 2:1: error[AS121]: unsupported instruction 'salx' |
 | `senduipi rax` | 2:1: error[AS121]: unsupported instruction 'senduipi' |
 | `slwpcb eax` | 2:1: error[AS121]: unsupported instruction 'slwpcb' |
@@ -202,150 +166,6 @@ source_of_truth: false
 | `vbcstnebf16ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf16ps' |
 | `vbcstnesh2ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnesh2ps' |
 | `vbitrev xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vbitrev' |
-| `vcmpeq_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_ospd' |
-| `vcmpeq_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_ossd' |
-| `vcmpeq_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_uqpd' |
-| `vcmpeq_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_uqsd' |
-| `vcmpeq_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_uspd' |
-| `vcmpeq_usps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_usps' |
-| `vcmpeq_ussd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_ussd' |
-| `vcmpeq_usss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeq_usss' |
-| `vcmpeqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeqpd' |
-| `vcmpeqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpeqsd' |
-| `vcmpfalse_oqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_oqpd' |
-| `vcmpfalse_oqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_oqps' |
-| `vcmpfalse_oqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_oqsd' |
-| `vcmpfalse_oqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_oqss' |
-| `vcmpfalse_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_ospd' |
-| `vcmpfalse_osps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_osps' |
-| `vcmpfalse_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_ossd' |
-| `vcmpfalse_osss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalse_osss' |
-| `vcmpfalsepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalsepd' |
-| `vcmpfalseps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalseps' |
-| `vcmpfalsesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalsesd' |
-| `vcmpfalsess xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpfalsess' |
-| `vcmpge_oqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_oqpd' |
-| `vcmpge_oqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_oqps' |
-| `vcmpge_oqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_oqsd' |
-| `vcmpge_oqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_oqss' |
-| `vcmpge_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_ospd' |
-| `vcmpge_osps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_osps' |
-| `vcmpge_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_ossd' |
-| `vcmpge_osss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpge_osss' |
-| `vcmpgepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgepd' |
-| `vcmpgeps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgeps' |
-| `vcmpgesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgesd' |
-| `vcmpgess xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgess' |
-| `vcmpgt_oqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgt_oqpd' |
-| `vcmpgt_oqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgt_oqps' |
-| `vcmpgt_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgt_ospd' |
-| `vcmpgt_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgt_ossd' |
-| `vcmpgtpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgtpd' |
-| `vcmpgtps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgtps' |
-| `vcmpgtsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgtsd' |
-| `vcmpgtss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpgtss' |
-| `vcmple_oqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_oqpd' |
-| `vcmple_oqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_oqps' |
-| `vcmple_oqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_oqsd' |
-| `vcmple_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_ospd' |
-| `vcmple_osps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_osps' |
-| `vcmple_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_ossd' |
-| `vcmple_osss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmple_osss' |
-| `vcmplepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplepd' |
-| `vcmpleps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpleps' |
-| `vcmplesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplesd' |
-| `vcmpless xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpless' |
-| `vcmplt_oqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplt_oqpd' |
-| `vcmplt_oqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplt_oqsd' |
-| `vcmplt_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplt_ospd' |
-| `vcmplt_osps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplt_osps' |
-| `vcmplt_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplt_ossd' |
-| `vcmplt_osss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmplt_osss' |
-| `vcmpltpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpltpd' |
-| `vcmpltps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpltps' |
-| `vcmpltsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpltsd' |
-| `vcmpltss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpltss' |
-| `vcmpneq_oqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_oqpd' |
-| `vcmpneq_oqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_oqps' |
-| `vcmpneq_oqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_oqsd' |
-| `vcmpneq_oqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_oqss' |
-| `vcmpneq_ospd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_ospd' |
-| `vcmpneq_osps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_osps' |
-| `vcmpneq_ossd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_ossd' |
-| `vcmpneq_osss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_osss' |
-| `vcmpneq_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_uqpd' |
-| `vcmpneq_uqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_uqps' |
-| `vcmpneq_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_uqsd' |
-| `vcmpneq_uqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_uqss' |
-| `vcmpneq_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_uspd' |
-| `vcmpneq_usps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_usps' |
-| `vcmpneq_ussd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneq_ussd' |
-| `vcmpneqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneqpd' |
-| `vcmpneqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneqps' |
-| `vcmpneqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneqsd' |
-| `vcmpneqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpneqss' |
-| `vcmpnge_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnge_uqpd' |
-| `vcmpnge_uqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnge_uqps' |
-| `vcmpnge_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnge_uqsd' |
-| `vcmpnge_uqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnge_uqss' |
-| `vcmpnge_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnge_uspd' |
-| `vcmpnge_ussd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnge_ussd' |
-| `vcmpngepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngepd' |
-| `vcmpngesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngesd' |
-| `vcmpngt_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_uqpd' |
-| `vcmpngt_uqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_uqps' |
-| `vcmpngt_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_uqsd' |
-| `vcmpngt_uqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_uqss' |
-| `vcmpngt_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_uspd' |
-| `vcmpngt_usps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_usps' |
-| `vcmpngt_ussd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_ussd' |
-| `vcmpngt_usss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngt_usss' |
-| `vcmpngtpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngtpd' |
-| `vcmpngtps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngtps' |
-| `vcmpngtsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngtsd' |
-| `vcmpngtss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpngtss' |
-| `vcmpnle_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnle_uqpd' |
-| `vcmpnle_uqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnle_uqps' |
-| `vcmpnle_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnle_uqsd' |
-| `vcmpnle_uqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnle_uqss' |
-| `vcmpnle_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnle_uspd' |
-| `vcmpnle_ussd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnle_ussd' |
-| `vcmpnlepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlepd' |
-| `vcmpnlesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlesd' |
-| `vcmpnlt_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlt_uqpd' |
-| `vcmpnlt_uqps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlt_uqps' |
-| `vcmpnlt_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlt_uqsd' |
-| `vcmpnlt_uqss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlt_uqss' |
-| `vcmpnlt_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlt_uspd' |
-| `vcmpnlt_ussd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnlt_ussd' |
-| `vcmpnltpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnltpd' |
-| `vcmpnltps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnltps' |
-| `vcmpnltsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpnltsd' |
-| `vcmpord_qpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpord_qpd' |
-| `vcmpord_qsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpord_qsd' |
-| `vcmpord_spd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpord_spd' |
-| `vcmpord_sps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpord_sps' |
-| `vcmpord_ssd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpord_ssd' |
-| `vcmpord_sss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpord_sss' |
-| `vcmpordpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpordpd' |
-| `vcmpordsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpordsd' |
-| `vcmptrue_uqpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmptrue_uqpd' |
-| `vcmptrue_uqsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmptrue_uqsd' |
-| `vcmptrue_uspd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmptrue_uspd' |
-| `vcmptrue_usps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmptrue_usps' |
-| `vcmptruepd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmptruepd' |
-| `vcmptruesd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmptruesd' |
-| `vcmpunord_qpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_qpd' |
-| `vcmpunord_qps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_qps' |
-| `vcmpunord_qsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_qsd' |
-| `vcmpunord_qss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_qss' |
-| `vcmpunord_spd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_spd' |
-| `vcmpunord_sps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_sps' |
-| `vcmpunord_ssd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunord_ssd' |
-| `vcmpunordpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunordpd' |
-| `vcmpunordps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunordps' |
-| `vcmpunordsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunordsd' |
-| `vcmpunordss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcmpunordss' |
 | `vcomisbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcomisbf16' |
 | `vcomish xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcomish' |
 | `vcomxsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcomxsd' |
@@ -530,16 +350,12 @@ source_of_truth: false
 | `vrcp14sd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcp14sd' |
 | `vrcp14ss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcp14ss' |
 | `vrcpbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcpbf16' |
-| `vrcpps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcpps' |
-| `vrcpss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcpss' |
 | `vreducebf16 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vreducebf16' |
 | `vrndscalebf16 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vrndscalebf16' |
 | `vrndscaleph zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vrndscaleph' |
 | `vrsqrt14sd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrt14sd' |
 | `vrsqrt14ss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrt14ss' |
 | `vrsqrtbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrtbf16' |
-| `vrsqrtps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrtps' |
-| `vrsqrtss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrtss' |
 | `vsha512msg2 ymm0, ymm1` | 2:1: error[AS121]: unsupported instruction 'vsha512msg2' |
 | `vsqrtbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vsqrtbf16' |
 | `vstmxcsr [eax]` | 2:1: error[AS121]: unsupported instruction 'vstmxcsr' |
@@ -1155,7 +971,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 758 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 942 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 
