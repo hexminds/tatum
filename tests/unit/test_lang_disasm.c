@@ -505,6 +505,14 @@ static const RtCase RT_CASES[] = {
      "addss xmm0, xmm1\n"
      "paddb xmm0, xmm1\n"
      "xorps xmm0, xmm1\n"},
+    /* TC-165 / ADR-0117：0F 52/53 一族往返，SSE 两操作数与 VEX 三操作数。 */
+    {64,
+     "rsqrtps xmm0, xmm1\n"
+     "rsqrtss xmm2, xmm3\n"
+     "rcpps xmm4, [eax]\n"
+     "rcpss xmm5, xmm6\n"
+     "vrcpss xmm0, xmm1, xmm2\n"
+     "vrsqrtps ymm0, ymm1\n"},
     {64,
      "rep movsb\n"
      "movsq\n"

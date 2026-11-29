@@ -470,6 +470,10 @@ sqrtpd               - r
 sqrtps               - r
 sqrtsd               - r
 sqrtss               - r
+rsqrtps              - r
+rsqrtss              - r
+rcpps                - r
+rcpss                - r
 stmxcsr              w
 sub                  x r
 subpd                - r
@@ -932,6 +936,10 @@ vsqrtpd              - r
 vsqrtps              - r
 vsqrtsd              - - r
 vsqrtss              - - r
+vrsqrtps             - r
+vrsqrtss             - - r
+vrcpps               - r
+vrcpss               - - r
 vsubpd               - - r
 vsubps               - - r
 vsubsd               - - r

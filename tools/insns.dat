@@ -595,6 +595,11 @@ vsqrtss     xmm,xmm,xmm/m32 EVEX.NDS.LIG.ER.F3.0F:51/r.T4 avx512f
 vsqrtsd     xmm,xmm,xmm/m64 VEX.NDS.F2.0F:51/r avx
 vsqrtsd     xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.ER.F2.0F:51/r.T8 avx512f
 
+vrsqrtps    vx,vx/mvx     VEX.NP.0F:52/r      avx
+vrsqrtss    xmm,xmm,xmm/m32 VEX.NDS.F3.0F:52/r avx
+vrcpps      vx,vx/mvx     VEX.NP.0F:53/r      avx
+vrcpss      xmm,xmm,xmm/m32 VEX.NDS.F3.0F:53/r avx
+
 vandps      vx,vx,vx/mvx  VEX.NDS.NP.0F:54/r  avx
 vandps      vzx,vzx,vzx/mvzx EVEX.NDS.NP.0F:54/r.TFV avx512dq
 vandps      vzx,vzx,m32bcst  EVEX.NDS.NP.0F:54/r.T4  avx512dq
@@ -1068,6 +1073,8 @@ divss            xmm,xmm/m32            SSE.F3.0F:5E/r                     sse
 divsd            xmm,xmm/m64            SSE.F2.0F:5E/r                     sse2
 sqrtss           xmm,xmm/m32            SSE.F3.0F:51/r                     sse
 sqrtsd           xmm,xmm/m64            SSE.F2.0F:51/r                     sse2
+rsqrtss          xmm,xmm/m32            SSE.F3.0F:52/r                     sse
+rcpss            xmm,xmm/m32            SSE.F3.0F:53/r                     sse
 minss            xmm,xmm/m32            SSE.F3.0F:5D/r                     sse
 minsd            xmm,xmm/m64            SSE.F2.0F:5D/r                     sse2
 maxss            xmm,xmm/m32            SSE.F3.0F:5F/r                     sse
@@ -1091,6 +1098,8 @@ subps            xmm,xmm/m128           SSE.NP.0F:5C/r                     sse
 mulps            xmm,xmm/m128           SSE.NP.0F:59/r                     sse
 divps            xmm,xmm/m128           SSE.NP.0F:5E/r                     sse
 sqrtps           xmm,xmm/m128           SSE.NP.0F:51/r                     sse
+rsqrtps          xmm,xmm/m128           SSE.NP.0F:52/r                     sse
+rcpps            xmm,xmm/m128           SSE.NP.0F:53/r                     sse
 minps            xmm,xmm/m128           SSE.NP.0F:5D/r                     sse
 maxps            xmm,xmm/m128           SSE.NP.0F:5F/r                     sse
 unpcklps         xmm,xmm/m128           SSE.NP.0F:14/r                     sse

@@ -198,6 +198,15 @@ CASES = [
     ('cmp-pred-ordpd', 'bits 64\ncmpordpd xmm0, xmm1\n'),
     ('cmp-pred-ordss', 'bits 64\ncmpordss xmm0, xmm1\n'),
     ('cmp-pred-ordsd', 'bits 64\ncmpordsd xmm0, xmm1\n'),
+    # TC-165 / ADR-0117：SSE/VEX 近似倒数与倒数平方根（0F 52/53）。
+    ('recip-rsqrtps', 'bits 64\nrsqrtps xmm0, xmm1\n'),
+    ('recip-rsqrtss', 'bits 64\nrsqrtss xmm0, xmm1\n'),
+    ('recip-rcpps', 'bits 64\nrcpps xmm0, xmm1\n'),
+    ('recip-rcpss', 'bits 64\nrcpss xmm0, xmm1\n'),
+    ('recip-vrsqrtps', 'bits 64\nvrsqrtps ymm0, ymm1\n'),
+    ('recip-vrsqrtss', 'bits 64\nvrsqrtss xmm0, xmm1, xmm2\n'),
+    ('recip-vrcpps', 'bits 64\nvrcpps ymm0, ymm1\n'),
+    ('recip-vrcpss', 'bits 64\nvrcpss xmm0, xmm1, xmm2\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

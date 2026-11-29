@@ -2264,6 +2264,65 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("cmpordsd"));
         CHECK(!lang_is_mnemonic("cmeqps"));
     }
+    /* TC-165 / ADR-0117：SSE/VEX 近似倒数与倒数平方根（0F 52/53）。 */
+    {
+        const unsigned char w[] = {0x0F, 0x52, 0xC1};
+        asm_ok("bits 16\nrsqrtps xmm0, xmm1\n", w, sizeof w);
+        asm_ok("bits 32\nrsqrtps xmm0, xmm1\n", w, sizeof w);
+        asm_ok("bits 64\nrsqrtps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x52, 0xC1};
+        asm_ok("rsqrtss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x53, 0xC1};
+        asm_ok("rcpps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0x53, 0xC1};
+        asm_ok("rcpss xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* 内存操作数走同一 ModRM 路径（64 位下用 [rax]，避免 0x67 前缀）。 */
+        const unsigned char w[] = {0x0F, 0x53, 0x00};
+        asm_ok("rcpps xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFC, 0x52, 0xC1};
+        asm_ok("vrsqrtps ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF2, 0x52, 0xC2};
+        asm_ok("vrsqrtss xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFC, 0x53, 0xC1};
+        asm_ok("vrcpps ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF2, 0x53, 0xC2};
+        asm_ok("vrcpss xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        /* VEX 两操作数形式在 xmm 上也合法（VEX.128）。 */
+        const unsigned char w[] = {0xC5, 0xF8, 0x53, 0xC1};
+        asm_ok("vrcpps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* 负例：SSE 与 VEX 都不接受三个操作数以外的多余操作数。 */
+        asm_fail("rcpps xmm0, xmm1, xmm2\n");
+        asm_fail("vrcpps xmm0, xmm1, xmm2\n");
+        asm_fail("rsqrtss xmm0, xmm1, xmm2\n");
+        asm_fail("rcpps ymm0, ymm1\n");
+        asm_fail("cpu 8086\nrcpps xmm0, xmm1\n");
+        asm_fail("cpu 8086\nvrcpps ymm0, ymm1\n");
+    }
+    {
+        CHECK(lang_is_mnemonic("rcpps"));
+        CHECK(lang_is_mnemonic("vrsqrtss"));
+        CHECK(!lang_is_mnemonic("rcpsss"));
+    }
     {
         const unsigned char w[] = {0x0F, 0xC6, 0xC1, 0x1B};
         asm_ok("shufps xmm0, xmm1, 0x1B\n", w, sizeof w);
