@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.26
+version: 0.29
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-29
 source_of_truth: true
 ---
 
@@ -59,6 +59,7 @@ source_of_truth: true
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
 | [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
+| [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、16 位整数白名单、标志语义、单步与 `R`/`T` 命令契约、DB012 口径（ADR-0112 授权，TC-159 实施） | Draft | **是（执行引擎契约）** |
 | [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
 | [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
 
@@ -93,6 +94,8 @@ source_of_truth: true
 | 报告 | [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md) | **NASM 匹配模型调研**：`MOK_FUZZY*` 评分是死枚举（2024-08 删掉了能用的尺寸推断回退、留下的刻度从未赋值）、实际是首匹配、真正的强项是尺寸约束求交 + 唯一性判定；给出「匹配 / 选择 / 编码」三层职责与 `prio` 声明的判据（非权威，落地结论待 ADR） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-macro-gap-2026-11.md`](./comparison/nasm-macro-gap-2026-11.md) | **宏与预处理器差距**：按 NASM 手册第 5/6/7 章建 130 条探针（`same` 38、静默 `bytes_diff` 18、`gap` 73），缺口收敛为预处理器函数 25 / 单行宏机制 16 / 标准宏与宏包 22 / 多行宏参数 8 四块，并指出 `struc NAME, base` 是 TC-109 的实质缺陷、`%substr` 缺省长度与 `%?`/`%??` 是静默错字节（非权威，落地计划见 `plan/roadmap.md` §12 P16） | Draft | 否（报告） |
 | 报告 | [`comparison/nasm-architecture-analysis.md`](./comparison/nasm-architecture-analysis.md) | **NASM 3.02 源码架构分析**：预处理—解析—多遍编码—后端输出的流水线分层、数据表驱动的编码、格式后端的函数表隔离，逐节标注可借鉴处与历史包袱（非权威，用于设计对照） | Draft | 否（报告） |
+| 报告 | [`comparison/nasm-syntax-linebreak-evidence-2026-11.md`](./comparison/nasm-syntax-linebreak-evidence-2026-11.md) | **换行处理与 NASM 兼容剩余缺口取证**：续行的预处理层/lang 词法层分工与三路逐字节实测、`--syntax=nasm` 两条 gap 与有意偏离清单、手册 §3.3 括号跨行例子在默认 `asm` 前端报 `PA002` 的分层不一致（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
+| 报告 | [`comparison/instruction-coverage-probe-2026-11.md`](./comparison/instruction-coverage-probe-2026-11.md) | **16/32/64 覆盖与执行能力探针**：现行三判据全绿（CTest 283/283、语法/宏矩阵 117/186、语料 71/71、往返 1622 项）、无已知位宽缺口；`tatum-dbg` 加单步/寄存器撞 Non-goal + ADR-0052 D4 + P17 边界，代码无 CPU 状态可复用（非权威） | Draft | 否（报告） |
 
 **对比测试报告的登记规则**：今后所有「与 NASM（或其它实现）的对比、对拍、
 差距分析」类文档一律登记在本表并落进 `comparison/`，`source_of_truth: false`，

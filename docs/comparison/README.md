@@ -1,10 +1,10 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.4
+version: 0.6
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-29
 source_of_truth: false
 ---
 
@@ -31,6 +31,8 @@ source_of_truth: false
 | [`masm-matching-model-2026-11.md`](./masm-matching-model-2026-11.md) | MASM 匹配模型 | MASM 既不评分也不报歧义：宽度定不下来直接 `A2023`；`8C 00`/`66 8C 00` 的 iced 裁定给出「等价 = 同一 iced 码」的口径 | 2026-11-20 | MASM 换大版本（14.51 → 更高）后诊断与探针须重跑 |
 | [`nasm-macro-gap-2026-11.md`](./nasm-macro-gap-2026-11.md) | 宏与预处理器差距 | 按手册第 5/6/7 章建 130 条探针：`same` 38、**静默 `bytes_diff` 18**、`gap` 73；缺口收敛为「预处理器函数 25 / 单行宏机制 16 / 标准宏与宏包 22 / 多行宏参数 8」四块，另指出 `struc NAME, base` 是 TC-109 的实质缺陷 | 2026-11-23 | 任一批次（TC-110～117）落地后对应行应转 `same`；NASM 升 3.03 需重跑探针 |
 | [`nasm-architecture-analysis.md`](./nasm-architecture-analysis.md) | NASM 源码架构 | NASM 3.02 的模块分层与流水线（预处理—解析—多遍编码—后端输出），编码以数据表为真相源、后端差异靠函数表隔离；逐节标注可借鉴处与历史包袱 | 2026-11-21 | NASM 换大版本后行号与函数名需重核 |
+| [`nasm-syntax-linebreak-evidence-2026-11.md`](./nasm-syntax-linebreak-evidence-2026-11.md) | 换行处理与 NASM 兼容剩余缺口取证 | 续行分两层：预处理层认行尾 `\`、lang 词法层只认 `()`/`[]` 内换行，默认 `asm` 双路径逐字节一致；`--syntax=nasm` 的两条 gap 与有意偏离清单；手册 §3.3 括号跨行例子在默认前端报 `PA002`（未开卡） | 2026-11-29 | 手册或 lang/preproc 分层行为改动后按新 ADR / 任务卡更新；不得把本文当当前行为权威 |
+| [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md) | 16/32/64 覆盖与执行能力探针 | 现行三判据全绿（CTest 283/283、矩阵 117/186、语料 71/71、往返 1622 项）；`tatum-dbg` 加单步/寄存器撞 Non-goal + ADR-0052 D4 + P17 边界，无现成 CPU 状态可复用 | 2026-11-29 | ADR-0112 批准或判据扩充后按新卡更新；不得把本文当当前行为权威 |
 
 ## 2. 归档规则
 

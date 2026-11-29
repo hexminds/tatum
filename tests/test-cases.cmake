@@ -1902,6 +1902,13 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印 got/want 与失败行号，表示编辑语义或重绘协议回归（重绘协议是本实现的确定契约，改实现须同步改期望值）")
 
 tatum_case_descr(
+    NAME test_exec
+    GROUP "单元测试"
+    PURPOSE "验证 16 位离线执行引擎（ADR-0112 / TC-159）：白名单逐类指令的寄存器、内存与标志语义按 SDM Vol.2 指令页推导，ModRM 的 16 位寻址与 disp8/disp16，CALL/RET 栈行为，HLT 停机；未支持操作码、截断、非 16 位与停机后再单步都必须拒绝且 CPU 快照逐字段不变；寄存器名访问含 AH/SP/FLAGS"
+    CONDITIONS "tests/unit/test_exec.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数；64 KiB 内存在测试进程内提供，镜像经 exec_load_image 装载"
+    RESULTS "通过：退出码 0，全部 CHECK 断言通过；失败：打印断言行号，表示语义、标志或失败路径回滚回归")
+
+tatum_case_descr(
     NAME test_console
     GROUP "单元测试"
     PURPOSE "验证控制台代码页对齐（TC-147）：把 Windows 控制台的输出（以及输入，若 stdin 是控制台）代码页切到 UTF-8，且对重定向的流一点不碰——调用前后 GetConsoleOutputCP() 要么不变、要么正好是 CP_UTF8（不出现第三种值），返回值与实际状态一致，重复调用幂等（恒返回 false）；POSIX 上恒为 false"
@@ -1995,7 +2002,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME unit_dbg
     GROUP "检查脚本"
-    PURPOSE "交互式汇编前端 tatum-dbg 的黑盒测试：经 stdin 送入命令序列，逐行比对 banner、A 模式的地址与字节回显、D 转储、O 与 B 的切换回滚、U 反汇编、W 落盘字节，并断言 stderr 文案与退出码；工具级消息必须带 DB 码（tatum-dbg: error[DBxxx]:）且不伪装成第 1 条语句的错误，语句本身的错仍带会话坐标与 AS 码"
+    PURPOSE "交互式汇编前端 tatum-dbg 的黑盒测试：经 stdin 送入命令序列，逐行比对 banner、A 模式的地址与字节回显、D 转储、O 与 B 的切换回滚、U 反汇编、R 寄存器查看/设置、T 单步与 HLT 后停机、G 连续执行到 HLT/断点/DB013 步数上限、W 落盘字节，并断言 stderr 文案（含 DB012/DB013）与退出码；工具级消息必须带 DB 码（tatum-dbg: error[DBxxx]:）且不伪装成第 1 条语句的错误，语句本身的错仍带会话坐标与 AS 码"
     CONDITIONS "tests/unit_tests_dbg.py，带 --exe <构建目录>/tatum-dbg 运行；stdin 不是终端因此不打印提示符，输出为纯结果；CTest 在找到 Python 解释器时注册，未找到则跳过"
     RESULTS "通过：退出码 0 且全部用例 ok；失败：打印用例名与期望/实际行差异，表示交互器契约、逐语句字节收集或诊断形态回归")
 

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.50
+version: 2.55
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -509,6 +509,31 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 最近完成（倒序）
+
+130. **2026-11-29 P18 第二批：32/64 位整数执行与 `G` 连续执行（TC-160）**：
+     在 TC-159 的 16 位执行器上扩展 `src/exec.{h,c}`——`gpr[16]` 含 R8–R15、
+     `66`/REX 前缀、32 位 SIB 与 disp32、RIP 相对、imm32 符号扩展、按宽度栈
+     （64 位 `push`/`pop`/`call`/`ret` 恒 8 字节）、`0F 80..8F`。`tatum-dbg`
+     新增 `G [addr [bp ...]]`，跑到 HLT / 最多 8 个断点 / 1,000,000 步上限
+     （新码 `DB013`）。失败路径零副作用不变；访存仍用地址低 16 位（有意边界）。
+     红阶段 32/64 位 44 项断言与 4 条 `G` 用例全红；绿阶段 `test_exec`
+     **153** checks、`unit_tests_dbg.py` 50→**54**、CTest 仍 284/284；
+     诊断码 497→**498** / 调用点 823→**827**。设计文档 0.4 先于实现登记
+     REX/SIB 与栈初值；`tatum` 批处理零变化。
+
+129. **2026-11-29 启动 P18：16 位离线执行引擎与 `tatum-dbg` 的 `R`/`T`
+     （TC-159 / ADR-0112）**：用户经选项卡片批准撤销宪章 Non-goal 第 4 条；
+     ADR-0112 转 Accepted，ADR-0052 D4 的执行部分标注被取代，roadmap P17
+     边界改写并新增 P18，`design-execution-engine.md` 定 16/32/64 寄存器
+     模型与 16 位整数白名单。新增独立模块 `src/exec.{h,c}`（状态全在
+     `ExecCpu`、无文件级全局），`tatum-dbg` 增 `R [reg[=value]]` 与
+     `T [n]`；白名单含 `MOV`/`ADD`/`SUB`/`CMP`/`INC`/`DEC`/`JMP`/`Jcc`/
+     `CALL`/`RET`/`PUSH`/`POP`/`NOP`/`HLT` 与 16 位 ModRM 寻址。失败路径
+     （白名单外、截断、非 16 位、停机后）报新码 `DB012` 且 CPU 快照逐字段
+     不变。红阶段 dbg 4/4 用例报 `DB008`；绿阶段 `test_exec` **103**
+     checks、`unit_tests_dbg.py` 46→**50**、Debug/Release CTest 各
+     **284/284**；诊断码 **496→497** / 调用点 **819→823**；两配置构建
+     零 warning。执行只支持 16 位，`G` 与 32/64 位留 TC-160。
 
 128. **2026-11-29 粘贴队列饱和改为整行丢弃并显式告知（TC-156 / ADR-0111，
      修 BUG-030）**：粘贴超过队列上限（256 行）时，旧行为把第 257 行之后的
@@ -3374,7 +3399,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `insns.dat` 数据行 | 3094 行（含注释）；2465 个形式、1205 个助记符 |
 | 操作数类型词 | 84 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
-| CTest 用例 | **283**（Debug/Release 均 283/283；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册、TC-149 后 2 万轮实测全绿，不计入此数；单元测试 20 个 + Python 黑盒 417 条与 `tatum-dbg` 46 条 + 对拍/检查脚本） |
+| CTest 用例 | **284**（Debug/Release 均 284/284；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册、TC-149 后 2 万轮实测全绿，不计入此数；单元测试 21 个（新增 `test_exec`）+ Python 黑盒 417 条与 `tatum-dbg` 54 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；UBSan 陷阱模式（ADR-0067）+ 源码行定位模式 `undefined-report`（ADR-0107 / TC-148，19 个自定义 handler，282 项零 UB 触发）；libFuzzer 覆盖率 harness（ADR-0105 / TC-145）由 TC-149 恢复本机链接与运行，2 万轮全绿、同 seed 结果一致（ADR-0107 §8.2）；**无泄漏检测（Windows ASan 无 LSan）、fuzz 输入与 ASan 不能同开** |
 | 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
@@ -3387,8 +3412,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` 1622（含 5 例主题行与纯文本行一致性）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 256（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示、队列饱和的整行丢弃与顺序不变量）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | 166 份（`check_docs.py` 实测）；3412 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 111 条（另有 1 份模板） |
-| 诊断错误码 | **496** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **819/819（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
+| 受控文档 | 170 份（`check_docs.py` 实测）；3467 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR 112 条（另有 1 份模板） |
+| 诊断错误码 | **498** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **827/827（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |

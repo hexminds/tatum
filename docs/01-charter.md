@@ -1,10 +1,10 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-29
 source_of_truth: true
 ---
 
@@ -40,7 +40,8 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
 2. **不做链接器与加载器。** 只产出目标文件（ELF64），可执行文件交给系统链接器。
 3. **不做反汇编器。** 编码可逆性不是本项目要解决的问题。
-4. **不做 JIT / 运行时代码生成。** 汇编器是离线工具。
+4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的
+   解释执行由 ADR-0112 单独授权，范围见 `design-execution-engine.md`。
 5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。
 6. **不引入第三方运行时依赖。** 见 INV-05。
 

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.31
+version: 1.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -172,6 +172,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0111 | 粘贴队列饱和时整行丢弃并显式告知（TC-156，修 BUG-030）：ADR-0109 §2.4 的「队满退回落空格」在 `PASTE_END` 里又跳过了队首回填，后果是第 257 行之后被空格连成一行、还抢在已排队的 256 行之前提交，顺序与语义同时报废且全程无声。改为：队满即**整行丢弃**（`pend_dropped` 计数，不再落空格）、`PASTE_END` 一律回填队首（先入队先提交）、`tatum-dbg` 取一次计数并发 `warning[DB011]`，`Ctrl-C`/EOF 出口清零不报。上限仍 256；`le_read_line` 签名、CLI、产物字节不变 | Accepted | `src/lineedit.{c,h}` / `src/dbg.c` / `src/diag_codes.def` / `src/diag_codes_table.h` / `tests/unit/test_lineedit.c` / `docs/reference/tatum-dbg.md` |
 | ADR-0095 | 诊断位置的源映射（TC-131，修 BUG-025）：默认前端 `asm` 的中间流带 `%line`，lang 侧只把标记收进 `LangSrcMap` 给清单/符号表/xref 用，诊断出口直接印中间流行号（约 2× 源行，`%include` 内错误还报成主文件）——`AS…` 257 码 / `PA…` 23 码 / `EX…` 全受影响。改为在 `diag` 的 `report()` 加线程局部的位置重映射钩子（照抄 `diag_set_trace()`，400+ 调用点零改动），并把建表从 `lang_exec` **前移到 parse 之前**（按行扫记号建表，否则 `PA…` 修不到）；标记解析抽成 `lang_srcmark_parse()` 一处，`AS240` 八条文案逐字不变；`in_macro` 为真时列号置 0；链串不参与诊断（NASM 的附注指向宏定义处，Tatum 的链里没有定义位置；该 gap 已由 ADR-0098 用独立 `#def` 后缀补齐，链串仍只给清单用）；`LX…` 在表建好之前跑，也在范围外；`lang_exec()` 仍保留兜底建表（表为空才建），因为 C 单测与 `lang_run_image` 直接调它，「产出的 IR 总带位置表」不能破 | Accepted | `src/diag.{c,h}` / `src/lang_ir.{c,h}` / `src/lang_exec.c` / `src/lang_run.c` / `tests/unit_tests.py` |
 | ADR-0079 | 上下文局部名与栈帧（TC-115）：`%$name`/`%$$name` 按**连续的 `$` 个数**上溯上下文层，命中本层局部宏就展开、否则降级成标识符 `..@<上下文序号>.<名字>`（序号是创建序号、弹出不回收，与 `%%label` 的宏调用序号分开计数）；局部宏名**大小写敏感**，而 `%pop NAME` 的上下文名比较**不敏感**且不匹配时**不弹栈**。`%push`/`%repl` 允许匿名（`PP044`/`PP047` 语义收窄），名字后的杂物只告警。`%stacksize` 是**全局**状态、与 `bits` 无关（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6，照抄 NASM 的 `case PP_STACKSIZE`）；`%arg`/`%local NAME:SIZE` 按 `ALIGN(size, StackSize)`累加并定义 `(寄存器±偏移)` 形态的**全局**单行宏，`%local` 结束时把 `%$localsize` 累加赋值，且**带冒号才是 TASM 局部变量**、无冒号保持 Tatum 既有的宏局部标签（NASM 3.02 对后者报 syntax error，属有意偏离）。新增 `PP090`–`PP097` | Accepted | `src/preproc.c` / `src/preproc.h` / `src/diag_codes.def` / `tests/` |
+
+| ADR-0112 | 界定机器码执行引擎的范围与启动条件（TC-158 方案 → TC-159 实施，**2026-11-29 用户批准**）：撤销 Non-goal 第 4 条、ADR-0052 D4 执行部分标注被取代、roadmap 新增 P18；授权 16 位整数子集的 `T`/`R` 最小闭环，32/64、向量、I/O 另案 | Accepted | `docs/01-charter.md` / `docs/adr/0052` / `docs/plan/roadmap.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

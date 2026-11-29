@@ -1,10 +1,10 @@
 ---
 title: 新增 `tatum-dbg` 交互式汇编前端（DOS DEBUG 式 A 模式）
 adr_id: ADR-0052
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-29
 source_of_truth: true
 ---
 
@@ -106,7 +106,8 @@ source_of_truth: true
 渲染，属于 `plan/roadmap.md` §12 的 P12，得有独立设计文档与 ADR 才能启动。
 裸打 `U` 时给一条明确的「未实现，见 P12」提示，而不是「未知命令」——两者对用户
 的信息量不同。执行（DOS DEBUG 的 `G`/`T`/`R`）同样不做：本项目没有模拟器，
-也不打算有。
+也不打算有。**（执行部分已于 2026-11-29 由 ADR-0112 取代：`T`/`R` 的 16 位
+整数子集获准实施；本条其余内容继续有效。）**
 
 ### D5 「这一行的字节」来自汇编器新增的可选收集，不解析清单文本
 
@@ -167,7 +168,8 @@ source_of_truth: true
 - 不产生临时文件：整个装配在内存里完成，`W` 是唯一写盘动作，且只在用户显式
   输入时发生。
 - 反汇编（`U`）与执行（`G`）明确不在本 ADR 范围；前者属 P12，后者不在项目
-  定位内（`01-charter.md` 的 Non-goals）。
+  定位内（`01-charter.md` 的 Non-goals）。**（执行部分已由 ADR-0112 取代，
+  见上文 D4 注记。）**
 
 ## 5. 验证方式
 
