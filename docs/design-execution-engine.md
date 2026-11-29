@@ -1,7 +1,7 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -172,6 +172,8 @@ Operation 与 Flags Affected；操作码字节另用 NASM 3.02 汇编同样语�
 | `P [addr \| -addr \| *]` | 持久断点的列出/添加/删除/清空（最多 8 个，重装配后保留） |
 | `F [flag[=0\|1]]` | 符号列出 9 个标志位或置位/清零单个（SDM Vol.1 §3.4.3 顺序） |
 | `D [addr [len]]` | ADR-0113 起转储执行内存 `d->mem`，显式 `addr` 放宽到整个 64 KiB |
+| `C [addr expr \| -addr \| *]` | 条件断点的列出/添加/删除/清空（ADR-0114 / TC-162），见 §8.2 |
+| `M [addr \| -addr \| *]` | 只写观察点的列出/添加/删除/清空（ADR-0114 / TC-162），见 §8.2 |
 | `U [addr [n]]` | 既有反汇编命令，不变 |
 
 ### 8.1 调试命令集（ADR-0113）
@@ -185,6 +187,22 @@ Operation 与 Flags Affected；操作码字节另用 NASM 3.02 汇编同样语�
   `D` 的数据源改为 `exec_mem_get` 背后的同一份 `d->mem`。
 - `exec_mem_get/set` 与 `exec_flag_get/set` 都是 `ExecCpu` 上的薄访问
   函数，不改 IP、其余寄存器或执行语义，保持 ADR-0112 的可重入约束。
+
+### 8.2 条件断点与只写观察点（ADR-0114 / TC-162）
+
+- `src/exec.{h,c}` **零改动**：条件求值与观察点检测全部落在 `src/dbg.c`，
+  复用 `exec_reg_index/get`、`exec_flag_get`、`exec_mem_get`。
+- `C` 条目存 `{addr, expr[64]}`，上限 `DBG_MAX_BREAKPOINTS`；表达式在
+  每次 `G` 的地址命中处现解析，不缓存求值结果。语法是单个比较
+  `lhs op rhs`（寄存器/标志/`byte[addr]`/立即数，无符号 64 位比较），
+  解析失败只报 `DB004`、不写入断点表。
+- 命中输出为 `breakpoint at XXXX (<expr 原文>)`；求值发生在指令执行前，
+  `print_reg_summary()` 显示的是上一条指令执行后的状态。
+- `M` 条目在 `exec_step()` 前后各做一次字节快照，变化即停并输出
+  `watchpoint at XXXX`（观察地址）。指令内多次写只报净变化，写回原值
+  检测不到；读观察点不在本批（需执行器访问记录，另开 ADR）。
+- `C`/`M` 与 `P` 同为会话属性，重装配后保留；`G` 的三类停止条件按
+  「地址断点 → 条件断点 → 执行 → 观察点」顺序判定。
 
 - 管道输入仍不打印提示符（ADR-0052 D6），输出逐行可比对。
 - 颜色仍走既有主题体系；`T` 的反汇编行由 `lang_disasm_print_row()` 渲染，

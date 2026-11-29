@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.34
+version: 1.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-29
@@ -175,6 +175,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 
 | ADR-0112 | 界定机器码执行引擎的范围与启动条件（TC-158 方案 → TC-159 实施，**2026-11-29 用户批准**）：撤销 Non-goal 第 4 条、ADR-0052 D4 执行部分标注被取代、roadmap 新增 P18；授权 16 位整数子集的 `T`/`R` 最小闭环，32/64、向量、I/O 另案 | Accepted | `docs/01-charter.md` / `docs/adr/0052` / `docs/plan/roadmap.md` |
 | ADR-0113 | `tatum-dbg` 调试命令集扩展（TC-161，**2026-11-29 用户批准完整方案**）：`D` 数据源由汇编镜像改为执行内存 `d->mem`（显式地址放宽到 64 KiB）；新增 `E`（写执行内存）、`P`（持久断点）、`F`（单标志位读写）；`G` 无显式 bp 时并入 `P` 断点。诊断复用 `DB004`/`DB005`，`W` 仍落汇编镜像，指令白名单与 `tatum` 批处理零变化 | Accepted | `src/exec.{c,h}` / `src/dbg.c` / `docs/reference/tatum-dbg.md` / `docs/design-execution-engine.md` |
+| ADR-0114 | `tatum-dbg` 条件断点与只写观察点（TC-162，**2026-11-29 用户批准完整方案**）：新增 `C <addr> <expr>`（单比较条件断点）与 `M [addr\|-addr\|*]`（指令边界快照的只写观察点），全部在 `src/dbg.c` 层实现、`exec.{h,c}` 零改动；读观察点/复合表达式另案，诊断复用 `DB004` | Accepted | `src/dbg.c` / `tests/unit_tests_dbg.py` / `docs/reference/tatum-dbg.md` / `docs/design-execution-engine.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
