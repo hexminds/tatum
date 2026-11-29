@@ -53,3 +53,31 @@ __pycache__/
 /latex-templates/*.synctex.gz
 /latex-templates/*.bbl
 /latex-templates/*.blg
+
+# IDE / 编辑器与虚拟环境（本机配置，不入库）
+.vs/
+.vscode/*
+!.vscode/settings.json
+.venv/
+venv/
+
+# 本机输出与临时目录
+out/
+log/
+tmp/
+
+# CLion / CMake 本机配置
+cmake-build-*/
+CMakeUserPresets.json
+
+# macOS Finder 元数据
+.DS_Store
+
+# 通用日志（任意层级；上面 docs/ 与 latex-templates/ 下的 *.log 精确规则保留）
+*.log
+
+# boot64 示例的构建产物（由 examples/boot64/build.py 生成）
+/examples/boot64/stage1.bin
+/examples/boot64/stage2.bin
+/examples/boot64/boot64.img
+/examples/boot64/serial.out

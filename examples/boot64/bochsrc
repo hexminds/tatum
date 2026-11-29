@@ -1,0 +1,24 @@
+# tatum boot64 — bochs 3.1 配置
+# 用法：bochs -q -f bochsrc   或   python run_bochs.py
+# BIOS 路径按本机安装位置（C:/Program Files/Bochs-3.1）；换机器改这两行。
+
+megs: 32
+
+romimage: file="C:/Program Files/Bochs-3.1/BIOS-bochs-latest"
+vgaromimage: file="C:/Program Files/Bochs-3.1/VGABIOS-lgpl-latest.bin"
+
+# 从 1.44 MiB 软盘引导
+boot: floppy
+floppy_bootsig_check: disabled=0
+floppya: 1_44="boot64.img", status=inserted
+
+# 引导程序往 0xE9 写阶段标记 S/2/P/L/H；port_e9_hack 把它输出到终端
+port_e9_hack: enabled=1
+
+# 串口 0x3F8 亦保留（备用调试通道）
+com1: enabled=1, mode=file, dev="serial.out"
+
+
+log: bochs.log
+display_library: win32
+mouse: enabled=0
