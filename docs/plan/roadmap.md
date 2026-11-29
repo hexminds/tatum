@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.100
+version: 0.101
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -600,7 +600,9 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   （`nasm` 与 `tatum --syntax nasm`），产出「NASM 接受而 tatum 拒绝」
   的候选清单与三类计数；`tools/audit_insn_coverage.py` 可 `--check`
   复核，报告落 `comparison/`。只读产出，不补指令、不改三判据；补码
-  须另开 ADR/TC 并逐条定判据。
+  须另开 ADR/TC 并逐条定判据。**首批补码 TC-164 / ADR-0116 已落地**：
+  20 个 SSE 谓词比较别名（`cmp<cc>{ps,pd,ss,sd}`）在源码层注入 imm8
+  后复用基础指令编码，判据是与 NASM 3.02 逐字节相同。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

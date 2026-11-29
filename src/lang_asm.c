@@ -4500,6 +4500,40 @@ static const StrInsnDef *string_lookup(const char *mn) {
     return NULL;
 }
 
+/* TC-164 / ADR-0116：SSE 谓词比较别名。imm8 按 NASM 3.02 实测取值
+ * （eq=0、lt=1、le=2、unord=3、ord=7），基础指令的编码与 CPU 门控
+ * 原样复用，不在 insns.dat 增加隐含立即数规格。 */
+typedef struct {
+    const char *mn;
+    const char *base;
+    int         imm;
+} CmpPredDef;
+
+static const CmpPredDef CMP_PREDS[] = {
+    {"cmpeqps", "cmpps", 0}, {"cmpeqpd", "cmppd", 0},
+    {"cmpeqss", "cmpss", 0}, {"cmpeqsd", "cmpsd", 0},
+    {"cmpltps", "cmpps", 1}, {"cmpltpd", "cmppd", 1},
+    {"cmpltss", "cmpss", 1}, {"cmpltsd", "cmpsd", 1},
+    {"cmpleps", "cmpps", 2}, {"cmplepd", "cmppd", 2},
+    {"cmpless", "cmpss", 2}, {"cmplesd", "cmpsd", 2},
+    {"cmpunordps", "cmpps", 3}, {"cmpunordpd", "cmppd", 3},
+    {"cmpunordss", "cmpss", 3}, {"cmpunordsd", "cmpsd", 3},
+    {"cmpordps", "cmpps", 7}, {"cmpordpd", "cmppd", 7},
+    {"cmpordss", "cmpss", 7}, {"cmpordsd", "cmpsd", 7},
+};
+
+static const CmpPredDef *cmp_pred_lookup(const char *mn) {
+    if (!mn) {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof CMP_PREDS / sizeof CMP_PREDS[0]; i++) {
+        if (strcasecmp(CMP_PREDS[i].mn, mn) == 0) {
+            return &CMP_PREDS[i];
+        }
+    }
+    return NULL;
+}
+
 /* 只读名字判定（ADR-0103 D6）：显示层（配色分类器）复用这里的表，
  * 不再维护第二份寄存器/助记符名单。两个查找都忽略大小写，与汇编器
  * 的接受口径一致；不检查 CPU 能力，也不产生诊断。 */
@@ -4511,7 +4545,8 @@ bool lang_is_mnemonic(const char *name) {
     if (name == NULL || name[0] == '\0') {
         return false;
     }
-    return insn_db_lookup(name) != NULL || string_lookup(name) != NULL;
+    return insn_db_lookup(name) != NULL || string_lookup(name) != NULL ||
+           cmp_pred_lookup(name) != NULL;
 }
 
 static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
@@ -7795,6 +7830,36 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     if (str && (ol->n == 0 || (strcasecmp(mn, "movsd") != 0 &&
                                strcasecmp(mn, "cmpsd") != 0))) {
         return enc_string(a, ol, str, b, line, col);
+    }
+
+    /* SSE 谓词别名：把隐含 imm8 注入操作数表后走基础指令的通用编码。
+     * 注入的操作数留在 ol 里，随语句正常释放；诊断用别名原文。 */
+    const CmpPredDef *cp = cmp_pred_lookup(mn);
+    if (cp) {
+        if (!expect_nops(a, mn, ol->n, 2, line, col)) {
+            return false;
+        }
+        const InsnDef *base = insn_db_lookup(cp->base);
+        if (!base) {
+            diag_error_c_at("AS121", a->file, line, col,
+                            "unsupported instruction '%s'", mn);
+            return false;
+        }
+        static const char *const imm_text[] =
+            {"0", "1", "2", "3", "4", "5", "6", "7"};
+        LangExpr *e = (LangExpr *)xmalloc(sizeof *e);
+        memset(e, 0, sizeof *e);
+        e->kind = LANG_EXPR_NUMBER;
+        e->line = line;
+        e->col = col;
+        e->u.text = imm_text[cp->imm & 7]; /* 借用静态串，lang_expr_free 不释放 */
+        Operand *op = &ol->ops[ol->n++];
+        memset(op, 0, sizeof *op);
+        op->kind = OP_IMM;
+        op->imm = e;
+        op->line = line;
+        op->col = col;
+        return enc_insn_db(a, base, ol, b, line, col);
     }
 
     /* 已迁移至模式数据库（tools/insns.dat）的指令由通用引擎编码；

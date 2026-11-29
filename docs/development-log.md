@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.241
+version: 0.242
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10062,3 +10062,26 @@ TDD 开工。
 frontmatter，改为由脚本自身生成归档 frontmatter 后重生成。现行三判据
 与 CTest 未改；候选只表示「NASM 手册列出、本机 NASM 接受、tatum 拒绝」，
 不是缺陷判定，补码须另开 ADR/TC 并逐条定判据。
+
+
+### 2026-11-30 P19 首批补码：SSE 谓词比较别名（TC-164 / ADR-0116）
+
+用户经选项卡片选定「从 520 候选里挑一批补码」，并在方案卡片上批准
+完整方案（2026-11-30T00:33:01+08:00）：先补 20 个
+`cmp<cc>{ps,pd,ss,sd}` 别名，`movsx`/`movzx` 因 CBW/CWDE 短形式择优
+另案，350 个 VEX/EVEX 新指令另案。
+
+只读探针证实这 20 个别名在 `bits 16/32/64` 下与 tatum 的
+`cmpps/pd/ss/sd + imm8` 逐字节相同（60/60），imm8 映射为
+`eq=0/lt=1/le=2/unord=3/ord=7`。红阶段先把 20 条加入既有
+`nasm_syntax_matrix.py` 的 `CASES`（矩阵 117→137，`same` 95→95、
+不符 20），另加 4 组单测；绿阶段在 `src/lang_asm.c` 新增静态
+`CmpPredDef` 表，于 `dispatch_insn()` 的既有分派点注入 imm8 后走
+`enc_insn_db()`，`insns.dat`/生成器/反汇编零改动。注入的操作数留在
+`ol` 内随语句正常释放，诊断用别名原文，`lang_is_mnemonic()` 同步
+识别新名字。
+
+绿阶段矩阵 137 条不符 0、`same` 95→115，`test_lang_asm` 通过；
+指令表与既有 golden 产物字节零变化。ADR D5 的细化：CPU 门控诊断
+由基础指令产生（显示基础助记符），别名入口自身的操作数个数错误
+保留别名原文。

@@ -2242,6 +2242,28 @@ static void run_tests(void) {
         const unsigned char w[] = {0xF2, 0x0F, 0xC2, 0xC1, 0x03};
         asm_ok("cmpsd xmm0, xmm1, 3\n", w, sizeof w);
     }
+    /* TC-164 / ADR-0116：SSE 谓词比较别名走源码层别名入口。 */
+    {
+        const unsigned char w[] = {0x0F, 0xC2, 0xC1, 0x00};
+        asm_ok("bits 16\ncmpeqps xmm0, xmm1\n", w, sizeof w);
+        asm_ok("bits 32\ncmpeqps xmm0, xmm1\n", w, sizeof w);
+        asm_ok("bits 64\ncmpeqps xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xC2, 0xC1, 0x07};
+        asm_ok("cmpordpd xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        asm_fail("cmpeqps xmm0\n");
+        asm_fail("cmpeqps xmm0, xmm1, 0\n");
+        asm_fail("cpu 8086\ncmpeqps xmm0, xmm1\n");
+        asm_fail("cmeqps xmm0, xmm1\n");
+    }
+    {
+        CHECK(lang_is_mnemonic("cmpeqps"));
+        CHECK(lang_is_mnemonic("cmpordsd"));
+        CHECK(!lang_is_mnemonic("cmeqps"));
+    }
     {
         const unsigned char w[] = {0x0F, 0xC6, 0xC1, 0x1B};
         asm_ok("shufps xmm0, xmm1, 0x1B\n", w, sizeof w);

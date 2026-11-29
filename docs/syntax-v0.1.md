@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.10
+version: 1.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -1433,6 +1433,12 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `cvtps2pd`/`cvtpd2ps`/`cvtdq2ps`/`cvtps2dq`/`cvttps2dq`/
   `cvtdq2pd`/`cvtpd2dq`/`cvttpd2dq`。内存操作数的浮点/整数宽度由
   助记符或显式宽度前缀决定。
+- 谓词比较别名（TC-164 / ADR-0116）：`cmp<cc>{ps,pd,ss,sd}`，
+  `cc ∈ {eq, lt, le, unord, ord}`，等价于对应的
+  `cmpps`/`cmppd`/`cmpss`/`cmpsd` 加 imm8，取值依次为
+  `eq=0`、`lt=1`、`le=2`、`unord=3`、`ord=7`；例如
+  `cmpeqps xmm0, xmm1` 编 `0F C2 C1 00`。别名只在源码层接受，
+  反汇编仍输出基础助记符与 imm8；CPU 门控与基础指令相同（SSE/SSE2）。
 - 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、
   `movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、
   `paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/

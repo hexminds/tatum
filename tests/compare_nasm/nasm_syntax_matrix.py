@@ -177,6 +177,27 @@ CASES = [
     ('vex-omitted-nds', 'bits 32\nvpalignr xmm0, xmm1, 4\n'),
     # 整型数据伪指令里的浮点字面量按该宽度的浮点格式写位模式
     ('dd-float-bulk', 'bits 32\ntimes 2 dd 1.847759065022573512256366\n'),
+    # TC-164 / ADR-0116：SSE 谓词比较别名，与基础指令 + imm8 逐字节相同。
+    ('cmp-pred-eqps', 'bits 64\ncmpeqps xmm0, xmm1\n'),
+    ('cmp-pred-eqpd', 'bits 64\ncmpeqpd xmm0, xmm1\n'),
+    ('cmp-pred-eqss', 'bits 64\ncmpeqss xmm0, xmm1\n'),
+    ('cmp-pred-eqsd', 'bits 64\ncmpeqsd xmm0, xmm1\n'),
+    ('cmp-pred-ltps', 'bits 64\ncmpltps xmm0, xmm1\n'),
+    ('cmp-pred-ltpd', 'bits 64\ncmpltpd xmm0, xmm1\n'),
+    ('cmp-pred-ltss', 'bits 64\ncmpltss xmm0, xmm1\n'),
+    ('cmp-pred-ltsd', 'bits 64\ncmpltsd xmm0, xmm1\n'),
+    ('cmp-pred-leps', 'bits 64\ncmpleps xmm0, xmm1\n'),
+    ('cmp-pred-lepd', 'bits 64\ncmplepd xmm0, xmm1\n'),
+    ('cmp-pred-less', 'bits 64\ncmpless xmm0, xmm1\n'),
+    ('cmp-pred-lesd', 'bits 64\ncmplesd xmm0, xmm1\n'),
+    ('cmp-pred-unordps', 'bits 64\ncmpunordps xmm0, xmm1\n'),
+    ('cmp-pred-unordpd', 'bits 64\ncmpunordpd xmm0, xmm1\n'),
+    ('cmp-pred-unordss', 'bits 64\ncmpunordss xmm0, xmm1\n'),
+    ('cmp-pred-unordsd', 'bits 64\ncmpunordsd xmm0, xmm1\n'),
+    ('cmp-pred-ordps', 'bits 64\ncmpordps xmm0, xmm1\n'),
+    ('cmp-pred-ordpd', 'bits 64\ncmpordpd xmm0, xmm1\n'),
+    ('cmp-pred-ordss', 'bits 64\ncmpordss xmm0, xmm1\n'),
+    ('cmp-pred-ordsd', 'bits 64\ncmpordsd xmm0, xmm1\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
