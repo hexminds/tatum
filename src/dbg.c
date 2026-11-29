@@ -67,6 +67,9 @@ typedef struct {
     /* 离线执行状态（ADR-0112 / TC-159）：镜像采纳时重置，R/T 命令访问。 */
     ExecCpu    cpu;
     uint8_t    mem[EXEC_MEM_SIZE];
+    /* 持久断点（ADR-0113 / TC-161）：会话属性，A/B/O 重装配时保留。 */
+    uint64_t   bp[DBG_MAX_BREAKPOINTS];
+    int        nbp;
 } Dbg;
 
 /* ================================================================
@@ -448,6 +451,7 @@ static void cmd_dump(Dbg *d, const char *args) {
     char     second[64];
     uint64_t start = d->org;
     uint64_t len = (uint64_t)d->image.len;
+    bool     explicit_addr = 0;
 
     first[0] = '\0';
     second[0] = '\0';
@@ -457,6 +461,7 @@ static void cmd_dump(Dbg *d, const char *args) {
                          "invalid address '%s' (hexadecimal expected)", first);
             return;
         }
+        explicit_addr = 1;
     }
     if (second[0] != '\0') {
         if (!parse_hex(second, &len)) {
@@ -466,17 +471,30 @@ static void cmd_dump(Dbg *d, const char *args) {
         }
     }
 
-    if (start < d->org || start - d->org > (uint64_t)d->image.len) {
-        diag_error_c("DB005", NULL, 0, "address 0x%llX is outside the image",
-                     (unsigned long long)start);
-        return;
+    /* ADR-0113：D 改为转储执行内存 d->mem。缺省区间仍是 org..org+image.len
+     * （未执行过时与旧版逐字节相同）；显式地址放宽到整个 64 KiB 镜像，
+     * 这样 E 写入或 T/G 执行改写的任意地址都可见。 */
+    if (explicit_addr) {
+        if (start >= EXEC_MEM_SIZE) {
+            diag_error_c("DB005", NULL, 0, "address 0x%llX is outside the image",
+                         (unsigned long long)start);
+            return;
+        }
+    } else {
+        if (start < d->org || start - d->org > (uint64_t)d->image.len) {
+            diag_error_c("DB005", NULL, 0, "address 0x%llX is outside the image",
+                         (unsigned long long)start);
+            return;
+        }
     }
-    size_t off = (size_t)(start - d->org);
-    if (len > (uint64_t)d->image.len - off) {
-        len = (uint64_t)d->image.len - off;
+    size_t off = (size_t)start;
+    uint64_t avail = explicit_addr ? (uint64_t)EXEC_MEM_SIZE - off
+                                   : (uint64_t)d->image.len - (start - d->org);
+    if (len > avail) {
+        len = avail;
     }
 
-    const unsigned char *data = (const unsigned char *)d->image.data;
+    const unsigned char *data = (const unsigned char *)d->mem;
     for (size_t at = 0; at < (size_t)len; at += DBG_DUMP_PER_ROW) {
         size_t n = (size_t)len - at;
         if (n > DBG_DUMP_PER_ROW) {
@@ -763,6 +781,210 @@ static void cmd_step(Dbg *d, const char *args) {
     }
 }
 
+/* ---- 调试命令集（ADR-0113 / TC-161） ---------------------------- */
+
+/* 标志位名字到 EXEC_F_* 位号；只认 9 个 architectural 标志。 */
+static int flag_bit(const char *name) {
+    static const struct { const char *name; int bit; } table[] = {
+        {"CF", EXEC_F_CF}, {"PF", EXEC_F_PF}, {"AF", EXEC_F_AF},
+        {"ZF", EXEC_F_ZF}, {"SF", EXEC_F_SF}, {"TF", EXEC_F_TF},
+        {"IF", EXEC_F_IF}, {"DF", EXEC_F_DF}, {"OF", EXEC_F_OF},
+    };
+    char upper[8];
+    size_t n = 0;
+
+    while (*name && n < sizeof upper - 1) {
+        upper[n++] = (char)toupper((unsigned char)*name++);
+    }
+    upper[n] = '\0';
+    for (size_t i = 0; i < sizeof table / sizeof table[0]; i++) {
+        if (strcmp(upper, table[i].name) == 0) {
+            return table[i].bit;
+        }
+    }
+    return -1;
+}
+
+/* E addr byte [byte ...]：写执行内存（十六进制）；非法输入报 DB004。 */
+static void cmd_mem_edit(Dbg *d, const char *args) {
+    uint64_t addr = 0;
+    uint8_t  values[64];
+    size_t   nv = 0;
+    const char *p = args;
+    char     tok[32];
+
+    if (sscanf(p, "%31s", tok) != 1 || !parse_hex(tok, &addr)) {
+        diag_error_c("DB004", NULL, 0, "invalid address '%s'", tok);
+        return;
+    }
+    if (addr >= EXEC_MEM_SIZE) {
+        diag_error_c("DB005", NULL, 0, "address 0x%llX is outside the image",
+                     (unsigned long long)addr);
+        return;
+    }
+    p += strlen(tok);
+
+    /* 先把所有字节解析到局部数组，全部合法后才写——失败零副作用。 */
+    while (*p && nv < sizeof values) {
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        if (!*p) {
+            break;
+        }
+        size_t n = 0;
+        while (*p && *p != ' ' && *p != '\t' && n < sizeof tok - 1) {
+            tok[n++] = *p++;
+        }
+        tok[n] = '\0';
+        uint64_t v = 0;
+        if (!parse_hex(tok, &v) || v > 0xFFu) {
+            diag_error_c("DB004", NULL, 0, "invalid byte '%s'", tok);
+            return;
+        }
+        values[nv++] = (uint8_t)v;
+    }
+    if (nv == 0) {
+        diag_error_c("DB004", NULL, 0, "E requires at least one byte");
+        return;
+    }
+    for (size_t i = 0; i < nv; i++) {
+        exec_mem_set(&d->cpu, (uint16_t)(addr + i), values[i]);
+    }
+}
+
+/* P [addr | -addr | *]：持久断点的列出/添加/删除/清空。 */
+static void cmd_breakpoint(Dbg *d, const char *args) {
+    char tok[32];
+
+    while (*args == ' ' || *args == '\t') {
+        args++;
+    }
+    if (*args == '\0') {
+        if (d->nbp == 0) {
+            puts("breakpoints: (none)");
+            return;
+        }
+        fputs("breakpoints:", stdout);
+        for (int i = 0; i < d->nbp; i++) {
+            printf(" %04llX", (unsigned long long)d->bp[i]);
+        }
+        fputc('\n', stdout);
+        return;
+    }
+    if (sscanf(args, "%31s", tok) != 1) {
+        diag_error_c("DB004", NULL, 0, "invalid breakpoint argument");
+        return;
+    }
+    if (strcmp(tok, "*") == 0) {
+        d->nbp = 0;
+        puts("breakpoints cleared");
+        return;
+    }
+
+    int remove = 0;
+    const char *num = tok;
+    if (*num == '-') {
+        remove = 1;
+        num++;
+    }
+    uint64_t addr = 0;
+    if (!parse_hex(num, &addr)) {
+        diag_error_c("DB004", NULL, 0, "invalid breakpoint '%s'", tok);
+        return;
+    }
+    if (remove) {
+        int found = -1;
+        for (int i = 0; i < d->nbp; i++) {
+            if (d->bp[i] == addr) {
+                found = i;
+                break;
+            }
+        }
+        if (found < 0) {
+            diag_error_c("DB004", NULL, 0,
+                         "breakpoint 0x%llX is not set",
+                         (unsigned long long)addr);
+            return;
+        }
+        for (int i = found; i + 1 < d->nbp; i++) {
+            d->bp[i] = d->bp[i + 1];
+        }
+        d->nbp--;
+        printf("breakpoint removed: %04llX\n", (unsigned long long)addr);
+        return;
+    }
+    for (int i = 0; i < d->nbp; i++) {
+        if (d->bp[i] == addr) {
+            printf("breakpoint added: %04llX\n", (unsigned long long)addr);
+            return; /* 重复添加幂等 */
+        }
+    }
+    if (d->nbp >= DBG_MAX_BREAKPOINTS) {
+        diag_error_c("DB004", NULL, 0, "too many breakpoints (max %d)",
+                     DBG_MAX_BREAKPOINTS);
+        return;
+    }
+    d->bp[d->nbp++] = addr;
+    printf("breakpoint added: %04llX\n", (unsigned long long)addr);
+}
+
+/* F [flag[=0|1]]：符号列出或置位/清零单个标志位。 */
+static void cmd_flags(Dbg *d, const char *args) {
+    static const int order[] = {EXEC_F_CF, EXEC_F_PF, EXEC_F_AF, EXEC_F_ZF,
+                                EXEC_F_SF, EXEC_F_TF, EXEC_F_IF, EXEC_F_DF,
+                                EXEC_F_OF};
+    static const char *const names[] = {"CF", "PF", "AF", "ZF", "SF",
+                                        "TF", "IF", "DF", "OF"};
+    char name[16];
+    char *eq;
+    size_t n = 0;
+
+    while (*args == ' ' || *args == '\t') {
+        args++;
+    }
+    if (*args == '\0') {
+        for (size_t i = 0; i < sizeof order / sizeof order[0]; i++) {
+            if (i) {
+                fputc(' ', stdout);
+            }
+            printf("%s=%d", names[i], exec_flag_get(&d->cpu, order[i]));
+        }
+        fputc('\n', stdout);
+        return;
+    }
+    while (*args && *args != '=' && n < sizeof name - 1) {
+        name[n++] = *args++;
+    }
+    name[n] = '\0';
+    int bit = flag_bit(name);
+    if (bit < 0) {
+        diag_error_c("DB004", NULL, 0, "invalid flag '%s'", name);
+        return;
+    }
+    eq = strchr(args, '=');
+    if (!eq) {
+        for (size_t i = 0; i < sizeof order / sizeof order[0]; i++) {
+            if (order[i] == bit) {
+                printf("%s=%d\n", names[i], exec_flag_get(&d->cpu, bit));
+                return;
+            }
+        }
+        return;
+    }
+    if (eq[1] != '0' && eq[1] != '1') {
+        diag_error_c("DB004", NULL, 0, "invalid flag value '%s'", eq + 1);
+        return;
+    }
+    exec_flag_set(&d->cpu, bit, eq[1] == '1');
+    for (size_t i = 0; i < sizeof order / sizeof order[0]; i++) {
+        if (order[i] == bit) {
+            printf("%s=%c\n", names[i], eq[1]);
+            return;
+        }
+    }
+}
+
 /* G [addr [bp ...]]：连续执行到 HLT / 断点 / 步数上限。 */
 static void cmd_go(Dbg *d, const char *args) {
     uint64_t bp[DBG_MAX_BREAKPOINTS];
@@ -801,6 +1023,26 @@ static void cmd_go(Dbg *d, const char *args) {
                 return;
             }
             bp[nbp++] = v;
+        }
+    }
+
+    /* ADR-0113：本次运行合并显式 bp 与持久 bp（去重），不写回持久表。 */
+    for (int i = 0; i < d->nbp; i++) {
+        int dup = 0;
+        for (int j = 0; j < nbp; j++) {
+            if (bp[j] == d->bp[i]) {
+                dup = 1;
+                break;
+            }
+        }
+        if (!dup) {
+            if (nbp >= DBG_MAX_BREAKPOINTS) {
+                diag_error_c("DB004", NULL, 0,
+                             "too many breakpoints (max %d)",
+                             DBG_MAX_BREAKPOINTS);
+                return;
+            }
+            bp[nbp++] = d->bp[i];
         }
     }
 
@@ -901,8 +1143,14 @@ static void print_commands(const Dbg *d) {
     put_cmd_row(d, "R [reg[=value]]",
                 "show registers or read/write one (hexadecimal)");
     put_cmd_row(d, "T [n]", "single-step n instructions (default: 1)");
+    put_cmd_row(d, "E addr byte [byte ...]",
+                "write bytes to execution memory (hexadecimal)");
+    put_cmd_row(d, "P [addr | -addr | *]",
+                "list / add / remove / clear persistent breakpoints");
+    put_cmd_row(d, "F [flag[=0|1]]",
+                "show flags or set one flag (0/1)");
     put_cmd_row(d, "G [addr [bp ...]]",
-                "run until HLT or breakpoint (max 8 breakpoints)");
+                "run until HLT or breakpoint (includes persistent ones)");
     put_cmd_row(d, "Q", "quit");
     put_cmd_row(d, "?", "this help");
     fputs("\nNote: in A mode use // or /* */ for comments; ';' ends a statement "
@@ -1114,6 +1362,15 @@ static void cmd_loop(Dbg *d) {
             break;
         case 't':
             cmd_step(d, args);
+            break;
+        case 'e':
+            cmd_mem_edit(d, args);
+            break;
+        case 'p':
+            cmd_breakpoint(d, args);
+            break;
+        case 'f':
+            cmd_flags(d, args);
             break;
         case 'g':
             cmd_go(d, args);

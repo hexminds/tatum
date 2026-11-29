@@ -65,6 +65,14 @@ ExecResult exec_step(ExecCpu *cpu);
 /* 诊断文案（DB012 的细分原因）。 */
 const char *exec_result_message(ExecResult r);
 
+/* 调试命令集的薄访问函数（ADR-0113 / TC-161）。
+ * 内存地址按 16 位镜像内偏移读取（0..0xFFFF）；越界返回 0 且不写入。
+ * 标志位操作的 bit 取 EXEC_F_*；value 非 0 即置位。两者都不改动 IP 与其它状态。 */
+uint8_t exec_mem_get(const ExecCpu *cpu, uint16_t addr);
+void    exec_mem_set(ExecCpu *cpu, uint16_t addr, uint8_t value);
+int     exec_flag_get(const ExecCpu *cpu, int bit);
+void    exec_flag_set(ExecCpu *cpu, int bit, int value);
+
 /* 寄存器名访问（大小写不敏感；AH/CH/DH/BH 用 high=1，R8D/R8W 亦可）。
  * exec_reg_index 返回 EXEC_* 索引，未知名返回 -1。 */
 int exec_reg_index(const char *name);

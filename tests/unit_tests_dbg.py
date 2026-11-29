@@ -245,8 +245,12 @@ def dump_range() -> None:
 
 @case
 def dump_out_of_range() -> None:
-    """D 的地址落在镜像外时报错，会话不退出。"""
-    proc = run("a\nnop\n\nd 500\nq\n")
+    """D 的地址超出 64 KiB 执行镜像时报错，会话不退出。
+
+    ADR-0113：显式地址放宽到整个 64 KiB（原来只到 org+image.len），
+    因此用 0x10000 而不是 0x500 验证真正的越界。
+    """
+    proc = run("a\nnop\n\nd 10000\nq\n")
     expect_rc(proc, 0)
     expect_stderr_has(proc, "outside the image")
 
@@ -426,13 +430,14 @@ def tool_diagnostics_carry_codes() -> None:
     也钉住了 ADR-0058 D6 的「工具级不走 `<dbg>:<序号>:` 形态」。
     """
     long_line = "a" + "x" * 1100
-    proc = run(f"x\nd zz\nd 500\n{long_line}\nq\n")
+    # ADR-0113 起 D 的显式地址放宽到整个 64 KiB，越界地址用 0x10000。
+    proc = run(f"x\nd zz\nd 10000\n{long_line}\nq\n")
     expect_rc(proc, 0)
     expect_stderr_has(
         proc,
         "tatum-dbg: error[DB008]: unknown command 'x'",
         "tatum-dbg: error[DB004]: invalid address 'zz'",
-        "tatum-dbg: error[DB005]: address 0x500 is outside the image",
+        "tatum-dbg: error[DB005]: address 0x10000 is outside the image",
         "tatum-dbg: error[DB001]: input line too long",
     )
     if "<dbg>:1:" in proc.stderr:
@@ -752,6 +757,98 @@ def go_rejects_bad_breakpoint() -> None:
     expect_rc(proc, 0)
     expect_stderr_has(proc, "[DB004]")
     assert body_lines(proc) == ["IP=0100"], body_lines(proc)
+
+
+# ---------------------------------------------------------------- 调试命令集（ADR-0113 / TC-161）
+@case
+def mem_edit_changes_dump() -> None:
+    """E 写执行内存后 D 看到新字节（D 与 T/G 同一份数据源）。"""
+    proc = run("e 100 90 f4\nd 100 2\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [drow(0x100, [0x90, 0xF4])])
+
+
+@case
+def dump_reflects_executed_store() -> None:
+    """T 执行 push 改写栈内存后，D 在栈地址看到写入值。"""
+    # mov ax,0x1234; push ax; hlt —— SP: FFFE→FFFC，写 [FFFC]=34 12（小端）
+    proc = run("a\nmov ax, 0x1234\npush ax\nhlt\n\nt 2\nd fffc 2\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert any(l == drow(0xFFFC, [0x34, 0x12]) for l in lines), lines
+
+
+@case
+def mem_edit_rejects_bad_args() -> None:
+    """E 的地址/字节非法报 DB004，地址越界报 DB005，状态不变。"""
+    proc = run("e zz 90\ne 100 zz\ne 10000 90\nd 100 1\nq\n")
+    expect_rc(proc, 0)
+    assert proc.stderr.count("[DB004]") == 2, proc.stderr
+    assert proc.stderr.count("[DB005]") == 1, proc.stderr
+    assert body_lines(proc) == [drow(0x100, [0x00])], body_lines(proc)
+
+
+@case
+def persistent_breakpoint_lists_and_clears() -> None:
+    """P 无参列出、带地址添加、-addr 删除、* 清空。"""
+    proc = run("p\np 103\np 105\np\np -103\np\np *\np\nq\n")
+    expect_rc(proc, 0)
+    expect_lines(proc, [
+        "breakpoints: (none)",
+        "breakpoint added: 0103",
+        "breakpoint added: 0105",
+        "breakpoints: 0103 0105",
+        "breakpoint removed: 0103",
+        "breakpoints: 0105",
+        "breakpoints cleared",
+        "breakpoints: (none)",
+    ])
+
+
+@case
+def persistent_breakpoint_survives_assemble_and_go() -> None:
+    """P 断点在 A 重新装配后保留；G 无参时并入持久断点。"""
+    # 两次 A 装配相同代码，断点 0103 在重装配后仍落在 mov bx 上。
+    code = "a\nmov ax, 1\nmov bx, 2\nhlt\n\n"
+    proc = run(code + "p 103\n" + code + "g\nr ip\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert any(l == "breakpoint at 0103" for l in lines), lines
+    assert lines[-1] == "IP=0103", lines
+
+
+@case
+def persistent_breakpoint_rejects_bad_args() -> None:
+    """P 的非法地址与超过 8 个断点报 DB004。"""
+    proc = run("p zz\n" + "".join(f"p {i}\n" for i in range(1, 10)) + "q\n")
+    expect_rc(proc, 0)
+    assert proc.stderr.count("[DB004]") == 2, proc.stderr
+
+
+@case
+def flags_view_and_set() -> None:
+    """F 无参符号列出 9 个标志位；F flag=0/1 置位/清零。"""
+    proc = run("f\nf zf=1\nf\nf zf=0\nf cf=1\nf\nq\n")
+    expect_rc(proc, 0)
+    lines = body_lines(proc)
+    assert lines[0] == ("CF=0 PF=0 AF=0 ZF=0 SF=0 "
+                        "TF=0 IF=0 DF=0 OF=0"), lines
+    assert lines[1] == "ZF=1", lines
+    assert "ZF=1" in lines[2] and "CF=0" in lines[2], lines
+    assert lines[3] == "ZF=0", lines
+    assert lines[4] == "CF=1", lines
+    assert "CF=1" in lines[5] and "ZF=0" in lines[5], lines
+
+
+@case
+def flags_rejects_bad_args() -> None:
+    """F 的非法标志名与非法值报 DB004，状态不变。"""
+    proc = run("f nope=1\nf zf=2\nf\nq\n")
+    expect_rc(proc, 0)
+    assert proc.stderr.count("[DB004]") == 2, proc.stderr
+    assert body_lines(proc)[-1] == (
+        "CF=0 PF=0 AF=0 ZF=0 SF=0 TF=0 IF=0 DF=0 OF=0"
+    ), body_lines(proc)
 
 
 # ---------------------------------------------------------------- 主流程

@@ -1088,6 +1088,42 @@ const char *exec_result_message(ExecResult r) {
     }
 }
 
+/* 调试命令集的薄访问函数（ADR-0113 / TC-161）。 */
+uint8_t exec_mem_get(const ExecCpu *cpu, uint16_t addr) {
+    if (!cpu || !cpu->mem) {
+        return 0;
+    }
+    return cpu->mem[addr];
+}
+
+void exec_mem_set(ExecCpu *cpu, uint16_t addr, uint8_t value) {
+    if (!cpu || !cpu->mem) {
+        return;
+    }
+    cpu->mem[addr] = value;
+}
+
+int exec_flag_get(const ExecCpu *cpu, int bit) {
+    if (!cpu || bit < 0 || bit > 15) {
+        return 0;
+    }
+    return (cpu->flags >> bit) & 1u;
+}
+
+void exec_flag_set(ExecCpu *cpu, int bit, int value) {
+    uint16_t mask;
+
+    if (!cpu || bit < 0 || bit > 15) {
+        return;
+    }
+    mask = (uint16_t)(1u << bit);
+    if (value) {
+        cpu->flags = (uint16_t)(cpu->flags | mask);
+    } else {
+        cpu->flags = (uint16_t)(cpu->flags & (uint16_t)~mask);
+    }
+}
+
 int exec_reg_index(const char *name) {
     static const char *gpr[] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di"};
     char buf[8];

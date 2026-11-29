@@ -249,6 +249,30 @@ static void register_accessors(void) {
     CHECK_STR(exec_reg_name(0, 16, 1), "AH");
 }
 
+/* --- 调试命令集访问函数（ADR-0113 / TC-161） -------------------- */
+static void memory_and_flag_accessors(void) {
+    ExecCpu before;
+
+    setup(0x100, NULL, 0);
+    before = g_cpu;
+    CHECK(exec_mem_get(&g_cpu, 0x1234) == 0x00);
+    exec_mem_set(&g_cpu, 0x1234, 0xAB);
+    CHECK(exec_mem_get(&g_cpu, 0x1234) == 0xAB);
+    CHECK(exec_mem_get(&g_cpu, 0x1235) == 0x00);
+    /* 内存写入不影响 IP/FLAGS/寄存器。 */
+    CHECK(g_cpu.ip == before.ip);
+    CHECK(g_cpu.flags == before.flags);
+    CHECK(memcmp(g_cpu.gpr, before.gpr, sizeof g_cpu.gpr) == 0);
+
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 0);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 1);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_ZF) == 1);
+    CHECK((g_cpu.flags & fl(EXEC_F_CF)) == 0);
+    CHECK(exec_flag_get(&g_cpu, EXEC_F_CF) == 0);
+    exec_flag_set(&g_cpu, EXEC_F_ZF, 0);
+    CHECK(g_cpu.flags == before.flags);
+}
+
 /* --- 32/64 位扩展（TC-160） ------------------------------------- */
 
 static void exec32_mov_add_flags(void) {
@@ -396,6 +420,7 @@ static void run_tests(void) {
     exec64_imm32_sign_extend();
     exec64_stack_width();
     unsupported_prefix_keeps_state();
+    memory_and_flag_accessors();
 }
 
 TEST_MAIN()
