@@ -1,33 +1,43 @@
 # 参与 Tatum
 
-Tatum 是 **Hexminds Corporation 的专有软件**。本文件是外部合作者与内部
-开发者的最短入口；完整入门材料在 [`docs/onboarding/`](docs/onboarding/)。
+Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与内部
+开发者的最短入口；完整入门材料在 [`docs/onboarding/`](docs/onboarding/)，
+社区规则在 [`docs/community.md`](docs/community.md)。
 
 ## 1. 先读许可
 
 根目录 [`LICENSE`](LICENSE) 是唯一授权依据。默认只允许阅读与备份一份；
 不授予使用、复制、修改、分发、再许可或生产构建的权利。外部开发者若要
-克隆、构建、运行或提交，必须先取得版权持有人的**书面授权**。
+克隆、构建或运行，必须先取得版权持有人的**书面授权**。
 
-`LICENSE` §3 规定：主动提交的贡献按该文件条款处理，并授予版权持有人
-使用、修改、分发与再许可的权利。仓库当前没有公开的 CLA、DCO、Issue
-模板或 PR 流程；授权范围、分支与评审方式由双方书面约定。
+**当前不接收外部代码贡献**：不接受 PR、补丁、生成物、语料或二进制。
+仓库没有公开的 CLA、DCO 或 PR 流程；`LICENSE` §3 的贡献条款不构成
+接收代码的承诺。未来若开放代码贡献，会先更新本文件并明确书面授权/CLA
+方式；在那之前，请不要提交代码。
 
 **不要**提交你无权授权的代码、文档、语料、二进制、生成物、密钥或
-个人信息。安全问题不要公开披露，先私下联系版权持有人。
+个人信息。安全问题不要公开披露，按 [`SECURITY.md`](SECURITY.md) 私密
+报告。
 
-## 2. 外部合作者的最短路径
+## 2. 外部读者当前能做什么
 
-1. 通过 Hexminds Corporation 公布的联系方式申请授权，说明你想做什么、
-   涉及哪些文件、预计如何验证。
-2. 获得书面授权后，按约定获取仓库与分支；不要直接向 `master` 推送。
-3. 读 [`docs/onboarding/README.md`](docs/onboarding/README.md) 与
-   [`docs/onboarding/02-workflow.md`](docs/onboarding/02-workflow.md)。
-4. 按变更级别开任务卡；L2/L3 先有 `Accepted` ADR 与 `OWNER` 批准。
-5. 实现后跑验证矩阵，提交给约定评审人。
+欢迎：
 
-未获授权时，合法路径只有：阅读文档、在授权范围内提问、报告文档错别字
-（不附代码）。「GitHub 能 Fork」不等于许可允许贡献。
+- 报告可复现的 Bug（GitHub Issues）；
+- 报告文档错别字、失效链接、命令过期（GitHub Issues）；
+- 在 GitHub Discussions 提问、提设计想法、展示作品；
+- 在授权范围内阅读、评估与反馈。
+
+不接受：
+
+- 代码 PR、补丁、生成物、语料、二进制；
+- 要求维护者代为实现、代写测试或承诺路线图；
+- 在公开渠道披露未修复的安全漏洞或他人敏感信息。
+
+渠道与规则见 [`SUPPORT.md`](SUPPORT.md)、
+[`docs/community.md`](docs/community.md) 与
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。「GitHub 能 Fork」不等于
+许可允许贡献，也不等于项目接收外部代码。
 
 ## 3. 内部开发者
 
@@ -38,7 +48,7 @@ Tatum 是 **Hexminds Corporation 的专有软件**。本文件是外部合作者
 - 提交/推送授权只来自用户当次明确要求或已批准计划；不得 `--no-verify`，
   `master` 永不 `push --force`。
 
-## 4. 提交前检查
+## 4. 提交前检查（内部）
 
 - [ ] 改动在任务卡白名单内，`git diff` 无无关文件；
 - [ ] 红阶段失败原因正确，绿阶段通过；
@@ -70,6 +80,10 @@ Tatum 是 **Hexminds Corporation 的专有软件**。本文件是外部合作者
 
 | 想知道 | 读哪里 |
 | --- | --- |
+| 社区平台与规则 | [`docs/community.md`](docs/community.md) |
+| 获取帮助 | [`SUPPORT.md`](SUPPORT.md) |
+| 安全报告 | [`SECURITY.md`](SECURITY.md) |
+| 行为准则 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
 | 环境、构建、首次运行 | [`docs/onboarding/01-environment.md`](docs/onboarding/01-environment.md) |
 | 变更分级、任务卡、TDD、评审 | [`docs/onboarding/02-workflow.md`](docs/onboarding/02-workflow.md) |
 | 代码地图与流水线 | [`docs/onboarding/03-codebase-tour.md`](docs/onboarding/03-codebase-tour.md) |

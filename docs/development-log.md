@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.260
+version: 0.261
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10495,5 +10495,25 @@ GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，�
 
 验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
 --check`、`check_doc_links.py`、YAML 解析；不跑 CTest。
+
+### 2026-11-30 文档：社区说明文档（TC-182）
+
+按用户确认的社区口径（专有许可、首期只做 GitHub、暂不接收外部代码）
+补齐说明文档：
+
+- `docs/community.md`：社区平台、讨论分类、参与规则、决策路径、贡献
+  边界与响应预期的唯一事实源；根目录 `COMMUNITY.md` 只做入口摘要；
+- `CODE_OF_CONDUCT.md`：参考 Contributor Covenant 2.1 的中文行为准则；
+  行为问题走私信或 GitHub Report abuse，安全漏洞走 `SECURITY.md`；
+- `SECURITY.md`：仅收 `master` 最新构建，GitHub Private vulnerability
+  reporting 为主渠道，说明无 SLA、无赏金；
+- `SUPPORT.md`：使用、Bug、文档、想法、安全、行为问题各自去哪；
+- `CONTRIBUTING.md`：外部部分收紧为「欢迎反馈、暂不接收代码 PR」，
+  删除「取得授权后可提交代码」的旧表述；
+- `README.md`、`docs/00-index.md`、站点导航与侧栏接入社区页。
+
+不改 `LICENSE`、代码、测试、生成物与验证矩阵。验证：`check_docs.py`、
+`gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、
+站点构建与站点链接检查；不跑 CTest。
 
 

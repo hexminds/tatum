@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -59,6 +59,7 @@ source_of_truth: true
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
+| [`community.md`](./community.md) | 社区平台、讨论分类、参与规则、决策路径与官方渠道（GitHub only） | Accepted | **是（社区规则）** |
 | [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手入口页：路线、最短闭环与十条禁区；详细内容见 `onboarding/` | Accepted | 否（指南） |
 | [`onboarding/README.md`](./onboarding/README.md) | 入门索引：许可边界、角色路线、四份主文档与完成标志 | Accepted | 否（指南） |
 | [`onboarding/01-environment.md`](./onboarding/01-environment.md) | 环境准备、首次构建、首次运行/测试与排错 | Accepted | 否（指南） |

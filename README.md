@@ -24,6 +24,8 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
   495 个带码诊断、CTest 282 项。当前进度见
   [`docs/development-status.md`](docs/development-status.md)。
 - 文档中心：<https://tatum.hexminds.com>
+- 社区：见 [`COMMUNITY.md`](COMMUNITY.md)。首期只运营 GitHub Discussions/
+  Issues；当前不接收外部代码贡献，安全漏洞走私密报告。
 - 参与开发：先读 [`CONTRIBUTING.md`](CONTRIBUTING.md)、
   [`docs/onboarding/README.md`](docs/onboarding/README.md) 与
   [`docs/roles.md`](docs/roles.md)。外部开发者先确认许可与书面授权边界。

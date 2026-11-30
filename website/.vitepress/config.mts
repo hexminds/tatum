@@ -131,6 +131,7 @@ export default defineConfig({
     nav: [
       { text: '首页', link: '/' },
       { text: '新人上手', link: '/onboarding/' },
+      { text: '社区', link: '/community' },
       { text: '用户手册', link: '/guide-user-manual' },
       { text: '语言规范', link: '/syntax-v0.1' },
       { text: '架构', link: '/05-high-level-design' },
@@ -207,7 +208,7 @@ export default defineConfig({
         },
         {
           text: '指南',
-          items: docItems('', ['guide-onboarding.md', 'guide-user-manual.md', 'guide-add-instruction.md', 'c-coding-style.md'])
+          items: docItems('', ['guide-onboarding.md', 'guide-user-manual.md', 'guide-add-instruction.md', 'c-coding-style.md', 'community.md'])
         },
         {
           text: '质量与运维',

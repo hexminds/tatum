@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.78
+version: 2.79
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+152. **2026-11-30 文档：社区说明文档（TC-182）**：
+     新增 `docs/community.md`（唯一规则正文：仅 GitHub、讨论分类、参与
+     规则、决策路径、暂不接收外部代码）与根目录 `COMMUNITY.md`、
+     `CODE_OF_CONDUCT.md`、`SECURITY.md`、`SUPPORT.md`；`CONTRIBUTING.md`
+     收紧为「欢迎反馈、暂不接收代码 PR」；README、`00-index` 与站点
+     导航/侧栏接入。不改 `LICENSE`、代码、测试、生成物与验证矩阵。
 151. **2026-11-30 运维：文档中心统一发布到 hexminds.com（TC-181）**：
      `09-operations.md` 新增 §5.1 发布/回滚手册；`docs-deploy` 改为仅
      手动触发；README 与 workflow 注释明确 GitHub Actions 不是发布
