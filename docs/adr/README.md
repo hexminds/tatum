@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.63
+version: 1.64
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -203,6 +203,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 
 | ADR-0139 | P20 第十九批：AVX10.2 整数 VNNI 与媒体指令（TC-196，**2026-11-30 用户确认「按方案开工」**）：补 14 个助记符 / 29 个形式——VNNI-INT8 六条（`vpdpbssd/ssds/sud/suds/uud/uuds`，`NDS.F2/F3/NP.0F38:50/51`）与 VNNI-INT16 六条（`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`，`NDS.F3/66/NP.0F38:D2/D3`）各 2 行（`TFV` + `m32bcst` `T4`），`vdpphps`（`NDS.NP.0F38:52`）2 行，`vmpsadbw` 3 行（VEX xmm/ymm `VEX.NDS.66.0F3A:42` 在前、EVEX `NDS.F3.0F3A:42` 在后）；新增能力键 `avx10vnniint8`/`avx10vnniint16`（父 `avx10-2`），`[isa]` 74→76；不做 AVX-VNNI-INT8/16 的 VEX 族；不新增类型词、BC 标记、型号预设或诊断码；VEX `vmpsadbw` 用 NASM+iced 双判据，AVX10.2 EVEX 按 ADR-0136/0138 先例用 NASM 3.02 + SDM 元组规则 | Accepted | `tools/cpus.dat` / `src/lang_cpu_tables.h` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0140 | P20 第二十批：AVX-512 FP16 遗留非转换指令（TC-197，**2026-11-30 用户确认「按方案开工」**）：补 10 个助记符 / 14 个形式，全部复用 `avx512fp16`——`vcomish`/`vucomish`（`LIG.NM.SAE.NP.M5:2F/2E`，`xmm,xmm/m16`，`T2`，无掩码）、`vreduceph`/`vrndscaleph`（`NP.0F3A:56/08` 各 2 行 `TFV` + `m16bcst` `T2`）、`vreducesh`/`vrndscalesh`（`57/0A`，`T2`，`imm8`）、`vfcmulcsh`/`vfmulcsh`（`F2/F3.MAP6:D7`，`m32` `T4`）与 `vfcmulcph`/`vfmulcph`（`D6` 各 2 行 `TFV` + `m32bcst` `T4`）；收 `{k}{z}`、`{sae}` 只在比较族，归约/复数乘不收 NASM 无法核验的 SAE/ER；两操作数简写走 ADR-0074 D3；审计候选 174→169，其余 FP16 遗留与复数 FMA 另批 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+| ADR-0141 | P20 第二十一批：HINT_NOP 保留多字节 NOP 族（TC-198，**2026-11-30 用户确认「按方案开工」**）：补 23 个助记符 / 69 个形式——`hint_nop21`～`hint_nop43` 各 3 行（`r16/m16` 66 前缀、`r32/m32` 无前缀、`r64/m64` REX.W），固定 `/reg` 按编号映射（`0F1A /5`～`/7`、`0F1B`/`0F1C` 的 `/0`～`/7`、`0F1D /0`～`/3`），全部挂空能力键 `-`，xref 记 `a`；生成器放行助记符中的 `_`（D4）；审计候选 169→146 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

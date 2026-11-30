@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.72
+version: 0.73
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -3235,6 +3235,25 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   ADR-0074 D3 的既有路径按 `dest,dest,src` 补齐，字节一致。
 - SDM 只列 512 位的 `{sae}`/`{er}`，NASM 3.02 全部拒绝；
   按「可逐字节核验」口径不登记，等真实场景再开 ADR。
+
+### 2026-11-30：HINT_NOP 保留 NOP 族（TC-198 / ADR-0141）
+
+- 补 `hint_nop21`～`hint_nop43` 共 23 个助记符 / 69 个形式，
+  `SSE.66.0F` / `SSE.NP.0F` / `SSE.W.NP.0F` 三种宽度各一行，
+  操作数写 `r16/m16`、`r32/m32`、`r64/m64`；固定 `/reg` 由
+  编号映射，与 `rdrand` 的 `SSE.*.0F:C7/6` 三行写法同构。
+  空能力键 `-`，xref 分类 `a`（NOP 不读写内存）。
+- **生成器偏离 D4**：`gen_insn_tables.py` 原校验助记符必须
+  `isalnum()`，拒绝 NASM 名称里的 `_`；`src/lang_lexer.c`
+  的标识符规则本就允许任意位置下划线，生成物里助记符仅为
+  字符串键，故改为「小写字母数字或 `_`」。既有行判定不变，
+  编码器与反汇编器源码零改动。
+- 红阶段 `test_lang_asm` 33 失败（11209 项）、
+  `test_lang_disasm` 14 失败（5174 项）、矩阵 13 条不符；
+  绿阶段 **11242 / 5262** 全绿，矩阵 835 条（811 条 `same`）；
+  `check_insn_tables.py` 3107 形式 / 1504 助记符 / 76 键；
+  审计两侧成功 1132、候选 146、未定 599（`--check` 复现）。
+  Debug/Release 各 0 warning/0 error。
 
 验证：红阶段 `test_lang_asm` 21 失败（11141 项）、
 `test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147**

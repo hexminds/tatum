@@ -990,6 +990,20 @@ CASES = [
     ('tc197-vfmulcph', 'bits 64\nvfmulcph zmm0, zmm1, zmm2\n'),
     ('tc197-vfmulcph-bcst',
      'bits 64\nvfmulcph zmm0, zmm1, [rax]{1to16}\n'),
+    # TC-198 / ADR-0141：HINT_NOP 保留 NOP 族（opcode 组边界与三种宽度）。
+    ('tc198-hn21-ax', 'bits 64\nhint_nop21 ax\n'),
+    ('tc198-hn21-eax', 'bits 64\nhint_nop21 eax\n'),
+    ('tc198-hn21-rax', 'bits 64\nhint_nop21 rax\n'),
+    ('tc198-hn21-mem16', 'bits 64\nhint_nop21 [rax]\n'),
+    ('tc198-hn21-mem32', 'bits 64\nhint_nop21 dword [rax]\n'),
+    ('tc198-hn21-r8w', 'bits 64\nhint_nop21 r8w\n'),
+    ('tc198-hn23-ax', 'bits 64\nhint_nop23 ax\n'),
+    ('tc198-hn24-eax', 'bits 64\nhint_nop24 eax\n'),
+    ('tc198-hn31-eax', 'bits 64\nhint_nop31 eax\n'),
+    ('tc198-hn32-ax', 'bits 64\nhint_nop32 ax\n'),
+    ('tc198-hn39-eax', 'bits 64\nhint_nop39 eax\n'),
+    ('tc198-hn40-ax', 'bits 64\nhint_nop40 ax\n'),
+    ('tc198-hn43-rax', 'bits 64\nhint_nop43 rax\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

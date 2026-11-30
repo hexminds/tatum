@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.277
+version: 0.278
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -11014,3 +11014,29 @@ CTest 各 284/284；`check_docs.py` / `doc_version.py --check` /
 `syntax-v0.1.md` 1.27→1.28、`design-insn-tables.md` 0.71→0.72、
 `plan/roadmap.md` 0.125→0.126、`development-status.md` 2.94→2.95、
 `development-log.md` 0.276→0.277、审计报告 0.7→0.8。
+
+## 2026-11-30 P20 第二十一批：HINT_NOP 保留多字节 NOP 族（TC-198 / ADR-0141）
+
+用户经选项卡片选定本族并确认方案。补 `hint_nop21`～`hint_nop43`
+共 23 个助记符 / 69 个形式，每个三行：`r16/m16` 用
+`SSE.66.0F:op/reg`，`r32/m32` 用 `SSE.NP.0F:op/reg`，`r64/m64`
+用 `SSE.W.NP.0F:op/reg`；opcode/reg 由编号映射得到
+（`0F1A /5`～`/7`、`0F1B`/`0F1C` 的 `/0`～`/7`、`0F1D /0`～`/3`）。
+全部挂空能力键 `-`，xref 记 `a`（SDM 明确 NOP 不发起内存操作）。
+NASM 默认内存操作数为 16 位，32/64 位须显式 `dword`/`qword`。
+`gen_insn_tables.py` 原先拒绝助记符中的 `_`，按 ADR-0141 D4
+放宽为「小写字母数字或 `_`」；`lang_lexer.c` 本就接受下划线，
+生成物中助记符只作字符串键，编码器与反汇编器零改动。
+
+验证：红阶段 `test_lang_asm` 33 失败（11209 项）、
+`test_lang_disasm` 14 失败（5174 项）、矩阵 13 条不符；绿阶段
+**11242 / 5262** 全绿；`nasm_syntax_matrix` 835 条（815 条 NASM
+通过、811 条 `same`、0 条不符）；`check_insn_tables.py` 3107
+形式 / 1504 助记符 / 76 键；审计两侧成功 1109→**1132**、候选
+169→**146**、未定 599（`--check` 逐字节复现）。Debug/Release
+构建各 0 warning/0 error，CTest 各 284/284；三道文档门禁全绿。
+
+版本变化：`ADR-0141` 0.2、`adr/README.md` 1.63→1.64、
+`syntax-v0.1.md` 1.28→1.29、`design-insn-tables.md` 0.72→0.73、
+`plan/roadmap.md` 0.126→0.127、`development-status.md` 2.95→2.96、
+`development-log.md` 0.277→0.278、审计报告 0.8→0.9。

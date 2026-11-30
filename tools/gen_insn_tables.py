@@ -968,8 +968,11 @@ def parse() -> list[Form]:
                  "feature), got %d" % len(fields))
         mn, ops_text, enc, feat = fields
 
-        if mn != mn.lower() or not mn.isalnum():
-            fail(lineno, "mnemonic '%s' must be lowercase alphanumeric" % mn)
+        # ADR-0141：NASM 的 `hint_nopNN` 助记符含 '_'；lang_lexer.c 的
+        # 标识符规则本就接受下划线，生成物里助记符只作字符串，故放行。
+        if mn != mn.lower() or not all(c.isalnum() or c == '_' for c in mn):
+            fail(lineno, "mnemonic '%s' must be lowercase alphanumeric "
+                 "or '_'" % mn)
 
         if ops_text == "void":
             ops: list[str] = []

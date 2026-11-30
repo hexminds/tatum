@@ -18823,6 +18823,61 @@ static void run_tests(void) {
     asm_fail("cpu avx512fp16\nvreduceph zmm0, zmm1, 1, {sae}\n");
     asm_fail("cpu avx512fp16\nvfmulcph zmm0, zmm1, zmm2, {sae}\n");
     asm_fail("cpu avx512fp16\nvfmulcph zmm0, zmm1, [rax]{1to32}\n");
+    /* ---------------- TC-198 / ADR-0141：HINT_NOP 保留 NOP 族 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* 23 个助记符的 16 位代表形式 */
+        {"hint_nop21 ax\n", {0x66, 0x0F, 0x1A, 0xE8}, 4},
+        {"hint_nop22 ax\n", {0x66, 0x0F, 0x1A, 0xF0}, 4},
+        {"hint_nop23 ax\n", {0x66, 0x0F, 0x1A, 0xF8}, 4},
+        {"hint_nop24 ax\n", {0x66, 0x0F, 0x1B, 0xC0}, 4},
+        {"hint_nop25 ax\n", {0x66, 0x0F, 0x1B, 0xC8}, 4},
+        {"hint_nop26 ax\n", {0x66, 0x0F, 0x1B, 0xD0}, 4},
+        {"hint_nop27 ax\n", {0x66, 0x0F, 0x1B, 0xD8}, 4},
+        {"hint_nop28 ax\n", {0x66, 0x0F, 0x1B, 0xE0}, 4},
+        {"hint_nop29 ax\n", {0x66, 0x0F, 0x1B, 0xE8}, 4},
+        {"hint_nop30 ax\n", {0x66, 0x0F, 0x1B, 0xF0}, 4},
+        {"hint_nop31 ax\n", {0x66, 0x0F, 0x1B, 0xF8}, 4},
+        {"hint_nop32 ax\n", {0x66, 0x0F, 0x1C, 0xC0}, 4},
+        {"hint_nop33 ax\n", {0x66, 0x0F, 0x1C, 0xC8}, 4},
+        {"hint_nop34 ax\n", {0x66, 0x0F, 0x1C, 0xD0}, 4},
+        {"hint_nop35 ax\n", {0x66, 0x0F, 0x1C, 0xD8}, 4},
+        {"hint_nop36 ax\n", {0x66, 0x0F, 0x1C, 0xE0}, 4},
+        {"hint_nop37 ax\n", {0x66, 0x0F, 0x1C, 0xE8}, 4},
+        {"hint_nop38 ax\n", {0x66, 0x0F, 0x1C, 0xF0}, 4},
+        {"hint_nop39 ax\n", {0x66, 0x0F, 0x1C, 0xF8}, 4},
+        {"hint_nop40 ax\n", {0x66, 0x0F, 0x1D, 0xC0}, 4},
+        {"hint_nop41 ax\n", {0x66, 0x0F, 0x1D, 0xC8}, 4},
+        {"hint_nop42 ax\n", {0x66, 0x0F, 0x1D, 0xD0}, 4},
+        {"hint_nop43 ax\n", {0x66, 0x0F, 0x1D, 0xD8}, 4},
+        /* 另两种宽度、内存与寄存器扩展 */
+        {"hint_nop21 eax\n", {0x0F, 0x1A, 0xE8}, 3},
+        {"hint_nop21 rax\n", {0x48, 0x0F, 0x1A, 0xE8}, 4},
+        {"hint_nop21 [rax]\n", {0x66, 0x0F, 0x1A, 0x28}, 4},
+        {"hint_nop21 dword [rax]\n", {0x0F, 0x1A, 0x28}, 3},
+        {"hint_nop21 r8w\n", {0x66, 0x41, 0x0F, 0x1A, 0xE8}, 5},
+        {"hint_nop31 eax\n", {0x0F, 0x1B, 0xF8}, 3},
+        {"hint_nop32 eax\n", {0x0F, 0x1C, 0xC0}, 3},
+        {"hint_nop39 eax\n", {0x0F, 0x1C, 0xF8}, 3},
+        {"hint_nop43 eax\n", {0x0F, 0x1D, 0xD8}, 3},
+        {"hint_nop43 rax\n", {0x48, 0x0F, 0x1D, 0xD8}, 4},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 负例：族外编号、错误宽度/操作数个数/类型 */
+    asm_fail("hint_nop20 ax\n");
+    asm_fail("hint_nop44 ax\n");
+    asm_fail("hint_nop21 al\n");
+    asm_fail("hint_nop21 xmm0\n");
+    asm_fail("hint_nop21 ax, bx\n");
+    asm_fail("hint_nop21 byte [rax]\n");
+    asm_fail("hint_nop21 1\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

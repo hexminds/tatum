@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.8
+version: 0.9
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1109 |
-| 候选缺口 | 169 |
+| 两侧都成功（非缺口） | 1132 |
+| 候选缺口 | 146 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -84,29 +84,6 @@ source_of_truth: false
 | `fsubr` | 2:1: error[AS081]: instruction 'fsubr' expects 2 operands, got 0 |
 | `fucomi` | 2:1: error[AS081]: instruction 'fucomi' expects 2 operands, got 0 |
 | `fucomip` | 2:1: error[AS081]: instruction 'fucomip' expects 2 operands, got 0 |
-| `hint_nop21 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop21' |
-| `hint_nop22 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop22' |
-| `hint_nop23 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop23' |
-| `hint_nop24 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop24' |
-| `hint_nop25 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop25' |
-| `hint_nop26 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop26' |
-| `hint_nop27 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop27' |
-| `hint_nop28 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop28' |
-| `hint_nop29 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop29' |
-| `hint_nop30 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop30' |
-| `hint_nop31 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop31' |
-| `hint_nop32 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop32' |
-| `hint_nop33 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop33' |
-| `hint_nop34 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop34' |
-| `hint_nop35 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop35' |
-| `hint_nop36 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop36' |
-| `hint_nop37 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop37' |
-| `hint_nop38 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop38' |
-| `hint_nop39 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop39' |
-| `hint_nop40 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop40' |
-| `hint_nop41 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop41' |
-| `hint_nop42 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop42' |
-| `hint_nop43 ax` | 2:1: error[AS121]: unsupported instruction 'hint_nop43' |
 | `jmpe ax` | 2:1: error[AS121]: unsupported instruction 'jmpe' |
 | `ldtilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'ldtilecfg' |
 | `lea eax, 1` | 2:10: error[AS103]: operand 2 of 'lea' must be a memory operand |
@@ -804,7 +781,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1109 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1132 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

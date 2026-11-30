@@ -1244,3 +1244,26 @@ vfcmulcsh            - - r
 vfmulcsh             - - r
 vfcmulcph            - - r
 vfmulcph             - - r
+hint_nop21   a
+hint_nop22   a
+hint_nop23   a
+hint_nop24   a
+hint_nop25   a
+hint_nop26   a
+hint_nop27   a
+hint_nop28   a
+hint_nop29   a
+hint_nop30   a
+hint_nop31   a
+hint_nop32   a
+hint_nop33   a
+hint_nop34   a
+hint_nop35   a
+hint_nop36   a
+hint_nop37   a
+hint_nop38   a
+hint_nop39   a
+hint_nop40   a
+hint_nop41   a
+hint_nop42   a
+hint_nop43   a

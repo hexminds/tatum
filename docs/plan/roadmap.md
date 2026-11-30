@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.126
+version: 0.127
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -736,6 +736,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   矩阵 803 → **822**（798 条 `same`）；审计候选 174 → **169**、
   两侧成功 1109。其余 FP16 遗留（`vgetexpph` 等）、复数 FMA、
   TBM/XOP、KeyLocker、AMX 按族另开 ADR/TC。
+  第二十一批 TC-198 / ADR-0141 补 **HINT_NOP 保留 NOP 族**（23 个
+  助记符 / 69 个形式）：`hint_nop21`～`hint_nop43` 各 3 宽度，
+  空能力键、xref `a`；形式 3038 → **3107**、助记符 1481 →
+  **1504**；矩阵 822 → **835**（811 条 `same`）；审计候选
+  169 → **146**、两侧成功 1132。生成器放行助记符中的 `_`。
+  其余候选（AVX-VNNI VEX 族、`movrs`、XSAVE64 遗留、TBM/XOP、
+  KeyLocker、AMX）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

@@ -989,6 +989,20 @@ static const DecCase DEC_CASES[] = {
          "vfmulcph zmm0, zmm1, dword [rax]{1to16}", false},
         {64, "62 F6 76 C9 D6 C2",
          "vfmulcph zmm0{k1}{z}, zmm1, zmm2", false},
+    /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
+        {64, "66 0F 1A E8", "hint_nop21 ax", false},
+        {64, "0F 1A E8", "hint_nop21 eax", false},
+        {64, "48 0F 1A E8", "hint_nop21 rax", false},
+        {64, "66 0F 1A 28", "hint_nop21 word [rax]", false},
+        {64, "0F 1A 28", "hint_nop21 dword [rax]", false},
+        {64, "66 41 0F 1A E8", "hint_nop21 r8w", false},
+        {64, "66 0F 1A F8", "hint_nop23 ax", false},
+        {64, "0F 1B C0", "hint_nop24 eax", false},
+        {64, "0F 1B F8", "hint_nop31 eax", false},
+        {64, "66 0F 1C C0", "hint_nop32 ax", false},
+        {64, "0F 1C F8", "hint_nop39 eax", false},
+        {64, "0F 1D C0", "hint_nop40 eax", false},
+        {64, "66 0F 1D D8", "hint_nop43 ax", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1377,6 +1391,19 @@ static const RtCase RT_CASES[] = {
      "vfcmulcsh xmm0, xmm1, xmm2\n"
      "vfcmulcph zmm0, zmm1, zmm2\n"
      "vfmulcph zmm0{k1}{z}, zmm1, zmm2\n"},
+    /* TC-198 / ADR-0141：HINT_NOP 整段往返，跨 opcode 组防前缀串味。 */
+    {64,
+     "hint_nop21 ax\n"
+     "hint_nop21 eax\n"
+     "hint_nop21 rax\n"
+     "hint_nop21 word [rax]\n"
+     "hint_nop23 eax\n"
+     "hint_nop24 ax\n"
+     "hint_nop31 eax\n"
+     "hint_nop32 ax\n"
+     "hint_nop39 eax\n"
+     "hint_nop40 ax\n"
+     "hint_nop43 rax\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

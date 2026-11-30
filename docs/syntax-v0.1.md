@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.28
+version: 1.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -2522,6 +2522,14 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `{k}{z}`，复数乘的广播单位是 32 位（一对 FP16，`T4`）。
   NASM 的两操作数简写由既有省略操作数路径补齐，不另设数据行；
   SDM 允许但 NASM 3.02 无法核验的 `{sae}`/`{er}` 未登记。
+  HINT_NOP 保留多字节 NOP 族已补（ADR-0141）：`hint_nop21`～
+  `hint_nop43` 共 23 个助记符，每个三行 `r16/m16`（`SSE.66.0F`）、
+  `r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），固定
+  `/reg` 由编号映射得到（`0F1A /5`～`/7`、`0F1B`/`0F1C` 的
+  `/0`～`/7`、`0F1D /0`～`/3`），全部挂空能力键、xref 记 `a`
+  （SDM 明确 NOP 不发起内存操作）。NASM 默认内存操作数为 16 位，
+  32/64 位须写 `dword`/`qword`；生成器为容纳名称里的 `_` 放宽了
+  助记符校验，词法层本就支持。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/
