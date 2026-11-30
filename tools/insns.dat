@@ -3472,3 +3472,22 @@ vcvtuqq2ph   xmm,m64bcst            EVEX.L1.BC4.W.F2.M5:7A/r.T8               av
 vcvtuqq2ph   xmm,zmm/m512           EVEX.L2.W.ER.F2.M5:7A/r.T64               avx512fp16
 vcvtuqq2ph   xmm,m64bcst            EVEX.L2.BC8.W.F2.M5:7A/r.T8               avx512fp16
 
+# ---------------- AVX512-FP16 FMA（TC-191 / ADR-0134） ----------------
+# map 6 + 66 + W0；打包 ph 带 m16bcst/T2 广播与 ER，标量 sh 为
+# LIG + m16 + ER；addsub/subadd 没有标量形式。
+$group fma132ph {vfmadd132ph:98, vfmsub132ph:9A, vfnmadd132ph:9C, vfnmsub132ph:9E, vfmaddsub132ph:96, vfmsubadd132ph:97}
+$fma132ph vzx,vzx,vzx/mvzx  EVEX.NDS.ER.66.M6:{p}/r.TFV avx512fp16
+$fma132ph vzx,vzx,m16bcst   EVEX.NDS.66.M6:{p}/r.T2     avx512fp16
+$group fma213ph {vfmadd213ph:A8, vfmsub213ph:AA, vfnmadd213ph:AC, vfnmsub213ph:AE, vfmaddsub213ph:A6, vfmsubadd213ph:A7}
+$fma213ph vzx,vzx,vzx/mvzx  EVEX.NDS.ER.66.M6:{p}/r.TFV avx512fp16
+$fma213ph vzx,vzx,m16bcst   EVEX.NDS.66.M6:{p}/r.T2     avx512fp16
+$group fma231ph {vfmadd231ph:B8, vfmsub231ph:BA, vfnmadd231ph:BC, vfnmsub231ph:BE, vfmaddsub231ph:B6, vfmsubadd231ph:B7}
+$fma231ph vzx,vzx,vzx/mvzx  EVEX.NDS.ER.66.M6:{p}/r.TFV avx512fp16
+$fma231ph vzx,vzx,m16bcst   EVEX.NDS.66.M6:{p}/r.T2     avx512fp16
+$group fma132sh {vfmadd132sh:99, vfmsub132sh:9B, vfnmadd132sh:9D, vfnmsub132sh:9F}
+$fma132sh xmm,xmm,xmm/m16 EVEX.NDS.LIG.ER.66.M6:{p}/r.T2 avx512fp16
+$group fma213sh {vfmadd213sh:A9, vfmsub213sh:AB, vfnmadd213sh:AD, vfnmsub213sh:AF}
+$fma213sh xmm,xmm,xmm/m16 EVEX.NDS.LIG.ER.66.M6:{p}/r.T2 avx512fp16
+$group fma231sh {vfmadd231sh:B9, vfmsub231sh:BB, vfnmadd231sh:BD, vfnmsub231sh:BF}
+$fma231sh xmm,xmm,xmm/m16 EVEX.NDS.LIG.ER.66.M6:{p}/r.T2 avx512fp16
+

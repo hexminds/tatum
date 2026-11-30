@@ -750,6 +750,55 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F5 FF 28 7A C1", "vcvtuqq2ph xmm0, ymm1", false},
         {64, "62 F5 FF 38 7A 00", "vcvtuqq2ph xmm0, qword [rax]{1to4}", false},
         {64, "62 F5 FF 18 7A C1", "vcvtuqq2ph xmm0{rn-sae}, zmm1", false},
+    /* TC-191 / ADR-0134：AVX512-FP16 FMA（30 个助记符 / 48 个形式） */
+        {64, "62 F6 75 18 98 C2", "vfmadd132ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 98 00", "vfmadd132ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 9A C2", "vfmsub132ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 9A 00", "vfmsub132ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 9C C2", "vfnmadd132ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 9C 00", "vfnmadd132ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 9E C2", "vfnmsub132ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 9E 00", "vfnmsub132ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 96 C2", "vfmaddsub132ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 96 00", "vfmaddsub132ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 97 C2", "vfmsubadd132ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 97 00", "vfmsubadd132ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 99 C2", "vfmadd132sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 9B C2", "vfmsub132sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 9D C2", "vfnmadd132sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 9F C2", "vfnmsub132sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 A8 C2", "vfmadd213ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 A8 00", "vfmadd213ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 AA C2", "vfmsub213ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 AA 00", "vfmsub213ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 AC C2", "vfnmadd213ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 AC 00", "vfnmadd213ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 AE C2", "vfnmsub213ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 AE 00", "vfnmsub213ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 A6 C2", "vfmaddsub213ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 A6 00", "vfmaddsub213ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 A7 C2", "vfmsubadd213ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 A7 00", "vfmsubadd213ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 A9 C2", "vfmadd213sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 AB C2", "vfmsub213sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 AD C2", "vfnmadd213sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 AF C2", "vfnmsub213sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 B8 C2", "vfmadd231ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 B8 00", "vfmadd231ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 BA C2", "vfmsub231ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 BA 00", "vfmsub231ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 BC C2", "vfnmadd231ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 BC 00", "vfnmadd231ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 BE C2", "vfnmsub231ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 BE 00", "vfnmsub231ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 B6 C2", "vfmaddsub231ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 B6 00", "vfmaddsub231ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 B7 C2", "vfmsubadd231ph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 58 B7 00", "vfmsubadd231ph zmm0, zmm1, word [rax]{1to32}", false},
+        {64, "62 F6 75 18 B9 C2", "vfmadd231sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 BB C2", "vfmsub231sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 BD C2", "vfnmadd231sh xmm0{rn-sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 18 BF C2", "vfnmsub231sh xmm0{rn-sae}, xmm1, xmm2", false},
         {64, "62 F5 FF 58 7A 00", "vcvtuqq2ph xmm0, qword [rax]{1to8}", false},
 };
 
@@ -1027,6 +1076,38 @@ static const RtCase RT_CASES[] = {
      "vcvtpd2ph xmm0{rn-sae}, zmm1\n"
      "vcvtqq2ph xmm0{rn-sae}, zmm1\n"
      "vcvtuqq2ph xmm0{rn-sae}, zmm1\n"},
+    /* TC-191 / ADR-0134：FP16 FMA 整段往返（30 个助记符各一条）。 */
+    {64,
+     "vfmadd132ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmsub132ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfnmadd132ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfnmsub132ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmaddsub132ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmsubadd132ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmadd132sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfmsub132sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfnmadd132sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfnmsub132sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfmadd213ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmsub213ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfnmadd213ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfnmsub213ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmaddsub213ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmsubadd213ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmadd213sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfmsub213sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfnmadd213sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfnmsub213sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfmadd231ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmsub231ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfnmadd231ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfnmsub231ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmaddsub231ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmsubadd231ph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vfmadd231sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfmsub231sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfnmadd231sh xmm0{rn-sae}, xmm1, xmm2\n"
+     "vfnmsub231sh xmm0{rn-sae}, xmm1, xmm2\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

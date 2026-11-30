@@ -1100,3 +1100,35 @@ vcvtudq2ph           - r
 vcvtpd2ph            - r
 vcvtqq2ph            - r
 vcvtuqq2ph           - r
+
+# AVX512-FP16 FMA（TC-191 / ADR-0134）
+vfmadd132ph          - - r
+vfmsub132ph          - - r
+vfnmadd132ph         - - r
+vfnmsub132ph         - - r
+vfmaddsub132ph       - - r
+vfmsubadd132ph       - - r
+vfmadd213ph          - - r
+vfmsub213ph          - - r
+vfnmadd213ph         - - r
+vfnmsub213ph         - - r
+vfmaddsub213ph       - - r
+vfmsubadd213ph       - - r
+vfmadd231ph          - - r
+vfmsub231ph          - - r
+vfnmadd231ph         - - r
+vfnmsub231ph         - - r
+vfmaddsub231ph       - - r
+vfmsubadd231ph       - - r
+vfmadd132sh          - - r
+vfmsub132sh          - - r
+vfnmadd132sh         - - r
+vfnmsub132sh         - - r
+vfmadd213sh          - - r
+vfmsub213sh          - - r
+vfnmadd213sh         - - r
+vfnmsub213sh         - - r
+vfmadd231sh          - - r
+vfmsub231sh          - - r
+vfnmadd231sh         - - r
+vfnmsub231sh         - - r
