@@ -30,6 +30,10 @@
 | `instr_mix.py` | 派生探针：从展开结果抽真实指令行，逐条在 `bits 32/64` 下与 NASM 比编码 |
 | `patch_nolist.py` | 只去掉 `%macro`/`%imacro` 的 `.nolist` 限定；**现在只用于复现「修复前 0/71」**（ADR-0040 已支持该修饰） |
 | `vmovq_exec.py` | 实机执行两种 `vmovq [m64], xmm` 编码，判定「越出 SDM 登记表」的编码语义是否相同 |
+| `nasm_compat_probe.py` | 汇编前端（`--frontend=asm`，不经 tatum 预处理）直接吃语料，按诊断码归并差距 |
+| `nasm_first_diff.py` | 按偏移定位第一处字节不同的语句（不依赖行号对齐） |
+| `nasm_list_diff.py` | 按源行号对齐两边清单，逐语句定位第一处编码差异 |
+| `nasm_err_lines.py` | 按诊断码归并每条错误的源码原文，便于逐条清扫 |
 
 ## 用法
 
@@ -44,6 +48,16 @@ python tools/corpus/corpus_diff.py --work temp/corpus/work \
 
 # 指令混合对拍（复用上面的 work 目录）
 python tools/corpus/instr_mix.py --work temp/corpus/work
+
+# 某个文件字节不同时：先按偏移定位，再按清单逐语句定位
+python tools/corpus/nasm_first_diff.py simd/i386/jccolor-mmx.asm
+python tools/corpus/nasm_list_diff.py simd/i386/jccolor-mmx.asm
+
+# 按诊断码清扫错误源码行（可只给一个码）
+python tools/corpus/nasm_err_lines.py [AS036]
+
+# 汇编前端视角（不经 tatum 预处理）
+python tools/corpus/nasm_compat_probe.py
 ```
 
 `corpus_diff.py` 退出码：0 表示全部可比较文件字节相同，1 表示有文件未通过。

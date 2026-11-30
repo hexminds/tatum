@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.28
+version: 0.29
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -20,7 +20,7 @@ source_of_truth: false
 > 「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），
 > 除非显式写了 `-f elf64` / `-f win64` / `-f macho64` / `-f elf32` /
 > `-f win32` / `-f macho32` 或 `--emit-asm`。所有示例由
-> `temp/um_check.py`（开发期脚本，不入库）批量跑过，输出的字节与诊断
+> `tools/um/um_check.py`（开发期脚本，不进 CTest）批量跑过，输出的字节与诊断
 > 与文中一致。
 >
 > **版本对应**：Tatum 0.1.0，`insns.dat` 3094 行（含注释）/ 2465 个形式 /
