@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.279
+version: 0.280
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -11067,3 +11067,29 @@ XSAVE64 四条 `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`
 `syntax-v0.1.md` 1.29→1.30、`design-insn-tables.md` 0.73→0.74、
 `plan/roadmap.md` 0.127→0.128、`development-status.md` 2.96→2.97、
 `development-log.md` 0.278→0.279、审计报告 0.9→1.0。
+
+## 2026-12-01 P20 前置：NASM `{vex}` 语句前缀（TC-200 / ADR-0143）
+
+用户先选「先实现 `{vex}` 前缀」，再确认 ADR-0143 / TC-200 方案。
+`asm_body()` 在 NASM 方言识别语句头 `{`/`vex`/`}`（大小写不敏感、
+重复幂等），剥掉后只走指令路径；`force_vex` 与前缀位置经
+`encode_insn()`/`dispatch_insn()` 传到 `enc_insn_db()`，先扫
+`.kind == 0`（生成器 `VEX.*`）的 VEX 形式，没有就报 `AS259`，
+匹配时跳过 `kind != 0` 的行，VEX 行之间仍按 INV-04 首匹配。
+`Operand`/`Asm` 不改，指令表、能力键、类型词与既有字节零变化。
+默认方言仍报 `AS165`；`{vex}` 后接伪指令/语句前缀或单独成句报
+`AS259`。重复 `{vex}` 幂等接受，不仿 NASM 的冗余前缀 warning
+（已登记偏离）。本批不补 AVX-VNNI 数据行，留后续独立 ADR/TC。
+
+验证：红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*`
+4 条全不符（tatum 侧 `AS165`）；绿阶段 `test_lang_asm`
+**11308** 全绿，矩阵 847→**851** 条（827 条 `same`、不符 0）。
+新增 `AS259`，诊断码 499→**500**、调用点 853→**856**，
+`diag_codes_check` / `gen_diag_codes.py --check` 全绿。
+审计两侧成功 1140、候选 138、未定 599 均不变。
+
+版本变化：`ADR-0143` 0.2、`adr/README.md` 1.65→1.66、
+`syntax-v0.1.md` 1.30→1.31、`design-insn-tables.md` 0.74→0.75、
+`plan/roadmap.md` 0.128→0.129、`development-status.md` 2.97→2.98、
+`development-log.md` 0.279→0.280；`docs/diagnostics.md` 随生成器
+重生成，审计报告未变。

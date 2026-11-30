@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.65
+version: 1.66
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -205,6 +205,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0140 | P20 第二十批：AVX-512 FP16 遗留非转换指令（TC-197，**2026-11-30 用户确认「按方案开工」**）：补 10 个助记符 / 14 个形式，全部复用 `avx512fp16`——`vcomish`/`vucomish`（`LIG.NM.SAE.NP.M5:2F/2E`，`xmm,xmm/m16`，`T2`，无掩码）、`vreduceph`/`vrndscaleph`（`NP.0F3A:56/08` 各 2 行 `TFV` + `m16bcst` `T2`）、`vreducesh`/`vrndscalesh`（`57/0A`，`T2`，`imm8`）、`vfcmulcsh`/`vfmulcsh`（`F2/F3.MAP6:D7`，`m32` `T4`）与 `vfcmulcph`/`vfmulcph`（`D6` 各 2 行 `TFV` + `m32bcst` `T4`）；收 `{k}{z}`、`{sae}` 只在比较族，归约/复数乘不收 NASM 无法核验的 SAE/ER；两操作数简写走 ADR-0074 D3；审计候选 174→169，其余 FP16 遗留与复数 FMA 另批 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0141 | P20 第二十一批：HINT_NOP 保留多字节 NOP 族（TC-198，**2026-11-30 用户确认「按方案开工」**）：补 23 个助记符 / 69 个形式——`hint_nop21`～`hint_nop43` 各 3 行（`r16/m16` 66 前缀、`r32/m32` 无前缀、`r64/m64` REX.W），固定 `/reg` 按编号映射（`0F1A /5`～`/7`、`0F1B`/`0F1C` 的 `/0`～`/7`、`0F1D /0`～`/3`），全部挂空能力键 `-`，xref 记 `a`；生成器放行助记符中的 `_`（D4）；审计候选 169→146 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0142 | P20 第二十二批：XSAVE64 遗留与 MOVRS/PREFETCHI 访存小族（TC-199，**2026-11-30 用户确认「按方案开工」**）：补 8 助记符 / 11 形式——`xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`（`SSE.W.NP.0F`，挂 `xsave`，xref `w`）、`prefetchit0`/`prefetchit1`（`0F18 /7`、`/6`，新键 `prefetchi`，xref `a`）、`prefetchrst2`（`0F18 /4`，挂 `movrs`）与 `movrs` 四宽度（r8 用 `0F38:8A/r`，r16/r32/r64 用 `8B/r` 配 `66`/无/`REX.W`，xref `- r`）；新增 `prefetchi`/`movrs` 两键，审计候选 146→138 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `tools/cpus.dat` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+| ADR-0143 | P20 前置：NASM {vex} 语句前缀（TC-200，**2026-12-01 用户确认「按方案开工」**）：NASM 方言语句头 `{`/`vex`/`}`（大小写不敏感、重复幂等）强制选择生成器 `.kind == 0` 的 VEX 形式，跳过 EVEX/legacy；force_vex 作语句局部参数传递，不改指令表/能力键/既有字节；新增 `AS259`，重复前缀不仿 NASM warning（已登记偏离）。 | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `src/diag_codes_table.h` / `docs/diagnostics.md` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

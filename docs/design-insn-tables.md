@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.74
+version: 0.75
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -3280,3 +3280,23 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 `same`、0 条不符）；`check_insn_tables.py` 3038 形式 /
 1481 助记符 / 76 键；审计两侧成功 1109、候选 169、未定 599
 （`--check` 复现）。Debug/Release 各 0 warning/0 error。
+
+### 2026-12-01：NASM `{vex}` 语句前缀（TC-200 / ADR-0143）
+
+- `{vex}` 不是新的编码种类，而是**形式选择输入**：`asm_body()` 在
+  NASM 方言剥掉语句头的 `{`/`vex`/`}`（大小写不敏感、重复幂等），
+  `force_vex` 经 `encode_insn()`/`dispatch_insn()` 传到
+  `enc_insn_db()`；不写进 `Operand`，不进 `Asm` 全局状态，两趟组装
+  行为一致。
+- 生成器事实：`VEX.*` 描述符生成 `.kind = 0`，`EVEX.*` 生成
+  `.kind = 6`。强制 VEX 时先扫该助记符是否有 kind 0 形式，没有则
+  报 `AS259`；匹配循环跳过 `kind != 0` 的行，VEX 行之间仍按 INV-04
+  首匹配，发射阶段与字节不变。
+- 只识别 NASM 方言；`{vex}` 后接伪指令、语句前缀或单独成句报
+  `AS259`，默认方言仍报 `AS165`。重复 `{vex}` 幂等接受，不仿
+  NASM 的冗余前缀 warning（已登记偏离）。本批不新增指令数据行、
+  能力键或类型词；指令表仍是 3118 形式 / 1512 助记符 / 78 键，
+  审计候选仍是 138。
+- 红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*`
+  4 条全不符；绿阶段 **11308** 全绿，矩阵 851 条（827 条 `same`），
+  `diag_codes_check` 500 码 / 856 调用点。

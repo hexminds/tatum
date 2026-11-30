@@ -512,6 +512,7 @@ DIAG_CODE(AS255, error, unsupported special symbol type in NASM global/extern de
 DIAG_CODE(AS256, error, NASM wrt 修饰不可用：特殊符号不支持、输出格式非 ELF，或字段宽度不是 32 位)
 DIAG_CODE(AS257, error, 同一符号声明了两个不同的特殊属性（bind/visibility/private_extern 与类型词不可混用）)
 DIAG_CODE(AS258, error, 目的寄存器选择的地址尺寸与内存操作数的地址寄存器不一致)
+DIAG_CODE(AS259, error, NASM {vex} 前缀不能用于该指令或位置)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

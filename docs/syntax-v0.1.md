@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.30
+version: 1.31
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -1676,6 +1676,13 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   等效，落点由编码器按形式归类。同一助记符的 VEX 与 EVEX 形式按操作数
   宽度与装饰符自动选择（无装饰符时优先声明在前的非 EVEX 形式），
   扩展要求按形式独立检查。
+  NASM 方言另有语句级 `{vex}` 前缀（TC-200 / ADR-0143）：写在指令前
+  `{vex} <instruction>`（`{VEX}` 亦可，重复写幂等），强制只选生成器
+  `.kind == 0` 的 VEX 形式、跳过 EVEX/legacy 行，VEX 行之间仍按行序
+  首匹配；没有 VEX 形式、后面跟伪指令/语句前缀或单独成句均报
+  `AS259`。默认方言不识别 `{vex}`，仍报 `AS165`。NASM 对重复 `{vex}`
+  发冗余前缀 warning 而 tatum 静默接受（已登记偏离）；本批不实现
+  `{evex}`、`LATEVEX` 与 `NOEVEX`。
 
 - 浮点/整数传送（SSE/SSE2）：`movlps`/`movhps`/`movhlps`/`movlhps`
   （SSE）、`movlpd`/`movhpd`（SSE2），以及非临时存储

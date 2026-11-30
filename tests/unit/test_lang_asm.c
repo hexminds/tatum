@@ -18920,6 +18920,55 @@ static void run_tests(void) {
     asm_fail("movrs eax, dword [ebx], 1\n");
     asm_fail("cpu 8086\nxsaveopt64 [rax]\n");
     asm_fail("cpu xsave\nmovrs eax, [ebx]\n");
+    /* ---------------- TC-200 / ADR-0143：NASM {vex} 语句前缀 ---------------- */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        static const struct {
+            const char   *src;
+            unsigned char want[4];
+            size_t        n;
+        } ok_cases[] = {
+            {"bits 64\n{vex} vaddps xmm0, xmm1, xmm2\n",
+             {0xC5, 0xF0, 0x58, 0xC2}, 4},
+            {"bits 64\n{VEX} vaddps xmm0, xmm1, xmm2\n",
+             {0xC5, 0xF0, 0x58, 0xC2}, 4},
+            {"bits 64\n{vex} {vex} vaddps xmm0, xmm1, xmm2\n",
+             {0xC5, 0xF0, 0x58, 0xC2}, 4},
+            {"bits 64\nfoo:\n{vex} vaddps xmm0, xmm1, xmm2\n",
+             {0xC5, 0xF0, 0x58, 0xC2}, 4},
+        };
+        for (size_t i = 0; i < sizeof ok_cases / sizeof ok_cases[0]; i++) {
+            asm_ok_opt(ok_cases[i].src, &aopt, ok_cases[i].want,
+                       ok_cases[i].n);
+        }
+        /* 默认方言不认 {vex}，仍走 AS165。 */
+        SBuf out;
+        sbuf_init(&out);
+        CHECK(!asm_src_opt("bits 64\n{vex} vaddps xmm0, xmm1, xmm2\n",
+                           NULL, &out));
+        CHECK(diag_error_count() >= 1);
+        sbuf_free(&out);
+        /* NASM 方言下，{vex} 后面只能是可编出 VEX 形式的指令。 */
+        static const char *const bad_cases[] = {
+            "bits 64\n{vex}\n",
+            "bits 64\n{vex} mov eax, ebx\n",
+            "bits 64\n{vex} rep movsb\n",
+            "bits 64\n{vex} db 1\n",
+            "bits 64\n{vex} times 2 db 1\n",
+        };
+        for (size_t i = 0; i < sizeof bad_cases / sizeof bad_cases[0]; i++) {
+            sbuf_init(&out);
+            CHECK(!asm_src_opt(bad_cases[i], &aopt, &out));
+            CHECK(diag_error_count() >= 1);
+            sbuf_free(&out);
+        }
+        asm_fail_msg_opt("bits 64\n{vex} mov eax, ebx\n", &aopt,
+                         "requires a VEX-encoded form");
+        asm_fail_msg_opt("bits 64\n{vex} rep movsb\n", &aopt,
+                         "must directly precede an instruction");
+    }
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

@@ -810,6 +810,28 @@ static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col);
  * 查未决符号，故提前声明。 */
 static const char *first_unresolved(const Asm *a, const LangExpr *e);
 
+/* NASM 的伪指令与语句级前缀。单独抽出来给 `{vex}` 用：它后面只允许指令，
+ * 不能把这些词当伪指令执行（`{vex} db 1` 必须报错而不是静默吞前缀）。
+ * 语句级前缀也在表内：`rep stosb` 里的 `rep` 不能被当成无冒号标签。 */
+static bool nasm_directive_or_prefix_word(const char *w) {
+    static const char *const dirs[] = {
+        "times", "global", "extern", "type", "org", "section", "align", "alignb",
+        "sectalign", "bits", "cpu", "db", "dw", "dd", "dq", "dt", "ddq", "do",
+        "dy", "dz", "incbin", "resb",
+        "resw", "resd", "resq", "rest", "resdq", "reso", "resy", "resz",
+        "float", "double", "default", "common", "absolute", "group", "static",
+        "struc", "endstruc", "istruc", "iend", "at",
+        "rep", "repe", "repz", "repne", "repnz", "lock", "wait", "o16", "o32",
+        "a16", "a32", "xacquire", "xrelease", "bnd", NULL
+    };
+    for (size_t k = 0; dirs[k]; k++) {
+        if (strcasecmp(w, dirs[k]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* NASM 允许省略标签冒号（`名字 指令/伪指令`）。判据反着写：只有**后一个
  * 记号是已知语句头**时，前一个裸标识符才算标签——这样 `mov eax, ebx`
  * 的 `mov` 不会被误当标签。只认语句头，不去枚举「所有非语句头的名字」。 */
@@ -818,18 +840,6 @@ static bool nasm_opens_stmt(const LangTok *t) {
         return false;
     }
     const char *w = t->text;
-    static const char *const dirs[] = {
-        "times", "global", "extern", "type", "org", "section", "align", "alignb",
-        "sectalign", "bits", "cpu", "db", "dw", "dd", "dq", "dt", "ddq", "do",
-        "dy", "dz", "incbin", "resb",
-        "resw", "resd", "resq", "rest", "resdq", "reso", "resy", "resz",
-        "float", "double", "default", "common", "absolute", "group", "static",
-        "struc", "endstruc", "istruc", "iend", "at",
-        /* 语句级前缀也是语句头：`rep stosb` 里的 `rep` 不能被当成无冒号
-         * 标签，否则后面的 `.local` 会挂到 `rep` 名下变成另一个符号。 */
-        "rep", "repe", "repz", "repne", "repnz", "lock", "wait", "o16", "o32",
-        "a16", "a32", "xacquire", "xrelease", "bnd", NULL
-    };
     /* 字符串指令走手写编码路径，不在 insns.dat 里（string_lookup 在本文件
      * 后半段才定义，这里按名字判即可）。 */
     static const char *const strs[] = {
@@ -838,10 +848,8 @@ static bool nasm_opens_stmt(const LangTok *t) {
         "stosb", "stosw", "stosd", "stosq", "insb", "insw", "insd", "outsb",
         "outsw", "outsd", NULL
     };
-    for (size_t k = 0; dirs[k]; k++) {
-        if (strcasecmp(w, dirs[k]) == 0) {
-            return true;
-        }
+    if (nasm_directive_or_prefix_word(w)) {
+        return true;
     }
     for (size_t k = 0; strs[k]; k++) {
         if (strcasecmp(w, strs[k]) == 0) {
@@ -849,6 +857,14 @@ static bool nasm_opens_stmt(const LangTok *t) {
         }
     }
     return insn_db_lookup(w) != NULL;
+}
+
+/* `{vex}` 是 NASM 的语句级编码选择前缀（ADR-0143）：三个连续记号
+ * `{` / `vex` / `}`，大小写不敏感。它不是操作数装饰器，故只在这里识别。 */
+static bool vex_prefix_at(const LangTok *v, size_t n, size_t i) {
+    return i + 2 < n && is_punct(&v[i], "{") &&
+           v[i + 1].kind == LANG_TOK_IDENT &&
+           strcasecmp(v[i + 1].text, "vex") == 0 && is_punct(&v[i + 2], "}");
 }
 
 /* 处理语句的标签前缀链，返回首个非标签记号的下标。两趟都会更新
@@ -7472,7 +7488,8 @@ static bool form_matches_kinds_only(const OperandList *ol, const InsnForm *f) {
 }
 
 static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
-                        int line, int col) {
+                        int line, int col, bool force_vex,
+                        int vex_line, int vex_col) {
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
     bool imm_blocked = false;
     /* 有形式形状全中、只是立即数值域放不下（ADR-0031 D2）。全部落空时
@@ -7499,6 +7516,25 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     /* 首个因能力缺口被跳过的形式要求。以助记符级要求为初值：全形式都
      * 落空时（例如操作数个数也不对）仍优先报能力缺口，与原行为一致。 */
     CpuFeat feat_blocked = cpu_has(a, d->feat) ? cpu_feat_zero() : d->feat;
+
+    /* `{vex}` 要求本助记符至少有一条 VEX 形式（生成器里 VEX.* 的
+     * `.kind == 0`）。没有就直接报前缀错误，不要让后面的通用匹配
+     * 错误盖住真正原因，更不能在只有 EVEX 行时静默发 EVEX。ADR-0143 */
+    if (force_vex) {
+        bool has_vex = false;
+        for (unsigned k = 0; k < d->n_forms; k++) {
+            if (INSN_FORMS[d->first_form + k].kind == 0) {
+                has_vex = true;
+                break;
+            }
+        }
+        if (!has_vex) {
+            diag_error_c_at("AS259", a->file, vex_line, vex_col,
+                            "'{vex}' requires a VEX-encoded form of '%s'",
+                            d->mn);
+            return false;
+        }
+    }
 
     /* NASM 的可省略操作数（`insns.dat` 里打成 `xmmreg*` 的那一位）：省略时
      * 取第一个操作数的值——
@@ -7531,6 +7567,11 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
 
     for (unsigned k = 0; k < d->n_forms; k++) {
         const InsnForm *f = &INSN_FORMS[d->first_form + k];
+        /* `{vex}` 只选生成器里 `VEX.*` 对应的 kind 0；EVEX/legacy
+         * 行即使操作数匹配也不能参与首匹配（ADR-0143）。 */
+        if (force_vex && f->kind != 0) {
+            continue;
+        }
         if (f->nops != ol->n) {
             continue;
         }
@@ -8042,7 +8083,8 @@ static void report_match_error(Asm *a, const InsnDef *d, const OperandList *ol,
 }
 
 static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
-                          OperandList *ol, SBuf *b) {
+                          OperandList *ol, SBuf *b, bool force_vex,
+                          int vex_line, int vex_col) {
     int line = mline, col = mcol;
 
     /* fs/gs 是 82386 起才有的（regs.dat 的 cpu 列）。在统一入口拦，
@@ -8095,7 +8137,8 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         op->imm = e;
         op->line = line;
         op->col = col;
-        return enc_insn_db(a, base, ol, b, line, col);
+        return enc_insn_db(a, base, ol, b, line, col, force_vex,
+                           vex_line, vex_col);
     }
 
     /* 已迁移至模式数据库（tools/insns.dat）的指令由通用引擎编码；
@@ -8106,7 +8149,8 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
          * 首形式的要求，在这里拦截会把同一助记符的其它形式（尤其要求
          * 更低/不同的 EVEX 形式）一并封死：FMA 的 VEX 行要 fma、EVEX
          * 行只要 avx512f，而 avx512f 的闭包不含 fma。 */
-        return enc_insn_db(a, idf, ol, b, line, col);
+        return enc_insn_db(a, idf, ol, b, line, col, force_vex,
+                           vex_line, vex_col);
     }
 
     /* 其余手写指令均为基线能力，不做 cpu 限制。 */
@@ -8284,7 +8328,8 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     return ok;
 }
 
-static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
+static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
+                        bool force_vex, int vex_line, int vex_col) {
     const LangTok *head = &s->v[body];
     PrefixKind     pfx = PFX_NONE;
 
@@ -8341,7 +8386,8 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     size_t   reloc_base = cur_sec->n_relocs;
     size_t   body_base = b->len;
     if (ok) {
-        ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp);
+        ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp,
+                           force_vex, vex_line, vex_col);
     }
     /* 指令体首字节是 0x9B（FWAIT）时要先发它：x87 的 WAIT 变体
      * （fstsw/fstcw/fstenv/fsave）编出来的是「FWAIT 指令 + 带前缀的指令」，
@@ -10641,12 +10687,38 @@ static bool asm_iend(Asm *a, const LangIrStmt *s) {
 }
 
 static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
-    const LangTok *head = &s->v[body];
+    const LangTok *head;
+    const LangTok *vex_tok = NULL;
+
+    /* `{vex}` 是 NASM 方言的语句级编码选择前缀（ADR-0143）。重复写
+     * 与大小写均按 NASM 接受，故循环剥除；只记首个位置用于诊断。 */
+    if (a->nasm) {
+        while (vex_prefix_at(s->v, s->n, body)) {
+            if (!vex_tok) {
+                vex_tok = &s->v[body];
+            }
+            body += 3;
+        }
+    }
+    if (body >= s->n) {
+        if (vex_tok) {
+            diag_error_c_at("AS259", a->file, vex_tok->line, vex_tok->col,
+                            "'{vex}' must directly precede an instruction");
+            return false;
+        }
+        return true;
+    }
+    head = &s->v[body];
     if (head->kind != LANG_TOK_IDENT) {
         diag_error_c_at("AS165", a->file, head->line, head->col,
                         "expected label, directive or instruction, got '%s'",
                         head->text);
         return false;
+    }
+    /* 带 `{vex}` 的语句不走伪指令分派：NASM 只允许它修饰可编出
+     * VEX 形式的指令，`{vex} db 1` / `{vex} rep movsb` 都必须报错。 */
+    if (vex_tok) {
+        goto do_insn;
     }
     /* `times` 是语句前缀（ADR-0073 D1），必须在其它伪指令分支之前拦下：
      * 它的 body 可以是任何一条可重复语句，由 asm_times 再分派一次。 */
@@ -10788,6 +10860,14 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         return asm_cpu(a, s, body + 1);
     }
 
+do_insn:
+    if (vex_tok) {
+        if (nasm_directive_or_prefix_word(head->text)) {
+            diag_error_c_at("AS259", a->file, vex_tok->line, vex_tok->col,
+                            "'{vex}' must directly precede an instruction");
+            return false;
+        }
+    }
     if (a->struc_depth > 0) {
         diag_error_c_at("AS247", a->file, s->line, s->col,
                         "instructions cannot be used inside a struc "
@@ -10801,7 +10881,9 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     a->cur_kind = LST_KIND_INSN;
     SBuf tmp;
     sbuf_init(&tmp);
-    bool ok2 = encode_insn(a, s, body, &tmp);
+    bool ok2 = encode_insn(a, s, body, &tmp, vex_tok != NULL,
+                           vex_tok ? vex_tok->line : 0,
+                           vex_tok ? vex_tok->col : 0);
     if (ok2) {
         if (a->pass == 1) {
             a->secs[sec].size += (uint64_t)tmp.len;

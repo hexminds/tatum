@@ -1017,6 +1017,12 @@ CASES = [
     ('tc199-movrs-r16', 'bits 64\nmovrs ax, [ebx]\n'),
     ('tc199-movrs-r32', 'bits 64\nmovrs eax, [ebx]\n'),
     ('tc199-movrs-r64', 'bits 64\nmovrs rax, [rbx]\n'),
+    # TC-200 / ADR-0143：NASM {vex} 语句前缀（机制，不补新指令）。
+    ('tc200-vex-vaddps', 'bits 64\n{vex} vaddps xmm0, xmm1, xmm2\n'),
+    ('tc200-vex-upper', 'bits 64\n{VEX} vaddps xmm0, xmm1, xmm2\n'),
+    ('tc200-vex-twice', 'bits 64\n{vex} {vex} vaddps xmm0, xmm1, xmm2\n'),
+    ('tc200-vex-after-label',
+     'bits 64\nfoo:\n{vex} vaddps xmm0, xmm1, xmm2\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
