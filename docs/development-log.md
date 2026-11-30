@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.267
+version: 0.268
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10659,3 +10659,46 @@ CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计 `--chec
 `roadmap.md` 0.116→0.117、`development-status.md` 2.84→2.85、
 `development-log.md` 0.266→0.267；审计报告不变（计数与正文一致）；
 `syntax-v0.1.md` 不变（无新增语法或扩展键）。
+
+## 2026-11-30 P20 第十二批：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
+
+P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并」，并在
+方案卡片上确认延后 AVX10.2 的 map 5 形式。补 8 个助记符、12 行：
+roundss/sd（VEX.NDS.66.0F3A:0A/0B，四操作数 + imm8）、
+roundps/pd（VEX.66.0F3A:08/09，x 一行覆盖 128/256）、
+cvt{s,d}2usi（EVEX.LIG.NM.ER.F{3,2}.0F:79）与
+cvtt{s,d}2usi（同前缀 78 + SAE）。
+
+四处口径：① round* 只有 VEX 形态，AVX-512 对应 rndscale*，故
+roundps/pd 用 x 而不是 zx；② roundss/sd 是 NDS 四操作数，
+roundps/pd 是三操作数；③ cvt*2usi 目的为 GPR，写 NM，W 位只
+区分 
+32/
+64，源元素宽度由助记符决定，元组 ss→T4、sd→T8；
+④ 非截断 79 用 ER、截断 78 用 SAE。NASM 3.02 与 iced-x86
+双向逐字节核对。
+
+探测发现 BUG-038：NASM 3.02 对这两族的 {rn-sae}/{sae} 报
+
+ot an expected decorator，而裸字节与 tatum 一致；把 EVEX  位置 1
+后 iced-x86 明确解码出对应装饰符，判定为 NASM 装饰符表漏登记。矩阵只收
+无装饰符写法，装饰符字节由单测钉住。
+
+复用既有 VEX/EVEX 规格与类型词，生成器、编码器、反汇编器零改动。
+指令表 1296→1304 助记符 / 2588→2600 形式、类型词仍 86、诊断码不变；
+
+asm_syntax_matrix 414→439（新增 25 条全 same）、	est_lang_asm
+9567→9652、	est_lang_disasm 2404→2513。
+
+验证：check_insn_tables.py；Debug/Release 构建零 warning、双配置
+CTest 各 284/284（含 
+asm_diff_8086、iced_check_8086）；审计
+--check 逐字节复现、两侧成功 1019→1023、候选 259→255、未定 599
+不变（round* 的模板形态 NASM 也拒收）；文档门禁 check_docs.py、
+doc_version.py --check、gen_test_docs.py --check。
+版本变化：ADR README 1.54→1.55、design-insn-tables.md 0.63→0.64、
+
+oadmap.md 0.117→0.118、development-status.md 2.85→2.86、
+development-log.md 0.267→0.268、
+eference/sources.md 0.4→0.5、
+审计报告 1.1→1.2；syntax-v0.1.md 不变（无新增语法或扩展键）。

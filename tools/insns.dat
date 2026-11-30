@@ -3282,3 +3282,20 @@ vfpclassss  k,xmm/m32,imm8       EVEX.LIG.66.0F3A:67/r+ib.T4        avx512dq
 vfpclasssd  k,xmm/m64,imm8       EVEX.W.LIG.66.0F3A:67/r+ib.T8      avx512dq
 vgetmantss  xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:27/r+ib.T4    avx512f
 vgetmantsd  xmm,xmm,xmm/m64,imm8 EVEX.NDS.W.LIG.66.0F3A:27/r+ib.T8  avx512f
+# ---------------- TC-188 / ADR-0132 VEX 修约与 EVEX 无符号转换 ----------------
+# vround* 只有 VEX 形态（AVX-512 用 vrndscale*），ss/sd 是 NDS 四操作数
+# （目的、源 1、源 2/m32|m64、imm8），ps/pd 是三操作数、vx 覆盖 128/256。
+# vcvt*2usi 目的为 GPR（无掩码，故 NM）：非截断 79 用 ER，截断 78 用 SAE；
+# W0/W1 只区分 r32/r64，源元素宽度由助记符决定，元组 ss→T4、sd→T8。
+vroundss    xmm,xmm,xmm/m32,imm8   VEX.NDS.66.0F3A:0A/r+ib  avx
+vroundsd    xmm,xmm,xmm/m64,imm8   VEX.NDS.66.0F3A:0B/r+ib  avx
+vroundps    vx,vx/mvx,imm8         VEX.66.0F3A:08/r+ib      avx
+vroundpd    vx,vx/mvx,imm8         VEX.66.0F3A:09/r+ib      avx
+vcvtss2usi  r32,xmm/m32   EVEX.LIG.NM.ER.F3.0F:79/r.T4    avx512f
+vcvtss2usi  r64,xmm/m32   EVEX.W.LIG.NM.ER.F3.0F:79/r.T4  avx512f
+vcvtsd2usi  r32,xmm/m64   EVEX.LIG.NM.ER.F2.0F:79/r.T8    avx512f
+vcvtsd2usi  r64,xmm/m64   EVEX.W.LIG.NM.ER.F2.0F:79/r.T8  avx512f
+vcvttss2usi r32,xmm/m32   EVEX.LIG.NM.SAE.F3.0F:78/r.T4    avx512f
+vcvttss2usi r64,xmm/m32   EVEX.W.LIG.NM.SAE.F3.0F:78/r.T4  avx512f
+vcvttsd2usi r32,xmm/m64   EVEX.LIG.NM.SAE.F2.0F:78/r.T8    avx512f
+vcvttsd2usi r64,xmm/m64   EVEX.W.LIG.NM.SAE.F2.0F:78/r.T8  avx512f

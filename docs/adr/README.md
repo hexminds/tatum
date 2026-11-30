@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.54
+version: 1.55
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -193,6 +193,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0130 | AVX-512 浮点补口（TC-186，**2026-11-30 用户选定本族**）：补 20 个助记符 / 24 行数据——插入/抽取通道 `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与 `vextract` 对应（`i64x2` 含 L1/L2 两档，其余为 512 位独有）、修约 `vfixupimmps/pd`（含 `m32bcst`/`m64bcst` 广播）、标量 `vrcp14ss/sd`/`vrsqrt14ss/sd`；128 位通道源用 `T16`、256 位用 `T32`，标量按元素字节 `T4/T8`；W0=ps/f32/i32、W1=pd/f64/i64；复用既有 `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器/编码器/反汇编器零改动；不补 `vfixupimmss/sd`、不改审计模板 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/design-insn-tables.md` |
 | ADR-0131 | AVX-512 标量浮点补口（TC-187，**2026-11-30 用户选定本族**）：补 `vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd` 六行数据；标量 `vgetmant` 操作码为 `0F3A:27`（非打包的 `26`），`ss`/`sd` 用 W0/W1 与 `T4`/`T8`，`vfpclass` 无 `NDS`（`k` 目的三操作数）；同批修 BUG-037（`vrcp28sd`/`vrsqrt28sd` 元组 `T4`→`T8`）；复用既有 `LIG`/`NDS`/`/r`/`+ib` 与类型词，生成器/编码器/反汇编器零改动；审计计数不变（模板未覆盖 `k` 目的与标量 imm8 形态） | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `.ai/bug-log.md` / `docs/design-insn-tables.md` |
 | ADR-0129 | AVX-512 整数补口（TC-185，**2026-11-30 用户选定本族**）：补 29 个助记符 / 37 行数据——DQ 位逻辑 `vpandq/vpandnq/vporq/vpxorq`、`vpermw`、VBMI2 `vpcompressb/w`/`vpexpandb/w`、BITALG/VPOPCNTDQ `vpopcntb/w/d/q`、VNNI `vpdpbusd/ds/vpdpwssd/ds`、VBMI2 双寄存器移位 12 条；EVEX 元组新增 `T1`（字节族 `disp8×1`），`mem_analyze()` 的「不压缩」哨兵由 1 改为 0；新增 4 个扩展键（`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`）并挂到 `icelake`/`sapphirerapids`/`zen4`；`8D` 的 W 位区分 `vpermb`/`vpermw`；不登记 VEX 编码的 AVX-VNNI、不照抄 NASM 的 `vpexpandb` 存储形式 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / `tools/gen_insn_tables.py` / `tools/xref_access.dat` / `src/lang_asm.c` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+| ADR-0132 | VEX 修约与 EVEX 无符号转换补口（TC-188，**2026-11-30 用户选定本族**）：补 8 个助记符 / 12 行数据——`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B` 四操作数 + `imm8`）、`vroundps/pd`（`VEX.66.0F3A:08/09`，`vx` 覆盖 128/256）、`vcvt{s,d}2usi`（`EVEX.LIG.NM.ER.F{3,2}.0F:79`）与 `vcvtt{s,d}2usi`（同前缀 `78` + `SAE`），W0/W1 区分目的 `r32`/`r64`，元组 `T4`/`T8`；复用既有 VEX/EVEX 与类型词，生成器/编码器/反汇编器零改动；`vround*` 无 EVEX 形态，故不用 `vzx`；AVX10.2 的 4 条饱和转换需 EVEX map 5，留待 AVX10 批次；同批记 BUG-038（NASM 3.02 漏登记这两族的 `{er}`/`{sae}` 装饰符） | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `.ai/bug-log.md` / `docs/reference/sources.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

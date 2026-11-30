@@ -1053,3 +1053,11 @@ vfpclassss           - r -
 vfpclasssd           - r -
 vgetmantss           - - r -
 vgetmantsd           - - r -
+vroundps             - r -
+vroundpd             - r -
+vroundss             - - r -
+vroundsd             - - r -
+vcvtss2usi           - r
+vcvtsd2usi           - r
+vcvttss2usi          - r
+vcvttsd2usi          - r

@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.117
+version: 0.118
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -656,6 +656,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   同批修 BUG-037（`vrcp28sd`/`vrsqrt28sd` 的 sd 元组 `T4`→`T8`）。
   生成器/编码器/反汇编器零改动；审计计数不变（模板未覆盖 `k` 目的与
   标量 imm8 形态）。
+  第十二批 TC-188 / ADR-0132 补 VEX 修约与 EVEX 无符号转换（8 个助记符 /
+  12 行）：`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B` 四操作数 + `imm8`）、
+  `vroundps/pd`（`VEX.66.0F3A:08/09`，`vx` 覆盖 128/256，无 EVEX 形态）、
+  `vcvt{s,d}2usi`（`EVEX.LIG.NM.ER.F{3,2}.0F:79`）与 `vcvtt{s,d}2usi`
+  （同前缀 `78` + `SAE`），W0/W1 区分目的 `r32`/`r64`、元组 `T4`/`T8`；
+  AVX10.2 的 4 条饱和转换需 EVEX map 5，留待 AVX10 批次；同批记 BUG-038
+  （NASM 3.02 漏登记这两族的 `{er}`/`{sae}` 装饰符）。审计候选
+  259 → **255**。
   其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、`movrs`、
   `prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64

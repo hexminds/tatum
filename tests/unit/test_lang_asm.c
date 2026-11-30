@@ -4213,6 +4213,107 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("vgetmantss"));
         CHECK(!lang_is_mnemonic("vgetmantsx"));
     }
+    /* TC-188 / ADR-0132：VEX 修约与 EVEX 无符号转换。字节经 NASM 3.02
+     * 与 iced-x86 核对；重点钉住 vround 只有 VEX 形态（NASM/iced 都拒
+     * zmm）、vroundss/sd 的四操作数 NDS、vcvt*2usi 的 GPR 目的（NM）、
+     * ER/SAE 两类装饰符与 ss/sd 的 T4/T8 元组。 */
+    {
+        const unsigned char ss[] = {0xC4, 0xE3, 0x71, 0x0A, 0xC2, 0x03};
+        asm_ok("vroundss xmm0, xmm1, xmm2, 3\n", ss, sizeof ss);
+        const unsigned char ssm[] = {0xC4, 0xE3, 0x71, 0x0A, 0x40, 0x04,
+                                     0x03};
+        asm_ok("vroundss xmm0, xmm1, [rax+4], 3\n", ssm, sizeof ssm);
+        const unsigned char ssd[] = {0xC4, 0xE3, 0x71, 0x0A, 0x40, 0x40,
+                                     0x03};
+        asm_ok("vroundss xmm0, xmm1, [rax+0x40], 3\n", ssd, sizeof ssd);
+        const unsigned char sd[] = {0xC4, 0xE3, 0x71, 0x0B, 0xC2, 0x03};
+        asm_ok("vroundsd xmm0, xmm1, xmm2, 3\n", sd, sizeof sd);
+        const unsigned char sdm[] = {0xC4, 0xE3, 0x71, 0x0B, 0x40, 0x08,
+                                     0x03};
+        asm_ok("vroundsd xmm0, xmm1, [rax+8], 3\n", sdm, sizeof sdm);
+        const unsigned char ps[] = {0xC4, 0xE3, 0x79, 0x08, 0xC1, 0x03};
+        asm_ok("vroundps xmm0, xmm1, 3\n", ps, sizeof ps);
+        const unsigned char psy[] = {0xC4, 0xE3, 0x7D, 0x08, 0xC1, 0x03};
+        asm_ok("vroundps ymm0, ymm1, 3\n", psy, sizeof psy);
+        const unsigned char psm[] = {0xC4, 0xE3, 0x7D, 0x08, 0x00, 0x03};
+        asm_ok("vroundps ymm0, [rax], 3\n", psm, sizeof psm);
+        const unsigned char pd[] = {0xC4, 0xE3, 0x79, 0x09, 0xC1, 0x03};
+        asm_ok("vroundpd xmm0, xmm1, 3\n", pd, sizeof pd);
+        const unsigned char pdy[] = {0xC4, 0xE3, 0x7D, 0x09, 0xC1, 0x03};
+        asm_ok("vroundpd ymm0, ymm1, 3\n", pdy, sizeof pdy);
+        const unsigned char hi[] = {0xC4, 0x43, 0x09, 0x0A, 0xFD, 0x07};
+        asm_ok("vroundss xmm15, xmm14, xmm13, 7\n", hi, sizeof hi);
+    }
+    {
+        const unsigned char ss[] = {0x62, 0xF1, 0x7E, 0x08, 0x79, 0xC0};
+        asm_ok("vcvtss2usi eax, xmm0\n", ss, sizeof ss);
+        const unsigned char ssr[] = {0x62, 0xF1, 0xFE, 0x08, 0x79, 0xC0};
+        asm_ok("vcvtss2usi rax, xmm0\n", ssr, sizeof ssr);
+        const unsigned char ssm[] = {0x62, 0xF1, 0x7E, 0x08, 0x79, 0x40,
+                                     0x01};
+        asm_ok("vcvtss2usi eax, [rax+4]\n", ssm, sizeof ssm);
+        const unsigned char ssd[] = {0x62, 0xF1, 0x7E, 0x08, 0x79, 0x40,
+                                     0x10};
+        asm_ok("vcvtss2usi eax, [rax+0x40]\n", ssd, sizeof ssd);
+        const unsigned char sd[] = {0x62, 0xF1, 0x7F, 0x08, 0x79, 0xC0};
+        asm_ok("vcvtsd2usi eax, xmm0\n", sd, sizeof sd);
+        const unsigned char sdr[] = {0x62, 0xF1, 0xFF, 0x08, 0x79, 0xC0};
+        asm_ok("vcvtsd2usi rax, xmm0\n", sdr, sizeof sdr);
+        const unsigned char sdm[] = {0x62, 0xF1, 0x7F, 0x08, 0x79, 0x40,
+                                     0x01};
+        asm_ok("vcvtsd2usi eax, [rax+8]\n", sdm, sizeof sdm);
+        const unsigned char sdd[] = {0x62, 0xF1, 0x7F, 0x08, 0x79, 0x40,
+                                     0x08};
+        asm_ok("vcvtsd2usi eax, [rax+0x40]\n", sdd, sizeof sdd);
+    }
+    {
+        const unsigned char ss[] = {0x62, 0xF1, 0x7E, 0x08, 0x78, 0xC0};
+        asm_ok("vcvttss2usi eax, xmm0\n", ss, sizeof ss);
+        const unsigned char ssr[] = {0x62, 0xF1, 0xFE, 0x08, 0x78, 0xC0};
+        asm_ok("vcvttss2usi rax, xmm0\n", ssr, sizeof ssr);
+        const unsigned char sd[] = {0x62, 0xF1, 0x7F, 0x08, 0x78, 0xC0};
+        asm_ok("vcvttsd2usi eax, xmm0\n", sd, sizeof sd);
+        const unsigned char sdr[] = {0x62, 0xF1, 0xFF, 0x08, 0x78, 0xC0};
+        asm_ok("vcvttsd2usi rax, xmm0\n", sdr, sizeof sdr);
+    }
+    {
+        const unsigned char hi1[] = {0x62, 0xB1, 0x7F, 0x08, 0x79, 0xC0};
+        asm_ok("vcvtsd2usi eax, xmm16\n", hi1, sizeof hi1);
+        const unsigned char hi2[] = {0x62, 0x91, 0xFE, 0x08, 0x78, 0xC7};
+        asm_ok("vcvttss2usi rax, xmm31\n", hi2, sizeof hi2);
+    }
+    {
+        /* ER（非截断）与 SAE（截断）两类装饰符；LL 位编码舍入模式。 */
+        const unsigned char er[] = {0x62, 0xF1, 0xFF, 0x18, 0x79, 0xC0};
+        asm_ok("vcvtsd2usi rax, xmm0, {rn-sae}\n", er, sizeof er);
+        const unsigned char erz[] = {0x62, 0xF1, 0xFF, 0x78, 0x79, 0xC0};
+        asm_ok("vcvtsd2usi rax, xmm0, {rz-sae}\n", erz, sizeof erz);
+        const unsigned char erd[] = {0x62, 0xF1, 0x7E, 0x38, 0x79, 0xC0};
+        asm_ok("vcvtss2usi eax, xmm0, {rd-sae}\n", erd, sizeof erd);
+        const unsigned char sae[] = {0x62, 0xF1, 0x7F, 0x18, 0x78, 0xC0};
+        asm_ok("vcvttsd2usi eax, xmm0, {sae}\n", sae, sizeof sae);
+        const unsigned char saer[] = {0x62, 0xF1, 0xFE, 0x18, 0x78, 0xC0};
+        asm_ok("vcvttss2usi rax, xmm0, {sae}\n", saer, sizeof saer);
+    }
+    {
+        /* 失败路径与助记符登记。 */
+        asm_fail_msg("bits 64\nvroundss xmm0, xmm1, xmm2\n",
+                     "expects 4 operands");
+        asm_fail("bits 64\nvroundps zmm0, zmm1, 3\n");   /* 无 EVEX 形态 */
+        asm_fail("bits 64\nvroundps xmm0, ymm1, 3\n");   /* vx 必须等宽 */
+        asm_fail("bits 64\nvcvtss2usi ax, xmm0\n");      /* 目的 32/64 位 */
+        asm_fail("bits 64\nvcvtsd2usi eax, dword [rax]\n"); /* sd 源 m64 */
+        asm_fail("bits 64\nvcvtss2usi rax{k1}, xmm0\n");    /* GPR 目的无掩码 */
+        asm_fail("bits 64\nvcvttss2usi rax, xmm0, {rn-sae}\n"); /* SAE 族 */
+        asm_fail("bits 64\nvroundps xmm0, xmm1, 3, {sae}\n");   /* VEX 无装饰符 */
+        asm_fail_msg("cpu haswell\nvcvtsd2usi eax, xmm0\n", "AVX-512F");
+        asm_fail("cpu sse41\nvroundps xmm0, xmm1, 3\n");
+        CHECK(lang_is_mnemonic("VROUNDPS"));
+        CHECK(lang_is_mnemonic("vroundss"));
+        CHECK(lang_is_mnemonic("vcvtsd2usi"));
+        CHECK(lang_is_mnemonic("VCVTTSD2USI"));
+        CHECK(!lang_is_mnemonic("vroundsx"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

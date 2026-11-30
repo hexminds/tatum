@@ -1377,3 +1377,26 @@
 - **教训**：标量 `sd` 族一律 `T8`、`ss` 族 `T4`；只看字节长度发现不了，
   必须用「元素字节的非整数倍位移」实测（`+4`/`+8` 与 `+64` 两个点
   同时看），否则 `disp8` 差异会被相同长度掩盖。
+
+## BUG-038 NASM 3.02 漏登记 vcvt{s,d}2usi 与 vcvtt{s,d}2usi 的 {er}/{sae} 装饰符
+- **日期**：2026-11-30T17:10:00+08:00
+- **类别**：第三方工具（NASM 3.02 的装饰符表）——不是本项目缺陷，但会让对拍矩阵无法覆盖装饰符写法。
+- **现象**：cvtsd2usi rax, xmm0, {rn-sae} 与 cvttsd2usi eax, xmm0, {sae} 在 NASM 3.02 下分别报
+  rror: {{rn-sae}} is not an expected decorator 与 rror: {{sae}} is not an expected decorator；
+  同一助记符不带装饰符的写法可以正常汇编。
+- **触发条件**：用 NASM 3.02 汇编 AVX-512 无符号转换的嵌入式舍入/SAE 形式（cvt*2usi / cvtt*2usi 共 8 个助记符）。
+- **根因**：NASM 的装饰符表未给这 8 个助记符登记 ER/SAE；同族有符号的 cvtss2si/cvtsd2si 可以带装饰符。
+  第三方工具缺陷，未读 NASM 源码定位。
+- **修复/处置**：不改 NASM。判责以 SDM + iced-x86 为准：把 EVEX P2 的  位置 1 后，iced-x86 1.22 对操作码 79
+  解码出 {rne-sae}、对 78 解码出 {sae}；NASM 生成的裸字节本身与 tatum 一致。
+  
+asm_syntax_matrix 只收无装饰符写法；装饰符字节由 	est_lang_asm 单测钉住
+  （62 F1 FF 18 79 C0、62 F1 7F 18 78 C0 等），docs/reference/sources.md 的 NASM 条目补指针。
+- **验证**：NASM 3.02 逐条实测（本机 ~/AppData/Local/Programs/NASM）；iced-x86 1.22.0 回读；
+  tatum 侧 	est_lang_asm 9652 checks、	est_lang_disasm 2513 checks、
+asm_syntax_matrix 439 条
+  （417 条逐字节相同、与 EXPECT 不符 0）。
+- **教训**：
+  1. 装饰符合法性以 SDM / iced-x86 为准，NASM 的装饰符表不是规格。
+  2. 第三方工具拒绝某个写法时先分清是「语法层漏登记」还是「字节层不一致」；本例字节一致，只是装饰符解析拒绝。
+  3. 矩阵判据只收双方都能编的写法，装饰符形态用单测兜住，不能为了让用例变绿而放弃覆盖。

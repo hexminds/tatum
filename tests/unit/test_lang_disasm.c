@@ -558,6 +558,25 @@ static const DecCase DEC_CASES[] = {
      false},
     {64, "62 F2 F5 08 CD 40 08",
      "vrsqrt28sd xmm0, xmm1, qword [rax+0x40]", false},
+
+    /* --- TC-188 / ADR-0132：VEX 修约与 EVEX 无符号转换 --- */
+    {64, "C4 E3 71 0A C2 03", "vroundss xmm0, xmm1, xmm2, 0x3", false},
+    {64, "C4 E3 71 0A 40 04 03",
+     "vroundss xmm0, xmm1, dword [rax+0x4], 0x3", false},
+    {64, "C4 E3 71 0B 40 08 03",
+     "vroundsd xmm0, xmm1, qword [rax+0x8], 0x3", false},
+    {64, "C4 E3 7D 08 C1 03", "vroundps ymm0, ymm1, 0x3", false},
+    {64, "C4 E3 79 09 C1 03", "vroundpd xmm0, xmm1, 0x3", false},
+    {64, "62 F1 7E 08 79 C0", "vcvtss2usi eax, xmm0", false},
+    {64, "62 F1 FE 08 79 C0", "vcvtss2usi rax, xmm0", false},
+    {64, "62 F1 7E 08 79 40 01",
+     "vcvtss2usi eax, dword [rax+0x4]", false},
+    {64, "62 F1 7F 08 79 40 08",
+     "vcvtsd2usi eax, qword [rax+0x40]", false},
+    {64, "62 F1 FF 08 79 C0", "vcvtsd2usi rax, xmm0", false},
+    {64, "62 F1 7E 08 78 C0", "vcvttss2usi eax, xmm0", false},
+    {64, "62 F1 7F 08 78 C0", "vcvttsd2usi eax, xmm0", false},
+    {64, "62 F1 FF 08 78 C0", "vcvttsd2usi rax, xmm0", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -767,6 +786,17 @@ static const RtCase RT_CASES[] = {
      "vgetmantsd xmm0, xmm1, [rax+0x8], 3\n"
      "vrcp28sd xmm0, xmm1, [rax+0x8]\n"
      "vrsqrt28sd xmm0, xmm1, [rax+0x40]\n"},
+    /* TC-188 / ADR-0132：VEX 修约与 EVEX 无符号转换（含 ER/SAE 装饰符）。 */
+    {64,
+     "vroundss xmm0, xmm1, xmm2, 3\n"
+     "vroundss xmm0, xmm1, [rax+4], 3\n"
+     "vroundsd xmm0, xmm1, [rax+8], 3\n"
+     "vroundps ymm0, ymm1, 3\n"
+     "vroundpd xmm0, xmm1, 3\n"
+     "vcvtss2usi eax, [rax+4]\n"
+     "vcvtsd2usi rax, xmm0\n"
+     "vcvttss2usi rax, xmm0, {sae}\n"
+     "vcvtsd2usi eax, xmm0, {rn-sae}\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

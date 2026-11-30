@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.63
+version: 0.64
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -266,6 +266,37 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
+
+两类零命中的标量浮点形态，共 8 个助记符、12 行：`vroundss/sd`、
+`vroundps/pd` 与 `vcvt{s,d}2usi`、`vcvtt{s,d}2usi`；同批记录
+BUG-038（NASM 装饰符漏登记）。
+
+**① `vround*` 只有 VEX 形态**：AVX-512 的对应指令是 `vrndscale*`；
+NASM 对 `vroundps zmm0, zmm1, 3` 直接报错，iced 也不认。所以
+`vroundps/pd` 用 `vx`（xmm/ymm）一行覆盖两档宽度，`vroundss/sd` 用
+显式 `xmm`；不能用 `vzx`，否则会把不存在的 512 位形式放进匹配器。
+
+**② `vroundss/sd` 是 NDS 四操作数**：目的、源 1 进 vvvv、源 2/m32|m64、
+`imm8`；`vroundps/pd` 是三操作数（目的、源、`imm8`），没有 vvvv。
+
+**③ `vcvt*2usi` 的目的为 GPR**：SDM 无掩码/广播，写 `NM`；非截断
+操作码 `79` 用 `ER`，截断 `78` 用 `SAE`。W 位只区分目的宽度
+（W0=`r32`、W1=`r64`），源元素宽度由助记符决定，元组 `ss→T4`、
+`sd→T8`。iced 对 `79` 的 `b=1` 解码为 `{rne-sae}`、对 `78` 解码为
+`{sae}`，与数据行的 `ER`/`SAE` 一致。
+
+**④ 装饰符对拍的边界（BUG-038）**：NASM 3.02 对这两族的
+`{rn-sae}`/`{sae}` 报 `not an expected decorator`，裸字节却与 tatum
+一致；矩阵只收无装饰符写法，装饰符字节由单测钉住，判责按 iced。
+
+**结果**：形式 2588 → **2600**，助记符 1296 → **1304**，类型词仍 86，
+生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 414 → **439 条**
+（新增 25 条全 `same`），`test_lang_asm` 9567 → **9652**、
+`test_lang_disasm` 2404 → **2513**；审计两侧成功 1019 → **1023**、
+候选 259 → **255**、未定 599 不变（`vround*` 的模板形态 NASM 也拒收，
+`--check` 逐字节复现）。
 
 ### 2026-11-30：AVX-512 标量浮点补口（TC-187 / ADR-0131）
 
