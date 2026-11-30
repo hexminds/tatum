@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.280
+version: 0.281
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -11093,3 +11093,27 @@ XSAVE64 四条 `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`
 `plan/roadmap.md` 0.128→0.129、`development-status.md` 2.97→2.98、
 `development-log.md` 0.279→0.280；`docs/diagnostics.md` 随生成器
 重生成，审计报告未变。
+
+## 2026-12-01：P20 第二十三批，AVX-VNNI VEX 族（TC-201 / ADR-0144）
+
+用户确认「按方案开工」。补 16 个助记符的 VEX 数据行
+（`vx,vx,vx/mvx`，`VEX.NDS.66/F2/F3/NP.0F38:50/51/52/53/D2/D3`），
+手册 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖。VEX 行置于每个
+助记符既有 EVEX 行之后，默认 EVEX 字节不变，`{vex}` 过滤后
+取 VEX；只开 `cpu avxvnni*` 也因 EVEX 门控不成立而取 VEX。
+新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`），
+`alderlake`/`raptorlake`/`sapphirerapids`/`zen4` 追加 `avxvnni`；
+`xref_access.dat` 已有 16 条 `- - r`，本批不改。编码器、反汇编器、
+诊断码、类型词零改动。
+
+验证：红阶段 `test_lang_asm` 67/11393、`test_lang_disasm`
+17/5404 失败，矩阵 `tc201-*` 32 条不符；绿阶段 **11460** /
+**5449** 全绿，矩阵 851→**887** 条（863 条 `same`、不符 0）。
+指令表形式 3118→**3134**、助记符仍 1512，能力键 78→**81**。
+审计模板集无三向量操作数，重生成后仍是 1140 两侧成功 / 138
+候选 / 599 未定，`--check` 逐字节一致。
+
+版本变化：`ADR-0144` 0.2、`adr/README.md` 1.66→1.68、
+`syntax-v0.1.md` 1.31→1.32、`design-insn-tables.md` 0.75→0.76、
+`plan/roadmap.md` 0.129→0.130、`development-status.md` 2.98→2.99、
+`development-log.md` 0.280→0.281；审计报告 1.0→1.1。

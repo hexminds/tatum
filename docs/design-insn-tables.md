@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.75
+version: 0.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -3300,3 +3300,24 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 - 红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*`
   4 条全不符；绿阶段 **11308** 全绿，矩阵 851 条（827 条 `same`），
   `diag_codes_check` 500 码 / 856 调用点。
+
+## 2026-12-01：AVX-VNNI VEX 族（TC-201 / ADR-0144）
+
+- 新增 16 行 `vx,vx,vx/mvx` 的 `VEX.NDS.<pp>.0F38:<op>/r` 形式，
+  全部贴在对应助记符既有 EVEX 行**之后**：默认 `cpu all` 仍按
+  INV-04 命中 EVEX，`{vex}` 由 ADR-0143 过滤掉 EVEX 后取 VEX。
+  VEX 行操作数词 `vx` 与 EVEX 行 `vzx` 签名不同，不触发生成器的
+  同签名行序校验；16 个助记符本来就存在，故助记符仍 1512，
+  形式 3118→**3134**。
+- 新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`），
+  `alderlake`/`raptorlake`/`sapphirerapids`/`zen4` 追加 `avxvnni`；
+  `xref_access.dat` 已有 16 条 `- - r`，本批不重复追加。能力键
+  78→**81**。
+- 手册 F.1.79～F.1.81 的 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖，
+  不写固定宽度双行；编码器、反汇编器与诊断码零改动，反汇编靠
+  `insns.dat` 唯一源自动获得 VEX 解码。
+- 审计模板集仍无三向量操作数模板，报告计数保持 138 候选 /
+  599 未定；逐字节判据由 NASM 矩阵与单测承担。红阶段
+  `test_lang_asm` 67/11393、`test_lang_disasm` 17/5404 失败、
+  矩阵 `tc201-*` 32 条不符；绿阶段 **11460** / **5449**，
+  矩阵 887 条（863 条 `same`）。

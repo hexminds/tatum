@@ -18969,6 +18969,105 @@ static void run_tests(void) {
         asm_fail_msg_opt("bits 64\n{vex} rep movsb\n", &aopt,
                          "must directly precede an instruction");
     }
+    /* ---------------- TC-201 / ADR-0144：AVX-VNNI VEX 族 ---------------- */
+    {
+        LangAsmOptions aopt;
+        SBuf out;
+        static const struct {
+            const char   *mn;
+            unsigned char v3x, v3y, op;
+        } vnn[] = {
+            {"vpdpbusd",   0x71, 0x75, 0x50},
+            {"vpdpbusds",  0x71, 0x75, 0x51},
+            {"vpdpwssd",   0x71, 0x75, 0x52},
+            {"vpdpwssds",  0x71, 0x75, 0x53},
+            {"vpdpbssd",   0x73, 0x77, 0x50},
+            {"vpdpbssds",  0x73, 0x77, 0x51},
+            {"vpdpbsud",   0x72, 0x76, 0x50},
+            {"vpdpbsuds",  0x72, 0x76, 0x51},
+            {"vpdpbuud",   0x70, 0x74, 0x50},
+            {"vpdpbuuds",  0x70, 0x74, 0x51},
+            {"vpdpwsud",   0x72, 0x76, 0xD2},
+            {"vpdpwsuds",  0x72, 0x76, 0xD3},
+            {"vpdpwusd",   0x71, 0x75, 0xD2},
+            {"vpdpwusds",  0x71, 0x75, 0xD3},
+            {"vpdpwuud",   0x70, 0x74, 0xD2},
+            {"vpdpwuuds",  0x70, 0x74, 0xD3},
+        };
+        static const char *const width[2] = {"xmm", "ymm"};
+
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        for (size_t i = 0; i < sizeof vnn / sizeof vnn[0]; i++) {
+            unsigned char v3[2] = {vnn[i].v3x, vnn[i].v3y};
+            for (size_t w = 0; w < 2; w++) {
+                unsigned char want[5] = {0xC4, 0xE2, v3[w], vnn[i].op,
+                                         0xC2};
+                char src[192];
+                snprintf(src, sizeof src,
+                         "bits 64\n{vex} %s %s0, %s1, %s2\n",
+                         vnn[i].mn, width[w], width[w], width[w]);
+                asm_ok_opt(src, &aopt, want, sizeof want);
+                want[4] = 0x03;
+                snprintf(src, sizeof src,
+                         "bits 64\n{vex} %s %s0, %s1, [rbx]\n",
+                         vnn[i].mn, width[w], width[w]);
+                asm_ok_opt(src, &aopt, want, sizeof want);
+            }
+        }
+        /* 默认 EVEX 形态保持不变（INV-04 行序守卫）。 */
+        {
+            static const struct {
+                const char   *src;
+                unsigned char want[6];
+            } guards[] = {
+                {"bits 64\nvpdpbusd xmm0, xmm1, xmm2\n",
+                 {0x62, 0xF2, 0x75, 0x08, 0x50, 0xC2}},
+                {"bits 64\nvpdpbssd xmm0, xmm1, xmm2\n",
+                 {0x62, 0xF2, 0x77, 0x08, 0x50, 0xC2}},
+                {"bits 64\nvpdpbsud xmm0, xmm1, xmm2\n",
+                 {0x62, 0xF2, 0x76, 0x08, 0x50, 0xC2}},
+                {"bits 64\nvpdpwuud xmm0, xmm1, xmm2\n",
+                 {0x62, 0xF2, 0x74, 0x08, 0xD2, 0xC2}},
+            };
+            for (size_t i = 0; i < sizeof guards / sizeof guards[0]; i++) {
+                asm_ok_opt(guards[i].src, &aopt, guards[i].want,
+                           sizeof guards[i].want);
+            }
+        }
+        /* 只开 VEX 键时不带 {vex} 也应命中 VEX；EVEX 门控不成立。 */
+        {
+            static const unsigned char wbusd[5] =
+                {0xC4, 0xE2, 0x71, 0x50, 0xC2};
+            static const unsigned char wbssd[5] =
+                {0xC4, 0xE2, 0x73, 0x50, 0xC2};
+            static const unsigned char wwsud[5] =
+                {0xC4, 0xE2, 0x72, 0xD2, 0xC2};
+            asm_ok_opt("bits 64\ncpu avxvnni\nvpdpbusd xmm0, xmm1, xmm2\n",
+                       &aopt, wbusd, sizeof wbusd);
+            asm_ok_opt("bits 64\ncpu avxvnniint8\nvpdpbssd xmm0, xmm1, xmm2\n",
+                       &aopt, wbssd, sizeof wbssd);
+            asm_ok_opt("bits 64\ncpu avxvnniint16\nvpdpwsud xmm0, xmm1, xmm2\n",
+                       &aopt, wwsud, sizeof wwsud);
+        }
+        /* zmm/掩码不属于 VEX 形式；EVEX 键不能放行 VEX，VEX 键之间独立。 */
+        {
+            static const char *const bad_cases[] = {
+                "bits 64\n{vex} vpdpbusd zmm0, zmm1, zmm2\n",
+                "bits 64\n{vex} vpdpbusd xmm0{k1}, xmm1, xmm2\n",
+                "bits 64\ncpu avx512vnni\n{vex} vpdpbusd xmm0, xmm1, xmm2\n",
+                "bits 64\ncpu avx10vnniint8\n{vex} vpdpbssd xmm0, xmm1, xmm2\n",
+                "bits 64\ncpu avxvnni\nvpdpbssd xmm0, xmm1, xmm2\n",
+            };
+            for (size_t i = 0; i < sizeof bad_cases / sizeof bad_cases[0];
+                 i++) {
+                sbuf_init(&out);
+                CHECK(!asm_src_opt(bad_cases[i], &aopt, &out));
+                CHECK(diag_error_count() >= 1);
+                sbuf_free(&out);
+            }
+        }
+    }
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

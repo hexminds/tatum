@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.129
+version: 0.130
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -750,8 +750,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   零扩展拷贝、TBM/XOP、KeyLocker、AMX）按族另开 ADR/TC。
   P20 前置 TC-200 / ADR-0143 先补 NASM `{vex}` 语句前缀：NASM 方言
   强制选 VEX（`.kind == 0`）形式，新增 `AS259`，不改指令表/能力键，
-  审计候选仍 138；矩阵 847 → **851**（827 条 `same`）。AVX-VNNI
-  VEX 族待后续独立 ADR/TC 补数据行。
+  审计候选仍 138；矩阵 847 → **851**（827 条 `same`）。
+  第二十三批 TC-201 / ADR-0144 补 **AVX-VNNI VEX 族**：16 助记符 /
+  16 形式（手册 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖），新增
+  `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键并给四个型号预设加
+  `avxvnni`；VEX 行置于 EVEX 之后，默认字节不变，`{vex}` 取 VEX。
+  形式 3118 → **3134**、助记符仍 1512、键 78 → **81**；矩阵
+  851 → **887**（863 条 `same`）；审计因模板缺三向量操作数而
+  候选 138 / 未定 599 不变。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

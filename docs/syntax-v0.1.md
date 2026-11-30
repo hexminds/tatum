@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.31
+version: 1.32
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -844,7 +844,13 @@ dq 0x1234
     父级 `avx10-2`）、
     `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）、
     `prefetchi`（PREFETCHI，NASM 手册 PREFETCHIT0/1 特性标记）、
-    `movrs`（MOVRS，NASM 手册 MOVRS/PREFETCHRST2 特性标记）。
+    `movrs`（MOVRS，NASM 手册 MOVRS/PREFETCHRST2 特性标记）、
+    `avxvnni`（AVX-VNNI VEX 形式，`CPUID.(EAX=7,ECX=1):EAX[4]`，
+    父级 `avx`）、
+    `avxvnniint8`（AVX-VNNI-INT8 VEX 形式，
+    `CPUID.(EAX=7,ECX=1):EDX[4]`，父级 `avx`）、
+    `avxvnniint16`（AVX-VNNI-INT16 VEX 形式，
+    `CPUID.(EAX=7,ECX=1):EDX[10]`，父级 `avx`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
     使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位
@@ -2547,6 +2553,19 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   opcode `0F38:8A`，16/32/64 位用 `0F38:8B` 配 `66`/无/`REX.W`；
   生成器要求 `/r` 的首操作数写纯寄存器类型（`r8,m8` 等），反汇编
   按类型词显式渲染 `byte`/`word`/`dword`/`qword`。
+  AVX-VNNI 的 VEX 族已补（ADR-0144）：手册 F.1.79～F.1.81 的
+  16 个助记符（`vpdpbusd`/`vpdpbusds`、
+  `vpdpwssd`/`vpdpwssds`、`vpdpbssd`/`vpdpbssds`、
+  `vpdpbsud`/`vpdpbsuds`、`vpdpbuud`/`vpdpbuuds`、
+  `vpdpwsud`/`vpdpwsuds`、`vpdpwusd`/`vpdpwusds`、
+  `vpdpwuud`/`vpdpwuuds`）各一行
+  `vx,vx,vx/mvx`，`vx` + VEX.L 同时覆盖 128/256 位；无掩码、
+  无广播、无 ER/SAE。VEX 行排在既有 EVEX 行之后：默认仍得
+  EVEX 字节，显式 `{vex}`（ADR-0143）才取 VEX；只开
+  `cpu avxvnni`/`avxvnniint8`/`avxvnniint16` 也会因 EVEX
+  门控不成立而取 VEX。三键互斥于对应 EVEX 键，基础 VNNI
+  挂 `avxvnni`，INT8 六条挂 `avxvnniint8`，INT16 六条挂
+  `avxvnniint16`。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

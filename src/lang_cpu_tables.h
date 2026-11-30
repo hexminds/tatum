@@ -145,6 +145,9 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_AVX10VNNIINT16 cpu_feat_bit(75)
 #define CPU_FEAT_PREFETCHI cpu_feat_bit(76)
 #define CPU_FEAT_MOVRS cpu_feat_bit(77)
+#define CPU_FEAT_AVXVNNI cpu_feat_bit(78)
+#define CPU_FEAT_AVXVNNIINT8 cpu_feat_bit(79)
+#define CPU_FEAT_AVXVNNIINT16 cpu_feat_bit(80)
 
 typedef struct {
     const char *name;
@@ -209,12 +212,12 @@ static const CpuDef CPU_DEFS[] = {
     {"icelake", {{0x01BC0E7BE7FFFFFFull, 0x000000000000000Full}}, 64},
     {"cometlake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"tigerlake", {{0x01BC0E7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"alderlake", {{0x00A00607E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"raptorlake", {{0x00A00607E3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"alderlake", {{0x00A00607E3FFFFFFull, 0x0000000000004000ull}}, 64},
+    {"raptorlake", {{0x00A00607E3FFFFFFull, 0x0000000000004000ull}}, 64},
     {"skylake-avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"cascadelake", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x000000000000026Full}}, 64},
+    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x000000000000426Full}}, 64},
     {"knl", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
     {"xeon-phi-x200", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
     {"am386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
@@ -239,7 +242,7 @@ static const CpuDef CPU_DEFS[] = {
     {"zen", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"zen2", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"zen3", {{0x00200603F3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"zen4", {{0x01BC3E7BF7FFFFFFull, 0x000000000000004Full}}, 64},
+    {"zen4", {{0x01BC3E7BF7FFFFFFull, 0x000000000000404Full}}, 64},
     {"x64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
     {"generic64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
     {"baseline", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
@@ -325,6 +328,9 @@ static const CpuDef ISA_DEFS[] = {
     {"avx10vnniint16", {{0x0000044007FFFE3Full, 0x0000000000000980ull}}, 64},
     {"prefetchi", {{0x0000000000000000ull, 0x0000000000001000ull}}, 64},
     {"movrs", {{0x0000000000000000ull, 0x0000000000002000ull}}, 64},
+    {"avxvnni", {{0x00000400003FFE3Full, 0x0000000000004000ull}}, 64},
+    {"avxvnniint8", {{0x00000400003FFE3Full, 0x0000000000008000ull}}, 64},
+    {"avxvnniint16", {{0x00000400003FFE3Full, 0x0000000000010000ull}}, 64},
 };
 
 typedef struct {
@@ -704,6 +710,9 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AVX10.2-VNNI-INT16",
     "PREFETCHI",
     "MOVRS",
+    "AVX-VNNI",
+    "AVX-VNNI-INT8",
+    "AVX-VNNI-INT16",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

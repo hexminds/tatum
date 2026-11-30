@@ -1016,6 +1016,25 @@ static const DecCase DEC_CASES[] = {
         {64, "67 66 0F 38 8B 03", "movrs ax, word [ebx]", false},
         {64, "67 0F 38 8B 03", "movrs eax, dword [ebx]", false},
         {64, "48 0F 38 8B 03", "movrs rax, qword [rbx]", false},
+    /* TC-201 / ADR-0144：AVX-VNNI VEX 族（16 助记符，xmm/ymm 交替）。
+     * 单条 DecCase 只验解码：默认方言重编会按 INV-04 选 EVEX；整段往返
+     * 用 cpu avxvnni* 覆盖同一批 VEX 字节。 */
+        {64, "C4 E2 71 50 C2", "vpdpbusd xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 75 51 C2", "vpdpbusds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 71 52 C2", "vpdpwssd xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 75 53 C2", "vpdpwssds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 73 50 C2", "vpdpbssd xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 77 51 C2", "vpdpbssds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 72 50 C2", "vpdpbsud xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 76 51 C2", "vpdpbsuds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 70 50 C2", "vpdpbuud xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 74 51 C2", "vpdpbuuds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 72 D2 C2", "vpdpwsud xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 76 D3 C2", "vpdpwsuds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 71 D2 C2", "vpdpwusd xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 75 D3 C2", "vpdpwusds ymm0, ymm1, ymm2", true},
+        {64, "C4 E2 70 D2 C2", "vpdpwuud xmm0, xmm1, xmm2", true},
+        {64, "C4 E2 74 D3 C2", "vpdpwuuds ymm0, ymm1, ymm2", true},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1023,6 +1042,8 @@ static const DecCase DEC_CASES[] = {
 typedef struct {
     int         bits;
     const char *src;
+    /* 反汇编后的文本不含 cpu 指令；需要门控才能重编回同一形式时在此补回。 */
+    const char *reasm_prefix;
 } RtCase;
 
 static const RtCase RT_CASES[] = {
@@ -1430,6 +1451,23 @@ static const RtCase RT_CASES[] = {
      "movrs ax, word [ebx]\n"
      "movrs eax, dword [ebx]\n"
      "movrs rax, qword [rbx]\n"},
+    /* TC-201 / ADR-0144：三组 VEX VNNI 各自整段往返；反汇编文本不保留
+     * cpu 指令，重编时用 reasm_prefix 恢复同一能力门控。 */
+    {64,
+     "cpu avxvnni\n"
+     "vpdpbusd xmm0, xmm1, xmm2\n"
+     "vpdpwssd ymm0, ymm1, ymm2\n",
+     "cpu avxvnni\n"},
+    {64,
+     "cpu avxvnniint8\n"
+     "vpdpbssd xmm0, xmm1, xmm2\n"
+     "vpdpbuuds ymm0, ymm1, ymm2\n",
+     "cpu avxvnniint8\n"},
+    {64,
+     "cpu avxvnniint16\n"
+     "vpdpwsud xmm0, xmm1, xmm2\n"
+     "vpdpwuuds ymm0, ymm1, ymm2\n",
+     "cpu avxvnniint16\n"},
 };
 
 /* 单条：解码文本 + 往返。 */
@@ -1511,7 +1549,8 @@ static void check_roundtrip(const RtCase *c) {
     }
 
     char src2[SRC_MAX * 2];
-    snprintf(src2, sizeof src2, "bits %d\n%s", c->bits, text);
+    snprintf(src2, sizeof src2, "bits %d\n%s%s", c->bits,
+             c->reasm_prefix ? c->reasm_prefix : "", text);
     unsigned char back[SRC_MAX];
     size_t        back_n = 0;
     CHECK(assemble(src2, back, sizeof back, &back_n));
