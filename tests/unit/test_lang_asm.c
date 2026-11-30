@@ -18823,6 +18823,97 @@ static void run_tests(void) {
     asm_fail("cpu avx512fp16\nvreduceph zmm0, zmm1, 1, {sae}\n");
     asm_fail("cpu avx512fp16\nvfmulcph zmm0, zmm1, zmm2, {sae}\n");
     asm_fail("cpu avx512fp16\nvfmulcph zmm0, zmm1, [rax]{1to32}\n");
+    /* ---------------- TC-203 / ADR-0146：AVX-512 FP16 遗留非转换（第二批） ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* 指数：MAP6 + SAE（仅 512/标量），打包广播 T2 */
+        {"cpu sapphirerapids\nvgetexpph xmm0, xmm1\n",
+         {0x62, 0xF6, 0x7D, 0x08, 0x42, 0xC1}, 6},
+        {"cpu sapphirerapids\nvgetexpph ymm0, ymm1\n",
+         {0x62, 0xF6, 0x7D, 0x28, 0x42, 0xC1}, 6},
+        {"cpu avx512fp16\nvgetexpph zmm0, zmm1\n",
+         {0x62, 0xF6, 0x7D, 0x48, 0x42, 0xC1}, 6},
+        {"cpu avx512fp16\nvgetexpph zmm0, zmm1, {sae}\n",
+         {0x62, 0xF6, 0x7D, 0x18, 0x42, 0xC1}, 6},
+        {"cpu avx512fp16\nvgetexpph zmm1{k3}{z}, zmm2\n",
+         {0x62, 0xF6, 0x7D, 0xCB, 0x42, 0xCA}, 6},
+        {"cpu avx512fp16\nvgetexpph zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF6, 0x7D, 0x58, 0x42, 0x00}, 6},
+        /* 标量指数：SDM 三操作数 NDS（vvvv=src1）+ SAE */
+        {"cpu avx512fp16\nvgetexpsh xmm0, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x75, 0x08, 0x43, 0xC2}, 6},
+        {"cpu avx512fp16\nvgetexpsh xmm0, xmm1, xmm2, {sae}\n",
+         {0x62, 0xF6, 0x75, 0x18, 0x43, 0xC2}, 6},
+        {"cpu avx512fp16\nvgetexpsh xmm0, xmm1, word [rax]\n",
+         {0x62, 0xF6, 0x75, 0x08, 0x43, 0x00}, 6},
+        {"cpu avx512fp16\nvgetexpsh xmm1{k1}{z}, xmm2, xmm3\n",
+         {0x62, 0xF6, 0x6D, 0x89, 0x43, 0xCB}, 6},
+        /* 缩放：NDS + ER（512/标量），广播 T2 */
+        {"cpu sapphirerapids\nvscalefph xmm0, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x75, 0x08, 0x2C, 0xC2}, 6},
+        {"cpu avx512fp16\nvscalefph zmm0, zmm1, zmm2, {rn-sae}\n",
+         {0x62, 0xF6, 0x75, 0x18, 0x2C, 0xC2}, 6},
+        {"cpu avx512fp16\nvscalefph zmm0, zmm1, word [rax]{1to32}\n",
+         {0x62, 0xF6, 0x75, 0x58, 0x2C, 0x00}, 6},
+        {"cpu avx512fp16\nvscalefsh xmm0, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x75, 0x08, 0x2D, 0xC2}, 6},
+        {"cpu avx512fp16\nvscalefsh xmm0, xmm1, word [rax]\n",
+         {0x62, 0xF6, 0x75, 0x08, 0x2D, 0x00}, 6},
+        /* 近似倒数：SDM 无 SAE */
+        {"cpu sapphirerapids\nvrcpph xmm0, xmm1\n",
+         {0x62, 0xF6, 0x7D, 0x08, 0x4C, 0xC1}, 6},
+        {"cpu avx512fp16\nvrcpph zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF6, 0x7D, 0x58, 0x4C, 0x00}, 6},
+        {"cpu avx512fp16\nvrcpsh xmm0, word [rax]\n",
+         {0x62, 0xF6, 0x7D, 0x08, 0x4D, 0x00}, 6},
+        {"cpu avx512fp16\nvrsqrtph zmm0, zmm1\n",
+         {0x62, 0xF6, 0x7D, 0x48, 0x4E, 0xC1}, 6},
+        {"cpu avx512fp16\nvrsqrtsh xmm0, xmm1\n",
+         {0x62, 0xF6, 0x7D, 0x08, 0x4F, 0xC1}, 6},
+        /* 分类：NP 前缀 + k 目的；广播计数由 BC 标记锁定 */
+        {"cpu avx512fp16\nvfpclassph k1, zmm0, 1\n",
+         {0x62, 0xF3, 0x7C, 0x48, 0x66, 0xC8, 0x01}, 7},
+        {"cpu avx512fp16\nvfpclassph k1{k2}, zmm0, 1\n",
+         {0x62, 0xF3, 0x7C, 0x4A, 0x66, 0xC8, 0x01}, 7},
+        {"cpu avx512fp16\nvfpclassph k1, word [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x7C, 0x58, 0x66, 0x08, 0x01}, 7},
+        {"cpu avx512fp16\nvfpclasssh k1, xmm0, 1\n",
+         {0x62, 0xF3, 0x7C, 0x08, 0x67, 0xC8, 0x01}, 7},
+        {"cpu avx512fp16\nvfpclasssh k1, word [rax], 1\n",
+         {0x62, 0xF3, 0x7C, 0x08, 0x67, 0x08, 0x01}, 7},
+        /* 标量搬移：三操作数寄存器 / load / store，T2 + 掩码 */
+        {"cpu avx512fp16\nvmovsh xmm0, xmm1, xmm2\n",
+         {0x62, 0xF5, 0x76, 0x08, 0x10, 0xC2}, 6},
+        {"cpu avx512fp16\nvmovsh xmm1{k1}{z}, xmm2, xmm3\n",
+         {0x62, 0xF5, 0x6E, 0x89, 0x10, 0xCB}, 6},
+        {"cpu avx512fp16\nvmovsh xmm0, word [rax]\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x10, 0x00}, 6},
+        {"cpu avx512fp16\nvmovsh xmm1{k1}{z}, word [rax]\n",
+         {0x62, 0xF5, 0x7E, 0x89, 0x10, 0x08}, 6},
+        {"cpu avx512fp16\nvmovsh word [rax], xmm0\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x11, 0x00}, 6},
+        {"cpu avx512fp16\nvmovsh word [rax]{k1}, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x09, 0x11, 0x08}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 负例：门控、SAE 位宽、按 SDM 拒收的装饰符与操作数形态 */
+    asm_fail("cpu skylake-avx512\nvgetexpph zmm0, zmm1\n");
+    asm_fail("cpu avx512f\nvrcpph zmm0, zmm1\n");
+    asm_fail("cpu sapphirerapids\nvgetexpph xmm0, xmm1, {sae}\n");
+    asm_fail("cpu avx512fp16\nvscalefph zmm0, zmm1, zmm2, {sae}\n");
+    asm_fail("cpu avx512fp16\nvrcpsh xmm0, xmm1, {sae}\n");
+    asm_fail("cpu avx512fp16\nvrsqrtsh xmm0, xmm1, {sae}\n");
+    asm_fail("cpu avx512fp16\nvgetexpsh xmm0, xmm1\n");
+    asm_fail("cpu avx512fp16\nvfpclassph k1, word [rax], 1\n");
+    asm_fail("cpu avx512fp16\nvfpclassph k1, dword [rax]{1to16}, 1\n");
+    asm_fail("cpu avx512fp16\nvmovsh xmm0, xmm1\n");
     /* ---------------- TC-198 / ADR-0141：HINT_NOP 保留 NOP 族 ---------------- */
     {
         static const struct {

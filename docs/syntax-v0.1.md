@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.33
+version: 1.34
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -2537,6 +2537,24 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `{k}{z}`，复数乘的广播单位是 32 位（一对 FP16，`T4`）。
   NASM 的两操作数简写由既有省略操作数路径补齐，不另设数据行；
   SDM 允许但 NASM 3.02 无法核验的 `{sae}`/`{er}` 未登记。
+  AVX-512 FP16 遗留非转换第二批已补（ADR-0146）：`vgetexpph`
+  （`SAE.66.M6:42` 的 `TFV` + `m16bcst` `T2`）、`vgetexpsh`
+  （`NDS.LIG.SAE.66.M6:43`，按 SDM 三操作数 `xmm,xmm,xmm/m16`）、
+  `vscalefph`（`NDS.ER.66.M6:2C` 两行）、`vscalefsh`
+  （`NDS.LIG.ER.66.M6:2D`）、`vrcpph`/`vrsqrtph`
+  （`66.M6:4C/4E` 各两行）、`vrcpsh`/`vrsqrtsh`
+  （`LIG.66.M6:4D/4F`）、`vfpclassph`（`NP.0F3A:66` 的 `TFV` +
+  `L0/L1/L2` `BC8/16/32` 广播 `T2`）、`vfpclasssh`
+  （`NP.0F3A:67`）与 `vmovsh`（`NDS.LIG.F3.M5:10` 三操作数寄存器、
+  `LIG.F3.M5:10` load、`LIG.F3.M5:11/s` store），共 11 个助记符 /
+  20 个形式，全部挂既有 `avx512fp16`。要点：这一族的
+  `vgetexp*`/`vscalef*`/`vrcp*`/`vrsqrt*` 在 **MAP6**（`P0=F6`），
+  与同族算术的 MAP5 不同；`vgetexpph`/`vgetexpsh` 收 `{sae}`
+  （仅 512/标量），`vscalefph`/`vscalefsh` 收 `{rn,rd,ru,rz}-sae`；
+  `vrcp*`/`vrsqrt*` 按 SDM **不收** `{sae}`（NASM 3.02 标量多给，
+  属其自身扩展）；`vfpclassph/sh` 用 NP 前缀，与
+  `vfpclassps`/`vfpclasspd` 的 66 不同。`vgetexpsh` 与旧
+  `vgetexpss`/`vgetexpsd` 的两操作数口径不一致见 §9.7 的补记。
   HINT_NOP 保留多字节 NOP 族已补（ADR-0141）：`hint_nop21`～
   `hint_nop43` 共 23 个助记符，每个三行 `r16/m16`（`SSE.66.0F`）、
   `r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），固定
@@ -2712,6 +2730,10 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   这条与 NASM 3.02 冲突：它只认 `vgetexpss xmm0, xmm1, xmm2` 这种三操作数
   写法并把 vvvv 编成 op1，与 SDM 的「保留为 1111」不符，故本实现按 SDM
   走两操作数、这两条不与 NASM 对拍（见 `comparison/nasm-gap-analysis` §7）。
+  **2026-12-01 补记（ADR-0146）**：上述两操作数口径只适用于已登记的
+  `vgetexpss`/`vgetexpsd`。同族的 `vgetexpsh` 按 SDM/NASM 的三操作数
+  NDS（vvvv=op1）登记；旧两条未改字节，登记为既有已注册偏离，
+  另案评估是否修正。
   `vreduce*`/`vrndscale*` 在 **0F3A** 映射（带 imm8），不是 0F38。
   `vp2intersectd/q` 的两个 k 目的是 k1 与 k1+1（第二个隐含），数据行只写
   第一个。
@@ -2748,7 +2770,8 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   低编号寄存器不带装饰符时仍先命中 VEX 行（5 字节对 6 字节）。
   `cpu gfni` 只点亮 GFNI 一位（父级 `avx`），512 位形式另需 `avx512f`。
   至此 TC-044 建立的「缺口助记符」清点归零（只余刻意不登记的 `sysretq`
-  与刻意拒收的 `vgetexpss` 三操作数写法）。
+  与刻意拒收的 `vgetexpss`/`vgetexpsd` 三操作数写法；
+  `vgetexpsh` 例外，按 ADR-0146 收三操作数）。
   `cpu` 只能检查已实现指令的扩展要求，未实现的扩展指令仍报
   `unsupported instruction`。
 - 浮点字面量只作为 `float`/`double` 的初始化原子（可带一元符号）；

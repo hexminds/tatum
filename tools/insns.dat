@@ -3833,3 +3833,25 @@ movrs        r8,m8            SSE.NP.0F38:8A/r     movrs
 movrs        r16,m16          SSE.66.0F38:8B/r     movrs
 movrs        r32,m32          SSE.NP.0F38:8B/r     movrs
 movrs        r64,m64          SSE.W.NP.0F38:8B/r   movrs
+
+# ---------------- TC-203 / ADR-0146: AVX-512 FP16 遗留非转换（第二批） ----------------
+vgetexpph   vzx,vzx/mvzx     EVEX.SAE.66.M6:42/r.TFV     avx512fp16
+vgetexpph   vzx,m16bcst      EVEX.66.M6:42/r.T2          avx512fp16
+vgetexpsh   xmm,xmm,xmm/m16  EVEX.NDS.LIG.SAE.66.M6:43/r.T2 avx512fp16
+vscalefph   vzx,vzx,vzx/mvzx EVEX.NDS.ER.66.M6:2C/r.TFV  avx512fp16
+vscalefph   vzx,vzx,m16bcst  EVEX.NDS.66.M6:2C/r.T2       avx512fp16
+vscalefsh   xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.66.M6:2D/r.T2 avx512fp16
+vrcpph      vzx,vzx/mvzx     EVEX.66.M6:4C/r.TFV         avx512fp16
+vrcpph      vzx,m16bcst      EVEX.66.M6:4C/r.T2          avx512fp16
+vrcpsh      xmm,xmm/m16      EVEX.LIG.66.M6:4D/r.T2      avx512fp16
+vrsqrtph    vzx,vzx/mvzx     EVEX.66.M6:4E/r.TFV         avx512fp16
+vrsqrtph    vzx,m16bcst      EVEX.66.M6:4E/r.T2          avx512fp16
+vrsqrtsh    xmm,xmm/m16      EVEX.LIG.66.M6:4F/r.T2      avx512fp16
+vfpclassph  k,vzx/mvzx,imm8  EVEX.NP.0F3A:66/r+ib.TFV    avx512fp16
+vfpclassph  k,m16bcst,imm8   EVEX.L2.BC32.NP.0F3A:66/r+ib.T2 avx512fp16
+vfpclassph  k,m16bcst,imm8   EVEX.L1.BC16.NP.0F3A:66/r+ib.T2 avx512fp16
+vfpclassph  k,m16bcst,imm8   EVEX.L0.BC8.NP.0F3A:66/r+ib.T2  avx512fp16
+vfpclasssh  k,xmm/m16,imm8   EVEX.LIG.NP.0F3A:67/r+ib.T2 avx512fp16
+vmovsh      xmm,xmm,xmm      EVEX.NDS.LIG.F3.M5:10/r.T2  avx512fp16
+vmovsh      xmm,m16          EVEX.LIG.F3.M5:10/r.T2      avx512fp16
+vmovsh      m16,xmm          EVEX.LIG.F3.M5:11/s.T2      avx512fp16

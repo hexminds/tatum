@@ -989,6 +989,33 @@ static const DecCase DEC_CASES[] = {
          "vfmulcph zmm0, zmm1, dword [rax]{1to16}", false},
         {64, "62 F6 76 C9 D6 C2",
          "vfmulcph zmm0{k1}{z}, zmm1, zmm2", false},
+    /* TC-203 / ADR-0146：AVX-512 FP16 遗留非转换第二批（11 助记符代表） */
+        {64, "62 F6 7D 48 42 C1", "vgetexpph zmm0, zmm1", false},
+        {64, "62 F6 7D 18 42 C1", "vgetexpph zmm0{sae}, zmm1", false},
+        {64, "62 F6 7D 58 42 00",
+         "vgetexpph zmm0, word [rax]{1to32}", false},
+        {64, "62 F6 75 08 43 C2", "vgetexpsh xmm0, xmm1, xmm2", false},
+        {64, "62 F6 75 18 43 C2",
+         "vgetexpsh xmm0{sae}, xmm1, xmm2", false},
+        {64, "62 F6 75 48 2C C2", "vscalefph zmm0, zmm1, zmm2", false},
+        {64, "62 F6 75 18 2C C2",
+         "vscalefph zmm0{rn-sae}, zmm1, zmm2", false},
+        {64, "62 F6 75 08 2D C2", "vscalefsh xmm0, xmm1, xmm2", false},
+        {64, "62 F6 7D 48 4C C1", "vrcpph zmm0, zmm1", false},
+        {64, "62 F6 7D 08 4D C1", "vrcpsh xmm0, xmm1", false},
+        {64, "62 F6 7D 48 4E C1", "vrsqrtph zmm0, zmm1", false},
+        {64, "62 F6 7D 08 4F C1", "vrsqrtsh xmm0, xmm1", false},
+        {64, "62 F3 7C 48 66 C8 01", "vfpclassph k1, zmm0, 0x1", false},
+        {64, "62 F3 7C 58 66 08 01",
+         "vfpclassph k1, word [rax]{1to32}, 0x1", false},
+        {64, "62 F3 7C 08 67 C8 01", "vfpclasssh k1, xmm0, 0x1", false},
+        {64, "62 F5 76 08 10 C2", "vmovsh xmm0, xmm1, xmm2", false},
+        {64, "62 F5 6E 89 10 CB",
+         "vmovsh xmm1{k1}{z}, xmm2, xmm3", false},
+        {64, "62 F5 7E 08 10 00", "vmovsh xmm0, word [rax]", false},
+        {64, "62 F5 7E 08 11 00", "vmovsh word [rax], xmm0", false},
+        {64, "62 F5 7E 09 11 08",
+         "vmovsh word [rax]{k1}, xmm1", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1430,6 +1457,27 @@ static const RtCase RT_CASES[] = {
      "vfcmulcsh xmm0, xmm1, xmm2\n"
      "vfcmulcph zmm0, zmm1, zmm2\n"
      "vfmulcph zmm0{k1}{z}, zmm1, zmm2\n"},
+    /* TC-203 / ADR-0146：AVX-512 FP16 遗留非转换第二批整段往返。 */
+    {64,
+     "vgetexpph zmm0, zmm1\n"
+     "vgetexpph zmm0{sae}, zmm1\n"
+     "vgetexpph zmm0, word [rax]{1to32}\n"
+     "vgetexpsh xmm0, xmm1, xmm2\n"
+     "vgetexpsh xmm0{sae}, xmm1, xmm2\n"
+     "vscalefph zmm0{rn-sae}, zmm1, zmm2\n"
+     "vscalefsh xmm0, xmm1, xmm2\n"
+     "vrcpph zmm0, zmm1\n"
+     "vrcpsh xmm0, xmm1\n"
+     "vrsqrtph zmm0, zmm1\n"
+     "vrsqrtsh xmm0, xmm1\n"
+     "vfpclassph k1, zmm0, 0x1\n"
+     "vfpclassph k1, word [rax]{1to32}, 0x1\n"
+     "vfpclasssh k1, xmm0, 0x1\n"
+     "vmovsh xmm0, xmm1, xmm2\n"
+     "vmovsh xmm1{k1}{z}, xmm2, xmm3\n"
+     "vmovsh xmm0, word [rax]\n"
+     "vmovsh word [rax], xmm0\n"
+     "vmovsh word [rax]{k1}, xmm1\n"},
     /* TC-198 / ADR-0141：HINT_NOP 整段往返，跨 opcode 组防前缀串味。 */
     {64,
      "hint_nop21 ax\n"

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.282
+version: 0.283
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -11143,3 +11143,37 @@ Debug/Release 全量构建 0 warning、CTest 各 284/284。
 `syntax-v0.1.md` 1.32→1.33、`design-insn-tables.md` 0.76→0.77、
 `plan/roadmap.md` 0.130→0.131、`development-status.md` 2.99→2.100、
 `development-log.md` 0.281→0.282；审计报告 1.1→1.2。
+
+## 2026-12-01：P20 第二十五批，AVX-512 FP16 遗留非转换（第二批）（TC-203 / ADR-0146）
+
+用户确认「按方案开工」。补 11 个助记符 / 20 个形式，全部挂既有
+`avx512fp16`：`vgetexpph`（`SAE.66.M6:42` 两行）、`vgetexpsh`
+（`NDS.LIG.SAE.66.M6:43`）、`vscalefph`（`NDS.ER.66.M6:2C`
+两行）、`vscalefsh`（`2D`）、`vrcpph`/`vrsqrtph`
+（`66.M6:4C/4E` 各两行）、`vrcpsh`/`vrsqrtsh`（`4D/4F`）、
+`vfpclassph`（`NP.0F3A:66` 四行，含 `L0/L1/L2` 的
+`BC8/16/32` 广播）、`vfpclasssh`（`NP.0F3A:67`）与 `vmovsh`
+（`NDS.LIG.F3.M5:10` 三操作数寄存器、`LIG.F3.M5:10` load、
+`LIG.F3.M5:11/s` store）。取证要点：这一族在 **MAP6**
+（`P0=F6`），与同族算术的 MAP5 不同；`vrcp*`/`vrsqrt*` 的
+SDM 行没有 `{sae}`，NASM 3.02 标量多给，本批不跟随；
+`vfpclassph/sh` 用 NP 前缀（`vfpclassps/pd` 是 66）。
+`vgetexpsh` 按 SDM 三操作数 NDS 登记，可与 NASM 逐字节
+对拍；旧 `vgetexpss/sd` 的两操作数口径不动，登记为既有
+已注册偏离、另案评估。`vmovsh` 两操作数寄存器简写与
+`vmovss` 同口径拒收，两操作数内存 load 在 NASM 语法前置端
+受既有简写规则限制，矩阵不登记。
+
+验证：红阶段 `test_lang_asm` 31/11553、`test_lang_disasm`
+21/5530 失败，矩阵 `tc203-*` 22 条不符；绿阶段 **11584** /
+**5670** 全绿，矩阵 900→**921** 条（897 条 `same`、不符 0）。
+形式 3138→**3158**、助记符 1513→**1524**、能力键仍 81、
+数据行 3835→**3857**（含注释）。审计重生成后 1142 两侧成功 /
+136 候选 / 599 未定均不变（模板未覆盖这批形态），`--check`
+逐字节一致。Debug/Release 全量构建 0 warning、CTest 各
+284/284。
+
+版本变化：`ADR-0146` 0.2、`adr/README.md` 1.69→1.70、
+`syntax-v0.1.md` 1.33→1.34、`design-insn-tables.md` 0.77→0.78、
+`plan/roadmap.md` 0.131→0.132、`development-status.md` 2.100→2.101、
+`development-log.md` 0.282→0.283；审计报告 1.2 不变（正文逐字节一致）。

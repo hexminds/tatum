@@ -1277,3 +1277,15 @@ prefetchit0  a
 prefetchit1  a
 prefetchrst2 a
 movrs        - r
+
+vgetexpph    - r
+vgetexpsh    - - r
+vscalefph    - - r
+vscalefsh    - - r
+vrcpph       - r
+vrcpsh       - r
+vrsqrtph     - r
+vrsqrtsh     - r
+vfpclassph   - r -
+vfpclasssh   - r -
+vmovsh:2     w r

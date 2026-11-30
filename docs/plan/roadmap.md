@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.131
+version: 0.132
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -767,6 +767,19 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `same`、2 条既有登记 `diff`、4 条 `gap`、不符 0）；审计
   两侧成功 1140 → **1142**、候选 138 → **136**、未定 599。
   掩码 VMOVW（F.1.103）另开 ADR/TC。
+  第二十五批 TC-203 / ADR-0146 补 **AVX-512 FP16 遗留非转换
+  （第二批）**：11 助记符 / 20 形式（`vgetexpph`/`vgetexpsh`/
+  `vscalefph`/`vscalefsh`/`vrcpph`/`vrcpsh`/`vrsqrtph`/
+  `vrsqrtsh`/`vfpclassph`/`vfpclasssh`/`vmovsh`），全挂既有
+  `avx512fp16`；这批在 **MAP6**（`P0=F6`），`vfpclassph/sh`
+  用 NP 前缀。`vgetexpsh` 按 SDM 三操作数登记；旧
+  `vgetexpss/sd` 的两操作数口径登记为既有已注册偏离、另案
+  评估。`vrcp*`/`vrsqrt*` 按 SDM 不收 NASM 多给的 `{sae}`。
+  形式 3138 → **3158**、助记符 1513 → **1524**、键仍 81；
+  矩阵 900 → **921**（897 条 `same`、不符 0）；审计
+  1142 / 136 / 599 均不变（模板未覆盖这批形态）。下一步
+  候选：复数 FMA、掩码 VMOVW、TBM/XOP、KeyLocker、AMX、
+  `hint_nop1`～`hint_nop20`、`vgetmantph/sh` 与 `vcmpph/vcmpsh`。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

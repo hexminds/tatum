@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.77
+version: 0.78
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -3344,3 +3344,35 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   10 条不符；绿阶段 **11502** / **5489** 全绿，矩阵
   887→**900** 条（876 条 `same`、2 条既有登记 `diff`、
   4 条 `gap`、不符 0）。
+
+## 2026-12-01：AVX-512 FP16 遗留非转换（第二批）（TC-203 / ADR-0146）
+
+- 追加 20 行 / 11 个助记符，全部挂既有 `avx512fp16`，不新增
+  能力键、型号、类型词或诊断码。这一族的 map 是 **M6**
+  （`P0=F6`），不是同族算术的 M5；打包形式用 `TFV`，16 位元素
+  用 `T2`/`m16bcst`。
+- `vgetexpsh` 按 SDM 三操作数 NDS 登记
+  （`EVEX.NDS.LIG.SAE.66.M6:43/r.T2`，`xmm,xmm,xmm/m16`，
+  vvvv=op1）；旧 `vgetexpss`/`vgetexpsd` 的两操作数口径与字节
+  不动，登记为既有已注册偏离、另案评估。
+- 装饰符按 SDM 收窄：`vgetexpph`/`vgetexpsh` 收 `{sae}`
+  （512/标量），`vscalefph`/`vscalefsh` 收 `{rn,rd,ru,rz}-sae`
+  （`ER`）；`vrcpph`/`vrcpsh`/`vrsqrtph`/`vrsqrtsh` 不收
+  `{sae}`——NASM 3.02 标量接受 `{sae}`，属其自身扩展，不跟随。
+- `vfpclassph` 是 `NP.0F3A:66`（`vfpclassps`/`vfpclasspd` 是 66），
+  目的为 `k`，广播行必须显式写 `L0/L1/L2` 与 `BC8/BC16/BC32`，
+  元组 `T2`；`vfpclasssh` 是 `NP.0F3A:67`。
+- `vmovsh` 三行：`NDS.LIG.F3.M5:10`（三操作数寄存器）、
+  `LIG.F3.M5:10`（load）、`LIG.F3.M5:11/s`（store）。两操作数
+  寄存器简写与 `vmovss` 同口径拒收；两操作数内存 load 在 NASM
+  语法前置端受既有简写规则限制，矩阵不登记。
+- `xref_access.dat` 追加 10 条：`vgetexpph`/`vrcpph`/`vrcpsh`/
+  `vrsqrtph`/`vrsqrtsh` 为 `- r`；`vgetexpsh`/`vscalefph`/
+  `vscalefsh` 为 `- - r`；`vfpclassph`/`vfpclasssh` 为 `- r -`；
+  `vmovsh:2` 为 `w r`。
+- 助记符 1513→**1524**、形式 3138→**3158**、键仍 81、数据行
+  3835→**3857**（含注释）。审计重生成：两侧成功 1142、候选 136、
+  未定 599 均不变（模板未覆盖这批形态），`--check` 逐字节一致。
+  红阶段 `test_lang_asm` 31/11553、`test_lang_disasm` 21/5530
+  失败、矩阵 `tc203-*` 22 条不符；绿阶段 **11584** / **5670**，
+  矩阵 900→**921** 条（897 条 `same`、不符 0）。

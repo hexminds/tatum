@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.69
+version: 1.70
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -208,6 +208,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0143 | P20 前置：NASM {vex} 语句前缀（TC-200，**2026-12-01 用户确认「按方案开工」**）：NASM 方言语句头 `{`/`vex`/`}`（大小写不敏感、重复幂等）强制选择生成器 `.kind == 0` 的 VEX 形式，跳过 EVEX/legacy；force_vex 作语句局部参数传递，不改指令表/能力键/既有字节；新增 `AS259`，重复前缀不仿 NASM warning（已登记偏离）。 | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `src/diag_codes_table.h` / `docs/diagnostics.md` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0144 | P20 第二十三批：AVX-VNNI VEX 族（TC-201，**2026-12-01 用户确认「按方案开工」**）：补 16 助记符 / 16 数据行（`vx,vx,vx/mvx`，`VEX.NDS.66/F2/F3/NP.0F38:50/51/52/53/D2/D3`，手册 32 xmm/ymm 形态由 VEX.L 覆盖）；新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`）并给 alderlake/raptorlake/sapphirerapids/zen4 追加 `avxvnni`；EVEX 行保持在前以确保默认字节不变，`{vex}` 过滤后取 VEX；xref 已有 `- - r` 不改。 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / 两张生成表 / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0145 | P20 第二十四批：零扩展部分向量拷贝（TC-202，**2026-12-01 用户确认「按方案开工」**）：按 NASM 3.02 手册 F.1.114 补 4 个数据行——`vmovd xmm,xmm`（`EVEX.NM.F3.0F:7E/r.T4`）、`vmovw xmm,xmm`（`EVEX.NM.F3.M5:6E/r.T2`）、`vmovw xmm,r16/m16` 与 `vmovw r16/m16,xmm`（`EVEX.NM.66.M5:6E/r.T2` / `:7E/s.T2`），全部挂现有 `avx10-2`；xref 新增 `vmovw w r`，不改能力键/型号/生成表结构；掩码 VMOVW 属 F.1.103，另批 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+| ADR-0146 | P20 第二十五批：AVX-512 FP16 遗留非转换（第二批）（TC-203，**2026-12-01 用户确认「按方案开工」**）：补 11 个助记符 / 20 个形式，全部复用 `avx512fp16`——`vgetexpph`（`SAE.66.M6:42` 两行）、`vgetexpsh`（`NDS.LIG.SAE.66.M6:43`，按 SDM 三操作数）、`vscalefph`（`NDS.ER.66.M6:2C` 两行）、`vscalefsh`（`2D`）、`vrcpph`/`vrsqrtph`（`66.M6:4C/4E` 各两行）、`vrcpsh`/`vrsqrtsh`（`4D/4F`）、`vfpclassph`（`NP.0F3A:66` 四行，含 `BC8/16/32` 广播）、`vfpclasssh`（`NP.0F3A:67`）与 `vmovsh`（`NDS.LIG.F3.M5:10` / load / `11/s`）；`vrcp*`/`vrsqrt*` 按 SDM 不收 NASM 多给的 `{sae}`；`vgetexpsh` 与既有 `vgetexpss/sd` 两操作数口径的偏离登记为既有已注册偏离、另案评估；不新增能力键/类型词/诊断码 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
