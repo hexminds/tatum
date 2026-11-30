@@ -1,10 +1,10 @@
 ---
 title: 任务完成定义（DoD）
 doc_id: PROC-DOD
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -60,7 +60,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-- [ ] Debug 与 Release 均全绿，且用例数与基线一致（当前 215）
+- [ ] Debug 与 Release 均全绿，且用例数与 `development-status.md` 记录的当前基线一致
 - [ ] 构建日志零 warning
 - [ ] 提交信息带 `type(scope):` 前缀与编号锚点
 
@@ -73,12 +73,12 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## 5. 六种假完成
 
-1. **只跑了相关测试。** §6.1 要求的是完整 Debug/Release ctest，除非确属纯文档。
+1. **只跑了相关测试。** `../testing.md` §1.1 要求的是完整 Debug/Release ctest，除非确属纯文档。
 2. **只跑了一个配置。** Release 有独立的 `NDEBUG` 路径，Debug 全绿不代表 Release 全绿。
 3. **改了生成物没重生成。** 下次生成就冲掉，且 `--check` 会红。
-4. **改了测试预期值让测试变绿。** §6.4 明令禁止；正确做法是修实现或记录为已知偏差。
+4. **改了测试预期值让测试变绿。** `tdd-policy.md` §8 明令禁止；正确做法是修实现或记录为已知偏差。
 5. **文档写了"已实现"，但没有对应门控或 Golden。** 这类最容易混过评审，因为测试也确实全绿。
-6. **遗留问题留在对话里。** 下一轮会话读不到，等于消失（红线第 10 条）。
+6. **遗留问题留在对话里。** 下一轮会话读不到，等于消失（`AGENTS.md` §8「把遗留问题留在对话里，不写进 status / log」）。
 
 ## 6. 与 DoR 的闭环
 

@@ -1,10 +1,10 @@
 ---
 title: TDD 政策
 doc_id: PROC-TDD
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -77,7 +77,7 @@ source_of_truth: true
 | --- | --- | --- |
 | 先写实现再补测试 | 测试从"规格"退化为"现状快照"，只能防回归不能防错 | 补一条来自 SDM/NASM 的对照用例 |
 | Golden 用本实现生成 | 同上，且更隐蔽 | 换外部来源；无法换则登记为已知风险 |
-| 失败后放宽断言 | 掩盖真实缺陷 | 禁止（§6.4）；改为修实现或记 ADR |
+| 失败后放宽断言 | 掩盖真实缺陷 | 禁止（§8）；改为修实现或记 ADR |
 | 只加用例不登记 | `gen_test_docs.py --check` 会红 | 更新 `tests/test-cases.cmake` 并重生成 `docs/test-cases.md` |
 
 ## 8. 失败处理（红线）

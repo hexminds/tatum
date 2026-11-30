@@ -1,10 +1,10 @@
 ---
 title: 任务就绪定义（DoR）
 doc_id: PROC-DOR
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -35,7 +35,7 @@ L 区分 xmm/ymm 宽度」，而这是开工前就该识别出的模型缺口，
 | 2 | 范围有边界 | 能列出本次**不做**什么 | 缩范围或拆卡 |
 | 3 | 依据可查 | 能指出规范章节、ADR 编号或既有实现文件路径 | 先读再问，不靠印象 |
 | 4 | 验证方式已定 | 能指明 CTest 用例名、检查脚本名或外部核对工具（NASM / iced-x86） | 补测试方案再开工 |
-| 5 | 授权级别已定 | 按 `change-control.md` §2 判为 L0–L3 | L2/L3 先取授权 |
+| 5 | 授权级别已定 | 按 `change-control.md` §1 判为 L0–L3 | L2/L3 先取授权 |
 | 6 | 上下文已加载 | 已按 `ai-workflow.md` §3 的矩阵读完必读项 | 继续读，不靠推断 |
 
 第 1 项是最常被跳过、也最贵的一项。「让 `vcvttpd2udq` 能编出来」是可判定的；

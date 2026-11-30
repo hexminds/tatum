@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -108,7 +108,7 @@ grep -nE '^### ' docs/development-log.md | tail -10
 | 二、设计方案 | 产物是任务卡「设计方案」小节：改动点与文件、取向、兼容性影响、被否决方案、验证方式；涉及语言设计先定语义与语法 |
 | 三、实施修改 | 小规模、可验证的改动；遵循现有风格；避免无关重构；新增或更新用例 |
 | 四、构建与测试 | 必要构建 → 相关测试 → 完整套件（纯文档除外）→ 分析失败 → 必要时跨平台验证。**强制步骤，不得跳过** |
-| 五、检查与报告 | 核对变更无无关修改；文档与实现一致；生成物已重生成并通过检查；更新 log 与 status；按 §6.6 如实报告 |
+| 五、检查与报告 | 核对变更无无关修改；文档与实现一致；生成物已重生成并通过检查；更新 log 与 status；按 `definition-of-done.md` §7 如实报告 |
 
 ## 3. 上下文加载矩阵
 

@@ -1,10 +1,10 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -48,6 +48,14 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 `YYYY-MM-DDTHH:MM:SS+08:00`，区间写 `<起> ~ <止>`。仅表示日期的字段
 （frontmatter `date`、任务卡 `created`）保持 `YYYY-MM-DD`。历史记录
 不改写，规范只约束新增记录。
+
+状态取值：
+
+| 状态 | 含义 | 必填 |
+| --- | --- | --- |
+| `Complete` | 本轮目标全部完成，验证与文档同步已做 | 测试证据、文档同步勾选 |
+| `Partial` | 有明确未完成项或偏离项，但可继续 | 「未解决 / 被阻塞」与「下一轮第一件事」 |
+| `Blocked` | 需用户决策或环境阻塞，无法继续 | 阻塞原因、等谁决定什么 |
 
 ## 4. 模板
 

@@ -1,10 +1,10 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -17,7 +17,13 @@ source_of_truth: false
 ## 1. 规则
 
 - 绿区动作（跑检查、补测试、文档措辞、格式）可免卡；**黄区及以上
-  无 `status: Confirmed` 的卡不得写实现代码**（`../AGENTS.md` §2）。
+  无 `status: Confirmed` 的卡不得写实现代码**（权限分级见
+  `../AGENTS.md` §4，无卡不得写实现见 §2）。
+- `level` 的 L0–L3 含义与判定依据见 `change-control.md` §1；卡内只记结论，
+  不复述分级规则。
+- 卡状态：`Draft` = 方案未定或未获授权；`Confirmed` = 已批准，可写实现
+  代码；`Done` = 验收完成并归档；`Abandoned` = 放弃，须在卡末写原因与
+  替代卡。
 - **「设计方案」是编码前的必填项**。填不出该节，等于 DoR 未通过
   （`definition-of-ready.md` §5），不得开工。
 - 一张卡原则上 **1 个模块 + 1 类改动**；跨模块改动拆卡。
