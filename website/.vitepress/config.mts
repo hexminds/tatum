@@ -8,6 +8,7 @@ const configDir = path.dirname(fileURLToPath(import.meta.url))
 const docsDir = path.resolve(configDir, '../.docs')
 const sourceDocsDir = path.resolve(configDir, '../../docs')
 const repoUrl = 'https://github.com/hexminds/tatum'
+const repoBranch = 'master'
 
 /**
  * 从文档镜像的 frontmatter 读取标题；缺失时回退到首个一级标题。
@@ -106,21 +107,24 @@ export default defineConfig({
     'adr/README.md': 'adr/index.md',
     'comparison/README.md': 'comparison/index.md'
   },
-  // 站外链接（仓库根目录的 AGENTS.md、源码、脚本、任务卡等）不在 docs/ 内，
-  // 天然无法成为站点页面；其余相对链接仍由 VitePress 做死链检查。
-  ignoreDeadLinks: [
-    // 指向仓库根目录（AGENTS.md、源码、脚本、任务卡、探针等）的链接不可能是站点页面
-    /^\.\/\.\.\/(?:\.\.\/)*(?:AGENTS|CMakeLists|\.ai|\.githooks|src|include|tools|tests|docs|temp|build)/,
-    /^\.\/superpowers\//,
-    /^\.\/web\//
-  ],
+  // 站外链接已由 scripts/prepare-docs.mjs 在镜像里改写为 GitHub 链接，
+  // 其余相对链接交给 VitePress 做死链检查。
   head: [['meta', { name: 'theme-color', content: '#2f6f4f' }]],
   markdown: {
     // 文档里大量尖括号占位符（如 <segment>:<offset>、<golden>/cases/…）未用代码段包裹；
     // 关闭内联 HTML 才能按字面展示，同时避免 Vue 把它们当未闭合标签。
     html: false,
     // 文档里的 ```nasm 代码块沿用 x86 汇编语法高亮
-    languageAlias: { nasm: 'asm', tasm: 'asm' }
+    languageAlias: { nasm: 'asm', tasm: 'asm' },
+    config(md) {
+      // 行内代码里的 {{...}}（如 ADR-0125 的 C 初始化器）会被 Vue 当插值解析；
+      // 在 code_inline 上加 v-pre 关闭编译。围栏代码块由 VitePress 自行处理。
+      const render = md.renderer.rules.code_inline
+      if (render) {
+        md.renderer.rules.code_inline = (tokens, idx, options, env, self) =>
+          render(tokens, idx, options, env, self).replace('<code', '<code v-pre')
+      }
+    }
   },
   themeConfig: {
     nav: [
@@ -244,7 +248,7 @@ export default defineConfig({
     lightModeSwitchLabel: '浅色模式',
     socialLinks: [{ icon: 'github', link: repoUrl }],
     editLink: {
-      pattern: `${repoUrl}/edit/main/docs/:path`,
+      pattern: `${repoUrl}/edit/${repoBranch}/docs/:path`,
       text: '在 GitHub 上编辑此页'
     },
     footer: {

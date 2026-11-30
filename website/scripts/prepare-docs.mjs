@@ -14,8 +14,12 @@ import { fileURLToPath } from 'node:url'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const websiteDir = path.resolve(scriptDir, '..')
+const repoRoot = path.resolve(websiteDir, '..')
 const sourceDir = path.resolve(websiteDir, '../docs')
 const targetDir = path.resolve(websiteDir, '.docs')
+const repoUrl = 'https://github.com/hexminds/tatum'
+// 与 .vitepress/config.mts 的 repoBranch 保持一致；站点构建时用于站外链接。
+const repoBranch = 'master'
 
 const BT = '`'
 
@@ -58,6 +62,74 @@ function sanitizeFrontmatter(source) {
   return `---${fixed}${source.slice(end)}`
 }
 
+let rewrittenLinks = 0
+
+/** docs/ 内、但以目录形式存在且没有站点入口页的链接也要外链。 */
+const README_REWRITE_DIRS = new Set(['adr', 'comparison'])
+
+function isInsideDocs(resolved) {
+  const rel = path.relative(sourceDir, resolved)
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+function rewriteOneLink(relPath, target) {
+  if (/^(?:https?:|mailto:|#|data:|\/)/.test(target)) return target
+  if (target.includes('{') || target.includes('<')) return target
+  const hashAt = target.indexOf('#')
+  const rawPath = hashAt === -1 ? target : target.slice(0, hashAt)
+  const hash = hashAt === -1 ? '' : target.slice(hashAt)
+  if (!rawPath) return target
+
+  const resolved = path.resolve(path.dirname(path.join(sourceDir, relPath)), rawPath)
+  if (resolved === sourceDir) return target
+  let isDir = false
+  try {
+    isDir = fs.statSync(resolved).isDirectory()
+  } catch {
+    // 不存在的目标保持原样，交给 VitePress 的死链检查报告。
+    return target
+  }
+
+  if (isInsideDocs(resolved)) {
+    if (!isDir) return target
+    const relDir = path.relative(sourceDir, resolved).split(path.sep).join('/')
+    const hasSiteIndex =
+      fs.existsSync(path.join(resolved, 'index.md')) ||
+      (README_REWRITE_DIRS.has(relDir) && fs.existsSync(path.join(resolved, 'README.md')))
+    if (hasSiteIndex) return target
+  }
+
+  const relRepo = path.relative(repoRoot, resolved).split(path.sep).join('/')
+  const kind = isDir ? 'tree' : 'blob'
+  rewrittenLinks += 1
+  return `${repoUrl}/${kind}/${repoBranch}/${relRepo}${hash}`
+}
+
+/**
+ * docs/ 之外的链接（AGENTS.md、源码、脚本、任务卡等）和没有站点入口页的
+ * 目录链接，在镜像里改写为 GitHub 链接；源文档保持相对路径不变。
+ */
+function rewriteRepoLinks(relPath, source) {
+  let fence = ''
+  return source
+    .split('\n')
+    .map((line) => {
+      const matched = /^\s*(`{3,}|~{3,})/.exec(line)
+      if (matched) {
+        const marker = matched[1][0]
+        if (!fence) fence = marker
+        else if (fence === marker) fence = ''
+        return line
+      }
+      if (fence) return line
+      return line.replace(/\]\(([^)\s]+)\)/g, (whole, target) => {
+        const rewritten = rewriteOneLink(relPath, target)
+        return rewritten === target ? whole : `](${rewritten})`
+      })
+    })
+    .join('\n')
+}
+
 function rewriteMarkdown(relPath, source) {
   let output = sanitizeFrontmatter(source)
   for (const repair of repairs) {
@@ -68,7 +140,7 @@ function rewriteMarkdown(relPath, source) {
     }
     output = output.replace(repair.from, repair.to)
   }
-  return output
+  return rewriteRepoLinks(relPath, output)
 }
 
 function copyDir(from, to, rel = '') {
@@ -99,3 +171,4 @@ const count = (dir) =>
   }, 0)
 
 console.log(`[prepare-docs] 已生成 ${path.relative(websiteDir, targetDir)}（${count(targetDir)} 篇）`)
+console.log(`[prepare-docs] 站外链接改写 ${rewrittenLinks} 处 → ${repoUrl} 的 ${repoBranch} 分支`)

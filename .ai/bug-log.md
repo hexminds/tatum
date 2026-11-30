@@ -1308,3 +1308,51 @@
   临时 shim。
 - **备注**：用户在 pwsh 中直接运行 `python`（非全路径）正常，与此一致；
   问题只在旧钩子优先选中了 `python3` 别名。
+
+## BUG-035 文档中心的站外链接全部 404（AGENTS.md、源码、任务卡等）
+
+- **日期**：2026-11-30T12:42:16+08:00
+- **类别**：站点/工具（`website/.vitepress/config.mts` +
+  `website/scripts/prepare-docs.mjs`）
+- **现象**：文档中心首页的 `AGENTS.md`、`.ai/README.md`、`tests/*.py`、
+  `tools/*` 等链接点击后 404；右上角「在 GitHub 上编辑此页」也指向
+  不存在的 `main` 分支。
+- **触发条件**：访问由 VitePress 构建的文档中心（`srcDir` 是
+  `website/.docs/`，只镜像 `docs/`）。
+- **根因**：源文档用 `../AGENTS.md`、`../../tests/...` 这类相对路径指向
+  仓库内 `docs/` 之外；`prepare-docs.mjs` 只复制并修补文本，没有改写这些
+  链接，构建产物里它们仍是相对路径，而镜像站没有对应页面。`config.mts`
+  的 `ignoreDeadLinks` 又把这类链接排除在死链检查外，于是构建为绿、
+  链接为 404。`editLink` 另把分支硬编码成 `main`，远端默认分支实为
+  `master`。
+- **修复**：`prepare-docs.mjs` 在镜像层把目标落在 `docs/` 之外的链接、
+  以及 `docs/` 内无入口页的目录链接，改写为
+  `https://github.com/hexminds/tatum/{blob|tree}/master/<仓库相对路径>`；
+  源文档保持相对路径不变。`config.mts` 删除 `ignoreDeadLinks`，让真实
+  死链在构建期失败；`editLink` 改用 `repoBranch = 'master'`。
+- **验证**：`node scripts/prepare-docs.mjs` 报告 `站外链接改写 24 处`；
+  对 `website/.docs/**/*.md` 复跑审计，`docs/` 之外残留链接 0 条；
+  `npm run docs:build` 通过（11.71s），生成的 `index.html` 中
+  `AGENTS.md` 指向 `blob/master/AGENTS.md`、`superpowers/` 指向
+  `tree/master/docs/superpowers`，`edit/master/docs` 出现于编辑链接。
+- **教训**：用 `ignoreDeadLinks` 压掉告警会让「构建绿」与「链接可达」
+  脱钩；镜像站对站外引用必须在镜像层改写，而不是只屏蔽检查。
+
+## BUG-036 VitePress 构建在 ADR-0125 的行内 `{{...}}` 上失败
+
+- **日期**：2026-11-30T12:42:16+08:00
+- **类别**：站点/工具（`website/.vitepress/config.mts`）
+- **现象**：`npm run docs:build` 在
+  `adr/0125-cpu-feat-128-bit-mask.md` 处失败，报
+  `Error parsing JavaScript expression: Expected number in radix 16`。
+- **触发条件**：文档行内代码包含 C 初始化器字面量
+  `` `{{0x...ull, 0x...ull}}` ``（ADR-0125 第 73/85/91/136 行附近）。
+- **根因**：VitePress 只给围栏代码块加 `v-pre`，行内 `<code>` 仍参与
+  Vue 模板编译；`{{...}}` 被当成插值表达式，`0x...` 不是合法 JS 数字。
+- **修复**：在 `markdown.config` 中包装 `code_inline` 渲染规则，给行内
+  `<code>` 补 `v-pre`，关闭 Vue 对行内代码的编译。
+- **验证**：重新构建通过；生成的
+  `adr/0125-cpu-feat-128-bit-mask.html` 保留字面量
+  `{{0x...ull, 0x...ull}}`，无表达式解析错误。
+- **教训**：文档里的 `{{` 在围栏代码块里安全、在行内代码里不安全；
+  新增此类写法必须过一次站点构建，不能只跑 Markdown 文本检查。
