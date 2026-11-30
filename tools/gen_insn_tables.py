@@ -575,7 +575,7 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
 FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
-BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16}
+BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
 # EVEX 专属的舍入装饰符权限：ER = 接受 {rn,rd,ru,rz}-sae，
 # SAE = 接受裸 {sae}。两者都不标的形式拒绝一切舍入装饰符。

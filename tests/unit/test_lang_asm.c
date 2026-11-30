@@ -17434,6 +17434,349 @@ static void run_tests(void) {
     asm_fail("cpu icelake\nvdpbf16ps zmm1, zmm2, zmm3\n");
     asm_fail("cpu avx512bf16\nvaddph zmm1, zmm2, zmm3\n");
 
+
+    /* ---------------- TC-190 / ADR-0134：AVX512-FP16 向量转换 ----------------
+     * 期望字节来自 NASM 3.02 与 iced-x86 1.22 双重核对；NASM 3.02 对
+     * 128 位 m16bcst 广播、vcvtuqq2ph 广播与两条无符号 ER 形式的缺口
+     * （BUG-041）改用 iced 编码器取字节。 */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[10];
+            int           n;
+        } cases[] = {
+        {"cpu sapphirerapids\nvcvtph2psx xmm0, xmm1\n",
+         {0x62, 0xF6, 0x7D, 0x08, 0x13, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2psx xmm0, word [rax]{1to4}\n",
+         {0x62, 0xF6, 0x7D, 0x18, 0x13, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2psx ymm0, xmm1\n",
+         {0x62, 0xF6, 0x7D, 0x28, 0x13, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2psx ymm0, word [rax]{1to8}\n",
+         {0x62, 0xF6, 0x7D, 0x38, 0x13, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2psx zmm0, ymm1, {sae}\n",
+         {0x62, 0xF6, 0x7D, 0x18, 0x13, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2psx zmm0, word [rax]{1to16}\n",
+         {0x62, 0xF6, 0x7D, 0x58, 0x13, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2dq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2dq xmm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2dq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2dq ymm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2dq zmm0, ymm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2dq zmm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2udq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2udq xmm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x79, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2udq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2udq ymm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7C, 0x38, 0x79, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2udq zmm0, ymm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2udq zmm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x79, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2dq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2dq xmm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2dq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x28, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2dq ymm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7E, 0x38, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2dq zmm0, ymm1, {sae}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2dq zmm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7E, 0x58, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2udq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2udq xmm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x78, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2udq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2udq ymm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7C, 0x38, 0x78, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2udq zmm0, ymm1, {sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2udq zmm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x78, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2pd xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x5A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2pd xmm0, word [rax]{1to2}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2pd ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x5A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2pd ymm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7C, 0x38, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2pd zmm0, xmm1, {sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x5A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2pd zmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2qq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x7B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2qq xmm0, word [rax]{1to2}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2qq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x7B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2qq ymm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x7B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2qq zmm0, xmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2qq zmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x7B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2uqq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2uqq xmm0, word [rax]{1to2}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x79, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2uqq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2uqq ymm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x79, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2uqq zmm0, xmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2uqq zmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x79, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2qq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2qq xmm0, word [rax]{1to2}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2qq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2qq ymm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2qq zmm0, xmm1, {sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2qq zmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2uqq xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2uqq xmm0, word [rax]{1to2}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x78, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2uqq ymm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2uqq ymm0, word [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x78, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2uqq zmm0, xmm1, {sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2uqq zmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x78, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2w xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2w xmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2w ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2w ymm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2w zmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2w zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2uw xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2uw xmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2uw ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2uw ymm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x38, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtph2uw zmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtph2uw zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtw2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtw2ph xmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtw2ph ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7E, 0x28, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtw2ph ymm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7E, 0x38, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtw2ph zmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtw2ph zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7E, 0x58, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtuw2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7F, 0x08, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtuw2ph xmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7F, 0x18, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtuw2ph ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7F, 0x28, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtuw2ph ymm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7F, 0x38, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtuw2ph zmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7F, 0x18, 0x7D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtuw2ph zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7F, 0x58, 0x7D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2w xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x7C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2w xmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7C, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2w ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x7C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2w ymm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x7C, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2w zmm0, zmm1, {sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x7C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2w zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x7C, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2uw xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x7C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2uw xmm0, word [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x7C, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2uw ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x7C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2uw ymm0, word [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x38, 0x7C, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvttph2uw zmm0, zmm1, {sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x7C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttph2uw zmm0, word [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x7C, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtps2phx xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x1D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtps2phx xmm0, dword [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x1D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtps2phx xmm0, ymm1\n",
+         {0x62, 0xF5, 0x7D, 0x28, 0x1D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtps2phx xmm0, dword [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x38, 0x1D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtps2phx ymm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7D, 0x18, 0x1D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtps2phx ymm0, dword [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x1D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtdq2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtdq2ph xmm0, dword [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtdq2ph xmm0, ymm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtdq2ph xmm0, dword [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7C, 0x38, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtdq2ph ymm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtdq2ph ymm0, dword [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtudq2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7F, 0x08, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtudq2ph xmm0, dword [rax]{1to4}\n",
+         {0x62, 0xF5, 0x7F, 0x18, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtudq2ph xmm0, ymm1\n",
+         {0x62, 0xF5, 0x7F, 0x28, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtudq2ph xmm0, dword [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7F, 0x38, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtudq2ph ymm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7F, 0x18, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtudq2ph ymm0, dword [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7F, 0x58, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtpd2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0xFD, 0x08, 0x5A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtpd2ph xmm0, qword [rax]{1to2}\n",
+         {0x62, 0xF5, 0xFD, 0x18, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtpd2ph xmm0, ymm1\n",
+         {0x62, 0xF5, 0xFD, 0x28, 0x5A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtpd2ph xmm0, qword [rax]{1to4}\n",
+         {0x62, 0xF5, 0xFD, 0x38, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtpd2ph xmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0xFD, 0x18, 0x5A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtpd2ph xmm0, qword [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFD, 0x58, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtqq2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0xFC, 0x08, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtqq2ph xmm0, qword [rax]{1to2}\n",
+         {0x62, 0xF5, 0xFC, 0x18, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtqq2ph xmm0, ymm1\n",
+         {0x62, 0xF5, 0xFC, 0x28, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtqq2ph xmm0, qword [rax]{1to4}\n",
+         {0x62, 0xF5, 0xFC, 0x38, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtqq2ph xmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0xFC, 0x18, 0x5B, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtqq2ph xmm0, qword [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFC, 0x58, 0x5B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtuqq2ph xmm0, xmm1\n",
+         {0x62, 0xF5, 0xFF, 0x08, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtuqq2ph xmm0, qword [rax]{1to2}\n",
+         {0x62, 0xF5, 0xFF, 0x18, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtuqq2ph xmm0, ymm1\n",
+         {0x62, 0xF5, 0xFF, 0x28, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtuqq2ph xmm0, qword [rax]{1to4}\n",
+         {0x62, 0xF5, 0xFF, 0x38, 0x7A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtuqq2ph xmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0xFF, 0x18, 0x7A, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtuqq2ph xmm0, qword [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFF, 0x58, 0x7A, 0x00}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 高位寄存器与 disp8 元组：T2 广播按 SDM/iced 的 2 字节刻度
+     * （NASM 3.02 按 4 字节算，BUG-040），其余元组两侧一致。 */
+    {
+        const unsigned char w1[] = {0x62, 0x05, 0x7D, 0x48, 0x5B, 0xFE};
+        asm_ok("cpu sapphirerapids\nvcvtph2dq zmm31, ymm30\n", w1,
+               sizeof w1);
+        const unsigned char w2[] = {0x62, 0x05, 0xFD, 0x48, 0x5A, 0xFE};
+        asm_ok("cpu sapphirerapids\nvcvtpd2ph xmm31, zmm30\n", w2,
+               sizeof w2);
+        const unsigned char w3[] = {0x62, 0x05, 0x7D, 0x48, 0x1D, 0xFE};
+        asm_ok("cpu sapphirerapids\nvcvtps2phx ymm31, zmm30\n", w3,
+               sizeof w3);
+        const unsigned char w4[] = {0x62, 0x05, 0xFC, 0x48, 0x5B, 0xFE};
+        asm_ok("cpu sapphirerapids\nvcvtqq2ph xmm31, zmm30\n", w4,
+               sizeof w4);
+        const unsigned char t2a[] = {0x62, 0xF5, 0x7D, 0x58, 0x5B, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\n"
+               "vcvtph2dq zmm1, word [rax+2]{1to16}\n", t2a, sizeof t2a);
+        const unsigned char t2b[] = {0x62, 0xF5, 0x7D, 0x58, 0x5B, 0x48, 0x02};
+        asm_ok("cpu sapphirerapids\n"
+               "vcvtph2dq zmm1, word [rax+4]{1to16}\n", t2b, sizeof t2b);
+        const unsigned char t4[] = {0x62, 0xF5, 0x7C, 0x08, 0x5A, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\nvcvtph2pd xmm1, [rax+4]\n", t4,
+               sizeof t4);
+        const unsigned char t8[] = {0x62, 0xF6, 0x7D, 0x08, 0x13, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\nvcvtph2psx xmm1, [rax+8]\n", t8,
+               sizeof t8);
+        const unsigned char t16[] = {0x62, 0xF5, 0x7C, 0x48, 0x5A, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\nvcvtph2pd zmm1, [rax+16]\n", t16,
+               sizeof t16);
+        const unsigned char t32[] = {0x62, 0xF5, 0x7D, 0x48, 0x5B, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\nvcvtph2dq zmm1, [rax+32]\n", t32,
+               sizeof t32);
+        const unsigned char bc4[] = {0x62, 0xF5, 0x7C, 0x18, 0x5B, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\n"
+               "vcvtdq2ph xmm1, dword [rax+4]{1to4}\n", bc4, sizeof bc4);
+        const unsigned char bc8[] = {0x62, 0xF5, 0xFC, 0x18, 0x5B, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\n"
+               "vcvtqq2ph xmm1, qword [rax+8]{1to2}\n", bc8, sizeof bc8);
+        const unsigned char t64s[] = {0x62, 0xF5, 0x7D, 0x48, 0x1D, 0x48, 0x01};
+        asm_ok("cpu sapphirerapids\nvcvtps2phx ymm1, [rax+64]\n", t64s,
+               sizeof t64s);
+    }
+    /* 门控：纯 avx512fp16 只有 zmm 形式；icelake/zen4 无该键。 */
+    asm_ok("cpu avx512fp16\nvcvtph2dq zmm1, ymm2\n",
+           (const unsigned char[]){0x62, 0xF5, 0x7D, 0x48, 0x5B, 0xCA}, 6);
+    asm_fail("cpu avx512fp16\nvcvtph2dq xmm1, xmm2\n");
+    asm_fail("cpu icelake\nvcvtph2dq zmm1, ymm2\n");
+    asm_fail("cpu zen4\nvcvtph2dq zmm1, ymm2\n");
+    /* 错误路径：宽度、广播元素/数量、ER/SAE 权限、内存源舍入、目的宽度。 */
+    asm_fail("cpu sapphirerapids\nvcvtph2dq zmm1, zmm2\n");
+    asm_fail("cpu sapphirerapids\nvcvtph2qq zmm1, ymm2\n");
+    asm_fail("cpu sapphirerapids\nvcvtph2dq zmm1, dword [rax]{1to16}\n");
+    asm_fail("cpu sapphirerapids\nvcvtph2dq zmm1, word [rax]{1to8}\n");
+    asm_fail("cpu sapphirerapids\nvcvttph2dq zmm1, ymm2, {rn-sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtph2dq zmm1, ymm2, {sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtph2dq zmm1, [rax], {rn-sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtdq2ph xmm1, zmm2\n");
+    asm_fail("cpu sapphirerapids\nvcvtqq2ph ymm1, zmm2\n");
+    asm_fail("cpu sapphirerapids\nvcvtps2phx xmm1, xmm2, {rn-sae}\n");
+
+
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

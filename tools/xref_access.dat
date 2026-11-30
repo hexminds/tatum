@@ -1076,3 +1076,27 @@ vmaxsh               - - r
 vminsh               - - r
 vsqrtsh              - - r
 vdpbf16ps            - - r
+
+# AVX512-FP16 向量转换（TC-190 / ADR-0134）
+vcvtph2psx           - r
+vcvtph2dq            - r
+vcvtph2udq           - r
+vcvttph2dq           - r
+vcvttph2udq          - r
+vcvtph2pd            - r
+vcvtph2qq            - r
+vcvtph2uqq           - r
+vcvttph2qq           - r
+vcvttph2uqq          - r
+vcvtph2w             - r
+vcvtph2uw            - r
+vcvtw2ph             - r
+vcvtuw2ph            - r
+vcvttph2w            - r
+vcvttph2uw           - r
+vcvtps2phx           - r
+vcvtdq2ph            - r
+vcvtudq2ph           - r
+vcvtpd2ph            - r
+vcvtqq2ph            - r
+vcvtuqq2ph           - r

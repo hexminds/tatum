@@ -1452,3 +1452,42 @@
      再用第二条基线（iced-x86）判责，而不是改自己的实现去迁就。
   3. 已知字节差要显式登记 `diff:` 并写明「谁对、为什么」，不能沉在细节里。
 
+## BUG-041 NASM 3.02 的 AVX512-FP16 转换表缺口（128 位广播 / 无符号 ER）
+- **日期**：2026-11-30T23:10:00+08:00
+- **类别**：第三方工具（NASM 3.02 的 AVX512-FP16 转换指令表）——不是本项目
+  缺陷，但会让 FP16 转换的对拍矩阵出现「NASM 拒绝、tatum 接受」的单侧用例。
+- **现象**：以下 10 个形式 NASM 3.02 报错，SDM 与 iced-x86 1.22 都支持：
+  1. `vcvtph2pd xmm0, word [rax]{1to2}`
+  2. `vcvtph2qq xmm0, word [rax]{1to2}`
+  3. `vcvtph2uqq xmm0, word [rax]{1to2}`
+  4. `vcvttph2qq xmm0, word [rax]{1to2}`
+  5. `vcvttph2uqq xmm0, word [rax]{1to2}`
+  6. `vcvtuqq2ph xmm0, qword [rax]{1to2}`
+  7. `vcvtuqq2ph xmm0, qword [rax]{1to4}`
+  8. `vcvtuqq2ph xmm0, qword [rax]{1to8}`
+  9. `vcvtudq2ph ymm0, zmm1, {rn-sae}`
+  10. `vcvtuqq2ph xmm0, zmm1, {rn-sae}`
+- **触发条件**：NASM 3.02 汇编上述 128 位 `m16bcst` 广播（前 5 条）、
+  `vcvtuqq2ph` 的全部广播宽度（6–8）、以及两条无符号转换的 512 位 ER
+  （9–10）。普通寄存器形式、其余宽度与其余助记符均正常。
+- **根因**：NASM 3.02 的 FP16 转换表对 128 位广播与无符号变体的
+  `{er}` 登记不完整；同族的有符号版本（如 `vcvtqq2ph`）在相同写法下
+  正常。第三方工具缺陷，未读 NASM 源码定位。
+- **修复/处置**：不改 NASM。tatum 按 SDM/iced 编出：
+  - 前 5 条 128 位广播 `62 F5 7D 18 xx 00`（`5A/7B/79/7A/78`），
+  - `vcvtuqq2ph` 三档广播 `62 F5 FF 18/38/58 7A 00`，
+  - 两条 ER `62 F5 7F 18 7A C1` 与 `62 F5 FF 18 7A C1`。
+  矩阵把这 10 条排除在 `same` 判据之外（按 BUG-038 先例，注释写明
+  由单测按 iced 字节覆盖）；单测的表驱动用例逐条断言上述字节。
+- **验证**：NASM 3.02 逐条实测；iced-x86 1.22 编码器给出期望字节；
+  `nasm_syntax_matrix --filter avx10-vcvt` 85 条逐字节相同、0 条不符；
+  全量矩阵 652 条 0 条不符；`test_lang_asm` 10284 条通过、
+  `test_lang_disasm` 4013 条通过。
+- **教训**：
+  1. 同一族里「有符号全过、无符号个别拒」时，先按 iced/SDM 判责，
+     不要为了矩阵全绿删掉合法形式。
+  2. 128 位广播是 NASM FP16 转换表的薄弱区，后续补转换族时要先探
+     L0 广播，而不是只测 L2。
+  3. NASM 的缺陷用例不应登记为 `gap:`（那是 tatum 缺口），应排除出
+     `same` 并保留单测字节断言。
+
