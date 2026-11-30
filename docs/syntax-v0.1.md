@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.20
+version: 1.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -827,6 +827,7 @@ dq 0x1234
     `uintr`（UINTR/SENDUIPI，`CPUID.(EAX=7,ECX=0):EDX[5]`）、
     `waitpkg`（WAITPKG/UMONITOR/UMWAIT/TPAUSE，
     `CPUID.(EAX=7,ECX=0):ECX[5]`）、
+    `enqcmd`（ENQCMD/ENQCMDS，`CPUID.(EAX=7,ECX=0):ECX[29]`）、
     `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
@@ -1944,6 +1945,20 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
     `rep`/`lock` 与 `0x67` 的先后在架构上无意义，本仓把语句级前缀
     （`rep`/`lock`）放在最前：`lock add dword [eax], 1` →
     `F0 67 66 83 00 01`（NASM 是 `67 F0 66 83 00 01`，仅位次不同）。
+  - **操作数即地址（ADR-0126）**：`umonitor`/`movdir64b`/`enqcmd`/
+    `enqcmds` 的寄存器操作数不是数据而是地址，宽度由地址尺寸前缀
+    选择，与 `0x66` 无关：`bits 64` 的 `umonitor eax` /
+    `umonitor rax` 分别是 `67 F3 0F AE F0` / `F3 0F AE F0`；
+    `bits 32` 的 `umonitor ax` → `67 F3 0F AE F0`。
+    `movdir64b`/`enqcmd(s)` 的目的寄存器（地址）与源内存（`m512`，
+    64 字节块）必须用同一种地址尺寸：`movdir64b rax, [rbx]` →
+    `66 0F 38 F8 03`、`movdir64b eax, [ebx]` → `67 66 0F 38 F8 03`；
+    两者不一致（`movdir64b eax, [rbx]` 或 `movdir64b rax, [ebx]`）
+    报 `address operands ...`（`AS258`）。长模式没有 16 位寻址，
+    `umonitor ax`/`movdir64b ax, [bx]` 报 `not available in 64-bit
+    mode`（`AS202`）；`r64` 形式只在长模式可用（`AS203`）。`m512`
+    只接受裸内存（或等宽 64 字节），`movdir64b rax, qword [rbx]`
+    报宽度不符。
   - **`bits 32` 模式（ADR-0024）**：三个默认值同时换成 32 位——
     操作数 32、地址 32、无 REX。`mov eax, ebx` → `89 D8`、
     `mov ax, bx` → `66 89 D8`、`mov [eax], ax` → `66 89 00`、

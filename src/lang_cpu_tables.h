@@ -131,6 +131,7 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_UINTR cpu_feat_bit(61)
 #define CPU_FEAT_WAITPKG cpu_feat_bit(62)
 #define CPU_FEAT_LKGS cpu_feat_bit(63)
+#define CPU_FEAT_ENQCMD cpu_feat_bit(64)
 
 typedef struct {
     const char *name;
@@ -297,6 +298,7 @@ static const CpuDef ISA_DEFS[] = {
     {"uintr", {{0x2000000000000000ull, 0x0000000000000000ull}}, 64},
     {"waitpkg", {{0x4000000000000000ull, 0x0000000000000000ull}}, 64},
     {"lkgs", {{0x8000000000000000ull, 0x0000000000000000ull}}, 64},
+    {"enqcmd", {{0x0000000000000000ull, 0x0000000000000001ull}}, 64},
 };
 
 typedef struct {
@@ -662,6 +664,7 @@ static const char *const CPU_FEAT_NAMES[] = {
     "UINTR",
     "WAITPKG",
     "LKGS",
+    "ENQCMD",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

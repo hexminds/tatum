@@ -385,6 +385,29 @@ CASES = [
     ('sys-lkgs-r16', 'bits 64\nlkgs ax\n'),
     ('sys-lkgs-mem', 'bits 64\nlkgs word [rax]\n'),
     ('sys-lkgs-mem-67', 'bits 64\nlkgs [eax]\n'),
+
+    # TC-174 / ADR-0126：操作数即地址的三条指令。地址尺寸决定寄存器宽度：
+    # 64 位模式 r32 发 0x67、r64 不发；32/16 位按默认地址尺寸切换。
+    # NASM 在 bits 32 拒绝 enqcmd eax, [ebx]（自身缺口），该组合不入矩阵。
+    ('sys-umonitor-64', 'bits 64\numonitor rax\n'),
+    ('sys-umonitor-32', 'bits 64\numonitor eax\n'),
+    ('sys-umonitor-16-32', 'bits 32\numonitor ax\n'),
+    ('sys-umonitor-16-16', 'bits 16\numonitor ax\n'),
+    ('sys-umonitor-32-16', 'bits 16\numonitor eax\n'),
+    ('sys-umonitor-r8', 'bits 64\numonitor r8\n'),
+    ('sys-movdir64b-q', 'bits 64\nmovdir64b rax, [rbx]\n'),
+    ('sys-movdir64b-d', 'bits 64\nmovdir64b eax, [ebx]\n'),
+    ('sys-movdir64b-d32', 'bits 32\nmovdir64b eax, [ebx]\n'),
+    ('sys-movdir64b-w16', 'bits 16\nmovdir64b ax, [bx]\n'),
+    ('sys-movdir64b-w16-32', 'bits 32\nmovdir64b ax, [bx]\n'),
+    ('sys-movdir64b-r8', 'bits 64\nmovdir64b r8, [r8]\n'),
+    ('sys-enqcmd-q', 'bits 64\nenqcmd rax, [rbx]\n'),
+    ('sys-enqcmd-d', 'bits 64\nenqcmd eax, [ebx]\n'),
+    ('sys-enqcmd-w16', 'bits 16\nenqcmd ax, [bx]\n'),
+    ('sys-enqcmd-w16-32', 'bits 32\nenqcmd ax, [bx]\n'),
+    ('sys-enqcmds-q', 'bits 64\nenqcmds rax, [rbx]\n'),
+    ('sys-enqcmds-d', 'bits 64\nenqcmds eax, [ebx]\n'),
+    ('sys-enqcmds-r8', 'bits 64\nenqcmds r8, [r8]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

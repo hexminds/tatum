@@ -33,6 +33,8 @@
 #     xmm/mK  xmm 寄存器，或宽度恰为 K 位的内存（K ∈ 16/32/64/128；
 #             允许省略宽度前缀）；ymm/m256 为 ymm 或 256 位内存。
 #     mK      仅 K 位内存（K ∈ 8/16/32/64/128），宽度前缀可省略。
+#     m512    仅 512 位内存块（64 字节），宽度前缀可省略；不参与
+#             共享宽度（用于 movdir64b/enqcmd(s) 的源操作数，ADR-0126）。
 #     m       仅内存操作数，不限制宽度（用于 clflush/prefetch 等）。
 #     mK!     仅 K 位内存（K ∈ 16/32/64/80），必须写宽度前缀（用于
 #             无法从其他操作数推断宽度或大小写法的场景）。
@@ -115,9 +117,13 @@
 #       {rn-sae} 等  嵌入式舍入/SAE（rn/rd/ru/rz-sae 或 sae）：
 #                 置 b 位（P2[4]），模式进 LL 位（rn=00..rz=11，
 #                 sae=00）；仅标量 L0 形式，与广播互斥。
-#   SSE.[W.]<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2]
+#   SSE.[A16|A32|A64.][W.]<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2]
 #     传统（非 VEX）形式：<pp> 为强制前缀（无则 NP），map
 #     同 VEX；W 表示 REX.W；无 vvvv，角色约定与 VEX 相同。
+#     A16/A32/A64 给出指令级地址尺寸（写入 InsnForm.ia）：与模式
+#     默认地址尺寸不同时发 0x67，且内存操作数的地址寄存器必须
+#     与它同宽（否则 AS258）。用于操作数即地址的 umonitor /
+#     movdir64b / enqcmd(s)（ADR-0126）；同一行至多一个 A 限定符。
 #     <pp> 可写两个前缀并用 + 连接（如 F3+66、66+F2），按书写
 #     顺序发出（例：popcnt ax,bx 为 F3 66，crc32 eax,bx 为 66 F2）。
 #     NP 不能与其他前缀组合。
@@ -2207,6 +2213,24 @@ tpause      r32               SSE.66.0F:AE/6          waitpkg
 lkgs        r32               SSE.F2.0F:00/6          lkgs
 lkgs        r16               SSE.F2.0F:00/6          lkgs
 lkgs        m16               SSE.F2.0F:00/6          lkgs
+
+# UMONITOR / MOVDIR64B / ENQCMD(S)（ADR-0126）：操作数即地址。寄存器
+# 宽度由地址尺寸选择：A16/A32/A64 与模式默认不同时发 0x67；
+# movdir64b/enqcmd(s) 的内存地址寄存器必须与目的寄存器同宽（AS258）。
+umonitor    r16               SSE.A16.F3.0F:AE/6      waitpkg
+umonitor    r32               SSE.A32.F3.0F:AE/6      waitpkg
+umonitor    r64               SSE.A64.F3.0F:AE/6      waitpkg
+# MOVDIR64B：目的寄存器是 64 字节目标的地址，源是 m512 数据块。
+movdir64b   r16,m512          SSE.A16.66.0F38:F8/r    movdir
+movdir64b   r32,m512          SSE.A32.66.0F38:F8/r    movdir
+movdir64b   r64,m512          SSE.A64.66.0F38:F8/r    movdir
+# ENQCMD/ENQCMDS：目的寄存器是 64 字节状态块地址，源是 m512 命令块。
+enqcmd      r16,m512          SSE.A16.F2.0F38:F8/r    enqcmd
+enqcmd      r32,m512          SSE.A32.F2.0F38:F8/r    enqcmd
+enqcmd      r64,m512          SSE.A64.F2.0F38:F8/r    enqcmd
+enqcmds     r16,m512          SSE.A16.F3.0F38:F8/r    enqcmd
+enqcmds     r32,m512          SSE.A32.F3.0F38:F8/r    enqcmd
+enqcmds     r64,m512          SSE.A64.F3.0F38:F8/r    enqcmd
 
 # ---------------- 8086 固定编码 ----------------
 # 无操作数的经典 8086 指令；o16 表示「本形式的操作数宽度是 16」（默认

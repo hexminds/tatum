@@ -338,6 +338,13 @@ TYPE_WORDS = {
     # （宽度 8 但**不发 REX.W**，ADR-0018 D4 / TC-067）。
     "r64/m16": ("INSN_OP_R64_M16", "64 位通用寄存器或 16 位内存（8E 的 64 位源）",
                 K_VPATH, 0, 8, 0, 2, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
+    # 512 位内存块（ADR-0126）：movdir64b/enqcmd(s) 的源操作数。
+    # F_NOSHARE：64 字节宽度不参与「同语句共享宽度」推导，否则与目的
+    # r16/r32/r64 的 2/4/8 字节撞成宽度冲突。宽度前缀可省略；
+    # 写了 `qword` 等小宽度会被判宽度不符（与 NASM 一致）。
+    "m512":    ("INSN_OP_M512", "512 位内存块（宽度前缀可省略）",
+                K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 64,
+                E_MEM, E_VEC_ANY, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -420,10 +427,12 @@ ENC_EVEX_RE = re.compile(
     r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?(?:\.(T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
-# 传统（非 VEX）前缀形式：SSE.<强制前缀>.<映射>:<操作码><ModRM>[+ib|+ib2]，
-# 可选 W 标志表示 REX.W；强制前缀可写两个（如 F3+66），按书写顺序发出。
+# 传统（非 VEX）前缀形式：SSE.[A16|A32|A64.][W.]<强制前缀>.<映射>:<操作码>
+# <ModRM>[+ib|+ib2]，可选 W 标志表示 REX.W；A 标志给出指令级地址尺寸
+# （ADR-0126：操作数即地址的 umonitor/movdir64b/enqcmd(s)）；强制前缀可写
+# 两个（如 F3+66），按书写顺序发出。
 ENC_LEGACY_RE = re.compile(
-    r"^SSE\.((?:W\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
+    r"^SSE\.((?:(?:A16|A32|A64|W)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
     r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?$"
 )
 
@@ -1071,6 +1080,17 @@ def parse() -> list[Form]:
                     flags = [s for s in m.group(1).split(".") if s]
                     if len(flags) != len(set(flags)):
                         fail(lineno, "duplicate encoding flag in '%s'" % enc)
+                    ia = 0
+                    for flag in flags:
+                        if flag in ("A16", "A32", "A64"):
+                            if ia:
+                                fail(lineno,
+                                     "at most one address-size qualifier "
+                                     "per form")
+                            ia = int(flag[1:])
+                        elif flag != "W":
+                            fail(lineno,
+                                 "unknown SSE encoding flag '%s'" % flag)
                     pp = legacy_pp(m.group(2), lineno)
                     map_ = MAP[m.group(3)]
                     opc = int(m.group(4), 16)
@@ -1265,10 +1285,11 @@ def parse() -> list[Form]:
         # 模式限定（op16/op32/only64/n64/d16/b16/b32/b64）在循环头统一
         # 清零，各分支按需覆盖：FIXED 从 o16/o32/m64/n64 前缀取，
         # GPR 从 .N64/.B16/.B32/.B64/.D16/.D64 旗标取，MOFFS 从 n64 取。
-        # ia（指令级地址尺寸）只属于 BR，别的 kind 一律清零。
+        # ia（指令级地址尺寸）只属于 BR 与传统 SSE（操作数即地址），
+        # 别的 kind 一律清零。
         if kind not in (4, 8):
             d16 = b16 = b32 = b64 = 0
-        if kind != 5:
+        if kind not in (1, 5):
             ia = 0
 
         role = ROLE["NDS3"] if "NDS3" in flags else (
@@ -1590,8 +1611,10 @@ typedef struct {
                            * 9=n1（隐式 1，不发射立即数字节） */
     unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o、5=/f */
     unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call、4=sjmp（只有 rel8） */
-    unsigned char ia;     /* kind=5：指令级地址尺寸 0=随模式、16/32/64=固定
-                           * （jcxz/jecxz/jrcxz 的计数寄存器，异于模式时发 0x67） */
+    unsigned char ia;     /* kind=1/5：指令级地址尺寸 0=随模式、16/32/64=固定。
+                           * kind=5：jcxz/jecxz/jrcxz 的计数寄存器；
+                           * kind=1：umonitor/movdir64b/enqcmd(s) 的地址操作数
+                           * （异于模式时发 0x67，内存地址寄存器须同宽） */
     unsigned char opc2;   /* kind=5：短分支操作码（EB 或 70+cc） */
     unsigned char tuple;  /* kind=6：EVEX disp8 压缩元组 N（0=不压缩） */
     unsigned char nomask; /* kind=6：非 0 时禁止装饰符（EVEX.aaa 必须为 0） */

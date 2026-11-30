@@ -472,6 +472,26 @@ static const DecCase DEC_CASES[] = {
     {64, "0F", "db 0x0F", false},
     {16, "D6", "db 0xD6", false},
     {64, "62", "db 0x62", false},
+
+    /* --- TC-174 / ADR-0126：操作数即地址的三条指令 --- */
+    {64, "67 F3 0F AE F0", "umonitor eax", false},
+    {64, "F3 0F AE F0", "umonitor rax", false},
+    {64, "F3 41 0F AE F0", "umonitor r8", false},
+    {32, "F3 0F AE F0", "umonitor eax", false},
+    {32, "67 F3 0F AE F0", "umonitor ax", false},
+    {16, "F3 0F AE F0", "umonitor ax", false},
+    {16, "67 F3 0F AE F0", "umonitor eax", false},
+    {64, "66 0F 38 F8 03", "movdir64b rax, [rbx]", false},
+    {64, "67 66 0F 38 F8 03", "movdir64b eax, [ebx]", false},
+    {32, "66 0F 38 F8 03", "movdir64b eax, [ebx]", false},
+    {32, "67 66 0F 38 F8 07", "movdir64b ax, [bx]", false},
+    {16, "66 0F 38 F8 07", "movdir64b ax, [bx]", false},
+    {64, "F2 0F 38 F8 03", "enqcmd rax, [rbx]", false},
+    {64, "67 F2 0F 38 F8 03", "enqcmd eax, [ebx]", false},
+    {32, "F2 0F 38 F8 03", "enqcmd eax, [ebx]", false},
+    {16, "F2 0F 38 F8 07", "enqcmd ax, [bx]", false},
+    {64, "F3 0F 38 F8 03", "enqcmds rax, [rbx]", false},
+    {64, "67 F3 0F 38 F8 03", "enqcmds eax, [ebx]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -581,6 +601,31 @@ static const RtCase RT_CASES[] = {
      "lkgs ax\n"
      "lkgs word [rax]\n"
      "lkgs [eax]\n"},
+    /* TC-174 / ADR-0126：操作数即地址的三条指令。地址尺寸前缀与寄存器
+     * 宽度逐条还原；16/32 位模式按默认地址尺寸选择 r16/r32。 */
+    {64,
+     "umonitor eax\n"
+     "umonitor rax\n"
+     "movdir64b rax, [rbx]\n"
+     "movdir64b eax, [ebx]\n"
+     "enqcmd rax, [rbx]\n"
+     "enqcmd eax, [ebx]\n"
+     "enqcmds rax, [rbx]\n"
+     "enqcmds eax, [ebx]\n"},
+    {32,
+     "umonitor eax\n"
+     "umonitor ax\n"
+     "movdir64b eax, [ebx]\n"
+     "movdir64b ax, [bx]\n"
+     "enqcmd eax, [ebx]\n"
+     "enqcmd ax, [bx]\n"},
+    {16,
+     "umonitor ax\n"
+     "umonitor eax\n"
+     "movdir64b ax, [bx]\n"
+     "movdir64b eax, [ebx]\n"
+     "enqcmd ax, [bx]\n"
+     "enqcmd eax, [ebx]\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

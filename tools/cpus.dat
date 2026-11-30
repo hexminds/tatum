@@ -111,6 +111,7 @@ ptwrite       PTWRITE     -           ortho   32
 uintr         UINTR       -           ortho   64
 waitpkg       WAITPKG     -           ortho   32
 lkgs          LKGS        -           ortho   64
+enqcmd        ENQCMD      -           ortho   32
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa

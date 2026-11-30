@@ -346,7 +346,7 @@ static void run_tests(void) {
         CHECK(!cpu_feat_eq(lo, hi));
         CHECK_STR(cpu_feat_name(cpu_feat_zero(), buf, sizeof buf),
                   "an unsupported instruction set");
-        CHECK_STR(cpu_feat_name(hi, buf, sizeof buf),
+        CHECK_STR(cpu_feat_name(top, buf, sizeof buf),
                   "an unsupported instruction set");
     }
 
@@ -3770,6 +3770,82 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("TPAUSE"));
         CHECK(lang_is_mnemonic("LKGS"));
         CHECK(!lang_is_mnemonic("rdpidd"));
+    }
+    /* TC-174 / ADR-0126：操作数即地址的三条指令。寄存器宽度由地址尺寸
+     * 选择：64 位模式下 r32 发 0x67、r64 不发；32/16 位模式按默认地址
+     * 尺寸切换。movdir64b/enqcmd(s) 的内存地址寄存器必须与目的寄存器
+     * 同宽，否则 AS258。 */
+    {
+        const unsigned char w64[] = {0xF3, 0x0F, 0xAE, 0xF0};
+        asm_ok("umonitor rax\n", w64, sizeof w64);
+        asm_ok("bits 32\numonitor eax\n", w64, sizeof w64);
+        asm_ok("bits 16\numonitor ax\n", w64, sizeof w64);
+        const unsigned char w67[] = {0x67, 0xF3, 0x0F, 0xAE, 0xF0};
+        asm_ok("umonitor eax\n", w67, sizeof w67);
+        asm_ok("bits 32\numonitor ax\n", w67, sizeof w67);
+        asm_ok("bits 16\numonitor eax\n", w67, sizeof w67);
+        const unsigned char wr8[] = {0xF3, 0x41, 0x0F, 0xAE, 0xF0};
+        asm_ok("umonitor r8\n", wr8, sizeof wr8);
+        const unsigned char wr15d[] = {0x67, 0xF3, 0x41, 0x0F, 0xAE, 0xF7};
+        asm_ok("umonitor r15d\n", wr15d, sizeof wr15d);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF8, 0x03};
+        asm_ok("movdir64b rax, [rbx]\n", w, sizeof w);
+        asm_ok("bits 32\nmovdir64b eax, [ebx]\n", w, sizeof w);
+        const unsigned char w67[] = {0x67, 0x66, 0x0F, 0x38, 0xF8, 0x03};
+        asm_ok("movdir64b eax, [ebx]\n", w67, sizeof w67);
+        const unsigned char w16[] = {0x66, 0x0F, 0x38, 0xF8, 0x07};
+        asm_ok("bits 16\nmovdir64b ax, [bx]\n", w16, sizeof w16);
+        const unsigned char w16_67[] = {0x67, 0x66, 0x0F, 0x38, 0xF8, 0x07};
+        asm_ok("bits 32\nmovdir64b ax, [bx]\n", w16_67, sizeof w16_67);
+        const unsigned char wr8[] = {0x66, 0x45, 0x0F, 0x38, 0xF8, 0x00};
+        asm_ok("movdir64b r8, [r8]\n", wr8, sizeof wr8);
+        const unsigned char wr8d[] = {0x67, 0x66, 0x45, 0x0F, 0x38, 0xF8,
+                                      0x00};
+        asm_ok("movdir64b r8d, [r8d]\n", wr8d, sizeof wr8d);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x38, 0xF8, 0x03};
+        asm_ok("enqcmd rax, [rbx]\n", w, sizeof w);
+        const unsigned char w67[] = {0x67, 0xF2, 0x0F, 0x38, 0xF8, 0x03};
+        asm_ok("enqcmd eax, [ebx]\n", w67, sizeof w67);
+        const unsigned char w16[] = {0xF2, 0x0F, 0x38, 0xF8, 0x07};
+        asm_ok("bits 16\nenqcmd ax, [bx]\n", w16, sizeof w16);
+        const unsigned char w16_67[] = {0x67, 0xF2, 0x0F, 0x38, 0xF8, 0x07};
+        asm_ok("bits 32\nenqcmd ax, [bx]\n", w16_67, sizeof w16_67);
+        const unsigned char ws[] = {0xF3, 0x0F, 0x38, 0xF8, 0x03};
+        asm_ok("enqcmds rax, [rbx]\n", ws, sizeof ws);
+        const unsigned char ws67[] = {0x67, 0xF3, 0x0F, 0x38, 0xF8, 0x03};
+        asm_ok("enqcmds eax, [ebx]\n", ws67, sizeof ws67);
+    }
+    {
+        /* 型号能力门控：三个键都不在 haswell/nehalem 的闭包里。 */
+        asm_fail_msg("cpu haswell\numonitor rax\n", "WAITPKG");
+        asm_fail_msg("cpu haswell\nmovdir64b rax, [rbx]\n", "MOVDIR");
+        asm_fail_msg("cpu nehalem\nenqcmd rax, [rbx]\n", "ENQCMD");
+    }
+    {
+        /* 负例：长模式无 16 位寻址；地址尺寸必须与目的寄存器同宽。 */
+        asm_fail_msg("bits 64\numonitor ax\n",
+                     "not available in 64-bit mode");
+        asm_fail_msg("bits 32\numonitor rax\n",
+                     "only available in 64-bit mode");
+        asm_fail_msg("bits 64\nmovdir64b ax, [bx]\n",
+                     "not available in 64-bit mode");
+        asm_fail_msg("bits 64\nmovdir64b eax, [rbx]\n",
+                     "address operands");
+        asm_fail_msg("bits 64\nmovdir64b rax, [ebx]\n",
+                     "address operands");
+        asm_fail_msg("bits 64\nmovdir64b rax, qword [rbx]\n",
+                     "64-byte memory operand");
+        asm_fail_msg("bits 64\nenqcmd eax, [rbx]\n", "address operands");
+        asm_fail_msg("bits 64\nenqcmds rax, [ebx]\n", "address operands");
+        CHECK(lang_is_mnemonic("UMONITOR"));
+        CHECK(lang_is_mnemonic("movdir64b"));
+        CHECK(lang_is_mnemonic("ENQCMD"));
+        CHECK(lang_is_mnemonic("enqcmds"));
+        CHECK(!lang_is_mnemonic("umonitors"));
     }
     {
         const unsigned char w[] = {0xDB, 0xE3};

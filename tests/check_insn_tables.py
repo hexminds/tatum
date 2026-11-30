@@ -252,17 +252,31 @@ def _cpus_with_extra_isa(rows: list[str]) -> str:
     return text[:at] + "\n".join(rows) + "\n\n" + text[at:]
 
 
+def _isa_key_count() -> int:
+    """当前 [isa] 小节的真实键数（注释与空行不计）。"""
+    text = (TOOLS / "cpus.dat").read_text(encoding="utf-8-sig")
+    start = re.search(r"^\[isa\]", text, re.MULTILINE)
+    end = re.search(r"^\[cpu\]", text, re.MULTILINE)
+    if start is None or end is None or end.start() <= start.start():
+        raise RuntimeError("cpus.dat lacks ordered [isa]/[cpu] sections")
+    n = 0
+    for line in text[start.start():end.start()].splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("["):
+            continue
+        n += 1
+    return n
+
+
 def check_cpu_feat_capacity() -> list[str]:
     """TC-173 / ADR-0125：能力掩码为 128 位（两个字）。
 
-    第 65~67 个键必须能生成，且第 64 位落在第二个字；第 129 个键必须
-    被生成器干净拒绝，防止容量无上限增长。"""
+    在当前键数之后追加 3 个键必须能生成，且它们落在正确的位；总键数
+    达到 129 时必须被生成器干净拒绝，防止容量无上限增长。"""
     problems: list[str] = []
-    extra = [
-        "zzfeat64 ZZFEAT64 - ext 64",
-        "zzfeat65 ZZFEAT65 - ext 64",
-        "zzfeat66 ZZFEAT66 - ext 64",
-    ]
+    base = _isa_key_count()
+    extra = ["zzfeat%d ZZFEAT%d - ext 64" % (base + i, base + i)
+             for i in range(3)]
     with tempfile.TemporaryDirectory() as td:
         t = Path(td)
         _copy_tools(t)
@@ -271,24 +285,27 @@ def check_cpu_feat_capacity() -> list[str]:
         proc = _run_gen(t / "tools", "gen_cpu_tables.py")
         if proc.returncode != 0:
             problems.append(
-                "65th-67th [isa] keys rejected: %s" % proc.stderr.strip())
+                "keys after the current [isa] count were rejected: %s"
+                % proc.stderr.strip())
         else:
             header = (t / "src" / "lang_cpu_tables.h").read_text(
                 encoding="utf-8")
-            wants = (
-                "#define CPU_FEAT_ZZFEAT64 cpu_feat_bit(64)",
-                '{"zzfeat64", {{0x0000000000000000ull, '
-                "0x0000000000000001ull}}, 64},",
-                '{"zzfeat66", {{0x0000000000000000ull, '
-                "0x0000000000000004ull}}, 64},",
-            )
+            wants = []
+            for i in (0, 2):
+                bit = base + i
+                wants.append(
+                    "#define CPU_FEAT_ZZFEAT%d cpu_feat_bit(%d)"
+                    % (bit, bit))
+                wants.append(
+                    '{"zzfeat%d", {{0x0000000000000000ull, 0x%016xull}}, %d},'
+                    % (bit, 1 << (bit % 64), (bit // 64) * 64))
             for want in wants:
                 if want not in header:
                     problems.append(
                         "128-bit mask output lacks '%s'" % want)
 
     extra129 = ["zzfeat%d ZZFEAT%d - ext 64" % (i, i)
-                for i in range(64, 129)]
+                for i in range(base, 129)]
     with tempfile.TemporaryDirectory() as td:
         t = Path(td)
         _copy_tools(t)

@@ -6878,6 +6878,57 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
             }
         }
     }
+    /* kind=1 的 ia（ADR-0126）：操作数即地址的 umonitor / movdir64b /
+     * enqcmd(s) 由数据行的 A16/A32/A64 指定地址尺寸。
+     *   ① 16 位地址在长模式不可用，64 位地址在 16/32 位模式不可用
+     *      （与 BR 的 ia 同口径，AS202/AS203）。
+     *   ② 有内存操作数时，地址寄存器宽度必须等于 ia——否则 ModRM 的
+     *      同一个编码在 67 前后会解出不同基址（NASM 在 bits 16 的
+     *      `movdir64b eax, [bx]` 就编成了 [edi]，本仓用 AS258 拒绝）。
+     *   ③ 没有内存操作数（umonitor）时，ia 与模式默认不同就在指令体
+     *      首部补 0x67；有内存操作数时语句级 emit_addr_prefix 已按
+     *      地址寄存器宽度发过，两处不会重复。 */
+    if (f->kind == 1 && f->ia) {
+        bool has_mem = false;
+
+        if (f->ia == 16 && a->bits == 64) {
+            diag_error_c_at("AS202", a->file, line, col,
+                            "instruction '%s' is not available in 64-bit mode",
+                            d->mn);
+            return false;
+        }
+        if (f->ia == 64 && a->bits != 64) {
+            diag_error_c_at("AS203", a->file, line, col,
+                            "instruction '%s' is only available in 64-bit mode",
+                            d->mn);
+            return false;
+        }
+        for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+            const Operand *op = &ol->ops[i];
+            if (op->kind != OP_MEM) {
+                continue;
+            }
+            has_mem = true;
+            int abits = mem_addr_bits(a, op);
+            if (abits != f->ia) {
+                const char *rn = ol->ops[0].reg ? ol->ops[0].reg->name : "?";
+                diag_error_c_at("AS258", a->file, op->line, op->col,
+                                "'%s' with '%s' requires %d-bit address "
+                                "operands, but the memory operand uses "
+                                "%d-bit addressing",
+                                d->mn, rn, f->ia, abits);
+                return false;
+            }
+        }
+        if (!has_mem && f->ia != mode_addr_bits(a)) {
+            if (width_needs_i386(a, f->ia / 8)) {
+                diag_error_c_at("AS230", a->file, line, col,
+                                "32-bit addressing requires 80386 or later");
+                return false;
+            }
+            put8(b, 0x67);
+        }
+    }
     if (f->kind == 7) {
         return emit_far_form(a, b, f, ol);
     }

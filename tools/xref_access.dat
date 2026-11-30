@@ -141,6 +141,8 @@ divss                - r
 dppd                 - r -
 dpps                 - r -
 extractps            w - -
+enqcmd               - r
+enqcmds              - r
 fadd:1               r
 fbld                 r
 fbstp                w
@@ -227,6 +229,7 @@ movaps               w r
 movbe                w r
 movd                 w r
 movddup              - r
+movdir64b            - r
 movdiri              w -
 movdqa               w r
 movdqu               w r

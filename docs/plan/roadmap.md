@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.111
+version: 0.112
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -625,8 +625,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `movdiri`/`ptwrite`/`senduipi`/`umwait`/`tpause`/`lkgs`，13 行数据，
   全部传统前缀；新增 7 个 CPUID 粒度扩展键，`[isa]` 达 64/64；随后
   TC-173 / ADR-0125 把 `CpuFeat` 扩到 128 位，解除 64 键上限）。
-  其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、MOVDIR64B/
-  ENQCMD、UMONITOR、MOVRS 等）按族另开 ADR/TC。
+  第八批 TC-174 / ADR-0126 补「操作数即地址」的三条（`umonitor` 与
+  `movdir64b`/`enqcmd`/`enqcmds`，各 r16/r32/r64 + `m512`，共 12 行）：
+  传统 SSE 编码规格新增 `A16/A32/A64` 地址尺寸限定符（复用
+  `InsnForm.ia`），类型词新增 `m512`，汇编器补地址尺寸一致性校验
+  （`AS258`）与纯寄存器形式的 `0x67`，反汇编按 `ia` 选行；新增第 65
+  个扩展键 `enqcmd`）。
+  其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、`movrs`、
+  `prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

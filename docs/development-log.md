@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.252
+version: 0.253
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10321,3 +10321,39 @@ MSVC 兼容性都走标准 C11，不用复合字面量）。`lang_asm.c` 的判�
 `check_insn_tables.py` 两个头逐字节复现；`test_lang_asm` 9244→**9258**；
 矩阵、`nasm_diff`、`iced_check`、审计 `--check` 与扩容前一致；
 双配置 CTest 各 284/284、构建零 warning。
+
+### 2026-11-30 P20 第八批：操作数即地址的三条指令（TC-174 / ADR-0126）
+
+ADR-0124 推迟的 `umonitor`、`movdir64b`、`enqcmd`/`enqcmds` 共同点是
+**寄存器操作数本身是地址**，宽度由地址尺寸前缀选择。按 SDM 与
+iced-x86 的口径，`r32` 写法在 64 位模式发 `0x67`、`r64` 不发；
+`movdir64b`/`enqcmd(s)` 的目的寄存器宽度必须与源内存的地址尺寸一致。
+
+实现分三层：
+
+1. **规格**：`ENC_LEGACY_RE` 允许 `SSE.A16|A32|A64.` 限定符，解析进
+   既有的 `InsnForm.ia`，合法 kind 从「仅 5」放宽到「1 与 5」；
+   `TYPE_WORDS` 末尾追加 `m512`（`F_MEM_ONLY|F_NOSHARE`、`mem_w=64`），
+   避免 4 字节目的寄存器与 64 字节内存共享宽度而永远不匹配。
+2. **编码器**：`emit_insn_form()` 对 kind 1 的 `ia` 复用 `AS202`/
+   `AS203` 做模式门控；每个内存操作数的 `mem_addr_bits()` 必须等于
+   `ia`，否则报新码 `AS258`；无内存操作数（`umonitor`）时按
+   `ia != mode_addr_bits(a)` 在指令体首部补 `0x67`，并沿用
+   `width_needs_i386()`。有内存时语句级 `emit_addr_prefix()` 已按地址
+   寄存器宽度发过，两处不重复。
+3. **反汇编**：`render_kind1()` 入口要求 `f->ia == c->adsz`，于是
+   64 位无 `67` 选 `r64`、有 `67` 选 `r32`，16 位反之。
+
+`[isa]` 追加第 65 个键 `enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`；
+`umonitor` 用 `waitpkg`、`movdir64b` 用 `movdir`），前 64 位位序不变。
+不跟随 NASM 的两处缺陷：`bits 16` 的 `movdir64b eax, [bx]` 被 NASM
+编成 `[edi]`（本仓报 `AS258`）；`bits 32` 的 `enqcmd eax, [ebx]` 被
+NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
+
+验证：形式 2509→**2521**、助记符 1237→**1241**、类型词 85→**86**、
+诊断码 498→**499**；`nasm_syntax_matrix` 306→**325**（19 条全部
+`same`、不符 0）；
+`test_lang_asm` 9258→**9327**、`test_lang_disasm` 1789→**1969**；
+`nasm_diff` 306 例与 `iced_check` 276 例 mismatch 0；审计刷新为两侧
+成功 **977** / 候选 **301** / 未定 599，四条模板候选消失且 `--check`
+逐字节复现；Debug/Release CTest 各 **284/284**、构建零 warning。

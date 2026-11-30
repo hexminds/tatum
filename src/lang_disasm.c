@@ -1778,6 +1778,12 @@ static bool pp_matches(const Ctx *c, const InsnForm *f) {
 }
 
 static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    /* ia（ADR-0126）：umonitor / movdir64b / enqcmd(s) 的寄存器宽度由
+     * 地址尺寸前缀选择。0x67 让 c->adsz 变成非默认值，只有 ia 与它相等
+     * 的行能命中：64 位模式无 67 选 r64、有 67 选 r32；16 位模式反之。 */
+    if (f->ia && f->ia != c->adsz) {
+        return false;
+    }
     /* W 位是形式的一部分：`popcnt r64,r64/m64` 与 `popcnt r32,...` 同编码，
      * 只差 REX.W；不比对就会永远选表里排在前面的 32 位行（G2）。 */
     if (f->w != (rex_w(c) ? 1 : 0)) {

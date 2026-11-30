@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.59
+version: 0.60
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -32,10 +32,10 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（3090 行 / 2462 个形式 / 1204 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（3192 行 / 2521 个形式 / 1241 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR / MOFFS），操作数类型词 83 个。vvvv 的角色有四种：保留值、`NDS`
+GPR / BR / FAR / MOFFS），操作数类型词 86 个。vvvv 的角色有四种：保留值、`NDS`
 （vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
 操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
@@ -266,6 +266,58 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-30：操作数即地址的三条指令（TC-174 / ADR-0126）
+
+ADR-0124 推迟的 `umonitor`/`movdir64b`/`enqcmd(s)` 的共同点是**寄存器
+操作数本身就是地址**：宽度由地址尺寸前缀选择，不由 `0x66` 决定。
+原先 `InsnForm.ia` 只服务 `BR.`（`jcxz` 一族），`0x67` 只在语句级按
+内存操作数的基址/变址宽度发射；纯寄存器的 `umonitor` 扫不到，内存
+形式也没有「目的寄存器宽度 ↔ 地址尺寸」的一致性校验。
+
+**① `SSE.A16|A32|A64`：复用 `InsnForm.ia`**。`ENC_LEGACY_RE` 在
+`SSE.` 之后允许一个 A 限定符，解析进 `ia`；`ia` 的合法 kind 从
+「仅 5」放宽到「1 与 5」，其余 kind 仍强制清零。A 限定符只影响
+地址尺寸，不产生 `0x66`：
+
+```
+umonitor    r32               SSE.A32.F3.0F:AE/6      waitpkg
+movdir64b   r64,m512          SSE.A64.66.0F38:F8/r    movdir
+enqcmd      r32,m512          SSE.A32.F2.0F38:F8/r    enqcmd
+```
+
+**② `m512` 类型词**。512 位内存块（`mem_w=64`、`F_MEM_ONLY`），带
+`F_NOSHARE`：目的 `r32` 的 4 字节与内存的 64 字节若共享宽度会永远
+撞成 `MATCH_WIDTH`。宽度前缀可省略，`qword [rbx]` 按宽度不符拒绝。
+
+**③ 发射与校验**。`emit_insn_form()` 对 `kind == 1 && f->ia`：模式
+门控复用 `AS202`/`AS203`；每个内存操作数的 `mem_addr_bits()` 必须
+等于 `ia`，否则报新码 `AS258`；没有内存操作数时（只有 `umonitor`）
+按 `ia != mode_addr_bits(a)` 在指令体首部补 `0x67`，并沿用
+`width_needs_i386()`。有内存操作数时不在这里发——语句级
+`emit_addr_prefix()` 已按地址寄存器宽度发过，校验保证两者相等。
+
+**④ 反汇编按 `ia` 选行**。`render_kind1()` 入口要求 `f->ia ==
+c->adsz`：64 位模式无 `67` 选 `r64`、有 `67` 选 `r32`；16 位模式
+默认 `r16`、`67` 后 `r32`。寄存器与内存的宽度都由 `c->adsz` 给出。
+
+**⑤ 第 65 个扩展键**。`enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`）与
+`movdir` 的 `ECX[28]` 是两位，不能合并；`umonitor` 继续用 `waitpkg`。
+ADR-0125 的 128 位容量在此第一次派上用场，前 64 个键的位序不变。
+
+**与 NASM 的两处偏离**（记入对比报告，不跟随）：`bits 16` 的
+`movdir64b eax, [bx]`，NASM 发 `67 66 0F 38 F8 07`，但 `67` 后
+`07` 解成 `[edi]`，与源码不符；`bits 32` 的 `enqcmd eax, [ebx]`，
+NASM 报 `invalid 16-bit effective address`，而 SDM 与 iced-x86 都
+承认该形式。本仓按地址尺寸一致性实现：前者报 `AS258`，后者编出
+`66 0F 38 F8 03`。
+
+**结果**：形式 2509 → **2521**（12 行），助记符 1237 → **1241**，
+类型词 85 → **86**，`[isa]` 64 → **65**，诊断码 498 → **499**
+（`AS258`）。`nasm_syntax_matrix` 306 → **325 条**（新增 19 条全
+`same`），单测 `test_lang_asm` 9258 → **9327**、
+`test_lang_disasm` 1789 → **1969**；`nasm_diff` 306 例与
+`iced_check` 276 例零 mismatch。
 
 ### 2026-11-30：CpuFeat 能力掩码扩容到 128 位（TC-173 / ADR-0125）
 
