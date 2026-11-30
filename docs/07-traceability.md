@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -11,7 +11,7 @@ source_of_truth: true
 # 追踪矩阵
 
 > 需求（[`03-requirements.md`](./03-requirements.md)）→ 设计 → ADR → 实现 → 测试
-> 的全链路对照，对应 lucia 的 `07-traceability`。
+> 的全链路对照。
 >
 > **校验**：`tests/check_docs.py` 要求 `03-requirements.md` 中定义的每个
 > FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。

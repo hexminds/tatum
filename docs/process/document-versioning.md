@@ -1,10 +1,10 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -39,7 +39,7 @@ frontmatter 的 `version` 是**文档自身的内容版本**，不是软件版�
 
 ## 3. 为什么不做大小改区分
 
-lucia 的做法区分"实质/非实质"。本项目不区分，理由是：**判定"是否实质"
+本项目不区分"实质/非实质"，理由是：**判定"是否实质"
 本身就是争议源**，而门禁必须能被机器判定。若允许"非实质变更不升版"，
 那么任何正文变动都可以自称非实质，版本号随即失去"内容变过"的含义，
 提交锁也就形同虚设。

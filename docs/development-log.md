@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.254
+version: 0.255
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10373,4 +10373,19 @@ NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
 矩阵；`03-requirements.md` §3 的外部用户角色不混入项目角色。验证：
 `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
 文档中心构建与站点链接检查；不跑 CTest。
+
+### 2026-11-30 文档：移除现行文档的外部模板对照（TC-176）
+
+用户指出项目建立时套用的外部模板不应成为读者理解文档的前提。本批
+清理 `00-index.md` 的框架说明、06 拆分理由、§1.2 标题与改名说明，
+以及 `03-requirements.md`、`07-traceability.md`、`plan/roadmap.md`、
+`plan/risks.md`、`process/document-versioning.md` 和
+`development-status.md` 中的对照表述，改为直接描述本项目的事实与
+理由。00–09 编号、目录结构、文档 URL 与链接目标保持不变。
+
+范围：历史记录（`development-log.md` 旧条目、旧交接、旧任务卡、
+`bug-log.md` 前言）与 Accepted ADR 按 append-only / 不可原地改写
+规则保留原样；用户已确认只清理现行文档。验证：现行文档检索零命中，
+文档门禁与站点构建见交接记录。
+
 

@@ -1,16 +1,16 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
 # 需求与验收标准
 
-> 本文件是需求编号（FR / NFR）的唯一出处，对应 lucia 的 `03-requirements`。
+> 本文件是需求编号（FR / NFR）的唯一出处。
 > 需求与实现的对应关系见 [`07-traceability.md`](./07-traceability.md)；语言行为
 > 的细则仍在 [`syntax-v0.1.md`](./syntax-v0.1.md) 与
 > [`keywords.md`](./keywords.md)，本文件不复述。

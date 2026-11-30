@@ -1,16 +1,16 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
 # 风险登记册
 
-> 对应 lucia 的 `plan/risks`。路线图与任务组安排见
+> 本文件是风险登记与复审规则的唯一出处。路线图与任务组安排见
 > [`roadmap.md`](./roadmap.md)。
 >
 > 登记规则：编号 `RISK-NN` 一经分配永不复用；**关闭的风险不删行**，

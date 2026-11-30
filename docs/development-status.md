@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.72
+version: 2.73
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,11 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+146. **2026-11-30 文档：移除现行文档的外部模板对照（TC-176）**：
+     按用户指令清理 `00-index`、`03`、`07`、`roadmap`、`risks`、
+     `document-versioning` 与 `development-status` 中的模板对照表述，
+     改为按本项目自身结构描述；历史记录与 Accepted ADR 保留原样。
+     不改文档编号、链接、语言行为、API/CLI、生成物与验证矩阵。
 145. **2026-11-30 文档：角色模型、流程术语与新人上手（TC-175 / ADR-0128）**：
      用户要求按审计建议全面落实。新增 `roles.md`（`OWNER`/`A`/`ARCH`/`D`/`T`/
      `REV`/`SEC`/`DOC`/`REL`/`CONTRIB`，含职责、阅读路径与决策权）与
@@ -3051,7 +3056,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    `xlatb`（`FIXED.D7`）、`repz`/`repnz`（`prefix_kind` 的 `||` 别名）。
    8086 助记符清单只剩 `esc` 未支持。（提交 `fe3ba17`）
 56. **2026-11-18 AGENTS.md 契约化改造 + 任务卡机制启用（TC-001）**：
-   `AGENTS.md` 按 lucia 骨架重写为 204 行契约摘要（优先级 / 每次任务前必做 /
+   `AGENTS.md` 重写为 204 行契约摘要（优先级 / 每次任务前必做 /
    硬约束 / 权限三级 / 变更分级 / 单一事实源 / 术语红线 / 绝对禁止 / 提交 /
    不一致处理），`source_of_truth` 改 `false`；细节按单一事实源下沉到
    `testing.md` §1.1（验证矩阵）、`definition-of-done.md` §7（报告格式）、
@@ -3066,19 +3071,19 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    章节号引用一次同步，历史记录保留旧号；顺带修掉 ADR-0002 指向
    「§11 风险 1」的既有坏引用。（提交 `7875b57`）
 
-57. **2026-11-18 文档架构对齐 lucia（改名 01–09 + 新增 08 与 reference）**：
-   基线文档按 lucia 编号命名（`charter/glossary/requirements/tech-selection/
+57. **2026-11-18 文档架构统一（改名 01–09 + 新增 08 与 reference）**：
+   基线文档改为 `01`–`09` 编号命名（`charter/glossary/requirements/tech-selection/
    architecture/traceability/operations` → `01`–`09`），`06` 保留"角色编号"
    由六份主题文档共同承担（不合并、不造空目录页）；`08-security-privacy.md`
    从宪章 §7 抽出并扩写为独立文档（信任边界、T-01～T-10 威胁模型、资源上限、
    文件系统边界、诊断注入缺口、安全测试清单、复审触发）；新增
    `reference/sources.md`（S-01～S-08 外部依据、关键结论摘录、六条否决记录）；
-   `00-index.md` 重写为 lucia 表格结构（编号 / 文件 / 内容 / 状态 / 单一事实源
+   `00-index.md` 重写为统一表格结构（编号 / 文件 / 内容 / 状态 / 单一事实源
    + 增补文档独立成节 + 阅读顺序 + 状态 + frontmatter + 维护规则）。
    全仓 112 处引用同步（含 `tests/check_docs.py` 8 处路径常量与
    `tests/doc_version.py`）；历史记录（`development-log.md` 旧条目、
    `.ai/sessions/` 旧交接）保留旧名，索引 §3 有说明。21 份文档升版。
-   注：`06` 的说明与"增补文档"分节是对 lucia 框架的本项目适配，已在索引
+   注：`06` 的说明与"增补文档"分节是本项目的适配，已在索引
    §1.1/§1.2 写明理由。（提交 `7875b57`）
 
 58. **2026-11-18 H1 补测：清单测试覆盖补齐 + 同文件保护修复**：
@@ -3389,7 +3394,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    留档 `temp/build-legacy-20261115`）。受控文档 24→38 份、48 处 ID 引用
    纳入校验；代码零改动，沿用 Debug/Release 215/215。
 
-83. **2026-11-15 文档框架移植（P1 骨架）**：借 lucia 项目的框架补上四件
+83. **2026-11-15 文档框架补齐（P1 骨架）**：补上四件
    机制——`docs/00-index.md`（文档地图）、`docs/adr/`（模板 + 索引 +
    6 条回溯 ADR）、`docs/process/`（ai-workflow / task-card /
    session-handoff / change-control）、`.ai/`（任务卡 / 交接 / Bug 台账）；
@@ -3573,7 +3578,7 @@ B2.5 收窄族（`3e628f6`）、B2.5 DQ 族（`5c3ca22`）、C3 gather/scatter
 H1 清单输出（代码/测试 `f2c1716`、文档 `eba8de3`、哈希补记 `fad6047`）已
 入库并推送；H1 补测与同文件保护修复（代码/测试 `e04669d`、文档
 `9a671a4`、哈希补记 `61710db`）已入库并推送，origin/master 与本地一致。
-文档架构对齐 lucia（改名 + 新增 08 与 reference）早已入库。
+文档架构统一（改名 + 新增 08 与 reference）早已入库。
 TC-024（`e10d44e` + `e4e4a82`）、TC-025（`cdc1250` + `2ae9840`）、
 TC-026（`b1d65e8` + `7ec4845`）、TC-027、TC-028、TC-029、TC-030 与 TC-031
 均已推送到 `origin/master`；TC-032～TC-053 亦全部推送（`git rev-list

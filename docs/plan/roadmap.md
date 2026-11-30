@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.112
+version: 0.113
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # 开发路线图
 
-> 本文件是**阶段与任务组安排的唯一出处**（对应 lucia 的 `plan/roadmap`）。
+> 本文件是**阶段与任务组安排的唯一出处**。
 > 风险登记见 [`risks.md`](./risks.md)；当前快照见
 > [`../development-status.md`](../development-status.md)；完整编年见
 > [`../development-log.md`](../development-log.md)。
