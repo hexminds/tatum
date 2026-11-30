@@ -1190,3 +1190,73 @@
   `char *`，判首字节必须转 `unsigned char`——`tmp.data[0] == 0x9B` 在
   MSVC 的 `char` 有符号下恒假，首版修补静默失效，靠临时插桩才看出
   `tmp0=FFFFFF9B`。
+
+## BUG-033 NASM 3.02 的两处地址尺寸缺陷：16 位 `movdir64b` 编错基址、32 位 `enqcmd` 被拒
+
+- **日期**：2026-11-30T12:11:18+08:00
+- **类别**：环境 / 外部工具（S-02 NASM 3.02，`nasm -v` 报
+  `NASM version 3.02 compiled on Jun 28 2026`）——**不是本仓代码缺陷**。
+  登记理由同 BUG-015：对拍基线自身不可靠，会让后续判责站错边。
+- **现象**：
+  1. `bits 16` 的 `movdir64b eax, [bx]`，NASM 编出
+     `67 66 0F 38 F8 07`（exit 0、无告警）。`67` 把地址尺寸切到 32 位后，
+     ModRM `07` 按 32 位寻址解码为 `[edi]`（iced-x86 1.22.0 回读即
+     `movdir64b eax,[edi]`），与源码的 `[bx]` 不符。同模式
+     `movdir64b ax, [bx]` 反而正确（`66 0F 38 F8 07`），可见缺陷只在
+     「目的 r32 + 源为 16 位地址」这一配对，NASM 既未报错也未做一致性
+     校验。
+  2. `bits 32` 的 `enqcmd eax, [ebx]` 与 `enqcmds eax, [ebx]`，NASM
+     直接报 `error: invalid 16-bit effective address`（exit 1）并拒绝；
+     同模式 `enqcmd ax, [bx]` 正常（`67 F2 0F 38 F8 07`）。SDM 的
+     ENQCMD 条目写明寄存器宽度由地址尺寸决定（CS.D=1 时 32 位），
+     iced-x86 1.22.0 在 32 位模式下也把 `F2 0F 38 F8 03` 解成
+     `enqcmd eax,[ebx]`——即该形式应被接受。
+  3. 两处的共同点是「把地址尺寸与操作数宽度当成了一件事」：一处按目的
+     寄存器发了 `0x67` 却没核对基址，一处把合法的 r32 写法误判成 16 位
+     有效地址。
+- **触发条件 / 复现**：
+  ```
+  printf 'bits 16\nmovdir64b eax, [bx]\n' > a.asm
+  nasm -f bin -o a.bin a.asm && od -An -tx1 -v a.bin
+  # 67 66 0f 38 f8 07    ← 67 后按 32 位寻址，实际是 [edi]
+
+  printf 'bits 32\nenqcmd eax, [ebx]\n' > b.asm
+  nasm -f bin -o b.bin b.asm
+  # error: invalid 16-bit effective address
+  ```
+  逐条对照（本机实测；字节差按对应位宽用 iced-x86 1.22.0 回读判责）：
+
+  | 源码 | NASM 3.02 | iced 回读 | tatum | 判定 |
+  | --- | --- | --- | --- | --- |
+  | `bits 16` `movdir64b eax, [bx]` | `67 66 0F 38 F8 07` | `[edi]` | 报 `AS258` | NASM 错 |
+  | `bits 16` `movdir64b ax, [bx]` | `66 0F 38 F8 07` | `[bx]` | 同 | 一致 |
+  | `bits 32` `enqcmd eax, [ebx]` | 报错拒绝 | `enqcmd eax,[ebx]`（32 位解码） | `66 0F 38 F8 03` | NASM 错（误拒） |
+  | `bits 32` `enqcmd ax, [bx]` | `67 F2 0F 38 F8 07` | 16 位寻址 `[bx]` | 同 | 一致 |
+- **根因**：第三方实现，未读 NASM 源码定位。从行为看，第 1 处按目的
+  寄存器（r32）选了地址尺寸并发出 `0x67`，但内存操作数仍按源码里的
+  16 位基址求值，没有「同一指令内地址尺寸必须一致」的校验；第 2 处
+  在 32 位模式下对 r32 形式误用了 16 位有效地址路径，导致本应合法的
+  `enqcmd r32, m512` 被拒。
+- **修复**：**不修**（第三方工具）。处置方式是把两处钉进「仅作对拍，
+  不作标准」：
+  - 本项目按 SDM + iced-x86 判定。TC-174 / ADR-0126 对
+    `movdir64b eax, [bx]` 报 `AS258`（目的寄存器选择的 32 位地址尺寸
+    与内存的 16 位地址不一致），不产出 `[edi]`；`bits 32` 的
+    `enqcmd eax, [ebx]` 正常编出 `66 0F 38 F8 03`。
+  - `nasm_syntax_matrix` 只收 NASM 确实正确的 19 条组合；上述两处
+    写法不入 `same` 判据，细节由 `test_lang_asm` 的负例与反汇编往返
+    用例锁定。
+  - `docs/reference/sources.md` S-02 行与 §3 结论表补指针。
+- **验证**：NASM 3.02（本机 `~/AppData/Local/Programs/NASM`）在
+  `bits 16`/`bits 32`/`bits 64` 下逐条实测；字节差用 iced-x86 1.22.0
+  按对应位宽解码判责。tatum 侧：`test_lang_asm` 9258→**9327**、
+  `test_lang_disasm` 1789→**1969**，`nasm_syntax_matrix` 306→**325**
+  （19 条全 `same`），`nasm_diff` 306 / `iced_check` 276 零 mismatch。
+- **教训**：
+  1. **地址尺寸、操作数宽度、`0x67` 是三个要一起校验的量**。只看目的
+     寄存器（第 1 处）或只看源码字面宽度（第 2 处）都会把不一致悄悄
+     放过去；正确做法是像 `AS258` 那样，在发射前把每个内存操作数的
+     `mem_addr_bits()` 与指令级 `ia` 对齐。
+  2. 对拍矩阵只收「NASM 确实正确」的组合；已知 NASM 缺陷的写法单列
+     为负例，并在条目里写清「谁错、依据什么」，不能为了全绿而放宽
+     本仓的校验。

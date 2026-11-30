@@ -1,7 +1,7 @@
 ---
 title: 操作数即地址的三条指令（umonitor、movdir64b、enqcmd/enqcmds）
 adr_id: ADR-0126
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -91,6 +91,9 @@ ADR-0124 补了 8 个系统新助记符，同时明确推迟三条：`umonitor`�
 
 判定为**遗漏而非有意偏离**：三条都是 SDM 定义的独立指令，既有数据
 表没有对应行；除上述两处 NASM 缺陷外，字节与 NASM、iced-x86 一致。
+两处外部工具缺陷按既有约定登记为 **BUG-033**（`.ai/bug-log.md`），
+S-02 的可信度注记与 §3 结论表同步补指针；对拍矩阵只收 NASM 确实
+正确的 19 条组合。
 
 ## 2. 决策
 

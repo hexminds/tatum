@@ -1,10 +1,10 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -30,7 +30,7 @@ source_of_truth: false
 | 编号 | 来源 | 版本 / 定位 | 用于 | 可信度 |
 | --- | --- | --- | --- | --- |
 | S-01 | *Intel 64 and IA-32 Architectures Software Developer's Manual* | Vol.2 指令集参考；16 位寻址表见 Vol.1 Table 2-2 | 编码规则、ModRM/SIB、前缀、16 位寻址组合 | 高（厂商规范，最终依据） |
-| S-02 | NASM 汇编器 | 3.02 | 逐条字节对拍基线（`[BITS 16]`、VEX/EVEX、ELF64） | 高（仅作对拍，不作标准；已知 `smsw` 与描述符族 64 位形式的编码缺陷，见 BUG-015） |
+| S-02 | NASM 汇编器 | 3.02 | 逐条字节对拍基线（`[BITS 16]`、VEX/EVEX、ELF64） | 高（仅作对拍，不作标准；已知 `smsw`/描述符族 64 位形式（BUG-015）与 16 位 `movdir64b`、32 位 `enqcmd` 的地址尺寸缺陷（BUG-033）） |
 | S-03 | iced-x86（Rust/C# 编码解码库） | 1.22.0 | 解码回读核对（D4–D6 批次共 69 例） | 中高（第三方实现，用于交叉验证） |
 | S-04 | ISO/IEC 9899（C99）与 MSVC / GCC 文档 | C99 子集 + 两平台编译器行为 | 语言子集选择、整数宽度、对齐与字节序 | 高 |
 | S-05 | CMake / CTest 文档 | 最低 3.16（`CMakeLists.txt`），实际开发用 VS 自带 CMake | 构建配置、用例注册与 `-P` 脚本驱动 | 高（工具文档） |
@@ -49,6 +49,7 @@ source_of_truth: false
 | 段寄存器宽度 2 但编码域独立，不能当通用寄存器 | S-01（`8C`/`8E`、`06`/`0E`…） | `design-insn-tables.md` §5、`guide-add-instruction.md` 陷阱 50 |
 | 与本项目不同的编码选择一律写进对拍差异分类，不静默接受 | S-02 | `development-log.md` G1 条目（122 例：114 相同、7 等价、1 关键字差异） |
 | NASM 3.02 对 `smsw r16` 不发 `0x66`（32/64 位默认宽度下变成 `smsw eax`），描述符族的 64 位形式不发 `REX.W`（`sldt rax` → `sldt eax`），两者都静默无告警 | S-02 实测 + S-03 解码判责（BUG-015） | `.ai/bug-log.md` BUG-015、`syntax-v0.1.md` §9.7、ADR-0011 §3 |
+| NASM 3.02 在 `bits 16` 把 `movdir64b eax, [bx]` 的 `[bx]` 静默编成 `[edi]`（发 `0x67` 后仍按 16 位基址求值），在 `bits 32` 误拒合法的 `enqcmd eax, [ebx]`（报 `invalid 16-bit effective address`） | S-02 实测 + S-03 解码判责（BUG-033） | `.ai/bug-log.md` BUG-033、ADR-0126 §1 |
 
 ## 4. 备选与否决记录（防止方案无记录复活）
 

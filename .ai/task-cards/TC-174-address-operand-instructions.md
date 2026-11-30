@@ -106,6 +106,12 @@ L2：新增语言可见的指令与诊断码，并改变生成物契约（SSE �
   未定 599，`--check` 复现）、`development-status.md` 2.71、
   `development-log.md` 0.253、roadmap 0.112、本卡与交接记录。
 
+## 外部工具缺陷
+
+- **BUG-033**：NASM 3.02 在 `bits 16` 把 `movdir64b eax, [bx]` 静默编成
+  `[edi]`，在 `bits 32` 误拒 `enqcmd eax, [ebx]`；两处均不进入 `same`
+  判据，详见 `.ai/bug-log.md`。
+
 ## 偏离项
 
 1. **`tests/check_insn_tables.py` 未列入白名单但必须改**：TC-173 的容量
