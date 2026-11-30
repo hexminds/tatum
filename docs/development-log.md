@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.263
+version: 0.264
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10543,5 +10543,21 @@ GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，�
 `gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、
 站点构建与站点链接检查；不跑 CTest。模板需推送后在 `/issues/new/choose`
 生效。
+
+### 2026-11-30 文档站：响应式正文宽度（TC-184）
+
+用户反馈文档中心只用了中间一部分宽度，且希望在 4K 屏上自动调整。
+`website/.vitepress/theme/custom.css` 把 `--vp-layout-max-width` 设为
+`100%`（布局占满视口），正文上限按视口分档：低于 1600px 为 1100px、
+≥1600 为 1200px、≥1920 为 1400px、≥2560 为 1800px、≥3200 为 2400px。
+VitePress 对带侧边目录的页面有
+`.VPDoc.has-aside .content-container[data-v-*] { max-width: 688px }`
+的 scoped 规则，原 `.VPDoc .content-container` 无法覆盖；改用
+`#app .VPDoc .content-container` 提高优先级。表格横向滚动规则保留。
+
+验证：`docs:build`；`vitepress preview` 用 1920/2560/3840 三个视口
+实测：布局变量均为 `100%`，正文计算上限分别为 1400px / 1800px /
+2400px，实际宽度 1233px / 1800px / 2400px；1040px 视口下正文实际
+625px，无横向溢出；站点链接检查；不跑 CTest。
 
 

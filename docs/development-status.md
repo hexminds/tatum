@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.81
+version: 2.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+154. **2026-11-30 文档站：响应式放宽正文宽度（TC-184）**：
+     布局占满视口；正文按视口分档：低于 1600px 为 1100px、≥1600
+     为 1200px、≥1920 为 1400px、≥2560 为 1800px、≥3200 为 2400px，
+     并用 `#app` 覆盖 VitePress 带侧边目录页面的 scoped 688px 规则。
+     宽屏表格与矩阵获得更多横向空间；窄屏与移动端不变。不改文档内容
+     与产品代码。
 153. **2026-11-30 社区：Issue 模板与安全报告渠道（TC-183）**：
      新增 `.github/ISSUE_TEMPLATE/` 的 Bug 报告、文档问题与 config；
      空白 Issue 关闭，使用问题、功能想法与安全报告分别导流。核查确认
