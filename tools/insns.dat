@@ -2184,6 +2184,30 @@ wrssd       m32,r32           SSE.NP.0F38:F6/s         cet
 wrussq      m64,r64           SSE.W.66.0F38:F5/s       cet
 wrussd      m32,r32           SSE.66.0F38:F5/s         cet
 
+# -------- 系统新指令（TC-172 / ADR-0124） --------
+# RDPID 的目的在 rm（`/7`）。64 位模式的操作数按 SDM/iced 是 r64，NASM
+# 同时收 32 位拼写；两者字节相同（W 位不参与），故登记两行，反汇编取
+# 行序在前的 r64。
+rdpid       r64               SSE.F3.0F:C7/7          rdpid
+rdpid       r32               SSE.F3.0F:C7/7          rdpid
+# CLDEMOTE 只作用于缓存行，宽度无关（与 clflush 同用不限宽的 `m`）。
+cldemote    m                 SSE.NP.0F:1C/0          cldemote
+# MOVDIRI：W=0 为 m32/r32，W=1 为 m64/r64；目的在 ModRM.rm，走 `/s`。
+movdiri     m32,r32           SSE.NP.0F38:F9/s        movdir
+movdiri     m64,r64           SSE.W.NP.0F38:F9/s      movdir
+# PTWRITE 的寄存器在 rm（`/4`），q 变体只差 REX.W。
+ptwrite     r32               SSE.F3.0F:AE/4          ptwrite
+ptwrite     r64               SSE.W.F3.0F:AE/4        ptwrite
+# SENDUIPI 只有 r64（`/6`，F3）；UMWAIT/TPAUSE 只有 r32，分别用 F2/66。
+senduipi    r64               SSE.F3.0F:C7/6          uintr
+umwait      r32               SSE.F2.0F:AE/6          waitpkg
+tpause      r32               SSE.66.0F:AE/6          waitpkg
+# LKGS（`0F 00 /6` + F2，仅 64 位模式）：SDM/iced 是 r32/m16；r16 只是
+# NASM 的宽度写法，字节与 r32 相同，登记为别名。m16 宽度前缀可省略。
+lkgs        r32               SSE.F2.0F:00/6          lkgs
+lkgs        r16               SSE.F2.0F:00/6          lkgs
+lkgs        m16               SSE.F2.0F:00/6          lkgs
+
 # ---------------- 8086 固定编码 ----------------
 # 无操作数的经典 8086 指令；o16 表示「本形式的操作数宽度是 16」（默认
 # 32/64 位操作数时补 66），o32 表示「宽度是 32」。注意 pushf/popf 不属于

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.45
+version: 1.46
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -185,6 +185,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0121 | PCLMULQDQ 别名族（TC-169，**2026-11-30T09:55:09+08:00 用户批准并实现**）：`pclmul{lq,hq}{lq,hq}dq` 与 `v` 前缀版共 8 个名字按 SDM 定义为 `pclmulqdq`/`vpclmulqdq` 加固定 imm8（首段 `lq`/`hq` 选 bit0、次段选 bit4，即 `00h`/`01h`/`10h`/`11h`）；探针确认基础形式两侧字节已全同，缺的只是名字。实现为纯源码层注入（`CmpAlias` 改名 `InsnAlias` + 8 项静态表 + `pclmul_alias_parse()`），`insns.dat`/生成器/反汇编零改动；别名不收立即数，VEX 两操作数只在 `--syntax nasm` 下成立 | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
 | ADR-0122 | x87 控制字与 BCD/整数比较族（TC-170，**2026-11-30T10:12:00+08:00 用户批准完整方案**）：补 `fstcw m16`（`X87.WAIT.D9:7/m`）、`ficom`/`ficomp` 的 `m16!`+`m32!` 四行（`DE /2`、`DA /2`、`DE /3`、`DA /3`）、`fbld`/`fbstp` 的 `m80` 两行（`DF /4`、`DF /6`）；新增类型词 `m80`（与 `m16` 同构、宽度可省略，`X87_MEM_TYPES` 白名单同步），类型词 84→85；并修 WAIT 的 `0x9B` 排在地址尺寸前缀之后的字节差（BUG-032：语句拼装处剥离指令体首字节 `0x9B` 先发，`body_shift` 相应减 1）。`ficom [eax]` 这类多宽度写法仍要求显式尺寸，不跟随 NASM 的 32 位缺省（D6 登记偏离） | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
 | ADR-0123 | VEX 遗留移动与 MXCSR 状态族（TC-171，**2026-11-30T10:44:50+08:00 用户选定本族**）：补 `vmovhlps`/`vmovlhps` 的三操作数 NDS 形式、`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps` 的载入（`xmm,xmm,m64`）+ 存储（`m64,xmm`）八行、`vmovntdqa xmm,m128`、`vmaskmovdqu xmm,xmm`、`vldmxcsr`/`vstmxcsr`（`0F AE /2`、`/3`）共 14 行数据，全部 VEX.128、门控 `avx`；复用 `xmm`/`m64`/`m128`/`m` 类型词与 `NDS`/`/s` 机制，不改生成器与编码器；两操作数缩写由 `--syntax nasm` 的「省略中位取目的」展开（ADR-0074 D3） | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
+| ADR-0124 | 系统新指令小族（TC-172，**2026-11-30T15:20:00+08:00 用户选定本族**）：补 `rdpid` r32/r64、`cldemote m`、`movdiri` m32/r32 与 m64/r64、`ptwrite` r32/r64、`senduipi r64`、`umwait r32`、`tpause r32`、`lkgs` r32/r16/m16 共 13 行数据，全部传统前缀（kind 1），复用 `/s`、`W`、`F2`/`F3`/`66` 与既有类型词；新增 7 个 CPUID 粒度扩展键（`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`），`[isa]` 达 **64/64**，下一批新增键前须先扩容掩码；`umonitor`/`movdir64b`/`enqcmd(s)` 因需要「操作数即地址」的 `0x67` 发射与寄存器宽度↔地址尺寸配对，留待下一批 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

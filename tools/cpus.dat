@@ -104,6 +104,13 @@ prefetchw     PREFETCHW   -           ortho   32
 prefetchwt1   PREFETCHWT1 avx512f     ortho   64
 gfni          GFNI        avx         ortho   32
 vpclmulqdq    VPCLMULQDQ  avx,pclmul  ortho   64
+rdpid         RDPID       -           ortho   32
+cldemote      CLDEMOTE    -           ortho   32
+movdir        MOVDIR      -           ortho   32
+ptwrite       PTWRITE     -           ortho   32
+uintr         UINTR       -           ortho   64
+waitpkg       WAITPKG     -           ortho   32
+lkgs          LKGS        -           ortho   64
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa

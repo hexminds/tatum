@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.18
+version: 1.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -819,7 +819,15 @@ dq 0x1234
     `vpclmulqdq`（VPCLMULQDQ，`CPUID.(EAX=7,ECX=0):EBX[10]`，Ice Lake 起；
     512 位 EVEX 形式另需 `avx512f`）、
     `prefetchw`（PREFETCHW，`CPUID.80000001H:ECX[8]`）、`prefetchwt1`
-    （PREFETCHWT1，`CPUID.(EAX=7,ECX=0):ECX[0]`，目前只有 `knl` 具备）。
+    （PREFETCHWT1，`CPUID.(EAX=7,ECX=0):ECX[0]`，目前只有 `knl` 具备）、
+    `rdpid`（RDPID，`CPUID.(EAX=7,ECX=0):ECX[22]`）、
+    `cldemote`（CLDEMOTE，`CPUID.(EAX=7,ECX=0):ECX[25]`）、
+    `movdir`（MOVDIRI/MOVDIR64B，`CPUID.(EAX=7,ECX=0):ECX[27]` 与
+    `ECX[28]`）、`ptwrite`（PTWRITE，`CPUID.(EAX=14H,ECX=0):EBX[4]`）、
+    `uintr`（UINTR/SENDUIPI，`CPUID.(EAX=7,ECX=0):EDX[5]`）、
+    `waitpkg`（WAITPKG/UMONITOR/UMWAIT/TPAUSE，
+    `CPUID.(EAX=7,ECX=0):ECX[5]`）、
+    `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
     使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位

@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 965 |
-| 候选缺口 | 313 |
+| 两侧都成功（非缺口） | 973 |
+| 候选缺口 | 305 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -50,7 +50,6 @@ source_of_truth: false
 | `blsfill eax, ebx` | 2:1: error[AS121]: unsupported instruction 'blsfill' |
 | `blsic eax, ebx` | 2:1: error[AS121]: unsupported instruction 'blsic' |
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
-| `cldemote [eax]` | 2:1: error[AS121]: unsupported instruction 'cldemote' |
 | `cvtsi2sd xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2sd' (add dword or qword) |
 | `cvtsi2ss xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2ss' (add dword or qword) |
 | `db` | 2:1: error[AS127]: db requires at least one operand |
@@ -113,12 +112,10 @@ source_of_truth: false
 | `jmpe ax` | 2:1: error[AS121]: unsupported instruction 'jmpe' |
 | `ldtilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'ldtilecfg' |
 | `lea eax, 1` | 2:10: error[AS103]: operand 2 of 'lea' must be a memory operand |
-| `lkgs ax` | 2:1: error[AS121]: unsupported instruction 'lkgs' |
 | `llwpcb eax` | 2:1: error[AS121]: unsupported instruction 'llwpcb' |
 | `loadiwkey xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'loadiwkey' |
 | `movabs eax, 1` | 2:8: error[AS105]: operand 1 of 'movabs' must be a 64-bit general register |
 | `movdir64b eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movdir64b' |
-| `movdiri [eax], eax` | 2:1: error[AS121]: unsupported instruction 'movdiri' |
 | `movrs eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movrs' |
 | `movsx ax, bx` | 2:11: error[AS105]: operand 2 of 'movsx' must be a 8-bit general register |
 | `movsxb eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movsxb' |
@@ -136,20 +133,15 @@ source_of_truth: false
 | `prefetchit0 [eax]` | 2:1: error[AS121]: unsupported instruction 'prefetchit0' |
 | `prefetchit1 [eax]` | 2:1: error[AS121]: unsupported instruction 'prefetchit1' |
 | `prefetchrst2 [eax]` | 2:1: error[AS121]: unsupported instruction 'prefetchrst2' |
-| `ptwrite eax` | 2:1: error[AS121]: unsupported instruction 'ptwrite' |
 | `push2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2' |
 | `push2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2p' |
 | `pushp rax` | 2:1: error[AS121]: unsupported instruction 'pushp' |
-| `rdpid eax` | 2:1: error[AS121]: unsupported instruction 'rdpid' |
 | `salx eax, ebx` | 2:1: error[AS121]: unsupported instruction 'salx' |
-| `senduipi rax` | 2:1: error[AS121]: unsupported instruction 'senduipi' |
 | `slwpcb eax` | 2:1: error[AS121]: unsupported instruction 'slwpcb' |
 | `sttilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'sttilecfg' |
 | `t1mskc eax, ebx` | 2:1: error[AS121]: unsupported instruction 't1mskc' |
-| `tpause eax` | 2:1: error[AS121]: unsupported instruction 'tpause' |
 | `tzmsk eax, ebx` | 2:1: error[AS121]: unsupported instruction 'tzmsk' |
 | `umonitor eax` | 2:1: error[AS121]: unsupported instruction 'umonitor' |
-| `umwait eax` | 2:1: error[AS121]: unsupported instruction 'umwait' |
 | `urdmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'urdmsr' |
 | `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
 | `vaddph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vaddph' |
@@ -948,7 +940,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 965 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 973 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

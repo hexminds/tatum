@@ -364,6 +364,27 @@ CASES = [
     ('vex-movlhps-2', 'bits 64\nvmovlhps xmm0, xmm1\n'),
     ('vex-movhpd-2', 'bits 64\nvmovhpd xmm0, [eax]\n'),
     ('vex-movlps-2', 'bits 64\nvmovlps xmm0, [eax]\n'),
+
+    # TC-172 / ADR-0124：系统新指令小族。rdpid/lkgs 的 32/16 位拼写与
+    # 64/32 位拼写字节相同，两种写法都要对拍；movdiri 覆盖 REX.R/W。
+    ('sys-rdpid-32', 'bits 64\nrdpid eax\n'),
+    ('sys-rdpid-64', 'bits 64\nrdpid rax\n'),
+    ('sys-rdpid-r8', 'bits 64\nrdpid r8\n'),
+    ('sys-cldemote-67', 'bits 64\ncldemote [eax]\n'),
+    ('sys-cldemote', 'bits 64\ncldemote [rax]\n'),
+    ('sys-movdiri-d', 'bits 64\nmovdiri [eax], eax\n'),
+    ('sys-movdiri-q', 'bits 64\nmovdiri [rax], rax\n'),
+    ('sys-movdiri-r8', 'bits 64\nmovdiri [rax], r8\n'),
+    ('sys-ptwrite-32', 'bits 64\nptwrite eax\n'),
+    ('sys-ptwrite-64', 'bits 64\nptwrite rax\n'),
+    ('sys-senduipi', 'bits 64\nsenduipi rax\n'),
+    ('sys-senduipi-r8', 'bits 64\nsenduipi r8\n'),
+    ('sys-umwait', 'bits 64\numwait eax\n'),
+    ('sys-tpause', 'bits 64\ntpause eax\n'),
+    ('sys-lkgs-r32', 'bits 64\nlkgs eax\n'),
+    ('sys-lkgs-r16', 'bits 64\nlkgs ax\n'),
+    ('sys-lkgs-mem', 'bits 64\nlkgs word [rax]\n'),
+    ('sys-lkgs-mem-67', 'bits 64\nlkgs [eax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

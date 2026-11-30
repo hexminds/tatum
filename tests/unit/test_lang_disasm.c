@@ -561,6 +561,26 @@ static const RtCase RT_CASES[] = {
      "vmaskmovdqu xmm3, xmm4\n"
      "vldmxcsr [eax]\n"
      "vstmxcsr [eax]\n"},
+    /* TC-172 / ADR-0124：系统新指令小族整段往返。rdpid/lkgs 的宽度别名
+     * 解码为规范写法（r64/r32），重装配字节不变。 */
+    {64,
+     "rdpid eax\n"
+     "rdpid rax\n"
+     "rdpid r8\n"
+     "cldemote [eax]\n"
+     "cldemote [rax]\n"
+     "movdiri [eax], eax\n"
+     "movdiri [rax], rax\n"
+     "movdiri [rax], r8\n"
+     "ptwrite eax\n"
+     "ptwrite rax\n"
+     "senduipi rax\n"
+     "umwait eax\n"
+     "tpause eax\n"
+     "lkgs eax\n"
+     "lkgs ax\n"
+     "lkgs word [rax]\n"
+     "lkgs [eax]\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

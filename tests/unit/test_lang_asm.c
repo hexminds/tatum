@@ -3674,6 +3674,78 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("VSTMXCSR"));
         CHECK(!lang_is_mnemonic("vmovhlpss"));
     }
+    /* TC-172 / ADR-0124：系统新指令小族。rdpid/lkgs 的 32/16 位拼写与
+     * 64/32 位拼写字节相同；movdiri 的 W 位选 m32/m64，REX.R 由源寄存器
+     * 高位决定；cldemote/lkgs 的内存形式带 0x67 变体。 */
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xC7, 0xF8};
+        asm_ok("rdpid eax\n", w, sizeof w);
+        asm_ok("rdpid rax\n", w, sizeof w);
+        const unsigned char w2[] = {0xF3, 0x41, 0x0F, 0xC7, 0xF8};
+        asm_ok("rdpid r8\n", w2, sizeof w2);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x1C, 0x00};
+        asm_ok("cldemote [rax]\n", w, sizeof w);
+        const unsigned char w2[] = {0x67, 0x0F, 0x1C, 0x00};
+        asm_ok("cldemote [eax]\n", w2, sizeof w2);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x38, 0xF9, 0x00};
+        asm_ok("movdiri [rax], eax\n", w, sizeof w);
+        const unsigned char w2[] = {0x48, 0x0F, 0x38, 0xF9, 0x00};
+        asm_ok("movdiri [rax], rax\n", w2, sizeof w2);
+        const unsigned char w3[] = {0x44, 0x0F, 0x38, 0xF9, 0x00};
+        asm_ok("movdiri [rax], r8d\n", w3, sizeof w3);
+        const unsigned char w4[] = {0x4C, 0x0F, 0x38, 0xF9, 0x00};
+        asm_ok("movdiri [rax], r8\n", w4, sizeof w4);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xAE, 0xE0};
+        asm_ok("ptwrite eax\n", w, sizeof w);
+        const unsigned char w2[] = {0xF3, 0x48, 0x0F, 0xAE, 0xE0};
+        asm_ok("ptwrite rax\n", w2, sizeof w2);
+    }
+    {
+        const unsigned char w[] = {0xF3, 0x0F, 0xC7, 0xF0};
+        asm_ok("senduipi rax\n", w, sizeof w);
+        const unsigned char w2[] = {0xF3, 0x41, 0x0F, 0xC7, 0xF0};
+        asm_ok("senduipi r8\n", w2, sizeof w2);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0xAE, 0xF0};
+        asm_ok("umwait eax\n", w, sizeof w);
+        const unsigned char w2[] = {0x66, 0x0F, 0xAE, 0xF0};
+        asm_ok("tpause eax\n", w2, sizeof w2);
+    }
+    {
+        const unsigned char w[] = {0xF2, 0x0F, 0x00, 0xF0};
+        asm_ok("lkgs eax\n", w, sizeof w);
+        asm_ok("lkgs ax\n", w, sizeof w);
+        const unsigned char w2[] = {0xF2, 0x0F, 0x00, 0x30};
+        asm_ok("lkgs word [rax]\n", w2, sizeof w2);
+        asm_ok("lkgs [rax]\n", w2, sizeof w2);
+        const unsigned char w3[] = {0x67, 0xF2, 0x0F, 0x00, 0x30};
+        asm_ok("lkgs [eax]\n", w3, sizeof w3);
+    }
+    {
+        /* 负例：宽度不匹配、地址尺寸不支持的写法、8086 能力门控。 */
+        asm_fail("senduipi eax\n");
+        asm_fail("umwait rax\n");
+        asm_fail("tpause rax\n");
+        asm_fail("lkgs dword [rax]\n");
+        asm_fail("lkgs qword [rax]\n");
+        asm_fail("cpu 8086\nrdpid eax\n");
+        CHECK(lang_is_mnemonic("RDPID"));
+        CHECK(lang_is_mnemonic("cldemote"));
+        CHECK(lang_is_mnemonic("MOVDIRI"));
+        CHECK(lang_is_mnemonic("ptwrite"));
+        CHECK(lang_is_mnemonic("SENDUIPI"));
+        CHECK(lang_is_mnemonic("umwait"));
+        CHECK(lang_is_mnemonic("TPAUSE"));
+        CHECK(lang_is_mnemonic("LKGS"));
+        CHECK(!lang_is_mnemonic("rdpidd"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

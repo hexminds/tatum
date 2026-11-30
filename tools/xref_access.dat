@@ -64,6 +64,7 @@ btr                  x -
 bts                  x -
 bzhi                 - r -
 call                 r
+cldemote             a
 clflush              a
 clflushopt           a
 clrssbsy             x
@@ -208,6 +209,7 @@ lea                  - a
 les                  - r
 lfs                  - r
 lgs                  - r
+lkgs                 r
 lsl                  - r
 lss                  - r
 lzcnt                - r
@@ -225,6 +227,7 @@ movaps               w r
 movbe                w r
 movd                 w r
 movddup              - r
+movdiri              w -
 movdqa               w r
 movdqu               w r
 movhpd               w r

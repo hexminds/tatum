@@ -75,6 +75,13 @@ typedef uint64_t CpuFeat;
 #define CPU_FEAT_PREFETCHWT1 (1ull << 54)
 #define CPU_FEAT_GFNI (1ull << 55)
 #define CPU_FEAT_VPCLMULQDQ (1ull << 56)
+#define CPU_FEAT_RDPID (1ull << 57)
+#define CPU_FEAT_CLDEMOTE (1ull << 58)
+#define CPU_FEAT_MOVDIR (1ull << 59)
+#define CPU_FEAT_PTWRITE (1ull << 60)
+#define CPU_FEAT_UINTR (1ull << 61)
+#define CPU_FEAT_WAITPKG (1ull << 62)
+#define CPU_FEAT_LKGS (1ull << 63)
 
 typedef struct {
     const char *name;
@@ -234,6 +241,13 @@ static const CpuDef ISA_DEFS[] = {
     {"prefetchwt1", 0x0040040007FFFE3Full, 64},
     {"gfni", 0x00800400003FFE3Full, 64},
     {"vpclmulqdq", 0x01000C01003FFE3Full, 64},
+    {"rdpid", 0x0200000000000000ull, 64},
+    {"cldemote", 0x0400000000000000ull, 64},
+    {"movdir", 0x0800000000000000ull, 64},
+    {"ptwrite", 0x1000000000000000ull, 64},
+    {"uintr", 0x2000000000000000ull, 64},
+    {"waitpkg", 0x4000000000000000ull, 64},
+    {"lkgs", 0x8000000000000000ull, 64},
 };
 
 typedef struct {
@@ -591,6 +605,13 @@ static const char *const CPU_FEAT_NAMES[] = {
     "PREFETCHWT1",
     "GFNI",
     "VPCLMULQDQ",
+    "RDPID",
+    "CLDEMOTE",
+    "MOVDIR",
+    "PTWRITE",
+    "UINTR",
+    "WAITPKG",
+    "LKGS",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

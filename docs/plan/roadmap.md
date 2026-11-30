@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.109
+version: 0.110
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -621,8 +621,11 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   （`vmovhlps`/`vmovlhps`/`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps`/
   `vmovntdqa`/`vmaskmovdqu`/`vldmxcsr`/`vstmxcsr`，14 行数据，全部
   VEX.128、门控 `avx`；两操作数缩写沿用 `--syntax nasm` 的省略中位规则）。
-  其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、MOVDIRI 等）
-  按族另开 ADR/TC。
+  第七批 TC-172 / ADR-0124 补系统新指令小族（`rdpid`/`cldemote`/
+  `movdiri`/`ptwrite`/`senduipi`/`umwait`/`tpause`/`lkgs`，13 行数据，
+  全部传统前缀；新增 7 个 CPUID 粒度扩展键，`[isa]` 达 64/64）。
+  其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、MOVDIR64B/
+  ENQCMD、UMONITOR、MOVRS 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

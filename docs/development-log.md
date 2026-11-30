@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.250
+version: 0.251
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10277,3 +10277,27 @@ xmm,m128`；`vmaskmovdqu xmm,xmm`；`vldmxcsr`/`vstmxcsr` 的 `0F AE /2`、
 （14 条整段往返）；审计报告刷新为两侧成功 **965** / 候选 **313** /
 未定 599，10 个 `vmov*`/`vldmxcsr`/`vstmxcsr` 候选消失，`--check`
 逐字节复现；双配置 CTest 各 284/284、构建零 warning。
+
+### 2026-11-30 P20 第七批：系统新指令小族（TC-172 / ADR-0124）
+
+从审计候选里挑系统新指令（`rdpid`/`cldemote`/`movdiri`/`ptwrite`/
+`senduipi`/`umwait`/`tpause`/`lkgs`）。探针确认它们都在既有传统前缀
+编码能力内（`0F`/`0F38`、`F2`/`F3`/`66`、`/N`、`W`），缺的只是名字、
+数据行与 CPUID 粒度的特征键。两处宽度写法与 NASM 不同要单独说明：
+`rdpid`/`lkgs` 的 32/16 位拼写与 64/32 位拼写字节相同，按别名行登记
+（SDM/iced 的规范形式排在前，反汇编输出 `rdpid rax`/`lkgs eax`）；
+`lkgs` 的内存形式按 iced 的 `LKGS_R32M16` 登记，宽度前缀可省略。
+
+实现：`insns.dat` 13 行（`rdpid` r32/r64、`cldemote m`、`movdiri`
+m32/r32 与 m64/r64、`ptwrite` r32/r64、`senduipi r64`、`umwait`/`tpause`
+r32、`lkgs` r32/r16/m16）；`xref_access.dat` 3 条键；`cpus.dat` 追加
+7 个键（`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`），
+`[isa]` 达 **64/64**。生成器与编码器零改动。
+
+`umonitor`（r32 形式要 `0x67`）与 `movdir64b`/`enqcmd(s)`（目的寄存器
+宽度须与地址尺寸配对）不在本批：需要地址尺寸能力，另批处理。
+
+验证：矩阵 288→**306**（18 条全部 same、不符 0）；`test_lang_asm`
+9183→**9244**、`test_lang_disasm` 1734→**1789**（17 条整段往返）；
+审计报告刷新为两侧成功 **973** / 候选 **305** / 未定 599，8 个助记符
+候选消失，`--check` 逐字节复现；双配置 CTest 各 284/284、构建零 warning。
