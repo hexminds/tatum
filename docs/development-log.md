@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.259
+version: 0.260
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10476,5 +10476,24 @@ ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验�
 验证：`check_docs.py`（194 docs / 128 ADRs）、`gen_test_docs.py
 --check`、`doc_version.py --check`、`check_doc_links.py`、站点构建与
 站点链接检查；不跑 CTest。
+
+### 2026-11-30 运维：文档中心统一发布到 hexminds.com（TC-181）
+
+GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，但站点
+实际已能通过 SSH 发布到 `hexminds.com:/var/www/tatum/`。本批把发布口径
+固定下来：
+
+- `docs/09-operations.md` 新增 §5.1：本地构建、链接校验、备份旧版、
+  rsync 上传、属主恢复、线上哈希/HTTP 校验与回滚；
+- `.github/workflows/docs-deploy.yml` 改为仅 `workflow_dispatch`，
+  作为备用；不再由 `master` 推送自动触发；
+- `docs-ci.yml`、`ci.yml` 与 `README.md` 同步说明：文档校验仍可由
+  `docs-ci` 承担，文档中心发布统一走 hexminds.com，Actions 账单/限额
+  不是发布阻塞，也不作为成功判据；
+- 主机、账号、密钥不入库，发布后把提交哈希与校验结果写进 status 或
+  交接记录。
+
+验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
+--check`、`check_doc_links.py`、YAML 解析；不跑 CTest。
 
 

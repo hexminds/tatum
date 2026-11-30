@@ -184,8 +184,10 @@ python tests/compare_nasm/nasm_macro_matrix.py
 python tools/e2e/nasm_syntax_corpus.py
 ```
 
-CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档另有独立的
-`docs-ci` 与 VitePress 发布工作流。
+CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `docs-ci`
+做校验，文档中心统一发布到 <https://tatum.hexminds.com>（hexminds.com
+服务器，见 [`docs/09-operations.md`](docs/09-operations.md) §5.1），
+不依赖 GitHub Actions 发布。
 
 ## 文档
 

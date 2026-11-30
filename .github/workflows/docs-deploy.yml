@@ -3,14 +3,11 @@ name: docs-deploy
 # 文档中心发布：构建 VitePress 站点，rsync 到服务器独立目录，
 # 由 nginx 以子域名 tatum.hexminds.com 对外提供（与主站 /var/www/hexminds/
 # 互不影响）。站点以根路径部署，base 保持默认的 /。
+#
+# 非默认发布路径：文档中心统一发布到 hexminds.com，见
+# docs/09-operations.md §5.1。本工作流只保留手动触发作为备用；
+# Actions 账单/限额不影响发布，也不作为发布成功的判据。
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'docs/**'
-      - 'website/**'
-      - 'CMakeLists.txt'
-      - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
 
 permissions:

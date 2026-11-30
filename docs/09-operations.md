@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -303,6 +303,66 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 4. 分发 `build/bin/Release/tatum` 与 `build/bin/Release/tatum-dbg`。
 
 版本号变更按 `04-tech-selection.md` §6，属 L2 变更。
+
+### 5.1 文档中心发布（hexminds.com）
+
+文档中心 <https://tatum.hexminds.com> **统一发布到 hexminds.com** 的
+`/var/www/tatum/`，由 nginx 以子域名提供。**GitHub Actions 不是发布
+依赖**：`.github/workflows/docs-deploy.yml` 只保留手动触发作为备用，
+Actions 的账单/限额问题不影响发布，也不作为发布成功与否的判据。
+
+在干净工作区、`master` 已推送的前提下：
+
+1. 构建站点：
+
+   ```sh
+   cd website
+   npm ci
+   npm run docs:build
+   ```
+
+2. 本地校验：`python tools/docs/check_doc_links.py --site --docs website/.docs`
+   通过，且 `website/.vitepress/dist/index.html` 存在。
+
+3. 备份线上旧版（保留一份用于回滚）：
+
+   ```sh
+   ssh <deploy-user>@hexminds.com \
+     "rm -rf /var/www/tatum.old && cp -a /var/www/tatum /var/www/tatum.old"
+   ```
+
+4. 上传新构建：
+
+   ```sh
+   rsync -az --delete website/.vitepress/dist/ \
+     <deploy-user>@hexminds.com:/var/www/tatum/
+   ```
+
+5. 属性恢复（按服务器实际账号，当前为 `deploy:deploy`）：
+
+   ```sh
+   ssh <deploy-user>@hexminds.com "chown -R deploy:deploy /var/www/tatum"
+   ```
+
+6. 线上校验：
+
+   ```sh
+   curl -I https://tatum.hexminds.com/
+   curl -I https://tatum.hexminds.com/guide-user-manual.html
+   ```
+
+   并比较本地与线上 `index.html` 的 SHA-256；两者一致、关键页面返回
+   200 才算发布成功。
+
+7. 回滚：确认 `/var/www/tatum.old` 可用后，把它换回 `/var/www/tatum`，
+   或按上一个发布提交重新构建后再走 1–6。
+
+约束：
+
+- 主机、账号、密钥、指纹不入库；使用现有部署账号与 SSH agent。
+- 发布前确认 `git status` 干净；发布后把提交哈希、时间与校验结果写进
+  `development-status.md` 或当轮交接记录。
+- 不再以 Actions 运行结果判断发布状态；以线上哈希与 HTTP 200 为准。
 
 ## 6. 回滚
 

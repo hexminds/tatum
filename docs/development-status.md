@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.77
+version: 2.78
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,10 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+151. **2026-11-30 运维：文档中心统一发布到 hexminds.com（TC-181）**：
+     `09-operations.md` 新增 §5.1 发布/回滚手册；`docs-deploy` 改为仅
+     手动触发；README 与 workflow 注释明确 GitHub Actions 不是发布
+     依赖，账单/限额不影响发布。
 150. **2026-11-30 文档：新人入门手册与 30 天 tutorial（TC-180）**：
      新增 `docs/onboarding/` 五篇（索引、环境、流程、代码地图、30 天
      计划），把 `guide-onboarding.md` 改为入口页；新增根目录
