@@ -1260,3 +1260,37 @@
   2. 对拍矩阵只收「NASM 确实正确」的组合；已知 NASM 缺陷的写法单列
      为负例，并在条目里写清「谁错、依据什么」，不能为了全绿而放宽
      本仓的校验。
+
+## BUG-034 pre-commit 在 Windows 选中 `python3` 应用执行别名，三道文档门禁静默失败
+
+- **日期**：2026-11-30T12:24:00+08:00
+- **类别**：环境 / 工具链（`.githooks/pre-commit` + Windows `python3.exe`
+  应用执行别名）——不是本仓产品代码缺陷，但会让提交门禁误红且无诊断。
+- **现象**：`git commit` 被拒绝，钩子只打印
+  `✗ check_docs`、`✗ gen_test_docs --check`、`✗ doc_version --check`，
+  随后是「提交被拒绝」，**没有任何脚本输出**。把同样三条命令换成
+  `python tests/check_docs.py` 等在 PowerShell 手动执行，全部通过。
+- **根因**：钩子按 `python3`、`python`、`py` 的顺序取第一个
+  `command -v` 能找到的解释器，但不校验它是否真的可执行。本机 PATH 中
+  `python3.exe` 指向 `%LOCALAPPDATA%\Microsoft\WindowsApps\python3.exe`
+  （应用执行别名）；在 Git sh 的非交互调用下该存根直接以非零退出且不
+  输出。`run_check()` 捕获到的 `out` 为空，于是三道门禁都表现为
+  「✗ + 空输出」。`command -v` 只判存在，不判可用。
+- **修复**：未改仓库脚本（避免在同一提交里混入门禁改动）。提交时把
+  临时目录中的 `python3.exe`（复制自 `py.exe` 启动器）前置到 `PATH`，
+  三道门禁即全部通过；`8bfcca1` 与 `139012a` 均由此完成。建议把钩子的
+  解释器选择改为逐个候选执行 `-c "import sys"` 验证可用，或至少把
+  `python` 放在 `python3` 之前，并在失败时输出解释器路径与退出码。
+- **验证**：`Get-Command python3 -All` 显示来源为
+  `%LOCALAPPDATA%\Microsoft\WindowsApps\python3.exe`；前置 shim 后钩子
+  依次打印 `✓ check_docs`、`✓ gen_test_docs --check`、
+  `✓ doc_version --check`。真实解释器
+  `%LOCALAPPDATA%\Programs\Python\Python315\python.exe` 手动执行通过。
+- **教训**：
+  1. **解释器发现也是门禁的一部分**：`command -v` 成功不等于命令可
+     执行；Windows 的应用执行别名是典型反例。
+  2. 门禁失败时必须输出被捕获的 `out`、解释器路径与退出码；当前
+     `out` 为空时现场只剩「✗」，无法区分「检查未通过」与「根本没跑
+     起来」。
+  3. 这类修复应单独成提交并附最小复现，不应与业务/文档改动混在同一
+     提交里。
