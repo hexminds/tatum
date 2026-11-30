@@ -19,11 +19,14 @@ Telegram 群。所有渠道均为**尽力而为**，没有 SLA。
 | 类型 | 渠道 | 说明 |
 | --- | --- | --- |
 | 使用问题、配置、怎么实现某个语法 | GitHub Discussions → Q&A | 一条帖子说清一个问题 |
-| 可复现的 Bug | GitHub Issues | 附最小输入、命令、期望/实际、退出码 |
-| 文档错误、失效链接 | GitHub Issues | 给出文件路径与应改成什么 |
+| 可复现的 Bug | GitHub Issues → Bug 报告模板 | 附最小输入、命令、期望/实际、退出码 |
+| 文档错误、失效链接 | GitHub Issues → 文档问题模板 | 给出文件路径与应改成什么 |
 | 功能建议、语言设计想法 | GitHub Discussions → Ideas | 不承诺进入路线图 |
-| 安全漏洞 | GitHub Security → Advisories | 不要公开 Issue；见 [`SECURITY.md`](SECURITY.md) |
+| 安全漏洞 | 仓库所有者 GitHub 资料页私密联系 | 私有库不提供 Private vulnerability reporting；见 [`SECURITY.md`](SECURITY.md) |
 | 行为准则问题 | GitHub 私信仓库所有者 / Report abuse | 见 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
+
+Issues 只提供「Bug 报告」与「文档问题」两个模板，空白 Issue 已关闭；
+使用问题与功能想法请走 Discussions。
 
 ## Bug 报告最小信息
 

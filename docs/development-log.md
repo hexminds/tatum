@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.262
+version: 0.263
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10525,5 +10525,23 @@ GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，�
 
 验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
 --check`、`check_doc_links.py`、站点构建与站点链接检查；不跑 CTest。
+
+### 2026-11-30 社区：Issue 模板与安全报告渠道（TC-183）
+
+新增 `.github/ISSUE_TEMPLATE/bug_report.yml`、`documentation.yml` 与
+`config.yml`：Bug 与文档问题使用 Issue Forms 强制最小信息，空白 Issue
+关闭，使用问题、功能想法与安全报告分别导流到 Q&A、Ideas 与安全说明。
+
+核查发现 GitHub 只为公开仓库提供 Private vulnerability reporting，本仓库
+为私有库，设置页没有该入口（平台限制）。经用户确认保持私有，安全报告
+改为「仓库所有者 GitHub 资料页的私密联系方式」；`SECURITY.md`、
+`docs/community.md`、`SUPPORT.md`、`COMMUNITY.md`、
+`CODE_OF_CONDUCT.md` 同步，`00-index` §1.8 登记模板目录；community
+0.2→0.3、00-index 0.38→0.39。
+
+验证：三份 YAML 经 PowerShell `ConvertFrom-Yaml` 解析；`check_docs.py`、
+`gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、
+站点构建与站点链接检查；不跑 CTest。模板需推送后在 `/issues/new/choose`
+生效。
 
 

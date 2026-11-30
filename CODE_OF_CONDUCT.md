@@ -48,12 +48,14 @@ Requests、Security Advisories，以及以 Tatum 官方身份在其他平台参�
 
 **行为问题**（骚扰、歧视、隐私泄露、冒充官方等）：
 
-1. 通过 GitHub 私信联系仓库所有者（见仓库 About 的维护者信息）；
+1. 通过仓库所有者 GitHub 资料页的联系方式私下联系（见仓库 About
+   的维护者信息）；
 2. 或使用 GitHub 的 **Report abuse** 功能；
 3. 不要在 Issues/Discussions 中公开敏感细节、截图或个人信息。
 
-**安全漏洞**不要走行为举报渠道，按 [`SECURITY.md`](SECURITY.md) 使用
-GitHub Private vulnerability reporting。
+**安全漏洞**不要走行为举报渠道，按 [`SECURITY.md`](SECURITY.md) 通过
+仓库所有者 GitHub 资料页的私密联系方式报告（私有库不提供 Private
+vulnerability reporting）。
 
 所有举报只在必要的维护者范围内共享。我们不会因善意举报而公开举报人
 身份；但无法承诺匿名处理无法核实或需要平台介入的个案。

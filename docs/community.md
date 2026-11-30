@@ -1,7 +1,7 @@
 ---
 title: 社区
 doc_id: COMMUNITY
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -25,7 +25,7 @@ Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，不是开源
 | --- | --- | --- |
 | GitHub Discussions | 问答、设计想法、开发讨论、作品展示 | 官方 |
 | GitHub Issues | 可复现的 Bug、文档错误 | 官方 |
-| GitHub Security Advisories | 私密报告安全漏洞 | 官方 |
+| 仓库所有者（GitHub 资料页） | 私密报告安全漏洞（私有库不提供 Private vulnerability reporting） | 官方 |
 | 微信群 / Discord / QQ / Telegram | — | **暂不建立** |
 
 没有官方微信群、Discord、QQ 群或 Telegram 群。任何自称官方但不在本页
@@ -41,9 +41,10 @@ Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，不是开源
 | 展示作品 | Discussions → Show and Tell | Issues |
 | 报告可复现 Bug | Issues | Discussions（容易丢失） |
 | 报告文档错误/失效链接 | Issues | Discussions |
-| 报告安全漏洞 | Security → Advisories → Report a vulnerability | 公开 Issue / Discussions |
+| 报告安全漏洞 | 仓库所有者 GitHub 资料页的私密联系方式 | 公开 Issue / Discussions |
 | 举报骚扰或歧视 | 见 [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) | 安全漏洞通道 |
 
+Issues 只提供「Bug 报告」与「文档问题」两个模板；空白 Issue 已关闭。
 Bug 报告至少给：版本/提交、平台、命令、最小输入、期望、实际、退出码、
 stdout/stderr、是否稳定复现。没有最小输入与期望输出，维护者无法判断是
 缺陷、用法问题还是环境问题。
@@ -68,7 +69,7 @@ stdout/stderr、是否稳定复现。没有最小输入与期望输出，维护�
 ## 4. 讨论如何变成决策
 
 ```text
-Discussions（Q&A / Ideas / Development）
+Discussions（Q&A / Ideas / General）
         │  形成问题、复现或方案
         ▼
 GitHub Issue（可复现缺陷）或 ADR 草案（设计变更）
@@ -142,8 +143,11 @@ GitHub。具体执行与举报方式见
       Show and Tell 可用；
 - [x] 发布并置顶欢迎帖（[Discussion #2](https://github.com/hexminds/tatum/discussions/2)），
       链接本页、`SUPPORT.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`；
-- [ ] Settings → Security → 启用 Private vulnerability reporting；
-- [ ] 确认 Issues 只用于 Bug/文档，功能想法引导到 Ideas；
+- [x] Security 设置：GitHub 私有库不提供 Private vulnerability reporting，
+      安全漏洞改走仓库所有者 GitHub 资料页的私密联系方式（见
+      [`SECURITY.md`](../SECURITY.md)）；
+- [x] 确认 Issues 只用于 Bug/文档：已提供两个 Issue 模板并关闭空白 Issue，
+      功能想法引导到 Ideas；
 - [ ] 至少指定一位备用管理员（若未来增加 Discussion 版主）。
 
 ## 10. 变更

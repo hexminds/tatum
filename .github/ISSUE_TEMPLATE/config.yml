@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用问题与答疑（Discussions Q&A）
+    url: https://github.com/hexminds/tatum/discussions/categories/q-a
+    about: 怎么用、配置、构建失败等使用问题
+  - name: 功能与语言设计想法（Discussions Ideas）
+    url: https://github.com/hexminds/tatum/discussions/categories/ideas
+    about: 功能建议与设计讨论；不承诺进入路线图
+  - name: 安全漏洞（报告方式）
+    url: https://github.com/hexminds/tatum/blob/master/SECURITY.md
+    about: 不要公开披露；请按 SECURITY.md 的私密渠道报告

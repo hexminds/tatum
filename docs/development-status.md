@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.80
+version: 2.81
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+153. **2026-11-30 社区：Issue 模板与安全报告渠道（TC-183）**：
+     新增 `.github/ISSUE_TEMPLATE/` 的 Bug 报告、文档问题与 config；
+     空白 Issue 关闭，使用问题、功能想法与安全报告分别导流。核查确认
+     Private vulnerability reporting 只对公开仓库开放，本仓库为私有库，
+     经用户确认改走「仓库所有者 GitHub 资料页私密联系」；相关文档同步。
+     不改代码、测试、生成物与验证矩阵。
 152. **2026-11-30 文档：社区说明文档（TC-182）**：
      新增 `docs/community.md`（唯一规则正文：仅 GitHub、讨论分类、参与
      规则、决策路径、暂不接收外部代码）与根目录 `COMMUNITY.md`、

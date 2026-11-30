@@ -7,15 +7,17 @@ Tatum 目前处于持续开发阶段，不维护多版本支持矩阵。安全�
 
 ## 报告安全漏洞
 
-请使用 GitHub 的 **Private vulnerability reporting**：
+Tatum 的 GitHub 仓库当前是**私有库**。GitHub 只为**公开仓库**提供
+**Private vulnerability reporting**，所以本仓库的设置页没有该入口；
+这是平台限制，不是配置遗漏。
 
-1. 打开仓库的 **Security** 页；
-2. 选择 **Advisories** → **Report a vulnerability**；
-3. 按表单填写复现、影响与建议修复。
+请通过仓库所有者 GitHub 资料页公开的私密联系方式（邮箱或网站）报告，
+**不要**在 Issue、Discussions 或社交平台公开漏洞细节。如果你是已获
+授权的协作者，也可以在 **Security → Advisories** 中创建私密安全公告，
+再邀请报告者参与讨论。
 
-如果仓库尚未启用该功能，或你无法使用该入口，请通过仓库所有者 GitHub
-资料中的联系方式私下联系；**不要**在 Issue、Discussions 或社交平台
-公开漏洞细节。
+如果未来仓库转为公开，会同步启用 Private vulnerability reporting，并把
+本节改为该入口。
 
 报告尽量包含：
 

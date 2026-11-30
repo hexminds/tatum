@@ -1,0 +1,64 @@
+name: 文档问题
+description: 报告文档错别字、失效链接、过期命令或不清楚的说明
+title: "[Docs] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        文档正文在仓库 `docs/` 下，文档中心为 <https://tatum.hexminds.com>。
+        请给出具体页面与位置，便于定位。
+
+  - type: input
+    id: page
+    attributes:
+      label: 页面路径或 URL
+      placeholder: 例如 docs/09-operations.md §5.1 或 https://tatum.hexminds.com/09-operations
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 问题类型
+      options:
+        - 错别字或语句错误
+        - 失效链接
+        - 命令或示例过期
+        - 说明不清楚或缺少步骤
+        - 与代码或实际行为不一致
+    validations:
+      required: true
+
+  - type: textarea
+    id: current
+    attributes:
+      label: 现状
+      description: 贴出有问题的原文，或说明哪里不对
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 建议改法
+      description: 你期望看到的内容；不确定措辞时可以只描述方向
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 依据
+      description: 如有实际输出、版本或截图，请附上
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已搜索过现有 Issue 与 Discussions
+          required: true
+        - label: 这不是安全漏洞；安全漏洞请按 SECURITY.md 的私密渠道报告
+          required: true

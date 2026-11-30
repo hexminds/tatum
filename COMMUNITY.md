@@ -15,8 +15,9 @@ Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，不是开源
 首期只运营 GitHub：
 
 - GitHub Discussions：问答、设计想法、开发讨论、作品展示
-- GitHub Issues：可复现的 Bug、文档错误
-- GitHub Security Advisories：私密报告安全漏洞
+- GitHub Issues：可复现的 Bug、文档错误（使用 Issue 模板）
+- 仓库所有者 GitHub 资料页：私密报告安全漏洞
+  （私有库不提供 Private vulnerability reporting）
 
 **没有**官方微信群、Discord、QQ 群或 Telegram 群。任何未在
 `docs/community.md` 列出的群组都不代表 Tatum。

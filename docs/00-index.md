@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -179,6 +179,7 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
 | `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
 | `.ai/bug-log.md` | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训 | append-only；**是（缺陷记录）** |
+| `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 `community.md` 一致 |
 | `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
 
 ### 1.9 文件归属速查

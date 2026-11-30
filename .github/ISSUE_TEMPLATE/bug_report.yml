@@ -1,0 +1,118 @@
+name: Bug 报告
+description: 报告可复现的缺陷（崩溃、错误字节、错误诊断或错误退出码）
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢报告缺陷。请先查阅[文档中心](https://tatum.hexminds.com)与
+        [SUPPORT.md](https://github.com/hexminds/tatum/blob/master/SUPPORT.md)；
+        使用问题请走 Discussions → Q&A。
+
+        没有最小输入与期望输出，维护者无法判断是缺陷、用法问题还是环境问题。
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / 提交
+      description: 问题来自哪次构建或提交
+      placeholder: 例如 0.1.0 / dee3f64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - 其他（请在复现步骤中说明）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: 构建方式
+      options:
+        - Debug
+        - Release
+        - ASan / UBSan
+        - 不确定
+    validations:
+      required: true
+
+  - type: input
+    id: command
+    attributes:
+      label: 命令
+      description: 完整命令行，包含所有选项
+      placeholder: 例如 tatum -f elf64 -o hello.o hello.asm
+    validations:
+      required: true
+
+  - type: textarea
+    id: input
+    attributes:
+      label: 最小输入
+      description: 能复现问题的最小源码；不要贴整个项目
+      render: nasm
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 包括诊断文本、错误字节或崩溃输出
+    validations:
+      required: true
+
+  - type: input
+    id: exitcode
+    attributes:
+      label: 退出码
+      placeholder: 例如 0 / 1 / 134
+    validations:
+      required: true
+
+  - type: textarea
+    id: streams
+    attributes:
+      label: stdout / stderr
+      description: 原样贴出；过长时只保留相关片段
+      render: text
+    validations:
+      required: false
+
+  - type: dropdown
+    id: reproducible
+    attributes:
+      label: 是否稳定复现
+      options:
+        - 每次都复现
+        - 偶尔复现
+        - 只出现过一次
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已查阅文档，并搜索过现有 Issue 与 Discussions
+          required: true
+        - label: 这不是安全漏洞；安全漏洞请按 SECURITY.md 的私密渠道报告
+          required: true
+        - label: 这不是使用问题或功能建议；请走 Discussions
+          required: true
