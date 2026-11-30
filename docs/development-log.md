@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.251
+version: 0.252
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10301,3 +10301,23 @@ r32、`lkgs` r32/r16/m16）；`xref_access.dat` 3 条键；`cpus.dat` 追加
 9183→**9244**、`test_lang_disasm` 1734→**1789**（17 条整段往返）；
 审计报告刷新为两侧成功 **973** / 候选 **305** / 未定 599，8 个助记符
 候选消失，`--check` 逐字节复现；双配置 CTest 各 284/284、构建零 warning。
+
+### 2026-11-30 基础设施：CpuFeat 掩码扩容到 128 位（TC-173 / ADR-0125）
+
+`[isa]` 在 TC-172 后达到 64/64，`CpuFeat` 的 `uint64_t` 上限挡住下一批
+新键。按 ADR-0124 的复审触发，先单独做扩容：`CpuFeat` 改为两个 64 位字
+的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127），容量 **128**；生成头新增
+`cpu_feat_bit`/`cpu_feat_zero`/`cpu_feat_is_zero`/`cpu_feat_eq`/
+`cpu_feat_contains` 五个 `static inline` helper，`CPU_FEAT_*` 宏改为
+`cpu_feat_bit(N)`。`CPU_DEFS`/`ISA_DEFS`/`REGS`/`INSN_FORMS`/`INSN_DEFS`
+的 `feat` 字段改由 Python 输出显式 `{{lo, hi}}` 字面量（静态初始化与
+MSVC 兼容性都走标准 C11，不用复合字面量）。`lang_asm.c` 的判零、位包含、
+单键相等与清零共 15 处改用 helper；`regs.dat` 的 `cpu` 列仍只取该键自身
+一位，`fs`/`gs` 的 `AS084` 与 `cr8` 的 `AS085` 文案不变。
+
+本批**不新增键与指令**，现有位序、指令字节与诊断文案零变化。判据：
+生成器在临时 `cpus.dat` 追加第 65~67 个键时成功，第 64 位落在 `w[1]`；
+第 129 个键以 `too many isa keys for a 128-bit mask` 干净失败。
+`check_insn_tables.py` 两个头逐字节复现；`test_lang_asm` 9244→**9258**；
+矩阵、`nasm_diff`、`iced_check`、审计 `--check` 与扩容前一致；
+双配置 CTest 各 284/284、构建零 warning。

@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.19
+version: 1.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -886,7 +886,8 @@ dq 0x1234
   - 数据来源：`tools/cpus.dat` 的 `[isa]`（键、显示名、父键、类别、
     最低位宽）与 `[cpu]`（型号、别名、厂商、年份、最大位宽、数据总线、
     地址总线、指令集键列表）两张表；`tools/gen_cpu_tables.py` 生成
-    `src/lang_cpu_tables.h`。已迁移至模式数据库的指令（见
+    `src/lang_cpu_tables.h`。能力掩码为 128 位（两个 64 位字），`[isa]`
+    键上限 128 个。已迁移至模式数据库的指令（见
     `tools/insns.dat`）的扩展要求随指令数据登记。新增型号或调整扩展
     只需修改数据文件并重新生成。
 - flat binary 输出：各段按首次出现的顺序拼接，段内按语句顺序，

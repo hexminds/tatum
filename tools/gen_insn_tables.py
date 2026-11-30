@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from gen_cpu_tables import FEATURES, feat_ident
+from gen_cpu_tables import FEATURES, feat_init, feat_mask
 
 TOOLS_DIR = Path(__file__).resolve().parent
 DAT_PATH = TOOLS_DIR / "insns.dat"
@@ -702,11 +702,11 @@ def pack_xref_acc(forms: list[Form]) -> list[int]:
 
 
 def feat_expr(keys: tuple[str, ...] | None) -> str:
-    """把 feat 键集合转为 C 表达式：单键即常量名，多键按位或（AND 语义：
+    """把 feat 键集合转为 CpuFeat 初始化器（显式两个字；AND 语义：
     cpu 掩码必须同时含这些位）。"""
     if not keys:
-        return "0"
-    return " | ".join(feat_ident(k) for k in keys)
+        return feat_init(0)
+    return feat_init(feat_mask(keys))
 
 
 class Form:
@@ -1609,12 +1609,12 @@ typedef struct {
                            * 第 i 个操作数取 (acc >> (3*i)) & 7，
                            * 0=不适用 1=R 2=W 3=RW 4=A；
                            * 数据源 tools/xref_access.dat */
-    CpuFeat      feat;    /* 该形式自身所需的最低扩展（0=不限制） */
+    CpuFeat      feat;    /* 该形式自身所需的最低扩展（全零=不限制） */
 } InsnForm;
 
 typedef struct {
     const char    *mn;
-    CpuFeat        feat;       /* CPU_FEAT_*；0 表示不限制 */
+    CpuFeat        feat;       /* CPU_FEAT_*；全零表示不限制 */
     unsigned short first_form; /* 该助记符在 INSN_FORMS 中的起始下标 */
     unsigned char  n_forms;
 } InsnDef;

@@ -4277,7 +4277,8 @@ static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
 /* 检查指令所需扩展是否被当前 cpu 允许；未限制时一律通过。 */
 /* 能力是否满足；不产生诊断。供形式匹配试错用（见 enc_insn_db）。 */
 static bool cpu_has(const Asm *a, CpuFeat feat) {
-    return feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat;
+    return cpu_feat_is_zero(feat) || !a->cpu_restricted ||
+           cpu_feat_contains(a->cpu_feat, feat);
 }
 
 /* 该宽度的操作数是否需要 80386（ADR-0020 D2）。`0x66` 在 8086/286 上
@@ -4299,7 +4300,7 @@ static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
     /* 0F 双字节操作码空间自 80286 引入。8086/80186 上不是「缺某个扩展」，
      * 而是整个操作码空间都不存在（SDM Vol.2 的 one-byte/two-byte 分界），
      * 所以用专门文案说清原因，而不是报一个用户没听过的扩展名。 */
-    if (feat == CPU_FEAT_I286) {
+    if (cpu_feat_eq(feat, CPU_FEAT_I286)) {
         diag_error_c_at("AS082", a->file, line, col,
                         "instruction '%s' requires 80286 or later "
                         "(0F-prefixed opcodes do not exist on the 8086)",
@@ -4318,12 +4319,12 @@ static bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
  * 与 cpu_allows 分开：这条不是「指令要什么扩展」，而是「寄存器本身
  * 这一代 CPU 上不存在」，所以文案说的是寄存器名而不是助记符。 */
 static bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
-    if (!r || !r->cpu || cpu_has(a, r->cpu)) {
+    if (!r || cpu_feat_is_zero(r->cpu) || cpu_has(a, r->cpu)) {
         return true;
     }
     /* i386 沿用 TC-017 冻结的文案（fs/gs 的断言依赖它）；其余层级
      * （如 cr8 的 x86-64）按能力显示名报，不能都说成 80386。 */
-    if (r->cpu == CPU_FEAT_I386) {
+    if (cpu_feat_eq(r->cpu, CPU_FEAT_I386)) {
         diag_error_c_at("AS084", a->file, line, col,
                         "register '%s' requires 80386 or later", r->name);
     } else {
@@ -4434,7 +4435,7 @@ static bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (cpu_name_eq(name, "all")) {
         a->cpu_restricted = false;
-        a->cpu_feat = 0;
+        a->cpu_feat = cpu_feat_zero();
         a->cpu_name = "all";
         return true;
     }
@@ -5116,7 +5117,7 @@ static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
     if (!cpu_allows(a, CPU_FEAT_I286, mn, line, col)) {
         return false;
     }
-    if (feat != 0 && !cpu_allows(a, feat, mn, line, col)) {
+    if (!cpu_feat_is_zero(feat) && !cpu_allows(a, feat, mn, line, col)) {
         return false;
     }
     if (!expect_nops(a, mn, ol->n, 1, line, col)) {
@@ -7444,7 +7445,7 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     const Operand *bcst_op = NULL;
     /* 首个因能力缺口被跳过的形式要求。以助记符级要求为初值：全形式都
      * 落空时（例如操作数个数也不对）仍优先报能力缺口，与原行为一致。 */
-    CpuFeat feat_blocked = cpu_has(a, d->feat) ? 0 : d->feat;
+    CpuFeat feat_blocked = cpu_has(a, d->feat) ? cpu_feat_zero() : d->feat;
 
     /* NASM 的可省略操作数（`insns.dat` 里打成 `xmmreg*` 的那一位）：省略时
      * 取第一个操作数的值——
@@ -7594,7 +7595,7 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
              * fma，`cpu avx512f` 会因此编不出任何 EVEX FMA。故记下首个
              * 能力缺口继续试后面的形式，全部落空时再报。 */
             if (!cpu_has(a, f->feat)) {
-                if (!feat_blocked) {
+                if (cpu_feat_is_zero(feat_blocked)) {
                     feat_blocked = f->feat;
                 }
                 feat_full = true;
@@ -7677,7 +7678,7 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 }
             }
         }
-        if (feat_blocked) {
+        if (!cpu_feat_is_zero(feat_blocked)) {
             cpu_allows(a, feat_blocked, d->mn, line, col);
             return false;
         }
@@ -8060,16 +8061,16 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         return enc_in_out(a, ol, mn, b, line, col);
     }
     if (strcasecmp(mn, "sgdt") == 0) {
-        return enc_desc_mem(a, ol, mn, 0, 0, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 0, cpu_feat_zero(), 10, b, line, col);
     }
     if (strcasecmp(mn, "sidt") == 0) {
-        return enc_desc_mem(a, ol, mn, 1, 0, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 1, cpu_feat_zero(), 10, b, line, col);
     }
     if (strcasecmp(mn, "lgdt") == 0) {
-        return enc_desc_mem(a, ol, mn, 2, 0, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 2, cpu_feat_zero(), 10, b, line, col);
     }
     if (strcasecmp(mn, "lidt") == 0) {
-        return enc_desc_mem(a, ol, mn, 3, 0, 10, b, line, col);
+        return enc_desc_mem(a, ol, mn, 3, cpu_feat_zero(), 10, b, line, col);
     }
     if (strcasecmp(mn, "invlpg") == 0) {
         return enc_desc_mem(a, ol, mn, 7, CPU_FEAT_I386, 1, b, line, col);
@@ -9646,7 +9647,7 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->seen_org = false;
     a->seen_stmt = false;
     a->cpu_restricted = false;
-    a->cpu_feat = 0;
+    a->cpu_feat = cpu_feat_zero();
     a->cpu_name = "all";
     a->branch_near = branch_near;
     a->failed_stmt = failed_stmt;
@@ -11819,7 +11820,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.last_label = NULL; /* 借用池，无需释放 */
         a.collect_branches = false;
         a.cpu_restricted = false;
-        a.cpu_feat = 0;
+        a.cpu_feat = cpu_feat_zero();
         a.cpu_name = "all";
         a.pass = 2;
         ok = asm_pass(&a, ir);

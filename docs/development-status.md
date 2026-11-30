@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.69
+version: 2.70
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -101,8 +101,8 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 ## 现状要点（计划依据）
 
 - `tools/cpus.dat` 的 `[isa]` 现 **64 个键**（`vaes` 是唯一带两个父级的键：
-  `avx,aes`），**64 位能力掩码已满**——下一批新增扩展键前必须先做掩码
-  扩容。`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`
+  `avx,aes`）。能力掩码已由 TC-173 / ADR-0125 扩容为 **128 位**（两个
+  64 位字，上限 128 键），可继续在末尾追加；`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`
   由 TC-172 的 13 条系统行占用。仍**无任何数据行 `feat`** 的只剩两个：
   `x87`（`X87.*` 编码行
   一律写 `-`，该键只参与型号闭包）与 `avx512vl`（B3 在代码里要求，数据行
@@ -513,6 +513,15 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+143. **2026-11-30 基础设施：CpuFeat 掩码扩容到 128 位（TC-173 / ADR-0125）**：
+     用户当次指令「先做 CpuFeat 掩码扩容」。`CpuFeat` 由 `uint64_t` 改为
+     两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127），生成头
+     新增 `cpu_feat_bit`/`cpu_feat_zero`/`cpu_feat_is_zero`/`cpu_feat_eq`/
+     `cpu_feat_contains`，`CPU_FEAT_*` 宏改为 `cpu_feat_bit(N)`；两张生成表
+     的 `feat` 字段改由 Python 输出显式 `{{lo, hi}}` 字面量，生成器上限
+     64→**128**。本批不新增键与指令，现有位序、指令字节与诊断文案零变化；
+     容量用例覆盖第 65~67 键可生成、第 129 键干净拒绝；
+     `test_lang_asm` 9244→**9258**，双配置 CTest 各 284/284。
 142. **2026-11-30 P20 第七批：系统新指令小族（TC-172 / ADR-0124）**：
      用户经选项卡片选定本族（2026-11-30T15:20:00+08:00）。补 `rdpid`
      （r32/r64）、`cldemote m`、`movdiri`（m32/r32、m64/r64）、`ptwrite`

@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.58
+version: 0.59
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -266,6 +266,30 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-30：CpuFeat 能力掩码扩容到 128 位（TC-173 / ADR-0125）
+
+`[isa]` 的 64 个键在 TC-172 后恰好占满 `typedef uint64_t CpuFeat`，生成器
+`validate()` 的 `len(ISA_ORDER) > 64` 会直接拒绝下一批新键。按 ADR-0124 的
+复审触发，先做独立的基础设施扩容：**不新增指令、不新增真实键**。
+
+`CpuFeat` 改为两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127，
+位序仍等于 `[isa]` 声明顺序），容量 128。生成头提供
+`cpu_feat_bit(bit)`、`cpu_feat_zero()`、`cpu_feat_is_zero()`、
+`cpu_feat_eq()`、`cpu_feat_contains()` 五个 `static inline` helper；
+`CPU_FEAT_*` 宏展开为 `cpu_feat_bit(N)`，只用于函数体表达式。
+`CPU_DEFS`/`ISA_DEFS`/`REGS`/`INSN_FORMS`/`INSN_DEFS` 的 `feat` 字段改由
+Python 输出显式 `{{lo, hi}}` 字面量，不依赖宏、也不依赖复合字面量
+（静态初始化与 MSVC 兼容性）。
+
+`src/lang_asm.c` 的判零、位包含、单键相等与清零共 15 处改用 helper；
+`regs.dat` 的 `cpu` 列仍只取该键自身一位（不展开父级闭包），
+`fs`/`gs` 的 `AS084` 与 `cr8` 的 `AS085` 文案逐字不变。
+
+判据：生成器在临时 `cpus.dat` 追加第 65~67 个键时成功，且第 64 位落在
+`w[1]`；第 129 个键以 `too many isa keys for a 128-bit mask` 干净失败。
+两个生成头由 `check_insn_tables.py` 逐字节复现；矩阵、审计、指令字节与
+诊断输出零变化。
 
 ### 2026-11-20：宽度冲突的文案族（TC-071）
 

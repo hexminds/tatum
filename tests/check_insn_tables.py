@@ -242,6 +242,69 @@ def check_cpu_consistency() -> list[str]:
                        "python tools/gen_cpu_tables.py")
 
 
+def _cpus_with_extra_isa(rows: list[str]) -> str:
+    """把合成 [isa] 行插到 [cpu] 小节之前（[isa] 必须排在 [cpu] 前）。"""
+    text = (TOOLS / "cpus.dat").read_text(encoding="utf-8-sig")
+    m = re.search(r"^\[cpu\]", text, re.MULTILINE)
+    if m is None:
+        raise RuntimeError("cpus.dat lacks a [cpu] section")
+    at = m.start()
+    return text[:at] + "\n".join(rows) + "\n\n" + text[at:]
+
+
+def check_cpu_feat_capacity() -> list[str]:
+    """TC-173 / ADR-0125：能力掩码为 128 位（两个字）。
+
+    第 65~67 个键必须能生成，且第 64 位落在第二个字；第 129 个键必须
+    被生成器干净拒绝，防止容量无上限增长。"""
+    problems: list[str] = []
+    extra = [
+        "zzfeat64 ZZFEAT64 - ext 64",
+        "zzfeat65 ZZFEAT65 - ext 64",
+        "zzfeat66 ZZFEAT66 - ext 64",
+    ]
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        _copy_tools(t)
+        (t / "tools" / "cpus.dat").write_text(_cpus_with_extra_isa(extra),
+                                              encoding="utf-8")
+        proc = _run_gen(t / "tools", "gen_cpu_tables.py")
+        if proc.returncode != 0:
+            problems.append(
+                "65th-67th [isa] keys rejected: %s" % proc.stderr.strip())
+        else:
+            header = (t / "src" / "lang_cpu_tables.h").read_text(
+                encoding="utf-8")
+            wants = (
+                "#define CPU_FEAT_ZZFEAT64 cpu_feat_bit(64)",
+                '{"zzfeat64", {{0x0000000000000000ull, '
+                "0x0000000000000001ull}}, 64},",
+                '{"zzfeat66", {{0x0000000000000000ull, '
+                "0x0000000000000004ull}}, 64},",
+            )
+            for want in wants:
+                if want not in header:
+                    problems.append(
+                        "128-bit mask output lacks '%s'" % want)
+
+    extra129 = ["zzfeat%d ZZFEAT%d - ext 64" % (i, i)
+                for i in range(64, 129)]
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        _copy_tools(t)
+        (t / "tools" / "cpus.dat").write_text(_cpus_with_extra_isa(extra129),
+                                              encoding="utf-8")
+        proc = _run_gen(t / "tools", "gen_cpu_tables.py")
+        if proc.returncode == 0:
+            problems.append(
+                "129th [isa] key was accepted; the mask must cap at 128 bits")
+        elif "too many isa keys for a 128-bit mask" not in proc.stderr:
+            problems.append(
+                "129th [isa] key produced unexpected error: %s"
+                % proc.stderr.strip())
+    return problems
+
+
 def _gen_with_rows(rows: str, t: Path) -> subprocess.CompletedProcess:
     """在临时目录 t 中用追加了 rows 的 insns.dat 运行生成器。
 
@@ -331,6 +394,7 @@ def check_access_coverage() -> list[str]:
 def main() -> int:
     problems = check_insn_consistency()
     problems += check_cpu_consistency()
+    problems += check_cpu_feat_capacity()
     for desc, row, expect in BAD_ROWS:
         problems.extend(check_bad_row(desc, row, expect))
     for desc, row, expect in GOOD_ROWS:

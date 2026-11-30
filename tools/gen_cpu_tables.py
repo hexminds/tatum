@@ -24,6 +24,11 @@ from pathlib import Path
 
 OUT_PATH = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.h"
 
+# 能力掩码容量：两个 64 位字（128 位）。位 N 位于 w[N / 64] 的第 N % 64 位。
+MASK_WORDS = 2
+MASK_BITS = 64 * MASK_WORDS
+MASK_VALUE = (1 << 64) - 1
+
 # ---------------------------------------------------------------------------
 # 数据加载：tools/cpus.dat 与 tools/regs.dat
 # ---------------------------------------------------------------------------
@@ -229,6 +234,23 @@ def isa_mask(key: str) -> int:
     return mask
 
 
+def feat_init(mask: int) -> str:
+    """把掩码渲染成 CpuFeat 的 C 初始化器（显式两个字，不依赖宏）。"""
+    if mask == 0:
+        return "{{0, 0}}"
+    words = ["0x%016Xull" % ((mask >> (64 * i)) & MASK_VALUE)
+             for i in range(MASK_WORDS)]
+    return "{{%s}}" % ", ".join(words)
+
+
+def feat_mask(keys) -> int:
+    """把 feat 键集合转为位掩码（AND 语义：掩码须同时含这些位）。"""
+    mask = 0
+    for k in keys:
+        mask |= 1 << BIT[k]
+    return mask
+
+
 def build_cpus() -> list[dict]:
     """展开型号闭包并校验：基线键、模式上限、名称唯一。"""
     seen: dict[str, str] = {}
@@ -290,8 +312,8 @@ CPUS = build_cpus()
 # ---------------------------------------------------------------------------
 
 def validate() -> None:
-    if len(ISA_ORDER) > 64:
-        fail("too many isa keys for a 64-bit mask")
+    if len(ISA_ORDER) > MASK_BITS:
+        fail("too many isa keys for a %d-bit mask" % MASK_BITS)
     for key in ISA_ORDER:
         feat_ident(key)
 
@@ -317,9 +339,58 @@ HEADER = """\
 #include <stddef.h>
 #include <stdint.h>
 
-/* 指令集扩展能力位，位序与 cpus.dat 中 [isa] 的声明顺序一致。
- * 使用宏而非 enum：枚举底层类型是 int，超过 31 位会被截断。 */
-typedef uint64_t CpuFeat;
+/* 指令集扩展能力位：两个 64 位字（128 位），位序与 cpus.dat 中 [isa]
+ * 的声明顺序一致；位 N 位于 w[N / 64] 的第 N % 64 位。 */
+#define CPU_FEAT_WORDS 2
+#define CPU_FEAT_BITS (64 * CPU_FEAT_WORDS)
+
+typedef struct {
+    uint64_t w[CPU_FEAT_WORDS];
+} CpuFeat;
+
+/* 单键构造。bit 越界时返回全零（生成器已校验键数，这里只防误用）。 */
+static inline CpuFeat cpu_feat_bit(unsigned bit) {
+    CpuFeat f = {{0, 0}};
+
+    if (bit < CPU_FEAT_BITS) {
+        f.w[bit / 64] = 1ull << (bit % 64);
+    }
+    return f;
+}
+
+static inline CpuFeat cpu_feat_zero(void) {
+    CpuFeat f = {{0, 0}};
+
+    return f;
+}
+
+static inline bool cpu_feat_is_zero(CpuFeat f) {
+    for (unsigned i = 0; i < CPU_FEAT_WORDS; i++) {
+        if (f.w[i] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static inline bool cpu_feat_eq(CpuFeat a, CpuFeat b) {
+    for (unsigned i = 0; i < CPU_FEAT_WORDS; i++) {
+        if (a.w[i] != b.w[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* all 含 need 的全部位；need 为全零时恒真（与旧式 (all & need) == need 同义）。 */
+static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
+    for (unsigned i = 0; i < CPU_FEAT_WORDS; i++) {
+        if ((all.w[i] & need.w[i]) != need.w[i]) {
+            return false;
+        }
+    }
+    return true;
+}
 
 """
 
@@ -328,7 +399,7 @@ def generate() -> str:
     lines = [HEADER]
 
     for i, (key, _) in enumerate(FEATURES):
-        lines.append("#define %s (1ull << %d)\n" % (feat_ident(key), i))
+        lines.append("#define %s cpu_feat_bit(%d)\n" % (feat_ident(key), i))
     lines.append("\n")
 
     lines.append("typedef struct {\n"
@@ -341,14 +412,15 @@ def generate() -> str:
     lines.append("static const CpuDef CPU_DEFS[] = {\n")
     for c in CPUS:
         for name in [c["name"]] + c["aliases"]:
-            lines.append('    {"%s", 0x%016Xull, %d},\n'
-                         % (name, c["feat"], c["max_bits"]))
+            lines.append('    {"%s", %s, %d},\n'
+                         % (name, feat_init(c["feat"]), c["max_bits"]))
     lines.append("};\n\n")
 
     lines.append("/* 指令集级别：与处理器模式无关，max_bits 恒为 64。 */\n")
     lines.append("static const CpuDef ISA_DEFS[] = {\n")
     for key in ISA_ORDER:
-        lines.append('    {"%s", 0x%016Xull, 64},\n' % (key, isa_mask(key)))
+        lines.append('    {"%s", %s, 64},\n'
+                     % (key, feat_init(isa_mask(key))))
     lines.append("};\n\n")
 
     lines.append("typedef struct {\n"
@@ -385,7 +457,10 @@ def generate() -> str:
                         "true" if r["creg"] else "false",
                         "true" if r["dreg"] else "false",
                         "true" if r["treg"] else "false",
-                        feat_ident(r["cpu"]) if r["cpu"] else "0"))
+                        # 寄存器门控只取该键自身的一位，不展开父级闭包
+                        # （与 regs.dat 的历史语义一致：fs/gs 只要求 i386 位）。
+                        feat_init(1 << BIT[r["cpu"]]) if r["cpu"]
+                        else feat_init(0)))
     lines.append("};\n\n")
 
     # 寄存器名索引（ADR-0029）：REGS[] 保持声明序供读者按 regs.dat 对照，
@@ -455,8 +530,9 @@ static const CpuDef *cpu_isa_lookup(const char *name) {
     return NULL;
 }
 
-/* 单个能力位（0..63）的显示名，位序与 cpus.dat 的 [isa] 声明顺序一致。
- * 组合能力（数据行把 feat 写作 `a+b`）由 cpu_feat_name 按位拆分后拼接。 */
+/* 单个能力位（0..CPU_FEAT_BITS-1）的显示名，位序与 cpus.dat 的 [isa]
+ * 声明顺序一致。组合能力（数据行把 feat 写作 `a+b`）由 cpu_feat_name
+ * 按位拆分后拼接。 */
 static const char *const CPU_FEAT_NAMES[] = {
 """)
 
@@ -484,8 +560,8 @@ static const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
         return "an unsupported instruction set";
     }
     buf[0] = '\0';
-    for (unsigned b = 0; b < 64; b++) {
-        if (((feat >> b) & 1ull) == 0) {
+    for (unsigned b = 0; b < CPU_FEAT_BITS; b++) {
+        if (((feat.w[b / 64] >> (b % 64)) & 1ull) == 0) {
             continue;
         }
         const char *name = cpu_feat_single_name(b);

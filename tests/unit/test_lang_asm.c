@@ -325,6 +325,31 @@ static void run_tests(void) {
     diag_init(&g_diag, quiet_sink, NULL);
     diag_bind(&g_diag);
 
+    /* ---------------- TC-173：128 位能力掩码 ---------------- */
+    {
+        CpuFeat lo = cpu_feat_bit(0);
+        CpuFeat hi = cpu_feat_bit(64);
+        CpuFeat top = cpu_feat_bit(127);
+        char    buf[192];
+
+        CHECK_I64(hi.w[0], 0);
+        CHECK_I64(hi.w[1], 1);
+        CHECK_I64(top.w[0], 0);
+        CHECK_I64(top.w[1] >> 63, 1);
+        CHECK(cpu_feat_is_zero(cpu_feat_zero()));
+        CHECK(!cpu_feat_is_zero(lo));
+        CHECK(!cpu_feat_is_zero(hi));
+        CHECK(cpu_feat_contains(hi, hi));
+        CHECK(!cpu_feat_contains(lo, hi));
+        CHECK(cpu_feat_contains(lo, cpu_feat_zero()));
+        CHECK(cpu_feat_eq(CPU_FEAT_I386, cpu_feat_bit(2)));
+        CHECK(!cpu_feat_eq(lo, hi));
+        CHECK_STR(cpu_feat_name(cpu_feat_zero(), buf, sizeof buf),
+                  "an unsupported instruction set");
+        CHECK_STR(cpu_feat_name(hi, buf, sizeof buf),
+                  "an unsupported instruction set");
+    }
+
     /* ---------------- 数据伪指令 ---------------- */
 
     asm_ok("", NULL, 0);
