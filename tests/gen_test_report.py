@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """运行 CTest 并生成自包含的 HTML 测试报告。
 
 版式模板在 tests/report/ 下（template.html 为总览页、case.template.html 为

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """生成 CPU 能力表（src/lang_cpu_tables.h）。
 
 数据模型参考 NASM 的 insns.dat（每行指令标注所需 CPU 指令集）：

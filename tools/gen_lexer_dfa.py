@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """从 tools/lexer-dfa.json 生成词法 DFA 的文档与代码制品。
 
 输出（默认相对仓库根）：

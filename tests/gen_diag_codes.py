@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """生成与校验诊断错误码表（ADR-0056 D6）。
 
 单一数据源：src/diag_codes.def（每行 DIAG_CODE(码, 级别, 描述)）。

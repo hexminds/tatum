@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """读取 ELF 目标文件的可分配节内容，供逐字节对拍使用。
 
 只关心 SHT_PROGBITS + SHF_ALLOC（即 .text/.rodata/.data/.bss 之外真正

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """Mach-O（macho64）结构对拍：tatum 与 NASM 3.02 的 ``.o`` 比结构，不比整文件。
 
 **为什么不能逐字节对拍**（ADR-0047 D6）：三处刻意的差异——

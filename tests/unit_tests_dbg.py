@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """tatum-dbg（交互式汇编前端）的黑盒测试。
 
 经 stdin 送入命令序列，逐行比对 stdout，断言 stderr 与退出码。

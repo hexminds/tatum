@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """校验文档框架的一致性（frontmatter / doc_id / ADR / 链接 / 索引覆盖）。
 
 用法：

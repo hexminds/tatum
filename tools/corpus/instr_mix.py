@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """指令混合对拍：从语料预处理结果中抽出真实指令行，逐条比编码。
 
 数据来源是 `corpus_diff.py` 的产物（`--work` 下的 `pp.asm`）——即把宏

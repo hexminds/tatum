@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """汇编器端到端耗时基线（F 组性能工作的测量脚本）。
 
 用法：

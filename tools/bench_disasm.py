@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """`--disasm` 吞吐基线（`design-disassembler.md` §8.3）。
 
 用法::

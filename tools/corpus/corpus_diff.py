@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """真实 NASM 语料的端到端差分：tatum 预处理 + NASM 汇编 vs 纯 NASM 汇编。
 
 对每个源文件：

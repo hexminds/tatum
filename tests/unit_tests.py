@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """tatum 的黑盒单元测试（Python 版）。
 
 自动发现并运行 tests/golden 目录下全部 golden 测试用例，同时保留

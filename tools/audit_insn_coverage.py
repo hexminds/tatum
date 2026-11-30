@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """NASM 3.02 指令覆盖审计（ADR-0115 / TC-163）。
 
 以 NASM 3.02 手册 Appendix F 为候选全集，用固定模板做黑盒双汇编，

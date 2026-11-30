@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """NASM 宏/预处理器特性对照探针（取证用，不入 CTest）。
 

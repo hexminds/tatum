@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """文档版本提交锁：正文改了但 frontmatter 的 version 没升，就拒绝提交。
 
 用法：

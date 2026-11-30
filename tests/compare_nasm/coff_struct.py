@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """COFF（win64）结构对拍：tatum 与 NASM 3.02 的 ``.obj`` 比结构，不比整文件。
 
 **为什么不能逐字节对拍**：NASM 的 COFF 头里写 ``TimeDateStamp``（每次不同），

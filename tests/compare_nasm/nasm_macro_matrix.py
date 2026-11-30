@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """NASM 宏/预处理器逐条对照：同一段源码，``nasm`` 与 ``tatum --syntax=nasm``
 各编一次（``-f bin``），判据是**逐字节相同**，不是「tatum 有没有报错」。
 

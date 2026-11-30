@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """逐条对比原始 5150 BIOS ROM 与 tatum 产物，把差异收敛成可读的 hunks。
 
 用法::

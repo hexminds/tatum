@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """内存压力基线（`08-security-privacy.md` §2 的 T-02 测量脚本）。
 
 用法::

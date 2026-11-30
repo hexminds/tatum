@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """生成与校验测试用例说明文档。
 
 单一数据源：tests/test-cases.cmake（每个 CTest 用例一条 tatum_case_descr）。

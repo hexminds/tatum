@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """语料差分测试：真 tatum（C 实现）vs lexer-dfa.js（δ 解释器）。
 
 对 tests/lexer_diff/corpus.json 的每条见证输入：

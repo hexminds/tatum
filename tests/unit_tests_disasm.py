@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """反汇编出口的黑盒测试（ADR-0053 / docs/design-disassembler.md §9）。
 
 两件事：

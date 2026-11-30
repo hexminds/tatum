@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """生成指令模式表（src/lang_insn_tables.h）。
 
 数据源：tools/insns.dat（语法见该文件头部注释）。每条指令的每个

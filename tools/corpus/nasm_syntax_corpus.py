@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """语料端到端对拍：入库的 NASM 语料直接交给 ``tatum --syntax=nasm`` 汇编，
 产物按 **SHF_ALLOC PROGBITS 节字节**与 ``nasm -f elf32|elf64`` 比较。
 

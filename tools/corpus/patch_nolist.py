@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """把语料副本里 `%macro` / `%imacro` 参数个数后的 `.nolist` 去掉。
 
 只做这一件事，用来把「已知语法缺口」与「其它语义差异」分开测量：

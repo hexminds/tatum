@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """变异 fuzz 冒烟入口（ADR-0055 / TC-072、TC-085）。
 
 每轮先掷 **mode**，两条出口都要打到（ADR-0055 D8）：

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """词法 DFA 生成器一致性检查（只读，在临时目录重新生成）。
 
 1. 把 tools/lexer-dfa.json 复制到临时目录，重新运行 tools/gen_lexer_dfa.py，

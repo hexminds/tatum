@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """8086 解码回读核对：用 iced-x86 把 tatum 产出的字节按 16 位反汇编，
 确认「解码能还原源码写的写法」。
 

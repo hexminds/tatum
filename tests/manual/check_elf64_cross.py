@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """tatum vs NASM ELF64 交叉核对（人工步骤，不进 CTest）。
 
 对等价源码分别用 tatum -f elf64 与 NASM -f elf64（default rel）汇编，

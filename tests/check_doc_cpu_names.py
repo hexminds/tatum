@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """校验 docs/syntax-v0.1.md 的 cpu 名称与 tools/cpus.dat 一致。
 
 两向检查：

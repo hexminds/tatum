@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """校验两个生成器（tools/gen_insn_tables.py、tools/gen_cpu_tables.py）
 及其产物。
 
