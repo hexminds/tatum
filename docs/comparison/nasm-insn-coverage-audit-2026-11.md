@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30

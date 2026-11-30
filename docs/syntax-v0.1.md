@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.26
+version: 1.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -838,6 +838,10 @@ dq 0x1234
     `avx10-2`（AVX10.2，版本 ≥ 2；父级包含 `avx10-1`）、
     `avxneconvert`（AVX-NE-CONVERT，`CPUID.(EAX=7,ECX=1):EDX[5]`，
     父级 `avx`）、
+    `avx10vnniint8`（AVX10.2 VNNI-INT8，`CPUID.(EAX=7,ECX=1):EDX[4]`，
+    父级 `avx10-2`）、
+    `avx10vnniint16`（AVX10.2 VNNI-INT16，`CPUID.(EAX=7,ECX=1):EDX[10]`，
+    父级 `avx10-2`）、
     `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
@@ -2498,6 +2502,16 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   按 SDM 用 2 字节刻度，NASM 3.02 此处用 4 字节刻度（BUG-042），
   矩阵因此只覆盖零位移。`iced-x86` 1.22 对这批字节仍为 `(bad)`，
   判据是 NASM 3.02 + SDM 元组规则。
+  AVX10.2 整数 VNNI 与媒体已补（ADR-0139）：VNNI-INT8 六条
+  （`vpdpbssd/ssds/sud/suds/uud/uuds`）、VNNI-INT16 六条
+  （`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`）与 `vdpphps` 都是 EVEX、
+  收 `{k}{z}` 与 `m32bcst` 广播（`{1to16}`，`T4`），不收 ER/SAE；
+  `avx10vnniint8` 与 `avx10vnniint16` 相互独立、都以 `avx10-2` 为父。
+  `vmpsadbw` 补三行：VEX 128/256（`avx`/`avx2`，无掩码、无广播、
+  无 disp8 压缩）在前，AVX10.2 的 EVEX（`avx10-2`，收 `{k}{z}`、
+  不收广播）在后；xmm/ymm 无掩码时命中 VEX，与 NASM 的默认选择
+  一致。VEX 形式用 NASM 3.02 + iced-x86 双判据，AVX10.2 EVEX 字节
+  iced-x86 1.22 仍为 `(bad)`。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

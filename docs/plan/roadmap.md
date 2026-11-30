@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.124
+version: 0.125
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -720,8 +720,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `same`）；审计两侧成功 1090 → **1104**、候选 188 → **174**、
   未定 599。iced 1.22 对本批全部 `(bad)`，判据为 NASM 3.02 + SDM
   元组规则；NASM 的 16 位 disp8 刻度缺陷另记 BUG-042。
+  第十九批 TC-196 / ADR-0139 补 **AVX10.2 整数 VNNI 与媒体**（14 个
+  助记符 / 29 个形式）：VNNI-INT8 六条、VNNI-INT16 六条、`vdpphps`
+  与 `vmpsadbw` 的 VEX 128/256 + EVEX 三行；新增
+  `avx10vnniint8`/`avx10vnniint16` 两键（父 `avx10-2`），`[isa]`
+  74 → **76**。形式 2995 → **3024**、助记符 1457 → **1471**；
+  矩阵 774 → **803**（779 条 `same`）；审计 1104 / 174 / 599 不变。
   其余候选（x87 剩余族、TBM、XOP、KeyLocker、`movrs`、
-  `prefetchit0/1`、AMX、AVX10.2 整数 VNNI/媒体与零扩展拷贝等）
+  `prefetchit0/1`、AMX、AVX-VNNI-INT8/16 的 VEX 族与零扩展拷贝等）
   按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，

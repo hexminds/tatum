@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.61
+version: 1.62
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -200,6 +200,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0137 | P20 第十七批：AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194，**2026-11-30 用户确认「按方案开工」**）：补 8 个助记符 / 18 个形式——`vcvtne2ps2bf16`（双源 `NDS.F2.0F38:72`）与 `vcvtneps2bf16`（`F3.0F38:72`）走 EVEX，L0/L1/L2 各一行加 `m32bcst` 广播（`BC4/BC8/BC16`，`T4`），掩码可用、无 ER/SAE；AVX-NE-CONVERT 六条 `vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`、`vbcstnebf162ps`、`vbcstnesh2ps` 为 VEX 128/256、源仅内存（`vx,mvx`/`vx,m16`），无掩码/广播/SAE、无 disp8 压缩。新增能力键 `avxneconvert`（父 `avx`，`CPUID.(EAX=7,ECX=1):EDX[5]`），`[isa]` 73→74，只挂 `sapphirerapids`；even/odd BF16 的 `F3`/`F2` 前缀按 NASM 实测修正；NASM 专有拼写 `vbcstnebf16ps` 不登记；不新增类型词、BC 标记或诊断码 | Accepted | `tools/cpus.dat` / `src/lang_cpu_tables.h` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0136 | P20 第十六批：AVX10.1/10.2 FP16/FP8 转换扩展（TC-193，**2026-11-30 用户确认「按全量开工」**）：补 26 个助记符 / 78 个形式——AVX10.1 双源 `vcvt2ps2phx`；AVX10.2 FP8 的 `vcvthf82ph`、`vcvtph2hf8(s)`、`vcvtph2bf8(s)`、`vcvt2ph2hf8(s)`、`vcvt2ph2bf8(s)`、`vcvtbiasph2hf8(s)`、`vcvtbiasph2bf8(s)`；AVX10.2 饱和转换 `vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、`vcvt[tt]bf162ibs/iubs`。新增版本化能力键 `avx10-1`（父 `avx512f,avx512vl`）与 `avx10-2`（父 `avx10-1`），`[isa]` 71→73；不新增类型词、BC 标记、CPU 型号预设或诊断码；FP8 只允许掩码，饱和转换仅 L2 寄存器行带 ER/SAE（BF16 无），张量按窄源或完整向量取 T8–T64 | Accepted | `tools/cpus.dat` / `src/lang_cpu_tables.h` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | ADR-0138 | P20 第十八批：AVX10.2 浮点非转换专用项（TC-195，**2026-11-30 用户确认「按方案开工」**）：补 42 个助记符 / 76 个形式——BF16 算术与比较 30 条（`vadd/sub/mul/div/max/minbf16`、`vminmaxbf16`、`vsqrtbf16`、`vscalefbf16`、`vgetexp/getmant/rcp/rsqrt/reduce/rndscalebf16`、`vfpclassbf16`、`vcmpbf16`、`vcomisbf16`、12 条 BF16 FMA），`vminmaxps/pd/ph/ss/sd/sh` 6 条 / 9 形式，`vcomxss/sd/sh` 与 `vucomx*` 6 条；全部复用 `avx10-2`，不新增能力键、型号预设、类型词或诊断码。BF16 不收 ER/SAE 但收 `{k}{z}` 与 `m16bcst`（`T2`）；VMINMAX 只收裸 `{sae}`（打包仅 512 位、标量不限）；VCOMX 为 `NM.SAE` 两操作数（`ss=F3`、`sd=F2+W1`、`sh=F3+M5`）。`iced-x86` 1.22 对本批全部 `(bad)`，判据为 NASM 3.02 + SDM 元组规则；NASM 的 16 位 disp8 仍用 4 字节刻度，tatum 按 SDM 用 `.T2` 并新记 BUG-042 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+
+| ADR-0139 | P20 第十九批：AVX10.2 整数 VNNI 与媒体指令（TC-196，**2026-11-30 用户确认「按方案开工」**）：补 14 个助记符 / 29 个形式——VNNI-INT8 六条（`vpdpbssd/ssds/sud/suds/uud/uuds`，`NDS.F2/F3/NP.0F38:50/51`）与 VNNI-INT16 六条（`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`，`NDS.F3/66/NP.0F38:D2/D3`）各 2 行（`TFV` + `m32bcst` `T4`），`vdpphps`（`NDS.NP.0F38:52`）2 行，`vmpsadbw` 3 行（VEX xmm/ymm `VEX.NDS.66.0F3A:42` 在前、EVEX `NDS.F3.0F3A:42` 在后）；新增能力键 `avx10vnniint8`/`avx10vnniint16`（父 `avx10-2`），`[isa]` 74→76；不做 AVX-VNNI-INT8/16 的 VEX 族；不新增类型词、BC 标记、型号预设或诊断码；VEX `vmpsadbw` 用 NASM+iced 双判据，AVX10.2 EVEX 按 ADR-0136/0138 先例用 NASM 3.02 + SDM 元组规则 | Accepted | `tools/cpus.dat` / `src/lang_cpu_tables.h` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

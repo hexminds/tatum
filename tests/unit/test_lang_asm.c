@@ -18661,6 +18661,103 @@ static void run_tests(void) {
     asm_fail("cpu avx512fp16\nvminmaxph zmm0, zmm1, zmm2, 1\n");
     asm_fail("cpu sapphirerapids\nvcomxss xmm0, xmm1\n");
     asm_fail("cpu haswell\nvminmaxps zmm0, zmm1, zmm2, 1\n");
+    /* ---------------- TC-196 / ADR-0139：AVX10.2 整数 VNNI 与媒体 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* VNNI-INT8：寄存器 + 32 位广播（T4） */
+        {"cpu avx10vnniint8\nvpdpbssd zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x77, 0x48, 0x50, 0xC2}, 6},
+        {"cpu avx10vnniint8\nvpdpbssd zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x77, 0x58, 0x50, 0x00}, 6},
+        {"cpu avx10vnniint8\nvpdpbssds zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x77, 0x48, 0x51, 0xC2}, 6},
+        {"cpu avx10vnniint8\nvpdpbssds zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x77, 0x58, 0x51, 0x00}, 6},
+        {"cpu avx10vnniint8\nvpdpbsud zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x76, 0x48, 0x50, 0xC2}, 6},
+        {"cpu avx10vnniint8\nvpdpbsud zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x76, 0x58, 0x50, 0x00}, 6},
+        {"cpu avx10vnniint8\nvpdpbsuds zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x76, 0x48, 0x51, 0xC2}, 6},
+        {"cpu avx10vnniint8\nvpdpbsuds zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x76, 0x58, 0x51, 0x00}, 6},
+        {"cpu avx10vnniint8\nvpdpbuud zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x74, 0x48, 0x50, 0xC2}, 6},
+        {"cpu avx10vnniint8\nvpdpbuud zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x74, 0x58, 0x50, 0x00}, 6},
+        {"cpu avx10vnniint8\nvpdpbuuds zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x74, 0x48, 0x51, 0xC2}, 6},
+        {"cpu avx10vnniint8\nvpdpbuuds zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x74, 0x58, 0x51, 0x00}, 6},
+        /* VNNI-INT16 */
+        {"cpu avx10vnniint16\nvpdpwsud zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x76, 0x48, 0xD2, 0xC2}, 6},
+        {"cpu avx10vnniint16\nvpdpwsud zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x76, 0x58, 0xD2, 0x00}, 6},
+        {"cpu avx10vnniint16\nvpdpwsuds zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x76, 0x48, 0xD3, 0xC2}, 6},
+        {"cpu avx10vnniint16\nvpdpwsuds zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x76, 0x58, 0xD3, 0x00}, 6},
+        {"cpu avx10vnniint16\nvpdpwusd zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x75, 0x48, 0xD2, 0xC2}, 6},
+        {"cpu avx10vnniint16\nvpdpwusd zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x75, 0x58, 0xD2, 0x00}, 6},
+        {"cpu avx10vnniint16\nvpdpwusds zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x75, 0x48, 0xD3, 0xC2}, 6},
+        {"cpu avx10vnniint16\nvpdpwusds zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x75, 0x58, 0xD3, 0x00}, 6},
+        {"cpu avx10vnniint16\nvpdpwuud zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x74, 0x48, 0xD2, 0xC2}, 6},
+        {"cpu avx10vnniint16\nvpdpwuud zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x74, 0x58, 0xD2, 0x00}, 6},
+        {"cpu avx10vnniint16\nvpdpwuuds zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x74, 0x48, 0xD3, 0xC2}, 6},
+        {"cpu avx10vnniint16\nvpdpwuuds zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x74, 0x58, 0xD3, 0x00}, 6},
+        /* VDPPHPS */
+        {"cpu avx10-2\nvdpphps zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x74, 0x48, 0x52, 0xC2}, 6},
+        {"cpu avx10-2\nvdpphps zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF2, 0x74, 0x58, 0x52, 0x00}, 6},
+        /* VMPSADBW：VEX 在前、EVEX 在后 */
+        {"cpu avx\nvmpsadbw xmm0, xmm1, xmm2, 1\n",
+         {0xC4, 0xE3, 0x71, 0x42, 0xC2, 0x01}, 6},
+        {"cpu avx2\nvmpsadbw ymm0, ymm1, ymm2, 1\n",
+         {0xC4, 0xE3, 0x75, 0x42, 0xC2, 0x01}, 6},
+        {"cpu avx10-2\nvmpsadbw zmm0, zmm1, zmm2, 1\n",
+         {0x62, 0xF3, 0x76, 0x48, 0x42, 0xC2, 0x01}, 7},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 128/256 位、掩码与 disp8（32 位广播按 T4） */
+    asm_ok("cpu avx10vnniint8\nvpdpbssd xmm0, xmm1, xmm2\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0x08, 0x50, 0xC2}, 6);
+    asm_ok("cpu avx10vnniint8\nvpdpbssd ymm0, ymm1, ymm2\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0x28, 0x50, 0xC2}, 6);
+    asm_ok("cpu avx10vnniint8\nvpdpbssd zmm0{k1}{z}, zmm1, zmm2\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0xC9, 0x50, 0xC2}, 6);
+    asm_ok("cpu avx10vnniint8\nvpdpbssd zmm0{k1}{z}, zmm1, [rax]{1to16}\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0xD9, 0x50, 0x00}, 6);
+    asm_ok("cpu avx10vnniint8\nvpdpbssd zmm0, zmm1, [rax+0x40]{1to16}\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0x58, 0x50, 0x40, 0x10}, 7);
+    asm_ok("cpu avx10-2\nvdpphps xmm0, xmm1, xmm2\n", (const unsigned char[]){0x62, 0xF2, 0x74, 0x08, 0x52, 0xC2}, 6);
+    asm_ok("cpu avx10-2\nvdpphps ymm0, ymm1, ymm2\n", (const unsigned char[]){0x62, 0xF2, 0x74, 0x28, 0x52, 0xC2}, 6);
+    asm_ok("cpu avx10-2\nvdpphps zmm0{k1}{z}, zmm1, zmm2\n", (const unsigned char[]){0x62, 0xF2, 0x74, 0xC9, 0x52, 0xC2}, 6);
+    asm_ok("cpu avx10-2\nvmpsadbw ymm0{k1}, ymm1, ymm2, 1\n", (const unsigned char[]){0x62, 0xF3, 0x76, 0x29, 0x42, 0xC2, 0x01}, 7);
+    /* 负例：VNNI 键互不隐含；不收 ER/SAE；VMPSADBW 无广播；VEX 无掩码 */
+    asm_fail("cpu avx10-2\nvpdpbssd zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx10-1\nvpdpbssd zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx10vnniint8\nvpdpwsud zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx10vnniint16\nvpdpbssd zmm0, zmm1, zmm2\n");
+    asm_fail("cpu sapphirerapids\nvpdpbssd zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx10vnniint8\nvpdpbssd zmm0, zmm1, zmm2, {sae}\n");
+    asm_fail("cpu avx10-2\nvdpphps zmm0, zmm1, zmm2, {sae}\n");
+    asm_fail("cpu avx10-1\nvdpphps zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx10-2\nvmpsadbw zmm0, zmm1, [rax]{1to16}, 1\n");
+    asm_fail("cpu avx2\nvmpsadbw ymm0{k1}, ymm1, ymm2, 1\n");
+    asm_fail("cpu avx2\nvmpsadbw zmm0, zmm1, zmm2, 1\n");
+    asm_fail("cpu avx10vnniint8\nvpdpbssd zmm0, zmm1, [rax]{1to8}\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

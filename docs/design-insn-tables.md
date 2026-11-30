@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.70
+version: 0.71
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -503,6 +503,42 @@ AVX10.2 的浮点非转换族一次补齐，42 个助记符 / 76 个形式，全
 `test_lang_disasm` 4535 → **4854**；审计两侧成功 1090 → **1104**、
 候选 188 → **174**、未定 599 不变（BF16 算术原在未定的模板仍是
 两操作数写法，两侧都拒，故分类不动）。
+
+### 2026-11-30：AVX10.2 整数 VNNI 与媒体（TC-196 / ADR-0139）
+
+补 14 个助记符 / 29 个形式，并新增两个能力键：
+
+- **VNNI-INT8（6 / 12）**：`vpdpbssd/ssds/sud/suds/uud/uuds` 走
+  `NDS.0F38:50/51`，pp 按元素组合区分——`ss=F2`、`su=F3`、
+  `uu=NP`；饱和版只把 opcode 加一。每个助记符两行：`vzx,vzx,vzx/mvzx`
+  （`TFV`）与 `vzx,vzx,m32bcst`（`T4`）。
+- **VNNI-INT16（6 / 12）**：`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`
+  走 `NDS.0F38:D2/D3`，`wsud=F3`、`wusd=66`、`wuud=NP`；形状与
+  广播同上。
+- **两个新键**：`avx10vnniint8`（`CPUID.(EAX=7,ECX=1):EDX[4]`）与
+  `avx10vnniint16`（同 `EDX[10]`），父级都是 `avx10-2`，`[isa]`
+  74 → **76**。两键相互独立，`avx10-2` 不隐含任一个；VEX 的
+  AVX-VNNI-INT8/16 族本批不做，将来另建 `avxvnniint8`/`avxvnniint16`
+  （父 `avx`）。
+- **VDPPHPS（1 / 2）**：`NDS.NP.0F38:52`，两行（`TFV` 与 `T4`），
+  挂既有 `avx10-2`。
+- **VMPSADBW（1 / 3）**：VEX 128/256（`VEX.NDS.66.0F3A:42/r+ib`，
+  分别挂 `avx`/`avx2`）两行在前，AVX10.2 EVEX（`NDS.F3.0F3A:42/r+ib`，
+  `TFV`）一行在后。行序属于语义：xmm/ymm 无掩码时命中更短的 VEX，
+  与 NASM 默认选择一致；带 `{k}` 或 zmm 才落到 EVEX。EVEX 行收
+  `{k}{z}` 但不收广播。
+- **不新增 ER/SAE**：VPDPB*、VDPPHPS 与 VMPSADBW 都不收 `{sae}`/`ER`。
+- **验证**：VEX `vmpsadbw` 用 NASM 3.02 + iced-x86 1.22 双判据
+  （两者都解出 `xmm0,xmm1,xmm2,1`）；AVX10.2 EVEX 字节 iced-x86
+  仍为 `(bad)`，按 ADR-0136/0138 先例用 NASM + SDM 元组规则。
+
+**结果**：形式 2995 → **3024**，助记符 1457 → **1471**，类型词 87
+不变，能力键 74 → **76**；生成器、编码器、反汇编器零改动。
+`nasm_syntax_matrix` 774 → **803 条**（783 条 NASM 通过、779 条
+`same`、0 条不符），`test_lang_asm` 11006 → **11106**、
+`test_lang_disasm` 4854 → **5026**；审计两侧成功 1104、候选 174、
+未定 599 **均不变**（固定模板只有两/三操作数形态，覆盖不到
+VPDPB* 的三操作数广播与 `vmpsadbw` 的四操作数 + `imm8`）。
 
 ### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 

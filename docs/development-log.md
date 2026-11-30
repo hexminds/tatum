@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.275
+version: 0.276
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10943,3 +10943,34 @@ Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284；
 `syntax-v0.1.md` 1.25→1.26、`design-insn-tables.md` 0.69→0.70、
 `plan/roadmap.md` 0.123→0.124、`development-status.md` 2.92→2.93、
 `development-log.md` 0.274→0.275、审计报告 0.5→0.6。
+## 2026-11-30 P20 第十九批：AVX10.2 整数 VNNI 与媒体（TC-196 / ADR-0139）
+
+用户确认「按方案开工」：14 个助记符 / 29 个形式；新增
+`avx10vnniint8`/`avx10vnniint16` 两个能力键，`[isa]` 74→76。
+
+- **VNNI-INT8（6 / 12）**：`vpdpbssd/ssds/sud/suds/uud/uuds` 走
+  `NDS.0F38:50/51`，`ss=F2`、`su=F3`、`uu=NP`；饱和版 opcode 加一。
+- **VNNI-INT16（6 / 12）**：`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`
+  走 `NDS.0F38:D2/D3`，`wsud=F3`、`wusd=66`、`wuud=NP`。
+- 以上 12 条与 `vdpphps`（`NDS.NP.0F38:52`）各两行：
+  `vzx,vzx,vzx/mvzx`（`TFV`）与 `vzx,vzx,m32bcst`（`T4`），
+  收 `{k}{z}`、不收 ER/SAE。
+- **VMPSADBW（1 / 3）**：VEX 128/256（`avx`/`avx2`）在前、EVEX
+  （`avx10-2`）在后；xmm/ymm 无掩码命中 VEX，与 NASM 默认一致；
+  EVEX 收掩码但不收广播。
+- 两个新键父级都是 `avx10-2`，相互独立；不做 AVX-VNNI-INT8/16 的
+  VEX 族。
+
+验证：红阶段 `test_lang_asm` 38 失败（11068 项）、`test_lang_disasm`
+26 失败（4905 项）；绿阶段 **11106 / 5026** 全绿；`nasm_syntax_matrix`
+803 条（783 条 NASM 通过、779 条 `same`、0 条不符）；
+`check_insn_tables.py` 3024 形式 / 1471 助记符 / 76 键；审计两侧成功
+1104、候选 174、未定 599（`--check` 复现）；VEX `vmpsadbw` 已用
+iced-x86 复核。Debug/Release `--clean-first` 各 0 warning/0 error，
+CTest 各 284/284；`check_docs.py` / `doc_version.py --check` /
+`gen_test_docs.py --check` 全绿。
+
+版本变化：`ADR-0139` 0.2、`adr/README.md` 1.61→1.62、
+`syntax-v0.1.md` 1.26→1.27、`design-insn-tables.md` 0.70→0.71、
+`plan/roadmap.md` 0.124→0.125、`development-status.md` 2.93→2.94、
+`development-log.md` 0.275→0.276、审计报告 0.6→0.7。

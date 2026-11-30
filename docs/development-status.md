@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.93
+version: 2.94
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -100,9 +100,10 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 现状要点（计划依据）
 
-- `tools/cpus.dat` 的 `[isa]` 现 **74 个键**（`vaes` 与 `avx10-1` 各带两个
+- `tools/cpus.dat` 的 `[isa]` 现 **76 个键**（`vaes` 与 `avx10-1` 各带两个
   父级：`avx,aes` 与 `avx512f,avx512vl`；`avx10-2` 以 `avx10-1` 为父；
-  `avxneconvert` 以 `avx` 为父，只挂 `sapphirerapids`）。
+  `avxneconvert` 以 `avx` 为父，只挂 `sapphirerapids`；
+  `avx10vnniint8`/`avx10vnniint16` 以 `avx10-2` 为父，不挂型号预设）。
   能力掩码已由 TC-173 / ADR-0125 扩容为 **128 位**（两个
   64 位字，上限 128 键），可继续在末尾追加；`rdpid`/`cldemote`/`movdir`/
   `ptwrite`/`uintr`/`waitpkg`/`lkgs` 由 TC-172 的 13 条系统行占用，
@@ -518,6 +519,23 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+166. **2026-11-30 P20 第十九批：AVX10.2 整数 VNNI 与媒体（TC-196 / ADR-0139）**：
+     用户确认「按方案开工」。补 14 个助记符 / 29 个形式：VNNI-INT8
+     六条（`vpdpbssd/ssds/sud/suds/uud/uuds`，`NDS.F2/F3/NP.0F38:50/51`）、
+     VNNI-INT16 六条（`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`，
+     `NDS.F3/66/NP.0F38:D2/D3`）、`vdpphps`（`NDS.NP.0F38:52`）与
+     `vmpsadbw` 的 VEX 128/256 + EVEX 三行。VPDPB* 与 VDPPHPS 各
+     `vzx,vzx,vzx/mvzx`（`TFV`）与 `vzx,vzx,m32bcst`（`T4`）两行，
+     收 `{k}{z}`、不收 ER/SAE；`vmpsadbw` 的 VEX 行在前、EVEX 行在后，
+     xmm/ymm 无掩码时命中 VEX（与 NASM 默认一致），EVEX 收掩码但不收
+     广播。新增能力键 `avx10vnniint8`（`CPUID.(EAX=7,ECX=1):EDX[4]`）与
+     `avx10vnniint16`（`EDX[10]`），`[isa]` 74→**76**。指令表
+     1457→**1471** 助记符 / 2995→**3024** 形式；`nasm_syntax_matrix`
+     774→**803**（783 条 NASM 通过、779 条 `same`、不符 0）；
+     `test_lang_asm` 11006→**11106**、`test_lang_disasm` 4854→**5026**；
+     审计两侧成功 1104、候选 174、未定 599 均不变（固定模板覆盖不到
+     三操作数广播与四操作数 + `imm8` 形态）。VEX `vmpsadbw` 用
+     NASM + iced-x86 双判据，AVX10.2 EVEX 按先例用 NASM + SDM 规则。
 165. **2026-11-30 P20 第十八批：AVX10.2 浮点非转换（TC-195 / ADR-0138）**：
      用户确认「按方案开工」。补 42 个助记符 / 76 个形式：BF16 算术与
      比较 30 条（`vadd/sub/mul/div/max/minbf16`、`vminmaxbf16`、

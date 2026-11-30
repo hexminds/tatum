@@ -936,6 +936,37 @@ static const DecCase DEC_CASES[] = {
          "vminmaxsh xmm0{sae}, xmm1, xmm2, 0x1", false},
         {64, "62 F1 7E 18 2F C1", "vcomxss xmm0{sae}, xmm1", false},
         {64, "62 F5 7D 08 2F 00", "vcomisbf16 xmm0, word [rax]", false},
+    /* TC-196 / ADR-0139：AVX10.2 整数 VNNI 与媒体（14 助记符代表 + 装饰符） */
+        {64, "62 F2 77 48 50 C2", "vpdpbssd zmm0, zmm1, zmm2", false},
+        {64, "62 F2 77 08 50 C2", "vpdpbssd xmm0, xmm1, xmm2", false},
+        {64, "62 F2 77 28 50 C2", "vpdpbssd ymm0, ymm1, ymm2", false},
+        {64, "62 F2 77 D9 50 00",
+         "vpdpbssd zmm0{k1}{z}, zmm1, dword [rax]{1to16}", false},
+        {64, "62 F2 77 58 50 40 10",
+         "vpdpbssd zmm0, zmm1, dword [rax+0x40]{1to16}", false},
+        {64, "62 F2 77 48 51 C2", "vpdpbssds zmm0, zmm1, zmm2", false},
+        {64, "62 F2 76 48 50 C2", "vpdpbsud zmm0, zmm1, zmm2", false},
+        {64, "62 F2 76 48 51 C2", "vpdpbsuds zmm0, zmm1, zmm2", false},
+        {64, "62 F2 74 48 50 C2", "vpdpbuud zmm0, zmm1, zmm2", false},
+        {64, "62 F2 74 48 51 C2", "vpdpbuuds zmm0, zmm1, zmm2", false},
+        {64, "62 F2 76 48 D2 C2", "vpdpwsud zmm0, zmm1, zmm2", false},
+        {64, "62 F2 76 48 D3 C2", "vpdpwsuds zmm0, zmm1, zmm2", false},
+        {64, "62 F2 75 48 D2 C2", "vpdpwusd zmm0, zmm1, zmm2", false},
+        {64, "62 F2 75 48 D3 C2", "vpdpwusds zmm0, zmm1, zmm2", false},
+        {64, "62 F2 74 48 D2 C2", "vpdpwuud zmm0, zmm1, zmm2", false},
+        {64, "62 F2 74 48 D3 C2", "vpdpwuuds zmm0, zmm1, zmm2", false},
+        {64, "62 F2 74 48 52 C2", "vdpphps zmm0, zmm1, zmm2", false},
+        {64, "62 F2 74 C9 52 C2", "vdpphps zmm0{k1}{z}, zmm1, zmm2", false},
+        {64, "62 F2 74 08 52 C2", "vdpphps xmm0, xmm1, xmm2", false},
+        {64, "62 F2 74 28 52 C2", "vdpphps ymm0, ymm1, ymm2", false},
+        {64, "62 F2 74 58 52 00",
+         "vdpphps zmm0, zmm1, dword [rax]{1to16}", false},
+        {64, "C4 E3 71 42 C2 01", "vmpsadbw xmm0, xmm1, xmm2, 0x1", false},
+        {64, "C4 E3 75 42 C2 01", "vmpsadbw ymm0, ymm1, ymm2, 0x1", false},
+        {64, "62 F3 76 48 42 C2 01",
+         "vmpsadbw zmm0, zmm1, zmm2, 0x1", false},
+        {64, "62 F3 76 29 42 C2 01",
+         "vmpsadbw ymm0{k1}, ymm1, ymm2, 0x1", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1303,6 +1334,14 @@ static const RtCase RT_CASES[] = {
      "vfpclassbf16 k1, zmm0, 0x1\n"
      "vcomxsh xmm0, xmm1\n"
      "vucomxsd xmm0{sae}, xmm1\n"},
+    /* TC-196 / ADR-0139：AVX10.2 整数 VNNI 与媒体整段往返。 */
+    {64,
+     "vpdpbssd zmm0, zmm1, zmm2\n"
+     "vpdpbssd zmm0{k1}{z}, zmm1, dword [rax]{1to16}\n"
+     "vpdpwsud zmm0, zmm1, zmm2\n"
+     "vdpphps zmm0, zmm1, dword [rax]{1to16}\n"
+     "vmpsadbw xmm0, xmm1, xmm2, 0x1\n"
+     "vmpsadbw ymm0{k1}, ymm1, ymm2, 0x1\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

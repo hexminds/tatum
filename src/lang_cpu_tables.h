@@ -141,6 +141,8 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_AVX101 cpu_feat_bit(71)
 #define CPU_FEAT_AVX102 cpu_feat_bit(72)
 #define CPU_FEAT_AVXNECONVERT cpu_feat_bit(73)
+#define CPU_FEAT_AVX10VNNIINT8 cpu_feat_bit(74)
+#define CPU_FEAT_AVX10VNNIINT16 cpu_feat_bit(75)
 
 typedef struct {
     const char *name;
@@ -317,6 +319,8 @@ static const CpuDef ISA_DEFS[] = {
     {"avx10-1", {{0x0000044007FFFE3Full, 0x0000000000000080ull}}, 64},
     {"avx10-2", {{0x0000044007FFFE3Full, 0x0000000000000180ull}}, 64},
     {"avxneconvert", {{0x00000400003FFE3Full, 0x0000000000000200ull}}, 64},
+    {"avx10vnniint8", {{0x0000044007FFFE3Full, 0x0000000000000580ull}}, 64},
+    {"avx10vnniint16", {{0x0000044007FFFE3Full, 0x0000000000000980ull}}, 64},
 };
 
 typedef struct {
@@ -692,6 +696,8 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AVX10.1",
     "AVX10.2",
     "AVX-NE-CONVERT",
+    "AVX10.2-VNNI-INT8",
+    "AVX10.2-VNNI-INT16",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {
