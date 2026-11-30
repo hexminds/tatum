@@ -1177,3 +1177,46 @@ vcvtneeph2ps - r
 vcvtneoph2ps - r
 vbcstnebf162ps - r
 vbcstnesh2ps - r
+# AVX10.2 浮点非转换（TC-195 / ADR-0138）
+vaddbf16 - - r
+vsubbf16 - - r
+vmulbf16 - - r
+vdivbf16 - - r
+vmaxbf16 - - r
+vminbf16 - - r
+vminmaxbf16 - - r -
+vsqrtbf16 - r
+vscalefbf16 - - r
+vgetexpbf16 - r
+vgetmantbf16 - r -
+vrcpbf16 - r
+vrsqrtbf16 - r
+vreducebf16 - r -
+vrndscalebf16 - r -
+vfpclassbf16 - r -
+vcmpbf16 - - r -
+vcomisbf16 - r
+vfmadd132bf16 - - r
+vfmadd213bf16 - - r
+vfmadd231bf16 - - r
+vfmsub132bf16 - - r
+vfmsub213bf16 - - r
+vfmsub231bf16 - - r
+vfnmadd132bf16 - - r
+vfnmadd213bf16 - - r
+vfnmadd231bf16 - - r
+vfnmsub132bf16 - - r
+vfnmsub213bf16 - - r
+vfnmsub231bf16 - - r
+vminmaxps - - r -
+vminmaxpd - - r -
+vminmaxph - - r -
+vminmaxss - - r -
+vminmaxsd - - r -
+vminmaxsh - - r -
+vcomxss - r
+vucomxss - r
+vcomxsd - r
+vucomxsd - r
+vcomxsh - r
+vucomxsh - r

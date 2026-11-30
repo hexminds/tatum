@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.25
+version: 1.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -2484,6 +2484,20 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `sapphirerapids`。NASM 的专有拼写 `vbcstnebf16ps`（SDM 与
   iced-x86 均无）不登记。本批字节 iced-x86 1.22 可解码，逐字节用
   NASM 3.02 + iced-x86 双判据。
+  AVX10.2 浮点非转换已补（ADR-0138）：BF16 算术与比较 30 个助记符
+  （`vadd/sub/mul/div/max/minbf16`、`vminmaxbf16`、`vsqrtbf16`、
+  `vscalefbf16`、`vgetexp/getmant/rcp/rsqrt/reduce/rndscalebf16`、
+  `vfpclassbf16`、`vcmpbf16`、`vcomisbf16` 与 12 条 BF16 FMA）、
+  `vminmaxps/pd/ph/ss/sd/sh`，以及 `vcomxss/sd/sh` 与
+  `vucomxss/sd/sh`，共 42 个助记符 / 76 个形式，全部门控
+  `avx10-2`。要点：BF16 收 `{k}{z}` 与 `{1to8}`/`{1to16}`/
+  `{1to32}` 广播（`m16bcst`），但不收 ER/SAE；VMINMAX 只收裸
+  `{sae}`，打包形式仅 512 位可带，标量 `.LIG.` 不限，广播不能与
+  `{sae}` 同用；VCOMX/VUCOMX 是两操作数、无掩码、可带 `{sae}`，
+  `ss` 用 F3、`sd` 用 F2+W、`sh` 用 F3+M5。16 位广播/标量的 disp8
+  按 SDM 用 2 字节刻度，NASM 3.02 此处用 4 字节刻度（BUG-042），
+  矩阵因此只覆盖零位移。`iced-x86` 1.22 对这批字节仍为 `(bad)`，
+  判据是 NASM 3.02 + SDM 元组规则。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

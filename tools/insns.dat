@@ -3614,3 +3614,72 @@ vcvtneeph2ps   vx,mvx                   VEX.66.0F38:B0/r                 avxneco
 vcvtneoph2ps   vx,mvx                   VEX.NP.0F38:B0/r                 avxneconvert
 vbcstnebf162ps vx,m16                   VEX.F3.0F38:B1/r                 avxneconvert
 vbcstnesh2ps   vx,m16                   VEX.66.0F38:B1/r                 avxneconvert
+
+# ---------------- AVX10.2 浮点非转换（TC-195 / ADR-0138） ----------------
+# BF16 二元算术：map 5 + 66 + W0；掩码与 m16bcst/T2 广播；无 ER/SAE。
+vaddbf16        vzx,vzx,vzx/mvzx           EVEX.NDS.66.M5:58/r.TFV              avx10-2
+vaddbf16        vzx,vzx,m16bcst            EVEX.NDS.66.M5:58/r.T2               avx10-2
+vsubbf16        vzx,vzx,vzx/mvzx           EVEX.NDS.66.M5:5C/r.TFV              avx10-2
+vsubbf16        vzx,vzx,m16bcst            EVEX.NDS.66.M5:5C/r.T2               avx10-2
+vmulbf16        vzx,vzx,vzx/mvzx           EVEX.NDS.66.M5:59/r.TFV              avx10-2
+vmulbf16        vzx,vzx,m16bcst            EVEX.NDS.66.M5:59/r.T2               avx10-2
+vdivbf16        vzx,vzx,vzx/mvzx           EVEX.NDS.66.M5:5E/r.TFV              avx10-2
+vdivbf16        vzx,vzx,m16bcst            EVEX.NDS.66.M5:5E/r.T2               avx10-2
+vmaxbf16        vzx,vzx,vzx/mvzx           EVEX.NDS.66.M5:5F/r.TFV              avx10-2
+vmaxbf16        vzx,vzx,m16bcst            EVEX.NDS.66.M5:5F/r.T2               avx10-2
+vminbf16        vzx,vzx,vzx/mvzx           EVEX.NDS.66.M5:5D/r.TFV              avx10-2
+vminbf16        vzx,vzx,m16bcst            EVEX.NDS.66.M5:5D/r.T2               avx10-2
+vminmaxbf16     vzx,vzx,vzx/mvzx,imm8      EVEX.NDS.F2.0F3A:52/r+ib.TFV         avx10-2
+vminmaxbf16     vzx,vzx,m16bcst,imm8       EVEX.NDS.F2.0F3A:52/r+ib.T2          avx10-2
+# BF16 一元与 imm8 族。
+vsqrtbf16       vzx,vzx/mvzx               EVEX.66.M5:51/r.TFV                  avx10-2
+vsqrtbf16       vzx,m16bcst                EVEX.66.M5:51/r.T2                   avx10-2
+vgetexpbf16     vzx,vzx/mvzx               EVEX.NP.M6:42/r.TFV                  avx10-2
+vgetexpbf16     vzx,m16bcst                EVEX.NP.M6:42/r.T2                   avx10-2
+vrcpbf16        vzx,vzx/mvzx               EVEX.NP.M6:4C/r.TFV                  avx10-2
+vrcpbf16        vzx,m16bcst                EVEX.NP.M6:4C/r.T2                   avx10-2
+vrsqrtbf16      vzx,vzx/mvzx               EVEX.NP.M6:4E/r.TFV                  avx10-2
+vrsqrtbf16      vzx,m16bcst                EVEX.NP.M6:4E/r.T2                   avx10-2
+vgetmantbf16    vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:26/r+ib.TFV             avx10-2
+vgetmantbf16    vzx,m16bcst,imm8           EVEX.F2.0F3A:26/r+ib.T2              avx10-2
+vreducebf16     vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:56/r+ib.TFV             avx10-2
+vreducebf16     vzx,m16bcst,imm8           EVEX.F2.0F3A:56/r+ib.T2              avx10-2
+vrndscalebf16   vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:08/r+ib.TFV             avx10-2
+vrndscalebf16   vzx,m16bcst,imm8           EVEX.F2.0F3A:08/r+ib.T2              avx10-2
+# BF16 三源、k 目的与标量比较。
+vscalefbf16     vzx,vzx,vzx/mvzx           EVEX.NDS.NP.M6:2C/r.TFV              avx10-2
+vscalefbf16     vzx,vzx,m16bcst            EVEX.NDS.NP.M6:2C/r.T2               avx10-2
+vfpclassbf16    k,vzx/mvzx,imm8            EVEX.F2.0F3A:66/r+ib.TFV             avx10-2
+vfpclassbf16    k,m16bcst,imm8             EVEX.L2.BC32.F2.0F3A:66/r+ib.T2      avx10-2
+vfpclassbf16    k,m16bcst,imm8             EVEX.L1.BC16.F2.0F3A:66/r+ib.T2      avx10-2
+vfpclassbf16    k,m16bcst,imm8             EVEX.L0.BC8.F2.0F3A:66/r+ib.T2       avx10-2
+vcmpbf16        k,vzx,vzx/mvzx,imm8        EVEX.NDS.F2.0F3A:C2/r+ib.TFV         avx10-2
+vcmpbf16        k,vzx,m16bcst,imm8         EVEX.NDS.F2.0F3A:C2/r+ib.T2          avx10-2
+vcomisbf16      xmm,xmm/m16                EVEX.LIG.NM.66.M5:2F/r.T2            avx10-2
+# BF16 FMA：map 6 + NP + W0，12 个助记符；无 ER/SAE。
+$group fma132bf16 {vfmadd132bf16:98, vfmsub132bf16:9A, vfnmadd132bf16:9C, vfnmsub132bf16:9E}
+$fma132bf16 vzx,vzx,vzx/mvzx               EVEX.NDS.NP.M6:{p}/r.TFV             avx10-2
+$fma132bf16 vzx,vzx,m16bcst                EVEX.NDS.NP.M6:{p}/r.T2              avx10-2
+$group fma213bf16 {vfmadd213bf16:A8, vfmsub213bf16:AA, vfnmadd213bf16:AC, vfnmsub213bf16:AE}
+$fma213bf16 vzx,vzx,vzx/mvzx               EVEX.NDS.NP.M6:{p}/r.TFV             avx10-2
+$fma213bf16 vzx,vzx,m16bcst                EVEX.NDS.NP.M6:{p}/r.T2              avx10-2
+$group fma231bf16 {vfmadd231bf16:B8, vfmsub231bf16:BA, vfnmadd231bf16:BC, vfnmsub231bf16:BE}
+$fma231bf16 vzx,vzx,vzx/mvzx               EVEX.NDS.NP.M6:{p}/r.TFV             avx10-2
+$fma231bf16 vzx,vzx,m16bcst                EVEX.NDS.NP.M6:{p}/r.T2              avx10-2
+# VMINMAX：打包 512 位可 SAE，标量 LIG 可 SAE；广播行不声明 SAE。
+vminmaxps       vzx,vzx,vzx/mvzx,imm8      EVEX.NDS.SAE.66.0F3A:52/r+ib.TFV     avx10-2
+vminmaxps       vzx,vzx,m32bcst,imm8       EVEX.NDS.66.0F3A:52/r+ib.T4          avx10-2
+vminmaxpd       vzx,vzx,vzx/mvzx,imm8      EVEX.NDS.W.SAE.66.0F3A:52/r+ib.TFV   avx10-2
+vminmaxpd       vzx,vzx,m64bcst,imm8       EVEX.NDS.W.66.0F3A:52/r+ib.T8        avx10-2
+vminmaxph       vzx,vzx,vzx/mvzx,imm8      EVEX.NDS.SAE.NP.0F3A:52/r+ib.TFV     avx10-2
+vminmaxph       vzx,vzx,m16bcst,imm8       EVEX.NDS.NP.0F3A:52/r+ib.T2          avx10-2
+vminmaxss       xmm,xmm,xmm/m32,imm8       EVEX.NDS.LIG.SAE.66.0F3A:53/r+ib.T4  avx10-2
+vminmaxsd       xmm,xmm,xmm/m64,imm8       EVEX.NDS.W.LIG.SAE.66.0F3A:53/r+ib.T8 avx10-2
+vminmaxsh       xmm,xmm,xmm/m16,imm8       EVEX.NDS.LIG.SAE.NP.0F3A:53/r+ib.T2  avx10-2
+# VCOMX / VUCOMX：两操作数、NM、可 SAE；ss=F3、sd=F2+W、sh=F3+M5。
+vcomxss         xmm,xmm/m32                EVEX.LIG.NM.SAE.F3.0F:2F/r.T4        avx10-2
+vucomxss        xmm,xmm/m32                EVEX.LIG.NM.SAE.F3.0F:2E/r.T4        avx10-2
+vcomxsd         xmm,xmm/m64                EVEX.W.LIG.NM.SAE.F2.0F:2F/r.T8      avx10-2
+vucomxsd        xmm,xmm/m64                EVEX.W.LIG.NM.SAE.F2.0F:2E/r.T8      avx10-2
+vcomxsh         xmm,xmm/m16                EVEX.LIG.NM.SAE.F3.M5:2F/r.T2        avx10-2
+vucomxsh        xmm,xmm/m16                EVEX.LIG.NM.SAE.F3.M5:2E/r.T2        avx10-2

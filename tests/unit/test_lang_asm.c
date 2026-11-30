@@ -18449,6 +18449,218 @@ static void run_tests(void) {
     asm_fail("cpu avxneconvert\nvcvtneebf162ps xmm0{k1}, [rax]\n");
     asm_fail("cpu sapphirerapids\nvcvtne2ps2bf16 zmm0, zmm1, [rax+0x40]{1to8}\n");
     asm_fail("cpu sapphirerapids\nvcvtneps2bf16 ymm0, [rax+0x40]{1to8}\n");
+    /* ---------------- TC-195 / ADR-0138：AVX10.2 浮点非转换专用项 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* BF16 二元算术：寄存器 + 16 位广播（掩码代表放在 add） */
+        {"cpu avx10-2\nvaddbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF5, 0x75, 0x48, 0x58, 0xC2}, 6},
+        {"cpu avx10-2\nvaddbf16 zmm0{k1}{z}, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x75, 0xD9, 0x58, 0x00}, 6},
+        {"cpu avx10-2\nvsubbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF5, 0x75, 0x48, 0x5C, 0xC2}, 6},
+        {"cpu avx10-2\nvsubbf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x75, 0x58, 0x5C, 0x00}, 6},
+        {"cpu avx10-2\nvmulbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF5, 0x75, 0x48, 0x59, 0xC2}, 6},
+        {"cpu avx10-2\nvmulbf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x75, 0x58, 0x59, 0x00}, 6},
+        {"cpu avx10-2\nvdivbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF5, 0x75, 0x48, 0x5E, 0xC2}, 6},
+        {"cpu avx10-2\nvdivbf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x75, 0x58, 0x5E, 0x00}, 6},
+        {"cpu avx10-2\nvmaxbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF5, 0x75, 0x48, 0x5F, 0xC2}, 6},
+        {"cpu avx10-2\nvmaxbf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x75, 0x58, 0x5F, 0x00}, 6},
+        {"cpu avx10-2\nvminbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF5, 0x75, 0x48, 0x5D, 0xC2}, 6},
+        {"cpu avx10-2\nvminbf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x75, 0x58, 0x5D, 0x00}, 6},
+        /* BF16 MINMAX / 一元 / imm8 / 三源 */
+        {"cpu avx10-2\nvminmaxbf16 zmm0, zmm1, zmm2, 1\n",
+         {0x62, 0xF3, 0x77, 0x48, 0x52, 0xC2, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxbf16 zmm0, zmm1, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x77, 0x58, 0x52, 0x00, 0x01}, 7},
+        {"cpu avx10-2\nvsqrtbf16 zmm0, zmm1\n",
+         {0x62, 0xF5, 0x7D, 0x48, 0x51, 0xC1}, 6},
+        {"cpu avx10-2\nvsqrtbf16 zmm0, [rax]{1to32}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x51, 0x00}, 6},
+        {"cpu avx10-2\nvscalefbf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0x2C, 0xC2}, 6},
+        {"cpu avx10-2\nvscalefbf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0x2C, 0x00}, 6},
+        {"cpu avx10-2\nvgetexpbf16 zmm0, zmm1\n",
+         {0x62, 0xF6, 0x7C, 0x48, 0x42, 0xC1}, 6},
+        {"cpu avx10-2\nvgetexpbf16 zmm0, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x7C, 0x58, 0x42, 0x00}, 6},
+        {"cpu avx10-2\nvgetmantbf16 zmm0, zmm1, 1\n",
+         {0x62, 0xF3, 0x7F, 0x48, 0x26, 0xC1, 0x01}, 7},
+        {"cpu avx10-2\nvgetmantbf16 zmm0, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x7F, 0x58, 0x26, 0x00, 0x01}, 7},
+        {"cpu avx10-2\nvrcpbf16 zmm0, zmm1\n",
+         {0x62, 0xF6, 0x7C, 0x48, 0x4C, 0xC1}, 6},
+        {"cpu avx10-2\nvrcpbf16 zmm0, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x7C, 0x58, 0x4C, 0x00}, 6},
+        {"cpu avx10-2\nvrsqrtbf16 zmm0, zmm1\n",
+         {0x62, 0xF6, 0x7C, 0x48, 0x4E, 0xC1}, 6},
+        {"cpu avx10-2\nvrsqrtbf16 zmm0, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x7C, 0x58, 0x4E, 0x00}, 6},
+        {"cpu avx10-2\nvreducebf16 zmm0, zmm1, 1\n",
+         {0x62, 0xF3, 0x7F, 0x48, 0x56, 0xC1, 0x01}, 7},
+        {"cpu avx10-2\nvreducebf16 zmm0, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x7F, 0x58, 0x56, 0x00, 0x01}, 7},
+        {"cpu avx10-2\nvrndscalebf16 zmm0, zmm1, 1\n",
+         {0x62, 0xF3, 0x7F, 0x48, 0x08, 0xC1, 0x01}, 7},
+        {"cpu avx10-2\nvrndscalebf16 zmm0, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x7F, 0x58, 0x08, 0x00, 0x01}, 7},
+        /* BF16 k 目的与标量比较 */
+        {"cpu avx10-2\nvfpclassbf16 k1, zmm0, 1\n",
+         {0x62, 0xF3, 0x7F, 0x48, 0x66, 0xC8, 0x01}, 7},
+        {"cpu avx10-2\nvfpclassbf16 k1, [rax]{1to8}, 1\n",
+         {0x62, 0xF3, 0x7F, 0x18, 0x66, 0x08, 0x01}, 7},
+        {"cpu avx10-2\nvfpclassbf16 k1, [rax]{1to16}, 1\n",
+         {0x62, 0xF3, 0x7F, 0x38, 0x66, 0x08, 0x01}, 7},
+        {"cpu avx10-2\nvfpclassbf16 k1, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x7F, 0x58, 0x66, 0x08, 0x01}, 7},
+        {"cpu avx10-2\nvcmpbf16 k1, zmm0, zmm1, 0\n",
+         {0x62, 0xF3, 0x7F, 0x48, 0xC2, 0xC9, 0x00}, 7},
+        {"cpu avx10-2\nvcmpbf16 k1, zmm0, [rax]{1to32}, 0\n",
+         {0x62, 0xF3, 0x7F, 0x58, 0xC2, 0x08, 0x00}, 7},
+        {"cpu avx10-2\nvcomisbf16 xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x2F, 0xC1}, 6},
+        /* BF16 FMA：12 条助记符，各寄存器 + 广播 */
+        {"cpu avx10-2\nvfmadd132bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0x98, 0xC2}, 6},
+        {"cpu avx10-2\nvfmadd132bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0x98, 0x00}, 6},
+        {"cpu avx10-2\nvfmadd213bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xA8, 0xC2}, 6},
+        {"cpu avx10-2\nvfmadd213bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xA8, 0x00}, 6},
+        {"cpu avx10-2\nvfmadd231bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xB8, 0xC2}, 6},
+        {"cpu avx10-2\nvfmadd231bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xB8, 0x00}, 6},
+        {"cpu avx10-2\nvfmsub132bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0x9A, 0xC2}, 6},
+        {"cpu avx10-2\nvfmsub132bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0x9A, 0x00}, 6},
+        {"cpu avx10-2\nvfmsub213bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xAA, 0xC2}, 6},
+        {"cpu avx10-2\nvfmsub213bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xAA, 0x00}, 6},
+        {"cpu avx10-2\nvfmsub231bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xBA, 0xC2}, 6},
+        {"cpu avx10-2\nvfmsub231bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xBA, 0x00}, 6},
+        {"cpu avx10-2\nvfnmadd132bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0x9C, 0xC2}, 6},
+        {"cpu avx10-2\nvfnmadd132bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0x9C, 0x00}, 6},
+        {"cpu avx10-2\nvfnmadd213bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xAC, 0xC2}, 6},
+        {"cpu avx10-2\nvfnmadd213bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xAC, 0x00}, 6},
+        {"cpu avx10-2\nvfnmadd231bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xBC, 0xC2}, 6},
+        {"cpu avx10-2\nvfnmadd231bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xBC, 0x00}, 6},
+        {"cpu avx10-2\nvfnmsub132bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0x9E, 0xC2}, 6},
+        {"cpu avx10-2\nvfnmsub132bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0x9E, 0x00}, 6},
+        {"cpu avx10-2\nvfnmsub213bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xAE, 0xC2}, 6},
+        {"cpu avx10-2\nvfnmsub213bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xAE, 0x00}, 6},
+        {"cpu avx10-2\nvfnmsub231bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x74, 0x48, 0xBE, 0xC2}, 6},
+        {"cpu avx10-2\nvfnmsub231bf16 zmm0, zmm1, [rax]{1to32}\n",
+         {0x62, 0xF6, 0x74, 0x58, 0xBE, 0x00}, 6},
+        /* VMINMAX：打包三宽度 + 标量 */
+        {"cpu avx10-2\nvminmaxps zmm0, zmm1, zmm2, 1\n",
+         {0x62, 0xF3, 0x75, 0x48, 0x52, 0xC2, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxps zmm0, zmm1, [rax]{1to16}, 1\n",
+         {0x62, 0xF3, 0x75, 0x58, 0x52, 0x00, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxpd zmm0, zmm1, zmm2, 1\n",
+         {0x62, 0xF3, 0xF5, 0x48, 0x52, 0xC2, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxpd zmm0, zmm1, [rax]{1to8}, 1\n",
+         {0x62, 0xF3, 0xF5, 0x58, 0x52, 0x00, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxph zmm0, zmm1, zmm2, 1\n",
+         {0x62, 0xF3, 0x74, 0x48, 0x52, 0xC2, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxph zmm0, zmm1, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x74, 0x58, 0x52, 0x00, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxss xmm0, xmm1, xmm2, 1\n",
+         {0x62, 0xF3, 0x75, 0x08, 0x53, 0xC2, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxsd xmm0, xmm1, xmm2, 1\n",
+         {0x62, 0xF3, 0xF5, 0x08, 0x53, 0xC2, 0x01}, 7},
+        {"cpu avx10-2\nvminmaxsh xmm0, xmm1, xmm2, 1\n",
+         {0x62, 0xF3, 0x74, 0x08, 0x53, 0xC2, 0x01}, 7},
+        /* VCOMX / VUCOMX */
+        {"cpu avx10-2\nvcomxss xmm0, xmm1\n",
+         {0x62, 0xF1, 0x7E, 0x08, 0x2F, 0xC1}, 6},
+        {"cpu avx10-2\nvucomxss xmm0, xmm1\n",
+         {0x62, 0xF1, 0x7E, 0x08, 0x2E, 0xC1}, 6},
+        {"cpu avx10-2\nvcomxsd xmm0, xmm1\n",
+         {0x62, 0xF1, 0xFF, 0x08, 0x2F, 0xC1}, 6},
+        {"cpu avx10-2\nvucomxsd xmm0, xmm1\n",
+         {0x62, 0xF1, 0xFF, 0x08, 0x2E, 0xC1}, 6},
+        {"cpu avx10-2\nvcomxsh xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x2F, 0xC1}, 6},
+        {"cpu avx10-2\nvucomxsh xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x2E, 0xC1}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 128/256 位寄存器形式与掩码广播 */
+    asm_ok("cpu avx10-2\nvaddbf16 xmm0, xmm1, xmm2\n", (const unsigned char[]){0x62, 0xF5, 0x75, 0x08, 0x58, 0xC2}, 6);
+    asm_ok("cpu avx10-2\nvaddbf16 ymm0, ymm1, ymm2\n", (const unsigned char[]){0x62, 0xF5, 0x75, 0x28, 0x58, 0xC2}, 6);
+    asm_ok("cpu avx10-2\nvminmaxps xmm0, xmm1, xmm2, 1\n", (const unsigned char[]){0x62, 0xF3, 0x75, 0x08, 0x52, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxps ymm0, ymm1, ymm2, 1\n", (const unsigned char[]){0x62, 0xF3, 0x75, 0x28, 0x52, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxps zmm0{k1}{z}, zmm1, [rax]{1to16}, 1\n", (const unsigned char[]){0x62, 0xF3, 0x75, 0xD9, 0x52, 0x00, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvcomisbf16 xmm0, [rax]\n", (const unsigned char[]){0x62, 0xF5, 0x7D, 0x08, 0x2F, 0x00}, 6);
+    /* 16 位广播/标量的 disp8 按 SDM 用 T2（NASM 3.02 此处用 4 字节刻度，BUG-042） */
+    asm_ok("cpu avx10-2\nvaddbf16 zmm0, zmm1, [rax+0x40]{1to32}\n", (const unsigned char[]){0x62, 0xF5, 0x75, 0x58, 0x58, 0x40, 0x20}, 7);
+    asm_ok("cpu avx10-2\nvaddbf16 xmm0, xmm1, [rax+0x40]{1to8}\n", (const unsigned char[]){0x62, 0xF5, 0x75, 0x18, 0x58, 0x40, 0x20}, 7);
+    asm_ok("cpu avx10-2\nvcomisbf16 xmm0, [rax+0x02]\n", (const unsigned char[]){0x62, 0xF5, 0x7D, 0x08, 0x2F, 0x40, 0x01}, 7);
+    /* {sae} 正例：VMINMAX 与 VCOMX；打包 512 位、标量 LIG 均允许 */
+    asm_ok("cpu avx10-2\nvminmaxps zmm0, zmm1, zmm2, {sae}, 1\n", (const unsigned char[]){0x62, 0xF3, 0x75, 0x18, 0x52, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxpd zmm0, zmm1, zmm2, {sae}, 1\n", (const unsigned char[]){0x62, 0xF3, 0xF5, 0x18, 0x52, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxph zmm0, zmm1, zmm2, {sae}, 1\n", (const unsigned char[]){0x62, 0xF3, 0x74, 0x18, 0x52, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxss xmm0, xmm1, xmm2, {sae}, 1\n", (const unsigned char[]){0x62, 0xF3, 0x75, 0x18, 0x53, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxsd xmm0, xmm1, xmm2, {sae}, 1\n", (const unsigned char[]){0x62, 0xF3, 0xF5, 0x18, 0x53, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvminmaxsh xmm0, xmm1, xmm2, {sae}, 1\n", (const unsigned char[]){0x62, 0xF3, 0x74, 0x18, 0x53, 0xC2, 0x01}, 7);
+    asm_ok("cpu avx10-2\nvcomxss xmm0, xmm1, {sae}\n", (const unsigned char[]){0x62, 0xF1, 0x7E, 0x18, 0x2F, 0xC1}, 6);
+    asm_ok("cpu avx10-2\nvucomxss xmm0, xmm1, {sae}\n", (const unsigned char[]){0x62, 0xF1, 0x7E, 0x18, 0x2E, 0xC1}, 6);
+    asm_ok("cpu avx10-2\nvcomxsd xmm0, xmm1, {sae}\n", (const unsigned char[]){0x62, 0xF1, 0xFF, 0x18, 0x2F, 0xC1}, 6);
+    asm_ok("cpu avx10-2\nvucomxsd xmm0, xmm1, {sae}\n", (const unsigned char[]){0x62, 0xF1, 0xFF, 0x18, 0x2E, 0xC1}, 6);
+    asm_ok("cpu avx10-2\nvcomxsh xmm0, xmm1, {sae}\n", (const unsigned char[]){0x62, 0xF5, 0x7E, 0x18, 0x2F, 0xC1}, 6);
+    asm_ok("cpu avx10-2\nvucomxsh xmm0, xmm1, {sae}\n", (const unsigned char[]){0x62, 0xF5, 0x7E, 0x18, 0x2E, 0xC1}, 6);
+    /* 负例：BF16 不收 ER/SAE；VMINMAX 打包仅 512 位、内存源不可 SAE；VCOMX 无掩码/广播 */
+    asm_fail("cpu avx10-2\nvaddbf16 zmm0, zmm1, zmm2, {sae}\n");
+    asm_fail("cpu avx10-2\nvgetmantbf16 zmm0, zmm1, {sae}, 1\n");
+    asm_fail("cpu avx10-2\nvminmaxps xmm0, xmm1, xmm2, {sae}, 1\n");
+    asm_fail("cpu avx10-2\nvminmaxps zmm0, zmm1, [rax]{1to16}, {sae}, 1\n");
+    asm_fail("cpu avx10-2\nvcomxss xmm0, xmm1, {rn-sae}\n");
+    asm_fail("cpu avx10-2\nvcomxss xmm0{k1}, xmm1\n");
+    asm_fail("cpu avx10-2\nvcomxss xmm0, [rax]{1to4}\n");
+    asm_fail("cpu avx10-2\nvcomisbf16 xmm0{k1}, xmm1\n");
+    asm_fail("cpu avx10-2\nvaddbf16 zmm0, zmm1, [rax]{1to16}\n");
+    /* 门控：只在 avx10-2 下可用；avx10-1 / avx512bf16 / avx512fp16 / 型号预设都不够 */
+    asm_fail("cpu avx10-1\nvaddbf16 zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx10-1\nvminmaxps zmm0, zmm1, zmm2, 1\n");
+    asm_fail("cpu avx10-1\nvcomxss xmm0, xmm1\n");
+    asm_fail("cpu avx512bf16\nvaddbf16 zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx512fp16\nvminmaxph zmm0, zmm1, zmm2, 1\n");
+    asm_fail("cpu sapphirerapids\nvcomxss xmm0, xmm1\n");
+    asm_fail("cpu haswell\nvminmaxps zmm0, zmm1, zmm2, 1\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.69
+version: 0.70
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -462,6 +462,47 @@ ER/SAE 权限拒绝，不需要新增判据。
 `test_lang_disasm` 4429 → **4535**；审计两侧成功 1082 → **1090**、
 候选 196 → **188**、未定 599 不变。本批字节 iced-x86 1.22 可解码，
 抽查 12 条与 NASM 逐字节一致。
+
+### 2026-11-30：AVX10.2 浮点非转换（TC-195 / ADR-0138）
+
+AVX10.2 的浮点非转换族一次补齐，42 个助记符 / 76 个形式，全部复用
+`avx10-2`，`[isa]` 与类型词均不变：
+
+- **BF16（30 / 61）**：二元 `vadd/sub/mul/div/max/minbf16` 走
+  `NDS.66.M5:58/5C/59/5E/5F/5D`，`vminmaxbf16` 走
+  `NDS.F2.0F3A:52`；一元 `vsqrtbf16`（`66.M5:51`）、
+  `vgetexpbf16`（`NP.M6:42`）、`vrcpbf16`（`NP.M6:4C`）、
+  `vrsqrtbf16`（`NP.M6:4E`）；带 imm8 的 `vgetmantbf16`
+  （`F2.0F3A:26`）、`vreducebf16`（`F2.0F3A:56`）、
+  `vrndscalebf16`（`F2.0F3A:08`）；三源 `vscalefbf16`
+  （`NDS.NP.M6:2C`）；k 目的 `vcmpbf16`（`NDS.F2.0F3A:C2`）与
+  `vfpclassbf16`（`F2.0F3A:66`）；标量 `vcomisbf16`
+  （`LIG.NM.66.M5:2F`，`xmm,xmm/m16`）；12 条 BF16 FMA 走
+  `NDS.NP.M6:98/A8/B8`、`9A/AA/BA`、`9C/AC/BC`、`9E/AE/BE`。
+  全部允许 `{k}{z}` 与 `m16bcst` 广播（`T2`），**不接受 ER/SAE**。
+- **VMINMAX（6 / 9）**：`ps` 走 `NDS.SAE.66.0F3A:52`、`pd` 加
+  W1、`ph` 走 `NDS.SAE.NP.0F3A:52`，各带 `m32bcst`/`m64bcst`/
+  `m16bcst`（`T4`/`T8`/`T2`）；标量 `ss/sd/sh` 是
+  `NDS.[W.]LIG.SAE.{66,NP}.0F3A:53`。只收裸 `{sae}`，打包形式
+  由 `AS224` 限制在 512 位。
+- **VCOMX/VUCOMX（6 / 6）**：两操作数、`NM`（无掩码/广播）、
+  可带 `{sae}`；`ss`=`LIG.NM.SAE.F3.0F:2F/2E`、
+  `sd`=`W.LIG.NM.SAE.F2.0F:2F/2E`、
+  `sh`=`LIG.NM.SAE.F3.M5:2F/2E`，内存宽度 `T4`/`T8`/`T2`。
+- **disp8 判责**：NASM 3.02 对 AVX10.2 的 `m16`/`m16bcst` 仍按
+  4 字节刻度压缩（BUG-042，BUG-040 同源）。数据行统一写 `.T2`，
+  矩阵只登记零位移；单测显式断言 `T2` 字节（如
+  `vaddbf16 zmm0, zmm1, [rax+0x40]{1to32}` = `... 40 20`）。
+  `iced-x86` 1.22 对本批全部 `(bad)`，判据是 NASM 3.02 + SDM
+  元组规则，不拿 NASM 字节当标准。
+
+**结果**：形式 2919 → **2995**，助记符 1415 → **1457**（+42），
+类型词 87 与能力键 74 不变；生成器、编码器、反汇编器零改动。
+`nasm_syntax_matrix` 724 → **774 条**（754 条 NASM 通过、750 条
+`same`、0 条不符），`test_lang_asm` 10780 → **11006**、
+`test_lang_disasm` 4535 → **4854**；审计两侧成功 1090 → **1104**、
+候选 188 → **174**、未定 599 不变（BF16 算术原在未定的模板仍是
+两操作数写法，两侧都拒，故分类不动）。
 
 ### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 

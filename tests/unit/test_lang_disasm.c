@@ -869,6 +869,73 @@ static const DecCase DEC_CASES[] = {
         {64, "C4 E2 7C B0 00", "vcvtneoph2ps ymm0, [rax]", false},
         {64, "C4 E2 7A B1 00", "vbcstnebf162ps xmm0, word [rax]", false},
         {64, "C4 E2 7D B1 00", "vbcstnesh2ps ymm0, word [rax]", false},
+    /* TC-195 / ADR-0138：AVX10.2 浮点非转换（45 助记符代表 + 装饰符） */
+        {64, "62 F5 75 48 58 C2", "vaddbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 75 48 5C C2", "vsubbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 75 48 59 C2", "vmulbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 75 48 5E C2", "vdivbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 75 48 5F C2", "vmaxbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 75 48 5D C2", "vminbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F3 77 48 52 C2 01",
+         "vminmaxbf16 zmm0, zmm1, zmm2, 0x1", false},
+        {64, "62 F5 7D 48 51 C1", "vsqrtbf16 zmm0, zmm1", false},
+        {64, "62 F6 74 48 2C C2", "vscalefbf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 7C 48 42 C1", "vgetexpbf16 zmm0, zmm1", false},
+        {64, "62 F3 7F 48 26 C1 01",
+         "vgetmantbf16 zmm0, zmm1, 0x1", false},
+        {64, "62 F6 7C 48 4C C1", "vrcpbf16 zmm0, zmm1", false},
+        {64, "62 F6 7C 48 4E C1", "vrsqrtbf16 zmm0, zmm1", false},
+        {64, "62 F3 7F 48 56 C1 01",
+         "vreducebf16 zmm0, zmm1, 0x1", false},
+        {64, "62 F3 7F 48 08 C1 01",
+         "vrndscalebf16 zmm0, zmm1, 0x1", false},
+        {64, "62 F3 7F 48 66 C8 01",
+         "vfpclassbf16 k1, zmm0, 0x1", false},
+        {64, "62 F3 7F 48 C2 C9 00",
+         "vcmpbf16 k1, zmm0, zmm1, 0x0", false},
+        {64, "62 F5 7D 08 2F C1", "vcomisbf16 xmm0, xmm1", false},
+        {64, "62 F6 74 48 98 C2", "vfmadd132bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 A8 C2", "vfmadd213bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 B8 C2", "vfmadd231bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 9A C2", "vfmsub132bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 AA C2", "vfmsub213bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 BA C2", "vfmsub231bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 9C C2", "vfnmadd132bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 AC C2", "vfnmadd213bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 BC C2", "vfnmadd231bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 9E C2", "vfnmsub132bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 AE C2", "vfnmsub213bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F6 74 48 BE C2", "vfnmsub231bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F3 75 48 52 C2 01",
+         "vminmaxps zmm0, zmm1, zmm2, 0x1", false},
+        {64, "62 F3 F5 48 52 C2 01",
+         "vminmaxpd zmm0, zmm1, zmm2, 0x1", false},
+        {64, "62 F3 74 48 52 C2 01",
+         "vminmaxph zmm0, zmm1, zmm2, 0x1", false},
+        {64, "62 F3 75 08 53 C2 01",
+         "vminmaxss xmm0, xmm1, xmm2, 0x1", false},
+        {64, "62 F3 F5 08 53 C2 01",
+         "vminmaxsd xmm0, xmm1, xmm2, 0x1", false},
+        {64, "62 F3 74 08 53 C2 01",
+         "vminmaxsh xmm0, xmm1, xmm2, 0x1", false},
+        {64, "62 F1 7E 08 2F C1", "vcomxss xmm0, xmm1", false},
+        {64, "62 F1 7E 08 2E C1", "vucomxss xmm0, xmm1", false},
+        {64, "62 F1 FF 08 2F C1", "vcomxsd xmm0, xmm1", false},
+        {64, "62 F1 FF 08 2E C1", "vucomxsd xmm0, xmm1", false},
+        {64, "62 F5 7E 08 2F C1", "vcomxsh xmm0, xmm1", false},
+        {64, "62 F5 7E 08 2E C1", "vucomxsh xmm0, xmm1", false},
+        {64, "62 F5 75 D9 58 00",
+         "vaddbf16 zmm0{k1}{z}, zmm1, word [rax]{1to32}", false},
+        {64, "62 F5 75 58 58 40 20",
+         "vaddbf16 zmm0, zmm1, word [rax+0x40]{1to32}", false},
+        {64, "62 F3 7F 58 66 08 01",
+         "vfpclassbf16 k1, word [rax]{1to32}, 0x1", false},
+        {64, "62 F3 75 18 52 C2 01",
+         "vminmaxps zmm0{sae}, zmm1, zmm2, 0x1", false},
+        {64, "62 F3 74 18 53 C2 01",
+         "vminmaxsh xmm0{sae}, xmm1, xmm2, 0x1", false},
+        {64, "62 F1 7E 18 2F C1", "vcomxss xmm0{sae}, xmm1", false},
+        {64, "62 F5 7D 08 2F 00", "vcomisbf16 xmm0, word [rax]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1227,6 +1294,15 @@ static const RtCase RT_CASES[] = {
      "vcvtneoph2ps ymm0, [rax]\n"
      "vbcstnebf162ps xmm0, word [rax]\n"
      "vbcstnesh2ps ymm0, word [rax]\n"},
+    /* TC-195 / ADR-0138：AVX10.2 浮点非转换整段往返。 */
+    {64,
+     "vaddbf16 zmm0, zmm1, zmm2\n"
+     "vaddbf16 zmm0{k1}{z}, zmm1, word [rax]{1to32}\n"
+     "vminmaxps zmm0, zmm1, zmm2, 0x1\n"
+     "vminmaxsh xmm0{sae}, xmm1, xmm2, 0x1\n"
+     "vfpclassbf16 k1, zmm0, 0x1\n"
+     "vcomxsh xmm0, xmm1\n"
+     "vucomxsd xmm0{sae}, xmm1\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

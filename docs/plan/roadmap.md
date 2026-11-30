@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.123
+version: 0.124
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -710,8 +710,19 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `vbcstnebf16ps` 不登记。形式 2901 → **2919**、助记符 1407 →
   **1415**；审计两侧成功 1082 → **1090**、候选 196 → **188**、
   未定 599。本批字节 iced-x86 1.22 可解码，恢复 NASM + iced 双判据。
-  其余候选（AVX10.2 非转换专用项、x87 剩余族、TBM、XOP、
-  KeyLocker、`movrs`、`prefetchit0/1`、AMX 等）按族另开 ADR/TC。
+  第十八批 TC-195 / ADR-0138 补 **AVX10.2 浮点非转换**（42 个助记符 /
+  76 个形式）：BF16 算术与比较 30 条（含 `vminmaxbf16` 与 12 条 BF16
+  FMA）、`vminmaxps/pd/ph/ss/sd/sh` 6 条、`vcomxss/sd/sh` 与
+  `vucomxss/sd/sh` 6 条；全部复用 `avx10-2`，不新增能力键。BF16
+  收掩码与 `m16bcst` 广播但不收 ER/SAE；VMINMAX 只收裸 `{sae}`
+  （打包仅 512 位）；VCOMX 为 `NM.SAE` 两操作数。形式 2919 →
+  **2995**、助记符 1415 → **1457**；矩阵 724 → **774**（750 条
+  `same`）；审计两侧成功 1090 → **1104**、候选 188 → **174**、
+  未定 599。iced 1.22 对本批全部 `(bad)`，判据为 NASM 3.02 + SDM
+  元组规则；NASM 的 16 位 disp8 刻度缺陷另记 BUG-042。
+  其余候选（x87 剩余族、TBM、XOP、KeyLocker、`movrs`、
+  `prefetchit0/1`、AMX、AVX10.2 整数 VNNI/媒体与零扩展拷贝等）
+  按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

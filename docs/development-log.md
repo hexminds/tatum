@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.274
+version: 0.275
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10909,3 +10909,37 @@ Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284。
 `syntax-v0.1.md` 1.24→1.25、`design-insn-tables.md` 0.68→0.69、
 `plan/roadmap.md` 0.122→0.123、`development-status.md` 2.91→2.92、
 `development-log.md` 0.273→0.274、审计报告 0.4→0.5。
+## 2026-11-30 P20 第十八批：AVX10.2 浮点非转换（TC-195 / ADR-0138）
+
+用户确认「按方案开工」：42 个助记符 / 76 个形式，全部复用 `avx10-2`，
+不新增能力键、型号预设、类型词或诊断码。
+
+- **BF16（30 / 61）**：`vadd/sub/mul/div/max/minbf16`、
+  `vminmaxbf16`、`vsqrtbf16`、`vscalefbf16`、
+  `vgetexp/getmant/rcp/rsqrt/reduce/rndscalebf16`、`vfpclassbf16`、
+  `vcmpbf16`、`vcomisbf16` 与 12 条 BF16 FMA。收 `{k}{z}` 与
+  `m16bcst` 广播（`T2`），**不收 ER/SAE**；`vcomisbf16` 是
+  `LIG.NM.66.M5:2F`，`xmm,xmm/m16`。
+- **VMINMAX（6 / 9）**：`ps`/`pd`/`ph` 各寄存器 + 广播，标量
+  `ss`/`sd`/`sh` 各一条；只收裸 `{sae}`，打包形式仅 512 位可带
+  （`AS224`），广播不能与 `{sae}` 同用（`AS225`）。
+- **VCOMX/VUCOMX（6 / 6）**：`NM.SAE` 两操作数，`ss=F3`、
+  `sd=F2+W1`、`sh=F3+M5`；无掩码、无广播。
+- **判责**：NASM 3.02 对 AVX10.2 的 `m16`/`m16bcst` 仍按 4 字节
+  刻度压缩 disp8（BUG-042，BUG-040 同源），tatum 按 SDM 写 `.T2`；
+  矩阵只用零位移，单测显式断言 `T2` 字节。`iced-x86` 1.22 对本批
+  全部 `(bad)`，判据为 NASM 3.02 + SDM 元组规则。
+
+验证：红阶段 `test_lang_asm` 97 失败（10909 项）、
+`test_lang_disasm` 50 失败（4634 项）；绿阶段 **11006 / 4854** 全绿；
+`nasm_syntax_matrix` 774 条（754 条 NASM 通过、750 条 `same`、
+0 条不符）；`check_insn_tables.py` 2995 形式 / 1457 助记符 / 74 键；
+审计两侧成功 1104、候选 174、未定 599（`--check` 复现）；
+Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284；
+`check_docs.py` / `doc_version.py --check` / `gen_test_docs.py --check`
+全绿。
+
+版本变化：`ADR-0138` 0.2、`adr/README.md` 1.60→1.61、
+`syntax-v0.1.md` 1.25→1.26、`design-insn-tables.md` 0.69→0.70、
+`plan/roadmap.md` 0.123→0.124、`development-status.md` 2.92→2.93、
+`development-log.md` 0.274→0.275、审计报告 0.5→0.6。
