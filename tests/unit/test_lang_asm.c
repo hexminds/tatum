@@ -4097,6 +4097,122 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("vrsqrt14sd"));
         CHECK(!lang_is_mnemonic("vinsertf32x3"));
     }
+    /* TC-187 / ADR-0131：AVX-512 标量浮点补口。字节经 NASM 3.02 与
+     * iced-x86 核对；重点钉住标量 vgetmant 的 0F3A:27、ss/sd 的元素字节
+     * 元组 T4/T8、vfpclass 的 k 目的无 NDS，以及 BUG-037（vrcp28sd/
+     * vrsqrt28sd 的 sd 元组应为 T8）。 */
+    {
+        const unsigned char ss[] = {0x62, 0xF3, 0x75, 0x08, 0x55, 0xC2,
+                                    0x03};
+        asm_ok("vfixupimmss xmm0, xmm1, xmm2, 3\n", ss, sizeof ss);
+        const unsigned char ssm[] = {0x62, 0xF3, 0x75, 0x08, 0x55, 0x40,
+                                     0x01, 0x03};
+        asm_ok("vfixupimmss xmm0, xmm1, [rax+4], 3\n", ssm, sizeof ssm);
+        const unsigned char ssd[] = {0x62, 0xF3, 0x75, 0x08, 0x55, 0x40,
+                                     0x10, 0x03};
+        asm_ok("vfixupimmss xmm0, xmm1, [rax+0x40], 3\n", ssd, sizeof ssd);
+        const unsigned char ssmk[] = {0x62, 0xF3, 0x75, 0x8B, 0x55, 0xC2,
+                                      0x03};
+        asm_ok("vfixupimmss xmm0{k3}{z}, xmm1, xmm2, 3\n", ssmk,
+               sizeof ssmk);
+        const unsigned char sd[] = {0x62, 0xF3, 0xF5, 0x08, 0x55, 0x40,
+                                    0x01, 0x03};
+        asm_ok("vfixupimmsd xmm0, xmm1, [rax+8], 3\n", sd, sizeof sd);
+        const unsigned char sdd[] = {0x62, 0xF3, 0xF5, 0x08, 0x55, 0x40,
+                                     0x08, 0x03};
+        asm_ok("vfixupimmsd xmm0, xmm1, [rax+0x40], 3\n", sdd, sizeof sdd);
+        const unsigned char sdmk[] = {0x62, 0xF3, 0xF5, 0x8B, 0x55, 0xC2,
+                                      0x03};
+        asm_ok("vfixupimmsd xmm0{k3}{z}, xmm1, xmm2, 3\n", sdmk,
+               sizeof sdmk);
+    }
+    {
+        const unsigned char ss[] = {0x62, 0xF3, 0x7D, 0x08, 0x67, 0xCA,
+                                    0x03};
+        asm_ok("vfpclassss k1, xmm2, 3\n", ss, sizeof ss);
+        const unsigned char ssm[] = {0x62, 0xF3, 0x7D, 0x08, 0x67, 0x48,
+                                     0x01, 0x03};
+        asm_ok("vfpclassss k1, [rax+4], 3\n", ssm, sizeof ssm);
+        const unsigned char ssd[] = {0x62, 0xF3, 0x7D, 0x08, 0x67, 0x48,
+                                     0x10, 0x03};
+        asm_ok("vfpclassss k1, [rax+0x40], 3\n", ssd, sizeof ssd);
+        const unsigned char sd[] = {0x62, 0xF3, 0xFD, 0x08, 0x67, 0xCA,
+                                    0x03};
+        asm_ok("vfpclasssd k1, xmm2, 3\n", sd, sizeof sd);
+        const unsigned char sdd[] = {0x62, 0xF3, 0xFD, 0x08, 0x67, 0x48,
+                                     0x08, 0x03};
+        asm_ok("vfpclasssd k1, [rax+0x40], 3\n", sdd, sizeof sdd);
+        const unsigned char sdmk[] = {0x62, 0xF3, 0xFD, 0x09, 0x67, 0x50,
+                                      0x01, 0x03};
+        asm_ok("vfpclasssd k2{k1}, [rax+8], 3\n", sdmk, sizeof sdmk);
+    }
+    {
+        const unsigned char ss[] = {0x62, 0xF3, 0x75, 0x08, 0x27, 0xC2,
+                                    0x03};
+        asm_ok("vgetmantss xmm0, xmm1, xmm2, 3\n", ss, sizeof ss);
+        const unsigned char ssm[] = {0x62, 0xF3, 0x75, 0x08, 0x27, 0x40,
+                                     0x01, 0x03};
+        asm_ok("vgetmantss xmm0, xmm1, [rax+4], 3\n", ssm, sizeof ssm);
+        const unsigned char ssd[] = {0x62, 0xF3, 0x75, 0x08, 0x27, 0x40,
+                                     0x10, 0x03};
+        asm_ok("vgetmantss xmm0, xmm1, [rax+0x40], 3\n", ssd, sizeof ssd);
+        const unsigned char sd[] = {0x62, 0xF3, 0xF5, 0x08, 0x27, 0x40,
+                                    0x01, 0x03};
+        asm_ok("vgetmantsd xmm0, xmm1, [rax+8], 3\n", sd, sizeof sd);
+        const unsigned char sdd[] = {0x62, 0xF3, 0xF5, 0x08, 0x27, 0x40,
+                                     0x08, 0x03};
+        asm_ok("vgetmantsd xmm0, xmm1, [rax+0x40], 3\n", sdd, sizeof sdd);
+        const unsigned char sdmk[] = {0x62, 0xF3, 0xF5, 0x8B, 0x27, 0x40,
+                                      0x01, 0x03};
+        asm_ok("vgetmantsd xmm0{k3}{z}, xmm1, [rax+8], 3\n", sdmk,
+               sizeof sdmk);
+    }
+    {
+        const unsigned char hi1[] = {0x62, 0xA3, 0x75, 0x00, 0x55, 0xC2,
+                                     0x03};
+        asm_ok("vfixupimmss xmm16, xmm17, xmm18, 3\n", hi1, sizeof hi1);
+        const unsigned char hi2[] = {0x62, 0xB3, 0x7D, 0x08, 0x67, 0xCA,
+                                     0x03};
+        asm_ok("vfpclassss k1, xmm18, 3\n", hi2, sizeof hi2);
+        const unsigned char hi3[] = {0x62, 0xA3, 0xF5, 0x00, 0x27, 0xC2,
+                                     0x03};
+        asm_ok("vgetmantsd xmm16, xmm17, xmm18, 3\n", hi3, sizeof hi3);
+    }
+    {
+        /* BUG-037：sd 标量的 disp8 比例是 8（T8），不是 4（T4）。 */
+        const unsigned char rs[] = {0x62, 0xF2, 0xF5, 0x08, 0xCB, 0x40,
+                                    0x01};
+        asm_ok("cpu avx512er\nvrcp28sd xmm0, xmm1, [rax+8]\n", rs,
+               sizeof rs);
+        const unsigned char rd[] = {0x62, 0xF2, 0xF5, 0x08, 0xCB, 0x40,
+                                    0x08};
+        asm_ok("cpu avx512er\nvrcp28sd xmm0, xmm1, [rax+0x40]\n", rd,
+               sizeof rd);
+        const unsigned char qs[] = {0x62, 0xF2, 0xF5, 0x08, 0xCD, 0x40,
+                                    0x01};
+        asm_ok("cpu avx512er\nvrsqrt28sd xmm0, xmm1, [rax+8]\n", qs,
+               sizeof qs);
+        const unsigned char qd[] = {0x62, 0xF2, 0xF5, 0x08, 0xCD, 0x40,
+                                    0x08};
+        asm_ok("cpu avx512er\nvrsqrt28sd xmm0, xmm1, [rax+0x40]\n", qd,
+               sizeof qd);
+    }
+    {
+        /* 失败路径与助记符登记。 */
+        asm_fail_msg("bits 64\nvfixupimmss xmm0, xmm1, xmm2\n",
+                     "expects 4 operands");
+        asm_fail("bits 64\nvfixupimmss xmm0, xmm1, qword [rax], 3\n");
+        asm_fail("bits 64\nvgetmantss zmm0, zmm1, zmm2, 3\n");
+        asm_fail("bits 64\nvfpclassss xmm0, xmm1, 3\n");
+        asm_fail_msg("bits 64\nvfpclasssd k1, xmm2\n", "expects 3 operands");
+        asm_fail_msg("cpu haswell\nvfixupimmss xmm0, xmm1, xmm2, 3\n",
+                     "AVX-512F");
+        asm_fail_msg("cpu avx512f\nvfpclassss k1, xmm2, 3\n", "AVX-512DQ");
+        CHECK(lang_is_mnemonic("VFIXUPIMMSS"));
+        CHECK(lang_is_mnemonic("vfpclasssd"));
+        CHECK(lang_is_mnemonic("vgetmantss"));
+        CHECK(!lang_is_mnemonic("vgetmantsx"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

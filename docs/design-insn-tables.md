@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -266,6 +266,32 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-30：AVX-512 标量浮点补口（TC-187 / ADR-0131）
+
+三组打包族的标量对应形式，共 6 个助记符、6 行：`vfixupimmss/sd`、
+`vfpclassss/sd`、`vgetmantss/sd`；同批修正 BUG-037。
+
+**① 标量 `vgetmant` 的操作码是 `27`**：打包 `vgetmantps/pd` 用
+`0F3A:26`，标量 `vgetmantss/sd` 用 `0F3A:27`。照抄打包行会编出另一种
+指令，NASM 与 iced 双向都不认。
+
+**② 元组按元素字节**：`ss` 用 `T4`（`[rax+4]`→`01`、`[rax+64]`→`10`），
+`sd` 用 `T8`（`[rax+8]`→`01`、`[rax+64]`→`08`），全部 `LIG`。
+探测中发现既有 `vrcp28sd`/`vrsqrt28sd` 两行误写 `T4` 的 BUG-037
+（tatum 发 `02`/`10`，NASM 为 `01`/`08`），本批改为 `T8`。
+
+**③ `vfpclass` 没有 `NDS`**：目的为 `k`，操作数是「k、源、imm8」三个；
+fixupimm/getmant 是「目的、源 1、源 2/内存、imm8」四个，第二源进 vvvv。
+
+**④ W 位按元素宽度分族**：`ss` 为 W0、`sd` 为 W1；`vfpclass` 门控
+`avx512dq`，另两组 `avx512f`。
+
+**结果**：形式 2582 → **2588**，助记符 1290 → **1296**，类型词仍 86，
+生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 391 → **414 条**
+（新增 23 条全 `same`），`test_lang_asm` 9497 → **9567**、
+`test_lang_disasm` 2319 → **2404**；审计计数不变（1019/259/599，
+模板未覆盖 `k` 目的与标量 imm8 形态，`--check` 逐字节复现）。
 
 ### 2026-11-30：AVX-512 浮点补口（TC-186 / ADR-0130）
 

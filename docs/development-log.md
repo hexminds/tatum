@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.266
+version: 0.267
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10630,3 +10630,32 @@ CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑
 版本变化：ADR README 1.52→1.53、`design-insn-tables.md` 0.61→0.62、
 `roadmap.md` 0.115→0.116、`development-status.md` 2.83→2.84、
 审计报告 1.0→1.1；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
+
+## 2026-11-30 P20 第十一批：AVX-512 标量浮点补口（TC-187 / ADR-0131）
+
+P20 补码第十一批，用户经选项卡片选定「vfixupimmss/sd 与标量浮点缺口」
+并确认方案（含 BUG-037）。三组打包 EVEX 族的标量对应形式此前全表零
+命中：`vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd`，共 6 个
+助记符、6 行。
+
+四处口径：① 标量 `vgetmant` 的操作码是 `0F3A:27`，不是打包的 `26`；
+② `ss` 是 W0 + `T4`、`sd` 是 W1 + `T8`，按元素字节压缩；③ 全部 `LIG`；
+④ `vfpclass` 无 `NDS`（`k`、源、imm8 三操作数），fixupimm/getmant 是
+四操作数。NASM 3.02 与 iced-x86 双向逐字节核对。探测同时发现 BUG-037：
+`vrcp28sd`/`vrsqrt28sd` 的元组误写 `T4`，tatum 对 `[rax+8]` 发 `02`、
+`[rax+64]` 发 `10`，NASM 为 `01`/`08`；本批改为 `T8` 并补回归。
+
+复用既有 `EVEX.LIG`、`NDS`、`/r`、`+ib`、`T4/T8` 与类型词，生成器、
+编码器、反汇编器零改动。指令表 1290→1296 助记符 / 2582→2588 形式、
+类型词仍 86、诊断码不变；`nasm_syntax_matrix` 391→414（新增 23 条全
+`same`）、`test_lang_asm` 9497→9567、`test_lang_disasm` 2319→2404。
+
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
+CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计 `--check`
+逐字节复现、计数保持 1019/259/599（模板未覆盖 `k` 目的与标量 imm8
+形态）；文档门禁 `check_docs.py`、`doc_version.py --check`、
+`gen_test_docs.py --check`。
+版本变化：ADR README 1.53→1.54、`design-insn-tables.md` 0.62→0.63、
+`roadmap.md` 0.116→0.117、`development-status.md` 2.84→2.85、
+`development-log.md` 0.266→0.267；审计报告不变（计数与正文一致）；
+`syntax-v0.1.md` 不变（无新增语法或扩展键）。

@@ -539,6 +539,25 @@ static const DecCase DEC_CASES[] = {
      "vrsqrt14ss xmm0, xmm1, dword [rax+0x20]", false},
     {64, "62 F2 F5 08 4F 40 08",
      "vrsqrt14sd xmm0, xmm1, qword [rax+0x40]", false},
+
+    /* --- TC-187 / ADR-0131：AVX-512 标量浮点补口与 BUG-037 --- */
+    {64, "62 F3 75 08 55 C2 03", "vfixupimmss xmm0, xmm1, xmm2, 0x3",
+     false},
+    {64, "62 F3 75 08 55 40 01 03",
+     "vfixupimmss xmm0, xmm1, dword [rax+0x4], 0x3", false},
+    {64, "62 F3 F5 08 55 40 08 03",
+     "vfixupimmsd xmm0, xmm1, qword [rax+0x40], 0x3", false},
+    {64, "62 F3 7D 08 67 CA 03", "vfpclassss k1, xmm2, 0x3", false},
+    {64, "62 F3 FD 08 67 48 08 03",
+     "vfpclasssd k1, qword [rax+0x40], 0x3", false},
+    {64, "62 F3 75 08 27 C2 03", "vgetmantss xmm0, xmm1, xmm2, 0x3",
+     false},
+    {64, "62 F3 F5 08 27 40 08 03",
+     "vgetmantsd xmm0, xmm1, qword [rax+0x40], 0x3", false},
+    {64, "62 F2 F5 08 CB 40 01", "vrcp28sd xmm0, xmm1, qword [rax+0x8]",
+     false},
+    {64, "62 F2 F5 08 CD 40 08",
+     "vrsqrt28sd xmm0, xmm1, qword [rax+0x40]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -737,6 +756,17 @@ static const RtCase RT_CASES[] = {
      "vrcp14sd xmm0, xmm1, [rax+8]\n"
      "vrsqrt14ss xmm0, xmm1, xmm2\n"
      "vrsqrt14sd xmm0, xmm1, [rax+8]\n"},
+    /* TC-187 / ADR-0131：标量浮点六行 + BUG-037 的 sd 元组（T8）往返。 */
+    {64,
+     "vfixupimmss xmm0, xmm1, xmm2, 3\n"
+     "vfixupimmss xmm0, xmm1, [rax+0x4], 3\n"
+     "vfixupimmsd xmm0, xmm1, [rax+0x8], 3\n"
+     "vfpclassss k1, xmm2, 3\n"
+     "vfpclasssd k1, [rax+0x40], 3\n"
+     "vgetmantss xmm0, xmm1, [rax+0x4], 3\n"
+     "vgetmantsd xmm0, xmm1, [rax+0x8], 3\n"
+     "vrcp28sd xmm0, xmm1, [rax+0x8]\n"
+     "vrsqrt28sd xmm0, xmm1, [rax+0x40]\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

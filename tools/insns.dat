@@ -2871,9 +2871,9 @@ vrsqrt28ps  zmm,m32bcst     EVEX.L2.SAE.66.0F38:CC/r.T4  avx512er
 vrsqrt28pd  zmm,zmm/m512    EVEX.W.L2.SAE.66.0F38:CC/r.TFV avx512er
 vrsqrt28pd  zmm,m64bcst     EVEX.W.L2.SAE.66.0F38:CC/r.T8  avx512er
 vrcp28ss    xmm,xmm,xmm/m32 EVEX.NDS.LIG.SAE.66.0F38:CB/r.T4 avx512er
-vrcp28sd    xmm,xmm,xmm/m64 EVEX.NDS.LIG.SAE.W.66.0F38:CB/r.T4 avx512er
+vrcp28sd    xmm,xmm,xmm/m64 EVEX.NDS.LIG.SAE.W.66.0F38:CB/r.T8 avx512er
 vrsqrt28ss  xmm,xmm,xmm/m32 EVEX.NDS.LIG.SAE.66.0F38:CD/r.T4 avx512er
-vrsqrt28sd  xmm,xmm,xmm/m64 EVEX.NDS.LIG.SAE.W.66.0F38:CD/r.T4 avx512er
+vrsqrt28sd  xmm,xmm,xmm/m64 EVEX.NDS.LIG.SAE.W.66.0F38:CD/r.T8 avx512er
 # PF（AVX512PF）：无目的寄存器的单操作数形式，ModRM.reg 是操作码
 # 扩展（/1 /2 取、/5 /6 散）；LL 恒为 512。变址宽度：dps 为 zmm
 # （16 个 dword）、dpd 为 ymm（8 个 dword）、qps/qpd 为 zmm（8 个
@@ -3270,3 +3270,15 @@ vrcp14ss    xmm,xmm,xmm/m32       EVEX.NDS.LIG.66.0F38:4D/r.T4   avx512f
 vrcp14sd    xmm,xmm,xmm/m64       EVEX.NDS.W.LIG.66.0F38:4D/r.T8 avx512f
 vrsqrt14ss  xmm,xmm,xmm/m32       EVEX.NDS.LIG.66.0F38:4F/r.T4   avx512f
 vrsqrt14sd  xmm,xmm,xmm/m64       EVEX.NDS.W.LIG.66.0F38:4F/r.T8 avx512f
+
+# ---------------- TC-187 / ADR-0131 AVX-512 标量浮点补口 ----------------
+# 三组打包族的标量对应形式：fixupimm/getmant 是 NDS 四操作数（xmm、源 1、
+# 源 2/m32|m64、imm8），vfpclass 无 NDS（k 目的三操作数）。全部 LIG，
+# 元组按元素字节（ss→T4、sd→T8）；标量 vgetmant 的操作码是 0F3A:27，
+# 不是打包的 26。门控：fixupimm/getmant 为 avx512f，vfpclass 为 avx512dq。
+vfixupimmss xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:55/r+ib.T4    avx512f
+vfixupimmsd xmm,xmm,xmm/m64,imm8 EVEX.NDS.W.LIG.66.0F3A:55/r+ib.T8  avx512f
+vfpclassss  k,xmm/m32,imm8       EVEX.LIG.66.0F3A:67/r+ib.T4        avx512dq
+vfpclasssd  k,xmm/m64,imm8       EVEX.W.LIG.66.0F3A:67/r+ib.T8      avx512dq
+vgetmantss  xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:27/r+ib.T4    avx512f
+vgetmantsd  xmm,xmm,xmm/m64,imm8 EVEX.NDS.W.LIG.66.0F3A:27/r+ib.T8  avx512f

@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.116
+version: 0.117
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -649,6 +649,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器/编码器/
   反汇编器零改动；审计候选 272 → 259（7 个抽取助记符不在模板覆盖内，
   另见 ADR-0130 §3）。
+  第十一批 TC-187 / ADR-0131 补三组打包族的标量对应形式（6 个助记符 /
+  6 行：`vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd`）：标量
+  `vgetmant` 的操作码是 `0F3A:27`（不是打包的 `26`），`ss`/`sd` 用
+  W0/W1 与元素字节 `T4/T8`，`vfpclass` 无 `NDS`（`k` 目的三操作数）；
+  同批修 BUG-037（`vrcp28sd`/`vrsqrt28sd` 的 sd 元组 `T4`→`T8`）。
+  生成器/编码器/反汇编器零改动；审计计数不变（模板未覆盖 `k` 目的与
+  标量 imm8 形态）。
   其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、`movrs`、
   `prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64

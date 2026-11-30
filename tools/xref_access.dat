@@ -1047,3 +1047,9 @@ vrcp14ss             - - r
 vrcp14sd             - - r
 vrsqrt14ss           - - r
 vrsqrt14sd           - - r
+vfixupimmss          - - r -
+vfixupimmsd          - - r -
+vfpclassss           - r -
+vfpclasssd           - r -
+vgetmantss           - - r -
+vgetmantsd           - - r -
