@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.48
+version: 1.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -188,6 +188,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0124 | 系统新指令小族（TC-172，**2026-11-30T15:20:00+08:00 用户选定本族**）：补 `rdpid` r32/r64、`cldemote m`、`movdiri` m32/r32 与 m64/r64、`ptwrite` r32/r64、`senduipi r64`、`umwait r32`、`tpause r32`、`lkgs` r32/r16/m16 共 13 行数据，全部传统前缀（kind 1），复用 `/s`、`W`、`F2`/`F3`/`66` 与既有类型词；新增 7 个 CPUID 粒度扩展键（`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`），`[isa]` 达 **64/64**，下一批新增键前须先扩容掩码；`umonitor`/`movdir64b`/`enqcmd(s)` 因需要「操作数即地址」的 `0x67` 发射与寄存器宽度↔地址尺寸配对，留待下一批 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
 | ADR-0126 | 操作数即地址的三条指令（TC-174，**2026-11-30 用户选定本族**）：补 `umonitor` r16/r32/r64、`movdir64b`/`enqcmd`/`enqcmds` 各 r16/r32/r64 + `m512` 共 12 行；传统 SSE 编码规格新增 `A16/A32/A64` 地址尺寸限定符（复用 `InsnForm.ia`，合法 kind 扩到 1/5），类型词表新增 `m512`（`F_MEM_ONLY｜F_NOSHARE`，64 字节）；汇编器校验目的寄存器宽度与内存地址寄存器同宽（新 `AS258`），纯寄存器形式按 `ia` 补 `0x67`；反汇编 `render_kind1()` 用 `ia == adsz` 选行；新增第 65 个扩展键 `enqcmd`；不跟随 NASM 的 16 位 `[bx]`→`[edi]` 与 32 位 ENQCMD 拒绝两处缺陷 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `src/lang_disasm.c` / `src/diag_codes.def` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
 | ADR-0125 | CpuFeat 能力掩码扩容到 128 位（TC-173，**2026-11-30 用户指令「先做 CpuFeat 掩码扩容」**）：`CpuFeat` 从 `uint64_t` 改为两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127），生成头新增 `cpu_feat_bit`/`cpu_feat_zero`/`cpu_feat_is_zero`/`cpu_feat_eq`/`cpu_feat_contains`，`CPU_FEAT_*` 宏改为 `cpu_feat_bit(N)`；两张生成表的 `feat` 字段由 Python 输出显式 `{{lo, hi}}` 字面量，`gen_cpu_tables.py` 上限 64→128；不新增指令与真实键，现有位序、指令字节与诊断文案不变 | Accepted | `tools/gen_cpu_tables.py` / `tools/gen_insn_tables.py` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `tests/check_insn_tables.py` / `tests/unit/test_lang_asm.c` |
+| ADR-0127 | 变更级别术语入表（**2026-11-30 用户指令「为术语表补全变更级别说明并创建 ADR」**）：在 `02-glossary.md` §3 增加「变更级别（L0–L3）」条目，每级一句范围并指向 `process/change-control.md` §1；不复制完整分级表、不新增或调整级别、不改 AGENTS 速查与验证矩阵 | Accepted | `docs/02-glossary.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

@@ -1,10 +1,10 @@
 ---
 title: 术语表
 doc_id: GLOSSARY
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -52,6 +52,7 @@ source_of_truth: true
 | **首匹配** | 从上到下选择第一个相容的形式，行序因此具有语义。 | 「优先级匹配」 |
 | **受控文档** | 带 frontmatter 的文档集：`AGENTS.md` 与 `docs/**`（除 `superpowers/`）。 | 「规范文档」 |
 | **单一事实源** | 某类事实的唯一权威出处，其它文档只能引用不能复述。 | 「主文档」 |
+| **变更级别**（change level / `L0`–`L3`） | 按变更对契约与验证的影响划分的四级：`L0` 不改变契约的措辞/格式/补测试；`L1` 不改契约的内部实现与数据行；`L2` 语言可见行为、公共 API/CLI 或生成物契约变化；`L3` `AGENTS.md` 红线、架构不变量、项目定位与文档框架变化。判定与 ADR 要求见 `process/change-control.md` §1，判断不清按高一级。 | 「优先级」「风险等级」 |
 
 ## 4. 使用规则
 
