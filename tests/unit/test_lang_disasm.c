@@ -545,6 +545,22 @@ static const RtCase RT_CASES[] = {
      "fbstp tword [rax]\n"
      "ficom word [rax]\n"
      "ficomp dword [rax]\n"},
+    /* TC-171 / ADR-0123：VEX 遗留移动与 MXCSR 状态族（VEX.128）整段往返。 */
+    {64,
+     "vmovhlps xmm0, xmm1, xmm2\n"
+     "vmovlhps xmm3, xmm4, xmm5\n"
+     "vmovhpd xmm6, xmm7, [eax]\n"
+     "vmovhpd [eax], xmm0\n"
+     "vmovhps xmm1, xmm2, [eax]\n"
+     "vmovhps [eax], xmm3\n"
+     "vmovlpd xmm4, xmm5, [eax]\n"
+     "vmovlpd [eax], xmm6\n"
+     "vmovlps xmm7, xmm0, [eax]\n"
+     "vmovlps [eax], xmm1\n"
+     "vmovntdqa xmm2, [eax]\n"
+     "vmaskmovdqu xmm3, xmm4\n"
+     "vldmxcsr [eax]\n"
+     "vstmxcsr [eax]\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

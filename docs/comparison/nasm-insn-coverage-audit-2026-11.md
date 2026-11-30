@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 955 |
-| 候选缺口 | 323 |
+| 两侧都成功（非缺口） | 965 |
+| 候选缺口 | 313 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -262,19 +262,10 @@ source_of_truth: false
 | `vinserti32x8 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti32x8' |
 | `vinserti64x2 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti64x2' |
 | `vinserti64x4 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti64x4' |
-| `vldmxcsr [eax]` | 2:1: error[AS121]: unsupported instruction 'vldmxcsr' |
-| `vmaskmovdqu xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaskmovdqu' |
 | `vmaxph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaxph' |
 | `vmaxsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaxsh' |
 | `vmovd xmm0, xmm1` | 2:13: error[AS105]: operand 2 of 'vmovd' must be a 32-bit general register or a memory operand |
 | `vmovdqu8 xmm0, xmm1` | 2:16: error[AS103]: operand 2 of 'vmovdqu8' must be a memory operand |
-| `vmovhlps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmovhlps' |
-| `vmovhpd xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vmovhpd' |
-| `vmovhps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vmovhps' |
-| `vmovlhps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmovlhps' |
-| `vmovlpd xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vmovlpd' |
-| `vmovlps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vmovlps' |
-| `vmovntdqa xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vmovntdqa' |
 | `vmovw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmovw' |
 | `vpalignr zmm0, [eax], 1` | 2:10: error[AS108]: operand 1 of 'vpalignr' must be a xmm register |
 | `vpandnq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpandnq' |
@@ -345,7 +336,6 @@ source_of_truth: false
 | `vrsqrtbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrtbf16' |
 | `vsha512msg2 ymm0, ymm1` | 2:1: error[AS121]: unsupported instruction 'vsha512msg2' |
 | `vsqrtbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vsqrtbf16' |
-| `vstmxcsr [eax]` | 2:1: error[AS121]: unsupported instruction 'vstmxcsr' |
 | `vucomxsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vucomxsd' |
 | `vucomxsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vucomxsh' |
 | `vucomxss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vucomxss' |
@@ -958,7 +948,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 955 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 965 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

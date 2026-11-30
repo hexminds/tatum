@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.108
+version: 0.109
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -617,6 +617,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `insns.dat`/生成器/反汇编零改动；第五批 TC-170 / ADR-0122 补 x87 的
   `fstcw`/`ficom`/`ficomp`/`fbld`/`fbstp`（7 行 + 新类型词 `m80`），
   并修 WAIT 的 `0x9B` 排在 `0x67` 之后的前缀序缺陷（BUG-032）。
+  第六批 TC-171 / ADR-0123 补 VEX 遗留移动与 MXCSR 状态族
+  （`vmovhlps`/`vmovlhps`/`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps`/
+  `vmovntdqa`/`vmaskmovdqu`/`vldmxcsr`/`vstmxcsr`，14 行数据，全部
+  VEX.128、门控 `avx`；两操作数缩写沿用 `--syntax nasm` 的省略中位规则）。
   其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、MOVDIRI 等）
   按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64

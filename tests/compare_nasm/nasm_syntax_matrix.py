@@ -343,6 +343,27 @@ CASES = [
     ('x87-ficom-w', 'bits 64\nficom word [eax]\n'),
     ('x87-ficom-d', 'bits 64\nficom dword [eax]\n'),
     ('x87-ficomp-d', 'bits 64\nficomp dword [eax]\n'),
+
+    # TC-171 / ADR-0123：VEX 遗留移动与 MXCSR 状态族（VEX.128）。
+    # 后四条是 NASM 的省略中位缩写（展开为「目的兼作中位源」）。
+    ('vex-movhlps', 'bits 64\nvmovhlps xmm0, xmm1, xmm2\n'),
+    ('vex-movlhps', 'bits 64\nvmovlhps xmm0, xmm1, xmm2\n'),
+    ('vex-movhpd-load', 'bits 64\nvmovhpd xmm0, xmm1, [eax]\n'),
+    ('vex-movhpd-store', 'bits 64\nvmovhpd [eax], xmm0\n'),
+    ('vex-movhps-load', 'bits 64\nvmovhps xmm0, xmm1, [eax]\n'),
+    ('vex-movhps-store', 'bits 64\nvmovhps [eax], xmm0\n'),
+    ('vex-movlpd-load', 'bits 64\nvmovlpd xmm0, xmm1, [eax]\n'),
+    ('vex-movlpd-store', 'bits 64\nvmovlpd [eax], xmm0\n'),
+    ('vex-movlps-load', 'bits 64\nvmovlps xmm0, xmm1, [eax]\n'),
+    ('vex-movlps-store', 'bits 64\nvmovlps [eax], xmm0\n'),
+    ('vex-movntdqa', 'bits 64\nvmovntdqa xmm0, [eax]\n'),
+    ('vex-maskmovdqu', 'bits 64\nvmaskmovdqu xmm0, xmm1\n'),
+    ('vex-ldmxcsr', 'bits 64\nvldmxcsr [eax]\n'),
+    ('vex-stmxcsr', 'bits 64\nvstmxcsr [eax]\n'),
+    ('vex-movhlps-2', 'bits 64\nvmovhlps xmm0, xmm1\n'),
+    ('vex-movlhps-2', 'bits 64\nvmovlhps xmm0, xmm1\n'),
+    ('vex-movhpd-2', 'bits 64\nvmovhpd xmm0, [eax]\n'),
+    ('vex-movlps-2', 'bits 64\nvmovlps xmm0, [eax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

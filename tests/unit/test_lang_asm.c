@@ -3567,6 +3567,113 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("FBSTP"));
         CHECK(!lang_is_mnemonic("fstcww"));
     }
+    /* TC-171 / ADR-0123：VEX 遗留移动与 MXCSR 状态族（VEX.128）。
+     * 三操作数的半/低 64 位移动走 NDS（中位源进 vvvv），存储形式走 /s。 */
+    {
+        const unsigned char w[] = {0xC5, 0xF0, 0x12, 0xC2};
+        asm_ok("vmovhlps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF0, 0x16, 0xC2};
+        asm_ok("vmovlhps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF1, 0x16, 0x00};
+        asm_ok("vmovhpd xmm0, xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF9, 0x17, 0x00};
+        asm_ok("vmovhpd [rax], xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF0, 0x16, 0x00};
+        asm_ok("vmovhps xmm0, xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF8, 0x17, 0x00};
+        asm_ok("vmovhps [rax], xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF1, 0x12, 0x00};
+        asm_ok("vmovlpd xmm0, xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF9, 0x13, 0x00};
+        asm_ok("vmovlpd [rax], xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF0, 0x12, 0x00};
+        asm_ok("vmovlps xmm0, xmm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF8, 0x13, 0x00};
+        asm_ok("vmovlps [rax], xmm0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x79, 0x2A, 0x00};
+        asm_ok("vmovntdqa xmm0, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF9, 0xF7, 0xC1};
+        asm_ok("vmaskmovdqu xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF8, 0xAE, 0x10};
+        asm_ok("vldmxcsr [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF8, 0xAE, 0x18};
+        asm_ok("vstmxcsr [rax]\n", w, sizeof w);
+    }
+    {
+        /* 地址尺寸前缀在 VEX 之前（与 NASM 一致）。 */
+        const unsigned char w[] = {0x67, 0xC5, 0xF1, 0x16, 0x00};
+        asm_ok("vmovhpd xmm0, xmm1, [eax]\n", w, sizeof w);
+        const unsigned char w2[] = {0x67, 0xC5, 0xF8, 0xAE, 0x10};
+        asm_ok("vldmxcsr [eax]\n", w2, sizeof w2);
+        const unsigned char w3[] = {0x67, 0xC5, 0xF8, 0xAE, 0x18};
+        asm_ok("vstmxcsr [eax]\n", w3, sizeof w3);
+    }
+    {
+        /* 省略中位（两操作数）取目的为源，只在 `--syntax nasm` 下成立
+         * （ADR-0074 D3）；tatum 方言按操作数个数拒绝。寄存器与内存
+         * 两种第二操作数都要覆盖：内存形式展开后 vvvv 取目的。 */
+        const unsigned char w[] = {0xC5, 0xF8, 0x12, 0xC1};
+        const unsigned char w2[] = {0xC5, 0xF8, 0x16, 0xC1};
+        const unsigned char w3[] = {0xC5, 0xF9, 0x16, 0x00};
+        const unsigned char w4[] = {0xC5, 0xF8, 0x16, 0x00};
+        const unsigned char w5[] = {0xC5, 0xF9, 0x12, 0x00};
+        const unsigned char w6[] = {0xC5, 0xF8, 0x12, 0x00};
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("vmovhlps xmm0, xmm1\n", &aopt, w, sizeof w);
+        asm_ok_opt("vmovlhps xmm0, xmm1\n", &aopt, w2, sizeof w2);
+        asm_ok_opt("vmovhpd xmm0, [rax]\n", &aopt, w3, sizeof w3);
+        asm_ok_opt("vmovhps xmm0, [rax]\n", &aopt, w4, sizeof w4);
+        asm_ok_opt("vmovlpd xmm0, [rax]\n", &aopt, w5, sizeof w5);
+        asm_ok_opt("vmovlps xmm0, [rax]\n", &aopt, w6, sizeof w6);
+        asm_fail("vmovhlps xmm0, xmm1\n");
+        asm_fail("vmovlhps xmm0, xmm1\n");
+        asm_fail("vmovhpd xmm0, [rax]\n");
+        asm_fail("vmovhps xmm0, [rax]\n");
+        asm_fail("vmovlpd xmm0, [rax]\n");
+        asm_fail("vmovlps xmm0, [rax]\n");
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF1, 0x16, 0x00};
+        asm_ok("vmovhpd xmm0, xmm1, qword [rax]\n", w, sizeof w);
+    }
+    {
+        /* 负例：第三位必须是寄存器 / 只接受两操作数 / 8086 无 AVX。 */
+        asm_fail("vmovhlps xmm0, xmm1, [rax]\n");
+        asm_fail("vmaskmovdqu xmm0, xmm1, xmm2\n");
+        asm_fail("vmovntdqa xmm0, xmm1\n");
+        asm_fail("cpu 8086\nvldmxcsr [rax]\n");
+        CHECK(lang_is_mnemonic("vmovhlps"));
+        CHECK(lang_is_mnemonic("VSTMXCSR"));
+        CHECK(!lang_is_mnemonic("vmovhlpss"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

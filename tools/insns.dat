@@ -710,6 +710,25 @@ vmovq       xmm,xmm       EVEX.NM.W.F3.0F:7E/r.T4   avx512f
 vmovq       xmm,r64/m64   EVEX.NM.W.66.0F:6E/r.T8 avx512f
 vmovq       r64/m64,xmm   EVEX.NM.W.66.0F:7E/s.T8 avx512f
 
+# VEX 遗留移动与 MXCSR 状态（TC-171 / ADR-0123）：VEX.128 的半/低 64 位
+# 移动、非临时对齐载入、掩码移动与两条状态字指令。三操作数走 NDS
+# （中位源进 vvvv），存储形式走 /s；两操作数缩写由 --syntax nasm 的
+# 「省略中位取目的」规则展开，不在表里另立形式。
+vmovhlps    xmm,xmm,xmm   VEX.NDS.NP.0F:12/r      avx
+vmovlhps    xmm,xmm,xmm   VEX.NDS.NP.0F:16/r      avx
+vmovhpd     xmm,xmm,m64   VEX.NDS.66.0F:16/r      avx
+vmovhpd     m64,xmm       VEX.66.0F:17/s          avx
+vmovhps     xmm,xmm,m64   VEX.NDS.NP.0F:16/r      avx
+vmovhps     m64,xmm       VEX.NP.0F:17/s          avx
+vmovlpd     xmm,xmm,m64   VEX.NDS.66.0F:12/r      avx
+vmovlpd     m64,xmm       VEX.66.0F:13/s          avx
+vmovlps     xmm,xmm,m64   VEX.NDS.NP.0F:12/r      avx
+vmovlps     m64,xmm       VEX.NP.0F:13/s          avx
+vmovntdqa   xmm,m128      VEX.66.0F38:2A/r        avx
+vmaskmovdqu xmm,xmm       VEX.66.0F:F7/r          avx
+vldmxcsr    m             VEX.NP.0F:AE/2           avx
+vstmxcsr    m             VEX.NP.0F:AE/3           avx
+
 vmovntps    mvx,vx        VEX.NP.0F:2B/s      avx
 vmovntps    mvzx,vzx      EVEX.NM.NP.0F:2B/s.TFV   avx512f
 vmovntpd    mvx,vx        VEX.66.0F:2B/s      avx

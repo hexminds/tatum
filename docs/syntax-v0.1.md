@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.17
+version: 1.18
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -1505,7 +1505,10 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `vmovupd`、`vmovdqa`/`vmovdqu`（xmm/ymm 与 xmm/ymm/m128/m256）、
   `vmovss`/`vmovsd`（两操作数装载/存储，或三操作数寄存器合并形式）、
   `vmovd`/`vmovq`（xmm 与 r32/r64/m32/m64 之间）、`vmovddup`/
-  `vmovsldup`/`vmovshdup`、`vmovntps`/`vmovntpd`/`vmovntdq`（仅存储）、
+  `vmovsldup`/`vmovshdup`、`vmovhlps`/`vmovlhps`（VEX.128 三操作数）、
+  `vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps`（三操作数载入与两操作数
+  存储）、`vmovntdqa`（仅内存源）、`vmaskmovdqu`、`vldmxcsr`/
+  `vstmxcsr`（`0F AE /2`、`/3`）、`vmovntps`/`vmovntpd`/`vmovntdq`（仅存储）、
   `vlddqu`（仅内存源）、`vaddps`/`vaddpd`/`vaddss`/`vaddsd` 等
   `vadd`/`vsub`/`vmul`/`vdiv`/`vmin`/`vmax` 的 `ps`/`pd`/`ss`/`sd`
   三操作数形式、`vandps`/`vandpd`/`vandnps`/`vandnpd`/`vorps`/`vorpd`/
@@ -1533,6 +1536,10 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `vmaskmovps`/`vmaskmovpd`（装载形式 `dst, mask, mem`，存储形式
   `mem, mask, src`）。128 位与 256 位形式分别使用 xmm 与 ymm；
   同一条指令内所有向量操作数宽度必须一致，标量形式只接受 xmm。
+  `vmovhlps` 一族、`vmovntdqa`/`vmaskmovdqu` 与 `vldmxcsr`/`vstmxcsr`
+  固定为 VEX.128；其中 `vmovhlps`/`vmovlhps`/`vmovhpd`/`vmovhps`/
+  `vmovlpd`/`vmovlps` 的三操作数形式在 `--syntax nasm` 下可省略中位，
+  取目的兼作中位源（ADR-0074 D3）。
 - AVX2（VEX 打包整数子集）：`vpadd*`/`vpsub*`（`b`/`w`/`d`/`q` 及
   饱和变体）、`vpand`/`vpandn`/`vpor`/`vpxor`、`vpcmpeq*`/`vpcmpgt*`、
   `vpmin*`/`vpmax*`（`ub`/`sw`/`sb`/`sd`/`uw`/`ud`）、`vpavg*`、

@@ -658,6 +658,7 @@ vinsertf128          - - r -
 vinsertf64x2         - - r -
 vinserti128          - - r -
 vlddqu               - r
+vldmxcsr             r
 vmaskmovpd           w - r
 vmaskmovps           w - r
 vmaxpd               - - r
@@ -681,6 +682,15 @@ vmovdqu16            w r
 vmovdqu32            w r
 vmovdqu64            w r
 vmovdqu8             w r
+vmovhpd:3            - - r
+vmovhpd:2            w -
+vmovhps:3            - - r
+vmovhps:2            w -
+vmovlpd:3            - - r
+vmovlpd:2            w -
+vmovlps:3            - - r
+vmovlps:2            w -
+vmovntdqa            - r
 vmovntdq             w -
 vmovntpd             w -
 vmovntps             w -
@@ -950,6 +960,7 @@ vsubpd               - - r
 vsubps               - - r
 vsubsd               - - r
 vsubss               - - r
+vstmxcsr             w
 vtestpd              - r
 vtestps              - r
 vucomisd             - r

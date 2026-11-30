@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.249
+version: 0.250
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10255,3 +10255,25 @@ x87 内存操作数有缺省宽度推断，属两侧有意偏离，不按缺口�
 `fstcw` 三条候选消失；`ficom [eax]` 按 ADR-0122 D6 保留（多宽度并存
 仍要求显式尺寸，不跟随 NASM 的 32 位缺省）。反汇编侧 `9B D9 38` 仍拆
 `fwait` + `fnstcw word [rax]`。
+
+### 2026-11-30 P20 第六批：VEX 遗留移动与 MXCSR 状态族（TC-171 / ADR-0123）
+
+从审计候选里挑 VEX 遗留族（10 个助记符）。探针确认缺的只是名字与数据行：
+`VMOVHLPS` 等都是规则 VEX.128 形式，既有机制（`NDS`/`vvvv`、`/s`、
+`L=0`、`NP`/`66`、`0F38`）无需扩展。审计模板用的是两操作数缩写
+（`vmovhlps xmm0, xmm1`），NASM 把它展开为「目的兼作中位源」
+（`C5 F8 12 C1`）；tatum 的 `--syntax nasm` 已有同一条展开规则
+（ADR-0074 D3），所以只登记三操作数形式即可，数据表不另立缩写。
+
+实现：`insns.dat` 14 行（`vmovhlps`/`vmovlhps` 三操作数 NDS；
+`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps` 载入 + 存储；`vmovntdqa
+xmm,m128`；`vmaskmovdqu xmm,xmm`；`vldmxcsr`/`vstmxcsr` 的 `0F AE /2`、
+`/3`），全部门控 `avx`；`xref_access.dat` 11 条键。`xmm`/`m64`/`m128`/`m`
+都是既有类型词，生成器与编码器零改动；指令表 **1229** 助记符 / **2496**
+形式，反汇编随唯一源自动获得解码。
+
+验证：矩阵 270→**288**（14 条全形式 + 4 条省略中位缩写，全部 same、
+不符 0）；`test_lang_asm` 9112→**9183**、`test_lang_disasm` 1688→**1734**
+（14 条整段往返）；审计报告刷新为两侧成功 **965** / 候选 **313** /
+未定 599，10 个 `vmov*`/`vldmxcsr`/`vstmxcsr` 候选消失，`--check`
+逐字节复现；双配置 CTest 各 284/284、构建零 warning。
