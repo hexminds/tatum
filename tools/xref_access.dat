@@ -1132,3 +1132,13 @@ vfmadd231sh          - - r
 vfmsub231sh          - - r
 vfnmadd231sh         - - r
 vfnmsub231sh         - - r
+vcvtsh2ss            - - r
+vcvtss2sh            - - r
+vcvtsh2sd            - - r
+vcvtsd2sh            - - r
+vcvtsh2si            - r
+vcvtsh2usi           - r
+vcvttsh2si           - r
+vcvttsh2usi          - r
+vcvtsi2sh            - - r
+vcvtusi2sh           - - r

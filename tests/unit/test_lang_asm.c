@@ -18015,6 +18015,100 @@ static void run_tests(void) {
     asm_fail("cpu zen4\nvfmadd132ph zmm0, zmm1, zmm2\n");
     asm_fail("cpu avx512fp16\nvfmadd132ph xmm0, xmm1, xmm2\n");
 
+    /* ---------------- TC-192 / ADR-0135：AVX512-FP16 标量转换 ----------------
+     * 期望字节来自 NASM 3.02 与 iced-x86 1.22 双重核对。浮点互转允许
+     * 掩码；整数目的/源带 NM，ER 只落在寄存器源。 */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[10];
+            int           n;
+        } cases[] = {
+        {"cpu sapphirerapids\nvcvtsh2ss xmm0, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x74, 0x08, 0x13, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtsh2ss xmm0{k1}, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x74, 0x09, 0x13, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtsh2ss xmm0, xmm1, xmm2, {sae}\n",
+         {0x62, 0xF6, 0x74, 0x18, 0x13, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtsh2ss xmm0, xmm1, word [rax]\n",
+         {0x62, 0xF6, 0x74, 0x08, 0x13, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtss2sh xmm0, xmm1, xmm2, {rn-sae}\n",
+         {0x62, 0xF5, 0x74, 0x18, 0x1D, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtss2sh xmm0, xmm1, dword [rax]\n",
+         {0x62, 0xF5, 0x74, 0x08, 0x1D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtss2sh xmm0, xmm1, dword [rax+4]\n",
+         {0x62, 0xF5, 0x74, 0x08, 0x1D, 0x40, 0x01}, 7},
+        {"cpu sapphirerapids\nvcvtsh2sd xmm0, xmm1, xmm2, {sae}\n",
+         {0x62, 0xF5, 0x76, 0x18, 0x5A, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtsh2sd xmm0, xmm1, word [rax]\n",
+         {0x62, 0xF5, 0x76, 0x08, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtsd2sh xmm0, xmm1, xmm2, {rn-sae}\n",
+         {0x62, 0xF5, 0xF7, 0x18, 0x5A, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtsd2sh xmm0, xmm1, qword [rax]\n",
+         {0x62, 0xF5, 0xF7, 0x08, 0x5A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtsh2si eax, xmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x2D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtsh2si eax, word [rax]\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x2D, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtsh2si rax, xmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0xFE, 0x18, 0x2D, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtsh2usi eax, xmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtsh2usi rax, xmm1, {rn-sae}\n",
+         {0x62, 0xF5, 0xFE, 0x18, 0x79, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttsh2si eax, xmm1, {sae}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x2C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttsh2si rax, xmm1, {sae}\n",
+         {0x62, 0xF5, 0xFE, 0x18, 0x2C, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttsh2usi eax, xmm1, {sae}\n",
+         {0x62, 0xF5, 0x7E, 0x18, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvttsh2usi rax, xmm1, {sae}\n",
+         {0x62, 0xF5, 0xFE, 0x18, 0x78, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtsi2sh xmm0, xmm1, eax\n",
+         {0x62, 0xF5, 0x76, 0x08, 0x2A, 0xC0}, 6},
+        {"cpu sapphirerapids\nvcvtsi2sh xmm0, xmm1, dword [rax]\n",
+         {0x62, 0xF5, 0x76, 0x08, 0x2A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtsi2sh xmm0, xmm1, rax, {rn-sae}\n",
+         {0x62, 0xF5, 0xF6, 0x18, 0x2A, 0xC0}, 6},
+        {"cpu sapphirerapids\nvcvtsi2sh xmm0, xmm1, qword [rax]\n",
+         {0x62, 0xF5, 0xF6, 0x08, 0x2A, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtusi2sh xmm0, xmm1, eax\n",
+         {0x62, 0xF5, 0x76, 0x08, 0x7B, 0xC0}, 6},
+        {"cpu sapphirerapids\nvcvtusi2sh xmm0, xmm1, dword [rax]\n",
+         {0x62, 0xF5, 0x76, 0x08, 0x7B, 0x00}, 6},
+        {"cpu sapphirerapids\nvcvtusi2sh xmm0, xmm1, rax, {rn-sae}\n",
+         {0x62, 0xF5, 0xF6, 0x18, 0x7B, 0xC0}, 6},
+        {"cpu sapphirerapids\nvcvtusi2sh xmm0, xmm1, qword [rax]\n",
+         {0x62, 0xF5, 0xF6, 0x08, 0x7B, 0x00}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 高位寄存器：EVEX.R' 置位后目的 xmm31 的编码。 */
+    {
+        const unsigned char h1[] = {0x62, 0x66, 0x74, 0x08, 0x13, 0xFA};
+        asm_ok("cpu sapphirerapids\nvcvtsh2ss xmm31, xmm1, xmm2\n", h1,
+               sizeof h1);
+    }
+    /* 门控：LIG 下只给 avx512fp16 即可，icelake/zen4 无该键。 */
+    asm_ok("cpu avx512fp16\nvcvtsh2ss xmm0, xmm1, xmm2\n",
+           (const unsigned char[]){0x62, 0xF6, 0x74, 0x08, 0x13, 0xC2}, 6);
+    asm_fail("cpu icelake\nvcvtsh2ss xmm0, xmm1, xmm2\n");
+    asm_fail("cpu zen4\nvcvtsh2si eax, xmm1\n");
+    /* 错误路径：SAE/ER 权限、NM 拒绝掩码、内存源拒绝舍入、宽度。 */
+    asm_fail("cpu sapphirerapids\nvcvtsh2ss xmm0, xmm1, xmm2, {rn-sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtss2sh xmm0, xmm1, xmm2, {sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtsh2si eax, xmm1, {sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvttsh2si eax, xmm1, {rn-sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtsh2si eax, xmm1{k1}\n");
+    asm_fail("cpu sapphirerapids\nvcvtsi2sh xmm0, xmm1, eax{k1}\n");
+    asm_fail("cpu sapphirerapids\n"
+             "vcvtsi2sh xmm0, xmm1, dword [rax], {rn-sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtsh2si eax, xmm1, word [rax]\n");
+    asm_fail("cpu sapphirerapids\nvcvtsh2ss xmm0, xmm1, dword [rax]\n");
+    asm_fail("cpu sapphirerapids\nvcvtsi2sh xmm0, xmm1, word [rax]\n");
+    asm_fail("cpu sapphirerapids\nvcvtsd2sh xmm0, xmm1, dword [rax]\n");
 
     lang_pool_free(g_pool);
     g_pool = NULL;

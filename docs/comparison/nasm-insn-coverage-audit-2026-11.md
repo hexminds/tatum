@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.1
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1028 |
-| 候选缺口 | 250 |
+| 两侧都成功（非缺口） | 1065 |
+| 候选缺口 | 213 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -151,7 +151,6 @@ source_of_truth: false
 | `vcomxss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcomxss' |
 | `vcvtbf162ibs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtbf162ibs' |
 | `vcvtbf162iubs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtbf162iubs' |
-| `vcvtdq2ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtdq2ph' |
 | `vcvthf82ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvthf82ph' |
 | `vcvtne2ps2bf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtne2ps2bf16' |
 | `vcvtneebf162ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vcvtneebf162ps' |
@@ -159,21 +158,12 @@ source_of_truth: false
 | `vcvtneobf162ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vcvtneobf162ps' |
 | `vcvtneoph2ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vcvtneoph2ps' |
 | `vcvtneps2bf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtneps2bf16' |
-| `vcvtpd2ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtpd2ph' |
 | `vcvtph2bf8 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2bf8' |
 | `vcvtph2bf8s xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2bf8s' |
-| `vcvtph2dq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2dq' |
 | `vcvtph2hf8 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2hf8' |
 | `vcvtph2hf8s xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2hf8s' |
 | `vcvtph2ibs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2ibs' |
 | `vcvtph2iubs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2iubs' |
-| `vcvtph2pd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2pd' |
-| `vcvtph2psx xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2psx' |
-| `vcvtph2qq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2qq' |
-| `vcvtph2udq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2udq' |
-| `vcvtph2uqq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2uqq' |
-| `vcvtph2uw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2uw' |
-| `vcvtph2w xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtph2w' |
 | `vcvtps2ibs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtps2ibs' |
 | `vcvtps2iubs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtps2iubs' |
 | `vcvtps2udq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtps2udq' |
@@ -199,35 +189,8 @@ source_of_truth: false
 | `vcvttss2sis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2sis' |
 | `vcvttss2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2usis' |
 | `vfcmulcsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfcmulcsh' |
-| `vfmadd132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd132ph' |
-| `vfmadd132sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd132sh' |
-| `vfmadd213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd213ph' |
-| `vfmadd213sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd213sh' |
-| `vfmadd231ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd231ph' |
-| `vfmadd231sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd231sh' |
-| `vfmaddsub132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmaddsub132ph' |
-| `vfmaddsub213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmaddsub213ph' |
-| `vfmaddsub231ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmaddsub231ph' |
-| `vfmsub132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsub132ph' |
-| `vfmsub132sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsub132sh' |
-| `vfmsub213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsub213ph' |
-| `vfmsub213sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsub213sh' |
-| `vfmsub231ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsub231ph' |
-| `vfmsub231sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsub231sh' |
-| `vfmsubadd132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsubadd132ph' |
-| `vfmsubadd213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsubadd213ph' |
-| `vfmsubadd231ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmsubadd231ph' |
 | `vfmulcph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmulcph' |
 | `vfmulcsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmulcsh' |
-| `vfnmadd132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmadd132ph' |
-| `vfnmadd132sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmadd132sh' |
-| `vfnmadd213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmadd213ph' |
-| `vfnmadd213sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmadd213sh' |
-| `vfnmadd231ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmadd231ph' |
-| `vfnmadd231sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmadd231sh' |
-| `vfnmsub132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmsub132ph' |
-| `vfnmsub213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmsub213ph' |
-| `vfnmsub231ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfnmsub231ph' |
 | `vfrczpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczpd' |
 | `vfrczps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczps' |
 | `vfrczsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczsd' |
@@ -885,7 +848,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1028 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1065 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

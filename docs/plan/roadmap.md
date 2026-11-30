@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.119
+version: 0.121
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -674,8 +674,25 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `ER` 与裸 `SAE` 分开）与 `vdpbf16ps`（`0F38`+F3，含 `m32bcst`）；
   同批记 BUG-040（NASM 3.02 把 FP16 标量/16 位广播按 4 字节元组算 disp8）。
   审计两侧成功 1023 → 1028、候选 255 → **250**。
-  其余候选（FP16 转换/FMA、AVX10.2 专用、x87 剩余族、TBM、KeyLocker、
-  `movrs`、`prefetchit0/1`、AMX 等）按族另开 ADR/TC。
+  第十四批 TC-190/TC-191 / ADR-0134 补 **AVX512-FP16 向量转换与 FMA**
+  （52 个助记符 / 180 个形式）：22 个转换按 A–E 五种宽度形状各展开
+  3 条非广播 + 3 条广播，元组按内存一侧取，广播用 `BC2/4/8/16/32`
+  区分；30 个 FMA 用 6 个 `$group` 压成 48 个形式（map 6、66、W0，
+  `ph` 带 `m16bcst`/`T2` 广播与 `ER`，`sh` 为 `LIG`/`m16`）；生成器
+  只新增 `BC32`，编码器/反汇编器零改动；同批记 BUG-041（NASM 3.02
+  的 5 条 128 位广播、`vcvtuqq2ph` 全部广播与两条无符号 ER 缺口）。
+  形式 2623 → **2803**、助记符 1319 → **1371**；审计候选 250 → **213**
+  （两侧成功 1028 → 1065，未定 599 不变：模板只覆盖 37 个新形式）。
+  第十五批 TC-192 / ADR-0135 补 **AVX512-FP16 标量转换**（10 个助记符 /
+  20 个形式）：四个浮点互转 `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/
+  `vcvtsd2sh` 为 `NDS` 三操作数（map 6 NP / map 5 NP、F3、F2，W1 仅
+  `vcvtsd2sh`），六个整数互转 `vcvtsh2si/usi`、`vcvttsh2si/usi`、
+  `vcvtsi2sh`/`vcvtusi2sh` 写 `NM`，整数源再按 `m32!`/`m64!` 与
+  `r32`/`r64` 拆行；全部 `EVEX.LIG`，W 位选 32/64 位；不新增类型词、
+  CPUID 键与诊断码。形式 2803 → **2823**、助记符 1371 → **1381**；
+  审计 1065/213/599 不变（模板未覆盖三操作数与 GPR 目的形态）。
+  其余候选（BF16/NE-CONVERT、AVX10.2 专用、x87 剩余族、
+  TBM、KeyLocker、`movrs`、`prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

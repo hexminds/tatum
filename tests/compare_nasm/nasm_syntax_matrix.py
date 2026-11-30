@@ -809,6 +809,27 @@ CASES = [
     ('avx10-vfnmadd231sh-mem', 'bits 64\nvfnmadd231sh xmm0, xmm1, word [rax]\n'),
     ('avx10-vfnmsub231sh-reg', 'bits 64\nvfnmsub231sh xmm0, xmm1, xmm2, {rn-sae}\n'),
     ('avx10-vfnmsub231sh-mem', 'bits 64\nvfnmsub231sh xmm0, xmm1, word [rax]\n'),
+    # TC-192 / ADR-0135：AVX512-FP16 标量转换（10 助记符 / 20 形式）。
+    ('avx10-vcvtsh2ss', 'bits 64\nvcvtsh2ss xmm0, xmm1, xmm2\n'),
+    ('avx10-vcvtsh2ss-sae', 'bits 64\nvcvtsh2ss xmm0, xmm1, xmm2, {sae}\n'),
+    ('avx10-vcvtsh2ss-mem', 'bits 64\nvcvtsh2ss xmm0, xmm1, word [rax]\n'),
+    ('avx10-vcvtss2sh', 'bits 64\nvcvtss2sh xmm0, xmm1, xmm2, {rn-sae}\n'),
+    ('avx10-vcvtss2sh-mem', 'bits 64\nvcvtss2sh xmm0, xmm1, dword [rax]\n'),
+    ('avx10-vcvtsh2sd', 'bits 64\nvcvtsh2sd xmm0, xmm1, xmm2, {sae}\n'),
+    ('avx10-vcvtsd2sh', 'bits 64\nvcvtsd2sh xmm0, xmm1, xmm2, {rn-sae}\n'),
+    ('avx10-vcvtsh2si', 'bits 64\nvcvtsh2si eax, xmm1, {rn-sae}\n'),
+    ('avx10-vcvtsh2si-r64', 'bits 64\nvcvtsh2si rax, xmm1, {rn-sae}\n'),
+    ('avx10-vcvtsh2usi', 'bits 64\nvcvtsh2usi rax, xmm1, {rn-sae}\n'),
+    ('avx10-vcvttsh2si', 'bits 64\nvcvttsh2si eax, xmm1, {sae}\n'),
+    ('avx10-vcvttsh2usi', 'bits 64\nvcvttsh2usi rax, xmm1, {sae}\n'),
+    ('avx10-vcvtsi2sh-r32', 'bits 64\nvcvtsi2sh xmm0, xmm1, eax\n'),
+    ('avx10-vcvtsi2sh-r64', 'bits 64\nvcvtsi2sh xmm0, xmm1, rax, {rn-sae}\n'),
+    ('avx10-vcvtsi2sh-m32', 'bits 64\nvcvtsi2sh xmm0, xmm1, dword [rax]\n'),
+    ('avx10-vcvtsi2sh-m64', 'bits 64\nvcvtsi2sh xmm0, xmm1, qword [rax]\n'),
+    ('avx10-vcvtusi2sh-r32', 'bits 64\nvcvtusi2sh xmm0, xmm1, eax\n'),
+    ('avx10-vcvtusi2sh-r64', 'bits 64\nvcvtusi2sh xmm0, xmm1, rax, {rn-sae}\n'),
+    ('avx10-vcvtusi2sh-m32', 'bits 64\nvcvtusi2sh xmm0, xmm1, dword [rax]\n'),
+    ('avx10-vcvtusi2sh-m64', 'bits 64\nvcvtusi2sh xmm0, xmm1, qword [rax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

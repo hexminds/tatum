@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.65
+version: 0.67
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -312,6 +312,89 @@ AVX512-FP16）。128/256 位形式仍由既有 `avx512vl` 逻辑门控，标量 
 的 `diff`），`test_lang_asm` 9652 → **9746**、`test_lang_disasm` 2513 →
 **2769**；审计两侧成功 1023 → **1028**、候选 255 → **250**、「未定」599
 不变（其余 FP16 转换/FMA 尚在候选或模板未覆盖区）。
+
+### 2026-11-30：AVX512-FP16 向量转换与 FMA（TC-190/TC-191 / ADR-0134）
+
+在 map 5/6 地基上补两族共 52 个助记符 / 180 个形式：22 个向量转换
+（`vcvtph2psx`、`vcvtph2pd`、`vcvtph2dq/udq/qq/uqq/w/uw`、
+`vcvttph2*` 六条、`vcvtps2phx`、`vcvtpd2ph`、`vcvtdq2ph/udq2ph/
+qq2ph/uqq2ph`、`vcvtw2ph/uw2ph`）与 30 个 FMA（`vfmadd/vfmsub/
+vfnmadd/vfnmsub` 的 `ph/sh`、`vfmaddsub/vfmsubadd` 的 `ph`）。
+同批记 BUG-041（NASM 3.02 的 FP16 转换表缺口）。
+
+**① 转换按五种宽度形状展开**。加宽族的源是目的宽度的 1/2（A：
+`xmm←m64`、`ymm←m128`、`zmm←m256`）或 1/4（B：`xmm←m32`、`ymm←m64`、
+`zmm←m128`）；同宽族 C 目的/源同宽；收窄族目的为源的 1/2（D）或
+1/4（E）。每种形状固定 3 条非广播行 + 3 条广播行，不能用 `vzx`
+一行覆盖——`vzx` 只表达同宽。
+
+**② 元组按内存一侧的实际宽度取**。A：`T8/T16/T32`，B：`T4/T8/T16`，
+C：`T16/T32/T64`，D/E 的源为全宽：`T16/T32/T64`。收窄转换的内存
+在源侧，不能套用 F16C `vcvtps2ph` 的「按窄目的取元组」。
+
+**③ 广播数量是匹配条件**。同一助记符的 L0/L1/L2 广播行只差
+`{1toN}`：A 为 `BC4/BC8/BC16`，B 为 `BC2/BC4/BC8`，C 为
+`BC8/BC16/BC32`，D 为 `BC4/BC8/BC16`（`m32bcst`），E 为
+`BC2/BC4/BC8`（`m64bcst`）。本批把 `BCST_FLAGS` 扩到 `BC32`，
+服务 512 位 `m16bcst` 的 `{1to32}`；运行时字段是整数，匹配算法不变。
+
+**④ ER 与 SAE 分工**。舍入转换（`vcvtph2dq` 等）与 `vcvt*2ph` 用
+`ER`，截断转换 `vcvttph2*` 与精确转换 `vcvtph2psx`/`vcvtph2pd` 用
+裸 `SAE`；两者都只在 512 位形式、且要求寄存器源。L0/L1 行不带
+装饰符。
+
+**⑤ 收窄转换的源码可达性限制**。tatum 的指令宽度前缀只到 `tword`；
+D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式（如
+`vcvtqq2ph xmm, [rax]`）无法用宽度词唯一选中，只能由反汇编与
+带 `BC` 的广播行触达。汇编测试因此覆盖目的宽度或广播数量能唯一
+确定的形式；这与既有 `vcvtpd2ps xmm, ymm/m256` 的先例一致。
+
+**⑥ FMA 是 map 6 + 66 + W0**。操作码与 ps/pd 的 FMA3 相同
+（`98/9A/9C/9E/96/97` 等），打包 `ph` 用 `vzx` 覆盖三宽度并带
+`m16bcst`/`T2` 广播与 `ER`；标量 `sh` 为 `LIG` + `m16` + `ER`；
+`addsub/subadd` 没有标量。6 个 `$group` + 9 条模板展开 48 个形式。
+
+**⑦ NASM 的转换表缺口（BUG-041）**。NASM 3.02 拒绝 5 条 128 位
+`m16bcst` 广播（`vcvtph2pd/ph2qq/ph2uqq/vcvttph2qq/vcvttph2uqq`）、
+`vcvtuqq2ph` 的全部广播，以及 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位
+`{rn-sae}`。tatum 按 SDM/iced 编码，矩阵把这 10 条排除出 `same`，
+由单测按 iced 字节逐条断言。
+
+**结果**：形式 2623 → **2803**，助记符 1319 → **1371**，类型词 87
+不变，能力键 71 不变；生成器只增 `BC32`，编码器/反汇编器零改动。
+`nasm_syntax_matrix` 471 → **652 条**（新增 85 条转换 `same` + 96 条
+FMA `same`，10 条 NASM 缺口不入矩阵），`test_lang_asm` 9746 →
+**10284**、`test_lang_disasm` 2769 → **4013**。
+
+### 2026-11-30：AVX512-FP16 标量转换（TC-192 / ADR-0135）
+
+在 map 5/6 上补齐 FP16 的 10 个标量转换助记符 / 20 个形式，全部
+`EVEX.LIG`（无宽度位，也不要求 `avx512vl`），W 位只区分 32/64 位整数。
+
+**① 四个浮点互转是 `NDS` 三操作数**。`vcvtsh2ss`（`M6:13`，NP）、
+`vcvtss2sh`（`M5:1D`，NP）、`vcvtsh2sd`（`F3.M5:5A`）与
+`vcvtsd2sh`（`F2.M5:5A`，W1）的第二个 `xmm` 源进 `vvvv`，数据行必须
+写 `NDS`；漏写会把 `vvvv` 置成保留值 `1111`，字节差在 `P1` 的 bit3。
+内存源宽度分别是 `m16`/`m32`/`m16`/`m64`，元组 `T2`/`T4`/`T2`/`T8`。
+
+**② 精确/截断转换用裸 `SAE`，舍入转换用 `ER`**。`vcvtsh2ss`、
+`vcvtsh2sd`、`vcvttsh2si/usi` 不接受舍入模式，只收 `{sae}`；
+`vcvtss2sh`、`vcvtsd2sh`、`vcvtsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh`
+收 `{rn,rd,ru,rz}-sae`。两类都要求寄存器源，内存源带装饰符由既有的
+ER/SAE 权限拒绝，不需要新增判据。
+
+**③ 整数目的/源带 `NM`，源侧按 `m32!`/`m64!` 与 `r32`/`r64` 拆行**。
+`vcvtsh2si/usi` 与 `vcvttsh2si/usi` 的目的为 GPR，形式没有掩码位，
+写 `NM` 让 `{k1}` 被拒；元组 `T2`（`xmm/m16` 的源）。`vcvtsi2sh`/
+`vcvtusi2sh` 的内存形式写 `m32!`/`m64!` 并带 `T4`/`T8`，寄存器形式
+不写元组，这样 `ER` 只落在寄存器行——与既有 `vcvtsi2ss` 先例同形。
+
+**结果**：形式 2803 → **2823**，助记符 1371 → **1381**，类型词 87、
+能力键 71 不变；编码器/反汇编器/生成器零改动。
+`nasm_syntax_matrix` 652 → **672 条**（20 条 `same`，0 条 `diff`），
+`test_lang_asm` 10284 → **10370**、`test_lang_disasm` 4013 → **4191**；
+审计两侧成功 1065、候选 213、「未定」599 不变（固定模板未覆盖
+三操作数与 GPR 目的形态，`--check` 逐字节复现）。
 
 ### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 

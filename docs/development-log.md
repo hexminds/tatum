@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.270
+version: 0.272
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10765,3 +10765,75 @@ Debug/Release CTest 各 284/284。
 `plan/roadmap.md` 0.118→0.119、`development-status.md` 2.87→2.88、
 `development-log.md` 0.269→0.270。
 
+## 2026-11-30 P20 第十四批：AVX512-FP16 向量转换与 FMA（TC-190/TC-191 / ADR-0134）
+
+用户在选项卡片上确认「两张卡」方案：TC-190 向量转换、TC-191 FMA；
+标量转换本轮不做。两族共 52 个助记符 / 180 个形式，编码地基（map 5/6、
+`m16bcst`、`avx512fp16`）已在 TC-189 就位，本轮零编码器/反汇编器改动。
+
+- **TC-190 转换**：22 个助记符按 A–E 五种宽度形状展开，每个形状
+  3 条非广播 + 3 条广播行。A/B/C 为加宽或同宽（源 1/2、1/4、全宽），
+  D/E 为收窄（目的 1/2、1/4）。元组按内存一侧实际宽度取：A
+  `T8/T16/T32`、B `T4/T8/T16`、C/D/E `T16/T32/T64`；广播用
+  `BC2/BC4/BC8/BC16/BC32` 区分数量（`BC32` 为 512 位 `m16bcst`
+  新增，生成器 `BCST_FLAGS` 扩一项）。`vcvtph2psx`/`vcvtph2pd` 用
+  裸 `SAE`，`vcvttph2*` 用 `SAE`，其余舍入转换与 `vcvt*2ph` 用 `ER`；
+  均只在 512 位寄存器源成立。
+- **TC-191 FMA**：30 个助记符用 6 个 `$group`（`132/213/231` × `ph/sh`）
+  + 9 条模板展开 48 个形式。map 6 + 66 + W0，操作码与 FMA3 相同；
+  打包 `ph` 用 `vzx` 三宽度 + `m16bcst`/`T2` 广播 + `ER`，标量 `sh`
+  为 `LIG` + `m16` + `ER`；`addsub/subadd` 无标量。
+- **源码可达性**：D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式
+  无法用宽度词唯一选中（tatum 宽度前缀只到 `tword`），只由反汇编与
+  带 `BC` 的广播行触达；汇编测试覆盖目的宽度或广播数量能唯一确定
+  的形式，与既有 `vcvtpd2ps xmm, ymm/m256` 的先例一致。
+- **BUG-041**：NASM 3.02 拒绝 5 条 128 位 `m16bcst` 广播
+  （`vcvtph2pd/ph2qq/ph2uqq/vcvttph2qq/vcvttph2uqq`）、`vcvtuqq2ph`
+  的全部广播、以及 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`
+  （共 10 条）。tatum 按 SDM/iced 编码；矩阵把这 10 条排除出 `same`，
+  由单测按 iced 字节逐条断言。
+
+验证：形式 2623→2803、助记符 1319→1371、类型词 87、能力键 71；
+`nasm_syntax_matrix` 471→652（85 条转换 + 96 条 FMA 全部 `same`，
+10 条 NASM 缺口不入矩阵）；`test_lang_asm` 9746→10284、
+`test_lang_disasm` 2769→4013；审计两侧成功 1028→1065、候选
+250→213、未定 599（`--check` 复现）；Debug/Release CTest 各 284/284。
+
+版本变化：`ADR-0134` 0.1→0.2、`adr/README.md` 1.56→1.57、
+`design-insn-tables.md` 0.65→0.66、`reference/sources.md` 0.6→0.7、
+`plan/roadmap.md` 0.119→0.120、`development-status.md` 2.88→2.89、
+`development-log.md` 0.270→0.271。`syntax-v0.1.md` 未改（本批不新增
+扩展键、语法或宽度词）。
+
+
+## 2026-11-30 P20 第十五批：AVX512-FP16 标量转换（TC-192 / ADR-0135）
+
+- **修改内容**：补 10 个助记符 / 20 个形式——四个浮点互转
+  `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/`vcvtsd2sh` 与六个整数互转
+  `vcvtsh2si/usi`、`vcvttsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh`。
+- **浮点互转是 `NDS` 三操作数**：`vcvtsh2ss` 为 map 6 + NP
+  （`13`），`vcvtss2sh` 为 map 5 + NP（`1D`），`vcvtsh2sd` 为
+  `F3.M5:5A`，`vcvtsd2sh` 为 `F2.M5.W:5A`；第二源进 `vvvv`，
+  数据行漏写 `NDS` 会差在 P1 的 bit3。内存源 `m16/m32/m16/m64`，
+  元组 `T2/T4/T2/T8`；精确/截断转换收裸 `{sae}`，舍入转换收
+  `{rn-sae}`。
+- **整数互转目的为 GPR**：`vcvtsh2si/usi`、`vcvttsh2si/usi`
+  （`F3.M5:2D/79/2C/78`）写 `NM` 拒绝掩码，W0/W1 选 `r32`/`r64`，
+  源 `xmm/m16`、元组 `T2`；`ER` 与 `SAE` 按是否截断分。
+- **整数源拆行**：`vcvtsi2sh`/`vcvtusi2sh`（`NDS.F3.M5:2A/7B`）
+  按 `m32!`/`m64!` 与 `r32`/`r64` 各两行，内存行带 `T4`/`T8`、
+  寄存器行不带元组，使 ER 只落在寄存器行；复用 `vcvtsi2ss` 先例。
+- 全部 `EVEX.LIG`，不新增类型词、CPUID 键与诊断码；生成器、编码器、
+  反汇编器零改动。
+
+验证：形式 2803→2823、助记符 1371→1381、类型词 87、能力键 71；
+`nasm_syntax_matrix` 652→672（20 条 `same`，不符 0）；
+`test_lang_asm` 10284→10370、`test_lang_disasm` 4013→4191；
+审计两侧成功 1065、候选 213、未定 599（模板未覆盖三操作数与 GPR
+目的形态，`--check` 复现）；Debug/Release CTest 各 284/284。
+
+版本变化：`ADR-0135` 0.2→0.3、`adr/README.md` 1.57→1.58、
+`design-insn-tables.md` 0.66→0.67、`plan/roadmap.md` 0.120→0.121、
+`development-status.md` 2.89→2.90、`development-log.md` 0.271→0.272、
+审计报告 0.2→0.3。`syntax-v0.1.md` 未改（本批不新增语法、扩展键或
+类型词）。
