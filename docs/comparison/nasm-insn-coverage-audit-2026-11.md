@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.0
+version: 1.1
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1006 |
-| 候选缺口 | 272 |
+| 两侧都成功（非缺口） | 1019 |
+| 候选缺口 | 259 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -206,8 +206,6 @@ source_of_truth: false
 | `vcvttss2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2usis' |
 | `vdpbf16ps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vdpbf16ps' |
 | `vfcmulcsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfcmulcsh' |
-| `vfixupimmpd zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vfixupimmpd' |
-| `vfixupimmps zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vfixupimmps' |
 | `vfmadd132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd132ph' |
 | `vfmadd132sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd132sh' |
 | `vfmadd213ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd213ph' |
@@ -243,13 +241,6 @@ source_of_truth: false
 | `vfrczss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczss' |
 | `vgetexpbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vgetexpbf16' |
 | `vgetmantbf16 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vgetmantbf16' |
-| `vinsertf32x4 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinsertf32x4' |
-| `vinsertf32x8 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinsertf32x8' |
-| `vinsertf64x4 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinsertf64x4' |
-| `vinserti32x4 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti32x4' |
-| `vinserti32x8 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti32x8' |
-| `vinserti64x2 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti64x2' |
-| `vinserti64x4 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vinserti64x4' |
 | `vmaxph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaxph' |
 | `vmaxsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaxsh' |
 | `vmovd xmm0, xmm1` | 2:13: error[AS105]: operand 2 of 'vmovd' must be a 32-bit general register or a memory operand |
@@ -284,14 +275,10 @@ source_of_truth: false
 | `vpshlq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlq' |
 | `vpshlw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlw' |
 | `vpsraq xmm0, xmm1` | 2:14: error[AS096]: instruction requires an 8-bit immediate operand |
-| `vrcp14sd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcp14sd' |
-| `vrcp14ss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcp14ss' |
 | `vrcpbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcpbf16' |
 | `vreducebf16 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vreducebf16' |
 | `vrndscalebf16 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vrndscalebf16' |
 | `vrndscaleph zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vrndscaleph' |
-| `vrsqrt14sd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrt14sd' |
-| `vrsqrt14ss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrt14ss' |
 | `vrsqrtbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrsqrtbf16' |
 | `vsha512msg2 ymm0, ymm1` | 2:1: error[AS121]: unsupported instruction 'vsha512msg2' |
 | `vsqrtbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vsqrtbf16' |
@@ -907,7 +894,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1006 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1019 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

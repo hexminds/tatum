@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.265
+version: 0.266
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10597,3 +10597,36 @@ CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑
 版本变化：ADR README 1.51→1.52、`syntax-v0.1.md` 1.21→1.22、
 `design-insn-tables.md` 0.60→0.61、`roadmap.md` 0.114→0.115、
 `development-status.md` 2.82→2.83、审计报告 0.9→1.0。
+
+### 2026-11-30 P20 第十批：AVX-512 浮点补口（TC-186 / ADR-0130）
+
+用户经选项卡片选定「AVX-512 浮点补口」并确认方案。审计候选里归并出
+四组缺口，共 20 个助记符 / 24 行：插入/抽取通道
+`vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与对应
+`vextract*`、修约 `vfixupimmps/pd`（各含全向量与广播两行）、标量
+`vrcp14ss/sd` 与 `vrsqrt14ss/sd`。既有的
+`vinsertf64x2`/`vextractf64x2`（L1/L2、T16）是编码模板；字节判据同样
+是 NASM 3.02 与 iced-x86 双基线。
+
+四处口径：① 128 位通道源是 `T16`（`[rax+16]`→`01`、
+`[rax+64]`→`04`），256 位通道源是 `T32`（`[rax+32]`→`01`、
+`[rax+64]`→`02`）；② W0=ps/f32/i32、W1=pd/f64/i64，漏写 `W` 会串族；
+③ `i64x2` 有 L1（ymm）与 L2（zmm）两档，其余新增插入/抽取是 EVEX.512
+独有，SDM 与 NASM 都没有 128/256 位载体；④ 广播只属打包
+`vfixupimm`（`m32bcst`→`T4`、`m64bcst`→`T8`），标量 rcp/rsqrt 按元素
+字节 `T4/T8`（与 `vaddss/sd` 同口径，不用 `T1`）。
+
+复用既有 `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器、
+编码器、反汇编器零改动；L1 行的 `avx512vl` 由既有门禁自动补。
+指令表 1270→1290 助记符 / 2558→2582 形式、类型词仍 86、诊断码不变；
+`nasm_syntax_matrix` 360→391（新增 31 条全 `same`）、
+`test_lang_asm` 9416→9497、`test_lang_disasm` 2150→2319。
+
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
+CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑
+两侧成功 1006→1019、候选 272→259（7 个抽取助记符不在模板覆盖内，
+仍留「未定」），`--check` 逐字节复现；文档门禁 `check_docs.py`、
+`doc_version.py --check`、`gen_test_docs.py --check`。
+版本变化：ADR README 1.52→1.53、`design-insn-tables.md` 0.61→0.62、
+`roadmap.md` 0.115→0.116、`development-status.md` 2.83→2.84、
+审计报告 1.0→1.1；`syntax-v0.1.md` 不变（无新增语法或扩展键）。

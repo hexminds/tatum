@@ -509,6 +509,36 @@ static const DecCase DEC_CASES[] = {
     {64, "62 F2 F5 08 73 C2", "vpshrdvq xmm0, xmm1, xmm2", false},
     {64, "62 F2 75 48 71 40 01", "vpshldvd zmm0, zmm1, [rax+0x40]", false},
 
+    /* --- TC-186 / ADR-0130：AVX-512 浮点补口 --- */
+    {64, "62 F3 75 48 18 C2 01", "vinsertf32x4 zmm0, zmm1, xmm2, 0x1",
+     false},
+    {64, "62 F3 75 48 18 40 01 01",
+     "vinsertf32x4 zmm0, zmm1, [rax+0x10], 0x1", false},
+    {64, "62 F3 75 48 1A 40 01 02",
+     "vinsertf32x8 zmm0, zmm1, [rax+0x20], 0x2", false},
+    {64, "62 F3 F5 48 1A C2 02", "vinsertf64x4 zmm0, zmm1, ymm2, 0x2",
+     false},
+    {64, "62 F3 F5 28 38 C2 01", "vinserti64x2 ymm0, ymm1, xmm2, 0x1",
+     false},
+    {64, "62 F3 7D 48 19 48 01 01", "vextractf32x4 [rax+0x10], zmm1, 0x1",
+     false},
+    {64, "62 F3 7D 48 1B 48 01 01", "vextractf32x8 [rax+0x20], zmm1, 0x1",
+     false},
+    {64, "62 F3 FD 28 39 C8 01", "vextracti64x2 xmm0, ymm1, 0x1", false},
+    {64, "62 F3 FD 48 3B 48 01 01", "vextracti64x4 [rax+0x20], zmm1, 0x1",
+     false},
+    {64, "62 F3 75 58 54 40 10 03",
+     "vfixupimmps zmm0, zmm1, dword [rax+0x40]{1to16}, 0x3", false},
+    {64, "62 F3 F5 58 54 40 08 03",
+     "vfixupimmpd zmm0, zmm1, qword [rax+0x40]{1to8}, 0x3", false},
+    {64, "62 F2 75 08 4D 40 01",
+     "vrcp14ss xmm0, xmm1, dword [rax+0x4]", false},
+    {64, "62 F2 F5 08 4D 40 01",
+     "vrcp14sd xmm0, xmm1, qword [rax+0x8]", false},
+    {64, "62 F2 75 08 4F 40 08",
+     "vrsqrt14ss xmm0, xmm1, dword [rax+0x20]", false},
+    {64, "62 F2 F5 08 4F 40 08",
+     "vrsqrt14sd xmm0, xmm1, qword [rax+0x40]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -679,6 +709,34 @@ static const RtCase RT_CASES[] = {
      "vpshrdvw xmm0, xmm1, xmm2\n"
      "vpshrdvd xmm0, xmm1, xmm2\n"
      "vpshrdvq xmm0, xmm1, xmm2\n"},
+    /* TC-186 / ADR-0130：AVX-512 浮点补口。插入/抽取的 L1/L2 载体、
+     * disp8×16/32、修约广播与标量元素压缩都要逐字节往返。 */
+    {64,
+     "vinsertf32x4 zmm0, zmm1, xmm2, 1\n"
+     "vinsertf32x4 zmm0, zmm1, [rax+0x10], 1\n"
+     "vinsertf32x8 zmm0, zmm1, [rax+0x20], 2\n"
+     "vinsertf64x4 zmm0, zmm1, ymm2, 2\n"
+     "vinserti32x4 zmm0, zmm1, xmm2, 3\n"
+     "vinserti32x8 zmm0, zmm1, ymm2, 3\n"
+     "vinserti64x2 ymm0, ymm1, xmm2, 1\n"
+     "vinserti64x2 zmm0, zmm1, [rax+0x10], 1\n"
+     "vinserti64x4 zmm0, zmm1, ymm2, 1\n"
+     "vextractf32x4 xmm0, zmm1, 1\n"
+     "vextractf32x4 [rax+0x10], zmm1, 1\n"
+     "vextractf32x8 ymm0, zmm1, 1\n"
+     "vextractf64x4 ymm0, zmm1, 1\n"
+     "vextracti32x4 xmm0, zmm1, 1\n"
+     "vextracti32x8 ymm0, zmm1, 1\n"
+     "vextracti64x2 xmm0, ymm1, 1\n"
+     "vextracti64x4 ymm0, zmm1, 1\n"
+     "vfixupimmps zmm0, zmm1, zmm2, 3\n"
+     "vfixupimmps zmm0, zmm1, [rax+0x40], 3\n"
+     "vfixupimmps zmm0, zmm1, [rax+0x40]{1to16}, 3\n"
+     "vfixupimmpd zmm0, zmm1, [rax+0x40]{1to8}, 3\n"
+     "vrcp14ss xmm0, xmm1, [rax+4]\n"
+     "vrcp14sd xmm0, xmm1, [rax+8]\n"
+     "vrsqrt14ss xmm0, xmm1, xmm2\n"
+     "vrsqrt14sd xmm0, xmm1, [rax+8]\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

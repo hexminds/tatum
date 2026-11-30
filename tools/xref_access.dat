@@ -1025,3 +1025,25 @@ vpshldvq             - - r
 vpshrdvw             - - r
 vpshrdvd             - - r
 vpshrdvq             - - r
+
+# ---------------- TC-186 / ADR-0130 AVX-512 浮点补口 ----------------
+vinsertf32x4         - - r -
+vinsertf32x8         - - r -
+vinsertf64x4         - - r -
+vinserti32x4         - - r -
+vinserti32x8         - - r -
+vinserti64x2         - - r -
+vinserti64x4         - - r -
+vextractf32x4        w - -
+vextractf32x8        w - -
+vextractf64x4        w - -
+vextracti32x4        w - -
+vextracti32x8        w - -
+vextracti64x2        w - -
+vextracti64x4        w - -
+vfixupimmps          - - r -
+vfixupimmpd          - - r -
+vrcp14ss             - - r
+vrcp14sd             - - r
+vrsqrt14ss           - - r
+vrsqrt14sd           - - r

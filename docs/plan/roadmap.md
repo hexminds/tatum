@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.115
+version: 0.116
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -641,6 +641,14 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `[isa]` 69）并挂到 `icelake`/`sapphirerapids`/`zen4`；`0F38 8D` 的 W
   位区分 `vpermb`/`vpermw`，`vpexpand*` 无存储形式（SDM、NASM 与 iced
   三方一致）；审计候选 301 → 272。
+  第十批 TC-186 / ADR-0130 补 AVX-512 浮点四组（20 个助记符 / 24 行：
+  插入/抽取通道 `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}`
+  与对应 `vextract*`、修约 `vfixupimmps/pd`（含广播）、标量
+  `vrcp14ss/sd` 与 `vrsqrt14ss/sd`）：128 位通道源 `T16`、256 位
+  `T32`，`i64x2` 有 L1/L2 两档，标量按元素字节 `T4/T8`；复用既有
+  `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器/编码器/
+  反汇编器零改动；审计候选 272 → 259（7 个抽取助记符不在模板覆盖内，
+  另见 ADR-0130 §3）。
   其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、`movrs`、
   `prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64

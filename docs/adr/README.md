@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.52
+version: 1.53
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -190,6 +190,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0125 | CpuFeat 能力掩码扩容到 128 位（TC-173，**2026-11-30 用户指令「先做 CpuFeat 掩码扩容」**）：`CpuFeat` 从 `uint64_t` 改为两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127），生成头新增 `cpu_feat_bit`/`cpu_feat_zero`/`cpu_feat_is_zero`/`cpu_feat_eq`/`cpu_feat_contains`，`CPU_FEAT_*` 宏改为 `cpu_feat_bit(N)`；两张生成表的 `feat` 字段由 Python 输出显式 `{{lo, hi}}` 字面量，`gen_cpu_tables.py` 上限 64→128；不新增指令与真实键，现有位序、指令字节与诊断文案不变 | Accepted | `tools/gen_cpu_tables.py` / `tools/gen_insn_tables.py` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `tests/check_insn_tables.py` / `tests/unit/test_lang_asm.c` |
 | ADR-0127 | 变更级别术语入表（**2026-11-30 用户指令「为术语表补全变更级别说明并创建 ADR」**）：在 `02-glossary.md` §3 增加「变更级别（L0–L3）」条目，每级一句范围并指向 `process/change-control.md` §1；不复制完整分级表、不新增或调整级别、不改 AGENTS 速查与验证矩阵 | Accepted | `docs/02-glossary.md` |
 | ADR-0128 | 文档角色模型与流程术语表（**2026-11-30 用户指令「按照建议的落地顺序全面落实」**）：新增 `roles.md`（`OWNER`/`A`/`ARCH`/`D`/`T`/`REV`/`SEC`/`DOC`/`REL`/`CONTRIB` 角色、职责、阅读路径与决策权）与 `guide-onboarding.md`（开发/测试/架构评审三线及 L0/L1 练习）；`02-glossary.md` 增设 §5「协作与流程」；`00-index.md` §2 补齐架构、文档、发布、新贡献者路径；不改语言行为、API/CLI、生成物与验证矩阵 | Accepted | `docs/roles.md` / `docs/guide-onboarding.md` / `docs/02-glossary.md` / `docs/00-index.md` / `docs/process/ai-workflow.md` / `website/.vitepress/config.mts` |
+| ADR-0130 | AVX-512 浮点补口（TC-186，**2026-11-30 用户选定本族**）：补 20 个助记符 / 24 行数据——插入/抽取通道 `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与 `vextract` 对应（`i64x2` 含 L1/L2 两档，其余为 512 位独有）、修约 `vfixupimmps/pd`（含 `m32bcst`/`m64bcst` 广播）、标量 `vrcp14ss/sd`/`vrsqrt14ss/sd`；128 位通道源用 `T16`、256 位用 `T32`，标量按元素字节 `T4/T8`；W0=ps/f32/i32、W1=pd/f64/i64；复用既有 `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器/编码器/反汇编器零改动；不补 `vfixupimmss/sd`、不改审计模板 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/design-insn-tables.md` |
 | ADR-0129 | AVX-512 整数补口（TC-185，**2026-11-30 用户选定本族**）：补 29 个助记符 / 37 行数据——DQ 位逻辑 `vpandq/vpandnq/vporq/vpxorq`、`vpermw`、VBMI2 `vpcompressb/w`/`vpexpandb/w`、BITALG/VPOPCNTDQ `vpopcntb/w/d/q`、VNNI `vpdpbusd/ds/vpdpwssd/ds`、VBMI2 双寄存器移位 12 条；EVEX 元组新增 `T1`（字节族 `disp8×1`），`mem_analyze()` 的「不压缩」哨兵由 1 改为 0；新增 4 个扩展键（`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`）并挂到 `icelake`/`sapphirerapids`/`zen4`；`8D` 的 W 位区分 `vpermb`/`vpermw`；不登记 VEX 编码的 AVX-VNNI、不照抄 NASM 的 `vpexpandb` 存储形式 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / `tools/gen_insn_tables.py` / `tools/xref_access.dat` / `src/lang_asm.c` / `src/lang_cpu_tables.h` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效

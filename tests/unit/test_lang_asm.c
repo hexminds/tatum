@@ -3961,6 +3961,142 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("vpshrdvq"));
         CHECK(!lang_is_mnemonic("vpandqq"));
     }
+    /* TC-186 / ADR-0130：AVX-512 浮点补口。字节经 NASM 3.02 与 iced-x86
+     * 核对；重点钉住四处口径：128 位通道源 T16、256 位通道源 T32、
+     * i64x2 的 L1/L2 两档、vfixupimm 广播与标量 rcp/rsqrt 的元素压缩。 */
+    {
+        const unsigned char i4[] = {0x62, 0xF3, 0x75, 0x48, 0x18, 0xC2,
+                                    0x01};
+        asm_ok("vinsertf32x4 zmm0, zmm1, xmm2, 1\n", i4, sizeof i4);
+        const unsigned char i4m[] = {0x62, 0xF3, 0x75, 0x48, 0x18, 0x40,
+                                     0x01, 0x01};
+        asm_ok("vinsertf32x4 zmm0, zmm1, [rax+0x10], 1\n", i4m, sizeof i4m);
+        const unsigned char i4d[] = {0x62, 0xF3, 0x75, 0x48, 0x18, 0x40,
+                                     0x04, 0x01};
+        asm_ok("vinsertf32x4 zmm0, zmm1, [rax+0x40], 1\n", i4d, sizeof i4d);
+        const unsigned char i8[] = {0x62, 0xF3, 0x75, 0x48, 0x1A, 0xC2,
+                                    0x02};
+        asm_ok("vinsertf32x8 zmm0, zmm1, ymm2, 2\n", i8, sizeof i8);
+        const unsigned char i8m[] = {0x62, 0xF3, 0x75, 0x48, 0x1A, 0x40,
+                                     0x01, 0x02};
+        asm_ok("vinsertf32x8 zmm0, zmm1, [rax+0x20], 2\n", i8m, sizeof i8m);
+        const unsigned char i8d[] = {0x62, 0xF3, 0x75, 0x48, 0x1A, 0x40,
+                                     0x02, 0x02};
+        asm_ok("vinsertf32x8 zmm0, zmm1, [rax+0x40], 2\n", i8d, sizeof i8d);
+    }
+    {
+        const unsigned char f4[] = {0x62, 0xF3, 0xF5, 0x48, 0x1A, 0xC2,
+                                    0x02};
+        asm_ok("vinsertf64x4 zmm0, zmm1, ymm2, 2\n", f4, sizeof f4);
+        const unsigned char f4m[] = {0x62, 0xF3, 0xF5, 0x48, 0x1A, 0x40,
+                                     0x01, 0x02};
+        asm_ok("vinsertf64x4 zmm0, zmm1, [rax+0x20], 2\n", f4m, sizeof f4m);
+        const unsigned char x4[] = {0x62, 0xF3, 0x75, 0x48, 0x38, 0xC2,
+                                    0x03};
+        asm_ok("vinserti32x4 zmm0, zmm1, xmm2, 3\n", x4, sizeof x4);
+        const unsigned char x8[] = {0x62, 0xF3, 0x75, 0x48, 0x3A, 0xC2,
+                                    0x03};
+        asm_ok("vinserti32x8 zmm0, zmm1, ymm2, 3\n", x8, sizeof x8);
+        const unsigned char q2l1[] = {0x62, 0xF3, 0xF5, 0x28, 0x38, 0xC2,
+                                      0x01};
+        asm_ok("vinserti64x2 ymm0, ymm1, xmm2, 1\n", q2l1, sizeof q2l1);
+        const unsigned char q2l2[] = {0x62, 0xF3, 0xF5, 0x48, 0x38, 0x40,
+                                      0x01, 0x01};
+        asm_ok("vinserti64x2 zmm0, zmm1, [rax+0x10], 1\n", q2l2,
+               sizeof q2l2);
+        const unsigned char q4[] = {0x62, 0xF3, 0xF5, 0x48, 0x3A, 0xC2,
+                                    0x01};
+        asm_ok("vinserti64x4 zmm0, zmm1, ymm2, 1\n", q4, sizeof q4);
+    }
+    {
+        const unsigned char e4[] = {0x62, 0xF3, 0x7D, 0x48, 0x19, 0xC8,
+                                    0x01};
+        asm_ok("vextractf32x4 xmm0, zmm1, 1\n", e4, sizeof e4);
+        const unsigned char e4m[] = {0x62, 0xF3, 0x7D, 0x48, 0x19, 0x48,
+                                     0x01, 0x01};
+        asm_ok("vextractf32x4 [rax+0x10], zmm1, 1\n", e4m, sizeof e4m);
+        const unsigned char e4d[] = {0x62, 0xF3, 0x7D, 0x48, 0x19, 0x48,
+                                     0x04, 0x01};
+        asm_ok("vextractf32x4 [rax+0x40], zmm1, 1\n", e4d, sizeof e4d);
+        const unsigned char e8[] = {0x62, 0xF3, 0x7D, 0x48, 0x1B, 0xC8,
+                                    0x01};
+        asm_ok("vextractf32x8 ymm0, zmm1, 1\n", e8, sizeof e8);
+        const unsigned char e8m[] = {0x62, 0xF3, 0x7D, 0x48, 0x1B, 0x48,
+                                     0x01, 0x01};
+        asm_ok("vextractf32x8 [rax+0x20], zmm1, 1\n", e8m, sizeof e8m);
+    }
+    {
+        const unsigned char f4e[] = {0x62, 0xF3, 0xFD, 0x48, 0x1B, 0xC8,
+                                     0x01};
+        asm_ok("vextractf64x4 ymm0, zmm1, 1\n", f4e, sizeof f4e);
+        const unsigned char f4m[] = {0x62, 0xF3, 0xFD, 0x48, 0x1B, 0x48,
+                                     0x01, 0x01};
+        asm_ok("vextractf64x4 [rax+0x20], zmm1, 1\n", f4m, sizeof f4m);
+        const unsigned char x4[] = {0x62, 0xF3, 0x7D, 0x48, 0x39, 0xC8,
+                                    0x01};
+        asm_ok("vextracti32x4 xmm0, zmm1, 1\n", x4, sizeof x4);
+        const unsigned char x8[] = {0x62, 0xF3, 0x7D, 0x48, 0x3B, 0xC8,
+                                    0x01};
+        asm_ok("vextracti32x8 ymm0, zmm1, 1\n", x8, sizeof x8);
+        const unsigned char q2l1[] = {0x62, 0xF3, 0xFD, 0x28, 0x39, 0xC8,
+                                      0x01};
+        asm_ok("vextracti64x2 xmm0, ymm1, 1\n", q2l1, sizeof q2l1);
+        const unsigned char q2l2[] = {0x62, 0xF3, 0xFD, 0x48, 0x39, 0x48,
+                                      0x01, 0x01};
+        asm_ok("vextracti64x2 [rax+0x10], zmm1, 1\n", q2l2, sizeof q2l2);
+        const unsigned char q4[] = {0x62, 0xF3, 0xFD, 0x48, 0x3B, 0xC8,
+                                    0x01};
+        asm_ok("vextracti64x4 ymm0, zmm1, 1\n", q4, sizeof q4);
+    }
+    {
+        const unsigned char ps[] = {0x62, 0xF3, 0x75, 0x48, 0x54, 0xC2,
+                                    0x03};
+        asm_ok("vfixupimmps zmm0, zmm1, zmm2, 3\n", ps, sizeof ps);
+        const unsigned char psm[] = {0x62, 0xF3, 0x75, 0x48, 0x54, 0x40,
+                                     0x01, 0x03};
+        asm_ok("vfixupimmps zmm0, zmm1, [rax+0x40], 3\n", psm, sizeof psm);
+        const unsigned char psb[] = {0x62, 0xF3, 0x75, 0x58, 0x54, 0x40,
+                                     0x10, 0x03};
+        asm_ok("vfixupimmps zmm0, zmm1, [rax+0x40]{1to16}, 3\n", psb,
+               sizeof psb);
+        const unsigned char pdb[] = {0x62, 0xF3, 0xF5, 0x58, 0x54, 0x40,
+                                     0x08, 0x03};
+        asm_ok("vfixupimmpd zmm0, zmm1, [rax+0x40]{1to8}, 3\n", pdb,
+               sizeof pdb);
+        const unsigned char hip[] = {0x62, 0xA3, 0x75, 0x40, 0x54, 0xC2,
+                                     0x03};
+        asm_ok("vfixupimmps zmm16, zmm17, zmm18, 3\n", hip, sizeof hip);
+    }
+    {
+        const unsigned char ss[] = {0x62, 0xF2, 0x75, 0x08, 0x4D, 0x40,
+                                    0x01};
+        asm_ok("vrcp14ss xmm0, xmm1, [rax+4]\n", ss, sizeof ss);
+        const unsigned char ssd[] = {0x62, 0xF2, 0x75, 0x08, 0x4D, 0x40,
+                                     0x10};
+        asm_ok("vrcp14ss xmm0, xmm1, [rax+0x40]\n", ssd, sizeof ssd);
+        const unsigned char sd[] = {0x62, 0xF2, 0xF5, 0x08, 0x4D, 0x40,
+                                    0x01};
+        asm_ok("vrcp14sd xmm0, xmm1, [rax+8]\n", sd, sizeof sd);
+        const unsigned char rss[] = {0x62, 0xF2, 0x75, 0x08, 0x4F, 0xC2};
+        asm_ok("vrsqrt14ss xmm0, xmm1, xmm2\n", rss, sizeof rss);
+        const unsigned char rsd[] = {0x62, 0xF2, 0xF5, 0x08, 0x4F, 0x40,
+                                     0x08};
+        asm_ok("vrsqrt14sd xmm0, xmm1, [rax+0x40]\n", rsd, sizeof rsd);
+    }
+    {
+        /* 门控、缺 imm8 与助记符登记。 */
+        asm_fail_msg("cpu haswell\nvinsertf32x4 zmm0, zmm1, xmm2, 1\n",
+                     "AVX-512F");
+        asm_fail_msg("cpu haswell\nvinserti64x2 ymm0, ymm1, xmm2, 1\n",
+                     "AVX-512DQ");
+        asm_fail_msg("bits 64\nvfixupimmps zmm0, zmm1, zmm2\n",
+                     "expects 4 operands");
+        CHECK(lang_is_mnemonic("VINSERTF32X4"));
+        CHECK(lang_is_mnemonic("vextracti64x2"));
+        CHECK(lang_is_mnemonic("vfixupimmpd"));
+        CHECK(lang_is_mnemonic("vrsqrt14sd"));
+        CHECK(!lang_is_mnemonic("vinsertf32x3"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

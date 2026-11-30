@@ -3238,3 +3238,35 @@ vpshldvq    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:71/r.TFV avx512vbmi2
 vpshrdvw    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:72/r.TFV avx512vbmi2
 vpshrdvd    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:73/r.TFV    avx512vbmi2
 vpshrdvq    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:73/r.TFV avx512vbmi2
+
+# ---------------- TC-186 / ADR-0130 AVX-512 浮点补口 ----------------
+# 插入/抽取通道：128 位通道源 T16、256 位通道源 T32；W0=ps/f32/i32，
+# W1=pd/f64/i64。i64x2 有 L1（ymm）与 L2（zmm）两档，其余只有 L2
+# （SDM 与 NASM 均无 128/256 位载体）。L1 行的 avx512vl 由编码器门禁
+# 自动补，数据行只登记 avx512dq。
+# vfixupimm 打包形态有广播：m32bcst→T4、m64bcst→T8；全向量 TFV。
+# 标量 rcp14/rsqrt14 用 LIG，元组按元素字节（ss→T4、sd→T8）。
+vinsertf32x4 zmm,zmm,xmm/m128,imm8 EVEX.L2.NDS.66.0F3A:18/r+ib.T16   avx512f
+vinsertf32x8 zmm,zmm,ymm/m256,imm8 EVEX.L2.NDS.66.0F3A:1A/r+ib.T32   avx512f
+vinsertf64x4 zmm,zmm,ymm/m256,imm8 EVEX.L2.NDS.W.66.0F3A:1A/r+ib.T32 avx512f
+vinserti32x4 zmm,zmm,xmm/m128,imm8 EVEX.L2.NDS.66.0F3A:38/r+ib.T16   avx512f
+vinserti32x8 zmm,zmm,ymm/m256,imm8 EVEX.L2.NDS.66.0F3A:3A/r+ib.T32   avx512f
+vinserti64x2 ymm,ymm,xmm/m128,imm8 EVEX.L1.NDS.W.66.0F3A:38/r+ib.T16 avx512dq
+vinserti64x2 zmm,zmm,xmm/m128,imm8 EVEX.L2.NDS.W.66.0F3A:38/r+ib.T16 avx512dq
+vinserti64x4 zmm,zmm,ymm/m256,imm8 EVEX.L2.NDS.W.66.0F3A:3A/r+ib.T32 avx512f
+vextractf32x4 xmm/m128,zmm,imm8 EVEX.L2.66.0F3A:19/s+ib.T16         avx512f
+vextractf32x8 ymm/m256,zmm,imm8 EVEX.L2.66.0F3A:1B/s+ib.T32         avx512f
+vextractf64x4 ymm/m256,zmm,imm8 EVEX.L2.W.66.0F3A:1B/s+ib.T32       avx512f
+vextracti32x4 xmm/m128,zmm,imm8 EVEX.L2.66.0F3A:39/s+ib.T16         avx512f
+vextracti32x8 ymm/m256,zmm,imm8 EVEX.L2.66.0F3A:3B/s+ib.T32         avx512f
+vextracti64x2 xmm/m128,ymm,imm8 EVEX.L1.W.66.0F3A:39/s+ib.T16       avx512dq
+vextracti64x2 xmm/m128,zmm,imm8 EVEX.L2.W.66.0F3A:39/s+ib.T16       avx512dq
+vextracti64x4 ymm/m256,zmm,imm8 EVEX.L2.W.66.0F3A:3B/s+ib.T32       avx512f
+vfixupimmps vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:54/r+ib.TFV avx512f
+vfixupimmps vzx,vzx,m32bcst,imm8  EVEX.NDS.66.0F3A:54/r+ib.T4  avx512f
+vfixupimmpd vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:54/r+ib.TFV avx512f
+vfixupimmpd vzx,vzx,m64bcst,imm8  EVEX.NDS.W.66.0F3A:54/r+ib.T8 avx512f
+vrcp14ss    xmm,xmm,xmm/m32       EVEX.NDS.LIG.66.0F38:4D/r.T4   avx512f
+vrcp14sd    xmm,xmm,xmm/m64       EVEX.NDS.W.LIG.66.0F38:4D/r.T8 avx512f
+vrsqrt14ss  xmm,xmm,xmm/m32       EVEX.NDS.LIG.66.0F38:4F/r.T4   avx512f
+vrsqrt14sd  xmm,xmm,xmm/m64       EVEX.NDS.W.LIG.66.0F38:4F/r.T8 avx512f
