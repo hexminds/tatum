@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.261
+version: 0.262
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10515,5 +10515,15 @@ GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，�
 不改 `LICENSE`、代码、测试、生成物与验证矩阵。验证：`check_docs.py`、
 `gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、
 站点构建与站点链接检查；不跑 CTest。
+
+### 2026-11-30 社区：欢迎帖发布并置顶（TC-182）
+
+在 GitHub Discussions 的 Announcements 发布并置顶欢迎帖
+（<https://github.com/hexminds/tatum/discussions/2>），正文覆盖许可边界、
+分类指引、提问要求、安全与行为举报渠道；`docs/community.md` §9 勾选
+「发布并置顶欢迎帖」，0.1→0.2。仓库侧不改代码、测试、生成物与验证矩阵。
+
+验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
+--check`、`check_doc_links.py`、站点构建与站点链接检查；不跑 CTest。
 
 

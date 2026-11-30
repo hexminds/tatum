@@ -1,7 +1,7 @@
 ---
 title: 社区
 doc_id: COMMUNITY
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -140,8 +140,8 @@ GitHub。具体执行与举报方式见
 - [x] Settings → Features → 启用 Discussions（已启用，使用默认分类）；
 - [x] 确认默认分类 Announcements、General、Ideas、Polls、Q&A、
       Show and Tell 可用；
-- [ ] 发布并置顶欢迎帖，链接本页、`SUPPORT.md`、`SECURITY.md`、
-      `CODE_OF_CONDUCT.md`；
+- [x] 发布并置顶欢迎帖（[Discussion #2](https://github.com/hexminds/tatum/discussions/2)），
+      链接本页、`SUPPORT.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`；
 - [ ] Settings → Security → 启用 Private vulnerability reporting；
 - [ ] 确认 Issues 只用于 Bug/文档，功能想法引导到 Ideas；
 - [ ] 至少指定一位备用管理员（若未来增加 Discussion 版主）。

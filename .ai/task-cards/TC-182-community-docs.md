@@ -116,6 +116,8 @@ L1。新增社区说明与治理文件，不改产品代码、语言行为、公
 无偏离。完成项：新增 `docs/community.md`、`COMMUNITY.md`、
 `CODE_OF_CONDUCT.md`、`SECURITY.md`、`SUPPORT.md`；重写 `CONTRIBUTING.md`
 的外部贡献表述；`README.md`、`docs/00-index.md`、站点导航与侧栏接入；
-status/log 与交接记录同步。验证证据见
+status/log 与交接记录同步。提交 `dee3f64` 已推送；欢迎帖已发布并置顶到
+Announcements（[Discussion #2](https://github.com/hexminds/tatum/discussions/2)），
+并回写 `community.md` §9。验证证据见
 `.ai/sessions/SESSION-20261130-22.md`。未改 `LICENSE`、代码、测试、生成物
-与验证矩阵；未提交、未推送。
+与验证矩阵。
