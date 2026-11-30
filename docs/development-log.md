@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.255
+version: 0.256
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10387,5 +10387,28 @@ NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
 `bug-log.md` 前言）与 Accepted ADR 按 append-only / 不可原地改写
 规则保留原样；用户已确认只清理现行文档。验证：现行文档检索零命中，
 文档门禁与站点构建见交接记录。
+
+### 2026-11-30 文档：重排文档地图 1.3–1.8（TC-177）
+
+原 §1.3「决策、计划与流程」混入对比报告、参考手册与流程；§1.4
+「协作运行时与工具」混入运行时、门禁、生成物与数据源，且未覆盖
+`tests/`、`tools/` 的真实目录。本批按已确认方案拆为六节：
+
+- §1.3 决策与依据：ADR 索引 + 外部依据；
+- §1.4 计划与流程：roadmap、risks 与 process 文档；
+- §1.5 对比、取证与报告：comparison/compatibility 报告、`tools/probes/`、
+  `tools/corpus/`、`tools/bios-port/`；
+- §1.6 测试与质量门禁：`tests/` 的单元、Golden、差分、fuzz、UBSan、
+  手动检查、数据、报告与生成器；
+- §1.7 生成器、数据源与开发工具：`tools/` 的数据源、生成器、生成物、
+  构建、文档工具、诊断、基准与手册；
+- §1.8 协作运行时：`.ai/` 与 `.githooks/`。
+
+新增 §1.9 文件归属速查；ADR 与对比报告改为索引行，不再逐份罗列。
+`test-cases.md`、`diagnostics.md` 从 §1.2 移到 §1.6；`reference/tatum-dbg.md`
+移到 §1.7；补登 `tools/gen_nasm_use_pkgs.py` 与 `src/nasm_use_pkgs.h`。
+00–09 编号、文档 URL、链接目标、`tests/` 与 `tools/` 的实际文件均未改。
+验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
+文档中心构建与站点链接检查；不跑 CTest。
 
 

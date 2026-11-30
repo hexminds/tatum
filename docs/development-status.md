@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.73
+version: 2.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,11 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+147. **2026-11-30 文档：重排文档地图 1.3–1.8（TC-177）**：
+     将原「决策、计划与流程」拆为决策、计划与流程、对比取证、测试、
+     工具、运行时六节，新增文件归属速查；测试与工具按真实目录登记，
+     长报告清单改由 `comparison/README.md` 维护；不改 00–09 编号、
+     文档 URL 与链接目标。
 146. **2026-11-30 文档：移除现行文档的外部模板对照（TC-176）**：
      按用户指令清理 `00-index`、`03`、`07`、`roadmap`、`risks`、
      `document-versioning` 与 `development-status` 中的模板对照表述，

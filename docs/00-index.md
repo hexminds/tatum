@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -19,7 +19,8 @@ source_of_truth: true
 改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于
 任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与
 `compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线
-文档为准。本项目特有的文档单独成节登记，不占编号。
+文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、
+§1.7 按真实目录登记，协作运行时在 §1.8。
 
 ## 1. 文档地图
 
@@ -58,8 +59,6 @@ source_of_truth: true
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
-| [`test-cases.md`](./test-cases.md) | 测试用例索引（**生成物**） | Accepted | 否（**生成物**） |
-| [`diagnostics.md`](./diagnostics.md) | 诊断错误码表：码空间、分级契约、覆盖率与逐码含义（**生成物**） | Accepted | 否（**生成物**） |
 | [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手：项目速览、角色路线、L0/L1 练习与禁区 | Accepted | 否（指南） |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
@@ -68,64 +67,124 @@ source_of_truth: true
 | [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
 | [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
 
-### 1.3 决策、计划与流程
+### 1.3 决策与依据
 
-| 编号 | 文件 | 内容 | 状态 | 单一事实源 |
+| 路径 | 内容 | 状态 | 单一事实源 |
+| --- | --- | --- | --- |
+| [`adr/README.md`](./adr/README.md) | ADR 规则、状态机与全量索引 | Accepted | 否（索引） |
+| [`adr/0000-template.md`](./adr/0000-template.md) | ADR 模板 | Proposed | 否 |
+| `adr/0001` 起 | 全部决策记录；逐份标题、状态与替代关系见索引 | Accepted / Superseded | **是（决策理由）** |
+| [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
+
+> ADR 不逐份抄进本表：新增 ADR 时只更新 `adr/README.md`，本表保持一行。
+> `reference/tatum-dbg.md` 是工具手册，见 §1.7。
+
+### 1.4 计划与流程
+
+| 路径 | 内容 | 状态 | 单一事实源 |
+| --- | --- | --- | --- |
+| [`plan/roadmap.md`](./plan/roadmap.md) | 阶段、任务组、范围边界、执行顺序、验收标准、后续展望 | Accepted | **是（计划）** |
+| [`plan/risks.md`](./plan/risks.md) | 风险登记（RISK-01～09）、缓解措施、复审规则 | Accepted | **是（风险）** |
+| [`process/ai-workflow.md`](./process/ai-workflow.md) | 任务生命周期、上下文加载矩阵、任务卡与交接衔接 | Accepted | **是（流程）** |
+| [`process/task-card.md`](./process/task-card.md) | 任务卡模板与授权边界规则 | Accepted | 否（模板） |
+| [`process/definition-of-ready.md`](./process/definition-of-ready.md) | 开工前的六项就绪条件与「假就绪」形态 | Accepted | **是（就绪判据）** |
+| [`process/definition-of-done.md`](./process/definition-of-done.md) | 任务/批次/阶段三层完成清单与六种假完成 | Accepted | **是（完成判据）** |
+| [`process/tdd-policy.md`](./process/tdd-policy.md) | 红阶段形态、适用与豁免、门禁自检要求 | Accepted | **是（测试先行）** |
+| [`process/document-versioning.md`](./process/document-versioning.md) | 文档版本语义、升版规则、提交锁 | Accepted | **是（版本规则）** |
+| [`process/notification-protocol.md`](./process/notification-protocol.md) | 三档通知、提问与汇报格式、静默区间 | Accepted | **是（交互协议）** |
+| [`process/session-handoff.md`](./process/session-handoff.md) | 会话交接协议、开场流程、保留策略 | Accepted | **是（交接）** |
+| [`process/change-control.md`](./process/change-control.md) | 变更分级 L0–L3、ADR 触发条件、同步顺序 | Accepted | **是（分级）** |
+| [`process/branching-strategy.md`](./process/branching-strategy.md) | 分支模型、提交粒度、推送授权、回滚 | Accepted | **是（分支）** |
+
+### 1.5 对比、取证与报告
+
+| 路径 | 类型 | 内容 | 权威性 | 重跑入口 |
 | --- | --- | --- | --- | --- |
-| ADR | [`adr/README.md`](./adr/README.md) | ADR 规则、状态机、索引 | Accepted | 否（索引） |
-| ADR | [`adr/0000-template.md`](./adr/0000-template.md) | ADR 模板 | Proposed | 否 |
-| ADR | `adr/0001` ～ `adr/0007` | 指令表三层、首个匹配顺序、生成物、宏实参分解、纯文档验证、双前端单二进制、契约瘦身 | Accepted | **是（决策理由）** |
-| 计划 | [`plan/roadmap.md`](./plan/roadmap.md) | 阶段、任务组、范围边界、执行顺序、验收标准、后续展望 | Accepted | **是（计划）** |
-| 计划 | [`plan/risks.md`](./plan/risks.md) | 风险登记（RISK-01～09）、缓解措施、复审规则 | Accepted | **是（风险）** |
-| 流程 | [`process/ai-workflow.md`](./process/ai-workflow.md) | 任务生命周期、上下文加载矩阵、任务卡与交接衔接 | Accepted | **是（流程）** |
-| 流程 | [`process/task-card.md`](./process/task-card.md) | 任务卡模板与授权边界规则 | Accepted | 否（模板） |
-| 流程 | [`process/definition-of-ready.md`](./process/definition-of-ready.md) | 开工前的六项就绪条件与「假就绪」形态 | Accepted | **是（就绪判据）** |
-| 流程 | [`process/definition-of-done.md`](./process/definition-of-done.md) | 任务/批次/阶段三层完成清单与六种假完成 | Accepted | **是（完成判据）** |
-| 流程 | [`process/tdd-policy.md`](./process/tdd-policy.md) | 红阶段形态、适用与豁免、门禁自检要求 | Accepted | **是（测试先行）** |
-| 流程 | [`process/document-versioning.md`](./process/document-versioning.md) | 文档版本语义、升版规则、提交锁 | Accepted | **是（版本规则）** |
-| 流程 | [`process/notification-protocol.md`](./process/notification-protocol.md) | 三档通知、提问与汇报格式、静默区间 | Accepted | **是（交互协议）** |
-| 流程 | [`process/session-handoff.md`](./process/session-handoff.md) | 会话交接协议、开场流程、保留策略 | Accepted | **是（交接）** |
-| 流程 | [`process/change-control.md`](./process/change-control.md) | 变更分级 L0–L3、ADR 触发条件、同步顺序 | Accepted | **是（分级）** |
-| 流程 | [`process/branching-strategy.md`](./process/branching-strategy.md) | 分支模型、提交粒度、推送授权、回滚 | Accepted | **是（分支）** |
-| 参考 | [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
-| 参考 | [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | 交互式汇编前端 `tatum-dbg` 的命令参考：启动选项、命令表、汇编模式的回显与回滚规则、转储与落盘、退出码、已知限制（决策见 ADR-0052） | Draft | 否（手册） |
-| 索引 | [`comparison/README.md`](./comparison/README.md) | **对比报告归档索引**：六份报告的结论一句话、落盘时点、失效条件、取证环境，以及每条结论的承接处（ADR / 任务卡 / 测试）与转正后的探针脚本位置 | Draft | 否（索引） |
-| 对比 | [`comparison/nasm-comparison.md`](./comparison/nasm-comparison.md) | 与 NASM 的架构对比报告（非权威，数字以 `development-status.md` 为准） | Draft | 否（报告） |
-| 兼容 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议（非权威，落地结论见 ADR-0010、ADR-0012） | Draft | 否（报告） |
-| 报告 | [`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md) | IBM 5150 BIOS 移植的完整验证：8KB ROM 语义等价、530 组编码差异归因、33 字节布局漂移拆解、三条缺陷的成因（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
-| 报告 | [`comparison/nasm-gap-analysis-2026-11.md`](./comparison/nasm-gap-analysis-2026-11.md) | 与 NASM 的**差距与改进落地**报告：功能/编码长度/架构/性能四面的实测清单，逐项标注已修（TC-032～TC-035、ADR-0031～0034）与未修，含 NASM 自身缺陷的判责记录（非权威） | Draft | 否（报告） |
-| 报告 | [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md) | **真实语料验收**：libjpeg-turbo SIMD 汇编 91 文件 / 36,881 行（32 位 i386 + 64 位 x86_64），Tatum 预处理 + NASM 汇编的端到端对拍（原样 0/71，去 `.nolist` 后 71/71 字节相同），含指令混合探针与 `vmovq` 实机判定（非权威） | Draft | 否（报告） |
-| 报告 | [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md) | **MASM 匹配模型考察**（VS 2026 / ml64 14.51，无公开源码，走诊断串表 + 行为探针 + 三方对拍）：MASM 既不评分也不报歧义，宽度定不下来就 `A2023` 拒收；三家对裸内存三种答案（`inc [rax]` NASM 发 `FE 00`、MASM/Tatum 报错）；`8C`/`8E` 的等价编码三家各异，跨家字节对拍必须按家分开（非权威，落地结论待 ADR） | Draft | 否（报告） |
-| 报告 | [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md) | **NASM 匹配模型调研**：`MOK_FUZZY*` 评分是死枚举（2024-08 删掉了能用的尺寸推断回退、留下的刻度从未赋值）、实际是首匹配、真正的强项是尺寸约束求交 + 唯一性判定；给出「匹配 / 选择 / 编码」三层职责与 `prio` 声明的判据（非权威，落地结论待 ADR） | Draft | 否（报告） |
-| 报告 | [`comparison/nasm-macro-gap-2026-11.md`](./comparison/nasm-macro-gap-2026-11.md) | **宏与预处理器差距**：按 NASM 手册第 5/6/7 章建 130 条探针（`same` 38、静默 `bytes_diff` 18、`gap` 73），缺口收敛为预处理器函数 25 / 单行宏机制 16 / 标准宏与宏包 22 / 多行宏参数 8 四块，并指出 `struc NAME, base` 是 TC-109 的实质缺陷、`%substr` 缺省长度与 `%?`/`%??` 是静默错字节（非权威，落地计划见 `plan/roadmap.md` §12 P16） | Draft | 否（报告） |
-| 报告 | [`comparison/nasm-architecture-analysis.md`](./comparison/nasm-architecture-analysis.md) | **NASM 3.02 源码架构分析**：预处理—解析—多遍编码—后端输出的流水线分层、数据表驱动的编码、格式后端的函数表隔离，逐节标注可借鉴处与历史包袱（非权威，用于设计对照） | Draft | 否（报告） |
-| 报告 | [`comparison/nasm-syntax-linebreak-evidence-2026-11.md`](./comparison/nasm-syntax-linebreak-evidence-2026-11.md) | **换行处理与 NASM 兼容剩余缺口取证**：续行的预处理层/lang 词法层分工与三路逐字节实测、`--syntax=nasm` 两条 gap 与有意偏离清单、手册 §3.3 括号跨行例子在默认 `asm` 前端报 `PA002` 的分层不一致（非权威，回归数字以 `development-status.md` 为准） | Draft | 否（报告） |
-| 报告 | [`comparison/instruction-coverage-probe-2026-11.md`](./comparison/instruction-coverage-probe-2026-11.md) | **16/32/64 覆盖与执行能力探针**：现行三判据全绿（CTest 283/283、语法/宏矩阵 117/186、语料 71/71、往返 1622 项）、无已知位宽缺口；`tatum-dbg` 加单步/寄存器撞 Non-goal + ADR-0052 D4 + P17 边界，代码无 CPU 状态可复用（非权威） | Draft | 否（报告） |
-| 报告 | [`comparison/nasm-insn-coverage-audit-2026-11.md`](./comparison/nasm-insn-coverage-audit-2026-11.md) | **NASM 3.02 指令覆盖审计**：以手册 Appendix F 为候选全集、固定模板黑盒双汇编，给出「NASM 接受而 tatum 拒绝」的候选清单与三类计数；字面差集含别名/手写族假阳性，不作为缺口判据（ADR-0115 / TC-163，非权威） | Draft | 否（报告） |
+| [`comparison/README.md`](./comparison/README.md) | 索引 | 对比报告归档索引：结论、落盘时点、失效条件、承接处与探针位置 | 否（索引） | — |
+| `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
+| [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 报告 | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议；落地结论见 ADR-0010、ADR-0012 | 否（报告） | — |
+| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本；不是回归门禁 | 否（取证） | `tools/probes/README.md` |
+| `tools/corpus/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | `tools/corpus/README.md` |
+| `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
 
-**对比测试报告的登记规则**：今后所有「与 NASM（或其它实现）的对比、对拍、
-差距分析」类文档一律登记在本表并落进 `comparison/`，`source_of_truth: false`，
-结论需要落地时按 ADR-0008 先开 TC 卡。临时目录里的分析稿在结论形成后**要么
-转正到本节、要么删除**，不允许长期挂着一份半权威的副本——数字会随即过期，
-两份不同步比没有更糟。
+**三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的
+手动对拍在 `tools/corpus/`（其中 `nasm_syntax_corpus.py` 也已注册为
+CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` 或
+`compatibility/`，`source_of_truth: false`；临时分析稿在结论形成后要么
+转正、要么删除。真实语料输入在 `tests/corpus/`。
 
-### 1.4 协作运行时与工具
+### 1.6 测试与质量门禁
 
-| 文件 | 内容 | 生成 / 检查 |
+测试策略的唯一出处是 [`testing.md`](./testing.md)；本节只登记入口与
+运行方式，不重复策略正文。
+
+| 路径 | 类型 | 入口 / 检查 | CTest | 说明 |
+| --- | --- | --- | --- | --- |
+| `tests/AGENTS.md` | 规范 | — | — | 测试代码编写规范 |
+| `tests/CMakeLists.txt` | 注册 | `ctest` | 是 | 顶层测试注册；`TATUM_FUZZ=ON` 时只注册 `fuzz_short` |
+| `tests/unit/` | 单元测试 | `ctest -R test_` | 是 | C 单元测试与 `nasm_macros` 移植用例 |
+| `tests/golden/` | Golden | `ctest -R golden` | 是 | 期望输出与 `run_case` runner |
+| `tests/compare_nasm/` | 差分门禁 | `ctest -R nasm_diff`、`iced_check` | 是 | NASM/iced-x86 逐例对拍；缺工具时 SKIP 77 |
+| `tests/lexer_diff/` | 词法差分 | `ctest -R lexer_dfa_diff` | 是 | C 实现与 JS DFA 解释器逐见证比对 |
+| `tests/fuzz/` | fuzz | `ctest -R fuzz_short`、`fuzz_smoke` | 是 | 短跑门禁；长跑与语料生长手动 |
+| `tests/ubsan/` | sanitizer | 手动 | 否 | UBSan 探针与报告 |
+| `tests/manual/` | 手动检查 | 手动 | 否 | ELF64 跨平台检查 |
+| `tests/corpus/` | 测试数据 | — | 否 | libjpeg-turbo SIMD 输入语料（只读） |
+| `tests/report/` | 报告模板 | `test-report` 目标 | 否 | 模板入库；生成的 `index.html` 与 `cases/` 不入库 |
+| `tests/test-cases.cmake` | 用例登记 | 手工维护 | 是 | 手工用例注册，`test_docs_sync` 校验覆盖 |
+| `tests/check_docs.py`、`check_insn_tables.py`、`check_lexer_dfa.py`、`check_doc_cpu_names.py` | 门禁脚本 | `ctest -R check_docs`、`insn_tables_gen`、`lexer_dfa_gen`、`doc_cpu_names` | 是 | 文档框架、指令表、DFA 与 CPU 名称一致性 |
+| `tests/doc_version.py` | 门禁脚本 | `--check` / `--bump <文件>` | 否 | 文档版本提交锁；由 pre-commit 调用 |
+| `tests/gen_test_docs.py` | 生成器 | `--check` | 是 | 生成 `test-cases.md`；`test_docs_sync` 校验 |
+| `tests/gen_diag_codes.py` | 生成器 | `--check` | 是 | 生成 `diagnostics.md`；`diag_codes_check` 校验 |
+| `tests/gen_test_report.py` | 报告工具 | `cmake --build ... --target test-report` | 否 | 运行 CTest 并生成 HTML 报告 |
+| `tests/unit_tests.py`、`unit_tests_dbg.py`、`unit_tests_disasm.py` | 黑盒测试 | `ctest -R unit_python`、`unit_dbg`、`unit_disasm` | 是 | CLI、`tatum-dbg` 与反汇编出口的断言式测试 |
+| [`test-cases.md`](./test-cases.md) | 生成物 | `gen_test_docs.py --check` | 是 | 用例索引；不得手改 |
+| [`diagnostics.md`](./diagnostics.md) | 生成物 | `gen_diag_codes.py --check` | 是 | 诊断码表；不得手改 |
+
+### 1.7 生成器、数据源与开发工具
+
+| 路径 | 类型 | 入口 / 输入→输出 | 检查 / 说明 |
+| --- | --- | --- | --- |
+| `tools/*.dat` | 数据源 | `insns.dat`、`cpus.dat`、`regs.dat`、`xref_access.dat` | 生成器读取；`check_insn_tables` 校验 |
+| `tools/lexer-dfa.json` | 数据源 | 词法 DFA 定义 | `gen_lexer_dfa.py` 读取 |
+| `tools/gen_insn_tables.py` | 生成器 | `insns.dat` → `src/lang_insn_tables.h` | `tests/check_insn_tables.py` |
+| `tools/gen_cpu_tables.py` | 生成器 | `cpus.dat` → `src/lang_cpu_tables.h` | `tests/check_insn_tables.py` |
+| `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 | `tests/check_lexer_dfa.py` |
+| `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
+| `tools/build.sh` | 构建 | 统一构建入口 | 手动 |
+| `tools/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |
+| `tools/render_web_diagrams.py` | 文档工具 | 渲染内联图 | 手动 |
+| `tools/list_extensions.py` | 检视 | 列出指令扩展 | 手动 |
+| `tools/audit_insn_coverage.py` | 审计 | 覆盖审计 | 手动 |
+| `tools/diag/` | 诊断 | 开发期诊断脚本 | 手动 |
+| `tools/bench/`、`tools/bench_*.py` | 基准 | 汇编/反汇编/内存/预处理基准 | 手动，不入 CTest |
+| `tools/um/` | 手册校验 | 用户手册示例检查 | 手动 |
+| [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | 工具手册 | `tatum-dbg` 启动选项、命令表、回显与回滚、转储、退出码、已知限制（决策见 ADR-0052） | Draft |
+
+> 取证类工具 `tools/probes/`、`tools/corpus/`、`tools/bios-port/` 归入
+> §1.5，不在这里重复登记。
+
+### 1.8 协作运行时
+
+| 路径 | 用途 | 生命周期 / 权威性 |
 | --- | --- | --- |
-| [`../.ai/README.md`](../.ai/README.md) | 任务卡、交接记录与 Bug 台账的存放规则 | — |
-| `../.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档）；**是（授权范围）** | — |
-| `../.ai/sessions/` | 会话交接记录（每轮结束写入）；**是（每轮事实）** | — |
-| [`../.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训；**是（缺陷记录）** | — |
-| [`test-cases.md`](./test-cases.md) | 用例索引 | `tests/gen_test_docs.py` / `--check` |
-| [`diagnostics.md`](./diagnostics.md) | 诊断码表 | `tests/gen_diag_codes.py` / `--check` |
-| `../src/lang_insn_tables.h`、`../src/lang_cpu_tables.h` | 指令与 CPU 表 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py` / `tests/check_insn_tables.py` |
-| `../docs/web/js/lexer-dfa.js`、`../tests/lexer_diff/corpus.json`、`../docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 AUTOGEN | 词法 DFA | `tools/gen_lexer_dfa.py` / `tests/check_lexer_dfa.py` |
-| `../tests/test-cases.cmake` | CTest 用例登记（手工维护） | `tests/gen_test_docs.py --check` |
-| `../tests/check_docs.py` | 文档框架一致性（frontmatter / doc_id / 链接 / ADR 编号 / ID 引用 / 索引覆盖） | `--selftest` 注入错误自检 |
-| `../tests/doc_version.py` | 文档版本提交锁：正文改动必须升版 | `--check` / `--bump <文件>` |
-| `../tools/*.dat` | 指令、CPU、寄存器数据源 | 生成器读取；`check_insn_tables` 校验 |
-| `../.githooks/pre-commit` | 提交前跑 check_docs + gen_test_docs --check + doc_version --check | `git config core.hooksPath .githooks` 启用 |
+| `.ai/README.md` | 任务卡、交接记录与 Bug 台账的存放规则 | 长期；规则 |
+| `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
+| `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
+| `.ai/bug-log.md` | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训 | append-only；**是（缺陷记录）** |
+| `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
+
+### 1.9 文件归属速查
+
+| 你要加的东西 | 放哪里 |
+| --- | --- |
+| 契约、规范、设计 | `docs/` 的 00–09 或 §1.2 |
+| 决策理由 | `docs/adr/`，并更新 `adr/README.md` |
+| 计划、流程 | `docs/plan/`、`docs/process/` |
+| 与外部实现的对比报告 | `docs/comparison/`；取证脚本放 `tools/probes/` |
+| 可重复的回归用例 | `tests/`，注册 CTest 并更新 `test-cases.cmake` |
+| 生成器、数据源、手动工具 | `tools/` |
+| 每轮协作事实 | `.ai/` |
 
 ## 2. 阅读顺序
 
