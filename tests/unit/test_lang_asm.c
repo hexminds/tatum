@@ -3847,6 +3847,120 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("enqcmds"));
         CHECK(!lang_is_mnemonic("umonitors"));
     }
+    /* TC-185 / ADR-0129：AVX-512 整数补口。字节全部经 NASM 3.02 与
+     * iced-x86 核对；重点钉住三处口径：8D 的 W 位是 vpermw（W0 是
+     * vpermb）、compress/expand 字节族的 disp8×1 与字族 disp8×2、
+     * vpexpand* 没有存储形式。 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x48, 0xDB, 0xC2};
+        asm_ok("vpandq zmm0, zmm1, zmm2\n", w, sizeof w);
+        const unsigned char wk[] = {0x62, 0xF1, 0xF5, 0xCB, 0xDB, 0xC2};
+        asm_ok("vpandq zmm0{k3}{z}, zmm1, zmm2\n", wk, sizeof wk);
+        const unsigned char wm[] = {0x62, 0xF1, 0xF5, 0x48, 0xDB, 0x40, 0x01};
+        asm_ok("vpandq zmm0, zmm1, [rax+0x40]\n", wm, sizeof wm);
+        const unsigned char wb[] = {0x62, 0xF1, 0xF5, 0x58, 0xDB, 0x40, 0x01};
+        asm_ok("vpandq zmm0, zmm1, [rax+8]{1to8}\n", wb, sizeof wb);
+        const unsigned char wn[] = {0x62, 0xF1, 0xF5, 0x48, 0xDF, 0xC2};
+        asm_ok("vpandnq zmm0, zmm1, zmm2\n", wn, sizeof wn);
+        const unsigned char wo[] = {0x62, 0xF1, 0xF5, 0x48, 0xEB, 0xC2};
+        asm_ok("vporq zmm0, zmm1, zmm2\n", wo, sizeof wo);
+        const unsigned char wx[] = {0x62, 0xF1, 0xF5, 0x48, 0xEF, 0xC2};
+        asm_ok("vpxorq zmm0, zmm1, zmm2\n", wx, sizeof wx);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x48, 0x8D, 0xC2};
+        asm_ok("vpermw zmm0, zmm1, zmm2\n", w, sizeof w);
+        const unsigned char wm[] = {0x62, 0xF2, 0xF5, 0x08, 0x8D, 0x40, 0x01};
+        asm_ok("vpermw xmm0, xmm1, [rax+0x10]\n", wm, sizeof wm);
+        const unsigned char wy[] = {0x62, 0xF2, 0xF5, 0x28, 0x8D, 0xC2};
+        asm_ok("vpermw ymm0, ymm1, ymm2\n", wy, sizeof wy);
+    }
+    {
+        /* disp8 按元素字节数压缩：字节族 ×1、字族 ×2。 */
+        const unsigned char wb[] = {0x62, 0xF2, 0x7D, 0x09, 0x63, 0x00};
+        asm_ok("vpcompressb [rax]{k1}, xmm0\n", wb, sizeof wb);
+        const unsigned char wbd[] = {0x62, 0xF2, 0x7D, 0x09, 0x63, 0x50,
+                                     0x10};
+        asm_ok("vpcompressb [rax+0x10]{k1}, xmm2\n", wbd, sizeof wbd);
+        const unsigned char wbr[] = {0x62, 0xF2, 0x7D, 0x89, 0x63, 0xC8};
+        asm_ok("vpcompressb xmm0{k1}{z}, xmm1\n", wbr, sizeof wbr);
+        const unsigned char wwd[] = {0x62, 0xF2, 0xFD, 0x09, 0x63, 0x50,
+                                     0x10};
+        asm_ok("vpcompressw [rax+0x20]{k1}, xmm2\n", wwd, sizeof wwd);
+        const unsigned char eb[] = {0x62, 0xF2, 0x7D, 0x89, 0x62, 0x40,
+                                    0x10};
+        asm_ok("vpexpandb xmm0{k1}{z}, [rax+0x10]\n", eb, sizeof eb);
+        const unsigned char ew[] = {0x62, 0xF2, 0xFD, 0x89, 0x62, 0x40,
+                                    0x10};
+        asm_ok("vpexpandw xmm0{k1}{z}, [rax+0x20]\n", ew, sizeof ew);
+        asm_fail_msg("bits 64\nvpexpandb [rax]{k1}, xmm0\n",
+                     "must be an xmm, ymm or zmm register");
+    }
+    {
+        const unsigned char wb[] = {0x62, 0xF2, 0x7D, 0x08, 0x54, 0xC1};
+        asm_ok("vpopcntb xmm0, xmm1\n", wb, sizeof wb);
+        const unsigned char ww[] = {0x62, 0xF2, 0xFD, 0x48, 0x54, 0xC1};
+        asm_ok("vpopcntw zmm0, zmm1\n", ww, sizeof ww);
+        const unsigned char wd[] = {0x62, 0xF2, 0x7D, 0x89, 0x55, 0x40,
+                                    0x01};
+        asm_ok("vpopcntd xmm0{k1}{z}, [rax+0x10]\n", wd, sizeof wd);
+        const unsigned char wq[] = {0x62, 0xF2, 0xFD, 0x48, 0x55, 0xC1};
+        asm_ok("vpopcntq zmm0, zmm1\n", wq, sizeof wq);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x75, 0x08, 0x50, 0xC2};
+        asm_ok("vpdpbusd xmm0, xmm1, xmm2\n", w, sizeof w);
+        const unsigned char wm[] = {0x62, 0xF2, 0x75, 0x48, 0x50, 0x40, 0x01};
+        asm_ok("vpdpbusd zmm0, zmm1, [rax+0x40]\n", wm, sizeof wm);
+        const unsigned char wb[] = {0x62, 0xF2, 0x75, 0x58, 0x50, 0x40, 0x01};
+        asm_ok("vpdpbusd zmm0, zmm1, [rax+4]{1to16}\n", wb, sizeof wb);
+        const unsigned char wds[] = {0x62, 0xF2, 0x75, 0x48, 0x51, 0xC2};
+        asm_ok("vpdpbusds zmm0, zmm1, zmm2\n", wds, sizeof wds);
+        const unsigned char wsd[] = {0x62, 0xF2, 0x75, 0x48, 0x52, 0xC2};
+        asm_ok("vpdpwssd zmm0, zmm1, zmm2\n", wsd, sizeof wsd);
+        const unsigned char wsds[] = {0x62, 0xF2, 0x75, 0x48, 0x53, 0xC2};
+        asm_ok("vpdpwssds zmm0, zmm1, zmm2\n", wsds, sizeof wsds);
+    }
+    {
+        const unsigned char lw[] = {0x62, 0xF3, 0xF5, 0x08, 0x70, 0xC2, 0x03};
+        asm_ok("vpshldw xmm0, xmm1, xmm2, 3\n", lw, sizeof lw);
+        const unsigned char ld[] = {0x62, 0xF3, 0x75, 0x08, 0x71, 0xC2, 0x03};
+        asm_ok("vpshldd xmm0, xmm1, xmm2, 3\n", ld, sizeof ld);
+        const unsigned char lq[] = {0x62, 0xF3, 0xF5, 0x08, 0x71, 0xC2, 0x03};
+        asm_ok("vpshldq xmm0, xmm1, xmm2, 3\n", lq, sizeof lq);
+        const unsigned char rw[] = {0x62, 0xF3, 0xF5, 0x08, 0x72, 0xC2, 0x03};
+        asm_ok("vpshrdw xmm0, xmm1, xmm2, 3\n", rw, sizeof rw);
+        const unsigned char rd[] = {0x62, 0xF3, 0x75, 0x08, 0x73, 0xC2, 0x03};
+        asm_ok("vpshrdd xmm0, xmm1, xmm2, 3\n", rd, sizeof rd);
+        const unsigned char rq[] = {0x62, 0xF3, 0xF5, 0x08, 0x73, 0xC2, 0x03};
+        asm_ok("vpshrdq xmm0, xmm1, xmm2, 3\n", rq, sizeof rq);
+        const unsigned char lvw[] = {0x62, 0xF2, 0xF5, 0x08, 0x70, 0xC2};
+        asm_ok("vpshldvw xmm0, xmm1, xmm2\n", lvw, sizeof lvw);
+        const unsigned char lvd[] = {0x62, 0xF2, 0x75, 0x08, 0x71, 0xC2};
+        asm_ok("vpshldvd xmm0, xmm1, xmm2\n", lvd, sizeof lvd);
+        const unsigned char lvq[] = {0x62, 0xF2, 0xF5, 0x08, 0x71, 0xC2};
+        asm_ok("vpshldvq xmm0, xmm1, xmm2\n", lvq, sizeof lvq);
+        const unsigned char rvw[] = {0x62, 0xF2, 0xF5, 0x08, 0x72, 0xC2};
+        asm_ok("vpshrdvw xmm0, xmm1, xmm2\n", rvw, sizeof rvw);
+        const unsigned char rvd[] = {0x62, 0xF2, 0x75, 0x08, 0x73, 0xC2};
+        asm_ok("vpshrdvd xmm0, xmm1, xmm2\n", rvd, sizeof rvd);
+        const unsigned char rvq[] = {0x62, 0xF2, 0xF5, 0x08, 0x73, 0xC2};
+        asm_ok("vpshrdvq xmm0, xmm1, xmm2\n", rvq, sizeof rvq);
+        const unsigned char lvdm[] = {0x62, 0xF2, 0x75, 0x48, 0x71, 0x40,
+                                      0x01};
+        asm_ok("vpshldvd zmm0, zmm1, [rax+0x40]\n", lvdm, sizeof lvdm);
+    }
+    {
+        /* 型号能力门控与助记符登记。 */
+        asm_fail_msg("cpu haswell\nvpopcntb xmm0, xmm1\n", "AVX-512BITALG");
+        asm_fail_msg("cpu haswell\nvpdpbusd xmm0, xmm1, xmm2\n",
+                     "AVX-512VNNI");
+        CHECK(lang_is_mnemonic("VPANDQ"));
+        CHECK(lang_is_mnemonic("vpermw"));
+        CHECK(lang_is_mnemonic("vpcompressb"));
+        CHECK(lang_is_mnemonic("vpshrdvq"));
+        CHECK(!lang_is_mnemonic("vpandqq"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

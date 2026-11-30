@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.114
+version: 0.115
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -631,6 +631,16 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   `InsnForm.ia`），类型词新增 `m512`，汇编器补地址尺寸一致性校验
   （`AS258`）与纯寄存器形式的 `0x67`，反汇编按 `ia` 选行；新增第 65
   个扩展键 `enqcmd`）。
+  第九批 TC-185 / ADR-0129 补 AVX-512 整数五族（29 个助记符 / 37 行：
+  DQ 位逻辑 `vpandq/vpandnq/vporq/vpxorq`、`vpermw`、VBMI2 的
+  `vpcompressb/w`/`vpexpandb/w` 与双寄存器移位 `vpshld*`/`vpshrd*`、
+  BITALG/VPOPCNTDQ `vpopcntb/w/d/q`、VNNI `vpdpbusd/ds/vpdpwssd/ds`）。
+  EVEX 元组新增 `T1`（字节族 `disp8×1`），`mem_analyze()` 的「不压缩」
+  哨兵由 1 改为 0（对既有行语义等价）；新增 4 个扩展键
+  （`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`，
+  `[isa]` 69）并挂到 `icelake`/`sapphirerapids`/`zen4`；`0F38 8D` 的 W
+  位区分 `vpermb`/`vpermw`，`vpexpand*` 无存储形式（SDM、NASM 与 iced
+  三方一致）；审计候选 301 → 272。
   其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、`movrs`、
   `prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64

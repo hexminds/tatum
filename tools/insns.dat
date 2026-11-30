@@ -3190,3 +3190,51 @@ vgf2p8affineqb    vx,vx,vx/mvx,imm8       VEX.NDS.W.66.0F3A:CE/r+ib   gfni
 vgf2p8affineqb    vzx,vzx,vzx/mvzx,imm8   EVEX.NDS.W.66.0F3A:CE/r+ib.TFV gfni+avx512f
 vgf2p8affineinvqb vx,vx,vx/mvx,imm8       VEX.NDS.W.66.0F3A:CF/r+ib   gfni
 vgf2p8affineinvqb vzx,vzx,vzx/mvzx,imm8   EVEX.NDS.W.66.0F3A:CF/r+ib.TFV gfni+avx512f
+
+# ---------------- D9 AVX-512 整数补口（TC-185 / ADR-0129） ----------------
+# 五组纯数据补口，字节判据为 NASM 3.02 与 iced-x86 逐字节一致：
+#   * DQ 位逻辑：W1 的 0F DB/DF/EB/EF，含 m64bcst 广播（T8）；
+#   * vpermw：0F38 8D 的 W1 才是 vpermw（W0 是 vpermb，漏写会串族）；
+#   * VBMI2 压缩/展开：63/62，字节族 T1、字族 T2（disp8×1 / ×2）；
+#     vpexpand* 只有装载/寄存器形式，没有存储形式（SDM 无、iced 同）；
+#   * BITALG/VPOPCNTDQ：0F38 54（W0/W1 = b/w）与 55（d/q）；
+#   * VNNI：0F38 50-53，W0，广播 m32bcst（T4）；
+#   * VBMI2 双寄存器移位：立即数形式 0F3A 70-73，向量形式 0F38 70-73。
+# 128/256 位由 vzx + 编码器的 avx512vl 检查覆盖，不另出行。
+vpandq      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:DB/r.TFV avx512f
+vpandq      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:DB/r.T8  avx512f
+vpandnq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:DF/r.TFV avx512f
+vpandnq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:DF/r.T8  avx512f
+vporq       vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:EB/r.TFV avx512f
+vporq       vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:EB/r.T8  avx512f
+vpxorq      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F:EF/r.TFV avx512f
+vpxorq      vzx,vzx,m64bcst  EVEX.NDS.W.66.0F:EF/r.T8  avx512f
+vpermw      vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:8D/r.TFV avx512bw
+vpcompressb vzx/mvzx,vzx     EVEX.66.0F38:63/s.T1        avx512vbmi2
+vpcompressw vzx/mvzx,vzx     EVEX.W.66.0F38:63/s.T2      avx512vbmi2
+vpexpandb   vzx,vzx/mvzx     EVEX.66.0F38:62/r.T1        avx512vbmi2
+vpexpandw   vzx,vzx/mvzx     EVEX.W.66.0F38:62/r.T2      avx512vbmi2
+vpopcntb    vzx,vzx/mvzx     EVEX.66.0F38:54/r.TFV       avx512bitalg
+vpopcntw    vzx,vzx/mvzx     EVEX.W.66.0F38:54/r.TFV     avx512bitalg
+vpopcntd    vzx,vzx/mvzx     EVEX.66.0F38:55/r.TFV       avx512vpopcntdq
+vpopcntq    vzx,vzx/mvzx     EVEX.W.66.0F38:55/r.TFV     avx512vpopcntdq
+vpdpbusd    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:50/r.TFV    avx512vnni
+vpdpbusd    vzx,vzx,m32bcst  EVEX.NDS.66.0F38:50/r.T4     avx512vnni
+vpdpbusds   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:51/r.TFV    avx512vnni
+vpdpbusds   vzx,vzx,m32bcst  EVEX.NDS.66.0F38:51/r.T4     avx512vnni
+vpdpwssd    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:52/r.TFV    avx512vnni
+vpdpwssd    vzx,vzx,m32bcst  EVEX.NDS.66.0F38:52/r.T4     avx512vnni
+vpdpwssds   vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:53/r.TFV    avx512vnni
+vpdpwssds   vzx,vzx,m32bcst  EVEX.NDS.66.0F38:53/r.T4     avx512vnni
+vpshldw     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:70/r+ib.TFV avx512vbmi2
+vpshldd     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:71/r+ib.TFV    avx512vbmi2
+vpshldq     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:71/r+ib.TFV avx512vbmi2
+vpshrdw     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:72/r+ib.TFV avx512vbmi2
+vpshrdd     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.66.0F3A:73/r+ib.TFV    avx512vbmi2
+vpshrdq     vzx,vzx,vzx/mvzx,imm8 EVEX.NDS.W.66.0F3A:73/r+ib.TFV avx512vbmi2
+vpshldvw    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:70/r.TFV avx512vbmi2
+vpshldvd    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:71/r.TFV    avx512vbmi2
+vpshldvq    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:71/r.TFV avx512vbmi2
+vpshrdvw    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:72/r.TFV avx512vbmi2
+vpshrdvd    vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:73/r.TFV    avx512vbmi2
+vpshrdvq    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:73/r.TFV avx512vbmi2

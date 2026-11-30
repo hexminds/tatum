@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.264
+version: 0.265
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10561,3 +10561,39 @@ VitePress 对带侧边目录的页面有
 625px，无横向溢出；站点链接检查；不跑 CTest。
 
 
+
+### 2026-11-30 P20 第九批：AVX-512 整数补口（TC-185 / ADR-0129）
+
+用户经选项卡片选定「AVX-512 整数补口」并确认方案。审计候选 301 条里
+归并出五组整族缺失，共 29 个助记符 / 37 行：DQ 位逻辑
+`vpandq`/`vpandnq`/`vporq`/`vpxorq`（`0F DB/DF/EB/EF` 的 W1，含
+`m64bcst`）、`vpermw`（`0F38 8D`）、VBMI2 的
+`vpcompressb/w`/`vpexpandb/w`（`63`/`62`）与双寄存器移位
+`vpshld*`/`vpshrd*`（立即数 `0F3A 70-73`、向量 `0F38 70-73`）、
+BITALG/VPOPCNTDQ（`0F38 54/55`）、VNNI（`0F38 50-53`，含
+`m32bcst`）。字节判据为 NASM 3.02 与 iced-x86 双基线，探针覆盖
+128/256/512、掩码、`disp8×N` 与广播。
+
+三处口径：① `0F38 8D` 的 W 位是族分界——W1 才是 `vpermw`，W0 被
+iced 解成 `vpermb`，数据行漏写 `W` 会静默编出另一条指令；②
+`vpcompressb`/`vpexpandb` 的 `disp8` 按元素 1 字节压缩，生成器原本
+没有 `T1` 元组，故新增 `T1` 并把 `mem_analyze()` 的「不压缩」哨兵从
+1 改为 0（`0 = 不压缩，≥1 = 压缩`），6 处非元组调用点实参改 0、EVEX
+调用点直接传 `n`；既有行 `tuple_n` 不是 0 就是 ≥2，改动前后同分支、
+字节不变，反汇编侧不动；③ `vpexpand*` 没有存储形式，NASM 与 iced
+同判，不跟随。
+
+新增 4 个扩展键 `avx512vbmi2`（`ECX[6]`）、`avx512bitalg`（`ECX[12]`）、
+`avx512vpopcntdq`（`ECX[14]`）、`avx512vnni`（`ECX[11]`），并挂到
+`icelake`/`sapphirerapids`/`zen4`，避免死键。指令表 1241→1270
+助记符 / 2521→2558 形式、类型词仍 86、`[isa]` 65→69、诊断码不变；
+`nasm_syntax_matrix` 325→360（新增 35 条全 `same`）、
+`test_lang_asm` 9327→9416、`test_lang_disasm` 1969→2150。
+
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
+CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑
+两侧成功 977→1006、候选 301→272，`--check` 逐字节复现；文档门禁
+`check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`。
+版本变化：ADR README 1.51→1.52、`syntax-v0.1.md` 1.21→1.22、
+`design-insn-tables.md` 0.60→0.61、`roadmap.md` 0.114→0.115、
+`development-status.md` 2.82→2.83、审计报告 0.9→1.0。

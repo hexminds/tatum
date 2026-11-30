@@ -3819,8 +3819,9 @@ static bool want_addr_prefix(const Asm *a, int abits) {
 
 /* 解析 [base + index*scale + disp]，确定 ModRM/SIB 形态与位移长度。
  * 含符号引用的位移固定使用 32 位，保证两趟长度一致。 */
-/* disp8_scale：disp8 的缩放系数（EVEX disp8×N 压缩元组；传统/VEX
- * 传 1）。选择 disp8 时位移值必须能被 N 整除且商落在有符号 8 位。 */
+/* disp8_scale：disp8 的缩放系数（EVEX disp8×N 压缩元组；0 表示该形式
+ * 不做压缩，传统/VEX 路径与无元组的 EVEX 行都传 0）。选择 disp8 时
+ * 位移值必须能被 N 整除且商落在有符号 8 位。 */
 static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
                         int disp8_scale, RefAccess acc) {
     memset(me, 0, sizeof *me);
@@ -3960,8 +3961,9 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
 
     int b3 = m->base->code & 7;
     int dl;
-    int64_t q = disp8_scale > 1 ? v / disp8_scale : v;
-    bool fits8 = disp8_scale > 1
+    bool compress = disp8_scale > 0;
+    int64_t q = compress ? v / disp8_scale : v;
+    bool fits8 = compress
                      ? (v % disp8_scale == 0 && value_fits(q, 8, true))
                      : value_fits(v, 8, true);
     if (has_sym || m->addr_force32) {
@@ -4001,7 +4003,7 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         me->rm = b3;
     }
     /* disp8×N：写入的是压缩后的商（v 在 disp_len==4 时保持原值）。 */
-    me->disp = (dl == 1 && disp8_scale > 1) ? (uint64_t)q : (uint64_t)v;
+    me->disp = (dl == 1 && compress) ? (uint64_t)q : (uint64_t)v;
     return true;
 }
 
@@ -5139,7 +5141,7 @@ static bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
     MemEnc me;
     bool   use_me = false;
     if (!m->rip_rel) {
-        if (!mem_analyze(a, m, &me, 1, op_access(a, m))) {
+        if (!mem_analyze(a, m, &me, 0, op_access(a, m))) {
             return false;
         }
         use_me = true;
@@ -5215,7 +5217,7 @@ static bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
     MemEnc me;
     bool   use_me = false;
     if (op->kind == OP_MEM && !op->rip_rel) {
-        if (!mem_analyze(a, op, &me, 1, op_access(a, op))) {
+        if (!mem_analyze(a, op, &me, 0, op_access(a, op))) {
             return false;
         }
         use_me = true;
@@ -5376,7 +5378,7 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
     MemEnc me = {0};
     bool   use_me = false;
     if (rm->kind == OP_MEM && !rm->rip_rel) {
-        if (!mem_analyze(a, rm, &me, 1, op_access(a, rm))) {
+        if (!mem_analyze(a, rm, &me, 0, op_access(a, rm))) {
             return false;
         }
         use_me = true;
@@ -5492,7 +5494,7 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
         /* TFV：全向量元组，N 随形式宽度（128/256/512 -> 16/32/64）。
          * T1S（VSIB）在数据行里直接登记为元素字节数（T4/T8）。 */
         int n = tuple_n == 0xFF ? (16 << ll) : tuple_n;
-        if (!mem_analyze(a, rm, &me, n ? n : 1, op_access(a, rm))) {
+        if (!mem_analyze(a, rm, &me, n, op_access(a, rm))) {
             return false;
         }
         use_me = true;
@@ -5577,7 +5579,7 @@ static bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
     MemEnc me = {0};
     bool   use_me = false;
     if (rm->kind == OP_MEM && !rm->rip_rel) {
-        if (!mem_analyze(a, rm, &me, 1, op_access(a, rm))) {
+        if (!mem_analyze(a, rm, &me, 0, op_access(a, rm))) {
             return false;
         }
         use_me = true;
@@ -6006,7 +6008,7 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
     MemEnc         me;
     bool           use_me = false;
     if (!m->rip_rel) {
-        if (!mem_analyze(a, m, &me, 1, op_access(a, m))) {
+        if (!mem_analyze(a, m, &me, 0, op_access(a, m))) {
             return false;
         }
         use_me = true;
@@ -6247,7 +6249,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     MemEnc me;
     bool   use_me = false;
     if (rmop && rmop->kind == OP_MEM && !rmop->rip_rel) {
-        if (!mem_analyze(a, rmop, &me, 1, op_access(a, rmop))) {
+        if (!mem_analyze(a, rmop, &me, 0, op_access(a, rmop))) {
             return false;
         }
         use_me = true;

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.60
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -32,7 +32,7 @@ source_of_truth: true
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（3192 行 / 2521 个形式 / 1241 个助记符）→ `gen_insn_tables.py`
+数据流：`insns.dat`（3240 行 / 2558 个形式 / 1270 个助记符）→ `gen_insn_tables.py`
 → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
 `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
 GPR / BR / FAR / MOFFS），操作数类型词 86 个。vvvv 的角色有四种：保留值、`NDS`
@@ -266,6 +266,41 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+
+
+P19 审计的候选清单里，AVX-512 整数侧有五组整族缺失，共 29 个助记符、
+37 行：DQ 位逻辑（`vpandq/vpandnq/vporq/vpxorq`，`0F DB/DF/EB/EF` 的
+W1，含 `m64bcst`）、`vpermw`（`0F38 8D`）、VBMI2 的
+`vpcompressb/w`/`vpexpandb/w`（`63`/`62`）与双寄存器移位
+`vpshld*/vpshrd*`（立即数 `0F3A 70-73`、向量 `0F38 70-73`）、
+BITALG/VPOPCNTDQ（`0F38 54/55`）、VNNI（`0F38 50-53`，含
+`m32bcst`）。
+
+**① `8D` 的 W 位是族分界**：`W1` 才是 `vpermw`，`W0` 被 iced 解成
+`vpermb`。数据行漏写 `W` 会静默编出另一条指令的字节，本批用
+NASM + iced 双基线和单测钉住。
+
+**② 新增元组 `T1`**：`vpcompressb`/`vpexpandb` 的 `disp8` 按元素
+1 字节压缩（`[rax+0x10]` → `10`），而生成器原本只有
+`T2/T4/T8/T16/T32/T64`。为此把 `mem_analyze()` 的「不压缩」哨兵从
+**1 改成 0**（`0 = 不压缩，≥1 = 压缩`），EVEX 调用点直接传 `n`；
+既有行的 `tuple_n` 不是 0 就是 ≥2，改动前后走同一分支、字节不变。
+反汇编侧不改：它的 `disp8_scale` 是乘数，`T1` 与「无元组」都取 1。
+
+**③ `vpexpand*` 没有存储形式**：`vpexpandb [rax]{k1}, xmm0` 被
+NASM 3.02 拒收，iced-x86 也把同字节解成装载形式；SDM 无该形式，
+数据行只有 `vzx,vzx/mvzx`。
+
+**④ 4 个扩展键**：`avx512vbmi2`（`ECX[6]`，父 `avx512bw`）、
+`avx512bitalg`（`ECX[12]`，父 `avx512bw`）、`avx512vpopcntdq`
+（`ECX[14]`，父 `avx512f`）、`avx512vnni`（`ECX[11]`，父
+`avx512f`），并追加到 `icelake`/`sapphirerapids`/`zen4` 三个型号行。
+
+**结果**：形式 2521 → **2558**（37 行），助记符 1241 → **1270**，
+`[isa]` 65 → **69**，类型词仍 86 个（只加元组，不加类型词）。
+`nasm_syntax_matrix` 325 → **360 条**（新增 35 条全 `same`），
+`test_lang_asm` 9327 → **9416**、`test_lang_disasm` 1969 → **2150**。
 
 ### 2026-11-30：操作数即地址的三条指令（TC-174 / ADR-0126）
 

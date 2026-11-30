@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.21
+version: 1.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -815,6 +815,10 @@ dq 0x1234
     `avx512cd`、`avx512bw`、`avx512dq`、
     `avx512vl`、`avx512er`、`avx512pf`、`avx512ifma`（IFMA）、
     `avx512vbmi`（VBMI）、`avx512vp2intersect`（VP2INTERSECT）、
+    `avx512vbmi2`（VBMI2，`CPUID.(EAX=7,ECX=0):ECX[6]`）、
+    `avx512bitalg`（BITALG，`CPUID.(EAX=7,ECX=0):ECX[12]`）、
+    `avx512vpopcntdq`（VPOPCNTDQ，`CPUID.(EAX=7,ECX=0):ECX[14]`）、
+    `avx512vnni`（VNNI，`CPUID.(EAX=7,ECX=0):ECX[11]`）、
     `gfni`（GFNI，Galois 域仿射变换与乘法，`CPUID.(EAX=7,ECX=0):ECX[8]`）、
     `vpclmulqdq`（VPCLMULQDQ，`CPUID.(EAX=7,ECX=0):EBX[10]`，Ice Lake 起；
     512 位 EVEX 形式另需 `avx512f`）、

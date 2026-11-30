@@ -994,3 +994,34 @@ xsave64              w
 xsavec               w
 xsaveopt             w
 xsaves               w
+
+# ---------------- TC-185 / ADR-0129 AVX-512 整数补口 ----------------
+vpandq               - - r
+vpandnq              - - r
+vporq                - - r
+vpxorq               - - r
+vpermw               - - r
+vpcompressb          w -
+vpcompressw          w -
+vpexpandb            - r
+vpexpandw            - r
+vpopcntb             - r
+vpopcntw             - r
+vpopcntd             - r
+vpopcntq             - r
+vpdpbusd             - - r
+vpdpbusds            - - r
+vpdpwssd             - - r
+vpdpwssds            - - r
+vpshldw              - - r -
+vpshldd              - - r -
+vpshldq              - - r -
+vpshrdw              - - r -
+vpshrdd              - - r -
+vpshrdq              - - r -
+vpshldvw             - - r
+vpshldvd             - - r
+vpshldvq             - - r
+vpshrdvw             - - r
+vpshrdvd             - - r
+vpshrdvq             - - r

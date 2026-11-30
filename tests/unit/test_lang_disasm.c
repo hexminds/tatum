@@ -492,6 +492,23 @@ static const DecCase DEC_CASES[] = {
     {16, "F2 0F 38 F8 07", "enqcmd ax, [bx]", false},
     {64, "F3 0F 38 F8 03", "enqcmds rax, [rbx]", false},
     {64, "67 F3 0F 38 F8 03", "enqcmds eax, [ebx]", false},
+
+    /* --- TC-185 / ADR-0129：AVX-512 整数补口 --- */
+    {64, "62 F1 F5 48 DB C2", "vpandq zmm0, zmm1, zmm2", false},
+    {64, "62 F1 F5 58 DB 00", "vpandq zmm0, zmm1, qword [rax]{1to8}", false},
+    {64, "62 F2 F5 48 8D C2", "vpermw zmm0, zmm1, zmm2", false},
+    {64, "62 F2 7D 09 63 00", "vpcompressb [rax]{k1}, xmm0", false},
+    {64, "62 F2 7D 89 63 C8", "vpcompressb xmm0{k1}{z}, xmm1", false},
+    {64, "62 F2 FD 09 63 50 10", "vpcompressw [rax+0x20]{k1}, xmm2", false},
+    {64, "62 F2 7D 89 62 40 10", "vpexpandb xmm0{k1}{z}, [rax+0x10]", false},
+    {64, "62 F2 7D 08 54 C1", "vpopcntb xmm0, xmm1", false},
+    {64, "62 F2 FD 48 55 C1", "vpopcntq zmm0, zmm1", false},
+    {64, "62 F2 75 58 50 00", "vpdpbusd zmm0, zmm1, dword [rax]{1to16}",
+     false},
+    {64, "62 F3 F5 08 70 C2 03", "vpshldw xmm0, xmm1, xmm2, 0x3", false},
+    {64, "62 F2 F5 08 73 C2", "vpshrdvq xmm0, xmm1, xmm2", false},
+    {64, "62 F2 75 48 71 40 01", "vpshldvd zmm0, zmm1, [rax+0x40]", false},
+
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -626,6 +643,42 @@ static const RtCase RT_CASES[] = {
      "movdir64b eax, [ebx]\n"
      "enqcmd ax, [bx]\n"
      "enqcmd eax, [ebx]\n"},
+    /* TC-185 / ADR-0129：AVX-512 整数补口。覆盖寄存器、disp8×N、
+     * 广播、掩码与立即数五种形态，整段往返必须逐字节一致。 */
+    {64,
+     "vpandq zmm0, zmm1, zmm2\n"
+     "vpandnq ymm0, ymm1, ymm2\n"
+     "vporq xmm0, xmm1, xmm2\n"
+     "vpxorq zmm0{k2}{z}, zmm1, zmm2\n"
+     "vpandq zmm0, zmm1, [rax+0x40]\n"
+     "vpandq zmm0, zmm1, [rax+8]{1to8}\n"
+     "vpermw zmm0, zmm1, zmm2\n"
+     "vpermw xmm0, xmm1, [rax+0x10]\n"
+     "vpcompressb [rax]{k1}, xmm0\n"
+     "vpcompressb xmm0{k1}{z}, xmm1\n"
+     "vpcompressw [rax+0x20]{k1}, xmm2\n"
+     "vpexpandb xmm0{k1}{z}, [rax+0x10]\n"
+     "vpexpandw zmm0{k1}{z}, [rax+0x20]\n"
+     "vpopcntb xmm0, xmm1\n"
+     "vpopcntw zmm0, zmm1\n"
+     "vpopcntd xmm0{k1}{z}, [rax+0x10]\n"
+     "vpopcntq zmm0, zmm1\n"
+     "vpdpbusd xmm0, xmm1, xmm2\n"
+     "vpdpbusd zmm0, zmm1, [rax+0x40]\n"
+     "vpdpbusd zmm0, zmm1, [rax+4]{1to16}\n"
+     "vpdpwssds zmm0, zmm1, zmm2\n"
+     "vpshldw xmm0, xmm1, xmm2, 3\n"
+     "vpshldd xmm0, xmm1, xmm2, 3\n"
+     "vpshldq xmm0, xmm1, xmm2, 3\n"
+     "vpshrdw xmm0, xmm1, xmm2, 3\n"
+     "vpshrdd xmm0, xmm1, xmm2, 3\n"
+     "vpshrdq xmm0, xmm1, xmm2, 3\n"
+     "vpshldvw xmm0, xmm1, xmm2\n"
+     "vpshldvd zmm0, zmm1, [rax+0x40]\n"
+     "vpshldvq xmm0, xmm1, xmm2\n"
+     "vpshrdvw xmm0, xmm1, xmm2\n"
+     "vpshrdvd xmm0, xmm1, xmm2\n"
+     "vpshrdvq xmm0, xmm1, xmm2\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

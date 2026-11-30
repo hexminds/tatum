@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.9
+version: 1.0
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 977 |
-| 候选缺口 | 301 |
+| 两侧都成功（非缺口） | 1006 |
+| 候选缺口 | 272 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -256,17 +256,6 @@ source_of_truth: false
 | `vmovdqu8 xmm0, xmm1` | 2:16: error[AS103]: operand 2 of 'vmovdqu8' must be a memory operand |
 | `vmovw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmovw' |
 | `vpalignr zmm0, [eax], 1` | 2:10: error[AS108]: operand 1 of 'vpalignr' must be a xmm register |
-| `vpandnq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpandnq' |
-| `vpandq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpandq' |
-| `vpcompressb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpcompressb' |
-| `vpcompressw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpcompressw' |
-| `vpdpbusd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpdpbusd' |
-| `vpdpbusds xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpdpbusds' |
-| `vpdpwssd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpdpwssd' |
-| `vpdpwssds xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpdpwssds' |
-| `vpermw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpermw' |
-| `vpexpandb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpexpandb' |
-| `vpexpandw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpexpandw' |
 | `vphaddbd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbd' |
 | `vphaddbq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbq' |
 | `vphaddbw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbw' |
@@ -282,11 +271,6 @@ source_of_truth: false
 | `vphsubbw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphsubbw' |
 | `vphsubdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphsubdq' |
 | `vphsubwd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphsubwd' |
-| `vpopcntb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpopcntb' |
-| `vpopcntd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpopcntd' |
-| `vpopcntq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpopcntq' |
-| `vpopcntw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpopcntw' |
-| `vporq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vporq' |
 | `vprotb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotb' |
 | `vprotd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotd' |
 | `vprotq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotq' |
@@ -297,22 +281,9 @@ source_of_truth: false
 | `vpshaw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshaw' |
 | `vpshlb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlb' |
 | `vpshld xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshld' |
-| `vpshldd zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vpshldd' |
-| `vpshldq zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vpshldq' |
-| `vpshldvd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshldvd' |
-| `vpshldvq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshldvq' |
-| `vpshldvw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshldvw' |
-| `vpshldw zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vpshldw' |
 | `vpshlq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlq' |
 | `vpshlw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlw' |
-| `vpshrdd zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vpshrdd' |
-| `vpshrdq zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vpshrdq' |
-| `vpshrdvd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshrdvd' |
-| `vpshrdvq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshrdvq' |
-| `vpshrdvw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshrdvw' |
-| `vpshrdw zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vpshrdw' |
 | `vpsraq xmm0, xmm1` | 2:14: error[AS096]: instruction requires an 8-bit immediate operand |
-| `vpxorq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpxorq' |
 | `vrcp14sd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcp14sd' |
 | `vrcp14ss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcp14ss' |
 | `vrcpbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vrcpbf16' |
@@ -936,7 +907,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 977 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1006 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

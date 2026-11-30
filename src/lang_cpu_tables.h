@@ -131,7 +131,11 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_UINTR cpu_feat_bit(61)
 #define CPU_FEAT_WAITPKG cpu_feat_bit(62)
 #define CPU_FEAT_LKGS cpu_feat_bit(63)
-#define CPU_FEAT_ENQCMD cpu_feat_bit(64)
+#define CPU_FEAT_AVX512VBMI2 cpu_feat_bit(64)
+#define CPU_FEAT_AVX512BITALG cpu_feat_bit(65)
+#define CPU_FEAT_AVX512VPOPCNTDQ cpu_feat_bit(66)
+#define CPU_FEAT_AVX512VNNI cpu_feat_bit(67)
+#define CPU_FEAT_ENQCMD cpu_feat_bit(68)
 
 typedef struct {
     const char *name;
@@ -193,7 +197,7 @@ static const CpuDef CPU_DEFS[] = {
     {"skylake", {{0x00202C03E3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"kabylake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"coffeelake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"icelake", {{0x01BC0E7BE7FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"icelake", {{0x01BC0E7BE7FFFFFFull, 0x000000000000000Full}}, 64},
     {"cometlake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"tigerlake", {{0x01BC0E7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"alderlake", {{0x00A00607E3FFFFFFull, 0x0000000000000000ull}}, 64},
@@ -201,7 +205,7 @@ static const CpuDef CPU_DEFS[] = {
     {"skylake-avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"cascadelake", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x000000000000000Full}}, 64},
     {"knl", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
     {"xeon-phi-x200", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
     {"am386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
@@ -226,7 +230,7 @@ static const CpuDef CPU_DEFS[] = {
     {"zen", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"zen2", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"zen3", {{0x00200603F3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"zen4", {{0x01BC3E7BF7FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"zen4", {{0x01BC3E7BF7FFFFFFull, 0x000000000000000Full}}, 64},
     {"x64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
     {"generic64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
     {"baseline", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
@@ -298,7 +302,11 @@ static const CpuDef ISA_DEFS[] = {
     {"uintr", {{0x2000000000000000ull, 0x0000000000000000ull}}, 64},
     {"waitpkg", {{0x4000000000000000ull, 0x0000000000000000ull}}, 64},
     {"lkgs", {{0x8000000000000000ull, 0x0000000000000000ull}}, 64},
-    {"enqcmd", {{0x0000000000000000ull, 0x0000000000000001ull}}, 64},
+    {"avx512vbmi2", {{0x0000041007FFFE3Full, 0x0000000000000001ull}}, 64},
+    {"avx512bitalg", {{0x0000041007FFFE3Full, 0x0000000000000002ull}}, 64},
+    {"avx512vpopcntdq", {{0x0000040007FFFE3Full, 0x0000000000000004ull}}, 64},
+    {"avx512vnni", {{0x0000040007FFFE3Full, 0x0000000000000008ull}}, 64},
+    {"enqcmd", {{0x0000000000000000ull, 0x0000000000000010ull}}, 64},
 };
 
 typedef struct {
@@ -664,6 +672,10 @@ static const char *const CPU_FEAT_NAMES[] = {
     "UINTR",
     "WAITPKG",
     "LKGS",
+    "AVX-512VBMI2",
+    "AVX-512BITALG",
+    "AVX-512VPOPCNTDQ",
+    "AVX-512VNNI",
     "ENQCMD",
 };
 
