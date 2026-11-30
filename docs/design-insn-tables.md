@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.71
+version: 0.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -3213,3 +3213,32 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的
   过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充
   生成器对排序契约的校验说明。
+
+### 2026-11-30：AVX-512 FP16 遗留非转换（TC-197 / ADR-0140）
+
+补 10 个助记符 / 14 行数据，全部复用 `avx512fp16`：
+
+- **比较族（2 / 2）**：`vcomish`/`vucomish` 为
+  `EVEX.LIG.NM.SAE.NP.M5:2F/2E/r.T2`，`xmm,xmm/m16`，元组
+  `T2`；`NM` 使 vvvv 保留，SDM 无写掩码，`{sae}` 是唯一的
+  EVEX.b 用途，因此一行覆盖两种写法。
+- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 走
+  `NP.0F3A:56/08`，两行分别为 `vzx,vzx/mvzx,imm8`（`TFV`）与
+  `vzx,m16bcst,imm8`（`T2`）；`vreducesh`/`vrndscalesh` 走
+  `57/0A` 的 `xmm,xmm/m16,imm8`（`T2`）。vvvv 保留（`role=0`），
+  与既有 `vreduceps`/`vrndscaleps` 同构；收 `{k}{z}`，不收 SAE。
+- **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走
+  `NDS.LIG.F2/F3.MAP6:D7`，`xmm,xmm,xmm/m32`（`T4`）；
+  `vfcmulcph`/`vfmulcph` 走 `D6`，两行 `TFV` 与
+  `m32bcst`（`T4`）。共轭版 pp=F2、非共轭版 pp=F3；一对 FP16
+  占 32 位，所以广播与标量内存都用 `T4`。两操作数简写由
+  ADR-0074 D3 的既有路径按 `dest,dest,src` 补齐，字节一致。
+- SDM 只列 512 位的 `{sae}`/`{er}`，NASM 3.02 全部拒绝；
+  按「可逐字节核验」口径不登记，等真实场景再开 ADR。
+
+验证：红阶段 `test_lang_asm` 21 失败（11141 项）、
+`test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147**
+全绿；`nasm_syntax_matrix` 822 条（802 条 NASM 通过、798 条
+`same`、0 条不符）；`check_insn_tables.py` 3038 形式 /
+1481 助记符 / 76 键；审计两侧成功 1109、候选 169、未定 599
+（`--check` 复现）。Debug/Release 各 0 warning/0 error。

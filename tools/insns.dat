@@ -3672,7 +3672,7 @@ vminmaxps       vzx,vzx,m32bcst,imm8       EVEX.NDS.66.0F3A:52/r+ib.T4          
 vminmaxpd       vzx,vzx,vzx/mvzx,imm8      EVEX.NDS.W.SAE.66.0F3A:52/r+ib.TFV   avx10-2
 vminmaxpd       vzx,vzx,m64bcst,imm8       EVEX.NDS.W.66.0F3A:52/r+ib.T8        avx10-2
 vminmaxph       vzx,vzx,vzx/mvzx,imm8      EVEX.NDS.SAE.NP.0F3A:52/r+ib.TFV     avx10-2
-vminmaxph       vzx,vzx,m16bcst,imm8       EVEX.NDS.NP.0F3A:52/r+ib.T2          avx10-2
+vminmaxph       vzx,vzx,m16bcst,imm8       EVEX.NDS.NP.0F3A:52/r+ib.T2     avx10-2
 vminmaxss       xmm,xmm,xmm/m32,imm8       EVEX.NDS.LIG.SAE.66.0F3A:53/r+ib.T4  avx10-2
 vminmaxsd       xmm,xmm,xmm/m64,imm8       EVEX.NDS.W.LIG.SAE.66.0F3A:53/r+ib.T8 avx10-2
 vminmaxsh       xmm,xmm,xmm/m16,imm8       EVEX.NDS.LIG.SAE.NP.0F3A:53/r+ib.T2  avx10-2
@@ -3713,3 +3713,17 @@ vdpphps     vzx,vzx,m32bcst  EVEX.NDS.NP.0F38:52/r.T4     avx10-2
 vmpsadbw    xmm,xmm,xmm/m128,imm8  VEX.NDS.66.0F3A:42/r+ib avx
 vmpsadbw    ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:42/r+ib avx2
 vmpsadbw    vzx,vzx,vzx/mvzx,imm8  EVEX.NDS.F3.0F3A:42/r+ib.TFV avx10-2
+vcomish     xmm,xmm/m16      EVEX.LIG.NM.SAE.NP.M5:2F/r.T2       avx512fp16
+vucomish    xmm,xmm/m16      EVEX.LIG.NM.SAE.NP.M5:2E/r.T2       avx512fp16
+vreduceph   vzx,vzx/mvzx,imm8 EVEX.NP.0F3A:56/r+ib.TFV       avx512fp16
+vreduceph   vzx,m16bcst,imm8  EVEX.NP.0F3A:56/r+ib.T2        avx512fp16
+vreducesh   xmm,xmm/m16,imm8  EVEX.LIG.NP.0F3A:57/r+ib.T2    avx512fp16
+vrndscaleph vzx,vzx/mvzx,imm8 EVEX.NP.0F3A:08/r+ib.TFV       avx512fp16
+vrndscaleph vzx,m16bcst,imm8  EVEX.NP.0F3A:08/r+ib.T2        avx512fp16
+vrndscalesh xmm,xmm/m16,imm8  EVEX.LIG.NP.0F3A:0A/r+ib.T2    avx512fp16
+vfcmulcsh   xmm,xmm,xmm/m32  EVEX.NDS.LIG.F2.M6:D7/r.T4          avx512fp16
+vfmulcsh    xmm,xmm,xmm/m32  EVEX.NDS.LIG.F3.M6:D7/r.T4          avx512fp16
+vfcmulcph   vzx,vzx,vzx/mvzx EVEX.NDS.F2.M6:D6/r.TFV             avx512fp16
+vfcmulcph   vzx,vzx,m32bcst  EVEX.NDS.F2.M6:D6/r.T4              avx512fp16
+vfmulcph    vzx,vzx,vzx/mvzx EVEX.NDS.F3.M6:D6/r.TFV             avx512fp16
+vfmulcph    vzx,vzx,m32bcst  EVEX.NDS.F3.M6:D6/r.T4              avx512fp16

@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.27
+version: 1.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -2512,6 +2512,16 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   不收广播）在后；xmm/ymm 无掩码时命中 VEX，与 NASM 的默认选择
   一致。VEX 形式用 NASM 3.02 + iced-x86 双判据，AVX10.2 EVEX 字节
   iced-x86 1.22 仍为 `(bad)`。
+  AVX-512 FP16 遗留非转换已补（ADR-0140）：`vcomish`/`vucomish`
+  为 `LIG.NM.SAE.NP.M5` 两操作数（`xmm,xmm/m16`，`T2`，无掩码，
+  `{sae}` 可选）；`vreduceph`/`vrndscaleph` 为 `NP.0F3A:56/08`
+  各两行（`TFV` 与 `m16bcst` `T2`），`vreducesh`/`vrndscalesh`
+  为 `57/0A` 的 `xmm,xmm/m16,imm8`，收 `{k}{z}` 但不收 SAE；
+  `vfcmulcsh`/`vfmulcsh`（共轭 F2 / 非共轭 F3，`MAP6:D7`）与
+  `vfcmulcph`/`vfmulcph`（`D6`，`m32bcst` `{1to16}`）也收
+  `{k}{z}`，复数乘的广播单位是 32 位（一对 FP16，`T4`）。
+  NASM 的两操作数简写由既有省略操作数路径补齐，不另设数据行；
+  SDM 允许但 NASM 3.02 无法核验的 `{sae}`/`{er}` 未登记。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

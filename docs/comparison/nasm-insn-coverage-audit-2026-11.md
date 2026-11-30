@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1104 |
-| 候选缺口 | 174 |
+| 两侧都成功（非缺口） | 1109 |
+| 候选缺口 | 169 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -142,7 +142,6 @@ source_of_truth: false
 | `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
 | `vbcstnebf16ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf16ps' |
 | `vbitrev xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vbitrev' |
-| `vcomish xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcomish' |
 | `vcvtps2udq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtps2udq' |
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
@@ -159,9 +158,6 @@ source_of_truth: false
 | `vcvttsd2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttsd2usis' |
 | `vcvttss2sis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2sis' |
 | `vcvttss2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2usis' |
-| `vfcmulcsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfcmulcsh' |
-| `vfmulcph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmulcph' |
-| `vfmulcsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmulcsh' |
 | `vfrczpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczpd' |
 | `vfrczps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczps' |
 | `vfrczsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczsd' |
@@ -198,7 +194,6 @@ source_of_truth: false
 | `vpshlq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlq' |
 | `vpshlw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlw' |
 | `vpsraq xmm0, xmm1` | 2:14: error[AS096]: instruction requires an 8-bit immediate operand |
-| `vrndscaleph zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vrndscaleph' |
 | `vsha512msg2 ymm0, ymm1` | 2:1: error[AS121]: unsupported instruction 'vsha512msg2' |
 | `xrstors64 [eax]` | 2:1: error[AS121]: unsupported instruction 'xrstors64' |
 | `xsavec64 [eax]` | 2:1: error[AS121]: unsupported instruction 'xsavec64' |
@@ -809,7 +804,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1104 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1109 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

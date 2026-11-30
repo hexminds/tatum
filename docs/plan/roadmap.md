@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.125
+version: 0.126
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -729,6 +729,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   其余候选（x87 剩余族、TBM、XOP、KeyLocker、`movrs`、
   `prefetchit0/1`、AMX、AVX-VNNI-INT8/16 的 VEX 族与零扩展拷贝等）
   按族另开 ADR/TC。
+  第二十批 TC-197 / ADR-0140 补 **AVX-512 FP16 遗留非转换**（10 个
+  助记符 / 14 个形式）：`vcomish`/`vucomish`、`vreduce(ph/sh)`、
+  `vrndscale(ph/sh)` 与 `vfcmulc/vfmulc(ph/sh)`，全部复用
+  `avx512fp16`；形式 3024 → **3038**、助记符 1471 → **1481**；
+  矩阵 803 → **822**（798 条 `same`）；审计候选 174 → **169**、
+  两侧成功 1109。其余 FP16 遗留（`vgetexpph` 等）、复数 FMA、
+  TBM/XOP、KeyLocker、AMX 按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

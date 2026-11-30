@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.276
+version: 0.277
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10974,3 +10974,43 @@ CTest 各 284/284；`check_docs.py` / `doc_version.py --check` /
 `syntax-v0.1.md` 1.26→1.27、`design-insn-tables.md` 0.70→0.71、
 `plan/roadmap.md` 0.124→0.125、`development-status.md` 2.93→2.94、
 `development-log.md` 0.275→0.276、审计报告 0.6→0.7。
+
+## 2026-11-30 P20 第二十批：AVX-512 FP16 遗留非转换（TC-197 / ADR-0140）
+
+用户确认「按方案开工」：10 个助记符 / 14 个形式，全部复用既有
+`avx512fp16` 键；不新增能力键、型号预设、类型词、`BC` 标记或诊断码。
+
+- **比较族（2 / 2）**：`vcomish`/`vucomish` 为
+  `EVEX.LIG.NM.SAE.NP.M5:2F/2E`，`xmm,xmm/m16`，`T2`，无掩码，
+  `{sae}` 可选；SDM 明确 vvvv 保留。
+- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 各 2 行
+  （`NP.0F3A:56/08`，`TFV` 与 `m16bcst` `T2`），
+  `vreducesh`/`vrndscalesh` 各 1 行（`57/0A`，`T2`，`imm8`）。
+  初稿误带 `NDS` 被生成器拒绝（`NDS requires the second operand
+  to be a register type`），按 `vreduceps`/`vrndscaleps` 先例改为
+  `role=0`；批量替换时误伤既有 `vminmaxph` 广播行，已按原始行恢复，
+  生成物 diff 复核确认只剩新增行。
+- **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走
+  `NDS.LIG.F2/F3.MAP6:D7`（`xmm,xmm,xmm/m32`，`T4`），
+  `vfcmulcph`/`vfmulcph` 走 `D6`（`TFV` 与 `m32bcst` `T4`）。
+  一对 FP16 占 32 位，故广播与标量内存都按 `T4`。SDM 的 512 位
+  `{er}` 与 NASM 3.02 无对应语法，不登记。
+- **两操作数简写**：`vfcmulcsh xmm0, xmm1` 与三操作数
+  `xmm0,xmm0,xmm1` 字节相同（`vvvv` 是反码字段），由 ADR-0074 D3
+  的 NASM 省略操作数路径覆盖，未加数据行；审计以 `--syntax nasm`
+  汇编，5 条候选因此消失。
+
+验证：红阶段 `test_lang_asm` 21 失败（11141 项）、
+`test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147**
+全绿；`nasm_syntax_matrix` **822** 条（802 条 NASM 通过、798 条
+`same`、0 条不符，新增 tc197 19 条全 `same`）；
+`check_insn_tables.py` 3038 形式 / 1481 助记符 / 76 键；审计
+两侧成功 1104→**1109**、候选 174→**169**、未定 599 不变
+（`--check` 逐字节复现）。Debug/Release 构建各 0 warning/0 error，
+CTest 各 284/284；`check_docs.py` / `doc_version.py --check` /
+`gen_test_docs.py --check` 全绿。
+
+版本变化：`ADR-0140` 0.2、`adr/README.md` 1.62→1.63、
+`syntax-v0.1.md` 1.27→1.28、`design-insn-tables.md` 0.71→0.72、
+`plan/roadmap.md` 0.125→0.126、`development-status.md` 2.94→2.95、
+`development-log.md` 0.276→0.277、审计报告 0.7→0.8。

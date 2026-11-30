@@ -967,6 +967,28 @@ static const DecCase DEC_CASES[] = {
          "vmpsadbw zmm0, zmm1, zmm2, 0x1", false},
         {64, "62 F3 76 29 42 C2 01",
          "vmpsadbw ymm0{k1}, ymm1, ymm2, 0x1", false},
+    /* TC-197 / ADR-0140：AVX-512 FP16 遗留非转换（10 助记符代表） */
+        {64, "62 F5 7C 08 2F C1", "vcomish xmm0, xmm1", false},
+        {64, "62 F5 7C 18 2F C1", "vcomish xmm0{sae}, xmm1", false},
+        {64, "62 F5 7C 08 2E C1", "vucomish xmm0, xmm1", false},
+        {64, "62 F3 7C 48 56 C1 01", "vreduceph zmm0, zmm1, 0x1", false},
+        {64, "62 F3 7C 58 56 00 01",
+         "vreduceph zmm0, word [rax]{1to32}, 0x1", false},
+        {64, "62 F3 7C C9 56 C1 01",
+         "vreduceph zmm0{k1}{z}, zmm1, 0x1", false},
+        {64, "62 F3 7C 08 57 C1 01", "vreducesh xmm0, xmm1, 0x1", false},
+        {64, "62 F3 7C 48 08 C1 01",
+         "vrndscaleph zmm0, zmm1, 0x1", false},
+        {64, "62 F3 7C 08 0A C1 01",
+         "vrndscalesh xmm0, xmm1, 0x1", false},
+        {64, "62 F6 77 08 D7 C2", "vfcmulcsh xmm0, xmm1, xmm2", false},
+        {64, "62 F6 76 08 D7 00",
+         "vfmulcsh xmm0, xmm1, dword [rax]", false},
+        {64, "62 F6 77 48 D6 C2", "vfcmulcph zmm0, zmm1, zmm2", false},
+        {64, "62 F6 76 58 D6 00",
+         "vfmulcph zmm0, zmm1, dword [rax]{1to16}", false},
+        {64, "62 F6 76 C9 D6 C2",
+         "vfmulcph zmm0{k1}{z}, zmm1, zmm2", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1342,6 +1364,19 @@ static const RtCase RT_CASES[] = {
      "vdpphps zmm0, zmm1, dword [rax]{1to16}\n"
      "vmpsadbw xmm0, xmm1, xmm2, 0x1\n"
      "vmpsadbw ymm0{k1}, ymm1, ymm2, 0x1\n"},
+    /* TC-197 / ADR-0140：AVX-512 FP16 遗留非转换整段往返。 */
+    {64,
+     "vcomish xmm0, xmm1\n"
+     "vcomish xmm0{sae}, xmm1\n"
+     "vucomish xmm0, xmm1\n"
+     "vreduceph zmm0, zmm1, 0x1\n"
+     "vreduceph zmm0, word [rax]{1to32}, 0x1\n"
+     "vreducesh xmm0, xmm1, 0x1\n"
+     "vrndscaleph zmm0, zmm1, 0x1\n"
+     "vrndscalesh xmm0, xmm1, 0x1\n"
+     "vfcmulcsh xmm0, xmm1, xmm2\n"
+     "vfcmulcph zmm0, zmm1, zmm2\n"
+     "vfmulcph zmm0{k1}{z}, zmm1, zmm2\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

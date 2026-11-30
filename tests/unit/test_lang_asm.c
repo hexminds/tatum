@@ -18758,6 +18758,71 @@ static void run_tests(void) {
     asm_fail("cpu avx2\nvmpsadbw ymm0{k1}, ymm1, ymm2, 1\n");
     asm_fail("cpu avx2\nvmpsadbw zmm0, zmm1, zmm2, 1\n");
     asm_fail("cpu avx10vnniint8\nvpdpbssd zmm0, zmm1, [rax]{1to8}\n");
+    /* ---------------- TC-197 / ADR-0140：AVX-512 FP16 遗留非转换 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* 标量比较：NM + SAE，无掩码 */
+        {"cpu avx512fp16\nvcomish xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x2F, 0xC1}, 6},
+        {"cpu avx512fp16\nvcomish xmm0, xmm1, {sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x2F, 0xC1}, 6},
+        {"cpu avx512fp16\nvcomish xmm0, word [rax]\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x2F, 0x00}, 6},
+        {"cpu avx512fp16\nvucomish xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x2E, 0xC1}, 6},
+        /* 归约与缩放：imm8 + m16bcst + 掩码 */
+        {"cpu avx512fp16\nvreduceph zmm0, zmm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0x48, 0x56, 0xC1, 0x01}, 7},
+        {"cpu sapphirerapids\nvreduceph ymm0, ymm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0x28, 0x56, 0xC1, 0x01}, 7},
+        {"cpu sapphirerapids\nvreduceph xmm0, xmm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0x08, 0x56, 0xC1, 0x01}, 7},
+        {"cpu avx512fp16\nvreduceph zmm0, [rax]{1to32}, 1\n",
+         {0x62, 0xF3, 0x7C, 0x58, 0x56, 0x00, 0x01}, 7},
+        {"cpu avx512fp16\nvreduceph zmm0{k1}{z}, zmm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0xC9, 0x56, 0xC1, 0x01}, 7},
+        {"cpu avx512fp16\nvreducesh xmm0, xmm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0x08, 0x57, 0xC1, 0x01}, 7},
+        {"cpu avx512fp16\nvrndscaleph zmm0, zmm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0x48, 0x08, 0xC1, 0x01}, 7},
+        {"cpu avx512fp16\nvrndscalesh xmm0, xmm1, 1\n",
+         {0x62, 0xF3, 0x7C, 0x08, 0x0A, 0xC1, 0x01}, 7},
+        /* 复数乘法：共轭 F2 / 非共轭 F3，广播单位为 32 位 */
+        {"cpu avx512fp16\nvfcmulcsh xmm0, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x77, 0x08, 0xD7, 0xC2}, 6},
+        {"cpu avx512fp16\nvfcmulcsh xmm0, xmm1, dword [rax]\n",
+         {0x62, 0xF6, 0x77, 0x08, 0xD7, 0x00}, 6},
+        {"cpu avx512fp16\nvfcmulcsh xmm0{k1}{z}, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x77, 0x89, 0xD7, 0xC2}, 6},
+        {"cpu avx512fp16\nvfmulcsh xmm0, xmm1, xmm2\n",
+         {0x62, 0xF6, 0x76, 0x08, 0xD7, 0xC2}, 6},
+        {"cpu avx512fp16\nvfcmulcph zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x77, 0x48, 0xD6, 0xC2}, 6},
+        {"cpu avx512fp16\nvfcmulcph zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF6, 0x77, 0x58, 0xD6, 0x00}, 6},
+        {"cpu avx512fp16\nvfmulcph zmm0, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x76, 0x48, 0xD6, 0xC2}, 6},
+        {"cpu avx512fp16\nvfmulcph zmm0, zmm1, [rax]{1to16}\n",
+         {0x62, 0xF6, 0x76, 0x58, 0xD6, 0x00}, 6},
+        {"cpu avx512fp16\nvfmulcph zmm0{k1}{z}, zmm1, zmm2\n",
+         {0x62, 0xF6, 0x76, 0xC9, 0xD6, 0xC2}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 负例：门控、无掩码的比较、不收 SAE、广播计数与内存宽度 */
+    asm_fail("cpu skylake-avx512\nvcomish xmm0, xmm1\n");
+    asm_fail("cpu avx512fp16\nvcomish xmm1{k1}, xmm2, xmm3\n");
+    asm_fail("cpu avx512fp16\nvcomish xmm0, dword [rax]\n");
+    asm_fail("cpu avx512f\nvreduceph zmm0, zmm1, 1\n");
+    asm_fail("cpu avx512fp16\nvreduceph zmm0, zmm1, 1, {sae}\n");
+    asm_fail("cpu avx512fp16\nvfmulcph zmm0, zmm1, zmm2, {sae}\n");
+    asm_fail("cpu avx512fp16\nvfmulcph zmm0, zmm1, [rax]{1to32}\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }
