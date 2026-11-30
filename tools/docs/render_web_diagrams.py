@@ -4,7 +4,7 @@
 dot 不在 PATH 时探测常见安装位置（Windows 默认安装目录）。渲染产物
 提交入库，站点运行时不需要 Graphviz。
 
-用法：python tools/render_web_diagrams.py
+用法：python tools/docs/render_web_diagrams.py
 """
 
 import os
@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOT_DIR = os.path.join(REPO, "docs", "web", "dot")
 IMG_DIR = os.path.join(REPO, "docs", "web", "img")
 

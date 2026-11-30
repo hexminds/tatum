@@ -1,10 +1,10 @@
 ---
 title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
 doc_id: REPORT-LJT-CORPUS
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -19,7 +19,7 @@ source_of_truth: false
 >
 > 语料在 [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)
 > （上游原样副本，zlib License，版本与内容树哈希见其 `UPSTREAM.md`），
-> 脚本在 [`../../tools/corpus/`](../../tools/corpus/)；两者都**不进 CTest**
+> 脚本在 [`../../tools/e2e/`](../../tools/e2e/)；两者都**不进 CTest**
 > （判据依赖外部 NASM 与真实可执行文件）。
 
 ## 1. 结论
@@ -117,7 +117,7 @@ Tatum 解析到这里就停，所以整份语料一行都出不来——**0 / 71
 ### 4.2 修掉缺口后：71 / 71
 
 ADR-0040 之前，要先把 `jsimdext.inc` 里 9 处 `.nolist` 删掉（其余字节不动，
-用 [`../../tools/corpus/patch_nolist.py`](../../tools/corpus/patch_nolist.py)
+用 [`../../tools/e2e/patch_nolist.py`](../../tools/e2e/patch_nolist.py)
 做）才能测出下表。ADR-0040 落地后**不再需要这个变体**，原样语料即得同一结果：
 
 | 位宽 | 文件 | 源码行 | 展开行 | 可分配节字节 | 结果 |
@@ -240,7 +240,7 @@ mode`），不是 Tatum 的问题。把「两边都能编」当分母：
    `vmovq qword ptr [rdi], xmm0`（store），但解码器宽容不等于硬件容忍。
 2. **再用真实 CPU 判**。把两种编码各自编成一段
    `movq xmm0, rdx; vmovq [rax], xmm0; ret`，用 `VirtualAlloc` 申请可执行页
-   直接调用（[`../../tools/corpus/vmovq_exec.py`](../../tools/corpus/vmovq_exec.py)）：
+   直接调用（[`../../tools/e2e/vmovq_exec.py`](../../tools/e2e/vmovq_exec.py)）：
    两种编码都把 `0x1122334455667788` 写进了目标地址，**语义相同**。
 
 所以这不是正确性缺陷，是**非规范形式 + 长 1~2 字节**：`7E/s` 应当改成
@@ -291,13 +291,13 @@ export PATH="$HOME/AppData/Local/Programs/NASM:$PATH"
 export TATUM_BIN=temp/build-v2/bin/Debug/tatum.exe
 
 # 1. 端到端（--corpus 省略即用入库语料；--work 是临时产物目录）
-python tools/corpus/corpus_diff.py --work temp/corpus/work --label "原样"
+python tools/e2e/corpus_diff.py --work temp/corpus/work --label "原样"
 
 # 2. 指令混合对拍（复用第 1 步的展开结果）
-python tools/corpus/instr_mix.py --work temp/corpus/work
+python tools/e2e/instr_mix.py --work temp/corpus/work
 
 # 3. vmovq 两种编码的实机判定（可选，需 x86-64 与本机可执行栈）
-python tools/corpus/vmovq_exec.py
+python tools/e2e/vmovq_exec.py
 ```
 
 要复现「ADR-0040 之前的 0/71」，需两件事同时具备：把工作树退到 ADR-0040
@@ -306,14 +306,14 @@ python tools/corpus/vmovq_exec.py
 ```bash
 mkdir -p temp/corpus/ljt-nolist
 cp -r tests/corpus/libjpeg-turbo-simd/simd temp/corpus/ljt-nolist/simd
-python tools/corpus/patch_nolist.py temp/corpus/ljt-nolist   # 去掉 .nolist
+python tools/e2e/patch_nolist.py temp/corpus/ljt-nolist   # 去掉 .nolist
 git stash                                                     # 退到 ADR-0040 之前
-python tools/corpus/corpus_diff.py --corpus temp/corpus/ljt-nolist \
+python tools/e2e/corpus_diff.py --corpus temp/corpus/ljt-nolist \
     --work temp/corpus/w_old --label "修复前"                  # 预期 0/71
 git stash pop
 ```
 
-临时产物在 `temp/`（`.gitignore` 内），脚本在 `tools/corpus/`，**不进 CTest**：
+临时产物在 `temp/`（`.gitignore` 内），脚本在 `tools/e2e/`，**不进 CTest**：
 判据依赖外部 NASM 与真实可执行文件，验证的是「真实程序能走通」，与
 `tests/compare_nasm/` 的逐条回归门禁是两条线。
 
@@ -329,7 +329,7 @@ git stash pop
 | P1 | `%undef` 未定义宏、`%define` 重定义改为静默（与 NASM 一致） | **已落地**（TC-041 / ADR-0040 D2、D3） |
 | P2 | 补 `pinsrw xmm,r32/m16,imm8` 与 `pmovmskb r32,xmm` | **已落地**（TC-042） |
 | P3 | `vmovq` 改用 `D6` / 2 字节 VEX 形式 | **已落地**（TC-044 / ADR-0042，见 §6.4） |
-| — | 把 `tools/corpus/` 接成可选的手工验收（不进 CTest） | 待定（现在按需手工跑） |
+| — | 把 `tools/e2e/` 接成可选的手工验收（不进 CTest） | 待定（现在按需手工跑） |
 
 前两项已落地，这份语料现在是**可重复的验收基线**：原样喂入即 71/71，
 任何一项回退都会立刻在 §4 的数字上表现出来。剩余两项只影响「能编多少写法」

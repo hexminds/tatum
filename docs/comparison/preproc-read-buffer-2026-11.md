@@ -1,10 +1,10 @@
 ---
 title: 预处理器按行读入与环形流读入的对比
 doc_id: COMPARE-PP-READ
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -26,7 +26,7 @@ source_of_truth: false
 - 每组先热身一轮，再计时 7 轮取中位数；每轮对同一批文件逐个执行
   `tatum --no-config -E --read-buffer=<N> -o <tmp> <file>`。
 - 真实语料：`tests/corpus/libjpeg-turbo-simd`（91 个 `.asm`），
-  按 `tools/corpus/corpus_diff.py` 的口径补 `-I simd/nasm`、`-I simd/i386|`
+  按 `tools/e2e/corpus_diff.py` 的口径补 `-I simd/nasm`、`-I simd/i386|`
   `x86_64` 与 `-D__i386__|-D__x86_64__`；其中 71 个可独立预处理，
   20 个缺 `RGB_*` 等外部定义而跳过（与既有的 71/71 语料判据一致）。
 

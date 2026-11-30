@@ -104,7 +104,7 @@ if(Python3_Interpreter_FOUND)
     # 仍挂着的缺口登记在脚本的 KNOWN_GAP 里（当前只剩 struc 一族）。
     add_test(NAME nasm_corpus_syntax
         COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/../tools/corpus/nasm_syntax_corpus.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/../tools/e2e/nasm_syntax_corpus.py
                 --tatum $<TARGET_FILE:tatum> --jobs 4)
     set_tests_properties(nasm_corpus_syntax PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 900)

@@ -1,10 +1,10 @@
 ---
 title: Tatum 安全与隐私设计
 doc_id: SEC
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -82,10 +82,10 @@ ADR-0055 §2 D7、ADR-0067 D6 与 ADR-0107 §8，改动它需要新 ADR。
 
 ### 2.1 压力基线（T-02，2026-11-21 实测）
 
-脚本 `tools/bench_memory.py`（`tools/` 下，**不入 CTest**）。口径三条：
+脚本 `tools/bench/bench_memory.py`（`tools/` 下，**不入 CTest**）。口径三条：
 Release 二进制；峰值取内核维护的 `PeakWorkingSetSize`（不是轮询采样，
 方法见脚本 docstring）；每例跑 3 次取峰值最大，反汇编那例取 1 次。语料复用
-`tools/bench_assemble.py` 的 `int` 画像与 `build_source()`——只有同源，新数字
+`tools/bench/bench_assemble.py` 的 `int` 画像与 `build_source()`——只有同源，新数字
 才能和 ADR-0037/0038 的历史数字横向比。
 
 | 用例 | 输入 | rc | 峰值工作集 | 首条诊断 | 耗时 |
@@ -119,7 +119,7 @@ Release 二进制；峰值取内核维护的 `PeakWorkingSetSize`（不是轮询
    ≈ 输入的 2 倍），因为整个文件一次读进内存、解码结果不累积。**顺带量到
    一条与内存无关的观察**：同一份 64 MB 全随机字节耗时 45 秒（约 1.4 MB/s；
   该数字是 TC-086 时点，TC-090 之后同一档约 19 秒，内存峰值不变）。
-   这条数**不代表典型输入**，而且成因与最初的猜测相反——`tools/bench_disasm.py`
+   这条数**不代表典型输入**，而且成因与最初的猜测相反——`tools/bench/bench_disasm.py`
    实测（TC-087）全随机字节里只有 **13.4%** 退化成 `db`，其余 86.6% 都能解成
    合法指令，慢的是**指令条数**（26M 条 × 约 63 万条/秒），不是「逐字节重试」；
    已知编码档见 [`design-disassembler.md`](./design-disassembler.md) §8.3。
@@ -211,7 +211,7 @@ Release 二进制；峰值取内核维护的 `PeakWorkingSetSize`（不是轮询
 | 未定义行为（部分） | UBSan 陷阱模式构建：命中即 `ud1` 非法指令，零运行时；**只判有无、不判位置** | `-DTATUM_SANITIZE=undefined`（clang-cl 树）、ADR-0067 |
 | 未定义行为定位 | report 模式：自定义 handler 打印 `runtime error: <类型> at <文件>:<行>:<列>` 后中止，不链官方 ubsan 运行时；探针行号实测正确 | `-DTATUM_SANITIZE=undefined-report`、`tests/ubsan/probe.c`、ADR-0107 §8.1 |
 | 内存安全（未覆盖） | **缺**：fuzz 输入与 ASan 同时生效（需带静态 ASan 的 LLVM，或 MSVC 侧另写 harness）、泄漏检测（Windows 无 LSan）、结构化变异的有效验证；本机 fuzz 树当前不可链接 | 见 §2 T-01、ADR-0105 §7.2、ADR-0107 §8.2 / TC-149 |
-| 资源耗尽（部分） | 峰值**已量化**（§2.1：源文本 ×19、反汇编 ×2、`%rep` 上限内 9.9 MB），但**输入规模无上限**；`%rep`/深度/包含层数的拒绝由 Golden 钉住 | `tools/bench_memory.py`（不入 CTest）、`tests/golden/CMakeLists.txt`、§2 T-02 |
+| 资源耗尽（部分） | 峰值**已量化**（§2.1：源文本 ×19、反汇编 ×2、`%rep` 上限内 9.9 MB），但**输入规模无上限**；`%rep`/深度/包含层数的拒绝由 Golden 钉住 | `tools/bench/bench_memory.py`（不入 CTest）、`tests/golden/CMakeLists.txt`、§2 T-02 |
 
 ## 9. 复审触发条件
 

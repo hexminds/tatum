@@ -9,9 +9,9 @@
 
 用法::
 
-    python tools/check_doc_links.py
-    python tools/check_doc_links.py --strict
-    python tools/check_doc_links.py --site --docs website/.docs
+    python tools/docs/check_doc_links.py
+    python tools/docs/check_doc_links.py --strict
+    python tools/docs/check_doc_links.py --site --docs website/.docs
 
 退出码：0 = 通过（允许 outside 提示）；1 = 有错误；2 = 参数或目录错误。
 脚本只依赖 Python 3 标准库，不进 CTest；站点镜像需先跑 prepare-docs。
@@ -42,8 +42,8 @@ class Finding:
 
 
 def default_root() -> Path:
-    """脚本位于 <repo>/tools/ 时自动取仓库根；否则退回当前目录。"""
-    candidate = Path(__file__).resolve().parent.parent
+    """脚本位于 <repo>/tools/docs/ 时自动取仓库根；否则退回当前目录。"""
+    candidate = Path(__file__).resolve().parent.parent.parent
     return candidate if (candidate / "docs").is_dir() else Path.cwd()
 
 

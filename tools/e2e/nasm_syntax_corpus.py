@@ -13,7 +13,7 @@
 
 用法::
 
-    python tools/corpus/nasm_syntax_corpus.py --tatum <path/to/tatum> \
+    python tools/e2e/nasm_syntax_corpus.py --tatum <path/to/tatum> \
         [--corpus <dir>] [--nasm <path/to/nasm>] [--jobs N] \
         [--syntax nasm] [--json out.json] [--verbose]
 

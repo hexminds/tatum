@@ -7,10 +7,10 @@
 
 用法::
 
-    python tools/audit_insn_coverage.py --self-test
-    python tools/audit_insn_coverage.py --pdf <nasmdoc.pdf> \
+    python tools/probes/audit_insn_coverage.py --self-test
+    python tools/probes/audit_insn_coverage.py --pdf <nasmdoc.pdf> \
         --nasm <nasm.exe> --tatum <tatum.exe> --out <report.md>
-    python tools/audit_insn_coverage.py --check --report <report.md>
+    python tools/probes/audit_insn_coverage.py --check --report <report.md>
 
 ``--check`` 重跑审计并与既有报告逐字节比对，用于人工复核。脚本不进
 CTest（依赖本机 NASM 安装与 PDF）。

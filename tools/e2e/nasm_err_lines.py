@@ -7,8 +7,8 @@
 
 用法：
 
-    python tools/corpus/nasm_err_lines.py            # 全部码
-    python tools/corpus/nasm_err_lines.py AS036      # 只看某个码
+    python tools/e2e/nasm_err_lines.py            # 全部码
+    python tools/e2e/nasm_err_lines.py AS036      # 只看某个码
 """
 import os
 import re

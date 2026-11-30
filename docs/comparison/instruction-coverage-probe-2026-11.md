@@ -1,10 +1,10 @@
 ---
 title: 16/32/64 位指令覆盖与 tatum-dbg 执行能力探针报告（2026-11-29）
 doc_id: COMPARE-COVERAGE-PROBE
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -36,7 +36,7 @@ source_of_truth: false
 | 全量 CTest | `ctest --test-dir build -C Debug`（CMake 路径取自 `build/CMakeCache.txt`） | 283/283 全绿（复跑确认） |
 | 语法矩阵 | `python tests/compare_nasm/nasm_syntax_matrix.py --tatum build/bin/Debug/tatum.exe` | 117 条：nasm 通过 97，逐字节相同 95，与 EXPECT 不符 **0** |
 | 宏矩阵 | `python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe` | 186 条：逐字节相同 183，静默字节差 0，tatum 拒收 0，与 EXPECT 不符 **0** |
-| 真实语料 | `python tools/corpus/nasm_syntax_corpus.py --tatum ...` | `files=91 baseline_fail=20 eligible=71 pass=71`，已知缺口 0 |
+| 真实语料 | `python tools/e2e/nasm_syntax_corpus.py --tatum ...` | `files=91 baseline_fail=20 eligible=71 pass=71`，已知缺口 0 |
 | 反汇编往返 | `build/tests/unit/Debug/test_lang_disasm.exe` | `1622 checks passed` |
 
 **判读**：现行判据内没有真缺口。语法矩阵 2 条 `gap` 与宏矩阵 3 条
@@ -103,7 +103,7 @@ source_of_truth: false
 
 - CTest 全量输出（本次实测，见 §1）
 - `tests/compare_nasm/nasm_syntax_matrix.py` / `nasm_macro_matrix.py` /
-  `tools/corpus/nasm_syntax_corpus.py` 的本次输出
+  `tools/e2e/nasm_syntax_corpus.py` 的本次输出
 - `src/dbg.c` 的 `Dbg` 结构与 `cmd_loop()` 分派
 - `docs/adr/0052-interactive-assembler-frontend.md` §4 D4
 - `docs/01-charter.md` §3 Non-goals

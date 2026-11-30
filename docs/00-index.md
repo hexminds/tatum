@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.35
+version: 0.36
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -78,6 +78,8 @@ source_of_truth: true
 
 > ADR 不逐份抄进本表：新增 ADR 时只更新 `adr/README.md`，本表保持一行。
 > `reference/tatum-dbg.md` 是工具手册，见 §1.7。
+> 历史 ADR 与编年中的工具路径是决策/记录时路径；工具目录迁移后的旧→新
+> 映射见 `tools/README.md`。
 
 ### 1.4 计划与流程
 
@@ -103,12 +105,12 @@ source_of_truth: true
 | [`comparison/README.md`](./comparison/README.md) | 索引 | 对比报告归档索引：结论、落盘时点、失效条件、承接处与探针位置 | 否（索引） | — |
 | `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 报告 | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议；落地结论见 ADR-0010、ADR-0012 | 否（报告） | — |
-| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本；不是回归门禁 | 否（取证） | `tools/probes/README.md` |
-| `tools/corpus/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | `tools/corpus/README.md` |
+| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`）；不是回归门禁 | 否（取证） | `tools/probes/README.md` |
+| `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | `tools/e2e/README.md` |
 | `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
 
 **三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的
-手动对拍在 `tools/corpus/`（其中 `nasm_syntax_corpus.py` 也已注册为
+手动对拍在 `tools/e2e/`（其中 `nasm_syntax_corpus.py` 也已注册为
 CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` 或
 `compatibility/`，`source_of_truth: false`；临时分析稿在结论形成后要么
 转正、要么删除。真实语料输入在 `tests/corpus/`。
@@ -152,16 +154,15 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 | `tests/check_lexer_dfa.py` |
 | `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
 | `tools/build.sh` | 构建 | 统一构建入口 | 手动 |
-| `tools/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |
-| `tools/render_web_diagrams.py` | 文档工具 | 渲染内联图 | 手动 |
-| `tools/list_extensions.py` | 检视 | 列出指令扩展 | 手动 |
-| `tools/audit_insn_coverage.py` | 审计 | 覆盖审计 | 手动 |
+| `tools/docs/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |
+| `tools/docs/render_web_diagrams.py` | 文档工具 | 渲染内联图 | 手动 |
+| `tools/diag/list_extensions.py` | 检视 | 列出指令扩展 | 手动 |
 | `tools/diag/` | 诊断 | 开发期诊断脚本 | 手动 |
-| `tools/bench/`、`tools/bench_*.py` | 基准 | 汇编/反汇编/内存/预处理基准 | 手动，不入 CTest |
+| `tools/bench/` | 基准 | 汇编、反汇编、内存与预处理基准 | 手动，不入 CTest |
 | `tools/um/` | 手册校验 | 用户手册示例检查 | 手动 |
 | [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | 工具手册 | `tatum-dbg` 启动选项、命令表、回显与回滚、转储、退出码、已知限制（决策见 ADR-0052） | Draft |
 
-> 取证类工具 `tools/probes/`、`tools/corpus/`、`tools/bios-port/` 归入
+> 取证类工具 `tools/probes/`、`tools/e2e/`、`tools/bios-port/` 归入
 > §1.5，不在这里重复登记。
 
 ### 1.8 协作运行时

@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -84,24 +84,24 @@ tools/build.sh -t tatum-dbg
 CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt`
 与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
 
-**性能基线测量**：性能结论只按 `tools/bench_assemble.py` 的端到端口径
+**性能基线测量**：性能结论只按 `tools/bench/bench_assemble.py` 的端到端口径
 判定——Release 二进制、合成源、预热 1 次后取 min/med。脚本**不进
 CTest**：计时断言在共享机器上必然抖动。口径与历史数值见
 [`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4。
 
 ```sh
-python tools/bench_assemble.py --exe build/bin/Release/tatum \
+python tools/bench/bench_assemble.py --exe build/bin/Release/tatum \
     --lines 200000 --profile int --reps 7
 ```
 
-**压力基线（内存）**：T-02 的口径只按 `tools/bench_memory.py` 判定——同一个
+**压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个
 Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的
 `PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。
 同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在
 [`08-security-privacy.md`](./08-security-privacy.md) §2.1。
 
 ```sh
-python tools/bench_memory.py --exe build/bin/Release/tatum --reps 3
+python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
 ```
 
 两个使用约束：
@@ -113,14 +113,14 @@ python tools/bench_memory.py --exe build/bin/Release/tatum --reps 3
 2. **只在 Release 上取**。Debug 的断言与不优化会把基线整体抬高，
    ADR-0037/0038 的历史数字也都是 Release 口径。
 
-**反汇编吞吐**：`tools/bench_disasm.py`（同样**不入 CTest**）把 `--disasm`
+**反汇编吞吐**：`tools/bench/bench_disasm.py`（同样**不入 CTest**）把 `--disasm`
 的吞吐按四类输入分开量——自己汇编出来的真实字节、重复的已知指令、均匀随机
 字节、前缀密集字节。口径是**输入 MB / 秒**加**每条指令**两个视角：只看
 MB/s 会被「平均指令长度」骗，随机字节里 86.6% 其实能解成合法指令
 （`design-disassembler.md` §8.3）。
 
 ```sh
-python tools/bench_disasm.py --exe build/bin/Release/tatum --reps 5
+python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 5
 ```
 
 反汇编**没有性能 NFR**，这张表是基线不是验收线；要优化先立需求。
@@ -244,7 +244,7 @@ cmake --build build-ubsan-report --target ubsan_probe
 2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改
    `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须
    `/MD`」的常见说法；换工具链须重跑该实测（ADR-0055 §6）。
-3. `tools/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端
+3. `tools/bench/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端
    慢 2–5 倍，那是验证成本，不是性能回归。
 
 ## 3. 本机环境限制（实测）

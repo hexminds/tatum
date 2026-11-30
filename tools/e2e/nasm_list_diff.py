@@ -7,7 +7,7 @@ nasm -l 与 tatum -l 都给出「源行号 / 偏移 / 字节 / 原文」，按�
 
 用法：
 
-    python tools/corpus/nasm_list_diff.py simd\\i386\\jccolor-mmx.asm
+    python tools/e2e/nasm_list_diff.py simd\\i386\\jccolor-mmx.asm
 """
 import os
 import re

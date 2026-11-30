@@ -14,7 +14,7 @@
 该写法在对应位宽下本来就不合法。
 
 用法：
-  python tools/corpus/instr_mix.py --work <corpus_diff 的 work 目录> \
+  python tools/e2e/instr_mix.py --work <corpus_diff 的 work 目录> \
       [--out 结果.json] [--jobs N]
 """
 import argparse

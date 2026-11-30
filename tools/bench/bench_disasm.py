@@ -3,8 +3,8 @@
 
 用法::
 
-    python tools/bench_disasm.py --exe build/bin/Release/tatum
-    python tools/bench_disasm.py --exe build/bin/Release/tatum --reps 7
+    python tools/bench/bench_disasm.py --exe build/bin/Release/tatum
+    python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 7
 
 四类输入（TC-087）：
 

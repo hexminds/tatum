@@ -180,7 +180,7 @@ NASM 兼容性三判据（需要本机有 `nasm`）：
 ```sh
 python tests/compare_nasm/nasm_syntax_matrix.py
 python tests/compare_nasm/nasm_macro_matrix.py
-python tools/corpus/nasm_syntax_corpus.py
+python tools/e2e/nasm_syntax_corpus.py
 ```
 
 CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档另有独立的

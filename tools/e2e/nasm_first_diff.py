@@ -7,7 +7,7 @@
 
 用法：
 
-    python tools/corpus/nasm_first_diff.py simd\\i386\\jccolor-mmx.asm
+    python tools/e2e/nasm_first_diff.py simd\\i386\\jccolor-mmx.asm
 """
 import os
 import re

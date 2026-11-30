@@ -1,10 +1,10 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.2
+version: 1.3
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -364,7 +364,7 @@ unset http_proxy https_proxy HTTPS_PROXY HTTP_PROXY PYTHONPATH
 cmake --build temp/build-rel --config Release
 ```
 
-- **端到端耗时**：`python tools/bench_assemble.py --exe
+- **端到端耗时**：`python tools/bench/bench_assemble.py --exe
   temp/build-rel/bin/Release/tatum.exe --lines 200000 --profile int`（`int`/`vec`
   两种画像，预热后多次取最小值；判据见 ADR-0029 §4，不入 CTest）。
 - **逐指令字节对拍**：`tests/compare_nasm/nasm_diff.py`（CTest

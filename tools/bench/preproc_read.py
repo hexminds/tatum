@@ -102,7 +102,7 @@ def main():
                     args.append("-D__i386__")
                 return args
 
-            # 与 tools/corpus/corpus_diff.py 的口径一致：先由 NASM 判基线，
+            # 与 tools/e2e/corpus_diff.py 的口径一致：先由 NASM 判基线，
             # 这里用 N=0 的成功与否筛掉缺少 RGB_* 等外部定义的源文件。
             usable = []
             for source in files:

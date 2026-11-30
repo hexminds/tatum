@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.113
+version: 0.114
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -109,7 +109,7 @@ ADR-0020 §7 回滚的 `push imm32` 随之落地。TC-027（ADR-0026）补上 80
 无 `ptr16:16`/`ptr16:32`，没有可重定位的字段）。**指令集与语言侧均已无
 已知缺口**。TC-029（ADR-0028）给 `-l` 的清单补上符号表与交叉引用附录，
 H1 的可选后续只剩统计信息与「来自宏」标注。TC-030（ADR-0029）收口 F 组：
-先建可复现基线（`tools/bench_assemble.py`），据此把 `reg_lookup` 从线性
+先建可复现基线（`tools/bench/bench_assemble.py`），据此把 `reg_lookup` 从线性
 扫描改为生成期排序索引 + 二分（Release 200k 行合成负载中位耗时 −23.7%），
 并按实测数据判定 F2 **不做**（形式匹配每语句只扫 4.67 个 form）。TC-031
 （ADR-0030）随后清掉三条挂账的小问题：`xchg r64` 的短形式（3 → 2 字节）、
@@ -540,7 +540,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
 - **F2**：**已测量，结论是不改**。插桩计数显示形式匹配每语句只检查
   4.67 个 form（最热的 `mov` 13 个），属噪声级；而这条链承载
   ADR-0019/0020/0024 的模式判定，改动风险远大于收益。后人不必重测。
-- 基线脚本 `tools/bench_assemble.py`（不入 CTest，口径见 ADR-0029 §4）。
+- 基线脚本 `tools/bench/bench_assemble.py`（不入 CTest，口径见 ADR-0029 §4）。
 - 不引入完美哈希（生成复杂、收益未验证，与「简单优先」冲突）。
 
 ## 11. 每批次通用执行规范
@@ -598,7 +598,7 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   TC-163 实施。现行三判据只覆盖已选语料，本阶段以 NASM 3.02 手册
   Appendix F 为手册层级候选全集，用固定操作数模板做黑盒双汇编
   （`nasm` 与 `tatum --syntax nasm`），产出「NASM 接受而 tatum 拒绝」
-  的候选清单与三类计数；`tools/audit_insn_coverage.py` 可 `--check`
+  的候选清单与三类计数；`tools/probes/audit_insn_coverage.py` 可 `--check`
   复核，报告落 `comparison/`。只读产出，不补指令、不改三判据；补码
   须另开 ADR/TC 并逐条定判据。**首批补码 TC-164 / ADR-0116 已落地**：
   20 个 SSE 谓词比较别名（`cmp<cc>{ps,pd,ss,sd}`）在源码层注入 imm8

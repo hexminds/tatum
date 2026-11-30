@@ -4,7 +4,7 @@
 基线 nasm -f elf32|elf64 <src>，被测 tatum --frontend=asm 同参数，
 产物按 SHF_ALLOC PROGBITS 节字节比较。失败按诊断码归并。
 
-用法：python tools/corpus/nasm_compat_probe.py
+用法：python tools/e2e/nasm_compat_probe.py
 结果写入 temp/nasmcompat/result.json。
 """
 import json

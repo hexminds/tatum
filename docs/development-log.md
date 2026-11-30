@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.256
+version: 0.257
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10410,5 +10410,28 @@ NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
 00–09 编号、文档 URL、链接目标、`tests/` 与 `tools/` 的实际文件均未改。
 验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
 文档中心构建与站点链接检查；不跑 CTest。
+
+### 2026-11-30 工具：tools 目录物理整理（TC-178）
+
+按已确认的 Phase 2 方案整理 `tools/`：
+
+- `bench_assemble.py`、`bench_disasm.py`、`bench_memory.py` →
+  `tools/bench/`；
+- `tools/corpus/` → `tools/e2e/`，与只读输入语料 `tests/corpus/` 区分；
+- `audit_insn_coverage.py` → `tools/probes/`；
+- `list_extensions.py` → `tools/diag/`；
+- `check_doc_links.py`、`render_web_diagrams.py` → `tools/docs/`。
+
+同时修正 `check_doc_links`、`render_web_diagrams`、`list_extensions` 的
+仓库根上溯层级，更新 bench 用法与 `tools/e2e/` 内部路径；同步
+`tests/CMakeLists.txt`、`tests/test-cases.cmake` 并重新生成
+`docs/test-cases.md`；更新 `README.md`、`00-index.md`、需求/追踪/安全/
+运维/设计/计划/对比报告与 `tests/corpus` 说明；新增 `tools/README.md`
+目录约定与旧→新映射。
+
+历史记录（`development-log.md` 旧条目、旧交接、旧任务卡与单份 Accepted
+ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验证：
+`py_compile`、脚本 `--help`/冒烟、文档门禁、CTest `nasm_corpus_syntax`
+等、文档中心构建与站点链接检查。
 
 

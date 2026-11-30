@@ -68,11 +68,11 @@ cp /tmp/ljt/LICENSE.md tests/corpus/libjpeg-turbo-simd/LICENSE.md
 ```
 
 然后更新本文件的版本表与内容树 sha256，再用
-[`../../tools/corpus/`](../../tools/corpus/README.md) 的脚本重跑，把新数字写回
+[`../../tools/e2e/`](../../tools/e2e/README.md) 的脚本重跑，把新数字写回
 报告。**换版本必须同时更新报告里的数字**，否则两者会互相矛盾。
 
 ## 相关
 
 - 报告：[`../../docs/comparison/libjpeg-turbo-corpus-2026-11.md`](../../docs/comparison/libjpeg-turbo-corpus-2026-11.md)
-- 驱动脚本：[`../../tools/corpus/`](../../tools/corpus/README.md)（不进 CTest）
+- 驱动脚本：[`../../tools/e2e/`](../../tools/e2e/README.md)（不进 CTest）
 - 决策：[`../../docs/adr/0040-preproc-nasm-parity.md`](../../docs/adr/0040-preproc-nasm-parity.md)

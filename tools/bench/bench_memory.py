@@ -3,8 +3,8 @@
 
 用法::
 
-    python tools/bench_memory.py --exe build/bin/Release/tatum
-    python tools/bench_memory.py --exe build/bin/Release/tatum --reps 5
+    python tools/bench/bench_memory.py --exe build/bin/Release/tatum
+    python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 5
 
 **数字只在 Release 上取**：Debug 的断言与不优化会把基线整体抬高，与
 ADR-0037/0038 的历史数字也不可比。

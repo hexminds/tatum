@@ -1707,7 +1707,7 @@ source_of_truth: false
 ### nasm_corpus_syntax
 
 - **测试目的**：语料端到端对拍（ADR-0074 §5.2）：把入库的 NASM 语料 libjpeg-turbo SIMD 的 91 个 .asm 直接交给 tatum --syntax=nasm 汇编（按子目录给 elf32/elf64 与预定义宏），产物按 SHF_ALLOC PROGBITS 节字节与 nasm 3.02 同参数产物逐字节比较。nasm 自己也编不过的 20 个片段文件不进分母，剩下 71 个为 eligible；仍挂着的已知缺口登记在脚本的 KNOWN_GAP 里（TC-109 后已清空，机制保留），缺口补上而条目没删也算失败
-- **测试条件**：tools/corpus/nasm_syntax_corpus.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 或语料目录缺失时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录，单次约 1 分钟
+- **测试条件**：tools/e2e/nasm_syntax_corpus.py --tatum <构建目录>/tatum；NASM 从 PATH 找或 --nasm 指定；未找到 NASM 或语料目录缺失时以 77 退出按跳过处理。脚本为只读对拍，临时文件写系统临时目录，单次约 1 分钟
 - **可能出现的测试结果**：通过：退出码 0，eligible 的每个文件要么逐字节相同、要么在 KNOWN_GAP 里登记（当前 71/71 逐字节相同）；失败：出现未登记的文件失败（Tatum 报错、节集合不同或字节不同），或某文件已能编过却仍登记为缺口，输出给出文件名、诊断码与首个错误
 
 ### iced_check_8086

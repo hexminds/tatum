@@ -10,7 +10,7 @@
 基线自己就编不过的文件（例如只作 %include 使用的片段）不计入分母。
 
 用法：
-  python tools/corpus/corpus_diff.py --work <工作目录> \
+  python tools/e2e/corpus_diff.py --work <工作目录> \
       [--corpus <语料根>] [--json <结果.json>] [--jobs N]
 
 `--corpus` 默认指向入库的语料 tests/corpus/libjpeg-turbo-simd（见其
@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from elf_sections import alloc_sections  # noqa: E402
 
-# 入库语料：<repo>/tools/corpus -> <repo>/tests/corpus/libjpeg-turbo-simd
+# 入库语料：<repo>/tools/e2e -> <repo>/tests/corpus/libjpeg-turbo-simd
 DEFAULT_CORPUS = os.path.normpath(
     os.path.join(HERE, '..', '..', 'tests', 'corpus', 'libjpeg-turbo-simd'))
 

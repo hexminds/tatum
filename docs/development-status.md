@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.74
+version: 2.75
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+148. **2026-11-30 工具：tools 目录物理整理（TC-178）**：
+     基准脚本归入 `tools/bench/`，真实语料改名为 `tools/e2e/`，审计、
+     检视与文档工具分别归入 `tools/probes/`、`tools/diag/`、`tools/docs/`；
+     新增 `tools/README.md` 目录约定与旧→新映射，同步测试注册、现行
+     文档与脚本用法。历史 ADR/编年路径保留原样；CTest
+     `nasm_corpus_syntax` 注册路径已更新。
 147. **2026-11-30 文档：重排文档地图 1.3–1.8（TC-177）**：
      将原「决策、计划与流程」拆为决策、计划与流程、对比取证、测试、
      工具、运行时六节，新增文件归属速查；测试与工具按真实目录登记，
@@ -1729,7 +1735,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     **稳定量是行/秒（122–180 万），不是 MB/s**：四类输入「字节/行」差四倍，
     `dec + out` 却都在 1.7–2.4 千周期/行，`random` 的 2.5 字节/行本身就在
     惩罚「按输入字节计」这个口径。
-    据此先立**判据**（ADR-0066 新增 **NFR-08**：只按 `tools/bench_disasm.py`
+    据此先立**判据**（ADR-0066 新增 **NFR-08**：只按 `tools/bench/bench_disasm.py`
     四档 + `--shapes` 判定，Release、中位、不设 CI 门槛，且要求反汇编文本
     **逐字节不变**），再改 `lang_disasm_print_row()`：地址列手写小写十六进制、
     字节列两字符查表、整行拼进栈缓冲后**一次 `fwrite`**，逐字节 `snprintf`
@@ -1944,7 +1950,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     这条归因**已被 TC-089 的实验推翻**（见第 49 条）。
 47. **2026-11-21 反汇编吞吐量化（TC-087）**：TC-086 顺手量到「64 MB 随机
     字节 45 秒」，但那一档是全随机字节，不能代表典型输入。新增
-    `tools/bench_disasm.py`（**不入 CTest**）分四类量：`roundtrip`（自己
+    `tools/bench/bench_disasm.py`（**不入 CTest**）分四类量：`roundtrip`（自己
     汇编的 80 万行）、`known-repeat`（重复 `endbr64`）、`random`、`prefix-dense`。
     结果（Release，5 次中位）：**2.4 / 6.8 / 1.5 / 12.4 MB/s**。三条判断：
     ①成本是**每条指令**的固定开销——按字节只差 1.6 倍（2.4 vs 1.5），按指令
@@ -1960,7 +1966,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
     的成因已更正。**只给基线不给目标**：无对应 NFR，要优化先立需求。
 46. **2026-11-21 压力基线补上了（TC-086 / T-02）**：`08-security-privacy.md`
     §2 的 T-02 从「未做压力基线（峰值内存未测量）」变成有数字。新增
-    `tools/bench_memory.py`（**不入 CTest**），峰值取内核维护的
+    `tools/bench/bench_memory.py`（**不入 CTest**），峰值取内核维护的
     `PeakWorkingSetSize`——`Popen` 后立刻 `OpenProcess`、`wait()` 再读，
     **不轮询**（轮询会漏掉采样间隔里的峰）。语料直接复用
     `bench_assemble.build_source()`，只为让新数字能与 ADR-0037/0038 的
@@ -2531,7 +2537,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    7980 → **8008**；Debug/Release ctest 各 232/232。
 29. **2026-11-19 性能：基线脚本与寄存器查找二分（TC-030 / ADR-0029）**：
    F 组是 P8 最后一个可选项，路线图规定「未测量不优化」，所以第一步是
-   工具：新增 `tools/bench_assemble.py`（合成源、预热 1 次、7 次取
+   工具：新增 `tools/bench/bench_assemble.py`（合成源、预热 1 次、7 次取
    min/med，两档规模 × 两种负载画像；**不入 CTest**——计时断言在共享
    机器上必然抖动）。临时插桩给出两条硬数据：`reg_lookup` 在 200k 行
    负载上被调 **1,462,503** 次、累计扫过 **1.34 亿**个表项（平均 91.8
@@ -3469,7 +3475,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    `rep` 与 `0x66`/`0x67` 的位次）是**等价编码**，已在 `syntax` §9.7
    写明不做及其理由。
 3. **F 性能已收口（TC-030 / ADR-0029）**：先建基线脚本
-   `tools/bench_assemble.py`（不入 CTest），再把 `reg_lookup` 改成生成期
+   `tools/bench/bench_assemble.py`（不入 CTest），再把 `reg_lookup` 改成生成期
    排序索引 + 二分——Release 200k 行 `int` 画像 −23.7%、`vec` 画像
    −33.4%；F2 按实测数据判定**不做**（形式匹配每语句只扫 4.67 个 form）。
    P8 计划内已无剩余批次，之后的候选见 `plan/roadmap.md` §12 展望项，
@@ -3494,7 +3500,7 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
    ADR-0055）**：ASan 构建与变异 fuzz 冒烟已在（`build-asan/` + CTest
    `fuzz_smoke`），覆盖面按**出口**算而不是按轮数算（ADR-0055 D8），所以加
    新出口时 `fuzz_smoke` 与 `testing.md` 必须一起改。T-02 的压力基线也补了
-   （`tools/bench_memory.py`，数字在 `08-security-privacy.md` §2.1）。
+   （`tools/bench/bench_memory.py`，数字在 `08-security-privacy.md` §2.1）。
    仍未做的两件：UBSan 与覆盖率引导 fuzz 都要先引入 clang 基线（与「跨平台
    验证」合并做，别单独装 LLVM——ADR-0055 §3 已否决一次）。
    **压力基线只给了数字、没给上限**：文件大小/行长仍无硬上限，要不要设是
@@ -3556,7 +3562,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | `--frontend=asm` 的诊断行号是中间流行号（BUG-025） | **已修（TC-131 / ADR-0095，TC-133 / ADR-0097，TC-134 / ADR-0098）**：diag 出口加线程局部位置重映射钩子、位置表前移到 parse 之前，`AS…`/`PA…`/`EX…` 全报源坐标；`LX001`–`LX004` 由 lex 前静默试扫早表补齐；NASM 的宏定义处附注由 `PP105` + `%line #def` 后缀补齐（只多行宏，外层→内层） | 结案，不再作为待做项 |
 | `tatum-dbg` 实时高亮的**跨终端覆盖** | **主路径已实测通过**（2026-11-27 Windows Terminal "正常变色" → TC-144 后"工作正常"；2026-11-28 Windows pwsh 再次回执有颜色）：raw 生效、边敲边变色、Tab 制表位推进。2026-11-28 回执定位 **BUG-027**（折行重绘旧行残留、屏幕重复显示）已由 TC-150 修复（机器侧 `test_lineedit` 当时 115 项全绿、现 220 项，真终端同序列复测通过、无残影）；**BUG-028**（Windows `ReadConsoleInputW` 无括号粘贴标记，3 行粘贴逐行提交）的输入通道已由 TC-152 / ADR-0108 换成 VT 字节流：支持 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端修好；收到标记后多行粘贴按行排队（TC-153 / ADR-0109），第一行进缓冲、其余逐条按 `Enter` 提交。拒绝该标志的终端按平台限制保留逐行提交。另有清单第 10 项 `--theme -` 命令勘误、第 9 项已澄清（Windows cooked 模式由 conhost 提供行编辑与历史，`↑`/`↓` 翻历史是控制台行为，非本程序 raw 历史）；第 1 项 `mov` 蓝色符合默认 `1;94`，非回归。**仍空**：老 conhost 的 VT 可用分支已回执（`error` 红、`AS024` 灰、无 warning），VT 失败分支已由只读 `CONOUT$` 探针确定性覆盖（`CL024`/`DB010`）；清单 2/5/7/8（行编辑按键、历史、Ctrl-C/Ctrl-Z、退出后回显）与 11–13（批处理着色、`--color=never` 无 ESC、错误格式）均已逐条回执通过；清单 3（中文宽字符 Del）已回执通过；Linux xterm 15 仍未跑 | BUG-027 人工项已收口（终端版本未提供，沿用 Windows pwsh 环境）；第 9 项按平台差异收口、不改代码；BUG-028 的输入通道已按 ADR-0108 改走 VT 字节流（失败回退 native 路径、不引入按键计时猜测），Windows Terminal 与老 conhost 的 3 行粘贴均已回执通过（2026-11-28T23:17 与 23:22；TC-153 后为第一行进缓冲、三次 `Enter` 逐行原样汇编，**conhost 也接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`**，原先「conhost 只能逐行提交」的判断作废；TC-154 的行首灰色 `n/total` 提示与 D7 擦除在两者上同样回执「工作正常」，2026-11-29T00:20），仅 xterm 待补；清单 1–14 均已覆盖，仅剩 Linux xterm 15 待环境；终端残留「无回显」处置见 `09-operations.md` §3 |
 | `tatum-dbg` 执行与调试命令的真终端回执（`R`/`T`/`G`/`E`/`P`/`F`/`C`/`M`，P18） | **主路径已回执（2026-11-29T22:25:52+08:00）**：用户在真终端按 A/B 两组序列实测，回执「A 组正常，B 组不支持 `x`」。A 组覆盖 `A` 汇编 → `C` 条件断点 → `P` → `R`/`F` → `T 2` → `G`；B 组覆盖 `M` 观察点 → `E`/`D` → `G` → `D` → `M` → `?`。其中 `x` 是清单里故意放入的未知命令，预期就是 `DB008`（`tatum-dbg: error[DB008]: unknown command 'x'`）且会话不退出——「不支持」是**预期行为、非缺陷**，机器侧 `tool_diagnostics_carry_codes` 已有同一断言。新命令不引入终端代码，行编辑路径沿用 TC-143/152/153/154 实测。TC-161/TC-162 卡均不覆盖此项 | 余项：老 conhost 的第二终端同序列回执、逐项配色细项（`x` 的 `DB008` 按既有 `error` 红路径判定，未单列）、Linux xterm 待环境 |
-| P19 指令覆盖审计（ADR-0115 / TC-163，2026-11-30） | **已交付可复现脚本与报告**：`tools/audit_insn_coverage.py` 以 NASM 3.02 手册 Appendix F 为手册层级候选全集（4404 条 addressing mode / 1877 唯一助记符），固定模板黑盒双汇编得两组计数，`--check` 重跑逐字节一致，报告落 `comparison/nasm-insn-coverage-audit-2026-11.md`。**随 TC-164/TC-165/TC-166/TC-167/TC-169/TC-170/TC-171/TC-172/TC-174 补码刷新
+| P19 指令覆盖审计（ADR-0115 / TC-163，2026-11-30） | **已交付可复现脚本与报告**：`tools/probes/audit_insn_coverage.py` 以 NASM 3.02 手册 Appendix F 为手册层级候选全集（4404 条 addressing mode / 1877 唯一助记符），固定模板黑盒双汇编得两组计数，`--check` 重跑逐字节一致，报告落 `comparison/nasm-insn-coverage-audit-2026-11.md`。**随 TC-164/TC-165/TC-166/TC-167/TC-169/TC-170/TC-171/TC-172/TC-174 补码刷新
 （2026-11-30）**：两侧成功 758→**977**、候选 520→**301**、未定 599 不变。探针同时订正两处过时条目：清单 `res*` 长度已由 ADR-0106 D4 落地（本表 H 项「仍缺」作废）、NASM 3.02 本身不支持 `esc`（G 组「唯一未支持」作废） | 候选只表示「NASM 接受而 tatum 拒绝」，不是缺陷判定；补码须另开 ADR/TC 并逐条定逐字节判据；现行三判据（语法 270 / 宏 186 / 语料 71/71） |
 | 词法 DFA 计划 4 条 deferred minors | **已清（TC-151，2026-11-28）**：golden 用例补 `//` 行注释；演示器 `EOF` 只由数据产出、多转移标签分行；`syntax-v0.1.md` §2.5 术语改为 Mealy 式。浏览器视觉确认仍为人工项 | 收口 |
 | 差分测试依赖 Node | 缺失时 SKIP 77，不阻塞 CI | 保留 |
@@ -3612,8 +3618,8 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | CTest 用例 | **284**（Debug/Release 均 284/284；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册、TC-149 后 2 万轮实测全绿，不计入此数；单元测试 21 个（新增 `test_exec`，**164** checks）+ Python 黑盒 417 条与 `tatum-dbg` **70** 条 + 对拍/检查脚本） |
 | 可执行产物 | 2 个：`tatum`（批处理）、`tatum-dbg`（交互式前端） |
 | 内存安全验证 | ASan 构建（`-DTATUM_SANITIZE=address`，独立树 `build-asan/`）+ CTest `fuzz_smoke`（120 轮短跑，**汇编 2/3 + 反汇编 1/3 两条出口**，ADR-0055 D8）；2026-11-21 复验：ASan Debug 树 **3000 轮零发现**（`assemble=1970 disasm=1030`，133.5 秒）+ 全量 ctest **262/262**；UBSan 陷阱模式（ADR-0067）+ 源码行定位模式 `undefined-report`（ADR-0107 / TC-148，19 个自定义 handler，282 项零 UB 触发）；libFuzzer 覆盖率 harness（ADR-0105 / TC-145）由 TC-149 恢复本机链接与运行，2 万轮全绿、同 seed 结果一致（ADR-0107 §8.2）；**无泄漏检测（Windows ASan 无 LSan）、fuzz 输入与 ASan 不能同开** |
-| 内存压力基线 | `tools/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
-| 反汇编吞吐 | `tools/bench_disasm.py`（**不入 CTest**，Release，5 次中位）：`roundtrip` **4.7 MB/s**、`known-repeat` 7.2、`random` **3.4**、`prefix-dense` 13.1（整段一个 `db`）；成本随**指令条数**而非字节数。三轮优化累加：TC-088 剪枝 +4%…+20%、**TC-090 查表 `roundtrip` +81% / `random` +89%**。**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
+| 内存压力基线 | `tools/bench/bench_memory.py`（**不入 CTest**，Release 口径，峰值取 `PeakWorkingSetSize` 而非轮询）：地板 9.7 MB；**源文本 ×19**（20 万行 / 3.3 MB → 74.2 MB，160 万行 / 26.7 MB → 521.7 MB，线性）；**超长行同系数**（单行 20 MB 文本 → 414.7 MB）；**`%rep` 上限内 9.9 MB**（流式，超上限 `PP068`）；**反汇编 ×2**（64 MB → 137.9 MB，但耗时 45 秒）；**已量化 ≠ 有上限**（T-02 / TC-086，`08-security-privacy.md` §2.1） |
+| 反汇编吞吐 | `tools/bench/bench_disasm.py`（**不入 CTest**，Release，5 次中位）：`roundtrip` **4.7 MB/s**、`known-repeat` 7.2、`random` **3.4**、`prefix-dense` 13.1（整段一个 `db`）；成本随**指令条数**而非字节数。三轮优化累加：TC-088 剪枝 +4%…+20%、**TC-090 查表 `roundtrip` +81% / `random` +89%**。**只给基线不给目标**（无 NFR，`design-disassembler.md` §8.3） |
 | 预处理读入基准 | `tools/bench/preproc_read.py`（**不入 CTest**，Release 7 轮中位）：71 文件真实语料相对 `N=0`（1.542 s）为 −1.2%…+1.1%；合成 2 万短行 −6%、单行 10 KB +6.8% 以内。没有普遍提速证据，默认仍为按行读入；报告见 `comparison/preproc-read-buffer-2026-11.md` |
 | 词法诊断双扫基准 | `ADR-0097 §7`（**不入 CTest**）：带标记 vs 无标记的**上界**，Release 7 轮中位，`--dump-tokens` +12.7%/+35.8%/+83.1%（N=2000/10000/40000），完整 lang 装配 +1.9%/+25.8%/+58.9%。`ADR-0097 §7.1` 隔离复测（同一输入、只开关早表，A/B/B/A 交替 7 轮中位）：`--dump-tokens` +2.0%/+8.8%/+12.6%/+15.0%/+14.2%，完整 lang +5.1%/+8.9%/+9.7%/+16.7%/+20.1%（N=2000/10000/20000/40000/80000）；真实语料最大 `.pp`（1148 标记）为 +5.8%。真实增量在 N≈20000 处跨 10% 线，现有语料未跨线。`ADR-0097 §7.2` 增量建表取证（三个临时原型均还原）：骨架文本 / 逐行调词法器 / 词法器内跳行都未把增量稳定压到 10% 以下（N=80000 仍 +17.2%/+27.7%/+17.9%），且引入第二份「哪些行是 `%line`」判据，与 §3 否决路径冲突。**决定暂不立增量建表卡**；将来若万行级带标记输入成常规负载，优先重审诊断队列方案 |
 | 反汇编成本分解 | 单形态 1 MiB/2 MiB、Release 实测（TC-089/090，`design-disassembler.md` §8.5–§8.6）：循环外恒 73–92 周期；组扩展桶（8 个不同 `def`）改前有 4508–7224 周期落在 `def_of_form()` 的**线性扫描**（3038–4986 步，**1.43–1.54 周期/步**），单 `def` 桶 0 步 / 87 周期；**改后组扩展族 122–185 万条/秒，与单 `def` 形态同档**（前 29–42 万，4–6 倍差距消失） |

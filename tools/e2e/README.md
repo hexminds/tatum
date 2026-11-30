@@ -1,9 +1,10 @@
-# corpus —— 真实 NASM 语料的端到端对拍
+# e2e —— 真实 NASM 语料的端到端对拍
 
 用公开的、规模过万行的 NASM 项目验证「真实程序能不能走通」，而不是
-逐条指令的回归门禁。这里的脚本都**不进 CTest**：判据是「与同版本 NASM 产物
-逐字节相同」，依赖外部 NASM 与本机可执行文件，不适合作为常规门禁；与
-`tests/compare_nasm/` 的 306 例矩阵是两条线。
+逐条指令的回归门禁。除 `nasm_syntax_corpus.py` 已注册为 CTest
+`nasm_corpus_syntax` 外，其余脚本手动运行，不进常规门禁：判据是「与
+同版本 NASM 产物逐字节相同」，依赖外部 NASM 与本机可执行文件；与
+`tests/compare_nasm/` 的逐例矩阵是两条线。
 
 结果与结论见
 [`docs/comparison/libjpeg-turbo-corpus-2026-11.md`](../../docs/comparison/libjpeg-turbo-corpus-2026-11.md)。
@@ -43,21 +44,21 @@ export TATUM_BIN=temp/build-v2/bin/Debug/tatum.exe
 
 # 端到端：tatum 预处理 + NASM 汇编 vs 纯 NASM（语料用默认的入库副本）
 # --work 是临时产物目录，放 temp/ 下（temp/ 在 .gitignore 内）
-python tools/corpus/corpus_diff.py --work temp/corpus/work \
+python tools/e2e/corpus_diff.py --work temp/corpus/work \
     --json temp/corpus/r.json
 
 # 指令混合对拍（复用上面的 work 目录）
-python tools/corpus/instr_mix.py --work temp/corpus/work
+python tools/e2e/instr_mix.py --work temp/corpus/work
 
 # 某个文件字节不同时：先按偏移定位，再按清单逐语句定位
-python tools/corpus/nasm_first_diff.py simd/i386/jccolor-mmx.asm
-python tools/corpus/nasm_list_diff.py simd/i386/jccolor-mmx.asm
+python tools/e2e/nasm_first_diff.py simd/i386/jccolor-mmx.asm
+python tools/e2e/nasm_list_diff.py simd/i386/jccolor-mmx.asm
 
 # 按诊断码清扫错误源码行（可只给一个码）
-python tools/corpus/nasm_err_lines.py [AS036]
+python tools/e2e/nasm_err_lines.py [AS036]
 
 # 汇编前端视角（不经 tatum 预处理）
-python tools/corpus/nasm_compat_probe.py
+python tools/e2e/nasm_compat_probe.py
 ```
 
 `corpus_diff.py` 退出码：0 表示全部可比较文件字节相同，1 表示有文件未通过。

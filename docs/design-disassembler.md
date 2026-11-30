@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.17
+version: 0.18
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -412,7 +412,7 @@ imm32 失败发生在 `render_form()` 内部，曾因此被报成「没有形式
 TC-086 在量内存时顺带看到「64 MB 全随机字节要 45 秒」，但那一档**不能代表
 典型输入**——本节的四类输入就是把这句含糊的观察拆开量。
 
-脚本 `tools/bench_disasm.py`（**不入 CTest**，Release，每类 5 次取中位，
+脚本 `tools/bench/bench_disasm.py`（**不入 CTest**，Release，每类 5 次取中位，
 stdout 落文件以计入格式化与写盘）。四类输入的构造见脚本 docstring。
 
 | 输入类 | 大小 | 中位耗时 | 吞吐 | 输出行 | `db` 行占比 |

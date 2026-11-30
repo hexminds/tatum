@@ -5,7 +5,7 @@
 缺口在 [docs/comparison/libjpeg-turbo-corpus-2026-11.md](../../docs/comparison/libjpeg-turbo-corpus-2026-11.md)
 §5.1 记录。缺口修掉之后就不需要这个脚本了。
 
-用法: python tools/corpus/patch_nolist.py <语料根>
+用法: python tools/e2e/patch_nolist.py <语料根>
 """
 import os
 import re

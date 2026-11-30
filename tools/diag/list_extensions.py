@@ -59,7 +59,7 @@ def main():
     )
     args = parser.parse_args()
 
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
     if args.no_extension:
         list_no_extension(project_root)
