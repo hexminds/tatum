@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.269
+version: 0.270
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10724,3 +10724,44 @@ CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计
 
 版本变化：`00-index.md` 0.39→0.40、`03-requirements.md` 0.64→0.65、
 `development-status.md` 2.86→2.87、`development-log.md` 0.268→0.269。
+
+## 2026-11-30 P20 第十三批：EVEX map 5/6 与 AVX10 FP16/BF16（TC-189 / ADR-0133）
+
+用户在选项卡片上选定 AVX10 FP16/BF16 族并确认方案。先补编码地基，再落
+15 个助记符 / 23 行基础算术。
+
+根因是反汇编把 EVEX 的 `mm` 当成 2 位：`vaddph` 的 `P0=F5`（低三位 101 =
+map 5）、`vcvtph2psx` 的 `P0=F6`（map 6）都被旧判定 `(p0>>2)&3 != 0`
+拒绝，整族字节退成 `db`。本批：
+
+- 规格/生成器新增 EVEX `M5`/`M6`，`MAP` 与 `ENC_EVEX_RE` 同步；生成头
+  的 `map` 注释改成 `1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6`；
+- `parse_evex()` 改读 `p0 & 7`，只拒绝 `0/4/7` 与 P0 bit3，`BUCKET_MAPS`
+  4→7；编码器 `emit_evex_prefix()` 只改注释（本来按 `map & 0x0F` 写 P0）；
+- 新增 2 字节广播类型词 `m16bcst`（`F_MEM_ONLY|F_BCST`、`mem_w=2`），
+  广播元组用 `T2`；
+- 新增 `avx512fp16`（父 `avx512bw`，`CPUID.7.0:EDX[23]`）与
+  `avx512bf16`（父 `avx512f`，`CPUID.7.1:EAX[5]`），`[isa]` 69→71；
+  `sapphirerapids` 挂两键，`zen4` 只挂 BF16；
+- 数据行：packed `vadd/sub/mul/div/max/min/sqrt ph`（`EVEX.NDS.*.NP.M5`，
+  ER 或裸 SAE；`vsqrtph` 两操作数）与标量 `sh`（`F3`、`LIG`，
+  `m16`+`T2`；`vsqrtsh` 三操作数），外加 `vdpbf16ps`（`0F38`+`F3`，
+  含 `m32bcst`）；`xref_access.dat` 追加 15 条。
+
+同批记 BUG-040：NASM 3.02 对 `vmaxsh`/`vminsh`/`vsqrtsh` 与全部 `*ph`
+广播按 4 字节元组压缩 disp8（`+2` 退 disp32、`+4` 编成 `01`），SDM/iced
+为 T2（`+2`→`01`、`+4`→`02`）。tatum 按 SDM 编码；矩阵登记两条 `diff:`
+并写明判责，NASM 修好后标签会失败提醒更新。
+
+验证：形式 2600→2623、助记符 1304→1319、类型词 86→87、能力键 69→71；
+`nasm_syntax_matrix` 439→471（30 `same`、2 `diff`、不符 0）；
+`test_lang_asm` 9652→9746、`test_lang_disasm` 2513→2769；
+审计两侧成功 1023→1028、候选 255→250、未定 599（`--check` 复现）；
+Debug/Release CTest 各 284/284。
+
+版本变化：`ADR-0133` 0.1→0.2、`adr/README.md` 1.55→1.56、
+`design-insn-tables.md` 0.64→0.65、`syntax-v0.1.md` 1.22→1.23
+（登记两个新扩展键）、`reference/sources.md` 0.5→0.6、
+`plan/roadmap.md` 0.118→0.119、`development-status.md` 2.87→2.88、
+`development-log.md` 0.269→0.270。
+

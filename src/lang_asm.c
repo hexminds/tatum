@@ -5395,8 +5395,8 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
 }
 
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。
- * map：0=0F、1=0F38、2=0F3A（与 InsnForm.map 一致）；ll：0=128、
- * 1=256、2=512；vvvv：NDS/NDD 源（无第二源传 0xF）。
+ * map：1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6（与 InsnForm.map 一致，
+ * ADR-0133）；ll：0=128、1=256、2=512；vvvv：NDS/NDD 源（无第二源传 0xF）。
  * p0_ext：P0 高四位（R3/X3/B3/R4 补码位，由调用方按操作数计算）；
  * v4：P2 bit3（V4）。常规形式是 vvvv 的 bit4 补码；VSIB 形式
  * （gather/scatter，vvvv 恒为保留值）改由索引寄存器的 bit4 占用；

@@ -577,6 +577,47 @@ static const DecCase DEC_CASES[] = {
     {64, "62 F1 7E 08 78 C0", "vcvttss2usi eax, xmm0", false},
     {64, "62 F1 7F 08 78 C0", "vcvttsd2usi eax, xmm0", false},
     {64, "62 F1 FF 08 78 C0", "vcvttsd2usi rax, xmm0", false},
+
+    /* --- TC-189 / ADR-0133：EVEX map 5/6 与 AVX10 FP16/BF16 基础算术 --- */
+    {64, "62 F5 6C 48 58 CB", "vaddph zmm1, zmm2, zmm3", false},
+    {64, "62 F5 6C 28 58 CB", "vaddph ymm1, ymm2, ymm3", false},
+    {64, "62 F5 6C 08 58 CB", "vaddph xmm1, xmm2, xmm3", false},
+    {64, "62 A5 74 40 58 C2", "vaddph zmm16, zmm17, zmm18", false},
+    {64, "62 F5 6C 58 58 08", "vaddph zmm1, zmm2, word [rax]{1to32}",
+     false},
+    {64, "62 F5 6C D9 58 08",
+     "vaddph zmm1{k1}{z}, zmm2, word [rax]{1to32}", false},
+    {64, "62 F5 6C 58 58 48 02",
+     "vaddph zmm1, zmm2, word [rax+0x4]{1to32}", false},
+    {64, "62 F5 6C 48 5C CB", "vsubph zmm1, zmm2, zmm3", false},
+    {64, "62 F5 6C 48 59 CB", "vmulph zmm1, zmm2, zmm3", false},
+    {64, "62 F5 6C 48 5E CB", "vdivph zmm1, zmm2, zmm3", false},
+    {64, "62 F5 6C 48 5F CB", "vmaxph zmm1, zmm2, zmm3", false},
+    {64, "62 F5 6C 18 5F CB", "vmaxph zmm1{sae}, zmm2, zmm3", false},
+    {64, "62 F5 6C 48 5D CB", "vminph zmm1, zmm2, zmm3", false},
+    {64, "62 F5 7C 48 51 CA", "vsqrtph zmm1, zmm2", false},
+    {64, "62 F5 7C 58 51 08", "vsqrtph zmm1, word [rax]{1to32}", false},
+    {64, "62 F5 7C 58 51 48 01",
+     "vsqrtph zmm1, word [rax+0x2]{1to32}", false},
+    {64, "62 F5 7C CA 51 CA", "vsqrtph zmm1{k2}{z}, zmm2", false},
+    {64, "62 F5 6E 08 58 CB", "vaddsh xmm1, xmm2, xmm3", false},
+    {64, "62 F5 6E 18 58 CB", "vaddsh xmm1{rn-sae}, xmm2, xmm3", false},
+    {64, "62 A5 76 00 58 C2", "vaddsh xmm16, xmm17, xmm18", false},
+    {64, "62 F5 6E 08 5C CB", "vsubsh xmm1, xmm2, xmm3", false},
+    {64, "62 F5 6E 08 59 08", "vmulsh xmm1, xmm2, word [rax]", false},
+    {64, "62 F5 6E 08 5E 48 02",
+     "vdivsh xmm1, xmm2, word [rax+0x4]", false},
+    {64, "62 F5 6E 18 5F CB", "vmaxsh xmm1{sae}, xmm2, xmm3", false},
+    {64, "62 F5 6E 08 5D CB", "vminsh xmm1, xmm2, xmm3", false},
+    {64, "62 F5 6E 08 51 CB", "vsqrtsh xmm1, xmm2, xmm3", false},
+    {64, "62 F5 6E 08 51 48 01",
+     "vsqrtsh xmm1, xmm2, word [rax+0x2]", false},
+    {64, "62 F2 6E 48 52 CB", "vdpbf16ps zmm1, zmm2, zmm3", false},
+    {64, "62 F2 6E 58 52 08",
+     "vdpbf16ps zmm1, zmm2, dword [rax]{1to16}", false},
+    {64, "62 F2 6E C9 52 CB", "vdpbf16ps zmm1{k1}{z}, zmm2, zmm3", false},
+    {64, "62 F2 6E 28 52 CB", "vdpbf16ps ymm1, ymm2, ymm3", false},
+    {64, "62 F2 6E 08 52 CB", "vdpbf16ps xmm1, xmm2, xmm3", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -806,6 +847,29 @@ static const RtCase RT_CASES[] = {
      "pause\n"
      "repe cmpsb\n"
      "rep movsb\n"},
+    /* TC-189 / ADR-0133：EVEX map 5/6 与 FP16/BF16 的整段往返，含 T2 广播
+     * 与标量、嵌入舍入/SAE、高位寄存器。 */
+    {64,
+     "vaddph zmm1, zmm2, zmm3\n"
+     "vaddph zmm1, zmm2, word [rax+4]{1to32}\n"
+     "vaddph zmm16, zmm17, zmm18\n"
+     "vsubph ymm1, ymm2, ymm3\n"
+     "vmulph xmm1, xmm2, xmm3\n"
+     "vdivph zmm1, zmm2, zmm3\n"
+     "vmaxph zmm1{sae}, zmm2, zmm3\n"
+     "vminph zmm1, zmm2, zmm3\n"
+     "vsqrtph zmm1, word [rax+2]{1to32}\n"
+     "vaddsh xmm1{rn-sae}, xmm2, xmm3\n"
+     "vaddsh xmm16, xmm17, xmm18\n"
+     "vsubsh xmm1, xmm2, word [rax]\n"
+     "vmulsh xmm1, xmm2, word [rax+4]\n"
+     "vdivsh xmm1, xmm2, xmm3\n"
+     "vmaxsh xmm1{sae}, xmm2, xmm3\n"
+     "vminsh xmm1, xmm2, word [rax+2]\n"
+     "vsqrtsh xmm1, xmm2, word [rax+4]\n"
+     "vdpbf16ps zmm1, zmm2, dword [rax+4]{1to16}\n"
+     "vdpbf16ps ymm1, ymm2, ymm3\n"
+     "vdpbf16ps xmm1, xmm2, xmm3\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

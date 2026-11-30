@@ -213,7 +213,9 @@ static int fixed_split(const InsnForm *f, int *map, int *opc) {
 }
 
 #define BUCKET_CLASSES 4
-#define BUCKET_MAPS 4
+/* map 0..6：合法值是 1/2/3（0F/0F38/0F3A）与 5/6（MAP5/MAP6，ADR-0133），
+ * 4 与 7 保留；桶按 map 直接索引，故上限取 7。 */
+#define BUCKET_MAPS 7
 
 typedef struct {
     bool     built;
@@ -1361,7 +1363,8 @@ static bool parse_vex(Ctx *c, int lead) {
 }
 
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。位域紧贴编码器 emit_evex_prefix()：
- *   P0 = R̄X̄B̄R̄' 0 0 mm    mm 只 2 位（1=0F、2=0F38、3=0F3A），0 非法
+ *   P0 = R̄X̄B̄R̄' 0 mmm    mmm 3 位（1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6；
+ *                        0/4/7 非法，bit3 仍必须为 0，ADR-0133）
  *   P1 = W vvvv 1 pp       bit2 是 AVX-512 固定位，必须为 1
  *   P2 = z L'L b V' aaa    b 在 bit4，V' 在 bit3；b = 0 时 LL=11 非法，
  *                          b = 1 时 LL 改编码舍入方式（见 render_kind6）
@@ -1377,9 +1380,10 @@ static bool parse_evex(Ctx *c) {
     if (p0 < 0 || p1 < 0 || p2 < 0 || opc < 0) {
         return false; /* 截断：已读字节按 db 整体输出 */
     }
-    int mm = p0 & 3;
+    int mm = p0 & 7;
     int ll = (p2 >> 5) & 3;
-    if (mm == 0 || ((p0 >> 2) & 3) != 0 || (p1 & 0x04) == 0) {
+    if (mm == 0 || mm == 4 || mm == 7 || (p0 & 0x08) != 0 ||
+        (p1 & 0x04) == 0) {
         /* 不是合法 EVEX（mm=0 / P0 保留位 / P1 固定位）。游标留在
          * 前缀+操作码之后，让上层把「62 + 前缀 + 操作码」整体按 db 输出。 */
         return false;

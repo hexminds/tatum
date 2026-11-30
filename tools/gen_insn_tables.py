@@ -345,6 +345,10 @@ TYPE_WORDS = {
     "m512":    ("INSN_OP_M512", "512 位内存块（宽度前缀可省略）",
                 K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 64,
                 E_MEM, E_VEC_ANY, H_DWQ),
+    # 16 位广播（AVX10 FP16，ADR-0133）：元素 2 字节，disp8 元组 T2。
+    "m16bcst": ("INSN_OP_M16_BCST", "16 位内存，{1toN} 广播（EVEX.b）",
+                K_VPATH, F_MEM_ONLY | F_BCST, -1, 0, 2,
+                E_MEM, E_VEC_ANY, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -401,7 +405,7 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
 X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m80", "m", "m16"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
-MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3}
+MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3, "M5": 5, "M6": 6}
 # 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)
 ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3}
 
@@ -416,6 +420,8 @@ ENC_RE = re.compile(
 #                    (/r|/N|/s)[+ib|+ib2][.TN]。
 #   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）
 #         与 NM（该形式不接受任何装饰符，EVEX.aaa 等字段须为保留值）；
+#   映射  0F/0F38/0F3A 之外还有 M5/M6（SDM 的 MAP5/MAP6，AVX10 FP16 等；
+#         P0 低三位取值 5/6，见 ADR-0133）；
 #   TN    内存操作数的 disp8 压缩元组：实际位移 = disp8 × N
 #         （T1/T2/T4/T8/T16/T32/T64，缺省表示不压缩，恒用 disp32）。
 #   TFV   全向量元组：N 随形式的向量宽度（128/256/512 -> 16/32/64），
@@ -423,7 +429,7 @@ ENC_RE = re.compile(
 #   宽度固定的窄化/压缩形式（QV/HV/OV/T1S）按行使用字面 TN 精确
 #   表达，无需引入随 L 变化的元组词。
 ENC_EVEX_RE = re.compile(
-    r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
+    r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M5|M6):"
     r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?(?:\.(T1|T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
@@ -1573,7 +1579,7 @@ typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
-    unsigned char map;    /* 1=0F、2=0F38、3=0F3A */
+    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6 */
     unsigned char opc;    /* map 后的操作码字节 */
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */

@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.118
+version: 0.119
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -664,8 +664,18 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   AVX10.2 的 4 条饱和转换需 EVEX map 5，留待 AVX10 批次；同批记 BUG-038
   （NASM 3.02 漏登记这两族的 `{er}`/`{sae}` 装饰符）。审计候选
   259 → **255**。
-  其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、`movrs`、
-  `prefetchit0/1`、AMX 等）按族另开 ADR/TC。
+  第十三批 TC-189 / ADR-0133 打通 **EVEX map 5/6** 并补 AVX10 FP16/BF16
+  基础算术（15 个助记符 / 23 行）：规格/生成器新增 `M5`/`M6` 映射，反汇编
+  `parse_evex()` 改读 P0 低三位、只拒 `0/4/7` 与 bit3，`BUCKET_MAPS` 4→7；
+  新增 2 字节广播类型词 `m16bcst`（`T2`，`[rax+2]`→`01`、`[rax+4]`→`02`）
+  与两个 CPUID 键 `avx512fp16`/`avx512bf16`（`[isa]` 69→71，
+  `sapphirerapids` 双键、`zen4` 仅 BF16）；数据为 FP16 的
+  `vadd/sub/mul/div/max/min/sqrt` 的 `ph`/`sh`（packed NP、标量 F3，
+  `ER` 与裸 `SAE` 分开）与 `vdpbf16ps`（`0F38`+F3，含 `m32bcst`）；
+  同批记 BUG-040（NASM 3.02 把 FP16 标量/16 位广播按 4 字节元组算 disp8）。
+  审计两侧成功 1023 → 1028、候选 255 → **250**。
+  其余候选（FP16 转换/FMA、AVX10.2 专用、x87 剩余族、TBM、KeyLocker、
+  `movrs`、`prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

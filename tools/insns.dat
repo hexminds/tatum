@@ -68,6 +68,8 @@
 #             靠 RegDef.mmx 区分）；mm/m64 为 mm 或 64 位内存。
 #     m32bcst/m64bcst  32/64 位内存，必须带 {1toN} 广播装饰符
 #             （编码 EVEX.b）。
+#     m16bcst  16 位内存广播（AVX10 FP16，ADR-0133），必须带
+#             {1toN}；元素 2 字节，disp8 元组为 T2。
 # - 编码规格分十一类：VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR /
 #   MOFFS / ENTER / 3DNOW——见下：
 #   VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s|/n)[+ib]
@@ -99,12 +101,14 @@
 #     时 LL 由形式的向量宽度决定
 #     （128→0，256→1，512→2），此时 xmm/ymm 宽度额外要求
 #     avx512vl。L0/L1/L2/LIG 互斥。
+#     map     0F | 0F38 | 0F3A | M5 | M6。M5/M6 是 SDM 的 MAP5/MAP6
+#             （P0 低三位 5/6，ADR-0133），与 pp 正交。
 #     另有 BC2/BC4/BC8/BC16：把 {1toN} 的 N 作为**匹配条件**。收窄
 #     转换（目的宽度是源的一半）与 vfpclass 的 L0/L1/L2 广播行操作数
 #     签名完全相同，只差广播数量，靠行序无法区分，必须用 BC<N> 指定；
 #     同一助记符下不得同时出现 BC<N> 行与未约束的广播行（后者会遮挡
 #     前者，生成器直接拒绝）。
-#     TN      disp8×N 压缩元组：T4/T8/T16/T32/T64 要求位移为
+#     TN      disp8×N 压缩元组：T1/T2/T4/T8/T16/T32/T64 要求位移为
 #             N 的倍数且商落在有符号 8 位，否则用 disp32；TFV
 #             表示 N 随形式的向量宽度缩放（128/256/512 →
 #             16/32/64）。
@@ -113,7 +117,8 @@
 #       {kN}/{z}  写掩码进 aaa（P2[2:0]）、{z} 进 z 位（P2[7]）；
 #                 {z} 必须与掩码同时出现，k 目的不允许 {z}。
 #       {1toN}    内存广播：N × 元素字节数必须等于形式向量宽度，
-#                 置 b 位（P2[4]）；操作数必须是 m32bcst/m64bcst。
+#                 置 b 位（P2[4]）；操作数必须是 m16bcst/m32bcst/
+#                 m64bcst。
 #       {rn-sae} 等  嵌入式舍入/SAE（rn/rd/ru/rz-sae 或 sae）：
 #                 置 b 位（P2[4]），模式进 LL 位（rn=00..rz=11，
 #                 sae=00）；仅标量 L0 形式，与广播互斥。
@@ -3299,3 +3304,32 @@ vcvttss2usi r32,xmm/m32   EVEX.LIG.NM.SAE.F3.0F:78/r.T4    avx512f
 vcvttss2usi r64,xmm/m32   EVEX.W.LIG.NM.SAE.F3.0F:78/r.T4  avx512f
 vcvttsd2usi r32,xmm/m64   EVEX.LIG.NM.SAE.F2.0F:78/r.T8    avx512f
 vcvttsd2usi r64,xmm/m64   EVEX.W.LIG.NM.SAE.F2.0F:78/r.T8  avx512f
+# ---------------- TC-189 / ADR-0133 EVEX map 5/6 与 AVX10 FP16/BF16 ----------------
+# FP16 基础算术：packed 在 MAP5（P0 低三位 5）、pp=NP；标量 sh 也在 MAP5
+# 但 pp=F3。packed 加/减/乘/除/开方带 ER，max/min 只带裸 SAE；标量
+# vsqrtsh 是三操作数（目的、合并源进 vvvv、m16 源）。16 位广播用
+# m16bcst + T2（disp8 刻度 2，ADR-0133 D2）。
+vaddph      vzx,vzx,vzx/mvzx EVEX.NDS.ER.NP.M5:58/r.TFV   avx512fp16
+vaddph      vzx,vzx,m16bcst  EVEX.NDS.NP.M5:58/r.T2       avx512fp16
+vsubph      vzx,vzx,vzx/mvzx EVEX.NDS.ER.NP.M5:5C/r.TFV   avx512fp16
+vsubph      vzx,vzx,m16bcst  EVEX.NDS.NP.M5:5C/r.T2       avx512fp16
+vmulph      vzx,vzx,vzx/mvzx EVEX.NDS.ER.NP.M5:59/r.TFV   avx512fp16
+vmulph      vzx,vzx,m16bcst  EVEX.NDS.NP.M5:59/r.T2       avx512fp16
+vdivph      vzx,vzx,vzx/mvzx EVEX.NDS.ER.NP.M5:5E/r.TFV   avx512fp16
+vdivph      vzx,vzx,m16bcst  EVEX.NDS.NP.M5:5E/r.T2       avx512fp16
+vmaxph      vzx,vzx,vzx/mvzx EVEX.NDS.SAE.NP.M5:5F/r.TFV  avx512fp16
+vmaxph      vzx,vzx,m16bcst  EVEX.NDS.NP.M5:5F/r.T2       avx512fp16
+vminph      vzx,vzx,vzx/mvzx EVEX.NDS.SAE.NP.M5:5D/r.TFV  avx512fp16
+vminph      vzx,vzx,m16bcst  EVEX.NDS.NP.M5:5D/r.T2       avx512fp16
+vsqrtph     vzx,vzx/mvzx     EVEX.ER.NP.M5:51/r.TFV       avx512fp16
+vsqrtph     vzx,m16bcst      EVEX.NP.M5:51/r.T2           avx512fp16
+vaddsh      xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.F3.M5:58/r.T2  avx512fp16
+vsubsh      xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.F3.M5:5C/r.T2  avx512fp16
+vmulsh      xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.F3.M5:59/r.T2  avx512fp16
+vdivsh      xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.F3.M5:5E/r.T2  avx512fp16
+vmaxsh      xmm,xmm,xmm/m16  EVEX.NDS.LIG.SAE.F3.M5:5F/r.T2 avx512fp16
+vminsh      xmm,xmm,xmm/m16  EVEX.NDS.LIG.SAE.F3.M5:5D/r.T2 avx512fp16
+vsqrtsh     xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.F3.M5:51/r.T2  avx512fp16
+# BF16 点积复用既有 0F38（map 2）：pp=F3，三操作数 NDS，含 dword 广播。
+vdpbf16ps   vzx,vzx,vzx/mvzx EVEX.NDS.F3.0F38:52/r.TFV    avx512bf16
+vdpbf16ps   vzx,vzx,m32bcst  EVEX.NDS.F3.0F38:52/r.T4     avx512bf16

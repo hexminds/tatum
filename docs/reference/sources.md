@@ -1,7 +1,7 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -30,7 +30,7 @@ source_of_truth: false
 | 编号 | 来源 | 版本 / 定位 | 用于 | 可信度 |
 | --- | --- | --- | --- | --- |
 | S-01 | *Intel 64 and IA-32 Architectures Software Developer's Manual* | Vol.2 指令集参考；16 位寻址表见 Vol.1 Table 2-2 | 编码规则、ModRM/SIB、前缀、16 位寻址组合 | 高（厂商规范，最终依据） |
-| S-02 | NASM 汇编器 | 3.02 | 逐条字节对拍基线（`[BITS 16]`、VEX/EVEX、ELF64） | 高（仅作对拍，不作标准；已知 `smsw`/描述符族 64 位形式（BUG-015）、16 位 `movdir64b`/32 位 `enqcmd` 的地址尺寸缺陷（BUG-033）与 `vcvt*2usi` 的 `{er}`/`{sae}` 装饰符漏登记（BUG-038）） |
+| S-02 | NASM 汇编器 | 3.02 | 逐条字节对拍基线（`[BITS 16]`、VEX/EVEX、ELF64） | 高（仅作对拍，不作标准；已知 `smsw`/描述符族 64 位形式（BUG-015）、16 位 `movdir64b`/32 位 `enqcmd` 的地址尺寸缺陷（BUG-033）、`vcvt*2usi` 的 `{er}`/`{sae}` 装饰符漏登记（BUG-038）、AVX512-FP16 标量与 16 位广播的 disp8 刻度（BUG-040）） |
 | S-03 | iced-x86（Rust/C# 编码解码库） | 1.22.0 | 解码回读核对（D4–D6 批次共 69 例） | 中高（第三方实现，用于交叉验证） |
 | S-04 | ISO/IEC 9899（C99）与 MSVC / GCC 文档 | C99 子集 + 两平台编译器行为 | 语言子集选择、整数宽度、对齐与字节序 | 高 |
 | S-05 | CMake / CTest 文档 | 最低 3.16（`CMakeLists.txt`），实际开发用 VS 自带 CMake | 构建配置、用例注册与 `-P` 脚本驱动 | 高（工具文档） |
@@ -51,6 +51,7 @@ source_of_truth: false
 | NASM 3.02 对 `smsw r16` 不发 `0x66`（32/64 位默认宽度下变成 `smsw eax`），描述符族的 64 位形式不发 `REX.W`（`sldt rax` → `sldt eax`），两者都静默无告警 | S-02 实测 + S-03 解码判责（BUG-015） | `.ai/bug-log.md` BUG-015、`syntax-v0.1.md` §9.7、ADR-0011 §3 |
 | NASM 3.02 在 `bits 16` 把 `movdir64b eax, [bx]` 的 `[bx]` 静默编成 `[edi]`（发 `0x67` 后仍按 16 位基址求值），在 `bits 32` 误拒合法的 `enqcmd eax, [ebx]`（报 `invalid 16-bit effective address`） | S-02 实测 + S-03 解码判责（BUG-033） | `.ai/bug-log.md` BUG-033、ADR-0126 §1 |
 | NASM 3.02 拒绝 `vcvt{s,d}2usi` 的 `{rn-sae}` 与 `vcvtt{s,d}2usi` 的 `{sae}`（`not an expected decorator`），但裸字节与 tatum 一致；iced-x86 对同一字节解码出相应装饰符 | S-02 实测 + S-03 解码判责（BUG-038） | `.ai/bug-log.md` BUG-038、ADR-0132 §1/§D4 |
+| NASM 3.02 把 AVX512-FP16 的 `vmaxsh`/`vminsh`/`vsqrtsh` 标量与全部 `*ph` 的 `m16bcst` 广播按 4 字节元组压缩 disp8（SDM 为 2 字节），`+2` 退成 disp32、`+4` 编成 disp8=01；tatum 按 T2 编出 `01`/`02`，iced-x86 回读地址正确 | S-02 实测 + S-03 解码判责（BUG-040） | `.ai/bug-log.md` BUG-040、ADR-0133 §1/§D2 |
 
 ## 4. 备选与否决记录（防止方案无记录复活）
 

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -266,6 +266,52 @@ ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 
 C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
+
+### 2026-11-30：EVEX map 5/6 地基与 AVX10 FP16/BF16（TC-189 / ADR-0133）
+
+AVX10/AVX-512 FP16-BF16 族的首批：先打通 **EVEX map 5/6**，再落 15 个
+助记符 / 23 行基础算术（FP16 的 `vadd/sub/mul/div/max/min/sqrt` 与
+`ph`/`sh`，BF16 的 `vdpbf16ps`）。同批记录 BUG-040（NASM 的 FP16 元组
+刻度错误）。
+
+**① 根因不在数据行，而在 map 字段**。`vaddph` 的 `P0 = F5`，低三位
+`101` = map 5；`vcvtph2psx` 的 `P0 = F6` → map 6。旧反汇编 `mm = p0 & 3`
+只取低两位，还把 P0 bit2 当保留位拒绝，所以这两个族的字节全部退成
+`db`。本批让规格/生成器认 `M5`/`M6`，`parse_evex()` 改读 3 位并只拒绝
+`0/4/7` 与 bit3，`BUCKET_MAPS` 4→7。P0 bit3 仍是保留位。
+
+**② map 与 pp 正交**。packed `ph` 是 `M5` + NP（`P1=74`），标量 `sh`
+是 `M5` + F3（`P1=76`）；`vdpbf16ps` 是 F3 但走既有 `0F38`（`P1=76`、
+`P0=F2`）。不能按助记符或前缀猜映射，必须逐行写。
+
+**③ ER 与 SAE 分工**。packed 512 位与标量的加/减/乘/除/开方用 `ER`
+（`{rn-sae}` 等，b=1、舍入码进 LL）；`vmax*`/`vmin*` 只接受裸 `{sae}`。
+`vsqrtsh` 是三操作数（目的、合并源进 vvvv、`m16` 源），`vsqrtph` 是
+两操作数——两者不因“同名同族”而形状相同。
+
+**④ FP16 广播是 2 字节元素**。新增类型词 `m16bcst`（`mem_w=2`、
+`F_BCST`），广播元组写 `T2`：`[rax+2]`→`48 01`、`[rax+4]`→`48 02`。
+复用 `m32bcst` 会把元素当 4 字节，`{1toN}` 与 disp8 都错。
+
+**⑤ 能力键按 CPUID 分开**。新增 `avx512fp16`（`CPUID.7.0:EDX[23]`，
+父 `avx512bw`）与 `avx512bf16`（`CPUID.7.1:EAX[5]`，父 `avx512f`），
+`[isa]` 69→71；`sapphirerapids` 挂两键，`zen4` 只挂 BF16（Zen 4 无
+AVX512-FP16）。128/256 位形式仍由既有 `avx512vl` 逻辑门控，标量 `LIG`
+豁免——`cpu avx512fp16` 单独存在时 `vaddph zmm` 可编、`vaddph xmm`
+报 VL 缺口。
+
+**⑥ NASM 的元组刻度错误（BUG-040）**。NASM 3.02 对 `vmaxsh`/`vminsh`/
+`vsqrtsh` 与全部 `*ph` 广播按 4 字节元组压缩：`+2` 退成 disp32、`+4`
+编成 `01`；SDM/iced-x86 是 T2（`+2`→`01`、`+4`→`02`）。tatum 按 SDM
+编码，矩阵对两条非零位移显式登记 `diff:`，不把差异静默吃掉。
+
+**结果**：形式 2600 → **2623**，助记符 1304 → **1319**，类型词 86 → **87**，
+能力键 69 → **71**；生成器与反汇编器各有一处地基改动
+（`MAP`/EVEX 正则/`m16bcst` 与 `parse_evex`/`BUCKET_MAPS`）。
+`nasm_syntax_matrix` 439 → **471 条**（30 条 `same`、2 条登记 BUG-040
+的 `diff`），`test_lang_asm` 9652 → **9746**、`test_lang_disasm` 2513 →
+**2769**；审计两侧成功 1023 → **1028**、候选 255 → **250**、「未定」599
+不变（其余 FP16 转换/FMA 尚在候选或模板未覆盖区）。
 
 ### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 

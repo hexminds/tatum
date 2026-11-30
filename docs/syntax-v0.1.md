@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.22
+version: 1.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -832,6 +832,8 @@ dq 0x1234
     `waitpkg`（WAITPKG/UMONITOR/UMWAIT/TPAUSE，
     `CPUID.(EAX=7,ECX=0):ECX[5]`）、
     `enqcmd`（ENQCMD/ENQCMDS，`CPUID.(EAX=7,ECX=0):ECX[29]`）、
+    `avx512fp16`（AVX-512 FP16，`CPUID.(EAX=7,ECX=0):EDX[23]`）、
+    `avx512bf16`（AVX-512 BF16，`CPUID.(EAX=7,ECX=1):EAX[5]`）、
     `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独

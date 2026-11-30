@@ -584,11 +584,56 @@ CASES = [
     ('avx512-vcvttsd2usi-r64', 'bits 64\nvcvttsd2usi rax, xmm0\n'),
     ('avx512-vcvtsd2usi-high', 'bits 64\nvcvtsd2usi eax, xmm16\n'),
     ('avx512-vcvttss2usi-high', 'bits 64\nvcvttss2usi rax, xmm31\n'),
+    # TC-189 / ADR-0133：EVEX map 5/6 与 AVX10 FP16/BF16 基础算术。
+    # 非零位移只列两条 diff（NASM 3.02 把 FP16 标量/16 位广播按 4 字节
+    # 元组算 disp8，见 BUG-039），其余用无位移或寄存器形式。
+    ('avx10-vaddph-zmm', 'bits 64\nvaddph zmm0, zmm1, zmm2\n'),
+    ('avx10-vaddph-ymm', 'bits 64\nvaddph ymm0, ymm1, ymm2\n'),
+    ('avx10-vaddph-xmm', 'bits 64\nvaddph xmm0, xmm1, xmm2\n'),
+    ('avx10-vaddph-high', 'bits 64\nvaddph zmm16, zmm17, zmm18\n'),
+    ('avx10-vaddph-bcst', 'bits 64\nvaddph zmm0, zmm1, [rax]{1to32}\n'),
+    ('avx10-vaddph-mask-bcst',
+     'bits 64\nvaddph zmm0{k1}{z}, zmm1, [rax]{1to32}\n'),
+    ('avx10-vsubph-zmm', 'bits 64\nvsubph zmm0, zmm1, zmm2\n'),
+    ('avx10-vmulph-bcst', 'bits 64\nvmulph zmm0, zmm1, [rax]{1to32}\n'),
+    ('avx10-vdivph-zmm', 'bits 64\nvdivph zmm0, zmm1, zmm2\n'),
+    ('avx10-vmaxph-zmm', 'bits 64\nvmaxph zmm0, zmm1, zmm2\n'),
+    ('avx10-vmaxph-sae', 'bits 64\nvmaxph zmm0, zmm1, zmm2, {sae}\n'),
+    ('avx10-vminph-ymm', 'bits 64\nvminph ymm0, ymm1, ymm2\n'),
+    ('avx10-vsqrtph-zmm', 'bits 64\nvsqrtph zmm0, zmm1\n'),
+    ('avx10-vsqrtph-bcst', 'bits 64\nvsqrtph zmm0, [rax]{1to32}\n'),
+    ('avx10-vaddsh', 'bits 64\nvaddsh xmm0, xmm1, xmm2\n'),
+    ('avx10-vaddsh-mem', 'bits 64\nvaddsh xmm0, xmm1, word [rax]\n'),
+    ('avx10-vaddsh-high', 'bits 64\nvaddsh xmm16, xmm17, xmm18\n'),
+    ('avx10-vaddsh-er',
+     'bits 64\nvaddsh xmm0, xmm1, xmm2, {rn-sae}\n'),
+    ('avx10-vsubsh', 'bits 64\nvsubsh xmm0, xmm1, xmm2\n'),
+    ('avx10-vmulsh-mem', 'bits 64\nvmulsh xmm0, xmm1, word [rax]\n'),
+    ('avx10-vdivsh', 'bits 64\nvdivsh xmm0, xmm1, xmm2\n'),
+    ('avx10-vmaxsh-sae', 'bits 64\nvmaxsh xmm0, xmm1, xmm2, {sae}\n'),
+    ('avx10-vminsh', 'bits 64\nvminsh xmm0, xmm1, xmm2\n'),
+    ('avx10-vsqrtsh', 'bits 64\nvsqrtsh xmm0, xmm1, xmm2\n'),
+    ('avx10-vsqrtsh-mem', 'bits 64\nvsqrtsh xmm0, xmm1, word [rax]\n'),
+    ('avx10-vdpbf16ps-zmm', 'bits 64\nvdpbf16ps zmm0, zmm1, zmm2\n'),
+    ('avx10-vdpbf16ps-bcst',
+     'bits 64\nvdpbf16ps zmm0, zmm1, [rax]{1to16}\n'),
+    ('avx10-vdpbf16ps-ymm', 'bits 64\nvdpbf16ps ymm0, ymm1, ymm2\n'),
+    ('avx10-vdpbf16ps-xmm', 'bits 64\nvdpbf16ps xmm0, xmm1, xmm2\n'),
+    ('avx10-vdpbf16ps-high', 'bits 64\nvdpbf16ps zmm16, zmm17, zmm18\n'),
+    ('avx10-vaddph-bcst-disp2',
+     'bits 64\nvaddph zmm0, zmm1, [rax+2]{1to32}\n'),
+    ('avx10-vmaxsh-disp4', 'bits 64\nvmaxsh xmm0, xmm1, word [rax+4]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
 EXPECT = {
     'colon-equals': 'nasm_err',
+    # TC-189 / ADR-0133：NASM 3.02 对 AVX512-FP16 标量与 16 位广播使用
+    # 4 字节元组刻度（SDM 为 2），disp8 压缩结果不同，见 BUG-039。
+    'avx10-vaddph-bcst-disp2':
+        'diff:NASM 3.02 的 FP16 广播按 4 字节元组算 disp8（BUG-039）',
+    'avx10-vmaxsh-disp4':
+        'diff:NASM 3.02 的 FP16 标量按 4 字节元组算 disp8（BUG-039）',
     # TC-122：带类型的 global 在 -f bin 下 NASM 于符号定义处报错，tatum 在
     # 声明处拒收；两侧都拒绝，语义一致，登记 nasm_err。
     'global-typed-data': 'nasm_err',

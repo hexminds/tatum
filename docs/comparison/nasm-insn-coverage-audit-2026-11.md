@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.2
+version: 0.1
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1023 |
-| 候选缺口 | 255 |
+| 两侧都成功（非缺口） | 1028 |
+| 候选缺口 | 250 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -140,8 +140,6 @@ source_of_truth: false
 | `tzmsk eax, ebx` | 2:1: error[AS121]: unsupported instruction 'tzmsk' |
 | `urdmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'urdmsr' |
 | `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
-| `vaddph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vaddph' |
-| `vaddsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vaddsh' |
 | `vbcstnebf162ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf162ps' |
 | `vbcstnebf16ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf16ps' |
 | `vbcstnesh2ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnesh2ps' |
@@ -200,7 +198,6 @@ source_of_truth: false
 | `vcvttsd2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttsd2usis' |
 | `vcvttss2sis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2sis' |
 | `vcvttss2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2usis' |
-| `vdpbf16ps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vdpbf16ps' |
 | `vfcmulcsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfcmulcsh' |
 | `vfmadd132ph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd132ph' |
 | `vfmadd132sh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfmadd132sh' |
@@ -237,8 +234,6 @@ source_of_truth: false
 | `vfrczss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczss' |
 | `vgetexpbf16 xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vgetexpbf16' |
 | `vgetmantbf16 zmm0, [eax], 1` | 2:1: error[AS121]: unsupported instruction 'vgetmantbf16' |
-| `vmaxph xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaxph' |
-| `vmaxsh xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmaxsh' |
 | `vmovd xmm0, xmm1` | 2:13: error[AS105]: operand 2 of 'vmovd' must be a 32-bit general register or a memory operand |
 | `vmovdqu8 xmm0, xmm1` | 2:16: error[AS103]: operand 2 of 'vmovdqu8' must be a memory operand |
 | `vmovw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmovw' |
@@ -890,7 +885,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1023 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1028 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

@@ -1061,3 +1061,18 @@ vcvtss2usi           - r
 vcvtsd2usi           - r
 vcvttss2usi          - r
 vcvttsd2usi          - r
+vaddph               - - r
+vsubph               - - r
+vmulph               - - r
+vdivph               - - r
+vmaxph               - - r
+vminph               - - r
+vsqrtph              - r
+vaddsh               - - r
+vsubsh               - - r
+vmulsh               - - r
+vdivsh               - - r
+vmaxsh               - - r
+vminsh               - - r
+vsqrtsh              - - r
+vdpbf16ps            - - r

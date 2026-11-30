@@ -15,7 +15,7 @@ typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
-    unsigned char map;    /* 1=0F、2=0F38、3=0F3A */
+    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6 */
     unsigned char opc;    /* map 后的操作码字节 */
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
@@ -173,6 +173,7 @@ enum {
     INSN_OP_MOFFS32, /* moffs32：32 位绝对地址内存（A1/A3 + 0x66） */
     INSN_OP_R64_M16, /* r64/m16：64 位通用寄存器或 16 位内存（8E 的 64 位源） */
     INSN_OP_M512, /* m512：512 位内存块（宽度前缀可省略） */
+    INSN_OP_M16_BCST, /* m16bcst：16 位内存，{1toN} 广播（EVEX.b） */
     INSN_OP_MAX
 };
 
@@ -277,6 +278,7 @@ static const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX] = {
     { 11, 4, -1, 0, 4, 4, 4, 3, 0 }, /* moffs32 */
     { 0, 0, 8, 0, 2, 7, 7, 4, 0 }, /* r64/m16 */
     { 0, 1028, -1, 0, 64, 4, 11, 4, 0 }, /* m512 */
+    { 0, 132, -1, 0, 2, 4, 11, 4, 0 }, /* m16bcst */
 };
 
 static const InsnForm INSN_FORMS[] = {
@@ -2880,6 +2882,29 @@ static const InsnForm INSN_FORMS[] = {
     { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M32, 0, 0}, .pp = 2, .map = 1, .opc = 0x78, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 4, .nomask = 1, .lig = 1, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x008, .feat = {{0x0000000004000000ull, 0x0000000000000000ull}} }, /* vcvttss2usi */
     { .nops = 2, .ops = {INSN_OP_R32, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x78, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 8, .nomask = 1, .lig = 1, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x008, .feat = {{0x0000000004000000ull, 0x0000000000000000ull}} }, /* vcvttsd2usi */
     { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_XMM_M64, 0, 0}, .pp = 3, .map = 1, .opc = 0x78, .role = 0, .ext = 0xFF, .ib = 0, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 8, .nomask = 1, .lig = 1, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x008, .feat = {{0x0000000004000000ull, 0x0000000000000000ull}} }, /* vcvttsd2usi */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 5, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vaddph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M16_BCST, 0}, .pp = 0, .map = 5, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vaddph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 5, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vsubph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M16_BCST, 0}, .pp = 0, .map = 5, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vsubph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 5, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vmulph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M16_BCST, 0}, .pp = 0, .map = 5, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vmulph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 5, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vdivph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M16_BCST, 0}, .pp = 0, .map = 5, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vdivph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 5, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vmaxph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M16_BCST, 0}, .pp = 0, .map = 5, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vmaxph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 0, .map = 5, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vminph */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M16_BCST, 0}, .pp = 0, .map = 5, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vminph */
+    { .nops = 2, .ops = {INSN_OP_VZX, INSN_OP_VZX_MEM, 0, 0}, .pp = 0, .map = 5, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x008, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vsqrtph */
+    { .nops = 2, .ops = {INSN_OP_VZX, INSN_OP_M16_BCST, 0, 0}, .pp = 0, .map = 5, .opc = 0x51, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x008, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vsqrtph */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x58, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vaddsh */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x5C, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vsubsh */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x59, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vmulsh */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x5E, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vdivsh */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x5F, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vmaxsh */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x5D, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 0, .sae = 1, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vminsh */
+    { .nops = 3, .ops = {INSN_OP_XMM, INSN_OP_XMM, INSN_OP_XMM_M16, 0}, .pp = 2, .map = 5, .opc = 0x51, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 2, .nomask = 0, .lig = 1, .bcst = 0, .er = 1, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000020ull}} }, /* vsqrtsh */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_VZX_MEM, 0}, .pp = 2, .map = 2, .opc = 0x52, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 255, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000040ull}} }, /* vdpbf16ps */
+    { .nops = 3, .ops = {INSN_OP_VZX, INSN_OP_VZX, INSN_OP_M32_BCST, 0}, .pp = 2, .map = 2, .opc = 0x52, .role = 1, .ext = 0xFF, .ib = 0, .w = 0, .l = 0xFF, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 4, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .imm_short = 0, .acc = 0x040, .feat = {{0x0000000000000000ull, 0x0000000000000040ull}} }, /* vdpbf16ps */
 };
 
 static const InsnDef INSN_DEFS[] = {
@@ -3605,8 +3630,10 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "unpcklpd", .feat = {{0x0000000000001000ull, 0x0000000000000000ull}}, .first_form = 944, .n_forms = 1 },
     { .mn = "unpcklps", .feat = {{0x0000000000000800ull, 0x0000000000000000ull}}, .first_form = 935, .n_forms = 1 },
     { .mn = "vaddpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 298, .n_forms = 3 },
+    { .mn = "vaddph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2600, .n_forms = 2 },
     { .mn = "vaddps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 295, .n_forms = 3 },
     { .mn = "vaddsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 303, .n_forms = 2 },
+    { .mn = "vaddsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2614, .n_forms = 1 },
     { .mn = "vaddss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 301, .n_forms = 2 },
     { .mn = "vaddsubpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 394, .n_forms = 1 },
     { .mn = "vaddsubps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 393, .n_forms = 1 },
@@ -3671,9 +3698,12 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "vcvtuqq2ps", .feat = {{0x0000002000000000ull, 0x0000000000000000ull}}, .first_form = 576, .n_forms = 6 },
     { .mn = "vdbpsadbw", .feat = {{0x0000001000000000ull, 0x0000000000000000ull}}, .first_form = 2056, .n_forms = 1 },
     { .mn = "vdivpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 328, .n_forms = 3 },
+    { .mn = "vdivph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2606, .n_forms = 2 },
     { .mn = "vdivps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 325, .n_forms = 3 },
     { .mn = "vdivsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 333, .n_forms = 2 },
+    { .mn = "vdivsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2617, .n_forms = 1 },
     { .mn = "vdivss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 331, .n_forms = 2 },
+    { .mn = "vdpbf16ps", .feat = {{0x0000000000000000ull, 0x0000000000000040ull}}, .first_form = 2621, .n_forms = 2 },
     { .mn = "vexp2pd", .feat = {{0x0000008000000000ull, 0x0000000000000000ull}}, .first_form = 2365, .n_forms = 2 },
     { .mn = "vexp2ps", .feat = {{0x0000008000000000ull, 0x0000000000000000ull}}, .first_form = 2363, .n_forms = 2 },
     { .mn = "vexpandpd", .feat = {{0x0000000004000000ull, 0x0000000000000000ull}}, .first_form = 2169, .n_forms = 1 },
@@ -3799,15 +3829,19 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "vmaskmovpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 812, .n_forms = 2 },
     { .mn = "vmaskmovps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 810, .n_forms = 2 },
     { .mn = "vmaxpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 348, .n_forms = 3 },
+    { .mn = "vmaxph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2608, .n_forms = 2 },
     { .mn = "vmaxps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 345, .n_forms = 3 },
     { .mn = "vmaxsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 353, .n_forms = 2 },
+    { .mn = "vmaxsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2618, .n_forms = 1 },
     { .mn = "vmaxss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 351, .n_forms = 2 },
     { .mn = "vmcall", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1768, .n_forms = 1 },
     { .mn = "vmclear", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1806, .n_forms = 1 },
     { .mn = "vmfunc", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1772, .n_forms = 1 },
     { .mn = "vminpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 338, .n_forms = 3 },
+    { .mn = "vminph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2610, .n_forms = 2 },
     { .mn = "vminps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 335, .n_forms = 3 },
     { .mn = "vminsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 343, .n_forms = 2 },
+    { .mn = "vminsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2619, .n_forms = 1 },
     { .mn = "vminss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 341, .n_forms = 2 },
     { .mn = "vmlaunch", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1769, .n_forms = 1 },
     { .mn = "vmovapd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 419, .n_forms = 4 },
@@ -3846,8 +3880,10 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "vmread", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1807, .n_forms = 1 },
     { .mn = "vmresume", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1770, .n_forms = 1 },
     { .mn = "vmulpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 318, .n_forms = 3 },
+    { .mn = "vmulph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2604, .n_forms = 2 },
     { .mn = "vmulps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 315, .n_forms = 3 },
     { .mn = "vmulsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 323, .n_forms = 2 },
+    { .mn = "vmulsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2616, .n_forms = 1 },
     { .mn = "vmulss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 321, .n_forms = 2 },
     { .mn = "vmwrite", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1808, .n_forms = 1 },
     { .mn = "vmxoff", .feat = {{0x0000800000000000ull, 0x0000000000000000ull}}, .first_form = 1771, .n_forms = 1 },
@@ -4140,13 +4176,17 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "vshufpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 799, .n_forms = 3 },
     { .mn = "vshufps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 796, .n_forms = 3 },
     { .mn = "vsqrtpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 358, .n_forms = 3 },
+    { .mn = "vsqrtph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2612, .n_forms = 2 },
     { .mn = "vsqrtps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 355, .n_forms = 3 },
     { .mn = "vsqrtsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 363, .n_forms = 2 },
+    { .mn = "vsqrtsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2620, .n_forms = 1 },
     { .mn = "vsqrtss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 361, .n_forms = 2 },
     { .mn = "vstmxcsr", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 478, .n_forms = 1 },
     { .mn = "vsubpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 308, .n_forms = 3 },
+    { .mn = "vsubph", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2602, .n_forms = 2 },
     { .mn = "vsubps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 305, .n_forms = 3 },
     { .mn = "vsubsd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 313, .n_forms = 2 },
+    { .mn = "vsubsh", .feat = {{0x0000000000000000ull, 0x0000000000000020ull}}, .first_form = 2615, .n_forms = 1 },
     { .mn = "vsubss", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 311, .n_forms = 2 },
     { .mn = "vtestpd", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 158, .n_forms = 1 },
     { .mn = "vtestps", .feat = {{0x0000000000200000ull, 0x0000000000000000ull}}, .first_form = 157, .n_forms = 1 },
