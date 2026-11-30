@@ -130,6 +130,12 @@ TYPE_WORDS = {
     "m80!":    ("INSN_OP_M80_REQ", "仅 80 位内存，必须写宽度前缀",
                 K_VPATH, F_MEM_ONLY | F_MEM_REQ, -1, 0, 10,
                 E_MEM, E_VEC_ANY, H_TWORD),
+    # 80 位内存且**宽度可省略**（ADR-0122 D2）：`fbld`/`fbstp` 只有 80 位
+    # 一个形式，与 `m16`（`fnstcw` 一族）同口径；`fld`/`fstp` 仍有
+    # m32/m64/m80 三档，继续用 `m80!` 强制显式宽度。
+    "m80":     ("INSN_OP_M80", "仅 80 位内存，宽度前缀可省略",
+                K_VPATH, F_MEM_ONLY, -1, 0, 10,
+                E_MEM, E_VEC_ANY, H_TWORD),
     "st":      ("INSN_OP_ST", "x87 栈寄存器 st(0)..st(7)",
                 K_ST, 0, 0, 0, 0, E_ST, E_ST, H_DWQ),
     "st0":     ("INSN_OP_ST0", "仅 x87 栈顶 st(0)",
@@ -384,7 +390,8 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
 # 用不限宽的 `m`，源码也不写前缀（与 NASM 一致）。
 # `m16`（可省略前缀）只给控制字/状态字那一对：fldcw/fnstcw 在硬件上只有
 # m16 一档，前缀无处可推错（TC-069 / ADR-0054 D7「宽度唯一不强制标注」）。
-X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m", "m16"}
+# `m80`（可省略前缀）同理只给 fbld/fbstp：80 位 BCD 只有一档（ADR-0122 D2）。
+X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m80", "m", "m16"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3}

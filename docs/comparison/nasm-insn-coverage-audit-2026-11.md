@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 952 |
-| 候选缺口 | 326 |
+| 两侧都成功（非缺口） | 955 |
+| 候选缺口 | 323 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -66,8 +66,6 @@ source_of_truth: false
 | `enqcmd eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'enqcmd' |
 | `enqcmds eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'enqcmds' |
 | `fadd` | 2:1: error[AS081]: instruction 'fadd' expects 2 operands, got 0 |
-| `fbld [eax]` | 2:1: error[AS121]: unsupported instruction 'fbld' |
-| `fbstp [eax]` | 2:1: error[AS121]: unsupported instruction 'fbstp' |
 | `fcmovb` | 2:1: error[AS081]: instruction 'fcmovb' expects 2 operands, got 0 |
 | `fcmovbe` | 2:1: error[AS081]: instruction 'fcmovbe' expects 2 operands, got 0 |
 | `fcmove` | 2:1: error[AS081]: instruction 'fcmove' expects 2 operands, got 0 |
@@ -82,9 +80,8 @@ source_of_truth: false
 | `fdivr` | 2:1: error[AS081]: instruction 'fdivr' expects 2 operands, got 0 |
 | `ffree` | 2:1: error[AS081]: instruction 'ffree' expects 1 operand, got 0 |
 | `fiadd [eax]` | 2:7: error[AS119]: operand size required for 'fiadd' (add word) |
-| `ficom [eax]` | 2:1: error[AS121]: unsupported instruction 'ficom' |
+| `ficom [eax]` | 2:7: error[AS119]: operand size required for 'ficom' (add word) |
 | `fst` | 2:1: error[AS081]: instruction 'fst' expects 1 operand, got 0 |
-| `fstcw [eax]` | 2:1: error[AS121]: unsupported instruction 'fstcw' |
 | `fstp` | 2:1: error[AS081]: instruction 'fstp' expects 1 operand, got 0 |
 | `fsub` | 2:1: error[AS081]: instruction 'fsub' expects 2 operands, got 0 |
 | `fsubr` | 2:1: error[AS081]: instruction 'fsubr' expects 2 operands, got 0 |
@@ -961,7 +958,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 952 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 955 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.42
+version: 1.44
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -183,6 +183,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | ADR-0119 | pcmpgtq 全族（TC-167，**2026-11-30T07:39:00+08:00 用户批准并实现**）：补 SSE4.2 两操作数 `pcmpgtq xmm,xmm/m128`（`66 0F 38 37 /r`）与 VEX 三操作数 `vpcmpgtq vx,vx,vx/mvx`（`W0`），共 2 行数据 + 1 条访存分类；同族 `pcmpgtb/w/d` 与 `W1` 的 k 目标形式早已在表内，判为遗漏。生成器要求同助记符形式相邻，VEX 行落点在既有 k 形式之后 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
 | ADR-0120 | 内存操作数缺显式尺寸时的诊断优先级（TC-168，**2026-11-30T07:46:09+08:00 用户批准**）：`enc_insn_db()` 的失败候选原用 `pos > best_pos` 严格大于，同位置平局时行序在前的「只收寄存器」形式会抢走诊断，使 `cvtsi2sd xmm0, [eax]` 报类型错误而同族 VEX 形态报缺尺寸；改为平局时「内存 + `MATCH_NEED_SIZE` 胜过 `MATCH_KIND`」，不动行序（INV-04）、不特判助记符（INV-03）、不改诊断码集 | Accepted | `src/lang_asm.c` / `tests/unit/test_lang_asm.c` |
 | ADR-0121 | PCLMULQDQ 别名族（TC-169，**2026-11-30T09:55:09+08:00 用户批准并实现**）：`pclmul{lq,hq}{lq,hq}dq` 与 `v` 前缀版共 8 个名字按 SDM 定义为 `pclmulqdq`/`vpclmulqdq` 加固定 imm8（首段 `lq`/`hq` 选 bit0、次段选 bit4，即 `00h`/`01h`/`10h`/`11h`）；探针确认基础形式两侧字节已全同，缺的只是名字。实现为纯源码层注入（`CmpAlias` 改名 `InsnAlias` + 8 项静态表 + `pclmul_alias_parse()`），`insns.dat`/生成器/反汇编零改动；别名不收立即数，VEX 两操作数只在 `--syntax nasm` 下成立 | Accepted | `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `docs/syntax-v0.1.md` |
+| ADR-0122 | x87 控制字与 BCD/整数比较族（TC-170，**2026-11-30T10:12:00+08:00 用户批准完整方案**）：补 `fstcw m16`（`X87.WAIT.D9:7/m`）、`ficom`/`ficomp` 的 `m16!`+`m32!` 四行（`DE /2`、`DA /2`、`DE /3`、`DA /3`）、`fbld`/`fbstp` 的 `m80` 两行（`DF /4`、`DF /6`）；新增类型词 `m80`（与 `m16` 同构、宽度可省略，`X87_MEM_TYPES` 白名单同步），类型词 84→85；并修 WAIT 的 `0x9B` 排在地址尺寸前缀之后的字节差（BUG-032：语句拼装处剥离指令体首字节 `0x9B` 先发，`body_shift` 相应减 1）。`ficom [eax]` 这类多宽度写法仍要求显式尺寸，不跟随 NASM 的 32 位缺省（D6 登记偏离） | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `tests/compare_nasm/nasm_syntax_matrix.py` / `tests/unit/test_lang_asm.c` / `tests/unit/test_lang_disasm.c` / `docs/syntax-v0.1.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
 > 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把

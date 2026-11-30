@@ -128,12 +128,13 @@
 #   X87.[WAIT.]<转义字节>:<基字节>(/m|+st)
 #     x87 形式：转义字节为 D8..DF。
 #     /m  内存形式：ModRM.reg = 基字节（组号 0..7），rm = 内存
-#         操作数；操作数必须是 m16!/m32!/m64!/m80! 之一（数值形式
-#         必须显式写宽度），或 `m`（环境/状态块，尺寸随操作数尺寸
-#         变化、源码不写前缀）。
+#         操作数；操作数必须是 m16!/m32!/m64!/m80!（宽度必须显式写）、
+#         m16/m80（宽度只有一档，前缀可省略）、或 `m`（环境/状态块，
+#         尺寸随操作数尺寸变化、源码不写前缀）之一。
 #     +st 栈寄存器形式：ModRM = 基字节 + st(i).code（基字节低 3
 #         位必须为 0）；操作数表须恰有一个 st，其余为 st0。
-#     WAIT 表示先发射 0x9B（如 fstsw 的 9B DF E0）。
+#     WAIT 表示先发射 0x9B（如 fstsw 的 9B DF E0）。这个 0x9B 是
+#         独立的 FWAIT 指令，编码时发在段超越/0x67 之前（ADR-0122 D3）。
 #   3DNOW.<后缀字节>/r
 #     3DNow! 形式：发射 `0F 0F` + ModRM（+SIB/disp）+ 后缀字节。
 #     后缀是**指令身份**（AMD 的 opcode suffix），不是立即数操作数，
@@ -1562,6 +1563,8 @@ fist      m32!   X87.DB:2/m -
 fistp     m16!   X87.DF:3/m -
 fistp     m32!   X87.DB:3/m -
 fistp     m64!   X87.DF:7/m -
+fbld      m80    X87.DF:4/m -
+fbstp     m80    X87.DF:6/m -
 fisttp    m16!   X87.DF:1/m sse3
 fisttp    m32!   X87.DB:1/m sse3
 fisttp    m64!   X87.DD:1/m sse3
@@ -1628,6 +1631,10 @@ fidiv     m16!   X87.DE:6/m -
 fidiv     m32!   X87.DA:6/m -
 fidivr    m16!   X87.DE:7/m -
 fidivr    m32!   X87.DA:7/m -
+ficom     m16!   X87.DE:2/m -
+ficom     m32!   X87.DA:2/m -
+ficomp    m16!   X87.DE:3/m -
+ficomp    m32!   X87.DA:3/m -
 
 # ---------------- x87 比较与控制 ----------------
 
@@ -1661,6 +1668,7 @@ fstsw     void   FIXED.9BDFE0 -
 fstsw     ax     FIXED.9BDFE0 -
 fstsw     m16    X87.WAIT.DD:7/m -
 fnstcw    m16    X87.D9:7/m -
+fstcw     m16    X87.WAIT.D9:7/m -
 fldcw     m16    X87.D9:5/m -
 
 # ---------------- x87 条件移动（FCMOVcc） ----------------

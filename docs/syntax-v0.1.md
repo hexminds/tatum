@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.15
+version: 1.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -1687,13 +1687,18 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `fchs`/`fabs`/`fsqrt`/`frndint`/`fprem`/`fprem1`/`fscale`/`fxch`/
   `ffree`，常量与超越函数（`fld1`/`fldz`/`fldpi`/`fldl2e`/`fldl2t`/
   `fldlg2`/`fldln2`、`f2xm1`/`fyl2x`/`fyl2xp1`/`fsin`/`fcos`/
-  `fsincos`/`fpatan`），以及 `fnstsw`/`fstsw`/`fnstcw`/`fldcw`/
-  `finit`/`fninit`/`fclex`/`fnclex`/`fwait`/`fnop`/`fdecstp`/
-  `fincstp`。x87 内存操作数必须书写宽度前缀（浮点
+  `fsincos`/`fpatan`），BCD 与整数比较 `fbld`/`fbstp`/`ficom`/
+  `ficomp`（TC-170 / ADR-0122），以及 `fnstsw`/`fstsw`/`fnstcw`/
+  `fstcw`/`fldcw`/`finit`/`fninit`/`fclex`/`fnclex`/`fwait`/`fnop`/
+  `fdecstp`/`fincstp`。x87 内存操作数必须书写宽度前缀（浮点
   `dword`/`qword`/`tword`，整数 `word`/`dword`/`qword`），
-  **例外是控制字/状态字四条**（`fldcw`/`fnstcw`/`fnstsw`/`fstsw`）：
-  硬件只有 m16 一档，前缀可省略（`fldcw [rax]` = `D9 28`，
-  ADR-0054 D7 / TC-069）。
+  **例外是宽度只有一档的形式**：控制字/状态字五条（`fldcw`/`fnstcw`/
+  `fnstsw`/`fstsw`/`fstcw`，硬件只有 m16）与 80 位 BCD 两条
+  （`fbld`/`fbstp`，只有 m80），前缀可省略（`fldcw [rax]` = `D9 28`、
+  `fbld [rax]` = `DF 20`；ADR-0054 D7 / TC-069 / ADR-0122 D2）。
+  WAIT 变体（`fstsw`/`fstcw`/`fstenv`/`fsave`）的 `0x9B` 是**独立的
+  FWAIT 指令**，发在段超越与 `0x67` 之前：`fstcw [eax]` 编
+  `9B 67 D9 38` 而不是 `67 9B D9 38`（ADR-0122 D3 / BUG-032）。
 - SSE 标量/打包指令带有最低扩展要求（`movss`、`addps` 等为 SSE，
   `movsd`、`addpd`、打包转换与打包整数指令为 SSE2，`roundss`/
   `roundsd`/`roundps`/`roundpd`、`blend*`、`pblend*`、`dpps`/`dppd`、
@@ -1772,7 +1777,8 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
     无关。
 - 宽度推导：优先由寄存器操作数决定。内存操作数没有寄存器可推导宽度
   时，若该助记符的内存形式**只有一档宽度**（`setz` 只能 m8、`fldcw`
-  只能 m16），前缀可省略，宽度由形式确定（ADR-0054 D7 / TC-069）；
+  只能 m16、`fbld` 只能 m80），前缀可省略，宽度由形式确定
+  （ADR-0054 D7 / TC-069 / ADR-0122 D2）；
   存在多档时必须书写 `byte`/`word`/`dword`/`qword`/`tword` 前缀
   （`inc [rax]`、`mov [rax], 1`、`fld [rax]`），缺失时报
   `operand size required`。浮点助记符可由助记符推导内存宽度；

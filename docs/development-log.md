@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.247
+version: 0.249
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10211,6 +10211,47 @@ MATCH_KIND` 且失配操作数是内存时让 `NEED_SIZE` 胜出（ADR-0120 D1�
 既有的「省略中位取目的」规则补齐（ADR-0074 D3），tatum 方言按 `AS081`
 拒绝，与 `vcmp` 别名同口径。
 
+顺带纠正一条自查：`fld [eax]` 报 `AS119 (add dword or qword)` 并非
+「缺 `m80` 数据行」，而是 `m80!` 需要显式宽度词 `tword`
+（`fld tword [eax]`=`67 DB 28` 一直可用）；NASM 允许无尺寸是因为它对
+x87 内存操作数有缺省宽度推断，属两侧有意偏离，不按缺口处理。
+
 验证：矩阵 253→**262**（`same` 231→240、不符 0）、宏矩阵 186/183 不变、
 `test_lang_asm` 9058→**9083**；审计报告重生成后两侧成功 **952** /
 候选 **326** / 未定 599，8 条 `pclmul*` 候选消失，`--check` 逐字节复现。
+
+### 2026-11-30 P20 第五批：x87 控制字与 BCD/整数比较族（TC-170 / ADR-0122）
+
+从审计候选里挑 x87 那四条（`fstcw`/`fbld`/`fbstp`/`ficom`）。探针查出
+两件「加数据行盖不住」的事：
+
+① **宽度缺省口径自相矛盾**。tatum 在内存形式只有一档宽度时本来就接受
+无尺寸写法（`fnstcw [eax]`=`67 D9 38`、`fldcw [eax]`、`movss xmm0,
+[eax]`、`sgdt [eax]` 全与 NASM 同），只在多档并存时要显式宽度。但
+类型词表里 `m80` 只有 `m80!`（强制写宽度），`fbld [eax]` 于是无谓被拒。
+补一个与 `m16` 同构的 `m80`（`F_MEM_ONLY`、`mem_w=10`、无
+`F_MEM_REQ`），并把 `m80` 加进 `X87_MEM_TYPES` 白名单；类型词 84→**85**。
+
+② **WAIT 前缀序反了（BUG-032）**。`fstsw word [eax]` 编出
+`67 9B DD 38`，NASM 编 `9B 67 DD 38`。`9B` 是独立的 FWAIT 指令，
+必须排在段超越/`0x67` 之前；`encode_insn()` 却是「先发前缀组、再拼
+指令体」，而 `emit_x87_form()` 把 `9B` 当指令体首字节。修法是在拼装处
+剥离指令体首字节 `0x9B` 先发，`body_shift` 减去被剥离的字节数让重定位
+与 RIP 回填偏移整体平移。无前缀时字节不变。
+
+实现：`insns.dat` 7 行（`fstcw m16`；`ficom`/`ficomp` 各
+`m16!`+`m32!`；`fbld`/`fbstp` 用 `m80`）、`xref_access.dat` 5 条
+（`fstcw w`、`ficom/ficomp/fbld r`、`fbstp w`）；指令表 **1219**
+助记符 / **2482** 形式。
+
+一处实现坑：`SBuf.data` 是 `char *`，`tmp.data[0] == 0x9B` 在 MSVC 的
+有符号 `char` 下恒假，首版修补静默失效（插桩打出 `tmp0=FFFFFF9B`
+才看出），要写 `(unsigned char)tmp.data[0]`。
+
+验证：矩阵 262→**270**（`same` 240→248、不符 0；x87 八条 `same`）、
+`test_lang_asm` 9083→**9112**、`test_lang_disasm` 1660→**1688**
+（新增 `fstcw`/`fbld`/`fbstp`/`ficom`/`ficomp` 整段往返）；审计报告
+刷新为两侧成功 **955** / 候选 **323** / 未定 599，`fbld`/`fbstp`/
+`fstcw` 三条候选消失；`ficom [eax]` 按 ADR-0122 D6 保留（多宽度并存
+仍要求显式尺寸，不跟随 NASM 的 32 位缺省）。反汇编侧 `9B D9 38` 仍拆
+`fwait` + `fnstcw word [rax]`。

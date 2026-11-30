@@ -535,6 +535,16 @@ static const RtCase RT_CASES[] = {
      "vaddps xmm1, xmm2, [rax+0x10]\n"
      "vaddps xmm1, xmm2, [rbx+rcx*4+0x1234]\n"
      "vzeroupper\n"},
+    /* TC-170 / ADR-0122：x87 控制字 / BCD / 整数比较族。`fstcw` 的 0x9B
+     * 在解码侧仍是独立的 `fwait`（不合成一条），整段要能逐条还原；
+     * `fbld`/`fbstp` 走 80 位 `tword`，`ficom`/`ficomp` 靠转义字节分宽度。 */
+    {64,
+     "fstcw word [rax]\n"
+     "fstcw [eax]\n"
+     "fbld tword [rax]\n"
+     "fbstp tword [rax]\n"
+     "ficom word [rax]\n"
+     "ficomp dword [rax]\n"},
     /* TC-066：x87 的 WAIT 变体（`fstsw`/`fstenv`）的 0x9B 在解码侧是一条
      * 独立的 `fwait`，整段要能逐条还原。同段还压了 `pause`（F3 是模式
      * 字节而不是重复前缀）与 `repe cmpsb`（重复前缀的写法按族分）。 */

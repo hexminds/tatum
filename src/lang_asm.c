@@ -8289,6 +8289,17 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     if (ok) {
         ok = dispatch_insn(a, head->text, head->line, head->col, &ol, &tmp);
     }
+    /* 指令体首字节是 0x9B（FWAIT）时要先发它：x87 的 WAIT 变体
+     * （fstsw/fstcw/fstenv/fsave）编出来的是「FWAIT 指令 + 带前缀的指令」，
+     * 而 `9B` 是独立指令、不是可被前缀修饰的操作码，所以它必须排在
+     * 段超越与 0x67 之前——NASM 发 `9B 67 DD 38`，反过来的
+     * `67 9B DD 38` 虽然等价解码但字节不同（BUG-032 / ADR-0122 D3）。
+     * 无前缀时两种写法字节相同，因此剥离后统一按此顺序发出。 */
+    size_t body_off = 0;
+    if (ok && tmp.len > 0 && (unsigned char)tmp.data[0] == 0x9B) {
+        put8(b, 0x9B);
+        body_off = 1;
+    }
     /* 前缀组：语句级 rep/lock → 段超越 → 0x67（ADR-0023 D2）。
      * 指令体在 tmp 里自己发 0x66/REX，所以这三行必须写在拼装之前。 */
     if (ok && pfx != PFX_NONE) {
@@ -8300,15 +8311,17 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b) {
     if (ok) {
         ok = emit_addr_prefix(a, &ol, b);
     }
-    int body_shift = (int)(b->len - body_base);
+    /* 被剥掉的首字节也是「指令体位移」的一部分，但 `tmp` 内的重定位与
+     * RIP 回填偏移都相对 tmp 起点，所以换算时要把它减掉。 */
+    int body_shift = (int)(b->len - body_base) - (int)body_off;
     if (ok && body_shift > 0) {
         /* 指令体内记录的重定位偏移与 RIP 回填项都相对 tmp 起点。 */
         for (size_t k = reloc_base; k < cur_sec->n_relocs; k++) {
             cur_sec->relocs[k].offset += (uint64_t)body_shift;
         }
     }
-    if (ok && tmp.len > 0) {
-        sbuf_putn(b, tmp.data, tmp.len);
+    if (ok && tmp.len > body_off) {
+        sbuf_putn(b, tmp.data + body_off, tmp.len - body_off);
     }
     if (ok) {
         ok = resolve_rip_fixes(a, b, body_shift);

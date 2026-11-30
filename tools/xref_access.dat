@@ -141,11 +141,15 @@ dppd                 - r -
 dpps                 - r -
 extractps            w - -
 fadd:1               r
+fbld                 r
+fbstp                w
 fcom:1               r
 fcomp:1              r
 fdiv:1               r
 fdivr:1              r
 fiadd                r
+ficom                r
+ficomp               r
 fidiv                r
 fidivr               r
 fild                 r
@@ -166,6 +170,7 @@ fnstsw:1             w
 frstor               r
 fsave                w
 fst                  w
+fstcw                w
 fstenv               w
 fstp                 w
 fstsw:1              w

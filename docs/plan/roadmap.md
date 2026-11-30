@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.106
+version: 0.108
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -614,8 +614,10 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   TC-168 / ADR-0120 / BUG-031 收口（内存缺显式尺寸改报 `AS119`，
   与 VEX 形态同口径）；第四批 TC-169 / ADR-0121 补 PCLMULQDQ 的 8 个别名
   （4 个传统名 + 4 个 `v` 名），纯源码层注入固定 imm8，
-  `insns.dat`/生成器/反汇编零改动。
-  其余候选（VEX/EVEX 新扩展、x87、TBM、KeyLocker、MOVDIRI 等）
+  `insns.dat`/生成器/反汇编零改动；第五批 TC-170 / ADR-0122 补 x87 的
+  `fstcw`/`ficom`/`ficomp`/`fbld`/`fbstp`（7 行 + 新类型词 `m80`），
+  并修 WAIT 的 `0x9B` 排在 `0x67` 之后的前缀序缺陷（BUG-032）。
+  其余候选（VEX/EVEX 新扩展、x87 剩余族、TBM、KeyLocker、MOVDIRI 等）
   按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，

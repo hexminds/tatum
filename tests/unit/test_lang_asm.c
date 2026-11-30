@@ -3514,6 +3514,59 @@ static void run_tests(void) {
         asm_ok("fstsw [rax]\n", w, sizeof w);
     }
     asm_fail("fldcw dword [rax]\n");   /* 只有 m16 一档 */
+    /* TC-170 / ADR-0122：x87 控制字 / BCD / 整数比较族。
+     * `9B`（FWAIT）是**独立指令**，必须排在地址尺寸前缀之前（BUG-032）：
+     * `fstsw word [eax]` 应为 `9B 67 DD 38` 而不是 `67 9B DD 38`。 */
+    {
+        const unsigned char w[] = {0x9B, 0xD9, 0x38};
+        asm_ok("fstcw word [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0x67, 0xD9, 0x38};
+        asm_ok("fstcw [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9B, 0x67, 0xDD, 0x38};
+        asm_ok("fstsw word [eax]\n", w, sizeof w);
+    }
+    {
+        /* 80 位 BCD：`m80` 类型词允许省略宽度（与 `m16` 同口径）。 */
+        const unsigned char w[] = {0xDF, 0x20};
+        asm_ok("fbld tword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xDF, 0x20};
+        asm_ok("fbld [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xDF, 0x30};
+        asm_ok("fbstp [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xDE, 0x10};
+        asm_ok("ficom word [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xDA, 0x10};
+        asm_ok("ficom dword [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xDE, 0x18};
+        asm_ok("ficomp word [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xDA, 0x18};
+        asm_ok("ficomp dword [eax]\n", w, sizeof w);
+    }
+    {
+        /* 多宽度并存仍要显式尺寸（ADR-0122 D6：不跟随 NASM 的 32 位缺省）。 */
+        asm_fail("ficom [eax]\n");
+        asm_fail("ficomp [eax]\n");
+        asm_fail("fbld qword [rax]\n");
+        CHECK(lang_is_mnemonic("fstcw"));
+        CHECK(lang_is_mnemonic("FBSTP"));
+        CHECK(!lang_is_mnemonic("fstcww"));
+    }
     {
         const unsigned char w[] = {0xDB, 0xE3};
         asm_ok("fninit\n", w, sizeof w);

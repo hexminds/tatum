@@ -332,6 +332,17 @@ CASES = [
     ('pclmul-v-ymm', 'bits 64\nvpclmulhqhqdq ymm0, ymm1, ymm2\n'),
     ('pclmul-v-zmm', 'bits 64\nvpclmulhqhqdq zmm0, zmm1, zmm2\n'),
     ('pclmul-v2', 'bits 64\nvpclmulhqhqdq xmm0, xmm1\n'),
+
+    # TC-170 / ADR-0122：x87 控制字 / BCD / 整数比较族，以及 WAIT 前缀序
+    # （`9B` 是独立指令，必须排在地址尺寸前缀之前）。
+    ('x87-fstcw', 'bits 64\nfstcw word [rax]\n'),
+    ('x87-fstcw-67', 'bits 64\nfstcw [eax]\n'),
+    ('x87-fstsw-67', 'bits 64\nfstsw word [eax]\n'),
+    ('x87-fbld', 'bits 64\nfbld [eax]\n'),
+    ('x87-fbstp', 'bits 64\nfbstp [eax]\n'),
+    ('x87-ficom-w', 'bits 64\nficom word [eax]\n'),
+    ('x87-ficom-d', 'bits 64\nficom dword [eax]\n'),
+    ('x87-ficomp-d', 'bits 64\nficomp dword [eax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
