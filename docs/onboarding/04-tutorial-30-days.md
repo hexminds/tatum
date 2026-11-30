@@ -1,10 +1,10 @@
 ---
 title: 30 天入门到独立贡献
 doc_id: ONBOARDING-30D
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -34,7 +34,7 @@ source_of_truth: false
 
 ### Day 1 项目定位与许可
 
-- **读**：`README.md` 的「能力」「已知限制」「许可」；`docs/01-charter.md`
+- **读**：[`README.md`](README.md) 的「能力」「已知限制」「许可」；[`docs/01-charter.md`](../01-charter.md)
   §1–§3；`LICENSE` §1–§3。
 - **做**：用 10 行话写下：Tatum 做什么、不做什么、输入输出是什么、
   为什么是专有软件、外部贡献需要什么。
@@ -43,7 +43,7 @@ source_of_truth: false
 
 ### Day 2 环境检查
 
-- **读**：`docs/onboarding/01-environment.md` §1–§3。
+- **读**：[`docs/onboarding/01-environment.md`](01-environment.md) §1–§3。
 - **做**：
 
   ```sh
@@ -59,7 +59,7 @@ source_of_truth: false
 
 ### Day 3 第一次 Debug 构建
 
-- **读**：`01-environment.md` §4；`docs/09-operations.md` §2。
+- **读**：[`01-environment.md`](01-environment.md) §4；[`docs/09-operations.md`](../09-operations.md) §2。
 - **做**：
 
   ```sh
@@ -72,15 +72,15 @@ source_of_truth: false
 
 ### Day 4 第一次运行
 
-- **读**：`README.md` 的「第一个程序」「生成 64 位 ELF 目标文件」。
-- **做**：按 `01-environment.md` §5 创建 `hi.asm`，运行并核对 `48 69`；
+- **读**：[`README.md`](README.md) 的「第一个程序」「生成 64 位 ELF 目标文件」。
+- **做**：按 [`01-environment.md`](01-environment.md) §5 创建 `hi.asm`，运行并核对 `48 69`；
   再跑一次 `-E` 与 `-f elf64 -l`。
 - **交付**：`hi.bin` 的十六进制、`hello.lst` 的 `mov`/`ret` 两行。
 - **检查**：能解释 `B8 3C 00 00 00` 中哪部分是操作码、哪部分是立即数。
 
 ### Day 5 第一次测试
 
-- **读**：`docs/testing.md` §1.1；`tests/AGENTS.md` 的目录地图。
+- **读**：[`docs/testing.md`](../testing.md) §1.1；[`tests/AGENTS.md`](../../tests/AGENTS.md) 的目录地图。
 - **做**：
 
   ```sh
@@ -95,7 +95,7 @@ source_of_truth: false
 
 ### Day 6 仓库地图与当前状态
 
-- **读**：`docs/00-index.md` §1–§2；`docs/roles.md`；`docs/development-status.md`
+- **读**：[`docs/00-index.md`](../00-index.md) §1–§2；[`docs/roles.md`](../roles.md)；[`docs/development-status.md`](../development-status.md)
   的「最近完成/下一步」；`.ai/sessions/` 最新一份。
 - **做**：画一张自己的目录地图：`src/`、`tests/`、`tools/`、`docs/`、
   `website/`、`.ai/` 各放什么。
@@ -104,7 +104,7 @@ source_of_truth: false
 
 ### Day 7 第一次 L0：修一个真实小问题
 
-- **读**：`02-workflow.md` §3.1、§8。
+- **读**：[`02-workflow.md`](02-workflow.md) §3.1、§8。
 - **做**：找一个错别字或失效链接，只改一个受控文档：
 
   ```sh
@@ -122,7 +122,7 @@ source_of_truth: false
 
 ### Day 8 主流水线
 
-- **读**：`docs/05-high-level-design.md` §1；`03-codebase-tour.md` §2。
+- **读**：[`docs/05-high-level-design.md`](../05-high-level-design.md) §1；[`03-codebase-tour.md`](03-codebase-tour.md) §2。
 - **做**：不看文档，凭记忆画 `preproc → lang_lexer → lang_parser →
   lang_ast/IR → lang_exec 或 lang_asm → lang_obj`。
 - **交付**：手绘图拍照/文本版。
@@ -130,14 +130,14 @@ source_of_truth: false
 
 ### Day 9 词法
 
-- **读**：`syntax-v0.1.md` §2–§4；`05` §2；`tests/lexer_diff/README`（如有）。
+- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §2–§4；`05` §2；`tests/lexer_diff/README`（如有）。
 - **做**：跑 `ctest -R lexer_dfa_diff`；用 `-E` 看一段宏展开前后的文本。
 - **交付**：一段源文本 → 记号清单（自己列，不必完全精确）。
 - **检查**：能说清 `()`/`[]` 内外的换行规则差异。
 
 ### Day 10 语法与 AST
 
-- **读**：`syntax-v0.1.md` §5–§9；`05` 中 `lang_parser`/`lang_ast` 段。
+- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §5–§9；`05` 中 `lang_parser`/`lang_ast` 段。
 - **做**：在 `tests/golden/cases/` 选一个正常用例，读输入与期望输出；
   跑 `ctest -R "<用例名>"`（或 `ctest -R golden`）。
 - **交付**：该用例的「输入 → AST/IR → 输出」三句话。
@@ -145,7 +145,7 @@ source_of_truth: false
 
 ### Day 11 指令数据表
 
-- **读**：`docs/guide-add-instruction.md` 的检查清单；`design-insn-tables.md`。
+- **读**：[`docs/guide-add-instruction.md`](../guide-add-instruction.md) 的检查清单；[`design-insn-tables.md`](../design-insn-tables.md)。
 - **做**：在 `tools/insns.dat` 找一条你认识的指令，读它的形式、门控、
   编码字段；跑：
 
@@ -158,7 +158,7 @@ source_of_truth: false
 
 ### Day 12 编码器
 
-- **读**：`05` 中 `lang_asm` 段；`design-insn-tables.md` 的匹配规则。
+- **读**：`05` 中 `lang_asm` 段；[`design-insn-tables.md`](../design-insn-tables.md) 的匹配规则。
 - **做**：用 `-l` 生成清单，核对 `mov eax, 60` 的 `B8 3C 00 00 00`；
   跑 `ctest -R "nasm_diff|iced_check"`。
 - **交付**：一条「形式匹配 → 选编码 → 写字节」的说明。
@@ -166,7 +166,7 @@ source_of_truth: false
 
 ### Day 13 目标文件
 
-- **读**：`design-object-files.md`；`05` 中 `lang_obj` 段。
+- **读**：[`design-object-files.md`](../design-object-files.md)；`05` 中 `lang_obj` 段。
 - **做**：分别生成 `bin`、`elf64`、`win64`，用 `-l` 对照；有 `llvm-readobj`
   或 `objdump` 时看节头与符号。
 - **交付**：三种格式的文件头/节表差异各一句。
@@ -183,21 +183,21 @@ source_of_truth: false
 
 ### Day 15 预处理与宏
 
-- **读**：`macro-system.md`；`05` §3。
+- **读**：[`macro-system.md`](../macro-system.md)；`05` §3。
 - **做**：写一个 `%define` + `%rep` 的小例子，跑 `-E`；对照宏展开结果。
 - **交付**：源文件、展开结果、你观察到的规则。
 - **检查**：能说清单行宏与多行宏的区别。
 
 ### Day 16 宏边界与 Golden
 
-- **读**：`tests/golden/` 里 3 个宏相关用例；`testing.md` 的 Golden 规则。
+- **读**：`tests/golden/` 里 3 个宏相关用例；[`testing.md`](../testing.md) 的 Golden 规则。
 - **做**：跑 `ctest -R golden`；挑一个失败/边界用例，读期望输出。
 - **交付**：该用例覆盖的边界条件。
 - **检查**：知道新增 Golden 要改哪些文件（cases/expected/CMake/test-cases）。
 
 ### Day 17 执行引擎
 
-- **读**：`design-execution-engine.md` §1–§8；`reference/tatum-dbg.md`。
+- **读**：[`design-execution-engine.md`](../design-execution-engine.md) §1–§8；[`reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
 - **做**：启动 `tatum-dbg`，用 `R`/`T`/`G` 或文档中的命令跑一小段；
   记录寄存器与内存变化。
 - **交付**：一段 10 行会话记录。
@@ -205,21 +205,21 @@ source_of_truth: false
 
 ### Day 18 反汇编与往返
 
-- **读**：`design-disassembler.md`；`05` 中 `lang_disasm` 段。
+- **读**：[`design-disassembler.md`](../design-disassembler.md)；`05` 中 `lang_disasm` 段。
 - **做**：用 `--disasm` 反汇编 `hi.bin`；把输出再汇编，核对字节。
 - **交付**：往返命令与结果。
 - **检查**：知道反汇编器与汇编器共用指令表；缺口不能靠改反汇编单边修。
 
 ### Day 19 诊断
 
-- **读**：`diagnostics.md` 的码空间与分级；`05` 中 `diag` 段。
+- **读**：[`diagnostics.md`](../diagnostics.md) 的码空间与分级；`05` 中 `diag` 段。
 - **做**：故意写一个错误输入，记录文件/行/列/码/文案；跑相关 Golden。
 - **交付**：一条诊断的完整字段。
 - **检查**：知道诊断文案是用户可见契约，改动通常要 L2。
 
 ### Day 20 CLI 与配置
 
-- **读**：`09-operations.md` §4；`05` §1 的 `cli/opts/config`。
+- **读**：[`09-operations.md`](../09-operations.md) §4；`05` §1 的 `cli/opts/config`。
 - **做**：跑 `tatum --help`、`--show-config default`、`--show-config actual`；
   改一个配置文件副本，观察优先级。
 - **交付**：三份输出的差异。
@@ -227,7 +227,7 @@ source_of_truth: false
 
 ### Day 21 周验收：为一个改动选测试
 
-- **做**：假设你要改「一条诊断文案」，按 `testing.md` §1.1 列出要跑的
+- **做**：假设你要改「一条诊断文案」，按 [`testing.md`](../testing.md) §1.1 列出要跑的
   全部命令；再假设改「一条数据行」，列出另一套。
 - **交付**：两张验证清单。
 - **检查**：能说清为什么纯文档不跑 CTest、数据行为什么要双配置。
@@ -236,7 +236,7 @@ source_of_truth: false
 
 ### Day 22 变更分级与 DoR
 
-- **读**：`change-control.md` §1；`definition-of-ready.md` §2。
+- **读**：[`change-control.md`](../process/change-control.md) §1；[`definition-of-ready.md`](../process/definition-of-ready.md) §2。
 - **做**：拿 5 个假设改动（错别字、数据行、诊断文案、CLI 选项、架构
   Non-goal）逐个定级，写需要 ADR/批准与否。
 - **交付**：5 行定级表。
@@ -244,7 +244,7 @@ source_of_truth: false
 
 ### Day 23 写一张 L1 任务卡
 
-- **读**：`task-card.md`；`02-workflow.md` §4。
+- **读**：[`task-card.md`](../process/task-card.md)；[`02-workflow.md`](02-workflow.md) §4。
 - **做**：选一个低风险 L1（补一条已核对的数据行、补一个 Golden 说明、
   改一个工具脚本的内部路径），写完整卡：目标、依据、级别、设计五要素、
   白名单、验证方式。
@@ -274,14 +274,14 @@ source_of_truth: false
 
 ### Day 26 文档与收尾
 
-- **做**：升版受控文档；更新 `development-status.md`、
-  `development-log.md`、`.ai/sessions/`；勾 DoD。
+- **做**：升版受控文档；更新 [`development-status.md`](../development-status.md)、
+  [`development-log.md`](../development-log.md)、`.ai/sessions/`；勾 DoD。
 - **交付**：文档 diff 与交接记录。
 - **检查**：`git diff` 只含白名单；`doc_version.py --check` 通过。
 
 ### Day 27 自评审与提交
 
-- **读**：`02-workflow.md` §8.4；`definition-of-done.md` §3。
+- **读**：[`02-workflow.md`](02-workflow.md) §8.4；[`definition-of-done.md`](../process/definition-of-done.md) §3。
 - **做**：按评审清单逐条自查；获授权后按提交格式提交。
 - **交付**：提交信息 + 验证摘要。
 - **检查**：提交信息含 TC/ADR 锚点；没有 `--no-verify`。
@@ -301,7 +301,7 @@ source_of_truth: false
 ### Day 29 Capstone 验证与复盘
 
 - **做**：跑完整验证矩阵；把失败与修正写进卡的「偏离项」；更新
-  `development-status.md`/`development-log.md`/交接。
+  [`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)/交接。
 - **交付**：一页验证报告。
 - **检查**：任何“未跑”的项都写明原因，不用“应该没问题”代替。
 
@@ -338,7 +338,7 @@ Day 6–10，依此类推；周末验收不能省。不要跳过 Day 7（L0）�
 
 ## 完成后的下一阶段
 
-- 接一张真实的 `plan/roadmap.md` 任务卡；
+- 接一张真实的 [`plan/roadmap.md`](../plan/roadmap.md) 任务卡；
 - 选一个模块做「源码 + 设计文档 + 测试」三对照阅读；
 - 尝试评审一个 ADR，写出影响面、被否决方案与验证缺口；
 - 若走架构路线，读 `05` 与 06 组设计文档，开始维护一张自己的模块图。

@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.34
+version: 1.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # Tatum 语言语法规范 v0.1（设计草案）
 
-> **读者**：开发者、测试人员、AI Agent（强制约束见 `AGENTS.md`）。
+> **读者**：开发者、测试人员、AI Agent（强制约束见 [`AGENTS.md`](../AGENTS.md)）。
 >
 > 状态：设计草案；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、
 > `src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、
@@ -18,7 +18,7 @@ source_of_truth: true
 > x86-64 常用整数子集指令编码与 CLI 接入已实现。
 >
 > 本文描述 `exp/modern-macro` 分支上的目标语言。仓库同时保留 `%` 前缀的
-> 宏预处理器（见 `docs/keywords.md`），两者互相独立；新语言前端需显式
+> 宏预处理器（见 [`docs/keywords.md`](keywords.md)），两者互相独立；新语言前端需显式
 > 指定 `--frontend=lang`（输入须已展开），默认前端是 `asm`——一条命令
 > 走完宏替换与汇编、默认把程序汇编为 flat binary（ADR-0072），`--emit-asm`
 > 输出语句 IR 的规范化文本（诊断转储）。
@@ -1055,7 +1055,7 @@ dq 0x1234
   64-bit output format`）；`-f win32` 另外拒收 8/16 位（
   `COFF (win32) has no 16-bit relocation`）；`-f elf32` 与
   `-f macho32` 支持 8/16 位，macho32 还**允许** 32 位绝对地址。
-  内部类型到各格式的映射见 `design-object-files.md` §9。
+  内部类型到各格式的映射见 [`design-object-files.md`](design-object-files.md) §9。
 - 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有
   值域检查。`float`/`double` 与指令 imm8 等含符号引用一律报错。
 - 寻址默认：`-f elf64|win64|macho64`（恒 `bits 64`）下内存操作数默认
@@ -1270,7 +1270,7 @@ nasm 方言的目标是让**未经修改的 NASM 源码**直接汇编，判据�
 `%?`/`%??`/`%*?`/`%*??`、`%,`、`%defalias` 家族、`%clear`、`%idefstr`/
 `%ideftok`、`%strcat`/`%substr` 的实参切分与长度口径、`=`/`<>` 比较），
 两方言同时生效，破坏性部分记在 ADR-0075 §4。TC-113 又补齐了手册 5.5 的
-26 个预处理器函数与 `%is*()` 谓词族（口径见 `macro-system.md` §3.10），
+26 个预处理器函数与 `%is*()` 谓词族（口径见 [`macro-system.md`](macro-system.md) §3.10），
 以及 `%define` 的形参声明修饰符 `&`/`&&`/`!` 与贪婪 `a+`（ADR-0077）。
 
 | 项 | Tatum（默认） | nasm |
@@ -2345,7 +2345,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `push word 0x1234` 报 `size prefix requires a memory operand`（NASM
   编 `68 34 12`）。立即数的宽度由形式与值域决定，不允许用前缀强指。
 - 描述符类指令的**刻意偏离 NASM**（ADR-0011 §3；NASM 侧属编码缺陷，
-  实测矩阵见 `.ai/bug-log.md` BUG-015）：`smsw ax` 发 `0x66`
+  实测矩阵见 [`.ai/bug-log.md`](../.ai/bug-log.md) BUG-015）：`smsw ax` 发 `0x66`
   （`66 0F 01 E0`），而 NASM 3.02 漏发、编出的是 `smsw eax`
   （iced-x86 反汇编可证）；`sldt rax`/`smsw rax` 保留 REX.W
   （`48 0F 00 C0`/`48 0F 01 E0`），而 NASM 丢掉 REX.W、静默编成
@@ -2783,7 +2783,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `float`/`double` 与指令 imm8 含符号引用报错；不生成 GOT/PLT
   节，符号 `st_size` 恒 0（`type` 只标类型不算大小），字符串表
   不去重；无 common/TLS。相关设计见
-  `docs/design-object-files.md`。
+  [`docs/design-object-files.md`](design-object-files.md)。
 - win64 / macho64 目标文件沿用上一条的全部限制，另加各自的信号：
   COFF 无 8/16 位重定位；Mach-O 无 8/16 位重定位、无 32 位绝对寻址，
   且节名（`__` 前缀 + 原名）超过 15 字符报错。

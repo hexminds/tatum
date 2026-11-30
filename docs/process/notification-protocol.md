@@ -1,10 +1,10 @@
 ---
 title: 通知与交互协议
 doc_id: PROC-NOTIFY
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -31,7 +31,7 @@ source_of_truth: true
    卡片弹出未获回应时，正确做法是停下等待或在正文重新列出选项，**不是**
    当作默许。
 2. **不得用"稍后再说"吞掉决策。** 发现需要用户判断的事，要么当轮问，
-   要么写进 `development-status.md` 的未完成事项，不能只留在对话里。
+   要么写进 [`development-status.md`](../development-status.md) 的未完成事项，不能只留在对话里。
 3. **不得在长任务中反复报告进度。** 中段不刷屏；只在阶段边界与异常处出现。
 4. **不得虚构执行结果。** 未跑的命令不写"应该通过"，跑失败的不写"基本通过"。
 
@@ -45,7 +45,7 @@ source_of_truth: true
 
 ## 4. 汇报的格式
 
-按 `definition-of-done.md` §7：修改内容 / 修改范围 / 新增测试 / 执行命令 / 测试结果 /
+按 [`definition-of-done.md`](definition-of-done.md) §7：修改内容 / 修改范围 / 新增测试 / 执行命令 / 测试结果 /
 遗留问题。补充要求：
 
 - **测试结果写实测数字**（如 `215/215`、`3726 checks`），不写「已通过」。
@@ -61,14 +61,14 @@ source_of_truth: true
 - 读文件、跑只读检查、生成临时构建目录。
 - 运行测试与门禁脚本。
 - 在 `temp/` 下写临时脚本与日志。
-- 更新 `development-status.md` / `development-log.md` / `.ai/sessions/*`
-  ——这些是 `AGENTS.md` 强制要求的收尾动作，不属于范围外改动。
+- 更新 [`development-status.md`](../development-status.md) / [`development-log.md`](../development-log.md) / `.ai/sessions/*`
+  ——这些是 [`AGENTS.md`](../../AGENTS.md) 强制要求的收尾动作，不属于范围外改动。
 
 ## 6. 异常处理
 
 | 情形 | 做法 |
 | --- | --- |
-| 门禁脚本自身报错（非内容问题） | 先判定是环境问题还是脚本缺陷；环境问题记录到 `.ai/bug-log.md` 并以 `unset` 绕开；脚本缺陷按缺陷修 |
+| 门禁脚本自身报错（非内容问题） | 先判定是环境问题还是脚本缺陷；环境问题记录到 [`.ai/bug-log.md`](../../.ai/bug-log.md) 并以 `unset` 绕开；脚本缺陷按缺陷修 |
 | 构建环境不可用 | 报告实际报错原文 + 已尝试的绕法；不把"环境问题"当"测试通过" |
 | 发现更大的设计问题 | A 档提出；不在本批顺手改（红线第 9 条） |
 | 用户指令与规范冲突 | 指出冲突的两个出处，请用户裁决；不自行"顺手统一" |

@@ -1,10 +1,10 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -16,8 +16,8 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 下一轮只剩代码可读，于是被否决的方案会被重新提出、临时决定被当成
 架构约束、已完成与未完成被混淆。
 
-本项目此前用 `docs/development-log.md`（批级编年）与
-`docs/development-status.md`（快照）承担了部分职责，但两者都不记录
+本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与
+[`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录
 **单轮会话内的临时决定与偏离项**。交接记录补这一层。
 
 ## 2. 与既有文档的分工
@@ -25,9 +25,9 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 | 文档 | 回答什么 | 粒度 | 维护 |
 | --- | --- | --- | --- |
 | `.ai/sessions/SESSION-*.md` | 这一轮做了什么、为什么、哪里偏离了 | 每轮会话 | 新增，append-only |
-| `docs/development-status.md` | 现在在哪儿、下一步做什么 | 每批 | 整体重写 |
-| `docs/development-log.md` | 整个项目怎么走到今天的 | 每批 | 追加 |
-| `.ai/bug-log.md` | 缺陷的现象/根因/修复/教训 | 每个 Bug | 追加 |
+| [`docs/development-status.md`](../development-status.md) | 现在在哪儿、下一步做什么 | 每批 | 整体重写 |
+| [`docs/development-log.md`](../development-log.md) | 整个项目怎么走到今天的 | 每批 | 追加 |
+| [`.ai/bug-log.md`](../../.ai/bug-log.md) | 缺陷的现象/根因/修复/教训 | 每个 Bug | 追加 |
 
 同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，
 不重复叙述。
@@ -117,8 +117,8 @@ status: Complete | Partial | Blocked
 
 ## 5. 开场协议（新会话）
 
-1. 读 `AGENTS.md`（红线与验证矩阵）。
-2. 读 `docs/development-status.md`（当前状态）。
+1. 读 [`AGENTS.md`](../../AGENTS.md)（红线与验证矩阵）。
+2. 读 [`docs/development-status.md`](../development-status.md)（当前状态）。
 3. 读 `.ai/sessions/` 中最新一份交接记录。
 4. 复核上轮「测试证据」「文档同步」是否齐全。
 5. 复述：当前阶段、进行中的任务、未决问题、已知偏离项。

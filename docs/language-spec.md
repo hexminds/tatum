@@ -1,10 +1,10 @@
 ---
 title: 汇编语言语法和语义规范
 doc_id: LANGSPEC
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -18,9 +18,9 @@ source_of_truth: true
 已实现的部分：
 
 - 预处理语言的词法、表达式、宏系统、条件指令、`%include`、`%depend`、
-  上下文栈与字符串指令，语法与语义见 `docs/keywords.md`。
-- 宏系统的数据结构与展开算法，见 `docs/macro-system.md`。
-- 命令行接口与输出文件安全行为，见 `docs/keywords.md` 第 7 节。
+  上下文栈与字符串指令，语法与语义见 [`docs/keywords.md`](keywords.md)。
+- 宏系统的数据结构与展开算法，见 [`docs/macro-system.md`](macro-system.md)。
+- 命令行接口与输出文件安全行为，见 [`docs/keywords.md`](keywords.md) 第 7 节。
 
 尚未实现的部分（因此本文档不作规定，也不得视为已支持）：
 
@@ -50,7 +50,7 @@ source_of_truth: true
   块注释；起始符冲突默认优先不可保留规则，可通过
   `comment-priority`/`--comment-priority` 改为可保留优先。规则表
   也可用配置文件 `comments` 或命令行 `--comment` 配置（见
-  `docs/keywords.md` 1.2 与 7.1 节）。块注释默认不嵌套；可用配置键
+  [`docs/keywords.md`](keywords.md) 1.2 与 7.1 节）。块注释默认不嵌套；可用配置键
   `comment-nesting` 或命令行 `--comment-nesting on` 开启，开启后内层
   起始符与结束符成对匹配（最多 32 层）。
 - 未被宏展开或指令修改、且不含不可保留注释的行按输入原文输出
@@ -81,7 +81,7 @@ source_of_truth: true
   依赖来自主输入文件、成功打开的 `%include` 文件与 `%depend` 引用
   的文件（按首次出现顺序去重）；规则写入 `-o` 指定的文件或 stdout。
   处理出现诊断错误时不输出依赖规则。目标的推导与路径转义规则见
-  `docs/keywords.md` 第 7 节。
+  [`docs/keywords.md`](keywords.md) 第 7 节。
 - Windows 下以文本模式读写，`\r\n` 与 `\n` 可能互相归一化。
 
 ## 4. 诊断与退出码
@@ -97,7 +97,7 @@ source_of_truth: true
   被删除，目标文件保持原状。
 - 退出码：0 成功；1 处理错误；2 命令行用法错误或内存分配失败。
 - 内存分配失败为致命错误：报告 `out of memory` 后立即以退出码 2
-  终止（公共 API 行为见 `docs/05-high-level-design.md` 第 8 节）。
+  终止（公共 API 行为见 [`docs/05-high-level-design.md`](05-high-level-design.md) 第 8 节）。
 - 指定输出文件时采用原子写入：先写 `<output>.tmp`，成功后才替换
   目标；失败时保留原有输出且不残留临时文件。
 - 输入与输出指向同一文件时直接报错（退出码 1），不截断源文件。

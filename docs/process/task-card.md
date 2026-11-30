@@ -1,10 +1,10 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -19,16 +19,16 @@ source_of_truth: false
 - 绿区动作（跑检查、补测试、文档措辞、格式）可免卡；**黄区及以上
   无 `status: Confirmed` 的卡不得写实现代码**（权限分级见
   `../AGENTS.md` §4，无卡不得写实现见 §2）。
-- `level` 的 L0–L3 含义与判定依据见 `change-control.md` §1；卡内只记结论，
+- `level` 的 L0–L3 含义与判定依据见 [`change-control.md`](change-control.md) §1；卡内只记结论，
   不复述分级规则。
 - 卡状态：`Draft` = 方案未定或未获授权；`Confirmed` = 已批准，可写实现
   代码；`Done` = 验收完成并归档；`Abandoned` = 放弃，须在卡末写原因与
   替代卡。
 - **「设计方案」是编码前的必填项**。填不出该节，等于 DoR 未通过
-  （`definition-of-ready.md` §5），不得开工。
+  （[`definition-of-ready.md`](definition-of-ready.md) §5），不得开工。
 - 一张卡原则上 **1 个模块 + 1 类改动**；跨模块改动拆卡。
 - 「允许改动的文件」是白名单；越界必须在交接记录里显式说明。
-- 「验收」必须引用 `AGENTS.md` §2.2 验证矩阵的对应行，不得自行降级。
+- 「验收」必须引用 [`AGENTS.md`](../../AGENTS.md) §2.2 验证矩阵的对应行，不得自行降级。
 - L2/L3 任务必须有 `Accepted` 状态的 ADR 编号，否则不得开工；
   卡内「设计方案」只写实现取向，不重写 ADR 的决策理由。
 - 涉及生成物时，卡内列出「生成器 + 检查脚本」；只许可改源头，
@@ -36,7 +36,7 @@ source_of_truth: false
 - **TDD 证据是验收项**：卡内留「红阶段命令 + 失败数」与「绿阶段命令 +
   通过数」，无证据视为未先写测试。
 - 涉及受控文档时，卡内列出本轮升版的目标文件；一次任务只做一轮 `+0.1`，
-  对应一次提交（`document-versioning.md`）。
+  对应一次提交（[`document-versioning.md`](document-versioning.md)）。
 - 实现与方案不一致时，**先改方案**（并在「偏离项」写明改动原因），
   不得按实现回填方案让两者「看起来一致」。
 - 收口时在卡末填「实际改动 / 偏离项」，与交接记录互相印证。
@@ -115,7 +115,7 @@ related_inv: [INV-01]
 
 任务卡记录**授权与方案**，`.ai/sessions/` 交接记录记录**实际发生的事**。
 两者不一致时，以交接记录的「偏离项」为审计起点，按
-`change-control.md` §4 判断是补办 ADR 还是回滚。
+[`change-control.md`](change-control.md) §4 判断是补办 ADR 还是回滚。
 
 交接记录必须写明本轮的卡号；没有卡号又动了实现代码，按
-`AGENTS.md` §8 第 1 条处理（越权改动）。
+[`AGENTS.md`](../../AGENTS.md) §8 第 1 条处理（越权改动）。

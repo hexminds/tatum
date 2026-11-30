@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.283
+version: 0.284
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -11177,3 +11177,31 @@ SDM 行没有 `{sae}`，NASM 3.02 标量多给，本批不跟随；
 `syntax-v0.1.md` 1.33→1.34、`design-insn-tables.md` 0.77→0.78、
 `plan/roadmap.md` 0.131→0.132、`development-status.md` 2.100→2.101、
 `development-log.md` 0.282→0.283；审计报告 1.2 不变（正文逐字节一致）。
+
+## 2026-12-01 文档中心引用修正与读者向文档补链
+
+用户指出 `docs/00-index.md` 的「单一事实源」说明引用了
+`01-charter.md` §6，但该节实际是「成功指标」，与文档分工无关；并
+发现 `AGENTS.md` 及多份读者向文档用行内代码/纯文本引用其它文档，
+没有形成可点击链接。
+
+- 修正 `00-index.md`：`01-charter.md` §6 → `AGENTS.md` §6
+  「单一事实源速查」。追溯：`7875b57`（2026-11-18 AGENTS 契约化）
+  改稿时留下的陈旧指针，此前指向 `AGENTS.md` §9.1 文档分工表。
+- 给 23 份读者向文档补 344 处相对链接，统一为
+  `` [`路径`](相对路径) `` 形式；只转换行内代码里的 `.md` 引用，
+  跳过代码围栏、既有链接与自身。仍未解析的 4 处是既有错误路径
+  （`guide-add-instruction.md` 的 `../00-index.md`、`../testing.md`；
+  `task-card.md` 的 `../AGENTS.md`）与 `temp/` 示例，保持原文。
+- ADR 索引表 146 行的 `ADR-NNNN` 改为指向对应文件的链接；
+  `check_docs` 只 grep `ADR-NNNN`，不影响索引校验。
+- 未动 `AGENTS.md` 正文：站点 `prepare-docs.mjs` 假定其无
+  Markdown 链接、直接复制；也未动 ADR 正文、历史计划与生成物。
+- 验证：`check_docs` OK（213 docs / 841 links / 4172 id refs /
+  146 ADRs）；`doc_version --check` OK（24 份均已升级）；
+  `gen_test_docs --check` OK；`tools/docs/check_doc_links.py` OK
+  （52 条站外/镜像提示，无死链）。
+- 版本变化：`00-index.md` 0.40→0.41、`01-charter.md` 0.5→0.6、
+  `adr/README.md` 1.70→1.71、`development-status.md`
+  2.101→2.102、`development-log.md` 0.283→0.284，其余 21 份
+  各 +0.1（清单见 `git diff`）。

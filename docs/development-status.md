@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.101
+version: 2.102
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -519,6 +519,17 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+174. **2026-12-01 文档中心引用修正与读者向文档补链（L0 文档）**：
+     用户指出 `00-index.md` 把「单一事实源」出处指向
+     `01-charter.md` §6（实际是「成功指标」）。核对提交历史后确认是
+     `7875b57`（AGENTS 契约化）改稿遗留，改为
+     `AGENTS.md` §6「单一事实源速查」。同时给 23 份读者向文档补
+     344 处相对链接，ADR 索引表 146 行的 `ADR-NNNN` 改为对应文件
+     链接；未动 `AGENTS.md` 正文（站点脚本假定无 Markdown 链接）、
+     ADR 正文、历史计划与生成物。4 处既有错误路径与 `temp/` 示例
+     保持原文。`check_docs`（213 docs / 841 links / 4172 id refs）、
+     `doc_version --check`（24 份已升级）、`gen_test_docs --check`、
+     `check_doc_links` 全绿。
 173. **2026-12-01 P20 第二十五批：AVX-512 FP16 遗留非转换第二批（TC-203 / ADR-0146）**：
      用户确认「按方案开工」。补 11 个助记符 / 20 个形式，全部挂
      既有 `avx512fp16`：`vgetexpph`（`SAE.66.M6:42` 两行）、

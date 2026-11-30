@@ -1,25 +1,25 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # 新增指令开发指南
 
-> **性质**：操作手册，不替代强制规范。与 `AGENTS.md` 冲突时，以
-> `AGENTS.md` 为准。
+> **性质**：操作手册，不替代强制规范。与 [`AGENTS.md`](../AGENTS.md) 冲突时，以
+> [`AGENTS.md`](../AGENTS.md) 为准。
 >
 > **适用范围**：向 `tools/insns.dat` 新增或修改 x86 指令形式，包括
 > 纯数据行、新操作数类型词、新编码种类；也适用于寄存器表与扩展键
 > 的相关改动。
 >
-> **相关文档**：`docs/design-insn-tables.md`（三层边界与批次技术
-> 记录）、`docs/testing.md`（测试策略）、`docs/syntax-v0.1.md`
-> §9（用户可见行为）、`docs/development-status.md`（当前数字与
+> **相关文档**：[`docs/design-insn-tables.md`](design-insn-tables.md)（三层边界与批次技术
+> 记录）、[`docs/testing.md`](testing.md)（测试策略）、[`docs/syntax-v0.1.md`](syntax-v0.1.md)
+> §9（用户可见行为）、[`docs/development-status.md`](development-status.md)（当前数字与
 > 未完成事项）。
 
 ## 读者与阅读路径
@@ -28,7 +28,7 @@ source_of_truth: false
 | --- | --- | --- |
 | 开发者 | §4、§5、§6、§7 | 按 §4 操作，§7 逐项勾选 |
 | 测试人员 | §4.3、§4.6、§5.3、§7 | 重点看期望字节来源与测试矩阵 |
-| AI Agent | §2、§3、§4、§5、§6、§7、§8 | 强制约束仍以 `AGENTS.md` 为准 |
+| AI Agent | §2、§3、§4、§5、§6、§7、§8 | 强制约束仍以 [`AGENTS.md`](../AGENTS.md) 为准 |
 | 只想查编码 | §5、§6 | 数据行字段、元组换算、常见陷阱 |
 
 下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；未标注
@@ -40,7 +40,7 @@ source_of_truth: false
 本指南回答一个问题：**拿到一条（或一族）新指令后，按什么顺序、
 用什么命令、检查哪些点，才能把它正确、可验证地加入本项目。**
 
-它只描述操作流程；语言行为以 `docs/syntax-v0.1.md` 为准，测试
+它只描述操作流程；语言行为以 [`docs/syntax-v0.1.md`](syntax-v0.1.md) 为准，测试
 强制要求以 `../testing.md` §1.1 为准，编码数据格式以
 `tools/insns.dat` 头部注释为准。
 
@@ -59,7 +59,7 @@ source_of_truth: false
 
 ## 3. 前置条件与基线
 
-- 已读 `docs/development-status.md` 全文，以及计划中当前任务组。
+- 已读 [`docs/development-status.md`](development-status.md) 全文，以及计划中当前任务组。
 - `git status` 干净；若有未提交改动，先确认归属，不得覆盖。
 - 按 status 中的命令构建 Debug 并跑完整 ctest；未全绿不开始。
 - 确认所加指令不在“已完成批次”中；以 status、log 与 git 历史为准。
@@ -115,7 +115,7 @@ NASM 探测源不需要 `cpu` 指令；Tatum 测试源需要 `cpu <扩展>` 行�
 | 新扩展键 | `tools/cpus.dat` |
 
 能停在 ① 就不要进 ②/③。进入 ②/③ 时，必须同时检查所有调用方，
-并在 `docs/design-insn-tables.md` 记录边界变化。
+并在 [`docs/design-insn-tables.md`](design-insn-tables.md) 记录边界变化。
 
 ### 4.3 写测试（RED）
 
@@ -200,18 +200,18 @@ python tests/check_insn_tables.py
 
 ### 4.7 文档与数字
 
-- `docs/syntax-v0.1.md` §9.6 指令覆盖、§9.7 已知缺口；
-- `docs/design-insn-tables.md` §5 追加本批实施记录；
-- `docs/development-status.md` 整体重写；
-- `docs/development-log.md` 追加本批条目；
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6 指令覆盖、§9.7 已知缺口；
+- [`docs/design-insn-tables.md`](design-insn-tables.md) §5 追加本批实施记录；
+- [`docs/development-status.md`](development-status.md) 整体重写；
+- [`docs/development-log.md`](development-log.md) 追加本批条目；
 - 新增 CTest 用例时：更新 `tests/test-cases.cmake`，重新生成
-  `docs/test-cases.md` 并运行 `python tests/gen_test_docs.py --check`；
-- 运行数字只用 `docs/development-status.md` 维护，并且必须由命令
+  [`docs/test-cases.md`](test-cases.md) 并运行 `python tests/gen_test_docs.py --check`；
+- 运行数字只用 [`docs/development-status.md`](development-status.md) 维护，并且必须由命令
   实测，不得凭记忆填写。
 
 ### 4.8 提交〔Agent〕
 
-仅在获得 `AGENTS.md` §9 授权时提交；项目计划规定“每批一个
+仅在获得 [`AGENTS.md`](../AGENTS.md) §9 授权时提交；项目计划规定“每批一个
 独立提交”。提交信息注明批次、形式/测试数字与核对方式（NASM 与
 iced-x86 版本）。
 
@@ -583,7 +583,7 @@ NASM 的元组类型名直接当比例值。
 
 ## 9. 参考
 
-- `AGENTS.md` §2–§3（任务前必做与硬约束）、§9（提交）
-- `docs/design-insn-tables.md` §2（三层边界）、§5（批次记录）
-- `docs/testing.md` §7（新增测试要求）
-- `docs/syntax-v0.1.md` §9.6/§9.7（指令覆盖与已知缺口）
+- [`AGENTS.md`](../AGENTS.md) §2–§3（任务前必做与硬约束）、§9（提交）
+- [`docs/design-insn-tables.md`](design-insn-tables.md) §2（三层边界）、§5（批次记录）
+- [`docs/testing.md`](testing.md) §7（新增测试要求）
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6/§9.7（指令覆盖与已知缺口）

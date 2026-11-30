@@ -1,16 +1,16 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 文档版本与提交锁
 
-> 权威约定见 `docs/00-index.md` §4（frontmatter）与 `../00-index.md` §1、§4。
+> 权威约定见 [`docs/00-index.md`](../00-index.md) §4（frontmatter）与 [`../00-index.md`](../00-index.md) §1、§4。
 > 本文件说明版本的**语义**、升级规则，以及由 `tests/doc_version.py`
 > 强制执行的"提交锁"。
 
@@ -51,13 +51,13 @@ frontmatter 的 `version` 是**文档自身的内容版本**，不是软件版�
 
 | 对象 | 豁免原因 |
 | --- | --- |
-| `docs/test-cases.md` | 生成物，头部由 `tests/gen_test_docs.py` 输出；手改会被下次生成冲掉 |
-| `docs/diagnostics.md` | 生成物，头部由 `tests/gen_diag_codes.py` 输出；同样豁免升版要求 |
-| `docs/adr/0000-template.md` | 模板，`adr_id` 为占位值 |
+| [`docs/test-cases.md`](../test-cases.md) | 生成物，头部由 `tests/gen_test_docs.py` 输出；手改会被下次生成冲掉 |
+| [`docs/diagnostics.md`](../diagnostics.md) | 生成物，头部由 `tests/gen_diag_codes.py` 输出；同样豁免升版要求 |
+| [`docs/adr/0000-template.md`](../adr/0000-template.md) | 模板，`adr_id` 为占位值 |
 | `docs/superpowers/**` | 独立计划的历史记录，append-only，不属于受控文档集 |
 
 生成物若因用例增减而内容变化，其 `version` 由生成器常量决定；需要变更
-版本时改生成器，不手改文档（`../00-index.md` §1.4）。
+版本时改生成器，不手改文档（[`../00-index.md`](../00-index.md) §1.4）。
 
 ## 5. 提交锁（`tests/doc_version.py`）
 
@@ -83,7 +83,7 @@ python tests/doc_version.py --bump docs/05-high-level-design.md   # 自动 +0.1 
 
 三条任一失败即拒绝提交。钩子是**本地**配置（`git config core.hooksPath
 .githooks`），克隆仓库后需自行执行一次；未安装钩子的提交仍应手动跑
-`definition-of-done.md` §3 的命令。
+[`definition-of-done.md`](definition-of-done.md) §3 的命令。
 
 文档版本不因"改了很多文件"而批量升版——每份文档各自判断。
 

@@ -1,17 +1,17 @@
 ---
 title: 分支与提交策略
 doc_id: PROC-BRANCH
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 分支与提交策略
 
 > 本文件规定分支模型、提交粒度与推送规则。提交信息格式的权威在
-> `AGENTS.md` §9；本文件补充分支层面的约定。
+> [`AGENTS.md`](../../AGENTS.md) §9；本文件补充分支层面的约定。
 
 ## 1. 现状
 
@@ -30,7 +30,7 @@ master ──●──●──●──●──>   一批改动 = 一个（或
 ```
 
 - 默认直接在 `master` 上工作，不建功能分支。
-- 一批改动结束后按 `definition-of-done.md` §3 验证并提交。
+- 一批改动结束后按 [`definition-of-done.md`](definition-of-done.md) §3 验证并提交。
 - 若需要补记提交哈希（本项目的历史习惯），另起一个 `docs(...)` 提交，
   不 `--amend` 到已提交的历史里。
 
@@ -38,7 +38,7 @@ master ──●──●──●──●──>   一批改动 = 一个（或
 
 | 情形 | 分支 | 说明 |
 | --- | --- | --- |
-| 探索性方案，可能整体放弃 | `exp/<主题>` | 例如形式模型的两种改法对比；见 `definition-of-ready.md` §6 |
+| 探索性方案，可能整体放弃 | `exp/<主题>` | 例如形式模型的两种改法对比；见 [`definition-of-ready.md`](definition-of-ready.md) §6 |
 | 需要对比两套实现 | `exp/<主题>-<变体>` | 对比结论写进 ADR，删分支前先记录 |
 | 用户要求隔离的大改造 | `feat/<主题>` | 合回 `master` 前必须全绿 |
 
@@ -56,7 +56,7 @@ master ──●──●──●──●──>   一批改动 = 一个（或
 
 ## 5. 推送与远端
 
-- **推送前必须获得用户明确授权**（`AGENTS.md` 红线第 8 条）。授权范围
+- **推送前必须获得用户明确授权**（[`AGENTS.md`](../../AGENTS.md) 红线第 8 条）。授权范围
   按次生效，不默认延续到下一次。
 - 推送前先 `git log --oneline origin/master..master` 让用户看清将推送
   的内容规模。
@@ -74,6 +74,6 @@ master ──●──●──●──●──>   一批改动 = 一个（或
 
 ## 7. 与变更分级的关系
 
-`change-control.md` 的 L2/L3 变更需要 `Accepted` 的 ADR，但 ADR 本身也
+[`change-control.md`](change-control.md) 的 L2/L3 变更需要 `Accepted` 的 ADR，但 ADR 本身也
 走同一套分支与提交规则：先提交 ADR（`docs(adr): ...`），再提交实现，
 两者不混在一个提交里，便于事后单独回溯决策。

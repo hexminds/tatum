@@ -1,17 +1,17 @@
 ---
 title: TDD 政策
 doc_id: PROC-TDD
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # TDD 政策
 
-> 本文说明测试先行的**具体形态**。规则权威是 `AGENTS.md` §2.2 与
-> `../testing.md` §1.1；本文件补充"在这个项目里红阶段长什么样"，§8 是
+> 本文说明测试先行的**具体形态**。规则权威是 [`AGENTS.md`](../../AGENTS.md) §2.2 与
+> [`../testing.md`](../testing.md) §1.1；本文件补充"在这个项目里红阶段长什么样"，§8 是
 > 失败处理的完整版。
 
 ## 1. 为什么需要单独一份
@@ -30,7 +30,7 @@ source_of_truth: true
 | 形式模型 / 数据结构 | **强制** | 先写能表达新需求的用例（如半宽转换的 xmm 目的形式），确认当前模型无法通过 |
 | 生成器（`tools/gen_*.py`） | 用 `--check` 代替红阶段 | 生成物 diff 即证据；改变生成逻辑时先跑 `--check` 确认当前一致 |
 | 检查脚本（`tests/check_*.py`） | **强制**，且要自检 | 新规则必须能被"注入错误"证明会报错，见 §4 |
-| 纯文档 | 不适用 | 按 `../testing.md` §1.1 跑文档门禁即可 |
+| 纯文档 | 不适用 | 按 [`../testing.md`](../testing.md) §1.1 跑文档门禁即可 |
 
 ## 3. 红阶段的三个要求
 
@@ -49,14 +49,14 @@ source_of_truth: true
   （缺 `doc_id`、`adr_id` 与文件名不符、坏链、ADR 缺号、引用未定义 ID），
   确认每类都被检出。
 - 新增门禁规则时必须同时新增自检用例，否则规则等于没上线。
-- 自检失败即视为门禁失效，按缺陷登记 `.ai/bug-log.md`。
+- 自检失败即视为门禁失效，按缺陷登记 [`.ai/bug-log.md`](../../.ai/bug-log.md)。
 
 ## 5. 绿阶段与重构
 
 - 绿阶段只做**让失败用例通过**的最小改动，不顺手重构无关代码
-  （`AGENTS.md` §8：不得做与任务无关的改动）。
+  （[`AGENTS.md`](../../AGENTS.md) §8：不得做与任务无关的改动）。
 - 重构阶段 Golden 与用例**不得变化**。Golden 变了说明行为变了，
-  那就不是重构，要按 `change-control.md` 判定是否需要 ADR。
+  那就不是重构，要按 [`change-control.md`](change-control.md) 判定是否需要 ADR。
 - 每完成一步跑一次相关测试；全部完成后才跑完整 Debug/Release ctest。
 
 ## 6. 期望值的合法来源
@@ -66,9 +66,9 @@ source_of_truth: true
 1. Intel SDM 的编码表（人工推导，注释里注明表号与页码）。
 2. NASM 与 iced-x86 的实测输出（两者不一致时以 SDM 为准并记录差异）。
 3. 已提交的 Golden（只对**未改动**的行为有效）。
-4. 被测实现自身的输出——**不可作为期望值**（`../testing.md` §7）。
+4. 被测实现自身的输出——**不可作为期望值**（[`../testing.md`](../testing.md) §7）。
 
-外部核对所用工具与版本必须记录在测试注释或 `development-log.md` 中，
+外部核对所用工具与版本必须记录在测试注释或 [`development-log.md`](../development-log.md) 中，
 否则半年后无法判断 Golden 是否还成立。
 
 ## 7. 常见偏离
@@ -78,11 +78,11 @@ source_of_truth: true
 | 先写实现再补测试 | 测试从"规格"退化为"现状快照"，只能防回归不能防错 | 补一条来自 SDM/NASM 的对照用例 |
 | Golden 用本实现生成 | 同上，且更隐蔽 | 换外部来源；无法换则登记为已知风险 |
 | 失败后放宽断言 | 掩盖真实缺陷 | 禁止（§8）；改为修实现或记 ADR |
-| 只加用例不登记 | `gen_test_docs.py --check` 会红 | 更新 `tests/test-cases.cmake` 并重生成 `docs/test-cases.md` |
+| 只加用例不登记 | `gen_test_docs.py --check` 会红 | 更新 `tests/test-cases.cmake` 并重生成 [`docs/test-cases.md`](../test-cases.md) |
 
 ## 8. 失败处理（红线）
 
-测试失败时（`AGENTS.md` §8 明令禁止掩盖失败）：
+测试失败时（[`AGENTS.md`](../../AGENTS.md) §8 明令禁止掩盖失败）：
 
 1. 不得忽略失败结果。
 2. 不得删除用例来规避问题。
@@ -105,5 +105,5 @@ source_of_truth: true
 | 交互 | 装饰符×宽度×前缀等组合；宏与条件的嵌套 |
 | 回归 | 既有行为不变（由既有用例覆盖，不得因新改动而放宽） |
 
-汇编器专项（`../testing.md` §7）：记号识别、语法解析、表达式求值、符号
+汇编器专项（[`../testing.md`](../testing.md) §7）：记号识别、语法解析、表达式求值、符号
 定义与引用、宏展开、指令编码、输出格式、错误位置。

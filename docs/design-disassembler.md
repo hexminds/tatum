@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.18
+version: 0.19
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -349,7 +349,7 @@ VEX 落地时踩到的三条语义（实现见 `parse_vex()` / `render_kind0()`�
   cpu 是 `avx512f` 而 VEX 行是 `fma`），于是产出 `62 F2 6D 08 99 CB`。反汇编出
   的文本与 VEX 版一字不差，重编只能回到 VEX（`C4 E2 69 99 CB`）。**装饰符与
   操作数都带不出「cpu 门控」这一层信息**，属文本表达力的边界，不是解码缺陷。
-  全量扫描里这一类只有 1 条（`plan/roadmap.md` §12 有登记数）。
+  全量扫描里这一类只有 1 条（[`plan/roadmap.md`](plan/roadmap.md) §12 有登记数）。
 
 ### 8.1 文本表达力的边界（5 条）
 
@@ -443,7 +443,7 @@ stdout 落文件以计入格式化与写盘）。四类输入的构造见脚本 
    `0x..` 项，对前缀垃圾的输出去重能力为零。这是 §8 的形态问题，不是性能
    缺陷，但拿 `--disasm` 扫非代码文件时要预期到这一点。
 
-**本节只给基线，不给目标**：`03-requirements.md` 没有反汇编的性能 NFR，
+**本节只给基线，不给目标**：[`03-requirements.md`](03-requirements.md) 没有反汇编的性能 NFR，
 所以「1.5 MB/s 算不算慢」目前没有判据。要优化先立需求（属需求层改动），
 别拿本节数字直接当验收线。
 
@@ -605,8 +605,8 @@ static const InsnDef *def_of_form(int form) {
 | ~~加大缓存~~ | 多条目/LRU | **否决**：桶内 8 个 def 全不同，任何容量 <8 的缓存都要失效；容量 ≥8 又等于 D1 但更慢 | — |
 
 **本轮（TC-089）不改代码**：实验只回答「钱在哪」。D1 属 L1（纯派生索引、
-零语义变化，按 `change-control.md` §1 需任务卡不需 ADR），已由 TC-090 落地，
-数字在 §8.6。**注意**：`03-requirements.md` 至今没有反汇编性能 NFR，所以
+零语义变化，按 [`change-control.md`](process/change-control.md) §1 需任务卡不需 ADR），已由 TC-090 落地，
+数字在 §8.6。**注意**：[`03-requirements.md`](03-requirements.md) 至今没有反汇编性能 NFR，所以
 这些提升是「免费拿到的」，不是「达标了」。
 
 ### 8.6 查表化落地（TC-090）
@@ -722,7 +722,7 @@ static const InsnDef *def_of_form(int form) {
 **为什么本轮仍然不改代码**：可省项都在文本生成侧——把字节列的逐字节
 `snprintf` 换成十六进制查表 + 一次 `fwrite`、或把三处 `fprintf` 合成一次
 `snprintf` + `fwrite`，粗估能把 `out` 砍掉一半以上（对数/十六进制转换是
-纯 CPU，不涉及语义）。但 `03-requirements.md` 至今**没有反汇编性能 NFR**，
+纯 CPU，不涉及语义）。但 [`03-requirements.md`](03-requirements.md) 至今**没有反汇编性能 NFR**，
 而这些改动会碰到**用户看得到的输出路径**（虽然是同一份文本，改造面不小）。
 按 §8.6 的规矩：**先立需求，再动**；本卡只交付归因与上限估计。
 

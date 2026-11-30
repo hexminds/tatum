@@ -1,18 +1,18 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 文档索引
 
 > **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实
-> 源」列与 [`01-charter.md`](./01-charter.md) §6。文档之间冲突时按
-> `AGENTS.md` §1 的优先级处理：先停下来说明冲突的两个出处，不要自行
+> 源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按
+> [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行
 > 「顺手统一」。
 
 文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不
@@ -82,10 +82,10 @@ source_of_truth: true
 | `adr/0001` 起 | 全部决策记录；逐份标题、状态与替代关系见索引 | Accepted / Superseded | **是（决策理由）** |
 | [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
 
-> ADR 不逐份抄进本表：新增 ADR 时只更新 `adr/README.md`，本表保持一行。
-> `reference/tatum-dbg.md` 是工具手册，见 §1.7。
+> ADR 不逐份抄进本表：新增 ADR 时只更新 [`adr/README.md`](adr/README.md)，本表保持一行。
+> [`reference/tatum-dbg.md`](reference/tatum-dbg.md) 是工具手册，见 §1.7。
 > 历史 ADR 与编年中的工具路径是决策/记录时路径；工具目录迁移后的旧→新
-> 映射见 `tools/README.md`。
+> 映射见 [`tools/README.md`](../tools/README.md)。
 
 ### 1.4 计划与流程
 
@@ -111,8 +111,8 @@ source_of_truth: true
 | [`comparison/README.md`](./comparison/README.md) | 索引 | 对比报告归档索引：结论、落盘时点、失效条件、承接处与探针位置 | 否（索引） | — |
 | `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 报告 | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议；落地结论见 ADR-0010、ADR-0012 | 否（报告） | — |
-| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`）；不是回归门禁 | 否（取证） | `tools/probes/README.md` |
-| `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | `tools/e2e/README.md` |
+| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`）；不是回归门禁 | 否（取证） | [`tools/probes/README.md`](../tools/probes/README.md) |
+| `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | [`tools/e2e/README.md`](../tools/e2e/README.md) |
 | `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
 
 **三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的
@@ -128,7 +128,7 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 
 | 路径 | 类型 | 入口 / 检查 | CTest | 说明 |
 | --- | --- | --- | --- | --- |
-| `tests/AGENTS.md` | 规范 | — | — | 测试代码编写规范 |
+| [`tests/AGENTS.md`](../tests/AGENTS.md) | 规范 | — | — | 测试代码编写规范 |
 | `tests/CMakeLists.txt` | 注册 | `ctest` | 是 | 顶层测试注册；`TATUM_FUZZ=ON` 时只注册 `fuzz_short` |
 | `tests/unit/` | 单元测试 | `ctest -R test_` | 是 | C 单元测试与 `nasm_macros` 移植用例 |
 | `tests/golden/` | Golden | `ctest -R golden` | 是 | 期望输出与 `run_case` runner |
@@ -142,8 +142,8 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | `tests/test-cases.cmake` | 用例登记 | 手工维护 | 是 | 手工用例注册，`test_docs_sync` 校验覆盖 |
 | `tests/check_docs.py`、`check_insn_tables.py`、`check_lexer_dfa.py`、`check_doc_cpu_names.py` | 门禁脚本 | `ctest -R check_docs`、`insn_tables_gen`、`lexer_dfa_gen`、`doc_cpu_names` | 是 | 文档框架、指令表、DFA 与 CPU 名称一致性 |
 | `tests/doc_version.py` | 门禁脚本 | `--check` / `--bump <文件>` | 否 | 文档版本提交锁；由 pre-commit 调用 |
-| `tests/gen_test_docs.py` | 生成器 | `--check` | 是 | 生成 `test-cases.md`；`test_docs_sync` 校验 |
-| `tests/gen_diag_codes.py` | 生成器 | `--check` | 是 | 生成 `diagnostics.md`；`diag_codes_check` 校验 |
+| `tests/gen_test_docs.py` | 生成器 | `--check` | 是 | 生成 [`test-cases.md`](test-cases.md)；`test_docs_sync` 校验 |
+| `tests/gen_diag_codes.py` | 生成器 | `--check` | 是 | 生成 [`diagnostics.md`](diagnostics.md)；`diag_codes_check` 校验 |
 | `tests/gen_test_report.py` | 报告工具 | `cmake --build ... --target test-report` | 否 | 运行 CTest 并生成 HTML 报告 |
 | `tests/unit_tests.py`、`unit_tests_dbg.py`、`unit_tests_disasm.py` | 黑盒测试 | `ctest -R unit_python`、`unit_dbg`、`unit_disasm` | 是 | CLI、`tatum-dbg` 与反汇编出口的断言式测试 |
 | [`test-cases.md`](./test-cases.md) | 生成物 | `gen_test_docs.py --check` | 是 | 用例索引；不得手改 |
@@ -157,7 +157,7 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | `tools/lexer-dfa.json` | 数据源 | 词法 DFA 定义 | `gen_lexer_dfa.py` 读取 |
 | `tools/gen_insn_tables.py` | 生成器 | `insns.dat` → `src/lang_insn_tables.h` | `tests/check_insn_tables.py` |
 | `tools/gen_cpu_tables.py` | 生成器 | `cpus.dat` → `src/lang_cpu_tables.h` | `tests/check_insn_tables.py` |
-| `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 | `tests/check_lexer_dfa.py` |
+| `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、[`syntax-v0.1.md`](syntax-v0.1.md) §2.5 | `tests/check_lexer_dfa.py` |
 | `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
 | `tools/build.sh` | 构建 | 统一构建入口 | 手动 |
 | `tools/docs/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |
@@ -175,11 +175,11 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 
 | 路径 | 用途 | 生命周期 / 权威性 |
 | --- | --- | --- |
-| `.ai/README.md` | 任务卡、交接记录与 Bug 台账的存放规则 | 长期；规则 |
+| [`.ai/README.md`](../.ai/README.md) | 任务卡、交接记录与 Bug 台账的存放规则 | 长期；规则 |
 | `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
 | `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
-| `.ai/bug-log.md` | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训 | append-only；**是（缺陷记录）** |
-| `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 `community.md` 一致 |
+| [`.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训 | append-only；**是（缺陷记录）** |
+| `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 [`community.md`](community.md) 一致 |
 | `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
 
 ### 1.9 文件归属速查
@@ -187,7 +187,7 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | 你要加的东西 | 放哪里 |
 | --- | --- |
 | 契约、规范、设计 | `docs/` 的 00–09 或 §1.2 |
-| 决策理由 | `docs/adr/`，并更新 `adr/README.md` |
+| 决策理由 | `docs/adr/`，并更新 [`adr/README.md`](adr/README.md) |
 | 计划、流程 | `docs/plan/`、`docs/process/` |
 | 与外部实现的对比报告 | `docs/comparison/`；取证脚本放 `tools/probes/` |
 | 可重复的回归用例 | `tests/`，注册 CTest 并更新 `test-cases.cmake` |
@@ -198,16 +198,16 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 
 | 你是 | 按顺序读 |
 | --- | --- |
-| **AI 新会话（任何任务）** | `AGENTS.md` → 本文件 → [`development-status.md`](./development-status.md) → `.ai/sessions/` 最新一份 → `process/ai-workflow.md` §3 上下文加载矩阵 → 任务相关文档 |
+| **AI 新会话（任何任务）** | [`AGENTS.md`](../AGENTS.md) → 本文件 → [`development-status.md`](./development-status.md) → `.ai/sessions/` 最新一份 → [`process/ai-workflow.md`](process/ai-workflow.md) §3 上下文加载矩阵 → 任务相关文档 |
 | 新贡献者（首次参与） | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`development-status.md`](./development-status.md) → 第一张任务卡 |
-| 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`01-charter.md`](./01-charter.md) → [`02-glossary.md`](./02-glossary.md) → [`03-requirements.md`](./03-requirements.md) → [`05-high-level-design.md`](./05-high-level-design.md) → `process/ai-workflow.md` |
+| 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`01-charter.md`](./01-charter.md) → [`02-glossary.md`](./02-glossary.md) → [`03-requirements.md`](./03-requirements.md) → [`05-high-level-design.md`](./05-high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
 | 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`03-requirements.md`](./03-requirements.md) → [`07-traceability.md`](./07-traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
 | 架构设计师 | [`roles.md`](./roles.md) → [`01-charter.md`](./01-charter.md) → [`05-high-level-design.md`](./05-high-level-design.md) → 06 组设计文档 → [`adr/README.md`](./adr/README.md) → [`07-traceability.md`](./07-traceability.md) |
-| 评审 / 审计 | `AGENTS.md` §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`07-traceability.md`](./07-traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
+| 评审 / 审计 | [`AGENTS.md`](../AGENTS.md) §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`07-traceability.md`](./07-traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
 | 安全评审 | [`roles.md`](./roles.md) → [`08-security-privacy.md`](./08-security-privacy.md) §2 → §8 → [`09-operations.md`](./09-operations.md) → [`testing.md`](./testing.md) |
-| 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`02-glossary.md`](./02-glossary.md) → `process/document-versioning.md` → `tests/check_docs.py` |
-| 发布 / 维护 | [`roles.md`](./roles.md) → `process/branching-strategy.md` → `process/document-versioning.md` → [`09-operations.md`](./09-operations.md) |
-| 新增指令 / 编码批次 | `AGENTS.md` §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
+| 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`02-glossary.md`](./02-glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
+| 发布 / 维护 | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`09-operations.md`](./09-operations.md) |
+| 新增指令 / 编码批次 | [`AGENTS.md`](../AGENTS.md) §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
 | 语言与宏行为 | [`language-spec.md`](./language-spec.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
 
 ## 3. 文档状态
@@ -215,22 +215,22 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | 状态 | 含义 |
 | --- | --- |
 | `Draft` | 内容已成型，待确认；不具最终约束力 |
-| `Accepted` | 当前有效，具有约束力；实质修改须按 `process/change-control.md` 处理 |
+| `Accepted` | 当前有效，具有约束力；实质修改须按 [`process/change-control.md`](process/change-control.md) 处理 |
 | `Deprecated` | 不再适用，保留作历史，须在正文顶部指向替代者 |
 
-ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 `adr/README.md` §2。
+ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/README.md) §2。
 
 **回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是
 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在
-`AGENTS.md`、`development-log.md` 或设计文档中找到出处。
+[`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
 
 **2026-11-18 改名说明**：基线文档改为 `01`–`09` 编号命名，全仓
-引用已同步更新。历史记录（`development-log.md` 旧条目与 `.ai/sessions/` 旧
+引用已同步更新。历史记录（[`development-log.md`](development-log.md) 旧条目与 `.ai/sessions/` 旧
 交接）中的旧文件名保留原样，只作历史事实，不再指向现存文件。
 
 ## 4. Frontmatter 约定
 
-`AGENTS.md` 与 `docs/**/*.md`（除 `superpowers/`）必须带：
+[`AGENTS.md`](../AGENTS.md) 与 `docs/**/*.md`（除 `superpowers/`）必须带：
 
 ```yaml
 ---
@@ -249,22 +249,22 @@ source_of_truth: true | false
 1. `doc_id` 全局唯一，ADR 用 `adr_id: ADR-0001` 且与文件名一致。
 2. 修改 `Accepted` 文档的实质内容时**同时**更新 `version`（+0.1）与
    `last_reviewed`。
-3. 生成物（`test-cases.md`）的 frontmatter 由生成器输出，**不得手改**；
+3. 生成物（[`test-cases.md`](test-cases.md)）的 frontmatter 由生成器输出，**不得手改**；
    改头部格式须改 `tests/gen_test_docs.py`。
-4. 模板文件（`adr/0000-template.md`）的占位 `doc_id` 跳过唯一性检查。
+4. 模板文件（[`adr/0000-template.md`](adr/0000-template.md)）的占位 `doc_id` 跳过唯一性检查。
 5. 编号只用于基线文档；新增的增补文档不占编号，直接在 §1.2 登记。
 
 ## 5. 维护规则
 
 1. 新增文档：在本文件 §1 登记一行，补齐 frontmatter；基线编号不复用，
    增补文档不编号。
-2. 新增 ADR：更新 `adr/README.md` 索引，编号四位递增、永不复用。
+2. 新增 ADR：更新 [`adr/README.md`](adr/README.md) 索引，编号四位递增、永不复用。
 3. 废弃文档：标 `Deprecated` 并指向替代者，**不删除**。
-4. 运行数字（用例数、形式数、检查项数）只在 `development-status.md`
-   维护，且必须由命令实测（`AGENTS.md` §6）。
+4. 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](development-status.md)
+   维护，且必须由命令实测（[`AGENTS.md`](../AGENTS.md) §6）。
 5. 文档地图只在本文件维护；其他文档不重复列表，改为链接本文件。
-6. 每次改动后按 `testing.md` §1.1 的验证矩阵执行：纯文档改动跑
+6. 每次改动后按 [`testing.md`](testing.md) §1.1 的验证矩阵执行：纯文档改动跑
    `python tests/check_docs.py` 与相关文档检查，不重跑构建。
 7. 提交前由 `.githooks/pre-commit` 自动跑文档门禁；钩子是本地配置，
    克隆仓库后执行一次 `git config core.hooksPath .githooks` 启用。规则
-   细节见 `process/document-versioning.md`。
+   细节见 [`process/document-versioning.md`](process/document-versioning.md)。

@@ -1,10 +1,10 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -13,8 +13,8 @@ source_of_truth: true
 ## 1. 范围
 
 本文档描述宏系统的数据结构与展开语义，作为实现与测试的依据。
-用户可见的语法、示例与限制见 `docs/keywords.md`；模块分层与整体
-数据流见 `docs/05-high-level-design.md`。
+用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体
+数据流见 [`docs/05-high-level-design.md`](05-high-level-design.md)。
 
 本文档描述的行为与 `src/macro.c`、`src/preproc.c` 的实现一致。
 
@@ -232,7 +232,7 @@ tv_push(&cur, tok_clone(t)); /* 其余记号（含花括号内逗号）进入当
 从替换起点重扫，以覆盖“宏别名后紧跟调用括号”的场景。
 
 替换全部完成后，输出渲染为文本（空白归一化规则见
-`docs/keywords.md` 第 8 节）。
+[`docs/keywords.md`](keywords.md) 第 8 节）。
 
 ### 3.5 自递归保护
 
@@ -792,7 +792,7 @@ db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)   ; 1,0,1,0
 ## 6. 条件与上下文
 
 - 条件指令由 `preproc.c` 的条件栈统一管理，语义见
-  `docs/keywords.md` 第 6 节。
+  [`docs/keywords.md`](keywords.md) 第 6 节。
 - 假分支只以 `lex_line_quiet` 识别条件指令，不解析、不展开、不
   报错。
 - 上下文栈 `%push`/`%pop`/`%repl` 在文件、`%include` 与宏调用之间
@@ -834,7 +834,7 @@ db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)   ; 1,0,1,0
 > 本节是设计记录。第 1–9 节描述当前 `%` 前缀宏预处理器的实现；本节
 > 记录 `exp/modern-macro` 分支上的目标语言设计。词法、语法分析、
 > 执行器、汇编器（含 x86-64 常用整数子集指令编码）与 CLI 接入已实现。
-> 定稿规则见 `docs/syntax-v0.1.md`。
+> 定稿规则见 [`docs/syntax-v0.1.md`](syntax-v0.1.md)。
 
 ### 10.1 设计方法
 

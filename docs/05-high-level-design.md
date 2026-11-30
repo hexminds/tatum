@@ -1,10 +1,10 @@
 ---
 title: Tatum 架构说明
 doc_id: ARCH
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -50,7 +50,7 @@ source_of_truth: true
   `LexRules.keep_priority` 选择保留性，再在选定保留性内按最长起始符
   匹配（默认不可保留优先）。`LexRules.block_nesting` 开启后块注释
   可嵌套：内层起始符按最长匹配压栈，由对应结束符逐层关闭。
-- `lang_lexer`：新语言（`docs/syntax-v0.1.md`）的词法模块，与上面的
+- `lang_lexer`：新语言（[`docs/syntax-v0.1.md`](syntax-v0.1.md)）的词法模块，与上面的
   `lexer` 完全独立。按换行敏感规则产出 `LangTok`：`()`/`[]` 之外的
   换行是语句边界，`;` 是同行分隔符，注释 `//` 与 `/* */` 按空白处理；
   标识符限定 ASCII，数字支持 0x/0b/0o，字符串支持反斜杠转义，多字符
@@ -89,7 +89,7 @@ source_of_truth: true
 - `lang_symbol`：新语言的汇编符号表（链式哈希，1024 桶，FNV-1a）。
   符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、
   org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
-- `lang_asm`：新语言汇编器（`docs/syntax-v0.1.md` 第 9 节）。两趟
+- `lang_asm`：新语言汇编器（[`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节）。两趟
   消费语句 IR：第一趟收集标签并累计语句大小（直接分支在 `auto` 模式
   下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并把节
   字节、符号与重定位收集进 `LangObj` 中间表示（flat binary/elf64
@@ -135,7 +135,7 @@ source_of_truth: true
   `66`/REX 之前。SSE/AVX/AVX2、原子、系统与扩展指令按 `cpu` 设置的型号或指令集
   能力检查扩展要求，未启用时报错。
   不支持的助记符报 `unsupported instruction`。
-- `lang_obj`：目标对象输出模块（`docs/design-object-files.md` 第
+- `lang_obj`：目标对象输出模块（[`docs/design-object-files.md`](design-object-files.md) 第
   4/5/7 节）。定义 `LangObj` 中间表示——节数组（名称、字节、属性、
   重定位表）、符号表（名称、(节, 偏移) | UNDEF、绑定）与各节
   SECTION 符号——及三个 writer：`lang_obj_write_bin`（节按首现
@@ -147,7 +147,7 @@ source_of_truth: true
   重定位 → 符号表（含节符号的 aux）→ 字符串表；加数折进字段、
   `PC32`/`PLT32` 映射到 `REL32`，8/16 位重定位无对应类型）。
   `lang_asm` 填充中间表示，`lang_run` 按格式选择 writer。
-- `lang_disasm`：反汇编器（`docs/design-disassembler.md`）。方向与
+- `lang_disasm`：反汇编器（[`docs/design-disassembler.md`](design-disassembler.md)）。方向与
   `lang_asm` 相反，但**数据源同一份**：`INSN_FORMS` / `INSN_DEFS` /
   `INSN_OP_DESCS` 不另立解码表（ADR-0053 D1）。首次调用时按
   `(class, map, opc)` 建候选索引——`class` 区分传统/VEX/EVEX/3DNow!，
@@ -224,7 +224,7 @@ source_of_truth: true
   生成器对非法数据行（角色错误、未知类型词、同签名歧义/乱序形式等）
   的拒绝路径由 `tests/check_insn_tables.py`（CTest 用例
   `insn_tables_gen`）校验。架构演进分析与改进计划见
-  `docs/design-insn-tables.md`。
+  [`docs/design-insn-tables.md`](design-insn-tables.md)。
 - `lang_eval`：int64 表达式求值原语（数字字面量解析、一元/二元
   运算），由 `lang_exec` 与 `lang_asm` 共享，保证编译期与汇编期
   表达式语义一致。
@@ -645,7 +645,7 @@ pp_expand(tv, depth):
   （`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded...`）；GCC/Clang 在
   非 macOS 平台附加 `-static`（macOS 不支持，保持系统默认）。
 
-跨平台注意点（原 `AGENTS.md` §8，出现分歧时的判据）：
+跨平台注意点（原 [`AGENTS.md`](../AGENTS.md) §8，出现分歧时的判据）：
 
 1. 文件路径分隔符与大小写敏感性：路径拼接同时接受 `/` 与 `\`，
    不得假设文件系统大小写不敏感。

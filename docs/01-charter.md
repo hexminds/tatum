@@ -1,17 +1,17 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 项目宪章
 
-> 本文件是**范围与不变量的唯一出处**。与 `AGENTS.md` 的分工：宪章说
-> 「做什么、不做什么、什么永远不能破」，`AGENTS.md` 说「具体怎么做、
+> 本文件是**范围与不变量的唯一出处**。与 [`AGENTS.md`](../AGENTS.md) 的分工：宪章说
+> 「做什么、不做什么、什么永远不能破」，[`AGENTS.md`](../AGENTS.md) 说「具体怎么做、
 > 怎么验证」。两者冲突时以宪章为准，并把冲突登记到交接记录的偏离项。
 
 ## 1. 愿景
@@ -24,14 +24,14 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 
 | 能力 | 当前状态 | 权威文档 |
 | --- | --- | --- |
-| 预处理语言：宏、条件、包含、上下文栈 | 已实现 | `keywords.md`、`macro-system.md` |
-| 词法分析与 DFA 文档化 | 已实现 | `syntax-v0.1.md` §2.5 |
-| 指令表驱动的编码（853 助记符 / 1462 形式） | 已实现 | `design-insn-tables.md` |
-| AVX-512F 主体、掩码、元组类型 | 已实现 | `syntax-v0.1.md` §9 |
-| ELF64 目标文件输出 | 已实现 | `design-object-files.md` |
-| COFF（win64）目标文件输出 | 已实现 | `design-object-files.md` §7 |
-| 统一配置系统与 `--show-config` | 已实现 | `keywords.md` |
-| AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | `plan/roadmap.md` P8 |
+| 预处理语言：宏、条件、包含、上下文栈 | 已实现 | [`keywords.md`](keywords.md)、[`macro-system.md`](macro-system.md) |
+| 词法分析与 DFA 文档化 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
+| 指令表驱动的编码（853 助记符 / 1462 形式） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md) |
+| AVX-512F 主体、掩码、元组类型 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
+| ELF64 目标文件输出 | 已实现 | [`design-object-files.md`](design-object-files.md) |
+| COFF（win64）目标文件输出 | 已实现 | [`design-object-files.md`](design-object-files.md) §7 |
+| 统一配置系统与 `--show-config` | 已实现 | [`keywords.md`](keywords.md) |
+| AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | [`plan/roadmap.md`](plan/roadmap.md) P8 |
 
 ## 3. 不做什么（Non-goals）
 
@@ -41,7 +41,7 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 2. **不做链接器与加载器。** 只产出目标文件（ELF64），可执行文件交给系统链接器。
 3. **不做反汇编器。** 编码可逆性不是本项目要解决的问题。
 4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的
-   解释执行由 ADR-0112 单独授权，范围见 `design-execution-engine.md`。
+   解释执行由 ADR-0112 单独授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
 5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。
 6. **不引入第三方运行时依赖。** 见 INV-05。
 
@@ -51,10 +51,10 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 2. 简单优先于不必要的抽象。
 3. 明确的行为优先于隐式行为。
 4. 特性之间保持一致：同一概念在不同助记符下行为一致。
-5. 跨平台实现优先；平台差异必须显式隔离（见 `05-high-level-design.md` §7）。
+5. 跨平台实现优先；平台差异必须显式隔离（见 [`05-high-level-design.md`](05-high-level-design.md) §7）。
 6. 未经验证不得声称完成。
 
-原则 1–3 在 `AGENTS.md` §8 的禁止项中有对应条款；宪章在此重申，是因为它们约束的是
+原则 1–3 在 [`AGENTS.md`](../AGENTS.md) §8 的禁止项中有对应条款；宪章在此重申，是因为它们约束的是
 **取舍**（要不要为兼容性牺牲正确性），而不只是编码风格。
 
 ## 5. 不变量
@@ -64,14 +64,14 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 
 | 编号 | 不变量 | 由什么保证 |
 | --- | --- | --- |
-| INV-01 | 规范、实现、测试三者对同一行为的描述一致 | `syntax-v0.1.md` §9 覆盖表 + CTest + `check_doc_cpu_names` |
-| INV-02 | 生成物不得手改，只能重新生成 | `00-index.md` §1.4 + 各 `--check` 脚本 |
-| INV-03 | 指令行为由数据表驱动，不硬编码在 C 代码里 | `design-insn-tables.md` 三层边界 + ADR-0001 |
+| INV-01 | 规范、实现、测试三者对同一行为的描述一致 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 覆盖表 + CTest + `check_doc_cpu_names` |
+| INV-02 | 生成物不得手改，只能重新生成 | [`00-index.md`](00-index.md) §1.4 + 各 `--check` 脚本 |
+| INV-03 | 指令行为由数据表驱动，不硬编码在 C 代码里 | [`design-insn-tables.md`](design-insn-tables.md) 三层边界 + ADR-0001 |
 | INV-04 | 形式匹配按行序首匹配，行序属于语义 | ADR-0002 + Golden 用例 |
-| INV-05 | 构建只依赖 C11 标准库与 CMake；工具脚本只依赖 Python 3 标准库 | 依赖清单审查（`04-tech-selection.md`） |
-| INV-06 | 每条诊断必须带源位置（文件、行、列） | `testing.md` 的诊断契约 + Golden |
-| INV-07 | CLI 的选项名、stdout/stderr 分流与退出码属于公开契约 | `keywords.md` + CLI Golden |
-| INV-08 | 同一份源码在 Windows / Linux / macOS 产出相同字节 | 跨平台测试 + `05-high-level-design.md` §7 |
+| INV-05 | 构建只依赖 C11 标准库与 CMake；工具脚本只依赖 Python 3 标准库 | 依赖清单审查（[`04-tech-selection.md`](04-tech-selection.md)） |
+| INV-06 | 每条诊断必须带源位置（文件、行、列） | [`testing.md`](testing.md) 的诊断契约 + Golden |
+| INV-07 | CLI 的选项名、stdout/stderr 分流与退出码属于公开契约 | [`keywords.md`](keywords.md) + CLI Golden |
+| INV-08 | 同一份源码在 Windows / Linux / macOS 产出相同字节 | 跨平台测试 + [`05-high-level-design.md`](05-high-level-design.md) §7 |
 
 ## 6. 成功指标
 
@@ -83,7 +83,7 @@ Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与�
 | 生成物幂等 | 重新生成后零 diff | `git status --short` |
 | 指令覆盖 | 853 助记符 / 1462 形式 | `tools/insns.dat` 统计 |
 
-数字只在 `development-status.md` 维护，本表写基线，不追着改。
+数字只在 [`development-status.md`](development-status.md) 维护，本表写基线，不追着改。
 
 ## 7. 安全与隐私边界
 
@@ -105,7 +105,7 @@ fuzz 目标、无压力基线），属已知缺口。
 
 ## 8. 与其它文档的关系
 
-- 范围变化 → 改本文件 §2/§3，并在 `plan/roadmap.md` 调整任务组。
+- 范围变化 → 改本文件 §2/§3，并在 [`plan/roadmap.md`](plan/roadmap.md) 调整任务组。
 - 不变量变化 → 必须先有 `Accepted` ADR，再改本表。
-- 具体规则与验证命令 → `AGENTS.md`。
-- 术语 → `02-glossary.md`；选型理由 → `04-tech-selection.md` 与 `adr/`。
+- 具体规则与验证命令 → [`AGENTS.md`](../AGENTS.md)。
+- 术语 → [`02-glossary.md`](02-glossary.md)；选型理由 → [`04-tech-selection.md`](04-tech-selection.md) 与 `adr/`。
