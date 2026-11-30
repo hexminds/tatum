@@ -825,6 +825,33 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F5 76 08 2A 00", "vcvtsi2sh xmm0, xmm1, dword [rax]", false},
         {64, "62 F5 76 08 7B C0", "vcvtusi2sh xmm0, xmm1, eax", false},
         {64, "62 F5 F6 18 7B C0", "vcvtusi2sh xmm0{rn-sae}, xmm1, rax", false},
+    /* TC-193 / ADR-0136：AVX10.1/10.2 FP16/FP8 转换（26 助记符代表） */
+        {64, "62 F2 75 48 67 C2", "vcvt2ps2phx zmm0, zmm1, zmm2", false},
+        {64, "62 F5 7F 48 1E C1", "vcvthf82ph zmm0, ymm1", false},
+        {64, "62 F5 7E 48 18 C1", "vcvtph2hf8 ymm0, zmm1", false},
+        {64, "62 F5 7E 48 1B C1", "vcvtph2hf8s ymm0, zmm1", false},
+        {64, "62 F2 7E 48 74 C1", "vcvtph2bf8 ymm0, zmm1", false},
+        {64, "62 F5 7E 48 74 C1", "vcvtph2bf8s ymm0, zmm1", false},
+        {64, "62 F5 77 48 18 C2", "vcvt2ph2hf8 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 77 48 1B C2", "vcvt2ph2hf8s zmm0, zmm1, zmm2", false},
+        {64, "62 F2 77 48 74 C2", "vcvt2ph2bf8 zmm0, zmm1, zmm2", false},
+        {64, "62 F5 77 48 74 C2", "vcvt2ph2bf8s zmm0, zmm1, zmm2", false},
+        {64, "62 F5 74 48 18 C2", "vcvtbiasph2hf8 ymm0, zmm1, zmm2", false},
+        {64, "62 F5 74 48 1B C2", "vcvtbiasph2hf8s ymm0, zmm1, zmm2", false},
+        {64, "62 F2 74 48 74 C2", "vcvtbiasph2bf8 ymm0, zmm1, zmm2", false},
+        {64, "62 F5 74 48 74 C2", "vcvtbiasph2bf8s ymm0, zmm1, zmm2", false},
+        {64, "62 F5 7C 18 69 C1", "vcvtph2ibs zmm0{rn-sae}, zmm1", false},
+        {64, "62 F5 7C 18 6B C1", "vcvtph2iubs zmm0{rn-sae}, zmm1", false},
+        {64, "62 F5 7C 18 68 C1", "vcvttph2ibs zmm0{sae}, zmm1", false},
+        {64, "62 F5 7C 18 6A C1", "vcvttph2iubs zmm0{sae}, zmm1", false},
+        {64, "62 F5 7D 18 69 C1", "vcvtps2ibs zmm0{rn-sae}, zmm1", false},
+        {64, "62 F5 7D 18 6B C1", "vcvtps2iubs zmm0{rn-sae}, zmm1", false},
+        {64, "62 F5 7D 18 68 C1", "vcvttps2ibs zmm0{sae}, zmm1", false},
+        {64, "62 F5 7D 18 6A C1", "vcvttps2iubs zmm0{sae}, zmm1", false},
+        {64, "62 F5 7F 48 69 C1", "vcvtbf162ibs zmm0, zmm1", false},
+        {64, "62 F5 7F 48 6B C1", "vcvtbf162iubs zmm0, zmm1", false},
+        {64, "62 F5 7F 48 68 C1", "vcvttbf162ibs zmm0, zmm1", false},
+        {64, "62 F5 7F 48 6A C1", "vcvttbf162iubs zmm0, zmm1", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1145,6 +1172,35 @@ static const RtCase RT_CASES[] = {
      "vcvttsh2usi rax{sae}, xmm1\n"
      "vcvtsi2sh xmm0{rn-sae}, xmm1, eax\n"
      "vcvtusi2sh xmm0{rn-sae}, xmm1, rax\n"},
+    /* TC-193 / ADR-0136：26 个助记符整段往返。 */
+    {64,
+     "vcvt2ps2phx zmm0, zmm1, zmm2\n"
+     "vcvthf82ph zmm0, ymm1\n"
+     "vcvtph2hf8 ymm0, zmm1\n"
+     "vcvtph2hf8s ymm0, zmm1\n"
+     "vcvtph2bf8 ymm0, zmm1\n"
+     "vcvtph2bf8s ymm0, zmm1\n"
+     "vcvt2ph2hf8 zmm0, zmm1, zmm2\n"
+     "vcvt2ph2hf8s zmm0, zmm1, zmm2\n"
+     "vcvt2ph2bf8 zmm0, zmm1, zmm2\n"
+     "vcvt2ph2bf8s zmm0, zmm1, zmm2\n"
+     "vcvtbiasph2hf8 ymm0, zmm1, zmm2\n"
+     "vcvtbiasph2hf8s ymm0, zmm1, zmm2\n"
+     "vcvtbiasph2bf8 ymm0, zmm1, zmm2\n"
+     "vcvtbiasph2bf8s ymm0, zmm1, zmm2\n"
+     "vcvtph2ibs zmm0{rn-sae}, zmm1\n"
+     "vcvtph2iubs zmm0{rn-sae}, zmm1\n"
+     "vcvttph2ibs zmm0{sae}, zmm1\n"
+     "vcvttph2iubs zmm0{sae}, zmm1\n"
+     "vcvtps2ibs zmm0{rn-sae}, zmm1\n"
+     "vcvtps2iubs zmm0{rn-sae}, zmm1\n"
+     "vcvttps2ibs zmm0{sae}, zmm1\n"
+     "vcvttps2iubs zmm0{sae}, zmm1\n"
+     "vcvtbf162ibs zmm0, zmm1\n"
+     "vcvtbf162iubs zmm0, zmm1\n"
+     "vcvttbf162ibs zmm0, zmm1\n"
+     "vcvttbf162iubs zmm0, zmm1\n"
+},
 };
 
 /* 单条：解码文本 + 往返。 */

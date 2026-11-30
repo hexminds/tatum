@@ -1142,3 +1142,29 @@ vcvttsh2si           - r
 vcvttsh2usi          - r
 vcvtsi2sh            - - r
 vcvtusi2sh           - - r
+vcvt2ps2phx - - r
+vcvthf82ph - r
+vcvtph2hf8 - r
+vcvtph2hf8s - r
+vcvtph2bf8 - r
+vcvtph2bf8s - r
+vcvt2ph2hf8 - - r
+vcvt2ph2hf8s - - r
+vcvt2ph2bf8 - - r
+vcvt2ph2bf8s - - r
+vcvtbiasph2hf8 - - r
+vcvtbiasph2hf8s - - r
+vcvtbiasph2bf8 - - r
+vcvtbiasph2bf8s - - r
+vcvtph2ibs - r
+vcvtph2iubs - r
+vcvttph2ibs - r
+vcvttph2iubs - r
+vcvtps2ibs - r
+vcvtps2iubs - r
+vcvttps2ibs - r
+vcvttps2iubs - r
+vcvtbf162ibs - r
+vcvtbf162iubs - r
+vcvttbf162ibs - r
+vcvttbf162iubs - r

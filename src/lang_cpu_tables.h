@@ -138,6 +138,8 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_ENQCMD cpu_feat_bit(68)
 #define CPU_FEAT_AVX512FP16 cpu_feat_bit(69)
 #define CPU_FEAT_AVX512BF16 cpu_feat_bit(70)
+#define CPU_FEAT_AVX101 cpu_feat_bit(71)
+#define CPU_FEAT_AVX102 cpu_feat_bit(72)
 
 typedef struct {
     const char *name;
@@ -311,6 +313,8 @@ static const CpuDef ISA_DEFS[] = {
     {"enqcmd", {{0x0000000000000000ull, 0x0000000000000010ull}}, 64},
     {"avx512fp16", {{0x0000041007FFFE3Full, 0x0000000000000020ull}}, 64},
     {"avx512bf16", {{0x0000040007FFFE3Full, 0x0000000000000040ull}}, 64},
+    {"avx10-1", {{0x0000044007FFFE3Full, 0x0000000000000080ull}}, 64},
+    {"avx10-2", {{0x0000044007FFFE3Full, 0x0000000000000180ull}}, 64},
 };
 
 typedef struct {
@@ -683,6 +687,8 @@ static const char *const CPU_FEAT_NAMES[] = {
     "ENQCMD",
     "AVX-512FP16",
     "AVX-512BF16",
+    "AVX10.1",
+    "AVX10.2",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

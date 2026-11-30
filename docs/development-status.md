@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.90
+version: 2.91
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -100,8 +100,9 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 现状要点（计划依据）
 
-- `tools/cpus.dat` 的 `[isa]` 现 **71 个键**（`vaes` 是唯一带两个父级的键：
-  `avx,aes`）。能力掩码已由 TC-173 / ADR-0125 扩容为 **128 位**（两个
+- `tools/cpus.dat` 的 `[isa]` 现 **73 个键**（`vaes` 与 `avx10-1` 各带两个
+  父级：`avx,aes` 与 `avx512f,avx512vl`；`avx10-2` 以 `avx10-1` 为父）。
+  能力掩码已由 TC-173 / ADR-0125 扩容为 **128 位**（两个
   64 位字，上限 128 键），可继续在末尾追加；`rdpid`/`cldemote`/`movdir`/
   `ptwrite`/`uintr`/`waitpkg`/`lkgs` 由 TC-172 的 13 条系统行占用，
   `enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`）由 TC-174 新增并占用 6 条
@@ -516,6 +517,22 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+163. **2026-11-30 P20 第十六批：AVX10.1/10.2 FP16/FP8 转换（TC-193 / ADR-0136）**：
+     用户确认「按全量开工」。补 26 个助记符 / 78 个形式：
+     `vcvt2ps2phx`（AVX10.1 双源 PS→PH）；AVX10.2 的 13 个 FP8 转换
+     （`vcvthf82ph`、`vcvtph2hf8(s)`、`vcvtph2bf8(s)`、`vcvt2ph2hf8(s)`、
+     `vcvt2ph2bf8(s)`、`vcvtbiasph2hf8(s)`、`vcvtbiasph2bf8(s)`）与
+     12 个饱和整数转换（`vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、
+     `vcvt[tt]bf162ibs/iubs`）。新增版本化能力键 `avx10-1`（父
+     `avx512f,avx512vl`）与 `avx10-2`（父 `avx10-1`），`[isa]`
+     71→**73**；FP8 只收掩码，饱和转换仅 L2 寄存器行带 `ER`/`SAE`
+     （BF16 无）；`vcvthf82ph` 元组取 T8/T16/T32，其余 T16/T32/T64。
+     指令表 1381→**1407** 助记符 / 2823→**2901** 形式，类型词 87 不变；
+     `nasm_syntax_matrix` 672→**708**（688 条 NASM 通过、684 条
+     `same`、不符 0）；`test_lang_asm` 10370→**10688**、
+     `test_lang_disasm` 4191→**4429**；审计两侧成功 1065→**1082**、
+     候选 213→**196**、未定 599。iced-x86 1.22 无法解码本批字节，
+     逐字节判据为 NASM 3.02 + SDM 字段表。
 162. **2026-11-30 P20 第十五批：AVX512-FP16 标量转换（TC-192 / ADR-0135）**：
      用户经选项卡片确认「全部 10 个」范围。补 10 个助记符 / 20 个形式：
      四个浮点互转 `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/`vcvtsd2sh` 为
@@ -3610,12 +3627,12 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 下一步（建议顺序）
 
-1. **P20 下一批（2026-11-30 之后）**：FP16 向量转换、FMA 与标量转换已由
-   TC-190/TC-191/TC-192 落地，下一步评估 **BF16 转换 / AVX-NE-CONVERT**
-   （需 iced-x86 覆盖）与 **AVX10.2 专用项**（`vcomx*`/`vreducebf16`/
-   `vrndscalebf16`/饱和转换；iced 1.22 解码为 bad，需升级或改用
-   NASM+SDM 判据）。审计剩余候选 **213** 条，「未定」599 条
-   （模板未覆盖的形态）。
+1. **P20 下一批（2026-11-30 之后）**：FP16 向量转换、FMA、标量转换与
+   AVX10.1/10.2 FP8/饱和转换已由 TC-190～TC-193 落地，下一步评估
+   **BF16 转换 / AVX-NE-CONVERT**（需 iced-x86 覆盖）与 **AVX10.2
+   非转换专用项**（`vcomx*`/`vreducebf16`/`vrndscalebf16` 等；iced
+   1.22 解码为 bad，需升级或改用 NASM+SDM 判据）。审计剩余候选
+   **196** 条，「未定」599 条（模板未覆盖的形态）。
 2. **指令集侧已无已知的与 NASM 等长的缺口**（ADR-0025 收口）：短形式
    择优与「立即数宽度择优」（含 ADR-0020 §7 回滚的 `push imm32`）由
    TC-026 一并做完——`bits 32`/`bits 64` 的 `add al, 1`（`04 01`）、
@@ -3773,7 +3790,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 3515 行（含注释）；2823 个形式、1381 个助记符 |
+| `insns.dat` 数据行 | 3596 行（含注释）；2901 个形式、1407 个助记符 |
 | 操作数类型词 | 87 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
 | CTest 用例 | **284**（Debug/Release 均 284/284；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册、TC-149 后 2 万轮实测全绿，不计入此数；单元测试 21 个（新增 `test_exec`，**164** checks）+ Python 黑盒 **652** 条与 `tatum-dbg` **70** 条 + 对拍/检查脚本） |
@@ -3784,12 +3801,12 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | 预处理读入基准 | `tools/bench/preproc_read.py`（**不入 CTest**，Release 7 轮中位）：71 文件真实语料相对 `N=0`（1.542 s）为 −1.2%…+1.1%；合成 2 万短行 −6%、单行 10 KB +6.8% 以内。没有普遍提速证据，默认仍为按行读入；报告见 `comparison/preproc-read-buffer-2026-11.md` |
 | 词法诊断双扫基准 | `ADR-0097 §7`（**不入 CTest**）：带标记 vs 无标记的**上界**，Release 7 轮中位，`--dump-tokens` +12.7%/+35.8%/+83.1%（N=2000/10000/40000），完整 lang 装配 +1.9%/+25.8%/+58.9%。`ADR-0097 §7.1` 隔离复测（同一输入、只开关早表，A/B/B/A 交替 7 轮中位）：`--dump-tokens` +2.0%/+8.8%/+12.6%/+15.0%/+14.2%，完整 lang +5.1%/+8.9%/+9.7%/+16.7%/+20.1%（N=2000/10000/20000/40000/80000）；真实语料最大 `.pp`（1148 标记）为 +5.8%。真实增量在 N≈20000 处跨 10% 线，现有语料未跨线。`ADR-0097 §7.2` 增量建表取证（三个临时原型均还原）：骨架文本 / 逐行调词法器 / 词法器内跳行都未把增量稳定压到 10% 以下（N=80000 仍 +17.2%/+27.7%/+17.9%），且引入第二份「哪些行是 `%line`」判据，与 §3 否决路径冲突。**决定暂不立增量建表卡**；将来若万行级带标记输入成常规负载，优先重审诊断队列方案 |
 | 反汇编成本分解 | 单形态 1 MiB/2 MiB、Release 实测（TC-089/090，`design-disassembler.md` §8.5–§8.6）：循环外恒 73–92 周期；组扩展桶（8 个不同 `def`）改前有 4508–7224 周期落在 `def_of_form()` 的**线性扫描**（3038–4986 步，**1.43–1.54 周期/步**），单 `def` 桶 0 步 / 87 周期；**改后组扩展族 122–185 万条/秒，与单 `def` 形态同档**（前 29–42 万，4–6 倍差距消失） |
-| `test_lang_asm` 检查项 | **10370**（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
+| `test_lang_asm` 检查项 | **10688**（含 16 位正反例、8086 短编码与 moffs 的符号偏移、段超越/远指针/近间接、`push`/`pop` 裸内存、描述符类指令的宽度前缀、`cpu 8086`/`286`/`386` 三段能力门控、长条件分支展开、标签名的寄存器/宽度词拒绝、`FIXED.n64` 的 64 位拒绝、`fs`/`gs` 段寄存器与寄存器级 CPU 层级、`8C`/`8E` 的操作数宽度语义、`enter` 的双立即数形式与 80186 门控、32 位操作数的 `0x66` 前缀与 `N64` 守卫、386 新增指令的四组助记符与 `cl` 尾操作数、`pushf` 族的三档宽度、CR/DR/TR 的双向传送与无 `66`/无 REX.W 口径、32 位地址的 `0x67`
   前缀与 SIB/esp 位次校正、`bits 32` 的三个默认值与 `68 id`、jcxz 一族的地址尺寸、`les`/`lds` 的 32 位形式与 BUG-021 回归、`bits 32` 的 `moffs`/远指针 `seg:off32`/远间接的三种宽度与显式覆盖、短形式的三个模式与 `ibs` 的符号扩展值域、`push imm` 的 `iz` 模式宽度、`lar`/`lsl`/`arpl` 的三模式与源恒 r/m16、`invlpg` 的 386 门控、远指针的符号求值与段侧拒绝、清单的符号表/交叉引用/结构与边界、寄存器名索引的排列与有序性、`xchg` 的三档短形式、`les`/`lds` 的显式宽度、清单 `seg:off`、`mov rax, imm64` 的 `B8 io` 与 32→64 立即数的往返拒绝、`$arith`/`test` 的 64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 超越与其余段超越的拒绝、多字节字符常量与各宽度字符串、`mov r64, imm32` 的零扩展短形式与 `idz` 的值域/符号让位、无基址 `[reg*s]` 的四档改写与 `rsp`/`r12`/有基址三处边界、局部引用合并的四种用法、逐语句地址/字节收集 `LangAsmSpans` 与 flat binary 切片一致且不改变产物字节、SSE 谓词比较别名三模式与负例、SSE/VEX 近似倒数族的三模式与负例、谓词别名全族（含省略中位与 `eq_oq` 排除）、`pcmpgtq` 全族（SSE4.2 两操作数与 VEX 三操作数，含 MMX 形态与 CPU 门控负例）、内存缺显式尺寸的诊断优先级（与 VEX 形态口径一致）、AVX-512 整数补口五族的寄存器/`disp8×N`/广播/掩码逐字节用例与 `avx512bitalg`/`avx512vnni` 门控负例、FP16 标量转换的 20 个形式与 ER/SAE、NM、W 位正反例） |
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
-| `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` **4191**（含 5 例主题行与纯文本行一致性、操作数即地址的 `adsz` 选行与往返、AVX-512 整数补口的 `T1/T2` 位移缩放与广播渲染往返、浮点补口的通道 L1/L2 载体与标量元素压缩往返、VEX 修约与 EVEX 无符号转换的 `imm8`/`T4`/`T8` 渲染与 ER/SAE 往返、EVEX map 5/6 的 FP16/BF16 三宽度与 `m16bcst` 的 T2 位移往返、FP16 向量转换的 132 个形式与 FMA 的 48 个形式往返、FP16 标量转换的 20 个形式与 W0/W1 渲染往返）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 256（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示、队列饱和的整行丢弃与顺序不变量）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
+| `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` **4429**（含 5 例主题行与纯文本行一致性、操作数即地址的 `adsz` 选行与往返、AVX-512 整数补口的 `T1/T2` 位移缩放与广播渲染往返、浮点补口的通道 L1/L2 载体与标量元素压缩往返、VEX 修约与 EVEX 无符号转换的 `imm8`/`T4`/`T8` 渲染与 ER/SAE 往返、EVEX map 5/6 的 FP16/BF16 三宽度与 `m16bcst` 的 T2 位移往返、FP16 向量转换的 132 个形式与 FMA 的 48 个形式往返、FP16 标量转换的 20 个形式与 W0/W1 渲染往返）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 256（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示、队列饱和的整行丢弃与顺序不变量）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | **202** 份（`check_docs.py` 实测）；**3940** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **135** 条（另有 1 份模板） |
+| 受控文档 | **203** 份（`check_docs.py` 实测）；**3953** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **136** 条（另有 1 份模板） |
 | 诊断错误码 | **499** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **853/853（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），111 条全部在 `07-traceability.md` 有行（`check_docs` 已覆盖三位数编号） |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

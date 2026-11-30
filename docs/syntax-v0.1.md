@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.23
+version: 1.24
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -834,6 +834,8 @@ dq 0x1234
     `enqcmd`（ENQCMD/ENQCMDS，`CPUID.(EAX=7,ECX=0):ECX[29]`）、
     `avx512fp16`（AVX-512 FP16，`CPUID.(EAX=7,ECX=0):EDX[23]`）、
     `avx512bf16`（AVX-512 BF16，`CPUID.(EAX=7,ECX=1):EAX[5]`）、
+    `avx10-1`（AVX10.1，`CPUID.(EAX=24H,ECX=0):EBX[7:0] ≥ 1`）、
+    `avx10-2`（AVX10.2，版本 ≥ 2；父级包含 `avx10-1`）、
     `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
@@ -841,11 +843,13 @@ dq 0x1234
     立即数、立即数移位与三操作数乘法等），`i286` 与更高的键通过
     `parent` 链**包含**它——`cpu 286` 能编这些指令，`cpu 8086` 不能；
     具体清单与诊断见 9.7。
-  - `vaes`（VAES）是**唯一有两个父级**的键（`avx` 与 `aes`）：硬件上
-    VAES 蕴含 AVX 与 AES-NI，故 `cpu vaes` 同时点亮三位——既编得出
-    VAES 的三操作数指令，也编得出传统的六条 AES-NI；反之 `cpu aes`
-    或 `cpu avx` 都编不出 VAES 指令。需要 AVX-512 的 512 位 VAES
-    形式时用型号名（`icelake`、`zen4` 等）。
+  - `vaes`（VAES）与 `avx10-1` 是仅有的两个**有两个父级**的键：
+    VAES 硬件上蕴含 AVX 与 AES-NI，故 `cpu vaes` 同时点亮三位；
+    `avx10-1` 在 128/256 位提供 AVX-512 指令集，父级取
+    `avx512f,avx512vl`，`avx10-2` 再以 `avx10-1` 为父。键 id 用
+    `-`，`cpu` 行写 `avx10.1`/`avx10.2` 与 `avx10-1`/`avx10-2`
+    等价（比较忽略 `.`/`-`/`_`）。AVX10 的 512 位支持在硬件上是
+    可选项，本实现按「有键即可用 512 位」近似处理。
   - x86-64 基线：`x86-64`、`x64`、`generic64`、`baseline`（包含
     SSE2）。
   - CPU 型号：`[cpu]` 表共 62 条条目，含 59 个实际型号与上列 3 个
@@ -2456,6 +2460,17 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   （bit2 表示改用 MXCSR），不是 `{rn-sae}` 装饰符，越界立即数按 imm8
   原样收。注意本实现**没有 oword/yword 尺寸前缀**：128/256 位内存
   操作数直接写 `[rax]`，宽度由命中的形式决定。
+  AVX10.1/10.2 转换已补（ADR-0136）：`vcvt2ps2phx`（AVX10.1，双源
+  PS→PH）与 AVX10.2 的 FP8 转换（`vcvthf82ph`、`vcvtph2hf8(s)`、
+  `vcvtph2bf8(s)`、`vcvt2ph2hf8(s)`、`vcvt2ph2bf8(s)`、
+  `vcvtbiasph2hf8(s)`、`vcvtbiasph2bf8(s)`）及饱和整数转换
+  （`vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、
+  `vcvt[tt]bf162ibs/iubs`），共 26 个助记符 / 78 个形式。要点：
+  FP8 与 `vcvt2ps2phx` 只允许掩码；饱和转换仅 512 位寄存器形式的
+  非截断 `vcvt*` 收 `{rn-sae}`、截断 `vcvtt*` 收 `{sae}`，BF16
+  饱和转换两者都不收；内存源带装饰符照旧拒绝。FP8 收窄/加宽的
+  内存宽度由形式决定，写 `[rax]` 即可。`iced-x86` 1.22 尚不能解码
+  这批字节，逐字节判据是 NASM 3.02 与 SDM 字段表。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

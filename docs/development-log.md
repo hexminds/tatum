@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.272
+version: 0.273
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10837,3 +10837,35 @@ Debug/Release CTest 各 284/284。
 `development-status.md` 2.89→2.90、`development-log.md` 0.271→0.272、
 审计报告 0.2→0.3。`syntax-v0.1.md` 未改（本批不新增语法、扩展键或
 类型词）。
+## 2026-11-30 P20 第十六批：AVX10.1/10.2 FP16/FP8 转换（TC-193 / ADR-0136）
+
+- **修改内容**：补 26 个助记符 / 78 个形式——`vcvt2ps2phx`
+  （AVX10.1 双源 PS→PH）；AVX10.2 的 FP8 转换 `vcvthf82ph`、
+  `vcvtph2hf8(s)`、`vcvtph2bf8(s)`、`vcvt2ph2hf8(s)`、
+  `vcvt2ph2bf8(s)`、`vcvtbiasph2hf8(s)`、`vcvtbiasph2bf8(s)`；
+  饱和整数转换 `vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、
+  `vcvt[tt]bf162ibs/iubs`。
+- **新增能力键**：`avx10-1`（父 `avx512f,avx512vl`）与 `avx10-2`
+  （父 `avx10-1`），`[isa]` 71→73；用户在 `cpu` 行写
+  `avx10.1`/`avx10.2` 等价。`vaes` 不再是唯一双父级键，文档同步。
+- **编码要点**：规范化到 NASM 实测后，`vcvthf82ph` 是
+  `F2.M5:1E`，`vcvtph2hf8(s)` 是 `F3.M5:18/1B`，`vcvtph2bf8` 是
+  `F3.0F38:74`、`bf8s` 是 `F3.M5:74`，`vcvt2ph2*` 同前缀加 `NDS`，
+  `bias*` 用 `NP` 加 `NDS`，BF16 饱和转换是 `F2.M5`。FP8 转换只
+  收掩码；饱和转换仅 L2 寄存器行带 `ER`（非截断）或 `SAE`
+  （截断），BF16 两者都不收；`vcvthf82ph` 元组 T8/T16/T32，其余
+  T16/T32/T64；无新增类型词、BC 标记或诊断码。
+- **验证限制**：`iced-x86` 1.22 把本批全部字节解为 `(bad)`，
+  逐字节以 NASM 3.02 + SDM 字段表为准；这一限制已写入 ADR-0136、
+  任务卡与 `syntax-v0.1.md`。
+
+验证：红阶段 `test_lang_asm` 162 失败、`test_lang_disasm` 27 失败；
+绿阶段 10688 / 4429 全绿；`nasm_syntax_matrix` 708 条（688 条
+NASM 通过、684 条 `same`、0 条不符）；`check_insn_tables.py` 2901
+形式 / 1407 助记符 / 73 键；审计两侧成功 1082、候选 196、未定
+599（`--check` 复现）；Debug/Release 重建零 warning、CTest 全绿。
+
+版本变化：`ADR-0136` 0.2、`adr/README.md` 1.58→1.59、
+`syntax-v0.1.md` 1.23→1.24、`design-insn-tables.md` 0.67→0.68、
+`plan/roadmap.md` 0.121→0.122、`development-status.md` 2.90→2.91、
+`development-log.md` 0.272→0.273、审计报告 0.3→0.4。

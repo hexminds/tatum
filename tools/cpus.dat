@@ -118,6 +118,8 @@ avx512vnni    AVX-512VNNI     avx512f     ortho   64
 enqcmd        ENQCMD      -           ortho   32
 avx512fp16    AVX-512FP16     avx512bw    ortho   64
 avx512bf16    AVX-512BF16     avx512f     ortho   64
+avx10-1       AVX10.1         avx512f,avx512vl ortho 64
+avx10-2       AVX10.2         avx10-1     ortho   64
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
