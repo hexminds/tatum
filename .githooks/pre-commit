@@ -5,7 +5,7 @@
 # 启用方式（每个克隆执行一次）：
 #   git config core.hooksPath .githooks
 #
-# 绕过属违规：钩子红了应当修内容，不得用 --no-verify（AGENTS.md 红线第 5 条）。
+# 绕过属违规：钩子红了应当修内容，不得用 --no-verify（AGENTS.md §8）。
 
 set -u
 
@@ -16,14 +16,19 @@ unset PYTHONPATH https_proxy http_proxy
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" || exit 1
 
 PY=""
-for candidate in python3 python py; do
-    if command -v "$candidate" >/dev/null 2>&1; then
+for candidate in python python3 py; do
+    if ! command -v "$candidate" >/dev/null 2>&1; then
+        continue
+    fi
+    # command -v 只证明存在；Windows 的 python3.exe 可能是应用执行别名，
+    # 非交互调用会静默失败。逐个试跑再采用，避免三门禁一起误红。
+    if "$candidate" -c 'import sys' >/dev/null 2>&1; then
         PY="$candidate"
         break
     fi
 done
 if [ -z "$PY" ]; then
-    echo "pre-commit: 未找到 python，跳过文档门禁（请手动执行 DoD §3 的命令）" >&2
+    echo "pre-commit: 未找到可用的 python，跳过文档门禁（请手动执行 DoD §3 的命令）" >&2
     exit 0
 fi
 
@@ -33,9 +38,14 @@ run_check() {
     label="$1"
     shift
     out=$("$PY" "$@" 2>&1)
-    if [ $? -ne 0 ]; then
-        echo "✗ $label" >&2
-        echo "$out" >&2
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "✗ $label（解释器：$PY，exit $status）" >&2
+        if [ -n "$out" ]; then
+            echo "$out" >&2
+        else
+            echo "（脚本无输出；路径：$(command -v "$PY")）" >&2
+        fi
         fail=1
     else
         echo "✓ $label"

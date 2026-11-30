@@ -1294,3 +1294,17 @@
      起来」。
   3. 这类修复应单独成提交并附最小复现，不应与业务/文档改动混在同一
      提交里。
+
+## BUG-034 修复补记（2026-11-30T12:32:43+08:00）
+
+- **修复**：`.githooks/pre-commit` 的解释器选择改为 `python` → `python3`
+  → `py`，并对每个候选执行 `-c 'import sys'` 验证可用后才采用；
+  `run_check()` 失败时附带解释器名与退出码，输出为空时打印解释器路径。
+  检查内容与退出码语义未变，未用 `--no-verify`。
+- **验证**：在 Git sh（`C:\Program Files\Git\bin\sh.exe`）中逐个探测：
+  `python` → Python 3.15（可用）、`python3` → WindowsApps 别名（失败）、
+  `py` → 可用。直接执行更新后的钩子得到 `✓ check_docs` /
+  `✓ gen_test_docs --check` / `✓ doc_version --check`，rc=0，未使用
+  临时 shim。
+- **备注**：用户在 pwsh 中直接运行 `python`（非全路径）正常，与此一致；
+  问题只在旧钩子优先选中了 `python3` 别名。
