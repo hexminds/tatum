@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.71
+version: 2.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,13 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+145. **2026-11-30 文档：角色模型、流程术语与新人上手（TC-175 / ADR-0128）**：
+     用户要求按审计建议全面落实。新增 `roles.md`（`OWNER`/`A`/`ARCH`/`D`/`T`/
+     `REV`/`SEC`/`DOC`/`REL`/`CONTRIB`，含职责、阅读路径与决策权）与
+     `guide-onboarding.md`（开发/测试/架构评审三线、L0/L1 练习、禁区）；
+     `02-glossary.md` §5 收 17 个流程术语；`00-index.md` §2 补齐新贡献者、
+     架构、文档、发布路径；文档中心导航与 README 增加入口。不改语言行为、
+     API/CLI、生成物与验证矩阵；文档门禁与站点构建见交接记录。
 144. **2026-11-30 P20 第八批：操作数即地址的三条指令（TC-174 / ADR-0126）**：
      用户经选项卡片选定本族。补 `umonitor`（r16/r32/r64）、
      `movdir64b`/`enqcmd`/`enqcmds`（各 r16/r32/r64 + `m512`）共 12 行；
@@ -3605,7 +3612,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` **1969**（含 5 例主题行与纯文本行一致性、操作数即地址的 `adsz` 选行与往返）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 256（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示、队列饱和的整行丢弃与顺序不变量）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | **185** 份（`check_docs.py` 实测）；**3730** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **126** 条（另有 1 份模板） |
+| 受控文档 | **189** 份（`check_docs.py` 实测）；**3746** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **128** 条（另有 1 份模板） |
 | 诊断错误码 | **499** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **853/853（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

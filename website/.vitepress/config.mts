@@ -129,6 +129,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
+      { text: '新人上手', link: '/guide-onboarding' },
       { text: '用户手册', link: '/guide-user-manual' },
       { text: '语言规范', link: '/syntax-v0.1' },
       { text: '架构', link: '/05-high-level-design' },
@@ -165,6 +166,7 @@ export default defineConfig({
           text: '概览与章程',
           items: docItems('', [
             '00-index.md',
+            'roles.md',
             '01-charter.md',
             '02-glossary.md',
             '03-requirements.md',
@@ -194,7 +196,7 @@ export default defineConfig({
         },
         {
           text: '指南',
-          items: docItems('', ['guide-user-manual.md', 'guide-add-instruction.md', 'c-coding-style.md'])
+          items: docItems('', ['guide-onboarding.md', 'guide-user-manual.md', 'guide-add-instruction.md', 'c-coding-style.md'])
         },
         {
           text: '质量与运维',

@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -23,7 +23,11 @@ source_of_truth: true
 
 ## 1. 文档地图
 
-读者缩写：**A** = AI Agent；**D** = 开发者；**T** = 测试人员。
+读者/贡献者角色缩写：**OWNER** = 项目负责人；**A** = AI Agent；
+**ARCH** = 架构设计师；**D** = 开发者；**T** = 测试人员；**REV** =
+评审者；**SEC** = 安全评审者；**DOC** = 文档维护者；**REL** = 发布 /
+维护负责人；**CONTRIB** = 新贡献者。职责、决策权与阅读路径见
+[`roles.md`](./roles.md)；外部用户角色见 [`03-requirements.md`](./03-requirements.md) §3。
 
 ### 1.1 基线编号（00–09）
 
@@ -54,8 +58,10 @@ source_of_truth: true
 | [`development-status.md`](./development-status.md) | 当前状态快照：阶段、最近完成、下一步、未完成事项、关键数字 | Accepted | **是（当前状态）** |
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
+| [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
 | [`test-cases.md`](./test-cases.md) | 测试用例索引（**生成物**） | Accepted | 否（**生成物**） |
 | [`diagnostics.md`](./diagnostics.md) | 诊断错误码表：码空间、分级契约、覆盖率与逐码含义（**生成物**） | Accepted | 否（**生成物**） |
+| [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手：项目速览、角色路线、L0/L1 练习与禁区 | Accepted | 否（指南） |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
 | [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
@@ -127,12 +133,16 @@ source_of_truth: true
 | 你是 | 按顺序读 |
 | --- | --- |
 | **AI 新会话（任何任务）** | `AGENTS.md` → 本文件 → [`development-status.md`](./development-status.md) → `.ai/sessions/` 最新一份 → `process/ai-workflow.md` §3 上下文加载矩阵 → 任务相关文档 |
-| 新加入的开发者 | 本文件 → [`01-charter.md`](./01-charter.md) → [`02-glossary.md`](./02-glossary.md) → [`03-requirements.md`](./03-requirements.md) → [`05-high-level-design.md`](./05-high-level-design.md) → `process/ai-workflow.md` |
+| 新贡献者（首次参与） | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`development-status.md`](./development-status.md) → 第一张任务卡 |
+| 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`01-charter.md`](./01-charter.md) → [`02-glossary.md`](./02-glossary.md) → [`03-requirements.md`](./03-requirements.md) → [`05-high-level-design.md`](./05-high-level-design.md) → `process/ai-workflow.md` |
+| 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`03-requirements.md`](./03-requirements.md) → [`07-traceability.md`](./07-traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
+| 架构设计师 | [`roles.md`](./roles.md) → [`01-charter.md`](./01-charter.md) → [`05-high-level-design.md`](./05-high-level-design.md) → 06 组设计文档 → [`adr/README.md`](./adr/README.md) → [`07-traceability.md`](./07-traceability.md) |
+| 评审 / 审计 | `AGENTS.md` §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`07-traceability.md`](./07-traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
+| 安全评审 | [`roles.md`](./roles.md) → [`08-security-privacy.md`](./08-security-privacy.md) §2 → §8 → [`09-operations.md`](./09-operations.md) → [`testing.md`](./testing.md) |
+| 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`02-glossary.md`](./02-glossary.md) → `process/document-versioning.md` → `tests/check_docs.py` |
+| 发布 / 维护 | [`roles.md`](./roles.md) → `process/branching-strategy.md` → `process/document-versioning.md` → [`09-operations.md`](./09-operations.md) |
 | 新增指令 / 编码批次 | `AGENTS.md` §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
 | 语言与宏行为 | [`language-spec.md`](./language-spec.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
-| 测试人员 | [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
-| 评审 / 审计 | `AGENTS.md` §8（红线）→ 本文件 §1 → [`07-traceability.md`](./07-traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
-| 安全评审 | [`08-security-privacy.md`](./08-security-privacy.md) §2 → §8 → [`09-operations.md`](./09-operations.md) |
 
 ## 3. 文档状态
 

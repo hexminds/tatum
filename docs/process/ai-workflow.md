@@ -1,7 +1,7 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -20,6 +20,9 @@ source_of_truth: true
 
 本项目由单人（funnyddq）与 AI 协作完成，权限差异体现在「AI 能自己
 决定什么」：
+
+角色代号、职责边界、阅读路径与决策权见 [`../roles.md`](../roles.md)；
+本节只保留 AI 的权限分级。
 
 | 级别 | 可自主执行 | 必须先获得确认 |
 | --- | --- | --- |

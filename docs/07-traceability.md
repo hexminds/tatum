@@ -1,10 +1,10 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-30
 source_of_truth: true
 ---
 
@@ -161,3 +161,5 @@ source_of_truth: true
 3. 测试列写**用例名**，不写「已测试」。新增用例覆盖旧缺口时同步更新。
 4. 「未实现」条目的去向必须在 `plan/roadmap.md` 有对应任务组。
 5. 本文件不复制用例说明——用例语义在 `test-cases.md`（生成物）。
+6. 流程、角色与文档框架类 ADR（如 ADR-0128）不映射到 FR/NFR，
+   登记在 `adr/README.md` 索引与 `00-index.md` 即可。

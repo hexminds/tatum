@@ -1,7 +1,7 @@
 ---
 title: 术语表
 doc_id: GLOSSARY
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -61,3 +61,28 @@ source_of_truth: true
 3. 发现同一概念出现两个词时，**不要自行统一**：指出两处出处，按
    `AGENTS.md` §10 处理，并在交接记录里留痕。
 4. 术语表本身不收录通用编程概念（如「指针」「结构体」）。
+
+## 5. 协作与流程
+
+本章只给术语索引与禁用词约束；完整规则、清单与状态机仍只在被指向的
+流程文档中维护，术语表不复制第二份。
+
+| 术语 | 定义 | 禁止用法 |
+| --- | --- | --- |
+| **任务卡**（task card） | 一次实现任务的授权边界：目标、依据、设计方案、白名单、验收；不是待办清单。入口见 [`process/task-card.md`](./process/task-card.md)。 | 「工单」「待办」 |
+| **任务组**（task group） | [`plan/roadmap.md`](./plan/roadmap.md) 中的独立会话单元；组内批次按顺序推进，每批次以独立提交结束。 | 「迭代」「里程碑」 |
+| **批次**（batch） | 一次提交对应的完整改动；批次级完成判据见 [`process/definition-of-done.md`](./process/definition-of-done.md) §3。 | 「轮次」 |
+| **阶段**（phase） | [`plan/roadmap.md`](./plan/roadmap.md) 的 P 编号阶段（如 P8、P17）；阶段收口以 `development-status.md` 重写为准。 | 「版本」 |
+| **交接记录**（session handoff） | `.ai/sessions/` 中每轮会话的事实记录：实际改动、决定、偏离、未解决项、下轮必读。入口见 [`process/session-handoff.md`](./process/session-handoff.md)。 | 「日报」「会议记录」 |
+| **阶段报告**（phase report） | 按 [`process/notification-protocol.md`](./process/notification-protocol.md) C 档汇总的「仅告知」事项，在阶段边界一次给出，不逐条打断。 | 「周报」 |
+| **ADR 状态** | `Proposed` / `Accepted` / `Superseded` / `Deprecated` / `Rejected`；只有 `Accepted` 具约束力。定义见 [`adr/README.md`](./adr/README.md) §2。 | 「审批状态」 |
+| **就绪判据**（Definition of Ready，DoR） | 开工前必须满足的六项条件；定义见 [`process/definition-of-ready.md`](./process/definition-of-ready.md) §2。 | 「开工检查」 |
+| **完成判据**（Definition of Done，DoD） | 任务/批次/阶段三层完成清单；定义见 [`process/definition-of-done.md`](./process/definition-of-done.md)。 | 「验收清单」 |
+| **红阶段 / 绿阶段**（red / green phase） | TDD 的两个阶段：先让新用例按预期失败，再做最小实现让它通过。定义见 [`process/tdd-policy.md`](./process/tdd-policy.md) §3/§5。 | 「测试阶段」 |
+| **基线**（baseline） | 当前被接受的构建与测试状态（如双配置 CTest 全绿、用例数），用于判断改动是否引入回归。 | 「标准值」 |
+| **对拍**（differential comparison） | 同一输入交给两个实现，逐字节或逐行比较输出；判责口径见 `AGENTS.md` §2.2 与 [`tests/compare_nasm/`](../tests/compare_nasm/)。 | 「对拷」 |
+| **探针**（probe） | 为观察某一行为临时构造的最小输入或脚本；结论转正后按 [`00-index.md`](./00-index.md) §1.3 归档或删除。 | — |
+| **读者角色**（reader role） | 项目内部读者/贡献者代号：`OWNER`、`A`、`ARCH`、`D`、`T`、`REV`、`SEC`、`DOC`、`REL`、`CONTRIB`；职责与阅读路径见 [`roles.md`](./roles.md)。 | 「用户类型」 |
+| **权限区**（permission zone） | 绿区/黄区/红区三级自主与确认边界；定义见 `AGENTS.md` §4。 | 「权限等级」 |
+| **提交授权**（commit authorization） | 允许执行提交/推送的来源与范围；定义见 `AGENTS.md` §9。 | 「提交许可」 |
+| **文档版本升级** | 受控文档正文变更时 `version` 次版本 `+0.1`，同一提交不得二次升级；定义见 [`process/document-versioning.md`](./process/document-versioning.md)。 | 「改版本号」 |

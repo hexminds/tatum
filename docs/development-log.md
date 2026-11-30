@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.253
+version: 0.254
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10357,3 +10357,20 @@ NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
 `nasm_diff` 306 例与 `iced_check` 276 例 mismatch 0；审计刷新为两侧
 成功 **977** / 候选 **301** / 未定 599，四条模板候选消失且 `--check`
 逐字节复现；Debug/Release CTest 各 **284/284**、构建零 warning。
+
+### 2026-11-30 文档：角色模型、流程术语与新人上手（TC-175 / ADR-0128）
+
+用户要求按审计建议全面落实。此前 `00-index.md` 只有 A/D/T 三个读者
+缩写，缺少架构设计师角色；流程术语也只有零散定义。本批新增
+`docs/roles.md`，定义 `OWNER`、`A`、`ARCH`、`D`、`T`、`REV`、`SEC`、
+`DOC`、`REL`、`CONTRIB` 十个角色及职责、阅读路径与决策权，`PERF`、
+`OPS` 标为按需角色；新增 `docs/guide-onboarding.md`，给出开发、测试、
+架构评审三条阅读线与 L0/L1 练习；`02-glossary.md` §5 收 17 个流程术语，
+只做索引不复制规则；`00-index.md` §2 补全新贡献者、架构、文档、发布
+路径；`process/ai-workflow.md` §1 与文档中心导航、README 增加入口。
+
+边界：不改语言行为、公共 API/CLI、诊断文案、生成物、Golden 与验证
+矩阵；`03-requirements.md` §3 的外部用户角色不混入项目角色。验证：
+`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
+文档中心构建与站点链接检查；不跑 CTest。
+
