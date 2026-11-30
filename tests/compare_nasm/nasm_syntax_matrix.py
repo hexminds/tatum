@@ -867,6 +867,23 @@ CASES = [
     ('avx10-mask', 'bits 64\nvcvthf82ph zmm0{k1}, ymm1\n'),
     ('avx10-mask', 'bits 64\nvcvt2ps2phx zmm0{k1}, zmm1, zmm2\n'),
     ('avx10-mask', 'bits 64\nvcvtph2ibs zmm0{k1}, zmm1\n'),
+    # TC-194 / ADR-0137：AVX512-BF16 转换与 AVX-NE-CONVERT（8 助记符）。
+    ('bf16-vcvtne2ps2bf16', 'bits 64\nvcvtne2ps2bf16 zmm0, zmm1, zmm2\n'),
+    ('bf16-vcvtne2ps2bf16-mem', 'bits 64\nvcvtne2ps2bf16 zmm0, zmm1, [rax+0x40]\n'),
+    ('bf16-vcvtne2ps2bf16-bcst', 'bits 64\nvcvtne2ps2bf16 zmm0, zmm1, [rax+0x40]{1to16}\n'),
+    ('bf16-vcvtne2ps2bf16-mask', 'bits 64\nvcvtne2ps2bf16 zmm0{k1}{z}, zmm1, zmm2\n'),
+    ('bf16-vcvtneps2bf16', 'bits 64\nvcvtneps2bf16 ymm0, zmm1\n'),
+    ('bf16-vcvtneps2bf16-mem', 'bits 64\nvcvtneps2bf16 xmm0, [rax+0x40]\n'),
+    ('bf16-vcvtneps2bf16-bcst', 'bits 64\nvcvtneps2bf16 ymm0, [rax+0x40]{1to16}\n'),
+    ('bf16-vcvtneps2bf16-mask', 'bits 64\nvcvtneps2bf16 ymm0{k1}{z}, zmm1\n'),
+    ('bf16-vcvtneebf162ps', 'bits 64\nvcvtneebf162ps xmm0, [rax+0x40]\n'),
+    ('bf16-vcvtneebf162ps-256', 'bits 64\nvcvtneebf162ps ymm0, [rax]\n'),
+    ('bf16-vcvtneobf162ps', 'bits 64\nvcvtneobf162ps ymm0, [rax]\n'),
+    ('bf16-vcvtneeph2ps', 'bits 64\nvcvtneeph2ps xmm0, [rax]\n'),
+    ('bf16-vcvtneoph2ps', 'bits 64\nvcvtneoph2ps ymm0, [rax]\n'),
+    ('bf16-vbcstnebf162ps', 'bits 64\nvbcstnebf162ps xmm0, [rax+0x40]\n'),
+    ('bf16-vbcstnebf162ps-256', 'bits 64\nvbcstnebf162ps ymm0, [rax]\n'),
+    ('bf16-vbcstnesh2ps', 'bits 64\nvbcstnesh2ps ymm0, [rax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

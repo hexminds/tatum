@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.24
+version: 1.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -836,6 +836,8 @@ dq 0x1234
     `avx512bf16`（AVX-512 BF16，`CPUID.(EAX=7,ECX=1):EAX[5]`）、
     `avx10-1`（AVX10.1，`CPUID.(EAX=24H,ECX=0):EBX[7:0] ≥ 1`）、
     `avx10-2`（AVX10.2，版本 ≥ 2；父级包含 `avx10-1`）、
+    `avxneconvert`（AVX-NE-CONVERT，`CPUID.(EAX=7,ECX=1):EDX[5]`，
+    父级 `avx`）、
     `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
@@ -2471,6 +2473,17 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   饱和转换两者都不收；内存源带装饰符照旧拒绝。FP8 收窄/加宽的
   内存宽度由形式决定，写 `[rax]` 即可。`iced-x86` 1.22 尚不能解码
   这批字节，逐字节判据是 NASM 3.02 与 SDM 字段表。
+  AVX512-BF16 转换与 AVX-NE-CONVERT 已补（ADR-0137）：
+  `vcvtne2ps2bf16`（双源、三操作数）与 `vcvtneps2bf16`（单源、收窄
+  一半）走 EVEX，接受 `{k}{z}` 与 `{1to4}`/`{1to8}`/`{1to16}` 广播，
+  不接受 ER/SAE；`vcvtneps2bf16` 的 LL 决定源宽度（m128/m256/m512），
+  目的宽度随之是 xmm/xmm/ymm。AVX-NE-CONVERT 六条
+  （`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`、`vbcstnebf162ps`、
+  `vbcstnesh2ps`）是 VEX 128/256、源只能内存、无掩码/广播/SAE，
+  VEX 无 disp8 压缩；新增能力键 `avxneconvert`，只挂
+  `sapphirerapids`。NASM 的专有拼写 `vbcstnebf16ps`（SDM 与
+  iced-x86 均无）不登记。本批字节 iced-x86 1.22 可解码，逐字节用
+  NASM 3.02 + iced-x86 双判据。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

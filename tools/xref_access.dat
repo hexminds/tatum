@@ -1168,3 +1168,12 @@ vcvtbf162ibs - r
 vcvtbf162iubs - r
 vcvttbf162ibs - r
 vcvttbf162iubs - r
+# AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194 / ADR-0137）
+vcvtne2ps2bf16 - - r
+vcvtneps2bf16 - r
+vcvtneebf162ps - r
+vcvtneobf162ps - r
+vcvtneeph2ps - r
+vcvtneoph2ps - r
+vbcstnebf162ps - r
+vbcstnesh2ps - r

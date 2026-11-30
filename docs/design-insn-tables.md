@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.68
+version: 0.69
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -429,6 +429,39 @@ ER/SAE 权限拒绝，不需要新增判据。
 `same`、0 条不符），`test_lang_asm` 10370 → **10688**、
 `test_lang_disasm` 4191 → **4429**；审计两侧成功 1065 → **1082**、
 候选 213 → **196**、未定 599 不变。
+
+### 2026-11-30：AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194 / ADR-0137）
+
+补 8 个助记符 / 18 个形式，并新增一个能力键：
+
+- **AVX512-BF16 转换**（复用 `avx512bf16`）：`vcvtne2ps2bf16`
+  是双源 `NDS.F2.0F38:72`，`vcvtneps2bf16` 是单源
+  `F3.0F38:72`；两者 L0/L1/L2 各一行加 `m32bcst` 广播行
+  （`BC4/BC8/BC16`），非广播用 `TFV`、广播用 `T4`。掩码
+  `{k}{z}` 与广播可用，ER/SAE 一律拒绝。`vcvtneps2bf16` 的
+  LL 决定源宽度，目的宽度随之是 xmm/xmm/ymm。
+- **AVX-NE-CONVERT**（新增键 `avxneconvert`，父 `avx`，
+  `CPUID.(EAX=7,ECX=1):EDX[5]`）：六条 VEX 128/256，源只能是
+  内存，写 `vx,mvx`（`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`）
+  与 `vx,m16`（`vbcstnebf162ps`、`vbcstnesh2ps`）各一行覆盖两档
+  宽度；无掩码、无广播、无 SAE，VEX 无 disp8 压缩。`[isa]`
+  73 → **74**，只挂 `sapphirerapids`。
+- **前缀实测**：even BF16 是 `F3`、odd BF16 是 `F2`（NASM 字节
+  `7A`/`7B`，对应 pp=10/11）；even PH 是 `66`、odd PH 是 `NP`。
+  初稿把 BF16 两个前缀写反，红阶段 8 条失败后按实测修正。
+- **不登记 NASM 专有拼写** `vbcstnebf16ps`：SDM Vol.2C 与
+  iced-x86 1.22 只有 `VBCSTNEBF162PS`，NASM 把两个拼写编成同一
+  字节；审计候选保留这一条并写明缘由。
+- **两操作数简写**由既有 NDS 路径自然支持（`vcvtne2ps2bf16
+  xmm0, xmm1` = `dest=src1`），未新增行或匹配逻辑。
+
+**结果**：形式 2901 → **2919**，助记符 1407 → **1415**，类型词 87
+不变，能力键 73 → **74**；生成器、编码器、反汇编器零改动。
+`nasm_syntax_matrix` 708 → **724 条**（704 条 NASM 通过、700 条
+`same`、0 条不符），`test_lang_asm` 10688 → **10780**、
+`test_lang_disasm` 4429 → **4535**；审计两侧成功 1082 → **1090**、
+候选 196 → **188**、未定 599 不变。本批字节 iced-x86 1.22 可解码，
+抽查 12 条与 NASM 逐字节一致。
 
 ### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 

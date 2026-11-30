@@ -852,6 +852,23 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F5 7F 48 6B C1", "vcvtbf162iubs zmm0, zmm1", false},
         {64, "62 F5 7F 48 68 C1", "vcvttbf162ibs zmm0, zmm1", false},
         {64, "62 F5 7F 48 6A C1", "vcvttbf162iubs zmm0, zmm1", false},
+    /* TC-194 / ADR-0137：AVX512-BF16 转换与 AVX-NE-CONVERT（8 助记符代表） */
+        {64, "62 F2 77 48 72 C2", "vcvtne2ps2bf16 zmm0, zmm1, zmm2", false},
+        {64, "62 F2 77 58 72 40 10",
+         "vcvtne2ps2bf16 zmm0, zmm1, dword [rax+0x40]{1to16}", false},
+        {64, "62 F2 77 C9 72 C2",
+         "vcvtne2ps2bf16 zmm0{k1}{z}, zmm1, zmm2", false},
+        {64, "62 F2 7E 08 72 C1", "vcvtneps2bf16 xmm0, xmm1", false},
+        {64, "62 F2 7E 48 72 C1", "vcvtneps2bf16 ymm0, zmm1", false},
+        {64, "62 F2 7E 38 72 40 10",
+         "vcvtneps2bf16 xmm0, dword [rax+0x40]{1to8}", false},
+        {64, "62 F2 7E C9 72 C1", "vcvtneps2bf16 ymm0{k1}{z}, zmm1", false},
+        {64, "C4 E2 7A B0 00", "vcvtneebf162ps xmm0, [rax]", false},
+        {64, "C4 E2 7F B0 00", "vcvtneobf162ps ymm0, [rax]", false},
+        {64, "C4 E2 79 B0 00", "vcvtneeph2ps xmm0, [rax]", false},
+        {64, "C4 E2 7C B0 00", "vcvtneoph2ps ymm0, [rax]", false},
+        {64, "C4 E2 7A B1 00", "vbcstnebf162ps xmm0, word [rax]", false},
+        {64, "C4 E2 7D B1 00", "vbcstnesh2ps ymm0, word [rax]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1199,8 +1216,17 @@ static const RtCase RT_CASES[] = {
      "vcvtbf162ibs zmm0, zmm1\n"
      "vcvtbf162iubs zmm0, zmm1\n"
      "vcvttbf162ibs zmm0, zmm1\n"
-     "vcvttbf162iubs zmm0, zmm1\n"
-},
+     "vcvttbf162iubs zmm0, zmm1\n"},
+    /* TC-194 / ADR-0137：8 个助记符整段往返。 */
+    {64,
+     "vcvtne2ps2bf16 zmm0, zmm1, zmm2\n"
+     "vcvtneps2bf16 ymm0, zmm1\n"
+     "vcvtneebf162ps xmm0, [rax]\n"
+     "vcvtneobf162ps ymm0, [rax]\n"
+     "vcvtneeph2ps xmm0, [rax]\n"
+     "vcvtneoph2ps ymm0, [rax]\n"
+     "vbcstnebf162ps xmm0, word [rax]\n"
+     "vbcstnesh2ps ymm0, word [rax]\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

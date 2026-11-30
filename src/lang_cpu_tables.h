@@ -140,6 +140,7 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_AVX512BF16 cpu_feat_bit(70)
 #define CPU_FEAT_AVX101 cpu_feat_bit(71)
 #define CPU_FEAT_AVX102 cpu_feat_bit(72)
+#define CPU_FEAT_AVXNECONVERT cpu_feat_bit(73)
 
 typedef struct {
     const char *name;
@@ -209,7 +210,7 @@ static const CpuDef CPU_DEFS[] = {
     {"skylake-avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"cascadelake", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x000000000000006Full}}, 64},
+    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x000000000000026Full}}, 64},
     {"knl", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
     {"xeon-phi-x200", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
     {"am386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
@@ -315,6 +316,7 @@ static const CpuDef ISA_DEFS[] = {
     {"avx512bf16", {{0x0000040007FFFE3Full, 0x0000000000000040ull}}, 64},
     {"avx10-1", {{0x0000044007FFFE3Full, 0x0000000000000080ull}}, 64},
     {"avx10-2", {{0x0000044007FFFE3Full, 0x0000000000000180ull}}, 64},
+    {"avxneconvert", {{0x00000400003FFE3Full, 0x0000000000000200ull}}, 64},
 };
 
 typedef struct {
@@ -689,6 +691,7 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AVX-512BF16",
     "AVX10.1",
     "AVX10.2",
+    "AVX-NE-CONVERT",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

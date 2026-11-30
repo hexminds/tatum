@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.122
+version: 0.123
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -701,8 +701,17 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   1381 → **1407**；审计两侧成功 1065 → **1082**、候选 213 → **196**、
   未定 599。`iced-x86` 1.22 不能解码本批字节，逐字节以 NASM 3.02 +
   SDM 字段表为准。
-  其余候选（BF16/NE-CONVERT、AVX10.2 非转换专用项、x87 剩余族、
-  TBM、KeyLocker、`movrs`、`prefetchit0/1`、AMX 等）按族另开 ADR/TC。
+  第十七批 TC-194 / ADR-0137 补 **AVX512-BF16 转换与 AVX-NE-CONVERT**
+  （8 个助记符 / 18 个形式）：`vcvtne2ps2bf16`、`vcvtneps2bf16`
+  走 EVEX（掩码 + `m32bcst` 广播，无 ER/SAE）；`vcvtne{e,o}bf162ps`、
+  `vcvtne{e,o}ph2ps`、`vbcstnebf162ps`、`vbcstnesh2ps` 是 VEX
+  128/256、源仅内存。新增能力键 `avxneconvert`（父 `avx`），`[isa]`
+  73 → **74**，只挂 `sapphirerapids`；NASM 专有拼写
+  `vbcstnebf16ps` 不登记。形式 2901 → **2919**、助记符 1407 →
+  **1415**；审计两侧成功 1082 → **1090**、候选 196 → **188**、
+  未定 599。本批字节 iced-x86 1.22 可解码，恢复 NASM + iced 双判据。
+  其余候选（AVX10.2 非转换专用项、x87 剩余族、TBM、XOP、
+  KeyLocker、`movrs`、`prefetchit0/1`、AMX 等）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

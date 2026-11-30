@@ -18359,6 +18359,96 @@ static void run_tests(void) {
     asm_ok("cpu avx10-2\nvcvtph2ibs zmm0{k1}, zmm1\n", (const unsigned char[]){0x62, 0xF5, 0x7C, 0x49, 0x69, 0xC1}, 6);
     asm_ok("cpu avx10-2\nvcvt2ps2phx xmm0, xmm1, xmm2\n", (const unsigned char[]){0x62, 0xF2, 0x75, 0x08, 0x67, 0xC2}, 6);
     asm_ok("cpu avx10.1\nvcvt2ps2phx xmm0, xmm1, xmm2\n", (const unsigned char[]){0x62, 0xF2, 0x75, 0x08, 0x67, 0xC2}, 6);
+
+    /* ---------------- TC-194 / ADR-0137：AVX512-BF16 转换与 AVX-NE-CONVERT ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* vcvtne2ps2bf16：L0/L1/L2 + 三档广播 */
+        {"cpu sapphirerapids\nvcvtne2ps2bf16 xmm0, xmm1, xmm2\n",
+         {0x62, 0xF2, 0x77, 0x08, 0x72, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtne2ps2bf16 ymm0, ymm1, ymm2\n",
+         {0x62, 0xF2, 0x77, 0x28, 0x72, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtne2ps2bf16 zmm0, zmm1, zmm2\n",
+         {0x62, 0xF2, 0x77, 0x48, 0x72, 0xC2}, 6},
+        {"cpu sapphirerapids\nvcvtne2ps2bf16 xmm0, xmm1, [rax+0x40]{1to4}\n",
+         {0x62, 0xF2, 0x77, 0x18, 0x72, 0x40, 0x10}, 7},
+        {"cpu sapphirerapids\nvcvtne2ps2bf16 ymm0, ymm1, [rax+0x40]{1to8}\n",
+         {0x62, 0xF2, 0x77, 0x38, 0x72, 0x40, 0x10}, 7},
+        {"cpu sapphirerapids\nvcvtne2ps2bf16 zmm0, zmm1, [rax+0x40]{1to16}\n",
+         {0x62, 0xF2, 0x77, 0x58, 0x72, 0x40, 0x10}, 7},
+        /* vcvtneps2bf16：目的宽度随 LL，源为完整向量 + 三档广播 */
+        {"cpu sapphirerapids\nvcvtneps2bf16 xmm0, xmm1\n",
+         {0x62, 0xF2, 0x7E, 0x08, 0x72, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtneps2bf16 xmm0, ymm1\n",
+         {0x62, 0xF2, 0x7E, 0x28, 0x72, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtneps2bf16 ymm0, zmm1\n",
+         {0x62, 0xF2, 0x7E, 0x48, 0x72, 0xC1}, 6},
+        {"cpu sapphirerapids\nvcvtneps2bf16 xmm0, [rax+0x40]{1to4}\n",
+         {0x62, 0xF2, 0x7E, 0x18, 0x72, 0x40, 0x10}, 7},
+        {"cpu sapphirerapids\nvcvtneps2bf16 xmm0, [rax+0x40]{1to8}\n",
+         {0x62, 0xF2, 0x7E, 0x38, 0x72, 0x40, 0x10}, 7},
+        {"cpu sapphirerapids\nvcvtneps2bf16 ymm0, [rax+0x40]{1to16}\n",
+         {0x62, 0xF2, 0x7E, 0x58, 0x72, 0x40, 0x10}, 7},
+        /* AVX-NE-CONVERT：VEX 128/256，源仅内存 */
+        {"cpu avxneconvert\nvcvtneebf162ps xmm0, [rax]\n",
+         {0xC4, 0xE2, 0x7A, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneebf162ps ymm0, [rax]\n",
+         {0xC4, 0xE2, 0x7E, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneobf162ps xmm0, [rax]\n",
+         {0xC4, 0xE2, 0x7B, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneobf162ps ymm0, [rax]\n",
+         {0xC4, 0xE2, 0x7F, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneeph2ps xmm0, [rax]\n",
+         {0xC4, 0xE2, 0x79, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneeph2ps ymm0, [rax]\n",
+         {0xC4, 0xE2, 0x7D, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneoph2ps xmm0, [rax]\n",
+         {0xC4, 0xE2, 0x78, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvcvtneoph2ps ymm0, [rax]\n",
+         {0xC4, 0xE2, 0x7C, 0xB0, 0x00}, 5},
+        {"cpu avxneconvert\nvbcstnebf162ps xmm0, [rax]\n",
+         {0xC4, 0xE2, 0x7A, 0xB1, 0x00}, 5},
+        {"cpu avxneconvert\nvbcstnebf162ps ymm0, [rax]\n",
+         {0xC4, 0xE2, 0x7E, 0xB1, 0x00}, 5},
+        {"cpu avxneconvert\nvbcstnesh2ps xmm0, [rax]\n",
+         {0xC4, 0xE2, 0x79, 0xB1, 0x00}, 5},
+        {"cpu avxneconvert\nvbcstnesh2ps ymm0, [rax]\n",
+         {0xC4, 0xE2, 0x7D, 0xB1, 0x00}, 5},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 内存形式与 disp8 元组：EVEX 广播用 T4，非广播用 TFV；VEX 无压缩 */
+    asm_ok("cpu sapphirerapids\nvcvtne2ps2bf16 zmm0, zmm1, [rax+0x40]\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0x48, 0x72, 0x40, 0x01}, 7);
+    asm_ok("cpu sapphirerapids\nvcvtneps2bf16 xmm0, [rax+0x40]\n", (const unsigned char[]){0x62, 0xF2, 0x7E, 0x08, 0x72, 0x40, 0x04}, 7);
+    asm_ok("cpu sapphirerapids\nvcvtneps2bf16 ymm0, [rax+0x40]\n", (const unsigned char[]){0x62, 0xF2, 0x7E, 0x48, 0x72, 0x40, 0x01}, 7);
+    asm_ok("cpu avxneconvert\nvcvtneebf162ps xmm0, [rax+0x40]\n", (const unsigned char[]){0xC4, 0xE2, 0x7A, 0xB0, 0x40, 0x40}, 6);
+    asm_ok("cpu avxneconvert\nvbcstnebf162ps xmm0, [rax+0x40]\n", (const unsigned char[]){0xC4, 0xE2, 0x7A, 0xB1, 0x40, 0x40}, 6);
+    /* 掩码 */
+    asm_ok("cpu sapphirerapids\nvcvtne2ps2bf16 zmm0{k1}{z}, zmm1, zmm2\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0xC9, 0x72, 0xC2}, 6);
+    asm_ok("cpu sapphirerapids\nvcvtne2ps2bf16 zmm0{k1}, zmm1, [rax+0x40]{1to16}\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0x59, 0x72, 0x40, 0x10}, 7);
+    asm_ok("cpu sapphirerapids\nvcvtneps2bf16 ymm0{k1}{z}, zmm1\n", (const unsigned char[]){0x62, 0xF2, 0x7E, 0xC9, 0x72, 0xC1}, 6);
+    /* 门控：两个键互不包含；128/256 位 EVEX 仍要求 avx512vl */
+    asm_ok("cpu avx512bf16\nvcvtne2ps2bf16 zmm0, zmm1, zmm2\n", (const unsigned char[]){0x62, 0xF2, 0x77, 0x48, 0x72, 0xC2}, 6);
+    asm_ok("cpu avx512bf16\nvcvtneps2bf16 ymm0, zmm1\n", (const unsigned char[]){0x62, 0xF2, 0x7E, 0x48, 0x72, 0xC1}, 6);
+    asm_fail("cpu avx512bf16\nvcvtne2ps2bf16 xmm0, xmm1, xmm2\n");
+    asm_fail("cpu avx512bf16\nvcvtneebf162ps xmm0, [rax]\n");
+    asm_fail("cpu avxneconvert\nvcvtne2ps2bf16 zmm0, zmm1, zmm2\n");
+    asm_fail("cpu zen4\nvcvtneebf162ps xmm0, [rax]\n");
+    asm_fail("cpu haswell\nvcvtne2ps2bf16 zmm0, zmm1, zmm2\n");
+    /* 负例：ER/SAE、寄存器源、VEX 掩码、广播数量不符 */
+    asm_fail("cpu sapphirerapids\nvcvtne2ps2bf16 zmm0, zmm1, zmm2, {sae}\n");
+    asm_fail("cpu sapphirerapids\nvcvtneps2bf16 ymm0, zmm1, {rn-sae}\n");
+    asm_fail("cpu avxneconvert\nvcvtneebf162ps xmm0, xmm1\n");
+    asm_fail("cpu avxneconvert\nvbcstnebf162ps xmm0, xmm1\n");
+    asm_fail("cpu avxneconvert\nvcvtneebf162ps xmm0{k1}, [rax]\n");
+    asm_fail("cpu sapphirerapids\nvcvtne2ps2bf16 zmm0, zmm1, [rax+0x40]{1to8}\n");
+    asm_fail("cpu sapphirerapids\nvcvtneps2bf16 ymm0, [rax+0x40]{1to8}\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

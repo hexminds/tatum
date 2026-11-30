@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.273
+version: 0.274
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10869,3 +10869,43 @@ NASM 通过、684 条 `same`、0 条不符）；`check_insn_tables.py` 2901
 `syntax-v0.1.md` 1.23→1.24、`design-insn-tables.md` 0.67→0.68、
 `plan/roadmap.md` 0.121→0.122、`development-status.md` 2.90→2.91、
 `development-log.md` 0.272→0.273、审计报告 0.3→0.4。
+
+## 2026-11-30 P20 第十七批：AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194 / ADR-0137）
+
+用户经选项卡片选定「BF16 转换 + AVX-NE-CONVERT」，补 8 个助记符 /
+18 个形式，并新增能力键 `avxneconvert`。
+
+- **AVX512-BF16 转换**（复用 `avx512bf16`）：`vcvtne2ps2bf16`
+  是双源 `NDS.F2.0F38:72`，`vcvtneps2bf16` 是单源
+  `F3.0F38:72`；两者 L0/L1/L2 各一行加 `m32bcst` 广播行
+  （`BC4/BC8/BC16`），非广播元组 `TFV`、广播 `T4`。掩码
+  `{k}{z}` 与广播可用，ER/SAE 一律拒绝。`vcvtneps2bf16` 的 LL
+  决定源宽度（m128/m256/m512），目的宽度随之是 xmm/xmm/ymm。
+- **AVX-NE-CONVERT**（新键 `avxneconvert`，父 `avx`，
+  `CPUID.(EAX=7,ECX=1):EDX[5]`）：六条 VEX 128/256，源只能内存，
+  `vx,mvx`（`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`）与
+  `vx,m16`（`vbcstnebf162ps`、`vbcstnesh2ps`）各一行覆盖两档；
+  无掩码/广播/SAE，VEX 无 disp8 压缩。`[isa]` 73→**74**，只挂
+  `sapphirerapids`；不新增型号预设、类型词、BC 标记或诊断码。
+- **前缀修正**：红阶段 8 条字节失败暴露出初稿把 even/odd BF16
+  的 `F3`/`F2` 写反（NASM 字节 `7A`/`7B` 对应 pp=10/11）；按实测
+  改回后转绿。ADR-0137 的表格与基线字节表同步修正。
+- **不登记** NASM 专有拼写 `vbcstnebf16ps`：SDM Vol.2C 与
+  iced-x86 1.22 只有 `VBCSTNEBF162PS`，NASM 把两个拼写编成同一
+  字节；审计候选保留该条并写明缘由。两操作数简写
+  （`vcvtne2ps2bf16 xmm0, xmm1`）由既有 NDS 路径自然支持，未新增
+  行或匹配逻辑。
+- **双判据恢复**：本批字节 iced-x86 1.22 可解码，抽查 12 条代表
+  （含掩码、广播、`word [rax]`）与 NASM 逐字节一致。
+
+验证：红阶段 `test_lang_asm` 34 失败（10746 项）、
+`test_lang_disasm` 14 失败（4456 项）；绿阶段 **10780 / 4535** 全绿；
+`nasm_syntax_matrix` 724 条（704 条 NASM 通过、700 条 `same`、
+0 条不符）；`check_insn_tables.py` 2919 形式 / 1415 助记符 / 74 键；
+审计两侧成功 1090、候选 188、未定 599（`--check` 复现）；
+Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284。
+
+版本变化：`ADR-0137` 0.2、`adr/README.md` 1.59→1.60、
+`syntax-v0.1.md` 1.24→1.25、`design-insn-tables.md` 0.68→0.69、
+`plan/roadmap.md` 0.122→0.123、`development-status.md` 2.91→2.92、
+`development-log.md` 0.273→0.274、审计报告 0.4→0.5。
