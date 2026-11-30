@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.75
+version: 2.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,10 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+149. **2026-11-30 测试：tests 目录地图与孤立文件核实（TC-179）**：
+     补齐 `tests/AGENTS.md` 的目录地图、入口命令与新增测试落点；核实
+     根目录 `Logo` 为已入库品牌字标、`tests/Logo` 为单元测试终端字标，
+     两者均保留；修正 `development-status.md` 的过期残留记录。
 148. **2026-11-30 工具：tools 目录物理整理（TC-178）**：
      基准脚本归入 `tools/bench/`，真实语料改名为 `tools/e2e/`，审计、
      检视与文档工具分别归入 `tools/probes/`、`tools/diag/`、`tools/docs/`；
@@ -3572,7 +3576,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 | 其它克隆/机器工作区可能仍为 CRLF | 拉取后重新签出一次即可；`.gitattributes` 保证后续提交为 LF | 一次性操作 |
 | `development-log.md` 增长 | **已评估（2026-11-28）**：9550 行 / 643 KB，远超原设 1,000 行 / 100 KB 阈值；但文件开头已声明「禁止整读，用 `grep -n '^### '` 定位后按行号读」，体积不影响使用。分卷会打断 63 处跨文档引用、破坏 append-only，且改文档框架属红区 | **决定不分卷**；原「达到阈值再做」撤销，理由见 `development-log.md` 同日勘误条 |
 | 无 ASan/UBSan 构建与 fuzz | **已撤销（2026-11-28）**：这是 2026-11-21 之前的旧状态。ASan 构建与 `fuzz_smoke`（TC-072 / ADR-0055）、UBSan 陷阱模式（TC-099 / ADR-0067）、UBSan 行定位（TC-148 / ADR-0107）、libFuzzer 覆盖率 harness（TC-145 / ADR-0105，TC-149 恢复运行）均已落地 | 不再是缺口；实测数字与残余边界见本文件「内存安全验证」行及 `08-security-privacy.md` §2 |
-| 根目录 `Logo` / `nul` 残留 | `Logo` 与 `tests/Logo` 重复（未跟踪）；`nul` 是 bash 重定向误建的设备名，普通删除报拒绝访问 | 手动清理 |
+| 根目录 `Logo` / `nul` | **2026-11-30 核实**：根目录 `Logo` 是 2026-11-18 入库的 HEXMINDS TATUM 字标（`3240c8e`），`tests/Logo` 是 `unit_tests.py` 使用的终端字标，两者内容与用途不同；`nul` 当前不存在 | 无需清理 |
 
 工作区状态：B2.1–B2.4 数据批次、新增指令指南、文档框架 P1 骨架
 （`9aaa1a5`）、P2 机制补齐（`a8b024f`）、03/07 需求追踪矩阵（`46bd1be`）、

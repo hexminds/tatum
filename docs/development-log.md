@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.257
+version: 0.258
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10433,5 +10433,26 @@ NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
 ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验证：
 `py_compile`、脚本 `--help`/冒烟、文档门禁、CTest `nasm_corpus_syntax`
 等、文档中心构建与站点链接检查。
+
+### 2026-11-30 测试：tests 目录地图与孤立文件核实（TC-179）
+
+`tests/AGENTS.md` 原来只有一行标题，新人仍需通读 `docs/testing.md`
+才能找到入口。本批补：
+
+- 目录地图：`unit/`、`golden/`、`compare_nasm/`、`lexer_diff/`、
+  `fuzz/`、`ubsan/`、`manual/`、`corpus/`、`report/` 与顶层脚本的
+  用途和入口命令；
+- 新增测试落点表：C 单元、Golden、NASM/iced 对拍、词法差分、fuzz、
+  人工核对、用例说明、输入语料、报告模板分别放哪里、还要改什么；
+- 约定：新增 CTest 必须同步 `test-cases.cmake` 并跑
+  `gen_test_docs.py --check`；外部工具缺失用 77 跳过；不得放宽判据或
+  手改生成物。
+
+同时核实孤立文件：根目录 `Logo` 是 2026-11-18 入库的品牌字标
+（`3240c8e`），`tests/Logo` 是 `unit_tests.py` 使用的终端字标，两者
+内容与用途不同；`nul` 当前不存在。两者均保留，
+`development-status.md` 的过期「残留」记录已改为核实结论。
+验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
+--check`；不跑 CTest。
 
 
