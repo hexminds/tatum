@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.258
+version: 0.259
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10454,5 +10454,27 @@ ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验�
 `development-status.md` 的过期「残留」记录已改为核实结论。
 验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
 --check`；不跑 CTest。
+
+### 2026-11-30 文档：新人入门手册与 30 天 tutorial（TC-180）
+
+以新人视角把入门内容从单页扩成 `docs/onboarding/` 五篇：
+
+- `README.md`：许可边界、角色路线、四份主文档、60 分钟最短闭环；
+- `01-environment.md`：环境检查、Windows/Linux 构建、首次运行、首次
+  测试、常见环境坑与 IDE 建议；
+- `02-workflow.md`：L0–L3 例子、任务卡样例、DoR 六问、TDD 红绿、
+  验证矩阵、收尾/提交/评审、外部贡献与缺陷报告；
+- `03-codebase-tour.md`：目录地图、主流水线、`mov eax, 60` 追踪、
+  按改动类型找入口、调试命令；
+- `04-tutorial-30-days.md`：30 天逐日目标/阅读/操作/交付，每周验收与
+  capstone。
+
+`guide-onboarding.md` 改为入口页，避免与详细内容重复；新增根目录
+`CONTRIBUTING.md`，明确 Tatum 为专有软件、外部贡献需书面授权、当前
+无公开 CLA/DCO/PR 流程；README 的「参与开发」与文档中心导航/侧栏接入
+`onboarding/`。未改代码、测试、生成物与验证矩阵。
+验证：`check_docs.py`（194 docs / 128 ADRs）、`gen_test_docs.py
+--check`、`doc_version.py --check`、`check_doc_links.py`、站点构建与
+站点链接检查；不跑 CTest。
 
 

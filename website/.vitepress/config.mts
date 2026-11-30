@@ -105,7 +105,8 @@ export default defineConfig({
   rewrites: {
     '00-index.md': 'index.md',
     'adr/README.md': 'adr/index.md',
-    'comparison/README.md': 'comparison/index.md'
+    'comparison/README.md': 'comparison/index.md',
+    'onboarding/README.md': 'onboarding/index.md'
   },
   // 站外链接已由 scripts/prepare-docs.mjs 在镜像里改写为 GitHub 链接，
   // 其余相对链接交给 VitePress 做死链检查。
@@ -129,7 +130,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
-      { text: '新人上手', link: '/guide-onboarding' },
+      { text: '新人上手', link: '/onboarding/' },
       { text: '用户手册', link: '/guide-user-manual' },
       { text: '语言规范', link: '/syntax-v0.1' },
       { text: '架构', link: '/05-high-level-design' },
@@ -192,6 +193,16 @@ export default defineConfig({
             'syntax-v0.1.md',
             'macro-system.md',
             'keywords.md'
+          ])
+        },
+        {
+          text: '入门',
+          items: docItems('onboarding', [
+            'README.md',
+            '01-environment.md',
+            '02-workflow.md',
+            '03-codebase-tour.md',
+            '04-tutorial-30-days.md'
           ])
         },
         {

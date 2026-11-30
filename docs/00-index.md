@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -59,7 +59,12 @@ source_of_truth: true
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
-| [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手：项目速览、角色路线、L0/L1 练习与禁区 | Accepted | 否（指南） |
+| [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手入口页：路线、最短闭环与十条禁区；详细内容见 `onboarding/` | Accepted | 否（指南） |
+| [`onboarding/README.md`](./onboarding/README.md) | 入门索引：许可边界、角色路线、四份主文档与完成标志 | Accepted | 否（指南） |
+| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | 环境准备、首次构建、首次运行/测试与排错 | Accepted | 否（指南） |
+| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | 变更分级、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审与外部贡献 | Accepted | 否（指南） |
+| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | 代码地图、主流水线、按改动类型找入口、`mov eax, 60` 追踪 | Accepted | 否（指南） |
+| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30 天逐日计划、每周验收与 capstone | Accepted | 否（指南） |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
 | [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |

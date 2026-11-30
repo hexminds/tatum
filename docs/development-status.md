@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.76
+version: 2.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,11 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+150. **2026-11-30 文档：新人入门手册与 30 天 tutorial（TC-180）**：
+     新增 `docs/onboarding/` 五篇（索引、环境、流程、代码地图、30 天
+     计划），把 `guide-onboarding.md` 改为入口页；新增根目录
+     `CONTRIBUTING.md`，写清专有许可与外部贡献边界；README、站点导航
+     与侧栏接入。
 149. **2026-11-30 测试：tests 目录地图与孤立文件核实（TC-179）**：
      补齐 `tests/AGENTS.md` 的目录地图、入口命令与新增测试落点；核实
      根目录 `Logo` 为已入库品牌字标、`tests/Logo` 为单元测试终端字标，
