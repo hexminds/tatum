@@ -167,6 +167,7 @@ export default defineConfig({
         {
           text: '概览与章程',
           items: docItems('', [
+            'AGENTS.md',
             '00-index.md',
             'roles.md',
             '01-charter.md',
@@ -262,7 +263,12 @@ export default defineConfig({
     lightModeSwitchLabel: '浅色模式',
     socialLinks: [{ icon: 'github', link: repoUrl }],
     editLink: {
-      pattern: `${repoUrl}/edit/${repoBranch}/docs/:path`,
+      // 镜像根的 AGENTS.md 来自仓库根，其余页面来自 docs/；编辑链接要分别指回去。
+      // 注意：pattern 会被序列化后在渲染端执行，不能引用外层变量，URL 必须内联。
+      pattern: ({ filePath }: { filePath: string }) =>
+        filePath === 'AGENTS.md'
+          ? 'https://github.com/hexminds/tatum/edit/master/AGENTS.md'
+          : `https://github.com/hexminds/tatum/edit/master/docs/${filePath}`,
       text: '在 GitHub 上编辑此页'
     },
     footer: {

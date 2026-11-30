@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.86
+version: 2.87
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -516,6 +516,19 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+159. **2026-11-30 文档中心 AGENTS 内链与文档一致性修正（BUG-039）**：
+     文档中心的 `AGENTS.md` 链接原为 GitHub 外链，与 `00-index.md` 表中
+     其它文档的站内链接不一致。`prepare-docs.mjs` 现把仓库根
+     `AGENTS.md` 复制为镜像根页，指向它的链接改写为站内 `/AGENTS`，
+     侧栏「概览与章程」加入该页；其余根级文件仍按 BUG-035 的边界外链。
+     `editLink` 改为按页面区分：`/AGENTS` 指仓库根 `AGENTS.md`，其余仍指
+     `docs/`。同轮修正过期数字：`00-index.md` 66/6→**103/8**、
+     `03-requirements.md` 74/6→**103/8** 与 971/1984→量级表述；
+     `check_docs.py` 的 FR/NFR 正则 `\d{2}`→`\d{2,}`，补上
+     FR-100～FR-103 的覆盖（`requirements traced` 107→**111**）。
+     验证：站点构建通过（201 篇、无死链、`AGENTS.html` 可访问）；
+     `check_docs` OK（199 docs、3872 id refs、111 traced、132 ADRs）；
+     `doc_version`/`gen_test_docs` 通过。
 158. **2026-11-30 P20 第十二批：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）**：
      用户经选项卡片选定本族并确认方案（含延后 AVX10.2 map 5）。补 8 个
      助记符 / 12 行：`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B` 四操作数 +
@@ -3719,9 +3732,9 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` **2513**（含 5 例主题行与纯文本行一致性、操作数即地址的 `adsz` 选行与往返、AVX-512 整数补口的 `T1/T2` 位移缩放与广播渲染往返、浮点补口的通道 L1/L2 载体与标量元素压缩往返、VEX 修约与 EVEX 无符号转换的 `imm8`/`T4`/`T8` 渲染与 ER/SAE 往返）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 256（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示、队列饱和的整行丢弃与顺序不变量）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | **199** 份（`check_docs.py` 实测）；**3843** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **132** 条（另有 1 份模板） |
+| 受控文档 | **199** 份（`check_docs.py` 实测）；**3872** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **132** 条（另有 1 份模板） |
 | 诊断错误码 | **499** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **853/853（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
-| 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），全部在 `07-traceability.md` 有行 |
+| 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），111 条全部在 `07-traceability.md` 有行（`check_docs` 已覆盖三位数编号） |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |
 | `AGENTS.md` 规模 | 204 行（606 → 484 → 204），契约形态见 ADR-0008 |
 

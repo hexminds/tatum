@@ -5,7 +5,9 @@
  *  1. frontmatter 的 title 以 YAML 保留字符（如反引号）开头时补引号，
  *     否则严格 YAML 解析（VitePress 的搜索索引）会失败；
  *  2. 修复少量既有 Markdown 缺陷（CommonMark 不支持代码段内用 \` 转义），
- *     这些行会让表格串列或端口渲染出裸标签。
+ *     这些行会让表格串列或端口渲染出裸标签；
+ *  3. 把仓库根 AGENTS.md 复制为镜像根 AGENTS.md，并把指向它的链接改到
+ *     站内 /AGENTS（避免同一份契约在站点里以 GitHub 外链呈现）。
  * 副本是生成物，已加入 .gitignore，每次构建前重建。
  */
 import fs from 'node:fs'
@@ -82,6 +84,9 @@ function rewriteOneLink(relPath, target) {
 
   const resolved = path.resolve(path.dirname(path.join(sourceDir, relPath)), rawPath)
   if (resolved === sourceDir) return target
+  // 仓库根 AGENTS.md 被收录为文档中心的契约页（镜像根 AGENTS.md），
+  // 所有指向它的链接都改到站内 /AGENTS，不再外链 GitHub。
+  if (resolved === path.join(repoRoot, 'AGENTS.md')) return '/AGENTS'
   let isDir = false
   try {
     isDir = fs.statSync(resolved).isDirectory()
@@ -163,6 +168,9 @@ function copyDir(from, to, rel = '') {
 
 fs.rmSync(targetDir, { recursive: true, force: true })
 copyDir(sourceDir, targetDir)
+// 仓库根的 AGENTS.md 不属于 docs/，但文档中心把它作为可站内阅读的契约页；
+// 正文没有 Markdown 链接，直接复制即可（无需 frontmatter 修复或链接改写）。
+fs.copyFileSync(path.join(repoRoot, 'AGENTS.md'), path.join(targetDir, 'AGENTS.md'))
 
 const count = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {

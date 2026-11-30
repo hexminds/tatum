@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,12 +22,12 @@ source_of_truth: true
 - `NFR-NN`：非功能需求（跨平台、依赖、告警、可复现性等）。
 - 粒度规则：**一条 FR 必须能被一组具名 CTest 用例证明**。做不到就不是
   FR，而是愿望；能拆出两种独立失败模式的，就拆成两条。
-- 为什么不是逐指令编号：`insns.dat` 有 971 个助记符 / 1984 个形式，逐条编
+- 为什么不是逐指令编号：`insns.dat` 已有一千多个助记符、两千多个形式，逐条编
   会得到几千行无人维护的矩阵。指令覆盖按**编码家族**编组（VEX / EVEX /
   BW / DQ / CD …），组内新增指令不新增 FR，只在 `syntax-v0.1.md` §9
   覆盖表登记。
 
-当前共 **74 条 FR + 6 条 NFR**。
+当前共 **103 条 FR + 8 条 NFR**。
 
 ## 2. 状态定义
 

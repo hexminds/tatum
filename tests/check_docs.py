@@ -59,13 +59,13 @@ REF_RE = {
     "INV": re.compile(r"\bINV-(\d{2})\b"),
     "BUG": re.compile(r"\bBUG-(\d{3})\b"),
     "SESSION": re.compile(r"\bSESSION-(\d{8}-\d{2})\b"),
-    "FR": re.compile(r"\bFR-(\d{2})\b"),
-    "NFR": re.compile(r"\bNFR-(\d{2})\b"),
+    "FR": re.compile(r"\bFR-(\d{2,})\b"),
+    "NFR": re.compile(r"\bNFR-(\d{2,})\b"),
     "RISK": re.compile(r"\bRISK-(\d{2})\b"),
 }
 BUG_HEADING_RE = re.compile(r"^##\s+(BUG-\d{3})\b", re.MULTILINE)
 # 需求定义只认表格首列，避免「正文里引用一次就算定义」。
-REQ_ROW_RE = re.compile(r"^\|\s*((?:N?FR)-\d{2})\s*\|", re.MULTILINE)
+REQ_ROW_RE = re.compile(r"^\|\s*((?:N?FR)-\d{2,})\s*\|", re.MULTILINE)
 RISK_ROW_RE = re.compile(r"^\|\s*(RISK-\d{2})\s*\|", re.MULTILINE)
 
 

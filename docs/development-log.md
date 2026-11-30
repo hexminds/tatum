@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.268
+version: 0.269
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10664,41 +10664,63 @@ CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计 `--chec
 
 P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并」，并在
 方案卡片上确认延后 AVX10.2 的 map 5 形式。补 8 个助记符、12 行：
-roundss/sd（VEX.NDS.66.0F3A:0A/0B，四操作数 + imm8）、
-roundps/pd（VEX.66.0F3A:08/09，x 一行覆盖 128/256）、
-cvt{s,d}2usi（EVEX.LIG.NM.ER.F{3,2}.0F:79）与
-cvtt{s,d}2usi（同前缀 78 + SAE）。
+`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B`，四操作数 + `imm8`）、
+`vroundps/pd`（`VEX.66.0F3A:08/09`，`vx` 一行覆盖 128/256）、
+`vcvt{s,d}2usi`（`EVEX.LIG.NM.ER.F{3,2}.0F:79`）与
+`vcvtt{s,d}2usi`（同前缀 `78` + `SAE`）。
 
-四处口径：① round* 只有 VEX 形态，AVX-512 对应 rndscale*，故
-roundps/pd 用 x 而不是 zx；② roundss/sd 是 NDS 四操作数，
-roundps/pd 是三操作数；③ cvt*2usi 目的为 GPR，写 NM，W 位只
-区分 
-32/
-64，源元素宽度由助记符决定，元组 ss→T4、sd→T8；
-④ 非截断 79 用 ER、截断 78 用 SAE。NASM 3.02 与 iced-x86
+四处口径：① `vround*` 只有 VEX 形态，AVX-512 对应 `vrndscale*`，故
+`vroundps/pd` 用 `vx` 而不是 `vzx`；② `vroundss/sd` 是 NDS 四操作数，
+`vroundps/pd` 是三操作数；③ `vcvt*2usi` 目的为 GPR，写 `NM`，W 位只
+区分 `r32`/`r64`，源元素宽度由助记符决定，元组 `ss→T4`、`sd→T8`；
+④ 非截断 `79` 用 `ER`、截断 `78` 用 `SAE`。NASM 3.02 与 iced-x86
 双向逐字节核对。
 
-探测发现 BUG-038：NASM 3.02 对这两族的 {rn-sae}/{sae} 报
-
-ot an expected decorator，而裸字节与 tatum 一致；把 EVEX  位置 1
+探测发现 BUG-038：NASM 3.02 对这两族的 `{rn-sae}`/`{sae}` 报
+`not an expected decorator`，而裸字节与 tatum 一致；把 EVEX `b` 位置 1
 后 iced-x86 明确解码出对应装饰符，判定为 NASM 装饰符表漏登记。矩阵只收
 无装饰符写法，装饰符字节由单测钉住。
 
 复用既有 VEX/EVEX 规格与类型词，生成器、编码器、反汇编器零改动。
 指令表 1296→1304 助记符 / 2588→2600 形式、类型词仍 86、诊断码不变；
+`nasm_syntax_matrix` 414→439（新增 25 条全 `same`）、`test_lang_asm`
+9567→9652、`test_lang_disasm` 2404→2513。
 
-asm_syntax_matrix 414→439（新增 25 条全 same）、	est_lang_asm
-9567→9652、	est_lang_disasm 2404→2513。
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
+CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计
+`--check` 逐字节复现、两侧成功 1019→1023、候选 259→255、未定 599
+不变（`vround*` 的模板形态 NASM 也拒收）；文档门禁 `check_docs.py`、
+`doc_version.py --check`、`gen_test_docs.py --check`。
+版本变化：ADR README 1.54→1.55、`design-insn-tables.md` 0.63→0.64、
+`roadmap.md` 0.117→0.118、`development-status.md` 2.85→2.86、
+`development-log.md` 0.267→0.268、`reference/sources.md` 0.4→0.5、
+审计报告 1.1→1.2；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
 
-验证：check_insn_tables.py；Debug/Release 构建零 warning、双配置
-CTest 各 284/284（含 
-asm_diff_8086、iced_check_8086）；审计
---check 逐字节复现、两侧成功 1019→1023、候选 259→255、未定 599
-不变（round* 的模板形态 NASM 也拒收）；文档门禁 check_docs.py、
-doc_version.py --check、gen_test_docs.py --check。
-版本变化：ADR README 1.54→1.55、design-insn-tables.md 0.63→0.64、
+## 2026-11-30 文档中心 AGENTS 内链与文档一致性修正（BUG-039）
 
-oadmap.md 0.117→0.118、development-status.md 2.85→2.86、
-development-log.md 0.267→0.268、
-eference/sources.md 0.4→0.5、
-审计报告 1.1→1.2；syntax-v0.1.md 不变（无新增语法或扩展键）。
+用户指出文档中心里 `AGENTS.md` 指向 GitHub，与 `00-index.md` 表中其它文档的
+站内链接不一致。修复方式：`prepare-docs.mjs` 把仓库根 `AGENTS.md` 复制为
+镜像根 `AGENTS.md`，并把指向它的链接统一改写为站内 `/AGENTS`；站点侧栏
+「概览与章程」加入该页。`AGENTS.md` 正文没有 Markdown 链接，无需二次改写；
+`editLink` 改为按页面区分（`/AGENTS` → 仓库根 `AGENTS.md`，其余 → `docs/`）。
+其余根级文件（`README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`COMMUNITY.md`、
+`LICENSE`）按 BUG-035 的边界继续外链 GitHub，不进站点镜像。
+
+一致性排查另修三处：
+
+- `00-index.md` 的「66 条 FR + 6 条 NFR」改为 103/8；
+- `03-requirements.md` 的「74 条 FR + 6 条 NFR」改为 103/8，并把
+  「971 个助记符 / 1984 个形式」改为量级表述，避免运行数字写死后过期；
+- `tests/check_docs.py` 的 FR/NFR 正则由 `\d{2}` 改为 `\d{2,}`：原写法漏掉
+  FR-100～FR-103，`requirements traced` 长期少报 4 条（BUG-039）。
+
+验证：`node website/scripts/prepare-docs.mjs` 生成 201 篇、站外改写 35 处，
+`00-index.md` 中 AGENTS 链接为 `/AGENTS`；`npm run docs:build` 通过（13.00s，
+无死链），产物 `AGENTS.html` 存在且标题正确；`tests/check_docs.py` 报
+199 docs / 3872 id refs / 111 requirements traced / 132 ADRs；
+`doc_version.py --check`、`gen_test_docs.py --check` 通过；
+`tools/docs/check_doc_links.py` 源文档扫描 OK（`--site` 的 `[outside]`
+列表为既有的站外引用，属预期）。
+
+版本变化：`00-index.md` 0.39→0.40、`03-requirements.md` 0.64→0.65、
+`development-status.md` 2.86→2.87、`development-log.md` 0.268→0.269。

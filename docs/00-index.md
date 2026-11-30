@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.39
+version: 0.40
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -34,11 +34,11 @@ source_of_truth: true
 
 | 编号 | 文件 | 内容 | 状态 | 单一事实源 |
 | --- | --- | --- | --- | --- |
-| — | [`../AGENTS.md`](../AGENTS.md) | AI 协作契约：优先级、每次任务前必做、红线、权限与分级速查 | Accepted | 否（摘要，细则在 `process/`） |
+| — | [`AGENTS.md`](../AGENTS.md) | AI 协作契约：优先级、每次任务前必做、红线、权限与分级速查 | Accepted | 否（摘要，细则在 `process/`） |
 | 00 | 本文件 | 文档地图、阅读顺序、状态定义、frontmatter 约定、维护规则 | Accepted | **是（地图）** |
 | 01 | [`01-charter.md`](./01-charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界摘要 | Accepted | **是（范围与不变量）** |
 | 02 | [`02-glossary.md`](./02-glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** |
-| 03 | [`03-requirements.md`](./03-requirements.md) | 66 条 FR + 6 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
+| 03 | [`03-requirements.md`](./03-requirements.md) | 103 条 FR + 8 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
 | 04 | [`04-tech-selection.md`](./04-tech-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
 | 05 | [`05-high-level-design.md`](./05-high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
 | 06 | [`language-spec.md`](./language-spec.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)、[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编（按主题拆分，不合并为单文件） | Accepted | **是（各主题契约）** |
