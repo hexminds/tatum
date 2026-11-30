@@ -1267,3 +1267,12 @@ hint_nop40   a
 hint_nop41   a
 hint_nop42   a
 hint_nop43   a
+
+xsaveopt64   w
+xsavec64     w
+xsaves64     w
+xrstors64    w
+prefetchit0  a
+prefetchit1  a
+prefetchrst2 a
+movrs        - r

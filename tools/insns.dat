@@ -3798,3 +3798,16 @@ hint_nop42   r64/m64          SSE.W.NP.0F:1D/2  -
 hint_nop43   r16/m16          SSE.66.0F:1D/3    -
 hint_nop43   r32/m32          SSE.NP.0F:1D/3    -
 hint_nop43   r64/m64          SSE.W.NP.0F:1D/3  -
+
+# ---------------- TC-199 / ADR-0142: XSAVE64 + MOVRS/PREFETCH ----------------
+xsaveopt64   m                SSE.W.NP.0F:AE/6     xsave
+xsavec64     m                SSE.W.NP.0F:C7/4     xsave
+xsaves64     m                SSE.W.NP.0F:C7/5     xsave
+xrstors64    m                SSE.W.NP.0F:C7/3     xsave
+prefetchit0  m                SSE.NP.0F:18/7       prefetchi
+prefetchit1  m                SSE.NP.0F:18/6       prefetchi
+prefetchrst2 m                SSE.NP.0F:18/4       movrs
+movrs        r8,m8            SSE.NP.0F38:8A/r     movrs
+movrs        r16,m16          SSE.66.0F38:8B/r     movrs
+movrs        r32,m32          SSE.NP.0F38:8B/r     movrs
+movrs        r64,m64          SSE.W.NP.0F38:8B/r   movrs

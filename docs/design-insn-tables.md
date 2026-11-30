@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -3253,6 +3253,25 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   绿阶段 **11242 / 5262** 全绿，矩阵 835 条（811 条 `same`）；
   `check_insn_tables.py` 3107 形式 / 1504 助记符 / 76 键；
   审计两侧成功 1132、候选 146、未定 599（`--check` 复现）。
+  Debug/Release 各 0 warning/0 error。
+
+### 2026-11-30：XSAVE64 与 MOVRS/PREFETCH 访存小族（TC-199 / ADR-0142）
+
+- 补 8 个助记符 / 11 个形式：XSAVE64 四条沿用 `SSE.W.NP.0F`
+  的固定 `/reg` 与 `xsave` 键；`prefetchit0/1`/`prefetchrst2`
+  落 `SSE.NP.0F:18` 的 `/7`、`/6`、`/4`；`movrs` 四宽度中 8 位
+  用 `SSE.NP.0F38:8A/r`，其余用 `SSE.66.NP.0F38:8B/r` 等。
+- 新增 `prefetchi`、`movrs` 两键（`cpus.dat` `[isa]`，父 `-`），
+  依据 NASM 3.02 手册附录 F 的特性标记；XSAVE64 仍挂 `xsave`。
+  访存分类 XSAVE64 `w`、三条预取 `a`、MOVRS `- r`。
+- 生成器对 `/r` 描述符要求首操作数是纯寄存器类型，故 MOVRS 写
+  `r8,m8` 等而不是 `r8/m8`；`m8`～`m64` 让反汇编显式渲染宽度词，
+  往返文本按此写，字节不变。
+- 红阶段 `test_lang_asm` 15 失败（11269 项）、
+  `test_lang_disasm` 13 失败（5287 项）、矩阵 12 条不符；
+  绿阶段 **11284 / 5371** 全绿，矩阵 847 条（823 条 `same`）；
+  `check_insn_tables.py` 3118 形式 / 1512 助记符 / 78 键；
+  审计两侧成功 1140、候选 138、未定 599（`--check` 复现）。
   Debug/Release 各 0 warning/0 error。
 
 验证：红阶段 `test_lang_asm` 21 失败（11141 项）、

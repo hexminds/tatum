@@ -1004,6 +1004,19 @@ CASES = [
     ('tc198-hn39-eax', 'bits 64\nhint_nop39 eax\n'),
     ('tc198-hn40-ax', 'bits 64\nhint_nop40 ax\n'),
     ('tc198-hn43-rax', 'bits 64\nhint_nop43 rax\n'),
+    # TC-199 / ADR-0142：XSAVE64 四条与 MOVRS/PREFETCH 族。
+    ('tc199-xsaveopt64', 'bits 64\nxsaveopt64 [rax]\n'),
+    ('tc199-xsavec64', 'bits 64\nxsavec64 [rax]\n'),
+    ('tc199-xsaves64', 'bits 64\nxsaves64 [rax]\n'),
+    ('tc199-xrstors64', 'bits 64\nxrstors64 [rax]\n'),
+    ('tc199-xsaveopt64-eax', 'bits 64\nxsaveopt64 [eax]\n'),
+    ('tc199-prefetchit0', 'bits 64\nprefetchit0 [rax]\n'),
+    ('tc199-prefetchit1', 'bits 64\nprefetchit1 [rax]\n'),
+    ('tc199-prefetchrst2', 'bits 64\nprefetchrst2 [rax]\n'),
+    ('tc199-movrs-r8', 'bits 64\nmovrs al, [ebx]\n'),
+    ('tc199-movrs-r16', 'bits 64\nmovrs ax, [ebx]\n'),
+    ('tc199-movrs-r32', 'bits 64\nmovrs eax, [ebx]\n'),
+    ('tc199-movrs-r64', 'bits 64\nmovrs rax, [rbx]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

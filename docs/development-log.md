@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.278
+version: 0.279
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -11040,3 +11040,30 @@ NASM 默认内存操作数为 16 位，32/64 位须显式 `dword`/`qword`。
 `syntax-v0.1.md` 1.28→1.29、`design-insn-tables.md` 0.72→0.73、
 `plan/roadmap.md` 0.126→0.127、`development-status.md` 2.95→2.96、
 `development-log.md` 0.277→0.278、审计报告 0.8→0.9。
+
+## 2026-11-30 P20 第二十二批：XSAVE64 遗留与 MOVRS/PREFETCH 访存小族（TC-199 / ADR-0142）
+
+用户经选项卡片选定本族并确认方案。补 8 个助记符 / 11 个形式：
+XSAVE64 四条 `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`
+沿用 `SSE.W.NP.0F` 固定 `/reg` 与 `xsave` 键（xref `w`）；
+`prefetchit0`/`prefetchit1`（`0F18 /7`、`/6`）挂新键
+`prefetchi`，`prefetchrst2`（`0F18 /4`）与 `movrs` 四宽度挂新键
+`movrs`。MOVRS 的 8 位用独立 opcode `0F38:8A`，16/32/64 位用
+`0F38:8B` 配 `66`/无/`REX.W`；生成器要求 `/r` 首操作数是纯
+寄存器类型，故写 `r8,m8` 而非 `r8/m8`，反汇编按类型词显式
+渲染 `byte`/`word`/`dword`/`qword`（xref `- r`）。
+新增两键依据 NASM 3.02 手册附录 F 的 PREFETCHI/MOVRS 特性标记；
+逐字节判据取 NASM 3.02 实测，编码器/反汇编器零改动。
+
+验证：红阶段 `test_lang_asm` 15 失败（11269 项）、
+`test_lang_disasm` 13 失败（5287 项）、矩阵 12 条不符；绿阶段
+**11284 / 5371** 全绿；`nasm_syntax_matrix` 847 条（827 条 NASM
+通过、823 条 `same`、0 条不符）；`check_insn_tables.py` 3118
+形式 / 1512 助记符 / 78 键；审计两侧成功 1132→**1140**、候选
+146→**138**、未定 599（`--check` 逐字节复现）。Debug/Release
+构建各 0 warning/0 error，CTest 各 284/284；文档门禁全绿。
+
+版本变化：`ADR-0142` 0.2、`adr/README.md` 1.64→1.65、
+`syntax-v0.1.md` 1.29→1.30、`design-insn-tables.md` 0.73→0.74、
+`plan/roadmap.md` 0.127→0.128、`development-status.md` 2.96→2.97、
+`development-log.md` 0.278→0.279、审计报告 0.9→1.0。

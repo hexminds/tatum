@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.127
+version: 0.128
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -741,8 +741,13 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   空能力键、xref `a`；形式 3038 → **3107**、助记符 1481 →
   **1504**；矩阵 822 → **835**（811 条 `same`）；审计候选
   169 → **146**、两侧成功 1132。生成器放行助记符中的 `_`。
-  其余候选（AVX-VNNI VEX 族、`movrs`、XSAVE64 遗留、TBM/XOP、
-  KeyLocker、AMX）按族另开 ADR/TC。
+  第二十二批 TC-199 / ADR-0142 补 **XSAVE64 遗留与 MOVRS/PREFETCH
+  小族**（8 个助记符 / 11 个形式）：XSAVE64 四条挂 `xsave`，
+  `prefetchit0/1`/`prefetchrst2`/`movrs` 挂新增的 `prefetchi`/
+  `movrs` 键；形式 3107 → **3118**、助记符 1504 → **1512**、
+  键 76 → **78**；矩阵 835 → **847**（823 条 `same`）；审计候选
+  146 → **138**、两侧成功 1140。其余候选（AVX-VNNI VEX 族、
+  零扩展拷贝、TBM/XOP、KeyLocker、AMX）按族另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

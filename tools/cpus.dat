@@ -123,6 +123,8 @@ avx10-2       AVX10.2         avx10-1     ortho   64
 avxneconvert  AVX-NE-CONVERT  avx         ortho   32
 avx10vnniint8   AVX10.2-VNNI-INT8   avx10-2   ortho  64
 avx10vnniint16  AVX10.2-VNNI-INT16  avx10-2   ortho  64
+prefetchi     PREFETCHI       -           ortho   32
+movrs         MOVRS           -           ortho   32
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa

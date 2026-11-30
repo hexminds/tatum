@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.9
+version: 1.0
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1132 |
-| 候选缺口 | 146 |
+| 两侧都成功（非缺口） | 1140 |
+| 候选缺口 | 138 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -90,7 +90,6 @@ source_of_truth: false
 | `llwpcb eax` | 2:1: error[AS121]: unsupported instruction 'llwpcb' |
 | `loadiwkey xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'loadiwkey' |
 | `movabs eax, 1` | 2:8: error[AS105]: operand 1 of 'movabs' must be a 64-bit general register |
-| `movrs eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movrs' |
 | `movsx ax, bx` | 2:11: error[AS105]: operand 2 of 'movsx' must be a 8-bit general register |
 | `movsxb eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movsxb' |
 | `movsxd eax, ebx` | 2:8: error[AS105]: operand 1 of 'movsxd' must be a 64-bit general register |
@@ -104,9 +103,6 @@ source_of_truth: false
 | `pop2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'pop2' |
 | `pop2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'pop2p' |
 | `popp rax` | 2:1: error[AS121]: unsupported instruction 'popp' |
-| `prefetchit0 [eax]` | 2:1: error[AS121]: unsupported instruction 'prefetchit0' |
-| `prefetchit1 [eax]` | 2:1: error[AS121]: unsupported instruction 'prefetchit1' |
-| `prefetchrst2 [eax]` | 2:1: error[AS121]: unsupported instruction 'prefetchrst2' |
 | `push2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2' |
 | `push2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2p' |
 | `pushp rax` | 2:1: error[AS121]: unsupported instruction 'pushp' |
@@ -172,10 +168,6 @@ source_of_truth: false
 | `vpshlw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlw' |
 | `vpsraq xmm0, xmm1` | 2:14: error[AS096]: instruction requires an 8-bit immediate operand |
 | `vsha512msg2 ymm0, ymm1` | 2:1: error[AS121]: unsupported instruction 'vsha512msg2' |
-| `xrstors64 [eax]` | 2:1: error[AS121]: unsupported instruction 'xrstors64' |
-| `xsavec64 [eax]` | 2:1: error[AS121]: unsupported instruction 'xsavec64' |
-| `xsaveopt64 [eax]` | 2:1: error[AS121]: unsupported instruction 'xsaveopt64' |
-| `xsaves64 [eax]` | 2:1: error[AS121]: unsupported instruction 'xsaves64' |
 
 ## 未定（两侧均失败，模板未覆盖该形态）
 
@@ -781,7 +773,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1132 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1140 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

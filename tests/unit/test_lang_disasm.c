@@ -1003,6 +1003,19 @@ static const DecCase DEC_CASES[] = {
         {64, "0F 1C F8", "hint_nop39 eax", false},
         {64, "0F 1D C0", "hint_nop40 eax", false},
         {64, "66 0F 1D D8", "hint_nop43 ax", false},
+    /* TC-199 / ADR-0142：XSAVE64 四条 + MOVRS/PREFETCH 族 */
+        {64, "48 0F AE 30", "xsaveopt64 [rax]", false},
+        {64, "48 0F C7 20", "xsavec64 [rax]", false},
+        {64, "48 0F C7 28", "xsaves64 [rax]", false},
+        {64, "48 0F C7 18", "xrstors64 [rax]", false},
+        {64, "0F 18 38", "prefetchit0 [rax]", false},
+        {64, "0F 18 30", "prefetchit1 [rax]", false},
+        {64, "0F 18 20", "prefetchrst2 [rax]", false},
+        {64, "67 0F 38 8A 03", "movrs al, byte [ebx]", false},
+        {64, "44 0F 38 8A 03", "movrs r8b, byte [rbx]", false},
+        {64, "67 66 0F 38 8B 03", "movrs ax, word [ebx]", false},
+        {64, "67 0F 38 8B 03", "movrs eax, dword [ebx]", false},
+        {64, "48 0F 38 8B 03", "movrs rax, qword [rbx]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1404,6 +1417,19 @@ static const RtCase RT_CASES[] = {
      "hint_nop39 eax\n"
      "hint_nop40 ax\n"
      "hint_nop43 rax\n"},
+    /* TC-199 / ADR-0142：XSAVE64 + MOVRS 整段往返，跨 0FAE/0FC7/0F38。 */
+    {64,
+     "xsaveopt64 [rax]\n"
+     "xsavec64 [rax]\n"
+     "xsaves64 [rax]\n"
+     "xrstors64 [rax]\n"
+     "prefetchit0 [rax]\n"
+     "prefetchit1 [rax]\n"
+     "prefetchrst2 [rax]\n"
+     "movrs al, byte [ebx]\n"
+     "movrs ax, word [ebx]\n"
+     "movrs eax, dword [ebx]\n"
+     "movrs rax, qword [rbx]\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

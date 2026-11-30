@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.29
+version: 1.30
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -842,7 +842,9 @@ dq 0x1234
     父级 `avx10-2`）、
     `avx10vnniint16`（AVX10.2 VNNI-INT16，`CPUID.(EAX=7,ECX=1):EDX[10]`，
     父级 `avx10-2`）、
-    `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）。
+    `lkgs`（LKGS，`CPUID.(EAX=7,ECX=0):ECX[18]`）、
+    `prefetchi`（PREFETCHI，NASM 手册 PREFETCHIT0/1 特性标记）、
+    `movrs`（MOVRS，NASM 手册 MOVRS/PREFETCHRST2 特性标记）。
     另有底层键 `x87`、`mmx`、
     `i8086`、`i80186`、`i286`、`i386`、`i486`、`i586`、`i686`，可单独
     使用。`i80186` 表示 186 新增的整数指令（无操作数指令、压入 8 位
@@ -2530,6 +2532,14 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   （SDM 明确 NOP 不发起内存操作）。NASM 默认内存操作数为 16 位，
   32/64 位须写 `dword`/`qword`；生成器为容纳名称里的 `_` 放宽了
   助记符校验，词法层本就支持。
+  XSAVE64 遗留与 MOVRS/PREFETCH 访存小族已补（ADR-0142）：
+  `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64` 是既有 `xsave`
+  键下多一条 REX.W 的 `m` 形式；`prefetchit0`/`prefetchit1` 挂新键
+  `prefetchi`，`prefetchrst2` 与 `movrs` 挂新键 `movrs`，三条预取
+  的操作数仍是 `m`（xref `a`）。`movrs` 有四种宽度：8 位用独立
+  opcode `0F38:8A`，16/32/64 位用 `0F38:8B` 配 `66`/无/`REX.W`；
+  生成器要求 `/r` 的首操作数写纯寄存器类型（`r8,m8` 等），反汇编
+  按类型词显式渲染 `byte`/`word`/`dword`/`qword`。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

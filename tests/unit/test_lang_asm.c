@@ -18878,6 +18878,48 @@ static void run_tests(void) {
     asm_fail("hint_nop21 ax, bx\n");
     asm_fail("hint_nop21 byte [rax]\n");
     asm_fail("hint_nop21 1\n");
+    /* ---------------- TC-199 / ADR-0142：XSAVE64 + MOVRS/PREFETCH ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* XSAVE64 四条：既有 xsave 键 + REX.W */
+        {"xsaveopt64 [rax]\n",
+         {0x48, 0x0F, 0xAE, 0x30}, 4},
+        {"xsavec64 [rax]\n",
+         {0x48, 0x0F, 0xC7, 0x20}, 4},
+        {"xsaves64 [rax]\n",
+         {0x48, 0x0F, 0xC7, 0x28}, 4},
+        {"xrstors64 [rax]\n",
+         {0x48, 0x0F, 0xC7, 0x18}, 4},
+        {"xsaveopt64 [eax]\n",
+         {0x67, 0x48, 0x0F, 0xAE, 0x30}, 5},
+        /* PREFETCHI 与 MOVRS 特性标记 */
+        {"prefetchit0 [rax]\n", {0x0F, 0x18, 0x38}, 3},
+        {"prefetchit1 [rax]\n", {0x0F, 0x18, 0x30}, 3},
+        {"prefetchrst2 [rax]\n", {0x0F, 0x18, 0x20}, 3},
+        {"prefetchit0 [rbx+8]\n", {0x0F, 0x18, 0x7B, 0x08}, 4},
+        /* MOVRS：8 位独立 opcode 8A，16/32/64 位用 8B */
+        {"movrs al, [ebx]\n", {0x67, 0x0F, 0x38, 0x8A, 0x03}, 5},
+        {"movrs r8b, [rbx]\n", {0x44, 0x0F, 0x38, 0x8A, 0x03}, 5},
+        {"movrs ax, [ebx]\n", {0x67, 0x66, 0x0F, 0x38, 0x8B, 0x03}, 6},
+        {"movrs eax, [ebx]\n", {0x67, 0x0F, 0x38, 0x8B, 0x03}, 5},
+        {"movrs rax, [rbx]\n", {0x48, 0x0F, 0x38, 0x8B, 0x03}, 5},
+        {"movrs r8d, [rbx]\n", {0x44, 0x0F, 0x38, 0x8B, 0x03}, 5},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 负例：寄存器源、非内存操作数、门控 */
+    asm_fail("movrs eax, ebx\n");
+    asm_fail("prefetchit0 eax\n");
+    asm_fail("xsaveopt64 eax\n");
+    asm_fail("movrs eax, dword [ebx], 1\n");
+    asm_fail("cpu 8086\nxsaveopt64 [rax]\n");
+    asm_fail("cpu xsave\nmovrs eax, [ebx]\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }
