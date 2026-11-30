@@ -707,6 +707,7 @@ vmovsldup            - r
 vmovss:2             w r
 vmovupd              w r
 vmovups              w r
+vmovw                w r
 vmptrld              r
 vmptrst              w
 vmread               w -

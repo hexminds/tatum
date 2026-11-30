@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.281
+version: 0.282
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -11117,3 +11117,29 @@ XSAVE64 四条 `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`
 `syntax-v0.1.md` 1.31→1.32、`design-insn-tables.md` 0.75→0.76、
 `plan/roadmap.md` 0.129→0.130、`development-status.md` 2.98→2.99、
 `development-log.md` 0.280→0.281；审计报告 1.0→1.1。
+
+## 2026-12-01：P20 第二十四批，零扩展部分向量拷贝（TC-202 / ADR-0145）
+
+用户确认「按方案开工」。按 NASM 3.02 手册 F.1.114 补四行：
+`vmovd xmm,xmm`（`EVEX.NM.F3.0F:7E/r.T4`）、`vmovw xmm,xmm`
+（`EVEX.NM.F3.M5:6E/r.T2`）、`vmovw xmm,r16/m16` 与
+`vmovw r16/m16,xmm`（`EVEX.NM.66.M5:6E/r.T2` /
+`:7E/s.T2`），全部挂现有 `avx10-2`，不新增能力键/型号/
+类型词/诊断码；xref 新增 `vmovw   w r`。向量源用 pp=F3
+与既有 EVEX(66) 的 r/m 源行区分，默认 VEX 短形与既有行序
+零变化。取证时原计划的高位 GPR `r16w` 在 tatum 词法层不受
+支持（既有命名差异），改用 NASM 与 tatum 都能编的 `r9w`，
+实测同为 `62 45 7D 08 6E F9`。F.1.103 的掩码 VMOVW 另批。
+
+验证：红阶段 `test_lang_asm` 12/11490、`test_lang_disasm`
+5/5458 失败，矩阵 `tc202-*` 10 条不符；绿阶段 **11502** /
+**5489** 全绿，矩阵 887→**900** 条（876 条 `same`、2 条
+既有登记 `diff`、4 条 `gap`、不符 0）。形式 3134→**3138**、
+助记符 1512→**1513**、能力键仍 81。审计重生成后 1142
+两侧成功 / 136 候选 / 599 未定，`--check` 逐字节一致。
+Debug/Release 全量构建 0 warning、CTest 各 284/284。
+
+版本变化：`ADR-0145` 0.2、`adr/README.md` 1.68→1.69、
+`syntax-v0.1.md` 1.32→1.33、`design-insn-tables.md` 0.76→0.77、
+`plan/roadmap.md` 0.130→0.131、`development-status.md` 2.99→2.100、
+`development-log.md` 0.281→0.282；审计报告 1.1→1.2。

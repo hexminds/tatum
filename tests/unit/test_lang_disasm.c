@@ -1035,6 +1035,11 @@ static const DecCase DEC_CASES[] = {
         {64, "C4 E2 75 D3 C2", "vpdpwusds ymm0, ymm1, ymm2", true},
         {64, "C4 E2 70 D2 C2", "vpdpwuud xmm0, xmm1, xmm2", true},
         {64, "C4 E2 74 D3 C2", "vpdpwuuds ymm0, ymm1, ymm2", true},
+    /* TC-202 / ADR-0145：零扩展部分向量拷贝四形态，均可按源码往返。 */
+        {64, "62 F1 7E 08 7E C1", "vmovd xmm0, xmm1", false},
+        {64, "62 F5 7E 08 6E C1", "vmovw xmm0, xmm1", false},
+        {64, "62 F5 7D 08 6E C0", "vmovw xmm0, ax", false},
+        {64, "62 F5 7D 08 7E C0", "vmovw ax, xmm0", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1468,6 +1473,14 @@ static const RtCase RT_CASES[] = {
      "vpdpwsud xmm0, xmm1, xmm2\n"
      "vpdpwuuds ymm0, ymm1, ymm2\n",
      "cpu avxvnniint16\n"},
+    /* TC-202 / ADR-0145：新形态只由 avx10-2 放行，重编需恢复门控。 */
+    {64,
+     "cpu avx10-2\n"
+     "vmovd xmm0, xmm1\n"
+     "vmovw xmm0, xmm1\n"
+     "vmovw xmm0, ax\n"
+     "vmovw ax, xmm0\n",
+     "cpu avx10-2\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

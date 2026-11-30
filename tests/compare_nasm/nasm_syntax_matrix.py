@@ -1093,6 +1093,20 @@ CASES = [
     ('tc201-guard-vpdpbssd', 'bits 64\nvpdpbssd xmm0, xmm1, xmm2\n'),
     ('tc201-guard-vpdpbsud', 'bits 64\nvpdpbsud xmm0, xmm1, xmm2\n'),
     ('tc201-guard-vpdpwuud', 'bits 64\nvpdpwuud xmm0, xmm1, xmm2\n'),
+    # TC-202 / ADR-0145：零扩展部分向量拷贝（F.1.114 四形态）。
+    ('tc202-vmovd-x-x', 'bits 64\nvmovd xmm0, xmm1\n'),
+    ('tc202-vmovd-x-x-high', 'bits 64\nvmovd xmm16, xmm31\n'),
+    ('tc202-vmovd-x-gpr', 'bits 64\nvmovd xmm0, eax\n'),
+    ('tc202-vmovd-x-mem', 'bits 64\nvmovd xmm0, [rax]\n'),
+    ('tc202-vmovw-x-x', 'bits 64\nvmovw xmm0, xmm1\n'),
+    ('tc202-vmovw-x-x-high', 'bits 64\nvmovw xmm16, xmm31\n'),
+    ('tc202-vmovw-x-gpr', 'bits 64\nvmovw xmm0, ax\n'),
+    ('tc202-vmovw-x-gpr-high', 'bits 64\nvmovw xmm31, r9w\n'),
+    ('tc202-vmovw-x-mem', 'bits 64\nvmovw xmm0, [rax]\n'),
+    ('tc202-vmovw-gpr-x', 'bits 64\nvmovw ax, xmm0\n'),
+    ('tc202-vmovw-gpr-high-x', 'bits 64\nvmovw r9w, xmm16\n'),
+    ('tc202-vmovw-mem-x', 'bits 64\nvmovw [rax], xmm0\n'),
+    ('tc202-guard-vmovd-evex', 'bits 64\ncpu all\nvmovd xmm16, eax\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

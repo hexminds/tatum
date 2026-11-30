@@ -712,6 +712,12 @@ vmovd       xmm,r32/m32   VEX.66.0F:6E/r      avx
 vmovd       r32/m32,xmm   VEX.66.0F:7E/s      avx
 vmovd       xmm,r32/m32   EVEX.NM.66.0F:6E/r.T4  avx512f
 vmovd       r32/m32,xmm   EVEX.NM.66.0F:7E/s.T4  avx512f
+# ADR-0145：零扩展部分向量拷贝（NASM F.1.114）；F3 只用于向量源，
+# r/m 源继续走上面两行 EVEX(66)，不改默认字节。
+vmovd       xmm,xmm         EVEX.NM.F3.0F:7E/r.T4      avx10-2
+vmovw       xmm,xmm         EVEX.NM.F3.M5:6E/r.T2      avx10-2
+vmovw       xmm,r16/m16     EVEX.NM.66.M5:6E/r.T2      avx10-2
+vmovw       r16/m16,xmm     EVEX.NM.66.M5:7E/s.T2      avx10-2
 vmovq       xmm,xmm       VEX.F3.0F:7E/r      avx
 vmovq       xmm,m64       VEX.F3.0F:7E/r      avx
 vmovq       xmm,r64       VEX.W.66.0F:6E/r    avx

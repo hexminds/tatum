@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.76
+version: 0.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -3321,3 +3321,26 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
   `test_lang_asm` 67/11393、`test_lang_disasm` 17/5404 失败、
   矩阵 `tc201-*` 32 条不符；绿阶段 **11460** / **5449**，
   矩阵 887 条（863 条 `same`）。
+
+## 2026-12-01：零扩展部分向量拷贝（TC-202 / ADR-0145）
+
+- `insns.dat` 新增四行，全部挂现有 `avx10-2`，不新增能力键/
+  型号/类型词/诊断码：`vmovd xmm,xmm` 用
+  `EVEX.NM.F3.0F:7E/r.T4`；`vmovw xmm,xmm` 用
+  `EVEX.NM.F3.M5:6E/r.T2`；`vmovw xmm,r16/m16` 与
+  `vmovw r16/m16,xmm` 分别用 `EVEX.NM.66.M5:6E/r.T2` 与
+  `EVEX.NM.66.M5:7E/s.T2`。向量源用 pp=F3 与既有 EVEX(66) 的
+  r/m 源行区分，固定 `xmm` 决定 LL=0，`NM` 拒绝掩码/广播；
+  默认 VEX 短形与既有行序不变。反汇编靠唯一源自动获得四行。
+- `xref_access.dat` 新增 `vmovw   w r`；`vmovd` 已有 `w r`
+  不改。助记符 1512→**1513**，形式 3134→**3138**，键仍 81。
+- 取证时原计划用 NASM 的 `r16w` 写高位 GPR，但 tatum 词法层
+  不接受这个别名（属既有寄存器命名差异，非本批缺陷），改用
+  `r9w`，NASM 与 tatum 同为 `62 45 7D 08 6E F9`；已同步修正
+  矩阵与单测用例，不扩本批范围。
+- 审计重生成：两侧成功 1140→**1142**、候选 138→**136**、
+  未定仍 599，`--check` 逐字节一致。红阶段 `test_lang_asm`
+  12/11490、`test_lang_disasm` 5/5458 失败、矩阵 `tc202-*`
+  10 条不符；绿阶段 **11502** / **5489** 全绿，矩阵
+  887→**900** 条（876 条 `same`、2 条既有登记 `diff`、
+  4 条 `gap`、不符 0）。

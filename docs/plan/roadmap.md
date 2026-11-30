@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.130
+version: 0.131
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -758,6 +758,15 @@ NULL 时零额外开销（不分配记录数组）。格式定义见
   形式 3118 → **3134**、助记符仍 1512、键 78 → **81**；矩阵
   851 → **887**（863 条 `same`）；审计因模板缺三向量操作数而
   候选 138 / 未定 599 不变。
+  第二十四批 TC-202 / ADR-0145 补 **零扩展部分向量拷贝**：四行
+  （`vmovd xmm,xmm`、`vmovw xmm,xmm`、`vmovw xmm,r16/m16`、
+  `vmovw r16/m16,xmm`），全部挂现有 `avx10-2`，xref 新增
+  `vmovw w r`，不改能力键/型号/源码；F3 区分向量源与既有
+  EVEX(66) 的 r/m 源。形式 3134 → **3138**、助记符
+  1512 → **1513**、键仍 81；矩阵 887 → **900**（876 条
+  `same`、2 条既有登记 `diff`、4 条 `gap`、不符 0）；审计
+  两侧成功 1140 → **1142**、候选 138 → **136**、未定 599。
+  掩码 VMOVW（F.1.103）另开 ADR/TC。
 - **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64
   （`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，
   TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type`

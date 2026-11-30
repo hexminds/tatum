@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.32
+version: 1.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -2566,6 +2566,15 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   门控不成立而取 VEX。三键互斥于对应 EVEX 键，基础 VNNI
   挂 `avxvnni`，INT8 六条挂 `avxvnniint8`，INT16 六条挂
   `avxvnniint16`。
+  零扩展部分向量拷贝已补（ADR-0145）：NASM 手册 F.1.114 的四个
+  形态各一行——`vmovd xmm,xmm`（`EVEX.NM.F3.0F:7E/r`）、
+  `vmovw xmm,xmm`（`EVEX.NM.F3.M5:6E/r`）、
+  `vmovw xmm,r16/m16`（`EVEX.NM.66.M5:6E/r`）与
+  `vmovw r16/m16,xmm`（`EVEX.NM.66.M5:7E/s`），全部挂现有
+  `avx10-2` 键，目的为固定 xmm、元素元组 `T4`/`T2`。向量源靠
+  pp=F3 与既有 r/m 源的 EVEX(66) 行区分，默认 VEX 短形与
+  `cpu all` 下高寄存器的 EVEX(66) 字节不变；四行均不收掩码
+  与广播，F.1.103 的 `vmovw xmm{k}{z},r/m16` 暂不覆盖。
   AES-NI 与 VAES 已补：传统 `aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/
   `aesimc`/`aeskeygenassist` 六条是 **66 前缀的 SSE 形式**（0F38 DC..DF、
   DB 与 0F3A DF + imm8），要求 `aes`；`vaesenc`/`vaesenclast`/`vaesdec`/

@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-12-01）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.1
+version: 1.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1140 |
-| 候选缺口 | 138 |
+| 两侧都成功（非缺口） | 1142 |
+| 候选缺口 | 136 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -135,9 +135,7 @@ source_of_truth: false
 | `vfrczps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczps' |
 | `vfrczsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczsd' |
 | `vfrczss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczss' |
-| `vmovd xmm0, xmm1` | 2:13: error[AS105]: operand 2 of 'vmovd' must be a 32-bit general register or a memory operand |
 | `vmovdqu8 xmm0, xmm1` | 2:16: error[AS103]: operand 2 of 'vmovdqu8' must be a memory operand |
-| `vmovw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vmovw' |
 | `vpalignr zmm0, [eax], 1` | 2:10: error[AS108]: operand 1 of 'vpalignr' must be a xmm register |
 | `vphaddbd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbd' |
 | `vphaddbq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbq' |
@@ -773,7 +771,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1140 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1142 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

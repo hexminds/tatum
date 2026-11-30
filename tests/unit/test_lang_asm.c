@@ -19068,6 +19068,69 @@ static void run_tests(void) {
             }
         }
     }
+    /* ---------------- TC-202 / ADR-0145：零扩展部分向量拷贝 ---------------- */
+    {
+        /* 向量源形式（F3）与 r/m 源形式（66）由 pp 区分。 */
+        {
+            const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x08, 0x7E, 0xC1};
+            asm_ok("vmovd xmm0, xmm1\n", w, sizeof w);
+            asm_ok("cpu avx10-2\nvmovd xmm0, xmm1\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0x81, 0x7E, 0x08, 0x7E, 0xC7};
+            asm_ok("vmovd xmm16, xmm31\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7E, 0x08, 0x6E, 0xC1};
+            asm_ok("vmovw xmm0, xmm1\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0x85, 0x7E, 0x08, 0x6E, 0xC7};
+            asm_ok("vmovw xmm16, xmm31\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x08, 0x6E, 0xC0};
+            asm_ok("vmovw xmm0, ax\n", w, sizeof w);
+            asm_ok("cpu avx10-2\nvmovw xmm0, ax\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x08, 0x6E, 0x00};
+            asm_ok("vmovw xmm0, [rax]\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0x45, 0x7D, 0x08, 0x6E, 0xF9};
+            asm_ok("vmovw xmm31, r9w\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x08, 0x7E, 0xC0};
+            asm_ok("vmovw ax, xmm0\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x08, 0x7E, 0x00};
+            asm_ok("vmovw [rax], xmm0\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xC5, 0x7D, 0x08, 0x7E, 0xC1};
+            asm_ok("vmovw r9w, xmm16\n", w, sizeof w);
+        }
+        /* 既有 vmovd 的 VEX 短形与 EVEX(66) 行必须逐字节不变。 */
+        {
+            const unsigned char w[] = {0xC5, 0xF9, 0x6E, 0xC0};
+            asm_ok("vmovd xmm0, eax\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xE1, 0x7D, 0x08, 0x6E, 0xC0};
+            asm_ok("cpu all\nvmovd xmm16, eax\n", w, sizeof w);
+        }
+        /* 门控、zmm、掩码：新行只接 avx10-2，且不收装饰符。 */
+        asm_fail("cpu avx512f\nvmovd xmm0, xmm1\n");
+        asm_fail("cpu avx512fp16\nvmovw xmm0, ax\n");
+        asm_fail("vmovd zmm0, zmm1\n");
+        asm_fail("vmovw zmm0, zmm1\n");
+        asm_fail("vmovd xmm0{k1}, xmm1\n");
+        asm_fail("vmovw xmm0{k1}, ax\n");
+        asm_fail("vmovw xmm0{k1}, xmm1\n");
+    }
     lang_pool_free(g_pool);
     g_pool = NULL;
 }
