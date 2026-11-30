@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.246
+version: 0.247
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -10187,3 +10187,30 @@ MATCH_KIND` 且失配操作数是内存时让 `NEED_SIZE` 胜出（ADR-0120 D1�
 绿阶段 `test_lang_asm` 9050→**9058**，邻居场景实测未变
 （`mov [rax], cr0`、`addsd xmm0, eax`、`paddd xmm0, eax`、`setz [rax]`），
 审计报告两条候选的诊断文本刷新、分类计数 944/334/599 不变。
+
+### 2026-11-30 P20 第四批：PCLMULQDQ 别名族（TC-169 / ADR-0121）
+
+从审计候选里挑出 8 个 `pclmul*` 名字（传统 4 个 + VEX 4 个）。探针先证伪：
+`pclmulqdq xmm0, xmm1, 0`=`66 0F 3A 44 C1 00`、
+`pclmulqdq xmm0, [ebx], 0x11`=`67 66 0F 3A 44 03 11`、
+`vpclmulqdq zmm0, zmm1, zmm2, 0x11`=`62 F3 75 48 44 C2 11`，
+两侧已逐字节相同——缺的只是名字，不是编码。SDM 把
+`pclmul{lq,hq}{lq,hq}dq` 定义成基础指令加固定 imm8（首段 `lq`/`hq`
+选 bit0、次段选 bit4），实测 NASM 输出正是 `00/01/10/11`。
+
+实现是纯源码层：`CmpAlias` 机械改名为 `InsnAlias`（字段不变），
+新增 8 项静态表 `PCLMUL_ALIASES` 与 `pclmul_alias_parse()`，
+`dispatch_insn()` 的别名分支改成
+`cmp_alias_parse(mn, &ca) || pclmul_alias_parse(mn, &ca)`，
+`lang_is_mnemonic()` 同步加一处并联判定（配色分类器复用，不建第二份名单）。
+`insns.dat`/`xref_access.dat`/生成器/反汇编零改动，门控随基础指令。
+
+两条口径：显式写第三操作数 imm8（`pclmulhqhqdq xmm0, xmm1, 0x11`）
+一律拒绝（NASM 同样拒绝）；VEX 两操作数（`vpclmulhqhqdq xmm0, xmm1`
+= `C4 E3 79 44 C1 11`）只在 `--syntax nasm` 下成立，由 `enc_insn_db()`
+既有的「省略中位取目的」规则补齐（ADR-0074 D3），tatum 方言按 `AS081`
+拒绝，与 `vcmp` 别名同口径。
+
+验证：矩阵 253→**262**（`same` 231→240、不符 0）、宏矩阵 186/183 不变、
+`test_lang_asm` 9058→**9083**；审计报告重生成后两侧成功 **952** /
+候选 **326** / 未定 599，8 条 `pclmul*` 候选消失，`--check` 逐字节复现。

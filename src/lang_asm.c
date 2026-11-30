@@ -4580,7 +4580,7 @@ typedef struct {
     const char *base; /* 基础助记符，如 "vcmpps" */
     const char *imm;  /* 静态 imm8 十进制串 */
     bool        vex;  /* VEX 族：3 操作数，也接受省略中位的 2 操作数 */
-} CmpAlias;
+} InsnAlias;
 
 static char ascii_lower(char c) {
     return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
@@ -4607,7 +4607,7 @@ static bool ci_equal_n(const char *a, const char *b, size_t n) {
 }
 
 /* 解析 `[v]cmp<token><type>`；成功时填 out 并返回 true。 */
-static bool cmp_alias_parse(const char *mn, CmpAlias *out) {
+static bool cmp_alias_parse(const char *mn, InsnAlias *out) {
     if (mn == NULL || mn[0] == '\0') {
         return false;
     }
@@ -4658,6 +4658,46 @@ static bool cmp_alias_parse(const char *mn, CmpAlias *out) {
     return false;
 }
 
+/* PCLMULQDQ 的等价别名（ADR-0121）：SDM 把它们定义成基础指令加一个
+ * 固定 imm8——首段 `lq`/`hq` 选 bit0、次段选 bit4，因此
+ * `lqlq`=00h、`hqlq`=01h、`lqhq`=10h、`hqhq`=11h。名字形状固定、
+ * 没有类型后缀，用 8 项静态表登记比前缀解析更直白。 */
+typedef struct {
+    const char *mn;   /* 别名原文，如 "pclmulhqhqdq" */
+    const char *base; /* 基础助记符 */
+    const char *imm;  /* 固定 imm8 十进制串 */
+    bool        vex;
+} PclmulAlias;
+
+static const PclmulAlias PCLMUL_ALIASES[] = {
+    {"pclmullqlqdq", "pclmulqdq", "0", false},
+    {"pclmulhqlqdq", "pclmulqdq", "1", false},
+    {"pclmullqhqdq", "pclmulqdq", "16", false},
+    {"pclmulhqhqdq", "pclmulqdq", "17", false},
+    {"vpclmullqlqdq", "vpclmulqdq", "0", true},
+    {"vpclmulhqlqdq", "vpclmulqdq", "1", true},
+    {"vpclmullqhqdq", "vpclmulqdq", "16", true},
+    {"vpclmulhqhqdq", "vpclmulqdq", "17", true},
+};
+
+/* 命中 `[v]pclmul{lq,hq}{lq,hq}dq` 时填 out 并返回 true。 */
+static bool pclmul_alias_parse(const char *mn, InsnAlias *out) {
+    if (mn == NULL || mn[0] == '\0') {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof PCLMUL_ALIASES / sizeof PCLMUL_ALIASES[0];
+         i++) {
+        const PclmulAlias *t = &PCLMUL_ALIASES[i];
+        if (strcasecmp(mn, t->mn) == 0) {
+            out->base = t->base;
+            out->imm = t->imm;
+            out->vex = t->vex;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* 只读名字判定（ADR-0103 D6）：显示层（配色分类器）复用这里的表，
  * 不再维护第二份寄存器/助记符名单。两个查找都忽略大小写，与汇编器
  * 的接受口径一致；不检查 CPU 能力，也不产生诊断。 */
@@ -4669,9 +4709,9 @@ bool lang_is_mnemonic(const char *name) {
     if (name == NULL || name[0] == '\0') {
         return false;
     }
-    CmpAlias alias;
+    InsnAlias alias;
     return insn_db_lookup(name) != NULL || string_lookup(name) != NULL ||
-           cmp_alias_parse(name, &alias);
+           cmp_alias_parse(name, &alias) || pclmul_alias_parse(name, &alias);
 }
 
 static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
@@ -7970,10 +8010,12 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         return enc_string(a, ol, str, b, line, col);
     }
 
-    /* 谓词别名：把隐含 imm8 注入操作数表后走基础指令的通用编码。
+    /* 别名：把隐含 imm8 注入操作数表后走基础指令的通用编码。
+     * 两组来源——谓词比较（`cmp<token><type>`，ADR-0118）与
+     * PCLMULQDQ（固定 imm8，ADR-0121）。
      * 注入的操作数留在 ol 里，随语句正常释放；诊断用别名原文。 */
-    CmpAlias ca;
-    if (cmp_alias_parse(mn, &ca)) {
+    InsnAlias ca;
+    if (cmp_alias_parse(mn, &ca) || pclmul_alias_parse(mn, &ca)) {
         /* VEX 族接受三操作数；省略中位（两操作数）是 NASM 方言特性，
          * 与基础 `vcmpps` 的接受口径保持一致。 */
         bool nops_ok = ca.vex ? (ol->n == 3 || (a->nasm && ol->n == 2))

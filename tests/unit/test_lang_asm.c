@@ -2430,6 +2430,52 @@ static void run_tests(void) {
         CHECK(lang_is_mnemonic("cmpneqsd"));
         CHECK(!lang_is_mnemonic("vcmpnge_uqxx"));
     }
+    /* TC-169 / ADR-0121：PCLMULQDQ 别名族。名字等价于基础指令加固定
+     * imm8（首段 lq/hq → bit0、次段 → bit4），编码全走基础形式。 */
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x00};
+        asm_ok("pclmullqlqdq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x01};
+        asm_ok("pclmulhqlqdq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x10};
+        asm_ok("pclmullqhqdq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0x3A, 0x44, 0xC1, 0x11};
+        asm_ok("pclmulhqhqdq xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0x66, 0x0F, 0x3A, 0x44, 0x03, 0x11};
+        asm_ok("pclmulhqhqdq xmm0, [ebx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x71, 0x44, 0xC2, 0x11};
+        asm_ok("vpclmulhqhqdq xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x75, 0x44, 0xC2, 0x11};
+        asm_ok("vpclmulhqhqdq ymm0, ymm1, ymm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x48, 0x44, 0xC2, 0x11};
+        asm_ok("vpclmulhqhqdq zmm0, zmm1, zmm2\n", w, sizeof w);
+    }
+    {
+        /* 别名不接受立即数操作数（与 NASM 相同）；VEX 省略中位只在
+         * `--syntax nasm` 下成立（ADR-0074 D3），tatum 方言按个数拒绝。 */
+        asm_fail("pclmulhqhqdq xmm0, xmm1, 0x11\n");
+        asm_fail("vpclmulhqhqdq xmm0, xmm1\n");
+        asm_fail("cpu 8086\npclmulhqhqdq xmm0, xmm1\n");
+    }
+    {
+        CHECK(lang_is_mnemonic("pclmulhqhqdq"));
+        CHECK(lang_is_mnemonic("VPCLMULLQLQDQ"));
+        CHECK(!lang_is_mnemonic("pclmulqqdq"));
+    }
     {
         const unsigned char w[] = {0x0F, 0xC6, 0xC1, 0x1B};
         asm_ok("shufps xmm0, xmm1, 0x1B\n", w, sizeof w);

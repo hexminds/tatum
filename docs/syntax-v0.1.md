@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.14
+version: 1.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-30
@@ -1456,6 +1456,14 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   ymm2` 编 `C5 F4 C2 C2 01`、`vcmpeqps k1, xmm0, xmm1` 编 EVEX 形式
   `62 F1 7C 08 C2 C9 00`。别名只在源码层接受，反汇编仍输出基础助记符与
   imm8；CPU 门控与基础指令相同（`sse`/`sse2`/`avx`）。
+- PCLMULQDQ 别名（TC-169 / ADR-0121）：`pclmul{lq,hq}{lq,hq}dq` 与加 `v`
+  前缀的 VEX/EVEX 版共 8 个名字，等价于 `pclmulqdq`（或 `vpclmulqdq`）加
+  固定 imm8——名字里首段 `lq`/`hq` 选 imm8 的 bit0、次段选 bit4，即
+  `lqlq`=`00h`、`hqlq`=`01h`、`lqhq`=`10h`、`hqhq`=`11h`。例如
+  `pclmulhqhqdq xmm0, xmm1` 编 `66 0F 3A 44 C1 11`、
+  `vpclmulhqhqdq zmm0, zmm1, zmm2` 编 `62 F3 75 48 44 C2 11`。别名不接受
+  立即数操作数（`pclmulhqhqdq xmm0, xmm1, 0x11` 报错，与 NASM 相同），
+  反汇编仍输出基础助记符与 imm8；门控随基础指令（`pclmul`/`avx`）。
 - 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、
   `movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、
   `paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/

@@ -320,6 +320,18 @@ CASES = [
     ('cmpq-pcmpgtq-mem', 'bits 64\npcmpgtq xmm0, [ebx]\n'),
     ('cmpq-vpcmpgtq', 'bits 64\nvpcmpgtq xmm0, xmm1, xmm2\n'),
     ('cmpq-vpcmpgtq-ymm-mem', 'bits 64\nvpcmpgtq ymm0, ymm1, [ebx]\n'),
+
+    # TC-169 / ADR-0121：PCLMULQDQ 别名族（源码层注入固定 imm8）。
+    # imm8 = 首段 lq/hq → bit0、次段 → bit4，与 SDM 的等价别名一致。
+    ('pclmul-lqlq', 'bits 64\npclmullqlqdq xmm0, xmm1\n'),
+    ('pclmul-hqlq', 'bits 64\npclmulhqlqdq xmm0, xmm1\n'),
+    ('pclmul-lqhq', 'bits 64\npclmullqhqdq xmm0, xmm1\n'),
+    ('pclmul-hqhq', 'bits 64\npclmulhqhqdq xmm0, xmm1\n'),
+    ('pclmul-hqhq-mem', 'bits 64\npclmulhqhqdq xmm0, [ebx]\n'),
+    ('pclmul-v-lqlq', 'bits 64\nvpclmullqlqdq xmm0, xmm1, xmm2\n'),
+    ('pclmul-v-ymm', 'bits 64\nvpclmulhqhqdq ymm0, ymm1, ymm2\n'),
+    ('pclmul-v-zmm', 'bits 64\nvpclmulhqhqdq zmm0, zmm1, zmm2\n'),
+    ('pclmul-v2', 'bits 64\nvpclmulhqhqdq xmm0, xmm1\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
