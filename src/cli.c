@@ -176,10 +176,13 @@ static void usage(FILE *fp) {
         "                           nasm = NASM 3.02 compatible lexing plus\n"
         "                           equ / section align= / bare-memory width\n"
         "                           asm86 = Intel ASM86/MASM compatible subset\n"
-        "      --compat <none|asm86>  encoding compatibility (orthogonal to"
+        "      --compat <none|asm86|asm86-v2>\n"
+        "                           encoding compatibility (orthogonal to"
         " --syntax);\n"
-        "                           asm86 = reproduce ASM86 form choices"
+        "                           asm86 = reproduce ASM86 V1.0 form choices"
         " (e.g. reg,reg direction)\n"
+        "                           asm86-v2 = V1.0 plus ASM86 V2.0 disp8"
+        " optimization\n"
         "      --rom-size <n>       asm86 + -f bin: emit exactly n bytes (power"
         " of two),\n"
         "                           window aligned down from the first"
@@ -931,9 +934,12 @@ int cli_main(int argc, char **argv) {
                     compat = TATUM_COMPAT_NONE;
                 } else if (strcmp(r.arg, "asm86") == 0) {
                     compat = TATUM_COMPAT_ASM86;
+                } else if (strcmp(r.arg, "asm86-v2") == 0) {
+                    compat = TATUM_COMPAT_ASM86_V2;
                 } else {
                     diag_tool_error_c("CL001", "invalid compat '%s' "
-                                      "(expected 'none' or 'asm86')", r.arg);
+                                      "(expected 'none', 'asm86' or "
+                                      "'asm86-v2')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
@@ -1490,7 +1496,8 @@ int cli_main(int argc, char **argv) {
     }
     if (compat != TATUM_COMPAT_NONE && syntax != TATUM_SYNTAX_ASM86) {
         diag_tool_error_c("CL006", "--compat=%s requires --syntax=asm86",
-                          compat == TATUM_COMPAT_ASM86 ? "asm86" : "?");
+                          compat == TATUM_COMPAT_ASM86_V2 ? "asm86-v2"
+                          : compat == TATUM_COMPAT_ASM86 ? "asm86" : "?");
         usage(stderr);
         rc = 2;
         goto done;

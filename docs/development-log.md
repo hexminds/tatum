@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.303
+version: 0.304
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5385,3 +5385,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 能力键 `amx-avx512`（父级 `amx-tile,avx512f`，键 96→**97**），不挂型号；无内存操作数，不新增 xref。NASM 缺 LONG 元数据（bits 16/32 误接受），记 BUG-046。
 - 验证：红阶段 19 项汇编失败、12 条 DecCase 失败；绿阶段 **12520/7487**，矩阵 1203→**1219**（1195 条逐字节相同、不符 0）；Debug/Release 各 **284/284**；审计 1231/47/599 不变、`--check` 一致。助记符 1686→**1692**、形式 3487→**3499**、`insns.dat` 4241→**4256** 行、类型词 91 不变、键 96→**97**、寄存器 212 不变。
 - 版本：`development-status.md` 2.120→2.121、`development-log.md` 0.302→0.303、`plan/roadmap.md` 0.148→0.149、`design-insn-tables.md` 0.92→0.93、`syntax-v0.1.md` 1.47→1.48、ADR 索引 1.86→1.87、ADR-0161 0.1（Accepted）、审计报告重新生成（正文不变）。
+
+## 2026-12-01 ASM86 V2.0 兼容档与 1982 PCBIOS 逐字节（TC-223 / ADR-0163）
+
+- 用户报告 `temp/BIOS/1982-10-27/PCBIOSV3.ASM` 的编译结果与最终固件不同，并在选项中选定「新增 `--compat asm86-v2`」。L2，ADR-0163；1981 的 `--compat asm86`（V1.0）验收不回退。
+- 差异归因：1982 由 ASM86 V2.0 汇编，与 V1.0 的可见差异为 16 位寻址 disp8 压缩（`MOV PRINTER_BASE[SI],DX` = `89 54 08`）、`CALL/JMP DWORD PTR` 远调用（`26 FF 1E`）、`LABEL FAR` 的直接远跳（`JMP RESET` = `EA 5B E0 00 F0`）、`ORG` 前跳空洞填 `0xFF`、前向非 AX `OFFSET` 补 `nop`；另有一处 ASM86 省略冗余的 `DS:` 超越（`ADD AL,DS:[BX]` 与无超越同字节）。
+- 实现：`LangAsmOptions.compat_asm86` 由布尔改为 0/1/2 级别；`mem_analyze()` 在 V2 + bin + 16 位寻址且符号值已知时选 disp8；新增 `Asm.sym_far` 表记录 `LABEL FAR/NEAR`，`encode_insn()` 对同段 FAR 标签的直接 `JMP/CALL` 发 `EA/9A`（段取 `abs_base >> 4`）；`emit_seg_prefix()` 在 ASM86 下跳过与默认段相同的 DS/SS 超越；`ORG` 空洞填充复用既有 `bin_gap_fill`。
+- 验证：`test_lang_asm` 12554→**12566**（新增 FAR/NEAR 直接分支、冗余段省略、V1/V2 disp8 对照）；1982 产物 8192 字节、差异 **0**、SHA-256 `3700C345F3DCB76039986429ADE9FF0CFFBC2F0CAE535B987B95A5DE8AA0094F`；1981 产物差异 **0**、SHA-256 `A259306C47B43E14EF6378D7BDEFF67331A2519D363BC36B3F354BC91A6874C8`；Debug/Release 全量 CTest 各 **284/284**。
+- 版本：`development-status.md` 2.121→2.122、`development-log.md` 0.303→0.304、`comparison/bios-5150-port-report.md` 0.6→0.7、ADR 索引 1.88（补 ADR-0163 行）。

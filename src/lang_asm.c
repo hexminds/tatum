@@ -206,6 +206,10 @@ typedef struct {
                              * 解码、裸数据符号的内存默认、绝对段与 OFFSET。 */
     int         compat_asm86; /* 非 0：后端编码兼容（ADR-0162 D3），与
                                * asm86 正交；目前影响 reg,reg 方向位。 */
+    int         bin_gap_fill; /* bin/ROM 输出里段内 `org` 空洞的填充字节：
+                               * 取 `--rom-fill`，只给 `--rom-size` 时为 0xFF。
+                               * 仅 `--compat asm86` 使用（原 ASM86 用 0xFF
+                               * 填充 `ORG` 前跳留下的空隙，见 1982 BIOS）。 */
     int         asm86_branch; /* 当前指令是直接分支/调用：裸标识符按立即数
                                * 而不是内存操作数解析（ADR-0162 D2）。 */
     int         asm86_no_width; /* 当前指令（lds/les）不从符号推导内存宽度：
@@ -218,6 +222,13 @@ typedef struct {
         int         width;
     } *sym_w;
     size_t      n_sym_w, cap_sym_w;
+    /* `LABEL FAR/NEAR` 的远近属性（ADR-0163）：直接 `JMP/CALL` 到同段的
+     * FAR 标签时发 `EA/9A` 绝对远分支。名字借用驻留池，线性查找。 */
+    struct {
+        const char *name;
+        int         far;
+    } *sym_far;
+    size_t      n_sym_far, cap_sym_far;
     /* PROC/ENDP 远近栈：`RET` 在 FAR 过程里编成 RETF（ADR-0162 D2）。
      * ASM86 允许 NEAR 过程嵌套在另一个过程里。 */
     struct {
@@ -241,13 +252,11 @@ typedef struct {
         int         epoch;
     } *phase;
     size_t      n_phase, cap_phase;
-    /* 前向 `OFFSET` 的相位补偿（原 ASM86 行为，TC-222）：`Jcc` 之后紧跟
-     * 一条引用同一（前向）标签的 `OFFSET` 指令时，指令后多写一个 `nop`。
-     * `pending_jcc` 在当前语句发出 `Jcc` 时记下目标；下一条指令若带
-     * `OFFSET <同名>` 就把语句下标登记进 `extra_nop`，第二趟据此补字节。 */
-    const char *pending_jcc;   /* 上一条指令是前向 Jcc 时的目标名，借用池 */
-    const char *pending_saved; /* 当前指令开始时待检查的前向 Jcc 目标 */
-    int         consume_pending;
+    /* 前向 `OFFSET` 的相位补偿（原 ASM86 行为，TC-222 后续）：
+     * `MOV <非 AX 寄存器>, OFFSET <前向标签>` 之后多写一个 `nop`。
+     * 依据是 1981/1982 两版 BIOS 的逐字节对照：`MOV SI/DI/BP/SP,OFFSET`
+     * 都有该 `nop`，唯一例外是 `MOV AX,OFFSET D11`（无）；内存目的
+     * （`MOV var,OFFSET …`）也没有。第一趟登记语句，第二趟据此补字节。 */
     int         nop_after;     /* 当前指令要求尾随 0x90（第一趟判定） */
     size_t     *extra_nop;
     size_t      n_extra_nop, cap_extra_nop;
@@ -911,6 +920,34 @@ static int asm86_width_find(const Asm *a, const char *name) {
     return 0;
 }
 
+/* `LABEL FAR/NEAR` 属性（ADR-0163）：far 标签的直接分支发 `EA/9A`。 */
+static void asm86_far_set(Asm *a, const char *name, int far) {
+    for (size_t i = 0; i < a->n_sym_far; i++) {
+        if (strcmp(a->sym_far[i].name, name) == 0) {
+            a->sym_far[i].far = far;
+            return;
+        }
+    }
+    if (a->n_sym_far == a->cap_sym_far) {
+        size_t ncap = a->cap_sym_far ? a->cap_sym_far * 2 : 8;
+        a->sym_far = xrealloc(a->sym_far, ncap * sizeof *a->sym_far);
+        a->cap_sym_far = ncap;
+    }
+    a->sym_far[a->n_sym_far].name =
+        lang_pool_intern(a->pool, name, strlen(name));
+    a->sym_far[a->n_sym_far].far = far;
+    a->n_sym_far++;
+}
+
+static int asm86_far_find(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_sym_far; i++) {
+        if (strcmp(a->sym_far[i].name, name) == 0) {
+            return a->sym_far[i].far;
+        }
+    }
+    return 0;
+}
+
 /* 表达式里第一个可定宽符号的宽度（`NMI_PTR+2` 取 NMI_PTR 的 WORD）。 */
 static int asm86_width_of_expr(const Asm *a, const LangExpr *e) {
     if (!e) {
@@ -954,6 +991,27 @@ static bool asm86_expr_refs_data_label(const Asm *a, const LangExpr *e) {
     default:
         return false;
     }
+}
+
+/* 表达式里是否含 `OFFSET <尚未定义的标签>`（可嵌套在 `+常量` 里，
+ * `OFFSET VECTOR_TABLE+16`）。用于前向 `OFFSET` 的相位补字节。 */
+static bool asm86_expr_forward_offset(const Asm *a, const LangExpr *e) {
+    if (!e) {
+        return false;
+    }
+    if (e->kind == LANG_EXPR_UNARY) {
+        if (strcmp(e->u.unary.op, "offset") == 0 &&
+            e->u.unary.operand->kind == LANG_EXPR_IDENT &&
+            asm86_epoch_find(a, e->u.unary.operand->u.text) < 0) {
+            return true;
+        }
+        return asm86_expr_forward_offset(a, e->u.unary.operand);
+    }
+    if (e->kind == LANG_EXPR_BINARY) {
+        return asm86_expr_forward_offset(a, e->u.binary.lhs) ||
+               asm86_expr_forward_offset(a, e->u.binary.rhs);
+    }
+    return false;
 }
 
 /* ASM86：`jmp`/`call` 的单操作数里只有 16 位通用寄存器是间接跳转，
@@ -3745,6 +3803,12 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         strcasecmp(v[i].text, "ptr") == 0) {
         i++;
     }
+    /* ASM86：`CALL/JMP DWORD PTR mem` 表示 16:16 远指针（不是 32 位近
+     * 调用），按 far m16:16 编码（ADR-0163）。 */
+    if (a->asm86 && a->bits == 16 && a->asm86_branch && op->width == 4) {
+        op->far = true;
+        op->width = 2;
+    }
     if (i >= n) {
         diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
                         "size prefix requires a memory operand");
@@ -4193,6 +4257,9 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     memset(me, 0, sizeof *me);
     bool pass2 = a->pass == 2;
     bool has_sym = m->disp && m->disp_has_symbol;
+    /* ASM86 V2.0（ADR-0163）：第一趟就尝试求值符号位移，值已知且能压
+     * 成 disp8 时按 disp8 布局，保证两趟长度一致。 */
+    bool v2_sym_known = false;
     int64_t v = 0;
 
     if (m->disp) {
@@ -4214,6 +4281,13 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         } else if (!has_sym || pass2) {
             if (!asm_eval(a, m->disp, &v, acc)) {
                 return false;
+            }
+        } else if (a->compat_asm86 >= 2 && !lang_fmt_is_obj(a->format)) {
+            /* V2.0：第一趟求值后向符号；前向符号求值失败则保留 disp16。 */
+            int64_t probe = 0;
+            if (asm_eval(a, m->disp, &probe, acc)) {
+                v = probe;
+                v2_sym_known = true;
             }
         }
     }
@@ -4265,7 +4339,11 @@ static bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             return true;
         }
         int dl;
-        if (has_sym) {
+        /* 含符号位移：仅 ASM86 V2.0 + bin 且值已知时才允许 disp8；
+         * 其余情况（含 V1.0 与对象格式）仍固定 disp16（ADR-0163）。 */
+        if (has_sym &&
+            !(a->compat_asm86 >= 2 && !lang_fmt_is_obj(a->format) &&
+              (pass2 || v2_sym_known))) {
             dl = 2;
         } else if (v == 0 && !bp_based) {
             dl = 0;
@@ -7333,32 +7411,17 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
      * 序号；`asm_stmt_inner()` 每条语句开头清空。 */
     a->cur_ol = ol;
     a->cur_acc = f->acc;
-    /* ASM86 前向 `OFFSET` 相位（TC-222）：源 `PCBIOS.TXT` 指出原汇编器在
-     * `JC J17` 之后的 `MOV SI,OFFSET J17` 后多写一个 `nop`，理由是「前向
-     * 引用」。这里只认这一形态：当前指令带 `OFFSET <名>`，而前一条指令是
-     * 目标为同一前向标签的 `Jcc`。第一趟登记语句，第二趟按表补字节。 */
-    if (a->compat_asm86) {
-        if (f->kind == 5 && f->br == 2 && a->pass == 1 && ol->n == 1 &&
-            ol->ops[0].kind == OP_IMM && ol->ops[0].imm &&
-            ol->ops[0].imm->kind == LANG_EXPR_IDENT &&
-            asm86_epoch_find(a, ol->ops[0].imm->u.text) < 0) {
-            const char *nm = ol->ops[0].imm->u.text;
-            a->pending_jcc = lang_pool_intern(a->pool, nm, strlen(nm));
-        } else if (a->consume_pending && a->pending_saved) {
-            for (unsigned i = 0; i < (unsigned)ol->n; i++) {
-                if (ol->ops[i].kind != OP_IMM) {
-                    continue;
-                }
-                const LangExpr *e = ol->ops[i].imm;
-                if (e && e->kind == LANG_EXPR_UNARY &&
-                    strcmp(e->u.unary.op, "offset") == 0 &&
-                    e->u.unary.operand->kind == LANG_EXPR_IDENT &&
-                    strcmp(e->u.unary.operand->u.text, a->pending_saved) == 0) {
-                    a->nop_after = 1;
-                    break;
-                }
-            }
-        }
+    /* ASM86 前向 `OFFSET` 相位（TC-222 后续）：`MOV <非 AX 寄存器>,
+     * OFFSET <前向标签>` 后多写一个 `nop`。1981 BIOS 的
+     * `MOV SI,OFFSET J17` 与 1982 BIOS 的 `MOV SI/DI/BP/SP,OFFSET …`
+     * 都有该字节；`MOV AX,OFFSET D11` 与内存目的 `MOV var,OFFSET …`
+     * 没有。判据用 `MOV r16,imm16` 的操作码段 B8–BF，不比对助记符。 */
+    if (a->compat_asm86 && a->pass == 1 && f->opc >= 0xB8 &&
+        f->opc <= 0xBF && ol->n == 2 && ol->ops[0].kind == OP_REG &&
+        ol->ops[0].reg && ol->ops[0].reg->code != 0 &&
+        ol->ops[1].kind == OP_IMM &&
+        asm86_expr_forward_offset(a, ol->ops[1].imm)) {
+        a->nop_after = 1;
     }
     /* n64：16/32 位合法、64 位拒绝。原本只属于 FIXED（push/pop 段寄存器
      * 的单字节形式 06/07/0E/16/17/1E/1F），ADR-0020 D3 把它扩到 GPR
@@ -8001,6 +8064,16 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
  * REX 之前，与 NASM 的前缀组序一致（`mov eax, es:[bx]` → 26 66 8B 07）。
  * 语法层已保证它只挂在内存操作数上；16/32 位六个段都可超越，64 位只剩
  * fs/gs（ADR-0031 D5，语法层已拦掉其余四个）。 */
+/* 16/32 位寻址里默认段为 SS 的基址/变址（BP/SP 家族）。 */
+static bool reg_is_stack_pointer(const RegDef *r) {
+    if (!r) {
+        return false;
+    }
+    size_t l = strlen(r->name);
+    return l >= 2 && (strcasecmp(r->name + l - 2, "bp") == 0 ||
+                      strcasecmp(r->name + l - 2, "sp") == 0);
+}
+
 static bool emit_seg_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     const Operand *hit = NULL;
 
@@ -8019,6 +8092,18 @@ static bool emit_seg_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     }
     if (!hit) {
         return true;
+    }
+    /* ASM86 省略与默认段相同的显式段超越：`ADD AL,DS:[BX]` 与
+     * `ADD AL,[BX]` 编成同一串字节（1982 BIOS）。默认段由寻址用的
+     * 基址/变址是否为 BP/SP 家族决定：是则 SS，否则 DS。 */
+    if (a->asm86 && (hit->seg->code == 2 || hit->seg->code == 3)) {
+        int def = (reg_is_stack_pointer(hit->base) ||
+                   reg_is_stack_pointer(hit->index))
+                      ? 2
+                      : 3;
+        if ((int)hit->seg->code == def) {
+            return true;
+        }
     }
     /* 段寄存器编码 0..5 依次为 es/cs/ss/ds/fs/gs，前缀字节
      * 26/2E/36/3E/64/65。不能写成 `0x26 + code * 8`：那个算式在
@@ -9091,7 +9176,9 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
                 asm_equ_find(a, tname, &dummy)
                     ? NULL
                     : lang_symtab_find(&a->syms, tname);
-            if (sym && sym->section >= 0 && sym->section != a->cur &&
+            bool far_label = sym != NULL && asm86_far_find(a, tname);
+            if (sym && sym->section >= 0 &&
+                (sym->section != a->cur || far_label) &&
                 a->secs[sym->section].absolute && a->cur >= 0 &&
                 a->secs[a->cur].absolute) {
                 put8(b, strcasecmp(head->text, "jmp") == 0 ? 0xEA : 0x9A);
@@ -10476,7 +10563,7 @@ static bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
 static void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
                      LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int compat_asm86,
+                     int nasm, int asm86, int compat_asm86, int bin_gap_fill,
                      const char *const *include_dirs, int n_include_dirs) {
     a->file = file;
     a->pool = pool;
@@ -10506,11 +10593,15 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->nasm = nasm;
     a->asm86 = asm86;
     a->compat_asm86 = compat_asm86;
+    a->bin_gap_fill = bin_gap_fill;
     a->asm86_branch = 0;
     a->asm86_no_width = 0;
     a->sym_w = NULL;
     a->n_sym_w = 0;
     a->cap_sym_w = 0;
+    a->sym_far = NULL;
+    a->n_sym_far = 0;
+    a->cap_sym_far = 0;
     a->proc_depth = 0;
     a->proc_epoch = 0;
     a->lbl_epoch = NULL;
@@ -10519,9 +10610,6 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->phase = NULL;
     a->n_phase = 0;
     a->cap_phase = 0;
-    a->pending_jcc = NULL;
-    a->pending_saved = NULL;
-    a->consume_pending = 0;
     a->nop_after = 0;
     a->extra_nop = NULL;
     a->n_extra_nop = 0;
@@ -10596,6 +10684,9 @@ static void asm_dispose(Asm *a) {
     free(a->sym_w); /* ASM86 宽度表：名字借用驻留池（ADR-0162） */
     a->sym_w = NULL;
     a->n_sym_w = a->cap_sym_w = 0;
+    free(a->sym_far); /* ASM86 远近表：名字借用驻留池（ADR-0163） */
+    a->sym_far = NULL;
+    a->n_sym_far = a->cap_sym_far = 0;
     free(a->lbl_epoch); /* ASM86 相位：名字借用驻留池 */
     a->lbl_epoch = NULL;
     a->n_lbl_epoch = a->cap_lbl_epoch = 0;
@@ -11675,6 +11766,7 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (strcasecmp(dir, "label") == 0) {
             int width = 0;
+            int far = -1; /* -1 未声明、0 NEAR、1 FAR */
             if (body + 2 < s->n && s->v[body + 2].kind == LANG_TOK_IDENT) {
                 const char *ty = s->v[body + 2].text;
                 if (strcasecmp(ty, "byte") == 0) {
@@ -11683,9 +11775,10 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                     width = 2;
                 } else if (strcasecmp(ty, "dword") == 0) {
                     width = 4;
-                } else if (strcasecmp(ty, "far") == 0 ||
-                           strcasecmp(ty, "near") == 0) {
-                    width = 0;
+                } else if (strcasecmp(ty, "far") == 0) {
+                    far = 1;
+                } else if (strcasecmp(ty, "near") == 0) {
+                    far = 0;
                 } else {
                     diag_error_c_at("AS260", a->file, s->v[body + 2].line,
                                     s->v[body + 2].col,
@@ -11694,6 +11787,9 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                 }
             }
             a->seen_stmt = true;
+            if (a->pass == 1 && far >= 0) {
+                asm86_far_set(a, h->text, far);
+            }
             return asm86_def_label(a, h->text, h->line, h->col, width);
         }
         if (strcasecmp(dir, "proc") == 0) {
@@ -11815,7 +11911,12 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         if (a->pass == 1) {
             a->secs[sec].size = (uint64_t)v;
         } else if ((uint64_t)v > a->secs[sec].bytes.len) {
-            sbuf_fill(&a->secs[sec].bytes, 0x00,
+            /* 原 ASM86 用 0xFF（ROM 填充字节）补 `ORG` 前跳留下的空隙；
+             * 默认方言仍补 0x00（ADR-0162 D3，TC-222 后续）。 */
+            unsigned char pad = a->compat_asm86
+                                    ? (unsigned char)(a->bin_gap_fill & 0xFF)
+                                    : 0x00;
+            sbuf_fill(&a->secs[sec].bytes, pad,
                       (uint64_t)v - a->secs[sec].bytes.len);
         }
         a->seen_stmt = true;
@@ -12032,11 +12133,6 @@ do_insn:
     a->cur_kind = LST_KIND_INSN;
     SBuf tmp;
     sbuf_init(&tmp);
-    /* 前向 Jcc 的 pending 只对紧随的这条指令有效（第一趟据此判定）。 */
-    a->pending_saved = a->pending_jcc;
-    a->pending_jcc = NULL;
-    a->consume_pending = (a->compat_asm86 && a->pass == 1 &&
-                          a->pending_saved != NULL);
     a->nop_after = 0;
     bool ok2 = encode_insn(a, s, body, &tmp, vex_tok != NULL,
                            vex_tok ? vex_tok->line : 0,
@@ -13053,12 +13149,13 @@ static LstRec *list_new(size_t nstmt) {
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
                        int *branch_near, bool *failed_stmt,
                        LangAsmFormat format, int number_overflow, int max_rep,
-                       int nasm, int asm86, int compat_asm86,
+                       int nasm, int asm86, int compat_asm86, int bin_gap_fill,
                        const char *const *include_dirs,
                        int n_include_dirs, bool want_list, bool *changed,
                        Asm *out) {
     asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow,
-             max_rep, nasm, asm86, compat_asm86, include_dirs, n_include_dirs);
+             max_rep, nasm, asm86, compat_asm86, bin_gap_fill, include_dirs,
+             n_include_dirs);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -13173,6 +13270,15 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     int           nasm_opt = opt ? opt->nasm : 0;
     int           asm86_opt = opt ? opt->asm86 : 0;
     int           compat_opt = opt ? opt->compat_asm86 : 0;
+    /* `--compat asm86` 下段内 `org` 空洞的填充字节：原 ASM86 用 0xFF
+     * 补 `ORG` 前跳留下的空隙（1982 BIOS 的 0xE05A 处）。取 `--rom-fill`，
+     * 只给 `--rom-size` 时为 0xFF；都没有则为 0（维持默认行为）。 */
+    int           gap_fill = 0;
+    if (opt && opt->rom_fill_set) {
+        gap_fill = opt->rom_fill & 0xFF;
+    } else if (opt && opt->rom_size) {
+        gap_fill = 0xFF;
+    }
     /* `incbin` 的搜索目录（ADR-0085 D4），借用调用方数组。 */
     const char *const *incdirs = opt ? opt->include_dirs : NULL;
     int           n_incdirs = opt ? opt->n_include_dirs : 0;
@@ -13203,7 +13309,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
                             overflow, max_rep_opt, nasm_opt, asm86_opt,
-                            compat_opt, incdirs, n_incdirs, want_list, &changed, &cur)) {
+                            compat_opt, gap_fill, incdirs, n_incdirs, want_list,
+                            &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -13231,7 +13338,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     if (ok && !have_layout) {
         asm_init(&a, file, pool, (relax || compat_opt) ? branch_near : NULL,
                  failed_stmt, format, overflow, max_rep_opt, nasm_opt,
-                 asm86_opt, compat_opt, incdirs, n_incdirs);
+                 asm86_opt, compat_opt, gap_fill, incdirs, n_incdirs);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);

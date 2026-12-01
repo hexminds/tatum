@@ -1,7 +1,7 @@
 ---
 title: IBM 5150 BIOS 移植报告：8KB ROM 的语义等价验证
 doc_id: REPORT-BIOS-5150
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -332,6 +332,37 @@ $ python -c "...比对 pcbios.bin 与 BIOS_IBM5150_24APR81_5700051_U33.BIN..."
 length=8192 diff=0 sha256=a259306c47b43e14ef6378d7bdeff67331a2519d363bc36b3f354bc91a6874c8
 ```
 
-判据达成：长度 8192、差异 **0**、SHA-256 与输入 ROM 相同。同轮回归：
-`test_lang_asm` 12554 项、Debug / Release 全量 CTest 各 **284/284** 通过。
+判据达成：长度 8192、差异 **0**、SHA-256 与输入 ROM 相同。同轮回归：`test_lang_asm` 12554 项、Debug / Release 全量 CTest 各 **284/284** 通过。
+
+### 1982 版（ASM86 V2.0 兼容档）
+
+1982-10-27 的 `PCBIOSV3.ASM` 由 ASM86 **V2.0** 汇编，编码偏好与 V1.0 不同。按 ADR-0163 使用 `--compat asm86-v2` 直接编译：
+
+```bash
+tatum --no-config --syntax asm86 --compat asm86-v2 \
+      --rom-size 8192 --rom-fill 0xff --rom-checksum \
+      -f bin temp/BIOS/1982-10-27/PCBIOSV3.ASM -o temp/BIOS/1982-10-27/pcbiosv3.bin
+```
+
+结果：产物 8192 字节，与 `BIOS_IBM5150_27OCT82_1501476_U33.BIN` **逐字节一致**（差异 0），SHA-256 同为 `3700C345F3DCB76039986429ADE9FF0CFFBC2F0CAE535B987B95A5DE8AA0094F`。
+
+V2.0 相对 V1.0 的差异落在 `--compat asm86-v2`（ADR-0163 / TC-223）：
+
+- 16 位寻址下 `符号[SI]` 等已知符号位移压成 disp8（`MOV PRINTER_BASE[SI],DX` → `89 54 08`）；
+- `CALL/JMP DWORD PTR` 编成远调用/远跳（`26 FF 1E`）；
+- `LABEL FAR` 的直接分支发 `EA/9A`（`JMP RESET` → `EA 5B E0 00 F0`）；
+- `ORG` 前跳空洞按 `--rom-fill` 填充；前向非 AX `OFFSET` 补 `nop`；
+- ASM86 省略与默认段相同的显式 `DS:` 超越。
+
+运行记录（2026-12-01，Windows / Release 构建）：
+
+```text
+$ build\bin\Release\tatum.exe --no-config --syntax asm86 --compat asm86-v2 ^
+      --rom-size 8192 --rom-fill 0xff --rom-checksum ^
+      -f bin temp\BIOS\1982-10-27\PCBIOSV3.ASM -o temp\BIOS\1982-10-27\pcbiosv3.bin
+（无诊断输出，退出码 0）
+len 8192  diff 0  sha256=3700c345f3dcb76039986429ade9ff0cffbc2f0cae535b987b95a5de8aa0094f
+```
+
+同轮回归：1981（`--compat asm86`）仍为 8192 字节、差异 0、SHA-256 `A259306C…`；`test_lang_asm` 12566 项；Debug / Release 全量 CTest 各 **284/284** 通过。
 

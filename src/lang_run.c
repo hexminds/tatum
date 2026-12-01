@@ -243,7 +243,11 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.max_rep = opt ? opt->max_rep : 0;
         aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
         aopt.asm86 = (opt && opt->syntax == TATUM_SYNTAX_ASM86);
-        aopt.compat_asm86 = (opt && opt->compat == TATUM_COMPAT_ASM86);
+        /* 兼容档级别：0 无、1 ASM86 V1.0、2 ASM86 V2.0（ADR-0163）。 */
+        aopt.compat_asm86 = (opt && (opt->compat == TATUM_COMPAT_ASM86 ||
+                                     opt->compat == TATUM_COMPAT_ASM86_V2))
+                                ? opt->compat
+                                : 0;
         aopt.rom_size = opt ? (uint64_t)opt->rom_size : 0;
         aopt.rom_fill = opt ? opt->rom_fill : -1;
         aopt.rom_fill_set = opt ? opt->rom_fill_set : 0;

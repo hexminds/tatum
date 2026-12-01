@@ -20451,6 +20451,72 @@ static void run_tests(void) {
                            &co, want, sizeof want);
             }
         }
+        /* TC-223 / ADR-0163：同段 `LABEL FAR` 的直接分支发远形式 EA/9A；
+         * NEAR 标签仍按普通分支（此处回跳用短形式 EB）。 */
+        {
+            const unsigned char want[] = {0xC3, 0xEA, 0x00, 0xE0, 0x00, 0xF0};
+            asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "RESET LABEL FAR\n"
+                       "RET\n"
+                       "JMP RESET\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        {
+            const unsigned char want[] = {0xC3, 0x9A, 0x00, 0xE0, 0x00, 0xF0};
+            asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "RESET LABEL FAR\n"
+                       "RET\n"
+                       "CALL RESET\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        {
+            const unsigned char want[] = {0xC3, 0xEB, 0xFD};
+            asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "L1 LABEL NEAR\n"
+                       "RET\n"
+                       "JMP L1\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        /* ASM86 省略与默认段相同的 DS 超越；ES 超越保留。 */
+        {
+            const unsigned char want[] = {0x02, 0x07, 0x26, 0x02, 0x07};
+            asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "ADD AL,DS:[BX]\n"
+                       "ADD AL,ES:[BX]\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        /* TC-223：V2（compat 2）把已知符号的 16 位寻址位移压成 disp8；
+         * V1（compat 1）保持 disp16；前向符号两版都用 disp16。 */
+        {
+            const char *src = "DATA SEGMENT AT 40H\n"
+                              "RS232_BASE DW 4 DUP(?)\n"
+                              "PRINTER_BASE DW 4 DUP(?)\n"
+                              "DATA ENDS\n"
+                              "CODE SEGMENT AT 0F000H\n"
+                              "ORG 0E000H\n"
+                              "MOV PRINTER_BASE[SI],DX\n"
+                              "CODE ENDS\n"
+                              "END\n";
+            const unsigned char v1[] = {0x89, 0x94, 0x08, 0x00};
+            const unsigned char v2[] = {0x89, 0x54, 0x08};
+            LangAsmOptions o1 = ao, o2 = ao;
+            o1.compat_asm86 = 1;
+            o2.compat_asm86 = 2;
+            asm_ok_opt(src, &o1, v1, sizeof v1);
+            asm_ok_opt(src, &o2, v2, sizeof v2);
+        }
         /* SEGMENT 缺少 AT 报 AS261。 */
         asm_fail_msg_opt("C1 SEGMENT\nC1 ENDS\n", &ao,
                          "SEGMENT requires 'AT");

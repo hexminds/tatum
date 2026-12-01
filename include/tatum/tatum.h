@@ -69,6 +69,9 @@ extern "C" {
  * 只影响汇编后端的编码选择，不参与词法/语法。 */
 #define TATUM_COMPAT_NONE  0
 #define TATUM_COMPAT_ASM86 1
+/* ASM86 V2.0：在 V1.0 兼容之上再复刻 V2.0 的编码差异（16 位寻址的
+ * 符号位移值已知且可用 disp8 时压成 disp8），见 ADR-0163。 */
+#define TATUM_COMPAT_ASM86_V2 2
 
 /* 前端选择（TatumOptions.frontend）。0 是结构体零值（% 前缀预处理器）；
  * CLI 的默认值是 TATUM_FRONTEND_ASM，见 ADR-0072。 */
