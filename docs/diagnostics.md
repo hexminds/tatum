@@ -10,9 +10,7 @@ source_of_truth: false
 
 # 诊断错误码
 
-> 本文档由 `tests/gen_diag_codes.py` 从 `src/diag_codes.def` 自动生成，请勿手工编辑。
-> 新增或修改码时改数据文件后重新生成（`python tests/gen_diag_codes.py`）；
-> CTest 用例 `diag_codes_check` 会强制校验码表与源码的一致性与本文同步。
+> 本文档由 `tests/gen_diag_codes.py` 从 `src/diag_codes.def` 自动生成，请勿手工编辑；新增或修改码时改数据文件后重新生成（`python tests/gen_diag_codes.py`）；CTest 用例 `diag_codes_check` 会强制校验码表与源码的一致性与本文同步。
 
 ## 1. 契约
 
@@ -24,24 +22,15 @@ source_of_truth: false
 tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊断
 ```
 
-级别固定为三级：`error`（出现即退出码 1）、`warning`（不影响退出码）、
-`note`（附注，如宏展开回溯链，不计数）。码一旦发布即不再改含义、不再
-复用；废弃只标注不删号。
+级别固定为三级：`error`（出现即退出码 1）、`warning`（不影响退出码）、`note`（附注，如宏展开回溯链，不计数）。码一旦发布即不再改含义、不再复用；废弃只标注不删号。
 
-**码是必需契约**（ADR-0056 D9）：不存在 `error: <消息>` 这种无码形态。
-`too many errors (limit N), stopping` 归 `CL016`——它由 `--max-errors`
-选项触发，属选项生效导致的截断。
+**码是必需契约**（ADR-0056 D9）：不存在 `error: <消息>` 这种无码形态。`too many errors (limit N), stopping` 归 `CL016`——它由 `--max-errors` 选项触发，属选项生效导致的截断。
 
-`warning` 与 `note` 可按码或按前缀抑制（`--suppress AS014`、
-`--suppress PP`；环境变量 `TATUM_SUPPRESS` 与配置文件 `"suppress"` 键
-同义，三来源取并集）。`error` **不可抑制**：指定 error 码会报 `CL017`
-而不是静默失效。抑制是**完全丢弃**——不输出、不计入错误/警告计数
-（ADR-0057 D1/D4）。
+`warning` 与 `note` 可按码或按前缀抑制（`--suppress AS014`、`--suppress PP`；环境变量 `TATUM_SUPPRESS` 与配置文件 `"suppress"` 键同义，三来源取并集）。`error` **不可抑制**：指定 error 码会报 `CL017` 而不是静默失效。抑制是**完全丢弃**——不输出、不计入错误/警告计数（ADR-0057 D1/D4）。
 
 ## 2. 覆盖率
 
-覆盖率是**门禁**（ADR-0056 D9）：`diag_codes_check` 要求 100%，任何
-未打码的调用点都会判红。当前进度：
+覆盖率是**门禁**（ADR-0056 D9）：`diag_codes_check` 要求 100%，任何未打码的调用点都会判红。当前进度：
 
 | 指标 | 数值 |
 | --- | --- |
@@ -51,11 +40,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | 已登记码 | 500 |
 | 阶段前缀 | 11 / 11 |
 
-调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括
-带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是
-`lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的
-`perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率
-严重失真（TC-075 补入，分母 496 → 586）。
+调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是 `lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的 `perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率严重失真（TC-075 补入，分母 496 → 586）。
 
 ## 3. 码表
 

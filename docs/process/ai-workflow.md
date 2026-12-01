@@ -1,7 +1,7 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,19 +10,13 @@ source_of_truth: true
 
 # AI 协作流程
 
-> **与 [`AGENTS.md`](../../AGENTS.md) 的关系**：[`AGENTS.md`](../../AGENTS.md) 是契约摘要（优先级、权限、
-> 分级、红线），本文件是**流程的操作展开**：任务生命周期、上下文加载、
-> 收尾动作。冲突以 [`AGENTS.md`](../../AGENTS.md) 为准；本文件不新增约束。验证矩阵在
-> [`../testing.md`](../testing.md) §1.1，完成判据在 [`definition-of-done.md`](definition-of-done.md)。
-> [`AGENTS.md`](../../AGENTS.md) §2 指向本文件。
+> **与 [`AGENTS.md`](../../AGENTS.md) 的关系**：[`AGENTS.md`](../../AGENTS.md) 是契约摘要（优先级、权限、分级、红线），本文件是**流程的操作展开**：任务生命周期、上下文加载、收尾动作。冲突以 [`AGENTS.md`](../../AGENTS.md) 为准；本文件不新增约束。验证矩阵在 [`../testing.md`](../testing.md) §1.1，完成判据在 [`definition-of-done.md`](definition-of-done.md)。[`AGENTS.md`](../../AGENTS.md) §2 指向本文件。
 
 ## 1. 角色与权限
 
-本项目由单人（funnyddq）与 AI 协作完成，权限差异体现在「AI 能自己
-决定什么」：
+本项目由单人（funnyddq）与 AI 协作完成，权限差异体现在「AI 能自己决定什么」：
 
-角色代号、职责边界、阅读路径与决策权见 [`../roles.md`](../roles.md)；
-本节只保留 AI 的权限分级。
+角色代号、职责边界、阅读路径与决策权见 [`../roles.md`](../roles.md)；本节只保留 AI 的权限分级。
 
 | 级别 | 可自主执行 | 必须先获得确认 |
 | --- | --- | --- |
@@ -49,22 +43,14 @@ source_of_truth: true
 
 ### 2.1 阶段零：新会话启动
 
-每次新会话（尤其用户说「继续开发计划」时）按以下顺序开始，不得凭记忆
-跳过。**唯一必读全文的文档是 [`docs/development-status.md`](../development-status.md)。**
+每次新会话（尤其用户说「继续开发计划」时）按以下顺序开始，不得凭记忆跳过。**唯一必读全文的文档是 [`docs/development-status.md`](../development-status.md)。**
 
 阅读分级：
 
 - **必读全文**：[`docs/development-status.md`](../development-status.md)、`.ai/sessions/` 最新一份。
-- **只读相关章节**：[`docs/plan/roadmap.md`](../plan/roadmap.md) 的当前任务组；
-  [`docs/design-insn-tables.md`](../design-insn-tables.md) 的相关 §5 批次；[`docs/syntax-v0.1.md`](../syntax-v0.1.md) 的
-  相关章节；[`docs/testing.md`](../testing.md) 的相关小节；
-  `docs/superpowers/plans/<plan>.md` 的当前计划相关小节。
-- **禁止整读**：[`docs/development-log.md`](../development-log.md)、[`docs/test-cases.md`](../test-cases.md)、
-  `tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*_tables.h`、
-  `docs/web/index.html`、Golden 文件、已归档计划，以及 `temp/`、`build/`
-  下的输出。用 `grep` 或检查脚本定位后按行号读取。
-- **读取方式**：先列标题，再用 `Read` 的 `offset`/`limit`；单次 `Read`
-  建议不超过 150 行，超过 300 行的文档不得整读。
+- **只读相关章节**：[`docs/plan/roadmap.md`](../plan/roadmap.md) 的当前任务组；[`docs/design-insn-tables.md`](../design-insn-tables.md) 的相关 §5 批次；[`docs/syntax-v0.1.md`](../syntax-v0.1.md) 的相关章节；[`docs/testing.md`](../testing.md) 的相关小节；`docs/superpowers/plans/<plan>.md` 的当前计划相关小节。
+- **禁止整读**：[`docs/development-log.md`](../development-log.md)、[`docs/test-cases.md`](../test-cases.md)、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*_tables.h`、`docs/web/index.html`、Golden 文件、已归档计划，以及 `temp/`、`build/` 下的输出。用 `grep` 或检查脚本定位后按行号读取。
+- **读取方式**：先列标题，再用 `Read` 的 `offset`/`limit`；单次 `Read` 建议不超过 150 行，超过 300 行的文档不得整读。
 
 ```sh
 grep -nE '^## |^### ' docs/plan/roadmap.md
@@ -76,32 +62,18 @@ grep -nE '^### ' docs/development-log.md | tail -10
 
 十步：
 
-1. **读当前状态**：[`development-status.md`](../development-status.md) —— 确认阶段、最近完成、下一步
-   建议与未完成事项。
-2. **读计划范围**：[`plan/roadmap.md`](../plan/roadmap.md) 的对应任务组 —— 确认纳入范围、依赖
-   与验收标准；风险见 [`plan/risks.md`](../plan/risks.md)。
-3. **读技术依据（只读相关章节）**：编码/类型词/元组 →
-   [`design-insn-tables.md`](../design-insn-tables.md)；语言行为 → [`syntax-v0.1.md`](../syntax-v0.1.md)；独立计划 →
-   `superpowers/plans/<plan>.md`；测试策略 → [`testing.md`](../testing.md)。
-4. **检查工作区**：`git status` 应干净；有未提交改动先确认归属，不得覆盖；
-   `git log --oneline -10` 确认上一批提交。
-5. **建立基线**：按 [`09-operations.md`](../09-operations.md) §2 的命令构建 Debug 并跑完整 ctest；
-   未全绿不得开始新功能。输出重定向到 `temp/`，只看摘要或失败尾部。
-6. **明确范围**：需求不明确或涉及语言设计时先向用户确认；多步骤任务先写
-   计划。
-7. **开发**：按 [`AGENTS.md`](../../AGENTS.md) §2.2 与 [`tdd-policy.md`](tdd-policy.md) 执行；指令数据必须经
-   NASM + iced-x86 双核对；新增配置必须同时更新默认值、合并逻辑、文档与
-   测试。
-8. **收尾**：[`development-log.md`](../development-log.md) 追加本批记录，整体重写
-   [`development-status.md`](../development-status.md)，同步设计/规范文档；跑 Debug 与 Release 全套
-   测试（纯文档除外，见 [`../testing.md`](../testing.md) §1.1），核对 [`definition-of-done.md`](definition-of-done.md)。
-9. **提交**：检查 `git diff` 无无关改动；提交信息带 type 前缀与编号锚点；
-   提交授权见 [`AGENTS.md`](../../AGENTS.md) §9。
-10. **报告**：按 [`definition-of-done.md`](definition-of-done.md) §7 输出；确认每个遗留问题已写入 status 的
-    「未完成事项」表与 log 对应条目。
+1. **读当前状态**：[`development-status.md`](../development-status.md) —— 确认阶段、最近完成、下一步建议与未完成事项。
+2. **读计划范围**：[`plan/roadmap.md`](../plan/roadmap.md) 的对应任务组 —— 确认纳入范围、依赖与验收标准；风险见 [`plan/risks.md`](../plan/risks.md)。
+3. **读技术依据（只读相关章节）**：编码/类型词/元组 → [`design-insn-tables.md`](../design-insn-tables.md)；语言行为 → [`syntax-v0.1.md`](../syntax-v0.1.md)；独立计划 → `superpowers/plans/<plan>.md`；测试策略 → [`testing.md`](../testing.md)。
+4. **检查工作区**：`git status` 应干净；有未提交改动先确认归属，不得覆盖；`git log --oneline -10` 确认上一批提交。
+5. **建立基线**：按 [`09-operations.md`](../09-operations.md) §2 的命令构建 Debug 并跑完整 ctest；未全绿不得开始新功能。输出重定向到 `temp/`，只看摘要或失败尾部。
+6. **明确范围**：需求不明确或涉及语言设计时先向用户确认；多步骤任务先写计划。
+7. **开发**：按 [`AGENTS.md`](../../AGENTS.md) §2.2 与 [`tdd-policy.md`](tdd-policy.md) 执行；指令数据必须经 NASM + iced-x86 双核对；新增配置必须同时更新默认值、合并逻辑、文档与测试。
+8. **收尾**：[`development-log.md`](../development-log.md) 追加本批记录，整体重写 [`development-status.md`](../development-status.md)，同步设计/规范文档；跑 Debug 与 Release 全套测试（纯文档除外，见 [`../testing.md`](../testing.md) §1.1），核对 [`definition-of-done.md`](definition-of-done.md)。
+9. **提交**：检查 `git diff` 无无关改动；提交信息带 type 前缀与编号锚点；提交授权见 [`AGENTS.md`](../../AGENTS.md) §9。
+10. **报告**：按 [`definition-of-done.md`](definition-of-done.md) §7 输出；确认每个遗留问题已写入 status 的「未完成事项」表与 log 对应条目。
 
-已完成批次以 [`development-log.md`](../development-log.md)、[`development-status.md`](../development-status.md) 与 git 历史为
-准，不得重复实施或凭记忆判断其未完成。
+已完成批次以 [`development-log.md`](../development-log.md)、[`development-status.md`](../development-status.md) 与 git 历史为准，不得重复实施或凭记忆判断其未完成。
 
 ### 2.2 阶段一至五
 
@@ -115,8 +87,7 @@ grep -nE '^### ' docs/development-log.md | tail -10
 
 ## 3. 上下文加载矩阵
 
-按任务类型决定读什么，避免整读大文件（[`../00-index.md`](../00-index.md) §1.4 与 §2.1 禁止整读
-生成物与大型数据文件）。
+按任务类型决定读什么，避免整读大文件（[`../00-index.md`](../00-index.md) §1.4 与 §2.1 禁止整读生成物与大型数据文件）。
 
 | 任务类型 | 必读 | 按需 |
 | --- | --- | --- |
@@ -138,8 +109,7 @@ sed -n 'START,ENDp' docs/syntax-v0.1.md            # 只读相关区间
 grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 ```
 
-大文件（`tests/test-cases.cmake`、[`docs/test-cases.md`](../test-cases.md)、`tools/insns.dat`、
-`src/lang_*tables.h`）只允许用 `grep` 或检查脚本访问，不整读。
+大文件（`tests/test-cases.cmake`、[`docs/test-cases.md`](../test-cases.md)、`tools/insns.dat`、`src/lang_*tables.h`）只允许用 `grep` 或检查脚本访问，不整读。
 
 ## 5. 收尾动作
 

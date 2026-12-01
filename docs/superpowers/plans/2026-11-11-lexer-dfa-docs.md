@@ -54,8 +54,7 @@
 - Modify: `docs/keywords.md`（~line 748 CLI 块加 `--dump-tokens` 行）
 
 **Interfaces:**
-- Produces: `void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out);` — 每个记号一行：
-  `<line>:<col> <KIND> "<escaped>"`。KIND 取 `IDENT` `NUMBER` `FLOAT` `STRING` `META` `SEMI` `PUNCT` `NEWLINE` `EOF`（由 `LangTokKind` 映射）。转义：`\` → `\\`、`"` → `\"`、换行 → `\n`、CR → `\r`、制表符 → `\t`，其余字节原样。EOF 行形如 `3:1 EOF ""`。示例：`1:1 META "#"`、`2:1 NEWLINE "\n"`。
+- Produces: `void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out);` — 每个记号一行：`<line>:<col> <KIND> "<escaped>"`。KIND 取 `IDENT` `NUMBER` `FLOAT` `STRING` `META` `SEMI` `PUNCT` `NEWLINE` `EOF`（由 `LangTokKind` 映射）。转义：`\` → `\\`、`"` → `\"`、换行 → `\n`、CR → `\r`、制表符 → `\t`，其余字节原样。EOF 行形如 `3:1 EOF ""`。示例：`1:1 META "#"`、`2:1 NEWLINE "\n"`。
 - Produces: `TatumOptions.dump_tokens`（int，非 0 时 lang 前端在词法后立即转储记号流——**成功与失败都转储**已扫到的部分记号——然后成功返回 0 / 词法失败返回 1，不继续解析与汇编）。转储经 `outfile_write_text(output, ...)` 写出（默认 stdout，`-o` 时写文件）。
 - Produces: CLI 行为——选项表加 `{"dump-tokens", 0, false}`（emit-asm 后）；usage 加 `--dump-tokens lang frontend: dump the token stream after lexing`；解析分支 `dump_tokens = true`；校验：非 lang 前端 → `tatum: --dump-tokens requires --frontend=lang`，rc 2（与 emit-asm 校验并列，`--format=elf64` 与其不互斥）。
 
@@ -102,8 +101,7 @@ set_tests_properties(golden_lang_cli_dump_without_lang PROPERTIES
 
 - [ ] **Step 2: 运行确认失败**
 
-Run: `ctest --test-dir build -C Debug -R "lang_dump" --output-on-failure`（先 `cmake --build build --config Debug` 重配置）
-Expected: 新测试 FAIL（`--dump-tokens` 尚不可用）
+Run: `ctest --test-dir build -C Debug -R "lang_dump" --output-on-failure`（先 `cmake --build build --config Debug` 重配置）Expected: 新测试 FAIL（`--dump-tokens` 尚不可用）
 
 - [ ] **Step 3: 实现 C 端**
 
@@ -123,13 +121,11 @@ if (opt && opt->dump_tokens) {
 
 - [ ] **Step 4: 运行确认通过**
 
-Run: `cmake --build build --config Debug` 无新警告；`ctest --test-dir build -C Debug -R "lang_dump" --output-on-failure`
-Expected: 3 个新测试 PASS
+Run: `cmake --build build --config Debug` 无新警告；`ctest --test-dir build -C Debug -R "lang_dump" --output-on-failure` Expected: 3 个新测试 PASS
 
 - [ ] **Step 5: 全量回归 + 文档同步**
 
-Run: `ctest --test-dir build -C Debug --output-on-failure` 全绿；`python tests/gen_test_docs.py`（无参数重新生成）后 `python tests/gen_test_docs.py --check` 通过，确认 `docs/test-cases.md` 新增 3 条且无其他漂移。
-`docs/keywords.md` CLI 块加一行（与 cli.c usage 同文案）。记录新测试总数（`ctest -N`）。
+Run: `ctest --test-dir build -C Debug --output-on-failure` 全绿；`python tests/gen_test_docs.py`（无参数重新生成）后 `python tests/gen_test_docs.py --check` 通过，确认 `docs/test-cases.md` 新增 3 条且无其他漂移。`docs/keywords.md` CLI 块加一行（与 cli.c usage 同文案）。记录新测试总数（`ctest -N`）。
 
 ---
 
@@ -174,8 +170,7 @@ Run: `ctest --test-dir build -C Debug --output-on-failure` 全绿；`python test
 
 - [ ] **Step 3: Node 手工验证**
 
-Run: `node docs/web/js/lexer-dfa-cli.js` 喂入 `#const x = 0x1F`、`f(1,\n2)`、`1to16.5`、`/*/` 等样本
-Expected: dump 输出与格式一致；`1to16.5` 输出 `FLOAT "1to16.5"`；`/*/` 输出部分记号 + stderr `unterminated block comment` + rc 1。
+Run: `node docs/web/js/lexer-dfa-cli.js` 喂入 `#const x = 0x1F`、`f(1,\n2)`、`1to16.5`、`/*/` 等样本 Expected: dump 输出与格式一致；`1to16.5` 输出 `FLOAT "1to16.5"`；`/*/` 输出部分记号 + stderr `unterminated block comment` + rc 1。
 
 - [ ] **Step 4: 写再生成一致性检查**
 
@@ -189,8 +184,7 @@ add_test(NAME lexer_dfa_gen
 
 - [ ] **Step 5: 运行确认通过**
 
-Run: `python tests/check_lexer_dfa.py`；`ctest --test-dir build -C Debug -R lexer_dfa_gen --output-on-failure`；`python tests/gen_test_docs.py --check`
-Expected: 全部 PASS
+Run: `python tests/check_lexer_dfa.py`；`ctest --test-dir build -C Debug -R lexer_dfa_gen --output-on-failure`；`python tests/gen_test_docs.py --check` Expected: 全部 PASS
 
 ---
 

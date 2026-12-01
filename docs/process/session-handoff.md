@@ -1,7 +1,7 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -12,13 +12,9 @@ source_of_truth: true
 
 ## 1. 为什么必须有
 
-AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没有交接记录，
-下一轮只剩代码可读，于是被否决的方案会被重新提出、临时决定被当成
-架构约束、已完成与未完成被混淆。
+AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没有交接记录，下一轮只剩代码可读，于是被否决的方案会被重新提出、临时决定被当成架构约束、已完成与未完成被混淆。
 
-本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与
-[`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录
-**单轮会话内的临时决定与偏离项**。交接记录补这一层。
+本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与 [`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
 
 ## 2. 与既有文档的分工
 
@@ -29,8 +25,7 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 | [`docs/development-log.md`](../development-log.md) | 整个项目怎么走到今天的 | 每批 | 追加 |
 | [`.ai/bug-log.md`](../../.ai/bug-log.md) | 缺陷的现象/根因/修复/教训 | 每个 Bug | 追加 |
 
-同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，
-不重复叙述。
+同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，不重复叙述。
 
 ## 3. 何时写
 
@@ -44,10 +39,7 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 
 命名 `SESSION-<YYYYMMDD>-<两位序号>.md`，存 `.ai/sessions/`，入库不忽略。
 
-**时间戳格式（强制）**：凡记录「时刻」一律用 ISO 8601 含秒与时区
-`YYYY-MM-DDTHH:MM:SS+08:00`，区间写 `<起> ~ <止>`。仅表示日期的字段
-（frontmatter `date`、任务卡 `created`）保持 `YYYY-MM-DD`。历史记录
-不改写，规范只约束新增记录。
+**时间戳格式（强制）**：凡记录「时刻」一律用 ISO 8601 含秒与时区 `YYYY-MM-DDTHH:MM:SS+08:00`，区间写 `<起> ~ <止>`。仅表示日期的字段（frontmatter `date`、任务卡 `created`）保持 `YYYY-MM-DD`。历史记录不改写，规范只约束新增记录。
 
 状态取值：
 

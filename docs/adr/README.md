@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.71
+version: 1.72
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,36 +10,23 @@ source_of_truth: false
 
 # 架构决策记录（ADR）
 
-ADR 记录**为什么这样设计**，而不是「设计了什么」。设计内容在
-`design-insn-tables.md`、`05-high-level-design.md`、`syntax-v0.1.md`；
-规则在 `../AGENTS.md`。ADR 只负责决策与理由。
+ADR 记录**为什么这样设计**，而不是「设计了什么」。设计内容在 `design-insn-tables.md`、`05-high-level-design.md`、`syntax-v0.1.md`；规则在 `../AGENTS.md`。ADR 只负责决策与理由。
 
 ## 1. 何时必须新开 ADR
 
-按 `../process/change-control.md` 的分级，**L2 / L3 变更一律需要 ADR**。
-本项目的具体触发条件：
+按 `../process/change-control.md` 的分级，**L2 / L3 变更一律需要 ADR**。本项目的具体触发条件：
 
-- 语言可见行为变化：`syntax-v0.1.md` 中的规范性条款、语法或语义调整，
-  新增/删除助记符的**语义**（纯数据补行不算）。
-- 公共契约变化：`include/tatum/tatum.h` 的 API、诊断格式
-  （`file:line:col: error|warning|note:`）、CLI 选项、stdout/stderr 分工、
-  退出码语义。
-- 指令表三层边界变化：新增编码种类（需要改 `lang_asm.c`）、
-  类型词语义调整、寄存器类扩展机制变化。
-- 生成物契约变化：新增生成物、改变生成器与检查脚本的对应关系、
-  允许手改生成物。
-- 验证与门禁策略变化：验证矩阵（`../testing.md` §1.1）、跳过语义
-  （如 Node 缺失 → SKIP 77）、外部核对工具引入或版本要求。
-- 构建与跨平台策略变化：构建系统、编译器选项基线、平台抽象层边界、
-  换行/编码策略。
-- 引入新的**运行时**依赖（测试期/生成期工具不算，但必须在
-  `testing.md` 登记版本与缺失时的跳过语义）。
+- 语言可见行为变化：`syntax-v0.1.md` 中的规范性条款、语法或语义调整，新增/删除助记符的**语义**（纯数据补行不算）。
+- 公共契约变化：`include/tatum/tatum.h` 的 API、诊断格式（`file:line:col: error|warning|note:`）、CLI 选项、stdout/stderr 分工、退出码语义。
+- 指令表三层边界变化：新增编码种类（需要改 `lang_asm.c`）、类型词语义调整、寄存器类扩展机制变化。
+- 生成物契约变化：新增生成物、改变生成器与检查脚本的对应关系、允许手改生成物。
+- 验证与门禁策略变化：验证矩阵（`../testing.md` §1.1）、跳过语义（如 Node 缺失 → SKIP 77）、外部核对工具引入或版本要求。
+- 构建与跨平台策略变化：构建系统、编译器选项基线、平台抽象层边界、换行/编码策略。
+- 引入新的**运行时**依赖（测试期/生成期工具不算，但必须在 `testing.md` 登记版本与缺失时的跳过语义）。
 
-**不需要 ADR**：修 bug、第一层纯数据补行（只改 `insns.dat`）、
-补测试、文档措辞、不改变契约的内部重构（L0/L1）。
+**不需要 ADR**：修 bug、第一层纯数据补行（只改 `insns.dat`）、补测试、文档措辞、不改变契约的内部重构（L0/L1）。
 
-> 判断不清时开 ADR。写一份被否决的 ADR 几乎没有成本；漏记一个决策
-> 造成的漂移很难回收。
+> 判断不清时开 ADR。写一份被否决的 ADR 几乎没有成本；漏记一个决策造成的漂移很难回收。
 
 ## 2. 状态机
 
@@ -52,8 +39,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 - 只有 `Accepted` 的 ADR 具有约束力。
 - `Superseded` / `Deprecated` 的 ADR **不删除**，正文顶部必须写明替代者。
 - 编号四位递增、全局唯一、**永不复用**；被否决的提案也保留编号。
-- 修改 `Accepted` ADR 的实质内容应新开 ADR 并把旧的标为 `Superseded`，
-  而不是原地改写。
+- 修改 `Accepted` ADR 的实质内容应新开 ADR 并把旧的标为 `Superseded`，而不是原地改写。
 
 ## 3. 索引
 
@@ -210,10 +196,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0145](0145-zero-extending-partial-vector-copy.md) | P20 第二十四批：零扩展部分向量拷贝（TC-202，**2026-12-01 用户确认「按方案开工」**）：按 NASM 3.02 手册 F.1.114 补 4 个数据行——`vmovd xmm,xmm`（`EVEX.NM.F3.0F:7E/r.T4`）、`vmovw xmm,xmm`（`EVEX.NM.F3.M5:6E/r.T2`）、`vmovw xmm,r16/m16` 与 `vmovw r16/m16,xmm`（`EVEX.NM.66.M5:6E/r.T2` / `:7E/s.T2`），全部挂现有 `avx10-2`；xref 新增 `vmovw w r`，不改能力键/型号/生成表结构；掩码 VMOVW 属 F.1.103，另批 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | [ADR-0146](0146-avx512-fp16-nonconvert-second.md) | P20 第二十五批：AVX-512 FP16 遗留非转换（第二批）（TC-203，**2026-12-01 用户确认「按方案开工」**）：补 11 个助记符 / 20 个形式，全部复用 `avx512fp16`——`vgetexpph`（`SAE.66.M6:42` 两行）、`vgetexpsh`（`NDS.LIG.SAE.66.M6:43`，按 SDM 三操作数）、`vscalefph`（`NDS.ER.66.M6:2C` 两行）、`vscalefsh`（`2D`）、`vrcpph`/`vrsqrtph`（`66.M6:4C/4E` 各两行）、`vrcpsh`/`vrsqrtsh`（`4D/4F`）、`vfpclassph`（`NP.0F3A:66` 四行，含 `BC8/16/32` 广播）、`vfpclasssh`（`NP.0F3A:67`）与 `vmovsh`（`NDS.LIG.F3.M5:10` / load / `11/s`）；`vrcp*`/`vrsqrt*` 按 SDM 不收 NASM 多给的 `{sae}`；`vgetexpsh` 与既有 `vgetexpss/sd` 两操作数口径的偏离登记为既有已注册偏离、另案评估；不新增能力键/类型词/诊断码 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
-> 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效
-> 的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把
-> 分散在设计与规范文档中的理由集中留痕。此后的新决策走
-> `Proposed → Accepted` 流程。
+> 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则
 
@@ -233,5 +216,4 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
                                      └──────── development-log 记录批次 ───┘
 ```
 
-`tests/check_docs.py` 会验证：ADR 编号连续、frontmatter 完整、状态合法、
-索引与实际文件一致、正文引用的 `ADR-NNNN` 都能在索引中找到。
+`tests/check_docs.py` 会验证：ADR 编号连续、frontmatter 完整、状态合法、索引与实际文件一致、正文引用的 `ADR-NNNN` 都能在索引中找到。

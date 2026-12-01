@@ -1,18 +1,16 @@
 ---
 title: 协作流程与外部贡献
 doc_id: ONBOARDING-WORKFLOW
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # 协作流程与外部贡献
 
-> 本文给新人一条可执行主线。变更分级、任务卡、DoR/DoD、TDD 与提交的
-> 权威分别在 `docs/process/*` 与 `AGENTS.md`；冲突时以它们为准。
-> 外部开发者先读 §9 的许可边界，再决定能不能执行本文命令。
+> 本文给新人一条可执行主线。变更分级、任务卡、DoR/DoD、TDD 与提交的权威分别在 `docs/process/*` 与 `AGENTS.md`；冲突时以它们为准。外部开发者先读 §9 的许可边界，再决定能不能执行本文命令。
 
 ## 1. 先选角色
 
@@ -53,8 +51,7 @@ source_of_truth: false
 | L2 | 语言可见行为、公共 API/CLI、诊断文案、生成物契约、验证矩阵 | 改 `tatum --help` 的选项名；改一条诊断文案；改生成物格式 | **Accepted ADR + Confirmed 卡** |
 | L3 | `AGENTS.md` 红线、架构不变量、项目定位/Non-goals、文档框架本身 | 改「不生成可执行文件」的 Non-goal；改 00–09 编号规则 | **ADR + OWNER 明确批准** |
 
-判断不清按高一级。完整触发清单见
-[`../process/change-control.md`](../process/change-control.md) §1。
+判断不清按高一级。完整触发清单见 [`../process/change-control.md`](../process/change-control.md) §1。
 
 ### 3.1 L0 例子：修正一个术语错别字
 
@@ -81,9 +78,7 @@ git diff -- docs/02-glossary.md
 
 ### 3.2 L1 例子：补一条指令数据行
 
-先读 [`../guide-add-instruction.md`](../guide-add-instruction.md)，
-确认编码来源（SDM 章节或 NASM/iced-x86 对照）、`isa` 门控与 Golden
-期望，再开卡。典型命令：
+先读 [`../guide-add-instruction.md`](../guide-add-instruction.md)，确认编码来源（SDM 章节或 NASM/iced-x86 对照）、`isa` 门控与 Golden 期望，再开卡。典型命令：
 
 ```sh
 # 1. 改数据源，不改生成物
@@ -102,15 +97,13 @@ ctest --test-dir build -C Debug -R "nasm_diff|iced_check|golden" --output-on-fai
 python tests/gen_test_docs.py --check
 ```
 
-失败时先判断是数据行错、生成器错还是对拍标签过期；不要手改
-`src/lang_insn_tables.h` 或把已知差异留在 `EXPECT` 标签里。
+失败时先判断是数据行错、生成器错还是对拍标签过期；不要手改 `src/lang_insn_tables.h` 或把已知差异留在 `EXPECT` 标签里。
 
 ### 3.3 L2 例子：改一条用户可见诊断
 
 顺序不能反：
 
-1. 写 ADR（`docs/adr/NNNN-*.md`），说明现状、选项、取舍、影响面、
-   迁移与验证；状态先 `Proposed`，获 `OWNER` 批准后改 `Accepted`。
+1. 写 ADR（`docs/adr/NNNN-*.md`），说明现状、选项、取舍、影响面、迁移与验证；状态先 `Proposed`，获 `OWNER` 批准后改 `Accepted`。
 2. 开任务卡，白名单只列要改的文件。
 3. 先写失败测试（Golden 或断言），确认失败原因是「旧文案」而不是环境。
 4. 改实现与文档，重生成 Golden/诊断表，跑完整 Debug/Release CTest。
@@ -120,8 +113,7 @@ python tests/gen_test_docs.py --check
 
 ## 4. 任务卡：授权边界
 
-黄区及以上改动必须有一张
-`.ai/task-cards/TC-<三位>-<slug>.md`，且 `status: Confirmed`。最小例子：
+黄区及以上改动必须有一张 `.ai/task-cards/TC-<三位>-<slug>.md`，且 `status: Confirmed`。最小例子：
 
 ```markdown
 ---
@@ -180,13 +172,11 @@ L0：只改措辞，不改行为、契约或生成物。
 | 5 | 授权级别已定 | L0/L1/L2/L3？L2/L3 的 ADR/批准在哪？ |
 | 6 | 上下文已加载 | 必读文档与最新交接读完了吗？ |
 
-六项任一不满足，先补齐或提问，不猜。详见
-[`../process/definition-of-ready.md`](../process/definition-of-ready.md)。
+六项任一不满足，先补齐或提问，不猜。详见 [`../process/definition-of-ready.md`](../process/definition-of-ready.md)。
 
 ## 6. TDD：红 → 绿 → 重构
 
-正确性相关改动（编码器、词法、解析器、执行器、数据行）必须先看到
-**预期失败**：
+正确性相关改动（编码器、词法、解析器、执行器、数据行）必须先看到**预期失败**：
 
 ```sh
 # 1. 红：新增/修改用例，期望新行为
@@ -202,9 +192,7 @@ ctest --test-dir build -C Debug -R <新用例名> --output-on-failure
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-若红阶段失败原因是环境（缺工具、路径、权限），先修环境；不得把环境
-失败当成红阶段。豁免与判定见
-[`../process/tdd-policy.md`](../process/tdd-policy.md)。
+若红阶段失败原因是环境（缺工具、路径、权限），先修环境；不得把环境失败当成红阶段。豁免与判定见 [`../process/tdd-policy.md`](../process/tdd-policy.md)。
 
 ## 7. 验证矩阵：改什么跑什么
 
@@ -244,16 +232,13 @@ fix(lang-asm): TC-181 修正 mov 立即数编码
 docs(onboarding): TC-180 新增入门手册与 30 天 tutorial
 ```
 
-正文空行后用 bullet 写：改了什么、验证结果、核对方式。`type` 取
-`feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore`
-等；编号锚点（TC/ADR）必填。
+正文空行后用 bullet 写：改了什么、验证结果、核对方式。`type` 取 `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore` 等；编号锚点（TC/ADR）必填。
 
 ### 8.3 分支与推送
 
 - 内部默认在 `master` 上工作，一批改动一个提交；批与批之间保持线性。
 - 需要对比实验才开分支（`exp/<主题>-<变体>`），合回后删除。
-- **提交/推送授权只来自用户当次明确要求或已批准计划**；未获授权不得
-  提交或推送。`master` 永不 `push --force`。
+- **提交/推送授权只来自用户当次明确要求或已批准计划**；未获授权不得提交或推送。`master` 永不 `push --force`。
 - 提交前钩子会跑文档门禁；失败必须修内容，不得 `--no-verify`。
 
 详见 [`../process/branching-strategy.md`](../process/branching-strategy.md)。
@@ -270,16 +255,10 @@ docs(onboarding): TC-180 新增入门手册与 30 天 tutorial
 
 Tatum 是**专有软件**，根目录 [`LICENSE`](../../LICENSE) 是唯一授权依据：
 
-1. **默认只读**：未获书面授权，只能阅读与备份，不得克隆后构建用于
-   生产、复制代码到其它项目、分发或再许可。
-2. **贡献条款**：`LICENSE` §3 规定，主动提交的贡献按该文件条款处理，
-   并授予版权持有人使用、修改、分发与再许可的权利；但**没有公开的
-   CLA/DCO/Issue 模板/PR 流程**。
-3. **先联系**：外部开发者若要提交代码或文档，先通过 Hexminds
-   Corporation 公布的联系方式取得书面授权，约定范围、分支、评审与
-   署名方式；不要直接向 `master` 推送。
-4. **不提交无权内容**：第三方代码、语料、二进制、生成物、客户数据、
-   密钥与个人信息一律不要放进 PR/Issue。
+1. **默认只读**：未获书面授权，只能阅读与备份，不得克隆后构建用于生产、复制代码到其它项目、分发或再许可。
+2. **贡献条款**：`LICENSE` §3 规定，主动提交的贡献按该文件条款处理，并授予版权持有人使用、修改、分发与再许可的权利；但**没有公开的 CLA/DCO/Issue 模板/PR 流程**。
+3. **先联系**：外部开发者若要提交代码或文档，先通过 Hexminds Corporation 公布的联系方式取得书面授权，约定范围、分支、评审与署名方式；不要直接向 `master` 推送。
+4. **不提交无权内容**：第三方代码、语料、二进制、生成物、客户数据、密钥与个人信息一律不要放进 PR/Issue。
 5. **安全问题**：不要公开披露未修复漏洞；先私下联系版权持有人。
 
 获授权后的最短路径：
@@ -289,8 +268,7 @@ Tatum 是**专有软件**，根目录 [`LICENSE`](../../LICENSE) 是唯一授权
 → 在约定分支实现 → 跑验证矩阵 → 提交给约定评审人
 ```
 
-未获授权时的合法路径：阅读文档、在授权范围内提问、报告文档错别字
-（不附代码）。不要因为「GitHub 能点 Fork」就认为许可允许贡献。
+未获授权时的合法路径：阅读文档、在授权范围内提问、报告文档错别字（不附代码）。不要因为「GitHub 能点 Fork」就认为许可允许贡献。
 
 ## 10. 报告缺陷的最小信息
 
@@ -305,8 +283,7 @@ Tatum 是**专有软件**，根目录 [`LICENSE`](../../LICENSE) 是唯一授权
 是否稳定复现：
 ```
 
-不要只写「汇编报错」；没有最小输入与期望输出，维护者无法判断是缺陷、
-用法问题还是环境问题。
+不要只写「汇编报错」；没有最小输入与期望输出，维护者无法判断是缺陷、用法问题还是环境问题。
 
 ## 11. 本页完成标准
 

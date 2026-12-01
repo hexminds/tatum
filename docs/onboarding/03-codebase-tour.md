@@ -1,19 +1,16 @@
 ---
 title: 代码地图
 doc_id: ONBOARDING-TOUR
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # 代码地图
 
-> 目标：知道一个改动该进哪个目录、哪条流水线、哪类测试；不要求背下
-> 所有函数。分层与模块职责的权威是
-> [`../05-high-level-design.md`](../05-high-level-design.md)；本文是
-> 新人视角的索引。
+> 目标：知道一个改动该进哪个目录、哪条流水线、哪类测试；不要求背下所有函数。分层与模块职责的权威是 [`../05-high-level-design.md`](../05-high-level-design.md)；本文是新人视角的索引。
 
 ## 1. 仓库顶层
 
@@ -27,8 +24,7 @@ website/        VitePress 文档中心
 .githooks/      pre-commit 文档门禁
 ```
 
-`include/` 当前没有公共头文件；头文件与实现同在 `src/`，模块边界靠
-`src/*.h` 的契约与 `CMakeLists.txt` 的链接关系维持。
+`include/` 当前没有公共头文件；头文件与实现同在 `src/`，模块边界靠 `src/*.h` 的契约与 `CMakeLists.txt` 的链接关系维持。
 
 ## 2. 主流水线
 
@@ -54,9 +50,7 @@ website/        VitePress 文档中心
                flat binary / ELF32 / ELF64 / COFF / Mach-O
 ```
 
-反汇编是反方向，但和汇编共用同一份指令数据源：
-`lang_disasm.c` 使用 `INSN_FORMS` / `INSN_DEFS` 等表；判据是**往返**
-（反汇编文本能被 `lang_asm` 重新汇编成同样的字节）。
+反汇编是反方向，但和汇编共用同一份指令数据源：`lang_disasm.c` 使用 `INSN_FORMS` / `INSN_DEFS` 等表；判据是**往返**（反汇编文本能被 `lang_asm` 重新汇编成同样的字节）。
 
 ## 3. 一次 `mov eax, 60` 的追踪
 
@@ -79,16 +73,11 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 它经过：
 
-1. **preproc**：处理 `bits`/`global`/`section` 等元语句与宏；本行没有宏，
-   原样进入语言前端。
+1. **preproc**：处理 `bits`/`global`/`section` 等元语句与宏；本行没有宏，原样进入语言前端。
 2. **lang_lexer**：把 `mov`、`eax`、`,`、`60` 变成带源位置的记号。
-3. **lang_parser / lang_ast**：识别为一条指令语句，操作数是寄存器与
-   立即数。
-4. **lang_asm**：两趟汇编。第一趟确定标签/符号与指令长度；第二趟按
-   `lang_insn_tables.h` 的形式匹配 `mov r32, imm32`，选择 `B8+rd id`
-   编码，写出 `B8 3C 00 00 00`。
-5. **lang_obj**：按 `-f elf64` 写 ELF64 ET_REL 节、符号与重定位；
-   `-l` 同时写清单。
+3. **lang_parser / lang_ast**：识别为一条指令语句，操作数是寄存器与立即数。
+4. **lang_asm**：两趟汇编。第一趟确定标签/符号与指令长度；第二趟按 `lang_insn_tables.h` 的形式匹配 `mov r32, imm32`，选择 `B8+rd id` 编码，写出 `B8 3C 00 00 00`。
+5. **lang_obj**：按 `-f elf64` 写 ELF64 ET_REL 节、符号与重定位；`-l` 同时写清单。
 6. 清单里能看到：
 
 ```text
@@ -97,8 +86,7 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
     6  00000005  C3                       ret
 ```
 
-读代码时按这条链找：`preproc.c` → `lang_lexer.c` → `lang_parser.c` →
-`lang_asm.c` → `lang_obj.c`。不要从 `main.c` 一路读到底。
+读代码时按这条链找：`preproc.c` → `lang_lexer.c` → `lang_parser.c` → `lang_asm.c` → `lang_obj.c`。不要从 `main.c` 一路读到底。
 
 ## 4. 按改动类型找入口
 
@@ -153,8 +141,7 @@ build/bin/Debug/tatum --disasm --disasm-bits 64 code.bin
 build/bin/Debug/tatum-dbg
 ```
 
-`tatum-dbg` 的命令表、回显与回滚规则见
-[`../reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
+`tatum-dbg` 的命令表、回显与回滚规则见 [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
 
 测试定位：
 
@@ -174,12 +161,8 @@ python tests/unit_tests.py -k <子串>
 
 ## 8. 三条读代码原则
 
-1. **先看数据流，不看函数清单**：从输入文件到输出字节，按 §2 的流水线
-   找，不要从 `main.c` 逐行读。
-2. **先看测试，再看实现**：Golden/差分用例通常比实现更清楚地说明
-   「什么是正确」。
-3. **先看单一事实源**：行为定义在 `syntax-v0.1`/`macro-system`/
-   `design-*`，实现与注释冲突时以文档为准；发现冲突按 `AGENTS.md`
-   §10 停手记录。
+1. **先看数据流，不看函数清单**：从输入文件到输出字节，按 §2 的流水线找，不要从 `main.c` 逐行读。
+2. **先看测试，再看实现**：Golden/差分用例通常比实现更清楚地说明「什么是正确」。
+3. **先看单一事实源**：行为定义在 `syntax-v0.1`/`macro-system`/ `design-*`，实现与注释冲突时以文档为准；发现冲突按 `AGENTS.md` §10 停手记录。
 
 下一步：[`04-tutorial-30-days.md`](./04-tutorial-30-days.md)。

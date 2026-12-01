@@ -1,7 +1,7 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,19 +10,13 @@ source_of_truth: false
 
 # 外部参考资料
 
-本文件登记 Tatum 的**外部依据**：规范来自哪里、对拍基线用哪个工具、哪些
-方案被评估后否决。它不是权威——与
-[`syntax-v0.1.md`](../syntax-v0.1.md)、
-[`design-insn-tables.md`](../design-insn-tables.md) 冲突时以那两份为准；
-此处只回答"这条结论凭什么"。
+本文件登记 Tatum 的**外部依据**：规范来自哪里、对拍基线用哪个工具、哪些方案被评估后否决。它不是权威——与 [`syntax-v0.1.md`](../syntax-v0.1.md)、[`design-insn-tables.md`](../design-insn-tables.md) 冲突时以那两份为准；此处只回答"这条结论凭什么"。
 
 ## 1. 使用规则
 
 1. 引用外部资料前先查 §2 是否已登记；未登记的先补一行再引用。
-2. **外部工具是核对手段，不是设计标准**：NASM/iced-x86 的行为差异只在能
-   解释清楚时接受（[`AGENTS.md`](../../AGENTS.md) §8 明令不得擅自把其他汇编器行为当标准）。
-3. 工具版本必须写进测试注释或 [`development-log.md`](../development-log.md)；只有版本号、没有
-   校验和锁定的工具不得成为构建依赖（[`00-index.md`](../00-index.md) §1.4）。
+2. **外部工具是核对手段，不是设计标准**：NASM/iced-x86 的行为差异只在能解释清楚时接受（[`AGENTS.md`](../../AGENTS.md) §8 明令不得擅自把其他汇编器行为当标准）。
+3. 工具版本必须写进测试注释或 [`development-log.md`](../development-log.md)；只有版本号、没有校验和锁定的工具不得成为构建依赖（[`00-index.md`](../00-index.md) §1.4）。
 4. 被否决的方案记在 §4，避免"翻案式复活"——重开讨论必须先读该条。
 
 ## 2. 来源登记
@@ -68,5 +62,4 @@ source_of_truth: false
 
 - S-01 的具体页码/表号只在 [`design-insn-tables.md`](../design-insn-tables.md) §5 零散出现，未逐条登记。
 - S-02/S-03 只记版本号，没有校验和；若将来进入 CI 固定环境，应补锁定方式。
-- 缺"Linux 平台上 NASM 与 Tatum 的差异抽样"记录（当前对拍在 Windows 完成，
-  [`05-high-level-design.md`](../05-high-level-design.md) §7 要求声明未验证范围）。
+- 缺"Linux 平台上 NASM 与 Tatum 的差异抽样"记录（当前对拍在 Windows 完成，[`05-high-level-design.md`](../05-high-level-design.md) §7 要求声明未验证范围）。

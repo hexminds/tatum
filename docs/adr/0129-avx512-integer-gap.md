@@ -1,35 +1,23 @@
 ---
 title: AVX-512 整数补口（VNNI、VBMI2、BITALG/VPOPCNTDQ、DQ 位逻辑与 vpermw）
 adr_id: ADR-0129
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # ADR-0129 AVX-512 整数补口
 
-- **状态**：Accepted（2026-11-30，用户在方案确认卡片上选定
-  「确认并开始实现」）
+- **状态**：Accepted（2026-11-30，用户在方案确认卡片上选定「确认并开始实现」）
 - **日期**：2026-11-30
-- **影响范围**：`tools/insns.dat`（37 行数据）、`tools/gen_insn_tables.py`
-  （`T1` 元组与注释）、`tools/cpus.dat`（4 个扩展键与 3 个型号行）、
-  `tools/xref_access.dat`（29 条访存分类）、`src/lang_asm.c`
-  （`disp8` 压缩哨兵语义）、`src/lang_cpu_tables.h` 与
-  `src/lang_insn_tables.h`（生成物）、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c`、
-  `tests/unit/test_lang_disasm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、审计报告
-- **相关**：ADR-0115（P19 审计与「候选不等于缺陷」）、ADR-0124（P20
-  补码分批方式）、ADR-0125（掩码 128 位，4 个新键得以登记）、
-  ADR-0126（上一批，同为纯数据行 + 少量机制扩展）
+- **影响范围**：`tools/insns.dat`（37 行数据）、`tools/gen_insn_tables.py`（`T1` 元组与注释）、`tools/cpus.dat`（4 个扩展键与 3 个型号行）、`tools/xref_access.dat`（29 条访存分类）、`src/lang_asm.c`（`disp8` 压缩哨兵语义）、`src/lang_cpu_tables.h` 与 `src/lang_insn_tables.h`（生成物）、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、审计报告
+- **相关**：ADR-0115（P19 审计与「候选不等于缺陷」）、ADR-0124（P20 补码分批方式）、ADR-0125（掩码 128 位，4 个新键得以登记）、ADR-0126（上一批，同为纯数据行 + 少量机制扩展）
 
 ## 1. 背景与问题
 
-P19 审计（`comparison/nasm-insn-coverage-audit-2026-11.md`）在 2026-11-30
-的候选清单里剩 301 条「NASM 接受而 tatum 拒绝」。按族归并后，AVX-512
-整数侧有五组缺失，共 **29 个助记符**：
+P19 审计（`comparison/nasm-insn-coverage-audit-2026-11.md`）在 2026-11-30 的候选清单里剩 301 条「NASM 接受而 tatum 拒绝」。按族归并后，AVX-512 整数侧有五组缺失，共 **29 个助记符**：
 
 | 族 | 助记符 | 扩展 |
 | --- | --- | --- |
@@ -40,9 +28,7 @@ P19 审计（`comparison/nasm-insn-coverage-audit-2026-11.md`）在 2026-11-30
 | VNNI | `vpdpbusd`、`vpdpbusds`、`vpdpwssd`、`vpdpwssds` | `avx512vnni` |
 | VBMI2 双寄存器移位 | `vpshldw/d/q`、`vpshrdw/d/q`、`vpshldvw/d/q`、`vpshrdvw/d/q` | `avx512vbmi2` |
 
-这些助记符在 `tools/insns.dat` 里**一行都没有**（全表 grep 为零），
-不是「形式写窄了」而是缺族。NASM 3.02 与 iced-x86 的实测字节如下
-（`bits 64`，完整探针覆盖 128/256/512、掩码、`disp8 × N` 与广播）：
+这些助记符在 `tools/insns.dat` 里**一行都没有**（全表 grep 为零），不是「形式写窄了」而是缺族。NASM 3.02 与 iced-x86 的实测字节如下（`bits 64`，完整探针覆盖 128/256/512、掩码、`disp8 × N` 与广播）：
 
 | 源码 | NASM 3.02 字节 | iced-x86 回读 |
 | --- | --- | --- |
@@ -76,22 +62,13 @@ P19 审计（`comparison/nasm-insn-coverage-audit-2026-11.md`）在 2026-11-30
 
 三条必须钉死的口径：
 
-1. **`8D` 的 W 位是 `vpermb`/`vpermw` 的分界**。实测 `62 F2 F5 ...` 是
-   `vpermw`（W1），`62 F2 75 ...` 被 iced 解码为 `vpermb`（W0）。
-   数据行必须写 `EVEX.NDS.W.…:8D`，漏写 `W` 会静默编成另一条指令的
-   字节。
-2. **compress/expand 的 `disp8 × N` 按元素字节数**：字节族 `N=1`、
-   字族 `N=2`（实测 `[rax+0x10]` 压成 `10` 与 `[rax+0x20]` 压成 `10`）。
-   现有生成器的元组词只有 `T2/T4/T8/T16/T32/T64`，**没有 `T1`**。
-3. **`vpexpandb/w` 只有装载/寄存器形式**。`vpexpandb [rax]{k1}, xmm0`
-   被 NASM 3.02 拒收，iced-x86 也把同字节解码成装载形式——SDM 没有
-   存储形式，不是 NASM 缺陷。
+1. **`8D` 的 W 位是 `vpermb`/`vpermw` 的分界**。实测 `62 F2 F5 ...` 是 `vpermw`（W1），`62 F2 75 ...` 被 iced 解码为 `vpermb`（W0）。数据行必须写 `EVEX.NDS.W.…:8D`，漏写 `W` 会静默编成另一条指令的字节。
+2. **compress/expand 的 `disp8 × N` 按元素字节数**：字节族 `N=1`、字族 `N=2`（实测 `[rax+0x10]` 压成 `10` 与 `[rax+0x20]` 压成 `10`）。现有生成器的元组词只有 `T2/T4/T8/T16/T32/T64`，**没有 `T1`**。
+3. **`vpexpandb/w` 只有装载/寄存器形式**。`vpexpandb [rax]{k1}, xmm0` 被 NASM 3.02 拒收，iced-x86 也把同字节解码成装载形式——SDM 没有存储形式，不是 NASM 缺陷。
 
-`vpcompressd`/`vpexpandd` 已在数据表内（`0F38 8B/89`），本批补的是
-同族的字节/字两条，编码形状由既有 `/s` 与 `vzx/mvzx` 直接复用。
+`vpcompressd`/`vpexpandd` 已在数据表内（`0F38 8B/89`），本批补的是同族的字节/字两条，编码形状由既有 `/s` 与 `vzx/mvzx` 直接复用。
 
-判定为**遗漏而非有意偏离**：29 条都是 SDM 定义的独立指令，字节与
-NASM、iced-x86 三方一致（除上面第 3 条外没有反例）。
+判定为**遗漏而非有意偏离**：29 条都是 SDM 定义的独立指令，字节与 NASM、iced-x86 三方一致（除上面第 3 条外没有反例）。
 
 ## 2. 决策
 
@@ -141,15 +118,12 @@ vpshrdvq    vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:73/r.TFV avx512vbmi2
 
 - 128/256 位形式由 `vzx` + 既有 `avx512vl` 代码检查覆盖，不另出行。
 - `vpermw` 不广播（SDM 无 `m16bcst`），故只有一行。
-- 广播行只给 `vpandq` 族（`m64bcst`，`T8`）与 VNNI 族（`m32bcst`，
-  `T4`）；其余族 SDM 无广播。
-- 移位族的立即数形式与双寄存器形式都是 `NDS`（`vvvv` = 第二操作数），
-  与实测 ModRM/vvvv 一致。
+- 广播行只给 `vpandq` 族（`m64bcst`，`T8`）与 VNNI 族（`m32bcst`，`T4`）；其余族 SDM 无广播。
+- 移位族的立即数形式与双寄存器形式都是 `NDS`（`vvvv` = 第二操作数），与实测 ModRM/vvvv 一致。
 
 ### D2 新增 4 个扩展键并挂到型号
 
-`tools/cpus.dat` 的 `[isa]` 末尾追加（`[isa]` 65 → **69**，掩码 128 位
-足够）：
+`tools/cpus.dat` 的 `[isa]` 末尾追加（`[isa]` 65 → **69**，掩码 128 位足够）：
 
 ```
 avx512vbmi2    AVX-512VBMI2    avx512bw  ortho  64  ; CPUID.(EAX=7,ECX=0):ECX[6]
@@ -158,28 +132,18 @@ avx512vpopcntdq AVX-512VPOPCNTDQ avx512f ortho  64  ; ECX[14]
 avx512vnni     AVX-512VNNI     avx512f   ortho  64  ; ECX[11]
 ```
 
-并把这 4 个键追加到 `icelake`、`sapphirerapids`、`zen4` 三个型号行的
-`isa` 列表末尾，避免出现「键存在但没有任何型号能启用」的死键
-（TC-050 对 `prefetchwt1` 的同一处理）。
+并把这 4 个键追加到 `icelake`、`sapphirerapids`、`zen4` 三个型号行的 `isa` 列表末尾，避免出现「键存在但没有任何型号能启用」的死键（TC-050 对 `prefetchwt1` 的同一处理）。
 
 ### D3 元组新增 `T1`，把「不压缩」的哨兵从 1 改为 0
 
-`vpcompressb`/`vpexpandb` 的 `disp8 × 1` 需要 `N=1`，而现有生成器
-正则只认 `T2|T4|T8|T16|T32|T64|TFV`。
+`vpcompressb`/`vpexpandb` 的 `disp8 × 1` 需要 `N=1`，而现有生成器正则只认 `T2|T4|T8|T16|T32|T64|TFV`。
 
-- `tools/gen_insn_tables.py`：`ENC_EVEX_RE` 的元组分支加入 `T1`；
-  头部注释改为「T1/T2/T4/…，缺省表示不压缩」。
-- `src/lang_asm.c` 的 `mem_analyze()`：`disp8_scale` 语义从
-  「1 = 不压缩」改为「**0 = 不压缩，≥1 = 压缩**」；`q` 与 `fits8`
-  按 `disp8_scale > 0` 分支计算。
-- 现有 6 处 `mem_analyze(..., 1, ...)` 调用（传统/VEX/非元组路径）
-  改成 0；EVEX 调用点传 `n`（`tuple_n == 0xFF ? 16 << ll : tuple_n`），
-  不再把 0 替换成 1。
-- `src/lang_disasm.c` 不改：反汇编侧 `disp8_scale` 的语义是
-  「乘数」，`tuple == 0` 与 `T1` 都取 1，结果相同。
+- `tools/gen_insn_tables.py`：`ENC_EVEX_RE` 的元组分支加入 `T1`；头部注释改为「T1/T2/T4/…，缺省表示不压缩」。
+- `src/lang_asm.c` 的 `mem_analyze()`：`disp8_scale` 语义从「1 = 不压缩」改为「**0 = 不压缩，≥1 = 压缩**」；`q` 与 `fits8` 按 `disp8_scale > 0` 分支计算。
+- 现有 6 处 `mem_analyze(..., 1, ...)` 调用（传统/VEX/非元组路径）改成 0；EVEX 调用点传 `n`（`tuple_n == 0xFF ? 16 << ll : tuple_n`），不再把 0 替换成 1。
+- `src/lang_disasm.c` 不改：反汇编侧 `disp8_scale` 的语义是「乘数」，`tuple == 0` 与 `T1` 都取 1，结果相同。
 
-这次改动对既有行是**语义等价**的：所有既有行的 `tuple_n` 要么是 0、
-要么 ≥2，改动前后走的分支与字节完全相同。
+这次改动对既有行是**语义等价**的：所有既有行的 `tuple_n` 要么是 0、要么 ≥2，改动前后走的分支与字节完全相同。
 
 ### D4 访存分类
 
@@ -197,35 +161,24 @@ vpshrdw/d/q（4 操作数）        - - r -
 vpshldvw/d/q、vpshrdvw/d/q     - - r
 ```
 
-`vpshld*`/`vpshrd*` 的立即数形式操作数是「目的、源 1、源 2、imm8」，
-故第 4 位写 `-`。
+`vpshld*`/`vpshrd*` 的立即数形式操作数是「目的、源 1、源 2、imm8」，故第 4 位写 `-`。
 
 ### D5 反汇编与两个出口
 
-反汇编器共用同一份数据表（ADR-0053），本批**不改
-`src/lang_disasm.c`**：`/s` 的寄存器/内存裁决由既有 `form_rm_ok()` 处理，
-`T1/T2` 的 `disp8` 缩放由既有乘法处理。判据仍是「反汇编文本能被
-Tatum 重新汇编出相同字节」。
+反汇编器共用同一份数据表（ADR-0053），本批**不改 `src/lang_disasm.c`**：`/s` 的寄存器/内存裁决由既有 `form_rm_ok()` 处理，`T1/T2` 的 `disp8` 缩放由既有乘法处理。判据仍是「反汇编文本能被 Tatum 重新汇编出相同字节」。
 
 ### D6 判据
 
-- `nasm_syntax_matrix` 新增约 24 条（覆盖寄存器、`disp8`、广播、掩码、
-  128/256/512 三档），全部 `same`。
-- 单测逐字节覆盖 D1 表里的关键组合与三条口径（`8D` 的 W 位、
-  compress/expand 的 `N=1/2`、expand 无存储形式时的诊断）。
+- `nasm_syntax_matrix` 新增约 24 条（覆盖寄存器、`disp8`、广播、掩码、128/256/512 三档），全部 `same`。
+- 单测逐字节覆盖 D1 表里的关键组合与三条口径（`8D` 的 W 位、compress/expand 的 `N=1/2`、expand 无存储形式时的诊断）。
 - 反汇编单测覆盖新增编码的渲染与整段往返。
-- 审计脚本重跑后，29 个助记符的全部模板候选转为「两侧都成功」；
-  报告与 `--check` 逐字节复现。
+- 审计脚本重跑后，29 个助记符的全部模板候选转为「两侧都成功」；报告与 `--check` 逐字节复现。
 - Debug/Release CTest 全绿、构建零 warning。
 
 ### D7 本批不做
 
-- **VEX 编码的 AVX-VNNI 形式**（`vpdpbusd ymm, ymm, ymm/m256` 的 `C4`
-  前缀）：NASM 在默认 CPU 下对同一条写法选 **EVEX**，同加两套会让
-  Tatum 的「行序首匹配」与 NASM 的编码偏好不一致；只登记 EVEX 行
-  即可逐字节相同。
-- AVX10.2 的 BF16/FP16 转换族、`vinsert*`/`vextract*` 浮点族（属下一批
-  浮点补口）、Key Locker、AMX、AMD XOP/TBM、APX。
+- **VEX 编码的 AVX-VNNI 形式**（`vpdpbusd ymm, ymm, ymm/m256` 的 `C4` 前缀）：NASM 在默认 CPU 下对同一条写法选 **EVEX**，同加两套会让 Tatum 的「行序首匹配」与 NASM 的编码偏好不一致；只登记 EVEX 行即可逐字节相同。
+- AVX10.2 的 BF16/FP16 转换族、`vinsert*`/`vextract*` 浮点族（属下一批浮点补口）、Key Locker、AMX、AMD XOP/TBM、APX。
 - 型号行以外的 `cpu` 语义调整。
 
 ## 3. 备选方案与否决理由
@@ -242,18 +195,10 @@ Tatum 重新汇编出相同字节」。
 
 ## 4. 后果
 
-**正面**：审计候选再减 29 条；AVX-512 整数侧常用族（VNNI/VBMI2/
-BITALG/DQ 逻辑）补齐；`T1` 元组让「元素 1 字节的 `disp8` 压缩」成为
-通用能力，后续字节类指令可直接复用；`mem_analyze` 的哨兵语义更清晰。
+**正面**：审计候选再减 29 条；AVX-512 整数侧常用族（VNNI/VBMI2/ BITALG/DQ 逻辑）补齐；`T1` 元组让「元素 1 字节的 `disp8` 压缩」成为通用能力，后续字节类指令可直接复用；`mem_analyze` 的哨兵语义更清晰。
 
-**负面**：`[isa]` 增 4 键、3 个型号行变长；`mem_analyze` 的调用约定
-改变（8 处机械修改），需要单测与对拍守住等价性；`T1` 只用于
-compress/expand 的字节形式，使用面窄。
+**负面**：`[isa]` 增 4 键、3 个型号行变长；`mem_analyze` 的调用约定改变（8 处机械修改），需要单测与对拍守住等价性；`T1` 只用于 compress/expand 的字节形式，使用面窄。
 
-**复审触发**：① 需要 VEX 编码的 AVX-VNNI 或 AVX10 形式时；② 出现
-新的「元素小于 2 字节」的 `disp8` 元组时；③ NASM 修掉
-`vpexpandb` 存储形式或改变 VNNI 编码偏好时。
+**复审触发**：① 需要 VEX 编码的 AVX-VNNI 或 AVX10 形式时；② 出现新的「元素小于 2 字节」的 `disp8` 元组时；③ NASM 修掉 `vpexpandb` 存储形式或改变 VNNI 编码偏好时。
 
-**验收**：矩阵新增用例全部逐字节相同；单测正负例通过；反汇编往返
-一致；审计候选数按预期下降且 `--check` 逐字节复现；Debug/Release
-CTest 全绿、构建零 warning。
+**验收**：矩阵新增用例全部逐字节相同；单测正负例通过；反汇编往返一致；审计候选数按预期下降且 `--check` 逐字节复现；Debug/Release CTest 全绿、构建零 warning。

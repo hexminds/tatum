@@ -1,10 +1,10 @@
 ---
 title: C 语言编码规范
 doc_id: STYLE
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-15
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -64,9 +64,7 @@ MSVC：
 - 新增代码不得引入新的编译警告。
 - 不得通过关闭警告、降低警告级别或随意添加警告抑制选项来掩盖代码问题。
 - 如果某个警告确实无法避免，必须明确说明原因，并将抑制范围控制在最小范围。
-- `-pedantic-errors`、`-Wconversion`、`-Wshadow` 等更严格选项可作为
-  提交前的本地检查；当前尚未纳入项目构建。启用前必须先消化全部新增
-  警告，并在各平台完成构建验证后再更新构建配置。
+- `-pedantic-errors`、`-Wconversion`、`-Wshadow` 等更严格选项可作为提交前的本地检查；当前尚未纳入项目构建。启用前必须先消化全部新增警告，并在各平台完成构建验证后再更新构建配置。
 
 ## 3. 文件组织
 

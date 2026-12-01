@@ -1,35 +1,23 @@
 ---
 title: 清单的展开链与 %rep 迭代序号
 adr_id: ADR-0064
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-21
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # ADR-0064 清单的展开链与 `%rep` 迭代序号
 
-- **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「清单展开链 +
-  迭代序号」，随后在格式卡片中选「行尾一条链」与「上限 8 层」；属黄区——改
-  `%line` 产物契约与 `-l` 的生成物契约，按 `process/change-control.md` §1 是
-  L2，要 ADR + 任务卡）
+- **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「清单展开链 + 迭代序号」，随后在格式卡片中选「行尾一条链」与「上限 8 层」；属黄区——改 `%line` 产物契约与 `-l` 的生成物契约，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
 - **日期**：2026-11-21
-- **影响范围**：`src/preproc.c`（`mark_output_line` 的链拼装与去重键）、
-  `src/lang_ir.{c,h}`（`LangSrcMark` 换成 `chain` + `in_macro`）、
-  `src/lang_exec.c`（解析多个链字段）、`src/lang_asm.c`（行尾渲染、xref 排序）、
-  `tests/golden/expected/{line_markers,rep_line_markers}.asm`、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.5.1/§9.7、
-  `docs/keywords.md`、`docs/05-high-level-design.md`、`docs/language-spec.md`、
-  `docs/guide-user-manual.md` 与 `.tex`、`docs/03-requirements.md`、
-  `docs/07-traceability.md`
-- **前置**：ADR-0063（`%line` 第三字段、`LangSrcMap`、清单源坐标）、
-  ADR-0028（清单附录）、ADR-0062（`行:列`）
+- **影响范围**：`src/preproc.c`（`mark_output_line` 的链拼装与去重键）、`src/lang_ir.{c,h}`（`LangSrcMark` 换成 `chain` + `in_macro`）、`src/lang_exec.c`（解析多个链字段）、`src/lang_asm.c`（行尾渲染、xref 排序）、`tests/golden/expected/{line_markers,rep_line_markers}.asm`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.5.1/§9.7、`docs/keywords.md`、`docs/05-high-level-design.md`、`docs/language-spec.md`、`docs/guide-user-manual.md` 与 `.tex`、`docs/03-requirements.md`、`docs/07-traceability.md`
+- **前置**：ADR-0063（`%line` 第三字段、`LangSrcMap`、清单源坐标）、ADR-0028（清单附录）、ADR-0062（`行:列`）
 
 ## 1. 背景与问题
 
-ADR-0063 让清单能说「这条语句来自 `%two`」，但只说到**最内层一层**，
-`%rep` 的轮次完全不出现。两个具体缺口：
+ADR-0063 让清单能说「这条语句来自 `%two`」，但只说到**最内层一层**，`%rep` 的轮次完全不出现。两个具体缺口：
 
 **① 嵌套宏丢失中间层。** 实测 `outer` 体内调 `m`：
 
@@ -38,12 +26,9 @@ ADR-0063 让清单能说「这条语句来自 `%two`」，但只说到**最内�
 %line 9 "n.asm" "outer"    ; db 8 来自 outer
 ```
 
-`db 7` 是从 `outer`（第 9 行调用）里的 `m` 展开的，但清单只说 `m`——读者
-看不出这个 `m` 是 `outer` 里调的还是别处调的。反向也一样：`db 8` 说 `outer`，
-但它在第 9 行调用这件事只由行号间接表达。
+`db 7` 是从 `outer`（第 9 行调用）里的 `m` 展开的，但清单只说 `m`——读者看不出这个 `m` 是 `outer` 里调的还是别处调的。反向也一样：`db 8` 说 `outer`，但它在第 9 行调用这件事只由行号间接表达。
 
-**② `%rep` 的轮次全丢。** `%rep 2` 的两轮产生两条**文本相同**的语句，行号
-相同、无标注，读者无法判断是两轮还是重复：
+**② `%rep` 的轮次全丢。** `%rep 2` 的两轮产生两条**文本相同**的语句，行号相同、无标注，读者无法判断是两轮还是重复：
 
 ```
 %line 3 "rep_line_markers.tasm"
@@ -51,9 +36,7 @@ ADR-0063 让清单能说「这条语句来自 `%two`」，但只说到**最内�
     db 2
 ```
 
-数据都在 `TraceFrame` 里：链就是 `trace` 的 `prev` 链，`%rep` 帧的
-`iteration` 每轮 +1（`name` 为 NULL 才是 `%rep` 帧，普通宏帧 `iteration`
-恒 0）。缺的只是把它们写出去。
+数据都在 `TraceFrame` 里：链就是 `trace` 的 `prev` 链，`%rep` 帧的 `iteration` 每轮 +1（`name` 为 NULL 才是 `%rep` 帧，普通宏帧 `iteration` 恒 0）。缺的只是把它们写出去。
 
 ## 2. 决策
 
@@ -67,32 +50,21 @@ ADR-0063 让清单能说「这条语句来自 `%two`」，但只说到**最内�
 %line <行> "<文件>" "%m" "@2" "<outer>"    ; m 调在 outer 第 2 轮里
 ```
 
-`%rep` 帧写成 `"@<n>"`：`@` 不是标识符字符，**与宏名不会撞**，因此不需要
-额外的字段类型或分隔语法——一个引号字段就是一种帧。顺序固定「由内向外」，
-第一条永远是 ADR-0063 的宏名，旧读者只读第一个字段也不会读错。
+`%rep` 帧写成 `"@<n>"`：`@` 不是标识符字符，**与宏名不会撞**，因此不需要额外的字段类型或分隔语法——一个引号字段就是一种帧。顺序固定「由内向外」，第一条永远是 ADR-0063 的宏名，旧读者只读第一个字段也不会读错。
 
 ### D2 链深上限 8，超出写 `"..."`
 
-递归宏允许到 256 层（`--max-depth`），不设限会让标记行与清单行按深度线性
-膨胀（最坏每行近 2 KB）。8 层足够覆盖真实宏库的嵌套；截断标记用 `"..."`，
-它不是合法标识符，不会与宏名混淆。
+递归宏允许到 256 层（`--max-depth`），不设限会让标记行与清单行按深度线性膨胀（最坏每行近 2 KB）。8 层足够覆盖真实宏库的嵌套；截断标记用 `"..."`，它不是合法标识符，不会与宏名混淆。
 
 ### D3 去重键变成**整条链**
 
-ADR-0063 的键是 `(文件, 行, 宏名)`。加上迭代序号后，同一 `%rep` 的两轮
-在文件、行、宏名上完全相同，只有链里的 `@1`/`@2` 不同——键必须扩成
-`(文件, 行, 整条链)`，否则两轮共用一条标记，第二轮被算成第一轮。
-实现上直接比拼装好的链文本（`last_marker_chain`），比逐字段比更省事。
+ADR-0063 的键是 `(文件, 行, 宏名)`。加上迭代序号后，同一 `%rep` 的两轮在文件、行、宏名上完全相同，只有链里的 `@1`/`@2` 不同——键必须扩成 `(文件, 行, 整条链)`，否则两轮共用一条标记，第二轮被算成第一轮。实现上直接比拼装好的链文本（`last_marker_chain`），比逐字段比更省事。
 
 ### D4 lang 侧：`LangSrcMark` 用 `chain` + `in_macro`
 
-- `chain`：解析时拼一次的**显示串**（`%m <- @2 <- %outer`），池内驻留；
-  不需要保留结构化链条——清单只负责印出来。
-- `in_macro`：链里**是否有宏帧**。这一位不能由「链非空」推出来：顶层
-  `%rep` 的链只有 `@n`，它的列号在源里是有意义的，不能像宏体那样丢掉列
-  （ADR-0063 D6）。
-- 尾随字段数量不限；每段要么是 `@<十进制>` 要么是普通宏名，否则 `AS240`
-  （沿用 ADR-0063 的码，文案改成 `[<macro>...]`）。
+- `chain`：解析时拼一次的**显示串**（`%m <- @2 <- %outer`），池内驻留；不需要保留结构化链条——清单只负责印出来。
+- `in_macro`：链里**是否有宏帧**。这一位不能由「链非空」推出来：顶层 `%rep` 的链只有 `@n`，它的列号在源里是有意义的，不能像宏体那样丢掉列（ADR-0063 D6）。
+- 尾随字段数量不限；每段要么是 `@<十进制>` 要么是普通宏名，否则 `AS240`（沿用 ADR-0063 的码，文案改成 `[<macro>...]`）。
 
 ### D5 清单行尾：`  ; <- <chain>`
 
@@ -104,17 +76,12 @@ ADR-0063 的键是 `(文件, 行, 宏名)`。加上迭代序号后，同一 `%re
 
 ### D6 xref 的引用按**映射后的源位置**排序
 
-ADR-0063 遗留：`refs` 仍按 `.pp` 位置排序，于是宏内行 9 可能排在宏外行 5
-之前。本 ADR 顺手收掉：每组引用先映射到源坐标，再按 `(行, 列)` 排序，其中
-**无列（宏体内）按列 0 处理**——同一行里「宏内一处」排在「宏外带列」之前，
-与清单自上而下的阅读顺序一致。
+ADR-0063 遗留：`refs` 仍按 `.pp` 位置排序，于是宏内行 9 可能排在宏外行 5 之前。本 ADR 顺手收掉：每组引用先映射到源坐标，再按 `(行, 列)` 排序，其中**无列（宏体内）按列 0 处理**——同一行里「宏内一处」排在「宏外带列」之前，与清单自上而下的阅读顺序一致。
 
 ### D7 仍然不覆盖
 
-- **每层的调用点位置**：只给最外层的行号；中间各层的 `file:line:col` 不写
-  （否则每个字段要再带两个数字，标记行长翻三倍）。要查中间层去看宏定义。
-- **`%rep` 总轮数**：只给当前是第几轮（`<n>` 里没有 `/总数`）。总数要求把
-  `count` 存进 `TraceFrame`，且 `%exitrep` 提前退出时「总数」没有意义。
+- **每层的调用点位置**：只给最外层的行号；中间各层的 `file:line:col` 不写（否则每个字段要再带两个数字，标记行长翻三倍）。要查中间层去看宏定义。
+- **`%rep` 总轮数**：只给当前是第几轮（`<n>` 里没有 `/总数`）。总数要求把 `count` 存进 `TraceFrame`，且 `%exitrep` 提前退出时「总数」没有意义。
 - **`%while`/`%for` 一类循环的序号**：它们不产生 `TraceFrame`。
 - **链的样式开关**：不加（沿用 ADR-0028 D1 / ADR-0060 / ADR-0062 / ADR-0063）。
 
@@ -140,14 +107,12 @@ ADR-0063 遗留：`refs` 仍按 `.pp` 位置排序，于是宏内行 9 可能排
 **负面**
 
 - `.pp` 变大：每条标记按深度多出若干字段（8 层最坏约 100 B/条）；
-- `rep_line_markers` 的 expected 要改（原来一条 `%line 3` 现在两条，带
-  `"@1"`/`"@2"`）——这是本 ADR 唯一会动到既有 golden 的地方；
+- `rep_line_markers` 的 expected 要改（原来一条 `%line 3` 现在两条，带 `"@1"`/`"@2"`）——这是本 ADR 唯一会动到既有 golden 的地方；
 - 行尾注释变长，长宏名加长链会把行推到很宽（清单不折行，与既有取舍一致）。
 
 ## 5. 依据
 
-- `src/preproc.c`：`TraceFrame`（`name` 为 NULL 且 `iteration > 0` 即 `%rep`
-  帧）、`%rep` 展开循环（`tf.iteration = i + 1`）、`mark_output_line`。
+- `src/preproc.c`：`TraceFrame`（`name` 为 NULL 且 `iteration > 0` 即 `%rep` 帧）、`%rep` 展开循环（`tf.iteration = i + 1`）、`mark_output_line`。
 - `src/lang_ir.h`：`LangSrcMark`（ADR-0063 引入的 `{pp_line, src_line, file,
   macro}`）。
 - `src/lang_asm.c`：`src_line_of` / `src_in_macro` / xref 渲染。
@@ -157,7 +122,5 @@ ADR-0063 遗留：`refs` 仍按 `.pp` 位置排序，于是宏内行 9 可能排
 
 1. `line_markers` 期望文件：嵌套宏那条从 `"m2"` 变 `"m2" "outer"`；
 2. `rep_line_markers` 期望文件：一条标记变两条（`"@1"`/`"@2"`）；
-3. 单测：三层嵌套的链、顶层 `%rep` 的 `@n`、上限 8 的截断、`@` 后非数字
-   报 `AS240`、`in_macro` 与「链非空」的区别（顶层 `%rep` 的引用**保留列**）、
-   xref 按源位置排序（宏内 9 排在宏外 5 之后）；
+3. 单测：三层嵌套的链、顶层 `%rep` 的 `@n`、上限 8 的截断、`@` 后非数字报 `AS240`、`in_macro` 与「链非空」的区别（顶层 `%rep` 的引用**保留列**）、xref 按源位置排序（宏内 9 排在宏外 5 之后）；
 4. Debug/Release ctest 各 262/262；七道门禁全绿。

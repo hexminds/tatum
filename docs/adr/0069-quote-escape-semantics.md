@@ -1,35 +1,23 @@
 ---
 title: 引号字面量的转义语义对齐 NASM（单/双引号不转义，反引号转义）
 adr_id: ADR-0069
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # ADR-0069 引号字面量的转义语义对齐 NASM
 
-- **状态**：Accepted（funnyddq 2026-11-22 选定：单/双引号不处理转义、
-  反引号处理 NASM 全集转义；字符常量允许单引号与反引号，双引号仍拒收；
-  `PP027` 判据不变、文案补一句；不留兼容开关。语言可见行为，按
-  `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-103）
+- **状态**：Accepted（funnyddq 2026-11-22 选定：单/双引号不处理转义、反引号处理 NASM 全集转义；字符常量允许单引号与反引号，双引号仍拒收；`PP027` 判据不变、文案补一句；不留兼容开关。语言可见行为，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-103）
 - **日期**：2026-11-22
-- **影响范围**：`src/quote.c` / `src/quote.h`（新增，唯一解码实现）、
-  `src/lang_lexer.c`（`scan_string`）、`src/lang_asm.c`
-  （`decode_quoted` / `decode_char_const`）、`src/expr.c`
-  （`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、
-  `src/preproc.c`（`string_decode`、`PP027` 文案）、
-  `docs/syntax-v0.1.md` §2.4、`docs/macro-system.md` §3.1、
-  `docs/03-requirements.md`（FR-98）、`docs/07-traceability.md`
-- **相关**：ADR-0031（D7 字符串与字符常量）、ADR-0051（`%assign` 纯数值、
-  D2 `PP027`）、ADR-0068（D9 转义口径统一——**结论在本 ADR 作废**）、
-  FR-97、TC-101 / TC-102
+- **影响范围**：`src/quote.c` / `src/quote.h`（新增，唯一解码实现）、`src/lang_lexer.c`（`scan_string`）、`src/lang_asm.c`（`decode_quoted` / `decode_char_const`）、`src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/preproc.c`（`string_decode`、`PP027` 文案）、`docs/syntax-v0.1.md` §2.4、`docs/macro-system.md` §3.1、`docs/03-requirements.md`（FR-98）、`docs/07-traceability.md`
+- **相关**：ADR-0031（D7 字符串与字符常量）、ADR-0051（`%assign` 纯数值、D2 `PP027`）、ADR-0068（D9 转义口径统一——**结论在本 ADR 作废**）、FR-97、TC-101 / TC-102
 
 ## 1. 背景
 
-现状是「所有引号都解转义」，与 NASM 相反。三处实测（2026-11-22，
-`build/bin/tatum.exe`，`--frontend lang`）：
+现状是「所有引号都解转义」，与 NASM 相反。三处实测（2026-11-22，`build/bin/tatum.exe`，`--frontend lang`）：
 
 | 源码 | Tatum 现状 | NASM 3.02 |
 | --- | --- | --- |
@@ -37,17 +25,9 @@ source_of_truth: true
 | ``db `Hi\n`, 0`` | `LX004: unexpected character '`'` ×3 | `48 69 0A 00` |
 | `%assign X '\n'` | 折成 10 | 折成 28252（`5C 6E`） |
 
-第三条与两条断裂是同一个根因的两面：**我们把「转义」绑在「引号」上，
-而不是绑在「反引号」上**。
+第三条与两条断裂是同一个根因的两面：**我们把「转义」绑在「引号」上，而不是绑在「反引号」上**。
 
-第二条还有一个结构性后果：preproc 的 `string_encode()`（
-`src/preproc.c`）输出的就是反引号串——`%defstr` / `%str` / `%deftok`
-回写中间文本时一律用 `` `...` `` 包裹。于是 preproc → lang 流水线在
-**字符串上天然断裂**：中间文本合法、反引号串在 preproc 里也合法，
-但 lang 词法器根本不认反引号。`tests/golden/expected/` 里
-`str_defstr.asm`、`str_str.asm`、`prefix.asm`、`define_param.asm`
-都是反引号形态，它们只被 `run_case.cmake` 比文本，从未进过
-`run_pipeline.cmake` 的字节级校验——这也解释了为什么断裂一直没被发现。
+第二条还有一个结构性后果：preproc 的 `string_encode()`（`src/preproc.c`）输出的就是反引号串——`%defstr` / `%str` / `%deftok` 回写中间文本时一律用 `` `...` `` 包裹。于是 preproc → lang 流水线在**字符串上天然断裂**：中间文本合法、反引号串在 preproc 里也合法，但 lang 词法器根本不认反引号。`tests/golden/expected/` 里 `str_defstr.asm`、`str_str.asm`、`prefix.asm`、`define_param.asm` 都是反引号形态，它们只被 `run_case.cmake` 比文本，从未进过 `run_pipeline.cmake` 的字节级校验——这也解释了为什么断裂一直没被发现。
 
 ## 2. 观察：NASM 的真实语义
 
@@ -74,9 +54,7 @@ source_of_truth: true
 | `mov rax, "A"` | `B8 41 00 00 00` | 双引号也可做字符常量 |
 | `mov rax, 'A'` | `B8 41 00 00 00` | 单引号可做字符常量 |
 
-两条结论：**转义只属于反引号**；**四种 ASCII 引号内都没有「双写逃逸」**，
-单/双引号串里既写不出 `\` 的转义、也写不出自身引号（`db "a\"b"` 报
-unterminated string）。
+两条结论：**转义只属于反引号**；**四种 ASCII 引号内都没有「双写逃逸」**，单/双引号串里既写不出 `\` 的转义、也写不出自身引号（`db "a\"b"` 报 unterminated string）。
 
 ## 3. 决策
 
@@ -86,9 +64,7 @@ unterminated string）。
 - 双引号 `"..."`：同上。
 - 反引号 `` `...` ``：处理转义（D2）。
 
-词法层面同步：单/双引号遇同引号即结束，`\` **不**跳过下一字符；
-反引号内 `\` 跳过下一字符。**不实现双写引号**——与 NASM 一致，
-`'it''s'` 就是「空串后跟 `s` 再跟未闭合串」，报词法错误即可。
+词法层面同步：单/双引号遇同引号即结束，`\` **不**跳过下一字符；反引号内 `\` 跳过下一字符。**不实现双写引号**——与 NASM 一致，`'it''s'` 就是「空串后跟 `s` 再跟未闭合串」，报词法错误即可。
 
 ### D2 反引号转义集合 = NASM 全集
 
@@ -105,70 +81,46 @@ unterminated string）。
 
 ### D3 字符常量允许单引号与反引号
 
-表达式位置的字符常量（`mov rax, 'A'`、`%assign X '\n'`）接受 `'...'`
-与 `` `...` ``，两者按 D1 的语义解码后小端打包（1..8 字节，上限不变）。
+表达式位置的字符常量（`mov rax, 'A'`、`%assign X '\n'`）接受 `'...'` 与 `` `...` ``，两者按 D1 的语义解码后小端打包（1..8 字节，上限不变）。
 
-**双引号仍拒收**（`AS007` / `EX004`）：NASM 允许 `mov rax, "A"`，我们
-不放宽。理由是双引号在我们这里的定位仍是「数据串专用」，放宽会让
-`db` 上下文与表达式上下文的可接受集合重叠，诊断反而更难解释。
-这是**有意偏离**，登记在 §5。
+**双引号仍拒收**（`AS007` / `EX004`）：NASM 允许 `mov rax, "A"`，我们不放宽。理由是双引号在我们这里的定位仍是「数据串专用」，放宽会让 `db` 上下文与表达式上下文的可接受集合重叠，诊断反而更难解释。这是**有意偏离**，登记在 §5。
 
 ### D4 唯一解码实现 `src/quote.c`
 
-新增 `quote_decode()`，`expr.c` 与 `lang_asm.c` 各自的解码器都改为
-薄包装，只负责把 `QuoteStatus` 翻译成本前端的诊断码（`EX055` /
-`AS004`–`AS006`）与行列号。理由与 ADR-0068 D9 相同：ADR-0068 D9 之所以
-存在，就是因为同一件事在两处各写一遍；改语义时又出现一次「三处实现、
-四种口径」，不能再留第二份。
+新增 `quote_decode()`，`expr.c` 与 `lang_asm.c` 各自的解码器都改为薄包装，只负责把 `QuoteStatus` 翻译成本前端的诊断码（`EX055` / `AS004`–`AS006`）与行列号。理由与 ADR-0068 D9 相同：ADR-0068 D9 之所以存在，就是因为同一件事在两处各写一遍；改语义时又出现一次「三处实现、四种口径」，不能再留第二份。
 
-`src/preproc.c` 的 `string_decode()`（`%strlen` / `%substr` / `%str` /
-`%deftok` / `%defstr` 共用）同样改调 `quote_decode()`，否则
-`%strlen `a\x41`` 与 ``db `a\x41` `` 会继续各说各话。
+`src/preproc.c` 的 `string_decode()`（`%strlen` / `%substr` / `%str` / `%deftok` / `%defstr` 共用）同样改调 `quote_decode()`，否则 `%strlen `a\x41`` 与 ``db `a\x41` `` 会继续各说各话。
 
 ### D5 严格侧偏离三处（有意）
 
 NASM 对以下三类**静默通过**，我们**报错**：
 
 1. 未知转义（`` `\q` ``）：NASM 出 `71`，我们报 `AS006` / `EX055`。
-2. 零位数值转义（`` `\x` ``、`` `\u` ``、`` `\U` `` 后无十六进制位）：
-   NASM 把它当「未知转义」取字符本身，我们报错。
-3. 非法码点（`\uD800` 代理区、`\U00110000` 超 0x10FFFF）：NASM 直出
-   非法 UTF-8 序列，我们报错。
+2. 零位数值转义（`` `\x` ``、`` `\u` ``、`` `\U` `` 后无十六进制位）：NASM 把它当「未知转义」取字符本身，我们报错。
+3. 非法码点（`\uD800` 代理区、`\U00110000` 超 0x10FFFF）：NASM 直出非法 UTF-8 序列，我们报错。
 
-保持严格的理由：诊断体系是这个项目的核心契约，静默产生非法 UTF-8
-与静默吞掉拼写错误都是不可接受的。`\400` 取低 8 位这一条**不**偏离
-（对齐 NASM），因为它属于「数值收窄」，与 ADR-0068 的 A 族同构。
+保持严格的理由：诊断体系是这个项目的核心契约，静默产生非法 UTF-8 与静默吞掉拼写错误都是不可接受的。`\400` 取低 8 位这一条**不**偏离（对齐 NASM），因为它属于「数值收窄」，与 ADR-0068 的 A 族同构。
 
 ### D6 `PP027` 判据不变，文案分岔
 
-判据仍是「宏体折叠后 ≥2 字节」（ADR-0051 D2 / ADR-0068 D9 收窄后的
-形态）。新语义下 `%assign X '\n'` 折成 28252、**2 字节**，因此会报
-`PP027`——这是正确的：`db X` 只会写出 `5C`，正是该提醒的陷阱。
+判据仍是「宏体折叠后 ≥2 字节」（ADR-0051 D2 / ADR-0068 D9 收窄后的形态）。新语义下 `%assign X '\n'` 折成 28252、**2 字节**，因此会报 `PP027`——这是正确的：`db X` 只会写出 `5C`，正是该提醒的陷阱。
 
 文案按常量里是否含 `\` 分岔：
 
 - 不含 `\`（`'ab'`）：沿用原文案「use `%define` for a string macro」。
-- 含 `\`（`'\n'`）：追加「single quotes do not process escapes; `'\n'` is
-  2 bytes -- use a backquoted constant for the escape」。
+- 含 `\`（`'\n'`）：追加「single quotes do not process escapes; `'\n'` is 2 bytes -- use a backquoted constant for the escape」。
 
 ### D7 不留兼容开关
 
-旧语义直接作废，不提供 `--legacy-quote-escape`。受影响的 golden 与单测
-一并改期望值。项目尚未发布 1.0，语义一次到位比长期背两条分支划算。
+旧语义直接作废，不提供 `--legacy-quote-escape`。受影响的 golden 与单测一并改期望值。项目尚未发布 1.0，语义一次到位比长期背两条分支划算。
 
 ## 4. 否决的方案
 
-- **保留「所有引号都解转义」，另加反引号作别名**：等于放弃对齐目标，
-  且 `db "C:\path"` 这类真实源码永远需要双写反斜杠。
-- **实现双写引号（`'it''s'`）**：比 NASM 宽松，会让「`''` 是空串还是
-  逃逸」出现歧义，且 NASM 源码里没人这么写。
-- **字符常量三种引号全放开**：与 D3 的理由相反——`db "abc"` 与
-  `mov rax, "abc"` 的可接受性差异是可解释的，全放开后
-  `mov rax, "abc"` 会因超 8 字节才报错，错误信息离用户意图更远。
+- **保留「所有引号都解转义」，另加反引号作别名**：等于放弃对齐目标，且 `db "C:\path"` 这类真实源码永远需要双写反斜杠。
+- **实现双写引号（`'it''s'`）**：比 NASM 宽松，会让「`''` 是空串还是逃逸」出现歧义，且 NASM 源码里没人这么写。
+- **字符常量三种引号全放开**：与 D3 的理由相反——`db "abc"` 与 `mov rax, "abc"` 的可接受性差异是可解释的，全放开后 `mov rax, "abc"` 会因超 8 字节才报错，错误信息离用户意图更远。
 - **完全照抄 NASM 的宽松（未知转义取字符、不校验码点）**：见 D5。
-- **把 `quote_decode()` 留在 `expr.c` 里当公共函数**：`expr.c` 已经是
-  preproc 的表达式求值器，反引号语义与表达式无关，塞进去会让依赖方向
-  倒挂（`lang_asm.c` 反向依赖 preproc 的表达式模块）。
+- **把 `quote_decode()` 留在 `expr.c` 里当公共函数**：`expr.c` 已经是 preproc 的表达式求值器，反引号语义与表达式无关，塞进去会让依赖方向倒挂（`lang_asm.c` 反向依赖 preproc 的表达式模块）。
 
 ## 5. 后果与偏离登记
 
@@ -185,10 +137,7 @@ NASM 对以下三类**静默通过**，我们**报错**：
 | `mov rax, "A"` | `AS007` 报错 | `AS007` 报错（不变） |
 | `db 'it''s'` | `PA006`（切成两串） | `PA006`（不变：两串之间缺逗号） |
 
-`db 'it''s'` 的错误码不变，但断点从「表达式之后」挪到了词法切分：旧实现
-把 `\'` 当转义、整条是一个串；新实现切成 `'it'` 与 `'s'` 两个串，再由
-解析器报「操作数之间缺逗号」。这与 NASM 的 `comma expected after operand`
-是同一条错误。
+`db 'it''s'` 的错误码不变，但断点从「表达式之后」挪到了词法切分：旧实现把 `\'` 当转义、整条是一个串；新实现切成 `'it'` 与 `'s'` 两个串，再由解析器报「操作数之间缺逗号」。这与 NASM 的 `comma expected after operand` 是同一条错误。
 
 **偏离 NASM 的清单**（判据见 D5 / D3）：
 
@@ -199,29 +148,16 @@ NASM 对以下三类**静默通过**，我们**报错**：
 
 **负面后果**（必须承认的三条）：
 
-1. **最危险的一条：静默改变字节且不报错**。`db "C:\path"` 在旧语义下
-   是 `C:` + `path`（`\p` 被解成 `p`），新语义下是 `C:\path` 六个字节。
-   两种都是合法输入，没有任何诊断能拦住——用户只能靠 CHANGELOG 与
-   `syntax` §2.4 的迁移说明发现。这是 D7「不留兼容开关」换来的代价，
-   接受它是因为旧语义本身就是错的（NASM 一直如此）。
-2. 未知转义报错（D5）会让从 NASM 迁来的 `\q` 类笔误变成硬错误，
-   摩擦上升。
-3. 前端多一个模块 `src/quote.c`，`expr.c` 与 `lang_asm.c` 各多一层
-   状态翻译（`QuoteStatus` → 本前端诊断码），错误路径的栈多一帧。
+1. **最危险的一条：静默改变字节且不报错**。`db "C:\path"` 在旧语义下是 `C:` + `path`（`\p` 被解成 `p`），新语义下是 `C:\path` 六个字节。两种都是合法输入，没有任何诊断能拦住——用户只能靠 CHANGELOG 与 `syntax` §2.4 的迁移说明发现。这是 D7「不留兼容开关」换来的代价，接受它是因为旧语义本身就是错的（NASM 一直如此）。
+2. 未知转义报错（D5）会让从 NASM 迁来的 `\q` 类笔误变成硬错误，摩擦上升。
+3. 前端多一个模块 `src/quote.c`，`expr.c` 与 `lang_asm.c` 各多一层状态翻译（`QuoteStatus` → 本前端诊断码），错误路径的栈多一帧。
 
 **复审触发条件**（可观测）：
 
-- 出现 ≥3 例真实源码（非测试语料）依赖旧语义的反馈，或 issue 里出现
-  「升级后字节变了」的同类报告 → 重新评估 D7。
-- 对拍发现 `quote_decode()` 与 NASM 在转义上出现逐字节不一致 →
-  回到 D2 表逐条核对（`tests/comparison/` 增加转义语料对拍）。
-- NASM 主版本改变转义集合（新增转义、引入双写引号、开始校验码点）→
-  重新对齐 D1/D2/D5。
+- 出现 ≥3 例真实源码（非测试语料）依赖旧语义的反馈，或 issue 里出现「升级后字节变了」的同类报告 → 重新评估 D7。
+- 对拍发现 `quote_decode()` 与 NASM 在转义上出现逐字节不一致 → 回到 D2 表逐条核对（`tests/comparison/` 增加转义语料对拍）。
+- NASM 主版本改变转义集合（新增转义、引入双写引号、开始校验码点）→ 重新对齐 D1/D2/D5。
 
-**ADR-0068 D9 的处置**：D9 的「两个前端统一到按字段解码后打包」这条
-**基础设施结论保留**（`expr_charconst_nbytes`、`EX055`、`PP027` 按
-≥2 字节判定），但「统一到解转义」的**语义结论作废**，由本 ADR D1 取代。
-ADR-0068 正文 D9 段加注「已被 ADR-0069 取代」，索引表状态追加说明。
+**ADR-0068 D9 的处置**：D9 的「两个前端统一到按字段解码后打包」这条**基础设施结论保留**（`expr_charconst_nbytes`、`EX055`、`PP027` 按 ≥2 字节判定），但「统一到解转义」的**语义结论作废**，由本 ADR D1 取代。ADR-0068 正文 D9 段加注「已被 ADR-0069 取代」，索引表状态追加说明。
 
-**待办**：`docs/09-operations.md` 无 sanitizer 相关改动，无需动。
-`tests/corpus/libjpeg-turbo-simd/` 不用改（该语料用反引号或纯 ASCII）。
+**待办**：`docs/09-operations.md` 无 sanitizer 相关改动，无需动。`tests/corpus/libjpeg-turbo-simd/` 不用改（该语料用反引号或纯 ASCII）。

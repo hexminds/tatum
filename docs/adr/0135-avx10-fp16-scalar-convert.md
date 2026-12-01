@@ -1,10 +1,10 @@
 ---
 title: P20 第十五批：AVX512-FP16 标量转换
 adr_id: ADR-0135
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -12,31 +12,17 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-30，用户确认「全部 10 个」范围）
 - **日期**：2026-11-30
-- **影响范围**：`tools/insns.dat`（新增 20 个形式）、
-  `tools/xref_access.dat`（10 条）、`src/lang_insn_tables.h`
-  （重新生成）、`tests/unit/test_lang_asm.c`、
-  `tests/unit/test_lang_disasm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、
-  `docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`docs/development-log.md`、
-  审计报告（`--check`）、`.ai/sessions/`
-- **相关**：ADR-0133（map 5/6）、ADR-0134（FP16 向量转换与 FMA，
-  本批的直接前序）、ADR-0115 D5（候选补码须另开 ADR/TC）
+- **影响范围**：`tools/insns.dat`（新增 20 个形式）、`tools/xref_access.dat`（10 条）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、审计报告（`--check`）、`.ai/sessions/`
+- **相关**：ADR-0133（map 5/6）、ADR-0134（FP16 向量转换与 FMA，本批的直接前序）、ADR-0115 D5（候选补码须另开 ADR/TC）
 
 ## 1. 背景与问题
 
-TC-190/TC-191 已补 FP16 的 22 个向量转换与 30 个 FMA，但 AVX512-FP16
-的**标量转换**仍未落地。它们是 10 个助记符 / 20 个形式：
+TC-190/TC-191 已补 FP16 的 22 个向量转换与 30 个 FMA，但 AVX512-FP16 的**标量转换**仍未落地。它们是 10 个助记符 / 20 个形式：
 
-- 半精度与其他浮点互转：`vcvtsh2ss`、`vcvtss2sh`、`vcvtsh2sd`、
-  `vcvtsd2sh`；
-- 半精度与通用寄存器互转：`vcvtsh2si`、`vcvtsh2usi`、
-  `vcvttsh2si`、`vcvttsh2usi`、`vcvtsi2sh`、`vcvtusi2sh`。
+- 半精度与其他浮点互转：`vcvtsh2ss`、`vcvtss2sh`、`vcvtsh2sd`、`vcvtsd2sh`；
+- 半精度与通用寄存器互转：`vcvtsh2si`、`vcvtsh2usi`、`vcvttsh2si`、`vcvttsh2usi`、`vcvtsi2sh`、`vcvtusi2sh`。
 
-这些形式都是 `EVEX.LIG`，没有 128/256/512 宽度之分；W 位选择
-32/64 位整数；结果写回 `xmm` 低半或 GPR。编码地基（map 5/6）已在
-TC-189 就位，本批仍是**纯数据补码 + 测试**，不改生成器、编码器与
-反汇编器的判定逻辑。
+这些形式都是 `EVEX.LIG`，没有 128/256/512 宽度之分；W 位选择 32/64 位整数；结果写回 `xmm` 低半或 GPR。编码地基（map 5/6）已在 TC-189 就位，本批仍是**纯数据补码 + 测试**，不改生成器、编码器与反汇编器的判定逻辑。
 
 实测基线：NASM 3.02、iced-x86 1.22，`bits 64`。典型字节：
 
@@ -55,17 +41,9 @@ TC-189 就位，本批仍是**纯数据补码 + 测试**，不改生成器、编
 
 三条口径：
 
-1. **整数目的/源无掩码**：`vcvtsh2si/usi`、`vcvttsh2si/usi`、
-   `vcvtsi2sh`/`vcvtusi2sh` 的 iced 名字不带 `_K1Z`，数据行加 `.NM`；
-   浮点目的四个转换允许掩码，不加 `.NM`。
-2. **ER/SAE 按是否截断分**：舍入转换（`vcvtss2sh`、`vcvtsd2sh`、
-   `vcvtsh2si/usi`、`vcvtsi2sh/usi2sh`）用 `ER`；精确或截断转换
-   （`vcvtsh2ss`、`vcvtsh2sd`、`vcvttsh2si/usi`）用裸 `SAE`。
-   两者都要求寄存器源，内存源一律拒绝（沿用既有规则）。
-3. **整数源按既有 `vcvtsi2ss` 先例拆两行**：`vcvtsi2sh`/`vcvtusi2sh`
-   的内存形式 `m32!`/`m64!` 与寄存器形式 `r32`/`r64` 分行，
-   内存行带 `.T4`/`.T8`，寄存器行不带元组；这样 ER 只落在寄存器行。
-   其余转换用 `xmm/m16`、`xmm/m32`、`xmm/m64` 合并寄存器与内存。
+1. **整数目的/源无掩码**：`vcvtsh2si/usi`、`vcvttsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh` 的 iced 名字不带 `_K1Z`，数据行加 `.NM`；浮点目的四个转换允许掩码，不加 `.NM`。
+2. **ER/SAE 按是否截断分**：舍入转换（`vcvtss2sh`、`vcvtsd2sh`、`vcvtsh2si/usi`、`vcvtsi2sh/usi2sh`）用 `ER`；精确或截断转换（`vcvtsh2ss`、`vcvtsh2sd`、`vcvttsh2si/usi`）用裸 `SAE`。两者都要求寄存器源，内存源一律拒绝（沿用既有规则）。
+3. **整数源按既有 `vcvtsi2ss` 先例拆两行**：`vcvtsi2sh`/`vcvtusi2sh` 的内存形式 `m32!`/`m64!` 与寄存器形式 `r32`/`r64` 分行，内存行带 `.T4`/`.T8`，寄存器行不带元组；这样 ER 只落在寄存器行。其余转换用 `xmm/m16`、`xmm/m32`、`xmm/m64` 合并寄存器与内存。
 
 ## 2. 决策
 
@@ -96,20 +74,14 @@ TC-189 就位，本批仍是**纯数据补码 + 测试**，不改生成器、编
 | `vcvtusi2sh` | `xmm,xmm,m64!` | `NDS.W.F3.MAP5.W1 7B` | ER | T8 | `NM` |
 | `vcvtusi2sh` | `xmm,xmm,r64` | `NDS.W.F3.MAP5.W1 7B` | ER | — | `NM` |
 
-- 四个浮点互转是 `NDS` 三操作数：第二个 `xmm` 源经 `vvvv` 传递，
-  数据行必须写 `NDS`；漏写会把 `vvvv` 置成保留值，字节差在 P1 的 bit3。
-  整数互转没有 `vvvv` 源。
+- 四个浮点互转是 `NDS` 三操作数：第二个 `xmm` 源经 `vvvv` 传递，数据行必须写 `NDS`；漏写会把 `vvvv` 置成保留值，字节差在 P1 的 bit3。整数互转没有 `vvvv` 源。
 - 全部 `avx512fp16`；`LIG` 表示无宽度位，不额外要求 `avx512vl`。
-- 不新增类型词、CPUID 键、`BC` 标记或诊断码；`vcvtsh2ss` 用 map 6，
-  其余用 map 5。
+- 不新增类型词、CPUID 键、`BC` 标记或诊断码；`vcvtsh2ss` 用 map 6，其余用 map 5。
 - 数据行追加在 FMA 族之后，按「浮点互转在前、整数互转在后」排列。
 
 ### D2 访存分类与生成物
 
-`tools/xref_access.dat` 追加 10 条：两操作数的整数结果转换按
-`- r`；`vcvtsi2sh`/`vcvtusi2sh` 与四个浮点互转按 `- - r`，
-与既有 `vcvtss2si`/`vcvtsi2ss` 同形。重新生成
-`src/lang_insn_tables.h`，不手改生成物。
+`tools/xref_access.dat` 追加 10 条：两操作数的整数结果转换按 `- r`；`vcvtsi2sh`/`vcvtusi2sh` 与四个浮点互转按 `- - r`，与既有 `vcvtss2si`/`vcvtsi2ss` 同形。重新生成 `src/lang_insn_tables.h`，不手改生成物。
 
 ### D3 本批不做
 
@@ -119,15 +91,10 @@ TC-189 就位，本批仍是**纯数据补码 + 测试**，不改生成器、编
 
 ### D4 判据
 
-- `nasm_syntax_matrix`：约 20 条，NASM 接受者全部逐字节 `same`；
-  本批实测未发现 NASM 3.02 缺口。
-- `test_lang_asm`：20 个形式各至少一条期望字节；W0/W1、`xmm/m16`
-  /`m32`/`m64`、`m32!`/`m64!` 与 `r32`/`r64`、`NM`、ER/SAE 正反例、
-  内存源拒绝 ER/SAE、能力门控与负例。
-- `test_lang_disasm`：10 个助记符各至少一条 DecCase（覆盖 W0/W1、
-  寄存器/内存、装饰符代表）+ 整段往返。
-- `check_insn_tables.py`、审计 `--check`、Debug/Release CTest 全绿、
-  构建零 warning。
+- `nasm_syntax_matrix`：约 20 条，NASM 接受者全部逐字节 `same`；本批实测未发现 NASM 3.02 缺口。
+- `test_lang_asm`：20 个形式各至少一条期望字节；W0/W1、`xmm/m16` /`m32`/`m64`、`m32!`/`m64!` 与 `r32`/`r64`、`NM`、ER/SAE 正反例、内存源拒绝 ER/SAE、能力门控与负例。
+- `test_lang_disasm`：10 个助记符各至少一条 DecCase（覆盖 W0/W1、寄存器/内存、装饰符代表）+ 整段往返。
+- `check_insn_tables.py`、审计 `--check`、Debug/Release CTest 全绿、构建零 warning。
 
 ## 3. 备选方案与否决理由
 
@@ -141,15 +108,10 @@ TC-189 就位，本批仍是**纯数据补码 + 测试**，不改生成器、编
 
 ## 4. 负面后果
 
-- 新增 20 行数据与 10 个助记符，指令表继续变长；标量转换的
-  `r32`/`r64` 与 `m32!`/`m64!` 分行写法与向量族不同，读者需要
-  参照 `vcvtsi2ss` 先例。
-- 整数结果转写 GPR，反汇编文本不含掩码；若既有渲染对 GPR 目的
-  有路径缺口，往返测试会暴露（若发生，按偏离项记录并重跑全量）。
-- 本批后 FP16 仍缺 BF16、NE-CONVERT 与 AVX10.2 专用项；审计候选
-  只减少本批覆盖的形态。
-- 标量转换的 ER/SAE 只允许寄存器源，用户写 `word [rax], {rn-sae}`
-  会得到诊断；这是规则而不是缺陷。
+- 新增 20 行数据与 10 个助记符，指令表继续变长；标量转换的 `r32`/`r64` 与 `m32!`/`m64!` 分行写法与向量族不同，读者需要参照 `vcvtsi2ss` 先例。
+- 整数结果转写 GPR，反汇编文本不含掩码；若既有渲染对 GPR 目的有路径缺口，往返测试会暴露（若发生，按偏离项记录并重跑全量）。
+- 本批后 FP16 仍缺 BF16、NE-CONVERT 与 AVX10.2 专用项；审计候选只减少本批覆盖的形态。
+- 标量转换的 ER/SAE 只允许寄存器源，用户写 `word [rax], {rn-sae}` 会得到诊断；这是规则而不是缺陷。
 
 ## 5. 复审触发条件
 

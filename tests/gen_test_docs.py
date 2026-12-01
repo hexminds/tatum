@@ -53,11 +53,7 @@ source_of_truth: false
 
 # 测试用例说明
 
-> 本文档由 `tests/gen_test_docs.py` 从 `tests/test-cases.cmake` 自动生成，请勿手工编辑。
-> 需要修改说明时改数据文件后重新生成（`python tests/gen_test_docs.py`）。
-> 同样的说明会渲染到 HTML 测试报告（`test-report` 目标）的用例详情页。
-> 新增、改名或删除测试用例时，必须同步维护 `tests/test-cases.cmake` 并重新生成本文档；
-> CTest 用例 `test_docs_sync` 会强制校验覆盖与同步。
+> 本文档由 `tests/gen_test_docs.py` 从 `tests/test-cases.cmake` 自动生成，请勿手工编辑；需要修改说明时改数据文件后重新生成（`python tests/gen_test_docs.py`）；同样的说明会渲染到 HTML 测试报告（`test-report` 目标）的用例详情页；新增、改名或删除测试用例时，必须同步维护 `tests/test-cases.cmake` 并重新生成本文档，CTest 用例 `test_docs_sync` 会强制校验覆盖与同步。
 
 每个用例的说明包含三部分：
 

@@ -1,54 +1,29 @@
 ---
 title: P20 第十八批：AVX10.2 浮点非转换专用项
 adr_id: ADR-0138
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # ADR-0138 P20 第十八批：AVX10.2 浮点非转换专用项
 
-- **状态**：Accepted（2026-11-30，用户确认「按方案开工」：42 助记符 /
-  76 形式，全部 `avx10-2` 门控，不新增能力键）
+- **状态**：Accepted（2026-11-30，用户确认「按方案开工」：42 助记符 / 76 形式，全部 `avx10-2` 门控，不新增能力键）
 - **日期**：2026-11-30
-- **影响范围**：`tools/insns.dat`（76 个形式）、`tools/xref_access.dat`
-  （42 条）、`src/lang_insn_tables.h`（重新生成）、
-  `tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`docs/development-log.md`、
-  `.ai/bug-log.md`、审计报告、`.ai/sessions/`
-- **相关**：ADR-0115 D5（候选补码须另开 ADR/TC）、ADR-0133
-  （EVEX map 5/6 与 `m16bcst`）、ADR-0134（FP16 FMA 的 `$group`
-  写法与 `BC32`）、ADR-0136（`avx10-1`/`avx10-2` 键与 AVX10.2 判据）、
-  ADR-0137（BF16 转换）
+- **影响范围**：`tools/insns.dat`（76 个形式）、`tools/xref_access.dat`（42 条）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`.ai/bug-log.md`、审计报告、`.ai/sessions/`
+- **相关**：ADR-0115 D5（候选补码须另开 ADR/TC）、ADR-0133（EVEX map 5/6 与 `m16bcst`）、ADR-0134（FP16 FMA 的 `$group` 写法与 `BC32`）、ADR-0136（`avx10-1`/`avx10-2` 键与 AVX10.2 判据）、ADR-0137（BF16 转换）
 
 ## 1. 背景与问题
 
-P20 前十七批已补完 AVX512-FP16 的算术/转换/FMA、AVX512-BF16 转换与
-AVX-NE-CONVERT、AVX10.1/10.2 的 FP8 与饱和整数转换。审计候选与
-NASM 3.02 手册 Appendix F 同时显示，AVX10.2 还剩一整块**浮点非转换**
-指令，tatum 全部拒绝：
+P20 前十七批已补完 AVX512-FP16 的算术/转换/FMA、AVX512-BF16 转换与 AVX-NE-CONVERT、AVX10.1/10.2 的 FP8 与饱和整数转换。审计候选与 NASM 3.02 手册 Appendix F 同时显示，AVX10.2 还剩一整块**浮点非转换**指令，tatum 全部拒绝：
 
-1. **BF16 指令**（NASM 手册 F.1.108，30 个助记符）：二元算术
-   `vaddbf16`/`vsubbf16`/`vmulbf16`/`vdivbf16`/`vmaxbf16`/
-   `vminbf16`，`vminmaxbf16`，一元 `vsqrtbf16`/`vgetexpbf16`/
-   `vrcpbf16`/`vrsqrtbf16`，带 imm8 的 `vgetmantbf16`/
-   `vreducebf16`/`vrndscalebf16`，`vscalefbf16`，k 目的的
-   `vfpclassbf16`/`vcmpbf16`，标量 `vcomisbf16`，以及 12 条
-   `vfmadd{132,213,231}bf16`/`vfmsub*`/`vfnmadd*`/`vfnmsub*`。
-2. **VCOMX/VUCOMX**（F.1.109，6 个助记符）：`vcomxss`/`vcomxsd`/
-   `vcomxsh` 与 `vucomx*`，标量、无掩码、可带 `{sae}`。
-3. **VMINMAX**（F.1.112，6 个助记符 / 9 个形式）：`vminmaxps`/`pd`/`ph`/
-   `ss`/`sd`/`sh`，双源 + imm8，打包 512 位与标量可带 `{sae}`。
+1. **BF16 指令**（NASM 手册 F.1.108，30 个助记符）：二元算术 `vaddbf16`/`vsubbf16`/`vmulbf16`/`vdivbf16`/`vmaxbf16`/ `vminbf16`，`vminmaxbf16`，一元 `vsqrtbf16`/`vgetexpbf16`/ `vrcpbf16`/`vrsqrtbf16`，带 imm8 的 `vgetmantbf16`/ `vreducebf16`/`vrndscalebf16`，`vscalefbf16`，k 目的的 `vfpclassbf16`/`vcmpbf16`，标量 `vcomisbf16`，以及 12 条 `vfmadd{132,213,231}bf16`/`vfmsub*`/`vfnmadd*`/`vfnmsub*`。
+2. **VCOMX/VUCOMX**（F.1.109，6 个助记符）：`vcomxss`/`vcomxsd`/ `vcomxsh` 与 `vucomx*`，标量、无掩码、可带 `{sae}`。
+3. **VMINMAX**（F.1.112，6 个助记符 / 9 个形式）：`vminmaxps`/`pd`/`ph`/ `ss`/`sd`/`sh`，双源 + imm8，打包 512 位与标量可带 `{sae}`。
 
-本批**不做**同属 AVX10.2 但属于其他族的：整数 VNNI 与媒体族
-（`vdpdphps`、`vmpsadbw`、12 条 `vpdpb*`）、零扩展部分向量拷贝
-（`vmovd`/`vmovw`）；也不做 AVX512-FP16 遗留的 `vcomish`/`vucomish`/
-`vreduceph`/`vrndscaleph`/`vgetexpph` 等（不是 AVX10.2），以及
-AVX512BMM 的 `vbitrev`。这些各自另开 ADR/TC。
+本批**不做**同属 AVX10.2 但属于其他族的：整数 VNNI 与媒体族（`vdpdphps`、`vmpsadbw`、12 条 `vpdpb*`）、零扩展部分向量拷贝（`vmovd`/`vmovw`）；也不做 AVX512-FP16 遗留的 `vcomish`/`vucomish`/ `vreduceph`/`vrndscaleph`/`vgetexpph` 等（不是 AVX10.2），以及 AVX512BMM 的 `vbitrev`。这些各自另开 ADR/TC。
 
 NASM 3.02 实测基线（`bits 64`，寄存器形式）：
 
@@ -88,40 +63,24 @@ NASM 3.02 实测基线（`bits 64`，寄存器形式）：
 
 关键实测结论：
 
-- **BF16 全族不接受 ER/SAE**（NASM 对任何 `{sae}`/`{rn-sae}` 都报
-  `unsupported mode decorator`），但接受 `{k}{z}` 与
-  `{1to8}`/`{1to16}`/`{1to32}` 广播；广播元素是 **16 位**。
-- **VMINMAX 只收裸 `{sae}`**（不是 `{rn-sae}`）：打包形式仅 512 位
-  可带，标量 `.LIG.` 不受宽度限制；广播形式不能与 `{sae}` 同用。
-  BF16 的 `vminmaxbf16` 不收 `{sae}`。
-- **VCOMX/VUCOMX 是两操作数、无掩码**，`{sae}` 只允许寄存器源；
-  `ss` 用 `F3`、`sd` 用 `F2+W1`、`sh` 用 `F3+M5`——与 AVX512-FP16 的
-  `vcomish`（`NP`）不是同一编码。
-- `vaddbf16 xmm0, xmm1` 这类两操作数简写在 NASM 下不接受；tatum 的
-  `--syntax nasm` 对 NDS 形式有「省略中位取目的」的既有行为，本批
-  不额外登记数据行，也不改匹配逻辑。
-- **iced-x86 1.22 对上述全部字节解码为 `(bad)`**（与 ADR-0136 相同），
-  本批没有第二基线；逐字节以 NASM 3.02 + SDM 字段/元组规则为准。
-- NASM 3.02 对 **16 位标量与 16 位广播** 的 disp8 仍按 4 字节刻度压缩
-  （`vaddbf16 zmm0, zmm1, [rax+0x08]{1to32}` 编成 disp8=02，SDM/元组
-  规则应为 04）。这是 BUG-040 在 AVX10.2 上的同源缺陷，本批按 SDM
-  用 `.T2`，并新记 BUG-042。
+- **BF16 全族不接受 ER/SAE**（NASM 对任何 `{sae}`/`{rn-sae}` 都报 `unsupported mode decorator`），但接受 `{k}{z}` 与 `{1to8}`/`{1to16}`/`{1to32}` 广播；广播元素是 **16 位**。
+- **VMINMAX 只收裸 `{sae}`**（不是 `{rn-sae}`）：打包形式仅 512 位可带，标量 `.LIG.` 不受宽度限制；广播形式不能与 `{sae}` 同用。BF16 的 `vminmaxbf16` 不收 `{sae}`。
+- **VCOMX/VUCOMX 是两操作数、无掩码**，`{sae}` 只允许寄存器源；`ss` 用 `F3`、`sd` 用 `F2+W1`、`sh` 用 `F3+M5`——与 AVX512-FP16 的 `vcomish`（`NP`）不是同一编码。
+- `vaddbf16 xmm0, xmm1` 这类两操作数简写在 NASM 下不接受；tatum 的 `--syntax nasm` 对 NDS 形式有「省略中位取目的」的既有行为，本批不额外登记数据行，也不改匹配逻辑。
+- **iced-x86 1.22 对上述全部字节解码为 `(bad)`**（与 ADR-0136 相同），本批没有第二基线；逐字节以 NASM 3.02 + SDM 字段/元组规则为准。
+- NASM 3.02 对 **16 位标量与 16 位广播** 的 disp8 仍按 4 字节刻度压缩（`vaddbf16 zmm0, zmm1, [rax+0x08]{1to32}` 编成 disp8=02，SDM/元组规则应为 04）。这是 BUG-040 在 AVX10.2 上的同源缺陷，本批按 SDM 用 `.T2`，并新记 BUG-042。
 
 ## 2. 决策
 
 ### D1 范围与门控：42 助记符 / 76 形式，全部 `avx10-2`
 
-- 复用既有权能键 `avx10-2`（父 `avx10-1` → `avx512f,avx512vl`）：
-  这批都是 AVX10.2 新增指令，不挂 `avx512bf16`/`avx512fp16`，也不
-  新增能力键。`[isa]` 仍为 **74**，`tools/cpus.dat` 不改。
-- 不新增 CPU 型号预设：型号表没有已核实的 AVX10.2 型号，用户显式写
-  `cpu avx10-2` 开启；`cpu sapphirerapids` 不应编出本批任何指令。
+- 复用既有权能键 `avx10-2`（父 `avx10-1` → `avx512f,avx512vl`）：这批都是 AVX10.2 新增指令，不挂 `avx512bf16`/`avx512fp16`，也不新增能力键。`[isa]` 仍为 **74**，`tools/cpus.dat` 不改。
+- 不新增 CPU 型号预设：型号表没有已核实的 AVX10.2 型号，用户显式写 `cpu avx10-2` 开启；`cpu sapphirerapids` 不应编出本批任何指令。
 - 不新增类型词、`BC` 标记、诊断码或编码器/反汇编器核心逻辑。
 
 ### D2 数据行总表
 
-除注明外均 W0、允许 `{k}{z}`、无 ER/SAE；`TFV` 表示全向量元组
-（16/32/64 字节随 L），`T2/T4/T8` 是元素宽度。
+除注明外均 W0、允许 `{k}{z}`、无 ER/SAE；`TFV` 表示全向量元组（16/32/64 字节随 L），`T2/T4/T8` 是元素宽度。
 
 | 组 | 助记符 | 操作数 | 编码 | 广播元组 |
 | --- | --- | --- | --- | --- |
@@ -149,20 +108,15 @@ NASM 3.02 实测基线（`bits 64`，寄存器形式）：
 | | `vcomxsd`/`vucomxsd` | `xmm,xmm/m64` | `W.LIG.NM.SAE.F2.0F:2F/2E` | — |
 | | `vcomxsh`/`vucomxsh` | `xmm,xmm/m16` | `LIG.NM.SAE.F3.M5:2F/2E` | — |
 
-- `SAE` 只在寄存器行的形式标记里声明；内存源写 `{sae}` 由既有
-  `AS225` 拒绝，打包 128/256 位写 `{sae}` 由 `AS224` 拒绝。
-- `vfpclassbf16` 的广播没有向量源可推宽度，故按 `vfpclassps` 先例
-  拆成 `L2/BC32`、`L1/BC16`、`L0/BC8` 三行。
-- BF16 广播行统一用 `m16bcst` + `.T2`，不跟随 NASM 的 4 字节刻度
-  （BUG-040/BUG-042）；非广播内存用 `.TFV`。
+- `SAE` 只在寄存器行的形式标记里声明；内存源写 `{sae}` 由既有 `AS225` 拒绝，打包 128/256 位写 `{sae}` 由 `AS224` 拒绝。
+- `vfpclassbf16` 的广播没有向量源可推宽度，故按 `vfpclassps` 先例拆成 `L2/BC32`、`L1/BC16`、`L0/BC8` 三行。
+- BF16 广播行统一用 `m16bcst` + `.T2`，不跟随 NASM 的 4 字节刻度（BUG-040/BUG-042）；非广播内存用 `.TFV`。
 
 ### D3 访存分类与生成物
 
-`tools/xref_access.dat` 追加 42 条（每个助记符一条，同一助记符的
-形式操作数个数一致）：
+`tools/xref_access.dat` 追加 42 条（每个助记符一条，同一助记符的形式操作数个数一致）：
 
-- 二元/一元/三源/FMA/MINMAX/`vminmaxbf16`：`- - r`（`vminmax*` 与
-  带 imm8 的族为 `- - r -`）；
+- 二元/一元/三源/FMA/MINMAX/`vminmaxbf16`：`- - r`（`vminmax*` 与带 imm8 的族为 `- - r -`）；
 - `vcmpbf16`：`- - r -`；`vfpclassbf16`：`- r -`；
 - `vcomisbf16`、`vcomx*`/`vucomx*`：`- r`。
 
@@ -170,24 +124,15 @@ NASM 3.02 实测基线（`bits 64`，寄存器形式）：
 
 ### D4 验证判据
 
-- **NASM 3.02 实测**是唯一字节基线；`iced-x86` 1.22 对本批全部字节
-  为 `(bad)`，ADR-0136 已确立「无第二基线时逐字节以 NASM + SDM
-  字段/元组规则为准」的先例。
-- 单元测试覆盖 76 个形式的代表字节、掩码、三档广播、`{sae}` 正反例、
-  `NM`（VCOMX 掩码/广播拒绝）、门控（`cpu avx10-2` 可用；
-  `cpu avx10-1`、`cpu avx512bf16`、`cpu sapphirerapids` 不可用）。
-- `nasm_syntax_matrix` 为 42 个助记符各至少 1 条寄存器/内存代表，
-  广播一律用零位移；**不登记非零 16 位位移**，避免与 NASM 的已知
-  disp8 缺陷混在一起（新增 BUG-042 记录）。
-- 反汇编 42 个助记符的 DecCase（含掩码、广播、`{sae}` 代表）与整段
-  往返。
-- `check_insn_tables.py`、审计重新生成并 `--check`、Debug/Release
-  完整 CTest、构建零 warning。
+- **NASM 3.02 实测**是唯一字节基线；`iced-x86` 1.22 对本批全部字节为 `(bad)`，ADR-0136 已确立「无第二基线时逐字节以 NASM + SDM 字段/元组规则为准」的先例。
+- 单元测试覆盖 76 个形式的代表字节、掩码、三档广播、`{sae}` 正反例、`NM`（VCOMX 掩码/广播拒绝）、门控（`cpu avx10-2` 可用；`cpu avx10-1`、`cpu avx512bf16`、`cpu sapphirerapids` 不可用）。
+- `nasm_syntax_matrix` 为 42 个助记符各至少 1 条寄存器/内存代表，广播一律用零位移；**不登记非零 16 位位移**，避免与 NASM 的已知 disp8 缺陷混在一起（新增 BUG-042 记录）。
+- 反汇编 42 个助记符的 DecCase（含掩码、广播、`{sae}` 代表）与整段往返。
+- `check_insn_tables.py`、审计重新生成并 `--check`、Debug/Release 完整 CTest、构建零 warning。
 
 ### D5 反汇编
 
-反汇编器与汇编器共享 `insns.dat`（ADR-0053），本批只加数据行即可
-获得解码与文本渲染；`NM` 行的 `{sae}` 渲染沿用 `vcomiss` 既有路径。
+反汇编器与汇编器共享 `insns.dat`（ADR-0053），本批只加数据行即可获得解码与文本渲染；`NM` 行的 `{sae}` 渲染沿用 `vcomiss` 既有路径。
 
 ## 3. 备选方案与否决理由
 
@@ -203,22 +148,14 @@ NASM 3.02 实测基线（`bits 64`，寄存器形式）：
 
 ## 4. 负面后果
 
-- 新增 76 行会改变指令表行数与反汇编候选桶；既有 2919 个形式与字节
-  不受影响。
-- 审计候选减少 14 条（188 → 174）；`vaddbf16` 等原本在「未定」的
-  助记符会随模板命中转为「两侧成功」，具体计数以重新生成为准。
-- 本批字节无法用 iced-x86 交叉核对；16 位广播/标量的非零 disp8 与
-  NASM 存在已知字节差，矩阵只能覆盖零位移，验证强度低于 FP16 批次。
-- 没有 AVX10.2 型号预设，用户必须显式 `cpu avx10-2`；`sapphirerapids`
-  用户默认编不出这批指令——这是型号表未核实的保守选择，不是遗漏。
+- 新增 76 行会改变指令表行数与反汇编候选桶；既有 2919 个形式与字节不受影响。
+- 审计候选减少 14 条（188 → 174）；`vaddbf16` 等原本在「未定」的助记符会随模板命中转为「两侧成功」，具体计数以重新生成为准。
+- 本批字节无法用 iced-x86 交叉核对；16 位广播/标量的非零 disp8 与 NASM 存在已知字节差，矩阵只能覆盖零位移，验证强度低于 FP16 批次。
+- 没有 AVX10.2 型号预设，用户必须显式 `cpu avx10-2`；`sapphirerapids` 用户默认编不出这批指令——这是型号表未核实的保守选择，不是遗漏。
 
 ## 5. 复审触发条件
 
-- `iced-x86` 升级并覆盖 AVX10.2：把 42 个助记符的典型字节补进 iced
-  交叉核对，并补 16 位广播/标量的非零 disp8 断言。
-- NASM 修复 16 位广播的 disp8 刻度（BUG-042）：矩阵可加回非零位移
-  用例，并删掉避让注释。
-- Intel SDM 修订 AVX10.2 BF16 的装饰符（例如新增 SAE/ER）或
-  VMINMAX/VCOMX 的宽度限制。
-- 型号表新增 Granite Rapids / Diamond Rapids 等已核实支持 AVX10.2
-  的型号，需要按实补 `avx10-2` 键。
+- `iced-x86` 升级并覆盖 AVX10.2：把 42 个助记符的典型字节补进 iced 交叉核对，并补 16 位广播/标量的非零 disp8 断言。
+- NASM 修复 16 位广播的 disp8 刻度（BUG-042）：矩阵可加回非零位移用例，并删掉避让注释。
+- Intel SDM 修订 AVX10.2 BF16 的装饰符（例如新增 SAE/ER）或 VMINMAX/VCOMX 的宽度限制。
+- 型号表新增 Granite Rapids / Diamond Rapids 等已核实支持 AVX10.2 的型号，需要按实补 `avx10-2` 键。

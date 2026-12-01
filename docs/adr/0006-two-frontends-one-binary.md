@@ -1,10 +1,10 @@
 ---
 title: 预处理器与汇编器共用一个可执行程序、两个前端
 adr_id: ADR-0006
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -17,23 +17,15 @@ source_of_truth: true
 
 ## 1. 背景与问题
 
-项目前身是一个宏预处理器（读汇编源、展开宏、输出文本给下游汇编器）。
-之后在同一仓库里长出了新语言前端（自带词法、语法、IR、执行与编码，
-直接产出二进制或 ELF64）。两者共享同一个诊断设施、参数解析与输出
-文件管理。
+项目前身是一个宏预处理器（读汇编源、展开宏、输出文本给下游汇编器）。之后在同一仓库里长出了新语言前端（自带词法、语法、IR、执行与编码，直接产出二进制或 ELF64）。两者共享同一个诊断设施、参数解析与输出文件管理。
 
 问题是：继续共用一个可执行程序，还是拆成两个程序。
 
 ## 2. 决策
 
-**一个可执行程序、两个前端**，由 `--frontend <preproc|lang>` 选择；
-默认 `preproc` 保持既有行为不变。库层面通过
-`TatumOptions.frontend`（`TATUM_FRONTEND_PREPROC` / `TATUM_FRONTEND_LANG`）
-表达同一选择。
+**一个可执行程序、两个前端**，由 `--frontend <preproc|lang>` 选择；默认 `preproc` 保持既有行为不变。库层面通过 `TatumOptions.frontend`（`TATUM_FRONTEND_PREPROC` / `TATUM_FRONTEND_LANG`）表达同一选择。
 
-两个前端共享 `opts`（GNU 风格参数解析）、`diag`（诊断上下文与格式）、
-`outfile`（输出文件与安全写入）、`strutil`；词法与语法模块彼此独立
-（`lexer` vs `lang_lexer`，`preproc` vs `lang_parser`）。
+两个前端共享 `opts`（GNU 风格参数解析）、`diag`（诊断上下文与格式）、`outfile`（输出文件与安全写入）、`strutil`；词法与语法模块彼此独立（`lexer` vs `lang_lexer`，`preproc` vs `lang_parser`）。
 
 ## 3. 备选方案与否决理由
 
@@ -52,10 +44,8 @@ source_of_truth: true
 
 **负面**
 
-- CLI 选项表同时服务两个前端，共享选项与专用选项的归属需要文档
-  明确（例如 `--emit-asm`、`--dump-tokens`、`-f elf64` 只对 `lang` 有效）。
-- 两个前端共享 `diag`/`opts`，改共享层时回归面覆盖两者，测试必须
-  同时跑 preproc 与 lang 两组用例。
+- CLI 选项表同时服务两个前端，共享选项与专用选项的归属需要文档明确（例如 `--emit-asm`、`--dump-tokens`、`-f elf64` 只对 `lang` 有效）。
+- 两个前端共享 `diag`/`opts`，改共享层时回归面覆盖两者，测试必须同时跑 preproc 与 lang 两组用例。
 - `main.c` 的分支会随前端增加而变复杂。
 
 ## 5. 复审触发条件
@@ -66,7 +56,6 @@ source_of_truth: true
 
 ## 6. 依据
 
-- `docs/05-high-level-design.md` §1 模块划分（`TatumOptions.frontend` 与
-  `tatum_run_file` / `tatum_run_stream`）。
+- `docs/05-high-level-design.md` §1 模块划分（`TatumOptions.frontend` 与 `tatum_run_file` / `tatum_run_stream`）。
 - `tatum --help` 的 `--frontend <preproc|lang>` 与 `-f, --format <bin|elf64>`。
 - `docs/syntax-v0.1.md` §1 文档定位。

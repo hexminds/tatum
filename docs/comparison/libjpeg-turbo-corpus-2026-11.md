@@ -1,31 +1,22 @@
 ---
 title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
 doc_id: REPORT-LJT-CORPUS
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # libjpeg-turbo NASM 语料实测（2026-11）
 
-> **本文件是一次性实测报告，不是行为事实的权威来源。** 预处理语义以
-> [`../keywords.md`](../keywords.md)、[`../macro-system.md`](../macro-system.md)、
-> [`../language-spec.md`](../language-spec.md) 为准；编码规则以
-> [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md)
-> 为准。回归数字以 [`../development-status.md`](../development-status.md) 为唯一出处，
-> 本文数字是**单次实测**，口径不同，不要互相覆盖。
+> **本文件是一次性实测报告，不是行为事实的权威来源。** 预处理语义以 [`../keywords.md`](../keywords.md)、[`../macro-system.md`](../macro-system.md)、[`../language-spec.md`](../language-spec.md) 为准；编码规则以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md) 为准。回归数字以 [`../development-status.md`](../development-status.md) 为唯一出处，本文数字是**单次实测**，口径不同，不要互相覆盖。
 >
-> 语料在 [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)
-> （上游原样副本，zlib License，版本与内容树哈希见其 `UPSTREAM.md`），
-> 脚本在 [`../../tools/e2e/`](../../tools/e2e/)；两者都**不进 CTest**
-> （判据依赖外部 NASM 与真实可执行文件）。
+> 语料在 [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)（上游原样副本，zlib License，版本与内容树哈希见其 `UPSTREAM.md`），脚本在 [`../../tools/e2e/`](../../tools/e2e/)；两者都**不进 CTest**（判据依赖外部 NASM 与真实可执行文件）。
 
 ## 1. 结论
 
-用 libjpeg-turbo 的 SIMD 汇编（32 位 `simd/i386` 与 64 位 `simd/x86_64`，
-合计 91 个文件 / 36,881 行 NASM 源）做端到端验证：
+用 libjpeg-turbo 的 SIMD 汇编（32 位 `simd/i386` 与 64 位 `simd/x86_64`，合计 91 个文件 / 36,881 行 NASM 源）做端到端验证：
 
 | 判据 | 结果 |
 | --- | --- |
@@ -34,14 +25,9 @@ source_of_truth: false
 | 64 位（`elf64`） | 27 / 27，源码 9,494 行，展开后 36,939 行 |
 | 修复前（历史） | 0 / 71：71 个文件全部被同一个语法缺口阻断 |
 
-即：**预处理链路在真实代码上没有语义错误**。首次实测时唯一的阻断项是一个
-NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限定
-（`error: unexpected token after parameter count`），加上两类纯噪音告警。
-三项已由 ADR-0040 / TC-041 修掉，**语料一字未改**即可 71/71 逐字节对齐
-（94,287 行展开结果，`%if`/`%rep`/`times`/`equ`/嵌套 `%include` 全部走通）。
+即：**预处理链路在真实代码上没有语义错误**。首次实测时唯一的阻断项是一个 NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限定（`error: unexpected token after parameter count`），加上两类纯噪音告警。三项已由 ADR-0040 / TC-041 修掉，**语料一字未改**即可 71/71 逐字节对齐（94,287 行展开结果，`%if`/`%rep`/`times`/`equ`/嵌套 `%include` 全部走通）。
 
-另有一处**非规范编码形式**（`vmovq`，语义经实机执行验证相同，见 §6.3），
-已由 TC-044 / ADR-0042 修掉（§6.4）——现在逐条对拍的 `bytes_diff` 为 0。
+另有一处**非规范编码形式**（`vmovq`，语义经实机执行验证相同，见 §6.3），已由 TC-044 / ADR-0042 修掉（§6.4）——现在逐条对拍的 `bytes_diff` 为 0。
 
 ## 2. 语料：为什么选它
 
@@ -65,10 +51,7 @@ NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限
 | 入库位置 | `tests/corpus/libjpeg-turbo-simd/`（只取 `simd/{i386,x86_64,nasm,common}`，98 文件 / 1,449,400 字节） |
 | 位宽开关 | 64 位靠 `-D__x86_64__` 激活 `jsimdext.inc` 的 `%ifdef __x86_64__` 分支；32 位用 `-D__i386__` |
 
-**91 个文件里只有 71 个能独立汇编**：另外 20 个是 `jc*ext-*.asm` /
-`jd*ext-*.asm` 这类只作 `%include` 使用的片段，单独汇编会报
-`symbol 'RGB_RED' not defined before use`（NASM 自己也报同样的错）。
-它们的内容在被父文件包含时**已经计入** 94,287 行展开结果，不是被跳过。
+**91 个文件里只有 71 个能独立汇编**：另外 20 个是 `jc*ext-*.asm` / `jd*ext-*.asm` 这类只作 `%include` 使用的片段，单独汇编会报 `symbol 'RGB_RED' not defined before use`（NASM 自己也报同样的错）。它们的内容在被父文件包含时**已经计入** 94,287 行展开结果，不是被跳过。
 
 ## 3. 方法
 
@@ -83,12 +66,8 @@ NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限
 
 三个设计取舍：
 
-- **比字节，不比文本**。预处理输出允许空白与注释差异（
-  [`../language-spec.md`](../language-spec.md) §3 明确「未修改的行按原文输出」，
-  只有被宏改写的行才重新渲染）；文本比较会产生大量假阳性。改用同版本 NASM
-  把两边都编成目标文件，差异就只剩语义差异。
-- **只比可分配节**。符号表、节头顺序、重定位条目由 NASM 生成，与预处理是否
-  等价无关；拿整文件 `cmp` 会把 NASM 自己的时间戳类差异算成缺陷。
+- **比字节，不比文本**。预处理输出允许空白与注释差异（[`../language-spec.md`](../language-spec.md) §3 明确「未修改的行按原文输出」，只有被宏改写的行才重新渲染）；文本比较会产生大量假阳性。改用同版本 NASM 把两边都编成目标文件，差异就只剩语义差异。
+- **只比可分配节**。符号表、节头顺序、重定位条目由 NASM 生成，与预处理是否等价无关；拿整文件 `cmp` 会把 NASM 自己的时间戳类差异算成缺陷。
 - **分母只算 NASM 自己也编得过的文件**。基线就失败的片段不算 Tatum 的问题。
 
 ## 4. 结果 A：端到端预处理
@@ -109,16 +88,11 @@ simd/nasm/jsimdext.inc:342: error: unexpected token after parameter count in %im
 %endmacro
 ```
 
-`.nolist` 是 NASM 3.x 的「不要把本宏的展开写进清单」修饰，允许直接跟在参数
-个数后面（也可以跟在区间之后、默认值之前：`%imacro ALIGNX 1-2.nolist 0xFFFF`）。
-Tatum 解析到这里就停，所以整份语料一行都出不来——**0 / 71 不是 71 个不同的
-问题，是一个问题的 71 次复现**。
+`.nolist` 是 NASM 3.x 的「不要把本宏的展开写进清单」修饰，允许直接跟在参数个数后面（也可以跟在区间之后、默认值之前：`%imacro ALIGNX 1-2.nolist 0xFFFF`）。Tatum 解析到这里就停，所以整份语料一行都出不来——**0 / 71 不是 71 个不同的问题，是一个问题的 71 次复现**。
 
 ### 4.2 修掉缺口后：71 / 71
 
-ADR-0040 之前，要先把 `jsimdext.inc` 里 9 处 `.nolist` 删掉（其余字节不动，
-用 [`../../tools/e2e/patch_nolist.py`](../../tools/e2e/patch_nolist.py)
-做）才能测出下表。ADR-0040 落地后**不再需要这个变体**，原样语料即得同一结果：
+ADR-0040 之前，要先把 `jsimdext.inc` 里 9 处 `.nolist` 删掉（其余字节不动，用 [`../../tools/e2e/patch_nolist.py`](../../tools/e2e/patch_nolist.py) 做）才能测出下表。ADR-0040 落地后**不再需要这个变体**，原样语料即得同一结果：
 
 | 位宽 | 文件 | 源码行 | 展开行 | 可分配节字节 | 结果 |
 | --- | --- | --- | --- | --- | --- |
@@ -130,8 +104,7 @@ ADR-0040 之前，要先把 `jsimdext.inc` 里 9 处 `.nolist` 删掉（其余�
 
 - `%imacro` 带默认值与区间：`%imacro ALIGNX 1-2 0xFFFF`
 - `%if` 里嵌 `%if`、按 `%1 > N` 逐参数分支（`COLLECT_ARGS`）
-- `%define` 带参数、同名宏反复 `%undef` + 重定义（`jccolor-sse2.asm` 里 6 次
-  `%undef RGB_RED` + 7 次重复 `%include` 同一个片段）
+- `%define` 带参数、同名宏反复 `%undef` + 重定义（`jccolor-sse2.asm` 里 6 次 `%undef RGB_RED` + 7 次重复 `%include` 同一个片段）
 - `times N dw ...` 数据展开、`equ` 常量参与移位与乘加表达式
 - `%include` 嵌套（主文件 → `jsimdext.inc` → `jdct.inc`/`jcolsamp.inc`）
 
@@ -166,19 +139,13 @@ parameter count in %macro`。
 | `%undef PIC`（`PIC` 本来就没定义） | `warning: macro 'PIC' is not defined` | 静默 | 71 / 71 文件，每文件 1 次 |
 | `%define mmA xmm0` 重复定义同名宏 | `warning: macro 'mmA' redefined` | 静默 | 35 次 |
 
-`jsimdext.inc:268` 的 `%undef PIC` 是标准写法（「先保证没定义，再 `%ifdef PIC`」），
-`jcolsamp.inc` 反复重定义 `mmA` 也是刻意的（每次换一组寄存器别名）。两处都
-不改变输出，但会让真实项目在「告警即失败」的构建里卡住，且 71×N 条噪音会把
-真错误埋掉。
+`jsimdext.inc:268` 的 `%undef PIC` 是标准写法（「先保证没定义，再 `%ifdef PIC`」），`jcolsamp.inc` 反复重定义 `mmA` 也是刻意的（每次换一组寄存器别名）。两处都不改变输出，但会让真实项目在「告警即失败」的构建里卡住，且 71×N 条噪音会把真错误埋掉。
 
-**已修**（TC-041 / ADR-0040 D2、D3）：单行宏重定义与 `%undef` 未定义改为静默，
-多行宏重定义仍告警（NASM 也告警）。修复后该语料告警数为 **0**。
+**已修**（TC-041 / ADR-0040 D2、D3）：单行宏重定义与 `%undef` 未定义改为静默，多行宏重定义仍告警（NASM 也告警）。修复后该语料告警数为 **0**。
 
 ## 6. 结果 B：指令混合对拍（派生探针）
 
-§4 只验证「文本变换是否等价」。指令编码正确性另做一次探针：把 94,287 行展开
-结果按行抽出、去重，只留**不依赖外部符号**的行（操作数里除寄存器与宽度词外
-没有标识符），每条在 `bits 32` 与 `bits 64` 下各编一次。
+§4 只验证「文本变换是否等价」。指令编码正确性另做一次探针：把 94,287 行展开结果按行抽出、去重，只留**不依赖外部符号**的行（操作数里除寄存器与宽度词外没有标识符），每条在 `bits 32` 与 `bits 64` 下各编一次。
 
 | 项 | 值 |
 | --- | --- |
@@ -195,8 +162,7 @@ parameter count in %macro`。
 | Tatum 拒绝 | 752（13.5%） | 1,128（20.3%） |
 | 该位宽下本就不合法（NASM 也拒） | 1,260（22.7%） | 17（0.3%） |
 
-`bits 32` 的 `nasm_reject` 偏多，是因为探针把两套源码混在一起抽行，64 位独有的
-写法在 `bits 32` 下本来就编不过（NASM 报 `instruction not supported in 32-bit
+`bits 32` 的 `nasm_reject` 偏多，是因为探针把两套源码混在一起抽行，64 位独有的写法在 `bits 32` 下本来就编不过（NASM 报 `instruction not supported in 32-bit
 mode`），不是 Tatum 的问题。把「两边都能编」当分母：
 
 | 判据 | bits 32 | bits 64 |
@@ -217,8 +183,7 @@ mode`），不是 Tatum 的问题。把「两边都能编」当分母：
 | SSE/AVX 表缺 | 196 | `pinsrw xmm0, word [..], 2`、`pmovmskb edi, xmm2`、`vpalignr`、`prefetch` | **真实覆盖缺口**，见下 |
 | NASM 两操作数简写 | 10 | `vpor ymm0, ymm1`、`vpsrldq xmm0, imm` | NASM 独有简写（省略与目标相同的源），`lang` 要求写全 |
 
-两处值得单独立项的**数据表缺口**（都是 libjpeg-turbo 的真实用法，`insns.dat`
-只登记了 MMX 形式）：
+两处值得单独立项的**数据表缺口**（都是 libjpeg-turbo 的真实用法，`insns.dat` 只登记了 MMX 形式）：
 
 | 助记符 | 已登记 | 缺 | NASM 参考字节 |
 | --- | --- | --- | --- |
@@ -234,25 +199,14 @@ mode`），不是 Tatum 的问题。把「两边都能编」当分母：
 
 两点判断依据，顺序不能反：
 
-1. **先看是不是语义错**。SDM 里 `66.0F.W1 7E /r` 只登记给 `r64` 目的，
-   内存目的的规定编码是 `66.0F.WIG D6`；Tatum 在内存目的上用了 `7E`。这类
-   「越出登记表」的编码不能靠解码器推断——iced 对两种字节都解成
-   `vmovq qword ptr [rdi], xmm0`（store），但解码器宽容不等于硬件容忍。
-2. **再用真实 CPU 判**。把两种编码各自编成一段
-   `movq xmm0, rdx; vmovq [rax], xmm0; ret`，用 `VirtualAlloc` 申请可执行页
-   直接调用（[`../../tools/e2e/vmovq_exec.py`](../../tools/e2e/vmovq_exec.py)）：
-   两种编码都把 `0x1122334455667788` 写进了目标地址，**语义相同**。
+1. **先看是不是语义错**。SDM 里 `66.0F.W1 7E /r` 只登记给 `r64` 目的，内存目的的规定编码是 `66.0F.WIG D6`；Tatum 在内存目的上用了 `7E`。这类「越出登记表」的编码不能靠解码器推断——iced 对两种字节都解成 `vmovq qword ptr [rdi], xmm0`（store），但解码器宽容不等于硬件容忍。
+2. **再用真实 CPU 判**。把两种编码各自编成一段 `movq xmm0, rdx; vmovq [rax], xmm0; ret`，用 `VirtualAlloc` 申请可执行页直接调用（[`../../tools/e2e/vmovq_exec.py`](../../tools/e2e/vmovq_exec.py)）：两种编码都把 `0x1122334455667788` 写进了目标地址，**语义相同**。
 
-所以这不是正确性缺陷，是**非规范形式 + 长 1~2 字节**：`7E/s` 应当改成
-`D6`，`66.0F.W1 6E` 应当按 `F3.0F.WIG 7E` 走 2 字节 VEX。归到「编码长度
-未优化」一类，与 [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md)
-§2.3 的 T6 同类，不是新缺陷。
+所以这不是正确性缺陷，是**非规范形式 + 长 1~2 字节**：`7E/s` 应当改成 `D6`，`66.0F.W1 6E` 应当按 `F3.0F.WIG 7E` 走 2 字节 VEX。归到「编码长度未优化」一类，与 [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) §2.3 的 T6 同类，不是新缺陷。
 
 ### 6.4 后续：`vmovq` 已收口（TC-044 / ADR-0042）
 
-§6.1 的「30 条差异」与 §6.3 的判定记的是 **TC-044 之前**的状态。2026-11-19
-把 `vmovq` 的 VEX 部分按 SDM 拆成五行（GPR 形式与内存形式分开，后者走
-`WIG`），同一份入库语料逐条重跑：
+§6.1 的「30 条差异」与 §6.3 的判定记的是 **TC-044 之前**的状态。2026-11-19 把 `vmovq` 的 VEX 部分按 SDM 拆成五行（GPR 形式与内存形式分开，后者走 `WIG`），同一份入库语料逐条重跑：
 
 | 判据 | TC-044 之前（§6.1） | TC-044 之后 |
 | --- | --- | --- |
@@ -260,31 +214,20 @@ mode`），不是 Tatum 的问题。把「两边都能编」当分母：
 | `same` | 7,885 | **8,113** |
 | 可比较形态 | 7,915 | 8,113 |
 
-`same` 增加 228 条，其中 30 条是本节这批 `vmovq`，其余来自 P2（TC-042 补的
-`pinsrw`/`pextrw`/`pmovmskb` 的 xmm 形式）。文件层判据不变（71/71）。
+`same` 增加 228 条，其中 30 条是本节这批 `vmovq`，其余来自 P2（TC-042 补的 `pinsrw`/`pextrw`/`pmovmskb` 的 xmm 形式）。文件层判据不变（71/71）。
 
-**判据现在是干净的「零字节差」**：`instr_mix.py` 的 `bytes_diff` 归零后，
-任何新的字节差都意味着编码真的出了问题，不必再人工排除 `vmovq` 噪声。
+**判据现在是干净的「零字节差」**：`instr_mix.py` 的 `bytes_diff` 归零后，任何新的字节差都意味着编码真的出了问题，不必再人工排除 `vmovq` 噪声。
 
 ## 7. 边界：这次没有证明什么
 
-- **没有验证 `lang` 前端的 NASM 兼容度**。按
-  [`../language-spec.md`](../language-spec.md) §1，`lang` 是与 NASM 无关的
-  另一门语言；§6 的拒绝项大多是语法差异（括号分组、立即数宽度词、两操作数
-  简写），不能读成「Tatum 编不出这些指令」。
-- **§4 的 71/71 不能外推成「Tatum 能编 NASM 源码」**。这条链路上 NASM 仍是
-  汇编器，Tatum 只做预处理；它证明的是**预处理语义等价**。
-- **没有覆盖 16 位与实模式**。语料里没有 16 位代码，`bits 16` 的正确性由
-  `tests/compare_nasm/` 的 306 例矩阵负责。
-- **没有做性能结论**。§4 的展开行数只用来标定规模；耗时未采集，不与
-  ADR-0038 的数字比较。
+- **没有验证 `lang` 前端的 NASM 兼容度**。按 [`../language-spec.md`](../language-spec.md) §1，`lang` 是与 NASM 无关的另一门语言；§6 的拒绝项大多是语法差异（括号分组、立即数宽度词、两操作数简写），不能读成「Tatum 编不出这些指令」。
+- **§4 的 71/71 不能外推成「Tatum 能编 NASM 源码」**。这条链路上 NASM 仍是汇编器，Tatum 只做预处理；它证明的是**预处理语义等价**。
+- **没有覆盖 16 位与实模式**。语料里没有 16 位代码，`bits 16` 的正确性由 `tests/compare_nasm/` 的 306 例矩阵负责。
+- **没有做性能结论**。§4 的展开行数只用来标定规模；耗时未采集，不与 ADR-0038 的数字比较。
 
 ## 8. 复现
 
-语料**随仓库携带**，不需要克隆：
-[`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)
-是提交 `ab2cb1a9` 的 `simd/{i386,x86_64,nasm,common}` 原样副本（98 文件 /
-1,449,400 字节，zlib License，内容树 sha256 记录在 `UPSTREAM.md`）。
+语料**随仓库携带**，不需要克隆：[`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md) 是提交 `ab2cb1a9` 的 `simd/{i386,x86_64,nasm,common}` 原样副本（98 文件 / 1,449,400 字节，zlib License，内容树 sha256 记录在 `UPSTREAM.md`）。
 
 ```bash
 export PATH="$HOME/AppData/Local/Programs/NASM:$PATH"
@@ -300,8 +243,7 @@ python tools/e2e/instr_mix.py --work temp/corpus/work
 python tools/e2e/vmovq_exec.py
 ```
 
-要复现「ADR-0040 之前的 0/71」，需两件事同时具备：把工作树退到 ADR-0040
-之前，并让语料带 `.nolist`（原样语料已能直通，正是修复的结果）：
+要复现「ADR-0040 之前的 0/71」，需两件事同时具备：把工作树退到 ADR-0040 之前，并让语料带 `.nolist`（原样语料已能直通，正是修复的结果）：
 
 ```bash
 mkdir -p temp/corpus/ljt-nolist
@@ -313,13 +255,9 @@ python tools/e2e/corpus_diff.py --corpus temp/corpus/ljt-nolist \
 git stash pop
 ```
 
-临时产物在 `temp/`（`.gitignore` 内），脚本在 `tools/e2e/`，**不进 CTest**：
-判据依赖外部 NASM 与真实可执行文件，验证的是「真实程序能走通」，与
-`tests/compare_nasm/` 的逐条回归门禁是两条线。
+临时产物在 `temp/`（`.gitignore` 内），脚本在 `tools/e2e/`，**不进 CTest**：判据依赖外部 NASM 与真实可执行文件，验证的是「真实程序能走通」，与 `tests/compare_nasm/` 的逐条回归门禁是两条线。
 
-语料入库带来的一个约束：改 `tests/corpus/libjpeg-turbo-simd/` 下任何字节，
-本报告 §4 的数字就失去可比性。要换版本按 `UPSTREAM.md` 的流程走，并同步
-更新 §2 与 §4。
+语料入库带来的一个约束：改 `tests/corpus/libjpeg-turbo-simd/` 下任何字节，本报告 §4 的数字就失去可比性。要换版本按 `UPSTREAM.md` 的流程走，并同步更新 §2 与 §4。
 
 ## 9. 建议的下一步
 
@@ -331,6 +269,4 @@ git stash pop
 | P3 | `vmovq` 改用 `D6` / 2 字节 VEX 形式 | **已落地**（TC-044 / ADR-0042，见 §6.4） |
 | — | 把 `tools/e2e/` 接成可选的手工验收（不进 CTest） | 待定（现在按需手工跑） |
 
-前两项已落地，这份语料现在是**可重复的验收基线**：原样喂入即 71/71，
-任何一项回退都会立刻在 §4 的数字上表现出来。剩余两项只影响「能编多少写法」
-与「产物长度」，不影响本报告的核心判据。
+前两项已落地，这份语料现在是**可重复的验收基线**：原样喂入即 71/71，任何一项回退都会立刻在 §4 的数字上表现出来。剩余两项只影响「能编多少写法」与「产物长度」，不影响本报告的核心判据。

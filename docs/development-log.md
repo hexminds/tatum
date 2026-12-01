@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.286
+version: 0.287
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -12,25 +12,19 @@ source_of_truth: true
 
 本文件是项目的**完整开发编年记录**，供回溯、审计与经验分析使用。
 
-- **append-only**：每个阶段/批次完成后在末尾追加一节，不修改历史条目；
-  勘误以新增「勘误」小节说明。
-- **禁止整读**：本文件是完整编年，会话启动不读；回溯时用
-  `grep -n '^### '` 定位后按行号读取相关段落。`.superpowers/sdd/` 的
-  测试日志/diff 与 `temp/`、`build/` 下的输出同样不得整读。
+- **append-only**：每个阶段/批次完成后在末尾追加一节，不修改历史条目；勘误以新增「勘误」小节说明。
+- **禁止整读**：本文件是完整编年，会话启动不读；回溯时用 `grep -n '^### '` 定位后按行号读取相关段落。`.superpowers/sdd/` 的测试日志/diff 与 `temp/`、`build/` 下的输出同样不得整读。
 - 当前状态快照见 `docs/development-status.md`（每批完成后整体重写）。
 - 阶段计划与范围边界见 `docs/development-plan.md`。
 - 文档分工见 `docs/00-index.md` §1，新会话启动流程见 `process/ai-workflow.md` §2.1。
-- 指令编码的技术细节见 `docs/design-insn-tables.md` 第 5 节；语言规范见
-  `docs/syntax-v0.1.md`；独立计划见 `docs/superpowers/plans/`。
-- 每条记录按 `process/definition-of-done.md` §7 的字段给出：修改内容、范围、新增测试、
-  执行命令与结果、遗留问题；并注明提交哈希。
+- 指令编码的技术细节见 `docs/design-insn-tables.md` 第 5 节；语言规范见 `docs/syntax-v0.1.md`；独立计划见 `docs/superpowers/plans/`。
+- 每条记录按 `process/definition-of-done.md` §7 的字段给出：修改内容、范围、新增测试、执行命令与结果、遗留问题；并注明提交哈希。
 
 ---
 
 ## 历史阶段摘要（P1–P9 与独立计划）
 
-以下阶段早于本记录的建立，按 `docs/development-plan.md` §1 与 git 历史
-归纳：
+以下阶段早于本记录的建立，按 `docs/development-plan.md` §1 与 git 历史归纳：
 
 | 阶段 | 内容 | 状态 | 参考 |
 | --- | --- | --- | --- |
@@ -52,462 +46,234 @@ source_of_truth: true
 ### 2026-11-10 任务组 A：文档与数据一致性收尾（A1–A4）
 
 - **提交**：`72171ae`（A1）、`c1eb2a6`（A2）、`54e7266`（A3）、`45b2083`（A4）。
-- **修改内容**：`insns.dat` 头部补全 EVEX 规格与 AVX-512 类型词；实施 D9
-  “新增指令涉及改动范围”指引；更新 `syntax-v0.1.md` 9.7 的过时表述；
-  核对 golden 临时文件清理路径与既有临时文件。
-- **修改范围**：`tools/insns.dat`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`tests/golden/`、`tests/unit_tests.py`。
+- **修改内容**：`insns.dat` 头部补全 EVEX 规格与 AVX-512 类型词；实施 D9“新增指令涉及改动范围”指引；更新 `syntax-v0.1.md` 9.7 的过时表述；核对 golden 临时文件清理路径与既有临时文件。
+- **修改范围**：`tools/insns.dat`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`tests/golden/`、`tests/unit_tests.py`。
 - **新增测试**：无行为变化；完整 ctest 204/204。
-- **执行命令/结果**：`python tools/gen_insn_tables.py` 生成物逐字节一致；
-  `ctest -C Debug` 204/204。
+- **执行命令/结果**：`python tools/gen_insn_tables.py` 生成物逐字节一致；`ctest -C Debug` 204/204。
 - **遗留问题**：无（A4 核对确认临时文件由测试中断遗留，驱动已自行清理）。
 - **详情**：`docs/design-insn-tables.md` §5「D9」条；`docs/development-plan.md` §3。
 
 ### 2026-11-10 P8-B1.2：AVX-512 移位与旋转（21 行）
 
 - **提交**：`584f25a`。
-- **修改内容**：`vpsllq`/`vpsrlq`/`vpsraq`（EVEX.NDD + imm8）、
-  `vpsllvq`/`vpsrlvq`/`vpsravq`、`vprold`/`vprord`/`vprolq`/`vprorq`
-  （imm8 与变量计数形式），含广播形式；修复装饰符把同个数非 EVEX 形式
-  全部过滤后“静默成功、零字节输出”的 bug。
+- **修改内容**：`vpsllq`/`vpsrlq`/`vpsraq`（EVEX.NDD + imm8）、`vpsllvq`/`vpsrlvq`/`vpsravq`、`vprold`/`vprord`/`vprolq`/`vprorq`（imm8 与变量计数形式），含广播形式；修复装饰符把同个数非 EVEX 形式全部过滤后“静默成功、零字节输出”的 bug。
 - **修改范围**：`tools/insns.dat`、生成头、`src/lang_asm.c`、单元测试。
-- **新增测试**：24 正例 + 6 负例；NASM 2.16+ 与 iced-x86 双重核对；
-  `test_lang_asm` 2721→2761；完整套件 204/204。
+- **新增测试**：24 正例 + 6 负例；NASM 2.16+ 与 iced-x86 双重核对；`test_lang_asm` 2721→2761；完整套件 204/204。
 - **遗留问题**：xmm/ymm 的 EVEX 形式未按 `avx512vl` 门控（B3 统一处理）。
 - **详情**：`docs/design-insn-tables.md` §5「B1.2」条。
 
 ### 2026-11-10 P8-B1.3：AVX-512 三目逻辑与洗牌（52 行）
 
 - **提交**：`b3b6c89`。
-- **修改内容**：`vpternlogd/q`；`vshufi32x4`/`vshufi64x2`；
-  `vpermd/q/ps/pd` 的 EVEX 形式；`vpermi2*`/`vpermt2*`；含广播形式。
+- **修改内容**：`vpternlogd/q`；`vshufi32x4`/`vshufi64x2`；`vpermd/q/ps/pd` 的 EVEX 形式；`vpermi2*`/`vpermt2*`；含广播形式。
 - **修改范围**：`tools/insns.dat`、生成头、单元测试、文档。
-- **新增测试**：31 正例 + 8 负例；NASM 3.02 与 iced-x86 双重核对；
-  `test_lang_asm` 2761→2822；完整套件 204/204。
+- **新增测试**：31 正例 + 8 负例；NASM 3.02 与 iced-x86 双重核对；`test_lang_asm` 2761→2822；完整套件 204/204。
 - **遗留问题**：xmm/ymm EVEX 未按 VL 门控（B3）。
 - **详情**：`docs/design-insn-tables.md` §5「B1.3」条。
 
 ### 2026-11-10 P8-B1.5/B1.6：算术扩展与 CD 计数/冲突（32 行）
 
 - **提交**：`c9bfd26`（两个小组合并为一个提交：数据与生成头已交织）。
-- **修改内容**：`vscalefps/pd`、`vgetexpps/pd`、`vgetmantps/pd`、
-  `vrcp14ps/pd`、`vrsqrt14ps/pd`、`valignd/q`；`vplzcntd/q`、
-  `vpconflictd/q`（`avx512cd` 首个使用者）；含广播形式。
+- **修改内容**：`vscalefps/pd`、`vgetexpps/pd`、`vgetmantps/pd`、`vrcp14ps/pd`、`vrsqrt14ps/pd`、`valignd/q`；`vplzcntd/q`、`vpconflictd/q`（`avx512cd` 首个使用者）；含广播形式。
 - **修改范围**：`tools/insns.dat`、生成头、单元测试、文档。
-- **新增测试**：38 正例 + 10 负例；NASM 3.02 与 iced-x86 双重核对；
-  `test_lang_asm` 2822→2898；完整套件 Debug/Release 204/204。
+- **新增测试**：38 正例 + 10 负例；NASM 3.02 与 iced-x86 双重核对；`test_lang_asm` 2822→2898；完整套件 Debug/Release 204/204。
 - **遗留问题**：xmm/ymm EVEX 未按 VL 门控（B3）。
 - **详情**：`docs/design-insn-tables.md` §5「B1.5/B1.6」条。
 
 ### 2026-11-11 词法 DFA 文档 / `--dump-tokens` 与 `empty_ws`
 
-- **提交**：`70a21bc`（词法 DFA 独立计划 + 更早的 `empty_ws` 改动；共享
-  文件已交织，合并为一个提交）。
+- **提交**：`70a21bc`（词法 DFA 独立计划 + 更早的 `empty_ws` 改动；共享文件已交织，合并为一个提交）。
 - **修改内容**：
-  - 词法 DFA：`--dump-tokens` 调试选项与 golden；`tools/lexer-dfa.json`
-    单一数据源与生成器；UMD JS 引擎与 Node CLI；C/JS 语料差分测试；
-    `syntax-v0.1.md` §2.5 形式化自动机与 AUTOGEN 转移表；网站交互
-    演示器与 Graphviz 架构图。
-  - `empty_ws`：空宏展开且前后均有空白时删除其后空白；`whitespace`
-    默认改为 preserve；golden 期望同步。
-- **修改范围**：C 词法/CLI/运行路径、`tools/`、`docs/`、`tests/`
-  （含 golden 与独立检查脚本）。
-- **新增测试**：3 个 golden dump-tokens/CLI 用例；`lexer_dfa_gen`；
-  `lexer_dfa_diff`（Node 缺失时 SKIP 77）；`empty_ws` golden；差分语料
-  100 条逐字节一致。
-- **执行命令/结果**：`ctest -C Debug/Release` 214/214；最终审查修复
-  11 项（1 Critical + 7 Important 等）后复验通过。
-- **遗留问题**：4 条 deferred minors（行注释覆盖声明、演示器 EOF 重复、
-  转移标签挤行、Moore/Mealy 术语）；差分测试依赖 Node；corpus 不含
-  `\r`；浏览器视觉需人工确认。完整列表见计划文档末尾「实施记录」。
+  - 词法 DFA：`--dump-tokens` 调试选项与 golden；`tools/lexer-dfa.json` 单一数据源与生成器；UMD JS 引擎与 Node CLI；C/JS 语料差分测试；`syntax-v0.1.md` §2.5 形式化自动机与 AUTOGEN 转移表；网站交互演示器与 Graphviz 架构图。
+  - `empty_ws`：空宏展开且前后均有空白时删除其后空白；`whitespace` 默认改为 preserve；golden 期望同步。
+- **修改范围**：C 词法/CLI/运行路径、`tools/`、`docs/`、`tests/`（含 golden 与独立检查脚本）。
+- **新增测试**：3 个 golden dump-tokens/CLI 用例；`lexer_dfa_gen`；`lexer_dfa_diff`（Node 缺失时 SKIP 77）；`empty_ws` golden；差分语料 100 条逐字节一致。
+- **执行命令/结果**：`ctest -C Debug/Release` 214/214；最终审查修复 11 项（1 Critical + 7 Important 等）后复验通过。
+- **遗留问题**：4 条 deferred minors（行注释覆盖声明、演示器 EOF 重复、转移标签挤行、Moore/Mealy 术语）；差分测试依赖 Node；corpus 不含 `\r`；浏览器视觉需人工确认。完整列表见计划文档末尾「实施记录」。
 - **详情**：`docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md`。
 
 ### 2026-11-11 P8-C2 + B1.1 + B1.4（124 行数据 + 3 处编码能力）
 
 - **提交**：`ebff9a0`。
 - **修改内容**：
-  - C2：新增 `.T2` 元组与 `m256` 类型词（57 个类型词）；`/s` 存储
-    形式的掩码改挂 ModRM.rm 目的；内存目的 `{z}` 明确报错；标量 EVEX
-    10 行补 T1S 元组（此前恒 disp32）。
-  - B1.1：`vmovdqa32/64`、`vmovdqu16/64` 装载/存储；`vpbroadcastd/q`
-    （内存/xmm/r32/r64 源）。
-  - B1.4：`vcompressps/pd`、`vexpandps/pd`；18 个 `vpmov*` 窄化存储
-    助记符（寄存器/内存目的；QV/HV/OV/T1S 按行用字面 Tn）。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、
-  `src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`。
-- **新增测试**：51 正例 + 9 负例；NASM 3.02 + iced-x86 交叉核对 69 用例
-  逐字节一致；`test_lang_asm` 2898→3018；形式 1167→1291、助记符
-  750→778。
-- **执行命令/结果**：`python tools/gen_insn_tables.py`、
-  `python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；
-  `ctest -C Debug/Release` 214/214。
-- **遗留问题**：EW 元组未登记（NASM 实测为 FVM/TFV）；T1S4/T1S8 待 B2
-  按需；`vpmovsx/zx` 的 EVEX 形式未纳入；VL 门控留 B3。
+  - C2：新增 `.T2` 元组与 `m256` 类型词（57 个类型词）；`/s` 存储形式的掩码改挂 ModRM.rm 目的；内存目的 `{z}` 明确报错；标量 EVEX 10 行补 T1S 元组（此前恒 disp32）。
+  - B1.1：`vmovdqa32/64`、`vmovdqu16/64` 装载/存储；`vpbroadcastd/q`（内存/xmm/r32/r64 源）。
+  - B1.4：`vcompressps/pd`、`vexpandps/pd`；18 个 `vpmov*` 窄化存储助记符（寄存器/内存目的；QV/HV/OV/T1S 按行用字面 Tn）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`。
+- **新增测试**：51 正例 + 9 负例；NASM 3.02 + iced-x86 交叉核对 69 用例逐字节一致；`test_lang_asm` 2898→3018；形式 1167→1291、助记符 750→778。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`、`python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；`ctest -C Debug/Release` 214/214。
+- **遗留问题**：EW 元组未登记（NASM 实测为 FVM/TFV）；T1S4/T1S8 待 B2 按需；`vpmovsx/zx` 的 EVEX 形式未纳入；VL 门控留 B3。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-11」条。
 
 ### 2026-11-11 文档归档：实施记录与遗留问题入库
 
 - **提交**：`4d8adaa`。
-- **修改内容**：`development-plan.md` §12 改为逐批归档并补 P8 各批摘要与
-  遗留问题；词法 DFA 计划末尾补「实施记录」（最终审查修复、deferred
-  minors、已知限制）；`design-insn-tables.md` C2 记录补「遗留/后续」。
-- **修改范围**：`docs/development-plan.md`、`docs/design-insn-tables.md`、
-  `docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md`。
-- **新增测试**：无（文档改动）；`gen_test_docs.py --check`、
-  `check_doc_cpu_names.py` 与完整 ctest 214/214 复验通过。
+- **修改内容**：`development-plan.md` §12 改为逐批归档并补 P8 各批摘要与遗留问题；词法 DFA 计划末尾补「实施记录」（最终审查修复、deferred minors、已知限制）；`design-insn-tables.md` C2 记录补「遗留/后续」。
+- **修改范围**：`docs/development-plan.md`、`docs/design-insn-tables.md`、`docs/superpowers/plans/2026-11-11-lexer-dfa-docs.md`。
+- **新增测试**：无（文档改动）；`gen_test_docs.py --check`、`check_doc_cpu_names.py` 与完整 ctest 214/214 复验通过。
 - **遗留问题**：无。
 - **详情**：本次提交。
 
 ### 2026-11-11 规范重构：AGENTS.md 文档分工与验证流程
 
 - **提交**：本次提交（`git log` 顶部；见提交信息“规范: 重构 AGENTS.md”）。
-- **修改内容**：顶部 TL;DR 红线与 MUST/SHOULD 用语约定；§5.1 生成物
-  规则；§6 重组（变更分级与验证矩阵、完成定义、报告格式 §6.6）；§7.1
-  验证工具；§8 跨平台验证可执行化；§9 同步清单扩展；§11.4 提交授权；
-  §14 并入 §12 阶段零；§13 精简为核心终检清单。
-- **修改范围**：`AGENTS.md`；同步更新 `development-log.md`、
-  `development-status.md`、`development-plan.md` 与词法 DFA 计划中的
-  §6.4/§14 引用。
-- **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py`
-  通过；完整 ctest 214/214。
+- **修改内容**：顶部 TL;DR 红线与 MUST/SHOULD 用语约定；§5.1 生成物规则；§6 重组（变更分级与验证矩阵、完成定义、报告格式 §6.6）；§7.1 验证工具；§8 跨平台验证可执行化；§9 同步清单扩展；§11.4 提交授权；§14 并入 §12 阶段零；§13 精简为核心终检清单。
+- **修改范围**：`AGENTS.md`；同步更新 `development-log.md`、`development-status.md`、`development-plan.md` 与词法 DFA 计划中的 §6.4/§14 引用。
+- **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py` 通过；完整 ctest 214/214。
 - **遗留问题**：无。
 
 ### 2026-11-11 P8-C1：掩码寄存器指令（67 行数据 + VEX k 位置能力）
 
 - **提交**：本批提交（`git log` 顶部；见提交信息“P8-C1”）。
 - **修改内容**：
-  - 编码事实修正：掩码指令（KAND/KMOV/KSHIFT 等）为 **VEX** 编码，
-    不是 EVEX；B/W/D/Q 由 pp 与 W 位区分，KMOV 的 k↔GPR 形式用 F2。
-    本批不涉及 EVEX 发射路径。
-  - 能力：`k` 类型词放开为 ModRM.reg/rm 与 VEX.vvvv 源；`emit_vex_modrm`
-    新增 kreg_rm 校验；生成器 `RM_TYPES` 允许 k；新增诊断类别
-    `E_KREG`（“operand N of 'x' must be a mask register”）。
-  - 数据：`kmovb/w/d/q` 各 5 个形式（k↔k、k↔m8/m16/m32/m64 双向、
-    k↔r32/r64 双向）；`kand*`/`kandn*`/`kor*`/`kxor*`/`kxnor*`/
-    `kadd*`/`knot*`/`kshiftl*`/`kshiftr*` 的 b/w/d/q；
-    `kunpckbw/wd/dq`；`ktest*`/`kortest*` 的 b/w/d/q。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、
-  `src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/architecture.md`。
-- **新增测试**：89 正例 + 25 负例；全部 67 个形式的期望字节经本机
-  NASM 3.02 与 iced-x86 1.22.0 双重核对（含 k0/k7、高 GPR、负 disp8、
-  省略宽度前缀）；`test_lang_asm` 3018→3246；形式 1291→1358、助记符
-  778→829。
-- **执行命令/结果**：`python tools/gen_insn_tables.py`、
-  `python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；
-  `ctest -C Debug/Release` 214/214。
-- **遗留问题**：B1.7 的 `vpmovm2*`/`vpmov*2m` 需要 EVEX k-rm 位置，
-  留待 B1.7；EVEX vvvv 仍限向量寄存器（当前无 EVEX 指令需要 k 作
-  vvvv）。
+  - 编码事实修正：掩码指令（KAND/KMOV/KSHIFT 等）为 **VEX** 编码，不是 EVEX；B/W/D/Q 由 pp 与 W 位区分，KMOV 的 k↔GPR 形式用 F2。本批不涉及 EVEX 发射路径。
+  - 能力：`k` 类型词放开为 ModRM.reg/rm 与 VEX.vvvv 源；`emit_vex_modrm` 新增 kreg_rm 校验；生成器 `RM_TYPES` 允许 k；新增诊断类别 `E_KREG`（“operand N of 'x' must be a mask register”）。
+  - 数据：`kmovb/w/d/q` 各 5 个形式（k↔k、k↔m8/m16/m32/m64 双向、k↔r32/r64 双向）；`kand*`/`kandn*`/`kor*`/`kxor*`/`kxnor*`/ `kadd*`/`knot*`/`kshiftl*`/`kshiftr*` 的 b/w/d/q；`kunpckbw/wd/dq`；`ktest*`/`kortest*` 的 b/w/d/q。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/architecture.md`。
+- **新增测试**：89 正例 + 25 负例；全部 67 个形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（含 k0/k7、高 GPR、负 disp8、省略宽度前缀）；`test_lang_asm` 3018→3246；形式 1291→1358、助记符 778→829。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`、`python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；`ctest -C Debug/Release` 214/214。
+- **遗留问题**：B1.7 的 `vpmovm2*`/`vpmov*2m` 需要 EVEX k-rm 位置，留待 B1.7；EVEX vvvv 仍限向量寄存器（当前无 EVEX 指令需要 k 作 vvvv）。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-11 C1」条。
 
 ### 2026-11-11 勘误：P8-C1 提交哈希
 
-- P8-C1 批次（上一节）的提交哈希为 `2d162de`；该提交同时包含代码、
-  测试与文档。`docs/development-status.md` 的“最近完成”条目已补注
-  该哈希。
+- P8-C1 批次（上一节）的提交哈希为 `2d162de`；该提交同时包含代码、测试与文档。`docs/development-status.md` 的“最近完成”条目已补注该哈希。
 
 ### 2026-11-11 P8-B1.7：掩码↔向量传送（EVEX k-rm/reg 位置能力）
 
 - **提交**：`2b342ca`（提交信息含“P8-B1.7”）。
 - **修改内容**：
-  - 能力：EVEX 发射路径新增 k 在 ModRM.rm 的校验与编码
-    （`emit_evex_modrm` 的 `kreg_rm`；`vpmovm2*` 的 k 源），k 在
-    ModRM.reg 的既有路径用于 `vpmov*2m` 的 k 目的。k0..k7 直接
-    编码进 3 位字段，P0 扩展位保持“未扩展”保留值。
-  - 新 EVEX 形式标志 `NM` → `InsnForm.nomask`：该形式不接受任何
-    装饰符（VPMOVM2*/VPMOV*2M 的 EVEX.aaa 必须为 0，NASM 拒绝、
-    iced-x86 判定非零 aaa 无效）；`NM` 仅允许 EVEX 形式。
-  - 数据：`vpmovm2d`/`vpmovm2q`（`vzx,k`，F3.0F38:38，D→W0、
-    Q→W1）与 `vpmovd2m`/`vpmovq2m`（`k,vzx`，F3.0F38:39），
-    LL 随向量宽度，要求 avx512dq。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  生成头、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
-  `docs/syntax-v0.1.md`、`docs/architecture.md`、
-  `docs/design-insn-tables.md`。
-- **新增测试**：14 正例 + 11 负例（先确认失败再实现）；14 个正向
-  形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对
-  （xmm/ymm/zmm、zmm16/zmm31、k0..k7）；负例覆盖扩展门控、
-  操作数种类/数量、无内存形式与装饰符拒绝。`test_lang_asm`
-  3246→3296 项检查；形式 1358→1362、助记符 829→833。
-- **执行命令/结果**：`python tools/gen_insn_tables.py`、
-  `python tests/check_insn_tables.py` 通过；Debug/Release 构建
-  0 警告；`ctest -C Debug/Release` 均 214/214。
-- **遗留问题**：xmm/ymm 的 EVEX 形式仍未按 avx512vl 门控（本批
-  按既有约定登记 avx512dq，留给 B3）；B2 需补 `vpmovm2b/w` 与
-  `vpmovb2m/w2m`（avx512bw）。
+  - 能力：EVEX 发射路径新增 k 在 ModRM.rm 的校验与编码（`emit_evex_modrm` 的 `kreg_rm`；`vpmovm2*` 的 k 源），k 在 ModRM.reg 的既有路径用于 `vpmov*2m` 的 k 目的。k0..k7 直接编码进 3 位字段，P0 扩展位保持“未扩展”保留值。
+  - 新 EVEX 形式标志 `NM` → `InsnForm.nomask`：该形式不接受任何装饰符（VPMOVM2*/VPMOV*2M 的 EVEX.aaa 必须为 0，NASM 拒绝、iced-x86 判定非零 aaa 无效）；`NM` 仅允许 EVEX 形式。
+  - 数据：`vpmovm2d`/`vpmovm2q`（`vzx,k`，F3.0F38:38，D→W0、Q→W1）与 `vpmovd2m`/`vpmovq2m`（`k,vzx`，F3.0F38:39），LL 随向量宽度，要求 avx512dq。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、生成头、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/architecture.md`、`docs/design-insn-tables.md`。
+- **新增测试**：14 正例 + 11 负例（先确认失败再实现）；14 个正向形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（xmm/ymm/zmm、zmm16/zmm31、k0..k7）；负例覆盖扩展门控、操作数种类/数量、无内存形式与装饰符拒绝。`test_lang_asm` 3246→3296 项检查；形式 1358→1362、助记符 829→833。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`、`python tests/check_insn_tables.py` 通过；Debug/Release 构建 0 警告；`ctest -C Debug/Release` 均 214/214。
+- **遗留问题**：xmm/ymm 的 EVEX 形式仍未按 avx512vl 门控（本批按既有约定登记 avx512dq，留给 B3）；B2 需补 `vpmovm2b/w` 与 `vpmovb2m/w2m`（avx512bw）。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-11 B1.7」条。
 
 ### 2026-11-11 文档：宏实参分解算法说明（macro-system + 网站）
 
 - **提交**：`ab24573`（提交信息含“宏实参分解”）。
 - **修改内容**：
-  - `docs/macro-system.md` §3.3 补实参分解算法：`parse_args`
-    （单行宏，`depth` 从 1 起、只跟踪 `()`）与 `split_args`
-    （多行宏，`depth` 从 0 起、同时跟踪 `()`/`[]`）的
-    `depth`/`brace` 计数规则、顶层逗号判定与花括号剥离语义，
-    并给出 `AREA(1 + 2, {3, 4})` 的逐步分解示例。
-  - `docs/web/index.html` 宏处理章节同步该说明（表格、代码片段与
-    逐步示例）。
-- **修改范围**：`docs/macro-system.md`、`docs/web/index.html`；
-  另按规范同步本日志与 `docs/development-status.md`。
+  - `docs/macro-system.md` §3.3 补实参分解算法：`parse_args`（单行宏，`depth` 从 1 起、只跟踪 `()`）与 `split_args`（多行宏，`depth` 从 0 起、同时跟踪 `()`/`[]`）的 `depth`/`brace` 计数规则、顶层逗号判定与花括号剥离语义，并给出 `AREA(1 + 2, {3, 4})` 的逐步分解示例。
+  - `docs/web/index.html` 宏处理章节同步该说明（表格、代码片段与逐步示例）。
+- **修改范围**：`docs/macro-system.md`、`docs/web/index.html`；另按规范同步本日志与 `docs/development-status.md`。
 - **新增测试**：无（纯文档；未改代码、生成物或测试）。
-- **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py`、
-  `check_insn_tables.py`、`check_lexer_dfa.py` 通过；Debug/Release
-  ctest 均 214/214（纯文档改动，无行为变化）。
+- **执行命令/结果**：`gen_test_docs.py --check`、`check_doc_cpu_names.py`、`check_insn_tables.py`、`check_lexer_dfa.py` 通过；Debug/Release ctest 均 214/214（纯文档改动，无行为变化）。
 - **遗留问题**：无。
-- **备注**：`macro-system.md` 的 CRLF 行尾已恢复为仓库既有的 LF，
-  并补回文件末尾换行，避免整文件换行噪声；内容未变。
+- **备注**：`macro-system.md` 的 CRLF 行尾已恢复为仓库既有的 LF，并补回文件末尾换行，避免整文件换行噪声；内容未变。
 
 ### 2026-11-11 规范：纯文档改动免于重跑构建与 ctest
 
-- **提交**：本次提交（`git log` 顶部；见提交信息“规范: 纯文档改动免于
-  重跑构建与 ctest”）。
+- **提交**：本次提交（`git log` 顶部；见提交信息“规范: 纯文档改动免于重跑构建与 ctest”）。
 - **修改内容**：
-  - §6.1 验证矩阵：纯文档/注释行改为仅需相关文档检查，不要求重跑
-    构建或 ctest；新增“纯文档”定义（仅改文档/注释文本，不改变程序
-    逻辑、配置、测试或生成物；涉及 §5.1 生成物、文档 AUTOGEN 区域与
-    `docs/test-cases.md` 的改动不属于纯文档）。
-  - §6.2 导语与步骤 3、§6.5 完成定义第 2 条、§12 阶段零收尾与阶段四、
-    §13 终检清单、TL;DR 第 2 条同步例外措辞。
-  - 顺带完善：§6.1 导语改为“每次修改都要验证”；完成定义第 1 条改为
-    “代码/数据/文档改动完成”、第 7 条改为“验证/测试结果”；§6.6 报告
-    格式补充纯文档场景（“测试结果”为文档检查结果）。
+  - §6.1 验证矩阵：纯文档/注释行改为仅需相关文档检查，不要求重跑构建或 ctest；新增“纯文档”定义（仅改文档/注释文本，不改变程序逻辑、配置、测试或生成物；涉及 §5.1 生成物、文档 AUTOGEN 区域与 `docs/test-cases.md` 的改动不属于纯文档）。
+  - §6.2 导语与步骤 3、§6.5 完成定义第 2 条、§12 阶段零收尾与阶段四、§13 终检清单、TL;DR 第 2 条同步例外措辞。
+  - 顺带完善：§6.1 导语改为“每次修改都要验证”；完成定义第 1 条改为“代码/数据/文档改动完成”、第 7 条改为“验证/测试结果”；§6.6 报告格式补充纯文档场景（“测试结果”为文档检查结果）。
 - **修改范围**：`AGENTS.md`；同步本日志与 `docs/development-status.md`。
 - **新增/修改测试**：无（规则文档改动，未改代码/生成物/测试）。
-- **执行命令/结果**：按新规则未重跑构建与 ctest；仅检查 `git diff` 与
-  条款一致性。代码未变，最近一次完整验证仍为 Debug/Release 214/214。
+- **执行命令/结果**：按新规则未重跑构建与 ctest；仅检查 `git diff` 与条款一致性。代码未变，最近一次完整验证仍为 Debug/Release 214/214。
 - **遗留问题**：无。
 
 ### 2026-11-11 仓库：文本文件换行统一为 LF
 
-- **提交**：`6e4573c`（归一化提交 A）；策略条款、`.git-blame-ignore-revs`
-  与状态更新见本批后续提交（`git log` 顶部）。
+- **提交**：`6e4573c`（归一化提交 A）；策略条款、`.git-blame-ignore-revs` 与状态更新见本批后续提交（`git log` 顶部）。
 - **修改内容**：
-  - 新增根目录 `.gitattributes`（`* text=auto eol=lf`）、
-    `.editorconfig`（`root = true`，`end_of_line = lf`）与
-    `.vscode/settings.json`（`files.eol = "\n"`、
-    `files.encoding = "utf8"`）。
-  - 将 14 个 CRLF/混合行尾的跟踪文件一次性归一化为 LF；上述文件的
-    `git diff --cached --ignore-cr-at-eol` 为空，确认内容零变化。
-  - 新增 `.git-blame-ignore-revs`，记录归一化提交；本地 `git blame -w`
-    可完整跳过纯行尾改动（实测归一化提交归属 0 行）。
-  - `AGENTS.md` §8 记录换行策略；`docs/testing.md` §8 注明用例文件
-    由 `.gitattributes` 强制 LF。
-- **修改范围**：`.gitattributes`、`.editorconfig`、`.vscode/settings.json`、
-  `.git-blame-ignore-revs`、`AGENTS.md`、`docs/testing.md`，以及归一化的
-  14 个文件（`AGENTS.md`、`docs/c-coding-style.md`、`docs/web/` 下 7 个、
-  `tests/AGENTS.md`、`tests/CMakeLists.txt`、`tests/Logo`、
-  `tests/unit_tests.py`）；同步本日志与 `docs/development-status.md`。
-- **新增测试**：无新增 CTest；本批为仓库/编辑器配置改动，归一化仅改
-  行尾。验证项：`git diff --cached --ignore-cr-at-eol` 为空、
-  `git ls-files --eol` 无 CRLF/混合文本文件、`git blame -w` 对
-  归一化提交的归属行数为 0。
-- **执行命令/结果**：`python tests/check_insn_tables.py`、
-  `python tests/gen_test_docs.py --check`、
-  `python tests/check_lexer_dfa.py`、
-  `python tests/check_doc_cpu_names.py` 全部通过；Debug/Release 构建
-  0 警告，`ctest -C Debug/Release` 均 214/214（Node v26.13.0）。
+  - 新增根目录 `.gitattributes`（`* text=auto eol=lf`）、`.editorconfig`（`root = true`，`end_of_line = lf`）与 `.vscode/settings.json`（`files.eol = "\n"`、`files.encoding = "utf8"`）。
+  - 将 14 个 CRLF/混合行尾的跟踪文件一次性归一化为 LF；上述文件的 `git diff --cached --ignore-cr-at-eol` 为空，确认内容零变化。
+  - 新增 `.git-blame-ignore-revs`，记录归一化提交；本地 `git blame -w` 可完整跳过纯行尾改动（实测归一化提交归属 0 行）。
+  - `AGENTS.md` §8 记录换行策略；`docs/testing.md` §8 注明用例文件由 `.gitattributes` 强制 LF。
+- **修改范围**：`.gitattributes`、`.editorconfig`、`.vscode/settings.json`、`.git-blame-ignore-revs`、`AGENTS.md`、`docs/testing.md`，以及归一化的 14 个文件（`AGENTS.md`、`docs/c-coding-style.md`、`docs/web/` 下 7 个、`tests/AGENTS.md`、`tests/CMakeLists.txt`、`tests/Logo`、`tests/unit_tests.py`）；同步本日志与 `docs/development-status.md`。
+- **新增测试**：无新增 CTest；本批为仓库/编辑器配置改动，归一化仅改行尾。验证项：`git diff --cached --ignore-cr-at-eol` 为空、`git ls-files --eol` 无 CRLF/混合文本文件、`git blame -w` 对归一化提交的归属行数为 0。
+- **执行命令/结果**：`python tests/check_insn_tables.py`、`python tests/gen_test_docs.py --check`、`python tests/check_lexer_dfa.py`、`python tests/check_doc_cpu_names.py` 全部通过；Debug/Release 构建 0 警告，`ctest -C Debug/Release` 均 214/214（Node v26.13.0）。
 - **遗留问题**：
-  - 8 个跟踪文件本来没有末尾换行（`tests/CMakeLists.txt`、
-    `tests/unit_tests.py`、`tests/Logo`、`tools/insns.dat`、
-    `tools/lexer-dfa.json`、`docs/web/script.js`、两个
-    `lang_basic.hex`），本批未统一 `insert_final_newline`；如需统一，
-    另开一批并做内容核对。
-  - 其它克隆/机器拉取后如工作区仍为 CRLF，重新签出一次即可；
-    `.gitattributes` 保证后续提交为 LF。
-- **备注**：个人 `~/.editorconfig` 保持 `end_of_line = crlf`（供其它
-  项目）；项目级 `.editorconfig` 的 `root = true` 仅在本仓库覆盖。
-  用户级 `core.autocrlf=false` 保持不变，`.gitattributes` 优先于该
-  配置。`.git-blame-ignore-revs` 中的哈希对应提交 A；若日后
-  rebase/amend 该提交，需同步更新。本地已配置
-  `blame.ignoreRevsFile`，并按需使用 `git blame -w`。
+  - 8 个跟踪文件本来没有末尾换行（`tests/CMakeLists.txt`、`tests/unit_tests.py`、`tests/Logo`、`tools/insns.dat`、`tools/lexer-dfa.json`、`docs/web/script.js`、两个 `lang_basic.hex`），本批未统一 `insert_final_newline`；如需统一，另开一批并做内容核对。
+  - 其它克隆/机器拉取后如工作区仍为 CRLF，重新签出一次即可；`.gitattributes` 保证后续提交为 LF。
+- **备注**：个人 `~/.editorconfig` 保持 `end_of_line = crlf`（供其它项目）；项目级 `.editorconfig` 的 `root = true` 仅在本仓库覆盖。用户级 `core.autocrlf=false` 保持不变，`.gitattributes` 优先于该配置。`.git-blame-ignore-revs` 中的哈希对应提交 A；若日后 rebase/amend 该提交，需同步更新。本地已配置 `blame.ignoreRevsFile`，并按需使用 `git blame -w`。
 
 ### 2026-11-11 流程：新会话阅读分级与摘要输出
 
-- **提交**：本次提交（`git log` 顶部；见提交信息“新会话阅读分级与
-  摘要输出”）。
+- **提交**：本次提交（`git log` 顶部；见提交信息“新会话阅读分级与摘要输出”）。
 - **修改内容**：
-  - `AGENTS.md` §12 增加“阅读分级（阶段零）”：status 全文必读，
-    计划/设计/规范/测试文档只读相关章节；日志、生成物、归档计划与
-    `.superpowers/sdd/` 测试输出禁止整读；补充标题定位命令与
-    `Read offset/limit` 规则。
+  - `AGENTS.md` §12 增加“阅读分级（阶段零）”：status 全文必读，计划/设计/规范/测试文档只读相关章节；日志、生成物、归档计划与 `.superpowers/sdd/` 测试输出禁止整读；补充标题定位命令与 `Read offset/limit` 规则。
   - `AGENTS.md` §5.1 增加生成物与大型数据文件不得整读的规则。
-  - `docs/development-status.md` 顶部增加会话启动阅读提示；构建与
-    测试命令增加“摘要模式”（输出重定向到 `temp/`，只看尾部）。
+  - `docs/development-status.md` 顶部增加会话启动阅读提示；构建与测试命令增加“摘要模式”（输出重定向到 `temp/`，只看尾部）。
   - `docs/development-log.md` 顶部增加“禁止整读”说明。
-- **修改范围**：`AGENTS.md`、`docs/development-status.md`、
-  `docs/development-log.md`。
+- **修改范围**：`AGENTS.md`、`docs/development-status.md`、`docs/development-log.md`。
 - **新增测试**：无（纯文档/流程改动，未改代码、生成物或测试）。
-- **执行命令/结果**：`python tests/gen_test_docs.py --check`、
-  `python tests/check_doc_cpu_names.py` 通过；代码未变，最近一次完整
-  验证仍为 Debug/Release 214/214。
+- **执行命令/结果**：`python tests/gen_test_docs.py --check`、`python tests/check_doc_cpu_names.py` 通过；代码未变，最近一次完整验证仍为 Debug/Release 214/214。
 - **遗留问题**：
-  - `development-log.md` 当前 313 行/20 KB；超过约 1,000 行/100 KB 时
-    可考虑按年份/阶段拆分并保留索引。
-  - `AGENTS.md` 为每次自动注入的固定成本（约 25 KB）；本次未精简，
-    避免规则遗漏。
+  - `development-log.md` 当前 313 行/20 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分并保留索引。
+  - `AGENTS.md` 为每次自动注入的固定成本（约 25 KB）；本次未精简，避免规则遗漏。
 
 ### 2026-11-11 P8-B2.1–B2.4：AVX-512BW/DQ 数据批次
 
-- **提交**：P8-B2 批次提交（提交信息“P8-B2: AVX-512BW/DQ 数据批次
-  （BW 整数/移位、DQ 逻辑/分类/抽取插入/转换）”；哈希见
-  `git log` 顶部）。
+- **提交**：P8-B2 批次提交（提交信息“P8-B2: AVX-512BW/DQ 数据批次（BW 整数/移位、DQ 逻辑/分类/抽取插入/转换）”；哈希见 `git log` 顶部）。
 - **修改内容**：
-  - **B2.1 BW 整数**：47 个 EVEX.NDS 形式（TFV；其中
-    `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 另含
-    m32bcst/T4、m64bcst/T8 广播形式）——`vpaddb/w`、
-    `vpsubb/w`、8 个饱和变体、`vpavgb/w`、k 目的 `vpcmpeqb/w`/
-    `vpcmpgtb/w`、`vpmin/max` 的 ub/sb/uw/sw、`vpunpckl/h bw/wd`、
-    `vpacksswb/dw`/`vpackuswb/dw`、`vpmaddubsw`/`vpmulhrsw`/
-    `vpshufb`。交叉核对确认 `vpunpckl/h dq/qdq` 属 avx512f。
-  - **B2.2 BW 移位/掩码传送**：`vpsllw`/`vpsrlw`/`vpsraw` 的
-    EVEX.NDD 立即数与 `xmm/m128` 计数形式（计数固定 128 位，T16）
-    6 行；`vpsllvw`/`vpsrlvw`/`vpsravw`（W1）、`vpmovm2b/w`/
-    `vpmovb2m/w2m`（opcode 28/29、NM）7 个新助记符。
-  - **B2.3 DQ 核心**：`vand/vandn/vor/vxor` 的 ps/pd EVEX 形式
-    各 2 行（ps NP/W0、pd 66/W1；EVEX 位逻辑属 DQ，不是 F）；
-    `vpmullq`、`vfpclassps/pd`、`vextractf64x2`/`vinsertf64x2`
-    （T16 元组）、打包 `vrangeps/pd`（含广播）共 12 行；
-    `vfpclass` 的 2 个广播形式因宽度无法推断未登记。
-  - **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/
-    `vcvtpd2qq`/`vcvtpd2uqq`/`vcvtqq2pd`/`vcvtuqq2pd` 各 2 行
-    （TFV + m64bcst/T8）。
-  - **复核补测**：补齐 `vpackssdw`/`vpackusdw` 与
-    `vpunpckl/h dq/qdq` 的 6 个广播行；补测广播直接正例、T8
-    disp8 边界与 count-memory 的 LL2 覆盖。
+  - **B2.1 BW 整数**：47 个 EVEX.NDS 形式（TFV；其中 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 另含 m32bcst/T4、m64bcst/T8 广播形式）——`vpaddb/w`、`vpsubb/w`、8 个饱和变体、`vpavgb/w`、k 目的 `vpcmpeqb/w`/ `vpcmpgtb/w`、`vpmin/max` 的 ub/sb/uw/sw、`vpunpckl/h bw/wd`、`vpacksswb/dw`/`vpackuswb/dw`、`vpmaddubsw`/`vpmulhrsw`/ `vpshufb`。交叉核对确认 `vpunpckl/h dq/qdq` 属 avx512f。
+  - **B2.2 BW 移位/掩码传送**：`vpsllw`/`vpsrlw`/`vpsraw` 的 EVEX.NDD 立即数与 `xmm/m128` 计数形式（计数固定 128 位，T16）6 行；`vpsllvw`/`vpsrlvw`/`vpsravw`（W1）、`vpmovm2b/w`/ `vpmovb2m/w2m`（opcode 28/29、NM）7 个新助记符。
+  - **B2.3 DQ 核心**：`vand/vandn/vor/vxor` 的 ps/pd EVEX 形式各 2 行（ps NP/W0、pd 66/W1；EVEX 位逻辑属 DQ，不是 F）；`vpmullq`、`vfpclassps/pd`、`vextractf64x2`/`vinsertf64x2`（T16 元组）、打包 `vrangeps/pd`（含广播）共 12 行；`vfpclass` 的 2 个广播形式因宽度无法推断未登记。
+  - **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/ `vcvtpd2qq`/`vcvtpd2uqq`/`vcvtqq2pd`/`vcvtuqq2pd` 各 2 行（TFV + m64bcst/T8）。
+  - **复核补测**：补齐 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 的 6 个广播行；补测广播直接正例、T8 disp8 边界与 count-memory 的 LL2 覆盖。
   - 形式 1362→1462、助记符 833→853、类型词仍 57。
-- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`
-  （生成）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`
-  §9.6/§9.7、`docs/design-insn-tables.md` §2/§5、
-  `docs/development-status.md`。
-- **新增测试**：52+25+33+16=126 个正例、12+14+18+10=54 个负例；
-  复核补测另加 28 正例 + 7 负例。覆盖 xmm/ymm/zmm、TFV 的 ±N 与
-  N±1 disp8 边界、广播、掩码/零合并、扩展门控、宽度/种类/操作数
-  数量与装饰符错误。`test_lang_asm` 最终 3726 项检查。
-- **核对方式**：全部正例期望字节由本机 NASM 3.02 汇编得到，并用
-  iced-x86 1.22.0 解码确认（逐字节对比；工具版本记录于测试注释）。
-- **执行命令/结果**：`python tools/gen_insn_tables.py`；
-  `python tests/check_insn_tables.py` 通过；Debug/Release 完整
-  ctest 均 214/214；`python tests/gen_test_docs.py --check` 与
-  `python tests/check_doc_cpu_names.py` 通过。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.6/§9.7、`docs/design-insn-tables.md` §2/§5、`docs/development-status.md`。
+- **新增测试**：52+25+33+16=126 个正例、12+14+18+10=54 个负例；复核补测另加 28 正例 + 7 负例。覆盖 xmm/ymm/zmm、TFV 的 ±N 与 N±1 disp8 边界、广播、掩码/零合并、扩展门控、宽度/种类/操作数数量与装饰符错误。`test_lang_asm` 最终 3726 项检查。
+- **核对方式**：全部正例期望字节由本机 NASM 3.02 汇编得到，并用 iced-x86 1.22.0 解码确认（逐字节对比；工具版本记录于测试注释）。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`；`python tests/check_insn_tables.py` 通过；Debug/Release 完整 ctest 均 214/214；`python tests/gen_test_docs.py --check` 与 `python tests/check_doc_cpu_names.py` 通过。
 - **遗留问题**：
-  - `vfpclassps/pd` 的广播形式无法在只有 k 目的、无向量操作数时
-    推断宽度，未登记；普通内存源按 128 位（LL=0）编码。
-  - 半宽目的转换（`vcvttpd2udq`/`vcvtpd2udq`/`vcvtqq2ps`/
-    `vcvtuqq2ps`）与半宽源转换（`vcvttps2qq` 等）需要按 L 区分
-    xmm 目的/源的宽度，当前形式模型无法表达，延后。
-  - `vrangess/sd` 与打包形式的 SAE/嵌入式舍入未实现
-    （现有 rc 装饰符仅标量形式）。
+  - `vfpclassps/pd` 的广播形式无法在只有 k 目的、无向量操作数时推断宽度，未登记；普通内存源按 128 位（LL=0）编码。
+  - 半宽目的转换（`vcvttpd2udq`/`vcvtpd2udq`/`vcvtqq2ps`/ `vcvtuqq2ps`）与半宽源转换（`vcvttps2qq` 等）需要按 L 区分 xmm 目的/源的宽度，当前形式模型无法表达，延后。
+  - `vrangess/sd` 与打包形式的 SAE/嵌入式舍入未实现（现有 rc 装饰符仅标量形式）。
   - xmm/ymm 的 EVEX 形式仍未按 `avx512vl` 单独门控（B3）。
-  - 计划仅列 pd 位逻辑；本批同时补齐了对称的 ps 形式（同一
-    指令族的 4 个助记符，机制相同）。
+  - 计划仅列 pd 位逻辑；本批同时补齐了对称的 ps 形式（同一指令族的 4 个助记符，机制相同）。
 
 ### 2026-11-11 文档：新增指令开发指南与读者区分
 
-- **提交**：本次提交（提交信息“文档: 新增指令开发指南与读者区分”；
-  哈希见 `git log` 顶部）。
+- **提交**：本次提交（提交信息“文档: 新增指令开发指南与读者区分”；哈希见 `git log` 顶部）。
 - **修改内容**：
-  - 新增 `docs/guide-add-instruction.md`：读者与阅读路径、步骤 0–8、
-    编码事实速查、元组换算、测试矩阵、B2 实测陷阱、手动清单与
-    AI 协作方式。
-  - `AGENTS.md` §9.1 增加“读者”列（A=Agent、D=开发者、T=测试人员）
-    与“按角色速查”。
-  - `development-status.md` 文档地图增加读者列与顶部阅读说明；
-    `design-insn-tables.md`、`testing.md`、`development-plan.md`、
-    `syntax-v0.1.md` 顶部增加读者说明或指南链接。
-- **修改范围**：`AGENTS.md`、`docs/guide-add-instruction.md`、
-  `docs/design-insn-tables.md`、`docs/development-plan.md`、
-  `docs/development-status.md`、`docs/syntax-v0.1.md`、
-  `docs/testing.md`、`docs/development-log.md`。
+  - 新增 `docs/guide-add-instruction.md`：读者与阅读路径、步骤 0–8、编码事实速查、元组换算、测试矩阵、B2 实测陷阱、手动清单与 AI 协作方式。
+  - `AGENTS.md` §9.1 增加“读者”列（A=Agent、D=开发者、T=测试人员）与“按角色速查”。
+  - `development-status.md` 文档地图增加读者列与顶部阅读说明；`design-insn-tables.md`、`testing.md`、`development-plan.md`、`syntax-v0.1.md` 顶部增加读者说明或指南链接。
+- **修改范围**：`AGENTS.md`、`docs/guide-add-instruction.md`、`docs/design-insn-tables.md`、`docs/development-plan.md`、`docs/development-status.md`、`docs/syntax-v0.1.md`、`docs/testing.md`、`docs/development-log.md`。
 - **新增测试**：无（纯文档改动，按 §6.1 不重跑构建/ctest）。
-- **执行命令/结果**：`python tests/gen_test_docs.py --check`、
-  `python tests/check_doc_cpu_names.py`、`git diff --check` 通过；
-  代码未变，沿用 B2 的 Debug/Release 214/214。
+- **执行命令/结果**：`python tests/gen_test_docs.py --check`、`python tests/check_doc_cpu_names.py`、`git diff --check` 通过；代码未变，沿用 B2 的 Debug/Release 214/214。
 - **遗留问题**：无。
 
 ### 2026-11-15 文档框架移植（P1 骨架）
 
 - **提交**：本次提交（提交信息“docs: 移植 lucia 文档框架（P1 骨架）”）。
 - **修改内容**：
-  - 新增 `docs/00-index.md`：文档地图、阅读顺序、状态定义、frontmatter
-    约定、维护规则；文档地图从此只在此维护（`development-status.md`
-    的重复列表改为链接）。
-  - 新增 `docs/adr/`：`README.md`（触发条件、状态机、索引）、
-    `0000-template.md`，以及 6 条**回溯型 ADR**——指令表三层数据驱动
-    （0001）、首匹配行序（0002）、生成物一致性（0003）、宏实参分解
-    （0004）、纯文档免跑构建（0005）、双前端单程序（0006）。回溯型
-    ADR 只记录既有决策，不改变行为。
-  - 新增 `docs/process/`：`ai-workflow.md`（生命周期、上下文加载矩阵、
-    反模式）、`task-card.md`（任务卡模板）、`session-handoff.md`
-    （交接协议、与 status/log 的分工）、`change-control.md`（L0–L3
-    分级、与 §6.1 矩阵的对应、同步顺序）。
-  - 新增 `.ai/`：`README.md`、`bug-log.md`（含本机三条环境缺陷
-    BUG-001~003）、`task-cards/`、`sessions/`。
-  - 14 份受控文档与 `AGENTS.md` 补 7 字段 frontmatter；`AGENTS.md` 新增
-    §9.2「文档框架与运行时记录」作指引（红线与 §6.1 未改）。
-  - `docs/test-cases.md` 是生成物，其 frontmatter 改由
-    `tests/gen_test_docs.py` 的 `DOC_HEADER` 输出，重新生成。
-- **修改范围**：`AGENTS.md`、`docs/**`、`.ai/**`、`tests/check_docs.py`
-  （新增）、`tests/CMakeLists.txt`、`tests/test-cases.cmake`、
-  `tests/gen_test_docs.py`、`docs/test-cases.md`（生成）。
-- **新增测试**：`tests/check_docs.py`——校验 frontmatter 字段与取值、
-  `doc_id` 唯一性、ADR 文件名与 `adr_id` 一致且编号连续、
-  `adr/README.md` 索引覆盖、相对链接目标存在、`00-index` 登记完整性；
-  `--selftest` 在临时目录注入 4 类错误（缺字段、`adr_id` 不一致、
-  坏链、编号缺号）验证校验逻辑有效。注册为 CTest `check_docs`，
-  用例 214→215。
-- **执行命令/结果**：见同批次交接记录
-  `.ai/sessions/SESSION-20261115-01.md` 的测试证据段。
+  - 新增 `docs/00-index.md`：文档地图、阅读顺序、状态定义、frontmatter 约定、维护规则；文档地图从此只在此维护（`development-status.md` 的重复列表改为链接）。
+  - 新增 `docs/adr/`：`README.md`（触发条件、状态机、索引）、`0000-template.md`，以及 6 条**回溯型 ADR**——指令表三层数据驱动（0001）、首匹配行序（0002）、生成物一致性（0003）、宏实参分解（0004）、纯文档免跑构建（0005）、双前端单程序（0006）。回溯型 ADR 只记录既有决策，不改变行为。
+  - 新增 `docs/process/`：`ai-workflow.md`（生命周期、上下文加载矩阵、反模式）、`task-card.md`（任务卡模板）、`session-handoff.md`（交接协议、与 status/log 的分工）、`change-control.md`（L0–L3 分级、与 §6.1 矩阵的对应、同步顺序）。
+  - 新增 `.ai/`：`README.md`、`bug-log.md`（含本机三条环境缺陷 BUG-001~003）、`task-cards/`、`sessions/`。
+  - 14 份受控文档与 `AGENTS.md` 补 7 字段 frontmatter；`AGENTS.md` 新增 §9.2「文档框架与运行时记录」作指引（红线与 §6.1 未改）。
+  - `docs/test-cases.md` 是生成物，其 frontmatter 改由 `tests/gen_test_docs.py` 的 `DOC_HEADER` 输出，重新生成。
+- **修改范围**：`AGENTS.md`、`docs/**`、`.ai/**`、`tests/check_docs.py`（新增）、`tests/CMakeLists.txt`、`tests/test-cases.cmake`、`tests/gen_test_docs.py`、`docs/test-cases.md`（生成）。
+- **新增测试**：`tests/check_docs.py`——校验 frontmatter 字段与取值、`doc_id` 唯一性、ADR 文件名与 `adr_id` 一致且编号连续、`adr/README.md` 索引覆盖、相对链接目标存在、`00-index` 登记完整性；`--selftest` 在临时目录注入 4 类错误（缺字段、`adr_id` 不一致、坏链、编号缺号）验证校验逻辑有效。注册为 CTest `check_docs`，用例 214→215。
+- **执行命令/结果**：见同批次交接记录 `.ai/sessions/SESSION-20261115-01.md` 的测试证据段。
 - **遗留问题**：
-  - `docs/process/` 仅 4 份，缺 DoD/DoR、tdd-policy、
-    document-versioning、notification-protocol、branching-strategy（P2）。
-  - 追踪矩阵（FR → 设计 → ADR → 测试）未建立，需要先有 FR 编号体系，
-    当前需求散在 `syntax-v0.1.md`；是否值得做待评估。
+  - `docs/process/` 仅 4 份，缺 DoD/DoR、tdd-policy、document-versioning、notification-protocol、branching-strategy（P2）。
+  - 追踪矩阵（FR → 设计 → ADR → 测试）未建立，需要先有 FR 编号体系，当前需求散在 `syntax-v0.1.md`；是否值得做待评估。
   - `AGENTS.md` 未瘦身（27 KB），规则仍集中在一处；P2 再处理。
-  - 文档编号化重排（P3）未做，且预期收益低于成本（会打断 §9.1 引用、
-    4 个检查脚本路径与历史提交的可追溯性）。
+  - 文档编号化重排（P3）未做，且预期收益低于成本（会打断 §9.1 引用、4 个检查脚本路径与历史提交的可追溯性）。
 
 ### 2026-11-15 文档框架 P2：机制补齐（process 10 份 / 角色文档 / 双门禁）
 
 - **提交**：`a8b024f`。
 - **修改内容**：按 lucia 框架补齐「机制等效」这一档：
-  - `docs/process/` 由 4 份补到 10 份，新增 DoR、DoD、tdd-policy、
-    document-versioning、notification-protocol、branching-strategy。
-  - 新增 `docs/charter.md`（范围 / Non-goals / 原则 / INV-01～08 /
-    成功指标 / 安全边界，后者兼作 `08` 角色）、`docs/glossary.md`、
-    `docs/tech-selection.md`、`docs/operations.md`（兼作 `09` 角色）。
-  - `docs/00-index.md` 增加 01–09 编号与现名的映射表，明确 `03`
-    （需求编号）与 `07`（追踪矩阵）为空缺及其理由。
-  - `tests/check_docs.py` 增加 ID 引用完整性校验（ADR / INV / BUG /
-    SESSION），并修正「仓库不通过时 `--selftest` 被短路」的缺陷——原实现
-    在 `return 1` 之后才跑自检，导致无法在红状态下验证门禁本身。
-  - 新增 `tests/doc_version.py`（版本提交锁，带 4 项自检）与
-    `.githooks/pre-commit`（依次跑 check_docs、gen_test_docs --check、
-    doc_version --check），本仓已 `git config core.hooksPath .githooks`。
-  - 重建 `build/`：旧缓存 `CMAKE_HOME_DIRECTORY` 指向迁移前的
-    `C:/Users/marcv/src/tatum`，旧树整体移入 `temp/build-legacy-20261115`
-    后按新路径重新配置（BUG-003 收口）。
-- **修改范围**：`docs/`（新增 10 份、改 3 份）、`AGENTS.md` §9.2、
-  `tests/check_docs.py`、`tests/doc_version.py`（新增）、
-  `.githooks/pre-commit`（新增）、`.ai/`、`build/`（重建，未入版本控制）。
-  代码零改动。
-- **新增测试**：`check_docs` 自检由 4 类扩到 7 类（新增未定义的 ADR /
-  BUG / INV 引用各一类）；`doc_version` 新增 4 项自检（基线、未升版被拒、
-  升版后通过、新增文档与生成物豁免）。CTest 用例数不变（`doc_version`
-  只在钩子里跑：它在工作区有未提交改动时会红，作为 CTest 会在开发中途
-  误报）。
-- **执行命令/结果**：`check_docs --selftest` → 38 docs / 37 ids / 49
-  links / 50 id refs / 6 ADRs / 18 indexed，自检 7/7；
-  `doc_version --selftest` → 4/4；`gen_test_docs --check` → 215 个用例；
-  `check_doc_cpu_names` → 41/61/127；`check_insn_tables` → headers match；
-  `check_lexer_dfa` → regeneration identical；`cmake --build build` Debug
-  与 Release 均 rc=0、0 warning；`ctest` Debug **215/215**、Release
-  **215/215**。
+  - `docs/process/` 由 4 份补到 10 份，新增 DoR、DoD、tdd-policy、document-versioning、notification-protocol、branching-strategy。
+  - 新增 `docs/charter.md`（范围 / Non-goals / 原则 / INV-01～08 / 成功指标 / 安全边界，后者兼作 `08` 角色）、`docs/glossary.md`、`docs/tech-selection.md`、`docs/operations.md`（兼作 `09` 角色）。
+  - `docs/00-index.md` 增加 01–09 编号与现名的映射表，明确 `03`（需求编号）与 `07`（追踪矩阵）为空缺及其理由。
+  - `tests/check_docs.py` 增加 ID 引用完整性校验（ADR / INV / BUG / SESSION），并修正「仓库不通过时 `--selftest` 被短路」的缺陷——原实现在 `return 1` 之后才跑自检，导致无法在红状态下验证门禁本身。
+  - 新增 `tests/doc_version.py`（版本提交锁，带 4 项自检）与 `.githooks/pre-commit`（依次跑 check_docs、gen_test_docs --check、doc_version --check），本仓已 `git config core.hooksPath .githooks`。
+  - 重建 `build/`：旧缓存 `CMAKE_HOME_DIRECTORY` 指向迁移前的 `C:/Users/marcv/src/tatum`，旧树整体移入 `temp/build-legacy-20261115` 后按新路径重新配置（BUG-003 收口）。
+- **修改范围**：`docs/`（新增 10 份、改 3 份）、`AGENTS.md` §9.2、`tests/check_docs.py`、`tests/doc_version.py`（新增）、`.githooks/pre-commit`（新增）、`.ai/`、`build/`（重建，未入版本控制）。代码零改动。
+- **新增测试**：`check_docs` 自检由 4 类扩到 7 类（新增未定义的 ADR / BUG / INV 引用各一类）；`doc_version` 新增 4 项自检（基线、未升版被拒、升版后通过、新增文档与生成物豁免）。CTest 用例数不变（`doc_version` 只在钩子里跑：它在工作区有未提交改动时会红，作为 CTest 会在开发中途误报）。
+- **执行命令/结果**：`check_docs --selftest` → 38 docs / 37 ids / 49 links / 50 id refs / 6 ADRs / 18 indexed，自检 7/7；`doc_version --selftest` → 4/4；`gen_test_docs --check` → 215 个用例；`check_doc_cpu_names` → 41/61/127；`check_insn_tables` → headers match；`check_lexer_dfa` → regeneration identical；`cmake --build build` Debug 与 Release 均 rc=0、0 warning；`ctest` Debug **215/215**、Release **215/215**。
 - **遗留问题**：
-  - `03` 需求编号与 `07` 追踪矩阵仍未建，需先把 1462 个指令形式按特性组
-    归类（约 30–45 条 FR），属独立批次。
+  - `03` 需求编号与 `07` 追踪矩阵仍未建，需先把 1462 个指令形式按特性组归类（约 30–45 条 FR），属独立批次。
   - 无 ASan/UBSan 构建与 fuzz 目标，已在 `charter.md` §7 登记为安全缺口。
   - `AGENTS.md` 未瘦身（规则仍在 §6–§9，process 文档是展开而非替代）。
 - **详情**：`.ai/sessions/SESSION-20261115-02.md`。
@@ -516,31 +282,15 @@ source_of_truth: true
 
 - **提交**：`46bd1be`。
 - **修改内容**：补齐 lucia 框架中最后两块空缺：
-  - 新增 `docs/requirements.md`：46 条 FR（按编码家族分组：预处理 13、
-    汇编语言 6、指令编码 17、输出与 CLI 7、工具链 3）+ 6 条 NFR；
-    写明编号粒度规则（一条 FR 必须能被一组具名 CTest 证明）与状态定义。
-  - 新增 `docs/traceability.md`：FR/NFR → 设计出处 → ADR → 实现文件 →
-    测试用例名 的全链路矩阵，另有「覆盖缺口」表集中说明 FR-30 部分
-    实现、FR-31～33 未实现、NFR-01 仅 Windows 实测。
-  - `tests/check_docs.py`：`REF_RE` 增加 FR/NFR，需求定义只认
-    `requirements.md` 表格首列（防止正文引用自证定义）；新增追踪覆盖
-    校验（每条 FR/NFR 必须在矩阵中出现），自检 7→9 类。
-  - `docs/00-index.md`：01–09 映射表中 03、07 由「空缺」改为已建，
-    登记两份新文档并说明「为什么按家族编而不按助记符编」。
-- **修改范围**：`docs/requirements.md`、`docs/traceability.md`（新增）、
-  `docs/00-index.md`、`docs/development-status.md`、
-  `docs/development-log.md`、`tests/check_docs.py`。代码零改动。
-- **新增测试**：`check_docs` 自检新增两类——「引用未定义的 FR」与
-  「需求已定义但矩阵缺行」；共 9 类。未注册新 CTest 用例（门禁仍由
-  现有 `check_docs` 承载，用例数保持 215）。
-- **执行命令/结果**：`check_docs --selftest` → 40 docs / 39 ids /
-  53 links / 182 id refs / 52 requirements traced / 6 ADRs /
-  20 indexed，自检 9/9；`gen_test_docs --check`、`check_doc_cpu_names`、
-  `check_insn_tables`、`check_lexer_dfa`、`doc_version --check` 全通过。
-  纯文档 + 门禁脚本改动，按 `AGENTS.md` §6.1 不重跑构建与 ctest。
+  - 新增 `docs/requirements.md`：46 条 FR（按编码家族分组：预处理 13、汇编语言 6、指令编码 17、输出与 CLI 7、工具链 3）+ 6 条 NFR；写明编号粒度规则（一条 FR 必须能被一组具名 CTest 证明）与状态定义。
+  - 新增 `docs/traceability.md`：FR/NFR → 设计出处 → ADR → 实现文件 → 测试用例名 的全链路矩阵，另有「覆盖缺口」表集中说明 FR-30 部分实现、FR-31～33 未实现、NFR-01 仅 Windows 实测。
+  - `tests/check_docs.py`：`REF_RE` 增加 FR/NFR，需求定义只认 `requirements.md` 表格首列（防止正文引用自证定义）；新增追踪覆盖校验（每条 FR/NFR 必须在矩阵中出现），自检 7→9 类。
+  - `docs/00-index.md`：01–09 映射表中 03、07 由「空缺」改为已建，登记两份新文档并说明「为什么按家族编而不按助记符编」。
+- **修改范围**：`docs/requirements.md`、`docs/traceability.md`（新增）、`docs/00-index.md`、`docs/development-status.md`、`docs/development-log.md`、`tests/check_docs.py`。代码零改动。
+- **新增测试**：`check_docs` 自检新增两类——「引用未定义的 FR」与「需求已定义但矩阵缺行」；共 9 类。未注册新 CTest 用例（门禁仍由现有 `check_docs` 承载，用例数保持 215）。
+- **执行命令/结果**：`check_docs --selftest` → 40 docs / 39 ids / 53 links / 182 id refs / 52 requirements traced / 6 ADRs / 20 indexed，自检 9/9；`gen_test_docs --check`、`check_doc_cpu_names`、`check_insn_tables`、`check_lexer_dfa`、`doc_version --check` 全通过。纯文档 + 门禁脚本改动，按 `AGENTS.md` §6.1 不重跑构建与 ctest。
 - **遗留问题**：
-  - 矩阵里 FR-30 只有正例、无 VL 负例；FR-31～33 尚未实现，缺口已由
-    矩阵显式暴露，不再是隐性债务。
+  - 矩阵里 FR-30 只有正例、无 VL 负例；FR-31～33 尚未实现，缺口已由矩阵显式暴露，不再是隐性债务。
   - `development-plan.md` 拆分与 `AGENTS.md` 瘦身仍未做。
 - **详情**：`.ai/sessions/SESSION-20261115-03.md`。
 
@@ -548,2862 +298,1023 @@ source_of_truth: true
 
 - **提交**：`8827fda`。
 - **修改内容**：
-  - `docs/development-plan.md`（447 行）拆成 `docs/plan/roadmap.md`
-    （阶段、任务组 A/B/C/D/E/F、执行顺序、通用执行规范、P9–P13 展望）
-    与 `docs/plan/risks.md`（RISK-01～09 登记、缓解措施、复审规则）；
-    原文件降为 `Deprecated` 索引页，保留章节对照表以不打断既有引用。
-  - `AGENTS.md` 606 → 484 行：原 §12 的十步流程与阶段一–五移入
-    `docs/process/ai-workflow.md` §2（新增 2.1 阶段零、2.2 阶段一–五），
-    §12 只留六阶段速查表与阅读纪律摘要；原 §5 的十四条通用质量要求
-    交给 `docs/c-coding-style.md`（§5 只留 6 条不可协商项）；原 §4.1
-    宏系统要求压成一段；§6.2 与 §6.4 压成要点，完整版并入
-    `docs/process/tdd-policy.md` §8（失败处理）与 §9（覆盖维度）。
-    **全部章节号保持不变**，`§5.1`/`§6.1`/`§6.5`/`§6.6`/`§9.1`/`§11.4`
-    这些引用锚点一字未动。
-  - 新增 `docs/adr/0007-agents-slimming.md`：记录「以章节编号不变为前提
-    瘦身」的决策、三个被否决的备选方案与复审触发条件。
-  - `tests/check_docs.py`：新增 `RISK-NN` 引用校验（定义来自
-    `plan/risks.md` 表格），自检 9→10 类。
-  - 活引用同步：`charter.md`、`design-object-files.md`、
-    `development-status.md`、`definition-of-done.md`、`task-card.md`、
-    `traceability.md`、`.ai/task-cards/README.md` 中的计划路径改指
-    `plan/roadmap.md`；历史记录（log 旧条目、`superpowers/plans`）不改写。
-- **修改范围**：`AGENTS.md`、`docs/plan/`（新增 2 份）、
-  `docs/development-plan.md`、`docs/adr/0007`（新增）、`docs/process/`
-  （ai-workflow 重写、tdd-policy 追加两节）、上述 7 份文档的引用行、
-  `tests/check_docs.py`、`test-cases.md` 未变。代码零改动。
-- **新增测试**：`check_docs` 自检新增「引用未定义的 RISK」一类；
-  其余无变化（CTest 用例数仍 215）。
-- **执行命令/结果**：`check_docs --selftest` → 43 docs / 42 ids /
-  65 links / 212 id refs / 52 requirements traced / 7 ADRs /
-  20 indexed，自检 10/10；`doc_version --check`、`gen_test_docs --check`
-  通过。纯文档改动，按 §6.1 不重跑构建。
-- **遗留问题**：无新增。`plan/roadmap.md` §4 的 B2.5/B3 顺序与
-  `development-status.md` 的下一步一致，两者需在批次完成后同步。
+  - `docs/development-plan.md`（447 行）拆成 `docs/plan/roadmap.md`（阶段、任务组 A/B/C/D/E/F、执行顺序、通用执行规范、P9–P13 展望）与 `docs/plan/risks.md`（RISK-01～09 登记、缓解措施、复审规则）；原文件降为 `Deprecated` 索引页，保留章节对照表以不打断既有引用。
+  - `AGENTS.md` 606 → 484 行：原 §12 的十步流程与阶段一–五移入 `docs/process/ai-workflow.md` §2（新增 2.1 阶段零、2.2 阶段一–五），§12 只留六阶段速查表与阅读纪律摘要；原 §5 的十四条通用质量要求交给 `docs/c-coding-style.md`（§5 只留 6 条不可协商项）；原 §4.1 宏系统要求压成一段；§6.2 与 §6.4 压成要点，完整版并入 `docs/process/tdd-policy.md` §8（失败处理）与 §9（覆盖维度）。**全部章节号保持不变**，`§5.1`/`§6.1`/`§6.5`/`§6.6`/`§9.1`/`§11.4` 这些引用锚点一字未动。
+  - 新增 `docs/adr/0007-agents-slimming.md`：记录「以章节编号不变为前提瘦身」的决策、三个被否决的备选方案与复审触发条件。
+  - `tests/check_docs.py`：新增 `RISK-NN` 引用校验（定义来自 `plan/risks.md` 表格），自检 9→10 类。
+  - 活引用同步：`charter.md`、`design-object-files.md`、`development-status.md`、`definition-of-done.md`、`task-card.md`、`traceability.md`、`.ai/task-cards/README.md` 中的计划路径改指 `plan/roadmap.md`；历史记录（log 旧条目、`superpowers/plans`）不改写。
+- **修改范围**：`AGENTS.md`、`docs/plan/`（新增 2 份）、`docs/development-plan.md`、`docs/adr/0007`（新增）、`docs/process/`（ai-workflow 重写、tdd-policy 追加两节）、上述 7 份文档的引用行、`tests/check_docs.py`、`test-cases.md` 未变。代码零改动。
+- **新增测试**：`check_docs` 自检新增「引用未定义的 RISK」一类；其余无变化（CTest 用例数仍 215）。
+- **执行命令/结果**：`check_docs --selftest` → 43 docs / 42 ids / 65 links / 212 id refs / 52 requirements traced / 7 ADRs / 20 indexed，自检 10/10；`doc_version --check`、`gen_test_docs --check` 通过。纯文档改动，按 §6.1 不重跑构建。
+- **遗留问题**：无新增。`plan/roadmap.md` §4 的 B2.5/B3 顺序与 `development-status.md` 的下一步一致，两者需在批次完成后同步。
 - **详情**：`.ai/sessions/SESSION-20261115-04.md`。
 
 ### 2026-11-15 P8-B3：AVX-512VL 门控
 
 - **提交**：`48b467f`。
 - **修改内容**：
-  - 门控规则落地：`enc_insn_db` 在逐形式 `cpu_allows` 之后新增一条
-    检查——EVEX 形式（`kind == 6`）的有效向量长度小于 512 位时再要求
-    `CPU_FEAT_AVX512VL`。`emit_insn_form` 里原有的 LL 推导抽成
-    `form_ll()` 供发射与门控共用，避免两处推导漂移（RISK-01 的
-    「两处独立推导」类入口）。
-  - 数据层新增 `LIG` 标记：`InsnForm.lig` + 生成器 EVEX flag `LIG`
-    （与 `L0/L1/L2` 互斥、只允许 EVEX 行）。10 行标量 EVEX
-    （vaddss/vaddsd/vsubss/vsubsd/vmulss/vmulsd/vdivss/vdivsd/
-    vsqrtss/vsqrtsd）由 `.L0.` 改为 `.LIG.`——按 Intel SDM 的 CPUID
-    表，标量 EVEX 只属 AVX512F，不需要 VL；若不豁免会误拒
-    `cpu avx512f` + `vaddss xmm1{rz-sae}, xmm2, xmm3` 这类合法输入。
-  - 计划校正：`roadmap.md` 的 B3 原写「为已实现的 512 位指令补
-    xmm/ymm 形式」，实测 B1/B2 用的 `vzx` 类型词本就能匹配
-    xmm/ymm/zmm（LL 由宽度决定），数据侧无需新增行，B3 实际只剩门控。
-  - 用例校正：86 个既有正向用例的 `cpu` 由 `avx512f/dq/bw/cd` 改为
-    `avx512vl`/`skylake-avx512`。原写法描述的是现实中不存在的
-    「有 DQ/BW 但无 VL」处理器；字节未变。其中
-    `vfpclassps k3, [rax+32]` 是 k 目的 + 纯内存源（无向量寄存器），
-    宽度由内存宽度推出 LL=0，同样需要 VL。
-- **修改范围**：`src/lang_asm.c`（`form_ll` 抽取 + 门控）、
-  `tools/insns.dat`（10 行改 `LIG`、头部 EVEX flag 说明）、
-  `tools/gen_insn_tables.py`（`LIG` 解析与 `.lig` 发射）、
-  `src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
-  `docs/syntax-v0.1.md`（§9.3 新增 VL 规则与两个例外、§9.7 移除缺口）、
-  `docs/design-insn-tables.md`（新增本批实施记录）、
-  `docs/guide-add-instruction.md`（`LIG` 与新增陷阱第 10 条）、
-  `docs/testing.md`（用例描述）、`docs/requirements.md`（FR-30）、
-  `docs/traceability.md`（FR-30 行与缺口表）、`docs/plan/roadmap.md`
-  （B3 标记完成）、`docs/plan/risks.md`（RISK-01 缓解措施）、
-  `docs/development-status.md`（整体重写）。
-- **新增测试**：15 个用例——VEX 回退（`cpu avx512f` 下无装饰符
-  `vaddps xmm1, xmm2, xmm3` 仍走 VEX）、512 位不需 VL、标量 `.LIG.`
-  豁免、5 条 VL 负例（vaddps/vpternlogd/vprold/vpermi2d 与
-  `avx512bw` 下的 vpaddb）、4 条正向字节、`avx512vl` 不含 BW 的负例、
-  未声明 cpu 时不受限。全部字节经本机 NASM 3.02 复核
-  （`62 f1 6d 09 fc cb`、`62 f2 6d 08 76 cb`、`62 f1 6e 89 58 cb`、
-  `62 f3 7d 08 66 58 02 ff`、`62 f1 6c 09 58 cb`、`62 f1 75 08 72 ca 01`
-  逐字节一致）。`test_lang_asm` 3670→3754 项检查。
-- **执行命令/结果**：`cmake --build build --config Debug|Release` +
-  `ctest --output-on-failure` → 均 215/215；编译零告警；
-  `check_docs.py --selftest` → 43 docs / 42 ids / 65 links /
-  216 id refs / 52 requirements traced / 7 ADRs / 20 indexed，自检
-  10/10；`gen_test_docs.py --check`、`doc_version.py --check` 通过。
-- **遗留问题**：B2.5（半宽目的/源转换、`vfpclass` 广播、打包形式
-  SAE/嵌入式舍入）仍未做，仍是 P8 的主要剩余工作量；C3 gather/scatter、
-  D1–D5 未启动。`avx512vl` 目前只由代码门控要求，尚无数据行的
-  `feat` 字段使用它（属预期，行级 feat 表达不了宽度区分）。
+  - 门控规则落地：`enc_insn_db` 在逐形式 `cpu_allows` 之后新增一条检查——EVEX 形式（`kind == 6`）的有效向量长度小于 512 位时再要求 `CPU_FEAT_AVX512VL`。`emit_insn_form` 里原有的 LL 推导抽成 `form_ll()` 供发射与门控共用，避免两处推导漂移（RISK-01 的「两处独立推导」类入口）。
+  - 数据层新增 `LIG` 标记：`InsnForm.lig` + 生成器 EVEX flag `LIG`（与 `L0/L1/L2` 互斥、只允许 EVEX 行）。10 行标量 EVEX（vaddss/vaddsd/vsubss/vsubsd/vmulss/vmulsd/vdivss/vdivsd/ vsqrtss/vsqrtsd）由 `.L0.` 改为 `.LIG.`——按 Intel SDM 的 CPUID 表，标量 EVEX 只属 AVX512F，不需要 VL；若不豁免会误拒 `cpu avx512f` + `vaddss xmm1{rz-sae}, xmm2, xmm3` 这类合法输入。
+  - 计划校正：`roadmap.md` 的 B3 原写「为已实现的 512 位指令补 xmm/ymm 形式」，实测 B1/B2 用的 `vzx` 类型词本就能匹配 xmm/ymm/zmm（LL 由宽度决定），数据侧无需新增行，B3 实际只剩门控。
+  - 用例校正：86 个既有正向用例的 `cpu` 由 `avx512f/dq/bw/cd` 改为 `avx512vl`/`skylake-avx512`。原写法描述的是现实中不存在的「有 DQ/BW 但无 VL」处理器；字节未变。其中 `vfpclassps k3, [rax+32]` 是 k 目的 + 纯内存源（无向量寄存器），宽度由内存宽度推出 LL=0，同样需要 VL。
+- **修改范围**：`src/lang_asm.c`（`form_ll` 抽取 + 门控）、`tools/insns.dat`（10 行改 `LIG`、头部 EVEX flag 说明）、`tools/gen_insn_tables.py`（`LIG` 解析与 `.lig` 发射）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.3 新增 VL 规则与两个例外、§9.7 移除缺口）、`docs/design-insn-tables.md`（新增本批实施记录）、`docs/guide-add-instruction.md`（`LIG` 与新增陷阱第 10 条）、`docs/testing.md`（用例描述）、`docs/requirements.md`（FR-30）、`docs/traceability.md`（FR-30 行与缺口表）、`docs/plan/roadmap.md`（B3 标记完成）、`docs/plan/risks.md`（RISK-01 缓解措施）、`docs/development-status.md`（整体重写）。
+- **新增测试**：15 个用例——VEX 回退（`cpu avx512f` 下无装饰符 `vaddps xmm1, xmm2, xmm3` 仍走 VEX）、512 位不需 VL、标量 `.LIG.` 豁免、5 条 VL 负例（vaddps/vpternlogd/vprold/vpermi2d 与 `avx512bw` 下的 vpaddb）、4 条正向字节、`avx512vl` 不含 BW 的负例、未声明 cpu 时不受限。全部字节经本机 NASM 3.02 复核（`62 f1 6d 09 fc cb`、`62 f2 6d 08 76 cb`、`62 f1 6e 89 58 cb`、`62 f3 7d 08 66 58 02 ff`、`62 f1 6c 09 58 cb`、`62 f1 75 08 72 ca 01` 逐字节一致）。`test_lang_asm` 3670→3754 项检查。
+- **执行命令/结果**：`cmake --build build --config Debug|Release` + `ctest --output-on-failure` → 均 215/215；编译零告警；`check_docs.py --selftest` → 43 docs / 42 ids / 65 links / 216 id refs / 52 requirements traced / 7 ADRs / 20 indexed，自检 10/10；`gen_test_docs.py --check`、`doc_version.py --check` 通过。
+- **遗留问题**：B2.5（半宽目的/源转换、`vfpclass` 广播、打包形式 SAE/嵌入式舍入）仍未做，仍是 P8 的主要剩余工作量；C3 gather/scatter、D1–D5 未启动。`avx512vl` 目前只由代码门控要求，尚无数据行的 `feat` 字段使用它（属预期，行级 feat 表达不了宽度区分）。
 - **详情**：`.ai/sessions/SESSION-20261115-05.md`。
 
 ### 2026-11-15 P8-B2.5（上）：半宽收窄转换与广播数量匹配
 
 - **提交**：`3e628f6`。
 - **修改内容**：
-  - 形式模型：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，
-    把 `{1toN}` 的 N 变成**匹配条件**。起因是收窄转换与 `vfpclass` 的
-    同一目的宽度跨两个 LL，`xmm,m64bcst` 的 L0/L1 两行操作数签名完全
-    相同，而行序匹配取首个类型匹配者、命中即 emit 不回溯，靠后那行
-    永远不可达。LL 仍由每行显式声明。
+  - 形式模型：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，把 `{1toN}` 的 N 变成**匹配条件**。起因是收窄转换与 `vfpclass` 的同一目的宽度跨两个 LL，`xmm,m64bcst` 的 L0/L1 两行操作数签名完全相同，而行序匹配取首个类型匹配者、命中即 emit 不回溯，靠后那行永远不可达。LL 仍由每行显式声明。
   - 先试过「LL 由广播数推导」的替代方案并放弃：`vcvtpd2ps xmm1,
     [rax]{1to8}` 会被推出 L2，而 L2 的目的必须是 ymm，属误接受。
-  - 生成器校验：`BC<N>` 参与操作数签名（同签名 BC2/BC4 不再被判重复）；
-    同一助记符下禁止 `BC<N>` 行与未约束广播行共存（后者遮挡前者）；
-    `BC<N>` 只允许 EVEX、每形式至多一个。
+  - 生成器校验：`BC<N>` 参与操作数签名（同签名 BC2/BC4 不再被判重复）；同一助记符下禁止 `BC<N>` 行与未约束广播行共存（后者遮挡前者）；`BC<N>` 只允许 EVEX、每形式至多一个。
   - 诊断：`bcst_mismatch` 分支报 `invalid broadcast count '{1toN}' for
     '<mn>'`，优先于「操作数类型不符」的通用报错（后者会说「必须是
     xmm 或内存」，而它确实是内存，误导性强）。
-  - 数据：收窄族 5 个助记符补 25 行——`vcvttpd2udq`/`vcvtpd2udq`
-    （`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、
-    pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66），各 L2/L1/L0 三行 +
-    内存 + 三档广播；`vcvtpd2ps` 原缺 L1。
-  - 顺带修正既有缺陷：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄
-    行原写 `xmm,mvx`（L1），把**无宽度前缀**的内存源默认成 256 位，
-    NASM 给 128 位（`c5 f9 5a 48 20` vs 原 `c5 fd 5a 48 20`）——静默
-    错误字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后。
-- **修改范围**：`tools/insns.dat`（25 行新增 + 6 行 VEX 收窄行改写 +
-  头部 `BC<N>` 说明）、`tools/gen_insn_tables.py`（BC 解析、签名参与、
-  遮挡校验）、`src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`
-  （匹配期广播过滤 + 诊断）、`tests/unit/test_lang_asm.c`、
-  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
-  `docs/guide-add-instruction.md`、`docs/testing.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`。
-- **新增测试**：24 例——三宽度各形态（ymm/zmm、xmm/ymm、xmm/xmm）、
-  `{k}`/`{z}` 组合、disp8 压缩（`[rax+64]`→`48 04`、`[rax+32]`→`48 02`、
-  `[rax+64]`→`48 01`）、三档广播（`{1to2}`/`{1to4}`/`{1to8}`）、
-  2 条广播数量反例、VL 门控反例、VEX 回退与 128 位内存默认、zmm 目的
-  反例。字节全部经 NASM 3.02 逐条核对（36 条比对 0 差异）。
-  `test_lang_asm` 3754 → 3798 项检查。
-- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
-  编译零告警；`check_insn_tables.py` 表头一致；`check_docs --selftest`、
-  `doc_version --check`、`gen_test_docs --check` 通过。
-- **遗留问题**：FR-31 转「部分」——DQ 收窄族（`vcvttps2qq`/`vcvtps2qq`/
-  `vcvttps2uqq`/`vcvtps2uqq`/`vcvtqq2ps`/`vcvtuqq2ps`）、宽/窄源转换
-  （`vcvtudq2pd` 等）、`vfpclass` 广播（BC4/BC8/BC16）未做；打包形式的
-  SAE/嵌入式舍入仍不支持（`rc` 仅允许标量 L0）。
+  - 数据：收窄族 5 个助记符补 25 行——`vcvttpd2udq`/`vcvtpd2udq`（`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66），各 L2/L1/L0 三行 + 内存 + 三档广播；`vcvtpd2ps` 原缺 L1。
+  - 顺带修正既有缺陷：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄行原写 `xmm,mvx`（L1），把**无宽度前缀**的内存源默认成 256 位，NASM 给 128 位（`c5 f9 5a 48 20` vs 原 `c5 fd 5a 48 20`）——静默错误字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后。
+- **修改范围**：`tools/insns.dat`（25 行新增 + 6 行 VEX 收窄行改写 + 头部 `BC<N>` 说明）、`tools/gen_insn_tables.py`（BC 解析、签名参与、遮挡校验）、`src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`（匹配期广播过滤 + 诊断）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、`docs/testing.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/development-status.md`。
+- **新增测试**：24 例——三宽度各形态（ymm/zmm、xmm/ymm、xmm/xmm）、`{k}`/`{z}` 组合、disp8 压缩（`[rax+64]`→`48 04`、`[rax+32]`→`48 02`、`[rax+64]`→`48 01`）、三档广播（`{1to2}`/`{1to4}`/`{1to8}`）、2 条广播数量反例、VL 门控反例、VEX 回退与 128 位内存默认、zmm 目的反例。字节全部经 NASM 3.02 逐条核对（36 条比对 0 差异）。`test_lang_asm` 3754 → 3798 项检查。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，编译零告警；`check_insn_tables.py` 表头一致；`check_docs --selftest`、`doc_version --check`、`gen_test_docs --check` 通过。
+- **遗留问题**：FR-31 转「部分」——DQ 收窄族（`vcvttps2qq`/`vcvtps2qq`/ `vcvttps2uqq`/`vcvtps2uqq`/`vcvtqq2ps`/`vcvtuqq2ps`）、宽/窄源转换（`vcvtudq2pd` 等）、`vfpclass` 广播（BC4/BC8/BC16）未做；打包形式的 SAE/嵌入式舍入仍不支持（`rc` 仅允许标量 L0）。
 - **详情**：`.ai/sessions/SESSION-20261115-06.md`。
 
 ### 2026-11-15 P8-B2.5（下）：DQ 族转换与 vfpclass 广播
 
 - **提交**：`5c3ca22`。
 - **修改内容**：
-  - 数据：新增 7 个助记符 / 54 个形式（助记符 855→862，形式
-    1493→1547），全部为 AVX-512 EVEX 行。
-  - 收窄族（512/256 → 半宽目的）：`vcvtqq2ps`（`W`+`NP`，`0F:5B`）、
-    `vcvtuqq2ps`（`W`+`F2`，`0F:7A`），各 3 行寄存器/内存 + 3 行广播
-    （BC8/BC4/BC2），元组 T64/T32/T16 与 T8。
-  - 宽化族（半宽源 → 512/256 目的）：`vcvttps2qq`（`66`，`0F:7A`）、
-    `vcvtps2qq`（`66`，`0F:7B`）、`vcvttps2uqq`（`66`，`0F:78`）、
-    `vcvtps2uqq`（`66`，`0F:79`）四个 DQ 助记符，各 3 行 + 3 行广播
-    （BC2/BC4/BC8）；`vcvtudq2pd`（`F3`，`0F:7A`）与 `vcvtdq2pd`
-    （`F3`，`0F:E6`）属 AVX512F，补 EVEX 三宽度行 + 广播行（原先只有
-    VEX 形式）。
-  - `vfpclassps`/`vfpclasspd` 补广播行：BC4/BC8/BC16 与 BC2/BC4/BC8，
-    元组 T4/T8（普通内存行是 T1，`disp8×N` 压缩比例不同，不能用同一
-    行覆盖）。
-  - 编码器：派生广播数量校验加条件——半宽转换的广播数量是
-    「源宽度 ÷ 元素字节数」，不是 `16 << LL`，因此 `rm->bcst &&
+  - 数据：新增 7 个助记符 / 54 个形式（助记符 855→862，形式 1493→1547），全部为 AVX-512 EVEX 行。
+  - 收窄族（512/256 → 半宽目的）：`vcvtqq2ps`（`W`+`NP`，`0F:5B`）、`vcvtuqq2ps`（`W`+`F2`，`0F:7A`），各 3 行寄存器/内存 + 3 行广播（BC8/BC4/BC2），元组 T64/T32/T16 与 T8。
+  - 宽化族（半宽源 → 512/256 目的）：`vcvttps2qq`（`66`，`0F:7A`）、`vcvtps2qq`（`66`，`0F:7B`）、`vcvttps2uqq`（`66`，`0F:78`）、`vcvtps2uqq`（`66`，`0F:79`）四个 DQ 助记符，各 3 行 + 3 行广播（BC2/BC4/BC8）；`vcvtudq2pd`（`F3`，`0F:7A`）与 `vcvtdq2pd`（`F3`，`0F:E6`）属 AVX512F，补 EVEX 三宽度行 + 广播行（原先只有 VEX 形式）。
+  - `vfpclassps`/`vfpclasspd` 补广播行：BC4/BC8/BC16 与 BC2/BC4/BC8，元组 T4/T8（普通内存行是 T1，`disp8×N` 压缩比例不同，不能用同一行覆盖）。
+  - 编码器：派生广播数量校验加条件——半宽转换的广播数量是「源宽度 ÷ 元素字节数」，不是 `16 << LL`，因此 `rm->bcst &&
     !f->bcst` 时才做推导校验，`BC<N>` 行由数据行在匹配期确定数量。
     这是本批唯一一处代码改动（`src/lang_asm.c` +6/-2）。
-  - 方法：本批几乎纯数据 + 逐字节对拍。`temp/b25/cmp.py` 对每条例
-    同时跑 NASM 3.02 与 `tatum --frontend=lang` 比对字节，累计 76 例
-    0 差异（本批新增 40 例）。
-  - 注意：宽化族的元组类型按**源**宽度取 T8/T16/T32（源 8/16/32 字节），
-    不是按目的宽度，写错会让 `disp8×N` 压缩比例整体偏 4 倍，字节仍能
-    产出但寻址位移错——对拍是唯一可靠发现手段。
-- **修改范围**：`tools/insns.dat`（54 行 + 1 空行）、
-  `src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`（派生校验
-  条件）、`tests/unit/test_lang_asm.c`（+32 例）、
-  `docs/requirements.md`（FR-31 → 已实现）、`docs/traceability.md`、
-  `docs/syntax-v0.1.md`（§9.7 缺口收缩）、`docs/testing.md`、
-  `docs/plan/roadmap.md`（B2.5 标完成）、
-  `docs/design-insn-tables.md`、`docs/development-status.md`。
-- **新增测试**：32 例——收窄族三宽度（`zmm`/`ymm`/`xmm` 目的）、
-  宽化族三宽度、`{k}{z}` 组合、三档广播（`{1to2}`/`{1to4}`/`{1to8}`）、
-  广播数量反例、VL 门控反例（`cpu avx512dq` 下 128/256 位被拒）、
-  `vfpclassps`/`vfpclasspd` 广播行与普通内存行并存的可达性验证。
-  `test_lang_asm` 3798 → 3862 项检查。
-- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
-  编译零告警；`check_insn_tables.py` 表头一致、9 条非法行被拒；
-  `check_docs --selftest`（43 文档 / 52 需求追踪）、`doc_version --check`、
-  `gen_test_docs --check`（215 用例说明齐全）通过。
-- **遗留问题**：FR-31 已收口，P8 的 AVX-512 转换族不再有缺口。剩余
-  未覆盖：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量 `vrangess/sd`、打包
-  形式的 SAE/嵌入式舍入、gather/scatter（C3，RISK-04）、FMA（D1）。
+  - 方法：本批几乎纯数据 + 逐字节对拍。`temp/b25/cmp.py` 对每条例同时跑 NASM 3.02 与 `tatum --frontend=lang` 比对字节，累计 76 例 0 差异（本批新增 40 例）。
+  - 注意：宽化族的元组类型按**源**宽度取 T8/T16/T32（源 8/16/32 字节），不是按目的宽度，写错会让 `disp8×N` 压缩比例整体偏 4 倍，字节仍能产出但寻址位移错——对拍是唯一可靠发现手段。
+- **修改范围**：`tools/insns.dat`（54 行 + 1 空行）、`src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`（派生校验条件）、`tests/unit/test_lang_asm.c`（+32 例）、`docs/requirements.md`（FR-31 → 已实现）、`docs/traceability.md`、`docs/syntax-v0.1.md`（§9.7 缺口收缩）、`docs/testing.md`、`docs/plan/roadmap.md`（B2.5 标完成）、`docs/design-insn-tables.md`、`docs/development-status.md`。
+- **新增测试**：32 例——收窄族三宽度（`zmm`/`ymm`/`xmm` 目的）、宽化族三宽度、`{k}{z}` 组合、三档广播（`{1to2}`/`{1to4}`/`{1to8}`）、广播数量反例、VL 门控反例（`cpu avx512dq` 下 128/256 位被拒）、`vfpclassps`/`vfpclasspd` 广播行与普通内存行并存的可达性验证。`test_lang_asm` 3798 → 3862 项检查。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，编译零告警；`check_insn_tables.py` 表头一致、9 条非法行被拒；`check_docs --selftest`（43 文档 / 52 需求追踪）、`doc_version --check`、`gen_test_docs --check`（215 用例说明齐全）通过。
+- **遗留问题**：FR-31 已收口，P8 的 AVX-512 转换族不再有缺口。剩余未覆盖：`vpmovsx`/`vpmovzx` 的 EVEX 形式、标量 `vrangess/sd`、打包形式的 SAE/嵌入式舍入、gather/scatter（C3，RISK-04）、FMA（D1）。
 - **详情**：`.ai/sessions/SESSION-20261115-07.md`。
 
 ### 2026-11-15 P8-C3：gather / scatter（VSIB）
 
 - **提交**：`6e68bc8`。
 - **修改内容**：
-  - 设计先行：按 RISK-04 要求先写 `design-insn-tables.md` §4.1，位布局
-    全部用 NASM 3.02 实测反推（`[rax+xmm6/14/22/30]` 四组对照），实测
-    纠正两处旧认知——索引 bit4 落在 `EVEX.V'`（P2 bit3，不是 P1 bit2）、
-    disp8×N 的 N 是**数据元素**字节数（不是索引元素宽度）。
-  - 数据：16 个助记符 / 48 行——`vgather{dps,dpd,qps,qpd}`、
-    `vpgather{dd,dq,qd,qq}`、`vscatter{dps,dpd,qps,qpd}`、
-    `vpscatter{dd,dq,qd,qq}`，各三行（LL 随变址宽度），全部
-    `66.0F38`、AVX512F。助记符 862→878、形式 1547→1595。
-  - 模型：`Operand.vsib`；`parse_mem` 用 `slice_index_reg` 接受向量变址
-    （向量寄存器只能作 index，不受"64 位"与"rsp/r12"两条 GPR 约束）；
-    新类型词 `vsibx/vsiby/vsibz` + `InsnOpDesc.idx_w`（`flags` 拓宽为
-    `unsigned short` 以容纳 `F_VSIB`）；新增诊断类别 `E_VSIB`。
-  - 编码：`emit_evex_modrm` 在 VSIB 时把索引 bit4 写入 `EVEX.V'` 并要求
-    `vvvv` 未使用；`EVEX.P1` bit2 回归恒 1 的固定位语义（删掉误用的
-    `x4` 参数）；VSIB 内存跳过宽度前缀校验（NASM 接受但忽略）；`{z}`
-    对 VSIB 形式一律拒绝。
-  - scatter 不需要结构性改造：`/s` 存储形式早已支持"reg = 最后一个非
-    立即数操作数、rm = 第一操作数"，原计划的 C3a/C3b 拆分成空。
-  - 顺带修掉 4 个被 VSIB 变成可达路径的既有缺陷（BUG-004～007）：
-    `regs.dat` 缺 xmm16-31/ymm16-31；`match_gpr_desc` 不拒 VSIB 内存
-    （`mov rax,[ymm0]` 静默编成 `[xmm0+disp32]`）；VEX/SSE 不校验 rm
-    向量寄存器号；高位寄存器没有 EVEX 回退（`vaddps xmm16,...` 硬报错，
-    NASM 编 EVEX）。
-- **修改范围**：`tools/regs.dat`、`tools/insns.dat`、
-  `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`（生成）、
-  `src/lang_cpu_tables.h`、`src/lang_insn_tables.h`、`src/lang_asm.c`、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
-  `docs/testing.md`、`docs/requirements.md`、`docs/traceability.md`、
-  `docs/plan/roadmap.md`、`docs/plan/risks.md`、
-  `docs/development-status.md`、`.ai/bug-log.md`。
-- **新增测试**：52 例（41 正例 + 11 反例）。正例覆盖三宽度基本形态、
-  无基址 `[xmm2]`、disp8×N（`dps` N=4 与 `dpd` N=8 对照）、scale、
-  4 号变址、rsp 基址、16..31 号寄存器、高位寄存器 EVEX 回退；反例覆盖
-  VL 门控、`{z}`、GPR 变址、缺变址、变址宽度不符、源宽度不符、VSIB
-  漏到 GPR 路径、无 EVEX 形式的助记符。`test_lang_asm` 3862 → 3966。
-- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
-  编译零告警；NASM 3.02 逐字节对拍 73 例全一致（含 1 例双方都拒绝），
-  B2.5 批次 76 例回归 0 差异；`check_insn_tables.py` 表头一致；
-  `check_docs --selftest`、`doc_version --check`、`gen_test_docs --check`
-  通过。
-- **遗留问题**：掩码 `{k}` 可省略（与 NASM 字节一致，SDM 视为非法）；
-  只有 VEX 形式的助记符（如 `vmovaps`）用 16..31 号寄存器时报
-  `requires an EVEX form`，补数据属 B 系列；P8 只剩 B4 ER/PF（可选）。
+  - 设计先行：按 RISK-04 要求先写 `design-insn-tables.md` §4.1，位布局全部用 NASM 3.02 实测反推（`[rax+xmm6/14/22/30]` 四组对照），实测纠正两处旧认知——索引 bit4 落在 `EVEX.V'`（P2 bit3，不是 P1 bit2）、disp8×N 的 N 是**数据元素**字节数（不是索引元素宽度）。
+  - 数据：16 个助记符 / 48 行——`vgather{dps,dpd,qps,qpd}`、`vpgather{dd,dq,qd,qq}`、`vscatter{dps,dpd,qps,qpd}`、`vpscatter{dd,dq,qd,qq}`，各三行（LL 随变址宽度），全部 `66.0F38`、AVX512F。助记符 862→878、形式 1547→1595。
+  - 模型：`Operand.vsib`；`parse_mem` 用 `slice_index_reg` 接受向量变址（向量寄存器只能作 index，不受"64 位"与"rsp/r12"两条 GPR 约束）；新类型词 `vsibx/vsiby/vsibz` + `InsnOpDesc.idx_w`（`flags` 拓宽为 `unsigned short` 以容纳 `F_VSIB`）；新增诊断类别 `E_VSIB`。
+  - 编码：`emit_evex_modrm` 在 VSIB 时把索引 bit4 写入 `EVEX.V'` 并要求 `vvvv` 未使用；`EVEX.P1` bit2 回归恒 1 的固定位语义（删掉误用的 `x4` 参数）；VSIB 内存跳过宽度前缀校验（NASM 接受但忽略）；`{z}` 对 VSIB 形式一律拒绝。
+  - scatter 不需要结构性改造：`/s` 存储形式早已支持"reg = 最后一个非立即数操作数、rm = 第一操作数"，原计划的 C3a/C3b 拆分成空。
+  - 顺带修掉 4 个被 VSIB 变成可达路径的既有缺陷（BUG-004～007）：`regs.dat` 缺 xmm16-31/ymm16-31；`match_gpr_desc` 不拒 VSIB 内存（`mov rax,[ymm0]` 静默编成 `[xmm0+disp32]`）；VEX/SSE 不校验 rm 向量寄存器号；高位寄存器没有 EVEX 回退（`vaddps xmm16,...` 硬报错，NASM 编 EVEX）。
+- **修改范围**：`tools/regs.dat`、`tools/insns.dat`、`tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`（生成）、`src/lang_cpu_tables.h`、`src/lang_insn_tables.h`、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、`docs/testing.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/plan/risks.md`、`docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：52 例（41 正例 + 11 反例）。正例覆盖三宽度基本形态、无基址 `[xmm2]`、disp8×N（`dps` N=4 与 `dpd` N=8 对照）、scale、4 号变址、rsp 基址、16..31 号寄存器、高位寄存器 EVEX 回退；反例覆盖 VL 门控、`{z}`、GPR 变址、缺变址、变址宽度不符、源宽度不符、VSIB 漏到 GPR 路径、无 EVEX 形式的助记符。`test_lang_asm` 3862 → 3966。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，编译零告警；NASM 3.02 逐字节对拍 73 例全一致（含 1 例双方都拒绝），B2.5 批次 76 例回归 0 差异；`check_insn_tables.py` 表头一致；`check_docs --selftest`、`doc_version --check`、`gen_test_docs --check` 通过。
+- **遗留问题**：掩码 `{k}` 可省略（与 NASM 字节一致，SDM 视为非法）；只有 VEX 形式的助记符（如 `vmovaps`）用 16..31 号寄存器时报 `requires an EVEX form`，补数据属 B 系列；P8 只剩 B4 ER/PF（可选）。
 - **详情**：`.ai/sessions/SESSION-20261115-08.md`。
 
 ### 2026-11-15 P8-B4：嵌入式舍入/SAE 权限、AVX512ER/PF、标量 rang
 
 - **提交**：`1625a79`。
 - **修改内容**：
-  - 先把 NASM 3.02 的权限矩阵测出来再动代码：`ER`（只收
-    `{rn,rd,ru,rz}-sae`）与 `SAE`（只收裸 `{sae}`）**是两种权限**，
-    不能互推。`vaddps/vsubps/vmulps/vdivps/vsqrtps/vscalefps/
+  - 先把 NASM 3.02 的权限矩阵测出来再动代码：`ER`（只收 `{rn,rd,ru,rz}-sae`）与 `SAE`（只收裸 `{sae}`）**是两种权限**，不能互推。`vaddps/vsubps/vmulps/vdivps/vsqrtps/vscalefps/
     vcvtps2dq/vcvtpd2dq/vcvtpd2ps/vcvtqq2ps/vcvtps2qq` 属 ER；
     `vmaxps/vminps/vmaxpd/vminpd/vgetexpps/vgetexppd/vcvttps2dq/
     vcvttpd2dq/vcvtps2pd` 属 SAE；`vrangess/sd`、`vrcp14`、`vfpclass`、
     `vcmpps` 两者都不接受。
-  - 生成器：`EVEX_ROUND = {"ER","SAE"}` 进编码标志位（写在 pp 之前，
-    写到元组尾部会被判"未知标志"）；VEX 分支拒绝这两个标志；
-    `InsnForm` 增加 `er`/`sae` 字段。
-  - 校验（`emit_insn_form`）：`{rn,rd,ru,rz}-sae` 要求 `f->er`、裸
-    `{sae}` 要求 `f->sae`；打包形式只有 512 位可以编码舍入模式；
-    源必须是寄存器（EVEX.b 已被舍入占用，与广播互斥）；`.LIG.` 标量
-    不受 LL 限制。另加一轮装饰符位置校验：`rc` 只允许目的、`bcst`
-    只允许 `ModRM.rm`，越位报错（BUG-008）。
-  - 语法：新增 NASM 的尾部独立装饰符写法（`..., {rn-sae}`）。NASM
-    实测不接受把舍入挂在任何寄存器上（`{{rn-sae}} is not an expected
+  - 生成器：`EVEX_ROUND = {"ER","SAE"}` 进编码标志位（写在 pp 之前，写到元组尾部会被判"未知标志"）；VEX 分支拒绝这两个标志；`InsnForm` 增加 `er`/`sae` 字段。
+  - 校验（`emit_insn_form`）：`{rn,rd,ru,rz}-sae` 要求 `f->er`、裸 `{sae}` 要求 `f->sae`；打包形式只有 512 位可以编码舍入模式；源必须是寄存器（EVEX.b 已被舍入占用，与广播互斥）；`.LIG.` 标量不受 LL 限制。另加一轮装饰符位置校验：`rc` 只允许目的、`bcst` 只允许 `ModRM.rm`，越位报错（BUG-008）。
+  - 语法：新增 NASM 的尾部独立装饰符写法（`..., {rn-sae}`）。NASM 实测不接受把舍入挂在任何寄存器上（`{{rn-sae}} is not an expected
     decorator`），因此 `parse_operands` 用 `extract_tail_decorator`
-    把末位 `{...}` 切片摘出来、只允许舍入/SAE，再挂到目的操作数——
-    校验与编码路径与旧的"挂目的"写法完全同一条，两种写法等价。
-  - 数据 27 行：补齐 AVX512F 打包算术缺的 EVEX 行（`vdivps/pd`、
-    `vsqrtps/pd`、`vminps/pd`、`vmaxps/pd`、标量 `vminss/sd`、
-    `vmaxss/sd`）与广播行（`vsubps/pd`、`vmulpd`）；补
-    `vcvtps2dq`/`vcvttps2dq` 的 EVEX 行（含广播）；AVX512ER 10 行
-    （`vexp2ps/pd`、`vrcp28ps/pd`、`vrsqrt28ps/pd` + 4 个标量）；
-    AVX512PF 16 行（`/1` `/2` `/5` `/6` 操作码扩展、LL 恒 512、
-    `dps`→zmm / `dpd`→ymm / `qps`,`qpd`→zmm 变址）；`vrangess/sd`
-    2 行（带 imm8，漏写 imm8 时 NASM 能过、我们报
-    "expects 3 operands"）。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/00-index.md`、`docs/development-status.md`、`.ai/bug-log.md`。
-- **新增测试**：80 例。正例覆盖打包 512 的四种舍入模式、SAE-only 形式、
-  转换类（ER/SAE 各一）、补齐的 EVEX 广播行、`vranges` 带 imm8、
-  ER 族打包与标量、PF 族三种变址宽度与 disp8×N；反例覆盖权限错配
-  （ER 收裸 sae、SAE 收模式）、非 512 打包舍入、内存源、装饰符位置、
-  独立装饰符载荷（`{k1}`/`{1to4}`）、`cpu` 门控、PF 变址宽度与 `{z}`。
-  `test_lang_asm` 3966 → 4046。
-- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
-  编译零告警；NASM 3.02 逐字节对拍 **105 例 0 差异**（含 15 例双方都
-  拒绝）；C3 的 73 例、B2.5 的 76 例回归均 0 差异；
-  `check_insn_tables.py` 表头一致（906 助记符 / 1656 形式）。
-- **遗留问题**：只有 VEX 行的助记符（`vmovaps`/`vmovups`/`vandps` 等）
-  用 16..31 号寄存器仍报 `requires an EVEX form`；FMA 未实现且其舍入
-  权限体系与本批不同，做前须重新探测。P8 计划内任务至此全部完成。
+    把末位 `{...}` 切片摘出来、只允许舍入/SAE，再挂到目的操作数——校验与编码路径与旧的"挂目的"写法完全同一条，两种写法等价。
+  - 数据 27 行：补齐 AVX512F 打包算术缺的 EVEX 行（`vdivps/pd`、`vsqrtps/pd`、`vminps/pd`、`vmaxps/pd`、标量 `vminss/sd`、`vmaxss/sd`）与广播行（`vsubps/pd`、`vmulpd`）；补 `vcvtps2dq`/`vcvttps2dq` 的 EVEX 行（含广播）；AVX512ER 10 行（`vexp2ps/pd`、`vrcp28ps/pd`、`vrsqrt28ps/pd` + 4 个标量）；AVX512PF 16 行（`/1` `/2` `/5` `/6` 操作码扩展、LL 恒 512、`dps`→zmm / `dpd`→ymm / `qps`,`qpd`→zmm 变址）；`vrangess/sd` 2 行（带 imm8，漏写 imm8 时 NASM 能过、我们报 "expects 3 operands"）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/00-index.md`、`docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：80 例。正例覆盖打包 512 的四种舍入模式、SAE-only 形式、转换类（ER/SAE 各一）、补齐的 EVEX 广播行、`vranges` 带 imm8、ER 族打包与标量、PF 族三种变址宽度与 disp8×N；反例覆盖权限错配（ER 收裸 sae、SAE 收模式）、非 512 打包舍入、内存源、装饰符位置、独立装饰符载荷（`{k1}`/`{1to4}`）、`cpu` 门控、PF 变址宽度与 `{z}`。`test_lang_asm` 3966 → 4046。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，编译零告警；NASM 3.02 逐字节对拍 **105 例 0 差异**（含 15 例双方都拒绝）；C3 的 73 例、B2.5 的 76 例回归均 0 差异；`check_insn_tables.py` 表头一致（906 助记符 / 1656 形式）。
+- **遗留问题**：只有 VEX 行的助记符（`vmovaps`/`vmovups`/`vandps` 等）用 16..31 号寄存器仍报 `requires an EVEX form`；FMA 未实现且其舍入权限体系与本批不同，做前须重新探测。P8 计划内任务至此全部完成。
 - **详情**：`.ai/sessions/SESSION-20261115-09.md`。
 
 ### 2026-11-15 B5：数据移动与广播的 EVEX 形式（P8 后续）
 
 - **提交**：`149696e`。
 - **修改内容**：
-  - 先用 `temp/gs/vex_only.py` 把 164 个只有 VEX 数据行的助记符逐个问
-    NASM：把 512 位操作数模板喂进去，看首字节是否 `0x62`。结果分三类
-    ——EVEX 存在（补）、EVEX 不存在（`vaddsubps`/`vhadd*`/`vpsign*` 等，
-    保持 VEX-only）、EVEX 换了助记符（`vmovdqa`→`vmovdqa32`、
-    `vpand`→`vpandd/q`、`vmaskmov`→掩码传送，已单独登记，不补）。
-  - 数据 28 行：`vmovaps/apd/ups/upd` 载入（`0F:28`/`10`）与存储
-    （`29`/`11`，`/s`）；`vmovddup`（`W.F2.0F:12`）、`vmovsldup`、
-    `vmovshdup`；标量 `vmovss/sd` 的合并、载入、存储（`LIG`，不受 VL
-    门控）；`vmovd` 双向、`vmovq` 三种形态；`vmovntps/pd/dq` 存储；
-    `vbroadcastss`（`vzx`，三宽度）、`vbroadcastsd`（256/512 两行）。
-    形式 1656→1684，助记符仍 906。
+  - 先用 `temp/gs/vex_only.py` 把 164 个只有 VEX 数据行的助记符逐个问 NASM：把 512 位操作数模板喂进去，看首字节是否 `0x62`。结果分三类——EVEX 存在（补）、EVEX 不存在（`vaddsubps`/`vhadd*`/`vpsign*` 等，保持 VEX-only）、EVEX 换了助记符（`vmovdqa`→`vmovdqa32`、`vpand`→`vpandd/q`、`vmaskmov`→掩码传送，已单独登记，不补）。
+  - 数据 28 行：`vmovaps/apd/ups/upd` 载入（`0F:28`/`10`）与存储（`29`/`11`，`/s`）；`vmovddup`（`W.F2.0F:12`）、`vmovsldup`、`vmovshdup`；标量 `vmovss/sd` 的合并、载入、存储（`LIG`，不受 VL 门控）；`vmovd` 双向、`vmovq` 三种形态；`vmovntps/pd/dq` 存储；`vbroadcastss`（`vzx`，三宽度）、`vbroadcastsd`（256/512 两行）。形式 1656→1684，助记符仍 906。
   - 三条实测结论（都推翻了"照抄 VEX 行"的直觉）：
-    1. `vmovaps/ups/apd/upd` 的 EVEX 形式**没有广播**（NASM：
-       "broadcast not permitted on this operand"），不加 `m32bcst` 行。
-    2. `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，
-       数据行标 `NM`。
-    3. `vmovq xmm, xmm` 的 EVEX 是 **W1**（`62 e1 fe 08 7e c2`），VEX
-       版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。第一轮对拍只有这一例
-       差异，说明"同助记符同操作数形态"并不保证 W 位一致。
-  - 元组：标量/广播按元素压缩（`T4`/`T8`，实测 `[rax+4]`→`01`、
-    `[rax+64]`→`10`/`08`），全向量用 `TFV`。
-- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
-  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/00-index.md`、`docs/testing.md`、`docs/development-status.md`。
-- **新增测试**：64 项检查（26 正例 + 7 反例）。正例含 VEX 回退字节不变、
-  掩码与零合并、`[rax+64]` 的 disp8 压缩、`vmovq` 的 W1、高位寄存器、
-  广播的元素元组与 256 位最小宽度；反例含 vmovaps 广播、`vmovd` 掩码、
-  NT 存储掩码、内存目的 `{z}`、`broadcastsd` 的 128 位、VL 与 cpu 门控。
-  `test_lang_asm` 4046 → 4110。
-- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，
-  编译零告警；NASM 3.02 逐字节对拍 B5 **85 例 0 差异**（10 例双方都拒绝），
-  B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异；`check_insn_tables.py`
-  表头一致（906 助记符 / 1684 形式）。
-- **遗留问题**：打包整数、洗牌/解包、`vpmovsx/zx`、比较类、标量转换的
-  EVEX 形式仍缺（清单与方法见 `plan/roadmap.md` B5）；FMA（D1）未做。
+    1. `vmovaps/ups/apd/upd` 的 EVEX 形式**没有广播**（NASM："broadcast not permitted on this operand"），不加 `m32bcst` 行。
+    2. `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，数据行标 `NM`。
+    3. `vmovq xmm, xmm` 的 EVEX 是 **W1**（`62 e1 fe 08 7e c2`），VEX 版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。第一轮对拍只有这一例差异，说明"同助记符同操作数形态"并不保证 W 位一致。
+  - 元组：标量/广播按元素压缩（`T4`/`T8`，实测 `[rax+4]`→`01`、`[rax+64]`→`10`/`08`），全向量用 `TFV`。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/00-index.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：64 项检查（26 正例 + 7 反例）。正例含 VEX 回退字节不变、掩码与零合并、`[rax+64]` 的 disp8 压缩、`vmovq` 的 W1、高位寄存器、广播的元素元组与 256 位最小宽度；反例含 vmovaps 广播、`vmovd` 掩码、NT 存储掩码、内存目的 `{z}`、`broadcastsd` 的 128 位、VL 与 cpu 门控。`test_lang_asm` 4046 → 4110。
+- **执行命令/结果**：Debug/Release `cmake --build` + `ctest` 均 215/215，编译零告警；NASM 3.02 逐字节对拍 B5 **85 例 0 差异**（10 例双方都拒绝），B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异；`check_insn_tables.py` 表头一致（906 助记符 / 1684 形式）。
+- **遗留问题**：打包整数、洗牌/解包、`vpmovsx/zx`、比较类、标量转换的 EVEX 形式仍缺（清单与方法见 `plan/roadmap.md` B5）；FMA（D1）未做。
 - **详情**：`.ai/sessions/SESSION-20261115-10.md`。
 
 ### 2026-11-15 B5：打包整数的 EVEX 形式（P8 后续，第二片）
 
 - **提交**：`b3218a1`。
 - **修改内容**：
-  - 用 `temp/gs/probe_b5i.py` 对 16 个助记符逐个问 NASM「三宽度有没有
-    EVEX」并试广播，得广播矩阵三档：F 类 dword 广播（`vpabsd`、
-    `vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`）、W1 类 qword 广播
-    （`vpmuldq`、`vpmuludq`、`vpsubq`）、BW 类无广播（`vpabsb/w`、
-    `vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）。
-  - 数据 24 行：`vpabsb/w/d`（`0F38:1C/1D/1E`，BW）、`vpmaddwd`
-    （`0F:F5`）、`vpmullw/hw/huw`（`D5`/`E5`/`E4`）、`vpsadbw`（`F6`）、
-    `vpsubq`（`W.0F:FB`）、`vpmuldq/udq`（`0F38:28`/`0F:F4`）、
-    `vpmulld`（`0F38:40`）、`vpmaxsd/ud`（`0F38:3D`/`3F`）、
-    `vpminsd/ud`（`39`/`3B`），可广播的另加 `m32bcst`/`m64bcst` 行。
-    形式 1684→1708，助记符仍 906。
+  - 用 `temp/gs/probe_b5i.py` 对 16 个助记符逐个问 NASM「三宽度有没有 EVEX」并试广播，得广播矩阵三档：F 类 dword 广播（`vpabsd`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`）、W1 类 qword 广播（`vpmuldq`、`vpmuludq`、`vpsubq`）、BW 类无广播（`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）。
+  - 数据 24 行：`vpabsb/w/d`（`0F38:1C/1D/1E`，BW）、`vpmaddwd`（`0F:F5`）、`vpmullw/hw/huw`（`D5`/`E5`/`E4`）、`vpsadbw`（`F6`）、`vpsubq`（`W.0F:FB`）、`vpmuldq/udq`（`0F38:28`/`0F:F4`）、`vpmulld`（`0F38:40`）、`vpmaxsd/ud`（`0F38:3D`/`3F`）、`vpminsd/ud`（`39`/`3B`），可广播的另加 `m32bcst`/`m64bcst` 行。形式 1684→1708，助记符仍 906。
   - 三条实测结论：
-    1. `vpsadbw` 的 EVEX 形式**没有掩码**——SDM 指令列写作
-       `EVEX.512.66.0F.WIG F6 /r VPSADBW zmm1, zmm2, zmm3/m512`，
-       没有 `{k1}{z}`；数据行须标 `NM`。同族 `vpmullw`/`vpmaddwd`
-       却有掩码，按「同族一致」推断会编出硬件不认的 `EVEX.aaa≠0`。
-       这是本轮对拍唯一的差异（NASM 报 "mask not permitted on this
-       operand"），查 SDM 后确认 NASM 是对的。
+    1. `vpsadbw` 的 EVEX 形式**没有掩码**——SDM 指令列写作 `EVEX.512.66.0F.WIG F6 /r VPSADBW zmm1, zmm2, zmm3/m512`，没有 `{k1}{z}`；数据行须标 `NM`。同族 `vpmullw`/`vpmaddwd` 却有掩码，按「同族一致」推断会编出硬件不认的 `EVEX.aaa≠0`。这是本轮对拍唯一的差异（NASM 报 "mask not permitted on this operand"），查 SDM 后确认 NASM 是对的。
     2. BW 类无广播且**内存操作数必须整宽**：`vpmullw zmm1, zmm2,
        dword [rax+64]` 报 `operand size mismatch`，只剩 `m512` 与
        `m512bcst` 两种写法。
-    3. qword 广播走 **W1 + T8**（`[rax+64]{1to8}` → disp8 `08`），
-       dword 广播走 T4（`[rax+64]{1to16}` → `10`）。元组选错会让
-       disp8 压缩比例整体偏一档。
-- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
-  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/00-index.md`、`docs/testing.md`、`docs/development-status.md`。
-- **新增测试**：92 项检查（36 正例 + 10 反例）。正例含三宽度基本形态、
-  掩码与零合并、广播矩阵、`T4`/`T8` 的 disp8 压缩比例、高位寄存器、
-  整宽内存操作数、VEX 回退字节；反例含 `vpsadbw` 掩码两种写法、
-  参数个数、元素宽度错配、无广播形式写广播、整宽内存写窄宽度、
-  BW/F 与 AVX2 的 cpu 门控。`test_lang_asm` 4110 → 4202。
-- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
-  告警；NASM 3.02 逐字节对拍 **71 例 0 差异**（含 12 例双方都拒绝）；
-  B5 传送 85 例、B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异。
-- **遗留问题**：洗牌/解包、`vpmovsx/zx`、比较类、标量转换的 EVEX 形式
-  仍缺（清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
+    3. qword 广播走 **W1 + T8**（`[rax+64]{1to8}` → disp8 `08`），dword 广播走 T4（`[rax+64]{1to16}` → `10`）。元组选错会让 disp8 压缩比例整体偏一档。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/00-index.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：92 项检查（36 正例 + 10 反例）。正例含三宽度基本形态、掩码与零合并、广播矩阵、`T4`/`T8` 的 disp8 压缩比例、高位寄存器、整宽内存操作数、VEX 回退字节；反例含 `vpsadbw` 掩码两种写法、参数个数、元素宽度错配、无广播形式写广播、整宽内存写窄宽度、BW/F 与 AVX2 的 cpu 门控。`test_lang_asm` 4110 → 4202。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零告警；NASM 3.02 逐字节对拍 **71 例 0 差异**（含 12 例双方都拒绝）；B5 传送 85 例、B4 105 例、C3 73 例、B2.5 76 例回归均 0 差异。
+- **遗留问题**：洗牌/解包、`vpmovsx/zx`、比较类、标量转换的 EVEX 形式仍缺（清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
 
 ### 2026-11-15 B5：洗牌/解包与 dword 变量移位（P8 后续，第三片）
 
 - **提交**：`7a1278f`。
 - **修改内容**：
-  - 数据 46 行：`vpshufd/hw/lw`（66/F2/F3 0F:70）、`vpslldq/rldq`
-    （73/7、73/3，`NDD.NM`）、`vpsrad`（72/4 imm8）、`vpermilps/pd`
-    （0F3A:04/05 imm8 与 0F38:0C/0D 寄存器控制）、`vshufps/pd`
-    （0F:C6）、`vunpcklps/hps/lpd/hpd`（0F:14/15），外加新登记的
-    `vpsllvd/vpsrlvd/vpsravd`（0F38:47/45/46，VEX 128/256 + EVEX +
-    广播）。形式 1708→1754，助记符 906→909。
-  - 顺带补齐立即数移位形式的**内存与广播**：`vpsll/rl/ra` 与
-    `vprol/r` 共 13 组（SDM 写作 `zmm2/m512/m32bcst, imm8`，Op/En
-    FVI），word 形式无广播。B1.2 此前只登记寄存器形式，导致
-    `vpslld zmm, [mem], 4` 被误拒。
+  - 数据 46 行：`vpshufd/hw/lw`（66/F2/F3 0F:70）、`vpslldq/rldq`（73/7、73/3，`NDD.NM`）、`vpsrad`（72/4 imm8）、`vpermilps/pd`（0F3A:04/05 imm8 与 0F38:0C/0D 寄存器控制）、`vshufps/pd`（0F:C6）、`vunpcklps/hps/lpd/hpd`（0F:14/15），外加新登记的 `vpsllvd/vpsrlvd/vpsravd`（0F38:47/45/46，VEX 128/256 + EVEX + 广播）。形式 1708→1754，助记符 906→909。
+  - 顺带补齐立即数移位形式的**内存与广播**：`vpsll/rl/ra` 与 `vprol/r` 共 13 组（SDM 写作 `zmm2/m512/m32bcst, imm8`，Op/En FVI），word 形式无广播。B1.2 此前只登记寄存器形式，导致 `vpslld zmm, [mem], 4` 被误拒。
   - 四条实测结论：
-    1. `vpslldq/rldq` 的 EVEX **没有掩码**；漏写 `NDD` 会让目的丢出
-       vvvv，字节成 `62 f1 7d`（NASM 为 `62 f1 75`）。
-    2. **「broadcast not permitted」可能是参数个数不对**：`vshufps`
-       漏写末位 imm8 时 NASM 报这条，补上 imm8 后广播合法。广播探测
-       必须按真实参数个数书写。
-    3. 修正矩阵：`vpshufd` 有 `m32bcst`，`vpshufhw/lw`（按字操作）
-       没有广播，`vshufps/pd`、`vpermilps/pd`、`vunpck*` 都有广播。
-    4. NDD 形态的广播行是**三操作数**（`vzx,m32bcst,imm8`）；写成
-       四操作数不报错而是被因子数不符静默跳过，表现为「NASM 接受、
-       我们拒绝」。NDS 形态（`vshufps`/`vpternlogd`/`valignd`）才是
-       四操作数。
-- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
-  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/testing.md`、`docs/development-status.md`。
-- **新增测试**：84 项检查（32 正例 + 10 反例）。正例含 imm8 与寄存器
-  控制两形态、掩码与零合并、广播矩阵、disp8 压缩比例、高位寄存器、
-  立即数移位的内存/广播、VEX 回退；反例含 `vpslldq` 掩码两种写法、
-  字广播、元素宽度错配、参数个数、F/BW/VL 的 cpu 门控。
-  `test_lang_asm` 4202 → 4286。
-- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
-  告警；NASM 3.02 逐字节对拍 **87 例 0 差异**（11 例双方都拒绝、3 例
-  cpu 门控单侧断言）；B5 打包整数 71、传送 85、B4 105、C3 73、B2.5 76
-  回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1754
-  形式）。
-- **遗留问题**：`vpmovsx/zx` 12 行、比较类、标量转换的 EVEX 形式仍缺
-  （清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
+    1. `vpslldq/rldq` 的 EVEX **没有掩码**；漏写 `NDD` 会让目的丢出 vvvv，字节成 `62 f1 7d`（NASM 为 `62 f1 75`）。
+    2. **「broadcast not permitted」可能是参数个数不对**：`vshufps` 漏写末位 imm8 时 NASM 报这条，补上 imm8 后广播合法。广播探测必须按真实参数个数书写。
+    3. 修正矩阵：`vpshufd` 有 `m32bcst`，`vpshufhw/lw`（按字操作）没有广播，`vshufps/pd`、`vpermilps/pd`、`vunpck*` 都有广播。
+    4. NDD 形态的广播行是**三操作数**（`vzx,m32bcst,imm8`）；写成四操作数不报错而是被因子数不符静默跳过，表现为「NASM 接受、我们拒绝」。NDS 形态（`vshufps`/`vpternlogd`/`valignd`）才是四操作数。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：84 项检查（32 正例 + 10 反例）。正例含 imm8 与寄存器控制两形态、掩码与零合并、广播矩阵、disp8 压缩比例、高位寄存器、立即数移位的内存/广播、VEX 回退；反例含 `vpslldq` 掩码两种写法、字广播、元素宽度错配、参数个数、F/BW/VL 的 cpu 门控。`test_lang_asm` 4202 → 4286。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零告警；NASM 3.02 逐字节对拍 **87 例 0 差异**（11 例双方都拒绝、3 例 cpu 门控单侧断言）；B5 打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1754 形式）。
+- **遗留问题**：`vpmovsx/zx` 12 行、比较类、标量转换的 EVEX 形式仍缺（清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
 
 ### 2026-11-15 B5：`vpmovsx/zx` 半宽源扩展传送（P8 后续，第四片）
 
 - **提交**：`ec52fcd`。
 - **修改内容**：
-  - 数据 36 行：`vpmovsx`/`vpmovzx` 的 `bw`/`bd`/`bq`/`wd`/`wq`/`dq`
-    共 12 个助记符，各 128/256/512 三种宽度。形态整齐——**源恒为半个
-    目的宽度**：bw/wd/dq 系依次接 `xmm/xmm/ymm`，bd/bq/wq 系依次接
-    `xmm/xmm/xmm`。形式 1754→1790，助记符 906→909。
+  - 数据 36 行：`vpmovsx`/`vpmovzx` 的 `bw`/`bd`/`bq`/`wd`/`wq`/`dq` 共 12 个助记符，各 128/256/512 三种宽度。形态整齐——**源恒为半个目的宽度**：bw/wd/dq 系依次接 `xmm/xmm/ymm`，bd/bq/wq 系依次接 `xmm/xmm/xmm`。形式 1754→1790，助记符 906→909。
   - 三条实测结论：
-    1. **没有广播**。源元素宽度与目的不同，广播一份元素填不满目的，
-       SDM 也未给 `m32bcst`/`m64bcst` 形式；`vpmovsxbw zmm1,
+    1. **没有广播**。源元素宽度与目的不同，广播一份元素填不满目的，SDM 也未给 `m32bcst`/`m64bcst` 形式；`vpmovsxbw zmm1,
        qword [rax]{1to8}` 两侧一致拒绝。这推翻了「凡有内存源的 EVEX
        形式就该有广播」的直觉。
     2. **元组按源元素宽度选，不是目的宽度**：bw/wd/dq 系 `T8/T16/
        T32`，bd/wq 系 `T4/T8/T16`，bq 系 `T2/T4/T8`。同一个
-       `[rax+64]` 因此落在 `02`/`04`/`08` 三个不同 disp8 上。bw 与
-       wd 目的都是 512 位，但刻度相同只是巧合，不能据此推广。
-    3. **ISA 归属不能按「同族同权限」推**：按 SDM 的 CPUID 列，只有
-       `VPMOVSXBW`/`VPMOVZXBW` 要 `AVX512BW`，其余十个（含看起来
-       「更宽」的 `VPMOVSXWD`/`VPMOVZXWD`/`VPMOVSXDQ`）只要
-       `AVX512F`。判据是**目的元素粒度**——目的产生 word 才需要 BW
-       的字级元素支持。
-  - 门控断言的写法：`cpu` 指令经 `cpu_isa_lookup` 也认 feature 名，
-    且 `avx512bw` 的掩码累进包含 `avx512f`。因此「有 F 无 BW」的
-    探针直接写 `cpu avx512f`（`vpmovsxbw` 应拒、`vpmovzxwd` 应过），
-    比找具体 CPU 型号更精确——型号表里没有这样的处理器。
-- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、
-  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/testing.md`、`docs/development-status.md`。
-- **新增测试**：132 项检查（66 个用例 = 54 正例 + 12 反例）。正例含
-  12 助记符 × 三宽度寄存器源、掩码、六种元组刻度的 disp8、disp32
-  回退、高位目的/源寄存器；反例含源宽度错配、广播、内存宽度、参数
-  个数、BW/F/AVX2 的 cpu 门控。`test_lang_asm` 4286 → 4418。
-- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
-  告警；NASM 3.02 逐字节对拍 **141 例 0 差异**（12 例双方都拒绝、
-  5 例 cpu 门控单侧断言）；B5 洗牌 87、打包整数 71、传送 85、B4 105、
-  C3 73、B2.5 76 回归均 0 差异；`check_insn_tables.py` 表头一致
-  （909 助记符 / 1790 形式）。
-- **遗留问题**：比较类（`vcmpps/pd` 等的 EVEX 是 k 目的新形态）与
-  标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）的 EVEX 形式仍缺
-  （清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
+       `[rax+64]` 因此落在 `02`/`04`/`08` 三个不同 disp8 上。bw 与 wd 目的都是 512 位，但刻度相同只是巧合，不能据此推广。
+    3. **ISA 归属不能按「同族同权限」推**：按 SDM 的 CPUID 列，只有 `VPMOVSXBW`/`VPMOVZXBW` 要 `AVX512BW`，其余十个（含看起来「更宽」的 `VPMOVSXWD`/`VPMOVZXWD`/`VPMOVSXDQ`）只要 `AVX512F`。判据是**目的元素粒度**——目的产生 word 才需要 BW 的字级元素支持。
+  - 门控断言的写法：`cpu` 指令经 `cpu_isa_lookup` 也认 feature 名，且 `avx512bw` 的掩码累进包含 `avx512f`。因此「有 F 无 BW」的探针直接写 `cpu avx512f`（`vpmovsxbw` 应拒、`vpmovzxwd` 应过），比找具体 CPU 型号更精确——型号表里没有这样的处理器。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：132 项检查（66 个用例 = 54 正例 + 12 反例）。正例含 12 助记符 × 三宽度寄存器源、掩码、六种元组刻度的 disp8、disp32 回退、高位目的/源寄存器；反例含源宽度错配、广播、内存宽度、参数个数、BW/F/AVX2 的 cpu 门控。`test_lang_asm` 4286 → 4418。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零告警；NASM 3.02 逐字节对拍 **141 例 0 差异**（12 例双方都拒绝、5 例 cpu 门控单侧断言）；B5 洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1790 形式）。
+- **遗留问题**：比较类（`vcmpps/pd` 等的 EVEX 是 k 目的新形态）与标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）的 EVEX 形式仍缺（清单见 `plan/roadmap.md` B5）；FMA（D1）未做。
 
 ### 2026-11-15 B5：标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX 形式（P8 后续，第五片）
 
 - **提交**：`b17f805`。
 - **修改内容**：
-  - 数据 4 行：`vcomiss`/`vucomiss`（`EVEX.LIG.NM.SAE.NP.0F:2F`/`2E`，
-    元组 `T4`）、`vcomisd`/`vucomisd`（`EVEX.W.LIG.NM.SAE.66.0F:2F`/`2E`，
-    元组 `T8`）。形式 1790→1794，助记符仍 909。
+  - 数据 4 行：`vcomiss`/`vucomiss`（`EVEX.LIG.NM.SAE.NP.0F:2F`/`2E`，元组 `T4`）、`vcomisd`/`vucomisd`（`EVEX.W.LIG.NM.SAE.66.0F:2F`/`2E`，元组 `T8`）。形式 1790→1794，助记符仍 909。
   - 四条实测结论：
-    1. 结果写 EFLAGS，EVEX 形式仍**没有掩码**，但新增 `{sae}`；且权限
-       种类是 **SAE 而非 ER**（`{sae}` 收，`{rn-sae}`/`{rz-sae}` 拒绝）。
-    2. **`{sae}` 要求寄存器源**：`vcomisd xmm16, [rax+8], {sae}` 被 NASM
-       拒绝，与 B4 记录的「舍入/SAE 需寄存器源」一致。
+    1. 结果写 EFLAGS，EVEX 形式仍**没有掩码**，但新增 `{sae}`；且权限种类是 **SAE 而非 ER**（`{sae}` 收，`{rn-sae}`/`{rz-sae}` 拒绝）。
+    2. **`{sae}` 要求寄存器源**：`vcomisd xmm16, [rax+8], {sae}` 被 NASM 拒绝，与 B4 记录的「舍入/SAE 需寄存器源」一致。
     3. **标量 LIG**：P2 的 LL 恒 `00`，xmm 档次不受 AVX-512VL 门控。
-    4. 内存宽度随助记符元素宽度（ss 只收 `dword`、sd 只收 `qword`），
-       无广播；低编号寄存器无装饰符时仍走 VEX，字节不变。
-  - **权限模型收窄**：此前的 `NM` 语义是「不接受任何装饰符」，把掩码与
-    舍入合成一个开关；VCOMISS 恰是「无掩码但可 `{sae}`」的组合，合成后
-    无处表达。故把 `NM` 收窄为**只禁掩码与广播**，舍入仍由 `ER`/`SAE`
-    单独声明（`lang_asm.c` 的 `f->nomask` 检查去掉 `rc` 一项）。现有 19 行
-    NM 数据均未标 `ER`/`SAE`，行为不变。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`（NM 注释）、
-  `src/lang_asm.c`（NM 检查）、`src/lang_insn_tables.h`（生成）、
-  `tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/testing.md`、`docs/development-status.md`。
-- **新增测试**：82 项检查（41 用例 = 26 正例 + 15 反例）。正例含 VEX
-  回退字节、高编号寄存器、T4/T8 的 disp8 与 disp32 回退、尾部独立
-  `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、
-  ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500。
-- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
-  告警；NASM 3.02 逐字节对拍 **46 例 0 差异**（15 例双方都拒绝、3 例
-  cpu 门控单侧断言、2 例 tatum 语法超集单侧断言）；B5 `vpmovsx` 141、
-  洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归均 0 差异；
-  `check_insn_tables.py` 表头一致（909 助记符 / 1794 形式）。
-- **遗留问题**：`vcmpps/pd`/`vcmpss/sd` 的 k 目的形态（结构性改动）与
-  标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）仍缺；FMA（D1）未做。
+    4. 内存宽度随助记符元素宽度（ss 只收 `dword`、sd 只收 `qword`），无广播；低编号寄存器无装饰符时仍走 VEX，字节不变。
+  - **权限模型收窄**：此前的 `NM` 语义是「不接受任何装饰符」，把掩码与舍入合成一个开关；VCOMISS 恰是「无掩码但可 `{sae}`」的组合，合成后无处表达。故把 `NM` 收窄为**只禁掩码与广播**，舍入仍由 `ER`/`SAE` 单独声明（`lang_asm.c` 的 `f->nomask` 检查去掉 `rc` 一项）。现有 19 行 NM 数据均未标 `ER`/`SAE`，行为不变。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`（NM 注释）、`src/lang_asm.c`（NM 检查）、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：82 项检查（41 用例 = 26 正例 + 15 反例）。正例含 VEX 回退字节、高编号寄存器、T4/T8 的 disp8 与 disp32 回退、尾部独立 `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零告警；NASM 3.02 逐字节对拍 **46 例 0 差异**（15 例双方都拒绝、3 例 cpu 门控单侧断言、2 例 tatum 语法超集单侧断言）；B5 `vpmovsx` 141、洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1794 形式）。
+- **遗留问题**：`vcmpps/pd`/`vcmpss/sd` 的 k 目的形态（结构性改动）与标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）仍缺；FMA（D1）未做。
 
 ### 2026-11-16 B5：标量转换 `vcvt*` 的 EVEX 形式（P8 后续，第六片）
 
 - **提交**：`842fa35`。
 - **修改内容**：
-  - 数据 18 行：`vcvtss2sd`、`vcvtsd2ss` 各 1 行；`vcvtss2si`/
-    `vcvttss2si`/`vcvtsd2si`/`vcvttsd2si` 各 2 行（r32/r64，源写
-    `xmm/m32` 或 `xmm/m64`，源宽与 W 位无关）；`vcvtsi2ss`/`vcvtsi2sd`
-    各 4 行（r32/r64/m32!/m64!）。形式 1794→1812，助记符仍 909。
-    原清单只列 `vcvt*2si`、`vcvtss2sd`、`vcvtsd2ss`，本批顺手把同族的
-    `vcvtsi2ss`/`vcvtsi2sd` 一并补齐，避免留下半个族的尾巴。
+  - 数据 18 行：`vcvtss2sd`、`vcvtsd2ss` 各 1 行；`vcvtss2si`/ `vcvttss2si`/`vcvtsd2si`/`vcvttsd2si` 各 2 行（r32/r64，源写 `xmm/m32` 或 `xmm/m64`，源宽与 W 位无关）；`vcvtsi2ss`/`vcvtsi2sd` 各 4 行（r32/r64/m32!/m64!）。形式 1794→1812，助记符仍 909。原清单只列 `vcvt*2si`、`vcvtss2sd`、`vcvtsd2ss`，本批顺手把同族的 `vcvtsi2ss`/`vcvtsi2sd` 一并补齐，避免留下半个族的尾巴。
   - 五条实测结论：
-    1. **舍入权限逐条不同，不能按族推**：`vcvtss2sd`（精度保持）与
-       截断版 `vcvttss2si`/`vcvttsd2si` 是 SAE 族（只收裸 `{sae}`）；
-       `vcvtsd2ss`（精度下降）与不截断的 `vcvtss2si`/`vcvtsd2si`、
-       `vcvtsi2ss`/`vcvtsi2sd` 是 ER 族（只收 `{rn,rd,ru,rz}-sae`）。
-       八个助记符里 SAE 与 ER 各占一半，错向是双向的。
+    1. **舍入权限逐条不同，不能按族推**：`vcvtss2sd`（精度保持）与截断版 `vcvttss2si`/`vcvttsd2si` 是 SAE 族（只收裸 `{sae}`）；`vcvtsd2ss`（精度下降）与不截断的 `vcvtss2si`/`vcvtsd2si`、`vcvtsi2ss`/`vcvtsi2sd` 是 ER 族（只收 `{rn,rd,ru,rz}-sae`）。八个助记符里 SAE 与 ER 各占一半，错向是双向的。
     2. 舍入/SAE 要求寄存器源（内存源报 `embedded rounding ... only
        with a register source`），与 B4 一致。
-    3. 掩码只出现在 `vcvtss2sd`/`vcvtsd2ss` 的目的上；`*2si`（GPR
-       目的）与 `vcvtsi2ss`/`vcvtsi2sd`（SDM 无 `{k1}{z}`）标 `NM`。
-       这是 `NM` 收窄后首次出现「NM + ER 共存」的行。
+    3. 掩码只出现在 `vcvtss2sd`/`vcvtsd2ss` 的目的上；`*2si`（GPR 目的）与 `vcvtsi2ss`/`vcvtsi2sd`（SDM 无 `{k1}{z}`）标 `NM`。这是 `NM` 收窄后首次出现「NM + ER 共存」的行。
     4. 标量 `.LIG.`：P2 的 LL 恒 `00`，xmm 档次豁免 `avx512vl`。
-    5. 内存宽度随**源**元素宽度、元组按源宽取 `T4`/`T8`：
-       `vcvtss2si r64, dword [rax]` 合法，`vcvtss2si eax, qword [rax]`
-       被拒。
-  - **诊断文案修正**：`NM` 的拒收文案 `does not accept decorators` 在
-    收窄语义后会误导（`vcvtsi2ss xmm1, xmm2, eax, {rn-sae}` 是收的），
-    改为 `does not accept mask or broadcast decorators`。无 Golden 或
-    文档引用该串，测试按失败面断言，不受影响。
-- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（文案）、
-  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
-  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
-  `docs/guide-add-instruction.md`、`docs/requirements.md`、
-  `docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、
-  `docs/development-status.md`。
-- **新增测试**：168 项检查（84 用例 = 60 正例 + 24 反例）。正例含 VEX
-  回退字节、高编号寄存器与 GPR 源、目的掩码、SAE/ER 两族共四种舍入
-  模式、T4/T8 的 disp8 与 disp32 回退、等价挂目的写法；反例含掩码、
-  两族互串、舍入配内存源、内存宽度、ymm/zmm、参数个数、cpu 门控。
-  `test_lang_asm` 4500 → 4668。
-- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
-  告警；NASM 3.02 逐字节对拍 **87 例 0 差异**（23 例双方都拒绝、4 例
-  cpu 门控单侧断言、2 例 tatum 语法超集单侧断言）；B5 标量比较 46、
-  `vpmovsx` 141、洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76
-  回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 /
-  1812 形式）。
-- **遗留问题**：B5 只剩 `vcmpps/pd`/`vcmpss/sd` 的 k 目的形态；两处
-  既有差异（NASM 收 NDS 两操作数简写、`[rax]` 在 m32/m64 双形式下
-  默认 dword）按「明确优先于隐式」保留，已写入 guide 陷阱 31；FMA（D1）
-  未做。
+    5. 内存宽度随**源**元素宽度、元组按源宽取 `T4`/`T8`：`vcvtss2si r64, dword [rax]` 合法，`vcvtss2si eax, qword [rax]` 被拒。
+  - **诊断文案修正**：`NM` 的拒收文案 `does not accept decorators` 在收窄语义后会误导（`vcvtsi2ss xmm1, xmm2, eax, {rn-sae}` 是收的），改为 `does not accept mask or broadcast decorators`。无 Golden 或文档引用该串，测试按失败面断言，不受影响。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（文案）、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：168 项检查（84 用例 = 60 正例 + 24 反例）。正例含 VEX 回退字节、高编号寄存器与 GPR 源、目的掩码、SAE/ER 两族共四种舍入模式、T4/T8 的 disp8 与 disp32 回退、等价挂目的写法；反例含掩码、两族互串、舍入配内存源、内存宽度、ymm/zmm、参数个数、cpu 门控。`test_lang_asm` 4500 → 4668。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零告警；NASM 3.02 逐字节对拍 **87 例 0 差异**（23 例双方都拒绝、4 例 cpu 门控单侧断言、2 例 tatum 语法超集单侧断言）；B5 标量比较 46、`vpmovsx` 141、洗牌 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归均 0 差异；`check_insn_tables.py` 表头一致（909 助记符 / 1812 形式）。
+- **遗留问题**：B5 只剩 `vcmpps/pd`/`vcmpss/sd` 的 k 目的形态；两处既有差异（NASM 收 NDS 两操作数简写、`[rax]` 在 m32/m64 双形式下默认 dword）按「明确优先于隐式」保留，已写入 guide 陷阱 31；FMA（D1）未做。
 
 ### 2026-11-16 B5：k 目的的比较形态 `vcmpps/pd`、`vcmpss/sd`（P8 后续，第七片）
 
 - **提交**：`dcaf63a`。
 - **修改内容**：
-  - 数据 6 行：`vcmpps`/`vcmppd` 各两行（full 向量 `TFV` + 广播
-    `T4`/`T8`）、`vcmpss`/`vcmpsd` 各一行（`LIG` + `T4`/`T8`）。
-    形式 1812→1818，助记符仍 909。**B5 七片至此全部完成。**
+  - 数据 6 行：`vcmpps`/`vcmppd` 各两行（full 向量 `TFV` + 广播 `T4`/`T8`）、`vcmpss`/`vcmpsd` 各一行（`LIG` + `T4`/`T8`）。形式 1812→1818，助记符仍 909。**B5 七片至此全部完成。**
   - 六条实测结论：
-    1. EVEX 版把结果写进**掩码寄存器**，与同助记符的 VEX 形式
-       **只靠目的类型区分**（k vs xmm），共存不产生歧义——不像洗牌
-       片要靠 LL 或操作数宽度区分，也不需要 `BC<N>` 那类约束。
-    2. **`{k2}` 是合并掩码，`{z}` 一律拒绝**（NASM：unsupported mode
-       decorator）。`lang_asm.c` 早有针对 `reg->width == 0` 的 `{z}`
-       检查，本片是第一次真正走到它。
-    3. **谓词仍是 `imm8`**（低 5 位有效，位 5-7 保留但 NASM 与本实现
-       都不校验，`255` 照收）。上一批文档写「谓词换成操作码扩展」
-       是错的，已订正——那是 `VPCMP*`（`0F3A` 的 `1F`/`3F`）一族。
-    4. **打包有广播、标量没有**：ps→`m32bcst`（`T4`）、pd→`m64bcst`
-       （`T8`），标量写 `{1to1}`/`{1to4}` 两侧都拒。full 向量按
-       64/32/16 取元组，故 `[rax+64]` 在三个宽度上都落在 disp8=1。
-    5. **`{sae}` 只在 512 位打包与 `.LIG.` 标量上成立，且要求寄存器
-       源**：既有「`!lig && l != 2` 拒绝舍入」规则直接覆盖；广播与
-       SAE 抢 EVEX.b，所以带 `{sae}` 配内存/广播一律拒。
+    1. EVEX 版把结果写进**掩码寄存器**，与同助记符的 VEX 形式**只靠目的类型区分**（k vs xmm），共存不产生歧义——不像洗牌片要靠 LL 或操作数宽度区分，也不需要 `BC<N>` 那类约束。
+    2. **`{k2}` 是合并掩码，`{z}` 一律拒绝**（NASM：unsupported mode decorator）。`lang_asm.c` 早有针对 `reg->width == 0` 的 `{z}` 检查，本片是第一次真正走到它。
+    3. **谓词仍是 `imm8`**（低 5 位有效，位 5-7 保留但 NASM 与本实现都不校验，`255` 照收）。上一批文档写「谓词换成操作码扩展」是错的，已订正——那是 `VPCMP*`（`0F3A` 的 `1F`/`3F`）一族。
+    4. **打包有广播、标量没有**：ps→`m32bcst`（`T4`）、pd→`m64bcst`（`T8`），标量写 `{1to1}`/`{1to4}` 两侧都拒。full 向量按 64/32/16 取元组，故 `[rax+64]` 在三个宽度上都落在 disp8=1。
+    5. **`{sae}` 只在 512 位打包与 `.LIG.` 标量上成立，且要求寄存器源**：既有「`!lig && l != 2` 拒绝舍入」规则直接覆盖；广播与 SAE 抢 EVEX.b，所以带 `{sae}` 配内存/广播一律拒。
     6. **NASM 把 `{sae}` 写在 imm8 之前**（`vcmpps k1, zmm2, zmm3,
        {sae}, 0`）。这是本片唯一的 C 侧改动：`extract_tail_decorator`
-       原只认「最后一段」是独立装饰符组，遇到这种写法会把 `{sae}` 当
-       第五个操作数报 `too many operands`。改为按序找第一个以 `{`
-       开头的段、摘下后前移其余操作数，并补「两个独立组并存报重复」
-       的检查；参数类型 `const Slice *` → `Slice *`（要就地前移）。
-- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（解析器）、
-  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
-  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
-  `docs/guide-add-instruction.md`、`docs/requirements.md`、
-  `docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、
-  `docs/development-status.md`。
-- **新增测试**：190 项检查（95 用例 = 69 正例 + 26 反例）。正例含三宽度
-  寄存器源、VEX 形式回退字节、full/广播/标量三套元组的 disp8 与 disp32
-  回退、写掩码、imm8 值域、`{sae}` 与三种等价写法、高编号源；反例含
-  `{z}` 两写法、目的类型、源宽度、标量收 ymm/zmm、缺 imm8、参数过多、
-  标量广播、广播数量、内存宽度、`{sae}` 的宽度与寄存器源、ER 舍入、
-  `{k0}`、F/VL 门控。`test_lang_asm` 4668 → 4858。
-- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零
-  告警；NASM 3.02 逐字节对拍 **101 例 0 差异**（25 例双方都拒绝、7 例
-  cpu 门控单侧断言、3 例语法超集单侧断言）；回归 B5 六片（标量转换 87、
-  标量比较 46、`vpmovsx` 141、洗牌 87、打包整数 71、传送 85）、B4 105、
-  C3 73、B2.5 76 全 0 差异——解析器放宽后无既有用例改字节；
-  `check_insn_tables.py` 表头一致（909 助记符 / 1818 形式）。
-- **遗留问题**：B5 无待续项。后续为 D1–D5 VEX 时代缺口（FMA3 等）与
-  维护性事项；两处既有语法差异（NDS 两操作数简写、`[rax]` 缺尺寸）按
-  「明确优先于隐式」保留，见 guide 陷阱 31。
+       原只认「最后一段」是独立装饰符组，遇到这种写法会把 `{sae}` 当第五个操作数报 `too many operands`。改为按序找第一个以 `{` 开头的段、摘下后前移其余操作数，并补「两个独立组并存报重复」的检查；参数类型 `const Slice *` → `Slice *`（要就地前移）。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（解析器）、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：190 项检查（95 用例 = 69 正例 + 26 反例）。正例含三宽度寄存器源、VEX 形式回退字节、full/广播/标量三套元组的 disp8 与 disp32 回退、写掩码、imm8 值域、`{sae}` 与三种等价写法、高编号源；反例含 `{z}` 两写法、目的类型、源宽度、标量收 ymm/zmm、缺 imm8、参数过多、标量广播、广播数量、内存宽度、`{sae}` 的宽度与寄存器源、ER 舍入、`{k0}`、F/VL 门控。`test_lang_asm` 4668 → 4858。
+- **执行命令/结果**：Debug `cmake --build` + `ctest` 215/215，编译零告警；NASM 3.02 逐字节对拍 **101 例 0 差异**（25 例双方都拒绝、7 例 cpu 门控单侧断言、3 例语法超集单侧断言）；回归 B5 六片（标量转换 87、标量比较 46、`vpmovsx` 141、洗牌 87、打包整数 71、传送 85）、B4 105、C3 73、B2.5 76 全 0 差异——解析器放宽后无既有用例改字节；`check_insn_tables.py` 表头一致（909 助记符 / 1818 形式）。
+- **遗留问题**：B5 无待续项。后续为 D1–D5 VEX 时代缺口（FMA3 等）与维护性事项；两处既有语法差异（NDS 两操作数简写、`[rax]` 缺尺寸）按「明确优先于隐式」保留，见 guide 陷阱 31。
 
 ### 2026-11-16 D1：FMA3 全族的 VEX 与 EVEX 形式（D 系列首片）
 
 - **提交**：`0ca0dcb`。
 - **修改内容**：
-  - 数据 62 行（12 个 `$group` 声明 + 30 行模板），展开 **156 个形式**：
-    `vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd`
-    x 132/213/231 三序 x ps/pd/ss/sd，共 60 个助记符。形式
-    1818→1974、助记符 909→969。打包形式每助记符三行（VEX 128/256、
-    EVEX full `TFV`、EVEX 广播 `T4`/`T8`），标量形式两行（VEX、EVEX
-    `LIG`）。`$group` 的 `{p}` 只做单步算术替换，把 156 行压到 62 行，
-    是本表至今压缩率最高的一处。
+  - 数据 62 行（12 个 `$group` 声明 + 30 行模板），展开 **156 个形式**：`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd` x 132/213/231 三序 x ps/pd/ss/sd，共 60 个助记符。形式 1818→1974、助记符 909→969。打包形式每助记符三行（VEX 128/256、EVEX full `TFV`、EVEX 广播 `T4`/`T8`），标量形式两行（VEX、EVEX `LIG`）。`$group` 的 `{p}` 只做单步算术替换，把 156 行压到 62 行，是本表至今压缩率最高的一处。
   - 三条编码事实（逐条 NASM 核实过）：
     1. **三维坐标**：族 x 变体 x 元素。ps 与 pd 同操作码只差 W 位。
-    2. **ss/sd 是 ps/pd 的操作码 +1**（`vfmadd132ps:98` 对
-       `vfmadd132ss:99`）。生成脚本首轮给标量组沿用了 ps 的操作码，
-       30 条对拍 DIFF 才发现——按「同形同码」推必错。
+    2. **ss/sd 是 ps/pd 的操作码 +1**（`vfmadd132ps:98` 对 `vfmadd132ss:99`）。生成脚本首轮给标量组沿用了 ps 的操作码，30 条对拍 DIFF 才发现——按「同形同码」推必错。
     3. **`addsub`/`subadd` 两族没有标量**（6 族里只有 4 族有 ss/sd）。
-  - 权限与 `vaddps` 完全同构：全族属 ER（只收 `{rn,rd,ru,rz}-sae`），
-    裸 `{sae}` 一律拒；打包形式舍入仅 512 位可用、标量 `.LIG.` 不受
-    限；两者都要求寄存器源（广播与舍入抢 EVEX.b）。打包有广播、标量
-    没有。既有判据直接覆盖，无新规则。
+  - 权限与 `vaddps` 完全同构：全族属 ER（只收 `{rn,rd,ru,rz}-sae`），裸 `{sae}` 一律拒；打包形式舍入仅 512 位可用、标量 `.LIG.` 不受限；两者都要求寄存器源（广播与舍入抢 EVEX.b）。打包有广播、标量没有。既有判据直接覆盖，无新规则。
   - **顺带修掉一个跨片门控缺陷**（影响所有混合 VEX/EVEX 助记符）：
-    - 现象：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报
-      `requires FMA`，而 `cpu skylake-avx512` 正常。
-    - 根因两层：`dispatch_insn` 拿 `insn_db_lookup(mn)` 首形式的
-      `feat` 做**助记符级前置拦截**，把同助记符其它形式一并封死；
-      修掉它之后仍失败，因为 `enc_insn_db` 的形式循环里
-      `if (!cpu_has(...)) return false;` **立即返回**，第一条 VEX 行
-      （要 `fma`）就断了匹配链。而 `avx512f` 的能力闭包父级是 `avx2`、
-      **不含 `fma`**，两条路都走不通。
-    - 修法：删掉 `dispatch_insn` 的前置拦截（只留 `idf` 存在性判断）；
-      `enc_insn_db` 改为记缺口继续试——`CpuFeat feat_blocked` 记录第一个
-      缺口，全部形式试完仍无命中才用它出诊断（插在 `imm_blocked` 之前）。
-      新增 `cpu_has()`，与 `cpu_allows()` 共用
-      `feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat`。
-    - 副产物：`cpu avx512f` 下标量 `vfmadd132ss` 现在选中 EVEX 形式
-      （`62 f2 6d 08 99 cb`）而非 VEX——「逐形式检查」的应有行为，
-      因此同一条汇编在不同 cpu 下的期望字节不同，测试按 cpu 分别取。
-- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（能力检查路径）、
-  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
-  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
-  `docs/guide-add-instruction.md`、`docs/requirements.md`、
-  `docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、
-  `docs/development-status.md`。
-- **新增测试**：918 项检查（459 用例 = 434 正例 + 25 反例）。正例覆盖
-  60 个助记符 x（VEX 128/256、EVEX 三宽度、掩码与 `{z}`、四种舍入、
-  打包广播、内存源的 disp8 各刻度与 disp32 回退、高位寄存器），加
-  `fma`/`avx512f`/`avx512vl` 四条门控正例与两条超集写法；反例含裸
-  `{sae}`、打包舍入越界（128/256 位）、舍入配内存源与广播、标量广播、
-  广播尺寸/数量不符、内存宽度、标量收 ymm、参数个数、掩码挂源、
-  `addsub` 标量，另加两条「同一操作数双舍入装饰符」严格段。
-  `test_lang_asm` 4858 → 5776。
-- **执行命令/结果**：Debug 全量构建 + ctest **215/215**，编译零告警；
-  NASM 3.02 逐字节对拍 **461 例 0 差异**（428 正例、22 例双方都拒、
-  7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例语法超集单侧断言）；
-  10 个历史对拍套件（C8 73、B4 105、B5 六片 85/87/71/101/46/87/141、
-  FMA 461）全 0 差异；`check_insn_tables.py` 表头一致（969 助记符 /
-  1974 形式）。
-- **遗留问题**：D 组待续 D2–D5（F16C/AES-NI/BMI2/SSE4a）与 D6 MMX
-  评估。D3 的 `vaes*` 需 `avx` 与 `aes` 组合键、D4 的 `pdep`/`pext`
-  需 NDS3 第三操作数角色，是真评估点，动手前先补设计说明。
+    - 现象：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报 `requires FMA`，而 `cpu skylake-avx512` 正常。
+    - 根因两层：`dispatch_insn` 拿 `insn_db_lookup(mn)` 首形式的 `feat` 做**助记符级前置拦截**，把同助记符其它形式一并封死；修掉它之后仍失败，因为 `enc_insn_db` 的形式循环里 `if (!cpu_has(...)) return false;` **立即返回**，第一条 VEX 行（要 `fma`）就断了匹配链。而 `avx512f` 的能力闭包父级是 `avx2`、**不含 `fma`**，两条路都走不通。
+    - 修法：删掉 `dispatch_insn` 的前置拦截（只留 `idf` 存在性判断）；`enc_insn_db` 改为记缺口继续试——`CpuFeat feat_blocked` 记录第一个缺口，全部形式试完仍无命中才用它出诊断（插在 `imm_blocked` 之前）。新增 `cpu_has()`，与 `cpu_allows()` 共用 `feat == 0 || !a->cpu_restricted || (a->cpu_feat & feat) == feat`。
+    - 副产物：`cpu avx512f` 下标量 `vfmadd132ss` 现在选中 EVEX 形式（`62 f2 6d 08 99 cb`）而非 VEX——「逐形式检查」的应有行为，因此同一条汇编在不同 cpu 下的期望字节不同，测试按 cpu 分别取。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`（能力检查路径）、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/testing.md`、`docs/development-status.md`。
+- **新增测试**：918 项检查（459 用例 = 434 正例 + 25 反例）。正例覆盖 60 个助记符 x（VEX 128/256、EVEX 三宽度、掩码与 `{z}`、四种舍入、打包广播、内存源的 disp8 各刻度与 disp32 回退、高位寄存器），加 `fma`/`avx512f`/`avx512vl` 四条门控正例与两条超集写法；反例含裸 `{sae}`、打包舍入越界（128/256 位）、舍入配内存源与广播、标量广播、广播尺寸/数量不符、内存宽度、标量收 ymm、参数个数、掩码挂源、`addsub` 标量，另加两条「同一操作数双舍入装饰符」严格段。`test_lang_asm` 4858 → 5776。
+- **执行命令/结果**：Debug 全量构建 + ctest **215/215**，编译零告警；NASM 3.02 逐字节对拍 **461 例 0 差异**（428 正例、22 例双方都拒、7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例语法超集单侧断言）；10 个历史对拍套件（C8 73、B4 105、B5 六片 85/87/71/101/46/87/141、FMA 461）全 0 差异；`check_insn_tables.py` 表头一致（969 助记符 / 1974 形式）。
+- **遗留问题**：D 组待续 D2–D5（F16C/AES-NI/BMI2/SSE4a）与 D6 MMX 评估。D3 的 `vaes*` 需 `avx` 与 `aes` 组合键、D4 的 `pdep`/`pext` 需 NDS3 第三操作数角色，是真评估点，动手前先补设计说明。
 
 ### 2026-11-17 P8-D2：F16C 的半精度↔单精度转换（VEX + EVEX，10 行）
 
 - **提交**：`92d7464`（feat：数据/代码/测试）、`c208d70`（docs：文档与状态）。
 - **修改内容**：
-  - 数据（`tools/insns.dat`，10 行 / 10 个形式）：`vcvtph2ps` 的 VEX
-    128（`xmm←xmm/m64`）与 256（`ymm←xmm/m128`）、EVEX `L0/L1/L2`
-    （`zmm←ymm/m256`）；`vcvtps2ph` 的 `/s` + imm8 同行三档，VEX 与
-    EVEX 各两/三行。形式 1974→1984、助记符 969→971；`cpus.dat` 的
-    `f16c` 键首次被数据行使用。
-  - 编码（`src/lang_asm.c`）：修 BUG-010。`/s` 存储形式的舍入/SAE
-    装饰符此前只允许挂在目的位、取值却只看 `reg` 位，于是尾随
-    `{sae}` 被摘到目的位后取不到，`EVEX.b` 静默丢失、`{rn-sae}` 也
-    被静默接受。新增 `rnd_idx = ops[reg_idx].rc ? reg_idx : dest_idx`，
-    位置校验放行目的位与 `reg` 位，取值/`ll`/`br` 一律按 `rnd_idx`；
-    「舍入要求寄存器源」改按真实数据操作数取（存储看 `reg` 侧）。
+  - 数据（`tools/insns.dat`，10 行 / 10 个形式）：`vcvtph2ps` 的 VEX 128（`xmm←xmm/m64`）与 256（`ymm←xmm/m128`）、EVEX `L0/L1/L2`（`zmm←ymm/m256`）；`vcvtps2ph` 的 `/s` + imm8 同行三档，VEX 与 EVEX 各两/三行。形式 1974→1984、助记符 969→971；`cpus.dat` 的 `f16c` 键首次被数据行使用。
+  - 编码（`src/lang_asm.c`）：修 BUG-010。`/s` 存储形式的舍入/SAE 装饰符此前只允许挂在目的位、取值却只看 `reg` 位，于是尾随 `{sae}` 被摘到目的位后取不到，`EVEX.b` 静默丢失、`{rn-sae}` 也被静默接受。新增 `rnd_idx = ops[reg_idx].rc ? reg_idx : dest_idx`，位置校验放行目的位与 `reg` 位，取值/`ll`/`br` 一律按 `rnd_idx`；「舍入要求寄存器源」改按真实数据操作数取（存储看 `reg` 侧）。
   - 生成物：`src/lang_insn_tables.h` 重新生成。
-- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`、
-  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
-  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
-  `docs/guide-add-instruction.md`、`docs/requirements.md`、
-  `docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`.ai/bug-log.md`。
-- **新增测试**：56 个用例（31 正例 + 25 反例，计 112 项检查）。正例覆盖
-  两助记符 × VEX 128/256 与 EVEX 三宽度、`{k}{z}`、存储形式的寄存器
-  与内存目的、存储 512 位 `{sae}`（含掩码并存）、`hvm` 三档元组的
-  disp8 边界与 disp32 回退、高编号寄存器、imm8 取 `0x81`/`0xFD`；
-  反例含 `f16c`/`avx512f`/`avx512vl` 三档门控、同宽与跨档宽度、
-  广播、`{rn-sae}`、`{z}` 配内存目的、舍入配内存源、内存目的配舍入
-  （比 NASM 严格）、掩码挂源、缺 imm8。`test_lang_asm` 5776 → 5888。
-- **执行命令/结果**：`cmake --build build --config Debug|Release` +
-  `ctest --test-dir build -C Debug|Release`，两侧 ctest 均 **215/215**、
-  编译零告警；NASM 3.02 逐字节对拍 **76 例 0 差异**（53 正例、11 例
-  双方都拒、9 例 cpu 门控 + 3 例「tatum 更严」单侧断言，
-  `python temp/gs/cmp_d2.py`）；10 个历史
-  对拍套件（C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）
-  全 0 差异；`check_insn_tables.py` 表头一致（971 助记符 / 1984 形式）。
-- **遗留问题**：D 组待续 D3–D5（AES-NI/BMI2/SSE4a）与 D6 MMX 评估；
-  文档侧订正了两处漂移（`requirements.md` 的 FR 总数 49→59、
-  `insns.dat` 规模示例 853/1462→971/1984，均为此前批次未同步）。
-- **详情**：`.ai/sessions/SESSION-20261117-01.md`；
-  `.ai/bug-log.md` BUG-010；`docs/design-insn-tables.md` §5「D2」条。
+- **修改范围**：`tools/insns.dat`、`src/lang_asm.c`、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：56 个用例（31 正例 + 25 反例，计 112 项检查）。正例覆盖两助记符 × VEX 128/256 与 EVEX 三宽度、`{k}{z}`、存储形式的寄存器与内存目的、存储 512 位 `{sae}`（含掩码并存）、`hvm` 三档元组的 disp8 边界与 disp32 回退、高编号寄存器、imm8 取 `0x81`/`0xFD`；反例含 `f16c`/`avx512f`/`avx512vl` 三档门控、同宽与跨档宽度、广播、`{rn-sae}`、`{z}` 配内存目的、舍入配内存源、内存目的配舍入（比 NASM 严格）、掩码挂源、缺 imm8。`test_lang_asm` 5776 → 5888。
+- **执行命令/结果**：`cmake --build build --config Debug|Release` + `ctest --test-dir build -C Debug|Release`，两侧 ctest 均 **215/215**、编译零告警；NASM 3.02 逐字节对拍 **76 例 0 差异**（53 正例、11 例双方都拒、9 例 cpu 门控 + 3 例「tatum 更严」单侧断言，`python temp/gs/cmp_d2.py`）；10 个历史对拍套件（C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）全 0 差异；`check_insn_tables.py` 表头一致（971 助记符 / 1984 形式）。
+- **遗留问题**：D 组待续 D3–D5（AES-NI/BMI2/SSE4a）与 D6 MMX 评估；文档侧订正了两处漂移（`requirements.md` 的 FR 总数 49→59、`insns.dat` 规模示例 853/1462→971/1984，均为此前批次未同步）。
+- **详情**：`.ai/sessions/SESSION-20261117-01.md`；`.ai/bug-log.md` BUG-010；`docs/design-insn-tables.md` §5「D2」条。
 
 ### 2026-11-17 P8-D3：AES-NI 与 VAES、组合能力键与 DAG 闭包（16 行）
 
-- **提交**：`003f868`（feat：数据/生成器/诊断/测试）、`088ddda`（docs：
-  文档与交接）。
+- **提交**：`003f868`（feat：数据/生成器/诊断/测试）、`088ddda`（docs：文档与交接）。
 - **修改内容**：
-  - 数据（`tools/insns.dat`，16 行 / 12 个形式族）：传统 AES-NI 六条
-    （`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/
-    `aeskeygenassist`，`SSE.66.0F38` 与 `SSE.66.0F3A`+imm8）；VAES
-    `vaesenc`/`vaesenclast`/`vaesdec`/`vaesdeclast` 各两行（VEX
-    `vx,vx,vx/mvx` 覆盖 128/256、EVEX `vzx,vzx,vzx/mvzx` 标 `NM` 与
-    `TFV` 覆盖三宽度）、`vaesimc`/`vaeskeygenassist` 各一行
-    （只有 VEX.128）。形式 1984→2000、助记符 971→983。
-  - 组合能力（`tools/gen_cpu_tables.py`、`tools/gen_insn_tables.py`）：
-    `cpus.dat` 的 `parent` 列支持逗号（DAG 闭包 + 环检测），新增
-    `[isa]` 键 `vaes`（`avx,aes`，42 个键）；`insns.dat` 的 `feat`
-    列支持 `a+b`（位与，EVEX 行写 `vaes+avx512f`）。`cpu_feat_name`
-    改为按位拼名（`"AVX-512F and VAES"`），调用点传入缓冲区。
-  - 诊断（`src/lang_asm.c`）：形状全中、只缺扩展时优先报能力缺口
-    （新增 `feat_full`）。此前 `cpu avx512f` + `vaesenc zmm1, zmm2,
+  - 数据（`tools/insns.dat`，16 行 / 12 个形式族）：传统 AES-NI 六条（`aesenc`/`aesenclast`/`aesdec`/`aesdeclast`/`aesimc`/ `aeskeygenassist`，`SSE.66.0F38` 与 `SSE.66.0F3A`+imm8）；VAES `vaesenc`/`vaesenclast`/`vaesdec`/`vaesdeclast` 各两行（VEX `vx,vx,vx/mvx` 覆盖 128/256、EVEX `vzx,vzx,vzx/mvzx` 标 `NM` 与 `TFV` 覆盖三宽度）、`vaesimc`/`vaeskeygenassist` 各一行（只有 VEX.128）。形式 1984→2000、助记符 971→983。
+  - 组合能力（`tools/gen_cpu_tables.py`、`tools/gen_insn_tables.py`）：`cpus.dat` 的 `parent` 列支持逗号（DAG 闭包 + 环检测），新增 `[isa]` 键 `vaes`（`avx,aes`，42 个键）；`insns.dat` 的 `feat` 列支持 `a+b`（位与，EVEX 行写 `vaes+avx512f`）。`cpu_feat_name` 改为按位拼名（`"AVX-512F and VAES"`），调用点传入缓冲区。
+  - 诊断（`src/lang_asm.c`）：形状全中、只缺扩展时优先报能力缺口（新增 `feat_full`）。此前 `cpu avx512f` + `vaesenc zmm1, zmm2,
     zmm3` 会报「operand 1 must be an xmm or ymm register」；同一改动
     也让 `cpu avx2` + `vaddps zmm…` 报 `requires AVX-512F`。
-  - 型号表（`tools/cpus.dat`）：Intel 行补 `aes` 17 个（Westmere 起）、
-    补 `vaes` 7 个（icelake、tigerlake、alderlake、raptorlake、
-    sapphirerapids、zen3、zen4）；Skylake-SP/Cascade Lake 无 VAES，
-    不补。见 BUG-011。
-- **修改范围**：`tools/insns.dat`、`tools/cpus.dat`、
-  `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、
-  `src/lang_insn_tables.h`（生成）、`src/lang_cpu_tables.h`（生成）、
-  `src/lang_asm.c`（诊断）、`tests/unit/test_lang_asm.c`、
-  `tests/check_doc_cpu_names.py`、`docs/design-insn-tables.md`、
-  `docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、
-  `docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`.ai/bug-log.md`。
-- **新增测试**：77 个用例（46 正例 + 27 反例 + 4 例诊断文案断言，计
-  154 项检查）。正例覆盖传统六条（寄存器/内存/高编号/imm8 边界）、
-  VEX 128/256 与 EVEX 三宽度、`disp8` 64 字节刻度与 disp32 回退、
-  `cpu vaes` 同时编出两族、`cpu westmere`/`haswell`/`zen3`/`zen4`/
-  `icelake` 的型号门控；反例含 `sse42`/`avx`/`aes`/`haswell`/
-  `skylake-avx512`/`cascadelake`/`zen3`/`avx512f` 的门控、无 256 位
-  `vaesimc`、宽度混用、缺 imm8、imm8 越界、以及 EVEX VAES 的
-  `{k}`/`{z}`/`{sae}`/广播一律被拒。文案断言覆盖单键
-  （`requires AES-NI`/`requires VAES`）与组合
-  （`requires AVX-512F and VAES`）。`test_lang_asm` 5888 → 6042。
-- **执行命令/结果**：`python tools/gen_cpu_tables.py`（42 features /
-  61 cpus）与 `python tools/gen_insn_tables.py`（983 / 2000）重新生成；
-  `cmake --build build --config Debug|Release` 零告警；
-  `ctest --test-dir build -C Debug|Release` 均 **215/215**；NASM 3.02
-  逐字节对拍 **75 例 0 差异**（47 正例、12 例双方都拒、2 例「NASM
-  更宽」单侧断言、14 例 cpu 门控，`python temp/gs/cmp_d3.py`）；
-  10 个历史对拍套件零回归。
-- **遗留问题**：D 组待续 D4 BMI2（NDS3 第三操作数角色）与 D5 SSE4a
-  （`+ib2`）、D6 MMX 评估。NASM 的 VAES **门控标注**不可信（VEX.128
-  行写成只要 `AVX`），tatum 只对齐字节、不对齐门控。
-- **详情**：`.ai/sessions/SESSION-20261117-02.md`；
-  `.ai/bug-log.md` BUG-011；`docs/design-insn-tables.md` §5「D3」条。
+  - 型号表（`tools/cpus.dat`）：Intel 行补 `aes` 17 个（Westmere 起）、补 `vaes` 7 个（icelake、tigerlake、alderlake、raptorlake、sapphirerapids、zen3、zen4）；Skylake-SP/Cascade Lake 无 VAES，不补。见 BUG-011。
+- **修改范围**：`tools/insns.dat`、`tools/cpus.dat`、`tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`src/lang_insn_tables.h`（生成）、`src/lang_cpu_tables.h`（生成）、`src/lang_asm.c`（诊断）、`tests/unit/test_lang_asm.c`、`tests/check_doc_cpu_names.py`、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/guide-add-instruction.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`.ai/bug-log.md`。
+- **新增测试**：77 个用例（46 正例 + 27 反例 + 4 例诊断文案断言，计 154 项检查）。正例覆盖传统六条（寄存器/内存/高编号/imm8 边界）、VEX 128/256 与 EVEX 三宽度、`disp8` 64 字节刻度与 disp32 回退、`cpu vaes` 同时编出两族、`cpu westmere`/`haswell`/`zen3`/`zen4`/ `icelake` 的型号门控；反例含 `sse42`/`avx`/`aes`/`haswell`/ `skylake-avx512`/`cascadelake`/`zen3`/`avx512f` 的门控、无 256 位 `vaesimc`、宽度混用、缺 imm8、imm8 越界、以及 EVEX VAES 的 `{k}`/`{z}`/`{sae}`/广播一律被拒。文案断言覆盖单键（`requires AES-NI`/`requires VAES`）与组合（`requires AVX-512F and VAES`）。`test_lang_asm` 5888 → 6042。
+- **执行命令/结果**：`python tools/gen_cpu_tables.py`（42 features / 61 cpus）与 `python tools/gen_insn_tables.py`（983 / 2000）重新生成；`cmake --build build --config Debug|Release` 零告警；`ctest --test-dir build -C Debug|Release` 均 **215/215**；NASM 3.02 逐字节对拍 **75 例 0 差异**（47 正例、12 例双方都拒、2 例「NASM 更宽」单侧断言、14 例 cpu 门控，`python temp/gs/cmp_d3.py`）；10 个历史对拍套件零回归。
+- **遗留问题**：D 组待续 D4 BMI2（NDS3 第三操作数角色）与 D5 SSE4a（`+ib2`）、D6 MMX 评估。NASM 的 VAES **门控标注**不可信（VEX.128 行写成只要 `AVX`），tatum 只对齐字节、不对齐门控。
+- **详情**：`.ai/sessions/SESSION-20261117-02.md`；`.ai/bug-log.md` BUG-011；`docs/design-insn-tables.md` §5「D3」条。
 
 ### 2026-11-17 P8-D4：BMI2 八条与 NDS3 角色（16 行）
 
 - **提交**：`d02b1c2`（数据/编码/测试）、`74fe3e3`（文档与交接）。
 - **修改内容**：
 
-  - 数据（`tools/insns.dat`）：新增 D4 小节 16 行 / 8 个助记符——
-    `pdep`/`pext`/`mulx`（`dest, vvvv源, rm源`，NDS）、`rorx`
-    （无 vvvv，0F3A F0 + imm8）、`bzhi`/`sarx`/`shlx`/`shrx`
-    （`dest, rm源, vvvv源`，NDS3）。每条 W0/W1 各一行，rm 统一写成
-    `r32,r32/m32,r32` 这类含内存的类型词。形式 2000→2016、助记符
-    983→991。
-  - 生成器（`tools/gen_insn_tables.py`）：`FLAGS` 与 `ROLE` 增加
-    `NDS3`（role=3）；校验「恰三个操作数、无 `/s` 与 `+ib`、op1 可作
-    rm、op2 是寄存器类型」；生成的 `InsnForm.role` 注释同步。
-  - 发射器（`src/lang_asm.c`）：`vvvv` 在 role=3 时取第三操作数，
-    `ModRM.rm` 的索引在 role=3 时从「最后一个非立即数」前移到第二；
-    函数头角色注释补 NDS3。EVEX 分支的 vvvv 源检查一并覆盖 role=3。
-  - 测试（`tests/unit/test_lang_asm.c`）：新增 D4 段 45 个正例、
-    22 个反例、1 条诊断文案断言（`test_lang_asm` 6042→6204）。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
-  `docs/plan/roadmap.md`、`docs/requirements.md`、
-  `docs/traceability.md`、`docs/development-status.md`。
-- **新增测试**：45 正例覆盖八助记符的寄存器/内存源、W0/W1、高编号
-  寄存器、disp8 与 disp32 回退（±127/-128/±128/-129）、省略内存尺寸、
-  `rorx` 的 0/255/-1 立即数；22 反例覆盖 16 位形式、宽度混用、
-  vvvv 位置给内存、imm8 越界、参数个数，以及 `bmi1`/`sse42` 门控
-  （`bmi1` 是 `bmi2` 的父级，具 bmi1 不等具 bmi2）。
-- **执行命令/结果**：`python tools/gen_insn_tables.py`（991 / 2016）
-  与 `python tests/check_insn_tables.py` 通过；
-  `cmake --build build --config Debug|Release` 零告警；
-  `ctest --test-dir build -C Debug|Release` 均 **215/215**；
-  NASM 3.02 逐字节对拍 **91 例 0 差异**（82 正反例 + 5 门控 + 4 条
-  「tatum 更严」单侧断言，`python temp/gs/cmp_d4.py`）；
-  iced-x86 1.22.0 解码 24 例（助记符/操作数编号/内存元素宽度全一致，
-  `temp/gs/iced_d4.py`）；10 个历史对拍套件（B5 七片、D1、D2、D3，
-  共 1230 例）全 0 差异。
-- **遗留问题**：D 组只剩 D5 SSE4a（`+ib2` 双立即数评估点）与 D6 MMX
-  评估；BMI2 的 NDS 两操作数简写（`pdep eax, ebx`）与 imm8 越界
-  （`rorx eax, ebx, 256`）仍按既有口径比 NASM 严格，已在测试里固定。
-- **详情**：`docs/design-insn-tables.md` §5「D4」条；
-  `docs/guide-add-instruction.md` 陷阱 44。
+  - 数据（`tools/insns.dat`）：新增 D4 小节 16 行 / 8 个助记符——`pdep`/`pext`/`mulx`（`dest, vvvv源, rm源`，NDS）、`rorx`（无 vvvv，0F3A F0 + imm8）、`bzhi`/`sarx`/`shlx`/`shrx`（`dest, rm源, vvvv源`，NDS3）。每条 W0/W1 各一行，rm 统一写成 `r32,r32/m32,r32` 这类含内存的类型词。形式 2000→2016、助记符 983→991。
+  - 生成器（`tools/gen_insn_tables.py`）：`FLAGS` 与 `ROLE` 增加 `NDS3`（role=3）；校验「恰三个操作数、无 `/s` 与 `+ib`、op1 可作 rm、op2 是寄存器类型」；生成的 `InsnForm.role` 注释同步。
+  - 发射器（`src/lang_asm.c`）：`vvvv` 在 role=3 时取第三操作数，`ModRM.rm` 的索引在 role=3 时从「最后一个非立即数」前移到第二；函数头角色注释补 NDS3。EVEX 分支的 vvvv 源检查一并覆盖 role=3。
+  - 测试（`tests/unit/test_lang_asm.c`）：新增 D4 段 45 个正例、22 个反例、1 条诊断文案断言（`test_lang_asm` 6042→6204）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、`docs/plan/roadmap.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/development-status.md`。
+- **新增测试**：45 正例覆盖八助记符的寄存器/内存源、W0/W1、高编号寄存器、disp8 与 disp32 回退（±127/-128/±128/-129）、省略内存尺寸、`rorx` 的 0/255/-1 立即数；22 反例覆盖 16 位形式、宽度混用、vvvv 位置给内存、imm8 越界、参数个数，以及 `bmi1`/`sse42` 门控（`bmi1` 是 `bmi2` 的父级，具 bmi1 不等具 bmi2）。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`（991 / 2016）与 `python tests/check_insn_tables.py` 通过；`cmake --build build --config Debug|Release` 零告警；`ctest --test-dir build -C Debug|Release` 均 **215/215**；NASM 3.02 逐字节对拍 **91 例 0 差异**（82 正反例 + 5 门控 + 4 条「tatum 更严」单侧断言，`python temp/gs/cmp_d4.py`）；iced-x86 1.22.0 解码 24 例（助记符/操作数编号/内存元素宽度全一致，`temp/gs/iced_d4.py`）；10 个历史对拍套件（B5 七片、D1、D2、D3，共 1230 例）全 0 差异。
+- **遗留问题**：D 组只剩 D5 SSE4a（`+ib2` 双立即数评估点）与 D6 MMX 评估；BMI2 的 NDS 两操作数简写（`pdep eax, ebx`）与 imm8 越界（`rorx eax, ebx, 256`）仍按既有口径比 NASM 严格，已在测试里固定。
+- **详情**：`docs/design-insn-tables.md` §5「D4」条；`docs/guide-add-instruction.md` 陷阱 44。
 
 ### 2026-11-17 P8-D5：SSE4a 四条与 +ib2 双立即数（6 个形式）
 
 - **提交**：`b2aa9d8`（数据/表单层/编码/测试）、`6421cfe`（文档与交接）。
 - **修改内容**：
 
-  - 数据（`tools/insns.dat`）：新增 D5 小节 6 个形式 / 4 个助记符——
-    `movntss`（`m32,xmm`，F3 `0F 2B /s`）、`movntsd`（`m64,xmm`，
-    F2 同款）、`extrq`（`0F 79 /r` 寄存器形式与 `66 0F 78 /0+ib2`
-    双立即数形式）、`insertq`（`F2 0F 79 /r` 与 `F2 0F 78 /r+ib2`）。
-    形式 2016→2022、助记符 991→995。
-  - 生成器（`tools/gen_insn_tables.py`）：三个编码正则的立即数后缀
-    放宽为 `+ib2?`，新增 `ib_count()`（`+ib`=1、`+ib2`=2）；`Form.ib`
-    由布尔改为计数；校验改为「末尾 `ib` 个操作数必须都是 `imm8`」；
-    `rm_idx`/`reg_idx` 的「最后一个非 imm8 操作数」改用 `len(ops)-1-ib`；
-    输出模板由 `1 if f.ib else 0` 改为直接输出计数。
-  - 发射器（`src/lang_asm.c`）：新增 `emit_trailing_imm8()`，三处
-    （SSE/VEX/EVEX）的单个 imm8 发射统一走它，按操作数书写顺序循环
-    发出；`form_ll` 与 `emit_insn_form` 的「最后一个非 imm8」索引改用
-    `f->ib`；`insn_imm_selectable` 逐个检查末尾每个 imm8 的 `strict`
-    宽度（原先只看最后一个）。
-  - 测试（`tests/unit/test_lang_asm.c`）：新增 D5 段 20 个正例、
-    24 个反例（`test_lang_asm` 6204→6292，共 +88 项检查）。
-- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
-  `docs/plan/roadmap.md`、`docs/requirements.md`、
-  `docs/traceability.md`、`docs/development-status.md`。
-- **新增测试**：正例覆盖四条助记符的两种形态、双立即数顺序与值域
-  （0/255/-1 类边界）、高编号寄存器 xmm9/xmm14/xmm15、存储形式的
-  m32/m64 与 disp8（±8/±127/-128）与 disp32 回退、省略内存尺寸、
-  `strict byte` 双立即数；反例覆盖 `sse3`/`sse41` 门控（含文案断言）、
-  xmm16（无 EVEX 回退）、操作数个数（少给/多给立即数）、imm8 越界、
-  内存源形式、存储形式宽度不符、`strict dword` 与 imm8 冲突。
-- **执行命令/结果**：`python tools/gen_insn_tables.py`（995 / 2022）
-  与 `python tests/check_insn_tables.py` 通过；
-  `cmake --build build --config Debug|Release` 零告警；
-  `ctest --test-dir build -C Debug|Release` 均 **215/215**；
-  NASM 3.02 逐字节对拍 **74 例 0 差异**（63 正反例 + 11 门控 + 3 条
-  「tatum 更严」单侧断言，`python temp/gs/cmp_d5.py`）；
-  iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用
-  `immediate8`/`immediate8_2nd` 核对，`py -3.15 temp/gs/iced_d5.py`）；
-  12 个历史对拍套件（B4、B5 七片、D1、D2、D3、D4，共 1426 例）
-  全 0 差异。
-- **遗留问题**：D 组只剩 D6 MMX 评估；`extrq`/`insertq` 的 imm8 长度
-  语义（≤64）不校验，与 NASM 一致，已在 `syntax` §9.7 与 status 的
-  未完成事项表注明。
-- **详情**：`docs/design-insn-tables.md` §5「D5」条；
-  `docs/guide-add-instruction.md` 陷阱 45。
+  - 数据（`tools/insns.dat`）：新增 D5 小节 6 个形式 / 4 个助记符——`movntss`（`m32,xmm`，F3 `0F 2B /s`）、`movntsd`（`m64,xmm`，F2 同款）、`extrq`（`0F 79 /r` 寄存器形式与 `66 0F 78 /0+ib2` 双立即数形式）、`insertq`（`F2 0F 79 /r` 与 `F2 0F 78 /r+ib2`）。形式 2016→2022、助记符 991→995。
+  - 生成器（`tools/gen_insn_tables.py`）：三个编码正则的立即数后缀放宽为 `+ib2?`，新增 `ib_count()`（`+ib`=1、`+ib2`=2）；`Form.ib` 由布尔改为计数；校验改为「末尾 `ib` 个操作数必须都是 `imm8`」；`rm_idx`/`reg_idx` 的「最后一个非 imm8 操作数」改用 `len(ops)-1-ib`；输出模板由 `1 if f.ib else 0` 改为直接输出计数。
+  - 发射器（`src/lang_asm.c`）：新增 `emit_trailing_imm8()`，三处（SSE/VEX/EVEX）的单个 imm8 发射统一走它，按操作数书写顺序循环发出；`form_ll` 与 `emit_insn_form` 的「最后一个非 imm8」索引改用 `f->ib`；`insn_imm_selectable` 逐个检查末尾每个 imm8 的 `strict` 宽度（原先只看最后一个）。
+  - 测试（`tests/unit/test_lang_asm.c`）：新增 D5 段 20 个正例、24 个反例（`test_lang_asm` 6204→6292，共 +88 项检查）。
+- **修改范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、`docs/plan/roadmap.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/development-status.md`。
+- **新增测试**：正例覆盖四条助记符的两种形态、双立即数顺序与值域（0/255/-1 类边界）、高编号寄存器 xmm9/xmm14/xmm15、存储形式的 m32/m64 与 disp8（±8/±127/-128）与 disp32 回退、省略内存尺寸、`strict byte` 双立即数；反例覆盖 `sse3`/`sse41` 门控（含文案断言）、xmm16（无 EVEX 回退）、操作数个数（少给/多给立即数）、imm8 越界、内存源形式、存储形式宽度不符、`strict dword` 与 imm8 冲突。
+- **执行命令/结果**：`python tools/gen_insn_tables.py`（995 / 2022）与 `python tests/check_insn_tables.py` 通过；`cmake --build build --config Debug|Release` 零告警；`ctest --test-dir build -C Debug|Release` 均 **215/215**；NASM 3.02 逐字节对拍 **74 例 0 差异**（63 正反例 + 11 门控 + 3 条「tatum 更严」单侧断言，`python temp/gs/cmp_d5.py`）；iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用 `immediate8`/`immediate8_2nd` 核对，`py -3.15 temp/gs/iced_d5.py`）；12 个历史对拍套件（B4、B5 七片、D1、D2、D3、D4，共 1426 例）全 0 差异。
+- **遗留问题**：D 组只剩 D6 MMX 评估；`extrq`/`insertq` 的 imm8 长度语义（≤64）不校验，与 NASM 一致，已在 `syntax` §9.7 与 status 的未完成事项表注明。
+- **详情**：`docs/design-insn-tables.md` §5「D5」条；`docs/guide-add-instruction.md` 陷阱 45。
 
 ### 2026-11-17 P8-D6：MMX 寄存器类与 70 个助记符（82 个形式）
 
-- **提交**：`648b1b6`（寄存器表/类型词/编码/数据/测试）、`4661302`
-  （文档与交接）。
+- **提交**：`648b1b6`（寄存器表/类型词/编码/数据/测试）、`4661302`（文档与交接）。
 - **修改内容**：
 
-  - 评估（D6 的任务性质是评估）：编码侧成本为零——`SSE.NP.0F` 的 NP
-    前缀路径早已存在（comiss 一族）、REX 由 `build_rex` 按基址发出
-    （`paddb mm7, [r8]` → `41 0F FC 38`）、`emms` 走 `FIXED.0F77`。
-    唯一成本是寄存器类：`mm0`–`mm7` 与 `k0`–`k7` 同处「宽度 0 /
-    编码 0..7」，而「宽度 0」正是原先 k 的判据。结论为「可低成本
-    实施」，故本批直接实施，未按 roadmap 的默认延后。
-  - 寄存器表（`tools/regs.dat`、`tools/gen_cpu_tables.py`）：新增 `m`
-    标志与 `mm0`–`mm7` 八行（宽度 0）；`RegDef` 增 `mmx` 字段。
-  - 编码器（`src/lang_asm.c`）：VEX/EVEX 的 `kreg_rm`、`OPK_KREG`
-    匹配、EVEX 目的 `{z}` 检查三处补 `!mmx`；新增 `OPK_MMX` 匹配分支
-    （寄存器看标志、内存看 `mem_w`）与 `OPE_MMX` 诊断；`emit_legacy_modrm`
-    增 `mmx_rm` 参数（原先只有 vec 与 gpr 两条路，mm 会落进 gpr 分支）。
-  - 生成器（`tools/gen_insn_tables.py`）：`K_MMX = 7`、`E_MMX = 19`
-    （追加在末尾保持 C 侧 `OPE_*` 数值一致）；类型词 `mm`（仅寄存器）
-    与 `mm/m64`（mm 或 64 位内存）；`REG_TYPES`/`MEM_TYPES` 各加一项。
-  - 数据（`tools/insns.dat`）：82 个形式 / 70 个助记符。MMX 原始集用
-    `mmx`、SSE 追加的（`psadbw`/`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`/
-    `pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`cvtpi2ps`/`cvtps2pi`/`cvttps2pi`）
-    用 `sse`、SSE2 追加的（`pmuludq`/`cvt*pd2pi`/`movq2dq`/`movdq2q`）
-    用 `sse2`。55 个与 xmm 重名的助记符必须插到各自 xmm 形式之后
-    （生成器要求同助记符形式连续），只有 15 个 MMX 独有助记符留在
-    文件末尾的 D6 段（该段头部记了七条实测事实）。
-  - 测试（`tests/unit/test_lang_asm.c`）：35 正例 + 24 反例
-    （`test_lang_asm` 6292→6410）。
-- **修改范围**：`tools/regs.dat`、`tools/gen_cpu_tables.py`、
-  `tools/gen_insn_tables.py`、`tools/insns.dat`、`src/lang_cpu_tables.h`
-  （生成）、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、
-  `docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、
-  `docs/plan/roadmap.md`、`docs/requirements.md`、`docs/traceability.md`、
-  `docs/development-status.md`。
-- **新增测试**：正例覆盖 mm 寄存器与内存（含 r8 基址的 REX.B、disp8
-  上下界与 disp32 回退）、`movd`/`movq` 的 GPR 两个方向与 REX.W、
-  `movq mm,mm` 的 0F 6F 优先、`movntq`/`maskmovq`/`emms`、三种移位
-  组号的 imm8 形式、`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`、
-  `cvtpi2ps`/`cvtps2pi`/`cvtpi2pd`/`cvtpd2pi` 与 `movq2dq`/`movdq2q`；
-  反例覆盖 mm/xmm 互换、`mm8`、`dword` 内存、`movd mm, rax`、
-  `movq mm, eax`、`pextrw ax`、操作数个数与 imm8 越界、
-  `maskmovq`/`movntq` 形状、`k↔mm` 双向误用、`cpu sse3`/`mmx`/`sse`
-  门控。
-- **执行命令/结果**：`python tools/gen_cpu_tables.py`（180 寄存器）与
-  `python tools/gen_insn_tables.py`（1010 / 2104）通过，
-  `check_insn_tables.py` 通过；`cmake --build build --config Debug|Release`
-  零告警；`ctest --test-dir build -C Debug|Release` 均 **215/215**；
-  NASM 3.02 逐字节对拍 **188 例 0 差异**（`python temp/gs/cmp_d6.py`，
-  含 16 条门控与 3 条「tatum 更严」单侧断言）；iced-x86 1.22.0 解码
-  **25 例全一致**（`py -3.15 temp/gs/iced_d6.py`）；13 个历史对拍套件
-  （B4、B5 七片、D1–D5，共 1500 例）全 0 差异。
-- **遗留问题**：`cpu sse2` 单独编不出 MMX 原始集（`mmx` 是独立键、
-  父级 `-`），需 `cpu mmx` 或含该位的型号——本批未改这条既有 `cpu`
-  语义，已在 `syntax` §9.7 与 status 未完成事项注明；3DNow! 仍无实施
-  计划。
-- **详情**：`docs/design-insn-tables.md` §5「D6」条；
-  `docs/guide-add-instruction.md` 陷阱 46/47。
+  - 评估（D6 的任务性质是评估）：编码侧成本为零——`SSE.NP.0F` 的 NP 前缀路径早已存在（comiss 一族）、REX 由 `build_rex` 按基址发出（`paddb mm7, [r8]` → `41 0F FC 38`）、`emms` 走 `FIXED.0F77`。唯一成本是寄存器类：`mm0`–`mm7` 与 `k0`–`k7` 同处「宽度 0 / 编码 0..7」，而「宽度 0」正是原先 k 的判据。结论为「可低成本实施」，故本批直接实施，未按 roadmap 的默认延后。
+  - 寄存器表（`tools/regs.dat`、`tools/gen_cpu_tables.py`）：新增 `m` 标志与 `mm0`–`mm7` 八行（宽度 0）；`RegDef` 增 `mmx` 字段。
+  - 编码器（`src/lang_asm.c`）：VEX/EVEX 的 `kreg_rm`、`OPK_KREG` 匹配、EVEX 目的 `{z}` 检查三处补 `!mmx`；新增 `OPK_MMX` 匹配分支（寄存器看标志、内存看 `mem_w`）与 `OPE_MMX` 诊断；`emit_legacy_modrm` 增 `mmx_rm` 参数（原先只有 vec 与 gpr 两条路，mm 会落进 gpr 分支）。
+  - 生成器（`tools/gen_insn_tables.py`）：`K_MMX = 7`、`E_MMX = 19`（追加在末尾保持 C 侧 `OPE_*` 数值一致）；类型词 `mm`（仅寄存器）与 `mm/m64`（mm 或 64 位内存）；`REG_TYPES`/`MEM_TYPES` 各加一项。
+  - 数据（`tools/insns.dat`）：82 个形式 / 70 个助记符。MMX 原始集用 `mmx`、SSE 追加的（`psadbw`/`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`/ `pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`cvtpi2ps`/`cvtps2pi`/`cvttps2pi`）用 `sse`、SSE2 追加的（`pmuludq`/`cvt*pd2pi`/`movq2dq`/`movdq2q`）用 `sse2`。55 个与 xmm 重名的助记符必须插到各自 xmm 形式之后（生成器要求同助记符形式连续），只有 15 个 MMX 独有助记符留在文件末尾的 D6 段（该段头部记了七条实测事实）。
+  - 测试（`tests/unit/test_lang_asm.c`）：35 正例 + 24 反例（`test_lang_asm` 6292→6410）。
+- **修改范围**：`tools/regs.dat`、`tools/gen_cpu_tables.py`、`tools/gen_insn_tables.py`、`tools/insns.dat`、`src/lang_cpu_tables.h`（生成）、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/guide-add-instruction.md`、`docs/plan/roadmap.md`、`docs/requirements.md`、`docs/traceability.md`、`docs/development-status.md`。
+- **新增测试**：正例覆盖 mm 寄存器与内存（含 r8 基址的 REX.B、disp8 上下界与 disp32 回退）、`movd`/`movq` 的 GPR 两个方向与 REX.W、`movq mm,mm` 的 0F 6F 优先、`movntq`/`maskmovq`/`emms`、三种移位组号的 imm8 形式、`pshufw`/`pextrw`/`pinsrw`/`pmovmskb`、`cvtpi2ps`/`cvtps2pi`/`cvtpi2pd`/`cvtpd2pi` 与 `movq2dq`/`movdq2q`；反例覆盖 mm/xmm 互换、`mm8`、`dword` 内存、`movd mm, rax`、`movq mm, eax`、`pextrw ax`、操作数个数与 imm8 越界、`maskmovq`/`movntq` 形状、`k↔mm` 双向误用、`cpu sse3`/`mmx`/`sse` 门控。
+- **执行命令/结果**：`python tools/gen_cpu_tables.py`（180 寄存器）与 `python tools/gen_insn_tables.py`（1010 / 2104）通过，`check_insn_tables.py` 通过；`cmake --build build --config Debug|Release` 零告警；`ctest --test-dir build -C Debug|Release` 均 **215/215**；NASM 3.02 逐字节对拍 **188 例 0 差异**（`python temp/gs/cmp_d6.py`，含 16 条门控与 3 条「tatum 更严」单侧断言）；iced-x86 1.22.0 解码 **25 例全一致**（`py -3.15 temp/gs/iced_d6.py`）；13 个历史对拍套件（B4、B5 七片、D1–D5，共 1500 例）全 0 差异。
+- **遗留问题**：`cpu sse2` 单独编不出 MMX 原始集（`mmx` 是独立键、父级 `-`），需 `cpu mmx` 或含该位的型号——本批未改这条既有 `cpu` 语义，已在 `syntax` §9.7 与 status 未完成事项注明；3DNow! 仍无实施计划。
+- **详情**：`docs/design-insn-tables.md` §5「D6」条；`docs/guide-add-instruction.md` 陷阱 46/47。
 
 ### 2026-11-18 任务组 E：手写编码器迁移评估（纯文档，结论：三类均暂不迁移）
 
 - **提交**：`6206d6d`（评估文档与 BUG-012 登记；BUG-012 的修复另开一批）。
-- **修改内容**：按 roadmap §7 评估 `src/lang_asm.c` 里仍手写的三类编码
-  路径能否迁到 `insns.dat`（前提：**诊断消息与编码字节不变**）。
-  - **E1 `in`/`out`：不可迁移**。生成器的 `/n` GPR 形式只接受 `void` 或
-    单个 `imm`（`gen_insn_tables.py` 的 `/n GPR forms accept no operands
+- **修改内容**：按 roadmap §7 评估 `src/lang_asm.c` 里仍手写的三类编码路径能否迁到 `insns.dat`（前提：**诊断消息与编码字节不变**）。
+  - **E1 `in`/`out`：不可迁移**。生成器的 `/n` GPR 形式只接受 `void` 或单个 `imm`（`gen_insn_tables.py` 的 `/n GPR forms accept no operands
     or a single 'imm'`），而 in/out 是「隐式累加器 + 端口」两个操作数且
-    其中一个是立即数；`out` 的端口立即数在**第一位**，而发射器硬编
-    `imm_idx = nops-1`（`emit_gpr_form`）。另外 `al`/`dx`/`eax` 三个固定
-    寄存器类型词不存在（只有 `ax`、`cl`），`in ax, dx` 需要**强制**发
-    `66` 而规格只提供抑制开关 `N66`。
-  - **E2 描述符指令：可迁移但不做**。`r16/m16` + `GPR.N66.0F:00/N`
-    能复现 sldt 一族字节，`smsw` 需拆 `gprW` + `m16` 两行，`sgdt` 一族
-    只能用 `m` 词（会放宽显式宽度：NASM 接受 `sgdt qword [rax]`，
-    tatum 现在拒绝）。阻断点是诊断文案必然退化为通用措辞。
-  - **E3 字符串指令：可迁移但收益边际**。20 个 `FIXED` 行即可
-    （`movsw` = `FIXED.66A5`、`movsq` = `FIXED.48A5`），字节与个数诊断
-    都能不变，但 `movsd`/`cmpsd` 的空表行必须排在同名 SSE 形式**之后**
-    （否则 `movsd xmm0` 的「expects N operands」文案翻面），且
-    `rep`/`repe`/`repne` 的 `mn→cond` 表仍须保留，净删代码有限。
-  - **顺带发现 BUG-012**：`enc_desc_rm` 只按 `w == 8` 发 REX.W、从不
-    为 16 位发 `66`，于是 `sldt ax`/`str ax`/`smsw ax` 与各自 32 位写法
-    编出同一串字节；NASM 3.02 对前两条发 `66`，iced-x86 1.22.0 把
-    `0F 00 C0` 解码为 `sldt eax`（写 EAX、清 RAX 高位）。
-- **修改范围**：`docs/design-insn-tables.md`（§3 一条补充 + §5 新增
-  「E」条）、`docs/plan/roadmap.md`（§2.3、§7）、
-  `docs/development-status.md`、`docs/development-log.md`、
-  `.ai/bug-log.md`（BUG-012）。**代码、数据、测试零改动。**
+    其中一个是立即数；`out` 的端口立即数在**第一位**，而发射器硬编 `imm_idx = nops-1`（`emit_gpr_form`）。另外 `al`/`dx`/`eax` 三个固定寄存器类型词不存在（只有 `ax`、`cl`），`in ax, dx` 需要**强制**发 `66` 而规格只提供抑制开关 `N66`。
+  - **E2 描述符指令：可迁移但不做**。`r16/m16` + `GPR.N66.0F:00/N` 能复现 sldt 一族字节，`smsw` 需拆 `gprW` + `m16` 两行，`sgdt` 一族只能用 `m` 词（会放宽显式宽度：NASM 接受 `sgdt qword [rax]`，tatum 现在拒绝）。阻断点是诊断文案必然退化为通用措辞。
+  - **E3 字符串指令：可迁移但收益边际**。20 个 `FIXED` 行即可（`movsw` = `FIXED.66A5`、`movsq` = `FIXED.48A5`），字节与个数诊断都能不变，但 `movsd`/`cmpsd` 的空表行必须排在同名 SSE 形式**之后**（否则 `movsd xmm0` 的「expects N operands」文案翻面），且 `rep`/`repe`/`repne` 的 `mn→cond` 表仍须保留，净删代码有限。
+  - **顺带发现 BUG-012**：`enc_desc_rm` 只按 `w == 8` 发 REX.W、从不为 16 位发 `66`，于是 `sldt ax`/`str ax`/`smsw ax` 与各自 32 位写法编出同一串字节；NASM 3.02 对前两条发 `66`，iced-x86 1.22.0 把 `0F 00 C0` 解码为 `sldt eax`（写 EAX、清 RAX 高位）。
+- **修改范围**：`docs/design-insn-tables.md`（§3 一条补充 + §5 新增「E」条）、`docs/plan/roadmap.md`（§2.3、§7）、`docs/development-status.md`、`docs/development-log.md`、`.ai/bug-log.md`（BUG-012）。**代码、数据、测试零改动。**
 - **新增测试**：无（纯文档；按 AGENTS §6.1 不要求重跑构建与 ctest）。
-- **执行命令/结果**：`python tests/check_docs.py`、
-  `python tests/gen_test_docs.py --check`、
-  `python tests/check_doc_cpu_names.py`、`python tests/doc_version.py
+- **执行命令/结果**：`python tests/check_docs.py`、`python tests/gen_test_docs.py --check`、`python tests/check_doc_cpu_names.py`、`python tests/doc_version.py
   --check`、`python tests/check_insn_tables.py` 全部通过。
-- **证据采集方式**：`temp/e/probe_e.py` 把生成器的 `DAT_PATH` 指向临时
-  数据文件后直接调 `parse()`，用生成器自身的校验回答「这行能不能写」；
-  字节三向对照用 tatum CLI（`--frontend=lang`）、NASM 3.02 与 iced-x86
-  1.22.0 解码。
-- **遗留问题**：BUG-012 待决策（修复会改 3 条既有字节断言，属行为变更）；
-  E2/E3 若重启迁移，前置条件已写入 `design-insn-tables.md` §5。
+- **证据采集方式**：`temp/e/probe_e.py` 把生成器的 `DAT_PATH` 指向临时数据文件后直接调 `parse()`，用生成器自身的校验回答「这行能不能写」；字节三向对照用 tatum CLI（`--frontend=lang`）、NASM 3.02 与 iced-x86 1.22.0 解码。
+- **遗留问题**：BUG-012 待决策（修复会改 3 条既有字节断言，属行为变更）；E2/E3 若重启迁移，前置条件已写入 `design-insn-tables.md` §5。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-18：E …」条。
 
 ### 2026-11-18 任务组 G1：16 位模式（`bits 16`）与 8086 基础指令
 
 - **提交**：`eca71ba`（代码/数据/测试）、`9bbc8df`（文档）。
-- **修改内容**：新增 `bits 16|64` 伪指令与 16 位编码路径，使 `lang`
-  前端能产出 8086 系实模式代码；64 位模式字节零变化。
-  - **位宽基础设施**：`Asm.bits`（默认 64）、`asm_bits` 伪指令
-    （`bits 32` 报 `32-bit output is not implemented yet`；
-    `-f elf64` + `bits 16` 报错）。位宽是编码期状态，两趟与松弛各趟
-    都按语句顺序处理该伪指令，因此布局稳定。
-  - **16 位寻址**：`parse_mem` 只接受 `bx`/`bp`/`si`/`di` 且拒绝比例
-    变址与非法组合；`mem_analyze` 新增 16 位分支——rm 由组合决定
-    （SDM 表 2-2），无 SIB，位移为 disp8/disp16，无基址时
-    `mod=00,rm=110` + disp16 绝对地址，`[bp]` 必须 `mod=01`+`disp8=0`。
-  - **操作数大小前缀随位宽**：`emit_gpr_form` 的 `66` 判定、`enc_string`
-    的字符串宽度前缀、`enc_in_out` 的累加器宽度全部改为模式相关；
-    16 位模式拒绝 32/64 位操作数并给出明确诊断。
-  - **分支**：近 `jmp`/`jcc`/`call` 为 rel16；`loop`/`loope`/`loopne`/
-    `jcxz` 用新增的 `BR.sjmp`（只有 rel8，不进入松弛）。
-  - **段寄存器**：`regs.dat` 新增 `es`/`cs`/`ss`/`ds`（`s` 标志 →
-    `RegDef.sreg`），生成器新增 `sreg` 与四个固定段寄存器类型词；
-    `mov r16/m16, sreg`（`8C /s`）与 `mov sreg, r16/m16`（`8E /r`）
-    走 `GPR.N66`（操作数大小固定 16 位）；`push`/`pop` 段寄存器用
-    `FIXED` 行（`06`/`0E`/`16`/`1E`、`07`/`17`/`1F`）。
-  - **数据格式三处扩展**：`FIXED.o16/o32/m64`（`cbw`/`cwd` 在 16 位
-    模式去掉 `66`、`cwde`/`cdq` 在 16 位模式补 `66`、`cdqe`/`cqo`/
-    `swapgs` 只在 64 位模式可编码）、`GPR.B16/B64`（`push imm` 的
-    `iw`/`is` 两种长度）、`BR.sjmp`。
-  - **8086 指令**：`aaa`/`aas`/`daa`/`das`/`aam`（含 `imm` 形式）/
-    `aad`/`xlat`/`into`/`iret`/`retf`（含 `imm16`）/`pushf`/`popf`/
-    `pusha`/`popa`/`wait`/`insb`/`insw`/`outsb`/`outsw`；`cpu` 门控
-    改为按当前位宽判定（`bits 16` 下 8086 系型号可用）。
-- **修改范围**：`src/lang_asm.c`、`tools/insns.dat`、`tools/regs.dat`、
-  `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、
-  `src/lang_insn_tables.h`/`src/lang_cpu_tables.h`（重新生成）、
-  `tests/unit/test_lang_asm.c`；文档 `syntax-v0.1.md`（§9.3/§9.6/§9.7）、
-  `requirements.md`（FR-65）、`traceability.md`、`design-insn-tables.md`
-  （§2/§4/§5）、`plan/roadmap.md`（新增 §8 G 组，F/规范/展望顺延）、
-  `plan/risks.md` 与 `design-object-files.md`（章节号引用同步）、
-  `keywords.md`、`guide-add-instruction.md`（陷阱 48–50）、
-  `development-status.md`。
-- **新增测试**：`test_lang_asm` 新增 94 项——16 位默认操作数、8 种
-  16 位 rm 形态、disp8/disp16 边界（`[si+0x7f]` 与 `[si+0x80]`）、
-  `[bp]` 强制 disp8=0、`push imm` 的 iw、rel16/rel8 松弛、
-  `loop`/`jcxz`、字符串与端口指令无 `66`、段寄存器 `8C`/`8E` 与
-  push/pop、8086 无操作数指令、模式切换、`cpu 8086` 门控；反例
-  覆盖 `bits 32`/`bits 128`/无值/多值、32/64 位操作数、`[eax]`/
-  `[ax]`/`[bx*2]`/`[si+di]`/`[bx+bp]`、`[rel]`、`spl`/`r8w`、`movsq`、
-  `cdqe`/`cqo`/`swapgs`、`[es]`。
-- **执行命令/结果**：`cmake --build build --config Debug|Release`；
-  `ctest --test-dir build -C Debug|Release` 均 **215/215**；
-  `test_lang_asm` **6504** 项通过；`check_insn_tables.py`、
-  `check_docs.py`（43 docs / 354 id refs / 71 requirements）、
-  `gen_test_docs.py --check`、`check_doc_cpu_names.py`、
-  `doc_version.py --check` 全部通过。
-- **外部核对**：NASM 3.02 `[BITS 16]` 逐条对拍 122 例——114 例字节
-  完全相同；7 例是 tatum 统一采用通用形式（`inc ax`=`FF C0`、
-  `dec ax`=`FF C8`、`xchg ax, bx`=`87 D8`、`shl ax, 1`=`C1 E0 01`、
-  `rol ax, 1`=`C1 C0 01`、`mov al,[disp16]` 用 ModRM、`add ax,imm16`
-  用 `81 /0`）；1 例是 tatum 不支持 NASM 的 `short` 关键字（tatum
-  用自动松弛达到同样结果）。对拍脚本 `temp/g1/cmp16.py`。
-- **实施中修正的一处错误**：首轮把「bp 参与的组合一律要位移」当作
-  规则，`[bp+si]` 编成 `8B 42 00`；SDM 表 2-2 只有 `[bp]` 单寄存器
-  被 disp16 占用，修正后与 NASM 一致（`8B 02`）。
-- **遗留问题**：段超越前缀、远指针（`jmp seg:off`/`call far`/
-  `les`/`lds`）、`enter`、8086 短编码形式未做，已写入 `syntax-v0.1.md`
-  §9.7 与 roadmap §8（G2/G3）。
+- **修改内容**：新增 `bits 16|64` 伪指令与 16 位编码路径，使 `lang` 前端能产出 8086 系实模式代码；64 位模式字节零变化。
+  - **位宽基础设施**：`Asm.bits`（默认 64）、`asm_bits` 伪指令（`bits 32` 报 `32-bit output is not implemented yet`；`-f elf64` + `bits 16` 报错）。位宽是编码期状态，两趟与松弛各趟都按语句顺序处理该伪指令，因此布局稳定。
+  - **16 位寻址**：`parse_mem` 只接受 `bx`/`bp`/`si`/`di` 且拒绝比例变址与非法组合；`mem_analyze` 新增 16 位分支——rm 由组合决定（SDM 表 2-2），无 SIB，位移为 disp8/disp16，无基址时 `mod=00,rm=110` + disp16 绝对地址，`[bp]` 必须 `mod=01`+`disp8=0`。
+  - **操作数大小前缀随位宽**：`emit_gpr_form` 的 `66` 判定、`enc_string` 的字符串宽度前缀、`enc_in_out` 的累加器宽度全部改为模式相关；16 位模式拒绝 32/64 位操作数并给出明确诊断。
+  - **分支**：近 `jmp`/`jcc`/`call` 为 rel16；`loop`/`loope`/`loopne`/ `jcxz` 用新增的 `BR.sjmp`（只有 rel8，不进入松弛）。
+  - **段寄存器**：`regs.dat` 新增 `es`/`cs`/`ss`/`ds`（`s` 标志 → `RegDef.sreg`），生成器新增 `sreg` 与四个固定段寄存器类型词；`mov r16/m16, sreg`（`8C /s`）与 `mov sreg, r16/m16`（`8E /r`）走 `GPR.N66`（操作数大小固定 16 位）；`push`/`pop` 段寄存器用 `FIXED` 行（`06`/`0E`/`16`/`1E`、`07`/`17`/`1F`）。
+  - **数据格式三处扩展**：`FIXED.o16/o32/m64`（`cbw`/`cwd` 在 16 位模式去掉 `66`、`cwde`/`cdq` 在 16 位模式补 `66`、`cdqe`/`cqo`/ `swapgs` 只在 64 位模式可编码）、`GPR.B16/B64`（`push imm` 的 `iw`/`is` 两种长度）、`BR.sjmp`。
+  - **8086 指令**：`aaa`/`aas`/`daa`/`das`/`aam`（含 `imm` 形式）/ `aad`/`xlat`/`into`/`iret`/`retf`（含 `imm16`）/`pushf`/`popf`/ `pusha`/`popa`/`wait`/`insb`/`insw`/`outsb`/`outsw`；`cpu` 门控改为按当前位宽判定（`bits 16` 下 8086 系型号可用）。
+- **修改范围**：`src/lang_asm.c`、`tools/insns.dat`、`tools/regs.dat`、`tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`src/lang_insn_tables.h`/`src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`；文档 `syntax-v0.1.md`（§9.3/§9.6/§9.7）、`requirements.md`（FR-65）、`traceability.md`、`design-insn-tables.md`（§2/§4/§5）、`plan/roadmap.md`（新增 §8 G 组，F/规范/展望顺延）、`plan/risks.md` 与 `design-object-files.md`（章节号引用同步）、`keywords.md`、`guide-add-instruction.md`（陷阱 48–50）、`development-status.md`。
+- **新增测试**：`test_lang_asm` 新增 94 项——16 位默认操作数、8 种 16 位 rm 形态、disp8/disp16 边界（`[si+0x7f]` 与 `[si+0x80]`）、`[bp]` 强制 disp8=0、`push imm` 的 iw、rel16/rel8 松弛、`loop`/`jcxz`、字符串与端口指令无 `66`、段寄存器 `8C`/`8E` 与 push/pop、8086 无操作数指令、模式切换、`cpu 8086` 门控；反例覆盖 `bits 32`/`bits 128`/无值/多值、32/64 位操作数、`[eax]`/ `[ax]`/`[bx*2]`/`[si+di]`/`[bx+bp]`、`[rel]`、`spl`/`r8w`、`movsq`、`cdqe`/`cqo`/`swapgs`、`[es]`。
+- **执行命令/结果**：`cmake --build build --config Debug|Release`；`ctest --test-dir build -C Debug|Release` 均 **215/215**；`test_lang_asm` **6504** 项通过；`check_insn_tables.py`、`check_docs.py`（43 docs / 354 id refs / 71 requirements）、`gen_test_docs.py --check`、`check_doc_cpu_names.py`、`doc_version.py --check` 全部通过。
+- **外部核对**：NASM 3.02 `[BITS 16]` 逐条对拍 122 例——114 例字节完全相同；7 例是 tatum 统一采用通用形式（`inc ax`=`FF C0`、`dec ax`=`FF C8`、`xchg ax, bx`=`87 D8`、`shl ax, 1`=`C1 E0 01`、`rol ax, 1`=`C1 C0 01`、`mov al,[disp16]` 用 ModRM、`add ax,imm16` 用 `81 /0`）；1 例是 tatum 不支持 NASM 的 `short` 关键字（tatum 用自动松弛达到同样结果）。对拍脚本 `temp/g1/cmp16.py`。
+- **实施中修正的一处错误**：首轮把「bp 参与的组合一律要位移」当作规则，`[bp+si]` 编成 `8B 42 00`；SDM 表 2-2 只有 `[bp]` 单寄存器被 disp16 占用，修正后与 NASM 一致（`8B 02`）。
+- **遗留问题**：段超越前缀、远指针（`jmp seg:off`/`call far`/ `les`/`lds`）、`enter`、8086 短编码形式未做，已写入 `syntax-v0.1.md` §9.7 与 roadmap §8（G2/G3）。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-18：G1 …」条。
 
 ### 2026-11-18 任务组 H1：清单（listing）输出
 
 - **提交**：`f2c1716`（代码/测试）、`eba8de3`（文档）。
-- **修改内容**：新增 `-l/--list <file>` 清单输出，把每条语句与它产出的
-  地址、字节对上，便于人工核对汇编结果。清单是派生输出，不影响任何
-  输出字节。
-  - **记录**：`Asm` 增加 `want_list` 与按语句下标一一对应的 `LstRec`
-    数组。第一趟记录段、段内起始偏移、长度与当时的 org 基址（布局
-    权威来源），第二趟记录实际写入的字节区间（`b_off`/`b_len`）。
-    `want_list` 为假时不分配数组、零额外开销。
-  - **渲染**：表头两行（文件名、格式）+ 段切换时的 `; section <名>` +
-    逐语句 `<行号> <地址> <字节> <源码>`。地址 = org 基址 + 文件拼接
-    偏移 + 段内偏移（elf64 为节内偏移）；列宽取文件末尾的位宽（16 位
-    4 位、64 位 8 位），同一份清单内一致。字节列每行 8 个、超出续行，
-    续行的行号与地址列留空、行尾不留空白。`nobits` 的 `res*` 无字节。
-  - **源码列**：语句记号连接，但逗号/冒号/点号/`)`/`]` 前与
-    `(`/`[`/点号后不留空格（`mov dx, msg`、`section .text`、
-    `[bp+si]`）；数字后的点号按小数点处理（`1.5` 不断开）。
-  - **CLI**：`-l, --list <file>`（`-` 为 stdout）。仅 `--frontend=lang`
-    可用，与 `--emit-asm`/`--dump-tokens` 互斥，不得与 `-o` 同文件
-    （`outfile_same`）或同为 stdout；`lang_run_stream` 侧再兜底一次
-    （库调用者不经过 CLI）。
-  - **写出时机**：汇编成功后先写二进制，成功再写清单；二进制失败时
-    不留清单。
-- **修改范围**：`src/lang_asm.c`（`LstRec`、`asm_stmt` 包装、
-  `render_listing`、`lang_asm_assemble` 接入）、`src/lang_asm.h`
-  （`LangAsmOptions.listing`）、`src/lang_run.c`（清单缓冲区与写出）、
-  `src/cli.c`（选项、校验、usage）、`include/tatum/tatum.h`
-  （`list_file`）、`tests/golden/run_case.cmake`（`COMPARE`）、
-  `tests/golden/CMakeLists.txt`（4 个用例）、`tests/golden/cases/
+- **修改内容**：新增 `-l/--list <file>` 清单输出，把每条语句与它产出的地址、字节对上，便于人工核对汇编结果。清单是派生输出，不影响任何输出字节。
+  - **记录**：`Asm` 增加 `want_list` 与按语句下标一一对应的 `LstRec` 数组。第一趟记录段、段内起始偏移、长度与当时的 org 基址（布局权威来源），第二趟记录实际写入的字节区间（`b_off`/`b_len`）。`want_list` 为假时不分配数组、零额外开销。
+  - **渲染**：表头两行（文件名、格式）+ 段切换时的 `; section <名>` + 逐语句 `<行号> <地址> <字节> <源码>`。地址 = org 基址 + 文件拼接偏移 + 段内偏移（elf64 为节内偏移）；列宽取文件末尾的位宽（16 位 4 位、64 位 8 位），同一份清单内一致。字节列每行 8 个、超出续行，续行的行号与地址列留空、行尾不留空白。`nobits` 的 `res*` 无字节。
+  - **源码列**：语句记号连接，但逗号/冒号/点号/`)`/`]` 前与 `(`/`[`/点号后不留空格（`mov dx, msg`、`section .text`、`[bp+si]`）；数字后的点号按小数点处理（`1.5` 不断开）。
+  - **CLI**：`-l, --list <file>`（`-` 为 stdout）。仅 `--frontend=lang` 可用，与 `--emit-asm`/`--dump-tokens` 互斥，不得与 `-o` 同文件（`outfile_same`）或同为 stdout；`lang_run_stream` 侧再兜底一次（库调用者不经过 CLI）。
+  - **写出时机**：汇编成功后先写二进制，成功再写清单；二进制失败时不留清单。
+- **修改范围**：`src/lang_asm.c`（`LstRec`、`asm_stmt` 包装、`render_listing`、`lang_asm_assemble` 接入）、`src/lang_asm.h`（`LangAsmOptions.listing`）、`src/lang_run.c`（清单缓冲区与写出）、`src/cli.c`（选项、校验、usage）、`include/tatum/tatum.h`（`list_file`）、`tests/golden/run_case.cmake`（`COMPARE`）、`tests/golden/CMakeLists.txt`（4 个用例）、`tests/golden/cases/
   lang_listing.tasm` 与 `tests/golden/expected/lang_listing.lst`、
-  `tests/test-cases.cmake`、`tests/unit/test_lang_asm.c`；文档
-  `syntax-v0.1.md`（§9.5 增 `-l` 与 §9.5.1 格式、§9.7 增限制）、
-  `keywords.md`（§7 usage 与说明）、`requirements.md`（FR-66）、
-  `traceability.md`、`architecture.md`（`lang_run`/CLI 描述）、
-  `plan/roadmap.md`（新增 §9 H 组，F/规范/展望顺延为 §10–§12）、
-  `design-object-files.md`（路线图节号同步）、`testing.md`（`COMPARE`
-  参数）、`development-status.md`、`test-cases.md`（重新生成）。
-- **新增测试**：`test_lang_asm` 新增 46 项——清单表头、16 位地址列宽、
-  段标记、纯标签行、指令字节列与源码列、`org` 前后的基址、64 位地址
-  列宽、`db` 12 字节拆 8+4 续行（含续行缩进与行尾无空白）、elf64 的
-  三处段标记与节内偏移、`nobits` 的 `res*` 无字节，并断言「带清单
-  时的输出字节与不带时一致」。Golden 新增 `golden_lang_listing`
-  （`COMPARE` 比较清单文本、`NORMALIZE` 归一化路径）与三个失败用例
-  `golden_lang_list_preproc`/`golden_lang_list_emit_asm`/
-  `golden_lang_list_stdout`。
-- **执行命令/结果**：`cmake --build build --config Debug|Release`（零新增
-  告警）；`ctest --test-dir build -C Debug|Release` 均 **219/219**；
-  `test_lang_asm` **6550** 项通过；`check_docs.py`（43 docs / 357 id refs /
-  72 requirements）、`gen_test_docs.py --check`（219 个用例均有说明）、
-  `check_doc_cpu_names.py`、`doc_version.py --check`、
-  `check_insn_tables.py`、`check_lexer_dfa.py` 全部通过。
-- **实施中修正的两处错误**：①「语句结束时尚未建段」的语句把
-  「语句结束位置」当成起始偏移，导致 `mov dx, msg` 整行丢字节——改为
-  起始段为 -1 时取 0；②源码列按记号单空格连接把 `section .text`
-  渲染成 `section . text`，补了点号规则。
-- **遗留问题**：清单只有语句级记录（无符号表/交叉引用附录），宏展开
-  语句不标注来源；已写入 `syntax-v0.1.md` §9.7 与 status 未完成事项表。
+  `tests/test-cases.cmake`、`tests/unit/test_lang_asm.c`；文档 `syntax-v0.1.md`（§9.5 增 `-l` 与 §9.5.1 格式、§9.7 增限制）、`keywords.md`（§7 usage 与说明）、`requirements.md`（FR-66）、`traceability.md`、`architecture.md`（`lang_run`/CLI 描述）、`plan/roadmap.md`（新增 §9 H 组，F/规范/展望顺延为 §10–§12）、`design-object-files.md`（路线图节号同步）、`testing.md`（`COMPARE` 参数）、`development-status.md`、`test-cases.md`（重新生成）。
+- **新增测试**：`test_lang_asm` 新增 46 项——清单表头、16 位地址列宽、段标记、纯标签行、指令字节列与源码列、`org` 前后的基址、64 位地址列宽、`db` 12 字节拆 8+4 续行（含续行缩进与行尾无空白）、elf64 的三处段标记与节内偏移、`nobits` 的 `res*` 无字节，并断言「带清单时的输出字节与不带时一致」。Golden 新增 `golden_lang_listing`（`COMPARE` 比较清单文本、`NORMALIZE` 归一化路径）与三个失败用例 `golden_lang_list_preproc`/`golden_lang_list_emit_asm`/ `golden_lang_list_stdout`。
+- **执行命令/结果**：`cmake --build build --config Debug|Release`（零新增告警）；`ctest --test-dir build -C Debug|Release` 均 **219/219**；`test_lang_asm` **6550** 项通过；`check_docs.py`（43 docs / 357 id refs / 72 requirements）、`gen_test_docs.py --check`（219 个用例均有说明）、`check_doc_cpu_names.py`、`doc_version.py --check`、`check_insn_tables.py`、`check_lexer_dfa.py` 全部通过。
+- **实施中修正的两处错误**：①「语句结束时尚未建段」的语句把「语句结束位置」当成起始偏移，导致 `mov dx, msg` 整行丢字节——改为起始段为 -1 时取 0；②源码列按记号单空格连接把 `section .text` 渲染成 `section . text`，补了点号规则。
+- **遗留问题**：清单只有语句级记录（无符号表/交叉引用附录），宏展开语句不标注来源；已写入 `syntax-v0.1.md` §9.7 与 status 未完成事项表。
 - **详情**：`docs/syntax-v0.1.md` §9.5/§9.5.1（格式即契约）。
 
 ### 2026-11-18 任务组 H1 补测：清单测试覆盖补齐与同文件保护修复
 
 - **提交**：`e04669d`（代码/测试）、`9a671a4`（文档）。
-- **起因**：用户问「列表输出是否增加了测试用例」。核实：H1 落地时已有
-  46 项单元检查与 4 条 golden（1 正常 + 3 失败）。但在补测 CLI 失败路径
-  时撞出一个真缺陷。
-- **发现的缺陷**：`-o out.bin -l out.bin`（目标尚不存在）返回 0 且不报
-  错，清单把刚写好的二进制覆盖成文本。原因：`outfile_same` 在 Windows
-  上要求 `_stat64` 两侧都成功（POSIX 要求两侧 stat 成功），新文件 stat
-  失败即返回 false——同名校验对「首次输出」这一最常见场景失效。
-- **修复**：`src/outfile.c` 新增 `outfile_same_path`：先按 `outfile_same`
-  （inode / 规范化路径）判定，判不出再比较规范化名字（Windows 用
-  `_fullpath` + `_stricmp`；POSIX 去掉前导 `./` 后按字面比较）；
-  `src/cli.c` 的 `--list` 同名校验改用它。`outfile_same` 语义不变
-  （输入/输出同文件仍需两者都存在），未影响既有用例。
-- **修改范围**：`src/outfile.c`、`src/outfile.h`、`src/cli.c`、
-  `tests/unit/test_lang_asm.c`、`tests/golden/CMakeLists.txt`、
-  `tests/test-cases.cmake`、`docs/test-cases.md`（重新生成）；文档
-  `syntax-v0.1.md`（§9.5 注明目标尚不存在时同样拒绝）、
-  `architecture.md`（同文件判定用 `outfile_same_path` 及原因）、
-  `plan/roadmap.md`（§9 补测记录）、`development-status.md`。
+- **起因**：用户问「列表输出是否增加了测试用例」。核实：H1 落地时已有 46 项单元检查与 4 条 golden（1 正常 + 3 失败）。但在补测 CLI 失败路径时撞出一个真缺陷。
+- **发现的缺陷**：`-o out.bin -l out.bin`（目标尚不存在）返回 0 且不报错，清单把刚写好的二进制覆盖成文本。原因：`outfile_same` 在 Windows 上要求 `_stat64` 两侧都成功（POSIX 要求两侧 stat 成功），新文件 stat 失败即返回 false——同名校验对「首次输出」这一最常见场景失效。
+- **修复**：`src/outfile.c` 新增 `outfile_same_path`：先按 `outfile_same`（inode / 规范化路径）判定，判不出再比较规范化名字（Windows 用 `_fullpath` + `_stricmp`；POSIX 去掉前导 `./` 后按字面比较）；`src/cli.c` 的 `--list` 同名校验改用它。`outfile_same` 语义不变（输入/输出同文件仍需两者都存在），未影响既有用例。
+- **修改范围**：`src/outfile.c`、`src/outfile.h`、`src/cli.c`、`tests/unit/test_lang_asm.c`、`tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`、`docs/test-cases.md`（重新生成）；文档 `syntax-v0.1.md`（§9.5 注明目标尚不存在时同样拒绝）、`architecture.md`（同文件判定用 `outfile_same_path` 及原因）、`plan/roadmap.md`（§9 补测记录）、`development-status.md`。
 - **新增测试**：
-  - 单元 2 组 16 项：空源码只有两行表头（无段标记、无语句行）；
-    64 位 bin 多段——`align 8` 在偏移 1 处补 7 个 `00` 进字节列、
-    下一条落到偏移 8、`.data` 在 bin 中按拼接偏移继续（`00000009`）
-    且重新打段标记。
-  - golden 4 条失败用例：`golden_lang_list_same_output`（同文件，
-    新文件场景，**修复前返回 0**）、`golden_lang_list_dump_tokens`
-    （与 `--dump-tokens` 互斥）、`golden_lang_list_duplicate`
-    （重复 `-l`）、`golden_lang_list_empty_name`（`--list=` 空值）。
-- **执行命令/结果**：`cmake --build build --config Debug|Release`（零新增
-  告警）；`ctest --test-dir build -C Debug|Release` 均 **223/223**；
-  `test_lang_asm` **6566** 项通过；`gen_test_docs.py --check`（223 个
-  用例均有说明）通过。
-- **经验**：「两个路径是否同一文件」有两类语义——已存在文件的同一性
-  （inode/规范化路径）与「写入时会不会落到同一处」（名字规范化）。
-  写前校验要用后者，否则首次创建目标时保护形同虚设。
+  - 单元 2 组 16 项：空源码只有两行表头（无段标记、无语句行）；64 位 bin 多段——`align 8` 在偏移 1 处补 7 个 `00` 进字节列、下一条落到偏移 8、`.data` 在 bin 中按拼接偏移继续（`00000009`）且重新打段标记。
+  - golden 4 条失败用例：`golden_lang_list_same_output`（同文件，新文件场景，**修复前返回 0**）、`golden_lang_list_dump_tokens`（与 `--dump-tokens` 互斥）、`golden_lang_list_duplicate`（重复 `-l`）、`golden_lang_list_empty_name`（`--list=` 空值）。
+- **执行命令/结果**：`cmake --build build --config Debug|Release`（零新增告警）；`ctest --test-dir build -C Debug|Release` 均 **223/223**；`test_lang_asm` **6566** 项通过；`gen_test_docs.py --check`（223 个用例均有说明）通过。
+- **经验**：「两个路径是否同一文件」有两类语义——已存在文件的同一性（inode/规范化路径）与「写入时会不会落到同一处」（名字规范化）。写前校验要用后者，否则首次创建目标时保护形同虚设。
 
 ### 2026-11-18 文档架构与格式全面对齐 lucia
 
 - **提交**：未提交（用户选择「暂不提交」，改动保留在工作区）。
-- **背景**：用户要求「全面仿照 lucia 的文档架构和格式改造项目」。此前框架
-  已移植（frontmatter / ADR / process / 运行时记录），但明确写着"只移植
-  机制，不重排既有文档名"，基线文档仍是描述性文件名。本批把命名与索引
-  结构也对齐。
+- **背景**：用户要求「全面仿照 lucia 的文档架构和格式改造项目」。此前框架已移植（frontmatter / ADR / process / 运行时记录），但明确写着"只移植机制，不重排既有文档名"，基线文档仍是描述性文件名。本批把命名与索引结构也对齐。
 - **修改内容**：
-  - **改名（7 份）**：`charter`→`01-charter`、`glossary`→`02-glossary`、
-    `requirements`→`03-requirements`、`tech-selection`→`04-tech-selection`、
-    `architecture`→`05-high-level-design`、`traceability`→`07-traceability`、
-    `operations`→`09-operations`。编号即角色，改名不换号。
-  - **06 的处理**：不新建 `06-low-level-design.md`。lucia 的 LLD 是单一
-    模块集，tatum 的低层契约是语言行为 / 宏语义 / 指令表 / 目标文件四类
-    互不重叠的事实，合并会到 5000+ 行且每次改动都冲突。`06` 作为**角色
-    编号**由 `language-spec`、`syntax-v0.1`、`keywords`、`macro-system`、
-    `design-insn-tables`、`design-object-files` 六份承担，理由写进索引
-    §1.1。
-  - **新增 `08-security-privacy.md`**：把宪章 §7 抽出并扩写——信任边界表、
-    威胁模型 T-01～T-10（含 ASan/UBSan 与 fuzz 缺失、`%include` 无沙箱、
-    诊断未转义控制字符）、资源上限表（depth 256 / include 64 / rep 1e6）、
-    文件系统边界（原子替换 + 三种同文件拒绝）、依赖供应链、安全测试清单、
-    六条复审触发条件。宪章 §7 缩为三条边界 + 指针，避免两处漂移。
-  - **新增 `reference/sources.md`**：S-01～S-08 来源登记（SDM、NASM 3.02、
-    iced-x86 1.22.0、C99、CMake、Node、Graphviz、NASM 测试套件）、六条
-    关键结论摘录、六条否决记录（NASM 兼容层、第三方运行时依赖、E1–E3
-    迁移、完美哈希、COFF/Mach-O 暂缓）。
-  - **重写 `00-index.md`**：改为 lucia 表结构——编号 / 文件 / 内容 / 状态 /
-    单一事实源；基线编号、增补文档、决策计划流程、运行时与工具四张表；
-    阅读顺序按角色分七行；保留状态定义与 frontmatter 约定；新增
-    「2026-11-18 改名说明」。
-  - **全仓引用同步**：112 处（`AGENTS.md` 4、`00-index.md` 31、
-    `tests/check_docs.py` 8、其余分布在各文档与 `src/expr.c` 注释），
-    历史记录（`development-log.md` 旧条目、`.ai/sessions/`）保留旧名。
-- **修改范围**：7 份改名 + 2 份新增（`docs/08-security-privacy.md`、
-  `docs/reference/sources.md`）+ `docs/00-index.md` 重写 + `AGENTS.md`
-  §9.2 文档框架表 + `01-charter.md` §7 + `04-tech-selection.md`/
-  `plan/risks.md`/`plan/roadmap.md`/`development-status.md` 的安全缺口
-  引用改指 08 + 原 `06` 角色说明；21 份受控文档升版。
-- **新增测试**：无。本批为纯文档改动（`AGENTS.md` §6.1 判定），不要求新增
-  测试或重跑 ctest；相关文档门禁全部通过。
-- **执行命令/结果**：`python tests/check_docs.py` → OK（45 docs、44 unique
-  ids、88 links、358 id refs、72 requirements、7 ADRs、21 indexed）；
-  `gen_test_docs.py --check` → OK（223 用例）；`check_doc_cpu_names.py` →
-  OK（42 isa / 61 cpus / 135 names）；`doc_version.py --check` → OK
-  （15 份已升版）。
+  - **改名（7 份）**：`charter`→`01-charter`、`glossary`→`02-glossary`、`requirements`→`03-requirements`、`tech-selection`→`04-tech-selection`、`architecture`→`05-high-level-design`、`traceability`→`07-traceability`、`operations`→`09-operations`。编号即角色，改名不换号。
+  - **06 的处理**：不新建 `06-low-level-design.md`。lucia 的 LLD 是单一模块集，tatum 的低层契约是语言行为 / 宏语义 / 指令表 / 目标文件四类互不重叠的事实，合并会到 5000+ 行且每次改动都冲突。`06` 作为**角色编号**由 `language-spec`、`syntax-v0.1`、`keywords`、`macro-system`、`design-insn-tables`、`design-object-files` 六份承担，理由写进索引 §1.1。
+  - **新增 `08-security-privacy.md`**：把宪章 §7 抽出并扩写——信任边界表、威胁模型 T-01～T-10（含 ASan/UBSan 与 fuzz 缺失、`%include` 无沙箱、诊断未转义控制字符）、资源上限表（depth 256 / include 64 / rep 1e6）、文件系统边界（原子替换 + 三种同文件拒绝）、依赖供应链、安全测试清单、六条复审触发条件。宪章 §7 缩为三条边界 + 指针，避免两处漂移。
+  - **新增 `reference/sources.md`**：S-01～S-08 来源登记（SDM、NASM 3.02、iced-x86 1.22.0、C99、CMake、Node、Graphviz、NASM 测试套件）、六条关键结论摘录、六条否决记录（NASM 兼容层、第三方运行时依赖、E1–E3 迁移、完美哈希、COFF/Mach-O 暂缓）。
+  - **重写 `00-index.md`**：改为 lucia 表结构——编号 / 文件 / 内容 / 状态 / 单一事实源；基线编号、增补文档、决策计划流程、运行时与工具四张表；阅读顺序按角色分七行；保留状态定义与 frontmatter 约定；新增「2026-11-18 改名说明」。
+  - **全仓引用同步**：112 处（`AGENTS.md` 4、`00-index.md` 31、`tests/check_docs.py` 8、其余分布在各文档与 `src/expr.c` 注释），历史记录（`development-log.md` 旧条目、`.ai/sessions/`）保留旧名。
+- **修改范围**：7 份改名 + 2 份新增（`docs/08-security-privacy.md`、`docs/reference/sources.md`）+ `docs/00-index.md` 重写 + `AGENTS.md` §9.2 文档框架表 + `01-charter.md` §7 + `04-tech-selection.md`/ `plan/risks.md`/`plan/roadmap.md`/`development-status.md` 的安全缺口引用改指 08 + 原 `06` 角色说明；21 份受控文档升版。
+- **新增测试**：无。本批为纯文档改动（`AGENTS.md` §6.1 判定），不要求新增测试或重跑 ctest；相关文档门禁全部通过。
+- **执行命令/结果**：`python tests/check_docs.py` → OK（45 docs、44 unique ids、88 links、358 id refs、72 requirements、7 ADRs、21 indexed）；`gen_test_docs.py --check` → OK（223 用例）；`check_doc_cpu_names.py` → OK（42 isa / 61 cpus / 135 names）；`doc_version.py --check` → OK（15 份已升版）。
 - **遗留问题**：
-  1. `06` 没有单一文件，与 lucia 形态不同——这是有意的适配，理由在索引；
-     若将来要合并，须先评估 5000+ 行单文件的维护成本。
+  1. `06` 没有单一文件，与 lucia 形态不同——这是有意的适配，理由在索引；若将来要合并，须先评估 5000+ 行单文件的维护成本。
   2. 历史记录中的旧文件名不再可点，索引 §3 已声明。
   3. `AGENTS.md` 未瘦身到 lucia 的 ~130 行（用户本轮只选骨架对齐）。
 - **提交**：`7875b57`（与 AGENTS 契约化、G2 方案同批）。
-- **详情**：`docs/00-index.md` §1–§5、`docs/08-security-privacy.md`、
-  `docs/reference/sources.md`。
+- **详情**：`docs/00-index.md` §1–§5、`docs/08-security-privacy.md`、`docs/reference/sources.md`。
 
 ## 2026-11-18 AGENTS.md 改造为契约摘要形态 + 任务卡机制启用（TC-001）
 
-- **修改内容**：按用户指令「按照 lucia 的约束改造 AGENTS.md，全面对齐，
-  要求编码之前必须定好设计方案，引入 TC 等开发模式」，把 `AGENTS.md`
-  从 492 行手册改写为 204 行契约摘要，并把「编码前定设计方案」写成
-  可勾选的门禁。
-  - **`AGENTS.md` 0.5（整篇重写）**：采用 lucia 的 10 节骨架——§1 优先级
-    （01-charter > Accepted ADR > 03-requirements > 05/06 设计 >
-    07-traceability > plan/ > process/ > 代码 > 本文件）、§2 每次任务前
-    必做（9 步，第 5 步「先定设计方案再建卡」）、§2.1 编码前必须定好
-    设计方案（五项必填：改动点与文件 / 取向 / 兼容性与影响面 / 被否决
-    方案 / 验证方式）、§2.2 验证矩阵速查、§3 硬约束（INV-01～08 + 生成物 /
-    配置 / 诊断三条补充）、§4 权限三级、§5 变更分级、§6 单一事实源、
-    §7 术语红线、§8 绝对禁止（12 条）、§9 提交规范（含原 §11.4 的提交
-    授权）、§10 发现不一致时。`source_of_truth` 由 `true` 改 `false`。
-  - **细节下沉**（不新建并行文档）：验证矩阵进 `testing.md` §1.1；报告
-    格式进 `process/definition-of-done.md` §7；构建规则 5 条进
-    `09-operations.md` §2；跨平台注意点 6 条进 `05-high-level-design.md`
-    §7；生成物清单继续由 `00-index.md` §1.4 承担；文档分工由
-    `00-index.md` §1 承担。
-  - **任务卡机制启用**：`process/task-card.md` 0.3 新增「设计方案」必填
-    小节、TDD 红/绿证据栏、文档升版栏与「实现与方案不符先改方案」规则；
-    `.ai/task-cards/` 由 0 张卡变为 1 张（`TC-001`），README 写明启用日期
-    与「交接记录必须写卡号」。
-  - **决策留痕**：新增 `ADR-0008`（Accepted），明确取代 ADR-0007 的
-    「章节编号不变」约束与「不缩到 130 行」结论；ADR-0007 标
-    `Superseded` 并保留原文。
-- **修改范围**：`AGENTS.md`（重写）、`docs/process/task-card.md`（重写）、
-  `docs/testing.md` §1.1、`docs/process/definition-of-done.md` §7、
-  `docs/09-operations.md` §2、`docs/05-high-level-design.md` §7、
-  `docs/adr/0008`（新增）、`docs/adr/0007`、`docs/adr/README.md`、
-  `docs/process/{ai-workflow,tdd-policy,definition-of-ready,change-control,
+- **修改内容**：按用户指令「按照 lucia 的约束改造 AGENTS.md，全面对齐，要求编码之前必须定好设计方案，引入 TC 等开发模式」，把 `AGENTS.md` 从 492 行手册改写为 204 行契约摘要，并把「编码前定设计方案」写成可勾选的门禁。
+  - **`AGENTS.md` 0.5（整篇重写）**：采用 lucia 的 10 节骨架——§1 优先级（01-charter > Accepted ADR > 03-requirements > 05/06 设计 > 07-traceability > plan/ > process/ > 代码 > 本文件）、§2 每次任务前必做（9 步，第 5 步「先定设计方案再建卡」）、§2.1 编码前必须定好设计方案（五项必填：改动点与文件 / 取向 / 兼容性与影响面 / 被否决方案 / 验证方式）、§2.2 验证矩阵速查、§3 硬约束（INV-01～08 + 生成物 / 配置 / 诊断三条补充）、§4 权限三级、§5 变更分级、§6 单一事实源、§7 术语红线、§8 绝对禁止（12 条）、§9 提交规范（含原 §11.4 的提交授权）、§10 发现不一致时。`source_of_truth` 由 `true` 改 `false`。
+  - **细节下沉**（不新建并行文档）：验证矩阵进 `testing.md` §1.1；报告格式进 `process/definition-of-done.md` §7；构建规则 5 条进 `09-operations.md` §2；跨平台注意点 6 条进 `05-high-level-design.md` §7；生成物清单继续由 `00-index.md` §1.4 承担；文档分工由 `00-index.md` §1 承担。
+  - **任务卡机制启用**：`process/task-card.md` 0.3 新增「设计方案」必填小节、TDD 红/绿证据栏、文档升版栏与「实现与方案不符先改方案」规则；`.ai/task-cards/` 由 0 张卡变为 1 张（`TC-001`），README 写明启用日期与「交接记录必须写卡号」。
+  - **决策留痕**：新增 `ADR-0008`（Accepted），明确取代 ADR-0007 的「章节编号不变」约束与「不缩到 130 行」结论；ADR-0007 标 `Superseded` 并保留原文。
+- **修改范围**：`AGENTS.md`（重写）、`docs/process/task-card.md`（重写）、`docs/testing.md` §1.1、`docs/process/definition-of-done.md` §7、`docs/09-operations.md` §2、`docs/05-high-level-design.md` §7、`docs/adr/0008`（新增）、`docs/adr/0007`、`docs/adr/README.md`、`docs/process/{ai-workflow,tdd-policy,definition-of-ready,change-control,
   branching-strategy,document-versioning,notification-protocol}.md`、
   `docs/{00-index,01-charter,02-glossary,04-tech-selection,07-traceability,
   guide-add-instruction}.md`、`docs/plan/roadmap.md`、
-  `docs/reference/sources.md`、`docs/development-status.md`、
-  `tests/unit/test_lang_asm.c`（仅注释）、`.ai/task-cards/`、
-  `.ai/sessions/`。
-- **引用同步**：全仓 `AGENTS.md §x` 引用 115 处 / 40 份文件，其中活文档
-  约 60 处一次改到新落点；历史记录（`development-log.md` 旧条目、
-  `.ai/sessions/` 旧交接、`superpowers/plans/`、已废弃
-  `development-plan.md`）按 append-only 保留旧号。顺带修掉一处既有坏
-  引用：ADR-0002 原引「`AGENTS.md` §11 风险 1」，§11 从来没有「风险」
-  小节，改指 `docs/plan/risks.md`。
-- **新增测试**：无。纯文档批次（`testing.md` §1.1 纯文档行），不要求新增
-  测试或重跑 ctest（ADR-0005）。
-- **执行命令/结果**：`check_docs.py` → OK（46 docs、45 unique ids、
-  89 links、379 id refs、72 requirements、8 ADRs、21 indexed）；
-  `check_docs.py --selftest` → 10 类错误均被检出；
-  `gen_test_docs.py --check` → OK（223 用例）；
-  `check_doc_cpu_names.py` → OK（42 isa / 61 cpus / 135 names）；
-  `check_insn_tables.py`、`check_lexer_dfa.py` → OK；
-  `doc_version.py --check` → OK（29 份已变更文档版本均已升级）。
+  `docs/reference/sources.md`、`docs/development-status.md`、`tests/unit/test_lang_asm.c`（仅注释）、`.ai/task-cards/`、`.ai/sessions/`。
+- **引用同步**：全仓 `AGENTS.md §x` 引用 115 处 / 40 份文件，其中活文档约 60 处一次改到新落点；历史记录（`development-log.md` 旧条目、`.ai/sessions/` 旧交接、`superpowers/plans/`、已废弃 `development-plan.md`）按 append-only 保留旧号。顺带修掉一处既有坏引用：ADR-0002 原引「`AGENTS.md` §11 风险 1」，§11 从来没有「风险」小节，改指 `docs/plan/risks.md`。
+- **新增测试**：无。纯文档批次（`testing.md` §1.1 纯文档行），不要求新增测试或重跑 ctest（ADR-0005）。
+- **执行命令/结果**：`check_docs.py` → OK（46 docs、45 unique ids、89 links、379 id refs、72 requirements、8 ADRs、21 indexed）；`check_docs.py --selftest` → 10 类错误均被检出；`gen_test_docs.py --check` → OK（223 用例）；`check_doc_cpu_names.py` → OK（42 isa / 61 cpus / 135 names）；`check_insn_tables.py`、`check_lexer_dfa.py` → OK；`doc_version.py --check` → OK（29 份已变更文档版本均已升级）。
 - **遗留问题**：
-  1. `AGENTS.md` 实际 204 行，超出 ADR-0008 写的 150–180 行（§6 单一
-     事实源按项目实际 18 行）。接受，复审阈值仍为 250 行。
-  2. 任务卡靠人工执行，门禁不校验；漏卡风险由「交接记录写卡号」+
-     连续 5 个任务无卡即复审来兜底（ADR-0008 §4）。
+  1. `AGENTS.md` 实际 204 行，超出 ADR-0008 写的 150–180 行（§6 单一事实源按项目实际 18 行）。接受，复审阈值仍为 250 行。
+  2. 任务卡靠人工执行，门禁不校验；漏卡风险由「交接记录写卡号」+ 连续 5 个任务无卡即复审来兜底（ADR-0008 §4）。
   3. 旧交接记录里的章节号永久失效，属已知代价。
 - **提交**：`7875b57`（与文档改名、G2 方案同批）。
-- **详情**：`AGENTS.md`、`docs/adr/0008-agents-contract-form-and-task-cards.md`、
-  `.ai/task-cards/TC-001-agents-contract-alignment.md`。
+- **详情**：`AGENTS.md`、`docs/adr/0008-agents-contract-form-and-task-cards.md`、`.ai/task-cards/TC-001-agents-contract-alignment.md`。
 
 ## 2026-11-18 G2 方案：ADR-0009（段超越与远指针）+ TC-002（Draft）
 
-- **修改内容**：按新契约（`AGENTS.md` §2.1「编码前必须定好设计方案」）
-  先出方案、后写代码，为 G2 产出两份文档，**未改动任何代码**：
-  - **`ADR-0009`（Proposed）**：定 16 位段超越与远指针的语法与编码边界。
-    段超越写 `es:[bx]`（段前缀在方括号外），只允许 `es`/`cs`/`ss`/`ds`、
-    必须带内存操作数、只允许一个、仅 `bits 16`；远指针写
-    `jmp <seg>:<off>`，段与偏移必须是 16 位常量（不收符号）；
-    `jmp far [mem]` 的 `far` 是操作数修饰符；`les`/`lds` 走 GPR 规格。
-    数据表侧新增类型词 `ptr1616`、`mfar` 与第 8 类编码规格 `FAR.<opc>`。
-    六个备选方案逐条记了否决理由（`[es:bx]`、前缀语句、复用 GPR 立即数
-    后缀、手写编码、远指针收符号、64 位静默丢弃）。
-  - **NASM 3.02 实测对拍表**（ADR §6，17 行）：`26/2E/36/3E` 四种段前缀、
-    `EA`/`9A` 的 off16-seg16 顺序、`FF /5`、`FF /3`、`C4`、`C5`，以及
-    `es:[bx]` 与 `[es:bx]` 同字节这一事实（用于论证语法选择不影响对拍）。
-  - **`TC-002`（Draft）**：L2 卡，设计方案五要素齐全（改动点与文件、
-    取向、兼容性与影响面、被否决方案、验证方式），白名单 20 项，测试
-    计划含 23 条单元断言 + 2 正常 Golden + 3 错误 Golden，红阶段命令与
-    预期失败文案写明。卡为 `Draft`：ADR-0009 需用户批准转 `Accepted`
-    后才能转 `Confirmed` 并开工。
-- **修改范围**：新增 `docs/adr/0009-seg-override-and-far-pointer.md`、
-  `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`；`docs/adr/README.md`
-  索引加一行；本文件与 `docs/development-status.md` 记批次。
+- **修改内容**：按新契约（`AGENTS.md` §2.1「编码前必须定好设计方案」）先出方案、后写代码，为 G2 产出两份文档，**未改动任何代码**：
+  - **`ADR-0009`（Proposed）**：定 16 位段超越与远指针的语法与编码边界。段超越写 `es:[bx]`（段前缀在方括号外），只允许 `es`/`cs`/`ss`/`ds`、必须带内存操作数、只允许一个、仅 `bits 16`；远指针写 `jmp <seg>:<off>`，段与偏移必须是 16 位常量（不收符号）；`jmp far [mem]` 的 `far` 是操作数修饰符；`les`/`lds` 走 GPR 规格。数据表侧新增类型词 `ptr1616`、`mfar` 与第 8 类编码规格 `FAR.<opc>`。六个备选方案逐条记了否决理由（`[es:bx]`、前缀语句、复用 GPR 立即数后缀、手写编码、远指针收符号、64 位静默丢弃）。
+  - **NASM 3.02 实测对拍表**（ADR §6，17 行）：`26/2E/36/3E` 四种段前缀、`EA`/`9A` 的 off16-seg16 顺序、`FF /5`、`FF /3`、`C4`、`C5`，以及 `es:[bx]` 与 `[es:bx]` 同字节这一事实（用于论证语法选择不影响对拍）。
+  - **`TC-002`（Draft）**：L2 卡，设计方案五要素齐全（改动点与文件、取向、兼容性与影响面、被否决方案、验证方式），白名单 20 项，测试计划含 23 条单元断言 + 2 正常 Golden + 3 错误 Golden，红阶段命令与预期失败文案写明。卡为 `Draft`：ADR-0009 需用户批准转 `Accepted` 后才能转 `Confirmed` 并开工。
+- **修改范围**：新增 `docs/adr/0009-seg-override-and-far-pointer.md`、`.ai/task-cards/TC-002-seg-override-and-far-pointer.md`；`docs/adr/README.md` 索引加一行；本文件与 `docs/development-status.md` 记批次。
 - **新增测试**：无（方案阶段，不含代码）。
-- **执行命令/结果**：`check_docs.py` → OK（47 docs、46 unique ids、
-  89 links、399 id refs、9 ADRs）；`nasm 3.02` 实测 17 条字节（见 ADR §6）。
+- **执行命令/结果**：`check_docs.py` → OK（47 docs、46 unique ids、89 links、399 id refs、9 ADRs）；`nasm 3.02` 实测 17 条字节（见 ADR §6）。
 - **遗留问题**：
-  1. ADR-0009 为 `Proposed`，等用户批准；未批准前不写实现（`AGENTS.md`
-     §2.1、`change-control.md` §1 的 L2 条件）。
-  2. `far` 成为保留字，实现前须复核仓库内无同名标签（卡内已列为
-     实现前检查项）。
+  1. ADR-0009 为 `Proposed`，等用户批准；未批准前不写实现（`AGENTS.md` §2.1、`change-control.md` §1 的 L2 条件）。
+  2. `far` 成为保留字，实现前须复核仓库内无同名标签（卡内已列为实现前检查项）。
   3. 本批与前述两批同处工作区未提交。
 - **提交**：`7875b57`（与文档改名、AGENTS 契约化同批）。
-- **详情**：`docs/adr/0009-seg-override-and-far-pointer.md`、
-  `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`。
+- **详情**：`docs/adr/0009-seg-override-and-far-pointer.md`、`.ai/task-cards/TC-002-seg-override-and-far-pointer.md`。
 
 ## 2026-11-18 任务组 G5：8086 隐式 1 形式（`D0`/`D1`，TC-004）
 
 - **修改内容**：
-  - **ADR-0010 转 `Accepted`**（用户 2026-11-18 选择「先做 P0」）：
-    `i80186` 能力档、186 专有形式门控、隐式 1 形式三项决策生效；
-    `docs/adr/README.md` 索引同步。TC-004 随之 `Draft` → `Confirmed`。
-  - **新增第 9 个 GPR 立即数后缀 `n1`（隐式 1）**：`IMM_CODES` 表尾
-    追加 `"n1": 9`，`ENC_GPR_RE` 接受 `+n1`；同签名排序契约改用独立
-    秩表 `IMM_RANK`（`n1` 秩 0 最窄），**既有 1..8 的数值一字未动**——
-    `InsnForm.imm` 被 `emit_gpr_form` 按字面量分支，重排等于生成头文件
-    全表位移。生成头文件的 `imm` 字段注释顺带修正：原注释漏了 `ibs`
-    且 `iw..io` 整体错位一位。
-  - **数据行 10 条**：`$group shift4` 与 `$group rot` 各加
-    `gprm8,imm → GPR.B16.NONE:D0/{p:X}+n1` 与
-    `gprmW,imm → GPR.B16.NONE:D1/{p:X}+n1`，位置在 `cl` 行之后、
-    `ibu`（`C0`/`C1`）行之前（首匹配）。`B16` 限定保证 `bits 64`
-    继续走 `C1`，64 位字节零变化。
-  - **`lang_asm.c` 三处**：`imm_code_width` 增 `IMM_N1 → 0`；
-    `insn_imm_selectable` 增 `n1` 判定（末尾操作数须为**可求值常量 1**，
-    符号引用/其他常量/`strict` 一律跳过、落回 `C1`，两趟长度稳定）；
-    `emit_gpr_form` 的立即数发射块加 `f->imm != IMM_N1` 条件（零字节）。
-    `IMM_IBS`/`IMM_N1` 两个宏上移到 `emit_gpr_form` 之前。
-- **修改范围**：`docs/adr/0010-*.md`、`docs/adr/README.md`、
-  `.ai/task-cards/TC-004-*.md`、`tools/insns.dat`、
-  `tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成）、
-  `src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
-  `tests/check_insn_tables.py`、`docs/syntax-v0.1.md` §9.6/§9.7、
-  `docs/design-insn-tables.md` §2/§5、`docs/plan/roadmap.md` §8、
-  `docs/07-traceability.md`、`docs/development-status.md`、本文件。
-- **新增测试**：`test_lang_asm` 13 条（8 正例：`shl`/`shr`/`sar` 的
-  8 位与 16 位 `,1`、`rol`/`ror` 的 16 位与内存形式；5 反例：`cl`、
-  常量 4、常量 0、`strict byte 1`、标签计数）。
-  `check_insn_tables.py` 增「`n1` 行排在 `ibu` 行之后被拒绝」负例与
-  「`n1` 在前被接受（`.imm = 9`）」正例。
+  - **ADR-0010 转 `Accepted`**（用户 2026-11-18 选择「先做 P0」）：`i80186` 能力档、186 专有形式门控、隐式 1 形式三项决策生效；`docs/adr/README.md` 索引同步。TC-004 随之 `Draft` → `Confirmed`。
+  - **新增第 9 个 GPR 立即数后缀 `n1`（隐式 1）**：`IMM_CODES` 表尾追加 `"n1": 9`，`ENC_GPR_RE` 接受 `+n1`；同签名排序契约改用独立秩表 `IMM_RANK`（`n1` 秩 0 最窄），**既有 1..8 的数值一字未动**——`InsnForm.imm` 被 `emit_gpr_form` 按字面量分支，重排等于生成头文件全表位移。生成头文件的 `imm` 字段注释顺带修正：原注释漏了 `ibs` 且 `iw..io` 整体错位一位。
+  - **数据行 10 条**：`$group shift4` 与 `$group rot` 各加 `gprm8,imm → GPR.B16.NONE:D0/{p:X}+n1` 与 `gprmW,imm → GPR.B16.NONE:D1/{p:X}+n1`，位置在 `cl` 行之后、`ibu`（`C0`/`C1`）行之前（首匹配）。`B16` 限定保证 `bits 64` 继续走 `C1`，64 位字节零变化。
+  - **`lang_asm.c` 三处**：`imm_code_width` 增 `IMM_N1 → 0`；`insn_imm_selectable` 增 `n1` 判定（末尾操作数须为**可求值常量 1**，符号引用/其他常量/`strict` 一律跳过、落回 `C1`，两趟长度稳定）；`emit_gpr_form` 的立即数发射块加 `f->imm != IMM_N1` 条件（零字节）。`IMM_IBS`/`IMM_N1` 两个宏上移到 `emit_gpr_form` 之前。
+- **修改范围**：`docs/adr/0010-*.md`、`docs/adr/README.md`、`.ai/task-cards/TC-004-*.md`、`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成）、`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`tests/check_insn_tables.py`、`docs/syntax-v0.1.md` §9.6/§9.7、`docs/design-insn-tables.md` §2/§5、`docs/plan/roadmap.md` §8、`docs/07-traceability.md`、`docs/development-status.md`、本文件。
+- **新增测试**：`test_lang_asm` 13 条（8 正例：`shl`/`shr`/`sar` 的 8 位与 16 位 `,1`、`rol`/`ror` 的 16 位与内存形式；5 反例：`cl`、常量 4、常量 0、`strict byte 1`、标签计数）。`check_insn_tables.py` 增「`n1` 行排在 `ibu` 行之后被拒绝」负例与「`n1` 在前被接受（`.imm = 9`）」正例。
 - **执行命令/结果**：
-  - 红阶段：`ctest -C Debug -R test_lang_asm` → 8 条失败，全部是字节
-    不符（实际 `c1e001`/`c02f01`…，期望 `d1e0`/`d02f`…）。
+  - 红阶段：`ctest -C Debug -R test_lang_asm` → 8 条失败，全部是字节不符（实际 `c1e001`/`c02f01`…，期望 `d1e0`/`d02f`…）。
   - 绿阶段：同一命令 → 通过（6592 项）。
-  - `python tools/gen_insn_tables.py` → 1033 助记符 / 2150 形式；
-    `python tests/check_insn_tables.py` → 两表一致，10 条非法行被拒、
-    4 条合法行被接受。
+  - `python tools/gen_insn_tables.py` → 1033 助记符 / 2150 形式；`python tests/check_insn_tables.py` → 两表一致，10 条非法行被拒、4 条合法行被接受。
   - 完整 Debug 与 Release ctest → 223/223 全绿；64 位 Golden 零改动。
-  - NASM 3.02 `[BITS 16]` 对拍 14 例（`shl`/`shr`/`sar`/`rol`/`ror` 的
-    8/16 位 `,1`、`[bx]` 内存形式、`cl`、常量 4、常量 0）→ 字节全同。
+  - NASM 3.02 `[BITS 16]` 对拍 14 例（`shl`/`shr`/`sar`/`rol`/`ror` 的 8/16 位 `,1`、`[bx]` 内存形式、`cl`、常量 4、常量 0）→ 字节全同。
 - **遗留问题**：
-  1. `cpu 8086` 对 186 专有形式（`C0`/`C1` 大计数、`push imm8`、
-     `pusha`/`popa`、`ins*`/`outs*`、`leave`、`imul` 三操作数）仍不门控
-     ——TC-003 待办，须在本批之后落地（顺序不可颠倒）。
-  2. `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz` 仍缺助记符——TC-005
-     待办；`rcl`/`rcr` 的 `n1` 行届时与 `D0`/`D1` 一并写齐。
-  3. `imul bx, 3` 仍编 `69 DB 03 00`，NASM 编 `6B DB 03`（同为 186
-     编码，不影响 8086 判定），记入状态表。
-  4. 16 位间接 `jmp`/`call`（`jmp ax`、`call [bx]`）与 `resb` 不接受
-     `$` 表达式两处缺口仍未立卡（见 SESSION-20261118-08）。
-- **提交**：未提交（未获授权；工作树另有一条并行工作线的
-  `docs/00-index.md` 与 `docs/comparison/nasm-comparison.md` 改动，
-  提交时须按显式路径 `git add`）。
-- **详情**：ADR-0010 §2(3)、`.ai/task-cards/TC-004-8086-implicit-one-forms.md`、
-  `docs/design-insn-tables.md` §5「G5 隐式 1 形式」条。
+  1. `cpu 8086` 对 186 专有形式（`C0`/`C1` 大计数、`push imm8`、`pusha`/`popa`、`ins*`/`outs*`、`leave`、`imul` 三操作数）仍不门控——TC-003 待办，须在本批之后落地（顺序不可颠倒）。
+  2. `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz` 仍缺助记符——TC-005 待办；`rcl`/`rcr` 的 `n1` 行届时与 `D0`/`D1` 一并写齐。
+  3. `imul bx, 3` 仍编 `69 DB 03 00`，NASM 编 `6B DB 03`（同为 186 编码，不影响 8086 判定），记入状态表。
+  4. 16 位间接 `jmp`/`call`（`jmp ax`、`call [bx]`）与 `resb` 不接受 `$` 表达式两处缺口仍未立卡（见 SESSION-20261118-08）。
+- **提交**：未提交（未获授权；工作树另有一条并行工作线的 `docs/00-index.md` 与 `docs/comparison/nasm-comparison.md` 改动，提交时须按显式路径 `git add`）。
+- **详情**：ADR-0010 §2(3)、`.ai/task-cards/TC-004-8086-implicit-one-forms.md`、`docs/design-insn-tables.md` §5「G5 隐式 1 形式」条。
 
 ## 2026-11-18 任务组 G5：`i80186` 能力档与 186 专有形式门控（TC-003）
 
 - **修改内容**：
-  - **`[isa]` 追加 `i80186`**（`80186` / parent `i8086` / base / min_bits 16），
-    追加在段末——位序即声明顺序，插入会改变既有全部掩码与
-    `CPU_FEAT_*` 宏值。`i286.parent` 由 `i8086` 改指 `i80186`（286 硬件
-    兼容 186），`80186`/`80188` 型号行的 isa 叶子同步改 `i80186`；
-    `8086`/`8088` 不动。
-  - **17 条 186 专有数据行登记 `feat = i80186`**（组宏展开 23 个形式）：
-    `pusha`/`popa`、`insb`/`insw`/`outsb`/`outsw`、`leave`、`push imm` 三行
-    （`6A`、`B16 68`、`B64 68`）、`imul` 三行（`6B`/`69` 三操作数与
-    `imul gprW,imm` 的 `69`）、`$shift4` 与 `$rot` 的 `C0`/`C1` 立即数
-    模板各两行。
-  - **`src/lang_asm.c` 零改动**：门控完全复用既有逐形式路径
-    （`enc_insn_db` 的 `cpu_has(f->feat)` + `cpu_allows` 诊断），
-    未出现 `cpu` 时 `cpu_restricted == false`，`cpu_has` 恒真，默认行为
-    与字节完全不变（INV-03 的直接应用）。
-- **修改范围**：`tools/cpus.dat`、`tools/insns.dat`、
-  `src/lang_cpu_tables.h`（生成，43 features / 61 cpus）、
-  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
-  `tests/check_insn_tables.py`、`docs/03-requirements.md`（FR-65 修正
-  ISA 归属 + 新增 FR-68）、`docs/07-traceability.md`、
-  `docs/syntax-v0.1.md` §9.3/§9.7、`docs/design-insn-tables.md` §5、
-  `docs/plan/roadmap.md` §8、`docs/development-status.md`、本文件。
-- **新增测试**：`test_lang_asm` 13 条——8 反例（`cpu 8086` 下 `pusha`/
-  `popa`/`insb`/`outsb`/`leave`/`push 0x10`/`imul bx, 3`/`shl ax, 3`
-  必须失败且文案含 `requires 80186`）、4 正例（`cpu 80186` 五条连编为
-  `60 61 6C 6E C9`、`cpu 80186` 与 `cpu 286` 的 `push 0x10` = `6A 10`、
-  `cpu 286` 的 `pusha` = `60`）、1 条「反越权」（`cpu 8086` 下
-  `movzx ax, al` 仍为 `0F B6 C0`，锁住 386 边界未被误门控）、1 条
-  8086 自身形式不受影响（`shl ax, cl` = `D3 E0`、`shl ax, 1` = `D1 E0`）。
-  `check_insn_tables.py` 增「拼错的扩展键不会被静默接受」负例。
+  - **`[isa]` 追加 `i80186`**（`80186` / parent `i8086` / base / min_bits 16），追加在段末——位序即声明顺序，插入会改变既有全部掩码与 `CPU_FEAT_*` 宏值。`i286.parent` 由 `i8086` 改指 `i80186`（286 硬件兼容 186），`80186`/`80188` 型号行的 isa 叶子同步改 `i80186`；`8086`/`8088` 不动。
+  - **17 条 186 专有数据行登记 `feat = i80186`**（组宏展开 23 个形式）：`pusha`/`popa`、`insb`/`insw`/`outsb`/`outsw`、`leave`、`push imm` 三行（`6A`、`B16 68`、`B64 68`）、`imul` 三行（`6B`/`69` 三操作数与 `imul gprW,imm` 的 `69`）、`$shift4` 与 `$rot` 的 `C0`/`C1` 立即数模板各两行。
+  - **`src/lang_asm.c` 零改动**：门控完全复用既有逐形式路径（`enc_insn_db` 的 `cpu_has(f->feat)` + `cpu_allows` 诊断），未出现 `cpu` 时 `cpu_restricted == false`，`cpu_has` 恒真，默认行为与字节完全不变（INV-03 的直接应用）。
+- **修改范围**：`tools/cpus.dat`、`tools/insns.dat`、`src/lang_cpu_tables.h`（生成，43 features / 61 cpus）、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`tests/check_insn_tables.py`、`docs/03-requirements.md`（FR-65 修正 ISA 归属 + 新增 FR-68）、`docs/07-traceability.md`、`docs/syntax-v0.1.md` §9.3/§9.7、`docs/design-insn-tables.md` §5、`docs/plan/roadmap.md` §8、`docs/development-status.md`、本文件。
+- **新增测试**：`test_lang_asm` 13 条——8 反例（`cpu 8086` 下 `pusha`/ `popa`/`insb`/`outsb`/`leave`/`push 0x10`/`imul bx, 3`/`shl ax, 3` 必须失败且文案含 `requires 80186`）、4 正例（`cpu 80186` 五条连编为 `60 61 6C 6E C9`、`cpu 80186` 与 `cpu 286` 的 `push 0x10` = `6A 10`、`cpu 286` 的 `pusha` = `60`）、1 条「反越权」（`cpu 8086` 下 `movzx ax, al` 仍为 `0F B6 C0`，锁住 386 边界未被误门控）、1 条 8086 自身形式不受影响（`shl ax, cl` = `D3 E0`、`shl ax, 1` = `D1 E0`）。`check_insn_tables.py` 增「拼错的扩展键不会被静默接受」负例。
 - **执行命令/结果**：
-  - 红阶段：`ctest -C Debug -R test_lang_asm` → **16 条失败**（8 反例 ×
-    两条断言），表现为「源码被接受」。
+  - 红阶段：`ctest -C Debug -R test_lang_asm` → **16 条失败**（8 反例 × 两条断言），表现为「源码被接受」。
   - 绿阶段：同上 → 通过（6620 项）。
-  - `python tools/gen_cpu_tables.py` → 43 features / 61 cpus / 184 regs；
-    `python tools/gen_insn_tables.py` → 1033 / 2150；
-    `python tests/check_insn_tables.py` → 两表一致，11 条非法行被拒。
+  - `python tools/gen_cpu_tables.py` → 43 features / 61 cpus / 184 regs；`python tools/gen_insn_tables.py` → 1033 / 2150；`python tests/check_insn_tables.py` → 两表一致，11 条非法行被拒。
   - 完整 Debug 与 Release ctest → 223/223 全绿；Golden 零改动。
-  - NASM 3.02 行为对拍 12 例：`cpu 8086` 下 11 例拒绝 + `shl ax, cl`
-    接受，`cpu 186` 下 12 例全接受——与 tatum 的 `cpu 8086`/`cpu 80186`
-    逐条一致（`imul bx, 3` 的字节仍差一档：tatum `69 DB 03 00`、
-    NASM `6B DB 03`，同为 186 编码，已知偏差）。
+  - NASM 3.02 行为对拍 12 例：`cpu 8086` 下 11 例拒绝 + `shl ax, cl` 接受，`cpu 186` 下 12 例全接受——与 tatum 的 `cpu 8086`/`cpu 80186` 逐条一致（`imul bx, 3` 的字节仍差一档：tatum `69 DB 03 00`、NASM `6B DB 03`，同为 186 编码，已知偏差）。
   - 实测诊断：`error: instruction 'pusha' requires 80186, which is not
     enabled by cpu '8086'`。
 - **遗留问题**：
-  1. TC-005（`rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`）待办；`rcl`/`rcr`
-     的 `D0`/`D1` 行需与 `n1` 一并写齐。
-  2. 286/386/586 边界仍未门控（`movzx`/`cmovcc`/`cpuid`/`bt` 等），
-     需另立 G6（ADR-0010 §2(5) Non-goal）。
+  1. TC-005（`rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`）待办；`rcl`/`rcr` 的 `D0`/`D1` 行需与 `n1` 一并写齐。
+  2. 286/386/586 边界仍未门控（`movzx`/`cmovcc`/`cpuid`/`bt` 等），需另立 G6（ADR-0010 §2(5) Non-goal）。
   3. 16 位间接 `jmp`/`call`、`resb` 不接受 `$` 表达式：两处缺口仍未立卡。
-- **提交**：未提交（未获授权；工作树另有并行工作线的
-  `docs/00-index.md` 与 `docs/comparison/nasm-comparison.md` 改动）。
-- **详情**：ADR-0010 §2(1)(2)、
-  `.ai/task-cards/TC-003-i80186-capability-and-gating.md`、
-  `docs/design-insn-tables.md` §5「G5 `i80186` 能力档」条。
+- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md` 与 `docs/comparison/nasm-comparison.md` 改动）。
+- **详情**：ADR-0010 §2(1)(2)、`.ai/task-cards/TC-003-i80186-capability-and-gating.md`、`docs/design-insn-tables.md` §5「G5 `i80186` 能力档」条。
 
 ## 2026-11-18 任务组 G5：补齐 8086 缺失助记符与别名（TC-005）
 
 - **修改内容**：
-  - **`$group rot` 成员加 `rcl:2, rcr:3`**：组宏「每成员 × 全模板」
-    展开，一次得到 `D2`/`D3`/`D0`/`D1`/`C0`/`C1` 六个形式，行序与
-    `rol`/`ror` 完全一致，`n1` 行位置自动落在 `ibu` 行之前。
-  - **`sal` 独立 6 行**（`/4`）：组宏是「一键一值」，`sal` 与 `shl`
-    同值会重复定义同一助记符。位置紧跟 `shift4` 模板之后，行序
-    `cl → 隐式 1 → imm8`；`C0`/`C1` 行带 `i80186`，与 `shl` 同步。
+  - **`$group rot` 成员加 `rcl:2, rcr:3`**：组宏「每成员 × 全模板」展开，一次得到 `D2`/`D3`/`D0`/`D1`/`C0`/`C1` 六个形式，行序与 `rol`/`ror` 完全一致，`n1` 行位置自动落在 `ibu` 行之前。
+  - **`sal` 独立 6 行**（`/4`）：组宏是「一键一值」，`sal` 与 `shl` 同值会重复定义同一助记符。位置紧跟 `shift4` 模板之后，行序 `cl → 隐式 1 → imm8`；`C0`/`C1` 行带 `i80186`，与 `shl` 同步。
   - **`xlatb` 一行**（`FIXED.D7`）：`xlat` 的别名，同字节。
-  - **`prefix_kind` 增 `repz`/`repnz`**：与 `repe`/`repne` 同分支
-    （`||`），不新增前缀种类、不改合法性校验；诊断文案统一用规范名
-    `repe`/`repne`（`prefix_name` 未改）。
-- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成，
-  1037 助记符 / 2169 形式）、`src/lang_asm.c`（仅 `prefix_kind`）、
-  `tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.6/§9.7、
-  `docs/design-insn-tables.md` §5、`docs/development-status.md`、
-  `docs/plan/roadmap.md` §8、`docs/07-traceability.md`、
-  `docs/adr/0010-*.md`（Non-goals 标记已完成）、本文件。
-- **新增测试**：`test_lang_asm` 16 条——8 正例（`rcl ax, 1`=`D1 D0`、
-  `rcr byte [bx], 1`=`D0 1F`、`rcl al, cl`+`rcr ax, cl`=`D2 D0 D3 D8`、
-  `sal ax, 3`=`C1 E0 03`、`sal byte [bx], 1`=`D0 27`、`xlatb`=`D7`、
-  `repz cmpsb`=`F3 A6`、`repnz scasb`=`F2 AE`）、2 条前缀反例
-  （`repz movsb`/`repnz lodsb` 用规范名 `repe`/`repne` 报错）、
-  2 条 `cpu 8086` 下的 186 门控反例（`rcr ax, 3`、`sal ax, 3`）。
+  - **`prefix_kind` 增 `repz`/`repnz`**：与 `repe`/`repne` 同分支（`||`），不新增前缀种类、不改合法性校验；诊断文案统一用规范名 `repe`/`repne`（`prefix_name` 未改）。
+- **修改范围**：`tools/insns.dat`、`src/lang_insn_tables.h`（生成，1037 助记符 / 2169 形式）、`src/lang_asm.c`（仅 `prefix_kind`）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.6/§9.7、`docs/design-insn-tables.md` §5、`docs/development-status.md`、`docs/plan/roadmap.md` §8、`docs/07-traceability.md`、`docs/adr/0010-*.md`（Non-goals 标记已完成）、本文件。
+- **新增测试**：`test_lang_asm` 16 条——8 正例（`rcl ax, 1`=`D1 D0`、`rcr byte [bx], 1`=`D0 1F`、`rcl al, cl`+`rcr ax, cl`=`D2 D0 D3 D8`、`sal ax, 3`=`C1 E0 03`、`sal byte [bx], 1`=`D0 27`、`xlatb`=`D7`、`repz cmpsb`=`F3 A6`、`repnz scasb`=`F2 AE`）、2 条前缀反例（`repz movsb`/`repnz lodsb` 用规范名 `repe`/`repne` 报错）、2 条 `cpu 8086` 下的 186 门控反例（`rcr ax, 3`、`sal ax, 3`）。
 - **执行命令/结果**：
-  - 红阶段：`ctest -C Debug -R test_lang_asm` → **12 条失败**，文案为
-    `unsupported instruction 'rcl'/'sal'/'xlatb'` 与 `repz` 当普通
-    助记符处理。
+  - 红阶段：`ctest -C Debug -R test_lang_asm` → **12 条失败**，文案为 `unsupported instruction 'rcl'/'sal'/'xlatb'` 与 `repz` 当普通助记符处理。
   - 绿阶段：同上 → 通过（6636 项）。
-  - `python tools/gen_insn_tables.py` → 1037 助记符 / 2169 形式；
-    `python tests/check_insn_tables.py` → 两表一致，11 条非法行被拒。
-  - NASM 3.02 `[BITS 16]` 对拍 17 例字节全同；`cpu 8086`/`cpu 186`
-    门控行为 5 例一致（`rcr ax, 3`、`sal ax, 3` 两侧均拒，`rcl ax, cl`、
-    `sal ax, 1`、`rcr ax, 1` 两侧均收）。
-  - Debug/Release ctest：**222/223**，唯一失败是并行工作线新增的
-    `docs/compatibility/x86-shift-count-one-encoding.md` 缺 frontmatter
-    （`check_docs`），与本批无关；`doc_version --check`、
-    `check_doc_cpu_names`、`gen_test_docs --check` 均通过。
+  - `python tools/gen_insn_tables.py` → 1037 助记符 / 2169 形式；`python tests/check_insn_tables.py` → 两表一致，11 条非法行被拒。
+  - NASM 3.02 `[BITS 16]` 对拍 17 例字节全同；`cpu 8086`/`cpu 186` 门控行为 5 例一致（`rcr ax, 3`、`sal ax, 3` 两侧均拒，`rcl ax, cl`、`sal ax, 1`、`rcr ax, 1` 两侧均收）。
+  - Debug/Release ctest：**222/223**，唯一失败是并行工作线新增的 `docs/compatibility/x86-shift-count-one-encoding.md` 缺 frontmatter（`check_docs`），与本批无关；`doc_version --check`、`check_doc_cpu_names`、`gen_test_docs --check` 均通过。
 - **偏离项**：
-  1. 卡内「不给新行登记 `feat`」与 TC-003 冲突——`sal` 的 `C0`/`C1`
-     行必须带 `i80186`，否则同一编码在 `cpu 8086` 下出现
-     「`shl` 拒、`sal` 放行」的不一致；`D0`/`D1` 与 `...,cl` 行仍为 `-`。
-  2. 卡内说 §9.7「删除已补齐的助记符缺口」，实测该节并未列出这几个
-     助记符，改为在 §9.6 三处补写、§9.7 补收口结论。
-  3. `roadmap`/`07-traceability`/`adr/0010` 不在白名单，但其中的
-     「TC-005 待办」「部分实现」会与实现矛盾，按「不留过期状态」同步。
+  1. 卡内「不给新行登记 `feat`」与 TC-003 冲突——`sal` 的 `C0`/`C1` 行必须带 `i80186`，否则同一编码在 `cpu 8086` 下出现「`shl` 拒、`sal` 放行」的不一致；`D0`/`D1` 与 `...,cl` 行仍为 `-`。
+  2. 卡内说 §9.7「删除已补齐的助记符缺口」，实测该节并未列出这几个助记符，改为在 §9.6 三处补写、§9.7 补收口结论。
+  3. `roadmap`/`07-traceability`/`adr/0010` 不在白名单，但其中的「TC-005 待办」「部分实现」会与实现矛盾，按「不留过期状态」同步。
 - **遗留问题**：
-  1. 8086 清单里只剩 `lds`/`les`/`esc` 无从编写（`lds`/`les` 归 TC-002
-     的远指针批次，`esc` 8086 上基本不用）。
-  2. 16 位间接 `jmp`/`call`（`jmp ax`、`call [bx]`）与 `resb` 不接受
-     `$` 表达式两处缺口仍未立卡（见 SESSION-20261118-08）。
+  1. 8086 清单里只剩 `lds`/`les`/`esc` 无从编写（`lds`/`les` 归 TC-002 的远指针批次，`esc` 8086 上基本不用）。
+  2. 16 位间接 `jmp`/`call`（`jmp ax`、`call [bx]`）与 `resb` 不接受 `$` 表达式两处缺口仍未立卡（见 SESSION-20261118-08）。
   3. 286/386/586 边界仍未门控（G6 未立项）。
-- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md`、
-  `docs/comparison/`、`docs/compatibility/` 改动）。
-- **详情**：`.ai/task-cards/TC-005-8086-missing-mnemonics.md`、
-  `docs/design-insn-tables.md` §5「G5 补齐 8086 缺失助记符」条。
+- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md`、`docs/comparison/`、`docs/compatibility/` 改动）。
+- **详情**：`.ai/task-cards/TC-005-8086-missing-mnemonics.md`、`docs/design-insn-tables.md` §5「G5 补齐 8086 缺失助记符」条。
 
 ## 2026-11-18 任务组 G2：段超越前缀与远指针（TC-002）
 
 - **修改内容**：
-  - 数据层：`tools/gen_insn_tables.py` 新增第 8 类编码规格 `FAR.<opc>`
-    （`kind = 7`、`K_FARPTR = 10`、`E_FARPTR = 21`）、三个操作数类型词
-    `ptr1616`/`mfar`/`mfarld`（总 70 个）、两个描述符标志
-    `F_FAR = 512`（必须写 `far`）与 `F_NOSHARE = 1024`（远内存宽度不
-    参与宽度共享）、一个 GPR 标志 `D16`（默认 16 位宽度）；
-    `tools/insns.dat` 追加 6 行（`jmp`/`call` 远立即 `FAR.EA`/`FAR.9A`、
-    `jmp`/`call` 远间接 `FF /5`/`FF /3`、`les` `C4 /r`、`lds` `C5 /r`），
-    门控 `i8086`，行序紧邻既有 `jmp`/`call`。
-  - 编码器：`src/lang_asm.c` 新增 `OP_FARPTR`；`Operand` 增
-    `far`/`seg`/`fp_seg`/`fp_off`；`parse_operand` 改为「前置修饰符
-    循环（`far`/宽度前缀/`strict` 任意顺序）→ 段超越 → 顶层 `:`
-    远指针」三段式；`match_insn_op`/`match_vpath_desc` 认 `OPF_FAR`/
-    `OPF_NOSHARE`；新增 `emit_far_form`（opcode + off16 + seg16）与
-    `emit_seg_prefix`（`0x26 + (code & 3) * 8`）；`emit_gpr_form` 认
-    `D16`；`encode_insn` 追加「每条指令至多一个段超越」检查；
-    `report_match_error` 增 `OPE_FARPTR` 文案。
-  - 测试：`tests/unit/test_lang_asm.c` 新增 29 条断言（19 正例 +
-    10 反例）；Golden `lang_seg_override`（21 字节）与 `lang_far_ptr`
-    （27 字节），`tests/golden/CMakeLists.txt` 加两个 `add_test`、
-    `tests/test-cases.cmake` 加两条描述；`tests/check_insn_tables.py`
-    的合法规则自检补 `FAR` 行。
-  - 文档：`03-requirements.md`（FR-67）、`07-traceability.md`（FR-67）、
-    `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-    `plan/roadmap.md` §8、`development-status.md`、`adr/README.md`、
-    ADR-0009 与 TC-002 状态。
+  - 数据层：`tools/gen_insn_tables.py` 新增第 8 类编码规格 `FAR.<opc>`（`kind = 7`、`K_FARPTR = 10`、`E_FARPTR = 21`）、三个操作数类型词 `ptr1616`/`mfar`/`mfarld`（总 70 个）、两个描述符标志 `F_FAR = 512`（必须写 `far`）与 `F_NOSHARE = 1024`（远内存宽度不参与宽度共享）、一个 GPR 标志 `D16`（默认 16 位宽度）；`tools/insns.dat` 追加 6 行（`jmp`/`call` 远立即 `FAR.EA`/`FAR.9A`、`jmp`/`call` 远间接 `FF /5`/`FF /3`、`les` `C4 /r`、`lds` `C5 /r`），门控 `i8086`，行序紧邻既有 `jmp`/`call`。
+  - 编码器：`src/lang_asm.c` 新增 `OP_FARPTR`；`Operand` 增 `far`/`seg`/`fp_seg`/`fp_off`；`parse_operand` 改为「前置修饰符循环（`far`/宽度前缀/`strict` 任意顺序）→ 段超越 → 顶层 `:` 远指针」三段式；`match_insn_op`/`match_vpath_desc` 认 `OPF_FAR`/ `OPF_NOSHARE`；新增 `emit_far_form`（opcode + off16 + seg16）与 `emit_seg_prefix`（`0x26 + (code & 3) * 8`）；`emit_gpr_form` 认 `D16`；`encode_insn` 追加「每条指令至多一个段超越」检查；`report_match_error` 增 `OPE_FARPTR` 文案。
+  - 测试：`tests/unit/test_lang_asm.c` 新增 29 条断言（19 正例 + 10 反例）；Golden `lang_seg_override`（21 字节）与 `lang_far_ptr`（27 字节），`tests/golden/CMakeLists.txt` 加两个 `add_test`、`tests/test-cases.cmake` 加两条描述；`tests/check_insn_tables.py` 的合法规则自检补 `FAR` 行。
+  - 文档：`03-requirements.md`（FR-67）、`07-traceability.md`（FR-67）、`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、`plan/roadmap.md` §8、`development-status.md`、`adr/README.md`、ADR-0009 与 TC-002 状态。
 - **实施顺序与命令/结果**：
-  1. 先数据层：`python tools/gen_insn_tables.py` →
-     **1039 助记符 / 2175 形式**；`python tests/check_insn_tables.py` →
-     `both headers match, 11 invalid rows rejected, 4 valid rows accepted`。
-  2. 再编码器与测试：`ctest -C Debug -R test_lang_asm` 通过，
-     可执行文件报 **6712 checks passed**。
-  3. Golden：`golden_lang_seg_override`、`golden_lang_far_ptr` 均通过；
-     期望字节由 NASM 3.02 生成（`lang_seg_override` 为
-     `26 8B 07 2E 8B 04 36 8B 46 00 3E 8B 05 26 8B 40 04 26 C6 07 01`，
-     `lang_far_ptr` 为 `EA 78 56 34 12 9A 78 56 34 12 FF 2F FF 1F
+  1. 先数据层：`python tools/gen_insn_tables.py` → **1039 助记符 / 2175 形式**；`python tests/check_insn_tables.py` → `both headers match, 11 invalid rows rejected, 4 valid rows accepted`。
+  2. 再编码器与测试：`ctest -C Debug -R test_lang_asm` 通过，可执行文件报 **6712 checks passed**。
+  3. Golden：`golden_lang_seg_override`、`golden_lang_far_ptr` 均通过；期望字节由 NASM 3.02 生成（`lang_seg_override` 为 `26 8B 07 2E 8B 04 36 8B 46 00 3E 8B 05 26 8B 40 04 26 C6 07 01`，`lang_far_ptr` 为 `EA 78 56 34 12 9A 78 56 34 12 FF 2F FF 1F
      26 FF 68 08 C4 07 C5 76 04 26 C4 55 10`），并用 iced-x86 1.22.0
-     以 16 位模式反汇编交叉验证：解码长度之和等于代码长度、无残留
-     字节，段前缀（`es:[bx+si+8]` → `26 FF 68 08`）与 `EA`/`9A` 的
-     「先 off 后 seg」顺序均被识别正确。
-  4. 全量：Debug **224/225**、Release **224/225**，唯一失败是并行
-     工作线新增的 `docs/compatibility/x86-shift-count-one-encoding.md`
-     缺 frontmatter（`check_docs`），与本批无关。
+     以 16 位模式反汇编交叉验证：解码长度之和等于代码长度、无残留字节，段前缀（`es:[bx+si+8]` → `26 FF 68 08`）与 `EA`/`9A` 的「先 off 后 seg」顺序均被识别正确。
+  4. 全量：Debug **224/225**、Release **224/225**，唯一失败是并行工作线新增的 `docs/compatibility/x86-shift-count-one-encoding.md` 缺 frontmatter（`check_docs`），与本批无关。
 - **偏离项**：
-  1. 类型词是 **3 个**不是卡内写的 2 个：`les`/`lds` 的内存操作数从
-     `mfar` 拆出 `mfarld`——前者强制 `far`（`jmp`/`call`），后者允许
-     省略（`les ax, [bx]` 是 NASM 常用写法，强制 `far` 会毁掉兼容性）。
-  2. `F_FAR` 与 `F_NOSHARE` 是方案外新增：远内存宽度 4 若参与既有
-     「内存宽度与寄存器宽度共享」逻辑，`jmp far [bx]` 会被判成 64 位
-     操作数错误、`les ax, [bx]` 会被要求 `operand size required`。
-  3. `D16` 是方案外新增：`FF /5` 的 `/r` reg 字段在 16 位下不写 reg，
-     既有 `gprmW` 校验要求 reg 宽度等于操作数宽度，`B64` 表达不了
-     「默认 16 位」。
-  4. 卡内计划的 3 条失败 Golden（`lang_seg_no_mem` 等）未建：三条负例
-     全部落在 `test_lang_asm` 的断言里（逐字校验诊断文案，比 Golden 的
-     「非零退出」更严），`fail_cases/` 目录未动。
-  5. Golden 期望文件用 `.hex` 而非卡内写的 `.asm`，与既有 `lang_*`
-     Golden 一致（`-DHEX=1` 逐字节比较）。
-  6. `docs/03-requirements.md`、`docs/adr/README.md`、`development-status.md`
-     不在原白名单，但卡内「需要同步的文档」要求改，按后者执行。
+  1. 类型词是 **3 个**不是卡内写的 2 个：`les`/`lds` 的内存操作数从 `mfar` 拆出 `mfarld`——前者强制 `far`（`jmp`/`call`），后者允许省略（`les ax, [bx]` 是 NASM 常用写法，强制 `far` 会毁掉兼容性）。
+  2. `F_FAR` 与 `F_NOSHARE` 是方案外新增：远内存宽度 4 若参与既有「内存宽度与寄存器宽度共享」逻辑，`jmp far [bx]` 会被判成 64 位操作数错误、`les ax, [bx]` 会被要求 `operand size required`。
+  3. `D16` 是方案外新增：`FF /5` 的 `/r` reg 字段在 16 位下不写 reg，既有 `gprmW` 校验要求 reg 宽度等于操作数宽度，`B64` 表达不了「默认 16 位」。
+  4. 卡内计划的 3 条失败 Golden（`lang_seg_no_mem` 等）未建：三条负例全部落在 `test_lang_asm` 的断言里（逐字校验诊断文案，比 Golden 的「非零退出」更严），`fail_cases/` 目录未动。
+  5. Golden 期望文件用 `.hex` 而非卡内写的 `.asm`，与既有 `lang_*` Golden 一致（`-DHEX=1` 逐字节比较）。
+  6. `docs/03-requirements.md`、`docs/adr/README.md`、`development-status.md` 不在原白名单，但卡内「需要同步的文档」要求改，按后者执行。
 - **刻意偏离 NASM 的三处**（ADR-0009 §3）：
-  1. 段超越必须写在方括号外（`es:[bx]`），`[es:bx]` 报
-     `segment override must be written outside the brackets ('es:[...]')`。
+  1. 段超越必须写在方括号外（`es:[bx]`），`[es:bx]` 报 `segment override must be written outside the brackets ('es:[...]')`。
   2. 每条指令至多一个段超越——NASM 允许混写并静默忽略后者。
   3. 远间接必须写 `far`——NASM 可省。
 - **遗留问题**：
-  1. **近间接 `jmp`/`call`（`FF /4`、`FF /2`）仍缺，且诊断误导**：
-     `jmp [bx]` 实测报 `64-bit operand is not available in 16-bit mode`
-     （命中 `jmp rm64` 的 `MATCH_WIDTH`），`jmp word [bx]` 报
-     `operand 1 of 'jmp' must be an immediate operand`。新加的
-     `OPE_FARPTR` 因此**当前不可达**，等 `FF /4` 落地后自然生效。
+  1. **近间接 `jmp`/`call`（`FF /4`、`FF /2`）仍缺，且诊断误导**：`jmp [bx]` 实测报 `64-bit operand is not available in 16-bit mode`（命中 `jmp rm64` 的 `MATCH_WIDTH`），`jmp word [bx]` 报 `operand 1 of 'jmp' must be an immediate operand`。新加的 `OPE_FARPTR` 因此**当前不可达**，等 `FF /4` 落地后自然生效。
   2. `enter`、`fs`/`gs`（386 前缀，需与 `cpu` 门控一起做）未支持。
-  3. 远指针的符号与重定位未支持（`jmp KERNEL:0x10` 报
-     `far pointer operands must be constants`；bin 无重定位、elf64 不
-     接受 `EA`/`9A`，本批 Non-goal）。
-  4. `resb` 不接受 `$` 表达式（ROM 定长布局只能手算常量）、286/386/586
-     边界未门控（G6 未立项）。
-- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md`、
-  `docs/comparison/`、`docs/compatibility/` 改动）。
-- **详情**：`.ai/task-cards/TC-002-seg-override-and-far-pointer.md`、
-  `docs/design-insn-tables.md` §5「G2 段超越前缀与远指针」条、
-  `docs/adr/0009-seg-override-and-far-pointer.md`。
+  3. 远指针的符号与重定位未支持（`jmp KERNEL:0x10` 报 `far pointer operands must be constants`；bin 无重定位、elf64 不接受 `EA`/`9A`，本批 Non-goal）。
+  4. `resb` 不接受 `$` 表达式（ROM 定长布局只能手算常量）、286/386/586 边界未门控（G6 未立项）。
+- **提交**：未提交（未获授权；工作树另有并行工作线的 `docs/00-index.md`、`docs/comparison/`、`docs/compatibility/` 改动）。
+- **详情**：`.ai/task-cards/TC-002-seg-override-and-far-pointer.md`、`docs/design-insn-tables.md` §5「G2 段超越前缀与远指针」条、`docs/adr/0009-seg-override-and-far-pointer.md`。
 
 ## 2026-11-18 任务组 G2 收尾：16 位近间接 `jmp`/`call`（TC-006）
 
 - **修改内容**：
-  - `tools/insns.dat`：`jmp`/`call` 各补 2 行（`gpr16` = `FF /4`|`FF /2`、
-    `m16` = `FF /4`|`FF /2`，门控 `i8086`），并写入行序约束注释。
-    最终行序：`gpr16` → `mfar` → `m16` → `ptr1616` → `rm64`。
-  - `tools/gen_insn_tables.py`：`mfar`/`mfarld` 的 `mem_w` 由 **4 改为 2**
-    （一行两处数字 + 注释）——`mem_w` 的语义是「操作数宽度」，不是远指针
-    的 4 字节总长。
+  - `tools/insns.dat`：`jmp`/`call` 各补 2 行（`gpr16` = `FF /4`|`FF /2`、`m16` = `FF /4`|`FF /2`，门控 `i8086`），并写入行序约束注释。最终行序：`gpr16` → `mfar` → `m16` → `ptr1616` → `rm64`。
+  - `tools/gen_insn_tables.py`：`mfar`/`mfarld` 的 `mem_w` 由 **4 改为 2**（一行两处数字 + 注释）——`mem_w` 的语义是「操作数宽度」，不是远指针的 4 字节总长。
   - `src/lang_insn_tables.h`：重新生成 → **1039 助记符 / 2179 形式**。
-  - `tests/unit/test_lang_asm.c`：新增 54 条检查（22 正例 + 4 负例 +
-    5 条 64 位基线 + far/word 等价 4 条，其余为既有断言改写）。
-  - Golden：新增 `lang_indirect_near.tasm` + `.hex`（28 字节），
-    `tests/golden/CMakeLists.txt` 与 `tests/test-cases.cmake` 登记。
+  - `tests/unit/test_lang_asm.c`：新增 54 条检查（22 正例 + 4 负例 + 5 条 64 位基线 + far/word 等价 4 条，其余为既有断言改写）。
+  - Golden：新增 `lang_indirect_near.tasm` + `.hex`（28 字节），`tests/golden/CMakeLists.txt` 与 `tests/test-cases.cmake` 登记。
   - `docs/test-cases.md`：重生成（**226** 个用例）。
-  - 文档：`syntax-v0.1.md` §9.6（近间接 + far/word 等价）与 §9.7（缺口
-    表改写）、`design-insn-tables.md` §2/§5、`03-requirements.md`（FR-69）、
-    `07-traceability.md`（FR-69）、`plan/roadmap.md` §8、`development-status.md`、
-    `.ai/bug-log.md`（BUG-013）、`.ai/task-cards/TC-006-*`、`.ai/sessions/`。
+  - 文档：`syntax-v0.1.md` §9.6（近间接 + far/word 等价）与 §9.7（缺口表改写）、`design-insn-tables.md` §2/§5、`03-requirements.md`（FR-69）、`07-traceability.md`（FR-69）、`plan/roadmap.md` §8、`development-status.md`、`.ai/bug-log.md`（BUG-013）、`.ai/task-cards/TC-006-*`、`.ai/sessions/`。
 - **实施顺序与命令/结果**：
-  1. 红阶段（数据未改）：`test_lang_asm` → **15 of 6743 failed**，全部是
-     新加的正例（`jmp ax`/`call ax`/`jmp [bx]`/`call [bx]`/…），失败现象是
-     `operand 1 of 'jmp' must be an immediate operand` 与
-     `64-bit operand is not available in 16-bit mode`。
-  2. 加 4 行后 → **3 of 6758 failed**，全是既有 far 回归：
-     `call far [bx]` 与 `jmp far es:[bx+si+8]` 编成近形式。
-     根因：匹配器只校验「要求 `far` 的形式必须写了 `far`」，**不校验反向**，
-     `m16` 把带 `far` 的操作数抢走了。把 `mfar` 行提到 `m16` 之前 → 绿。
+  1. 红阶段（数据未改）：`test_lang_asm` → **15 of 6743 failed**，全部是新加的正例（`jmp ax`/`call ax`/`jmp [bx]`/`call [bx]`/…），失败现象是 `operand 1 of 'jmp' must be an immediate operand` 与 `64-bit operand is not available in 16-bit mode`。
+  2. 加 4 行后 → **3 of 6758 failed**，全是既有 far 回归：`call far [bx]` 与 `jmp far es:[bx+si+8]` 编成近形式。根因：匹配器只校验「要求 `far` 的形式必须写了 `far`」，**不校验反向**，`m16` 把带 `far` 的操作数抢走了。把 `mfar` 行提到 `m16` 之前 → 绿。
   3. 绿阶段：`test_lang_asm` → **6758 checks passed**。
-  4. 手工探测发现 `jmp far word [bx]` = `FF 27`（应为 `FF 2F`）：
-     `mfar` 的 `mem_w=4` 与源码写的 `word`(2) 不符 → 落到 `m16`。
-     把 `mfar`/`mfarld` 的 `mem_w` 改 2 → `FF 2F`，与 NASM 一致。
-  5. NASM 3.02 对拍 **28/28 逐字节相同**（16 位 23 例 + 64 位 5 例），
-     iced-x86 1.22.0 以 16 位反汇编核对：解码长度之和 == 代码长度、
-     无残留字节，且近/远被正确区分（`jmp word ptr [bx]` vs
-     `jmp far dword ptr [bx]`）。
-  6. `test_lang_asm` → **6766 checks passed**；`golden_lang_indirect_near`
-     通过；Debug ctest **226/226**、Release ctest **226/226**。
+  4. 手工探测发现 `jmp far word [bx]` = `FF 27`（应为 `FF 2F`）：`mfar` 的 `mem_w=4` 与源码写的 `word`(2) 不符 → 落到 `m16`。把 `mfar`/`mfarld` 的 `mem_w` 改 2 → `FF 2F`，与 NASM 一致。
+  5. NASM 3.02 对拍 **28/28 逐字节相同**（16 位 23 例 + 64 位 5 例），iced-x86 1.22.0 以 16 位反汇编核对：解码长度之和 == 代码长度、无残留字节，且近/远被正确区分（`jmp word ptr [bx]` vs `jmp far dword ptr [bx]`）。
+  6. `test_lang_asm` → **6766 checks passed**；`golden_lang_indirect_near` 通过；Debug ctest **226/226**、Release ctest **226/226**。
 - **偏离项**：
-  1. **`mfar`/`mfarld` 的 `mem_w` 4 → 2**（卡内未计划）：这是 TC-002 留下的
-     语义错位——把「远指针 4 字节总长」写进了「操作数宽度」字段，靠
-     `F_NOSHARE` 只压住了共享宽度，没压住「显式宽度校验」，于是
-     `far word [mem]` 会丢 `far`。属数据层修正，仍不改 C。
-  2. **行序约束写进数据文件注释与 §5 记录**：`m16` 必须在 `mfar` 之后
-     （否则 `far` 被吞）、在 `rm64` 之前（否则裸内存被 `D64` 行接走并硬报
-     64 位错误、不回退）。这是 INV-04「行序即语义」的第二个实例。
-  3. **`jmp far dword [bx]` 报错**，NASM 编 `66 FF 2F`（按 m16:32 处理）：
-     `bits 16` 下不存在 32 位远指针（属 `bits 32`/G4），明确报错而不是
-     静默降级；已写入 §9.7。
-  4. 卡内计划的 3 条失败 Golden 未建：负例都在 `test_lang_asm` 里
-     （逐字校验文案更严），`fail_cases/` 未动。
-  5. 卡内白名单未列 `tools/gen_insn_tables.py`（卡说「不改 C」），
-     实际只改了两个数字（`mem_w`），仍属纯数据；已记入本偏离项。
-- **顺带发现并登记**：**BUG-013** —— `push [bx]`/`pop [bx]` 在同一根因下
-  报 `64-bit operand is not available in 16-bit mode`（须写 `word`），
-  本轮不修（`bits 64` 的 `push word [rax]` 要保留 `66`，不能简单加
-  `B16`），已给出两条候选并留给独立卡。
-- **遗留问题**：BUG-013；`enter`；32 位宽度分支（G4）；`fs`/`gs`；
-  远指针符号/重定位。
+  1. **`mfar`/`mfarld` 的 `mem_w` 4 → 2**（卡内未计划）：这是 TC-002 留下的语义错位——把「远指针 4 字节总长」写进了「操作数宽度」字段，靠 `F_NOSHARE` 只压住了共享宽度，没压住「显式宽度校验」，于是 `far word [mem]` 会丢 `far`。属数据层修正，仍不改 C。
+  2. **行序约束写进数据文件注释与 §5 记录**：`m16` 必须在 `mfar` 之后（否则 `far` 被吞）、在 `rm64` 之前（否则裸内存被 `D64` 行接走并硬报 64 位错误、不回退）。这是 INV-04「行序即语义」的第二个实例。
+  3. **`jmp far dword [bx]` 报错**，NASM 编 `66 FF 2F`（按 m16:32 处理）：`bits 16` 下不存在 32 位远指针（属 `bits 32`/G4），明确报错而不是静默降级；已写入 §9.7。
+  4. 卡内计划的 3 条失败 Golden 未建：负例都在 `test_lang_asm` 里（逐字校验文案更严），`fail_cases/` 未动。
+  5. 卡内白名单未列 `tools/gen_insn_tables.py`（卡说「不改 C」），实际只改了两个数字（`mem_w`），仍属纯数据；已记入本偏离项。
+- **顺带发现并登记**：**BUG-013** —— `push [bx]`/`pop [bx]` 在同一根因下报 `64-bit operand is not available in 16-bit mode`（须写 `word`），本轮不修（`bits 64` 的 `push word [rax]` 要保留 `66`，不能简单加 `B16`），已给出两条候选并留给独立卡。
+- **遗留问题**：BUG-013；`enter`；32 位宽度分支（G4）；`fs`/`gs`；远指针符号/重定位。
 - **提交**：未提交（未获授权；上一批 `fe3ba17`/`e4d2f3b` 的授权不延伸）。
-- **详情**：`.ai/task-cards/TC-006-16bit-near-indirect-jmp-call.md`、
-  `docs/design-insn-tables.md` §5「G2 收尾 16 位近间接」条。
+- **详情**：`.ai/task-cards/TC-006-16bit-near-indirect-jmp-call.md`、`docs/design-insn-tables.md` §5「G2 收尾 16 位近间接」条。
 
 ## 2026-11-18 `bits 16` 下 `push`/`pop` 的裸内存（TC-007 / BUG-013）
 
 - **修改内容**：
-  - `tools/insns.dat`：`push`/`pop` 各 2 行改标志位——`m64` 加 `B64`、
-    `m16` 加 `D16`，并加 8 行注释说明「为什么不能拆成两行」。
-    行序不变，形式数不变（2179），助记符不变（1039），文件 2524 行。
+  - `tools/insns.dat`：`push`/`pop` 各 2 行改标志位——`m64` 加 `B64`、`m16` 加 `D16`，并加 8 行注释说明「为什么不能拆成两行」。行序不变，形式数不变（2179），助记符不变（1039），文件 2524 行。
   - `src/lang_insn_tables.h`：重新生成（生成物）。
-  - `tests/unit/test_lang_asm.c`：新增 56 条检查（17 正例含 `cpu 8086`、
-    4 负例、11 条 16 位回归与 7 条 64 位基线）。
-  - Golden：新增 `lang_push_pop_16.tasm` + `.hex`（30 字节），
-    `tests/golden/CMakeLists.txt` 与 `tests/test-cases.cmake` 登记；
-    `docs/test-cases.md` 重生成（227 个用例）。
-  - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-    `03-requirements.md`（FR-70）、`07-traceability.md`（FR-70）、
-    `development-status.md`、`.ai/bug-log.md`（BUG-013 修复补记 +
-    BUG-014）、`.ai/task-cards/TC-007-*`、`.ai/sessions/`。
+  - `tests/unit/test_lang_asm.c`：新增 56 条检查（17 正例含 `cpu 8086`、4 负例、11 条 16 位回归与 7 条 64 位基线）。
+  - Golden：新增 `lang_push_pop_16.tasm` + `.hex`（30 字节），`tests/golden/CMakeLists.txt` 与 `tests/test-cases.cmake` 登记；`docs/test-cases.md` 重生成（227 个用例）。
+  - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、`03-requirements.md`（FR-70）、`07-traceability.md`（FR-70）、`development-status.md`、`.ai/bug-log.md`（BUG-013 修复补记 + BUG-014）、`.ai/task-cards/TC-007-*`、`.ai/sessions/`。
 - **实施顺序与命令/结果**：
-  1. 红阶段（数据未改）：`test_lang_asm` → **11 of 6811 failed**，
-     全部是新加的正例，现象为 `64-bit operand is not available in
+  1. 红阶段（数据未改）：`test_lang_asm` → **11 of 6811 failed**，全部是新加的正例，现象为 `64-bit operand is not available in
      16-bit mode`。
-  2. 首版方案（拆两行：`m16 + D16 + B16` 与 `m16 + B64`）→ 生成器直接
-     拒绝：`form of 'push' with operand list 'm16' duplicates line 1761
+  2. 首版方案（拆两行：`m16 + D16 + B16` 与 `m16 + B64`）→ 生成器直接拒绝：`form of 'push' with operand list 'm16' duplicates line 1761
      (ambiguous: identical signature and immediate)`。**重复行检查只看
      签名 + 立即数码，不看 `B16`/`B64`/`D16`/`D64`**。
-  3. 改为「不拆行」：`m64` 加 `B64`、`m16` 加 `D16` → 生成通过
-     （1039 助记符 / 2179 形式），`test_lang_asm` → **6822 checks
-     passed**。
-  4. NASM 3.02 对拍 **26/27 逐字节相同**（16 位 19 例 + 64 位 8 例）；
-     唯一不同是 `push word 0x1234`——lang 前端不允许宽度前缀修饰立即数
-     （`size prefix requires a memory operand`），NASM 编 `68 34 12`，
-     属既有刻意规则，非本卡引入。
-  5. iced-x86 1.22.0 以 16 位/64 位反汇编核对 11 例：解码长度之和 ==
-     代码长度、无残留字节，`push word ptr [bx]` 与 `push qword ptr [rax]`
-     的宽度识别正确。
-  6. `golden_lang_push_pop_16` 通过；Debug ctest **227/227**、
-     Release ctest **227/227**。
+  3. 改为「不拆行」：`m64` 加 `B64`、`m16` 加 `D16` → 生成通过（1039 助记符 / 2179 形式），`test_lang_asm` → **6822 checks passed**。
+  4. NASM 3.02 对拍 **26/27 逐字节相同**（16 位 19 例 + 64 位 8 例）；唯一不同是 `push word 0x1234`——lang 前端不允许宽度前缀修饰立即数（`size prefix requires a memory operand`），NASM 编 `68 34 12`，属既有刻意规则，非本卡引入。
+  5. iced-x86 1.22.0 以 16 位/64 位反汇编核对 11 例：解码长度之和 == 代码长度、无残留字节，`push word ptr [bx]` 与 `push qword ptr [rax]` 的宽度识别正确。
+  6. `golden_lang_push_pop_16` 通过；Debug ctest **227/227**、Release ctest **227/227**。
 - **偏离项**：
-  1. **不拆行，改用模式门控**（卡内设计方案 2 的第一版写的是「两行
-     `m16` 分模式域」）：生成器不允许同签名的两行。实现改为 `m64` +
-     `B64` / `m16` + `D16`，卡内 §设计方案的取向与「被否决的方案」已在
-     完成后同步改写，理由记入 `design-insn-tables.md` §5 与 BUG-013
-     修复补记。
-  2. **`m16` 行的门控保持 `-`**（卡内写过 `i8086`）：`FF /6`、`8F /0`
-     确实是 8086 指令，但 `i8086` 是能力档最低位、门控不改变任何行为，
-     且原行就是 `-`；按「最小改动」保持原样，`cpu 8086` 的放行由断言
-     锁死。
-  3. 卡内计划的 4 条负例全部落在 `test_lang_asm`（逐字校验更严），
-     `fail_cases/` 未动。
-- **顺带登记 BUG-014**：`bits 64` 下 `push es`/`pop es`/`push cs`/`pop ss`/
-  `push ds`/`pop ds` 仍编出单字节，NASM 报
-  `instruction not supported in 64-bit mode`。根因是 `FIXED` 规格的编码串
-  只有 `o16`/`o32`/`m64` 三个前缀、没有模式限定；建议与 G4（`bits 32`）
-  一起做，届时用「非 64 位」限定一次表达清楚。本轮不修。
-- **构建环境坑（新）**：后台跑 ctest 必须 `< /dev/null`。否则
-  `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，
-  在后台管道下永不收到 EOF，整个 ctest 卡死（表现为某个 `tatum` 进程
-  CPU 为 0、ctest 长时间无输出）。
-- **遗留问题**：BUG-014；`enter`；32 位宽度分支（G4）；`fs`/`gs`；
-  远指针符号/重定位；`push word 0x1234` 这类「宽度前缀修饰立即数」
-  与 NASM 不一致（既有规则）。
+  1. **不拆行，改用模式门控**（卡内设计方案 2 的第一版写的是「两行 `m16` 分模式域」）：生成器不允许同签名的两行。实现改为 `m64` + `B64` / `m16` + `D16`，卡内 §设计方案的取向与「被否决的方案」已在完成后同步改写，理由记入 `design-insn-tables.md` §5 与 BUG-013 修复补记。
+  2. **`m16` 行的门控保持 `-`**（卡内写过 `i8086`）：`FF /6`、`8F /0` 确实是 8086 指令，但 `i8086` 是能力档最低位、门控不改变任何行为，且原行就是 `-`；按「最小改动」保持原样，`cpu 8086` 的放行由断言锁死。
+  3. 卡内计划的 4 条负例全部落在 `test_lang_asm`（逐字校验更严），`fail_cases/` 未动。
+- **顺带登记 BUG-014**：`bits 64` 下 `push es`/`pop es`/`push cs`/`pop ss`/ `push ds`/`pop ds` 仍编出单字节，NASM 报 `instruction not supported in 64-bit mode`。根因是 `FIXED` 规格的编码串只有 `o16`/`o32`/`m64` 三个前缀、没有模式限定；建议与 G4（`bits 32`）一起做，届时用「非 64 位」限定一次表达清楚。本轮不修。
+- **构建环境坑（新）**：后台跑 ctest 必须 `< /dev/null`。否则 `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，在后台管道下永不收到 EOF，整个 ctest 卡死（表现为某个 `tatum` 进程 CPU 为 0、ctest 长时间无输出）。
+- **遗留问题**：BUG-014；`enter`；32 位宽度分支（G4）；`fs`/`gs`；远指针符号/重定位；`push word 0x1234` 这类「宽度前缀修饰立即数」与 NASM 不一致（既有规则）。
 - **提交**：未提交（未获授权）。
-- **详情**：`.ai/task-cards/TC-007-push-pop-16bit-bare-memory.md`、
-  `docs/design-insn-tables.md` §5「`bits 16` 下 `push`/`pop` 的裸内存」条。
+- **详情**：`.ai/task-cards/TC-007-push-pop-16bit-bare-memory.md`、`docs/design-insn-tables.md` §5「`bits 16` 下 `push`/`pop` 的裸内存」条。
 
 ## 2026-11-18 描述符类指令的 16 位操作数前缀（TC-008 / ADR-0011 / BUG-012）
 
-- **目标**：`sldt`/`str`/`smsw` 的操作数宽度必须由字节表达——`bits 64`
-  的 `sldt ax` 原本编成 `0F 00 C0`（= `sldt eax`，写 EAX、RAX 高 48 位
-  被清零），`bits 16` 的 `sldt eax` 原本编成 `0F 00 C0`（= `sldt ax`）。
-- **决策（ADR-0011，Accepted）**：寄存器目的按「宽度 != 模式默认宽度」
-  发 `0x66`（`(w == 2 && bits != 16) || (w == 4 && bits == 16)`，只在
-  `allow_wide` 的三条助记符上生效），`0x66` 发在 REX 之前；**内存形式
-  一律不发**（宽度由操作码固定为 r/m16，`66` 不改语义）；`bits 16` 下
-  `w == 8` 报 `64-bit operand is not available in 16-bit mode`。
-  `smsw ax` 在 `bits 64` 发 `66` 属**刻意偏离 NASM 3.02**（NASM 漏发，
-  `0F 01 E0` 实际是 `smsw eax`），记入 `syntax-v0.1.md` §9.7。
+- **目标**：`sldt`/`str`/`smsw` 的操作数宽度必须由字节表达——`bits 64` 的 `sldt ax` 原本编成 `0F 00 C0`（= `sldt eax`，写 EAX、RAX 高 48 位被清零），`bits 16` 的 `sldt eax` 原本编成 `0F 00 C0`（= `sldt ax`）。
+- **决策（ADR-0011，Accepted）**：寄存器目的按「宽度 != 模式默认宽度」发 `0x66`（`(w == 2 && bits != 16) || (w == 4 && bits == 16)`，只在 `allow_wide` 的三条助记符上生效），`0x66` 发在 REX 之前；**内存形式一律不发**（宽度由操作码固定为 r/m16，`66` 不改语义）；`bits 16` 下 `w == 8` 报 `64-bit operand is not available in 16-bit mode`。`smsw ax` 在 `bits 64` 发 `66` 属**刻意偏离 NASM 3.02**（NASM 漏发，`0F 01 E0` 实际是 `smsw eax`），记入 `syntax-v0.1.md` §9.7。
 - **改动面**：只动 `src/lang_asm.c` 的 `enc_desc_rm`（一个 `bool size_pfx`
   + 一条守卫 + 发射顺序）；`insns.dat`、生成器、生成物零改动。
 - **过程**：
   1. 红阶段：改 3 条既有断言（`bits 64` 的 `sldt ax`/`str ax`/`smsw ax`）
-     + 新增 `bits 16` 的 9 条正例与 3 条负例 → `test_lang_asm`
-     **12 of 6858 checks failed**，全部是字节差（3+3 条 got 3 bytes
-     want 4）与「本该报错却成功」（3 条 `* rax` 在 `bits 16`）。
+     + 新增 `bits 16` 的 9 条正例与 3 条负例 → `test_lang_asm` **12 of 6858 checks failed**，全部是字节差（3+3 条 got 3 bytes want 4）与「本该报错却成功」（3 条 `* rax` 在 `bits 16`）。
   2. 实现 `size_pfx` 与 64 位守卫 → **6858 checks passed**。
-  3. NASM 3.02 对拍：`bits 16` 的 11 例逐字节相同；`bits 64` 的 16 例中
-     只有 `smsw ax`（NASM 漏 `66`）与 `smsw rax`（NASM 丢 REX.W）两行
-     不同，均为 ADR-0011 记录的有意偏离。
-  4. iced-x86 1.22.0 反汇编复核 18 条：`bits 16` 段（30 字节）解出
-     `sldt ax`/`sldt eax`/… 共 9 条，`bits 64` 段（32 字节）解出
-     `sldt ax`/`sldt rax`/`smsw rax`/… 共 9 条，两段 `len` 之和分别等于
-     段长，**每条指令都还原成源码写的形式**。
-  5. 新 Golden `lang_desc_rm_prefix`（62 字节，bits 16 段 30 + bits 64
-     段 32）；`gen_test_docs.py` 重生成（227 → 228 用例）；Debug ctest
-     **228/228**、Release ctest **228/228**。
+  3. NASM 3.02 对拍：`bits 16` 的 11 例逐字节相同；`bits 64` 的 16 例中只有 `smsw ax`（NASM 漏 `66`）与 `smsw rax`（NASM 丢 REX.W）两行不同，均为 ADR-0011 记录的有意偏离。
+  4. iced-x86 1.22.0 反汇编复核 18 条：`bits 16` 段（30 字节）解出 `sldt ax`/`sldt eax`/… 共 9 条，`bits 64` 段（32 字节）解出 `sldt ax`/`sldt rax`/`smsw rax`/… 共 9 条，两段 `len` 之和分别等于段长，**每条指令都还原成源码写的形式**。
+  5. 新 Golden `lang_desc_rm_prefix`（62 字节，bits 16 段 30 + bits 64 段 32）；`gen_test_docs.py` 重生成（227 → 228 用例）；Debug ctest **228/228**、Release ctest **228/228**。
 - **偏离项**：
-  1. 卡内写守卫条件是 `w == 8 && a->bits != 64`，实现改为
-     `w == 8 && a->bits == 16`——诊断文案固定说「in 16-bit mode」，
-     用 `== 16` 表达才不会在 `bits 32` 落地后出现「32 位模式下说
-     16-bit mode」的错句；行为在现有两种位宽下等价。
-  2. 卡内「`bits 16` / `sldt eax` 发 `66`」的选择保留（NASM 照编，
-     `66 0F 00 C0` 在 16 位模式下确实合法），未改成报错。
-  3. Golden 一个文件里放两个位宽段（先 `bits 16` 后 `bits 64`），
-     iced 复核时按 30/32 字节切分分别解码；卡内预告的「两段分别核对」
-     即按此执行。
-- **遗留问题**：BUG-014（`bits 64` 放行 `push es` 等六条）；`enter`；
-  32 位宽度分支（G4）；`fs`/`gs`；远指针符号/重定位；部分 8086 短编码
-  形式。
+  1. 卡内写守卫条件是 `w == 8 && a->bits != 64`，实现改为 `w == 8 && a->bits == 16`——诊断文案固定说「in 16-bit mode」，用 `== 16` 表达才不会在 `bits 32` 落地后出现「32 位模式下说 16-bit mode」的错句；行为在现有两种位宽下等价。
+  2. 卡内「`bits 16` / `sldt eax` 发 `66`」的选择保留（NASM 照编，`66 0F 00 C0` 在 16 位模式下确实合法），未改成报错。
+  3. Golden 一个文件里放两个位宽段（先 `bits 16` 后 `bits 64`），iced 复核时按 30/32 字节切分分别解码；卡内预告的「两段分别核对」即按此执行。
+- **遗留问题**：BUG-014（`bits 64` 放行 `push es` 等六条）；`enter`；32 位宽度分支（G4）；`fs`/`gs`；远指针符号/重定位；部分 8086 短编码形式。
 - **提交**：未提交（未获授权）。
-- **详情**：`.ai/task-cards/TC-008-desc-insn-16bit-66-prefix.md`、
-  `docs/adr/0011-desc-insn-operand-size-prefix.md`、
-  `docs/design-insn-tables.md` §5「E2」条。
+- **详情**：`.ai/task-cards/TC-008-desc-insn-16bit-66-prefix.md`、`docs/adr/0011-desc-insn-operand-size-prefix.md`、`docs/design-insn-tables.md` §5「E2」条。
 
 ### 2026-11-18 任务组 G3：8086 短编码形式与别名（TC-009 / ADR-0012）
 
 - **提交**：未提交（未获授权）。
-- **起因**：把 IBM 5150 BIOS（5940 行 MASM）全量移植成 tatum 源码后，
-  产物 8364 字节装不进 8KB ROM 的 8176 字节代码区，缺口全部是「未优先
-  选 8086 原生短编码」：`inc/dec r16`（`FF /0` 2 字节）、ALU 累加器
-  立即数（`80/81 /r ib`）、`mov` 的 moffs（`88/8B` 4 字节）。
-- **决策**：ADR-0012（Proposed → Accepted）D1「短编码优先但只在 `bits 16`
-  生效」、D4「别名」、D5「moffs 只接受常量偏移」。实施卡 TC-009。
-- **修改范围**：`tools/gen_insn_tables.py`（`K_MOFFS`/`E_AL`/
-  `ENC_MOFFS_RE`/`/f` 后缀/3 个类型词/组宏串联运算）、
-  `tools/insns.dat`（+30 行）、`src/lang_asm.c`（`match_moffs_desc`/
-  `emit_moffs_form`/`/o` 取号/`/f` 无 ModRM 路径）、
-  `src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、
-  `tests/check_insn_tables.py`、`tests/compare_nasm/{nasm_diff,iced_check}.py`、
-  新 Golden `lang_8086_short`（106 字节）、`tests/golden/CMakeLists.txt`、
-  `tests/test-cases.cmake`、`docs/test-cases.md`（重生成，231）；文档
-  `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-  `plan/roadmap.md` §2/§8、`03-requirements.md` FR-72、
-  `07-traceability.md`、`testing.md`（`len` 标签含义）、
-  `development-status.md`、`adr/README.md`。
-- **新增测试**：`test_lang_asm` +112 项（46 正例：moffs 9、xchg 4、
-  inc/dec 4、累加器立即数 17、别名 4、`83` 同长优先 1、`bits 64` 零变化
-  6、锁定 7；2 负例；1 条既有断言改字节）。`nasm_diff_8086` 新增 3 条
-  用例（`retn`/`retn 4`/`xchg ax, ax`）、删除 27 条已修标签。
-- **执行命令/结果**：`cmake --build temp/build-v2 --config Debug|Release`
-  （零新增告警）；`ctest -C Debug|Release` 均 **231/231**；
-  `test_lang_asm` **6970** 项；`nasm_diff_8086` 289 例
-  （`same` 210→**240**、`len` 53→**26**、`bytes` 1、`tatum_err` 7、
-  `nasm_err` 2、`both_err` 13）；`iced_check_8086` 269 例 0 残留；
-  `check_insn_tables.py`、`gen_test_docs.py --check`、`check_docs.py`、
-  `check_doc_cpu_names.py` 全通过。
-- **落地效果**：IBM 5150 BIOS 的 tatum 产物从 8364 降到 **8123** 字节，
-  加 53 字节定位填充后一次产出 **8192 字节 ROM**，复位向量
-  （`EA 5B E0 00 F0`）与 ROM 日期（`04/24/81`）与原始 ROM 字节一致。
+- **起因**：把 IBM 5150 BIOS（5940 行 MASM）全量移植成 tatum 源码后，产物 8364 字节装不进 8KB ROM 的 8176 字节代码区，缺口全部是「未优先选 8086 原生短编码」：`inc/dec r16`（`FF /0` 2 字节）、ALU 累加器立即数（`80/81 /r ib`）、`mov` 的 moffs（`88/8B` 4 字节）。
+- **决策**：ADR-0012（Proposed → Accepted）D1「短编码优先但只在 `bits 16` 生效」、D4「别名」、D5「moffs 只接受常量偏移」。实施卡 TC-009。
+- **修改范围**：`tools/gen_insn_tables.py`（`K_MOFFS`/`E_AL`/ `ENC_MOFFS_RE`/`/f` 后缀/3 个类型词/组宏串联运算）、`tools/insns.dat`（+30 行）、`src/lang_asm.c`（`match_moffs_desc`/ `emit_moffs_form`/`/o` 取号/`/f` 无 ModRM 路径）、`src/lang_insn_tables.h`（生成）、`tests/unit/test_lang_asm.c`、`tests/check_insn_tables.py`、`tests/compare_nasm/{nasm_diff,iced_check}.py`、新 Golden `lang_8086_short`（106 字节）、`tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`、`docs/test-cases.md`（重生成，231）；文档 `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、`plan/roadmap.md` §2/§8、`03-requirements.md` FR-72、`07-traceability.md`、`testing.md`（`len` 标签含义）、`development-status.md`、`adr/README.md`。
+- **新增测试**：`test_lang_asm` +112 项（46 正例：moffs 9、xchg 4、inc/dec 4、累加器立即数 17、别名 4、`83` 同长优先 1、`bits 64` 零变化 6、锁定 7；2 负例；1 条既有断言改字节）。`nasm_diff_8086` 新增 3 条用例（`retn`/`retn 4`/`xchg ax, ax`）、删除 27 条已修标签。
+- **执行命令/结果**：`cmake --build temp/build-v2 --config Debug|Release`（零新增告警）；`ctest -C Debug|Release` 均 **231/231**；`test_lang_asm` **6970** 项；`nasm_diff_8086` 289 例（`same` 210→**240**、`len` 53→**26**、`bytes` 1、`tatum_err` 7、`nasm_err` 2、`both_err` 13）；`iced_check_8086` 269 例 0 残留；`check_insn_tables.py`、`gen_test_docs.py --check`、`check_docs.py`、`check_doc_cpu_names.py` 全通过。
+- **落地效果**：IBM 5150 BIOS 的 tatum 产物从 8364 降到 **8123** 字节，加 53 字节定位填充后一次产出 **8192 字节 ROM**，复位向量（`EA 5B E0 00 F0`）与 ROM 日期（`04/24/81`）与原始 ROM 字节一致。
 - **经验**：
-  1. 「同长时选哪个编码」不是小事：`add ax, 0x12` 的两条累加器/`83`
-     编码同为 3 字节，NASM 选 `83`，把 `{p+5}/iw` 行放到 `83` 之前就
-     会让 `same` 用例集体变 `bytes`。**行序即语义，先看 NASM 实测再排。**
-  2. 组宏的 `{p}` 只能单步算术，`inc`/`dec` 的 `40+r`/`48+r` 需要
-     「组号 × 8 + 0x40」——把替换表达式放宽成可串联比另开一个组更省，
-     因为「同一助记符的形式必须连续」不允许把新组插在中间。
-  3. 解码器回读要给同编码写法留白名单：`0x90` 既是 `nop` 也是
-     `xchg ax, ax`，iced 只报一种，判据不能硬要求助记符相同。
+  1. 「同长时选哪个编码」不是小事：`add ax, 0x12` 的两条累加器/`83` 编码同为 3 字节，NASM 选 `83`，把 `{p+5}/iw` 行放到 `83` 之前就会让 `same` 用例集体变 `bytes`。**行序即语义，先看 NASM 实测再排。**
+  2. 组宏的 `{p}` 只能单步算术，`inc`/`dec` 的 `40+r`/`48+r` 需要「组号 × 8 + 0x40」——把替换表达式放宽成可串联比另开一个组更省，因为「同一助记符的形式必须连续」不允许把新组插在中间。
+  3. 解码器回读要给同编码写法留白名单：`0x90` 既是 `nop` 也是 `xchg ax, ax`，iced 只报一种，判据不能硬要求助记符相同。
 
 ### 2026-11-18 16 位 disp16 的取值域与 BIOS 移植收口（TC-011 / BUG-016）
 
 - **提交**：未提交（未获授权）。
-- **起因**：把 IBM 5150 BIOS 的完整清单（5940 行 MASM）翻成 tatum 源码
-  后，语义级对拍（`tools/bios-port/verify_rom.py`）剩 13 组差异。逐条追
-  下去发现是 `bits 16` 的内存位移按**有符号** 16 位校验：`0x8000`–`0xFFFF`
-  一律报 `displacement 59510 out of range for disp16`，而 SDM 的 ModRM 表
-  里 disp16 是**按位宽解释的无符号字段**（`[si+0xE876]` 与 `[si-0x178A]`
-  是同一串字节 `76 E8`）。移植脚本早已为绕开它写成 `cs:[SI+M7-0xE000]`，
-  **6 处表地址静默少 `0xE000`**（`INT 10h` 的模式表 `M5`/`M6`/`M7`、向量
-  遍历 `M1`/`K7X`、`V1`），字节级比对因为 `89`/`8B` 噪声完全看不出来。
-- **决策**：不修改 `value_fits`（`disp8`、立即数依赖它的符号扩展语义），
-  新增 `disp_fits(v, bits) = value_fits(v, bits, true) || value_fits(v,
+- **起因**：把 IBM 5150 BIOS 的完整清单（5940 行 MASM）翻成 tatum 源码后，语义级对拍（`tools/bios-port/verify_rom.py`）剩 13 组差异。逐条追下去发现是 `bits 16` 的内存位移按**有符号** 16 位校验：`0x8000`–`0xFFFF` 一律报 `displacement 59510 out of range for disp16`，而 SDM 的 ModRM 表里 disp16 是**按位宽解释的无符号字段**（`[si+0xE876]` 与 `[si-0x178A]` 是同一串字节 `76 E8`）。移植脚本早已为绕开它写成 `cs:[SI+M7-0xE000]`，**6 处表地址静默少 `0xE000`**（`INT 10h` 的模式表 `M5`/`M6`/`M7`、向量遍历 `M1`/`K7X`、`V1`），字节级比对因为 `89`/`8B` 噪声完全看不出来。
+- **决策**：不修改 `value_fits`（`disp8`、立即数依赖它的符号扩展语义），新增 `disp_fits(v, bits) = value_fits(v, bits, true) || value_fits(v,
   bits, false)`，只在「整个字段被原样写入」的 16 位位移处使用。32 位的
-  同类问题**推迟**——`bits 32` 在 tatum 里尚未实现（G4），没有样本可验证，
-  按 `process/task-card.md` §1 先改方案再收紧范围。
-- **修改范围**：`src/lang_asm.c`（`disp_fits` + 16 位校查处一行）、
-  `tests/unit/test_lang_asm.c`（3 正 1 负）、
-  `tests/compare_nasm/nasm_diff.py`（3 条）、
-  `tools/bios-port/masm2tatum.py`（删掉 `-0xE000` 绕法）、
-  `tools/bios-port/verify_rom.py`（数据区识别、漂移区间判定、可交换指令）。
-- **执行命令/结果**：`test_lang_asm` 红 → `1 of 6973 checks failed`，
-  绿 → **6974** 项；`ctest -C Debug|Release` 均 **231/231**；Debug/Release
-  构建零新增告警；`nasm_diff_8086` 292 例（`same` 243、`len` 26、
-  `bytes` 1、`tatum_err` 7、`nasm_err` 2、`both_err` 13、`mismatch` 0）；
-  `iced_check_8086`、`insn_tables_gen`、`doc_cpu_names` 通过；
-  `git diff src/lang_insn_tables.h tools/insns.dat` 为空。
-- **落地效果**：BIOS 产物 **语义差异 0 组**——原始 3901 条 / 产物 3910 条，
-  对齐 3857 组中编码选择不同 535 组、数据区跳过 807 组；结构差异 8 段
-  = 6 个 1981 年汇编器插入的 `nop` + 2 个 `xlat` 等价替换。8KB ROM 的
-  字节和 mod 256 = 0、`FFDA`–`FFEF` 全 `FF`、复位向量与 ROM 日期与原始
-  逐字节一致。
-- **同批修掉的移植侧缺陷**（不在编码器里，但都被同一次对拍揪出来）：
-  BUG-017 `PROC FAR` 里的裸 `RET n` 被编成 `C2`（近返回，应为 `CA`），
-  原因是 MASM 的远近由过程属性决定、逐行直译看不出来；BUG-018
-  `cs: xlatb` 被前端解析成**标签定义**（`cs:` 定义了一个叫 `cs` 的标签），
-  段前缀静默丢失，tatum 编 `D7`。（2026-11-18T09:52 复核订正：`cs: xlatb`
-  并非任何一家的合法写法——NASM 对它报 `instruction expected, found ':'`，
-  `2E D7` 是 NASM 对**前缀词** `cs xlatb` 的输出；本条的定性已改为「标签
-  定义不校验寄存器名」，详见 `.ai/bug-log.md` BUG-018 追记。）
+  同类问题**推迟**——`bits 32` 在 tatum 里尚未实现（G4），没有样本可验证，按 `process/task-card.md` §1 先改方案再收紧范围。
+- **修改范围**：`src/lang_asm.c`（`disp_fits` + 16 位校查处一行）、`tests/unit/test_lang_asm.c`（3 正 1 负）、`tests/compare_nasm/nasm_diff.py`（3 条）、`tools/bios-port/masm2tatum.py`（删掉 `-0xE000` 绕法）、`tools/bios-port/verify_rom.py`（数据区识别、漂移区间判定、可交换指令）。
+- **执行命令/结果**：`test_lang_asm` 红 → `1 of 6973 checks failed`，绿 → **6974** 项；`ctest -C Debug|Release` 均 **231/231**；Debug/Release 构建零新增告警；`nasm_diff_8086` 292 例（`same` 243、`len` 26、`bytes` 1、`tatum_err` 7、`nasm_err` 2、`both_err` 13、`mismatch` 0）；`iced_check_8086`、`insn_tables_gen`、`doc_cpu_names` 通过；`git diff src/lang_insn_tables.h tools/insns.dat` 为空。
+- **落地效果**：BIOS 产物 **语义差异 0 组**——原始 3901 条 / 产物 3910 条，对齐 3857 组中编码选择不同 535 组、数据区跳过 807 组；结构差异 8 段 = 6 个 1981 年汇编器插入的 `nop` + 2 个 `xlat` 等价替换。8KB ROM 的字节和 mod 256 = 0、`FFDA`–`FFEF` 全 `FF`、复位向量与 ROM 日期与原始逐字节一致。
+- **同批修掉的移植侧缺陷**（不在编码器里，但都被同一次对拍揪出来）：BUG-017 `PROC FAR` 里的裸 `RET n` 被编成 `C2`（近返回，应为 `CA`），原因是 MASM 的远近由过程属性决定、逐行直译看不出来；BUG-018 `cs: xlatb` 被前端解析成**标签定义**（`cs:` 定义了一个叫 `cs` 的标签），段前缀静默丢失，tatum 编 `D7`。（2026-11-18T09:52 复核订正：`cs: xlatb` 并非任何一家的合法写法——NASM 对它报 `instruction expected, found ':'`，`2E D7` 是 NASM 对**前缀词** `cs xlatb` 的输出；本条的定性已改为「标签定义不校验寄存器名」，详见 `.ai/bug-log.md` BUG-018 追记。）
 - **经验**：
-  1. **「拒绝合法输入」会诱导出错误绕法**，而且错误被固化进产物后不再
-     报错。范围校验先问「单位是位数还是数值符号」。
-  2. 只有语义级比对能定位这类问题：字节级只能报「同长异写」，`89`/`8B`
-     那种方向位噪声会把 6 处地址错完全淹掉。
-  3. 差异判据不要用人为容差。漂移（原始偏移 − 产物偏移）随地址**单调
-     不减**，落在两个对齐点之间的地址真实漂移必在两点之间——用区间判定
-     既严格又可审计，`--tolerance` 那种旋钮一旦加上就会掩盖真问题。
-  4. 数据区会把漂移表带歪：两侧各自把数据表当指令解码后会「恰好对齐」
-     出 7、22 这种离谱漂移，建表前必须剔除（凭 `-l` 清单的 `db`/`dw`）。
-  5. 老汇编源码的默认值来自上下文：`RET` 的远近、`XLAT` 的段超越都不在
-     写法里。逐行直译前先把 `PROC`/`ASSUME`/字段类型这些「隐式上下文」
-     列成清单。
-- **报告入库**：[`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md)
-  把这次对拍的全部结果与归因固定下来——535 组编码差异分四桶（方向位 329、
-  随漂移的立即数与位移 44、相对分支 141、长度不同 21），31 字节长度差拆成
-  `-27 - 6 + 2` 可算平，6 个汇编器 `nop` 与 2 处 `xlat` 逐条列了地址，13 段
-  数据区（1661 字节）附区间，三条缺陷各写了成因与影响面。
-  报告同时记下判据设计的三处返工：漂移改区间判定、数据区必须剔出漂移表、
-  结构差异要换算坐标再判——这三条对以后写任何二进制比对工具都适用。
+  1. **「拒绝合法输入」会诱导出错误绕法**，而且错误被固化进产物后不再报错。范围校验先问「单位是位数还是数值符号」。
+  2. 只有语义级比对能定位这类问题：字节级只能报「同长异写」，`89`/`8B` 那种方向位噪声会把 6 处地址错完全淹掉。
+  3. 差异判据不要用人为容差。漂移（原始偏移 − 产物偏移）随地址**单调不减**，落在两个对齐点之间的地址真实漂移必在两点之间——用区间判定既严格又可审计，`--tolerance` 那种旋钮一旦加上就会掩盖真问题。
+  4. 数据区会把漂移表带歪：两侧各自把数据表当指令解码后会「恰好对齐」出 7、22 这种离谱漂移，建表前必须剔除（凭 `-l` 清单的 `db`/`dw`）。
+  5. 老汇编源码的默认值来自上下文：`RET` 的远近、`XLAT` 的段超越都不在写法里。逐行直译前先把 `PROC`/`ASSUME`/字段类型这些「隐式上下文」列成清单。
+- **报告入库**：[`comparison/bios-5150-port-report.md`](./comparison/bios-5150-port-report.md) 把这次对拍的全部结果与归因固定下来——535 组编码差异分四桶（方向位 329、随漂移的立即数与位移 44、相对分支 141、长度不同 21），31 字节长度差拆成 `-27 - 6 + 2` 可算平，6 个汇编器 `nop` 与 2 处 `xlat` 逐条列了地址，13 段数据区（1661 字节）附区间，三条缺陷各写了成因与影响面。报告同时记下判据设计的三处返工：漂移改区间判定、数据区必须剔出漂移表、结构差异要换算坐标再判——这三条对以后写任何二进制比对工具都适用。
 
 ## 2026-11-18 隐含内存访问指令的段前缀词（TC-012 / ADR-0013）
 
-- **起因**：`xlat`/串指令的内存操作数由指令隐含（`xlat` 是 `AL ← DS:[BX+AL]`），
-  源码里没有方括号可挂 `es:[...]`。ADR-0009 §2(1) 定的「段超越必须紧跟内存
-  操作数」在这类指令上留下表达力缺口：MASM 的 `XLAT CS:表` 无法直译，
-  IBM 5150 移植只能写成语义等价的 `mov al, cs:[bx]`（每处多 1 字节）。
-- **做法**：把段寄存器做成与 `rep`/`lock` 同层的**语句前缀词**。`PrefixKind`
-  扩 `PFX_ES/CS/SS/DS`（段寄存器名走 `regs.dat` 的编码域 0..3，不另立名单），
-  `prefix_byte` 补 `26/2E/36/3E`，发射路径零改动——前缀本来就在 `0x66`/REX
-  之前，`cs movsd` 自然得 `2E 66 A5`，与 NASM 逐字节一致。
-- **口子开在哪儿**：`validate_prefix` 新增段前缀分支，只放行
-  `xlat`/`xlatb`、`lods*`、`movs*` 与 `cmps*`（源操作数 `DS:[SI]`）。
-  `stos*`/`scas*` 报 `cannot be overridden`——它们唯一的访问是 `ES:[DI]`，
-  而 ES 段不可超越（SDM Vol.1 3.7.1.1），NASM 会静默编出 `2E AA` 这种
-  硬件忽略的字节。有显式操作数的仍要求 `cs:[bx]`：保留 ADR-0009 §2(1) 的
-  结论，但把理由从「跨语句不可判定」改写为「同一件事不给两种写法」——
-  前者在 `rep`/`lock` 落地后已经不成立。
-- **与 NASM 的两处刻意偏离**（写进 `syntax` §9.7）：`cs stosb` 拒绝；
-  前缀词不跨行（NASM 把前缀当字节，`cs` 独占一行再接下一条指令也编，
-  甚至能粘到 `db` 上）。tatum 的前缀必须与指令同处一条语句，顺带杜绝
-  「只产出前缀字节」的无主产物。
-- **一处必改点**：`prefix_name()` 原来的 `default: return "lock"` 会把段前缀
-  在诊断里叫成 `lock`，改成穷举。
-- **踩到的编译坑**：注释里写 `movs*/cmps*` 时 `*/` 提前闭合了块注释
-  （`movs*` + `/`），MSVC 报 `error C2143` 指到下一行——写带通配符的注释
-  要避开 `/`。
-- **验证**：红 `11 of 6994 checks failed` → 绿 `6996 checks passed`；
-  `nasm_diff_8086` 299 例（`same` 249、`mismatch` 0，新增 `cs stosb` 登记为
-  `tatum_err`）；`iced_check_8086` 278 例回读 0 mismatch——**顺手修了该脚本
-  的一处盲点**：原来源侧前缀剥离表只有 `rep`/`lock`，`cs xlatb` 会被拿去和
-  解码出的 `xlatb` 比助记符而误报，已把段前缀加入源侧与解码侧两张剥离表；
-  ctest Debug/Release 均 231/231，零新增告警。
-- **影响面**：数据层零改动（`insns.dat`/生成器/`lang_insn_tables.h` 未动），
-  `es:[bx]` 那条操作数级路径不碰，既有字节零变化。
+- **起因**：`xlat`/串指令的内存操作数由指令隐含（`xlat` 是 `AL ← DS:[BX+AL]`），源码里没有方括号可挂 `es:[...]`。ADR-0009 §2(1) 定的「段超越必须紧跟内存操作数」在这类指令上留下表达力缺口：MASM 的 `XLAT CS:表` 无法直译，IBM 5150 移植只能写成语义等价的 `mov al, cs:[bx]`（每处多 1 字节）。
+- **做法**：把段寄存器做成与 `rep`/`lock` 同层的**语句前缀词**。`PrefixKind` 扩 `PFX_ES/CS/SS/DS`（段寄存器名走 `regs.dat` 的编码域 0..3，不另立名单），`prefix_byte` 补 `26/2E/36/3E`，发射路径零改动——前缀本来就在 `0x66`/REX 之前，`cs movsd` 自然得 `2E 66 A5`，与 NASM 逐字节一致。
+- **口子开在哪儿**：`validate_prefix` 新增段前缀分支，只放行 `xlat`/`xlatb`、`lods*`、`movs*` 与 `cmps*`（源操作数 `DS:[SI]`）。`stos*`/`scas*` 报 `cannot be overridden`——它们唯一的访问是 `ES:[DI]`，而 ES 段不可超越（SDM Vol.1 3.7.1.1），NASM 会静默编出 `2E AA` 这种硬件忽略的字节。有显式操作数的仍要求 `cs:[bx]`：保留 ADR-0009 §2(1) 的结论，但把理由从「跨语句不可判定」改写为「同一件事不给两种写法」——前者在 `rep`/`lock` 落地后已经不成立。
+- **与 NASM 的两处刻意偏离**（写进 `syntax` §9.7）：`cs stosb` 拒绝；前缀词不跨行（NASM 把前缀当字节，`cs` 独占一行再接下一条指令也编，甚至能粘到 `db` 上）。tatum 的前缀必须与指令同处一条语句，顺带杜绝「只产出前缀字节」的无主产物。
+- **一处必改点**：`prefix_name()` 原来的 `default: return "lock"` 会把段前缀在诊断里叫成 `lock`，改成穷举。
+- **踩到的编译坑**：注释里写 `movs*/cmps*` 时 `*/` 提前闭合了块注释（`movs*` + `/`），MSVC 报 `error C2143` 指到下一行——写带通配符的注释要避开 `/`。
+- **验证**：红 `11 of 6994 checks failed` → 绿 `6996 checks passed`；`nasm_diff_8086` 299 例（`same` 249、`mismatch` 0，新增 `cs stosb` 登记为 `tatum_err`）；`iced_check_8086` 278 例回读 0 mismatch——**顺手修了该脚本的一处盲点**：原来源侧前缀剥离表只有 `rep`/`lock`，`cs xlatb` 会被拿去和解码出的 `xlatb` 比助记符而误报，已把段前缀加入源侧与解码侧两张剥离表；ctest Debug/Release 均 231/231，零新增告警。
+- **影响面**：数据层零改动（`insns.dat`/生成器/`lang_insn_tables.h` 未动），`es:[bx]` 那条操作数级路径不碰，既有字节零变化。
 
 ## 2026-11-18 移植器直译 `cs xlatb`（TC-013）
 
-- `masm2tatum.py` 的 `xlat` 分支从 `mov al, cs:[bx]` 改成 `cs xlatb`：段前缀词
-  落地后不必再绕。产物里那两处从 `2E 8A 07` 变回 `2E D7`，与原始 ROM 逐字节
-  一致，结构差异 8 → **6 段**（只剩汇编器插的 `nop`）。
-- 长度差 31 → **33**：原先的兜底写法每处多 1 字节，方向记反过——「改直译会让
-  长度差变小」是错的，产物其实更短。算式 `-27（编码更紧）- 6（缺 6 个 nop）`
-  = -33，与实测漂移一致；编码选择不同 530 组、语义差异仍 0。
-- **顺带修掉一个会长期误导的缺陷**：`assemble()` 一直没传 `-l`，`pcbios.lst`
-  停留在上一轮（时间戳差一小时）。`verify_rom.py` 拿它当数据区依据，于是
-  两段数据（`F02D` 表尾、`FED4` 向量表）被当成代码差异，报出
-  `loope`/`aam`/`std` 这类伪指令。修法：两趟汇编都写 `-l`，并在 README 里
-  写明「清单与二进制必须同批产出」。
-  教训：**比对工具的输入若由别的步骤生成，那个步骤必须同时刷新它**；
-  时间戳比内容更容易发现这种漂移（清单 09:15 / 二进制 10:14）。
+- `masm2tatum.py` 的 `xlat` 分支从 `mov al, cs:[bx]` 改成 `cs xlatb`：段前缀词落地后不必再绕。产物里那两处从 `2E 8A 07` 变回 `2E D7`，与原始 ROM 逐字节一致，结构差异 8 → **6 段**（只剩汇编器插的 `nop`）。
+- 长度差 31 → **33**：原先的兜底写法每处多 1 字节，方向记反过——「改直译会让长度差变小」是错的，产物其实更短。算式 `-27（编码更紧）- 6（缺 6 个 nop）`= -33，与实测漂移一致；编码选择不同 530 组、语义差异仍 0。
+- **顺带修掉一个会长期误导的缺陷**：`assemble()` 一直没传 `-l`，`pcbios.lst` 停留在上一轮（时间戳差一小时）。`verify_rom.py` 拿它当数据区依据，于是两段数据（`F02D` 表尾、`FED4` 向量表）被当成代码差异，报出 `loope`/`aam`/`std` 这类伪指令。修法：两趟汇编都写 `-l`，并在 README 里写明「清单与二进制必须同批产出」。教训：**比对工具的输入若由别的步骤生成，那个步骤必须同时刷新它**；时间戳比内容更容易发现这种漂移（清单 09:15 / 二进制 10:14）。
 
 ## 2026-11-18 G6：`0F` 映射门控与长条件分支展开（TC-010 / ADR-0012 D2/D3）
 
-- **问题**：`cpu 8086` 只是「按 186 边界门控」（TC-003），286 起才有的
-  `0F` 整段操作码空间从未被挡——`movzx ax, al`（`0F B6 C0`）、`lgdt [bx]`
-  （`0F 01 17`）、`cpuid`（`0F A2`）在 8086 目标下照编。更要紧的是长条件
-  分支：目标超出 rel8 时直接发 `0F 8x`，这串字节在 8086 上不是条件跳转，
-  属**正确性**缺陷而非「编码不优」。两者合起来正是对拍矩阵里仅剩的
-  `len` 缺口（26 例）与 `nasm_err`（2 例）。
-- **取向一：门控做在映射级，不做在行级**。`enc_insn_db` 匹配成功后先判
-  `map != 0 && br == 0 && !cpu_has(CPU_FEAT_I286)`，一条规则覆盖
-  `0F`/`0F38`/`0F3A` 三张表；行级 feature 另按引入层级补 42 行，供
-  `cpu 286`/`cpu 386` 精确门控。被否决的是「只逐行标 feature」：42 行
-  `0F` 之外还有 13 条 `FIXED` 行（`cpuid`/`rdtsc`/`ud2`…）本身没有
-  `map` 字段，只能靠 feature；两套混用漏一行就漏一条 386 指令。
-- **`br != 0` 这一条不能省**：`jcc` 的 rel16（`0F 8x`）与 rel8（`7x`）
-  共用一行 `BR.jcc:8x:7x`，在映射级连短形式一起挡掉会把 `je` 弄失效。
-- **取向二：长条件分支展开，不报错**。无 i386 时 `jcc` 越界改为
-  `75 03 E9 <rel16>`——取反的短跳（`opc2 ^ 0x01`）跳过紧随的 `jmp rel16`，
-  共 5 字节，与 NASM 3.02 同形。`jmp` 的 rel16 是 8086 原生 `E9`，不展开；
-  `--branch-relax none` 且无 i386 时改报错，不产错码。
-  `branch_near` 由二态扩为三态（0 短 / 1 近 / 2 展开），判据取
-  `cpu_has(CPU_FEAT_I386)` 而非数据行 feature（同一行两形态，标 feature
-  会连 rel8 一起挡）。
-- **踩坑一**：`rec->expand` 第一版只判 `bits == 16 && !cpu_has(I386)`，
-  `jmp` 也进了展开路径，`opc2` 为 0 → `0 ^ 1 = 1`，产物变成 `EA 03 E9 …`
-  （看起来像 `jmp far`）。修法是加 `f->br == 2` 限定——三态数组被两类
-  分支共用，任一方漏限定都会串味。
-- **踩坑二**：改 `mode` 时把 `short_only` 并进了 `mode == 0` 分支，而
-  `BR.sjmp` 的操作码登记在 `f->opc`、`opc2` 为 0，`loopz`/`loopnz` 立刻
-  编成 `00 FE`。Golden `lang_8086_short` 与 `iced_check` 交替报错才暴露
-  （前者字节差、后者 28 例 mismatch）。修法：`short_only` 恢复独立一支。
-- **诊断优先级**：8086 上报「`0F` 指令不存在于 8086」比报「`movzx`
-  需要 i386」更根本，故映射级门控**覆盖**已记录的行级要求；`FIXED` 行
-  与 286+ 目标仍报具体能力位（`cpuid` → `requires i486`、`rdtsc` →
-  `requires Pentium`、`cmovz` → `requires P6`，用 `cpu_feat_name()` 的
-  显示名断言）。手写路径 `enc_desc_rm`/`enc_desc_mem` 不经数据库，入口
-  各加一道同样的门控。
-- **验证**：`test_lang_asm` 6970 → **7060** 项（+64：8086/286/386 三段
-  门控矩阵、前向/回跳/rel8 内/386 仍用 `0F 84`/`loop` 越界展开矩阵）；
-  新 Golden `lang_8086_branch`（220 字节，`cpu 8086` + `org 0x7C00`，
-  与 NASM 3.02 逐字节一致）；`nasm_diff_8086` 299 例 `same` 240→**275**、
-  `len` 26→**0**、`nasm_err` 2→**0**、`mismatch` 0；`iced_check_8086`
-  276 例回读 0 mismatch（新增「取反短跳 + `jmp`」判据，原判据是「必须
-  一条指令」）；完整 ctest Debug/Release 均 232/232。
-- **影响面**：`bits 64` 字节零变化（映射级只在无 i286 时触发，展开只在
-  `bits 16` 且无 i386）；`bits 16` + 默认 cpu 仍用 `0F 8x`，Golden 不变；
-  `insns.dat` 只改 feature 列（第 4 列），形式数 2209 / 助记符 1042 不变。
+- **问题**：`cpu 8086` 只是「按 186 边界门控」（TC-003），286 起才有的 `0F` 整段操作码空间从未被挡——`movzx ax, al`（`0F B6 C0`）、`lgdt [bx]`（`0F 01 17`）、`cpuid`（`0F A2`）在 8086 目标下照编。更要紧的是长条件分支：目标超出 rel8 时直接发 `0F 8x`，这串字节在 8086 上不是条件跳转，属**正确性**缺陷而非「编码不优」。两者合起来正是对拍矩阵里仅剩的 `len` 缺口（26 例）与 `nasm_err`（2 例）。
+- **取向一：门控做在映射级，不做在行级**。`enc_insn_db` 匹配成功后先判 `map != 0 && br == 0 && !cpu_has(CPU_FEAT_I286)`，一条规则覆盖 `0F`/`0F38`/`0F3A` 三张表；行级 feature 另按引入层级补 42 行，供 `cpu 286`/`cpu 386` 精确门控。被否决的是「只逐行标 feature」：42 行 `0F` 之外还有 13 条 `FIXED` 行（`cpuid`/`rdtsc`/`ud2`…）本身没有 `map` 字段，只能靠 feature；两套混用漏一行就漏一条 386 指令。
+- **`br != 0` 这一条不能省**：`jcc` 的 rel16（`0F 8x`）与 rel8（`7x`）共用一行 `BR.jcc:8x:7x`，在映射级连短形式一起挡掉会把 `je` 弄失效。
+- **取向二：长条件分支展开，不报错**。无 i386 时 `jcc` 越界改为 `75 03 E9 <rel16>`——取反的短跳（`opc2 ^ 0x01`）跳过紧随的 `jmp rel16`，共 5 字节，与 NASM 3.02 同形。`jmp` 的 rel16 是 8086 原生 `E9`，不展开；`--branch-relax none` 且无 i386 时改报错，不产错码。`branch_near` 由二态扩为三态（0 短 / 1 近 / 2 展开），判据取 `cpu_has(CPU_FEAT_I386)` 而非数据行 feature（同一行两形态，标 feature 会连 rel8 一起挡）。
+- **踩坑一**：`rec->expand` 第一版只判 `bits == 16 && !cpu_has(I386)`，`jmp` 也进了展开路径，`opc2` 为 0 → `0 ^ 1 = 1`，产物变成 `EA 03 E9 …`（看起来像 `jmp far`）。修法是加 `f->br == 2` 限定——三态数组被两类分支共用，任一方漏限定都会串味。
+- **踩坑二**：改 `mode` 时把 `short_only` 并进了 `mode == 0` 分支，而 `BR.sjmp` 的操作码登记在 `f->opc`、`opc2` 为 0，`loopz`/`loopnz` 立刻编成 `00 FE`。Golden `lang_8086_short` 与 `iced_check` 交替报错才暴露（前者字节差、后者 28 例 mismatch）。修法：`short_only` 恢复独立一支。
+- **诊断优先级**：8086 上报「`0F` 指令不存在于 8086」比报「`movzx` 需要 i386」更根本，故映射级门控**覆盖**已记录的行级要求；`FIXED` 行与 286+ 目标仍报具体能力位（`cpuid` → `requires i486`、`rdtsc` → `requires Pentium`、`cmovz` → `requires P6`，用 `cpu_feat_name()` 的显示名断言）。手写路径 `enc_desc_rm`/`enc_desc_mem` 不经数据库，入口各加一道同样的门控。
+- **验证**：`test_lang_asm` 6970 → **7060** 项（+64：8086/286/386 三段门控矩阵、前向/回跳/rel8 内/386 仍用 `0F 84`/`loop` 越界展开矩阵）；新 Golden `lang_8086_branch`（220 字节，`cpu 8086` + `org 0x7C00`，与 NASM 3.02 逐字节一致）；`nasm_diff_8086` 299 例 `same` 240→**275**、`len` 26→**0**、`nasm_err` 2→**0**、`mismatch` 0；`iced_check_8086` 276 例回读 0 mismatch（新增「取反短跳 + `jmp`」判据，原判据是「必须一条指令」）；完整 ctest Debug/Release 均 232/232。
+- **影响面**：`bits 64` 字节零变化（映射级只在无 i286 时触发，展开只在 `bits 16` 且无 i386）；`bits 16` + 默认 cpu 仍用 `0F 8x`，Golden 不变；`insns.dat` 只改 feature 列（第 4 列），形式数 2209 / 助记符 1042 不变。
 
 ## 2026-11-18 `FIXED.n64` 非 64 位限定（TC-014 / ADR-0014，BUG-014）
 
-- **问题**：`bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/
-  `push ds`/`pop ds` 七条一直编出单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），
-  而 64 位模式只剩 `fs`/`gs` 的 `0F A0`/`0F A8`。根因是 `FIXED` 的编码串
-  只认 `o16`/`o32`/`m64` 三个前缀，`m64` 表达的是「**仅** 64 位」；这七条
-  要的是反方向——「除 64 位以外都合法」。
-- **取向**：新增 `FIXED.n64.*`，判据是 `bits != 64` 而不是「列出 16 与 32」
-  ——64 位是唯一让这七条非法的模式，`bits 32`（G4）落地后天然放行，写死
-  16/32 等于留一条将来必改的断言。判定放在 `emit_insn_form`，与 `only64`
-  相邻，**不放匹配阶段**：`B16`/`B64` 那种是「同一签名的两形态里挑一个」，
-  而这七条没有竞争形式，在匹配阶段跳过会落到别的形式上空手，诊断退化成
-  `operand 1 of 'push' must be …`，把「这条指令不能编」误报成「操作数不对」。
-- **踩坑一**：`n64` 加在 `Form.__init__` 的 `only64` 与 `b16` 之间，位置参数
-  整体错位，报 `TypeError: Form.__init__() got multiple values for argument
+- **问题**：`bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/ `push ds`/`pop ds` 七条一直编出单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），而 64 位模式只剩 `fs`/`gs` 的 `0F A0`/`0F A8`。根因是 `FIXED` 的编码串只认 `o16`/`o32`/`m64` 三个前缀，`m64` 表达的是「**仅** 64 位」；这七条要的是反方向——「除 64 位以外都合法」。
+- **取向**：新增 `FIXED.n64.*`，判据是 `bits != 64` 而不是「列出 16 与 32」——64 位是唯一让这七条非法的模式，`bits 32`（G4）落地后天然放行，写死 16/32 等于留一条将来必改的断言。判定放在 `emit_insn_form`，与 `only64` 相邻，**不放匹配阶段**：`B16`/`B64` 那种是「同一签名的两形态里挑一个」，而这七条没有竞争形式，在匹配阶段跳过会落到别的形式上空手，诊断退化成 `operand 1 of 'push' must be …`，把「这条指令不能编」误报成「操作数不对」。
+- **踩坑一**：`n64` 加在 `Form.__init__` 的 `only64` 与 `b16` 之间，位置参数整体错位，报 `TypeError: Form.__init__() got multiple values for argument
   'n64'`。改法是把新字段挪到参数表末尾、只按关键字传
-  （`d16=d16, n64=n64`）——位置绑定在这份生成器里已经踩过一次（2026-11-10
-  的 Form 构造错位事故），新增字段一律按关键字走。
-- **踩坑二**：数据里先写成 `FIXED.N64.06`（大写），生成器报
-  `unsupported encoding spec`。`FIXED` 的前缀在数据文件里一律小写
-  （`FIXED.o16.98`/`FIXED.m64.4898`），正则也只认小写；`N64` 只是叙述里的
-  名字，落到 `insns.dat` 要写 `n64.`。顺带把七行的编码列重新补空格到同一
-  列宽，`-` 列不歪。
-- **验证**：`test_lang_asm` 7060 → **7098** 项（7 条 64 位负例、7 条 16 位
-  正例、`push`/`pop` 的 gpr/mem 形式不波及、`push fs`/`gs` 仍报
-  `undefined symbol` 以锁住已知缺口）；`check_insn_tables.py` 补一正一反
-  样例（`FIXED.n64.06` 须写入 `.n64 = 1`；`GPR.n64.NONE:…` 仍按
-  `unsupported encoding spec` 拒绝）；`bits 16` 七个字节零变化，
-  `nasm_diff_8086` 299 例零变化（矩阵全为 `bits 16`）；完整 Debug ctest
-  232/232。
-- **影响面**：`bits 64` 七条由静默编出改为报错；`bits 16` 零变化；生成物
-  只多一个 `n64` 字段（2209 形式 / 1042 助记符不变）。
+  （`d16=d16, n64=n64`）——位置绑定在这份生成器里已经踩过一次（2026-11-10 的 Form 构造错位事故），新增字段一律按关键字走。
+- **踩坑二**：数据里先写成 `FIXED.N64.06`（大写），生成器报 `unsupported encoding spec`。`FIXED` 的前缀在数据文件里一律小写（`FIXED.o16.98`/`FIXED.m64.4898`），正则也只认小写；`N64` 只是叙述里的名字，落到 `insns.dat` 要写 `n64.`。顺带把七行的编码列重新补空格到同一列宽，`-` 列不歪。
+- **验证**：`test_lang_asm` 7060 → **7098** 项（7 条 64 位负例、7 条 16 位正例、`push`/`pop` 的 gpr/mem 形式不波及、`push fs`/`gs` 仍报 `undefined symbol` 以锁住已知缺口）；`check_insn_tables.py` 补一正一反样例（`FIXED.n64.06` 须写入 `.n64 = 1`；`GPR.n64.NONE:…` 仍按 `unsupported encoding spec` 拒绝）；`bits 16` 七个字节零变化，`nasm_diff_8086` 299 例零变化（矩阵全为 `bits 16`）；完整 Debug ctest 232/232。
+- **影响面**：`bits 64` 七条由静默编出改为报错；`bits 16` 零变化；生成物只多一个 `n64` 字段（2209 形式 / 1042 助记符不变）。
 
 ## 2026-11-18 标签名不得是寄存器或宽度词（TC-015 / ADR-0015，BUG-018a）
 
-- **问题**：`<名字>:` 在语句开头被无条件当标签定义，名字不与任何表校验。
-  `cs: xlatb`（IBM 5150 BIOS 的 `XLAT CS:表`）被读成「标签 `cs` + `xlatb`」，
-  段超越静默消失，产物 `D7` 去读 DS；`ax:`/`byte:` 这类名字则**定义得出来
-  却永远引用不到**——`ax: nop` 之后 `jmp ax` 编的是 `FF E0`（间接跳寄存器），
-  `byte:` 之后 `jmp byte` 报「尺寸前缀需要内存操作数」。
-- **口径修正（用户质疑「cs/ax 做标签为什么不允许，现在不冲突啊」）**：
-  把 30 余个保留词逐个定义成标签再用 `jmp` 回引，结果一分为二——
-  **引不到**的只有寄存器（`ax`→`FF E0`、`cs`/`xmm0`/`st`→「必须立即数」、
-  `rax`→「64 位操作数不可用」）与五个宽度词（→「尺寸前缀需要内存操作数」）；
-  **引得到**的包括 `mov`、`org`/`section`/`bits`/`cpu`/`align`/`global`/
-  `extern`/`db`–`dq`/`resb`/`segment`、`far`/`near`/`short`/`strict`/`rel`、
-  `rep`/`lock`，全部 `90 EB FD`。它们只占语句位置，与操作数位置不冲突，
-  于是初版 ADR 里「拒绝全部保留字」的 D2 整段作废。
-- **第二处收窄**：局部标签 `.ax:` 也**引得到**（`base: nop` + `.ax: nop` +
-  `jmp .ax` → `90 90 EB FD`，NASM 3.02 同），因为 `.ax` 是另一个记号，
-  不会被寄存器表吃掉；按同一判据豁免，只判顶层裸名。
-- **取向**：判据落成一句话——「这个名字在操作数位置会不会被优先解释成别的
-  东西」。实现只认三个来源：`reg_lookup` 命中、`width_prefix` 命中、字面量
-  `st`；不维护第二张保留字清单，也不复用 `prefix_kind`/`is_data_directive`。
-  校验点在 `asm_labels` 的顶层 `name:` 定义处、`lang_symtab_define` 之前，
-  两趟都判（第二趟放行会拿着未定义的符号继续编）。寄存器判定不分大小写
-  （`AX:` 同拒，实测 `jmp AX` 也是 `FF E0`），符号本身仍区分大小写。
-- **验证**：`test_lang_asm` 7098 → **7154** 项（15 条负例 + 13 条正例，正例
-  逐条锁字节：六个语句级关键字标签、`_cs`/`st0` 的整名匹配、`.ax`/`.loop`
-  的局部豁免、`cs xlatb`=`2E D7`、`mov ax, cs:[si]`=`2E 8B 04`）；既有
-  Golden、`nasm_diff_8086`、`iced_check_8086` 零变化；完整 ctest 232/232。
-- **影响面**：此前静默通过的 14 类写法改为报错；`docs/keywords.md` 是宏语言
-  参考（M6），与汇编器标签名无关，规则只落在 `syntax-v0.1.md` §9.1（卡里列
-  了 keywords.md，属判断失误，记为偏离项）。
+- **问题**：`<名字>:` 在语句开头被无条件当标签定义，名字不与任何表校验。`cs: xlatb`（IBM 5150 BIOS 的 `XLAT CS:表`）被读成「标签 `cs` + `xlatb`」，段超越静默消失，产物 `D7` 去读 DS；`ax:`/`byte:` 这类名字则**定义得出来却永远引用不到**——`ax: nop` 之后 `jmp ax` 编的是 `FF E0`（间接跳寄存器），`byte:` 之后 `jmp byte` 报「尺寸前缀需要内存操作数」。
+- **口径修正（用户质疑「cs/ax 做标签为什么不允许，现在不冲突啊」）**：把 30 余个保留词逐个定义成标签再用 `jmp` 回引，结果一分为二——**引不到**的只有寄存器（`ax`→`FF E0`、`cs`/`xmm0`/`st`→「必须立即数」、`rax`→「64 位操作数不可用」）与五个宽度词（→「尺寸前缀需要内存操作数」）；**引得到**的包括 `mov`、`org`/`section`/`bits`/`cpu`/`align`/`global`/ `extern`/`db`–`dq`/`resb`/`segment`、`far`/`near`/`short`/`strict`/`rel`、`rep`/`lock`，全部 `90 EB FD`。它们只占语句位置，与操作数位置不冲突，于是初版 ADR 里「拒绝全部保留字」的 D2 整段作废。
+- **第二处收窄**：局部标签 `.ax:` 也**引得到**（`base: nop` + `.ax: nop` + `jmp .ax` → `90 90 EB FD`，NASM 3.02 同），因为 `.ax` 是另一个记号，不会被寄存器表吃掉；按同一判据豁免，只判顶层裸名。
+- **取向**：判据落成一句话——「这个名字在操作数位置会不会被优先解释成别的东西」。实现只认三个来源：`reg_lookup` 命中、`width_prefix` 命中、字面量 `st`；不维护第二张保留字清单，也不复用 `prefix_kind`/`is_data_directive`。校验点在 `asm_labels` 的顶层 `name:` 定义处、`lang_symtab_define` 之前，两趟都判（第二趟放行会拿着未定义的符号继续编）。寄存器判定不分大小写（`AX:` 同拒，实测 `jmp AX` 也是 `FF E0`），符号本身仍区分大小写。
+- **验证**：`test_lang_asm` 7098 → **7154** 项（15 条负例 + 13 条正例，正例逐条锁字节：六个语句级关键字标签、`_cs`/`st0` 的整名匹配、`.ax`/`.loop` 的局部豁免、`cs xlatb`=`2E D7`、`mov ax, cs:[si]`=`2E 8B 04`）；既有 Golden、`nasm_diff_8086`、`iced_check_8086` 零变化；完整 ctest 232/232。
+- **影响面**：此前静默通过的 14 类写法改为报错；`docs/keywords.md` 是宏语言参考（M6），与汇编器标签名无关，规则只落在 `syntax-v0.1.md` §9.1（卡里列了 keywords.md，属判断失误，记为偏离项）。
 
 ## 2026-11-18 `moffs` 接受符号偏移（TC-016 / ADR-0016，修订 D5）
 
-- **问题**：`A0`–`A3` 的绝对地址形式只认常量偏移，`mov al, [msg]` 一直
-  回退 ModRM（`8A 06 00 01`），比 NASM 的 `A0 00 01` 多 1 字节。ADR-0012
-  D5 当年以「要给 16 位偏移新增重定位类型（`R_X86_64_16` 之类）」为由
-  暂缓。**那个理由在 16 位场景下不成立**：`bits 16` 强制 `-f bin`，bin
-  没有重定位段，符号在第二趟就是确定值。
-- **取向**：只删 `match_moffs_desc` 里的 `op->disp_has_symbol` 一个条件，
-  模式边界交给数据行——`MOFFS` 只有 `B16` 四条行，`bits != 16` 时它们
-  在匹配阶段已被跳过。`emit_moffs_form` 本来就走 `eval_maybe_symbol`，
-  第一趟取 0 定长、第二趟求真值，不需要新代码。
-- **失败语义变化**：符号值超 `0xFFFF` 由「静默回退 ModRM」变为报
-  `offset N out of range for the 16-bit absolute address form`。这是
-  朝正确方向的变化：8086 的绝对地址只有 16 位，报错比换一种编码有用。
-- **踩坑**：既有单测里有一条断言锁住了旧行为
-  （`mov al, [msg]\nmsg: db 1` → `8A 06 04 00 01`，注释还写着
-  「符号位移不匹配 moffs（ADR-0012 D5）」）。改成 `A0 03 00 01` 后才
-  全绿——**改编码选择的卡，必须先把锁住旧行为的断言找出来**。
-- **验证**：`test_lang_asm` 7154 → 7178（+24：四条写法、段超越组合、
-  前向引用、无 org、表达式偏移、`cpu 8086`、越界、`bits 64` 零变化）；
-  `nasm_diff_8086` 299 → 303 例（新增 4 条含符号定义的 mov，全部
-  `same`），`same` 275 → 279、`len` 保持 0；`iced_check_8086` 276 例
-  核对 0 mismatch（含数据定义的用例跳过：产物里的数据字节会被解码成
-  指令，「单条指令回读」判据不适用，字节一致性由对拍覆盖）。
+- **问题**：`A0`–`A3` 的绝对地址形式只认常量偏移，`mov al, [msg]` 一直回退 ModRM（`8A 06 00 01`），比 NASM 的 `A0 00 01` 多 1 字节。ADR-0012 D5 当年以「要给 16 位偏移新增重定位类型（`R_X86_64_16` 之类）」为由暂缓。**那个理由在 16 位场景下不成立**：`bits 16` 强制 `-f bin`，bin 没有重定位段，符号在第二趟就是确定值。
+- **取向**：只删 `match_moffs_desc` 里的 `op->disp_has_symbol` 一个条件，模式边界交给数据行——`MOFFS` 只有 `B16` 四条行，`bits != 16` 时它们在匹配阶段已被跳过。`emit_moffs_form` 本来就走 `eval_maybe_symbol`，第一趟取 0 定长、第二趟求真值，不需要新代码。
+- **失败语义变化**：符号值超 `0xFFFF` 由「静默回退 ModRM」变为报 `offset N out of range for the 16-bit absolute address form`。这是朝正确方向的变化：8086 的绝对地址只有 16 位，报错比换一种编码有用。
+- **踩坑**：既有单测里有一条断言锁住了旧行为（`mov al, [msg]\nmsg: db 1` → `8A 06 04 00 01`，注释还写着「符号位移不匹配 moffs（ADR-0012 D5）」）。改成 `A0 03 00 01` 后才全绿——**改编码选择的卡，必须先把锁住旧行为的断言找出来**。
+- **验证**：`test_lang_asm` 7154 → 7178（+24：四条写法、段超越组合、前向引用、无 org、表达式偏移、`cpu 8086`、越界、`bits 64` 零变化）；`nasm_diff_8086` 299 → 303 例（新增 4 条含符号定义的 mov，全部 `same`），`same` 275 → 279、`len` 保持 0；`iced_check_8086` 276 例核对 0 mismatch（含数据定义的用例跳过：产物里的数据字节会被解码成指令，「单条指令回读」判据不适用，字节一致性由对拍覆盖）。
 
 ## 2026-11-18 `fs`/`gs` 段寄存器与寄存器级 CPU 层级（TC-017 / ADR-0017）
 
-- **问题**：`regs.dat` 只有 `es`/`cs`/`ss`/`ds`（编码 0–3）。实测
-  `mov ax, fs`/`push fs` 报 `undefined symbol 'fs'`、`mov ax, fs:[bx]`
-  报 `expected expression`、`fs movsb` 报 `unsupported instruction
+- **问题**：`regs.dat` 只有 `es`/`cs`/`ss`/`ds`（编码 0–3）。实测 `mov ax, fs`/`push fs` 报 `undefined symbol 'fs'`、`mov ax, fs:[bx]` 报 `expected expression`、`fs movsb` 报 `unsupported instruction
   'fs'`。`bits 64` 里 fs/gs 是**仅存**的两个段寄存器（TLS 必用），
   却连 `push fs` 都编不了。
-- **真正的难点不是加两行**：`mov r16/m16, sreg`（`8C /s`）与
-  `mov sreg, r16/m16`（`8E /r`）各一行覆盖**全部**段寄存器，行级
-  `feature` 是整行属性，标 `i386` 会连 `mov ax, es` 一起禁掉——与
-  ADR-0012 D2 同一类陷阱。所以补的是一条**寄存器级**的 CPU 层级。
-- **取向**：`regs.dat` 新增可选第 5 列 `cpu`（写 `cpus.dat` 的 isa key），
-  生成器转成 `RegDef.cpu`（`CpuFeat`，缺省 0）。`dispatch_insn` 入口
-  遍历寄存器操作数，命中能力不足报 `register 'fs' requires 80386 or
+- **真正的难点不是加两行**：`mov r16/m16, sreg`（`8C /s`）与 `mov sreg, r16/m16`（`8E /r`）各一行覆盖**全部**段寄存器，行级 `feature` 是整行属性，标 `i386` 会连 `mov ax, es` 一起禁掉——与 ADR-0012 D2 同一类陷阱。所以补的是一条**寄存器级**的 CPU 层级。
+- **取向**：`regs.dat` 新增可选第 5 列 `cpu`（写 `cpus.dat` 的 isa key），生成器转成 `RegDef.cpu`（`CpuFeat`，缺省 0）。`dispatch_insn` 入口遍历寄存器操作数，命中能力不足报 `register 'fs' requires 80386 or
   later`——判据挂在寄存器名上，比「0F 指令不存在于 8086」更贴近源码。
   不硬编码 `code >= 4`：编码域不等于世代。
-- **踩坑一**：`gen_cpu_tables.py` 里 `REGS = load_regs()` 在
-  `ISA = load_dat()` **之前**，校验 isa key 时全局还没赋值。把
-  `REGS` 的加载挪到 `load_dat()` 之后（中间没有依赖 REGS 的代码）。
-- **踩坑二**：`(fields + [""])[:5]` 对 4 字段的行只解出 4 个值，
-  直接 `ValueError`。改成 `(fields + [""] * 5)[:5]`。
-- **踩坑三（最危险）**：`prefix_kind` 的 `default: PFX_DS` 与
-  `emit_seg_prefix` 的 `0x26 + (code & 3) * 8` 都会把 `code 4/5`
-  静默算成 ES/CS。前者改成 `case 3/4/5` 穷举 + `default: return false`，
-  后者改成显式表 `{0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65}`。两处必须同时
-  改，否则 `fs:[bx]` 会编成 `es:[bx]`。
+- **踩坑一**：`gen_cpu_tables.py` 里 `REGS = load_regs()` 在 `ISA = load_dat()` **之前**，校验 isa key 时全局还没赋值。把 `REGS` 的加载挪到 `load_dat()` 之后（中间没有依赖 REGS 的代码）。
+- **踩坑二**：`(fields + [""])[:5]` 对 4 字段的行只解出 4 个值，直接 `ValueError`。改成 `(fields + [""] * 5)[:5]`。
+- **踩坑三（最危险）**：`prefix_kind` 的 `default: PFX_DS` 与 `emit_seg_prefix` 的 `0x26 + (code & 3) * 8` 都会把 `code 4/5` 静默算成 ES/CS。前者改成 `case 3/4/5` 穷举 + `default: return false`，后者改成显式表 `{0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65}`。两处必须同时改，否则 `fs:[bx]` 会编成 `es:[bx]`。
 - **踩坑四**：生成器不认 `fs` 作操作数类型词（`unknown operand type
   'fs'`），要在 `TYPE_WORDS` 加 `fs`/`gs`（`K_SFIX`，reg_code 4/5）
   并把 `FIXED` 行的白名单从 `ax/es/cs/ss/ds` 扩到含 `fs/gs`。
-- **验证**：`test_lang_asm` 7178 → **7238**（+60：寄存器六条、压栈六条、
-  段超越四条、门控五条、标签名四条）；与 NASM 3.02 逐字节一致
-  （`8C E0`/`8E E0`/`8C E8`/`8E E8`/`8C 27`/`8E 27`/`0F A0`/`0F A1`/
-  `0F A8`/`0F A9`/`64 8B 07`/`65 8B 07`/`64 A4`/`65 A4`/`64 A0 34 12`）；
-  `nasm_diff_8086` 303 例与 `iced_check_8086` 276 例零变化（矩阵是
-  `cpu 8086`，fs/gs 在那里本就报错）；完整 Debug ctest 232/232；
-  `check_insn_tables` 通过（2213 形式，+4）。
-- **连带（破坏性）**：`fs:`/`gs:` 作顶层标签名由可用变为报错
-  （`label name 'fs' is a register`），`.fs:`/`.gs:` 局部标签仍可用。
-  仓内无实例。
-- **顺手发现一条既有缺陷**：`bits 64` 下 `mov ax, es` 少发 `66`
-  （`8C C0` 应作 `66 8C C0`）、`mov eax, es` 竟编成 `8E C0`（写段
-  寄存器而非读）。与本次改动无关（未触碰那两行与 `no66` 逻辑），
-  记为 BUG-019，候选修法是按位宽把 `r16/m16` 拆成 `B16`/`B64` 两行。
+- **验证**：`test_lang_asm` 7178 → **7238**（+60：寄存器六条、压栈六条、段超越四条、门控五条、标签名四条）；与 NASM 3.02 逐字节一致（`8C E0`/`8E E0`/`8C E8`/`8E E8`/`8C 27`/`8E 27`/`0F A0`/`0F A1`/ `0F A8`/`0F A9`/`64 8B 07`/`65 8B 07`/`64 A4`/`65 A4`/`64 A0 34 12`）；`nasm_diff_8086` 303 例与 `iced_check_8086` 276 例零变化（矩阵是 `cpu 8086`，fs/gs 在那里本就报错）；完整 Debug ctest 232/232；`check_insn_tables` 通过（2213 形式，+4）。
+- **连带（破坏性）**：`fs:`/`gs:` 作顶层标签名由可用变为报错（`label name 'fs' is a register`），`.fs:`/`.gs:` 局部标签仍可用。仓内无实例。
+- **顺手发现一条既有缺陷**：`bits 64` 下 `mov ax, es` 少发 `66`（`8C C0` 应作 `66 8C C0`）、`mov eax, es` 竟编成 `8E C0`（写段寄存器而非读）。与本次改动无关（未触碰那两行与 `no66` 逻辑），记为 BUG-019，候选修法是按位宽把 `r16/m16` 拆成 `B16`/`B64` 两行。
 
 ## 2026-11-18 任务组 BUG-019：`8C`/`8E` 的操作数宽度语义（TC-018 / ADR-0018）
 
-- **触发**：上一批（TC-017）收口时登记了 BUG-019——`bits 64` 下
-  `mov ax, es` 少发 `66`。用户选择先修这条。
-- **重新取证，推翻台账一半**：逐例独立目录复测（NASM 3.02 + iced-x86
-  双判据）后发现两处要改：
-  1. 「`mov eax, es` 编成 `8E C0`（方向错）」**是测量假象**——复现脚本
-     复用同一个输出文件，编译失败时 `t.bin` 残留上一例的 `8E C0`。实测
-     它报 `operand 2 of 'mov' must be a 16/32/64-bit general register`。
-     这与 `--frontend lang` 漏写那次是同一类陷阱，已在台账「修复补记」里
-     写成教训。
-  2. 漏记了一条同型现象：`mov word [rax], es` 在 tatum 与 NASM 3.02 上
-     **都**给 `8C 00`（写 4 字节），正确应为 `66 8C 00`——NASM 侧也是缺陷
-     （BUG-015 家族）。iced 对 `8C 00` 判 `MOV_rm32_Sreg`、对 `66 8C 00`
-     判 `MOV_rm16_Sreg`，`Code` 值不同，是字节层事实。
-- **真根因**：`8C`/`8E` 两条数据行共用 `N66`，而这个标志在两条行上的
-  正确取值**相反**。`emit_gpr_form` 的 `0x66` 判据本身已经是模式感知的
-  （`width == 2 && !no66 && a->bits != 16`），「`bits 16` 不发 `66`」早已
-  由模式守卫承担：
-  - `8C` 是「把段选择子写出到 r/m」，位宽就是**写宽度**，是语义；`N66`
-    在这里是重复抑制，`bits 16` 多余、`bits 64` 有害；
+- **触发**：上一批（TC-017）收口时登记了 BUG-019——`bits 64` 下 `mov ax, es` 少发 `66`。用户选择先修这条。
+- **重新取证，推翻台账一半**：逐例独立目录复测（NASM 3.02 + iced-x86 双判据）后发现两处要改：
+  1. 「`mov eax, es` 编成 `8E C0`（方向错）」**是测量假象**——复现脚本复用同一个输出文件，编译失败时 `t.bin` 残留上一例的 `8E C0`。实测它报 `operand 2 of 'mov' must be a 16/32/64-bit general register`。这与 `--frontend lang` 漏写那次是同一类陷阱，已在台账「修复补记」里写成教训。
+  2. 漏记了一条同型现象：`mov word [rax], es` 在 tatum 与 NASM 3.02 上**都**给 `8C 00`（写 4 字节），正确应为 `66 8C 00`——NASM 侧也是缺陷（BUG-015 家族）。iced 对 `8C 00` 判 `MOV_rm32_Sreg`、对 `66 8C 00` 判 `MOV_rm16_Sreg`，`Code` 值不同，是字节层事实。
+- **真根因**：`8C`/`8E` 两条数据行共用 `N66`，而这个标志在两条行上的正确取值**相反**。`emit_gpr_form` 的 `0x66` 判据本身已经是模式感知的（`width == 2 && !no66 && a->bits != 16`），「`bits 16` 不发 `66`」早已由模式守卫承担：
+  - `8C` 是「把段选择子写出到 r/m」，位宽就是**写宽度**，是语义；`N66` 在这里是重复抑制，`bits 16` 多余、`bits 64` 有害；
   - `8E` 只取源操作数低 16 位，位宽不改变编码，`N66` 必须保留。
-- **修法（ADR-0018 D1）**：`8C` 行删 `N66`。**没有改一行 `lang_asm.c`**，
-  `lang_insn_tables.h` 的 diff 只有 1 行（该形式的 `no66` 位 1 → 0），
-  类型词 75 / 形式 2213 / 助记符 1042 全不变。
-- **为什么不拆 `B16`/`B64` 两行**（台账原来的倾向）：生成器的重复行检查
-  只看「操作数签名 + 立即数码」，`B16`/`B64`/`D16`/`D64` 不参与去重，同签名
-  两行会被判重复行拒绝（`push`/`pop` 就是这样被逼成 `m64+B64` / `m16+D16`）。
-  本行 `bits 16` 的行为已由守卫覆盖，根本不需要拆行。**先看清守卫，再决定
-  要不要加行**。
-- **连带行为变化**：裸内存 `mov [rax], es` 由 `8C 00` 变 `66 8C 00`。裸内存
-  没有宽度操作数，宽度只能取类型词的 `m16`，`N66` 在时被掩盖。新行为与
-  `mov [rax], ax` = `66 89 00` 的既有惯例一致；旧 `8C 00` 写 4 字节是巧合。
-  计划里原写「裸内存不变」，实测后按可接受改写进卡与 ADR。
-- **范围决定**：ADR-0018 另有两项「补大宽度形式」（`8C` 的 `r32/m32`/
-  `r64/m64`、`8E` 的 `r32/m16`/新类型词 `r64/m16`）。用户决定**推迟**——
-  现状是报错不是静默错码。判据与落法已冻结在 ADR-0018 §2 D3/D4 与
-  TC-018「推迟项」表（含预期类型词 75→76、形式 2213→2217），后续开卡
-  不必重新调研。
-- **验证**：`test_lang_asm` 7238 → **7280**（+42：`bits 16` 三条零变化、
-  `bits 64` 六个段寄存器各一条、内存目的三条、裸内存一条、`8E` 方向四条、
-  负例四条）；`nasm_diff_8086` 303 例（`same` 279 / `tatum_err` 8 /
-  `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例 0 mismatch
-  ——矩阵只跑 `bits 16`，故零变化；完整 Debug 与 Release ctest 各 232/232；
-  `check_insn_tables` 通过；四道文档门禁全绿（60 文档 / 761 引用 / 18 ADR）。
-- **台账处置**：按 append-only 规则**不改写原条目**，新增
-  「BUG-019 修复补记」小节写订正与修法（此前一度直接改写了原条目，
-  发现违反规则后恢复原文再追加）。
+- **修法（ADR-0018 D1）**：`8C` 行删 `N66`。**没有改一行 `lang_asm.c`**，`lang_insn_tables.h` 的 diff 只有 1 行（该形式的 `no66` 位 1 → 0），类型词 75 / 形式 2213 / 助记符 1042 全不变。
+- **为什么不拆 `B16`/`B64` 两行**（台账原来的倾向）：生成器的重复行检查只看「操作数签名 + 立即数码」，`B16`/`B64`/`D16`/`D64` 不参与去重，同签名两行会被判重复行拒绝（`push`/`pop` 就是这样被逼成 `m64+B64` / `m16+D16`）。本行 `bits 16` 的行为已由守卫覆盖，根本不需要拆行。**先看清守卫，再决定要不要加行**。
+- **连带行为变化**：裸内存 `mov [rax], es` 由 `8C 00` 变 `66 8C 00`。裸内存没有宽度操作数，宽度只能取类型词的 `m16`，`N66` 在时被掩盖。新行为与 `mov [rax], ax` = `66 89 00` 的既有惯例一致；旧 `8C 00` 写 4 字节是巧合。计划里原写「裸内存不变」，实测后按可接受改写进卡与 ADR。
+- **范围决定**：ADR-0018 另有两项「补大宽度形式」（`8C` 的 `r32/m32`/ `r64/m64`、`8E` 的 `r32/m16`/新类型词 `r64/m16`）。用户决定**推迟**——现状是报错不是静默错码。判据与落法已冻结在 ADR-0018 §2 D3/D4 与 TC-018「推迟项」表（含预期类型词 75→76、形式 2213→2217），后续开卡不必重新调研。
+- **验证**：`test_lang_asm` 7238 → **7280**（+42：`bits 16` 三条零变化、`bits 64` 六个段寄存器各一条、内存目的三条、裸内存一条、`8E` 方向四条、负例四条）；`nasm_diff_8086` 303 例（`same` 279 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例 0 mismatch——矩阵只跑 `bits 16`，故零变化；完整 Debug 与 Release ctest 各 232/232；`check_insn_tables` 通过；四道文档门禁全绿（60 文档 / 761 引用 / 18 ADR）。
+- **台账处置**：按 append-only 规则**不改写原条目**，新增「BUG-019 修复补记」小节写订正与修法（此前一度直接改写了原条目，发现违反规则后恢复原文再追加）。
 
 ## 2026-11-18 任务组 TC-019：`enter` 的双立即数形式（ADR-0019）
 
-- **触发**：TC-018 收口后 ADR-0012 §4「已知不覆盖」只剩 `bits 32` 与
-  `enter`，用户选择继续做 `enter`。
+- **触发**：TC-018 收口后 ADR-0012 §4「已知不覆盖」只剩 `bits 32` 与 `enter`，用户选择继续做 `enter`。
 - **为什么不能复用已有形状**（这是本卡的核心判断）：
-  - `FIXED.<bytes>`：生成器显式校验「操作数最多一个且只能是
-    `ax`/`es`/`cs`/`ss`/`ds`/`fs`/`gs`」，**按定义不接受立即数**；
-  - `GPR...+ib/iw/...`：立即数是「**末尾一个**」，由 `InsnForm.imm`
-    单个码描述，`insn_imm_selectable()` 也只检查 `ops[nops-1]`——
-    `enter` 要两个立即数且第一个是 16 位宽，装不下；
-  - `FAR.` / `MOFFS.`：都是单个或拆分的**一个**操作数。
-  结论是新增 `kind=9`（`ENTER.<opc>`），与 `FAR.`/`MOFFS.` 同级。
-- **数据行只有一行**：`enter imm,imm8 ENTER.C8 i80186`。两个立即数的
-  宽度由 kind 隐含（第一 16 位、第二 8 位），签名不表达宽度——这是
-  `insns.dat` 里唯一一处，注释与 `syntax-v0.1.md` 都写明了。**不要**
-  照签名猜宽度。
+  - `FIXED.<bytes>`：生成器显式校验「操作数最多一个且只能是 `ax`/`es`/`cs`/`ss`/`ds`/`fs`/`gs`」，**按定义不接受立即数**；
+  - `GPR...+ib/iw/...`：立即数是「**末尾一个**」，由 `InsnForm.imm` 单个码描述，`insn_imm_selectable()` 也只检查 `ops[nops-1]`——`enter` 要两个立即数且第一个是 16 位宽，装不下；
+  - `FAR.` / `MOFFS.`：都是单个或拆分的**一个**操作数。结论是新增 `kind=9`（`ENTER.<opc>`），与 `FAR.`/`MOFFS.` 同级。
+- **数据行只有一行**：`enter imm,imm8 ENTER.C8 i80186`。两个立即数的宽度由 kind 隐含（第一 16 位、第二 8 位），签名不表达宽度——这是 `insns.dat` 里唯一一处，注释与 `syntax-v0.1.md` 都写明了。**不要**照签名猜宽度。
 - **两处初稿被实测推翻**（都改了 ADR 与卡）：
-  1. 我原以为 imm8 口径是 `0..255`，实测 `enter 16, -1` 编出
-     `C8 10 00 FF`——`sse_imm8_operand` 走 `check_value(..., 8, false)`
-     → `value_fits(v, 8, false)` 的实际口径是 `-128..255`（负数直接
-     放行）。负例改成 `-129`。
-  2. 我原以为「imm8 拒绝符号」，实测只有 `-f elf64` 才拒绝
-     （`symbol reference is not allowed in an 8-bit immediate`），
-     `-f bin` 下第二趟求值照编。ADR 改成「沿用既有 imm8 判据」，
-     不新增口径。
-- **186+ 指令进不了对拍矩阵**（重要口径）：`nasm_diff` 的 HEADER 固定
-  `bits 16` + `cpu 8086`，而 **NASM 的 CPU 名是 `186`，不认 `80186`**
-  （实测 `cpu 80186` → `error: unknown CPU`）。同一份源码没法让两侧
-  都进 80186 模式，所以 `enter` 的正例只能靠单元测试钉字节；
-  矩阵里保留既有的 `enter 4, 0` 为 `both_err`，验证的是「8086 门控
-  两侧一致」。`leave` 一直就是这个处置，本卡沿用，不新增特例。
-- **值域**：帧大小 `-0x8000..0xFFFF`（与 `emit_moffs_form` 的 disp16
-  同口径，允许符号——两趟恒 4 字节）；层数 `-0x80..0xFF`。越界**报错**，
-  不像 NASM 那样 warning + 截断。
-- **验证**：`test_lang_asm` 7280 → **7312**（+32：正例 9、门控 2、
-  负例 5，每条 asm_ok 计 2 项）；`nasm_diff_8086` 303 例（`same` 279 /
-  `bytes` 1 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与
-  `iced_check_8086` 276 例 0 mismatch——矩阵只跑 `bits 16` + `cpu 8086`，
-  故零变化；完整 Debug 与 Release ctest 各 232/232；`check_insn_tables`
-  通过（形式 2213 → 2214、助记符 1042 → 1043）。
-- **一次性 iced 核对**（矩阵覆盖不到，手工记下）：`C8 10 00 00` →
-  `enter 10h,0`（`Code` 408 于 16 位 / 410 于 64 位）、
-  `C8 00 10 01` → `enter 1000h,1`、`C8 F0 FF 00` → `enter 0FFF0h,0`。
-- **与 INV-03 的关系**：`kind` 是编码形状的类别，不是逐指令硬编码；
-  选哪个 shape 仍由数据行决定——与 `FAR.`/`MOFFS.` 同处置。
+  1. 我原以为 imm8 口径是 `0..255`，实测 `enter 16, -1` 编出 `C8 10 00 FF`——`sse_imm8_operand` 走 `check_value(..., 8, false)` → `value_fits(v, 8, false)` 的实际口径是 `-128..255`（负数直接放行）。负例改成 `-129`。
+  2. 我原以为「imm8 拒绝符号」，实测只有 `-f elf64` 才拒绝（`symbol reference is not allowed in an 8-bit immediate`），`-f bin` 下第二趟求值照编。ADR 改成「沿用既有 imm8 判据」，不新增口径。
+- **186+ 指令进不了对拍矩阵**（重要口径）：`nasm_diff` 的 HEADER 固定 `bits 16` + `cpu 8086`，而 **NASM 的 CPU 名是 `186`，不认 `80186`**（实测 `cpu 80186` → `error: unknown CPU`）。同一份源码没法让两侧都进 80186 模式，所以 `enter` 的正例只能靠单元测试钉字节；矩阵里保留既有的 `enter 4, 0` 为 `both_err`，验证的是「8086 门控两侧一致」。`leave` 一直就是这个处置，本卡沿用，不新增特例。
+- **值域**：帧大小 `-0x8000..0xFFFF`（与 `emit_moffs_form` 的 disp16 同口径，允许符号——两趟恒 4 字节）；层数 `-0x80..0xFF`。越界**报错**，不像 NASM 那样 warning + 截断。
+- **验证**：`test_lang_asm` 7280 → **7312**（+32：正例 9、门控 2、负例 5，每条 asm_ok 计 2 项）；`nasm_diff_8086` 303 例（`same` 279 / `bytes` 1 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例 0 mismatch——矩阵只跑 `bits 16` + `cpu 8086`，故零变化；完整 Debug 与 Release ctest 各 232/232；`check_insn_tables` 通过（形式 2213 → 2214、助记符 1042 → 1043）。
+- **一次性 iced 核对**（矩阵覆盖不到，手工记下）：`C8 10 00 00` → `enter 10h,0`（`Code` 408 于 16 位 / 410 于 64 位）、`C8 00 10 01` → `enter 1000h,1`、`C8 F0 FF 00` → `enter 0FFF0h,0`。
+- **与 INV-03 的关系**：`kind` 是编码形状的类别，不是逐指令硬编码；选哪个 shape 仍由数据行决定——与 `FAR.`/`MOFFS.` 同处置。
 
 ## 2026-11-18 任务组 TC-020：80386 阶段一（32 位操作数尺寸）
 
-- **触发**：用户要求「完成 80386 的全部指令」。这在实现上不是一个改动，
-  而是五段规模差一个数量级的工程（ADR-0020 §1.1 的分段表是按实测报错
-  钉出来的：S1 32 位操作数、S2 386 新增指令、S3 控制/调试/测试寄存器、
-  S4 32 位地址、S5 `bits 32`）。用选项卡片交用户选，用户选**只做 S1**。
-  本次会话因此只覆盖 S1，其余四段留卡。
-- **根因不是「缺几条数据行」**：`0x66` 的判据散在四处、写法各不相同
-  （`emit_gpr_form` 的 `width == 2 && !no66 && bits != 16`、`enc_in_out`
-  的 `w == 2 && bits != 16`、`enc_sldt_str_smsw` 的 `allow_wide` 双条件、
-  `emit_moffs_form` 干脆没有），且**都只认宽度 2**。收口成
-  `want_size_prefix(a, width)`＝「宽度不等于本模式的默认尺寸」，宽度
-  1/8 直接短路。这一处写成模式三元式后，S5 落地时不用再改。
-- **CPU 门控挂宽度、不挂行**：`gprW` 一行覆盖 16/32/64，逐行标
-  `feature` 做不到（与 ADR-0017 的寄存器级门控同一思路）。判据收成
-  `width_needs_i386()`，**三处共用**：`emit_gpr_form`（数据表路径）、
-  `enc_in_out`、`enc_desc_rm`。原来「宽度 4 或 8 一律拦」的闸门因此只剩
-  宽度 8。
-  **这个是自查时发现的**：删掉 `enc_in_out` 那句硬报错之后，
-  `cpu 80286` + `in eax, dx` 会静默编出 `66 ED`——手写路径不经过数据表的
-  feature 门控，四处判据收口时**每一条手写路径都要单独查一遍**。
-  描述符类（`sldt`/`str`/`smsw` 的 r32）同病，此前一直没门控，
-  这次一并补上。
-- **`N64` 是第二个「非 64 位」旗标，但阶段不同**：`FIXED` 的小写
-  `n64` 是**编码串前缀**，`GPR` 的大写 `N64` 是**旗标**（`ENC_GPR_RE`
-  的旗标组是硬编码枚举，加白名单必须同时改正则，否则
-  `unsupported encoding spec`）。`FIXED` 留在**发射**阶段判（它没有
-  操作数、接不走别的形式，原文案更准确），`GPR` 必须进**匹配**阶段
-  ——否则 `jmp m32` 会先接走 `bits 64` 的 `jmp [rax]`（`m64` 的 `D64`
-  还没轮到）。模式限定因此写成 `f->n64 && a->bits == 64 &&
+- **触发**：用户要求「完成 80386 的全部指令」。这在实现上不是一个改动，而是五段规模差一个数量级的工程（ADR-0020 §1.1 的分段表是按实测报错钉出来的：S1 32 位操作数、S2 386 新增指令、S3 控制/调试/测试寄存器、S4 32 位地址、S5 `bits 32`）。用选项卡片交用户选，用户选**只做 S1**。本次会话因此只覆盖 S1，其余四段留卡。
+- **根因不是「缺几条数据行」**：`0x66` 的判据散在四处、写法各不相同（`emit_gpr_form` 的 `width == 2 && !no66 && bits != 16`、`enc_in_out` 的 `w == 2 && bits != 16`、`enc_sldt_str_smsw` 的 `allow_wide` 双条件、`emit_moffs_form` 干脆没有），且**都只认宽度 2**。收口成 `want_size_prefix(a, width)`＝「宽度不等于本模式的默认尺寸」，宽度 1/8 直接短路。这一处写成模式三元式后，S5 落地时不用再改。
+- **CPU 门控挂宽度、不挂行**：`gprW` 一行覆盖 16/32/64，逐行标 `feature` 做不到（与 ADR-0017 的寄存器级门控同一思路）。判据收成 `width_needs_i386()`，**三处共用**：`emit_gpr_form`（数据表路径）、`enc_in_out`、`enc_desc_rm`。原来「宽度 4 或 8 一律拦」的闸门因此只剩宽度 8。**这个是自查时发现的**：删掉 `enc_in_out` 那句硬报错之后，`cpu 80286` + `in eax, dx` 会静默编出 `66 ED`——手写路径不经过数据表的 feature 门控，四处判据收口时**每一条手写路径都要单独查一遍**。描述符类（`sldt`/`str`/`smsw` 的 r32）同病，此前一直没门控，这次一并补上。
+- **`N64` 是第二个「非 64 位」旗标，但阶段不同**：`FIXED` 的小写 `n64` 是**编码串前缀**，`GPR` 的大写 `N64` 是**旗标**（`ENC_GPR_RE` 的旗标组是硬编码枚举，加白名单必须同时改正则，否则 `unsupported encoding spec`）。`FIXED` 留在**发射**阶段判（它没有操作数、接不走别的形式，原文案更准确），`GPR` 必须进**匹配**阶段——否则 `jmp m32` 会先接走 `bits 64` 的 `jmp [rax]`（`m64` 的 `D64` 还没轮到）。模式限定因此写成 `f->n64 && a->bits == 64 &&
   f->kind == 4`，`kind` 那个条件是关键，去掉就会让 `push es` 的文案
   退化成「操作数必须是 16 位寄存器」。
 - **三处初稿被实测推翻**（都补了数据行，ADR §7 记偏离）：
-  1. `add eax, 0x12345678` 得 `66 81 C0 …`，NASM `66 05 …` → 补
-     `$arith eax,imm`（位置同 `ax`：`83` 之后、`81` 之前，86 短形式与
-     83 同长的分工一致）；
-  2. `inc eax` 得 `66 FF C0`，NASM `66 40` → 补 `$incdec gpr32`
-     （带 `N64`：`40` 在 64 位模式是 REX 前缀）；
-  3. `xchg eax, ebx` 得 `66 87 D8`，NASM `66 93` → ADR 原写「既有
-     `90 + r` 特例路径补 `66` 即可」，实测那条路径是**两条数据行**
-     （`xchg gpr16,ax`/`xchg ax,gpr16`），宽度写死在类型词里，必须新增
-     `xchg gpr32,eax`/`xchg eax,gpr32`（**不带** `N64`：`93` 在
-     `bits 64` 下就是 `xchg eax, ebx`）。
-  连带：既有断言 `xchg eax, r8d` 由 `44 87 C0` 变 `41 90`（短形式补齐
-  后择优命中，字节更短，iced 一致）。
-- **`moffs32` 与 `o32` 必须成对**：类型词 `moffs32` 决定宽度、编码串
-  `o32` 决定前缀，只写一半必然发错前缀，生成器强制二者同时出现。
-  另新增类型词 `eax`（`K_FIXREG`，`reg_w = 4`）给上面三条短形式用。
-- **顺手修掉一个既有静默错码**：`match_vpath_desc` 只校验「要求 far 的
-  形式必须写了 `far`」，不校验反向。加了 `jmp m32` 之后
-  `jmp far dword [bx]` 会落到 `m32` 上**静默编成近跳转** `66 FF 27`，
-  `mov far word [bx], ax` 静默编成 `89 07`。修法必须在
-  `emit_insn_form` 入口（放匹配层会让该形式整条被排除、退化成
-  「operand 1 of 'mov' must be 'al'」这种噪声文案）；`mfarld`
-  （`les`/`lds`/`lfs`）的内存操作数写 `far` 合法，用新增的
-  `OPF_FAR_OK`（2048）豁免。
-- **回滚一项**：`push imm32`（`GPR.B16.NONE:68/n+id`）。加上后
-  `push 0xFFFF` 从 `6A FF` 变 `68 FF FF`、`push 0x10000` 反而报错
-  （NASM `6A FF` / `6A 00`）——共享宽度的 `gw` 推导把立即数选宽了。
-  得先解决「立即数宽度择优」，本轮不做，记在 ADR-0020 §7 与卡里。
-- **验证**：`test_lang_asm` 7312 → **7430**（+118：正例 33、不变式 2、
-  门控 6、负例 17，另改既有断言 5 处）；`nasm_diff_8086` 303 例
-  （`same` 279 / `bytes` 1 / `tatum_err` 8 / `both_err` 15 /
-  mismatch 0）与 `iced_check_8086` 276 例 0 mismatch——32 位操作数要
-  `cpu 386`，进不了固定 `cpu 8086` 的矩阵，字节由**28 条一次性对拍**
-  （每例独立目录）+ 单测钉住；`check_insn_tables` 通过（形式 2214 →
-  **2237**、类型词 75 → **76**、助记符 1043 不变）；完整 Debug 与
-  Release ctest 各 232/232；四道文档门禁全绿。
-- **一次性 NASM 对拍的两处残差都不是 32 位问题**：`es mov eax, [bx]`
-  在 `bits 16` 被拒（报「把段超越写操作数上」）、`rep movsd` 得
-  `F3 66 A5` 而 NASM 是 `66 F3 A5`（`0x66` 应在 `F3` 之前）。都是既有
-  缺陷，已记在 ADR-0020 §7「顺带发现未修」。
-- **台账订正**：`development-status.md` 的「下一步」里原有一条
-  「BUG-014：64 位模式仍放行段寄存器 `push`/`pop`（未开卡）」——
-  BUG-014 早已由 TC-014（`FIXED.n64`）修复，同文件的「未完成事项」表
-  也写着「已修」，属遗漏未删。本次顺手删掉并把该条换成 80386 剩余
-  四段。
+  1. `add eax, 0x12345678` 得 `66 81 C0 …`，NASM `66 05 …` → 补 `$arith eax,imm`（位置同 `ax`：`83` 之后、`81` 之前，86 短形式与 83 同长的分工一致）；
+  2. `inc eax` 得 `66 FF C0`，NASM `66 40` → 补 `$incdec gpr32`（带 `N64`：`40` 在 64 位模式是 REX 前缀）；
+  3. `xchg eax, ebx` 得 `66 87 D8`，NASM `66 93` → ADR 原写「既有 `90 + r` 特例路径补 `66` 即可」，实测那条路径是**两条数据行**（`xchg gpr16,ax`/`xchg ax,gpr16`），宽度写死在类型词里，必须新增 `xchg gpr32,eax`/`xchg eax,gpr32`（**不带** `N64`：`93` 在 `bits 64` 下就是 `xchg eax, ebx`）。连带：既有断言 `xchg eax, r8d` 由 `44 87 C0` 变 `41 90`（短形式补齐后择优命中，字节更短，iced 一致）。
+- **`moffs32` 与 `o32` 必须成对**：类型词 `moffs32` 决定宽度、编码串 `o32` 决定前缀，只写一半必然发错前缀，生成器强制二者同时出现。另新增类型词 `eax`（`K_FIXREG`，`reg_w = 4`）给上面三条短形式用。
+- **顺手修掉一个既有静默错码**：`match_vpath_desc` 只校验「要求 far 的形式必须写了 `far`」，不校验反向。加了 `jmp m32` 之后 `jmp far dword [bx]` 会落到 `m32` 上**静默编成近跳转** `66 FF 27`，`mov far word [bx], ax` 静默编成 `89 07`。修法必须在 `emit_insn_form` 入口（放匹配层会让该形式整条被排除、退化成「operand 1 of 'mov' must be 'al'」这种噪声文案）；`mfarld`（`les`/`lds`/`lfs`）的内存操作数写 `far` 合法，用新增的 `OPF_FAR_OK`（2048）豁免。
+- **回滚一项**：`push imm32`（`GPR.B16.NONE:68/n+id`）。加上后 `push 0xFFFF` 从 `6A FF` 变 `68 FF FF`、`push 0x10000` 反而报错（NASM `6A FF` / `6A 00`）——共享宽度的 `gw` 推导把立即数选宽了。得先解决「立即数宽度择优」，本轮不做，记在 ADR-0020 §7 与卡里。
+- **验证**：`test_lang_asm` 7312 → **7430**（+118：正例 33、不变式 2、门控 6、负例 17，另改既有断言 5 处）；`nasm_diff_8086` 303 例（`same` 279 / `bytes` 1 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例 0 mismatch——32 位操作数要 `cpu 386`，进不了固定 `cpu 8086` 的矩阵，字节由**28 条一次性对拍**（每例独立目录）+ 单测钉住；`check_insn_tables` 通过（形式 2214 → **2237**、类型词 75 → **76**、助记符 1043 不变）；完整 Debug 与 Release ctest 各 232/232；四道文档门禁全绿。
+- **一次性 NASM 对拍的两处残差都不是 32 位问题**：`es mov eax, [bx]` 在 `bits 16` 被拒（报「把段超越写操作数上」）、`rep movsd` 得 `F3 66 A5` 而 NASM 是 `66 F3 A5`（`0x66` 应在 `F3` 之前）。都是既有缺陷，已记在 ADR-0020 §7「顺带发现未修」。
+- **台账订正**：`development-status.md` 的「下一步」里原有一条「BUG-014：64 位模式仍放行段寄存器 `push`/`pop`（未开卡）」——BUG-014 早已由 TC-014（`FIXED.n64`）修复，同文件的「未完成事项」表也写着「已修」，属遗漏未删。本次顺手删掉并把该条换成 80386 剩余四段。
 
 ## 2026-11-18 任务组 TC-021：80386 阶段二（386 新增指令）
 
-- **范围**：ADR-0020 §1.1 的 **S2**——8086/80186/286 完全没有、由 386
-  引入的那批助记符。用户「继续」后开工，先写 ADR-0021 + TC-021 卡。
+- **范围**：ADR-0020 §1.1 的 **S2**——8086/80186/286 完全没有、由 386 引入的那批助记符。用户「继续」后开工，先写 ADR-0021 + TC-021 卡。
 - **两处「表达力」空白**（都不是编码计算，而是形式表达不出要说的意思）：
-  1. **`/s` 的 `cl` 尾操作数**：`shld r/m, r, cl`（`0F A5`）的寄存器源
-     在中间、`cl` 在末位且没有编码字段。生成器的 `/s` 校验早就按
-     「跳过 `imm`/`cl`」定下 reg 字段契约，但 `emit_gpr_form` 只跳过
-     `f->imm` → `cl` 被当作 reg 字段取 `code`（=1），
-     `shld ax, bx, cl` 编成 `0F A5 C8`。补一句
-     `if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) { last--; }`。
-     `shl`/`shr` 那族没暴露这个 bug，因为它们用 `/N` 把 reg 写死。
-  2. **`FIXED` 的模式前缀只能写一个**：`pushad` 既要「32 位操作数」
-     （`bits 16` 发 `0x66`）又要「64 位模式不可编码」，而 `o32` 与
-     `n64` 是正交的两维。`ENC_FIXED_RE` 的前缀组由单值改为
-     `(?:(?:o16|o32|m64|n64)\.)*`，解析改集合查找，组合语义无需新定义
-     （`o32` 在 `emit_fixed_form` 管前缀、`n64` 在 `emit_insn_form`
-     入口管模式，两处都没动）。
+  1. **`/s` 的 `cl` 尾操作数**：`shld r/m, r, cl`（`0F A5`）的寄存器源在中间、`cl` 在末位且没有编码字段。生成器的 `/s` 校验早就按「跳过 `imm`/`cl`」定下 reg 字段契约，但 `emit_gpr_form` 只跳过 `f->imm` → `cl` 被当作 reg 字段取 `code`（=1），`shld ax, bx, cl` 编成 `0F A5 C8`。补一句 `if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) { last--; }`。`shl`/`shr` 那族没暴露这个 bug，因为它们用 `/N` 把 reg 写死。
+  2. **`FIXED` 的模式前缀只能写一个**：`pushad` 既要「32 位操作数」（`bits 16` 发 `0x66`）又要「64 位模式不可编码」，而 `o32` 与 `n64` 是正交的两维。`ENC_FIXED_RE` 的前缀组由单值改为 `(?:(?:o16|o32|m64|n64)\.)*`，解析改集合查找，组合语义无需新定义（`o32` 在 `emit_fixed_form` 管前缀、`n64` 在 `emit_insn_form` 入口管模式，两处都没动）。
 - **顺手修掉两个既有错码**（都在这四行上，不动就没法加 `pushad`）：
-  - `pushf`/`popf` 原写 `FIXED.o16`，`bits 64` 发 `66 9C`（压 16 位
-    标志）。**`pushf` 的宽度是「模式默认」而不是 16**：NASM 在 64 位
-    模式给 `9C`。改为 `FIXED.9C`，16/32 位显式形式另立
-    `pushfw`/`popfw`（`FIXED.o16.9C`，64 位模式 `66 9C`，NASM 同样
-    接受）与 `pushfd`/`popfd`（`FIXED.o32.n64.9C`）。
-  - `pusha`/`popa` 在 `bits 64` **静默发 `66 60`**（NASM 报
-    `instruction not supported in 64-bit mode`）。加 `n64` 后按 NASM 拒。
-  - `cbw`/`cwd` 看着同类但**不能一起改**：它们在 `bits 64` 的
-    `66 98`/`66 99` 与 NASM 一致（NASM 把 `cbw` 定义成 16 位累加器）。
-- **三条远指针装载不加 `B16`**：`les`/`lds` 的 `C4`/`C5` 在 64 位模式是
-  VEX 前缀，必须 `B16`；`0F B2`/`B4`/`B5` 没有这个问题
-  （`lfs rax, [rbx]` = `48 0F B4 03`，NASM 同）。宽度用 `gprW`
-  （`F_NO_BYTE` 排除 `al`）一行覆盖 16/32/64，源用既有 `mfarld`
-  （`F_NOSHARE`，`gw` 只由寄存器给）——先写成 `gpr16`/`gpr32` 两行，
-  实测 `lfs rax, [rbx]` 报「must be a 16-bit general register」，
-  才改成 `gprW`。
-- **`smsw`/`lmsw` 的 32 位形式不用改代码**：S1 的 `allow_wide` +
-  `want_size_prefix` 已覆盖（`smsw eax` = `66 0F 01 E0`），本轮只补断言。
-- **验证**：`test_lang_asm` 7430 → **7538**（S2 正例 34、负例 11、
-  门控 9，共 54 条断言 × 2 次检查）；30 条写法 × `bits 16`/`bits 64` **逐例独立
-  目录**与 NASM 3.02 对拍，字节零差（6 条 `bits 64` 的
-  `pusha`/`pushad`/`pushfd` 族两侧都拒，只是文案不同）；
-  `nasm_diff_8086`（303 例：`same` 279 / `bytes` 1 / `tatum_err` 8 /
-  `both_err` 15 / mismatch 0）与 `iced_check_8086`（276 例核对、
-  27 例跳过、mismatch 0）零回归——S2 全部要 `cpu 386`，进不了固定
-  `cpu 8086` 的矩阵；`check_insn_tables` 通过（形式 2237 → **2252**、
-  助记符 1043 → **1056**、类型词 76 不变，新增 1 条非法行与 1 条合法行
-  覆盖组合前缀）；完整 Debug/Release ctest 各 232/232。
-- **`cpu 8086` 的文案与 `bt` 一致**：`shld`/`lfs` 在 8086 报
-  「requires 80286 or later (0F-prefixed opcodes do not exist on the
-  8086)」，在 286 报「requires i386」——这是映射级规则（ADR-0012
-  D2）的既有口径，不是本轮引入的偏差。
+  - `pushf`/`popf` 原写 `FIXED.o16`，`bits 64` 发 `66 9C`（压 16 位标志）。**`pushf` 的宽度是「模式默认」而不是 16**：NASM 在 64 位模式给 `9C`。改为 `FIXED.9C`，16/32 位显式形式另立 `pushfw`/`popfw`（`FIXED.o16.9C`，64 位模式 `66 9C`，NASM 同样接受）与 `pushfd`/`popfd`（`FIXED.o32.n64.9C`）。
+  - `pusha`/`popa` 在 `bits 64` **静默发 `66 60`**（NASM 报 `instruction not supported in 64-bit mode`）。加 `n64` 后按 NASM 拒。
+  - `cbw`/`cwd` 看着同类但**不能一起改**：它们在 `bits 64` 的 `66 98`/`66 99` 与 NASM 一致（NASM 把 `cbw` 定义成 16 位累加器）。
+- **三条远指针装载不加 `B16`**：`les`/`lds` 的 `C4`/`C5` 在 64 位模式是 VEX 前缀，必须 `B16`；`0F B2`/`B4`/`B5` 没有这个问题（`lfs rax, [rbx]` = `48 0F B4 03`，NASM 同）。宽度用 `gprW`（`F_NO_BYTE` 排除 `al`）一行覆盖 16/32/64，源用既有 `mfarld`（`F_NOSHARE`，`gw` 只由寄存器给）——先写成 `gpr16`/`gpr32` 两行，实测 `lfs rax, [rbx]` 报「must be a 16-bit general register」，才改成 `gprW`。
+- **`smsw`/`lmsw` 的 32 位形式不用改代码**：S1 的 `allow_wide` + `want_size_prefix` 已覆盖（`smsw eax` = `66 0F 01 E0`），本轮只补断言。
+- **验证**：`test_lang_asm` 7430 → **7538**（S2 正例 34、负例 11、门控 9，共 54 条断言 × 2 次检查）；30 条写法 × `bits 16`/`bits 64` **逐例独立目录**与 NASM 3.02 对拍，字节零差（6 条 `bits 64` 的 `pusha`/`pushad`/`pushfd` 族两侧都拒，只是文案不同）；`nasm_diff_8086`（303 例：`same` 279 / `bytes` 1 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与 `iced_check_8086`（276 例核对、27 例跳过、mismatch 0）零回归——S2 全部要 `cpu 386`，进不了固定 `cpu 8086` 的矩阵；`check_insn_tables` 通过（形式 2237 → **2252**、助记符 1043 → **1056**、类型词 76 不变，新增 1 条非法行与 1 条合法行覆盖组合前缀）；完整 Debug/Release ctest 各 232/232。
+- **`cpu 8086` 的文案与 `bt` 一致**：`shld`/`lfs` 在 8086 报「requires 80286 or later (0F-prefixed opcodes do not exist on the 8086)」，在 286 报「requires i386」——这是映射级规则（ADR-0012 D2）的既有口径，不是本轮引入的偏差。
 
 ## 2026-11-18 任务组 TC-022：80386 阶段三（控制/调试/测试寄存器）
 
-- **范围**：ADR-0020 §1.1 的 **S3**——`mov` 与 CR/DR/TR 的传送。用户
-  在「下一步」卡片里选定后开工，先写 ADR-0022 + TC-022 卡。
-- **这一段真正的新东西不是编码，是「新的操作数类别」**：`cr0` 这些名字
-  原先连词法层都不存在，报的是 `undefined symbol 'cr0'` 而不是「指令不
-  支持」，所以补数据行无从下手。按 `sreg` 的既有形状扩三个：
-  `RegDef` 加 `creg`/`dreg`/`treg` 三个布尔、`regs.dat` 标志列扩
-  `c`/`d`/`t`、`lang_asm.c` 加 `OPK_CREG=12`/`OPK_DREG=13`/`OPK_TREG=14`
-  与三个匹配分支。**宽度写 0**（`reg_is_gpr` 与地址寄存器解析都不收），
-  编码号直接进 ModRM.reg，`cr8` 的 8 由 `build_rex` 转 REX.R
-  （`44 0F 20 C0`）。
-- **匹配分支刻意不碰共享宽度**（与 `OPK_SREG` 相反）：段寄存器固有 16 位
-  且要参与 `gw`，CR/DR/TR 的位宽由指令隐含、不提供宽度。
+- **范围**：ADR-0020 §1.1 的 **S3**——`mov` 与 CR/DR/TR 的传送。用户在「下一步」卡片里选定后开工，先写 ADR-0022 + TC-022 卡。
+- **这一段真正的新东西不是编码，是「新的操作数类别」**：`cr0` 这些名字原先连词法层都不存在，报的是 `undefined symbol 'cr0'` 而不是「指令不支持」，所以补数据行无从下手。按 `sreg` 的既有形状扩三个：`RegDef` 加 `creg`/`dreg`/`treg` 三个布尔、`regs.dat` 标志列扩 `c`/`d`/`t`、`lang_asm.c` 加 `OPK_CREG=12`/`OPK_DREG=13`/`OPK_TREG=14` 与三个匹配分支。**宽度写 0**（`reg_is_gpr` 与地址寄存器解析都不收），编码号直接进 ModRM.reg，`cr8` 的 8 由 `build_rex` 转 REX.R（`44 0F 20 C0`）。
+- **匹配分支刻意不碰共享宽度**（与 `OPK_SREG` 相反）：段寄存器固有 16 位且要参与 `gw`，CR/DR/TR 的位宽由指令隐含、不提供宽度。
 - **三条宽度口径，每条都是「以为能用现成旗标、实测不行」**：
   - `bits 16` 的 `mov eax, cr0` = `0F 20 C0`，**没有 `0x66`** → `N66`；
   - `bits 64` 的 `mov rax, cr0` = `0F 20 C0`，**没有 REX.W** → `D64`；
-  - 长模式只有 `r64` 形式，`mov eax, cr0` 必须拒 → `N64`。
-  另加两条「没有」：没有 16 位形式（`mov ax, cr0`）、没有内存形式
-  （`mov dword [bx], cr0`），两侧都拒。
-- **原案选 `r32`/`r64` 被实测推翻**：`r32` 的 `mem_w = 0` 看着正好能拒
-  内存形式，但 `match_vpath_desc` 的非向量寄存器分支只比对 `d->reg_w`、
-  **不写 `gw`**，10 行全部报 `operand size required for 'mov'`。既有的
-  `les`/`lds` 靠数据行的 `D16` 兜底，CR/DR 没有那层。改用
-  `gpr32`/`gpr64`，代价是 `gpr32` 属 `F_REG_ONLY`、被生成器的 `/s`
-  校验拦下（`store form (/s) requires the first operand to be
+  - 长模式只有 `r64` 形式，`mov eax, cr0` 必须拒 → `N64`。另加两条「没有」：没有 16 位形式（`mov ax, cr0`）、没有内存形式（`mov dword [bx], cr0`），两侧都拒。
+- **原案选 `r32`/`r64` 被实测推翻**：`r32` 的 `mem_w = 0` 看着正好能拒内存形式，但 `match_vpath_desc` 的非向量寄存器分支只比对 `d->reg_w`、**不写 `gw`**，10 行全部报 `operand size required for 'mov'`。既有的 `les`/`lds` 靠数据行的 `D16` 兜底，CR/DR 没有那层。改用 `gpr32`/`gpr64`，代价是 `gpr32` 属 `F_REG_ONLY`、被生成器的 `/s` 校验拦下（`store form (/s) requires the first operand to be
   memory-capable`）——而那条校验的语义其实是「**能当 rm**」而非「一定
-  是内存」，于是把两者加进 `MEM_TYPES` 并注释清楚。内存形式没有因此
-  放开：`mem_w = 0` 仍直接 `MATCH_KIND`。
-- **`n64` 的文案择优判据被这次改动打破**：TC-020 写的判据是「存在
-  `n64` 形式且操作数含 `r32`」。`mov` 加了 cr 行之后，
-  `bits 64` 的 `mov es, eax` / `mov eax, es` 两条既有断言从「操作数形状
-  错误」变成 `instruction 'mov' is not available in 64-bit mode`。判据改
-  为**真的重跑一遍匹配**：忽略 `n64`，对每个候选 form 重做
-  `match_insn_op` + `insn_imm_selectable`，两条都成立才认定「长模式另有
-  形式」。多一次 O(forms) 扫描，只在报错路径上。
-- **能力文案不能硬编码**：`reg_cpu_allows` 的
-  `requires 80386 or later` 此前只有 `fs`/`gs` 两个使用者；`cr8` 的最低
-  层级是 `x86-64`，写死会给出「cr8 requires 80386」这种错诊断。改为
-  i386 沿用原文案、其余走 `cpu_feat_name()`。另注意 `regs.dat` 的能力列
-  填的是 **isa 键**（`x86-64`）不是 cpu 名（`x64`），填错会报
-  `not an isa key in cpus.dat`。
-- **名字集按 SDM 收，刻意窄于 NASM**：`cr0`–`cr4`、`cr8`、`dr0`–`dr7`、
-  `tr3`–`tr7`；`cr1`/`cr5`–`cr7` 与 `tr0`–`tr2` 不收（NASM 会编
-  `0F 20 C8` / `0F 24 C0`）。判据沿用 BUG-015 的「与 SDM 一致 + 解码能
-  还原源码写法」，不写「与 NASM 一致」——TR0–TR2 在 386 上不存在，
-  CR1/CR5–CR7 是保留位。53 条对拍里**唯一**的字节差异就是这一族
-  （`mov eax, tr0`），其余零差。
-- **顺带修掉 TC-020 的两处遗留**：①`emit_gpr_form` 只跳 `f->imm`、不跳
-  `cl`，`/s` 形式末位若是 `cl` 会把它的编码号 1 当 reg 字段（`shld` 曾
-  如此，S2 已修主路径，本次补 `(int)` 双向转换消 C4018）；
-  ②`emit_insn_form` 的 `far` 校验循环 `i < ol->n` 的 int/unsigned 告警。
-- **验证**：`test_lang_asm` 7538 → **7586**（S3 正例 15、负例 9，共 24
-  条断言）；53 条写法 × `bits 16`/`bits 64` 逐例独立目录与 NASM 3.02
-  对拍；`nasm_diff_8086` 303 例（`same` 279 / `bytes` 1 / `tatum_err` 8 /
-  `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例（27 跳过、
-  mismatch 0）零回归——全部新形式都要 `cpu 386`；完整 Debug/Release
-  ctest 各 **232/232**；`check_insn_tables` 15 拒 / 10 收、
-  `gen_cpu_tables --check` 43 features / 61 cpus / **204 registers**。
-- **数字**：`regs.dat` 184 → 204 寄存器；`insns.dat` 2644 → 2654 行；
-  形式 2252 → **2262**；类型词 77 → **80**（`cr`/`dr`/`tr`）。
-- **80386 剩余两段**：S4（32 位地址：`0x67` + `[eax]` + SIB，**不要碰
-  `mem_analyze` 的 16 位 mod/rm 计算**）、S5（`bits 32` = roadmap G4），
-  各需独立 ADR。
+  是内存」，于是把两者加进 `MEM_TYPES` 并注释清楚。内存形式没有因此放开：`mem_w = 0` 仍直接 `MATCH_KIND`。
+- **`n64` 的文案择优判据被这次改动打破**：TC-020 写的判据是「存在 `n64` 形式且操作数含 `r32`」。`mov` 加了 cr 行之后，`bits 64` 的 `mov es, eax` / `mov eax, es` 两条既有断言从「操作数形状错误」变成 `instruction 'mov' is not available in 64-bit mode`。判据改为**真的重跑一遍匹配**：忽略 `n64`，对每个候选 form 重做 `match_insn_op` + `insn_imm_selectable`，两条都成立才认定「长模式另有形式」。多一次 O(forms) 扫描，只在报错路径上。
+- **能力文案不能硬编码**：`reg_cpu_allows` 的 `requires 80386 or later` 此前只有 `fs`/`gs` 两个使用者；`cr8` 的最低层级是 `x86-64`，写死会给出「cr8 requires 80386」这种错诊断。改为 i386 沿用原文案、其余走 `cpu_feat_name()`。另注意 `regs.dat` 的能力列填的是 **isa 键**（`x86-64`）不是 cpu 名（`x64`），填错会报 `not an isa key in cpus.dat`。
+- **名字集按 SDM 收，刻意窄于 NASM**：`cr0`–`cr4`、`cr8`、`dr0`–`dr7`、`tr3`–`tr7`；`cr1`/`cr5`–`cr7` 与 `tr0`–`tr2` 不收（NASM 会编 `0F 20 C8` / `0F 24 C0`）。判据沿用 BUG-015 的「与 SDM 一致 + 解码能还原源码写法」，不写「与 NASM 一致」——TR0–TR2 在 386 上不存在，CR1/CR5–CR7 是保留位。53 条对拍里**唯一**的字节差异就是这一族（`mov eax, tr0`），其余零差。
+- **顺带修掉 TC-020 的两处遗留**：①`emit_gpr_form` 只跳 `f->imm`、不跳 `cl`，`/s` 形式末位若是 `cl` 会把它的编码号 1 当 reg 字段（`shld` 曾如此，S2 已修主路径，本次补 `(int)` 双向转换消 C4018）；②`emit_insn_form` 的 `far` 校验循环 `i < ol->n` 的 int/unsigned 告警。
+- **验证**：`test_lang_asm` 7538 → **7586**（S3 正例 15、负例 9，共 24 条断言）；53 条写法 × `bits 16`/`bits 64` 逐例独立目录与 NASM 3.02 对拍；`nasm_diff_8086` 303 例（`same` 279 / `bytes` 1 / `tatum_err` 8 / `both_err` 15 / mismatch 0）与 `iced_check_8086` 276 例（27 跳过、mismatch 0）零回归——全部新形式都要 `cpu 386`；完整 Debug/Release ctest 各 **232/232**；`check_insn_tables` 15 拒 / 10 收、`gen_cpu_tables --check` 43 features / 61 cpus / **204 registers**。
+- **数字**：`regs.dat` 184 → 204 寄存器；`insns.dat` 2644 → 2654 行；形式 2252 → **2262**；类型词 77 → **80**（`cr`/`dr`/`tr`）。
+- **80386 剩余两段**：S4（32 位地址：`0x67` + `[eax]` + SIB，**不要碰 `mem_analyze` 的 16 位 mod/rm 计算**）、S5（`bits 32` = roadmap G4），各需独立 ADR。
 
 ## 2026-11-18 任务组 TC-023：80386 阶段四（32 位地址）
 
-- **范围**：ADR-0020 §1.1 的 **S4**——`0x67` 地址尺寸前缀 + 32 位寻址。
-  用户在「下一步」卡片里选定后开工，先写 ADR-0023 + TC-023 卡。
-- **这一段不新增指令、不动 `insns.dat` 一行**，改的是「操作数怎么变成
-  ModRM/SIB」。原来的口径是「地址尺寸 = 代码模式」：解析层在 `bits 16`
-  只认 `bx/bp/si/di`，`mem_analyze` 用 `a->bits == 16` 二选一，全仓
-  没有 `0x67` 这个字节。
-- **新口径**：地址尺寸由**操作数里的地址寄存器**决定（有 base 取 base
-  宽度、无 base 取 index 宽度、都没有取模式默认），模式只提供默认值。
-  三个默认值是 16/32/64，`0x67` 的判据只有一句「地址尺寸 ≠ 模式默认」。
-  这与 `want_size_prefix` 同构，但**默认值不能共用**——操作数尺寸在
-  64 位模式默认 32，地址尺寸默认 64。
-- **前缀上提到语句级**：`0x67` 是整条指令的属性，不是某条编码路径的
-  属性。`emit_seg_prefix` 从 `enc_insn_db` 移到 `encode_insn`，`0x67`
-  紧随其后，顺序 `rep/lock` → 段前缀 → `0x67` → `0x66` → REX
-  （`mov eax, es:[eax]` = `26 67 66 8B 00`，与 NASM 同）。重定位偏移
-  与 `resolve_rip_fixes` 的调整量从「有前缀 +1」改成实际的 `body_shift`。
-- **上提顺带修掉一个静默缺陷**：手写编码路径（`sgdt`/`sldt`/`smsw`）
-  原先从不看 `op->seg`，段前缀被静默丢弃（`sgdt fs:[bx]` 给
-  `0F 01 07`，NASM 给 `64 0F 01 07`）。
-- **另修两处 SIB 缺陷**：①`[rax+rsp]` 原先编成 `48 8B 04 20`——index
-  字段 4 在 SIB 里表示「无变址」，还原出来是 `[rax]`，**静默丢变址**；
-  现在把 esp/rsp 换到 base 位（`48 8B 04 04`）。②`rsp/r12 cannot be an
+- **范围**：ADR-0020 §1.1 的 **S4**——`0x67` 地址尺寸前缀 + 32 位寻址。用户在「下一步」卡片里选定后开工，先写 ADR-0023 + TC-023 卡。
+- **这一段不新增指令、不动 `insns.dat` 一行**，改的是「操作数怎么变成 ModRM/SIB」。原来的口径是「地址尺寸 = 代码模式」：解析层在 `bits 16` 只认 `bx/bp/si/di`，`mem_analyze` 用 `a->bits == 16` 二选一，全仓没有 `0x67` 这个字节。
+- **新口径**：地址尺寸由**操作数里的地址寄存器**决定（有 base 取 base 宽度、无 base 取 index 宽度、都没有取模式默认），模式只提供默认值。三个默认值是 16/32/64，`0x67` 的判据只有一句「地址尺寸 ≠ 模式默认」。这与 `want_size_prefix` 同构，但**默认值不能共用**——操作数尺寸在 64 位模式默认 32，地址尺寸默认 64。
+- **前缀上提到语句级**：`0x67` 是整条指令的属性，不是某条编码路径的属性。`emit_seg_prefix` 从 `enc_insn_db` 移到 `encode_insn`，`0x67` 紧随其后，顺序 `rep/lock` → 段前缀 → `0x67` → `0x66` → REX（`mov eax, es:[eax]` = `26 67 66 8B 00`，与 NASM 同）。重定位偏移与 `resolve_rip_fixes` 的调整量从「有前缀 +1」改成实际的 `body_shift`。
+- **上提顺带修掉一个静默缺陷**：手写编码路径（`sgdt`/`sldt`/`smsw`）原先从不看 `op->seg`，段前缀被静默丢弃（`sgdt fs:[bx]` 给 `0F 01 07`，NASM 给 `64 0F 01 07`）。
+- **另修两处 SIB 缺陷**：①`[rax+rsp]` 原先编成 `48 8B 04 20`——index 字段 4 在 SIB 里表示「无变址」，还原出来是 `[rax]`，**静默丢变址**；现在把 esp/rsp 换到 base 位（`48 8B 04 04`）。②`rsp/r12 cannot be an
   index register` 的判据写成 `(code & 7) == 4`，把 r12 与 rsp 混成一个，
-  导致 `[rax+r12*2]` 被误拒；r12 作变址是合法的（`REX.X` 给第 4 位，
-  `4A 8B 04 60`），判据收窄成 `code == 4`。
-- **ADR 自己写错一处**：原案说「无 base/index 时取模式默认，`bits 16`
-  → 16，否则 32」。这在 `bits 64` 上是错的——**长模式的默认地址尺寸是
-  64**，照原文实现会让 `mov rax, [rbx]` 多发一个 `0x67`，而
-  `mov rax, [eax]` 反而不发。抽成 `mode_addr_bits(a)` 三值。
-- **`[reg*1]` 按基址编**（ADR 未提）：`[rax*1]` 原先走无基址分支
-  （SIB base=101 + disp32，8 字节），而它是 `[rax]` 的同义写法；
-  现在 `48 8B 00`。`[rsp*1]` 也从报错变成正确编码。
-- **门控只加在 `bits 16` 的 32 位地址上**：复用 `width_needs_i386`，
-  `cpu 8086`/`286` 报 `32-bit addressing requires 80386 or later`。
-  NASM 不按 CPU 门控地址尺寸（`cpu 8086` 下照发 `67`），此处刻意更严，
-  已登记进对拍矩阵的 `tatum_err`。
-- **诊断文案拆细**：`[es]` 单独报「段寄存器不能作地址寄存器」（原先混在
-  「必须是 bx/bp/si/di」里）；`bits 64` 的 `[bx]`（16 位地址不可用）与
-  `[al]`（宽度不对）分开；`bits 16` 的 `[rax]`（64 位地址不可用）与
-  `[al]` 分开；尺寸混用报 `address registers ... must have the same
+  导致 `[rax+r12*2]` 被误拒；r12 作变址是合法的（`REX.X` 给第 4 位，`4A 8B 04 60`），判据收窄成 `code == 4`。
+- **ADR 自己写错一处**：原案说「无 base/index 时取模式默认，`bits 16` → 16，否则 32」。这在 `bits 64` 上是错的——**长模式的默认地址尺寸是 64**，照原文实现会让 `mov rax, [rbx]` 多发一个 `0x67`，而 `mov rax, [eax]` 反而不发。抽成 `mode_addr_bits(a)` 三值。
+- **`[reg*1]` 按基址编**（ADR 未提）：`[rax*1]` 原先走无基址分支（SIB base=101 + disp32，8 字节），而它是 `[rax]` 的同义写法；现在 `48 8B 00`。`[rsp*1]` 也从报错变成正确编码。
+- **门控只加在 `bits 16` 的 32 位地址上**：复用 `width_needs_i386`，`cpu 8086`/`286` 报 `32-bit addressing requires 80386 or later`。NASM 不按 CPU 门控地址尺寸（`cpu 8086` 下照发 `67`），此处刻意更严，已登记进对拍矩阵的 `tatum_err`。
+- **诊断文案拆细**：`[es]` 单独报「段寄存器不能作地址寄存器」（原先混在「必须是 bx/bp/si/di」里）；`bits 64` 的 `[bx]`（16 位地址不可用）与 `[al]`（宽度不对）分开；`bits 16` 的 `[rax]`（64 位地址不可用）与 `[al]` 分开；尺寸混用报 `address registers ... must have the same
   size`；`[esp+esp]` 报 `esp/rsp cannot appear twice`。
-- **验证**：`test_lang_asm` 7586 → **7664**；21 条正例逐例独立目录与
-  NASM 3.02 对拍零差，另做 30 条 × `bits 16`/`bits 64` 的整段 sweep
-  （143 字节与 NASM 逐字节相同，唯一差异是既有的 `8C` 内存目的形式，
-  BUG-015）；`nasm_diff_8086` 303 → **306** 例（新增 3 条锁住门控）、
-  `iced_check_8086` 276 例，均零 mismatch；完整 Debug/Release ctest
-  各 **232/232**；四道文档门禁全绿。
-- **80386 只剩 S5（`bits 32`）**。`want_addr_prefix`/`mode_addr_bits`
-  已写成三值，S5 落地时前缀判据那一处不用再改。
+- **验证**：`test_lang_asm` 7586 → **7664**；21 条正例逐例独立目录与 NASM 3.02 对拍零差，另做 30 条 × `bits 16`/`bits 64` 的整段 sweep（143 字节与 NASM 逐字节相同，唯一差异是既有的 `8C` 内存目的形式，BUG-015）；`nasm_diff_8086` 303 → **306** 例（新增 3 条锁住门控）、`iced_check_8086` 276 例，均零 mismatch；完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
+- **80386 只剩 S5（`bits 32`）**。`want_addr_prefix`/`mode_addr_bits` 已写成三值，S5 落地时前缀判据那一处不用再改。
 
 ## 2026-11-18 任务组 TC-024：80386 阶段五 A（`bits 32` 模式地基）
 
-- **范围**：ADR-0020 §1.1 的 **S5a**——`bits 32` 从「直接报未实现」变成
-  能编 32 位代码的模式。用户在「下一步」卡片里选定后开工，先写 ADR-0024
+- **范围**：ADR-0020 §1.1 的 **S5a**——`bits 32` 从「直接报未实现」变成能编 32 位代码的模式。用户在「下一步」卡片里选定后开工，先写 ADR-0024
   + TC-024 卡（ADR 把 S5 拆成 S5a / S5b 两张卡）。
-- **这不是加指令，是换一整套默认值**：默认操作数 32、默认地址 32、
-  无 REX、近分支 rel32。前置条件在前四段已铺好——`want_size_prefix` 与
-  `mode_addr_bits` 早就写成模式感知的形式，S4 又把地址尺寸判据抽成三值，
-  所以主体是把剩下那些「把非 16 位当成 64 位」的判据逐个改成显式三态：
-  `build_rex` 的首分支、`rel` 门控、`enc_string` 的 `movsq`、两处
-  「64 位操作数」拒绝（全改 `a->bits != 64`，文案按 `%d-bit mode` 拼）、
-  解析层地址寄存器校验重构成「`bits 64` 一套 / 其它一套」。
-- **`bits 32` 只支持 flat binary**（与 `bits 16` 同一条规矩）：不做
-  ELF32——ELF 头、重定位类型与节对齐都要另开一套，属独立输出格式工作。
-- **数据层两处改动**：①新增 `B32` 模式旗标（与 `B16`/`B64` 同构），
-  `push imm` 用它加一行 `68 id`——`bits 32` 的 `push 0x1234` =
-  `68 34 12 00 00`；三行不能共用一行，共享宽度 `gw` 会按值挑宽度，
-  `push 0xFFFF` 就变成 4 字节。②`pusha`/`popa` 去掉 `o16`：`60` 压的是
-  **模式默认宽度**的寄存器组（`bits 32` 也是 `60`），与 `pushf` 同一口径；
-  `o16` 会把 `bits 32` 的 `pusha` 编成 `66 60`（NASM 在 32 位模式根本
-  无法表达 16 位压栈）。
+- **这不是加指令，是换一整套默认值**：默认操作数 32、默认地址 32、无 REX、近分支 rel32。前置条件在前四段已铺好——`want_size_prefix` 与 `mode_addr_bits` 早就写成模式感知的形式，S4 又把地址尺寸判据抽成三值，所以主体是把剩下那些「把非 16 位当成 64 位」的判据逐个改成显式三态：`build_rex` 的首分支、`rel` 门控、`enc_string` 的 `movsq`、两处「64 位操作数」拒绝（全改 `a->bits != 64`，文案按 `%d-bit mode` 拼）、解析层地址寄存器校验重构成「`bits 64` 一套 / 其它一套」。
+- **`bits 32` 只支持 flat binary**（与 `bits 16` 同一条规矩）：不做 ELF32——ELF 头、重定位类型与节对齐都要另开一套，属独立输出格式工作。
+- **数据层两处改动**：①新增 `B32` 模式旗标（与 `B16`/`B64` 同构），`push imm` 用它加一行 `68 id`——`bits 32` 的 `push 0x1234` = `68 34 12 00 00`；三行不能共用一行，共享宽度 `gw` 会按值挑宽度，`push 0xFFFF` 就变成 4 字节。②`pusha`/`popa` 去掉 `o16`：`60` 压的是**模式默认宽度**的寄存器组（`bits 32` 也是 `60`），与 `pushf` 同一口径；`o16` 会把 `bits 32` 的 `pusha` 编成 `66 60`（NASM 在 32 位模式根本无法表达 16 位压栈）。
 - **实施中撞出三个既有缺陷**（都没有 ADR 预见）：
-  1. **`jcxz` 一族的地址尺寸（BUG-020）**。`E3` 数哪个计数寄存器由
-     **地址尺寸**决定，而这三个助记符没有内存操作数可供 `mem_addr_bits`
-     推导（ADR-0023 的前提在这里失效）。偏离前 `bits 32` 的 `jcxz` 编成
-     `E3`——那是 `jecxz`；`bits 64` 的 `jcxz` 也编成 `E3`——那是 `jrcxz`。
-     两处都是静默错码，而 `jecxz`/`jrcxz` 两个助记符根本不存在。
-     修法：`ENC_BR_RE` 加可选限定 `BR.A16|A32|A64.sjmp:<opc>`，
-     `InsnForm.ia`（0 = 随模式）在 `emit_branch_form` 里按
-     `ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、
-     `ia == 64` 在非 64 位拒绝（长模式只有 64/32 两种地址尺寸）。
-     `loop`/`loope`/`loopne` **不带**限定——它们恒数默认尺寸的寄存器。
-     代价：`bits 64` 的 `jcxz` 由「静默编成 `E3`」改为报错（它在长模式下
-     无编码，NASM 同样拒），属缺陷修复而非行为倒退。
-  2. **`les`/`lds` 在 `bits 32` 完全不可用**。原行是
-     `r16,mfarld GPR.B16.D16`，`B16` 让它们只在 16 位模式可选；但 `C4`/
-     `C5` 在 32 位模式是**合法的 LES/LDS**（VEX 只在 64 位模式占用这两个
-     字节），NASM 的 `bits 32` 下 `les eax, [eax]` = `C4 00`。改成
-     `gprW,mfarld GPR.N64`（与同族的 `lss`/`lfs`/`lgs` 一致）后三模式
-     都对：`bits 16` 的 `les ax, [bx]` = `C4 07`（字节不变）、
-     `bits 32` 的 `les ax, [eax]` = `66 C4 00`、`bits 64` 报错。
-  3. **唯一形式被模式门控排除时静默零字节输出（BUG-021）**。
-     `bits 32` 的 `les ax, [bx]` 只发出一个 `67`、`bits 64` 的
-     `les ax, [rax]` 什么都不发，两者 `rc` 都是 0。根因：`enc_insn_db`
-     兜底走 `expect_nops`，而它「只在个数不对时报错」，`got == want` 时
-     直接返回 `true`。同一坑此前只在装饰符路径被发现并加了守卫，模式
-     门控路径没覆盖。修法：匹配循环记 `mode_skip`，在 `best_pos < 0` 且
-     `same_nops` 时报 `instruction 'x' is not available in N-bit mode`。
-- **明确不修并登记**：`bits 32` 下 `add al, 1`（`80 C0 01` vs `04 01`）、
-  `test al, 1`（`F6 C0 01` vs `A8 01`）、`inc ax`（`66 FF C0` vs `66 40`）、
-  `shl eax, 1`（`C1 E0 01` vs `D1 E0`）、`xchg ax, cx`（`66 87 C8` vs
-  `66 91`）都比 NASM 长 1 字节——根因是同一批 `B16` 短形式限定，
-  `bits 64` 至今完全一样，**不是 S5a 引入的**。统一处理等于改
-  「立即数/短形式择优」，会同时改 `bits 64` 的字节，须独立开卡
-  （与 ADR-0020 §7 的 `push imm32` 是同一件事）。
-- **顺带确认的非缺陷**：`bits 32` 的 `smsw ax` tatum `66 0F 01 E0`、
-  NASM `0F 01 E0`——NASM 3.02 的老毛病（BUG-015 家族），判据按 SDM。
-  `arpl`/`lar`/`lsl` 在任何模式下都报 `unsupported instruction`，属
-  80286 指令集缺口，与 `bits 32` 无关。
-- **验证**：ADR-0024 §1.1 的 22 例（20 正例 + `mov rax, rbx` /
-  `mov r8d, eax` 两条负例）逐例独立目录与 NASM 3.02 `bits 32` 逐字节
-  一致；另做 207 例 `bits 32` sweep，11 处差异全部可解释（5 例短形式、
-  1 例 NASM 的 `smsw` 缺陷、3 例 286 缺口、1 例 moffs 归 S5b、1 例既有
-  的 `8C`）；`test_lang_asm` 7664 → **7764**（S5a 段 56 条断言 +
-  3 条既有断言随文案/放行改写 + 1 条 BUG-021 回归）；
-  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；
-  完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
-  形式 2262 → **2265**、助记符 1056 → **1058**、类型词 80 不变。
-- **80386 只剩 S5b 的三处边角**（`moffs` 的 32 位偏移、远指针
-  `seg:off32`、`jmp`/`call far [mem]` 的 m16:32/m16:64）。
+  1. **`jcxz` 一族的地址尺寸（BUG-020）**。`E3` 数哪个计数寄存器由**地址尺寸**决定，而这三个助记符没有内存操作数可供 `mem_addr_bits` 推导（ADR-0023 的前提在这里失效）。偏离前 `bits 32` 的 `jcxz` 编成 `E3`——那是 `jecxz`；`bits 64` 的 `jcxz` 也编成 `E3`——那是 `jrcxz`。两处都是静默错码，而 `jecxz`/`jrcxz` 两个助记符根本不存在。修法：`ENC_BR_RE` 加可选限定 `BR.A16|A32|A64.sjmp:<opc>`，`InsnForm.ia`（0 = 随模式）在 `emit_branch_form` 里按 `ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、`ia == 64` 在非 64 位拒绝（长模式只有 64/32 两种地址尺寸）。`loop`/`loope`/`loopne` **不带**限定——它们恒数默认尺寸的寄存器。代价：`bits 64` 的 `jcxz` 由「静默编成 `E3`」改为报错（它在长模式下无编码，NASM 同样拒），属缺陷修复而非行为倒退。
+  2. **`les`/`lds` 在 `bits 32` 完全不可用**。原行是 `r16,mfarld GPR.B16.D16`，`B16` 让它们只在 16 位模式可选；但 `C4`/ `C5` 在 32 位模式是**合法的 LES/LDS**（VEX 只在 64 位模式占用这两个字节），NASM 的 `bits 32` 下 `les eax, [eax]` = `C4 00`。改成 `gprW,mfarld GPR.N64`（与同族的 `lss`/`lfs`/`lgs` 一致）后三模式都对：`bits 16` 的 `les ax, [bx]` = `C4 07`（字节不变）、`bits 32` 的 `les ax, [eax]` = `66 C4 00`、`bits 64` 报错。
+  3. **唯一形式被模式门控排除时静默零字节输出（BUG-021）**。`bits 32` 的 `les ax, [bx]` 只发出一个 `67`、`bits 64` 的 `les ax, [rax]` 什么都不发，两者 `rc` 都是 0。根因：`enc_insn_db` 兜底走 `expect_nops`，而它「只在个数不对时报错」，`got == want` 时直接返回 `true`。同一坑此前只在装饰符路径被发现并加了守卫，模式门控路径没覆盖。修法：匹配循环记 `mode_skip`，在 `best_pos < 0` 且 `same_nops` 时报 `instruction 'x' is not available in N-bit mode`。
+- **明确不修并登记**：`bits 32` 下 `add al, 1`（`80 C0 01` vs `04 01`）、`test al, 1`（`F6 C0 01` vs `A8 01`）、`inc ax`（`66 FF C0` vs `66 40`）、`shl eax, 1`（`C1 E0 01` vs `D1 E0`）、`xchg ax, cx`（`66 87 C8` vs `66 91`）都比 NASM 长 1 字节——根因是同一批 `B16` 短形式限定，`bits 64` 至今完全一样，**不是 S5a 引入的**。统一处理等于改「立即数/短形式择优」，会同时改 `bits 64` 的字节，须独立开卡（与 ADR-0020 §7 的 `push imm32` 是同一件事）。
+- **顺带确认的非缺陷**：`bits 32` 的 `smsw ax` tatum `66 0F 01 E0`、NASM `0F 01 E0`——NASM 3.02 的老毛病（BUG-015 家族），判据按 SDM。`arpl`/`lar`/`lsl` 在任何模式下都报 `unsupported instruction`，属 80286 指令集缺口，与 `bits 32` 无关。
+- **验证**：ADR-0024 §1.1 的 22 例（20 正例 + `mov rax, rbx` / `mov r8d, eax` 两条负例）逐例独立目录与 NASM 3.02 `bits 32` 逐字节一致；另做 207 例 `bits 32` sweep，11 处差异全部可解释（5 例短形式、1 例 NASM 的 `smsw` 缺陷、3 例 286 缺口、1 例 moffs 归 S5b、1 例既有的 `8C`）；`test_lang_asm` 7664 → **7764**（S5a 段 56 条断言 + 3 条既有断言随文案/放行改写 + 1 条 BUG-021 回归）；`nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。形式 2262 → **2265**、助记符 1056 → **1058**、类型词 80 不变。
+- **80386 只剩 S5b 的三处边角**（`moffs` 的 32 位偏移、远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32/m16:64）。
 
 ## 2026-11-18 任务组 TC-025：80386 阶段五 B（`bits 32` 边角）
 
-- **背景**：ADR-0024 §6 把 S5 拆成 S5a（TC-024，模式地基）与 S5b
-  （本卡，三处边角）。三者同属一类问题——**同一个操作数在不同模式下
-  宽度不同**：`moffs` 的偏移（2/4 字节）、远指针的偏移（2/4 字节）、
-  远间接的操作数宽度（m16:16 / m16:32 / m16:64）。
-- **共同约束**：数据层表达不了它。`B16` 与 `B32` 两行会被生成器的
-  重复行检查判为重复——该检查只看「操作数签名 + 立即数码」，模式旗标
-  不参与（TC-007 / ADR-0024 §7.4 的同一结论）。所以三处一律改成
-  **单行数据 + 发射端按 `a->bits` 取宽度**。
-- **① moffs**：六行去掉 `o32` 与 `B16`、统一加 `n64`。`o32` 此前唯一的
-  作用是「`bits 16` 才发 `0x66`」，改走 `want_size_prefix(a, mem_w)`
-  后与其它形式合流（`moffs16` 在 `bits 32` 自动得 `66`）。偏移宽度
-  2/4 字节，值域改用 `disp_fits()`。`n64` 的匹配期判定从「只认
-  `kind == 4`」扩到 `kind == 8`——长模式回落 ModRM，**字节不变**
-  （NASM 在长模式也不用 `A0`–`A3`）。
-- **② 远指针**：类型词 `ptr1616` 改名 `ptrfar`（原名只描述 16 位偏移，
-  而 `bits 32` 下同一个词要发 off32）。`emit_far_form` 的偏移宽度取
-  模式，段恒 2 字节；解析层门控由「`bits != 16` 拒绝」改「`bits == 64`
-  拒绝」（长模式的 `EA` 是 ptr16:64，属另一件事）。
-- **③ 远间接**：`mfar` 的 `mem_w` 由 2 改 **-2** 并新增类型词标志
-  **`F_MEM_MODE`(4096)**，两行（`jmp FF/5`、`call FF/3`）去掉
-  `B16`/`D16`。匹配期该标志只否掉 `byte`（远指针没有 8 位形式），
-  **模式合法性留给发射期**——那里才有 `a->bits`：显式宽度优先、缺省取
-  模式默认（16→2、32→4、64→8），`qword` 只在 `bits 64`、`word` 不在
-  `bits 64`，越界报错而不回退（回退会静默错码）。
-- **连带的能力变化（都是缺口修复，与 NASM 3.02 一致）**：`bits 16` 的
-  `jmp far dword [bx]` 由报错变 `66 FF 2F`；`bits 64` 的
-  `jmp far [rax]` 由报错变 `48 FF 28`；`bits 32` 全套远指针/远间接
-  由报错变可编。
-- **验证**：13 条目标写法逐例独立目录与 NASM 3.02 逐字节一致
-  （含 `bits 32` 的五种 `moffs`、两种远指针、四种远间接，与三条负例
-  「`qword` 在 16/32 位、`word` 在 64 位」）；`test_lang_asm`
-  7764 → **7810**（S5b 段 22 条正例 + 4 条负例，另改 2 条既有断言：
-  `bits 16 jmp far dword [bx]` 现在合法、远指针的 64 位文案改写）；
-  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；
-  完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
-  形式 2265、助记符 1058、类型词 80（`ptr1616` 只是改名），
-  `insns.dat` 2682 → **2689** 行（新增的是注释）。
-- **明确不做**：`bits 64` 的 moffs（`A1` + 8 字节偏移；NASM 在长模式
-  也不用它，启用会改 `bits 64` 的既有字节）；清单地址列复核后
-  `bits == 16 ? 4 : 8` 已正确，只补测试与文档。
+- **背景**：ADR-0024 §6 把 S5 拆成 S5a（TC-024，模式地基）与 S5b（本卡，三处边角）。三者同属一类问题——**同一个操作数在不同模式下宽度不同**：`moffs` 的偏移（2/4 字节）、远指针的偏移（2/4 字节）、远间接的操作数宽度（m16:16 / m16:32 / m16:64）。
+- **共同约束**：数据层表达不了它。`B16` 与 `B32` 两行会被生成器的重复行检查判为重复——该检查只看「操作数签名 + 立即数码」，模式旗标不参与（TC-007 / ADR-0024 §7.4 的同一结论）。所以三处一律改成**单行数据 + 发射端按 `a->bits` 取宽度**。
+- **① moffs**：六行去掉 `o32` 与 `B16`、统一加 `n64`。`o32` 此前唯一的作用是「`bits 16` 才发 `0x66`」，改走 `want_size_prefix(a, mem_w)` 后与其它形式合流（`moffs16` 在 `bits 32` 自动得 `66`）。偏移宽度 2/4 字节，值域改用 `disp_fits()`。`n64` 的匹配期判定从「只认 `kind == 4`」扩到 `kind == 8`——长模式回落 ModRM，**字节不变**（NASM 在长模式也不用 `A0`–`A3`）。
+- **② 远指针**：类型词 `ptr1616` 改名 `ptrfar`（原名只描述 16 位偏移，而 `bits 32` 下同一个词要发 off32）。`emit_far_form` 的偏移宽度取模式，段恒 2 字节；解析层门控由「`bits != 16` 拒绝」改「`bits == 64` 拒绝」（长模式的 `EA` 是 ptr16:64，属另一件事）。
+- **③ 远间接**：`mfar` 的 `mem_w` 由 2 改 **-2** 并新增类型词标志 **`F_MEM_MODE`(4096)**，两行（`jmp FF/5`、`call FF/3`）去掉 `B16`/`D16`。匹配期该标志只否掉 `byte`（远指针没有 8 位形式），**模式合法性留给发射期**——那里才有 `a->bits`：显式宽度优先、缺省取模式默认（16→2、32→4、64→8），`qword` 只在 `bits 64`、`word` 不在 `bits 64`，越界报错而不回退（回退会静默错码）。
+- **连带的能力变化（都是缺口修复，与 NASM 3.02 一致）**：`bits 16` 的 `jmp far dword [bx]` 由报错变 `66 FF 2F`；`bits 64` 的 `jmp far [rax]` 由报错变 `48 FF 28`；`bits 32` 全套远指针/远间接由报错变可编。
+- **验证**：13 条目标写法逐例独立目录与 NASM 3.02 逐字节一致（含 `bits 32` 的五种 `moffs`、两种远指针、四种远间接，与三条负例「`qword` 在 16/32 位、`word` 在 64 位」）；`test_lang_asm` 7764 → **7810**（S5b 段 22 条正例 + 4 条负例，另改 2 条既有断言：`bits 16 jmp far dword [bx]` 现在合法、远指针的 64 位文案改写）；`nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。形式 2265、助记符 1058、类型词 80（`ptr1616` 只是改名），`insns.dat` 2682 → **2689** 行（新增的是注释）。
+- **明确不做**：`bits 64` 的 moffs（`A1` + 8 字节偏移；NASM 在长模式也不用它，启用会改 `bits 64` 的既有字节）；清单地址列复核后 `bits == 16 ? 4 : 8` 已正确，只补测试与文档。
 
 ## 2026-11-18 任务组 TC-026：短形式与立即数宽度择优（ADR-0025）
 
-- **触发**：ADR-0024 §7.4 与 ADR-0020 §7 各自登记了一批「语义正确、但比
-  NASM 长 1 字节」的写法。复盘发现它们是**三类**根因，此前被混记为一件：
-  ①短形式被 `B16` 过度限定；②`ibs` 只认 `-128..127`，不认「按补码写的
-  立即数」；③`push imm` 的 `68` 靠三行模式旗标互斥，表达不了「宽度随
-  模式」。
-- **决策（ADR-0025 D1–D3）**：①13 条数据行去掉 `B16`（`$arith al/ax,imm`、
-  `test al/ax,imm`、`xchg gpr16,ax` 两行、`$shift4`/`$rot`/`sal` 的
-  `D0`/`D1`），`$incdec gpr16` 改 `N64`（`40` 在长模式是 REX 前缀）；
-  ②新增 `imm8_ext_fits(v, width)`，判据是「原值在操作数宽度内」+
-  「截断到 `min(width,4)` 字节后等于低 8 位符号扩展」，匹配期
-  （`insn_imm_selectable`）与发射期（`emit_insn_form` 的 `ibs`）同用，
-  新增 `imm_target_width(a, gw)` 处理 `gw == 0` 的纯立即数形式；
-  ③`push imm` 的 `68` 三行合一为 `GPR.NONE:68/n+iz`，`iz` 的 `sgn` 由
-  `width == 8` 改为 `false`。
-- **结果**：`bits 32`/`bits 64` 的 12 类写法与 NASM 3.02 逐字节一致
-  （`add al, 1` = `04 01`、`inc ax` = `66 40`、`shl eax, 1` = `D1 E0`、
-  `xchg ax, cx` = `66 91`、`shl rax, 1` = `48 D1 E0`）；`bits 16` 的
-  `push 0xFFFF` = `6A FF`、`add ax, 0xFFFF` = `83 C0 FF` 首次与 NASM
-  一致；`bits 64` 的 `push 0x80000000` = `68 00 00 00 80` 由报错变合法。
-  三模式 sweep 213 例的差异从 61 降到 13，全部是刻意偏离（超宽立即数
-  报错 5 例、`shl rax` 在非 64 位模式 4 例、`xchg al, bl` 的等价编码
-  3 例、`inc word [bx]` 在长模式 1 例）。
-- **连带变化**：`insns.dat` 2689 → **2704** 行（注释）、形式 2265 →
-  **2263**（两行 `push` 合并）；`test_lang_asm` 7810 → **7886**；
-  golden `lang_8086_short` 的 `bits 64` 段随之更新（106 → 103 字节），
-  该用例的注释从「B16 挡掉全部新行」改为「短形式按模式正确取舍」。
-  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch，
-  `bits 16` 的既有用例无一需要改标签；完整 Debug/Release ctest 各
-  **232/232**；四道文档门禁全绿。
-- **明确不做**：`xchg al, bl` 的 `86 /s` 取法（`86 D8` vs NASM 的
-  `86 C3`，同长同义）；三操作数立即数的 `6B`/`69` 额外择优（`6B` 是
-  `ibs`，D2 已自动放宽）；`les`/`lds` 的显式 `dword` 与长模式 moffs
-  （ADR-0024 §8.4 的推迟项）。
-- **保留**：`B32` 旗标在 D3 之后**没有任何数据行使用**，但它是
-  ADR-0024 D3 定下的契约、且生成器的互斥检查直接复用它，故保留定义
-  并在 `insns.dat` 头部注明「暂无使用者，留给只存在于 `bits 32` 的形式」。
+- **触发**：ADR-0024 §7.4 与 ADR-0020 §7 各自登记了一批「语义正确、但比 NASM 长 1 字节」的写法。复盘发现它们是**三类**根因，此前被混记为一件：①短形式被 `B16` 过度限定；②`ibs` 只认 `-128..127`，不认「按补码写的立即数」；③`push imm` 的 `68` 靠三行模式旗标互斥，表达不了「宽度随模式」。
+- **决策（ADR-0025 D1–D3）**：①13 条数据行去掉 `B16`（`$arith al/ax,imm`、`test al/ax,imm`、`xchg gpr16,ax` 两行、`$shift4`/`$rot`/`sal` 的 `D0`/`D1`），`$incdec gpr16` 改 `N64`（`40` 在长模式是 REX 前缀）；②新增 `imm8_ext_fits(v, width)`，判据是「原值在操作数宽度内」+「截断到 `min(width,4)` 字节后等于低 8 位符号扩展」，匹配期（`insn_imm_selectable`）与发射期（`emit_insn_form` 的 `ibs`）同用，新增 `imm_target_width(a, gw)` 处理 `gw == 0` 的纯立即数形式；③`push imm` 的 `68` 三行合一为 `GPR.NONE:68/n+iz`，`iz` 的 `sgn` 由 `width == 8` 改为 `false`。
+- **结果**：`bits 32`/`bits 64` 的 12 类写法与 NASM 3.02 逐字节一致（`add al, 1` = `04 01`、`inc ax` = `66 40`、`shl eax, 1` = `D1 E0`、`xchg ax, cx` = `66 91`、`shl rax, 1` = `48 D1 E0`）；`bits 16` 的 `push 0xFFFF` = `6A FF`、`add ax, 0xFFFF` = `83 C0 FF` 首次与 NASM 一致；`bits 64` 的 `push 0x80000000` = `68 00 00 00 80` 由报错变合法。三模式 sweep 213 例的差异从 61 降到 13，全部是刻意偏离（超宽立即数报错 5 例、`shl rax` 在非 64 位模式 4 例、`xchg al, bl` 的等价编码 3 例、`inc word [bx]` 在长模式 1 例）。
+- **连带变化**：`insns.dat` 2689 → **2704** 行（注释）、形式 2265 → **2263**（两行 `push` 合并）；`test_lang_asm` 7810 → **7886**；golden `lang_8086_short` 的 `bits 64` 段随之更新（106 → 103 字节），该用例的注释从「B16 挡掉全部新行」改为「短形式按模式正确取舍」。`nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch，`bits 16` 的既有用例无一需要改标签；完整 Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
+- **明确不做**：`xchg al, bl` 的 `86 /s` 取法（`86 D8` vs NASM 的 `86 C3`，同长同义）；三操作数立即数的 `6B`/`69` 额外择优（`6B` 是 `ibs`，D2 已自动放宽）；`les`/`lds` 的显式 `dword` 与长模式 moffs（ADR-0024 §8.4 的推迟项）。
+- **保留**：`B32` 旗标在 D3 之后**没有任何数据行使用**，但它是 ADR-0024 D3 定下的契约、且生成器的互斥检查直接复用它，故保留定义并在 `insns.dat` 头部注明「暂无使用者，留给只存在于 `bits 32` 的形式」。
 
 ## 2026-11-18 任务组 TC-027：80286 系统指令族收尾（ADR-0026）
 
 - **触发**：ADR-0024 §7.5 记过 `arpl`/`lar`/`lsl` 三条 `unsupported
   instruction`。用户选定「整族 16 条」作为本批范围。
-- **范围更正（本批最大的教训）**：按整族核对时，缺口清单是照
-  `tools/insns.dat` 逐条查的，**没有核对手写分派表**，于是把 13 条已有
-  实现（`enc_desc_rm`/`enc_desc_mem` 承担的 `sldt`/`str`/`lldt`/`ltr`/
-  `verr`/`verw`/`smsw`/`lmsw` 与 `sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）
-  全记成了缺口，卡片一度写成「16 条缺 15」。实施第一步就 30 行数据行
-  全量登记，立刻被既有单测挡下三条（`sgdt tword [rax]`、
-  `invlpg byte [rax]`、`invlpg word [rax]`）——`insn_db_lookup()` 的表查
-  发生在手写分派**之前**，重复登记把旧路径遮蔽了。据此重定范围：**只补
-  `lar`/`lsl`/`arpl` 三条**，13 条不迁移。更正过程留在 ADR-0026 §6。
+- **范围更正（本批最大的教训）**：按整族核对时，缺口清单是照 `tools/insns.dat` 逐条查的，**没有核对手写分派表**，于是把 13 条已有实现（`enc_desc_rm`/`enc_desc_mem` 承担的 `sldt`/`str`/`lldt`/`ltr`/ `verr`/`verw`/`smsw`/`lmsw` 与 `sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）全记成了缺口，卡片一度写成「16 条缺 15」。实施第一步就 30 行数据行全量登记，立刻被既有单测挡下三条（`sgdt tword [rax]`、`invlpg byte [rax]`、`invlpg word [rax]`）——`insn_db_lookup()` 的表查发生在手写分派**之前**，重复登记把旧路径遮蔽了。据此重定范围：**只补 `lar`/`lsl`/`arpl` 三条**，13 条不迁移。更正过程留在 ADR-0026 §6。
 - **决策**：
-  - `lar`/`lsl`（`GPR.0F:02/03/r`）宽度由目的寄存器定，源恒 r/m16。
-    源的三种候选实测比较后新增类型词 **`rm16s`**（`K_VPATH` +
-    `F_NOSHARE`）：`gprmW` 会让源与目的争同一个共享宽度，把 SDM 的正规
-    写法 `lar eax, word [eax]` 判成冲突、又放过错误的 `dword` 源；
-    `rm16` 属 `K_GPATH`，`F_FIXED_SRC` 会强制内存写宽度前缀。
-  - `arpl`（`GPR.N64.N66.NONE:63/s` + `gprmW,gpr16`）：恒 16 位、
-    恒不发 `66`；`63` 在长模式是 `MOVSXD`，故 `N64`。目的只能写
-    `gprmW`——`/s` 要求第一操作数能落内存。
-  - 顺带修 **BUG-022**：`invlpg` 属 80386，但 `enc_desc_mem()` 只判了
-    `CPU_FEAT_I286`，`cpu 286` 下会静默编出 `0F 01 3F`；函数增加
-    `feat` 参数，`invlpg` 传 `CPU_FEAT_I386`，仍先判 `I286` 以保留
-    8086 的「0F 前缀不存在」文案。
-- **结果**：`insns.dat` 2704 → **2729** 行、形式 2263 → **2266**、
-  助记符 1058 → **1061**、类型词 80 → **81**；`test_lang_asm`
-  7886 → **7940**；三模式 66 例与 NASM 3.02 逐字节比对，只剩两处刻意
-  偏离（`lar rax, …` 的 `REX.W`、源写 `ebx`/`dword` 报错，ADR-0026 D5）；
-  `nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；
-  Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
-- **明确不做**：13 条手写实现的迁移（它们的宽度词表达**结构字节数**，
-  `sgdt tword [bx]`/`invlpg byte [bx]` 合法，数据表表达不了）；
-  `arpl dword [bx], cx` 的报错位置（落在操作数 2，不影响正确性）。
-- **流程改进**：`design-insn-tables.md` §5 的遗留说明与 `insns.dat` 该节
-  头注释都写明——统计指令缺口要**同时**查数据表与 `lang_asm.c` 的手写
-  分派表，且两处不得重复登记（表查在前，重复即遮蔽）。
+  - `lar`/`lsl`（`GPR.0F:02/03/r`）宽度由目的寄存器定，源恒 r/m16。源的三种候选实测比较后新增类型词 **`rm16s`**（`K_VPATH` + `F_NOSHARE`）：`gprmW` 会让源与目的争同一个共享宽度，把 SDM 的正规写法 `lar eax, word [eax]` 判成冲突、又放过错误的 `dword` 源；`rm16` 属 `K_GPATH`，`F_FIXED_SRC` 会强制内存写宽度前缀。
+  - `arpl`（`GPR.N64.N66.NONE:63/s` + `gprmW,gpr16`）：恒 16 位、恒不发 `66`；`63` 在长模式是 `MOVSXD`，故 `N64`。目的只能写 `gprmW`——`/s` 要求第一操作数能落内存。
+  - 顺带修 **BUG-022**：`invlpg` 属 80386，但 `enc_desc_mem()` 只判了 `CPU_FEAT_I286`，`cpu 286` 下会静默编出 `0F 01 3F`；函数增加 `feat` 参数，`invlpg` 传 `CPU_FEAT_I386`，仍先判 `I286` 以保留 8086 的「0F 前缀不存在」文案。
+- **结果**：`insns.dat` 2704 → **2729** 行、形式 2263 → **2266**、助记符 1058 → **1061**、类型词 80 → **81**；`test_lang_asm` 7886 → **7940**；三模式 66 例与 NASM 3.02 逐字节比对，只剩两处刻意偏离（`lar rax, …` 的 `REX.W`、源写 `ebx`/`dword` 报错，ADR-0026 D5）；`nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；Debug/Release ctest 各 **232/232**；四道文档门禁全绿。
+- **明确不做**：13 条手写实现的迁移（它们的宽度词表达**结构字节数**，`sgdt tword [bx]`/`invlpg byte [bx]` 合法，数据表表达不了）；`arpl dword [bx], cx` 的报错位置（落在操作数 2，不影响正确性）。
+- **流程改进**：`design-insn-tables.md` §5 的遗留说明与 `insns.dat` 该节头注释都写明——统计指令缺口要**同时**查数据表与 `lang_asm.c` 的手写分派表，且两处不得重复登记（表查在前，重复即遮蔽）。
 
 ## 2026-11-18 任务组 TC-028：远指针的符号求值（ADR-0027）
 
-- **触发**：用户选「远指针的符号/重定位」——`development-status` 的缺口表里，
-  它是 TC-027 之后唯一登记的实质缺口。
+- **触发**：用户选「远指针的符号/重定位」——`development-status` 的缺口表里，它是 TC-027 之后唯一登记的实质缺口。
 - **范围按实测收窄**：这条缺口是两件事，其中一件是空集。
   - 「重定位」不存在：`--format=elf64` 只接受 `bits 64`（`bits 16 requires
     flat binary output`），长模式没有 `ptr16:16`/`ptr16:32` 的立即远跳，
     没有承载字段。
-  - 「符号」是真实缺口：`-f bin` 下符号有确定值，却被语法层一律拒收
-    （`far pointer operands must be constants`）；而**内存形式**
-    （`jmp far [bx+sym]`）早已支持符号。
+  - 「符号」是真实缺口：`-f bin` 下符号有确定值，却被语法层一律拒收（`far pointer operands must be constants`）；而**内存形式**（`jmp far [bx+sym]`）早已支持符号。
 - **决策**：
-  - 偏移侧收符号，求值为**绝对地址**（`org` 参与、不做段基折算），
-    与 `moffs`/`[disp]` 同口径、与 NASM 3.02 逐字节一致；`target+4`
-    一类表达式照常求值。
+  - 偏移侧收符号，求值为**绝对地址**（`org` 参与、不做段基折算），与 `moffs`/`[disp]` 同口径、与 NASM 3.02 逐字节一致；`target+4` 一类表达式照常求值。
   - 段侧仍必须是常量，新文案 `far pointer segment must be a constant
     (0..0xFFFF); a label's value is an address, not a segment selector`；
     NASM 会拿标签的绝对地址当段基编出 `EA 10 00 05 7C`（刻意偏离）。
   - 不引入任何重定位类型；`bits 64` 的 `far pointer is not available in
     64-bit mode` 就是 elf64 场景的最终答复。
   - 值域检查留在发射期第二趟（语法层拿不到符号值，两处判会分裂口径）。
-- **为什么两趟安全**：段恒 2 字节、偏移 2/4 字节，宽度只随模式、与值无关，
-  无松弛问题。
-- **结果**：`test_lang_asm` 7940 → **7954**；`nasm_diff_8086` 306 例与
-  `iced_check_8086` 276 例零 mismatch；Debug/Release ctest 各 **232/232**；
-  四道文档门禁全绿；数据表零改动（2266 形式 / 1061 助记符不变）。
-- **明确不做**：ELF32 / 16 位目标文件的重定位（届时才需定义段字段与
-  偏移字段的类型）、段基折算（用户自己写减法）、远指针的 `extern`
-  （`-f bin` 无链接概念）。
+- **为什么两趟安全**：段恒 2 字节、偏移 2/4 字节，宽度只随模式、与值无关，无松弛问题。
+- **结果**：`test_lang_asm` 7940 → **7954**；`nasm_diff_8086` 306 例与 `iced_check_8086` 276 例零 mismatch；Debug/Release ctest 各 **232/232**；四道文档门禁全绿；数据表零改动（2266 形式 / 1061 助记符不变）。
+- **明确不做**：ELF32 / 16 位目标文件的重定位（届时才需定义段字段与偏移字段的类型）、段基折算（用户自己写减法）、远指针的 `extern`（`-f bin` 无链接概念）。
 
 ## 2026-11-18 任务组 TC-029：清单的符号表与交叉引用（ADR-0028）
 
 - **触发**：用户选「清单符号表与交叉引用」——H1 清单的唯一可选后续。
-- **决策**：`-l` 的产物在语句之后追加 `; symbols (<n>)` 与 `; xref (<m>)`
-  两节，**不加新开关**（一份清单只有一种布局）。
-  - 符号表按**定义顺序**（`Asm.sym_order`，与 elf64 符号表同序），
-    `value` 与语句行地址**同一算法同一宽度**；定义行从 `LangSymbol` 取
-    （`sym_order` 只记段与偏移）。
-  - 交叉引用只列被引用过的符号，行号升序去重、按首次引用行排序，
-    定义行不算引用；与符号表分两块（引用条数不定长，会破坏对齐）。
-  - 引用在**符号求值的唯一入口**（`asm_eval` 的 `LANG_EXPR_IDENT`）记录，
-    仅 `want_list` 时分配 → 不开 `-l` 零成本；去重后与趟序无关。
+- **决策**：`-l` 的产物在语句之后追加 `; symbols (<n>)` 与 `; xref (<m>)` 两节，**不加新开关**（一份清单只有一种布局）。
+  - 符号表按**定义顺序**（`Asm.sym_order`，与 elf64 符号表同序），`value` 与语句行地址**同一算法同一宽度**；定义行从 `LangSymbol` 取（`sym_order` 只记段与偏移）。
+  - 交叉引用只列被引用过的符号，行号升序去重、按首次引用行排序，定义行不算引用；与符号表分两块（引用条数不定长，会破坏对齐）。
+  - 引用在**符号求值的唯一入口**（`asm_eval` 的 `LANG_EXPR_IDENT`）记录，仅 `want_list` 时分配 → 不开 `-l` 零成本；去重后与趟序无关。
   - 空表只打一行计数、不打空表头。
-- **踩坑**：`Asm` 新增的 `xrefs/n_xrefs/cap_xrefs` 忘了在 `asm_init` 里
-  初始化，`-l` 直接段错误（`asm_init` 是逐字段赋值，不是 memset）。
-- **测试代价**：4 处 `list_nth_line(t, N) == NULL` 的「清单结束」哨兵要
-  改成分节断言；`golden_lang_listing` 的期望文件追加两节；新增 TC-029 段
-  （局部标签完整名、空表、xref 排序）。
-- **结果**：`test_lang_asm` 7954 → **7980**；Debug ctest 232/232；
-  `nasm_diff_8086`/`iced_check_8086` 零 mismatch（**产物字节零变化**，
-  两节只写清单文件）；FR 77 → **78**。
-- **明确不做**：统计信息（段字节数、指令条数）、交叉引用精确到列、
-  宏展开语句标注来源。
+- **踩坑**：`Asm` 新增的 `xrefs/n_xrefs/cap_xrefs` 忘了在 `asm_init` 里初始化，`-l` 直接段错误（`asm_init` 是逐字段赋值，不是 memset）。
+- **测试代价**：4 处 `list_nth_line(t, N) == NULL` 的「清单结束」哨兵要改成分节断言；`golden_lang_listing` 的期望文件追加两节；新增 TC-029 段（局部标签完整名、空表、xref 排序）。
+- **结果**：`test_lang_asm` 7954 → **7980**；Debug ctest 232/232；`nasm_diff_8086`/`iced_check_8086` 零 mismatch（**产物字节零变化**，两节只写清单文件）；FR 77 → **78**。
+- **明确不做**：统计信息（段字节数、指令条数）、交叉引用精确到列、宏展开语句标注来源。
 
 ## 2026-11-19 任务组 TC-030：性能基线脚本与寄存器查找二分（ADR-0029）
 
-- **触发**：用户选「F：性能（先建基线）」——P8 的最后一个可选项。
-  路线图 §10 明写「F2 未测量不优化」，所以本批第一件事是建立基线，
-  而不是改代码。
-- **基线工具**：新增 `tools/bench_assemble.py`：生成合成源（`bits 64` +
-  `org`）、两种负载画像（`int` 通用寄存器 / `vec` 向量寄存器）、预热
-  1 次后计时 7 次，报 min/med 与折算行速。**不入 CTest**：计时断言在
-  共享机器上必然抖动（NFR-07 就此成立）。
-- **测量（Release，200k 行）**：`int` 0.744s/0.752s、`vec` 0.888s/0.894s；
-  `int` 20k 为 0.086s/0.087s；Debug `int` 200k 2.547s/2.580s。
+- **触发**：用户选「F：性能（先建基线）」——P8 的最后一个可选项。路线图 §10 明写「F2 未测量不优化」，所以本批第一件事是建立基线，而不是改代码。
+- **基线工具**：新增 `tools/bench_assemble.py`：生成合成源（`bits 64` + `org`）、两种负载画像（`int` 通用寄存器 / `vec` 向量寄存器）、预热 1 次后计时 7 次，报 min/med 与折算行速。**不入 CTest**：计时断言在共享机器上必然抖动（NFR-07 就此成立）。
+- **测量（Release，200k 行）**：`int` 0.744s/0.752s、`vec` 0.888s/0.894s；`int` 20k 为 0.086s/0.087s；Debug `int` 200k 2.547s/2.580s。
 - **插桩（临时补丁，测完还原）**：
-  - `reg_lookup` 调用 **1,462,503** 次，累计扫 **134,250,612** 个表项，
-    平均 91.8 个/次——`REGS[]` 204 条按声明序排，向量寄存器落在表尾。
+  - `reg_lookup` 调用 **1,462,503** 次，累计扫 **134,250,612** 个表项，平均 91.8 个/次——`REGS[]` 204 条按声明序排，向量寄存器落在表尾。
   - 形式匹配每语句只检查 **4.67** 个 form（最热 `mov` 13 个）。
 - **决策**：
-  - F1 落地：排序放到**生成期**——`gen_cpu_tables.py` 增出
-    `REG_NAME_ORDER[]`（名字升序的下标，`uint16_t`），`reg_lookup` 在其
-    上二分；`REGS[]` 保持声明序（读者按 `regs.dat` 对照）。不做运行期
-    `qsort` 缓存：那要引隐式全局状态与一次性初始化分支。
-  - 比较器自写 `reg_name_cmp`（ASCII 折叠）：二分要求严格弱序，而
-    `strcasecmp` 的折叠跟随 locale，不能当排序依据。
+  - F1 落地：排序放到**生成期**——`gen_cpu_tables.py` 增出 `REG_NAME_ORDER[]`（名字升序的下标，`uint16_t`），`reg_lookup` 在其上二分；`REGS[]` 保持声明序（读者按 `regs.dat` 对照）。不做运行期 `qsort` 缓存：那要引隐式全局状态与一次性初始化分支。
+  - 比较器自写 `reg_name_cmp`（ASCII 折叠）：二分要求严格弱序，而 `strcasecmp` 的折叠跟随 locale，不能当排序依据。
   - F2 **不做**，并把「已测量、结论是不改」写进路线图，避免后人重测。
-- **结果**：Release 200k 行 `int` 0.752s → **0.574s**（−23.7%）、`vec`
-  0.894s → **0.595s**（−33.4%）、`int` 20k 0.087s → **0.067s**；
-  `reg_iters` 1.34 亿 → 975 万。产物**零字节变化**（`nasm_diff_8086`
-  306 例、`iced_check_8086` 276 例零 mismatch，`golden_*` 不变）；
-  `test_lang_asm` 7980 → **7987**（索引的排列/有序性不变式 + 寄存器名
-  大小写等价）；Debug/Release ctest 各 232/232；数据表零改动。
-- **明确不做**：完美哈希、词法/解析层与 `SBuf` 分配策略、多线程布局、
-  `lang_symtab_find` 的查找路径（未测量，不动）。
+- **结果**：Release 200k 行 `int` 0.752s → **0.574s**（−23.7%）、`vec` 0.894s → **0.595s**（−33.4%）、`int` 20k 0.087s → **0.067s**；`reg_iters` 1.34 亿 → 975 万。产物**零字节变化**（`nasm_diff_8086` 306 例、`iced_check_8086` 276 例零 mismatch，`golden_*` 不变）；`test_lang_asm` 7980 → **7987**（索引的排列/有序性不变式 + 寄存器名大小写等价）；Debug/Release ctest 各 232/232；数据表零改动。
+- **明确不做**：完美哈希、词法/解析层与 `SBuf` 分配策略、多线程布局、`lang_symtab_find` 的查找路径（未测量，不动）。
 
 ## 2026-11-19 任务组 TC-031：既有小问题清理（ADR-0030）
 
-- **触发**：用户选「零散小问题清理」——`development-status` 里长期挂着的
-  四条 + 清单格式。逐条实测（Release + NASM 3.02）后发现四条性质不同。
+- **触发**：用户选「零散小问题清理」——`development-status` 里长期挂着的四条 + 清单格式。逐条实测（Release + NASM 3.02）后发现四条性质不同。
 - **做（三条）**：
-  1. `xchg r64, rN` 短形式：`90+r` 原先只登记 16/32 位，64 位回落
-     `87 /r`（3 字节），NASM 用 `48 93`（2 字节）。补 `xchg gpr64,rax` /
-     `rax,gpr64` 两行 + 新类型词 `rax`（`K_FIXREG`，`reg_w = 8`），
-     直接走既有 `OPK_FIXREG` 通用分支，零新增匹配代码。
-  2. `les`/`lds` 的显式宽度词：`mfarld` 的 `mem_w` 由 2 改 **-3**，
-     语义「16 或 32，且必须等于目的寄存器宽度」；目的在前，匹配到源时
-     `*gw` 已就位，一致性在 `match_insn_op` 里判完，不碰发射端。
-     不用 `OPF_MEM_MODE`：宽度由目的寄存器定、与模式无关。
-  3. 清单 `seg:off`：`lst_stmt_src` 只在冒号**之前**是数值字面量时收紧
-     空格，标签的 `msg:` 仍留空格。
-- **不做（两条等价编码）**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，
-  同长同义）与 `rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与
-  `body_shift`，零语义收益）。理由写进 ADR-0030 D3/D4 与 `syntax` §9.7。
-- **踩坑**：第一版清单收紧把 `msg: db …` 也收成了 `msg:db`，撞上 TC-029
-  的清单断言——判据必须看冒号前后的记号类型，不能只看「上一个记号是
-  冒号」。
-- **结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；
-  `test_lang_asm` 7980 → **8008**；Debug/Release ctest 各 232/232；
-  五道文档门禁全绿（72 docs / 1127 id refs / 30 ADRs）。
+  1. `xchg r64, rN` 短形式：`90+r` 原先只登记 16/32 位，64 位回落 `87 /r`（3 字节），NASM 用 `48 93`（2 字节）。补 `xchg gpr64,rax` / `rax,gpr64` 两行 + 新类型词 `rax`（`K_FIXREG`，`reg_w = 8`），直接走既有 `OPK_FIXREG` 通用分支，零新增匹配代码。
+  2. `les`/`lds` 的显式宽度词：`mfarld` 的 `mem_w` 由 2 改 **-3**，语义「16 或 32，且必须等于目的寄存器宽度」；目的在前，匹配到源时 `*gw` 已就位，一致性在 `match_insn_op` 里判完，不碰发射端。不用 `OPF_MEM_MODE`：宽度由目的寄存器定、与模式无关。
+  3. 清单 `seg:off`：`lst_stmt_src` 只在冒号**之前**是数值字面量时收紧空格，标签的 `msg:` 仍留空格。
+- **不做（两条等价编码）**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，同长同义）与 `rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与 `body_shift`，零语义收益）。理由写进 ADR-0030 D3/D4 与 `syntax` §9.7。
+- **踩坑**：第一版清单收紧把 `msg: db …` 也收成了 `msg:db`，撞上 TC-029 的清单断言——判据必须看冒号前后的记号类型，不能只看「上一个记号是冒号」。
+- **结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；`test_lang_asm` 7980 → **8008**；Debug/Release ctest 各 232/232；五道文档门禁全绿（72 docs / 1127 id refs / 30 ADRs）。
 
 ## 2026-11-19 任务组 TC-032：与 NASM 对拍的正确性补口（ADR-0031）
 
-- **触发**：用户先要「全面对比 NASM 找可改进项」，产出分层清单后选定
-  「先做正确性修复」。清单来源是 60 组写法在 NASM 3.02 `-f bin` 下的
-  逐字节对拍，而不是照抄 NASM 特性表。
+- **触发**：用户先要「全面对比 NASM 找可改进项」，产出分层清单后选定「先做正确性修复」。清单来源是 60 组写法在 NASM 3.02 `-f bin` 下的逐字节对拍，而不是照抄 NASM 特性表。
 - **做（八项，按性质分三组）**：
 
   编码层（数据行 + 匹配判据）：
 
-  1. `mov rax, imm64`：`mov gpr64,imm` 原先只有 `C7/0+iz`，
-     `mov rax, 0x100000000` 报越界。补 `B8/o+io` 并排在 `C7/0+iz`
-     **之后**（生成器的「窄立即数在前」排序契约），10 字节。
-  2. 32→64 的**往返判据**：`mov rax, 0xFFFFFFFF` 原走 `C7/0+iz`，硬件
-     把 32 位立即数符号扩展成 `-1`，编出的值不是源值。判据
-     `(int64_t)(int32_t)v == v` 落在 `insn_imm_selectable()`（升级成
-     `OK/BLOCKED/RANGE` 三态）与 `emit_gpr_form` 两处同源判定。
-     顺带修 `imm8_ext_fits()` 的旧错：它把有效宽度夹到 `min(width,4)`，
-     于是 `and rax, 0xFFFFFFFF` 被当成合法 imm8，静默编成
-     `48 83 E0 FF`（值错）。改成按操作数真实宽度（≤8 字节）算掩码。
-  3. 累加器短形式的 64 位成员：`$arith rax,imm`、`test rax,imm`，
-     位置与 `eax` 行完全相同（`83` 之后、`81` 之前），
-     `add rax, 0x1234` 7 → 6 字节。宽度由固定寄存器操作数的 `reg_w`
-     提供，`REX.W` 由既有判定发。
-  4. 别名：`movsxd gpr64,rm32`、`pushfq`/`popfq`（`FIXED.m64`）、
-     `st0`–`st7`（落到 `x87_name_index()`，与 `st`/`st(N)` 同路）。
+  1. `mov rax, imm64`：`mov gpr64,imm` 原先只有 `C7/0+iz`，`mov rax, 0x100000000` 报越界。补 `B8/o+io` 并排在 `C7/0+iz` **之后**（生成器的「窄立即数在前」排序契约），10 字节。
+  2. 32→64 的**往返判据**：`mov rax, 0xFFFFFFFF` 原走 `C7/0+iz`，硬件把 32 位立即数符号扩展成 `-1`，编出的值不是源值。判据 `(int64_t)(int32_t)v == v` 落在 `insn_imm_selectable()`（升级成 `OK/BLOCKED/RANGE` 三态）与 `emit_gpr_form` 两处同源判定。顺带修 `imm8_ext_fits()` 的旧错：它把有效宽度夹到 `min(width,4)`，于是 `and rax, 0xFFFFFFFF` 被当成合法 imm8，静默编成 `48 83 E0 FF`（值错）。改成按操作数真实宽度（≤8 字节）算掩码。
+  3. 累加器短形式的 64 位成员：`$arith rax,imm`、`test rax,imm`，位置与 `eax` 行完全相同（`83` 之后、`81` 之前），`add rax, 0x1234` 7 → 6 字节。宽度由固定寄存器操作数的 `reg_w` 提供，`REX.W` 由既有判定发。
+  4. 别名：`movsxd gpr64,rm32`、`pushfq`/`popfq`（`FIXED.m64`）、`st0`–`st7`（落到 `x87_name_index()`，与 `st`/`st(N)` 同路）。
 
   解析与发射层：
 
-  5. 长模式段超越：原先六种段超越一律拒绝，改为 `fs:`/`gs:` 放行、
-     `cs:`/`ds:`/`es:`/`ss:` 报「has no effect in 64-bit mode」。
-  6. 多字节字符常量：`'abcd'` 按小端打包成整数（≤8 字节），
-     `db 'hello'`/`dw 'abc'`/`dd 'abcd'` 按元素宽度零填充。
+  5. 长模式段超越：原先六种段超越一律拒绝，改为 `fs:`/`gs:` 放行、`cs:`/`ds:`/`es:`/`ss:` 报「has no effect in 64-bit mode」。
+  6. 多字节字符常量：`'abcd'` 按小端打包成整数（≤8 字节），`db 'hello'`/`dw 'abc'`/`dd 'abcd'` 按元素宽度零填充。
 
   对象与预处理层：
 
-  7. ELF64 节对齐：`sec_default_attrs` 给默认值（`.text` 16、
-     `.data`/`.rodata`/`.bss` 8），节内容按自然对齐抬高 `max_align`，
-     `sh_addralign = max(attr_align, max_align)`。
-  8. `%assign` 重定义不再告警（`ms_put` 成功且原值是数值也放过），
-     `%rep` 里的 `%assign i i+1` 计数器原先每轮报一次。
+  7. ELF64 节对齐：`sec_default_attrs` 给默认值（`.text` 16、`.data`/`.rodata`/`.bss` 8），节内容按自然对齐抬高 `max_align`，`sh_addralign = max(attr_align, max_align)`。
+  8. `%assign` 重定义不再告警（`ms_put` 成功且原值是数值也放过），`%rep` 里的 `%assign i i+1` 计数器原先每轮报一次。
 
 - **踩坑**：
-  1. 「装得下」与「值正确」是两件事。第 2 项的第一版只改了
-     `insn_imm_selectable` 的三态返回，`and rax, 0xFFFFFFFF` 仍然通过——
-     因为 `imm8_ext_fits()` 自己就把宽度夹到了 4 字节，判据在更上游
-     就已经错。教训：值域判定有多层时，要沿调用链一层层问「这一层
-     用的宽度是操作数宽度还是立即数宽度」。
-  2. `dw "ab"` 的期望写错成 4 字节。按元素宽度填充是按**元素**算，
-     `dw "ab"` 恰好一个元素（2 字节），`dw "abc"` 才是 `61 62 63 00`。
-     测试期望写错时，先拿 NASM 定字节，别从自己的实现反推语义。
-  3. `st0:` 作为标签名原本合法，`st0`–`st7` 收进寄存器名后落入 ADR-0015
-     的拒绝集——是预期行为，正例改用 `st8:`（近似名）。
-- **结果**：形式 2268 → **2281**（`$arith` 组 8 行展开）、助记符 1061 →
-  **1064**、类型词 82 不变、`insns.dat` 2733 → 2755 行；
-  `test_lang_asm` 8008 → **8062**；`test_lang_obj` 新增 obj6/obj7
-  （节对齐）、`test_directives` 的 `%assign` 改用 `run_ok`；
-  `golden_lang_elf64_basic` 重生成；60 组对拍出一例刻意的长度变化
-  （`mov rax, 0x8000_0000..0xFFFF_FFFF` 5 → 10 字节，值正确优先）；
-  Debug/Release ctest 各 232/232；五道文档门禁全绿
-  （73 docs / 1159 id refs / 31 ADRs）。
-- **明确不做**：64 位立即数的零扩展择优（`B8 id` 5 字节）、`B8 io`
-  在 bits 16/32 的门控——都属编码骨架层，理由见 ADR-0031 D2「后果」。
+  1. 「装得下」与「值正确」是两件事。第 2 项的第一版只改了 `insn_imm_selectable` 的三态返回，`and rax, 0xFFFFFFFF` 仍然通过——因为 `imm8_ext_fits()` 自己就把宽度夹到了 4 字节，判据在更上游就已经错。教训：值域判定有多层时，要沿调用链一层层问「这一层用的宽度是操作数宽度还是立即数宽度」。
+  2. `dw "ab"` 的期望写错成 4 字节。按元素宽度填充是按**元素**算，`dw "ab"` 恰好一个元素（2 字节），`dw "abc"` 才是 `61 62 63 00`。测试期望写错时，先拿 NASM 定字节，别从自己的实现反推语义。
+  3. `st0:` 作为标签名原本合法，`st0`–`st7` 收进寄存器名后落入 ADR-0015 的拒绝集——是预期行为，正例改用 `st8:`（近似名）。
+- **结果**：形式 2268 → **2281**（`$arith` 组 8 行展开）、助记符 1061 → **1064**、类型词 82 不变、`insns.dat` 2733 → 2755 行；`test_lang_asm` 8008 → **8062**；`test_lang_obj` 新增 obj6/obj7（节对齐）、`test_directives` 的 `%assign` 改用 `run_ok`；`golden_lang_elf64_basic` 重生成；60 组对拍出一例刻意的长度变化（`mov rax, 0x8000_0000..0xFFFF_FFFF` 5 → 10 字节，值正确优先）；Debug/Release ctest 各 232/232；五道文档门禁全绿（73 docs / 1159 id refs / 31 ADRs）。
+- **明确不做**：64 位立即数的零扩展择优（`B8 id` 5 字节）、`B8 io` 在 bits 16/32 的门控——都属编码骨架层，理由见 ADR-0031 D2「后果」。
 
 ## 2026-11-19 任务组 TC-033：编码长度择优（ADR-0032）
 
-- **触发**：用户在做完正确性补口后选「做第二档：长度择优」。这一档在
-  分析稿里的原始清单有五条，其中两条（accumulator 短形式的 `rax` 成员、
-  `test rax, imm32`）已由 TC-032 D3 收掉，剩下 `mov r64, imm32` 与
-  `[reg*s]` 两条。
+- **触发**：用户在做完正确性补口后选「做第二档：长度择优」。这一档在分析稿里的原始清单有五条，其中两条（accumulator 短形式的 `rax` 成员、`test rax, imm32`）已由 TC-032 D3 收掉，剩下 `mov r64, imm32` 与 `[reg*s]` 两条。
 - **做**：
-  1. `mov reg64, imm` 的零扩展短形式。`B8+r id` 在长模式写的是 32 位目的
-     寄存器，硬件零扩展进 r64——所以 `0..0xFFFFFFFF` 的常量走这条只有
-     5 字节（r8–r15 要多一个 `REX.B`，6 字节）且值完全正确。落地方式是
-     新增立即数码 **`idz`**：字段 4 字节、不做符号扩展、不发 `REX.W`。
-     一个码同时固定这三件事，比在 `GPR.` 旗标组里加 `Z32` 更省：`/f`
-     与 `/o` 两条路径都只按 `width` 判 REX.W，多一个否定项即可。
-     行序排在 `C7/0+iz` 之前，于是负数由它让位、`0x100000000` 落到
-     `B8/io`；符号立即数在匹配阶段 `BLOCKED`，`mov r64, sym` 仍旧走
-     `C7/iz` 的 movabs 特殊路径（10 字节 + `R_X86_64_64`）。
-  2. 无基址 `[reg*s]`（s ∈ {2,3,5,9}）改写成 `[reg + reg*(s-1)]`：
-     base 与 index 同寄存器、比例降到 1/2/4/8，省掉「无基址 + disp32」的
-     4 字节。改在解析期的地址项处理，紧挨既有的 `[reg*1] ≡ [reg]`，
-     `mem_analyze` 一行未动——base 一旦就位，地址尺寸/REX/disp 判定全部
-     沿用既有路径。三条边界：`rsp`/`esp` 不能作变址的判据在改写**之前**
-     生效（`[rsp*2]` 与 NASM 一样报错）；`r12` 合法（REX.X 补齐第 4 位，
-     `[r12*2]` → `4B 8B 04 24`）；有基址时 3/5/9 表达不了，报错。
+  1. `mov reg64, imm` 的零扩展短形式。`B8+r id` 在长模式写的是 32 位目的寄存器，硬件零扩展进 r64——所以 `0..0xFFFFFFFF` 的常量走这条只有 5 字节（r8–r15 要多一个 `REX.B`，6 字节）且值完全正确。落地方式是新增立即数码 **`idz`**：字段 4 字节、不做符号扩展、不发 `REX.W`。一个码同时固定这三件事，比在 `GPR.` 旗标组里加 `Z32` 更省：`/f` 与 `/o` 两条路径都只按 `width` 判 REX.W，多一个否定项即可。行序排在 `C7/0+iz` 之前，于是负数由它让位、`0x100000000` 落到 `B8/io`；符号立即数在匹配阶段 `BLOCKED`，`mov r64, sym` 仍旧走 `C7/iz` 的 movabs 特殊路径（10 字节 + `R_X86_64_64`）。
+  2. 无基址 `[reg*s]`（s ∈ {2,3,5,9}）改写成 `[reg + reg*(s-1)]`：base 与 index 同寄存器、比例降到 1/2/4/8，省掉「无基址 + disp32」的 4 字节。改在解析期的地址项处理，紧挨既有的 `[reg*1] ≡ [reg]`，`mem_analyze` 一行未动——base 一旦就位，地址尺寸/REX/disp 判定全部沿用既有路径。三条边界：`rsp`/`esp` 不能作变址的判据在改写**之前**生效（`[rsp*2]` 与 NASM 一样报错）；`r12` 合法（REX.X 补齐第 4 位，`[r12*2]` → `4B 8B 04 24`）；有基址时 3/5/9 表达不了，报错。
 - **踩坑**：
-  1. 第一版把 `B8/o+idz` 写在 `C7/0+iz` **之后**，生成器直接拒：
-     「同签名形式里窄的必须在前面」。`idz` 与 `id` 字段同宽但优先级更高，
-     所以 `IMM_RANK` 必须显式给秩（插在 `id` 与 `is` 之间），不能再
-     沿用「秩 = IMM_CODES 的值」的推导写法。
-  2. `ENC_GPR_RE` 的立即数后缀白名单漏加 `idz`，报
-     `unsupported encoding spec`——两处白名单（`IMM_CODES` 与正则）必须
-     同时改，这是这张表的既有设计。
-  3. 改 `insns.dat` 时一次编辑把 `# imm64` 注释行写成了两遍、行序也错，
-     靠 `sed` 打印整段才发现。教训：数据文件的注释块也是数据，改完要
-     整段回读，不能只看 grep 命中的那一行。
-- **结果**：形式 2281 → **2282**、助记符 1064 与类型词 82 不变、
-  `insns.dat` 2755 → 2763 行；`test_lang_asm` 8062 → **8094**；
-  `golden_lang_cli_default_asm` 重生成（`mov rax, 1` 由 7 字节变 5）；
-  20 例 `mov`/寻址写法与 NASM 3.02 逐字节一致；Debug/Release ctest 各
-  232/232；五道文档门禁全绿。
-- **不做**：分析稿 §3.1 的「收集前 K 个匹配形式、各编码取最短」通用层。
-  它要把发射从「首匹配即 `return emit_*_form()`」改成试编多个形式，而
-  `emit_*_form` 内部会发诊断（`check_value`、符号引用拒绝、前缀门控），
-  一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写
-  编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经
-  拿到。
+  1. 第一版把 `B8/o+idz` 写在 `C7/0+iz` **之后**，生成器直接拒：「同签名形式里窄的必须在前面」。`idz` 与 `id` 字段同宽但优先级更高，所以 `IMM_RANK` 必须显式给秩（插在 `id` 与 `is` 之间），不能再沿用「秩 = IMM_CODES 的值」的推导写法。
+  2. `ENC_GPR_RE` 的立即数后缀白名单漏加 `idz`，报 `unsupported encoding spec`——两处白名单（`IMM_CODES` 与正则）必须同时改，这是这张表的既有设计。
+  3. 改 `insns.dat` 时一次编辑把 `# imm64` 注释行写成了两遍、行序也错，靠 `sed` 打印整段才发现。教训：数据文件的注释块也是数据，改完要整段回读，不能只看 grep 命中的那一行。
+- **结果**：形式 2281 → **2282**、助记符 1064 与类型词 82 不变、`insns.dat` 2755 → 2763 行；`test_lang_asm` 8062 → **8094**；`golden_lang_cli_default_asm` 重生成（`mov rax, 1` 由 7 字节变 5）；20 例 `mov`/寻址写法与 NASM 3.02 逐字节一致；Debug/Release ctest 各 232/232；五道文档门禁全绿。
+- **不做**：分析稿 §3.1 的「收集前 K 个匹配形式、各编码取最短」通用层。它要把发射从「首匹配即 `return emit_*_form()`」改成试编多个形式，而 `emit_*_form` 内部会发诊断（`check_value`、符号引用拒绝、前缀门控），一旦试编就必须区分「试编失败」与「真的写错」——正是 E 批拒绝迁移手写编码器的同一个风险。本批两条缺口各用十行内的显式写法解决，收益已经拿到。
 
 ## 2026-11-19 任务组 TC-050：PREFETCHW / PREFETCHWT1 拆出独立特征位（ADR-0044）
 
-**修改内容**：`0F 0D /1`（`prefetchw`）与 `/2`（`prefetchwt1`）不再借用
-`sse` 的门控，各挂独立键；新增 `knl`（Xeon Phi x200）型号行承载后者。
+**修改内容**：`0F 0D /1`（`prefetchw`）与 `/2`（`prefetchwt1`）不再借用 `sse` 的门控，各挂独立键；新增 `knl`（Xeon Phi x200）型号行承载后者。
 
-**为什么必须拆**：这一族三条指令的来源互不相同——`/0` 是 AMD 随 3DNow!
-引入的（`amd3dnow`，TC-049 已按 AMD 来源门控），`/1` 的能力位是
-`CPUID.80000001H:ECX[8]`（AMD K6-2 起、Intel Broadwell 起），`/2` 是
-`CPUID.(EAX=7,ECX=0):ECX[0]`（**只有 KNL**）。三条挂两个来源，必然导致
-「能力位不符也能编」：`cpu sse` 能编出 `prefetchw`，任何 SSE 型号能编出
-KNL 专有的 `prefetchwt1`，实机都是 `#UD`。这是 ADR-0041 之后确立的口径
-（能力不符必须报错），不能只靠文档注明。
+**为什么必须拆**：这一族三条指令的来源互不相同——`/0` 是 AMD 随 3DNow! 引入的（`amd3dnow`，TC-049 已按 AMD 来源门控），`/1` 的能力位是 `CPUID.80000001H:ECX[8]`（AMD K6-2 起、Intel Broadwell 起），`/2` 是 `CPUID.(EAX=7,ECX=0):ECX[0]`（**只有 KNL**）。三条挂两个来源，必然导致「能力位不符也能编」：`cpu sse` 能编出 `prefetchw`，任何 SSE 型号能编出 KNL 专有的 `prefetchwt1`，实机都是 `#UD`。这是 ADR-0041 之后确立的口径（能力不符必须报错），不能只靠文档注明。
 
 **实现要点**：
 
-- 两个新键都是 `ortho`：`prefetchw` 写 `parent -`（Intel 侧它在 avx2 之后、
-  AMD 侧在 mmx 之后，没有公共父链）、`prefetchwt1` 写 `parent avx512f`
-  （KNL 有 AVX-512F）；键只能**追加到 `[isa]` 段末**，位序即声明顺序。
-- 型号行按厂商文档补 `prefetchw`：AMD 14 个（`k6-2`…`zen4`）、Intel 12 个
-  （`broadwell` 起，`haswell` 及更早不补）。
+- 两个新键都是 `ortho`：`prefetchw` 写 `parent -`（Intel 侧它在 avx2 之后、AMD 侧在 mmx 之后，没有公共父链）、`prefetchwt1` 写 `parent avx512f`（KNL 有 AVX-512F）；键只能**追加到 `[isa]` 段末**，位序即声明顺序。
+- 型号行按厂商文档补 `prefetchw`：AMD 14 个（`k6-2`…`zen4`）、Intel 12 个（`broadwell` 起，`haswell` 及更早不补）。
 - `knl` 是本批唯一新增型号：`x86-64,x87,mmx,avx2,avx512f,avx512cd,
   avx512er,avx512pf,prefetchw,prefetchwt1`——没有 `avx512bw/dq/vl`，
-  这正是它在型号表里的辨识特征。不加这一行，`prefetchwt1` 会变成
-  「谁也编不出来」，比原来更糟。
+  这正是它在型号表里的辨识特征。不加这一行，`prefetchwt1` 会变成「谁也编不出来」，比原来更糟。
 
-**字节**：编码路径一行未改，NASM 3.02 基线仍是 `0f 0d 08` / `0f 0d 10`
-（SIB 形式 `0f 0d 4c 98 10`），Release 产物逐字节一致。
+**字节**：编码路径一行未改，NASM 3.02 基线仍是 `0f 0d 08` / `0f 0d 10`（SIB 形式 `0f 0d 4c 98 10`），Release 产物逐字节一致。
 
-**故意的收紧**（不是回归）：`cpu sse` / `cpu haswell` 现在报
-`instruction 'prefetchw' requires PREFETCHW, which is not enabled by
+**故意的收紧**（不是回归）：`cpu sse` / `cpu haswell` 现在报 `instruction 'prefetchw' requires PREFETCHW, which is not enabled by
 cpu 'sse'`；`cpu icelake` 报 `requires PREFETCHWT1`。
 
-**验证**：`test_lang_asm` 8435 → **8449** 项（4 正例 + 3 负例）；
-Debug/Release 全量 ctest 各 **239/239**；五道门禁全绿（isa 键 53 → 55、
-cpus 61 → 62、文档名字 159 → 163）。
+**验证**：`test_lang_asm` 8435 → **8449** 项（4 正例 + 3 负例）；Debug/Release 全量 ctest 各 **239/239**；五道门禁全绿（isa 键 53 → 55、cpus 61 → 62、文档名字 159 → 163）。
 
 ## 2026-11-19 任务组 TC-049：3DNow! 后缀编码种类与 26 个助记符
 
-**修改内容**：新增第十一种编码种类（`kind=10`）与规格 `3DNOW.<ss>/r`，
-登记 24 条 3DNow! 算术 + `femms` + `prefetch`。这是 TC-044 建立的
-「缺口助记符」清单的最后一块，做完清点归零。
+**修改内容**：新增第十一种编码种类（`kind=10`）与规格 `3DNOW.<ss>/r`，登记 24 条 3DNow! 算术 + `femms` + `prefetch`。这是 TC-044 建立的「缺口助记符」清单的最后一块，做完清点归零。
 
-**这一族的编码形状是全库独一份。** `0F 0F /r` 的两个字节**本身不是指令**：
-ModRM 的 reg/rm 是常规的「`mm` 目的 / `mm` 或 `m64` 源」，真正决定这条指令
-做什么的是 ModRM（含 SIB/disp）**之后**的那个 imm8——AMD 叫它 opcode
-suffix。实测：
+**这一族的编码形状是全库独一份。** `0F 0F /r` 的两个字节**本身不是指令**：ModRM 的 reg/rm 是常规的「`mm` 目的 / `mm` 或 `m64` 源」，真正决定这条指令做什么的是 ModRM（含 SIB/disp）**之后**的那个 imm8——AMD 叫它 opcode suffix。实测：
 
 | 源 | 字节 |
 | --- | --- |
@@ -3412,488 +1323,190 @@ suffix。实测：
 | `pfadd mm1, qword [rax+8]` | `0F 0F 48 08 9E` |
 | `pfadd mm1, qword [rax+128]` | `0F 0F 88 80 00 00 00 9E` |
 
-最后一行正是关键：后缀在 **disp 之后**。`pfnacc` 是 `8A`、`pfpnacc` 是
-`8E`——我第一版按「8A/8E 是同一对的相邻值」猜过 `pfnacc`=8E，被 NASM 的
-整段 `cmp` 当场打回。
+最后一行正是关键：后缀在 **disp 之后**。`pfnacc` 是 `8A`、`pfpnacc` 是 `8E`——我第一版按「8A/8E 是同一对的相邻值」猜过 `pfnacc`=8E，被 NASM 的整段 `cmp` 当场打回。
 
 **设计决定（ADR-0043）**：
 
-1. **后缀不走 `+ib`**。`+ib` 的整条链路（「末尾操作数必须是 imm8」的校验、
-   立即数种类与值域的匹配、`emit_trailing_imm8` 从操作数取值）都建立在
-   「它是个操作数」上。后缀不是操作数；若走 `+ib`，用户写错后缀会**静默
-   编出另一条指令**，而且要在三四处的校验里各开一个「3DNow! 例外」。
-   于是新增 `InsnForm.suffix` 字段，数据行写 `pfadd mm,mm/m64 3DNOW.9E/r`。
-2. **发射复用 `emit_legacy_modrm`**。它的职责就是「前缀 + `0F` + [38/3A] +
-   操作码 + ModRM + SIB + disp」，`map=1, opc=0x0F` 恰好产出 `0F 0F`；
-   3DNow! 与 SSE 的唯一差别是尾巴多一个固定字节，复制一套 ModRM 发射只会
-   让两边漂移。新增代码只有 6 行。
-3. **只允许 `/r`**：3DNow! 没有存储形式、没有 `/N` 组号、没有可组合前缀。
-   校验器强制操作数表恰为 `mm,mm/m64`，写错立即报错。
-4. **`femms` 与 `prefetch` 不进这个种类**。前者是 `0F 0E` 两字节（无 ModRM
-   无后缀），走既有 `FIXED`；后者是 AMD 的 `0F 0D /0`，与已有的 `prefetchw`
-   （`/1`）、`prefetchwt1`（`/2`）同组同映射，走既有 `SSE`。两者的门控都用
-   `amd3dnow`——`0F 0D /0` 是 AMD 随 3DNow! 引入的，Intel 至今没有这个编码。
-   这造成 `prefetch`（`amd3dnow`）与 `prefetchw`（`sse`）门控不对称，已记入
-   `development-status.md` 遗留表：后者真正的门控该是独立的特征位。
+1. **后缀不走 `+ib`**。`+ib` 的整条链路（「末尾操作数必须是 imm8」的校验、立即数种类与值域的匹配、`emit_trailing_imm8` 从操作数取值）都建立在「它是个操作数」上。后缀不是操作数；若走 `+ib`，用户写错后缀会**静默编出另一条指令**，而且要在三四处的校验里各开一个「3DNow! 例外」。于是新增 `InsnForm.suffix` 字段，数据行写 `pfadd mm,mm/m64 3DNOW.9E/r`。
+2. **发射复用 `emit_legacy_modrm`**。它的职责就是「前缀 + `0F` + [38/3A] + 操作码 + ModRM + SIB + disp」，`map=1, opc=0x0F` 恰好产出 `0F 0F`；3DNow! 与 SSE 的唯一差别是尾巴多一个固定字节，复制一套 ModRM 发射只会让两边漂移。新增代码只有 6 行。
+3. **只允许 `/r`**：3DNow! 没有存储形式、没有 `/N` 组号、没有可组合前缀。校验器强制操作数表恰为 `mm,mm/m64`，写错立即报错。
+4. **`femms` 与 `prefetch` 不进这个种类**。前者是 `0F 0E` 两字节（无 ModRM 无后缀），走既有 `FIXED`；后者是 AMD 的 `0F 0D /0`，与已有的 `prefetchw`（`/1`）、`prefetchwt1`（`/2`）同组同映射，走既有 `SSE`。两者的门控都用 `amd3dnow`——`0F 0D /0` 是 AMD 随 3DNow! 引入的，Intel 至今没有这个编码。这造成 `prefetch`（`amd3dnow`）与 `prefetchw`（`sse`）门控不对称，已记入 `development-status.md` 遗留表：后者真正的门控该是独立的特征位。
 
-**`pmulhrw` 是唯一没有 NASM 对拍的一条。** NASM 3.02 直接报
-`instruction expected, found 'pmulhrw mm1'`——3.x 把这个词条删了。判据与
-`sysretq` 那条一致：**助记符名以厂商手册为准**（3DNow! 不在 Intel SDM 里，
-权威是 AMD APM Vol 3，`PMULHRW` 在 `0F 0F /r B7` 上确实存在），NASM 只是
-逐字节对拍的基线，它删掉某个词条不构成「这条指令不存在」的证据。字节由
-iced-x86 回读确认（`0F 0F CA B7` → `pmulhrw mm1, mm2`）。
+**`pmulhrw` 是唯一没有 NASM 对拍的一条。** NASM 3.02 直接报 `instruction expected, found 'pmulhrw mm1'`——3.x 把这个词条删了。判据与 `sysretq` 那条一致：**助记符名以厂商手册为准**（3DNow! 不在 Intel SDM 里，权威是 AMD APM Vol 3，`PMULHRW` 在 `0F 0F /r B7` 上确实存在），NASM 只是逐字节对拍的基线，它删掉某个词条不构成「这条指令不存在」的证据。字节由 iced-x86 回读确认（`0F 0F CA B7` → `pmulhrw mm1, mm2`）。
 
 **执行命令与结果**：
-- 整段 `cmp` 与 NASM 3.02 逐字节一致：24 条寄存器形式 94 字节；内存形式
-  与 SIB/disp 63 字节（含 `[rax+128]` 的 disp32、`[r8]` 的 REX.B、
-  `[rax+rbx*4+16]` 的 SIB）；`bits 32` 22 字节；`bits 16` 16 字节。
-- iced 回读全部四段 46 条：解回同名（别名两处：`0F 0D /0` 被 iced 显示为
-  `prefetch_exclusive`，`pmulhrw` 正常）。
-- 覆盖探针 `coverage_probe.py`：196 例 `tatum_err` **51 → 2**、`same`
-  140 → **189**；剩余两条是刻意不登记的 `sysretq` 与刻意拒收的
-  `vgetexpss` 三操作数写法。TC-044 建立的缺口清点**结案**。
+- 整段 `cmp` 与 NASM 3.02 逐字节一致：24 条寄存器形式 94 字节；内存形式与 SIB/disp 63 字节（含 `[rax+128]` 的 disp32、`[r8]` 的 REX.B、`[rax+rbx*4+16]` 的 SIB）；`bits 32` 22 字节；`bits 16` 16 字节。
+- iced 回读全部四段 46 条：解回同名（别名两处：`0F 0D /0` 被 iced 显示为 `prefetch_exclusive`，`pmulhrw` 正常）。
+- 覆盖探针 `coverage_probe.py`：196 例 `tatum_err` **51 → 2**、`same` 140 → **189**；剩余两条是刻意不登记的 `sysretq` 与刻意拒收的 `vgetexpss` 三操作数写法。TC-044 建立的缺口清点**结案**。
 - Debug ctest **239/239**；五道门禁全绿。
-- 助记符 1172 → **1198**、形式 2423 → **2449**、`test_lang_asm` 8361 →
-  **8435**（68 条正例 + 6 条负例）。
+- 助记符 1172 → **1198**、形式 2423 → **2449**、`test_lang_asm` 8361 → **8435**（68 条正例 + 6 条负例）。
 
-**生成物 diff 的规模提醒**：`InsnForm` 加了 `suffix` 字段，designated
-initializer 让既有行**只多一个 `.suffix = 0x00`**，但 diff 覆盖全部 2449 行
-文本。审阅时看的是「既有行只多了这一项」而不是逐行读——这一点写进
-ADR-0043 §4 的负面后果里。
+**生成物 diff 的规模提醒**：`InsnForm` 加了 `suffix` 字段，designated initializer 让既有行**只多一个 `.suffix = 0x00`**，但 diff 覆盖全部 2449 行文本。审阅时看的是「既有行只多了这一项」而不是逐行读——这一点写进 ADR-0043 §4 的负面后果里。
 
-**遗留问题**：`prefetchw`/`prefetchwt1` 的门控过宽（挂 `sse`，实际是
-CPUID.80000001H:ECX 的独立位）；GFNI 一族（`vgf2p8affineqb` 等）未登记，
-不在本清单内。两条都已进 `development-status.md` 遗留表。
+**遗留问题**：`prefetchw`/`prefetchwt1` 的门控过宽（挂 `sse`，实际是 CPUID.80000001H:ECX 的独立位）；GFNI 一族（`vgf2p8affineqb` 等）未登记，不在本清单内。两条都已进 `development-status.md` 遗留表。
 
 ## 2026-11-19 任务组 TC-048：AVX-512 补口 24 条
 
-**修改内容**：24 个助记符——`vpbroadcastb`/`vpbroadcastw`、`vpcompressd`/
-`vpcompressq`/`vpexpandd`/`vpexpandq`、`vp2intersectd`/`vp2intersectq`、
-`vpmadd52luq`/`vpmadd52huq`、`vpmultishiftqb`、`vdbpsadbw`、`vscalefss`/
-`vscalefsd`、`vgetexpss`/`vgetexpsd`、`vreduceps`/`vreducepd`/`vreducess`/
-`vreducesd`、`vrndscaleps`/`vrndscalepd`/`vrndscaless`/`vrndscalesd`。
-37 个形式（`vpbroadcastd`/`vpbroadcastq` 另外顺带补了 AVX2 的 VEX 行）。
-仍是纯数据行 + `[isa]` 追加，另加一处匹配阶段的模式门控。
+**修改内容**：24 个助记符——`vpbroadcastb`/`vpbroadcastw`、`vpcompressd`/ `vpcompressq`/`vpexpandd`/`vpexpandq`、`vp2intersectd`/`vp2intersectq`、`vpmadd52luq`/`vpmadd52huq`、`vpmultishiftqb`、`vdbpsadbw`、`vscalefss`/ `vscalefsd`、`vgetexpss`/`vgetexpsd`、`vreduceps`/`vreducepd`/`vreducess`/ `vreducesd`、`vrndscaleps`/`vrndscalepd`/`vrndscaless`/`vrndscalesd`。37 个形式（`vpbroadcastd`/`vpbroadcastq` 另外顺带补了 AVX2 的 VEX 行）。仍是纯数据行 + `[isa]` 追加，另加一处匹配阶段的模式门控。
 
 **三条踩出来的结论**：
 
-1. **表序即优先级：广播族必须先 VEX 后 EVEX**。xmm/ymm 目的在 AVX2 就有
-   5 字节的 VEX 编码（`C4 E2 79 78 C1`），而 EVEX 是 6 字节。只写 EVEX
-   行时 tatum 一律走 EVEX，比 NASM 长 1 字节——`vpbroadcastb/w` 新加时
-   立刻被探针抓到（`diff` 2 条）。`vpbroadcastd/q` 原本只有 EVEX 行，
-   同病但一直没被测到（候选表里没列它们的 xmm 形式），这次顺带补齐。
-   `vx`（xmm/ymm）与 `vzx`（xmm/ymm/zmm）两个类型词的先后就是这件事的
-   全部机制，不需要「多匹配取最短」层（ADR-0042 D3 仍然不做）。
-2. **`vpcompress*` 的目的在 ModRM.rm，`vpexpand*` 在 reg**。我按「目的在
-   reg」写，`vpcompressd zmm0, zmm1` 编出 `8B C1`；NASM 是 `8B C8`。判责
-   用 iced：`62 F2 7D 48 8B C8` → `vpcompressd zmm0,zmm1`，确认目的在 rm。
-   于是两条都用 `/s`（与 `vpmovdb` 的窄化存储同形——`MEM_TYPES` 里那句
-   「compress 的目的操作数编码在 ModRM.rm」早就写好了，是我没读）。
-3. **标量组的 vvvv 角色不统一**：`vscalefss/sd` 是三操作数 NDS
-   （vvvv=op1，NASM 与 SDM 一致）；`vgetexpss/sd`、`vreducess/sd`、
-   `vrndscaless/sd` 是**两操作数**、vvvv 保留为 1111。NASM 3.02 对
-   `vgetexpss` 只认三操作数写法（`62 F2 75 …`，vvvv=op1），与 SDM
-   冲突；本实现按 SDM 走两操作数（`62 F2 7D …`），这两条因此**不与 NASM
-   对拍**，改由 iced 回读确认，并记进 `comparison/nasm-gap-analysis` §7。
-   同组的 `vreduce*`/`vrndscale*` NASM 收两操作数写法，可以正常对拍。
+1. **表序即优先级：广播族必须先 VEX 后 EVEX**。xmm/ymm 目的在 AVX2 就有 5 字节的 VEX 编码（`C4 E2 79 78 C1`），而 EVEX 是 6 字节。只写 EVEX 行时 tatum 一律走 EVEX，比 NASM 长 1 字节——`vpbroadcastb/w` 新加时立刻被探针抓到（`diff` 2 条）。`vpbroadcastd/q` 原本只有 EVEX 行，同病但一直没被测到（候选表里没列它们的 xmm 形式），这次顺带补齐。`vx`（xmm/ymm）与 `vzx`（xmm/ymm/zmm）两个类型词的先后就是这件事的全部机制，不需要「多匹配取最短」层（ADR-0042 D3 仍然不做）。
+2. **`vpcompress*` 的目的在 ModRM.rm，`vpexpand*` 在 reg**。我按「目的在 reg」写，`vpcompressd zmm0, zmm1` 编出 `8B C1`；NASM 是 `8B C8`。判责用 iced：`62 F2 7D 48 8B C8` → `vpcompressd zmm0,zmm1`，确认目的在 rm。于是两条都用 `/s`（与 `vpmovdb` 的窄化存储同形——`MEM_TYPES` 里那句「compress 的目的操作数编码在 ModRM.rm」早就写好了，是我没读）。
+3. **标量组的 vvvv 角色不统一**：`vscalefss/sd` 是三操作数 NDS（vvvv=op1，NASM 与 SDM 一致）；`vgetexpss/sd`、`vreducess/sd`、`vrndscaless/sd` 是**两操作数**、vvvv 保留为 1111。NASM 3.02 对 `vgetexpss` 只认三操作数写法（`62 F2 75 …`，vvvv=op1），与 SDM 冲突；本实现按 SDM 走两操作数（`62 F2 7D …`），这两条因此**不与 NASM 对拍**，改由 iced 回读确认，并记进 `comparison/nasm-gap-analysis` §7。同组的 `vreduce*`/`vrndscale*` NASM 收两操作数写法，可以正常对拍。
 
-**推错的编码**：`vreduceps/pd`、`vreducess/sd` 我按 0F38 写（`56`/`57`），
-NASM 是 **0F3A**——带 imm8 的打包/标量形式在这两组里都在 0F3A。整段
-`cmp` 在第 148 字节报差才发现（P0 的 `F2` vs `F3`）。教训与 TC-046 的
-`xsaveopt` 同一条：**同一 `/N` 位置的不同助记符前缀/映射可以完全不同，
-不能按同族推**。
+**推错的编码**：`vreduceps/pd`、`vreducess/sd` 我按 0F38 写（`56`/`57`），NASM 是 **0F3A**——带 imm8 的打包/标量形式在这两组里都在 0F3A。整段 `cmp` 在第 148 字节报差才发现（P0 的 `F2` vs `F3`）。教训与 TC-046 的 `xsaveopt` 同一条：**同一 `/N` 位置的不同助记符前缀/映射可以完全不同，不能按同族推**。
 
-**顺带修掉一个更早的静默错码**：EVEX 形式此前完全不看模式，`bits 32` 下
-`vaesenc zmm1, zmm2, zmm3` 会编出 `62 F2 6D 48 DC CB`——而 0x62 在 32 位
-模式是 BOUND 的操作码，实机必然 #UD。现在 EVEX（kind 6）并入匹配阶段的
-模式门控，报 `instruction 'vpcompressd' is not available in 32-bit mode`；
-VEX 在 32 位模式合法，不受影响。这是 TC-047 那条「传统 SSE 的 `.W.`」的
-同类问题，两处都是「模式相关的编码位被静默丢弃/照发」。
+**顺带修掉一个更早的静默错码**：EVEX 形式此前完全不看模式，`bits 32` 下 `vaesenc zmm1, zmm2, zmm3` 会编出 `62 F2 6D 48 DC CB`——而 0x62 在 32 位模式是 BOUND 的操作码，实机必然 #UD。现在 EVEX（kind 6）并入匹配阶段的模式门控，报 `instruction 'vpcompressd' is not available in 32-bit mode`；VEX 在 32 位模式合法，不受影响。这是 TC-047 那条「传统 SSE 的 `.W.`」的同类问题，两处都是「模式相关的编码位被静默丢弃/照发」。
 
-**能力门控**：新增 `[isa]` 键 `avx512ifma`（parent `avx512f`）、
-`avx512vbmi`（parent `avx512bw`）、`avx512vp2intersect`（parent
-`avx512f`），三者都是 `ortho`、`min_bits 64`，**追加在末尾**保持位序；
-型号侧给 `icelake`/`tigerlake`/`sapphirerapids`/`zen4` 补这三个键。
+**能力门控**：新增 `[isa]` 键 `avx512ifma`（parent `avx512f`）、`avx512vbmi`（parent `avx512bw`）、`avx512vp2intersect`（parent `avx512f`），三者都是 `ortho`、`min_bits 64`，**追加在末尾**保持位序；型号侧给 `icelake`/`tigerlake`/`sapphirerapids`/`zen4` 补这三个键。
 
-**新增测试**：`test_lang_asm` 8301 → **8361**（25 条正例 + 5 条负例）。
-负例覆盖 `bits 32` 的 EVEX、三个新键各自的「型号缺该扩展」、以及
-`vgetexpss` 的三操作数写法（NASM 的写法，本实现按 SDM 拒收）。
+**新增测试**：`test_lang_asm` 8301 → **8361**（25 条正例 + 5 条负例）。负例覆盖 `bits 32` 的 EVEX、三个新键各自的「型号缺该扩展」、以及 `vgetexpss` 的三操作数写法（NASM 的写法，本实现按 SDM 拒收）。
 
 **执行命令与结果**：
-- 整段对拍（NASM 3.02，逐字节 `cmp`）：主段 35 条 221 字节、广播族 16 条
-  83 字节、`bits 32` 的 VEX 子集 4 条 21 字节，全部一致。
-- iced 回读 `vgetexpss`/`vgetexpsd` 的 SDM 形式 5 条：解回同名（iced 会把
-  vvvv 显示成操作数，即 `vgetexpss xmm0, xmm0, xmm1`——那是 vvvv=0 的
-  渲染，不是我们编码错了）。
-- 探针 `coverage_probe.py`：196 例 `tatum_err` **65 → 51**，剩余只有
-  3DNow! 25（`pfadd`…`pswapd`、`femms`）、`prefetch`、刻意不登记的
-  `sysretq`。
+- 整段对拍（NASM 3.02，逐字节 `cmp`）：主段 35 条 221 字节、广播族 16 条 83 字节、`bits 32` 的 VEX 子集 4 条 21 字节，全部一致。
+- iced 回读 `vgetexpss`/`vgetexpsd` 的 SDM 形式 5 条：解回同名（iced 会把 vvvv 显示成操作数，即 `vgetexpss xmm0, xmm0, xmm1`——那是 vvvv=0 的渲染，不是我们编码错了）。
+- 探针 `coverage_probe.py`：196 例 `tatum_err` **65 → 51**，剩余只有 3DNow! 25（`pfadd`…`pswapd`、`femms`）、`prefetch`、刻意不登记的 `sysretq`。
 - Debug ctest **239/239**；五道门禁全绿。
 - 助记符 1148 → **1172**、形式 2382 → **2423**、features 50 → **53**。
 
-**遗留问题**：3DNow! 的 `0F 0F /r` + 后缀 imm8 需要新增编码种类（L2，需
-ADR）；`prefetch`（AMD 的 `0F 0D /0`）可与 3DNow! 一起做。GFNI 的
-`vgf2p8affineqb` 一族仍未登记（不在本批范围）。
+**遗留问题**：3DNow! 的 `0F 0F /r` + 后缀 imm8 需要新增编码种类（L2，需 ADR）；`prefetch`（AMD 的 `0F 0D /0`）可与 3DNow! 一起做。GFNI 的 `vgf2p8affineqb` 一族仍未登记（不在本批范围）。
 
 ## 2026-11-19 任务组 TC-047：x87 环境/状态块 + FCMOVcc + FXSAVE/MXCSR
 
-**修改内容**：补 20 个助记符——`fcmovb`/`fcmove`/`fcmovbe`/`fcmovu` 与四个
-`n` 变体、`fldenv`/`fstenv`/`fnstenv`/`frstor`/`fsave`/`fnsave`、
-`fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`、`ldmxcsr`/`stmxcsr`。仍是第①层
-纯数据改动（`tools/insns.dat` + 重生成），外加一处生成器的校验放宽与一处
-匹配阶段的模式门控。
+**修改内容**：补 20 个助记符——`fcmovb`/`fcmove`/`fcmovbe`/`fcmovu` 与四个 `n` 变体、`fldenv`/`fstenv`/`fnstenv`/`frstor`/`fsave`/`fnsave`、`fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`、`ldmxcsr`/`stmxcsr`。仍是第①层纯数据改动（`tools/insns.dat` + 重生成），外加一处生成器的校验放宽与一处匹配阶段的模式门控。
 
 **两处新形状**：
 
-1. **`X87` 的 `/m` 允许不限宽的 `m`**。环境块 14/28 字节、状态块 94/108
-   字节，尺寸随**操作数尺寸**变化，写不进 `m16!` 一族的数值宽度，源码也
-   不写宽度前缀（NASM 同样）。`X87_MEM_TYPES` 因此加上 `"m"`，生成器的
-   报错文案同步改成 `m/m16!/m32!/m64!/m80!`；数值形式那几行仍写 `m16!`
-   一族，校验粒度没有被削弱（新形式只能是块形式——块形式的宽由模式定，
-   与 `xsave m` 同类）。
-2. **WAIT 形式用在环境块上**：`fstenv` = `9B D9 /6`、`fsave` = `9B DD /6`，
-   与 `fstsw` 同一机制（`X87.WAIT.<esc>:<base>/m`）；`fnstenv`/`fnsave`
-   是无等待形式，两条都要登记（NASM 四个名字都收）。
+1. **`X87` 的 `/m` 允许不限宽的 `m`**。环境块 14/28 字节、状态块 94/108 字节，尺寸随**操作数尺寸**变化，写不进 `m16!` 一族的数值宽度，源码也不写宽度前缀（NASM 同样）。`X87_MEM_TYPES` 因此加上 `"m"`，生成器的报错文案同步改成 `m/m16!/m32!/m64!/m80!`；数值形式那几行仍写 `m16!` 一族，校验粒度没有被削弱（新形式只能是块形式——块形式的宽由模式定，与 `xsave m` 同类）。
+2. **WAIT 形式用在环境块上**：`fstenv` = `9B D9 /6`、`fsave` = `9B DD /6`，与 `fstsw` 同一机制（`X87.WAIT.<esc>:<base>/m`）；`fnstenv`/`fnsave` 是无等待形式，两条都要登记（NASM 四个名字都收）。
 
-**`FCMOVcc` 的条件码在 ModRM 低 3 位**：`DA` 是正向组（`C0`=b、`C8`=e、
-`D0`=be、`D8`=u），`DB` 是取反组。所以数据行的**行序不能按助记符字典序
-排**——`fcmove`（`C8`）在 `fcmovbe`（`D0`）之前，按条件码顺序写才读得懂。
-首操作数恒为 `st(0)`，写成 `st1, st0` 报 `operand 1 of 'fcmovb' must be
+**`FCMOVcc` 的条件码在 ModRM 低 3 位**：`DA` 是正向组（`C0`=b、`C8`=e、`D0`=be、`D8`=u），`DB` 是取反组。所以数据行的**行序不能按助记符字典序排**——`fcmove`（`C8`）在 `fcmovbe`（`D0`）之前，按条件码顺序写才读得懂。首操作数恒为 `st(0)`，写成 `st1, st0` 报 `operand 1 of 'fcmovb' must be
 st(0)`（与 NASM 的 `invalid combination` 同类，只是文案更具体）。
 
-**顺带修掉一个静默错码**：传统 SSE 行的 `.W.` 就是 REX.W，而 16/32 位模式
-没有 REX，`build_rex` 会把这个位**静默丢掉**——`fxsave64 [eax]` 于是编出与
-`fxsave [eax]` 相同的 `0F AE 00` 且不报错。这不是本批引入的：`xsave64`
-（TC-046）同病，只是当时没写负例。修法是把「kind=1 且 `f->w` 且非 64 位」
-并入**匹配阶段**的模式门控，于是落到既有的「instruction ... is not available
-in N-bit mode」文案上。**只加在 kind=1**：VEX/EVEX 的 W 位在 32 位模式下是
-合法的（`vpermq` 一类 AVX2 指令在 32 位也能编），不能一并拒掉。
+**顺带修掉一个静默错码**：传统 SSE 行的 `.W.` 就是 REX.W，而 16/32 位模式没有 REX，`build_rex` 会把这个位**静默丢掉**——`fxsave64 [eax]` 于是编出与 `fxsave [eax]` 相同的 `0F AE 00` 且不报错。这不是本批引入的：`xsave64`（TC-046）同病，只是当时没写负例。修法是把「kind=1 且 `f->w` 且非 64 位」并入**匹配阶段**的模式门控，于是落到既有的「instruction ... is not available in N-bit mode」文案上。**只加在 kind=1**：VEX/EVEX 的 W 位在 32 位模式下是合法的（`vpermq` 一类 AVX2 指令在 32 位也能编），不能一并拒掉。
 
-**能力门控**：新增 `[isa]` 键 `fxsr`（display `FXSR`，parent `sse`），
-**追加在末尾**以保持既有位序；并给 `pentium2`（Deschutes 起有 FXSR）与
-`athlon`（K7 有 FXSR 但无 SSE）显式补上。`k6-2` 因此编不出 `fxsave`——
-CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
+**能力门控**：新增 `[isa]` 键 `fxsr`（display `FXSR`，parent `sse`），**追加在末尾**以保持既有位序；并给 `pentium2`（Deschutes 起有 FXSR）与 `athlon`（K7 有 FXSR 但无 SSE）显式补上。`k6-2` 因此编不出 `fxsave`——CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
 
-**新增测试**：`test_lang_asm` 8249 → **8301**（27 条正例 + 5 条负例；负例
-覆盖 32/16 位的 `fxsave64`/`fxrstor64`/`xsave64`、`k6-2` 缺 `FXSR`、
-`fcmovb st1, st0`）。
+**新增测试**：`test_lang_asm` 8249 → **8301**（27 条正例 + 5 条负例；负例覆盖 32/16 位的 `fxsave64`/`fxrstor64`/`xsave64`、`k6-2` 缺 `FXSR`、`fcmovb st1, st0`）。
 
 **执行命令与结果**：
-- 探针 `temp/tc047/probe.py`：47 例（`same` 43、`both_err` 4、`diff` 与
-  `tatum_err` **归零**）。
-- 三模式整段 `cmp`：`seg64` 21 条 52 字节、`seg32` 12 条 30 字节、`seg16`
-  9 条 23 字节，与 NASM 3.02 **逐字节一致**。
-- iced 回读 `temp/tc047/iced_check.py`：64/32/16 位共 42 条全解回同名。
-  这里踩到一个 harness 坑：iced 不把 `9B` 当前缀，而是单独解成 `fwait`，
-  所以 `fstenv`（`9B D9 30`）会被解成 `fwait` + `fnstenv`；核对时要按
-  「`fwait` 紧跟 `fn*` 则合流」还原（裸 `fwait` 仍是独立指令）。
+- 探针 `temp/tc047/probe.py`：47 例（`same` 43、`both_err` 4、`diff` 与 `tatum_err` **归零**）。
+- 三模式整段 `cmp`：`seg64` 21 条 52 字节、`seg32` 12 条 30 字节、`seg16` 9 条 23 字节，与 NASM 3.02 **逐字节一致**。
+- iced 回读 `temp/tc047/iced_check.py`：64/32/16 位共 42 条全解回同名。这里踩到一个 harness 坑：iced 不把 `9B` 当前缀，而是单独解成 `fwait`，所以 `fstenv`（`9B D9 30`）会被解成 `fwait` + `fnstenv`；核对时要按「`fwait` 紧跟 `fn*` 则合流」还原（裸 `fwait` 仍是独立指令）。
 - Debug ctest **239/239**；五道门禁全绿。
 - 助记符 1128 → **1148**、形式 2362 → **2382**、features 49 → **50**。
 
-**遗留问题**：`coverage_probe.py` 的缺口从 118 降到 **41 个唯一写法**（65
-条按模式展开）：AVX-512 补口 15、3DNow! 24（`0F 0F /r` + 后缀 imm8，
-**要新增编码种类，属 L2，需 ADR**）、`prefetch`（AMD 3DNow! 的 `0F 0D /0`，
-与 Intel 的 `prefetchw`/`prefetchwt1` 同组不同组号）、以及刻意不登记的
-`sysretq`。
+**遗留问题**：`coverage_probe.py` 的缺口从 118 降到 **41 个唯一写法**（65 条按模式展开）：AVX-512 补口 15、3DNow! 24（`0F 0F /r` + 后缀 imm8，**要新增编码种类，属 L2，需 ADR**）、`prefetch`（AMD 3DNow! 的 `0F 0D /0`，与 Intel 的 `prefetchw`/`prefetchwt1` 同组不同组号）、以及刻意不登记的 `sysretq`。
 
 ## 2026-11-19 任务组 TC-046：指令覆盖补口第二批（系统/特权 + VMX + CET）
 
-- **范围**：50 条。系统/特权 35（`sysret`、`clac`/`stac`、`icebp`/`int1`、
-  xsave 族 8、FSGSBASE 4、缓存控制 4、VMX 14）+ CET 15（`endbr32/64`、
-  `rdssp*`/`incssp*`、`wrss*`/`wruss*`、`saveprevssp`/`rstorssp`/
-  `setssbsy`/`clrssbsy`）。
+- **范围**：50 条。系统/特权 35（`sysret`、`clac`/`stac`、`icebp`/`int1`、xsave 族 8、FSGSBASE 4、缓存控制 4、VMX 14）+ CET 15（`endbr32/64`、`rdssp*`/`incssp*`、`wrss*`/`wruss*`、`saveprevssp`/`rstorssp`/ `setssbsy`/`clrssbsy`）。
 - **三类新组合**（此前数据表里没有，验证过才敢批量写）：
-  1. **多字节 FIXED**：`FIXED.F30F1EFA` 就是 `F3 0F 1E FA`——`FIXED` 的
-     十六进制串不限长，`m64`/`o16`/`n64` 前缀照旧可用。
+  1. **多字节 FIXED**：`FIXED.F30F1EFA` 就是 `F3 0F 1E FA`——`FIXED` 的十六进制串不限长，`m64`/`o16`/`n64` 前缀照旧可用。
   2. **`/N` 单操作数 + SSE 前缀**：`rdfsbase r64 SSE.W.F3.0F:AE/0`。
-  3. **REX.W 只由 `SSE.W` 触发**：`xsave64` 与 `xsave` 的唯一差别是
-     操作数那一列（`m` 相同、编码只多 `W`），编出 `48 0F AE 20` ✓。
+  3. **REX.W 只由 `SSE.W` 触发**：`xsave64` 与 `xsave` 的唯一差别是操作数那一列（`m` 相同、编码只多 `W`），编出 `48 0F AE 20` ✓。
 - **两个坑**：
-  - `xsaveopt` 是 `0F AE /6`，**没有 66**。我按 `clwb`（`66 0F AE /6`）
-    推，错了一个前缀——NASM 实测才发现。同一 `/N` 位置上的两个助记符
-    前缀可以完全不同，不能按「同族同前缀」推（BMI2 那批也踩过同类）。
-  - `sysretq` **NASM 3.02 不认识**：它把 `sysretq` 当孤儿标签，发
-    `label-orphan` 警告、产出 0 字节、退出码仍是 0。SDM 也没有这个助记符
-    （REX.W 变体由 `sysret` 隐含）。按「与 NASM 一致」不登记，注释写在
-    数据行旁。探针把它判成 `diff`，正是这个「0 字节假成功」造成的。
-    **勘误（2026-11-19，用户当场指出）**：上句「按『与 NASM 一致』不登记」
-    是**错误归因**，结论（不登记）不变、理由改正——判据是「助记符名以
-    SDM 为准」，SYSRET 只有 `sysret` 一个名字，`sysretq` 是 GAS/AT&T 侧
-    的自造名，与 `regs.dat` 刻意不收 `tr0`/`cr1`/`cr5` 同一判据。
-    NASM 在本项目里只是逐字节对拍的基线（`reference/sources.md` §1），
-    不是命名标准；它认不认这个名字只是旁证。原句按 append-only 保留。
-- **能力门控**：新增 `fsgsbase`/`vmx`/`cet` 三键（parent 均 `x86-64`）；
-  `clflushopt`/`clwb` 复用 `sse2`、`prefetchw`/`prefetchwt1` 复用 `sse`
-  ——这些指令的差异在 CPUID 位而不是可编码形式，粒度近似但不再造键。
-  `icebp`/`int1` 要求 `i386`（`NASM cpu 8086` 下也拒绝）。
-- **两处易写反的地方**：`vmread` 的目的在 **rm**（`/s`）、`vmwrite` 的目的
-  在 **reg**（`/r`）——写反后字节仍然合法，只是读写方向相反；因此单测把
-  这两条成对钉住（`0F 78 D8` / `0F 79 D8`）。
-- **验证**：四个基准文件整段对拍 **210 字节**逐字节一致（s64 119 / s32 29 /
-  cet64 41 / cet32 21）；iced 回读 60 条全部解回同名助记符（`icebp` 被
-  iced 解成 `int1`——同编码两名字，加别名归一）；覆盖探针 `diff` 归零、
-  `same` 114；`test_lang_asm` 8209 → **8249**。
-- **连带修的两条过时断言**：`golden_lang_asm_insn` 与 `unit_tests.py` 原先
-  拿 `invept` 当「不支持的指令」样本，本批支持了它，改用 `xtest`。
-  **教训**：把「尚未支持」当测试样本的用例，会在支持那天变成红——
-  这类断言选一个短期不会实现的助记符，或改为「按能力开关」的断言。
-- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿
-  （49 isa keys / 155 names）。助记符 1075 → **1128**、形式 2300 → **2362**。
-- **剩余 27 条**：AVX-512 补口 15、3DNow! 24 条（展开后 24 助记符）、
-  x87 环境与 SSE 补充 12——其中 3DNow! 的编码是 `0F 0F /r` + 后缀 imm8，
-  要新增编码种类（L2 + ADR），不能照数据行推。
+  - `xsaveopt` 是 `0F AE /6`，**没有 66**。我按 `clwb`（`66 0F AE /6`）推，错了一个前缀——NASM 实测才发现。同一 `/N` 位置上的两个助记符前缀可以完全不同，不能按「同族同前缀」推（BMI2 那批也踩过同类）。
+  - `sysretq` **NASM 3.02 不认识**：它把 `sysretq` 当孤儿标签，发 `label-orphan` 警告、产出 0 字节、退出码仍是 0。SDM 也没有这个助记符（REX.W 变体由 `sysret` 隐含）。按「与 NASM 一致」不登记，注释写在数据行旁。探针把它判成 `diff`，正是这个「0 字节假成功」造成的。**勘误（2026-11-19，用户当场指出）**：上句「按『与 NASM 一致』不登记」是**错误归因**，结论（不登记）不变、理由改正——判据是「助记符名以 SDM 为准」，SYSRET 只有 `sysret` 一个名字，`sysretq` 是 GAS/AT&T 侧的自造名，与 `regs.dat` 刻意不收 `tr0`/`cr1`/`cr5` 同一判据。NASM 在本项目里只是逐字节对拍的基线（`reference/sources.md` §1），不是命名标准；它认不认这个名字只是旁证。原句按 append-only 保留。
+- **能力门控**：新增 `fsgsbase`/`vmx`/`cet` 三键（parent 均 `x86-64`）；`clflushopt`/`clwb` 复用 `sse2`、`prefetchw`/`prefetchwt1` 复用 `sse`——这些指令的差异在 CPUID 位而不是可编码形式，粒度近似但不再造键。`icebp`/`int1` 要求 `i386`（`NASM cpu 8086` 下也拒绝）。
+- **两处易写反的地方**：`vmread` 的目的在 **rm**（`/s`）、`vmwrite` 的目的在 **reg**（`/r`）——写反后字节仍然合法，只是读写方向相反；因此单测把这两条成对钉住（`0F 78 D8` / `0F 79 D8`）。
+- **验证**：四个基准文件整段对拍 **210 字节**逐字节一致（s64 119 / s32 29 / cet64 41 / cet32 21）；iced 回读 60 条全部解回同名助记符（`icebp` 被 iced 解成 `int1`——同编码两名字，加别名归一）；覆盖探针 `diff` 归零、`same` 114；`test_lang_asm` 8209 → **8249**。
+- **连带修的两条过时断言**：`golden_lang_asm_insn` 与 `unit_tests.py` 原先拿 `invept` 当「不支持的指令」样本，本批支持了它，改用 `xtest`。**教训**：把「尚未支持」当测试样本的用例，会在支持那天变成红——这类断言选一个短期不会实现的助记符，或改为「按能力开关」的断言。
+- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿（49 isa keys / 155 names）。助记符 1075 → **1128**、形式 2300 → **2362**。
+- **剩余 27 条**：AVX-512 补口 15、3DNow! 24 条（展开后 24 助记符）、x87 环境与 SSE 补充 12——其中 3DNow! 的编码是 `0F 0F /r` + 后缀 imm8，要新增编码种类（L2 + ADR），不能照数据行推。
 
 ## 2026-11-19 任务组 TC-045：指令覆盖补口第一批（PCLMUL / SHA / ADX / BMI1）
 
-- **起点**：用户要求「补充所有 16/32/64 尚未完成的语句和功能特性」。先不猜，
-  把缺口量化：写 `temp/tc044/coverage_probe.py`，对 196 条候选写法在
-  `bits 16/32/64` 下逐条对拍 NASM 3.02，判据四类（`same` / `tatum_err` /
-  `nasm_err` / `both_err`）。结果 **118 个助记符缺失**（142 条写法），
-  分八族：PCLMUL 2、SHA 7、CET 15、系统/特权 35、BMI1/ADX 7、AVX-512 20、
-  3DNow! 24、x87 与 SSE 补充 12。
-- **探针本身的两次修正**（都是写法而不是工具问题）：`fcmovb st(0), st(1)`
-  在 NASM 里不收（要 `st0`），`vconflictd` 的正确名字是 `vpconflictd`。
-  修完 `both_err` 归零，说明清单里不存在「两侧都编不出」的假缺口。
+- **起点**：用户要求「补充所有 16/32/64 尚未完成的语句和功能特性」。先不猜，把缺口量化：写 `temp/tc044/coverage_probe.py`，对 196 条候选写法在 `bits 16/32/64` 下逐条对拍 NASM 3.02，判据四类（`same` / `tatum_err` / `nasm_err` / `both_err`）。结果 **118 个助记符缺失**（142 条写法），分八族：PCLMUL 2、SHA 7、CET 15、系统/特权 35、BMI1/ADX 7、AVX-512 20、3DNow! 24、x87 与 SSE 补充 12。
+- **探针本身的两次修正**（都是写法而不是工具问题）：`fcmovb st(0), st(1)` 在 NASM 里不收（要 `st0`），`vconflictd` 的正确名字是 `vpconflictd`。修完 `both_err` 归零，说明清单里不存在「两侧都编不出」的假缺口。
 - **本批四族 16 条**（最规整的，全是纯数据行）：
-  - PCLMULQDQ：`pclmulqdq` 走 legacy `66 0F3A 44`+ib；`vpclmulqdq` 是 VEX
-    NDS 128/256 + ib（`C4 E3 71 44 /r ib`）。EVEX 形式不做——它需要独立的
-    `vpclmulqdq` 扩展键，本批没有。
-  - SHA 七条全是 **NP 前缀**（无 66/F3/F2），`0F38 C8..CD` 与 `0F3A CC`+ib；
-    整族没有 VEX/EVEX 形式，也没有 16 位形式。
-  - ADX：`adcx`（66）与 `adox`（F3）同操作码 F6，**只有 32/64 位**——
-    因此不像 `popcnt` 那样需要 `F3+66` 的 16 位变体。
-  - BMI1：`andn`/`bextr`/`blsi`/`blsmsk`/`blsr` 全是 VEX、LZ、pp=NP，
-    而**三种 vvvv 角色各出现一次**：`andn` 是 NDS（dest=reg, src1=vvvv）；
-    `bextr` 是 NDS3（dest=reg, src=rm, control=vvvv，与 `bzhi` 同族）；
-    `blsi`/`blsmsk`/`blsr` 是 **NDD**（dest=vvvv, src=rm，ModRM.reg 固定
-    `/3` `/2` `/1`）。照抄成 NDS 会编出错误字节且不报错。
-- **VEX 与 GPR 类型词可以共存**（本批最关键的可行性结论）：VEX 行原来只
-  出现向量类型词，我先用两行 `andn` 试探，生成器接受、构建后字节与 NASM
-  一致（`C4 E2 60 F2 C1`）。**flag 顺序是 `<flag>.<pp>.<map>`**，
-  写成 `VEX.NDS.NP.W.0F38` 会报 `unsupported encoding spec`，必须
-  `VEX.NDS.W.NP.0F38`（`VEX.NDS3.L0.W.NP.0F38:F5` 的既有写法同理）。
-- **新增三个 isa 键**：`pclmul`（parent `aes`）、`sha`（`aes`）、`adx`
-  （`bmi1`），**一律追加在 `[isa]` 末尾**——位序即声明顺序，插在中间会改
-  已生成的掩码值；`i80186` 虽然是 base 类却排在旧末尾，追加时放在它之后。
-  型号行补键：`haswell`+pclmul、`broadwell`/`skylake`/`skylake-avx512`
-  +pclmul+adx、`zen4`+pclmul+adx+sha。features 43 → **46**。
-- **验证**：探针 16 条由 `tatum_err` 全部转 `same`；整段对拍 PCLMUL/SHA/
-  ADX 26 条 **134 字节**、BMI1 13 条 **65 字节**与 NASM 逐字节一致
-  （含内存源、`r8d`–`r10d`、SIB）；iced 回读 39 条全部解回同名助记符——
-  只有 `pclmulqdq` 需要别名归一：iced 按 imm8 的 bit0 展开成
-  `pclmullqlqdq`/`pclmulhqlqdq`，是它的命名约定而非字节差异。
-  `test_lang_asm` 8165 → **8209**（19 条正例 × 2 + 3 条负例 × 2）。
-- **负例**选了三条边界：`adcx ax, bx`（ADX 无 16 位形式）、
-  `cpu nehalem` 下 `andn`（报 BMI1 缺失）、`blsi [rax], ebx`（rm 是源，
-  不能当目的）。
-- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿
-  （`check_doc_cpu_names` 46 isa keys / 152 names）。助记符 1064 →
-  **1075**、形式 2285 → **2300**。
-- **剩余 102 条**留给后续批次：系统/特权 35、CET 15、AVX-512 20、
-  3DNow! 24、x87/SSE 12。其中 3DNow! 的编码是 `0F 0F /r` + 后缀 imm8，
-  可能要新增编码种类（L2 + ADR），不能照数据行推。
+  - PCLMULQDQ：`pclmulqdq` 走 legacy `66 0F3A 44`+ib；`vpclmulqdq` 是 VEX NDS 128/256 + ib（`C4 E3 71 44 /r ib`）。EVEX 形式不做——它需要独立的 `vpclmulqdq` 扩展键，本批没有。
+  - SHA 七条全是 **NP 前缀**（无 66/F3/F2），`0F38 C8..CD` 与 `0F3A CC`+ib；整族没有 VEX/EVEX 形式，也没有 16 位形式。
+  - ADX：`adcx`（66）与 `adox`（F3）同操作码 F6，**只有 32/64 位**——因此不像 `popcnt` 那样需要 `F3+66` 的 16 位变体。
+  - BMI1：`andn`/`bextr`/`blsi`/`blsmsk`/`blsr` 全是 VEX、LZ、pp=NP，而**三种 vvvv 角色各出现一次**：`andn` 是 NDS（dest=reg, src1=vvvv）；`bextr` 是 NDS3（dest=reg, src=rm, control=vvvv，与 `bzhi` 同族）；`blsi`/`blsmsk`/`blsr` 是 **NDD**（dest=vvvv, src=rm，ModRM.reg 固定 `/3` `/2` `/1`）。照抄成 NDS 会编出错误字节且不报错。
+- **VEX 与 GPR 类型词可以共存**（本批最关键的可行性结论）：VEX 行原来只出现向量类型词，我先用两行 `andn` 试探，生成器接受、构建后字节与 NASM 一致（`C4 E2 60 F2 C1`）。**flag 顺序是 `<flag>.<pp>.<map>`**，写成 `VEX.NDS.NP.W.0F38` 会报 `unsupported encoding spec`，必须 `VEX.NDS.W.NP.0F38`（`VEX.NDS3.L0.W.NP.0F38:F5` 的既有写法同理）。
+- **新增三个 isa 键**：`pclmul`（parent `aes`）、`sha`（`aes`）、`adx`（`bmi1`），**一律追加在 `[isa]` 末尾**——位序即声明顺序，插在中间会改已生成的掩码值；`i80186` 虽然是 base 类却排在旧末尾，追加时放在它之后。型号行补键：`haswell`+pclmul、`broadwell`/`skylake`/`skylake-avx512` +pclmul+adx、`zen4`+pclmul+adx+sha。features 43 → **46**。
+- **验证**：探针 16 条由 `tatum_err` 全部转 `same`；整段对拍 PCLMUL/SHA/ ADX 26 条 **134 字节**、BMI1 13 条 **65 字节**与 NASM 逐字节一致（含内存源、`r8d`–`r10d`、SIB）；iced 回读 39 条全部解回同名助记符——只有 `pclmulqdq` 需要别名归一：iced 按 imm8 的 bit0 展开成 `pclmullqlqdq`/`pclmulhqlqdq`，是它的命名约定而非字节差异。`test_lang_asm` 8165 → **8209**（19 条正例 × 2 + 3 条负例 × 2）。
+- **负例**选了三条边界：`adcx ax, bx`（ADX 无 16 位形式）、`cpu nehalem` 下 `andn`（报 BMI1 缺失）、`blsi [rax], ebx`（rm 是源，不能当目的）。
+- **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿（`check_doc_cpu_names` 46 isa keys / 152 names）。助记符 1064 → **1075**、形式 2285 → **2300**。
+- **剩余 102 条**留给后续批次：系统/特权 35、CET 15、AVX-512 20、3DNow! 24、x87/SSE 12。其中 3DNow! 的编码是 `0F 0F /r` + 后缀 imm8，可能要新增编码种类（L2 + ADR），不能照数据行推。
 
 ## 2026-11-19 任务组 TC-044：`vmovq` 内存形式改用 WIG 编码（ADR-0042）
 
-- **触发**：TC-041 语料验收里那 30 条 `bytes_diff` 全是同一个助记符 `vmovq`，
-  当时归为「编码长度类，与非规范形式同批」；用户选「修 `vmovq` 编码长度择优」。
-- **现象**：`vmovq [rax], xmm0` tatum 出 `C4 E1 F9 7E 00`（VEX3，
-  `VEX.128.66.0F.W1 7E`），NASM 出 `C5 F9 D6 00`（VEX2，`66.0F.WIG D6`）；
-  load 方向同理（`C4 E1 F9 6E` vs `C5 FA 7E`）。每条内存形式长 1 字节。
-- **根因**：VEX 部分只写了两行，把「GPR 或内存」合成一处
-  （`xmm,r64/m64`、`r64/m64,xmm`）——这是照 `vmovd` 的形状抄的
-  （`xmm,r32/m32`），而 `vmovd` 不需要 W 位、合成是免费的；`vmovq` 必须加
-  `VEX.W` 才表示 64 位，于是**内存操作数也吃了 VEX3**。SDM 里 VMOVQ 本来就是
-  两组编码：`r64` 那几个必须 W1，`xmm/m64` 那几个是 WIG。
-- **改法**：拆成五行——`xmm,xmm` 与 `xmm,m64`（同编码两行，照 `movq`
-  1361/1362 的既有形状，不新增 `xmm/m64` 合成类型词）、`xmm,r64`（原行收窄）、
-  `r64,xmm`（原行收窄）、`m64,xmm`（`VEX.66.0F:D6/s`）。
-- **为什么不需要「多匹配取最短」**：`r64` 与 `m64` 是互斥类型词，按行序取首个
-  相符者即可。通用择优要改匹配循环与发射两处，且会让一大批未知语句的择优结果
-  一起变——与「不主动重排既有编码」冲突。
-- **为什么 EVEX 三行不动**：EVEX 前缀恒 4 字节，W 位只改一个 bit，长度无差；
-  只在 `xmm16+` 或带掩码时走到，需要另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例。
-  已登记进遗留表。
+- **触发**：TC-041 语料验收里那 30 条 `bytes_diff` 全是同一个助记符 `vmovq`，当时归为「编码长度类，与非规范形式同批」；用户选「修 `vmovq` 编码长度择优」。
+- **现象**：`vmovq [rax], xmm0` tatum 出 `C4 E1 F9 7E 00`（VEX3，`VEX.128.66.0F.W1 7E`），NASM 出 `C5 F9 D6 00`（VEX2，`66.0F.WIG D6`）；load 方向同理（`C4 E1 F9 6E` vs `C5 FA 7E`）。每条内存形式长 1 字节。
+- **根因**：VEX 部分只写了两行，把「GPR 或内存」合成一处（`xmm,r64/m64`、`r64/m64,xmm`）——这是照 `vmovd` 的形状抄的（`xmm,r32/m32`），而 `vmovd` 不需要 W 位、合成是免费的；`vmovq` 必须加 `VEX.W` 才表示 64 位，于是**内存操作数也吃了 VEX3**。SDM 里 VMOVQ 本来就是两组编码：`r64` 那几个必须 W1，`xmm/m64` 那几个是 WIG。
+- **改法**：拆成五行——`xmm,xmm` 与 `xmm,m64`（同编码两行，照 `movq` 1361/1362 的既有形状，不新增 `xmm/m64` 合成类型词）、`xmm,r64`（原行收窄）、`r64,xmm`（原行收窄）、`m64,xmm`（`VEX.66.0F:D6/s`）。
+- **为什么不需要「多匹配取最短」**：`r64` 与 `m64` 是互斥类型词，按行序取首个相符者即可。通用择优要改匹配循环与发射两处，且会让一大批未知语句的择优结果一起变——与「不主动重排既有编码」冲突。
+- **为什么 EVEX 三行不动**：EVEX 前缀恒 4 字节，W 位只改一个 bit，长度无差；只在 `xmm16+` 或带掩码时走到，需要另一套 `{k}{z}`/`NM`/`.T4`/`.T8` 对拍用例。已登记进遗留表。
 - **验证**（四条互相独立）：
   1. `temp/tc044/probe.py` 17 例对拍：改前 9 例不一致 → 改后 **0 例**；
-  2. iced 回读 7/7：两种方向都解成 `vmovq`，操作数与 SIB 完整
-     （`vmovq [rax+rbx*2+8], xmm9` 未被截断）；
-  3. 入库语料逐条重跑（`instr_mix.py`）：`bytes_diff` **30 → 0**，
-     `same` 7,885 → **8,113**，文件层仍 71/71；
+  2. iced 回读 7/7：两种方向都解成 `vmovq`，操作数与 SIB 完整（`vmovq [rax+rbx*2+8], xmm9` 未被截断）；
+  3. 入库语料逐条重跑（`instr_mix.py`）：`bytes_diff` **30 → 0**，`same` 7,885 → **8,113**，文件层仍 71/71；
   4. GPR 形式与 `xmm,xmm` 的既有断言一条未改仍通过。
-- **测试**：`test_lang_asm` 8149 → **8165**。改 2 条既有断言（内存 load/store），
-  新增 8 条：无宽度词的内存源、`[rax+8]` disp8、`[rax+rbx*2+8]` SIB + `xmm9`、
-  高位寄存器两个方向、`bits 32` 两个方向、`bits 16` 一例。
-  期间踩了一次自己的算错：`vmovq [rax], xmm1` 的 VEX2 第二字节是 `F9` 还是
-  `79` 取决于 reg 字段编号（xmm1 的 `R=0` → `R̄=1` → `F9`），手写期望值时
-  容易与 `xmm8` 那例混。
-- **形式数** 2285 → **2287**（+2 行）；助记符 1064 不变；`first_form` 索引
-  因后续助记符前移而整体 +2（生成物 diff 波及全表，属预期）。
+- **测试**：`test_lang_asm` 8149 → **8165**。改 2 条既有断言（内存 load/store），新增 8 条：无宽度词的内存源、`[rax+8]` disp8、`[rax+rbx*2+8]` SIB + `xmm9`、高位寄存器两个方向、`bits 32` 两个方向、`bits 16` 一例。期间踩了一次自己的算错：`vmovq [rax], xmm1` 的 VEX2 第二字节是 `F9` 还是 `79` 取决于 reg 字段编号（xmm1 的 `R=0` → `R̄=1` → `F9`），手写期望值时容易与 `xmm8` 那例混。
+- **形式数** 2285 → **2287**（+2 行）；助记符 1064 不变；`first_form` 索引因后续助记符前移而整体 +2（生成物 diff 波及全表，属预期）。
 - **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿。
 
 ## 2026-11-19 任务组 TC-043：16/32 位寄存器可用性校验收到唯一入口（ADR-0041）
 
-- **触发**：TC-042 定点重跑里那 2 条 `nasm_reject`（`pmovmskb r12d, xmm0` 等）
-  被记成「既有缺陷」，用户选「修 `bits 32` 静默错码」。
-- **现象**：`bits 32` 下把 `r8`–`r15` / `xmm8`–`xmm15` 写在 **ModRM.reg 字段**
-  （第一操作数）不报错，`pmovmskb r12d, xmm0` 静默编出 `66 0F D7 E0`——R12D 被
-  当成 ESP；`movdqa xmm8, xmm0` 静默当 `xmm0`。同一个助记符族里写到 rm 字段
-  （`movd r12d, xmm0`、`pinsrw xmm0, r12d, 1`）却正确报错，这种不一致最容易
-  被漏掉：产物是**有效机器码**，只是操作数换了人。
-- **根因**：校验写在 `build_rex()` 的 `bits != 64` 分支里，而 `build_rex` 只有
-  GPR 编码路径调用，且调用点传的操作数个数不一致——`enc_in_out`/`enc_desc_rm`/
-  `enc_gpr_form`/`emit_branch_form` 传 1，`enc_desc_mem` 传 `NULL, 0`。凡经
-  SSE / MMX / x87 / FIXED 发射的形式从来没走过这条校验。
-- **改法**：把遍历移到 `emit_insn_form()` 入口（全文件唯一的形式发射入口，
-  只有 `asm_stmt_inner` 匹配循环里那一处 `return emit_insn_form(...)`），
-  位置与既有的 `n64`、`far` 两条形式级通用校验并列；`build_rex` 删掉那段
-  不完整且重复的循环，只留「无 REX」的早退。判据仍是 `code >= 8 || force_rex`
-  （与旧判据同源，不新造概念）；报错位置改用操作数自身的 `line`/`col`。
-- **为什么不是逐个编码器补**：七类编码器 × 各自调用点，漏一个就是同一类静默
-  错码；`build_rex` 的 `nops` 已经证明「靠调用点自觉」必然漂移。
-- **为什么不在匹配期过滤形式**：全被过滤时会退化成 `unsupported instruction`，
-  丢掉「是寄存器不可用」这个具体原因（ADR-0020 §8 踩过这个坑）。
-- **测试**（先写失败测试再改代码）：`test_lang_asm` 8125 → **8149**。
-  五条 `bits 32` 负例（`pmovmskb r12d, xmm0` / `pmovmskb r12d, mm0` /
-  `pextrw r12d, mm0, 1` / `pextrw r12d, xmm0, 1` / `movdqa xmm8, xmm0`）、
-  两条 `bits 16` 负例（`xmm8` 在 reg 与 rm 两个位置）、五条正例
-  （`bits 32` 的 `pmovmskb eax, xmm0` = `66 0F D7 C0`、`pextrw eax, mm0, 1`
-  = `0F C5 C0 01`、`movdqa xmm0, xmm1` = `66 0F 6F C1`；`bits 64` 的
-  `movdqa xmm8, xmm0` = `66 44 0F 6F C0`、`pmovmskb r12d, xmm0` =
-  `66 44 0F D7 E0`，后两条与 NASM 3.02 核对过）。
-- **合法输入零变化**：`bits 64` 整条短路；`bits 16`/`bits 32` 的合法寄存器都满足
-  `code < 8` 且无 `force_rex`。既有 golden 与断言一条未改。
+- **触发**：TC-042 定点重跑里那 2 条 `nasm_reject`（`pmovmskb r12d, xmm0` 等）被记成「既有缺陷」，用户选「修 `bits 32` 静默错码」。
+- **现象**：`bits 32` 下把 `r8`–`r15` / `xmm8`–`xmm15` 写在 **ModRM.reg 字段**（第一操作数）不报错，`pmovmskb r12d, xmm0` 静默编出 `66 0F D7 E0`——R12D 被当成 ESP；`movdqa xmm8, xmm0` 静默当 `xmm0`。同一个助记符族里写到 rm 字段（`movd r12d, xmm0`、`pinsrw xmm0, r12d, 1`）却正确报错，这种不一致最容易被漏掉：产物是**有效机器码**，只是操作数换了人。
+- **根因**：校验写在 `build_rex()` 的 `bits != 64` 分支里，而 `build_rex` 只有 GPR 编码路径调用，且调用点传的操作数个数不一致——`enc_in_out`/`enc_desc_rm`/ `enc_gpr_form`/`emit_branch_form` 传 1，`enc_desc_mem` 传 `NULL, 0`。凡经 SSE / MMX / x87 / FIXED 发射的形式从来没走过这条校验。
+- **改法**：把遍历移到 `emit_insn_form()` 入口（全文件唯一的形式发射入口，只有 `asm_stmt_inner` 匹配循环里那一处 `return emit_insn_form(...)`），位置与既有的 `n64`、`far` 两条形式级通用校验并列；`build_rex` 删掉那段不完整且重复的循环，只留「无 REX」的早退。判据仍是 `code >= 8 || force_rex`（与旧判据同源，不新造概念）；报错位置改用操作数自身的 `line`/`col`。
+- **为什么不是逐个编码器补**：七类编码器 × 各自调用点，漏一个就是同一类静默错码；`build_rex` 的 `nops` 已经证明「靠调用点自觉」必然漂移。
+- **为什么不在匹配期过滤形式**：全被过滤时会退化成 `unsupported instruction`，丢掉「是寄存器不可用」这个具体原因（ADR-0020 §8 踩过这个坑）。
+- **测试**（先写失败测试再改代码）：`test_lang_asm` 8125 → **8149**。五条 `bits 32` 负例（`pmovmskb r12d, xmm0` / `pmovmskb r12d, mm0` / `pextrw r12d, mm0, 1` / `pextrw r12d, xmm0, 1` / `movdqa xmm8, xmm0`）、两条 `bits 16` 负例（`xmm8` 在 reg 与 rm 两个位置）、五条正例（`bits 32` 的 `pmovmskb eax, xmm0` = `66 0F D7 C0`、`pextrw eax, mm0, 1` = `0F C5 C0 01`、`movdqa xmm0, xmm1` = `66 0F 6F C1`；`bits 64` 的 `movdqa xmm8, xmm0` = `66 44 0F 6F C0`、`pmovmskb r12d, xmm0` = `66 44 0F D7 E0`，后两条与 NASM 3.02 核对过）。
+- **合法输入零变化**：`bits 64` 整条短路；`bits 16`/`bits 32` 的合法寄存器都满足 `code < 8` 且无 `force_rex`。既有 golden 与断言一条未改。
 - **结果**：Debug 与 Release 全量 ctest 各 **239/239**；五道门禁全绿。
 
 ## 2026-11-19 任务组 TC-040：多错误恢复与 `--max-errors`（ADR-0039）
 
-- **触发**：用户选「T3 多错误恢复」。动因是效率的乘法级损失——`lang` 前端四层
-  （词法 / 语法 / 执行 / 汇编）都在第一条错误处 `return false`，10 处笔误要编
-  10 次；同一份语料 NASM 3.02 报 5 条。
-- **口径**：层内继续、层间不级联（ADR-0039 D1）。语法/执行失败后 AST 与 IR 的
-  **结构**不可靠（缺语句、缺宏展开、缺定义），拿它跑下一层只会产生伪错误；
-  而层内收上来的每一条都是真的。这条顺带消掉了分析稿 §5.1-4 的开放问题
-  （出错语句按多大长度推进 `sec.size`）：跨层不级联，地址漂移根本不发生。
+- **触发**：用户选「T3 多错误恢复」。动因是效率的乘法级损失——`lang` 前端四层（词法 / 语法 / 执行 / 汇编）都在第一条错误处 `return false`，10 处笔误要编 10 次；同一份语料 NASM 3.02 报 5 条。
+- **口径**：层内继续、层间不级联（ADR-0039 D1）。语法/执行失败后 AST 与 IR 的**结构**不可靠（缺语句、缺宏展开、缺定义），拿它跑下一层只会产生伪错误；而层内收上来的每一条都是真的。这条顺带消掉了分析稿 §5.1-4 的开放问题（出错语句按多大长度推进 `sec.size`）：跨层不级联，地址漂移根本不发生。
 - **四层的恢复点**：
-  1. 词法（D2）：非法字面量产出一个值为 0 的记号并跳过整段非法后缀；未结束
-     字符串截到**行尾**并产出空串记号；未结束块注释吞到 EOF；未知字符跳过 1 个。
-  2. 语法（D3）：`parse_stmt` 失败后 `sync_stmt` 同步到下一条语句边界，失败语句
-     整条丢弃不进 AST。`}` 不消耗（配对仍归 `parse_block`）；失败构造的体
-     （`{ ... }`）整段跳过，否则 `#if a {` 这种「一个笔误 + 一个体」会再报一条
-     `unexpected '}'`。
-  3. 执行（D4）：`exec_list` 跳过失败语句。可行前提是失败路径都已
-     `scope_free`/`pop_frame` 解退（`call_macro` 三条失败返回逐条检查过）。
-  4. 汇编（D5，**与 ADR 原文不同**）：第一趟收全 → 跳出松弛循环 → **仍跑第二趟**
-     → 再跳过 `asm_validate_decls`、global 应用与写出。ADR 原文写的是连第二趟
-     一起跳过；实现期改成跑第二趟，理由是未定义符号只在第二趟求值时暴露，
-     先跳过它等于把最高频的错误藏到第一趟错误全改完才给看。ADR 已按此修订到 v0.2。
-- **必须成对做的约束**：松弛轮会反复重跑第一趟。「继续」若不配终止点，同一批
-  错误会被报 N 次（N = 松弛轮数）。终止点因此放在松弛循环**之后**，并用
-  `failed_stmt[]` 让第二趟跳过第一趟已报错的语句，避免两趟重复报。
+  1. 词法（D2）：非法字面量产出一个值为 0 的记号并跳过整段非法后缀；未结束字符串截到**行尾**并产出空串记号；未结束块注释吞到 EOF；未知字符跳过 1 个。
+  2. 语法（D3）：`parse_stmt` 失败后 `sync_stmt` 同步到下一条语句边界，失败语句整条丢弃不进 AST。`}` 不消耗（配对仍归 `parse_block`）；失败构造的体（`{ ... }`）整段跳过，否则 `#if a {` 这种「一个笔误 + 一个体」会再报一条 `unexpected '}'`。
+  3. 执行（D4）：`exec_list` 跳过失败语句。可行前提是失败路径都已 `scope_free`/`pop_frame` 解退（`call_macro` 三条失败返回逐条检查过）。
+  4. 汇编（D5，**与 ADR 原文不同**）：第一趟收全 → 跳出松弛循环 → **仍跑第二趟** → 再跳过 `asm_validate_decls`、global 应用与写出。ADR 原文写的是连第二趟一起跳过；实现期改成跑第二趟，理由是未定义符号只在第二趟求值时暴露，先跳过它等于把最高频的错误藏到第一趟错误全改完才给看。ADR 已按此修订到 v0.2。
+- **必须成对做的约束**：松弛轮会反复重跑第一趟。「继续」若不配终止点，同一批错误会被报 N 次（N = 松弛轮数）。终止点因此放在松弛循环**之后**，并用 `failed_stmt[]` 让第二趟跳过第一趟已报错的语句，避免两趟重复报。
 - **实现期翻了两处车，都值得记**：
-  1. **清单段错误**：`LstRec` 用 `memset` 归零，而 `sec` 是段号、**0 是合法值**。
-     第一趟失败语句的记录停在 0；若这条语句出现在「连第一段都还没建出来」的位置，
-     渲染清单时按 `a->secs[0].name` 取段名就会解引用 NULL —— `test_lang_asm`
-     直接 SEGFAULT。改用 `list_new()` 把 `sec` 初始化成 `-1`（「尚未进入任何段」），
-     渲染端再用「段号在范围内」收一道。诊断靠 `cdb` 的 `kb` + `ln` 定位到
-     `render_listing` 的 `; section %s` 那行。
-  2. **次生诊断**：未结束字符串若以尾部反斜杠转义结束（`"a\`），扫描循环停在
-     `\` 上，只把游标留在原地就会再报一条 `unexpected character '\'`——一处笔误
-     两条错误，违反 D3 的「不产生次生诊断」。恢复时必须真的推到行尾。
+  1. **清单段错误**：`LstRec` 用 `memset` 归零，而 `sec` 是段号、**0 是合法值**。第一趟失败语句的记录停在 0；若这条语句出现在「连第一段都还没建出来」的位置，渲染清单时按 `a->secs[0].name` 取段名就会解引用 NULL —— `test_lang_asm` 直接 SEGFAULT。改用 `list_new()` 把 `sec` 初始化成 `-1`（「尚未进入任何段」），渲染端再用「段号在范围内」收一道。诊断靠 `cdb` 的 `kb` + `ln` 定位到 `render_listing` 的 `; section %s` 那行。
+  2. **次生诊断**：未结束字符串若以尾部反斜杠转义结束（`"a\`），扫描循环停在 `\` 上，只把游标留在原地就会再报一条 `unexpected character '\'`——一处笔误两条错误，违反 D3 的「不产生次生诊断」。恢复时必须真的推到行尾。
 - **对装置的连带影响**：
-  - `--dump-tokens` 在词法出错时不再「扫到第一处就停」，转储里会出现出错位置
-    及其之后的记号 → `tests/golden/expected/lang_dump_tokens_err.dump` 重生成。
-  - `tests/lexer_diff/diff_lexer_dfa.py`：δ 解释器是纯 DFA、遇错即停，没有恢复层，
-    于是出错见证改为只比「出错位置之前」的记号前缀 + 首条诊断。改的过程中发现
-    既有正则 `:(\d+):(\d+): error: (.*)$` 缺 `re.MULTILINE`——`.$` 只能匹配到
-    **字符串末尾**那行，所以取到的「第一条错误」其实是最后一条；单错误语料掩盖了它，
-    多错误一出现立刻暴露。
-  - `test_lang_asm` 的 `asm_fail_msg` 原先只记**最后一条**诊断，多错误后断言目标
-    不再固定，改成整批累积后做子串匹配。
-- **测试**：`run_fail.cmake` 新增可选参数 `EXPECT_ERRORS`（数 `: error: ` 条数），
-  配四条集成用例（词法 / 语法 / 执行 / 汇编各一，期望 3/3/3/4 条）与两条上限用例
-  （`--max-errors 2` → 2 条 + 终止说明；`--max-errors 0` → 5 条全出）。
-  单测：`test_diag` 53 → **64**（上限、`over_limit`、重置后重新输出、0 = 不限）、
-  `test_lang_lexer` 253 → **264**（恢复后的记号数、两处坏构造两条错）、
-  `test_lang_parser` 243 → **251**（三错各报一条且好语句仍进 AST、同步越过残余记号）、
-  `test_lang_exec` 144 → **146**、`test_lang_asm` 8120 → **8125**（两趟各收一批、
-  清单回归）。
+  - `--dump-tokens` 在词法出错时不再「扫到第一处就停」，转储里会出现出错位置及其之后的记号 → `tests/golden/expected/lang_dump_tokens_err.dump` 重生成。
+  - `tests/lexer_diff/diff_lexer_dfa.py`：δ 解释器是纯 DFA、遇错即停，没有恢复层，于是出错见证改为只比「出错位置之前」的记号前缀 + 首条诊断。改的过程中发现既有正则 `:(\d+):(\d+): error: (.*)$` 缺 `re.MULTILINE`——`.$` 只能匹配到**字符串末尾**那行，所以取到的「第一条错误」其实是最后一条；单错误语料掩盖了它，多错误一出现立刻暴露。
+  - `test_lang_asm` 的 `asm_fail_msg` 原先只记**最后一条**诊断，多错误后断言目标不再固定，改成整批累积后做子串匹配。
+- **测试**：`run_fail.cmake` 新增可选参数 `EXPECT_ERRORS`（数 `: error: ` 条数），配四条集成用例（词法 / 语法 / 执行 / 汇编各一，期望 3/3/3/4 条）与两条上限用例（`--max-errors 2` → 2 条 + 终止说明；`--max-errors 0` → 5 条全出）。单测：`test_diag` 53 → **64**（上限、`over_limit`、重置后重新输出、0 = 不限）、`test_lang_lexer` 253 → **264**（恢复后的记号数、两处坏构造两条错）、`test_lang_parser` 243 → **251**（三错各报一条且好语句仍进 AST、同步越过残余记号）、`test_lang_exec` 144 → **146**、`test_lang_asm` 8120 → **8125**（两趟各收一批、清单回归）。
 - **合法输入零变化**：既有 golden 与断言一条未改（只改了出错路径的三处期望）。
-- **不做**（ADR-0039 §3 逐条给理由）：跨层级联、出错语句按最大可能长度推进、
-  只做汇编层恢复、给失败语句补「已忽略」note、`setjmp`/`longjmp`。
-- **结果**：Debug 与 Release 全量 ctest 各 **239/239**（新增 6 条用例）；
-  FR 86 → **87**；五道门禁全绿。
+- **不做**（ADR-0039 §3 逐条给理由）：跨层级联、出错语句按最大可能长度推进、只做汇编层恢复、给失败语句补「已忽略」note、`setjmp`/`longjmp`。
+- **结果**：Debug 与 Release 全量 ctest 各 **239/239**（新增 6 条用例）；FR 86 → **87**；五道门禁全绿。
 
 ## 2026-11-19 任务组 TC-042：补 SSE xmm 形式的 pinsrw / pextrw / pmovmskb
 
-- **起点是 TC-041 语料验收的遗留缺表**：`insns.dat` 只登记了 MMX 形式，
-  语料里 `pinsrw xmm, …`（142 次）、`pmovmskb r32, xmm`（34 次）、
-  `pextrw r32, xmm, imm8`（4 次）全部报
-  `operand 1 … must be an mm register or a 8-byte memory operand`。`pextrw`
-  是排查同族时发现的，此前被同类标签掩盖。
-- **改动只有 3 行数据**（L1，无 ADR）：行序放在对应 mm 行之前，编码串与 MMX
-  形式同构、多一个 `66`；门控按真实性分级——`pinsrw`/`pextrw` 的 xmm 形式属
-  SSE 标 `sse`，`pmovmskb r32,xmm` 属 SSE2 标 `sse2`（`cpu pentium3` 下应当被拒，
-  `pmovmskb r32,mm` 仍可用）。形式 2282 → 2285，`first_form` 全体 +3。
-- **判据全部取自 NASM 3.02 实测**，7 条写法逐字节核对，含 REX 形式
-  （`pinsrw xmm1, r9d, 7` = `66 41 0F C4 C9 07`）。
-- **验证**：语料定点重跑（从 `mix2.json` 取这三条助记符的全部 220 条记录）
-  得到 `same` 170 / `both_err` 48 / `nasm_reject` 2、**零字节差、零 tatum 拒绝**
-  ——修复前那 168 条拒绝全部变成与 NASM 相同的字节。CTest 两配置：
-  非 golden 23/23，golden 133/134（Debug）/ 206/207（Release），唯一失败
-  `golden_lang_dump_tokens_err` 属 TC-040。
-- **顺带发现一个既有缺陷，不在本卡修**：32 位模式下把 `r8`–`r15` 写在 reg
-  字段（第一操作数）不校验，`pmovmskb r12d, xmm0` 编出 `66 0F D7 E0`
-  （R12D 当 ESP 用）。未改动的 MMX 行 `pmovmskb r12d, mm0` 同样，
-  而 `movd r12d, xmm0` 会正确报 `not available in 32-bit mode`——校验在 GPR
-  路径有、这类「reg 字段 + 寄存器类目的」路径没有。修它要动匹配/发射代码
-  （L2），另开卡；本卡记录的 2 条 `nasm_reject` 就是它。
-- **文档**：`design-insn-tables.md` §2 的快照 2282 → 2285 形式、2763 → 2764 行
-  （原记 2763 与实测 `wc -l` 差 2，本次按实测写），升版 0.46 → 0.47。
-  `development-status.md` 仍留待整体重写。
-- **不做**（本卡范围外）：AVX 形式（`vpinsrw`/`vpmovmskb`，P9）、
-  `pinsrb`/`pinsrd`/`pinsrq`（语料未用，`pinsrq` 另需 REX.W 行）。
+- **起点是 TC-041 语料验收的遗留缺表**：`insns.dat` 只登记了 MMX 形式，语料里 `pinsrw xmm, …`（142 次）、`pmovmskb r32, xmm`（34 次）、`pextrw r32, xmm, imm8`（4 次）全部报 `operand 1 … must be an mm register or a 8-byte memory operand`。`pextrw` 是排查同族时发现的，此前被同类标签掩盖。
+- **改动只有 3 行数据**（L1，无 ADR）：行序放在对应 mm 行之前，编码串与 MMX 形式同构、多一个 `66`；门控按真实性分级——`pinsrw`/`pextrw` 的 xmm 形式属 SSE 标 `sse`，`pmovmskb r32,xmm` 属 SSE2 标 `sse2`（`cpu pentium3` 下应当被拒，`pmovmskb r32,mm` 仍可用）。形式 2282 → 2285，`first_form` 全体 +3。
+- **判据全部取自 NASM 3.02 实测**，7 条写法逐字节核对，含 REX 形式（`pinsrw xmm1, r9d, 7` = `66 41 0F C4 C9 07`）。
+- **验证**：语料定点重跑（从 `mix2.json` 取这三条助记符的全部 220 条记录）得到 `same` 170 / `both_err` 48 / `nasm_reject` 2、**零字节差、零 tatum 拒绝**——修复前那 168 条拒绝全部变成与 NASM 相同的字节。CTest 两配置：非 golden 23/23，golden 133/134（Debug）/ 206/207（Release），唯一失败 `golden_lang_dump_tokens_err` 属 TC-040。
+- **顺带发现一个既有缺陷，不在本卡修**：32 位模式下把 `r8`–`r15` 写在 reg 字段（第一操作数）不校验，`pmovmskb r12d, xmm0` 编出 `66 0F D7 E0`（R12D 当 ESP 用）。未改动的 MMX 行 `pmovmskb r12d, mm0` 同样，而 `movd r12d, xmm0` 会正确报 `not available in 32-bit mode`——校验在 GPR 路径有、这类「reg 字段 + 寄存器类目的」路径没有。修它要动匹配/发射代码（L2），另开卡；本卡记录的 2 条 `nasm_reject` 就是它。
+- **文档**：`design-insn-tables.md` §2 的快照 2282 → 2285 形式、2763 → 2764 行（原记 2763 与实测 `wc -l` 差 2，本次按实测写），升版 0.46 → 0.47。`development-status.md` 仍留待整体重写。
+- **不做**（本卡范围外）：AVX 形式（`vpinsrw`/`vpmovmskb`，P9）、`pinsrb`/`pinsrd`/`pinsrq`（语料未用，`pinsrq` 另需 REX.W 行）。
 
 ## 2026-11-19 任务组 TC-041：预处理与 NASM 对齐（ADR-0040）
 
-- **起点是一次真实语料验收**：用 libjpeg-turbo 的 SIMD 汇编（91 文件 /
-  36,881 行，`simd/i386` + `simd/x86_64` 两套）走「tatum 预处理 → NASM
-  汇编 → 与纯 NASM 产物比可分配节字节」，结果是 **0/71**：71 个可独立
-  汇编的文件全部停在 `jsimdext.inc:342` 的 `%imacro ALIGNZ 1.nolist`，
-  报 `unexpected token after parameter count in %imacro`。整份翻译单元
-  因此一行产物都没有。完整数据见
-  [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
-- **同时暴露两类纯噪音告警**（累计 106 条，NASM 全静默）：`%undef PIC`
-  报 `macro 'PIC' is not defined`（`jsimdext.inc:268` 的「先保证未定义」
-  写法，71 个文件各一条）、`%define mmA xmm0` 重复定义报 `redefined`
-  （`jcolsamp.inc` 按位宽换寄存器别名，35 条）。
-- **改了什么**（全部在 `preproc` 前端，产物字节零变化）：
-  ① `handle_macro_def` 前置 `strip_nolist_qualifier()`：紧跟参数个数或
-  `MIN-MAX` 区间的那一个 `.nolist` 从记号流摘除（大小写不敏感，复用
-  `tv_remove`），位置不对或拼错仍报 `unexpected token`；
-  ② 单行宏（`%define`/`%idefine`/`%xdefine`/`%defstr`/`%strcat`/`%strlen`）
-  重定义改为静默替换；③ `%undef` 目标不存在改为静默。多行宏重定义**仍
-  告警**——NASM 也告警（`-w+pp-macro-redef-multi`），实测确认。
-- **判据来源不是「tatum 想怎样」而是 NASM 3.02 实测**：`%macro m 1.foo`
-  在 NASM 里被当作默认值（`too many default macro parameters` 警告），
-  `1.NOLIST` 却被识别为修饰且不警告——所以只认 `.nolist`，且大小写不敏感。
-- **验证**：`test_directives` 659 → **676** 项（新增 3 条 `.nolist` 正例、
-  2 条负例；3 条原断言告警的用例改成断言静默）；Debug/Release ctest
-  两配置全绿；语料原样重跑 **71 / 71**，告警 **0** 条（32 位 44/44 共
-  171,360 B、64 位 27/27 共 177,184 B，展开 94,287 行）。
-- **附带**：`tools/corpus/` 五个脚本入库（`corpus_diff.py`、
-  `elf_sections.py`、`instr_mix.py`、`patch_nolist.py`、`vmovq_exec.py`），
-  不进 CTest；`patch_nolist.py` 从此只用于复现「修复前 0/71」这一历史事实。
-- **不做**（ADR-0040 §3 逐条给理由）：吞任意 `.xxx` 修饰（拼错会静默）、
-  先补 `-w`/`-Werror` 再改默认（T8 整块未做，为三条告警引入开关不划算）、
-  保留预定义宏重定义告警（NASM 也静默，保留会自相矛盾）。
-- **结果**：语料从「进不来」变成「原样即通过」，成为可重复的验收基线；
-  仍待做的是 `pinsrw xmm`/`pmovmskb r32,xmm` 两条 SSE2 数据行（另卡）。
+- **起点是一次真实语料验收**：用 libjpeg-turbo 的 SIMD 汇编（91 文件 / 36,881 行，`simd/i386` + `simd/x86_64` 两套）走「tatum 预处理 → NASM 汇编 → 与纯 NASM 产物比可分配节字节」，结果是 **0/71**：71 个可独立汇编的文件全部停在 `jsimdext.inc:342` 的 `%imacro ALIGNZ 1.nolist`，报 `unexpected token after parameter count in %imacro`。整份翻译单元因此一行产物都没有。完整数据见 [`comparison/libjpeg-turbo-corpus-2026-11.md`](./comparison/libjpeg-turbo-corpus-2026-11.md)。
+- **同时暴露两类纯噪音告警**（累计 106 条，NASM 全静默）：`%undef PIC` 报 `macro 'PIC' is not defined`（`jsimdext.inc:268` 的「先保证未定义」写法，71 个文件各一条）、`%define mmA xmm0` 重复定义报 `redefined`（`jcolsamp.inc` 按位宽换寄存器别名，35 条）。
+- **改了什么**（全部在 `preproc` 前端，产物字节零变化）：① `handle_macro_def` 前置 `strip_nolist_qualifier()`：紧跟参数个数或 `MIN-MAX` 区间的那一个 `.nolist` 从记号流摘除（大小写不敏感，复用 `tv_remove`），位置不对或拼错仍报 `unexpected token`；② 单行宏（`%define`/`%idefine`/`%xdefine`/`%defstr`/`%strcat`/`%strlen`）重定义改为静默替换；③ `%undef` 目标不存在改为静默。多行宏重定义**仍告警**——NASM 也告警（`-w+pp-macro-redef-multi`），实测确认。
+- **判据来源不是「tatum 想怎样」而是 NASM 3.02 实测**：`%macro m 1.foo` 在 NASM 里被当作默认值（`too many default macro parameters` 警告），`1.NOLIST` 却被识别为修饰且不警告——所以只认 `.nolist`，且大小写不敏感。
+- **验证**：`test_directives` 659 → **676** 项（新增 3 条 `.nolist` 正例、2 条负例；3 条原断言告警的用例改成断言静默）；Debug/Release ctest 两配置全绿；语料原样重跑 **71 / 71**，告警 **0** 条（32 位 44/44 共 171,360 B、64 位 27/27 共 177,184 B，展开 94,287 行）。
+- **附带**：`tools/corpus/` 五个脚本入库（`corpus_diff.py`、`elf_sections.py`、`instr_mix.py`、`patch_nolist.py`、`vmovq_exec.py`），不进 CTest；`patch_nolist.py` 从此只用于复现「修复前 0/71」这一历史事实。
+- **不做**（ADR-0040 §3 逐条给理由）：吞任意 `.xxx` 修饰（拼错会静默）、先补 `-w`/`-Werror` 再改默认（T8 整块未做，为三条告警引入开关不划算）、保留预定义宏重定义告警（NASM 也静默，保留会自相矛盾）。
+- **结果**：语料从「进不来」变成「原样即通过」，成为可重复的验收基线；仍待做的是 `pinsrw xmm`/`pmovmskb r32,xmm` 两条 SSE2 数据行（另卡）。
 
 ## 2026-11-19 任务组 TC-039：记号数组改为切片别名（ADR-0038）
 
-- **触发**：TC-038 收口后用户选「P14 前端内存地板」。先做**分阶段采样**
-  （临时探针，测完删除）再定方案——这一步避免了拍脑袋。
+- **触发**：TC-038 收口后用户选「P14 前端内存地板」。先做**分阶段采样**（临时探针，测完删除）再定方案——这一步避免了拍脑袋。
 - **采样**（20 万行 `-f bin`，Release，工作集 / 峰值）：
 
   | 阶段 | 工作集 | 峰值 | 增量 |
@@ -3904,67 +1517,32 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   | **执行后** | **123 MB** | 123 MB | +48：IR 再复制一遍 |
   | 汇编后 | 129 MB | 130 MB | 符号表与节字节只多 6 MB |
 
-  结论：**131 MB 里约 100 MB 是同一批记号存了三份**——文本在 TC-038 已经
-  共享，剩下的浪费全在记号结构本身。
+  结论：**131 MB 里约 100 MB 是同一批记号存了三份**——文本在 TC-038 已经共享，剩下的浪费全在记号结构本身。
 - **做**（ADR-0038）：
-  1. **AST 别名词法向量**：`lang_parse` 把 `LangTokVec` 的数组**移交**
-     `LangModule.toks`，普通语句只记 `(起点, 长度)`；`LangStmt.u.raw` 加
-     `owned` 区分「别名」与「自带数组」。
-  2. **IR 别名 AST 切片**：`subst_tokens` 多一个 `changed` 出参，一个标识符
-     都没被替换时 `exec_raw` 释放临时缓冲、直接 push 切片。
-  3. 释放顺序成为硬约束：**IR → 模块（含 toks）→ 池**；`owned == false` 的
-     数组一律不 `free`。
-- **实测**（同语料）：解析期 102 → **60 MB**、执行期 123 → **67 MB**、
-  峰值 130.9 → **74.3 MB**（−43%）、`--emit-asm` 128.1 → **71.0 MB**（−45%）。
-  累计（自 TC-038 之前）：159 → 74.3 MB（**−53%**）。耗时同向：0.262 →
-  **0.221s**（无分支，−16%）、0.297 → 0.244s（有分支，−18%）。
+  1. **AST 别名词法向量**：`lang_parse` 把 `LangTokVec` 的数组**移交** `LangModule.toks`，普通语句只记 `(起点, 长度)`；`LangStmt.u.raw` 加 `owned` 区分「别名」与「自带数组」。
+  2. **IR 别名 AST 切片**：`subst_tokens` 多一个 `changed` 出参，一个标识符都没被替换时 `exec_raw` 释放临时缓冲、直接 push 切片。
+  3. 释放顺序成为硬约束：**IR → 模块（含 toks）→ 池**；`owned == false` 的数组一律不 `free`。
+- **实测**（同语料）：解析期 102 → **60 MB**、执行期 123 → **67 MB**、峰值 130.9 → **74.3 MB**（−43%）、`--emit-asm` 128.1 → **71.0 MB**（−45%）。累计（自 TC-038 之前）：159 → 74.3 MB（**−53%**）。耗时同向：0.262 → **0.221s**（无分支，−16%）、0.297 → 0.244s（有分支，−18%）。
 - **两个坑**：
-  1. **语句实参不能别名**：宏的 `stmt` 参数走 `lang_parse_stmt_tokens`，它的
-     切片指向调用方的**临时缓冲**（`init_slice_parser` 复制到 `buf` 再解析），
-     而且这个 `LangStmt` 由宏帧的 `LVal` 拥有、帧一退就释放。IR 若借了它的
-     数组就是悬垂——所以快路径的条件是 `!changed && on == n && !owned`。
-     这条是自审时发现的，单测里「宏的语句参数 + 后续引用」正好覆盖。
-  2. **`LangTokVec` 的精确容量收缩实测零收益**：原计划在词法结束时
-     `realloc` 到精确长度（省 22 MB 空转），测下来工作集**一点没变**——WSS 只
-     统计实际触碰过的页，空转容量从未写入、只体现在提交量上。代码撤掉，
-     原因写进 ADR-0038 D2，免得下个会话重新提。
-- **产物零变化**：golden 与既有断言一条未改；`test_lang_parser`（243）、
-  `test_lang_exec`（144）、`test_lang_asm`（8120）全通过；全量 ctest
-  双配置各 **233/233**。
+  1. **语句实参不能别名**：宏的 `stmt` 参数走 `lang_parse_stmt_tokens`，它的切片指向调用方的**临时缓冲**（`init_slice_parser` 复制到 `buf` 再解析），而且这个 `LangStmt` 由宏帧的 `LVal` 拥有、帧一退就释放。IR 若借了它的数组就是悬垂——所以快路径的条件是 `!changed && on == n && !owned`。这条是自审时发现的，单测里「宏的语句参数 + 后续引用」正好覆盖。
+  2. **`LangTokVec` 的精确容量收缩实测零收益**：原计划在词法结束时 `realloc` 到精确长度（省 22 MB 空转），测下来工作集**一点没变**——WSS 只统计实际触碰过的页，空转容量从未写入、只体现在提交量上。代码撤掉，原因写进 ADR-0038 D2，免得下个会话重新提。
+- **产物零变化**：golden 与既有断言一条未改；`test_lang_parser`（243）、`test_lang_exec`（144）、`test_lang_asm`（8120）全通过；全量 ctest 双配置各 **233/233**。
 - **结果**：五道门禁全绿；FR 86 → **87**；ADR 37 → **38**。
 
 ## 2026-11-19 任务组 TC-038：前端文本驻留与所有权收敛（ADR-0037）
 
-- **触发**：用户选「做记号驻留 + arena」（分析稿 T5 前半段）。这是内存侧
-  唯一一条结构性改动：文本被复制 3–4 次，每份都是一次独立 `malloc`。
-- **问题**：词法 `push_tok`、解析 `str_dup`、汇编 `merge_local_refs`（**每条
-  语句**整段复制操作数记号）、执行 `tb_push_clone` 各复制一份。4 字节的
-  `mov` 在堆上占 16B 头 + 16B size class ≈ 32B，四份 128B。实测 20 万行峰值
-  **159 MB**、80 万行 **597 MB**，同规模 NASM 13 / 23 MB。
+- **触发**：用户选「做记号驻留 + arena」（分析稿 T5 前半段）。这是内存侧唯一一条结构性改动：文本被复制 3–4 次，每份都是一次独立 `malloc`。
+- **问题**：词法 `push_tok`、解析 `str_dup`、汇编 `merge_local_refs`（**每条语句**整段复制操作数记号）、执行 `tb_push_clone` 各复制一份。4 字节的 `mov` 在堆上占 16B 头 + 16B size class ≈ 32B，四份 128B。实测 20 万行峰值 **159 MB**、80 万行 **597 MB**，同规模 NASM 13 / 23 MB。
 - **做**：
-  1. 新增 `src/lang_pool.{h,c}`：FNV-1a 开放寻址**内容去重** + 8 KiB 分块
-     arena。相同内容返回同一指针，整池一次性释放，不为每个串留 malloc 头。
-  2. 三层接线：`lang_lex(file, text, opt, pool, out)`、`lang_exec(…, pool, …)`、
-     `lang_asm_assemble(…, pool, …)`；池由 `lang_run_stream` 在最外层建、
-     最外层释放（晚于所有借用者）。
-  3. 所有权改造：`LangTok.text`、`LangExpr` 的文本/函数名/运算符、AST 与 IR
-     语句的记号、模块各类名字、`Exec` 的绑定名/新鲜名全部改 `const char *`
-     借用；`lang_tokvec_free`、`lang_toklist_free`、`lang_expr_free`、
-     `lval_free`、`lang_ir_free`、`scope_free`、`free_defs` 的文本 `free` 全删。
-     符号表与对象文件的名字**保持自有**——它们活到对象文件写出，长于一次前端。
-  4. `merge_local_refs` 降级为**指针复制**：没有 `.` 记号时直接返回原切片
-     （零分配），有 `.` 时只为「归属基.局部」驻留一次；`last_label` 也不再
-     复制，直接指向记号文本。
+  1. 新增 `src/lang_pool.{h,c}`：FNV-1a 开放寻址**内容去重** + 8 KiB 分块 arena。相同内容返回同一指针，整池一次性释放，不为每个串留 malloc 头。
+  2. 三层接线：`lang_lex(file, text, opt, pool, out)`、`lang_exec(…, pool, …)`、`lang_asm_assemble(…, pool, …)`；池由 `lang_run_stream` 在最外层建、最外层释放（晚于所有借用者）。
+  3. 所有权改造：`LangTok.text`、`LangExpr` 的文本/函数名/运算符、AST 与 IR 语句的记号、模块各类名字、`Exec` 的绑定名/新鲜名全部改 `const char *` 借用；`lang_tokvec_free`、`lang_toklist_free`、`lang_expr_free`、`lval_free`、`lang_ir_free`、`scope_free`、`free_defs` 的文本 `free` 全删。符号表与对象文件的名字**保持自有**——它们活到对象文件写出，长于一次前端。
+  4. `merge_local_refs` 降级为**指针复制**：没有 `.` 记号时直接返回原切片（零分配），有 `.` 时只为「归属基.局部」驻留一次；`last_label` 也不再复制，直接指向记号文本。
 - **三个坑**（都写进了契约文档）：
-  1. `lang_parse` **不需要**池参数——它存的每个名字都来自某个记号的 `text`，
-     直接赋值即可；多一个参数就多一处「忘了传池」的悬垂风险。
-  2. `lang_toklist_free` 从「逐项 free + free 数组」退化成 `free(数组)`，
-     它的 4 个调用点（IR 释放、`tb_free`、宏实参切片、`lang_ir_push` 空语句）
-     语义随之变化——IR 仍然拥有数组，只是不再拥有文本。
-  3. `merge_local_refs` 出现零分配快路径后，**释放必须跟着条件化**：漏掉
-     `owned` 标志就会把 IR 自己的记号数组 `free` 掉（三个调用点全改）。
-- **实测**（Release，20 万行 `big200k.asm`，轮询进程峰值工作集；改前数字是
-  动代码之前在同一台机器上测的）：
+  1. `lang_parse` **不需要**池参数——它存的每个名字都来自某个记号的 `text`，直接赋值即可；多一个参数就多一处「忘了传池」的悬垂风险。
+  2. `lang_toklist_free` 从「逐项 free + free 数组」退化成 `free(数组)`，它的 4 个调用点（IR 释放、`tb_free`、宏实参切片、`lang_ir_push` 空语句）语义随之变化——IR 仍然拥有数组，只是不再拥有文本。
+  3. `merge_local_refs` 出现零分配快路径后，**释放必须跟着条件化**：漏掉 `owned` 标志就会把 IR 自己的记号数组 `free` 掉（三个调用点全改）。
+- **实测**（Release，20 万行 `big200k.asm`，轮询进程峰值工作集；改前数字是动代码之前在同一台机器上测的）：
 
   | 模式 | 改前 | 改后 | 变化 |
   | --- | --- | --- | --- |
@@ -3972,43 +1550,18 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   | `--emit-asm`（前端全流程） | 156 MB | **128.1 MB** | −18% |
   | 完整汇编（`-f bin`） | 159 MB | **130.9 MB** | −18% |
 
-  顺带把**耗时**也带下来了（同语料、同机、5 次取最小，基数取自 TC-037 的
-  复测值）：无分支 **0.382s → 0.262s（−31%）**、有分支 **0.361s → 0.297s
-  （−18%）**。省的是每趟两百万次「malloc 一块 32B 再 free」以及
-  `merge_local_refs` 的逐语句整段复制——内存与速度在这条路径上是同一件事。
-- **剩余地板与文本无关**：三份 `LangTok`（词法向量、AST 原始记号、IR 记号）
-  各 ≈28 MB，叠加 `LangTokVec` 的倍增容量（115 万记号 ⇒ 容量 210 万槽
-  ≈ 50 MB）。任务卡里「≤ 100 MB」的预估**没有达成**，原因是当时只算了
-  文本副本、没算记号数组——真要让 20 万行进 100 MB 以内，要动的是
-  「节点/记号数组 arena」与「IR 别名 AST 切片」，那是 D4 明确不做的事。
-- **验证产物零变化**：golden 与既有断言一条未改，全量 ctest 双配置
-  **233/233** 是直接证据；字节、诊断、清单、xref 一律不动。
-- **新增测试**：①`tests/unit/test_lang_pool.c`（新文件）：去重返回同一指针、
-  长度口径（空串、切片、内嵌 NUL）、跨 8 KiB 块与超块长串、3000 项跨扩容
-  后全部命中，**2029** 项检查；②`test_lang_asm` 四组局部引用合并回归
-  （`jmp .x` / `call .x` / `cmp rax, .k` + `dd .k` / `dd .y - l`），期望
-  字节由 NASM 3.02 `-f bin` 逐例取得，8112 → **8120** 项。
+  顺带把**耗时**也带下来了（同语料、同机、5 次取最小，基数取自 TC-037 的复测值）：无分支 **0.382s → 0.262s（−31%）**、有分支 **0.361s → 0.297s（−18%）**。省的是每趟两百万次「malloc 一块 32B 再 free」以及 `merge_local_refs` 的逐语句整段复制——内存与速度在这条路径上是同一件事。
+- **剩余地板与文本无关**：三份 `LangTok`（词法向量、AST 原始记号、IR 记号）各 ≈28 MB，叠加 `LangTokVec` 的倍增容量（115 万记号 ⇒ 容量 210 万槽 ≈ 50 MB）。任务卡里「≤ 100 MB」的预估**没有达成**，原因是当时只算了文本副本、没算记号数组——真要让 20 万行进 100 MB 以内，要动的是「节点/记号数组 arena」与「IR 别名 AST 切片」，那是 D4 明确不做的事。
+- **验证产物零变化**：golden 与既有断言一条未改，全量 ctest 双配置 **233/233** 是直接证据；字节、诊断、清单、xref 一律不动。
+- **新增测试**：①`tests/unit/test_lang_pool.c`（新文件）：去重返回同一指针、长度口径（空串、切片、内嵌 NUL）、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中，**2029** 项检查；②`test_lang_asm` 四组局部引用合并回归（`jmp .x` / `call .x` / `cmp rax, .k` + `dd .k` / `dd .y - l`），期望字节由 NASM 3.02 `-f bin` 逐例取得，8112 → **8120** 项。
 - **结果**：五道门禁全绿；FR 85 → **86**；ADR 36 → **37**。
 
 ## 2026-11-19 任务组 TC-037：末轮松弛结果复用为第一趟（ADR-0036）
 
-- **触发**：用户选「做松弛轮与第一趟合并」。这是分析稿 T4 里收益最高的一条，
-  也是唯一一条要动**趟结构**的；按流程先补设计文档
-  [`design-assembler-passes.md`](design-assembler-passes.md)（06 组新增第七份），
-  再立 ADR 与卡。
-- **问题**：松弛轮的退出条件是 `changed == false`——本轮布局与下一轮会算出的
-  完全相同。此时手里那份 `Asm` 的符号表、`sec.size`、`branch_near` 恰好就是
-  第一趟要算的东西，却被 dispose 掉再从头算一遍。无分支文件尤其冤：松弛轮
-  什么都不会改，却白跑一整趟。
-- **做**：`relax_step` 不再就地销毁，而是「建 Asm、跑 pass 1、定偏移、判定
-  分支」之后把 `Asm` 交给调用方；`lang_asm_assemble` 的循环改成
-  「`changed` 为真 → 销毁重建；为假 → 留下并跳出」。`--branch-relax none`
-  没有可复用的轮次，仍单独跑第一趟，两条路径共用后半段。
-- **六条复用前提**（写进设计文档 §3，ADR-0036 §2.1 点名）：①`want_list`/`list`
-  在松弛轮内就绪（清单语句地址只由第一趟产生）；②`branch_near[]` 已是最终值；
-  ③判定后清 `has_cur_override`/`cur_override`（否则第二趟的 `$` 被钉在最后
-  一个分支的位置）；④第二趟前重置 `cur`/`last_label`/`cpu_*`；⑤
-  `collect_branches` 只在 `pass == 1` 生效；⑥global 应用与声明校验在复用之后。
+- **触发**：用户选「做松弛轮与第一趟合并」。这是分析稿 T4 里收益最高的一条，也是唯一一条要动**趟结构**的；按流程先补设计文档 [`design-assembler-passes.md`](design-assembler-passes.md)（06 组新增第七份），再立 ADR 与卡。
+- **问题**：松弛轮的退出条件是 `changed == false`——本轮布局与下一轮会算出的完全相同。此时手里那份 `Asm` 的符号表、`sec.size`、`branch_near` 恰好就是第一趟要算的东西，却被 dispose 掉再从头算一遍。无分支文件尤其冤：松弛轮什么都不会改，却白跑一整趟。
+- **做**：`relax_step` 不再就地销毁，而是「建 Asm、跑 pass 1、定偏移、判定分支」之后把 `Asm` 交给调用方；`lang_asm_assemble` 的循环改成「`changed` 为真 → 销毁重建；为假 → 留下并跳出」。`--branch-relax none` 没有可复用的轮次，仍单独跑第一趟，两条路径共用后半段。
+- **六条复用前提**（写进设计文档 §3，ADR-0036 §2.1 点名）：①`want_list`/`list` 在松弛轮内就绪（清单语句地址只由第一趟产生）；②`branch_near[]` 已是最终值；③判定后清 `has_cur_override`/`cur_override`（否则第二趟的 `$` 被钉在最后一个分支的位置）；④第二趟前重置 `cur`/`last_label`/`cpu_*`；⑤ `collect_branches` 只在 `pass == 1` 生效；⑥global 应用与声明校验在复用之后。
 - **实测**（Release，20 万行，5 次取最小；改前在动代码之前测得）：
 
   | 语料 | 改前 auto | 改后 auto | `--branch-relax none`（下限） |
@@ -4016,30 +1569,16 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   | 无分支（`mov rax, rbx`） | 0.498s | **0.382s**（−23%） | 0.381s |
   | 有分支（`L: nop` + `jmp L`） | 0.470s | **0.361s**（−23%） | 0.354s |
 
-  两条语料都贴到了「只跑一趟 pass 1 + 一趟 pass 2」的理论下限，说明那一次
-  重复的第一趟确实整趟省掉了，没有残留。
-- **验证产物零变化**：golden 与既有断言一条未改，全量 ctest 双配置 232/232
-  即证据；产物大小逐字节一致（600001 B / 300001 B）。
-- **新增测试**：`test_lang_asm` 两组——①`jmp l` + `dw $ - start` 的字节
-  （`EB 02 02 00 C3`），专门钉「第二趟的 `$` 必须按自身位置求值」；
-  ②rel8 → rel16 升级（`resb 126` 把目标推到 131）之后，清单里分支是
-  `E9 80 00`、`dw` 是 `03 00`、符号 `done` 在 `0083`，三者必须自洽。
-  8106 → **8112** 项。**这两组测试是有效的**：临时去掉
-  `has_cur_override` 的重置后立刻红 7 项。
+  两条语料都贴到了「只跑一趟 pass 1 + 一趟 pass 2」的理论下限，说明那一次重复的第一趟确实整趟省掉了，没有残留。
+- **验证产物零变化**：golden 与既有断言一条未改，全量 ctest 双配置 232/232 即证据；产物大小逐字节一致（600001 B / 300001 B）。
+- **新增测试**：`test_lang_asm` 两组——①`jmp l` + `dw $ - start` 的字节（`EB 02 02 00 C3`），专门钉「第二趟的 `$` 必须按自身位置求值」；②rel8 → rel16 升级（`resb 126` 把目标推到 131）之后，清单里分支是 `E9 80 00`、`dw` 是 `03 00`、符号 `done` 在 `0083`，三者必须自洽。8106 → **8112** 项。**这两组测试是有效的**：临时去掉 `has_cur_override` 的重置后立刻红 7 项。
 - **结果**：五道门禁全绿；FR 84 → **85**；ADR 35 → **36**；受控文档 78 → **80**。
 
 ## 2026-11-19 任务组 TC-036：`#const` 作用域查找的规模化（ADR-0035）
 
-- **触发**：用户选「做 `#const` 作用域查找」。这是 `comparison/nasm-gap-analysis-2026-11.md`
-  §4.2 里最后一条纯按名查表的二次路径，也是唯一在**前端**（`lang_exec.c`）的一条。
-- **做**：`Scope` 增 `ScopeSlot *tab` + `nbuckets`，混合策略——绑定数 > 16 才建表
-  （32 槽起、装载因子 0.7 翻倍），≤ 16 保持线性扫。槽存「名字指针 + `v[]` 下标」：
-  名字归 `Binding` 不复制，`v` 的 xrealloc 不影响索引（下标而非指针）。
-  `scope_lookup`/`scope_find`/`scope_has_local`/`scope_define` 四个函数按
-  「有表走哈希、没表线性」分派；沿父链逐层查找的语义不变。
-- **为什么不做无条件建表**：宏帧与表达式调用帧是 1–5 项的作用域，`#macro`
-  在 `#repeat` 里会调到上千次——每次 `calloc` + `free` 一张表，比省下的几个
-  `strcmp` 贵得多。全局作用域是唯一会长大的那个，它只分配一次。
+- **触发**：用户选「做 `#const` 作用域查找」。这是 `comparison/nasm-gap-analysis-2026-11.md` §4.2 里最后一条纯按名查表的二次路径，也是唯一在**前端**（`lang_exec.c`）的一条。
+- **做**：`Scope` 增 `ScopeSlot *tab` + `nbuckets`，混合策略——绑定数 > 16 才建表（32 槽起、装载因子 0.7 翻倍），≤ 16 保持线性扫。槽存「名字指针 + `v[]` 下标」：名字归 `Binding` 不复制，`v` 的 xrealloc 不影响索引（下标而非指针）。`scope_lookup`/`scope_find`/`scope_has_local`/`scope_define` 四个函数按「有表走哈希、没表线性」分派；沿父链逐层查找的语义不变。
+- **为什么不做无条件建表**：宏帧与表达式调用帧是 1–5 项的作用域，`#macro` 在 `#repeat` 里会调到上千次——每次 `calloc` + `free` 一张表，比省下的几个 `strcmp` 贵得多。全局作用域是唯一会长大的那个，它只分配一次。
 - **实测**（Release，`#const C_i = i` × N 后跟 `dw C_i` × N；改前在动代码前测得）：
 
   | 常量数 | 改前 | 改后 | 变化 |
@@ -4050,41 +1589,23 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   | 16 000 | 0.713s | **0.042s** | −94% |
 
   改前「规模 ×2 → 时间 3–4×」（二次），改后「×2 → ×1.3–1.5」（线性）。
-- **验证解析结果零变化**：golden 与既有断言一条未改，全量 ctest
-  Debug/Release 各 232/232 通过。
-- **新增测试**：`test_lang_exec` 三组——①40 个常量（跨「建表」与「翻倍」两个
-  拐点）逐个回查；②大作用域里内层 `#const K0` 遮蔽全局、出块回退；③大作用域
-  里重复定义仍报 `redefinition`（索引不能把重复当新项吞掉）。138 → **144** 项。
+- **验证解析结果零变化**：golden 与既有断言一条未改，全量 ctest Debug/Release 各 232/232 通过。
+- **新增测试**：`test_lang_exec` 三组——①40 个常量（跨「建表」与「翻倍」两个拐点）逐个回查；②大作用域里内层 `#const K0` 遮蔽全局、出块回退；③大作用域里重复定义仍报 `redefinition`（索引不能把重复当新项吞掉）。138 → **144** 项。
 - **结果**：五道门禁全绿；FR 83 → **84**；ADR 34 → **35**；受控文档 77 → **78**。
 
 ## 2026-11-19 任务组 TC-035：对比报告转正 + 清单交叉引用的规模化（ADR-0034）
 
-- **触发**：用户要求把 NASM 全面分析稿「放进 `docs/comparison`」，并立规
-  「以后这类对比测试文档都要记录」。分析稿落地成受控报告的同时，把其中
-  T4 最后一条纯按名查表的路径（`--list` 的 xref 去重）一并收口。
+- **触发**：用户要求把 NASM 全面分析稿「放进 `docs/comparison`」，并立规「以后这类对比测试文档都要记录」。分析稿落地成受控报告的同时，把其中 T4 最后一条纯按名查表的路径（`--list` 的 xref 去重）一并收口。
 - **做（文档）**：
-  1. 新增 [`comparison/nasm-gap-analysis-2026-11.md`](comparison/nasm-gap-analysis-2026-11.md)
-     （`doc_id: COMPARE-NASM-GAPS`、`source_of_truth: false`），逐项标注
-     已修（TC-032～TC-035）与未修，并保留 NASM 自身缺陷的判责记录。
-  2. `00-index.md` §1.3 增登记行 + **对比测试报告的登记规则**：今后所有
-     对比/对拍/差距分析类文档一律落进 `comparison/` 并在本节登记；临时
-     目录里的分析稿在结论形成后要么转正、要么删除（两份不同步比没有更糟）。
-  3. `comparison/nasm-comparison.md` 与本文档交叉引用，明确分工：前者是
-     「为什么这样设计」，后者是「还差什么、修到哪一步」。
-  4. 临时稿 `temp/analysis/2026-11-19-nasm-gap-analysis.md` 删除（内容已转正
-     并更新到修复后状态）。
+  1. 新增 [`comparison/nasm-gap-analysis-2026-11.md`](comparison/nasm-gap-analysis-2026-11.md)（`doc_id: COMPARE-NASM-GAPS`、`source_of_truth: false`），逐项标注已修（TC-032～TC-035）与未修，并保留 NASM 自身缺陷的判责记录。
+  2. `00-index.md` §1.3 增登记行 + **对比测试报告的登记规则**：今后所有对比/对拍/差距分析类文档一律落进 `comparison/` 并在本节登记；临时目录里的分析稿在结论形成后要么转正、要么删除（两份不同步比没有更糟）。
+  3. `comparison/nasm-comparison.md` 与本文档交叉引用，明确分工：前者是「为什么这样设计」，后者是「还差什么、修到哪一步」。
+  4. 临时稿 `temp/analysis/2026-11-19-nasm-gap-analysis.md` 删除（内容已转正并更新到修复后状态）。
 - **做（代码）**：
-  1. `(名字, 行)` 去重：线性扫已收集表 → **开放寻址哈希集**（FNV-1a，
-     初始 256 槽、装载因子 0.7 翻倍）。槽只存名字指针，名字副本仍归
-     `xrefs[]` 独占，不重复分配。不开 `-l` 时不分配（`want_list` 早退）。
-  2. 渲染期聚合：原先每条引用线性扫聚合表、每组再线性查重行号、最后逐组
-     `qsort`。改成把下标数组按 `(名字, 行)` 排一次、顺序扫一遍分组——同名
-     相邻即一组，组内行号天然升序且无重复，三段都可以省掉。
-  3. 聚合排序：插入排序（O(U²)）改 `qsort`，键是 `(最小引用行, 首次引用序)`。
-     **第二个键不能省**——原插入排序在最小行相等时保持创建序，只按最小行
-     排会让「同一行引用两个符号」（如 `dw A-B`）的输出次序不确定。
-- **实测**（Release，`L_i: nop` + `jmp L_i` 各 N 组，引用能就地解析、全部
-  进 `asm_note_ref`；对照组同一语料不开 `-l`）：
+  1. `(名字, 行)` 去重：线性扫已收集表 → **开放寻址哈希集**（FNV-1a，初始 256 槽、装载因子 0.7 翻倍）。槽只存名字指针，名字副本仍归 `xrefs[]` 独占，不重复分配。不开 `-l` 时不分配（`want_list` 早退）。
+  2. 渲染期聚合：原先每条引用线性扫聚合表、每组再线性查重行号、最后逐组 `qsort`。改成把下标数组按 `(名字, 行)` 排一次、顺序扫一遍分组——同名相邻即一组，组内行号天然升序且无重复，三段都可以省掉。
+  3. 聚合排序：插入排序（O(U²)）改 `qsort`，键是 `(最小引用行, 首次引用序)`。**第二个键不能省**——原插入排序在最小行相等时保持创建序，只按最小行排会让「同一行引用两个符号」（如 `dw A-B`）的输出次序不确定。
+- **实测**（Release，`L_i: nop` + `jmp L_i` 各 N 组，引用能就地解析、全部进 `asm_note_ref`；对照组同一语料不开 `-l`）：
 
   | 引用数 | 改前 xref 开销 | 改后 xref 开销 | 变化 |
   | --- | --- | --- | --- |
@@ -4093,33 +1614,19 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   | 100 000 | 10.658s | **0.212s** | −98% |
 
   改前规模 ×2 → 时间 ×3.9（二次），改后 ×2 → ×2（线性）。
-- **验证产物零变化**：`golden_lang_listing` 与既有行号断言一条未改；
-  三档语料的清单文件大小逐档一致（4264 / 8561 / 17350 KiB）；
-  全量 ctest Debug/Release 各 232/232 通过。
-- **新增测试**：`test_lang_asm` 三组——①同一行引用两个符号按首次引用序
-  并列（`dw A-B` 后 A 在 B 前）；②同一行重复引用（`dw C-C`）只记一次；
-  ③400 条引用跨过初始 256 槽，翻倍重挂链后首尾项都在。8094 → **8106** 项。
+- **验证产物零变化**：`golden_lang_listing` 与既有行号断言一条未改；三档语料的清单文件大小逐档一致（4264 / 8561 / 17350 KiB）；全量 ctest Debug/Release 各 232/232 通过。
+- **新增测试**：`test_lang_asm` 三组——①同一行引用两个符号按首次引用序并列（`dw A-B` 后 A 在 B 前）；②同一行重复引用（`dw C-C`）只记一次；③400 条引用跨过初始 256 槽，翻倍重挂链后首尾项都在。8094 → **8106** 项。
 - **结果**：五道门禁全绿；FR 82 → **83**；ADR 33 → **34**；受控文档 75 → **77**。
 
 ## 2026-11-19 任务组 TC-034：按名查表的规模化（ADR-0033）
 
-- **触发**：用户选「做第三档：架构与性能」。这一档在分析稿里是 T4–T6 三批，
-  本轮取 T4 里最先能做、风险最低的一片：三条「按名查表」的超线性路径。
+- **触发**：用户选「做第三档：架构与性能」。这一档在分析稿里是 T4–T6 三批，本轮取 T4 里最先能做、风险最低的一片：三条「按名查表」的超线性路径。
 - **做**：
-  1. 符号表动态扩容：`LangSymtab` 原先是 `buckets[1024]` 的**值内大数组**，
-  16 万标签时链长退化、耗时 0.86s。改成堆数组 + `nbuckets`，装载因子到 1
-  翻倍 rehash；节点不复制，只按名字重算桶位。
-  2. `global` 应用：原先每个 `global` 声明线性扫一遍 `sym_order`（16k×16k
-  就是 2.5 亿次 `strcmp`）。改成「符号序排一次 + 每个声明二分」。排序只
-  发生在临时下标表上——`sym_order` 的出现序决定对象文件里的符号顺序
-  （ADR-0028），不能动。
-  3. 重定位符号下标：`asm_reloc_sym_index` 原先每个重定位扫一遍 `obj->syms`，
-  改成在重定位循环之前建一次排序表、循环内二分；`section_sym` 跳过规则
-  原样保留（节名可能与用户符号同名）。
-- **为什么用排序 + 二分而不是哈希**：与 `reg_lookup`（ADR-0029）同一套路，
-  不必管桶与装载因子，`strcmp` 次数可预测，代码量也只有哈希的一半。
-- **实测**（同一份语料，Release，三次取最小；改前是 `git stash` 掉源码后
-  在同一台机器上重测的，不是引用旧数字）：
+  1. 符号表动态扩容：`LangSymtab` 原先是 `buckets[1024]` 的**值内大数组**，16 万标签时链长退化、耗时 0.86s。改成堆数组 + `nbuckets`，装载因子到 1 翻倍 rehash；节点不复制，只按名字重算桶位。
+  2. `global` 应用：原先每个 `global` 声明线性扫一遍 `sym_order`（16k×16k 就是 2.5 亿次 `strcmp`）。改成「符号序排一次 + 每个声明二分」。排序只发生在临时下标表上——`sym_order` 的出现序决定对象文件里的符号顺序（ADR-0028），不能动。
+  3. 重定位符号下标：`asm_reloc_sym_index` 原先每个重定位扫一遍 `obj->syms`，改成在重定位循环之前建一次排序表、循环内二分；`section_sym` 跳过规则原样保留（节名可能与用户符号同名）。
+- **为什么用排序 + 二分而不是哈希**：与 `reg_lookup`（ADR-0029）同一套路，不必管桶与装载因子，`strcmp` 次数可预测，代码量也只有哈希的一半。
+- **实测**（同一份语料，Release，三次取最小；改前是 `git stash` 掉源码后在同一台机器上重测的，不是引用旧数字）：
 
   | 语料 | 改前 | 改后 | 变化 |
   | --- | --- | --- | --- |
@@ -4127,834 +1634,284 @@ CPUID.01H:EDX.FXSR 与 SSE 位是两个位，不能靠 `sse` 父链带出来。
   | 16k 符号 + 16k `global` | 0.640s | **0.408s** | −36% |
   | 8k 重定位（`mov rax, S_i`，elf64） | 0.119s | **0.063s** | −47% |
 
-  16k global 那条改后已基本等于「无 global」的基线（0.39～0.41s），说明
-  这条路径的成本被压到噪声级。
-- **验证产物零变化**：这一批**没有任何 golden 或单测期望需要改**，全量
-  ctest Debug/Release 各 232/232 即是直接证据；`test_lang_symbol` 另加一组
-  扩容回归（5000 个符号 + 抽点回查 + 早期符号仍可查 + 查重语义不变）。
-- **不做**（ADR-0033 D4 逐条给了理由）：`--list` 的 xref 去重（key 是
-  `(名字, 行)` 二元组，要单独的哈希集，且只在 `-l` 时生效）、松弛轮与第一趟
-  合并（要把 relax 轮的 `Asm` 提升为最终布局，listing / `asm_validate_decls` /
-  global 应用 / pass 2 尺寸重置四处语义都要重确认——收益最高也最险）、
-  `#const` 作用域查找（在 `%` 前端的 `lang_exec.c`）、记号驻留 + arena
-  （分析稿 T5，改动面覆盖词法与 IR 两层）。
-- **结果**：`test_lang_symbol` 6562 项检查；Debug/Release ctest 各
-  232/232；五道门禁全绿；FR 81 → **82**。
+  16k global 那条改后已基本等于「无 global」的基线（0.39～0.41s），说明这条路径的成本被压到噪声级。
+- **验证产物零变化**：这一批**没有任何 golden 或单测期望需要改**，全量 ctest Debug/Release 各 232/232 即是直接证据；`test_lang_symbol` 另加一组扩容回归（5000 个符号 + 抽点回查 + 早期符号仍可查 + 查重语义不变）。
+- **不做**（ADR-0033 D4 逐条给了理由）：`--list` 的 xref 去重（key 是 `(名字, 行)` 二元组，要单独的哈希集，且只在 `-l` 时生效）、松弛轮与第一趟合并（要把 relax 轮的 `Asm` 提升为最终布局，listing / `asm_validate_decls` / global 应用 / pass 2 尺寸重置四处语义都要重确认——收益最高也最险）、`#const` 作用域查找（在 `%` 前端的 `lang_exec.c`）、记号驻留 + arena（分析稿 T5，改动面覆盖词法与 IR 两层）。
+- **结果**：`test_lang_symbol` 6562 项检查；Debug/Release ctest 各 232/232；五道门禁全绿；FR 81 → **82**。
 
 ## 2026-11-19 任务组 TC-051：GFNI 三条补登
 
-**修改内容**：`gf2p8mulb`、`gf2p8affineqb`、`gf2p8affineinvqb` 的传统 SSE 形式，
-加 `v` 前缀的 VEX 128/256 与 EVEX 三宽度——6 个助记符 / 9 个形式。纯数据行，
-编码器一行未改。新增 `[isa]` 键 `gfni`（`CPUID.(EAX=7,ECX=0):ECX[8]`，父级
-`avx`），型号补键 6 行（`icelake`/`tigerlake`/`sapphirerapids`/`alderlake`/
-`raptorlake`/`zen4`）。
+**修改内容**：`gf2p8mulb`、`gf2p8affineqb`、`gf2p8affineinvqb` 的传统 SSE 形式，加 `v` 前缀的 VEX 128/256 与 EVEX 三宽度——6 个助记符 / 9 个形式。纯数据行，编码器一行未改。新增 `[isa]` 键 `gfni`（`CPUID.(EAX=7,ECX=0):ECX[8]`，父级 `avx`），型号补键 6 行（`icelake`/`tigerlake`/`sapphirerapids`/`alderlake`/ `raptorlake`/`zen4`）。
 
 **编码要点**：
 
-- `mulb` 是 `0F38 CF`（W0）；`affineqb`/`affineinvqb` 是 `0F3A CE`/`CF` + imm8，
-  **VEX.W 恒为 1**——这里的 W 是操作码的一部分，不是 REX.W（传统 SSE 形式
-  根本没有该字段，`bits 32` 下三条传统形式照常可用）。
-- EVEX 形式接受 `{k}{z}`（与 VAES 的 `NM` 相反）、没有广播、内存源按 **TFV**
-  压缩 disp8（`[rax+64]` 走 disp8、`[rax+65]` 退 disp32）。
-- 128/256 位的 EVEX 由 B3 规则自动要求 `avx512vl`，数据行只写 `avx512f`；
-  低编号寄存器不带装饰符时仍先命中 VEX 行（5 字节对 6 字节）。
+- `mulb` 是 `0F38 CF`（W0）；`affineqb`/`affineinvqb` 是 `0F3A CE`/`CF` + imm8，**VEX.W 恒为 1**——这里的 W 是操作码的一部分，不是 REX.W（传统 SSE 形式根本没有该字段，`bits 32` 下三条传统形式照常可用）。
+- EVEX 形式接受 `{k}{z}`（与 VAES 的 `NM` 相反）、没有广播、内存源按 **TFV** 压缩 disp8（`[rax+64]` 走 disp8、`[rax+65]` 退 disp32）。
+- 128/256 位的 EVEX 由 B3 规则自动要求 `avx512vl`，数据行只写 `avx512f`；低编号寄存器不带装饰符时仍先命中 VEX 行（5 字节对 6 字节）。
 
 **踩坑**：
 
-- 第一版把两条 affine 的操作码按印象写成 `0F3A 6E/6F`，被单测直接打回：
-  NASM 3.02 的产物与 iced-x86 都判 `CE`/`CF`，`6E`/`6F` 在该映射下非法。
-  与「`vreduce*` 写成 0F38」同源——**操作码先取基线字节，别凭记忆写**。
-- 探针命令用 `ls … && printf …` 串联，`ls` 失败导致源文件没生成，随后把
-  「cannot open input file」误读成「Release 产物不含 GFNI」，白查一轮。
+- 第一版把两条 affine 的操作码按印象写成 `0F3A 6E/6F`，被单测直接打回：NASM 3.02 的产物与 iced-x86 都判 `CE`/`CF`，`6E`/`6F` 在该映射下非法。与「`vreduce*` 写成 0F38」同源——**操作码先取基线字节，别凭记忆写**。
+- 探针命令用 `ls … && printf …` 串联，`ls` 失败导致源文件没生成，随后把「cannot open input file」误读成「Release 产物不含 GFNI」，白查一轮。
 
-**验证**：NASM 3.02 逐字节一致（17 条，含 `xmm16`、`{k1}{z}`、`[rax+64]`/
-`[rax+65]`）；iced-x86 回读 17 条全部解回同名助记符（Debug 与 Release 产物
-各跑一遍）；`test_lang_asm` 8449 → **8495**；Debug/Release 全量 ctest 各
-**239/239**；五道门禁全绿（features 55 → 56、cpus 62、文档登记名字 164）。
+**验证**：NASM 3.02 逐字节一致（17 条，含 `xmm16`、`{k1}{z}`、`[rax+64]`/ `[rax+65]`）；iced-x86 回读 17 条全部解回同名助记符（Debug 与 Release 产物各跑一遍）；`test_lang_asm` 8449 → **8495**；Debug/Release 全量 ctest 各 **239/239**；五道门禁全绿（features 55 → 56、cpus 62、文档登记名字 164）。
 
-**构建环境**（不是项目缺陷，但这轮把它量化了）：改一次生成表要重编
-`lang_asm.c`（Debug 约 3 分钟）并重链接 16 个单测可执行文件与 `tatum`；
-构建系统默认串行链接，全量 **54 分 51 秒**（还在 `test_strutil` 上撞到
-`MSB6003`——`link.write.1.tlog` 访问被拒绝）。加
-`CMAKE_BUILD_PARALLEL_LEVEL=6` 后同样内容 **12 分 29 秒**通过。结论与
-恢复手法已写进 `docs/09-operations.md` §3。
+**构建环境**（不是项目缺陷，但这轮把它量化了）：改一次生成表要重编 `lang_asm.c`（Debug 约 3 分钟）并重链接 16 个单测可执行文件与 `tatum`；构建系统默认串行链接，全量 **54 分 51 秒**（还在 `test_strutil` 上撞到 `MSB6003`——`link.write.1.tlog` 访问被拒绝）。加 `CMAKE_BUILD_PARALLEL_LEVEL=6` 后同样内容 **12 分 29 秒**通过。结论与恢复手法已写进 `docs/09-operations.md` §3。
 
 ## 2026-11-19 任务组 TC-052：构建脚本固化并行度与环境清理（附耗时归因勘误）
 
-**修改内容**：新增 `tools/build.sh`；`09-operations` §2 增加「推荐入口」、
-§3 改两行（耗时分解与 Defender 排除的可见性）。
+**修改内容**：新增 `tools/build.sh`；`09-operations` §2 增加「推荐入口」、§3 改两行（耗时分解与 Defender 排除的可见性）。
 
-**勘误（上一轮归因不成立的一半）**：上一节把「全量构建 54 分 51 秒」的根因
-写成「串行链接**并且**每次写产物被杀软实时扫描一遍」，把两个因素并列成同等
-原因。用户追问「主文件夹不是已经在排除列表里了吗，不起作用吗」，重新做算术：
+**勘误（上一轮归因不成立的一半）**：上一节把「全量构建 54 分 51 秒」的根因写成「串行链接**并且**每次写产物被杀软实时扫描一遍」，把两个因素并列成同等原因。用户追问「主文件夹不是已经在排除列表里了吗，不起作用吗」，重新做算术：
 
 | 口径 | 计算 | 实测 |
 | --- | --- | --- |
 | 串行 | 16 目标 × 约 3 分钟 + 编译 3 分钟 ≈ **51 分钟** | 54 分 51 秒 |
 | 6 路并行 | `ceil(16/6) × 3 + 3` ≈ **12 分钟** | 12 分 29 秒 |
 
-两种口径都与实测吻合，说明 **4.4 倍几乎全部来自并行化**，杀软扫描只是每条
-链接内部的常量开销。更关键的是「排除是否生效」这件事本身**不可核实**：非管理员
-会话读不到排除列表——`Get-MpPreference` 回 `N/A: Must be an administrator to
+两种口径都与实测吻合，说明 **4.4 倍几乎全部来自并行化**，杀软扫描只是每条链接内部的常量开销。更关键的是「排除是否生效」这件事本身**不可核实**：非管理员会话读不到排除列表——`Get-MpPreference` 回 `N/A: Must be an administrator to
 view exclusions`，`HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths`
-同样拒绝访问——所以它既不能当论据，也不需要当论据。已把这一点单独写成 §3 的
-一行，免得下一个人顺着旧结论去折腾 Defender。
+同样拒绝访问——所以它既不能当论据，也不需要当论据。已把这一点单独写成 §3 的一行，免得下一个人顺着旧结论去折腾 Defender。
 
-**脚本**（`tools/build.sh`，L1）：`-c debug|release|both`、`-t <target>`、
-`-j <n>`（默认 6，可被 `CMAKE_BUILD_PARALLEL_LEVEL` 覆盖）、`-d <dir>`、
-`--test`。脚本内固化三件事：导出并行度、`unset` 代理变量与 `PYTHONPATH`、
-用 `vswhere` 定位 VS 自带的 `cmake`/`ctest`（本机 PATH 里没有独立 CMake）。
-`--test` 的 `ctest` 带 `< /dev/null`，避开 `unit_tests.py` 读 stdin 挂住那条坑。
+**脚本**（`tools/build.sh`，L1）：`-c debug|release|both`、`-t <target>`、`-j <n>`（默认 6，可被 `CMAKE_BUILD_PARALLEL_LEVEL` 覆盖）、`-d <dir>`、`--test`。脚本内固化三件事：导出并行度、`unset` 代理变量与 `PYTHONPATH`、用 `vswhere` 定位 VS 自带的 `cmake`/`ctest`（本机 PATH 里没有独立 CMake）。`--test` 的 `ctest` 带 `< /dev/null`，避开 `unit_tests.py` 读 stdin 挂住那条坑。
 
-**验证**：`-t test_lang_asm` 在已最新时 **1 秒**返回；`-c debug --test` 与
-`-c release --test` 各 **239/239**（30 秒）；`--help` 由文件头注释生成，不会
-与正文两份不同步。
+**验证**：`-t test_lang_asm` 在已最新时 **1 秒**返回；`-c debug --test` 与 `-c release --test` 各 **239/239**（30 秒）；`--help` 由文件头注释生成，不会与正文两份不同步。
 
-**教训**：归因先做算术——把耗时拆成「次数 × 单次」，能解释总量的是主因，其余
-是次因；**不可核实的因素不能当论据**。上一轮把「杀软扫描」写进根因，代价是
-用户去查了一项本来就查不出结果的配置。
+**教训**：归因先做算术——把耗时拆成「次数 × 单次」，能解释总量的是主因，其余是次因；**不可核实的因素不能当论据**。上一轮把「杀软扫描」写进根因，代价是用户去查了一项本来就查不出结果的配置。
 
 ## 2026-11-19 任务组 TC-053：`-f win64`（COFF AMD64）目标文件输出
 
-**修改内容**：新增 `LANG_FMT_WIN64` / `TATUM_FORMAT_WIN64`、`-f win64`、
-`lang_obj_write_win64()`，与 ELF64 共用同一份 `LangObj` IR；`lang_asm.c`
-里 20 处「是不是对象格式」的判据收敛为 `lang_fmt_is_obj()`；新增两条诊断
-（`format 'win64' requires bits 64`、`COFF (win64) has no 8/16-bit
+**修改内容**：新增 `LANG_FMT_WIN64` / `TATUM_FORMAT_WIN64`、`-f win64`、`lang_obj_write_win64()`，与 ELF64 共用同一份 `LangObj` IR；`lang_asm.c` 里 20 处「是不是对象格式」的判据收敛为 `lang_fmt_is_obj()`；新增两条诊断（`format 'win64' requires bits 64`、`COFF (win64) has no 8/16-bit
 relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` §7。
 
 **三个决策点**：
 
-- **格式名取 `win64`**：NASM 的 `-f coff` 是 32 位 i386 COFF，64 位叫
-  `win64`；`bin`/`elf64` 既已沿用 NASM 命名，这里继续沿用，`coff` 留给
-  将来的 32 位输出（P10）。
-- **加数不重写**：COFF 没有显式 addend，加数隐含在字段里。现有发射点
-  写进字段的值恰好就是加数——ELF 的 `PC32`/`PLT32` 加数是 `field − 4`
-  （公式 `S + A − P`），COFF 的 `REL32` 是 `S + A − (P + 4)`，字段里的
-  `field` 直接就是 A，所以**只换类型、丢掉那个 −4**，最终位移一致。
-  这一点是先用 `nasm -f win64` 的字节反推确认的，不是猜的。
-- **8/16 位重定位在发射阶段报错**：COFF AMD64 只有 32/64 位重定位，
-  `db`/`dw` 引用符号无对应类型。报错放在 `emit_data_value()`（带行列号），
-  不放 writer（那时已经没有源码位置）——与 BUG-021 的教训同源。
+- **格式名取 `win64`**：NASM 的 `-f coff` 是 32 位 i386 COFF，64 位叫 `win64`；`bin`/`elf64` 既已沿用 NASM 命名，这里继续沿用，`coff` 留给将来的 32 位输出（P10）。
+- **加数不重写**：COFF 没有显式 addend，加数隐含在字段里。现有发射点写进字段的值恰好就是加数——ELF 的 `PC32`/`PLT32` 加数是 `field − 4`（公式 `S + A − P`），COFF 的 `REL32` 是 `S + A − (P + 4)`，字段里的 `field` 直接就是 A，所以**只换类型、丢掉那个 −4**，最终位移一致。这一点是先用 `nasm -f win64` 的字节反推确认的，不是猜的。
+- **8/16 位重定位在发射阶段报错**：COFF AMD64 只有 32/64 位重定位，`db`/`dw` 引用符号无对应类型。报错放在 `emit_data_value()`（带行列号），不放 writer（那时已经没有源码位置）——与 BUG-021 的教训同源。
 
-**验证口径的调整（不是偷懒）**：NASM 的 COFF 头写 `TimeDateStamp`
-（每次不同）并固定产出记录绝对路径的 `.file` 符号，同一份源两次汇编字节
-就不同，**逐字节对拍在这个格式上不成立**。改为结构对拍
-`tests/compare_nasm/coff_struct.py`：节字节、重定位四元组
-`(节名, offset, COFF 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值)`
-三张表相等；3 个用例（call+绝对寻址+全局符号 / 数据节 64 位重定位 /
-三节含 bss）全部一致，且已注册进 CTest（缺 NASM 时 SKIP）。
+**验证口径的调整（不是偷懒）**：NASM 的 COFF 头写 `TimeDateStamp`（每次不同）并固定产出记录绝对路径的 `.file` 符号，同一份源两次汇编字节就不同，**逐字节对拍在这个格式上不成立**。改为结构对拍 `tests/compare_nasm/coff_struct.py`：节字节、重定位四元组 `(节名, offset, COFF 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值)`三张表相等；3 个用例（call+绝对寻址+全局符号 / 数据节 64 位重定位 / 三节含 bss）全部一致，且已注册进 CTest（缺 NASM 时 SKIP）。
 
-**踩坑（值得记）**：新增单测第一次跑有 14 项失败，表现是 `call g` 静默
-编成 0 字节、字节数从 13 掉到 8。根因不在汇编器：写入测试文件时一处
-`\n` 被工具转成了 `//n`，而 C 的相邻字符串字面量会自动拼接，于是
-`"f://n" "    call g\n"` 拼成了 `f://n    call g`——`//` 把整行 `call g`
-注释掉了。**教训**：单测里拼多行汇编时，字符串一旦被拼接，写坏一个转义
-不会报错，只会让某条语句消失；遇到「某条指令静默没编码」，先 dump 出
-测试实际使用的源码，再怀疑编码器。
+**踩坑（值得记）**：新增单测第一次跑有 14 项失败，表现是 `call g` 静默编成 0 字节、字节数从 13 掉到 8。根因不在汇编器：写入测试文件时一处 `\n` 被工具转成了 `//n`，而 C 的相邻字符串字面量会自动拼接，于是 `"f://n" "    call g\n"` 拼成了 `f://n    call g`——`//` 把整行 `call g` 注释掉了。**教训**：单测里拼多行汇编时，字符串一旦被拼接，写坏一个转义不会报错，只会让某条语句消失；遇到「某条指令静默没编码」，先 dump 出测试实际使用的源码，再怀疑编码器。
 
-**验证**：`test_lang_obj` 377 → **391** 项（COFF 三段用例：最小文件布局、
-全链路字节与重定位、两条负例）；`win64_coff_struct` 3 用例与 NASM 结构
-一致；Debug/Release 全量 ctest 各 **240/240**；五道门禁全绿（91 份受控
-文档、45 条 ADR、240 个注册用例）。`-f bin` 与 `-f elf64` 的字节未变
-（判据替换是纯改名，golden 用例全过）。
+**验证**：`test_lang_obj` 377 → **391** 项（COFF 三段用例：最小文件布局、全链路字节与重定位、两条负例）；`win64_coff_struct` 3 用例与 NASM 结构一致；Debug/Release 全量 ctest 各 **240/240**；五道门禁全绿（91 份受控文档、45 条 ADR、240 个注册用例）。`-f bin` 与 `-f elf64` 的字节未变（判据替换是纯改名，golden 用例全过）。
 
 ### 2026-11-19 符号 `type` 指令（TC-054 / ADR-0046）
 
-- **提交**：实现一笔、文档一笔、交接一笔（见 `.ai/sessions/SESSION-20261119-16.md`
-  之外的下一份交接记录）。
-- **修改内容**：新增独立指令 `type <name> <kind>`（`function` / `object`），
-  把类型写进符号表——ELF64 的 `st_info` 类型半字节、COFF 的 `Type` 字段。
-  `LangObjSym` 加 `sym_type`（内部枚举，取值与 `STT_*` 对齐），
-  `lang_obj_add_sym()` 改为返回新符号下标；两个 writer 各改一处。
-- **修改范围**：`src/lang_asm.c`（解析/校验/应用）、`src/lang_obj.{c,h}`、
-  `tests/unit/test_lang_obj.c`、`tests/compare_nasm/coff_struct.py`、
-  `tests/manual/check_elf64_cross.py`、`tests/test-cases.cmake`；
-  文档 `docs/syntax-v0.1.md`、`docs/design-object-files.md`、
-  `docs/guide-user-manual.{md,tex}`、`docs/development-status.md`、
-  `docs/plan/roadmap.md`、`docs/adr/0046-*.md`。
+- **提交**：实现一笔、文档一笔、交接一笔（见 `.ai/sessions/SESSION-20261119-16.md` 之外的下一份交接记录）。
+- **修改内容**：新增独立指令 `type <name> <kind>`（`function` / `object`），把类型写进符号表——ELF64 的 `st_info` 类型半字节、COFF 的 `Type` 字段。`LangObjSym` 加 `sym_type`（内部枚举，取值与 `STT_*` 对齐），`lang_obj_add_sym()` 改为返回新符号下标；两个 writer 各改一处。
+- **修改范围**：`src/lang_asm.c`（解析/校验/应用）、`src/lang_obj.{c,h}`、`tests/unit/test_lang_obj.c`、`tests/compare_nasm/coff_struct.py`、`tests/manual/check_elf64_cross.py`、`tests/test-cases.cmake`；文档 `docs/syntax-v0.1.md`、`docs/design-object-files.md`、`docs/guide-user-manual.{md,tex}`、`docs/development-status.md`、`docs/plan/roadmap.md`、`docs/adr/0046-*.md`。
 - **四条决策**（ADR-0046 §2）：
-  - **独立指令，不给 `global`/`extern` 加 `:kind` 后缀**。现有 `global a, b`
-    是逗号分隔的纯标识符名单，`split_operands` 与 `merge_local_refs` 都按
-    「每项一个标识符」写死；加后缀要重写每项拆分，而且 `global a, b:function`
-    到底修饰谁没有直觉答案。**解析时不用 `split_operands`**——它按逗号切，
-    而 `type add function` 是两个以空白分隔的记号（第一版就栽在这里，报
-    「type requires a symbol name and a type」）。
-  - **作用于任意符号**：本地标签同样进 `.symtab`，`STT_FUNC` 对 LOCAL 合法
-    且调试器要它；NASM 拒收本地符号的类型只是它的语法没地方写。允许写在
-    定义之前（第一趟末校验「有定义或已 extern 声明」）。
-  - **COFF 的 `object` 写 0 而不拒收**：`IMAGE_SYM_TYPE_*` 是调试符号的
-    基本类型码，链接器不读，MSVC 对数据符号同样写 0。NASM 的 win64 后端
-    拒收 `object`/`data` 是它没实现，接受它们才能让同一份源跨两种格式。
-  - **不动 `st_size`**（仍为 0）：算函数体大小牵涉跨节、对齐填充、多入口，
-    是另一个决策，混进来会让本批验收不可判定。
-- **实测基线**（`nasm 3.02`）：`-f elf64` 接受 `function`/`object`/`data`
-  三个词（后两个都写 `STT_OBJECT`）；`-f win64` 只接受 `function`
-  （`Type = 0x0020`），`object`/`data` 报 `unrecognised symbol type`；
-  裸标签级的 `loc: function` 两边都不支持（`instruction expected`）。
-- **新增测试**：`test_lang_obj` 391 → **427** 项（断言 `st_info` 字节与
-  COFF `Type`、本地符号与 `.name` 归属、幂等、六条负例）；
-  `coff_struct.py` 的全局符号比较元组加入 `Type`，新增第 4 个用例
-  （两侧源不同：tatum 写 `type f function`，NASM 只能写
-  `global f:function`），4 用例全一致。
-- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test`
-  各 **240/240**；`tests/manual/check_elf64_cross.py --nasm-src` 的符号
-  类型列零差异（只剩 `.data` 对齐、`.file` 符号、`PLT32` vs `PC32`
-  三项既有差异）；五道门禁全绿（92 份受控文档、46 条 ADR、240 个注册用例）。
+  - **独立指令，不给 `global`/`extern` 加 `:kind` 后缀**。现有 `global a, b` 是逗号分隔的纯标识符名单，`split_operands` 与 `merge_local_refs` 都按「每项一个标识符」写死；加后缀要重写每项拆分，而且 `global a, b:function` 到底修饰谁没有直觉答案。**解析时不用 `split_operands`**——它按逗号切，而 `type add function` 是两个以空白分隔的记号（第一版就栽在这里，报「type requires a symbol name and a type」）。
+  - **作用于任意符号**：本地标签同样进 `.symtab`，`STT_FUNC` 对 LOCAL 合法且调试器要它；NASM 拒收本地符号的类型只是它的语法没地方写。允许写在定义之前（第一趟末校验「有定义或已 extern 声明」）。
+  - **COFF 的 `object` 写 0 而不拒收**：`IMAGE_SYM_TYPE_*` 是调试符号的基本类型码，链接器不读，MSVC 对数据符号同样写 0。NASM 的 win64 后端拒收 `object`/`data` 是它没实现，接受它们才能让同一份源跨两种格式。
+  - **不动 `st_size`**（仍为 0）：算函数体大小牵涉跨节、对齐填充、多入口，是另一个决策，混进来会让本批验收不可判定。
+- **实测基线**（`nasm 3.02`）：`-f elf64` 接受 `function`/`object`/`data` 三个词（后两个都写 `STT_OBJECT`）；`-f win64` 只接受 `function`（`Type = 0x0020`），`object`/`data` 报 `unrecognised symbol type`；裸标签级的 `loc: function` 两边都不支持（`instruction expected`）。
+- **新增测试**：`test_lang_obj` 391 → **427** 项（断言 `st_info` 字节与 COFF `Type`、本地符号与 `.name` 归属、幂等、六条负例）；`coff_struct.py` 的全局符号比较元组加入 `Type`，新增第 4 个用例（两侧源不同：tatum 写 `type f function`，NASM 只能写 `global f:function`），4 用例全一致。
+- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test` 各 **240/240**；`tests/manual/check_elf64_cross.py --nasm-src` 的符号类型列零差异（只剩 `.data` 对齐、`.file` 符号、`PLT32` vs `PC32` 三项既有差异）；五道门禁全绿（92 份受控文档、46 条 ADR、240 个注册用例）。
 - **遗留问题**：无。`roadmap` §12 的 P9 只剩 Mach-O。
 
 ### 2026-11-19 Mach-O（macho64）目标文件输出（TC-055 / ADR-0047）
 
 - **提交**：ADR + 卡草案一笔、实现一笔、文档一笔、交接一笔。
-- **修改内容**：新增 `-f macho64` 与 `src/lang_obj.c` 的
-  `lang_obj_write_macho64()`（约 300 行），产出 Mach-O x86-64 `MH_OBJECT`。
-  布局：头(32) → `LC_SEGMENT_64`(72 + 80×N) → `LC_SYMTAB`(24，**无符号时
-  不发**) → 节数据 → 各节重定位(8 字节/项) → `nlist_64` 符号表(16 字节/项)
-  → 字符串表。`LANG_FMT_MACHO64` 与 `TATUM_FORMAT_MACHO64` 各加一个取值；
-  `cli.c` 的 `-f` 解析、usage、两处 `--format=%s` 文案收敛到新的
-  `format_name()`；`lang_run.c` 的 writer 分派加一路；`lang_asm.c` 的
-  `lang_fmt_name()`、`bits` 门控与三处「requires an object format」
-  文案补上第三格式。
-- **修改范围**：`src/lang_obj.{c,h}`、`src/lang_asm.c`、`src/cli.c`、
-  `src/lang_run.c`、`include/tatum/tatum.h`、
-  `tests/unit/test_lang_obj.c`、`tests/compare_nasm/macho_struct.py`（新建）、
-  `tests/CMakeLists.txt`、`tests/test-cases.cmake`、`docs/test-cases.md`
-  （重新生成）；文档 `docs/adr/0047-*.md`、`docs/adr/README.md`、
-  `docs/design-object-files.md`、`docs/syntax-v0.1.md`、
-  `docs/guide-user-manual.{md,tex}`、`docs/development-status.md`、
-  `docs/plan/roadmap.md`。
+- **修改内容**：新增 `-f macho64` 与 `src/lang_obj.c` 的 `lang_obj_write_macho64()`（约 300 行），产出 Mach-O x86-64 `MH_OBJECT`。布局：头(32) → `LC_SEGMENT_64`(72 + 80×N) → `LC_SYMTAB`(24，**无符号时不发**) → 节数据 → 各节重定位(8 字节/项) → `nlist_64` 符号表(16 字节/项) → 字符串表。`LANG_FMT_MACHO64` 与 `TATUM_FORMAT_MACHO64` 各加一个取值；`cli.c` 的 `-f` 解析、usage、两处 `--format=%s` 文案收敛到新的 `format_name()`；`lang_run.c` 的 writer 分派加一路；`lang_asm.c` 的 `lang_fmt_name()`、`bits` 门控与三处「requires an object format」文案补上第三格式。
+- **修改范围**：`src/lang_obj.{c,h}`、`src/lang_asm.c`、`src/cli.c`、`src/lang_run.c`、`include/tatum/tatum.h`、`tests/unit/test_lang_obj.c`、`tests/compare_nasm/macho_struct.py`（新建）、`tests/CMakeLists.txt`、`tests/test-cases.cmake`、`docs/test-cases.md`（重新生成）；文档 `docs/adr/0047-*.md`、`docs/adr/README.md`、`docs/design-object-files.md`、`docs/syntax-v0.1.md`、`docs/guide-user-manual.{md,tex}`、`docs/development-status.md`、`docs/plan/roadmap.md`。
 - **五条决策**（ADR-0047 §2）：
-  - **格式名取 `macho64`**：NASM 的 `macho`/`macho32` 是 32 位变体，这两个
-    名字留给 P10 的 32 位输出。
-  - **节 `addr`/`offset` 按节 `align` 上抬并填零**。`nasm -f macho64` 把
-    每节 `align` 一律写 0、节间不留缝隙；本实现取真实对齐（`.text` 16、
-    其余 8），理由是三个 writer 的对齐口径要一致，且把 16 字节对齐的
-    代码声明成 1 字节对齐只是把重排责任推给链接器。**这是与 NASM 的
-    刻意的差异**，代价是 `addr`/`offset`/`vmsize`/`filesize` 不可对拍。
-  - **32 位绝对寻址整个拒收**（`dd sym`、`mov eax, sym`、`[abs sym]`）。
-    ld64 本身拒绝 32 位绝对地址（64 位镜像里不可链接），报错是对的；
-    放在**发射期**是为了保住源码位置。实现上把「8/16 位」与「32 位绝对」
-    两类格式限制都压进 `reloc_add()` 这一个关口（新增
-    `reloc_type_supported()`），六个发射点因此自动被覆盖——ADR-0041 的
-    老教训：让每个发射点自查等于「新增发射点必漏」。
-  - **未知节名自动映射**（`__<原名>`，可执行节归 `__TEXT` 否则 `__DATA`；
-    超 15 字符报错而不截断）。NASM 对未知单名直接报 `unknown section name`
-    要求两段式 `section __DATA,mysec`，但本项目的 `section <name>` 只有
-    一段，照抄等于让自定义节在 macho64 下不可用。
-  - **节内重定位按 `addr` 升序**（稳定插入排序）。NASM 的 `__text` 实测是
-    降序（创建顺序的倒序）；顺序不影响链接语义，改升序后与 elf64/win64
-    的观感一致。`type` 指令在该格式下**接受但不产生字节**（`nlist_64`
-    没有 size 字段也没有函数/对象类型位）。
-- **实测基线**（`nasm 3.02`）：头 `magic 0xfeedfacf`、`cputype 0x01000007`、
-  `cpusubtype 3`、`filetype 1`；单个无名段 `vmaddr 0`、`maxprot = initprot = 7`；
-  符号 `n_type` 本地 `0x0e`、全局 `0x0f`、未定义 `0x01`，顺序是
-  「本地定义 → 全局定义 → 未定义」；重定位 `info` 打包
-  `symnum:24 / pcrel:24 / length:25–26 / extern:27 / type:28–31`，只有
-  `UNSIGNED(0)`/`SIGNED(1)`/`BRANCH(2)` 三种；`__text` 无重定位时
-  flags 是 `0x80000400`（有重定位才是 `0x80000700`）；纯 `.bss` 源 NASM
-  也会补一个 `size 0` 的 `__text`（本实现不补）；`global add:function`
-  在 macho64 下报 `unrecognised symbol type`（该格式没有符号类型语法）。
-- **新增测试**：`test_lang_obj` 427 → **552** 项（最小产物 20 条断言、
-  三节全链路含重定位打包字与符号 `n_type`、节名映射与 `type` 的「零字节」
-  对照、六条负例）；新增 `tests/compare_nasm/macho_struct.py`（3 个用例，
-  比头字段/无名段/节/重定位集合/符号集合，忽略 `addr`/`offset`/`align`/
-  `vmsize`/`filesize` 与重定位顺序）；CTest 240 → **241**，
-  `docs/test-cases.md` 重新生成到 241 个用例。
-- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test`
-  各 **241/241**（`macho64_struct` 与 `win64_coff_struct` 均实际执行、
-  非 SKIP）；五道门禁全绿。
-- **遗留问题**：本机没有 `ld64`，只能结构对拍，未做真机链接验证
-  （ADR-0047 §5 把它列为复审触发条件）。指令覆盖侧的遗留仍只有
-  `pmulhrw` 缺第二基线。
+  - **格式名取 `macho64`**：NASM 的 `macho`/`macho32` 是 32 位变体，这两个名字留给 P10 的 32 位输出。
+  - **节 `addr`/`offset` 按节 `align` 上抬并填零**。`nasm -f macho64` 把每节 `align` 一律写 0、节间不留缝隙；本实现取真实对齐（`.text` 16、其余 8），理由是三个 writer 的对齐口径要一致，且把 16 字节对齐的代码声明成 1 字节对齐只是把重排责任推给链接器。**这是与 NASM 的刻意的差异**，代价是 `addr`/`offset`/`vmsize`/`filesize` 不可对拍。
+  - **32 位绝对寻址整个拒收**（`dd sym`、`mov eax, sym`、`[abs sym]`）。ld64 本身拒绝 32 位绝对地址（64 位镜像里不可链接），报错是对的；放在**发射期**是为了保住源码位置。实现上把「8/16 位」与「32 位绝对」两类格式限制都压进 `reloc_add()` 这一个关口（新增 `reloc_type_supported()`），六个发射点因此自动被覆盖——ADR-0041 的老教训：让每个发射点自查等于「新增发射点必漏」。
+  - **未知节名自动映射**（`__<原名>`，可执行节归 `__TEXT` 否则 `__DATA`；超 15 字符报错而不截断）。NASM 对未知单名直接报 `unknown section name` 要求两段式 `section __DATA,mysec`，但本项目的 `section <name>` 只有一段，照抄等于让自定义节在 macho64 下不可用。
+  - **节内重定位按 `addr` 升序**（稳定插入排序）。NASM 的 `__text` 实测是降序（创建顺序的倒序）；顺序不影响链接语义，改升序后与 elf64/win64 的观感一致。`type` 指令在该格式下**接受但不产生字节**（`nlist_64` 没有 size 字段也没有函数/对象类型位）。
+- **实测基线**（`nasm 3.02`）：头 `magic 0xfeedfacf`、`cputype 0x01000007`、`cpusubtype 3`、`filetype 1`；单个无名段 `vmaddr 0`、`maxprot = initprot = 7`；符号 `n_type` 本地 `0x0e`、全局 `0x0f`、未定义 `0x01`，顺序是「本地定义 → 全局定义 → 未定义」；重定位 `info` 打包 `symnum:24 / pcrel:24 / length:25–26 / extern:27 / type:28–31`，只有 `UNSIGNED(0)`/`SIGNED(1)`/`BRANCH(2)` 三种；`__text` 无重定位时 flags 是 `0x80000400`（有重定位才是 `0x80000700`）；纯 `.bss` 源 NASM 也会补一个 `size 0` 的 `__text`（本实现不补）；`global add:function` 在 macho64 下报 `unrecognised symbol type`（该格式没有符号类型语法）。
+- **新增测试**：`test_lang_obj` 427 → **552** 项（最小产物 20 条断言、三节全链路含重定位打包字与符号 `n_type`、节名映射与 `type` 的「零字节」对照、六条负例）；新增 `tests/compare_nasm/macho_struct.py`（3 个用例，比头字段/无名段/节/重定位集合/符号集合，忽略 `addr`/`offset`/`align`/ `vmsize`/`filesize` 与重定位顺序）；CTest 240 → **241**，`docs/test-cases.md` 重新生成到 241 个用例。
+- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test` 各 **241/241**（`macho64_struct` 与 `win64_coff_struct` 均实际执行、非 SKIP）；五道门禁全绿。
+- **遗留问题**：本机没有 `ld64`，只能结构对拍，未做真机链接验证（ADR-0047 §5 把它列为复审触发条件）。指令覆盖侧的遗留仍只有 `pmulhrw` 缺第二基线。
 
 ### 2026-11-19 32 位目标文件输出（TC-056 / ADR-0048）
 
-- **修改内容**：新增 `-f elf32` / `-f win32` / `-f macho32` 三个输出格式与
-  对应 writer，把 `plan/roadmap.md` §12 的 P10 一支一次做完。
-  `lang_obj_write_elf32()` 是新的独立实现（ELF32 头 52、节头 40、
-  `Elf32_Sym` 16、`Rel` 8，`sym << 8 | type`）；COFF 与 Mach-O 不再各写
-  第三份，改成 `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)`
-  的 `is64 = false` 分支——32 位只多几个常量与一张重定位映射表。
-- **范围**：`src/lang_obj.{c,h}`、`src/lang_asm.c`、`src/lang_run.c`、
-  `src/cli.c`、`include/tatum/tatum.h`，测试与文档见下。
+- **修改内容**：新增 `-f elf32` / `-f win32` / `-f macho32` 三个输出格式与对应 writer，把 `plan/roadmap.md` §12 的 P10 一支一次做完。`lang_obj_write_elf32()` 是新的独立实现（ELF32 头 52、节头 40、`Elf32_Sym` 16、`Rel` 8，`sym << 8 | type`）；COFF 与 Mach-O 不再各写第三份，改成 `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)` 的 `is64 = false` 分支——32 位只多几个常量与一张重定位映射表。
+- **范围**：`src/lang_obj.{c,h}`、`src/lang_asm.c`、`src/lang_run.c`、`src/cli.c`、`include/tatum/tatum.h`，测试与文档见下。
 - **五条关键决策**（细节见 ADR-0048 D1–D9）：
-  - **位宽与格式强制绑定**（D2）：三个格式只接受 `bits 32`，`bits 16`/
-    `bits 64` 报 `format 'elf32' requires bits 32`。落地时补一条：
-    `asm_init` 的**缺省位宽随格式**（32 位格式缺省 32），否则不写 `bits`
-    就会默认产出 64 位指令流塞进 i386 对象。
-  - **`[sym]` 在 bits 32 是绝对 `disp32`**（D3）：`rip_rel` 判定加
-    `a->bits == 64`。这是本次唯一改动语言可见行为的点——i386 没有
-    RIP-relative，照旧走 RIP 会让链接后整体错位。
-  - **`mov eax,[g]` 命中 `A1`（moffs）**：32 位下这条走绝对地址形式，
-    而 `emit_moffs_form` 以前只吃常量偏移，`[g]` 直接报
-    `undefined symbol`。补上「对象格式 + 符号 → `eval_write` + 按宽度给
-    重定位」后与 NASM 逐字节一致（`a1 00 00 00 00` + `R_386_32`）。
-  - **`dq sym` 在 32 位格式下发射期拒收**（D4 修订）：ADR 初稿写「拆两条
-    32 位重定位」，实测 NASM 3.02 三格式都只发**一条**并警告
-    `64-bit unsigned relocation zero-extended from 32 bits`——照抄等于让
-    高 4 字节静默丢符号；拆两条又没有 ld 验证。改为显式报错
-    `<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format`。
-  - **8/16 位重定位按格式分派**（D5/D6）：win32 拒收（NASM 同，
-    `COFF format does not support non-32-bit relocations`），elf32
-    映射 `R_386_16`(20)/`R_386_8`(22)，macho32 用 `VANILLA` 的
-    `length=1/0`；macho32 **允许** 32 位绝对地址（与 macho64 相反）。
-- **实测基线**（`nasm 3.02`，同一份源 `call g` / `mov eax,[g]` / `ret` /
-  `dd g`）：产物 elf32 640 / win32 329 / macho32 313 字节；ELF32 的
-  `.rel.<sec>` 是独立节（`link` = `.symtab` 下标、`info` = 目标节下标、
-  `entsize` 8），ELF32 节序与 64 位 writer 一致（用户节 → `.rel.*` →
-  `.symtab` → …），NASM 的节序不同但节序号无语义；macho32 头 28、
-  `LC_SEGMENT` 56 + 68×N、`nlist` 12，重定位全是 `VANILLA(0)`，语义靠
-  `pcrel`/`length`；COFF i386 `Machine 0x14c`，节头/符号/重定位尺寸与
-  win64 相同。
-- **新增测试**：`tests/compare_nasm/obj32_struct.py`（4 个用例 × 3 格式：
-  call+绝对寻址+数据重定位+bss、四节含本地符号与长符号名、窄字段
-  16/8 位、符号 `type`），比较口径是「屏蔽重定位字段后比节字节 + 重定位
-  归约成 `(节名, 字段偏移, 语义类型, 目标)` + 符号集合」——32 位格式的
-  加数放哪儿是格式细节（ELF32 的 REL 只能放字段里），逐字节比必然假红；
-  win32 的窄字段用例要求两侧**都失败**。`test_lang_obj` 552 → **700** 项
-  （三格式最小产物、ELF32 全链路含 REL 加数回填、COFF 重定位类型、
-  macho32 的 `VANILLA` 打包字与 `nlist`、八条负例）。CTest 241 → **242**，
-  `docs/test-cases.md` 重新生成到 242 个用例。
-- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test`
-  各 **242/242**（`obj32_struct` 实际执行、非 SKIP）；五道门禁全绿。
-- **遗留问题**：① macho32 的 pc 相对加数写 0（与自家 macho64 一致），
-  NASM 写 `0 − 指令末尾偏移`，本地目标还差一个 `extern=0` 的编码约定——
-  本机没有 `ld`，两者都未做真机链接验证（ADR-0048 §5 第 3、4 条）。
-  ② 指令覆盖侧仍只有 `pmulhrw` 缺第二基线。
+  - **位宽与格式强制绑定**（D2）：三个格式只接受 `bits 32`，`bits 16`/ `bits 64` 报 `format 'elf32' requires bits 32`。落地时补一条：`asm_init` 的**缺省位宽随格式**（32 位格式缺省 32），否则不写 `bits` 就会默认产出 64 位指令流塞进 i386 对象。
+  - **`[sym]` 在 bits 32 是绝对 `disp32`**（D3）：`rip_rel` 判定加 `a->bits == 64`。这是本次唯一改动语言可见行为的点——i386 没有 RIP-relative，照旧走 RIP 会让链接后整体错位。
+  - **`mov eax,[g]` 命中 `A1`（moffs）**：32 位下这条走绝对地址形式，而 `emit_moffs_form` 以前只吃常量偏移，`[g]` 直接报 `undefined symbol`。补上「对象格式 + 符号 → `eval_write` + 按宽度给重定位」后与 NASM 逐字节一致（`a1 00 00 00 00` + `R_386_32`）。
+  - **`dq sym` 在 32 位格式下发射期拒收**（D4 修订）：ADR 初稿写「拆两条 32 位重定位」，实测 NASM 3.02 三格式都只发**一条**并警告 `64-bit unsigned relocation zero-extended from 32 bits`——照抄等于让高 4 字节静默丢符号；拆两条又没有 ld 验证。改为显式报错 `<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format`。
+  - **8/16 位重定位按格式分派**（D5/D6）：win32 拒收（NASM 同，`COFF format does not support non-32-bit relocations`），elf32 映射 `R_386_16`(20)/`R_386_8`(22)，macho32 用 `VANILLA` 的 `length=1/0`；macho32 **允许** 32 位绝对地址（与 macho64 相反）。
+- **实测基线**（`nasm 3.02`，同一份源 `call g` / `mov eax,[g]` / `ret` / `dd g`）：产物 elf32 640 / win32 329 / macho32 313 字节；ELF32 的 `.rel.<sec>` 是独立节（`link` = `.symtab` 下标、`info` = 目标节下标、`entsize` 8），ELF32 节序与 64 位 writer 一致（用户节 → `.rel.*` → `.symtab` → …），NASM 的节序不同但节序号无语义；macho32 头 28、`LC_SEGMENT` 56 + 68×N、`nlist` 12，重定位全是 `VANILLA(0)`，语义靠 `pcrel`/`length`；COFF i386 `Machine 0x14c`，节头/符号/重定位尺寸与 win64 相同。
+- **新增测试**：`tests/compare_nasm/obj32_struct.py`（4 个用例 × 3 格式：call+绝对寻址+数据重定位+bss、四节含本地符号与长符号名、窄字段 16/8 位、符号 `type`），比较口径是「屏蔽重定位字段后比节字节 + 重定位归约成 `(节名, 字段偏移, 语义类型, 目标)` + 符号集合」——32 位格式的加数放哪儿是格式细节（ELF32 的 REL 只能放字段里），逐字节比必然假红；win32 的窄字段用例要求两侧**都失败**。`test_lang_obj` 552 → **700** 项（三格式最小产物、ELF32 全链路含 REL 加数回填、COFF 重定位类型、macho32 的 `VANILLA` 打包字与 `nlist`、八条负例）。CTest 241 → **242**，`docs/test-cases.md` 重新生成到 242 个用例。
+- **执行命令与结果**：`tools/build.sh -c debug --test` 与 `-c release --test` 各 **242/242**（`obj32_struct` 实际执行、非 SKIP）；五道门禁全绿。
+- **遗留问题**：① macho32 的 pc 相对加数写 0（与自家 macho64 一致），NASM 写 `0 − 指令末尾偏移`，本地目标还差一个 `extern=0` 的编码约定——本机没有 `ld`，两者都未做真机链接验证（ADR-0048 §5 第 3、4 条）。② 指令覆盖侧仍只有 `pmulhrw` 缺第二基线。
 
 ## 2026-11-20 任务组 TC-057：P13 语言侧对齐项定案（ADR-0049）
 
-- **提交**：见 `.ai/sessions/SESSION-20261120-01.md`。本批是**决策批**：
-  代码、测试、生成物零改动，产出是一份 ADR 与四处文档口径。
-- **触发**：`roadmap` §12 的 P13 是「`%rotate`/`%00`/`%?` 等价物」，
-  出处是 `syntax-v0.1.md` §10 里两行「未纳入，TBD」（一行三项、一行是
-  字符串宏指令）。TBD 让「缺这一项」与「不要这一项」看起来一样，后来者
-  要么重做论证、要么照 NASM 补上。用户在「下一批」卡片上选了 **B：只做
-  决策批**。
-- **结论**：四项**都不纳入 lang 语法**，理由按「已有等价机制 / 前提机制不存在」
-  二分归因：
-  - **`%rotate`**：真实用法是 `%rep` + `%rotate` 遍历实参，lang 用
-    `#for (x in 变参)` 就够（`#for` 的 `tokens` 参数按顶层逗号切分，走
-    `LANG_SEQ_SOURCE` 分支 `src/lang_exec.c:1762`）。剩下的增量是「固定槽位
-    按步长平移」，代价是把形参从「调用点写定的只读绑定」变成**可变槽位**：
-    跨类别轮转要让 `LVAL_STMT` 落进 `tokens` 槽（`subst_tokens()` 无定义
-    行为），报错位置还会从调用点漂进宏体，违反 §4.4「类别是调用点契约」；
-    即便收紧到「全 `tokens` 形参」，也要为「轮转到第几轮」与 `#local` 的
-    「每次展开 × 每个声明点一个新名」定义交叉语义，收益只覆盖 `#for` 已够用的
-    那一小类宏。
-  - **`%00`**：只服务于拼名字（`%00 %+ done` → `..@1.done`）。lang 的 `#local`
-    已自动给出同一拼写且带「不得外泄」检查；而替换模型是记号**并置**（§8.2），
-    `a` 与 `b` 并置仍是两个记号，lang 没有 `%+`，前缀暴露出来也无处可拼。
-  - **`%?`/`%??`**：两者可能不同全靠 `%imacro` 的大小写不敏感匹配；lang 宏名
-    大小写敏感、调用即声明名，两个值恒等。自省需求由 `is_macro()` /
-    `defined()` 覆盖（§5.1）。
-  - **字符串宏指令**（§10 的第四行 TBD，连带处理）：`%strcat`/`%substr` 的
-    产物都是新字符串或新标识符，而 lang 的编译期值只有 int64（§8.3）。
-- **文档改动**：`adr/0049-lang-macro-parity-decisions.md` 新建（D1–D5）；
-  `adr/README.md` 索引加行；`syntax-v0.1.md` §10 两行 TBD → 「不纳入
-  （ADR-0049）」，§11 末句改为「已全部定案，重开需新提案 + 新 ADR」；
-  `guide-user-manual.md`/`.tex` §4.1「**没有的**」清单补 `#rotate` 与
-  `%00`/`%?`；`plan/roadmap.md` §12 的 P13 改「已定案」；本文件与
-  `development-status.md` 同步。顺手修掉 status 里一条**已过期**的遗留
-  （`tests/golden/_temp_*.tmp` 仍写「待定位」，实际已由 `b3bc2c4` 硬化）。
-- **验证**：纯文档批按 `testing.md` §1.1 的「纯文档」行免跑构建，跑五道门禁。
-  结果见交接记录。
-- **遗留**：`roadmap` §12 只剩 P12 反汇编器；本 ADR 的 §5 列了四条复审触发
-  条件（其中「语料里出现按步长/成对消费且绕法超三行、出现两处」会重判 D1）。
+- **提交**：见 `.ai/sessions/SESSION-20261120-01.md`。本批是**决策批**：代码、测试、生成物零改动，产出是一份 ADR 与四处文档口径。
+- **触发**：`roadmap` §12 的 P13 是「`%rotate`/`%00`/`%?` 等价物」，出处是 `syntax-v0.1.md` §10 里两行「未纳入，TBD」（一行三项、一行是字符串宏指令）。TBD 让「缺这一项」与「不要这一项」看起来一样，后来者要么重做论证、要么照 NASM 补上。用户在「下一批」卡片上选了 **B：只做决策批**。
+- **结论**：四项**都不纳入 lang 语法**，理由按「已有等价机制 / 前提机制不存在」二分归因：
+  - **`%rotate`**：真实用法是 `%rep` + `%rotate` 遍历实参，lang 用 `#for (x in 变参)` 就够（`#for` 的 `tokens` 参数按顶层逗号切分，走 `LANG_SEQ_SOURCE` 分支 `src/lang_exec.c:1762`）。剩下的增量是「固定槽位按步长平移」，代价是把形参从「调用点写定的只读绑定」变成**可变槽位**：跨类别轮转要让 `LVAL_STMT` 落进 `tokens` 槽（`subst_tokens()` 无定义行为），报错位置还会从调用点漂进宏体，违反 §4.4「类别是调用点契约」；即便收紧到「全 `tokens` 形参」，也要为「轮转到第几轮」与 `#local` 的「每次展开 × 每个声明点一个新名」定义交叉语义，收益只覆盖 `#for` 已够用的那一小类宏。
+  - **`%00`**：只服务于拼名字（`%00 %+ done` → `..@1.done`）。lang 的 `#local` 已自动给出同一拼写且带「不得外泄」检查；而替换模型是记号**并置**（§8.2），`a` 与 `b` 并置仍是两个记号，lang 没有 `%+`，前缀暴露出来也无处可拼。
+  - **`%?`/`%??`**：两者可能不同全靠 `%imacro` 的大小写不敏感匹配；lang 宏名大小写敏感、调用即声明名，两个值恒等。自省需求由 `is_macro()` / `defined()` 覆盖（§5.1）。
+  - **字符串宏指令**（§10 的第四行 TBD，连带处理）：`%strcat`/`%substr` 的产物都是新字符串或新标识符，而 lang 的编译期值只有 int64（§8.3）。
+- **文档改动**：`adr/0049-lang-macro-parity-decisions.md` 新建（D1–D5）；`adr/README.md` 索引加行；`syntax-v0.1.md` §10 两行 TBD → 「不纳入（ADR-0049）」，§11 末句改为「已全部定案，重开需新提案 + 新 ADR」；`guide-user-manual.md`/`.tex` §4.1「**没有的**」清单补 `#rotate` 与 `%00`/`%?`；`plan/roadmap.md` §12 的 P13 改「已定案」；本文件与 `development-status.md` 同步。顺手修掉 status 里一条**已过期**的遗留（`tests/golden/_temp_*.tmp` 仍写「待定位」，实际已由 `b3bc2c4` 硬化）。
+- **验证**：纯文档批按 `testing.md` §1.1 的「纯文档」行免跑构建，跑五道门禁。结果见交接记录。
+- **遗留**：`roadmap` §12 只剩 P12 反汇编器；本 ADR 的 §5 列了四条复审触发条件（其中「语料里出现按步长/成对消费且绕法超三行、出现两处」会重判 D1）。
 
 ### 2026-11-20 `%assign` 保留纯字符常量（TC-058 / ADR-0050）
 
-- **修改内容**：`src/preproc.c` 的 `MK_NUM` 分支加「纯字符常量」例外。
-  用户探针 `%assign ch 'ab'` + `db ch` 实测出三条路径分叉：NASM 的
-  `%assign` 折成 `db 25185` 后告警截断成 1 字节；`%define` 保留 `db 'ab'`
-  写 2 字节；tatum 改前与 NASM 文本层一致、但下游报
-  `value 25185 out of range for db`。
-- **范围**：`src/preproc.c`（新增约 20 行）；测试与文档见下。`src/expr.c`
-  的字符常量打包规则、lang 的 `emit_value` 值域检查均未动。
+- **修改内容**：`src/preproc.c` 的 `MK_NUM` 分支加「纯字符常量」例外。用户探针 `%assign ch 'ab'` + `db ch` 实测出三条路径分叉：NASM 的 `%assign` 折成 `db 25185` 后告警截断成 1 字节；`%define` 保留 `db 'ab'` 写 2 字节；tatum 改前与 NASM 文本层一致、但下游报 `value 25185 out of range for db`。
+- **范围**：`src/preproc.c`（新增约 20 行）；测试与文档见下。`src/expr.c` 的字符常量打包规则、lang 的 `emit_value` 值域检查均未动。
 - **实现要点**：
-  - 先 `expr_eval` 做一次求值——空常量/超 8 字节/双引号三处校验都在
-    里面，校验通过后再判 `body.n == 1 && body.v[0].kind == TK_STRING`；
-    是则把 `m->kind` 置 `MK_LAZY` 并保留宏体。跳过求值直接判记号会让
-    `'abcdefghi'` 与 `"ab"` 溜到下游（实测过，三例单测当场变绿变红）。
-  - 不新增字段、不新增 kind：复用 `MK_LAZY` 的「宏体原文展开」形态，
-    `macro_free` 的释放路径不需要新分支。
+  - 先 `expr_eval` 做一次求值——空常量/超 8 字节/双引号三处校验都在里面，校验通过后再判 `body.n == 1 && body.v[0].kind == TK_STRING`；是则把 `m->kind` 置 `MK_LAZY` 并保留宏体。跳过求值直接判记号会让 `'abcdefghi'` 与 `"ab"` 溜到下游（实测过，三例单测当场变绿变红）。
+  - 不新增字段、不新增 kind：复用 `MK_LAZY` 的「宏体原文展开」形态，`macro_free` 的释放路径不需要新分支。
   - 判据只看单个记号，`%assign n 'ab' + 1` 仍存 25186（`push_num_repl`）。
-- **实测**（tatum 两步：preproc 产物再喂 `--frontend=lang`）：`db ch` →
-  `61 62`、`dw ch` → `61 62`、`dd ch` → `61 62 00 00`、`dq ch` →
-  `61 62` + 6×`00`，与 `%define ch 'ab'` 逐字节相同；NASM 的 `%assign`
-  路径 `db ch` 只有 `61`（告警 `byte exceeds bounds`）。
-- **8 字节边界**：`'abcdefgh'` 保留原文（下游写满 8 字节，与数值
-  7523094288207667809 等价）；`'abcdefghi'` 仍报
-  `character constant too long (max 8 bytes)`——校验先于例外判定。
-  NASM 在这里只告警并截取前 8 字节。
-- **文档改动**：`adr/0050-assign-charconst-preserve.md` 新建（D1–D3）；
-  `adr/README.md` 索引加行；`macro-system.md` §3.1 改写 `MK_NUM` 条目并补
-  例外与长度校验；`keywords.md` §3.5 补「单字符常量例外」与 8 字节上限；
-  `development-status.md` 与本节同步。
-- **验证**：`golden_assign` 四行期望改为 `'ab'`；`test_assign_charconst_*`
-  五例（保留原文、参与运算、8 字节、9 字节负例、双引号负例）；
-  `test_directives` 一条断言从 `db 7, 25185` 改为 `db 7, 'ab'` 并新增
-  `'ab' + 1` 一例；Debug 全量 ctest **242/242**，五道门禁全绿。
-- **遗留**：ADR-0050 §4 的两条已知负向——`%rep ch` 一类把字符常量宏当
-  计数器/数值参数的写法会报错（NASM 得到 25185）；`%assign` + 字符常量 +
-  `db` 不加入 `nasm_diff.py` 的 `EXPECT`（有意不同）。
+- **实测**（tatum 两步：preproc 产物再喂 `--frontend=lang`）：`db ch` → `61 62`、`dw ch` → `61 62`、`dd ch` → `61 62 00 00`、`dq ch` → `61 62` + 6×`00`，与 `%define ch 'ab'` 逐字节相同；NASM 的 `%assign` 路径 `db ch` 只有 `61`（告警 `byte exceeds bounds`）。
+- **8 字节边界**：`'abcdefgh'` 保留原文（下游写满 8 字节，与数值 7523094288207667809 等价）；`'abcdefghi'` 仍报 `character constant too long (max 8 bytes)`——校验先于例外判定。NASM 在这里只告警并截取前 8 字节。
+- **文档改动**：`adr/0050-assign-charconst-preserve.md` 新建（D1–D3）；`adr/README.md` 索引加行；`macro-system.md` §3.1 改写 `MK_NUM` 条目并补例外与长度校验；`keywords.md` §3.5 补「单字符常量例外」与 8 字节上限；`development-status.md` 与本节同步。
+- **验证**：`golden_assign` 四行期望改为 `'ab'`；`test_assign_charconst_*` 五例（保留原文、参与运算、8 字节、9 字节负例、双引号负例）；`test_directives` 一条断言从 `db 7, 25185` 改为 `db 7, 'ab'` 并新增 `'ab' + 1` 一例；Debug 全量 ctest **242/242**，五道门禁全绿。
+- **遗留**：ADR-0050 §4 的两条已知负向——`%rep ch` 一类把字符常量宏当计数器/数值参数的写法会报错（NASM 得到 25185）；`%assign` + 字符常量 + `db` 不加入 `nasm_diff.py` 的 `EXPECT`（有意不同）。
 
 ### 2026-11-20 测试报告生成脚本由 CMake 改为 Python（TC-059）
 
-- **修改内容**：删除 `tests/report/generate.cmake`（1535 行），新增
-  `tests/gen_test_report.py`（约 600 行）与两个版式模板
-  `tests/report/template.html`、`tests/report/case.template.html`；
-  `tests/CMakeLists.txt` 的 `test-report` 目标改为调用
-  `${Python3_EXECUTABLE}`。
-- **动机**：用户要求「以后都用 python 脚本生成报告」。原脚本用 CMake 的
-  `string(CONFIGURE)` 做模板替换，改一行样式要在 1500 行 CMake 里找，
-  且 `@VAR@` 与 CMake 变量、`[=[` 分隔符混在一起；Python 侧取数、解析
-  JUnit、写文件都更直接。
+- **修改内容**：删除 `tests/report/generate.cmake`（1535 行），新增 `tests/gen_test_report.py`（约 600 行）与两个版式模板 `tests/report/template.html`、`tests/report/case.template.html`；`tests/CMakeLists.txt` 的 `test-report` 目标改为调用 `${Python3_EXECUTABLE}`。
+- **动机**：用户要求「以后都用 python 脚本生成报告」。原脚本用 CMake 的 `string(CONFIGURE)` 做模板替换，改一行样式要在 1500 行 CMake 里找，且 `@VAR@` 与 CMake 变量、`[=[` 分隔符混在一起；Python 侧取数、解析 JUnit、写文件都更直接。
 - **实现要点**：
-  - 版式不做「Python 字符串常量」，而是拆成模板文件；脚本只替换
-    `{{NAME}}` 形式的占位符。模板由原脚本的 `template`/`file(WRITE)` 段
-    机械抽取（`@VAR@` → `{{VAR}}`、`\"` 反转义），保证与旧报告同源。
-  - 用例说明复用 `tests/gen_test_docs.py` 的 `parse_entries`——`test-cases.cmake`
-    的说明格式只有一处解析器，`docs/test-cases.md` 与 HTML 报告不会漂移。
-  - 失败用例的期望片段仍取 `tests/golden/CMakeLists.txt` 的
-    `GOLDEN_FAIL_CASES`（本节改为只在该 `set()` 块内匹配，不再全文件扫）。
-  - 详情页的「实际执行的命令」仍从 `ctest --show-only=json-v1` 的命令行
-    还原：`-D` 参数按 `run_case`/`run_fail`/`run_deps` 三个驱动脚本分别
-    展开，`ENV_NAME`/`WORKING_DIR` 前置为 `set "K=V" && cd /d ...`。
-  - **stdin 一律接 `/dev/null`**（`subprocess.run(stdin=DEVNULL)`）：与
-    `tools/build.sh --test` 的 `< /dev/null` 同口径，否则个别用例读 stdin
-    时会在无人输入的情况下挂住。
-  - 清理旧详情页改成「只删本次不再生成的孤儿页」，不再先全删再重建——
-    几百次 `unlink` 既慢，也会撞上执行环境对批量删除的保护规则。
-  - 退出码：默认 0（沿用 `cmake -P` 的「失败也出报告」语义），`--strict`
-    才随 `ctest` 返回非零。
-- **文档改动**：`docs/testing.md` §2 目录树、§4.5 消费方、§5 报告章节
-  全部改写为 Python 口径（并升 0.19 → 0.20）；`tests/test-cases.cmake`
-  头部的消费方注释同步。
-- **验证**：`python tests/gen_test_report.py` 一次跑完 242 个用例并产出
-  报告（4 类分布、详情页 242 个、命令面板与旧版一致口径）；用三用例假
-  JUnit 跑 `--no-run` 冒烟，确认无占位符残留、失败页有「失败信息」面板；
-  五道文档门禁全绿；`test-report` 目标在重新配置后指向 Python 脚本。
-- **已知限制**：本次执行环境对「一次命令里删除 50 个以上文件」有保护
-  规则，`unit_python` 清理 `tests/golden/_temp_*` 时被拒，导致该用例判
-  失败（失败详情里是 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`）。
-  这是环境限制而非代码回归：同一脚本的小规模子集（`-k TestExpression`）
-  6 项全过，其余 241 个用例全过。在允许批量删除的环境（普通终端或 CI）
-  重跑即可得到 242/242。
+  - 版式不做「Python 字符串常量」，而是拆成模板文件；脚本只替换 `{{NAME}}` 形式的占位符。模板由原脚本的 `template`/`file(WRITE)` 段机械抽取（`@VAR@` → `{{VAR}}`、`\"` 反转义），保证与旧报告同源。
+  - 用例说明复用 `tests/gen_test_docs.py` 的 `parse_entries`——`test-cases.cmake` 的说明格式只有一处解析器，`docs/test-cases.md` 与 HTML 报告不会漂移。
+  - 失败用例的期望片段仍取 `tests/golden/CMakeLists.txt` 的 `GOLDEN_FAIL_CASES`（本节改为只在该 `set()` 块内匹配，不再全文件扫）。
+  - 详情页的「实际执行的命令」仍从 `ctest --show-only=json-v1` 的命令行还原：`-D` 参数按 `run_case`/`run_fail`/`run_deps` 三个驱动脚本分别展开，`ENV_NAME`/`WORKING_DIR` 前置为 `set "K=V" && cd /d ...`。
+  - **stdin 一律接 `/dev/null`**（`subprocess.run(stdin=DEVNULL)`）：与 `tools/build.sh --test` 的 `< /dev/null` 同口径，否则个别用例读 stdin 时会在无人输入的情况下挂住。
+  - 清理旧详情页改成「只删本次不再生成的孤儿页」，不再先全删再重建——几百次 `unlink` 既慢，也会撞上执行环境对批量删除的保护规则。
+  - 退出码：默认 0（沿用 `cmake -P` 的「失败也出报告」语义），`--strict` 才随 `ctest` 返回非零。
+- **文档改动**：`docs/testing.md` §2 目录树、§4.5 消费方、§5 报告章节全部改写为 Python 口径（并升 0.19 → 0.20）；`tests/test-cases.cmake` 头部的消费方注释同步。
+- **验证**：`python tests/gen_test_report.py` 一次跑完 242 个用例并产出报告（4 类分布、详情页 242 个、命令面板与旧版一致口径）；用三用例假 JUnit 跑 `--no-run` 冒烟，确认无占位符残留、失败页有「失败信息」面板；五道文档门禁全绿；`test-report` 目标在重新配置后指向 Python 脚本。
+- **已知限制**：本次执行环境对「一次命令里删除 50 个以上文件」有保护规则，`unit_python` 清理 `tests/golden/_temp_*` 时被拒，导致该用例判失败（失败详情里是 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`）。这是环境限制而非代码回归：同一脚本的小规模子集（`-k TestExpression`）6 项全过，其余 241 个用例全过。在允许批量删除的环境（普通终端或 CI）重跑即可得到 242/242。
 
 ### 2026-11-20 登记客户端批量删除闸（环境限制，无代码改动）
 
-- **背景**：`unit_python` 在全量报告生成时判失败，stderr 首行是
-  `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`。
-  用户提问「把临时文件放进一个目录再删目录能否绕过」，结论是不能，本轮只登记。
+- **背景**：`unit_python` 在全量报告生成时判失败，stderr 首行是 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`。用户提问「把临时文件放进一个目录再删目录能否绕过」，结论是不能，本轮只登记。
 - **源码级结论**（读 `sandbox-center-runtime-kit/shim` 而非猜测）：
-  - `sitecustomize.py` 在每次删除前 `subprocess.run(node safe-delete-bulk-guard.cjs check --target <abs>)`，
-    `SystemExit(1)` 由 `_exit_bulk_guard_control()` 抛出，`except OSError` 接不住，
-    所以整个测试进程直接终止（与 BUG-002 的路径拦截同源，不同闸）。
-  - `safe-delete-bulk-guard.cjs`：`DEFAULT_THRESHOLD = 50`；`countTarget()` 对
-    目录 `opendirSync` 递归计数，**目录目标按其整棵树计入**——所以
-    「合成一个目录再删」与逐个删是同一计数，不存在绕过。
-  - 闸只在 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID`
-    同时存在时生效，即「命令由 Agent 工具调用派生」。普通终端与 CI 不注入，
-    闸不存在（`tools/build.sh` 另有 `unset PYTHONPATH` 让 shim 根本不加载）。
-- **量级**：`tests/golden` 有 83 个正常用例 + 69 个错误用例，`_make_golden_pass_method`
-  每次生成一个随机命名临时输出并删除，一轮约 150~200 次删除 → 每轮必然要
-  3~4 次确认。
-- **文档改动**：`09-operations.md` §3 增一行（现象 / 根因 / 处理，含"删目录绕不过"
-  与"普通终端无此闸"）；`testing.md` §5.3 补一段直接跑报告脚本前须
-  `unset PYTHONPATH` 的说明；`.ai/bug-log.md`「已知限制（非 Bug）」补一条。
-  两份受控文档升版（0.8 / 0.21）。
-- **未采纳**：改 `tests/unit_tests.py` 让临时产物复用固定文件名（删除量降到个位数）
-  与在 `~/.workbuddy/settings.json` 加 `delete: allow` 路径规则，用户选择只登记不改代码。
+  - `sitecustomize.py` 在每次删除前 `subprocess.run(node safe-delete-bulk-guard.cjs check --target <abs>)`，`SystemExit(1)` 由 `_exit_bulk_guard_control()` 抛出，`except OSError` 接不住，所以整个测试进程直接终止（与 BUG-002 的路径拦截同源，不同闸）。
+  - `safe-delete-bulk-guard.cjs`：`DEFAULT_THRESHOLD = 50`；`countTarget()` 对目录 `opendirSync` 递归计数，**目录目标按其整棵树计入**——所以「合成一个目录再删」与逐个删是同一计数，不存在绕过。
+  - 闸只在 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID` 同时存在时生效，即「命令由 Agent 工具调用派生」。普通终端与 CI 不注入，闸不存在（`tools/build.sh` 另有 `unset PYTHONPATH` 让 shim 根本不加载）。
+- **量级**：`tests/golden` 有 83 个正常用例 + 69 个错误用例，`_make_golden_pass_method` 每次生成一个随机命名临时输出并删除，一轮约 150~200 次删除 → 每轮必然要 3~4 次确认。
+- **文档改动**：`09-operations.md` §3 增一行（现象 / 根因 / 处理，含"删目录绕不过" 与"普通终端无此闸"）；`testing.md` §5.3 补一段直接跑报告脚本前须 `unset PYTHONPATH` 的说明；`.ai/bug-log.md`「已知限制（非 Bug）」补一条。两份受控文档升版（0.8 / 0.21）。
+- **未采纳**：改 `tests/unit_tests.py` 让临时产物复用固定文件名（删除量降到个位数）与在 `~/.workbuddy/settings.json` 加 `delete: allow` 路径规则，用户选择只登记不改代码。
 
 ### 2026-11-20 `%assign` 恢复纯数值语义并在折叠处告警（TC-060 / ADR-0051）
 
-- **背景**：同日用户复核 ADR-0050 的落地效果，判定「`%assign` 不该存字符串」。
-  实测证据：`%assign ch 'ab'` + `db ch` 端到端写 `61 62`（ASCII 字符，2 字节），
-  NASM 只写 `61`；`%assign ch 'abcdefgh'` + `db ch` 写出 8 字节，`db` 的宽度
-  校验被完全绕过；而 `%if ch`、`%rep ch` 仍按 25185 求值（`%rep` 重复 25185 次）。
-  即「保留原文」只影响 `db/dw/dd/dq` 四个数据指令——语义取决于谁引用它。
-- **修改内容**：`src/preproc.c` 的 `MK_NUM` 分支删除 `m->kind = MK_LAZY`
-  例外，一律 `expr_eval` 后存 `int64`；折叠前宏体恰为单个字符常量记号时，
-  在**定义点**发一条 `diag_warn`：
-  `character constant 'ab' folded into 25185 in '%assign ch'; use %define for a string macro`。
-  判据仍是「单个记号」，`'ab' + 0` 这类参与运算的写法不告警。
-- **顺序**：仍先 `expr_eval` 再判形态——空常量、超 8 字节、双引号三处校验
-  都在求值里；先判形态会让它们绕过校验（TC-058 的偏离项已记过这笔）。
+- **背景**：同日用户复核 ADR-0050 的落地效果，判定「`%assign` 不该存字符串」。实测证据：`%assign ch 'ab'` + `db ch` 端到端写 `61 62`（ASCII 字符，2 字节），NASM 只写 `61`；`%assign ch 'abcdefgh'` + `db ch` 写出 8 字节，`db` 的宽度校验被完全绕过；而 `%if ch`、`%rep ch` 仍按 25185 求值（`%rep` 重复 25185 次）。即「保留原文」只影响 `db/dw/dd/dq` 四个数据指令——语义取决于谁引用它。
+- **修改内容**：`src/preproc.c` 的 `MK_NUM` 分支删除 `m->kind = MK_LAZY` 例外，一律 `expr_eval` 后存 `int64`；折叠前宏体恰为单个字符常量记号时，在**定义点**发一条 `diag_warn`：`character constant 'ab' folded into 25185 in '%assign ch'; use %define for a string macro`。判据仍是「单个记号」，`'ab' + 0` 这类参与运算的写法不告警。
+- **顺序**：仍先 `expr_eval` 再判形态——空常量、超 8 字节、双引号三处校验都在求值里；先判形态会让它们绕过校验（TC-058 的偏离项已记过这笔）。
 - **不动的部分**：`db ch` 维持 ADR-0031 D2 的报错（`value 25185 out of range
   for db`，无产物），**不**改成 NASM 的告警后截断——那会连带放开 `db 256`、
   `dw 70000` 等全部越界场景；`src/expr.c` 的字符常量打包规则也不动。
-- **ADR**：`adr/0051-assign-charconst-numeric-warning.md` 新建（D1–D4）；
-  `adr/0050-assign-charconst-preserve.md` 置 `Superseded` 并加一条更正
-  （其 §4 原称 `%rep ch` 会报参数类型错误，实测是重复 25185 次，不报错）；
-  `adr/README.md` 索引同步。
-- **测试**：`golden_assign` 四行期望恢复 `25185`；`test_assign_charconst_*`
-  六例（折叠数值四宽度、告警断言、`'ab' + 0` 不告警、8 字节上限、9 字节与
-  双引号负例）；`test_directives` 的字符常量一例改用 `run_warn` 并断言
-  `last_msg`，`'ab' + 1` 一例仍 `run_ok`（681 项）。
-- **文档**：`macro-system.md` §3.1 的 `MK_NUM` 条目改回「没有例外」并补告警；
-  `keywords.md` §3.5 换成「没有字符串宏」+ 告警示例；`test-cases.cmake` 的
-  `golden_assign` 说明改为「折成数值 25185」。
-- **验证**：`unset PYTHONPATH` 后 Debug 全量 ctest **242/242**（33.6 s，含
-  之前被判失败的 `unit_python`），五道门禁全绿（97 docs / 51 ADRs / 242 用例）。
+- **ADR**：`adr/0051-assign-charconst-numeric-warning.md` 新建（D1–D4）；`adr/0050-assign-charconst-preserve.md` 置 `Superseded` 并加一条更正（其 §4 原称 `%rep ch` 会报参数类型错误，实测是重复 25185 次，不报错）；`adr/README.md` 索引同步。
+- **测试**：`golden_assign` 四行期望恢复 `25185`；`test_assign_charconst_*` 六例（折叠数值四宽度、告警断言、`'ab' + 0` 不告警、8 字节上限、9 字节与双引号负例）；`test_directives` 的字符常量一例改用 `run_warn` 并断言 `last_msg`，`'ab' + 1` 一例仍 `run_ok`（681 项）。
+- **文档**：`macro-system.md` §3.1 的 `MK_NUM` 条目改回「没有例外」并补告警；`keywords.md` §3.5 换成「没有字符串宏」+ 告警示例；`test-cases.cmake` 的 `golden_assign` 说明改为「折成数值 25185」。
+- **验证**：`unset PYTHONPATH` 后 Debug 全量 ctest **242/242**（33.6 s，含之前被判失败的 `unit_python`），五道门禁全绿（97 docs / 51 ADRs / 242 用例）。
 
 ### 2026-11-20 交互式汇编前端 `tatum-dbg`（TC-061 / ADR-0052）
 
-- **背景**：用户提出「增加一个二进制输出目标程序，类似 DOS 下 DEBUG；运行后进入
-  命令行状态，可以输入命令，比如 `A` 进入汇编状态；可以输入汇编命令，显示汇编后的
-  二进制代码」。现有 `tatum` 是批处理编译器，要看「这一行编成什么」得写文件再用
-  `-l` 读清单，探索编码的往返成本是四步。
-- **两个岔路口在选项卡片上定案**：默认模式 `bits 16` + `org 0x100`（DOS 风格，
-  `B`/`O` 随时可切）；首版命令集 `A/D/O/B/W/Q/?`（`U` 反汇编只放占位提示）。
-- **决策**（ADR-0052 D1–D7）：① 独立可执行目标 `tatum-dbg`，不动 `tatum` 的
-  CLI 契约；② 逐行**整段重汇编**，不做增量汇编——布局（分支松弛、立即数宽度）
-  是跨语句的，增量等于在交互器里重写两趟布局；③ 默认 16 位 + `org 0x100`；
-  ④ 命令集上表；⑤ 逐语句字节由汇编器新增的 **`LangAsmSpans`** 导出（数据源就是
-  `-l` 清单的 `LstRec`，不解析清单文本）；⑥ 提示符只在 stdin/stdout 都是终端时
-  输出，诊断回折成 `<dbg>:<会话语句序号>:<列>`；⑦ 错误行回滚 + 1 MiB 会话上限。
-- **实现**：`src/dbg.c`（REPL、命令、回显、转储、写盘）+ `src/lang_run.c` 的
-  `lang_run_image`（内存版 lex→parse→exec→assemble，返回字节与 spans）+
-  `src/lang_asm.c` 的可选收集 `collect_spans`；`src/CMakeLists.txt` 新增目标，
-  与 `tatum` 同样静态链接、同样输出目录。
-- **踩坑（值得记住）**：`LangAsmOptions` 加 `spans` 字段后，批量路径
-  `lang_run_stream` 是**逐字段赋值**、没有 `memset`，新字段带着栈垃圾被当成
-  「非 NULL 的收集请求」→ `mov al, bl` 段错误（rc 139）。现象是一大片无关的
-  红：`nasm_diff_8086` 报 `mov al, bl` 为 `tatum_err`、20 多个 lang Golden 全挂。
-  修法是补 `memset` 并在 `lang_asm.h` 的结构体注释里写明「必须整体零初始化」。
-  另一处：`spans` 的字节不能借 `LangObj` 的节缓冲（交互器每轮都当场
-  `lang_obj_free`），改成 `collect_spans` 复制一份、`lang_asm_spans_free` 释放。
-- **行为边界**：提交的行必须能独立成立，因此**跨行前向引用不可用**（先写
-  `jmp l1`、`l1:` 还没出现 → 报 `undefined symbol` 并回滚），与 DOS DEBUG 一致；
-  同一行内用 `;` 分隔的多语句可以前向引用（整行一起松弛）。`bits`/`org`/`section`
-  在汇编模式里被拒并指向 `B`/`O` 命令。
-- **验证**：`tests/unit_tests_dbg.py` 21 个用例（banner、16/32/64 回显、跨行向后
-  引用、同行前向引用、跨行前向引用被拒、多语句行、错误回滚、`D`/`O`/`B`/`W`、
-  `-h`/`-V`、非法选项 rc 2、未知命令、`U` 提示、禁写指令）；`test_lang_asm`
-  8495 → **8516** 项；Debug 全量 ctest **243/243**、Release 全量 ctest **243/243**；
-  五道门禁全绿（99 docs / 52 ADRs / 243 用例）。性能实测（Debug 可执行、管道输入）：
-  50 行会话 0.018 s、100 行 0.036 s、200 行 0.107 s——200 行时单次提交约 0.5 ms。
+- **背景**：用户提出「增加一个二进制输出目标程序，类似 DOS 下 DEBUG；运行后进入命令行状态，可以输入命令，比如 `A` 进入汇编状态；可以输入汇编命令，显示汇编后的二进制代码」。现有 `tatum` 是批处理编译器，要看「这一行编成什么」得写文件再用 `-l` 读清单，探索编码的往返成本是四步。
+- **两个岔路口在选项卡片上定案**：默认模式 `bits 16` + `org 0x100`（DOS 风格，`B`/`O` 随时可切）；首版命令集 `A/D/O/B/W/Q/?`（`U` 反汇编只放占位提示）。
+- **决策**（ADR-0052 D1–D7）：① 独立可执行目标 `tatum-dbg`，不动 `tatum` 的 CLI 契约；② 逐行**整段重汇编**，不做增量汇编——布局（分支松弛、立即数宽度）是跨语句的，增量等于在交互器里重写两趟布局；③ 默认 16 位 + `org 0x100`；④ 命令集上表；⑤ 逐语句字节由汇编器新增的 **`LangAsmSpans`** 导出（数据源就是 `-l` 清单的 `LstRec`，不解析清单文本）；⑥ 提示符只在 stdin/stdout 都是终端时输出，诊断回折成 `<dbg>:<会话语句序号>:<列>`；⑦ 错误行回滚 + 1 MiB 会话上限。
+- **实现**：`src/dbg.c`（REPL、命令、回显、转储、写盘）+ `src/lang_run.c` 的 `lang_run_image`（内存版 lex→parse→exec→assemble，返回字节与 spans）+ `src/lang_asm.c` 的可选收集 `collect_spans`；`src/CMakeLists.txt` 新增目标，与 `tatum` 同样静态链接、同样输出目录。
+- **踩坑（值得记住）**：`LangAsmOptions` 加 `spans` 字段后，批量路径 `lang_run_stream` 是**逐字段赋值**、没有 `memset`，新字段带着栈垃圾被当成「非 NULL 的收集请求」→ `mov al, bl` 段错误（rc 139）。现象是一大片无关的红：`nasm_diff_8086` 报 `mov al, bl` 为 `tatum_err`、20 多个 lang Golden 全挂。修法是补 `memset` 并在 `lang_asm.h` 的结构体注释里写明「必须整体零初始化」。另一处：`spans` 的字节不能借 `LangObj` 的节缓冲（交互器每轮都当场 `lang_obj_free`），改成 `collect_spans` 复制一份、`lang_asm_spans_free` 释放。
+- **行为边界**：提交的行必须能独立成立，因此**跨行前向引用不可用**（先写 `jmp l1`、`l1:` 还没出现 → 报 `undefined symbol` 并回滚），与 DOS DEBUG 一致；同一行内用 `;` 分隔的多语句可以前向引用（整行一起松弛）。`bits`/`org`/`section` 在汇编模式里被拒并指向 `B`/`O` 命令。
+- **验证**：`tests/unit_tests_dbg.py` 21 个用例（banner、16/32/64 回显、跨行向后引用、同行前向引用、跨行前向引用被拒、多语句行、错误回滚、`D`/`O`/`B`/`W`、`-h`/`-V`、非法选项 rc 2、未知命令、`U` 提示、禁写指令）；`test_lang_asm` 8495 → **8516** 项；Debug 全量 ctest **243/243**、Release 全量 ctest **243/243**；五道门禁全绿（99 docs / 52 ADRs / 243 用例）。性能实测（Debug 可执行、管道输入）：50 行会话 0.018 s、100 行 0.036 s、200 行 0.107 s——200 行时单次提交约 0.5 ms。
 
 ### 2026-11-20 构建目录统一为仓库根 `build/`（TC-062）
 
-- **背景**：用户指令「以后编译目录使用 build 文件夹」。这不是新增约定——`docs/09-operations.md`
-  §2 从迁移起就把 `build/` 写成规范路径（`cmake -S . -B build`），是 `tools/build.sh`
-  （TC-052）按本机两棵开发树固化成了 `temp/build-v2`/`temp/build-rel`，让文档与脚本
-  各说一套：照文档敲命令走 `build/`，用脚本走 `temp/`，两边产物互不可见。
-- **决定**：① 唯一构建目录 = 仓库根 `build/`，Debug 与 Release **共用一棵** VS 多配置树
-  （产物在 `build/bin/<Config>/`、单测在 `build/tests/unit/<Config>/`，`ctest` 必须带
-  `-C`）；② `temp/build*` 降级为历史留档，不删也不再构建；③ `-d` 语义改为「临时换
-  一棵树试配置」，`-c both -d` 不再被拒；④ 自动查找反过来把 `build/` 排最前
-  （`tests/unit_tests.py`），仍保留「取最近链接」兜底；⑤ 历史记录（ADR、旧日志、
-  `.ai/sessions/`、已完成任务卡）里的 `temp/build-*` 是当时的实测环境，不改写。
-- **顺带修掉的隐患**：`build/` 里原先躺着 2026-11-15 配置、11-18 链接的迁移期产物，
-  自动查找为此把 `build*` 排在 `temp/build*` 之后——前提反过来了，这条优先级必须跟着改，
-  否则测试会继续优先选旧树。原地增量重建（`build/` 的缓存本就指向当前源码根）后，
-  两个可执行文件都是当天的产物。
-- **验证**：`tools/build.sh`（Debug）与 `-c release`（Release）都落在 `build/`，
-  全量 ctest 各 **243/243**；冒烟 `mov al, bl` → `88 D8`、`tatum-dbg` 逐行回显正常；
-  `tests/gen_test_report.py` 默认对 `build/` 出报告；五道文档门禁全绿（99 docs /
-  52 ADRs / 243 用例）。
+- **背景**：用户指令「以后编译目录使用 build 文件夹」。这不是新增约定——`docs/09-operations.md` §2 从迁移起就把 `build/` 写成规范路径（`cmake -S . -B build`），是 `tools/build.sh`（TC-052）按本机两棵开发树固化成了 `temp/build-v2`/`temp/build-rel`，让文档与脚本各说一套：照文档敲命令走 `build/`，用脚本走 `temp/`，两边产物互不可见。
+- **决定**：① 唯一构建目录 = 仓库根 `build/`，Debug 与 Release **共用一棵** VS 多配置树（产物在 `build/bin/<Config>/`、单测在 `build/tests/unit/<Config>/`，`ctest` 必须带 `-C`）；② `temp/build*` 降级为历史留档，不删也不再构建；③ `-d` 语义改为「临时换一棵树试配置」，`-c both -d` 不再被拒；④ 自动查找反过来把 `build/` 排最前（`tests/unit_tests.py`），仍保留「取最近链接」兜底；⑤ 历史记录（ADR、旧日志、`.ai/sessions/`、已完成任务卡）里的 `temp/build-*` 是当时的实测环境，不改写。
+- **顺带修掉的隐患**：`build/` 里原先躺着 2026-11-15 配置、11-18 链接的迁移期产物，自动查找为此把 `build*` 排在 `temp/build*` 之后——前提反过来了，这条优先级必须跟着改，否则测试会继续优先选旧树。原地增量重建（`build/` 的缓存本就指向当前源码根）后，两个可执行文件都是当天的产物。
+- **验证**：`tools/build.sh`（Debug）与 `-c release`（Release）都落在 `build/`，全量 ctest 各 **243/243**；冒烟 `mov al, bl` → `88 D8`、`tatum-dbg` 逐行回显正常；`tests/gen_test_report.py` 默认对 `build/` 出报告；五道文档门禁全绿（99 docs / 52 ADRs / 243 用例）。
 
 ### 2026-11-20 反汇编器第一批：传统映射与两个出口（TC-063 / ADR-0053）
 
-- **背景**：`roadmap` §12 的 P12 只有一句「与汇编器共享 `insns.dat` 单一数据源」。
-  TC-061 落地 `tatum-dbg` 时，`U` 命令只能打「未实现」提示——交互式前端的
-  「看得见自己写了什么字节」这条闭环缺一半。本批补设计文档
-  `design-disassembler.md` 与 ADR-0053，再做第一批实现。
-- **范围切分**（ADR-0053 D7）：第一批 = 传统映射（`kind` 1/2/3/4/5/7/8/9/10）
-  加三个**手写分派族**的镜像；第二批 = VEX/EVEX（`kind` 0/6），需另立卡——
-  掩码/广播/舍入装饰符的渲染契约与 `insns.dat` 的 `tuple`/`nomask`/`lig` 字段
-  是另一套坐标，混在一批里做会让判据失焦。
-- **决定**：① 不另立解码表，`insns.dat` 是唯一数据源；按 (class, map, opc) 建
-  候选索引、桶内保持表序当优先级（「表序即语义」这条在反方向同样成立）；
-  ② 判据是**往返**——输出文本必须能被 tatum 重新汇编出相同字节；源语言表达不了
-  的（64 位 RIP 相对、`tatum` 产不出的 MOFFS-64）显式标记或退化成 `db`，不静默
-  跳过；③ 索引结构是「(形式, 桶) → 一条边」而不是「形式 → 链指针」；④ 两个出口
-  `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用 `lang_disasm_print_row()`。
-- **踩坑一：`/o` 形式占 8 个连续操作码**。`xchg gpr16, ax` 的数据行是 `90/o`——
-  低 3 位是寄存器号。初版只按基址 `0x90` 挂桶，`93` 直接查不到，`xchg ax, bx`
-  解不出来。同族的 `mov gpr8, imm8`（`B0`）、`mov gpr32, imm32`（`B8`）一样中招，
-  只是表里 `reg=0` 的样例（`mov al, 0x12`）恰好命中基址，把问题掩盖了一半。
-- **踩坑二：多桶插入会互相覆盖链指针**。上面那个 8 桶需求一进去就暴露了更早就存在
-  的隐患：`next[nforms]` 挂在**形式**上，一个形式进两个桶（`/o` 的 8 个、
-  分支短形式的 `opc2`）时后一次插入把前一次的 `next` 改掉，整条链就交给了另一个
-  桶——`E9` 桶会跳到 `EB` 的链上。改成边表（每条边一个 `(form, next)`）后，
-  每个桶的链彻底独立。
-- **踩坑三：三处宽度口径**。① `compute_widths` 只看 `0x66` 与模式，漏了 `REX.W`，
-  于是 `48 83 F8 00` 解成 `cmp eax, 0x0`；② 64 位地址模式的位移仍是 **disp32**
-  （符号扩展），初版按 `adsz/8` 读 8 字节，`8A 04 25 34 12 00 00`（SIB 无基址）
-  因此永远解不出；③ SSE 形式的 `pp` 已经把 `0x66`/`F2`/`F3` 当编码吃掉了，
-  渲染后不能再按 `c.rep`/`c.repne` 写一遍——否则 `F2 0F 58 C1` 会输出
-  `repne addsd xmm0, xmm1` 这种不存在的写法。
-- **手写分派族要单独镜像**。字符串指令（`A4`–`AF`）、`in`/`out`（`E4`–`E7`、
-  `EC`–`EF`）、`0F 00`/`0F 01` 的 `/ext` 组（`sldt`/`str`/`lldt`/`ltr`/`verr`/
-  `verw`/`smsw`/`lmsw`/`sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）都**不在
-  `insns.dat` 里**——汇编器走 `lang_asm.c` 的手写路径。只查表的反汇编器在这三族
-  上一律退化成 `db`，`lang_desc_rm_prefix.tasm` 整份用例因此全红。镜像写在
-  `lang_disasm.c` 里并注明「改一处必须改另一处」。
-- **两个出口**：`tatum --disasm <file.bin> [--disasm-bits 16|32|64] [--base <addr>]`
-  只读输入不写产物，因此与 `-o`/`--list`/`--emit-asm`/`--dump-tokens` 互斥（给了
-  却不写会让人误以为写出去了）；`tatum-dbg` 的 `U [addr [n]]` 缺省从上次 `U`/`A`
-  的位置起 8 条，`A` 结束后游标回到**该块开头**（DOS DEBUG 的光标语义），裸 `U`
-  每次前进，可以连续往下看。
-- **验证**：`tests/unit/test_lang_disasm.c` 522 项断言（一张表同时验解码文本与
-  往返，覆盖全部 11 类编码、16 位八种寻址、SIB/无基址/RIP 相对、六种前缀、三个
-  手写分派族、`db` 退化）；`tests/unit_tests_disasm.py`（CTest `unit_disasm`）
-  CLI 契约 9 例 + golden 逐语句往返 **67 条全绿**（模式随清单里的 `bits` 行切换，
-  `db` 等数据语句跳过）；`unit_tests_dbg.py` 21 → **27** 例。Debug 全量 ctest
-  **245/245**；五道门禁全绿（101 docs / 53 ADRs / 245 用例）。
-- **已知限制**（进 ADR-0053 D7 与 `reference/tatum-dbg.md` §7）：VEX/EVEX 未覆盖，
-  `C4`/`C5`/`62` 起头一律按 `db`；对汇编器单测里的 3116 条 `asm_ok` 源码
-  逐语句扫过一遍，非向量部分只剩两条**非缺陷**——带标签的 `db` 数据被贪婪
-  指令吸收，以及符号立即数强制全宽（`cmp rax, .k` 汇编器会选 `48 83 F8` 短形式，
-  往返必然不等）——这两类都属线性扫描的固有边界，写进
-  `design-disassembler.md` §8。
+- **背景**：`roadmap` §12 的 P12 只有一句「与汇编器共享 `insns.dat` 单一数据源」。TC-061 落地 `tatum-dbg` 时，`U` 命令只能打「未实现」提示——交互式前端的「看得见自己写了什么字节」这条闭环缺一半。本批补设计文档 `design-disassembler.md` 与 ADR-0053，再做第一批实现。
+- **范围切分**（ADR-0053 D7）：第一批 = 传统映射（`kind` 1/2/3/4/5/7/8/9/10）加三个**手写分派族**的镜像；第二批 = VEX/EVEX（`kind` 0/6），需另立卡——掩码/广播/舍入装饰符的渲染契约与 `insns.dat` 的 `tuple`/`nomask`/`lig` 字段是另一套坐标，混在一批里做会让判据失焦。
+- **决定**：① 不另立解码表，`insns.dat` 是唯一数据源；按 (class, map, opc) 建候选索引、桶内保持表序当优先级（「表序即语义」这条在反方向同样成立）；② 判据是**往返**——输出文本必须能被 tatum 重新汇编出相同字节；源语言表达不了的（64 位 RIP 相对、`tatum` 产不出的 MOFFS-64）显式标记或退化成 `db`，不静默跳过；③ 索引结构是「(形式, 桶) → 一条边」而不是「形式 → 链指针」；④ 两个出口 `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用 `lang_disasm_print_row()`。
+- **踩坑一：`/o` 形式占 8 个连续操作码**。`xchg gpr16, ax` 的数据行是 `90/o`——低 3 位是寄存器号。初版只按基址 `0x90` 挂桶，`93` 直接查不到，`xchg ax, bx` 解不出来。同族的 `mov gpr8, imm8`（`B0`）、`mov gpr32, imm32`（`B8`）一样中招，只是表里 `reg=0` 的样例（`mov al, 0x12`）恰好命中基址，把问题掩盖了一半。
+- **踩坑二：多桶插入会互相覆盖链指针**。上面那个 8 桶需求一进去就暴露了更早就存在的隐患：`next[nforms]` 挂在**形式**上，一个形式进两个桶（`/o` 的 8 个、分支短形式的 `opc2`）时后一次插入把前一次的 `next` 改掉，整条链就交给了另一个桶——`E9` 桶会跳到 `EB` 的链上。改成边表（每条边一个 `(form, next)`）后，每个桶的链彻底独立。
+- **踩坑三：三处宽度口径**。① `compute_widths` 只看 `0x66` 与模式，漏了 `REX.W`，于是 `48 83 F8 00` 解成 `cmp eax, 0x0`；② 64 位地址模式的位移仍是 **disp32**（符号扩展），初版按 `adsz/8` 读 8 字节，`8A 04 25 34 12 00 00`（SIB 无基址）因此永远解不出；③ SSE 形式的 `pp` 已经把 `0x66`/`F2`/`F3` 当编码吃掉了，渲染后不能再按 `c.rep`/`c.repne` 写一遍——否则 `F2 0F 58 C1` 会输出 `repne addsd xmm0, xmm1` 这种不存在的写法。
+- **手写分派族要单独镜像**。字符串指令（`A4`–`AF`）、`in`/`out`（`E4`–`E7`、`EC`–`EF`）、`0F 00`/`0F 01` 的 `/ext` 组（`sldt`/`str`/`lldt`/`ltr`/`verr`/ `verw`/`smsw`/`lmsw`/`sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`）都**不在 `insns.dat` 里**——汇编器走 `lang_asm.c` 的手写路径。只查表的反汇编器在这三族上一律退化成 `db`，`lang_desc_rm_prefix.tasm` 整份用例因此全红。镜像写在 `lang_disasm.c` 里并注明「改一处必须改另一处」。
+- **两个出口**：`tatum --disasm <file.bin> [--disasm-bits 16|32|64] [--base <addr>]` 只读输入不写产物，因此与 `-o`/`--list`/`--emit-asm`/`--dump-tokens` 互斥（给了却不写会让人误以为写出去了）；`tatum-dbg` 的 `U [addr [n]]` 缺省从上次 `U`/`A` 的位置起 8 条，`A` 结束后游标回到**该块开头**（DOS DEBUG 的光标语义），裸 `U` 每次前进，可以连续往下看。
+- **验证**：`tests/unit/test_lang_disasm.c` 522 项断言（一张表同时验解码文本与往返，覆盖全部 11 类编码、16 位八种寻址、SIB/无基址/RIP 相对、六种前缀、三个手写分派族、`db` 退化）；`tests/unit_tests_disasm.py`（CTest `unit_disasm`）CLI 契约 9 例 + golden 逐语句往返 **67 条全绿**（模式随清单里的 `bits` 行切换，`db` 等数据语句跳过）；`unit_tests_dbg.py` 21 → **27** 例。Debug 全量 ctest **245/245**；五道门禁全绿（101 docs / 53 ADRs / 245 用例）。
+- **已知限制**（进 ADR-0053 D7 与 `reference/tatum-dbg.md` §7）：VEX/EVEX 未覆盖，`C4`/`C5`/`62` 起头一律按 `db`；对汇编器单测里的 3116 条 `asm_ok` 源码逐语句扫过一遍，非向量部分只剩两条**非缺陷**——带标签的 `db` 数据被贪婪指令吸收，以及符号立即数强制全宽（`cmp rax, .k` 汇编器会选 `48 83 F8` 短形式，往返必然不等）——这两类都属线性扫描的固有边界，写进 `design-disassembler.md` §8。
 
 ### 2026-11-20 反汇编器第二批之一：VEX（TC-064 / ADR-0053 D7）
 
-- **背景**：TC-063 收口时第二批（VEX/EVEX）按 ADR-0053 D7 另立卡。本卡先做
-  VEX，EVEX 再单独立卡——两者的成本不在同一处：VEX 是「多一个 `vvvv` 操作数」
-  的位置问题，EVEX 是「装饰符与 `disp8 × N`」的渲染权限问题，混在一张卡里
-  判据会失焦。
-- **做法**：`C5`/`C4` 在**操作码阶段**解析（不再落进「未知操作码」），解出
-  `map`/`pp`/`W`/`L`/`vvvv` 与 `R̄X̄B̄`，然后照旧按 `(class=1, map, opc)` 取候选。
-  `vvvv` 按位取反存，解码再取反一次；`R̄X̄B̄W` 合成一个「假 REX」塞回 `Ctx.rex`，
-  这样 `rex_w/rex_r/rex_x/rex_b` 四个既有助手在 VEX 上不用改一行。操作数位置不再
-  固定「第一个是 reg、最后一个是 rm」，改由 `role`/`store` 反推（NDS 的 `vvvv`
-  是第二源、NDD 的是目的且 `reg` 退化成固定组号、NDS3 的是第三源且 `rm` 前移
-  一位、`/s` 是目的落在 `rm`）。
-- **踩坑一：`/s` 的 `ext` 也是 0**。`render_kind0` 初版先判「组号 `ModRM.reg`
-  是否等于 `f->ext`」再判 `store`，于是 `C5 FA 11 08`（`vmovss m32, xmm`）
-  被组号校验 `reg == 0` 挡掉——`/s` 时 `reg` 字段放的是**源寄存器**，不是组号。
-  两个 `render_kind0`/`render_kind1` 都改成先判 `store`。
-- **踩坑二：`vx` 的宽度得由 `L` 给**。`render_reg_or_mem` 对向量寄存器取
-  `reg_w`，但 `vx`（xmm/ymm 同形）的 `reg_w` 是 **0**，代码里 `vw == 0` 一律按
-  16 走，`vaddps ymm1, ymm2, ymm3` 因此解成 `vaddps xmm1, …`。改成 `vw == 0`
-  时按 `VEX.L` 推（0/1/2 → 16/32/64）。
-- **踩坑三（计划外）：`W` 必须与形式严格相等**。原计划只写「校验 `pp` 与 `L`」。
-  实测 `C4 E3 7D 00 CA 03`（W=0）被认成 `vpermq`（只有 W1），`C4 E2 E9 00 CB`
-  （W=1）被认成 `vpshufb`（只有 W0），两向都错；`vzeroupper`/`vzeroall` 更是
-  只靠 `W` 区分（`C5 F8 77` vs `C5 FC 77`）。补上 `f->w != rex_w(c)` 后的
-  副作用是全量扫描的成功数从 1355 跳到 **1494**——多出来的是原本被错认形式
-  「抢占」、重编后字节不符的语句。代价：别的汇编器给 `WIG` 指令发 `W1` 时
-  我们会退化成 `db`（写进 `design-disassembler.md` §8，不影响往返判据）。
-- **踩坑四：`C5`/`C4` 不总是 VEX**。16 位模式下 `C5` 是 `LDS`、`C4` 是 `LES`；
-  32 位模式下只有紧随字节的高两位为 `11` 才是 VEX（Intel SDM）。判失败要把
-  游标退回 `C5` 交给传统映射，否则 `bits 16` 的用例全部解错。
-- **验证**：`test_lang_disasm` 522 → **737** 项断言（新增 28 条 VEX/退化用例：
-  `C5`/`C4`、`pp` 四档、`role` 四种、`/s`、`L0`/`L1`、扩展位 `xmm8`/`xmm10`、
-  `W` 两向错配、SIB+disp32、`vzeroupper`/`vzeroall`、16/32 位的 `LDS`/`LES`、
-  `62` 退化；另加 2 段整段往返）；`unit_disasm` 10/10 不变（golden 往返自动
-  受益，`KNOWN_NON_ROUNDTRIP` 仍为空）；Debug/Release ctest 均 **245/245**。
-  全量扫描 `test_lang_asm` 的 3116 条源码：`ok=1494 bad=1248 skip(data)=64
+- **背景**：TC-063 收口时第二批（VEX/EVEX）按 ADR-0053 D7 另立卡。本卡先做 VEX，EVEX 再单独立卡——两者的成本不在同一处：VEX 是「多一个 `vvvv` 操作数」的位置问题，EVEX 是「装饰符与 `disp8 × N`」的渲染权限问题，混在一张卡里判据会失焦。
+- **做法**：`C5`/`C4` 在**操作码阶段**解析（不再落进「未知操作码」），解出 `map`/`pp`/`W`/`L`/`vvvv` 与 `R̄X̄B̄`，然后照旧按 `(class=1, map, opc)` 取候选。`vvvv` 按位取反存，解码再取反一次；`R̄X̄B̄W` 合成一个「假 REX」塞回 `Ctx.rex`，这样 `rex_w/rex_r/rex_x/rex_b` 四个既有助手在 VEX 上不用改一行。操作数位置不再固定「第一个是 reg、最后一个是 rm」，改由 `role`/`store` 反推（NDS 的 `vvvv` 是第二源、NDD 的是目的且 `reg` 退化成固定组号、NDS3 的是第三源且 `rm` 前移一位、`/s` 是目的落在 `rm`）。
+- **踩坑一：`/s` 的 `ext` 也是 0**。`render_kind0` 初版先判「组号 `ModRM.reg` 是否等于 `f->ext`」再判 `store`，于是 `C5 FA 11 08`（`vmovss m32, xmm`）被组号校验 `reg == 0` 挡掉——`/s` 时 `reg` 字段放的是**源寄存器**，不是组号。两个 `render_kind0`/`render_kind1` 都改成先判 `store`。
+- **踩坑二：`vx` 的宽度得由 `L` 给**。`render_reg_or_mem` 对向量寄存器取 `reg_w`，但 `vx`（xmm/ymm 同形）的 `reg_w` 是 **0**，代码里 `vw == 0` 一律按 16 走，`vaddps ymm1, ymm2, ymm3` 因此解成 `vaddps xmm1, …`。改成 `vw == 0` 时按 `VEX.L` 推（0/1/2 → 16/32/64）。
+- **踩坑三（计划外）：`W` 必须与形式严格相等**。原计划只写「校验 `pp` 与 `L`」。实测 `C4 E3 7D 00 CA 03`（W=0）被认成 `vpermq`（只有 W1），`C4 E2 E9 00 CB`（W=1）被认成 `vpshufb`（只有 W0），两向都错；`vzeroupper`/`vzeroall` 更是只靠 `W` 区分（`C5 F8 77` vs `C5 FC 77`）。补上 `f->w != rex_w(c)` 后的副作用是全量扫描的成功数从 1355 跳到 **1494**——多出来的是原本被错认形式「抢占」、重编后字节不符的语句。代价：别的汇编器给 `WIG` 指令发 `W1` 时我们会退化成 `db`（写进 `design-disassembler.md` §8，不影响往返判据）。
+- **踩坑四：`C5`/`C4` 不总是 VEX**。16 位模式下 `C5` 是 `LDS`、`C4` 是 `LES`；32 位模式下只有紧随字节的高两位为 `11` 才是 VEX（Intel SDM）。判失败要把游标退回 `C5` 交给传统映射，否则 `bits 16` 的用例全部解错。
+- **验证**：`test_lang_disasm` 522 → **737** 项断言（新增 28 条 VEX/退化用例：`C5`/`C4`、`pp` 四档、`role` 四种、`/s`、`L0`/`L1`、扩展位 `xmm8`/`xmm10`、`W` 两向错配、SIB+disp32、`vzeroupper`/`vzeroall`、16/32 位的 `LDS`/`LES`、`62` 退化；另加 2 段整段往返）；`unit_disasm` 10/10 不变（golden 往返自动受益，`KNOWN_NON_ROUNDTRIP` 仍为空）；Debug/Release ctest 均 **245/245**。全量扫描 `test_lang_asm` 的 3116 条源码：`ok=1494 bad=1248 skip(data)=64
   asm_fail=3`，残余失败除两条已知非缺陷外**全部是 `62` 起头的 EVEX**。
-- **残留**：EVEX 待 TC-065；`vpblendd` 一类 tatum 未收录的助记符没有对拍基线，
-  不在判据内。
+- **残留**：EVEX 待 TC-065；`vpblendd` 一类 tatum 未收录的助记符没有对拍基线，不在判据内。
 
 ### 2026-11-20 反汇编器第二批之二：EVEX（TC-065 / ADR-0053 D7）
 
-- **背景**：P12 的最后一块。VEX 已由 TC-064 落地，`role`/`store` 与 `W` 校验可以
-  直接复用；本卡的增量全在 `62` 的四字节前缀、`disp8 × N` 元组、五号寄存器的
-  第五位与装饰符渲染上。全量扫描里 `62` 起头的失败从 1248 条里占的去向就是它。
-- **做法**：`parse_evex()` 解出 `mm`/`pp`/`W`/`LL`/`vvvv`/`aaa`/`z`/`b`/`V'` 与
-  四个补码位。`R̄X̄B̄W` 合成「假 REX」塞回 `Ctx.rex`（与 VEX 同一手法），`R̄'`
-  单独记 `ext4_r`（补 `ModRM.reg` 的 bit4）、`X̄` 记 `ext4_x`（补寄存器直连
-  rm 的 bit4）、`V'` 记 `vsib_idx4`（补 VSIB 变址的 bit4）。`render_kind6()`
-  与 `render_kind0()` 共用一套 `role`/`store` 定位，另加元组、装饰符与宽度还原。
-  `render_reg()` 加 cls 10（`zmm`），扩展寄存器门控放行到 31 号。
-- **踩坑一：`LL = 11` 不是非法长度，是舍入码 `rz`**。计划里写「`LL = 11` 判失败
-  退化成 `db`」，实测 `62 F1 6E 78 58 CB`（`vaddss xmm1{rz-sae}`）整条被拒——
-  `b = 1` 且 rm 是寄存器时 `LL` 被借去编码舍入方式（00/01/10/11 = rn/rd/ru/rz）。
-  前缀阶段还解不出 rm 是内存还是寄存器，判据只能挪进 `render_kind6()`：
-  `b = 0` 时 `LL = 11` 失败、`b = 1` 但 rm 是内存（广播）时也失败。
-- **踩坑二：保留值要按「取反后」判**。SDM 要求不用 `vvvv` 的形式原始字段全 1，
-  但编码器对 `role 0` 传的是 `vvvv = 0`、存进前缀的是 `~0 = 0xF`，解码取反回来
-  又是 `0`。初版按「取反后 = 0xF」写，`vaddps zmm1, zmm2, zmm3` 一条都解不出。
-- **踩坑三：`.TFV` 元组是 255 不是 255 字节**。`tuple = 255` 表示「随整条向量」
-  （`16 << LL`），直接当字节数放大 255 倍；而且 `disp8_scale` 必须在
-  `decode_modrm()` **之前**设，否则读出的位移不缩放。
-- **踩坑四：`{1toN}` 的 `N` 不能按「向量宽度 / 元素宽度」算**。半宽转换的
-  `vcvtdq2pd zmm, m32bcst` 是 `{1to8}`，按公式得 16。数据行已经用 `BC8` 写死了
-  数量、编码器把它记在 `f->bcst` 上，解码优先用它，只有行里没标 `BC` 时才回退公式。
-- **踩坑五：`vzx`/`mvzx`/`zmm` 的 flags 是 64 不是 1**。`OPF_VEC` 是 1，
-  「向量含 zmm」是 64；`render_reg_or_mem` 只判 `& 1` 就掉进 gpr 分支，报
-  `opfail`。改成 `d->flags & (1 | 64)`。
-- **踩坑六（计划外）：寄存器形式与内存形式同编码，必须按字节裁决**。数据表把
-  `vpmovdb xmm,zmm` 与 `vpmovdb m128,zmm`、`vmovsd xmm,xmm,xmm` 与
-  `vmovsd xmm,m64` 写成两行，操作数个数分不开；先匹配到的寄存器行 `tuple = 0`，
-  于是 `[rax+0x10]` 解成 `[rax+0x1]`（位移少乘 16）、重编还换成 disp32 编码。
-  新增 `form_rm_ok()`：`flags & 4`（仅内存）要求内存、有寄存器宽度且 `mem_w == 0`
-  （仅寄存器）要求寄存器。**同一条判据顺手修好了 TC-064 遗留的
-  `vmovss xmm1, [rax]` 解成三操作数**（`C5 FA 10 08`）。
-- **踩坑七：`role 0` 且只有固定组号的形式，目的是 rm 自己**。`vgatherpf0dps vsibz`
-  这类预取形式既没有 `reg` 目的也没有 `vvvv`，`dest_idx` 回退到 `rm_idx` 才能把
-  `{k1}` 挂对（否则整族 `avx512pf` 都是 `db`）。
-- **顺带**：`form_l_expected()` 抽出来给 VEX/EVEX 共用（「宽度由类型词给」的行，
-  如 `vpermd ymm,ymm,ymm/m256`），VEX 侧同时修掉了 `vpermd zmm` 解成 `ymm` 的
-  缺陷；纯变址寻址（`[zmm2*4]`）不再写 `+0x0`（SIB 已强制 disp32）。
-- **验证**：`test_lang_disasm` 737 → **1019** 项断言（新增 43 条 EVEX 用例：
-  前缀位域、第五位三向、宽度随 `LL`、`.TFV`/`T64`/`T4` 元组、掩码与零合并、
-  四类广播含半宽转换、四档舍入与 `{sae}`、`{rz-sae}` 的 `LL = 11`、存储形式的
-  掩码、VSIB 三例与预取两例、二操作数优先、非法 EVEX 两例、`bits 32` 的 `62`
-  退化）；Debug/Release ctest 均 **245/245**；五道文档门禁全绿。
-- **全量扫描口径修正（重要）**：`temp/rt_all.py` 原来按「≤8 字节一组、组间
-  2 空格」的清单格式解析，但旧脚本按单空格硬切，**长于 8 字节的指令字节字段
-  被截断**（清单会折行、`--disasm` 会在第 8 字节后加两个空格），于是
-  `vgatherdps`（11 字节）这类永远对不上。修正后 3116 条源码共
-  **4622 条语句**：往返成功 **2609**、失败 133、数据伪指令 1880、源码汇编失败 3；
-  `62` 开头只剩 **1 条**（`62 F2 6D 08 99 CB`）。
-  **两套口径的成果要分开看**：同一支旧脚本（`rt_asm.py`）在 TC-064 收口时报
-  1494、本轮报 **2574**，这是同分母的前后对比；修正后的脚本把分母从 2806 抬到
-  4622（多出来的是被截断的长指令与带换行的字节组），绝对值不能与前一组混着比。
-- **登记一条不可往返**：`vfmadd132ss xmm1, xmm2, xmm3` 的 VEX 与 EVEX 编码同形，
-  反汇编输出的文本重编只能回到 VEX（`C4 E2 69 99 CB`）；原始字节之所以是 EVEX，
-  是因为源码在 `cpu avx512f` 下 VEX 形式所需的 `fma` 不在 cpu 闭包里。文本表达
-  不了 cpu 门控，属表达力边界，写进 `design-disassembler.md` §8。
-- **收口**：P12 三批（首批 / VEX / EVEX）全部落地，`C4`/`C5`/`62` 不再整族退化成
-  `db`。
+- **背景**：P12 的最后一块。VEX 已由 TC-064 落地，`role`/`store` 与 `W` 校验可以直接复用；本卡的增量全在 `62` 的四字节前缀、`disp8 × N` 元组、五号寄存器的第五位与装饰符渲染上。全量扫描里 `62` 起头的失败从 1248 条里占的去向就是它。
+- **做法**：`parse_evex()` 解出 `mm`/`pp`/`W`/`LL`/`vvvv`/`aaa`/`z`/`b`/`V'` 与四个补码位。`R̄X̄B̄W` 合成「假 REX」塞回 `Ctx.rex`（与 VEX 同一手法），`R̄'` 单独记 `ext4_r`（补 `ModRM.reg` 的 bit4）、`X̄` 记 `ext4_x`（补寄存器直连 rm 的 bit4）、`V'` 记 `vsib_idx4`（补 VSIB 变址的 bit4）。`render_kind6()` 与 `render_kind0()` 共用一套 `role`/`store` 定位，另加元组、装饰符与宽度还原。`render_reg()` 加 cls 10（`zmm`），扩展寄存器门控放行到 31 号。
+- **踩坑一：`LL = 11` 不是非法长度，是舍入码 `rz`**。计划里写「`LL = 11` 判失败退化成 `db`」，实测 `62 F1 6E 78 58 CB`（`vaddss xmm1{rz-sae}`）整条被拒——`b = 1` 且 rm 是寄存器时 `LL` 被借去编码舍入方式（00/01/10/11 = rn/rd/ru/rz）。前缀阶段还解不出 rm 是内存还是寄存器，判据只能挪进 `render_kind6()`：`b = 0` 时 `LL = 11` 失败、`b = 1` 但 rm 是内存（广播）时也失败。
+- **踩坑二：保留值要按「取反后」判**。SDM 要求不用 `vvvv` 的形式原始字段全 1，但编码器对 `role 0` 传的是 `vvvv = 0`、存进前缀的是 `~0 = 0xF`，解码取反回来又是 `0`。初版按「取反后 = 0xF」写，`vaddps zmm1, zmm2, zmm3` 一条都解不出。
+- **踩坑三：`.TFV` 元组是 255 不是 255 字节**。`tuple = 255` 表示「随整条向量」（`16 << LL`），直接当字节数放大 255 倍；而且 `disp8_scale` 必须在 `decode_modrm()` **之前**设，否则读出的位移不缩放。
+- **踩坑四：`{1toN}` 的 `N` 不能按「向量宽度 / 元素宽度」算**。半宽转换的 `vcvtdq2pd zmm, m32bcst` 是 `{1to8}`，按公式得 16。数据行已经用 `BC8` 写死了数量、编码器把它记在 `f->bcst` 上，解码优先用它，只有行里没标 `BC` 时才回退公式。
+- **踩坑五：`vzx`/`mvzx`/`zmm` 的 flags 是 64 不是 1**。`OPF_VEC` 是 1，「向量含 zmm」是 64；`render_reg_or_mem` 只判 `& 1` 就掉进 gpr 分支，报 `opfail`。改成 `d->flags & (1 | 64)`。
+- **踩坑六（计划外）：寄存器形式与内存形式同编码，必须按字节裁决**。数据表把 `vpmovdb xmm,zmm` 与 `vpmovdb m128,zmm`、`vmovsd xmm,xmm,xmm` 与 `vmovsd xmm,m64` 写成两行，操作数个数分不开；先匹配到的寄存器行 `tuple = 0`，于是 `[rax+0x10]` 解成 `[rax+0x1]`（位移少乘 16）、重编还换成 disp32 编码。新增 `form_rm_ok()`：`flags & 4`（仅内存）要求内存、有寄存器宽度且 `mem_w == 0`（仅寄存器）要求寄存器。**同一条判据顺手修好了 TC-064 遗留的 `vmovss xmm1, [rax]` 解成三操作数**（`C5 FA 10 08`）。
+- **踩坑七：`role 0` 且只有固定组号的形式，目的是 rm 自己**。`vgatherpf0dps vsibz` 这类预取形式既没有 `reg` 目的也没有 `vvvv`，`dest_idx` 回退到 `rm_idx` 才能把 `{k1}` 挂对（否则整族 `avx512pf` 都是 `db`）。
+- **顺带**：`form_l_expected()` 抽出来给 VEX/EVEX 共用（「宽度由类型词给」的行，如 `vpermd ymm,ymm,ymm/m256`），VEX 侧同时修掉了 `vpermd zmm` 解成 `ymm` 的缺陷；纯变址寻址（`[zmm2*4]`）不再写 `+0x0`（SIB 已强制 disp32）。
+- **验证**：`test_lang_disasm` 737 → **1019** 项断言（新增 43 条 EVEX 用例：前缀位域、第五位三向、宽度随 `LL`、`.TFV`/`T64`/`T4` 元组、掩码与零合并、四类广播含半宽转换、四档舍入与 `{sae}`、`{rz-sae}` 的 `LL = 11`、存储形式的掩码、VSIB 三例与预取两例、二操作数优先、非法 EVEX 两例、`bits 32` 的 `62` 退化）；Debug/Release ctest 均 **245/245**；五道文档门禁全绿。
+- **全量扫描口径修正（重要）**：`temp/rt_all.py` 原来按「≤8 字节一组、组间 2 空格」的清单格式解析，但旧脚本按单空格硬切，**长于 8 字节的指令字节字段被截断**（清单会折行、`--disasm` 会在第 8 字节后加两个空格），于是 `vgatherdps`（11 字节）这类永远对不上。修正后 3116 条源码共 **4622 条语句**：往返成功 **2609**、失败 133、数据伪指令 1880、源码汇编失败 3；`62` 开头只剩 **1 条**（`62 F2 6D 08 99 CB`）。**两套口径的成果要分开看**：同一支旧脚本（`rt_asm.py`）在 TC-064 收口时报 1494、本轮报 **2574**，这是同分母的前后对比；修正后的脚本把分母从 2806 抬到 4622（多出来的是被截断的长指令与带换行的字节组），绝对值不能与前一组混着比。
+- **登记一条不可往返**：`vfmadd132ss xmm1, xmm2, xmm3` 的 VEX 与 EVEX 编码同形，反汇编输出的文本重编只能回到 VEX（`C4 E2 69 99 CB`）；原始字节之所以是 EVEX，是因为源码在 `cpu avx512f` 下 VEX 形式所需的 `fma` 不在 cpu 闭包里。文本表达不了 cpu 门控，属表达力边界，写进 `design-disassembler.md` §8。
+- **收口**：P12 三批（首批 / VEX / EVEX）全部落地，`C4`/`C5`/`62` 不再整族退化成 `db`。
 
 ### 2026-11-20 反汇编器传统映射的缺陷清口（TC-066 / ADR-0053 D3）
 
-- **背景**：EVEX 收口时把「残余失败」记成「只剩已知非缺陷」，但那批数字是按
-  TC-064/065 的视角粗分的。本轮把 133 条逐条拉出来对字节复核，发现 **131 条是
-  真缺陷**，全部落在首批（传统映射），VEX/EVEX 无涉。分十二组：G1 累加器短形式
-  的固定寄存器不参与 `form_width()`；G2 `REX.W` 没进形式匹配；G3 `F2`/`F3` 的
-  双重身份；G4 段寄存器 push/pop 没渲染操作数；G5 64 位缺省操作数尺寸；G6
-  `movzx`/`movsx` 源宽度词取成目的宽度；G7 `41 90` 判成 `nop`；G8 x87 WAIT
-  变体名字反了；G9 `lfs` 的 `REX.W` 该判非法；G10 `pextrb` 写 `dword`；G11
-  `66 9C`/`66 90`；G12（本轮新发现）`cr`/`dr`/`tr`/`sreg` 操作数没有渲染分支、
-  `N66` 与 `OPF_NO_SHARE` 没进宽度校验。
+- **背景**：EVEX 收口时把「残余失败」记成「只剩已知非缺陷」，但那批数字是按 TC-064/065 的视角粗分的。本轮把 133 条逐条拉出来对字节复核，发现 **131 条是真缺陷**，全部落在首批（传统映射），VEX/EVEX 无涉。分十二组：G1 累加器短形式的固定寄存器不参与 `form_width()`；G2 `REX.W` 没进形式匹配；G3 `F2`/`F3` 的双重身份；G4 段寄存器 push/pop 没渲染操作数；G5 64 位缺省操作数尺寸；G6 `movzx`/`movsx` 源宽度词取成目的宽度；G7 `41 90` 判成 `nop`；G8 x87 WAIT 变体名字反了；G9 `lfs` 的 `REX.W` 该判非法；G10 `pextrb` 写 `dword`；G11 `66 9C`/`66 90`；G12（本轮新发现）`cr`/`dr`/`tr`/`sreg` 操作数没有渲染分支、`N66` 与 `OPF_NO_SHARE` 没进宽度校验。
 - **四条口径（比修 bug 本身重要）**：
-  1. **`REX.W` 是形式的一部分**：传统 SSE 没有 `WIG` 的说法，`popcnt r64` 与
-     `popcnt r32` 同编码只差 W 位，`f->w` 必须严格相等；漏了永远是表里排前面的
-     32 位行先命中。
-  2. **`FIXED` 行不接受未内嵌的前缀**：`FIXED` 是精确字节串，`66`/`F2`/`F3`/`REX`
-     只有写在模式里才算（`F390` 的 `pause`、`4898` 的 `cdqe`）。否则 `41 90` 被
-     `nop` 抢走、`66 9C` 被 `pushf` 抢走、`F3 90` 变 `rep nop`。
-  3. **强制前缀按出现顺序比**：数据表同时存在 `F3+66`（`popcnt r16`）与 `66+F2`
-     （`crc32 r32,r16`），只判「有没有这几个前缀」会把 `F3 66 0F B8` 判给
-     `pp = 1` 的行，整条退成 `db`。`Ctx.pfx[]` 记出现顺序，`pp_matches()` 逐位比。
-  4. **`OPF_NO_SHARE`（`rm16s`）不参与形式宽度**：`lar gprW, rm16s` 的宽度由目的
-     决定，拿源的 2 字节当形式宽度会要求 `0x66`，`0F 02 C3` 整条 `db`。
-- **踩坑一：第二趟扫描会把第一趟的正确答案换掉**。`66 90` 第一趟解成
-  `xchg ax, ax`（对的），第二趟把 `66` 当重复/强制前缀重试，得到 `nop`，重编回
-  `90`。改成「第一趟一无所获才跑第二趟」。同一处还要把 `FIXED` 命中的
-  `rep`/`repne` 清掉（`pause` 不该输出 `rep pause`）。
-- **踩坑二：重复前缀的写法按族分**。`movs`/`stos`/`lods` 只认 `rep`，
-  `cmps`/`scas` 必须写 `repe`/`repne`；`rep cmpsb` 汇编器直接拒收。
-- **踩坑三：`n1` 的立即数是 0 字节**。`D0`/`D1` 的 `, 1` 编在操作码里，拿 0 字节
-  去喂 `render_imm()` 会让整条退成 `db`（`48 D1 E0` 曾完全解不出）。判据是
-  `ilen == 0` 时直接写 `1`。
-- **踩坑四（G12，本轮新发现）**：`render_reg_or_mem()` 的 `switch (d->kind)` 只有
-  0/1/2/6/7/8/9，而 `cr`/`dr`/`tr` 的描述符 kind 是 **12/13/14**（生成器的注释只
-  写到 11，容易漏），于是 `0F 20`/`0F 21`/`0F 22`/`0F 23`/`0F 24`/`0F 26` 整族
-  退成 `db`；`8E`（`mov es, ax`）与 `arpl` 则是 `N66` 没进 `width_ok()`，
-  在 32/64 位都要求 `0x66` 而实际没有。补 `case 12/13/14` 与
-  `need66 = bits != 16 && !f->no66` 后，19 条语句一次归零。
-  另外 `tr0`–`tr2` 不存在（只有 `tr3`–`tr7`），渲染时按 `code < 3` 判失败，
-  否则输出的文本汇编器不认。
-- **验证**：`test_lang_disasm` 1019 → **1455** 项断言（新增 65 条：G1 的 8 条、
-  G2 的 24 条含 `F3+66`/`66+F2` 双强制前缀、G3 的 7 条、G5 4 条、G6/G10 4 条、
-  G7/G11 6 条、G8 2 条、G9 1 条、G12 16 条、`n1` 2 条，另加一段 x87 WAIT +
-  `pause` + `repe cmpsb` 的整段往返）。
-- **全量往返（新口径，含本轮加固）**：3116 条源码 → **4622 条语句**，
-  成功 **2692**、失败 **12**、数据伪指令 1918、源码汇编失败 3。
-  133 → 12 的差额正好是十二组缺陷。残余 12 条：立即数择优 7（`48 05`/`68`/`69`
-  被重编成短的 `imm8` 形式，含两条源码写了 `strict dword`）、`rip-rel` 4、
-  cpu 门控 1（`vfmadd132ss`），全部登记在 `design-disassembler.md` §8.1。
+  1. **`REX.W` 是形式的一部分**：传统 SSE 没有 `WIG` 的说法，`popcnt r64` 与 `popcnt r32` 同编码只差 W 位，`f->w` 必须严格相等；漏了永远是表里排前面的 32 位行先命中。
+  2. **`FIXED` 行不接受未内嵌的前缀**：`FIXED` 是精确字节串，`66`/`F2`/`F3`/`REX` 只有写在模式里才算（`F390` 的 `pause`、`4898` 的 `cdqe`）。否则 `41 90` 被 `nop` 抢走、`66 9C` 被 `pushf` 抢走、`F3 90` 变 `rep nop`。
+  3. **强制前缀按出现顺序比**：数据表同时存在 `F3+66`（`popcnt r16`）与 `66+F2`（`crc32 r32,r16`），只判「有没有这几个前缀」会把 `F3 66 0F B8` 判给 `pp = 1` 的行，整条退成 `db`。`Ctx.pfx[]` 记出现顺序，`pp_matches()` 逐位比。
+  4. **`OPF_NO_SHARE`（`rm16s`）不参与形式宽度**：`lar gprW, rm16s` 的宽度由目的决定，拿源的 2 字节当形式宽度会要求 `0x66`，`0F 02 C3` 整条 `db`。
+- **踩坑一：第二趟扫描会把第一趟的正确答案换掉**。`66 90` 第一趟解成 `xchg ax, ax`（对的），第二趟把 `66` 当重复/强制前缀重试，得到 `nop`，重编回 `90`。改成「第一趟一无所获才跑第二趟」。同一处还要把 `FIXED` 命中的 `rep`/`repne` 清掉（`pause` 不该输出 `rep pause`）。
+- **踩坑二：重复前缀的写法按族分**。`movs`/`stos`/`lods` 只认 `rep`，`cmps`/`scas` 必须写 `repe`/`repne`；`rep cmpsb` 汇编器直接拒收。
+- **踩坑三：`n1` 的立即数是 0 字节**。`D0`/`D1` 的 `, 1` 编在操作码里，拿 0 字节去喂 `render_imm()` 会让整条退成 `db`（`48 D1 E0` 曾完全解不出）。判据是 `ilen == 0` 时直接写 `1`。
+- **踩坑四（G12，本轮新发现）**：`render_reg_or_mem()` 的 `switch (d->kind)` 只有 0/1/2/6/7/8/9，而 `cr`/`dr`/`tr` 的描述符 kind 是 **12/13/14**（生成器的注释只写到 11，容易漏），于是 `0F 20`/`0F 21`/`0F 22`/`0F 23`/`0F 24`/`0F 26` 整族退成 `db`；`8E`（`mov es, ax`）与 `arpl` 则是 `N66` 没进 `width_ok()`，在 32/64 位都要求 `0x66` 而实际没有。补 `case 12/13/14` 与 `need66 = bits != 16 && !f->no66` 后，19 条语句一次归零。另外 `tr0`–`tr2` 不存在（只有 `tr3`–`tr7`），渲染时按 `code < 3` 判失败，否则输出的文本汇编器不认。
+- **验证**：`test_lang_disasm` 1019 → **1455** 项断言（新增 65 条：G1 的 8 条、G2 的 24 条含 `F3+66`/`66+F2` 双强制前缀、G3 的 7 条、G5 4 条、G6/G10 4 条、G7/G11 6 条、G8 2 条、G9 1 条、G12 16 条、`n1` 2 条，另加一段 x87 WAIT + `pause` + `repe cmpsb` 的整段往返）。
+- **全量往返（新口径，含本轮加固）**：3116 条源码 → **4622 条语句**，成功 **2692**、失败 **12**、数据伪指令 1918、源码汇编失败 3。133 → 12 的差额正好是十二组缺陷。残余 12 条：立即数择优 7（`48 05`/`68`/`69` 被重编成短的 `imm8` 形式，含两条源码写了 `strict dword`）、`rip-rel` 4、cpu 门控 1（`vfmadd132ss`），全部登记在 `design-disassembler.md` §8.1。
 - **扫描脚本的两处加固（有过教训）**：
-  1. **子进程不能继承 stdin**：一次跑批在某个源上卡了 30 分钟不动，事后查出一个
-     `tatum.exe` 从启动起就没退出——`subprocess.run` 把父进程的 stdin 传下去时，
-     一旦某条路径去读 stdin 就永远等。现在统一走 `run()` 包装：`stdin=DEVNULL`
+  1. **子进程不能继承 stdin**：一次跑批在某个源上卡了 30 分钟不动，事后查出一个 `tatum.exe` 从启动起就没退出——`subprocess.run` 把父进程的 stdin 传下去时，一旦某条路径去读 stdin 就永远等。现在统一走 `run()` 包装：`stdin=DEVNULL`
      + `timeout=120`。
-  2. **两个扫描并行会互踩临时文件**：`temp/rte.tasm`/`rts.bin` 是写死的，两条
-     并行跑时 `asm_fail` 从 3 抬到 58、`bad` 从 48 抬到 71，看着像大面积回归。
-     现在每次运行 `tempfile.mkdtemp()` 独占一个工作目录。
-  3. **判定口径**：`db` 分解虽然能凑回原字节，但那等于「没认出来」，判失败——
-     否则 32 位模式下 `62` 会被 `db 0x62` + 残渣「凑」过，EVEX 的失败被藏起来。
+  2. **两个扫描并行会互踩临时文件**：`temp/rte.tasm`/`rts.bin` 是写死的，两条并行跑时 `asm_fail` 从 3 抬到 58、`bad` 从 48 抬到 71，看着像大面积回归。现在每次运行 `tempfile.mkdtemp()` 独占一个工作目录。
+  3. **判定口径**：`db` 分解虽然能凑回原字节，但那等于「没认出来」，判失败——否则 32 位模式下 `62` 会被 `db 0x62` + 残渣「凑」过，EVEX 的失败被藏起来。
 - **数据行侧零改动**：本卡不动 `insns.dat`、不动编码路径；`tatum` 产物字节零变化。
 
 ### 2026-11-20 段寄存器传送的 32/64 位形式（TC-067 / ADR-0018 D3/D4）
 
-- **背景**：TC-018 当时只修「`8C` 在 `bits 64` 下漏 `66`」这条**静默错码**，
-  `mov eax, es` / `mov rax, es` / `mov dword [rax], es` / `mov qword [rax], es`
-  以及 `8E` 侧的 32/64 位源操作数是**报错**（数据表只登记了 `r16/m16` 两行，
-  没有形式可匹配），被判为「写法不支持、可以等」而推迟。用户 2026-11-20 决定
-  本轮落地，判据直接取 ADR-0018 §2 D3/D4 的冻结方案，未重新调研。
-- **数据表加四行**：`r32/m32,sreg` / `r64/m64,sreg`（`8C`）、`sreg,r32/m16` /
-  `sreg,r64/m16`（`8E`）。生成器只加一个类型词 `r64/m16`（`r32/m16` 的 64 位版，
-  宽度 8、内存宽度 2），**追加在 `TYPE_WORDS` 末尾**（声明顺序即枚举取值）。
-- **核心判据：两个方向不对称**。`8C` 是「把段选择子**写出**到 r/m」，写出宽度
-  **就是**操作数尺寸，16/32/64 是三个不同语义（`8C C0` / `48 8C C0`）；
-  `8E` 只取源的**低 16 位**，源位宽**不改变编码**（`mov es, eax` 与
-  `mov es, rax` 都是 `8E C0`，取短者），所以 `r64/m16` 必须配 `D64`
-  （默认 64 位、不发 `REX.W`），与 `push`/`pop` 同源。
-- **行序是语义**：`r16/m16` 必须排在 `r32/m32`/`r64/m64` 之前——裸内存
-  `mov [rax], es` 的宽度归属（`66 8C 00`）靠这个顺序定。想写 32 位必须显式
-  `mov dword [rax], es`。
-- **踩坑一：匹配侧共享宽度是「回填」不是「强制」**。`OPK_SREG` 原来写
-  `if (*gw && *gw != 2) return MATCH_WIDTH;`，把段寄存器的 16 位固有宽度当硬
-  约束，于是 `mov dword [rax], es` 被判「宽度冲突」。改成 `if (!*gw) *gw = 2;`。
-- **踩坑二：宽度推导要看 r/m 侧类型词**。共享宽度由段寄存器给出 2 时，
-  `emit_gpr_form` 要把 `width` 改成 rm 侧的 `reg_w`（4 或 8），否则
-  `mov eax, es` 仍按 2 编成 `66 8C C0`。判据取「ModRM.reg 侧是段寄存器且 rm 侧
-  类型词自带宽度」，**不做助记符特判**。（试过在 `match_vpath_desc` 里直接覆盖
-  `*gw`，立刻打断 `crc32 eax, byte [rax]` 等 5 条既有用例——共享宽度是跨操作数
-  的，只能在发射点按本形式局部改。）
-- **踩坑三（解码侧，`assemble(disasm(x)) == x` 逮到）**：`8E` 的 `r64/m16` 行
-  不发 `REX.W`，于是 `66 8E C0` 被解成 `mov es, rax`、重编却吐 `8E C0`。
-  两处修：`width_ok()` 的 `w == 8` 分支加「`0x66` 与 64 位操作数互斥」；
-  全局扫描第二趟加「`pass == 1` 时 `66` 不与 `N66` 形式匹配」（摘掉 `66` 后
-  的匹配是假匹配）。现在 `66 8E C0` 退成 `db 0x66, 0x8E`。
-- **验证**：6 条目标字节与判据表逐条一致（`8C C0` / `48 8C C0` / `8C 00` /
-  `48 8C 00` / `8E C0` ×2），NASM 3.02 对拍一致（NASM 对 `mov dword [rax], es`
-  与 `mov qword [rax], es` 报 `invalid operand sizes`，本仓比 NASM 宽——按「宁宽
-  勿窄」的既有口径接受）；iced 回读 `8CC0`=288 `MOV_rm32_Sreg`、`488CC0`=289、
-  `668CC0`=287、`8EC0`=294。零变化项逐条复核：`bits 16` 全族、`bits 64` 的
-  `66 8C C0`/`66 8C 00`、`8E` 的 16 位源（`8E C0`/`8E 00`）、裸内存
-  `mov [rax], es` 仍 `66 8C 00`。
-- **计数**：类型词 82 → **83**、形式 2458 → **2462**、助记符 1204 不变；
-  `test_lang_asm` 8525 → **8530**、`test_lang_disasm` 1455 → **1500**；
-  Debug/Release ctest 均 **245/245**；全量往返 2692 → **2701**（残余仍 12 条
-  表达力边界，零回退）。
+- **背景**：TC-018 当时只修「`8C` 在 `bits 64` 下漏 `66`」这条**静默错码**，`mov eax, es` / `mov rax, es` / `mov dword [rax], es` / `mov qword [rax], es` 以及 `8E` 侧的 32/64 位源操作数是**报错**（数据表只登记了 `r16/m16` 两行，没有形式可匹配），被判为「写法不支持、可以等」而推迟。用户 2026-11-20 决定本轮落地，判据直接取 ADR-0018 §2 D3/D4 的冻结方案，未重新调研。
+- **数据表加四行**：`r32/m32,sreg` / `r64/m64,sreg`（`8C`）、`sreg,r32/m16` / `sreg,r64/m16`（`8E`）。生成器只加一个类型词 `r64/m16`（`r32/m16` 的 64 位版，宽度 8、内存宽度 2），**追加在 `TYPE_WORDS` 末尾**（声明顺序即枚举取值）。
+- **核心判据：两个方向不对称**。`8C` 是「把段选择子**写出**到 r/m」，写出宽度**就是**操作数尺寸，16/32/64 是三个不同语义（`8C C0` / `48 8C C0`）；`8E` 只取源的**低 16 位**，源位宽**不改变编码**（`mov es, eax` 与 `mov es, rax` 都是 `8E C0`，取短者），所以 `r64/m16` 必须配 `D64`（默认 64 位、不发 `REX.W`），与 `push`/`pop` 同源。
+- **行序是语义**：`r16/m16` 必须排在 `r32/m32`/`r64/m64` 之前——裸内存 `mov [rax], es` 的宽度归属（`66 8C 00`）靠这个顺序定。想写 32 位必须显式 `mov dword [rax], es`。
+- **踩坑一：匹配侧共享宽度是「回填」不是「强制」**。`OPK_SREG` 原来写 `if (*gw && *gw != 2) return MATCH_WIDTH;`，把段寄存器的 16 位固有宽度当硬约束，于是 `mov dword [rax], es` 被判「宽度冲突」。改成 `if (!*gw) *gw = 2;`。
+- **踩坑二：宽度推导要看 r/m 侧类型词**。共享宽度由段寄存器给出 2 时，`emit_gpr_form` 要把 `width` 改成 rm 侧的 `reg_w`（4 或 8），否则 `mov eax, es` 仍按 2 编成 `66 8C C0`。判据取「ModRM.reg 侧是段寄存器且 rm 侧类型词自带宽度」，**不做助记符特判**。（试过在 `match_vpath_desc` 里直接覆盖 `*gw`，立刻打断 `crc32 eax, byte [rax]` 等 5 条既有用例——共享宽度是跨操作数的，只能在发射点按本形式局部改。）
+- **踩坑三（解码侧，`assemble(disasm(x)) == x` 逮到）**：`8E` 的 `r64/m16` 行不发 `REX.W`，于是 `66 8E C0` 被解成 `mov es, rax`、重编却吐 `8E C0`。两处修：`width_ok()` 的 `w == 8` 分支加「`0x66` 与 64 位操作数互斥」；全局扫描第二趟加「`pass == 1` 时 `66` 不与 `N66` 形式匹配」（摘掉 `66` 后的匹配是假匹配）。现在 `66 8E C0` 退成 `db 0x66, 0x8E`。
+- **验证**：6 条目标字节与判据表逐条一致（`8C C0` / `48 8C C0` / `8C 00` / `48 8C 00` / `8E C0` ×2），NASM 3.02 对拍一致（NASM 对 `mov dword [rax], es` 与 `mov qword [rax], es` 报 `invalid operand sizes`，本仓比 NASM 宽——按「宁宽勿窄」的既有口径接受）；iced 回读 `8CC0`=288 `MOV_rm32_Sreg`、`488CC0`=289、`668CC0`=287、`8EC0`=294。零变化项逐条复核：`bits 16` 全族、`bits 64` 的 `66 8C C0`/`66 8C 00`、`8E` 的 16 位源（`8E C0`/`8E 00`）、裸内存 `mov [rax], es` 仍 `66 8C 00`。
+- **计数**：类型词 82 → **83**、形式 2458 → **2462**、助记符 1204 不变；`test_lang_asm` 8525 → **8530**、`test_lang_disasm` 1455 → **1500**；Debug/Release ctest 均 **245/245**；全量往返 2692 → **2701**（残余仍 12 条表达力边界，零回退）。
 
 ### 2026-11-20 `8C` 的内存形式收回 `m16`（TC-068 / BUG-023）
 
-上一节两个「内存侧大宽度」形式（`r32/m32` / `r64/m64`）是错的：用户写
-`mov dword [rax], es` 被接受，实际只写 2 字节。BUG-023 已登记，本节修复。
+上一节两个「内存侧大宽度」形式（`r32/m32` / `r64/m64`）是错的：用户写 `mov dword [rax], es` 被接受，实际只写 2 字节。BUG-023 已登记，本节修复。
 
-- **判据换成硬件实测，不再引第三方解码器**。探针 `temp/masm/hwprobe/`：
-  `ml64` 用 `db` 发原始字节，C 侧把目的缓冲区填满 `0xFF`，执行后读回。
-  结果：`8C 00` / `66 8C 00` / `48 8C 00` **都只写 2 字节**（`2B 00 FF …`），
-  而 `8C C0` / `48 8C C0` 写 32/64 位、`66 8C C0` 只写 16 位。
-  即寄存器目的按操作数尺寸、内存目的恒 m16——AMD APM 的
-  `r32/m16` / `r64/m16` 记法，与 `8E` 侧（TC-067）**同构**。
-- **附带发现：ADR-0018 §1.2 的旧断言是误判**。它当年写「`8C 00` 写 4 字节」，
-  依据是 iced 的 `Code` 名 `MOV_rm32_Sreg`；同一实现的 `memory_size` 一直是
-  **2**，只是没读。于是 NASM 的 `8C 00` **不是缺陷**（ADR-0018 §5 备选表
-  已就地订正），`mov word [rax], es` 发 `66` 的理由降级为「标注自描述」。
-- **改动**：`insns.dat` 两行改 `r32/m16` / `r64/m16`（行序不动）；生成器
-  `MEM_TYPES` 补 `r64/m16`（`/s` 校验用，不是新类型词）；`lang_asm.c` 只改
-  注释。`match_gpr_desc` / `match_vpath_desc` 本来就按 `mem_w` 校验显式宽度，
-  `dword` / `qword` 自然匹配不上。
-- **踩坑一（诊断）**：收回后 `mov dword [rax], es` 落到 `best_pos` 机制，
-  报「operand 2 of 'mov' must be a 16/32/64-bit general register」——命中的是
-  `mov gprW, imm` 一类在 pos 1 才失配的形式。加 `width_op`：宽度冲突优先，
-  但必须配 `form_matches_kinds_only()`，否则 `mov dword [bx], cr0`（真错在
-  cr0）会被抢报成宽度问题。这是 ADR-0054 最小版诊断分级。
-- **踩坑二（解码侧）**：`8C 00` 若解成 `mov word [rax], es`，重编会多一个
-  `66`（2 → 3 字节），往返断裂。加 `store_mem_width_differs()`（判据
-  「`/s` + 内存目的 + 类型词两侧宽度不等」，不特判助记符）让整条退 `db`；
-  并把「汇编不出」候选的字节数（`unrep_len`）带进 `db` 路径——否则只 db 掉
-  1 字节，后续被误解析成 `add byte [rax-0x74], cl`。
-- **计数**：类型词 / 形式 / 助记符 三个数都不变（83 / 2462 / 1204）；
-  `test_lang_asm` 8530 → **8546**（见证套件 + 负例）；`test_lang_disasm`
-  检查数 1500 → **1494**（两条 db 用例跳过往返三连断言）；全量往返
-  `ok` 2701 → **2704**、`bad` 仍 **12**。
-- **判据层级写死**（ADR-0054 0.5）：**硬件实测 > 手册形式表 > 参考实现 >
-  解码器**。iced 只是某实现的观点，同一份输出里自己都能矛盾（Code 名带 32、
-  `memory_size` = 2）；它把语义等价的 `8B C3` 与 `89 D8` 分成
-  `MOV_R32_RM32` / `MOV_RM32_R32` 两条码，按「同一 iced 码」判等价会直接
-  判反。0.3 的该条已撤回。
+- **判据换成硬件实测，不再引第三方解码器**。探针 `temp/masm/hwprobe/`：`ml64` 用 `db` 发原始字节，C 侧把目的缓冲区填满 `0xFF`，执行后读回。结果：`8C 00` / `66 8C 00` / `48 8C 00` **都只写 2 字节**（`2B 00 FF …`），而 `8C C0` / `48 8C C0` 写 32/64 位、`66 8C C0` 只写 16 位。即寄存器目的按操作数尺寸、内存目的恒 m16——AMD APM 的 `r32/m16` / `r64/m16` 记法，与 `8E` 侧（TC-067）**同构**。
+- **附带发现：ADR-0018 §1.2 的旧断言是误判**。它当年写「`8C 00` 写 4 字节」，依据是 iced 的 `Code` 名 `MOV_rm32_Sreg`；同一实现的 `memory_size` 一直是 **2**，只是没读。于是 NASM 的 `8C 00` **不是缺陷**（ADR-0018 §5 备选表已就地订正），`mov word [rax], es` 发 `66` 的理由降级为「标注自描述」。
+- **改动**：`insns.dat` 两行改 `r32/m16` / `r64/m16`（行序不动）；生成器 `MEM_TYPES` 补 `r64/m16`（`/s` 校验用，不是新类型词）；`lang_asm.c` 只改注释。`match_gpr_desc` / `match_vpath_desc` 本来就按 `mem_w` 校验显式宽度，`dword` / `qword` 自然匹配不上。
+- **踩坑一（诊断）**：收回后 `mov dword [rax], es` 落到 `best_pos` 机制，报「operand 2 of 'mov' must be a 16/32/64-bit general register」——命中的是 `mov gprW, imm` 一类在 pos 1 才失配的形式。加 `width_op`：宽度冲突优先，但必须配 `form_matches_kinds_only()`，否则 `mov dword [bx], cr0`（真错在 cr0）会被抢报成宽度问题。这是 ADR-0054 最小版诊断分级。
+- **踩坑二（解码侧）**：`8C 00` 若解成 `mov word [rax], es`，重编会多一个 `66`（2 → 3 字节），往返断裂。加 `store_mem_width_differs()`（判据「`/s` + 内存目的 + 类型词两侧宽度不等」，不特判助记符）让整条退 `db`；并把「汇编不出」候选的字节数（`unrep_len`）带进 `db` 路径——否则只 db 掉 1 字节，后续被误解析成 `add byte [rax-0x74], cl`。
+- **计数**：类型词 / 形式 / 助记符 三个数都不变（83 / 2462 / 1204）；`test_lang_asm` 8530 → **8546**（见证套件 + 负例）；`test_lang_disasm` 检查数 1500 → **1494**（两条 db 用例跳过往返三连断言）；全量往返 `ok` 2701 → **2704**、`bad` 仍 **12**。
+- **判据层级写死**（ADR-0054 0.5）：**硬件实测 > 手册形式表 > 参考实现 >解码器**。iced 只是某实现的观点，同一份输出里自己都能矛盾（Code 名带 32、`memory_size` = 2）；它把语义等价的 `8B C3` 与 `89 D8` 分成 `MOV_R32_RM32` / `MOV_RM32_R32` 两条码，按「同一 iced 码」判等价会直接判反。0.3 的该条已撤回。
 
 ### 2026-11-20 宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）
 
@@ -4962,66 +1919,47 @@ relocation`）。决策见 ADR-0045，设计细节见 `design-object-files.md` �
 
 - `tools/gen_insn_tables.py`：新增类型词 `r8/m8`（`K_GPATH, reg_w = 1,
   mem_w = 1`）；`X87_MEM_TYPES` 白名单放行 `m16`。
-- `tools/insns.dat`：`$setcc gprm8` → `$setcc r8/m8`；`fldcw`/`fnstcw`/
-  `fnstsw`/`fstsw` 四条 `m16!` → `m16`。
-- `src/lang_asm.c`：GPATH 的裸内存分支补 `if (d->mem_w > 0) *gw = d->mem_w;`
-  ——不补的话发射阶段 `width == 0`，`setz [rax]` 仍报 `operand size required`。
-- 单测：setcc 族四条见证 + `setz word`/`setz eax` 负例；x87 四条见证 +
-  `fldcw dword` 负例；反汇编四条往返用例。
+- `tools/insns.dat`：`$setcc gprm8` → `$setcc r8/m8`；`fldcw`/`fnstcw`/ `fnstsw`/`fstsw` 四条 `m16!` → `m16`。
+- `src/lang_asm.c`：GPATH 的裸内存分支补 `if (d->mem_w > 0) *gw = d->mem_w;`——不补的话发射阶段 `width == 0`，`setz [rax]` 仍报 `operand size required`。
+- 单测：setcc 族四条见证 + `setz word`/`setz eax` 负例；x87 四条见证 + `fldcw dword` 负例；反汇编四条往返用例。
 
-**范围**：`insns.dat` / 生成器 / 一处匹配分支 / 单测。类型词 83 → **84**，
-形式 2462、助记符 1204 不变。
+**范围**：`insns.dat` / 生成器 / 一处匹配分支 / 单测。类型词 83 → **84**，形式 2462、助记符 1204 不变。
 
-**判据**：黑盒枚举全部 1204 个助记符（`temp/mem_width_survey.py`）——
-`mn [rax]` 失败的再试四种宽度，取「恰好一种能编」者。
+**判据**：黑盒枚举全部 1204 个助记符（`temp/mem_width_survey.py`）——`mn [rax]` 失败的再试四种宽度，取「恰好一种能编」者。
 
 | 类别 | 数量 | 助记符 |
 | --- | --- | --- |
 | 宽度唯一 | 34 | 30 条 `setcc`（m8）；`fldcw`/`fnstcw`/`fnstsw`/`fstsw`（m16） |
 | 真多解 | 29 | `inc`/`dec`/`neg`/`not`/`imul`/`mul`/`div`/`idiv`、x87 数值形式 d/q、`fi*` 的 w/d |
 
-NASM 对这两族全接受（`setz [rax]` = `0F 94 00`、`fldcw [rax]` = `D9 28`）；
-MASM 收 `fldcw` 却拒 `setz`（`A2023`），差别只在它的表里登记了几个尺寸——
-正是 D7 要纠的偏差。`inc [rax]` 三家分歧最大（NASM 静默取最窄 `FE 00`），
-tatum 保持报错。
+NASM 对这两族全接受（`setz [rax]` = `0F 94 00`、`fldcw [rax]` = `D9 28`）；MASM 收 `fldcw` 却拒 `setz`（`A2023`），差别只在它的表里登记了几个尺寸——正是 D7 要纠的偏差。`inc [rax]` 三家分歧最大（NASM 静默取最窄 `FE 00`），tatum 保持报错。
 
 **踩坑**：
 
-- **kind 用 GPATH 而不是同族的 VPATH**。VPATH 的寄存器分支只校验、不写
-  共享宽度，`setz al` 匹配通过但发射时 `width == 0`，报 `operand size
+- **kind 用 GPATH 而不是同族的 VPATH**。VPATH 的寄存器分支只校验、不写共享宽度，`setz al` 匹配通过但发射时 `width == 0`，报 `operand size
   required`——首版把 5 条既有 `setcc` 寄存器用例全打红（`6 of 8558`）。
-- **`gprm8` 一个字节都不能动**。它被上表「真多解」里的 8 条 GPR 助记符
-  共用，改成「默认 8 位」会让 `inc [rax]` 编出 `FE 00`，与 BUG-023 同类。
+- **`gprm8` 一个字节都不能动**。它被上表「真多解」里的 8 条 GPR 助记符共用，改成「默认 8 位」会让 `inc [rax]` 编出 `FE 00`，与 BUG-023 同类。
 - **`fnstsw [rax]` 原先报的是「must be 'ax'」**，不是 `operand size
   required`——`ax` 形式在同一位置先失配，把诊断抢走了。首版枚举只按
   `operand size required` 过滤，漏了这两条，换成「裸内存失败即收」才抓到。
 
-**执行命令与结果**：`tools/build.sh -c debug --test` → **245/245**；
-`test_lang_asm` 8546 → **8564**、`test_lang_disasm` 1512 → **1524**；
-全量往返零回退；五道文档门禁全绿。
+**执行命令与结果**：`tools/build.sh -c debug --test` → **245/245**；`test_lang_asm` 8546 → **8564**、`test_lang_disasm` 1512 → **1524**；全量往返零回退；五道文档门禁全绿。
 
-**遗留**：`r32/m8`/`r64/m8`/`r16/m16` 的 `err_width` 仍是 `E_VEC`，写错
-宽度会报「must be a xmm register」（本卡只修了新词 `r8/m8`）。
+**遗留**：`r32/m8`/`r64/m8`/`r16/m16` 的 `err_width` 仍是 `E_VEC`，写错宽度会报「must be a xmm register」（本卡只修了新词 `r8/m8`）。
 
 ### 2026-11-20 反汇编为长立即数补 strict，往返残余 12 → 5（TC-070 / ADR-0054 D8）
 
-**修改内容**：`design-disassembler.md` §8.1 记的「立即数择优 7 条」实际是两类
-混记，本批全部消掉。
+**修改内容**：`design-disassembler.md` §8.1 记的「立即数择优 7 条」实际是两类混记，本批全部消掉。
 
-- `tools/gen_insn_tables.py`：`InsnForm` 新增 `imm_short` 字段；新增
-  `imm_short_flag()` 与 `_reg_widths()`/`_type_overlaps()`，按「同助记符存在
-  `ibs` 形式且非立即数操作数宽度相交」静态算出。
-- `src/lang_disasm.c`：`render_imm()` 加 `const InsnForm *f` 参数，在输出
-  数值前按 `f->imm_short && n > 1 && sv 在 int8` 补 `strict word/dword/qword`。
+- `tools/gen_insn_tables.py`：`InsnForm` 新增 `imm_short` 字段；新增 `imm_short_flag()` 与 `_reg_widths()`/`_type_overlaps()`，按「同助记符存在 `ibs` 形式且非立即数操作数宽度相交」静态算出。
+- `src/lang_disasm.c`：`render_imm()` 加 `const InsnForm *f` 参数，在输出数值前按 `f->imm_short && n > 1 && sv 在 int8` 补 `strict word/dword/qword`。
 - 单测：`DEC_CASES` 新增 8 条（5 正例 + 3 反例）。
 
-**判据**：汇编器择优（ADR-0025）与解码往返（ADR-0053）冲突时，文本必须携带
-「我原来是长形式」。三条同时成立才标：
+**判据**：汇编器择优（ADR-0025）与解码往返（ADR-0053）冲突时，文本必须携带「我原来是长形式」。三条同时成立才标：
 
 1. 立即数字节数 > 1；
 2. 值在 `int8`（表里的 `ibs` 都是符号扩展，超界不可能被接走）；
-3. 同助记符存在 `ibs` 形式且操作数兼容——`mov eax, 5` 的 `C6 /0 ib` 只收
-   `gprm8`，不满足，因此不标。
+3. 同助记符存在 `ibs` 形式且操作数兼容——`mov eax, 5` 的 `C6 /0 ib` 只收 `gprm8`，不满足，因此不标。
 
 第 3 条在生成期算（`imm_short`），运行期只判 1、2。
 
@@ -5033,29 +1971,18 @@ tatum 保持报错。
 | `B8 05 00 00 00` | `mov eax, 0x5`（**不加**） | 等长 ✓ |
 | `48 83 C0 06` | `add rax, 0x6`（**不加**） | 等长 ✓ |
 
-**踩坑**：原以为「符号立即数 4 条」是边界不能修，实际判据只看**字节**——
-`strict` 把宽度钉住后，文本用数值代替符号名照样能重编回同一编码。真正不能
-修的只有 `rip-rel` 4 条（不知道加载地址）与 cpu 门控 1 条。
+**踩坑**：原以为「符号立即数 4 条」是边界不能修，实际判据只看**字节**——`strict` 把宽度钉住后，文本用数值代替符号名照样能重编回同一编码。真正不能修的只有 `rip-rel` 4 条（不知道加载地址）与 cpu 门控 1 条。
 
-**执行命令与结果**：全量往返 `ok` 2712 → **2719**、`bad` 12 → **5**；
-`test_lang_disasm` 1524 → **1572**；形式 2462 / 助记符 1204 / 类型词 84 不变。
+**执行命令与结果**：全量往返 `ok` 2712 → **2719**、`bad` 12 → **5**；`test_lang_disasm` 1524 → **1572**；形式 2462 / 助记符 1204 / 类型词 84 不变。
 ### 2026-11-20 通用寄存器类型词的宽度冲突文案订正（TC-071）
 
-**修改内容**：TC-069 的遗留项（`err_width` 仍是 `E_VEC`，写错宽度报
-「must be a xmm register」）本批清掉，范围比当时记的宽——不是三个词，是 **12 个**。
+**修改内容**：TC-069 的遗留项（`err_width` 仍是 `E_VEC`，写错宽度报「must be a xmm register」）本批清掉，范围比当时记的宽——不是三个词，是 **12 个**。
 
-- `tools/gen_insn_tables.py`：`r8`/`r16`/`r16/m16`/`r32/m8`/`r32/m16`/
-  `r64/m8`/`r64/m16`/`gprm8`/`gprmW`/`rm8`/`rm16`/`rm32` 的诊断列改为对应的
-  `E_GPR*`（`r8`/`r16` 连 `err_kind` 也一并改）。
-- `src/lang_asm.c`：把 `MATCH_WIDTH` 分支里那份只认 GPR/GPR_RANGE/KREG 的
-  switch 抽成 `report_operand_class()`，两列诊断类别（`err_kind` /`err_width`）
-  共用一份文案；宽度冲突额外传 `want_vw`（= `best_vw`）与 `reg_only`，
-  于是 REGMEM 三档在宽度路径上只保留寄存器侧要求。
+- `tools/gen_insn_tables.py`：`r8`/`r16`/`r16/m16`/`r32/m8`/`r32/m16`/ `r64/m8`/`r64/m16`/`gprm8`/`gprmW`/`rm8`/`rm16`/`rm32` 的诊断列改为对应的 `E_GPR*`（`r8`/`r16` 连 `err_kind` 也一并改）。
+- `src/lang_asm.c`：把 `MATCH_WIDTH` 分支里那份只认 GPR/GPR_RANGE/KREG 的 switch 抽成 `report_operand_class()`，两列诊断类别（`err_kind` /`err_width`）共用一份文案；宽度冲突额外传 `want_vw`（= `best_vw`）与 `reg_only`，于是 REGMEM 三档在宽度路径上只保留寄存器侧要求。
 - 单测：新增 12 条文案断言，全部以 `\n` 收尾，钉住行尾。
 
-**为什么必须改代码**：只改数据表无效——宽度分支的 switch 只覆盖三档，其余
-类别落到 default 的 `must be a %s register`，`reg_w` 是 1/2/4/8 时一律取
-`xmm`。这一层是实测发现的：改完表重编译，文案一字未变。
+**为什么必须改代码**：只改数据表无效——宽度分支的 switch 只覆盖三档，其余类别落到 default 的 `must be a %s register`，`reg_w` 是 1/2/4/8 时一律取 `xmm`。这一层是实测发现的：改完表重编译，文案一字未变。
 
 | 源码 | 改前 | 改后 |
 | --- | --- | --- |
@@ -5067,67 +1994,32 @@ tatum 保持报错。
 | `setz xmm0` | 8-bit general register or a memory operand | 不变（类别不符仍提内存） |
 | `paddb ymm0, xmm1` | must be a xmm register | 不变（向量词不走这条） |
 
-**不设生成期自检**（用户决定）：原计划的「GP 词的 `err_width` 落在 `E_VEC*`
-即生成失败」要配 `cl`/`memg` 白名单，规则与收益不成比例；复发由文案断言兜住。
+**不设生成期自检**（用户决定）：原计划的「GP 词的 `err_width` 落在 `E_VEC*` 即生成失败」要配 `cl`/`memg` 白名单，规则与收益不成比例；复发由文案断言兜住。
 
-**`cl`/`memg` 不动**：`cl` 的 `MATCH_WIDTH` 不可达（`shl al, ch` 走
-`err_kind = E_CL` 报 `must be 'cl'`，更准）；仅内存词的 `MATCH_WIDTH` 在
-`op->kind == OP_MEM` 分支就返回，`err_width` 是死字段。
+**`cl`/`memg` 不动**：`cl` 的 `MATCH_WIDTH` 不可达（`shl al, ch` 走 `err_kind = E_CL` 报 `must be 'cl'`，更准）；仅内存词的 `MATCH_WIDTH` 在 `op->kind == OP_MEM` 分支就返回，`err_width` 是死字段。
 
-**执行命令与结果**：Debug + Release `ctest` 各 **245/245**；`test_lang_asm`
-8564 → **8588**；全量往返 `ok` 2719 / `bad` 5 与 TC-070 一致（编码零变化）；
-类型词 84 / 形式 2462 / 助记符 1204 不变；五道门禁全绿。
+**执行命令与结果**：Debug + Release `ctest` 各 **245/245**；`test_lang_asm` 8564 → **8588**；全量往返 `ok` 2719 / `bad` 5 与 TC-070 一致（编码零变化）；类型词 84 / 形式 2462 / 助记符 1204 不变；五道门禁全绿。
 
 ### 2026-11-21 内存安全验证立项：ASan 构建与变异 fuzz 冒烟（TC-072）
 
-**为什么是这批**：`08-security-privacy.md` §2 的结论段写着「本项目没有系统化
-的内存安全验证……立项前不得声称内存安全已验证」，RISK-08 因此长期「活跃」，
-`01-charter.md` §7 也把这条列为已知缺口。P9–P15 全部收口、缺陷台账无开放项，
-是补这块工程债的窗口。用户在「下一批」卡片里选了它。
+**为什么是这批**：`08-security-privacy.md` §2 的结论段写着「本项目没有系统化的内存安全验证……立项前不得声称内存安全已验证」，RISK-08 因此长期「活跃」，`01-charter.md` §7 也把这条列为已知缺口。P9–P15 全部收口、缺陷台账无开放项，是补这块工程债的窗口。用户在「下一批」卡片里选了它。
 
 **三件实测决定了落法**（全部在 `temp/asan_probe.c` 上跑，探针不进仓库）：
 
-1. MSVC `/fsanitize=address` 可用，运行时是**动态 DLL**
-   （`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`，位于
-   `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`）。缺了它进程以 **127 且零输出**退出
-   ——第一次跑就是这个形态，看着像「找不到 tatum」，实际是找不到运行库。
-2. **ASan 与静态 CRT（`/MT`）可以共存**。同一探针在
-   `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>` 下编译、
-   链接、运行全部成功，并正确报出 `heap-buffer-overflow`。这推翻了
-   「MSVC ASan 必须 `/MD`」的常见说法——**因此发布构建的 CRT 策略一个字都
-   没动**，`CMakeLists.txt` 里「产物不依赖可再发行组件」的决策保住了。
-3. 本机无 clang / clang-cl，因此没有 libFuzzer，也没有 UBSan。想用就得装
-   LLVM，而那会把一套新的警告与内联口径带进项目，等于给「已用一个编译器
-   验证过的字节」引入第二条未验证基线，否决。
+1. MSVC `/fsanitize=address` 可用，运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`，位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`）。缺了它进程以 **127 且零输出**退出——第一次跑就是这个形态，看着像「找不到 tatum」，实际是找不到运行库。
+2. **ASan 与静态 CRT（`/MT`）可以共存**。同一探针在 `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>` 下编译、链接、运行全部成功，并正确报出 `heap-buffer-overflow`。这推翻了「MSVC ASan 必须 `/MD`」的常见说法——**因此发布构建的 CRT 策略一个字都没动**，`CMakeLists.txt` 里「产物不依赖可再发行组件」的决策保住了。
+3. 本机无 clang / clang-cl，因此没有 libFuzzer，也没有 UBSan。想用就得装 LLVM，而那会把一套新的警告与内联口径带进项目，等于给「已用一个编译器验证过的字节」引入第二条未验证基线，否决。
 
 **修改内容**：
 
-- `CMakeLists.txt`：新增 cache 变量 `TATUM_SANITIZE`（`OFF`/`address`，
-  非 MSVC 或其它取值直接 `FATAL_ERROR`）。`address` 时
-  `add_compile_options(/fsanitize=address /Zi /Oy-)` 与
-  `add_link_options(/INCREMENTAL:NO /DEBUG)`，并把 `CMAKE_C_COMPILER` 所在
-  目录导出为 `TATUM_SANITIZER_RUNTIME_DIR`。
-- `tests/CMakeLists.txt`：注册 CTest `fuzz_smoke`；存在
-  `TATUM_SANITIZER_RUNTIME_DIR` 时用 `ENVIRONMENT` 把它前置到 `PATH`
-  （分号须写成 `\;`，否则被 CMake 当列表分隔符）。
-- `tests/fuzz/fuzz_smoke.py`（新增）：变异 fuzz 驱动。4 个种子坐落在
-  `tests/fuzz/seeds/`（64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏），
-  每轮 1–8 次变异（单字节替换含非 ASCII 与 NUL、词汇片段插入、区间删除、
-  块复制、整行增删），前端在 `lang`/`preproc` 间轮换、输出在 `bin`/`elf64`
-  间轮换。判据只有三条：退出码 ∈ `{0,1,2}`、stderr 不含
-  `AddressSanitizer`/`runtime error`、单轮不超时（默认 10s）。失败落
-  `<构建目录>/fuzz-failures/` 并打印复现命令。`--self-test` 对判据函数注入
-  8 个人造结果（含 `rc=0xC0000005`、含 ASan 报告、超时）自检。
+- `CMakeLists.txt`：新增 cache 变量 `TATUM_SANITIZE`（`OFF`/`address`，非 MSVC 或其它取值直接 `FATAL_ERROR`）。`address` 时 `add_compile_options(/fsanitize=address /Zi /Oy-)` 与 `add_link_options(/INCREMENTAL:NO /DEBUG)`，并把 `CMAKE_C_COMPILER` 所在目录导出为 `TATUM_SANITIZER_RUNTIME_DIR`。
+- `tests/CMakeLists.txt`：注册 CTest `fuzz_smoke`；存在 `TATUM_SANITIZER_RUNTIME_DIR` 时用 `ENVIRONMENT` 把它前置到 `PATH`（分号须写成 `\;`，否则被 CMake 当列表分隔符）。
+- `tests/fuzz/fuzz_smoke.py`（新增）：变异 fuzz 驱动。4 个种子坐落在 `tests/fuzz/seeds/`（64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏），每轮 1–8 次变异（单字节替换含非 ASCII 与 NUL、词汇片段插入、区间删除、块复制、整行增删），前端在 `lang`/`preproc` 间轮换、输出在 `bin`/`elf64` 间轮换。判据只有三条：退出码 ∈ `{0,1,2}`、stderr 不含 `AddressSanitizer`/`runtime error`、单轮不超时（默认 10s）。失败落 `<构建目录>/fuzz-failures/` 并打印复现命令。`--self-test` 对判据函数注入 8 个人造结果（含 `rc=0xC0000005`、含 ASan 报告、超时）自检。
 - `tests/test-cases.cmake` + `docs/test-cases.md`：登记新用例（重新生成）。
-- `tools/build.sh`：新增 `--asan`——切到 `build-asan`、目录未配置时自动
-  `-DTATUM_SANITIZE=address` 配置、`--test` 只跑 `-R fuzz_smoke`（16 个单测
-  在插桩下慢一个数量级，而它们查的是语义）。
+- `tools/build.sh`：新增 `--asan`——切到 `build-asan`、目录未配置时自动 `-DTATUM_SANITIZE=address` 配置、`--test` 只跑 `-R fuzz_smoke`（16 个单测在插桩下慢一个数量级，而它们查的是语义）。
 - `.gitignore`：加 `/build-asan/`。
 
-**一个必须记的坑**：Release 首次构建报
-`LNK4302: 请将 "/DEBUG" 添加到链接命令行，以便更好地报告 ASAN 错误`。
-Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消——不是警告
-噪音，是「报告能不能看」的差别，必须当成错误处理。
+**一个必须记的坑**：Release 首次构建报 `LNK4302: 请将 "/DEBUG" 添加到链接命令行，以便更好地报告 ASAN 错误`。Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消——不是警告噪音，是「报告能不能看」的差别，必须当成错误处理。
 
 **执行命令与结果**：
 
@@ -5141,63 +2033,34 @@ Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消—�
 | 全套 | `ctest -C Debug` / `-C Release` | 各 **246/246** |
 | 门禁 | `check_docs` / `gen_test_docs --check` / `check_doc_cpu_names` / `check_insn_tables` / `doc_version --check` | 全绿 |
 
-**收口时踩到的环境坑**：两次全量 ctest 里 `unit_python` 都失败，日志里只有
-`[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,...}`，没有任何
-断言失败。原因是进本轮时 `tests/golden/` 积了 43 个 `_temp_*` 残留，测试自己
-清理时连删到第 50 个就被宿主闸死。手工清掉 37 个后单跑 `unit_python` 立刻
-通过（15.2s），再跑两套全量都是 246/246。**先看 `SAFE_DELETE` 那行，不要
-先怀疑自己的改动**——这条已在 `development-status.md` 的未完成事项表里补记。
+**收口时踩到的环境坑**：两次全量 ctest 里 `unit_python` 都失败，日志里只有 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,...}`，没有任何断言失败。原因是进本轮时 `tests/golden/` 积了 43 个 `_temp_*` 残留，测试自己清理时连删到第 50 个就被宿主闸死。手工清掉 37 个后单跑 `unit_python` 立刻通过（15.2s），再跑两套全量都是 246/246。**先看 `SAFE_DELETE` 那行，不要先怀疑自己的改动**——这条已在 `development-status.md` 的未完成事项表里补记。
 
-**未纳入（ADR-0055 D7，别当已完成）**：UBSan、libFuzzer 的覆盖率引导、
-结构化变异、压力基线（T-02）。对外只能说「已用 ASan + 变异 fuzz 覆盖崩溃与
-越界这一类」，不能说「内存安全已验证」。
+**未纳入（ADR-0055 D7，别当已完成）**：UBSan、libFuzzer 的覆盖率引导、结构化变异、压力基线（T-02）。对外只能说「已用 ASan + 变异 fuzz 覆盖崩溃与越界这一类」，不能说「内存安全已验证」。
 
 ### 2026-11-21 诊断分级与稳定错误码（TC-073 / ADR-0056）
 
-**为什么是这批**：台账无开放缺陷后，「诊断分级/错误码」是用户记在待决里的
-第一条，也是 TC-071 的直接延续——上一批只订正了一条措辞，就牵动了 golden 与
-文档的多处文本断言，根因是「诊断只有英文散文可匹配」。
+**为什么是这批**：台账无开放缺陷后，「诊断分级/错误码」是用户记在待决里的第一条，也是 TC-071 的直接延续——上一批只订正了一条措辞，就牵动了 golden 与文档的多处文本断言，根因是「诊断只有英文散文可匹配」。
 
 **现状测量先行**（`temp/rewrite_cli_diag.py` 的扫描与人工核对）：
 
-- `diag_error/warn/note` 共 **437** 个调用点，集中度极高：`lang_asm.c` 296、
-  `preproc.c` 94，其余 10 个文件合计 47。
-- `src/cli.c` 有 **43 处裸 `fprintf(stderr, "tatum: …")`**，完全绕过诊断
-  系统：无级别标记、无码；配置文件错误更被手工拼成
-  `tatum: <file>:<line>: error: msg`，把「文件里的问题」伪装成「工具自身的
-  问题」。**这是「分级」真正的缺口**，不是库内那 437 处。
-- 耦合度意外地低：63 处失败断言全是匹配消息正文子串，**没有一处**匹配
-  `error:` 前缀格式。格式因此可以动，但 6 条 `EXPECT_ERRORS` 数的是
-  `: error: ` 字面量，需要同步放宽。
+- `diag_error/warn/note` 共 **437** 个调用点，集中度极高：`lang_asm.c` 296、`preproc.c` 94，其余 10 个文件合计 47。
+- `src/cli.c` 有 **43 处裸 `fprintf(stderr, "tatum: …")`**，完全绕过诊断系统：无级别标记、无码；配置文件错误更被手工拼成 `tatum: <file>:<line>: error: msg`，把「文件里的问题」伪装成「工具自身的问题」。**这是「分级」真正的缺口**，不是库内那 437 处。
+- 耦合度意外地低：63 处失败断言全是匹配消息正文子串，**没有一处**匹配 `error:` 前缀格式。格式因此可以动，但 6 条 `EXPECT_ERRORS` 数的是 `: error: ` 字面量，需要同步放宽。
 
-**三个取舍由用户卡片拍定**：机制 + `CL`/`IO` 全量（不一次打满 437 处）；
-码放在级别后 `error[AS014]:`；CLI 一并收进诊断系统。
+**三个取舍由用户卡片拍定**：机制 + `CL`/`IO` 全量（不一次打满 437 处）；码放在级别后 `error[AS014]:`；CLI 一并收进诊断系统。
 
 **落法**（ADR-0056 D1–D8）：
 
-- 码空间 `<两字母阶段前缀><三位序号>`，11 个前缀按产生诊断的模块划分
-  （`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。前缀按模块而
-  非用户功能，因为排障时「哪个模块报的」更直接。
-- **码是可选契约**：`diag_*` 旧接口保留（无码、格式不变），新增 `diag_*_c`
-  系列带码。387 个未打码调用点零改动，因此可以按前缀分批推进而不破任何
-  Golden；门禁公布覆盖率，不允许把「机制已建」说成「已全覆盖」。
-- 分级上公共头：`TATUM_DIAG_NOTE/WARNING/ERROR` = `-1/0/1`，内部 `DIAG_*`
-  改为引用它，不再各写一份魔法数。
-- `TatumDiagSink` 加 `code` 参数（`NULL` = 未打码）。这是破坏性 API 变更，
-  理由是不接受「让库用户从 message 里正则抠码」——那等于把稳定性建立在
-  字符串格式上。项目 0.1.0 且无 `SOVERSION` 承诺，成本可接受。
+- 码空间 `<两字母阶段前缀><三位序号>`，11 个前缀按产生诊断的模块划分（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。前缀按模块而非用户功能，因为排障时「哪个模块报的」更直接。
+- **码是可选契约**：`diag_*` 旧接口保留（无码、格式不变），新增 `diag_*_c` 系列带码。387 个未打码调用点零改动，因此可以按前缀分批推进而不破任何 Golden；门禁公布覆盖率，不允许把「机制已建」说成「已全覆盖」。
+- 分级上公共头：`TATUM_DIAG_NOTE/WARNING/ERROR` = `-1/0/1`，内部 `DIAG_*` 改为引用它，不再各写一份魔法数。
+- `TatumDiagSink` 加 `code` 参数（`NULL` = 未打码）。这是破坏性 API 变更，理由是不接受「让库用户从 message 里正则抠码」——那等于把稳定性建立在字符串格式上。项目 0.1.0 且无 `SOVERSION` 承诺，成本可接受。
 - CLI 43 处全部改走 `diag_tool_error_c`（无文件上下文 → `tatum: error[CLxxx]:
   msg`）；配置错误改走 `diag_error_c_at` 并**去掉** `tatum: ` 前缀；退出码
   一字未动（`0/1/2`）。
-- 码表单一数据源 `src/diag_codes.def`（纯数据、C 不 include），
-  `tests/gen_diag_codes.py` 生成 `docs/diagnostics.md` 并做五条校验：格式、
-  同前缀连续无空洞、源码里的码都已登记、已登记的码都有调用点、同码一级。
+- 码表单一数据源 `src/diag_codes.def`（纯数据、C 不 include），`tests/gen_diag_codes.py` 生成 `docs/diagnostics.md` 并做五条校验：格式、同前缀连续无空洞、源码里的码都已登记、已登记的码都有调用点、同码一级。
 
-**码的粒度判断**（D8 的落地）：`CL` 用 15 个码覆盖 43 处，按「修复动作」
-分族而不是按选项拆——`invalid format` 与 `invalid max-depth` 的修复动作都是
-「给这个选项一个合法值」，但「枚举型 / 字符型 / 数值型 / 地址型」要分开，
-因为合法值集合的性质不同。`IO` 4 个码：OOM、写 stdout 失败、打开输出失败、
-写输出失败。
+**码的粒度判断**（D8 的落地）：`CL` 用 15 个码覆盖 43 处，按「修复动作」分族而不是按选项拆——`invalid format` 与 `invalid max-depth` 的修复动作都是「给这个选项一个合法值」，但「枚举型 / 字符型 / 数值型 / 地址型」要分开，因为合法值集合的性质不同。`IO` 4 个码：OOM、写 stdout 失败、打开输出失败、写输出失败。
 
 **执行命令与结果**：
 
@@ -5212,47 +2075,27 @@ Release 默认不产 PDB，ASan 因此拿不到符号。加 `/DEBUG` 即消—�
 
 **踩到的两个坑**：
 
-1. `run_fail.cmake` 的语句结束位置只到匹配的 `)`，不含分号。第一版批量替换
-   用 `rstrip(')')` 削尾，把 `format_name(format)` 自己的右括号也削掉了，dry-run
-   一眼看出 43 处里有 2 处参数少括号。**批量改写必须先 dry-run 逐条打印**。
-2. `tests/unit/nasm_macros/test_nasm_macros.c` 也有一个 sink 实现，第一次
-   全量构建漏改，`/W4` 报 C4113 参数列表不一致。sink 定义点共 10 个（9 个单测
+1. `run_fail.cmake` 的语句结束位置只到匹配的 `)`，不含分号。第一版批量替换用 `rstrip(')')` 削尾，把 `format_name(format)` 自己的右括号也削掉了，dry-run 一眼看出 43 处里有 2 处参数少括号。**批量改写必须先 dry-run 逐条打印**。
+2. `tests/unit/nasm_macros/test_nasm_macros.c` 也有一个 sink 实现，第一次全量构建漏改，`/W4` 报 C4113 参数列表不一致。sink 定义点共 10 个（9 个单测
    + `src/dbg.c`），不能只按 `tests/unit/*.c` 通配。
 
-**未做的部分**（ADR-0056 D7、§6）：9 个前缀的 387 处调用点；按码抑制
-（`--no-warn-AS014` 一类，需另立 ADR 定作用域）；`too many errors` 那条终止
-说明刻意不带码（它描述诊断机制本身，不属于任何模块）。
+**未做的部分**（ADR-0056 D7、§6）：9 个前缀的 387 处调用点；按码抑制（`--no-warn-AS014` 一类，需另立 ADR 定作用域）；`too many errors` 那条终止说明刻意不带码（它描述诊断机制本身，不属于任何模块）。
 
 ### 2026-11-21 诊断码推进第二批：`LX`/`PA`/`EX`（TC-074）
 
-**为什么是这批**：ADR-0056 D7 明确「其余模块按批推进」，用户在卡片里选了
-继续。这批的性质最接近机械劳动，但有一个**必须先查的约束**。
+**为什么是这批**：ADR-0056 D7 明确「其余模块按批推进」，用户在卡片里选了继续。这批的性质最接近机械劳动，但有一个**必须先查的约束**。
 
-**关键约束（查了才敢动手）**：`tests/lexer_diff/diff_lexer_dfa.py` 是仓库里
-唯一**逐字节比对诊断文本**的用例，它的正则写死
+**关键约束（查了才敢动手）**：`tests/lexer_diff/diff_lexer_dfa.py` 是仓库里唯一**逐字节比对诊断文本**的用例，它的正则写死
 
 ```python
 C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
 ```
 
-要求 `error: ` 后直接跟消息。给 `lang_lexer.c` 打码后 C 侧输出
-`error[LX003]: invalid numeric literal`，这个正则**匹配失败**，用例会以
-「C diagnostic not in file:line:col: error: format」报红——不是差一两个字节，
-是整条诊断被判格式不符。改法：正则加 `(?:\[[A-Z]{2}\d{3}\])?` 并把码整段吃掉，
-两边比对的仍只是「位置 + 消息正文」，JS 演示器不带码也不受影响。
+要求 `error: ` 后直接跟消息。给 `lang_lexer.c` 打码后 C 侧输出 `error[LX003]: invalid numeric literal`，这个正则**匹配失败**，用例会以「C diagnostic not in file:line:col: error: format」报红——不是差一两个字节，是整条诊断被判格式不符。改法：正则加 `(?:\[[A-Z]{2}\d{3}\])?` 并把码整段吃掉，两边比对的仍只是「位置 + 消息正文」，JS 演示器不带码也不受影响。
 
-**范围边界（写进卡里才没跑偏）**：三个模块各有一个「格式化辅助出口」——
-`lang_parser.c` 的 `fail()`、`lang_exec.c` 的 `exec_fail()`、`expr.c` 的
-`perr()`。它们自己只做 `vsnprintf` + `diag_error_at(..., "%s", buf)`，共承载
-**93 个调用点**。给它们打码要改函数签名并动全部调用者，属结构性改动；
-本批只做**直接调用点**（28 处），这三个出口保持无码（D2 允许），
-留给下一批。
+**范围边界（写进卡里才没跑偏）**：三个模块各有一个「格式化辅助出口」——`lang_parser.c` 的 `fail()`、`lang_exec.c` 的 `exec_fail()`、`expr.c` 的 `perr()`。它们自己只做 `vsnprintf` + `diag_error_at(..., "%s", buf)`，共承载 **93 个调用点**。给它们打码要改函数签名并动全部调用者，属结构性改动；本批只做**直接调用点**（28 处），这三个出口保持无码（D2 允许），留给下一批。
 
-**码族划分**（D8：同语义跨文件共用）：`LX001` 未结束字符串与 `LX002` 未结束
-块注释被 `lexer.c`（preproc）与 `lang_lexer.c`（lang）**共用**——同一含义、
-同一修复动作，不该按前端拆成两个码。`EX011` 移位计数越界同样被 `expr.c`
-与 `lang_eval.c` 共用。反之「意外记号」与「尾部多余记号」必须拆
-（`EX008`/`EX009`）：前者是位置不对，后者是多写了东西。
+**码族划分**（D8：同语义跨文件共用）：`LX001` 未结束字符串与 `LX002` 未结束块注释被 `lexer.c`（preproc）与 `lang_lexer.c`（lang）**共用**——同一含义、同一修复动作，不该按前端拆成两个码。`EX011` 移位计数越界同样被 `expr.c` 与 `lang_eval.c` 共用。反之「意外记号」与「尾部多余记号」必须拆（`EX008`/`EX009`）：前者是位置不对，后者是多写了东西。
 
 **执行命令与结果**：
 
@@ -5263,56 +2106,23 @@ C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
 | 相关单测 | `test_lang_lexer` / `test_lang_parser` / `test_lang_exec` / `test_expand` | 全 Passed |
 | 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
 
-**验证时发现的一处文档偏差点**：`%if 1/0` 报的是 `error: division by zero`
-（**无码**），因为 preproc 的除零走 `expr.c` 的 `perr()` 出口，而 `EX012` 只在
-`lang_eval.c`（lang 前端求值器）里。已在 `.def` 的描述里注明适用范围，
-避免码表看起来覆盖了两侧。
+**验证时发现的一处文档偏差点**：`%if 1/0` 报的是 `error: division by zero`（**无码**），因为 preproc 的除零走 `expr.c` 的 `perr()` 出口，而 `EX012` 只在 `lang_eval.c`（lang 前端求值器）里。已在 `.def` 的描述里注明适用范围，避免码表看起来覆盖了两侧。
 
 **未做**：三个辅助出口的 93 个调用点；`SY`/`OB`/`PP`/`AS`/`DS`/`DB` 六个前缀。
 
 ### 2026-11-21 诊断码推进第三批：三个格式化辅助出口（TC-075）
 
-**为什么是这批**：TC-074 卡里写明的「留给下一批」就是这三处。它们的结构特殊：
-诊断调用不散在各处，而是集中在 `fail()`（`lang_parser.c`）、`exec_fail()`
-（`lang_exec.c`）、`perr()`（`expr.c`）三个 `vsnprintf` 出口上，每个出口只写
-一次 `diag_error_at(file, line, col, "%s", buf)`，90 个调用点共享它们。
-所以「逐点改 `diag_*_c`」这条路根本不存在——必须改出口本身。
+**为什么是这批**：TC-074 卡里写明的「留给下一批」就是这三处。它们的结构特殊：诊断调用不散在各处，而是集中在 `fail()`（`lang_parser.c`）、`exec_fail()`（`lang_exec.c`）、`perr()`（`expr.c`）三个 `vsnprintf` 出口上，每个出口只写一次 `diag_error_at(file, line, col, "%s", buf)`，90 个调用点共享它们。所以「逐点改 `diag_*_c`」这条路根本不存在——必须改出口本身。
 
-**做法**：给三个出口各加一个 `const char *code` 参数（摆在格式串之前），
-内部转发到 `diag_error_c(_at)`；调用点写成
-`fail(p, cur(p), "PA004", "expected '%s'", text)`。**不保留 `code == NULL`
-的无码分支**：这 90 个点本批全部给码，留一条永不执行的分支只会给以后的漏检
-铺路（D2 的「可选」由「哪些文件打了码」体现，不由单个调用点体现）。
+**做法**：给三个出口各加一个 `const char *code` 参数（摆在格式串之前），内部转发到 `diag_error_c(_at)`；调用点写成 `fail(p, cur(p), "PA004", "expected '%s'", text)`。**不保留 `code == NULL` 的无码分支**：这 90 个点本批全部给码，留一条永不执行的分支只会给以后的漏检铺路（D2 的「可选」由「哪些文件打了码」体现，不由单个调用点体现）。
 
-**红阶段拿到的是机械证据，不是自觉**：先只改三个签名、不给任何调用点传码，
-编一次 `tatum` 目标，MSVC 用 **C2198（用于调用的参数太少）** 把每个调用点
-逐条点名——31 + 52 + 7 = 90 条，与脚本数出来的一致，才开始填码。
+**红阶段拿到的是机械证据，不是自觉**：先只改三个签名、不给任何调用点传码，编一次 `tatum` 目标，MSVC 用 **C2198（用于调用的参数太少）** 把每个调用点逐条点名——31 + 52 + 7 = 90 条，与脚本数出来的一致，才开始填码。
 
-**填码按文案查表，不按行号**：改签名后行号已经漂移，一次性脚本
-`temp/add_codes_helper_exits.py` 用「归一化 C 字符串字面量 → 码」的映射，
-先 dry-run 打印 `文件:行 <- 码` 逐条核对，再 apply。文案在同语义下是唯一的，
-重复文案（`expected identifier` 5 处、`undefined identifier` 2 处、
-`loop iteration count` 4 处……）本来就该共用一个码，用文案做键正好把这类
-重复自动合并。
+**填码按文案查表，不按行号**：改签名后行号已经漂移，一次性脚本 `temp/add_codes_helper_exits.py` 用「归一化 C 字符串字面量 → 码」的映射，先 dry-run 打印 `文件:行 <- 码` 逐条核对，再 apply。文案在同语义下是唯一的，重复文案（`expected identifier` 5 处、`undefined identifier` 2 处、`loop iteration count` 4 处……）本来就该共用一个码，用文案做键正好把这类重复自动合并。
 
-**覆盖率口径必须一起改（本批最容易漏的一处）**：`gen_diag_codes.py` 的分子
-分母都靠 `diag_*(` 正则计数，而这 90 个点调的是辅助出口、**从不在分母里**
-（496 只含三个出口内部那 3 处）。不改口径，这批打完覆盖率只从 77 涨到 80，
-等于白干。改法是让扫描器识别「形参含 `const char *code` 且函数体里出现
-`diag_*_c` 的静态函数」，把它们的调用点计入分子分母——用结构特征而不是写死
-`fail`/`exec_fail`/`perr` 三个名字，下次新增出口不必再改脚本。分母
-496 → **586**（+90），分子 77 → **170**（+90 调用点 +3 出口内部），
-覆盖率 **29.0%**。
+**覆盖率口径必须一起改（本批最容易漏的一处）**：`gen_diag_codes.py` 的分子分母都靠 `diag_*(` 正则计数，而这 90 个点调的是辅助出口、**从不在分母里**（496 只含三个出口内部那 3 处）。不改口径，这批打完覆盖率只从 77 涨到 80，等于白干。改法是让扫描器识别「形参含 `const char *code` 且函数体里出现 `diag_*_c` 的静态函数」，把它们的调用点计入分子分母——用结构特征而不是写死 `fail`/`exec_fail`/`perr` 三个名字，下次新增出口不必再改脚本。分母 496 → **586**（+90），分子 77 → **170**（+90 调用点 +3 出口内部），覆盖率 **29.0%**。
 
-**码族划分**（D8：按修复动作分族）。刻意**合并**三组：`#expr` 的
-`at least`/`a..b` 两种实参个数文案共用 `EX029`（修复动作都是「数清实参」）；
-`loop iteration count` 与 `repeat count exceeds` 共用 `EX042`（都是
-`--max-rep`）；`unsupported expression`/`unsupported statement`/
-`unsupported parameter class` 共用 `EX022`（三者都是「内部构造没实现」，
-用户侧无可修正动作）。刻意**拆开**两组：`PA005`/`PA006`（语句后 vs 表达式后
-多余记号）、`PA007`/`PA008`（`)` vs `]`）——修复动作不同（补的东西不同）。
-`EX012`/`EX013` 的描述顺带改掉「preproc 侧尚未打码」的注记：`perr` 收口后
-两侧都带码，码的含义没变。
+**码族划分**（D8：按修复动作分族）。刻意**合并**三组：`#expr` 的 `at least`/`a..b` 两种实参个数文案共用 `EX029`（修复动作都是「数清实参」）；`loop iteration count` 与 `repeat count exceeds` 共用 `EX042`（都是 `--max-rep`）；`unsupported expression`/`unsupported statement`/ `unsupported parameter class` 共用 `EX022`（三者都是「内部构造没实现」，用户侧无可修正动作）。刻意**拆开**两组：`PA005`/`PA006`（语句后 vs 表达式后多余记号）、`PA007`/`PA008`（`)` vs `]`）——修复动作不同（补的东西不同）。`EX012`/`EX013` 的描述顺带改掉「preproc 侧尚未打码」的注记：`perr` 收口后两侧都带码，码的含义没变。
 
 **执行命令与结果**：
 
@@ -5325,29 +2135,16 @@ C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
 **未做**：`SY`/`OB`（7 处）→ `PP`（94）→ `AS`（296，最大头）→ `DS`/`DB`。
 ### 2026-11-21 诊断码推进第四批：`SY`/`OB` 清零（TC-076）
 
-**为什么选这两个**：TC-075 收口后用户在卡片里选「SY + OB 小批」。这两组加
-起来只有 7 处，却能让「未打码前缀」从 6 个降到 4 个，属于性价比最高的一批。
+**为什么选这两个**：TC-075 收口后用户在卡片里选「SY + OB 小批」。这两组加起来只有 7 处，却能让「未打码前缀」从 6 个降到 4 个，属于性价比最高的一批。
 
 **两处值得记的判断**：
 
-1. **`SY001`/`SY002` 不能并码**。`lang_symtab_define` 在重复定义时连发两条
-   诊断：error 级的 `duplicate symbol` 与 note 级的 `previous definition …
+1. **`SY001`/`SY002` 不能并码**。`lang_symtab_define` 在重复定义时连发两条诊断：error 级的 `duplicate symbol` 与 note 级的 `previous definition …
    was here`。它们讲的是同一件事的两面，但**级别不同**；ADR-0056 D6 的
    「一个码一个级别」是门禁的硬校验，合并会让级别校验失效。
-2. **`OB001` 三处必须复用一个码**。ELF32、COFF、Mach-O 三个 writer 各写一句
-   `… has no relocation for internal type %u`，文案不同、含义与修复动作完全
-   相同（要么换输出格式、要么别用这个重定位）。这是 D8「码绑定语义、不绑定
-   调用点」的正例；反过来 `OB002`（偏移越界）与 `OB003`（节名超长）是两件
-   不同的事，各自成码。
+2. **`OB001` 三处必须复用一个码**。ELF32、COFF、Mach-O 三个 writer 各写一句`… has no relocation for internal type %u`，文案不同、含义与修复动作完全相同（要么换输出格式、要么别用这个重定位）。这是 D8「码绑定语义、不绑定调用点」的正例；反过来 `OB002`（偏移越界）与 `OB003`（节名超长）是两件不同的事，各自成码。
 
-**顺带收掉驱动里的 3 处**（本不在 `SY`/`OB` 范围内，但只剩 3 处，留着就是
-孤儿）：`lang_run.c` 的读取输入失败归 `IO005`；`--list` 与
-`--emit-asm`/`--dump-tokens` 互斥**复用 `CL006`**（与 CLI 解析期那处同义）；
-`--dependencies` 之于 lang 前端同样**复用 `CL007`**——本来想给它新立
-`CL016`（「选项合法但前端不支持」），写完才发现 CLI 侧对同一句话早就用了
-`CL007`，两句文案一字不差、含义相同，按 D8 必须同码；于是删掉新码、把
-`CL007` 的描述扩成「前置未满足或该前端不支持」。这正是能查出「为了凑覆盖率
-造码」的那类自检。
+**顺带收掉驱动里的 3 处**（本不在 `SY`/`OB` 范围内，但只剩 3 处，留着就是孤儿）：`lang_run.c` 的读取输入失败归 `IO005`；`--list` 与 `--emit-asm`/`--dump-tokens` 互斥**复用 `CL006`**（与 CLI 解析期那处同义）；`--dependencies` 之于 lang 前端同样**复用 `CL007`**——本来想给它新立 `CL016`（「选项合法但前端不支持」），写完才发现 CLI 侧对同一句话早就用了 `CL007`，两句文案一字不差、含义相同，按 D8 必须同码；于是删掉新码、把 `CL007` 的描述扩成「前置未满足或该前端不支持」。这正是能查出「为了凑覆盖率造码」的那类自检。
 
 **执行命令与结果**：
 
@@ -5361,67 +2158,26 @@ C_ERR_RE = re.compile(r":(\d+):(\d+): error: (.*)$", re.M)
 
 ### 2026-11-21 诊断码推进第五批：`PP` 清零（TC-077）
 
-**开工前先做了一次「出口普查」，结论是没有出口**。TC-075 靠「三个集中式
-`vsnprintf` 出口 + 加 `code` 参数」一次收掉 90 处，那是这个项目里最省力的
-一档。所以这批先查 `preproc.c` 有没有同样的结构：`grep va_list/vsnprintf`
-零命中，109 处全是直接调用（含 `handle_user_diag` 里那个 `%s` 透传，它只
-是把脚本写的消息原样报出去，不构成可复用的出口）。结论记在这里，免得下次
-再查一遍：**预处理器只能逐点填码**。
+**开工前先做了一次「出口普查」，结论是没有出口**。TC-075 靠「三个集中式 `vsnprintf` 出口 + 加 `code` 参数」一次收掉 90 处，那是这个项目里最省力的一档。所以这批先查 `preproc.c` 有没有同样的结构：`grep va_list/vsnprintf` 零命中，109 处全是直接调用（含 `handle_user_diag` 里那个 `%s` 透传，它只是把脚本写的消息原样报出去，不构成可复用的出口）。结论记在这里，免得下次再查一遍：**预处理器只能逐点填码**。
 
-**分族判据先立，再逐条赋码**。109 处压在 91 种文案上，靠「一条文案一个码」
-会溢出到 91 个码，靠「一族一个码」又会把修复动作不同的东西混在一起。所以
-先写死三条同时成立才算同码：同一语法构造、同一修复动作、同一级别。据此：
+**分族判据先立，再逐条赋码**。109 处压在 91 种文案上，靠「一条文案一个码」会溢出到 91 个码，靠「一族一个码」又会把修复动作不同的东西混在一起。所以先写死三条同时成立才算同码：同一语法构造、同一修复动作、同一级别。据此：
 
-- **合并** `%elif`/`%else`/`%endif` 找不到 `%if` → `PP001`（同一个构造：
-  条件块；修复动作都是补 `%if` 或删掉这条）。
-- **合并** `%elif` 在 `%else` 之后与 `%else` 重复 → `PP002`（同一构造里的
-  顺序错误）。
-- **拆开** `%endmacro` 孤立（`PP022`）与 `%endrep` 孤立（`PP069`）：它们是
-  不同块的结束指令，属不同构造。反过来看 `PP001` 之所以能合，正因为条件块
-  只有一个构造。
-- **拆开** 形参表未终止（`PP016`）/ 宏调用实参表未终止（`PP034`）/ `%str`
-  实参表未终止（`PP035`）：修复动作都是补右括号，但三个不同构造。
+- **合并** `%elif`/`%else`/`%endif` 找不到 `%if` → `PP001`（同一个构造：条件块；修复动作都是补 `%if` 或删掉这条）。
+- **合并** `%elif` 在 `%else` 之后与 `%else` 重复 → `PP002`（同一构造里的顺序错误）。
+- **拆开** `%endmacro` 孤立（`PP022`）与 `%endrep` 孤立（`PP069`）：它们是不同块的结束指令，属不同构造。反过来看 `PP001` 之所以能合，正因为条件块只有一个构造。
+- **拆开** 形参表未终止（`PP016`）/ 宏调用实参表未终止（`PP034`）/ `%str` 实参表未终止（`PP035`）：修复动作都是补右括号，但三个不同构造。
 
-**填码靠「(级别, 归一化文案) → 码」查表，不按行号**。109 处里有 18 组重复
-文案（`cannot write output file '%s'` 6 处、`macro expansion depth exceeds`
-3 处、`parameter %%%ld out of range` 2 处……），同级别下重复文案必然同义，
-用文案做键正好把它们自动合并。唯一的坑是 `%s`：`handle_user_diag` 的 error
-与 warning 两个出口文案完全相同、级别不同，所以键里必须带级别——差一点就
-把 `%error` 和 `%warning` 打成同一个码，而 D6 的「一码一级别」会立刻判红。
+**填码靠「(级别, 归一化文案) → 码」查表，不按行号**。109 处里有 18 组重复文案（`cannot write output file '%s'` 6 处、`macro expansion depth exceeds` 3 处、`parameter %%%ld out of range` 2 处……），同级别下重复文案必然同义，用文案做键正好把它们自动合并。唯一的坑是 `%s`：`handle_user_diag` 的 error 与 warning 两个出口文案完全相同、级别不同，所以键里必须带级别——差一点就把 `%error` 和 `%warning` 打成同一个码，而 D6 的「一码一级别」会立刻判红。
 
-**定位器踩了一个坑，值得记**。第一版 `strip_comments` 是手写状态机，
-在 `"expected ',' or ')' in parameter list"` 这一行上跑偏了：它把 `')'` 里的
-单引号当成字符常量开始，一路吞到下一个单引号，那一处调用点的文案因此被
-读成空串。改法是放弃「一个状态机读完」，改成**先按正则把完整字面量整体
-占位（等长、保留换行），再扫注释**——两个字面量都不跨行，正则能精确界定，
-比手写状态机可靠。改完之后 109 处一处不差。
+**定位器踩了一个坑，值得记**。第一版 `strip_comments` 是手写状态机，在 `"expected ',' or ')' in parameter list"` 这一行上跑偏了：它把 `')'` 里的单引号当成字符常量开始，一路吞到下一个单引号，那一处调用点的文案因此被读成空串。改法是放弃「一个状态机读完」，改成**先按正则把完整字面量整体占位（等长、保留换行），再扫注释**——两个字面量都不跨行，正则能精确界定，比手写状态机可靠。改完之后 109 处一处不差。
 
-**用户主动诊断也给码**（`PP071`/`PP072`）。`%error`/`%warning` 的消息是脚本
-自己写的，一度想「这不是 tatum 的诊断，不该有码」。但码表的作用是给「这条
-诊断是什么」一个稳定标识（D1），CI 与编辑器按码过滤时，必须能区分「脚本
-主动报的」与「tatum 发现的问题」；否则 `%error` 触发的失败在按码统计里会
-消失。代价是输出从 `error: <msg>` 变成 `error[PP071]: <msg>`，D2 允许。
+**用户主动诊断也给码**（`PP071`/`PP072`）。`%error`/`%warning` 的消息是脚本自己写的，一度想「这不是 tatum 的诊断，不该有码」。但码表的作用是给「这条诊断是什么」一个稳定标识（D1），CI 与编辑器按码过滤时，必须能区分「脚本主动报的」与「tatum 发现的问题」；否则 `%error` 触发的失败在按码统计里会消失。代价是输出从 `error: <msg>` 变成 `error[PP071]: <msg>`，D2 允许。
 
-**唯一被改了语义的既有断言**：`tests/unit_tests.py` 的 `test_fail_location`
-原本断言 `fail_unknown_directive.tasm:1:1: error: unknown directive`，打码后
-必然不匹配（红阶段就是它报的）。改成 `error\[PP070\]`——位置、码、消息三者
-钉在同一行，任一处回退都会红，比原来只钉「位置 + 消息」更严。同一断言在
-`tests/golden/CMakeLists.txt` 里还有一份（CTest 侧），一并改。
+**唯一被改了语义的既有断言**：`tests/unit_tests.py` 的 `test_fail_location` 原本断言 `fail_unknown_directive.tasm:1:1: error: unknown directive`，打码后必然不匹配（红阶段就是它报的）。改成 `error\[PP070\]`——位置、码、消息三者钉在同一行，任一处回退都会红，比原来只钉「位置 + 消息」更严。同一断言在 `tests/golden/CMakeLists.txt` 里还有一份（CTest 侧），一并改。
 
-**顺带挖出测试驱动的一个隐式上限**。改完跑 ctest，`golden_fail_rmacro_depth`
-红了，报「正则 `depth exceeds` 未找到」，但 `Output` 段是空的——手动跑同一个
-可执行文件，那条诊断明明在 stderr 里。对照实验（同一 case 跑旧 Release 与新
-Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一行用
-`execute_process(COMMAND cmake -E echo "${stderr}")` 把整段 stderr **当成一个
-命令行参数**转发，而这个用例的 257 行回溯链有 25 KB，每行加 `[PP073]` 七字节
-之后越过 Windows 命令行长度上限，`execute_process` 静默失败、输出为空。
-改成 `message("${stderr}")` 后 258 行完整可见。这条坑的教训是**失败信息本身
-不可信**时要先怀疑转发层：`Output` 为空 ≠ 程序没输出。
+**顺带挖出测试驱动的一个隐式上限**。改完跑 ctest，`golden_fail_rmacro_depth` 红了，报「正则 `depth exceeds` 未找到」，但 `Output` 段是空的——手动跑同一个可执行文件，那条诊断明明在 stderr 里。对照实验（同一 case 跑旧 Release 与新 Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一行用 `execute_process(COMMAND cmake -E echo "${stderr}")` 把整段 stderr **当成一个命令行参数**转发，而这个用例的 257 行回溯链有 25 KB，每行加 `[PP073]` 七字节之后越过 Windows 命令行长度上限，`execute_process` 静默失败、输出为空。改成 `message("${stderr}")` 后 258 行完整可见。这条坑的教训是**失败信息本身不可信**时要先怀疑转发层：`Output` 为空 ≠ 程序没输出。
 
-**顺带收掉同文件驱动层的 15 处**：`IO002`/`IO003`/`IO004`/`CL002`/`CL007`/
-`CL010` 六条复用（文案与既有码一一对上），新增 `IO006`（打不开输入文件，
-`IO005` 是「已打开但读取出错」语义不同）与 `IO007`（建不了临时文件，修复
-动作是查临时目录而不是查输出目录）。
+**顺带收掉同文件驱动层的 15 处**：`IO002`/`IO003`/`IO004`/`CL002`/`CL007`/ `CL010` 六条复用（文案与既有码一一对上），新增 `IO006`（打不开输入文件，`IO005` 是「已打开但读取出错」语义不同）与 `IO007`（建不了临时文件，修复动作是查临时目录而不是查输出目录）。
 
 **执行命令与结果**：
 
@@ -5436,17 +2192,9 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 
 ### 2026-11-21 诊断码推进第六批：`AS` 解析侧 192 处（TC-078）
 
-**为什么先切一半**：`AS` 是最后一个未打码前缀，却压在 `lang_asm.c` 的 297 处
-上——单个文件、单批做完的话，中途任何编译错误都会让整批停在半成品。按函数
-族一刀两断：解析 / 语句与指示字 / 求值 / 匹配报错侧 192 处归本批，编码发射侧
-105 处（`emit_*`、`enc_*`、`encode_insn`、`build_rex`、`resolve_rip_fixes`、
-`validate_prefix`、`lang_asm_assemble`）归 TC-079。**同一个函数不跨卡**，
-这样两张卡的 diff 不会互相踩。
+**为什么先切一半**：`AS` 是最后一个未打码前缀，却压在 `lang_asm.c` 的 297 处上——单个文件、单批做完的话，中途任何编译错误都会让整批停在半成品。按函数族一刀两断：解析 / 语句与指示字 / 求值 / 匹配报错侧 192 处归本批，编码发射侧 105 处（`emit_*`、`enc_*`、`encode_insn`、`build_rex`、`resolve_rip_fixes`、`validate_prefix`、`lang_asm_assemble`）归 TC-079。**同一个函数不跨卡**，这样两张卡的 diff 不会互相踩。
 
-**粒度：默认 1:1，只合并五处**。192 处压在 170 种文案上——比 `PP`（109 处 /
-91 种）更「一文案一场景」，因为它们散在 30 多个函数里，同一句话很少跨函数
-重复。按 D8「宁可先拆细」默认一条文案一个码；只有**同一含义、同一修复动作、
-仅分支不同**的五处合并：
+**粒度：默认 1:1，只合并五处**。192 处压在 170 种文案上——比 `PP`（109 处 / 91 种）更「一文案一场景」，因为它们散在 30 多个函数里，同一句话很少跨函数重复。按 D8「宁可先拆细」默认一条文案一个码；只有**同一含义、同一修复动作、仅分支不同**的五处合并：
 
 | 合并 | 依据 |
 | --- | --- |
@@ -5454,30 +2202,15 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 | 两组寄存器类报错的 ` or a memory operand` 尾缀 | 同一分支的两种措辞，尾缀由 `reg_only` 决定 |
 | `unknown section attribute` 带名/不带名 | 同一条检查的两种写法 |
 
-反过来，`report_operand_class` 的 **25 个 case 分支一个都没合**：它们正是 D8
-点名的「文案相似但修复动作不同」——「必须是内存操作数」与「必须是掩码寄存器」
-用户要改的东西不同，合并等于把码表做成垃圾桶。最终 `AS001`–`AS165`，按源码
-首次出现顺序连续编号，码序与文件结构一致。
+反过来，`report_operand_class` 的 **25 个 case 分支一个都没合**：它们正是 D8 点名的「文案相似但修复动作不同」——「必须是内存操作数」与「必须是掩码寄存器」用户要改的东西不同，合并等于把码表做成垃圾桶。最终 `AS001`–`AS165`，按源码首次出现顺序连续编号，码序与文件结构一致。
 
 **三处工具链的坑，都是自己造的**：
 
-1. **接口名是 `diag_error_c_at`，不是 `diag_error_at_c`**。第一版按
-   「`diag_error_at` + `_c`」直觉拼成 `diag_error_at_c`，把 192 处全写成不
-   存在的函数。暴露它的不是编译器，而是 `gen_diag_codes.py` 的分母——从 586
-   掉到 394，因为它的正则 `diag_(error|warn|note)_c(?:_at)?` 只认 `_c_at`，
-   改写后这 192 处**既不在分子也不在分母**。看到「覆盖率 289/394」比上一批
-   的 586 少了 192，才回头查名字。
-2. **折行脚本用 span 长度判断超宽，漏掉了行尾的 `;`**。`out[start:j+1]` 到
-   右括号为止，`76 + 8 = 84` 看着没超，实际是 85。改成用**物理行**长度
-   （从行首到下一个换行）判断后，剩下两条才被折开。
-3. **折行时补了 `);`，而原 span 之后的 `;` 还在**，产出 `);;` 14 处。编译能
-   过（空语句），但代码是脏的；按 `);;` 一次全局替换修掉。这类「自己造的
-   重复标点」只有肉眼复核 diff 才会发现，测试不管。
+1. **接口名是 `diag_error_c_at`，不是 `diag_error_at_c`**。第一版按「`diag_error_at` + `_c`」直觉拼成 `diag_error_at_c`，把 192 处全写成不存在的函数。暴露它的不是编译器，而是 `gen_diag_codes.py` 的分母——从 586 掉到 394，因为它的正则 `diag_(error|warn|note)_c(?:_at)?` 只认 `_c_at`，改写后这 192 处**既不在分子也不在分母**。看到「覆盖率 289/394」比上一批的 586 少了 192，才回头查名字。
+2. **折行脚本用 span 长度判断超宽，漏掉了行尾的 `;`**。`out[start:j+1]` 到右括号为止，`76 + 8 = 84` 看着没超，实际是 85。改成用**物理行**长度（从行首到下一个换行）判断后，剩下两条才被折开。
+3. **折行时补了 `);`，而原 span 之后的 `;` 还在**，产出 `);;` 14 处。编译能过（空语句），但代码是脏的；按 `);;` 一次全局替换修掉。这类「自己造的重复标点」只有肉眼复核 diff 才会发现，测试不管。
 
-**格式收尾**：插入 `diag_error_c_at("ASnnn", ` 让每个调用点长 11 列，185 处
-跨行调用的续行缩进要跟着右移 2 列（脚本按左括号列对齐）；12 处超宽按
-「首行只留到 `col`, 之后每行一个参数」折开。文件从基线 1 行 >84 列变成 1 行
-（就是原来那条 `render_listing_symbols`，与本次无关）。
+**格式收尾**：插入 `diag_error_c_at("ASnnn", ` 让每个调用点长 11 列，185 处跨行调用的续行缩进要跟着右移 2 列（脚本按左括号列对齐）；12 处超宽按「首行只留到 `col`, 之后每行一个参数」折开。文件从基线 1 行 >84 列变成 1 行（就是原来那条 `render_listing_symbols`，与本次无关）。
 
 **执行命令与结果**：
 
@@ -5492,32 +2225,15 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 
 ### 2026-11-21 诊断码推进第七批：`AS` 清零，覆盖率 100%（TC-079）
 
-**三处复用先定，再谈新码**。105 处压在 76 种文案上，其中三种与 TC-078 打过的
-文案**一字不差**：`instruction requires an 8-bit immediate operand`（`AS096`）、
-`operand size mismatch in '%s'`（`AS120`）、`value % out of range for %s`
-（`AS023`）。按 D8「码绑定语义」，同一句话在不同模块也必须同码——这也是
-100% 覆盖率的真实含义：不是「每个调用点一个码」，而是「每个语义一个码」。
+**三处复用先定，再谈新码**。105 处压在 76 种文案上，其中三种与 TC-078 打过的文案**一字不差**：`instruction requires an 8-bit immediate operand`（`AS096`）、`operand size mismatch in '%s'`（`AS120`）、`value % out of range for %s`（`AS023`）。按 D8「码绑定语义」，同一句话在不同模块也必须同码——这也是 100% 覆盖率的真实含义：不是「每个调用点一个码」，而是「每个语义一个码」。
 
-**一处「一次调用两种文案」没拆**。`enc_desc_rm` 的
-`allow_wide ? "'%s' requires a 16-, 32- or 64-bit register" : "'%s' requires a
+**一处「一次调用两种文案」没拆**。`enc_desc_rm` 的 `allow_wide ? "'%s' requires a 16-, 32- or 64-bit register" : "'%s' requires a
 16-bit register"`：两条文案共用一个 `diag_error` 调用。拆成两个码要把它改成
-两个分支（或先求值再选格式串），属于代码重构而不是打码，本批按一个码覆盖两种
-文案，描述写成「该形式的寄存器位宽不符（16 位，或 allow_wide 时 16/32/64 位）」。
-**记在这里是为了以后拆分时知道这是刻意合并，不是漏看。**
+两个分支（或先求值再选格式串），属于代码重构而不是打码，本批按一个码覆盖两种文案，描述写成「该形式的寄存器位宽不符（16 位，或 allow_wide 时 16/32/64 位）」。**记在这里是为了以后拆分时知道这是刻意合并，不是漏看。**
 
-**`diag_error`（无位置）只有一处**：`lang_asm_assemble` 的
-`branch relaxation did not converge` 走 `diag_error_c(code, NULL, 0, msg)`，
-沿用「无文件/行号」的既有形态。
+**`diag_error`（无位置）只有一处**：`lang_asm_assemble` 的 `branch relaxation did not converge` 走 `diag_error_c(code, NULL, 0, msg)`，沿用「无文件/行号」的既有形态。
 
-**顺带修掉一个自己造的格式 bug，它比打码本身更值得记**。折行脚本
-`temp/tc078_wrap.py` 里 `head = f"{indent}{name}(…)"`，而替换时
-`out[:start]` **已经含缩进**——于是每处被折行的调用都多缩进一倍，而且
-`align` 脚本随后把续行也对齐到了「加倍的左括号列」，看起来「自洽」，
-一眼扫不出问题。TC-078 提交时因此带进了 12 处双倍缩进；本批在
-`emit_insn_form` 里又造出 9 处（最深的到 40 列），直到行宽检查报出
-「97 列」才回头查。判据是「缩进 = 后续语句缩进的一半」：按 `ind == 2 * ni`
-筛出 19 处、再补 2 处（后续语句是 `}` 或 `ok = false;` 的形态），一次左移
-归位。脚本已修（`head` 不带缩进），注释写明「TC-078/079 各踩一次」。
+**顺带修掉一个自己造的格式 bug，它比打码本身更值得记**。折行脚本 `temp/tc078_wrap.py` 里 `head = f"{indent}{name}(…)"`，而替换时 `out[:start]` **已经含缩进**——于是每处被折行的调用都多缩进一倍，而且 `align` 脚本随后把续行也对齐到了「加倍的左括号列」，看起来「自洽」，一眼扫不出问题。TC-078 提交时因此带进了 12 处双倍缩进；本批在 `emit_insn_form` 里又造出 9 处（最深的到 40 列），直到行宽检查报出「97 列」才回头查。判据是「缩进 = 后续语句缩进的一半」：按 `ind == 2 * ni` 筛出 19 处、再补 2 处（后续语句是 `}` 或 `ok = false;` 的形态），一次左移归位。脚本已修（`head` 不带缩进），注释写明「TC-078/079 各踩一次」。
 
 **执行命令与结果**：
 
@@ -5527,44 +2243,21 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 | 门禁自检 | `gen_diag_codes.py --self-test` | `5/5` |
 | 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
 
-**收口状态**：诊断码 420 条、11 个前缀里 9 个有实例、586 个调用点全部带码。
-按 ADR-0056 §6 触发条件 1，可以开卡把 D2 的「可选契约」收紧为「必须带码」；
-码抑制（条件 3）要新立 ADR。
+**收口状态**：诊断码 420 条、11 个前缀里 9 个有实例、586 个调用点全部带码。按 ADR-0056 §6 触发条件 1，可以开卡把 D2 的「可选契约」收紧为「必须带码」；码抑制（条件 3）要新立 ADR。
 
 ### 2026-11-21 诊断码收紧 D2：码成为必需契约（TC-080 / ADR-0056 0.2）
 
-**触发**：TC-079 打完全仓 586/586 后，ADR-0056 §6 复审条件 1 达成。这条条件
-当初写得很具体——「删除无码分支并简化 `default_sink`」——但真做起来，比
-「删两个 `if`」多出三件要先定的事。
+**触发**：TC-079 打完全仓 586/586 后，ADR-0056 §6 复审条件 1 达成。这条条件当初写得很具体——「删除无码分支并简化 `default_sink`」——但真做起来，比「删两个 `if`」多出三件要先定的事。
 
-**第一件：`too many errors` 归谁。** 它是全仓唯一残留的无码诊断，`report_limit`
-直接向 sink 传 `NULL`。两个选项：新立 `DG`（诊断机制）前缀，或复用 `CL`。
-选 `CL016`。理由不是「省事」，而是语义——这条由 `--max-errors` 触发，用户看到
-的是「我设的上限到了」，属选项生效而非输入问题，与 `CL003`（数值型选项越界）
-同一族。反过来说，新增第 12 个前缀要为一条极罕见的终止说明永久占位，还要
-同步 ADR 表格、`PREFIXES` 字典与多份文档副本，收益为负。
+**第一件：`too many errors` 归谁。** 它是全仓唯一残留的无码诊断，`report_limit` 直接向 sink 传 `NULL`。两个选项：新立 `DG`（诊断机制）前缀，或复用 `CL`。选 `CL016`。理由不是「省事」，而是语义——这条由 `--max-errors` 触发，用户看到的是「我设的上限到了」，属选项生效而非输入问题，与 `CL003`（数值型选项越界）同一族。反过来说，新增第 12 个前缀要为一条极罕见的终止说明永久占位，还要同步 ADR 表格、`PREFIXES` 字典与多份文档副本，收益为负。
 
-**第二件：漏改怎么办。** 删掉无码接口后，若将来有人新增调用点忘了带码，
-`report()` 会收到 `NULL`。三种处理：断言（Release 下失效）、静默降级（正是
-要消灭的形态）、兜底码。选兜底码 `CL014`（内部错误：出现未处理的分支）——
-它原本就用于「选项分发出了未处理的分支」，语义正好扩到「诊断点漏打码」。
-关键是**两层**：静态门禁 `validate_coverage` 抓漏网，运行时兜底保证不退回
-无码形态；兜底命中即缺陷，不是可接受状态。
+**第二件：漏改怎么办。** 删掉无码接口后，若将来有人新增调用点忘了带码，`report()` 会收到 `NULL`。三种处理：断言（Release 下失效）、静默降级（正是要消灭的形态）、兜底码。选兜底码 `CL014`（内部错误：出现未处理的分支）——它原本就用于「选项分发出了未处理的分支」，语义正好扩到「诊断点漏打码」。关键是**两层**：静态门禁 `validate_coverage` 抓漏网，运行时兜底保证不退回无码形态；兜底命中即缺陷，不是可接受状态。
 
-**第三件：怎么让「必需」可验证。** 只删代码不够——下一个人照样能写
-`diag_error`（如果接口还在），或者绕过接口。所以做两件事：①
-`gen_diag_codes.py` 的覆盖率从「打印一行百分比」变成 `validate_coverage()`
-判红，生成模式也判；② `run_fail.cmake` 的 `EXPECT_ERRORS` 正则从
-`: error(\[码\])?: ` 收紧为只认带码形态——**这个正则从此成了回归探测点**，
-任何退回无码形态的改动都会在 golden 层红。
+**第三件：怎么让「必需」可验证。** 只删代码不够——下一个人照样能写 `diag_error`（如果接口还在），或者绕过接口。所以做两件事：① `gen_diag_codes.py` 的覆盖率从「打印一行百分比」变成 `validate_coverage()` 判红，生成模式也判；② `run_fail.cmake` 的 `EXPECT_ERRORS` 正则从 `: error(\[码\])?: ` 收紧为只认带码形态——**这个正则从此成了回归探测点**，任何退回无码形态的改动都会在 golden 层红。
 
-**顺带**：`src/cli.c` 有一个 `;;`，是 TC-079 折行脚本留下的空语句（当时折行
-补了 `);` 而原 `;` 还在）。编译能过、不看 diff 发现不了，本批顺手修掉。
+**顺带**：`src/cli.c` 有一个 `;;`，是 TC-079 折行脚本留下的空语句（当时折行补了 `);` 而原 `;` 还在）。编译能过、不看 diff 发现不了，本批顺手修掉。
 
-**测试改造**：`test_diag.c` 的 25 处裸调用全部改带码（`AS014`/`PP072`/`PP073`
-等码表里的真实码），删除「旧接口不带码」的断言，改为在 `capture_sink` 里统计
-`code == NULL` 的次数并要求恒为 0；`too many errors` 处新增
-`CHECK_STR(lim.last_code, "CL016")`。断言数 83 → 86。
+**测试改造**：`test_diag.c` 的 25 处裸调用全部改带码（`AS014`/`PP072`/`PP073` 等码表里的真实码），删除「旧接口不带码」的断言，改为在 `capture_sink` 里统计 `code == NULL` 的次数并要求恒为 0；`too many errors` 处新增 `CHECK_STR(lim.last_code, "CL016")`。断言数 83 → 86。
 
 **执行命令与结果**：
 
@@ -5574,44 +2267,25 @@ Debug 二进制）定位到问题不在诊断本身：`run_fail.cmake` 最后一
 | 门禁自检 | `gen_diag_codes.py --self-test` | `6/6` |
 | 全套 | `ctest -C Debug` / `-C Release` | 各 **249/249** |
 
-**收口状态**：ADR-0056 到 0.2，D2 改写为必需契约、新增 D9 记录落地形态，
-§6 条件 1 标为已触发。剩下只有码抑制（条件 3），需新立 ADR。
+**收口状态**：ADR-0056 到 0.2，D2 改写为必需契约、新增 D9 记录落地形态，§6 条件 1 标为已触发。剩下只有码抑制（条件 3），需新立 ADR。
 
 ### 2026-11-21 按码抑制诊断（TC-081 / ADR-0057）
 
-**触发**：ADR-0056 §6 复审条件 3。它当初只写了半句——「要新立 ADR 说明抑制
-的作用域（单文件 / 全局 / 配置项）与交互」——真正要定的是四个契约点，先用
-卡片让用户拍：三处都支持、`--suppress <码|前缀>`、error 不可抑制、静默 +
-配置回显。
+**触发**：ADR-0056 §6 复审条件 3。它当初只写了半句——「要新立 ADR 说明抑制的作用域（单文件 / 全局 / 配置项）与交互」——真正要定的是四个契约点，先用卡片让用户拍：三处都支持、`--suppress <码|前缀>`、error 不可抑制、静默 + 配置回显。
 
-**为什么 error 不能抑制**。ADR-0056 D3 把「error 出现即退出码 1」定为公共
-契约，INV-06 要求诊断能被调用方看见。允许抑制 error 等于提供一个「有错但
-静默」的可配置状态：CI 只看退出码就漏了，看输出又没有。所以 `--suppress
+**为什么 error 不能抑制**。ADR-0056 D3 把「error 出现即退出码 1」定为公共契约，INV-06 要求诊断能被调用方看见。允许抑制 error 等于提供一个「有错但静默」的可配置状态：CI 只看退出码就漏了，看输出又没有。所以 `--suppress
 PP071` 不是「无效」而是**报错**（`CL017`，退 2）——「以为抑制了其实没有」
 比「多一条输出」危险得多。同理，三来源里的非法值一律报错而不是忽略。
 
-**只做并集，不做减法**。环境变量 → 配置文件 → 命令行，三处取并集。没有
-`--unsuppress`：减法要定义来源追踪与优先级，而极端场景用 `--no-config`
-已经够。这条写进 ADR 是为了以后有人想加减法时先看到取舍。
+**只做并集，不做减法**。环境变量 → 配置文件 → 命令行，三处取并集。没有 `--unsuppress`：减法要定义来源追踪与优先级，而极端场景用 `--no-config` 已经够。这条写进 ADR 是为了以后有人想加减法时先看到取舍。
 
-**坑一：C 侧不知道码的级别。** `src/diag_codes.def` 是纯数据（ADR-0056 D6
-刻意如此，C 不 include），但 D1 要求判断「这个码是不是 error」。解法是新增
-生成物 `src/diag_codes_table.h`（`{码, 级别}`），提交进仓库、由
-`diag_codes_check` 的第 6 条校验对齐——构建因此不依赖 Python，漂移又会被门禁
-抓住。只放码与级别、不放描述，避免出现第三个描述副本。
+**坑一：C 侧不知道码的级别。** `src/diag_codes.def` 是纯数据（ADR-0056 D6 刻意如此，C 不 include），但 D1 要求判断「这个码是不是 error」。解法是新增生成物 `src/diag_codes_table.h`（`{码, 级别}`），提交进仓库、由 `diag_codes_check` 的第 6 条校验对齐——构建因此不依赖 Python，漂移又会被门禁抓住。只放码与级别、不放描述，避免出现第三个描述副本。
 
-**坑二：`test_config` 不链核心库。** 校验函数第一版放在 `diag.c`，`config.c`
-调用它，`test_config` 立刻 `LNK2019: 无法解析的外部符号 diag_suppress_check`
-——那个目标的 CMakeLists 是 `add_executable(test_config test_config.c
+**坑二：`test_config` 不链核心库。** 校验函数第一版放在 `diag.c`，`config.c` 调用它，`test_config` 立刻 `LNK2019: 无法解析的外部符号 diag_suppress_check`——那个目标的 CMakeLists 是 `add_executable(test_config test_config.c
 src/config.c)`，刻意「独立于核心库」。解法是把 `diag_suppress_check` 做成
-`src/diag_suppress.h` 里的 `static inline`：只查表、不需要 `Diag` 实例，
-diag.c / config.c / cli.c 各带一份 421 项的表，代价可忽略，换掉一个跨模块
-链接依赖。**以后再往 config.c 加校验，先想到这条**。
+`src/diag_suppress.h` 里的 `static inline`：只查表、不需要 `Diag` 实例，diag.c / config.c / cli.c 各带一份 421 项的表，代价可忽略，换掉一个跨模块链接依赖。**以后再往 config.c 加校验，先想到这条**。
 
-**顺带清掉 42 处 `;;`。** TC-077（CL 批次）的折行脚本在这里留下
-`diag_tool_error_c(...);;`，TC-079 只清了 14 处、没回头看 cli.c。编译能过
-（空语句）、测试不报，纯靠 `grep -c ');;'` 发现。现已全部清成单个分号，
-剩下的 2 处是 `for (;;)`。
+**顺带清掉 42 处 `;;`。** TC-077（CL 批次）的折行脚本在这里留下 `diag_tool_error_c(...);;`，TC-079 只清了 14 处、没回头看 cli.c。编译能过（空语句）、测试不报，纯靠 `grep -c ');;'` 发现。现已全部清成单个分号，剩下的 2 处是 `for (;;)`。
 
 **执行命令与结果**：
 
@@ -5622,15 +2296,11 @@ diag.c / config.c / cli.c 各带一份 421 项的表，代价可忽略，换掉�
 | 全套 | `ctest -C Debug` / `-C Release` | 各 **253/253** |
 | 单测 | `test_diag` / `test_config` | 100 / 300 项 |
 
-**收口状态**：ADR-0057 落地。剩余是 ADR-0057 §6 的复审触发条件（按文件抑制、
-`--show-suppressed`）与 `DS`/`DB` 两个零调用点前缀，都要先立 ADR 再做。
+**收口状态**：ADR-0057 落地。剩余是 ADR-0057 §6 的复审触发条件（按文件抑制、`--show-suppressed`）与 `DS`/`DB` 两个零调用点前缀，都要先立 ADR 再做。
 
 ### 2026-11-21 反汇编诊断（TC-082 / ADR-0058）
 
-**触发**：ADR-0056 D1 的 11 个前缀里 `DS`/`DB` 一直零码。查下去发现不是
-「等新功能」，而是两个**已存在的缺口**被统计盲区挡住：一是覆盖率门禁只数
-`diag_*` 调用点，`src/` 下 25 处裸 `fprintf(stderr, …)` 一直不在统计里
-（`dbg.c` 21、`disasm_cmd.c` 4）；二是反汇编器的「未识别」完全静默。
+**触发**：ADR-0056 D1 的 11 个前缀里 `DS`/`DB` 一直零码。查下去发现不是「等新功能」，而是两个**已存在的缺口**被统计盲区挡住：一是覆盖率门禁只数 `diag_*` 调用点，`src/` 下 25 处裸 `fprintf(stderr, …)` 一直不在统计里（`dbg.c` 21、`disasm_cmd.c` 4）；二是反汇编器的「未识别」完全静默。
 
 **推动这件事的是一段实测**，不是「应该加诊断」这种空话：
 
@@ -5642,55 +2312,24 @@ $ tatum --disasm s.bin --disasm-bits 32
 00000006  67                       db 0x67
 ```
 
-`66 8E` 认不出后只吃掉 2 字节就重新同步，把后面的数据解成了一条不存在的
-`rcl dh, 0x66`。stderr 一个字都没有、退出码 0——用户无从知道第 3 行是假的。
+`66 8E` 认不出后只吃掉 2 字节就重新同步，把后面的数据解成了一条不存在的 `rcl dh, 0x66`。stderr 一个字都没有、退出码 0——用户无从知道第 3 行是假的。
 
-**「永不失败」不等于「不说话」**。这是设计上的关键分界：`lang_disasm_one()`
-的返回长度与 `known` 语义一字不动（`design-disassembler.md` §8 的承诺），
-只加一个 `reason` 字段把四条内部路径如实上报；是否输出、输出几条、渲染成
-什么形态全在出口层决定，引擎连 `diag.h` 都不 include。把原因写进 `db` 文本
-（`db 0x66 ; unknown`）的方案被否掉：注释破坏往返判据。
+**「永不失败」不等于「不说话」**。这是设计上的关键分界：`lang_disasm_one()` 的返回长度与 `known` 语义一字不动（`design-disassembler.md` §8 的承诺），只加一个 `reason` 字段把四条内部路径如实上报；是否输出、输出几条、渲染成什么形态全在出口层决定，引擎连 `diag.h` 都不 include。把原因写进 `db` 文本（`db 0x66 ; unknown`）的方案被否掉：注释破坏往返判据。
 
 **四个取舍**（都用卡片让用户拍过）：
 
-1. **坐标是「输入文件 + 字节偏移」**（`s.bin:+0x1A:`）。反汇编没有源码行号，
-   硬套 `line` 会渲染出 `s.bin:1:` 这种看着像行号、其实是偏移的坐标。沿用
-   ADR-0052 D6 对 `tatum-dbg` 的判断（会话序号也是「可定位坐标」而不是假
-   行号），INV-06 因此不用开例外；渲染由 `disasm_cmd.c` 自己的
-   `disasm_sink` 负责，公共的 `TatumDiagSink` 签名不动。
-2. **默认开、按类只报首条 + 末尾一行汇总**。实测 1 KB 随机字节有 433 条
-   指令、19 条 `db`；非代码段 1 字节 1 行会把清单挤走。
-3. **被抑制的类不进汇总**。判据不能用「调用了几次」，要用
-   `diag_warning_count()` 的增量——被抑制的诊断在 `report()` 里就被丢弃，
-   只看自己的计数器会把「以为报了」当成报过。为此给 `diag.h` 加了
-   `diag_warning_count()`。
-4. **`--disasm` 开始读配置文件**。原注释写着「不进前端、不读配置、不写
-   产物」，但抑制的三个来源必须一致，否则「我在 `tatum.jsonc` 里关了
-   DS001，为什么反汇编还报」是必然会被问到的。用户的口径是「配置文件错
-   直接提示，终止程序运行」，所以这条旧契约被正式推翻：配置非法即
-   `CL012`/`CL013` 退 2。选项冲突校验留在原位，**执行点移到配置合并之后**。
+1. **坐标是「输入文件 + 字节偏移」**（`s.bin:+0x1A:`）。反汇编没有源码行号，硬套 `line` 会渲染出 `s.bin:1:` 这种看着像行号、其实是偏移的坐标。沿用 ADR-0052 D6 对 `tatum-dbg` 的判断（会话序号也是「可定位坐标」而不是假行号），INV-06 因此不用开例外；渲染由 `disasm_cmd.c` 自己的 `disasm_sink` 负责，公共的 `TatumDiagSink` 签名不动。
+2. **默认开、按类只报首条 + 末尾一行汇总**。实测 1 KB 随机字节有 433 条指令、19 条 `db`；非代码段 1 字节 1 行会把清单挤走。
+3. **被抑制的类不进汇总**。判据不能用「调用了几次」，要用 `diag_warning_count()` 的增量——被抑制的诊断在 `report()` 里就被丢弃，只看自己的计数器会把「以为报了」当成报过。为此给 `diag.h` 加了 `diag_warning_count()`。
+4. **`--disasm` 开始读配置文件**。原注释写着「不进前端、不读配置、不写产物」，但抑制的三个来源必须一致，否则「我在 `tatum.jsonc` 里关了 DS001，为什么反汇编还报」是必然会被问到的。用户的口径是「配置文件错直接提示，终止程序运行」，所以这条旧契约被正式推翻：配置非法即 `CL012`/`CL013` 退 2。选项冲突校验留在原位，**执行点移到配置合并之后**。
 
 **三个实现坑**：
 
-- `B8 01 00` 的截断发生在 `render_form()` 内部的 `rd_le` 里，而不是
-  `goto trunc` 那两处，所以最初被报成「没有形式匹配 0xB8」——「读不完」和
-  「不认识」混成了一条。给 `Ctx` 加 `oob`，在 `rd8`/`rd_le` 读不到时留痕，
-  候选全失败后再看它。
-- **偏移 0 会丢坐标**：`line == 0` 在 `diag` 的公共语义里是「无行号」，
-  最初按 `line > 0` 判「有偏移」，于是 `8C 00` 这种「第一个字节就写不出」
-  的输入——恰恰是最常见的一类——永远渲染成无位置形态。改用 `-1` 表示空
-  位置（`line >= 0` 才是偏移），汇总行故意传 `-1`：它是整份输入的统计，
-  不是某个字节的坐标。补 `disasm_trunc_unencodable` 用例把它钉住。
-- `run_case.cmake` 丢弃 stderr 且强制 `rc == 0`，`--disasm` 又不接受 `-o`，
-  两个约束一起把复用路堵死。新写 `run_disasm.cmake`：先用 `db` 源
-  `--frontend lang -f bin` 汇编出 flat binary 再反汇编，分别比较 stdout、
-  stderr 与退出码。**不往 git 里塞二进制**——`.gitattributes` 是
-  `* text=auto eol=lf`，二进制会在签出时被改写。诊断里的输入文件名随用例
-  而变，运行器统一归一化成 `<bin>`。
+- `B8 01 00` 的截断发生在 `render_form()` 内部的 `rd_le` 里，而不是 `goto trunc` 那两处，所以最初被报成「没有形式匹配 0xB8」——「读不完」和「不认识」混成了一条。给 `Ctx` 加 `oob`，在 `rd8`/`rd_le` 读不到时留痕，候选全失败后再看它。
+- **偏移 0 会丢坐标**：`line == 0` 在 `diag` 的公共语义里是「无行号」，最初按 `line > 0` 判「有偏移」，于是 `8C 00` 这种「第一个字节就写不出」的输入——恰恰是最常见的一类——永远渲染成无位置形态。改用 `-1` 表示空位置（`line >= 0` 才是偏移），汇总行故意传 `-1`：它是整份输入的统计，不是某个字节的坐标。补 `disasm_trunc_unencodable` 用例把它钉住。
+- `run_case.cmake` 丢弃 stderr 且强制 `rc == 0`，`--disasm` 又不接受 `-o`，两个约束一起把复用路堵死。新写 `run_disasm.cmake`：先用 `db` 源 `--frontend lang -f bin` 汇编出 flat binary 再反汇编，分别比较 stdout、stderr 与退出码。**不往 git 里塞二进制**——`.gitattributes` 是 `* text=auto eol=lf`，二进制会在签出时被改写。诊断里的输入文件名随用例而变，运行器统一归一化成 `<bin>`。
 
-**顺带修掉一个门禁自身的缺陷**：`gen_diag_codes.py` 的 `strip_comments`
-丢掉块注释里的换行，导致报出来的「文件:行号」整体偏小（`dbg.c:130` 实际是
-`146`）。加裸 stderr 扫描时才发现——门禁指错位置等于没指。
+**顺带修掉一个门禁自身的缺陷**：`gen_diag_codes.py` 的 `strip_comments` 丢掉块注释里的换行，导致报出来的「文件:行号」整体偏小（`dbg.c:130` 实际是 `146`）。加裸 stderr 扫描时才发现——门禁指错位置等于没指。
 
 **执行命令与结果**：
 
@@ -5702,15 +2341,11 @@ $ tatum --disasm s.bin --disasm-bits 32
 | golden | `ctest -R disasm` | 7 个新用例全绿 |
 | 全套 | `ctest -C Debug` / `-C Release` | **260/260**（两配置均全通过） |
 
-**未做**：裸 stderr 的门禁第 7 条**暂未接入**——`dbg.c` 的 21 处还没打码，
-接进去这次提交就是红的。扫描函数与判据已进 `--self-test`，等 TC-083 收口
-时一起生效（已在 TC-083 落地）。
+**未做**：裸 stderr 的门禁第 7 条**暂未接入**——`dbg.c` 的 21 处还没打码，接进去这次提交就是红的。扫描函数与判据已进 `--self-test`，等 TC-083 收口时一起生效（已在 TC-083 落地）。
 
 ### 2026-11-21 交互前端诊断打码（TC-083 / ADR-0058 D6/D8）
 
-**收尾动作**：ADR-0056 D2 的「无码输出路径已删除」还差一处——`src/dbg.c` 的
-21 处 `fprintf(stderr, "tatum-dbg: …")`。它们从来不在覆盖率统计里，因为那个
-口径只数 `diag_*` 调用点。
+**收尾动作**：ADR-0056 D2 的「无码输出路径已删除」还差一处——`src/dbg.c` 的 21 处 `fprintf(stderr, "tatum-dbg: …")`。它们从来不在覆盖率统计里，因为那个口径只数 `diag_*` 调用点。
 
 **拆码按语义、不按调用点**（ADR-0056 D8）。21 处 → 8 个码：
 
@@ -5725,30 +2360,16 @@ $ tatum --disasm s.bin --disasm-bits 32
 | `DB007` | 5 | 启动选项非法 |
 | `DB008` | 1 | 未知命令 |
 
-「`U` 的地址非法」和「`B` 的位宽非法」合成一个 `DB004`，因为对用户是同一件
-事（你给的参数不对）；而「参数合法但地址越界」（`DB005`）与「写文件失败」
-（`DB006`）处置不同，必须分开。
+「`U` 的地址非法」和「`B` 的位宽非法」合成一个 `DB004`，因为对用户是同一件事（你给的参数不对）；而「参数合法但地址越界」（`DB005`）与「写文件失败」（`DB006`）处置不同，必须分开。
 
 **两个实现要点**：
 
-- `dbg_sink` 加「没有源位置」分支，判据是 `file == NULL && line == 0`。
-  不加这一支，`-b 12` 的报错会走到 `<dbg>:<序号>:` 形态并被 clamp 成
-  `<dbg>:1:`——看着像「第 1 条语句错了」，实际一条语句都还没有。
-- `main()` 顶部就 `diag_init` + `diag_bind`。`parse_args` 的 5 处 `DB007`
-  发生在任何 `Dbg` 存在之前，没有绑定就会落到 `diag.c` 的默认 sink 上渲染
-  成 `tatum: error[DB007]:`——同一个进程两种前缀。`dbg_build` 里的局部
-  `Diag`（要设错误上限）照旧，嵌套 `bind`/`unbind` 正确恢复外层。
+- `dbg_sink` 加「没有源位置」分支，判据是 `file == NULL && line == 0`。不加这一支，`-b 12` 的报错会走到 `<dbg>:<序号>:` 形态并被 clamp 成 `<dbg>:1:`——看着像「第 1 条语句错了」，实际一条语句都还没有。
+- `main()` 顶部就 `diag_init` + `diag_bind`。`parse_args` 的 5 处 `DB007` 发生在任何 `Dbg` 存在之前，没有绑定就会落到 `diag.c` 的默认 sink 上渲染成 `tatum: error[DB007]:`——同一个进程两种前缀。`dbg_build` 里的局部 `Diag`（要设错误上限）照旧，嵌套 `bind`/`unbind` 正确恢复外层。
 
-**交互会话不设错误上限**：没有额外调 `diag_set_max_errors(0)`，因为
-`diag_init` 的默认就是 0；显式再调一次反而像在覆盖什么。连打 21 条错命令被
-「too many errors」闸住是批处理（`TATUM_DEFAULT_MAX_ERRORS`）的规矩，不该管
-交互。退出码同理不动：会话结束仍退 0，只有启动参数错退 2。
+**交互会话不设错误上限**：没有额外调 `diag_set_max_errors(0)`，因为 `diag_init` 的默认就是 0；显式再调一次反而像在覆盖什么。连打 21 条错命令被「too many errors」闸住是批处理（`TATUM_DEFAULT_MAX_ERRORS`）的规矩，不该管交互。退出码同理不动：会话结束仍退 0，只有启动参数错退 2。
 
-**门禁第 7 条接入**：`gen_diag_codes.py` 的 `scan_raw_stderr()` /
-`validate_raw_stderr()` 从 `--self-test` 转正，进 `main()` 判红。判定按
-「这条语句属于哪个函数」（花括号配平 + 函数名 `*_sink` 后缀）而不是文件名
-白名单——白名单会让同文件里新加的裸输出继续漏过去。接入后 `dbg.c` 只剩
-`dbg_sink` 的 3 处、`disasm_cmd.c` 只剩 `disasm_sink` 的 3 处。
+**门禁第 7 条接入**：`gen_diag_codes.py` 的 `scan_raw_stderr()` / `validate_raw_stderr()` 从 `--self-test` 转正，进 `main()` 判红。判定按「这条语句属于哪个函数」（花括号配平 + 函数名 `*_sink` 后缀）而不是文件名白名单——白名单会让同文件里新加的裸输出继续漏过去。接入后 `dbg.c` 只剩 `dbg_sink` 的 3 处、`disasm_cmd.c` 只剩 `disasm_sink` 的 3 处。
 
 **执行命令与结果**：
 
@@ -5759,26 +2380,17 @@ $ tatum --disasm s.bin --disasm-bits 32
 | 交互黑盒 | `unit_tests_dbg.py` | **30/30**（补 3 组码断言） |
 | 全套 | `ctest -C Debug` / `-C Release` | 见 `development-status.md` 关键数字 |
 
-**未覆盖**：`DB002`（会话源码满 1 MiB）没有单测——构造它要先把 1 MB 源码喂
-进去，而每提交一行都要全量重汇编一次，代价是 O(n²) 分钟级。它与 `DB001`
-共用同一条 sink 路径，靠人工验证。
+**未覆盖**：`DB002`（会话源码满 1 MiB）没有单测——构造它要先把 1 MB 源码喂进去，而每提交一行都要全量重汇编一次，代价是 O(n²) 分钟级。它与 `DB001` 共用同一条 sink 路径，靠人工验证。
 
 ### 2026-11-21 抑制的自查通道（TC-084 / ADR-0059）
 
-**复审而不是新功能**：ADR-0057 §6 留了两个触发条件——「按文件抑制」与
-「`--show-suppressed`」。这次把两个都过了一遍，结论一个不做、一个做小。
+**复审而不是新功能**：ADR-0057 §6 留了两个触发条件——「按文件抑制」与「`--show-suppressed`」。这次把两个都过了一遍，结论一个不做、一个做小。
 
-**条件 2 维持不做**，ADR-0057 §3 早就否决过「用文件名 glob 做作用域」，
-理由写在它自己的备选表里：抑制与「哪个文件」正交。复审时补上一条当时没
-写出来的关键事实：
+**条件 2 维持不做**，ADR-0057 §3 早就否决过「用文件名 glob 做作用域」，理由写在它自己的备选表里：抑制与「哪个文件」正交。复审时补上一条当时没写出来的关键事实：
 
-> tatum 一次只编一个输入文件。`tatum -o a.bin a.s` 的抑制表属于这一次运行，
-> 所以 `--suppress PP` 已经天然是「只对 a.s 生效」。
+> tatum 一次只编一个输入文件。`tatum -o a.bin a.s` 的抑制表属于这一次运行，所以 `--suppress PP` 已经天然是「只对 a.s 生效」。
 
-「按文件抑制」在 gcc 那种「一次编 20 个 `.c`」的模型里才有意义。再加一层
-路径匹配还要新定义「相对谁/大小写/是否 glob/`-` 怎么算/换机后还匹配不匹配」
-——每一条都能造出「以为抑制了其实没有」，而 ADR-0057 D3 已把这类偏差列为
-最危险的一类。
+「按文件抑制」在 gcc 那种「一次编 20 个 `.c`」的模型里才有意义。再加一层路径匹配还要新定义「相对谁/大小写/是否 glob/`-` 怎么算/换机后还匹配不匹配」——每一条都能造出「以为抑制了其实没有」，而 ADR-0057 D3 已把这类偏差列为最危险的一类。
 
 **条件 3 做小**：不把抑制改成「降级为 note」，只在末尾补一条统计。
 
@@ -5789,23 +2401,12 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 
 四个口径：
 
-1. **仍然完全丢弃**（D4 不变）。新增的只是计数，不是可见性。降级方案的
-   否决理由有三条：会推翻 D4；`note` 在 ADR-0056 里是「回溯链」语义，混进
-   被抑制的 warning 会让这个级别分叉；12 条 `PP072` 又把抑制本来要消掉的
-   噪音放回来。
-2. **按实际命中的码分档**，不按用户写的规格。写 `--suppress PP` 时要看到
-   `PP071 x3, PP072 x12`，报 `PP x15` 等于把输入复述一遍。顺序按首次命中，
-   上限 32 个不同码 + `+N more codes`。
-3. **汇总行绕过抑制表**。它走 `emit()` 而不是 `report()`——否则用户写了
-   `--suppress CL`，自查手段会被抑制本身关掉，形成「为什么看不见统计」与
-   「为什么看不见诊断」的死结。
-4. **只做 CLI 开关**。`suppress` 要三来源是因为要持久化；自查是临时手段，
-   长期开着只是每次构建多一行噪音。
+1. **仍然完全丢弃**（D4 不变）。新增的只是计数，不是可见性。降级方案的否决理由有三条：会推翻 D4；`note` 在 ADR-0056 里是「回溯链」语义，混进被抑制的 warning 会让这个级别分叉；12 条 `PP072` 又把抑制本来要消掉的噪音放回来。
+2. **按实际命中的码分档**，不按用户写的规格。写 `--suppress PP` 时要看到 `PP071 x3, PP072 x12`，报 `PP x15` 等于把输入复述一遍。顺序按首次命中，上限 32 个不同码 + `+N more codes`。
+3. **汇总行绕过抑制表**。它走 `emit()` 而不是 `report()`——否则用户写了 `--suppress CL`，自查手段会被抑制本身关掉，形成「为什么看不见统计」与「为什么看不见诊断」的死结。
+4. **只做 CLI 开关**。`suppress` 要三来源是因为要持久化；自查是临时手段，长期开着只是每次构建多一行噪音。
 
-**实现上两个注意点**：计数槽**按值嵌进 `Diag`**（32 × 12 字节），不动态
-分配——`Diag` 有栈上实例（`preproc.c:bind_diag`）与文件级实例（`dbg.c` 的
-`g_diag`），引堆分配就要管所有权；两条出口（批处理 `tatum_run_*`、
-`--disasm`）都必须在**解绑 `Diag` 之前**出统计，否则计数已经丢了。
+**实现上两个注意点**：计数槽**按值嵌进 `Diag`**（32 × 12 字节），不动态分配——`Diag` 有栈上实例（`preproc.c:bind_diag`）与文件级实例（`dbg.c` 的 `g_diag`），引堆分配就要管所有权；两条出口（批处理 `tatum_run_*`、`--disasm`）都必须在**解绑 `Diag` 之前**出统计，否则计数已经丢了。
 
 **执行命令与结果**：
 
@@ -5816,34 +2417,17 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 | golden | `ctest -R show_suppressed` | 2 个新用例全绿 |
 | 全套 | `ctest -C Debug` / `-C Release` | **262/262**（两配置均全通过） |
 
-**踩到一个 CMake 坑**：`-DARGS=--suppress=PP072;--show-suppressed` 的分号
-会被当成列表分隔符，把后半截拆成独立参数——必须整串加引号
-（`"-DARGS=…;…"`），否则选项根本没传给被测程序，而失败信息只显示
-「regex not found」，看不出是参数没传进去。
+**踩到一个 CMake 坑**：`-DARGS=--suppress=PP072;--show-suppressed` 的分号会被当成列表分隔符，把后半截拆成独立参数——必须整串加引号（`"-DARGS=…;…"`），否则选项根本没传给被测程序，而失败信息只显示「regex not found」，看不出是参数没传进去。
 
 ### 2026-11-21 补 FR-89：诊断码体系进需求与追溯
 
-诊断码体系做了九个批次（TC-073…084），却一直没有对应的需求行——`FR-41`
-只覆盖「诊断格式：级别、源位置、致命错误处理」，码空间、覆盖率门禁、抑制与
-两个输出侧出口的形态都没有需求出处。补 `FR-89`，六条可验收的口径：码是必需
-契约（11 个前缀、无码路径不存在）、`.def` 是单一数据源、覆盖率与裸 stderr
-是硬门禁、抑制三来源并集且 `error` 不可抑制、抑制是原地丢弃且
-`--show-suppressed` 出 `CL020` 统计、两个出口各有自己的 sink 与前缀。
+诊断码体系做了九个批次（TC-073…084），却一直没有对应的需求行——`FR-41` 只覆盖「诊断格式：级别、源位置、致命错误处理」，码空间、覆盖率门禁、抑制与两个输出侧出口的形态都没有需求出处。补 `FR-89`，六条可验收的口径：码是必需契约（11 个前缀、无码路径不存在）、`.def` 是单一数据源、覆盖率与裸 stderr 是硬门禁、抑制三来源并集且 `error` 不可抑制、抑制是原地丢弃且 `--show-suppressed` 出 `CL020` 统计、两个出口各有自己的 sink 与前缀。
 
-`07-traceability.md` 同步加行，把 ADR-0056/0057/0058/0059 与实现、测试
-（`test_diag` 124、`gen_diag_codes` 7 条校验、`unit_dbg` 30、8 个 `golden_disasm_*`、
-4 个 `golden_cli_suppress_*`、`golden_cli_show_suppressed`）一一挂上。
-需求总数 87 → **89** 条 FR（含此前未计入 07 的），追溯覆盖 96 条。
+`07-traceability.md` 同步加行，把 ADR-0056/0057/0058/0059 与实现、测试（`test_diag` 124、`gen_diag_codes` 7 条校验、`unit_dbg` 30、8 个 `golden_disasm_*`、4 个 `golden_cli_suppress_*`、`golden_cli_show_suppressed`）一一挂上。需求总数 87 → **89** 条 FR（含此前未计入 07 的），追溯覆盖 96 条。
 
 ### 2026-11-21 ASan 树 + fuzz 复验：诊断体系改动零发现
 
-**为什么复验**：TC-082…084 这三批改的都是内存所有权与生命周期，而它们
-恰好都不在常规 ctest 的「语义断言」视野里——`diag.c` 把 32 个抑制计数槽
-**按值**嵌进 `Diag`（不再堆分配，但 `Diag` 有了栈上实例与文件级实例两处
-归属），`dbg.c` 把 `Diag` 提到进程级 `g_diag`，`tatum_run_*` 新增
-`finish_diag` 包住「出统计 → 解绑」的顺序，`disasm_run_file` 改了签名并
-多了三处 `show_suppressed` 早退（读失败 / 空文件 / 正常结束）。这类错误的
-形态是「越界读不改退出码也不改输出」，只有 ASan 看得见。
+**为什么复验**：TC-082…084 这三批改的都是内存所有权与生命周期，而它们恰好都不在常规 ctest 的「语义断言」视野里——`diag.c` 把 32 个抑制计数槽**按值**嵌进 `Diag`（不再堆分配，但 `Diag` 有了栈上实例与文件级实例两处归属），`dbg.c` 把 `Diag` 提到进程级 `g_diag`，`tatum_run_*` 新增 `finish_diag` 包住「出统计 → 解绑」的顺序，`disasm_run_file` 改了签名并多了三处 `show_suppressed` 早退（读失败 / 空文件 / 正常结束）。这类错误的形态是「越界读不改退出码也不改输出」，只有 ASan 看得见。
 
 **执行与结果**（ADR-0055 的 ASan 树，`build-asan/`）：
 
@@ -5854,58 +2438,25 @@ tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 | 全量 ctest | `ctest --test-dir build-asan -C Debug` | **262/262 通过**，55 秒 |
 | 反汇编专项 | 临时脚本（不入库）1200 轮随机字节 | **1200/1200 ok**，零发现 |
 
-**跑全量 ASan ctest 是故意越出 D6 的**。ADR-0055 D6 写的是「ASan 树不跑
-全套，16 个单测可执行文件在插桩下慢一个数量级且收益低」。实测不成立：
-同一台机器、同一批用例，常规树 Debug 38.6 秒 / Release 30.5 秒，ASan
-Debug **55 秒**——约 1.4–1.8 倍，不是数量级。`test_lang_asm`（8588 项）与
-`test_lang_disasm`（1602 项）在 ASan 下仍是秒级，Python 黑盒用例的瓶颈是
-进程启动而不是插桩。也就是说 D6 的**结论（默认不跑全套）可以保留**、但
-**理由要改**——真正的理由是「收益低」（语义断言不查内存），不是「慢」。
-本批不改 ADR，只把实测写在这里，供 §6 复审条件二/四触发时参考。
+**跑全量 ASan ctest 是故意越出 D6 的**。ADR-0055 D6 写的是「ASan 树不跑全套，16 个单测可执行文件在插桩下慢一个数量级且收益低」。实测不成立：同一台机器、同一批用例，常规树 Debug 38.6 秒 / Release 30.5 秒，ASan Debug **55 秒**——约 1.4–1.8 倍，不是数量级。`test_lang_asm`（8588 项）与 `test_lang_disasm`（1602 项）在 ASan 下仍是秒级，Python 黑盒用例的瓶颈是进程启动而不是插桩。也就是说 D6 的**结论（默认不跑全套）可以保留**、但**理由要改**——真正的理由是「收益低」（语义断言不查内存），不是「慢」。本批不改 ADR，只把实测写在这里，供 §6 复审条件二/四触发时参考。
 
-常规树基线同时复确认：Debug 38.6 秒 262/262、Release 30.5 秒 262/262
-（改的是两份文档，测试数字不变）。
+常规树基线同时复确认：Debug 38.6 秒 262/262、Release 30.5 秒 262/262（改的是两份文档，测试数字不变）。
 
-**发现一个覆盖缺口**：`fuzz_smoke` 的 `combos` 只有
-`("lang","bin")`/`("preproc","bin")`/`("lang","elf64")` 三种，喂的全是
-**汇编源码**——`--disasm` 一支一次都没被 fuzz 打过，而这一轮的改动恰恰
-全在 `disasm_cmd.c`。补的临时脚本按「0–4096 字节随机 blob（纯随机 /
-前缀密集 / 两者混合 / 重复 `endbr64`）× 三个位宽 × 随机 `--base` ×
-随机抑制组合（含 `DS`/`IO` 前缀形态）× `--show-suppressed` 开与关」，
-外加每 97 轮插一次「不存在的文件」把 `read_all` 失败那条早退也走到；
-空文件由 blob 长度为 0 的分支覆盖。
+**发现一个覆盖缺口**：`fuzz_smoke` 的 `combos` 只有 `("lang","bin")`/`("preproc","bin")`/`("lang","elf64")` 三种，喂的全是**汇编源码**——`--disasm` 一支一次都没被 fuzz 打过，而这一轮的改动恰恰全在 `disasm_cmd.c`。补的临时脚本按「0–4096 字节随机 blob（纯随机 / 前缀密集 / 两者混合 / 重复 `endbr64`）× 三个位宽 × 随机 `--base` × 随机抑制组合（含 `DS`/`IO` 前缀形态）× `--show-suppressed` 开与关」，外加每 97 轮插一次「不存在的文件」把 `read_all` 失败那条早退也走到；空文件由 blob 长度为 0 的分支覆盖。
 
-**教训**：`ASan 全绿` 只说明**被跑到的那部分**干净。判这条之前先问
-「fuzz 到底喂了哪几条路径」，否则一次「零发现」记录的其实是不存在覆盖。
-长期覆盖要另立卡把反汇编维度并进 `fuzz_smoke`（改 `combos` + 按模式换
-判据即可，约 40 行），本批只留临时脚本与这条结论。
+**教训**：`ASan 全绿` 只说明**被跑到的那部分**干净。判这条之前先问「fuzz 到底喂了哪几条路径」，否则一次「零发现」记录的其实是不存在覆盖。长期覆盖要另立卡把反汇编维度并进 `fuzz_smoke`（改 `combos` + 按模式换判据即可，约 40 行），本批只留临时脚本与这条结论。
 
-**已知边界，不许含糊**：Windows 版 ASan **没有 LSan**，不做泄漏检测。
-所以「3000 轮零发现」覆盖的是越界读写、use-after-free、栈/全局溢出，
-**不覆盖内存泄漏**。
+**已知边界，不许含糊**：Windows 版 ASan **没有 LSan**，不做泄漏检测。所以「3000 轮零发现」覆盖的是越界读写、use-after-free、栈/全局溢出，**不覆盖内存泄漏**。
 
-**环境噪声（第二次遇上）**：全量 ASan ctest 首跑 261/262，`unit_python`
-因 `tests/golden/_temp_*.tmp` 积了 **43 个**（与上一轮同一个数字）触发
-宿主批量删除闸而失败；手工分四批清掉后 `unit_python` 21 秒通过、
-紧接着的全量复跑 **262/262**、跑完残留 0。判据仍是那行
-`SAFE_DELETE_BULK_CONFIRM_REQUIRED`，不是断言失败（`09-operations.md` §3）。
+**环境噪声（第二次遇上）**：全量 ASan ctest 首跑 261/262，`unit_python` 因 `tests/golden/_temp_*.tmp` 积了 **43 个**（与上一轮同一个数字）触发宿主批量删除闸而失败；手工分四批清掉后 `unit_python` 21 秒通过、紧接着的全量复跑 **262/262**、跑完残留 0。判据仍是那行 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`，不是断言失败（`09-operations.md` §3）。
 
-**顺带修正的过期数字**：`development-status.md` 的「关键数字」里
-`test_diag` 还写着 100（实际 124）、受控文档 110 / 1820 处引用 / ADR 58
-（实测 112 / 1880 / 59）。
+**顺带修正的过期数字**：`development-status.md` 的「关键数字」里 `test_diag` 还写着 100（实际 124）、受控文档 110 / 1820 处引用 / ADR 58（实测 112 / 1880 / 59）。
 
 ### 2026-11-21 fuzz 也打反汇编了（TC-085 / ADR-0055 D8）
 
-**从一个「假零发现」说起**。上一批 ASan 复验跑了 3000 轮 fuzz、零发现，
-但看完脚本才发现 `combos` 只有 `("lang","bin")`/`("preproc","bin")`/
-`("lang","elf64")` 三种——喂的全是**汇编源码**。`--disasm` 那一支
-（读任意二进制 → `lang_disasm_one` 逐条解 → `disasm_run_file` 渲染）一次
-都没被 fuzz 打过，而 TC-082/084 的改动**全部**在那里：新签名、三处
-`show_suppressed` 早退、`DS001`–`DS005` 聚合、`CL020` 汇总。
+**从一个「假零发现」说起**。上一批 ASan 复验跑了 3000 轮 fuzz、零发现，但看完脚本才发现 `combos` 只有 `("lang","bin")`/`("preproc","bin")`/ `("lang","elf64")` 三种——喂的全是**汇编源码**。`--disasm` 那一支（读任意二进制 → `lang_disasm_one` 逐条解 → `disasm_run_file` 渲染）一次都没被 fuzz 打过，而 TC-082/084 的改动**全部**在那里：新签名、三处 `show_suppressed` 早退、`DS001`–`DS005` 聚合、`CL020` 汇总。
 
-也就是说那次「零发现」记录的是一段不存在的覆盖。当场用临时脚本补打了
-1200 轮（也零发现），但临时脚本不入库，下次改反汇编仍然只有假证据——
-所以立 TC-085 把它做成常驻覆盖。
+也就是说那次「零发现」记录的是一段不存在的覆盖。当场用临时脚本补打了 1200 轮（也零发现），但临时脚本不入库，下次改反汇编仍然只有假证据——所以立 TC-085 把它做成常驻覆盖。
 
 **做法：每轮先掷出口**。
 
@@ -5920,26 +2471,12 @@ else:
 
 四个取舍：
 
-1. **不另注册 `fuzz_disasm_smoke`**。判据复制两份迟早漂移，而且按
-   ADR-0055 D6 的 ASan 长跑是「只跑 `fuzz_smoke`」，新用例不会被带上。
-   加一个 mode 既保住「一份 `check_result()`」，又让两条出口共享同一轮数、
-   同一份失败落盘逻辑。
-2. **反汇编的输入造任意字节，重点是前缀密度**。反汇编不要求输入是文本，
-   所以不受「文本要先过词法」的约束——真正的风险在
-   `66/67/F2/F3/REX/C4/C5/62` 这些多字节前缀上（越界与截断藏在这里），
-   纯随机字节大多第一个字节就 `UNKNOWN`，反而覆盖不到「吃完前缀才发现后面
-   没了」。四种形态：纯随机、前缀密集、两者 7:3 混合、整块重复 `endbr64`。
-3. **长度含 0，并周期性指向不存在的路径**。空文件走 `n == 0` 早退（返回 0
-   且仍要出 `CL020`）；每 97 轮把输入名指向 `missing.bin` 走 `read_all`
-   失败的早退（返回 1，同样先出统计再解绑）。这两条早退是 TC-084 新加的
-   分支，之前一条都没被执行过。
-4. **确定性口径收紧**。原来说是「同一 seed 必得同一序列」；加了出口之后
-   PRNG 的消费顺序变了，旧 seed 在新脚本上得到新序列。改成「同一 seed +
-   **同一版脚本**」，写进 docstring 与 `testing.md`——否则将来拿旧 seed
-   复现不出来会以为是 bug。
+1. **不另注册 `fuzz_disasm_smoke`**。判据复制两份迟早漂移，而且按 ADR-0055 D6 的 ASan 长跑是「只跑 `fuzz_smoke`」，新用例不会被带上。加一个 mode 既保住「一份 `check_result()`」，又让两条出口共享同一轮数、同一份失败落盘逻辑。
+2. **反汇编的输入造任意字节，重点是前缀密度**。反汇编不要求输入是文本，所以不受「文本要先过词法」的约束——真正的风险在 `66/67/F2/F3/REX/C4/C5/62` 这些多字节前缀上（越界与截断藏在这里），纯随机字节大多第一个字节就 `UNKNOWN`，反而覆盖不到「吃完前缀才发现后面没了」。四种形态：纯随机、前缀密集、两者 7:3 混合、整块重复 `endbr64`。
+3. **长度含 0，并周期性指向不存在的路径**。空文件走 `n == 0` 早退（返回 0 且仍要出 `CL020`）；每 97 轮把输入名指向 `missing.bin` 走 `read_all` 失败的早退（返回 1，同样先出统计再解绑）。这两条早退是 TC-084 新加的分支，之前一条都没被执行过。
+4. **确定性口径收紧**。原来说是「同一 seed 必得同一序列」；加了出口之后 PRNG 的消费顺序变了，旧 seed 在新脚本上得到新序列。改成「同一 seed + **同一版脚本**」，写进 docstring 与 `testing.md`——否则将来拿旧 seed 复现不出来会以为是 bug。
 
-**代价写在 ADR 里**：120 轮短跑里汇编覆盖从 120 轮降到约 78 轮，单方向密度
-下降。理由是不这样两条出口就只能二选一；而 ASan 长跑有 3000 轮，够补回来。
+**代价写在 ADR 里**：120 轮短跑里汇编覆盖从 120 轮降到约 78 轮，单方向密度下降。理由是不这样两条出口就只能二选一；而 ASan 长跑有 3000 轮，够补回来。
 
 **执行命令与结果**：
 
@@ -5951,48 +2488,22 @@ else:
 | ASan 长跑 | `--iterations 3000` | **3000/3000 ok，`assemble=1970 disasm=1030`，零发现**（133.5 秒） |
 | 回归 | Debug / Release 完整 ctest | **262/262**、**262/262**（CTest 总数不变） |
 
-**顺手把 ADR-0055 的覆盖面条款补上**：新增 **D8「覆盖面按出口算，不按轮数
-算」**，五条：每轮掷出口、反汇编输入造前缀密集字节、两条出口共用一份判据、
-确定性口径收紧、新增出口时同步 `test-cases.cmake` / `testing.md` /
-`08-security-privacy.md`。最后一条的理由是**覆盖声明本身也是判据**——
-ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须能说清喂了哪几条
-路径。ADR-0055 0.1 → **0.2**，`adr/README.md` 0.65 → 0.66。
+**顺手把 ADR-0055 的覆盖面条款补上**：新增 **D8「覆盖面按出口算，不按轮数算」**，五条：每轮掷出口、反汇编输入造前缀密集字节、两条出口共用一份判据、确定性口径收紧、新增出口时同步 `test-cases.cmake` / `testing.md` / `08-security-privacy.md`。最后一条的理由是**覆盖声明本身也是判据**——ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须能说清喂了哪几条路径。ADR-0055 0.1 → **0.2**，`adr/README.md` 0.65 → 0.66。
 
-**同一环境噪声又出现，这次量更大**：全量 ctest 中途 `unit_python` 判红，
-`tests/golden/_temp_*.tmp` 已经滚到 **85 个**（上一轮是 43）。规律这次看清了：
-**起点是 0 就不会留**（清干净后连跑 Debug + Release 两遍，残留都是 0）；
-**起点有残留就会滚雪球**——`unit_python` 的清扫一次删 80+ 个会被宿主的
-批量删除闸拦住，于是那一轮的文件也留着，下一轮更多。判据仍是
-`SAFE_DELETE_BULK_CONFIRM_REQUIRED`，不是断言失败（`09-operations.md` §3）。
+**同一环境噪声又出现，这次量更大**：全量 ctest 中途 `unit_python` 判红，`tests/golden/_temp_*.tmp` 已经滚到 **85 个**（上一轮是 43）。规律这次看清了：**起点是 0 就不会留**（清干净后连跑 Debug + Release 两遍，残留都是 0）；**起点有残留就会滚雪球**——`unit_python` 的清扫一次删 80+ 个会被宿主的批量删除闸拦住，于是那一轮的文件也留着，下一轮更多。判据仍是 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`，不是断言失败（`09-operations.md` §3）。
 
 ### 2026-11-21 压力基线：T-02 从「未测量」到「有数字」（TC-086）
 
-**为什么现在做**：`08-security-privacy.md` §2 的 T-02 一直挂着「未做压力基线
-（峰值内存未测量）」。它是 ADR-0055 明确留给后续的唯一一条**不需要新前提**
-的缺口——UBSan 和覆盖率引导 fuzz 都要先引入 clang 基线，而压力基线只要一把
-尺子。ADR-0037/0038 当年留下 159 / 131 / 74.3 MB 三个数字，但那是分阶段
-采样时顺手量的，没有脚本、没有口径文档，谁也没法复核。
+**为什么现在做**：`08-security-privacy.md` §2 的 T-02 一直挂着「未做压力基线（峰值内存未测量）」。它是 ADR-0055 明确留给后续的唯一一条**不需要新前提**的缺口——UBSan 和覆盖率引导 fuzz 都要先引入 clang 基线，而压力基线只要一把尺子。ADR-0037/0038 当年留下 159 / 131 / 74.3 MB 三个数字，但那是分阶段采样时顺手量的，没有脚本、没有口径文档，谁也没法复核。
 
-**尺子怎么定**：新增 `tools/bench_memory.py`，峰值取
-`PeakWorkingSetSize`——`Popen` 之后立刻 `OpenProcess`，`wait()` 之后再读。
-关键点：Windows 的**进程对象在最后一个句柄关闭前一直存在**，所以退出后仍
-读得到 OS 维护的单调峰值。这样既不轮询（轮询会漏掉采样间隔里的峰，对 0.2
-秒的用例误差可观），也不用改产品代码。
+**尺子怎么定**：新增 `tools/bench_memory.py`，峰值取 `PeakWorkingSetSize`——`Popen` 之后立刻 `OpenProcess`，`wait()` 之后再读。关键点：Windows 的**进程对象在最后一个句柄关闭前一直存在**，所以退出后仍读得到 OS 维护的单调峰值。这样既不轮询（轮询会漏掉采样间隔里的峰，对 0.2 秒的用例误差可观），也不用改产品代码。
 
 **两条否决，理由都写在脚本 docstring 里**：
 
-1. **POSIX 不给替代路径**。`resource.getrusage(RUSAGE_CHILDREN).ru_maxrss`
-   是「所有已回收子进程的历史最大值」，不是单次峰值——连跑两个用例会拿到
-   同一个数，那是**错**而不是「近似」。所以非 Windows 上脚本**明确拒绝**，
-   并提示用 `/usr/bin/time -v`。宁可少一条平台，也不留一条从未验证过的
-   假路径。
-2. **`--stats` 自报峰值**要改产品代码与 CLI 契约（红区），而且「自己报自己」
-   不如 OS 记录可信。
+1. **POSIX 不给替代路径**。`resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` 是「所有已回收子进程的历史最大值」，不是单次峰值——连跑两个用例会拿到同一个数，那是**错**而不是「近似」。所以非 Windows 上脚本**明确拒绝**，并提示用 `/usr/bin/time -v`。宁可少一条平台，也不留一条从未验证过的假路径。
+2. **`--stats` 自报峰值**要改产品代码与 CLI 契约（红区），而且「自己报自己」不如 OS 记录可信。
 
-**语料复用而不是另造**：`from bench_assemble import build_source`，同一份
-`int` 画像。这不是偷懒——ADR-0037/0038 的 159/131/74.3 MB 全是「20 万行
-`int`」，只有同源新数字才能横着比。**实测 74.2 MB，与 ADR-0038 的 74.3
-对上了**，等于给这把新尺子做了一次校准。
+**语料复用而不是另造**：`from bench_assemble import build_source`，同一份 `int` 画像。这不是偷懒——ADR-0037/0038 的 159/131/74.3 MB 全是「20 万行 `int`」，只有同源新数字才能横着比。**实测 74.2 MB，与 ADR-0038 的 74.3 对上了**，等于给这把新尺子做了一次校准。
 
 **结果**（Release，3 次取峰值最大；反汇编那例 1 次）：
 
@@ -6010,38 +2521,18 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 
 四条结论，两条是反直觉的：
 
-1. **线性，系数约 19**。扣掉 9.7 MB 地板，200k/800k/1600k 分别是 64.5 /
-   256.1 / 512.0 MB，对应源文本 3.3 / 13.3 / 26.7 MB → **19.5 / 19.3 /
-   19.2 MB per MB**。行数 8 倍、峰值 7.94 倍，没有隐藏的二次项。
-2. **超长行不额外放大**（这条本来担心）。4 MiB 数据挤在一行（20 MB 文本）
-   系数 20.3，与普通 20 MB 源码的 19.2 同级——词法器按行切**不按行缓存**，
-   不会出现「行长度的平方」那一类量级。
-3. **巨量宏展开不是内存风险，是时间风险**（这条最反直觉）。`%rep` 到默认
-   上限 100 万次，峰值仍只 **9.9 MB**（地板以上 0.2 MB）：展开是流式产出的，
-   没有把 100 万条语句同时物化。超上限只花 0.01 秒就以 `PP068` 退出。
-   T-02 在 `%rep` 这个面上由 §3 的上限兜住，不需要额外内存防护。
-4. **反汇编系数 2**：64 MB 输入 → 137.9 MB，因为整文件一次读进内存、解码
-   结果不累积。**顺带量到一条与内存无关的**：同一份 64 MB 全随机字节耗时
-   **45 秒**（约 1.4 MB/s），慢在逐字节尝试解码后几乎全是 `UNKNOWN`。
-   反汇编没有性能要求（`03-requirements.md` 无对应 NFR），登记为观察项，
-   不冒充缺陷。
+1. **线性，系数约 19**。扣掉 9.7 MB 地板，200k/800k/1600k 分别是 64.5 / 256.1 / 512.0 MB，对应源文本 3.3 / 13.3 / 26.7 MB → **19.5 / 19.3 / 19.2 MB per MB**。行数 8 倍、峰值 7.94 倍，没有隐藏的二次项。
+2. **超长行不额外放大**（这条本来担心）。4 MiB 数据挤在一行（20 MB 文本）系数 20.3，与普通 20 MB 源码的 19.2 同级——词法器按行切**不按行缓存**，不会出现「行长度的平方」那一类量级。
+3. **巨量宏展开不是内存风险，是时间风险**（这条最反直觉）。`%rep` 到默认上限 100 万次，峰值仍只 **9.9 MB**（地板以上 0.2 MB）：展开是流式产出的，没有把 100 万条语句同时物化。超上限只花 0.01 秒就以 `PP068` 退出。T-02 在 `%rep` 这个面上由 §3 的上限兜住，不需要额外内存防护。
+4. **反汇编系数 2**：64 MB 输入 → 137.9 MB，因为整文件一次读进内存、解码结果不累积。**顺带量到一条与内存无关的**：同一份 64 MB 全随机字节耗时 **45 秒**（约 1.4 MB/s），慢在逐字节尝试解码后几乎全是 `UNKNOWN`。反汇编没有性能要求（`03-requirements.md` 无对应 NFR），登记为观察项，不冒充缺陷。
 
-**边界写死，不许被引用成别的意思**：这是**已量化**，不是**已设上限**。除
-§3 三项（宏深度、`%include` 层数、`%rep` 次数）之外，文件大小、行数、
-单行长度**都没有上限**，与 NASM 一致。26.7 MB 源码就要 522 MB 峰值——这个
-比例本身就是拒绝服务的可用杠杆。所以面对不可信输入时，防线仍在外层
-（ulimit / 容器内存限制 / 超时），本工具不提供。`08-security-privacy.md`
-§2.1 与 §9 第 7 条都按这个口径写：哪天**引入**上限，属红区，要重审。
+**边界写死，不许被引用成别的意思**：这是**已量化**，不是**已设上限**。除 §3 三项（宏深度、`%include` 层数、`%rep` 次数）之外，文件大小、行数、单行长度**都没有上限**，与 NASM 一致。26.7 MB 源码就要 522 MB 峰值——这个比例本身就是拒绝服务的可用杠杆。所以面对不可信输入时，防线仍在外层（ulimit / 容器内存限制 / 超时），本工具不提供。`08-security-privacy.md` §2.1 与 §9 第 7 条都按这个口径写：哪天**引入**上限，属红区，要重审。
 
-**一个实现细节**：反汇编那例 `reps=1`。峰值与输入规模成正比、不是随机量，
-再跑两遍只是白等——45 秒 × 3 会把整个脚本拖到 2.5 分钟。
+**一个实现细节**：反汇编那例 `reps=1`。峰值与输入规模成正比、不是随机量，再跑两遍只是白等——45 秒 × 3 会把整个脚本拖到 2.5 分钟。
 
 ### 2026-11-21 反汇编吞吐：把「45 秒」拆成四档量清楚（TC-087）
 
-**上一批留下的那句观察是含糊的**：「64 MB 全随机字节要 45 秒」。全随机字节
-是最坏输入，不能代表典型情况；而典型情况有多快，谁也不知道。更要紧的是
-**成因写错了**——当时写的是「慢在逐字节尝试解码后几乎全是 UNKNOWN」，
-这只是一句猜测。
+**上一批留下的那句观察是含糊的**：「64 MB 全随机字节要 45 秒」。全随机字节是最坏输入，不能代表典型情况；而典型情况有多快，谁也不知道。更要紧的是**成因写错了**——当时写的是「慢在逐字节尝试解码后几乎全是 UNKNOWN」，这只是一句猜测。
 
 **四类输入**（`tools/bench_disasm.py`，不入 CTest，Release，5 次中位）：
 
@@ -6054,41 +2545,18 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 
 **四条结论，三条与最初的直觉相反**：
 
-1. **成本按「指令条数」付，不按「认不认得」付**。按字节算 `roundtrip` 只比
-   `random` 快 1.6 倍（2.4 vs 1.5 MB/s），按指令算只差 1.3 倍（81.5 万 vs
-   63.3 万条/s）。辛辛苦苦把真实代码解出来，速度并没比对着垃圾字节瞎猜快
-   多少——两条路都在付形式匹配与渲染的钱。
-2. **形式搜索深度才是主变量**。`known-repeat` 178 万条/s，是 `roundtrip`
-   的 2.2 倍。原因不难猜：`F3 0F 1E FA` 走 `FIXED` 定长形式，命中即止；真实
-   代码每条都要在桶里逐个试候选（§4）。**要提速只能动索引或候选排序，改
-   渲染没用**——这条判断是这一批最实用的产出。
-3. **随机字节不是「几乎全是 UNKNOWN」**。实测只有 **13.4%** 退化成 `db`
-   行，其余 86.6% 能解成合法指令，平均 **2.56 字节/条**。x86 指令密度本来
-   就高，随机字节里到处都是合法编码。所以 45 秒 = 约 2600 万条 × 63 万条/s，
-   外推 64 MiB 得 41 秒、实测 45 秒，线性且没有回溯——不存在「越到后面越慢」
-   的隐藏问题。**TC-086 日志里那句成因已在 `08-security-privacy.md` §2.1
-   与本节一并更正**，没留着。
-4. **前缀垃圾快得反常，但输出会爆**。16 MB 的 `66 67 F2 F3` 循环整段被当成
-   一个前缀序列（§8 的口径：一次线性扫描不在指令中间重新同步），只产出
-   **一行** `db`，12.4 MB/s。快是因为没有逐条渲染；代价是那一行里有 1600 万
-   个 `0x..` 项。这是 §8 的形态选择，不是性能缺陷，但拿 `--disasm` 扫非代码
-   文件时要预期到这一行有多长。
+1. **成本按「指令条数」付，不按「认不认得」付**。按字节算 `roundtrip` 只比 `random` 快 1.6 倍（2.4 vs 1.5 MB/s），按指令算只差 1.3 倍（81.5 万 vs 63.3 万条/s）。辛辛苦苦把真实代码解出来，速度并没比对着垃圾字节瞎猜快多少——两条路都在付形式匹配与渲染的钱。
+2. **形式搜索深度才是主变量**。`known-repeat` 178 万条/s，是 `roundtrip` 的 2.2 倍。原因不难猜：`F3 0F 1E FA` 走 `FIXED` 定长形式，命中即止；真实代码每条都要在桶里逐个试候选（§4）。**要提速只能动索引或候选排序，改渲染没用**——这条判断是这一批最实用的产出。
+3. **随机字节不是「几乎全是 UNKNOWN」**。实测只有 **13.4%** 退化成 `db` 行，其余 86.6% 能解成合法指令，平均 **2.56 字节/条**。x86 指令密度本来就高，随机字节里到处都是合法编码。所以 45 秒 = 约 2600 万条 × 63 万条/s，外推 64 MiB 得 41 秒、实测 45 秒，线性且没有回溯——不存在「越到后面越慢」的隐藏问题。**TC-086 日志里那句成因已在 `08-security-privacy.md` §2.1 与本节一并更正**，没留着。
+4. **前缀垃圾快得反常，但输出会爆**。16 MB 的 `66 67 F2 F3` 循环整段被当成一个前缀序列（§8 的口径：一次线性扫描不在指令中间重新同步），只产出**一行** `db`，12.4 MB/s。快是因为没有逐条渲染；代价是那一行里有 1600 万个 `0x..` 项。这是 §8 的形态选择，不是性能缺陷，但拿 `--disasm` 扫非代码文件时要预期到这一行有多长。
 
-**不设目标，理由写进文档**：`03-requirements.md` 没有反汇编的性能 NFR，
-所以「1.5 MB/s 算不算慢」现在没有判据；要给目标得先立需求（需求层改动），
-不能拿这张表当验收线。§8.3 与 `09-operations.md` §2 都按这个口径写。
+**不设目标，理由写进文档**：`03-requirements.md` 没有反汇编的性能 NFR，所以「1.5 MB/s 算不算慢」现在没有判据；要给目标得先立需求（需求层改动），不能拿这张表当验收线。§8.3 与 `09-operations.md` §2 都按这个口径写。
 
-**一个方法论上的收获**：上一批的「观察项」之所以含糊，是因为它只有一档
-输入。**一档输入量出来的不是「性能」，是「某个负载下的耗时」**——要能说
-「瓶颈在哪」，至少得有一快一慢两侧对照，外加一个能解释差异的中间量
-（这里是「指令条数」与「`db` 占比」）。
+**一个方法论上的收获**：上一批的「观察项」之所以含糊，是因为它只有一档输入。**一档输入量出来的不是「性能」，是「某个负载下的耗时」**——要能说「瓶颈在哪」，至少得有一快一慢两侧对照，外加一个能解释差异的中间量（这里是「指令条数」与「`db` 占比」）。
 
 ### 2026-11-21 反汇编候选剪枝：把「形式搜索」这条假设证伪了（TC-088）
 
-**上一批的结论 2 是错的**。TC-087 里我写「形式搜索深度才是主变量」，依据是
-`known-repeat`（178 万条/s）比 `roundtrip`（81.5 万条/s）快 2.2 倍。那只是
-**相关性**：`endbr64` 恰好既是 FIXED、又只有一个候选、又没有操作数，三个
-变量一起变了，我把功劳记给了「候选数」。
+**上一批的结论 2 是错的**。TC-087 里我写「形式搜索深度才是主变量」，依据是 `known-repeat`（178 万条/s）比 `roundtrip`（81.5 万条/s）快 2.2 倍。那只是**相关性**：`endbr64` 恰好既是 FIXED、又只有一个候选、又没有操作数，三个变量一起变了，我把功劳记给了「候选数」。
 
 **拆开量之后**（单形态探针，4 MiB 输入，3 次中位）：
 
@@ -6100,15 +2568,9 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 | `add rax, imm32`（`48 81 C0 …`，组扩展） | 1 | 33.8 万 | 38.5 万 |
 | `add rax, imm32`（`48 05 …`，累加器） | 3 | 118.6 万 | 117.7 万 |
 
-**同样 1 次尝试，差 4.8 倍**。所以候选链不是主变量，**「组扩展 + 立即数」的
-单次渲染**才是——那是 `render_kind4` 内部的事，跟桶长没关系。桶长只在
-`nop` 那种「一条字节能被 8 个形式争抢」的形态上才重要（每指令 5 次尝试）。
+**同样 1 次尝试，差 4.8 倍**。所以候选链不是主变量，**「组扩展 + 立即数」的单次渲染**才是——那是 `render_kind4` 内部的事，跟桶长没关系。桶长只在 `nop` 那种「一条字节能被 8 个形式争抢」的形态上才重要（每指令 5 次尝试）。
 
-**落地只有一处等价剪枝**：找到 rank=1 的胜者后，跳过后续非 FIXED 候选。
-理由一句话：`rank < best_rank` 对后续 rank=1 恒假，渲染必然白做；FIXED
-（kind==2，rank 0）仍可翻盘，所以放行。要写清的是**它为什么不碰诊断**：
-`truncated`/`unrep_len` 只在「无胜者」（`best_rank == 99`）时被读取，而剪枝
-只在「已有胜者」时发生，两条路径不交叉。
+**落地只有一处等价剪枝**：找到 rank=1 的胜者后，跳过后续非 FIXED 候选。理由一句话：`rank < best_rank` 对后续 rank=1 恒假，渲染必然白做；FIXED（kind==2，rank 0）仍可翻盘，所以放行。要写清的是**它为什么不碰诊断**：`truncated`/`unrep_len` 只在「无胜者」（`best_rank == 99`）时被读取，而剪枝只在「已有胜者」时发生，两条路径不交叉。
 
 **收益小但真实**：
 
@@ -6122,28 +2584,17 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 | `fadd st0, st1`（桶 35） | 54.5 万 | 66.7 万 | 1.22x |
 | `vaddps`（VEX） | 56.0 万 | 65.9 万 | 1.18x |
 
-`random` 涨得最多（+20%）合逻辑：随机字节里大量指令落在多候选桶且很快
-命中，剪掉的正是那些「命中了还要继续渲染」的浪费。
+`random` 涨得最多（+20%）合逻辑：随机字节里大量指令落在多候选桶且很快命中，剪掉的正是那些「命中了还要继续渲染」的浪费。
 
-**「形式索引」这条方向被数据否决了**。它原本是这批的选项名：按 `ModRM.reg`
-再拆一级桶。但剪枝后每指令只剩 1 次尝试，桶里已经没东西可省；而真正的
-4.8 倍在**单次渲染**里。拆桶要重做 `index_build()`/`bucket_head()` 的槽位与
-边表（`/o` 多键插入、x87 转义桶、VEX/EVEX map 全要重算），换不到收益。
-这条否决不写在 ADR 里，因为 ADR 记的是决策；它记在
-`design-disassembler.md` §8.4 —— 下次有人想「拆桶提速」会先读到。
+**「形式索引」这条方向被数据否决了**。它原本是这批的选项名：按 `ModRM.reg` 再拆一级桶。但剪枝后每指令只剩 1 次尝试，桶里已经没东西可省；而真正的 4.8 倍在**单次渲染**里。拆桶要重做 `index_build()`/`bucket_head()` 的槽位与边表（`/o` 多键插入、x87 转义桶、VEX/EVEX map 全要重算），换不到收益。这条否决不写在 ADR 里，因为 ADR 记的是决策；它记在 `design-disassembler.md` §8.4 —— 下次有人想「拆桶提速」会先读到。
 
-**语义证据**：`test_lang_disasm` 1602 项（含全量往返）与 Debug/Release
-各 262 个用例双配置全绿，golden 的 `disasm_*` 逐字节比对全过。
+**语义证据**：`test_lang_disasm` 1602 项（含全量往返）与 Debug/Release 各 262 个用例双配置全绿，golden 的 `disasm_*` 逐字节比对全过。
 
-**方法论**：一次实验里最值钱的产出往往是「假设被证伪」。这批实际改的代码
-只有 11 行，但它把一条看起来很合理、照着做会白干一周的方向关掉了。
+**方法论**：一次实验里最值钱的产出往往是「假设被证伪」。这批实际改的代码只有 11 行，但它把一条看起来很合理、照着做会白干一周的方向关掉了。
 
 ## 2026-11-21 实验批 TC-089：拆开候选循环（4 倍差距不在渲染里）
 
-**起因**：TC-088 收口时留下一条线索——`shl rax, 3`（`48 C1 E0 03`）比
-`mov rax, rbx`（`48 89 D8`）慢 4.8 倍，两者**试渲染次数都是 1**，所以结论
-写成「钱在 `render_kind4` 的『组扩展 + 立即数』路径」。按这条线索，下一步
-就该去改 `render_kind4`。本批先不动：拆一层看。
+**起因**：TC-088 收口时留下一条线索——`shl rax, 3`（`48 C1 E0 03`）比 `mov rax, rbx`（`48 89 D8`）慢 4.8 倍，两者**试渲染次数都是 1**，所以结论写成「钱在 `render_kind4` 的『组扩展 + 立即数』路径」。按这条线索，下一步就该去改 `render_kind4`。本批先不动：拆一层看。
 
 **方法**：临时探针（`TATUM_DISASM_PROBE` 环境变量开、`atexit` 打），三类量：
 
@@ -6151,8 +2602,7 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 2. `__rdtsc()` 分段：函数全程、候选循环（含渲染）、渲染；
 3. `def_of_form()` 的缓存未命中数与扫描步数。
 
-输入是**一类指令填满 1 MiB**（用同类指令消掉「1 字节指令行数是 4 字节的
-4 倍」这个输出量污染），Release 单跑。
+输入是**一类指令填满 1 MiB**（用同类指令消掉「1 字节指令行数是 4 字节的 4 倍」这个输出量污染），Release 单跑。
 
 **第一轮就打掉了旧结论**。周期/条：
 
@@ -6168,13 +2618,9 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 
 三条否证：
 
-- **渲染不是主因**：最贵形态里渲染只占 127–263 周期（3%）。`shl rax, 1`
-  连一次格式化都没有（`fmt/条 = 0.00`），却和 `shl rax, 3` 一样慢——
-  「组扩展 + 立即数」这条假设当场死掉。
-- **走桶步数不是主因**：`inc rax` 走 17 步只要 1948 周期，`shl` 走 8 步要
-  7224。不单调。
-- **试渲染次数不是主因**：`add rax, 1` 与 `mov rax, rbx` 都是 1 次，循环内
-  非渲染开销差 **52 倍**。
+- **渲染不是主因**：最贵形态里渲染只占 127–263 周期（3%）。`shl rax, 1` 连一次格式化都没有（`fmt/条 = 0.00`），却和 `shl rax, 3` 一样慢——「组扩展 + 立即数」这条假设当场死掉。
+- **走桶步数不是主因**：`inc rax` 走 17 步只要 1948 周期，`shl` 走 8 步要 7224。不单调。
+- **试渲染次数不是主因**：`add rax, 1` 与 `mov rax, rbx` 都是 1 次，循环内非渲染开销差 **52 倍**。
 
 前两轮之后模型已经解释不了任何东西了，只能去数「每个边到底干了多少活」。
 
@@ -6188,8 +2634,7 @@ ADR-0054 的取证判据层级对报告同样成立：说「零发现」必须�
 | `add rax, 1`（`83` 组 1） | 8 | 8 | 3038 | 4508 | 1.48 |
 | `shl rax, {1,3}`（`C1`/`D1` 组 2） | 8 | 8 | 4986 | 7151–7224 | 1.43–1.45 |
 
-**周期/扫描步稳定在 1.43–1.54，与形态无关**——这就是线性扫描本身的成本，
-不是别的什么。根因：
+**周期/扫描步稳定在 1.43–1.54，与形态无关**——这就是线性扫描本身的成本，不是别的什么。根因：
 
 ```c
 static const InsnDef *def_of_form(int form) {
@@ -6201,47 +2646,21 @@ static const InsnDef *def_of_form(int form) {
 }
 ```
 
-两个叠加的问题：单条缓存遇上「组扩展族一桶 8 个不同 def」必然条条失效；
-调用点在边循环里**无条件**执行，连马上会被 `(c->reg & 7) != (f->ext & 7)`
-拒掉的边也先扫一遍表。`INSN_DEFS` 有 1204 条、按助记符字母序，`cmp`/`shl`
-靠后就接近 1000 步——所以「组 2（移位）」比「组 1（算术）」贵
-（4986 vs 3038 步），而 `FF` 组的 `inc`/`dec`/`push` 靠前只花 1268 步。
+两个叠加的问题：单条缓存遇上「组扩展族一桶 8 个不同 def」必然条条失效；调用点在边循环里**无条件**执行，连马上会被 `(c->reg & 7) != (f->ext & 7)` 拒掉的边也先扫一遍表。`INSN_DEFS` 有 1204 条、按助记符字母序，`cmp`/`shl` 靠后就接近 1000 步——所以「组 2（移位）」比「组 1（算术）」贵（4986 vs 3038 步），而 `FF` 组的 `inc`/`dec`/`push` 靠前只花 1268 步。
 
-**一件事值得单独记**：这已经是连续第三次归因被自己的下一批数据推翻
-（TC-086 猜「几乎全是 UNKNOWN」→ TC-087 实测 13.4%；TC-087 说「形式搜索
-深度是主变量」→ TC-088 打掉；TC-088 说「组扩展 + 立即数」→ 本批打掉）。
-三次都发生在同一个位置：**把相关当成了因果**。`83`/`C1` 是组扩展，正好
-又常带立即数，于是「立即数」被记成了原因；`shl rax, 1` 这条无立即数的
-反例一测就散。方法上的教训是：**结论只要写成「X 才是主变量」，就必须先
-找一条 X 成立而 Y 不成立、或 Y 成立而 X 不成立的形态去顶一下**，顶不住
-就别写进设计文档。
+**一件事值得单独记**：这已经是连续第三次归因被自己的下一批数据推翻（TC-086 猜「几乎全是 UNKNOWN」→ TC-087 实测 13.4%；TC-087 说「形式搜索深度是主变量」→ TC-088 打掉；TC-088 说「组扩展 + 立即数」→ 本批打掉）。三次都发生在同一个位置：**把相关当成了因果**。`83`/`C1` 是组扩展，正好又常带立即数，于是「立即数」被记成了原因；`shl rax, 1` 这条无立即数的反例一测就散。方法上的教训是：**结论只要写成「X 才是主变量」，就必须先找一条 X 成立而 Y 不成立、或 Y 成立而 X 不成立的形态去顶一下**，顶不住就别写进设计文档。
 
-**收益留到下一张卡**：修法是 `index_build()` 里顺带建 `int16_t form→def`
-平坦表（约 2462 项 ≈ 5 KB），`def_of_form` 退化成一次查表，属 L1、零语义
-变化。按 4508–7224 周期归零估算，组扩展族形态应有 2–4 倍、四档 `roundtrip`
-也有可观提升——**但没实测前不写进文档**，这次不再重犯「先下结论后验证」。
+**收益留到下一张卡**：修法是 `index_build()` 里顺带建 `int16_t form→def` 平坦表（约 2462 项 ≈ 5 KB），`def_of_form` 退化成一次查表，属 L1、零语义变化。按 4508–7224 周期归零估算，组扩展族形态应有 2–4 倍、四档 `roundtrip` 也有可观提升——**但没实测前不写进文档**，这次不再重犯「先下结论后验证」。
 
-**没有改产品代码**：探针取完数 `git checkout src/lang_disasm.c` 还原，
-`git status` 只剩文档。写进 `design-disassembler.md` §8.5，§8.4 的结论加了
-修正指向（不删旧文字，留着看归因是怎么被一步步纠正的）。
+**没有改产品代码**：探针取完数 `git checkout src/lang_disasm.c` 还原，`git status` 只剩文档。写进 `design-disassembler.md` §8.5，§8.4 的结论加了修正指向（不删旧文字，留着看归因是怎么被一步步纠正的）。
 
 ## 2026-11-21 任务组 TC-090：`form→def` 平坦表（把 4 倍差距收掉）
 
-TC-089 把热点定位到 `def_of_form()`：单条缓存 + 从 `INSN_DEFS[0]` 顺序扫，
-组扩展族一个桶里 8 条边各属不同 def，缓存条条失效，实测 3038–4986 步/指令。
-本批换掉它。
+TC-089 把热点定位到 `def_of_form()`：单条缓存 + 从 `INSN_DEFS[0]` 顺序扫，组扩展族一个桶里 8 条边各属不同 def，缓存条条失效，实测 3038–4986 步/指令。本批换掉它。
 
-**改动**（`src/lang_disasm.c`）：`InsnIndex` 加 `int32_t *form_def`（`[nforms]`
-形式 → def 下标，`-1` 无归属），在 `index_build()` 里同一趟铺好——先整张置
-`-1`，再按每个 def 的 `first_form`/`n_forms` 连续段回填；`def_of_form()` 变成
-「一次 load + 一次间接」。
+**改动**（`src/lang_disasm.c`）：`InsnIndex` 加 `int32_t *form_def`（`[nforms]` 形式 → def 下标，`-1` 无归属），在 `index_build()` 里同一趟铺好——先整张置 `-1`，再按每个 def 的 `first_form`/`n_forms` 连续段回填；`def_of_form()` 变成「一次 load + 一次间接」。
 
-**中途踩到一处真回退**：第一版在 `def_of_form()` 里补了一句 `index_build()`
-（想着「万一有人抢在建索引之前调用」），结果 `known-repeat` 从 2.20s 涨到
-2.23–2.26s（+1–3%）。那是单 def 形态、每指令只查一次表，多一次调用就显形。
-删掉之后回到 +0.7%（噪声内）。**结论**：`bucket_head()` 已经保证了索引存在，
-这层防御是拿热路径的速度买心理安慰；而且真有人在建索引前调用时，
-`form_def == NULL` 会自动退到扫描——**慢，不会错**，不需要额外调用兜底。
+**中途踩到一处真回退**：第一版在 `def_of_form()` 里补了一句 `index_build()`（想着「万一有人抢在建索引之前调用」），结果 `known-repeat` 从 2.20s 涨到 2.23–2.26s（+1–3%）。那是单 def 形态、每指令只查一次表，多一次调用就显形。删掉之后回到 +0.7%（噪声内）。**结论**：`bucket_head()` 已经保证了索引存在，这层防御是拿热路径的速度买心理安慰；而且真有人在建索引前调用时，`form_def == NULL` 会自动退到扫描——**慢，不会错**，不需要额外调用兜底。
 
 **收益**（2 MiB/类、3 次中位，旧/新同一脚本）：
 
@@ -6255,30 +2674,19 @@ TC-089 把热点定位到 `def_of_form()`：单条缓存 + 从 `INSN_DEFS[0]` �
 | `inc rax`（`FF`） | 5 | 81.0 万 | **183.1 万** | 2.26x |
 | 单 def 的 7 条（含 SIB/内存/FIXED） | 1–3 | 133–229 万 | 136–232 万 | 1.01–1.06x |
 
-四档（5 次中位）：`roundtrip` 2.6 → **4.7 MB/s（+81%）**、`random` 1.8 →
-**3.4（+89%）**、`prefix-dense` 12.5 → 13.1（+5%）、`known-repeat` 7.2 → 7.2
-（**对照组，本就无扫描**）。
+四档（5 次中位）：`roundtrip` 2.6 → **4.7 MB/s（+81%）**、`random` 1.8 → **3.4（+89%）**、`prefix-dense` 12.5 → 13.1（+5%）、`known-repeat` 7.2 → 7.2（**对照组，本就无扫描**）。
 
-**最有价值的一条读法**：改前组扩展族 29–42 万 vs 单 def 133–180 万（4–6 倍），
-改后 122–185 万 vs 136–232 万（同档）。**差距整体消失**，说明 §8.4 那条「4 倍」
-背后只有一个成因，没有第二个热点藏在后头。如果只涨了 2–3 倍、还剩一截，
-那就该继续找第二个——现在不用找了。
+**最有价值的一条读法**：改前组扩展族 29–42 万 vs 单 def 133–180 万（4–6 倍），改后 122–185 万 vs 136–232 万（同档）。**差距整体消失**，说明 §8.4 那条「4 倍」背后只有一个成因，没有第二个热点藏在后头。如果只涨了 2–3 倍、还剩一截，那就该继续找第二个——现在不用找了。
 
-**语义证据**：`test_lang_disasm` 1602 项（含全量往返）、`test_lang_asm` 8588 项、
-golden 的 `disasm_*` 逐字节比对，Debug 与 Release 完整 ctest 各 **262/262**。
+**语义证据**：`test_lang_disasm` 1602 项（含全量往返）、`test_lang_asm` 8588 项、golden 的 `disasm_*` 逐字节比对，Debug 与 Release 完整 ctest 各 **262/262**。
 
-**探针与基线**：A/B 用的是 TC-089 那套单形态输入，但已固化成
-`bench_disasm.py --shapes` 的正式形态（新加 `shl rax, 1`/`shl rax, 3`/
-`inc rax`/`add rax, 0x12345678` 四条），不再靠临时脚本；旧二进制存成
-`/tmp/tatum-base.exe` 跑同一脚本，两边同口径。
+**探针与基线**：A/B 用的是 TC-089 那套单形态输入，但已固化成 `bench_disasm.py --shapes` 的正式形态（新加 `shl rax, 1`/`shl rax, 3`/ `inc rax`/`add rax, 0x12345678` 四条），不再靠临时脚本；旧二进制存成 `/tmp/tatum-base.exe` 跑同一脚本，两边同口径。
 
 ## 2026-11-21 任务组 TC-091：清单的统计信息附录
 
 `-l` 早就有语句行 + 符号表 + 交叉引用三节。补最后一块：统计。
 
-**先解决的是一句话的口径问题**。ADR-0028 §3 当年把「统计信息」压在门外，
-理由不是不想要，而是「『统计』需要新的口径定义（条数按语句还是按展开行）」。
-所以 ADR-0060 的重心不在输出格式，在口径：
+**先解决的是一句话的口径问题**。ADR-0028 §3 当年把「统计信息」压在门外，理由不是不想要，而是「『统计』需要新的口径定义（条数按语句还是按展开行）」。所以 ADR-0060 的重心不在输出格式，在口径：
 
 ```
 ; stats (1 section)
@@ -6287,49 +2695,29 @@ name              size  stmts  insns   data
 ; total           001C     11      5      1
 ```
 
-- `size` 是**字节**，其余三列都是**「条」**——不在同一行混「数据字节」，
-  因为 `db "abc"` 是 1 条却 3 字节，混进去读者没法解释；
-- `stmts` 按**展开后**计，与清单行一一对应；`stmts − insns − data` 就是
-  布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/
-  `bits`/`cpu` 与纯标签行），文档里点名列出、不单独立列；
+- `size` 是**字节**，其余三列都是**「条」**——不在同一行混「数据字节」，因为 `db "abc"` 是 1 条却 3 字节，混进去读者没法解释；
+- `stmts` 按**展开后**计，与清单行一一对应；`stmts − insns − data` 就是布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/ `bits`/`cpu` 与纯标签行），文档里点名列出、不单独立列；
 - `nobits` 段与空段照列。省掉一行会让读者以为段不存在。
 
-**实现上唯一值得说的取向**：类别在**分派点**标注，不在渲染期判字符串。
-`LstRec` 加 `kind`、`Asm` 加 `cur_kind`，`asm_stmt_inner()` 入口先置
-「布局类」，十二个分支里只有 `encode_insn` 那条改成指令，`db`/`dw`/`dd`/
-`dq`/`float`/`double` 改成数据。**默认取布局类**是有意的：写漏一个分支
-的后果是少算一条指令（总量对不上会去查），反过来多算一条就查不出来了。
-`align` 归布局类——它写填充字节，但不是指令；这一条把 ADR-0060 里
-「OTHER = 不产出字节的语句」的措辞当场纠正了（写 ADR 时就发现定义不严）。
+**实现上唯一值得说的取向**：类别在**分派点**标注，不在渲染期判字符串。`LstRec` 加 `kind`、`Asm` 加 `cur_kind`，`asm_stmt_inner()` 入口先置「布局类」，十二个分支里只有 `encode_insn` 那条改成指令，`db`/`dw`/`dd`/ `dq`/`float`/`double` 改成数据。**默认取布局类**是有意的：写漏一个分支的后果是少算一条指令（总量对不上会去查），反过来多算一条就查不出来了。`align` 归布局类——它写填充字节，但不是指令；这一条把 ADR-0060 里「OTHER = 不产出字节的语句」的措辞当场纠正了（写 ADR 时就发现定义不严）。
 
-**否决的五个**（都在 ADR §3）：加 `--list-stats` 开关（ADR-0028 已用同一
-理由否决过同类）、只给字节不给条数、**字节恒等式 `bytes = insn + data +
+**否决的五个**（都在 ADR §3）：加 `--list-stats` 开关（ADR-0028 已用同一理由否决过同类）、只给字节不给条数、**字节恒等式 `bytes = insn + data +
 pad`**（`nobits` 直接破：`resb 32` 让 `size` 涨 32 而 `bytes` 是 0）、
 渲染期字符串表判类别、并进 `; section` 头行（打断逐行对照，golden 全改）。
 
-**顺带还了一笔债**：这是清单第三次加节，前两次分别废掉「清单结束于最后
-一条语句」和「结束于 `; xref`」的哨兵断言。这次把断言改成
-`list_find_section()` 按节头定位，加第四节不该再改一遍。改完 5 处哨兵，
-`test_lang_asm` 8588 → **8611**。
+**顺带还了一笔债**：这是清单第三次加节，前两次分别废掉「清单结束于最后一条语句」和「结束于 `; xref`」的哨兵断言。这次把断言改成 `list_find_section()` 按节头定位，加第四节不该再改一遍。改完 5 处哨兵，`test_lang_asm` 8588 → **8611**。
 
-**验证**：`golden_lang_listing` 重生成的 diff **只有新增的一节**（这正是
-「统计不该动前面的行」的直接证据）；Debug/Release ctest 各 262/262；
-七道门禁全绿；`FR-90` 与 traceability 同步。
+**验证**：`golden_lang_listing` 重生成的 diff **只有新增的一节**（这正是「统计不该动前面的行」的直接证据）；Debug/Release ctest 各 262/262；七道门禁全绿；`FR-90` 与 traceability 同步。
 
-**一处环境问题顺手记下**：双配置构建时 `tatum-dbg.vcxproj` 的 post-build
-`copy_if_different` 报 `Permission denied`——原因是上一个进程还活着
-（`tasklist` 里有 `tatum-dbg.exe`），不是代码问题。杀掉后重编一次过。
+**一处环境问题顺手记下**：双配置构建时 `tatum-dbg.vcxproj` 的 post-build `copy_if_different` 报 `Permission denied`——原因是上一个进程还活着（`tasklist` 里有 `tatum-dbg.exe`），不是代码问题。杀掉后重编一次过。
 
 ## 2026-11-21 外部报告核对：`%assign ch 'ab'` + `db ch` 与 NASM 的差异
 
 **报告**：「这个结果和 nasm 不同。测试 db dw dd dq」。
 
-**先做的事是补齐复现路径**。直接拿 lang 前端跑 `%assign` 会报 `AS165`——
-`%` 指令属于预处理器，两段式链路是 `tatum`（preproc）→ `tatum --frontend lang`。
-按这条链路重跑，差异立刻收敛到一处。
+**先做的事是补齐复现路径**。直接拿 lang 前端跑 `%assign` 会报 `AS165`——`%` 指令属于预处理器，两段式链路是 `tatum`（preproc）→ `tatum --frontend lang`。按这条链路重跑，差异立刻收敛到一处。
 
-**差异只有一处**：`%assign ch 'ab'` 把字符常量折成 `0x6261`（**与 NASM
-逐位相同**，小端、`'a'` 在低字节），之后 `db` 装不下时：
+**差异只有一处**：`%assign ch 'ab'` 把字符常量折成 `0x6261`（**与 NASM 逐位相同**，小端、`'a'` 在低字节），之后 `db` 装不下时：
 
 | 写法 | tatum | NASM 3.02 |
 | --- | --- | --- |
@@ -6338,107 +2726,52 @@ pad`**（`nobits` 直接破：`resb 32` 让 `size` 涨 32 而 `bytes` 是 0）�
 | `a: dd ch` | `61 62 00 00` | 同 |
 | `a: dq ch` | `61 62` + 6×`00` | 同 |
 
-`db 256`→`00`、`db -129`→`7f`、`dw -32769`、`dd -2147483649`、
-`%assign ch 'abcd'` 都是同一类。`dq 0x10000000000000000` 则更早失败：
-tatum 报 `AS010: invalid integer literal`，NASM 警告后当 0。
+`db 256`→`00`、`db -129`→`7f`、`dw -32769`、`dd -2147483649`、`%assign ch 'abcd'` 都是同一类。`dq 0x10000000000000000` 则更早失败：tatum 报 `AS010: invalid integer literal`，NASM 警告后当 0。
 
-**字符串矩阵全部一致**（22 组，逐字节）：`db/dw 'ab'`、`dd 'ab'` 的补零、
-`dw 'abc'` → `61 62 63 00`、`dq 'abcdefghi'` 补到 16 字节、`db 1,'ab',3`、
-`dw 1,'ab',3`、空串 0 字节、`%define ch 'ab'` 后 `db ch` 写 **2 字节**。
-补零规则（ADR-0031 D7）在四种宽度上都没跑偏。
+**字符串矩阵全部一致**（22 组，逐字节）：`db/dw 'ab'`、`dd 'ab'` 的补零、`dw 'abc'` → `61 62 63 00`、`dq 'abcdefghi'` 补到 16 字节、`db 1,'ab',3`、`dw 1,'ab',3`、空串 0 字节、`%define ch 'ab'` 后 `db ch` 写 **2 字节**。补零规则（ADR-0031 D7）在四种宽度上都没跑偏。
 
-**结论：不改行为。** 「超宽报错、不静默截断」是 tatum 贯穿全局的口径：
-FR-72 写「`push 0x10000` 在 `bits 16` 仍报错，不做静默截断」，
-`design-insn-tables.md` 在 `ibs` 值域与 `enter` 帧大小两处都写「不引入 NASM
-的静默截断」。截断的真实代价不是洁癖——`db ch` 悄悄只剩 `61`，文件里看着
-像正常数据，错得无声。要截断有零成本写法，都实测与 NASM 同结果：
-`db ch & 0xFF` → `61`、`db ch >> 8` → `62`、`%define ch 'ab'` 后
-`db ch` → `61 62`。
+**结论：不改行为。** 「超宽报错、不静默截断」是 tatum 贯穿全局的口径：FR-72 写「`push 0x10000` 在 `bits 16` 仍报错，不做静默截断」，`design-insn-tables.md` 在 `ibs` 值域与 `enter` 帧大小两处都写「不引入 NASM 的静默截断」。截断的真实代价不是洁癖——`db ch` 悄悄只剩 `61`，文件里看着像正常数据，错得无声。要截断有零成本写法，都实测与 NASM 同结果：`db ch & 0xFF` → `61`、`db ch >> 8` → `62`、`%define ch 'ab'` 后 `db ch` → `61 62`。
 
 **一处自我纠正**：我最初判「`AS023` 在单测里零覆盖」，实际 `asm_fail("db
-256")`/`("db -129")`/`("dw 65536")`/`("dw -32769")` 四条已在（`grep
-"out of range"` 找不到是因为那几条只断言失败、不断文案）。所以**行为本来就
-被锁住了**，缺的是文案级断言与 `dd`/`dq` 两端。真正的缺口只有一个：
-`syntax` §9.7 没写数值越界怎么办——所以外部的第一反应是「和 nasm 不同」，
-而不是「查文档」。
+256")`/`("db -129")`/`("dw 65536")`/`("dw -32769")` 四条已在（`grep "out of range"` 找不到是因为那几条只断言失败、不断文案）。所以**行为本来就
+被锁住了**，缺的是文案级断言与 `dd`/`dq` 两端。真正的缺口只有一个：`syntax` §9.7 没写数值越界怎么办——所以外部的第一反应是「和 nasm 不同」，而不是「查文档」。
 
 **落地**（L0，纯文档 + 补测试，无代码改动）：
-- `syntax-v0.1.md` §9.7 加两条：四种宽度的精确值域（含 `dq` 不检查、
-  更宽字面量报 `AS010`）、越界报 `AS023` 不截断、显式截断的两个写法、
-  多字符常量小端打包与 `PP027` 的去向（`%define` 是字符串宏）。
-- `test_lang_asm.c`：`dd` 的 `4294967295`/`-2147483648` 正例与越一格反例、
-  `dq 9223372036854775808`（2^63 按位模式写出）、`AS023` 文案断言三条、
-  `db 0x6261 & 0xFF, 0x6261 >> 8` 正例。8588 → **8629**（TC-091 后 8611）。
+- `syntax-v0.1.md` §9.7 加两条：四种宽度的精确值域（含 `dq` 不检查、更宽字面量报 `AS010`）、越界报 `AS023` 不截断、显式截断的两个写法、多字符常量小端打包与 `PP027` 的去向（`%define` 是字符串宏）。
+- `test_lang_asm.c`：`dd` 的 `4294967295`/`-2147483648` 正例与越一格反例、`dq 9223372036854775808`（2^63 按位模式写出）、`AS023` 文案断言三条、`db 0x6261 & 0xFF, 0x6261 >> 8` 正例。8588 → **8629**（TC-091 后 8611）。
 - Debug/Release 完整 ctest 各 262/262；`check_docs` 113 docs / 1935 id refs。
 
-**顺带发现**：`syntax` §4.2 的示例 `db align_up(x, 8) * 2` 与 §8.2 的
-「普通语句不展开 `#expr` 调用」互相矛盾——实测 `db trunc(0x6261)` 报
-`AS013: function calls are not supported in assembly operands`，说明**数据
-伪指令的操作数里没有函数调用**。这条留作独立议题（见 §4.2 的文档债），
-本批不动。
+**顺带发现**：`syntax` §4.2 的示例 `db align_up(x, 8) * 2` 与 §8.2 的「普通语句不展开 `#expr` 调用」互相矛盾——实测 `db trunc(0x6261)` 报 `AS013: function calls are not supported in assembly operands`，说明**数据伪指令的操作数里没有函数调用**。这条留作独立议题（见 §4.2 的文档债），本批不动。
 
 ## 2026-11-21 任务组 TC-092：`trunc(...)` 显式截断（ADR-0061）
 
-上一批把「越界报错、不截断」写进了 `syntax` §9.7。这批给「我确实只要低位」
-一个语言级写法。
+上一批把「越界报错、不截断」写进了 `syntax` §9.7。这批给「我确实只要低位」一个语言级写法。
 
-**形式是用户选的，不是我拍的**。ADR-0061 初稿写的是前缀词 `db trunc ch`
-（仿 `strict`），卡片里给了「改函数式」这一项，funnyddq 选了它。理由当场
-就成立了：前缀词在 `db trunc -1` 处无法区分「截断 -1」与「符号 `trunc`
-减 1」，要再补一条「后面不能是运算符」的特殊规则；`trunc(...)` 用两个字符
-把这条规则消掉。**ADR 里把「否决前缀词」的理由写在这个位置，而不是写成
-「用户偏好」**——否则半年后没人知道为什么格式和 `strict` 不一样。
+**形式是用户选的，不是我拍的**。ADR-0061 初稿写的是前缀词 `db trunc ch`（仿 `strict`），卡片里给了「改函数式」这一项，funnyddq 选了它。理由当场就成立了：前缀词在 `db trunc -1` 处无法区分「截断 -1」与「符号 `trunc` 减 1」，要再补一条「后面不能是运算符」的特殊规则；`trunc(...)` 用两个字符把这条规则消掉。**ADR 里把「否决前缀词」的理由写在这个位置，而不是写成「用户偏好」**——否则半年后没人知道为什么格式和 `strict` 不一样。
 
-**整套设计的支点是「必须占满整个操作数」**。允许 `trunc(ch) + 1` 就等于
-允许表达式级函数：要动表达式解析器、要在求值器里传元素宽度、并且和
-`AS013`（操作数里没有函数调用）正面冲突。限定成「操作数外壳」之后，实现
-只是 `asm_data()` 切完操作数后剥一层括号，内部 token 走**原有**解析器——
-`db foo(1)` 一个字符都没改，仍报 `AS013`。这条边界必须有回归断言，否则
-特例会慢慢扩散成「其实操作数里可以调函数」。
+**整套设计的支点是「必须占满整个操作数」**。允许 `trunc(ch) + 1` 就等于允许表达式级函数：要动表达式解析器、要在求值器里传元素宽度、并且和 `AS013`（操作数里没有函数调用）正面冲突。限定成「操作数外壳」之后，实现只是 `asm_data()` 切完操作数后剥一层括号，内部 token 走**原有**解析器——`db foo(1)` 一个字符都没改，仍报 `AS013`。这条边界必须有回归断言，否则特例会慢慢扩散成「其实操作数里可以调函数」。
 
-**实现**：`emit_value()` 加 `bool wrap`（跳过值域检查、写低 `width` 字节）；
-`emit_data_value()` 加 `bool wrap`，并在 object 模式 `has_reloc` 时拒绝
-（截断是编译期断言，重定位项的最终值由链接器填）；`asm_data()` 在字符串
-分支之后做外壳剥离，用 `is_punct()` 配平括号。
+**实现**：`emit_value()` 加 `bool wrap`（跳过值域检查、写低 `width` 字节）；`emit_data_value()` 加 `bool wrap`，并在 object 模式 `has_reloc` 时拒绝（截断是编译期断言，重定位项的最终值由链接器填）；`asm_data()` 在字符串分支之后做外壳剥离，用 `is_punct()` 配平括号。
 
 **两个实现细节值得记**：
 
-1. **剥壳必须写成 `while` 而不是 `if`**。第一版用 `if`，`trunc(trunc(x))`
-   剥掉外层后内部还是 `trunc(...)`，落进表达式解析器 → 报 `AS013`——
-   那是给 `db foo(1)` 准备的错，出现在这里就是误导。改成循环后嵌套自然
-   等价于一次截断。
-2. **诊断坐标用 `mark = &s->v[start]`**，因为 `start` 在循环里会前移。
-   用原来的 `first` 会把所有内层的错都指到最外层的 `trunc` 上。
+1. **剥壳必须写成 `while` 而不是 `if`**。第一版用 `if`，`trunc(trunc(x))` 剥掉外层后内部还是 `trunc(...)`，落进表达式解析器 → 报 `AS013`——那是给 `db foo(1)` 准备的错，出现在这里就是误导。改成循环后嵌套自然等价于一次截断。
+2. **诊断坐标用 `mark = &s->v[start]`**，因为 `start` 在循环里会前移。用原来的 `first` 会把所有内层的错都指到最外层的 `trunc` 上。
 
-**测试用例第一版写错了**：用 `ch equ 0x6261` 定义常量，报
-`PA006: unexpected token '0x6261'`。原因是 **tatum 没有 `equ`**（`syntax`
-§9.7 早就写了），lang 前端要用 `#const ch = 0x6261`。这条再次印证「tatum
-不是 NASM 子集」——写测试时不能顺手照 NASM 的习惯来。
+**测试用例第一版写错了**：用 `ch equ 0x6261` 定义常量，报 `PA006: unexpected token '0x6261'`。原因是 **tatum 没有 `equ`**（`syntax` §9.7 早就写了），lang 前端要用 `#const ch = 0x6261`。这条再次印证「tatum 不是 NASM 子集」——写测试时不能顺手照 NASM 的习惯来。
 
-**收益的实质不是少打字**：`db ch & 0xFF` 只有 12 个字符，`trunc(ch)`
-并没有短多少。真正的差别是**没有可写错的掩码**——`db ch & 0x7F` 会悄悄
-改掉最高位、编出一份合法的错数据，而 `trunc(ch)` 的掩码由伪指令宽度决定，
-写不出来。同理 `dq ch & 0xFFFFFFFFFFFFFFFF` 是恒等式，`trunc` 在 `dq` 上
-则是显式的 no-op。
+**收益的实质不是少打字**：`db ch & 0xFF` 只有 12 个字符，`trunc(ch)` 并没有短多少。真正的差别是**没有可写错的掩码**——`db ch & 0x7F` 会悄悄改掉最高位、编出一份合法的错数据，而 `trunc(ch)` 的掩码由伪指令宽度决定，写不出来。同理 `dq ch & 0xFFFFFFFFFFFFFFFF` 是恒等式，`trunc` 在 `dq` 上则是显式的 no-op。
 
-**验证**：四宽度 × `trunc(x)` 与 `x & 0xFF` / `& 0xFFFF` / `& 0xFFFFFFFF`
-并列断言同字节；七条边界（含 `db trunc` 当符号、`trunc(ch) + 1` 报错、
-参数个数、字符串、object reloc、嵌套、`bin` 模式符号照常）；`db foo(1)`
-仍报 `AS013`。`test_lang_asm` 8629 → **8657**；码表 438 → **439**、
-覆盖率 622 → **626/626**（新增 4 个调用点）；Debug/Release ctest 各
-**262/262**；七道门禁全绿。
+**验证**：四宽度 × `trunc(x)` 与 `x & 0xFF` / `& 0xFFFF` / `& 0xFFFFFFFF` 并列断言同字节；七条边界（含 `db trunc` 当符号、`trunc(ch) + 1` 报错、参数个数、字符串、object reloc、嵌套、`bin` 模式符号照常）；`db foo(1)` 仍报 `AS013`。`test_lang_asm` 8629 → **8657**；码表 438 → **439**、覆盖率 622 → **626/626**（新增 4 个调用点）；Debug/Release ctest 各 **262/262**；七道门禁全绿。
 
 ## 2026-11-21 修文档：`#expr` 到底能不能写进汇编语句
 
-上一批末尾记了一句「`syntax` §4.2 与 §8.2 互相矛盾，留作独立议题」。这批
-把它清掉。
+上一批末尾记了一句「`syntax` §4.2 与 §8.2 互相矛盾，留作独立议题」。这批把它清掉。
 
 **三份材料、三种说法**：
 
-- §4.2：「展开结果作为一个整体参与外层表达式：`db align_up(x, 8) * 2`
-  等价于 `db (align_up 的结果) * 2`。」
-- §8.2：「普通语句不解析表达式，也不展开 `#expr` 调用：`db a + 1` 只做名字
-  替换，`db twice(5)` 原样输出。」
+- §4.2：「展开结果作为一个整体参与外层表达式：`db align_up(x, 8) * 2` 等价于 `db (align_up 的结果) * 2`。」
+- §8.2：「普通语句不解析表达式，也不展开 `#expr` 调用：`db a + 1` 只做名字替换，`db twice(5)` 原样输出。」
 - 实现：汇编器操作数里遇到 `ident(` 一律 `AS013`。
 
 **实测两行就把结论钉住了**：
@@ -6448,81 +2781,39 @@ FR-72 写「`push 0x10000` 在 `bits 16` 仍报错，不做静默截断」，
 | `db align_up(3, 4) * 2` | `AS013: function calls are not supported in assembly operands` |
 | `#const padded = align_up(3, 4) * 2` + `db padded` | `08` |
 
-所以 **§4.2 的语义描述是对的、作用域写错了**：`align_up(3, 4) * 2` 确实按
-「先算函数、结果整体参与外层表达式」得 8，但这件事发生在**宏层表达式**里，
-不是汇编语句里。§8.2 描述的行为与实现一致，而且给了理由（普通语句的名字
-替换与表达式求值是两层）。
+所以 **§4.2 的语义描述是对的、作用域写错了**：`align_up(3, 4) * 2` 确实按「先算函数、结果整体参与外层表达式」得 8，但这件事发生在**宏层表达式**里，不是汇编语句里。§8.2 描述的行为与实现一致，而且给了理由（普通语句的名字替换与表达式求值是两层）。
 
-**这个判断有旁证**：`test_lang_parser.c` 早就有
-`#const x = align_up(v, 8) * 2` 的 AST 断言（`(* align_up(v,8) 2)`），
-`test_lang_exec.c` 也早就有 `#const x = twice(5) + 1` → `db 11`。也就是说
-**「嵌套调用参与外层表达式」这件事一直被测试覆盖着**，只是文档里的例子随手
-写成了 `db`。修文档不是给设计打补丁，是把例子挪回它本来所在的层。
+**这个判断有旁证**：`test_lang_parser.c` 早就有 `#const x = align_up(v, 8) * 2` 的 AST 断言（`(* align_up(v,8) 2)`），`test_lang_exec.c` 也早就有 `#const x = twice(5) + 1` → `db 11`。也就是说**「嵌套调用参与外层表达式」这件事一直被测试覆盖着**，只是文档里的例子随手写成了 `db`。修文档不是给设计打补丁，是把例子挪回它本来所在的层。
 
-**改动**：§4.2 例子换 `#const` 形式 + 补一句「`#expr` 调用只活在宏层表达式
-里，`db twice(5)` 原样交下去报 `AS013`，要进数据伪指令先落成 `#const`」；
-§8.2 补互链并把 `db a + 1` 的结果说清（`db 3 + 1`，加法由汇编器算）；
-`test_lang_asm` 的 `asm_fail("db foo(1)")` 升级成断文案的
-`asm_fail_msg(..., "function calls are not supported in assembly operands")`
-——这是「宏层没展开」在汇编器侧的唯一可观察点，只断失败会漏掉文案回退。
+**改动**：§4.2 例子换 `#const` 形式 + 补一句「`#expr` 调用只活在宏层表达式里，`db twice(5)` 原样交下去报 `AS013`，要进数据伪指令先落成 `#const`」；§8.2 补互链并把 `db a + 1` 的结果说清（`db 3 + 1`，加法由汇编器算）；`test_lang_asm` 的 `asm_fail("db foo(1)")` 升级成断文案的 `asm_fail_msg(..., "function calls are not supported in assembly operands")`——这是「宏层没展开」在汇编器侧的唯一可观察点，只断失败会漏掉文案回退。
 
-**没补功能**：让 `db` 操作数直接调 `#expr` 等于给汇编器开函数调用，与
-`AS013` 的立场正面对撞，还要把宏层求值器与汇编器表达式（符号、`$`、宽度）
-重新对齐。ADR 里没有这个需求，实测也没有用户需要它——`#const` 中转一行就够。
+**没补功能**：让 `db` 操作数直接调 `#expr` 等于给汇编器开函数调用，与 `AS013` 的立场正面对撞，还要把宏层求值器与汇编器表达式（符号、`$`、宽度）重新对齐。ADR 里没有这个需求，实测也没有用户需要它——`#const` 中转一行就够。
 
 ## 2026-11-21 清单交叉引用精确到列（TC-093 / ADR-0062）
 
-ADR-0028 §5 的「不覆盖」清单原本有两条：统计信息与精确到列。统计信息在
-TC-091 / ADR-0060 清掉了，这批清第二条。
+ADR-0028 §5 的「不覆盖」清单原本有两条：统计信息与精确到列。统计信息在 TC-091 / ADR-0060 清掉了，这批清第二条。
 
-**痛点不是理论上的**。`db msg - start` 两个符号全在第 4 行，`; xref` 印
-`msg 4` / `start 4`，读者还得回源码里数位置才能确定哪个是哪个：
+**痛点不是理论上的**。`db msg - start` 两个符号全在第 4 行，`; xref` 印 `msg 4` / `start 4`，读者还得回源码里数位置才能确定哪个是哪个：
 
 ```asm
     db msg - start          ; 4:8 与 4:14
 ```
 
-**数据本来就在手边**。ADR-0028 当年把这项划进「不覆盖」的理由是「引用收集
-点只有 `line` 可用」，但 `asm_eval()` 收到的 `LangExpr` 本来就带 `col`——
-诊断报坐标用的就是它。所以这批没有新求值、没有新遍历，只是把一个早就在
-结构体里的字段存下来、排一遍、印出去。改动全在 `src/lang_asm.c`：
-`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 各加 `col`，`xref_hash()` 末尾
-多混一次 `col`，`asm_note_ref()` 多一个参数（唯一调用点
-`asm_eval()` 的 `LANG_EXPR_IDENT` 分支传 `e->col`），两个比较器扩到列，
-渲染改 `%d:%d`。
+**数据本来就在手边**。ADR-0028 当年把这项划进「不覆盖」的理由是「引用收集点只有 `line` 可用」，但 `asm_eval()` 收到的 `LangExpr` 本来就带 `col`——诊断报坐标用的就是它。所以这批没有新求值、没有新遍历，只是把一个早就在结构体里的字段存下来、排一遍、印出去。改动全在 `src/lang_asm.c`：`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 各加 `col`，`xref_hash()` 末尾多混一次 `col`，`asm_note_ref()` 多一个参数（唯一调用点 `asm_eval()` 的 `LANG_EXPR_IDENT` 分支传 `e->col`），两个比较器扩到列，渲染改 `%d:%d`。
 
-**这批唯一有分量的一条：去重键变了**。原键是 `(名字, 行)`，同一符号同一行
-引用多次只记一条——那是旧口径的正确行为（位置只有行）。带列之后同行两处
-是**两个不同位置**，键必须扩成 `(名字, 行, 列)`，`dw C - C` 于是记
-`7:8, 7:12`。这是对 **ADR-0034 D1 的修订**，不是补充；ADR-0062 D3 明确
-写了「修订」二字，免得后人把它当实现漂移。
+**这批唯一有分量的一条：去重键变了**。原键是 `(名字, 行)`，同一符号同一行引用多次只记一条——那是旧口径的正确行为（位置只有行）。带列之后同行两处是**两个不同位置**，键必须扩成 `(名字, 行, 列)`，`dw C - C` 于是记 `7:8, 7:12`。这是对 **ADR-0034 D1 的修订**，不是补充；ADR-0062 D3 明确写了「修订」二字，免得后人把它当实现漂移。
 
-**ADR-0034 那两条性质是本次的红线**：一是「组内按行号已升序，所以组内去重
-与逐组 `qsort` 都可以省」，二是「同名符号在最小行相同时次序仍确定，不能
-依赖输入序」。两级排序（分组键 `(名字,行,列)`、聚合排序在最小行相同时再比
-列）都扩到列之后，两条都还成立——组内按 `(行,列)` 升序，聚合的第二键
-`first_seen` 仍在。规模化测试里那条「同一行引用多个符号按首次引用序并列」
-的断言原样保留（`A` 在 `B` 前），只是串改成了 `5:8, 6:8` / `5:12`。
+**ADR-0034 那两条性质是本次的红线**：一是「组内按行号已升序，所以组内去重与逐组 `qsort` 都可以省」，二是「同名符号在最小行相同时次序仍确定，不能依赖输入序」。两级排序（分组键 `(名字,行,列)`、聚合排序在最小行相同时再比列）都扩到列之后，两条都还成立——组内按 `(行,列)` 升序，聚合的第二键 `first_seen` 仍在。规模化测试里那条「同一行引用多个符号按首次引用序并列」的断言原样保留（`A` 在 `B` 前），只是串改成了 `5:8, 6:8` / `5:12`。
 
-**内存零增长，除一处**：`XrefSlot` 与 `XrefOrder` 原本就有 4 字节填充，
-`col` 填进去后仍是 24 B；只有 `XrefRec`（名字副本那条）从 16 B 变 24 B。
-10 万引用多 800 KB，而清单是可选产物、`want_list` 为假时根本不收集，接受。
+**内存零增长，除一处**：`XrefSlot` 与 `XrefOrder` 原本就有 4 字节填充，`col` 填进去后仍是 24 B；只有 `XrefRec`（名字副本那条）从 16 B 变 24 B。10 万引用多 800 KB，而清单是可选产物、`want_list` 为假时根本不收集，接受。
 
-**不加开关**。沿用 ADR-0028 D1 / ADR-0060 的同一取舍：能用默认行为表达的
-事不加开关。兼容性方向也顺：行号仍在最前，需要旧格式的读者按 `:` 截断即可
-（ADR-0062 D6）。
+**不加开关**。沿用 ADR-0028 D1 / ADR-0060 的同一取舍：能用默认行为表达的事不加开关。兼容性方向也顺：行号仍在最前，需要旧格式的读者按 `:` 截断即可（ADR-0062 D6）。
 
-**验证**：golden `lang_listing.lst` 重生成，diff **只有一行**
-（`msg 6` → `msg 6:13`）。`test_lang_asm` **8657 → 8656**——检查项少了
-一条，少的是 `CHECK(xref && strstr(xref, "7, 7") == NULL)`，即「`dw C - C`
-不该出现两个 7」的反例；新口径下它本来就该出现，于是换成正面断言
-`"C                 7:8, 7:12\n"`。**旧断言是旧口径的化石，改口径时它必须
-跟着翻面，不能只删**。双配置 ctest 各 **262/262**，七道门禁全绿。
+**验证**：golden `lang_listing.lst` 重生成，diff **只有一行**（`msg 6` → `msg 6:13`）。`test_lang_asm` **8657 → 8656**——检查项少了一条，少的是 `CHECK(xref && strstr(xref, "7, 7") == NULL)`，即「`dw C - C` 不该出现两个 7」的反例；新口径下它本来就该出现，于是换成正面断言 `"C                 7:8, 7:12\n"`。**旧断言是旧口径的化石，改口径时它必须跟着翻面，不能只删**。双配置 ctest 各 **262/262**，七道门禁全绿。
 
 ## 2026-11-21 清单标注宏展开来源（TC-094 / ADR-0063）
 
-ADR-0028 §5 的三项「不覆盖」到这批全部清空。这一项被搁置最久的真实原因
-不是「要不要标」，而是**管道里没有位置通道**——四条实测把话说死了：
+ADR-0028 §5 的三项「不覆盖」到这批全部清空。这一项被搁置最久的真实原因不是「要不要标」，而是**管道里没有位置通道**——四条实测把话说死了：
 
 | 实测 | 结果 |
 | --- | --- |
@@ -6531,24 +2822,13 @@ ADR-0028 §5 的三项「不覆盖」到这批全部清空。这一项被搁置�
 | 嵌套宏 | `%line 9 "n.asm"` 一条盖住 `outer` 与 `inner` 两段 |
 | `--line-markers` 产物喂回 lang | `error[AS165]: ... got '%'`（每个标记一条） |
 
-最后一条是关键：**`--line-markers` 的产物一直不能喂回自家下游**。任何
-「通过中间文本传位置」的方案都得先补这一环，所以这件事一直没人碰。
+最后一条是关键：**`--line-markers` 的产物一直不能喂回自家下游**。任何「通过中间文本传位置」的方案都得先补这一环，所以这件事一直没人碰。
 
-**数据本来就在预处理器手里**。`TraceFrame` 带 (name, file, line, col,
-iteration, single)，诊断的 `PP073`/`PP074` 回溯就是拿它逐帧输出的。发射处
-`mark_output_line()` 只要沿 `pp->trace` 找**最近的非 `%rep` 帧**就拿到名字；
-行号更省——宏体行执行时传给 `exec_line()` 的 `line_no` **本来就是调用点**
-（`__LINE__` 的口径），原样可用。
+**数据本来就在预处理器手里**。`TraceFrame` 带 (name, file, line, col, iteration, single)，诊断的 `PP073`/`PP074` 回溯就是拿它逐帧输出的。发射处 `mark_output_line()` 只要沿 `pp->trace` 找**最近的非 `%rep` 帧**就拿到名字；行号更省——宏体行执行时传给 `exec_line()` 的 `line_no` **本来就是调用点**（`__LINE__` 的口径），原样可用。
 
-**通道选了「`%line` 加第三字段」**（funnyddq 在卡片里选的）。否决的两种：
-独立 `%origin` 标记（宏体结束要补清除标记，同行两宏与「宏调用后紧跟同行
-语句」两种情形会把归属带错，而 `%line` 自带重置语义）、旁文件映射（键是
-`.pp` 行号，改过 `.pp` 或走 `|` 管道就整份错位）。
+**通道选了「`%line` 加第三字段」**（funnyddq 在卡片里选的）。否决的两种：独立 `%origin` 标记（宏体结束要补清除标记，同行两宏与「宏调用后紧跟同行语句」两种情形会把归属带错，而 `%line` 自带重置语义）、旁文件映射（键是 `.pp` 行号，改过 `.pp` 或走 `|` 管道就整份错位）。
 
-**去重键必须加宏名，这条有实测撑腰**。原键是 (文件, 行)。嵌套宏展开时
-`outer` 自己那行与 `inner` 那行**共享同一个调用行 9**，只比前两个字段的话
-第二段不发光标，全部归到第一个宏头上——这正是改之前 `%line 9` 一条盖住
-三行的现象。改后是：
+**去重键必须加宏名，这条有实测撑腰**。原键是 (文件, 行)。嵌套宏展开时 `outer` 自己那行与 `inner` 那行**共享同一个调用行 9**，只比前两个字段的话第二段不发光标，全部归到第一个宏头上——这正是改之前 `%line 9` 一条盖住三行的现象。改后是：
 
 ```
 %line 9 "n.asm" "m"
@@ -6557,42 +2837,21 @@ iteration, single)，诊断的 `PP073`/`PP074` 回溯就是拿它逐帧输出的
     db 8
 ```
 
-**lang 侧把 `%line` 当位置指令消费**，这一条同时把上面的 `AS165` 修掉了。
-拦截点在 `exec_raw()` 的入口（`%` 不是合法标识符字符，与既有语句不冲突），
-不产生语句、不进 `stmts`——否则统计会多算，而且清单会多出一行空记录。
-标记表放 `LangIr` 而不是 `Asm`：它回答的是「语句从哪来」，与编码无关。
-查询用二分（标记按 `.pp` 行递增，但元语句重排后查询顺序不保证）。
+**lang 侧把 `%line` 当位置指令消费**，这一条同时把上面的 `AS165` 修掉了。拦截点在 `exec_raw()` 的入口（`%` 不是合法标识符字符，与既有语句不冲突），不产生语句、不进 `stmts`——否则统计会多算，而且清单会多出一行空记录。标记表放 `LangIr` 而不是 `Asm`：它回答的是「语句从哪来」，与编码无关。查询用二分（标记按 `.pp` 行递增，但元语句重排后查询顺序不保证）。
 
-**三处坐标一起切**（funnyddq 选的「语句 + 符号表 + xref」）：只切语句行
-会让同一个清单里有两套行号，互相指不上。`.pp → 源` 的映射集中成
-`src_line_of()` / `src_in_macro()` 两个助手，渲染期统一过一遍。
+**三处坐标一起切**（funnyddq 选的「语句 + 符号表 + xref」）：只切语句行会让同一个清单里有两套行号，互相指不上。`.pp → 源` 的映射集中成 `src_line_of()` / `src_in_macro()` 两个助手，渲染期统一过一遍。
 
-**xref 有两个坑**。一是**宏体内的引用没有源列**：列是展开文本里的列，
-硬给会误导，所以只写行（`9`），宏外仍是 `行:列`，于是同一符号两种形态
-并存：`msg 9, 5:8`。二是**映射后会撞车**：`dw C - C` 在宏体内是两处引用
-（`.pp` 行相同、列不同），映射到同一个「调用点行、无列」后必须再去一次重
-——这是去重键的第三次应用（ADR-0034 D1 → ADR-0062 D3 → 这里）。
+**xref 有两个坑**。一是**宏体内的引用没有源列**：列是展开文本里的列，硬给会误导，所以只写行（`9`），宏外仍是 `行:列`，于是同一符号两种形态并存：`msg 9, 5:8`。二是**映射后会撞车**：`dw C - C` 在宏体内是两处引用（`.pp` 行相同、列不同），映射到同一个「调用点行、无列」后必须再去一次重——这是去重键的第三次应用（ADR-0034 D1 → ADR-0062 D3 → 这里）。
 
-**D7 从「提示」改成「不提示」**。草案想在「输入一条 `%line` 都没有」时
-给表头加提示行，写下去才发现：默认两段式流程就是没有标记，于是**每一份
-既有清单 golden 都会多一行**，而这对本来没有宏的输入是纯噪声。改成「有标记
-才在表头补 `(source …)`」，代价是**既有 golden 零改动**——这条比提示值钱。
+**D7 从「提示」改成「不提示」**。草案想在「输入一条 `%line` 都没有」时给表头加提示行，写下去才发现：默认两段式流程就是没有标记，于是**每一份既有清单 golden 都会多一行**，而这对本来没有宏的输入是纯噪声。改成「有标记才在表头补 `(source …)`」，代价是**既有 golden 零改动**——这条比提示值钱。
 
-**验证**：`test_lang_asm` 8656 → **8686**（一个 30 断言的源位置块 + 六条
-`AS240` 形态错），`golden_line_markers` 加了嵌套宏（`%line 17 … "m2"` 与
-`"outer"` 两条并存，就是去重键加宏名那条决策的证据）、`rep_line_markers`
-**一字未改**（`%rep` 帧跳过宏名、同位置仍只有一条标记，反向确认没波及）。
-新码 `AS240` 一类六文案，码表 439 → **440**、覆盖率 626 → **632/632**。
-Debug/Release ctest 各 **262/262**，七道门禁全绿。
+**验证**：`test_lang_asm` 8656 → **8686**（一个 30 断言的源位置块 + 六条 `AS240` 形态错），`golden_line_markers` 加了嵌套宏（`%line 17 … "m2"` 与 `"outer"` 两条并存，就是去重键加宏名那条决策的证据）、`rep_line_markers` **一字未改**（`%rep` 帧跳过宏名、同位置仍只有一条标记，反向确认没波及）。新码 `AS240` 一类六文案，码表 439 → **440**、覆盖率 626 → **632/632**。Debug/Release ctest 各 **262/262**，七道门禁全绿。
 
-**还没做的**：完整展开链（现在只给最内层名字 + 最外层调用点）、`%rep`
-迭代序号、xref 打印顺序仍按 `.pp` 位置（宏内行 9 可能排在宏外行 5 之前）。
-三条都写进 `syntax` §9.7 与 ADR-0063 §5。
+**还没做的**：完整展开链（现在只给最内层名字 + 最外层调用点）、`%rep` 迭代序号、xref 打印顺序仍按 `.pp` 位置（宏内行 9 可能排在宏外行 5 之前）。三条都写进 `syntax` §9.7 与 ADR-0063 §5。
 
 ## 2026-11-21 清单的展开链与 %rep 迭代序号（TC-095 / ADR-0064）
 
-TC-094 让清单能说「来自哪个宏」，但只到最内层一层，`%rep` 的轮次完全
-不出现。两个缺口各有一行实测：
+TC-094 让清单能说「来自哪个宏」，但只到最内层一层，`%rep` 的轮次完全不出现。两个缺口各有一行实测：
 
 | 场景 | 改前 |
 | --- | --- |
@@ -6601,46 +2860,23 @@ TC-094 让清单能说「来自哪个宏」，但只到最内层一层，`%rep` 
 
 数据还是 `TraceFrame` 的：链是 `prev` 链，`%rep` 帧的 `iteration` 每轮 +1。
 
-**格式只加字段、不加语法**。尾随字段从「一个宏名」扩成任意多个，由内向外；
-`%rep` 帧写成 `"@<轮次>"`——`@` 不是标识符字符，与宏名不会撞，于是不需要
-新的字段类型、也不需要 `%trace` 那种配对清除标记（那正是 ADR-0063 否决过
-的路）。旧读者只读第一个字段也不会读错，扩展是纯追加。
+**格式只加字段、不加语法**。尾随字段从「一个宏名」扩成任意多个，由内向外；`%rep` 帧写成 `"@<轮次>"`——`@` 不是标识符字符，与宏名不会撞，于是不需要新的字段类型、也不需要 `%trace` 那种配对清除标记（那正是 ADR-0063 否决过的路）。旧读者只读第一个字段也不会读错，扩展是纯追加。
 
-**上限 8 不是拍脑袋**：递归宏允许到 `--max-depth` 256，不截断会让标记行与
-清单行按深度线性膨胀，而 9 层以上的嵌套不是给人看的。超限写 `"..."`，
-它不是合法标识符，不会与宏名混淆。
+**上限 8 不是拍脑袋**：递归宏允许到 `--max-depth` 256，不截断会让标记行与清单行按深度线性膨胀，而 9 层以上的嵌套不是给人看的。超限写 `"..."`，它不是合法标识符，不会与宏名混淆。
 
-**去重键必须收到整条链**。`%rep` 的两轮在（文件, 行, 宏名）上完全相同，
-只有链里的 `@1`/`@2` 不同——键不收链，第二轮就被算成第一轮，清单里两行
-共用一条标记。实现上直接比拼装好的链文本（`last_marker_chain`），比逐字段
-比省事，也天然覆盖「链深不同」的情况。
+**去重键必须收到整条链**。`%rep` 的两轮在（文件, 行, 宏名）上完全相同，只有链里的 `@1`/`@2` 不同——键不收链，第二轮就被算成第一轮，清单里两行共用一条标记。实现上直接比拼装好的链文本（`last_marker_chain`），比逐字段比省事，也天然覆盖「链深不同」的情况。
 
-**`in_macro` 是一位不能省的状态**。ADR-0063 用「链非空」判断「在宏体里、
-列号没意义」。加了 `@n` 之后，顶层 `%rep` 的链非空但**不是宏体**，它的列
-号在源里有效——所以 `LangSrcMark` 必须单独记 `in_macro`。这条有专门的
-单测（顶层 `%rep` 的引用给 `3:8`，宏体内的给 `9`）。
+**`in_macro` 是一位不能省的状态**。ADR-0063 用「链非空」判断「在宏体里、列号没意义」。加了 `@n` 之后，顶层 `%rep` 的链非空但**不是宏体**，它的列号在源里有效——所以 `LangSrcMark` 必须单独记 `in_macro`。这条有专门的单测（顶层 `%rep` 的引用给 `3:8`，宏体内的给 `9`）。
 
-**顺手收掉 ADR-0063 的尾巴**：xref 之前仍按 `.pp` 位置排队，于是宏内行 9
-排在宏外行 5 之前。这批把每组引用先映射、再按 `(行, 列)` 排（无列按列 0），
-`msg 9, 5:8` 变成 `msg 5:8, 9`。这条是**旧断言翻面**的第二次：TC-094 写的
-`9, 5:8` 断言在本批改成 `5:8, 9`，注释也一起改口径。
+**顺手收掉 ADR-0063 的尾巴**：xref 之前仍按 `.pp` 位置排队，于是宏内行 9 排在宏外行 5 之前。这批把每组引用先映射、再按 `(行, 列)` 排（无列按列 0），`msg 9, 5:8` 变成 `msg 5:8, 9`。这条是**旧断言翻面**的第二次：TC-094 写的 `9, 5:8` 断言在本批改成 `5:8, 9`，注释也一起改口径。
 
-**验证**：`test_lang_asm` 8686 → **8703**（新增嵌套链、顶层 `%rep` 的列保留、
-9 层截断、三种 `@` 坏形态）；`line_markers` 期望文件里嵌套那条从 `"m2"` 变
-`"m2" "outer"`；`rep_line_markers` 从一条标记变两条（`"@1"`/`"@2"`）——
-这是本批唯一动既有 golden 的地方。码表 440 不变、覆盖率 632 → **635/635**
-（`@` 校验多了 3 个调用点）。Debug/Release ctest 各 **262/262**，七道门禁
-全绿。
+**验证**：`test_lang_asm` 8686 → **8703**（新增嵌套链、顶层 `%rep` 的列保留、9 层截断、三种 `@` 坏形态）；`line_markers` 期望文件里嵌套那条从 `"m2"` 变 `"m2" "outer"`；`rep_line_markers` 从一条标记变两条（`"@1"`/`"@2"`）——这是本批唯一动既有 golden 的地方。码表 440 不变、覆盖率 632 → **635/635**（`@` 校验多了 3 个调用点）。Debug/Release ctest 各 **262/262**，七道门禁全绿。
 
-**还没做的**：每层自己的调用点位置（只给最外层行号，不然每个字段要再带
-两个数字）、`%rep` 的总轮数（`%exitrep` 提前退出时没有意义）、`%while`/`%for`
-一类循环的序号（它们不产生回溯帧）。三条写进 `syntax` §9.7 与 ADR-0064 D7。
+**还没做的**：每层自己的调用点位置（只给最外层行号，不然每个字段要再带两个数字）、`%rep` 的总轮数（`%exitrep` 提前退出时没有意义）、`%while`/`%for` 一类循环的序号（它们不产生回溯帧）。三条写进 `syntax` §9.7 与 ADR-0064 D7。
 
 ## 2026-11-21 清单 xref 的访问分类与 obj 格式引用补齐（TC-096 / ADR-0065）
 
-`; xref` 一直只回答「哪里引用了这个符号」。同一个 `msg`，在
-`mov [msg], bx` 与 `mov bx, [msg]` 里印出来是同一个位置——读反汇编的人
-只能回头查指令语义，而清单存在的意义正是「不用回头查」。
+`; xref` 一直只回答「哪里引用了这个符号」。同一个 `msg`，在 `mov [msg], bx` 与 `mov bx, [msg]` 里印出来是同一个位置——读反汇编的人只能回头查指令语义，而清单存在的意义正是「不用回头查」。
 
 ### 摸底先撞上一个既有缺陷
 
@@ -6651,71 +2887,35 @@ TC-094 让清单能说「来自哪个宏」，但只到最内层一层，`%rep` 
 ; -f elf64  → done 10:9                                （msg 的 4 处全丢）
 ```
 
-根因是**记录点只有一处**：`asm_eval()` 的 `LANG_EXPR_IDENT` 分支。而 obj
-格式的符号操作数在第一趟被 `eval_maybe_symbol()` 的符号短路（`pass == 1`
-直接返回 0，不求值也就没人记），第二趟走 `eval_write()` → `asm_eval_refs()`，
-那条路根本不调用 `asm_note_ref()`。于是 obj 格式下只有分支目标（走
-`asm_eval`）留下了引用。
+根因是**记录点只有一处**：`asm_eval()` 的 `LANG_EXPR_IDENT` 分支。而 obj 格式的符号操作数在第一趟被 `eval_maybe_symbol()` 的符号短路（`pass == 1` 直接返回 0，不求值也就没人记），第二趟走 `eval_write()` → `asm_eval_refs()`，那条路根本不调用 `asm_note_ref()`。于是 obj 格式下只有分支目标（走 `asm_eval`）留下了引用。
 
-补法是 `asm_eval_refs()` 的 `LANG_EXPR_IDENT` 分支也记一次，去重键与
-`asm_eval` 共用（两趟命中同一位置只留一条）。`-f bin` 不经过那条路，
-既有 bin golden 零改动。**这条必须前置**：访问分类不做在完整的引用集合上，
-六个 obj 格式就全是空白。
+补法是 `asm_eval_refs()` 的 `LANG_EXPR_IDENT` 分支也记一次，去重键与 `asm_eval` 共用（两趟命中同一位置只留一条）。`-f bin` 不经过那条路，既有 bin golden 零改动。**这条必须前置**：访问分类不做在完整的引用集合上，六个 obj 格式就全是空白。
 
 ### 分类数据放表里，不放代码里
 
-访问类按 `(助记符, 操作数个数)` 定，理由是可证的：`insns.dat` 的操作数序
-就是源序（目的在前），而访问类只取决于「这个位置是目的还是源、目的读不读
-旧值」，与宽度/前缀无关。实测 2462 个形式收敛到 **1244 个组合**，其中只有
-**33 个**助记符在不同形式下操作数个数不同（`imul`、`fadd`、`retn`、`vmovsd`…），
-用 `助记符:个数` 单独写。
+访问类按 `(助记符, 操作数个数)` 定，理由是可证的：`insns.dat` 的操作数序就是源序（目的在前），而访问类只取决于「这个位置是目的还是源、目的读不读旧值」，与宽度/前缀无关。实测 2462 个形式收敛到 **1244 个组合**，其中只有 **33 个**助记符在不同形式下操作数个数不同（`imul`、`fadd`、`retn`、`vmovsd`…），用 `助记符:个数` 单独写。
 
-1244 里还有 **307 个没有任何可访存的操作数**（全是立即数与纯寄存器），
-它们的符号引用只可能来自立即数，而立即数一律记 `A`——不必进表。落地时
-`tools/xref_access.dat` **937 行**。
+1244 里还有 **307 个没有任何可访存的操作数**（全是立即数与纯寄存器），它们的符号引用只可能来自立即数，而立即数一律记 `A`——不必进表。落地时 `tools/xref_access.dat` **937 行**。
 
-真正的收益是可枚举：**只有 239 个组合的「第一个操作数」可能是内存**，
-W / RW / R 的判断只发生在这 239 处；其余位置只可能是「读」（第二操作数
-是内存时），或者根本不可能有符号（寄存器）。逐条复核的就是那 239 行。
+真正的收益是可枚举：**只有 239 个组合的「第一个操作数」可能是内存**，W / RW / R 的判断只发生在这 239 处；其余位置只可能是「读」（第二操作数是内存时），或者根本不可能有符号（寄存器）。逐条复核的就是那 239 行。
 
 ### 覆盖率靠生成器，不靠自觉
 
-`gen_insn_tables.py` 现在解析这张表并强制三件事：缺项、字母个数与操作数
-个数不符、**可访存的位置写 `-`**，任一成立就报错退出、不出头文件。于是
-「往 `insns.dat` 加一条指令忘了分类」变成构建失败，而不是静默 `W`。
-`check_insn_tables.py`（既有门禁：重生成 + 逐字节比对）顺带兜住「改了表
-忘了重生成」，另加两条反例——删掉 `mov` 那一行、把它的 `w r` 改成 `- -`
-——证明这三条护栏真的会红。
+`gen_insn_tables.py` 现在解析这张表并强制三件事：缺项、字母个数与操作数个数不符、**可访存的位置写 `-`**，任一成立就报错退出、不出头文件。于是「往 `insns.dat` 加一条指令忘了分类」变成构建失败，而不是静默 `W`。`check_insn_tables.py`（既有门禁：重生成 + 逐字节比对）顺带兜住「改了表忘了重生成」，另加两条反例——删掉 `mov` 那一行、把它的 `w r` 改成 `- -`——证明这三条护栏真的会红。
 
-门禁自己也有个坑：它的 18 条反例行与 12 条正例行都是**合成数据**
-（`vfoo`/`va`/`vb`），这些助记符当然没有访问分类，会被新护栏先拦住、掩盖
-用例真正要断言的校验。改法是让 `_gen_with_rows()` 按行的操作数个数补一条
-全 `x` 的存根（`x` 只是占位，用例断的是别的字段）。
+门禁自己也有个坑：它的 18 条反例行与 12 条正例行都是**合成数据**（`vfoo`/`va`/`vb`），这些助记符当然没有访问分类，会被新护栏先拦住、掩盖用例真正要断言的校验。改法是让 `_gen_with_rows()` 按行的操作数个数补一条全 `x` 的存根（`x` 只是占位，用例断的是别的字段）。
 
 ### 访问类走参数，不走全局状态
 
-`asm_eval` / `asm_eval_refs` / `eval_write` / `eval_maybe_symbol` /
-`mem_analyze` 各加一个 `RefAccess` 参数。这不是风格问题：这些函数有 34 处
-调用点，**用参数能让编译器逐个点名**；用 `a->ref_access` 一类字段则会
-「漏设一处、静默继承上一处的类」——`nops` 靠调用点自觉（ADR-0041 的漏检
-源）、`def_of_form` 缓存失效（TC-089 猜了两轮）都是同一个坑。
+`asm_eval` / `asm_eval_refs` / `eval_write` / `eval_maybe_symbol` / `mem_analyze` 各加一个 `RefAccess` 参数。这不是风格问题：这些函数有 34 处调用点，**用参数能让编译器逐个点名**；用 `a->ref_access` 一类字段则会「漏设一处、静默继承上一处的类」——`nops` 靠调用点自觉（ADR-0041 的漏检源）、`def_of_form` 缓存失效（TC-089 猜了两轮）都是同一个坑。
 
-内存操作数的位移统一在 `mem_analyze()` 里求值，那里只有 `Operand *`、没有
-序号，所以 `Asm` 记「当前指令的操作数表 + 形式的访问串」，`op_access()`
-用**指针差**还原序号（7 个调用点，全部来自 `ol->ops`）。指令之外的引用
-（立即数、数据初值、分支目标、`times`/`org` 计数）一律 `A`；
-`asm_stmt_inner()` 每条语句开头清空这两位。
+内存操作数的位移统一在 `mem_analyze()` 里求值，那里只有 `Operand *`、没有序号，所以 `Asm` 记「当前指令的操作数表 + 形式的访问串」，`op_access()` 用**指针差**还原序号（7 个调用点，全部来自 `ol->ops`）。指令之外的引用（立即数、数据初值、分支目标、`times`/`org` 计数）一律 `A`；`asm_stmt_inner()` 每条语句开头清空这两位。
 
-**一个必须单独处理的地方**：64 位的内存操作数默认 RIP 相对，编码时指令
-总长还不知道，求值被推迟到 `resolve_rip_fixes()`；那时 `cur_ol` 早清了。
-所以 `RipFix` 要**带着访问类**走到回填时刻，否则 `movaps [msg], xmm0`
-会被记成取地址（第一版就是这个错，实测 `-f elf64` 五个引用全是 `A`）。
+**一个必须单独处理的地方**：64 位的内存操作数默认 RIP 相对，编码时指令总长还不知道，求值被推迟到 `resolve_rip_fixes()`；那时 `cur_ol` 早清了。所以 `RipFix` 要**带着访问类**走到回填时刻，否则 `movaps [msg], xmm0` 会被记成取地址（第一版就是这个错，实测 `-f elf64` 五个引用全是 `A`）。
 
 ### 显示与去重
 
-`refs` 从 `4:13` 变 `4:13 R`（字母在后、空格分隔）。去重键扩成
-`(行, 列, 访问)`：宏体里的一读一写会映射到**同一个调用点行**，旧键会把
-第二条吃掉；现在两条都留，排序键在 `(行, 列)` 之后加访问序号，输出确定：
+`refs` 从 `4:13` 变 `4:13 R`（字母在后、空格分隔）。去重键扩成 `(行, 列, 访问)`：宏体里的一读一写会映射到**同一个调用点行**，旧键会把第二条吃掉；现在两条都留，排序键在 `(行, 列)` 之后加访问序号，输出确定：
 
 ```
 msg               3 R, 3 W
@@ -6723,34 +2923,21 @@ msg               3 R, 3 W
 
 ### 验证
 
-`test_lang_asm` 8703 → **8709**，三组断言：13 条整数/分支/`lea` 矩阵
-（`mov [m],r`→W、`mov r,[m]`→R、`add [m],1`→RW、`cmp`→R、`push [m]`→R、
-`lea`→A、`jmp`→A、`xchg`/`bts`→RW、`bt`→R、`imul r,[m]`→R、立即数→A、
-`dw`→A）、17 条向量与 x87 矩阵（`movaps` 读/写两侧、`punpcklbw`/`pshufd`/
-`shufps`/`comiss` 的读、`vaddps`、`fld`/`fstp`/`fadd`/`fild`/`fistp`、
-`setz`、`pop`），以及宏体同点两访问。`lang_listing` golden 的 xref 行由
-`msg 6:13` 变 `msg 6:13 A`——本批唯一动到的既有 golden。Debug/Release
-ctest 各 **262/262**，七道门禁全绿。
+`test_lang_asm` 8703 → **8709**，三组断言：13 条整数/分支/`lea` 矩阵（`mov [m],r`→W、`mov r,[m]`→R、`add [m],1`→RW、`cmp`→R、`push [m]`→R、`lea`→A、`jmp`→A、`xchg`/`bts`→RW、`bt`→R、`imul r,[m]`→R、立即数→A、`dw`→A）、17 条向量与 x87 矩阵（`movaps` 读/写两侧、`punpcklbw`/`pshufd`/ `shufps`/`comiss` 的读、`vaddps`、`fld`/`fstp`/`fadd`/`fild`/`fistp`、`setz`、`pop`），以及宏体同点两访问。`lang_listing` golden 的 xref 行由 `msg 6:13` 变 `msg 6:13 A`——本批唯一动到的既有 golden。Debug/Release ctest 各 **262/262**，七道门禁全绿。
 
 ### 还没做的
 
-- 隐式操作数不进 xref（字符串指令的 `[rsi]`/`[rdi]`、栈、`rdx:rax`、x87
-  栈顶）：那里没有符号可记。
+- 隐式操作数不进 xref（字符串指令的 `[rsi]`/`[rdi]`、栈、`rdx:rax`、x87 栈顶）：那里没有符号可记。
 - 访问的时序与次数（`rep movsb` 读几次）不表达。
-- 正确性只能靠逐条复核：门禁保证「不漏」，不保证「对」。`movaps` 是 `W`、
-  `punpcklbw` 的**内存**操作数是 `R`（目的在读它，但目的是寄存器，不进表）
-  这类同族不同义的地方，靠上面那两组矩阵钉住已知难点。
+- 正确性只能靠逐条复核：门禁保证「不漏」，不保证「对」。`movaps` 是 `W`、`punpcklbw` 的**内存**操作数是 `R`（目的在读它，但目的是寄存器，不进表）这类同族不同义的地方，靠上面那两组矩阵钉住已知难点。
 
 ## 2026-11-22 反汇编输出文本生成的改造（TC-097 / TC-098 / ADR-0066）
 
-上一轮（TC-090）把 `random` 档从 1.8 推到 3.4 MB/s 之后留下一句「到这里被
-什么限住未测」。这一轮先把它测清，再改。
+上一轮（TC-090）把 `random` 档从 1.8 推到 3.4 MB/s 之后留下一句「到这里被什么限住未测」。这一轮先把它测清，再改。
 
 ### TC-097：限速点是「每行输出」，不是解码
 
-两步：先做不碰代码的四组对照（同一份 16 MiB 输入，`stdout` 分别落文件与
-接设备），再上临时探针（`TATUM_DISASM_SEG` + `__rdtsc()` 分段 + 运行末尾
-打一行，**提交前已删**）把 `lang_disasm_one()` 与 `print_row()` 分开计。
+两步：先做不碰代码的四组对照（同一份 16 MiB 输入，`stdout` 分别落文件与接设备），再上临时探针（`TATUM_DISASM_SEG` + `__rdtsc()` 分段 + 运行末尾打一行，**提交前已删**）把 `lang_disasm_one()` 与 `print_row()` 分开计。
 
 | 输入 | 行数 | 字节/行 | `dec` 周期/行 | `out` 周期/行 | `out` 占比 |
 | --- | --- | --- | --- | --- | --- |
@@ -6759,24 +2946,15 @@ ctest 各 **262/262**，七道门禁全绿。
 | `00` 填满 | 8 388 608 | 2.0 | 298 | 1734 | 85.3% |
 | `endbr64` | 4 194 304 | 4.0 | 160 | 1582 | 90.8% |
 
-**稳定的是行/秒（122–180 万），不是 MB/s。** `db` 路径不特殊（`db` 行
-占比为 0 的两档与 13.4% 那档同档）。另一个操作事实：写**设备**比写**文件**
-慢 1.4 倍（`random` 5.45 s vs 7.63 s），CRT 对非磁盘句柄走行缓冲——所以
-`/dev/null` 量的数字不可比，`bench_disasm.py` 落文件的口径是对的。
+**稳定的是行/秒（122–180 万），不是 MB/s。** `db` 路径不特殊（`db` 行占比为 0 的两档与 13.4% 那档同档）。另一个操作事实：写**设备**比写**文件**慢 1.4 倍（`random` 5.45 s vs 7.63 s），CRT 对非磁盘句柄走行缓冲——所以 `/dev/null` 量的数字不可比，`bench_disasm.py` 落文件的口径是对的。
 
 ### ADR-0066：先把判据立起来
 
-反汇编侧此前**没有任何性能条目**，改不改、改到多少算够全靠口头约定。
-新增 **NFR-08**：只按 `tools/bench_disasm.py` 的四档与 `--shapes` 判定，
-Release、每类中位、**不设 CI 计时门槛**（理由同 NFR-07：共享机器必然抖），
-且任何相关改动要求反汇编文本**逐字节不变**。目标值不进 NFR、进任务卡，
-随批次更新（本批：`out` ≤800 周期/行、四档 ≥1.4×、行/秒 ≥2.0 M）。
+反汇编侧此前**没有任何性能条目**，改不改、改到多少算够全靠口头约定。新增 **NFR-08**：只按 `tools/bench_disasm.py` 的四档与 `--shapes` 判定，Release、每类中位、**不设 CI 计时门槛**（理由同 NFR-07：共享机器必然抖），且任何相关改动要求反汇编文本**逐字节不变**。目标值不进 NFR、进任务卡，随批次更新（本批：`out` ≤800 周期/行、四档 ≥1.4×、行/秒 ≥2.0 M）。
 
 ### TC-098：手写拼接 + 单次 `fwrite`
 
-`lang_disasm_print_row()` 原来每条指令要「逐字节一次 `snprintf`」（字节列
-最多 8 次）+ 三处 `fprintf`。改成：地址手写小写十六进制、字节两字符查表、
-整行拼进栈缓冲、一次 `fwrite`。
+`lang_disasm_print_row()` 原来每条指令要「逐字节一次 `snprintf`」（字节列最多 8 次）+ 三处 `fprintf`。改成：地址手写小写十六进制、字节两字符查表、整行拼进栈缓冲、一次 `fwrite`。
 
 | 档 | 改前 | 改后 | 倍数 |
 | --- | --- | --- | --- |
@@ -6785,11 +2963,7 @@ Release、每类中位、**不设 CI 计时门槛**（理由同 NFR-07：共享�
 | `random` | 3.1 MB/s | **8.5** | 2.74x |
 | `prefix-dense` | 12.4 MB/s | **123.1** | 9.93x |
 
-**踩到的坑（这一轮最值钱的一条）**：第一版按「x86 单条指令最多 15 字节」
-定长 320 字节缓冲。`prefix-dense` 那档 16 MiB 输入只有**一行**——`db` 退化
-把整段并成一条——直接 `0xC0000409`（`/GS` 拦住）。**golden 全绿也没发现**，
-是基准的四档先崩的：**golden 覆盖的是「文本对不对」，不覆盖「行有多长」。**
-改成字节列尾巴按块刷出（指令行仍一次写出），逐字节证据：
+**踩到的坑（这一轮最值钱的一条）**：第一版按「x86 单条指令最多 15 字节」定长 320 字节缓冲。`prefix-dense` 那档 16 MiB 输入只有**一行**——`db` 退化把整段并成一条——直接 `0xC0000409`（`/GS` 拦住）。**golden 全绿也没发现**，是基准的四档先崩的：**golden 覆盖的是「文本对不对」，不覆盖「行有多长」。**改成字节列尾巴按块刷出（指令行仍一次写出），逐字节证据：
 
 | 输入 | 输出规模 | 改前/改后 SHA-256 |
 | --- | --- | --- |
@@ -6797,47 +2971,27 @@ Release、每类中位、**不设 CI 计时门槛**（理由同 NFR-07：共享�
 | `random` 16 MiB | 390 895 498 字节 | 一致 |
 | `golden_disasm_*` | 全用例 | 逐字节一致 |
 
-另补 5 条单测（`test_lang_disasm` 1602 → **1612**）：1 字节、15 字节 +
-`rip-rel`、10 字节跨 8 字节列、**300 字节跨缓冲边界**、191 字符文本。
-期望值由 `snprintf` 走「旧实现那条路径」独立重建，不拿被测实现自证。
+另补 5 条单测（`test_lang_disasm` 1602 → **1612**）：1 字节、15 字节 + `rip-rel`、10 字节跨 8 字节列、**300 字节跨缓冲边界**、191 字符文本。期望值由 `snprintf` 走「旧实现那条路径」独立重建，不拿被测实现自证。
 
 ### 还没做的
 
-- `out` 剩下的 ~250 周期/行里还有什么（`fwrite` 的固定开销？文本已由
-  `lang_disasm_one()` 渲染，这里只搬运）没拆；再往上要多半是**输出量**
-  本身，不是常数项。
-- 「写设备慢 1.4 倍」没有处理：`setvbuf` 全缓冲会破坏 `tatum-dbg` 与管道的
-  逐行可见性，ADR-0066 D4 明确否决，**记进文档不当缺陷**。
+- `out` 剩下的 ~250 周期/行里还有什么（`fwrite` 的固定开销？文本已由 `lang_disasm_one()` 渲染，这里只搬运）没拆；再往上要多半是**输出量**本身，不是常数项。
+- 「写设备慢 1.4 倍」没有处理：`setvbuf` 全缓冲会破坏 `tatum-dbg` 与管道的逐行可见性，ADR-0066 D4 明确否决，**记进文档不当缺陷**。
 
 ## 2026-11-22 clang-cl 验证基线与 UBSan（TC-099 / ADR-0067）
 
-T-01 的空格「UBSan 未纳入（本机无 clang）」挂了整一年。补它之前得先过一个门：
-ADR-0055 §9 写的是「**引入 clang 基线时**重审 D1/D4/D7」，而它的否决表里
-明确记着「装 LLVM 只为 fuzz 会把『换编译器』引入成第二条未验证基线」。所以
-这一轮的正确顺序是**先证明第二条基线成立，再谈它多查一类缺陷**。
+T-01 的空格「UBSan 未纳入（本机无 clang）」挂了整一年。补它之前得先过一个门：ADR-0055 §9 写的是「**引入 clang 基线时**重审 D1/D4/D7」，而它的否决表里明确记着「装 LLVM 只为 fuzz 会把『换编译器』引入成第二条未验证基线」。所以这一轮的正确顺序是**先证明第二条基线成立，再谈它多查一类缺陷**。
 
 ### 四件实测
 
-1. **VS 不带编译器**：`VC/Tools/Llvm/{x64,ARM64}/bin` 只有 `clang-format`、
-   `clang-tidy`。另装 LLVM 23.1.6（901 284 676 字节，sha256 `16af0591…ced82b2`
-   与 GitHub 资产的 `digest` 逐字符一致）。GitHub 直连 0.37 MB/s，TUNA 镜像
-   11.4 MB/s——镜像只是传输手段，校验和以官方为准。
-2. **clang-cl 自己找得到 MSVC 与 SDK**（不跑 `vcvars` 也能编链），但 Ninja 树
-   会卡在 `try_compile` 的 RC 步骤：`rc.exe` 不在 `PATH`。补 SDK 的
-   `bin/<ver>/x64` 后配置通过。这是操作坑，不是代码问题。
-3. **clang 树 262/262 全绿**，`golden_*` 逐字节一致——**输出与 MSVC 构建一致**。
-   11 条额外警告（`missing-field-initializers`、`ST_REGS` 未使用等）都是既有
-   代码，MSVC 不报这类，本卡不清理。
-4. **官方 UBSan 运行时在 Windows 上不可用**（三条独立证据）：`/MT` 链不上
-   （`__declspec(dllimport) getenv`）、`/MD` 仍缺 `QueryVirtualMemoryInformation`
-   与 `CommandLineToArgvW`、补库后还缺 `__coe_win::ContinueOnError`；该库的
-   构建路径是 `D:/a/_work/1/s/src/vctools/asan/…`（微软侧构建），依赖私有
-   符号且不随包发布。MSVC 的 `lib/x64` 里也**没有** ubsan。
+1. **VS 不带编译器**：`VC/Tools/Llvm/{x64,ARM64}/bin` 只有 `clang-format`、`clang-tidy`。另装 LLVM 23.1.6（901 284 676 字节，sha256 `16af0591…ced82b2` 与 GitHub 资产的 `digest` 逐字符一致）。GitHub 直连 0.37 MB/s，TUNA 镜像 11.4 MB/s——镜像只是传输手段，校验和以官方为准。
+2. **clang-cl 自己找得到 MSVC 与 SDK**（不跑 `vcvars` 也能编链），但 Ninja 树会卡在 `try_compile` 的 RC 步骤：`rc.exe` 不在 `PATH`。补 SDK 的 `bin/<ver>/x64` 后配置通过。这是操作坑，不是代码问题。
+3. **clang 树 262/262 全绿**，`golden_*` 逐字节一致——**输出与 MSVC 构建一致**。11 条额外警告（`missing-field-initializers`、`ST_REGS` 未使用等）都是既有代码，MSVC 不报这类，本卡不清理。
+4. **官方 UBSan 运行时在 Windows 上不可用**（三条独立证据）：`/MT` 链不上（`__declspec(dllimport) getenv`）、`/MD` 仍缺 `QueryVirtualMemoryInformation` 与 `CommandLineToArgvW`、补库后还缺 `__coe_win::ContinueOnError`；该库的构建路径是 `D:/a/_work/1/s/src/vctools/asan/…`（微软侧构建），依赖私有符号且不随包发布。MSVC 的 `lib/x64` 里也**没有** ubsan。
 
 ### 于是改走陷阱模式
 
-`-fsanitize=undefined -fsanitize-trap=undefined`：不链运行时、与 `/MT` 共存、
-UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
+`-fsanitize=undefined -fsanitize-trap=undefined`：不链运行时、与 `/MT` 共存、UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
 
 | 项 | 值 |
 | --- | --- |
@@ -6845,26 +2999,16 @@ UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
 | tatum 二进制 `ud1` 计数 | 插桩树 **803** / 常规树 **0** |
 | UBSan 树全量 CTest | **262/262**，零触发 |
 
-代价写进 ADR-0067 D6：**没有诊断文字**，只判「有没有」不判「在哪」；
-配 `llvm-symbolizer --obj=<exe>` 可把故障地址翻回源码行。它**不替代** ASan
-（越界 vs 未定义行为），Windows 的 ASan 仍无 LSan，泄漏检测还是没有。
+代价写进 ADR-0067 D6：**没有诊断文字**，只判「有没有」不判「在哪」；配 `llvm-symbolizer --obj=<exe>` 可把故障地址翻回源码行。它**不替代** ASan（越界 vs 未定义行为），Windows 的 ASan 仍无 LSan，泄漏检测还是没有。
 
 ### 顺带修正一处旧守卫
 
-`TATUM_SANITIZE=address` 原来用 `if(NOT MSVC)` 守卫——**clang-cl 也满足它**
-（clang-cl 模拟 MSVC），会静默走进 ASan 分支并把运行时目录算成 LLVM 的
-`bin/`（错的目录、错的运行时）。改成按 `CMAKE_C_COMPILER_ID` 守卫：
-`address` 只认 MSVC、`undefined` 只认 Clang，两条都实测被拒。
+`TATUM_SANITIZE=address` 原来用 `if(NOT MSVC)` 守卫——**clang-cl 也满足它**（clang-cl 模拟 MSVC），会静默走进 ASan 分支并把运行时目录算成 LLVM 的 `bin/`（错的目录、错的运行时）。改成按 `CMAKE_C_COMPILER_ID` 守卫：`address` 只认 MSVC、`undefined` 只认 Clang，两条都实测被拒。
 
 ### 没做的
 
-- **libFuzzer 没接**。但「Windows 上没有 libFuzzer」是错的：clang 包带
-  `clang_rt.fuzzer{,_interceptors,_no_main}`，MSVC 的 `lib/x64` 带
-  `clang_rt.fuzzer_{MT,MD}{,d}`。缺的是**进程内 harness**（现有测试全走进程
-  边界），入口 API、语料、单轮预算、落盘方式都是独立设计问题，下一张卡再说。
-- **一次未定位的抖动**：clang 树首次 4 路并行全量里 `fuzz_smoke` 失败过一次，
-  单跑与随后两轮全量都通过。该用例单子进程超时 10 s，首跑遇新二进制实时扫描
-  是可疑原因，但没有抓到证据——**不写成已解决**。
+- **libFuzzer 没接**。但「Windows 上没有 libFuzzer」是错的：clang 包带 `clang_rt.fuzzer{,_interceptors,_no_main}`，MSVC 的 `lib/x64` 带 `clang_rt.fuzzer_{MT,MD}{,d}`。缺的是**进程内 harness**（现有测试全走进程边界），入口 API、语料、单轮预算、落盘方式都是独立设计问题，下一张卡再说。
+- **一次未定位的抖动**：clang 树首次 4 路并行全量里 `fuzz_smoke` 失败过一次，单跑与随后两轮全量都通过。该用例单子进程超时 10 s，首跑遇新二进制实时扫描是可疑原因，但没有抓到证据——**不写成已解决**。
 
 ## 2026-11-22 `assign` 用例的中间产物陷阱（TC-100）
 
@@ -6877,8 +3021,7 @@ UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
     dq 25185
 ```
 
-第一行是**不可能汇编成功的**——`db` 只收 `-128..255`，25185 必然 `AS023`。
-先把三段实测分开做，确认到底哪一段有问题：
+第一行是**不可能汇编成功的**——`db` 只收 `-128..255`，25185 必然 `AS023`。先把三段实测分开做，确认到底哪一段有问题：
 
 | 环节 | 命令 | 结果 |
 | --- | --- | --- |
@@ -6886,16 +3029,11 @@ UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
 | 汇编 | `--frontend lang -f bin` 喂上一步的 `.pp` | `AS023: value 25185 out of range for db`，rc=1，**无产物** |
 | NASM 3.02 | `nasm -f bin assign.tasm` | 同样折成 25185，`db` 处 `warning: byte exceeds bounds` 后截断写 `61` |
 
-所以**产品是对的**（`syntax-v0.1.md` §9.7 / `macro-system.md` §3.1 都写明
-不做静默截断），问题在用例本身：它把「下游必然拒收的中间产物」当成期望产物
-钉住了。三个具体后果：
+所以**产品是对的**（`syntax-v0.1.md` §9.7 / `macro-system.md` §3.1 都写明不做静默截断），问题在用例本身：它把「下游必然拒收的中间产物」当成期望产物钉住了。三个具体后果：
 
-1. 期望文件不可汇编——照它重新生成 golden 的人，会得到一个无法通过
-   `--frontend lang` 的期望；
-2. `dw`/`dd`/`dq` 三行输出完全相同，没有任何增量覆盖，用例实际只测到
-   「折叠值是 25185」这一件事；
-3. 「折叠后的越界值必须拒收」这条契约只有单测 `db 256` 与 golden `db 300`，
-   **没有一条端到端用例**把 preproc 与 lang 串起来。
+1. 期望文件不可汇编——照它重新生成 golden 的人，会得到一个无法通过 `--frontend lang` 的期望；
+2. `dw`/`dd`/`dq` 三行输出完全相同，没有任何增量覆盖，用例实际只测到「折叠值是 25185」这一件事；
+3. 「折叠后的越界值必须拒收」这条契约只有单测 `db 256` 与 golden `db 300`，**没有一条端到端用例**把 preproc 与 lang 串起来。
 
 ### 改法
 
@@ -6910,10 +3048,7 @@ UB 命中即 `ud1`（不是 `ud2`）非法指令。证据链：
     db 'ab'          ; 字符串路径，逐字节 61 62
 ```
 
-越界那条挪到新的失败用例，并配一个两段式驱动
-`tests/golden/run_pipeline_fail.cmake`：preproc 产出 `.pp`（要求 rc=0）→
-lang 汇它（要求 rc=1、诊断匹配、**不留产物**）。`run_fail.cmake` 只跑一次
-进程，加「第二段」会把单段失败用例的语义搅浑，所以另起一个 60 行的文件。
+越界那条挪到新的失败用例，并配一个两段式驱动 `tests/golden/run_pipeline_fail.cmake`：preproc 产出 `.pp`（要求 rc=0）→ lang 汇它（要求 rc=1、诊断匹配、**不留产物**）。`run_fail.cmake` 只跑一次进程，加「第二段」会把单段失败用例的语义搅浑，所以另起一个 60 行的文件。
 
 判据自检（两条都实测，确认驱动会红而不是恒绿）：
 
@@ -6923,25 +3058,15 @@ lang 汇它（要求 rc=1、诊断匹配、**不留产物**）。`run_fail.cmake
 
 ### 一个语言细节
 
-lang 前端**没有注释语义**：注释由 preproc 剥离，所以 `; xref` 这类保留型
-注释会原样进入中间文件并被当成指令（`unsupported instruction 'xref'`），
-非 ASCII 注释则在 lang 侧报 `LX004 unexpected character`。用例注释因此必须
-用丢弃型 `;;`。这也解释了为什么所有 golden 的 `.asm` 期望里都没有注释行。
+lang 前端**没有注释语义**：注释由 preproc 剥离，所以 `; xref` 这类保留型注释会原样进入中间文件并被当成指令（`unsupported instruction 'xref'`），非 ASCII 注释则在 lang 侧报 `LX004 unexpected character`。用例注释因此必须用丢弃型 `;;`。这也解释了为什么所有 golden 的 `.asm` 期望里都没有注释行。
 
-**验证**：ctest 263/263（Debug/Release 各一次），`gen_test_docs.py` 重生成
-263 例说明，产品代码零改动。
+**验证**：ctest 263/263（Debug/Release 各一次），`gen_test_docs.py` 重生成 263 例说明，产品代码零改动。
 
 ## 2026-11-22 `assign` 用例里的假修复（TC-101）
 
-TC-100 的改法留下了一处更隐蔽的问题：`db ch & 0xFF` 确实能过 lang，但它写出
-的只有 `61`——`'b'` 被丢掉了。拿它当「字符常量的正向样例」，读者看到的是
-「用一个掩码绕开报错」，而不是「这条报错是契约、正确写法是什么」。同一批
-改动里的 `dw`/`dd`/`dq ch` 在文本层面又是同一个十进制字面量：前段 golden
-比较的是文本，三行完全等价，零增量。
+TC-100 的改法留下了一处更隐蔽的问题：`db ch & 0xFF` 确实能过 lang，但它写出的只有 `61`——`'b'` 被丢掉了。拿它当「字符常量的正向样例」，读者看到的是「用一个掩码绕开报错」，而不是「这条报错是契约、正确写法是什么」。同一批改动里的 `dw`/`dd`/`dq ch` 在文本层面又是同一个十进制字面量：前段 golden 比较的是文本，三行完全等价，零增量。
 
-更根本的一层：`golden_assign` 只跑 `--frontend=preproc`，比的是**中间文本**。
-文档里写着「`dw`/`dd`/`dq ch` 的字节与 NASM 相同」「字符串路径逐字节 61 62」，
-但**没有任何用例汇编过一次**。等价关系只写在文档里、测试里没有，比写错更糟。
+更根本的一层：`golden_assign` 只跑 `--frontend=preproc`，比的是**中间文本**。文档里写着「`dw`/`dd`/`dq ch` 的字节与 NASM 相同」「字符串路径逐字节 61 62」，但**没有任何用例汇编过一次**。等价关系只写在文档里、测试里没有，比写错更糟。
 
 ### 改法
 
@@ -6957,10 +3082,7 @@ TC-100 的改法留下了一处更隐蔽的问题：`db ch & 0xFF` 确实能过 
     dw ch
 ```
 
-字符常量的字节另立一条**真汇编**用例 `golden_assign_charconst_bytes`，并补
-一个成功方向的两段式驱动 `tests/golden/run_pipeline.cmake`（preproc → lang，
-产物按十六进制逐字节比较），与 TC-100 的 `run_pipeline_fail.cmake` 互为正负
-两路。用例断言三条路线给出同一批字符字节：
+字符常量的字节另立一条**真汇编**用例 `golden_assign_charconst_bytes`，并补一个成功方向的两段式驱动 `tests/golden/run_pipeline.cmake`（preproc → lang，产物按十六进制逐字节比较），与 TC-100 的 `run_pipeline_fail.cmake` 互为正负两路。用例断言三条路线给出同一批字符字节：
 
 | 路线 | 写法 | 字节 |
 | --- | --- | --- |
@@ -6968,8 +3090,7 @@ TC-100 的改法留下了一处更隐蔽的问题：`db ch & 0xFF` 确实能过 
 | 字符串字面量 | `db 'ab'` | `61 62` |
 | 字符串宏 | `%define cs 'ab'` + `db cs` | `61 62` |
 
-`%define` 那一路是顺手补的：`PP027` 的文案就是「use %define for a string
-macro」，但此前没有用例证明这条提示照着能用。
+`%define` 那一路是顺手补的：`PP027` 的文案就是「use %define for a string macro」，但此前没有用例证明这条提示照着能用。
 
 判据自检两条（都实测，确认会红）：
 
@@ -6977,13 +3098,11 @@ macro」，但此前没有用例证明这条提示照着能用。
 - 用例换成裸 `db ch` → `lang stage failed (rc=1)` + `AS023: value 25185 out
   of range for db`
 
-**验证**：ctest 264/264（Debug/Release 各一次），`gen_test_docs.py` 重生成
-264 例说明，`macro-system.md` §3.1 同步改写（0.6 → 0.7），产品代码零改动。
+**验证**：ctest 264/264（Debug/Release 各一次），`gen_test_docs.py` 重生成 264 例说明，`macro-system.md` §3.1 同步改写（0.6 → 0.7），产品代码零改动。
 
 ## 2026-11-22 收窄点两族与 `--number-overflow` 两档（TC-102 / ADR-0068）
 
-起点是一个提问：**「用了 `trunc` 是不是就能完美避免告警？」** 这个问题同时
-问到了两个方向的边界，答案得两半都给。
+起点是一个提问：**「用了 `trunc` 是不是就能完美避免告警？」** 这个问题同时问到了两个方向的边界，答案得两半都给。
 
 ### `trunc` 能覆盖到哪（实测）
 
@@ -6995,43 +3114,26 @@ macro」，但此前没有用例证明这条提示照着能用。
 | `%assign ch 'ab'` + `db trunc(ch)` | `PP027` | — | `61` |
 | `mov al, trunc(300)` | — | `AS013` | 无 |
 
-三处缺口：管不到指令立即数（`trunc` 是操作数外壳、不是表达式函数）、消不掉
-`PP027`（preproc 阶段就报了，与下游怎么用无关）、不管丢的是不是有效数据。
-结论是**就 A 族值域而言，warn 档是 `trunc` 的超集，`trunc` 是它的精确子集**；
-两者不冲突——warn 档下 `trunc` 依然合法、依然静默（`wrap` 分支先返回）。
+三处缺口：管不到指令立即数（`trunc` 是操作数外壳、不是表达式函数）、消不掉 `PP027`（preproc 阶段就报了，与下游怎么用无关）、不管丢的是不是有效数据。结论是**就 A 族值域而言，warn 档是 `trunc` 的超集，`trunc` 是它的精确子集**；两者不冲突——warn 档下 `trunc` 依然合法、依然静默（`wrap` 分支先返回）。
 
 ### 分族是这次唯一新增的概念
 
-「截断后语义变不变」不能用来分族——`mov al, 300` 出 `B0 2C` 也是「push 44」。
-能用的判据是「**这个值决定字段装什么，还是决定选哪个字段**」：
+「截断后语义变不变」不能用来分族——`mov al, 300` 出 `B0 2C` 也是「push 44」。能用的判据是「**这个值决定字段装什么，还是决定选哪个字段**」：
 
 - A 族：字段宽度由指令/伪指令固定，截断就是「装低位」——可定义。
 - B 族：值域参与形式选择，退化之后连「该有几个字节」都变了——不可定义。
 
 ### 一处自我纠错
 
-ADR 初稿把 `push 0x100000000` 当成 B 族的例子（写成「warn 档下仍然拒收」），
-实现完实测发现它在 warn 档下是 `68 00 00 00 00`——它走的是 `68 id` 这个
-**固定 imm32 字段**，属 A 族。NASM 的 `6A 00` 才是 B 族的错误：它让「装不进
-imm8」这个事实反过来改了形式选择。ADR 的观察 2、D3、§5 三处据此改写，判据
-改成上面那句话。
+ADR 初稿把 `push 0x100000000` 当成 B 族的例子（写成「warn 档下仍然拒收」），实现完实测发现它在 warn 档下是 `68 00 00 00 00`——它走的是 `68 id` 这个**固定 imm32 字段**，属 A 族。NASM 的 `6A 00` 才是 B 族的错误：它让「装不进 imm8」这个事实反过来改了形式选择。ADR 的观察 2、D3、§5 三处据此改写，判据改成上面那句话。
 
 ### 顺带修的一条既有缺陷（D9）
 
-查 `PP027` 判据时撞上：preproc 的 `parse_charconst` **不解转义**、按原文
-字节数打包（`%assign X '\n'` → 28252 = `0x6E5C`），lang 的 `decode_quoted`
-**解转义**（`db '\n'` → `0A`），而 `decode_char_const` 的注释写着「两个前端
-的字符常量不再各说各话」。`syntax` §2.4 早就写了「两者都支持转义」，所以
-这是**实现没做到文档许诺的事**。
+查 `PP027` 判据时撞上：preproc 的 `parse_charconst` **不解转义**、按原文字节数打包（`%assign X '\n'` → 28252 = `0x6E5C`），lang 的 `decode_quoted` **解转义**（`db '\n'` → `0A`），而 `decode_char_const` 的注释写着「两个前端的字符常量不再各说各话」。`syntax` §2.4 早就写了「两者都支持转义」，所以这是**实现没做到文档许诺的事**。
 
-按甲方案统一到「解码后」：抽出 `decode_charconst()` 供 `parse_charconst()`
-与 `expr_charconst_nbytes()` 共用（一份实现、两个出口），新码 `EX055`
-（未闭合 / 未知 / `\x` 非十六进制共用，修复动作相同）。`PP027` 随之收窄到
-「解码后 ≥2 字节」——单字节折成字符码不丢信息，`%define` 之后字节一样。
+按甲方案统一到「解码后」：抽出 `decode_charconst()` 供 `parse_charconst()` 与 `expr_charconst_nbytes()` 共用（一份实现、两个出口），新码 `EX055`（未闭合 / 未知 / `\x` 非十六进制共用，修复动作相同）。`PP027` 随之收窄到「解码后 ≥2 字节」——单字节折成字符码不丢信息，`%define` 之后字节一样。
 
-这条修复的价值不只在一致性：修复前 `db trunc(X)` 在 `%assign X '\n'` 下
-**静默输出 `5C`**——`trunc` 把一条本来会救命的 `AS023` 压成了错误字节。
-这是「避免告警」最危险的形态：告警不是敌人，静默才是。
+这条修复的价值不只在一致性：修复前 `db trunc(X)` 在 `%assign X '\n'` 下**静默输出 `5C`**——`trunc` 把一条本来会救命的 `AS023` 压成了错误字节。这是「避免告警」最危险的形态：告警不是敌人，静默才是。
 
 ### 判据自检（都实测会红）
 
@@ -7040,25 +3142,15 @@ imm8」这个事实反过来改了形式选择。ADR 的观察 2、D3、§5 三�
 
 ### 数字
 
-ctest **264 → 267**（Debug/Release 全绿）；`test_lang_asm` 8709 → **8753**、
-`test_config` 300 → **311**、`test_directives` 新增 5 个用例；码空间
-440 → **442**、覆盖率 **641/641**。
+ctest **264 → 267**（Debug/Release 全绿）；`test_lang_asm` 8709 → **8753**、`test_config` 300 → **311**、`test_directives` 新增 5 个用例；码空间 440 → **442**、覆盖率 **641/641**。
 
 ## 2026-11-22 引号转义语义对齐 NASM（TC-103 / ADR-0069）
 
-一句话起点：「NASM 的单引号和双引号都是无转义，反引号转义」。这句话把上一批
-（TC-102 D9）刚做的「两个前端统一到解码后」判成了方向错误——不是实现有 bug，
-而是**转义绑错了对象**：我们把它绑在「引号」上，NASM 绑在「反引号」上。
+一句话起点：「NASM 的单引号和双引号都是无转义，反引号转义」。这句话把上一批（TC-102 D9）刚做的「两个前端统一到解码后」判成了方向错误——不是实现有 bug，而是**转义绑错了对象**：我们把它绑在「引号」上，NASM 绑在「反引号」上。
 
 ### 顺着这句话发现的流水线断裂
 
-preproc 的 `string_encode()` 一直输出反引号串（`%defstr` / `%str` / `%deftok`
-回写的都是这种形态），而 lang 词法器只认 `'` 与 `"`。于是
-`tests/golden/expected/` 里 `str_defstr.asm`、`str_str.asm`、`prefix.asm`、
-`define_param.asm` 四个反引号形态的用例，只被 `run_case.cmake`（比中间文本）
-覆盖过，从未进过 `run_pipeline.cmake` 的字节级校验——**中间产物合法、
-下游不认，但没人测这一段**。这类缺口与 TC-100 的「golden 钉了不可汇编的
-中间产物」是同一个根因：测试停在了流水线的半途。
+preproc 的 `string_encode()` 一直输出反引号串（`%defstr` / `%str` / `%deftok` 回写的都是这种形态），而 lang 词法器只认 `'` 与 `"`。于是 `tests/golden/expected/` 里 `str_defstr.asm`、`str_str.asm`、`prefix.asm`、`define_param.asm` 四个反引号形态的用例，只被 `run_case.cmake`（比中间文本）覆盖过，从未进过 `run_pipeline.cmake` 的字节级校验——**中间产物合法、下游不认，但没人测这一段**。这类缺口与 TC-100 的「golden 钉了不可汇编的中间产物」是同一个根因：测试停在了流水线的半途。
 
 ### NASM 3.02 实测真值
 
@@ -7077,49 +3169,26 @@ preproc 的 `string_encode()` 一直输出反引号串（`%defstr` / `%str` / `%
 
 ### 落地
 
-新增 ADR-0069（D1–D7）与 `src/quote.c`：一份解码实现、三个薄包装
-（`expr.c` / `lang_asm.c` / `preproc.c`）。词法侧只有反引号在 `\` 处跳字符，
-单/双引号遇同引号即结束；DFA 数据同步加 `STR_BT` 状态与 `backtick` 字符类，
-删掉 `STR --backslash--> STR_ESC`。字符常量接受单引号与反引号，双引号仍只
-用于数据串（有意偏离 NASM，登记在 ADR §5）。`PP027` 判据不变，文案按是否
-含反斜杠分岔——`%assign X '\n'` 现在是 2 字节，报 PP027 并指路反引号，这比
-上一批的「单字节不报」更正确。
+新增 ADR-0069（D1–D7）与 `src/quote.c`：一份解码实现、三个薄包装（`expr.c` / `lang_asm.c` / `preproc.c`）。词法侧只有反引号在 `\` 处跳字符，单/双引号遇同引号即结束；DFA 数据同步加 `STR_BT` 状态与 `backtick` 字符类，删掉 `STR --backslash--> STR_ESC`。字符常量接受单引号与反引号，双引号仍只用于数据串（有意偏离 NASM，登记在 ADR §5）。`PP027` 判据不变，文案按是否含反斜杠分岔——`%assign X '\n'` 现在是 2 字节，报 PP027 并指路反引号，这比上一批的「单字节不报」更正确。
 
-严格侧偏离三处：未知转义、零位数值转义（`\x` 后无位）、代理区与超范围码点，
-NASM 三处都静默通过，我们报错。理由写在 D5：诊断体系是核心契约，静默产生
-非法 UTF-8 不可接受。
+严格侧偏离三处：未知转义、零位数值转义（`\x` 后无位）、代理区与超范围码点，NASM 三处都静默通过，我们报错。理由写在 D5：诊断体系是核心契约，静默产生非法 UTF-8 不可接受。
 
-顺带修 `string_encode()`：原先只转义反斜杠与反引号，真换行会原样写进反引号
-串、把一条语句劈成两行。现在控制字符按 `\n` `\r` `\t` `\xHH` 回写。
+顺带修 `string_encode()`：原先只转义反斜杠与反引号，真换行会原样写进反引号串、把一条语句劈成两行。现在控制字符按 `\n` `\r` `\t` `\xHH` 回写。
 
 ### 判据自检
 
-- `quote_decode` 的反引号分支改成「所有引号都解转义」→ `test_lang_asm` 的红
-  落在 `db "a\nb"`、`db "\\"`、`dq '\n'` 三处
-- `scan_string` 改回「所有引号都跳转义」→ `test_lang_lexer` 的
-  `check_fail("\"a\\\"b\"")` 与 `test_lang_asm` 的 `db 'it''s'` 一起红
+- `quote_decode` 的反引号分支改成「所有引号都解转义」→ `test_lang_asm` 的红落在 `db "a\nb"`、`db "\\"`、`dq '\n'` 三处
+- `scan_string` 改回「所有引号都跳转义」→ `test_lang_lexer` 的 `check_fail("\"a\\\"b\"")` 与 `test_lang_asm` 的 `db 'it''s'` 一起红
 
 ### 数字
 
-ctest **267 → 269**（`golden_quote_semantics` + `golden_str_defstr_pipeline`；
-后者是第一次把 preproc 回写的反引号串送进 lang 并按字节比对，正好补上
-「两端各自自洽、中间不通」这个盲区）；`test_lang_asm` 8753 → **8773**、
-`test_directives` 701 → **719**、`test_lang_lexer` 264 → **269**；
-`unit_tests.py` 199 条；码空间 442 → **443**（`PP075`），覆盖率 **649/649**。
+ctest **267 → 269**（`golden_quote_semantics` + `golden_str_defstr_pipeline`；后者是第一次把 preproc 回写的反引号串送进 lang 并按字节比对，正好补上「两端各自自洽、中间不通」这个盲区）；`test_lang_asm` 8753 → **8773**、`test_directives` 701 → **719**、`test_lang_lexer` 264 → **269**；`unit_tests.py` 199 条；码空间 442 → **443**（`PP075`），覆盖率 **649/649**。
 
 ### 顺带修 BUG-024：pipeline 用例的中间文件名必须是「用例名」的函数
 
-`--number-overflow` 的正/负两路（`golden_number_overflow_warn` /
-`golden_number_overflow_error`）按 ADR-0068 D7 共用同一份源。两个驱动脚本都
-用 `get_filename_component(_name "${CASE}" NAME_WE)` 推中间 `.pp`，于是两条
-用例写同一个 `number_overflow_warn.pp`。`ctest -j 6` 下负向那条撞上
-`error[IO004]: cannot write output file`，然后被 `run_pipeline_fail.cmake`
-判成「preproc stage failed」——**与它要断言的 `AS023` 毫无关系**，串行跑
-永远不复现。
+`--number-overflow` 的正/负两路（`golden_number_overflow_warn` / `golden_number_overflow_error`）按 ADR-0068 D7 共用同一份源。两个驱动脚本都用 `get_filename_component(_name "${CASE}" NAME_WE)` 推中间 `.pp`，于是两条用例写同一个 `number_overflow_warn.pp`。`ctest -j 6` 下负向那条撞上 `error[IO004]: cannot write output file`，然后被 `run_pipeline_fail.cmake` 判成「preproc stage failed」——**与它要断言的 `AS023` 毫无关系**，串行跑永远不复现。
 
-修法是给两个脚本加可选 `STEM`（默认仍是 `NAME_WE`），负向那条传
-`-DSTEM=number_overflow_error`。规矩记进 BUG-024：**并行的用例之间，任何
-写盘路径都必须是用例名的函数，不能是输入文件名的函数。**
+修法是给两个脚本加可选 `STEM`（默认仍是 `NAME_WE`），负向那条传 `-DSTEM=number_overflow_error`。规矩记进 BUG-024：**并行的用例之间，任何写盘路径都必须是用例名的函数，不能是输入文件名的函数。**
 
 ## 2026-11-22 传统前端支持 -l，输出预处理清单（TC-104 / ADR-0070）
 
@@ -7132,11 +3201,9 @@ $ tatum -l out.lst a.tasm
 tatum: error[CL007]: --list requires --frontend=lang      # rc=2 + 整篇 usage
 ```
 
-`cli.c` 里是硬性校验，`keywords.md` §7 也写明「`-l` 只在 lang 前端且真正
-汇编时有效：输出逐语句的清单（行号、段内地址、机器码字节、规范化源码）」。
+`cli.c` 里是硬性校验，`keywords.md` §7 也写明「`-l` 只在 lang 前端且真正汇编时有效：输出逐语句的清单（行号、段内地址、机器码字节、规范化源码）」。
 
-症结是**把「清单」等同于「汇编清单」**。传统前端是预处理器，没有段布局、
-没有编码，给不出地址与字节；但它**不缺行号**——`--line-markers` 早就在给：
+症结是**把「清单」等同于「汇编清单」**。传统前端是预处理器，没有段布局、没有编码，给不出地址与字节；但它**不缺行号**——`--line-markers` 早就在给：
 
 ```
 %line 5 "l3.tasm" "m"
@@ -7145,43 +3212,31 @@ tatum: error[CL007]: --list requires --frontend=lang      # rc=2 + 整篇 usage
     db 1
 ```
 
-它的问题只是形态：`%line` 是给下游汇编器的指令，而且**去重**（同一 文件+
-行+链 只发一次），一对多的展开在 marker 上分不开。
+它的问题只是形态：`%line` 是给下游汇编器的指令，而且**去重**（同一 文件+ 行+链 只发一次），一对多的展开在 marker 上分不开。
 
 ### 取向：诚实优先于对称
 
 用户选定「传统前端也走 `-l`，输出展开清单」。ADR-0070 的两个要点：
 
 1. **内容按前端分两类**，靠头部 `; frontend preproc` 区分，不靠文件名；
-2. **不新增选项**。给不出来（地址、字节、符号、xref）就不假装给，
-   但也别为此让用户记两个开关。
+2. **不新增选项**。给不出来（地址、字节、符号、xref）就不假装给，但也别为此让用户记两个开关。
 
-被否：`-l` 隐式切 lang（预处理源码不一定是合法汇编，`-o` 产物语义塌方）、
-`--list-expanded`（多一个开关）、两前端同格式留空地址列（暗示「本该有地址」）。
+被否：`-l` 隐式切 lang（预处理源码不一定是合法汇编，`-o` 产物语义塌方）、`--list-expanded`（多一个开关）、两前端同格式留空地址列（暗示「本该有地址」）。
 
 ### 实现：先解耦，再渲染
 
-最容易做错的一步是来源状态。`mark_output_line()` 原先第一件事就是
-`if (!pp->line_markers) return;`——清单要来源就不能搭在这条路径上。
-拆成两步：
+最容易做错的一步是来源状态。`mark_output_line()` 原先第一件事就是 `if (!pp->line_markers) return;`——清单要来源就不能搭在这条路径上。拆成两步：
 
-- `set_output_src()`：**每条语句无条件更新** `src_line` / `src_file` /
-  `src_chain`，**不去重**；
-- `mark_output_line()`：读 `src_*`，再按「文件 + 行 + 整条链」去重决定要不要
-  发 `%line`。**去重键与语义一个字没动**（ADR-0064 D3 仍成立）。
+- `set_output_src()`：**每条语句无条件更新** `src_line` / `src_file` / `src_chain`，**不去重**；
+- `mark_output_line()`：读 `src_*`，再按「文件 + 行 + 整条链」去重决定要不要发 `%line`。**去重键与语义一个字没动**（ADR-0064 D3 仍成立）。
 
-于是两者分工清楚了：`%rep` 同一行的两轮，marker 带 `@1`/`@2` 各发一次，
-**清单里是两行**——这正是清单比 marker 多给的东西，也是 golden
-`golden_pp_list_macro` 要钉的判据（若清单复用了 marker 的去重，这一条会红）。
+于是两者分工清楚了：`%rep` 同一行的两轮，marker 带 `@1`/`@2` 各发一次，**清单里是两行**——这正是清单比 marker 多给的东西，也是 golden `golden_pp_list_macro` 要钉的判据（若清单复用了 marker 的去重，这一条会红）。
 
-清单渲染成 `SBuf`、成功后一次写出（与 lang 侧同构），失败不留半个清单。
-输出点收敛成 `pp_write_line()` 一处，三处原先各自的 `fputs + fputc('\n')`
-都改走它。
+清单渲染成 `SBuf`、成功后一次写出（与 lang 侧同构），失败不留半个清单。输出点收敛成 `pp_write_line()` 一处，三处原先各自的 `fputs + fputc('\n')` 都改走它。
 
 ### 顺带补的设计缺口：`%include` 之后行号会重来
 
-第一版清单只有行号列，`%include` 之后行号从 1 重新开始，**分不清是哪份
-文件**。加 `; file <路径>` 标记（与 lang 清单打 `; section` 同一道理）：
+第一版清单只有行号列，`%include` 之后行号从 1 重新开始，**分不清是哪份文件**。加 `; file <路径>` 标记（与 lang 清单打 `; section` 同一道理）：
 
 ```
 ; tatum preprocessed listing for <root>/cases/pp_list_macro.tasm
@@ -7199,22 +3254,18 @@ tatum: error[CL007]: --list requires --frontend=lang      # rc=2 + 整篇 usage
 
 ### CLI 侧
 
-- 删 `--list requires --frontend=lang` 那条 `CL007`（`--dump-tokens`、
-  `--format` 两条保留）。
+- 删 `--list requires --frontend=lang` 那条 `CL007`（`--dump-tokens`、`--format` 两条保留）。
 - 新增 `-l` 与 `-M` 的 `CL006` 互斥：`-M` 丢弃预处理结果，没有可列的语句。
 - `-l -` 与输出都去 stdout 的冲突**沿用 `CL010`**，不新增判据。
 - `--help` 里 `-l` 的描述改成两类清单各一句。
 
 ### 判据自检
 
-把 `set_output_src()` 改回「marker 开着才更新」→ `golden_pp_list` 全行号变 0，
-必须红。这是 D3 的核心，也是这次最容易回退的地方。
+把 `set_output_src()` 改回「marker 开着才更新」→ `golden_pp_list` 全行号变 0，必须红。这是 D3 的核心，也是这次最容易回退的地方。
 
 ### 数字
 
-ctest **269 → 271**（删 `golden_lang_list_preproc`，加 `golden_pp_list` /
-`golden_pp_list_macro` / `golden_pp_list_deps`）；`unit_tests.py` 199 → **202**
-（`TestListing` 三条）。**lang 清单字节零差异**已实测（`diff` 无输出）。
+ctest **269 → 271**（删 `golden_lang_list_preproc`，加 `golden_pp_list` / `golden_pp_list_macro` / `golden_pp_list_deps`）；`unit_tests.py` 199 → **202**（`TestListing` 三条）。**lang 清单字节零差异**已实测（`diff` 无输出）。
 
 ## 2026-11-22 一条命令走完「宏替换 + 汇编」（TC-105 / ADR-0071）
 
@@ -7237,25 +3288,17 @@ a.tasm:1:1: error[AS165]: expected label, directive or instruction, got '%'
 a.tasm:5:1: error[AS121]: unsupported instruction 'm'
 ```
 
-默认前端下 `-l` 给的是预处理清单（ADR-0070），**没有地址与字节**；那是
-预处理阶段的事实，不是缺陷。所以「列表功能输出汇编后的代码」在默认前端上
-根本拿不到。
+默认前端下 `-l` 给的是预处理清单（ADR-0070），**没有地址与字节**；那是预处理阶段的事实，不是缺陷。所以「列表功能输出汇编后的代码」在默认前端上根本拿不到。
 
-还有第二个坑，更隐蔽：清单里要出现**源文件行号与宏链**，第一步必须亲手加
-`--line-markers`。忘了就退化成 `.pp` 行号、没有宏链，而错误信息里一个字都
-不提这件事。
+还有第二个坑，更隐蔽：清单里要出现**源文件行号与宏链**，第一步必须亲手加 `--line-markers`。忘了就退化成 `.pp` 行号、没有宏链，而错误信息里一个字都不提这件事。
 
 ### 取向：加一个前端取值，不动默认
 
 三条被测过的路：
 
-1. **默认前端改成汇编器**——最像 NASM，但同一批命令行集体换语义：
-   `tatum a.tasm` 从「往 stdout 吐展开文本」变成「吐二进制」，`-o` 也从
-   文本变产物。271 条用例里绝大多数依赖前者，用户脚本同理。
-2. **`-l` 出现时隐式串起两段**——`-l -o x` 的 `-o` 到底是文本还是二进制
-   说不清，且同一份源码在有无 `-l` 时产物不同。最坏的一类隐式行为。
-3. **加第三个前端取值 `asm`**，`-a/--assemble` 作等价写法；`-E` 把
-   「只做宏替换」显式化。
+1. **默认前端改成汇编器**——最像 NASM，但同一批命令行集体换语义：`tatum a.tasm` 从「往 stdout 吐展开文本」变成「吐二进制」，`-o` 也从文本变产物。271 条用例里绝大多数依赖前者，用户脚本同理。
+2. **`-l` 出现时隐式串起两段**——`-l -o x` 的 `-o` 到底是文本还是二进制说不清，且同一份源码在有无 `-l` 时产物不同。最坏的一类隐式行为。
+3. **加第三个前端取值 `asm`**，`-a/--assemble` 作等价写法；`-E` 把「只做宏替换」显式化。
 
 选 3。三个取值对应三个阶段，没有隐式切换：
 
@@ -7265,14 +3308,11 @@ a.tasm:5:1: error[AS121]: unsupported instruction 'm'
 | `lang` | 只汇编（输入须已展开） | 产物 | 汇编清单 |
 | `asm` | 两段都做 | 产物 | 汇编清单（带源行号 + 宏链） |
 
-`-E` 与默认行为等价，加它不是为了改变行为，而是**让功能可命名**——顺带
-挡住「将来默认值变动时脚本静默换语义」。
+`-E` 与默认行为等价，加它不是为了改变行为，而是**让功能可命名**——顺带挡住「将来默认值变动时脚本静默换语义」。
 
 ### 实现：把「往哪写」与「怎么写」拆开
 
-`run_stream()` 原先自己管落盘：`output` → `outfile_temp_path()` → 写完
-`outfile_commit()`。流水线要的是「写到这个已经打开的流里」，于是拆成
-`run_stream_into(in, name, output, sink, opt)`：
+`run_stream()` 原先自己管落盘：`output` → `outfile_temp_path()` → 写完 `outfile_commit()`。流水线要的是「写到这个已经打开的流里」，于是拆成 `run_stream_into(in, name, output, sink, opt)`：
 
 - `sink == NULL`：原样（temp + commit，`-M` 走 `tmpfile()` 丢弃）；
 - `sink != NULL`：直接写，跳过 temp/commit 与 `-M`，只确认 `fflush` 成功。
@@ -7292,56 +3332,42 @@ ln_opt.frontend = TATUM_FRONTEND_LANG;
 rc = lang_run_stream(mid, name, output, &ln_opt);
 ```
 
-**不落中间 `.pp` 是有意的**：用户没要这个文件，落盘就要管命名、覆盖与清理；
-`tmpfile()` 由 CRT 管生命周期；更重要的是——中间产物一旦可见就会被当成契约。
+**不落中间 `.pp` 是有意的**：用户没要这个文件，落盘就要管命名、覆盖与清理；`tmpfile()` 由 CRT 管生命周期；更重要的是——中间产物一旦可见就会被当成契约。
 
-**强制开标记不改变任何用户可见输出**：中间流不落盘、不进 `-o`，`%line` 只
-在流水线内部流转。
+**强制开标记不改变任何用户可见输出**：中间流不落盘、不进 `-o`，`%line` 只在流水线内部流转。
 
 ### 表头去重（D8）
 
-`asm` 模式下喂给汇编阶段的输入名就是源文件本身，表头会打成
-`for a.tasm (source C:/.../a.tasm)`。改成「源文件 == 输入名时整段省略」：
+`asm` 模式下喂给汇编阶段的输入名就是源文件本身，表头会打成 `for a.tasm (source C:/.../a.tasm)`。改成「源文件 == 输入名时整段省略」：
 
 ```text
 ; tatum listing for C:/.../cases/asm_pipeline.tasm
 ```
 
-`lang` 两步式的输入名是 `.pp`、源文件是 `.tasm`，两者不同，**表头一字不变**
-（`golden_lang_listing` 改前改后 diff 无输出）。
+`lang` 两步式的输入名是 `.pp`、源文件是 `.tasm`，两者不同，**表头一字不变**（`golden_lang_listing` 改前改后 diff 无输出）。
 
 ### 判据自检
 
-把 `pp_opt.emit_line_markers = 1` 改回 0 → 清单行号变成 `.pp` 的、宏链消失，
-`golden_asm_pipeline` 必须红。这是 D4 的核心，也是这次最容易回退的地方。
+把 `pp_opt.emit_line_markers = 1` 改回 0 → 清单行号变成 `.pp` 的、宏链消失，`golden_asm_pipeline` 必须红。这是 D4 的核心，也是这次最容易回退的地方。
 
 ### 数字
 
-ctest **271 → 273**（`golden_asm_pipeline` / `golden_asm_pipeline_bin`）；
-`unit_tests.py` 202 → **209**（`TestAssemble` 七条）。Debug 38.0 s /
-Release 39.0 s 全绿。一条命令与两步式的 `.bin`、`-f elf64` 对象**逐字节
-相同**；清单除表头一行外逐行相同。诊断码 443 / 覆盖率 649 → **655**
-（新增 6 个调用点，全部来自新的互斥校验）。
+ctest **271 → 273**（`golden_asm_pipeline` / `golden_asm_pipeline_bin`）；`unit_tests.py` 202 → **209**（`TestAssemble` 七条）。Debug 38.0 s / Release 39.0 s 全绿。一条命令与两步式的 `.bin`、`-f elf64` 对象**逐字节相同**；清单除表头一行外逐行相同。诊断码 443 / 覆盖率 649 → **655**（新增 6 个调用点，全部来自新的互斥校验）。
 
 ## 2026-11-22 默认前端改为汇编流水线（TC-106 / ADR-0072）
 
 ### 起点：先证明「没有回归」，再讨论默认值
 
-用户的原话是「`tatum a.tasm` 现在直接输出宏替换结果了，和以前行为不一样」。
-第一件事不是改代码，是核对这句话：
+用户的原话是「`tatum a.tasm` 现在直接输出宏替换结果了，和以前行为不一样」。第一件事不是改代码，是核对这句话：
 
 ```
 $ tatum a.tasm                       # TC-103 之前构建的二进制（build-clang，02:15）
 mov eax, 42                          # 与 HEAD 的输出 od -c 逐字节相同
 ```
 
-三份输入（单宏、含注释与 `%rep`、无宏）都比过，逐字节一致；`git log -S` 也
-显示 `TATUM_FRONTEND_PREPROC` 作为默认值从引入 `--frontend` 的 468e435 起
-就没动过，更早的工具只有预处理一段。**没有回归**。
+三份输入（单宏、含注释与 `%rep`、无宏）都比过，逐字节一致；`git log -S` 也显示 `TATUM_FRONTEND_PREPROC` 作为默认值从引入 `--frontend` 的 468e435 起就没动过，更早的工具只有预处理一段。**没有回归**。
 
-所以问题在默认值：ADR-0071 收口时把「默认前端不动」写成了硬约束（D2），
-理由是 271 条用例与用户脚本；用户要的正是「无选项即出产物」。ADR-0072
-取代 D2，并把当时的代价估计一并记下来——代价算对了，只是这次决定付。
+所以问题在默认值：ADR-0071 收口时把「默认前端不动」写成了硬约束（D2），理由是 271 条用例与用户脚本；用户要的正是「无选项即出产物」。ADR-0072 取代 D2，并把当时的代价估计一并记下来——代价算对了，只是这次决定付。
 
 ### 默认值与派生规则
 
@@ -7356,73 +3382,43 @@ static char *derive_output_name(const char *input, int format) {
 }
 ```
 
-派生放在所有 `-o`/`-l` 冲突判定**之前**，下游只看见最终产物路径；这也让
-`-l -` 从「与 stdout 冲突」变成合法（产物落文件、清单独占 stdout）。
+派生放在所有 `-o`/`-l` 冲突判定**之前**，下游只看见最终产物路径；这也让 `-l -` 从「与 stdout 冲突」变成合法（产物落文件、清单独占 stdout）。
 
 ### 两个坑
 
-**`-o -` 不能等同于「没给 `-o`」。** 既有代码把 `-o -` 归一成 `output = NULL`，
-派生规则一上来就把 `printf 'nop' | tatum - -o -` 判成 `CL021`。加 `output_stdout`
-位把「用户点名要 stdout」与「没给」分开，前者跳过派生。
+**`-o -` 不能等同于「没给 `-o`」。** 既有代码把 `-o -` 归一成 `output = NULL`，派生规则一上来就把 `printf 'nop' | tatum - -o -` 判成 `CL021`。加 `output_stdout` 位把「用户点名要 stdout」与「没给」分开，前者跳过派生。
 
-**`-E` 必须先把前端压在 `preproc`。** 原判据是「`-E` 且前端不是 `preproc` 就
-报错」，默认翻到 `asm` 后 `-E` 单独用就自己撞自己。改为：`-E` 显式选
-`preproc`，只在同时出现 `-a`/`--frontend=asm|lang` 时报 `CL006`（那才是矛盾）。
+**`-E` 必须先把前端压在 `preproc`。** 原判据是「`-E` 且前端不是 `preproc` 就报错」，默认翻到 `asm` 后 `-E` 单独用就自己撞自己。改为：`-E` 显式选 `preproc`，只在同时出现 `-a`/`--frontend=asm|lang` 时报 `CL006`（那才是矛盾）。
 
-**`-M` 得自己回落。** `-M` 只属于预处理阶段，默认 `asm` 会让
-`--dependencies is not supported with --assemble` 把一个能用的用法改坏。
-未显式点名前端时回落 `preproc`；显式 `-a -M` 仍然拒绝。
+**`-M` 得自己回落。** `-M` 只属于预处理阶段，默认 `asm` 会让 `--dependencies is not supported with --assemble` 把一个能用的用法改坏。未显式点名前端时回落 `preproc`；显式 `-a -M` 仍然拒绝。
 
 ### 正文字典
 
-`--help` 的抬头从「macro preprocessor for assembly」改成「x86 macro
-assembler」；`-o` 说明默认派生；`--frontend` 的默认值改 `asm`；`-E` 写明
-「取展开文本的唯一入口」；末尾加一段派生规则。措辞与 `keywords` §7、
-`syntax` §9.5、`05-high-level-design` 的 CLI 段保持同一套说法。
+`--help` 的抬头从「macro preprocessor for assembly」改成「x86 macro assembler」；`-o` 说明默认派生；`--frontend` 的默认值改 `asm`；`-E` 写明「取展开文本的唯一入口」；末尾加一段派生规则。措辞与 `keywords` §7、`syntax` §9.5、`05-high-level-design` 的 CLI 段保持同一套说法。
 
 ### 测试口径：把「隐含依赖默认值」摊开
 
-默认值一动，95 条 golden 与全部预处理单测都变成「期望二进制」。处理方式是
-**注入而不是改用例内容**：
+默认值一动，95 条 golden 与全部预处理单测都变成「期望二进制」。处理方式是**注入而不是改用例内容**：
 
-- `tests/golden/run_case.cmake` 与 `run_fail.cmake`：ARGS 里没有出现
-  `--frontend` / `-a` / `--assemble` / `-E` / `--preprocess` / `--emit-asm` /
-  `--dump-tokens` / `--disasm` 时，注入 `--frontend=preproc`；
-- `tests/unit_tests.py` 的 `run_tatum()` 同一套判据注入 `-E`，golden 生成器
-  用 `_with_preproc_default()`；
-- 真正依赖默认值的用例改成显式：`TestListing` 的两条加
-  `--frontend=preproc`，`TestAssemble` 的两条两步式对照第一步加
-  `--frontend=preproc`，`--emit-asm`/`--dump-tokens` 的负向用例改成显式
-  `--frontend=preproc`（否则现在不再报错）。
+- `tests/golden/run_case.cmake` 与 `run_fail.cmake`：ARGS 里没有出现 `--frontend` / `-a` / `--assemble` / `-E` / `--preprocess` / `--emit-asm` / `--dump-tokens` / `--disasm` 时，注入 `--frontend=preproc`；
+- `tests/unit_tests.py` 的 `run_tatum()` 同一套判据注入 `-E`，golden 生成器用 `_with_preproc_default()`；
+- 真正依赖默认值的用例改成显式：`TestListing` 的两条加 `--frontend=preproc`，`TestAssemble` 的两条两步式对照第一步加 `--frontend=preproc`，`--emit-asm`/`--dump-tokens` 的负向用例改成显式 `--frontend=preproc`（否则现在不再报错）。
 
-`golden_lang_list_stdout` 的判据本身变了：`-l -` 不再冲突，要冲突得显式
-`-o -`。这条按新语义改断言，不是为了让测试变绿——同一份源码现在确实能
-同时拿到文件产物与 stdout 清单。
+`golden_lang_list_stdout` 的判据本身变了：`-l -` 不再冲突，要冲突得显式 `-o -`。这条按新语义改断言，不是为了让测试变绿——同一份源码现在确实能同时拿到文件产物与 stdout 清单。
 
-新增 `TestDefaultFrontend` 八条：派生 `.bin` 与 `-a -o` 字节一致、`-f elf64`
-派生 `.o`、默认 `-l` 是汇编清单（有地址、没有 `; frontend preproc`）、`-E`
-只出文本不落文件、`-M` 仍出规则不出产物、标准输入无 `-o` 报 `CL021`、
-`-o -` 进管道拿二进制、`--emit-asm` 不派生。
+新增 `TestDefaultFrontend` 八条：派生 `.bin` 与 `-a -o` 字节一致、`-f elf64` 派生 `.o`、默认 `-l` 是汇编清单（有地址、没有 `; frontend preproc`）、`-E` 只出文本不落文件、`-M` 仍出规则不出产物、标准输入无 `-o` 报 `CL021`、`-o -` 进管道拿二进制、`--emit-asm` 不派生。
 
 ### 判据自检
 
-把派生条件里的 `!emit_asm` 去掉 → `tatum --emit-asm a.tasm` 会写出 `a.bin`，
-`test_emit_asm_does_not_derive` 必须红。同样，把 `output_stdout` 判据去掉 →
-`test_stdin_with_dash_output_writes_stdout` 必须红。
+把派生条件里的 `!emit_asm` 去掉 → `tatum --emit-asm a.tasm` 会写出 `a.bin`，`test_emit_asm_does_not_derive` 必须红。同样，把 `output_stdout` 判据去掉 → `test_stdin_with_dash_output_writes_stdout` 必须红。
 
 ### 数字
 
-ctest **274/274**（Debug 37.75 s / Release 36.14 s，新增 `golden_cli_default_derives_bin`）；
-`unit_tests.py` 209 → **217**（`TestDefaultFrontend` 八条）；诊断码 443 → **444**
-（新码 `CL021`），覆盖率 655 → **657/657**；五道门禁全绿（125 docs / 72 ADR / 2356 refs）。
-`tatum a.tasm` 与 `tatum -a -o a.bin a.tasm` 的产物**逐字节相同**；
-`-E` 的输出与改动前的默认输出逐字节相同。
+ctest **274/274**（Debug 37.75 s / Release 36.14 s，新增 `golden_cli_default_derives_bin`）；`unit_tests.py` 209 → **217**（`TestDefaultFrontend` 八条）；诊断码 443 → **444**（新码 `CL021`），覆盖率 655 → **657/657**；五道门禁全绿（125 docs / 72 ADR / 2356 refs）。`tatum a.tasm` 与 `tatum -a -o a.bin a.tasm` 的产物**逐字节相同**；`-E` 的输出与改动前的默认输出逐字节相同。
 
 ## 2026-11-22 引入 `times` 与 `$$`，让布局按当前位置反算（TC-107 / ADR-0073）
 
-起点是一句问话：「tatum 能不能实现 IBM PC BIOS 代码中，在 512 字节的最后
-定义 `0x55 0xAA` 那种操作？」这不是想要一个能塞签名的语法糖，要的是**布局
-自我约束**——增删代码时签名自动跟着走。
+起点是一句问话：「tatum 能不能实现 IBM PC BIOS 代码中，在 512 字节的最后定义 `0x55 0xAA` 那种操作？」这不是想要一个能塞签名的语法糖，要的是**布局自我约束**——增删代码时签名自动跟着走。
 
 ### 四处都堵着，而且堵在不同的层
 
@@ -7435,66 +3431,31 @@ ctest **274/274**（Debug 37.75 s / Release 36.14 s，新增 `golden_cli_default
 | `resb 510 - $` | `AS129: resb count must be a constant expression` | 预留计数只认纯常量 |
 | `align 510` | `AS135: align argument must be a positive power of two` | 对齐只认 2 的幂 |
 
-第一反应是「`$` 不支持」，但那是误判：`bits 16` 下 `db 0xAA` 之后写 `dw $`
-产出 `AA 01 00`（`$`=1）、`dq $` 产出 `AA 01 00 03 00 00 00 00 00 00 00`
-（`$`=3），求值一直是对的。**真正的缺口是「预留计数不让布局期表达式进来」
-与「没有段首符号」**，两件事分属不同层，改一处不够。
+第一反应是「`$` 不支持」，但那是误判：`bits 16` 下 `db 0xAA` 之后写 `dw $` 产出 `AA 01 00`（`$`=1）、`dq $` 产出 `AA 01 00 03 00 00 00 00 00 00 00`（`$`=3），求值一直是对的。**真正的缺口是「预留计数不让布局期表达式进来」与「没有段首符号」**，两件事分属不同层，改一处不够。
 
 ### 手算常量能出产物，却不产出保证
 
-把填充量写成常量是能跑的：`#const USED = 25` + `resb 510 - USED` +
-`dw 0xAA55`，实测 **512 字节**、末两字节 `55 AA`、产物可直接引导。问题在维护：
-把 `mov ah, 0x0E`（2 字节）改成 `mov ax, 0x0E01`（3 字节），总长变 **513**，
-签名落到偏移 511–512，这份映像**不再可引导**，而编译器一个字都不说——`USED`
-是常量，它没有理由怀疑。这一条才是开卡的实际依据：**没有 `times 510-($-$$)`
-的场景里，「产物必须恰好 512 字节」只能是人工数数。**
+把填充量写成常量是能跑的：`#const USED = 25` + `resb 510 - USED` + `dw 0xAA55`，实测 **512 字节**、末两字节 `55 AA`、产物可直接引导。问题在维护：把 `mov ah, 0x0E`（2 字节）改成 `mov ax, 0x0E01`（3 字节），总长变 **513**，签名落到偏移 511–512，这份映像**不再可引导**，而编译器一个字都不说——`USED` 是常量，它没有理由怀疑。这一条才是开卡的实际依据：**没有 `times 510-($-$$)` 的场景里，「产物必须恰好 512 字节」只能是人工数数。**
 
 ### ADR-0073 的几处判断
 
-- **D2 `$$` 不引入新算法**：取值就是清单已有的口径（`org` 基址 + 节拼接偏移，
-  对象格式为 0），只是把中间量暴露成符号，`$-$$` 恒为节内偏移。这样 `$$`
-  不需要新的地址模型，也不可能与 `$` 打架。
-- **D3 计数是 critical expression**：布局是单遍推进，放置这条语句时必须知道它
-  占多少字节，所以前向引用不可能支持。`AS242` **必须点名是哪个符号没定址**——
-  放任它落到 `asm_eval` 的 `AS012`（「不是常量」）会丢掉「布局期」这层约束，
-  用户不知道该把定义往前挪还是改成常量。实现里为此单独写了 `first_unresolved()`。
-- **D4 边界借用既有开关**：`times 0 db 0` 必须合法（否则 `510-($-$$)` 恰好
-  填满时会炸），负数报 `AS243`，上限**复用 `--max-rep`** 而不是新起
-  `--times-limit`——同一语义不设两个开关，且必须先判上限再编码。
-- **D5 body 白名单**：带标签语句、`section`、`org`/`align`/`bits`/`cpu`、
-  嵌套 `times` 全拒。理由不是「NASM 也不让」，而是重复之后语义不成立（同名
-  标签定义 N 次、节被切 N 次），或者让 critical 的诊断失去指向。
-- **D6 不放宽 `AS129`**：`resb N` 是「预留 N 个元素、不写字节」，在对象格式
-  下进 `.bss`；`times N db 0` 是「写 N 个零字节」，进 `.data`。混作一谈会让
-  「预留」这个词失去意义。放宽它是独立提案（ADR §3 方案 B），本卡不做。
-- **D7 清单口径在实现时改了**：原写「按展开后逐条记」，实现改为**记一行、
-  类别跟随 body**（`times 3 nop` 一行、字节 `90 90 90`、`INSN`）。理由是清单
-  的 `stmts − insns − data` 统计要自洽——逐条记会让 `stmts` 比源语句数多，
-  而地址列本来就逐字节递增，逐条记只重复信息。ADR 已按实现改写，卡的「偏离项」
-  里记着这笔。
-- **D8 上下文关键字**：只在语句起始位置且后接表达式时按伪指令解析，于是
-  `times: db 1` 仍是标签、`db times` 仍按符号解析。回归面只有「以 `times`
-  开头且后接表达式」的语句——这种语句原本就报 `PA006`，不会把能跑的源变红。
+- **D2 `$$` 不引入新算法**：取值就是清单已有的口径（`org` 基址 + 节拼接偏移，对象格式为 0），只是把中间量暴露成符号，`$-$$` 恒为节内偏移。这样 `$$` 不需要新的地址模型，也不可能与 `$` 打架。
+- **D3 计数是 critical expression**：布局是单遍推进，放置这条语句时必须知道它占多少字节，所以前向引用不可能支持。`AS242` **必须点名是哪个符号没定址**——放任它落到 `asm_eval` 的 `AS012`（「不是常量」）会丢掉「布局期」这层约束，用户不知道该把定义往前挪还是改成常量。实现里为此单独写了 `first_unresolved()`。
+- **D4 边界借用既有开关**：`times 0 db 0` 必须合法（否则 `510-($-$$)` 恰好填满时会炸），负数报 `AS243`，上限**复用 `--max-rep`** 而不是新起 `--times-limit`——同一语义不设两个开关，且必须先判上限再编码。
+- **D5 body 白名单**：带标签语句、`section`、`org`/`align`/`bits`/`cpu`、嵌套 `times` 全拒。理由不是「NASM 也不让」，而是重复之后语义不成立（同名标签定义 N 次、节被切 N 次），或者让 critical 的诊断失去指向。
+- **D6 不放宽 `AS129`**：`resb N` 是「预留 N 个元素、不写字节」，在对象格式下进 `.bss`；`times N db 0` 是「写 N 个零字节」，进 `.data`。混作一谈会让「预留」这个词失去意义。放宽它是独立提案（ADR §3 方案 B），本卡不做。
+- **D7 清单口径在实现时改了**：原写「按展开后逐条记」，实现改为**记一行、类别跟随 body**（`times 3 nop` 一行、字节 `90 90 90`、`INSN`）。理由是清单的 `stmts − insns − data` 统计要自洽——逐条记会让 `stmts` 比源语句数多，而地址列本来就逐字节递增，逐条记只重复信息。ADR 已按实现改写，卡的「偏离项」里记着这笔。
+- **D8 上下文关键字**：只在语句起始位置且后接表达式时按伪指令解析，于是 `times: db 1` 仍是标签、`db times` 仍按符号解析。回归面只有「以 `times` 开头且后接表达式」的语句——这种语句原本就报 `PA006`，不会把能跑的源变红。
 
 ### 两处不好看的实现细节
 
-**表达式解析器要拆出一个「只吃前缀」的入口。** 现有
-`lang_parse_expr_tokens()` 要求**吃完整个切片**，而 `times` 需要在一条语句
-内部找「计数」与「body」的分界。共用做不到（计数后面本来就不是表达式），
-于是新增 `lang_parse_expr_prefix()` 返回消耗的记号数，`lang_parse_expr_tokens`
-保持原样。`$$` 的识别落在 `parse_atom`：词法器把每个 `$` 切成独立标点，判据
-就是「`peek(1)` 也是 `$`」，不需要动词法。
+**表达式解析器要拆出一个「只吃前缀」的入口。** 现有 `lang_parse_expr_tokens()` 要求**吃完整个切片**，而 `times` 需要在一条语句内部找「计数」与「body」的分界。共用做不到（计数后面本来就不是表达式），于是新增 `lang_parse_expr_prefix()` 返回消耗的记号数，`lang_parse_expr_tokens` 保持原样。`$$` 的识别落在 `parse_atom`：词法器把每个 `$` 切成独立标点，判据就是「`peek(1)` 也是 `$`」，不需要动词法。
 
-**`asm_stmt_inner()` 拆成两层。** `times` 要对同一段 body 反复调用，而 body
-可能带标签前缀（`start: times 3 nop` 合法）。拆成「剥标签」+ `asm_body()` 后，
-`times` 分支直接循环调 `asm_body()`；第一趟/第二趟的区分仍在 `asm_body` 内部，
-`times` 不重复判断——否则两处判断迟早会漂。
+**`asm_stmt_inner()` 拆成两层。** `times` 要对同一段 body 反复调用，而 body 可能带标签前缀（`start: times 3 nop` 合法）。拆成「剥标签」+ `asm_body()` 后，`times` 分支直接循环调 `asm_body()`；第一趟/第二趟的区分仍在 `asm_body` 内部，`times` 不重复判断——否则两处判断迟早会漂。
 
 ### 验证
 
-功能面：`times 4 db 0`→`00000000`、`times 3 nop`→`909090`、`times 0 db 0`→
-0 字节、`times 2 dw 0x1234`→`34123412`、`times 2 db 1, 2`→`01020102`
-（多个操作数按整体重复）。
+功能面：`times 4 db 0`→`00000000`、`times 3 nop`→`909090`、`times 0 db 0`→ 0 字节、`times 2 dw 0x1234`→`34123412`、`times 2 db 1, 2`→`01020102`（多个操作数按整体重复）。
 
 核心收益有两份 golden 钉住：
 
@@ -7503,45 +3464,29 @@ ctest **274/274**（Debug 37.75 s / Release 36.14 s，新增 `golden_cli_default
 | `times_mbr` | 25 字节 | **512** | `55 AA`（偏移 510） |
 | `times_mbr_grow` | 26 字节（换一条 3 字节指令） | **512** | `55 AA`（偏移 510） |
 
-第二行是这张卡的全部意义：手算常量的版本在这里会变 513。两份源与
-`nasm -f bin` 产物**逐字节相同**（`nasm` 不认 `//` 注释，剥掉注释行再对拍）。
+第二行是这张卡的全部意义：手算常量的版本在这里会变 513。两份源与 `nasm -f bin` 产物**逐字节相同**（`nasm` 不认 `//` 注释，剥掉注释行再对拍）。
 
-拒绝路径按码报出并点名：`AS242` 的文案分别落到 `'later' is not defined yet`、
-`must not carry a label`、`cannot repeat 'times'`、`cannot repeat 'org'`、
-`requires a statement`；`AS243` 落到 `cannot be negative (-1)`、
-`repeat count 100 exceeds limit 10`。
+拒绝路径按码报出并点名：`AS242` 的文案分别落到 `'later' is not defined yet`、`must not carry a label`、`cannot repeat 'times'`、`cannot repeat 'org'`、`requires a statement`；`AS243` 落到 `cannot be negative (-1)`、`repeat count 100 exceeds limit 10`。
 
-判据自检：把 `times_mbr_grow.hex` 里的 `55 AA` 改成 `55 AB` →
-`golden_times_mbr_grow` 判红，恢复后转绿。
+判据自检：把 `times_mbr_grow.hex` 里的 `55 AA` 改成 `55 AB` → `golden_times_mbr_grow` 判红，恢复后转绿。
 
 ### 数字
 
-ctest 277 → **280**（Debug **280/280** 42.55 s / Release **280/280** 42.08 s，
-新增 `golden_times_mbr`、`golden_times_mbr_grow`、`golden_times_forward_ref`）；
-`unit_tests.py` 217 → **234**（`TestTimes` 17 条）；诊断码 444 → **446**
-（`AS242`、`AS243`），调用点 657 → **665**，覆盖率 **665/665**；五道门禁全绿
-（**126** docs / **2379** refs / **73** ADRs / 280 用例均有说明）；需求新增
-FR-102（置 `已实现`）。
+ctest 277 → **280**（Debug **280/280** 42.55 s / Release **280/280** 42.08 s，新增 `golden_times_mbr`、`golden_times_mbr_grow`、`golden_times_forward_ref`）；`unit_tests.py` 217 → **234**（`TestTimes` 17 条）；诊断码 444 → **446**（`AS242`、`AS243`），调用点 657 → **665**，覆盖率 **665/665**；五道门禁全绿（**126** docs / **2379** refs / **73** ADRs / 280 用例均有说明）；需求新增 FR-102（置 `已实现`）。
 
 ## 2026-11-22 测试报告显示的是「没跑过的命令」（测试基础设施修复）
 
-用户照 `tests/report/cases/golden_define_basic.html` 复现用例，发现「实际执行的
-命令」是：
+用户照 `tests/report/cases/golden_define_basic.html` 复现用例，发现「实际执行的命令」是：
 
 ```
 tatum.exe -o define_basic.out define_basic.tasm
 ```
 
-**没有 `-E`**。而 ADR-0072 起默认前端是 `asm`——照这条命令跑，做的是「汇编并
-出产物」，而这套 golden 比较的是**预处理展开文本**。也就是说报告显示的是一条
-从未执行过的命令。
+**没有 `-E`**。而 ADR-0072 起默认前端是 `asm`——照这条命令跑，做的是「汇编并出产物」，而这套 golden 比较的是**预处理展开文本**。也就是说报告显示的是一条从未执行过的命令。
 
 ### 根因：报告侧没有复现 harness 的补参
 
-真实链路是 `ctest → cmake -D… -P run_case.cmake → tatum`。harness 在
-`ARGS` 未点名前端时**自己补** `--frontend=preproc`（ADR-0072 D7）；
-`gen_test_report.py` 的 `run_command()` 只把 `-D` 参数翻译成人能读的一行，
-**没有复现这条补全**。于是「实际执行的命令」少一段。
+真实链路是 `ctest → cmake -D… -P run_case.cmake → tatum`。harness 在 `ARGS` 未点名前端时**自己补** `--frontend=preproc`（ADR-0072 D7）；`gen_test_report.py` 的 `run_command()` 只把 `-D` 参数翻译成人能读的一行，**没有复现这条补全**。于是「实际执行的命令」少一段。
 
 同一处还有三类漏译：
 
@@ -7554,74 +3499,43 @@ tatum.exe -o define_basic.out define_basic.tasm
 
 ### 改法：补全参数改用短形式 `-E`，并让报告复现判定
 
-- 四个 harness（`run_case` / `run_fail` / `run_pipeline` / `run_pipeline_fail`）
-  的默认补参从 `--frontend=preproc` 改为 **`-E`**。两者逐字节等价（实测同一份
-  `define_basic.tasm` 产物 `cmp` 相同），但 `-E` 是 ADR-0072 定义的「取展开
-  文本的唯一入口」，且短形式与手工输入一致。
-- `run_command()` 抽出 `with_default_frontend()`，判据与 harness 的正则**逐字
-  对齐**（`--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm`
-  加 `-a`/`-E` 的词边界），未点名才补 `-E`；同时补齐 pipeline（两段用 `&&`
-  连接）、`run_default`（带 `cd /d`）、`run_disasm`（两条）四个分支，并顺手修
-  正 `run_fail` 的 `NO_CASE` 用例被追加了一个空输入参数的问题。
-- `-D` 里的路径与推导出的 `.pp`/`.bin` 统一用正斜杠（Windows 上 `Path` 拼接
-  默认给反斜杠，同一屏两种分隔符让复制粘贴变难）。
+- 四个 harness（`run_case` / `run_fail` / `run_pipeline` / `run_pipeline_fail`）的默认补参从 `--frontend=preproc` 改为 **`-E`**。两者逐字节等价（实测同一份 `define_basic.tasm` 产物 `cmp` 相同），但 `-E` 是 ADR-0072 定义的「取展开文本的唯一入口」，且短形式与手工输入一致。
+- `run_command()` 抽出 `with_default_frontend()`，判据与 harness 的正则**逐字对齐**（`--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm` 加 `-a`/`-E` 的词边界），未点名才补 `-E`；同时补齐 pipeline（两段用 `&&` 连接）、`run_default`（带 `cd /d`）、`run_disasm`（两条）四个分支，并顺手修正 `run_fail` 的 `NO_CASE` 用例被追加了一个空输入参数的问题。
+- `-D` 里的路径与推导出的 `.pp`/`.bin` 统一用正斜杠（Windows 上 `Path` 拼接默认给反斜杠，同一屏两种分隔符让复制粘贴变难）。
 
 ### 钉住它的测试
 
-`tests/unit_tests.py` 新增 `TestReportCommand`（4 条），直接 import
-`gen_test_report` 断言：未点名前端时命令含 `-E`、已点名时不重复补、`run_fail`
-不带 `-o`、pipeline 出现两段与 `&&`。只改显示不改行为，所以断言落在字符串上
-是够的——判据的另一半是「照命令能跑通」：手工执行报告里的 `define_basic` 与
-`times_mbr` 两条命令，文本与二进制产物分别与 expected **逐字节相同**。
+`tests/unit_tests.py` 新增 `TestReportCommand`（4 条），直接 import `gen_test_report` 断言：未点名前端时命令含 `-E`、已点名时不重复补、`run_fail` 不带 `-o`、pipeline 出现两段与 `&&`。只改显示不改行为，所以断言落在字符串上是够的——判据的另一半是「照命令能跑通」：手工执行报告里的 `define_basic` 与 `times_mbr` 两条命令，文本与二进制产物分别与 expected **逐字节相同**。
 
-文档侧同步：`testing.md` §4.1/§4.2 的驱动说明补上「先补 `-E`」，ADR-0072 D7
-加注「实现改用短形式 `-E`，判据不变」，`test-cases.cmake` 里 10 处
-「`--frontend=preproc`」的措辞改为 `-E`。
+文档侧同步：`testing.md` §4.1/§4.2 的驱动说明补上「先补 `-E`」，ADR-0072 D7 加注「实现改用短形式 `-E`，判据不变」，`test-cases.cmake` 里 10 处「`--frontend=preproc`」的措辞改为 `-E`。
 
 ### 数字
 
-`unit_tests.py` 234 → **238**；ctest 仍 **280/280**（Debug 39.31 s /
-Release 39.95 s）；五道门禁全绿（126 docs / 2380 refs / 73 ADRs）；报告按
-Release 重新生成，280 条全部重渲染。
+`unit_tests.py` 234 → **238**；ctest 仍 **280/280**（Debug 39.31 s / Release 39.95 s）；五道门禁全绿（126 docs / 2380 refs / 73 ADRs）；报告按 Release 重新生成，280 条全部重渲染。
 
 ## 2026-11-23 引入 `--syntax=nasm`：让未修改的 NASM 源直接汇编（TC-108 / ADR-0074）
 
 ### 起点与判据
 
-上一批把预处理器那一层做到了与 NASM 等价（71/71 可独立汇编的文件，pp 产物
-交给 NASM 逐字节相同）。但同一批源码直接走汇编前端是 **0/71**：错误集中在
-`LX004 '@'` 3269、`LX003` 936、`LX001` 168（`;` 注释里的撇号被当开引号）。
+上一批把预处理器那一层做到了与 NASM 等价（71/71 可独立汇编的文件，pp 产物交给 NASM 逐字节相同）。但同一批源码直接走汇编前端是 **0/71**：错误集中在 `LX004 '@'` 3269、`LX003` 936、`LX001` 168（`;` 注释里的撇号被当开引号）。
 
-本批的判据不是「能编过」，而是**与 `nasm -f bin|elf32|elf64` 逐字节相同**。
-默认方言不动，兼容以显式开关 `--syntax=nasm` 引入（与 `--frontend` 正交）。
+本批的判据不是「能编过」，而是**与 `nasm -f bin|elf32|elf64` 逐字节相同**。默认方言不动，兼容以显式开关 `--syntax=nasm` 引入（与 `--frontend` 正交）。
 
 ### 一路上撞到的 NASM 语义（都写进了 ADR-0074 §4.3）
 
-- **立即数宽度声明不是 strict**：`add eax, dword 1` 仍发 `83 C0 01`；
-  `mov ecx, word 1` 报 `invalid operand sizes`。判据是「byte 只认 1 字节
-  字段，更宽声明接受精确宽度或 imm8 符号扩展」。
-- **括号只是分组**：`[(eax) + 8]`、`[((esi) + (1) * 8 * (2))]`、
-  `[esi + (eax - 1) * 1]` 与去括号写法等价（`asm/eval.c` 直接消掉括号）。
-  这一条修掉 659 条 `AS036`。
-- **被乘过比例的寄存器不能当基址**（`scalar_mult` 对比例 1 也打 NOTBASE）：
-  `[eax*1 + esi]` 编成 base=esi、index=eax。语义等价但不换就差两字节。
-- **`short`/`near` 是编码强制**：`jz near .x` 目标在眼前也发 `0F 84`；
-  且本地近分支**当场算位移、不产生重定位**——这一条修掉 24 个文件里
-  只有重定位加数不同的 `bytes_diff`。
-- **无基址绝对地址不走 SIB**：16/32 位下 `[sym]` 是 `mod=00 rm=101 + disp32`
-  （7 字节）。tatum 原来无基址一律走 SIB（8 字节）。
-- **重定位加数口径**：引用本文件定义的局部符号时，重定位打到**节符号**、
-  字段写符号的节内偏移。
-- **无冒号标签要看首个词**：`rep stosb` 的两个词都是关键字，把 `rep` 当标签
-  会让后面的 `.local` 全挂错基（`duplicate symbol 'rep'`，7 条）。
+- **立即数宽度声明不是 strict**：`add eax, dword 1` 仍发 `83 C0 01`；`mov ecx, word 1` 报 `invalid operand sizes`。判据是「byte 只认 1 字节字段，更宽声明接受精确宽度或 imm8 符号扩展」。
+- **括号只是分组**：`[(eax) + 8]`、`[((esi) + (1) * 8 * (2))]`、`[esi + (eax - 1) * 1]` 与去括号写法等价（`asm/eval.c` 直接消掉括号）。这一条修掉 659 条 `AS036`。
+- **被乘过比例的寄存器不能当基址**（`scalar_mult` 对比例 1 也打 NOTBASE）：`[eax*1 + esi]` 编成 base=esi、index=eax。语义等价但不换就差两字节。
+- **`short`/`near` 是编码强制**：`jz near .x` 目标在眼前也发 `0F 84`；且本地近分支**当场算位移、不产生重定位**——这一条修掉 24 个文件里只有重定位加数不同的 `bytes_diff`。
+- **无基址绝对地址不走 SIB**：16/32 位下 `[sym]` 是 `mod=00 rm=101 + disp32`（7 字节）。tatum 原来无基址一律走 SIB（8 字节）。
+- **重定位加数口径**：引用本文件定义的局部符号时，重定位打到**节符号**、字段写符号的节内偏移。
+- **无冒号标签要看首个词**：`rep stosb` 的两个词都是关键字，把 `rep` 当标签会让后面的 `.local` 全挂错基（`duplicate symbol 'rep'`，7 条）。
 - **孤立局部标签合法**：文件开头直接 `.start:` 能编，成员挂在匿名基上。
-- **整型数据伪指令接受浮点字面量**：`dd 1.5` 是 fp32 位模式 `00 00 C0 3F`，
-  不是整数截断。语料里有 7 个文件靠这条（`PD_0_382 times 4 dd 0.382...`）。
+- **整型数据伪指令接受浮点字面量**：`dd 1.5` 是 fp32 位模式 `00 00 C0 3F`，不是整数截断。语料里有 7 个文件靠这条（`PD_0_382 times 4 dd 0.382...`）。
 
 ### 实现与覆盖
 
-代码集中在 `src/lang_asm.c`（语义）、`src/lang_lexer.c`（词法）、
-`src/cli.c`（开关）。逐项落点见 TC-108 的「实际改动」与 ADR-0074 §6.2。
+代码集中在 `src/lang_asm.c`（语义）、`src/lang_lexer.c`（词法）、`src/cli.c`（开关）。逐项落点见 TC-108 的「实际改动」与 ADR-0074 §6.2。
 
 | 指标 | 起点 | 现在 |
 | --- | --- | --- |
@@ -7630,83 +3544,49 @@ Release 重新生成，280 条全部重渲染。
 | 默认方言 CTest | 280/280 | **282/282**（新增两条对拍用例） |
 | `unit_tests.py` | 238 | **259**（新增 `TestNasmSyntax` 21 条） |
 
-余下 2 个文件（`simd/{i386,x86_64}/jchuff-sse2.asm`）只差 `struc`：它们的
-结构体字段是 `struc` 定义的绝对偏移，缺了就退化成「孤立局部标签 + 符号
-位移」，于是同时报 `AS003`/`AS165`/`AS052`/`AS121`/`CL016`。另 4 条矩阵缺口
-是 `default rel`、`global sym:function` 于 `-f bin`、`[es:di]`、`incbin`。
-全部登记在 ADR-0074 §4.2，由 `EXPECT` / `KNOWN_GAP` 两张表钉住。
+余下 2 个文件（`simd/{i386,x86_64}/jchuff-sse2.asm`）只差 `struc`：它们的结构体字段是 `struc` 定义的绝对偏移，缺了就退化成「孤立局部标签 + 符号位移」，于是同时报 `AS003`/`AS165`/`AS052`/`AS121`/`CL016`。另 4 条矩阵缺口是 `default rel`、`global sym:function` 于 `-f bin`、`[es:di]`、`incbin`。全部登记在 ADR-0074 §4.2，由 `EXPECT` / `KNOWN_GAP` 两张表钉住。
 
 ### 测试转正
 
-两条对拍脚本入库并注册成 CTest，各带一张「已知缺口」表：缺口补上而表没改
-时用例**失败**（防漂移，与 `nasm_diff_8086` 同一套规矩）。
+两条对拍脚本入库并注册成 CTest，各带一张「已知缺口」表：缺口补上而表没改时用例**失败**（防漂移，与 `nasm_diff_8086` 同一套规矩）。
 
 - `tests/compare_nasm/nasm_syntax_matrix.py` → `nasm_syntax_matrix`（56 条写法）
-- `tools/corpus/nasm_syntax_corpus.py` → `nasm_corpus_syntax`（71 个 eligible
-  文件，按 `SHF_ALLOC PROGBITS` 节字节比）
+- `tools/corpus/nasm_syntax_corpus.py` → `nasm_corpus_syntax`（71 个 eligible 文件，按 `SHF_ALLOC PROGBITS` 节字节比）
 
-单测侧 `TestNasmSyntax` 21 条里有一半是**隔离断言**：同一份输入在
-`--syntax=tatum` 下必须仍按旧语义报错（`LX004`/`LX003`/`AS198`/`AS011`/
-`AS003`）或产出旧字节（`db 1; db 2` 两个字节、`align` 填 0），防止方言开关
-漏传或 NASM 语义泄漏进默认路径。
+单测侧 `TestNasmSyntax` 21 条里有一半是**隔离断言**：同一份输入在 `--syntax=tatum` 下必须仍按旧语义报错（`LX004`/`LX003`/`AS198`/`AS011`/ `AS003`）或产出旧字节（`db 1; db 2` 两个字节、`align` 填 0），防止方言开关漏传或 NASM 语义泄漏进默认路径。
 
 ### 顺带发现的缺陷
 
-`--frontend=asm` 下 lang 阶段的诊断行号是中间流行号而非源行号（3 行的源报
-第 6 行）。根因是流水线恒开 `%line` 标记（ADR-0071 D4），而 `LangSrcMap`
-只给清单用、诊断路径不查表。已登记 **BUG-025**，修复要单独一张卡。
+`--frontend=asm` 下 lang 阶段的诊断行号是中间流行号而非源行号（3 行的源报第 6 行）。根因是流水线恒开 `%line` 标记（ADR-0071 D4），而 `LangSrcMap` 只给清单用、诊断路径不查表。已登记 **BUG-025**，修复要单独一张卡。
 
 ## 2026-11-23 补上 `struc` 一族，语料推到 71/71（TC-109 / ADR-0074 D8）
 
 ### 起点
 
-上一批（TC-108）结束时语料 69/71，余下 `simd/{i386,x86_64}/jchuff-sse2.asm`
-两个文件只差 `struc` 一族（结构体成员是绝对偏移）。`KNOWN_GAP` 里那两条
-就是本次的验收标靶。
+上一批（TC-108）结束时语料 69/71，余下 `simd/{i386,x86_64}/jchuff-sse2.asm` 两个文件只差 `struc` 一族（结构体成员是绝对偏移）。`KNOWN_GAP` 里那两条就是本次的验收标靶。
 
 ### 依据：`nasm -e` 的展开才是事实
 
-`struc` 一族在 NASM 里**不是内置指令**，是 `macros/standard.mac` 里的标准宏。
-把 `nasm -e` 的输出逐行读下来才拿到三条硬约束（以前按「看起来像 NASM」
-推断的三条全错）：
+`struc` 一族在 NASM 里**不是内置指令**，是 `macros/standard.mac` 里的标准宏。把 `nasm -e` 的输出逐行读下来才拿到三条硬约束（以前按「看起来像 NASM」推断的三条全错）：
 
-- **`struc` 只收一个参数**：3.02 的宏是 `%imacro struc 1`，`%1` 贪婪吞掉其余
-  记号，`struc p 4` 展开成标签 `p 4:`、随后 `p_size` 未定义。
-- **`endstruc` 恢复的是「进入时具名的节」**，不是「进入时的绝对段」：在
-  `section .data` 里定义 struc，之后的数据仍落 `.data`。
-- **嵌套不可用**：内层 `endstruc` 把空间从绝对段拽回具名节，外层
-  `NAME_size` 就变成「节偏移 − 0」、内层之后的 `.member` 落进真实节且仍归
-  内层名（宏没有 `%pop`）。
+- **`struc` 只收一个参数**：3.02 的宏是 `%imacro struc 1`，`%1` 贪婪吞掉其余记号，`struc p 4` 展开成标签 `p 4:`、随后 `p_size` 未定义。
+- **`endstruc` 恢复的是「进入时具名的节」**，不是「进入时的绝对段」：在 `section .data` 里定义 struc，之后的数据仍落 `.data`。
+- **嵌套不可用**：内层 `endstruc` 把空间从绝对段拽回具名节，外层 `NAME_size` 就变成「节偏移 − 0」、内层之后的 `.member` 落进真实节且仍归内层名（宏没有 `%pop`）。
 
 ### 实现：不引绝对段，复用 equ 常量表
 
-`struc NAME` 定义 `NAME`（equ）并把归属基置为它；成员标签走统一的
-`define_label()`（`struc` 上下文里改写成 `asm_equ_set(off)`）；`asm_res` 在
-上下文里只推进偏移、不进节；`endstruc` 定义 `NAME_size` 并恢复 `a->cur`；
-`istruc`/`at`/`iend` 按成员偏移与总长补零后交给 `asm_body` 再分派。代价是
-这些名字不进符号表（`-l` 与 ELF `.symtab` 里没有），节字节不受影响——登记
-为已知偏离。嵌套直接拒收（`AS246`），矩阵登记 `gap:struc-nested`。
+`struc NAME` 定义 `NAME`（equ）并把归属基置为它；成员标签走统一的 `define_label()`（`struc` 上下文里改写成 `asm_equ_set(off)`）；`asm_res` 在上下文里只推进偏移、不进节；`endstruc` 定义 `NAME_size` 并恢复 `a->cur`；`istruc`/`at`/`iend` 按成员偏移与总长补零后交给 `asm_body` 再分派。代价是这些名字不进符号表（`-l` 与 ELF `.symtab` 里没有），节字节不受影响——登记为已知偏离。嵌套直接拒收（`AS246`），矩阵登记 `gap:struc-nested`。
 
 ### 一路上校准的内存表达式口径（ADR-0074 §4.3）
 
-`struc` 成员把三种东西混在同一个位移里（常量 + 符号 + 寄存器），把之前没
-测过的四个角落全踩出来了：
+`struc` 成员把三种东西混在同一个位移里（常量 + 符号 + 寄存器），把之前没测过的四个角落全踩出来了：
 
-- **括号只是分组，但减号后面的括号组必须递归分配**：`[eax - (128 + 4)]`
-  删括号会错成 `8D 60 84`（NASM 是 `8D A0 7C FF FF FF`）。
-- **括号内 `dword` 是地址尺寸**：`lea rdi, [dword rdi - 2]` 强制 disp32，
-  哪怕 -2 装得进 disp8。
-- **两个无比例寄存器同在时，base = 名字字典序小的那个**。NASM 在
-  `add_vectors` 里把同类型项相加置 `EAH_SUMMED`，此后 base 不再按源序取。
-  实测 120 组后只有「名字字典序」全对：`[rbx+r9]`→base=r9、
-  `[r10+r8]`→base=r10、`[esi+edi]`→base=edi。`regs.dat` 本身是字母序，
-  所以 64 位下前两次尝试的「按编码号」看起来对、换 32 位就错。
+- **括号只是分组，但减号后面的括号组必须递归分配**：`[eax - (128 + 4)]` 删括号会错成 `8D 60 84`（NASM 是 `8D A0 7C FF FF FF`）。
+- **括号内 `dword` 是地址尺寸**：`lea rdi, [dword rdi - 2]` 强制 disp32，哪怕 -2 装得进 disp8。
+- **两个无比例寄存器同在时，base = 名字字典序小的那个**。NASM 在 `add_vectors` 里把同类型项相加置 `EAH_SUMMED`，此后 base 不再按源序取。实测 120 组后只有「名字字典序」全对：`[rbx+r9]`→base=r9、`[r10+r8]`→base=r10、`[esi+edi]`→base=edi。`regs.dat` 本身是字母序，所以 64 位下前两次尝试的「按编码号」看起来对、换 32 位就错。
 - **系数为 0 的项不算引用**：`[tbl + (m - m)]` 不该报 `AS018`。
 
-还有一处与 `struc` 无关但被它暴露：`eval_write` 原本按「有没有 `global`
-声明」决定重定位打符号还是打节符号，与 NASM 的 `elf_add_reloc`（只认
-segment）不一致——`global tbl` 的引用差 4 字节。判据改成「本文件定义过就打
-节符号、只有 extern 打符号本身」。
+还有一处与 `struc` 无关但被它暴露：`eval_write` 原本按「有没有 `global` 声明」决定重定位打符号还是打节符号，与 NASM 的 `elf_add_reloc`（只认 segment）不一致——`global tbl` 的引用差 4 字节。判据改成「本文件定义过就打节符号、只有 extern 打符号本身」。
 
 ### 数字
 
@@ -7719,56 +3599,33 @@ segment）不一致——`global tbl` 的引用差 4 字节。判据改成「本
 
 ### 新机制：`diff:` 标签
 
-矩阵原来只有 `same`/`nasm_err`/`gap:` 三档，表达不了「两侧都过但字节不同」。
-顺手发现 `-f bin` 多节拼接时 NASM 按节对齐（默认 4）填充、tatum 紧排
-（`.text` 1 字节 + `.data` 1 字节 → NASM `11 00 00 00 aa` vs tatum `11 aa`），
-这类偏差此前只能混进 `same` 里假装通过。新加 `diff:<原因>` 档，首条登记
-`bin-section-align`，修好后脚本会要求改标签。同时给矩阵的表补了 `got`
-列——原先只打 `want`，看不出实际类别。
+矩阵原来只有 `same`/`nasm_err`/`gap:` 三档，表达不了「两侧都过但字节不同」。顺手发现 `-f bin` 多节拼接时 NASM 按节对齐（默认 4）填充、tatum 紧排（`.text` 1 字节 + `.data` 1 字节 → NASM `11 00 00 00 aa` vs tatum `11 aa`），这类偏差此前只能混进 `same` 里假装通过。新加 `diff:<原因>` 档，首条登记 `bin-section-align`，修好后脚本会要求改标签。同时给矩阵的表补了 `got` 列——原先只打 `want`，看不出实际类别。
 
 ### 顺带修好的文档
 
-ADR-0074 的 §4.2 表格尾部与 §5 曾被前一次编辑吞掉（`[es:di]` 那行被替换成
-`| \`A## 6. 实现记录`，D4 里「见 §5」指向空）。本次重写 §4.2、补回 §5
+ADR-0074 的 §4.2 表格尾部与 §5 曾被前一次编辑吞掉（`[es:di]` 那行被替换成 `| \`A## 6. 实现记录`，D4 里「见 §5」指向空）。本次重写 §4.2、补回 §5
 （判据脚本与防漂移）、补 D8 与 §4.3/§4.4，版本升 0.2 → 0.3。
 
 ## 2026-11-23 把宏差距转正成门禁（TC-110）
 
 ### 起点
 
-上一轮盘点出 130 条宏/预处理器用例（`same` 38 / 静默 `bytes_diff` 18 /
-`gap` 73 / `nasm_reject` 1），但那是**取证脚本**：只打印实际类别、恒退出 0。
-证据不进 CTest 就意味着后面七张卡每落一张，都可能把别的行从 `same` 悄悄
-变成 `diff` 而无人察觉——所以 TC-110 先立门禁，再谈修缺口。
+上一轮盘点出 130 条宏/预处理器用例（`same` 38 / 静默 `bytes_diff` 18 / `gap` 73 / `nasm_reject` 1），但那是**取证脚本**：只打印实际类别、恒退出 0。证据不进 CTest 就意味着后面七张卡每落一张，都可能把别的行从 `same` 悄悄变成 `diff` 而无人察觉——所以 TC-110 先立门禁，再谈修缺口。
 
 ### 做法：用例表一份，判定与取证分开
 
-`tests/compare_nasm/nasm_macro_matrix.py` 装 `CASES`（130 条，按手册 5.1–5.14、
-第 6 章、第 7 章分节）与 `EXPECT`（91 条登记项）。判定三档与
-`nasm_syntax_matrix.py` 同构：`same` / `nasm_err` / `gap:<原因>` /
-`diff:<原因>`，未登记者默认 `same`。防漂移照旧——登记为 `gap`/`diff` 的
-用例一旦实际变成 `same`，脚本判失败并提示更新标签。
+`tests/compare_nasm/nasm_macro_matrix.py` 装 `CASES`（130 条，按手册 5.1–5.14、第 6 章、第 7 章分节）与 `EXPECT`（91 条登记项）。判定三档与 `nasm_syntax_matrix.py` 同构：`same` / `nasm_err` / `gap:<原因>` / `diff:<原因>`，未登记者默认 `same`。防漂移照旧——登记为 `gap`/`diff` 的用例一旦实际变成 `same`，脚本判失败并提示更新标签。
 
-探针 `tools/probes/nasm_macro_compat.py` 改成 **import 矩阵的 `CASES`**、
-只报实际、不判定、恒退出 0。两处各抄一份用例表必然漂移，而「先看实际变成
-什么、再决定改标签」这个动作只有不判定的探针能做——于是职责切开：门禁判定，
-探针观察。
+探针 `tools/probes/nasm_macro_compat.py` 改成 **import 矩阵的 `CASES`**、只报实际、不判定、恒退出 0。两处各抄一份用例表必然漂移，而「先看实际变成什么、再决定改标签」这个动作只有不判定的探针能做——于是职责切开：门禁判定，探针观察。
 
 ### 两条与既有脚本不同的处理
 
-- **需要伴生文件与环境变量的用例**：`%include`/`%incbin`/`%iffile` 的伴生
-  文件写进用例表第四列（`extra`），不靠「碰巧当前目录有」；`%env`/`%!ENV`
-  两条由脚本固定 `PROBE_ENV=hi`，否则同一份代码在不同机器上判定不同。
-- **超时**：单条 30 s 上限，超时归 `timeout` 档**恒判失败**（不是跳过）——
-  宏展开死循环是真实缺陷，不能因为「卡住了」就当成环境问题放过。
+- **需要伴生文件与环境变量的用例**：`%include`/`%incbin`/`%iffile` 的伴生文件写进用例表第四列（`extra`），不靠「碰巧当前目录有」；`%env`/`%!ENV` 两条由脚本固定 `PROBE_ENV=hi`，否则同一份代码在不同机器上判定不同。
+- **超时**：单条 30 s 上限，超时归 `timeout` 档**恒判失败**（不是跳过）——宏展开死循环是真实缺陷，不能因为「卡住了」就当成环境问题放过。
 
 ### 顺带清掉两处过时数字
 
-`tests/test-cases.cmake` 里 `nasm_syntax_matrix` 还写着「56 条 / 52 通过 /
-47 相同 / 5 缺口」，`nasm_corpus_syntax` 还写着「69 通过 + 2 已知缺口」——
-都是 TC-109 之前的快照。改成 67 / 58 / 52 / 5+1 与 71/71。`development-status.md`
-的「关键数字」表同理（CTest 282 → 283、诊断码 446 → 450、覆盖率 673 → 689、
-受控文档 127/2414 → 128/2429）。
+`tests/test-cases.cmake` 里 `nasm_syntax_matrix` 还写着「56 条 / 52 通过 / 47 相同 / 5 缺口」，`nasm_corpus_syntax` 还写着「69 通过 + 2 已知缺口」——都是 TC-109 之前的快照。改成 67 / 58 / 52 / 5+1 与 71/71。`development-status.md` 的「关键数字」表同理（CTest 282 → 283、诊断码 446 → 450、覆盖率 673 → 689、受控文档 127/2414 → 128/2429）。
 
 ### 数字
 
@@ -7779,21 +3636,17 @@ ADR-0074 的 §4.2 表格尾部与 §5 曾被前一次编辑吞掉（`[es:di]` �
 | 登记缺口 | — | **91 条**（73 `gap:` + 18 `diff:`）逐条写原因 |
 | `src/` 改动 | — | **零**（本卡只立判据） |
 
-用例表单一来源这件事本身也是验收的一部分：探针复跑得到
-`total=130 bytes_diff=18 gap=73 nasm_reject=1 same=38`，与矩阵一致。
+用例表单一来源这件事本身也是验收的一部分：探针复跑得到 `total=130 bytes_diff=18 gap=73 nasm_reject=1 same=38`，与矩阵一致。
 
 ## 2026-11-23 单行宏机制补齐，静默错字节清零（TC-111 / ADR-0075）
 
 ### 起点
 
-TC-110 的 130 条证据里，**18 条静默错字节**有 17 条集中在单行宏家族，另有
-12 条 `%defalias`/字符串指令的 `gap`。这类偏差不报错、字节不同，是用户侧最
-危险的一类，所以排在第二张卡。
+TC-110 的 130 条证据里，**18 条静默错字节**有 17 条集中在单行宏家族，另有 12 条 `%defalias`/字符串指令的 `gap`。这类偏差不报错、字节不同，是用户侧最危险的一类，所以排在第二张卡。
 
 ### 判据先行，四例定死 `%[...]` 的语义
 
-`%[...]` 到底是「单层替换」还是「完整展开」，手册说得含糊，用四个用例一问
-就清楚（`bits 16` + `db ...`）：
+`%[...]` 到底是「单层替换」还是「完整展开」，手册说得含糊，用四个用例一问就清楚（`bits 16` + `db ...`）：
 
 | 定义 | 表达式 | nasm |
 | --- | --- | --- |
@@ -7802,49 +3655,26 @@ TC-110 的 130 条证据里，**18 条静默错字节**有 17 条集中在单行
 | `name`→`bar`、`foo_bar`→`22` | `%[foo_%[name]]` | `16` |
 | 前两行再叠加 | `%[foo_%[name]]` | `foo_7`（未定义符号） |
 
-第四行推翻「单层」假设：单层会拼出 `foo_bar`，NASM 出 `foo_7`。于是实现是
-「切片 → `pp_expand` → 取渲染文本当宏名 → 是宏再展一层，否则结果即内容」。
+第四行推翻「单层」假设：单层会拼出 `foo_bar`，NASM 出 `foo_7`。于是实现是「切片 → `pp_expand` → 取渲染文本当宏名 → 是宏再展一层，否则结果即内容」。
 
-`%substr` 的负长度也一样靠数据点定：`("abcdef", 1, -1)` 出 `abcdef`、
-`(2, -1)` 出 `bcdef`、`(1, -6)` 出 `a`、`(2, -6)` 出空串 —— 只有
-「末位下标 = `len + n`（0 基）」这一条式子能同时满足 12 个数据点。
+`%substr` 的负长度也一样靠数据点定：`("abcdef", 1, -1)` 出 `abcdef`、`(2, -1)` 出 `bcdef`、`(1, -6)` 出 `a`、`(2, -6)` 出空串 —— 只有「末位下标 = `len + n`（0 基）」这一条式子能同时满足 12 个数据点。
 
 ### 两处破坏性改动
 
-- `%substr` 五处口径改为 NASM（缺省长度 1、`start ≤ 0` 当 1、越界空串、
-  负长度按上式、长度必须跟在逗号后）。旧口径有三条是被单测钉住的
-  （`%substr S "abc", 0` 报错等），所以 `fail_substr_{index,range,length}`
-  三条 golden 用例连说明一起删，`str_substr` golden 与 `test_directives`
-  的断言按新口径重写。
-- `PP063`/`PP064`/`PP065` 由 error 降为 **warning**：NASM 对这三种退化输入
-  静默，若继续报错就与「逐字节相同」判据冲突；但不给信号又是坑，于是保留
-  告警（严格侧偏离，可 `--suppress`）。删码不行——`gen_diag_codes.py` 要求
-  前缀内无空洞，删三个码要连带重编号 `PP066`–`PP076`。
+- `%substr` 五处口径改为 NASM（缺省长度 1、`start ≤ 0` 当 1、越界空串、负长度按上式、长度必须跟在逗号后）。旧口径有三条是被单测钉住的（`%substr S "abc", 0` 报错等），所以 `fail_substr_{index,range,length}` 三条 golden 用例连说明一起删，`str_substr` golden 与 `test_directives` 的断言按新口径重写。
+- `PP063`/`PP064`/`PP065` 由 error 降为 **warning**：NASM 对这三种退化输入静默，若继续报错就与「逐字节相同」判据冲突；但不给信号又是坑，于是保留告警（严格侧偏离，可 `--suppress`）。删码不行——`gen_diag_codes.py` 要求前缀内无空洞，删三个码要连带重编号 `PP066`–`PP076`。
 
 ### 三个坑
 
-1. **`%[...]` 用「原地改 + 回扫」会多展一层**：同一个下标把 `n → bar → 7`
-   连展两次，`%[n]` 直接得 `7`，`%[bar]` 反而拼不出名字。改成构建式（一边
-   扫一边 clone 进新向量，替换结果不再回扫）才对；最后简化成「直接
-   `pp_expand` 切片」，那套手工单层替换代码已删。
-2. **字节级快路径会掩盖改动**：`exec_source` 在 `!pp->line_changed` 时直接
-   吐原文。`%[...]` 的「结果即内容」分支忘了置 `line_changed`，现象是输出里
-   原封不动留着 `%[bar]`——看起来像「没命中」，其实是命中后被原文覆盖。
-3. **`PP` 新字段漏初始化会读到 `0xCC`**：`PP` 是 `malloc` + `pp_init()` 逐字段
-   赋值，`aliases_off` 忘了加一行，调试打印出来是 204（MSVC Debug 填充）。
-   更难看的是 `%aliases-off` 那条矩阵用例**一直「通过」**——因为垃圾恰好为真。
+1. **`%[...]` 用「原地改 + 回扫」会多展一层**：同一个下标把 `n → bar → 7` 连展两次，`%[n]` 直接得 `7`，`%[bar]` 反而拼不出名字。改成构建式（一边扫一边 clone 进新向量，替换结果不再回扫）才对；最后简化成「直接 `pp_expand` 切片」，那套手工单层替换代码已删。
+2. **字节级快路径会掩盖改动**：`exec_source` 在 `!pp->line_changed` 时直接吐原文。`%[...]` 的「结果即内容」分支忘了置 `line_changed`，现象是输出里原封不动留着 `%[bar]`——看起来像「没命中」，其实是命中后被原文覆盖。
+3. **`PP` 新字段漏初始化会读到 `0xCC`**：`PP` 是 `malloc` + `pp_init()` 逐字段赋值，`aliases_off` 忘了加一行，调试打印出来是 204（MSVC Debug 填充）。更难看的是 `%aliases-off` 那条矩阵用例**一直「通过」**——因为垃圾恰好为真。
 
 ### 顺带对齐的四处小口径
 
-`%?` 族（`%*?`/`%*??` 与 `%?`/`%??` 同义）、`%,` 条件逗号、`%defalias`
-家族（不复制宏体、按 target 当前定义展开）、`%clear` 与 `%clear defalias`、
-`%idefstr`/`%ideftok`。另外 `=`/`<>` 进表达式（NASM 的「等于/不等于」写法）：
-两条表达式路径都要改——`src/expr.c`（预处理表达式）与
-`src/lang_parser.c`/`src/lang_eval.c`（lang 表达式），词法上还要把 `<>` 并成
-一个记号（`is_two_char_op` 与 `lang_lexer` 的 `match_two_char`）。
+`%?` 族（`%*?`/`%*??` 与 `%?`/`%??` 同义）、`%,` 条件逗号、`%defalias` 家族（不复制宏体、按 target 当前定义展开）、`%clear` 与 `%clear defalias`、`%idefstr`/`%ideftok`。另外 `=`/`<>` 进表达式（NASM 的「等于/不等于」写法）：两条表达式路径都要改——`src/expr.c`（预处理表达式）与 `src/lang_parser.c`/`src/lang_eval.c`（lang 表达式），词法上还要把 `<>` 并成一个记号（`is_two_char_op` 与 `lang_lexer` 的 `match_two_char`）。
 
-`f()` 的口径也顺手钉住：对**有形参**的单行宏，`()` 是**一个空实参**
-（`%define h(a) 1%,a` + `h()` 得 `1`）；只有 `%define f()` 才是 0 个。
+`f()` 的口径也顺手钉住：对**有形参**的单行宏，`()` 是**一个空实参**（`%define h(a) 1%,a` + `h()` 得 `1`）；只有 `%define f()` 才是 0 个。
 
 ### 数字
 
@@ -7859,22 +3689,17 @@ TC-110 的 130 条证据里，**18 条静默错字节**有 17 条集中在单行
 | 诊断码 | 450 / 覆盖 689 | **451 / 覆盖 696** |
 | ADR | 74 | **75** |
 
-5.3 剩下的唯一 `gap` 是 `%define G(a+) %count(a)`：`a+` 贪婪形参属 TC-112，
-而这条用例真正卡在 `%count()`（TC-113），两卡都落完才会转 `same`。13 条
-`diff` 则全在 6.x 标准宏（`__?FILE?__` 日期/版本族），归 TC-116。
+5.3 剩下的唯一 `gap` 是 `%define G(a+) %count(a)`：`a+` 贪婪形参属 TC-112，而这条用例真正卡在 `%count()`（TC-113），两卡都落完才会转 `same`。13 条 `diff` 则全在 6.x 标准宏（`__?FILE?__` 日期/版本族），归 TC-116。
 
 ## 2026-11-23 多行宏参数规格补齐，5.6 节清零（TC-112 / ADR-0076）
 
 ### 起点
 
-TC-111 之后 5.6 节还剩 8 条 `gap`：`1+` 贪婪、`%{1:2}` 三种范围形态、
-`1-*` 无上界、`%+1`/`%-1` 条件码、`%unimacro`。这一卡体量不大，但**语义
-细节最密**——手册只有一句话，具体行为得一条条量。
+TC-111 之后 5.6 节还剩 8 条 `gap`：`1+` 贪婪、`%{1:2}` 三种范围形态、`1-*` 无上界、`%+1`/`%-1` 条件码、`%unimacro`。这一卡体量不大，但**语义细节最密**——手册只有一句话，具体行为得一条条量。
 
 ### `%0` 的口径：矩阵没覆盖的第 9 处偏差
 
-写卡时顺手对拍默认值场景，发现 `%macro r 1-3 7` 调 `r 5` 时
-`nasm -E` 出 `db 2, ...` 而 tatum 出 `db 1, ...`：
+写卡时顺手对拍默认值场景，发现 `%macro r 1-3 7` 调 `r 5` 时 `nasm -E` 出 `db 2, ...` 而 tatum 出 `db 1, ...`：
 
 | 定义 | 调用 | nasm `%0` | tatum（改前） |
 | --- | --- | --- | --- |
@@ -7882,10 +3707,7 @@ TC-111 之后 5.6 节还剩 8 条 `gap`：`1+` 贪婪、`%{1:2}` 三种范围形
 | `%macro r 1-3 7,8` | `r 5` | 3 | 1 |
 | `%macro r 1-3`（无默认值） | `r 5` | 1 | 1 |
 
-根因是补齐上界：tatum 一律补到 `max_params`，NASM 只补到
-`min + 默认值个数`。原矩阵的 `default-param` 用例只测 `%1`/`%2`，测不到
-`%0`，因此这条偏差藏了一整轮。修正后 `%0`、`%{A:B}` 的端点、负索引全部
-改成「补齐后个数」这一口径。
+根因是补齐上界：tatum 一律补到 `max_params`，NASM 只补到 `min + 默认值个数`。原矩阵的 `default-param` 用例只测 `%1`/`%2`，测不到 `%0`，因此这条偏差藏了一整轮。修正后 `%0`、`%{A:B}` 的端点、负索引全部改成「补齐后个数」这一口径。
 
 ### 条件码：不能按规则推，只能查表
 
@@ -7898,22 +3720,13 @@ TC-111 之后 5.6 节还剩 8 条 `gap`：`1+` 贪婪、`%{1:2}` 三种范围形
 | `na` | `a` | `a`（对） |
 | `e` | `ne` | `ne` |
 
-`pe↔po` 是唯一「不是在 `n` 上做文章」的一对，`nae→ae`、`na→a` 反而真的是
-去 `n`。逐条量完 30 个条件码得到 15 对表，落成静态常量。另外两条口径：
-`%+N` 输出**小写规范化**形式（`jc Z` → `jz`）；`%-N` 在 `e` 上出 `jne`
-而不是 `jnz`——同一个 opcode、不同文本。
+`pe↔po` 是唯一「不是在 `n` 上做文章」的一对，`nae→ae`、`na→a` 反而真的是去 `n`。逐条量完 30 个条件码得到 15 对表，落成静态常量。另外两条口径：`%+N` 输出**小写规范化**形式（`jc Z` → `jz`）；`%-N` 在 `e` 上出 `jne` 而不是 `jnz`——同一个 opcode、不同文本。
 
 ### 一处回归：越界守卫用错了字段
 
-改成「补齐不补到 `max_params`」之后，`%3` 在 `1-3` 宏里仍然**允许书写**
-（展开为空），但 `args` 数组只到 `min+n_defaults`。原来的 `%N` 分支靠
-「数组一定补满 `max_params`」这个隐含前提直接索引，于是越界读 ——
-语料 `simd/x86_64/jchuff-sse2.asm` 编译时段错误（`nasm_corpus_syntax`
-从 71/71 掉到 70/71）。
+改成「补齐不补到 `max_params`」之后，`%3` 在 `1-3` 宏里仍然**允许书写**（展开为空），但 `args` 数组只到 `min+n_defaults`。原来的 `%N` 分支靠「数组一定补满 `max_params`」这个隐含前提直接索引，于是越界读 ——语料 `simd/x86_64/jchuff-sse2.asm` 编译时段错误（`nasm_corpus_syntax` 从 71/71 掉到 70/71）。
 
-修法是守卫按 `mf->args.n`（数组真实长度）而不是 `actual_nargs`：默认值
-解析期间 `actual_nargs` 还是补齐前的旧值，用它当守卫会让「默认值引用
-更早的参数」失效（`%macro two 0-2 a, %1` 那类写法）。
+修法是守卫按 `mf->args.n`（数组真实长度）而不是 `actual_nargs`：默认值解析期间 `actual_nargs` 还是补齐前的旧值，用它当守卫会让「默认值引用更早的参数」失效（`%macro two 0-2 a, %1` 那类写法）。
 
 ### 数字
 
@@ -7927,20 +3740,13 @@ TC-111 之后 5.6 节还剩 8 条 `gap`：`1+` 贪婪、`%{1:2}` 三种范围形
 | ADR | 75 | **76** |
 | 语料 | 71/71 | 71/71（回归修复后） |
 
-剩下两块缺口：5.5 预处理器函数 25 条（TC-113）、6.x/7.x 标准宏与宏包
-（TC-116 / TC-117）。另有 §6.4 登记的三处未进矩阵的差异（尾随空实参、
-`%unmacro` 按签名、`%macro d 1 9` 的 PP015），改动面都超出「参数规格」，
-留给后续卡。
+剩下两块缺口：5.5 预处理器函数 25 条（TC-113）、6.x/7.x 标准宏与宏包（TC-116 / TC-117）。另有 §6.4 登记的三处未进矩阵的差异（尾随空实参、`%unmacro` 按签名、`%macro d 1 9` 的 PP015），改动面都超出「参数规格」，留给后续卡。
 
 ## 2026-11-23 预处理器函数整块补齐，5.5 节清零（TC-113 / ADR-0077）
 
 ### 起点
 
-5.5 节 26 条里 tatum 只过 1 条（`%str()`）。手册 5.5 开宗明义说这 26 个
-函数**本质是内建单行宏**——按实参展开为字符串，可用于任何会做单行宏展开
-的位置。这句话决定了实现形态：不必动表达式解析器，只要在 `pp_expand()`
-的 `%name` 分支上挂一张分派表，实参切分复用既有的 `parse_args()`
-（`{}` 剥离、顶层逗号、圆括号配平，正是 NASM 对函数实参的规则）。
+5.5 节 26 条里 tatum 只过 1 条（`%str()`）。手册 5.5 开宗明义说这 26 个函数**本质是内建单行宏**——按实参展开为字符串，可用于任何会做单行宏展开的位置。这句话决定了实现形态：不必动表达式解析器，只要在 `pp_expand()` 的 `%name` 分支上挂一张分派表，实参切分复用既有的 `parse_args()`（`{}` 剥离、顶层逗号、圆括号配平，正是 NASM 对函数实参的规则）。
 
 ### 三条「惰性」口径，`%count` 最容易判错
 
@@ -7954,54 +3760,33 @@ TC-111 之后 5.6 节还剩 8 条 `gap`：`1+` 贪婪、`%{1:2}` 三种范围形
 | `%count(%map(m,1,2))` | 1 | `%map` 也没求值 |
 | `%count()` | 1 | 空实参列表是**一个空实参** |
 
-矩阵里那条 `fn-map`（`db %count(%map(%sel,:,3,7,8,9))`）恒为 1，原因就是
-第一列——它其实测不到 `%map`。本卡另加了 5 条直接测 `%map` 与 `%count`
-口径的用例，否则「`%map` 已实现」会是个没被验证过的结论。
+矩阵里那条 `fn-map`（`db %count(%map(%sel,:,3,7,8,9))`）恒为 1，原因就是第一列——它其实测不到 `%map`。本卡另加了 5 条直接测 `%map` 与 `%count` 口径的用例，否则「`%map` 已实现」会是个没被验证过的结论。
 
 ### `&` 不是「要求展开」，是把实参转成字符串
 
-写 `%map` 的例子时照抄手册的 `%define alpha(&x) x`，tatum 直接报
-`PP017 expected parameter name`。第一反应是「`&` 只是要求代入前展开，而
-tatum 本来就先展开实参，接受后忽略即可」——**这个推断是错的**，而且错得
-没有声音：
+写 `%map` 的例子时照抄手册的 `%define alpha(&x) x`，tatum 直接报 `PP017 expected parameter name`。第一反应是「`&` 只是要求代入前展开，而 tatum 本来就先展开实参，接受后忽略即可」——**这个推断是错的**，而且错得没有声音：
 
 ```
 %define p(x) x      db %map(p,1,2,3)   →  01 02 03（数值）
 %define q(&x) x     db %map(q,1,2,3)   →  31 32 33（'1','2','3'）
 ```
 
-手册 5.3.1 写得很清楚：`&` = 「展开实参后**转成引号字符串**」（已是字符串
-则再引一次），`&&` = 不重复引，`!` = 不剥空白与花括号。若按「忽略」实现，
-`%map` 出来的就是数值而不是字符串，用户侧完全无声。于是顺带把 `%define`
-的形参声明修饰符（`Macro.param_mod`，按形参顺序一项一字节）一起落地。
-`a+` 贪婪形参同在手册 5.3.1 里，`%count` 落地后 5.3 节最后一条 `gap` 也
-自然转 `same`。
+手册 5.3.1 写得很清楚：`&` = 「展开实参后**转成引号字符串**」（已是字符串则再引一次），`&&` = 不重复引，`!` = 不剥空白与花括号。若按「忽略」实现，`%map` 出来的就是数值而不是字符串，用户侧完全无声。于是顺带把 `%define` 的形参声明修饰符（`Macro.param_mod`，按形参顺序一项一字节）一起落地。`a+` 贪婪形参同在手册 5.3.1 里，`%count` 落地后 5.3 节最后一条 `gap` 也自然转 `same`。
 
 ### `%selbits` 需要预处理器跟踪 BITS
 
-`%selbits(a16,a32,a64)` 按当前模式选参数，而 tatum 的预处理器原先不解释
-`bits`。加 `PP.bits` 后实测 `bits N` 与 `[bits N]` 两种写法都要认。
+`%selbits(a16,a32,a64)` 按当前模式选参数，而 tatum 的预处理器原先不解释 `bits`。加 `PP.bits` 后实测 `bits N` 与 `[bits N]` 两种写法都要认。
 
-这里踩到一个判据陷阱：**`nasm -E` 不能当 `%selbits` 的依据**。`-E` 只跑
-预处理单趟，BITS 上下文与真实汇编不同——`[bits 32]` 之后 `-E` 仍打印
-`db 1`，而 `nasm -f bin` 的字节是 `02`。凡涉及 `%selbits` 的数据点只能
-看字节。
+这里踩到一个判据陷阱：**`nasm -E` 不能当 `%selbits` 的依据**。`-E` 只跑预处理单趟，BITS 上下文与真实汇编不同——`[bits 32]` 之后 `-E` 仍打印 `db 1`，而 `nasm -f bin` 的字节是 `02`。凡涉及 `%selbits` 的数据点只能看字节。
 
 ### 两处会把「响亮的失败」变成「静默的错」
 
-- **`%!NAME`**：原先 `%strlen(%!PROBE_ENV)` 报 `PA002`（用户立刻知道不
-  支持）。`%strlen` 一实现，同一条会变成把 `%!PROBE_ENV` 当文本数出 11。
-  故顺带落地 `%!NAME` 基本形态（取环境变量值、按词法切成记号插入；
-  变量不存在告警 `PP085` 并展开为空，与 NASM 一致）。`%!{...}` 留给 TC-114。
-- **`%ifnum -12`**：`CA_NUM` 原先要求「恰好一个 `TK_NUMBER`」，而 `-12`
-  在记号层面是 `-` + `12` 两个记号，于是判成假。NASM 是 1（手册 5.7.7
-  明说「可带 `+`/`-` 号的整数常量」）。这处偏差一直存在，但矩阵与单测都
-  没有带符号的用例，所以「`%ifnum` 已支持」这个结论此前从未被验证过。
+- **`%!NAME`**：原先 `%strlen(%!PROBE_ENV)` 报 `PA002`（用户立刻知道不支持）。`%strlen` 一实现，同一条会变成把 `%!PROBE_ENV` 当文本数出 11。故顺带落地 `%!NAME` 基本形态（取环境变量值、按词法切成记号插入；变量不存在告警 `PP085` 并展开为空，与 NASM 一致）。`%!{...}` 留给 TC-114。
+- **`%ifnum -12`**：`CA_NUM` 原先要求「恰好一个 `TK_NUMBER`」，而 `-12` 在记号层面是 `-` + `12` 两个记号，于是判成假。NASM 是 1（手册 5.7.7 明说「可带 `+`/`-` 号的整数常量」）。这处偏差一直存在，但矩阵与单测都没有带符号的用例，所以「`%ifnum` 已支持」这个结论此前从未被验证过。
 
 ### `%map` 的 `()` 与省略是两回事
 
-手册 5.5.14 特意点明：「`()` 表示**含一个空参数**的单参数列表；要表示
-无参数则**省略括号**」。实测三种形态各不相同：
+手册 5.5.14 特意点明：「`()` 表示**含一个空参数**的单参数列表；要表示无参数则**省略括号**」。实测三种形态各不相同：
 
 ```
 %map(z:,1,2)     →  z(1), z(2)      无固定参数
@@ -8009,8 +3794,7 @@ tatum 本来就先展开实参，接受后忽略即可」——**这个推断是
 %map(w:(9),1,2)  →  w(9,1), w(9,2)  一个值为 9 的固定参数
 ```
 
-第一版把 `()` 当成「空列表」直接跳过，`w:()` 会拼成 `w((),1)`——静默换
-语义。三种形态各有一条矩阵用例钉住。
+第一版把 `()` 当成「空列表」直接跳过，`w:()` 会拼成 `w((),1)`——静默换语义。三种形态各有一条矩阵用例钉住。
 
 ### 数字
 
@@ -8023,25 +3807,17 @@ tatum 本来就先展开实参，接受后忽略即可」——**这个推断是
 | 诊断码 | 453 / 覆盖 704 | **460 / 覆盖 717** |
 | ADR | 76 | **77** |
 
-剩下的 24 条缺口：5.10–5.13 上下文栈/栈帧/`%note`/`%pragma`（10 条，
-TC-115 / TC-114）、5.7 条件杂项与 `%ifusable`（5 条，TC-114）、6.x/7.x
-标准宏与宏包（9 条，TC-116 / TC-117）。13 条 `diff` 仍全在 6.x。
+剩下的 24 条缺口：5.10–5.13 上下文栈/栈帧/`%note`/`%pragma`（10 条，TC-115 / TC-114）、5.7 条件杂项与 `%ifusable`（5 条，TC-114）、6.x/7.x 标准宏与宏包（9 条，TC-116 / TC-117）。13 条 `diff` 仍全在 6.x。
 
 ## 2026-11-23 条件与杂项指令补齐，%ifusable 被挪走（TC-114 / ADR-0078）
 
 ### 起点
 
-矩阵剩 24 条 `gap`，5.7 / 5.12 / 5.13 / 5.14 那 10 条卡在同一个原因：这些
-指令一条都没实现，全落在 `PP070`。它们彼此无关，却共享一个前提——**判据只能
-靠实测**，因为手册在几处与 3.02 的实际行为不符。
+矩阵剩 24 条 `gap`，5.7 / 5.12 / 5.13 / 5.14 那 10 条卡在同一个原因：这些指令一条都没实现，全落在 `PP070`。它们彼此无关，却共享一个前提——**判据只能靠实测**，因为手册在几处与 3.02 的实际行为不符。
 
 ### `%ifdirective` 回答的是「tatum 支持什么」，不是「NASM 支持什么」
 
-手册 5.7.10 的措辞是「当前版本 NASM 支持的预处理器指令 / 汇编指令 / 伪指令」。
-照抄 NASM 的表看似「更兼容」，实际会让 `%ifdirective incbin` 返回 1 而
-`incbin` 随后报 `AS121`——正好是这条指令要避免的失败模式。所以两张表按
-分派链建：预处理器指令同步 `pp_directive_depth()` 与 `COND_DIRS[]`，汇编伪
-指令同步 `lang_asm.c` 的 `asm_body()`。
+手册 5.7.10 的措辞是「当前版本 NASM 支持的预处理器指令 / 汇编指令 / 伪指令」。照抄 NASM 的表看似「更兼容」，实际会让 `%ifdirective incbin` 返回 1 而 `incbin` 随后报 `AS121`——正好是这条指令要避免的失败模式。所以两张表按分派链建：预处理器指令同步 `pp_directive_depth()` 与 `COND_DIRS[]`，汇编伪指令同步 `lang_asm.c` 的 `asm_body()`。
 
 由此产生的差异**不是缺口**，是能力差：
 
@@ -8052,43 +3828,27 @@ TC-115 / TC-114）、5.7 条件杂项与 `%ifusable`（5 条，TC-114）、6.x/7
 %ifdirective %use     tatum 0 / nasm 1   （TC-117）
 ```
 
-两个实测细节：参数**只看第一个记号**（`%ifdirective %define x` → 1、
-`%ifdirective x %define` → 0，两边都不告警）；手册说有 `[db]` 方括号形式，
-3.02 **不认**（`%ifdirective [bits]` → 0）。
+两个实测细节：参数**只看第一个记号**（`%ifdirective %define x` → 1、`%ifdirective x %define` → 0，两边都不告警）；手册说有 `[db]` 方括号形式，3.02 **不认**（`%ifdirective [bits]` → 0）。
 
 ### `%ifusable`/`%ifusing` 为什么不在这张卡
 
-原计划把它们一起做掉。实测发现 NASM 的标准宏包是**编进二进制**的（安装目录
-里没有 `*.mac`；`-I .` 指向含 `zz.mac` 的目录，`%ifusable zz` 仍是 0），所以
-`%ifusable fp` 只能靠内建表回答 1。而 tatum 还没有 `%use`：
+原计划把它们一起做掉。实测发现 NASM 的标准宏包是**编进二进制**的（安装目录里没有 `*.mac`；`-I .` 指向含 `zz.mac` 的目录，`%ifusable zz` 仍是 0），所以 `%ifusable fp` 只能靠内建表回答 1。而 tatum 还没有 `%use`：
 
-- 先答 1 → 用户按 `%ifusable fp` 放行的代码会在紧接着的 `%use fp` 上失败，
-  **谎报能力**；
+- 先答 1 → 用户按 `%ifusable fp` 放行的代码会在紧接着的 `%use fp` 上失败，**谎报能力**；
 - 先答 0 → 与 NASM 字节不同，在矩阵里从 `gap` 变成 `diff`，**更危险**。
 
-两条路都不行，于是随 `%use` 一起挪进 TC-117。这也是对原计划的一次修订，
-理由记在 ADR-0078 D1。
+两条路都不行，于是随 `%use` 一起挪进 TC-117。这也是对原计划的一次修订，理由记在 ADR-0078 D1。
 
 ### `%line` 的偏移必须相对「当前显示行」
 
-第一版写成 `line_off = n - 物理行`，看起来对，实测直接报
-`AS240 malformed source marker: line number must be decimal, got '-'`——
-因为 `exec_line` 传给 `handle_line` 的记号 `line` 已经是**显示行号**（
-`pp->line_off` 早就在累加），于是偏移被算了两遍，得到 `%line -101`。
-改成 `line_off = n - 记号行 + 旧偏移` 才对齐。
+第一版写成 `line_off = n - 物理行`，看起来对，实测直接报 `AS240 malformed source marker: line number must be decimal, got '-'`——因为 `exec_line` 传给 `handle_line` 的记号 `line` 已经是**显示行号**（`pp->line_off` 早就在累加），于是偏移被算了两遍，得到 `%line -101`。改成 `line_off = n - 记号行 + 旧偏移` 才对齐。
 
-`%line` 的效果也验证清楚：汇编清单**会**跟着走（`; source fake.asm` + `8`），
-但 `asm` 前端的**诊断**行号仍按中间流行号报——那就是已知的 BUG-025
-（`LangSrcMap` 只给清单用），修它时 `%line` 会自动补齐到诊断上。
+`%line` 的效果也验证清楚：汇编清单**会**跟着走（`; source fake.asm` + `8`），但 `asm` 前端的**诊断**行号仍按中间流行号报——那就是已知的 BUG-025（`LangSrcMap` 只给清单用），修它时 `%line` 会自动补齐到诊断上。
 
 ### `%note` 与 `%pragma`：两个「不该报错」的地方
 
-- `%note` 只往清单里写一行，控制台与错误输出都没有（手册 5.12）。tatum 只在
-  **预处理清单**里渲染它；汇编清单由 `lang_asm.c` 从 IR 生成，PP 与它之间没有
-  通道，为一条装饰性输出开 IR 侧信道不值当（记为已知偏离）。
-- `%pragma` 的未知命名空间**不是错误**（手册 5.13 明说），与 tatum 其它「未知
-  即报错」的口径相反，照抄。`%pragma preproc sane_empty_expansion` 在 NASM 里
-  只关掉一条 legacy 告警——同一份源码加不加它字节完全一致，所以 tatum 只记账。
+- `%note` 只往清单里写一行，控制台与错误输出都没有（手册 5.12）。tatum 只在**预处理清单**里渲染它；汇编清单由 `lang_asm.c` 从 IR 生成，PP 与它之间没有通道，为一条装饰性输出开 IR 侧信道不值当（记为已知偏离）。
+- `%pragma` 的未知命名空间**不是错误**（手册 5.13 明说），与 tatum 其它「未知即报错」的口径相反，照抄。`%pragma preproc sane_empty_expansion` 在 NASM 里只关掉一条 legacy 告警——同一份源码加不加它字节完全一致，所以 tatum 只记账。
 
 顺带修了 `%limit` 的三处口径（都在 NASM 上实测过）：
 
@@ -8102,10 +3862,7 @@ TC-115 / TC-114）、5.7 条件杂项与 `%ifusable`（5 条，TC-114）、6.x/7
 
 ### `%!` 没有花括号形态
 
-roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名含非标识符字符
-时必须写成引号串」并指向 5.14.2；实测 `%!{TATUM.X}` 被**原样输出**后在表达式
-层报错，而 `%!"TATUM.X"` / `%!'TATUM.X'` 都被当作变量名解析。故落地的是
-「`%!` + 引号串」，并纠正了 roadmap 与报告里的措辞。
+roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名含非标识符字符时必须写成引号串」并指向 5.14.2；实测 `%!{TATUM.X}` 被**原样输出**后在表达式层报错，而 `%!"TATUM.X"` / `%!'TATUM.X'` 都被当作变量名解析。故落地的是「`%!` + 引号串」，并纠正了 roadmap 与报告里的措辞。
 
 ### 数字
 
@@ -8118,54 +3875,24 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | 诊断码 | 460 / 覆盖 717 | **464 / 覆盖 721** |
 | ADR | 77 | **78** |
 
-剩下 17 条缺口：5.10/5.11 上下文栈与栈帧（6 条，TC-115）、5.7 的
-`%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏（3 条，TC-116）、
-7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。
+剩下 17 条缺口：5.10/5.11 上下文栈与栈帧（6 条，TC-115）、5.7 的 `%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏（3 条，TC-116）、7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。
 
 ## 2026-11-23 上下文局部名与栈帧补齐（TC-115 / ADR-0079）
 
-`%push`/`%pop`/`%repl` 从 P4 就在，但上下文一直是「只有名字」的空壳：
-`%$name` 报 `PP070`、`%define %$name` 报 `PP008`、`%pop name` 报 `PP045`，
-`%stacksize`/`%arg`/`%local NAME:SIZE` 三条干脆没有。这 6 条 `gap` 因此
-在 `nasm_macro_matrix` 里躺了很久，5.10 只有 2/6、5.11 是 0/2。
+`%push`/`%pop`/`%repl` 从 P4 就在，但上下文一直是「只有名字」的空壳：`%$name` 报 `PP070`、`%define %$name` 报 `PP008`、`%pop name` 报 `PP045`，`%stacksize`/`%arg`/`%local NAME:SIZE` 三条干脆没有。这 6 条 `gap` 因此在 `nasm_macro_matrix` 里躺了很久，5.10 只有 2/6、5.11 是 0/2。
 
 这次先把 NASM 3.02 的行为量干净再动手，结论都写进了 ADR-0079 §2：
 
-- `%$name` 是「先查本层局部宏、查不到就当标识符」的**双重身份**。实测
-  `%$val equ 7` 在 `%push c` 里变成 `..@1.val equ 7`，而
-  `%define %$v 11` 之后 `db %$v` 出的是宏体。命不命中取决于**局部宏名的
-  大小写**（`%define %$V` 不认 `%$v`），但 `%pop NAME` 的名字比较却是
-  **大小写不敏感**——这两个方向相反的口径都是 NASM 源码里的现成行为
-  （`nasm_stricmp` 只用在 `%pop` 上），照抄。
-- `%pop` 名字不匹配时**不弹栈**（只报错），这点很关键：弹了的话后续
-  `%$name` 会整体错位，错误会以「未定义符号」的形式在很远的地方炸开。
-- `%stacksize`/`%arg`/`%local` 在 NASM 里**不是标准宏而是预处理器内建**
-  （`asm/preproc.c` 的 `case PP_STACKSIZE/PP_ARG/PP_LOCAL`）。所以不能靠
-  `%use` 或宏包实现，只能照那段 C 翻译：四模型的
-  `StackSize`/`StackPointer`/`ArgOffset` 是**与 bits 无关**的常量
-  （flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6），
-  `%arg` 按 `ALIGN(size, StackSize)` 累加并定义 `(reg+off)` 形态的
-  **全局**单行宏，`%local` 先加再取负、末尾把 `%$localsize` 累加赋值。
-  `small` 的 6 与 `large` 的 4 看着像反的，但源码与实测都是这个数，
-  手册没给数值——这类点只能照抄，不能按「直觉」改。
+- `%$name` 是「先查本层局部宏、查不到就当标识符」的**双重身份**。实测 `%$val equ 7` 在 `%push c` 里变成 `..@1.val equ 7`，而 `%define %$v 11` 之后 `db %$v` 出的是宏体。命不命中取决于**局部宏名的大小写**（`%define %$V` 不认 `%$v`），但 `%pop NAME` 的名字比较却是**大小写不敏感**——这两个方向相反的口径都是 NASM 源码里的现成行为（`nasm_stricmp` 只用在 `%pop` 上），照抄。
+- `%pop` 名字不匹配时**不弹栈**（只报错），这点很关键：弹了的话后续 `%$name` 会整体错位，错误会以「未定义符号」的形式在很远的地方炸开。
+- `%stacksize`/`%arg`/`%local` 在 NASM 里**不是标准宏而是预处理器内建**（`asm/preproc.c` 的 `case PP_STACKSIZE/PP_ARG/PP_LOCAL`）。所以不能靠 `%use` 或宏包实现，只能照那段 C 翻译：四模型的 `StackSize`/`StackPointer`/`ArgOffset` 是**与 bits 无关**的常量（flat 4/ebp/8、flat64 8/rbp/16、large 2/bp/4、small 2/bp/6），`%arg` 按 `ALIGN(size, StackSize)` 累加并定义 `(reg+off)` 形态的**全局**单行宏，`%local` 先加再取负、末尾把 `%$localsize` 累加赋值。`small` 的 6 与 `large` 的 4 看着像反的，但源码与实测都是这个数，手册没给数值——这类点只能照抄，不能按「直觉」改。
 
 实现上两处踩坑：
 
-1. **行首 dispatch**：`%$val equ 7` 的第一个记号是 MREF（`$val`），
-   `exec_line` 的「指令行」分支会独占这条语句并调 `pp_directive_depth()`。
-   那里直接 `return false` 不够——语句已经被吞掉了（`%$val equ 7` 整行
-   消失、不报错）。改成在分支条件里排除 `%$name` 形态，让它落到普通
-   语句的展开路径。
-2. **字节级恒等快速路径**：`%$name` 降级成标识符时没有置
-   `pp->line_changed`，输出走「原文照抄」分支，`db %$val` 又变回
-   `db %$val`。这类改动必须显式标记行已修改。
+1. **行首 dispatch**：`%$val equ 7` 的第一个记号是 MREF（`$val`），`exec_line` 的「指令行」分支会独占这条语句并调 `pp_directive_depth()`。那里直接 `return false` 不够——语句已经被吞掉了（`%$val equ 7` 整行消失、不报错）。改成在分支条件里排除 `%$name` 形态，让它落到普通语句的展开路径。
+2. **字节级恒等快速路径**：`%$name` 降级成标识符时没有置 `pp->line_changed`，输出走「原文照抄」分支，`db %$val` 又变回 `db %$val`。这类改动必须显式标记行已修改。
 
-`%local` 与既有的宏局部标签同名不同义，按「第一个名字后面有没有冒号」
-区分：有冒号走 TASM 局部变量，没有冒号保持 tatum 的老行为（NASM 3.02
-对 `%local foo` 直接报语法错，属**有意偏离**，已在 `docs/macro-system.md`
-§3.12.2 与对比报告 §5.6 登记）。另外 `%local` 只认 `%assign` 形态的
-`%$localsize`，`%define %$localsize 8` 会报新码 `PP097`——NASM 那里是
-「`4+` 表达式语法错」，换成一句说明白的话更值。
+`%local` 与既有的宏局部标签同名不同义，按「第一个名字后面有没有冒号」区分：有冒号走 TASM 局部变量，没有冒号保持 tatum 的老行为（NASM 3.02 对 `%local foo` 直接报语法错，属**有意偏离**，已在 `docs/macro-system.md` §3.12.2 与对比报告 §5.6 登记）。另外 `%local` 只认 `%assign` 形态的 `%$localsize`，`%define %$localsize 8` 会报新码 `PP097`——NASM 那里是「`4+` 表达式语法错」，换成一句说明白的话更值。
 
 | 指标 | TC-114 后 | TC-115 后 |
 | --- | --- | --- |
@@ -8178,36 +3905,23 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 | CTest（Debug/Release） | 280 / 280 | **280 / 280** |
 | `test_directives` | 1205 checks | **1313 checks** |
 
-剩下 11 条缺口：5.7 的 `%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏
-（3 条，TC-116）、7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。
+剩下 11 条缺口：5.7 的 `%ifusable`/`%ifusing`（2 条，TC-117）、6.x 标准宏（3 条，TC-116）、7.x 宏包（6 条，TC-117）。13 条 `diff` 仍全在 6.x。
 
 ### 2026-11-23T17:41:13+08:00 TC-116：标准宏（`__?…?__` / `struc, base` / `alignb` / `sectalign`）
 
 - **提交**：随 TC-116 提交（哈希见 `git log`）。
 - **修改内容**：把 6.x 的 13 条静默 `diff` 与 3 条 `gap` 全部转成 `same`。
-- **修改范围**：`src/macro.h`、`src/preproc.c/.h`、`src/outfile.c/.h`、
-  `src/cli.c`、`src/lang_asm.c`、`src/diag_codes.def`、矩阵与单测。
-- **新增测试**：矩阵新增 4 条钉值用例（数值族、文件名、输出格式、节名），
-  `test_directives` 补标准宏族 8 组，`test_lang_asm` 补 `struc, base`、无逗号
-  拒收、`alignb`、`sectalign` 正例与非法对齐负例；新增 `AS248`。
-- **执行命令/结果**：`nasm_macro_matrix` 6.x 21/21 same，全表 `diff` 归零；
-  Debug/Release CTest、`unit_tests.py` 与七道文档门禁结果见提交说明。
-- **遗留问题**：剩余 6 条 `gap` 全部依赖 `%use`（TC-117）；`-E` 下
-  `BITS`/`PTR` 与 NASM 的已知偏离记在 ADR-0080 §4。
+- **修改范围**：`src/macro.h`、`src/preproc.c/.h`、`src/outfile.c/.h`、`src/cli.c`、`src/lang_asm.c`、`src/diag_codes.def`、矩阵与单测。
+- **新增测试**：矩阵新增 4 条钉值用例（数值族、文件名、输出格式、节名），`test_directives` 补标准宏族 8 组，`test_lang_asm` 补 `struc, base`、无逗号拒收、`alignb`、`sectalign` 正例与非法对齐负例；新增 `AS248`。
+- **执行命令/结果**：`nasm_macro_matrix` 6.x 21/21 same，全表 `diff` 归零；Debug/Release CTest、`unit_tests.py` 与七道文档门禁结果见提交说明。
+- **遗留问题**：剩余 6 条 `gap` 全部依赖 `%use`（TC-117）；`-E` 下 `BITS`/`PTR` 与 NASM 的已知偏离记在 ADR-0080 §4。
 
 关键取证与决策：
 
-- `__?PASS?__` 的 `-f bin` 终趟值是 **2**、`-E` 是 3；
-  `__?TIME_NUM?__` 是 `HHMMSS`（17:12:38 → 171238）而不是秒数——两条都只能
-  实测。版本族报方言兼容级别 **3.02**：真实源码会用 `__?NASM_MAJOR?__`
-  选分支，报 tatum 自身的 0 会静默走旧分支（ADR-0080 D3）。
-- `__?LINE?__` 在宏体里报**定义处**行号，与 `__LINE__` 的调用点语义不同，
-  所以另开 `BUILTIN_STDMAC` 而不是复用 `BUILTIN_LINE`。
-- `__?SECT?__` 只被**裸** `section NAME` 更新，`[section x]` 不更新——这是
-  NASM 标准宏实现的怪癖，照抄而非「修正」。
-- `struc NAME, base` 是 TC-109 的实质缺陷：宏签名是 `1-2`，第二参数必须带
-  逗号（`struc pt, -40` 有效、`struc pt -40` 无效）；ADR-0074 D8 由
-  ADR-0080 D6 勘误。`alignb` 在 struc 内走 `resb` 语义，只推进绝对偏移。
+- `__?PASS?__` 的 `-f bin` 终趟值是 **2**、`-E` 是 3；`__?TIME_NUM?__` 是 `HHMMSS`（17:12:38 → 171238）而不是秒数——两条都只能实测。版本族报方言兼容级别 **3.02**：真实源码会用 `__?NASM_MAJOR?__` 选分支，报 tatum 自身的 0 会静默走旧分支（ADR-0080 D3）。
+- `__?LINE?__` 在宏体里报**定义处**行号，与 `__LINE__` 的调用点语义不同，所以另开 `BUILTIN_STDMAC` 而不是复用 `BUILTIN_LINE`。
+- `__?SECT?__` 只被**裸** `section NAME` 更新，`[section x]` 不更新——这是 NASM 标准宏实现的怪癖，照抄而非「修正」。
+- `struc NAME, base` 是 TC-109 的实质缺陷：宏签名是 `1-2`，第二参数必须带逗号（`struc pt, -40` 有效、`struc pt -40` 无效）；ADR-0074 D8 由 ADR-0080 D6 勘误。`alignb` 在 struc 内走 `resb` 语义，只推进绝对偏移。
 
 | 指标 | TC-115 后 | TC-116 后 |
 | --- | --- | --- |
@@ -8220,36 +3934,17 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 ### 2026-11-23T18:49:18+08:00 TC-117：标准宏包（`%use`、能力谓词与六个内嵌包）
 
 - **提交**：随 TC-117 提交（哈希见 `git log`）。
-- **修改内容**：实现 `%use` 内嵌包表、六个 NASM 3.02 标准宏包、能力谓词
-  （`if/ifn/elif/elifn` × `usable/using` 与四个 `%is*()`）、
-  `floatize`/`ilog2`/MASM token 内建，并补齐 smartalign 与 vtern 暴露的
-  三处前置缺口（相邻 `%[...]` 粘贴、`$`/`$$` 预处理期替换、`..@N.name`
-  局部标号整记号扫描）。`%defalias` 跟随目标的定义语义同步修正。
-- **修改范围**：`src/preproc.c/.h`、`src/nasm_use_pkgs.h`（新增，带 NASM
-  BSD-2-Clause 头）、`src/macro.h`、`src/lexer.h/.c`、`src/lang_lexer.c`、
-  `src/diag_codes.def`、`src/diag_codes_table.h`（生成）、矩阵与单测。
-- **新增测试**：宏矩阵从 176 → **186 条**（六包功能用例、能力谓词否定/
-  函数形态、包宏名探测、未知包负例），`test_directives` 补 10 组；
-  新增 `PP098`–`PP103`。
-- **执行命令/结果**：`nasm_macro_matrix` 186 条 **183 same / 0 diff /
-  0 gap / 3 nasm_err**，`EXPECT` 零不符；`gen_diag_codes --check` 报
-  479 码 / 754 调用点全覆盖。Debug 构建与 `test_directives`（1385 checks）
-  已绿；Debug/Release CTest、`unit_tests.py` 与七道门禁结果见提交说明。
-- **遗留问题**：`float80*`/`float128*` 受 double 源限制；用户侧
-  `default rel` 仍未支持（MASM 包内那一行只在加载时吞掉）；ADR-0074 §4.2
-  的其它语法缺口不受本卡影响。
+- **修改内容**：实现 `%use` 内嵌包表、六个 NASM 3.02 标准宏包、能力谓词（`if/ifn/elif/elifn` × `usable/using` 与四个 `%is*()`）、`floatize`/`ilog2`/MASM token 内建，并补齐 smartalign 与 vtern 暴露的三处前置缺口（相邻 `%[...]` 粘贴、`$`/`$$` 预处理期替换、`..@N.name` 局部标号整记号扫描）。`%defalias` 跟随目标的定义语义同步修正。
+- **修改范围**：`src/preproc.c/.h`、`src/nasm_use_pkgs.h`（新增，带 NASM BSD-2-Clause 头）、`src/macro.h`、`src/lexer.h/.c`、`src/lang_lexer.c`、`src/diag_codes.def`、`src/diag_codes_table.h`（生成）、矩阵与单测。
+- **新增测试**：宏矩阵从 176 → **186 条**（六包功能用例、能力谓词否定/ 函数形态、包宏名探测、未知包负例），`test_directives` 补 10 组；新增 `PP098`–`PP103`。
+- **执行命令/结果**：`nasm_macro_matrix` 186 条 **183 same / 0 diff / 0 gap / 3 nasm_err**，`EXPECT` 零不符；`gen_diag_codes --check` 报 479 码 / 754 调用点全覆盖。Debug 构建与 `test_directives`（1385 checks）已绿；Debug/Release CTest、`unit_tests.py` 与七道门禁结果见提交说明。
+- **遗留问题**：`float80*`/`float128*` 受 double 源限制；用户侧 `default rel` 仍未支持（MASM 包内那一行只在加载时吞掉）；ADR-0074 §4.2 的其它语法缺口不受本卡影响。
 
 关键取证与决策：
 
-- `%use` 加载的是**编进二进制**的内嵌包，`-I` 指目录也没用；能力谓词按
-  包表与加载标志判定（`usable = 在包表中`、`using = 本文件已加载`），
-  不能靠「宏是否定义」猜，否则没 `%use` 时答 1 是谎报能力。
-- `macros.pl` 注入的 `__USE_<PKG>__` 别名目标少一个下划线，是 NASM 自己的
-  笔误。tatum 原先 `%ifdef` 只看别名项存在，误判为真；改成跟随目标后
-  与 NASM 一致（ADR-0081 D12）。
-- `smartalign` 逼出两处底层缺口：`FOO_%[N]` 要先粘成完整名字再展开；
-  词法器把 `$`/`$$` 给成单个 `TK_IDENT`，不是两个 `TK_PUNCT`。此外
-  `..@N.name` 在 tatum 方言下会以零长度记号卡死词法循环。
+- `%use` 加载的是**编进二进制**的内嵌包，`-I` 指目录也没用；能力谓词按包表与加载标志判定（`usable = 在包表中`、`using = 本文件已加载`），不能靠「宏是否定义」猜，否则没 `%use` 时答 1 是谎报能力。
+- `macros.pl` 注入的 `__USE_<PKG>__` 别名目标少一个下划线，是 NASM 自己的笔误。tatum 原先 `%ifdef` 只看别名项存在，误判为真；改成跟随目标后与 NASM 一致（ADR-0081 D12）。
+- `smartalign` 逼出两处底层缺口：`FOO_%[N]` 要先粘成完整名字再展开；词法器把 `$`/`$$` 给成单个 `TK_IDENT`，不是两个 `TK_PUNCT`。此外 `..@N.name` 在 tatum 方言下会以零长度记号卡死词法循环。
 
 | 指标 | TC-116 后 | TC-117 后 |
 | --- | --- | --- |
@@ -8262,35 +3957,17 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 ## 2026-11-23T19:14:09+08:00 TC-118：`-f bin` 多节按 NASM 对齐拼接
 
 - **提交**：随 TC-118 提交（哈希见 `git log`）。
-- **修改内容**：只给 `--syntax=nasm -f bin` 补 NASM 的节间零填充：预建空
-  `.text`、新节按首现序，默认节对齐 4、显式 `align=` 生效、`.bss` 为
-  nobits；`LangObj` 带 `bin_section_align` / `org_base`，bin writer 区分
-  文件游标与布局游标，空节推进布局但不写字节。tatum 方言与所有对象格式
-  的既有字节不变。
-- **修改范围**：`src/lang_asm.c`、`src/lang_obj.c/.h`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_obj.c`、
-  `tests/unit/test_lang_asm.c`、ADR-0074/0082、ADR 索引、路线图与状态文档。
-- **新增测试**：语法矩阵由 67 → **73 条**，新增 `bin-section-align1`、
-  `bin-section-align-explicit`、`bin-section-order`、`bin-section-org`、
-  `bin-section-empty`、`bin-section-bss`；`test_lang_obj` 加 writer 直测、
-  `test_lang_asm` 加全链路与 tatum 紧排反例。
-- **执行命令/结果**：本机 18 组 NASM/tatum 取证全部逐字节一致；
-  `nasm_syntax_matrix` **73 条：nasm 通过 64，逐字节相同 59，`EXPECT` 不符 0**，
-  `diff` 归零；Debug `test_lang_obj` 720 checks、`test_lang_asm` 8799 checks
-  通过。其余全量验证结果见提交说明。
-- **遗留问题**：ADR-0074 §4.2 的 `default rel|abs`、括号内段超越、`incbin`
-  等 5 条 `gap` 未动；NASM bin 的 `start=` / `follows=` / `vfollows=`
-  高级节属性仍明确拒收。
+- **修改内容**：只给 `--syntax=nasm -f bin` 补 NASM 的节间零填充：预建空 `.text`、新节按首现序，默认节对齐 4、显式 `align=` 生效、`.bss` 为 nobits；`LangObj` 带 `bin_section_align` / `org_base`，bin writer 区分文件游标与布局游标，空节推进布局但不写字节。tatum 方言与所有对象格式的既有字节不变。
+- **修改范围**：`src/lang_asm.c`、`src/lang_obj.c/.h`、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_obj.c`、`tests/unit/test_lang_asm.c`、ADR-0074/0082、ADR 索引、路线图与状态文档。
+- **新增测试**：语法矩阵由 67 → **73 条**，新增 `bin-section-align1`、`bin-section-align-explicit`、`bin-section-order`、`bin-section-org`、`bin-section-empty`、`bin-section-bss`；`test_lang_obj` 加 writer 直测、`test_lang_asm` 加全链路与 tatum 紧排反例。
+- **执行命令/结果**：本机 18 组 NASM/tatum 取证全部逐字节一致；`nasm_syntax_matrix` **73 条：nasm 通过 64，逐字节相同 59，`EXPECT` 不符 0**，`diff` 归零；Debug `test_lang_obj` 720 checks、`test_lang_asm` 8799 checks 通过。其余全量验证结果见提交说明。
+- **遗留问题**：ADR-0074 §4.2 的 `default rel|abs`、括号内段超越、`incbin` 等 5 条 `gap` 未动；NASM bin 的 `start=` / `follows=` / `vfollows=` 高级节属性仍明确拒收。
 
 关键取证与决策：
 
-- NASM 3.02 `output/outbin.c` 先建默认 `.text`，所以 `.data` 先写时产物仍是
-  `.text` → `.data`；`bin_cleanup()` 把 nobits 节摘出 progbits 链，故 `.bss`
-  不占文件字节，也不推动后续 progbits 的文件偏移。
-- 节间填充由 `fwritezero()` 写零；默认 `align=4`，`org` 给首节起点但不写
-  进文件，只作为对齐基准。`align N` 伪指令填 `0x90`，与节间零填充分开。
-- 零长节要推进**布局游标**而不能推进**文件游标**；writer 因而保留
-  `addr`/`pend` 两个游标，否则中间空节会吞掉后续节的零填充。
+- NASM 3.02 `output/outbin.c` 先建默认 `.text`，所以 `.data` 先写时产物仍是 `.text` → `.data`；`bin_cleanup()` 把 nobits 节摘出 progbits 链，故 `.bss` 不占文件字节，也不推动后续 progbits 的文件偏移。
+- 节间填充由 `fwritezero()` 写零；默认 `align=4`，`org` 给首节起点但不写进文件，只作为对齐基准。`align N` 伪指令填 `0x90`，与节间零填充分开。
+- 零长节要推进**布局游标**而不能推进**文件游标**；writer 因而保留 `addr`/`pend` 两个游标，否则中间空节会吞掉后续节的零填充。
 
 | 指标 | TC-117 后 | TC-118 后 |
 | --- | --- | --- |
@@ -8303,36 +3980,17 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 ## 2026-11-23T19:26:53+08:00 TC-119：NASM `default rel|abs`
 
 - **提交**：随 TC-119 提交（哈希见 `git log`）。
-- **修改内容**：只在 `--syntax=nasm` 下把 `default` 收成位置类伪指令；
-  接受 `rel`/`abs` 记号序列（逗号分隔、最后生效），状态写入
-  `Asm.default_mode`。裸 `[符号_expr]` 在 64 位无基址/变址时按该状态选择
-  RIP-relative；显式 `[rel]`/`[abs]` 优先，`default abs` 能关掉对象格式
-  原有的默认相对；16/32 位接受但不产生相对寻址。`%ifdirective default`
-  随分派链转 1。
-- **修改范围**：`src/lang_asm.c`、`src/preproc.c`、`src/diag_codes.def`
-  与生成的 `src/diag_codes_table.h` / `docs/diagnostics.md`、矩阵、单测、
-  ADR-0074/0083、ADR 索引、宏系统文档、路线图与状态文档。
-- **新增测试**：语法矩阵由 73 → **79 条**，新增 `default-abs`、
-  `default-multi`、`default-explicit-abs`、`default-explicit-rel`、
-  `default-32`、`default-invalid`；`test_lang_asm` 加逐字节与负例，
-  `test_directives` 加 `%ifdirective default`。
-- **执行命令/结果**：本机 15 组 NASM/tatum 样本除双方都拒的非法参数外
-  全部逐字节一致；`nasm_syntax_matrix` **79 条：nasm 通过 69，逐字节相同
-  65，`EXPECT` 不符 0**，`gap` 5 → 4；Debug `test_lang_asm` 8813 checks、
-  `test_directives` 1389 checks 通过。其余全量验证结果见提交说明。
-- **遗留问题**：`default fs|gs` 与 `default bnd|nobnd` 明确报 `AS249`；
-  方括号 `[default rel]` 不纳入 lang 方言；矩阵里的 `rel-address`
-  （`global f` 于 `-f bin`）仍是独立缺口。
+- **修改内容**：只在 `--syntax=nasm` 下把 `default` 收成位置类伪指令；接受 `rel`/`abs` 记号序列（逗号分隔、最后生效），状态写入 `Asm.default_mode`。裸 `[符号_expr]` 在 64 位无基址/变址时按该状态选择 RIP-relative；显式 `[rel]`/`[abs]` 优先，`default abs` 能关掉对象格式原有的默认相对；16/32 位接受但不产生相对寻址。`%ifdirective default` 随分派链转 1。
+- **修改范围**：`src/lang_asm.c`、`src/preproc.c`、`src/diag_codes.def` 与生成的 `src/diag_codes_table.h` / `docs/diagnostics.md`、矩阵、单测、ADR-0074/0083、ADR 索引、宏系统文档、路线图与状态文档。
+- **新增测试**：语法矩阵由 73 → **79 条**，新增 `default-abs`、`default-multi`、`default-explicit-abs`、`default-explicit-rel`、`default-32`、`default-invalid`；`test_lang_asm` 加逐字节与负例，`test_directives` 加 `%ifdirective default`。
+- **执行命令/结果**：本机 15 组 NASM/tatum 样本除双方都拒的非法参数外全部逐字节一致；`nasm_syntax_matrix` **79 条：nasm 通过 69，逐字节相同 65，`EXPECT` 不符 0**，`gap` 5 → 4；Debug `test_lang_asm` 8813 checks、`test_directives` 1389 checks 通过。其余全量验证结果见提交说明。
+- **遗留问题**：`default fs|gs` 与 `default bnd|nobnd` 明确报 `AS249`；方括号 `[default rel]` 不纳入 lang 方言；矩阵里的 `rel-address`（`global f` 于 `-f bin`）仍是独立缺口。
 
 关键取证与决策：
 
-- NASM 3.02 `asm/directiv.c` 的 `D_DEFAULT` 把参数当记号流读，`S_REL`
-  置位、`S_ABS` 清位，逗号只是分隔符，最后一个生效；非法参数报
-  `invalid parameter to [default] directive`。
-- `default rel` 只影响**无基址/变址且位移含符号**的裸内存；纯常量仍绝对，
-  `[rbx+x]` 里符号仍是绝对 disp32。局部标号与写在 `bits` 之前都有效。
-- 未声明 `default` 时保持 tatum 既有口径（bin 绝对、对象格式相对），
-  只有显式 `default abs` 才覆盖对象格式的默认相对，避免无关 golden 漂移。
+- NASM 3.02 `asm/directiv.c` 的 `D_DEFAULT` 把参数当记号流读，`S_REL` 置位、`S_ABS` 清位，逗号只是分隔符，最后一个生效；非法参数报 `invalid parameter to [default] directive`。
+- `default rel` 只影响**无基址/变址且位移含符号**的裸内存；纯常量仍绝对，`[rbx+x]` 里符号仍是绝对 disp32。局部标号与写在 `bits` 之前都有效。
+- 未声明 `default` 时保持 tatum 既有口径（bin 绝对、对象格式相对），只有显式 `default abs` 才覆盖对象格式的默认相对，避免无关 golden 漂移。
 
 | 指标 | TC-118 后 | TC-119 后 |
 | --- | --- | --- |
@@ -8345,40 +4003,17 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 ## 2026-11-24T07:50:27+08:00 TC-120：NASM 方括号内段超越 `[es:di]`
 
 - **提交**：随 TC-120 提交（哈希见 `git log`）。
-- **修改内容**：只在 `--syntax=nasm` 下接受方括号内段超越。`parse_mem()`
-  在括号分配与 `dword` 地址尺寸强制之前，若首位是段寄存器 + `:`，记下
-  段超越后递归解析剩余记号；方括号内外的两条路径共用新增的
-  `apply_seg_override()`，cpu 层级、64 位只认 `fs:`/`gs:`（`AS056`）、
-  整条指令最多一个（`AS228`）三处门控完全一致。默认方言仍由
-  `parse_mem_flat()` 的 `AS029` 拒收；`[bx+es:di]` 仍报 `AS029`，
-  `[es:ds:di]` 与 `ds:[es:bx]` 报 `AS228`。64 位 `[es:rbx]` 维持拒绝
-  （ADR-0031 D5），矩阵登记为 `gap`。
-- **修改范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、ADR-0084 与 ADR-0074 §4.2、
-  语法参考、指令表设计文档、用户手册（md + tex）、ADR 索引、路线图与
-  状态文档。
-- **新增测试**：语法矩阵 79 → **89 条**，新增 `brackets-seg-disp`、
-  `-cs`、`-32`、`-far`、`-les`、`-64-fs`、`-not-first`、`-conflict`、
-  `-outside-conflict`、`-64-es`；`test_lang_asm` 加 10 组逐字节与负例。
-- **执行命令/结果**：`nasm_syntax_matrix` **89 条：nasm 通过 76，
-  逐字节相同 72，`EXPECT` 不符 0**，`gap` 仍 4（`brackets-seg` 转 same，
-  新增 64 位 `es:` 一项）；Debug `test_lang_asm` **8835 checks** 通过；
-  `check_docs.py` 138 份文档 / 2631 处 ID 引用通过。
-- **遗留问题**：64 位 `es:`/`cs:`/`ss:`/`ds:` 明确拒绝并登记为 `gap`；
-  `[es:0x10]` 的 moffs 形式未纳入本卡矩阵；`incbin`、`-f bin` 的
-  `global sym`、`db`/`dw` 浮点仍是独立缺口。
+- **修改内容**：只在 `--syntax=nasm` 下接受方括号内段超越。`parse_mem()` 在括号分配与 `dword` 地址尺寸强制之前，若首位是段寄存器 + `:`，记下段超越后递归解析剩余记号；方括号内外的两条路径共用新增的 `apply_seg_override()`，cpu 层级、64 位只认 `fs:`/`gs:`（`AS056`）、整条指令最多一个（`AS228`）三处门控完全一致。默认方言仍由 `parse_mem_flat()` 的 `AS029` 拒收；`[bx+es:di]` 仍报 `AS029`，`[es:ds:di]` 与 `ds:[es:bx]` 报 `AS228`。64 位 `[es:rbx]` 维持拒绝（ADR-0031 D5），矩阵登记为 `gap`。
+- **修改范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、ADR-0084 与 ADR-0074 §4.2、语法参考、指令表设计文档、用户手册（md + tex）、ADR 索引、路线图与状态文档。
+- **新增测试**：语法矩阵 79 → **89 条**，新增 `brackets-seg-disp`、`-cs`、`-32`、`-far`、`-les`、`-64-fs`、`-not-first`、`-conflict`、`-outside-conflict`、`-64-es`；`test_lang_asm` 加 10 组逐字节与负例。
+- **执行命令/结果**：`nasm_syntax_matrix` **89 条：nasm 通过 76，逐字节相同 72，`EXPECT` 不符 0**，`gap` 仍 4（`brackets-seg` 转 same，新增 64 位 `es:` 一项）；Debug `test_lang_asm` **8835 checks** 通过；`check_docs.py` 138 份文档 / 2631 处 ID 引用通过。
+- **遗留问题**：64 位 `es:`/`cs:`/`ss:`/`ds:` 明确拒绝并登记为 `gap`；`[es:0x10]` 的 moffs 形式未纳入本卡矩阵；`incbin`、`-f bin` 的 `global sym`、`db`/`dw` 浮点仍是独立缺口。
 
 关键取证与决策：
 
-- NASM 3.02 `-f bin`：`mov ax, [es:di]` → `26 8B 05`，与 `es:[di]`
-  同字节；`[es:di+4]` → `26 8B 45 04`；`[cs:bx]` → `2E 8B 07`；
-  `bits 32 / mov eax, [fs:eax]` → `64 8B 00`；`jmp far [es:bx+si+8]`
-  → `26 FF 68 08`；`les dx, [es:di+0x10]` → `26 C4 55 10`。
-- NASM 拒绝 `[bx+es:di]`（invalid segment override）、`[es:ds:di]` 与
-  `ds:[es:bx]`（conflicting segment overrides）；tatum 分别用 `AS029`
-  与 `AS228` 拒收，语义一致，不新增诊断码。
-- 64 位下 NASM 照发 `es:` 前缀（`26 48 8B 03`），但硬件忽略它；维持
-  ADR-0031 D5 的拒绝口径，在 ADR-0074 §4.2 与矩阵里显式登记偏离。
+- NASM 3.02 `-f bin`：`mov ax, [es:di]` → `26 8B 05`，与 `es:[di]` 同字节；`[es:di+4]` → `26 8B 45 04`；`[cs:bx]` → `2E 8B 07`；`bits 32 / mov eax, [fs:eax]` → `64 8B 00`；`jmp far [es:bx+si+8]` → `26 FF 68 08`；`les dx, [es:di+0x10]` → `26 C4 55 10`。
+- NASM 拒绝 `[bx+es:di]`（invalid segment override）、`[es:ds:di]` 与 `ds:[es:bx]`（conflicting segment overrides）；tatum 分别用 `AS029` 与 `AS228` 拒收，语义一致，不新增诊断码。
+- 64 位下 NASM 照发 `es:` 前缀（`26 48 8B 03`），但硬件忽略它；维持 ADR-0031 D5 的拒绝口径，在 ADR-0074 §4.2 与矩阵里显式登记偏离。
 
 | 指标 | TC-119 后 | TC-120 后 |
 | --- | --- | --- |
@@ -8391,28 +4026,14 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 
 ## 2026-11-24T10:17:12+08:00 TC-121：NASM `incbin` 落地
 
-用户「请继续执行任务」；按 roadmap §12 P16 的缺口优先级在 TC-120 后接
-`incbin`。先写矩阵用例并跑红阶段（8 条正例 `tatum_err`），再实现。
+用户「请继续执行任务」；按 roadmap §12 P16 的缺口优先级在 TC-120 后接 `incbin`。先写矩阵用例并跑红阶段（8 条正例 `tatum_err`），再实现。
 
-- **取证**：NASM 3.02 的 `asm/assemble.c` `I_INCBIN` 分支、`asm/parser.c`
-  的 `critical` 求值、`macros/standard.mac` 的 `%imacro incbin`；本地 18 条
-  逐字节探针覆盖 skip/count 夹取、`times`、表达式、`-I` 搜索与负例。
-- **实现**：只在 `--syntax=nasm` 下接受；`Asm` / `LangAsmOptions` 各加
-  `-I` 搜索目录并在 `asm_init()` / `relax_step()` / `lang_run.c` 两处构造
-  中接线；新增 `asm_incbin()` 复用 `split_operands()` / `decode_quoted()` /
-  `lang_parse_expr_tokens()` / `first_unresolved()` / `asm_eval()`，第一趟
-  算长度、第二趟读字节；`first_unresolved()` 同时认 NASM `equ` 常量。
-  `%ifdirective incbin` 随 `ASM_DIR_NAMES[]` 转 1。
-- **诊断**：新增 `AS250`（语法）、`AS251`（布局期不可求值/负数）、
-  `AS252`（打不开或读不出）；生成物 `diag_codes_table.h` 与
-  `docs/diagnostics.md` 由脚本重生成。
-- **测试**：语法矩阵 89 → **101 条**（nasm 通过 83、逐字节相同 80、
-  `EXPECT` 不符 0、`gap` 4 → 3）；`test_lang_asm` 8835 → **8862 checks**；
-  `nasm_macro_matrix` 183 same、`nasm_corpus_syntax` 71/71 不退化。
-- **验证**：Debug CTest 280/280、七道文档门禁全绿；`unit_tests.py`、
-  Release 全量待下一轮双配置命令确认。
-- **偏离**：汇编层读文件不经 `%pathsearch`/`%depend`，`-M` 不含被嵌文件；
-  相对路径按进程 CWD 解析（ADR-0085 D8 登记）。
+- **取证**：NASM 3.02 的 `asm/assemble.c` `I_INCBIN` 分支、`asm/parser.c` 的 `critical` 求值、`macros/standard.mac` 的 `%imacro incbin`；本地 18 条逐字节探针覆盖 skip/count 夹取、`times`、表达式、`-I` 搜索与负例。
+- **实现**：只在 `--syntax=nasm` 下接受；`Asm` / `LangAsmOptions` 各加 `-I` 搜索目录并在 `asm_init()` / `relax_step()` / `lang_run.c` 两处构造中接线；新增 `asm_incbin()` 复用 `split_operands()` / `decode_quoted()` / `lang_parse_expr_tokens()` / `first_unresolved()` / `asm_eval()`，第一趟算长度、第二趟读字节；`first_unresolved()` 同时认 NASM `equ` 常量。`%ifdirective incbin` 随 `ASM_DIR_NAMES[]` 转 1。
+- **诊断**：新增 `AS250`（语法）、`AS251`（布局期不可求值/负数）、`AS252`（打不开或读不出）；生成物 `diag_codes_table.h` 与 `docs/diagnostics.md` 由脚本重生成。
+- **测试**：语法矩阵 89 → **101 条**（nasm 通过 83、逐字节相同 80、`EXPECT` 不符 0、`gap` 4 → 3）；`test_lang_asm` 8835 → **8862 checks**；`nasm_macro_matrix` 183 same、`nasm_corpus_syntax` 71/71 不退化。
+- **验证**：Debug CTest 280/280、七道文档门禁全绿；`unit_tests.py`、Release 全量待下一轮双配置命令确认。
+- **偏离**：汇编层读文件不经 `%pathsearch`/`%depend`，`-M` 不含被嵌文件；相对路径按进程 CWD 解析（ADR-0085 D8 登记）。
 
 | 指标 | TC-120 后 | TC-121 后 |
 | --- | --- | --- |
@@ -8425,22 +4046,12 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 
 ## 2026-11-24T10:31:47+08:00 TC-122：`-f bin` 无类型 `global`/`extern`
 
-用户在 TC-121 提交后选择继续 P16 缺口；取证 NASM 3.02 `output/outbin.c`
-的 `bin_deflabel()` 与 13 条逐字节探针，确认 bin 后端接受无类型声明、
-只在符号定义处对带类型形式报错。
+用户在 TC-121 提交后选择继续 P16 缺口；取证 NASM 3.02 `output/outbin.c` 的 `bin_deflabel()` 与 13 条逐字节探针，确认 bin 后端接受无类型声明、只在符号定义处对带类型形式报错。
 
-- **实现**：`asm_global_extern()` 在 `!lang_fmt_is_obj()` 分支里先判方言；
-  nasm 方言扫操作数，`...:` 后还有记号或 `..name` 报新码 `AS253`，其余
-  当无操作（不登记声明、不产字节）。默认方言仍 `AS155`，对象格式路径不动。
-- **偏离**：tatum 在声明处即拒收带类型形式，NASM 到符号定义处才报错；
-  「声明类型却不定义符号」的源 NASM 接受而 tatum 拒收，按 ADR-0086 D3
-  登记为 gap（不是静默 diff）。
-- **构建插曲**：首次链接命中已知 `LNK1235`（tatum_core.lib COFF 符号表
-  损坏），按 env-build.md 删该 lib 与 `tatum_core.dir/Debug/*.obj` 后
-  重建恢复，未删整棵构建树。
-- **测试**：矩阵 101 → **108 条**（nasm 通过 88、逐字节相同 86、`EXPECT`
-  不符 0、gap 3 → 2），`rel-address` 由 `gap` 转 `same`；
-  `test_lang_asm` 8862 → **8877 checks**。
+- **实现**：`asm_global_extern()` 在 `!lang_fmt_is_obj()` 分支里先判方言；nasm 方言扫操作数，`...:` 后还有记号或 `..name` 报新码 `AS253`，其余当无操作（不登记声明、不产字节）。默认方言仍 `AS155`，对象格式路径不动。
+- **偏离**：tatum 在声明处即拒收带类型形式，NASM 到符号定义处才报错；「声明类型却不定义符号」的源 NASM 接受而 tatum 拒收，按 ADR-0086 D3 登记为 gap（不是静默 diff）。
+- **构建插曲**：首次链接命中已知 `LNK1235`（tatum_core.lib COFF 符号表损坏），按 env-build.md 删该 lib 与 `tatum_core.dir/Debug/*.obj` 后重建恢复，未删整棵构建树。
+- **测试**：矩阵 101 → **108 条**（nasm 通过 88、逐字节相同 86、`EXPECT` 不符 0、gap 3 → 2），`rel-address` 由 `gap` 转 `same`；`test_lang_asm` 8862 → **8877 checks**。
 - **诊断码** 483 → **484**，覆盖 767 → **769**；ADR 85 → **86**。
 - **未提交**：等用户授权 GPG 提交。
 
@@ -8455,28 +4066,14 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 
 ## 2026-11-24T11:06:11+08:00 TC-123：NASM `db`/`dw` 的 8/16 位浮点
 
-用户在 TC-122 推送后选择继续 P16 的最后一项已排卡 compat 缺口。开工前
-先写 ADR-0087 与 TC-123 卡并置 Confirmed。
+用户在 TC-122 推送后选择继续 P16 的最后一项已排卡 compat 缺口。开工前先写 ADR-0087 与 TC-123 卡并置 Confirmed。
 
-- **取证**：NASM 3.02 `asm/floats.c` 的 `fp_formats[]` 与 `float_const()`；
-  112 条逐字节探针覆盖普通值、溢出饱和、非规格化与中点值。确认 `db` 是
-  exp4/mant3（bias 7）、`dw` 是 exp5/mant10（bias 15），均隐含 1。
-- **实现**：只在 `--syntax=nasm` 下把浮点字面量写成 1/2 字节位模式，默认
-  方言仍 `AS011`，`dd`/`dq` 不动；`nasm_small_float_bits()` 用 `strtod()`
-  + 4/11 位有效位 ties 向下舍入，处理规格化/非规格化/Inf 饱和；
-  `eval_float_bits()` 按 width 1/2/4/8 显式分支。新增 `AS254`。
-- **测试**：矩阵 +8 条 `db-float*` / `dw-float*`，其中 2 条中点值以
-  `diff:` 显式登记；`test_lang_asm` 8877 → **8909 checks**。
-- **验证**：红阶段 8 条新正例全 `AS011`；绿阶段 float filter 11 条
-  9 same；全量语法矩阵 **116 条 92 same / 2 diff / 2 gap**；宏矩阵
-  186 条 183 same、语料 71/71；七道文档门禁全绿（141 docs / 2695
-  id refs）。构建与测试插曲：MSBuild `HTTPS_PROXY`/`https_proxy` 大小写
-  重复键、`unit_python` 全量并跑时 `_temp_*` 守卫误触发，均按已知做法处理。
-- **偏离 / 重要发现**：dw 中点值与 NASM 的 round-half-even 差 1 LSB，
-  矩阵登记 2 条 `diff:`。收口期全枚举取证（10240 个二进制中点）发现
-  差异面更广（2932 处），但现实十进制写法 190/190 一致；根因是 tie
-  规则不同且 NASM 两段舍入不可由单次 tie-even 复现。本卡按已 Confirmed
-  的 D3/D4 方案收口，彻底对齐须另立 ADR 与任务卡（ADR-0087 §8）。
+- **取证**：NASM 3.02 `asm/floats.c` 的 `fp_formats[]` 与 `float_const()`；112 条逐字节探针覆盖普通值、溢出饱和、非规格化与中点值。确认 `db` 是 exp4/mant3（bias 7）、`dw` 是 exp5/mant10（bias 15），均隐含 1。
+- **实现**：只在 `--syntax=nasm` 下把浮点字面量写成 1/2 字节位模式，默认方言仍 `AS011`，`dd`/`dq` 不动；`nasm_small_float_bits()` 用 `strtod()`
+  + 4/11 位有效位 ties 向下舍入，处理规格化/非规格化/Inf 饱和；`eval_float_bits()` 按 width 1/2/4/8 显式分支。新增 `AS254`。
+- **测试**：矩阵 +8 条 `db-float*` / `dw-float*`，其中 2 条中点值以 `diff:` 显式登记；`test_lang_asm` 8877 → **8909 checks**。
+- **验证**：红阶段 8 条新正例全 `AS011`；绿阶段 float filter 11 条 9 same；全量语法矩阵 **116 条 92 same / 2 diff / 2 gap**；宏矩阵 186 条 183 same、语料 71/71；七道文档门禁全绿（141 docs / 2695 id refs）。构建与测试插曲：MSBuild `HTTPS_PROXY`/`https_proxy` 大小写重复键、`unit_python` 全量并跑时 `_temp_*` 守卫误触发，均按已知做法处理。
+- **偏离 / 重要发现**：dw 中点值与 NASM 的 round-half-even 差 1 LSB，矩阵登记 2 条 `diff:`。收口期全枚举取证（10240 个二进制中点）发现差异面更广（2932 处），但现实十进制写法 190/190 一致；根因是 tie 规则不同且 NASM 两段舍入不可由单次 tie-even 复现。本卡按已 Confirmed 的 D3/D4 方案收口，彻底对齐须另立 ADR 与任务卡（ADR-0087 §8）。
 
 | 指标 | TC-122 后 | TC-123 后 |
 | --- | --- | --- |
@@ -8489,29 +4086,14 @@ roadmap 原写「`%!{...}` 的引号形态」。手册 5.7.13 只说「变量名
 
 ## 2026-11-24T11:32:53+08:00 TC-124：`db`/`dw` 舍入改 round-half-even
 
-TC-123 收口期 ADR-0087 §8 的全枚举取证发现 ties-down 与 NASM 的
-round-half-even 在中点值上系统性差异；用户在选项卡明确要求「直接采用
-round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
+TC-123 收口期 ADR-0087 §8 的全枚举取证发现 ties-down 与 NASM 的 round-half-even 在中点值上系统性差异；用户在选项卡明确要求「直接采用 round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
-- **取证**：NASM `asm/floats.c` 的 `ieee_round()` 在默认 `FLOAT_RC_NEAR`
-  下是 ties-to-even；上界扫描确认 `65520.0`（maxfinite 与 Inf 的中点）
-  clamp 到 `0x7bff`，`65520.5` 才写 Inf。112 条矩阵样本模拟：纯 tie-even
-  会让 2 条中点 `diff:` 转 `same`，但会让 65520.0 回归——故 D2 的
-  「上界中点不进位」是必需的。
-- **红阶段**：矩阵把 tie1/tie2 的 `EXPECT` 从 `diff:` 改为 `same`，新增
-  `dw-float-boundary`；当前 ties-down 实现报 2 条 `bytes_diff`。
-- **实现**：`nasm_small_float_bits()` 规格化与非规格化两处改
-  `rem > 0.5 || (rem == 0.5 && 保留位奇)` 进位；tie-even 进位抵达上界且
-  `absd < 2^(bias+1)` 时不进位（D2 clamp）。诊断码不变。
-- **绿阶段**：float filter 12 条全 same；全量语法矩阵 **117 条 95 same /
-  0 diff / 2 gap**（原 2 diff 归零，新增 1 条上界用例）；
-  `test_lang_asm` 8909 → **8918 checks**。
-- **验证**：Debug/Release CTest 各 279/279（排除受会话级删除配额影响的
-  `unit_python`），`unit_tests.py` 均 268/268，三判据 117/186/71 全绿，
-  七道门禁全绿；`dd`/`dq` 与 float/double golden 零退化。
-- **偏离**：全枚举 10240 二进制中点里 tie-even 仍与 NASM 有极少数双精度
-  边界差异（NASM 两段舍入不可单次复现）；不影响矩阵与现实十进制写法，
-  ADR-0088 §2.3 记录，未达方案 B 移植门槛。
+- **取证**：NASM `asm/floats.c` 的 `ieee_round()` 在默认 `FLOAT_RC_NEAR` 下是 ties-to-even；上界扫描确认 `65520.0`（maxfinite 与 Inf 的中点）clamp 到 `0x7bff`，`65520.5` 才写 Inf。112 条矩阵样本模拟：纯 tie-even 会让 2 条中点 `diff:` 转 `same`，但会让 65520.0 回归——故 D2 的「上界中点不进位」是必需的。
+- **红阶段**：矩阵把 tie1/tie2 的 `EXPECT` 从 `diff:` 改为 `same`，新增 `dw-float-boundary`；当前 ties-down 实现报 2 条 `bytes_diff`。
+- **实现**：`nasm_small_float_bits()` 规格化与非规格化两处改 `rem > 0.5 || (rem == 0.5 && 保留位奇)` 进位；tie-even 进位抵达上界且 `absd < 2^(bias+1)` 时不进位（D2 clamp）。诊断码不变。
+- **绿阶段**：float filter 12 条全 same；全量语法矩阵 **117 条 95 same / 0 diff / 2 gap**（原 2 diff 归零，新增 1 条上界用例）；`test_lang_asm` 8909 → **8918 checks**。
+- **验证**：Debug/Release CTest 各 279/279（排除受会话级删除配额影响的 `unit_python`），`unit_tests.py` 均 268/268，三判据 117/186/71 全绿，七道门禁全绿；`dd`/`dq` 与 float/double golden 零退化。
+- **偏离**：全枚举 10240 二进制中点里 tie-even 仍与 NASM 有极少数双精度边界差异（NASM 两段舍入不可单次复现）；不影响矩阵与现实十进制写法，ADR-0088 §2.3 记录，未达方案 B 移植门槛。
 
 | 指标 | TC-123 后 | TC-124 后 |
 | --- | --- | --- |
@@ -8524,34 +4106,14 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
 ## 2026-11-24T12:18:12+08:00 TC-125：对象格式接受 `global sym:type`
 
-用户在 P16 缺口选项卡中选择「对象格式 global sym:function（推荐）」。
-开工前先写 ADR-0089 与 TC-125 卡并置 Confirmed；对象格式不看逐字节，
-判据落到节字节与符号表字段。交接见 `.ai/sessions/SESSION-20261124-06.md`。
+用户在 P16 缺口选项卡中选择「对象格式 global sym:function（推荐）」。开工前先写 ADR-0089 与 TC-125 卡并置 Confirmed；对象格式不看逐字节，判据落到节字节与符号表字段。交接见 `.ai/sessions/SESSION-20261124-06.md`。
 
-- **取证**：`temp/gsym/{probe3,alltypes,dump_syms,coff_probe}.py` 对 NASM
-  3.02 逐格式、逐类型词实测：ELF 收 `function`/`data`/`object`/`notype`
-  （`weak`/`hidden` 等 NASM 也收，但 tatum 无 bind/visibility 模型）；
-  COFF 只收 `function`；Mach-O 全拒。ELF `st_info` 为 `0x12`/`0x11`/`0x10`，
-  COFF function 为 `Type=0x20`、`StorageClass=0x02`。
-- **红阶段**：结构对拍用例改为两端都写 `global add:function`，当前
-  tatum 报 `AS156`；ELF64 单测对 `st_info` 的断言同步失败。
-- **实现**：`asm_global_extern()` 在 nasm + 对象格式下转入新分支，
-  `name[:type]` 支持逗号/空白分隔；复用 ADR-0046 的 `TypeDecl` 路径，
-  不改 writer。新增 `type_decl_set()`、`decl_add()`、
-  `nasm_parse_sym_type()`；类型不支持/未知报新码 `AS255`。默认方言
-  `AS156`、`-f bin` 的 `AS253`、`type` 指令与 `dd`/`dq` 零变化。
-- **绿阶段**：`unit_tests.py` +3 项，钉住 ELF64 `st_info`、格式/词表
-  负例与方言隔离；`coff_struct.py` / `obj32_struct.py` 各 +1 项，
-  5 个用例结构对拍一致，ELF32 新用例新增 `st_info` 类型位比较。
-- **验证**：Debug/Release CTest 各 280/280（含 `unit_python`），
-  `unit_tests.py` **271/271**，三判据 117/186/71 全绿，七道门禁全绿；
-  `test_lang_asm` 8918 checks 不变。构建插曲：`tools/build.sh -c both`
-  退出态报 failed 但 Debug/Release 产物均已生成；`LNK1235` 按
-  `env-build.md` 定点清 lib/obj 后恢复；PowerShell 下用 ctest 全路径。
-- **偏离**：ELF `weak`/`hidden` 与 Mach-O `private_extern` 报 `AS255`
-  （登记 gap，不静默丢链接语义）；未定义的 typed `global` 仍按既有
-  `AS162` + `AS164` 拒绝；ELF32 旧 `type` 用例未改比较口径，避免把
-  ADR-0046 的有意差异误判为回归。未提交，等待用户授权。
+- **取证**：`temp/gsym/{probe3,alltypes,dump_syms,coff_probe}.py` 对 NASM 3.02 逐格式、逐类型词实测：ELF 收 `function`/`data`/`object`/`notype`（`weak`/`hidden` 等 NASM 也收，但 tatum 无 bind/visibility 模型）；COFF 只收 `function`；Mach-O 全拒。ELF `st_info` 为 `0x12`/`0x11`/`0x10`，COFF function 为 `Type=0x20`、`StorageClass=0x02`。
+- **红阶段**：结构对拍用例改为两端都写 `global add:function`，当前 tatum 报 `AS156`；ELF64 单测对 `st_info` 的断言同步失败。
+- **实现**：`asm_global_extern()` 在 nasm + 对象格式下转入新分支，`name[:type]` 支持逗号/空白分隔；复用 ADR-0046 的 `TypeDecl` 路径，不改 writer。新增 `type_decl_set()`、`decl_add()`、`nasm_parse_sym_type()`；类型不支持/未知报新码 `AS255`。默认方言 `AS156`、`-f bin` 的 `AS253`、`type` 指令与 `dd`/`dq` 零变化。
+- **绿阶段**：`unit_tests.py` +3 项，钉住 ELF64 `st_info`、格式/词表负例与方言隔离；`coff_struct.py` / `obj32_struct.py` 各 +1 项，5 个用例结构对拍一致，ELF32 新用例新增 `st_info` 类型位比较。
+- **验证**：Debug/Release CTest 各 280/280（含 `unit_python`），`unit_tests.py` **271/271**，三判据 117/186/71 全绿，七道门禁全绿；`test_lang_asm` 8918 checks 不变。构建插曲：`tools/build.sh -c both` 退出态报 failed 但 Debug/Release 产物均已生成；`LNK1235` 按 `env-build.md` 定点清 lib/obj 后恢复；PowerShell 下用 ctest 全路径。
+- **偏离**：ELF `weak`/`hidden` 与 Mach-O `private_extern` 报 `AS255`（登记 gap，不静默丢链接语义）；未定义的 typed `global` 仍按既有 `AS162` + `AS164` 拒绝；ELF32 旧 `type` 用例未改比较口径，避免把 ADR-0046 的有意差异误判为回归。未提交，等待用户授权。
 
 | 指标 | TC-124 后 | TC-125 后 |
 | --- | --- | --- |
@@ -8564,39 +4126,16 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
 ## 2026-11-24T14:21:33+08:00 TC-126：NASM ELF `wrt ..gotpc`
 
-用户在 P16 缺口选项卡中选择「wrt ..gotpc（推荐）」。按 ADR-0054 的取证
-层级先对 NASM 3.02 实测，再写 ADR-0090 与 TC-126 卡（Confirmed）后动代码。
+用户在 P16 缺口选项卡中选择「wrt ..gotpc（推荐）」。按 ADR-0054 的取证层级先对 NASM 3.02 实测，再写 ADR-0090 与 TC-126 卡（Confirmed）后动代码。
 
 - **取证**：`temp/gotpc/{probe,probe2,data_probe,local_probe,dump_relocs,
   verify}.py` 逐格式、逐上下文实测。ELF32 非 PC 相对发 `R_386_GOTPC`
-  （REL，加数写字段）；ELF64 同场景发 `R_X86_64_GOTPC32`（RELA，字段 0、
-  加数 = 表达式值 + 字段节内偏移）；ELF64 的 `call`/`jmp` 与
-  `[rel sym]`/`default rel` 发 `R_X86_64_GOTPCREL`（加数 = 值 − 4）；
-  win32/win64/macho32/macho64/bin 一律当「未定义符号」拒绝；特殊符号名
-  大小写敏感。`dd 5 wrt ..gotpc` 被 NASM 静默忽略修饰；`db`/`dw`/
-  `mov r64` 也被接受，但会把 32 位重定位写进窄字段（坏对象）。
-- **红阶段**：3 个单测共 15 项与 `obj32_struct.py` 新用例全部因 `PA006`
-  失败。
-- **实现**：`lang_ast` 增加 `LANG_EXPR_WRT`（`special` + 内层表达式），
-  `asm_parse_expr()` 在 nasm 方言下识别后缀 `wrt NAME`（不碰
-  `lang_parser.c`，默认方言仍是 `PA006`）；`asm_eval`/`asm_eval_refs`/
-  `expr_has_symbol`/`first_unresolved`/`expr_refs_extern` 全部认这一支。
-  `eval_write()` 增加 `wrt` 出参并在 PC 相对上下文收口「裸外部符号」；
-  `gotpc_field()` 一处决定字段值与加数。新增内部类型
-  `LANG_R_X86_64_GOTPC32`(26)/`GOTPCREL`(9) 与 `LANG_R_386_GOTPC`(10)，
-  ELF32 writer 按 D4 映射，仍过 `reloc_add()` 唯一关口。带修饰的裸
-  `[sym]` 强制隐式绝对（NASM 的默认寻址），`default rel`/`[rel]` 仍相对。
-  新增诊断码 `AS256`。
-- **绿阶段**：`unit_tests.py` +4 项（ELF64 八种上下文、ELF32 三种、
-  本地符号加数公式、负例九条），`obj32_struct.py` +1 个用例（两侧都失败
-  的 win32/macho32 走 `expect_fail`）。最终 `verify.py` 并排比对 6 组
-  样例，除两处有意偏离外与 NASM 逐字节相同。
-- **验证**：Debug/Release CTest 各 280/280，`unit_tests.py`
-  **275/275**，三判据 117/186/71 全绿，七道门禁全绿。
-- **偏离**：`..gotoff`/`..got`/`..plt`/`..sym` 报 `AS256`（登记 gap）；
-  窄字段（`db`/`dw`/`mov r64`）拒收而 NASM 接受（ADR-0090 D6，NASM 侧
-  产出坏对象）；ELF 节符号带名字（NASM 为空名），属既有符号命名口径。
-  未提交，等待用户授权。
+  （REL，加数写字段）；ELF64 同场景发 `R_X86_64_GOTPC32`（RELA，字段 0、加数 = 表达式值 + 字段节内偏移）；ELF64 的 `call`/`jmp` 与 `[rel sym]`/`default rel` 发 `R_X86_64_GOTPCREL`（加数 = 值 − 4）；win32/win64/macho32/macho64/bin 一律当「未定义符号」拒绝；特殊符号名大小写敏感。`dd 5 wrt ..gotpc` 被 NASM 静默忽略修饰；`db`/`dw`/ `mov r64` 也被接受，但会把 32 位重定位写进窄字段（坏对象）。
+- **红阶段**：3 个单测共 15 项与 `obj32_struct.py` 新用例全部因 `PA006` 失败。
+- **实现**：`lang_ast` 增加 `LANG_EXPR_WRT`（`special` + 内层表达式），`asm_parse_expr()` 在 nasm 方言下识别后缀 `wrt NAME`（不碰 `lang_parser.c`，默认方言仍是 `PA006`）；`asm_eval`/`asm_eval_refs`/ `expr_has_symbol`/`first_unresolved`/`expr_refs_extern` 全部认这一支。`eval_write()` 增加 `wrt` 出参并在 PC 相对上下文收口「裸外部符号」；`gotpc_field()` 一处决定字段值与加数。新增内部类型 `LANG_R_X86_64_GOTPC32`(26)/`GOTPCREL`(9) 与 `LANG_R_386_GOTPC`(10)，ELF32 writer 按 D4 映射，仍过 `reloc_add()` 唯一关口。带修饰的裸 `[sym]` 强制隐式绝对（NASM 的默认寻址），`default rel`/`[rel]` 仍相对。新增诊断码 `AS256`。
+- **绿阶段**：`unit_tests.py` +4 项（ELF64 八种上下文、ELF32 三种、本地符号加数公式、负例九条），`obj32_struct.py` +1 个用例（两侧都失败的 win32/macho32 走 `expect_fail`）。最终 `verify.py` 并排比对 6 组样例，除两处有意偏离外与 NASM 逐字节相同。
+- **验证**：Debug/Release CTest 各 280/280，`unit_tests.py` **275/275**，三判据 117/186/71 全绿，七道门禁全绿。
+- **偏离**：`..gotoff`/`..got`/`..plt`/`..sym` 报 `AS256`（登记 gap）；窄字段（`db`/`dw`/`mov r64`）拒收而 NASM 接受（ADR-0090 D6，NASM 侧产出坏对象）；ELF 节符号带名字（NASM 为空名），属既有符号命名口径。未提交，等待用户授权。
 
 | 指标 | TC-125 后 | TC-126 后 |
 | --- | --- | --- |
@@ -8608,36 +4147,14 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
 ## 2026-11-24T15:27:41+08:00 TC-127：NASM `-O` 优化级别开关
 
-用户在 P16 剩余缺口选项卡中选择 `-O` 级别；本轮先接续前一位协作者留下的
-半成品（ADR-0091、TC-127 卡、`src/cli.c`、`CL022` 与单测），补齐文档、
-修正两处偏离后收口。
+用户在 P16 剩余缺口选项卡中选择 `-O` 级别；本轮先接续前一位协作者留下的半成品（ADR-0091、TC-127 卡、`src/cli.c`、`CL022` 与单测），补齐文档、修正两处偏离后收口。
 
-- **取证**：`temp/opt/{probe,probe2,probe3}.py` 对 NASM 3.02 实测。CLI
-  面：`-O0`…`-O9`/`-O10`/`-O99`/溢出值、前导零、`+` 号与 `-O 2` 均接受，
-  `-Ox` 接受而 `-OX`/`-Oz`/`-O`/`-O-1` 拒，重复参数最后生效。编码面：
-  只有 `-O0`（不择优）、`-O1`（只缩立即数）、`-O2`+（全择优）三档；
-  18 条写法里 `-O2`…`-O10`/`-Ox` 逐字节相同，且 `-O1` 的 `jz` 前向
-  比 `-O0` 更长（非单调）。tatum 现有口径与 `-O2`+ 18/18 相同。
-- **实现**：`src/cli.c` 选项表加 `{NULL, 'O', true}`（纯短选项），
-  `parse_opt_level()` 解析十进制/`+`/前导零、溢出饱和到 99，`x` 仅小写；
-  取值在选项扫描后统一校验，`level < 2`、非数字与缺参数报新码 `CL022`
-  并退出 2。`-O` 不进产物路径、不进 `--show-config`。
-- **偏离修正**：前一位协作者把选项写成 `--opt-level`，会让既有
-  `--o` 的唯一前缀缩写变成 ambiguous（`--output` 的兼容面被破坏），
-  与本卡「只加短选项」的方案不符；已改回纯短选项并写进 ADR-0091 D5。
-  同时把 `-OX` 从接受改为拒收（NASM 实测也拒），并补进负例。
-- **红/绿阶段**：`tests/unit_tests.py` 新增 `TestOptimizeFlag` 4 项
-  （≥2 接受且产物相同、0/1 拒收、坏取值含 `-OX`、重复最后生效）；
-  改实现前应因 `CL011` 失败，实现后 4/4 通过。
-- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py`
-  **279/279**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵
-  186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（145 份 /
-  2793 处引用 / 91 ADR）、`gen_diag_codes --check`（488 码 / 787 覆盖）、
-  `gen_test_docs --check`、`doc_version --check`、三份生成物检查与
-  `git diff --check` 全绿。
-- **偏离 / gap**：`-O0`/`-O1` 拒收（ADR-0091 D2，NASM 在此档字节不同，
-  静默接受即 `diff`）；`-O` 无长选项形式；`--info`/趟数报告仍不做。
-  未提交，等待用户授权。
+- **取证**：`temp/opt/{probe,probe2,probe3}.py` 对 NASM 3.02 实测。CLI 面：`-O0`…`-O9`/`-O10`/`-O99`/溢出值、前导零、`+` 号与 `-O 2` 均接受，`-Ox` 接受而 `-OX`/`-Oz`/`-O`/`-O-1` 拒，重复参数最后生效。编码面：只有 `-O0`（不择优）、`-O1`（只缩立即数）、`-O2`+（全择优）三档；18 条写法里 `-O2`…`-O10`/`-Ox` 逐字节相同，且 `-O1` 的 `jz` 前向比 `-O0` 更长（非单调）。tatum 现有口径与 `-O2`+ 18/18 相同。
+- **实现**：`src/cli.c` 选项表加 `{NULL, 'O', true}`（纯短选项），`parse_opt_level()` 解析十进制/`+`/前导零、溢出饱和到 99，`x` 仅小写；取值在选项扫描后统一校验，`level < 2`、非数字与缺参数报新码 `CL022` 并退出 2。`-O` 不进产物路径、不进 `--show-config`。
+- **偏离修正**：前一位协作者把选项写成 `--opt-level`，会让既有 `--o` 的唯一前缀缩写变成 ambiguous（`--output` 的兼容面被破坏），与本卡「只加短选项」的方案不符；已改回纯短选项并写进 ADR-0091 D5。同时把 `-OX` 从接受改为拒收（NASM 实测也拒），并补进负例。
+- **红/绿阶段**：`tests/unit_tests.py` 新增 `TestOptimizeFlag` 4 项（≥2 接受且产物相同、0/1 拒收、坏取值含 `-OX`、重复最后生效）；改实现前应因 `CL011` 失败，实现后 4/4 通过。
+- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py` **279/279**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（145 份 / 2793 处引用 / 91 ADR）、`gen_diag_codes --check`（488 码 / 787 覆盖）、`gen_test_docs --check`、`doc_version --check`、三份生成物检查与 `git diff --check` 全绿。
+- **偏离 / gap**：`-O0`/`-O1` 拒收（ADR-0091 D2，NASM 在此档字节不同，静默接受即 `diff`）；`-O` 无长选项形式；`--info`/趟数报告仍不做。未提交，等待用户授权。
 
 | 指标 | TC-126 后 | TC-127 后 |
 | --- | --- | --- |
@@ -8649,35 +4166,13 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
 ## 2026-11-24T16:21:41+08:00 TC-128：NASM ELF `wrt ..gotoff/..got/..plt/..sym`
 
-用户在 P16 剩余兼容缺口里选择本族修饰；接续前一位协作者留下的半成品
-（ADR-0092、TC-128 卡、`src/lang_asm.c` 的 `wrt_field`、`lang_obj.{c,h}`
-类型映射与部分单测），修正三处实现缺陷后收口。
+用户在 P16 剩余兼容缺口里选择本族修饰；接续前一位协作者留下的半成品（ADR-0092、TC-128 卡、`src/lang_asm.c` 的 `wrt_field`、`lang_obj.{c,h}` 类型映射与部分单测），修正三处实现缺陷后收口。
 
-- **取证**：`temp/wrt2/{probe,probe2,…,probe5}.py` 对 NASM 3.02 实测
-  elf32/elf64 两格式 × `db/dw/dd/dq` × 内存绝对/rip 相对/`lea`/立即数/
-  `call`/`jmp`/`moffs` × 本地/extern/`global` × 常量与非 ELF 格式。
-  结论写进 ADR-0092 的表 1–表 4。
-- **实现**：`wrt_field()` 统一按（格式, PC/非 PC, 字段宽度, 符号）给出
-  重定位类型、字段与 RELA 加数；六个发射点（ModRM 绝对、rip 相对、
-  立即数、分支、moffs、数据伪指令）全部改走它。`..got`/`..plt`/`..sym`
-  在求值期要求裸符号且是 extern 或本文件 `global`，否则 `AS256`；
-  `..gotoff` 沿用既有「本地符号落节符号」改写。`lang_obj.h` 增加
-  ELF32 暂存类型与 ELF64 canonical 类型，`elf32_reloc_type()` 完成映射。
-- **红/绿阶段**：新增 `test_obj_wrt_family_elf64`、`_elf32`、`_rejected`
-  三组用例。实现前因 `AS256` 误拒 19 处失败；补上 extern 识别后降到 6
-  处；再修 rip 相对/分支两处 `wrt_field` 实参顺序（`&field,&addend`
-  写反，导致文本字段写成 −4）与 `mov r64, imm64` 仍走旧 gotpc 32 位
-  检查后全绿。
-- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py`
-  **282/282**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵
-  186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（146 份 /
-  2817 处引用 / 92 ADR）、`gen_diag_codes --check`（488 码 / 799 覆盖）、
-  `gen_test_docs --check`、`doc_version --check`、三份生成物检查与
-  `git diff --check` 全绿。
-- **偏离 / gap**：不复刻 NASM 的 ELF32 `dd sym+4 wrt ..sym` 丢常量缺陷
-  （本实现保留 4）；ELF32 `..plt` 的普通局部与 `sym+4` 形式统一 `AS256`
-  （NASM 接受并落节符号）；ELF32 `dq` 配 `..gotoff`/`..sym` 按 ADR-0048
-  D4 拒收。均登记在 ADR-0092 §4 与 ADR-0074 §4。未提交，等待用户授权。
+- **取证**：`temp/wrt2/{probe,probe2,…,probe5}.py` 对 NASM 3.02 实测 elf32/elf64 两格式 × `db/dw/dd/dq` × 内存绝对/rip 相对/`lea`/立即数/ `call`/`jmp`/`moffs` × 本地/extern/`global` × 常量与非 ELF 格式。结论写进 ADR-0092 的表 1–表 4。
+- **实现**：`wrt_field()` 统一按（格式, PC/非 PC, 字段宽度, 符号）给出重定位类型、字段与 RELA 加数；六个发射点（ModRM 绝对、rip 相对、立即数、分支、moffs、数据伪指令）全部改走它。`..got`/`..plt`/`..sym` 在求值期要求裸符号且是 extern 或本文件 `global`，否则 `AS256`；`..gotoff` 沿用既有「本地符号落节符号」改写。`lang_obj.h` 增加 ELF32 暂存类型与 ELF64 canonical 类型，`elf32_reloc_type()` 完成映射。
+- **红/绿阶段**：新增 `test_obj_wrt_family_elf64`、`_elf32`、`_rejected` 三组用例。实现前因 `AS256` 误拒 19 处失败；补上 extern 识别后降到 6 处；再修 rip 相对/分支两处 `wrt_field` 实参顺序（`&field,&addend` 写反，导致文本字段写成 −4）与 `mov r64, imm64` 仍走旧 gotpc 32 位检查后全绿。
+- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py` **282/282**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（146 份 / 2817 处引用 / 92 ADR）、`gen_diag_codes --check`（488 码 / 799 覆盖）、`gen_test_docs --check`、`doc_version --check`、三份生成物检查与 `git diff --check` 全绿。
+- **偏离 / gap**：不复刻 NASM 的 ELF32 `dd sym+4 wrt ..sym` 丢常量缺陷（本实现保留 4）；ELF32 `..plt` 的普通局部与 `sym+4` 形式统一 `AS256`（NASM 接受并落节符号）；ELF32 `dq` 配 `..gotoff`/`..sym` 按 ADR-0048 D4 拒收。均登记在 ADR-0092 §4 与 ADR-0074 §4。未提交，等待用户授权。
 
 | 指标 | TC-127 后 | TC-128 后 |
 | --- | --- | --- |
@@ -8689,35 +4184,13 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
 ## 2026-11-24T17:10:00+08:00 TC-129：对象格式符号 bind/visibility 与 Mach-O `private_extern`
 
-接续 P16 剩余的实质兼容缺口（ADR-0074 §4.2）：NASM 的 ELF 符号绑定/
-可见性特殊词与 Mach-O `private_extern` 原先一律 `AS255`，静默忽略会改变
-链接语义，故按 `--syntax=nasm` + 对象格式补齐（ADR-0093、TC-129 卡）。
+接续 P16 剩余的实质兼容缺口（ADR-0074 §4.2）：NASM 的 ELF 符号绑定/ 可见性特殊词与 Mach-O `private_extern` 原先一律 `AS255`，静默忽略会改变链接语义，故按 `--syntax=nasm` + 对象格式补齐（ADR-0093、TC-129 卡）。
 
-- **取证**：`temp/bfprobe/probe.py`–`probe4.py` 对 NASM 3.02 实测
-  elf32/elf64/macho32/macho64/win32/win64：ELF `weak`→`st_info=0x20`、
-  `hidden/protected/internal/default`→`st_other=2/3/1/0`、`gnu_ifunc`→
-  `0x1A`；Mach-O 已定义 `private_extern`→`n_type=0x1F`，未定义的 extern
-  仍是 `0x01`（不带 `N_PEXT`）；每符号只允许一个特殊词，异词报
-  ``inconsistent attributes``；COFF 只收 `function`。结论写进 ADR-0093 §2。
-- **实现**：`LangObjSym` 增 `bind`/`vis`/`private_extern`，`LangSymType` 增
-  `LANG_SYM_IFUNC=10`；`lang_obj_add_sym()` 按 `global` 派生默认 bind；
-  ELF64/ELF32 writer 的 `st_info` 改读 `bind`、`st_other` 写 `vis`；
-  Mach-O 只给已定义符号 OR `N_PEXT`。`lang_asm.c` 把 `TypeDecl` 扩为
-  单属性载体（`SymAttrKind`），`nasm_parse_sym_type`→`nasm_parse_sym_attr`、
-  `type_decl_set`→`sym_attr_set`，一个符号两个不同特殊词报新码 `AS257`
-  （类型词之间沿用 `AS160`）。默认方言/bin/COFF 分支零改动。
-- **红/绿阶段**：新增 `test_obj_sym_bind_vis_elf64`、`_elf32`、
-  `_extern_elf64`、`test_obj_private_extern_macho`、`_rejected`、
-  `_inconsistent`、`_dialect_isolation` 七例；扩展 `_elf64_syms` 读
-  `st_other`，新增 `_elf32_syms`、`_macho_syms`（32 位头 28 字节）。
-- **验证**：Debug/Release CTest、`unit_tests.py` **289/289**、语法矩阵
-  117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same）、语料
-  71/71；七道门禁全绿（`check_docs` 147 份 / 2841 处引用 / 93 ADR、
-  `gen_diag_codes --check` 489 码 / 800 覆盖）。
-- **偏离 / gap**：Mach-O 未定义 extern 的 `private_extern` 不置 `N_PEXT`
-  （复刻 NASM 实测）；`weak` 与 `function` 不能同时声明（NASM 同款）；
-  ADR-0074 §4.2 的 `%pragma` 行实测已实现，属过期登记，待用户确认后单独
-  修正。未提交，等待用户授权。
+- **取证**：`temp/bfprobe/probe.py`–`probe4.py` 对 NASM 3.02 实测 elf32/elf64/macho32/macho64/win32/win64：ELF `weak`→`st_info=0x20`、`hidden/protected/internal/default`→`st_other=2/3/1/0`、`gnu_ifunc`→ `0x1A`；Mach-O 已定义 `private_extern`→`n_type=0x1F`，未定义的 extern 仍是 `0x01`（不带 `N_PEXT`）；每符号只允许一个特殊词，异词报 ``inconsistent attributes``；COFF 只收 `function`。结论写进 ADR-0093 §2。
+- **实现**：`LangObjSym` 增 `bind`/`vis`/`private_extern`，`LangSymType` 增 `LANG_SYM_IFUNC=10`；`lang_obj_add_sym()` 按 `global` 派生默认 bind；ELF64/ELF32 writer 的 `st_info` 改读 `bind`、`st_other` 写 `vis`；Mach-O 只给已定义符号 OR `N_PEXT`。`lang_asm.c` 把 `TypeDecl` 扩为单属性载体（`SymAttrKind`），`nasm_parse_sym_type`→`nasm_parse_sym_attr`、`type_decl_set`→`sym_attr_set`，一个符号两个不同特殊词报新码 `AS257`（类型词之间沿用 `AS160`）。默认方言/bin/COFF 分支零改动。
+- **红/绿阶段**：新增 `test_obj_sym_bind_vis_elf64`、`_elf32`、`_extern_elf64`、`test_obj_private_extern_macho`、`_rejected`、`_inconsistent`、`_dialect_isolation` 七例；扩展 `_elf64_syms` 读 `st_other`，新增 `_elf32_syms`、`_macho_syms`（32 位头 28 字节）。
+- **验证**：Debug/Release CTest、`unit_tests.py` **289/289**、语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same）、语料 71/71；七道门禁全绿（`check_docs` 147 份 / 2841 处引用 / 93 ADR、`gen_diag_codes --check` 489 码 / 800 覆盖）。
+- **偏离 / gap**：Mach-O 未定义 extern 的 `private_extern` 不置 `N_PEXT`（复刻 NASM 实测）；`weak` 与 `function` 不能同时声明（NASM 同款）；ADR-0074 §4.2 的 `%pragma` 行实测已实现，属过期登记，待用户确认后单独修正。未提交，等待用户授权。
 
 | 指标 | TC-128 后 | TC-129 后 |
 | --- | --- | --- |
@@ -8729,43 +4202,16 @@ round-half-even」。开工前先写 ADR-0088 与 TC-124 卡并置 Confirmed。
 
 ## 2026-11-25T08:25:00+08:00 TC-130：Mach-O `%pragma macho subsections_via_symbols`
 
-P16 的最后一条实质缺口（ADR-0074 §4.2），也是 P16 收口的标志（ADR-0094、
-TC-130 卡）。
+P16 的最后一条实质缺口（ADR-0074 §4.2），也是 P16 收口的标志（ADR-0094、TC-130 卡）。
 
-- **取证**：`temp/pragma/*.asm` 对 NASM 3.02 逐条实测。头 flags：写了
-  pragma 才是 `0x2000`（macho32/macho64 相同、重复幂等、其余字节不变）。
-  命名空间：`macho` 通吃、`macho32`/`macho64` 只在同名格式生效、大小写不
-  敏感；非 macho 格式静默无效。**关键发现**：pragma 还置
-  `OPTIM_DISABLE_JMP_MATCH`，`jmp`/`jcc` 前向后向全走近形（`E9`/`0F 8x`），
-  显式 `short`/`near`、`call`、`loop`/`jcxz` 与立即数择优不受影响，
-  `-O0`…`-Ox` 都不改变结果，写在文件中间时**它前面**的跳转也变近形
-  （全局开关）。多余实参报 `bad argument to %pragma macho
+- **取证**：`temp/pragma/*.asm` 对 NASM 3.02 逐条实测。头 flags：写了 pragma 才是 `0x2000`（macho32/macho64 相同、重复幂等、其余字节不变）。命名空间：`macho` 通吃、`macho32`/`macho64` 只在同名格式生效、大小写不敏感；非 macho 格式静默无效。**关键发现**：pragma 还置 `OPTIM_DISABLE_JMP_MATCH`，`jmp`/`jcc` 前向后向全走近形（`E9`/`0F 8x`），显式 `short`/`near`、`call`、`loop`/`jcxz` 与立即数择优不受影响，`-O0`…`-Ox` 都不改变结果，写在文件中间时**它前面**的跳转也变近形（全局开关）。多余实参报 `bad argument to %pragma macho
   subsections_via_symbols`；空 `%pragma macho` 在 3.02 崩溃
-  （`0xC0000005`）；`no_dead_strip <sym>` 对任何符号恒报
-  `cannot parse contents after symbol`（3.02 缺陷，主线按节属性实现）。
-- **实现**：新增 `src/pragma.h` 的 `TatumPragmas`，由 `run_pipeline()`
-  持有，经 `run_stream_into()` → `lang_run_stream()` → `LangAsmOptions`
-  → `LangObj` 一路显式传递（两段流水线之间只传文本，不能用全局）。
-  `handle_pragma()` 增 macho 分支（按 `pp->ofmt` 匹配命名空间）；Mach-O
-  writer 的头 flags 改读对象字段；`lang_asm_assemble()` 在开关置位时把
-  `branch_near[]` 初值写成 1——`relax_check_branches()` 见到非 0 即跳过，
-  于是既不升级也不降级。新码 `PP104`。
-- **红/绿阶段**：新增 `test_pragma_macho_ssvs_flags`、`_jumps`、`_scope`、
-  `_bad_arg` 四例；四例在改实现前全失败（旧二进制：flags 为 0、跳转仍
-  `EB`、多余实参静默）。
-- **与 NASM 对拍**：13 条探针（`j1`/`j2`/`k1`–`k4`/`m4`/`s1`–`s4`/`o2`/
-  `p_mid`）按「头 flags + 节字节 + 符号表」三项比对**全部相同**；混合用例
-  （函数/数据/前向后向跳转/`jmp short`/`loop`/`call extern`）在 macho64 下
-  三项全同，macho32 只剩既有的「extern `call` 的 pc 相对加数」差异
-  （`obj32_struct.py` 早已登记，与本卡无关）。
-- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py`
-  **293/293**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵
-  186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（148 份 /
-  2871 处引用 / 94 ADR）、`gen_diag_codes --check`（490 码 / 801 覆盖）、
-  `gen_test_docs --check`、`doc_version --check` 全绿。
-- **偏离 / gap**：`no_dead_strip` 与空 `%pragma macho` 不造语义
-  （3.02 分别恒报错与崩溃）；该 pragma 与 `--syntax` 正交（默认方言里写
-  它同样生效），不写它的源在任何方言下产物零变化。未提交，等待用户授权。
+  （`0xC0000005`）；`no_dead_strip <sym>` 对任何符号恒报 `cannot parse contents after symbol`（3.02 缺陷，主线按节属性实现）。
+- **实现**：新增 `src/pragma.h` 的 `TatumPragmas`，由 `run_pipeline()` 持有，经 `run_stream_into()` → `lang_run_stream()` → `LangAsmOptions` → `LangObj` 一路显式传递（两段流水线之间只传文本，不能用全局）。`handle_pragma()` 增 macho 分支（按 `pp->ofmt` 匹配命名空间）；Mach-O writer 的头 flags 改读对象字段；`lang_asm_assemble()` 在开关置位时把 `branch_near[]` 初值写成 1——`relax_check_branches()` 见到非 0 即跳过，于是既不升级也不降级。新码 `PP104`。
+- **红/绿阶段**：新增 `test_pragma_macho_ssvs_flags`、`_jumps`、`_scope`、`_bad_arg` 四例；四例在改实现前全失败（旧二进制：flags 为 0、跳转仍 `EB`、多余实参静默）。
+- **与 NASM 对拍**：13 条探针（`j1`/`j2`/`k1`–`k4`/`m4`/`s1`–`s4`/`o2`/ `p_mid`）按「头 flags + 节字节 + 符号表」三项比对**全部相同**；混合用例（函数/数据/前向后向跳转/`jmp short`/`loop`/`call extern`）在 macho64 下三项全同，macho32 只剩既有的「extern `call` 的 pc 相对加数」差异（`obj32_struct.py` 早已登记，与本卡无关）。
+- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py` **293/293**，语法矩阵 117 条（95 same / 2 gap / 0 diff）、宏矩阵 186 条（183 same、静默字节差 0）、语料 71/71；`check_docs`（148 份 / 2871 处引用 / 94 ADR）、`gen_diag_codes --check`（490 码 / 801 覆盖）、`gen_test_docs --check`、`doc_version --check` 全绿。
+- **偏离 / gap**：`no_dead_strip` 与空 `%pragma macho` 不造语义（3.02 分别恒报错与崩溃）；该 pragma 与 `--syntax` 正交（默认方言里写它同样生效），不写它的源在任何方言下产物零变化。未提交，等待用户授权。
 
 | 指标 | TC-129 后 | TC-130 后 |
 | --- | --- | --- |
@@ -8777,37 +4223,15 @@ TC-130 卡）。
 
 ## 2026-11-25T10:16:14+08:00 TC-131：诊断位置的源映射（修 BUG-025）
 
-P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本里先看到），
-这次连同它的结构性成因一起修掉（ADR-0095、TC-131 卡）。
+P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本里先看到），这次连同它的结构性成因一起修掉（ADR-0095、TC-131 卡）。
 
-- **取证**：`temp/srcmap/` 四个探针（`ln3`/`q3`/`m.asm`+`inc/sub.asm`/
-  `mac.asm`）逐个跑两前端。事实：3 行源的 `AS198` 报 `:6:1`（真值 3）、
-  parse 的 `PA011` 报 `:4:1`（真值 2）、`%include` 里的错误报主文件
-  `t.asm:2:1`（真值 `inc/sub.asm:1:1`）、宏体错误报 `:4:5`（真值＝调用行
-  第 5 行，NASM 3.02 实测主位置也是调用行、附注指向宏定义行）。`PP…`
-  本来就对（`%endif` 孤儿报 `:3`）——缺的只有 lang 侧。
-- **根因比 BUG-025 记的更深一层**：位置表只在 `lang_exec` 执行 `%line`
-  时建，而 parse 在 exec **之前**——所以「让诊断出口查表」只能修 `AS…`，
-  `PA…` 依然错。表必须前移到 parse 之前。
-- **实现**：`diag` 加线程局部位置重映射钩子 `diag_set_remap()`（形态照抄
-  `diag_set_trace()`），`report()` 在归一化码之后、抑制判定之前调一次
-  ——**400+ 诊断调用点零改动**。`lang_run` 在 lex 之后、parse 之前按行扫
-  记号建表（`lang_srcmap_build()`），`lang_srcmark_parse()` 成为标记语法的
-  唯一实现（`AS240` 八条文案逐字不变），`exec_src_marker()` 退化为「校验」。
-  `in_macro` 为真时列号置 0；`diag_reset()` 与两个出口都清钩子。
-- **一个实测逼出来的补充**：先删掉 exec 的 push 后 `test_lang_asm` 17 处
-  清单断言全红（`; tatum listing for <test>` 掉了 `(source src.asm)` 与
-  `; <- %m`）——C 单测直接调 `lang_exec`，拿到的 IR 没有表。于是 exec 保留
-  **兜底**建表（`ir->srcmap.n == 0` 才建）：契约是「`lang_exec()` 产出的 IR
-  总带位置表」，生产路径仍然是 lang_run 的预建（不会重复）。
-- **红/绿**：新增 `TestDiagSourceMap` 10 例；`git stash` 掉 src 改动重建
-  后 6 例全红（`--frontend=lang`/`PP…`/清单/`AS240` 文案 4 例是「不变」
-  守卫，红阶段本就该绿）。改完全绿，全量 **293 → 303**。
-- **验证**：Debug/Release CTest 各 **280/280**；语法矩阵 117（95 same /
-  2 gap / 0 diff）、宏矩阵 186（183 same）、语料 71/71；七道门禁全绿
-  （149 份文档 / 2899 处引用 / 95 ADR；490 码 / **793** 调用点）。
-- **指标回退一条**：诊断调用点 801 → 793，原因是 `exec_src_marker()` 里
-  8 条 `exec_fail(… "AS240" …)` 折成 1 条。覆盖率仍 100%。
+- **取证**：`temp/srcmap/` 四个探针（`ln3`/`q3`/`m.asm`+`inc/sub.asm`/ `mac.asm`）逐个跑两前端。事实：3 行源的 `AS198` 报 `:6:1`（真值 3）、parse 的 `PA011` 报 `:4:1`（真值 2）、`%include` 里的错误报主文件 `t.asm:2:1`（真值 `inc/sub.asm:1:1`）、宏体错误报 `:4:5`（真值＝调用行第 5 行，NASM 3.02 实测主位置也是调用行、附注指向宏定义行）。`PP…`本来就对（`%endif` 孤儿报 `:3`）——缺的只有 lang 侧。
+- **根因比 BUG-025 记的更深一层**：位置表只在 `lang_exec` 执行 `%line` 时建，而 parse 在 exec **之前**——所以「让诊断出口查表」只能修 `AS…`，`PA…` 依然错。表必须前移到 parse 之前。
+- **实现**：`diag` 加线程局部位置重映射钩子 `diag_set_remap()`（形态照抄 `diag_set_trace()`），`report()` 在归一化码之后、抑制判定之前调一次——**400+ 诊断调用点零改动**。`lang_run` 在 lex 之后、parse 之前按行扫记号建表（`lang_srcmap_build()`），`lang_srcmark_parse()` 成为标记语法的唯一实现（`AS240` 八条文案逐字不变），`exec_src_marker()` 退化为「校验」。`in_macro` 为真时列号置 0；`diag_reset()` 与两个出口都清钩子。
+- **一个实测逼出来的补充**：先删掉 exec 的 push 后 `test_lang_asm` 17 处清单断言全红（`; tatum listing for <test>` 掉了 `(source src.asm)` 与 `; <- %m`）——C 单测直接调 `lang_exec`，拿到的 IR 没有表。于是 exec 保留**兜底**建表（`ir->srcmap.n == 0` 才建）：契约是「`lang_exec()` 产出的 IR 总带位置表」，生产路径仍然是 lang_run 的预建（不会重复）。
+- **红/绿**：新增 `TestDiagSourceMap` 10 例；`git stash` 掉 src 改动重建后 6 例全红（`--frontend=lang`/`PP…`/清单/`AS240` 文案 4 例是「不变」守卫，红阶段本就该绿）。改完全绿，全量 **293 → 303**。
+- **验证**：Debug/Release CTest 各 **280/280**；语法矩阵 117（95 same / 2 gap / 0 diff）、宏矩阵 186（183 same）、语料 71/71；七道门禁全绿（149 份文档 / 2899 处引用 / 95 ADR；490 码 / **793** 调用点）。
+- **指标回退一条**：诊断调用点 801 → 793，原因是 `exec_src_marker()` 里 8 条 `exec_fail(… "AS240" …)` 折成 1 条。覆盖率仍 100%。
 - **gap**：`LX…`（词法在表建好之前跑）与 NASM 的「`… from macro 'x'
   defined here`」附注（tatum 的链里只有名字、没有定义位置）。未提交。
 
@@ -8821,55 +4245,21 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 
 ## 2026-11-25T11:59:41+08:00 文档 0.25：CI 分支对齐与站点构建复核
 
-文档中心的 `18a30d8` 把三个工作流的 push 触发分支写成 `main`，而本仓本地
-与远端的默认分支都是 `master`（`git ls-remote --symref origin HEAD` →
-`refs/heads/master`）：`ci.yml` 的源码构建、`docs-ci.yml` 的分支校验与
-`docs-deploy.yml` 的发布链路在 `master` 推送时都不会触发。
+文档中心的 `18a30d8` 把三个工作流的 push 触发分支写成 `main`，而本仓本地与远端的默认分支都是 `master`（`git ls-remote --symref origin HEAD` → `refs/heads/master`）：`ci.yml` 的源码构建、`docs-ci.yml` 的分支校验与 `docs-deploy.yml` 的发布链路在 `master` 推送时都不会触发。
 
-- **修改范围**：三个工作流的分支名与相关注释（`main` → `master`），
-  共 4 处；站点代码与受控文档正文不动。
-- **验证**：`npm run docs:build` 构建成功（39 s，151 页；仅有
-  chunk > 500 kB 的警告）。本机沙箱的 safe-delete 批量删除保护两次拦住
-  生成目录重建，放行后完成；CI 的 Ubuntu 环境无此限制。
-  `check_docs` 149 份 / 2899 处 ID 引用 / 95 ADR，`gen_test_docs --check`
-  280 用例，`gen_diag_codes --check` 490 码 / 793 调用点，
-  `doc_version --check` 全绿。
-- **遗留**：本次修复前已有两笔提交未推送（`d32388d`、`18a30d8`）；
-  `master` 上的自动发布仍受「未配置 Secrets 时只构建不上线」约束，
-  已手工上线的站点不受影响。
+- **修改范围**：三个工作流的分支名与相关注释（`main` → `master`），共 4 处；站点代码与受控文档正文不动。
+- **验证**：`npm run docs:build` 构建成功（39 s，151 页；仅有 chunk > 500 kB 的警告）。本机沙箱的 safe-delete 批量删除保护两次拦住生成目录重建，放行后完成；CI 的 Ubuntu 环境无此限制。`check_docs` 149 份 / 2899 处 ID 引用 / 95 ADR，`gen_test_docs --check` 280 用例，`gen_diag_codes --check` 490 码 / 793 调用点，`doc_version --check` 全绿。
+- **遗留**：本次修复前已有两笔提交未推送（`d32388d`、`18a30d8`）；`master` 上的自动发布仍受「未配置 Secrets 时只构建不上线」约束，已手工上线的站点不受影响。
 
 ## 2026-11-25T12:30:36+08:00 TC-132：预处理器可切换流式读入（ADR-0096）
 
-- **取证**：`read_logical_line()`（`src/preproc.c:4565`）是唯一读入函数，
-  只有 `src_next()` 两处调用；`Src` 按实例分配，`%include` 递归时多份
-  共存；stdin 与文件统一为 `FILE *`。原路径用 `fgets` + 4096 栈缓冲，
-  超长行靠 `SBuf` 分段追加。`lang_run.c:37` 的 `read_all()` 本就是
-  `fread`，不在范围。
-- **决策**：用户先在「固定读块 + 行缓冲翻倍」与「环形缓冲 + 满时自身
-  翻倍」之间选定后者（ADR-0096 D2，v0.2 Accepted）；接受头尾双段与
-  扩容线性化的实现复杂度，换取 refill 时不做 `memmove`。一个整数选项
-  `--read-buffer <N>` / 配置键 `read-buffer`：`N=0` 默认按行，`N>0`
-  是环形初始容量（1…16 MiB，非法复用 `CL003`）。
-- **实现**：`Src` 增 `ring`/`cap`/`head`/`tail`/`used`，`fread` 两段填充、
-  `memchr` 两段找 `\n`、片段按逻辑顺序进 `s->buf`；环满无换行时翻倍并
-  线性化。`read_logical_line(Src*, int*)` 分派两条路径，物理行计数、
-  剥 `\r\n`、续行反斜杠与 EOF 语义逐字节复刻。CLI/配置/`TatumOptions`/
-  `PP` 四处接线，`--show-config` golden 同步。
-- **红/绿**：新增 `TestReadBuffer` 9 例（长行扩容、跨环续行、块注释、
-  CRLF/无尾换行、`%line`、`%include`、stdin、配置覆盖、非法值），
-  在旧二进制上全红；恢复实现后全绿。`test_config.c` 增 7 项上限/重复/
-  非法值用例。
-- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py`
-  **303 → 312** 全过；三判据（语法 117 条 0 diff、宏 186、语料 71/71）
-  不漂移；七道门禁全绿（151 份文档 / 2916 处 ID 引用 / 96 ADR；
-  490 码 / **794** 调用点，诊断文档按新增的一处 `CL003` 调用点重生成）。
-- **基准**：`tools/bench/preproc_read.py`（不入 CTest，Release 7 轮中位）
-  在真实语料 71 文件上相对 `N=0` 为 −1.2%…+1.1%，合成语料 ±7% 内；
-  没有普遍提速证据，默认仍为按行路径。报告见
-  `comparison/preproc-read-buffer-2026-11.md`。
-- **偏离/gap**：含 NUL 的源码两模式行为不同（按行路径被 `strlen` 截断、
-  环形路径按字节处理），登记为不承诺兼容（ADR-0096 D5）；两条读入路径
-  长期并存是持续维护成本。
+- **取证**：`read_logical_line()`（`src/preproc.c:4565`）是唯一读入函数，只有 `src_next()` 两处调用；`Src` 按实例分配，`%include` 递归时多份共存；stdin 与文件统一为 `FILE *`。原路径用 `fgets` + 4096 栈缓冲，超长行靠 `SBuf` 分段追加。`lang_run.c:37` 的 `read_all()` 本就是 `fread`，不在范围。
+- **决策**：用户先在「固定读块 + 行缓冲翻倍」与「环形缓冲 + 满时自身翻倍」之间选定后者（ADR-0096 D2，v0.2 Accepted）；接受头尾双段与扩容线性化的实现复杂度，换取 refill 时不做 `memmove`。一个整数选项 `--read-buffer <N>` / 配置键 `read-buffer`：`N=0` 默认按行，`N>0` 是环形初始容量（1…16 MiB，非法复用 `CL003`）。
+- **实现**：`Src` 增 `ring`/`cap`/`head`/`tail`/`used`，`fread` 两段填充、`memchr` 两段找 `\n`、片段按逻辑顺序进 `s->buf`；环满无换行时翻倍并线性化。`read_logical_line(Src*, int*)` 分派两条路径，物理行计数、剥 `\r\n`、续行反斜杠与 EOF 语义逐字节复刻。CLI/配置/`TatumOptions`/ `PP` 四处接线，`--show-config` golden 同步。
+- **红/绿**：新增 `TestReadBuffer` 9 例（长行扩容、跨环续行、块注释、CRLF/无尾换行、`%line`、`%include`、stdin、配置覆盖、非法值），在旧二进制上全红；恢复实现后全绿。`test_config.c` 增 7 项上限/重复/ 非法值用例。
+- **验证**：Debug/Release CTest 各 **280/280**，`unit_tests.py` **303 → 312** 全过；三判据（语法 117 条 0 diff、宏 186、语料 71/71）不漂移；七道门禁全绿（151 份文档 / 2916 处 ID 引用 / 96 ADR；490 码 / **794** 调用点，诊断文档按新增的一处 `CL003` 调用点重生成）。
+- **基准**：`tools/bench/preproc_read.py`（不入 CTest，Release 7 轮中位）在真实语料 71 文件上相对 `N=0` 为 −1.2%…+1.1%，合成语料 ±7% 内；没有普遍提速证据，默认仍为按行路径。报告见 `comparison/preproc-read-buffer-2026-11.md`。
+- **偏离/gap**：含 NUL 的源码两模式行为不同（按行路径被 `strlen` 截断、环形路径按字节处理），登记为不承诺兼容（ADR-0096 D5）；两条读入路径长期并存是持续维护成本。
 
 | 指标 | TC-131 后 | TC-132 后 |
 | --- | --- | --- |
@@ -8880,34 +4270,13 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 
 ## 2026-11-25T14:09:11+08:00 TC-133：词法诊断报源坐标（ADR-0097）
 
-- **取证**：ADR-0095 的位置表在 lex 之后才建，`LX001`–`LX004` 在
-  `src/lang_lexer.c` 内部发出（实测 lang 侧 **7 处**调用点），
-  所以带 `%line` 的中间流上 `LX003` 报 `:4:9`（源第 2 行）、
-  `LX004` 报 `:6:1`（源第 3 行），`%include` 内的错报主文件名。
-  preproc 侧 `LX001`/`LX002` 本来就在源行上报，不在范围内。
-- **决策**：用户批准静默试扫方案（ADR-0097 v0.3 Accepted）。
-  `LangLexOptions` 增内部 `quiet`；`lang_run` 仅在探测到 `%line`
-  时用 quiet 试扫一遍，复用 `lang_srcmap_build()` 建早表，正式 lex
-  期间把诊断重映射钩子指向早表；lex 一返回就清钩子并释放早表，
-  成功路径再装 ADR-0095 的正式表。`AS…`/`PA…`/`EX…` 仍查正式表。
-- **实现**：`src/lang_lexer.h/.c` 的 7 处 `LX…` 出口统一受 `quiet`
-  控制；`src/lang_run.c` 增 `%line` 大小写不敏感快探、
-  `lang_srcmap_build_early()` 与 `lang_srcmap_clear()`，stream/image
-  两个出口都做早表→正式表的钩子切换。`--dump-tokens` 转储仍按中间流。
-- **红/绿**：`TestLexSourceMap` 8 例，旧二进制上 **7 红 1 绿**，
-  实现后全绿；无标记 `--frontend=lang` 守卫与 TC-131 的位置用例仍绿。
-- **验证**：`unit_tests.py` **312 → 320** 全绿；Debug/Release CTest
-  各 **280/280**（跑 CTest 前 `unset PYTHONPATH`，避开宿主 safe-delete
-  shim 造成的 `unit_python` 假失败）；三判据 117（95 same / 0 diff）/
-  186（183 same）/ 71/71 不漂移；七道门禁全绿。
-- **基准**：Release 7 轮中位。`--dump-tokens` 带标记 N 行对比无标记
-  2N 行：+12.7%（N=2000）/ +35.8%（10000）/ +83.1%（40000）；
-  完整 lang 装配同语句数对比：+1.9% / +25.8% / +58.9%（含标记本身
-  开销，为上界）。小规模不可见，超长输入触及 ADR-0097 §5 复审线；
-  本卡不改设计，增量建表另开卡。
-- **偏离/gap**：preproc 侧词法不动；NASM 的「宏定义处」附注仍是
-  ADR-0095 D5 的 gap。钩子切换点是新增不变量，测试已覆盖失败与
-  成功两条出口。
+- **取证**：ADR-0095 的位置表在 lex 之后才建，`LX001`–`LX004` 在 `src/lang_lexer.c` 内部发出（实测 lang 侧 **7 处**调用点），所以带 `%line` 的中间流上 `LX003` 报 `:4:9`（源第 2 行）、`LX004` 报 `:6:1`（源第 3 行），`%include` 内的错报主文件名。preproc 侧 `LX001`/`LX002` 本来就在源行上报，不在范围内。
+- **决策**：用户批准静默试扫方案（ADR-0097 v0.3 Accepted）。`LangLexOptions` 增内部 `quiet`；`lang_run` 仅在探测到 `%line` 时用 quiet 试扫一遍，复用 `lang_srcmap_build()` 建早表，正式 lex 期间把诊断重映射钩子指向早表；lex 一返回就清钩子并释放早表，成功路径再装 ADR-0095 的正式表。`AS…`/`PA…`/`EX…` 仍查正式表。
+- **实现**：`src/lang_lexer.h/.c` 的 7 处 `LX…` 出口统一受 `quiet` 控制；`src/lang_run.c` 增 `%line` 大小写不敏感快探、`lang_srcmap_build_early()` 与 `lang_srcmap_clear()`，stream/image 两个出口都做早表→正式表的钩子切换。`--dump-tokens` 转储仍按中间流。
+- **红/绿**：`TestLexSourceMap` 8 例，旧二进制上 **7 红 1 绿**，实现后全绿；无标记 `--frontend=lang` 守卫与 TC-131 的位置用例仍绿。
+- **验证**：`unit_tests.py` **312 → 320** 全绿；Debug/Release CTest 各 **280/280**（跑 CTest 前 `unset PYTHONPATH`，避开宿主 safe-delete shim 造成的 `unit_python` 假失败）；三判据 117（95 same / 0 diff）/ 186（183 same）/ 71/71 不漂移；七道门禁全绿。
+- **基准**：Release 7 轮中位。`--dump-tokens` 带标记 N 行对比无标记 2N 行：+12.7%（N=2000）/ +35.8%（10000）/ +83.1%（40000）；完整 lang 装配同语句数对比：+1.9% / +25.8% / +58.9%（含标记本身开销，为上界）。小规模不可见，超长输入触及 ADR-0097 §5 复审线；本卡不改设计，增量建表另开卡。
+- **偏离/gap**：preproc 侧词法不动；NASM 的「宏定义处」附注仍是 ADR-0095 D5 的 gap。钩子切换点是新增不变量，测试已覆盖失败与成功两条出口。
 
 | 指标 | TC-132 后 | TC-133 后 |
 | --- | --- | --- |
@@ -8918,31 +4287,12 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 
 ## 2026-11-25T17:54:42+08:00 TC-134：宏体诊断补定义处附注（ADR-0098）
 
-- **取证**：本机 NASM 3.02 实测——主诊断在调用行；附注按外层→内层；
-  只有多行宏有附注；附注指向每层宏体里实际产生或转交诊断的那一行
-  （不是 `%macro` 指令行），并按**定义当时**生效的 `%line` 偏移换算；
-  单行宏无附注。
-- **决策**：用户批准 ADR-0098 转 Accepted、TC-134 转 Confirmed。
-  不复用链串：`Macro` 记 `def_file`/`def_off`，执行时按
-  `def_line_nums[ip-1] + def_off` 逐行刷新宏体坐标；pp 阶段沿回溯帧
-  由外向内发新码 `PP105 note`；lang 阶段把坐标写进 `%line` 的
-  `#def "<宏名>" "<定义文件>" "<定义行>"` 后缀，仍由
-  `lang_srcmark_parse()` 唯一解析，trace 钩子发同一条附注。
-- **关键坑**：① `#def` 已是源坐标，`PP105` 发出前要临时摘掉 remap
-  钩子（新增 `diag_get_remap()`），否则被二次映射；② `lang_exec()`
-  会占用并清掉 trace 槽，`exec_trace()` 内也要发附注，返回后重装；
-  ③ 宏体行号必须用定义时的 `def_off`，调用时再改 `%line` 不影响附注；
-  ④ pp 与 lang 两套 trace 钩子必须按阶段清干净。
-- **红/绿**：`TestMacroDefinitionNote` 11 例，旧实现上 10 红 1 错；
-  实现后全绿。C 单测 `test_directives` 的 7 处期望同步补 `PP105`
-  与 note 计数，1389 项检查全过。
-- **验证**：`unit_tests.py` **320 → 331**（331/331）；Debug/Release
-  CTest 各 **280/280**；三判据 117（95 same / 0 diff）/ 186（183 same）/
-  71/71 不漂移；七道门禁全绿。主诊断码、级别、对象产物与 `-l`
-  清单链外观未变；`--suppress PP105` 只去附注。
-- **偏离/gap**：路径含引号或控制字符不在支持范围（沿用 `%line`
-  文件字段的不转义口径）；超过 8 层多行宏链的附注触及 ADR-0098 §5
-  复审线；宏密集输入尚未量化 lang 侧开销。
+- **取证**：本机 NASM 3.02 实测——主诊断在调用行；附注按外层→内层；只有多行宏有附注；附注指向每层宏体里实际产生或转交诊断的那一行（不是 `%macro` 指令行），并按**定义当时**生效的 `%line` 偏移换算；单行宏无附注。
+- **决策**：用户批准 ADR-0098 转 Accepted、TC-134 转 Confirmed。不复用链串：`Macro` 记 `def_file`/`def_off`，执行时按 `def_line_nums[ip-1] + def_off` 逐行刷新宏体坐标；pp 阶段沿回溯帧由外向内发新码 `PP105 note`；lang 阶段把坐标写进 `%line` 的 `#def "<宏名>" "<定义文件>" "<定义行>"` 后缀，仍由 `lang_srcmark_parse()` 唯一解析，trace 钩子发同一条附注。
+- **关键坑**：① `#def` 已是源坐标，`PP105` 发出前要临时摘掉 remap 钩子（新增 `diag_get_remap()`），否则被二次映射；② `lang_exec()` 会占用并清掉 trace 槽，`exec_trace()` 内也要发附注，返回后重装；③ 宏体行号必须用定义时的 `def_off`，调用时再改 `%line` 不影响附注；④ pp 与 lang 两套 trace 钩子必须按阶段清干净。
+- **红/绿**：`TestMacroDefinitionNote` 11 例，旧实现上 10 红 1 错；实现后全绿。C 单测 `test_directives` 的 7 处期望同步补 `PP105` 与 note 计数，1389 项检查全过。
+- **验证**：`unit_tests.py` **320 → 331**（331/331）；Debug/Release CTest 各 **280/280**；三判据 117（95 same / 0 diff）/ 186（183 same）/ 71/71 不漂移；七道门禁全绿。主诊断码、级别、对象产物与 `-l` 清单链外观未变；`--suppress PP105` 只去附注。
+- **偏离/gap**：路径含引号或控制字符不在支持范围（沿用 `%line` 文件字段的不转义口径）；超过 8 层多行宏链的附注触及 ADR-0098 §5 复审线；宏密集输入尚未量化 lang 侧开销。
 
 | 指标 | TC-133 后 | TC-134 后 |
 | --- | --- | --- |
@@ -8953,1506 +4303,609 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 
 ## 2026-11-25T18:14:52+08:00 量化 ADR-0097 双扫复审线（L0 基准）
 
-- **动机**：§7 原数字是「带标记 vs 不带标记」的上界，含标记自身多出的
-  行与记号开销，不能归因于双扫；§5 的 10% 复审线需要隔离验证。
-- **口径**：同一份带标记输入，只把 `src_has_line_marker()` 临时改为恒
-  `false` 构建对照组；源码随即恢复，`git diff -- src/lang_run.c` 为空。
-  Release、7 轮中位、A/B/B/A 交替顺序。脚本 `temp/bench_double_scan.py`
-  不入 CTest。
-- **结果**：合成 N 条 `%line` + N 条 `nop`，`--dump-tokens` 早表开/关
-  +2.0%（N=2000）→ +8.8%（10000）→ +12.6%（20000）→ +15.0%（40000）
-  → +14.2%（80000）；完整 lang +5.1% → +8.9% → +9.7% → +16.7%
-  → +20.1%。真实语料最大 `.pp`（1148 标记 / 2296 行）+5.8%。
-- **结论**：真实增量在 N≈20000 语句处跨过 §5 的 10% 线，现有语料
-  规模未跨线。已写入 ADR-0097 §7.1（版本 0.4）与状态数字；未改设计，
-  是否另开增量建表卡待定。
+- **动机**：§7 原数字是「带标记 vs 不带标记」的上界，含标记自身多出的行与记号开销，不能归因于双扫；§5 的 10% 复审线需要隔离验证。
+- **口径**：同一份带标记输入，只把 `src_has_line_marker()` 临时改为恒 `false` 构建对照组；源码随即恢复，`git diff -- src/lang_run.c` 为空。Release、7 轮中位、A/B/B/A 交替顺序。脚本 `temp/bench_double_scan.py` 不入 CTest。
+- **结果**：合成 N 条 `%line` + N 条 `nop`，`--dump-tokens` 早表开/关 +2.0%（N=2000）→ +8.8%（10000）→ +12.6%（20000）→ +15.0%（40000）→ +14.2%（80000）；完整 lang +5.1% → +8.9% → +9.7% → +16.7% → +20.1%。真实语料最大 `.pp`（1148 标记 / 2296 行）+5.8%。
+- **结论**：真实增量在 N≈20000 语句处跨过 §5 的 10% 线，现有语料规模未跨线。已写入 ADR-0097 §7.1（版本 0.4）与状态数字；未改设计，是否另开增量建表卡待定。
 
 ## 2026-11-26T08:45:15+08:00 增量建表取证（ADR-0097 §7.2，L0 取证）
 
-- **动机**：§5 复审线对超长输入成立，按用户选择先取证「只扫
-  `%line` 行」方案，再决定是否立卡。
-- **三个临时原型**（均已还原，`git diff` 为空）：① 骨架文本
-  （只留标记行内容、空行保行数）；② 逐行调 `lang_lex`
-  （只喂标记行、回填行号）；③ 词法器内跳行（行首判 `%line`，
-  否则整行跳过）。全部验证 `LX…` 仍报源坐标、产物与
-  `--dump-tokens` 逐字节不变。
-- **结果**：相对 §7.1 基线，增量在 N=80000 仍为 +17.2% / +27.7%
-  / +17.9%；内部跳行在 N≤20000 降 2–3 个百分点，但都没有稳定
-  压到 10% 以下。全量试扫本身是单次线性扫描，额外分层增加分配
-  与遍历，收益被抵消。
-- **决定**：**暂不立卡**。① 现有语料（≤1200 标记）离线很远；
-  ② 收益不稳定且大规模仍超线；③ 三个原型都新增一份「哪些行是
-  `%line`」判据，与 §3 否决路径冲突。将来若万行级输入成常规
-  负载，优先重审「诊断队列」方案（不改判据）。写入 ADR-0097
-  §7.2（版本 0.5）与状态数字。
+- **动机**：§5 复审线对超长输入成立，按用户选择先取证「只扫 `%line` 行」方案，再决定是否立卡。
+- **三个临时原型**（均已还原，`git diff` 为空）：① 骨架文本（只留标记行内容、空行保行数）；② 逐行调 `lang_lex`（只喂标记行、回填行号）；③ 词法器内跳行（行首判 `%line`，否则整行跳过）。全部验证 `LX…` 仍报源坐标、产物与 `--dump-tokens` 逐字节不变。
+- **结果**：相对 §7.1 基线，增量在 N=80000 仍为 +17.2% / +27.7% / +17.9%；内部跳行在 N≤20000 降 2–3 个百分点，但都没有稳定压到 10% 以下。全量试扫本身是单次线性扫描，额外分层增加分配与遍历，收益被抵消。
+- **决定**：**暂不立卡**。① 现有语料（≤1200 标记）离线很远；② 收益不稳定且大规模仍超线；③ 三个原型都新增一份「哪些行是 `%line`」判据，与 §3 否决路径冲突。将来若万行级输入成常规负载，优先重审「诊断队列」方案（不改判据）。写入 ADR-0097 §7.2（版本 0.5）与状态数字。
 
 ## 2026-11-26T10:16:13+08:00 TC-135：`vpclmulqdq` EVEX 512 位形式
 
-- **取证**：NASM 3.02 逐例实测——`zmm` 形式编出
-  `62 f3 6d 48 44 cb 11`（EVEX.W0/66/0F3A/imm8/LL=512/TFV）；
-  `{k}`/`{z}` 均报 `mask not permitted`；128/256 位仍是 VEX。
-  顺带纠正两处过时结论：GFNI 一族已由 TC-051 完整落地（legacy/
-  VEX/EVEX 共 10 行），gather 两操作数 EVEX 与 NASM 逐字节一致、
-  NASM 三操作数写法编出 VEX 且与 SDM 的 EVEX-only 冲突，均不补。
-- **变更级别**：L1（纯数据行 + CPU 键，编码种类已有 VAES/vshufi32x4
-  先例），按索引规则不需 ADR；任务卡 TC-135 经用户批准转 Confirmed。
-- **改动**：`insns.dat` 加 1 行 `zmm,zmm,zmm/m512,imm8`
-  `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`；`cpus.dat` 加正交键
-  `vpclmulqdq`（父 `avx,pclmul`，min_bits 64）并给 icelake、
-  tigerlake、sapphirerapids、zen4 补键；生成物重生成。
-- **两处偏离**：① `--syntax=tatum` 下新指令同样可用——ADR-0074 D3
-  的方言只切词法/伪指令，指令表共享；守卫例改为两方言字节一致。
-  ② CPU 门控反例诊断码是 `AS083`（能力缺口）而非 `AS118`（宽度）。
-- **验证**：红阶段 7 例中 4 失败（3 正例 + 门控）；绿阶段 7/7。
-  `unit_tests.py` **331 → 338**；Debug/Release CTest 各 **280/280**；
-  三判据（117/186/71）与七道门禁、`check_doc_cpu_names`（57 键/62 型号）
-  全绿。`syntax-v0.1.md` §9.3/§9.x 同步。
+- **取证**：NASM 3.02 逐例实测——`zmm` 形式编出 `62 f3 6d 48 44 cb 11`（EVEX.W0/66/0F3A/imm8/LL=512/TFV）；`{k}`/`{z}` 均报 `mask not permitted`；128/256 位仍是 VEX。顺带纠正两处过时结论：GFNI 一族已由 TC-051 完整落地（legacy/ VEX/EVEX 共 10 行），gather 两操作数 EVEX 与 NASM 逐字节一致、NASM 三操作数写法编出 VEX 且与 SDM 的 EVEX-only 冲突，均不补。
+- **变更级别**：L1（纯数据行 + CPU 键，编码种类已有 VAES/vshufi32x4 先例），按索引规则不需 ADR；任务卡 TC-135 经用户批准转 Confirmed。
+- **改动**：`insns.dat` 加 1 行 `zmm,zmm,zmm/m512,imm8` `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`；`cpus.dat` 加正交键 `vpclmulqdq`（父 `avx,pclmul`，min_bits 64）并给 icelake、tigerlake、sapphirerapids、zen4 补键；生成物重生成。
+- **两处偏离**：① `--syntax=tatum` 下新指令同样可用——ADR-0074 D3 的方言只切词法/伪指令，指令表共享；守卫例改为两方言字节一致。② CPU 门控反例诊断码是 `AS083`（能力缺口）而非 `AS118`（宽度）。
+- **验证**：红阶段 7 例中 4 失败（3 正例 + 门控）；绿阶段 7/7。`unit_tests.py` **331 → 338**；Debug/Release CTest 各 **280/280**；三判据（117/186/71）与七道门禁、`check_doc_cpu_names`（57 键/62 型号）全绿。`syntax-v0.1.md` §9.3/§9.x 同步。
 
 ## 2026-11-26T14:48:11+08:00 TC-136：ELF32/ELF64 的 -g DWARF 调试信息
 
-- **取证**：NASM 3.02 `-h -F` 与产物解析——ELF32/64 默认 DWARF 3，
-  win32/64 走 CodeView 8，Mach-O 走 `__debug_*`，bin 无调试格式。
-  `pyelftools 0.33` 实测 NASM elf64 的 CU version=3，行表把每条产生
-  字节的语句映射到源行；Tatum 侧 `LangAsmSpan`（ADR-0052 D5）与
-  `LangSrcMap`（ADR-0063/0095）已提供同一份数据，不需新判据。
-- **变更级别**：L2（CLI/API 与生成物契约），ADR-0099 经用户批准转
-  Accepted，TC-136 转 Confirmed；范围限定 ELF32/ELF64 最小可用子集。
-- **改动**：新增 `src/dwarf.{c,h}`（ULEB/SLEB、abbrev、CU/函数 DIE、
-  行表与 aranges），调试节作为普通 `LangObjSection` 追加，重定位挂到
-  `.text` 节符号；CLI 加 `-g`/`--debug-info` 与配置键，非法组合复用
-  `CL006`；`lang_run` 仅在 `-g` 时请求 spans；CMake 登记新源文件。
-- **对拍**：`pyelftools` 语义比较（开发机脚本 `temp/compare_dwarf.py`，
-  不入门禁）——CU version 一致，NASM/Tatum 行表均为
-  `[(0,5),(5,6),(6,6,end)]`；ELF32 的 `.rel.debug_*` 用 `R_386_32`，
-  ELF64 的 `.rela.debug_*` 用 `R_X86_64_64`，符号都指 `.text`。
-- **两处修正**：① subprogram DIE 不能只给 global function，NASM 为
-  `.text` 内每个标签都生成；② `end_sequence` 前要再发一次
-  `set_address(text_size)`，否则结束地址停在最后一条指令起点。
-- **边界**：无 gdb/readelf，消费者端到端验证未做；`%line` 多文件
-  场景的文件表只列入口文件；win CodeView / Mach-O / 局部变量 DIE
-  与 `-w`/`-Werror` 另卡。
-- **验证**：红阶段 8 例全失败→绿阶段 8/8；`unit_tests.py` 338→346；
-  Debug/Release CTest 各 280/280；三判据与七道门禁全绿；诊断码
-  调用点 796→798（两处新 `CL006`），码表已重生成。
+- **取证**：NASM 3.02 `-h -F` 与产物解析——ELF32/64 默认 DWARF 3，win32/64 走 CodeView 8，Mach-O 走 `__debug_*`，bin 无调试格式。`pyelftools 0.33` 实测 NASM elf64 的 CU version=3，行表把每条产生字节的语句映射到源行；Tatum 侧 `LangAsmSpan`（ADR-0052 D5）与 `LangSrcMap`（ADR-0063/0095）已提供同一份数据，不需新判据。
+- **变更级别**：L2（CLI/API 与生成物契约），ADR-0099 经用户批准转 Accepted，TC-136 转 Confirmed；范围限定 ELF32/ELF64 最小可用子集。
+- **改动**：新增 `src/dwarf.{c,h}`（ULEB/SLEB、abbrev、CU/函数 DIE、行表与 aranges），调试节作为普通 `LangObjSection` 追加，重定位挂到 `.text` 节符号；CLI 加 `-g`/`--debug-info` 与配置键，非法组合复用 `CL006`；`lang_run` 仅在 `-g` 时请求 spans；CMake 登记新源文件。
+- **对拍**：`pyelftools` 语义比较（开发机脚本 `temp/compare_dwarf.py`，不入门禁）——CU version 一致，NASM/Tatum 行表均为 `[(0,5),(5,6),(6,6,end)]`；ELF32 的 `.rel.debug_*` 用 `R_386_32`，ELF64 的 `.rela.debug_*` 用 `R_X86_64_64`，符号都指 `.text`。
+- **两处修正**：① subprogram DIE 不能只给 global function，NASM 为 `.text` 内每个标签都生成；② `end_sequence` 前要再发一次 `set_address(text_size)`，否则结束地址停在最后一条指令起点。
+- **边界**：无 gdb/readelf，消费者端到端验证未做；`%line` 多文件场景的文件表只列入口文件；win CodeView / Mach-O / 局部变量 DIE 与 `-w`/`-Werror` 另卡。
+- **验证**：红阶段 8 例全失败→绿阶段 8/8；`unit_tests.py` 338→346；Debug/Release CTest 各 280/280；三判据与七道门禁全绿；诊断码调用点 796→798（两处新 `CL006`），码表已重生成。
 
 ## 2026-11-26T19:23:23+08:00 TC-137：-W/-w 警告分级
 
-- **取证**：NASM 3.02 `-h -w` 给出 `-w+x`/`-w-x`/`-w[+-]error[=x]`
-  四组与 60 余个语义类；8 组逐例实测确认——提升后级别变 error、
-  退出码 1、无产物，文案保留原类标签；`-Wno-x` 禁用，`-Werror`
-  与 `-Wno-error=x` 可叠加覆盖。`-Wfoobar` 静默（该类默认 off）。
-- **变更级别**：L2（CLI/公共结构/诊断语义），ADR-0100 经用户卡片
-  批准转 Accepted，TC-137 转 Confirmed。范围只含 CLI + 公共
-  `TatumOptions` 字段。
-- **改动**：`src/cli.c` 加短选项 `W`/`w` 与解析；`src/diag.{c,h}`
-  的 `report()` 在抑制之后、计数之前把 warning 改成 error，全局布尔
-  + 有序规格覆盖表实现「精确码 > 前缀、同级后写覆盖」；
-  `src/diag_suppress.h` 增共用的 warning 规格校验；`preproc.c`
-  的 `bind_diag()` 把公共 API 字段装进 `Diag`；新增 `CL023`。
-- **三处偏离（已写入 ADR-0100）**：① 规格用 Tatum 的 11 个两位前缀
-  或五位码，不照搬 NASM 的 `user`/`pp-*` 语义类；② 纯 enable
-  明确报错（Tatum 无默认 off 的 warning，且与 ADR-0057 D3 并集
-  无减法冲突）；③ 本卡不加配置键、不接 `--disasm`（后者报
-  `CL006`），避免扩大 golden 与签名改动面。
-- **调用点计数**：新增三处 `diag_*_c`（CLI/库规格错各一处 `CL023`、
-  disasm 组合错一处 `CL006`），798→802（拆开 CLI 报错分支后又多
-  一处）。曾怀疑生成脚本的「包装出口」启发式误判新函数
-  （形参含 `code` 且邻近有 `diag_*_c`），把参数改名
-  `diag_code` 后计数未变，确认 802 是真实值。
-- **验证**：红阶段 10 例在改动前二进制上全红，绿阶段 10/10；
-  C 单测 `test_diag` 124→133、`unit_tests.py` 346→356；
-  Debug/Release CTest 各 280/280；三判据与七道门禁全绿。
-  诊断码 491→492、调用点 798→802。
+- **取证**：NASM 3.02 `-h -w` 给出 `-w+x`/`-w-x`/`-w[+-]error[=x]` 四组与 60 余个语义类；8 组逐例实测确认——提升后级别变 error、退出码 1、无产物，文案保留原类标签；`-Wno-x` 禁用，`-Werror` 与 `-Wno-error=x` 可叠加覆盖。`-Wfoobar` 静默（该类默认 off）。
+- **变更级别**：L2（CLI/公共结构/诊断语义），ADR-0100 经用户卡片批准转 Accepted，TC-137 转 Confirmed。范围只含 CLI + 公共 `TatumOptions` 字段。
+- **改动**：`src/cli.c` 加短选项 `W`/`w` 与解析；`src/diag.{c,h}` 的 `report()` 在抑制之后、计数之前把 warning 改成 error，全局布尔
+  + 有序规格覆盖表实现「精确码 > 前缀、同级后写覆盖」；`src/diag_suppress.h` 增共用的 warning 规格校验；`preproc.c` 的 `bind_diag()` 把公共 API 字段装进 `Diag`；新增 `CL023`。
+- **三处偏离（已写入 ADR-0100）**：① 规格用 Tatum 的 11 个两位前缀或五位码，不照搬 NASM 的 `user`/`pp-*` 语义类；② 纯 enable 明确报错（Tatum 无默认 off 的 warning，且与 ADR-0057 D3 并集无减法冲突）；③ 本卡不加配置键、不接 `--disasm`（后者报 `CL006`），避免扩大 golden 与签名改动面。
+- **调用点计数**：新增三处 `diag_*_c`（CLI/库规格错各一处 `CL023`、disasm 组合错一处 `CL006`），798→802（拆开 CLI 报错分支后又多一处）。曾怀疑生成脚本的「包装出口」启发式误判新函数（形参含 `code` 且邻近有 `diag_*_c`），把参数改名 `diag_code` 后计数未变，确认 802 是真实值。
+- **验证**：红阶段 10 例在改动前二进制上全红，绿阶段 10/10；C 单测 `test_diag` 124→133、`unit_tests.py` 346→356；Debug/Release CTest 各 280/280；三判据与七道门禁全绿。诊断码 491→492、调用点 798→802。
 
 ## 2026-11-27T07:34:54+08:00 TC-138/139：`-g` 扩到 Mach-O 与 win（ADR-0101）
 
-- **取证**：NASM 3.02 逐字节实测推翻 ADR-0101 初稿的两处推测——
-  ① Mach-O 的 4 个 `__debug_*` 节 `nreloc` 全 0、地址写节内偏移（不是挂
-  重定位）；② win 的 `.debug$S` 是子节序列（kind+size+payload），
-  符号记录只有 `S_OBJNAME`/`S_COMPILE2`/`S_LABEL32`，**没有**
-  `S_GPROC32`/`S_END`。flags 逐位拆出 `0x42100040` =
-  DISCARDABLE|ALIGN_1|INIT|R。两处已记回 ADR-0101 §1.1。
-- **改动**：`src/dwarf.{c,h}` 加 flavor 参数与 `dwarf_emit_macho()`，
-  ELF 路径字节零变化；新模块 `src/codeview.{c,h}` 生成 CodeView 8；
-  `src/lang_obj.c` 给 Mach-O 的 `.debug_*` 特判 `__DWARF` 段 +
-  `S_ATTR_DEBUG`、给 COFF 调试节特判 flags；`src/cli.c` 放开六种
-  对象格式、`-f bin` 仍报 `CL006`；`src/lang_run.c` 按格式分派。
-- **验证**：红阶段 Mach-O 5 例 + win 6 例全红；绿阶段 36 例全绿
-  （含继承的 ELF 8 例）；同源码 ELF 行表用 `pyelftools` 与 NASM
-  逐项一致（addr0→line5、addr5→line6）。`unit_tests.py` 356→384，
-  Debug/Release CTest 各 280/280，三判据与七道门禁全绿；诊断码
-  492 不变、调用点 802→803（`codeview.c` 的 `diag_oom()`）。
-- **一个集成坑**：`macho_section_names()` 的 `.debug_` 分支最初提前
-  `return`，跳过公共的 `memcpy(sect, sect_full, …)`，导致节名写成
-  栈垃圾（源文件路径的 UTF-16 片段）；改为设 `is_debug` 标志、走公共
-  拷贝后再按 flags 分支返回。
+- **取证**：NASM 3.02 逐字节实测推翻 ADR-0101 初稿的两处推测——① Mach-O 的 4 个 `__debug_*` 节 `nreloc` 全 0、地址写节内偏移（不是挂重定位）；② win 的 `.debug$S` 是子节序列（kind+size+payload），符号记录只有 `S_OBJNAME`/`S_COMPILE2`/`S_LABEL32`，**没有** `S_GPROC32`/`S_END`。flags 逐位拆出 `0x42100040` = DISCARDABLE|ALIGN_1|INIT|R。两处已记回 ADR-0101 §1.1。
+- **改动**：`src/dwarf.{c,h}` 加 flavor 参数与 `dwarf_emit_macho()`，ELF 路径字节零变化；新模块 `src/codeview.{c,h}` 生成 CodeView 8；`src/lang_obj.c` 给 Mach-O 的 `.debug_*` 特判 `__DWARF` 段 + `S_ATTR_DEBUG`、给 COFF 调试节特判 flags；`src/cli.c` 放开六种对象格式、`-f bin` 仍报 `CL006`；`src/lang_run.c` 按格式分派。
+- **验证**：红阶段 Mach-O 5 例 + win 6 例全红；绿阶段 36 例全绿（含继承的 ELF 8 例）；同源码 ELF 行表用 `pyelftools` 与 NASM 逐项一致（addr0→line5、addr5→line6）。`unit_tests.py` 356→384，Debug/Release CTest 各 280/280，三判据与七道门禁全绿；诊断码 492 不变、调用点 802→803（`codeview.c` 的 `diag_oom()`）。
+- **一个集成坑**：`macho_section_names()` 的 `.debug_` 分支最初提前 `return`，跳过公共的 `memcpy(sect, sect_full, …)`，导致节名写成栈垃圾（源文件路径的 UTF-16 片段）；改为设 `is_debug` 标志、走公共拷贝后再按 flags 分支返回。
 
 ## 2026-11-27T08:05:41+08:00 文档中心 0.26：用户手册同步新功能
 
-- **范围**：`docs/00-index.md` 0.25→0.26（站点页脚版本）；
-  `docs/guide-user-manual.md` 0.26→0.27。手册选项表补 `-g/--debug-info`、
-  `-O<n>` 与 `-W/-w` 族；第 8 章新增「调试信息」并顺延清单/转储节号；
-  第 9 章补 warning→error 提升、`CL023` 与三条诊断表项；订正过时的
-  默认前端、指令表规模及「COFF/Mach-O 无目标文件格式」说法。
-  `docs/development-status.md` 2.12→2.13（快照日期与关键数字同步），
-  本文件 0.201→0.202。无源码与测试改动。
-- **验证**：`check_docs`（156 份 / 3059 ID 引用）、`doc_version --check`、
-  `gen_diag_codes --check`（492 码 / 803 调用点）、`gen_test_docs --check`
-  （280 用例）与 `check_doc_cpu_names` 全过；VitePress 重建 157 篇，
-  ADR-0101 自动进侧栏与搜索索引，页脚显示文档版本 0.26。
+- **范围**：`docs/00-index.md` 0.25→0.26（站点页脚版本）；`docs/guide-user-manual.md` 0.26→0.27。手册选项表补 `-g/--debug-info`、`-O<n>` 与 `-W/-w` 族；第 8 章新增「调试信息」并顺延清单/转储节号；第 9 章补 warning→error 提升、`CL023` 与三条诊断表项；订正过时的默认前端、指令表规模及「COFF/Mach-O 无目标文件格式」说法。`docs/development-status.md` 2.12→2.13（快照日期与关键数字同步），本文件 0.201→0.202。无源码与测试改动。
+- **验证**：`check_docs`（156 份 / 3059 ID 引用）、`doc_version --check`、`gen_diag_codes --check`（492 码 / 803 调用点）、`gen_test_docs --check`（280 用例）与 `check_doc_cpu_names` 全过；VitePress 重建 157 篇，ADR-0101 自动进侧栏与搜索索引，页脚显示文档版本 0.26。
 
 ## 2026-11-27T08:32:13+08:00 调试信息消费者端验证（取证完成，未改码）
 
 - **范围**：把 `docs/adr/0101-debug-info-other-formats.md` §5 的「结构合法
-  + NASM 语义对拍」升级为真实消费者判据。工具为 MSVC 14.52 的
-  `llvm-symbolizer.exe` / `link.exe` / `dumpbin.exe` 与 Python
-  `pyelftools==0.33`；证据在 `temp/debug-consumer/`（`t64.o` / `t64.mo` /
-  `t64.obj` 对照 `n64.o` / `n64.obj`，以及 `evidence-*.txt`）。
-- **Mach-O 通过**：`llvm-symbolizer --obj=t64.mo` 输出 `t.asm:5:0` /
-  `t.asm:6:0`，rc=0；ADR-0101 D2 的不挂重定位口径被消费者确认。
-- **ELF 未通过**：`llvm-symbolizer --obj=t64.o` 报
-  `warning: address range table at offset 0x0 has a premature terminator entry at offset 0x10`，
-  只解析到 `_start` 与 `??:0:0`。逐字节对照 NASM：Tatum
-  `.debug_aranges` 的 `high_pc` 是占位 0 + 重定位加数 6
-  （`.rela.debug_aranges` offset `0x18`），NASM 直接写常量 6；
-  临时把该字段改成 6 后消费者能解析出正确源码行。代码位置：
-  `src/dwarf.c` 的 `emit_aranges()`。
-- **win 未通过**：MSVC `link.exe /DEBUG` 对 Tatum `t64.obj` 报
-  `LNK1235` + `LNK4209`（rc=211），对 NASM `n64.obj` rc=0；无 `-g`
-  的 Tatum 对象同样 `LNK1235`。`coff_write()` 首条符号全零是更基础的
-  缺陷，临时删除后可链接。`-g` 对象另有两类 CodeView 偏差：
-  ① f3/f4/f2/f1 子节未 4 字节对齐（Tatum 下一个头在 `0x13`，
-  NASM 在 `0x4c`）；② `.debug$T` 的 `LF_PROCEDURE` 数据 8 字节，
-  NASM 12 字节。临时修符号表与重定位类型后仍 `LNK4209` 且
-  `llvm-symbolizer` 无源码行。
-- **处置**：事实记入 ADR-0101 §4.1（version 1.0→1.1）与状态快照；
-  本轮不改源码、不跑构建、不提交修复。三类问题需另立 ADR/任务卡，
-  获批后再以「真实消费者可读」为验收口径实现。
-- **门禁**：`check_docs` 156 份 / 3061 ID 引用、`doc_version --check`、
-  `gen_diag_codes --check`（492 / 803）、`gen_test_docs --check`（280）
-  与 `check_doc_cpu_names` 全过；VitePress 未重建（未改站点内容）。
+  + NASM 语义对拍」升级为真实消费者判据。工具为 MSVC 14.52 的 `llvm-symbolizer.exe` / `link.exe` / `dumpbin.exe` 与 Python `pyelftools==0.33`；证据在 `temp/debug-consumer/`（`t64.o` / `t64.mo` / `t64.obj` 对照 `n64.o` / `n64.obj`，以及 `evidence-*.txt`）。
+- **Mach-O 通过**：`llvm-symbolizer --obj=t64.mo` 输出 `t.asm:5:0` / `t.asm:6:0`，rc=0；ADR-0101 D2 的不挂重定位口径被消费者确认。
+- **ELF 未通过**：`llvm-symbolizer --obj=t64.o` 报 `warning: address range table at offset 0x0 has a premature terminator entry at offset 0x10`，只解析到 `_start` 与 `??:0:0`。逐字节对照 NASM：Tatum `.debug_aranges` 的 `high_pc` 是占位 0 + 重定位加数 6（`.rela.debug_aranges` offset `0x18`），NASM 直接写常量 6；临时把该字段改成 6 后消费者能解析出正确源码行。代码位置：`src/dwarf.c` 的 `emit_aranges()`。
+- **win 未通过**：MSVC `link.exe /DEBUG` 对 Tatum `t64.obj` 报 `LNK1235` + `LNK4209`（rc=211），对 NASM `n64.obj` rc=0；无 `-g` 的 Tatum 对象同样 `LNK1235`。`coff_write()` 首条符号全零是更基础的缺陷，临时删除后可链接。`-g` 对象另有两类 CodeView 偏差：① f3/f4/f2/f1 子节未 4 字节对齐（Tatum 下一个头在 `0x13`，NASM 在 `0x4c`）；② `.debug$T` 的 `LF_PROCEDURE` 数据 8 字节，NASM 12 字节。临时修符号表与重定位类型后仍 `LNK4209` 且 `llvm-symbolizer` 无源码行。
+- **处置**：事实记入 ADR-0101 §4.1（version 1.0→1.1）与状态快照；本轮不改源码、不跑构建、不提交修复。三类问题需另立 ADR/任务卡，获批后再以「真实消费者可读」为验收口径实现。
+- **门禁**：`check_docs` 156 份 / 3061 ID 引用、`doc_version --check`、`gen_diag_codes --check`（492 / 803）、`gen_test_docs --check`（280）与 `check_doc_cpu_names` 全过；VitePress 未重建（未改站点内容）。
 
 ## 2026-11-27T08:54:41+08:00 消费者兼容性修复立卡（ADR-0102 / TC-140/141）
 
-- **新文档**：`docs/adr/0102-debug-consumer-compatibility.md`（Proposed，
-  version 0.1）与两张 Draft 卡：
-  `.ai/task-cards/TC-140-elf-aranges-consumer-fix.md`、
-  `.ai/task-cards/TC-141-win-coff-codeview-consumer-fix.md`；
-  ADR 索引 1.14→1.15，状态与编年同步升版。
-- **决策草案**：ELF 的 `high_pc` 写常量；COFF 去全零首符号并在 `-g`
-  时补 `.file`；CodeView 补子节 4 字节对齐、C13 line block、
-  `S_LABEL32` 2 字节 segment、`LF_PROCEDURE` 12 字节数据、
-  `SECREL`/`SECTION` 重定位类型与 addend 写回。验收分门禁级字段断言
-  与证据级真实消费者两级，外部工具不进 CI 硬依赖。
-- **原型边界**：`temp/debug-consumer/t64-cvfix*.obj` 逐步补齐结构后
-  `link.exe /DEBUG` rc=0，但 `llvm-symbolizer` 仍无源码行；ADR 与
-  TC-141 把源码行列为硬验收，禁止用「能链接」代替。
-- **状态**：两卡仍为 Draft、ADR 为 Proposed；未改源码、未跑构建，
-  等待用户批准后开工。
-- **门禁**：`check_docs` 157 份 / 3075 ID 引用 / 102 ADR，
-  `doc_version --check` 全过；诊断码、测试文档与 CPU 名门禁未受影响。
+- **新文档**：`docs/adr/0102-debug-consumer-compatibility.md`（Proposed，version 0.1）与两张 Draft 卡：`.ai/task-cards/TC-140-elf-aranges-consumer-fix.md`、`.ai/task-cards/TC-141-win-coff-codeview-consumer-fix.md`；ADR 索引 1.14→1.15，状态与编年同步升版。
+- **决策草案**：ELF 的 `high_pc` 写常量；COFF 去全零首符号并在 `-g` 时补 `.file`；CodeView 补子节 4 字节对齐、C13 line block、`S_LABEL32` 2 字节 segment、`LF_PROCEDURE` 12 字节数据、`SECREL`/`SECTION` 重定位类型与 addend 写回。验收分门禁级字段断言与证据级真实消费者两级，外部工具不进 CI 硬依赖。
+- **原型边界**：`temp/debug-consumer/t64-cvfix*.obj` 逐步补齐结构后 `link.exe /DEBUG` rc=0，但 `llvm-symbolizer` 仍无源码行；ADR 与 TC-141 把源码行列为硬验收，禁止用「能链接」代替。
+- **状态**：两卡仍为 Draft、ADR 为 Proposed；未改源码、未跑构建，等待用户批准后开工。
+- **门禁**：`check_docs` 157 份 / 3075 ID 引用 / 102 ADR，`doc_version --check` 全过；诊断码、测试文档与 CPU 名门禁未受影响。
 
 ## 2026-11-27T11:20:29+08:00 消费者兼容性修复落地（TC-140/141 / ADR-0102）
 
-- **ELF（TC-140）**：`emit_aranges()` 的 `high_pc` 由重定位占位改为
-  `put_addr(text_size, is64)`，`low_pc` 仍挂 `DF_ELF`。实施中发现对齐
-  补齐只写在 `is64` 分支：ELF32 的表头也是 12 字节，首项从 12 起，
-  `llvm-symbolizer` 报 `length that is not a multiple of the tuple size`
-  （仍给行号，属带告警可用）；改为两种位宽一律补到 16，与 NASM 逐字节
-  一致（32 位 `len=28`、`high_pc` 在 +20）。已回写 ADR-0102 D1 与 §6。
-- **win（TC-141）**：`coff_write()` 去掉全零首符号、下标整体左移、
-  重定位 `SymbolTableIndex` 重算；`-g` 时首条写 `.file`
-  （`IMAGE_SYM_DEBUG`/class 103）+ 18 字节 aux，入口在
-  `codeview_emit_win()` 调 `lang_obj_set_debug_file()`；`SECTION`/`SECREL`
-  两类字段在写节字节前回填 addend（普通 `REL32`/`ADDR32` 不回填，
-  否则改变既有普通对象字节，偏离已记 ADR §6）。CodeView 补子节 4 字节
-  对齐、f2 改 C13 line block、`S_LABEL32` 段号 2 字节、
-  `LF_PROCEDURE` 12 字节 + arglist 索引 `0x1000`、`S_COMPILE2` 按 NASM
-  布局重写。
-- **红阶段**：用 `git archive HEAD` 构建旧二进制跑新断言，12 failed /
-  3 errors（ELF32/ELF64 aranges、win `.file` 首条、无空首符号、重定位
-  类型、子节对齐、f2 行块、`S_LABEL32` 段宽、`.debug$T` 布局）。
-- **证据级**：MSVC 14.52 `link.exe -DEBUG` 对 win64/win32 均 rc=0
-  （无 `LNK1235`/`LNK4209`）；`llvm-symbolizer` 对 ELF32/ELF64/win32/
-  win64 链接产物都输出 `t.asm:5:0` / `t.asm:6:0`。未链接的 win 对象单独
-  解析仍是 `??:0:0`（无节基址），验收以链接产物为准。
-- **门禁**：Debug/Release CTest 各 280/280；`unit_tests.py` 397；
-  `test_lang_obj` 702；诊断调用点 803→805（新增两处 COFF 错误路径）；
-  `check_docs` 157 份 / 3075 ID 引用 / 102 ADR；`doc_version --check`
-  全过。
-- **卡与文档**：TC-140/141 转 `Completed` 并回填「实际改动 / 偏离项」，
-  ADR-0102 升 0.3（新增 §6 实施结论），`syntax-v0.1.md` 1.8 补消费者口径，
-  状态 2.16 与 ADR 索引 1.15 同步；过程记
-  [SESSION-20261127-02](../.ai/sessions/SESSION-20261127-02.md)。
+- **ELF（TC-140）**：`emit_aranges()` 的 `high_pc` 由重定位占位改为 `put_addr(text_size, is64)`，`low_pc` 仍挂 `DF_ELF`。实施中发现对齐补齐只写在 `is64` 分支：ELF32 的表头也是 12 字节，首项从 12 起，`llvm-symbolizer` 报 `length that is not a multiple of the tuple size`（仍给行号，属带告警可用）；改为两种位宽一律补到 16，与 NASM 逐字节一致（32 位 `len=28`、`high_pc` 在 +20）。已回写 ADR-0102 D1 与 §6。
+- **win（TC-141）**：`coff_write()` 去掉全零首符号、下标整体左移、重定位 `SymbolTableIndex` 重算；`-g` 时首条写 `.file`（`IMAGE_SYM_DEBUG`/class 103）+ 18 字节 aux，入口在 `codeview_emit_win()` 调 `lang_obj_set_debug_file()`；`SECTION`/`SECREL` 两类字段在写节字节前回填 addend（普通 `REL32`/`ADDR32` 不回填，否则改变既有普通对象字节，偏离已记 ADR §6）。CodeView 补子节 4 字节对齐、f2 改 C13 line block、`S_LABEL32` 段号 2 字节、`LF_PROCEDURE` 12 字节 + arglist 索引 `0x1000`、`S_COMPILE2` 按 NASM 布局重写。
+- **红阶段**：用 `git archive HEAD` 构建旧二进制跑新断言，12 failed / 3 errors（ELF32/ELF64 aranges、win `.file` 首条、无空首符号、重定位类型、子节对齐、f2 行块、`S_LABEL32` 段宽、`.debug$T` 布局）。
+- **证据级**：MSVC 14.52 `link.exe -DEBUG` 对 win64/win32 均 rc=0（无 `LNK1235`/`LNK4209`）；`llvm-symbolizer` 对 ELF32/ELF64/win32/ win64 链接产物都输出 `t.asm:5:0` / `t.asm:6:0`。未链接的 win 对象单独解析仍是 `??:0:0`（无节基址），验收以链接产物为准。
+- **门禁**：Debug/Release CTest 各 280/280；`unit_tests.py` 397；`test_lang_obj` 702；诊断调用点 803→805（新增两处 COFF 错误路径）；`check_docs` 157 份 / 3075 ID 引用 / 102 ADR；`doc_version --check` 全过。
+- **卡与文档**：TC-140/141 转 `Completed` 并回填「实际改动 / 偏离项」，ADR-0102 升 0.3（新增 §6 实施结论），`syntax-v0.1.md` 1.8 补消费者口径，状态 2.16 与 ADR 索引 1.15 同步；过程记 [SESSION-20261127-02](../.ai/sessions/SESSION-20261127-02.md)。
 
 ## 2026-11-27T21:02:11+08:00 终端配色设计立项（ADR-0103 / TC-142）
 
-- **需求**：`tatum-dbg` 在支持的终端上给命令、寄存器、立即数、关键字等
-  着色，并提供可定制的配色方案；用户随后确认 **`tatum` 批处理也上色**
-  （诊断 + `--disasm`）。
-- **范围**：`tatum-dbg` 的交互输出；`tatum` 的诊断与 `--disasm` 行。
-  数据类输出（`-o`/`-l`/`-E`/`--emit-asm`/`--dump-tokens`/`-M`/
-  `--show-config`）保持纯文本；`tatum --help` 也不着色。
-- **配置**：两个二进制共享 `./tatum-theme.jsonc`（独立于 `tatum.jsonc`），
-  `--theme`/`--no-theme`；17 个角色，值为 SGR 参数（只允许 `[0-9;]`）。
-- **判定**：默认 `auto`，stdout/stderr 分别判；`NO_COLOR`、
-  `CLICOLOR_FORCE`、`TERM=dumb`、isatty、Windows VT 依次决定；
-  `--color=always|never` 可覆盖。关闭时输出与今天逐字节相同。
-- **实现取向**：`src/theme.{c,h}` 进 `tatum_core`（角色/SGR/扁平 JSONC/
-  显示级分类器/VT）；`diag.c` 抽 `diag_render_default()` 让纯文本与
-  着色共用格式，`tatum` 经 `TatumOptions.diag_sink` 注入；`U` 与
-  `--disasm` 的颜色关闭仍走 `print_row` 快路径，开启才用新增的
-  `lang_disasm_format_row()` 四段；寄存器/助记符判定复用 `REGS` 与
-  `insns.dat`，不建第二份表。
-- **明确不做**：实时输入高亮（终端 echo）、数据输出着色、第三方库、
-  背景色探测、主题预设。
-- **新码**：`DB009`（dbg 主题配置错误）、`DB010`（dbg 降级 warning）、
-  `CL024`（tatum 降级 warning）；tatum 主题文件错误复用 `CL012`/`CL013`。
-- **文档与门禁**：新增 ADR-0103（0.1，Accepted）与
-  `TC-142-dbg-color-theme.md`（Draft → Confirmed）；ADR 索引 1.16；
-  状态 2.17（新增「最近完成」105）；`check_docs` 158 份 / 3101 ID 引用 /
-  103 ADR，其余门禁未受影响。
-- **下一步**：按卡内红阶段先写 `--color=always` 与主题解析断言，再实现；
-  本轮**未改任何代码**。
+- **需求**：`tatum-dbg` 在支持的终端上给命令、寄存器、立即数、关键字等着色，并提供可定制的配色方案；用户随后确认 **`tatum` 批处理也上色**（诊断 + `--disasm`）。
+- **范围**：`tatum-dbg` 的交互输出；`tatum` 的诊断与 `--disasm` 行。数据类输出（`-o`/`-l`/`-E`/`--emit-asm`/`--dump-tokens`/`-M`/ `--show-config`）保持纯文本；`tatum --help` 也不着色。
+- **配置**：两个二进制共享 `./tatum-theme.jsonc`（独立于 `tatum.jsonc`），`--theme`/`--no-theme`；17 个角色，值为 SGR 参数（只允许 `[0-9;]`）。
+- **判定**：默认 `auto`，stdout/stderr 分别判；`NO_COLOR`、`CLICOLOR_FORCE`、`TERM=dumb`、isatty、Windows VT 依次决定；`--color=always|never` 可覆盖。关闭时输出与今天逐字节相同。
+- **实现取向**：`src/theme.{c,h}` 进 `tatum_core`（角色/SGR/扁平 JSONC/ 显示级分类器/VT）；`diag.c` 抽 `diag_render_default()` 让纯文本与着色共用格式，`tatum` 经 `TatumOptions.diag_sink` 注入；`U` 与 `--disasm` 的颜色关闭仍走 `print_row` 快路径，开启才用新增的 `lang_disasm_format_row()` 四段；寄存器/助记符判定复用 `REGS` 与 `insns.dat`，不建第二份表。
+- **明确不做**：实时输入高亮（终端 echo）、数据输出着色、第三方库、背景色探测、主题预设。
+- **新码**：`DB009`（dbg 主题配置错误）、`DB010`（dbg 降级 warning）、`CL024`（tatum 降级 warning）；tatum 主题文件错误复用 `CL012`/`CL013`。
+- **文档与门禁**：新增 ADR-0103（0.1，Accepted）与 `TC-142-dbg-color-theme.md`（Draft → Confirmed）；ADR 索引 1.16；状态 2.17（新增「最近完成」105）；`check_docs` 158 份 / 3101 ID 引用 / 103 ADR，其余门禁未受影响。
+- **下一步**：按卡内红阶段先写 `--color=always` 与主题解析断言，再实现；本轮**未改任何代码**。
 
 ## 2026-11-27T21:26:12+08:00 终端配色落地（TC-142 / ADR-0103）
 
-- **新模块**：`src/theme.{c,h}`（约 770 行）进 `tatum_core`，承载六件事——
-  17 个角色表与默认 SGR、扁平 JSONC 主题解析（只认字符串键值，`//` 与
-  `/* */` 注释、尾逗号、可选 BOM）、SGR 校验（只允许 `[0-9;]`、1–31 字符、
-  首尾与 `;;` 拒绝）、按流决策（`--color` > 文件 `mode` > `NO_COLOR` >
-  `CLICOLOR_FORCE` > `auto`，Windows 另走 VT 启用）、SGR 原语
-  （关闭/空样式全早退）、显示层分类器 `theme_text()`。
-- **分类器不建第二份名字表**：`lang_asm.c` 新增 `lang_is_register()` /
-  `lang_is_mnemonic()`，前者查 `REGS` 索引、后者查 `insns.dat` 派生的
-  指令库与 `string_lookup`（`rep`/`lock` 一族），分类器只判「这个标识符
-  属于哪类」而不重做词法。`TatumTextMode` 区分源文本与反汇编：
-  `;` 在源里是语句分隔符、在反汇编里是注释起始。
+- **新模块**：`src/theme.{c,h}`（约 770 行）进 `tatum_core`，承载六件事——17 个角色表与默认 SGR、扁平 JSONC 主题解析（只认字符串键值，`//` 与 `/* */` 注释、尾逗号、可选 BOM）、SGR 校验（只允许 `[0-9;]`、1–31 字符、首尾与 `;;` 拒绝）、按流决策（`--color` > 文件 `mode` > `NO_COLOR` > `CLICOLOR_FORCE` > `auto`，Windows 另走 VT 启用）、SGR 原语（关闭/空样式全早退）、显示层分类器 `theme_text()`。
+- **分类器不建第二份名字表**：`lang_asm.c` 新增 `lang_is_register()` / `lang_is_mnemonic()`，前者查 `REGS` 索引、后者查 `insns.dat` 派生的指令库与 `string_lookup`（`rep`/`lock` 一族），分类器只判「这个标识符属于哪类」而不重做词法。`TatumTextMode` 区分源文本与反汇编：`;` 在源里是语句分隔符、在反汇编里是注释起始。
 - **诊断共用格式**：`diag.c` 抽出 `diag_render_default(out, theme, enabled,
   ...)`，`default_sink` 以 `theme=NULL, enabled=0` 调它，因此纯文本路径的
-  字节一个也没改；`tatum` 与 `tatum-dbg` 各自的 sink 传入主题后只有
-  级别与码上色，位置前缀仍是纯文本（对比度过 `--show-colors` 可自查）。
-- **偏离（已写 ADR-0103 §6）**：① 原计划的 `lang_disasm_format_row()`
-  返回字符串改成流式 `lang_disasm_print_row_themed()`（零分配，长尾按
-  256 字节分块写在同一对 begin/end 里），与 `print_row` 的一致性由
-  `check_row_consistency()` 五例守住（短行 / 满长 + `rip-rel` / MOFFS 长尾 /
-  300 字节分块 / 191 字符文本）；② `--show-colors` 两个二进制都用
-  `theme_print()` 打印可回读的 JSONC；③ 横幅里的 `tatum-dbg` 用 `prompt`
-  角色。
-- **修掉的分类器 bug**：标签定义原本把「语句已开始」清掉，导致
-  `start: mov ax, 1` 的 `mov` 被当标签上色。改为标签定义保留语句首状态，
-  段超越前缀 `es:` 与伪指令路径不受影响；`test_theme` 里三条断言锁住。
-- **选项**：`--color=<auto|always|never>`、`--theme <path>`、`--no-theme`、
-  `--show-colors`，两个二进制同形；`--theme` 与 `--no-theme` 互斥
-  （`CL006` / `DB007`）。显式 `--theme` 找不到报 `CL012`、解析失败报
-  `CL013`（带 `file:line`，dbg 侧折进 `DB009` 的消息里，因为
-  `dbg_sink` 会折叠行号）。请求彩色但 VT 启用失败降级并发 `CL024` /
-  `DB010` warning。
-- **红阶段与测试**：`test_theme` 132 项（默认表逐条、角色/模式名往返、
-  接受路径含注释/尾逗号/BOM/空串/256 色/`38;2`、拒绝路径含未知键/重复键/
-  `color` 非法/首字符非 `[0-9;]`/31 字符通过与 32 失败/非字符串/尾部残留/
-  数组、`theme_print` 回读往返、源与反汇编两类分类器断言、关闭路径纯文本、
-  原语 no-op）；`test_lang_disasm` 1602→1622；`unit_tests.py` 397→414
-  （`TestColorTheme` 17 条，含 `NO_COLOR`/`CLICOLOR_FORCE`/`TERM=dumb`/
-  `--color=always` 压过 `NO_COLOR`）；`unit_tests_dbg.py` 30→43。
-  两个黑盒套件默认追加 `--no-theme`，避免工作目录里残留的主题文件
-  影响断言。
-- **门禁与回归**：Debug/Release CTest 各 **281/281**；三判据照旧
-  （语法矩阵 117 条 95 same / 0 不符，宏矩阵 186 条 183 same / 0 静默字节差，
-  真实语料 91 文件 / eligible 71 通过 71）；`bench_disasm.py` Release 4 MiB
-  三形态中位与登记基线同档（`roundtrip` 9.5 / `known-repeat` 17.8 /
-  `random` 7.1 / `prefix-dense` 79.4 MB/s），关闭路径无可见成本。
-- **文档**：`reference/tatum-dbg.md` 0.7→0.8（新增 §8 配色与主题：
-  开关与优先级、角色表、主题文件）、`keywords.md` 0.22→0.23、
-  `guide-user-manual.md` 0.27→0.28、`09-operations.md` 0.27→0.28
-  （无颜色 / 日志里混进 ESC / `CL024` / `DB010` 四条排查）、`README.md`
-  能力表加「终端配色」、ADR-0103 升 0.2（D7 标为已被 ADR-0104 取代 +
-  新增 §6 实施结论）、ADR 索引 1.17、状态 2.18、诊断码 **495** 个
-  （`CL024`/`DB009`/`DB010`）覆盖率 **817/817**、`check_docs` 159 份 /
-  3140 处 ID 引用 / 104 ADR。
+  字节一个也没改；`tatum` 与 `tatum-dbg` 各自的 sink 传入主题后只有级别与码上色，位置前缀仍是纯文本（对比度过 `--show-colors` 可自查）。
+- **偏离（已写 ADR-0103 §6）**：① 原计划的 `lang_disasm_format_row()` 返回字符串改成流式 `lang_disasm_print_row_themed()`（零分配，长尾按 256 字节分块写在同一对 begin/end 里），与 `print_row` 的一致性由 `check_row_consistency()` 五例守住（短行 / 满长 + `rip-rel` / MOFFS 长尾 / 300 字节分块 / 191 字符文本）；② `--show-colors` 两个二进制都用 `theme_print()` 打印可回读的 JSONC；③ 横幅里的 `tatum-dbg` 用 `prompt` 角色。
+- **修掉的分类器 bug**：标签定义原本把「语句已开始」清掉，导致 `start: mov ax, 1` 的 `mov` 被当标签上色。改为标签定义保留语句首状态，段超越前缀 `es:` 与伪指令路径不受影响；`test_theme` 里三条断言锁住。
+- **选项**：`--color=<auto|always|never>`、`--theme <path>`、`--no-theme`、`--show-colors`，两个二进制同形；`--theme` 与 `--no-theme` 互斥（`CL006` / `DB007`）。显式 `--theme` 找不到报 `CL012`、解析失败报 `CL013`（带 `file:line`，dbg 侧折进 `DB009` 的消息里，因为 `dbg_sink` 会折叠行号）。请求彩色但 VT 启用失败降级并发 `CL024` / `DB010` warning。
+- **红阶段与测试**：`test_theme` 132 项（默认表逐条、角色/模式名往返、接受路径含注释/尾逗号/BOM/空串/256 色/`38;2`、拒绝路径含未知键/重复键/ `color` 非法/首字符非 `[0-9;]`/31 字符通过与 32 失败/非字符串/尾部残留/ 数组、`theme_print` 回读往返、源与反汇编两类分类器断言、关闭路径纯文本、原语 no-op）；`test_lang_disasm` 1602→1622；`unit_tests.py` 397→414（`TestColorTheme` 17 条，含 `NO_COLOR`/`CLICOLOR_FORCE`/`TERM=dumb`/ `--color=always` 压过 `NO_COLOR`）；`unit_tests_dbg.py` 30→43。两个黑盒套件默认追加 `--no-theme`，避免工作目录里残留的主题文件影响断言。
+- **门禁与回归**：Debug/Release CTest 各 **281/281**；三判据照旧（语法矩阵 117 条 95 same / 0 不符，宏矩阵 186 条 183 same / 0 静默字节差，真实语料 91 文件 / eligible 71 通过 71）；`bench_disasm.py` Release 4 MiB 三形态中位与登记基线同档（`roundtrip` 9.5 / `known-repeat` 17.8 / `random` 7.1 / `prefix-dense` 79.4 MB/s），关闭路径无可见成本。
+- **文档**：`reference/tatum-dbg.md` 0.7→0.8（新增 §8 配色与主题：开关与优先级、角色表、主题文件）、`keywords.md` 0.22→0.23、`guide-user-manual.md` 0.27→0.28、`09-operations.md` 0.27→0.28（无颜色 / 日志里混进 ESC / `CL024` / `DB010` 四条排查）、`README.md` 能力表加「终端配色」、ADR-0103 升 0.2（D7 标为已被 ADR-0104 取代 + 新增 §6 实施结论）、ADR 索引 1.17、状态 2.18、诊断码 **495** 个（`CL024`/`DB009`/`DB010`）覆盖率 **817/817**、`check_docs` 159 份 / 3140 处 ID 引用 / 104 ADR。
 - **下一步**：TC-143 实时高亮（ADR-0104），卡已 `Confirmed`，尚未开工。
 
 ## 2026-11-27T21:58:08+08:00 实时高亮落地（TC-143 / ADR-0104）
 
-- **新模块**：`src/lineedit.{c,h}`（约 1000 行）进 `tatum_core`，分三层——
-  编辑器核心（`le_init`/`le_apply`/`le_render`，不碰任何平台头）、平台层
-  （`le_term_init`/`le_restore`/`le_read_key`，Windows 走
-  `ReadConsoleInputW`、POSIX 走 `termios` raw + 逐字节解析）、共用件
-  （东亚宽度表 20 段宽 + 16 段零宽、ESC 序列匹配表、回填队列）。
-- **接线**：`dbg.c` 的 `read_line` 抽出 `trim_line` 与统一入口
-  `dbg_read_line`——`tty && color_out && le_term_init()` 三者同时成立才进
-  raw 路径，否则照旧打提示符 + `fgets`。`cmd_loop` 与 `cmd_assemble`
-  改用该入口，`Ctrl-C` 只丢当前行（命令态回提示符、`A` 模式继续问下一行）。
-- **三处实施判断（已写 ADR-0104 §7）**：
-  ① `le_render` 写 `FILE*` 而不是 `SBuf`——唯一着色入口 `theme_text()` 就是
-  `FILE*` 接口，改 `SBuf` 要么复制 SGR 发射逻辑、要么动 `theme.c`（不在白名单）；
-  ② 光标回位用「`\r` + `ESC[<n>C`」而非「行尾 `ESC[<n>D`」——满行时终端处于
-  待折行状态，行尾列算不准，从第 0 列右移是幂等的；
-  ③ 折行后的续段按纯文本渲染——无状态分类器重跑会把长注释的尾巴染成代码色。
-  另有两处实现选择：Windows 的 `Ctrl-Z` 也当 EOF（`cmd.exe` 的习惯）；
-  粘贴进来的换行/制表/控制符按空格插入（单行编辑器没有别的落点）。
-- **降级**：`stdin`/`stdout` 任一不是终端、`--color=never`、`NO_COLOR`、
-  `TERM=dumb`、raw 启用失败——整条退回 `fgets`，无提示符重绘、无任何 `ESC`。
-  终端恢复覆盖 `Q`/`Ctrl-D`/读错误三条路径，`le_restore` 幂等 + `atexit` 兜底。
-- **测试**：新增 `test_lineedit` 96 项（历史环形与去重、宽度表、码点边界的
-  插入/退格/删除/左右移、Ctrl-K/U/W、空行 Ctrl-D 报 EOF 而非空行 Ctrl-D
-  删字、撞上限置 truncated、控制符按空格、重绘协议五类形态、命令字着色）；
-  `unit_tests_dbg.py` 43→45（管道下无 `ESC[?2004h`/`ESC[K`/`ESC[2J`/
-  `ESC[<n>A`、`0x03` 在管道里只是普通字节）。
-- **红阶段不足（记录，不掩饰）**：本卡的实现全在新文件里，旧树没有
-  `test_lineedit` 这个目标，所以「红」只能是「目标不存在」；两条新增黑盒
-  断言（管道无重绘序列、`0x03` 是普通字节）在旧二进制上**本来就成立**——
-  它们守的是「降级不许倒退」，不是「功能缺失」。这与 TC-140/141 那种
-  「旧二进制跑新断言必红」的形态不同：本卡没有能先红后绿的既有断言，
-  真正的保护来自 96 项新单测对重绘协议的钉死。
-- **门禁与回归**：Debug/Release CTest 各 **282/282**；`unit_tests.py` 414
-  不变（本卡不碰 `tatum`）；`unit_tests_dbg.py` 45；三判据照旧
-  （117 / 186 / 71）；诊断码 **495** 不变、调用点 805→**818**（`DB001` 在
-  raw 路径上多一个报点），覆盖率 818/818。
-- **文档**：`reference/tatum-dbg.md` 0.8→0.9（新增 §9 行编辑与实时高亮：
-  按键表、宽字符排版、括号粘贴、恢复终端的处置；§7 已知限制重写）、
-  `09-operations.md` 0.28→0.29（新增「退出后 shell 不回显」的排查行）、
-  `README.md` 加「交互行编辑」能力行并把诊断码数改成 495、ADR-0104 升 0.3
-  （新增 §7 实施结论）、ADR 索引 1.18、状态 2.19、测试文档 282 条。
-- **未勾验收**：真终端（conhost / Windows Terminal / xterm）的人工验证
-  仍未做——本会话只有管道环境。逻辑侧由 96 项单测与两条黑盒断言覆盖。
+- **新模块**：`src/lineedit.{c,h}`（约 1000 行）进 `tatum_core`，分三层——编辑器核心（`le_init`/`le_apply`/`le_render`，不碰任何平台头）、平台层（`le_term_init`/`le_restore`/`le_read_key`，Windows 走 `ReadConsoleInputW`、POSIX 走 `termios` raw + 逐字节解析）、共用件（东亚宽度表 20 段宽 + 16 段零宽、ESC 序列匹配表、回填队列）。
+- **接线**：`dbg.c` 的 `read_line` 抽出 `trim_line` 与统一入口 `dbg_read_line`——`tty && color_out && le_term_init()` 三者同时成立才进 raw 路径，否则照旧打提示符 + `fgets`。`cmd_loop` 与 `cmd_assemble` 改用该入口，`Ctrl-C` 只丢当前行（命令态回提示符、`A` 模式继续问下一行）。
+- **三处实施判断（已写 ADR-0104 §7）**：① `le_render` 写 `FILE*` 而不是 `SBuf`——唯一着色入口 `theme_text()` 就是 `FILE*` 接口，改 `SBuf` 要么复制 SGR 发射逻辑、要么动 `theme.c`（不在白名单）；② 光标回位用「`\r` + `ESC[<n>C`」而非「行尾 `ESC[<n>D`」——满行时终端处于待折行状态，行尾列算不准，从第 0 列右移是幂等的；③ 折行后的续段按纯文本渲染——无状态分类器重跑会把长注释的尾巴染成代码色。另有两处实现选择：Windows 的 `Ctrl-Z` 也当 EOF（`cmd.exe` 的习惯）；粘贴进来的换行/制表/控制符按空格插入（单行编辑器没有别的落点）。
+- **降级**：`stdin`/`stdout` 任一不是终端、`--color=never`、`NO_COLOR`、`TERM=dumb`、raw 启用失败——整条退回 `fgets`，无提示符重绘、无任何 `ESC`。终端恢复覆盖 `Q`/`Ctrl-D`/读错误三条路径，`le_restore` 幂等 + `atexit` 兜底。
+- **测试**：新增 `test_lineedit` 96 项（历史环形与去重、宽度表、码点边界的插入/退格/删除/左右移、Ctrl-K/U/W、空行 Ctrl-D 报 EOF 而非空行 Ctrl-D 删字、撞上限置 truncated、控制符按空格、重绘协议五类形态、命令字着色）；`unit_tests_dbg.py` 43→45（管道下无 `ESC[?2004h`/`ESC[K`/`ESC[2J`/ `ESC[<n>A`、`0x03` 在管道里只是普通字节）。
+- **红阶段不足（记录，不掩饰）**：本卡的实现全在新文件里，旧树没有 `test_lineedit` 这个目标，所以「红」只能是「目标不存在」；两条新增黑盒断言（管道无重绘序列、`0x03` 是普通字节）在旧二进制上**本来就成立**——它们守的是「降级不许倒退」，不是「功能缺失」。这与 TC-140/141 那种「旧二进制跑新断言必红」的形态不同：本卡没有能先红后绿的既有断言，真正的保护来自 96 项新单测对重绘协议的钉死。
+- **门禁与回归**：Debug/Release CTest 各 **282/282**；`unit_tests.py` 414 不变（本卡不碰 `tatum`）；`unit_tests_dbg.py` 45；三判据照旧（117 / 186 / 71）；诊断码 **495** 不变、调用点 805→**818**（`DB001` 在 raw 路径上多一个报点），覆盖率 818/818。
+- **文档**：`reference/tatum-dbg.md` 0.8→0.9（新增 §9 行编辑与实时高亮：按键表、宽字符排版、括号粘贴、恢复终端的处置；§7 已知限制重写）、`09-operations.md` 0.28→0.29（新增「退出后 shell 不回显」的排查行）、`README.md` 加「交互行编辑」能力行并把诊断码数改成 495、ADR-0104 升 0.3（新增 §7 实施结论）、ADR 索引 1.18、状态 2.19、测试文档 282 条。
+- **未勾验收**：真终端（conhost / Windows Terminal / xterm）的人工验证仍未做——本会话只有管道环境。逻辑侧由 96 项单测与两条黑盒断言覆盖。
 
 ## 2026-11-27T22:24:12+08:00 制表位与助记符配色修订（TC-144 / ADR-0103 §7）
 
-真终端试用（TC-142/143 落地后，用户第一次在 Windows Terminal 里实际敲）回执
-两条问题，都不是「功能没做」，而是**默认值选错**：
+真终端试用（TC-142/143 落地后，用户第一次在 Windows Terminal 里实际敲）回执两条问题，都不是「功能没做」，而是**默认值选错**：
 
-- **Tab 只前进一格**：`LE_KEY_TAB` 当初按「单行汇编输入里制表没有语义」处理，
-  插一个空格。改为「推进到下一个制表位」，宽度由主题文件新增的数值键
-  `"tab": N`（1..16，默认 4）决定。按**显示列**算（`中` 占 2 列，其后补 2 格
-  而不是 3 格），落进缓冲区的是空格而不是 `\t`——汇编器的制表符只是空白，
-  落空格让 `trim_line`、历史回填与列宽计算都只有一种形态。
-- **`mov eax` 的 `mov` 看着没上色**：不是分类器的错，`theme_text()` 已把
-  `mov` 判成 `mnemonic`；错在 `mnemonic` 的默认值是 `1`（只加粗）。多数
-  终端把 `1` 渲染成「同色加粗」，在默认前景色上看不出区别，等于没上色。
-  实测字节流是 `ESC[1m mov ESC[0m` + `ESC[36m eax ESC[0m`。改为 `1;94`
-  （加粗亮蓝）：不依赖「加粗是否生效」，与 `keyword` 的 `1;34` 同色系、
-  不同亮度，一行 `mov eax, 1` 因此有蓝/青/品红三个可区分色相。
-- **主题文件语法扩了一条**：从「只有字符串值」变成「字符串 + 一个整数键」。
-  解析器在 `:` 之后按首字符分支（`"` → 字符串走 `tapply`，数字 → 走新加的
-  `tapply_int`），因此角色键拿到数字会明确报「expects a quoted string」，
-  `"tab": "8"` 也会被拒。`theme_print`/`--show-colors` 多一行 `"tab": N`，
-  往返仍成立；越界 `0`/`17`、重复键都是 `DB009`，**不新增诊断码**。
-- **测试**：`test_theme` 132→**158**（`tab` 的接受/拒绝/往返、默认表改
-  `1;94`）、`test_lineedit` 96→**108**（行首落满、行中补齐、宽字符按列、
-  `le_set_tab_width` 钳位、撞上限置 truncated）、`unit_tests_dbg.py` 45→**46**
-  （`"tab": 8` 进 `--show-colors`、`"tab": 0` 报 `DB009`）。
-- **回归**：Debug/Release CTest 各 **282/282**；`unit_tests.py` **414** 不变；
-  三判据照旧（117 / 186 / 71）；诊断码 **495** 不变、调用点 818；
-  七道门禁全绿。配置契约是用户可见面，故按 L2 立 **TC-144** 并写进
-  ADR-0103 §7（D9/D10，v0.3）。
-- **文档**：`reference/tatum-dbg.md` 0.9→0.10（§8.2 助记符默认值 + 为什么
-  不用「只加粗」、§8.3 主题文件的数值键、§9 按键表加 `Tab` 行与制表位说明）、
-  ADR-0103 §7、ADR 索引 1.19、状态 2.20、测试文档 282 条。
+- **Tab 只前进一格**：`LE_KEY_TAB` 当初按「单行汇编输入里制表没有语义」处理，插一个空格。改为「推进到下一个制表位」，宽度由主题文件新增的数值键 `"tab": N`（1..16，默认 4）决定。按**显示列**算（`中` 占 2 列，其后补 2 格而不是 3 格），落进缓冲区的是空格而不是 `\t`——汇编器的制表符只是空白，落空格让 `trim_line`、历史回填与列宽计算都只有一种形态。
+- **`mov eax` 的 `mov` 看着没上色**：不是分类器的错，`theme_text()` 已把 `mov` 判成 `mnemonic`；错在 `mnemonic` 的默认值是 `1`（只加粗）。多数终端把 `1` 渲染成「同色加粗」，在默认前景色上看不出区别，等于没上色。实测字节流是 `ESC[1m mov ESC[0m` + `ESC[36m eax ESC[0m`。改为 `1;94`（加粗亮蓝）：不依赖「加粗是否生效」，与 `keyword` 的 `1;34` 同色系、不同亮度，一行 `mov eax, 1` 因此有蓝/青/品红三个可区分色相。
+- **主题文件语法扩了一条**：从「只有字符串值」变成「字符串 + 一个整数键」。解析器在 `:` 之后按首字符分支（`"` → 字符串走 `tapply`，数字 → 走新加的 `tapply_int`），因此角色键拿到数字会明确报「expects a quoted string」，`"tab": "8"` 也会被拒。`theme_print`/`--show-colors` 多一行 `"tab": N`，往返仍成立；越界 `0`/`17`、重复键都是 `DB009`，**不新增诊断码**。
+- **测试**：`test_theme` 132→**158**（`tab` 的接受/拒绝/往返、默认表改 `1;94`）、`test_lineedit` 96→**108**（行首落满、行中补齐、宽字符按列、`le_set_tab_width` 钳位、撞上限置 truncated）、`unit_tests_dbg.py` 45→**46**（`"tab": 8` 进 `--show-colors`、`"tab": 0` 报 `DB009`）。
+- **回归**：Debug/Release CTest 各 **282/282**；`unit_tests.py` **414** 不变；三判据照旧（117 / 186 / 71）；诊断码 **495** 不变、调用点 818；七道门禁全绿。配置契约是用户可见面，故按 L2 立 **TC-144** 并写进 ADR-0103 §7（D9/D10，v0.3）。
+- **文档**：`reference/tatum-dbg.md` 0.9→0.10（§8.2 助记符默认值 + 为什么不用「只加粗」、§8.3 主题文件的数值键、§9 按键表加 `Tab` 行与制表位说明）、ADR-0103 §7、ADR 索引 1.19、状态 2.20、测试文档 282 条。
 
 ## 2026-11-27T23:04:23+08:00 覆盖率引导 fuzz 落地（TC-145 / ADR-0105）
 
-安全缺口清单里最后没动的一项（`08-security-privacy.md` §2 T-01 的「libFuzzer
-未接 harness」）接上了，但**没能顺带把 ASan 叠上去**，下面第 1 条是本轮最该
-记住的事。
+安全缺口清单里最后没动的一项（`08-security-privacy.md` §2 T-01 的「libFuzzer 未接 harness」）接上了，但**没能顺带把 ASan 叠上去**，下面第 1 条是本轮最该记住的事。
 
-- **harness 形态**：`tests/fuzz/fuzz_tatum.c`，一个 `LLVMFuzzerTestOneInput`
-  按首字节 `% 3` 分派——`asm` 全前端、`lang` 前端、反汇编逐条
-  `lang_disasm_one()`，比例 2/3 + 1/3 沿用 ADR-0055 D8。汇编侧只走公共
-  `tatum_run_stream()`：`run_pipeline()` 是 `preproc.c` 里的 `static`，硬接
-  内部符号会把「公共 API 不破坏已有输出」这条契约漏在覆盖之外。输出写系统
-  临时目录（`tatum_run_stream` 要的是路径不是 `FILE*`），诊断换只计数 sink
-  ——默认 sink 每条都刷 stderr，那是 fuzz 循环里最大的 I/O 开销。
-- **契约断言只写一向**：`rc == 0 && 出现 ERROR 诊断` → `abort()`。反方向
-  （非 0 却没有 ERROR）不成立，致命 OOM 也返回非 0。
-- **实测**：2 万轮 43 s、465 exec/s、`cov 3452` / `ft 13280`、语料 11 →
-  1512 单元 / 451 KB、零崩溃、峰值 RSS 45 MB、单轮最慢 0 s。
-- **偏离 1（重要）：不叠 ASan**。本机 LLVM 23 只发布**动态** ASan
-  （`clang_rt.asan_dynamic-x86_64.dll`，要求 `/MD`），而同版本
-  `clang_rt.fuzzer-x86_64.lib` 自带**静态** CRT 对象。混链的后果：链接期
-  几百条 `LNK4217`，运行期在**空输入**上就报
-  `AddressSanitizer: global-buffer-overflow`，栈是 `_asan_wrap_strlen`
-  ← `LLVMFuzzerMutate`——错在 libFuzzer 自己里面。全盘搜过，这台机器上没有
-  `clang_rt.asan-x86_64.lib`（静态 ASan）。所以 harness 只做覆盖率插桩
-  （`/MT`，与 fuzzer 运行时一致），**fuzz 输入与 ASan 仍不能同时生效**；
-  `08-security-privacy.md` §2 如实写了这条「仍缺」，并把
-  「fuzz 长语料 → 回 ASan 树回放」写进 `09-operations.md`。
-- **偏离 2：链接必须绕开 `vs_link_exe`**。CMake 对 MSVC 风格工具链默认
-  `cmake -E vs_link_exe` → `lld-link`，`-fsanitize=fuzzer` 到不了 clang 驱动
-  （先缺 `__sanitizer_cov_8bit_counters_init`，手工补库后又撞上第 1 条的假崩）。
-  覆写 `CMAKE_C_LINK_EXECUTABLE` 让 clang-cl 直接链接，且**不能展开
-  `<LINK_FLAGS>`**——`/machine:x64`、`/subsystem:console` 会被当成输入文件
-  报「no such file or directory」。
-- **偏离 3：fuzz 树只产 harness**。核心库带 `fuzzer-no-link`，其余目标链不到
-  sancov 运行时，`src/` 与 `tests/` 的 CMakeLists 在该选项下提前 `return()`。
-  默认树验证过：重建后 CTest 仍 **282/282**。
-- **偏离 4：语料复制到构建目录**。fuzz 会往第一个语料目录生长（2 万轮多出
-  1415 个单元），直接用仓库里的 `tests/fuzz/corpus` 会写脏工作树——第一次跑
-  完确实写了 1737 个文件，已按「40 位十六进制文件名」清掉。
-- **环境坑**：`vcvars64.bat` 会调 `reg.exe`，本机安全策略禁用它，所以
-  Ninja 树不能靠 vcvars 起环境；改成在 bat 里手写 `INCLUDE`/`LIB`（MSVC
-  14.52.37025 + SDK 10.0.26100.0）。生成器也得用 Ninja + 显式
-  `CMAKE_C_COMPILER=clang-cl.exe`——VS 生成器会忽略该变量、退回 `cl.exe`。
-- **数字**：`test-cases` 282 → **283**（`fuzz_short` 说明），CTest 默认树仍
-  282/282，`unit_tests.py` 414 / `unit_tests_dbg.py` 46 不变，诊断码 495
-  不变，受控文档 160 份 / 105 ADR / 3186 处 ID 引用，ADR 索引 1.21。
+- **harness 形态**：`tests/fuzz/fuzz_tatum.c`，一个 `LLVMFuzzerTestOneInput` 按首字节 `% 3` 分派——`asm` 全前端、`lang` 前端、反汇编逐条 `lang_disasm_one()`，比例 2/3 + 1/3 沿用 ADR-0055 D8。汇编侧只走公共 `tatum_run_stream()`：`run_pipeline()` 是 `preproc.c` 里的 `static`，硬接内部符号会把「公共 API 不破坏已有输出」这条契约漏在覆盖之外。输出写系统临时目录（`tatum_run_stream` 要的是路径不是 `FILE*`），诊断换只计数 sink——默认 sink 每条都刷 stderr，那是 fuzz 循环里最大的 I/O 开销。
+- **契约断言只写一向**：`rc == 0 && 出现 ERROR 诊断` → `abort()`。反方向（非 0 却没有 ERROR）不成立，致命 OOM 也返回非 0。
+- **实测**：2 万轮 43 s、465 exec/s、`cov 3452` / `ft 13280`、语料 11 → 1512 单元 / 451 KB、零崩溃、峰值 RSS 45 MB、单轮最慢 0 s。
+- **偏离 1（重要）：不叠 ASan**。本机 LLVM 23 只发布**动态** ASan（`clang_rt.asan_dynamic-x86_64.dll`，要求 `/MD`），而同版本 `clang_rt.fuzzer-x86_64.lib` 自带**静态** CRT 对象。混链的后果：链接期几百条 `LNK4217`，运行期在**空输入**上就报 `AddressSanitizer: global-buffer-overflow`，栈是 `_asan_wrap_strlen` ← `LLVMFuzzerMutate`——错在 libFuzzer 自己里面。全盘搜过，这台机器上没有 `clang_rt.asan-x86_64.lib`（静态 ASan）。所以 harness 只做覆盖率插桩（`/MT`，与 fuzzer 运行时一致），**fuzz 输入与 ASan 仍不能同时生效**；`08-security-privacy.md` §2 如实写了这条「仍缺」，并把「fuzz 长语料 → 回 ASan 树回放」写进 `09-operations.md`。
+- **偏离 2：链接必须绕开 `vs_link_exe`**。CMake 对 MSVC 风格工具链默认 `cmake -E vs_link_exe` → `lld-link`，`-fsanitize=fuzzer` 到不了 clang 驱动（先缺 `__sanitizer_cov_8bit_counters_init`，手工补库后又撞上第 1 条的假崩）。覆写 `CMAKE_C_LINK_EXECUTABLE` 让 clang-cl 直接链接，且**不能展开 `<LINK_FLAGS>`**——`/machine:x64`、`/subsystem:console` 会被当成输入文件报「no such file or directory」。
+- **偏离 3：fuzz 树只产 harness**。核心库带 `fuzzer-no-link`，其余目标链不到 sancov 运行时，`src/` 与 `tests/` 的 CMakeLists 在该选项下提前 `return()`。默认树验证过：重建后 CTest 仍 **282/282**。
+- **偏离 4：语料复制到构建目录**。fuzz 会往第一个语料目录生长（2 万轮多出 1415 个单元），直接用仓库里的 `tests/fuzz/corpus` 会写脏工作树——第一次跑完确实写了 1737 个文件，已按「40 位十六进制文件名」清掉。
+- **环境坑**：`vcvars64.bat` 会调 `reg.exe`，本机安全策略禁用它，所以 Ninja 树不能靠 vcvars 起环境；改成在 bat 里手写 `INCLUDE`/`LIB`（MSVC 14.52.37025 + SDK 10.0.26100.0）。生成器也得用 Ninja + 显式 `CMAKE_C_COMPILER=clang-cl.exe`——VS 生成器会忽略该变量、退回 `cl.exe`。
+- **数字**：`test-cases` 282 → **283**（`fuzz_short` 说明），CTest 默认树仍 282/282，`unit_tests.py` 414 / `unit_tests_dbg.py` 46 不变，诊断码 495 不变，受控文档 160 份 / 105 ADR / 3186 处 ID 引用，ADR 索引 1.21。
 
 ## 2026-11-27T23:28:53+08:00 清单展开链增强（TC-146 / ADR-0106）
 
-**卡片**：TC-146（L2，Confirmed → Completed）。**ADR**：0106 0.2
-（Proposed → Accepted，修订 D2/D3）。
+**卡片**：TC-146（L2，Confirmed → Completed）。**ADR**：0106 0.2（Proposed → Accepted，修订 D2/D3）。
 
-- **开工前复核推翻了两条前提**。ADR-0106 0.1 的 D3 说「`%for`/`%while` 当前
-  不进链、帧的 `iteration` 为 0」，复核发现 tatum **根本没有这两个指令**：
-  `pp_directive_depth()` 的分派链里没有它们（落到末尾的 `PP070 unknown
+- **开工前复核推翻了两条前提**。ADR-0106 0.1 的 D3 说「`%for`/`%while` 当前不进链、帧的 `iteration` 为 0」，复核发现 tatum **根本没有这两个指令**：`pp_directive_depth()` 的分派链里没有它们（落到末尾的 `PP070 unknown
   directive`），全仓也没有按 `while`/`for` 建帧的代码。源头是
-  `syntax-v0.1.md` §9.7 那句「`%while`/`%for` 一类循环没有序号」——把
-  「`%rep` 之外的循环」当成既有能力写，同样过时。D3 整条作废，`@<i>/?` 的
-  问号形态随之删除（永远不出现的死形态）。
-- **`#at` 的真实语义**。`TraceFrame.file/line` 就是调用点：`invoke_multiline`
-  给宏体的 `src_init_lines(..., line, file)` 里 `line_nums = NULL`、起始行号
-  是调用行，而 `src_next()` 对内存源不递增 `mem_line`——所以**宏体所有行的
-  `line_no` 都等于调用行号**。宏体内再调宏时，内层帧记的也是这个行号，正好
-  是「内层宏的调用点」。副作用要写清：同一条语句触发的多层宏，`#at` 全部
-  相同（不是 bug，是 `__LINE__` 口径）；跨文件或手写标记才有区分度。
-- **`#at` 与链的对齐**用顺序而不是名字：`marker_at_text()` 的跳过条件
-  （`iteration > 0 || !name`）与 `marker_chain_text()` 的宏名分支互为补集，
-  所以第 k 个 `#at` 严格对应第 k 个宏名；`lang_ir.c` 拼串时遇到 `@n` 不消费。
-  这条不变式写进了两侧注释，改动任一侧都要同步。
-- **`lang_srcmark_parse()` 改成两趟**。`#at` 出现在链字段之后，一趟「边解析
-  边拼串」拿不到位置。第一趟收集 `MarkerChainItem` / `ats` / `defs`，第二趟
-  统一拼显示串——显示串仍只由 `lang_ir.c` 生成（ADR-0106 D5 不变），清单侧
-  零改动。
-- **顺带修掉两处既有泄漏**：`lang_srcmap_build()` 与 `lang_exec.c` 的
-  `lang_srcmark_parse()` 调用点在 `push`（内部 memcpy）之后没有释放
-  `mk.defs.v`。现在 `defs` 与新的 `ats` 都在 push 后 free。
-- **`nobits` 占用**：`render_listing()` 在 `row == 0 && src.len > 0` 分支里
-  判断 `r->b_len == 0 && r->size > 0`，追加 `; 占 N 字节`（在链注释之前）。
-  `size` 取第一趟布局值——`resb 4*N` 与 `align` 的填充量只有布局后才知道。
-- **数字**：`test_lang_asm` 8900 → **8933**（`#at` 渲染、`@i/n` 与旧形态混排、
-  `nobits` 占用三组 + 三条畸形文案）；`unit_tests.py` 414 → **417**（新类
-  `TestListingChain`：`#at`/总数端到端、旧形态兼容、`@0`/`@2/0`/`@2/` 拒收）。
-  **红阶段 11 项失败**，绿后全绿。四个 golden 期望更新（`line_markers` /
-  `rep_line_markers` / `pp_list_macro` / `asm_pipeline`），
-  `golden_asm_pipeline_bin` 仍逐字节相同 → 产物字节零变化。CTest 仍 **282**
-  （新用例并进既有目标）。
-- **文档**：`syntax` §9.7 展开链段重写（连带删掉 `%while`/`%for` 的过时
-  说法）、`05-high-level-design` 的 `--line-markers` 段补两类附注、
-  `03-requirements` 新增 FR-103、`07-traceability` 补行；受控文档 161 份 /
-  **3211** 处 ID 引用 / **106** ADR。
+  `syntax-v0.1.md` §9.7 那句「`%while`/`%for` 一类循环没有序号」——把「`%rep` 之外的循环」当成既有能力写，同样过时。D3 整条作废，`@<i>/?` 的问号形态随之删除（永远不出现的死形态）。
+- **`#at` 的真实语义**。`TraceFrame.file/line` 就是调用点：`invoke_multiline` 给宏体的 `src_init_lines(..., line, file)` 里 `line_nums = NULL`、起始行号是调用行，而 `src_next()` 对内存源不递增 `mem_line`——所以**宏体所有行的 `line_no` 都等于调用行号**。宏体内再调宏时，内层帧记的也是这个行号，正好是「内层宏的调用点」。副作用要写清：同一条语句触发的多层宏，`#at` 全部相同（不是 bug，是 `__LINE__` 口径）；跨文件或手写标记才有区分度。
+- **`#at` 与链的对齐**用顺序而不是名字：`marker_at_text()` 的跳过条件（`iteration > 0 || !name`）与 `marker_chain_text()` 的宏名分支互为补集，所以第 k 个 `#at` 严格对应第 k 个宏名；`lang_ir.c` 拼串时遇到 `@n` 不消费。这条不变式写进了两侧注释，改动任一侧都要同步。
+- **`lang_srcmark_parse()` 改成两趟**。`#at` 出现在链字段之后，一趟「边解析边拼串」拿不到位置。第一趟收集 `MarkerChainItem` / `ats` / `defs`，第二趟统一拼显示串——显示串仍只由 `lang_ir.c` 生成（ADR-0106 D5 不变），清单侧零改动。
+- **顺带修掉两处既有泄漏**：`lang_srcmap_build()` 与 `lang_exec.c` 的 `lang_srcmark_parse()` 调用点在 `push`（内部 memcpy）之后没有释放 `mk.defs.v`。现在 `defs` 与新的 `ats` 都在 push 后 free。
+- **`nobits` 占用**：`render_listing()` 在 `row == 0 && src.len > 0` 分支里判断 `r->b_len == 0 && r->size > 0`，追加 `; 占 N 字节`（在链注释之前）。`size` 取第一趟布局值——`resb 4*N` 与 `align` 的填充量只有布局后才知道。
+- **数字**：`test_lang_asm` 8900 → **8933**（`#at` 渲染、`@i/n` 与旧形态混排、`nobits` 占用三组 + 三条畸形文案）；`unit_tests.py` 414 → **417**（新类 `TestListingChain`：`#at`/总数端到端、旧形态兼容、`@0`/`@2/0`/`@2/` 拒收）。**红阶段 11 项失败**，绿后全绿。四个 golden 期望更新（`line_markers` / `rep_line_markers` / `pp_list_macro` / `asm_pipeline`），`golden_asm_pipeline_bin` 仍逐字节相同 → 产物字节零变化。CTest 仍 **282**（新用例并进既有目标）。
+- **文档**：`syntax` §9.7 展开链段重写（连带删掉 `%while`/`%for` 的过时说法）、`05-high-level-design` 的 `--line-markers` 段补两类附注、`03-requirements` 新增 FR-103、`07-traceability` 补行；受控文档 161 份 / **3211** 处 ID 引用 / **106** ADR。
 
 ## 2026-11-28T00:28:08+08:00 控制台代码页对齐（TC-147，修 BUG-026）
 
 **卡片**：TC-147（L1，无 ADR；判据见卡内「级别判定」）。**Bug**：BUG-026。
 
-- **症状与误判的岔路**。「`; 中文注释 abc` 显示乱码」「手输中文也是乱码」
-  听起来像输入解码坏了，实际输入侧完全正确：raw 模式走
-  `ReadConsoleInputW`，拿到的是 UTF-16 码元，`le_apply` 把它编成 UTF-8
-  存进缓冲区——缓冲区里的字节是对的。错在**回显的解码**：中文 Windows 的
-  控制台代码页是 936（实测 `chcp` = 936、`ACP` = 936），把 UTF-8 字节按
-  GBK 解释就成 `涓` 一类。定位只花了三步：`chcp` → 确认缓冲区编码路径 →
-  排除输入侧，全程没进调试器。
-- **修法是环境适配，不是编码转换**。新增 `src/console.{c,h}`：
-  `tatum_console_utf8()` 在两个 `main` 的首行各调一次（早于任何输出，
-  `tatum-dbg` 还要早于 `parse_args`，因为它自己也会往 stderr 写错）。
-  判据 `GetConsoleMode()` 成功才算控制台——重定向到文件/管道时该调用
-  失败，于是**一个字节都不碰**；这是「管道输出逐字节不变」这条强验收的
-  实现基础。代码页是**控制台**的状态、跨进程共享，改过就 `atexit` 恢复，
-  否则调用方 shell 会在本次运行之后一直按 UTF-8 解释 GBK 输出。
-- **否决了三条路**：`WriteConsoleW` 直写宽字符（只治 raw 重绘，治不了
-  `printf` 走的诊断/清单/帮助，还得改 `le_render` 的 `FILE*` 契约）；
-  `_setmode(_O_BINARY)`（那是换行翻译，不解 GBK，还会改掉既有输出字节）；
-  按控制台代码页把 UTF-8 转成 GBK 再写（方向反了，丢 emoji 与生僻字）。
-  ADR 层面的同形先例是 `theme.c` 的 `vt_status()`：同样是启动时改控制台
-  状态让 ANSI 被解释，同类改动不另立 ADR。
-- **顺带覆盖了 TC-146 的中文注解**：`tatum -l` 的 `; 占 N 字节` 在 936
-  控制台上同样是乱码，这条一起好了。
-- **测试只能断言性质**。进程是否挂控制台由运行环境决定（CTest 的 stdout
-  是管道，但 stdin 可能仍是控制台），所以 `test_console` 不写死期望值，
-  只钉三条：调用前后 `GetConsoleOutputCP()` 要么不变、要么正好 `CP_UTF8`；
-  返回值与实际状态一致；重复调用恒 `false`。红阶段是缺 `console.h` 的
-  `C1083`，绿阶段 3 项通过。真正的可见效果（中文不再乱码、退出后
-  `chcp` 仍是 936）只能真终端人工，写进卡的验收并留待回执。
-- **数字**：CTest 282 → **283**（新目标 `test_console`）、单元测试 19 →
-  **20** 个；`unit_tests.py` 仍 417、三判据与全部 Golden 逐字节不变。
-- **文档**：`09-operations` §3 增「乱码 → 代码页」排查行（现象/根因/处理，
-  含「强杀不恢复」的处置）、`05-high-level-design` §7.3 补控制台侧与
-  §7.5 平台模块清单（`theme.c` / `lineedit.c` / `console.c`）、
-  `reference/tatum-dbg` 新增 §9.1「中文与代码页」、`03-requirements`
-  无新增 FR（这是修 bug，符合既有 UTF-8 约定）。
+- **症状与误判的岔路**。「`; 中文注释 abc` 显示乱码」「手输中文也是乱码」听起来像输入解码坏了，实际输入侧完全正确：raw 模式走 `ReadConsoleInputW`，拿到的是 UTF-16 码元，`le_apply` 把它编成 UTF-8 存进缓冲区——缓冲区里的字节是对的。错在**回显的解码**：中文 Windows 的控制台代码页是 936（实测 `chcp` = 936、`ACP` = 936），把 UTF-8 字节按 GBK 解释就成 `涓` 一类。定位只花了三步：`chcp` → 确认缓冲区编码路径 → 排除输入侧，全程没进调试器。
+- **修法是环境适配，不是编码转换**。新增 `src/console.{c,h}`：`tatum_console_utf8()` 在两个 `main` 的首行各调一次（早于任何输出，`tatum-dbg` 还要早于 `parse_args`，因为它自己也会往 stderr 写错）。判据 `GetConsoleMode()` 成功才算控制台——重定向到文件/管道时该调用失败，于是**一个字节都不碰**；这是「管道输出逐字节不变」这条强验收的实现基础。代码页是**控制台**的状态、跨进程共享，改过就 `atexit` 恢复，否则调用方 shell 会在本次运行之后一直按 UTF-8 解释 GBK 输出。
+- **否决了三条路**：`WriteConsoleW` 直写宽字符（只治 raw 重绘，治不了 `printf` 走的诊断/清单/帮助，还得改 `le_render` 的 `FILE*` 契约）；`_setmode(_O_BINARY)`（那是换行翻译，不解 GBK，还会改掉既有输出字节）；按控制台代码页把 UTF-8 转成 GBK 再写（方向反了，丢 emoji 与生僻字）。ADR 层面的同形先例是 `theme.c` 的 `vt_status()`：同样是启动时改控制台状态让 ANSI 被解释，同类改动不另立 ADR。
+- **顺带覆盖了 TC-146 的中文注解**：`tatum -l` 的 `; 占 N 字节` 在 936 控制台上同样是乱码，这条一起好了。
+- **测试只能断言性质**。进程是否挂控制台由运行环境决定（CTest 的 stdout 是管道，但 stdin 可能仍是控制台），所以 `test_console` 不写死期望值，只钉三条：调用前后 `GetConsoleOutputCP()` 要么不变、要么正好 `CP_UTF8`；返回值与实际状态一致；重复调用恒 `false`。红阶段是缺 `console.h` 的 `C1083`，绿阶段 3 项通过。真正的可见效果（中文不再乱码、退出后 `chcp` 仍是 936）只能真终端人工，写进卡的验收并留待回执。
+- **数字**：CTest 282 → **283**（新目标 `test_console`）、单元测试 19 → **20** 个；`unit_tests.py` 仍 417、三判据与全部 Golden 逐字节不变。
+- **文档**：`09-operations` §3 增「乱码 → 代码页」排查行（现象/根因/处理，含「强杀不恢复」的处置）、`05-high-level-design` §7.3 补控制台侧与 §7.5 平台模块清单（`theme.c` / `lineedit.c` / `console.c`）、`reference/tatum-dbg` 新增 §9.1「中文与代码页」、`03-requirements` 无新增 FR（这是修 bug，符合既有 UTF-8 约定）。
 
 ## 2026-11-28T12:24:20+08:00 UBSan 行定位落地，fuzz 树阻塞另立卡（TC-148 / ADR-0107）
 
-**卡片**：TC-148（L2，Confirmed，**部分完成**，不标 Completed）。
-**ADR**：0107 0.2（Proposed → Accepted，§8 实施结论）。**后续**：TC-149（Draft）。
+**卡片**：TC-148（L2，Confirmed，**部分完成**，不标 Completed）。**ADR**：0107 0.2（Proposed → Accepted，§8 实施结论）。**后续**：TC-149（Draft）。
 
-- **探针先行，避免第二个 TC-146**。开工前在 `temp/probe-ubsan*` 上实证：
-  官方 `clang_rt.ubsan_standalone` 确实链不上（`getenv` / `__coe_win` /
-  `Sym*`），但自己实现 handler + 链接期排除该库能拿到
-  `temp\probe-ubsan.c:6:11`；libFuzzer 运行时里有 `LLVMFuzzerCustomMutatorDef`
-  弱符号。ADR 的 D1/D2/D4 建立在实测而非推断上。
-- **UBSan report 模式**：`undefined-report` 与既有 trap 模式正交，共用插桩、
-  只换命中行为。handler 从链接错误增量补齐（先 4 个跑通探针，再补到 19 个
-  全量无未定义符号），清单写进 ADR §8.1。输出沿用 UBSan 标准前缀
-  `runtime error: ... at file:line:col`——ADR-0055 的 `fuzz_smoke.py` 判据因此
-  零改动。
-- **两个 CMake 坑**：clang-cl + Ninja 下 CMake 直接调 lld-link，`-Wl,`
-  前缀被当未知参数忽略，必须用原生 `/NODEFAULTLIB:`；`link_libraries()` 是
-  目录作用域，要在 `add_subdirectory()` 之前调用才能让所有目标解析到 handler。
-- **结构化变异卡在工具链，不是卡在代码**。harness 的 `LLVMFuzzerCustomMutator`
-  按行/空白切 token，做替换/删除/插入/交换，`seed` 驱动，自带字节级兜底
-  （不调用 `LLVMFuzzerMutate`，避免拉入 sanitizer 符号化对象）。但它从未跑过
-  一轮：判定性实验把 harness 恢复成 `HEAD` 原版重建，链接**同样失败**，证明
-  `-DTATUM_FUZZ=ON` 树在本机已因工具链升级失效（ADR-0105 §7.6 的「只有警告」
-  已变硬失败）。四条尝试（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main`
-  自写 main、`-fno-sanitize=undefined`、给 fuzz 树链 handler）全试全退，
-  记录进 ADR §8.2，修复与覆盖率/确定性验证移入 TC-149。
-- **收口方式**：UBSan 部分交付，变异器源码保留但明确标「编译通过、未验证」；
-  TC-148 保持 `Confirmed`。对外口径同步收紧：`08-security-privacy` 与
-  `testing.md` 不再把「fuzz 零发现」写成当前工具链可复现的结论。
+- **探针先行，避免第二个 TC-146**。开工前在 `temp/probe-ubsan*` 上实证：官方 `clang_rt.ubsan_standalone` 确实链不上（`getenv` / `__coe_win` / `Sym*`），但自己实现 handler + 链接期排除该库能拿到 `temp\probe-ubsan.c:6:11`；libFuzzer 运行时里有 `LLVMFuzzerCustomMutatorDef` 弱符号。ADR 的 D1/D2/D4 建立在实测而非推断上。
+- **UBSan report 模式**：`undefined-report` 与既有 trap 模式正交，共用插桩、只换命中行为。handler 从链接错误增量补齐（先 4 个跑通探针，再补到 19 个全量无未定义符号），清单写进 ADR §8.1。输出沿用 UBSan 标准前缀 `runtime error: ... at file:line:col`——ADR-0055 的 `fuzz_smoke.py` 判据因此零改动。
+- **两个 CMake 坑**：clang-cl + Ninja 下 CMake 直接调 lld-link，`-Wl,` 前缀被当未知参数忽略，必须用原生 `/NODEFAULTLIB:`；`link_libraries()` 是目录作用域，要在 `add_subdirectory()` 之前调用才能让所有目标解析到 handler。
+- **结构化变异卡在工具链，不是卡在代码**。harness 的 `LLVMFuzzerCustomMutator` 按行/空白切 token，做替换/删除/插入/交换，`seed` 驱动，自带字节级兜底（不调用 `LLVMFuzzerMutate`，避免拉入 sanitizer 符号化对象）。但它从未跑过一轮：判定性实验把 harness 恢复成 `HEAD` 原版重建，链接**同样失败**，证明 `-DTATUM_FUZZ=ON` 树在本机已因工具链升级失效（ADR-0105 §7.6 的「只有警告」已变硬失败）。四条尝试（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main` 自写 main、`-fno-sanitize=undefined`、给 fuzz 树链 handler）全试全退，记录进 ADR §8.2，修复与覆盖率/确定性验证移入 TC-149。
+- **收口方式**：UBSan 部分交付，变异器源码保留但明确标「编译通过、未验证」；TC-148 保持 `Confirmed`。对外口径同步收紧：`08-security-privacy` 与 `testing.md` 不再把「fuzz 零发现」写成当前工具链可复现的结论。
 
 ## 2026-11-28T15:03:24+08:00 恢复 clang-cl fuzz 树并复现 2 万轮基线（TC-149 / ADR-0107）
 
 **卡片**：TC-149（L1，Confirmed → Completed）。**ADR**：0107 0.4（§8.2 实施结论）。
 
-- **判定性实验延续**：上一轮已证明链接失败与 TC-148 无关（恢复 HEAD 原版
-  harness 同样失败）。本轮把「补符号即可恢复」的假设继续证伪：补齐
-  `dbghelp.lib` / `ntdll.lib` 与三个私有符号桩后链接成功、`-runs=0` 正常，
-  但 `-runs>=3` 必现 `ERROR: Failed to munmap`。
-- **同名符号探针**：覆盖 `ReportMunmapFailureAndDie` 打印出失败地址是
-  32 KB 的 `MEM_COMMIT` / `MEM_PRIVATE` 区域，`VirtualQuery` 正常、
-  `VirtualFree` 却返回 `ERROR_INVALID_HANDLE`——是混链 libFuzzer 与 ubsan
-  运行时的释放路径误报，不是 tatum 代码的内存错误。对照实验发现只覆盖
-  `UnmapOrDie` 无效（`/FORCE:MULTIPLE` 下链接器仍选库版本），必须同时
-  覆盖两个符号才稳定生效。
-- **落法**：新增 `tests/fuzz/win_sanitizer_shims.c`，用 GNU 汇编别名从 C
-  源文件导出上游 C++ 修饰名，保持项目「构建只依赖 C11 + CMake」；只在
-  `TATUM_FUZZ=ON` 的 Windows 分支启用，默认树与 CI 零改动。保留 ubsan
-  库以保住 sancov 边界，`duplicate symbol` 警告是预期。
-- **验证**：`fuzz_short` 2 万轮 40.11 s 全绿；同 `-seed=42` 两次
-  `cov 699` / `ft 1266` 完全一致；增长语料下 `cov 3674` / `ft 14191`
-  （只记录不设阈值）；默认 Debug/Release 各 283/283。未验证 Linux /
-  macOS 的 fuzz 树。
+- **判定性实验延续**：上一轮已证明链接失败与 TC-148 无关（恢复 HEAD 原版 harness 同样失败）。本轮把「补符号即可恢复」的假设继续证伪：补齐 `dbghelp.lib` / `ntdll.lib` 与三个私有符号桩后链接成功、`-runs=0` 正常，但 `-runs>=3` 必现 `ERROR: Failed to munmap`。
+- **同名符号探针**：覆盖 `ReportMunmapFailureAndDie` 打印出失败地址是 32 KB 的 `MEM_COMMIT` / `MEM_PRIVATE` 区域，`VirtualQuery` 正常、`VirtualFree` 却返回 `ERROR_INVALID_HANDLE`——是混链 libFuzzer 与 ubsan 运行时的释放路径误报，不是 tatum 代码的内存错误。对照实验发现只覆盖 `UnmapOrDie` 无效（`/FORCE:MULTIPLE` 下链接器仍选库版本），必须同时覆盖两个符号才稳定生效。
+- **落法**：新增 `tests/fuzz/win_sanitizer_shims.c`，用 GNU 汇编别名从 C 源文件导出上游 C++ 修饰名，保持项目「构建只依赖 C11 + CMake」；只在 `TATUM_FUZZ=ON` 的 Windows 分支启用，默认树与 CI 零改动。保留 ubsan 库以保住 sancov 边界，`duplicate symbol` 警告是预期。
+- **验证**：`fuzz_short` 2 万轮 40.11 s 全绿；同 `-seed=42` 两次 `cov 699` / `ft 1266` 完全一致；增长语料下 `cov 3674` / `ft 14191`（只记录不设阈值）；默认 Debug/Release 各 283/283。未验证 Linux / macOS 的 fuzz 树。
 
 ## 2026-11-28T15:07:04+08:00 TC-148 收口为 Completed（TC-149 补齐最后一块）
 
-**卡片**：TC-148（L2，Confirmed → **Completed**）。TC-149 已把结构化变异器
-从「编译通过、未验证」推进到实测通过，卡内原「部分完成」注释与验收清单
-同步改为收口口径。
+**卡片**：TC-148（L2，Confirmed → **Completed**）。TC-149 已把结构化变异器从「编译通过、未验证」推进到实测通过，卡内原「部分完成」注释与验收清单同步改为收口口径。
 
-- 验收清单最后四项全部勾选：同 seed 两次 `cov 699` / `ft 1266` 一致、
-  增长语料下 `cov 3674` / `ft 14191`、默认 Debug/Release 各 283/283、
-  七道门禁全绿、交接记录与偏离项填写完毕。
-- 同步删掉各处的「当前不可链接 / 未验证 / 修复归 TC-149」旧口径：
-  `08-security-privacy` §2 T-01 与结论段、`testing.md`、
-  `development-status.md` 条目 112 与内存安全验证表、`adr/README.md`
-  的 ADR-0107 索引行。历史条目（上一轮日志 12:24:20）按 append-only
-  保留，不改写。
+- 验收清单最后四项全部勾选：同 seed 两次 `cov 699` / `ft 1266` 一致、增长语料下 `cov 3674` / `ft 14191`、默认 Debug/Release 各 283/283、七道门禁全绿、交接记录与偏离项填写完毕。
+- 同步删掉各处的「当前不可链接 / 未验证 / 修复归 TC-149」旧口径：`08-security-privacy` §2 T-01 与结论段、`testing.md`、`development-status.md` 条目 112 与内存安全验证表、`adr/README.md` 的 ADR-0107 索引行。历史条目（上一轮日志 12:24:20）按 append-only 保留，不改写。
 
 ## 2026-11-28T15:18:32+08:00 勘误：development-log 不分卷（撤销原阈值遗留项）
 
-原 `development-status.md` 遗留项写「837 行/56 KB；超过约 1,000 行/100 KB
-时可考虑按年份/阶段拆分，达到阈值再做」。2026-11-28 实测 9550 行 /
-643 KB，分卷方案在动手前被否掉，理由如下：
+原 `development-status.md` 遗留项写「837 行/56 KB；超过约 1,000 行/100 KB 时可考虑按年份/阶段拆分，达到阈值再做」。2026-11-28 实测 9550 行 / 643 KB，分卷方案在动手前被否掉，理由如下：
 
-- 本文件开头已明确「禁止整读：会话启动不读；回溯时用 `grep -n` 定位后
-  按行号读取相关段落」。体积大是按设计接受的，不构成使用障碍。
-- 分卷要核对 **63 处**跨 20+ 文档的引用（多数指向具体 TC 条目），
-  一旦把条目搬走，追溯链就断；且本文件 append-only，搬迁历史条目本身
-  就与契约冲突。
-- 改文档框架属红区，需 ADR 与 funnyddq 批准；为「文件看起来太大」
-  付这个成本不成比例。
+- 本文件开头已明确「禁止整读：会话启动不读；回溯时用 `grep -n` 定位后按行号读取相关段落」。体积大是按设计接受的，不构成使用障碍。
+- 分卷要核对 **63 处**跨 20+ 文档的引用（多数指向具体 TC 条目），一旦把条目搬走，追溯链就断；且本文件 append-only，搬迁历史条目本身就与契约冲突。
+- 改文档框架属红区，需 ADR 与 funnyddq 批准；为「文件看起来太大」付这个成本不成比例。
 
-**结论**：保持单卷 append-only，原遗留项改为「决定不分卷」，不再挂着
-一条不会执行的债。若将来真的需要检索加速，优先加外部导航索引，
-不搬动本文件条目。
+**结论**：保持单卷 append-only，原遗留项改为「决定不分卷」，不再挂着一条不会执行的债。若将来真的需要检索加速，优先加外部导航索引，不搬动本文件条目。
 
 ## 2026-11-28T15:33:29+08:00 勘误：撤销「无 ASan/UBSan 构建与 fuzz」遗留项
 
-`development-status.md` 遗留表里这条仍写「已列为安全缺口，当前只有常规
-边界检查，待立项」，是 2026-11-21 之前的口径。实际四条都已落地并进
-本编年：ASan 构建 + `fuzz_smoke`（TC-072 / ADR-0055）、UBSan 陷阱
-（TC-099 / ADR-0067）、UBSan 行定位（TC-148 / ADR-0107）、libFuzzer
-覆盖率 harness（TC-145 / ADR-0105，TC-149 恢复运行）。
+`development-status.md` 遗留表里这条仍写「已列为安全缺口，当前只有常规边界检查，待立项」，是 2026-11-21 之前的口径。实际四条都已落地并进本编年：ASan 构建 + `fuzz_smoke`（TC-072 / ADR-0055）、UBSan 陷阱（TC-099 / ADR-0067）、UBSan 行定位（TC-148 / ADR-0107）、libFuzzer 覆盖率 harness（TC-145 / ADR-0105，TC-149 恢复运行）。
 
-台账改为「已撤销」，不再重复维护数字——实际能力与残余边界
-（Windows ASan 无 LSan、fuzz 与 ASan 不能同开）以同文件
-「内存安全验证」行和 `08-security-privacy.md` §2 为准。
+台账改为「已撤销」，不再重复维护数字——实际能力与残余边界（Windows ASan 无 LSan、fuzz 与 ASan 不能同开）以同文件「内存安全验证」行和 `08-security-privacy.md` §2 为准。
 
 ## 2026-11-28T16:16:15+08:00 TC-150：折行重绘残影修复（BUG-027）
 
-用户「按开发计划进行下一步」后按契约建 TC-150（L1，无新 ADR），
-确认卡后先写红阶段用例再改实现。`le_render()` 此前只在新内容覆盖到的
-行写 `ESC[K`，旧画面行数多于新内容时留下残影；现改为在回到旧画面首行
-后按上次 `st->rows` 逐行清除，再回到首行绘制。单行画面不发额外序列，
-既有字节流不变。列宽重取从 `le_read_line()` 进入时一次改为每轮重绘前
-一次，窗口变窄后按新宽度排版；重取放在平台层而不是 `le_render()`，
-避免单测被宿主终端宽度污染。
+用户「按开发计划进行下一步」后按契约建 TC-150（L1，无新 ADR），确认卡后先写红阶段用例再改实现。`le_render()` 此前只在新内容覆盖到的行写 `ESC[K`，旧画面行数多于新内容时留下残影；现改为在回到旧画面首行后按上次 `st->rows` 逐行清除，再回到首行绘制。单行画面不发额外序列，既有字节流不变。列宽重取从 `le_read_line()` 进入时一次改为每轮重绘前一次，窗口变窄后按新宽度排版；重取放在平台层而不是 `le_render()`，避免单测被宿主终端宽度污染。
 
-红阶段新用例 1 项失败（`1 of 115 checks failed`），绿阶段
-`test_lineedit` 115 项全绿；Debug/Release 完整 CTest 各 283/283，
-管道路径零变化。机器侧证据固定了「旧 2 行 → 新 1 行」的完整字节序列
-与「单行 → 单行」不变；真终端同一序列仍待用户回填，BUG-028 按平台
-限制维持不修。
+红阶段新用例 1 项失败（`1 of 115 checks failed`），绿阶段 `test_lineedit` 115 项全绿；Debug/Release 完整 CTest 各 283/283，管道路径零变化。机器侧证据固定了「旧 2 行 → 新 1 行」的完整字节序列与「单行 → 单行」不变；真终端同一序列仍待用户回填，BUG-028 按平台限制维持不修。
 
 ## 2026-11-28T16:33:03+08:00 澄清 TC-143 清单第 9 项（纯文档）
 
-用户确认回执时确实以 `--color=never` 启动，且 `↑`/`↓` 仍能翻出历史。
-代码路径不变：`theme_stream_enabled()` 在 NEVER 下返回 false →
-`d.raw=false` → `fgets`，应用内不可能有历史。差异来自平台：**Windows
-cooked 输入由 conhost（Windows Terminal 下为 OpenConsole）提供行编辑与
-DOSKEY 历史**，方向键由控制台在 `fgets` 之前处理；POSIX cooked 终端
-通常把方向键原文交给应用，才看得到 `^[[A`/`^[[D`。
+用户确认回执时确实以 `--color=never` 启动，且 `↑`/`↓` 仍能翻出历史。代码路径不变：`theme_stream_enabled()` 在 NEVER 下返回 false → `d.raw=false` → `fgets`，应用内不可能有历史。差异来自平台：**Windows cooked 输入由 conhost（Windows Terminal 下为 OpenConsole）提供行编辑与 DOSKEY 历史**，方向键由控制台在 `fgets` 之前处理；POSIX cooked 终端通常把方向键原文交给应用，才看得到 `^[[A`/`^[[D`。
 
-结论是清单第 9 项原期望按 POSIX 口径写错，不是代码缺陷。已改
-`docs/reference/tatum-dbg.md` §9、TC-143 卡的两处回执表与状态快照；
-不改任何源文件、测试与行为。
+结论是清单第 9 项原期望按 POSIX 口径写错，不是代码缺陷。已改 `docs/reference/tatum-dbg.md` §9、TC-143 卡的两处回执表与状态快照；不改任何源文件、测试与行为。
 
 ## 2026-11-28T16:56:42+08:00 BUG-027 真终端回执通过（TC-150）
 
-用户按同一序列复测修复后的 `tatum-dbg`：`a` → 拉窄窗口 → 输入超长行
-`mov ax, 111111111111111111111`（不回车）→ `Ctrl-U` → 输入短行，
-回执「通过，无残影」。终端沿用当天的 Windows pwsh 环境，具体版本号
-未提供；这是屏幕可见性质的证据级验收，管道单测只提供字节流证据，
-两条互补。TC-150 与 TC-143 第 4 项的人工验收勾为通过，BUG-027
-验证字段与状态快照同步；不改代码。
+用户按同一序列复测修复后的 `tatum-dbg`：`a` → 拉窄窗口 → 输入超长行 `mov ax, 111111111111111111111`（不回车）→ `Ctrl-U` → 输入短行，回执「通过，无残影」。终端沿用当天的 Windows pwsh 环境，具体版本号未提供；这是屏幕可见性质的证据级验收，管道单测只提供字节流证据，两条互补。TC-150 与 TC-143 第 4 项的人工验收勾为通过，BUG-027 验证字段与状态快照同步；不改代码。
 
 ## 2026-11-28T17:13:32+08:00 老 conhost 清单 14 回执（TC-143）
 
-用户在老 conhost 跑 `tatum.exe --color always bad.asm`，输出
-`bad.asm:1:1: error[AS024]: empty operand`，没有 `CL024`，且 `error`
-呈红色、`AS024` 呈灰色。结论是该 conhost 的 VT 启用成功，
-`theme_stream_enabled()` 返回 true 属正确分支；清单 14 原判据只写了
-「VT 启用失败 → warning 后纯文本」，已改为按 VT 能力分列：
+用户在老 conhost 跑 `tatum.exe --color always bad.asm`，输出 `bad.asm:1:1: error[AS024]: empty operand`，没有 `CL024`，且 `error` 呈红色、`AS024` 呈灰色。结论是该 conhost 的 VT 启用成功，`theme_stream_enabled()` 返回 true 属正确分支；清单 14 原判据只写了「VT 启用失败 → warning 后纯文本」，已改为按 VT 能力分列：
 
 - VT 可用：按角色着色、无 warning、退出码不变；
 - VT 启用失败：一条 `warning[CL024]`（dbg 为 `warning[DB010]`）后纯文本。
 
-本次只覆盖第一分支；VT 失败分支与 Linux xterm 仍需环境。终端具体
-版本未提供。不改代码。
+本次只覆盖第一分支；VT 失败分支与 Linux xterm 仍需环境。终端具体版本未提供。不改代码。
 
 ## 2026-11-28T17:30:22+08:00 VT 启用失败分支确定性覆盖（TC-143）
 
-`theme_stream_enabled()` 的 VT 失败分支原先依赖「不支持 VT 的老控制台」，
-现代 conhost 很难复现。找到确定性方法：用 `CreateFileA("CONOUT$",
+`theme_stream_enabled()` 的 VT 失败分支原先依赖「不支持 VT 的老控制台」，现代 conhost 很难复现。找到确定性方法：用 `CreateFileA("CONOUT$",
 GENERIC_READ, ...)` 打开只读控制台输出句柄替换 stdout——
-`GetConsoleMode()` 成功，`SetConsoleMode(h, mode|0x4)` 返回
-`ERROR_ACCESS_DENIED`（5），正好满足 `vt_status()` 返回 -1 的条件。
+`GetConsoleMode()` 成功，`SetConsoleMode(h, mode|0x4)` 返回 `ERROR_ACCESS_DENIED`（5），正好满足 `vt_status()` 返回 -1 的条件。
 
 - `tatum --color=always temp\bad.asm`：`warning[CL024]: terminal does
   not support ANSI colours; output stays plain` + 纯文本
   `error[AS024]: empty operand`，rc=1。
 - `tatum-dbg --color=always`：`warning[DB010]` 同一文案，rc=0。
 
-探针源码（`temp/vt_probe.c`、`temp/vt_fail_probe.c`、
-`temp/vt_fail_launcher.c`、`temp/vt_fail_dbg_launcher.c`）只在 `temp/`
-留档，未入库；不改产品代码。清单 14 两分支已覆盖，Linux xterm 仍待环境。
+探针源码（`temp/vt_probe.c`、`temp/vt_fail_probe.c`、`temp/vt_fail_launcher.c`、`temp/vt_fail_dbg_launcher.c`）只在 `temp/` 留档，未入库；不改产品代码。清单 14 两分支已覆盖，Linux xterm 仍待环境。
 
 ## 2026-11-28T18:06:14+08:00 TC-143 行编辑组回执（2/5/7/8）
 
 用户在 Windows pwsh 真终端逐项操作后回执四项全部通过：
 
-- 2：←/→/Home/End、行中退格、Del、Ctrl-U/K/W/L 的光标与文本一致，
-  Ctrl-L 清屏后当前行保留；
+- 2：←/→/Home/End、行中退格、Del、Ctrl-U/K/W/L 的光标与文本一致，Ctrl-L 清屏后当前行保留；
 - 5：提交 3 条语句后 ↑/↓ 正常翻历史，命令态与 A 模式历史独立；
 - 7：Ctrl-C 只丢当前行、进程不退出，空行 Ctrl-Z 正常结束；
 - 8：q 退出后 shell 敲字正常回显，终端状态已恢复。
 
-终端版本未提供。TC-143 卡的主表与 2026-11-28 回执表均已回填；
-状态快照新增完成条目 119。清单 11–13 与 Linux xterm 仍待回执。
+终端版本未提供。TC-143 卡的主表与 2026-11-28 回执表均已回填；状态快照新增完成条目 119。清单 11–13 与 Linux xterm 仍待回执。
 
 ## 2026-11-28T18:20:44+08:00 TC-143 批处理组回执（11–13）
 
 用户在 Windows pwsh 回执三项全部通过：
 
-- 11：`tatum --disasm --disasm-bits 64 --base 0x1000 temp\sample.bin`
-  （`b8 01 00 00 00 c3`）的地址、字节、助记符、寄存器、立即数
-  按角色着色。清单原写 `| more`，auto 模式下管道会关色，实际按
-  「直连或加 `--color=always`」验证，已把操作列改正。
+- 11：`tatum --disasm --disasm-bits 64 --base 0x1000 temp\sample.bin`（`b8 01 00 00 00 c3`）的地址、字节、助记符、寄存器、立即数按角色着色。清单原写 `| more`，auto 模式下管道会关色，实际按「直连或加 `--color=always`」验证，已把操作列改正。
 - 12：`--color=never ... | cat -v` 无任何 `^[`。
 - 13：`error[AS024]` 的 `error` 与码着色，消息正文不出格。
 
-TC-143 卡主表与回执表已回填；状态快照新增完成条目 120。清单 3
-（中文宽字符 Del）与 Linux xterm 15 仍待回执。终端版本未提供。
+TC-143 卡主表与回执表已回填；状态快照新增完成条目 120。清单 3（中文宽字符 Del）与 Linux xterm 15 仍待回执。终端版本未提供。
 
 ## 2026-11-28T18:31:57+08:00 TC-143 清单 3 中文宽字符 Del 回执
 
-用户在 Windows pwsh 的 `A` 模式输入 `// 中文注释测试 abc`，把光标移到
-汉字之间按 `Del`，回执「通过：删整字、光标不漂」。TC-143 卡主表与
-回执表已回填，状态快照新增完成条目 121。
+用户在 Windows pwsh 的 `A` 模式输入 `// 中文注释测试 abc`，把光标移到汉字之间按 `Del`，回执「通过：删整字、光标不漂」。TC-143 卡主表与回执表已回填，状态快照新增完成条目 121。
 
-至此 TC-143 清单 1–14 全部有真终端回执（含第 14 项两分支），
-只剩 Linux xterm 15 需要 Linux/WSL 环境。终端版本未提供；不改代码。
+至此 TC-143 清单 1–14 全部有真终端回执（含第 14 项两分支），只剩 Linux xterm 15 需要 Linux/WSL 环境。终端版本未提供；不改代码。
 
 ## 2026-11-28T19:33:43+08:00 TC-151 清理词法 DFA 四条 deferred minors
 
 按 2026-11-11 实施记录遗留清单逐条收口：
 
-- `tests/golden/cases/lang_dump_tokens.tasm` 末尾补 `// line comment`，
-  让 `golden_lang_dump_tokens` 真正覆盖它一直声称的行注释；期望转储
-  增加 `10:16 NEWLINE`、EOF 顺延到 `11:1`。红阶段
-  `ctest -C Debug -R '^golden_lang_dump_tokens$'` 1 项失败（实际多两行），
-  绿阶段该用例与复用同一输入的 `golden_lang_list_dump_tokens`
-  Debug/Release 均通过。
-- `docs/web/js/lexer-sim.js`：成功收尾不再手动追加 `EOF`（数据层
-  `DFA.simulate()` 已产出）；同一状态对的多条转移标签改为多个
-  `<tspan x=… dy="0|11">`，口径与静态 SVG 生成器一致。
-  `node --check` 与 `temp/node-label-check.js` 纯函数探针通过；
-  浏览器视觉确认（EOF 一次、标签分行）留人工项，不在无自动化环境声称通过。
-- `docs/syntax-v0.1.md` §2.5（AUTOGEN 区块外）「Moore 式」订正为
-  「Mealy 式」；动作挂在转移上的机制描述本来就正确，只改术语标签。
-  词法 DFA 数据、生成器与 C 源码零改动。
+- `tests/golden/cases/lang_dump_tokens.tasm` 末尾补 `// line comment`，让 `golden_lang_dump_tokens` 真正覆盖它一直声称的行注释；期望转储增加 `10:16 NEWLINE`、EOF 顺延到 `11:1`。红阶段 `ctest -C Debug -R '^golden_lang_dump_tokens$'` 1 项失败（实际多两行），绿阶段该用例与复用同一输入的 `golden_lang_list_dump_tokens` Debug/Release 均通过。
+- `docs/web/js/lexer-sim.js`：成功收尾不再手动追加 `EOF`（数据层 `DFA.simulate()` 已产出）；同一状态对的多条转移标签改为多个 `<tspan x=… dy="0|11">`，口径与静态 SVG 生成器一致。`node --check` 与 `temp/node-label-check.js` 纯函数探针通过；浏览器视觉确认（EOF 一次、标签分行）留人工项，不在无自动化环境声称通过。
+- `docs/syntax-v0.1.md` §2.5（AUTOGEN 区块外）「Moore 式」订正为「Mealy 式」；动作挂在转移上的机制描述本来就正确，只改术语标签。词法 DFA 数据、生成器与 C 源码零改动。
 
-全量验证：Release CTest 283/283；Debug 首轮有 3 条 golden 用例
-（`if_nested`/`comment_drop_block`/`comment_priority_keep`）报
-`IO004 cannot write output file`，三条单跑即过、Debug 全量重跑
-283/283，属环境瞬态写盘失败（与 `09-operations.md` §3 的 Windows
-句柄/临时文件现象同类），不改代码。两配置构建零 warning；
-`docs/test-cases.md` 重新生成逐字节一致。
+全量验证：Release CTest 283/283；Debug 首轮有 3 条 golden 用例（`if_nested`/`comment_drop_block`/`comment_priority_keep`）报 `IO004 cannot write output file`，三条单跑即过、Debug 全量重跑 283/283，属环境瞬态写盘失败（与 `09-operations.md` §3 的 Windows 句柄/临时文件现象同类），不改代码。两配置构建零 warning；`docs/test-cases.md` 重新生成逐字节一致。
 
 ## 2026-11-28T22:26:00+08:00 Windows raw 输入改走 VT 字节流（TC-152 / ADR-0108）
 
-BUG-028 的实质修复：Windows 侧不再只用 `ReadConsoleInputW` 读键事件，
-而是在输入句柄上再试 `ENABLE_VIRTUAL_TERMINAL_INPUT`，成功则改读
-`ReadFile(CONIN$)` 的 VT 字节流，与 POSIX 共用**一份**字节级解析器
-（`le_read_key_stream()`，含 `ESC_TABLE`、括号粘贴、UTF-8 解码、ASCII
-控制键与回填队列）。设置失败的终端退回原 native 路径，现象按平台限制
-保留——不是「设了标志就好」，标记只在 VT 字节流里存在。
+BUG-028 的实质修复：Windows 侧不再只用 `ReadConsoleInputW` 读键事件，而是在输入句柄上再试 `ENABLE_VIRTUAL_TERMINAL_INPUT`，成功则改读 `ReadFile(CONIN$)` 的 VT 字节流，与 POSIX 共用**一份**字节级解析器（`le_read_key_stream()`，含 `ESC_TABLE`、括号粘贴、UTF-8 解码、ASCII 控制键与回填队列）。设置失败的终端退回原 native 路径，现象按平台限制保留——不是「设了标志就好」，标记只在 VT 字节流里存在。
 
-- 红阶段：先写字节流注入用例（`ESC[200~…\r\n…ESC[201~\r` 断言粘贴内
-  `\r`/`\n` 落字符、退出后同一个 `\r` 恢复 `ENTER`；外加减/方向键与
-  中文控制流混排），实现对空桩时报 `45 of 160 checks failed`。
-- 绿阶段：`test_lineedit` **170 checks passed**（160 → 170，新增三档
-  UTF-8 用例）。
-- **过程中查出一条老缺陷并修掉（BUG-029）**：UTF-8 组装先按首字节左移、
-  循环里每个续字节又左移 6 位，整串多移一个位宽——`中` 0x4E2D 解成
-  0x4000E2D，POSIX 上非 ASCII 输入一直落成 4 字节非法 UTF-8。首字节
-  改为只取有效位；新用例用 é / 中 / 😀 三档断言码点。ADR-0108 §3.2 原
-  写「POSIX 行为逐字节不变」，实际按此偏离，记在 §9.2。
-- 另外两处实现取舍：Windows 的 `Ctrl-Z` 在共享解析器里按
-  `#if defined(_WIN32)` 保留为 `LE_KEY_EOF`（native 路径 ADR-0104 D8 的
-  习惯，POSIX 不变）；`ReadFile` 失败一律返回 −1 走 EOF 出口，不把读
-  失败当空行提交，`ERROR_OPERATION_ABORTED` 也不循环重试。
+- 红阶段：先写字节流注入用例（`ESC[200~…\r\n…ESC[201~\r` 断言粘贴内 `\r`/`\n` 落字符、退出后同一个 `\r` 恢复 `ENTER`；外加减/方向键与中文控制流混排），实现对空桩时报 `45 of 160 checks failed`。
+- 绿阶段：`test_lineedit` **170 checks passed**（160 → 170，新增三档 UTF-8 用例）。
+- **过程中查出一条老缺陷并修掉（BUG-029）**：UTF-8 组装先按首字节左移、循环里每个续字节又左移 6 位，整串多移一个位宽——`中` 0x4E2D 解成 0x4000E2D，POSIX 上非 ASCII 输入一直落成 4 字节非法 UTF-8。首字节改为只取有效位；新用例用 é / 中 / 😀 三档断言码点。ADR-0108 §3.2 原写「POSIX 行为逐字节不变」，实际按此偏离，记在 §9.2。
+- 另外两处实现取舍：Windows 的 `Ctrl-Z` 在共享解析器里按 `#if defined(_WIN32)` 保留为 `LE_KEY_EOF`（native 路径 ADR-0104 D8 的习惯，POSIX 不变）；`ReadFile` 失败一律返回 −1 走 EOF 出口，不把读失败当空行提交，`ERROR_OPERATION_ABORTED` 也不循环重试。
 
-验证：Debug/Release 全量 CTest 各 **283/283**，单测与 golden 全部通过；
-三道门禁全绿（`check_docs` 163 docs / 3330 ID 引用、`gen_test_docs
+验证：Debug/Release 全量 CTest 各 **283/283**，单测与 golden 全部通过；三道门禁全绿（`check_docs` 163 docs / 3330 ID 引用、`gen_test_docs
 --check` 284 注册用例、`doc_version --check`）。受控文档一轮 `+0.1`：
-REF-DBG 0.12→0.13、OPS 0.33→0.34、状态 2.40→2.41、ADR 0.1→0.2、
-ADR 索引 1.26→1.27。
+REF-DBG 0.12→0.13、OPS 0.33→0.34、状态 2.40→2.41、ADR 0.1→0.2、ADR 索引 1.26→1.27。
 
-两个环境坑：①`build/bin/Debug/tatum-dbg.exe` 被 16:56 那次真终端验证
-留下的会话占着，链接报 `LNK1168`（错误 32），结束进程后正常；②清库
-重建时 `tatum_core.lib` 报 `LNK1235`（损坏的 COFF 符号表），按
-`09-operations.md` §3 删 lib 与该目录 `*.obj` 后恢复。清库重编还暴露
-一条**陈旧的** `C4090`（`src/preproc.c` 2944，`macro_defined()` 的
-`const PP *` 传给 `macro_resolve(PP *)`），与本卡无关、未改（不在白名单）。
+两个环境坑：①`build/bin/Debug/tatum-dbg.exe` 被 16:56 那次真终端验证留下的会话占着，链接报 `LNK1168`（错误 32），结束进程后正常；②清库重建时 `tatum_core.lib` 报 `LNK1235`（损坏的 COFF 符号表），按 `09-operations.md` §3 删 lib 与该目录 `*.obj` 后恢复。清库重编还暴露一条**陈旧的** `C4090`（`src/preproc.c` 2944，`macro_defined()` 的 `const PP *` 传给 `macro_resolve(PP *)`），与本卡无关、未改（不在白名单）。
 
-真终端矩阵仍为空：Windows Terminal 与老 conhost 各需一次 3 行粘贴回执，
-外加 TC-143 清单 2/3/5/7/8 复跑。**回执到齐前不宣称 BUG-028 已修。**
+真终端矩阵仍为空：Windows Terminal 与老 conhost 各需一次 3 行粘贴回执，外加 TC-143 清单 2/3/5/7/8 复跑。**回执到齐前不宣称 BUG-028 已修。**
 ## 2026-11-28T23:02:20+08:00 多行粘贴按行排队（TC-153 / ADR-0109）
 
-BUG-028 的收尾：TC-152 让 Windows 也收到了括号标记，但「收到标记之后
-换行怎么处理」这一环仍停在 ADR-0104 的「当普通字符插入」，实现落在
-`insert_cp()`——粘贴内的 `\r`/`\n` 一律改写成空格。用户实测三行粘贴
-进 `A` 模式得到 `mov ax, 1 mov bx, 2 add ax, bx` 一行，既不是原文也不是
-合法语句（tatum 同行多语句要 `;`）。三条既有约束交叉：粘贴不能触发
-提交（安全）、缓冲区不能有 `\n`（单行渲染）、内容要保真。前两条都成立，
-被牺牲的第三条不必牺牲——分行可以只存在于队列里。
+BUG-028 的收尾：TC-152 让 Windows 也收到了括号标记，但「收到标记之后换行怎么处理」这一环仍停在 ADR-0104 的「当普通字符插入」，实现落在 `insert_cp()`——粘贴内的 `\r`/`\n` 一律改写成空格。用户实测三行粘贴进 `A` 模式得到 `mov ax, 1 mov bx, 2 add ax, bx` 一行，既不是原文也不是合法语句（tatum 同行多语句要 `;`）。三条既有约束交叉：粘贴不能触发提交（安全）、缓冲区不能有 `\n`（单行渲染）、内容要保真。前两条都成立，被牺牲的第三条不必牺牲——分行可以只存在于队列里。
 
-- 键模型新增 `LE_KEY_PASTE_LINE`（粘贴内行边界，`\r\n`/`\n\r` 合并、
-  `\r\r` 计两个）与 `LE_KEY_PASTE_END`（`ESC[201~`，此前只翻 `g_paste`
-  不产键）。解析器只做「哪几个字节是边界」，切行与排队全在编辑器核心。
-- `LeState` 增待提交队列（每行一份 `malloc` 副本，上限 256 行）：
-  `PASTE_LINE` 把当前行入队并清缓冲，`PASTE_END` 把最后一段入队再把队首
-  放回缓冲；`le_read_line` 入口 `le_pending_prefill()` 逐条就位；
-  `Ctrl-C`/`Ctrl-D`（空行）/EOF 清队列；`le_clear()` 不动队列。
-- **两处偏离方案**（ADR-0109 §9.2）：①空行不入队——`A` 模式一次空提交
-  就是「退出汇编」，粘贴带的空行会让人中途掉出模式；②队满时置
-  `pend_overflow`，本次粘贴后续换行都落空格且 `PASTE_END` 不做回填，
-  保证顺序不乱、内容不丢。
+- 键模型新增 `LE_KEY_PASTE_LINE`（粘贴内行边界，`\r\n`/`\n\r` 合并、`\r\r` 计两个）与 `LE_KEY_PASTE_END`（`ESC[201~`，此前只翻 `g_paste` 不产键）。解析器只做「哪几个字节是边界」，切行与排队全在编辑器核心。
+- `LeState` 增待提交队列（每行一份 `malloc` 副本，上限 256 行）：`PASTE_LINE` 把当前行入队并清缓冲，`PASTE_END` 把最后一段入队再把队首放回缓冲；`le_read_line` 入口 `le_pending_prefill()` 逐条就位；`Ctrl-C`/`Ctrl-D`（空行）/EOF 清队列；`le_clear()` 不动队列。
+- **两处偏离方案**（ADR-0109 §9.2）：①空行不入队——`A` 模式一次空提交就是「退出汇编」，粘贴带的空行会让人中途掉出模式；②队满时置 `pend_overflow`，本次粘贴后续换行都落空格且 `PASTE_END` 不做回填，保证顺序不乱、内容不丢。
 
-验证：红阶段空实现 `34 of 220 checks failed`；绿阶段 `test_lineedit`
-**220 checks passed**（170 → 220，新增粘贴切行、队列预填、空行丢弃、
-队满回退、取消/EOF 清空五组）。Debug/Release 全量 CTest 各 **283/283**
-（最终代码两配置各跑一遍）；三道门禁全绿（`check_docs` 164 docs /
-3352 ID 引用、`gen_test_docs --check` 284 用例、`doc_version --check`）。
-受控文档一轮 `+0.1`：REF-DBG 0.13→0.14、ADR-0104 0.4→0.5、ADR 索引
-1.27→1.28、状态 2.41→2.42、编年 0.227→0.228；新增 ADR-0109（0.1）。
+验证：红阶段空实现 `34 of 220 checks failed`；绿阶段 `test_lineedit` **220 checks passed**（170 → 220，新增粘贴切行、队列预填、空行丢弃、队满回退、取消/EOF 清空五组）。Debug/Release 全量 CTest 各 **283/283**（最终代码两配置各跑一遍）；三道门禁全绿（`check_docs` 164 docs / 3352 ID 引用、`gen_test_docs --check` 284 用例、`doc_version --check`）。受控文档一轮 `+0.1`：REF-DBG 0.13→0.14、ADR-0104 0.4→0.5、ADR 索引 1.27→1.28、状态 2.41→2.42、编年 0.227→0.228；新增 ADR-0109（0.1）。
 
-两个环境坑（都不影响结论）：①Debug 的 `tatum-dbg.exe` 被 22:42 那次真
-终端验证会话占着，`LNK1168`（错误 32），用户关掉后正常；②清库重编又撞
-`LNK1235`（`tatum_core.lib` 损坏符号表），按 `09-operations.md` §3 删
-lib 与该目录 `*.obj` 后恢复。
+两个环境坑（都不影响结论）：①Debug 的 `tatum-dbg.exe` 被 22:42 那次真终端验证会话占着，`LNK1168`（错误 32），用户关掉后正常；②清库重编又撞 `LNK1235`（`tatum_core.lib` 损坏符号表），按 `09-operations.md` §3 删 lib 与该目录 `*.obj` 后恢复。
 
-真终端回执仍为空：需要在 Windows Terminal 与 xterm 各粘三行，确认「三次
-Enter、三行原样进 `A` 模式」；回执到齐前 TC-153 保持 `Confirmed`。
+真终端回执仍为空：需要在 Windows Terminal 与 xterm 各粘三行，确认「三次 Enter、三行原样进 `A` 模式」；回执到齐前 TC-153 保持 `Confirmed`。
 
 ## 2026-11-28T23:19:59+08:00 真终端回执：粘贴行为主路径收口（TC-152 / TC-153）
 
-用户回执「工作正常」。同一操作（`A` 模式下粘 `mov ax, 1` / `mov bx, 2` /
-`add ax, bx`）在两版二进制上的观察分别成立：TC-152 后是「三行合并成一行」，
-TC-153 后是「第一行进缓冲、其余排队，三次 `Enter` 逐行原样汇编」——前一句
-同时证明 VT 路径生效（不再逐行提交），后一句证明排队链路接通。
+用户回执「工作正常」。同一操作（`A` 模式下粘 `mov ax, 1` / `mov bx, 2` / `add ax, bx`）在两版二进制上的观察分别成立：TC-152 后是「三行合并成一行」，TC-153 后是「第一行进缓冲、其余排队，三次 `Enter` 逐行原样汇编」——前一句同时证明 VT 路径生效（不再逐行提交），后一句证明排队链路接通。
 
-- **BUG-028 主路径关闭**：Windows + VT 字节流下粘贴不再逐行提交，用户回执
-  确认。老 conhost 走 native 回退路径（拿不到括号标记），逐行提交仍按平台
-  限制保留，本轮未回执。
-- **TC-153**：主路径行为已实测；`test_lineedit` 220 项与 Debug/Release 各
-  283/283 对应最终代码。两张卡均保持 `Confirmed`——TC-152 差老 conhost 与
-  TC-143 清单 2/3/5/7/8 复跑，TC-153 差 POSIX xterm 与「粘贴含空行」
-  「`Ctrl-C` 丢弃剩余行」两个边界。
-- 文档回填：`.ai/bug-log.md` BUG-028 验证段、TC-152 / TC-153 卡验收项、
-  ADR-0108 §8 与 §9.3、ADR-0109 §8 与 §9.3、状态快照第 124 条与跨终端
-  覆盖表。
+- **BUG-028 主路径关闭**：Windows + VT 字节流下粘贴不再逐行提交，用户回执确认。老 conhost 走 native 回退路径（拿不到括号标记），逐行提交仍按平台限制保留，本轮未回执。
+- **TC-153**：主路径行为已实测；`test_lineedit` 220 项与 Debug/Release 各 283/283 对应最终代码。两张卡均保持 `Confirmed`——TC-152 差老 conhost 与 TC-143 清单 2/3/5/7/8 复跑，TC-153 差 POSIX xterm 与「粘贴含空行」「`Ctrl-C` 丢弃剩余行」两个边界。
+- 文档回填：`.ai/bug-log.md` BUG-028 验证段、TC-152 / TC-153 卡验收项、ADR-0108 §8 与 §9.3、ADR-0109 §8 与 §9.3、状态快照第 124 条与跨终端覆盖表。
 
 终端版本用户未提供，沿用此前 Windows Terminal + pwsh 环境，已在台账注明。
 
 ## 2026-11-28T23:23:36+08:00 老 conhost 也走 VT 输入，3 行粘贴按行排队
 
-用户回执：老 conhost 粘 3 行同样按行排队。这条推翻了一项长期判断——
-ADR-0108 起草时假定 conhost 不接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`、只能
-退回 `ReadConsoleInputW` 逐行提交；实测它接受该标志，于是回退路径在本机
-没有可触发的终端，`le_term_init()` 的两个分支实际只跑到 VT 这一条。
+用户回执：老 conhost 粘 3 行同样按行排队。这条推翻了一项长期判断——ADR-0108 起草时假定 conhost 不接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`、只能退回 `ReadConsoleInputW` 逐行提交；实测它接受该标志，于是回退路径在本机没有可触发的终端，`le_term_init()` 的两个分支实际只跑到 VT 这一条。
 
-- 文档按事实改正（不是把旧结论硬留着）：BUG-028 里的「conhost 按平台
-  限制保留」删除，改为「3 行粘贴已回执、回退路径无实测终端」；ADR-0108
-  §5 负面后果 / §8 / §9.3，ADR-0109 §4 / §7，REF-DBG 两处粘贴说明，
-  TC-152 与 TC-153 卡的验收项，状态第 124 条与跨终端覆盖表同步。
-- 意义：BUG-028 的两条 Windows 路径（Windows Terminal、老 conhost）都已
-  实测不再逐行提交，回退路径从「主要风险」降级为「理论保留」。
-- 仍空：TC-143 清单 2/3/5/7/8 复跑、`--color=never` 降级、Linux xterm、
-  粘贴含空行与 `Ctrl-C` 丢弃剩余行两个边界。
+- 文档按事实改正（不是把旧结论硬留着）：BUG-028 里的「conhost 按平台限制保留」删除，改为「3 行粘贴已回执、回退路径无实测终端」；ADR-0108 §5 负面后果 / §8 / §9.3，ADR-0109 §4 / §7，REF-DBG 两处粘贴说明，TC-152 与 TC-153 卡的验收项，状态第 124 条与跨终端覆盖表同步。
+- 意义：BUG-028 的两条 Windows 路径（Windows Terminal、老 conhost）都已实测不再逐行提交，回退路径从「主要风险」降级为「理论保留」。
+- 仍空：TC-143 清单 2/3/5/7/8 复跑、`--color=never` 降级、Linux xterm、粘贴含空行与 `Ctrl-C` 丢弃剩余行两个边界。
 
 ## 2026-11-28T23:43:58+08:00 粘贴排队行显示行首位置提示（TC-154 / ADR-0110）
 
-用户提需求：粘多行时行首给一个灰色 `1/3`、`2/3`、`3/3`。这是 TC-153 遗留的
-「队列不可见」的正解——起草时把「行尾 `+2`」按「不做」写进方案，真终端实测
-后用户要行首版。
+用户提需求：粘多行时行首给一个灰色 `1/3`、`2/3`、`3/3`。这是 TC-153 遗留的「队列不可见」的正解——起草时把「行尾 `+2`」按「不做」写进方案，真终端实测后用户要行首版。
 
-- 接入点只有一个：`le_render` 的起点列。`layout()` 与 `seg_end()` 本来就共用
-  `prompt_cols`，把提示宽度并进去，折行 / 光标 / 擦除三处自动一致；形参改名
-  `prefix_cols`，算法一行未改。**本次最重要的取舍**：任何「渲染时插一段文本」
-  的实现若绕开起点列，都得在折行与光标定位里各补一次同样逻辑。
-- 计数只在入队成功处累加（队满不累加，分母只数真正入队的行）；`pend_shown`
-  由 `PASTE_END` 置 1、预填时递增、队空清零；`pend_flush()` 与队列同源清理，
-  取消 / EOF 不会留半截提示。`le_clear()` 刻意不动提示——队列还在，序号仍有效。
-- 新增主题角色 `hint`（默认 `90`，与 `address` 同灰，不依赖 faint 是否生效）。
-  加角色要同步 `ROLE_NAMES` / `ROLE_DEFAULT`（两者同序，解析与打印都靠它们）
-  与 `test_theme` 的 `ROLE_COUNT` 断言；ADR-0103 D4 的键表补一行指向 0110。
-- 窄终端：前缀占满列宽时干脆不显示。`seg_end()` 在起点列已满时返回不前进的
-  偏移，`le_render` 的 `for (;;)` 会空转——这个风险 prompt 本身已有，提示会放大。
+- 接入点只有一个：`le_render` 的起点列。`layout()` 与 `seg_end()` 本来就共用 `prompt_cols`，把提示宽度并进去，折行 / 光标 / 擦除三处自动一致；形参改名 `prefix_cols`，算法一行未改。**本次最重要的取舍**：任何「渲染时插一段文本」的实现若绕开起点列，都得在折行与光标定位里各补一次同样逻辑。
+- 计数只在入队成功处累加（队满不累加，分母只数真正入队的行）；`pend_shown` 由 `PASTE_END` 置 1、预填时递增、队空清零；`pend_flush()` 与队列同源清理，取消 / EOF 不会留半截提示。`le_clear()` 刻意不动提示——队列还在，序号仍有效。
+- 新增主题角色 `hint`（默认 `90`，与 `address` 同灰，不依赖 faint 是否生效）。加角色要同步 `ROLE_NAMES` / `ROLE_DEFAULT`（两者同序，解析与打印都靠它们）与 `test_theme` 的 `ROLE_COUNT` 断言；ADR-0103 D4 的键表补一行指向 0110。
+- 窄终端：前缀占满列宽时干脆不显示。`seg_end()` 在起点列已满时返回不前进的偏移，`le_render` 的 `for (;;)` 会空转——这个风险 prompt 本身已有，提示会放大。
 
-验证：红（计数就位、渲染留空桩）`7 of 242 checks failed`；绿 `test_lineedit`
-**242**（220 → 242）、`test_theme` **162**（`ROLE_COUNT` 17 → 18）；
-Debug/Release 全量 CTest 各 **283/283**（`temp/ctest154-dbg.log`、
-`temp/ctest154-rel.log`）；三道门禁绿（165 docs / 3373 ID 引用 / 110 ADR）。
-Release 日志里的两条警告（`preproc.c:2944` 的 C4090、`test_diag.c:221` 的
-C4456）都是既有的，本轮未碰这两处。
+验证：红（计数就位、渲染留空桩）`7 of 242 checks failed`；绿 `test_lineedit` **242**（220 → 242）、`test_theme` **162**（`ROLE_COUNT` 17 → 18）；Debug/Release 全量 CTest 各 **283/283**（`temp/ctest154-dbg.log`、`temp/ctest154-rel.log`）；三道门禁绿（165 docs / 3373 ID 引用 / 110 ADR）。Release 日志里的两条警告（`preproc.c:2944` 的 C4090、`test_diag.c:221` 的 C4456）都是既有的，本轮未碰这两处。
 
-真终端回执待补：Windows Terminal 与 conhost 各粘 3 行，确认灰色 `1/3` 出现在
-地址之后、提交后递增、最后一行提交后消失。
+真终端回执待补：Windows Terminal 与 conhost 各粘 3 行，确认灰色 `1/3` 出现在地址之后、提交后递增、最后一行提交后消失。
 
 ### 补充：提交时把提示擦掉（ADR-0110 §D7，同日）
 
-首版落地只做「显示」，用户实测后的第一句反馈是「回车以后，清掉前面的
-`1/3`」——`A` 模式每提交一行就多一行历史，行号跟着留在屏幕上，看着像内容
-的一部分。提示描述的是「正在编辑」，行一结束就不成立，所以：
+首版落地只做「显示」，用户实测后的第一句反馈是「回车以后，清掉前面的 `1/3`」——`A` 模式每提交一行就多一行历史，行号跟着留在屏幕上，看着像内容的一部分。提示描述的是「正在编辑」，行一结束就不成立，所以：
 
-- `le_read_line` 的 `SUBMIT` / `EOF` / `CANCEL` 三个出口在换行（或输出
-  `^C`）之前调 `render_without_hint()`：临时把 `pend_shown` 置 0、渲染一次、
-  再恢复。只在 `pend_shown > 0` 时做，普通行零额外输出。
-- **顺带修正一处状态耦合**：`pend_flush()` 原来把 `pend_shown` 一起清零，
-  于是 `Ctrl-C` / EOF 路径上就没法判断「这一行刚才带过提示」，擦不掉。改为
-  只清 `pend_total`（提示条件因此失效），`pend_shown` 留给出口判断，由下一次
-  `le_pending_prefill()` 队空分支或新的 `PASTE_END` 重置。
-- 代价：行结束时多一次整行重绘（一条 `\r` + 本行内容），慢终端上可能看到
-  轻微闪动；换来的是历史行干净。
+- `le_read_line` 的 `SUBMIT` / `EOF` / `CANCEL` 三个出口在换行（或输出 `^C`）之前调 `render_without_hint()`：临时把 `pend_shown` 置 0、渲染一次、再恢复。只在 `pend_shown > 0` 时做，普通行零额外输出。
+- **顺带修正一处状态耦合**：`pend_flush()` 原来把 `pend_shown` 一起清零，于是 `Ctrl-C` / EOF 路径上就没法判断「这一行刚才带过提示」，擦不掉。改为只清 `pend_total`（提示条件因此失效），`pend_shown` 留给出口判断，由下一次 `le_pending_prefill()` 队空分支或新的 `PASTE_END` 重置。
+- 代价：行结束时多一次整行重绘（一条 `\r` + 本行内容），慢终端上可能看到轻微闪动；换来的是历史行干净。
 
-单测仍 `test_lineedit` 242 / `test_theme` 162（`le_read_line` 不在单测覆盖内，
-这条靠真终端验）；Debug/Release 各 283/283；三道门禁绿。
+单测仍 `test_lineedit` 242 / `test_theme` 162（`le_read_line` 不在单测覆盖内，这条靠真终端验）；Debug/Release 各 283/283；三道门禁绿。
 
 ### 真终端回执（2026-11-29T00:20）
 
-D7 落地后用户在 **Windows Terminal 与老 conhost** 上各粘 3 行，回执「工作正常」：
-行首灰色 `1/3` 出现在地址之后，三次 `Enter` 逐行递增到 `3/3`，最后一行提交后
-提示消失，**已提交的历史行不残留序号**。TC-154 的真终端项至此收口，卡保持
-`Confirmed`；仍有意的空白是「粘贴含空行」「`Ctrl-C` 丢弃剩余行」两个边界与
-Linux xterm 15（后者待环境）。提示宽度计入起点列的副作用也在真终端上复核：
-折行与 `↑` 回填都不带序号，与单测期望一致。
+D7 落地后用户在 **Windows Terminal 与老 conhost** 上各粘 3 行，回执「工作正常」：行首灰色 `1/3` 出现在地址之后，三次 `Enter` 逐行递增到 `3/3`，最后一行提交后提示消失，**已提交的历史行不残留序号**。TC-154 的真终端项至此收口，卡保持 `Confirmed`；仍有意的空白是「粘贴含空行」「`Ctrl-C` 丢弃剩余行」两个边界与 Linux xterm 15（后者待环境）。提示宽度计入起点列的副作用也在真终端上复核：折行与 `↑` 回填都不带序号，与单测期望一致。
 
 ### P17 阶段归位（2026-11-29）
 
-TC-153 / TC-154 两张卡的 `related_task` 与「上游」都写着 `plan/roadmap.md`
-P17（交互式调试器体验），可路线图里从来没有这一节——两张卡一直指着空气，
-`check_docs` 也不会报（它不校验 `related_task` 的取值）。补法是给 §12 加首条
-P17，把这一串工作归到同一个范围里：**`tatum-dbg` 的输入与显示**（TC-150 折行
-残影、TC-152 VT 字节流输入、TC-153 粘贴按行排队、TC-154 行首 `n/total`），
-并写明不改命令集语义、不改产物字节、不改 `LeReadLine` 签名。未验的三个边界
-（粘贴含空行、`Ctrl-C` 丢弃剩余行、xterm 第 15 项）与两条硬验收（管道输入零
-`ESC`、重定向流逐字节不变）一并登记，避免以后又被当成「新需求」重开。
-§2 开头的「当前无在办阶段」同步改为「P17 在办」。路线图 0.96 → 0.97，
-产品代码零改动。
+TC-153 / TC-154 两张卡的 `related_task` 与「上游」都写着 `plan/roadmap.md` P17（交互式调试器体验），可路线图里从来没有这一节——两张卡一直指着空气，`check_docs` 也不会报（它不校验 `related_task` 的取值）。补法是给 §12 加首条 P17，把这一串工作归到同一个范围里：**`tatum-dbg` 的输入与显示**（TC-150 折行残影、TC-152 VT 字节流输入、TC-153 粘贴按行排队、TC-154 行首 `n/total`），并写明不改命令集语义、不改产物字节、不改 `LeReadLine` 签名。未验的三个边界（粘贴含空行、`Ctrl-C` 丢弃剩余行、xterm 第 15 项）与两条硬验收（管道输入零 `ESC`、重定向流逐字节不变）一并登记，避免以后又被当成「新需求」重开。§2 开头的「当前无在办阶段」同步改为「P17 在办」。路线图 0.96 → 0.97，产品代码零改动。
 
 ### 清理两条陈旧编译警告（2026-11-29，TC-155）
 
 Release 日志里那两条从 TC-148 起就被当成「既有」豁免掉的警告终于清掉：
 
-- `src/preproc.c` **C4090**：`macro_defined(const PP *pp, …)` 把 `pp` 传给
-  形参为 `PP *` 的 `macro_resolve()`。沿「谁读谁 const」改形参（前置声明与
-  定义两处），函数体只走 `ms_find(const MacroStore *)`，不需要任何内部改动；
-  调用点不动。
-- `tests/unit/test_diag.c:221` **C4456**：内层 `FILE *d` 遮蔽函数作用域的
-  `Diag d`，改名 `FILE *wd`，与相邻的 `FILE *w` 对称。外层 `Diag d` 有 40
-  余处引用，不动。
-- 验证：两配置构建日志 `warning` 计数 **0**（`temp/build155-dbg.log`、
-  `temp/build155-rel.log`）；Debug/Release 全量 CTest 各 **283/283**；
-  `unit_tests.py` **417**、`unit_tests_dbg.py` **46/46**，数字全不变。
+- `src/preproc.c` **C4090**：`macro_defined(const PP *pp, …)` 把 `pp` 传给形参为 `PP *` 的 `macro_resolve()`。沿「谁读谁 const」改形参（前置声明与定义两处），函数体只走 `ms_find(const MacroStore *)`，不需要任何内部改动；调用点不动。
+- `tests/unit/test_diag.c:221` **C4456**：内层 `FILE *d` 遮蔽函数作用域的 `Diag d`，改名 `FILE *wd`，与相邻的 `FILE *w` 对称。外层 `Diag d` 有 40 余处引用，不动。
+- 验证：两配置构建日志 `warning` 计数 **0**（`temp/build155-dbg.log`、`temp/build155-rel.log`）；Debug/Release 全量 CTest 各 **283/283**；`unit_tests.py` **417**、`unit_tests_dbg.py` **46/46**，数字全不变。
 
-这才是「无新增警告」验收的干净基线：以前每轮都要先说「那两条是既有的」。
-产品行为零变化，不涉产物字节、CLI 与诊断码。
+这才是「无新增警告」验收的干净基线：以前每轮都要先说「那两条是既有的」。产品行为零变化，不涉产物字节、CLI 与诊断码。
 
 ### 粘贴队列饱和：整行丢弃并显式告知（2026-11-29，TC-156 / ADR-0111）
 
-清警告之后接着读粘贴链路，发现 ADR-0109 §2.4 的「队满退回落空格、内容
-不丢」在实际代码里是另一回事：
+清警告之后接着读粘贴链路，发现 ADR-0109 §2.4 的「队满退回落空格、内容不丢」在实际代码里是另一回事：
 
-- `PASTE_END` 的 `if (!pend_overflow && pend_n > 0)` 在队满时**跳过队首
-  回填**，于是被空格合并出来的尾段留在缓冲区，**第一个被提交**；先入队的
-  256 行反倒在它之后才逐条浮出。顺序整个颠倒。
-- 尾段是第 257 行起到粘贴结束的全部内容用空格连成一行，作为汇编语句没有
-  意义——既不是原来的多行，也不是能汇编的一行。
-- `pend_total` 只数真正入队的行，提示停在 `256/256`，用户得不到任何
-  「被截断」的信号。
+- `PASTE_END` 的 `if (!pend_overflow && pend_n > 0)` 在队满时**跳过队首回填**，于是被空格合并出来的尾段留在缓冲区，**第一个被提交**；先入队的 256 行反倒在它之后才逐条浮出。顺序整个颠倒。
+- 尾段是第 257 行起到粘贴结束的全部内容用空格连成一行，作为汇编语句没有意义——既不是原来的多行，也不是能汇编的一行。
+- `pend_total` 只数真正入队的行，提示停在 `256/256`，用户得不到任何「被截断」的信号。
 
-单测那句「队满时不做队首回填，避免打乱顺序」把因果写反了，所以红灯从来
-没亮过。ADR-0111 定：队满即**整行丢弃**（`pend_overflow` → `pend_dropped`
-计数）、`PASTE_END` 一律回填队首、`tatum-dbg` 取一次计数发
-`warning[DB011]`，取消与 EOF 出口清零不报。
+单测那句「队满时不做队首回填，避免打乱顺序」把因果写反了，所以红灯从来没亮过。ADR-0111 定：队满即**整行丢弃**（`pend_overflow` → `pend_dropped` 计数）、`PASTE_END` 一律回填队首、`tatum-dbg` 取一次计数发 `warning[DB011]`，取消与 EOF 出口清零不报。
 
-- 红阶段（先改代码、留旧断言）：`2 of 242 checks failed`，`got ""` /
-  `got "x"` vs `want "y "`——两处失败正好对应 BUG-030 的两个后果。
-- 绿阶段：`test_lineedit` **256**（242 → 256），新增
-  `paste_queue_cap_drops_rest_keeps_order` 与
-  `paste_queue_dropped_cleared_by_cancel`。
-- 诊断码 **495 → 496**（`DB011`，warning）、调用点 **818 → 819**，
-  `gen_diag_codes.py --check` 覆盖率 819/819。
-- Debug/Release 全量 CTest 各 **283/283**；`unit_tests.py` 417、
-  `unit_tests_dbg.py` 46/46；两配置构建零 warning。
-- 文档：新增 ADR-0111 与 TC-156、BUG-030；`tatum-dbg.md` §9 与 §6 的
-  DB 码清单同步（顺手把「DB 码全是 error、不可抑制」这句改正——`DB010`
-  起就已经有 warning 了，而 `tatum-dbg` 没有 `-w` 入口，两条 warning
-  恒输出）；roadmap P17 补记本卡；STATUS 2.49 → 2.50、LOG 0.235 → 0.236、
-  roadmap 0.97 → 0.98。
+- 红阶段（先改代码、留旧断言）：`2 of 242 checks failed`，`got ""` / `got "x"` vs `want "y "`——两处失败正好对应 BUG-030 的两个后果。
+- 绿阶段：`test_lineedit` **256**（242 → 256），新增 `paste_queue_cap_drops_rest_keeps_order` 与 `paste_queue_dropped_cleared_by_cancel`。
+- 诊断码 **495 → 496**（`DB011`，warning）、调用点 **818 → 819**，`gen_diag_codes.py --check` 覆盖率 819/819。
+- Debug/Release 全量 CTest 各 **283/283**；`unit_tests.py` 417、`unit_tests_dbg.py` 46/46；两配置构建零 warning。
+- 文档：新增 ADR-0111 与 TC-156、BUG-030；`tatum-dbg.md` §9 与 §6 的 DB 码清单同步（顺手把「DB 码全是 error、不可抑制」这句改正——`DB010` 起就已经有 warning 了，而 `tatum-dbg` 没有 `-w` 入口，两条 warning 恒输出）；roadmap P17 补记本卡；STATUS 2.49 → 2.50、LOG 0.235 → 0.236、roadmap 0.97 → 0.98。
 
 饱和要粘 300 行才触发，仍只有单测覆盖；真终端回执不进本卡验收。
 ### 2026-11-29 P18 启动：16 位离线执行引擎与 `R`/`T`（TC-159 / ADR-0112）
 
-用户先经卡片选定「只读探针 + 方案」（TC-157/158，见 SESSION-05），再于
-2026-11-29T19:26:47+08:00 选定「启动执行引擎最小闭环」，构成 ADR-0112 的
-L3 批准：宪章 Non-goal 第 4 条由「不做 JIT / 运行时代码生成」改为「不做
-JIT / 宿主原生代码生成；离线有限子集解释执行按 ADR-0112 单独授权」；
-ADR-0052 D4 的执行部分标注被取代（首版命令集其余内容仍有效）；roadmap
-P17 边界改写并新增 P18。TC-158（方案卡）完成，TC-159（实施卡）Confirmed。
+用户先经卡片选定「只读探针 + 方案」（TC-157/158，见 SESSION-05），再于 2026-11-29T19:26:47+08:00 选定「启动执行引擎最小闭环」，构成 ADR-0112 的 L3 批准：宪章 Non-goal 第 4 条由「不做 JIT / 运行时代码生成」改为「不做 JIT / 宿主原生代码生成；离线有限子集解释执行按 ADR-0112 单独授权」；ADR-0052 D4 的执行部分标注被取代（首版命令集其余内容仍有效）；roadmap P17 边界改写并新增 P18。TC-158（方案卡）完成，TC-159（实施卡）Confirmed。
 
-设计先于代码：`docs/design-execution-engine.md` 一次定义 16/32/64 寄存器
-模型，本批只实现 16 位整数子集；64 KiB 扁平内存、`org` 加载、段寄存器
-不参与地址计算；白名单 14 类指令与 16 位 ModRM（无 SIB/REX/前缀）；
-每条标志断言取 SDM Vol.2 指令页的 Operation / Flags Affected，操作码
-用 NASM 3.02 对拍。未支持指令/截断/非 16 位/停机一律 `DB012` 且状态不变。
+设计先于代码：`docs/design-execution-engine.md` 一次定义 16/32/64 寄存器模型，本批只实现 16 位整数子集；64 KiB 扁平内存、`org` 加载、段寄存器不参与地址计算；白名单 14 类指令与 16 位 ModRM（无 SIB/REX/前缀）；每条标志断言取 SDM Vol.2 指令页的 Operation / Flags Affected，操作码用 NASM 3.02 对拍。未支持指令/截断/非 16 位/停机一律 `DB012` 且状态不变。
 
-实现取向：新增 `src/exec.{h,c}`，状态全在调用方持有的 `ExecCpu`，不设
-文件级全局，保持 `tatum_core` 可重入；`lang_exec.*` 仍是元语言执行，
-未混入。译码只读、执行只写，每个分支先用 `NEED` 确认全部指令字节可读
-才写状态——这是「失败路径零副作用」的实现纪律。`tatum-dbg` 的 `A`
-成功后载入镜像并重置 CPU，`R` 查看/设置寄存器，`T` 先执行再复用 `U`
-版式显示刚执行的指令与固定字段摘要。`tatum` 批处理路径不引用新模块。
+实现取向：新增 `src/exec.{h,c}`，状态全在调用方持有的 `ExecCpu`，不设文件级全局，保持 `tatum_core` 可重入；`lang_exec.*` 仍是元语言执行，未混入。译码只读、执行只写，每个分支先用 `NEED` 确认全部指令字节可读才写状态——这是「失败路径零副作用」的实现纪律。`tatum-dbg` 的 `A` 成功后载入镜像并重置 CPU，`R` 查看/设置寄存器，`T` 先执行再复用 `U` 版式显示刚执行的指令与固定字段摘要。`tatum` 批处理路径不引用新模块。
 
-红阶段：4 条新黑盒用例全报 `DB008`（unknown command），C 单测目标不存在；
-绿阶段：`test_exec` 103 checks、`unit_tests_dbg.py` 50/50（46→50）、
-CTest Debug/Release 各 284/284（283→284）、两配置构建零 warning、
-诊断码 496→497（`DB012`）、调用点 819→823，四道文档门禁全绿。
-期间修正三处测试自身错误（SP 的 GPR 索引误写 6、`INC` 后 AX 期望、
-循环多跑一步越界），产品代码未因此放宽判据。
+红阶段：4 条新黑盒用例全报 `DB008`（unknown command），C 单测目标不存在；绿阶段：`test_exec` 103 checks、`unit_tests_dbg.py` 50/50（46→50）、CTest Debug/Release 各 284/284（283→284）、两配置构建零 warning、诊断码 496→497（`DB012`）、调用点 819→823，四道文档门禁全绿。期间修正三处测试自身错误（SP 的 GPR 索引误写 6、`INC` 后 AX 期望、循环多跑一步越界），产品代码未因此放宽判据。
 ### 2026-11-29 P18 第二批：32/64 位整数与 `G`（TC-160）
 
-用户卡片选定「启动 TC-160：32/64 位 + G 连续执行」。设计文档 0.3→0.4 先
-登记 REX/66 前缀、16 个 GPR、SIB/disp32/RIP 相对、imm32 符号扩展、栈初值
-（32 位 `ESP=0xFFFFFFFC`、64 位 `RSP=0xFFFFFFFFFFFFFFF8`）与 `G` 断点语义，
-再开卡 Confirmed。实现保留 16 位入口 `exec_step16()` 原样，新增宽模式
-`exec_step_wide()` 由 `exec_step()` 按位宽分派，避免 16 位回归。
+用户卡片选定「启动 TC-160：32/64 位 + G 连续执行」。设计文档 0.3→0.4 先登记 REX/66 前缀、16 个 GPR、SIB/disp32/RIP 相对、imm32 符号扩展、栈初值（32 位 `ESP=0xFFFFFFFC`、64 位 `RSP=0xFFFFFFFFFFFFFFF8`）与 `G` 断点语义，再开卡 Confirmed。实现保留 16 位入口 `exec_step16()` 原样，新增宽模式 `exec_step_wide()` 由 `exec_step()` 按位宽分派，避免 16 位回归。
 
-调试中修两个真实缺陷：①ModRM mod=11 时读操作数误用 `reg` 字段而非 `rm`
-字段（DEC EAX 变 0xFFFFFFFF）；②非 SIB 寻址把索引寄存器初值 0 当成 RAX，
-导致 `[EAX+8]` 算成 `2*EAX+8`（写入 0x2008 而非 0x1008）。两者都由单测
-的逐字节/逐字段断言抓出，未放宽判据。另有 3 处测试自身期望错误
-（PF 对 0x35 应为 1、循环多跑一步、32 位白名单外用例改用 F1）。
+调试中修两个真实缺陷：①ModRM mod=11 时读操作数误用 `reg` 字段而非 `rm` 字段（DEC EAX 变 0xFFFFFFFF）；②非 SIB 寻址把索引寄存器初值 0 当成 RAX，导致 `[EAX+8]` 算成 `2*EAX+8`（写入 0x2008 而非 0x1008）。两者都由单测的逐字节/逐字段断言抓出，未放宽判据。另有 3 处测试自身期望错误（PF 对 0x35 应为 1、循环多跑一步、32 位白名单外用例改用 F1）。
 
-`G` 每步前查断点集合，命中则停在该指令执行前；HLT 打印停机前那条指令；
-超过 1,000,000 步报 `DB013`（498 码 / 827 调用点）。红阶段 44 项 32/64 位
-断言 + 4 条 `G` 用例全红；绿阶段 `test_exec` 153 checks、
-`unit_tests_dbg.py` 54/54、Debug/Release CTest 各 284/284，构建零 warning。
+`G` 每步前查断点集合，命中则停在该指令执行前；HLT 打印停机前那条指令；超过 1,000,000 步报 `DB013`（498 码 / 827 调用点）。红阶段 44 项 32/64 位断言 + 4 条 `G` 用例全红；绿阶段 `test_exec` 153 checks、`unit_tests_dbg.py` 54/54、Debug/Release CTest 各 284/284，构建零 warning。
 
 
 ### 2026-11-29 P18 第三批：调试命令集扩展（TC-161 / ADR-0113）
 
-用户经选项卡片选定「扩展调试命令集」，并在方案卡片上批准完整方案
-（2026-11-29T21:09:59+08:00）：`D` 改读执行内存、新增 `E`/`P`/`F`、
-`G` 无参并入持久断点。ADR-0113 转 Accepted，TC-161 转 Confirmed 后开工。
+用户经选项卡片选定「扩展调试命令集」，并在方案卡片上批准完整方案（2026-11-29T21:09:59+08:00）：`D` 改读执行内存、新增 `E`/`P`/`F`、`G` 无参并入持久断点。ADR-0113 转 Accepted，TC-161 转 Confirmed 后开工。
 
-真缺口来自两份内存的分裂：`T`/`G` 读写 `Dbg.mem`，`D` 却转储
-`Dbg.image.data`，执行 push/pop/存数后看不到结果。本批把 `D` 数据源
-统一到 `d->mem`，显式地址放宽到整个 64 KiB；`E` 先解析全部字节再写
-（失败零副作用），`P` 存会话级持久断点（重装配后保留），`F` 按 SDM
-顺序符号列出/置位 9 个标志位。`G` 合并显式 bp 与持久 bp 去重使用，
-不写回持久表；`W` 仍落汇编镜像，指令白名单与批处理零变化。诊断复用
-`DB004`/`DB005`，未新增码。
+真缺口来自两份内存的分裂：`T`/`G` 读写 `Dbg.mem`，`D` 却转储 `Dbg.image.data`，执行 push/pop/存数后看不到结果。本批把 `D` 数据源统一到 `d->mem`，显式地址放宽到整个 64 KiB；`E` 先解析全部字节再写（失败零副作用），`P` 存会话级持久断点（重装配后保留），`F` 按 SDM 顺序符号列出/置位 9 个标志位。`G` 合并显式 bp 与持久 bp 去重使用，不写回持久表；`W` 仍落汇编镜像，指令白名单与批处理零变化。诊断复用 `DB004`/`DB005`，未新增码。
 
-红阶段 8 个新黑盒用例全红（54/62）；绿阶段 `test_exec` 153→164
-checks、`unit_tests_dbg.py` 54→62、Debug/Release CTest 各 284/284。
-两处既有用例按 ADR-0113 授权更新（`D 500` 不再越界，改用 `0x10000`）。
-诊断码 498 不变 / 调用点 827→839；受控文档 171 份 / 3491 ID 引用 /
-ADR 113 条。构建零 warning。真终端 R/T/G 与三判据仍待回执，记入
-status 未完成事项。
+红阶段 8 个新黑盒用例全红（54/62）；绿阶段 `test_exec` 153→164 checks、`unit_tests_dbg.py` 54→62、Debug/Release CTest 各 284/284。两处既有用例按 ADR-0113 授权更新（`D 500` 不再越界，改用 `0x10000`）。诊断码 498 不变 / 调用点 827→839；受控文档 171 份 / 3491 ID 引用 / ADR 113 条。构建零 warning。真终端 R/T/G 与三判据仍待回执，记入 status 未完成事项。
 
 
 ### 2026-11-29 P18 第四批：条件断点与只写观察点（TC-162 / ADR-0114）
 
-用户经选项卡片选定「条件断点与观察点」，并在方案卡片上批准完整方案
-（2026-11-29T21:57:31+08:00）：条件断点用新命令 `C <addr> <expr>`
-（单比较），观察点用 `M` 且只检测写，`src/exec.{h,c}` 零改动，诊断
-复用 `DB004`。ADR-0114 转 Accepted、TC-162 转 Confirmed 后按 TDD 开工。
+用户经选项卡片选定「条件断点与观察点」，并在方案卡片上批准完整方案（2026-11-29T21:57:31+08:00）：条件断点用新命令 `C <addr> <expr>`（单比较），观察点用 `M` 且只检测写，`src/exec.{h,c}` 零改动，诊断复用 `DB004`。ADR-0114 转 Accepted、TC-162 转 Confirmed 后按 TDD 开工。
 
-真缺口来自 ADR-0113 §5 自己列出的复审触发项：`P` 只有「地址命中」
-语义，无法表达「ZF=1 时才停」；`D` 只能被动看内存，无法「当某地址被
-改写时停下」。本批把条件求值与观察点检测全部落在 `src/dbg.c`，复用
-`exec_reg_index/get`、`exec_flag_get`、`exec_mem_get`，执行引擎白名单与
-失败零副作用纪律原样保持。`C` 在地址命中、指令尚未执行时求值，为真才
-打印 `breakpoint at XXXX (<expr 原文>)`；`M` 在 `exec_step()` 前后做
-字节快照，变化即停并打印 `watchpoint at XXXX`。读观察点需要执行器暴露
-访问记录，属 ADR-0112 授权边界，另案评估；指令内写回原值检测不到是
-指令边界快照的固有限制，已写入手册。
+真缺口来自 ADR-0113 §5 自己列出的复审触发项：`P` 只有「地址命中」语义，无法表达「ZF=1 时才停」；`D` 只能被动看内存，无法「当某地址被改写时停下」。本批把条件求值与观察点检测全部落在 `src/dbg.c`，复用 `exec_reg_index/get`、`exec_flag_get`、`exec_mem_get`，执行引擎白名单与失败零副作用纪律原样保持。`C` 在地址命中、指令尚未执行时求值，为真才打印 `breakpoint at XXXX (<expr 原文>)`；`M` 在 `exec_step()` 前后做字节快照，变化即停并打印 `watchpoint at XXXX`。读观察点需要执行器暴露访问记录，属 ADR-0112 授权边界，另案评估；指令内写回原值检测不到是指令边界快照的固有限制，已写入手册。
 
-红阶段 8 条新黑盒用例全红（其中一条因 `M` 不存在却恰好走到 HLT 而
-假通过，补 `DB008` 断言后才真正全红）；绿阶段 `unit_tests_dbg.py`
-62→70、`test_exec` 164 checks 不变、双配置 CTest 各 284/284。三处观察点
-用例最初选了 moffs 形式（`A3`/`A1`），当前执行器白名单不支持，改用
-`C6`/`8A` 形式后通过——这是测试序列问题，不是执行器缺陷。诊断码
-498 不变 / 调用点 839→848。真终端 R/T/G/E/P/F/C/M 回执仍欠。
+红阶段 8 条新黑盒用例全红（其中一条因 `M` 不存在却恰好走到 HLT 而假通过，补 `DB008` 断言后才真正全红）；绿阶段 `unit_tests_dbg.py` 62→70、`test_exec` 164 checks 不变、双配置 CTest 各 284/284。三处观察点用例最初选了 moffs 形式（`A3`/`A1`），当前执行器白名单不支持，改用 `C6`/`8A` 形式后通过——这是测试序列问题，不是执行器缺陷。诊断码 498 不变 / 调用点 839→848。真终端 R/T/G/E/P/F/C/M 回执仍欠。
 
 
 ### 2026-11-30 P19：指令覆盖审计判据与报告（TC-163 / ADR-0115）
 
-用户经选项卡片选定「SDM 指令覆盖审计」，并在方案卡片上批准完整方案
-（2026-11-30T00:18:58+08:00）：以 NASM 3.02 手册 Appendix F 为手册层级
-候选全集，固定操作数模板做黑盒双汇编，只读产出候选清单与三类计数；
-不补指令、不改三判据。ADR-0115 转 Accepted、TC-163 转 Confirmed 后按
-TDD 开工。
+用户经选项卡片选定「SDM 指令覆盖审计」，并在方案卡片上批准完整方案（2026-11-30T00:18:58+08:00）：以 NASM 3.02 手册 Appendix F 为手册层级候选全集，固定操作数模板做黑盒双汇编，只读产出候选清单与三类计数；不补指令、不改三判据。ADR-0115 转 Accepted、TC-163 转 Confirmed 后按 TDD 开工。
 
-开工前的只读探针纠正两处过时结论：开发状态文档登记的「清单 `res*` 长度
-仍缺」实际已由 ADR-0106 D4 落地（elf64 实测 `resb 16  ; 占 16 字节`、
-`resw 3  ; 占 6 字节`）；「8086 清单只剩 `esc` 未支持」也失效——NASM
-3.02 本身不支持 `esc`，补它没有逐字节判据。两者均未立卡。
+开工前的只读探针纠正两处过时结论：开发状态文档登记的「清单 `res*` 长度仍缺」实际已由 ADR-0106 D4 落地（elf64 实测 `resb 16  ; 占 16 字节`、`resw 3  ; 占 6 字节`）；「8086 清单只剩 `esc` 未支持」也失效——NASM 3.02 本身不支持 `esc`，补它没有逐字节判据。两者均未立卡。
 
-红阶段 4 条纯函数自测先红（附录 F 抽取、三类判定、模板指纹、报告
-确定性）；绿阶段实现 `tools/audit_insn_coverage.py` 后全绿。首次完整
-审计暴露缺陷：附录 F 同一助记符有多条 addressing mode，候选表重复
-（1152 条里大量同源码），补第 5 条去重断言先红后修，改为按唯一助记符
-探测：4404 条 addressing mode / 1877 唯一助记符，两侧成功 758、候选
-缺口 520、未定 599，`--check` 重跑逐字节一致。门禁发现报告缺
-frontmatter，改为由脚本自身生成归档 frontmatter 后重生成。现行三判据
-与 CTest 未改；候选只表示「NASM 手册列出、本机 NASM 接受、tatum 拒绝」，
-不是缺陷判定，补码须另开 ADR/TC 并逐条定判据。
+红阶段 4 条纯函数自测先红（附录 F 抽取、三类判定、模板指纹、报告确定性）；绿阶段实现 `tools/audit_insn_coverage.py` 后全绿。首次完整审计暴露缺陷：附录 F 同一助记符有多条 addressing mode，候选表重复（1152 条里大量同源码），补第 5 条去重断言先红后修，改为按唯一助记符探测：4404 条 addressing mode / 1877 唯一助记符，两侧成功 758、候选缺口 520、未定 599，`--check` 重跑逐字节一致。门禁发现报告缺 frontmatter，改为由脚本自身生成归档 frontmatter 后重生成。现行三判据与 CTest 未改；候选只表示「NASM 手册列出、本机 NASM 接受、tatum 拒绝」，不是缺陷判定，补码须另开 ADR/TC 并逐条定判据。
 
 
 ### 2026-11-30 P19 首批补码：SSE 谓词比较别名（TC-164 / ADR-0116）
 
-用户经选项卡片选定「从 520 候选里挑一批补码」，并在方案卡片上批准
-完整方案（2026-11-30T00:33:01+08:00）：先补 20 个
-`cmp<cc>{ps,pd,ss,sd}` 别名，`movsx`/`movzx` 因 CBW/CWDE 短形式择优
-另案，350 个 VEX/EVEX 新指令另案。
+用户经选项卡片选定「从 520 候选里挑一批补码」，并在方案卡片上批准完整方案（2026-11-30T00:33:01+08:00）：先补 20 个 `cmp<cc>{ps,pd,ss,sd}` 别名，`movsx`/`movzx` 因 CBW/CWDE 短形式择优另案，350 个 VEX/EVEX 新指令另案。
 
-只读探针证实这 20 个别名在 `bits 16/32/64` 下与 tatum 的
-`cmpps/pd/ss/sd + imm8` 逐字节相同（60/60），imm8 映射为
-`eq=0/lt=1/le=2/unord=3/ord=7`。红阶段先把 20 条加入既有
-`nasm_syntax_matrix.py` 的 `CASES`（矩阵 117→137，`same` 95→95、
-不符 20），另加 4 组单测；绿阶段在 `src/lang_asm.c` 新增静态
-`CmpPredDef` 表，于 `dispatch_insn()` 的既有分派点注入 imm8 后走
-`enc_insn_db()`，`insns.dat`/生成器/反汇编零改动。注入的操作数留在
-`ol` 内随语句正常释放，诊断用别名原文，`lang_is_mnemonic()` 同步
-识别新名字。
+只读探针证实这 20 个别名在 `bits 16/32/64` 下与 tatum 的 `cmpps/pd/ss/sd + imm8` 逐字节相同（60/60），imm8 映射为 `eq=0/lt=1/le=2/unord=3/ord=7`。红阶段先把 20 条加入既有 `nasm_syntax_matrix.py` 的 `CASES`（矩阵 117→137，`same` 95→95、不符 20），另加 4 组单测；绿阶段在 `src/lang_asm.c` 新增静态 `CmpPredDef` 表，于 `dispatch_insn()` 的既有分派点注入 imm8 后走 `enc_insn_db()`，`insns.dat`/生成器/反汇编零改动。注入的操作数留在 `ol` 内随语句正常释放，诊断用别名原文，`lang_is_mnemonic()` 同步识别新名字。
 
-绿阶段矩阵 137 条不符 0、`same` 95→115，`test_lang_asm` 通过；
-指令表与既有 golden 产物字节零变化。ADR D5 的细化：CPU 门控诊断
-由基础指令产生（显示基础助记符），别名入口自身的操作数个数错误
-保留别名原文。
+绿阶段矩阵 137 条不符 0、`same` 95→115，`test_lang_asm` 通过；指令表与既有 golden 产物字节零变化。ADR D5 的细化：CPU 门控诊断由基础指令产生（显示基础助记符），别名入口自身的操作数个数错误保留别名原文。
 
 ### 2026-11-30 P20 首批补码：SSE/VEX 近似倒数族（TC-165 / ADR-0117）
 
-用户经选项卡片选定「批准 ADR-0117 / TC-165」并要求随本批刷新审计报告
-（2026-11-30T01:24:41+08:00）。开工前的只读探针把「候选」定性成「真
-缺口」：`rcpps xmm0, xmm1` 等 8 个形式被 tatum 以 `AS121` 拒绝，而同族
-AVX-512 ER 的 `vrcp14ps`/`vrcp28ps` 早已在 `insns.dat` 内，SSE 段也有
-相邻的 `sqrtps`，说明 `0F 52/53` 整族是遗漏而非有意偏离。同时确认审计
-报告里 `lea`/`fadd`/`movabs`/`dw`/`org` 等条目是固定模板造成的误报
-（两侧都支持、字节相同），补码时不再按字面差集计数。
+用户经选项卡片选定「批准 ADR-0117 / TC-165」并要求随本批刷新审计报告（2026-11-30T01:24:41+08:00）。开工前的只读探针把「候选」定性成「真缺口」：`rcpps xmm0, xmm1` 等 8 个形式被 tatum 以 `AS121` 拒绝，而同族 AVX-512 ER 的 `vrcp14ps`/`vrcp28ps` 早已在 `insns.dat` 内，SSE 段也有相邻的 `sqrtps`，说明 `0F 52/53` 整族是遗漏而非有意偏离。同时确认审计报告里 `lea`/`fadd`/`movabs`/`dw`/`org` 等条目是固定模板造成的误报（两侧都支持、字节相同），补码时不再按字面差集计数。
 
-红阶段：8 条矩阵用例（`recip-*`）先红（矩阵 137→145，不符 8），单测补
-三模式正例、内存操作数、VEX 三操作数与 6 条负例，反汇编往返加一段
-`0F 52/53` 混合用例。绿阶段只加数据：`tools/insns.dat` 8 行（SSE 段
-紧随 `sqrtps`/`sqrtss`，VEX 段紧随 `vsqrtsd`）与
-`tools/xref_access.dat` 8 条访存分类（生成器对缺项直接拒绝），随后
-重生成 `src/lang_insn_tables.h`（1213 助记符 / 2473 形式）。编码器源码
-零改动，反汇编因「`insns.dat` 是唯一源」自动获得解码。
+红阶段：8 条矩阵用例（`recip-*`）先红（矩阵 137→145，不符 8），单测补三模式正例、内存操作数、VEX 三操作数与 6 条负例，反汇编往返加一段 `0F 52/53` 混合用例。绿阶段只加数据：`tools/insns.dat` 8 行（SSE 段紧随 `sqrtps`/`sqrtss`，VEX 段紧随 `vsqrtsd`）与 `tools/xref_access.dat` 8 条访存分类（生成器对缺项直接拒绝），随后重生成 `src/lang_insn_tables.h`（1213 助记符 / 2473 形式）。编码器源码零改动，反汇编因「`insns.dat` 是唯一源」自动获得解码。
 
-两处期望在测试里被实测纠正：`rcpps xmm0, [eax]` 在 64 位下会带 `0x67`
-地址宽度前缀（改用 `[rax]`）；`vrcpps xmm0, xmm1` 是合法的 VEX.128
-两操作数形式，负例改为三操作数与 `ymm` 目标。
+两处期望在测试里被实测纠正：`rcpps xmm0, [eax]` 在 64 位下会带 `0x67` 地址宽度前缀（改用 `[rax]`）；`vrcpps xmm0, xmm1` 是合法的 VEX.128 两操作数形式，负例改为三操作数与 `ymm` 目标。
 
 ### 2026-11-30 P20 第二批：vcmp 谓词别名全族（TC-166 / ADR-0118）
 
-用户经选项卡片选定「批准 ADR-0118 / TC-166」（2026-11-30T02:13:29+08:00）。
-只读探针先锁事实：332 组「别名 vs 基础指令 + imm8」中 302 组逐字节相同；
-30 组被 NASM 3.02 自拒——24 个是传统 `cmp*` 的后缀名（`cmpgeps`/
-`cmptrueps`/`cmpfalseps` 等，传统立即数只有 0–7），6 组是 VEX 的
-`vcmpeq_oq*`。另外 `vcmpeq_oqps k1, xmm0, xmm1` 这类 **k 目标**写法
-NASM 接受，说明 `eq_oq` 只在 VEX 形式缺位。
+用户经选项卡片选定「批准 ADR-0118 / TC-166」（2026-11-30T02:13:29+08:00）。只读探针先锁事实：332 组「别名 vs 基础指令 + imm8」中 302 组逐字节相同；30 组被 NASM 3.02 自拒——24 个是传统 `cmp*` 的后缀名（`cmpgeps`/ `cmptrueps`/`cmpfalseps` 等，传统立即数只有 0–7），6 组是 VEX 的 `vcmpeq_oq*`。另外 `vcmpeq_oqps k1, xmm0, xmm1` 这类 **k 目标**写法 NASM 接受，说明 `eq_oq` 只在 VEX 形式缺位。
 
-红阶段加 59 条矩阵用例（32 个规范 token 的 ps、14 个短名的 pd、传统
-`neq`/`nlt`/`nle` × 四类型与两处形状抽查），单测补 6 个正例与 5 个负例；
-绿阶段把 TC-164 的 `CMP_PREDS` 20 条静态表换成「前缀解析 + 谓词表」：
-`cmp_alias_parse()` 拆 `[v]cmp<token><type>`，46 项 token → imm 0–31
-（传统族只认 8 个短名，VEX 族认 45 项），成功后注入 imm8 走基础编码。
-实测发现 k 目标形式无需额外判断——注入后由 `vcmpps k, vzx, vzx, imm8`
-的 EVEX 形式自动编码，`vcmpeqps k1, xmm0, xmm1` 与 NASM 逐字节相同，
-因此 ADR-0118 的 D1/D3 当场按实测改写：k 目标纳入范围，只把 `eq_oq`
-整族排除（含其 k 目标形式，登记为已知缺口）。
+红阶段加 59 条矩阵用例（32 个规范 token 的 ps、14 个短名的 pd、传统 `neq`/`nlt`/`nle` × 四类型与两处形状抽查），单测补 6 个正例与 5 个负例；绿阶段把 TC-164 的 `CMP_PREDS` 20 条静态表换成「前缀解析 + 谓词表」：`cmp_alias_parse()` 拆 `[v]cmp<token><type>`，46 项 token → imm 0–31（传统族只认 8 个短名，VEX 族认 45 项），成功后注入 imm8 走基础编码。实测发现 k 目标形式无需额外判断——注入后由 `vcmpps k, vzx, vzx, imm8` 的 EVEX 形式自动编码，`vcmpeqps k1, xmm0, xmm1` 与 NASM 逐字节相同，因此 ADR-0118 的 D1/D3 当场按实测改写：k 目标纳入范围，只把 `eq_oq` 整族排除（含其 k 目标形式，登记为已知缺口）。
 
-`lang_is_mnemonic()` 改用同一解析（不分配内存、逐字符小写比较），
-高亮与汇编接受口径一致。
-刷新审计报告时发现一处工具冲突：报告带归档 frontmatter，而
-`doc_version.py --bump` 会改 `version` 行，`--check` 又是逐字节比对，
-两者必然互相打架（980 vs 980 行、只差版本号）。改为只对拍 frontmatter
-之后的正文并加自测断言，版本号交回文档门禁管理。报告随之刷新为两侧
-成功 942 / 候选 336 / 未定 599。
+`lang_is_mnemonic()` 改用同一解析（不分配内存、逐字符小写比较），高亮与汇编接受口径一致。刷新审计报告时发现一处工具冲突：报告带归档 frontmatter，而 `doc_version.py --bump` 会改 `version` 行，`--check` 又是逐字节比对，两者必然互相打架（980 vs 980 行、只差版本号）。改为只对拍 frontmatter 之后的正文并加自测断言，版本号交回文档门禁管理。报告随之刷新为两侧成功 942 / 候选 336 / 未定 599。
 
 
 ### 2026-11-30 P20 第三批补码：pcmpgtq 全族（TC-167 / ADR-0119）
 
-按 ADR-0115 D5「候选不等于缺陷，补码须另开卡」继续处理审计候选。探针
-（`temp/probe`）先验真伪：`pcmpgtq xmm0, xmm1`=`66 0F 38 37 C1`、
-`vpcmpgtq xmm0, xmm1, xmm2`=`C4 E2 71 37 C2`，tatum 前者报 `AS121`、
-后者报 `AS110 must be a mask register`，确认是同一条编码的 `W0` 半边走失；
-`pcmpgtq mm0, mm1` 两侧都拒（ISA 无 MMX 形式），不是缺口。判断为遗漏的
-依据是同族齐全：`pcmpgtb/w/d` 的 SSE 与 MMX 形式都在表内，AVX-512 的
-`vpcmpgtq k,vzx,vzx/mvzx`（`W1`）早已落地并有单测。
+按 ADR-0115 D5「候选不等于缺陷，补码须另开卡」继续处理审计候选。探针（`temp/probe`）先验真伪：`pcmpgtq xmm0, xmm1`=`66 0F 38 37 C1`、`vpcmpgtq xmm0, xmm1, xmm2`=`C4 E2 71 37 C2`，tatum 前者报 `AS121`、后者报 `AS110 must be a mask register`，确认是同一条编码的 `W0` 半边走失；`pcmpgtq mm0, mm1` 两侧都拒（ISA 无 MMX 形式），不是缺口。判断为遗漏的依据是同族齐全：`pcmpgtb/w/d` 的 SSE 与 MMX 形式都在表内，AVX-512 的 `vpcmpgtq k,vzx,vzx/mvzx`（`W1`）早已落地并有单测。
 
-实现只加 2 行数据（`pcmpgtq xmm,xmm/m128  SSE.66.0F38:37/r sse42`、
-`vpcmpgtq vx,vx,vx/mvx  VEX.NDS.66.0F38:37/r avx2`）与 1 条访存分类
-`pcmpgtq - r`，`lang_asm.c` 与生成器零改动；反汇编随唯一源自动获得解码，
-`test_lang_disasm` 的往返块（含 `pcmpgtq xmm2, [eax]`）一次通过。
+实现只加 2 行数据（`pcmpgtq xmm,xmm/m128  SSE.66.0F38:37/r sse42`、`vpcmpgtq vx,vx,vx/mvx  VEX.NDS.66.0F38:37/r avx2`）与 1 条访存分类 `pcmpgtq - r`，`lang_asm.c` 与生成器零改动；反汇编随唯一源自动获得解码，`test_lang_disasm` 的往返块（含 `pcmpgtq xmm2, [eax]`）一次通过。
 
-一处方案偏离：起草时把 VEX 行计划放在 VEX 段的 `vpcmpgtd` 旁，被生成器
-拒绝——`gen_insn_tables.py` 硬性要求同一助记符的形式相邻（报
-`forms of 'vpcmpgtq' must be consecutive`）。最终落点在 AVX-512 段既有
-`W1` k 形式之后，并在 `insns.dat` 就地留注释说明原因；ADR-0119 §2 D2
-按实现改写，未按代码回填成「本来就这么计划」。
+一处方案偏离：起草时把 VEX 行计划放在 VEX 段的 `vpcmpgtd` 旁，被生成器拒绝——`gen_insn_tables.py` 硬性要求同一助记符的形式相邻（报 `forms of 'vpcmpgtq' must be consecutive`）。最终落点在 AVX-512 段既有 `W1` k 形式之后，并在 `insns.dat` 就地留注释说明原因；ADR-0119 §2 D2 按实现改写，未按代码回填成「本来就这么计划」。
 
-验证：矩阵 249→**253**（`same` 227→231、不符 0）、宏矩阵 186/183 不变、
-`test_lang_asm` 9026→**9050**、`test_lang_disasm` 1622→**1660**；审计
-报告再生成后两侧成功 **944** / 候选 **334** / 未定 599，`pcmpgtq` 与
-`vpcmpgtq` 两条候选消失（`--check` 逐字节复现）。
+验证：矩阵 249→**253**（`same` 227→231、不符 0）、宏矩阵 186/183 不变、`test_lang_asm` 9026→**9050**、`test_lang_disasm` 1622→**1660**；审计报告再生成后两侧成功 **944** / 候选 **334** / 未定 599，`pcmpgtq` 与 `vpcmpgtq` 两条候选消失（`--check` 逐字节复现）。
 
 ### 2026-11-30 P20 诊断修正：内存缺显式尺寸的优先级（TC-168 / ADR-0120）
 
-`pcmpgtq` 探针顺带撞到一处同族不同话：`cvtsi2sd xmm0, [eax]` 报
-`AS105 must be a 32-bit general register`，而 `vcvtsi2sd xmm0, xmm1,
+`pcmpgtq` 探针顺带撞到一处同族不同话：`cvtsi2sd xmm0, [eax]` 报 `AS105 must be a 32-bit general register`，而 `vcvtsi2sd xmm0, xmm1,
 [eax]` 报 `AS119 operand size required (add dword or qword)`。两条都收
 内存操作数，按前一句提示改不出来——要补的只是 `dword`/`qword`。
 
-根因在失败候选的选取条件 `if (pos > best_pos)`（严格大于）。`cvtsi2sd`
-的行序是 `r32`/`r64`/`m32!`/`m64!`：前两条对内存操作数在 pos 1 报
-`MATCH_KIND`（只收寄存器），后两条在同一位报 `MATCH_NEED_SIZE`；同位置
-平局时行序在前的 `r32` 胜出，诊断就落成类型错误。VEX 形态没有同位的
-「只收寄存器」候选，`NEED_SIZE` 天然胜出，所以一直报得对。
+根因在失败候选的选取条件 `if (pos > best_pos)`（严格大于）。`cvtsi2sd` 的行序是 `r32`/`r64`/`m32!`/`m64!`：前两条对内存操作数在 pos 1 报 `MATCH_KIND`（只收寄存器），后两条在同一位报 `MATCH_NEED_SIZE`；同位置平局时行序在前的 `r32` 胜出，诊断就落成类型错误。VEX 形态没有同位的「只收寄存器」候选，`NEED_SIZE` 天然胜出，所以一直报得对。
 
 修复只在平局处加一条规则：`tag == MATCH_NEED_SIZE`、`best_tag ==
 MATCH_KIND` 且失配操作数是内存时让 `NEED_SIZE` 胜出（ADR-0120 D1）。
-三条否决路径都写进 ADR：调 `insns.dat` 行序（行序属于语义，INV-04）、
-按助记符特判（违反 INV-03）、一律 NEED_SIZE 优先（会把「写错类别」
-误报成「缺尺寸」，与 ADR-0054 §8 相反）。
+三条否决路径都写进 ADR：调 `insns.dat` 行序（行序属于语义，INV-04）、按助记符特判（违反 INV-03）、一律 NEED_SIZE 优先（会把「写错类别」误报成「缺尺寸」，与 ADR-0054 §8 相反）。
 
-红阶段第一次写断言时踩了个小坑：`asm_fail_msg()` 的 capture_sink 只收
-**文案**、不收码，`"[AS119]"` 永远匹配不上，红了 4 条却指错了方向。
-改成按文案原文（`operand size required for 'cvtsi2sd'`）后 3 条真红。
-绿阶段 `test_lang_asm` 9050→**9058**，邻居场景实测未变
-（`mov [rax], cr0`、`addsd xmm0, eax`、`paddd xmm0, eax`、`setz [rax]`），
-审计报告两条候选的诊断文本刷新、分类计数 944/334/599 不变。
+红阶段第一次写断言时踩了个小坑：`asm_fail_msg()` 的 capture_sink 只收**文案**、不收码，`"[AS119]"` 永远匹配不上，红了 4 条却指错了方向。改成按文案原文（`operand size required for 'cvtsi2sd'`）后 3 条真红。绿阶段 `test_lang_asm` 9050→**9058**，邻居场景实测未变（`mov [rax], cr0`、`addsd xmm0, eax`、`paddd xmm0, eax`、`setz [rax]`），审计报告两条候选的诊断文本刷新、分类计数 944/334/599 不变。
 
 ### 2026-11-30 P20 第四批：PCLMULQDQ 别名族（TC-169 / ADR-0121）
 
-从审计候选里挑出 8 个 `pclmul*` 名字（传统 4 个 + VEX 4 个）。探针先证伪：
-`pclmulqdq xmm0, xmm1, 0`=`66 0F 3A 44 C1 00`、
-`pclmulqdq xmm0, [ebx], 0x11`=`67 66 0F 3A 44 03 11`、
-`vpclmulqdq zmm0, zmm1, zmm2, 0x11`=`62 F3 75 48 44 C2 11`，
-两侧已逐字节相同——缺的只是名字，不是编码。SDM 把
-`pclmul{lq,hq}{lq,hq}dq` 定义成基础指令加固定 imm8（首段 `lq`/`hq`
-选 bit0、次段选 bit4），实测 NASM 输出正是 `00/01/10/11`。
+从审计候选里挑出 8 个 `pclmul*` 名字（传统 4 个 + VEX 4 个）。探针先证伪：`pclmulqdq xmm0, xmm1, 0`=`66 0F 3A 44 C1 00`、`pclmulqdq xmm0, [ebx], 0x11`=`67 66 0F 3A 44 03 11`、`vpclmulqdq zmm0, zmm1, zmm2, 0x11`=`62 F3 75 48 44 C2 11`，两侧已逐字节相同——缺的只是名字，不是编码。SDM 把 `pclmul{lq,hq}{lq,hq}dq` 定义成基础指令加固定 imm8（首段 `lq`/`hq` 选 bit0、次段选 bit4），实测 NASM 输出正是 `00/01/10/11`。
 
-实现是纯源码层：`CmpAlias` 机械改名为 `InsnAlias`（字段不变），
-新增 8 项静态表 `PCLMUL_ALIASES` 与 `pclmul_alias_parse()`，
-`dispatch_insn()` 的别名分支改成
-`cmp_alias_parse(mn, &ca) || pclmul_alias_parse(mn, &ca)`，
-`lang_is_mnemonic()` 同步加一处并联判定（配色分类器复用，不建第二份名单）。
-`insns.dat`/`xref_access.dat`/生成器/反汇编零改动，门控随基础指令。
+实现是纯源码层：`CmpAlias` 机械改名为 `InsnAlias`（字段不变），新增 8 项静态表 `PCLMUL_ALIASES` 与 `pclmul_alias_parse()`，`dispatch_insn()` 的别名分支改成 `cmp_alias_parse(mn, &ca) || pclmul_alias_parse(mn, &ca)`，`lang_is_mnemonic()` 同步加一处并联判定（配色分类器复用，不建第二份名单）。`insns.dat`/`xref_access.dat`/生成器/反汇编零改动，门控随基础指令。
 
-两条口径：显式写第三操作数 imm8（`pclmulhqhqdq xmm0, xmm1, 0x11`）
-一律拒绝（NASM 同样拒绝）；VEX 两操作数（`vpclmulhqhqdq xmm0, xmm1`
-= `C4 E3 79 44 C1 11`）只在 `--syntax nasm` 下成立，由 `enc_insn_db()`
-既有的「省略中位取目的」规则补齐（ADR-0074 D3），tatum 方言按 `AS081`
-拒绝，与 `vcmp` 别名同口径。
+两条口径：显式写第三操作数 imm8（`pclmulhqhqdq xmm0, xmm1, 0x11`）一律拒绝（NASM 同样拒绝）；VEX 两操作数（`vpclmulhqhqdq xmm0, xmm1` = `C4 E3 79 44 C1 11`）只在 `--syntax nasm` 下成立，由 `enc_insn_db()` 既有的「省略中位取目的」规则补齐（ADR-0074 D3），tatum 方言按 `AS081` 拒绝，与 `vcmp` 别名同口径。
 
-顺带纠正一条自查：`fld [eax]` 报 `AS119 (add dword or qword)` 并非
-「缺 `m80` 数据行」，而是 `m80!` 需要显式宽度词 `tword`
-（`fld tword [eax]`=`67 DB 28` 一直可用）；NASM 允许无尺寸是因为它对
-x87 内存操作数有缺省宽度推断，属两侧有意偏离，不按缺口处理。
+顺带纠正一条自查：`fld [eax]` 报 `AS119 (add dword or qword)` 并非「缺 `m80` 数据行」，而是 `m80!` 需要显式宽度词 `tword`（`fld tword [eax]`=`67 DB 28` 一直可用）；NASM 允许无尺寸是因为它对 x87 内存操作数有缺省宽度推断，属两侧有意偏离，不按缺口处理。
 
-验证：矩阵 253→**262**（`same` 231→240、不符 0）、宏矩阵 186/183 不变、
-`test_lang_asm` 9058→**9083**；审计报告重生成后两侧成功 **952** /
-候选 **326** / 未定 599，8 条 `pclmul*` 候选消失，`--check` 逐字节复现。
+验证：矩阵 253→**262**（`same` 231→240、不符 0）、宏矩阵 186/183 不变、`test_lang_asm` 9058→**9083**；审计报告重生成后两侧成功 **952** / 候选 **326** / 未定 599，8 条 `pclmul*` 候选消失，`--check` 逐字节复现。
 
 ### 2026-11-30 P20 第五批：x87 控制字与 BCD/整数比较族（TC-170 / ADR-0122）
 
-从审计候选里挑 x87 那四条（`fstcw`/`fbld`/`fbstp`/`ficom`）。探针查出
-两件「加数据行盖不住」的事：
+从审计候选里挑 x87 那四条（`fstcw`/`fbld`/`fbstp`/`ficom`）。探针查出两件「加数据行盖不住」的事：
 
-① **宽度缺省口径自相矛盾**。tatum 在内存形式只有一档宽度时本来就接受
-无尺寸写法（`fnstcw [eax]`=`67 D9 38`、`fldcw [eax]`、`movss xmm0,
+① **宽度缺省口径自相矛盾**。tatum 在内存形式只有一档宽度时本来就接受无尺寸写法（`fnstcw [eax]`=`67 D9 38`、`fldcw [eax]`、`movss xmm0,
 [eax]`、`sgdt [eax]` 全与 NASM 同），只在多档并存时要显式宽度。但
-类型词表里 `m80` 只有 `m80!`（强制写宽度），`fbld [eax]` 于是无谓被拒。
-补一个与 `m16` 同构的 `m80`（`F_MEM_ONLY`、`mem_w=10`、无
-`F_MEM_REQ`），并把 `m80` 加进 `X87_MEM_TYPES` 白名单；类型词 84→**85**。
+类型词表里 `m80` 只有 `m80!`（强制写宽度），`fbld [eax]` 于是无谓被拒。补一个与 `m16` 同构的 `m80`（`F_MEM_ONLY`、`mem_w=10`、无 `F_MEM_REQ`），并把 `m80` 加进 `X87_MEM_TYPES` 白名单；类型词 84→**85**。
 
-② **WAIT 前缀序反了（BUG-032）**。`fstsw word [eax]` 编出
-`67 9B DD 38`，NASM 编 `9B 67 DD 38`。`9B` 是独立的 FWAIT 指令，
-必须排在段超越/`0x67` 之前；`encode_insn()` 却是「先发前缀组、再拼
-指令体」，而 `emit_x87_form()` 把 `9B` 当指令体首字节。修法是在拼装处
-剥离指令体首字节 `0x9B` 先发，`body_shift` 减去被剥离的字节数让重定位
-与 RIP 回填偏移整体平移。无前缀时字节不变。
+② **WAIT 前缀序反了（BUG-032）**。`fstsw word [eax]` 编出 `67 9B DD 38`，NASM 编 `9B 67 DD 38`。`9B` 是独立的 FWAIT 指令，必须排在段超越/`0x67` 之前；`encode_insn()` 却是「先发前缀组、再拼指令体」，而 `emit_x87_form()` 把 `9B` 当指令体首字节。修法是在拼装处剥离指令体首字节 `0x9B` 先发，`body_shift` 减去被剥离的字节数让重定位与 RIP 回填偏移整体平移。无前缀时字节不变。
 
-实现：`insns.dat` 7 行（`fstcw m16`；`ficom`/`ficomp` 各
-`m16!`+`m32!`；`fbld`/`fbstp` 用 `m80`）、`xref_access.dat` 5 条
-（`fstcw w`、`ficom/ficomp/fbld r`、`fbstp w`）；指令表 **1219**
-助记符 / **2482** 形式。
+实现：`insns.dat` 7 行（`fstcw m16`；`ficom`/`ficomp` 各 `m16!`+`m32!`；`fbld`/`fbstp` 用 `m80`）、`xref_access.dat` 5 条（`fstcw w`、`ficom/ficomp/fbld r`、`fbstp w`）；指令表 **1219** 助记符 / **2482** 形式。
 
-一处实现坑：`SBuf.data` 是 `char *`，`tmp.data[0] == 0x9B` 在 MSVC 的
-有符号 `char` 下恒假，首版修补静默失效（插桩打出 `tmp0=FFFFFF9B`
-才看出），要写 `(unsigned char)tmp.data[0]`。
+一处实现坑：`SBuf.data` 是 `char *`，`tmp.data[0] == 0x9B` 在 MSVC 的有符号 `char` 下恒假，首版修补静默失效（插桩打出 `tmp0=FFFFFF9B` 才看出），要写 `(unsigned char)tmp.data[0]`。
 
-验证：矩阵 262→**270**（`same` 240→248、不符 0；x87 八条 `same`）、
-`test_lang_asm` 9083→**9112**、`test_lang_disasm` 1660→**1688**
-（新增 `fstcw`/`fbld`/`fbstp`/`ficom`/`ficomp` 整段往返）；审计报告
-刷新为两侧成功 **955** / 候选 **323** / 未定 599，`fbld`/`fbstp`/
-`fstcw` 三条候选消失；`ficom [eax]` 按 ADR-0122 D6 保留（多宽度并存
-仍要求显式尺寸，不跟随 NASM 的 32 位缺省）。反汇编侧 `9B D9 38` 仍拆
-`fwait` + `fnstcw word [rax]`。
+验证：矩阵 262→**270**（`same` 240→248、不符 0；x87 八条 `same`）、`test_lang_asm` 9083→**9112**、`test_lang_disasm` 1660→**1688**（新增 `fstcw`/`fbld`/`fbstp`/`ficom`/`ficomp` 整段往返）；审计报告刷新为两侧成功 **955** / 候选 **323** / 未定 599，`fbld`/`fbstp`/ `fstcw` 三条候选消失；`ficom [eax]` 按 ADR-0122 D6 保留（多宽度并存仍要求显式尺寸，不跟随 NASM 的 32 位缺省）。反汇编侧 `9B D9 38` 仍拆 `fwait` + `fnstcw word [rax]`。
 
 ### 2026-11-30 P20 第六批：VEX 遗留移动与 MXCSR 状态族（TC-171 / ADR-0123）
 
-从审计候选里挑 VEX 遗留族（10 个助记符）。探针确认缺的只是名字与数据行：
-`VMOVHLPS` 等都是规则 VEX.128 形式，既有机制（`NDS`/`vvvv`、`/s`、
-`L=0`、`NP`/`66`、`0F38`）无需扩展。审计模板用的是两操作数缩写
-（`vmovhlps xmm0, xmm1`），NASM 把它展开为「目的兼作中位源」
-（`C5 F8 12 C1`）；tatum 的 `--syntax nasm` 已有同一条展开规则
-（ADR-0074 D3），所以只登记三操作数形式即可，数据表不另立缩写。
+从审计候选里挑 VEX 遗留族（10 个助记符）。探针确认缺的只是名字与数据行：`VMOVHLPS` 等都是规则 VEX.128 形式，既有机制（`NDS`/`vvvv`、`/s`、`L=0`、`NP`/`66`、`0F38`）无需扩展。审计模板用的是两操作数缩写（`vmovhlps xmm0, xmm1`），NASM 把它展开为「目的兼作中位源」（`C5 F8 12 C1`）；tatum 的 `--syntax nasm` 已有同一条展开规则（ADR-0074 D3），所以只登记三操作数形式即可，数据表不另立缩写。
 
-实现：`insns.dat` 14 行（`vmovhlps`/`vmovlhps` 三操作数 NDS；
-`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps` 载入 + 存储；`vmovntdqa
+实现：`insns.dat` 14 行（`vmovhlps`/`vmovlhps` 三操作数 NDS；`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps` 载入 + 存储；`vmovntdqa
 xmm,m128`；`vmaskmovdqu xmm,xmm`；`vldmxcsr`/`vstmxcsr` 的 `0F AE /2`、
-`/3`），全部门控 `avx`；`xref_access.dat` 11 条键。`xmm`/`m64`/`m128`/`m`
-都是既有类型词，生成器与编码器零改动；指令表 **1229** 助记符 / **2496**
-形式，反汇编随唯一源自动获得解码。
+`/3`），全部门控 `avx`；`xref_access.dat` 11 条键。`xmm`/`m64`/`m128`/`m` 都是既有类型词，生成器与编码器零改动；指令表 **1229** 助记符 / **2496** 形式，反汇编随唯一源自动获得解码。
 
-验证：矩阵 270→**288**（14 条全形式 + 4 条省略中位缩写，全部 same、
-不符 0）；`test_lang_asm` 9112→**9183**、`test_lang_disasm` 1688→**1734**
-（14 条整段往返）；审计报告刷新为两侧成功 **965** / 候选 **313** /
-未定 599，10 个 `vmov*`/`vldmxcsr`/`vstmxcsr` 候选消失，`--check`
-逐字节复现；双配置 CTest 各 284/284、构建零 warning。
+验证：矩阵 270→**288**（14 条全形式 + 4 条省略中位缩写，全部 same、不符 0）；`test_lang_asm` 9112→**9183**、`test_lang_disasm` 1688→**1734**（14 条整段往返）；审计报告刷新为两侧成功 **965** / 候选 **313** / 未定 599，10 个 `vmov*`/`vldmxcsr`/`vstmxcsr` 候选消失，`--check` 逐字节复现；双配置 CTest 各 284/284、构建零 warning。
 
 ### 2026-11-30 P20 第七批：系统新指令小族（TC-172 / ADR-0124）
 
-从审计候选里挑系统新指令（`rdpid`/`cldemote`/`movdiri`/`ptwrite`/
-`senduipi`/`umwait`/`tpause`/`lkgs`）。探针确认它们都在既有传统前缀
-编码能力内（`0F`/`0F38`、`F2`/`F3`/`66`、`/N`、`W`），缺的只是名字、
-数据行与 CPUID 粒度的特征键。两处宽度写法与 NASM 不同要单独说明：
-`rdpid`/`lkgs` 的 32/16 位拼写与 64/32 位拼写字节相同，按别名行登记
-（SDM/iced 的规范形式排在前，反汇编输出 `rdpid rax`/`lkgs eax`）；
-`lkgs` 的内存形式按 iced 的 `LKGS_R32M16` 登记，宽度前缀可省略。
+从审计候选里挑系统新指令（`rdpid`/`cldemote`/`movdiri`/`ptwrite`/ `senduipi`/`umwait`/`tpause`/`lkgs`）。探针确认它们都在既有传统前缀编码能力内（`0F`/`0F38`、`F2`/`F3`/`66`、`/N`、`W`），缺的只是名字、数据行与 CPUID 粒度的特征键。两处宽度写法与 NASM 不同要单独说明：`rdpid`/`lkgs` 的 32/16 位拼写与 64/32 位拼写字节相同，按别名行登记（SDM/iced 的规范形式排在前，反汇编输出 `rdpid rax`/`lkgs eax`）；`lkgs` 的内存形式按 iced 的 `LKGS_R32M16` 登记，宽度前缀可省略。
 
-实现：`insns.dat` 13 行（`rdpid` r32/r64、`cldemote m`、`movdiri`
-m32/r32 与 m64/r64、`ptwrite` r32/r64、`senduipi r64`、`umwait`/`tpause`
-r32、`lkgs` r32/r16/m16）；`xref_access.dat` 3 条键；`cpus.dat` 追加
-7 个键（`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`），
-`[isa]` 达 **64/64**。生成器与编码器零改动。
+实现：`insns.dat` 13 行（`rdpid` r32/r64、`cldemote m`、`movdiri` m32/r32 与 m64/r64、`ptwrite` r32/r64、`senduipi r64`、`umwait`/`tpause` r32、`lkgs` r32/r16/m16）；`xref_access.dat` 3 条键；`cpus.dat` 追加 7 个键（`rdpid`/`cldemote`/`movdir`/`ptwrite`/`uintr`/`waitpkg`/`lkgs`），`[isa]` 达 **64/64**。生成器与编码器零改动。
 
-`umonitor`（r32 形式要 `0x67`）与 `movdir64b`/`enqcmd(s)`（目的寄存器
-宽度须与地址尺寸配对）不在本批：需要地址尺寸能力，另批处理。
+`umonitor`（r32 形式要 `0x67`）与 `movdir64b`/`enqcmd(s)`（目的寄存器宽度须与地址尺寸配对）不在本批：需要地址尺寸能力，另批处理。
 
-验证：矩阵 288→**306**（18 条全部 same、不符 0）；`test_lang_asm`
-9183→**9244**、`test_lang_disasm` 1734→**1789**（17 条整段往返）；
-审计报告刷新为两侧成功 **973** / 候选 **305** / 未定 599，8 个助记符
-候选消失，`--check` 逐字节复现；双配置 CTest 各 284/284、构建零 warning。
+验证：矩阵 288→**306**（18 条全部 same、不符 0）；`test_lang_asm` 9183→**9244**、`test_lang_disasm` 1734→**1789**（17 条整段往返）；审计报告刷新为两侧成功 **973** / 候选 **305** / 未定 599，8 个助记符候选消失，`--check` 逐字节复现；双配置 CTest 各 284/284、构建零 warning。
 
 ### 2026-11-30 基础设施：CpuFeat 掩码扩容到 128 位（TC-173 / ADR-0125）
 
-`[isa]` 在 TC-172 后达到 64/64，`CpuFeat` 的 `uint64_t` 上限挡住下一批
-新键。按 ADR-0124 的复审触发，先单独做扩容：`CpuFeat` 改为两个 64 位字
-的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127），容量 **128**；生成头新增
-`cpu_feat_bit`/`cpu_feat_zero`/`cpu_feat_is_zero`/`cpu_feat_eq`/
-`cpu_feat_contains` 五个 `static inline` helper，`CPU_FEAT_*` 宏改为
-`cpu_feat_bit(N)`。`CPU_DEFS`/`ISA_DEFS`/`REGS`/`INSN_FORMS`/`INSN_DEFS`
-的 `feat` 字段改由 Python 输出显式 `{{lo, hi}}` 字面量（静态初始化与
-MSVC 兼容性都走标准 C11，不用复合字面量）。`lang_asm.c` 的判零、位包含、
-单键相等与清零共 15 处改用 helper；`regs.dat` 的 `cpu` 列仍只取该键自身
-一位，`fs`/`gs` 的 `AS084` 与 `cr8` 的 `AS085` 文案不变。
+`[isa]` 在 TC-172 后达到 64/64，`CpuFeat` 的 `uint64_t` 上限挡住下一批新键。按 ADR-0124 的复审触发，先单独做扩容：`CpuFeat` 改为两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127），容量 **128**；生成头新增 `cpu_feat_bit`/`cpu_feat_zero`/`cpu_feat_is_zero`/`cpu_feat_eq`/ `cpu_feat_contains` 五个 `static inline` helper，`CPU_FEAT_*` 宏改为 `cpu_feat_bit(N)`。`CPU_DEFS`/`ISA_DEFS`/`REGS`/`INSN_FORMS`/`INSN_DEFS` 的 `feat` 字段改由 Python 输出显式 `{{lo, hi}}` 字面量（静态初始化与 MSVC 兼容性都走标准 C11，不用复合字面量）。`lang_asm.c` 的判零、位包含、单键相等与清零共 15 处改用 helper；`regs.dat` 的 `cpu` 列仍只取该键自身一位，`fs`/`gs` 的 `AS084` 与 `cr8` 的 `AS085` 文案不变。
 
-本批**不新增键与指令**，现有位序、指令字节与诊断文案零变化。判据：
-生成器在临时 `cpus.dat` 追加第 65~67 个键时成功，第 64 位落在 `w[1]`；
-第 129 个键以 `too many isa keys for a 128-bit mask` 干净失败。
-`check_insn_tables.py` 两个头逐字节复现；`test_lang_asm` 9244→**9258**；
-矩阵、`nasm_diff`、`iced_check`、审计 `--check` 与扩容前一致；
-双配置 CTest 各 284/284、构建零 warning。
+本批**不新增键与指令**，现有位序、指令字节与诊断文案零变化。判据：生成器在临时 `cpus.dat` 追加第 65~67 个键时成功，第 64 位落在 `w[1]`；第 129 个键以 `too many isa keys for a 128-bit mask` 干净失败。`check_insn_tables.py` 两个头逐字节复现；`test_lang_asm` 9244→**9258**；矩阵、`nasm_diff`、`iced_check`、审计 `--check` 与扩容前一致；双配置 CTest 各 284/284、构建零 warning。
 
 ### 2026-11-30 P20 第八批：操作数即地址的三条指令（TC-174 / ADR-0126）
 
-ADR-0124 推迟的 `umonitor`、`movdir64b`、`enqcmd`/`enqcmds` 共同点是
-**寄存器操作数本身是地址**，宽度由地址尺寸前缀选择。按 SDM 与
-iced-x86 的口径，`r32` 写法在 64 位模式发 `0x67`、`r64` 不发；
-`movdir64b`/`enqcmd(s)` 的目的寄存器宽度必须与源内存的地址尺寸一致。
+ADR-0124 推迟的 `umonitor`、`movdir64b`、`enqcmd`/`enqcmds` 共同点是**寄存器操作数本身是地址**，宽度由地址尺寸前缀选择。按 SDM 与 iced-x86 的口径，`r32` 写法在 64 位模式发 `0x67`、`r64` 不发；`movdir64b`/`enqcmd(s)` 的目的寄存器宽度必须与源内存的地址尺寸一致。
 
 实现分三层：
 
-1. **规格**：`ENC_LEGACY_RE` 允许 `SSE.A16|A32|A64.` 限定符，解析进
-   既有的 `InsnForm.ia`，合法 kind 从「仅 5」放宽到「1 与 5」；
-   `TYPE_WORDS` 末尾追加 `m512`（`F_MEM_ONLY|F_NOSHARE`、`mem_w=64`），
-   避免 4 字节目的寄存器与 64 字节内存共享宽度而永远不匹配。
-2. **编码器**：`emit_insn_form()` 对 kind 1 的 `ia` 复用 `AS202`/
-   `AS203` 做模式门控；每个内存操作数的 `mem_addr_bits()` 必须等于
-   `ia`，否则报新码 `AS258`；无内存操作数（`umonitor`）时按
-   `ia != mode_addr_bits(a)` 在指令体首部补 `0x67`，并沿用
-   `width_needs_i386()`。有内存时语句级 `emit_addr_prefix()` 已按地址
-   寄存器宽度发过，两处不重复。
-3. **反汇编**：`render_kind1()` 入口要求 `f->ia == c->adsz`，于是
-   64 位无 `67` 选 `r64`、有 `67` 选 `r32`，16 位反之。
+1. **规格**：`ENC_LEGACY_RE` 允许 `SSE.A16|A32|A64.` 限定符，解析进既有的 `InsnForm.ia`，合法 kind 从「仅 5」放宽到「1 与 5」；`TYPE_WORDS` 末尾追加 `m512`（`F_MEM_ONLY|F_NOSHARE`、`mem_w=64`），避免 4 字节目的寄存器与 64 字节内存共享宽度而永远不匹配。
+2. **编码器**：`emit_insn_form()` 对 kind 1 的 `ia` 复用 `AS202`/ `AS203` 做模式门控；每个内存操作数的 `mem_addr_bits()` 必须等于 `ia`，否则报新码 `AS258`；无内存操作数（`umonitor`）时按 `ia != mode_addr_bits(a)` 在指令体首部补 `0x67`，并沿用 `width_needs_i386()`。有内存时语句级 `emit_addr_prefix()` 已按地址寄存器宽度发过，两处不重复。
+3. **反汇编**：`render_kind1()` 入口要求 `f->ia == c->adsz`，于是 64 位无 `67` 选 `r64`、有 `67` 选 `r32`，16 位反之。
 
-`[isa]` 追加第 65 个键 `enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`；
-`umonitor` 用 `waitpkg`、`movdir64b` 用 `movdir`），前 64 位位序不变。
-不跟随 NASM 的两处缺陷：`bits 16` 的 `movdir64b eax, [bx]` 被 NASM
-编成 `[edi]`（本仓报 `AS258`）；`bits 32` 的 `enqcmd eax, [ebx]` 被
-NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
+`[isa]` 追加第 65 个键 `enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`；`umonitor` 用 `waitpkg`、`movdir64b` 用 `movdir`），前 64 位位序不变。不跟随 NASM 的两处缺陷：`bits 16` 的 `movdir64b eax, [bx]` 被 NASM 编成 `[edi]`（本仓报 `AS258`）；`bits 32` 的 `enqcmd eax, [ebx]` 被 NASM 拒绝（SDM/iced 承认，本仓编出 `66 0F 38 F8 03`）。
 
-验证：形式 2509→**2521**、助记符 1237→**1241**、类型词 85→**86**、
-诊断码 498→**499**；`nasm_syntax_matrix` 306→**325**（19 条全部
-`same`、不符 0）；
-`test_lang_asm` 9258→**9327**、`test_lang_disasm` 1789→**1969**；
-`nasm_diff` 306 例与 `iced_check` 276 例 mismatch 0；审计刷新为两侧
-成功 **977** / 候选 **301** / 未定 599，四条模板候选消失且 `--check`
-逐字节复现；Debug/Release CTest 各 **284/284**、构建零 warning。
+验证：形式 2509→**2521**、助记符 1237→**1241**、类型词 85→**86**、诊断码 498→**499**；`nasm_syntax_matrix` 306→**325**（19 条全部 `same`、不符 0）；`test_lang_asm` 9258→**9327**、`test_lang_disasm` 1789→**1969**；`nasm_diff` 306 例与 `iced_check` 276 例 mismatch 0；审计刷新为两侧成功 **977** / 候选 **301** / 未定 599，四条模板候选消失且 `--check` 逐字节复现；Debug/Release CTest 各 **284/284**、构建零 warning。
 
 ### 2026-11-30 文档：角色模型、流程术语与新人上手（TC-175 / ADR-0128）
 
-用户要求按审计建议全面落实。此前 `00-index.md` 只有 A/D/T 三个读者
-缩写，缺少架构设计师角色；流程术语也只有零散定义。本批新增
-`docs/roles.md`，定义 `OWNER`、`A`、`ARCH`、`D`、`T`、`REV`、`SEC`、
-`DOC`、`REL`、`CONTRIB` 十个角色及职责、阅读路径与决策权，`PERF`、
-`OPS` 标为按需角色；新增 `docs/guide-onboarding.md`，给出开发、测试、
-架构评审三条阅读线与 L0/L1 练习；`02-glossary.md` §5 收 17 个流程术语，
-只做索引不复制规则；`00-index.md` §2 补全新贡献者、架构、文档、发布
-路径；`process/ai-workflow.md` §1 与文档中心导航、README 增加入口。
+用户要求按审计建议全面落实。此前 `00-index.md` 只有 A/D/T 三个读者缩写，缺少架构设计师角色；流程术语也只有零散定义。本批新增 `docs/roles.md`，定义 `OWNER`、`A`、`ARCH`、`D`、`T`、`REV`、`SEC`、`DOC`、`REL`、`CONTRIB` 十个角色及职责、阅读路径与决策权，`PERF`、`OPS` 标为按需角色；新增 `docs/guide-onboarding.md`，给出开发、测试、架构评审三条阅读线与 L0/L1 练习；`02-glossary.md` §5 收 17 个流程术语，只做索引不复制规则；`00-index.md` §2 补全新贡献者、架构、文档、发布路径；`process/ai-workflow.md` §1 与文档中心导航、README 增加入口。
 
-边界：不改语言行为、公共 API/CLI、诊断文案、生成物、Golden 与验证
-矩阵；`03-requirements.md` §3 的外部用户角色不混入项目角色。验证：
-`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
-文档中心构建与站点链接检查；不跑 CTest。
+边界：不改语言行为、公共 API/CLI、诊断文案、生成物、Golden 与验证矩阵；`03-requirements.md` §3 的外部用户角色不混入项目角色。验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、文档中心构建与站点链接检查；不跑 CTest。
 
 ### 2026-11-30 文档：移除现行文档的外部模板对照（TC-176）
 
-用户指出项目建立时套用的外部模板不应成为读者理解文档的前提。本批
-清理 `00-index.md` 的框架说明、06 拆分理由、§1.2 标题与改名说明，
-以及 `03-requirements.md`、`07-traceability.md`、`plan/roadmap.md`、
-`plan/risks.md`、`process/document-versioning.md` 和
-`development-status.md` 中的对照表述，改为直接描述本项目的事实与
-理由。00–09 编号、目录结构、文档 URL 与链接目标保持不变。
+用户指出项目建立时套用的外部模板不应成为读者理解文档的前提。本批清理 `00-index.md` 的框架说明、06 拆分理由、§1.2 标题与改名说明，以及 `03-requirements.md`、`07-traceability.md`、`plan/roadmap.md`、`plan/risks.md`、`process/document-versioning.md` 和 `development-status.md` 中的对照表述，改为直接描述本项目的事实与理由。00–09 编号、目录结构、文档 URL 与链接目标保持不变。
 
-范围：历史记录（`development-log.md` 旧条目、旧交接、旧任务卡、
-`bug-log.md` 前言）与 Accepted ADR 按 append-only / 不可原地改写
-规则保留原样；用户已确认只清理现行文档。验证：现行文档检索零命中，
-文档门禁与站点构建见交接记录。
+范围：历史记录（`development-log.md` 旧条目、旧交接、旧任务卡、`bug-log.md` 前言）与 Accepted ADR 按 append-only / 不可原地改写规则保留原样；用户已确认只清理现行文档。验证：现行文档检索零命中，文档门禁与站点构建见交接记录。
 
 ### 2026-11-30 文档：重排文档地图 1.3–1.8（TC-177）
 
-原 §1.3「决策、计划与流程」混入对比报告、参考手册与流程；§1.4
-「协作运行时与工具」混入运行时、门禁、生成物与数据源，且未覆盖
-`tests/`、`tools/` 的真实目录。本批按已确认方案拆为六节：
+原 §1.3「决策、计划与流程」混入对比报告、参考手册与流程；§1.4「协作运行时与工具」混入运行时、门禁、生成物与数据源，且未覆盖 `tests/`、`tools/` 的真实目录。本批按已确认方案拆为六节：
 
 - §1.3 决策与依据：ADR 索引 + 外部依据；
 - §1.4 计划与流程：roadmap、risks 与 process 文档；
-- §1.5 对比、取证与报告：comparison/compatibility 报告、`tools/probes/`、
-  `tools/corpus/`、`tools/bios-port/`；
-- §1.6 测试与质量门禁：`tests/` 的单元、Golden、差分、fuzz、UBSan、
-  手动检查、数据、报告与生成器；
-- §1.7 生成器、数据源与开发工具：`tools/` 的数据源、生成器、生成物、
-  构建、文档工具、诊断、基准与手册；
+- §1.5 对比、取证与报告：comparison/compatibility 报告、`tools/probes/`、`tools/corpus/`、`tools/bios-port/`；
+- §1.6 测试与质量门禁：`tests/` 的单元、Golden、差分、fuzz、UBSan、手动检查、数据、报告与生成器；
+- §1.7 生成器、数据源与开发工具：`tools/` 的数据源、生成器、生成物、构建、文档工具、诊断、基准与手册；
 - §1.8 协作运行时：`.ai/` 与 `.githooks/`。
 
-新增 §1.9 文件归属速查；ADR 与对比报告改为索引行，不再逐份罗列。
-`test-cases.md`、`diagnostics.md` 从 §1.2 移到 §1.6；`reference/tatum-dbg.md`
-移到 §1.7；补登 `tools/gen_nasm_use_pkgs.py` 与 `src/nasm_use_pkgs.h`。
-00–09 编号、文档 URL、链接目标、`tests/` 与 `tools/` 的实际文件均未改。
-验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
-文档中心构建与站点链接检查；不跑 CTest。
+新增 §1.9 文件归属速查；ADR 与对比报告改为索引行，不再逐份罗列。`test-cases.md`、`diagnostics.md` 从 §1.2 移到 §1.6；`reference/tatum-dbg.md` 移到 §1.7；补登 `tools/gen_nasm_use_pkgs.py` 与 `src/nasm_use_pkgs.h`。00–09 编号、文档 URL、链接目标、`tests/` 与 `tools/` 的实际文件均未改。验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、文档中心构建与站点链接检查；不跑 CTest。
 
 ### 2026-11-30 工具：tools 目录物理整理（TC-178）
 
 按已确认的 Phase 2 方案整理 `tools/`：
 
-- `bench_assemble.py`、`bench_disasm.py`、`bench_memory.py` →
-  `tools/bench/`；
+- `bench_assemble.py`、`bench_disasm.py`、`bench_memory.py` → `tools/bench/`；
 - `tools/corpus/` → `tools/e2e/`，与只读输入语料 `tests/corpus/` 区分；
 - `audit_insn_coverage.py` → `tools/probes/`；
 - `list_extensions.py` → `tools/diag/`；
 - `check_doc_links.py`、`render_web_diagrams.py` → `tools/docs/`。
 
-同时修正 `check_doc_links`、`render_web_diagrams`、`list_extensions` 的
-仓库根上溯层级，更新 bench 用法与 `tools/e2e/` 内部路径；同步
-`tests/CMakeLists.txt`、`tests/test-cases.cmake` 并重新生成
-`docs/test-cases.md`；更新 `README.md`、`00-index.md`、需求/追踪/安全/
-运维/设计/计划/对比报告与 `tests/corpus` 说明；新增 `tools/README.md`
-目录约定与旧→新映射。
+同时修正 `check_doc_links`、`render_web_diagrams`、`list_extensions` 的仓库根上溯层级，更新 bench 用法与 `tools/e2e/` 内部路径；同步 `tests/CMakeLists.txt`、`tests/test-cases.cmake` 并重新生成 `docs/test-cases.md`；更新 `README.md`、`00-index.md`、需求/追踪/安全/ 运维/设计/计划/对比报告与 `tests/corpus` 说明；新增 `tools/README.md` 目录约定与旧→新映射。
 
-历史记录（`development-log.md` 旧条目、旧交接、旧任务卡与单份 Accepted
-ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验证：
-`py_compile`、脚本 `--help`/冒烟、文档门禁、CTest `nasm_corpus_syntax`
-等、文档中心构建与站点链接检查。
+历史记录（`development-log.md` 旧条目、旧交接、旧任务卡与单份 Accepted ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验证：`py_compile`、脚本 `--help`/冒烟、文档门禁、CTest `nasm_corpus_syntax` 等、文档中心构建与站点链接检查。
 
 ### 2026-11-30 测试：tests 目录地图与孤立文件核实（TC-179）
 
-`tests/AGENTS.md` 原来只有一行标题，新人仍需通读 `docs/testing.md`
-才能找到入口。本批补：
+`tests/AGENTS.md` 原来只有一行标题，新人仍需通读 `docs/testing.md` 才能找到入口。本批补：
 
-- 目录地图：`unit/`、`golden/`、`compare_nasm/`、`lexer_diff/`、
-  `fuzz/`、`ubsan/`、`manual/`、`corpus/`、`report/` 与顶层脚本的
-  用途和入口命令；
-- 新增测试落点表：C 单元、Golden、NASM/iced 对拍、词法差分、fuzz、
-  人工核对、用例说明、输入语料、报告模板分别放哪里、还要改什么；
-- 约定：新增 CTest 必须同步 `test-cases.cmake` 并跑
-  `gen_test_docs.py --check`；外部工具缺失用 77 跳过；不得放宽判据或
-  手改生成物。
+- 目录地图：`unit/`、`golden/`、`compare_nasm/`、`lexer_diff/`、`fuzz/`、`ubsan/`、`manual/`、`corpus/`、`report/` 与顶层脚本的用途和入口命令；
+- 新增测试落点表：C 单元、Golden、NASM/iced 对拍、词法差分、fuzz、人工核对、用例说明、输入语料、报告模板分别放哪里、还要改什么；
+- 约定：新增 CTest 必须同步 `test-cases.cmake` 并跑 `gen_test_docs.py --check`；外部工具缺失用 77 跳过；不得放宽判据或手改生成物。
 
-同时核实孤立文件：根目录 `Logo` 是 2026-11-18 入库的品牌字标
-（`3240c8e`），`tests/Logo` 是 `unit_tests.py` 使用的终端字标，两者
-内容与用途不同；`nul` 当前不存在。两者均保留，
-`development-status.md` 的过期「残留」记录已改为核实结论。
-验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
+同时核实孤立文件：根目录 `Logo` 是 2026-11-18 入库的品牌字标（`3240c8e`），`tests/Logo` 是 `unit_tests.py` 使用的终端字标，两者内容与用途不同；`nul` 当前不存在。两者均保留，`development-status.md` 的过期「残留」记录已改为核实结论。验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
 --check`；不跑 CTest。
 
 ### 2026-11-30 文档：新人入门手册与 30 天 tutorial（TC-180）
@@ -10460,793 +4913,317 @@ ADR）中的旧路径按 append-only 保留，映射表供重跑时换算。验�
 以新人视角把入门内容从单页扩成 `docs/onboarding/` 五篇：
 
 - `README.md`：许可边界、角色路线、四份主文档、60 分钟最短闭环；
-- `01-environment.md`：环境检查、Windows/Linux 构建、首次运行、首次
-  测试、常见环境坑与 IDE 建议；
-- `02-workflow.md`：L0–L3 例子、任务卡样例、DoR 六问、TDD 红绿、
-  验证矩阵、收尾/提交/评审、外部贡献与缺陷报告；
-- `03-codebase-tour.md`：目录地图、主流水线、`mov eax, 60` 追踪、
-  按改动类型找入口、调试命令；
-- `04-tutorial-30-days.md`：30 天逐日目标/阅读/操作/交付，每周验收与
-  capstone。
+- `01-environment.md`：环境检查、Windows/Linux 构建、首次运行、首次测试、常见环境坑与 IDE 建议；
+- `02-workflow.md`：L0–L3 例子、任务卡样例、DoR 六问、TDD 红绿、验证矩阵、收尾/提交/评审、外部贡献与缺陷报告；
+- `03-codebase-tour.md`：目录地图、主流水线、`mov eax, 60` 追踪、按改动类型找入口、调试命令；
+- `04-tutorial-30-days.md`：30 天逐日目标/阅读/操作/交付，每周验收与 capstone。
 
-`guide-onboarding.md` 改为入口页，避免与详细内容重复；新增根目录
-`CONTRIBUTING.md`，明确 Tatum 为专有软件、外部贡献需书面授权、当前
-无公开 CLA/DCO/PR 流程；README 的「参与开发」与文档中心导航/侧栏接入
-`onboarding/`。未改代码、测试、生成物与验证矩阵。
-验证：`check_docs.py`（194 docs / 128 ADRs）、`gen_test_docs.py
+`guide-onboarding.md` 改为入口页，避免与详细内容重复；新增根目录 `CONTRIBUTING.md`，明确 Tatum 为专有软件、外部贡献需书面授权、当前无公开 CLA/DCO/PR 流程；README 的「参与开发」与文档中心导航/侧栏接入 `onboarding/`。未改代码、测试、生成物与验证矩阵。验证：`check_docs.py`（194 docs / 128 ADRs）、`gen_test_docs.py
 --check`、`doc_version.py --check`、`check_doc_links.py`、站点构建与
 站点链接检查；不跑 CTest。
 
 ### 2026-11-30 运维：文档中心统一发布到 hexminds.com（TC-181）
 
-GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，但站点
-实际已能通过 SSH 发布到 `hexminds.com:/var/www/tatum/`。本批把发布口径
-固定下来：
+GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，但站点实际已能通过 SSH 发布到 `hexminds.com:/var/www/tatum/`。本批把发布口径固定下来：
 
-- `docs/09-operations.md` 新增 §5.1：本地构建、链接校验、备份旧版、
-  rsync 上传、属主恢复、线上哈希/HTTP 校验与回滚；
-- `.github/workflows/docs-deploy.yml` 改为仅 `workflow_dispatch`，
-  作为备用；不再由 `master` 推送自动触发；
-- `docs-ci.yml`、`ci.yml` 与 `README.md` 同步说明：文档校验仍可由
-  `docs-ci` 承担，文档中心发布统一走 hexminds.com，Actions 账单/限额
-  不是发布阻塞，也不作为成功判据；
-- 主机、账号、密钥不入库，发布后把提交哈希与校验结果写进 status 或
-  交接记录。
+- `docs/09-operations.md` 新增 §5.1：本地构建、链接校验、备份旧版、rsync 上传、属主恢复、线上哈希/HTTP 校验与回滚；
+- `.github/workflows/docs-deploy.yml` 改为仅 `workflow_dispatch`，作为备用；不再由 `master` 推送自动触发；
+- `docs-ci.yml`、`ci.yml` 与 `README.md` 同步说明：文档校验仍可由 `docs-ci` 承担，文档中心发布统一走 hexminds.com，Actions 账单/限额不是发布阻塞，也不作为成功判据；
+- 主机、账号、密钥不入库，发布后把提交哈希与校验结果写进 status 或交接记录。
 
 验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
 --check`、`check_doc_links.py`、YAML 解析；不跑 CTest。
 
 ### 2026-11-30 文档：社区说明文档（TC-182）
 
-按用户确认的社区口径（专有许可、首期只做 GitHub、暂不接收外部代码）
-补齐说明文档：
+按用户确认的社区口径（专有许可、首期只做 GitHub、暂不接收外部代码）补齐说明文档：
 
-- `docs/community.md`：社区平台、讨论分类、参与规则、决策路径、贡献
-  边界与响应预期的唯一事实源；根目录 `COMMUNITY.md` 只做入口摘要；
-- `CODE_OF_CONDUCT.md`：参考 Contributor Covenant 2.1 的中文行为准则；
-  行为问题走私信或 GitHub Report abuse，安全漏洞走 `SECURITY.md`；
-- `SECURITY.md`：仅收 `master` 最新构建，GitHub Private vulnerability
-  reporting 为主渠道，说明无 SLA、无赏金；
+- `docs/community.md`：社区平台、讨论分类、参与规则、决策路径、贡献边界与响应预期的唯一事实源；根目录 `COMMUNITY.md` 只做入口摘要；
+- `CODE_OF_CONDUCT.md`：参考 Contributor Covenant 2.1 的中文行为准则；行为问题走私信或 GitHub Report abuse，安全漏洞走 `SECURITY.md`；
+- `SECURITY.md`：仅收 `master` 最新构建，GitHub Private vulnerability reporting 为主渠道，说明无 SLA、无赏金；
 - `SUPPORT.md`：使用、Bug、文档、想法、安全、行为问题各自去哪；
-- `CONTRIBUTING.md`：外部部分收紧为「欢迎反馈、暂不接收代码 PR」，
-  删除「取得授权后可提交代码」的旧表述；
+- `CONTRIBUTING.md`：外部部分收紧为「欢迎反馈、暂不接收代码 PR」，删除「取得授权后可提交代码」的旧表述；
 - `README.md`、`docs/00-index.md`、站点导航与侧栏接入社区页。
 
-不改 `LICENSE`、代码、测试、生成物与验证矩阵。验证：`check_docs.py`、
-`gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、
-站点构建与站点链接检查；不跑 CTest。
+不改 `LICENSE`、代码、测试、生成物与验证矩阵。验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、站点构建与站点链接检查；不跑 CTest。
 
 ### 2026-11-30 社区：欢迎帖发布并置顶（TC-182）
 
-在 GitHub Discussions 的 Announcements 发布并置顶欢迎帖
-（<https://github.com/hexminds/tatum/discussions/2>），正文覆盖许可边界、
-分类指引、提问要求、安全与行为举报渠道；`docs/community.md` §9 勾选
-「发布并置顶欢迎帖」，0.1→0.2。仓库侧不改代码、测试、生成物与验证矩阵。
+在 GitHub Discussions 的 Announcements 发布并置顶欢迎帖（<https://github.com/hexminds/tatum/discussions/2>），正文覆盖许可边界、分类指引、提问要求、安全与行为举报渠道；`docs/community.md` §9 勾选「发布并置顶欢迎帖」，0.1→0.2。仓库侧不改代码、测试、生成物与验证矩阵。
 
 验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
 --check`、`check_doc_links.py`、站点构建与站点链接检查；不跑 CTest。
 
 ### 2026-11-30 社区：Issue 模板与安全报告渠道（TC-183）
 
-新增 `.github/ISSUE_TEMPLATE/bug_report.yml`、`documentation.yml` 与
-`config.yml`：Bug 与文档问题使用 Issue Forms 强制最小信息，空白 Issue
-关闭，使用问题、功能想法与安全报告分别导流到 Q&A、Ideas 与安全说明。
+新增 `.github/ISSUE_TEMPLATE/bug_report.yml`、`documentation.yml` 与 `config.yml`：Bug 与文档问题使用 Issue Forms 强制最小信息，空白 Issue 关闭，使用问题、功能想法与安全报告分别导流到 Q&A、Ideas 与安全说明。
 
-核查发现 GitHub 只为公开仓库提供 Private vulnerability reporting，本仓库
-为私有库，设置页没有该入口（平台限制）。经用户确认保持私有，安全报告
-改为「仓库所有者 GitHub 资料页的私密联系方式」；`SECURITY.md`、
-`docs/community.md`、`SUPPORT.md`、`COMMUNITY.md`、
-`CODE_OF_CONDUCT.md` 同步，`00-index` §1.8 登记模板目录；community
-0.2→0.3、00-index 0.38→0.39。
+核查发现 GitHub 只为公开仓库提供 Private vulnerability reporting，本仓库为私有库，设置页没有该入口（平台限制）。经用户确认保持私有，安全报告改为「仓库所有者 GitHub 资料页的私密联系方式」；`SECURITY.md`、`docs/community.md`、`SUPPORT.md`、`COMMUNITY.md`、`CODE_OF_CONDUCT.md` 同步，`00-index` §1.8 登记模板目录；community 0.2→0.3、00-index 0.38→0.39。
 
-验证：三份 YAML 经 PowerShell `ConvertFrom-Yaml` 解析；`check_docs.py`、
-`gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、
-站点构建与站点链接检查；不跑 CTest。模板需推送后在 `/issues/new/choose`
-生效。
+验证：三份 YAML 经 PowerShell `ConvertFrom-Yaml` 解析；`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、`check_doc_links.py`、站点构建与站点链接检查；不跑 CTest。模板需推送后在 `/issues/new/choose` 生效。
 
 ### 2026-11-30 文档站：响应式正文宽度（TC-184）
 
-用户反馈文档中心只用了中间一部分宽度，且希望在 4K 屏上自动调整。
-`website/.vitepress/theme/custom.css` 把 `--vp-layout-max-width` 设为
-`100%`（布局占满视口），正文上限按视口分档：低于 1600px 为 1100px、
-≥1600 为 1200px、≥1920 为 1400px、≥2560 为 1800px、≥3200 为 2400px。
-VitePress 对带侧边目录的页面有
-`.VPDoc.has-aside .content-container[data-v-*] { max-width: 688px }`
-的 scoped 规则，原 `.VPDoc .content-container` 无法覆盖；改用
-`#app .VPDoc .content-container` 提高优先级。表格横向滚动规则保留。
+用户反馈文档中心只用了中间一部分宽度，且希望在 4K 屏上自动调整。`website/.vitepress/theme/custom.css` 把 `--vp-layout-max-width` 设为 `100%`（布局占满视口），正文上限按视口分档：低于 1600px 为 1100px、≥1600 为 1200px、≥1920 为 1400px、≥2560 为 1800px、≥3200 为 2400px。VitePress 对带侧边目录的页面有 `.VPDoc.has-aside .content-container[data-v-*] { max-width: 688px }` 的 scoped 规则，原 `.VPDoc .content-container` 无法覆盖；改用 `#app .VPDoc .content-container` 提高优先级。表格横向滚动规则保留。
 
-验证：`docs:build`；`vitepress preview` 用 1920/2560/3840 三个视口
-实测：布局变量均为 `100%`，正文计算上限分别为 1400px / 1800px /
-2400px，实际宽度 1233px / 1800px / 2400px；1040px 视口下正文实际
-625px，无横向溢出；站点链接检查；不跑 CTest。
+验证：`docs:build`；`vitepress preview` 用 1920/2560/3840 三个视口实测：布局变量均为 `100%`，正文计算上限分别为 1400px / 1800px / 2400px，实际宽度 1233px / 1800px / 2400px；1040px 视口下正文实际 625px，无横向溢出；站点链接检查；不跑 CTest。
 
 
 
 ### 2026-11-30 P20 第九批：AVX-512 整数补口（TC-185 / ADR-0129）
 
-用户经选项卡片选定「AVX-512 整数补口」并确认方案。审计候选 301 条里
-归并出五组整族缺失，共 29 个助记符 / 37 行：DQ 位逻辑
-`vpandq`/`vpandnq`/`vporq`/`vpxorq`（`0F DB/DF/EB/EF` 的 W1，含
-`m64bcst`）、`vpermw`（`0F38 8D`）、VBMI2 的
-`vpcompressb/w`/`vpexpandb/w`（`63`/`62`）与双寄存器移位
-`vpshld*`/`vpshrd*`（立即数 `0F3A 70-73`、向量 `0F38 70-73`）、
-BITALG/VPOPCNTDQ（`0F38 54/55`）、VNNI（`0F38 50-53`，含
-`m32bcst`）。字节判据为 NASM 3.02 与 iced-x86 双基线，探针覆盖
-128/256/512、掩码、`disp8×N` 与广播。
+用户经选项卡片选定「AVX-512 整数补口」并确认方案。审计候选 301 条里归并出五组整族缺失，共 29 个助记符 / 37 行：DQ 位逻辑 `vpandq`/`vpandnq`/`vporq`/`vpxorq`（`0F DB/DF/EB/EF` 的 W1，含 `m64bcst`）、`vpermw`（`0F38 8D`）、VBMI2 的 `vpcompressb/w`/`vpexpandb/w`（`63`/`62`）与双寄存器移位 `vpshld*`/`vpshrd*`（立即数 `0F3A 70-73`、向量 `0F38 70-73`）、BITALG/VPOPCNTDQ（`0F38 54/55`）、VNNI（`0F38 50-53`，含 `m32bcst`）。字节判据为 NASM 3.02 与 iced-x86 双基线，探针覆盖 128/256/512、掩码、`disp8×N` 与广播。
 
-三处口径：① `0F38 8D` 的 W 位是族分界——W1 才是 `vpermw`，W0 被
-iced 解成 `vpermb`，数据行漏写 `W` 会静默编出另一条指令；②
-`vpcompressb`/`vpexpandb` 的 `disp8` 按元素 1 字节压缩，生成器原本
-没有 `T1` 元组，故新增 `T1` 并把 `mem_analyze()` 的「不压缩」哨兵从
-1 改为 0（`0 = 不压缩，≥1 = 压缩`），6 处非元组调用点实参改 0、EVEX
-调用点直接传 `n`；既有行 `tuple_n` 不是 0 就是 ≥2，改动前后同分支、
-字节不变，反汇编侧不动；③ `vpexpand*` 没有存储形式，NASM 与 iced
-同判，不跟随。
+三处口径：① `0F38 8D` 的 W 位是族分界——W1 才是 `vpermw`，W0 被 iced 解成 `vpermb`，数据行漏写 `W` 会静默编出另一条指令；② `vpcompressb`/`vpexpandb` 的 `disp8` 按元素 1 字节压缩，生成器原本没有 `T1` 元组，故新增 `T1` 并把 `mem_analyze()` 的「不压缩」哨兵从 1 改为 0（`0 = 不压缩，≥1 = 压缩`），6 处非元组调用点实参改 0、EVEX 调用点直接传 `n`；既有行 `tuple_n` 不是 0 就是 ≥2，改动前后同分支、字节不变，反汇编侧不动；③ `vpexpand*` 没有存储形式，NASM 与 iced 同判，不跟随。
 
-新增 4 个扩展键 `avx512vbmi2`（`ECX[6]`）、`avx512bitalg`（`ECX[12]`）、
-`avx512vpopcntdq`（`ECX[14]`）、`avx512vnni`（`ECX[11]`），并挂到
-`icelake`/`sapphirerapids`/`zen4`，避免死键。指令表 1241→1270
-助记符 / 2521→2558 形式、类型词仍 86、`[isa]` 65→69、诊断码不变；
-`nasm_syntax_matrix` 325→360（新增 35 条全 `same`）、
-`test_lang_asm` 9327→9416、`test_lang_disasm` 1969→2150。
+新增 4 个扩展键 `avx512vbmi2`（`ECX[6]`）、`avx512bitalg`（`ECX[12]`）、`avx512vpopcntdq`（`ECX[14]`）、`avx512vnni`（`ECX[11]`），并挂到 `icelake`/`sapphirerapids`/`zen4`，避免死键。指令表 1241→1270 助记符 / 2521→2558 形式、类型词仍 86、`[isa]` 65→69、诊断码不变；`nasm_syntax_matrix` 325→360（新增 35 条全 `same`）、`test_lang_asm` 9327→9416、`test_lang_disasm` 1969→2150。
 
-验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
-CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑
-两侧成功 977→1006、候选 301→272，`--check` 逐字节复现；文档门禁
-`check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`。
-版本变化：ADR README 1.51→1.52、`syntax-v0.1.md` 1.21→1.22、
-`design-insn-tables.md` 0.60→0.61、`roadmap.md` 0.114→0.115、
-`development-status.md` 2.82→2.83、审计报告 0.9→1.0。
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置 CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑两侧成功 977→1006、候选 301→272，`--check` 逐字节复现；文档门禁 `check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`。版本变化：ADR README 1.51→1.52、`syntax-v0.1.md` 1.21→1.22、`design-insn-tables.md` 0.60→0.61、`roadmap.md` 0.114→0.115、`development-status.md` 2.82→2.83、审计报告 0.9→1.0。
 
 ### 2026-11-30 P20 第十批：AVX-512 浮点补口（TC-186 / ADR-0130）
 
-用户经选项卡片选定「AVX-512 浮点补口」并确认方案。审计候选里归并出
-四组缺口，共 20 个助记符 / 24 行：插入/抽取通道
-`vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与对应
-`vextract*`、修约 `vfixupimmps/pd`（各含全向量与广播两行）、标量
-`vrcp14ss/sd` 与 `vrsqrt14ss/sd`。既有的
-`vinsertf64x2`/`vextractf64x2`（L1/L2、T16）是编码模板；字节判据同样
-是 NASM 3.02 与 iced-x86 双基线。
+用户经选项卡片选定「AVX-512 浮点补口」并确认方案。审计候选里归并出四组缺口，共 20 个助记符 / 24 行：插入/抽取通道 `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与对应 `vextract*`、修约 `vfixupimmps/pd`（各含全向量与广播两行）、标量 `vrcp14ss/sd` 与 `vrsqrt14ss/sd`。既有的 `vinsertf64x2`/`vextractf64x2`（L1/L2、T16）是编码模板；字节判据同样是 NASM 3.02 与 iced-x86 双基线。
 
-四处口径：① 128 位通道源是 `T16`（`[rax+16]`→`01`、
-`[rax+64]`→`04`），256 位通道源是 `T32`（`[rax+32]`→`01`、
-`[rax+64]`→`02`）；② W0=ps/f32/i32、W1=pd/f64/i64，漏写 `W` 会串族；
-③ `i64x2` 有 L1（ymm）与 L2（zmm）两档，其余新增插入/抽取是 EVEX.512
-独有，SDM 与 NASM 都没有 128/256 位载体；④ 广播只属打包
-`vfixupimm`（`m32bcst`→`T4`、`m64bcst`→`T8`），标量 rcp/rsqrt 按元素
-字节 `T4/T8`（与 `vaddss/sd` 同口径，不用 `T1`）。
+四处口径：① 128 位通道源是 `T16`（`[rax+16]`→`01`、`[rax+64]`→`04`），256 位通道源是 `T32`（`[rax+32]`→`01`、`[rax+64]`→`02`）；② W0=ps/f32/i32、W1=pd/f64/i64，漏写 `W` 会串族；③ `i64x2` 有 L1（ymm）与 L2（zmm）两档，其余新增插入/抽取是 EVEX.512 独有，SDM 与 NASM 都没有 128/256 位载体；④ 广播只属打包 `vfixupimm`（`m32bcst`→`T4`、`m64bcst`→`T8`），标量 rcp/rsqrt 按元素字节 `T4/T8`（与 `vaddss/sd` 同口径，不用 `T1`）。
 
-复用既有 `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器、
-编码器、反汇编器零改动；L1 行的 `avx512vl` 由既有门禁自动补。
-指令表 1270→1290 助记符 / 2558→2582 形式、类型词仍 86、诊断码不变；
-`nasm_syntax_matrix` 360→391（新增 31 条全 `same`）、
-`test_lang_asm` 9416→9497、`test_lang_disasm` 2150→2319。
+复用既有 `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器、编码器、反汇编器零改动；L1 行的 `avx512vl` 由既有门禁自动补。指令表 1270→1290 助记符 / 2558→2582 形式、类型词仍 86、诊断码不变；`nasm_syntax_matrix` 360→391（新增 31 条全 `same`）、`test_lang_asm` 9416→9497、`test_lang_disasm` 2150→2319。
 
-验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
-CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑
-两侧成功 1006→1019、候选 272→259（7 个抽取助记符不在模板覆盖内，
-仍留「未定」），`--check` 逐字节复现；文档门禁 `check_docs.py`、
-`doc_version.py --check`、`gen_test_docs.py --check`。
-版本变化：ADR README 1.52→1.53、`design-insn-tables.md` 0.61→0.62、
-`roadmap.md` 0.115→0.116、`development-status.md` 2.83→2.84、
-审计报告 1.0→1.1；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置 CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计重跑两侧成功 1006→1019、候选 272→259（7 个抽取助记符不在模板覆盖内，仍留「未定」），`--check` 逐字节复现；文档门禁 `check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`。版本变化：ADR README 1.52→1.53、`design-insn-tables.md` 0.61→0.62、`roadmap.md` 0.115→0.116、`development-status.md` 2.83→2.84、审计报告 1.0→1.1；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
 
 ## 2026-11-30 P20 第十一批：AVX-512 标量浮点补口（TC-187 / ADR-0131）
 
-P20 补码第十一批，用户经选项卡片选定「vfixupimmss/sd 与标量浮点缺口」
-并确认方案（含 BUG-037）。三组打包 EVEX 族的标量对应形式此前全表零
-命中：`vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd`，共 6 个
-助记符、6 行。
+P20 补码第十一批，用户经选项卡片选定「vfixupimmss/sd 与标量浮点缺口」并确认方案（含 BUG-037）。三组打包 EVEX 族的标量对应形式此前全表零命中：`vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd`，共 6 个助记符、6 行。
 
-四处口径：① 标量 `vgetmant` 的操作码是 `0F3A:27`，不是打包的 `26`；
-② `ss` 是 W0 + `T4`、`sd` 是 W1 + `T8`，按元素字节压缩；③ 全部 `LIG`；
-④ `vfpclass` 无 `NDS`（`k`、源、imm8 三操作数），fixupimm/getmant 是
-四操作数。NASM 3.02 与 iced-x86 双向逐字节核对。探测同时发现 BUG-037：
-`vrcp28sd`/`vrsqrt28sd` 的元组误写 `T4`，tatum 对 `[rax+8]` 发 `02`、
-`[rax+64]` 发 `10`，NASM 为 `01`/`08`；本批改为 `T8` 并补回归。
+四处口径：① 标量 `vgetmant` 的操作码是 `0F3A:27`，不是打包的 `26`；② `ss` 是 W0 + `T4`、`sd` 是 W1 + `T8`，按元素字节压缩；③ 全部 `LIG`；④ `vfpclass` 无 `NDS`（`k`、源、imm8 三操作数），fixupimm/getmant 是四操作数。NASM 3.02 与 iced-x86 双向逐字节核对。探测同时发现 BUG-037：`vrcp28sd`/`vrsqrt28sd` 的元组误写 `T4`，tatum 对 `[rax+8]` 发 `02`、`[rax+64]` 发 `10`，NASM 为 `01`/`08`；本批改为 `T8` 并补回归。
 
-复用既有 `EVEX.LIG`、`NDS`、`/r`、`+ib`、`T4/T8` 与类型词，生成器、
-编码器、反汇编器零改动。指令表 1290→1296 助记符 / 2582→2588 形式、
-类型词仍 86、诊断码不变；`nasm_syntax_matrix` 391→414（新增 23 条全
-`same`）、`test_lang_asm` 9497→9567、`test_lang_disasm` 2319→2404。
+复用既有 `EVEX.LIG`、`NDS`、`/r`、`+ib`、`T4/T8` 与类型词，生成器、编码器、反汇编器零改动。指令表 1290→1296 助记符 / 2582→2588 形式、类型词仍 86、诊断码不变；`nasm_syntax_matrix` 391→414（新增 23 条全 `same`）、`test_lang_asm` 9497→9567、`test_lang_disasm` 2319→2404。
 
-验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
-CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计 `--check`
-逐字节复现、计数保持 1019/259/599（模板未覆盖 `k` 目的与标量 imm8
-形态）；文档门禁 `check_docs.py`、`doc_version.py --check`、
-`gen_test_docs.py --check`。
-版本变化：ADR README 1.53→1.54、`design-insn-tables.md` 0.62→0.63、
-`roadmap.md` 0.116→0.117、`development-status.md` 2.84→2.85、
-`development-log.md` 0.266→0.267；审计报告不变（计数与正文一致）；
-`syntax-v0.1.md` 不变（无新增语法或扩展键）。
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置 CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计 `--check` 逐字节复现、计数保持 1019/259/599（模板未覆盖 `k` 目的与标量 imm8 形态）；文档门禁 `check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`。版本变化：ADR README 1.53→1.54、`design-insn-tables.md` 0.62→0.63、`roadmap.md` 0.116→0.117、`development-status.md` 2.84→2.85、`development-log.md` 0.266→0.267；审计报告不变（计数与正文一致）；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
 
 ## 2026-11-30 P20 第十二批：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 
-P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并」，并在
-方案卡片上确认延后 AVX10.2 的 map 5 形式。补 8 个助记符、12 行：
-`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B`，四操作数 + `imm8`）、
-`vroundps/pd`（`VEX.66.0F3A:08/09`，`vx` 一行覆盖 128/256）、
-`vcvt{s,d}2usi`（`EVEX.LIG.NM.ER.F{3,2}.0F:79`）与
-`vcvtt{s,d}2usi`（同前缀 `78` + `SAE`）。
+P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并」，并在方案卡片上确认延后 AVX10.2 的 map 5 形式。补 8 个助记符、12 行：`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B`，四操作数 + `imm8`）、`vroundps/pd`（`VEX.66.0F3A:08/09`，`vx` 一行覆盖 128/256）、`vcvt{s,d}2usi`（`EVEX.LIG.NM.ER.F{3,2}.0F:79`）与 `vcvtt{s,d}2usi`（同前缀 `78` + `SAE`）。
 
-四处口径：① `vround*` 只有 VEX 形态，AVX-512 对应 `vrndscale*`，故
-`vroundps/pd` 用 `vx` 而不是 `vzx`；② `vroundss/sd` 是 NDS 四操作数，
-`vroundps/pd` 是三操作数；③ `vcvt*2usi` 目的为 GPR，写 `NM`，W 位只
-区分 `r32`/`r64`，源元素宽度由助记符决定，元组 `ss→T4`、`sd→T8`；
-④ 非截断 `79` 用 `ER`、截断 `78` 用 `SAE`。NASM 3.02 与 iced-x86
-双向逐字节核对。
+四处口径：① `vround*` 只有 VEX 形态，AVX-512 对应 `vrndscale*`，故 `vroundps/pd` 用 `vx` 而不是 `vzx`；② `vroundss/sd` 是 NDS 四操作数，`vroundps/pd` 是三操作数；③ `vcvt*2usi` 目的为 GPR，写 `NM`，W 位只区分 `r32`/`r64`，源元素宽度由助记符决定，元组 `ss→T4`、`sd→T8`；④ 非截断 `79` 用 `ER`、截断 `78` 用 `SAE`。NASM 3.02 与 iced-x86 双向逐字节核对。
 
-探测发现 BUG-038：NASM 3.02 对这两族的 `{rn-sae}`/`{sae}` 报
-`not an expected decorator`，而裸字节与 tatum 一致；把 EVEX `b` 位置 1
-后 iced-x86 明确解码出对应装饰符，判定为 NASM 装饰符表漏登记。矩阵只收
-无装饰符写法，装饰符字节由单测钉住。
+探测发现 BUG-038：NASM 3.02 对这两族的 `{rn-sae}`/`{sae}` 报 `not an expected decorator`，而裸字节与 tatum 一致；把 EVEX `b` 位置 1 后 iced-x86 明确解码出对应装饰符，判定为 NASM 装饰符表漏登记。矩阵只收无装饰符写法，装饰符字节由单测钉住。
 
-复用既有 VEX/EVEX 规格与类型词，生成器、编码器、反汇编器零改动。
-指令表 1296→1304 助记符 / 2588→2600 形式、类型词仍 86、诊断码不变；
-`nasm_syntax_matrix` 414→439（新增 25 条全 `same`）、`test_lang_asm`
-9567→9652、`test_lang_disasm` 2404→2513。
+复用既有 VEX/EVEX 规格与类型词，生成器、编码器、反汇编器零改动。指令表 1296→1304 助记符 / 2588→2600 形式、类型词仍 86、诊断码不变；`nasm_syntax_matrix` 414→439（新增 25 条全 `same`）、`test_lang_asm` 9567→9652、`test_lang_disasm` 2404→2513。
 
-验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置
-CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计
-`--check` 逐字节复现、两侧成功 1019→1023、候选 259→255、未定 599
-不变（`vround*` 的模板形态 NASM 也拒收）；文档门禁 `check_docs.py`、
-`doc_version.py --check`、`gen_test_docs.py --check`。
-版本变化：ADR README 1.54→1.55、`design-insn-tables.md` 0.63→0.64、
-`roadmap.md` 0.117→0.118、`development-status.md` 2.85→2.86、
-`development-log.md` 0.267→0.268、`reference/sources.md` 0.4→0.5、
-审计报告 1.1→1.2；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
+验证：`check_insn_tables.py`；Debug/Release 构建零 warning、双配置 CTest 各 284/284（含 `nasm_diff_8086`、`iced_check_8086`）；审计 `--check` 逐字节复现、两侧成功 1019→1023、候选 259→255、未定 599 不变（`vround*` 的模板形态 NASM 也拒收）；文档门禁 `check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`。版本变化：ADR README 1.54→1.55、`design-insn-tables.md` 0.63→0.64、`roadmap.md` 0.117→0.118、`development-status.md` 2.85→2.86、`development-log.md` 0.267→0.268、`reference/sources.md` 0.4→0.5、审计报告 1.1→1.2；`syntax-v0.1.md` 不变（无新增语法或扩展键）。
 
 ## 2026-11-30 文档中心 AGENTS 内链与文档一致性修正（BUG-039）
 
-用户指出文档中心里 `AGENTS.md` 指向 GitHub，与 `00-index.md` 表中其它文档的
-站内链接不一致。修复方式：`prepare-docs.mjs` 把仓库根 `AGENTS.md` 复制为
-镜像根 `AGENTS.md`，并把指向它的链接统一改写为站内 `/AGENTS`；站点侧栏
-「概览与章程」加入该页。`AGENTS.md` 正文没有 Markdown 链接，无需二次改写；
-`editLink` 改为按页面区分（`/AGENTS` → 仓库根 `AGENTS.md`，其余 → `docs/`）。
-其余根级文件（`README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`COMMUNITY.md`、
-`LICENSE`）按 BUG-035 的边界继续外链 GitHub，不进站点镜像。
+用户指出文档中心里 `AGENTS.md` 指向 GitHub，与 `00-index.md` 表中其它文档的站内链接不一致。修复方式：`prepare-docs.mjs` 把仓库根 `AGENTS.md` 复制为镜像根 `AGENTS.md`，并把指向它的链接统一改写为站内 `/AGENTS`；站点侧栏「概览与章程」加入该页。`AGENTS.md` 正文没有 Markdown 链接，无需二次改写；`editLink` 改为按页面区分（`/AGENTS` → 仓库根 `AGENTS.md`，其余 → `docs/`）。其余根级文件（`README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`COMMUNITY.md`、`LICENSE`）按 BUG-035 的边界继续外链 GitHub，不进站点镜像。
 
 一致性排查另修三处：
 
 - `00-index.md` 的「66 条 FR + 6 条 NFR」改为 103/8；
-- `03-requirements.md` 的「74 条 FR + 6 条 NFR」改为 103/8，并把
-  「971 个助记符 / 1984 个形式」改为量级表述，避免运行数字写死后过期；
-- `tests/check_docs.py` 的 FR/NFR 正则由 `\d{2}` 改为 `\d{2,}`：原写法漏掉
-  FR-100～FR-103，`requirements traced` 长期少报 4 条（BUG-039）。
+- `03-requirements.md` 的「74 条 FR + 6 条 NFR」改为 103/8，并把「971 个助记符 / 1984 个形式」改为量级表述，避免运行数字写死后过期；
+- `tests/check_docs.py` 的 FR/NFR 正则由 `\d{2}` 改为 `\d{2,}`：原写法漏掉 FR-100～FR-103，`requirements traced` 长期少报 4 条（BUG-039）。
 
-验证：`node website/scripts/prepare-docs.mjs` 生成 201 篇、站外改写 35 处，
-`00-index.md` 中 AGENTS 链接为 `/AGENTS`；`npm run docs:build` 通过（13.00s，
-无死链），产物 `AGENTS.html` 存在且标题正确；`tests/check_docs.py` 报
-199 docs / 3872 id refs / 111 requirements traced / 132 ADRs；
-`doc_version.py --check`、`gen_test_docs.py --check` 通过；
-`tools/docs/check_doc_links.py` 源文档扫描 OK（`--site` 的 `[outside]`
-列表为既有的站外引用，属预期）。
+验证：`node website/scripts/prepare-docs.mjs` 生成 201 篇、站外改写 35 处，`00-index.md` 中 AGENTS 链接为 `/AGENTS`；`npm run docs:build` 通过（13.00s，无死链），产物 `AGENTS.html` 存在且标题正确；`tests/check_docs.py` 报 199 docs / 3872 id refs / 111 requirements traced / 132 ADRs；`doc_version.py --check`、`gen_test_docs.py --check` 通过；`tools/docs/check_doc_links.py` 源文档扫描 OK（`--site` 的 `[outside]` 列表为既有的站外引用，属预期）。
 
-版本变化：`00-index.md` 0.39→0.40、`03-requirements.md` 0.64→0.65、
-`development-status.md` 2.86→2.87、`development-log.md` 0.268→0.269。
+版本变化：`00-index.md` 0.39→0.40、`03-requirements.md` 0.64→0.65、`development-status.md` 2.86→2.87、`development-log.md` 0.268→0.269。
 
 ## 2026-11-30 P20 第十三批：EVEX map 5/6 与 AVX10 FP16/BF16（TC-189 / ADR-0133）
 
-用户在选项卡片上选定 AVX10 FP16/BF16 族并确认方案。先补编码地基，再落
-15 个助记符 / 23 行基础算术。
+用户在选项卡片上选定 AVX10 FP16/BF16 族并确认方案。先补编码地基，再落 15 个助记符 / 23 行基础算术。
 
-根因是反汇编把 EVEX 的 `mm` 当成 2 位：`vaddph` 的 `P0=F5`（低三位 101 =
-map 5）、`vcvtph2psx` 的 `P0=F6`（map 6）都被旧判定 `(p0>>2)&3 != 0`
-拒绝，整族字节退成 `db`。本批：
+根因是反汇编把 EVEX 的 `mm` 当成 2 位：`vaddph` 的 `P0=F5`（低三位 101 = map 5）、`vcvtph2psx` 的 `P0=F6`（map 6）都被旧判定 `(p0>>2)&3 != 0` 拒绝，整族字节退成 `db`。本批：
 
-- 规格/生成器新增 EVEX `M5`/`M6`，`MAP` 与 `ENC_EVEX_RE` 同步；生成头
-  的 `map` 注释改成 `1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6`；
-- `parse_evex()` 改读 `p0 & 7`，只拒绝 `0/4/7` 与 P0 bit3，`BUCKET_MAPS`
-  4→7；编码器 `emit_evex_prefix()` 只改注释（本来按 `map & 0x0F` 写 P0）；
-- 新增 2 字节广播类型词 `m16bcst`（`F_MEM_ONLY|F_BCST`、`mem_w=2`），
-  广播元组用 `T2`；
-- 新增 `avx512fp16`（父 `avx512bw`，`CPUID.7.0:EDX[23]`）与
-  `avx512bf16`（父 `avx512f`，`CPUID.7.1:EAX[5]`），`[isa]` 69→71；
-  `sapphirerapids` 挂两键，`zen4` 只挂 BF16；
-- 数据行：packed `vadd/sub/mul/div/max/min/sqrt ph`（`EVEX.NDS.*.NP.M5`，
-  ER 或裸 SAE；`vsqrtph` 两操作数）与标量 `sh`（`F3`、`LIG`，
-  `m16`+`T2`；`vsqrtsh` 三操作数），外加 `vdpbf16ps`（`0F38`+`F3`，
-  含 `m32bcst`）；`xref_access.dat` 追加 15 条。
+- 规格/生成器新增 EVEX `M5`/`M6`，`MAP` 与 `ENC_EVEX_RE` 同步；生成头的 `map` 注释改成 `1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6`；
+- `parse_evex()` 改读 `p0 & 7`，只拒绝 `0/4/7` 与 P0 bit3，`BUCKET_MAPS` 4→7；编码器 `emit_evex_prefix()` 只改注释（本来按 `map & 0x0F` 写 P0）；
+- 新增 2 字节广播类型词 `m16bcst`（`F_MEM_ONLY|F_BCST`、`mem_w=2`），广播元组用 `T2`；
+- 新增 `avx512fp16`（父 `avx512bw`，`CPUID.7.0:EDX[23]`）与 `avx512bf16`（父 `avx512f`，`CPUID.7.1:EAX[5]`），`[isa]` 69→71；`sapphirerapids` 挂两键，`zen4` 只挂 BF16；
+- 数据行：packed `vadd/sub/mul/div/max/min/sqrt ph`（`EVEX.NDS.*.NP.M5`，ER 或裸 SAE；`vsqrtph` 两操作数）与标量 `sh`（`F3`、`LIG`，`m16`+`T2`；`vsqrtsh` 三操作数），外加 `vdpbf16ps`（`0F38`+`F3`，含 `m32bcst`）；`xref_access.dat` 追加 15 条。
 
-同批记 BUG-040：NASM 3.02 对 `vmaxsh`/`vminsh`/`vsqrtsh` 与全部 `*ph`
-广播按 4 字节元组压缩 disp8（`+2` 退 disp32、`+4` 编成 `01`），SDM/iced
-为 T2（`+2`→`01`、`+4`→`02`）。tatum 按 SDM 编码；矩阵登记两条 `diff:`
-并写明判责，NASM 修好后标签会失败提醒更新。
+同批记 BUG-040：NASM 3.02 对 `vmaxsh`/`vminsh`/`vsqrtsh` 与全部 `*ph` 广播按 4 字节元组压缩 disp8（`+2` 退 disp32、`+4` 编成 `01`），SDM/iced 为 T2（`+2`→`01`、`+4`→`02`）。tatum 按 SDM 编码；矩阵登记两条 `diff:` 并写明判责，NASM 修好后标签会失败提醒更新。
 
-验证：形式 2600→2623、助记符 1304→1319、类型词 86→87、能力键 69→71；
-`nasm_syntax_matrix` 439→471（30 `same`、2 `diff`、不符 0）；
-`test_lang_asm` 9652→9746、`test_lang_disasm` 2513→2769；
-审计两侧成功 1023→1028、候选 255→250、未定 599（`--check` 复现）；
-Debug/Release CTest 各 284/284。
+验证：形式 2600→2623、助记符 1304→1319、类型词 86→87、能力键 69→71；`nasm_syntax_matrix` 439→471（30 `same`、2 `diff`、不符 0）；`test_lang_asm` 9652→9746、`test_lang_disasm` 2513→2769；审计两侧成功 1023→1028、候选 255→250、未定 599（`--check` 复现）；Debug/Release CTest 各 284/284。
 
-版本变化：`ADR-0133` 0.1→0.2、`adr/README.md` 1.55→1.56、
-`design-insn-tables.md` 0.64→0.65、`syntax-v0.1.md` 1.22→1.23
-（登记两个新扩展键）、`reference/sources.md` 0.5→0.6、
-`plan/roadmap.md` 0.118→0.119、`development-status.md` 2.87→2.88、
-`development-log.md` 0.269→0.270。
+版本变化：`ADR-0133` 0.1→0.2、`adr/README.md` 1.55→1.56、`design-insn-tables.md` 0.64→0.65、`syntax-v0.1.md` 1.22→1.23（登记两个新扩展键）、`reference/sources.md` 0.5→0.6、`plan/roadmap.md` 0.118→0.119、`development-status.md` 2.87→2.88、`development-log.md` 0.269→0.270。
 
 ## 2026-11-30 P20 第十四批：AVX512-FP16 向量转换与 FMA（TC-190/TC-191 / ADR-0134）
 
-用户在选项卡片上确认「两张卡」方案：TC-190 向量转换、TC-191 FMA；
-标量转换本轮不做。两族共 52 个助记符 / 180 个形式，编码地基（map 5/6、
-`m16bcst`、`avx512fp16`）已在 TC-189 就位，本轮零编码器/反汇编器改动。
+用户在选项卡片上确认「两张卡」方案：TC-190 向量转换、TC-191 FMA；标量转换本轮不做。两族共 52 个助记符 / 180 个形式，编码地基（map 5/6、`m16bcst`、`avx512fp16`）已在 TC-189 就位，本轮零编码器/反汇编器改动。
 
-- **TC-190 转换**：22 个助记符按 A–E 五种宽度形状展开，每个形状
-  3 条非广播 + 3 条广播行。A/B/C 为加宽或同宽（源 1/2、1/4、全宽），
-  D/E 为收窄（目的 1/2、1/4）。元组按内存一侧实际宽度取：A
-  `T8/T16/T32`、B `T4/T8/T16`、C/D/E `T16/T32/T64`；广播用
-  `BC2/BC4/BC8/BC16/BC32` 区分数量（`BC32` 为 512 位 `m16bcst`
-  新增，生成器 `BCST_FLAGS` 扩一项）。`vcvtph2psx`/`vcvtph2pd` 用
-  裸 `SAE`，`vcvttph2*` 用 `SAE`，其余舍入转换与 `vcvt*2ph` 用 `ER`；
-  均只在 512 位寄存器源成立。
+- **TC-190 转换**：22 个助记符按 A–E 五种宽度形状展开，每个形状 3 条非广播 + 3 条广播行。A/B/C 为加宽或同宽（源 1/2、1/4、全宽），D/E 为收窄（目的 1/2、1/4）。元组按内存一侧实际宽度取：A `T8/T16/T32`、B `T4/T8/T16`、C/D/E `T16/T32/T64`；广播用 `BC2/BC4/BC8/BC16/BC32` 区分数量（`BC32` 为 512 位 `m16bcst` 新增，生成器 `BCST_FLAGS` 扩一项）。`vcvtph2psx`/`vcvtph2pd` 用裸 `SAE`，`vcvttph2*` 用 `SAE`，其余舍入转换与 `vcvt*2ph` 用 `ER`；均只在 512 位寄存器源成立。
 - **TC-191 FMA**：30 个助记符用 6 个 `$group`（`132/213/231` × `ph/sh`）
-  + 9 条模板展开 48 个形式。map 6 + 66 + W0，操作码与 FMA3 相同；
-  打包 `ph` 用 `vzx` 三宽度 + `m16bcst`/`T2` 广播 + `ER`，标量 `sh`
-  为 `LIG` + `m16` + `ER`；`addsub/subadd` 无标量。
-- **源码可达性**：D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式
-  无法用宽度词唯一选中（tatum 宽度前缀只到 `tword`），只由反汇编与
-  带 `BC` 的广播行触达；汇编测试覆盖目的宽度或广播数量能唯一确定
-  的形式，与既有 `vcvtpd2ps xmm, ymm/m256` 的先例一致。
-- **BUG-041**：NASM 3.02 拒绝 5 条 128 位 `m16bcst` 广播
-  （`vcvtph2pd/ph2qq/ph2uqq/vcvttph2qq/vcvttph2uqq`）、`vcvtuqq2ph`
-  的全部广播、以及 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`
-  （共 10 条）。tatum 按 SDM/iced 编码；矩阵把这 10 条排除出 `same`，
-  由单测按 iced 字节逐条断言。
+  + 9 条模板展开 48 个形式。map 6 + 66 + W0，操作码与 FMA3 相同；打包 `ph` 用 `vzx` 三宽度 + `m16bcst`/`T2` 广播 + `ER`，标量 `sh` 为 `LIG` + `m16` + `ER`；`addsub/subadd` 无标量。
+- **源码可达性**：D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式无法用宽度词唯一选中（tatum 宽度前缀只到 `tword`），只由反汇编与带 `BC` 的广播行触达；汇编测试覆盖目的宽度或广播数量能唯一确定的形式，与既有 `vcvtpd2ps xmm, ymm/m256` 的先例一致。
+- **BUG-041**：NASM 3.02 拒绝 5 条 128 位 `m16bcst` 广播（`vcvtph2pd/ph2qq/ph2uqq/vcvttph2qq/vcvttph2uqq`）、`vcvtuqq2ph` 的全部广播、以及 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`（共 10 条）。tatum 按 SDM/iced 编码；矩阵把这 10 条排除出 `same`，由单测按 iced 字节逐条断言。
 
-验证：形式 2623→2803、助记符 1319→1371、类型词 87、能力键 71；
-`nasm_syntax_matrix` 471→652（85 条转换 + 96 条 FMA 全部 `same`，
-10 条 NASM 缺口不入矩阵）；`test_lang_asm` 9746→10284、
-`test_lang_disasm` 2769→4013；审计两侧成功 1028→1065、候选
-250→213、未定 599（`--check` 复现）；Debug/Release CTest 各 284/284。
+验证：形式 2623→2803、助记符 1319→1371、类型词 87、能力键 71；`nasm_syntax_matrix` 471→652（85 条转换 + 96 条 FMA 全部 `same`，10 条 NASM 缺口不入矩阵）；`test_lang_asm` 9746→10284、`test_lang_disasm` 2769→4013；审计两侧成功 1028→1065、候选 250→213、未定 599（`--check` 复现）；Debug/Release CTest 各 284/284。
 
-版本变化：`ADR-0134` 0.1→0.2、`adr/README.md` 1.56→1.57、
-`design-insn-tables.md` 0.65→0.66、`reference/sources.md` 0.6→0.7、
-`plan/roadmap.md` 0.119→0.120、`development-status.md` 2.88→2.89、
-`development-log.md` 0.270→0.271。`syntax-v0.1.md` 未改（本批不新增
-扩展键、语法或宽度词）。
+版本变化：`ADR-0134` 0.1→0.2、`adr/README.md` 1.56→1.57、`design-insn-tables.md` 0.65→0.66、`reference/sources.md` 0.6→0.7、`plan/roadmap.md` 0.119→0.120、`development-status.md` 2.88→2.89、`development-log.md` 0.270→0.271。`syntax-v0.1.md` 未改（本批不新增扩展键、语法或宽度词）。
 
 
 ## 2026-11-30 P20 第十五批：AVX512-FP16 标量转换（TC-192 / ADR-0135）
 
-- **修改内容**：补 10 个助记符 / 20 个形式——四个浮点互转
-  `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/`vcvtsd2sh` 与六个整数互转
-  `vcvtsh2si/usi`、`vcvttsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh`。
-- **浮点互转是 `NDS` 三操作数**：`vcvtsh2ss` 为 map 6 + NP
-  （`13`），`vcvtss2sh` 为 map 5 + NP（`1D`），`vcvtsh2sd` 为
-  `F3.M5:5A`，`vcvtsd2sh` 为 `F2.M5.W:5A`；第二源进 `vvvv`，
-  数据行漏写 `NDS` 会差在 P1 的 bit3。内存源 `m16/m32/m16/m64`，
-  元组 `T2/T4/T2/T8`；精确/截断转换收裸 `{sae}`，舍入转换收
-  `{rn-sae}`。
-- **整数互转目的为 GPR**：`vcvtsh2si/usi`、`vcvttsh2si/usi`
-  （`F3.M5:2D/79/2C/78`）写 `NM` 拒绝掩码，W0/W1 选 `r32`/`r64`，
-  源 `xmm/m16`、元组 `T2`；`ER` 与 `SAE` 按是否截断分。
-- **整数源拆行**：`vcvtsi2sh`/`vcvtusi2sh`（`NDS.F3.M5:2A/7B`）
-  按 `m32!`/`m64!` 与 `r32`/`r64` 各两行，内存行带 `T4`/`T8`、
-  寄存器行不带元组，使 ER 只落在寄存器行；复用 `vcvtsi2ss` 先例。
-- 全部 `EVEX.LIG`，不新增类型词、CPUID 键与诊断码；生成器、编码器、
-  反汇编器零改动。
+- **修改内容**：补 10 个助记符 / 20 个形式——四个浮点互转 `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/`vcvtsd2sh` 与六个整数互转 `vcvtsh2si/usi`、`vcvttsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh`。
+- **浮点互转是 `NDS` 三操作数**：`vcvtsh2ss` 为 map 6 + NP（`13`），`vcvtss2sh` 为 map 5 + NP（`1D`），`vcvtsh2sd` 为 `F3.M5:5A`，`vcvtsd2sh` 为 `F2.M5.W:5A`；第二源进 `vvvv`，数据行漏写 `NDS` 会差在 P1 的 bit3。内存源 `m16/m32/m16/m64`，元组 `T2/T4/T2/T8`；精确/截断转换收裸 `{sae}`，舍入转换收 `{rn-sae}`。
+- **整数互转目的为 GPR**：`vcvtsh2si/usi`、`vcvttsh2si/usi`（`F3.M5:2D/79/2C/78`）写 `NM` 拒绝掩码，W0/W1 选 `r32`/`r64`，源 `xmm/m16`、元组 `T2`；`ER` 与 `SAE` 按是否截断分。
+- **整数源拆行**：`vcvtsi2sh`/`vcvtusi2sh`（`NDS.F3.M5:2A/7B`）按 `m32!`/`m64!` 与 `r32`/`r64` 各两行，内存行带 `T4`/`T8`、寄存器行不带元组，使 ER 只落在寄存器行；复用 `vcvtsi2ss` 先例。
+- 全部 `EVEX.LIG`，不新增类型词、CPUID 键与诊断码；生成器、编码器、反汇编器零改动。
 
-验证：形式 2803→2823、助记符 1371→1381、类型词 87、能力键 71；
-`nasm_syntax_matrix` 652→672（20 条 `same`，不符 0）；
-`test_lang_asm` 10284→10370、`test_lang_disasm` 4013→4191；
-审计两侧成功 1065、候选 213、未定 599（模板未覆盖三操作数与 GPR
-目的形态，`--check` 复现）；Debug/Release CTest 各 284/284。
+验证：形式 2803→2823、助记符 1371→1381、类型词 87、能力键 71；`nasm_syntax_matrix` 652→672（20 条 `same`，不符 0）；`test_lang_asm` 10284→10370、`test_lang_disasm` 4013→4191；审计两侧成功 1065、候选 213、未定 599（模板未覆盖三操作数与 GPR 目的形态，`--check` 复现）；Debug/Release CTest 各 284/284。
 
-版本变化：`ADR-0135` 0.2→0.3、`adr/README.md` 1.57→1.58、
-`design-insn-tables.md` 0.66→0.67、`plan/roadmap.md` 0.120→0.121、
-`development-status.md` 2.89→2.90、`development-log.md` 0.271→0.272、
-审计报告 0.2→0.3。`syntax-v0.1.md` 未改（本批不新增语法、扩展键或
-类型词）。
+版本变化：`ADR-0135` 0.2→0.3、`adr/README.md` 1.57→1.58、`design-insn-tables.md` 0.66→0.67、`plan/roadmap.md` 0.120→0.121、`development-status.md` 2.89→2.90、`development-log.md` 0.271→0.272、审计报告 0.2→0.3。`syntax-v0.1.md` 未改（本批不新增语法、扩展键或类型词）。
 ## 2026-11-30 P20 第十六批：AVX10.1/10.2 FP16/FP8 转换（TC-193 / ADR-0136）
 
-- **修改内容**：补 26 个助记符 / 78 个形式——`vcvt2ps2phx`
-  （AVX10.1 双源 PS→PH）；AVX10.2 的 FP8 转换 `vcvthf82ph`、
-  `vcvtph2hf8(s)`、`vcvtph2bf8(s)`、`vcvt2ph2hf8(s)`、
-  `vcvt2ph2bf8(s)`、`vcvtbiasph2hf8(s)`、`vcvtbiasph2bf8(s)`；
-  饱和整数转换 `vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、
-  `vcvt[tt]bf162ibs/iubs`。
-- **新增能力键**：`avx10-1`（父 `avx512f,avx512vl`）与 `avx10-2`
-  （父 `avx10-1`），`[isa]` 71→73；用户在 `cpu` 行写
-  `avx10.1`/`avx10.2` 等价。`vaes` 不再是唯一双父级键，文档同步。
-- **编码要点**：规范化到 NASM 实测后，`vcvthf82ph` 是
-  `F2.M5:1E`，`vcvtph2hf8(s)` 是 `F3.M5:18/1B`，`vcvtph2bf8` 是
-  `F3.0F38:74`、`bf8s` 是 `F3.M5:74`，`vcvt2ph2*` 同前缀加 `NDS`，
-  `bias*` 用 `NP` 加 `NDS`，BF16 饱和转换是 `F2.M5`。FP8 转换只
-  收掩码；饱和转换仅 L2 寄存器行带 `ER`（非截断）或 `SAE`
-  （截断），BF16 两者都不收；`vcvthf82ph` 元组 T8/T16/T32，其余
-  T16/T32/T64；无新增类型词、BC 标记或诊断码。
-- **验证限制**：`iced-x86` 1.22 把本批全部字节解为 `(bad)`，
-  逐字节以 NASM 3.02 + SDM 字段表为准；这一限制已写入 ADR-0136、
-  任务卡与 `syntax-v0.1.md`。
+- **修改内容**：补 26 个助记符 / 78 个形式——`vcvt2ps2phx`（AVX10.1 双源 PS→PH）；AVX10.2 的 FP8 转换 `vcvthf82ph`、`vcvtph2hf8(s)`、`vcvtph2bf8(s)`、`vcvt2ph2hf8(s)`、`vcvt2ph2bf8(s)`、`vcvtbiasph2hf8(s)`、`vcvtbiasph2bf8(s)`；饱和整数转换 `vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、`vcvt[tt]bf162ibs/iubs`。
+- **新增能力键**：`avx10-1`（父 `avx512f,avx512vl`）与 `avx10-2`（父 `avx10-1`），`[isa]` 71→73；用户在 `cpu` 行写 `avx10.1`/`avx10.2` 等价。`vaes` 不再是唯一双父级键，文档同步。
+- **编码要点**：规范化到 NASM 实测后，`vcvthf82ph` 是 `F2.M5:1E`，`vcvtph2hf8(s)` 是 `F3.M5:18/1B`，`vcvtph2bf8` 是 `F3.0F38:74`、`bf8s` 是 `F3.M5:74`，`vcvt2ph2*` 同前缀加 `NDS`，`bias*` 用 `NP` 加 `NDS`，BF16 饱和转换是 `F2.M5`。FP8 转换只收掩码；饱和转换仅 L2 寄存器行带 `ER`（非截断）或 `SAE`（截断），BF16 两者都不收；`vcvthf82ph` 元组 T8/T16/T32，其余 T16/T32/T64；无新增类型词、BC 标记或诊断码。
+- **验证限制**：`iced-x86` 1.22 把本批全部字节解为 `(bad)`，逐字节以 NASM 3.02 + SDM 字段表为准；这一限制已写入 ADR-0136、任务卡与 `syntax-v0.1.md`。
 
-验证：红阶段 `test_lang_asm` 162 失败、`test_lang_disasm` 27 失败；
-绿阶段 10688 / 4429 全绿；`nasm_syntax_matrix` 708 条（688 条
-NASM 通过、684 条 `same`、0 条不符）；`check_insn_tables.py` 2901
-形式 / 1407 助记符 / 73 键；审计两侧成功 1082、候选 196、未定
-599（`--check` 复现）；Debug/Release 重建零 warning、CTest 全绿。
+验证：红阶段 `test_lang_asm` 162 失败、`test_lang_disasm` 27 失败；绿阶段 10688 / 4429 全绿；`nasm_syntax_matrix` 708 条（688 条 NASM 通过、684 条 `same`、0 条不符）；`check_insn_tables.py` 2901 形式 / 1407 助记符 / 73 键；审计两侧成功 1082、候选 196、未定 599（`--check` 复现）；Debug/Release 重建零 warning、CTest 全绿。
 
-版本变化：`ADR-0136` 0.2、`adr/README.md` 1.58→1.59、
-`syntax-v0.1.md` 1.23→1.24、`design-insn-tables.md` 0.67→0.68、
-`plan/roadmap.md` 0.121→0.122、`development-status.md` 2.90→2.91、
-`development-log.md` 0.272→0.273、审计报告 0.3→0.4。
+版本变化：`ADR-0136` 0.2、`adr/README.md` 1.58→1.59、`syntax-v0.1.md` 1.23→1.24、`design-insn-tables.md` 0.67→0.68、`plan/roadmap.md` 0.121→0.122、`development-status.md` 2.90→2.91、`development-log.md` 0.272→0.273、审计报告 0.3→0.4。
 
 ## 2026-11-30 P20 第十七批：AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194 / ADR-0137）
 
-用户经选项卡片选定「BF16 转换 + AVX-NE-CONVERT」，补 8 个助记符 /
-18 个形式，并新增能力键 `avxneconvert`。
+用户经选项卡片选定「BF16 转换 + AVX-NE-CONVERT」，补 8 个助记符 / 18 个形式，并新增能力键 `avxneconvert`。
 
-- **AVX512-BF16 转换**（复用 `avx512bf16`）：`vcvtne2ps2bf16`
-  是双源 `NDS.F2.0F38:72`，`vcvtneps2bf16` 是单源
-  `F3.0F38:72`；两者 L0/L1/L2 各一行加 `m32bcst` 广播行
-  （`BC4/BC8/BC16`），非广播元组 `TFV`、广播 `T4`。掩码
-  `{k}{z}` 与广播可用，ER/SAE 一律拒绝。`vcvtneps2bf16` 的 LL
-  决定源宽度（m128/m256/m512），目的宽度随之是 xmm/xmm/ymm。
-- **AVX-NE-CONVERT**（新键 `avxneconvert`，父 `avx`，
-  `CPUID.(EAX=7,ECX=1):EDX[5]`）：六条 VEX 128/256，源只能内存，
-  `vx,mvx`（`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`）与
-  `vx,m16`（`vbcstnebf162ps`、`vbcstnesh2ps`）各一行覆盖两档；
-  无掩码/广播/SAE，VEX 无 disp8 压缩。`[isa]` 73→**74**，只挂
-  `sapphirerapids`；不新增型号预设、类型词、BC 标记或诊断码。
-- **前缀修正**：红阶段 8 条字节失败暴露出初稿把 even/odd BF16
-  的 `F3`/`F2` 写反（NASM 字节 `7A`/`7B` 对应 pp=10/11）；按实测
-  改回后转绿。ADR-0137 的表格与基线字节表同步修正。
-- **不登记** NASM 专有拼写 `vbcstnebf16ps`：SDM Vol.2C 与
-  iced-x86 1.22 只有 `VBCSTNEBF162PS`，NASM 把两个拼写编成同一
-  字节；审计候选保留该条并写明缘由。两操作数简写
-  （`vcvtne2ps2bf16 xmm0, xmm1`）由既有 NDS 路径自然支持，未新增
-  行或匹配逻辑。
-- **双判据恢复**：本批字节 iced-x86 1.22 可解码，抽查 12 条代表
-  （含掩码、广播、`word [rax]`）与 NASM 逐字节一致。
+- **AVX512-BF16 转换**（复用 `avx512bf16`）：`vcvtne2ps2bf16` 是双源 `NDS.F2.0F38:72`，`vcvtneps2bf16` 是单源 `F3.0F38:72`；两者 L0/L1/L2 各一行加 `m32bcst` 广播行（`BC4/BC8/BC16`），非广播元组 `TFV`、广播 `T4`。掩码 `{k}{z}` 与广播可用，ER/SAE 一律拒绝。`vcvtneps2bf16` 的 LL 决定源宽度（m128/m256/m512），目的宽度随之是 xmm/xmm/ymm。
+- **AVX-NE-CONVERT**（新键 `avxneconvert`，父 `avx`，`CPUID.(EAX=7,ECX=1):EDX[5]`）：六条 VEX 128/256，源只能内存，`vx,mvx`（`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`）与 `vx,m16`（`vbcstnebf162ps`、`vbcstnesh2ps`）各一行覆盖两档；无掩码/广播/SAE，VEX 无 disp8 压缩。`[isa]` 73→**74**，只挂 `sapphirerapids`；不新增型号预设、类型词、BC 标记或诊断码。
+- **前缀修正**：红阶段 8 条字节失败暴露出初稿把 even/odd BF16 的 `F3`/`F2` 写反（NASM 字节 `7A`/`7B` 对应 pp=10/11）；按实测改回后转绿。ADR-0137 的表格与基线字节表同步修正。
+- **不登记** NASM 专有拼写 `vbcstnebf16ps`：SDM Vol.2C 与 iced-x86 1.22 只有 `VBCSTNEBF162PS`，NASM 把两个拼写编成同一字节；审计候选保留该条并写明缘由。两操作数简写（`vcvtne2ps2bf16 xmm0, xmm1`）由既有 NDS 路径自然支持，未新增行或匹配逻辑。
+- **双判据恢复**：本批字节 iced-x86 1.22 可解码，抽查 12 条代表（含掩码、广播、`word [rax]`）与 NASM 逐字节一致。
 
-验证：红阶段 `test_lang_asm` 34 失败（10746 项）、
-`test_lang_disasm` 14 失败（4456 项）；绿阶段 **10780 / 4535** 全绿；
-`nasm_syntax_matrix` 724 条（704 条 NASM 通过、700 条 `same`、
-0 条不符）；`check_insn_tables.py` 2919 形式 / 1415 助记符 / 74 键；
-审计两侧成功 1090、候选 188、未定 599（`--check` 复现）；
-Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284。
+验证：红阶段 `test_lang_asm` 34 失败（10746 项）、`test_lang_disasm` 14 失败（4456 项）；绿阶段 **10780 / 4535** 全绿；`nasm_syntax_matrix` 724 条（704 条 NASM 通过、700 条 `same`、0 条不符）；`check_insn_tables.py` 2919 形式 / 1415 助记符 / 74 键；审计两侧成功 1090、候选 188、未定 599（`--check` 复现）；Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284。
 
-版本变化：`ADR-0137` 0.2、`adr/README.md` 1.59→1.60、
-`syntax-v0.1.md` 1.24→1.25、`design-insn-tables.md` 0.68→0.69、
-`plan/roadmap.md` 0.122→0.123、`development-status.md` 2.91→2.92、
-`development-log.md` 0.273→0.274、审计报告 0.4→0.5。
+版本变化：`ADR-0137` 0.2、`adr/README.md` 1.59→1.60、`syntax-v0.1.md` 1.24→1.25、`design-insn-tables.md` 0.68→0.69、`plan/roadmap.md` 0.122→0.123、`development-status.md` 2.91→2.92、`development-log.md` 0.273→0.274、审计报告 0.4→0.5。
 ## 2026-11-30 P20 第十八批：AVX10.2 浮点非转换（TC-195 / ADR-0138）
 
-用户确认「按方案开工」：42 个助记符 / 76 个形式，全部复用 `avx10-2`，
-不新增能力键、型号预设、类型词或诊断码。
+用户确认「按方案开工」：42 个助记符 / 76 个形式，全部复用 `avx10-2`，不新增能力键、型号预设、类型词或诊断码。
 
-- **BF16（30 / 61）**：`vadd/sub/mul/div/max/minbf16`、
-  `vminmaxbf16`、`vsqrtbf16`、`vscalefbf16`、
-  `vgetexp/getmant/rcp/rsqrt/reduce/rndscalebf16`、`vfpclassbf16`、
-  `vcmpbf16`、`vcomisbf16` 与 12 条 BF16 FMA。收 `{k}{z}` 与
-  `m16bcst` 广播（`T2`），**不收 ER/SAE**；`vcomisbf16` 是
-  `LIG.NM.66.M5:2F`，`xmm,xmm/m16`。
-- **VMINMAX（6 / 9）**：`ps`/`pd`/`ph` 各寄存器 + 广播，标量
-  `ss`/`sd`/`sh` 各一条；只收裸 `{sae}`，打包形式仅 512 位可带
-  （`AS224`），广播不能与 `{sae}` 同用（`AS225`）。
-- **VCOMX/VUCOMX（6 / 6）**：`NM.SAE` 两操作数，`ss=F3`、
-  `sd=F2+W1`、`sh=F3+M5`；无掩码、无广播。
-- **判责**：NASM 3.02 对 AVX10.2 的 `m16`/`m16bcst` 仍按 4 字节
-  刻度压缩 disp8（BUG-042，BUG-040 同源），tatum 按 SDM 写 `.T2`；
-  矩阵只用零位移，单测显式断言 `T2` 字节。`iced-x86` 1.22 对本批
-  全部 `(bad)`，判据为 NASM 3.02 + SDM 元组规则。
+- **BF16（30 / 61）**：`vadd/sub/mul/div/max/minbf16`、`vminmaxbf16`、`vsqrtbf16`、`vscalefbf16`、`vgetexp/getmant/rcp/rsqrt/reduce/rndscalebf16`、`vfpclassbf16`、`vcmpbf16`、`vcomisbf16` 与 12 条 BF16 FMA。收 `{k}{z}` 与 `m16bcst` 广播（`T2`），**不收 ER/SAE**；`vcomisbf16` 是 `LIG.NM.66.M5:2F`，`xmm,xmm/m16`。
+- **VMINMAX（6 / 9）**：`ps`/`pd`/`ph` 各寄存器 + 广播，标量 `ss`/`sd`/`sh` 各一条；只收裸 `{sae}`，打包形式仅 512 位可带（`AS224`），广播不能与 `{sae}` 同用（`AS225`）。
+- **VCOMX/VUCOMX（6 / 6）**：`NM.SAE` 两操作数，`ss=F3`、`sd=F2+W1`、`sh=F3+M5`；无掩码、无广播。
+- **判责**：NASM 3.02 对 AVX10.2 的 `m16`/`m16bcst` 仍按 4 字节刻度压缩 disp8（BUG-042，BUG-040 同源），tatum 按 SDM 写 `.T2`；矩阵只用零位移，单测显式断言 `T2` 字节。`iced-x86` 1.22 对本批全部 `(bad)`，判据为 NASM 3.02 + SDM 元组规则。
 
-验证：红阶段 `test_lang_asm` 97 失败（10909 项）、
-`test_lang_disasm` 50 失败（4634 项）；绿阶段 **11006 / 4854** 全绿；
-`nasm_syntax_matrix` 774 条（754 条 NASM 通过、750 条 `same`、
-0 条不符）；`check_insn_tables.py` 2995 形式 / 1457 助记符 / 74 键；
-审计两侧成功 1104、候选 174、未定 599（`--check` 复现）；
-Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284；
-`check_docs.py` / `doc_version.py --check` / `gen_test_docs.py --check`
-全绿。
+验证：红阶段 `test_lang_asm` 97 失败（10909 项）、`test_lang_disasm` 50 失败（4634 项）；绿阶段 **11006 / 4854** 全绿；`nasm_syntax_matrix` 774 条（754 条 NASM 通过、750 条 `same`、0 条不符）；`check_insn_tables.py` 2995 形式 / 1457 助记符 / 74 键；审计两侧成功 1104、候选 174、未定 599（`--check` 复现）；Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284；`check_docs.py` / `doc_version.py --check` / `gen_test_docs.py --check` 全绿。
 
-版本变化：`ADR-0138` 0.2、`adr/README.md` 1.60→1.61、
-`syntax-v0.1.md` 1.25→1.26、`design-insn-tables.md` 0.69→0.70、
-`plan/roadmap.md` 0.123→0.124、`development-status.md` 2.92→2.93、
-`development-log.md` 0.274→0.275、审计报告 0.5→0.6。
+版本变化：`ADR-0138` 0.2、`adr/README.md` 1.60→1.61、`syntax-v0.1.md` 1.25→1.26、`design-insn-tables.md` 0.69→0.70、`plan/roadmap.md` 0.123→0.124、`development-status.md` 2.92→2.93、`development-log.md` 0.274→0.275、审计报告 0.5→0.6。
 ## 2026-11-30 P20 第十九批：AVX10.2 整数 VNNI 与媒体（TC-196 / ADR-0139）
 
-用户确认「按方案开工」：14 个助记符 / 29 个形式；新增
-`avx10vnniint8`/`avx10vnniint16` 两个能力键，`[isa]` 74→76。
+用户确认「按方案开工」：14 个助记符 / 29 个形式；新增 `avx10vnniint8`/`avx10vnniint16` 两个能力键，`[isa]` 74→76。
 
-- **VNNI-INT8（6 / 12）**：`vpdpbssd/ssds/sud/suds/uud/uuds` 走
-  `NDS.0F38:50/51`，`ss=F2`、`su=F3`、`uu=NP`；饱和版 opcode 加一。
-- **VNNI-INT16（6 / 12）**：`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`
-  走 `NDS.0F38:D2/D3`，`wsud=F3`、`wusd=66`、`wuud=NP`。
-- 以上 12 条与 `vdpphps`（`NDS.NP.0F38:52`）各两行：
-  `vzx,vzx,vzx/mvzx`（`TFV`）与 `vzx,vzx,m32bcst`（`T4`），
-  收 `{k}{z}`、不收 ER/SAE。
-- **VMPSADBW（1 / 3）**：VEX 128/256（`avx`/`avx2`）在前、EVEX
-  （`avx10-2`）在后；xmm/ymm 无掩码命中 VEX，与 NASM 默认一致；
-  EVEX 收掩码但不收广播。
-- 两个新键父级都是 `avx10-2`，相互独立；不做 AVX-VNNI-INT8/16 的
-  VEX 族。
+- **VNNI-INT8（6 / 12）**：`vpdpbssd/ssds/sud/suds/uud/uuds` 走 `NDS.0F38:50/51`，`ss=F2`、`su=F3`、`uu=NP`；饱和版 opcode 加一。
+- **VNNI-INT16（6 / 12）**：`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds` 走 `NDS.0F38:D2/D3`，`wsud=F3`、`wusd=66`、`wuud=NP`。
+- 以上 12 条与 `vdpphps`（`NDS.NP.0F38:52`）各两行：`vzx,vzx,vzx/mvzx`（`TFV`）与 `vzx,vzx,m32bcst`（`T4`），收 `{k}{z}`、不收 ER/SAE。
+- **VMPSADBW（1 / 3）**：VEX 128/256（`avx`/`avx2`）在前、EVEX（`avx10-2`）在后；xmm/ymm 无掩码命中 VEX，与 NASM 默认一致；EVEX 收掩码但不收广播。
+- 两个新键父级都是 `avx10-2`，相互独立；不做 AVX-VNNI-INT8/16 的 VEX 族。
 
-验证：红阶段 `test_lang_asm` 38 失败（11068 项）、`test_lang_disasm`
-26 失败（4905 项）；绿阶段 **11106 / 5026** 全绿；`nasm_syntax_matrix`
-803 条（783 条 NASM 通过、779 条 `same`、0 条不符）；
-`check_insn_tables.py` 3024 形式 / 1471 助记符 / 76 键；审计两侧成功
-1104、候选 174、未定 599（`--check` 复现）；VEX `vmpsadbw` 已用
-iced-x86 复核。Debug/Release `--clean-first` 各 0 warning/0 error，
-CTest 各 284/284；`check_docs.py` / `doc_version.py --check` /
-`gen_test_docs.py --check` 全绿。
+验证：红阶段 `test_lang_asm` 38 失败（11068 项）、`test_lang_disasm` 26 失败（4905 项）；绿阶段 **11106 / 5026** 全绿；`nasm_syntax_matrix` 803 条（783 条 NASM 通过、779 条 `same`、0 条不符）；`check_insn_tables.py` 3024 形式 / 1471 助记符 / 76 键；审计两侧成功 1104、候选 174、未定 599（`--check` 复现）；VEX `vmpsadbw` 已用 iced-x86 复核。Debug/Release `--clean-first` 各 0 warning/0 error，CTest 各 284/284；`check_docs.py` / `doc_version.py --check` / `gen_test_docs.py --check` 全绿。
 
-版本变化：`ADR-0139` 0.2、`adr/README.md` 1.61→1.62、
-`syntax-v0.1.md` 1.26→1.27、`design-insn-tables.md` 0.70→0.71、
-`plan/roadmap.md` 0.124→0.125、`development-status.md` 2.93→2.94、
-`development-log.md` 0.275→0.276、审计报告 0.6→0.7。
+版本变化：`ADR-0139` 0.2、`adr/README.md` 1.61→1.62、`syntax-v0.1.md` 1.26→1.27、`design-insn-tables.md` 0.70→0.71、`plan/roadmap.md` 0.124→0.125、`development-status.md` 2.93→2.94、`development-log.md` 0.275→0.276、审计报告 0.6→0.7。
 
 ## 2026-11-30 P20 第二十批：AVX-512 FP16 遗留非转换（TC-197 / ADR-0140）
 
-用户确认「按方案开工」：10 个助记符 / 14 个形式，全部复用既有
-`avx512fp16` 键；不新增能力键、型号预设、类型词、`BC` 标记或诊断码。
+用户确认「按方案开工」：10 个助记符 / 14 个形式，全部复用既有 `avx512fp16` 键；不新增能力键、型号预设、类型词、`BC` 标记或诊断码。
 
-- **比较族（2 / 2）**：`vcomish`/`vucomish` 为
-  `EVEX.LIG.NM.SAE.NP.M5:2F/2E`，`xmm,xmm/m16`，`T2`，无掩码，
-  `{sae}` 可选；SDM 明确 vvvv 保留。
-- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 各 2 行
-  （`NP.0F3A:56/08`，`TFV` 与 `m16bcst` `T2`），
-  `vreducesh`/`vrndscalesh` 各 1 行（`57/0A`，`T2`，`imm8`）。
-  初稿误带 `NDS` 被生成器拒绝（`NDS requires the second operand
+- **比较族（2 / 2）**：`vcomish`/`vucomish` 为 `EVEX.LIG.NM.SAE.NP.M5:2F/2E`，`xmm,xmm/m16`，`T2`，无掩码，`{sae}` 可选；SDM 明确 vvvv 保留。
+- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 各 2 行（`NP.0F3A:56/08`，`TFV` 与 `m16bcst` `T2`），`vreducesh`/`vrndscalesh` 各 1 行（`57/0A`，`T2`，`imm8`）。初稿误带 `NDS` 被生成器拒绝（`NDS requires the second operand
   to be a register type`），按 `vreduceps`/`vrndscaleps` 先例改为
-  `role=0`；批量替换时误伤既有 `vminmaxph` 广播行，已按原始行恢复，
-  生成物 diff 复核确认只剩新增行。
-- **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走
-  `NDS.LIG.F2/F3.MAP6:D7`（`xmm,xmm,xmm/m32`，`T4`），
-  `vfcmulcph`/`vfmulcph` 走 `D6`（`TFV` 与 `m32bcst` `T4`）。
-  一对 FP16 占 32 位，故广播与标量内存都按 `T4`。SDM 的 512 位
-  `{er}` 与 NASM 3.02 无对应语法，不登记。
-- **两操作数简写**：`vfcmulcsh xmm0, xmm1` 与三操作数
-  `xmm0,xmm0,xmm1` 字节相同（`vvvv` 是反码字段），由 ADR-0074 D3
-  的 NASM 省略操作数路径覆盖，未加数据行；审计以 `--syntax nasm`
-  汇编，5 条候选因此消失。
+  `role=0`；批量替换时误伤既有 `vminmaxph` 广播行，已按原始行恢复，生成物 diff 复核确认只剩新增行。
+- **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走 `NDS.LIG.F2/F3.MAP6:D7`（`xmm,xmm,xmm/m32`，`T4`），`vfcmulcph`/`vfmulcph` 走 `D6`（`TFV` 与 `m32bcst` `T4`）。一对 FP16 占 32 位，故广播与标量内存都按 `T4`。SDM 的 512 位 `{er}` 与 NASM 3.02 无对应语法，不登记。
+- **两操作数简写**：`vfcmulcsh xmm0, xmm1` 与三操作数 `xmm0,xmm0,xmm1` 字节相同（`vvvv` 是反码字段），由 ADR-0074 D3 的 NASM 省略操作数路径覆盖，未加数据行；审计以 `--syntax nasm` 汇编，5 条候选因此消失。
 
-验证：红阶段 `test_lang_asm` 21 失败（11141 项）、
-`test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147**
-全绿；`nasm_syntax_matrix` **822** 条（802 条 NASM 通过、798 条
-`same`、0 条不符，新增 tc197 19 条全 `same`）；
-`check_insn_tables.py` 3038 形式 / 1481 助记符 / 76 键；审计
-两侧成功 1104→**1109**、候选 174→**169**、未定 599 不变
-（`--check` 逐字节复现）。Debug/Release 构建各 0 warning/0 error，
-CTest 各 284/284；`check_docs.py` / `doc_version.py --check` /
-`gen_test_docs.py --check` 全绿。
+验证：红阶段 `test_lang_asm` 21 失败（11141 项）、`test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147** 全绿；`nasm_syntax_matrix` **822** 条（802 条 NASM 通过、798 条 `same`、0 条不符，新增 tc197 19 条全 `same`）；`check_insn_tables.py` 3038 形式 / 1481 助记符 / 76 键；审计两侧成功 1104→**1109**、候选 174→**169**、未定 599 不变（`--check` 逐字节复现）。Debug/Release 构建各 0 warning/0 error，CTest 各 284/284；`check_docs.py` / `doc_version.py --check` / `gen_test_docs.py --check` 全绿。
 
-版本变化：`ADR-0140` 0.2、`adr/README.md` 1.62→1.63、
-`syntax-v0.1.md` 1.27→1.28、`design-insn-tables.md` 0.71→0.72、
-`plan/roadmap.md` 0.125→0.126、`development-status.md` 2.94→2.95、
-`development-log.md` 0.276→0.277、审计报告 0.7→0.8。
+版本变化：`ADR-0140` 0.2、`adr/README.md` 1.62→1.63、`syntax-v0.1.md` 1.27→1.28、`design-insn-tables.md` 0.71→0.72、`plan/roadmap.md` 0.125→0.126、`development-status.md` 2.94→2.95、`development-log.md` 0.276→0.277、审计报告 0.7→0.8。
 
 ## 2026-11-30 P20 第二十一批：HINT_NOP 保留多字节 NOP 族（TC-198 / ADR-0141）
 
-用户经选项卡片选定本族并确认方案。补 `hint_nop21`～`hint_nop43`
-共 23 个助记符 / 69 个形式，每个三行：`r16/m16` 用
-`SSE.66.0F:op/reg`，`r32/m32` 用 `SSE.NP.0F:op/reg`，`r64/m64`
-用 `SSE.W.NP.0F:op/reg`；opcode/reg 由编号映射得到
-（`0F1A /5`～`/7`、`0F1B`/`0F1C` 的 `/0`～`/7`、`0F1D /0`～`/3`）。
-全部挂空能力键 `-`，xref 记 `a`（SDM 明确 NOP 不发起内存操作）。
-NASM 默认内存操作数为 16 位，32/64 位须显式 `dword`/`qword`。
-`gen_insn_tables.py` 原先拒绝助记符中的 `_`，按 ADR-0141 D4
-放宽为「小写字母数字或 `_`」；`lang_lexer.c` 本就接受下划线，
-生成物中助记符只作字符串键，编码器与反汇编器零改动。
+用户经选项卡片选定本族并确认方案。补 `hint_nop21`～`hint_nop43` 共 23 个助记符 / 69 个形式，每个三行：`r16/m16` 用 `SSE.66.0F:op/reg`，`r32/m32` 用 `SSE.NP.0F:op/reg`，`r64/m64` 用 `SSE.W.NP.0F:op/reg`；opcode/reg 由编号映射得到（`0F1A /5`～`/7`、`0F1B`/`0F1C` 的 `/0`～`/7`、`0F1D /0`～`/3`）。全部挂空能力键 `-`，xref 记 `a`（SDM 明确 NOP 不发起内存操作）。NASM 默认内存操作数为 16 位，32/64 位须显式 `dword`/`qword`。`gen_insn_tables.py` 原先拒绝助记符中的 `_`，按 ADR-0141 D4 放宽为「小写字母数字或 `_`」；`lang_lexer.c` 本就接受下划线，生成物中助记符只作字符串键，编码器与反汇编器零改动。
 
-验证：红阶段 `test_lang_asm` 33 失败（11209 项）、
-`test_lang_disasm` 14 失败（5174 项）、矩阵 13 条不符；绿阶段
-**11242 / 5262** 全绿；`nasm_syntax_matrix` 835 条（815 条 NASM
-通过、811 条 `same`、0 条不符）；`check_insn_tables.py` 3107
-形式 / 1504 助记符 / 76 键；审计两侧成功 1109→**1132**、候选
-169→**146**、未定 599（`--check` 逐字节复现）。Debug/Release
-构建各 0 warning/0 error，CTest 各 284/284；三道文档门禁全绿。
+验证：红阶段 `test_lang_asm` 33 失败（11209 项）、`test_lang_disasm` 14 失败（5174 项）、矩阵 13 条不符；绿阶段 **11242 / 5262** 全绿；`nasm_syntax_matrix` 835 条（815 条 NASM 通过、811 条 `same`、0 条不符）；`check_insn_tables.py` 3107 形式 / 1504 助记符 / 76 键；审计两侧成功 1109→**1132**、候选 169→**146**、未定 599（`--check` 逐字节复现）。Debug/Release 构建各 0 warning/0 error，CTest 各 284/284；三道文档门禁全绿。
 
-版本变化：`ADR-0141` 0.2、`adr/README.md` 1.63→1.64、
-`syntax-v0.1.md` 1.28→1.29、`design-insn-tables.md` 0.72→0.73、
-`plan/roadmap.md` 0.126→0.127、`development-status.md` 2.95→2.96、
-`development-log.md` 0.277→0.278、审计报告 0.8→0.9。
+版本变化：`ADR-0141` 0.2、`adr/README.md` 1.63→1.64、`syntax-v0.1.md` 1.28→1.29、`design-insn-tables.md` 0.72→0.73、`plan/roadmap.md` 0.126→0.127、`development-status.md` 2.95→2.96、`development-log.md` 0.277→0.278、审计报告 0.8→0.9。
 
 ## 2026-11-30 P20 第二十二批：XSAVE64 遗留与 MOVRS/PREFETCH 访存小族（TC-199 / ADR-0142）
 
-用户经选项卡片选定本族并确认方案。补 8 个助记符 / 11 个形式：
-XSAVE64 四条 `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`
-沿用 `SSE.W.NP.0F` 固定 `/reg` 与 `xsave` 键（xref `w`）；
-`prefetchit0`/`prefetchit1`（`0F18 /7`、`/6`）挂新键
-`prefetchi`，`prefetchrst2`（`0F18 /4`）与 `movrs` 四宽度挂新键
-`movrs`。MOVRS 的 8 位用独立 opcode `0F38:8A`，16/32/64 位用
-`0F38:8B` 配 `66`/无/`REX.W`；生成器要求 `/r` 首操作数是纯
-寄存器类型，故写 `r8,m8` 而非 `r8/m8`，反汇编按类型词显式
-渲染 `byte`/`word`/`dword`/`qword`（xref `- r`）。
-新增两键依据 NASM 3.02 手册附录 F 的 PREFETCHI/MOVRS 特性标记；
-逐字节判据取 NASM 3.02 实测，编码器/反汇编器零改动。
+用户经选项卡片选定本族并确认方案。补 8 个助记符 / 11 个形式：XSAVE64 四条 `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64` 沿用 `SSE.W.NP.0F` 固定 `/reg` 与 `xsave` 键（xref `w`）；`prefetchit0`/`prefetchit1`（`0F18 /7`、`/6`）挂新键 `prefetchi`，`prefetchrst2`（`0F18 /4`）与 `movrs` 四宽度挂新键 `movrs`。MOVRS 的 8 位用独立 opcode `0F38:8A`，16/32/64 位用 `0F38:8B` 配 `66`/无/`REX.W`；生成器要求 `/r` 首操作数是纯寄存器类型，故写 `r8,m8` 而非 `r8/m8`，反汇编按类型词显式渲染 `byte`/`word`/`dword`/`qword`（xref `- r`）。新增两键依据 NASM 3.02 手册附录 F 的 PREFETCHI/MOVRS 特性标记；逐字节判据取 NASM 3.02 实测，编码器/反汇编器零改动。
 
-验证：红阶段 `test_lang_asm` 15 失败（11269 项）、
-`test_lang_disasm` 13 失败（5287 项）、矩阵 12 条不符；绿阶段
-**11284 / 5371** 全绿；`nasm_syntax_matrix` 847 条（827 条 NASM
-通过、823 条 `same`、0 条不符）；`check_insn_tables.py` 3118
-形式 / 1512 助记符 / 78 键；审计两侧成功 1132→**1140**、候选
-146→**138**、未定 599（`--check` 逐字节复现）。Debug/Release
-构建各 0 warning/0 error，CTest 各 284/284；文档门禁全绿。
+验证：红阶段 `test_lang_asm` 15 失败（11269 项）、`test_lang_disasm` 13 失败（5287 项）、矩阵 12 条不符；绿阶段 **11284 / 5371** 全绿；`nasm_syntax_matrix` 847 条（827 条 NASM 通过、823 条 `same`、0 条不符）；`check_insn_tables.py` 3118 形式 / 1512 助记符 / 78 键；审计两侧成功 1132→**1140**、候选 146→**138**、未定 599（`--check` 逐字节复现）。Debug/Release 构建各 0 warning/0 error，CTest 各 284/284；文档门禁全绿。
 
-版本变化：`ADR-0142` 0.2、`adr/README.md` 1.64→1.65、
-`syntax-v0.1.md` 1.29→1.30、`design-insn-tables.md` 0.73→0.74、
-`plan/roadmap.md` 0.127→0.128、`development-status.md` 2.96→2.97、
-`development-log.md` 0.278→0.279、审计报告 0.9→1.0。
+版本变化：`ADR-0142` 0.2、`adr/README.md` 1.64→1.65、`syntax-v0.1.md` 1.29→1.30、`design-insn-tables.md` 0.73→0.74、`plan/roadmap.md` 0.127→0.128、`development-status.md` 2.96→2.97、`development-log.md` 0.278→0.279、审计报告 0.9→1.0。
 
 ## 2026-12-01 P20 前置：NASM `{vex}` 语句前缀（TC-200 / ADR-0143）
 
-用户先选「先实现 `{vex}` 前缀」，再确认 ADR-0143 / TC-200 方案。
-`asm_body()` 在 NASM 方言识别语句头 `{`/`vex`/`}`（大小写不敏感、
-重复幂等），剥掉后只走指令路径；`force_vex` 与前缀位置经
-`encode_insn()`/`dispatch_insn()` 传到 `enc_insn_db()`，先扫
-`.kind == 0`（生成器 `VEX.*`）的 VEX 形式，没有就报 `AS259`，
-匹配时跳过 `kind != 0` 的行，VEX 行之间仍按 INV-04 首匹配。
-`Operand`/`Asm` 不改，指令表、能力键、类型词与既有字节零变化。
-默认方言仍报 `AS165`；`{vex}` 后接伪指令/语句前缀或单独成句报
-`AS259`。重复 `{vex}` 幂等接受，不仿 NASM 的冗余前缀 warning
-（已登记偏离）。本批不补 AVX-VNNI 数据行，留后续独立 ADR/TC。
+用户先选「先实现 `{vex}` 前缀」，再确认 ADR-0143 / TC-200 方案。`asm_body()` 在 NASM 方言识别语句头 `{`/`vex`/`}`（大小写不敏感、重复幂等），剥掉后只走指令路径；`force_vex` 与前缀位置经 `encode_insn()`/`dispatch_insn()` 传到 `enc_insn_db()`，先扫 `.kind == 0`（生成器 `VEX.*`）的 VEX 形式，没有就报 `AS259`，匹配时跳过 `kind != 0` 的行，VEX 行之间仍按 INV-04 首匹配。`Operand`/`Asm` 不改，指令表、能力键、类型词与既有字节零变化。默认方言仍报 `AS165`；`{vex}` 后接伪指令/语句前缀或单独成句报 `AS259`。重复 `{vex}` 幂等接受，不仿 NASM 的冗余前缀 warning（已登记偏离）。本批不补 AVX-VNNI 数据行，留后续独立 ADR/TC。
 
-验证：红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*`
-4 条全不符（tatum 侧 `AS165`）；绿阶段 `test_lang_asm`
-**11308** 全绿，矩阵 847→**851** 条（827 条 `same`、不符 0）。
-新增 `AS259`，诊断码 499→**500**、调用点 853→**856**，
-`diag_codes_check` / `gen_diag_codes.py --check` 全绿。
-审计两侧成功 1140、候选 138、未定 599 均不变。
+验证：红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*` 4 条全不符（tatum 侧 `AS165`）；绿阶段 `test_lang_asm` **11308** 全绿，矩阵 847→**851** 条（827 条 `same`、不符 0）。新增 `AS259`，诊断码 499→**500**、调用点 853→**856**，`diag_codes_check` / `gen_diag_codes.py --check` 全绿。审计两侧成功 1140、候选 138、未定 599 均不变。
 
-版本变化：`ADR-0143` 0.2、`adr/README.md` 1.65→1.66、
-`syntax-v0.1.md` 1.30→1.31、`design-insn-tables.md` 0.74→0.75、
-`plan/roadmap.md` 0.128→0.129、`development-status.md` 2.97→2.98、
-`development-log.md` 0.279→0.280；`docs/diagnostics.md` 随生成器
-重生成，审计报告未变。
+版本变化：`ADR-0143` 0.2、`adr/README.md` 1.65→1.66、`syntax-v0.1.md` 1.30→1.31、`design-insn-tables.md` 0.74→0.75、`plan/roadmap.md` 0.128→0.129、`development-status.md` 2.97→2.98、`development-log.md` 0.279→0.280；`docs/diagnostics.md` 随生成器重生成，审计报告未变。
 
 ## 2026-12-01：P20 第二十三批，AVX-VNNI VEX 族（TC-201 / ADR-0144）
 
-用户确认「按方案开工」。补 16 个助记符的 VEX 数据行
-（`vx,vx,vx/mvx`，`VEX.NDS.66/F2/F3/NP.0F38:50/51/52/53/D2/D3`），
-手册 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖。VEX 行置于每个
-助记符既有 EVEX 行之后，默认 EVEX 字节不变，`{vex}` 过滤后
-取 VEX；只开 `cpu avxvnni*` 也因 EVEX 门控不成立而取 VEX。
-新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`），
-`alderlake`/`raptorlake`/`sapphirerapids`/`zen4` 追加 `avxvnni`；
-`xref_access.dat` 已有 16 条 `- - r`，本批不改。编码器、反汇编器、
-诊断码、类型词零改动。
+用户确认「按方案开工」。补 16 个助记符的 VEX 数据行（`vx,vx,vx/mvx`，`VEX.NDS.66/F2/F3/NP.0F38:50/51/52/53/D2/D3`），手册 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖。VEX 行置于每个助记符既有 EVEX 行之后，默认 EVEX 字节不变，`{vex}` 过滤后取 VEX；只开 `cpu avxvnni*` 也因 EVEX 门控不成立而取 VEX。新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`），`alderlake`/`raptorlake`/`sapphirerapids`/`zen4` 追加 `avxvnni`；`xref_access.dat` 已有 16 条 `- - r`，本批不改。编码器、反汇编器、诊断码、类型词零改动。
 
-验证：红阶段 `test_lang_asm` 67/11393、`test_lang_disasm`
-17/5404 失败，矩阵 `tc201-*` 32 条不符；绿阶段 **11460** /
-**5449** 全绿，矩阵 851→**887** 条（863 条 `same`、不符 0）。
-指令表形式 3118→**3134**、助记符仍 1512，能力键 78→**81**。
-审计模板集无三向量操作数，重生成后仍是 1140 两侧成功 / 138
-候选 / 599 未定，`--check` 逐字节一致。
+验证：红阶段 `test_lang_asm` 67/11393、`test_lang_disasm` 17/5404 失败，矩阵 `tc201-*` 32 条不符；绿阶段 **11460** / **5449** 全绿，矩阵 851→**887** 条（863 条 `same`、不符 0）。指令表形式 3118→**3134**、助记符仍 1512，能力键 78→**81**。审计模板集无三向量操作数，重生成后仍是 1140 两侧成功 / 138 候选 / 599 未定，`--check` 逐字节一致。
 
-版本变化：`ADR-0144` 0.2、`adr/README.md` 1.66→1.68、
-`syntax-v0.1.md` 1.31→1.32、`design-insn-tables.md` 0.75→0.76、
-`plan/roadmap.md` 0.129→0.130、`development-status.md` 2.98→2.99、
-`development-log.md` 0.280→0.281；审计报告 1.0→1.1。
+版本变化：`ADR-0144` 0.2、`adr/README.md` 1.66→1.68、`syntax-v0.1.md` 1.31→1.32、`design-insn-tables.md` 0.75→0.76、`plan/roadmap.md` 0.129→0.130、`development-status.md` 2.98→2.99、`development-log.md` 0.280→0.281；审计报告 1.0→1.1。
 
 ## 2026-12-01：P20 第二十四批，零扩展部分向量拷贝（TC-202 / ADR-0145）
 
-用户确认「按方案开工」。按 NASM 3.02 手册 F.1.114 补四行：
-`vmovd xmm,xmm`（`EVEX.NM.F3.0F:7E/r.T4`）、`vmovw xmm,xmm`
-（`EVEX.NM.F3.M5:6E/r.T2`）、`vmovw xmm,r16/m16` 与
-`vmovw r16/m16,xmm`（`EVEX.NM.66.M5:6E/r.T2` /
-`:7E/s.T2`），全部挂现有 `avx10-2`，不新增能力键/型号/
-类型词/诊断码；xref 新增 `vmovw   w r`。向量源用 pp=F3
-与既有 EVEX(66) 的 r/m 源行区分，默认 VEX 短形与既有行序
-零变化。取证时原计划的高位 GPR `r16w` 在 tatum 词法层不受
-支持（既有命名差异），改用 NASM 与 tatum 都能编的 `r9w`，
-实测同为 `62 45 7D 08 6E F9`。F.1.103 的掩码 VMOVW 另批。
+用户确认「按方案开工」。按 NASM 3.02 手册 F.1.114 补四行：`vmovd xmm,xmm`（`EVEX.NM.F3.0F:7E/r.T4`）、`vmovw xmm,xmm`（`EVEX.NM.F3.M5:6E/r.T2`）、`vmovw xmm,r16/m16` 与 `vmovw r16/m16,xmm`（`EVEX.NM.66.M5:6E/r.T2` / `:7E/s.T2`），全部挂现有 `avx10-2`，不新增能力键/型号/ 类型词/诊断码；xref 新增 `vmovw   w r`。向量源用 pp=F3 与既有 EVEX(66) 的 r/m 源行区分，默认 VEX 短形与既有行序零变化。取证时原计划的高位 GPR `r16w` 在 tatum 词法层不受支持（既有命名差异），改用 NASM 与 tatum 都能编的 `r9w`，实测同为 `62 45 7D 08 6E F9`。F.1.103 的掩码 VMOVW 另批。
 
-验证：红阶段 `test_lang_asm` 12/11490、`test_lang_disasm`
-5/5458 失败，矩阵 `tc202-*` 10 条不符；绿阶段 **11502** /
-**5489** 全绿，矩阵 887→**900** 条（876 条 `same`、2 条
-既有登记 `diff`、4 条 `gap`、不符 0）。形式 3134→**3138**、
-助记符 1512→**1513**、能力键仍 81。审计重生成后 1142
-两侧成功 / 136 候选 / 599 未定，`--check` 逐字节一致。
-Debug/Release 全量构建 0 warning、CTest 各 284/284。
+验证：红阶段 `test_lang_asm` 12/11490、`test_lang_disasm` 5/5458 失败，矩阵 `tc202-*` 10 条不符；绿阶段 **11502** / **5489** 全绿，矩阵 887→**900** 条（876 条 `same`、2 条既有登记 `diff`、4 条 `gap`、不符 0）。形式 3134→**3138**、助记符 1512→**1513**、能力键仍 81。审计重生成后 1142 两侧成功 / 136 候选 / 599 未定，`--check` 逐字节一致。Debug/Release 全量构建 0 warning、CTest 各 284/284。
 
-版本变化：`ADR-0145` 0.2、`adr/README.md` 1.68→1.69、
-`syntax-v0.1.md` 1.32→1.33、`design-insn-tables.md` 0.76→0.77、
-`plan/roadmap.md` 0.130→0.131、`development-status.md` 2.99→2.100、
-`development-log.md` 0.281→0.282；审计报告 1.1→1.2。
+版本变化：`ADR-0145` 0.2、`adr/README.md` 1.68→1.69、`syntax-v0.1.md` 1.32→1.33、`design-insn-tables.md` 0.76→0.77、`plan/roadmap.md` 0.130→0.131、`development-status.md` 2.99→2.100、`development-log.md` 0.281→0.282；审计报告 1.1→1.2。
 
 ## 2026-12-01：P20 第二十五批，AVX-512 FP16 遗留非转换（第二批）（TC-203 / ADR-0146）
 
-用户确认「按方案开工」。补 11 个助记符 / 20 个形式，全部挂既有
-`avx512fp16`：`vgetexpph`（`SAE.66.M6:42` 两行）、`vgetexpsh`
-（`NDS.LIG.SAE.66.M6:43`）、`vscalefph`（`NDS.ER.66.M6:2C`
-两行）、`vscalefsh`（`2D`）、`vrcpph`/`vrsqrtph`
-（`66.M6:4C/4E` 各两行）、`vrcpsh`/`vrsqrtsh`（`4D/4F`）、
-`vfpclassph`（`NP.0F3A:66` 四行，含 `L0/L1/L2` 的
-`BC8/16/32` 广播）、`vfpclasssh`（`NP.0F3A:67`）与 `vmovsh`
-（`NDS.LIG.F3.M5:10` 三操作数寄存器、`LIG.F3.M5:10` load、
-`LIG.F3.M5:11/s` store）。取证要点：这一族在 **MAP6**
-（`P0=F6`），与同族算术的 MAP5 不同；`vrcp*`/`vrsqrt*` 的
-SDM 行没有 `{sae}`，NASM 3.02 标量多给，本批不跟随；
-`vfpclassph/sh` 用 NP 前缀（`vfpclassps/pd` 是 66）。
-`vgetexpsh` 按 SDM 三操作数 NDS 登记，可与 NASM 逐字节
-对拍；旧 `vgetexpss/sd` 的两操作数口径不动，登记为既有
-已注册偏离、另案评估。`vmovsh` 两操作数寄存器简写与
-`vmovss` 同口径拒收，两操作数内存 load 在 NASM 语法前置端
-受既有简写规则限制，矩阵不登记。
+用户确认「按方案开工」。补 11 个助记符 / 20 个形式，全部挂既有 `avx512fp16`：`vgetexpph`（`SAE.66.M6:42` 两行）、`vgetexpsh`（`NDS.LIG.SAE.66.M6:43`）、`vscalefph`（`NDS.ER.66.M6:2C` 两行）、`vscalefsh`（`2D`）、`vrcpph`/`vrsqrtph`（`66.M6:4C/4E` 各两行）、`vrcpsh`/`vrsqrtsh`（`4D/4F`）、`vfpclassph`（`NP.0F3A:66` 四行，含 `L0/L1/L2` 的 `BC8/16/32` 广播）、`vfpclasssh`（`NP.0F3A:67`）与 `vmovsh`（`NDS.LIG.F3.M5:10` 三操作数寄存器、`LIG.F3.M5:10` load、`LIG.F3.M5:11/s` store）。取证要点：这一族在 **MAP6**（`P0=F6`），与同族算术的 MAP5 不同；`vrcp*`/`vrsqrt*` 的 SDM 行没有 `{sae}`，NASM 3.02 标量多给，本批不跟随；`vfpclassph/sh` 用 NP 前缀（`vfpclassps/pd` 是 66）。`vgetexpsh` 按 SDM 三操作数 NDS 登记，可与 NASM 逐字节对拍；旧 `vgetexpss/sd` 的两操作数口径不动，登记为既有已注册偏离、另案评估。`vmovsh` 两操作数寄存器简写与 `vmovss` 同口径拒收，两操作数内存 load 在 NASM 语法前置端受既有简写规则限制，矩阵不登记。
 
-验证：红阶段 `test_lang_asm` 31/11553、`test_lang_disasm`
-21/5530 失败，矩阵 `tc203-*` 22 条不符；绿阶段 **11584** /
-**5670** 全绿，矩阵 900→**921** 条（897 条 `same`、不符 0）。
-形式 3138→**3158**、助记符 1513→**1524**、能力键仍 81、
-数据行 3835→**3857**（含注释）。审计重生成后 1142 两侧成功 /
-136 候选 / 599 未定均不变（模板未覆盖这批形态），`--check`
-逐字节一致。Debug/Release 全量构建 0 warning、CTest 各
-284/284。
+验证：红阶段 `test_lang_asm` 31/11553、`test_lang_disasm` 21/5530 失败，矩阵 `tc203-*` 22 条不符；绿阶段 **11584** / **5670** 全绿，矩阵 900→**921** 条（897 条 `same`、不符 0）。形式 3138→**3158**、助记符 1513→**1524**、能力键仍 81、数据行 3835→**3857**（含注释）。审计重生成后 1142 两侧成功 / 136 候选 / 599 未定均不变（模板未覆盖这批形态），`--check` 逐字节一致。Debug/Release 全量构建 0 warning、CTest 各 284/284。
 
-版本变化：`ADR-0146` 0.2、`adr/README.md` 1.69→1.70、
-`syntax-v0.1.md` 1.33→1.34、`design-insn-tables.md` 0.77→0.78、
-`plan/roadmap.md` 0.131→0.132、`development-status.md` 2.100→2.101、
-`development-log.md` 0.282→0.283；审计报告 1.2 不变（正文逐字节一致）。
+版本变化：`ADR-0146` 0.2、`adr/README.md` 1.69→1.70、`syntax-v0.1.md` 1.33→1.34、`design-insn-tables.md` 0.77→0.78、`plan/roadmap.md` 0.131→0.132、`development-status.md` 2.100→2.101、`development-log.md` 0.282→0.283；审计报告 1.2 不变（正文逐字节一致）。
 
 ## 2026-12-01 文档中心引用修正与读者向文档补链
 
-用户指出 `docs/00-index.md` 的「单一事实源」说明引用了
-`01-charter.md` §6，但该节实际是「成功指标」，与文档分工无关；并
-发现 `AGENTS.md` 及多份读者向文档用行内代码/纯文本引用其它文档，
-没有形成可点击链接。
+用户指出 `docs/00-index.md` 的「单一事实源」说明引用了 `01-charter.md` §6，但该节实际是「成功指标」，与文档分工无关；并发现 `AGENTS.md` 及多份读者向文档用行内代码/纯文本引用其它文档，没有形成可点击链接。
 
-- 修正 `00-index.md`：`01-charter.md` §6 → `AGENTS.md` §6
-  「单一事实源速查」。追溯：`7875b57`（2026-11-18 AGENTS 契约化）
-  改稿时留下的陈旧指针，此前指向 `AGENTS.md` §9.1 文档分工表。
-- 给 23 份读者向文档补 344 处相对链接，统一为
-  `` [`路径`](相对路径) `` 形式；只转换行内代码里的 `.md` 引用，
-  跳过代码围栏、既有链接与自身。仍未解析的 4 处是既有错误路径
-  （`guide-add-instruction.md` 的 `../00-index.md`、`../testing.md`；
-  `task-card.md` 的 `../AGENTS.md`）与 `temp/` 示例，保持原文。
-- ADR 索引表 146 行的 `ADR-NNNN` 改为指向对应文件的链接；
-  `check_docs` 只 grep `ADR-NNNN`，不影响索引校验。
-- 未动 `AGENTS.md` 正文：站点 `prepare-docs.mjs` 假定其无
-  Markdown 链接、直接复制；也未动 ADR 正文、历史计划与生成物。
-- 验证：`check_docs` OK（213 docs / 841 links / 4172 id refs /
-  146 ADRs）；`doc_version --check` OK（24 份均已升级）；
-  `gen_test_docs --check` OK；`tools/docs/check_doc_links.py` OK
-  （52 条站外/镜像提示，无死链）。
-- 版本变化：`00-index.md` 0.40→0.41、`01-charter.md` 0.5→0.6、
-  `adr/README.md` 1.70→1.71、`development-status.md`
-  2.101→2.102、`development-log.md` 0.283→0.284，其余 21 份
-  各 +0.1（清单见 `git diff`）。
+- 修正 `00-index.md`：`01-charter.md` §6 → `AGENTS.md` §6「单一事实源速查」。追溯：`7875b57`（2026-11-18 AGENTS 契约化）改稿时留下的陈旧指针，此前指向 `AGENTS.md` §9.1 文档分工表。
+- 给 23 份读者向文档补 344 处相对链接，统一为`` [`路径`](相对路径) `` 形式；只转换行内代码里的 `.md` 引用，跳过代码围栏、既有链接与自身。仍未解析的 4 处是既有错误路径（`guide-add-instruction.md` 的 `../00-index.md`、`../testing.md`；`task-card.md` 的 `../AGENTS.md`）与 `temp/` 示例，保持原文。
+- ADR 索引表 146 行的 `ADR-NNNN` 改为指向对应文件的链接；`check_docs` 只 grep `ADR-NNNN`，不影响索引校验。
+- 未动 `AGENTS.md` 正文：站点 `prepare-docs.mjs` 假定其无 Markdown 链接、直接复制；也未动 ADR 正文、历史计划与生成物。
+- 验证：`check_docs` OK（213 docs / 841 links / 4172 id refs / 146 ADRs）；`doc_version --check` OK（24 份均已升级）；`gen_test_docs --check` OK；`tools/docs/check_doc_links.py` OK（52 条站外/镜像提示，无死链）。
+- 版本变化：`00-index.md` 0.40→0.41、`01-charter.md` 0.5→0.6、`adr/README.md` 1.70→1.71、`development-status.md` 2.101→2.102、`development-log.md` 0.283→0.284，其余 21 份各 +0.1（清单见 `git diff`）。
 
 ## 2026-12-01 修正三处既有错误相对路径
 
 承接 SESSION-20261201-05 的遗留清单：
 
-- `docs/guide-add-instruction.md`：`../00-index.md` → `00-index.md`、
-  `../testing.md` → `testing.md`（该文件在 `docs/` 根，`../` 会指向
-  仓库根）；两处同时改为可点击链接。
-- `docs/process/task-card.md`：`../AGENTS.md` → `../../AGENTS.md`
-  （`docs/process/` 上两级才是仓库根，与同文件 §2.2/§8 的写法一致），
-  改为链接。
-- `docs/onboarding/04-tutorial-30-days.md` 的
-  `temp/onboarding-journal.md` **不是错误路径**：原文明确「`temp/`
-  不入库」，它是本地学习记录，保持行内代码、不转链接。
-- 验证：`check_docs` OK（213 docs / 844 links / 4173 id refs /
-  146 ADRs）；`doc_version --check` OK（4 份已升级）；
-  `gen_test_docs --check` OK；`check_doc_links` OK。
-- 版本变化：`guide-add-instruction.md` 0.23→0.24、
-  `process/task-card.md` 0.5→0.6、`development-status.md`
-  2.102→2.103、`development-log.md` 0.284→0.285。
+- `docs/guide-add-instruction.md`：`../00-index.md` → `00-index.md`、`../testing.md` → `testing.md`（该文件在 `docs/` 根，`../` 会指向仓库根）；两处同时改为可点击链接。
+- `docs/process/task-card.md`：`../AGENTS.md` → `../../AGENTS.md`（`docs/process/` 上两级才是仓库根，与同文件 §2.2/§8 的写法一致），改为链接。
+- `docs/onboarding/04-tutorial-30-days.md` 的 `temp/onboarding-journal.md` **不是错误路径**：原文明确「`temp/` 不入库」，它是本地学习记录，保持行内代码、不转链接。
+- 验证：`check_docs` OK（213 docs / 844 links / 4173 id refs / 146 ADRs）；`doc_version --check` OK（4 份已升级）；`gen_test_docs --check` OK；`check_doc_links` OK。
+- 版本变化：`guide-add-instruction.md` 0.23→0.24、`process/task-card.md` 0.5→0.6、`development-status.md` 2.102→2.103、`development-log.md` 0.284→0.285。
 
 ## 2026-12-01 AGENTS.md 内链与站点改写
 
-用户选定「AGENTS.md 加链接 + 站点脚本改写」方案，让契约页在
-IDE、GitHub 与文档中心都能点击：
+用户选定「AGENTS.md 加链接 + 站点脚本改写」方案，让契约页在 IDE、GitHub 与文档中心都能点击：
 
-- `AGENTS.md`：43 处文档引用改为仓库相对链接（`docs/...`、
-  `.ai/bug-log.md`）；§1 优先级清单在代码围栏内，保持纯文本。
-  frontmatter 0.7→0.8、`last_reviewed` 2026-12-01。
+- `AGENTS.md`：43 处文档引用改为仓库相对链接（`docs/...`、`.ai/bug-log.md`）；§1 优先级清单在代码围栏内，保持纯文本。frontmatter 0.7→0.8、`last_reviewed` 2026-12-01。
 - `website/scripts/prepare-docs.mjs`：
-  - 新增 `docsRouteOverrides` / `docsRoute`，把 docs 内 `.md`
-    映射为站内路由（`00-index.md`→`/`、`adr/README.md`→`/adr/`
-    等，与 `config.mts` 的 `rewrites` 一致）。
-  - 新增 `rewriteAgentsLink` / `rewriteAgentsSource`：以仓库根解析
-    AGENTS 链接；docs 内文件→站内路由，有入口页的目录→`/dir/`，
-    其余（源码、任务卡、缺陷记录等）→GitHub；围栏代码块不改。
-  - 镜像生成由「原样复制」改为「读取→改写→写入」，
-    同步更新头部与生成处注释。
-- 验证：`prepare-docs` 生成 215 篇、站外改写 54 处；
-  `npm run docs:build` 通过（14.35s，VitePress 死链检查通过）；
-  `check_docs`（213 docs / 887 links / 4173 id refs / 146 ADRs）、
-  `doc_version --check`、`gen_test_docs --check`、
-  `check_doc_links` 全绿。
-- 版本：`AGENTS.md` 0.7→0.8、`development-status.md`
-  2.103→2.104、`development-log.md` 0.285→0.286。
+  - 新增 `docsRouteOverrides` / `docsRoute`，把 docs 内 `.md` 映射为站内路由（`00-index.md`→`/`、`adr/README.md`→`/adr/` 等，与 `config.mts` 的 `rewrites` 一致）。
+  - 新增 `rewriteAgentsLink` / `rewriteAgentsSource`：以仓库根解析 AGENTS 链接；docs 内文件→站内路由，有入口页的目录→`/dir/`，其余（源码、任务卡、缺陷记录等）→GitHub；围栏代码块不改。
+  - 镜像生成由「原样复制」改为「读取→改写→写入」，同步更新头部与生成处注释。
+- 验证：`prepare-docs` 生成 215 篇、站外改写 54 处；`npm run docs:build` 通过（14.35s，VitePress 死链检查通过）；`check_docs`（213 docs / 887 links / 4173 id refs / 146 ADRs）、`doc_version --check`、`gen_test_docs --check`、`check_doc_links` 全绿。
+- 版本：`AGENTS.md` 0.7→0.8、`development-status.md` 2.103→2.104、`development-log.md` 0.285→0.286。
+
+## 2026-12-01 中文文档按段合行（方案 B）
+
+用户反馈：Markdown 的单个换行渲染为空格，中文句子中间折行会出现无意义空格。讨论后选择方案 B「源码重排，一段一行」，范围为「除生成物外全部」。
+
+- 一次性脚本（`temp/`，不入库）对 210 份 Markdown（`AGENTS.md` + `docs/` 209 份）合并段内软换行：中日韩字符或全角标点之间直接拼接，其余保留一个空格；跳过 frontmatter、标题、表格、围栏代码、空行、硬换行、链接定义与 `syntax-v0.1.md` 的 AUTOGEN 区域。
+- 排除生成物 `docs/test-cases.md`、`docs/diagnostics.md`（INV-02）；`development-log.md` 的 append-only 惯例按用户明确授权豁免，ADR 正文、历史计划与比较报告一并重排。
+- 结果：净减少 25102 行（约 2.5 万处软换行）；每份文件的标题、列表项、表格行、围栏、链接与空行计数与 HEAD 一致；`syntax-v0.1.md` 的 AUTOGEN 区域逐字节不变；残留 84 处均为跨行行内代码、表格续行等不可合并场景。
+- 验证：`check_docs`、`doc_version --check`、`gen_test_docs --check`、`check_doc_links`、`npm run docs:build` 全绿；构建 HTML 抽查「修改上述 任一」已变为「修改上述任一」。
+- 生成器同步：`tests/gen_test_docs.py` 与 `tests/gen_diag_codes.py` 的输出模板改为一段一行，重新生成 `test-cases.md`、`diagnostics.md`，两份生成物复查断行为 0；`gen_lexer_dfa.py` 的 AUTOGEN 区域无中文折行，无需改动。
+- 同时明确写作约定：新写或改写的中文段落一段一行，确需换行时只在标点后；写入 `00-index.md` §5，并在 `AGENTS.md` §6 增加指针。
+- 版本：全部被改文档各 +0.1（`AGENTS.md` 0.8→0.9、`development-status.md` 2.104→2.105、`development-log.md` 0.286→0.287）。

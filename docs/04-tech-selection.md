@@ -1,7 +1,7 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,8 +10,7 @@ source_of_truth: true
 
 # 技术选型
 
-> 记录**结论**与理由；逐条决策的完整推演在 `adr/`。本文件只写"用什么、
-> 为什么、什么不引入"，避免每次新会话重新论证一遍。
+> 记录**结论**与理由；逐条决策的完整推演在 `adr/`。本文件只写"用什么、为什么、什么不引入"，避免每次新会话重新论证一遍。
 
 ## 1. 构建与语言
 
@@ -38,8 +37,7 @@ source_of_truth: true
 | **NASM** | 生成对照字节码，验证编码正确性 | 版本记录在测试注释或 [`development-log.md`](development-log.md) |
 | **iced-x86** | 独立解码器，验证编码可解释 | 与 NASM 冲突时以 Intel SDM 为准并记录差异 |
 
-这两个工具**只用于验证**，不参与构建；缺失时相关测试应明确报错或跳过，
-不得静默通过。
+这两个工具**只用于验证**，不参与构建；缺失时相关测试应明确报错或跳过，不得静默通过。
 
 ## 4. 依赖清单
 
@@ -47,8 +45,7 @@ source_of_truth: true
 - **构建时**：CMake、C 编译器。
 - **开发时**：Python 3、Node.js（可选）、NASM / iced-x86（可选，核对用）。
 
-新引入任何依赖必须跑一遍本表并说明理由；引入第三方运行时依赖属 L3
-变更（INV-05）。
+新引入任何依赖必须跑一遍本表并说明理由；引入第三方运行时依赖属 L3 变更（INV-05）。
 
 ## 5. 暂不引入
 
@@ -63,6 +60,5 @@ source_of_truth: true
 ## 6. 版本策略
 
 - 软件版本在 `CMakeLists.txt` 的 `project(tatum VERSION x.y.z)` 维护，当前 `0.1.0`。
-- 未经用户确认不升版本号；升版本属 L2 变更，需同步 [`docs/00-index.md`](00-index.md) 与
-  [`development-status.md`](development-status.md) 的关键数字。
+- 未经用户确认不升版本号；升版本属 L2 变更，需同步 [`docs/00-index.md`](00-index.md) 与 [`development-status.md`](development-status.md) 的关键数字。
 - 对外发布形态尚未定义（见 §5「打包/安装器」）。

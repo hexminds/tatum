@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.78
+version: 0.79
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,46 +10,20 @@ source_of_truth: true
 
 # 指令模式表设计演进记录
 
-> **读者**：开发者、测试人员；AI Agent 按需查阅（强制约束见
-> `AGENTS.md`）。
+> **读者**：开发者、测试人员；AI Agent 按需查阅（强制约束见 `AGENTS.md`）。
 >
-> 本文档记录指令模式数据驱动架构的设计分析、与 NASM 实现的对比结论，
-> 以及改进计划的实施状态，为后续设计改进提供痕迹。只陈述事实与已明确
-> 的决策；未实施条目一律标注为"计划"，不得当作已实现功能引用。
+> 本文档记录指令模式数据驱动架构的设计分析、与 NASM 实现的对比结论，以及改进计划的实施状态，为后续设计改进提供痕迹。只陈述事实与已明确的决策；未实施条目一律标注为"计划"，不得当作已实现功能引用。
 
 - 记录日期：2026-11-10
-- 参考：`docs/05-high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、
-  NASM 源码（`C:\Users\marcv\github\netwide-assembler\nasm`）与
-  NASM 用户手册（`C:\Users\marcv\技术资料\NASM\nasmdoc.pdf`）
+- 参考：`docs/05-high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、NASM 源码（`C:\Users\marcv\github\netwide-assembler\nasm`）与 NASM 用户手册（`C:\Users\marcv\技术资料\NASM\nasmdoc.pdf`）
 
 ## 1. 背景
 
-最早的汇编逻辑固化在 `src/lang_asm.c` 中（手写编码函数族，迁移前该文件
-约 4500+ 行）。后来改为数据驱动：`tools/insns.dat` 描述指令形式，
-`tools/gen_insn_tables.py` 生成 `src/lang_insn_tables.h`（操作数类型枚举、
-`InsnForm` 模式表、`InsnDef` 助记符表），`lang_asm.c` 中的模式引擎负责
-匹配与编码。目标是**增加指令尽量不修改 C 源码**。
+最早的汇编逻辑固化在 `src/lang_asm.c` 中（手写编码函数族，迁移前该文件约 4500+ 行）。后来改为数据驱动：`tools/insns.dat` 描述指令形式，`tools/gen_insn_tables.py` 生成 `src/lang_insn_tables.h`（操作数类型枚举、`InsnForm` 模式表、`InsnDef` 助记符表），`lang_asm.c` 中的模式引擎负责匹配与编码。目标是**增加指令尽量不修改 C 源码**。
 
 ## 2. 当前架构与"三层边界"
 
-数据流：`insns.dat`（3240 行 / 2558 个形式 / 1270 个助记符）→ `gen_insn_tables.py`
-→ `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 →
-`emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 /
-GPR / BR / FAR / MOFFS），操作数类型词 86 个。vvvv 的角色有四种：保留值、`NDS`
-（vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三
-操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由
-`+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；
-值域与字节宽度由立即数后缀区分（`ib`/`ibu`/`ibs`/`iw`/`id`/`is`/`iz`/
-`io`，以及零字节的 `n1`——末尾操作数必须是常量 1，代表 `D0`/`D1` 这类
-「操作码自带计数」的形式）。`ibs` 的值域是「**imm8 符号扩展到操作数
-宽度能还原**」而不是 `-128..127`（ADR-0025 D2）；`iz` 的宽度随操作数
-宽度，也是「宽度随模式」的既有表达——`push imm` 的 `68` 用它单行表达
-三模式的宽度，不再靠 `B16`/`B32`/`B64` 分三行（ADR-0025 D3）。
-同签名多行按**秩表**（`IMM_RANK`）排宽窄，
-`n1` 秩 0 最窄、必须声明在最前；`IMM_CODES` 的既有数值不动，只在表尾
-追加 `n1 = 9`。
-新增指令的具体
-操作步骤、核对命令与检查清单见 `docs/guide-add-instruction.md`。
+数据流：`insns.dat`（3240 行 / 2558 个形式 / 1270 个助记符）→ `gen_insn_tables.py` → `lang_insn_tables.h` → `lang_asm.c` 模式引擎（`match_insn_op` 匹配 → `emit_*_form` 发射）。编码规格分 9 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS），操作数类型词 86 个。vvvv 的角色有四种：保留值、`NDS`（vvvv=第二操作数）、`NDD`（vvvv=第一操作数）、`NDS3`（vvvv=第三操作数且 ModRM.rm 前移到第二，BMI2 的 BZHI 一族）。末尾立即数由 `+ib`/`+ib2` 声明个数（1 或 2，SSE4a 的 EXTRQ/INSERTQ 用两个 imm8）；值域与字节宽度由立即数后缀区分（`ib`/`ibu`/`ibs`/`iw`/`id`/`is`/`iz`/ `io`，以及零字节的 `n1`——末尾操作数必须是常量 1，代表 `D0`/`D1` 这类「操作码自带计数」的形式）。`ibs` 的值域是「**imm8 符号扩展到操作数宽度能还原**」而不是 `-128..127`（ADR-0025 D2）；`iz` 的宽度随操作数宽度，也是「宽度随模式」的既有表达——`push imm` 的 `68` 用它单行表达三模式的宽度，不再靠 `B16`/`B32`/`B64` 分三行（ADR-0025 D3）。同签名多行按**秩表**（`IMM_RANK`）排宽窄，`n1` 秩 0 最窄、必须声明在最前；`IMM_CODES` 的既有数值不动，只在表尾追加 `n1 = 9`。新增指令的具体操作步骤、核对命令与检查清单见 `docs/guide-add-instruction.md`。
 
 "增加指令不改 C"只在第一层成立，实际是三层边界：
 
@@ -59,100 +33,44 @@ GPR / BR / FAR / MOFFS），操作数类型词 86 个。vvvv 的角色有四种�
 | ② 新类型词 | 需要新的操作数类别（如 AVX-512 的 `k`） | 只改 `TYPE_WORDS`（py）词汇表：语义、匹配类别与诊断类别随词登记（B5 已消除 C 侧诊断链改动，C 源码零改动） |
 | ③ 新编码种类 | 新前缀/新 ModRM 语义（如 EVEX） | 生成器新增 kind + `lang_asm.c` 新增 `emit_*_form` + `InsnForm` 加字段 |
 
-寄存器表（`RegDef`）不属于上述任何一层：加新寄存器类只改 `regs.dat`
-并重新生成（见 4 节 A4）。
+寄存器表（`RegDef`）不属于上述任何一层：加新寄存器类只改 `regs.dat` 并重新生成（见 4 节 A4）。
 
-**第二份数据源：`tools/xref_access.dat`**（ADR-0065）。`-l` 的 `; xref`
-要给每个引用标读/写/读改写/取地址，而访问类不是编码属性、无法从
-`insns.dat` 的行推出来（`mov r,[m]` 与 `add r,[m]` 的 `/r` 完全相同）。
-它单独成表，键为 `(助记符, 操作数个数)`——`insns.dat` 的操作数序就是源序
-（目的在前），访问类只取决于位置与语义，与宽度/前缀无关，2462 个形式因此
-收敛到 1244 个组合；只有 33 个助记符有多个操作数个数，用 `助记符:个数`
-写。生成器把字母打成 `InsnForm.acc`（4 个操作数 × 3 位，0=不适用、
-1=`R`、2=`W`、3=`RW`、4=`A`），并在**缺项 / 字母个数不符 / 可访存位置写
-`-`** 时拒绝生成——加指令忘了分类是构建失败，不是静默 `W`。表只登记
-「至少有一个操作数可访存」的组合（937 个），纯立即数/纯寄存器的组合不必
-出现：那里的符号引用一律记 `A`。
+**第二份数据源：`tools/xref_access.dat`**（ADR-0065）。`-l` 的 `; xref` 要给每个引用标读/写/读改写/取地址，而访问类不是编码属性、无法从 `insns.dat` 的行推出来（`mov r,[m]` 与 `add r,[m]` 的 `/r` 完全相同）。它单独成表，键为 `(助记符, 操作数个数)`——`insns.dat` 的操作数序就是源序（目的在前），访问类只取决于位置与语义，与宽度/前缀无关，2462 个形式因此收敛到 1244 个组合；只有 33 个助记符有多个操作数个数，用 `助记符:个数`写。生成器把字母打成 `InsnForm.acc`（4 个操作数 × 3 位，0=不适用、1=`R`、2=`W`、3=`RW`、4=`A`），并在**缺项 / 字母个数不符 / 可访存位置写 `-`** 时拒绝生成——加指令忘了分类是构建失败，不是静默 `W`。表只登记「至少有一个操作数可访存」的组合（937 个），纯立即数/纯寄存器的组合不必出现：那里的符号引用一律记 `A`。
 
 ## 3. 与 NASM 的对比
 
-NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、
-`asm/assemble.c`）：
+NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、`asm/assemble.c`）：
 
-1. **数据文件的组宏展开**：`$bwdq`、`$arith`、`$shift` 等组宏经
-   `x86/preinsns.pl` 展开成具体行，6005 行数据覆盖 8086 至 APX/AVX-512
-   全部指令，数据密度远高于逐行书写。
-2. **操作数布局字母 + 前缀描述符**：`MOV reg#,rm# [rm: o# 8a# /r]`
-   声明哪个操作数进 ModRM.reg/rm/立即数位；`evex.nf0.nd0.l0.m4.o#` 把
-   前缀本身也写成数据，由通用编码器解释，新前缀类（rex2）只需扩展词汇。
-3. **字节码中间表示**：`insns.pl` 把编码字符串编译成压缩字节码
-   （`insnsb.c`），`assemble.c` 中的解释器执行——编码可以是任意字节
-   序列，不受固定字段约束。
-4. **首匹配 + 尺寸约束求交**：`matches()` 返回分类错误码而不是分数
-   （`MOK_FUZZYn` 是死枚举），选择靠 `find_match()` 的 `if (m > merr)`
-   取先到者；真正的强项是 `smsize &= isize[i]` 对尺寸**求交再判唯一**
-   （`!is_power2(smsize)` 就拒绝自行挑选）。另有 `OPT`/`SM`/`ND`/`SDWORD`
-   旗标；短立即数形式靠 `ib,s` 声明，`-O0/-O1/-Ox` + `strict` 控制
-   （手册 2.1.24、3.7 节）。见
-   [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md)。
-5. **寄存器数据驱动**：`x86/regs.dat` 声明寄存器及类别（含范围展开
-   `r8-31b`）。
+1. **数据文件的组宏展开**：`$bwdq`、`$arith`、`$shift` 等组宏经 `x86/preinsns.pl` 展开成具体行，6005 行数据覆盖 8086 至 APX/AVX-512 全部指令，数据密度远高于逐行书写。
+2. **操作数布局字母 + 前缀描述符**：`MOV reg#,rm# [rm: o# 8a# /r]` 声明哪个操作数进 ModRM.reg/rm/立即数位；`evex.nf0.nd0.l0.m4.o#` 把前缀本身也写成数据，由通用编码器解释，新前缀类（rex2）只需扩展词汇。
+3. **字节码中间表示**：`insns.pl` 把编码字符串编译成压缩字节码（`insnsb.c`），`assemble.c` 中的解释器执行——编码可以是任意字节序列，不受固定字段约束。
+4. **首匹配 + 尺寸约束求交**：`matches()` 返回分类错误码而不是分数（`MOK_FUZZYn` 是死枚举），选择靠 `find_match()` 的 `if (m > merr)` 取先到者；真正的强项是 `smsize &= isize[i]` 对尺寸**求交再判唯一**（`!is_power2(smsize)` 就拒绝自行挑选）。另有 `OPT`/`SM`/`ND`/`SDWORD` 旗标；短立即数形式靠 `ib,s` 声明，`-O0/-O1/-Ox` + `strict` 控制（手册 2.1.24、3.7 节）。见 [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md)。
+5. **寄存器数据驱动**：`x86/regs.dat` 声明寄存器及类别（含范围展开 `r8-31b`）。
 6. **伪指令也在数据里**：DB/DW/RESB/INCBIN/EQU 都是 `insns.dat` 的行。
-7. **单一数据源双产物**：同一数据生成汇编器与反汇编器两套表；
-   助记符查找用生成的完美哈希（`perllib/phash.ph`），非线性扫描。
+7. **单一数据源双产物**：同一数据生成汇编器与反汇编器两套表；助记符查找用生成的完美哈希（`perllib/phash.ph`），非线性扫描。
 
 ### 优劣对比
 
 NASM 占优：
 
-- **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；Tatum
-  70 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。
-  `al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖——
-  阻断点不在类型词，而在 `/n` GPR 形式只接受 `void` 或单个 `imm`
-  （见 §5「E」条的实测）。
-- **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），
-  Tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选
-  movabs，Tatum 直接报值域错误。Tatum 的松弛只覆盖分支，无立即数
-  缩短、无 `strict`。
+- **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；Tatum 70 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。`al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖——阻断点不在类型词，而在 `/n` GPR 形式只接受 `void` 或单个 `imm`（见 §5「E」条的实测）。
+- **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），Tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选 movabs，Tatum 直接报值域错误。Tatum 的松弛只覆盖分支，无立即数缩短、无 `strict`。
 - **数据密度**：组宏展开，维护成本低。
-- **查找性能**：完美哈希 vs Tatum 的 853 个助记符二分查找（每个指令
-  语句一次；`reg_lookup` 同理，仍为线性）。
-- **前瞻性**：EVEX/APX 在 NASM 已是纯数据；Tatum 到 AVX-512 需要第
-  ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
+- **查找性能**：完美哈希 vs Tatum 的 853 个助记符二分查找（每个指令语句一次；`reg_lookup` 同理，仍为线性）。
+- **前瞻性**：EVEX/APX 在 NASM 已是纯数据；Tatum 到 AVX-512 需要第 ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。
 
 Tatum 占优：
 
-- **简单性与构建独立性**：无 Perl、无字节码解释器、构建期不依赖代码
-  生成；生成物入库，`tests/check_insn_tables.py` 在 CI 里校验重新生成
-  与入库文件逐字节一致，并验证生成器对非法数据的拒绝路径。
-- **诊断质量**：最佳匹配错误链给出"operand N of 'x' must be …"级别
-  的定制信息；NASM 只有 `MERR_OPSIZEMISMATCH` 类笼统错误。
-- **引擎规模与历史包袱**：NASM `assemble.c` 4197 行承载三十年特殊
-  旗标（HLE/ZU/NF!/APX/…）；Tatum 匹配/发射分层清晰。
-- **数据校验更主动**：生成器校验角色约定（ModRM.reg/vvvv 必须纯
-  寄存器等）并拒绝非法行；NASM 的很多约束只在运行时暴露。
+- **简单性与构建独立性**：无 Perl、无字节码解释器、构建期不依赖代码生成；生成物入库，`tests/check_insn_tables.py` 在 CI 里校验重新生成与入库文件逐字节一致，并验证生成器对非法数据的拒绝路径。
+- **诊断质量**：最佳匹配错误链给出"operand N of 'x' must be …"级别的定制信息；NASM 只有 `MERR_OPSIZEMISMATCH` 类笼统错误。
+- **引擎规模与历史包袱**：NASM `assemble.c` 4197 行承载三十年特殊旗标（HLE/ZU/NF!/APX/…）；Tatum 匹配/发射分层清晰。
+- **数据校验更主动**：生成器校验角色约定（ModRM.reg/vvvv 必须纯寄存器等）并拒绝非法行；NASM 的很多约束只在运行时暴露。
 
 设计取舍：
 
-- **首匹配的两种维持方式**：两侧实际都是「表里第一个完全匹配的形式胜出」。
-  Tatum 用数据排序 + 生成器校验（`insns.dat` 头部注释「第一条完全匹配的
-  形式胜出，值域敏感的形式应写在前面」，A2 校验强制同签名下窄立即数在前）；
-  NASM 的行序**只靠注释**维护，且多为反汇编服务。NASM 枚举里的
-  `MOK_FUZZY1..8`「评分」从未被赋值（2024-08 的重构删掉了原先那段尺寸
-  推断回退），不能当作「NASM 有评分」的依据——详见
-  [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md)
-  §2.3。
-- **消除歧义的三条路线**（MASM 提供了第三种）：Tatum 靠人守行序 + 生成器
-  校验，NASM 靠尺寸约束求交后判唯一，MASM 靠**拒绝汇编**
-  （`A2023 instruction operand must have size`：宽度定不下来就报错，不在
-  候选里挑一个）。三家都不做评分，MASM 连「多候选同分」这一步都不存在。
-  代价是它拒收 `call [rax]`/`inc [rax]`/`setz [rax]`/`fld [rax]` 一类写法。
-  见 [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md)
-  §8。
-- **固定字段 vs 字节码**：`InsnForm` 的 21 个字段标签联合简单直白，
-  但字段增删脆弱（2026-11-10 修复的 `Form()` 构造参数错位即此类：
-  头文件仍能编译、损坏静默入库）；NASM 字节码规避了结构漂移，代价
-  是一个解释器。
+- **首匹配的两种维持方式**：两侧实际都是「表里第一个完全匹配的形式胜出」。Tatum 用数据排序 + 生成器校验（`insns.dat` 头部注释「第一条完全匹配的形式胜出，值域敏感的形式应写在前面」，A2 校验强制同签名下窄立即数在前）；NASM 的行序**只靠注释**维护，且多为反汇编服务。NASM 枚举里的 `MOK_FUZZY1..8`「评分」从未被赋值（2024-08 的重构删掉了原先那段尺寸推断回退），不能当作「NASM 有评分」的依据——详见 [`comparison/nasm-matching-model-2026-11.md`](./comparison/nasm-matching-model-2026-11.md) §2.3。
+- **消除歧义的三条路线**（MASM 提供了第三种）：Tatum 靠人守行序 + 生成器校验，NASM 靠尺寸约束求交后判唯一，MASM 靠**拒绝汇编**（`A2023 instruction operand must have size`：宽度定不下来就报错，不在候选里挑一个）。三家都不做评分，MASM 连「多候选同分」这一步都不存在。代价是它拒收 `call [rax]`/`inc [rax]`/`setz [rax]`/`fld [rax]` 一类写法。见 [`comparison/masm-matching-model-2026-11.md`](./comparison/masm-matching-model-2026-11.md) §8。
+- **固定字段 vs 字节码**：`InsnForm` 的 21 个字段标签联合简单直白，但字段增删脆弱（2026-11-10 修复的 `Form()` 构造参数错位即此类：头文件仍能编译、损坏静默入库）；NASM 字节码规避了结构漂移，代价是一个解释器。
 
 ## 4. 改进计划与状态
 
@@ -181,19 +99,16 @@ Tatum 占优：
 
 ### 4.1 C3 VSIB（gather/scatter）设计说明
 
-本节是 `plan/risks.md` RISK-04 要求的"动手前先写设计说明"产物：位布局
-全部由 NASM 3.02 实测反推并交叉核对，不按"看起来像"推断。
+本节是 `plan/risks.md` RISK-04 要求的"动手前先写设计说明"产物：位布局全部由 NASM 3.02 实测反推并交叉核对，不按"看起来像"推断。
 
-**语法形态（与 VEX 版差别很大）**。EVEX 版 gather 只有两个操作数，掩码
-作为目的操作数的装饰符，没有 AVX2 那个第三向量操作数：
+**语法形态（与 VEX 版差别很大）**。EVEX 版 gather 只有两个操作数，掩码作为目的操作数的装饰符，没有 AVX2 那个第三向量操作数：
 
 ```asm
 vgatherdps xmm1{k1}, [rax+xmm2]      ; 目的{k} , VSIB 内存
 vscatterdps [rax+xmm2]{k1}, xmm3     ; VSIB 内存{k} , 源
 ```
 
-- 掩码是**必需**的（`aaa=0` 非法），`{z}` 不允许（`vgatherdps xmm1{k1z}`
-  NASM 直接报 `not a valid brace token`）。
+- 掩码是**必需**的（`aaa=0` 非法），`{z}` 不允许（`vgatherdps xmm1{k1z}` NASM 直接报 `not a valid brace token`）。
 - gather 的 `vvvv` 必须为 1111（没有 NDS 源）；scatter 同。
 
 **VSIB 位布局**（实测结论，三条）：
@@ -213,27 +128,15 @@ vscatterdps [rax+xmm2]{k1}, xmm3     ; VSIB 内存{k} , 源
 
 而 `EVEX.P1` bit2 是 AVX-512 的固定位，恒为 1（上表四条 P1 全为 `7d`）。
 
-**现有代码的潜在缺陷**：`emit_evex_modrm` 里
-`x4 = !(rm->index && (rm->index->code & 16))` 把"索引 bit4"写进了
-**P1 bit2**（`emit_evex_prefix` 的 `x4 ? 0x04 : 0x00`），方向错了；同时
-`v4` 恒按 `vvvv` 计算。今天不可达——GPR 索引编码最大 15，bit4 恒 0，
-`x4` 永远为真——所以是潜伏缺陷，VSIB 一上线就会立刻暴露（索引 ≥ 16 时
-产出的前缀把保留位清零，属非法编码）。修法：`x4` 去掉（P1 bit2 恒 1），
-VSIB 形式的 `v4` 改为取索引 bit4。
+**现有代码的潜在缺陷**：`emit_evex_modrm` 里 `x4 = !(rm->index && (rm->index->code & 16))` 把"索引 bit4"写进了 **P1 bit2**（`emit_evex_prefix` 的 `x4 ? 0x04 : 0x00`），方向错了；同时 `v4` 恒按 `vvvv` 计算。今天不可达——GPR 索引编码最大 15，bit4 恒 0，`x4` 永远为真——所以是潜伏缺陷，VSIB 一上线就会立刻暴露（索引 ≥ 16 时产出的前缀把保留位清零，属非法编码）。修法：`x4` 去掉（P1 bit2 恒 1），VSIB 形式的 `v4` 改为取索引 bit4。
 
-**disp8×N（元组 T1S）**：压缩比例 `N` = **数据元素字节数**（4 或 8），
-不是索引元素宽度。实测 `vgatherdps xmm1{k1}, [rax+xmm2+64]` → disp8
-`0x10`（N=4）；`vgatherdpd xmm1{k1}, [rax+xmm2+64]` → disp8 `0x08`
-（N=8，dpd 取 qword 数据、dword 索引）。因此数据行直接登记 `T4`/`T8`
-即可复用现有元组机制，不必新增元组种类。
+**disp8×N（元组 T1S）**：压缩比例 `N` = **数据元素字节数**（4 或 8），不是索引元素宽度。实测 `vgatherdps xmm1{k1}, [rax+xmm2+64]` → disp8 `0x10`（N=4）；`vgatherdpd xmm1{k1}, [rax+xmm2+64]` → disp8 `0x08`（N=8，dpd 取 qword 数据、dword 索引）。因此数据行直接登记 `T4`/`T8` 即可复用现有元组机制，不必新增元组种类。
 
 **其它实测结论**：
 
-- 无基址 + 向量索引 `[xmm2]` → ModRM `0c`、SIB `15`（base=101）、disp32
-  `00000000`，与既有"无基址走 SIB base=101 + disp32"路径一致。
+- 无基址 + 向量索引 `[xmm2]` → ModRM `0c`、SIB `15`（base=101）、disp32 `00000000`，与既有"无基址走 SIB base=101 + disp32"路径一致。
 - 显式 scale 照写进 `SIB.ss`（`*4`→`0x90`、`*8`→`0xd0`），1/2/4/8 均接受。
-- 索引可以是 4 号寄存器（`[rax+xmm4]`），普通 SIB 的
-  "rsp/r12 不能作索引"限制对向量索引不适用。
+- 索引可以是 4 号寄存器（`[rax+xmm4]`），普通 SIB 的 "rsp/r12 不能作索引"限制对向量索引不适用。
 - 向量索引不能当基址；`[rsp+xmm2]` 合法（rsp 作基址）。
 
 **宽度组合矩阵**（`dest,index`，✅=NASM 接受，LL 随索引宽度）：
@@ -245,437 +148,183 @@ VSIB 形式的 `v4` 改为取索引 bit4。
 | `vgatherqpd` `vpgatherqq` | qword | qword | (xmm,xmm)=L0 (ymm,ymm)=L1 (zmm,zmm)=L2 |
 | `vgatherqps` `vpgatherqd` | dword | qword | (xmm,xmm)=L0 (xmm,ymm)=L1 (ymm,zmm)=L2 |
 
-注意 `dpd/dq` 的索引仍是 **dword**（目的与索引寄存器同宽），而
-`qps/qd` 的索引元素是 qword，同样多元素需要更宽的索引寄存器，于是
-目的比索引窄一档。这两条规律不能凭"名字里有没有 q"推断，必须照表登记。
+注意 `dpd/dq` 的索引仍是 **dword**（目的与索引寄存器同宽），而 `qps/qd` 的索引元素是 qword，同样多元素需要更宽的索引寄存器，于是目的比索引窄一档。这两条规律不能凭"名字里有没有 q"推断，必须照表登记。
 
 **模型改造点**（按依赖排序）：
 
-1. `Operand` 增 `bool vsib`；`parse_mem` 允许向量寄存器作索引（跳过
-   64 位宽度检查与 4 号寄存器检查），并置位 `vsib`。
-2. `emit_evex_modrm`：P1 bit2 恒 1；VSIB 时 `v4` 取索引 bit4 并要求
-   `vvvv` 未使用。
-3. 类型词：新增 `vm32x`/`vm32y`/`vm32z`/`vm64x`/`vm64y`/`vm64z`
-   （VSIB 内存 + 指定索引寄存器宽度），描述符加 `F_VSIB` 与索引宽度。
-   gather 与 scatter 共用同一组词，scatter 另需"内存作目的"的形式表达。
+1. `Operand` 增 `bool vsib`；`parse_mem` 允许向量寄存器作索引（跳过 64 位宽度检查与 4 号寄存器检查），并置位 `vsib`。
+2. `emit_evex_modrm`：P1 bit2 恒 1；VSIB 时 `v4` 取索引 bit4 并要求 `vvvv` 未使用。
+3. 类型词：新增 `vm32x`/`vm32y`/`vm32z`/`vm64x`/`vm64y`/`vm64z`（VSIB 内存 + 指定索引寄存器宽度），描述符加 `F_VSIB` 与索引宽度。gather 与 scatter 共用同一组词，scatter 另需"内存作目的"的形式表达。
 4. 装饰符校验：gather/scatter 要求掩码存在、拒绝 `{z}`（新增 `MK` 旗标）。
 
-**批次切分**：gather 的目的仍是向量寄存器，现有"ops[0] 为 reg 目的"的
-发射路径可直接用；scatter 是内存目的（`/s`），`reg_field` 要取自
-ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 24 行），
-C3b 做 scatter（8 助记符 / 24 行）。
+**批次切分**：gather 的目的仍是向量寄存器，现有"ops[0] 为 reg 目的"的发射路径可直接用；scatter 是内存目的（`/s`），`reg_field` 要取自 ops[1]，属结构性改动，单独一批。故 C3a 做 gather（8 助记符 / 24 行），C3b 做 scatter（8 助记符 / 24 行）。
 
 ## 5. 实施记录
 
 ### 2026-11-30：EVEX map 5/6 地基与 AVX10 FP16/BF16（TC-189 / ADR-0133）
 
-AVX10/AVX-512 FP16-BF16 族的首批：先打通 **EVEX map 5/6**，再落 15 个
-助记符 / 23 行基础算术（FP16 的 `vadd/sub/mul/div/max/min/sqrt` 与
-`ph`/`sh`，BF16 的 `vdpbf16ps`）。同批记录 BUG-040（NASM 的 FP16 元组
-刻度错误）。
+AVX10/AVX-512 FP16-BF16 族的首批：先打通 **EVEX map 5/6**，再落 15 个助记符 / 23 行基础算术（FP16 的 `vadd/sub/mul/div/max/min/sqrt` 与 `ph`/`sh`，BF16 的 `vdpbf16ps`）。同批记录 BUG-040（NASM 的 FP16 元组刻度错误）。
 
-**① 根因不在数据行，而在 map 字段**。`vaddph` 的 `P0 = F5`，低三位
-`101` = map 5；`vcvtph2psx` 的 `P0 = F6` → map 6。旧反汇编 `mm = p0 & 3`
-只取低两位，还把 P0 bit2 当保留位拒绝，所以这两个族的字节全部退成
-`db`。本批让规格/生成器认 `M5`/`M6`，`parse_evex()` 改读 3 位并只拒绝
-`0/4/7` 与 bit3，`BUCKET_MAPS` 4→7。P0 bit3 仍是保留位。
+**① 根因不在数据行，而在 map 字段**。`vaddph` 的 `P0 = F5`，低三位 `101` = map 5；`vcvtph2psx` 的 `P0 = F6` → map 6。旧反汇编 `mm = p0 & 3` 只取低两位，还把 P0 bit2 当保留位拒绝，所以这两个族的字节全部退成 `db`。本批让规格/生成器认 `M5`/`M6`，`parse_evex()` 改读 3 位并只拒绝 `0/4/7` 与 bit3，`BUCKET_MAPS` 4→7。P0 bit3 仍是保留位。
 
-**② map 与 pp 正交**。packed `ph` 是 `M5` + NP（`P1=74`），标量 `sh`
-是 `M5` + F3（`P1=76`）；`vdpbf16ps` 是 F3 但走既有 `0F38`（`P1=76`、
-`P0=F2`）。不能按助记符或前缀猜映射，必须逐行写。
+**② map 与 pp 正交**。packed `ph` 是 `M5` + NP（`P1=74`），标量 `sh` 是 `M5` + F3（`P1=76`）；`vdpbf16ps` 是 F3 但走既有 `0F38`（`P1=76`、`P0=F2`）。不能按助记符或前缀猜映射，必须逐行写。
 
-**③ ER 与 SAE 分工**。packed 512 位与标量的加/减/乘/除/开方用 `ER`
-（`{rn-sae}` 等，b=1、舍入码进 LL）；`vmax*`/`vmin*` 只接受裸 `{sae}`。
-`vsqrtsh` 是三操作数（目的、合并源进 vvvv、`m16` 源），`vsqrtph` 是
-两操作数——两者不因“同名同族”而形状相同。
+**③ ER 与 SAE 分工**。packed 512 位与标量的加/减/乘/除/开方用 `ER`（`{rn-sae}` 等，b=1、舍入码进 LL）；`vmax*`/`vmin*` 只接受裸 `{sae}`。`vsqrtsh` 是三操作数（目的、合并源进 vvvv、`m16` 源），`vsqrtph` 是两操作数——两者不因“同名同族”而形状相同。
 
-**④ FP16 广播是 2 字节元素**。新增类型词 `m16bcst`（`mem_w=2`、
-`F_BCST`），广播元组写 `T2`：`[rax+2]`→`48 01`、`[rax+4]`→`48 02`。
-复用 `m32bcst` 会把元素当 4 字节，`{1toN}` 与 disp8 都错。
+**④ FP16 广播是 2 字节元素**。新增类型词 `m16bcst`（`mem_w=2`、`F_BCST`），广播元组写 `T2`：`[rax+2]`→`48 01`、`[rax+4]`→`48 02`。复用 `m32bcst` 会把元素当 4 字节，`{1toN}` 与 disp8 都错。
 
-**⑤ 能力键按 CPUID 分开**。新增 `avx512fp16`（`CPUID.7.0:EDX[23]`，
-父 `avx512bw`）与 `avx512bf16`（`CPUID.7.1:EAX[5]`，父 `avx512f`），
-`[isa]` 69→71；`sapphirerapids` 挂两键，`zen4` 只挂 BF16（Zen 4 无
-AVX512-FP16）。128/256 位形式仍由既有 `avx512vl` 逻辑门控，标量 `LIG`
-豁免——`cpu avx512fp16` 单独存在时 `vaddph zmm` 可编、`vaddph xmm`
-报 VL 缺口。
+**⑤ 能力键按 CPUID 分开**。新增 `avx512fp16`（`CPUID.7.0:EDX[23]`，父 `avx512bw`）与 `avx512bf16`（`CPUID.7.1:EAX[5]`，父 `avx512f`），`[isa]` 69→71；`sapphirerapids` 挂两键，`zen4` 只挂 BF16（Zen 4 无 AVX512-FP16）。128/256 位形式仍由既有 `avx512vl` 逻辑门控，标量 `LIG` 豁免——`cpu avx512fp16` 单独存在时 `vaddph zmm` 可编、`vaddph xmm` 报 VL 缺口。
 
-**⑥ NASM 的元组刻度错误（BUG-040）**。NASM 3.02 对 `vmaxsh`/`vminsh`/
-`vsqrtsh` 与全部 `*ph` 广播按 4 字节元组压缩：`+2` 退成 disp32、`+4`
-编成 `01`；SDM/iced-x86 是 T2（`+2`→`01`、`+4`→`02`）。tatum 按 SDM
-编码，矩阵对两条非零位移显式登记 `diff:`，不把差异静默吃掉。
+**⑥ NASM 的元组刻度错误（BUG-040）**。NASM 3.02 对 `vmaxsh`/`vminsh`/ `vsqrtsh` 与全部 `*ph` 广播按 4 字节元组压缩：`+2` 退成 disp32、`+4` 编成 `01`；SDM/iced-x86 是 T2（`+2`→`01`、`+4`→`02`）。tatum 按 SDM 编码，矩阵对两条非零位移显式登记 `diff:`，不把差异静默吃掉。
 
-**结果**：形式 2600 → **2623**，助记符 1304 → **1319**，类型词 86 → **87**，
-能力键 69 → **71**；生成器与反汇编器各有一处地基改动
-（`MAP`/EVEX 正则/`m16bcst` 与 `parse_evex`/`BUCKET_MAPS`）。
-`nasm_syntax_matrix` 439 → **471 条**（30 条 `same`、2 条登记 BUG-040
-的 `diff`），`test_lang_asm` 9652 → **9746**、`test_lang_disasm` 2513 →
-**2769**；审计两侧成功 1023 → **1028**、候选 255 → **250**、「未定」599
-不变（其余 FP16 转换/FMA 尚在候选或模板未覆盖区）。
+**结果**：形式 2600 → **2623**，助记符 1304 → **1319**，类型词 86 → **87**，能力键 69 → **71**；生成器与反汇编器各有一处地基改动（`MAP`/EVEX 正则/`m16bcst` 与 `parse_evex`/`BUCKET_MAPS`）。`nasm_syntax_matrix` 439 → **471 条**（30 条 `same`、2 条登记 BUG-040 的 `diff`），`test_lang_asm` 9652 → **9746**、`test_lang_disasm` 2513 → **2769**；审计两侧成功 1023 → **1028**、候选 255 → **250**、「未定」599 不变（其余 FP16 转换/FMA 尚在候选或模板未覆盖区）。
 
 ### 2026-11-30：AVX512-FP16 向量转换与 FMA（TC-190/TC-191 / ADR-0134）
 
-在 map 5/6 地基上补两族共 52 个助记符 / 180 个形式：22 个向量转换
-（`vcvtph2psx`、`vcvtph2pd`、`vcvtph2dq/udq/qq/uqq/w/uw`、
-`vcvttph2*` 六条、`vcvtps2phx`、`vcvtpd2ph`、`vcvtdq2ph/udq2ph/
-qq2ph/uqq2ph`、`vcvtw2ph/uw2ph`）与 30 个 FMA（`vfmadd/vfmsub/
-vfnmadd/vfnmsub` 的 `ph/sh`、`vfmaddsub/vfmsubadd` 的 `ph`）。
+在 map 5/6 地基上补两族共 52 个助记符 / 180 个形式：22 个向量转换（`vcvtph2psx`、`vcvtph2pd`、`vcvtph2dq/udq/qq/uqq/w/uw`、`vcvttph2*` 六条、`vcvtps2phx`、`vcvtpd2ph`、`vcvtdq2ph/udq2ph/
+qq2ph/uqq2ph`、`vcvtw2ph/uw2ph`）与 30 个 FMA（`vfmadd/vfmsub/ vfnmadd/vfnmsub` 的 `ph/sh`、`vfmaddsub/vfmsubadd` 的 `ph`）。
 同批记 BUG-041（NASM 3.02 的 FP16 转换表缺口）。
 
-**① 转换按五种宽度形状展开**。加宽族的源是目的宽度的 1/2（A：
-`xmm←m64`、`ymm←m128`、`zmm←m256`）或 1/4（B：`xmm←m32`、`ymm←m64`、
-`zmm←m128`）；同宽族 C 目的/源同宽；收窄族目的为源的 1/2（D）或
-1/4（E）。每种形状固定 3 条非广播行 + 3 条广播行，不能用 `vzx`
-一行覆盖——`vzx` 只表达同宽。
+**① 转换按五种宽度形状展开**。加宽族的源是目的宽度的 1/2（A：`xmm←m64`、`ymm←m128`、`zmm←m256`）或 1/4（B：`xmm←m32`、`ymm←m64`、`zmm←m128`）；同宽族 C 目的/源同宽；收窄族目的为源的 1/2（D）或 1/4（E）。每种形状固定 3 条非广播行 + 3 条广播行，不能用 `vzx` 一行覆盖——`vzx` 只表达同宽。
 
-**② 元组按内存一侧的实际宽度取**。A：`T8/T16/T32`，B：`T4/T8/T16`，
-C：`T16/T32/T64`，D/E 的源为全宽：`T16/T32/T64`。收窄转换的内存
-在源侧，不能套用 F16C `vcvtps2ph` 的「按窄目的取元组」。
+**② 元组按内存一侧的实际宽度取**。A：`T8/T16/T32`，B：`T4/T8/T16`，C：`T16/T32/T64`，D/E 的源为全宽：`T16/T32/T64`。收窄转换的内存在源侧，不能套用 F16C `vcvtps2ph` 的「按窄目的取元组」。
 
-**③ 广播数量是匹配条件**。同一助记符的 L0/L1/L2 广播行只差
-`{1toN}`：A 为 `BC4/BC8/BC16`，B 为 `BC2/BC4/BC8`，C 为
-`BC8/BC16/BC32`，D 为 `BC4/BC8/BC16`（`m32bcst`），E 为
-`BC2/BC4/BC8`（`m64bcst`）。本批把 `BCST_FLAGS` 扩到 `BC32`，
-服务 512 位 `m16bcst` 的 `{1to32}`；运行时字段是整数，匹配算法不变。
+**③ 广播数量是匹配条件**。同一助记符的 L0/L1/L2 广播行只差 `{1toN}`：A 为 `BC4/BC8/BC16`，B 为 `BC2/BC4/BC8`，C 为 `BC8/BC16/BC32`，D 为 `BC4/BC8/BC16`（`m32bcst`），E 为 `BC2/BC4/BC8`（`m64bcst`）。本批把 `BCST_FLAGS` 扩到 `BC32`，服务 512 位 `m16bcst` 的 `{1to32}`；运行时字段是整数，匹配算法不变。
 
-**④ ER 与 SAE 分工**。舍入转换（`vcvtph2dq` 等）与 `vcvt*2ph` 用
-`ER`，截断转换 `vcvttph2*` 与精确转换 `vcvtph2psx`/`vcvtph2pd` 用
-裸 `SAE`；两者都只在 512 位形式、且要求寄存器源。L0/L1 行不带
-装饰符。
+**④ ER 与 SAE 分工**。舍入转换（`vcvtph2dq` 等）与 `vcvt*2ph` 用 `ER`，截断转换 `vcvttph2*` 与精确转换 `vcvtph2psx`/`vcvtph2pd` 用裸 `SAE`；两者都只在 512 位形式、且要求寄存器源。L0/L1 行不带装饰符。
 
-**⑤ 收窄转换的源码可达性限制**。tatum 的指令宽度前缀只到 `tword`；
-D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式（如
-`vcvtqq2ph xmm, [rax]`）无法用宽度词唯一选中，只能由反汇编与
-带 `BC` 的广播行触达。汇编测试因此覆盖目的宽度或广播数量能唯一
-确定的形式；这与既有 `vcvtpd2ps xmm, ymm/m256` 的先例一致。
+**⑤ 收窄转换的源码可达性限制**。tatum 的指令宽度前缀只到 `tword`；D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式（如 `vcvtqq2ph xmm, [rax]`）无法用宽度词唯一选中，只能由反汇编与带 `BC` 的广播行触达。汇编测试因此覆盖目的宽度或广播数量能唯一确定的形式；这与既有 `vcvtpd2ps xmm, ymm/m256` 的先例一致。
 
-**⑥ FMA 是 map 6 + 66 + W0**。操作码与 ps/pd 的 FMA3 相同
-（`98/9A/9C/9E/96/97` 等），打包 `ph` 用 `vzx` 覆盖三宽度并带
-`m16bcst`/`T2` 广播与 `ER`；标量 `sh` 为 `LIG` + `m16` + `ER`；
-`addsub/subadd` 没有标量。6 个 `$group` + 9 条模板展开 48 个形式。
+**⑥ FMA 是 map 6 + 66 + W0**。操作码与 ps/pd 的 FMA3 相同（`98/9A/9C/9E/96/97` 等），打包 `ph` 用 `vzx` 覆盖三宽度并带 `m16bcst`/`T2` 广播与 `ER`；标量 `sh` 为 `LIG` + `m16` + `ER`；`addsub/subadd` 没有标量。6 个 `$group` + 9 条模板展开 48 个形式。
 
-**⑦ NASM 的转换表缺口（BUG-041）**。NASM 3.02 拒绝 5 条 128 位
-`m16bcst` 广播（`vcvtph2pd/ph2qq/ph2uqq/vcvttph2qq/vcvttph2uqq`）、
-`vcvtuqq2ph` 的全部广播，以及 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位
-`{rn-sae}`。tatum 按 SDM/iced 编码，矩阵把这 10 条排除出 `same`，
-由单测按 iced 字节逐条断言。
+**⑦ NASM 的转换表缺口（BUG-041）**。NASM 3.02 拒绝 5 条 128 位 `m16bcst` 广播（`vcvtph2pd/ph2qq/ph2uqq/vcvttph2qq/vcvttph2uqq`）、`vcvtuqq2ph` 的全部广播，以及 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`。tatum 按 SDM/iced 编码，矩阵把这 10 条排除出 `same`，由单测按 iced 字节逐条断言。
 
-**结果**：形式 2623 → **2803**，助记符 1319 → **1371**，类型词 87
-不变，能力键 71 不变；生成器只增 `BC32`，编码器/反汇编器零改动。
-`nasm_syntax_matrix` 471 → **652 条**（新增 85 条转换 `same` + 96 条
-FMA `same`，10 条 NASM 缺口不入矩阵），`test_lang_asm` 9746 →
-**10284**、`test_lang_disasm` 2769 → **4013**。
+**结果**：形式 2623 → **2803**，助记符 1319 → **1371**，类型词 87 不变，能力键 71 不变；生成器只增 `BC32`，编码器/反汇编器零改动。`nasm_syntax_matrix` 471 → **652 条**（新增 85 条转换 `same` + 96 条 FMA `same`，10 条 NASM 缺口不入矩阵），`test_lang_asm` 9746 → **10284**、`test_lang_disasm` 2769 → **4013**。
 
 ### 2026-11-30：AVX512-FP16 标量转换（TC-192 / ADR-0135）
 
-在 map 5/6 上补齐 FP16 的 10 个标量转换助记符 / 20 个形式，全部
-`EVEX.LIG`（无宽度位，也不要求 `avx512vl`），W 位只区分 32/64 位整数。
+在 map 5/6 上补齐 FP16 的 10 个标量转换助记符 / 20 个形式，全部 `EVEX.LIG`（无宽度位，也不要求 `avx512vl`），W 位只区分 32/64 位整数。
 
-**① 四个浮点互转是 `NDS` 三操作数**。`vcvtsh2ss`（`M6:13`，NP）、
-`vcvtss2sh`（`M5:1D`，NP）、`vcvtsh2sd`（`F3.M5:5A`）与
-`vcvtsd2sh`（`F2.M5:5A`，W1）的第二个 `xmm` 源进 `vvvv`，数据行必须
-写 `NDS`；漏写会把 `vvvv` 置成保留值 `1111`，字节差在 `P1` 的 bit3。
-内存源宽度分别是 `m16`/`m32`/`m16`/`m64`，元组 `T2`/`T4`/`T2`/`T8`。
+**① 四个浮点互转是 `NDS` 三操作数**。`vcvtsh2ss`（`M6:13`，NP）、`vcvtss2sh`（`M5:1D`，NP）、`vcvtsh2sd`（`F3.M5:5A`）与 `vcvtsd2sh`（`F2.M5:5A`，W1）的第二个 `xmm` 源进 `vvvv`，数据行必须写 `NDS`；漏写会把 `vvvv` 置成保留值 `1111`，字节差在 `P1` 的 bit3。内存源宽度分别是 `m16`/`m32`/`m16`/`m64`，元组 `T2`/`T4`/`T2`/`T8`。
 
-**② 精确/截断转换用裸 `SAE`，舍入转换用 `ER`**。`vcvtsh2ss`、
-`vcvtsh2sd`、`vcvttsh2si/usi` 不接受舍入模式，只收 `{sae}`；
-`vcvtss2sh`、`vcvtsd2sh`、`vcvtsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh`
-收 `{rn,rd,ru,rz}-sae`。两类都要求寄存器源，内存源带装饰符由既有的
-ER/SAE 权限拒绝，不需要新增判据。
+**② 精确/截断转换用裸 `SAE`，舍入转换用 `ER`**。`vcvtsh2ss`、`vcvtsh2sd`、`vcvttsh2si/usi` 不接受舍入模式，只收 `{sae}`；`vcvtss2sh`、`vcvtsd2sh`、`vcvtsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh` 收 `{rn,rd,ru,rz}-sae`。两类都要求寄存器源，内存源带装饰符由既有的 ER/SAE 权限拒绝，不需要新增判据。
 
-**③ 整数目的/源带 `NM`，源侧按 `m32!`/`m64!` 与 `r32`/`r64` 拆行**。
-`vcvtsh2si/usi` 与 `vcvttsh2si/usi` 的目的为 GPR，形式没有掩码位，
-写 `NM` 让 `{k1}` 被拒；元组 `T2`（`xmm/m16` 的源）。`vcvtsi2sh`/
-`vcvtusi2sh` 的内存形式写 `m32!`/`m64!` 并带 `T4`/`T8`，寄存器形式
-不写元组，这样 `ER` 只落在寄存器行——与既有 `vcvtsi2ss` 先例同形。
+**③ 整数目的/源带 `NM`，源侧按 `m32!`/`m64!` 与 `r32`/`r64` 拆行**。`vcvtsh2si/usi` 与 `vcvttsh2si/usi` 的目的为 GPR，形式没有掩码位，写 `NM` 让 `{k1}` 被拒；元组 `T2`（`xmm/m16` 的源）。`vcvtsi2sh`/ `vcvtusi2sh` 的内存形式写 `m32!`/`m64!` 并带 `T4`/`T8`，寄存器形式不写元组，这样 `ER` 只落在寄存器行——与既有 `vcvtsi2ss` 先例同形。
 
-**结果**：形式 2803 → **2823**，助记符 1371 → **1381**，类型词 87、
-能力键 71 不变；编码器/反汇编器/生成器零改动。
-`nasm_syntax_matrix` 652 → **672 条**（20 条 `same`，0 条 `diff`），
-`test_lang_asm` 10284 → **10370**、`test_lang_disasm` 4013 → **4191**；
-审计两侧成功 1065、候选 213、「未定」599 不变（固定模板未覆盖
-三操作数与 GPR 目的形态，`--check` 逐字节复现）。
+**结果**：形式 2803 → **2823**，助记符 1371 → **1381**，类型词 87、能力键 71 不变；编码器/反汇编器/生成器零改动。`nasm_syntax_matrix` 652 → **672 条**（20 条 `same`，0 条 `diff`），`test_lang_asm` 10284 → **10370**、`test_lang_disasm` 4013 → **4191**；审计两侧成功 1065、候选 213、「未定」599 不变（固定模板未覆盖三操作数与 GPR 目的形态，`--check` 逐字节复现）。
 
 ### 2026-11-30：AVX10.1/10.2 FP16/FP8 转换（TC-193 / ADR-0136）
 
-补 26 个助记符 / 78 个形式（每助记符 L0/L1/L2 三行），并新增两个
-版本化能力键：
+补 26 个助记符 / 78 个形式（每助记符 L0/L1/L2 三行），并新增两个版本化能力键：
 
-- `avx10-1` 父级 `avx512f,avx512vl`，`avx10-2` 父级 `avx10-1`；
-  `[isa]` 71 → **73**。用户在 `cpu` 行写 `avx10.1`/`avx10.2` 与
-  `avx10-1`/`avx10-2` 等价（比较忽略 `.`/`-`/`_`）。`[isa]` 只能
-  末尾追加，既有键位序不变；不新增 CPU 型号预设。
-- **宽高形状**：FP8 单源/偏置收窄（L0 `xmm,xmm/m128`、L1
-  `xmm,ymm/m256`、L2 `ymm,zmm/m512`），`vcvthf82ph` 加宽（L0
-  `xmm,xmm/m64`、L1 `ymm,xmm/m128`、L2 `zmm,ymm/m256`），双源
-  `vcvt2ph2*` 与 `vcvt2ps2phx` 同宽，饱和转换同宽。
-- **前缀**以 NASM 实测为准：`vcvthf82ph` 是 `F2.M5:1E`，
-  `vcvtph2hf8(s)` 是 `F3.M5:18/1B`，`vcvtph2bf8` 是
-  `F3.0F38:74`、`bf8s` 是 `F3.M5:74`；`vcvt2ph2*` 同前缀但加
-  `NDS`，`bias*` 用 `NP` 加 `NDS`；BF16 饱和转换是 `F2.M5`。
-- **装饰符**：FP8 转换只允许掩码；饱和转换仅 L2 寄存器行带
-  `ER`（非截断 `vcvt*`）或 `SAE`（截断 `vcvtt*`），BF16 饱和
-  转换两者都不收。内存源带装饰符由既有规则拒绝。
-- **元组**：`vcvthf82ph` 按窄源取 T8/T16/T32，其余按完整向量取
-  T16/T32/T64；`xmm/m64`、`xmm/m128`、`ymm/m128`、`ymm/m256`、
-  `zmm/m512` 都已在类型词表，无新增类型词。
-- **验证限制**：`iced-x86` 1.22 把本批全部字节解为 `(bad)`，逐字节
-  以 NASM 3.02 + SDM 字段表为准；`nasm_syntax_matrix` 的 36 条新增
-  全部 `same`。
+- `avx10-1` 父级 `avx512f,avx512vl`，`avx10-2` 父级 `avx10-1`；`[isa]` 71 → **73**。用户在 `cpu` 行写 `avx10.1`/`avx10.2` 与 `avx10-1`/`avx10-2` 等价（比较忽略 `.`/`-`/`_`）。`[isa]` 只能末尾追加，既有键位序不变；不新增 CPU 型号预设。
+- **宽高形状**：FP8 单源/偏置收窄（L0 `xmm,xmm/m128`、L1 `xmm,ymm/m256`、L2 `ymm,zmm/m512`），`vcvthf82ph` 加宽（L0 `xmm,xmm/m64`、L1 `ymm,xmm/m128`、L2 `zmm,ymm/m256`），双源 `vcvt2ph2*` 与 `vcvt2ps2phx` 同宽，饱和转换同宽。
+- **前缀**以 NASM 实测为准：`vcvthf82ph` 是 `F2.M5:1E`，`vcvtph2hf8(s)` 是 `F3.M5:18/1B`，`vcvtph2bf8` 是 `F3.0F38:74`、`bf8s` 是 `F3.M5:74`；`vcvt2ph2*` 同前缀但加 `NDS`，`bias*` 用 `NP` 加 `NDS`；BF16 饱和转换是 `F2.M5`。
+- **装饰符**：FP8 转换只允许掩码；饱和转换仅 L2 寄存器行带 `ER`（非截断 `vcvt*`）或 `SAE`（截断 `vcvtt*`），BF16 饱和转换两者都不收。内存源带装饰符由既有规则拒绝。
+- **元组**：`vcvthf82ph` 按窄源取 T8/T16/T32，其余按完整向量取 T16/T32/T64；`xmm/m64`、`xmm/m128`、`ymm/m128`、`ymm/m256`、`zmm/m512` 都已在类型词表，无新增类型词。
+- **验证限制**：`iced-x86` 1.22 把本批全部字节解为 `(bad)`，逐字节以 NASM 3.02 + SDM 字段表为准；`nasm_syntax_matrix` 的 36 条新增全部 `same`。
 
-**结果**：形式 2823 → **2901**，助记符 1381 → **1407**，类型词 87
-不变，能力键 71 → **73**；生成器、编码器、反汇编器零改动。
-`nasm_syntax_matrix` 672 → **708 条**（688 条 NASM 通过、684 条
-`same`、0 条不符），`test_lang_asm` 10370 → **10688**、
-`test_lang_disasm` 4191 → **4429**；审计两侧成功 1065 → **1082**、
-候选 213 → **196**、未定 599 不变。
+**结果**：形式 2823 → **2901**，助记符 1381 → **1407**，类型词 87 不变，能力键 71 → **73**；生成器、编码器、反汇编器零改动。`nasm_syntax_matrix` 672 → **708 条**（688 条 NASM 通过、684 条 `same`、0 条不符），`test_lang_asm` 10370 → **10688**、`test_lang_disasm` 4191 → **4429**；审计两侧成功 1065 → **1082**、候选 213 → **196**、未定 599 不变。
 
 ### 2026-11-30：AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194 / ADR-0137）
 
 补 8 个助记符 / 18 个形式，并新增一个能力键：
 
-- **AVX512-BF16 转换**（复用 `avx512bf16`）：`vcvtne2ps2bf16`
-  是双源 `NDS.F2.0F38:72`，`vcvtneps2bf16` 是单源
-  `F3.0F38:72`；两者 L0/L1/L2 各一行加 `m32bcst` 广播行
-  （`BC4/BC8/BC16`），非广播用 `TFV`、广播用 `T4`。掩码
-  `{k}{z}` 与广播可用，ER/SAE 一律拒绝。`vcvtneps2bf16` 的
-  LL 决定源宽度，目的宽度随之是 xmm/xmm/ymm。
-- **AVX-NE-CONVERT**（新增键 `avxneconvert`，父 `avx`，
-  `CPUID.(EAX=7,ECX=1):EDX[5]`）：六条 VEX 128/256，源只能是
-  内存，写 `vx,mvx`（`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`）
-  与 `vx,m16`（`vbcstnebf162ps`、`vbcstnesh2ps`）各一行覆盖两档
-  宽度；无掩码、无广播、无 SAE，VEX 无 disp8 压缩。`[isa]`
-  73 → **74**，只挂 `sapphirerapids`。
-- **前缀实测**：even BF16 是 `F3`、odd BF16 是 `F2`（NASM 字节
-  `7A`/`7B`，对应 pp=10/11）；even PH 是 `66`、odd PH 是 `NP`。
-  初稿把 BF16 两个前缀写反，红阶段 8 条失败后按实测修正。
-- **不登记 NASM 专有拼写** `vbcstnebf16ps`：SDM Vol.2C 与
-  iced-x86 1.22 只有 `VBCSTNEBF162PS`，NASM 把两个拼写编成同一
-  字节；审计候选保留这一条并写明缘由。
+- **AVX512-BF16 转换**（复用 `avx512bf16`）：`vcvtne2ps2bf16` 是双源 `NDS.F2.0F38:72`，`vcvtneps2bf16` 是单源 `F3.0F38:72`；两者 L0/L1/L2 各一行加 `m32bcst` 广播行（`BC4/BC8/BC16`），非广播用 `TFV`、广播用 `T4`。掩码 `{k}{z}` 与广播可用，ER/SAE 一律拒绝。`vcvtneps2bf16` 的 LL 决定源宽度，目的宽度随之是 xmm/xmm/ymm。
+- **AVX-NE-CONVERT**（新增键 `avxneconvert`，父 `avx`，`CPUID.(EAX=7,ECX=1):EDX[5]`）：六条 VEX 128/256，源只能是内存，写 `vx,mvx`（`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`）与 `vx,m16`（`vbcstnebf162ps`、`vbcstnesh2ps`）各一行覆盖两档宽度；无掩码、无广播、无 SAE，VEX 无 disp8 压缩。`[isa]` 73 → **74**，只挂 `sapphirerapids`。
+- **前缀实测**：even BF16 是 `F3`、odd BF16 是 `F2`（NASM 字节 `7A`/`7B`，对应 pp=10/11）；even PH 是 `66`、odd PH 是 `NP`。初稿把 BF16 两个前缀写反，红阶段 8 条失败后按实测修正。
+- **不登记 NASM 专有拼写** `vbcstnebf16ps`：SDM Vol.2C 与 iced-x86 1.22 只有 `VBCSTNEBF162PS`，NASM 把两个拼写编成同一字节；审计候选保留这一条并写明缘由。
 - **两操作数简写**由既有 NDS 路径自然支持（`vcvtne2ps2bf16
   xmm0, xmm1` = `dest=src1`），未新增行或匹配逻辑。
 
-**结果**：形式 2901 → **2919**，助记符 1407 → **1415**，类型词 87
-不变，能力键 73 → **74**；生成器、编码器、反汇编器零改动。
-`nasm_syntax_matrix` 708 → **724 条**（704 条 NASM 通过、700 条
-`same`、0 条不符），`test_lang_asm` 10688 → **10780**、
-`test_lang_disasm` 4429 → **4535**；审计两侧成功 1082 → **1090**、
-候选 196 → **188**、未定 599 不变。本批字节 iced-x86 1.22 可解码，
-抽查 12 条与 NASM 逐字节一致。
+**结果**：形式 2901 → **2919**，助记符 1407 → **1415**，类型词 87 不变，能力键 73 → **74**；生成器、编码器、反汇编器零改动。`nasm_syntax_matrix` 708 → **724 条**（704 条 NASM 通过、700 条 `same`、0 条不符），`test_lang_asm` 10688 → **10780**、`test_lang_disasm` 4429 → **4535**；审计两侧成功 1082 → **1090**、候选 196 → **188**、未定 599 不变。本批字节 iced-x86 1.22 可解码，抽查 12 条与 NASM 逐字节一致。
 
 ### 2026-11-30：AVX10.2 浮点非转换（TC-195 / ADR-0138）
 
-AVX10.2 的浮点非转换族一次补齐，42 个助记符 / 76 个形式，全部复用
-`avx10-2`，`[isa]` 与类型词均不变：
+AVX10.2 的浮点非转换族一次补齐，42 个助记符 / 76 个形式，全部复用 `avx10-2`，`[isa]` 与类型词均不变：
 
-- **BF16（30 / 61）**：二元 `vadd/sub/mul/div/max/minbf16` 走
-  `NDS.66.M5:58/5C/59/5E/5F/5D`，`vminmaxbf16` 走
-  `NDS.F2.0F3A:52`；一元 `vsqrtbf16`（`66.M5:51`）、
-  `vgetexpbf16`（`NP.M6:42`）、`vrcpbf16`（`NP.M6:4C`）、
-  `vrsqrtbf16`（`NP.M6:4E`）；带 imm8 的 `vgetmantbf16`
-  （`F2.0F3A:26`）、`vreducebf16`（`F2.0F3A:56`）、
-  `vrndscalebf16`（`F2.0F3A:08`）；三源 `vscalefbf16`
-  （`NDS.NP.M6:2C`）；k 目的 `vcmpbf16`（`NDS.F2.0F3A:C2`）与
-  `vfpclassbf16`（`F2.0F3A:66`）；标量 `vcomisbf16`
-  （`LIG.NM.66.M5:2F`，`xmm,xmm/m16`）；12 条 BF16 FMA 走
-  `NDS.NP.M6:98/A8/B8`、`9A/AA/BA`、`9C/AC/BC`、`9E/AE/BE`。
-  全部允许 `{k}{z}` 与 `m16bcst` 广播（`T2`），**不接受 ER/SAE**。
-- **VMINMAX（6 / 9）**：`ps` 走 `NDS.SAE.66.0F3A:52`、`pd` 加
-  W1、`ph` 走 `NDS.SAE.NP.0F3A:52`，各带 `m32bcst`/`m64bcst`/
-  `m16bcst`（`T4`/`T8`/`T2`）；标量 `ss/sd/sh` 是
-  `NDS.[W.]LIG.SAE.{66,NP}.0F3A:53`。只收裸 `{sae}`，打包形式
-  由 `AS224` 限制在 512 位。
-- **VCOMX/VUCOMX（6 / 6）**：两操作数、`NM`（无掩码/广播）、
-  可带 `{sae}`；`ss`=`LIG.NM.SAE.F3.0F:2F/2E`、
-  `sd`=`W.LIG.NM.SAE.F2.0F:2F/2E`、
-  `sh`=`LIG.NM.SAE.F3.M5:2F/2E`，内存宽度 `T4`/`T8`/`T2`。
-- **disp8 判责**：NASM 3.02 对 AVX10.2 的 `m16`/`m16bcst` 仍按
-  4 字节刻度压缩（BUG-042，BUG-040 同源）。数据行统一写 `.T2`，
-  矩阵只登记零位移；单测显式断言 `T2` 字节（如
-  `vaddbf16 zmm0, zmm1, [rax+0x40]{1to32}` = `... 40 20`）。
-  `iced-x86` 1.22 对本批全部 `(bad)`，判据是 NASM 3.02 + SDM
-  元组规则，不拿 NASM 字节当标准。
+- **BF16（30 / 61）**：二元 `vadd/sub/mul/div/max/minbf16` 走 `NDS.66.M5:58/5C/59/5E/5F/5D`，`vminmaxbf16` 走 `NDS.F2.0F3A:52`；一元 `vsqrtbf16`（`66.M5:51`）、`vgetexpbf16`（`NP.M6:42`）、`vrcpbf16`（`NP.M6:4C`）、`vrsqrtbf16`（`NP.M6:4E`）；带 imm8 的 `vgetmantbf16`（`F2.0F3A:26`）、`vreducebf16`（`F2.0F3A:56`）、`vrndscalebf16`（`F2.0F3A:08`）；三源 `vscalefbf16`（`NDS.NP.M6:2C`）；k 目的 `vcmpbf16`（`NDS.F2.0F3A:C2`）与 `vfpclassbf16`（`F2.0F3A:66`）；标量 `vcomisbf16`（`LIG.NM.66.M5:2F`，`xmm,xmm/m16`）；12 条 BF16 FMA 走 `NDS.NP.M6:98/A8/B8`、`9A/AA/BA`、`9C/AC/BC`、`9E/AE/BE`。全部允许 `{k}{z}` 与 `m16bcst` 广播（`T2`），**不接受 ER/SAE**。
+- **VMINMAX（6 / 9）**：`ps` 走 `NDS.SAE.66.0F3A:52`、`pd` 加 W1、`ph` 走 `NDS.SAE.NP.0F3A:52`，各带 `m32bcst`/`m64bcst`/ `m16bcst`（`T4`/`T8`/`T2`）；标量 `ss/sd/sh` 是 `NDS.[W.]LIG.SAE.{66,NP}.0F3A:53`。只收裸 `{sae}`，打包形式由 `AS224` 限制在 512 位。
+- **VCOMX/VUCOMX（6 / 6）**：两操作数、`NM`（无掩码/广播）、可带 `{sae}`；`ss`=`LIG.NM.SAE.F3.0F:2F/2E`、`sd`=`W.LIG.NM.SAE.F2.0F:2F/2E`、`sh`=`LIG.NM.SAE.F3.M5:2F/2E`，内存宽度 `T4`/`T8`/`T2`。
+- **disp8 判责**：NASM 3.02 对 AVX10.2 的 `m16`/`m16bcst` 仍按 4 字节刻度压缩（BUG-042，BUG-040 同源）。数据行统一写 `.T2`，矩阵只登记零位移；单测显式断言 `T2` 字节（如 `vaddbf16 zmm0, zmm1, [rax+0x40]{1to32}` = `... 40 20`）。`iced-x86` 1.22 对本批全部 `(bad)`，判据是 NASM 3.02 + SDM 元组规则，不拿 NASM 字节当标准。
 
-**结果**：形式 2919 → **2995**，助记符 1415 → **1457**（+42），
-类型词 87 与能力键 74 不变；生成器、编码器、反汇编器零改动。
-`nasm_syntax_matrix` 724 → **774 条**（754 条 NASM 通过、750 条
-`same`、0 条不符），`test_lang_asm` 10780 → **11006**、
-`test_lang_disasm` 4535 → **4854**；审计两侧成功 1090 → **1104**、
-候选 188 → **174**、未定 599 不变（BF16 算术原在未定的模板仍是
-两操作数写法，两侧都拒，故分类不动）。
+**结果**：形式 2919 → **2995**，助记符 1415 → **1457**（+42），类型词 87 与能力键 74 不变；生成器、编码器、反汇编器零改动。`nasm_syntax_matrix` 724 → **774 条**（754 条 NASM 通过、750 条 `same`、0 条不符），`test_lang_asm` 10780 → **11006**、`test_lang_disasm` 4535 → **4854**；审计两侧成功 1090 → **1104**、候选 188 → **174**、未定 599 不变（BF16 算术原在未定的模板仍是两操作数写法，两侧都拒，故分类不动）。
 
 ### 2026-11-30：AVX10.2 整数 VNNI 与媒体（TC-196 / ADR-0139）
 
 补 14 个助记符 / 29 个形式，并新增两个能力键：
 
-- **VNNI-INT8（6 / 12）**：`vpdpbssd/ssds/sud/suds/uud/uuds` 走
-  `NDS.0F38:50/51`，pp 按元素组合区分——`ss=F2`、`su=F3`、
-  `uu=NP`；饱和版只把 opcode 加一。每个助记符两行：`vzx,vzx,vzx/mvzx`
-  （`TFV`）与 `vzx,vzx,m32bcst`（`T4`）。
-- **VNNI-INT16（6 / 12）**：`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds`
-  走 `NDS.0F38:D2/D3`，`wsud=F3`、`wusd=66`、`wuud=NP`；形状与
-  广播同上。
-- **两个新键**：`avx10vnniint8`（`CPUID.(EAX=7,ECX=1):EDX[4]`）与
-  `avx10vnniint16`（同 `EDX[10]`），父级都是 `avx10-2`，`[isa]`
-  74 → **76**。两键相互独立，`avx10-2` 不隐含任一个；VEX 的
-  AVX-VNNI-INT8/16 族本批不做，将来另建 `avxvnniint8`/`avxvnniint16`
-  （父 `avx`）。
-- **VDPPHPS（1 / 2）**：`NDS.NP.0F38:52`，两行（`TFV` 与 `T4`），
-  挂既有 `avx10-2`。
-- **VMPSADBW（1 / 3）**：VEX 128/256（`VEX.NDS.66.0F3A:42/r+ib`，
-  分别挂 `avx`/`avx2`）两行在前，AVX10.2 EVEX（`NDS.F3.0F3A:42/r+ib`，
-  `TFV`）一行在后。行序属于语义：xmm/ymm 无掩码时命中更短的 VEX，
-  与 NASM 默认选择一致；带 `{k}` 或 zmm 才落到 EVEX。EVEX 行收
-  `{k}{z}` 但不收广播。
+- **VNNI-INT8（6 / 12）**：`vpdpbssd/ssds/sud/suds/uud/uuds` 走 `NDS.0F38:50/51`，pp 按元素组合区分——`ss=F2`、`su=F3`、`uu=NP`；饱和版只把 opcode 加一。每个助记符两行：`vzx,vzx,vzx/mvzx`（`TFV`）与 `vzx,vzx,m32bcst`（`T4`）。
+- **VNNI-INT16（6 / 12）**：`vpdpwsud/wsuds/wusd/wusds/wuud/wuuds` 走 `NDS.0F38:D2/D3`，`wsud=F3`、`wusd=66`、`wuud=NP`；形状与广播同上。
+- **两个新键**：`avx10vnniint8`（`CPUID.(EAX=7,ECX=1):EDX[4]`）与 `avx10vnniint16`（同 `EDX[10]`），父级都是 `avx10-2`，`[isa]` 74 → **76**。两键相互独立，`avx10-2` 不隐含任一个；VEX 的 AVX-VNNI-INT8/16 族本批不做，将来另建 `avxvnniint8`/`avxvnniint16`（父 `avx`）。
+- **VDPPHPS（1 / 2）**：`NDS.NP.0F38:52`，两行（`TFV` 与 `T4`），挂既有 `avx10-2`。
+- **VMPSADBW（1 / 3）**：VEX 128/256（`VEX.NDS.66.0F3A:42/r+ib`，分别挂 `avx`/`avx2`）两行在前，AVX10.2 EVEX（`NDS.F3.0F3A:42/r+ib`，`TFV`）一行在后。行序属于语义：xmm/ymm 无掩码时命中更短的 VEX，与 NASM 默认选择一致；带 `{k}` 或 zmm 才落到 EVEX。EVEX 行收 `{k}{z}` 但不收广播。
 - **不新增 ER/SAE**：VPDPB*、VDPPHPS 与 VMPSADBW 都不收 `{sae}`/`ER`。
-- **验证**：VEX `vmpsadbw` 用 NASM 3.02 + iced-x86 1.22 双判据
-  （两者都解出 `xmm0,xmm1,xmm2,1`）；AVX10.2 EVEX 字节 iced-x86
-  仍为 `(bad)`，按 ADR-0136/0138 先例用 NASM + SDM 元组规则。
+- **验证**：VEX `vmpsadbw` 用 NASM 3.02 + iced-x86 1.22 双判据（两者都解出 `xmm0,xmm1,xmm2,1`）；AVX10.2 EVEX 字节 iced-x86 仍为 `(bad)`，按 ADR-0136/0138 先例用 NASM + SDM 元组规则。
 
-**结果**：形式 2995 → **3024**，助记符 1457 → **1471**，类型词 87
-不变，能力键 74 → **76**；生成器、编码器、反汇编器零改动。
-`nasm_syntax_matrix` 774 → **803 条**（783 条 NASM 通过、779 条
-`same`、0 条不符），`test_lang_asm` 11006 → **11106**、
-`test_lang_disasm` 4854 → **5026**；审计两侧成功 1104、候选 174、
-未定 599 **均不变**（固定模板只有两/三操作数形态，覆盖不到
-VPDPB* 的三操作数广播与 `vmpsadbw` 的四操作数 + `imm8`）。
+**结果**：形式 2995 → **3024**，助记符 1457 → **1471**，类型词 87 不变，能力键 74 → **76**；生成器、编码器、反汇编器零改动。`nasm_syntax_matrix` 774 → **803 条**（783 条 NASM 通过、779 条 `same`、0 条不符），`test_lang_asm` 11006 → **11106**、`test_lang_disasm` 4854 → **5026**；审计两侧成功 1104、候选 174、未定 599 **均不变**（固定模板只有两/三操作数形态，覆盖不到 VPDPB* 的三操作数广播与 `vmpsadbw` 的四操作数 + `imm8`）。
 
 ### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）
 
-两类零命中的标量浮点形态，共 8 个助记符、12 行：`vroundss/sd`、
-`vroundps/pd` 与 `vcvt{s,d}2usi`、`vcvtt{s,d}2usi`；同批记录
-BUG-038（NASM 装饰符漏登记）。
+两类零命中的标量浮点形态，共 8 个助记符、12 行：`vroundss/sd`、`vroundps/pd` 与 `vcvt{s,d}2usi`、`vcvtt{s,d}2usi`；同批记录 BUG-038（NASM 装饰符漏登记）。
 
-**① `vround*` 只有 VEX 形态**：AVX-512 的对应指令是 `vrndscale*`；
-NASM 对 `vroundps zmm0, zmm1, 3` 直接报错，iced 也不认。所以
-`vroundps/pd` 用 `vx`（xmm/ymm）一行覆盖两档宽度，`vroundss/sd` 用
-显式 `xmm`；不能用 `vzx`，否则会把不存在的 512 位形式放进匹配器。
+**① `vround*` 只有 VEX 形态**：AVX-512 的对应指令是 `vrndscale*`；NASM 对 `vroundps zmm0, zmm1, 3` 直接报错，iced 也不认。所以 `vroundps/pd` 用 `vx`（xmm/ymm）一行覆盖两档宽度，`vroundss/sd` 用显式 `xmm`；不能用 `vzx`，否则会把不存在的 512 位形式放进匹配器。
 
-**② `vroundss/sd` 是 NDS 四操作数**：目的、源 1 进 vvvv、源 2/m32|m64、
-`imm8`；`vroundps/pd` 是三操作数（目的、源、`imm8`），没有 vvvv。
+**② `vroundss/sd` 是 NDS 四操作数**：目的、源 1 进 vvvv、源 2/m32|m64、`imm8`；`vroundps/pd` 是三操作数（目的、源、`imm8`），没有 vvvv。
 
-**③ `vcvt*2usi` 的目的为 GPR**：SDM 无掩码/广播，写 `NM`；非截断
-操作码 `79` 用 `ER`，截断 `78` 用 `SAE`。W 位只区分目的宽度
-（W0=`r32`、W1=`r64`），源元素宽度由助记符决定，元组 `ss→T4`、
-`sd→T8`。iced 对 `79` 的 `b=1` 解码为 `{rne-sae}`、对 `78` 解码为
-`{sae}`，与数据行的 `ER`/`SAE` 一致。
+**③ `vcvt*2usi` 的目的为 GPR**：SDM 无掩码/广播，写 `NM`；非截断操作码 `79` 用 `ER`，截断 `78` 用 `SAE`。W 位只区分目的宽度（W0=`r32`、W1=`r64`），源元素宽度由助记符决定，元组 `ss→T4`、`sd→T8`。iced 对 `79` 的 `b=1` 解码为 `{rne-sae}`、对 `78` 解码为 `{sae}`，与数据行的 `ER`/`SAE` 一致。
 
-**④ 装饰符对拍的边界（BUG-038）**：NASM 3.02 对这两族的
-`{rn-sae}`/`{sae}` 报 `not an expected decorator`，裸字节却与 tatum
-一致；矩阵只收无装饰符写法，装饰符字节由单测钉住，判责按 iced。
+**④ 装饰符对拍的边界（BUG-038）**：NASM 3.02 对这两族的 `{rn-sae}`/`{sae}` 报 `not an expected decorator`，裸字节却与 tatum 一致；矩阵只收无装饰符写法，装饰符字节由单测钉住，判责按 iced。
 
-**结果**：形式 2588 → **2600**，助记符 1296 → **1304**，类型词仍 86，
-生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 414 → **439 条**
-（新增 25 条全 `same`），`test_lang_asm` 9567 → **9652**、
-`test_lang_disasm` 2404 → **2513**；审计两侧成功 1019 → **1023**、
-候选 259 → **255**、未定 599 不变（`vround*` 的模板形态 NASM 也拒收，
-`--check` 逐字节复现）。
+**结果**：形式 2588 → **2600**，助记符 1296 → **1304**，类型词仍 86，生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 414 → **439 条**（新增 25 条全 `same`），`test_lang_asm` 9567 → **9652**、`test_lang_disasm` 2404 → **2513**；审计两侧成功 1019 → **1023**、候选 259 → **255**、未定 599 不变（`vround*` 的模板形态 NASM 也拒收，`--check` 逐字节复现）。
 
 ### 2026-11-30：AVX-512 标量浮点补口（TC-187 / ADR-0131）
 
-三组打包族的标量对应形式，共 6 个助记符、6 行：`vfixupimmss/sd`、
-`vfpclassss/sd`、`vgetmantss/sd`；同批修正 BUG-037。
+三组打包族的标量对应形式，共 6 个助记符、6 行：`vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd`；同批修正 BUG-037。
 
-**① 标量 `vgetmant` 的操作码是 `27`**：打包 `vgetmantps/pd` 用
-`0F3A:26`，标量 `vgetmantss/sd` 用 `0F3A:27`。照抄打包行会编出另一种
-指令，NASM 与 iced 双向都不认。
+**① 标量 `vgetmant` 的操作码是 `27`**：打包 `vgetmantps/pd` 用 `0F3A:26`，标量 `vgetmantss/sd` 用 `0F3A:27`。照抄打包行会编出另一种指令，NASM 与 iced 双向都不认。
 
-**② 元组按元素字节**：`ss` 用 `T4`（`[rax+4]`→`01`、`[rax+64]`→`10`），
-`sd` 用 `T8`（`[rax+8]`→`01`、`[rax+64]`→`08`），全部 `LIG`。
-探测中发现既有 `vrcp28sd`/`vrsqrt28sd` 两行误写 `T4` 的 BUG-037
-（tatum 发 `02`/`10`，NASM 为 `01`/`08`），本批改为 `T8`。
+**② 元组按元素字节**：`ss` 用 `T4`（`[rax+4]`→`01`、`[rax+64]`→`10`），`sd` 用 `T8`（`[rax+8]`→`01`、`[rax+64]`→`08`），全部 `LIG`。探测中发现既有 `vrcp28sd`/`vrsqrt28sd` 两行误写 `T4` 的 BUG-037（tatum 发 `02`/`10`，NASM 为 `01`/`08`），本批改为 `T8`。
 
-**③ `vfpclass` 没有 `NDS`**：目的为 `k`，操作数是「k、源、imm8」三个；
-fixupimm/getmant 是「目的、源 1、源 2/内存、imm8」四个，第二源进 vvvv。
+**③ `vfpclass` 没有 `NDS`**：目的为 `k`，操作数是「k、源、imm8」三个；fixupimm/getmant 是「目的、源 1、源 2/内存、imm8」四个，第二源进 vvvv。
 
-**④ W 位按元素宽度分族**：`ss` 为 W0、`sd` 为 W1；`vfpclass` 门控
-`avx512dq`，另两组 `avx512f`。
+**④ W 位按元素宽度分族**：`ss` 为 W0、`sd` 为 W1；`vfpclass` 门控 `avx512dq`，另两组 `avx512f`。
 
-**结果**：形式 2582 → **2588**，助记符 1290 → **1296**，类型词仍 86，
-生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 391 → **414 条**
-（新增 23 条全 `same`），`test_lang_asm` 9497 → **9567**、
-`test_lang_disasm` 2319 → **2404**；审计计数不变（1019/259/599，
-模板未覆盖 `k` 目的与标量 imm8 形态，`--check` 逐字节复现）。
+**结果**：形式 2582 → **2588**，助记符 1290 → **1296**，类型词仍 86，生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 391 → **414 条**（新增 23 条全 `same`），`test_lang_asm` 9497 → **9567**、`test_lang_disasm` 2319 → **2404**；审计计数不变（1019/259/599，模板未覆盖 `k` 目的与标量 imm8 形态，`--check` 逐字节复现）。
 
 ### 2026-11-30：AVX-512 浮点补口（TC-186 / ADR-0130）
 
-P19 审计候选中浮点侧的四组缺口，共 20 个助记符、24 行：插入/抽取通道
-（`vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与对应
-`vextract*`）、修约 `vfixupimmps/pd`、标量 `vrcp14ss/sd` 与
-`vrsqrt14ss/sd`。既有的 `vinsertf64x2`/`vextractf64x2`（L1/L2、T16）
-是编码模板。
+P19 审计候选中浮点侧的四组缺口，共 20 个助记符、24 行：插入/抽取通道（`vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与对应 `vextract*`）、修约 `vfixupimmps/pd`、标量 `vrcp14ss/sd` 与 `vrsqrt14ss/sd`。既有的 `vinsertf64x2`/`vextractf64x2`（L1/L2、T16）是编码模板。
 
-**① 通道宽度决定元组**：128 位通道源（`xmm/m128`）是 `T16`
-（`[rax+16]`→`01`、`[rax+64]`→`04`），256 位通道源（`ymm/m256`）是
-`T32`（`[rax+32]`→`01`、`[rax+64]`→`02`）。元组选错会整体偏一档，
-字节数对不上但语义仍"像对"。
+**① 通道宽度决定元组**：128 位通道源（`xmm/m128`）是 `T16`（`[rax+16]`→`01`、`[rax+64]`→`04`），256 位通道源（`ymm/m256`）是 `T32`（`[rax+32]`→`01`、`[rax+64]`→`02`）。元组选错会整体偏一档，字节数对不上但语义仍"像对"。
 
-**② W 位按元素宽度分族**：`ps`/`f32x*`/`i32x*` 是 W0，`pd`/`f64x*`/
-`i64x*` 是 W1；漏写 `W` 会静默编出另一种形式。`i64x2` 有 L1（ymm）
-与 L2（zmm）两档，其余新增插入/抽取是 EVEX.512 独有，没有 128/256 位
-载体（NASM 同样拒绝）。
+**② W 位按元素宽度分族**：`ps`/`f32x*`/`i32x*` 是 W0，`pd`/`f64x*`/ `i64x*` 是 W1；漏写 `W` 会静默编出另一种形式。`i64x2` 有 L1（ymm）与 L2（zmm）两档，其余新增插入/抽取是 EVEX.512 独有，没有 128/256 位载体（NASM 同样拒绝）。
 
-**③ 广播只属打包 `vfixupimm`**：全向量行 `TFV`（`[rax+64]`→`01`）；
-`m32bcst` 用 `T4`（`{1to16}` 的 `[rax+64]`→`10`），`m64bcst` 用 `T8`
-（`{1to8}` 的 `[rax+64]`→`08`）。插入/抽取与标量都没有广播。
+**③ 广播只属打包 `vfixupimm`**：全向量行 `TFV`（`[rax+64]`→`01`）；`m32bcst` 用 `T4`（`{1to16}` 的 `[rax+64]`→`10`），`m64bcst` 用 `T8`（`{1to8}` 的 `[rax+64]`→`08`）。插入/抽取与标量都没有广播。
 
-**④ 标量按元素字节压缩**：`vrcp14ss`/`vrsqrt14ss` 的 `[rax+4]`→`01`、
-`[rax+64]`→`10`（N=4）；sd 族 `[rax+8]`→`01`、`[rax+64]`→`08`
-（N=8）。与既有 `vaddss/sd` 同口径，**不用** `T1`。
+**④ 标量按元素字节压缩**：`vrcp14ss`/`vrsqrt14ss` 的 `[rax+4]`→`01`、`[rax+64]`→`10`（N=4）；sd 族 `[rax+8]`→`01`、`[rax+64]`→`08`（N=8）。与既有 `vaddss/sd` 同口径，**不用** `T1`。
 
-**结果**：形式 2558 → **2582**，助记符 1270 → **1290**，类型词仍 86，
-生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 360 → **391 条**
-（新增 31 条全 `same`），`test_lang_asm` 9416 → **9497**、
-`test_lang_disasm` 2150 → **2319**；审计两侧成功 1006 → **1019**、
-候选 272 → **259**（7 个抽取助记符不在模板覆盖内，见 ADR-0130 §3）。
+**结果**：形式 2558 → **2582**，助记符 1270 → **1290**，类型词仍 86，生成器/编码器/反汇编器零改动；`nasm_syntax_matrix` 360 → **391 条**（新增 31 条全 `same`），`test_lang_asm` 9416 → **9497**、`test_lang_disasm` 2150 → **2319**；审计两侧成功 1006 → **1019**、候选 272 → **259**（7 个抽取助记符不在模板覆盖内，见 ADR-0130 §3）。
 
 ### 2026-11-30：AVX-512 整数补口（TC-185 / ADR-0129）
 
-P19 审计的候选清单里，AVX-512 整数侧有五组整族缺失，共 29 个助记符、
-37 行：DQ 位逻辑（`vpandq/vpandnq/vporq/vpxorq`，`0F DB/DF/EB/EF` 的
-W1，含 `m64bcst`）、`vpermw`（`0F38 8D`）、VBMI2 的
-`vpcompressb/w`/`vpexpandb/w`（`63`/`62`）与双寄存器移位
-`vpshld*/vpshrd*`（立即数 `0F3A 70-73`、向量 `0F38 70-73`）、
-BITALG/VPOPCNTDQ（`0F38 54/55`）、VNNI（`0F38 50-53`，含
-`m32bcst`）。
+P19 审计的候选清单里，AVX-512 整数侧有五组整族缺失，共 29 个助记符、37 行：DQ 位逻辑（`vpandq/vpandnq/vporq/vpxorq`，`0F DB/DF/EB/EF` 的 W1，含 `m64bcst`）、`vpermw`（`0F38 8D`）、VBMI2 的 `vpcompressb/w`/`vpexpandb/w`（`63`/`62`）与双寄存器移位 `vpshld*/vpshrd*`（立即数 `0F3A 70-73`、向量 `0F38 70-73`）、BITALG/VPOPCNTDQ（`0F38 54/55`）、VNNI（`0F38 50-53`，含 `m32bcst`）。
 
-**① `8D` 的 W 位是族分界**：`W1` 才是 `vpermw`，`W0` 被 iced 解成
-`vpermb`。数据行漏写 `W` 会静默编出另一条指令的字节，本批用
-NASM + iced 双基线和单测钉住。
+**① `8D` 的 W 位是族分界**：`W1` 才是 `vpermw`，`W0` 被 iced 解成 `vpermb`。数据行漏写 `W` 会静默编出另一条指令的字节，本批用 NASM + iced 双基线和单测钉住。
 
-**② 新增元组 `T1`**：`vpcompressb`/`vpexpandb` 的 `disp8` 按元素
-1 字节压缩（`[rax+0x10]` → `10`），而生成器原本只有
-`T2/T4/T8/T16/T32/T64`。为此把 `mem_analyze()` 的「不压缩」哨兵从
-**1 改成 0**（`0 = 不压缩，≥1 = 压缩`），EVEX 调用点直接传 `n`；
-既有行的 `tuple_n` 不是 0 就是 ≥2，改动前后走同一分支、字节不变。
-反汇编侧不改：它的 `disp8_scale` 是乘数，`T1` 与「无元组」都取 1。
+**② 新增元组 `T1`**：`vpcompressb`/`vpexpandb` 的 `disp8` 按元素 1 字节压缩（`[rax+0x10]` → `10`），而生成器原本只有 `T2/T4/T8/T16/T32/T64`。为此把 `mem_analyze()` 的「不压缩」哨兵从 **1 改成 0**（`0 = 不压缩，≥1 = 压缩`），EVEX 调用点直接传 `n`；既有行的 `tuple_n` 不是 0 就是 ≥2，改动前后走同一分支、字节不变。反汇编侧不改：它的 `disp8_scale` 是乘数，`T1` 与「无元组」都取 1。
 
-**③ `vpexpand*` 没有存储形式**：`vpexpandb [rax]{k1}, xmm0` 被
-NASM 3.02 拒收，iced-x86 也把同字节解成装载形式；SDM 无该形式，
-数据行只有 `vzx,vzx/mvzx`。
+**③ `vpexpand*` 没有存储形式**：`vpexpandb [rax]{k1}, xmm0` 被 NASM 3.02 拒收，iced-x86 也把同字节解成装载形式；SDM 无该形式，数据行只有 `vzx,vzx/mvzx`。
 
-**④ 4 个扩展键**：`avx512vbmi2`（`ECX[6]`，父 `avx512bw`）、
-`avx512bitalg`（`ECX[12]`，父 `avx512bw`）、`avx512vpopcntdq`
-（`ECX[14]`，父 `avx512f`）、`avx512vnni`（`ECX[11]`，父
-`avx512f`），并追加到 `icelake`/`sapphirerapids`/`zen4` 三个型号行。
+**④ 4 个扩展键**：`avx512vbmi2`（`ECX[6]`，父 `avx512bw`）、`avx512bitalg`（`ECX[12]`，父 `avx512bw`）、`avx512vpopcntdq`（`ECX[14]`，父 `avx512f`）、`avx512vnni`（`ECX[11]`，父 `avx512f`），并追加到 `icelake`/`sapphirerapids`/`zen4` 三个型号行。
 
-**结果**：形式 2521 → **2558**（37 行），助记符 1241 → **1270**，
-`[isa]` 65 → **69**，类型词仍 86 个（只加元组，不加类型词）。
-`nasm_syntax_matrix` 325 → **360 条**（新增 35 条全 `same`），
-`test_lang_asm` 9327 → **9416**、`test_lang_disasm` 1969 → **2150**。
+**结果**：形式 2521 → **2558**（37 行），助记符 1241 → **1270**，`[isa]` 65 → **69**，类型词仍 86 个（只加元组，不加类型词）。`nasm_syntax_matrix` 325 → **360 条**（新增 35 条全 `same`），`test_lang_asm` 9327 → **9416**、`test_lang_disasm` 1969 → **2150**。
 
 ### 2026-11-30：操作数即地址的三条指令（TC-174 / ADR-0126）
 
-ADR-0124 推迟的 `umonitor`/`movdir64b`/`enqcmd(s)` 的共同点是**寄存器
-操作数本身就是地址**：宽度由地址尺寸前缀选择，不由 `0x66` 决定。
-原先 `InsnForm.ia` 只服务 `BR.`（`jcxz` 一族），`0x67` 只在语句级按
-内存操作数的基址/变址宽度发射；纯寄存器的 `umonitor` 扫不到，内存
-形式也没有「目的寄存器宽度 ↔ 地址尺寸」的一致性校验。
+ADR-0124 推迟的 `umonitor`/`movdir64b`/`enqcmd(s)` 的共同点是**寄存器操作数本身就是地址**：宽度由地址尺寸前缀选择，不由 `0x66` 决定。原先 `InsnForm.ia` 只服务 `BR.`（`jcxz` 一族），`0x67` 只在语句级按内存操作数的基址/变址宽度发射；纯寄存器的 `umonitor` 扫不到，内存形式也没有「目的寄存器宽度 ↔ 地址尺寸」的一致性校验。
 
-**① `SSE.A16|A32|A64`：复用 `InsnForm.ia`**。`ENC_LEGACY_RE` 在
-`SSE.` 之后允许一个 A 限定符，解析进 `ia`；`ia` 的合法 kind 从
-「仅 5」放宽到「1 与 5」，其余 kind 仍强制清零。A 限定符只影响
-地址尺寸，不产生 `0x66`：
+**① `SSE.A16|A32|A64`：复用 `InsnForm.ia`**。`ENC_LEGACY_RE` 在 `SSE.` 之后允许一个 A 限定符，解析进 `ia`；`ia` 的合法 kind 从「仅 5」放宽到「1 与 5」，其余 kind 仍强制清零。A 限定符只影响地址尺寸，不产生 `0x66`：
 
 ```
 umonitor    r32               SSE.A32.F3.0F:AE/6      waitpkg
@@ -683,150 +332,76 @@ movdir64b   r64,m512          SSE.A64.66.0F38:F8/r    movdir
 enqcmd      r32,m512          SSE.A32.F2.0F38:F8/r    enqcmd
 ```
 
-**② `m512` 类型词**。512 位内存块（`mem_w=64`、`F_MEM_ONLY`），带
-`F_NOSHARE`：目的 `r32` 的 4 字节与内存的 64 字节若共享宽度会永远
-撞成 `MATCH_WIDTH`。宽度前缀可省略，`qword [rbx]` 按宽度不符拒绝。
+**② `m512` 类型词**。512 位内存块（`mem_w=64`、`F_MEM_ONLY`），带 `F_NOSHARE`：目的 `r32` 的 4 字节与内存的 64 字节若共享宽度会永远撞成 `MATCH_WIDTH`。宽度前缀可省略，`qword [rbx]` 按宽度不符拒绝。
 
-**③ 发射与校验**。`emit_insn_form()` 对 `kind == 1 && f->ia`：模式
-门控复用 `AS202`/`AS203`；每个内存操作数的 `mem_addr_bits()` 必须
-等于 `ia`，否则报新码 `AS258`；没有内存操作数时（只有 `umonitor`）
-按 `ia != mode_addr_bits(a)` 在指令体首部补 `0x67`，并沿用
-`width_needs_i386()`。有内存操作数时不在这里发——语句级
-`emit_addr_prefix()` 已按地址寄存器宽度发过，校验保证两者相等。
+**③ 发射与校验**。`emit_insn_form()` 对 `kind == 1 && f->ia`：模式门控复用 `AS202`/`AS203`；每个内存操作数的 `mem_addr_bits()` 必须等于 `ia`，否则报新码 `AS258`；没有内存操作数时（只有 `umonitor`）按 `ia != mode_addr_bits(a)` 在指令体首部补 `0x67`，并沿用 `width_needs_i386()`。有内存操作数时不在这里发——语句级 `emit_addr_prefix()` 已按地址寄存器宽度发过，校验保证两者相等。
 
 **④ 反汇编按 `ia` 选行**。`render_kind1()` 入口要求 `f->ia ==
 c->adsz`：64 位模式无 `67` 选 `r64`、有 `67` 选 `r32`；16 位模式
 默认 `r16`、`67` 后 `r32`。寄存器与内存的宽度都由 `c->adsz` 给出。
 
-**⑤ 第 65 个扩展键**。`enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`）与
-`movdir` 的 `ECX[28]` 是两位，不能合并；`umonitor` 继续用 `waitpkg`。
-ADR-0125 的 128 位容量在此第一次派上用场，前 64 个键的位序不变。
+**⑤ 第 65 个扩展键**。`enqcmd`（`CPUID.(EAX=7,ECX=0):ECX[29]`）与 `movdir` 的 `ECX[28]` 是两位，不能合并；`umonitor` 继续用 `waitpkg`。ADR-0125 的 128 位容量在此第一次派上用场，前 64 个键的位序不变。
 
-**与 NASM 的两处偏离**（记入对比报告，不跟随）：`bits 16` 的
-`movdir64b eax, [bx]`，NASM 发 `67 66 0F 38 F8 07`，但 `67` 后
-`07` 解成 `[edi]`，与源码不符；`bits 32` 的 `enqcmd eax, [ebx]`，
-NASM 报 `invalid 16-bit effective address`，而 SDM 与 iced-x86 都
-承认该形式。本仓按地址尺寸一致性实现：前者报 `AS258`，后者编出
-`66 0F 38 F8 03`。
+**与 NASM 的两处偏离**（记入对比报告，不跟随）：`bits 16` 的 `movdir64b eax, [bx]`，NASM 发 `67 66 0F 38 F8 07`，但 `67` 后 `07` 解成 `[edi]`，与源码不符；`bits 32` 的 `enqcmd eax, [ebx]`，NASM 报 `invalid 16-bit effective address`，而 SDM 与 iced-x86 都承认该形式。本仓按地址尺寸一致性实现：前者报 `AS258`，后者编出 `66 0F 38 F8 03`。
 
-**结果**：形式 2509 → **2521**（12 行），助记符 1237 → **1241**，
-类型词 85 → **86**，`[isa]` 64 → **65**，诊断码 498 → **499**
-（`AS258`）。`nasm_syntax_matrix` 306 → **325 条**（新增 19 条全
-`same`），单测 `test_lang_asm` 9258 → **9327**、
-`test_lang_disasm` 1789 → **1969**；`nasm_diff` 306 例与
-`iced_check` 276 例零 mismatch。
+**结果**：形式 2509 → **2521**（12 行），助记符 1237 → **1241**，类型词 85 → **86**，`[isa]` 64 → **65**，诊断码 498 → **499**（`AS258`）。`nasm_syntax_matrix` 306 → **325 条**（新增 19 条全 `same`），单测 `test_lang_asm` 9258 → **9327**、`test_lang_disasm` 1789 → **1969**；`nasm_diff` 306 例与 `iced_check` 276 例零 mismatch。
 
 ### 2026-11-30：CpuFeat 能力掩码扩容到 128 位（TC-173 / ADR-0125）
 
-`[isa]` 的 64 个键在 TC-172 后恰好占满 `typedef uint64_t CpuFeat`，生成器
-`validate()` 的 `len(ISA_ORDER) > 64` 会直接拒绝下一批新键。按 ADR-0124 的
-复审触发，先做独立的基础设施扩容：**不新增指令、不新增真实键**。
+`[isa]` 的 64 个键在 TC-172 后恰好占满 `typedef uint64_t CpuFeat`，生成器 `validate()` 的 `len(ISA_ORDER) > 64` 会直接拒绝下一批新键。按 ADR-0124 的复审触发，先做独立的基础设施扩容：**不新增指令、不新增真实键**。
 
-`CpuFeat` 改为两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127，
-位序仍等于 `[isa]` 声明顺序），容量 128。生成头提供
-`cpu_feat_bit(bit)`、`cpu_feat_zero()`、`cpu_feat_is_zero()`、
-`cpu_feat_eq()`、`cpu_feat_contains()` 五个 `static inline` helper；
-`CPU_FEAT_*` 宏展开为 `cpu_feat_bit(N)`，只用于函数体表达式。
-`CPU_DEFS`/`ISA_DEFS`/`REGS`/`INSN_FORMS`/`INSN_DEFS` 的 `feat` 字段改由
-Python 输出显式 `{{lo, hi}}` 字面量，不依赖宏、也不依赖复合字面量
-（静态初始化与 MSVC 兼容性）。
+`CpuFeat` 改为两个 64 位字的结构体（`w[0]` 位 0–63、`w[1]` 位 64–127，位序仍等于 `[isa]` 声明顺序），容量 128。生成头提供 `cpu_feat_bit(bit)`、`cpu_feat_zero()`、`cpu_feat_is_zero()`、`cpu_feat_eq()`、`cpu_feat_contains()` 五个 `static inline` helper；`CPU_FEAT_*` 宏展开为 `cpu_feat_bit(N)`，只用于函数体表达式。`CPU_DEFS`/`ISA_DEFS`/`REGS`/`INSN_FORMS`/`INSN_DEFS` 的 `feat` 字段改由 Python 输出显式 `{{lo, hi}}` 字面量，不依赖宏、也不依赖复合字面量（静态初始化与 MSVC 兼容性）。
 
-`src/lang_asm.c` 的判零、位包含、单键相等与清零共 15 处改用 helper；
-`regs.dat` 的 `cpu` 列仍只取该键自身一位（不展开父级闭包），
-`fs`/`gs` 的 `AS084` 与 `cr8` 的 `AS085` 文案逐字不变。
+`src/lang_asm.c` 的判零、位包含、单键相等与清零共 15 处改用 helper；`regs.dat` 的 `cpu` 列仍只取该键自身一位（不展开父级闭包），`fs`/`gs` 的 `AS084` 与 `cr8` 的 `AS085` 文案逐字不变。
 
-判据：生成器在临时 `cpus.dat` 追加第 65~67 个键时成功，且第 64 位落在
-`w[1]`；第 129 个键以 `too many isa keys for a 128-bit mask` 干净失败。
-两个生成头由 `check_insn_tables.py` 逐字节复现；矩阵、审计、指令字节与
-诊断输出零变化。
+判据：生成器在临时 `cpus.dat` 追加第 65~67 个键时成功，且第 64 位落在 `w[1]`；第 129 个键以 `too many isa keys for a 128-bit mask` 干净失败。两个生成头由 `check_insn_tables.py` 逐字节复现；矩阵、审计、指令字节与诊断输出零变化。
 
 ### 2026-11-20：宽度冲突的文案族（TC-071）
 
-`err_width` 早先清一色填 `E_VEC`。后果在日常的错误输入里就能撞到：
-`imul eax, al`、`movsx eax, eax`、`popcnt ax, eax` 都报
-`operand 2 of … must be a xmm register`，可这些助记符的第二个操作数
-**根本不允许向量寄存器**。
+`err_width` 早先清一色填 `E_VEC`。后果在日常的错误输入里就能撞到：`imul eax, al`、`movsx eax, eax`、`popcnt ax, eax` 都报 `operand 2 of … must be a xmm register`，可这些助记符的第二个操作数**根本不允许向量寄存器**。
 
 根因两层，只改一层不够：
 
-1. **数据层**：`r8`/`r16`/`r16/m16`/`r32/m8`/`r32/m16`/`r64/m8`/
-   `r64/m16`/`gprm8`/`gprmW`/`rm8`/`rm16`/`rm32` 共 **12 个词**的
-   `err_width` 是 `E_VEC`，`r8`/`r16` 连 `err_kind` 也是 `E_VEC_ANY`。
-   订正为同族的 `E_GPR` / `E_GPR_REGMEM` / `E_GPR_REGMEM_RANGE` /
-   `E_GPR_REGMEM_EXPL`。
-2. **代码层**：`report_match_error()` 的 `MATCH_WIDTH` 分支另有一份只认
-   `OPE_GPR`/`OPE_GPR_RANGE`/`OPE_KREG` 的 switch，**其余类别全落到
-   default**——所以光改数据没用，照样印 xmm。现把那段 switch 抽成
-   `report_operand_class()`：两列诊断类别（`err_kind` / `err_width`）
-   共用同一份文案，宽度冲突额外传 `want_vw`（= `best_vw`）与
-   `reg_only = true`；`OPE_VEC` 的 `reg_w ? reg_w : want_vw` 保持原行为。
+1. **数据层**：`r8`/`r16`/`r16/m16`/`r32/m8`/`r32/m16`/`r64/m8`/ `r64/m16`/`gprm8`/`gprmW`/`rm8`/`rm16`/`rm32` 共 **12 个词**的 `err_width` 是 `E_VEC`，`r8`/`r16` 连 `err_kind` 也是 `E_VEC_ANY`。订正为同族的 `E_GPR` / `E_GPR_REGMEM` / `E_GPR_REGMEM_RANGE` / `E_GPR_REGMEM_EXPL`。
+2. **代码层**：`report_match_error()` 的 `MATCH_WIDTH` 分支另有一份只认 `OPE_GPR`/`OPE_GPR_RANGE`/`OPE_KREG` 的 switch，**其余类别全落到 default**——所以光改数据没用，照样印 xmm。现把那段 switch 抽成 `report_operand_class()`：两列诊断类别（`err_kind` / `err_width`）共用同一份文案，宽度冲突额外传 `want_vw`（= `best_vw`）与 `reg_only = true`；`OPE_VEC` 的 `reg_w ? reg_w : want_vw` 保持原行为。
 
-**宽度路径不再提「或内存」**：操作数已经确定是通用寄存器，那半句是噪音。
-`reg_only`（= `best_tag == MATCH_WIDTH`）让三档 REGMEM 词在宽度路径上只
-保留寄存器侧的宽度要求，`setz ax` 的文案与 TC-069 一字不差；类别不符
-（`setz xmm0`）时照旧提内存。
+**宽度路径不再提「或内存」**：操作数已经确定是通用寄存器，那半句是噪音。`reg_only`（= `best_tag == MATCH_WIDTH`）让三档 REGMEM 词在宽度路径上只保留寄存器侧的宽度要求，`setz ax` 的文案与 TC-069 一字不差；类别不符（`setz xmm0`）时照旧提内存。
 
-**两个词不动，各有理由**：`cl`（`err_width = E_VEC_ANY`）——`MATCH_WIDTH`
-对它不可达，`shl al, ch` 走 `err_kind = E_CL` 报 `must be 'cl'`，比
-「8-bit general register」更准；`memg` 与其余仅内存词（`m8`/`m16`/…）
-同理——`MATCH_WIDTH` 在 `op->kind == OP_MEM` 分支就返回
-`operand size mismatch in '%s'`，`err_width` 对它们是死字段。
+**两个词不动，各有理由**：`cl`（`err_width = E_VEC_ANY`）——`MATCH_WIDTH` 对它不可达，`shl al, ch` 走 `err_kind = E_CL` 报 `must be 'cl'`，比「8-bit general register」更准；`memg` 与其余仅内存词（`m8`/`m16`/…）同理——`MATCH_WIDTH` 在 `op->kind == OP_MEM` 分支就返回 `operand size mismatch in '%s'`，`err_width` 对它们是死字段。
 
-**编码零变化**：只动诊断列，`INSN_FORMS` 与 `INSN_OP_DESCS` 的前七列
-一字未改；类型词 84 / 形式 2462 / 助记符 1204 均不变；全量往返
-`ok` 2719 / `bad` 5 与 TC-070 收口时一致。`test_lang_asm` 8564 → **8588**。
+**编码零变化**：只动诊断列，`INSN_FORMS` 与 `INSN_OP_DESCS` 的前七列一字未改；类型词 84 / 形式 2462 / 助记符 1204 均不变；全量往返 `ok` 2719 / `bad` 5 与 TC-070 收口时一致。`test_lang_asm` 8564 → **8588**。
 
 ### 2026-11-20：宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）
 
-ADR-0054 D7 定了「真多解必须报错、宽度唯一不强制标注」，但当时只停在
-口径上：`setz [rax]`、`fldcw [rax]` 仍报 `operand size required`，
-`fnstsw [rax]` / `fstsw [rax]` 更差——报 `operand 1 of 'fnstsw' must be
+ADR-0054 D7 定了「真多解必须报错、宽度唯一不强制标注」，但当时只停在口径上：`setz [rax]`、`fldcw [rax]` 仍报 `operand size required`，`fnstsw [rax]` / `fstsw [rax]` 更差——报 `operand 1 of 'fnstsw' must be
 'ax'`（`ax` 形式在同一位置先失配，把诊断抢走了）。本批按 D7 收口。
 
-**枚举口径**（`temp/mem_width_survey.py`，纯黑盒）：对全部 1204 个助记符
-试 `mn [rax]`，失败的再试 `byte`/`word`/`dword`/`qword` 四种前缀，取
-「恰好一种能编」者。
+**枚举口径**（`temp/mem_width_survey.py`，纯黑盒）：对全部 1204 个助记符试 `mn [rax]`，失败的再试 `byte`/`word`/`dword`/`qword` 四种前缀，取「恰好一种能编」者。
 
 | 类别 | 助记符 | 处置 |
 | --- | --- | --- |
 | **宽度唯一（34）** | 30 条 `setcc`（m8）；`fldcw`/`fnstcw`/`fnstsw`/`fstsw`（m16） | 放开 |
 | **真多解（29）** | `inc`/`dec`/`neg`/`not`/`imul`/`mul`/`div`/`idiv`（b/w/d/q）；`fadd`/`fcom`/`fcomp`/`fdiv`/`fdivr`/`fld`/`fmul`/`fst`/`fstp`/`fsub`/`fsubr`（d/q）；`fi*`（w/d） | 保持报错 |
 
-其余 1099 个助记符不适用（多操作数、无内存形式、需要向量/MMX 操作数），
-其中多操作数场景本来没有缺口——`cmovz eax, [rax]` 靠共享宽度已可编，
-`movzx eax, [rax]` 报错是对的（源可为 byte 或 word）。
+其余 1099 个助记符不适用（多操作数、无内存形式、需要向量/MMX 操作数），其中多操作数场景本来没有缺口——`cmovz eax, [rax]` 靠共享宽度已可编，`movzx eax, [rax]` 报错是对的（源可为 byte 或 word）。
 
 **落法**：
 
-1. **新增类型词 `r8/m8`**（`K_GPATH, reg_w = 1, mem_w = 1`），只给
-   `$setcc` 用。**不能改 `gprm8`**：它被上表「真多解」里 8 条 GPR
-   助记符共用，改成「默认 8 位」会让 `inc [rax]` 静默编出 `FE 00`，
-   与 BUG-023 同类（标注不生效且不报错）。
-   - kind 必须是 **GPATH** 而不是 r 族的 VPATH：VPATH 的寄存器分支只
-     校验、**不写共享宽度**，`setz al` 到发射阶段会因 `width == 0` 报
-     `operand size required`（首版就踩了这个）。
-   - GPATH 的裸内存分支补一条 `if (d->mem_w > 0) *gw = d->mem_w;`。
-     现有 GPATH 类型词的 `mem_w` **全是 0**，所以该分支只服务新词。
-   - `err_width` 取 `E_GPR` 而不是同族的 `E_VEC`：后者把 `setz eax`
-     报成「must be a xmm register」。同族的 12 个既有词有同样瑕疵，
-     已由 TC-071 一并订正（见上）。
-2. **x87 四条数据行 `m16!` → `m16`**（`m16` 类型词早就有，语义正是
-   「宽度前缀可省略」）；`X87_MEM_TYPES` 白名单加 `m16`，否则
-   `X87 /m` 形式的生成期校验直接拒绝。
+1. **新增类型词 `r8/m8`**（`K_GPATH, reg_w = 1, mem_w = 1`），只给 `$setcc` 用。**不能改 `gprm8`**：它被上表「真多解」里 8 条 GPR 助记符共用，改成「默认 8 位」会让 `inc [rax]` 静默编出 `FE 00`，与 BUG-023 同类（标注不生效且不报错）。
+   - kind 必须是 **GPATH** 而不是 r 族的 VPATH：VPATH 的寄存器分支只校验、**不写共享宽度**，`setz al` 到发射阶段会因 `width == 0` 报 `operand size required`（首版就踩了这个）。
+   - GPATH 的裸内存分支补一条 `if (d->mem_w > 0) *gw = d->mem_w;`。现有 GPATH 类型词的 `mem_w` **全是 0**，所以该分支只服务新词。
+   - `err_width` 取 `E_GPR` 而不是同族的 `E_VEC`：后者把 `setz eax` 报成「must be a xmm register」。同族的 12 个既有词有同样瑕疵，已由 TC-071 一并订正（见上）。
+2. **x87 四条数据行 `m16!` → `m16`**（`m16` 类型词早就有，语义正是「宽度前缀可省略」）；`X87_MEM_TYPES` 白名单加 `m16`，否则 `X87 /m` 形式的生成期校验直接拒绝。
 
 **反汇编零改动**：渲染仍输出显式宽度（`sete byte [rax]`、`fldcw word
 [rax]`），往返不变；`9B DD 38` 仍被拆成 `fwait` + `fnstsw`，与 `fstsw`
 的汇编结果互逆。
 
-**计数**：类型词 83 → **84**；形式 2462、助记符 1204 均不变；
-`test_lang_asm` 8546 → **8564**、`test_lang_disasm` 1512 → **1524**。
+**计数**：类型词 83 → **84**；形式 2462、助记符 1204 均不变；`test_lang_asm` 8546 → **8564**、`test_lang_disasm` 1512 → **1524**。
 
 ### 2026-11-20：段寄存器传送的 32/64 位形式（TC-067 / ADR-0018 D3/D4）
 
-TC-018 当时只修了「`8C` 在 `bits 64` 下漏 `66`」这条**静默错码**，
-`mov eax, es` / `mov rax, es` / `mov es, eax` / `mov es, rax` 及其内存形式
-是**报错**（没有形式可匹配），被推迟。本批补齐，**数据表加四行、生成器
-只加一个类型词，C 侧只改宽度推导**：
+TC-018 当时只修了「`8C` 在 `bits 64` 下漏 `66`」这条**静默错码**，`mov eax, es` / `mov rax, es` / `mov es, eax` / `mov es, rax` 及其内存形式是**报错**（没有形式可匹配），被推迟。本批补齐，**数据表加四行、生成器只加一个类型词，C 侧只改宽度推导**：
 
 ```
 mov  r32/m32,sreg   GPR.NONE:8C/s          # 8C C0 / 8C 00
@@ -835,50 +410,23 @@ mov  sreg,r32/m16   GPR.N66.NONE:8E/r      # 8E C0
 mov  sreg,r64/m16   GPR.D64.N66.NONE:8E/r  # 8E C0（D64：不发 REX.W）
 ```
 
-**`8C` 与 `8E` 的方向不对称，是这批的核心判据。** `8C` 是「把段选择子
-**写出**到 r/m」，写出宽度**就是**操作数尺寸，16/32/64 是三个不同语义、
-必须区分；`8E` 只把源操作数的**低 16 位**写进段寄存器，源位宽**不改变
-编码**（`mov es, eax` 与 `mov es, rax` 都是 `8E C0`，取短者），所以
-`r64/m16` 必须配 `D64`——这与 `push`/`pop` 的既有用法同源。
+**`8C` 与 `8E` 的方向不对称，是这批的核心判据。** `8C` 是「把段选择子**写出**到 r/m」，写出宽度**就是**操作数尺寸，16/32/64 是三个不同语义、必须区分；`8E` 只把源操作数的**低 16 位**写进段寄存器，源位宽**不改变编码**（`mov es, eax` 与 `mov es, rax` 都是 `8E C0`，取短者），所以 `r64/m16` 必须配 `D64`——这与 `push`/`pop` 的既有用法同源。
 
-**新类型词 `r64/m16`**：`r32/m16` 的 64 位版（`K_VPATH`，宽度 8、内存宽度 2）。
-只**追加**在 `TYPE_WORDS` 末尾（声明顺序即枚举取值）。之所以不收成
-`gprmW` 一行：`gprmW` 会连带接受任意宽度的内存（`mov es, dword [rax]`
-不在 NASM 的口径内），不对称的形式会让「寄存器可以、内存不行」变成
-一条难解释的规则。
+**新类型词 `r64/m16`**：`r32/m16` 的 64 位版（`K_VPATH`，宽度 8、内存宽度 2）。只**追加**在 `TYPE_WORDS` 末尾（声明顺序即枚举取值）。之所以不收成 `gprmW` 一行：`gprmW` 会连带接受任意宽度的内存（`mov es, dword [rax]` 不在 NASM 的口径内），不对称的形式会让「寄存器可以、内存不行」变成一条难解释的规则。
 
-**行序是语义**：`r16/m16` 必须排在 `r32/m32`/`r64/m64` 之前，裸内存
-`mov [rax], es` 的宽度归属（仍是 `66 8C 00`，即 `m16`）就靠这个顺序定。
-想写 32 位必须显式 `mov dword [rax], es`。
+**行序是语义**：`r16/m16` 必须排在 `r32/m32`/`r64/m64` 之前，裸内存 `mov [rax], es` 的宽度归属（仍是 `66 8C 00`，即 `m16`）就靠这个顺序定。想写 32 位必须显式 `mov dword [rax], es`。
 
-**C 侧只改一处宽度推导**：`match_insn_op` 的 `OPK_SREG` 分支原来是
-`if (*gw && *gw != 2) return MATCH_WIDTH;`，把段寄存器的 16 位固有宽度
-当硬约束——`8C` 方向的宽度其实由 r/m 决定，于是 `mov dword [rax], es`
-被误判成宽度冲突。改成「**回填不覆盖**」（`if (!*gw) *gw = 2;`）之后，
-`emit_gpr_form` 里再按「ModRM.reg 侧是段寄存器、rm 侧类型词自带宽度」
-把 `width` 改成 rm 侧的 `reg_w`（不做助记符特判）。
+**C 侧只改一处宽度推导**：`match_insn_op` 的 `OPK_SREG` 分支原来是 `if (*gw && *gw != 2) return MATCH_WIDTH;`，把段寄存器的 16 位固有宽度当硬约束——`8C` 方向的宽度其实由 r/m 决定，于是 `mov dword [rax], es` 被误判成宽度冲突。改成「**回填不覆盖**」（`if (!*gw) *gw = 2;`）之后，`emit_gpr_form` 里再按「ModRM.reg 侧是段寄存器、rm 侧类型词自带宽度」把 `width` 改成 rm 侧的 `reg_w`（不做助记符特判）。
 
-**解码侧的连带缺口**（`assemble(disasm(x)) == x` 判据逮到的）：`8E` 的
-`r64/m16` 行不发 `REX.W`，于是 `66 8E C0` 一度被解成 `mov es, rax`、
-重编却吐 `8E C0`。两处修——`width_ok()` 的 `w == 8` 分支加「`66` 与 64 位
-操作数互斥」，全局扫描第二趟加「`66` 不与 `N66` 形式假匹配」。现在
-`66 8E C0` 退成 `db 0x66, 0x8E`。
+**解码侧的连带缺口**（`assemble(disasm(x)) == x` 判据逮到的）：`8E` 的 `r64/m16` 行不发 `REX.W`，于是 `66 8E C0` 一度被解成 `mov es, rax`、重编却吐 `8E C0`。两处修——`width_ok()` 的 `w == 8` 分支加「`66` 与 64 位操作数互斥」，全局扫描第二趟加「`66` 不与 `N66` 形式假匹配」。现在 `66 8E C0` 退成 `db 0x66, 0x8E`。
 
-> **订正（当日稍后，TC-068）**：上面 `8C` 的两行（`r32/m32` / `r64/m64`）
-> 与「想写 32 位必须显式 `mov dword [rax], es`」都已被推翻——硬件实测
-> 内存目的恒写 2 字节（ADR-0018 §1.4），`dword` / `qword` 标注现在报错。
-> 现行数据行见下一节。
+> **订正（当日稍后，TC-068）**：上面 `8C` 的两行（`r32/m32` / `r64/m64`）与「想写 32 位必须显式 `mov dword [rax], es`」都已被推翻——硬件实测内存目的恒写 2 字节（ADR-0018 §1.4），`dword` / `qword` 标注现在报错。现行数据行见下一节。
 
-**结果**：类型词 82 → **83**、形式 2458 → **2462**、助记符 1204 不变；
-`test_lang_asm` 8525 → **8530**、`test_lang_disasm` 1455 → **1500**；
-全量往返 2692 → **2701**（残余仍是 12 条表达力边界，零回退）。
+**结果**：类型词 82 → **83**、形式 2458 → **2462**、助记符 1204 不变；`test_lang_asm` 8525 → **8530**、`test_lang_disasm` 1455 → **1500**；全量往返 2692 → **2701**（残余仍是 12 条表达力边界，零回退）。
 
 ### 2026-11-20：`8C` 的内存形式收回 `m16`（TC-068 / ADR-0018 补记）
 
-TC-067 把 `8C` 的内存形式写成 `r32/m32` / `r64/m64`，等于声明「内存写
-4/8 字节」。硬件探针（`ml64` 发原始字节、C 侧填 `0xFF` 执行后读回，
-`temp/masm/hwprobe/`）证明 `8C 00` / `66 8C 00` / `48 8C 00` **都只写
-2 字节**，`66` 与 `REX.W` 只改寄存器侧位宽。数据行改为与 `8E` 侧同构：
+TC-067 把 `8C` 的内存形式写成 `r32/m32` / `r64/m64`，等于声明「内存写 4/8 字节」。硬件探针（`ml64` 发原始字节、C 侧填 `0xFF` 执行后读回，`temp/masm/hwprobe/`）证明 `8C 00` / `66 8C 00` / `48 8C 00` **都只写 2 字节**，`66` 与 `REX.W` 只改寄存器侧位宽。数据行改为与 `8E` 侧同构：
 
 ```
 mov  r32/m16,sreg   GPR.NONE:8C/s          # 8C C0（寄存器目的）/ 66 8C 00（内存）
@@ -887,39 +435,19 @@ mov  r64/m16,sreg   GPR.NONE:8C/s          # 48 8C C0 / 66 8C 00
 
 两条判据：
 
-1. **标注必须名副其实**。`mov dword [rax], es` 被接受却不生效（写的不是
-   4 字节）比拒收更危险——它不报错、还编出了字节。现在报
-   `operand 1 of 'mov' must be a 2-byte memory operand (explicit size is
+1. **标注必须名副其实**。`mov dword [rax], es` 被接受却不生效（写的不是 4 字节）比拒收更危险——它不报错、还编出了字节。现在报 `operand 1 of 'mov' must be a 2-byte memory operand (explicit size is
    4 bytes)`，与 MASM `A2022` / NASM `invalid operand sizes` 一致。
-2. **`66` 仍发**。`8C 00` 与 `66 8C 00` 在硬件上等价，Tatum 只产后者
-   （字节自描述、与 SDM 的操作数尺寸文本一致）。代价是 `8C 00` /
-   `48 8C 00` 成为**汇编不出**的编码，反汇编整条退 `db`——判据是
-   「`/s` + 内存目的 + 类型词两侧宽度不等 + **不是向量类型词**」
-   （`store_mem_width_differs`），不特判助记符。最后一条限定是实测补的：
-   `movss xmm/m32, xmm` 的两侧宽度也不等（16/4），可它的宽度由 `F3` 与
-   `m32` 定、`gw` 不参与，`movss [rax], xmm0` 照常可往返——漏了这条会把
-   整个 SSE / MMX 存储族误判成「汇编不出」。
+2. **`66` 仍发**。`8C 00` 与 `66 8C 00` 在硬件上等价，Tatum 只产后者（字节自描述、与 SDM 的操作数尺寸文本一致）。代价是 `8C 00` / `48 8C 00` 成为**汇编不出**的编码，反汇编整条退 `db`——判据是「`/s` + 内存目的 + 类型词两侧宽度不等 + **不是向量类型词**」（`store_mem_width_differs`），不特判助记符。最后一条限定是实测补的：`movss xmm/m32, xmm` 的两侧宽度也不等（16/4），可它的宽度由 `F3` 与 `m32` 定、`gw` 不参与，`movss [rax], xmm0` 照常可往返——漏了这条会把整个 SSE / MMX 存储族误判成「汇编不出」。
 
-**匹配层不需要跟着改**：`match_gpr_desc` / `match_vpath_desc` 对内存本来
-就按 `mem_w` 校验显式宽度，`r32/m16` 的 `mem_w = 2` 自然拒掉 `dword`。
-新加的只是**诊断优先级**：宽度冲突优先于「末位失配」上报，且要求其余
-操作数的种类都对得上（否则 `mov dword [bx], cr0` 会被误报成宽度问题）。
+**匹配层不需要跟着改**：`match_gpr_desc` / `match_vpath_desc` 对内存本来就按 `mem_w` 校验显式宽度，`r32/m16` 的 `mem_w = 2` 自然拒掉 `dword`。新加的只是**诊断优先级**：宽度冲突优先于「末位失配」上报，且要求其余操作数的种类都对得上（否则 `mov dword [bx], cr0` 会被误报成宽度问题）。
 
-**结果**：类型词 **83**、形式 **2462**、助记符 **1204** 三个计数都不变
-（只换类型词，不加行）；`test_lang_asm` 8530 → **8546**；
-`test_lang_disasm` 用例数不变，检查数 1500 → **1494**（两条 db 用例跳过
-往返三连断言）；全量往返 `ok` 2701 → **2704**、`bad` 仍 **12**。
+**结果**：类型词 **83**、形式 **2462**、助记符 **1204** 三个计数都不变（只换类型词，不加行）；`test_lang_asm` 8530 → **8546**；`test_lang_disasm` 用例数不变，检查数 1500 → **1494**（两条 db 用例跳过往返三连断言）；全量往返 `ok` 2701 → **2704**、`bad` 仍 **12**。
 
 ### 2026-11-19：3DNow! 的「后缀 imm8」编码种类（TC-049 / ADR-0043）
 
-**这是本项目第一次遇到「ModRM 之后跟一个固定字节」的编码形状。** 3DNow!
-的 `0F 0F /r` 里，`0F 0F` 两个字节本身不是指令，Reg/rm 是常规的「mm 目的 /
-mm 或 m64 源」，真正决定这条指令做什么的是 ModRM（含 SIB/disp）**之后**的
-那个 imm8（AMD 的 opcode suffix）：`pfadd … 9E`、`pfmul … B4`。
+**这是本项目第一次遇到「ModRM 之后跟一个固定字节」的编码形状。** 3DNow! 的 `0F 0F /r` 里，`0F 0F` 两个字节本身不是指令，Reg/rm 是常规的「mm 目的 / mm 或 m64 源」，真正决定这条指令做什么的是 ModRM（含 SIB/disp）**之后**的那个 imm8（AMD 的 opcode suffix）：`pfadd … 9E`、`pfmul … B4`。
 
-十种编码种类里没有一个表达得了：`FIXED` 没有 ModRM；`SSE` 的 `+ib` 是
-**用户写的立即数操作数**，而这里后缀是编码的一部分；`X87` 的指令身份在
-转义字节、`GPR` 在组号，位置都不对。
+十种编码种类里没有一个表达得了：`FIXED` 没有 ModRM；`SSE` 的 `+ib` 是**用户写的立即数操作数**，而这里后缀是编码的一部分；`X87` 的指令身份在转义字节、`GPR` 在组号，位置都不对。
 
 于是新增 `kind=10` 与规格 `3DNOW.<ss>/r`：
 
@@ -931,52 +459,30 @@ mm 或 m64 源」，真正决定这条指令做什么的是 ModRM（含 SIB/disp
 | 发射 | 复用 `emit_legacy_modrm(map=1, opc=0x0F, …)`，随后 `put8(suffix)`——共 6 行 |
 | 校验 | 操作数表必须恰为 `mm,mm/m64`；只允许 `/r` |
 
-**为什么后缀不走 `+ib`。** `+ib` 的整条链路（「末尾操作数必须是 imm8」的
-校验、立即数种类与值域的匹配、`emit_trailing_imm8` 从操作数取值）都建立在
-「它是个操作数」上。后缀不是操作数，走 `+ib` 就要在三四处的校验里都开一个
-「但 3DNow! 例外」的口子；而且用户写错后缀会**静默编出另一条指令**。
+**为什么后缀不走 `+ib`。** `+ib` 的整条链路（「末尾操作数必须是 imm8」的校验、立即数种类与值域的匹配、`emit_trailing_imm8` 从操作数取值）都建立在「它是个操作数」上。后缀不是操作数，走 `+ib` 就要在三四处的校验里都开一个「但 3DNow! 例外」的口子；而且用户写错后缀会**静默编出另一条指令**。
 
-**为什么复用 `emit_legacy_modrm`。** 它的职责就是「前缀 + `0F` + [38/3A] +
-操作码 + ModRM + SIB + disp」，`map=1, opc=0x0F` 恰好产出 `0F 0F`。3DNow!
-与 SSE 的唯一差别是尾巴多一个固定字节，复制一套 ModRM 发射只会让两边漂移。
+**为什么复用 `emit_legacy_modrm`。** 它的职责就是「前缀 + `0F` + [38/3A] + 操作码 + ModRM + SIB + disp」，`map=1, opc=0x0F` 恰好产出 `0F 0F`。3DNow! 与 SSE 的唯一差别是尾巴多一个固定字节，复制一套 ModRM 发射只会让两边漂移。
 
-**顺带的两个判据。** `femms` 是 `0F 0E`（无 ModRM、无后缀），走既有
-`FIXED`；`prefetch` 是 AMD 的 `0F 0D /0`，走既有 `SSE`，门控用 `amd3dnow`
-而非 `sse`（Intel 至今没有 `/0` 这个编码）。`pmulhrw` 是唯一没有 NASM 对拍
-的一条——NASM 3.02 已不认这个助记符，字节由 iced-x86 回读确认；助记符集合
-以 AMD APM 为准，NASM 只是逐字节对拍的基线。
+**顺带的两个判据。** `femms` 是 `0F 0E`（无 ModRM、无后缀），走既有 `FIXED`；`prefetch` 是 AMD 的 `0F 0D /0`，走既有 `SSE`，门控用 `amd3dnow` 而非 `sse`（Intel 至今没有 `/0` 这个编码）。`pmulhrw` 是唯一没有 NASM 对拍的一条——NASM 3.02 已不认这个助记符，字节由 iced-x86 回读确认；助记符集合以 AMD APM 为准，NASM 只是逐字节对拍的基线。
 
-**结果**：助记符 1172 → **1198**、形式 2423 → **2449**、`test_lang_asm`
-8361 → **8435**；覆盖探针的 `tatum_err` 51 → **2**（`sysretq` 刻意不登记、
-`vgetexpss` 三操作数刻意拒收），TC-044 建立的缺口清点就此结案。
+**结果**：助记符 1172 → **1198**、形式 2423 → **2449**、`test_lang_asm` 8361 → **8435**；覆盖探针的 `tatum_err` 51 → **2**（`sysretq` 刻意不登记、`vgetexpss` 三操作数刻意拒收），TC-044 建立的缺口清点就此结案。
 
 ### 2026-11-18：远指针的符号求值（TC-028 / ADR-0027）
 
-**这一批不动数据表。** `FAR.<opc>` 规格的字节序（opcode + off + seg16）
-与偏移宽度（随模式 2/4 字节）都没变，改的是**操作数表达式能不能含符号**：
+**这一批不动数据表。** `FAR.<opc>` 规格的字节序（opcode + off + seg16）与偏移宽度（随模式 2/4 字节）都没变，改的是**操作数表达式能不能含符号**：
 
 | 侧 | 规则 | 理由 |
 | --- | --- | --- |
 | 偏移 | 接受常量表达式（含符号），求值为**绝对地址** | `-f bin` 下符号有确定值（`org` 参与），与 `moffs`（ADR-0016）、`[disp]` 同口径 |
 | 段 | 仍必须是常量 | 标签值是地址、段基是选择子，差一个 `/16` 折算；NASM 直接拿绝对地址当段基编字节，属刻意偏离 |
 
-**为什么不需要重定位。** `--format=elf64` 只接受 `bits 64`，而长模式没有
-`ptr16:16`/`ptr16:32` 的立即远跳——形式本身不存在，就没有可重定位的字段。
-所以 ADR-0009 §2(5) 的「远指针的符号/重定位」里，符号落地、重定位作废。
+**为什么不需要重定位。** `--format=elf64` 只接受 `bits 64`，而长模式没有 `ptr16:16`/`ptr16:32` 的立即远跳——形式本身不存在，就没有可重定位的字段。所以 ADR-0009 §2(5) 的「远指针的符号/重定位」里，符号落地、重定位作废。
 
-**为什么不会破坏两趟定长。** 段恒 2 字节、偏移 2（`bits 16`）/4（`bits 32`）
-字节，宽度只由模式决定、与值无关；`eval_maybe_symbol()` 第一趟对含符号
-表达式取 0，第二趟取真实值。值域检查仍在第二趟（`0..0xFFFF` /
-`0..0xFFFFFFFF`），语法层不判——否则会分裂成「常量在语法层、符号在
-发射期」两套口径。
+**为什么不会破坏两趟定长。** 段恒 2 字节、偏移 2（`bits 16`）/4（`bits 32`）字节，宽度只由模式决定、与值无关；`eval_maybe_symbol()` 第一趟对含符号表达式取 0，第二趟取真实值。值域检查仍在第二趟（`0..0xFFFF` / `0..0xFFFFFFFF`），语法层不判——否则会分裂成「常量在语法层、符号在发射期」两套口径。
 
 ### 2026-11-18：80286 系统指令族的三条尾巴（TC-027 / ADR-0026）
 
-**先说清一件事：这一族 16 条里，13 条早就实现了，只是不在数据表里。**
-`0F 00` 六条与 `smsw`/`lmsw` 在 `enc_desc_rm()`、`0F 01 /0../3` 与
-`invlpg` 在 `enc_desc_mem()`，都是 `lang_asm.c` 的手写路径。缺口统计
-若只查 `insns.dat` 就会把 13 条全记成缺失（TC-027 初版卡就是这么错的）。
-真正缺的只有 `lar`/`lsl`/`arpl`，本次补上，并修一处门控。
+**先说清一件事：这一族 16 条里，13 条早就实现了，只是不在数据表里。**`0F 00` 六条与 `smsw`/`lmsw` 在 `enc_desc_rm()`、`0F 01 /0../3` 与 `invlpg` 在 `enc_desc_mem()`，都是 `lang_asm.c` 的手写路径。缺口统计若只查 `insns.dat` 就会把 13 条全记成缺失（TC-027 初版卡就是这么错的）。真正缺的只有 `lar`/`lsl`/`arpl`，本次补上，并修一处门控。
 
 **① `lar`/`lsl`：宽度由目的寄存器定，源恒 r/m16。**
 
@@ -985,13 +491,7 @@ lar         gprW,rm16s        GPR.0F:02/r              i286
 lsl         gprW,rm16s        GPR.0F:03/r              i286
 ```
 
-源的约束是「16 位寄存器或 16 位内存、宽度词可省、**不参与共享宽度**」。
-三个候选的差别（ADR-0026 D2 有完整表）：`gprmW` 把源的宽度并进共享宽度，
-于是 SDM 的正规写法 `lar eax, word [eax]` 被判成冲突、错误的
-`lar eax, dword [eax]` 反而放过；`rm16` 属 `K_GPATH`，其 `F_FIXED_SRC`
-会强制内存必须写宽度前缀（`lar eax, [eax]` 报「需要宽度」）。为此新增
-**类型词 `rm16s`**：`K_VPATH` + `F_NOSHARE`，宽度只做校验、内存宽度词
-由 `F_MEM_REQ` 缺省（未置）放行。生成器加一个词条即可，C 代码零改动。
+源的约束是「16 位寄存器或 16 位内存、宽度词可省、**不参与共享宽度**」。三个候选的差别（ADR-0026 D2 有完整表）：`gprmW` 把源的宽度并进共享宽度，于是 SDM 的正规写法 `lar eax, word [eax]` 被判成冲突、错误的 `lar eax, dword [eax]` 反而放过；`rm16` 属 `K_GPATH`，其 `F_FIXED_SRC` 会强制内存必须写宽度前缀（`lar eax, [eax]` 报「需要宽度」）。为此新增**类型词 `rm16s`**：`K_VPATH` + `F_NOSHARE`，宽度只做校验、内存宽度词由 `F_MEM_REQ` 缺省（未置）放行。生成器加一个词条即可，C 代码零改动。
 
 **② `arpl`：恒 16 位、恒不发 `66`，长模式不存在。**
 
@@ -999,144 +499,61 @@ lsl         gprW,rm16s        GPR.0F:03/r              i286
 arpl        gprmW,gpr16       GPR.N64.N66.NONE:63/s    i286
 ```
 
-目的写 `gprmW` 而非 `gpr16` 是 `/s` 的硬约束（生成器要求第一操作数
-「能落内存」）；代价只是 `arpl dword [bx], cx` 的宽度冲突报在操作数 2 上。
+目的写 `gprmW` 而非 `gpr16` 是 `/s` 的硬约束（生成器要求第一操作数「能落内存」）；代价只是 `arpl dword [bx], cx` 的宽度冲突报在操作数 2 上。
 
-**③ `invlpg` 的 80386 门控（BUG-022）。** 手写路径只判了 `CPU_FEAT_I286`，
-`cpu 286` 下会静默编出 `0F 01 3F`。`enc_desc_mem()` 增加 `feat` 参数
-（0 表示无额外要求），`invlpg` 传 `CPU_FEAT_I386`；仍先判 `I286`，
-8086 的「0F 前缀不存在」文案不变。
+**③ `invlpg` 的 80386 门控（BUG-022）。** 手写路径只判了 `CPU_FEAT_I286`，`cpu 286` 下会静默编出 `0F 01 3F`。`enc_desc_mem()` 增加 `feat` 参数（0 表示无额外要求），`invlpg` 传 `CPU_FEAT_I386`；仍先判 `I286`，8086 的「0F 前缀不存在」文案不变。
 
-**结果**：形式 2263 → **2266**、助记符 1058 → **1061**、类型词 80 → **81**；
-`test_lang_asm` 7886 → **7940**；三模式 66 例与 NASM 逐字节比对只剩
-两处刻意偏离（`lar rax, …` 的 `REX.W`、源写 `ebx`/`dword` 报错）。
+**结果**：形式 2263 → **2266**、助记符 1058 → **1061**、类型词 80 → **81**；`test_lang_asm` 7886 → **7940**；三模式 66 例与 NASM 逐字节比对只剩两处刻意偏离（`lar rax, …` 的 `REX.W`、源写 `ebx`/`dword` 报错）。
 
-**遗留**：那 13 条手写实现没迁——它们的宽度词表达的是**结构字节数**
-（`sgdt tword [bx]`、`invlpg byte [bx]`），数据表的宽度词只表达「发不发
-`66`」。要迁得先给数据表引入「结构宽度」，属独立任务；且表查先于手写
-分派，重复登记会把旧路径遮蔽。
+**遗留**：那 13 条手写实现没迁——它们的宽度词表达的是**结构字节数**（`sgdt tword [bx]`、`invlpg byte [bx]`），数据表的宽度词只表达「发不发 `66`」。要迁得先给数据表引入「结构宽度」，属独立任务；且表查先于手写分派，重复登记会把旧路径遮蔽。
 
 ### 2026-11-19：编码长度择优（TC-033 / ADR-0032）
 
 **两条都是「同义更短」，语义零变化。**
 
-**① `mov gpr64, imm` 的零扩展短形式（D1）。** `B8+r id` 在长模式写的
-是**32 位目的寄存器**，硬件把结果零扩展进 r64，所以 `0..0xFFFF_FFFF`
-的常量走这条只有 5 字节（r8–r15 加 `REX.B` 成 6 字节），且值与源码
-相同。新增立即数码 **`idz`**：字段 4 字节、不做符号扩展、不发 `REX.W`。
-一个码同时固定三件事，比给 `GPR.` 旗标组加 `Z32` 更省事——`/f`、`/o`
-两条路径都只按 `width` 判 REX.W，加一个否定项即可。
+**① `mov gpr64, imm` 的零扩展短形式（D1）。** `B8+r id` 在长模式写的是**32 位目的寄存器**，硬件把结果零扩展进 r64，所以 `0..0xFFFF_FFFF` 的常量走这条只有 5 字节（r8–r15 加 `REX.B` 成 6 字节），且值与源码相同。新增立即数码 **`idz`**：字段 4 字节、不做符号扩展、不发 `REX.W`。一个码同时固定三件事，比给 `GPR.` 旗标组加 `Z32` 更省事——`/f`、`/o` 两条路径都只按 `width` 判 REX.W，加一个否定项即可。
 
-行序上 `B8/o+idz` 排在 `C7/0+iz` **之前**：秩表插在 `id` 与 `is` 之间
-（`IMM_RANK` 是独立秩表，动它不影响 `InsnDef`/`InsnForm` 的数值），
-于是负数（`mov rax, -1`）由 `idz` 让位给符号扩展形式，
-`0x100000000` 这类仍落到 `B8/io`。匹配阶段对**符号立即数**一律
-`BLOCKED`（两趟长度一致），`mov r64, sym` 因此仍旧走 `C7/iz` 的
-movabs 特殊路径。
+行序上 `B8/o+idz` 排在 `C7/0+iz` **之前**：秩表插在 `id` 与 `is` 之间（`IMM_RANK` 是独立秩表，动它不影响 `InsnDef`/`InsnForm` 的数值），于是负数（`mov rax, -1`）由 `idz` 让位给符号扩展形式，`0x100000000` 这类仍落到 `B8/io`。匹配阶段对**符号立即数**一律 `BLOCKED`（两趟长度一致），`mov r64, sym` 因此仍旧走 `C7/iz` 的 movabs 特殊路径。
 
-**② 无基址 `[reg*s]` 的地址压缩（D2）。** `s ∈ {2,3,5,9}` 改写成
-`[reg + reg*(s-1)]`：base 与 index 取同一寄存器、比例降到 `s-1`
-（1/2/4/8，正是 SIB 能直接表达的四个值），省掉「无基址 + disp32」的
-4 字节。改动落在解析期的地址项处理，与既有的 `[reg*1] ≡ [reg]` 紧邻，
-`mem_analyze` 一行未改。三条边界：`rsp`/`esp` 不能作变址的既有判据在
-改写**之前**生效（`[rsp*2]` 仍报错，与 NASM 一致）；`r12` 合法
-（REX.X 补齐第 4 位，`[r12*2]` → `4B 8B 04 24`）；**有基址时** 3/5/9
-表达不了，报错。`eval_scale` 的白名单随之由 {1,2,4,8} 放宽到
-{1,2,3,4,5,8,9}。
+**② 无基址 `[reg*s]` 的地址压缩（D2）。** `s ∈ {2,3,5,9}` 改写成 `[reg + reg*(s-1)]`：base 与 index 取同一寄存器、比例降到 `s-1`（1/2/4/8，正是 SIB 能直接表达的四个值），省掉「无基址 + disp32」的 4 字节。改动落在解析期的地址项处理，与既有的 `[reg*1] ≡ [reg]` 紧邻，`mem_analyze` 一行未改。三条边界：`rsp`/`esp` 不能作变址的既有判据在改写**之前**生效（`[rsp*2]` 仍报错，与 NASM 一致）；`r12` 合法（REX.X 补齐第 4 位，`[r12*2]` → `4B 8B 04 24`）；**有基址时** 3/5/9 表达不了，报错。`eval_scale` 的白名单随之由 {1,2,4,8} 放宽到 {1,2,3,4,5,8,9}。
 
-**不做（D3）**：分析稿 §3.1 的「收集前 K 个匹配形式各编码取最短」通用层。
-理由是本批两条缺口用「一行数据 + 一个判据」「解析期一次改写」就解决，
-而通用层要把发射从「首匹配即 `return emit_*_form()`」改成试编多个形式，
-必须重新论证 `strict` 语义、诊断文案与两趟长度一致性——正是 E 批拒绝
-迁移手写编码器的同一个风险。
+**不做（D3）**：分析稿 §3.1 的「收集前 K 个匹配形式各编码取最短」通用层。理由是本批两条缺口用「一行数据 + 一个判据」「解析期一次改写」就解决，而通用层要把发射从「首匹配即 `return emit_*_form()`」改成试编多个形式，必须重新论证 `strict` 语义、诊断文案与两趟长度一致性——正是 E 批拒绝迁移手写编码器的同一个风险。
 
-**结果**：形式 2281 → **2282**、类型词 82 不变、助记符 1064 不变；
-`test_lang_asm` 8062 → **8094**；20 例 `mov`/寻址写法与 NASM 3.02
-逐字节一致（含 `[r13*2]` 的 disp8=0 与 `[r12*2]` 的 X+B 同发）。
+**结果**：形式 2281 → **2282**、类型词 82 不变、助记符 1064 不变；`test_lang_asm` 8062 → **8094**；20 例 `mov`/寻址写法与 NASM 3.02 逐字节一致（含 `[r13*2]` 的 disp8=0 与 `[r12*2]` 的 X+B 同发）。
 
 ### 2026-11-19：与 NASM 对拍的补口（TC-032 / ADR-0031）
 
-**起因**：拿 60 组写法与 NASM 3.02 逐字节对拍，缺口集中在「64 位操作数
-配立即数」与「同一编码的第二个助记符名」，全是**判据缺项**，不动编码骨架。
+**起因**：拿 60 组写法与 NASM 3.02 逐字节对拍，缺口集中在「64 位操作数配立即数」与「同一编码的第二个助记符名」，全是**判据缺项**，不动编码骨架。
 
-**① 64 位立即数的两条路（D1/D2）。** 原先 `mov gpr64,imm` 只有
-`C7/0+iz` 一行，`mov rax, 0x100000000` 直接报「值超出范围」。补
-`mov gpr64,imm GPR.NONE:B8/o+io`（10 字节）排在 `C7/0+iz` **之后**——
-窄立即数在前是生成器排序契约（IMM_RANK），能装进 32 位符号扩展的常量
-仍走 7 字节的 `C7`。
+**① 64 位立即数的两条路（D1/D2）。** 原先 `mov gpr64,imm` 只有 `C7/0+iz` 一行，`mov rax, 0x100000000` 直接报「值超出范围」。补 `mov gpr64,imm GPR.NONE:B8/o+io`（10 字节）排在 `C7/0+iz` **之后**——窄立即数在前是生成器排序契约（IMM_RANK），能装进 32 位符号扩展的常量仍走 7 字节的 `C7`。
 
-真正的坑不在数据行，而在「装得下但值不对」：`mov rax, 0xFFFFFFFF` 落
-`C7/0+iz` 编成 `48 C7 C0 FF FF FF FF`，硬件符号扩展出 `-1`，与源值
-`4294967295` 不同量。判据是**往返**——64 位操作数配 32 位立即数必须满足
-`(int64_t)(int32_t)v == v`。落地分两处、同源：
-`insn_imm_selectable()` 升级成三态返回（`IMM_SEL_OK/BLOCKED/RANGE`），
-`RANGE` 表示「形式本身合法，只是这个值放不进去」，于是 `C7` 被挡下、
-`B8` 接住；发射端 `emit_gpr_form` 再判一次，给的是带值的文案而非
-「操作数 2 必须是通用寄存器」。
+真正的坑不在数据行，而在「装得下但值不对」：`mov rax, 0xFFFFFFFF` 落 `C7/0+iz` 编成 `48 C7 C0 FF FF FF FF`，硬件符号扩展出 `-1`，与源值 `4294967295` 不同量。判据是**往返**——64 位操作数配 32 位立即数必须满足 `(int64_t)(int32_t)v == v`。落地分两处、同源：`insn_imm_selectable()` 升级成三态返回（`IMM_SEL_OK/BLOCKED/RANGE`），`RANGE` 表示「形式本身合法，只是这个值放不进去」，于是 `C7` 被挡下、`B8` 接住；发射端 `emit_gpr_form` 再判一次，给的是带值的文案而非「操作数 2 必须是通用寄存器」。
 
-同时修掉一个**既有判据错误**：`imm8_ext_fits()` 把有效宽度夹到
-`min(width,4)`，于是 `and rax, 0xFFFFFFFF` 被当成合法 imm8 编成
-`48 83 E0 FF`（值错）。改成按操作数真实宽度（上限 8 字节）算掩码后，
-`and rax, 0xFFFFFFFF` / `test rax, 0x80000000` 都正确报错，
-`and rax, 0x7fffffff` 不受影响。
+同时修掉一个**既有判据错误**：`imm8_ext_fits()` 把有效宽度夹到 `min(width,4)`，于是 `and rax, 0xFFFFFFFF` 被当成合法 imm8 编成 `48 83 E0 FF`（值错）。改成按操作数真实宽度（上限 8 字节）算掩码后，`and rax, 0xFFFFFFFF` / `test rax, 0x80000000` 都正确报错，`and rax, 0x7fffffff` 不受影响。
 
-**偏离 NASM（D2）**：NASM 对 `and rax, -1` 只给 warning、照编
-`48 83 E0 FF`（值错）。Tatum 选择报错——**值正确优先于「能编出来」**。
-不引入零扩展择优（`B8 id` 5 字节 + 隐式零扩展）是留给择优层的独立议题。
+**偏离 NASM（D2）**：NASM 对 `and rax, -1` 只给 warning、照编 `48 83 E0 FF`（值错）。Tatum 选择报错——**值正确优先于「能编出来」**。不引入零扩展择优（`B8 id` 5 字节 + 隐式零扩展）是留给择优层的独立议题。
 
-**② 累加器短形式的 64 位成员（D3）。** `$arith` 组只有 `ax`/`eax` 两行
-`/f` 短形式，`test` 也只有 `al`/`ax`/`eax`。补 `$arith rax,imm` 与
-`test rax,imm`，**位置与 `eax` 完全相同**（`83` 之后、`81` 之前），
-`add rax, 0x1234` 因此从 7 字节降到 6 字节的 `48 05 id`。操作数宽度由
-固定寄存器操作数（`OPK_FIXREG` 的 `reg_w=8`）提供，`REX.W` 由
-`emit_gpr_form` 既有判定发出，`/f` 编码种类零改动。
+**② 累加器短形式的 64 位成员（D3）。** `$arith` 组只有 `ax`/`eax` 两行 `/f` 短形式，`test` 也只有 `al`/`ax`/`eax`。补 `$arith rax,imm` 与 `test rax,imm`，**位置与 `eax` 完全相同**（`83` 之后、`81` 之前），`add rax, 0x1234` 因此从 7 字节降到 6 字节的 `48 05 id`。操作数宽度由固定寄存器操作数（`OPK_FIXREG` 的 `reg_w=8`）提供，`REX.W` 由 `emit_gpr_form` 既有判定发出，`/f` 编码种类零改动。
 
-**③ 别名（D4）。** `movsxd gpr64,rm32`（`63 /r`，与 `movsx rax, ebx` 同
-编码）、`pushfq`/`popfq`（`FIXED.m64.9C`/`9D`，只在长模式）、
-`st0`–`st7` 作为 `st(0)`–`st(7)` 的等长写法（落到 `x87_name_index()`，
-与 `st`/`st(N)` 共用一条路径）。`st0`–`st7` 因此进不了标签名白名单，
-`st0:` 会被 ADR-0015 的拒绝集挡下。
+**③ 别名（D4）。** `movsxd gpr64,rm32`（`63 /r`，与 `movsx rax, ebx` 同编码）、`pushfq`/`popfq`（`FIXED.m64.9C`/`9D`，只在长模式）、`st0`–`st7` 作为 `st(0)`–`st(7)` 的等长写法（落到 `x87_name_index()`，与 `st`/`st(N)` 共用一条路径）。`st0`–`st7` 因此进不了标签名白名单，`st0:` 会被 ADR-0015 的拒绝集挡下。
 
-**结果**：形式 2268 → **2281**（`$arith` 组 8 行展开）、助记符 1061 →
-**1064**、类型词 82 不变；`test_lang_asm` 8008 → **8062**；60 组对拍里
-两条刻意偏离（`mov rax, 0xFFFF_FFFF` 从 5 字节变 10 字节、`and`/`add`
-一类改为报错），其余逐字节一致。
+**结果**：形式 2268 → **2281**（`$arith` 组 8 行展开）、助记符 1061 → **1064**、类型词 82 不变；`test_lang_asm` 8008 → **8062**；60 组对拍里两条刻意偏离（`mov rax, 0xFFFF_FFFF` 从 5 字节变 10 字节、`and`/`add` 一类改为报错），其余逐字节一致。
 
-**不做**：零扩展立即数的长度择优（`mov rax, imm32` 是否该发 5 字节
-`B8 id`）、`B8 io` 在 bits 16/32 的门控。两条都属编码骨架层，理由见
-ADR-0031 D2「后果」。
+**不做**：零扩展立即数的长度择优（`mov rax, imm32` 是否该发 5 字节 `B8 id`）、`B8 io` 在 bits 16/32 的门控。两条都属编码骨架层，理由见 ADR-0031 D2「后果」。
 
 ### 2026-11-19：既有小问题清理（TC-031 / ADR-0030）
 
 **三处都是「数据/判据的补漏」，不动编码骨架。**
 
-**① `xchg r64, rN` 的短形式（D1）。** `90+r` 短形式原先只登记了
-`gpr16,ax`/`ax,gpr16` 与 `gpr32,eax`/`eax,gpr32` 四行，64 位回落到
-`87 /r`（3 字节），而 NASM 用 `48 93`（2 字节）。补两行
-`xchg gpr64,rax` / `xchg rax,gpr64`（`GPR.NONE:90/o`），并新增类型词
-**`rax`**（`K_FIXREG`，`reg_w = 8`、`reg_code = 0`）——它直接走
-`OPK_FIXREG` 的通用分支（比重与编码号），不需要新的匹配分支。`REX.W`
-由发射端按操作数宽度发，数据行不写任何 w 前缀。
+**① `xchg r64, rN` 的短形式（D1）。** `90+r` 短形式原先只登记了 `gpr16,ax`/`ax,gpr16` 与 `gpr32,eax`/`eax,gpr32` 四行，64 位回落到 `87 /r`（3 字节），而 NASM 用 `48 93`（2 字节）。补两行 `xchg gpr64,rax` / `xchg rax,gpr64`（`GPR.NONE:90/o`），并新增类型词 **`rax`**（`K_FIXREG`，`reg_w = 8`、`reg_code = 0`）——它直接走 `OPK_FIXREG` 的通用分支（比重与编码号），不需要新的匹配分支。`REX.W` 由发射端按操作数宽度发，数据行不写任何 w 前缀。
 
-**② `les`/`lds` 的显式宽度词（D2）。** `mfarld` 原先 `mem_w = 2`，
-`dword` 一律判宽度冲突。改为 `mem_w = -3`，语义是「16 或 32，且必须
-等于**目的寄存器**宽度」：目的寄存器在前，匹配到源操作数时共享宽度
-`*gw` 已就位，所以一致性在 `match_insn_op` 里就能判，无需碰发射端。
-不用 `OPF_MEM_MODE`：`les`/`lds` 的宽度由目的寄存器定，与模式无关
-（`bits 32` 的 `les ax, [eax]` 仍是 m16:16）。
+**② `les`/`lds` 的显式宽度词（D2）。** `mfarld` 原先 `mem_w = 2`，`dword` 一律判宽度冲突。改为 `mem_w = -3`，语义是「16 或 32，且必须等于**目的寄存器**宽度」：目的寄存器在前，匹配到源操作数时共享宽度 `*gw` 已就位，所以一致性在 `match_insn_op` 里就能判，无需碰发射端。不用 `OPF_MEM_MODE`：`les`/`lds` 的宽度由目的寄存器定，与模式无关（`bits 32` 的 `les ax, [eax]` 仍是 m16:16）。
 
-**③ 清单 `seg:off`（D5）。** `lst_stmt_src` 逐个记号拼回源码列，冒号
-后面原本一律补空格，于是远指针渲染成 `0x1234: 0x5678`。判据是「冒号
-**之前**那个记号是数值字面量（首字符是数字）」才收紧——标签的
-`msg:` 后面仍然留空格，`0x1234:target` 与 `0x1234:0x5678` 都收紧。
+**③ 清单 `seg:off`（D5）。** `lst_stmt_src` 逐个记号拼回源码列，冒号后面原本一律补空格，于是远指针渲染成 `0x1234: 0x5678`。判据是「冒号**之前**那个记号是数值字面量（首字符是数字）」才收紧——标签的 `msg:` 后面仍然留空格，`0x1234:target` 与 `0x1234:0x5678` 都收紧。
 
-**结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；
-`test_lang_asm` 7980 → **8008**；三模式逐例与 NASM 3.02 一致
-（`xchg rax, rbx`、`les eax, dword [eax]`、`les ax, word [eax]`）。
+**结果**：形式 2266 → **2268**、类型词 81 → **82**、助记符 1061 不变；`test_lang_asm` 7980 → **8008**；三模式逐例与 NASM 3.02 一致（`xchg rax, rbx`、`les eax, dword [eax]`、`les ax, word [eax]`）。
 
-**不做**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，等价同长）与
-`rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与 `body_shift`），
-理由见 ADR-0030 D3/D4，偏离已在 `syntax` §9.7 登记。
+**不做**：`xchg` 的寄存器定向（`86 D8` vs `86 C3`，等价同长）与 `rep` 与 `0x66`/`0x67` 的位次（要重构前缀发射与 `body_shift`），理由见 ADR-0030 D3/D4，偏离已在 `syntax` §9.7 登记。
 
 ### 2026-11-18：短形式与立即数宽度择优（TC-026 / ADR-0025）
 
@@ -1144,50 +561,26 @@ ADR-0031 D2「后果」。
 
 **① 短形式去掉 `B16`（13 条数据行）**。`$arith al/ax,imm`、`test
 al/ax,imm`、`$incdec gpr16`、`xchg gpr16,ax`（两行）、`$shift4`/`$rot`/
-`sal` 的 `D0`/`D1` 原先全带 `B16`，非 16 位模式被迫退回 `80`/`F6`/`FF`/
-`87`/`C0` 形式，每例长 1 字节。去掉旗标后宽度由类型词与
-`want_size_prefix()` 决定；`$incdec gpr16` 改用 **`N64`** 而不是删旗标
-——`40` 在长模式是 REX 前缀，`inc ax` 在那里必须回落 `66 FF C0`。
-`B16` 的语义由此收窄为「真的只在 `bits 16` 可选」，`n1` 也不再要求它。
+`sal` 的 `D0`/`D1` 原先全带 `B16`，非 16 位模式被迫退回 `80`/`F6`/`FF`/ `87`/`C0` 形式，每例长 1 字节。去掉旗标后宽度由类型词与 `want_size_prefix()` 决定；`$incdec gpr16` 改用 **`N64`** 而不是删旗标——`40` 在长模式是 REX 前缀，`inc ax` 在那里必须回落 `66 FF C0`。`B16` 的语义由此收窄为「真的只在 `bits 16` 可选」，`n1` 也不再要求它。
 
-**② `ibs` 的值域改为「imm8 符号扩展可还原」**。新增
-`imm8_ext_fits(v, width)`，两条同时成立才算可用：
+**② `ibs` 的值域改为「imm8 符号扩展可还原」**。新增 `imm8_ext_fits(v, width)`，两条同时成立才算可用：
 
 | 判据 | 作用 |
 | --- | --- |
 | `disp_fits(v, wb * 8)`，`wb = min(width, 4)` | 原值必须在操作数宽度内——超宽立即数仍报错，不引入 NASM 的静默截断 |
 | `(v & mask)` 等于「低 8 位符号扩展」的值 | `0xFFFF`/`0xFF80`/`0xFFFFFFFF` 这类按补码写的立即数也能放进 imm8 |
 
-`min(width, 4)` 是因为 `68` 承载的是 imm32：长模式的 `push 0xFFFFFFFF`
-因此算 -1（与 NASM 一致）。`insn_imm_selectable()` 与
-`emit_insn_form()` 的 `ibs` 分支用**同一个函数与同一个宽度**
-（`imm_target_width(a, gw)`），两趟结论一致；`gw == 0` 时按模式默认
-（`bits 16` 2 字节、`bits 32/64` 4 字节）。
+`min(width, 4)` 是因为 `68` 承载的是 imm32：长模式的 `push 0xFFFFFFFF` 因此算 -1（与 NASM 一致）。`insn_imm_selectable()` 与 `emit_insn_form()` 的 `ibs` 分支用**同一个函数与同一个宽度**（`imm_target_width(a, gw)`），两趟结论一致；`gw == 0` 时按模式默认（`bits 16` 2 字节、`bits 32/64` 4 字节）。
 
-**③ `push imm` 的 `68` 合并为单行 `iz`**。`B16`/`B32`/`B64` 三行删除，
-换成 `GPR.NONE:68/n+iz`：`iz` 的宽度本来就是「随操作数宽度 2/4」。同时
-`iz` 的 `sgn` 从 `width == 8` 改为 `false`——`68` 的 imm32 是按位模式
-写入的，`0x80000000` 与 `-2147483648` 是同一个字段，原先只有长模式
-放行，`push 0x80000000` 因此被拒。`B32` 旗标随之**没有任何数据行使用**
-（保留定义，见 ADR-0025 D3）。
+**③ `push imm` 的 `68` 合并为单行 `iz`**。`B16`/`B32`/`B64` 三行删除，换成 `GPR.NONE:68/n+iz`：`iz` 的宽度本来就是「随操作数宽度 2/4」。同时 `iz` 的 `sgn` 从 `width == 8` 改为 `false`——`68` 的 imm32 是按位模式写入的，`0x80000000` 与 `-2147483648` 是同一个字段，原先只有长模式放行，`push 0x80000000` 因此被拒。`B32` 旗标随之**没有任何数据行使用**（保留定义，见 ADR-0025 D3）。
 
-**结果**：`bits 32`/`bits 64` 的 12 类写法与 NASM 3.02 逐字节一致；
-`bits 16` 的 `push 0xFFFF`（`6A FF`）、`add ax, 0xFFFF`（`83 C0 FF`）
-首次与 NASM 一致。`insns.dat` 2265 → **2263** 形式（两行 `push` 合并），
-`test_lang_asm` 7810 → **7886**，对拍矩阵 306 例与 `iced_check` 276 例
-零 mismatch（`bits 16` 的既有用例无一变化），golden
-`lang_8086_short` 的 `bits 64` 段随之更新。
+**结果**：`bits 32`/`bits 64` 的 12 类写法与 NASM 3.02 逐字节一致；`bits 16` 的 `push 0xFFFF`（`6A FF`）、`add ax, 0xFFFF`（`83 C0 FF`）首次与 NASM 一致。`insns.dat` 2265 → **2263** 形式（两行 `push` 合并），`test_lang_asm` 7810 → **7886**，对拍矩阵 306 例与 `iced_check` 276 例零 mismatch（`bits 16` 的既有用例无一变化），golden `lang_8086_short` 的 `bits 64` 段随之更新。
 
 ### 2026-11-18：`bits 32` 模式地基（TC-024 / ADR-0024，S5a）
 
 **三处数据层改动，两处是新增语法，一处是改正既有行。**
 
-**① `B32` 模式旗标（与 `B16`/`B64` 同构）**。`push imm` 的 `68` 立即数宽度
-跟模式默认操作数尺寸走：`bits 16` → `iw`、`bits 32` → `id`、`bits 64` → `is`。
-三个形式不能共用一行——共享宽度 `gw` 会按值挑宽度，`push 0xFFFF` 会被编成
-4 字节。实现与 `B16`/`B64` 逐项对齐：`ENC_GPR_RE` 旗标组加 `B32\.`、
-`ALLOWED_FLAGS` 白名单、`Form.b32`/`InsnForm.b32` 字段、循环头清零
-（`kind not in (4, 8)` 时清）。**不动 `B16`/`B64` 的既有语义。**
+**① `B32` 模式旗标（与 `B16`/`B64` 同构）**。`push imm` 的 `68` 立即数宽度跟模式默认操作数尺寸走：`bits 16` → `iw`、`bits 32` → `id`、`bits 64` → `is`。三个形式不能共用一行——共享宽度 `gw` 会按值挑宽度，`push 0xFFFF` 会被编成 4 字节。实现与 `B16`/`B64` 逐项对齐：`ENC_GPR_RE` 旗标组加 `B32\.`、`ALLOWED_FLAGS` 白名单、`Form.b32`/`InsnForm.b32` 字段、循环头清零（`kind not in (4, 8)` 时清）。**不动 `B16`/`B64` 的既有语义。**
 
 ```
 push        imm               GPR.B16.NONE:68/n+iw     i80186
@@ -1195,20 +588,13 @@ push        imm               GPR.B32.NONE:68/n+id     i80186   ← 新增
 push        imm               GPR.B64.NONE:68/n+is     i80186
 ```
 
-**② `BR.A16|A32|A64`：指令级地址尺寸（新语法，`InsnForm.ia`）**。
-`E3` 数哪个计数寄存器**由地址尺寸决定**，不由模式决定，而这三个助记符
-没有内存操作数可供 `mem_addr_bits` 推导（ADR-0023 的前提在这里失效）。
-偏离前 `jcxz` 的 `E3` 在 `bits 32` 编成 `jecxz`、在 `bits 64` 编成
-`jrcxz`，两处都是静默错码（BUG-020）。
+**② `BR.A16|A32|A64`：指令级地址尺寸（新语法，`InsnForm.ia`）**。`E3` 数哪个计数寄存器**由地址尺寸决定**，不由模式决定，而这三个助记符没有内存操作数可供 `mem_addr_bits` 推导（ADR-0023 的前提在这里失效）。偏离前 `jcxz` 的 `E3` 在 `bits 32` 编成 `jecxz`、在 `bits 64` 编成 `jrcxz`，两处都是静默错码（BUG-020）。
 
 ```regex
 ^BR\.(?:(A16|A32|A64)\.)?(jmp|jcc|call|sjmp):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$
 ```
 
-`ia` 只允许与 `sjmp` 组合（生成器拒绝其它组合）。发射侧在操作码之前按
-`ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、
-`ia == 64` 在非 64 位拒绝——64 位模式只有 64/32 两种地址尺寸，`67 E3`
-在那里是 `jecxz`。数据行：
+`ia` 只允许与 `sjmp` 组合（生成器拒绝其它组合）。发射侧在操作码之前按 `ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、`ia == 64` 在非 64 位拒绝——64 位模式只有 64/32 两种地址尺寸，`67 E3` 在那里是 `jecxz`。数据行：
 
 ```
 jcxz        imm               BR.A16.sjmp:E3           -
@@ -1219,60 +605,30 @@ loop        imm               BR.sjmp:E2               -          ← 不带限�
 
 `loop`/`loope`/`loopne` 恒数默认尺寸的寄存器，**不要**跟着加限定。
 
-**③ `les`/`lds` 由 `r16,B16,D16` 改 `gprW,N64`**。`C4`/`C5` 在 32 位模式是
-合法的 LES/LDS（VEX 只在 64 位模式占用这两个字节），原行的 `B16` 让它们
-在 `bits 32` 完全不可用。改后与同族的 `lss`/`lfs`/`lgs` 写法一致（都是
-`gprW,mfarld`），`bits 16` 的 `les ax, [bx]` = `C4 07` 字节不变。
+**③ `les`/`lds` 由 `r16,B16,D16` 改 `gprW,N64`**。`C4`/`C5` 在 32 位模式是合法的 LES/LDS（VEX 只在 64 位模式占用这两个字节），原行的 `B16` 让它们在 `bits 32` 完全不可用。改后与同族的 `lss`/`lfs`/`lgs` 写法一致（都是 `gprW,mfarld`），`bits 16` 的 `les ax, [bx]` = `C4 07` 字节不变。
 
-**④ `pusha`/`popa` 去 `o16`**。`60` 压的是**模式默认宽度**的寄存器组，
-与 `pushf`（`FIXED.9C`，ADR-0021 已按此处理）同一口径。`o16` 会把
-`bits 32` 的 `pusha` 编成 `66 60`（那是 16 位压栈，NASM 在 32 位模式
-无法表达）。`bits 16` 字节不变、`bits 64` 仍由 `n64` 拒绝。
+**④ `pusha`/`popa` 去 `o16`**。`60` 压的是**模式默认宽度**的寄存器组，与 `pushf`（`FIXED.9C`，ADR-0021 已按此处理）同一口径。`o16` 会把 `bits 32` 的 `pusha` 编成 `66 60`（那是 16 位压栈，NASM 在 32 位模式无法表达）。`bits 16` 字节不变、`bits 64` 仍由 `n64` 拒绝。
 
-**⑤ 唯一形式被模式门控排除时补报错（BUG-021）**。数据层改动让
-「某助记符的全部形式都被 `B16`/`B32`/`B64`/`n64` 排除」这条路径变得常见
-（`bits 32`/`bits 64` 的 `les`），它原来走兜底 `expect_nops`——操作数
-个数对得上时该函数直接返回 `true`，语句零字节输出且 rc=0。匹配循环现在
-记 `mode_skip`，在 `best_pos < 0` 且 `same_nops` 时报
-`instruction 'x' is not available in N-bit mode`。
+**⑤ 唯一形式被模式门控排除时补报错（BUG-021）**。数据层改动让「某助记符的全部形式都被 `B16`/`B32`/`B64`/`n64` 排除」这条路径变得常见（`bits 32`/`bits 64` 的 `les`），它原来走兜底 `expect_nops`——操作数个数对得上时该函数直接返回 `true`，语句零字节输出且 rc=0。匹配循环现在记 `mode_skip`，在 `best_pos < 0` 且 `same_nops` 时报 `instruction 'x' is not available in N-bit mode`。
 
-**统计**：形式 2262 → **2265**、助记符 1056 → **1058**（+`jecxz`/`jrcxz`）、
-类型词 80（不变）。
+**统计**：形式 2262 → **2265**、助记符 1056 → **1058**（+`jecxz`/`jrcxz`）、类型词 80（不变）。
 
-**文档影响**：`insns.dat` 头部「编码规格」表加 `BR.A16|A32|A64` 说明；
-`guide-add-instruction.md` 的「加一个模式」步骤不变（`B32` 与 `B16`/`B64`
-用法完全对称）。
+**文档影响**：`insns.dat` 头部「编码规格」表加 `BR.A16|A32|A64` 说明；`guide-add-instruction.md` 的「加一个模式」步骤不变（`B32` 与 `B16`/`B64` 用法完全对称）。
 
 ### 2026-11-18：`bits 32` 的宽度随模式三处（TC-025 / ADR-0024 §8，S5b）
 
-**共同前提**：这三处都是「同一个操作数在不同模式下宽度不同」，而
-`B16`/`B32` 两行会被生成器的重复行检查判为重复（该检查只看「操作数
-签名 + 立即数码」，模式旗标不参与）。因此一律改成**单行数据 + 发射端
-按 `a->bits` 取宽度**。
+**共同前提**：这三处都是「同一个操作数在不同模式下宽度不同」，而 `B16`/`B32` 两行会被生成器的重复行检查判为重复（该检查只看「操作数签名 + 立即数码」，模式旗标不参与）。因此一律改成**单行数据 + 发射端按 `a->bits` 取宽度**。
 
-**① `MOFFS` 去 `o32`/`B16`、改 `n64`，偏移宽度随模式。** 六行的
-`0x66` 原本由 `o32` + `bits == 16` 专属分支决定，现在与其它形式合流到
-`want_size_prefix(a, mem_w)`——这也让 `mov ax, [0x1234]` 在 `bits 32`
-自动得到 `66`。偏移宽度 `bits 16` 两字节、`bits 32` 四字节，值域用
-`disp_fits()`；`n64` 的匹配期判定从「只认 `kind == 4`」扩到
-`kind == 8`，长模式回落 ModRM（NASM 在长模式也不用 `A0`–`A3`，
-**字节不变**）。
+**① `MOFFS` 去 `o32`/`B16`、改 `n64`，偏移宽度随模式。** 六行的 `0x66` 原本由 `o32` + `bits == 16` 专属分支决定，现在与其它形式合流到 `want_size_prefix(a, mem_w)`——这也让 `mov ax, [0x1234]` 在 `bits 32` 自动得到 `66`。偏移宽度 `bits 16` 两字节、`bits 32` 四字节，值域用 `disp_fits()`；`n64` 的匹配期判定从「只认 `kind == 4`」扩到 `kind == 8`，长模式回落 ModRM（NASM 在长模式也不用 `A0`–`A3`，**字节不变**）。
 
 ```
 mov         al,moffs8         MOFFS.n64.A0             -
 mov         gpr32,moffs32     MOFFS.n64.A1             i386
 ```
 
-**② 远指针类型词 `ptr1616` → `ptrfar`。** 原名只描述 16 位偏移，
-`bits 32` 下同一个词要发 off32。`emit_far_form` 的偏移宽度取模式
-（2/4），段恒 2 字节；解析层门控由「`bits != 16` 拒绝」改
-「`bits == 64` 拒绝」（长模式的 `EA` 是 ptr16:64，属另一件事）。
+**② 远指针类型词 `ptr1616` → `ptrfar`。** 原名只描述 16 位偏移，`bits 32` 下同一个词要发 off32。`emit_far_form` 的偏移宽度取模式（2/4），段恒 2 字节；解析层门控由「`bits != 16` 拒绝」改「`bits == 64` 拒绝」（长模式的 `EA` 是 ptr16:64，属另一件事）。
 
-**③ `mfar` 的 `mem_w` 由 2 改 -2 + 新标志 `F_MEM_MODE`（4096）。**
-远间接的三个形态（m16:16 / m16:32 / m16:64）与「显式宽度可覆盖」
-（`bits 16` 的 `dword`、`bits 32` 的 `word`、`bits 64` 的 `dword`）
-一行数据表达不完。匹配期 `F_MEM_MODE` 只否掉 `byte`（远指针没有 8 位
-形式），模式合法性留给发射期——那里才有 `a->bits`：
+**③ `mfar` 的 `mem_w` 由 2 改 -2 + 新标志 `F_MEM_MODE`（4096）。**远间接的三个形态（m16:16 / m16:32 / m16:64）与「显式宽度可覆盖」（`bits 16` 的 `dword`、`bits 32` 的 `word`、`bits 64` 的 `dword`）一行数据表达不完。匹配期 `F_MEM_MODE` 只否掉 `byte`（远指针没有 8 位形式），模式合法性留给发射期——那里才有 `a->bits`：
 
 | 模式 | 缺省宽度 | 合法显式宽度 |
 | --- | --- | --- |
@@ -1280,32 +636,17 @@ mov         gpr32,moffs32     MOFFS.n64.A1             i386
 | `bits 32` | 4（m16:32） | `dword`(4)、`word`(2 → `66 FF /5`) |
 | `bits 64` | 8（m16:64，`REX.W`） | `qword`(8)、`dword`(4 → 无 `REX.W`) |
 
-连带效应：`bits 64` 的 `jmp far [rax]` 由报错变 `48 FF 28`、
-`bits 16` 的 `jmp far dword [bx]` 由报错变 `66 FF 2F`，都与 NASM 3.02
-一致（缺口修复，ADR-0024 §8.3）。
+连带效应：`bits 64` 的 `jmp far [rax]` 由报错变 `48 FF 28`、`bits 16` 的 `jmp far dword [bx]` 由报错变 `66 FF 2F`，都与 NASM 3.02 一致（缺口修复，ADR-0024 §8.3）。
 
-**统计**：形式 2265（不变——两个 `mfar` 行只改旗标、六条 MOFFS 行只改
-模式限定与编码串）、助记符 1058（不变）、类型词 80（不变，`ptr1616`
-只是改名）。
+**统计**：形式 2265（不变——两个 `mfar` 行只改旗标、六条 MOFFS 行只改模式限定与编码串）、助记符 1058（不变）、类型词 80（不变，`ptr1616` 只是改名）。
 
 ### 2026-11-18：控制/调试/测试寄存器（TC-022 / ADR-0022）
 
-S3 与 S1/S2 不同：它缺的不是数据行，而是**词法层的名字**——`cr0` 在
-加行之前是 `undefined symbol`。所以这一段的主角是 `tools/regs.dat`。
+S3 与 S1/S2 不同：它缺的不是数据行，而是**词法层的名字**——`cr0` 在加行之前是 `undefined symbol`。所以这一段的主角是 `tools/regs.dat`。
 
-**① 新寄存器类走既有的「标志位 + 匹配分支」形状。**
-段寄存器 `sreg`（宽度 2、`OPK_SREG`）就是现成的模板，本轮按同一形状加
-三族：`c`/`d`/`t` 三个标志字母 → `RegDef.creg/dreg/treg` →
-`OPK_CREG/DREG/TREG` 三个匹配分支。**宽度一律写 0**：`reg_is_gpr()`
-（宽 1/2/4/8）与地址寄存器解析都不会收它们，`r32` 那类类型词也不会
-误匹配；编码号由 `RegDef.code` 直接给 ModRM.reg，`code >= 8`（`cr8`）
-由 `build_rex` 自动转成 REX.R。**否决过「按名字前缀判定」**：`reg_lookup`
-的结果还参与地址寄存器、标签名拒绝集等多处，字符串判定会把它们全部污染。
+**① 新寄存器类走既有的「标志位 + 匹配分支」形状。**段寄存器 `sreg`（宽度 2、`OPK_SREG`）就是现成的模板，本轮按同一形状加三族：`c`/`d`/`t` 三个标志字母 → `RegDef.creg/dreg/treg` → `OPK_CREG/DREG/TREG` 三个匹配分支。**宽度一律写 0**：`reg_is_gpr()`（宽 1/2/4/8）与地址寄存器解析都不会收它们，`r32` 那类类型词也不会误匹配；编码号由 `RegDef.code` 直接给 ModRM.reg，`code >= 8`（`cr8`）由 `build_rex` 自动转成 REX.R。**否决过「按名字前缀判定」**：`reg_lookup` 的结果还参与地址寄存器、标签名拒绝集等多处，字符串判定会把它们全部污染。
 
-**② 匹配分支不碰共享宽度。**
-`OPK_SREG` 会 `*gw = 2`（段寄存器固有 16 位，`mov ax, es` 靠它决定
-`8C` 的编码），CR/DR/TR 恰恰相反——**位宽由指令隐含**，只能来自 GPR
-侧。所以三个新分支只判「是不是本族的寄存器」，不改 `gw`：
+**② 匹配分支不碰共享宽度。**`OPK_SREG` 会 `*gw = 2`（段寄存器固有 16 位，`mov ax, es` 靠它决定 `8C` 的编码），CR/DR/TR 恰恰相反——**位宽由指令隐含**，只能来自 GPR 侧。所以三个新分支只判「是不是本族的寄存器」，不改 `gw`：
 
 ```c
 case OPK_CREG:
@@ -1313,14 +654,7 @@ case OPK_CREG:
                                                             : MATCH_KIND;
 ```
 
-**③ GPR 侧用 `gpr32`/`gpr64` + `N66`/`D64`，`r32` 不够用。**
-先按 `r32` 写了 10 行，实测全报「operand size required for 'mov'」——
-`match_vpath_desc` 的**非向量**寄存器分支只比对宽度、**不设置 `gw`**
-（`les`/`lds` 靠 `D16` 兜底才没暴露这一点）。改用 `gpr32`/`gpr64`
-（`K_GPATH`，会写 `gw`）后又撞上生成器的 `/s` 校验：它要求第一操作数
-在 `MEM_TYPES` 里，而 `gpr32` 是 `F_REG_ONLY`。最后把 `gpr32`/`gpr64`
-加进 `MEM_TYPES`——那条校验的语义本来就是「能当 rm」，不是「一定是
-内存」。
+**③ GPR 侧用 `gpr32`/`gpr64` + `N66`/`D64`，`r32` 不够用。**先按 `r32` 写了 10 行，实测全报「operand size required for 'mov'」——`match_vpath_desc` 的**非向量**寄存器分支只比对宽度、**不设置 `gw`**（`les`/`lds` 靠 `D16` 兜底才没暴露这一点）。改用 `gpr32`/`gpr64`（`K_GPATH`，会写 `gw`）后又撞上生成器的 `/s` 校验：它要求第一操作数在 `MEM_TYPES` 里，而 `gpr32` 是 `F_REG_ONLY`。最后把 `gpr32`/`gpr64` 加进 `MEM_TYPES`——那条校验的语义本来就是「能当 rm」，不是「一定是内存」。
 
 字节口径：
 - `bits 16` 的 `mov eax, cr0` = `0F 20 C0`，**没有 `0x66`** → `N66`；
@@ -1328,30 +662,15 @@ case OPK_CREG:
 - `bits 64` 的 `mov eax, cr0` 必须拒（长模式只认 r64）→ r32 行带 `N64`；
 - `mov dword [bx], cr0` 两侧都拒：`gpr32` 的 `mem_w = 0` 已经挡住。
 
-**④ 顺带修掉 TC-020 留下的一个过宽判据。**
-`match_insn` 末尾那段「有 N64 形式且操作数里有 r32 → 报『64 位模式
-不可用』」的文案择优，原本只看「有没有 r32 操作数」。加了 `mov` 的
-cr 行之后 `mov es, eax` 也被判成模式问题（`mov` 的 cr 行同样是 n64 +
-2 操作数）。改成**「忽略 n64 重跑一遍匹配也成立」**才是真实判据：
-现在 `mov es, eax` 回到操作数形状的文案，`push eax` 仍报模式问题。
+**④ 顺带修掉 TC-020 留下的一个过宽判据。**`match_insn` 末尾那段「有 N64 形式且操作数里有 r32 → 报『64 位模式不可用』」的文案择优，原本只看「有没有 r32 操作数」。加了 `mov` 的 cr 行之后 `mov es, eax` 也被判成模式问题（`mov` 的 cr 行同样是 n64 + 2 操作数）。改成**「忽略 n64 重跑一遍匹配也成立」**才是真实判据：现在 `mov es, eax` 回到操作数形状的文案，`push eax` 仍报模式问题。
 
-**⑤ 寄存器级能力文案不再一律说 80386。**
-`reg_cpu_allows` 原来硬编码 `requires 80386 or later`（当时只有 fs/gs
-用它）。`cr8` 的最低层级是 `x86-64`，照旧写会说错。现在 i386 沿用
-TC-017 冻结的文案，其余层级走 `cpu_feat_name`：
-`register 'cr8' requires x86-64, which is not enabled by cpu '386'`。
+**⑤ 寄存器级能力文案不再一律说 80386。**`reg_cpu_allows` 原来硬编码 `requires 80386 or later`（当时只有 fs/gs 用它）。`cr8` 的最低层级是 `x86-64`，照旧写会说错。现在 i386 沿用 TC-017 冻结的文案，其余层级走 `cpu_feat_name`：`register 'cr8' requires x86-64, which is not enabled by cpu '386'`。
 
 ### 2026-11-18：386 新增指令（TC-021 / ADR-0021）
 
-S2 补的是 386 引入、8086/80186/286 没有的那批助记符（`shld`/`shrd`、
-`lfs`/`lgs`/`lss`、`pushad`/`popad`/`pushfd`/`popfd`、`insd`/`outsd`）。
-数据行本身平淡，真正的收获是**两处「表达力」空白**——它们都是先有契约、
-后补实现的半成品。
+S2 补的是 386 引入、8086/80186/286 没有的那批助记符（`shld`/`shrd`、`lfs`/`lgs`/`lss`、`pushad`/`popad`/`pushfd`/`popfd`、`insd`/`outsd`）。数据行本身平淡，真正的收获是**两处「表达力」空白**——它们都是先有契约、后补实现的半成品。
 
-**① `/s` 的 `cl` 尾操作数：生成器算对了，发射端没跟上。**
-`shld r/m, r, cl`（`0F A5`）的寄存器源在中间、`cl` 在末位，但 `cl` 没有
-编码字段。`gen_insn_tables.py` 的 `/s` 校验早就按「跳过 `imm`/`cl`」定下
-`reg_idx` 契约：
+**① `/s` 的 `cl` 尾操作数：生成器算对了，发射端没跟上。**`shld r/m, r, cl`（`0F A5`）的寄存器源在中间、`cl` 在末位，但 `cl` 没有编码字段。`gen_insn_tables.py` 的 `/s` 校验早就按「跳过 `imm`/`cl`」定下 `reg_idx` 契约：
 
 ```python
 last = len(ops) - 1
@@ -1359,9 +678,7 @@ while last >= 0 and ops[last] in ("imm", "cl"):
     last -= 1
 ```
 
-而 `emit_gpr_form` 只跳过了 `f->imm`，于是 `cl` 会被当成 reg 字段取
-`cl->code`（=1），`shld ax, bx, cl` 编成 `0F A5 C8` 而不是 `0F A5 D8`。
-补一句即可（**不是**给 `shld` 造新 kind：结构就是标准 `/s`，缺的只是一致性）：
+而 `emit_gpr_form` 只跳过了 `f->imm`，于是 `cl` 会被当成 reg 字段取 `cl->code`（=1），`shld ax, bx, cl` 编成 `0F A5 C8` 而不是 `0F A5 D8`。补一句即可（**不是**给 `shld` 造新 kind：结构就是标准 `/s`，缺的只是一致性）：
 
 ```c
 if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) {
@@ -1369,42 +686,24 @@ if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) {
 }
 ```
 
-顺带说明为什么 `shl`/`shr` 那族没暴露这个 bug：它们用 `/N` 把 ModRM.reg
-写死，`cl` 根本不参与 `reg_idx` 的计算。
+顺带说明为什么 `shl`/`shr` 那族没暴露这个 bug：它们用 `/N` 把 ModRM.reg 写死，`cl` 根本不参与 `reg_idx` 的计算。
 
-**② `FIXED` 的前缀只能写一个，但语义是正交的两维。**
-`pushad`/`popad`/`pushfd`/`popfd` 既要「32 位操作数」（`bits 16` 下发
-`0x66`）又要「64 位模式不可编码」，而 `ENC_FIXED_RE` 的前缀组是
-`(?:(o16|o32|m64|n64)\.)?`——单值。改成「零个或多个」后解析改为集合查找：
+**② `FIXED` 的前缀只能写一个，但语义是正交的两维。**`pushad`/`popad`/`pushfd`/`popfd` 既要「32 位操作数」（`bits 16` 下发 `0x66`）又要「64 位模式不可编码」，而 `ENC_FIXED_RE` 的前缀组是 `(?:(o16|o32|m64|n64)\.)?`——单值。改成「零个或多个」后解析改为集合查找：
 
 ```python
 r"^FIXED\.((?:(?:o16|o32|m64|n64)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
 r"(?:\.(rep|repc))?$"
 ```
 
-组合语义无需新定义：`o16`/`o32` 管 `0x66`、`m64`/`n64` 管模式，判定仍在
-原有两处（`o32` 在 `emit_fixed_form`、`n64` 在 `emit_insn_form` 入口）。
+组合语义无需新定义：`o16`/`o32` 管 `0x66`、`m64`/`n64` 管模式，判定仍在原有两处（`o32` 在 `emit_fixed_form`、`n64` 在 `emit_insn_form` 入口）。
 
-**③ `pushf` 不是「16 位操作数」而是「模式默认宽度」，原来标错了。**
-`FIXED.o16` 的含义是「本形式的操作数宽度是 16」，于是 `bits 64` 的
-`pushf` 发出 `66 9C`（压 16 位标志）。NASM 的 `pushf` 在 64 位模式是
-`9C`（压 64 位 RFLAGS）。改法是去掉 `o16`（`FIXED.9C`），显式宽度另立
-`pushfw`/`popfw`（`FIXED.o16.9C`，64 位模式 `66 9C`）与
-`pushfd`/`popfd`（`FIXED.o32.n64.9C`）。`cbw`/`cwd` 看似同类，
-但它们在 `bits 64` 的 `66 98`/`66 99` 与 NASM 一致（NASM 把 `cbw` 定义成
-「16 位累加器」），**不要顺手一起改**。
+**③ `pushf` 不是「16 位操作数」而是「模式默认宽度」，原来标错了。**`FIXED.o16` 的含义是「本形式的操作数宽度是 16」，于是 `bits 64` 的 `pushf` 发出 `66 9C`（压 16 位标志）。NASM 的 `pushf` 在 64 位模式是 `9C`（压 64 位 RFLAGS）。改法是去掉 `o16`（`FIXED.9C`），显式宽度另立 `pushfw`/`popfw`（`FIXED.o16.9C`，64 位模式 `66 9C`）与 `pushfd`/`popfd`（`FIXED.o32.n64.9C`）。`cbw`/`cwd` 看似同类，但它们在 `bits 64` 的 `66 98`/`66 99` 与 NASM 一致（NASM 把 `cbw` 定义成「16 位累加器」），**不要顺手一起改**。
 
-**④ 三条远指针装载不加 `B16`。** `les`/`lds` 的 `C4`/`C5` 在 64 位模式是
-VEX 前缀（TC-024 起这两行由 `B16` 改成 `gprW,N64`——`C4`/`C5` 在 32 位
-模式是合法的 LES/LDS，`B16` 会让 `bits 32` 完全不可用）；`0F B2`/`B4`/`B5` 没有这个问题，`lfs rax, [rbx]`
-= `48 0F B4 03`。操作数宽度用 `gprW`（`F_NO_BYTE`，排除 `al`）一行覆盖
-16/32/64，源用既有的 `mfarld`（`F_NOSHARE`，`gw` 只由寄存器给）。
+**④ 三条远指针装载不加 `B16`。** `les`/`lds` 的 `C4`/`C5` 在 64 位模式是 VEX 前缀（TC-024 起这两行由 `B16` 改成 `gprW,N64`——`C4`/`C5` 在 32 位模式是合法的 LES/LDS，`B16` 会让 `bits 32` 完全不可用）；`0F B2`/`B4`/`B5` 没有这个问题，`lfs rax, [rbx]` = `48 0F B4 03`。操作数宽度用 `gprW`（`F_NO_BYTE`，排除 `al`）一行覆盖 16/32/64，源用既有的 `mfarld`（`F_NOSHARE`，`gw` 只由寄存器给）。
 
 ### 2026-11-18：32 位操作数尺寸（TC-020 / ADR-0020）
 
-`bits 16` 下 `mov eax, ebx` 原先直接报 `32-bit operands are not supported`。
-S1 的目标是打通 `0x66`（操作数尺寸前缀）的通路，让全部既有 GPR 形式在
-宽度 4 上可用——**不是**只加几条 `gpr32` 数据行。
+`bits 16` 下 `mov eax, ebx` 原先直接报 `32-bit operands are not supported`。S1 的目标是打通 `0x66`（操作数尺寸前缀）的通路，让全部既有 GPR 形式在宽度 4 上可用——**不是**只加几条 `gpr32` 数据行。
 
 **判据收口到一处**。改前 `0x66` 的判断散落在四个地方，写法各不相同：
 
@@ -1424,16 +723,9 @@ static bool want_size_prefix(const Asm *a, int width) {
 }
 ```
 
-`bits 32` 落地（ADR-0024）后判据**一行未改**即正确——它只比较「宽度
-与模式默认值是否相同」，`bits 32` 的默认值 32 天然落入条件分支。
-`f->no66` 仍在判据**之后**单独排除，语义不变（ADR-0018 已固定 `8C`/`8E`
-两行的取值）。`moffs` 原本是唯一不经过它的地方（只有「`bits 16` 才发」
-一个分支）；TC-025 让六条 MOFFS 行也改走 `want_size_prefix(a, mem_w)`，
-`o32` 前缀随之从数据层移除（ADR-0024 §8.1）——现在**没有例外**。
+`bits 32` 落地（ADR-0024）后判据**一行未改**即正确——它只比较「宽度与模式默认值是否相同」，`bits 32` 的默认值 32 天然落入条件分支。`f->no66` 仍在判据**之后**单独排除，语义不变（ADR-0018 已固定 `8C`/`8E` 两行的取值）。`moffs` 原本是唯一不经过它的地方（只有「`bits 16` 才发」一个分支）；TC-025 让六条 MOFFS 行也改走 `want_size_prefix(a, mem_w)`，`o32` 前缀随之从数据层移除（ADR-0024 §8.1）——现在**没有例外**。
 
-**CPU 门控挂在宽度上而不是行上**。`gprW` 一行覆盖 16/32/64 三种宽度，
-逐行标 `feature` 做不到——与 ADR-0017 的寄存器级门控同一思路。判据收成
-一个函数，**三处共用**：
+**CPU 门控挂在宽度上而不是行上**。`gprW` 一行覆盖 16/32/64 三种宽度，逐行标 `feature` 做不到——与 ADR-0017 的寄存器级门控同一思路。判据收成一个函数，**三处共用**：
 
 ```c
 static bool width_needs_i386(const Asm *a, int width) {
@@ -1441,23 +733,13 @@ static bool width_needs_i386(const Asm *a, int width) {
 }
 ```
 
-三处是 `emit_gpr_form`（数据表路径）、`enc_in_out`（`in`/`out` 的累加器）
-与 `enc_desc_rm`（`sldt`/`str`/`smsw` 的寄存器操作数）——后两条是**手写
-编码路径**，不经过数据表的 feature 门控，删掉原来那句硬报错后 `0x66`
-会静默发到 8086/286 上（实测确认过：`cpu 80286` + `in eax, dx` 曾编出
-`66 ED`）。
+三处是 `emit_gpr_form`（数据表路径）、`enc_in_out`（`in`/`out` 的累加器）与 `enc_desc_rm`（`sldt`/`str`/`smsw` 的寄存器操作数）——后两条是**手写编码路径**，不经过数据表的 feature 门控，删掉原来那句硬报错后 `0x66` 会静默发到 8086/286 上（实测确认过：`cpu 80286` + `in eax, dx` 曾编出 `66 ED`）。
 
-原来那句「宽度 4 或 8 一律拦」的闸门因此只剩宽度 8
-（`64-bit operand is not available in 16-bit mode`）。
+原来那句「宽度 4 或 8 一律拦」的闸门因此只剩宽度 8（`64-bit operand is not available in 16-bit mode`）。
 
-**`N64` 是大写，与小写 `n64` 不是同一个词**。`FIXED` 的 `n64`（小写）
-是**编码串前缀**（`FIXED.n64.06`），`GPR` 的 `N64`（大写）是**旗标**
-（`GPR.N64.NONE:50/o`）；语义相同（非 64 位模式才可编码）但所在位置
-不同，不能复用同一个词——生成器的 `ENC_GPR_RE` 旗标组是硬编码枚举，
-加白名单的同时必须改正则，否则报 `unsupported encoding spec`。
+**`N64` 是大写，与小写 `n64` 不是同一个词**。`FIXED` 的 `n64`（小写）是**编码串前缀**（`FIXED.n64.06`），`GPR` 的 `N64`（大写）是**旗标**（`GPR.N64.NONE:50/o`）；语义相同（非 64 位模式才可编码）但所在位置不同，不能复用同一个词——生成器的 `ENC_GPR_RE` 旗标组是硬编码枚举，加白名单的同时必须改正则，否则报 `unsupported encoding spec`。
 
-`push`/`pop`/`jmp`/`call` 的 r32 形式必须带它：`50` 在 64 位模式是
-`push rax`，`FF /4` 的 `jmp eax` 也不存在。
+`push`/`pop`/`jmp`/`call` 的 r32 形式必须带它：`50` 在 64 位模式是 `push rax`，`FF /4` 的 `jmp eax` 也不存在。
 
 `N64` 的判定分两个阶段，这一点与 `FIXED` 不同：
 
@@ -1474,42 +756,21 @@ static bool width_needs_i386(const Asm *a, int width) {
 | `inc eax` | `66 FF C0` | `66 40` |
 | `xchg eax, ebx` | `66 87 D8` | `66 93` |
 
-新增行：`$arith eax,imm`（位置与 `ax` 同：`83` 之后、`81` 之前）、
-`$incdec gpr32`（`{p*8+64}/o`，带 `N64`——`40` 在 64 位模式是 REX 前缀）、
-`xchg gpr32,eax` / `xchg eax,gpr32`（`90/o`，**不带** `N64`：`93` 在
-`bits 64` 下就是 `xchg eax, ebx`）。
+新增行：`$arith eax,imm`（位置与 `ax` 同：`83` 之后、`81` 之前）、`$incdec gpr32`（`{p*8+64}/o`，带 `N64`——`40` 在 64 位模式是 REX 前缀）、`xchg gpr32,eax` / `xchg eax,gpr32`（`90/o`，**不带** `N64`：`93` 在 `bits 64` 下就是 `xchg eax, ebx`）。
 
-`xchg` 的两行让一条既有断言的值变了：`bits 64` 的 `xchg eax, r8d` 由
-`44 87 C0` 变 `41 90`。修前 `90+rd` 短形式只有 `gpr16,ax` 一行，r32 走
-长形式；短形式补上后择优命中，字节更短，iced 解码一致。
+`xchg` 的两行让一条既有断言的值变了：`bits 64` 的 `xchg eax, r8d` 由 `44 87 C0` 变 `41 90`。修前 `90+rd` 短形式只有 `gpr16,ax` 一行，r32 走长形式；短形式补上后择优命中，字节更短，iced 解码一致。
 
-**`moffs32` 与 `o32` 必须成对**。类型词新增 `moffs32`（`K_MOFFS`，
-`mem_w = 4`）与 `eax`（`K_FIXREG`，`reg_w = 4`）；`MOFFS` 编码串加可选
-`o32`（语义与 `FIXED` 的 `o32` 同：`bits == 16` 时先发 `0x66`，偏移位数
-不变，仍是 16 位绝对地址）。生成器强制二者同时出现，缺一个报
-`must be used together`——`moffs` 的宽度由类型词决定、前缀由编码串决定，
-只写一半必然发错前缀。
+**`moffs32` 与 `o32` 必须成对**。类型词新增 `moffs32`（`K_MOFFS`，`mem_w = 4`）与 `eax`（`K_FIXREG`，`reg_w = 4`）；`MOFFS` 编码串加可选 `o32`（语义与 `FIXED` 的 `o32` 同：`bits == 16` 时先发 `0x66`，偏移位数不变，仍是 16 位绝对地址）。生成器强制二者同时出现，缺一个报 `must be used together`——`moffs` 的宽度由类型词决定、前缀由编码串决定，只写一半必然发错前缀。
 
-**`far` 的反向检查是既有静默错码**。`match_vpath_desc` 只校验「要求 far
-的形式必须写了 `far`」，不校验反向。加了 `jmp m32` 以后
-`jmp far dword [bx]` 会落到 `m32` 上**静默编成近跳转**（`66 FF 27`），
-`mov far word [bx], ax` 同样被静默编成 `89 07`。修法是在
-`emit_insn_form` 入口统一检查（放匹配层会让该形式整条被排除，
-退化成第一个候选的噪声文案「operand 1 of 'mov' must be 'al'」），
-并新增 `OPF_FAR_OK`（2048）给 `mfarld`——`les`/`lds`/`lfs` 的内存操作数
-写 `far` 是允许的。
+**`far` 的反向检查是既有静默错码**。`match_vpath_desc` 只校验「要求 far 的形式必须写了 `far`」，不校验反向。加了 `jmp m32` 以后 `jmp far dword [bx]` 会落到 `m32` 上**静默编成近跳转**（`66 FF 27`），`mov far word [bx], ax` 同样被静默编成 `89 07`。修法是在 `emit_insn_form` 入口统一检查（放匹配层会让该形式整条被排除，退化成第一个候选的噪声文案「operand 1 of 'mov' must be 'al'」），并新增 `OPF_FAR_OK`（2048）给 `mfarld`——`les`/`lds`/`lfs` 的内存操作数写 `far` 是允许的。
 
 统计：形式 2214 → **2237**、助记符 1043（不变）、类型词 73 → **76**。
 
-推迟一项：`push imm32`（`68 id`）。加 `GPR.B16.NONE:68/n+id` 后
-`push 0xFFFF` 从 `6A FF` 变成 `68 FF FF`——共享宽度（`gw`）的推导把
-立即数选宽了，NASM 选 `6A`；而 `push 0x10000` 反而报错（NASM `6A 00`）。
-要先解决「立即数宽度择优」，不在本轮。
+推迟一项：`push imm32`（`68 id`）。加 `GPR.B16.NONE:68/n+id` 后 `push 0xFFFF` 从 `6A FF` 变成 `68 FF FF`——共享宽度（`gw`）的推导把立即数选宽了，NASM 选 `6A`；而 `push 0x10000` 反而报错（NASM `6A 00`）。要先解决「立即数宽度择优」，不在本轮。
 
 ### 2026-11-18：`enter` 的双立即数形式（TC-019 / ADR-0019）
 
-`enter` 的编码是 `C8 iw ib`——**一个 16 位立即数加一个 8 位立即数**，
-这与已有的立即数形状都不同：
+`enter` 的编码是 `C8 iw ib`——**一个 16 位立即数加一个 8 位立即数**，这与已有的立即数形状都不同：
 
 | 现有形状 | 立即数形态 | 为什么不能直接用 |
 | --- | --- | --- |
@@ -1524,29 +785,18 @@ static bool width_needs_i386(const Asm *a, int width) {
 enter       imm,imm8          ENTER.C8                 i80186
 ```
 
-两个立即数的**宽度由 kind 隐含**（第一 16 位、第二 8 位），签名写成
-`imm,imm8` 只为校验与诊断可读——这是 `insns.dat` 里唯一一处「签名不表达
-宽度」的地方，注释已写明。发射顺序是 `opc` → `le16(v1)` → `u8(v2)`，
-与源码书写顺序一致（不像 `FAR.` 需要倒装）。
+两个立即数的**宽度由 kind 隐含**（第一 16 位、第二 8 位），签名写成 `imm,imm8` 只为校验与诊断可读——这是 `insns.dat` 里唯一一处「签名不表达宽度」的地方，注释已写明。发射顺序是 `opc` → `le16(v1)` → `u8(v2)`，与源码书写顺序一致（不像 `FAR.` 需要倒装）。
 
-**不需要 `B16`/`B64`**：`C8` 后的 2 + 1 字节与模式无关，`bits 16` 与
-`bits 64` 产出完全相同（NASM 3.02 实测亦同），不存在需要模式限定的形式。
+**不需要 `B16`/`B64`**：`C8` 后的 2 + 1 字节与模式无关，`bits 16` 与 `bits 64` 产出完全相同（NASM 3.02 实测亦同），不存在需要模式限定的形式。
 
-**值域**：帧大小 `-0x8000..0xFFFF`（与 `emit_moffs_form` 的 disp16 同口径，
-允许符号引用——两趟恒 3 字节）、层数 `-0x80..0xFF`（复用
-`sse_imm8_operand` 的 `value_fits(v, 8, false)`）。越界**报错**而非像
-NASM 那样 warning + 截断。
+**值域**：帧大小 `-0x8000..0xFFFF`（与 `emit_moffs_form` 的 disp16 同口径，允许符号引用——两趟恒 3 字节）、层数 `-0x80..0xFF`（复用 `sse_imm8_operand` 的 `value_fits(v, 8, false)`）。越界**报错**而非像 NASM 那样 warning + 截断。
 
-**与 INV-03 的关系**：`kind` 是编码形状的类别而非逐指令硬编码，选哪个
-shape 仍由数据行决定——与 `FAR.`/`MOFFS.` 同处置。形式 2213 → 2214、
-助记符 1042 → 1043。
+**与 INV-03 的关系**：`kind` 是编码形状的类别而非逐指令硬编码，选哪个 shape 仍由数据行决定——与 `FAR.`/`MOFFS.` 同处置。形式 2213 → 2214、助记符 1042 → 1043。
 
 
 ### 2026-11-18：`8C`/`8E` 的操作数宽度语义（TC-018 / ADR-0018）
 
-`bits 64` 下 `mov ax, es` 编成 `8C C0`——64 位模式默认操作数尺寸是 32，
-这串字节实际是 `mov eax, es`（iced 判 `MOV_rm32_Sreg`），**静默写 4 字节**。
-根因不是缺形式，而是**同一个 `N66` 标志在两条数据行上正确取值相反**：
+`bits 64` 下 `mov ax, es` 编成 `8C C0`——64 位模式默认操作数尺寸是 32，这串字节实际是 `mov eax, es`（iced 判 `MOV_rm32_Sreg`），**静默写 4 字节**。根因不是缺形式，而是**同一个 `N66` 标志在两条数据行上正确取值相反**：
 
 ```
 mov  r16/m16,sreg  GPR.N66.NONE:8C/s   # 修复前
@@ -1566,50 +816,30 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 | `8C`（写 r/m） | 重复抑制：`bits 16` 多余、`bits 64` 有害（16 位写少了 `66`） | **删掉** |
 | `8E`（读 r/m） | 只取低 16 位，位宽不改变编码，两种模式都不该发 `66` | **保留** |
 
-修法就是 `8C` 行删 `N66`，**没有改一行 `lang_asm.c`**，`lang_insn_tables.h`
-的 diff 只有 1 行（该形式的 `no66` 位 1 → 0），类型词 / 形式 / 助记符数
-全不变。
+修法就是 `8C` 行删 `N66`，**没有改一行 `lang_asm.c`**，`lang_insn_tables.h` 的 diff 只有 1 行（该形式的 `no66` 位 1 → 0），类型词 / 形式 / 助记符数全不变。
 
-**为什么不按模式拆成 `B16` / `B64` 两行**：生成器的重复行检查只看
-「操作数签名 + 立即数码」，`B16`/`B64`/`D16`/`D64` 不参与去重，同签名两行
-会被判重复行而拒绝（`push`/`pop` 就是这样被逼成 `m64+B64` / `m16+D16`）。
-本行的 `bits 16` 行为已由守卫覆盖，根本不需要拆行——这是「先看清守卫，
-再决定要不要加行」的一次提醒。
+**为什么不按模式拆成 `B16` / `B64` 两行**：生成器的重复行检查只看「操作数签名 + 立即数码」，`B16`/`B64`/`D16`/`D64` 不参与去重，同签名两行会被判重复行而拒绝（`push`/`pop` 就是这样被逼成 `m64+B64` / `m16+D16`）。本行的 `bits 16` 行为已由守卫覆盖，根本不需要拆行——这是「先看清守卫，再决定要不要加行」的一次提醒。
 
-**连带变化**：裸内存 `mov [rax], es` 由 `8C 00` 变 `66 8C 00`。裸内存没有
-宽度操作数，宽度只能取数据行声明的 `m16`，`N66` 在时被掩盖。新行为与
-`mov [rax], ax` = `66 89 00` 的既有惯例一致。
+**连带变化**：裸内存 `mov [rax], es` 由 `8C 00` 变 `66 8C 00`。裸内存没有宽度操作数，宽度只能取数据行声明的 `m16`，`N66` 在时被掩盖。新行为与 `mov [rax], ax` = `66 89 00` 的既有惯例一致。
 
-**判据不跟 NASM**：NASM 3.02 对 `8C` 的**内存**目的形式漏 `66`
-（`mov word [rax], es` → `8C 00`，同样写 4 字节），按既有口径
-（ADR-0012 §5、BUG-015）以 SDM + iced 回读为准。
+**判据不跟 NASM**：NASM 3.02 对 `8C` 的**内存**目的形式漏 `66`（`mov word [rax], es` → `8C 00`，同样写 4 字节），按既有口径（ADR-0012 §5、BUG-015）以 SDM + iced 回读为准。
 
 ### 2026-11-18：`moffs` 接受符号偏移（TC-016 / ADR-0016）
 
-`A0`–`A3` 的绝对地址形式此前只在偏移是**常量**时匹配，符号偏移回退到
-ModRM（`mov al, [msg]` → `8A 06 00 01`，NASM 是 `A0 00 01`，每处多 1
-字节）。ADR-0012 D5 当初的顾虑是「要给 16 位偏移新增重定位类型」，但
-`bits 16` 强制 `-f bin`，bin 输出没有重定位段，符号在第二趟就是确定值。
+`A0`–`A3` 的绝对地址形式此前只在偏移是**常量**时匹配，符号偏移回退到 ModRM（`mov al, [msg]` → `8A 06 00 01`，NASM 是 `A0 00 01`，每处多 1 字节）。ADR-0012 D5 当初的顾虑是「要给 16 位偏移新增重定位类型」，但 `bits 16` 强制 `-f bin`，bin 输出没有重定位段，符号在第二趟就是确定值。
 
 | 改动 | 位置 | 说明 |
 | --- | --- | --- |
 | 删去 `op->disp_has_symbol` 排除 | `match_moffs_desc` | 模式边界改由数据行的 `B16` 承担——`MOFFS` 只有 16 位四条行，`bits != 16` 时它们已不参与匹配 |
 | 注释改为两趟口径 | `emit_moffs_form` | `eval_maybe_symbol()` 第一趟取 0 定长（3 字节），第二趟求真值并检查 disp16 值域 |
 
-**失败语义的变化**：符号值超 `0xFFFF` 时由「静默回退 ModRM」变为报
-`offset N out of range for the 16-bit absolute address form`。8086 的
-绝对地址本就只有 16 位，报错比悄悄换编码有用（与 BUG-016 的处置同向）。
+**失败语义的变化**：符号值超 `0xFFFF` 时由「静默回退 ModRM」变为报 `offset N out of range for the 16-bit absolute address form`。8086 的绝对地址本就只有 16 位，报错比悄悄换编码有用（与 BUG-016 的处置同向）。
 
-**对照（`bits 16` + `org 0x100` + `msg: db 1`）**：`mov al, [msg]` =
-`A0 00 01`、`mov ax, [msg]` = `A1 00 01`、`mov [msg], al` = `A2 00 01`、
-`mov [msg], ax` = `A3 00 01`、`mov al, es:[msg]` = `26 A0 00 01`，与
-NASM 3.02 逐字节一致；`bits 64` 零变化（走 `8A 04 25 <disp32>`）。
+**对照（`bits 16` + `org 0x100` + `msg: db 1`）**：`mov al, [msg]` = `A0 00 01`、`mov ax, [msg]` = `A1 00 01`、`mov [msg], al` = `A2 00 01`、`mov [msg], ax` = `A3 00 01`、`mov al, es:[msg]` = `26 A0 00 01`，与 NASM 3.02 逐字节一致；`bits 64` 零变化（走 `8A 04 25 <disp32>`）。
 
 ### 2026-11-18：`fs`/`gs` 与寄存器级 CPU 层级（TC-017 / ADR-0017）
 
-`regs.dat` 只登记了 `es`/`cs`/`ss`/`ds`（编码 0–3），`fs`/`gs`（编码
-4/5）完全缺失，`push fs` 报 `undefined symbol 'fs'`。难点不在加两行，
-而在**「寄存器从哪一代 CPU 起可用」在数据层没有表达**：`mov r16/m16,
+`regs.dat` 只登记了 `es`/`cs`/`ss`/`ds`（编码 0–3），`fs`/`gs`（编码 4/5）完全缺失，`push fs` 报 `undefined symbol 'fs'`。难点不在加两行，而在**「寄存器从哪一代 CPU 起可用」在数据层没有表达**：`mov r16/m16,
 sreg`（`8C /s`）是一行覆盖全部段寄存器的，行级 `feature` 是整行属性，
 标 `i386` 会连 `mov ax, es` 一起禁掉——与 ADR-0012 D2 是同一类陷阱。
 
@@ -1622,23 +852,13 @@ sreg`（`8C /s`）是一行覆盖全部段寄存器的，行级 `feature` 是整
 | `reg_cpu_allows()` + 三处调用 | `dispatch_insn` 入口、`encode_insn` 的前缀词分支、`seg:` 绑定处 | 文案 `register '%s' requires 80386 or later`；判据挂在寄存器而非助记符 |
 | 四条 `FIXED.0FA0/0FA1/0FA8/0FA9` + `i386` | `tools/insns.dat` | `push`/`pop fs/gs`；**不加** `n64`（64 位模式合法） |
 
-**两处必须同时改**：`emit_seg_prefix`（管 `seg:` 操作数）与 `prefix_byte`
-（管前缀词写法）各有一份前缀字节表，只改一处会让 `fs:` 与 `fs movsb`
-中有一条编错。实测 `fs movsb` = `64 A4`、`gs movsb` = `65 A4`、
-`mov ax, fs:[bx]` = `64 8B 07`，与 NASM 3.02 一致；`gs stosb` 报
-「ES 段不可超越」（与 NASM 同）。
+**两处必须同时改**：`emit_seg_prefix`（管 `seg:` 操作数）与 `prefix_byte`（管前缀词写法）各有一份前缀字节表，只改一处会让 `fs:` 与 `fs movsb` 中有一条编错。实测 `fs movsb` = `64 A4`、`gs movsb` = `65 A4`、`mov ax, fs:[bx]` = `64 8B 07`，与 NASM 3.02 一致；`gs stosb` 报「ES 段不可超越」（与 NASM 同）。
 
-**连带**：`fs`/`gs` 进入 `reg_lookup` 后，`fs:`/`gs:` 作**顶层**标签名
-被 ADR-0015 的校验自动拒绝（`label name 'fs' is a register`）；
-`.fs:`/`.gs:` 局部标签仍可用（`90 90 EB FD`）。
+**连带**：`fs`/`gs` 进入 `reg_lookup` 后，`fs:`/`gs:` 作**顶层**标签名被 ADR-0015 的校验自动拒绝（`label name 'fs' is a register`）；`.fs:`/`.gs:` 局部标签仍可用（`90 90 EB FD`）。
 
 ### 2026-11-18：`FIXED.n64` 非 64 位限定（TC-014 / BUG-014）
 
-`bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/
-`pop ds` 七条一直编出单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），而
-64 位模式整族已取消（只剩 `fs`/`gs` 的 `0F A0`/`0F A8`）。根因是
-`FIXED` 的编码串只认 `o16`/`o32`/`m64` 三个前缀，其中 `m64` 表达的是
-「**仅** 64 位」；这七条要的恰好是反方向——「除 64 位以外都合法」。
+`bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/ `pop ds` 七条一直编出单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/`1F`），而 64 位模式整族已取消（只剩 `fs`/`gs` 的 `0F A0`/`0F A8`）。根因是 `FIXED` 的编码串只认 `o16`/`o32`/`m64` 三个前缀，其中 `m64` 表达的是「**仅** 64 位」；这七条要的恰好是反方向——「除 64 位以外都合法」。
 
 | 改动 | 位置 |
 | --- | --- |
@@ -1647,30 +867,19 @@ sreg`（`8C /s`）是一行覆盖全部段寄存器的，行级 `feature` 是整
 | 七行加 `n64.` 前缀（如 `FIXED.n64.06`） | `tools/insns.dat` |
 | 64 位报 `not available in 64-bit mode` | `src/lang_asm.c` 的 `emit_insn_form`，与 `only64` 相邻 |
 
-**判据是 `bits == 64`，不是「列出 16 与 32」**：64 位是唯一让这七条非法
-的模式；`bits 32` 落地（G4）后它们天然合法，写死 16/32 等于留下一条将来
-必须改的断言。
+**判据是 `bits == 64`，不是「列出 16 与 32」**：64 位是唯一让这七条非法的模式；`bits 32` 落地（G4）后它们天然合法，写死 16/32 等于留下一条将来必须改的断言。
 
-**放在发射阶段而不是匹配阶段**：`B16`/`B64` 那类模式限定是「同一操作数
-签名的两种形态里挑一个」，必须在匹配时筛掉；这七条没有竞争形式，若在
-匹配阶段跳过该形式，匹配会落到别的形式上空手，最终诊断退化成
-`operand 1 of 'push' must be …`——把「这条指令不能编」误报成「操作数
-不对」。`only64` 的现成位置就在发射阶段，`n64` 与它对称。
+**放在发射阶段而不是匹配阶段**：`B16`/`B64` 那类模式限定是「同一操作数签名的两种形态里挑一个」，必须在匹配时筛掉；这七条没有竞争形式，若在匹配阶段跳过该形式，匹配会落到别的形式上空手，最终诊断退化成 `operand 1 of 'push' must be …`——把「这条指令不能编」误报成「操作数不对」。`only64` 的现成位置就在发射阶段，`n64` 与它对称。
 
-**前缀写小写 `n64`**：与既有的 `FIXED.o16`/`FIXED.m64` 同风格（数据文件里
-`FIXED` 的前缀一律小写）；`N64` 只是叙述里的名字。
+**前缀写小写 `n64`**：与既有的 `FIXED.o16`/`FIXED.m64` 同风格（数据文件里 `FIXED` 的前缀一律小写）；`N64` 只是叙述里的名字。
 
-**验证**：`test_lang_asm` 7060 → 7098 项（7 条 64 位负例、7 条 16 位正例、
-同族 `push`/`pop` 的 gpr/mem 形式不受波及、`push fs`/`gs` 仍报 `undefined
+**验证**：`test_lang_asm` 7060 → 7098 项（7 条 64 位负例、7 条 16 位正例、同族 `push`/`pop` 的 gpr/mem 形式不受波及、`push fs`/`gs` 仍报 `undefined
 symbol` 以锁住已知缺口）；`check_insn_tables.py` 补一正一反样例
-（`FIXED.n64.06` 须写入 `.n64 = 1`，`GPR.n64.…` 仍须按
-`unsupported encoding spec` 拒绝）；`bits 16` 字节零变化，
-`nasm_diff_8086` 299 例零变化（矩阵全部是 `bits 16`）。
+（`FIXED.n64.06` 须写入 `.n64 = 1`，`GPR.n64.…` 仍须按 `unsupported encoding spec` 拒绝）；`bits 16` 字节零变化，`nasm_diff_8086` 299 例零变化（矩阵全部是 `bits 16`）。
 
 ### 2026-11-18：G6 前置 `0F` 门控与长条件分支展开（TC-010 / ADR-0012 D2/D3）
 
-**目标**：`cpu 8086` 下不再产出 8086 上不存在的字节，同时保住「跨过
-127 字节的条件分支」；`bits 64` 与 `bits 16` 默认 cpu 的字节零变化。
+**目标**：`cpu 8086` 下不再产出 8086 上不存在的字节，同时保住「跨过 127 字节的条件分支」；`bits 64` 与 `bits 16` 默认 cpu 的字节零变化。
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1680,29 +889,15 @@ symbol` 以锁住已知缺口）；`check_insn_tables.py` 补一正一反样例
 | `BranchRec.expand`（仅 `f->br == 2` 且 16 位） | 同上 | 展开只对条件分支有意义：`jmp` 的 rel16 是 8086 原生 `E9`。第一版漏了这个限定，`jmp target` 被按 `opc2 ^ 1` 编成 `EA …`（`jmp far`），是「同一条数组被两类分支共用」踩出来的 |
 | 42 条 `0F` 数据行的 feature 标注 | `tools/insns.dat` | `FIXED` 形式（`cpuid`/`rdtsc`/`ud2`/`clts`…）的编码串里没有 `map` 字段，映射级门控抓不到，**只能**靠 feature；其余行标注顺带让 `cpu 286`/`cpu 386` 目标更精确 |
 
-**分工结论（写进契约）**：**「整段空间不存在」用映射级规则，「某个形式
-要多少扩展」用行级 feature**。两者不重复：映射级保证 8086 侧不漏，
-行级保证 286/386/486 侧精确。8086 侧诊断因此统一为
-`requires 80286 or later (0F-prefixed opcodes do not exist on the 8086)`
-（映射级先触发、覆盖已记录的行级要求——对 8086 用户，「整个 0F 不存在」
-比「movzx 要 386」更根本），`FIXED` 行与 286+ 目标仍报具体能力位。
+**分工结论（写进契约）**：**「整段空间不存在」用映射级规则，「某个形式要多少扩展」用行级 feature**。两者不重复：映射级保证 8086 侧不漏，行级保证 286/386/486 侧精确。8086 侧诊断因此统一为 `requires 80286 or later (0F-prefixed opcodes do not exist on the 8086)`（映射级先触发、覆盖已记录的行级要求——对 8086 用户，「整个 0F 不存在」比「movzx 要 386」更根本），`FIXED` 行与 286+ 目标仍报具体能力位。
 
-**展开形态**：`je far_l` → `75 03 E9 <rel16>`，即**取反**条件的短跳
-（`74 ^ 1 = 75`）跳过紧随的 `jmp rel16`（3 字节）。`put8` 在这里只写
-3 字节操作码，位移字段由既有的 `insn_addr + b->len + rel` 公式自动算对
-（`b->len == 3`、`rel == 2`）。
+**展开形态**：`je far_l` → `75 03 E9 <rel16>`，即**取反**条件的短跳（`74 ^ 1 = 75`）跳过紧随的 `jmp rel16`（3 字节）。`put8` 在这里只写 3 字节操作码，位移字段由既有的 `insn_addr + b->len + rel` 公式自动算对（`b->len == 3`、`rel == 2`）。
 
-**验证**：`test_lang_asm` 7060 项全绿（本批 +64）；`nasm_diff_8086`
-299 例 `same` 249 → 275、`len` 26 → 0、`nasm_err` 2 → 0、`both_err`
-13 → 15、`mismatch 0`；`iced_check_8086` 补了「两条指令 = 取反短跳 +
-jmp」的判据后 276 例 0 mismatch（原来只认「一条指令」，展开形态会被
-误报）；Golden `lang_8086_branch`（220 字节，与 NASM 逐字节一致）。
+**验证**：`test_lang_asm` 7060 项全绿（本批 +64）；`nasm_diff_8086` 299 例 `same` 249 → 275、`len` 26 → 0、`nasm_err` 2 → 0、`both_err` 13 → 15、`mismatch 0`；`iced_check_8086` 补了「两条指令 = 取反短跳 + jmp」的判据后 276 例 0 mismatch（原来只认「一条指令」，展开形态会被误报）；Golden `lang_8086_branch`（220 字节，与 NASM 逐字节一致）。
 
 ### 2026-11-18：G3 8086 短编码形式与别名（TC-009 / ADR-0012）
 
-**目标**：`bits 16` 下补齐 8086 的原生短编码（moffs、`90+r`、`40+r`、
-累加器立即数）与 3 个别名（`retn`/`loopz`/`loopnz`），把 8KB BIOS 映像
-装进 8176 字节的代码区；`bits 64` 字节零变化。
+**目标**：`bits 16` 下补齐 8086 的原生短编码（moffs、`90+r`、`40+r`、累加器立即数）与 3 个别名（`retn`/`loopz`/`loopnz`），把 8KB BIOS 映像装进 8176 字节的代码区；`bits 64` 字节零变化。
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1713,41 +908,18 @@ jmp」的判据后 276 例 0 mismatch（原来只认「一条指令」，展开�
 | 30 条数据行 | `tools/insns.dat` | 短行必须**排在长行之前**（行序首匹配）：`moffs` 四行在 `mov gpr*,gprm*` 之前、两条 `xchg` 在 `xchg gprm*,gpr*` 之前、`$incdec gpr16` 在 `FF /N` 之前、`$arith al/ax,imm` 与 `test al/ax,imm` 在 `80`/`F6` 之前 |
 | 组宏替换支持串联运算（`{p*8+64}`） | `tools/gen_insn_tables.py` | `inc`/`dec` 的组值是 ModRM 组号 0/1，`40+r`/`48+r` 需要「组号 × 8 + 0x40」；单步算术表达不了。串联仍向左结合，既有 `{p//8}`/`{p:X}` 不受影响 |
 
-**行序细节（`$arith ax,imm` 的位置）**：`add ax, 0x12` 在 NASM 下是
-`83 C0 12`（符号扩展 imm8 形式），而 `05 12 00` 同长——两侧都不更短，
-NASM 选 `83`。故 `ax` 的累加器行必须排在 `83 /N + ibs` **之后**、
-`81 /N + iz` **之前**：放前会抢走 `83` 的用例、放后会永远轮不到
-（`81` 先命中，`05` 白登记）。`al` 相反——`04 ib`（2 字节）严格短于
-`80 /0 ib`（3 字节），排在最前。
+**行序细节（`$arith ax,imm` 的位置）**：`add ax, 0x12` 在 NASM 下是 `83 C0 12`（符号扩展 imm8 形式），而 `05 12 00` 同长——两侧都不更短，NASM 选 `83`。故 `ax` 的累加器行必须排在 `83 /N + ibs` **之后**、`81 /N + iz` **之前**：放前会抢走 `83` 的用例、放后会永远轮不到（`81` 先命中，`05` 白登记）。`al` 相反——`04 ib`（2 字节）严格短于 `80 /0 ib`（3 字节），排在最前。
 
-**对 NASM 的两处差异**（都在 TC-009 的「不改变」清单之外，属既有
-行为，不是本批引入）：
+**对 NASM 的两处差异**（都在 TC-009 的「不改变」清单之外，属既有行为，不是本批引入）：
 
-1. `xor ax, 0xFFFF` 这类「无符号写法但值为 -1」的立即数：
-   **已由 ADR-0025 D2 修掉**——`ibs` 的值域改为「imm8 符号扩展可还原」
-   之后，Tatum 与 NASM 一样选 `83 F0 FF`。以下是修前的记录：
-   NASM 按符号扩展理解，选 `83 F0 FF`；Tatum 的 `ibs` 值域只接受
-   `-128..127`，于是落到累加器形式 `35 FF FF`。两者同长（3 字节）、
-   语义不同？——语义相同（`xor ax, 0xFFFF` 就是 `xor ax, -1`），
-   只是 Tatum 的 `ibs` 判据更窄。
-2. 符号偏移的 `mov al, [msg]`：NASM 在 64 位/16 位都直接编 `A0`，
-   Tatum 回退 ModRM（`8A 06 …`），多 1 字节——16 位偏移的重定位未实现
-   （ADR-0012 D5）。
+1. `xor ax, 0xFFFF` 这类「无符号写法但值为 -1」的立即数：**已由 ADR-0025 D2 修掉**——`ibs` 的值域改为「imm8 符号扩展可还原」之后，Tatum 与 NASM 一样选 `83 F0 FF`。以下是修前的记录：NASM 按符号扩展理解，选 `83 F0 FF`；Tatum 的 `ibs` 值域只接受 `-128..127`，于是落到累加器形式 `35 FF FF`。两者同长（3 字节）、语义不同？——语义相同（`xor ax, 0xFFFF` 就是 `xor ax, -1`），只是 Tatum 的 `ibs` 判据更窄。
+2. 符号偏移的 `mov al, [msg]`：NASM 在 64 位/16 位都直接编 `A0`，Tatum 回退 ModRM（`8A 06 …`），多 1 字节——16 位偏移的重定位未实现（ADR-0012 D5）。
 
-**验证**：`test_lang_asm` 6970 项全绿（本批 +112）；`nasm_diff_8086`
-289 例 `same` 从 210 升到 240、`len` 从 53 降到 26（只剩长条件分支与
-`jmp short`，归 TC-010）；`iced_check_8086` 269 例无残留字节；
-Golden `lang_8086_short`（106 字节，bits 16 段与 NASM 逐字节一致、
-bits 64 段锁「不变」）通过；Debug/Release 各 231 项 ctest 全绿。
-落地效果：IBM 5150 BIOS（`temp/bios/`，3776 条语句）从 8364 字节降到
-**8123 字节**，8KB ROM 一次产出，复位向量与 ROM 日期字节
-（`EA 5B E0 00 F0` + `04/24/81`）与原始 ROM 完全一致。
+**验证**：`test_lang_asm` 6970 项全绿（本批 +112）；`nasm_diff_8086` 289 例 `same` 从 210 升到 240、`len` 从 53 降到 26（只剩长条件分支与 `jmp short`，归 TC-010）；`iced_check_8086` 269 例无残留字节；Golden `lang_8086_short`（106 字节，bits 16 段与 NASM 逐字节一致、bits 64 段锁「不变」）通过；Debug/Release 各 231 项 ctest 全绿。落地效果：IBM 5150 BIOS（`temp/bios/`，3776 条语句）从 8364 字节降到 **8123 字节**，8KB ROM 一次产出，复位向量与 ROM 日期字节（`EA 5B E0 00 F0` + `04/24/81`）与原始 ROM 完全一致。
 
 ### 2026-11-18：`bits 16` 下 `push`/`pop` 的裸内存（TC-007 / BUG-013）
 
-**目标**：让 `bits 16` 的 `push [bx]`、`pop [bx]`、`push [0x1234]` 可用
-（宽度由模式给、不发 `0x66`），同时保持 `bits 64` 字节零变化。纯数据，
-不动 C。
+**目标**：让 `bits 16` 的 `push [bx]`、`pop [bx]`、`push [0x1234]` 可用（宽度由模式给、不发 `0x66`），同时保持 `bits 64` 字节零变化。纯数据，不动 C。
 
 **改动**：`push` 与 `pop` 各 2 行，行序不变——
 
@@ -1758,27 +930,15 @@ bits 64 段锁「不变」）通过；Debug/Release 各 231 项 ctest 全绿。
 | `pop` | `m64 GPR.D64.NONE:8F/0` | `m64 GPR.D64.B64.NONE:8F/0` |
 | `pop` | `m16 GPR.NONE:8F/0` | `m16 GPR.D16.NONE:8F/0` |
 
-**为什么不是两行同类型词**：第一版方案想拆成「`m16` + `D16` + `B16`」
-与「`m16` + `B64`」两行各自服务一个模式域，被生成器直接拒绝——
-`form of 'push' with operand list 'm16' duplicates line 1761 (ambiguous:
+**为什么不是两行同类型词**：第一版方案想拆成「`m16` + `D16` + `B16`」与「`m16` + `B64`」两行各自服务一个模式域，被生成器直接拒绝——`form of 'push' with operand list 'm16' duplicates line 1761 (ambiguous:
 identical signature and immediate)`。**`gen_insn_tables.py` 的重复行检查
-只看「操作数签名 + 立即数码」，不看 `B16`/`B64`/`D16`/`D64`**，所以同一
-助记符不能有两条同类型词的行。正确解是让两个模式域共用 `m16` 行：
-`m64` 加 `B64`（64 位模式才有 r/m64 的 `push`），`m16` 加 `D16`
-（裸内存按 16 位补宽度）。bits 16 里 `m64` 被 `B64` 挡掉，`m16` 接手；
-bits 64 里裸内存仍由 `m64` 先接走，只有显式 `word` 才落到 `m16` 并发
-`0x66`。**行序不变**，靠模式门控而不是行序分工。
+只看「操作数签名 + 立即数码」，不看 `B16`/`B64`/`D16`/`D64`**，所以同一助记符不能有两条同类型词的行。正确解是让两个模式域共用 `m16` 行：`m64` 加 `B64`（64 位模式才有 r/m64 的 `push`），`m16` 加 `D16`（裸内存按 16 位补宽度）。bits 16 里 `m64` 被 `B64` 挡掉，`m16` 接手；bits 64 里裸内存仍由 `m64` 先接走，只有显式 `word` 才落到 `m16` 并发 `0x66`。**行序不变**，靠模式门控而不是行序分工。
 
-**验证**：`test_lang_asm` 6766 → **6822** 项；NASM 3.02 对拍 26/27 逐字节
-相同（唯一不同是 `push word 0x1234`——lang 前端不允许宽度前缀修饰立即数，
-属既有刻意规则，与 NASM 不同）；新 Golden `lang_push_pop_16`（30 字节，
-iced-x86 16 位反汇编核对无残留字节）；Debug/Release ctest 227/227。
+**验证**：`test_lang_asm` 6766 → **6822** 项；NASM 3.02 对拍 26/27 逐字节相同（唯一不同是 `push word 0x1234`——lang 前端不允许宽度前缀修饰立即数，属既有刻意规则，与 NASM 不同）；新 Golden `lang_push_pop_16`（30 字节，iced-x86 16 位反汇编核对无残留字节）；Debug/Release ctest 227/227。
 
 ### 2026-11-18：G2 收尾 16 位近间接 `jmp`/`call`（TC-006）
 
-**目标**：补 `FF /4`（`jmp r/m16`）与 `FF /2`（`call r/m16`），使得
-`bits 16` 下 `jmp ax`、`jmp [bx]`、`call [bx]` 可用；纯数据补行，
-不动 C。
+**目标**：补 `FF /4`（`jmp r/m16`）与 `FF /2`（`call r/m16`），使得 `bits 16` 下 `jmp ax`、`jmp [bx]`、`call [bx]` 可用；纯数据补行，不动 C。
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1787,29 +947,19 @@ iced-x86 16 位反汇编核对无残留字节）；Debug/Release ctest 227/227�
 
 **行序即语义（INV-04，本批的核心）**：`gpr16` → `mfar` → `m16` → `rm64`。
 
-1. `m16` 必须在 `rm64` **之前**：`rm64` 带 `D64`，对**未写宽度**的内存
-   操作数会先匹配成功，再在 `emit_gpr_form` 撞上 `a->bits == 16 &&
+1. `m16` 必须在 `rm64` **之前**：`rm64` 带 `D64`，对**未写宽度**的内存操作数会先匹配成功，再在 `emit_gpr_form` 撞上 `a->bits == 16 &&
    width == 8` 硬报错并终止整条语句（发射失败不回退到后续形式）。
    这就是 `jmp [bx]` 此前报 `64-bit operand is not available in 16-bit
    mode` 的根因。
-2. `m16` 必须在 `mfar` **之后**：匹配器只校验「要求 `far` 的形式必须写
-   了 `far`」，**不校验反向**。若 `m16` 在前，`jmp far word [bx]` 会被
-   它接走，`far` 静默丢失。根因已登记 `BUG-013` 的同类问题，见
-   `syntax-v0.1.md` §9.7。
+2. `m16` 必须在 `mfar` **之后**：匹配器只校验「要求 `far` 的形式必须写了 `far`」，**不校验反向**。若 `m16` 在前，`jmp far word [bx]` 会被它接走，`far` 静默丢失。根因已登记 `BUG-013` 的同类问题，见 `syntax-v0.1.md` §9.7。
 
-**验证**：`test_lang_asm` 6766 项全绿（本批 +54）；NASM 3.02 的 28 例
-逐字节对拍全同（含 `jmp [bp]`=FF 66 00、`jmp [bp+si]`=FF 22、
-`jmp [0x1234]`=FF 26 34 12、`jmp far word [bx]`=FF 2F、`les ax,
+**验证**：`test_lang_asm` 6766 项全绿（本批 +54）；NASM 3.02 的 28 例逐字节对拍全同（含 `jmp [bp]`=FF 66 00、`jmp [bp+si]`=FF 22、`jmp [0x1234]`=FF 26 34 12、`jmp far word [bx]`=FF 2F、`les ax,
 far word [bx]`=C4 07）；Golden `lang_indirect_near`（28 字节）通过；
-iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确区分
-（`jmp word ptr [bx]` vs `jmp far dword ptr [bx]`）。
+iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确区分（`jmp word ptr [bx]` vs `jmp far dword ptr [bx]`）。
 
 ### 2026-11-18：G2 段超越前缀与远指针（TC-002 / ADR-0009）
 
-**目标**：把 ADR-0009 的三类 8086 写法落成数据驱动的常规路径——段超越
-前缀（`es:[bx]`）、远指针立即跳转（`jmp 0x1234:0x5678`）、远间接与远
-指针装载（`jmp far [bx]`、`call far [bx]`、`les`/`lds`）。字节与
-NASM 3.02 逐字节一致。
+**目标**：把 ADR-0009 的三类 8086 写法落成数据驱动的常规路径——段超越前缀（`es:[bx]`）、远指针立即跳转（`jmp 0x1234:0x5678`）、远间接与远指针装载（`jmp far [bx]`、`call far [bx]`、`les`/`lds`）。字节与 NASM 3.02 逐字节一致。
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1821,38 +971,21 @@ NASM 3.02 逐字节一致。
 | `parse_operand` 三段式：前置修饰符循环 → 段超越 → 顶层 `:` 远指针 | `src/lang_asm.c` | `far`/宽度前缀/`strict` 可任意顺序，段超越与远指针各有独立分支，互不嵌套 |
 | `emit_far_form`、`emit_seg_prefix` | 同上 | 段前缀**不进** `MemEnc`：`mem_analyze` 的 mod/rm 计算一行不改，前缀只在发射层插入，16 位 8 种寻址形态与 `[bp]` 特例零风险 |
 
-**前缀顺序**：`rep`/`lock` → 段前缀 → `0x66`/REX。段前缀必须在 `66`
-之前（`eb 66 …` 非法），`emit_seg_prefix` 因此放在 `enc_insn_db` 里
-`emit_insn_form` 之前、`66` 由各形式自己发的位置。
+**前缀顺序**：`rep`/`lock` → 段前缀 → `0x66`/REX。段前缀必须在 `66` 之前（`eb 66 …` 非法），`emit_seg_prefix` 因此放在 `enc_insn_db` 里 `emit_insn_form` 之前、`66` 由各形式自己发的位置。
 
 **对 NASM 的三条刻意偏离**（详见 ADR-0009 §3）：
 
-1. 段超越必须写在方括号外（**默认方言**）：`es:[bx]` 合法，`[es:bx]` 报
-   `segment override must be written outside the brackets ('es:[...]')`。
-   `--syntax=nasm` 下按 ADR-0084 也接受方括号内写法（`[es:di]` 与
-   `es:[di]` 同字节），段寄存器须在首位、整条指令最多一个。
-2. 每条指令至多一个段超越（NASM 允许 `mov ax, es:[bx]` 与 `ds:[si]`
-   混写，后者被静默忽略）。
-3. 远间接必须写 `far`：`jmp far [bx]` 合法，`jmp [bx]` 必须被拒绝——
-   但它现在报的是 `64-bit operand is not available in 16-bit mode`
-   而不是新加的 `operand 1 of 'jmp' must be a '<segment>:<offset>' far
+1. 段超越必须写在方括号外（**默认方言**）：`es:[bx]` 合法，`[es:bx]` 报 `segment override must be written outside the brackets ('es:[...]')`。`--syntax=nasm` 下按 ADR-0084 也接受方括号内写法（`[es:di]` 与 `es:[di]` 同字节），段寄存器须在首位、整条指令最多一个。
+2. 每条指令至多一个段超越（NASM 允许 `mov ax, es:[bx]` 与 `ds:[si]` 混写，后者被静默忽略）。
+3. 远间接必须写 `far`：`jmp far [bx]` 合法，`jmp [bx]` 必须被拒绝——但它现在报的是 `64-bit operand is not available in 16-bit mode` 而不是新加的 `operand 1 of 'jmp' must be a '<segment>:<offset>' far
    pointer`。原因是命中排序：`jmp rm64`（`-` 无门控）给出
-   `MATCH_WIDTH`，排在 `mfar`（缺 `far`）的 `MATCH_KIND` 之前，被选成
-   「最佳失败候选」。`OPE_FARPTR` 当前不可达，要等 `FF /4` 近间接落地
-   后才有意义——届时排序问题会自然消失。
+   `MATCH_WIDTH`，排在 `mfar`（缺 `far`）的 `MATCH_KIND` 之前，被选成「最佳失败候选」。`OPE_FARPTR` 当前不可达，要等 `FF /4` 近间接落地后才有意义——届时排序问题会自然消失。
 
-**验证**：`test_lang_asm` 6712 项全绿（本批新增 29 条：19 正例 +
-10 反例）；Golden `lang_seg_override`（21 字节）与 `lang_far_ptr`
-（27 字节）通过，期望值由 NASM 3.02 生成，并用 iced-x86 1.22.0 以
-16 位模式反汇编交叉验证（`len == code length`，无残留字节，段前缀与
-`EA`/`9A` 的操作数顺序均被正确识别）；Debug/Release ctest 224/225
-（唯一失败是并行工作线新增 `docs/compatibility/` 文档缺 frontmatter）。
+**验证**：`test_lang_asm` 6712 项全绿（本批新增 29 条：19 正例 + 10 反例）；Golden `lang_seg_override`（21 字节）与 `lang_far_ptr`（27 字节）通过，期望值由 NASM 3.02 生成，并用 iced-x86 1.22.0 以 16 位模式反汇编交叉验证（`len == code length`，无残留字节，段前缀与 `EA`/`9A` 的操作数顺序均被正确识别）；Debug/Release ctest 224/225（唯一失败是并行工作线新增 `docs/compatibility/` 文档缺 frontmatter）。
 
 ### 2026-11-18：G5 补齐 8086 缺失助记符与别名（TC-005）
 
-**目标**：把 128 项 8086 清单里最后 5 类「可编但缺写法」的项补齐：
-`rcl`/`rcr`、`sal`、`xlatb`、`repz`/`repnz`。纯增量，既有助记符的语义
-与字节零变化。
+**目标**：把 128 项 8086 清单里最后 5 类「可编但缺写法」的项补齐：`rcl`/`rcr`、`sal`、`xlatb`、`repz`/`repnz`。纯增量，既有助记符的语义与字节零变化。
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1861,27 +994,15 @@ NASM 3.02 逐字节一致。
 | `xlatb` 一行（`FIXED.D7`） | `tools/insns.dat` | `xlat` 的别名，同编码 |
 | `prefix_kind` 增 `repz`/`repnz` | `src/lang_asm.c` | 复用既有前缀校验与发射路径，不新增代码路径；诊断仍用规范名 `repe`/`repne` |
 
-**`sal` 与 `shl` 的同步约定**：两者同编码（`/4`），数据行各自独立。
-给 `shl` 加形式（如 TC-004 的 `n1`）时**必须同步给 `sal` 加**，否则
-两者在 `cpu 8086` 下行为不一致（`shl ax, 1` 编 `D1 E0`、`sal ax, 1`
-落回 `C1 E0 01` 并被门控拒绝）。`C0`/`C1` 行同样须与 `shl` 一致地带
-`i80186`。
+**`sal` 与 `shl` 的同步约定**：两者同编码（`/4`），数据行各自独立。给 `shl` 加形式（如 TC-004 的 `n1`）时**必须同步给 `sal` 加**，否则两者在 `cpu 8086` 下行为不一致（`shl ax, 1` 编 `D1 E0`、`sal ax, 1` 落回 `C1 E0 01` 并被门控拒绝）。`C0`/`C1` 行同样须与 `shl` 一致地带 `i80186`。
 
-**验证**：红阶段 12 条断言失败（8 条正例 + 2 条前缀反例 × 两条断言，
-表现为 `unsupported instruction 'rcl'/'sal'/'xlatb'` 与前缀别名不识别）；
-实现后 `test_lang_asm` 全绿（6636 项）；Debug/Release ctest 222/223
-（唯一失败是并行工作线新增 `docs/compatibility/` 文档缺 frontmatter，
-与本批无关）；NASM 3.02 `[BITS 16]` 对拍 17 例字节全同。
+**验证**：红阶段 12 条断言失败（8 条正例 + 2 条前缀反例 × 两条断言，表现为 `unsupported instruction 'rcl'/'sal'/'xlatb'` 与前缀别名不识别）；实现后 `test_lang_asm` 全绿（6636 项）；Debug/Release ctest 222/223（唯一失败是并行工作线新增 `docs/compatibility/` 文档缺 frontmatter，与本批无关）；NASM 3.02 `[BITS 16]` 对拍 17 例字节全同。
 
 ### 2026-11-18：G5 `i80186` 能力档与 186 专有形式门控（TC-003）
 
-**目标**：让 `cpu 8086` 在**186 边界**上成为可信断言——186 专有形式
-报能力缺口，`cpu 80186`/`cpu 286` 正常编码，未设 `cpu` 的源码字节零
-变化。依据 ADR-0010 §2(1)(2)。
+**目标**：让 `cpu 8086` 在**186 边界**上成为可信断言——186 专有形式报能力缺口，`cpu 80186`/`cpu 286` 正常编码，未设 `cpu` 的源码字节零变化。依据 ADR-0010 §2(1)(2)。
 
-**分层结论**：门控**完全复用**既有逐形式路径（`enc_insn_db` 的
-`cpu_has(a, f->feat)` + `cpu_allows` 的诊断），`src/lang_asm.c` 一行
-未改；全部改动是两处数据文件 + 重新生成（INV-02/INV-03）。
+**分层结论**：门控**完全复用**既有逐形式路径（`enc_insn_db` 的 `cpu_has(a, f->feat)` + `cpu_allows` 的诊断），`src/lang_asm.c` 一行未改；全部改动是两处数据文件 + 重新生成（INV-02/INV-03）。
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1890,32 +1011,17 @@ NASM 3.02 逐字节一致。
 | `80186`/`80188` 型号行的 isa 叶子改 `i80186` | `tools/cpus.dat` | 型号闭包必须与真实能力一致；`8086`/`8088` 不动 |
 | 17 条数据行末列 `-` → `i80186` | `tools/insns.dat` | 组宏展开后覆盖 23 个形式 |
 
-**门控清单（17 行 / 23 形式）**：`pusha`/`popa`（`60`/`61`）、
-`insb`/`insw`/`outsb`/`outsw`（`6C`–`6F`）、`leave`（`C9`）、
-`push imm` 三行（`6A`、`B16 68`、`B64 68`）、`imul` 三行（`6B`/`69` 的
-三操作数与 `imul gprW,imm` 的 `69`）、`$shift4` 与 `$rot` 的 `C0`/`C1`
-立即数模板各两行（展开 6 + 4 = 10 形式）。
+**门控清单（17 行 / 23 形式）**：`pusha`/`popa`（`60`/`61`）、`insb`/`insw`/`outsb`/`outsw`（`6C`–`6F`）、`leave`（`C9`）、`push imm` 三行（`6A`、`B16 68`、`B64 68`）、`imul` 三行（`6B`/`69` 的三操作数与 `imul gprW,imm` 的 `69`）、`$shift4` 与 `$rot` 的 `C0`/`C1` 立即数模板各两行（展开 6 + 4 = 10 形式）。
 
-**明确不门控**：`imul gprm8/gprmW`（`F6 /5`、`F7 /5`）、
-`shl/shr/sar/rol/ror ...,cl`（`D2`/`D3`）、`D0`/`D1` 隐式 1 形式——
-都是 8086 指令。286/386/586 边界（`movzx`/`cmovcc`/`cpuid`）**不在
-本批**（ADR-0010 §2(5) Non-goals），单元测试用 `cpu 8086` 下
-`movzx ax, al` 仍可编来锁住「没有越权门控」。
+**明确不门控**：`imul gprm8/gprmW`（`F6 /5`、`F7 /5`）、`shl/shr/sar/rol/ror ...,cl`（`D2`/`D3`）、`D0`/`D1` 隐式 1 形式——都是 8086 指令。286/386/586 边界（`movzx`/`cmovcc`/`cpuid`）**不在本批**（ADR-0010 §2(5) Non-goals），单元测试用 `cpu 8086` 下 `movzx ax, al` 仍可编来锁住「没有越权门控」。
 
-**验证**：红阶段 8 条反例全部「源码被接受」（每组断言两条 → 16 条
-失败），数据改完后 `test_lang_asm` 全绿（6620 项）；Debug/Release
-ctest 223/223；NASM 3.02 `cpu 8086` / `cpu 186` 两列 12 例行为一致；
-`check_insn_tables.py` 增「拼错的扩展键被拒」负例。
+**验证**：红阶段 8 条反例全部「源码被接受」（每组断言两条 → 16 条失败），数据改完后 `test_lang_asm` 全绿（6620 项）；Debug/Release ctest 223/223；NASM 3.02 `cpu 8086` / `cpu 186` 两列 12 例行为一致；`check_insn_tables.py` 增「拼错的扩展键被拒」负例。
 
 ### 2026-11-18：G5 隐式 1 形式（`n1` 后缀 + `D0`/`D1`，TC-004）
 
-**目标**：`bits 16` 下 `shl/shr/sar/rol/ror ...,1` 改用 8086 唯一的合法
-编码 `D0`/`D1`（`C0`/`C1` 是 80186 新增，8086/8088 上属未定义编码），
-同批不改 `bits 64` 的任何字节。依据 ADR-0010 §2(3)。
+**目标**：`bits 16` 下 `shl/shr/sar/rol/ror ...,1` 改用 8086 唯一的合法编码 `D0`/`D1`（`C0`/`C1` 是 80186 新增，8086/8088 上属未定义编码），同批不改 `bits 64` 的任何字节。依据 ADR-0010 §2(3)。
 
-**分层结论**：`D0`/`D1` 的操作数个数是 1（没有立即数字节），而源码写
-`shl ax, 1` 是两个操作数——既有形式模型表达不了，因此新增第 9 个 GPR
-立即数后缀 `n1`（隐式 1）：
+**分层结论**：`D0`/`D1` 的操作数个数是 1（没有立即数字节），而源码写 `shl ax, 1` 是两个操作数——既有形式模型表达不了，因此新增第 9 个 GPR 立即数后缀 `n1`（隐式 1）：
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1924,25 +1030,17 @@ ctest 223/223；NASM 3.02 `cpu 8086` / `cpu 186` 两列 12 例行为一致；
 | 10 条 `n1` 数据行（`shift4`×6、`rot`×4） | `tools/insns.dat` | `B16` 限定在 16 位模式；行序在 `ibu` 行之前（首匹配） |
 | `imm_code_width(IMM_N1) == 0`、可选性判定、`emit_gpr_form` 跳过立即数字节 | `src/lang_asm.c` | 约 20 行；匹配与门控仍全由数据行驱动（INV-03） |
 
-**关键取舍**：`n1` 的匹配条件是「末尾操作数是可求值的常量 1」——符号
-引用与其他常量一律跳过、落回 `C1`（两趟长度稳定，同 `ibs` 的既有
-处理）；`strict` 出现在计数上时同样跳过（`n1` 无宽度可言）。
+**关键取舍**：`n1` 的匹配条件是「末尾操作数是可求值的常量 1」——符号引用与其他常量一律跳过、落回 `C1`（两趟长度稳定，同 `ibs` 的既有处理）；`strict` 出现在计数上时同样跳过（`n1` 无宽度可言）。
 
-**验证**：红阶段先加断言，`test_lang_asm` 8 条正例逐条失败（实际
-`C1 E0 01`、期望 `D1 E0`），实现后全绿（6592 项）；Debug/Release
-ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
-`sar`/`ror` 的 8/16 位与 `[bx]` 内存形式）；`insn_tables_gen` 新增
-「`n1` 行排在 `ibu` 行之后被拒绝」负例与「`n1` 在前被接受」正例。
+**验证**：红阶段先加断言，`test_lang_asm` 8 条正例逐条失败（实际 `C1 E0 01`、期望 `D1 E0`），实现后全绿（6592 项）；Debug/Release ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/ `sar`/`ror` 的 8/16 位与 `[bx]` 内存形式）；`insn_tables_gen` 新增「`n1` 行排在 `ibu` 行之后被拒绝」负例与「`n1` 在前被接受」正例。
 
-**未做**：`bits 32`（G4）落地时才放宽 `B16`；`imul bx, 3` 仍编 `69`
-而非 NASM 的 `6B`（同为 186 编码，不影响 8086 判定）。
+**未做**：`bits 32`（G4）落地时才放宽 `B16`；`imul bx, 3` 仍编 `69` 而非 NASM 的 `6B`（同为 186 编码，不影响 8086 判定）。
 
 ### 2026-11-18：G1 16 位模式（`bits 16`）与 8086 基础指令
 
 **目标**：支持 16 位编程（8086 系），同时不改变 64 位模式的任何字节。
 
-**分层结论**：位宽是**编码期状态**，不是数据行属性，因此主体改动落在
-`lang_asm.c` 的模式引擎，数据层只需补三类表达力：
+**分层结论**：位宽是**编码期状态**，不是数据行属性，因此主体改动落在 `lang_asm.c` 的模式引擎，数据层只需补三类表达力：
 
 | 改动 | 位置 | 理由 |
 | --- | --- | --- |
@@ -1955,34 +1053,17 @@ ctest 223/223；NASM 3.02 `[BITS 16]` 对拍 14 例字节全同（含 `shr`/
 | `sreg`/`es`/`cs`/`ss`/`ds` 类型词 | 生成器 + `regs.dat` | 段寄存器宽度同为 2 但编码域独立，且要能写 `push es` |
 | `BR.sjmp` | 生成器 + `emit_branch_form` | `loop`/`jcxz` 只有 rel8，不能进入近分支松弛 |
 
-**16 位寻址的结构事实**（SDM 表 2-2）：rm 只有 8 种组合
-（`bx+si`/`bx+di`/`bp+si`/`bp+di`/`si`/`di`/`bp`/`bx`），
-`mod=00,rm=110` 不是 `[bp]` 而是 disp16 绝对地址——因此 `[bp]` 必须编成
-`mod=01` + `disp8=0`。实现中先按此写错成「bp 参与的组合一律要位移」，
-被 NASM 对拍发现（`[bp+si]` 是 `8B 02` 而非 `8B 42 00`），说明这类
-特例必须对着表逐条验，不能凭「bp 有例外」的模糊记忆。
+**16 位寻址的结构事实**（SDM 表 2-2）：rm 只有 8 种组合（`bx+si`/`bx+di`/`bp+si`/`bp+di`/`si`/`di`/`bp`/`bx`），`mod=00,rm=110` 不是 `[bp]` 而是 disp16 绝对地址——因此 `[bp]` 必须编成 `mod=01` + `disp8=0`。实现中先按此写错成「bp 参与的组合一律要位移」，被 NASM 对拍发现（`[bp+si]` 是 `8B 02` 而非 `8B 42 00`），说明这类特例必须对着表逐条验，不能凭「bp 有例外」的模糊记忆。
 
-**段寄存器与共享宽度**：`sreg` 类型词匹配时把 `*gw` 置为 2。否则
-`mov ax, es` 这种「两个操作数都不提供共享宽度」的形式会落到
-`operand size required`——段寄存器固有 16 位，是天然的宽度来源。
+**段寄存器与共享宽度**：`sreg` 类型词匹配时把 `*gw` 置为 2。否则 `mov ax, es` 这种「两个操作数都不提供共享宽度」的形式会落到 `operand size required`——段寄存器固有 16 位，是天然的宽度来源。
 
-**验证**：`test_lang_asm` 6504 项（新增 94 项）；Debug/Release ctest
-215/215；NASM 3.02 `[BITS 16]` 逐条对拍 122 例，其中 114 例字节完全
-相同，7 例是 Tatum 统一采用通用形式（`inc ax` 用 `FF C0`、`xchg ax, bx`
-用 `87 D8`、`shl ax, 1` 用 `C1 E0 01`、`mov al, [disp16]` 用 ModRM、
-`add ax, imm16` 用 `81 /0`），1 例是 Tatum 不支持 NASM 的 `short`
-关键字（Tatum 用自动松弛达到同样效果）。
+**验证**：`test_lang_asm` 6504 项（新增 94 项）；Debug/Release ctest 215/215；NASM 3.02 `[BITS 16]` 逐条对拍 122 例，其中 114 例字节完全相同，7 例是 Tatum 统一采用通用形式（`inc ax` 用 `FF C0`、`xchg ax, bx` 用 `87 D8`、`shl ax, 1` 用 `C1 E0 01`、`mov al, [disp16]` 用 ModRM、`add ax, imm16` 用 `81 /0`），1 例是 Tatum 不支持 NASM 的 `short` 关键字（Tatum 用自动松弛达到同样效果）。
 
-**未做**（已写入 `syntax-v0.1.md` §9.7）：段超越前缀、远指针
-（`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。
-（其中段超越/远指针由 TC-002 与 TC-006、短编码由 TC-009（本文 §5 上方的
-G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
+**未做**（已写入 `syntax-v0.1.md` §9.7）：段超越前缀、远指针（`jmp seg:off`/`les`/`lds`）、`enter`、8086 短编码形式。（其中段超越/远指针由 TC-002 与 TC-006、短编码由 TC-009（本文 §5 上方的 G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 
 ### 2026-11-18：E 手写编码器迁移评估（结论：三类都暂不迁移）
 
-评估前提取自 roadmap §7：**不得为迁移而迁移**，迁移必须保证**诊断消息
-与编码字节不变**。待评估的三类手写路径共约 200 行（含 `dispatch_insn`
-分支与 `rep` 校验复用的表）：
+评估前提取自 roadmap §7：**不得为迁移而迁移**，迁移必须保证**诊断消息与编码字节不变**。待评估的三类手写路径共约 200 行（含 `dispatch_insn` 分支与 `rep` 校验复用的表）：
 
 | 项 | 手写实现 | 规模 |
 |---|---|---|
@@ -2000,33 +1081,13 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 
 **三条实测证据**
 
-1. **生成器直接拒绝 E1 的候选行**。用 `temp/e/probe_e.py` 把 `G.DAT_PATH`
-   指向临时数据文件后调用生成器的 `parse()`：
-   `in al,imm8 GPR.NONE:E4/n+ib -` → `unknown operand type 'al'`；
-   把 `al` 换成 `imm8`（单操作数）→ `/n GPR forms accept no operands or
+1. **生成器直接拒绝 E1 的候选行**。用 `temp/e/probe_e.py` 把 `G.DAT_PATH` 指向临时数据文件后调用生成器的 `parse()`：`in al,imm8 GPR.NONE:E4/n+ib -` → `unknown operand type 'al'`；把 `al` 换成 `imm8`（单操作数）→ `/n GPR forms accept no operands or
    a single 'imm'`。两个错误分别落在类型词与形式形状两层，说明 E1 需要的
    不是「补几个词」而是给 `/n` 加隐式操作数语义。
-2. **E2 的候选行全部能解析，但宽度来源不对称**。
-   `sldt r16/m16 GPR.N66.0F:00/0 -`、`str r16/m16 GPR.N66.0F:00/1 -`、
-   `smsw gprW|m16 GPR.N66.0F:01/4 -`、`lmsw r16/m16 GPR.N66.0F:01/6 -`、
-   `sgdt m GPR.0F:01/0 -` 与 `movsw void FIXED.66A5 -` 均解析通过
-   （`no66=1`、`modrm=2`、`ext` 与组号一致）。但宽度来源在两条匹配分支里
-   不同：`r16/m16` 的**内存**分支把 `mem_w` 记入共享宽度 `gw`
-   （`match_vpath_desc` 末段），**寄存器**分支只比对 `reg_w`、不置 `gw`。
-   于是迁移后 `sldt ax` 仍是 `gw=0`（不发 `66`），而 `sldt word [rax]`
-   会变成 `gw=2`（发 `66`）——后者必须靠 `N66` 压掉才与今天一致。
-   这正是「寄存器/内存两条路给出不同宽度」的既有语义，迁移时最容易翻车。
-3. **E3 的数据布局决定诊断是否不变**。`enc_insn_db` 在无形式命中时用
-   **首形式**的 `nops` 走 `expect_nops` 报个数。空表行排在同名 SSE 形式
-   **之前**时，`movsd xmm0`（1 个操作数）会改报「expects 0 operands,
-   got 1」；排在**之后**则 `movsd`（0 操作数）仍按 `nops` 相等命中空表行
-   编出 `A5`，同时 `movsd xmm0` 的文案保持不变。故 E3 的可行性依赖
-   数据行位置，与陷阱 46（同助记符形式必须连续）叠加。
+2. **E2 的候选行全部能解析，但宽度来源不对称**。`sldt r16/m16 GPR.N66.0F:00/0 -`、`str r16/m16 GPR.N66.0F:00/1 -`、`smsw gprW|m16 GPR.N66.0F:01/4 -`、`lmsw r16/m16 GPR.N66.0F:01/6 -`、`sgdt m GPR.0F:01/0 -` 与 `movsw void FIXED.66A5 -` 均解析通过（`no66=1`、`modrm=2`、`ext` 与组号一致）。但宽度来源在两条匹配分支里不同：`r16/m16` 的**内存**分支把 `mem_w` 记入共享宽度 `gw`（`match_vpath_desc` 末段），**寄存器**分支只比对 `reg_w`、不置 `gw`。于是迁移后 `sldt ax` 仍是 `gw=0`（不发 `66`），而 `sldt word [rax]` 会变成 `gw=2`（发 `66`）——后者必须靠 `N66` 压掉才与今天一致。这正是「寄存器/内存两条路给出不同宽度」的既有语义，迁移时最容易翻车。
+3. **E3 的数据布局决定诊断是否不变**。`enc_insn_db` 在无形式命中时用**首形式**的 `nops` 走 `expect_nops` 报个数。空表行排在同名 SSE 形式**之前**时，`movsd xmm0`（1 个操作数）会改报「expects 0 operands, got 1」；排在**之后**则 `movsd`（0 操作数）仍按 `nops` 相等命中空表行编出 `A5`，同时 `movsd xmm0` 的文案保持不变。故 E3 的可行性依赖数据行位置，与陷阱 46（同助记符形式必须连续）叠加。
 
-**顺带发现的既有缺陷：SLDT/STR/SMSW 的 16 位形式缺 `66`（BUG-012）**。
-`enc_desc_rm` 只按 `w == 8` 发 REX.W，从不为 16 位操作数发 `0x66`；
-而 `sldt`/`str`/`smsw` 三个助记符都有 16/32/64 三种操作数大小
-（`allow_wide = true`），于是 16 位与 32 位写法编出**同一串字节**：
+**顺带发现的既有缺陷：SLDT/STR/SMSW 的 16 位形式缺 `66`（BUG-012）**。`enc_desc_rm` 只按 `w == 8` 发 REX.W，从不为 16 位操作数发 `0x66`；而 `sldt`/`str`/`smsw` 三个助记符都有 16/32/64 三种操作数大小（`allow_wide = true`），于是 16 位与 32 位写法编出**同一串字节**：
 
 | 源码 | Tatum | NASM 3.02 | iced-x86 1.22.0 解码 Tatum 字节 |
 |---|---|---|---|
@@ -2038,1341 +1099,491 @@ G3 条）在 2026-11-18 补齐，`enter` 仍未做。）
 | `smsw rax` | `48 0F 01 E0` | `0F 01 E0` | `smsw rax` ✓ |
 | `lmsw ax`/`lldt ax`/`ltr ax`/`verr ax`/`verw ax` | 无 `66` | 无 `66` | 与之一致 ✓ |
 
-即 `sldt ax` 写入的是 **EAX**，RAX 高 48 位被清零；NASM 与 iced 都按
-16 位形式（`66`）区分。`lmsw`/`lldt`/`ltr`/`verr`/`verw` 只有 16 位
-操作数形式，不需要 `66`，行为正确。
+即 `sldt ax` 写入的是 **EAX**，RAX 高 48 位被清零；NASM 与 iced 都按 16 位形式（`66`）区分。`lmsw`/`lldt`/`ltr`/`verr`/`verw` 只有 16 位操作数形式，不需要 `66`，行为正确。
 
-**已修（2026-11-18，TC-008 / ADR-0011）**：修复点确实只有
-`enc_desc_rm` 一处，但方向是两个而不止一个——`bits 16` 下 `sldt eax`
-一族原本**漏发** `66`（编成 `sldt ax`），`sldt rax` 一族原本**静默降级**
-成 16 位形式。落地的规则是「寄存器目的按『宽度 != 模式默认宽度』发
-`66`，内存形式一律不发」：
+**已修（2026-11-18，TC-008 / ADR-0011）**：修复点确实只有 `enc_desc_rm` 一处，但方向是两个而不止一个——`bits 16` 下 `sldt eax` 一族原本**漏发** `66`（编成 `sldt ax`），`sldt rax` 一族原本**静默降级**成 16 位形式。落地的规则是「寄存器目的按『宽度 != 模式默认宽度』发 `66`，内存形式一律不发」：
 
 | 位宽 | `sldt ax` | `sldt eax` | `sldt rax` | `sldt word [rax]` |
 |---|---|---|---|---|
 | `bits 16` | `0F 00 C0` | `66 0F 00 C0` | 报错 | `0F 00 07`（`[bx]`） |
 | `bits 64` | `66 0F 00 C0` | `0F 00 C0` | `48 0F 00 C0` | `0F 00 00` |
 
-`smsw ax` 在 `bits 64` 发 `66` 是**刻意偏离 NASM**（NASM 漏发，
-`0F 01 E0` 实际是 `smsw eax`），记在 `syntax-v0.1.md` §9.7 的偏离清单。
-「内存不发」的依据是操作码把访存宽度固定为 r/m16，`66` 只影响寄存器
-目的；ADD 这条规则时不能顺手扩到 `enc_desc_mem`（sgdt 族的内存宽度由
-显式前缀给，与本族无关）。
+`smsw ax` 在 `bits 64` 发 `66` 是**刻意偏离 NASM**（NASM 漏发，`0F 01 E0` 实际是 `smsw eax`），记在 `syntax-v0.1.md` §9.7 的偏离清单。「内存不发」的依据是操作码把访存宽度固定为 r/m16，`66` 只影响寄存器目的；ADD 这条规则时不能顺手扩到 `enc_desc_mem`（sgdt 族的内存宽度由显式前缀给，与本族无关）。
 
-**为什么三条都选「不迁移」**：三类手写路径的共同代价不在编码本身，而在
-**诊断质量**。手写文案（`'in' accumulator must be al, ax or eax`、
-`'in' port register must be dx`、`operand size mismatch in 'sgdt'`、
-`'smsw' requires a 16-bit register or memory operand`）比通用引擎的
-「operand N of 'x' must be …」更贴近用户写错的点；通用引擎诊断由类型词
-的 `E_*` 类别统一格式化（B5 的成果），要逐条对齐这几句就得给数据行加
-「自定义文案 id」——那是比迁移本身更大的改动。若将来重启迁移，前置条件
-是：允许诊断文案变更并同步 Golden，或先给通用引擎加数据驱动的文案钩子。
+**为什么三条都选「不迁移」**：三类手写路径的共同代价不在编码本身，而在**诊断质量**。手写文案（`'in' accumulator must be al, ax or eax`、`'in' port register must be dx`、`operand size mismatch in 'sgdt'`、`'smsw' requires a 16-bit register or memory operand`）比通用引擎的「operand N of 'x' must be …」更贴近用户写错的点；通用引擎诊断由类型词的 `E_*` 类别统一格式化（B5 的成果），要逐条对齐这几句就得给数据行加「自定义文案 id」——那是比迁移本身更大的改动。若将来重启迁移，前置条件是：允许诊断文案变更并同步 Golden，或先给通用引擎加数据驱动的文案钩子。
 
 ### 2026-11-17：D6 MMX（新寄存器类 `mm`，评估后实施）
 
-- **评估结论**：roadmap 把 D6 记为「评估 mm0–mm7 寄存器类与 0F 编码
-  成本」。实测后编码成本为零——`SSE.NP.0F:xx` 的 NP 前缀路径早已存在
-  （comiss/andps 一族在用），REX 由 `build_rex` 按基址正常发出，
-  `emms` 是可走 `FIXED.0F77` 的无操作数形式。真正的成本只有一处：
-  **寄存器类**。`mm0`–`mm7` 与掩码寄存器 `k0`–`k7` 同处「宽度 0 /
-  编码 0..7」的编码域，而原先「宽度 0」就是 k 的判据（三处 `width == 0`
-  检查）；不加区分会让 `kmovb k1, mm0` 静默编成 `kmovb k1, k0`。
-  故评估结论为「可低成本实施」，与 roadmap 的默认延后不同——本批按
-  「实施」推进，理由记录在此。
-- **改法（寄存器层）**：`RegDef` 新增 `mmx` 字段，`regs.dat` 新增
-  `m` 标志与 `mm0`–`mm7` 八行（宽度 0）；k 的三处判定补 `!mmx`。
-  `reg_is_gpr`（宽度 1..8）与 `is_vec_reg`（16/32）天然排除宽度 0，
-  无需改动。
-- **改法（类型词层）**：新增 `K_MMX` 与两个类型词——`mm`（仅寄存器）
-  与 `mm/m64`（mm 或 64 位内存，宽度前缀可省略）；`E_MMX` 追加在
-  `E_*` 末尾以保持 C 侧 `OPE_*` 数值一致；`REG_TYPES`/`MEM_TYPES`
-  各加一项。`emit_legacy_modrm` 增加 `mmx_rm` 分支（原先只有 vec 与
-  gpr 两条路，mm 会落进 gpr 分支报「需要通用寄存器」）。
-- **数据**：82 个形式 / 70 个助记符（形式 2022→2104、助记符 995→1010；
-  `insns.dat` 含注释 2327→2437 行）。MMX 原始集用 `mmx`，SSE 追加的
-  `psadbw`/`pshufw`/`pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`pextrw`/
-  `pinsrw`/`pmovmskb`/`cvtpi2ps`/`cvtps2pi`/`cvttps2pi` 用 `sse`，
-  `pmuludq`/`cvt*pd2pi`/`movq2dq`/`movdq2q` 用 `sse2`。
+- **评估结论**：roadmap 把 D6 记为「评估 mm0–mm7 寄存器类与 0F 编码成本」。实测后编码成本为零——`SSE.NP.0F:xx` 的 NP 前缀路径早已存在（comiss/andps 一族在用），REX 由 `build_rex` 按基址正常发出，`emms` 是可走 `FIXED.0F77` 的无操作数形式。真正的成本只有一处：**寄存器类**。`mm0`–`mm7` 与掩码寄存器 `k0`–`k7` 同处「宽度 0 / 编码 0..7」的编码域，而原先「宽度 0」就是 k 的判据（三处 `width == 0` 检查）；不加区分会让 `kmovb k1, mm0` 静默编成 `kmovb k1, k0`。故评估结论为「可低成本实施」，与 roadmap 的默认延后不同——本批按「实施」推进，理由记录在此。
+- **改法（寄存器层）**：`RegDef` 新增 `mmx` 字段，`regs.dat` 新增 `m` 标志与 `mm0`–`mm7` 八行（宽度 0）；k 的三处判定补 `!mmx`。`reg_is_gpr`（宽度 1..8）与 `is_vec_reg`（16/32）天然排除宽度 0，无需改动。
+- **改法（类型词层）**：新增 `K_MMX` 与两个类型词——`mm`（仅寄存器）与 `mm/m64`（mm 或 64 位内存，宽度前缀可省略）；`E_MMX` 追加在 `E_*` 末尾以保持 C 侧 `OPE_*` 数值一致；`REG_TYPES`/`MEM_TYPES` 各加一项。`emit_legacy_modrm` 增加 `mmx_rm` 分支（原先只有 vec 与 gpr 两条路，mm 会落进 gpr 分支报「需要通用寄存器」）。
+- **数据**：82 个形式 / 70 个助记符（形式 2022→2104、助记符 995→1010；`insns.dat` 含注释 2327→2437 行）。MMX 原始集用 `mmx`，SSE 追加的 `psadbw`/`pshufw`/`pavg*`/`pmin*`/`pmax*`/`pmulhuw`/`pextrw`/ `pinsrw`/`pmovmskb`/`cvtpi2ps`/`cvtps2pi`/`cvttps2pi` 用 `sse`，`pmuludq`/`cvt*pd2pi`/`movq2dq`/`movdq2q` 用 `sse2`。
 - **七条实测结论**（NASM 3.02）：
-  1. MMX 形式无强制前缀（`SSE.NP.0F:xx`）；mm 只有 3 位编码、无
-     REX.R/B 扩展，但**内存基址仍可用 r8–r15**（`paddb mm7, [r8]` →
-     `41 0F FC 38`）。
-  2. `movd`/`movq` 的 GPR 方向是 `/s` 存储形式：`movd eax, mm3` →
-     `0F 7E D8`（reg=mm3、rm=eax）；`movd mm3, eax` 才是 `/r`
-     （`0F 6E D8`）。64 位 GPR 一律写 `movq`（REX.W）。
-  3. NASM 把 `movd mm0, rax` 当 `movq` 收下（发 REX.W），但
-     `movd xmm0, rax` 它自己报错——Tatum 两个方向都按 SDM 拒绝。
-  4. `pextrw`/`pmovmskb` 把 GPR 放 ModRM.reg、mm 放 rm
-     （`pextrw eax, mm3, 3` → `0F C5 C3 03`）；`pinsrw` 相反
-     （`0F C4 D8 03`）。
-  5. 立即数移位的组号与 xmm 版一致：`psll*` `/6`、`psra*` `/4`、
-     `psrl*` `/2`（`psllw mm3, 3` → `0F 71 F3 03`）。
+  1. MMX 形式无强制前缀（`SSE.NP.0F:xx`）；mm 只有 3 位编码、无 REX.R/B 扩展，但**内存基址仍可用 r8–r15**（`paddb mm7, [r8]` → `41 0F FC 38`）。
+  2. `movd`/`movq` 的 GPR 方向是 `/s` 存储形式：`movd eax, mm3` → `0F 7E D8`（reg=mm3、rm=eax）；`movd mm3, eax` 才是 `/r`（`0F 6E D8`）。64 位 GPR 一律写 `movq`（REX.W）。
+  3. NASM 把 `movd mm0, rax` 当 `movq` 收下（发 REX.W），但 `movd xmm0, rax` 它自己报错——Tatum 两个方向都按 SDM 拒绝。
+  4. `pextrw`/`pmovmskb` 把 GPR 放 ModRM.reg、mm 放 rm（`pextrw eax, mm3, 3` → `0F C5 C3 03`）；`pinsrw` 相反（`0F C4 D8 03`）。
+  5. 立即数移位的组号与 xmm 版一致：`psll*` `/6`、`psra*` `/4`、`psrl*` `/2`（`psllw mm3, 3` → `0F 71 F3 03`）。
   6. `emms` 是固定字节 `0F 77`，无操作数。
-  7. `maskmovq` 的目的内存是隐式的 `[rdi]`（iced-x86 把它排在第 0 位
-     并计入 op_count，源码只写两个 mm）。
-- **一处数据布局约束**：生成器要求同一助记符的形式**连续**，所以与
-  xmm 重名的 55 个助记符（movd/movq/paddb/…）不能集中写成新小节，
-  必须插到各自 xmm 形式之后；只有 MMX 独有的 15 个助记符留在文件末尾
-  的 D6 段。已写进 guide 陷阱 46。
-- **门控数据未改**：`cpus.dat` 的 `mmx` 仍是独立键（父级 `-`，不在
-  sse 台阶上），因此 `cpu sse2` 单独编不出 `paddb mm0, mm1`，要用
-  `cpu mmx` 或含该位的型号。本批未改这条既有语义，只在 `syntax`
-  §9.7 写明。
-- **验证**：NASM 3.02 对拍 **188 例 0 差异**（含 3 条「Tatum 更严」
-  单侧断言与 16 条门控）；iced-x86 1.22.0 解码 25 例全一致；
-  13 个历史对拍套件共 1500 例全 0 差异（合计 1688 例）；
-  `test_lang_asm` 6292→**6410**；Debug/Release ctest 均 **215/215**、
-  零告警。
+  7. `maskmovq` 的目的内存是隐式的 `[rdi]`（iced-x86 把它排在第 0 位并计入 op_count，源码只写两个 mm）。
+- **一处数据布局约束**：生成器要求同一助记符的形式**连续**，所以与 xmm 重名的 55 个助记符（movd/movq/paddb/…）不能集中写成新小节，必须插到各自 xmm 形式之后；只有 MMX 独有的 15 个助记符留在文件末尾的 D6 段。已写进 guide 陷阱 46。
+- **门控数据未改**：`cpus.dat` 的 `mmx` 仍是独立键（父级 `-`，不在 sse 台阶上），因此 `cpu sse2` 单独编不出 `paddb mm0, mm1`，要用 `cpu mmx` 或含该位的型号。本批未改这条既有语义，只在 `syntax` §9.7 写明。
+- **验证**：NASM 3.02 对拍 **188 例 0 差异**（含 3 条「Tatum 更严」单侧断言与 16 条门控）；iced-x86 1.22.0 解码 25 例全一致；13 个历史对拍套件共 1500 例全 0 差异（合计 1688 例）；`test_lang_asm` 6292→**6410**；Debug/Release ctest 均 **215/215**、零告警。
 
 ### 2026-11-17：D5 SSE4a（新增 `+ib2` 双立即数）
 
-- **起点**：D 组第五片。交接标注的评估点成立——`extrq`/`insertq` 的双
-  立即数形式在 ModRM 之后连续两个 imm8，而 `InsnForm.ib` 此前是布尔
-  （只有"末尾追加一个 imm8"一档），表达不了。
-- **改法（表单层）**：`ib` 由布尔改为计数（0/1/2），后缀 `+ib`/`+ib2`；
-  生成器校验"末尾 `ib` 个操作数必须都是 `imm8`"，并把 `rm_idx`/`reg_idx`
-  的"最后一个非 imm8 操作数"改为 `nops-1-ib`；`lang_asm.c` 的发射改为
-  `emit_trailing_imm8` 循环（按操作数书写顺序逐字节发出），
-  `insn_imm_selectable` 逐个检查 `strict` 宽度。匹配逻辑零改动。
-- **一处生成器坑**：输出模板原先写作 `1 if f.ib else 0`，把计数压回
-  布尔——数据侧写 `+ib2` 后生成物仍是 `.ib = 1`，只发出第一个立即数，
-  表现为"这条指令汇编失败"（第二个 imm8 变成多余操作数）。改为直接
-  输出 `f.ib`。教训：**改字段语义时要连带检查输出模板**，否则生成物
-  与数据源看起来一致、检查脚本也过。
-- **数据**：6 个形式 / 4 个助记符（形式 2016→2022、助记符 991→995；
-  `insns.dat` 含注释 2294→2327 行）。
+- **起点**：D 组第五片。交接标注的评估点成立——`extrq`/`insertq` 的双立即数形式在 ModRM 之后连续两个 imm8，而 `InsnForm.ib` 此前是布尔（只有"末尾追加一个 imm8"一档），表达不了。
+- **改法（表单层）**：`ib` 由布尔改为计数（0/1/2），后缀 `+ib`/`+ib2`；生成器校验"末尾 `ib` 个操作数必须都是 `imm8`"，并把 `rm_idx`/`reg_idx` 的"最后一个非 imm8 操作数"改为 `nops-1-ib`；`lang_asm.c` 的发射改为 `emit_trailing_imm8` 循环（按操作数书写顺序逐字节发出），`insn_imm_selectable` 逐个检查 `strict` 宽度。匹配逻辑零改动。
+- **一处生成器坑**：输出模板原先写作 `1 if f.ib else 0`，把计数压回布尔——数据侧写 `+ib2` 后生成物仍是 `.ib = 1`，只发出第一个立即数，表现为"这条指令汇编失败"（第二个 imm8 变成多余操作数）。改为直接输出 `f.ib`。教训：**改字段语义时要连带检查输出模板**，否则生成物与数据源看起来一致、检查脚本也过。
+- **数据**：6 个形式 / 4 个助记符（形式 2016→2022、助记符 991→995；`insns.dat` 含注释 2294→2327 行）。
 - **七条实测结论**（NASM 3.02）：
-  1. `extrq xmm, imm8, imm8` 是 `66 0F 78 /0 ib ib`——ModRM.reg 是
-     **固定 /0**，唯一的 xmm 在 ModRM.rm；写成 `/r` 会编出
-     `66 0F 78 C9`（xmm1 同时进 reg 与 rm）这类错字节。
-  2. `insertq xmm, xmm, imm8, imm8` 是 `F2 0F 78 /r ib ib`——reg=目的、
-     rm=源，与它的寄存器形式同一套角色，两个助记符的唯一结构差异就在这里。
-  3. 寄存器形式另用 `0F 79`（`extrq` 配 66、`insertq` 配 F2）；不存在
-     "寄存器双源 + 两个立即数"的混合形态。
-  4. **没有内存源形式**：`extrq xmm1, [rax]`、`insertq xmm1, [rax], 3, 2`
-     都被 NASM 判非法（交接记录里"内存源 + 两个 imm8"的猜测被否定）。
-  5. `movntss`/`movntsd` 是 `F3`/`F2 0F 2B /s`：源 xmm 在 reg、目的内存
-     在 rm，各只有一种内存宽度（m32/m64），宽度写错报 `operand size
+  1. `extrq xmm, imm8, imm8` 是 `66 0F 78 /0 ib ib`——ModRM.reg 是**固定 /0**，唯一的 xmm 在 ModRM.rm；写成 `/r` 会编出 `66 0F 78 C9`（xmm1 同时进 reg 与 rm）这类错字节。
+  2. `insertq xmm, xmm, imm8, imm8` 是 `F2 0F 78 /r ib ib`——reg=目的、rm=源，与它的寄存器形式同一套角色，两个助记符的唯一结构差异就在这里。
+  3. 寄存器形式另用 `0F 79`（`extrq` 配 66、`insertq` 配 F2）；不存在 "寄存器双源 + 两个立即数"的混合形态。
+  4. **没有内存源形式**：`extrq xmm1, [rax]`、`insertq xmm1, [rax], 3, 2` 都被 NASM 判非法（交接记录里"内存源 + 两个 imm8"的猜测被否定）。
+  5. `movntss`/`movntsd` 是 `F3`/`F2 0F 2B /s`：源 xmm 在 reg、目的内存在 rm，各只有一种内存宽度（m32/m64），宽度写错报 `operand size
      mismatch`。
-  6. 高位寄存器只靠 REX 扩展：xmm8–15 合法（`66 41 0F 78 C1`），
-     xmm16 起被拒——没有 EVEX 回退。
-  7. 立即数值域的既有差异延续：NASM 把 `extrq xmm1, 256, 0` 静默截成
-     `0x00`，Tatum 报越界；长度语义（≤64）两侧都不校验。
-- **门控**：`sse4a` 与 `sse4.1`/`sse4.2` 同挂 `sse3`，三者是**兄弟而非
-  父子**——`cpu sse3`/`sse41`/`sse42` 一律编不出这四条，要 `cpu sse4a`
-  或含该键的 AMD 型号（`k10`、`zen4` 等）。
-- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控、3 条「Tatum 更严」
-  单侧断言）；iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用
-  `immediate8`/`immediate8_2nd` 核对）；12 个历史对拍套件（B4、B5 七片、
-  D1、D2、D3、D4，共 1426 例）全 0 差异；`test_lang_asm` 6204→6292；
-  Debug/Release 各 215/215、零告警。
+  6. 高位寄存器只靠 REX 扩展：xmm8–15 合法（`66 41 0F 78 C1`），xmm16 起被拒——没有 EVEX 回退。
+  7. 立即数值域的既有差异延续：NASM 把 `extrq xmm1, 256, 0` 静默截成 `0x00`，Tatum 报越界；长度语义（≤64）两侧都不校验。
+- **门控**：`sse4a` 与 `sse4.1`/`sse4.2` 同挂 `sse3`，三者是**兄弟而非父子**——`cpu sse3`/`sse41`/`sse42` 一律编不出这四条，要 `cpu sse4a` 或含该键的 AMD 型号（`k10`、`zen4` 等）。
+- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控、3 条「Tatum 更严」单侧断言）；iced-x86 1.22.0 解码 20 例全一致（两个 imm8 分别用 `immediate8`/`immediate8_2nd` 核对）；12 个历史对拍套件（B4、B5 七片、D1、D2、D3、D4，共 1426 例）全 0 差异；`test_lang_asm` 6204→6292；Debug/Release 各 215/215、零告警。
 
 ### 2026-11-17：D4 BMI2（新增 NDS3 角色）
 
-- **起点**：D 组第四片。交接标注的评估点成立——`bzhi`/`sarx`/`shlx`/
-  `shrx` 的操作数顺序是 `dest, rm源, vvvv源`，vvvv 取**第三**操作数，
-  既有 `NDS`（vvvv=op1）与 `NDD`（vvvv=op0）都表达不了。
-- **一个容易低估的连带改动**：把 vvvv 来源改成第三操作数还不够——
-  `emit_insn_form` 里 `ModRM.rm` 取的是「最后一个非立即数操作数」，
-  对 NDS3 形状必须前移到第二操作数。只改 vvvv 会编出
-  `bzhi eax, ebx, ecx` = `c4 e2 78 f5 c1`（vvvv 为保留值、rm=ecx）：
-  字节「看着像」，语义全错，且不报错。
-- **决策**：编码规格新增 `NDS3`（`role=3`），约束写成「恰三个操作数、
-  无 `/s` 与 `+ib`」，生成器同时校验 op1 可作 rm、op2 是寄存器类型。
-  匹配逻辑零改动——操作数类型表已经能表达两种顺序。
-- **数据**：16 行 / 8 个助记符（形式 2000→2016、助记符 983→991；
-  `insns.dat` 含注释 2258→2294 行）。每条两行（W0/W1），rm 一律写成
-  含内存的类型词（`r32,r32/m32,r32` 这类），没有为寄存器/内存各拆行。
+- **起点**：D 组第四片。交接标注的评估点成立——`bzhi`/`sarx`/`shlx`/ `shrx` 的操作数顺序是 `dest, rm源, vvvv源`，vvvv 取**第三**操作数，既有 `NDS`（vvvv=op1）与 `NDD`（vvvv=op0）都表达不了。
+- **一个容易低估的连带改动**：把 vvvv 来源改成第三操作数还不够——`emit_insn_form` 里 `ModRM.rm` 取的是「最后一个非立即数操作数」，对 NDS3 形状必须前移到第二操作数。只改 vvvv 会编出 `bzhi eax, ebx, ecx` = `c4 e2 78 f5 c1`（vvvv 为保留值、rm=ecx）：字节「看着像」，语义全错，且不报错。
+- **决策**：编码规格新增 `NDS3`（`role=3`），约束写成「恰三个操作数、无 `/s` 与 `+ib`」，生成器同时校验 op1 可作 rm、op2 是寄存器类型。匹配逻辑零改动——操作数类型表已经能表达两种顺序。
+- **数据**：16 行 / 8 个助记符（形式 2000→2016、助记符 983→991；`insns.dat` 含注释 2258→2294 行）。每条两行（W0/W1），rm 一律写成含内存的类型词（`r32,r32/m32,r32` 这类），没有为寄存器/内存各拆行。
 - **四条实测结论**（NASM 3.02）：
-  1. **两种顺序并存**：`pdep`/`pext`/`mulx` 是 `dest, vvvv源, rm源`
-     （NDS）；`bzhi`/`sarx`/`shlx`/`shrx` 是 `dest, rm源, vvvv源`
-     （NDS3）。判据看 NASM 数据里的 `*` 标在哪一位，不按助记符语义猜。
-  2. **MULX 在 NASM 数据里写作 `vex.ndd`**，但 `$dq MULX reg#,reg#*,rm#`
-     的 `*` 落在第二操作数——`*` 才是「进 vvvv」的标记，故 Tatum 侧
-     是 `NDS` 而不是 `NDD`（写 NDD 会把 dest1 塞进 vvvv）。
-  3. **RORX 没有 vvvv**（保留值 1111），且 imm8 是**真值**：`255` 照收、
-     `-1` 编成 0xFF、`256` 报错（NASM 把 256 截成 0 静默编出另一条）。
-  4. **四条 NDS3 的强制前缀各不相同**：`bzhi`=NP、`sarx`=F3、
-     `shlx`=66、`shrx`=F2；`pdep`/`mulx`=F2、`pext`=F3。同一族里
-     pp 全不相同，按「同族同前缀」推会大面积错码。
-- **一处生成器坑**：数据行的标志要过 `FLAGS` 白名单，新角色只改
-  `ROLE` 词典不够，生成器会直接 `unknown encoding flag 'NDS3'`。
-  首轮还漏了 `role` 赋值里的 `NDS3` 分支（`"NDS" in flags` 是精确
-  成员判断，`NDS3` 不命中），表现为整族按 role=0 编码。
-- **验证**：NASM 3.02 对拍 91 例 0 差异（含 5 条门控与 4 条「Tatum
-  更严」单侧断言：imm8 越界不截断、NDS 两操作数简写不收）；iced-x86
-  1.22.0 解码 24 例，助记符/操作数编号/内存元素宽度全一致；10 个历史
-  对拍套件（B5 七片、D1 FMA、D2 F16C、D3 AES/VAES，共 1230 例）全
-  0 差异；`test_lang_asm` 6042→6204；Debug/Release 各 215/215、零告警。
+  1. **两种顺序并存**：`pdep`/`pext`/`mulx` 是 `dest, vvvv源, rm源`（NDS）；`bzhi`/`sarx`/`shlx`/`shrx` 是 `dest, rm源, vvvv源`（NDS3）。判据看 NASM 数据里的 `*` 标在哪一位，不按助记符语义猜。
+  2. **MULX 在 NASM 数据里写作 `vex.ndd`**，但 `$dq MULX reg#,reg#*,rm#` 的 `*` 落在第二操作数——`*` 才是「进 vvvv」的标记，故 Tatum 侧是 `NDS` 而不是 `NDD`（写 NDD 会把 dest1 塞进 vvvv）。
+  3. **RORX 没有 vvvv**（保留值 1111），且 imm8 是**真值**：`255` 照收、`-1` 编成 0xFF、`256` 报错（NASM 把 256 截成 0 静默编出另一条）。
+  4. **四条 NDS3 的强制前缀各不相同**：`bzhi`=NP、`sarx`=F3、`shlx`=66、`shrx`=F2；`pdep`/`mulx`=F2、`pext`=F3。同一族里 pp 全不相同，按「同族同前缀」推会大面积错码。
+- **一处生成器坑**：数据行的标志要过 `FLAGS` 白名单，新角色只改 `ROLE` 词典不够，生成器会直接 `unknown encoding flag 'NDS3'`。首轮还漏了 `role` 赋值里的 `NDS3` 分支（`"NDS" in flags` 是精确成员判断，`NDS3` 不命中），表现为整族按 role=0 编码。
+- **验证**：NASM 3.02 对拍 91 例 0 差异（含 5 条门控与 4 条「Tatum 更严」单侧断言：imm8 越界不截断、NDS 两操作数简写不收）；iced-x86 1.22.0 解码 24 例，助记符/操作数编号/内存元素宽度全一致；10 个历史对拍套件（B5 七片、D1 FMA、D2 F16C、D3 AES/VAES，共 1230 例）全 0 差异；`test_lang_asm` 6042→6204；Debug/Release 各 215/215、零告警。
 
 ### 2026-11-17：D3 AES-NI 与 VAES（组合能力键、DAG 闭包）
 
-- **起点**：D 组第三片。交接标注的评估点成立——VAES 要求「AVX ∧
-  AES」两把钥匙同时到位，而 `InsnDef.feat`/`InsnForm.feat` 是单键、
-  `cpu` 只收一个名字（RISK-03）。本批先定语义再动手。
-- **决策（用户确认）**：走**数据侧组合**。`cpus.dat` 的 `parent` 列
-  允许逗号（DAG 闭包），`insns.dat` 的 `feat` 列允许 `a+b`（位与）；
-  语言面只多一个 `[isa]` 键 `vaes`，`cpu` 指令语法不变。备选的两条
-  （单父 `vaes`、新增 `cpu a + b` 拼接语法）见交接记录。
-- **数据**：16 行 / 12 个助记符（形式 1984→2000、助记符 971→983；
-  `insns.dat` 含注释 2217→2258 行）。传统 AES-NI 六条是纯数据
-  （`SSE.66.0F38` 与 `SSE.66.0F3A`+imm8）；VAES 四条用**一行**
-  `vx,vx,vx/mvx` 覆盖 VEX 128/256、一行 `vzx,vzx,vzx/mvzx` 覆盖
-  EVEX 三宽度，`vaesimc`/`vaeskeygenassist` 各一行（只有 VEX.128）。
+- **起点**：D 组第三片。交接标注的评估点成立——VAES 要求「AVX ∧ AES」两把钥匙同时到位，而 `InsnDef.feat`/`InsnForm.feat` 是单键、`cpu` 只收一个名字（RISK-03）。本批先定语义再动手。
+- **决策（用户确认）**：走**数据侧组合**。`cpus.dat` 的 `parent` 列允许逗号（DAG 闭包），`insns.dat` 的 `feat` 列允许 `a+b`（位与）；语言面只多一个 `[isa]` 键 `vaes`，`cpu` 指令语法不变。备选的两条（单父 `vaes`、新增 `cpu a + b` 拼接语法）见交接记录。
+- **数据**：16 行 / 12 个助记符（形式 1984→2000、助记符 971→983；`insns.dat` 含注释 2217→2258 行）。传统 AES-NI 六条是纯数据（`SSE.66.0F38` 与 `SSE.66.0F3A`+imm8）；VAES 四条用**一行** `vx,vx,vx/mvx` 覆盖 VEX 128/256、一行 `vzx,vzx,vzx/mvzx` 覆盖 EVEX 三宽度，`vaesimc`/`vaeskeygenassist` 各一行（只有 VEX.128）。
 - **六条实测结论**：
-  1. **`VAESIMC`/`VAESKEYGENASSIST` 只有 VEX.128**：vvvv 为保留值
-     （两操作数），没有 256 位与 EVEX 形式——iced-x86 的 `Code` 表
-     同样只有 `VEX_VAESIMC_XMM_*` 与 `VEX_VAESKEYGENASSIST_XMM_*`。
-  2. **EVEX VAES 不接受任何装饰符**：SDM 操作数表没有 `{k1}{z}`，
-     NASM 3.02 报 `mask not permitted on this operand`、iced-x86 报
-     `instruction doesn't support opmask registers`。数据行标 `NM`。
-  3. **512 位内存源按 TFV 压缩 disp8**（64 字节刻度）：`[rax±64]`
-     编 `48 01`/`48 FF`，`±63`/`±65` 退 disp32。
-  4. **EVEX 128/256 只能由高编号寄存器触发**：`vaesenc xmm1,…` 先命中
-     VEX 行，只有 `xmm16`–`xmm31`/`ymm16`–`ymm31` 才走 EVEX（字节
-     `62 …`）；VL<512 时照常额外要求 `avx512vl`。
-  5. **NASM 的 VAES 门控不可信**：它的 `VEX.128` 行标
-     `AVX,SANDYBRIDGE`（等于说「有 AVX 就能编 VAES」），256 位与
-     EVEX 行才标 `VAES`。Tatum 一律要求 `vaes`——只对齐字节，不对齐
-     门控。
-  6. **传统 AES-NI 的 pp 恒为 66**（`66 0F 38 DC..DF`、`DB`、
-     `0F3A DF`），不是 F3/F2。
+  1. **`VAESIMC`/`VAESKEYGENASSIST` 只有 VEX.128**：vvvv 为保留值（两操作数），没有 256 位与 EVEX 形式——iced-x86 的 `Code` 表同样只有 `VEX_VAESIMC_XMM_*` 与 `VEX_VAESKEYGENASSIST_XMM_*`。
+  2. **EVEX VAES 不接受任何装饰符**：SDM 操作数表没有 `{k1}{z}`，NASM 3.02 报 `mask not permitted on this operand`、iced-x86 报 `instruction doesn't support opmask registers`。数据行标 `NM`。
+  3. **512 位内存源按 TFV 压缩 disp8**（64 字节刻度）：`[rax±64]` 编 `48 01`/`48 FF`，`±63`/`±65` 退 disp32。
+  4. **EVEX 128/256 只能由高编号寄存器触发**：`vaesenc xmm1,…` 先命中 VEX 行，只有 `xmm16`–`xmm31`/`ymm16`–`ymm31` 才走 EVEX（字节 `62 …`）；VL<512 时照常额外要求 `avx512vl`。
+  5. **NASM 的 VAES 门控不可信**：它的 `VEX.128` 行标 `AVX,SANDYBRIDGE`（等于说「有 AVX 就能编 VAES」），256 位与 EVEX 行才标 `VAES`。Tatum 一律要求 `vaes`——只对齐字节，不对齐门控。
+  6. **传统 AES-NI 的 pp 恒为 66**（`66 0F 38 DC..DF`、`DB`、`0F3A DF`），不是 F3/F2。
 - **两处实现改动**：
-  - `cpus.dat` `parent` 支持逗号 → 生成器把闭包改成 DAG 遍历（带环
-    检测），`vaes` 写 `avx,aes`：`cpu vaes` 同时点亮 VAES/AVX/AES，
-    既编得出 VAES 也编得出传统 AES-NI。`[isa]` 现 42 个键。
-  - `insns.dat` `feat` 支持 `a+b` → 生成器按位或输出
-    `CPU_FEAT_VAES | CPU_FEAT_AVX512F`；`cpu_has` 的
-    `(mask & feat) == feat` 天然给出位与语义，C 侧无需改动判定逻辑。
-    `cpu_feat_name` 改为按位拼名（`"AVX-512F and VAES"`）。
-- **顺带修一个诊断缺陷**：形状全中、只缺扩展时（如 `cpu avx512f` 下
-  写 `vaesenc zmm1, zmm2, zmm3`）原先报「operand 1 of 'vaesenc' must
-  be an xmm or ymm register」，与真实原因无关。现记 `feat_full`，
-  此类输入优先报能力缺口；影响面是整个编码器（`vaddps zmm…` 在
-  `cpu avx2` 下也从误导性形状错误变成 `requires AVX-512F`）。
-- **顺带补数据（BUG-011）**：Intel 型号行自 Westmere 起**全都没有
-  `aes`**，`cpu haswell` 连 `aesenc` 都编不出；VAES 型号也缺。已补
-  17 个 Intel 型号的 `aes` 与 7 个型号的 `vaes`（icelake、tigerlake、
-  alderlake、raptorlake、sapphirerapids、zen3、zen4）。Skylake-SP/
-  Cascade Lake 确实没有 VAES，不补。
-- **验证**：NASM 3.02 对拍 75 例 0 差异（47 正例、12 例双方都拒、
-  2 例「NASM 更宽」单侧断言、14 例 cpu 门控）；`test_lang_asm`
-  5888→6042（77 个新用例）；Debug/Release ctest 均 215/215。
+  - `cpus.dat` `parent` 支持逗号 → 生成器把闭包改成 DAG 遍历（带环检测），`vaes` 写 `avx,aes`：`cpu vaes` 同时点亮 VAES/AVX/AES，既编得出 VAES 也编得出传统 AES-NI。`[isa]` 现 42 个键。
+  - `insns.dat` `feat` 支持 `a+b` → 生成器按位或输出 `CPU_FEAT_VAES | CPU_FEAT_AVX512F`；`cpu_has` 的 `(mask & feat) == feat` 天然给出位与语义，C 侧无需改动判定逻辑。`cpu_feat_name` 改为按位拼名（`"AVX-512F and VAES"`）。
+- **顺带修一个诊断缺陷**：形状全中、只缺扩展时（如 `cpu avx512f` 下写 `vaesenc zmm1, zmm2, zmm3`）原先报「operand 1 of 'vaesenc' must be an xmm or ymm register」，与真实原因无关。现记 `feat_full`，此类输入优先报能力缺口；影响面是整个编码器（`vaddps zmm…` 在 `cpu avx2` 下也从误导性形状错误变成 `requires AVX-512F`）。
+- **顺带补数据（BUG-011）**：Intel 型号行自 Westmere 起**全都没有 `aes`**，`cpu haswell` 连 `aesenc` 都编不出；VAES 型号也缺。已补 17 个 Intel 型号的 `aes` 与 7 个型号的 `vaes`（icelake、tigerlake、alderlake、raptorlake、sapphirerapids、zen3、zen4）。Skylake-SP/ Cascade Lake 确实没有 VAES，不补。
+- **验证**：NASM 3.02 对拍 75 例 0 差异（47 正例、12 例双方都拒、2 例「NASM 更宽」单侧断言、14 例 cpu 门控）；`test_lang_asm` 5888→6042（77 个新用例）；Debug/Release ctest 均 215/215。
 
 ### 2026-11-17：D2 F16C 的半精度↔单精度转换（VEX + EVEX）
 
-- **起点**：D 系列第二片，交接判断是「纯数据片」。数据侧判断成立，
-  但**数据行之外必须动一处 C**：存储形式的尾随 `{sae}` 取不到（见下方的
-  潜伏缺陷）。
-- **本批补 10 行**（形式 1974→1984、助记符 969→971；`insns.dat` 含注释
-  2188→2217 行）：载入 5 行（VEX 128/256 + EVEX `L0`/`L1`/`L2`）、存储
-  5 行（`/s` + imm8 的 VEX 128/256 与 EVEX `L0`/`L1`/`L2`）。两个助记符
-  都是新登记——`cpus.dat` 的 `f16c` 键此前没有指令使用。
+- **起点**：D 系列第二片，交接判断是「纯数据片」。数据侧判断成立，但**数据行之外必须动一处 C**：存储形式的尾随 `{sae}` 取不到（见下方的潜伏缺陷）。
+- **本批补 10 行**（形式 1974→1984、助记符 969→971；`insns.dat` 含注释 2188→2217 行）：载入 5 行（VEX 128/256 + EVEX `L0`/`L1`/`L2`）、存储 5 行（`/s` + imm8 的 VEX 128/256 与 EVEX `L0`/`L1`/`L2`）。两个助记符都是新登记——`cpus.dat` 的 `f16c` 键此前没有指令使用。
 - **五条实测结论**：
-  1. **源/目的宽度恒差一档**：载入 `xmm←m64`、`ymm←m128`、`zmm←m256`，
-     存储反向。NASM 拒绝同宽写法（128 位目的配 m128 报
-     `invalid operand sizes`），Tatum 的模式表按字面宽度匹配，天然一致；
-     两侧都不存在「猜得出对面宽度」的余地。
-  2. **元组 `hvm` 按窄的一侧取**：载入看源宽、存储看目的宽，即
-     T8/T16/T32。同一个位移在不同宽度下落在不同 disp8 上
-     （`[rax+8]` 在 128 位载入下是 `01`，`[rax+16]` 在 256 位载入下也是
-     `01`），拿向量宽度算会整体偏档。
-  3. **pp 是 66，不是 F3**：NASM 源码表作 `vex.128.66.0f38.w0 13` 与
-     `vex.128.66.0f3a.w0 1d`。凭「浮点转换常用 F3」推会编出错前缀，
-     且错的是强制性前缀、字节整体偏移一位。
-  4. **载入侧没有广播**：NASM 对 `{1to32}` 报 `broadcast not permitted`，
-     SDM 的 EVEX 广播列也不含 m16bcst；带 b16 的是 `vcvtph2psx`
-     （AVX512-FP16，不在本批范围）。数据侧因此不登记 `m32bcst` 行。
-  5. **`{sae}` 的可用面与位置不对称**：载入只在 512 位成立且要求寄存器源；
-     存储的 512 位只在**寄存器目的**上成立（可与掩码并存，`62 f3 7d 19`），
-     128/256 位一律 `unsupported mode decorator`。内存目的配舍入是两侧
-     都没有可信字节的组合：NASM 接受，但它的 disp8 刻度取自
-     `include/disp8.h` 里标着「XXX: consider RC/SAE here?!」的未处理分支
-     （`ea_evex_flags` 清 RC 时把 LL 一并清成 0，`HVM` 的 N 从 32 掉到 8，
-     `[rax+32]` 编成 `48 04` 而非 `48 01`），iced-x86 直接判该编码为
-     `(bad)`。Tatum 因此**明确拒绝**（比 NASM 严格），见 FR-59。另外
-     `vcvtps2ph` 的舍入由 **imm8 低 2 位**承担（bit2 表示改用 MXCSR），
-     不是 `{rn-sae}` 装饰符；越界值（8、255）NASM 与 Tatum 都按 imm8
-     原样收，不做值域校验。
+  1. **源/目的宽度恒差一档**：载入 `xmm←m64`、`ymm←m128`、`zmm←m256`，存储反向。NASM 拒绝同宽写法（128 位目的配 m128 报 `invalid operand sizes`），Tatum 的模式表按字面宽度匹配，天然一致；两侧都不存在「猜得出对面宽度」的余地。
+  2. **元组 `hvm` 按窄的一侧取**：载入看源宽、存储看目的宽，即 T8/T16/T32。同一个位移在不同宽度下落在不同 disp8 上（`[rax+8]` 在 128 位载入下是 `01`，`[rax+16]` 在 256 位载入下也是 `01`），拿向量宽度算会整体偏档。
+  3. **pp 是 66，不是 F3**：NASM 源码表作 `vex.128.66.0f38.w0 13` 与 `vex.128.66.0f3a.w0 1d`。凭「浮点转换常用 F3」推会编出错前缀，且错的是强制性前缀、字节整体偏移一位。
+  4. **载入侧没有广播**：NASM 对 `{1to32}` 报 `broadcast not permitted`，SDM 的 EVEX 广播列也不含 m16bcst；带 b16 的是 `vcvtph2psx`（AVX512-FP16，不在本批范围）。数据侧因此不登记 `m32bcst` 行。
+  5. **`{sae}` 的可用面与位置不对称**：载入只在 512 位成立且要求寄存器源；存储的 512 位只在**寄存器目的**上成立（可与掩码并存，`62 f3 7d 19`），128/256 位一律 `unsupported mode decorator`。内存目的配舍入是两侧都没有可信字节的组合：NASM 接受，但它的 disp8 刻度取自 `include/disp8.h` 里标着「XXX: consider RC/SAE here?!」的未处理分支（`ea_evex_flags` 清 RC 时把 LL 一并清成 0，`HVM` 的 N 从 32 掉到 8，`[rax+32]` 编成 `48 04` 而非 `48 01`），iced-x86 直接判该编码为 `(bad)`。Tatum 因此**明确拒绝**（比 NASM 严格），见 FR-59。另外 `vcvtps2ph` 的舍入由 **imm8 低 2 位**承担（bit2 表示改用 MXCSR），不是 `{rn-sae}` 装饰符；越界值（8、255）NASM 与 Tatum 都按 imm8 原样收，不做值域校验。
 - **顺带修掉一个潜伏缺陷**（存储形式的舍入装饰符取不到，BUG-010）：
-  - 现象：`vcvtps2ph ymm1, zmm2, {sae}, 3` 编出 `62 f3 7d 48`（b 位丢失），
-    带掩码的 `62 f3 7d 49` 同样少 b。
-  - 根因：`/s` 形式的目的在 `ModRM.rm`、被转换的数据在 `ModRM.reg`；
-    `extract_tail_decorator` 把尾随 `{sae}` 统一挂到 ops[0]（目的），
-    而编码期取 rc 只看 `ops[reg_idx]`、位置校验却只认 `dest_idx`(=rm)。
-    两处口径不一致，于是任何「存储形式 + 舍入」都会静默丢 b——本批之前
-    没有这种形式，缺陷一直潜伏。
-  - 修法：`rnd_idx = ops[reg_idx].rc ? reg_idx : dest_idx`；位置校验两处
-    都收；取值一律按 `rnd_idx`；「舍入要求寄存器源」的判据改为按**真实
-    数据操作数**取（存储形式看 reg 侧，其余看 rm 侧）。既有形式
-    `reg_idx == dest_idx`，行为不变。
-- **验证**：`test_lang_asm` 5776→5888（新增 56 个用例 = 31 正例 + 25 反例，
-  检查项按用例计 2 项）；NASM 3.02 对拍 76 例 0 差异
-  （`temp/gs/cmp_d2.py`：53 正例逐字节 + 11 例双方都拒 + 9 例 cpu 门控
-  单侧断言 + 3 例「Tatum 比 NASM 严」单侧断言）；Debug/Release 各 215/215
-  零告警；10 个历史对拍套件
-  （C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）全 0 差异。
+  - 现象：`vcvtps2ph ymm1, zmm2, {sae}, 3` 编出 `62 f3 7d 48`（b 位丢失），带掩码的 `62 f3 7d 49` 同样少 b。
+  - 根因：`/s` 形式的目的在 `ModRM.rm`、被转换的数据在 `ModRM.reg`；`extract_tail_decorator` 把尾随 `{sae}` 统一挂到 ops[0]（目的），而编码期取 rc 只看 `ops[reg_idx]`、位置校验却只认 `dest_idx`(=rm)。两处口径不一致，于是任何「存储形式 + 舍入」都会静默丢 b——本批之前没有这种形式，缺陷一直潜伏。
+  - 修法：`rnd_idx = ops[reg_idx].rc ? reg_idx : dest_idx`；位置校验两处都收；取值一律按 `rnd_idx`；「舍入要求寄存器源」的判据改为按**真实数据操作数**取（存储形式看 reg 侧，其余看 rm 侧）。既有形式 `reg_idx == dest_idx`，行为不变。
+- **验证**：`test_lang_asm` 5776→5888（新增 56 个用例 = 31 正例 + 25 反例，检查项按用例计 2 项）；NASM 3.02 对拍 76 例 0 差异（`temp/gs/cmp_d2.py`：53 正例逐字节 + 11 例双方都拒 + 9 例 cpu 门控单侧断言 + 3 例「Tatum 比 NASM 严」单侧断言）；Debug/Release 各 215/215 零告警；10 个历史对拍套件（C8 73、B4 105、B5 七片 85/71/87/141/46/87/101、FMA 461）全 0 差异。
 
 ### 2026-11-16：D1 FMA3 的 VEX 与 EVEX 形式（P8 后续，D 系列首片）
 
-- **起点**：D 系列首片。`temp/gs/probe_fma.py` 对 60 个助记符问三件事：
-  操作码、VEX 与 EVEX 是否并存、舍入与广播权限（`temp/gs/probe_er.py`
-  的既有探针）。
-- **本批补 62 行**（形式 1818→1974、助记符 909→969）。12 个 `$group`
-  各带 2–3 行模板，展开为 **156 个形式**：打包 6 族 × 3 变体 × 2 元素
-  = 36 个助记符 × 3 形式（VEX / EVEX full / EVEX 广播）= 108，标量
-  4 族 × 3 变体 × 2 元素 = 24 个助记符 × 2 形式 = 48。`$group` 的
-  `{p}` 只做单步算术替换，压掉 156 行数据，是本表至今单批压缩率最高的
-  一处（156 形式 / 62 行）。
+- **起点**：D 系列首片。`temp/gs/probe_fma.py` 对 60 个助记符问三件事：操作码、VEX 与 EVEX 是否并存、舍入与广播权限（`temp/gs/probe_er.py` 的既有探针）。
+- **本批补 62 行**（形式 1818→1974、助记符 909→969）。12 个 `$group` 各带 2–3 行模板，展开为 **156 个形式**：打包 6 族 × 3 变体 × 2 元素 = 36 个助记符 × 3 形式（VEX / EVEX full / EVEX 广播）= 108，标量 4 族 × 3 变体 × 2 元素 = 24 个助记符 × 2 形式 = 48。`$group` 的 `{p}` 只做单步算术替换，压掉 156 行数据，是本表至今单批压缩率最高的一处（156 形式 / 62 行）。
 - **六条实测结论**：
-  1. **编码是三维坐标**：族（`fmadd`/`fmsub`/`fnmadd`/`fnmsub`/
-     `fmaddsub`/`fmsubadd`）× 变体（132→`9x`、213→`Ax`、231→`Bx`）×
-     元素。ps 与 pd 同操作码只差 `W` 位；**ss/sd 是 ps/pd 的操作码
-     +1**（`vfmadd132ps:98` 对 `vfmadd132ss:99`）。`addsub`/`subadd`
-     两族**没有标量**（4 个变体里只有 2 个）。生成脚本首轮给标量组沿用了
-     ps 的操作码，30 条对拍 DIFF 才发现——按「同形同码」推会错。
-  2. **FMA 属 ER 族，与 `vaddps` 权限完全同构**：`{rn-sae}` 一族只在
-     512 位打包形式与 `.LIG.` 标量上成立，且要求寄存器源（广播与舍入
-     抢 EVEX.b）；裸 `{sae}` 一律拒绝。既有规则直接覆盖，无新判据。
-  3. **打包有广播、标量没有**：ps→`m32bcst`（`T4`）、pd→`m64bcst`
-     （`T8`）；`vfmadd132ss xmm1, xmm2, dword [rax]{1to1}` 两侧都拒。
-  4. **VEX 与 EVEX 靠宽度与 `W`/`LIG` 区分，不需要 `BC<N>` 约束**：
-     VEX 行写在前面，低编号寄存器无装饰符时仍取 VEX 字节（`c4 e2 69
+  1. **编码是三维坐标**：族（`fmadd`/`fmsub`/`fnmadd`/`fnmsub`/ `fmaddsub`/`fmsubadd`）× 变体（132→`9x`、213→`Ax`、231→`Bx`）× 元素。ps 与 pd 同操作码只差 `W` 位；**ss/sd 是 ps/pd 的操作码 +1**（`vfmadd132ps:98` 对 `vfmadd132ss:99`）。`addsub`/`subadd` 两族**没有标量**（4 个变体里只有 2 个）。生成脚本首轮给标量组沿用了 ps 的操作码，30 条对拍 DIFF 才发现——按「同形同码」推会错。
+  2. **FMA 属 ER 族，与 `vaddps` 权限完全同构**：`{rn-sae}` 一族只在 512 位打包形式与 `.LIG.` 标量上成立，且要求寄存器源（广播与舍入抢 EVEX.b）；裸 `{sae}` 一律拒绝。既有规则直接覆盖，无新判据。
+  3. **打包有广播、标量没有**：ps→`m32bcst`（`T4`）、pd→`m64bcst`（`T8`）；`vfmadd132ss xmm1, xmm2, dword [rax]{1to1}` 两侧都拒。
+  4. **VEX 与 EVEX 靠宽度与 `W`/`LIG` 区分，不需要 `BC<N>` 约束**：VEX 行写在前面，低编号寄存器无装饰符时仍取 VEX 字节（`c4 e2 69
      98 cb`），高编号转 EVEX（`62 ..`）。
-  5. **CPU 门控是混合形式助记符的地雷**：FMA 的 VEX 行要 `fma`、
-     EVEX 行只要 `avx512f`，而 `avx512f` 的能力闭包父级是 `avx2`、
-     **不含 `fma`**。见下方缺陷修复。
-  6. **同一操作数上两个舍入装饰符**：NASM 静默接受并给出无意义字节
-     （`vfmadd132ps zmm1, zmm2, zmm3, {rn-sae}, {rd-sae}` 编出与单
-     装饰符相同的字节），Tatum 报 `duplicate rounding decorator`。
-     Tatum 更严，属正确行为，对拍脚本单列 STRICT 段。
-- **顺带修掉一个跨片门控缺陷**（影响所有混合 VEX/EVEX 助记符，不限
-  本片）：
-  - **现象**：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报
-    `requires FMA`，而 `cpu skylake-avx512` 正常。
-  - **根因有两层**。其一是 `dispatch_insn` 拿 `insn_db_lookup(mn)`
-    的首形式 `feat` 做助记符级前置拦截，把同助记符的其它形式一并封死。
-    其二是修掉前置拦截后仍然失败——`enc_insn_db` 的形式匹配循环里
-    `if (!cpu_has(...)) return false;` 立即返回，第一条 VEX 行（要
-    `fma`）就把整条匹配链断了，后面的 EVEX 行永远轮不到。
-  - **修法**：删掉 `dispatch_insn` 的前置拦截（只留 `idf` 存在性判断）；
-    `enc_insn_db` 改为记缺口继续试——`CpuFeat feat_blocked` 记录第一个
-    被缺的能力，全部形式试完后若仍无命中，再用它出诊断，插在
-    `imm_blocked` 之前。新增 `cpu_has()` 与 `cpu_allows()` 复用同一
-    判据（`feat == 0 || !cpu_restricted || (cpu_feat & feat) == feat`）。
-  - **副产物**：`cpu avx512f` 下标量 `vfmadd132ss` 现在正确选中 EVEX
-    形式（`62 f2 6d 08 99 cb`）而非 VEX——这正是「逐形式检查」应有的
-    行为，也因此单元测试里同一条汇编在 `cpu fma` 与 `cpu avx512f` 下
-    期望字节**不同**。
-- **验证**：NASM 3.02 对拍 461 例 0 差异（428 正例、22 例双方都拒、
-  7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例 Tatum 语法超集
-  单侧断言）；`test_lang_asm` 4858→5776。门控修复后 10 个历史对拍
-  套件（B4 105、C3 73、B5 六片 85/87/71/101/46/87/141、C8 73）全
-  0 差异，**没有**任何既有助记符的字节或接受集被改动。
-- **本片不动解析器**：`extract_tail_decorator` 的放宽是上一片（k 目的
-  比较）做的，FMA 只是第一个受益人——`{rn-sae}` 写在末尾的写法本来
-  就成立，写在目的上的写法属 Tatum 超集（NASM 拒）。
+  5. **CPU 门控是混合形式助记符的地雷**：FMA 的 VEX 行要 `fma`、EVEX 行只要 `avx512f`，而 `avx512f` 的能力闭包父级是 `avx2`、**不含 `fma`**。见下方缺陷修复。
+  6. **同一操作数上两个舍入装饰符**：NASM 静默接受并给出无意义字节（`vfmadd132ps zmm1, zmm2, zmm3, {rn-sae}, {rd-sae}` 编出与单装饰符相同的字节），Tatum 报 `duplicate rounding decorator`。Tatum 更严，属正确行为，对拍脚本单列 STRICT 段。
+- **顺带修掉一个跨片门控缺陷**（影响所有混合 VEX/EVEX 助记符，不限本片）：
+  - **现象**：`cpu avx512f` 下 `vfmadd132ps zmm1, zmm2, zmm3` 报 `requires FMA`，而 `cpu skylake-avx512` 正常。
+  - **根因有两层**。其一是 `dispatch_insn` 拿 `insn_db_lookup(mn)` 的首形式 `feat` 做助记符级前置拦截，把同助记符的其它形式一并封死。其二是修掉前置拦截后仍然失败——`enc_insn_db` 的形式匹配循环里 `if (!cpu_has(...)) return false;` 立即返回，第一条 VEX 行（要 `fma`）就把整条匹配链断了，后面的 EVEX 行永远轮不到。
+  - **修法**：删掉 `dispatch_insn` 的前置拦截（只留 `idf` 存在性判断）；`enc_insn_db` 改为记缺口继续试——`CpuFeat feat_blocked` 记录第一个被缺的能力，全部形式试完后若仍无命中，再用它出诊断，插在 `imm_blocked` 之前。新增 `cpu_has()` 与 `cpu_allows()` 复用同一判据（`feat == 0 || !cpu_restricted || (cpu_feat & feat) == feat`）。
+  - **副产物**：`cpu avx512f` 下标量 `vfmadd132ss` 现在正确选中 EVEX 形式（`62 f2 6d 08 99 cb`）而非 VEX——这正是「逐形式检查」应有的行为，也因此单元测试里同一条汇编在 `cpu fma` 与 `cpu avx512f` 下期望字节**不同**。
+- **验证**：NASM 3.02 对拍 461 例 0 差异（428 正例、22 例双方都拒、7 例 cpu 门控单侧断言、2 例 STRICT 单侧断言、2 例 Tatum 语法超集单侧断言）；`test_lang_asm` 4858→5776。门控修复后 10 个历史对拍套件（B4 105、C3 73、B5 六片 85/87/71/101/46/87/141、C8 73）全 0 差异，**没有**任何既有助记符的字节或接受集被改动。
+- **本片不动解析器**：`extract_tail_decorator` 的放宽是上一片（k 目的比较）做的，FMA 只是第一个受益人——`{rn-sae}` 写在末尾的写法本来就成立，写在目的上的写法属 Tatum 超集（NASM 拒）。
 
 ### 2026-11-16：B5 标量转换的 EVEX 形式（P8 后续，第六片）
 
-- **起点**：B5 第六片。`temp/gs/probe_b5cv.py` 对 8 个助记符问五件事：
-  宽度（LIG？）、掩码、舍入权限（ER 还是 SAE）、内存宽度、目的类型。
-- **本批补 18 行**（形式 1794→1812，助记符仍 909）：`vcvtss2sd`（1 行）、
-  `vcvtsd2ss`（1 行）、`vcvtss2si`/`vcvttss2si`/`vcvtsd2si`/`vcvttsd2si`
-  各 2 行（r32/r64，源写 `xmm/m32` 或 `xmm/m64`，源宽与 W 位无关）、
-  `vcvtsi2ss`/`vcvtsi2sd` 各 4 行（r32/r64/m32!/m64!）。
-  起因是 B5 剩余清单里的「标量转换」，本批顺手把同族的 `vcvtsi2ss`/
-  `vcvtsi2sd` 一并补齐，避免留下半个族。
+- **起点**：B5 第六片。`temp/gs/probe_b5cv.py` 对 8 个助记符问五件事：宽度（LIG？）、掩码、舍入权限（ER 还是 SAE）、内存宽度、目的类型。
+- **本批补 18 行**（形式 1794→1812，助记符仍 909）：`vcvtss2sd`（1 行）、`vcvtsd2ss`（1 行）、`vcvtss2si`/`vcvttss2si`/`vcvtsd2si`/`vcvttsd2si` 各 2 行（r32/r64，源写 `xmm/m32` 或 `xmm/m64`，源宽与 W 位无关）、`vcvtsi2ss`/`vcvtsi2sd` 各 4 行（r32/r64/m32!/m64!）。起因是 B5 剩余清单里的「标量转换」，本批顺手把同族的 `vcvtsi2ss`/ `vcvtsi2sd` 一并补齐，避免留下半个族。
 - **五条实测结论**：
-  1. **同一族的舍入权限不一致，只能逐条查 SDM**：`vcvtss2sd`（结果精度
-     不降）与截断版 `vcvttss2si`/`vcvttsd2si` 是 **SAE 族**（只收裸
-     `{sae}`）；`vcvtsd2ss`（精度下降）与不截断的 `vcvtss2si`/
-     `vcvtsd2si`、`vcvtsi2ss`/`vcvtsi2sd` 是 **ER 族**（只收
-     `{rn,rd,ru,rz}-sae`）。按「同族同权限」推会把 8 个助记符里的 4 个
-     写错，且错向是两个方向（该 SAE 的写成 ER、该 ER 的写成 SAE）。
-     判据是**这一步转换是否可能丢精度**：只做精度保持或纯截断的不需要
-     选择舍入模式。
-  2. **舍入/SAE 要求寄存器源**：内存源写 `{rn-sae}` 报
-     `embedded rounding ... only with a register source`，与 B4 一致。
-  3. **掩码只在 ss2sd/sd2ss 的目的上成立**。`*2si` 目的是 GPR（无掩码
-     语义），`vcvtsi2ss`/`vcvtsi2sd` 虽然目的是 xmm，但 SDM 的 EVEX 列
-     没有 `{k1}{z}`——两者都标 `NM`。这是 `NM` 收窄后第一次出现
-     「NM + ER 共存」的行，验证了收窄的正确性。
-  4. **标量 `.LIG.`**：P2 的 LL 恒 `00`，xmm 档次豁免 `avx512vl`，
-     `cpu avx512f` 下即可编。
+  1. **同一族的舍入权限不一致，只能逐条查 SDM**：`vcvtss2sd`（结果精度不降）与截断版 `vcvttss2si`/`vcvttsd2si` 是 **SAE 族**（只收裸 `{sae}`）；`vcvtsd2ss`（精度下降）与不截断的 `vcvtss2si`/ `vcvtsd2si`、`vcvtsi2ss`/`vcvtsi2sd` 是 **ER 族**（只收 `{rn,rd,ru,rz}-sae`）。按「同族同权限」推会把 8 个助记符里的 4 个写错，且错向是两个方向（该 SAE 的写成 ER、该 ER 的写成 SAE）。判据是**这一步转换是否可能丢精度**：只做精度保持或纯截断的不需要选择舍入模式。
+  2. **舍入/SAE 要求寄存器源**：内存源写 `{rn-sae}` 报 `embedded rounding ... only with a register source`，与 B4 一致。
+  3. **掩码只在 ss2sd/sd2ss 的目的上成立**。`*2si` 目的是 GPR（无掩码语义），`vcvtsi2ss`/`vcvtsi2sd` 虽然目的是 xmm，但 SDM 的 EVEX 列没有 `{k1}{z}`——两者都标 `NM`。这是 `NM` 收窄后第一次出现「NM + ER 共存」的行，验证了收窄的正确性。
+  4. **标量 `.LIG.`**：P2 的 LL 恒 `00`，xmm 档次豁免 `avx512vl`，`cpu avx512f` 下即可编。
   5. **内存宽度随助记符的源元素宽度，与 W 位无关**：`vcvtss2si r64,
      dword [rax]` 合法（源仍是 m32），`vcvtss2si eax, qword [rax]` 被拒。
      元组按源宽取 `T4`/`T8`。
-- **顺带修正**：`NM` 的拒收文案由 `does not accept decorators` 改为
-  `does not accept mask or broadcast decorators`——收窄后旧文案会误导
-  （`vcvtsi2ss xmm1, xmm2, eax, {rn-sae}` 明明收）。
-- **验证**：NASM 3.02 对拍 87 例 0 差异（62 正例、0 单侧、2 例语法超集
-  单侧断言、23 例双方都拒）；`test_lang_asm` 4500→4668。
-- **两处既有差异（非本片引入，不修）**：NASM 收 NDS 的两操作数简写
-  （`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），Tatum 要求写全三操作数；
-  `vcvtsi2ss xmm1, xmm2, [rax]` 不带尺寸时 NASM 默认 dword，Tatum 要求
-  显式 `dword`/`qword`（m32/m64 双形式歧义）。两者都是「明确优先于隐式」
-  的设计选择，但对拍脚本必须写全，否则会误报。
+- **顺带修正**：`NM` 的拒收文案由 `does not accept decorators` 改为 `does not accept mask or broadcast decorators`——收窄后旧文案会误导（`vcvtsi2ss xmm1, xmm2, eax, {rn-sae}` 明明收）。
+- **验证**：NASM 3.02 对拍 87 例 0 差异（62 正例、0 单侧、2 例语法超集单侧断言、23 例双方都拒）；`test_lang_asm` 4500→4668。
+- **两处既有差异（非本片引入，不修）**：NASM 收 NDS 的两操作数简写（`vcvtss2sd xmm1, xmm2`，目的兼作 vvvv 源），Tatum 要求写全三操作数；`vcvtsi2ss xmm1, xmm2, [rax]` 不带尺寸时 NASM 默认 dword，Tatum 要求显式 `dword`/`qword`（m32/m64 双形式歧义）。两者都是「明确优先于隐式」的设计选择，但对拍脚本必须写全，否则会误报。
 
 ### 2026-11-15：B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式（P8 后续）
 
-- **起点**：B5 第五片。`temp/gs/probe_b5c.py` 对 4 个助记符问五件事：
-  三宽度、装饰符能否挂、SAE 写在哪里、内存宽度、W 位。
-- **本批补 4 行**（形式 1790→1794，助记符仍 909）：`vcomiss`/`vucomiss`
-  （`EVEX.LIG.NM.SAE.NP.0F:2F`、`2E`，元组 `T4`）与 `vcomisd`/`vucomisd`
-  （`EVEX.W.LIG.NM.SAE.66.0F:2F`、`2E`，元组 `T8`）。
+- **起点**：B5 第五片。`temp/gs/probe_b5c.py` 对 4 个助记符问五件事：三宽度、装饰符能否挂、SAE 写在哪里、内存宽度、W 位。
+- **本批补 4 行**（形式 1790→1794，助记符仍 909）：`vcomiss`/`vucomiss`（`EVEX.LIG.NM.SAE.NP.0F:2F`、`2E`，元组 `T4`）与 `vcomisd`/`vucomisd`（`EVEX.W.LIG.NM.SAE.66.0F:2F`、`2E`，元组 `T8`）。
 - **四条实测结论**：
-  1. **结果写 EFLAGS，所以没有掩码**，但新增了 `{sae}`。注意权限种类是
-     **SAE 而不是 ER**：`{sae}` 收，`{rn-sae}`/`{rz-sae}` 一律拒绝。
-  2. **`{sae}` 要求寄存器源**：`vcomisd xmm16, [rax+8], {sae}` 被 NASM
-     拒绝。这与 B4 记录的「舍入/SAE 需寄存器源」一致，不是本族特例。
-  3. **标量 LIG**：P2 的 LL 恒 `00`，xmm 档次不受 AVX-512VL 门控——
-     `cpu avx512f` 下 `vcomiss xmm16, xmm2` 就能编。
-  4. 内存宽度必须与助记符的元素宽度一致（ss 只收 `dword`、sd 只收
-     `qword`），且没有广播；低编号寄存器无装饰符时仍走 VEX，字节不变。
-- **权限模型的一处收窄**：此前 `NM` 的语义是「不接受任何装饰符」，
-  把掩码与舍入合成一个开关；而 VCOMISS 恰好是「无掩码但可 `{sae}`」
-  的组合，两者不能合成。故把 `NM` 收窄为**只禁掩码与广播**，舍入/SAE
-  仍由 `ER`/`SAE` 单独声明（`lang_asm.c` 的 `f->nomask` 检查去掉
-  `rc` 一项）。现有 19 行 `NM` 数据均未标 `ER`/`SAE`，行为不变。
-  这是本片唯一的 C 侧改动：数据驱动的权限表在"两个开关被误当"的情况下
-  无处表达，只能拆开。
-- **测试**：新增 82 项检查（41 用例 = 26 正例 + 15 反例）。正例含 VEX
-  回退字节、高编号寄存器、T4/T8 的 disp8 压缩与 disp32 回退、尾部独立
-  `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、
-  ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500；
-  NASM 对拍 46 例 0 差异。
-- **仍未补**：无（B5 七片至此全部完成）。把谓词换成操作码扩展的是另
-  一族 `VPCMP*`（`0F3A` 的 `1F`/`3F`），不属 B5 清单。
+  1. **结果写 EFLAGS，所以没有掩码**，但新增了 `{sae}`。注意权限种类是 **SAE 而不是 ER**：`{sae}` 收，`{rn-sae}`/`{rz-sae}` 一律拒绝。
+  2. **`{sae}` 要求寄存器源**：`vcomisd xmm16, [rax+8], {sae}` 被 NASM 拒绝。这与 B4 记录的「舍入/SAE 需寄存器源」一致，不是本族特例。
+  3. **标量 LIG**：P2 的 LL 恒 `00`，xmm 档次不受 AVX-512VL 门控——`cpu avx512f` 下 `vcomiss xmm16, xmm2` 就能编。
+  4. 内存宽度必须与助记符的元素宽度一致（ss 只收 `dword`、sd 只收 `qword`），且没有广播；低编号寄存器无装饰符时仍走 VEX，字节不变。
+- **权限模型的一处收窄**：此前 `NM` 的语义是「不接受任何装饰符」，把掩码与舍入合成一个开关；而 VCOMISS 恰好是「无掩码但可 `{sae}`」的组合，两者不能合成。故把 `NM` 收窄为**只禁掩码与广播**，舍入/SAE 仍由 `ER`/`SAE` 单独声明（`lang_asm.c` 的 `f->nomask` 检查去掉 `rc` 一项）。现有 19 行 `NM` 数据均未标 `ER`/`SAE`，行为不变。这是本片唯一的 C 侧改动：数据驱动的权限表在"两个开关被误当"的情况下无处表达，只能拆开。
+- **测试**：新增 82 项检查（41 用例 = 26 正例 + 15 反例）。正例含 VEX 回退字节、高编号寄存器、T4/T8 的 disp8 压缩与 disp32 回退、尾部独立 `{sae}`、等价「挂目的」写法；反例含掩码两写法、广播、ER 族舍入、ymm/zmm、内存宽度、参数个数、cpu 门控。`test_lang_asm` 4418 → 4500；NASM 对拍 46 例 0 差异。
+- **仍未补**：无（B5 七片至此全部完成）。把谓词换成操作码扩展的是另一族 `VPCMP*`（`0F3A` 的 `1F`/`3F`），不属 B5 清单。
 
 ### 2026-11-16：B5 k 目的的比较形态（P8 后续，第七片）
 
-- **起点**：B5 第七片，也是最后一片。`temp/gs/probe_b5k.py` 对四个助记符
-  问五件事：目的寄存器类、写掩码与零化、`{sae}` 的宽度与位置、广播、
-  谓词值域。
-- **本批补 6 行**（形式 1812→1818，助记符仍 909）。4 个助记符各一或两行：
-  `vcmpps`（`k,vzx,vzx/mvzx,imm8` + `k,vzx,m32bcst,imm8`）、
-  `vcmppd`（同样两行，`W` + `m64bcst`）、`vcmpss`（`k,xmm,xmm/m32,imm8`，
-  `LIG`）、`vcmpsd`（`k,xmm,xmm/m64,imm8`，`W`+`LIG`）。
+- **起点**：B5 第七片，也是最后一片。`temp/gs/probe_b5k.py` 对四个助记符问五件事：目的寄存器类、写掩码与零化、`{sae}` 的宽度与位置、广播、谓词值域。
+- **本批补 6 行**（形式 1812→1818，助记符仍 909）。4 个助记符各一或两行：`vcmpps`（`k,vzx,vzx/mvzx,imm8` + `k,vzx,m32bcst,imm8`）、`vcmppd`（同样两行，`W` + `m64bcst`）、`vcmpss`（`k,xmm,xmm/m32,imm8`，`LIG`）、`vcmpsd`（`k,xmm,xmm/m64,imm8`，`W`+`LIG`）。
 - **六条实测结论**：
-  1. **与 VEX 形式的区分靠目的类型**：EVEX 目的必须是掩码寄存器，VEX
-     目的是 xmm/ymm，因此同一助记符的两种形式共存不产生歧义——不像
-     洗牌/广播片那样需要靠 LL 或操作数宽度区分。数据行顺序也不影响
-     匹配结果（VEX 行仍写在前面，与实际字节选择一致）。
+  1. **与 VEX 形式的区分靠目的类型**：EVEX 目的必须是掩码寄存器，VEX 目的是 xmm/ymm，因此同一助记符的两种形式共存不产生歧义——不像洗牌/广播片那样需要靠 LL 或操作数宽度区分。数据行顺序也不影响匹配结果（VEX 行仍写在前面，与实际字节选择一致）。
   2. **`{k2}` 是合并掩码，`{z}` 一律拒绝**：`vcmpps k1{k2}{z}, zmm2,
      zmm3, 0` 两侧都拒（NASM：`unsupported mode decorator`）。这与
-     「掩码目的不能零化」的既有判断一致，`lang_asm.c` 早有一处针对
-     `reg->width == 0` 的 `{z}` 检查，本片是第一次真正用到它。
-  3. **谓词仍是 `imm8`（低 5 位有效），不是操作码扩展**：`0F:C2` 不变，
-     位 5-7 保留但 NASM 与本实现都不校验（`vcmpps k1, zmm2, zmm3, 255`
-     照收）。上一批文档里「谓词换成操作码扩展」的说法是错的，已订正；
-     换成操作码扩展的是另一族 `VPCMP*`。
-  4. **打包有广播、标量没有**：ps→`m32bcst`（元组 `T4`，`[rax+64]{1to16}`
-     → `10`）、pd→`m64bcst`（`T8` → `08`）；`vcmpss`/`vcmpsd` 写
-     `{1to1}`/`{1to4}` 两侧都拒。full 向量按 64/32/16 取 `T*`，因此
-     `[rax+64]` 在三个宽度上**都**落在 disp8=1（不是同一个元组）。
-  5. **`{sae}` 只在 512 位打包形式与 `.LIG.` 标量上成立，且要求寄存器
-     源**：既有规则「`!lig && l != 2` 拒绝舍入」直接覆盖，无需新判据；
-     广播与 SAE 抢 EVEX.b，所以 `{sae}` 配广播/内存一律拒。
+     「掩码目的不能零化」的既有判断一致，`lang_asm.c` 早有一处针对 `reg->width == 0` 的 `{z}` 检查，本片是第一次真正用到它。
+  3. **谓词仍是 `imm8`（低 5 位有效），不是操作码扩展**：`0F:C2` 不变，位 5-7 保留但 NASM 与本实现都不校验（`vcmpps k1, zmm2, zmm3, 255` 照收）。上一批文档里「谓词换成操作码扩展」的说法是错的，已订正；换成操作码扩展的是另一族 `VPCMP*`。
+  4. **打包有广播、标量没有**：ps→`m32bcst`（元组 `T4`，`[rax+64]{1to16}` → `10`）、pd→`m64bcst`（`T8` → `08`）；`vcmpss`/`vcmpsd` 写 `{1to1}`/`{1to4}` 两侧都拒。full 向量按 64/32/16 取 `T*`，因此 `[rax+64]` 在三个宽度上**都**落在 disp8=1（不是同一个元组）。
+  5. **`{sae}` 只在 512 位打包形式与 `.LIG.` 标量上成立，且要求寄存器源**：既有规则「`!lig && l != 2` 拒绝舍入」直接覆盖，无需新判据；广播与 SAE 抢 EVEX.b，所以 `{sae}` 配广播/内存一律拒。
   6. **NASM 把 `{sae}` 写在 imm8 之前**（`vcmpps k1, zmm2, zmm3, {sae},
      0`）。这是本片唯一的 C 侧改动：`extract_tail_decorator` 原先只认
-     「最后一段」是独立装饰符组，遇到这种写法会把 `{sae}` 当第五个
-     操作数报 `too many operands`。改为按顺序找第一个以 `{` 开头的段、
-     摘下后前移其余操作数；同时补一条「出现第二个独立装饰符组报重复」
-     的检查。函数改名为注释里的「独立装饰符组」，参数类型由
-     `const Slice *` 改为 `Slice *`（需要就地前移）。
-- **验证**：NASM 3.02 对拍 101 例 0 差异（66 正例、25 例双方都拒绝、
-  7 例 cpu 门控单侧断言、3 例 Tatum 语法超集单侧断言）；`test_lang_asm`
-  4668→4858。B5 前六片与本片自身的回归、B4 105、C3 73、B2.5 76 全
-  0 差异——解析器放宽后**没有**任何既有用例改变字节。
+     「最后一段」是独立装饰符组，遇到这种写法会把 `{sae}` 当第五个操作数报 `too many operands`。改为按顺序找第一个以 `{` 开头的段、摘下后前移其余操作数；同时补一条「出现第二个独立装饰符组报重复」的检查。函数改名为注释里的「独立装饰符组」，参数类型由 `const Slice *` 改为 `Slice *`（需要就地前移）。
+- **验证**：NASM 3.02 对拍 101 例 0 差异（66 正例、25 例双方都拒绝、7 例 cpu 门控单侧断言、3 例 Tatum 语法超集单侧断言）；`test_lang_asm` 4668→4858。B5 前六片与本片自身的回归、B4 105、C3 73、B2.5 76 全 0 差异——解析器放宽后**没有**任何既有用例改变字节。
 
 ### 2026-11-15：B5 `vpmovsx/zx` 半宽源扩展传送（P8 后续）
 
-- **起点**：B5 第四片。`temp/gs/probe_b5x.py` 对 12 个助记符逐条问三件事：
-  三个宽度有没有 EVEX、掩码能否加在目的、源寄存器该多宽。
+- **起点**：B5 第四片。`temp/gs/probe_b5x.py` 对 12 个助记符逐条问三件事：三个宽度有没有 EVEX、掩码能否加在目的、源寄存器该多宽。
 - **本批补 36 行**（形式 1754→1790，助记符 906→909）：`vpmov{s,z}xbw/bd/bq/
   wd/wq/dq` 各 3 个宽度。形态整齐——**源是目的元素宽度的一半**，于是
-  128/256/512 三档的源寄存器依次是 `xmm/xmm/ymm`（bw、wd、dq 系）或
-  `xmm/xmm/xmm`（bd、bq、wq 系）。写成「全宽配全宽」一律拒绝
-  （`vpmovsxbw zmm1, zmm2` → NASM 报 `invalid combination of opcode and
+  128/256/512 三档的源寄存器依次是 `xmm/xmm/ymm`（bw、wd、dq 系）或 `xmm/xmm/xmm`（bd、bq、wq 系）。写成「全宽配全宽」一律拒绝（`vpmovsxbw zmm1, zmm2` → NASM 报 `invalid combination of opcode and
   operands`）。
 - **三条实测结论**：
-  1. **没有广播**。源元素宽度与目的不同，广播一份元素填不满目的，SDM
-     也未给 `m32bcst`/`m64bcst` 形式；`vpmovsxbw zmm1, qword [rax]{1to8}`
-     两侧一致拒绝。这与「凡有内存源的 EVEX 形式就该有广播」的直觉相反。
-  2. **元组按源元素宽度选，不是目的宽度**：bw/wd/dq 系 `T8/T16/T32`，
-     bd/wq 系 `T4/T8/T16`，bq 系 `T2/T4/T8`。同一个 `[rax+64]` 因此落在
-     不同 disp8 上（bw 系 `0x02`、bd 系 `0x04`、bq 系 `0x08`），拿目的
-     宽度去算会全错。
-  3. **ISA 归属不能按「同族同权限」推**。按 SDM 的 CPUID 列，只有
-     `VPMOVSXBW`/`VPMOVZXBW` 要 **AVX512BW**，其余十个（含看起来「更像
-     BW」的 `VPMOVSXWD`/`VPMOVZXWD`、`VPMOVSXDQ`）只要 **AVX512F**。
-     可用的解释是**目的元素粒度**而非源元素粒度：目的产生 word 才需要
-     BW 的字级元素支持，产生 dword/qword 的属 F 的基本粒度。
-- **门控断言的可写法**：`cpu` 指令走 `cpu_isa_lookup` 也认 feature 名，
-  且 `avx512bw` 的掩码是累进的（含 `avx512f`）。因此「有 F 无 BW」的
-  探针直接写 `cpu avx512f`：`vpmovsxbw` 应拒、`vpmovzxwd` 应过，正好把
-  第 3 条钉死；`cpu avx512bw` 下 `vpmovsxbd` 应过，验证累进关系。
-- **测试**：新增 132 项检查（66 个用例 = 54 正例 + 12 反例，含三宽度
-  寄存器源、掩码、六种元组刻度的 disp8、disp32 回退、高位寄存器、源宽度
-  错配、广播反例、内存宽度反例、cpu 门控）。`test_lang_asm` 4286 → 4418；
-  NASM 对拍 141 例全一致（洗牌/解包 87、打包整数 71、传送 85、B4 105、
-  C3 73、B2.5 76 回归也全绿）。
-- **仍未补**：比较类（`vcmpps/pd` 的 EVEX 是 k 目的新形态，不是本片这种
-  同构扩展）与标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）。清单见
-  roadmap B5。
+  1. **没有广播**。源元素宽度与目的不同，广播一份元素填不满目的，SDM 也未给 `m32bcst`/`m64bcst` 形式；`vpmovsxbw zmm1, qword [rax]{1to8}` 两侧一致拒绝。这与「凡有内存源的 EVEX 形式就该有广播」的直觉相反。
+  2. **元组按源元素宽度选，不是目的宽度**：bw/wd/dq 系 `T8/T16/T32`，bd/wq 系 `T4/T8/T16`，bq 系 `T2/T4/T8`。同一个 `[rax+64]` 因此落在不同 disp8 上（bw 系 `0x02`、bd 系 `0x04`、bq 系 `0x08`），拿目的宽度去算会全错。
+  3. **ISA 归属不能按「同族同权限」推**。按 SDM 的 CPUID 列，只有 `VPMOVSXBW`/`VPMOVZXBW` 要 **AVX512BW**，其余十个（含看起来「更像 BW」的 `VPMOVSXWD`/`VPMOVZXWD`、`VPMOVSXDQ`）只要 **AVX512F**。可用的解释是**目的元素粒度**而非源元素粒度：目的产生 word 才需要 BW 的字级元素支持，产生 dword/qword 的属 F 的基本粒度。
+- **门控断言的可写法**：`cpu` 指令走 `cpu_isa_lookup` 也认 feature 名，且 `avx512bw` 的掩码是累进的（含 `avx512f`）。因此「有 F 无 BW」的探针直接写 `cpu avx512f`：`vpmovsxbw` 应拒、`vpmovzxwd` 应过，正好把第 3 条钉死；`cpu avx512bw` 下 `vpmovsxbd` 应过，验证累进关系。
+- **测试**：新增 132 项检查（66 个用例 = 54 正例 + 12 反例，含三宽度寄存器源、掩码、六种元组刻度的 disp8、disp32 回退、高位寄存器、源宽度错配、广播反例、内存宽度反例、cpu 门控）。`test_lang_asm` 4286 → 4418；NASM 对拍 141 例全一致（洗牌/解包 87、打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归也全绿）。
+- **仍未补**：比较类（`vcmpps/pd` 的 EVEX 是 k 目的新形态，不是本片这种同构扩展）与标量转换（`vcvt*2si`、`vcvtss2sd`/`vcvtsd2ss`）。清单见 roadmap B5。
 
 ### 2026-11-15：B5 洗牌/解包片的 EVEX 形式与 dword 变量移位（P8 后续）
 
-- **起点**：B5 第三片。`temp/gs/probe_b5s.py` 先按「512 位 / 掩码 /
-  广播 / imm8 与寄存器控制两形态」四问逐条探测，`temp/gs/probe_b5v.py`
-  补 dword 变量移位三兄弟（`vpsllvd`/`vpsrlvd`/`vpsravd`）。
-- **本批补 46 行**（形式 1708→1754，助记符 906→909）：`vpshufd/hw/lw`、
-  `vpslldq/rldq`、`vpsrad`（imm8）、`vpermilps/pd`（imm8 与寄存器控制
-  两形态）、`vshufps/pd`、`vunpcklps/hps/lpd/hpd`，以及新登记的
-  `vpsllvd`/`vpsrlvd`/`vpsravd`（VEX 128/256 + EVEX + 广播）。
+- **起点**：B5 第三片。`temp/gs/probe_b5s.py` 先按「512 位 / 掩码 / 广播 / imm8 与寄存器控制两形态」四问逐条探测，`temp/gs/probe_b5v.py` 补 dword 变量移位三兄弟（`vpsllvd`/`vpsrlvd`/`vpsravd`）。
+- **本批补 46 行**（形式 1708→1754，助记符 906→909）：`vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`（imm8）、`vpermilps/pd`（imm8 与寄存器控制两形态）、`vshufps/pd`、`vunpcklps/hps/lpd/hpd`，以及新登记的 `vpsllvd`/`vpsrlvd`/`vpsravd`（VEX 128/256 + EVEX + 广播）。
 - **四条实测结论**：
-  1. `vpslldq`/`vpsrldq` 的 EVEX 形式**没有掩码**（整向量字节移位无法按
-     元素屏蔽），数据行必须 `NDD.NM`。漏写 `NDD` 会让目的寄存器落到
-     ModRM.reg 之外的语义、编出 `vvvv=0` 的字节（本轮实测出现
-     `62 f1 7d` vs NASM 的 `62 f1 75`）。
+  1. `vpslldq`/`vpsrldq` 的 EVEX 形式**没有掩码**（整向量字节移位无法按元素屏蔽），数据行必须 `NDD.NM`。漏写 `NDD` 会让目的寄存器落到 ModRM.reg 之外的语义、编出 `vvvv=0` 的字节（本轮实测出现 `62 f1 7d` vs NASM 的 `62 f1 75`）。
   2. **「broadcast not permitted」有时是假警报**：探测 `vshufps zmm1,
-     zmm2, dword [rax]{1to16}`（缺 imm8）与 `vpshufd zmm1, zmm2,
-     dword [rax]{1to16}` 都会被拒，但补上末位 imm8 后两者都合法。
-     广播探测必须按**真实参数个数**书写，否则会把「有广播」误判成
-     「无广播」。修正后的矩阵：`vpshufd` 有 `m32bcst`，
-     `vpshufhw/lw`（按字操作）**没有**广播，`vshufps/pd`、
-     `vpermilps/pd`、`vunpcklps/hps/lpd/hpd` 都有广播。
-  3. **立即数移位形式允许内存与广播**：SDM 写作
-     `EVEX.NDD.512.66.0F.W0 72 /4 ib VPSRAD zmm1{k1}{z},
+     zmm2, dword [rax]{1to16}`（缺 imm8）与 `vpshufd zmm1, zmm2, dword [rax]{1to16}` 都会被拒，但补上末位 imm8 后两者都合法。
+     广播探测必须按**真实参数个数**书写，否则会把「有广播」误判成「无广播」。修正后的矩阵：`vpshufd` 有 `m32bcst`，`vpshufhw/lw`（按字操作）**没有**广播，`vshufps/pd`、`vpermilps/pd`、`vunpcklps/hps/lpd/hpd` 都有广播。
+  3. **立即数移位形式允许内存与广播**：SDM 写作 `EVEX.NDD.512.66.0F.W0 72 /4 ib VPSRAD zmm1{k1}{z},
      zmm2/m512/m32bcst, imm8`（Op/En FVI）。此前 B1.2 只登记了寄存器
-     形式的 EVEX 行，`vpslld zmm, [mem], 4` 会被误拒。本批把
-     `vpsll/rl/ra` 与 `vprol/r` 的 13 组立即数形式补齐内存 + 广播
-     （word 形式无广播）。
-  4. **广播行在 NDD 形态下是三操作数**：`vzx,m32bcst,imm8`；写成
-     `vzx,vzx,m32bcst,imm8` 会因子数不符被静默跳过（对拍里表现为
-     「NASM 接受、我们拒绝」）。NDS 形态（`vshufps`、`vpternlogd`、
-     `valignd`）才是四操作数。
-- **元组与 W**：全向量 `TFV`；广播 `m32bcst`→`T4`、`m64bcst`→`T8`；
-  pd 族（`vshufpd`、`vunpcklpd/hpd`、`vpermilpd`）用 **W1**（VEX 版
-  W 被忽略），ps 族 W0。
-- **测试**：新增 84 项检查（32 正例 + 10 反例，含两形态 imm8/寄存器
-  控制、掩码/零合并、广播矩阵、disp8 压缩、高位寄存器、`vpslldq` 掩码
-  反例、字广播反例、元素宽度错配、cpu 门控）。`test_lang_asm`
-  4202 → 4286；NASM 对拍 87 例全一致（B5 打包整数 71、传送 85、B4
-  105、C3 73、B2.5 76 回归也全绿）。
-- **仍未补**：`vpmovsx/zx` 12 行、比较类（`vcmpps` 的 EVEX 是 k 目的
-  新形态）与标量转换（`vcvt*2si`）。清单见 roadmap B5。
+     形式的 EVEX 行，`vpslld zmm, [mem], 4` 会被误拒。本批把 `vpsll/rl/ra` 与 `vprol/r` 的 13 组立即数形式补齐内存 + 广播（word 形式无广播）。
+  4. **广播行在 NDD 形态下是三操作数**：`vzx,m32bcst,imm8`；写成 `vzx,vzx,m32bcst,imm8` 会因子数不符被静默跳过（对拍里表现为「NASM 接受、我们拒绝」）。NDS 形态（`vshufps`、`vpternlogd`、`valignd`）才是四操作数。
+- **元组与 W**：全向量 `TFV`；广播 `m32bcst`→`T4`、`m64bcst`→`T8`；pd 族（`vshufpd`、`vunpcklpd/hpd`、`vpermilpd`）用 **W1**（VEX 版 W 被忽略），ps 族 W0。
+- **测试**：新增 84 项检查（32 正例 + 10 反例，含两形态 imm8/寄存器控制、掩码/零合并、广播矩阵、disp8 压缩、高位寄存器、`vpslldq` 掩码反例、字广播反例、元素宽度错配、cpu 门控）。`test_lang_asm` 4202 → 4286；NASM 对拍 87 例全一致（B5 打包整数 71、传送 85、B4 105、C3 73、B2.5 76 回归也全绿）。
+- **仍未补**：`vpmovsx/zx` 12 行、比较类（`vcmpps` 的 EVEX 是 k 目的新形态）与标量转换（`vcvt*2si`）。清单见 roadmap B5。
 
 ### 2026-11-15：B5 打包整数片的 EVEX 形式（P8 后续）
 
-- **起点**：B5 传送片之后的第二片。`temp/gs/probe_b5i.py` 对 16 个助记符
-  逐个问 NASM「512/256/128 三个宽度有没有 EVEX」并试广播，得广播矩阵
-  三档：F 类 dword 广播（`vpabsd`、`vpmulld`、`vpmaxsd/ud`、
-  `vpminsd/ud`）、W1 类 qword 广播（`vpmuldq`、`vpmuludq`、`vpsubq`）、
-  BW 类**无广播**（`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）。
-- **本批补 24 行**（形式 1684→1708，助记符仍 906）：16 个助记符的三元
-  形态统一写 `EVEX.NDS.<flags>.0F:xx/r.TFV`，可广播的行另加
-  `m32bcst`/`m64bcst` 目的行；qword 广播行带 `W`。
+- **起点**：B5 传送片之后的第二片。`temp/gs/probe_b5i.py` 对 16 个助记符逐个问 NASM「512/256/128 三个宽度有没有 EVEX」并试广播，得广播矩阵三档：F 类 dword 广播（`vpabsd`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`）、W1 类 qword 广播（`vpmuldq`、`vpmuludq`、`vpsubq`）、BW 类**无广播**（`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`）。
+- **本批补 24 行**（形式 1684→1708，助记符仍 906）：16 个助记符的三元形态统一写 `EVEX.NDS.<flags>.0F:xx/r.TFV`，可广播的行另加 `m32bcst`/`m64bcst` 目的行；qword 广播行带 `W`。
 - **三条反直觉结论**：
-  1. `vpsadbw` 的 EVEX 形式**没有掩码**——SDM 指令列写作
-     `EVEX.512.66.0F.WIG F6 /r VPSADBW zmm1, zmm2, zmm3/m512`，没有
-     `{k1}{z}`。数据行必须标 `NM`，否则会编出硬件不认的 `EVEX.aaa≠0`。
-     同族的 `vpmullw`/`vpmaddwd` 却有掩码，不能按"同族一致"推断。
+  1. `vpsadbw` 的 EVEX 形式**没有掩码**——SDM 指令列写作 `EVEX.512.66.0F.WIG F6 /r VPSADBW zmm1, zmm2, zmm3/m512`，没有 `{k1}{z}`。数据行必须标 `NM`，否则会编出硬件不认的 `EVEX.aaa≠0`。同族的 `vpmullw`/`vpmaddwd` 却有掩码，不能按"同族一致"推断。
   2. **无广播的 BW 形式，内存操作数必须整宽**：`vpmullw zmm1, zmm2,
      dword [rax+64]` 被拒（`operand size mismatch`），只有 `m512` 或
      `m512bcst` 两种写法。这与"能省字节就省"的直觉相反。
-  3. **qword 广播走 W1 + T8**：`vpmuldq zmm1, zmm2, qword [rax+64]{1to8}`
-     → disp8 为 `08`（64/8），dword 广播 `[rax+64]{1to16}` → `10`（64/4）。
-     元组选错会让 disp8 压缩比例整体偏一档，字节数对不上但语义仍"像对"。
-- **门控**：`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw` 标
-  `avx512bw`；其余标 `avx512f`；128/256 位由 `avx512vl` 接住。
-- **测试**：新增 92 项检查（36 正例 + 10 反例，含三宽度基本形态、
-  掩码/零合并、广播矩阵、disp8 压缩比例、高位寄存器、VEX 回退字节、
-  `vpsadbw` 掩码反例、整宽内存反例、cpu 门控反例）。
-  `test_lang_asm` 4110 → 4202；NASM 对拍 71 例全一致（B5 传送 85 例、
-  B4 105 例、C3 73 例、B2.5 76 例回归也全绿）。
-- **仍未补**：洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpermil*`、
-  `vshuf*`、`vunpck*`）、`vpmovsx/zx` 12 行、比较类（`vcmpps` 的 EVEX
-  是 k 目的新形态）与标量转换（`vcvt*2si`）。清单见 roadmap B5。
+  3. **qword 广播走 W1 + T8**：`vpmuldq zmm1, zmm2, qword [rax+64]{1to8}` → disp8 为 `08`（64/8），dword 广播 `[rax+64]{1to16}` → `10`（64/4）。元组选错会让 disp8 压缩比例整体偏一档，字节数对不上但语义仍"像对"。
+- **门控**：`vpabsb/w`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw` 标 `avx512bw`；其余标 `avx512f`；128/256 位由 `avx512vl` 接住。
+- **测试**：新增 92 项检查（36 正例 + 10 反例，含三宽度基本形态、掩码/零合并、广播矩阵、disp8 压缩比例、高位寄存器、VEX 回退字节、`vpsadbw` 掩码反例、整宽内存反例、cpu 门控反例）。`test_lang_asm` 4110 → 4202；NASM 对拍 71 例全一致（B5 传送 85 例、B4 105 例、C3 73 例、B2.5 76 例回归也全绿）。
+- **仍未补**：洗牌与解包（`vpshufd/hw/lw`、`vpslldq/rldq`、`vpermil*`、`vshuf*`、`vunpck*`）、`vpmovsx/zx` 12 行、比较类（`vcmpps` 的 EVEX 是 k 目的新形态）与标量转换（`vcvt*2si`）。清单见 roadmap B5。
 
 ### 2026-11-15：B5 数据移动与广播的 EVEX 形式（P8 后续）
 
-- **起点**：`vmovaps` 等只有 VEX 行的助记符用到 xmm16-31 时报
-  "requires an EVEX form"。用 `temp/gs/vex_only.py` 把 164 个 VEX-only
-  助记符逐个问 NASM「512 位下有没有同名 EVEX 形式」，按结果分三类：
-  EVEX 存在（补数据）、EVEX 不存在（保持 VEX-only）、EVEX 换了助记符
-  （`vmovdqa`→`vmovdqa32`、`vpand`→`vpandd`，不补）。
-- **本批补 28 行**（形式 1656→1684，助记符仍 906）：
-  `vmovaps/apd/ups/upd` 各载入 + 存储；`vmovddup/sldup/shdup`；
-  `vmovss/sd` 的合并/载入/存储；`vmovd` 双向、`vmovq` 三种形态；
-  `vmovntps/pd/dq` 存储；`vbroadcastss`（三宽度）+ `vbroadcastsd`
-  （256/512 两行，**没有 128 位形式**）。
+- **起点**：`vmovaps` 等只有 VEX 行的助记符用到 xmm16-31 时报 "requires an EVEX form"。用 `temp/gs/vex_only.py` 把 164 个 VEX-only 助记符逐个问 NASM「512 位下有没有同名 EVEX 形式」，按结果分三类：EVEX 存在（补数据）、EVEX 不存在（保持 VEX-only）、EVEX 换了助记符（`vmovdqa`→`vmovdqa32`、`vpand`→`vpandd`，不补）。
+- **本批补 28 行**（形式 1656→1684，助记符仍 906）：`vmovaps/apd/ups/upd` 各载入 + 存储；`vmovddup/sldup/shdup`；`vmovss/sd` 的合并/载入/存储；`vmovd` 双向、`vmovq` 三种形态；`vmovntps/pd/dq` 存储；`vbroadcastss`（三宽度）+ `vbroadcastsd`（256/512 两行，**没有 128 位形式**）。
 - **三条反直觉结论**（都靠实测，不靠"应当一致"）：
   1. `vmovaps/ups/apd/upd` 的 EVEX 形式**没有广播**——`vmovaps zmm1{k2},
      dword [rax]{1to16}` 被 NASM 拒绝（"broadcast not permitted on this
      operand"）。广播只经 `vbroadcastss/sd`、`vpbroadcast*` 等专用助记符。
-  2. `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，数据行
-     标 `NM`；写成掩码会报 "does not accept decorators"。
-  3. `vmovq xmm, xmm` 的 EVEX 形式是 **W1**（`62 e1 fe 08 7e c2`），而
-     VEX 版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。同一助记符同一操作数
-     形态，VEX 与 EVEX 的 W 位不同——照抄 VEX 行的 W 会编错字节。
-- **元组**：`vmovss/sd`、`vmovd/q`、`vbroadcast*` 的 disp8 按元素压缩
-  （dword 4、qword 8，实测 `[rax+4]`→`01`、`[rax+64]`→`10`/`08`），
-  数据行登记 `T4`/`T8`；`vmovaps` 一族用 `TFV`。
-- **门控**：`vmovss/sd` 标 `LIG`（标量、不受 VL 门控）；其余 EVEX 行
-  由 `vzx` 自动宽度，xmm/ymm 由 B3 的 `avx512vl` 门控接住。
-- **测试**：新增 64 项检查（26 正例 + 7 反例，含 VEX 回退字节不变、
-  掩码/零合并、disp8 压缩、W1 差异、高位寄存器、广播最小宽度、
-  VL 门控与 cpu 门控）。`test_lang_asm` 4046 → 4110；NASM 对拍 85 例
-  全一致（B4 105 例、C3 73 例、B2.5 76 例回归也全绿）。
-- **仍未补**：打包整数（`vpabs*`/`vpmul*`/`vpmax*`）、洗牌与解包
-  （`vpshuf*`/`vpsll*`/`vshuf*`/`vunpck*`）、`vpmovsx/zx`、比较类
-  （`vcmpps`/`vcomiss` 的 EVEX 是 k 目的新形态）、标量转换
-  （`vcvt*2si`）。它们同属"VEX-only 助记符"清单，可照本批方法增量补。
+  2. `vmovd`/`vmovq`/`vmovnt*` 的 EVEX 形式**不接受任何装饰符**，数据行标 `NM`；写成掩码会报 "does not accept decorators"。
+  3. `vmovq xmm, xmm` 的 EVEX 形式是 **W1**（`62 e1 fe 08 7e c2`），而 VEX 版 W 被忽略、NASM 编 W0（`c5 fa 7e ca`）。同一助记符同一操作数形态，VEX 与 EVEX 的 W 位不同——照抄 VEX 行的 W 会编错字节。
+- **元组**：`vmovss/sd`、`vmovd/q`、`vbroadcast*` 的 disp8 按元素压缩（dword 4、qword 8，实测 `[rax+4]`→`01`、`[rax+64]`→`10`/`08`），数据行登记 `T4`/`T8`；`vmovaps` 一族用 `TFV`。
+- **门控**：`vmovss/sd` 标 `LIG`（标量、不受 VL 门控）；其余 EVEX 行由 `vzx` 自动宽度，xmm/ymm 由 B3 的 `avx512vl` 门控接住。
+- **测试**：新增 64 项检查（26 正例 + 7 反例，含 VEX 回退字节不变、掩码/零合并、disp8 压缩、W1 差异、高位寄存器、广播最小宽度、VL 门控与 cpu 门控）。`test_lang_asm` 4046 → 4110；NASM 对拍 85 例全一致（B4 105 例、C3 73 例、B2.5 76 例回归也全绿）。
+- **仍未补**：打包整数（`vpabs*`/`vpmul*`/`vpmax*`）、洗牌与解包（`vpshuf*`/`vpsll*`/`vshuf*`/`vunpck*`）、`vpmovsx/zx`、比较类（`vcmpps`/`vcomiss` 的 EVEX 是 k 目的新形态）、标量转换（`vcvt*2si`）。它们同属"VEX-only 助记符"清单，可照本批方法增量补。
 
 ### 2026-11-15：B4 嵌入式舍入/SAE、ER 族、PF 族、标量 range（P8）
 
-- **两类权限必须分开声明**：`ER`（接受 `{rn,rd,ru,rz}-sae`）与
-  `SAE`（只接受裸 `{sae}`）不是同一件事。NASM 实测矩阵：
-  `vaddps`/`vdivps`/`vsqrtps`/`vscalefps`/`vcvtps2dq`/`vcvtpd2dq`/
-  `vcvtpd2ps`/`vcvtqq2ps`/`vcvtps2qq` 只收带模式的舍入；
-  `vmaxps`/`vminps`/`vgetexpps`/`vcvttps2dq`/`vcvttpd2dq`/
-  `vcvtps2pd` 只收裸 `{sae}`；`vrangess/sd`、`vrcp14`、`vfpclass`、
-  `vcmpps` 两者都拒。生成器 `EVEX_ROUND = {"ER","SAE"}`，标记写在
-  编码标志位（`EVEX.NDS.NP.ER.0F:58/r.TFV`），不是元组尾部。
-- **三条编码约束**由 `emit_insn_form` 统一校验：打包形式只有 512 位
-  能编码舍入模式（LL 位被占用）；源必须是寄存器（EVEX.b 已被舍入
-  占用，与广播互斥）；`.LIG.` 标量形式不受 LL 限制。
-- **装饰符位置的兜底**：此前 `rc`/`bcst` 挂在非目标操作数上会被静默
-  丢掉（如 `vaddps zmm1, zmm2{sae}, zmm3` 直接编出无舍入字节）。现在
-  舍入只允许目的操作数、广播只允许 `ModRM.rm` 的内存操作数，其余
-  位置报错（BUG-008）。
-- **尾部独立装饰符**：NASM 只接受 `vaddss xmm1, xmm2, xmm3, {rn-sae}`
-  这种"装饰符自成操作数"的写法（挂在寄存器上一律报
-  `{{rn-sae}} is not an expected decorator`）。`parse_operands` 因此
-  把末位 `{...}` 切片摘掉（`extract_tail_decorator`），只允许舍入/SAE，
-  再挂到目的操作数上——校验与编码路径与"挂在目的上"完全同一条。
-  旧的挂目的写法保留，两种写法等价。
+- **两类权限必须分开声明**：`ER`（接受 `{rn,rd,ru,rz}-sae`）与 `SAE`（只接受裸 `{sae}`）不是同一件事。NASM 实测矩阵：`vaddps`/`vdivps`/`vsqrtps`/`vscalefps`/`vcvtps2dq`/`vcvtpd2dq`/ `vcvtpd2ps`/`vcvtqq2ps`/`vcvtps2qq` 只收带模式的舍入；`vmaxps`/`vminps`/`vgetexpps`/`vcvttps2dq`/`vcvttpd2dq`/ `vcvtps2pd` 只收裸 `{sae}`；`vrangess/sd`、`vrcp14`、`vfpclass`、`vcmpps` 两者都拒。生成器 `EVEX_ROUND = {"ER","SAE"}`，标记写在编码标志位（`EVEX.NDS.NP.ER.0F:58/r.TFV`），不是元组尾部。
+- **三条编码约束**由 `emit_insn_form` 统一校验：打包形式只有 512 位能编码舍入模式（LL 位被占用）；源必须是寄存器（EVEX.b 已被舍入占用，与广播互斥）；`.LIG.` 标量形式不受 LL 限制。
+- **装饰符位置的兜底**：此前 `rc`/`bcst` 挂在非目标操作数上会被静默丢掉（如 `vaddps zmm1, zmm2{sae}, zmm3` 直接编出无舍入字节）。现在舍入只允许目的操作数、广播只允许 `ModRM.rm` 的内存操作数，其余位置报错（BUG-008）。
+- **尾部独立装饰符**：NASM 只接受 `vaddss xmm1, xmm2, xmm3, {rn-sae}` 这种"装饰符自成操作数"的写法（挂在寄存器上一律报 `{{rn-sae}} is not an expected decorator`）。`parse_operands` 因此把末位 `{...}` 切片摘掉（`extract_tail_decorator`），只允许舍入/SAE，再挂到目的操作数上——校验与编码路径与"挂在目的上"完全同一条。旧的挂目的写法保留，两种写法等价。
 - **数据（27 行）**：
-  - 补齐 AVX512F 打包算术的 EVEX 行：`vdivps/pd`、`vsqrtps/pd`
-    此前只有 VEX 行；`vsubps/pd`、`vmulpd` 缺广播行；`vminps/pd`、
-    `vmaxps/pd` 只有 VEX 行（含标量 `vminss/sd`、`vmaxss/sd` 的
-    EVEX）。同时给 `vaddps/pd`、`vsubps/pd`、`vmulps/pd`、
-    `vdivps/pd`、`vsqrtps/pd` 标 `ER`，`vmin`/`vmax` 标 `SAE`。
-  - `vcvtps2dq`/`vcvttps2dq` 只有 VEX 行，补 4 行（含广播；前者 ER，
-    后者 SAE）。
-  - AVX512ER 10 行：6 个打包助记符（`vexp2ps/pd`、`vrcp28ps/pd`、
-    `vrsqrt28ps/pd`，`66.0F38:C8/CA/CC`，W 区分 ps/pd，`{sae}`）+
-    4 个标量（`vrcp28ss/sd`、`vrsqrt28ss/sd`，`LIG`）。
-  - AVX512PF 16 行：单内存操作数，`ModRM.reg` 是操作码扩展（`/1`/`/2`
-    取、`/5`/`/6` 散），`66.0F38:C6`（dps/dpd）/`C7`（qps/qpd），
-    `W` 选 dword/qword 数据，LL 恒 512。变址宽度与 gather 不同：
-    `dps`→zmm、`dpd`→ymm、`qps`/`qpd`→zmm。
-  - `vrangess/sd` 2 行（`66.0F3A:51+ib`，DQ）；注意它们是 4 操作数
-    （末位 imm8），漏写 imm8 时 NASM 能过、我们报 "expects 3 operands"。
-- **测试**：新增 80 例（正例覆盖 ER/SAE 两类、打包 512 与标量、
-  转换类、补齐的 EVEX 广播行、VRANGES、ER 族、PF 族三种变址宽度与
-  disp8×N；反例覆盖权限错配、宽度、内存源、装饰符位置、独立装饰符
-  载荷、cpu 门控、PF 的变址宽度与 `{z}`）。`test_lang_asm`
-  3966 → 4046；NASM 3.02 对拍 105 例全一致（另有 C3 73 例、B2.5
-  76 例回归全绿）。表规模 906 助记符 / 1629 → 1656 形式。
-- **已知限制**：`vmovaps` 一类只有 VEX 行的助记符仍报 "requires an
-  EVEX form"；FMA 未实现（其舍入权限体系与本批不同）。
+  - 补齐 AVX512F 打包算术的 EVEX 行：`vdivps/pd`、`vsqrtps/pd` 此前只有 VEX 行；`vsubps/pd`、`vmulpd` 缺广播行；`vminps/pd`、`vmaxps/pd` 只有 VEX 行（含标量 `vminss/sd`、`vmaxss/sd` 的 EVEX）。同时给 `vaddps/pd`、`vsubps/pd`、`vmulps/pd`、`vdivps/pd`、`vsqrtps/pd` 标 `ER`，`vmin`/`vmax` 标 `SAE`。
+  - `vcvtps2dq`/`vcvttps2dq` 只有 VEX 行，补 4 行（含广播；前者 ER，后者 SAE）。
+  - AVX512ER 10 行：6 个打包助记符（`vexp2ps/pd`、`vrcp28ps/pd`、`vrsqrt28ps/pd`，`66.0F38:C8/CA/CC`，W 区分 ps/pd，`{sae}`）+ 4 个标量（`vrcp28ss/sd`、`vrsqrt28ss/sd`，`LIG`）。
+  - AVX512PF 16 行：单内存操作数，`ModRM.reg` 是操作码扩展（`/1`/`/2` 取、`/5`/`/6` 散），`66.0F38:C6`（dps/dpd）/`C7`（qps/qpd），`W` 选 dword/qword 数据，LL 恒 512。变址宽度与 gather 不同：`dps`→zmm、`dpd`→ymm、`qps`/`qpd`→zmm。
+  - `vrangess/sd` 2 行（`66.0F3A:51+ib`，DQ）；注意它们是 4 操作数（末位 imm8），漏写 imm8 时 NASM 能过、我们报 "expects 3 operands"。
+- **测试**：新增 80 例（正例覆盖 ER/SAE 两类、打包 512 与标量、转换类、补齐的 EVEX 广播行、VRANGES、ER 族、PF 族三种变址宽度与 disp8×N；反例覆盖权限错配、宽度、内存源、装饰符位置、独立装饰符载荷、cpu 门控、PF 的变址宽度与 `{z}`）。`test_lang_asm` 3966 → 4046；NASM 3.02 对拍 105 例全一致（另有 C3 73 例、B2.5 76 例回归全绿）。表规模 906 助记符 / 1629 → 1656 形式。
+- **已知限制**：`vmovaps` 一类只有 VEX 行的助记符仍报 "requires an EVEX form"；FMA 未实现（其舍入权限体系与本批不同）。
 
 ### 2026-11-15：C3 gather/scatter（VSIB，P8）
 
-- **数据（48 行 / 16 个新助记符）**：`vgather{dps,dpd,qps,qpd}`、
-  `vpgather{dd,dq,qd,qq}`、`vscatter{dps,dpd,qps,qpd}`、
-  `vpscatter{dd,dq,qd,qq}`，全部 `66.0F38`、AVX512F，各三行（LL 随
-  变址宽度）。gather 用 `/r`，scatter 用 `/s`（内存目的在第一操作数）。
-- **类型词**：新增 `vsibx`/`vsiby`/`vsibz`（仅内存 + `F_VSIB`），
-  描述符加 `idx_w` 字段（变址寄存器宽度，0=非 VSIB），`flags` 由
-  `unsigned char` 拓宽为 `unsigned short` 以容纳 `F_VSIB=256`；新增
-  诊断类别 `E_VSIB`（追加在末尾，已有取值不变）。
-- **解析**：`Operand.vsib`；`parse_mem` 用新的 `slice_index_reg` 识别
-  向量变址，向量寄存器只能落到 index（含无基址的 `[xmm2]`），不受
-  "地址寄存器必须 64 位"与"rsp/r12 不能作变址"两条 GPR 约束。
-- **编码**：`emit_evex_modrm` 在 VSIB 时把索引 bit4 写入 `EVEX.V'`，
-  并要求 `vvvv` 未使用（`form_is_vsib` 校验 `f->role == 0`）；
-  `EVEX.P1` bit2 回归恒 1 的固定位语义（删掉原来的 `x4` 参数）；
-  VSIB 内存跳过宽度前缀校验（NASM 接受 `dword [rax+xmm2]` 但忽略）。
-  `{z}` 对 VSIB 形式一律拒绝。
+- **数据（48 行 / 16 个新助记符）**：`vgather{dps,dpd,qps,qpd}`、`vpgather{dd,dq,qd,qq}`、`vscatter{dps,dpd,qps,qpd}`、`vpscatter{dd,dq,qd,qq}`，全部 `66.0F38`、AVX512F，各三行（LL 随变址宽度）。gather 用 `/r`，scatter 用 `/s`（内存目的在第一操作数）。
+- **类型词**：新增 `vsibx`/`vsiby`/`vsibz`（仅内存 + `F_VSIB`），描述符加 `idx_w` 字段（变址寄存器宽度，0=非 VSIB），`flags` 由 `unsigned char` 拓宽为 `unsigned short` 以容纳 `F_VSIB=256`；新增诊断类别 `E_VSIB`（追加在末尾，已有取值不变）。
+- **解析**：`Operand.vsib`；`parse_mem` 用新的 `slice_index_reg` 识别向量变址，向量寄存器只能落到 index（含无基址的 `[xmm2]`），不受 "地址寄存器必须 64 位"与"rsp/r12 不能作变址"两条 GPR 约束。
+- **编码**：`emit_evex_modrm` 在 VSIB 时把索引 bit4 写入 `EVEX.V'`，并要求 `vvvv` 未使用（`form_is_vsib` 校验 `f->role == 0`）；`EVEX.P1` bit2 回归恒 1 的固定位语义（删掉原来的 `x4` 参数）；VSIB 内存跳过宽度前缀校验（NASM 接受 `dword [rax+xmm2]` 但忽略）。`{z}` 对 VSIB 形式一律拒绝。
 - **配对的既有缺陷修复**（VSIB 让它们从不可达变为可达）：
-  1. `regs.dat` 补 `xmm16..31`/`ymm16..31`（此前只有 0..15，AVX-512
-     的 32 个 128/256 位寄存器名缺失）。
-  2. `match_gpr_desc` 拒绝 VSIB 内存——否则 `mov rax, [ymm0]` 会走
-     普通 SIB 路径静默编成 `[xmm0+disp32]`。
-  3. `emit_vex_modrm`/`emit_legacy_modrm` 校验 rm 向量寄存器号 ≤ 15
-     （新增 `check_vec_rm_range`），否则 bit4 被丢弃。
-  4. 高位寄存器的 EVEX 回退：匹配期跳过 kind 0/1 形式（`high_skip`），
-     让 EVEX 形式接住；全部失败时给出
-     "xmm/ymm 16-31 require an EVEX form"。与 NASM 的
-     `vaddps xmm16,xmm1,xmm2` → `62 e1 74 08 58 c2` 一致。
-- **校验规则**：`MEM_TYPES` 加三个 vsib 词（scatter 的 `/s` 首操作数
-  必须是内存可编码类型）。`BC<N>`、`MK` 等机制无需新增。
-- **测试**：新增 52 例（41 正例：三宽度基本形态、无基址、disp8×N
-  的 N=数据元素字节、scale、4 号变址、rsp 基址、16..31 号寄存器、
-  高位寄存器 EVEX 回退；11 反例：VL 门控、`{z}`、GPR 变址、缺变址、
-  变址宽度不符、源宽度不符、VSIB 漏到 GPR 路径、无 EVEX 形式）。
-  `test_lang_asm` 3862 → 3966；NASM 3.02 对拍 73 例全一致。
-- **已知限制**：掩码 `{k}` 可省略（NASM 同样允许，`aaa=0`；SDM 视为
-  非法，本实现取字节一致优先）；只有 VEX 形式的指令（如 `vmovaps`）
-  用 16..31 号寄存器时报 "requires an EVEX form"，补数据属 B 系列。
+  1. `regs.dat` 补 `xmm16..31`/`ymm16..31`（此前只有 0..15，AVX-512 的 32 个 128/256 位寄存器名缺失）。
+  2. `match_gpr_desc` 拒绝 VSIB 内存——否则 `mov rax, [ymm0]` 会走普通 SIB 路径静默编成 `[xmm0+disp32]`。
+  3. `emit_vex_modrm`/`emit_legacy_modrm` 校验 rm 向量寄存器号 ≤ 15（新增 `check_vec_rm_range`），否则 bit4 被丢弃。
+  4. 高位寄存器的 EVEX 回退：匹配期跳过 kind 0/1 形式（`high_skip`），让 EVEX 形式接住；全部失败时给出 "xmm/ymm 16-31 require an EVEX form"。与 NASM 的 `vaddps xmm16,xmm1,xmm2` → `62 e1 74 08 58 c2` 一致。
+- **校验规则**：`MEM_TYPES` 加三个 vsib 词（scatter 的 `/s` 首操作数必须是内存可编码类型）。`BC<N>`、`MK` 等机制无需新增。
+- **测试**：新增 52 例（41 正例：三宽度基本形态、无基址、disp8×N 的 N=数据元素字节、scale、4 号变址、rsp 基址、16..31 号寄存器、高位寄存器 EVEX 回退；11 反例：VL 门控、`{z}`、GPR 变址、缺变址、变址宽度不符、源宽度不符、VSIB 漏到 GPR 路径、无 EVEX 形式）。`test_lang_asm` 3862 → 3966；NASM 3.02 对拍 73 例全一致。
+- **已知限制**：掩码 `{k}` 可省略（NASM 同样允许，`aaa=0`；SDM 视为非法，本实现取字节一致优先）；只有 VEX 形式的指令（如 `vmovaps`）用 16..31 号寄存器时报 "requires an EVEX form"，补数据属 B 系列。
 
 ### 2026-11-15：B2.5 下半 DQ 族与 vfpclass 广播（P8）
 
 - **数据（54 行 / 7 个新助记符）**：
-  - 源半宽加宽（AVX512DQ，`66.0F:7A/7B/78/79`、W0）：
-    `vcvttps2qq`(7A)、`vcvtps2qq`(7B)、`vcvttps2uqq`(78)、
-    `vcvtps2uqq`(79)，各 L0（xmm←m64）/L1（ymm←m128）/L2（zmm←m256）
+  - 源半宽加宽（AVX512DQ，`66.0F:7A/7B/78/79`、W0）：`vcvttps2qq`(7A)、`vcvtps2qq`(7B)、`vcvttps2uqq`(78)、`vcvtps2uqq`(79)，各 L0（xmm←m64）/L1（ymm←m128）/L2（zmm←m256）
     + 三档广播。
-  - 收窄（DQ，W1）：`vcvtqq2ps`（`NP.0F:5B`）、`vcvtuqq2ps`
-    （`F2.0F:7A`），各 L2（ymm←m512）/L1（xmm←m256）/L0（xmm←m128）
+  - 收窄（DQ，W1）：`vcvtqq2ps`（`NP.0F:5B`）、`vcvtuqq2ps`（`F2.0F:7A`），各 L2（ymm←m512）/L1（xmm←m256）/L0（xmm←m128）
     + 三档广播；L0/L1 目的同为 xmm，广播行必须靠 `BC2`/`BC4` 区分。
-  - 加宽（AVX512F，`F3.0F:7A/E6`、W0）：`vcvtudq2pd`、`vcvtdq2pd`，
-    各三宽度 + 内存 + 三档广播；`vcvtdq2pd` 的 EVEX 行须紧跟其 VEX 行
-    （形式连续性契约）。
-  - `vfpclassps`（`EVEX.66.0F3A:66/r+ib`、W0）/`vfpclasspd`（W1）：
-    补 `{1to4}/{1to8}/{1to16}` 与 `{1to2}/{1to4}/{1to8}` 三档广播行。
-    k 目的没有向量操作数可推宽度，此前只能编出 128 位形式。
-- **校验规则修正**：半宽转换的广播数量等于「源宽度 ÷ 元素字节」，与
-  向量宽度不等，`enc_insn_db` 里「N × 元素 == 16<<LL」的派生校验对这批
-  行不成立（会把合法的 `{1to4}` 判错、把越界的 `{1to8}` 放过）。改为
-  `f->bcst` 非 0 时跳过派生校验——数量已由 `BC<N>` 在匹配期确定。
-- **测试**：新增 32 例（各宽度、`{k}{z}`、disp8 压缩、三档广播、
-  3 条 VL 门控反例、3 条广播数量反例），字节全部经 NASM 3.02 核对
-  （76 条比对 0 差异）；`test_lang_asm` 3798 → 3862 项；套件 215/215。
-- **文档**：syntax §9.7 更新覆盖范围（FR-31 转「已实现」）；
-  requirements/traceability FR-31 转「已实现」并从缺口表移除；
-  guide-add-instruction 陷阱第 11 条已覆盖本类问题。
+  - 加宽（AVX512F，`F3.0F:7A/E6`、W0）：`vcvtudq2pd`、`vcvtdq2pd`，各三宽度 + 内存 + 三档广播；`vcvtdq2pd` 的 EVEX 行须紧跟其 VEX 行（形式连续性契约）。
+  - `vfpclassps`（`EVEX.66.0F3A:66/r+ib`、W0）/`vfpclasspd`（W1）：补 `{1to4}/{1to8}/{1to16}` 与 `{1to2}/{1to4}/{1to8}` 三档广播行。k 目的没有向量操作数可推宽度，此前只能编出 128 位形式。
+- **校验规则修正**：半宽转换的广播数量等于「源宽度 ÷ 元素字节」，与向量宽度不等，`enc_insn_db` 里「N × 元素 == 16<<LL」的派生校验对这批行不成立（会把合法的 `{1to4}` 判错、把越界的 `{1to8}` 放过）。改为 `f->bcst` 非 0 时跳过派生校验——数量已由 `BC<N>` 在匹配期确定。
+- **测试**：新增 32 例（各宽度、`{k}{z}`、disp8 压缩、三档广播、3 条 VL 门控反例、3 条广播数量反例），字节全部经 NASM 3.02 核对（76 条比对 0 差异）；`test_lang_asm` 3798 → 3862 项；套件 215/215。
+- **文档**：syntax §9.7 更新覆盖范围（FR-31 转「已实现」）；requirements/traceability FR-31 转「已实现」并从缺口表移除；guide-add-instruction 陷阱第 11 条已覆盖本类问题。
 
 ### 2026-11-15：B2.5 半宽收窄转换 + 广播数量参与匹配（P8）
 
-- **形式模型改造（`BC<N>`）**：收窄转换（`vcvttpd2udq` 等，目的宽度是
-  源的一半）与 `vfpclass` 的同一目的宽度会跨两个 LL，例如
-  `xmm,m64bcst` 的 L0（`{1to2}`）与 L1（`{1to4}`）两行操作数签名完全
-  相同。匹配按行序取首个类型匹配者，靠后那行永远不可达；而把渲染期的
-  广播校验当作区分手段也不行（`enc_insn_db` 命中即 emit，不回溯）。
-- **做法**：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，在
-  匹配循环里作为附加条件（`{1toN}` 的 N 必须等于 `f->bcst`）；LL 仍由
-  每行显式声明（`L0`/`L1`/`L2`），不做推导——先试过「LL 由广播数推导」
-  的方案，`vcvtpd2ps xmm1,[rax]{1to8}` 会被推出 L2 而 L2 的目的必须是
-  ymm，属误接受，故放弃。
-- **生成器校验**：`BC<N>` 参与操作数签名（同签名的 BC2 与 BC4 不再被判
-  为重复行）；同一助记符下不得同时出现 `BC<N>` 行与未约束的广播行
-  （后者遮挡前者，直接报错）；`BC<N>` 只允许 EVEX，且每种形式至多一个。
-- **诊断**：命中类型但广播数量不符时，`bcst_mismatch` 分支报
-  `invalid broadcast count '{1toN}' for '<mn>'`，优先于「操作数类型不符」
-  的通用报错——否则用户看到的是「操作数必须是 xmm 或内存」，而它确实
-  是内存，误导性很强。
-- **数据（收窄族，5 个助记符 25 行）**：`vcvttpd2udq`/`vcvtpd2udq`
-  （`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、
-  pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66）各补 L2/L1/L0 三行 +
-  内存 + 三行广播；`vcvtpd2ps` 原先只有 L2 与 L0，缺 L1。
-- **顺带修正**：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄行原写
-  `xmm,mvx`（L1），会把**无宽度前缀**的内存源默认成 256 位，NASM 给的是
-  128 位（`c5 f9 5a 48 20` vs Tatum 的 `c5 fd 5a 48 20`）——静默错误
-  字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后，既有单元用例
-  `vcvtpd2ps xmm0, [rax]` 的期望值随之更正。
-- **测试**：新增 24 例（三宽度各形态、内存 disp8 压缩、三档广播、
-  2 条广播数量反例、VL 门控反例、VEX 回退、zmm 目的反例），字节全部
-  经 NASM 3.02 核对；`test_lang_asm` 3754 → 3798 项；套件 215/215。
-- **文档**：`insns.dat` 头部补 `BC<N>`；`guide-add-instruction` 补标志行
-  与陷阱第 11 条；syntax §9.7 更新覆盖范围；requirements/traceability
-  FR-31 转「部分」。
+- **形式模型改造（`BC<N>`）**：收窄转换（`vcvttpd2udq` 等，目的宽度是源的一半）与 `vfpclass` 的同一目的宽度会跨两个 LL，例如 `xmm,m64bcst` 的 L0（`{1to2}`）与 L1（`{1to4}`）两行操作数签名完全相同。匹配按行序取首个类型匹配者，靠后那行永远不可达；而把渲染期的广播校验当作区分手段也不行（`enc_insn_db` 命中即 emit，不回溯）。
+- **做法**：新增 EVEX flag `BC2/BC4/BC8/BC16` → `InsnForm.bcst`，在匹配循环里作为附加条件（`{1toN}` 的 N 必须等于 `f->bcst`）；LL 仍由每行显式声明（`L0`/`L1`/`L2`），不做推导——先试过「LL 由广播数推导」的方案，`vcvtpd2ps xmm1,[rax]{1to8}` 会被推出 L2 而 L2 的目的必须是 ymm，属误接受，故放弃。
+- **生成器校验**：`BC<N>` 参与操作数签名（同签名的 BC2 与 BC4 不再被判为重复行）；同一助记符下不得同时出现 `BC<N>` 行与未约束的广播行（后者遮挡前者，直接报错）；`BC<N>` 只允许 EVEX，且每种形式至多一个。
+- **诊断**：命中类型但广播数量不符时，`bcst_mismatch` 分支报 `invalid broadcast count '{1toN}' for '<mn>'`，优先于「操作数类型不符」的通用报错——否则用户看到的是「操作数必须是 xmm 或内存」，而它确实是内存，误导性很强。
+- **数据（收窄族，5 个助记符 25 行）**：`vcvttpd2udq`/`vcvtpd2udq`（`0F:78/79`、W1、NP）、`vcvttpd2dq`/`vcvtpd2dq`（`0F:E6`、W1、pp=66/F2）、`vcvtpd2ps`（`0F:5A`、W1、pp=66）各补 L2/L1/L0 三行 + 内存 + 三行广播；`vcvtpd2ps` 原先只有 L2 与 L0，缺 L1。
+- **顺带修正**：`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` 的 VEX 收窄行原写 `xmm,mvx`（L1），会把**无宽度前缀**的内存源默认成 256 位，NASM 给的是 128 位（`c5 f9 5a 48 20` vs Tatum 的 `c5 fd 5a 48 20`）——静默错误字节。改为 `xmm,xmm/m128` 在前、`xmm,ymm/m256` 在后，既有单元用例 `vcvtpd2ps xmm0, [rax]` 的期望值随之更正。
+- **测试**：新增 24 例（三宽度各形态、内存 disp8 压缩、三档广播、2 条广播数量反例、VL 门控反例、VEX 回退、zmm 目的反例），字节全部经 NASM 3.02 核对；`test_lang_asm` 3754 → 3798 项；套件 215/215。
+- **文档**：`insns.dat` 头部补 `BC<N>`；`guide-add-instruction` 补标志行与陷阱第 11 条；syntax §9.7 更新覆盖范围；requirements/traceability FR-31 转「部分」。
 
 ### 2026-11-15：B3 AVX-512VL 门控（P8）
 
-- **问题**：`InsnForm.feat` 按数据行登记，而一条 EVEX 数据行（如
-  `vaddps vzx,vzx,vzx/mvzx EVEX...TFV avx512f`）同时覆盖 xmm/ymm/zmm
-  三种宽度。硬件规则是「EVEX 形式的向量长度小于 512 位需要
-  AVX512VL」，行级 feat 表达不了这个区分，导致 `cpu avx512f` 下的
-  `vaddps xmm1{k1}, xmm2, xmm3` 被错误接受（RISK-01 的一个真实入口）。
-- **新增 `InsnForm.lig`**：标量（LL 被忽略）形式标记。生成器新增
-  EVEX flag `LIG` → `InsnForm.lig = 1`（编码时 LL 恒为 0）；`LIG` 与
-  `L0`/`L1`/`L2` 互斥，且只允许出现在 EVEX 行。
-- **数据**：10 行标量 EVEX（vaddss/vaddsd/vsubss/vsubsd/vmulss/vmulsd/
-  vdivss/vdivsd/vsqrtss/vsqrtsd）由 `.L0.` 改为 `.LIG.`。依据是
-  Intel SDM 的 CPUID 表：这些标量形式只属 AVX512F，不需要
-  AVX512VL——若一律门控会误拒合法输入。
-- **代码**：`enc_insn_db` 在逐形式 `cpu_allows` 之后追加一条检查——
-  `kind == 6 && !lig && form_ll(...) < 2` 时再要求
-  `CPU_FEAT_AVX512VL`。`emit_insn_form` 里原有的 LL 推导抽成
-  `form_ll()`，发射与门控共用，避免两处推导漂移。
+- **问题**：`InsnForm.feat` 按数据行登记，而一条 EVEX 数据行（如 `vaddps vzx,vzx,vzx/mvzx EVEX...TFV avx512f`）同时覆盖 xmm/ymm/zmm 三种宽度。硬件规则是「EVEX 形式的向量长度小于 512 位需要 AVX512VL」，行级 feat 表达不了这个区分，导致 `cpu avx512f` 下的 `vaddps xmm1{k1}, xmm2, xmm3` 被错误接受（RISK-01 的一个真实入口）。
+- **新增 `InsnForm.lig`**：标量（LL 被忽略）形式标记。生成器新增 EVEX flag `LIG` → `InsnForm.lig = 1`（编码时 LL 恒为 0）；`LIG` 与 `L0`/`L1`/`L2` 互斥，且只允许出现在 EVEX 行。
+- **数据**：10 行标量 EVEX（vaddss/vaddsd/vsubss/vsubsd/vmulss/vmulsd/ vdivss/vdivsd/vsqrtss/vsqrtsd）由 `.L0.` 改为 `.LIG.`。依据是 Intel SDM 的 CPUID 表：这些标量形式只属 AVX512F，不需要 AVX512VL——若一律门控会误拒合法输入。
+- **代码**：`enc_insn_db` 在逐形式 `cpu_allows` 之后追加一条检查——`kind == 6 && !lig && form_ll(...) < 2` 时再要求 `CPU_FEAT_AVX512VL`。`emit_insn_form` 里原有的 LL 推导抽成 `form_ll()`，发射与门控共用，避免两处推导漂移。
 - **不受影响的路径**：无装饰符且存在 VEX 等价形式的输入（`vaddps
   xmm1, xmm2, xmm3`）按行序先命中 VEX 行，不进入该检查；未声明
   `cpu` 时 `cpu_allows` 恒真，另存既有行为。
-- **测试**：新增 15 个用例（VEX 回退、512 位不需 VL、标量豁免、
-  5 条 VL 负例、4 条 VL 正向字节、`avx512vl` 不含 BW 的负例、未声明
-  cpu 的豁免）；既有 86 个用例把 `cpu avx512f/dq/bw/cd` 改为
-  `avx512vl`/`skylake-avx512`——原写法描述的是现实中不存在的
-  「有 DQ 无 VL」目标，改后与硬件一致。全部字节经 NASM 3.02 复核。
-  test_lang_asm 3670 → 3754 项检查；完整套件 215/215（Debug/Release）。
-- **文档**：syntax-v0.1.md §9.3 新增 AVX-512VL 规则与两个例外，
-  §9.7 移除该缺口。
+- **测试**：新增 15 个用例（VEX 回退、512 位不需 VL、标量豁免、5 条 VL 负例、4 条 VL 正向字节、`avx512vl` 不含 BW 的负例、未声明 cpu 的豁免）；既有 86 个用例把 `cpu avx512f/dq/bw/cd` 改为 `avx512vl`/`skylake-avx512`——原写法描述的是现实中不存在的「有 DQ 无 VL」目标，改后与硬件一致。全部字节经 NASM 3.02 复核。test_lang_asm 3670 → 3754 项检查；完整套件 215/215（Debug/Release）。
+- **文档**：syntax-v0.1.md §9.3 新增 AVX-512VL 规则与两个例外，§9.7 移除该缺口。
 
 ### 2026-11-11：B2.1–B2.4 AVX-512BW/DQ 数据批次（P8）
 
-- **B2.1 BW 整数算术/比较/打包**：47 个 EVEX.NDS 形式（TFV 元组；
-  其中 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 另含
-  m32bcst/T4、m64bcst/T8 广播形式）——
-  `vpaddb/w`、`vpsubb/w` 及 8 个饱和变体、`vpavgb/w`、k 目的
-  `vpcmpeqb/w`/`vpcmpgtb/w`、`vpmin/max` 的 ub/sb/uw/sw、
-  `vpunpckl/h bw/wd`、`vpacksswb`/`vpackssdw`/`vpackuswb`/
-  `vpackusdw`、`vpmaddubsw`/`vpmulhrsw`/`vpshufb`；要求 avx512bw。
-  交叉核对确认 `vpunpckl/h dq/qdq` 属 **avx512f**（dword/qword
-  元素），不在 BW 组。
-- **B2.2 BW 移位与掩码传送**：`vpsllw/vpsrlw/vpsraw` 的 EVEX 立即数
-  （NDD）与 `xmm/m128` 计数形式（计数宽度固定，T16）6 行；
-  `vpsllvw/vpsrlvw/vpsravw`（W1、TFV）与 `vpmovm2b/w`/
-  `vpmovb2m/w2m`（opcode 28/29、W0/W1、NM）7 个新助记符。
-- **B2.3 DQ 位逻辑/分类/抽取插入/范围**：`vand/vandn/vor/vxor`
-  的 ps/pd EVEX 形式各 2 行（ps W0/NP、pd W1/66，均要求
-  avx512dq）；`vpmullq`、`vfpclassps/pd`、`vextractf64x2`/
-  `vinsertf64x2`、`vrangeps/pd`（打包形式）共 12 行。`vextract/
+- **B2.1 BW 整数算术/比较/打包**：47 个 EVEX.NDS 形式（TFV 元组；其中 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 另含 m32bcst/T4、m64bcst/T8 广播形式）——`vpaddb/w`、`vpsubb/w` 及 8 个饱和变体、`vpavgb/w`、k 目的 `vpcmpeqb/w`/`vpcmpgtb/w`、`vpmin/max` 的 ub/sb/uw/sw、`vpunpckl/h bw/wd`、`vpacksswb`/`vpackssdw`/`vpackuswb`/ `vpackusdw`、`vpmaddubsw`/`vpmulhrsw`/`vpshufb`；要求 avx512bw。交叉核对确认 `vpunpckl/h dq/qdq` 属 **avx512f**（dword/qword 元素），不在 BW 组。
+- **B2.2 BW 移位与掩码传送**：`vpsllw/vpsrlw/vpsraw` 的 EVEX 立即数（NDD）与 `xmm/m128` 计数形式（计数宽度固定，T16）6 行；`vpsllvw/vpsrlvw/vpsravw`（W1、TFV）与 `vpmovm2b/w`/ `vpmovb2m/w2m`（opcode 28/29、W0/W1、NM）7 个新助记符。
+- **B2.3 DQ 位逻辑/分类/抽取插入/范围**：`vand/vandn/vor/vxor` 的 ps/pd EVEX 形式各 2 行（ps W0/NP、pd W1/66，均要求 avx512dq）；`vpmullq`、`vfpclassps/pd`、`vextractf64x2`/ `vinsertf64x2`、`vrangeps/pd`（打包形式）共 12 行。`vextract/
   insert f64x2` 使用 T16 元组（NASM 的 `t2` 为 16 字节，不是
-  Tatum 的 T2=×2）。`vfpclass` 的 2 个广播形式因只有 k 目的、
-  无向量操作数无法推断宽度，未登记；普通内存源按 128 位（LL=0）
-  编码。`vandps` 等 EVEX 形式属 DQ 而非 F，与计划预设一致。
-- **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/
-  `vcvtpd2qq`/`vcvtpd2uqq`/`vcvtqq2pd`/`vcvtuqq2pd` 各 2 行
-  （寄存器/内存 TFV + m64bcst/T8）。半宽目的转换
-  （`vcvttpd2udq` 等）因 xmm 目的无法区分 L0/L1 内存宽度，按
-  正确性优先原则延后。
-- **复核补测**：补齐 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq`
-  的 6 个广播行（m32bcst/T4、m64bcst/T8）；补测此前缺少直接正例的
-  广播行、T8 disp8 边界与 count-memory 的 LL2 覆盖。形式
-  1362→1462、助记符 833→853。
-- **测试**：新增 52+25+33+16=126 个正例与 12+14+18+10=54 个负例；
-  复核补测另加 28 正例 + 7 负例。全部正例期望字节经本机 NASM 3.02
-  与 iced-x86 1.22.0 双重核对（xmm/ymm/zmm、disp8 的 ±N 与 N±1
-  边界、广播、掩码/零合并）。`test_lang_asm` 最终 3726 项检查；
-  完整套件 Debug/Release 214/214。`check_insn_tables.py` 通过。
+  Tatum 的 T2=×2）。`vfpclass` 的 2 个广播形式因只有 k 目的、无向量操作数无法推断宽度，未登记；普通内存源按 128 位（LL=0）编码。`vandps` 等 EVEX 形式属 DQ 而非 F，与计划预设一致。
+- **B2.4 DQ 全宽 W1 转换**：`vcvttpd2qq`/`vcvttpd2uqq`/ `vcvtpd2qq`/`vcvtpd2uqq`/`vcvtqq2pd`/`vcvtuqq2pd` 各 2 行（寄存器/内存 TFV + m64bcst/T8）。半宽目的转换（`vcvttpd2udq` 等）因 xmm 目的无法区分 L0/L1 内存宽度，按正确性优先原则延后。
+- **复核补测**：补齐 `vpackssdw`/`vpackusdw` 与 `vpunpckl/h dq/qdq` 的 6 个广播行（m32bcst/T4、m64bcst/T8）；补测此前缺少直接正例的广播行、T8 disp8 边界与 count-memory 的 LL2 覆盖。形式 1362→1462、助记符 833→853。
+- **测试**：新增 52+25+33+16=126 个正例与 12+14+18+10=54 个负例；复核补测另加 28 正例 + 7 负例。全部正例期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（xmm/ymm/zmm、disp8 的 ±N 与 N±1 边界、广播、掩码/零合并）。`test_lang_asm` 最终 3726 项检查；完整套件 Debug/Release 214/214。`check_insn_tables.py` 通过。
 
 ### 2026-11-11：B1.7 掩码↔向量传送（P8）
 
-- **能力**：EVEX 发射路径支持 k 在 ModRM.rm（`vpmovm2*` 的 k 源）
-  与 ModRM.reg（`vpmov*2m` 的 k 目的）；k0..k7 直接编码进 3 位
-  rm/reg 字段，P0 的 B3/B4、R3/R4 保持"未扩展"保留值。
-  `emit_evex_modrm` 新增 `kreg_rm` 校验（复用 VEX 路径的
-  "requires a mask register" 文案）。
-- **新形式标志 `NM`**：VPMOVM2*/VPMOV*2M 不支持装饰符（EVEX.aaa
-  等字段必须为保留值，NASM 拒绝、iced-x86 判定非零 aaa 为无效）。
-  生成器新增 EVEX flag `NM` → `InsnForm.nomask`，发射期对任何
-  `{k}`/`{z}`/`{1toN}`/舍入装饰报
-  "instruction 'x' does not accept decorators"；`NM` 仅允许 EVEX
-  形式（VEX. 使用时报错）。
-- **数据**：4 行——`vpmovm2d`/`vpmovm2q`（`vzx,k`，操作码 38）、
-  `vpmovd2m`/`vpmovq2m`（`k,vzx`，操作码 39）；F3.0F38，D→W0、
-  Q→W1；LL 随向量操作数宽度（xmm/ymm/zmm）；要求 avx512dq。
-  形式 1358→1362、助记符 829→833、类型词仍 57。
-- **xmm/ymm 门控**：两族 xmm/ymm 形式在真实硬件上还需 avx512vl；
-  本批按既有约定统一登记 avx512dq，VL 门控留给 B3。
-- **测试**：14 正例 + 11 负例（先确认失败再实现）；全部 14 个正向
-  形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对
-  （覆盖 xmm/ymm/zmm、zmm16/zmm31 与 k0..k7）；负例覆盖扩展门控、
-  操作数种类/数量、无内存形式与装饰符拒绝。test_lang_asm
-  3246→3296 项检查；完整套件 Debug/Release 214/214。
+- **能力**：EVEX 发射路径支持 k 在 ModRM.rm（`vpmovm2*` 的 k 源）与 ModRM.reg（`vpmov*2m` 的 k 目的）；k0..k7 直接编码进 3 位 rm/reg 字段，P0 的 B3/B4、R3/R4 保持"未扩展"保留值。`emit_evex_modrm` 新增 `kreg_rm` 校验（复用 VEX 路径的 "requires a mask register" 文案）。
+- **新形式标志 `NM`**：VPMOVM2*/VPMOV*2M 不支持装饰符（EVEX.aaa 等字段必须为保留值，NASM 拒绝、iced-x86 判定非零 aaa 为无效）。生成器新增 EVEX flag `NM` → `InsnForm.nomask`，发射期对任何 `{k}`/`{z}`/`{1toN}`/舍入装饰报 "instruction 'x' does not accept decorators"；`NM` 仅允许 EVEX 形式（VEX. 使用时报错）。
+- **数据**：4 行——`vpmovm2d`/`vpmovm2q`（`vzx,k`，操作码 38）、`vpmovd2m`/`vpmovq2m`（`k,vzx`，操作码 39）；F3.0F38，D→W0、Q→W1；LL 随向量操作数宽度（xmm/ymm/zmm）；要求 avx512dq。形式 1358→1362、助记符 829→833、类型词仍 57。
+- **xmm/ymm 门控**：两族 xmm/ymm 形式在真实硬件上还需 avx512vl；本批按既有约定统一登记 avx512dq，VL 门控留给 B3。
+- **测试**：14 正例 + 11 负例（先确认失败再实现）；全部 14 个正向形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（覆盖 xmm/ymm/zmm、zmm16/zmm31 与 k0..k7）；负例覆盖扩展门控、操作数种类/数量、无内存形式与装饰符拒绝。test_lang_asm 3246→3296 项检查；完整套件 Debug/Release 214/214。
 - **文档**：`syntax-v0.1.md` 9.6/9.7 与 `05-high-level-design.md` 同步。
 - **后续**：B2 补 `vpmovm2b/w` 与 `vpmovb2m/w2m`（avx512bw）。
 
 ### 2026-11-11：C1 掩码寄存器指令（P8）
 
-- **编码事实修正**：掩码指令（KAND/KMOV/KSHIFT 等）实际使用 **VEX**
-  编码而非 EVEX（`VEX.L1`/`VEX.L0`；B/W/D/Q 由 pp 与 W 位区分，
-  KMOV 的 k↔GPR 形式用 F2）。计划中“EVEX 掩码形式”的预设不成立，
-  本批不涉及 EVEX 发射路径；EVEX 的 k 在 ModRM.rm 位置（B1.7 的
-  `vpmovm2*`/`vpmov*2m` 需要）留待 B1.7 实施。
-- **能力**：`k` 类型词放开为 ModRM.reg、ModRM.rm 与 VEX.vvvv 源；
-  `emit_vex_modrm` 增加 `kreg_rm` 校验与编码；生成器 `RM_TYPES`
-  允许 k；新增诊断类别 `E_KREG`（“operand N of 'x' must be a mask
-  register”），`k` 描述符的 err_kind/err_width 由 E_VEC3 改为 E_KREG。
-- **数据**：67 行——`kmovb/w/d/q` 各 5 个形式（k↔k、k↔m8/m16/m32/
-  m64 双向、k↔r32/r64 双向）、`kand*`/`kandn*`/`kor*`/`kxor*`/
-  `kxnor*`/`kadd*`/`knot*`/`kshiftl*`/`kshiftr*` 的 b/w/d/q、
-  `kunpckbw`/`kunpckwd`/`kunpckdq`、`ktest*`/`kortest*` 的 b/w/d/q。
-  形式 1291→1358、助记符 778→829、类型词仍为 57。
-- **扩展门控**：KMOV/KAND/KOR/KXOR/KXNOR/KNOT/KSHIFT/KORTEST 的
-  B→avx512dq、W→avx512f、D/Q→avx512bw；KADD 与 KTEST 的
-  B/W→avx512dq、D/Q→avx512bw；KUNPCKBW→avx512f、
-  KUNPCKWD/DQ→avx512bw。
-- **测试**：89 正例 + 25 负例（先确认失败再实现）；全部 67 个形式的
-  期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（覆盖 k0/k7、
-  高 GPR r8/r12/r13、负 disp8、省略宽度前缀）；负例覆盖扩展门控、
-  宽度/种类不匹配、装饰符/广播拒绝、k 作地址寄存器。test_lang_asm
-  3018→3246 项检查；完整套件 Debug/Release 214/214。
-- **遗留/后续**：B1.7 需要 EVEX k-rm 位置，随 B1.7 实施；EVEX vvvv
-  仍限向量寄存器（当前无 EVEX 指令需要 k 作 vvvv）。
+- **编码事实修正**：掩码指令（KAND/KMOV/KSHIFT 等）实际使用 **VEX** 编码而非 EVEX（`VEX.L1`/`VEX.L0`；B/W/D/Q 由 pp 与 W 位区分，KMOV 的 k↔GPR 形式用 F2）。计划中“EVEX 掩码形式”的预设不成立，本批不涉及 EVEX 发射路径；EVEX 的 k 在 ModRM.rm 位置（B1.7 的 `vpmovm2*`/`vpmov*2m` 需要）留待 B1.7 实施。
+- **能力**：`k` 类型词放开为 ModRM.reg、ModRM.rm 与 VEX.vvvv 源；`emit_vex_modrm` 增加 `kreg_rm` 校验与编码；生成器 `RM_TYPES` 允许 k；新增诊断类别 `E_KREG`（“operand N of 'x' must be a mask register”），`k` 描述符的 err_kind/err_width 由 E_VEC3 改为 E_KREG。
+- **数据**：67 行——`kmovb/w/d/q` 各 5 个形式（k↔k、k↔m8/m16/m32/ m64 双向、k↔r32/r64 双向）、`kand*`/`kandn*`/`kor*`/`kxor*`/ `kxnor*`/`kadd*`/`knot*`/`kshiftl*`/`kshiftr*` 的 b/w/d/q、`kunpckbw`/`kunpckwd`/`kunpckdq`、`ktest*`/`kortest*` 的 b/w/d/q。形式 1291→1358、助记符 778→829、类型词仍为 57。
+- **扩展门控**：KMOV/KAND/KOR/KXOR/KXNOR/KNOT/KSHIFT/KORTEST 的 B→avx512dq、W→avx512f、D/Q→avx512bw；KADD 与 KTEST 的 B/W→avx512dq、D/Q→avx512bw；KUNPCKBW→avx512f、KUNPCKWD/DQ→avx512bw。
+- **测试**：89 正例 + 25 负例（先确认失败再实现）；全部 67 个形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（覆盖 k0/k7、高 GPR r8/r12/r13、负 disp8、省略宽度前缀）；负例覆盖扩展门控、宽度/种类不匹配、装饰符/广播拒绝、k 作地址寄存器。test_lang_asm 3018→3246 项检查；完整套件 Debug/Release 214/214。
+- **遗留/后续**：B1.7 需要 EVEX k-rm 位置，随 B1.7 实施；EVEX vvvv 仍限向量寄存器（当前无 EVEX 指令需要 k 作 vvvv）。
 
 ### 2026-11-11：C2 元组/内存目的类型词 + B1.1/B1.4（P8）
 
-- **C2 元组**：按 B1.1/B1.4 的实际需要登记字面元组，不引入随 L
-  变化的命名元组词——NASM 的 QV/HV/OV/T1S 在这些形式里 N 均可按行
-  确定（窄化存储按源宽度分行、compress/expand 的 T1S 就是元素宽度
-  T4/T8），直接写 `T4/T8/T16/T32` 即可精确表达；仅新增 `T2`
-  （OV 的 xmm→mem16，disp8×2）。计划中的 EW 元组经 NASM 实测不适用
-  于 `vmovdqu*`（其内存形式为 FVM 全向量元组，即既有 TFV），不登记。
-- **C2 内存目的类型词**：新增 `m256`（57 个类型词）；`/s` 存储形式的
-  目的可位于 ModRM.rm，`MEM_TYPES` 校验同时接受固定向量寄存器
-  （`xmm`/`ymm`/`zmm`），使窄化存储的寄存器目的与内存目的共用
-  同一行。掩码 `{k}` 改为允许挂在存储形式的目的（rm）上；内存目的
-  的 `{z}` 明确报错（与 NASM 一致）。标量 EVEX 行（10 行）补 T1S
-  元组（ss→T4、sd→T8），disp8 压缩此前恒用 disp32。
-- **B1.1 数据**：12 行——`vmovdqa32`/`vmovdqa64`（W1）、
-  `vmovdqu16`（avx512bw）/`vmovdqu64`（W1）的装载/存储形式（TFV），
-  `vpbroadcastd`/`vpbroadcastq` 的内存源（T4/T8）、xmm 寄存器源与
-  r32/r64 源（操作码 7C）。
-- **B1.4 数据**：4 行 compress/expand（ps T4、pd T8，目的/源可为
-  寄存器或内存）；18 个窄化存储助记符各 6 行（3 个源宽度 × 寄存器/
-  内存目的）：`vpmovdb`/`vpmovdw`/`vpmovqb`/`vpmovqd`/`vpmovqw`/
-  `vpmovwb` 及 `vpmovs*`/`vpmovus*` 饱和变体，目的内存宽度随源
-  收窄（QV/HV/OV）。形式总数 1167→1291、助记符 750→778。
-- **测试**：51 个正例 + 9 个负例（先确认失败再实现；经本机 NASM
-  3.02 与 iced-x86 双重核对，69 个交叉用例逐字节一致），覆盖三种
-  宽度、disp8 边界（含 T2/T4/T8/T16/T32 的 N 倍数与非倍数）、
-  掩码存储、寄存器/内存目的、`{z}` 与掩码位置错误、cpu 门控；
-  test_lang_asm 2898→3018 项检查；完整套件 Debug/Release 214/214。
-- **遗留/后续**：`vpmovsx`/`vpmovzx` 的 EVEX 形式与 B2/B3 指令族
-  不在本批；xmm/ymm 的 EVEX 形式仍未按 `avx512vl` 门控（B3 统一
-  处理）；T1S4/T1S8 等固定元素数元组若 B2 转换指令需要再登记。
-- **文档**：syntax-v0.1.md 9.6/9.7 与 9.3 装饰符说明同步；本记录
-  归档。
+- **C2 元组**：按 B1.1/B1.4 的实际需要登记字面元组，不引入随 L 变化的命名元组词——NASM 的 QV/HV/OV/T1S 在这些形式里 N 均可按行确定（窄化存储按源宽度分行、compress/expand 的 T1S 就是元素宽度 T4/T8），直接写 `T4/T8/T16/T32` 即可精确表达；仅新增 `T2`（OV 的 xmm→mem16，disp8×2）。计划中的 EW 元组经 NASM 实测不适用于 `vmovdqu*`（其内存形式为 FVM 全向量元组，即既有 TFV），不登记。
+- **C2 内存目的类型词**：新增 `m256`（57 个类型词）；`/s` 存储形式的目的可位于 ModRM.rm，`MEM_TYPES` 校验同时接受固定向量寄存器（`xmm`/`ymm`/`zmm`），使窄化存储的寄存器目的与内存目的共用同一行。掩码 `{k}` 改为允许挂在存储形式的目的（rm）上；内存目的的 `{z}` 明确报错（与 NASM 一致）。标量 EVEX 行（10 行）补 T1S 元组（ss→T4、sd→T8），disp8 压缩此前恒用 disp32。
+- **B1.1 数据**：12 行——`vmovdqa32`/`vmovdqa64`（W1）、`vmovdqu16`（avx512bw）/`vmovdqu64`（W1）的装载/存储形式（TFV），`vpbroadcastd`/`vpbroadcastq` 的内存源（T4/T8）、xmm 寄存器源与 r32/r64 源（操作码 7C）。
+- **B1.4 数据**：4 行 compress/expand（ps T4、pd T8，目的/源可为寄存器或内存）；18 个窄化存储助记符各 6 行（3 个源宽度 × 寄存器/ 内存目的）：`vpmovdb`/`vpmovdw`/`vpmovqb`/`vpmovqd`/`vpmovqw`/ `vpmovwb` 及 `vpmovs*`/`vpmovus*` 饱和变体，目的内存宽度随源收窄（QV/HV/OV）。形式总数 1167→1291、助记符 750→778。
+- **测试**：51 个正例 + 9 个负例（先确认失败再实现；经本机 NASM 3.02 与 iced-x86 双重核对，69 个交叉用例逐字节一致），覆盖三种宽度、disp8 边界（含 T2/T4/T8/T16/T32 的 N 倍数与非倍数）、掩码存储、寄存器/内存目的、`{z}` 与掩码位置错误、cpu 门控；test_lang_asm 2898→3018 项检查；完整套件 Debug/Release 214/214。
+- **遗留/后续**：`vpmovsx`/`vpmovzx` 的 EVEX 形式与 B2/B3 指令族不在本批；xmm/ymm 的 EVEX 形式仍未按 `avx512vl` 门控（B3 统一处理）；T1S4/T1S8 等固定元素数元组若 B2 转换指令需要再登记。
+- **文档**：syntax-v0.1.md 9.6/9.7 与 9.3 装饰符说明同步；本记录归档。
 
 ### 2026-11-10：B1.5/B1.6 AVX-512 算术扩展与 CD 计数/冲突检测（P8）
 
-- **数据**：B1.5 新增 24 行（`vscalefps/pd` 的 EVEX.NDS 三操作数
-  形式；`vgetexpps/pd`、`vrcp14ps/pd`、`vrsqrt14ps/pd` 的两操作数
-  形式（vvvv 保留）；`vgetmantps/pd` 两操作数 + imm8；`valignd/q`
-  NDS + imm8；qword 形式 W1，全部含 `m32bcst`/`m64bcst` 广播形式，
-  要求 avx512f）。B1.6 新增 8 行（`vplzcntd/q`、`vpconflictd/q`
-  两操作数，qword W1，含广播形式，要求 avx512cd——`avx512cd` 键
-  首个使用者）。两批均为纯数据：全向量 TFV 元组 + 广播 T4/T8，
-  无需新类型词。形式总数 1135→1167、助记符 734→750。
-- **测试**：B1.5 18 正例 + 6 负例、B1.6 10 正例 + 4 负例（全部先
-  确认失败再实现；经本机 NASM 3.02 与 iced-x86 双重核对，覆盖
-  xmm/ymm/zmm 三种宽度、disp8×32/64 边界、广播 `{1to4}`/`{1to8}`/
-  `{1to16}`、两操作数 vvvv 保留、错误路径：缺 imm8、imm8 越界、
-  广播 N 不符、cpu 门控（avx512cd 单独启用）、操作数个数）；
-  test_lang_asm 2822→2898 项检查；完整套件 Debug/Release
-  204/204。
-- **提交方式**：B1.5 与 B1.6 两个小组并为一个提交（数据行与生成
-  头已交织，拆分需两次临时回退与重生成，成本高于收益；消息中
-  明确注明两个小组）。
+- **数据**：B1.5 新增 24 行（`vscalefps/pd` 的 EVEX.NDS 三操作数形式；`vgetexpps/pd`、`vrcp14ps/pd`、`vrsqrt14ps/pd` 的两操作数形式（vvvv 保留）；`vgetmantps/pd` 两操作数 + imm8；`valignd/q` NDS + imm8；qword 形式 W1，全部含 `m32bcst`/`m64bcst` 广播形式，要求 avx512f）。B1.6 新增 8 行（`vplzcntd/q`、`vpconflictd/q` 两操作数，qword W1，含广播形式，要求 avx512cd——`avx512cd` 键首个使用者）。两批均为纯数据：全向量 TFV 元组 + 广播 T4/T8，无需新类型词。形式总数 1135→1167、助记符 734→750。
+- **测试**：B1.5 18 正例 + 6 负例、B1.6 10 正例 + 4 负例（全部先确认失败再实现；经本机 NASM 3.02 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、disp8×32/64 边界、广播 `{1to4}`/`{1to8}`/ `{1to16}`、两操作数 vvvv 保留、错误路径：缺 imm8、imm8 越界、广播 N 不符、cpu 门控（avx512cd 单独启用）、操作数个数）；test_lang_asm 2822→2898 项检查；完整套件 Debug/Release 204/204。
+- **提交方式**：B1.5 与 B1.6 两个小组并为一个提交（数据行与生成头已交织，拆分需两次临时回退与重生成，成本高于收益；消息中明确注明两个小组）。
 
 ### 2026-11-10：B1.3 AVX-512 三目逻辑与洗牌（P8）
 
-- **数据**：新增 52 行（`vpternlogd`/`vpternlogq` 的 EVEX.NDS+imm8
-  形式，W0/W1；`vshufi32x4`/`vshufi64x2` 仅 ymm/zmm，NDS+imm8；
-  `vpermd`/`vpermq`/`vpermps`/`vpermpd` 的 EVEX 变量计数 NDS 形式
-  （仅 ymm/zmm）与 `vpermq`/`vpermpd` 的 imm8 形式；
-  `vpermi2d/q/ps/pd`、`vpermt2d/q/ps/pd` 的 EVEX.NDS 形式；全部含
-  `m32bcst`/`m64bcst` 广播形式），要求 avx512f；qword 形式 W1。
-  内存操作数均为全向量元组（TFV），广播按元素宽度压缩（T4/T8），
-  无需新类型词或元组。形式总数 1083→1135、助记符 722→734。
-- **行序**：`vpermd`/`vpermps`/`vpermq`(imm8)/`vpermpd`(imm8) 的
-  ymm EVEX 形式与既有 VEX 形式同签名并存（A2 kind 例外），VEX 行
-  在前——无装饰符命中 VEX、出现装饰符命中 EVEX（交叉验证覆盖两条
-  路径）。
-- **测试**：31 个正例 + 8 个负例（先确认失败再实现；全部经本机
-  NASM 3.02 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、
-  disp8×16/32/64 正负边界、广播 `{1to8}`/`{1to16}`、VEX/EVEX
-  自动选择与错误路径：缺 imm8、imm8 越界、无 xmm 形式、广播 N
-  不符、cpu 门控、操作数个数）；test_lang_asm 2744→2822 项检查；
-  完整套件 Debug/Release 204/204。
-- **已知缺口（留给 B3）**：xmm/ymm 的 EVEX 形式仍未按 avx512vl
-  门控（沿用 B1.2 约定，vzx 行只登记 avx512f）；NASM 交叉核对时
-  xmm/ymm EVEX 形式以 `cpu avx512vl` 汇编，字节与 Tatum 一致。
+- **数据**：新增 52 行（`vpternlogd`/`vpternlogq` 的 EVEX.NDS+imm8 形式，W0/W1；`vshufi32x4`/`vshufi64x2` 仅 ymm/zmm，NDS+imm8；`vpermd`/`vpermq`/`vpermps`/`vpermpd` 的 EVEX 变量计数 NDS 形式（仅 ymm/zmm）与 `vpermq`/`vpermpd` 的 imm8 形式；`vpermi2d/q/ps/pd`、`vpermt2d/q/ps/pd` 的 EVEX.NDS 形式；全部含 `m32bcst`/`m64bcst` 广播形式），要求 avx512f；qword 形式 W1。内存操作数均为全向量元组（TFV），广播按元素宽度压缩（T4/T8），无需新类型词或元组。形式总数 1083→1135、助记符 722→734。
+- **行序**：`vpermd`/`vpermps`/`vpermq`(imm8)/`vpermpd`(imm8) 的 ymm EVEX 形式与既有 VEX 形式同签名并存（A2 kind 例外），VEX 行在前——无装饰符命中 VEX、出现装饰符命中 EVEX（交叉验证覆盖两条路径）。
+- **测试**：31 个正例 + 8 个负例（先确认失败再实现；全部经本机 NASM 3.02 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、disp8×16/32/64 正负边界、广播 `{1to8}`/`{1to16}`、VEX/EVEX 自动选择与错误路径：缺 imm8、imm8 越界、无 xmm 形式、广播 N 不符、cpu 门控、操作数个数）；test_lang_asm 2744→2822 项检查；完整套件 Debug/Release 204/204。
+- **已知缺口（留给 B3）**：xmm/ymm 的 EVEX 形式仍未按 avx512vl 门控（沿用 B1.2 约定，vzx 行只登记 avx512f）；NASM 交叉核对时 xmm/ymm EVEX 形式以 `cpu avx512vl` 汇编，字节与 Tatum 一致。
 
 ### 2026-11-10：B1.2 AVX-512 移位与旋转（P8）
 
-- **数据**：新增 21 行（`vpsllq`/`vpsrlq`/`vpsraq` 的 EVEX.NDD.W
-  imm8 形式；`vpsllvq`/`vpsrlvq`/`vpsravq` 与 `vprolvd`/`vprorvd`/
-  `vprolvq`/`vprorvq` 的 EVEX.NDS 形式及 `m32bcst`/`m64bcst` 广播
-  形式；`vprold`/`vprord`/`vprolq`/`vprorq` 的 EVEX.NDD imm8
-  形式），全部要求 avx512f；形式总数 1062→1083、助记符 710→722。
-- **修复既有 bug**：装饰符把同个数的非 EVEX 形式全部过滤掉、且无
-  匹配 EVEX 形式时（如 `vpsllq xmm0, xmm1{k1}, xmm2`），
-  `expect_nops` 因 got==want 静默返回 true——语句不报错、零字节
-  输出。现在报 `decorator is only valid on EVEX forms...` 错误。
-- **测试**：24 个正例 + 6 个负例（先确认失败再实现；全部经本机
-  NASM 2.16+ 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、
-  disp8×64 边界、广播 `{1to8}`/`{1to16}`、VEX/EVEX 自动选择与
-  装饰符错误路径）；test_lang_asm 2721→2744 项检查；完整套件
-  204/204。
+- **数据**：新增 21 行（`vpsllq`/`vpsrlq`/`vpsraq` 的 EVEX.NDD.W imm8 形式；`vpsllvq`/`vpsrlvq`/`vpsravq` 与 `vprolvd`/`vprorvd`/ `vprolvq`/`vprorvq` 的 EVEX.NDS 形式及 `m32bcst`/`m64bcst` 广播形式；`vprold`/`vprord`/`vprolq`/`vprorq` 的 EVEX.NDD imm8 形式），全部要求 avx512f；形式总数 1062→1083、助记符 710→722。
+- **修复既有 bug**：装饰符把同个数的非 EVEX 形式全部过滤掉、且无匹配 EVEX 形式时（如 `vpsllq xmm0, xmm1{k1}, xmm2`），`expect_nops` 因 got==want 静默返回 true——语句不报错、零字节输出。现在报 `decorator is only valid on EVEX forms...` 错误。
+- **测试**：24 个正例 + 6 个负例（先确认失败再实现；全部经本机 NASM 2.16+ 与 iced-x86 双重核对，覆盖 xmm/ymm/zmm 三种宽度、disp8×64 边界、广播 `{1to8}`/`{1to16}`、VEX/EVEX 自动选择与装饰符错误路径）；test_lang_asm 2721→2744 项检查；完整套件 204/204。
 
 ### 2026-11-10：D9 `insns.dat` 头部"新增指令涉及改动范围"指引
 
-- 在 `insns.dat` 头部新增改动范围小节，按三层边界写明：①纯数据只改
-  `insns.dat` + 重新生成；②新类型词只改 `TYPE_WORDS` 词汇表
-  （C 源码零改动）；③新编码种类改生成器 kind + `lang_asm.c` 发射
-  函数；寄存器类独立于三层（只改 `regs.dat`）。
-- 同步修正本文第 2/3 节的滞后表述（编码规格 6→7 类、类型词
-  48→56、②层改动范围按 B5 收尾、形式数 1005→1062、助记符
-  702→710、查找方式线性→二分）。
-- 纯注释/文档改动：重新生成产物逐字节一致，`check_insn_tables.py`
-  通过。
+- 在 `insns.dat` 头部新增改动范围小节，按三层边界写明：①纯数据只改 `insns.dat` + 重新生成；②新类型词只改 `TYPE_WORDS` 词汇表（C 源码零改动）；③新编码种类改生成器 kind + `lang_asm.c` 发射函数；寄存器类独立于三层（只改 `regs.dat`）。
+- 同步修正本文第 2/3 节的滞后表述（编码规格 6→7 类、类型词 48→56、②层改动范围按 B5 收尾、形式数 1005→1062、助记符 702→710、查找方式线性→二分）。
+- 纯注释/文档改动：重新生成产物逐字节一致，`check_insn_tables.py` 通过。
 
 ### 2026-11-10：C8 第四批（标量 EVEX 与嵌入式舍入/SAE）
 
-- **嵌入式舍入/SAE**：`{rn-sae}`/`{rd-sae}`/`{ru-sae}`/`{rz-sae}`/
-  `{sae}` 装饰符（目标操作数，Tatum 语法与 NASM 的尾部独立装饰符
-  等价）；`Operand.rc`（1..4=RC 值、5=sae）；编码进 EVEX.b=1 与
-  LL 位（rn=00..rz=11，sae=00）；仅标量（l==0）形式、与广播互斥。
-  `parse_decorators` 重构为多记号装饰符（`rn-sae` 词法上是
-  IDENT '-' IDENT 三个记号，按拼接文本识别）。
-- **标量 EVEX 行**（10 行，L0 强制）：vaddss/vaddsd/vsubss/vsubsd/
-  vmulss/vmulsd/vdivss/vdivsd/vsqrtss/vsqrtsd——同签名与 VEX 行并存
-  （A2 kind 例外），装饰符（含舍入）强制 EVEX。交叉验证发现 sd 族
-  EVEX 为 W1（5 行补 W 标志）。
-- **测试**：新增 16 个单元用例（舍入四种模式、sae、掩码/零合并
-  组合、内存形式；全部经 NASM/iced 核对 + 4 个错误路径），
-  test_lang_asm 2648 → 2680 项检查；完整套件 199/199。
-- **文档**：syntax-v0.1.md（SAE 装饰符、标量 EVEX 形式）；本记录
-  归档。
+- **嵌入式舍入/SAE**：`{rn-sae}`/`{rd-sae}`/`{ru-sae}`/`{rz-sae}`/ `{sae}` 装饰符（目标操作数，Tatum 语法与 NASM 的尾部独立装饰符等价）；`Operand.rc`（1..4=RC 值、5=sae）；编码进 EVEX.b=1 与 LL 位（rn=00..rz=11，sae=00）；仅标量（l==0）形式、与广播互斥。`parse_decorators` 重构为多记号装饰符（`rn-sae` 词法上是 IDENT '-' IDENT 三个记号，按拼接文本识别）。
+- **标量 EVEX 行**（10 行，L0 强制）：vaddss/vaddsd/vsubss/vsubsd/ vmulss/vmulsd/vdivss/vdivsd/vsqrtss/vsqrtsd——同签名与 VEX 行并存（A2 kind 例外），装饰符（含舍入）强制 EVEX。交叉验证发现 sd 族 EVEX 为 W1（5 行补 W 标志）。
+- **测试**：新增 16 个单元用例（舍入四种模式、sae、掩码/零合并组合、内存形式；全部经 NASM/iced 核对 + 4 个错误路径），test_lang_asm 2648 → 2680 项检查；完整套件 199/199。
+- **文档**：syntax-v0.1.md（SAE 装饰符、标量 EVEX 形式）；本记录归档。
 
 ### 2026-11-10：C8 第三批（广播 {1toN}、W1 修正）
 
-- **广播 `{1toN}`**：新类型词 `m32bcst`/`m64bcst`（`F_BCST` 标志：
-  广播词与 `{1toN}` 装饰符互为前提，普通内存不匹配广播词、装饰过
-  的内存不匹配普通向量词）；`Operand.bcst` 记录 N；EVEX 发射增加
-  b 位（P2 bit4）；N × 元素字节数必须等于形式向量宽度（128/256/512
-  → 1to4/8/16 等），不符报错；disp8 按元素大小压缩（T4/T8 字面
-  元组）。词法器为 `1to16` 增加整体记号扫描（1toN 以数字开头，
-  原实现按"数字后跟标识符"直接报错）。新增 7 行（vaddps/vaddpd/
-  vmulps/vpaddd/vpaddq/vpandd/vpcmpeqd 的广播形式）。
-- **W1 修正**：交叉验证发现批 1 的 EVEX pd/q 形式缺 W 标志
-  （vaddpd/vsubpd/vmulpd 修正；vpaddq 的 EVEX 行整体缺失，补上）。
-- **测试**：新增 18 个单元用例（广播全部经 NASM/iced 核对 + 4 个
-  错误路径：N 不符、广播词缺装饰符、装饰符位置错误、元素不符），
-  test_lang_asm 2612 → 2648 项检查；完整套件 199/199。
-- **文档**：syntax-v0.1.md 补充 `{1toN}` 语法与广播元组规则；
-  本记录归档。
+- **广播 `{1toN}`**：新类型词 `m32bcst`/`m64bcst`（`F_BCST` 标志：广播词与 `{1toN}` 装饰符互为前提，普通内存不匹配广播词、装饰过的内存不匹配普通向量词）；`Operand.bcst` 记录 N；EVEX 发射增加 b 位（P2 bit4）；N × 元素字节数必须等于形式向量宽度（128/256/512 → 1to4/8/16 等），不符报错；disp8 按元素大小压缩（T4/T8 字面元组）。词法器为 `1to16` 增加整体记号扫描（1toN 以数字开头，原实现按"数字后跟标识符"直接报错）。新增 7 行（vaddps/vaddpd/ vmulps/vpaddd/vpaddq/vpandd/vpcmpeqd 的广播形式）。
+- **W1 修正**：交叉验证发现批 1 的 EVEX pd/q 形式缺 W 标志（vaddpd/vsubpd/vmulpd 修正；vpaddq 的 EVEX 行整体缺失，补上）。
+- **测试**：新增 18 个单元用例（广播全部经 NASM/iced 核对 + 4 个错误路径：N 不符、广播词缺装饰符、装饰符位置错误、元素不符），test_lang_asm 2612 → 2648 项检查；完整套件 199/199。
+- **文档**：syntax-v0.1.md 补充 `{1toN}` 语法与广播元组规则；本记录归档。
 
 ### 2026-11-10：C8 第二批（掩码目标、转换、TFV 元组）
 
-- **掩码目标形式**：新类型词 `k`（K_KREG 匹配类别：宽度 0 的特殊
-  寄存器，k0..k7，不可作 ModRM.rm/vvvv）；比较/测试类指令
-  （vpcmpeqd/vpcmpeqq/vpcmpgtd/vpcmpgtq/vptestmd/vptestmq）的 k 目的
-  编码进 ModRM.reg、写掩码 `{kN}` 进 aaa；k 目的与 `{z}` 互斥
-  （与 NASM 一致）。新增 8 行。
-- **TFV 全向量元组**：修复批 1 的隐患——宽度共享行（vzx）固定
-  T64 会使 xmm/ymm 形式的 disp8 按错误元组压缩（`[rax+64]` 误编为
-  disp8×64）。新增 `TFV` 后缀（tuple=0xFF），发射时按形式宽度缩放
-  （N=16<<l）；全部 vzx 行改 TFV。交叉验证含 xmm/ymm/zmm 三种宽度
-  的 disp8 压缩。
-- **转换指令**：vcvtdq2ps（等宽 TFV）、vcvtps2pd（源半宽：T32 的
-  512 形式 + L0/T8、L1/T16 的 128/256 形式）、vcvtpd2ps（目的半宽：
-  L2 强制 512 的 EVEX.W1 形式 + L0/T16 的 128 形式）。新增 4 行。
-- **A2 规则细化**：同签名但不同 kind 的形式允许并存（VEX 与 EVEX
-  的 xmm/ymm 转换形式），非 EVEX 形式必须在前——无装饰符时按顺序
-  取前者，装饰符只允许 EVEX 使后者可达。校验器正确拦截了初次添加
-  时的"歧义"冲突，规则随语义细化。
-- **测试**：新增 23 个单元用例（字节全部经 NASM/iced 核对 + 4 个
-  错误路径），test_lang_asm 2566 → 2612 项检查；完整套件 199/199。
-- **文档**：syntax-v0.1.md 的 AVX-512 段重写（掩码目标、转换、
-  TFV/元组规则、VEX/EVEX 自动选择语义）；本记录归档。
+- **掩码目标形式**：新类型词 `k`（K_KREG 匹配类别：宽度 0 的特殊寄存器，k0..k7，不可作 ModRM.rm/vvvv）；比较/测试类指令（vpcmpeqd/vpcmpeqq/vpcmpgtd/vpcmpgtq/vptestmd/vptestmq）的 k 目的编码进 ModRM.reg、写掩码 `{kN}` 进 aaa；k 目的与 `{z}` 互斥（与 NASM 一致）。新增 8 行。
+- **TFV 全向量元组**：修复批 1 的隐患——宽度共享行（vzx）固定 T64 会使 xmm/ymm 形式的 disp8 按错误元组压缩（`[rax+64]` 误编为 disp8×64）。新增 `TFV` 后缀（tuple=0xFF），发射时按形式宽度缩放（N=16<<l）；全部 vzx 行改 TFV。交叉验证含 xmm/ymm/zmm 三种宽度的 disp8 压缩。
+- **转换指令**：vcvtdq2ps（等宽 TFV）、vcvtps2pd（源半宽：T32 的 512 形式 + L0/T8、L1/T16 的 128/256 形式）、vcvtpd2ps（目的半宽：L2 强制 512 的 EVEX.W1 形式 + L0/T16 的 128 形式）。新增 4 行。
+- **A2 规则细化**：同签名但不同 kind 的形式允许并存（VEX 与 EVEX 的 xmm/ymm 转换形式），非 EVEX 形式必须在前——无装饰符时按顺序取前者，装饰符只允许 EVEX 使后者可达。校验器正确拦截了初次添加时的"歧义"冲突，规则随语义细化。
+- **测试**：新增 23 个单元用例（字节全部经 NASM/iced 核对 + 4 个错误路径），test_lang_asm 2566 → 2612 项检查；完整套件 199/199。
+- **文档**：syntax-v0.1.md 的 AVX-512 段重写（掩码目标、转换、TFV/元组规则、VEX/EVEX 自动选择语义）；本记录归档。
 
 ### 2026-11-10：C8 首批 EVEX/AVX-512
 
-- **寄存器**：`regs.dat` 增加 zmm0..31（宽度 64）与 k0..7（宽度 0，
-  不可作地址寄存器）；寄存器编码范围放宽到 0..31。
-- **新类型词**：`vzx`/`vzx/mvzx`/`mvzx`/`zmm`/`zmm/m512`（
-  `F_VEC_ANY` 标志：xmm/ymm/zmm 等宽族）+ 新诊断类别 `E_VEC3`。
+- **寄存器**：`regs.dat` 增加 zmm0..31（宽度 64）与 k0..7（宽度 0，不可作地址寄存器）；寄存器编码范围放宽到 0..31。
+- **新类型词**：`vzx`/`vzx/mvzx`/`mvzx`/`zmm`/`zmm/m512`（`F_VEC_ANY` 标志：xmm/ymm/zmm 等宽族）+ 新诊断类别 `E_VEC3`。
 - **EVEX 编码规格**（kind=6）：`EVEX.[NDS|NDD|W|L0|L1|L2]<pp>.
   <map>:<opc>(/r|/N|/s)[+ib][.T4|T8|T16|T32|T64]`，`InsnForm` 增加
-  `tuple` 字段；EVEX 前缀发射按 NASM/Intel 权威位布局（P0 的
-  R3/X3/B3/R4 补码位、向量 rm 的 B4 占用 X3 槽、索引 X4 在 P1
-  bit2、vvvv V4 在 P2 bit3），全部期望字节经本机 NASM + iced-x86
-  双重核对（20 个交叉验证用例逐字节一致，含 zmm16..31 高寄存器）。
-- **装饰符**：`{k1}..{k7}{z}`（`{z}` 必须与掩码同时出现，`{k0}`
-  拒绝）；lang 解析器允许语句内平衡的 `{..}` 分组（未闭合报错）；
-  装饰符只允许 EVEX 形式的目标操作数，出现装饰符时 xmm/ymm 也强制
-  EVEX 编码。
-- **disp8×N 压缩**：`mem_analyze` 增加 `disp8_scale` 参数，disp8 仅
-  当位移为 N 的倍数且商落在有符号 8 位时选用，写入压缩值；符号
-  引用恒用 disp32（两趟长度稳定）。
-- **逐形式能力检查**：`InsnForm` 增加 `feat` 字段（生成器发射），
-  `enc_insn_db` 在匹配成功后按形式检查扩展要求——修复了同一助记符
-  混有 VEX/EVEX 形式时 `InsnDef.feat`（只取首形式）漏检的设计缺陷。
-- **数据**：首批 17 行 AVX-512 指令（`vaddps`/`vaddpd`/`vsubps`/
-  `vsubpd`/`vmulps`/`vmulpd`/`vpaddd`/`vpsubd`/`vpandd`/`vpord`/
-  `vpxord`/`vmovdqu32`/`vmovdqu8`/`vpslld`/`vpsrld`），形式总数
-  1015 → 1032；`avx512f`/`avx512bw` 键在 cpus.dat 中已存在。
-- **测试**：新增 26 个单元用例（编码字节全部经 NASM/iced 验证 +
-  错误路径），test_lang_asm 2514 → 2566 项检查；完整套件 199/199。
-- **后续扩展**（本阶段未含）：EVEX 广播 `{1toN}`、嵌入式舍入/SAE
-  （b 位）、掩码目标形式（比较类指令的 k 目的）、`avx512vl` 等更多
-  指令与元组类型（HV/QV/T1S…）——机制均已就位，逐批加数据行即可。
-- **文档**：syntax-v0.1.md（装饰符/寄存器/AVX-512 首批指令）、
-  05-high-level-design.md（EVEX 形式说明）同步；本记录归档。
+  `tuple` 字段；EVEX 前缀发射按 NASM/Intel 权威位布局（P0 的 R3/X3/B3/R4 补码位、向量 rm 的 B4 占用 X3 槽、索引 X4 在 P1 bit2、vvvv V4 在 P2 bit3），全部期望字节经本机 NASM + iced-x86 双重核对（20 个交叉验证用例逐字节一致，含 zmm16..31 高寄存器）。
+- **装饰符**：`{k1}..{k7}{z}`（`{z}` 必须与掩码同时出现，`{k0}` 拒绝）；lang 解析器允许语句内平衡的 `{..}` 分组（未闭合报错）；装饰符只允许 EVEX 形式的目标操作数，出现装饰符时 xmm/ymm 也强制 EVEX 编码。
+- **disp8×N 压缩**：`mem_analyze` 增加 `disp8_scale` 参数，disp8 仅当位移为 N 的倍数且商落在有符号 8 位时选用，写入压缩值；符号引用恒用 disp32（两趟长度稳定）。
+- **逐形式能力检查**：`InsnForm` 增加 `feat` 字段（生成器发射），`enc_insn_db` 在匹配成功后按形式检查扩展要求——修复了同一助记符混有 VEX/EVEX 形式时 `InsnDef.feat`（只取首形式）漏检的设计缺陷。
+- **数据**：首批 17 行 AVX-512 指令（`vaddps`/`vaddpd`/`vsubps`/ `vsubpd`/`vmulps`/`vmulpd`/`vpaddd`/`vpsubd`/`vpandd`/`vpord`/ `vpxord`/`vmovdqu32`/`vmovdqu8`/`vpslld`/`vpsrld`），形式总数 1015 → 1032；`avx512f`/`avx512bw` 键在 cpus.dat 中已存在。
+- **测试**：新增 26 个单元用例（编码字节全部经 NASM/iced 验证 + 错误路径），test_lang_asm 2514 → 2566 项检查；完整套件 199/199。
+- **后续扩展**（本阶段未含）：EVEX 广播 `{1toN}`、嵌入式舍入/SAE（b 位）、掩码目标形式（比较类指令的 k 目的）、`avx512vl` 等更多指令与元组类型（HV/QV/T1S…）——机制均已就位，逐批加数据行即可。
+- **文档**：syntax-v0.1.md（装饰符/寄存器/AVX-512 首批指令）、05-high-level-design.md（EVEX 形式说明）同步；本记录归档。
 
 ### 2026-11-10：C7 短立即数形式 + 值域回退 + `strict`
 
-- **数据**：`IMM_CODES` 重编号（按值域宽窄排序，新增 `ibs`=符号扩展
-  imm8 短形式，值 3）；`insns.dat` 新增 10 行短形式（`$arith` 组的
-  `83/N+ibs` 模板 ×8、`push 6A/n+ibs`、`imul 6B/r+ibs`），形式总数
-  1005 → 1015。
+- **数据**：`IMM_CODES` 重编号（按值域宽窄排序，新增 `ibs`=符号扩展 imm8 短形式，值 3）；`insns.dat` 新增 10 行短形式（`$arith` 组的 `83/N+ibs` 模板 ×8、`push 6A/n+ibs`、`imul 6B/r+ibs`），形式总数 1005 → 1015。
 - **匹配语义**（`insn_imm_selectable`，文档见 syntax-v0.1.md 9.6）：
-  - `ibs` 短形式仅当立即数为**常量**且值域满足时匹配；含符号引用
-    （含 `$`）一律跳过 → 宽形式恒可用，两趟长度稳定、语句大小与
-    符号值无关；
-  - `strict byte/word/dword/qword`（解析于 `parse_operand`，新增
-    `Operand.strict`）只匹配对应编码宽度的立即数形式，`strict` 仅
-    允许立即数操作数；单独出现的 `strict` 标识符仍按普通符号处理。
-- **语义变化**（计划内）：`add eax, 5` → `83 C0 05`（原 `81`）、
-  `push 33` → `6A 21`（原 `68`）、`imul eax, ebx, 5` → `6B C3 05`
-  （原 `69`）；符号立即数行为不变（恒用宽形式）。既有测试与 golden
-  期望（lang_basic.hex）按新语义更新并逐字节核对。
-- **测试**：新增/更新 27 个单元用例（短形式选择、超值域回退、符号
-  立即数确定性、strict 全组合与错误路径），先确认失败再实现；
-  `tests/check_insn_tables.py` 与完整套件（199/199）保障无回归。
-- **文档**：`docs/syntax-v0.1.md` 9.6 节重写立即数形式选择规则并
-  新增 `strict` 说明；本记录同步。
+  - `ibs` 短形式仅当立即数为**常量**且值域满足时匹配；含符号引用（含 `$`）一律跳过 → 宽形式恒可用，两趟长度稳定、语句大小与符号值无关；
+  - `strict byte/word/dword/qword`（解析于 `parse_operand`，新增 `Operand.strict`）只匹配对应编码宽度的立即数形式，`strict` 仅允许立即数操作数；单独出现的 `strict` 标识符仍按普通符号处理。
+- **语义变化**（计划内）：`add eax, 5` → `83 C0 05`（原 `81`）、`push 33` → `6A 21`（原 `68`）、`imul eax, ebx, 5` → `6B C3 05`（原 `69`）；符号立即数行为不变（恒用宽形式）。既有测试与 golden 期望（lang_basic.hex）按新语义更新并逐字节核对。
+- **测试**：新增/更新 27 个单元用例（短形式选择、超值域回退、符号立即数确定性、strict 全组合与错误路径），先确认失败再实现；`tests/check_insn_tables.py` 与完整套件（199/199）保障无回归。
+- **文档**：`docs/syntax-v0.1.md` 9.6 节重写立即数形式选择规则并新增 `strict` 说明；本记录同步。
 
 ### 2026-11-10：B5 类型词语义表驱动化 + B6 组宏展开
 
-- **B5**：`gen_insn_tables.py` 的 `OPERAND_TYPES` 重构为 `TYPE_WORDS`
-  词汇表（每个词条带 kind/flags/reg_w/reg_code/mem_w/err_kind/
-  err_width/size_hint 八个语义字段），生成 `INSN_OP_DESCS` 描述符表
-  （`InsnOpDesc`）与枚举；`lang_asm.c` 的 `match_gpr_op`/
-  `match_insn_op`/`op_type_is_vec`/`op_type_reg_w`/`op_type_mem_w`/
-  `op_type_is_mem_only` 删除，替换为描述符驱动的
-  `match_gpr_desc`/`match_vpath_desc`/`match_insn_op`；约 130 行的
-  按类型词硬编码诊断链替换为 `report_match_error`（按 `err_kind`/
-  `err_width` 类别格式化，消息文本逐字不变——GPR 类消息按位宽显示、
-  宽度值取自描述符）。**新增类型词 = 只改 `TYPE_WORDS` 登记 + 重新
-  生成，`lang_asm.c` 零改动**（第 ② 层边界消除）。
-- **B6**：生成器新增组宏预处理器（`expand_groups`）：
-  `$group <名称> {<助记符>:<十六进制值>, ...}` 定义成员，
-  `$<名称> <操作数表> <编码模板> <扩展>` 模板行按"成员 × 模板"展开，
-  `{p}`/`{p:X}`/`{p+8}`/`{p//8}` 等单步算术替换；展开在四字段解析前
-  完成，产物参与既有全部校验。数据文件转换 6 个指令族：
-  `$arith`（8 大算术）、`$jcc`（含全部别名，30 成员）、`$cmovcc`、
-  `$setcc`、`$shift4`/`$rot`、`$incdec`/`$negnot`——`insns.dat` 从
-  1278 行降至 1152 行，展开后仍为 702 助记符/1005 形式（与转换前
-  逐行等价；期间 `sub`/`xor` 值写反被单元测试当场捕获并修正）。
-- **测试**：`tests/check_insn_tables.py` 新增 2 个组宏拒绝用例（未知
-  组、模板未紧跟定义）与 1 个正向用例（展开产物校验），连同
-  B5 的语义等价性由完整测试套件保障（199/199，含既有指令字节级
-  断言与诊断消息回归）。
+- **B5**：`gen_insn_tables.py` 的 `OPERAND_TYPES` 重构为 `TYPE_WORDS` 词汇表（每个词条带 kind/flags/reg_w/reg_code/mem_w/err_kind/ err_width/size_hint 八个语义字段），生成 `INSN_OP_DESCS` 描述符表（`InsnOpDesc`）与枚举；`lang_asm.c` 的 `match_gpr_op`/ `match_insn_op`/`op_type_is_vec`/`op_type_reg_w`/`op_type_mem_w`/ `op_type_is_mem_only` 删除，替换为描述符驱动的 `match_gpr_desc`/`match_vpath_desc`/`match_insn_op`；约 130 行的按类型词硬编码诊断链替换为 `report_match_error`（按 `err_kind`/ `err_width` 类别格式化，消息文本逐字不变——GPR 类消息按位宽显示、宽度值取自描述符）。**新增类型词 = 只改 `TYPE_WORDS` 登记 + 重新生成，`lang_asm.c` 零改动**（第 ② 层边界消除）。
+- **B6**：生成器新增组宏预处理器（`expand_groups`）：`$group <名称> {<助记符>:<十六进制值>, ...}` 定义成员，`$<名称> <操作数表> <编码模板> <扩展>` 模板行按"成员 × 模板"展开，`{p}`/`{p:X}`/`{p+8}`/`{p//8}` 等单步算术替换；展开在四字段解析前完成，产物参与既有全部校验。数据文件转换 6 个指令族：`$arith`（8 大算术）、`$jcc`（含全部别名，30 成员）、`$cmovcc`、`$setcc`、`$shift4`/`$rot`、`$incdec`/`$negnot`——`insns.dat` 从 1278 行降至 1152 行，展开后仍为 702 助记符/1005 形式（与转换前逐行等价；期间 `sub`/`xor` 值写反被单元测试当场捕获并修正）。
+- **测试**：`tests/check_insn_tables.py` 新增 2 个组宏拒绝用例（未知组、模板未紧跟定义）与 1 个正向用例（展开产物校验），连同 B5 的语义等价性由完整测试套件保障（199/199，含既有指令字节级断言与诊断消息回归）。
 - **文档**：`tools/insns.dat` 头部新增组宏语法说明；本记录同步。
 
 ### 2026-11-10：审查发现修复 + 回归测试补强
 
-对 2026-11-10 代码审查发现的剩余问题逐项修复，并为每个问题补上
-回归测试（先写测试确认失败、再修复、确认通过）：
+对 2026-11-10 代码审查发现的剩余问题逐项修复，并为每个问题补上回归测试（先写测试确认失败、再修复、确认通过）：
 
-- **RIP 相对位移**（`[rel]` + 尾随立即数/前缀）：`emit_modrm` 改为记录
-  `RipFix` 回填项（disp32 占位），`encode_insn` 在指令完整拼装后
-  （含 lock/rep 前缀）统一求值并回填，`resolve_rip_fixes` 负责值域
-  检查与错误定位。回归测试：`mov dword [rel b], 1`、`vpshufd xmm0,
+- **RIP 相对位移**（`[rel]` + 尾随立即数/前缀）：`emit_modrm` 改为记录 `RipFix` 回填项（disp32 占位），`encode_insn` 在指令完整拼装后（含 lock/rep 前缀）统一求值并回填，`resolve_rip_fixes` 负责值域检查与错误定位。回归测试：`mov dword [rel b], 1`、`vpshufd xmm0,
   [rel f], 0`、`lock add dword [rel a], eax`（修复前分别编出 disp=4/1/1）。
-- **分支松弛 `$` 求值**：`Asm` 增加 `cur_override`/`has_cur_override`，
-  `relax_step` 对每个 `BranchRec` 按分支自身位置覆盖 `$`。回归测试：
-  `jmp $-127`（此前被错误拒绝）与 `jmp $+5`。
-- **VEX 移位立即数形式**：10 行数据 `vx,vx/mvx,imm8` 改为 `vx,vx,imm8`
-  （Intel 无内存编码；此前 `vpslld ymm2, [rbx], 4` 编出 #UD 字节）。
-  回归测试：内存源全部 asm_fail + 寄存器源正例 `vpslld ymm1, ymm2, 4`
-  = `C5 F5 72 F2 04`。
-- **vmovss/vmovsd 操作数模型**：三操作数 merge 改 `xmm,xmm,xmm`、
-  两操作数 load 改 `xmm,m32|m64`（此前内存 merge 编出 #UD、寄存器
-  load 编出隐式 xmm0 merge）。回归测试：四种错误形式全部 asm_fail。
+- **分支松弛 `$` 求值**：`Asm` 增加 `cur_override`/`has_cur_override`，`relax_step` 对每个 `BranchRec` 按分支自身位置覆盖 `$`。回归测试：`jmp $-127`（此前被错误拒绝）与 `jmp $+5`。
+- **VEX 移位立即数形式**：10 行数据 `vx,vx/mvx,imm8` 改为 `vx,vx,imm8`（Intel 无内存编码；此前 `vpslld ymm2, [rbx], 4` 编出 #UD 字节）。回归测试：内存源全部 asm_fail + 寄存器源正例 `vpslld ymm1, ymm2, 4` = `C5 F5 72 F2 04`。
+- **vmovss/vmovsd 操作数模型**：三操作数 merge 改 `xmm,xmm,xmm`、两操作数 load 改 `xmm,m32|m64`（此前内存 merge 编出 #UD、寄存器 load 编出隐式 xmm0 merge）。回归测试：四种错误形式全部 asm_fail。
 - **孤儿文档注释**：删除 `lang_asm.c` 中描述已删除手写编码器的注释。
-- **生成器正向用例**：`tests/check_insn_tables.py` 增加 2 个正向用例
-  （同签名值域窄在前被接受、N66 标志写入 `.no66 = 1`），防止校验
-  过严或标志解析回归。
-- **验证**：Debug/Release 零警告，完整 ctest 199/199 通过，
-  test_lang_asm 单测 2474 项检查全部通过。
+- **生成器正向用例**：`tests/check_insn_tables.py` 增加 2 个正向用例（同签名值域窄在前被接受、N66 标志写入 `.no66 = 1`），防止校验过严或标志解析回归。
+- **验证**：Debug/Release 零警告，完整 ctest 199/199 通过，test_lang_asm 单测 2474 项检查全部通过。
 
 ### 2026-11-10：A1–A4
 
-- **A1 排序助记符表 + 二分查找**：`gen_insn_tables.py` 的 `generate()`
-  按助记符（忽略大小写）排序 `INSN_DEFS`；生成头文件中的
-  `insn_mn_eq` + 线性扫描替换为 `insn_mn_cmp` + 二分查找。形式顺序
-  不变，匹配语义不变（纯性能重构，无行为测试新增）。
-- **A2 形式重叠检测**：`gen_insn_tables.py` 的 `parse()` 新增同签名
-  校验：签名与立即数后缀都相同 → 报"ambiguous"；值域窄的形式声明在
-  后 → 报"narrower … declare narrower forms first"。
-  `tests/check_insn_tables.py` 新增 2 个拒绝用例（先写测试、确认失败、
-  再实现）。
-- **A3 designated initializers**：`INSN_FORMS`/`INSN_DEFS` 全部改为
-  C99 designated initializers 输出，字段增删不再静默错位（背景：
-  2026-11-10 修复的 `Form()` 构造参数错位事故，正是位置绑定的后果）。
-- **A4 寄存器表数据化**：新增 `tools/regs.dat`（名称/宽度/编码/标志，
-  100 个寄存器，含 high8 与 force_rex 标志），`gen_cpu_tables.py` 读取
-  并生成 `RegDef`/`REGS[]` 到 `lang_cpu_tables.h`；`lang_asm.c` 删除
-  手写 `RegDef`/`REGS[]`（约 60 行），保留 `ST_REGS` 与 `reg_lookup`。
-  寄存器语义与顺序完全不变（原有 100 个寄存器逐一对应）。
-- **测试基础设施**：`tests/check_insn_tables.py` 扩展为同时校验
-  `lang_insn_tables.h` 与 `lang_cpu_tables.h` 的重新生成一致性（临时
-  目录执行、不修改源码树），非法数据行拒绝用例增至 7 个。
-- **验证**：Debug 构建零警告，完整 ctest 199/199 通过（含新增
-  `insn_tables_gen` 用例）。
-- **文档**：`docs/05-high-level-design.md` 同步更新（寄存器表来源、排序查找、
-  生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的
-  过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充
-  生成器对排序契约的校验说明。
+- **A1 排序助记符表 + 二分查找**：`gen_insn_tables.py` 的 `generate()` 按助记符（忽略大小写）排序 `INSN_DEFS`；生成头文件中的 `insn_mn_eq` + 线性扫描替换为 `insn_mn_cmp` + 二分查找。形式顺序不变，匹配语义不变（纯性能重构，无行为测试新增）。
+- **A2 形式重叠检测**：`gen_insn_tables.py` 的 `parse()` 新增同签名校验：签名与立即数后缀都相同 → 报"ambiguous"；值域窄的形式声明在后 → 报"narrower … declare narrower forms first"。`tests/check_insn_tables.py` 新增 2 个拒绝用例（先写测试、确认失败、再实现）。
+- **A3 designated initializers**：`INSN_FORMS`/`INSN_DEFS` 全部改为 C99 designated initializers 输出，字段增删不再静默错位（背景：2026-11-10 修复的 `Form()` 构造参数错位事故，正是位置绑定的后果）。
+- **A4 寄存器表数据化**：新增 `tools/regs.dat`（名称/宽度/编码/标志，100 个寄存器，含 high8 与 force_rex 标志），`gen_cpu_tables.py` 读取并生成 `RegDef`/`REGS[]` 到 `lang_cpu_tables.h`；`lang_asm.c` 删除手写 `RegDef`/`REGS[]`（约 60 行），保留 `ST_REGS` 与 `reg_lookup`。寄存器语义与顺序完全不变（原有 100 个寄存器逐一对应）。
+- **测试基础设施**：`tests/check_insn_tables.py` 扩展为同时校验 `lang_insn_tables.h` 与 `lang_cpu_tables.h` 的重新生成一致性（临时目录执行、不修改源码树），非法数据行拒绝用例增至 7 个。
+- **验证**：Debug 构建零警告，完整 ctest 199/199 通过（含新增 `insn_tables_gen` 用例）。
+- **文档**：`docs/05-high-level-design.md` 同步更新（寄存器表来源、排序查找、生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充生成器对排序契约的校验说明。
 
 ### 2026-11-30：AVX-512 FP16 遗留非转换（TC-197 / ADR-0140）
 
 补 10 个助记符 / 14 行数据，全部复用 `avx512fp16`：
 
-- **比较族（2 / 2）**：`vcomish`/`vucomish` 为
-  `EVEX.LIG.NM.SAE.NP.M5:2F/2E/r.T2`，`xmm,xmm/m16`，元组
-  `T2`；`NM` 使 vvvv 保留，SDM 无写掩码，`{sae}` 是唯一的
-  EVEX.b 用途，因此一行覆盖两种写法。
-- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 走
-  `NP.0F3A:56/08`，两行分别为 `vzx,vzx/mvzx,imm8`（`TFV`）与
-  `vzx,m16bcst,imm8`（`T2`）；`vreducesh`/`vrndscalesh` 走
-  `57/0A` 的 `xmm,xmm/m16,imm8`（`T2`）。vvvv 保留（`role=0`），
-  与既有 `vreduceps`/`vrndscaleps` 同构；收 `{k}{z}`，不收 SAE。
-- **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走
-  `NDS.LIG.F2/F3.MAP6:D7`，`xmm,xmm,xmm/m32`（`T4`）；
-  `vfcmulcph`/`vfmulcph` 走 `D6`，两行 `TFV` 与
-  `m32bcst`（`T4`）。共轭版 pp=F2、非共轭版 pp=F3；一对 FP16
-  占 32 位，所以广播与标量内存都用 `T4`。两操作数简写由
-  ADR-0074 D3 的既有路径按 `dest,dest,src` 补齐，字节一致。
-- SDM 只列 512 位的 `{sae}`/`{er}`，NASM 3.02 全部拒绝；
-  按「可逐字节核验」口径不登记，等真实场景再开 ADR。
+- **比较族（2 / 2）**：`vcomish`/`vucomish` 为 `EVEX.LIG.NM.SAE.NP.M5:2F/2E/r.T2`，`xmm,xmm/m16`，元组 `T2`；`NM` 使 vvvv 保留，SDM 无写掩码，`{sae}` 是唯一的 EVEX.b 用途，因此一行覆盖两种写法。
+- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 走 `NP.0F3A:56/08`，两行分别为 `vzx,vzx/mvzx,imm8`（`TFV`）与 `vzx,m16bcst,imm8`（`T2`）；`vreducesh`/`vrndscalesh` 走 `57/0A` 的 `xmm,xmm/m16,imm8`（`T2`）。vvvv 保留（`role=0`），与既有 `vreduceps`/`vrndscaleps` 同构；收 `{k}{z}`，不收 SAE。
+- **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走 `NDS.LIG.F2/F3.MAP6:D7`，`xmm,xmm,xmm/m32`（`T4`）；`vfcmulcph`/`vfmulcph` 走 `D6`，两行 `TFV` 与 `m32bcst`（`T4`）。共轭版 pp=F2、非共轭版 pp=F3；一对 FP16 占 32 位，所以广播与标量内存都用 `T4`。两操作数简写由 ADR-0074 D3 的既有路径按 `dest,dest,src` 补齐，字节一致。
+- SDM 只列 512 位的 `{sae}`/`{er}`，NASM 3.02 全部拒绝；按「可逐字节核验」口径不登记，等真实场景再开 ADR。
 
 ### 2026-11-30：HINT_NOP 保留 NOP 族（TC-198 / ADR-0141）
 
-- 补 `hint_nop21`～`hint_nop43` 共 23 个助记符 / 69 个形式，
-  `SSE.66.0F` / `SSE.NP.0F` / `SSE.W.NP.0F` 三种宽度各一行，
-  操作数写 `r16/m16`、`r32/m32`、`r64/m64`；固定 `/reg` 由
-  编号映射，与 `rdrand` 的 `SSE.*.0F:C7/6` 三行写法同构。
-  空能力键 `-`，xref 分类 `a`（NOP 不读写内存）。
-- **生成器偏离 D4**：`gen_insn_tables.py` 原校验助记符必须
-  `isalnum()`，拒绝 NASM 名称里的 `_`；`src/lang_lexer.c`
-  的标识符规则本就允许任意位置下划线，生成物里助记符仅为
-  字符串键，故改为「小写字母数字或 `_`」。既有行判定不变，
-  编码器与反汇编器源码零改动。
-- 红阶段 `test_lang_asm` 33 失败（11209 项）、
-  `test_lang_disasm` 14 失败（5174 项）、矩阵 13 条不符；
-  绿阶段 **11242 / 5262** 全绿，矩阵 835 条（811 条 `same`）；
-  `check_insn_tables.py` 3107 形式 / 1504 助记符 / 76 键；
-  审计两侧成功 1132、候选 146、未定 599（`--check` 复现）。
-  Debug/Release 各 0 warning/0 error。
+- 补 `hint_nop21`～`hint_nop43` 共 23 个助记符 / 69 个形式，`SSE.66.0F` / `SSE.NP.0F` / `SSE.W.NP.0F` 三种宽度各一行，操作数写 `r16/m16`、`r32/m32`、`r64/m64`；固定 `/reg` 由编号映射，与 `rdrand` 的 `SSE.*.0F:C7/6` 三行写法同构。空能力键 `-`，xref 分类 `a`（NOP 不读写内存）。
+- **生成器偏离 D4**：`gen_insn_tables.py` 原校验助记符必须 `isalnum()`，拒绝 NASM 名称里的 `_`；`src/lang_lexer.c` 的标识符规则本就允许任意位置下划线，生成物里助记符仅为字符串键，故改为「小写字母数字或 `_`」。既有行判定不变，编码器与反汇编器源码零改动。
+- 红阶段 `test_lang_asm` 33 失败（11209 项）、`test_lang_disasm` 14 失败（5174 项）、矩阵 13 条不符；绿阶段 **11242 / 5262** 全绿，矩阵 835 条（811 条 `same`）；`check_insn_tables.py` 3107 形式 / 1504 助记符 / 76 键；审计两侧成功 1132、候选 146、未定 599（`--check` 复现）。Debug/Release 各 0 warning/0 error。
 
 ### 2026-11-30：XSAVE64 与 MOVRS/PREFETCH 访存小族（TC-199 / ADR-0142）
 
-- 补 8 个助记符 / 11 个形式：XSAVE64 四条沿用 `SSE.W.NP.0F`
-  的固定 `/reg` 与 `xsave` 键；`prefetchit0/1`/`prefetchrst2`
-  落 `SSE.NP.0F:18` 的 `/7`、`/6`、`/4`；`movrs` 四宽度中 8 位
-  用 `SSE.NP.0F38:8A/r`，其余用 `SSE.66.NP.0F38:8B/r` 等。
-- 新增 `prefetchi`、`movrs` 两键（`cpus.dat` `[isa]`，父 `-`），
-  依据 NASM 3.02 手册附录 F 的特性标记；XSAVE64 仍挂 `xsave`。
-  访存分类 XSAVE64 `w`、三条预取 `a`、MOVRS `- r`。
-- 生成器对 `/r` 描述符要求首操作数是纯寄存器类型，故 MOVRS 写
-  `r8,m8` 等而不是 `r8/m8`；`m8`～`m64` 让反汇编显式渲染宽度词，
-  往返文本按此写，字节不变。
-- 红阶段 `test_lang_asm` 15 失败（11269 项）、
-  `test_lang_disasm` 13 失败（5287 项）、矩阵 12 条不符；
-  绿阶段 **11284 / 5371** 全绿，矩阵 847 条（823 条 `same`）；
-  `check_insn_tables.py` 3118 形式 / 1512 助记符 / 78 键；
-  审计两侧成功 1140、候选 138、未定 599（`--check` 复现）。
-  Debug/Release 各 0 warning/0 error。
+- 补 8 个助记符 / 11 个形式：XSAVE64 四条沿用 `SSE.W.NP.0F` 的固定 `/reg` 与 `xsave` 键；`prefetchit0/1`/`prefetchrst2` 落 `SSE.NP.0F:18` 的 `/7`、`/6`、`/4`；`movrs` 四宽度中 8 位用 `SSE.NP.0F38:8A/r`，其余用 `SSE.66.NP.0F38:8B/r` 等。
+- 新增 `prefetchi`、`movrs` 两键（`cpus.dat` `[isa]`，父 `-`），依据 NASM 3.02 手册附录 F 的特性标记；XSAVE64 仍挂 `xsave`。访存分类 XSAVE64 `w`、三条预取 `a`、MOVRS `- r`。
+- 生成器对 `/r` 描述符要求首操作数是纯寄存器类型，故 MOVRS 写 `r8,m8` 等而不是 `r8/m8`；`m8`～`m64` 让反汇编显式渲染宽度词，往返文本按此写，字节不变。
+- 红阶段 `test_lang_asm` 15 失败（11269 项）、`test_lang_disasm` 13 失败（5287 项）、矩阵 12 条不符；绿阶段 **11284 / 5371** 全绿，矩阵 847 条（823 条 `same`）；`check_insn_tables.py` 3118 形式 / 1512 助记符 / 78 键；审计两侧成功 1140、候选 138、未定 599（`--check` 复现）。Debug/Release 各 0 warning/0 error。
 
-验证：红阶段 `test_lang_asm` 21 失败（11141 项）、
-`test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147**
-全绿；`nasm_syntax_matrix` 822 条（802 条 NASM 通过、798 条
-`same`、0 条不符）；`check_insn_tables.py` 3038 形式 /
-1481 助记符 / 76 键；审计两侧成功 1109、候选 169、未定 599
-（`--check` 复现）。Debug/Release 各 0 warning/0 error。
+验证：红阶段 `test_lang_asm` 21 失败（11141 项）、`test_lang_disasm` 15 失败（5055 项）；绿阶段 **11162 / 5147** 全绿；`nasm_syntax_matrix` 822 条（802 条 NASM 通过、798 条 `same`、0 条不符）；`check_insn_tables.py` 3038 形式 / 1481 助记符 / 76 键；审计两侧成功 1109、候选 169、未定 599（`--check` 复现）。Debug/Release 各 0 warning/0 error。
 
 ### 2026-12-01：NASM `{vex}` 语句前缀（TC-200 / ADR-0143）
 
-- `{vex}` 不是新的编码种类，而是**形式选择输入**：`asm_body()` 在
-  NASM 方言剥掉语句头的 `{`/`vex`/`}`（大小写不敏感、重复幂等），
-  `force_vex` 经 `encode_insn()`/`dispatch_insn()` 传到
-  `enc_insn_db()`；不写进 `Operand`，不进 `Asm` 全局状态，两趟组装
-  行为一致。
-- 生成器事实：`VEX.*` 描述符生成 `.kind = 0`，`EVEX.*` 生成
-  `.kind = 6`。强制 VEX 时先扫该助记符是否有 kind 0 形式，没有则
-  报 `AS259`；匹配循环跳过 `kind != 0` 的行，VEX 行之间仍按 INV-04
-  首匹配，发射阶段与字节不变。
-- 只识别 NASM 方言；`{vex}` 后接伪指令、语句前缀或单独成句报
-  `AS259`，默认方言仍报 `AS165`。重复 `{vex}` 幂等接受，不仿
-  NASM 的冗余前缀 warning（已登记偏离）。本批不新增指令数据行、
-  能力键或类型词；指令表仍是 3118 形式 / 1512 助记符 / 78 键，
-  审计候选仍是 138。
-- 红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*`
-  4 条全不符；绿阶段 **11308** 全绿，矩阵 851 条（827 条 `same`），
-  `diag_codes_check` 500 码 / 856 调用点。
+- `{vex}` 不是新的编码种类，而是**形式选择输入**：`asm_body()` 在 NASM 方言剥掉语句头的 `{`/`vex`/`}`（大小写不敏感、重复幂等），`force_vex` 经 `encode_insn()`/`dispatch_insn()` 传到 `enc_insn_db()`；不写进 `Operand`，不进 `Asm` 全局状态，两趟组装行为一致。
+- 生成器事实：`VEX.*` 描述符生成 `.kind = 0`，`EVEX.*` 生成 `.kind = 6`。强制 VEX 时先扫该助记符是否有 kind 0 形式，没有则报 `AS259`；匹配循环跳过 `kind != 0` 的行，VEX 行之间仍按 INV-04 首匹配，发射阶段与字节不变。
+- 只识别 NASM 方言；`{vex}` 后接伪指令、语句前缀或单独成句报 `AS259`，默认方言仍报 `AS165`。重复 `{vex}` 幂等接受，不仿 NASM 的冗余前缀 warning（已登记偏离）。本批不新增指令数据行、能力键或类型词；指令表仍是 3118 形式 / 1512 助记符 / 78 键，审计候选仍是 138。
+- 红阶段 `test_lang_asm` 6 失败（11304 项）、矩阵 `tc200-*` 4 条全不符；绿阶段 **11308** 全绿，矩阵 851 条（827 条 `same`），`diag_codes_check` 500 码 / 856 调用点。
 
 ## 2026-12-01：AVX-VNNI VEX 族（TC-201 / ADR-0144）
 
-- 新增 16 行 `vx,vx,vx/mvx` 的 `VEX.NDS.<pp>.0F38:<op>/r` 形式，
-  全部贴在对应助记符既有 EVEX 行**之后**：默认 `cpu all` 仍按
-  INV-04 命中 EVEX，`{vex}` 由 ADR-0143 过滤掉 EVEX 后取 VEX。
-  VEX 行操作数词 `vx` 与 EVEX 行 `vzx` 签名不同，不触发生成器的
-  同签名行序校验；16 个助记符本来就存在，故助记符仍 1512，
-  形式 3118→**3134**。
-- 新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`），
-  `alderlake`/`raptorlake`/`sapphirerapids`/`zen4` 追加 `avxvnni`；
-  `xref_access.dat` 已有 16 条 `- - r`，本批不重复追加。能力键
-  78→**81**。
-- 手册 F.1.79～F.1.81 的 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖，
-  不写固定宽度双行；编码器、反汇编器与诊断码零改动，反汇编靠
-  `insns.dat` 唯一源自动获得 VEX 解码。
-- 审计模板集仍无三向量操作数模板，报告计数保持 138 候选 /
-  599 未定；逐字节判据由 NASM 矩阵与单测承担。红阶段
-  `test_lang_asm` 67/11393、`test_lang_disasm` 17/5404 失败、
-  矩阵 `tc201-*` 32 条不符；绿阶段 **11460** / **5449**，
-  矩阵 887 条（863 条 `same`）。
+- 新增 16 行 `vx,vx,vx/mvx` 的 `VEX.NDS.<pp>.0F38:<op>/r` 形式，全部贴在对应助记符既有 EVEX 行**之后**：默认 `cpu all` 仍按 INV-04 命中 EVEX，`{vex}` 由 ADR-0143 过滤掉 EVEX 后取 VEX。VEX 行操作数词 `vx` 与 EVEX 行 `vzx` 签名不同，不触发生成器的同签名行序校验；16 个助记符本来就存在，故助记符仍 1512，形式 3118→**3134**。
+- 新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键（父 `avx`），`alderlake`/`raptorlake`/`sapphirerapids`/`zen4` 追加 `avxvnni`；`xref_access.dat` 已有 16 条 `- - r`，本批不重复追加。能力键 78→**81**。
+- 手册 F.1.79～F.1.81 的 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖，不写固定宽度双行；编码器、反汇编器与诊断码零改动，反汇编靠 `insns.dat` 唯一源自动获得 VEX 解码。
+- 审计模板集仍无三向量操作数模板，报告计数保持 138 候选 / 599 未定；逐字节判据由 NASM 矩阵与单测承担。红阶段 `test_lang_asm` 67/11393、`test_lang_disasm` 17/5404 失败、矩阵 `tc201-*` 32 条不符；绿阶段 **11460** / **5449**，矩阵 887 条（863 条 `same`）。
 
 ## 2026-12-01：零扩展部分向量拷贝（TC-202 / ADR-0145）
 
-- `insns.dat` 新增四行，全部挂现有 `avx10-2`，不新增能力键/
-  型号/类型词/诊断码：`vmovd xmm,xmm` 用
-  `EVEX.NM.F3.0F:7E/r.T4`；`vmovw xmm,xmm` 用
-  `EVEX.NM.F3.M5:6E/r.T2`；`vmovw xmm,r16/m16` 与
-  `vmovw r16/m16,xmm` 分别用 `EVEX.NM.66.M5:6E/r.T2` 与
-  `EVEX.NM.66.M5:7E/s.T2`。向量源用 pp=F3 与既有 EVEX(66) 的
-  r/m 源行区分，固定 `xmm` 决定 LL=0，`NM` 拒绝掩码/广播；
-  默认 VEX 短形与既有行序不变。反汇编靠唯一源自动获得四行。
-- `xref_access.dat` 新增 `vmovw   w r`；`vmovd` 已有 `w r`
-  不改。助记符 1512→**1513**，形式 3134→**3138**，键仍 81。
-- 取证时原计划用 NASM 的 `r16w` 写高位 GPR，但 tatum 词法层
-  不接受这个别名（属既有寄存器命名差异，非本批缺陷），改用
-  `r9w`，NASM 与 tatum 同为 `62 45 7D 08 6E F9`；已同步修正
-  矩阵与单测用例，不扩本批范围。
-- 审计重生成：两侧成功 1140→**1142**、候选 138→**136**、
-  未定仍 599，`--check` 逐字节一致。红阶段 `test_lang_asm`
-  12/11490、`test_lang_disasm` 5/5458 失败、矩阵 `tc202-*`
-  10 条不符；绿阶段 **11502** / **5489** 全绿，矩阵
-  887→**900** 条（876 条 `same`、2 条既有登记 `diff`、
-  4 条 `gap`、不符 0）。
+- `insns.dat` 新增四行，全部挂现有 `avx10-2`，不新增能力键/ 型号/类型词/诊断码：`vmovd xmm,xmm` 用 `EVEX.NM.F3.0F:7E/r.T4`；`vmovw xmm,xmm` 用 `EVEX.NM.F3.M5:6E/r.T2`；`vmovw xmm,r16/m16` 与 `vmovw r16/m16,xmm` 分别用 `EVEX.NM.66.M5:6E/r.T2` 与 `EVEX.NM.66.M5:7E/s.T2`。向量源用 pp=F3 与既有 EVEX(66) 的 r/m 源行区分，固定 `xmm` 决定 LL=0，`NM` 拒绝掩码/广播；默认 VEX 短形与既有行序不变。反汇编靠唯一源自动获得四行。
+- `xref_access.dat` 新增 `vmovw   w r`；`vmovd` 已有 `w r` 不改。助记符 1512→**1513**，形式 3134→**3138**，键仍 81。
+- 取证时原计划用 NASM 的 `r16w` 写高位 GPR，但 tatum 词法层不接受这个别名（属既有寄存器命名差异，非本批缺陷），改用 `r9w`，NASM 与 tatum 同为 `62 45 7D 08 6E F9`；已同步修正矩阵与单测用例，不扩本批范围。
+- 审计重生成：两侧成功 1140→**1142**、候选 138→**136**、未定仍 599，`--check` 逐字节一致。红阶段 `test_lang_asm` 12/11490、`test_lang_disasm` 5/5458 失败、矩阵 `tc202-*` 10 条不符；绿阶段 **11502** / **5489** 全绿，矩阵 887→**900** 条（876 条 `same`、2 条既有登记 `diff`、4 条 `gap`、不符 0）。
 
 ## 2026-12-01：AVX-512 FP16 遗留非转换（第二批）（TC-203 / ADR-0146）
 
-- 追加 20 行 / 11 个助记符，全部挂既有 `avx512fp16`，不新增
-  能力键、型号、类型词或诊断码。这一族的 map 是 **M6**
-  （`P0=F6`），不是同族算术的 M5；打包形式用 `TFV`，16 位元素
-  用 `T2`/`m16bcst`。
-- `vgetexpsh` 按 SDM 三操作数 NDS 登记
-  （`EVEX.NDS.LIG.SAE.66.M6:43/r.T2`，`xmm,xmm,xmm/m16`，
-  vvvv=op1）；旧 `vgetexpss`/`vgetexpsd` 的两操作数口径与字节
-  不动，登记为既有已注册偏离、另案评估。
-- 装饰符按 SDM 收窄：`vgetexpph`/`vgetexpsh` 收 `{sae}`
-  （512/标量），`vscalefph`/`vscalefsh` 收 `{rn,rd,ru,rz}-sae`
-  （`ER`）；`vrcpph`/`vrcpsh`/`vrsqrtph`/`vrsqrtsh` 不收
-  `{sae}`——NASM 3.02 标量接受 `{sae}`，属其自身扩展，不跟随。
-- `vfpclassph` 是 `NP.0F3A:66`（`vfpclassps`/`vfpclasspd` 是 66），
-  目的为 `k`，广播行必须显式写 `L0/L1/L2` 与 `BC8/BC16/BC32`，
-  元组 `T2`；`vfpclasssh` 是 `NP.0F3A:67`。
-- `vmovsh` 三行：`NDS.LIG.F3.M5:10`（三操作数寄存器）、
-  `LIG.F3.M5:10`（load）、`LIG.F3.M5:11/s`（store）。两操作数
-  寄存器简写与 `vmovss` 同口径拒收；两操作数内存 load 在 NASM
-  语法前置端受既有简写规则限制，矩阵不登记。
-- `xref_access.dat` 追加 10 条：`vgetexpph`/`vrcpph`/`vrcpsh`/
-  `vrsqrtph`/`vrsqrtsh` 为 `- r`；`vgetexpsh`/`vscalefph`/
-  `vscalefsh` 为 `- - r`；`vfpclassph`/`vfpclasssh` 为 `- r -`；
-  `vmovsh:2` 为 `w r`。
-- 助记符 1513→**1524**、形式 3138→**3158**、键仍 81、数据行
-  3835→**3857**（含注释）。审计重生成：两侧成功 1142、候选 136、
-  未定 599 均不变（模板未覆盖这批形态），`--check` 逐字节一致。
-  红阶段 `test_lang_asm` 31/11553、`test_lang_disasm` 21/5530
-  失败、矩阵 `tc203-*` 22 条不符；绿阶段 **11584** / **5670**，
-  矩阵 900→**921** 条（897 条 `same`、不符 0）。
+- 追加 20 行 / 11 个助记符，全部挂既有 `avx512fp16`，不新增能力键、型号、类型词或诊断码。这一族的 map 是 **M6**（`P0=F6`），不是同族算术的 M5；打包形式用 `TFV`，16 位元素用 `T2`/`m16bcst`。
+- `vgetexpsh` 按 SDM 三操作数 NDS 登记（`EVEX.NDS.LIG.SAE.66.M6:43/r.T2`，`xmm,xmm,xmm/m16`，vvvv=op1）；旧 `vgetexpss`/`vgetexpsd` 的两操作数口径与字节不动，登记为既有已注册偏离、另案评估。
+- 装饰符按 SDM 收窄：`vgetexpph`/`vgetexpsh` 收 `{sae}`（512/标量），`vscalefph`/`vscalefsh` 收 `{rn,rd,ru,rz}-sae`（`ER`）；`vrcpph`/`vrcpsh`/`vrsqrtph`/`vrsqrtsh` 不收 `{sae}`——NASM 3.02 标量接受 `{sae}`，属其自身扩展，不跟随。
+- `vfpclassph` 是 `NP.0F3A:66`（`vfpclassps`/`vfpclasspd` 是 66），目的为 `k`，广播行必须显式写 `L0/L1/L2` 与 `BC8/BC16/BC32`，元组 `T2`；`vfpclasssh` 是 `NP.0F3A:67`。
+- `vmovsh` 三行：`NDS.LIG.F3.M5:10`（三操作数寄存器）、`LIG.F3.M5:10`（load）、`LIG.F3.M5:11/s`（store）。两操作数寄存器简写与 `vmovss` 同口径拒收；两操作数内存 load 在 NASM 语法前置端受既有简写规则限制，矩阵不登记。
+- `xref_access.dat` 追加 10 条：`vgetexpph`/`vrcpph`/`vrcpsh`/ `vrsqrtph`/`vrsqrtsh` 为 `- r`；`vgetexpsh`/`vscalefph`/ `vscalefsh` 为 `- - r`；`vfpclassph`/`vfpclasssh` 为 `- r -`；`vmovsh:2` 为 `w r`。
+- 助记符 1513→**1524**、形式 3138→**3158**、键仍 81、数据行 3835→**3857**（含注释）。审计重生成：两侧成功 1142、候选 136、未定 599 均不变（模板未覆盖这批形态），`--check` 逐字节一致。红阶段 `test_lang_asm` 31/11553、`test_lang_disasm` 21/5530 失败、矩阵 `tc203-*` 22 条不符；绿阶段 **11584** / **5670**，矩阵 900→**921** 条（897 条 `same`、不符 0）。

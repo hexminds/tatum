@@ -1,17 +1,16 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 构建、发布与运维
 
-> Tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件
-> 因此只覆盖**构建、产物、发布、回滚、环境限制**五件事。
+> Tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件因此只覆盖**构建、产物、发布、回滚、环境限制**五件事。
 
 ## 1. 环境要求
 
@@ -32,14 +31,7 @@ cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
 ```
 
-构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release
-共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在
-`build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带
-`-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、
-`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——
-插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），
-那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py`
-的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
+构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release 共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在 `build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带 `-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py` 的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
 
 日常构建与测试（推荐入口，并行度与环境清理已固化，见 TC-052）：
 
@@ -60,9 +52,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）与
-`tatum-dbg`（Windows 为 `tatum-dbg.exe`）。两者都是单文件、静态链接、只依赖
-C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
+产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）与 `tatum-dbg`（Windows 为 `tatum-dbg.exe`）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
 
 ```sh
 tools/build.sh -t tatum-dbg
@@ -70,35 +60,22 @@ tools/build.sh -t tatum-dbg
 
 构建规则（不可协商，原 `AGENTS.md` §7）：
 
-1. 使用项目既定的构建系统与既有配置，不得擅自修改编译器选项、
-   警告级别或降低语言标准。
-2. Debug 与 Release 必须都能构建并跑通全套测试；Release 有独立的
-   `NDEBUG` 路径，Debug 全绿不代表 Release 全绿（`process/definition-of-done.md` §5）。
-3. 新增源文件必须同步更新 `CMakeLists.txt` 与 `tests/test-cases.cmake`
-   （涉及 CTest 用例时），否则等于没实现。
+1. 使用项目既定的构建系统与既有配置，不得擅自修改编译器选项、警告级别或降低语言标准。
+2. Debug 与 Release 必须都能构建并跑通全套测试；Release 有独立的 `NDEBUG` 路径，Debug 全绿不代表 Release 全绿（`process/definition-of-done.md` §5）。
+3. 新增源文件必须同步更新 `CMakeLists.txt` 与 `tests/test-cases.cmake`（涉及 CTest 用例时），否则等于没实现。
 4. 修改公共头文件或模块接口后，必须确认所有依赖模块能编译。
-5. 构建不得依赖开发者机器上的非必要环境配置；本机特有的代理、
-   `PYTHONPATH`、CMake 安装位置与后台跑测试的 stdin 干扰见 §3。
+5. 构建不得依赖开发者机器上的非必要环境配置；本机特有的代理、`PYTHONPATH`、CMake 安装位置与后台跑测试的 stdin 干扰见 §3。
 
-**调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），
-CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt`
-与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
+**调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt` 与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
 
-**性能基线测量**：性能结论只按 `tools/bench/bench_assemble.py` 的端到端口径
-判定——Release 二进制、合成源、预热 1 次后取 min/med。脚本**不进
-CTest**：计时断言在共享机器上必然抖动。口径与历史数值见
-[`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4。
+**性能基线测量**：性能结论只按 `tools/bench/bench_assemble.py` 的端到端口径判定——Release 二进制、合成源、预热 1 次后取 min/med。脚本**不进 CTest**：计时断言在共享机器上必然抖动。口径与历史数值见 [`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4。
 
 ```sh
 python tools/bench/bench_assemble.py --exe build/bin/Release/tatum \
     --lines 200000 --profile int --reps 7
 ```
 
-**压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个
-Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的
-`PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。
-同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在
-[`08-security-privacy.md`](./08-security-privacy.md) §2.1。
+**压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个 Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的 `PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在 [`08-security-privacy.md`](./08-security-privacy.md) §2.1。
 
 ```sh
 python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
@@ -106,18 +83,10 @@ python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
 
 两个使用约束：
 
-1. **只在 Windows 上跑**。POSIX 下脚本明确拒绝并提示改用
-   `/usr/bin/time -v` 的 "Maximum resident set size"——它刻意不提供
-   `resource.RUSAGE_CHILDREN` 的替代路径，那个值是所有子进程的历史最大值，
-   不是单次峰值，会给出**错**数。
-2. **只在 Release 上取**。Debug 的断言与不优化会把基线整体抬高，
-   ADR-0037/0038 的历史数字也都是 Release 口径。
+1. **只在 Windows 上跑**。POSIX 下脚本明确拒绝并提示改用 `/usr/bin/time -v` 的 "Maximum resident set size"——它刻意不提供 `resource.RUSAGE_CHILDREN` 的替代路径，那个值是所有子进程的历史最大值，不是单次峰值，会给出**错**数。
+2. **只在 Release 上取**。Debug 的断言与不优化会把基线整体抬高，ADR-0037/0038 的历史数字也都是 Release 口径。
 
-**反汇编吞吐**：`tools/bench/bench_disasm.py`（同样**不入 CTest**）把 `--disasm`
-的吞吐按四类输入分开量——自己汇编出来的真实字节、重复的已知指令、均匀随机
-字节、前缀密集字节。口径是**输入 MB / 秒**加**每条指令**两个视角：只看
-MB/s 会被「平均指令长度」骗，随机字节里 86.6% 其实能解成合法指令
-（`design-disassembler.md` §8.3）。
+**反汇编吞吐**：`tools/bench/bench_disasm.py`（同样**不入 CTest**）把 `--disasm` 的吞吐按四类输入分开量——自己汇编出来的真实字节、重复的已知指令、均匀随机字节、前缀密集字节。口径是**输入 MB / 秒**加**每条指令**两个视角：只看 MB/s 会被「平均指令长度」骗，随机字节里 86.6% 其实能解成合法指令（`design-disassembler.md` §8.3）。
 
 ```sh
 python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 5
@@ -125,9 +94,7 @@ python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 5
 
 反汇编**没有性能 NFR**，这张表是基线不是验收线；要优化先立需求。
 
-**内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore`
-已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，
-与常规 `build/` **不能共用**——插桩改变每个编译单元的代码生成。
+**内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore` 已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，与常规 `build/` **不能共用**——插桩改变每个编译单元的代码生成。
 
 ```sh
 cmake -S . -B build-asan -DTATUM_SANITIZE=address
@@ -136,15 +103,9 @@ python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
     --iterations 3000
 ```
 
-长跑摘要必须看两档计数（`assemble=` / `disasm=`，ADR-0055 D8）：两边都为 0
-说明出口没切过去，那次「零发现」不能算数。要单独验一条出口，用
-`--disasm-share 1.0`（只反汇编）或 `0`（只汇编）。
+长跑摘要必须看两档计数（`assemble=` / `disasm=`，ADR-0055 D8）：两边都为 0 说明出口没切过去，那次「零发现」不能算数。要单独验一条出口，用 `--disasm-share 1.0`（只反汇编）或 `0`（只汇编）。
 
-**覆盖率引导 fuzz（libFuzzer）**：第四棵可选树，用 `-DTATUM_FUZZ=ON` 打开
-进程内 harness（ADR-0105 / TC-145）。它必须用 clang-cl + Ninja：CMake 对
-MSVC 风格工具链默认走 `vs_link_exe`，那条路上 `-fsanitize=fuzzer` 到不了
-clang 驱动（ADR-0105 §7.3）。**默认树与 CI 完全不受影响**——选项默认 `OFF`，
-该树里也只产 `fuzz_tatum` 一个目标（§7.4）。
+**覆盖率引导 fuzz（libFuzzer）**：第四棵可选树，用 `-DTATUM_FUZZ=ON` 打开进程内 harness（ADR-0105 / TC-145）。它必须用 clang-cl + Ninja：CMake 对 MSVC 风格工具链默认走 `vs_link_exe`，那条路上 `-fsanitize=fuzzer` 到不了 clang 驱动（ADR-0105 §7.3）。**默认树与 CI 完全不受影响**——选项默认 `OFF`，该树里也只产 `fuzz_tatum` 一个目标（§7.4）。
 
 ```sh
 cmake -S . -B temp/fuzz -G Ninja \
@@ -162,9 +123,7 @@ temp/fuzz/tests/fuzz_tatum.exe -max_total_time=86400 -max_len=65536 \
     -dict=tests/fuzz/tatum.dict temp/fuzz/tests/fuzz/corpus
 ```
 
-**它不是 ASan 树**（ADR-0105 §7.2：本机 LLVM 只有动态 ASan，与自带静态 CRT 的
-libFuzzer 运行时混链会在 libFuzzer 内部假崩）。所以长出来的语料要拿回 ASan
-树回放一遍：
+**它不是 ASan 树**（ADR-0105 §7.2：本机 LLVM 只有动态 ASan，与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩）。所以长出来的语料要拿回 ASan 树回放一遍：
 
 ```sh
 for f in temp/fuzz/tests/fuzz/corpus/*; do
@@ -172,15 +131,11 @@ for f in temp/fuzz/tests/fuzz/corpus/*; do
 done
 ```
 
-崩溃产物是构建目录下的 `crash-*`：先 `-minimize_crash=1` 最小化，再另开
-BUG 卡定性——**不在 fuzz 用例里修**（ADR-0105 D8）。
+崩溃产物是构建目录下的 `crash-*`：先 `-minimize_crash=1` 最小化，再另开 BUG 卡定性——**不在 fuzz 用例里修**（ADR-0105 D8）。
 
-**clang-cl 验证基线（含 UBSan）**：另有两棵可选树，`build-clang/`（原样跑同一套
-测试）与 `build-ubsan/`（加 `-DTATUM_SANITIZE=undefined`）。两者都是 ADR-0067 /
-TC-099 的产物，**只作验证**，发布口径仍是 MSVC 的 `build/`。
+**clang-cl 验证基线（含 UBSan）**：另有两棵可选树，`build-clang/`（原样跑同一套测试）与 `build-ubsan/`（加 `-DTATUM_SANITIZE=undefined`）。两者都是 ADR-0067 / TC-099 的产物，**只作验证**，发布口径仍是 MSVC 的 `build/`。
 
-工具链：VS 只带 `clang-format`/`clang-tidy`，**没有编译器**，需另装 LLVM。
-本机登记在 `~/tools/llvm`（仓库外，不进工作树）：
+工具链：VS 只带 `clang-format`/`clang-tidy`，**没有编译器**，需另装 LLVM。本机登记在 `~/tools/llvm`（仓库外，不进工作树）：
 
 | 项 | 值 |
 | --- | --- |
@@ -201,18 +156,9 @@ cmake -S . -B build-ubsan -G Ninja -DCMAKE_C_COMPILER=~/tools/llvm/c/bin/clang-c
 cmake --build build-ubsan && ctest --test-dir build-ubsan -j 4
 ```
 
-UBSan 是**陷阱模式**（`-fsanitize-trap=undefined`）：官方包的
-`clang_rt.ubsan_standalone` 在 Windows 上链不上（按 `/MD` 构建、依赖 MSVC 私有的
-`__coe_win` 且符号不随包发布），所以不链运行时，UB 命中即 `ud1` 非法指令、
-进程以 `0xC000001D` 终止。代价是**没有诊断文字**；陷阱进程直接终止，拿不到
-可反查的故障地址，需要源码行时改用下面的 report 模式。插桩是否生效可以数
-`ud1`：插桩树有几百个、常规树为 0（`llvm-objdump -d … | grep -c ud1`）。
+UBSan 是**陷阱模式**（`-fsanitize-trap=undefined`）：官方包的 `clang_rt.ubsan_standalone` 在 Windows 上链不上（按 `/MD` 构建、依赖 MSVC 私有的 `__coe_win` 且符号不随包发布），所以不链运行时，UB 命中即 `ud1` 非法指令、进程以 `0xC000001D` 终止。代价是**没有诊断文字**；陷阱进程直接终止，拿不到可反查的故障地址，需要源码行时改用下面的 report 模式。插桩是否生效可以数 `ud1`：插桩树有几百个、常规树为 0（`llvm-objdump -d … | grep -c ud1`）。
 
-**UBSan 源码行定位（report 模式）**：第五棵可选树，用
-`-DTATUM_SANITIZE=undefined-report`（ADR-0107 / TC-148）。同样只用 clang-cl +
-Ninja，编译期保留 `-fsanitize=undefined` 但不加 trap，链接期排除官方
-`clang_rt.ubsan_standalone`，由 `tests/ubsan/ubsan_report.c` 自己实现
-`__ubsan_handle_*`：
+**UBSan 源码行定位（report 模式）**：第五棵可选树，用 `-DTATUM_SANITIZE=undefined-report`（ADR-0107 / TC-148）。同样只用 clang-cl + Ninja，编译期保留 `-fsanitize=undefined` 但不加 trap，链接期排除官方 `clang_rt.ubsan_standalone`，由 `tests/ubsan/ubsan_report.c` 自己实现 `__ubsan_handle_*`：
 
 ```sh
 cmake -S . -B build-ubsan-report -G Ninja \
@@ -223,35 +169,19 @@ cmake --build build-ubsan-report --target ubsan_probe
 # stderr: runtime error: signed integer overflow at .../tests/ubsan/probe.c:12:11
 ```
 
-`runtime error` 前缀与 UBSan 标准一致，`fuzz_smoke.py` 的判据无需改动即可
-识别；`abort()` 的退出码 `0xC0000409` 仍不属于契约集合 `{0,1,2}`。两棵树
-（`undefined` 与 `undefined-report`）用同一组插桩，只换命中时的行为，可并行
-保留：前者守「零运行时」，后者用于定位。handler 清单与实测数字见 ADR-0107 §8.1。
+`runtime error` 前缀与 UBSan 标准一致，`fuzz_smoke.py` 的判据无需改动即可识别；`abort()` 的退出码 `0xC0000409` 仍不属于契约集合 `{0,1,2}`。两棵树（`undefined` 与 `undefined-report`）用同一组插桩，只换命中时的行为，可并行保留：前者守「零运行时」，后者用于定位。handler 清单与实测数字见 ADR-0107 §8.1。
 
-**Windows + clang-cl 注意**（TC-149 / ADR-0107 §8.2）：随 MSVC 工具链升级，
-本机 `clang_rt.ubsan_standalone` 引用了未随包发布的私有符号；fuzz 分支现在
-会自动编译 `tests/fuzz/win_sanitizer_shims.c`、链 `dbghelp` / `ntdll`，并以
-`/FORCE:MULTIPLE` 让桩覆盖库里误报释放失败的两个函数。链接期出现两条
-`duplicate symbol` 警告是预期行为，不是错误。桩只在
-`TATUM_FUZZ=ON` 下生效，不进产品产物；Linux / macOS 的 fuzz 树未在本机验证。
+**Windows + clang-cl 注意**（TC-149 / ADR-0107 §8.2）：随 MSVC 工具链升级，本机 `clang_rt.ubsan_standalone` 引用了未随包发布的私有符号；fuzz 分支现在会自动编译 `tests/fuzz/win_sanitizer_shims.c`、链 `dbghelp` / `ntdll`，并以 `/FORCE:MULTIPLE` 让桩覆盖库里误报释放失败的两个函数。链接期出现两条 `duplicate symbol` 警告是预期行为，不是错误。桩只在 `TATUM_FUZZ=ON` 下生效，不进产品产物；Linux / macOS 的 fuzz 树未在本机验证。
 
 三个坑（ADR-0055 §1 实测，2026-11-21）：
 
-1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），
-   位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`。缺了它进程以 **127 且无任何
-   输出**退出——看着像「找不到 Tatum」，其实是找不到运行库。CTest 用例
-   `fuzz_smoke` 已由 CMake 自动注入该目录，手工跑才需要自己加 `PATH`。
-2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改
-   `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须
-   `/MD`」的常见说法；换工具链须重跑该实测（ADR-0055 §6）。
-3. `tools/bench/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端
-   慢 2–5 倍，那是验证成本，不是性能回归。
+1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`。缺了它进程以 **127 且无任何输出**退出——看着像「找不到 Tatum」，其实是找不到运行库。CTest 用例 `fuzz_smoke` 已由 CMake 自动注入该目录，手工跑才需要自己加 `PATH`。
+2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改 `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须 `/MD`」的常见说法；换工具链须重跑该实测（ADR-0055 §6）。
+3. `tools/bench/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端慢 2–5 倍，那是验证成本，不是性能回归。
 
 ## 3. 本机环境限制（实测）
 
-以下问题不是项目缺陷，但会让验证结果失真。除**代理一条**（机器而异，
-只给排查方法与原理，具体端口/协议不得写进仓库——那是开发者本机配置）外，
-其余条目照抄「处理」列即可。
+以下问题不是项目缺陷，但会让验证结果失真。除**代理一条**（机器而异，只给排查方法与原理，具体端口/协议不得写进仓库——那是开发者本机配置）外，其余条目照抄「处理」列即可。
 
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
@@ -288,14 +218,11 @@ build/bin/Release/tatum --disasm out.bin
 build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 ```
 
-选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以
-`keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的
-标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。
+选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。
 
 ## 5. 发布
 
-当前**无打包、无安装器、无 CI 发布流水线**（见 `04-tech-selection.md` §5）。
-发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
+当前**无打包、无安装器、无 CI 发布流水线**（见 `04-tech-selection.md` §5）。发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
 
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
@@ -306,10 +233,7 @@ build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 ### 5.1 文档中心发布（hexminds.com）
 
-文档中心 <https://tatum.hexminds.com> **统一发布到 hexminds.com** 的
-`/var/www/tatum/`，由 nginx 以子域名提供。**GitHub Actions 不是发布
-依赖**：`.github/workflows/docs-deploy.yml` 只保留手动触发作为备用，
-Actions 的账单/限额问题不影响发布，也不作为发布成功与否的判据。
+文档中心 <https://tatum.hexminds.com> **统一发布到 hexminds.com** 的 `/var/www/tatum/`，由 nginx 以子域名提供。**GitHub Actions 不是发布依赖**：`.github/workflows/docs-deploy.yml` 只保留手动触发作为备用，Actions 的账单/限额问题不影响发布，也不作为发布成功与否的判据。
 
 在干净工作区、`master` 已推送的前提下：
 
@@ -321,8 +245,7 @@ Actions 的账单/限额问题不影响发布，也不作为发布成功与否�
    npm run docs:build
    ```
 
-2. 本地校验：`python tools/docs/check_doc_links.py --site --docs website/.docs`
-   通过，且 `website/.vitepress/dist/index.html` 存在。
+2. 本地校验：`python tools/docs/check_doc_links.py --site --docs website/.docs` 通过，且 `website/.vitepress/dist/index.html` 存在。
 
 3. 备份线上旧版（保留一份用于回滚）：
 
@@ -351,17 +274,14 @@ Actions 的账单/限额问题不影响发布，也不作为发布成功与否�
    curl -I https://tatum.hexminds.com/guide-user-manual.html
    ```
 
-   并比较本地与线上 `index.html` 的 SHA-256；两者一致、关键页面返回
-   200 才算发布成功。
+   并比较本地与线上 `index.html` 的 SHA-256；两者一致、关键页面返回 200 才算发布成功。
 
-7. 回滚：确认 `/var/www/tatum.old` 可用后，把它换回 `/var/www/tatum`，
-   或按上一个发布提交重新构建后再走 1–6。
+7. 回滚：确认 `/var/www/tatum.old` 可用后，把它换回 `/var/www/tatum`，或按上一个发布提交重新构建后再走 1–6。
 
 约束：
 
 - 主机、账号、密钥、指纹不入库；使用现有部署账号与 SSH agent。
-- 发布前确认 `git status` 干净；发布后把提交哈希、时间与校验结果写进
-  `development-status.md` 或当轮交接记录。
+- 发布前确认 `git status` 干净；发布后把提交哈希、时间与校验结果写进 `development-status.md` 或当轮交接记录。
 - 不再以 Actions 运行结果判断发布状态；以线上哈希与 HTTP 200 为准。
 
 ## 6. 回滚
@@ -374,55 +294,20 @@ Actions 的账单/限额问题不影响发布，也不作为发布成功与否�
 
 无服务端、无监控指标。诊断依赖：
 
-- 退出码：`0` 成功，非 `0` 为错误（`1` 有错误诊断、`2` 致命：用法错误
-  或内存分配失败；具体口径见 `keywords.md` §7 与 §7.3）。
-- stderr：诊断必须带源位置（INV-06）、且恒带稳定码，形如
-  `文件:行:列: error[AS014]: 消息`——码是必需契约，不存在无码形态
-  （ADR-0056 D9，码表见 `diagnostics.md`）；无文件上下文的用法错误
-  为 `tatum: error[CL005]: 消息`。
-- 抑制：`--suppress <码|前缀>`（或环境变量 `TATUM_SUPPRESS`、配置文件
-  `"suppress"` 键）可关掉 `warning` 与 `note`，三来源取并集；`error` 不可
-  抑制，指定 error 码直接 `error[CL017]` 退 2。抑制是原地丢弃（不输出、
-  不计数），生效表见 `--show-config actual`（ADR-0057）。
+- 退出码：`0` 成功，非 `0` 为错误（`1` 有错误诊断、`2` 致命：用法错误或内存分配失败；具体口径见 `keywords.md` §7 与 §7.3）。
+- stderr：诊断必须带源位置（INV-06）、且恒带稳定码，形如`文件:行:列: error[AS014]: 消息`——码是必需契约，不存在无码形态（ADR-0056 D9，码表见 `diagnostics.md`）；无文件上下文的用法错误为 `tatum: error[CL005]: 消息`。
+- 抑制：`--suppress <码|前缀>`（或环境变量 `TATUM_SUPPRESS`、配置文件 `"suppress"` 键）可关掉 `warning` 与 `note`，三来源取并集；`error` 不可抑制，指定 error 码直接 `error[CL017]` 退 2。抑制是原地丢弃（不输出、不计数），生效表见 `--show-config actual`（ADR-0057）。
 - `--show-config actual`：排查配置合并结果。
 - `--dump-tokens`：排查词法层问题。
-- `--disasm <file.bin>`：把一份 flat binary 反汇编成
-  `地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽
-  （缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与
-  地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/
-  `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，
-  不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，
-  该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。
-  覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
-- 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr
-  说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不
-  出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、
-  按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppress
+- `--disasm <file.bin>`：把一份 flat binary 反汇编成`地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽（缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/ `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
+- 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr 说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppress
   DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
-  **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会
-  报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
-- 抑制统计（`--show-suppressed`，ADR-0059）：打开后运行末尾补一条
-  `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，
-  说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、
-  不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了
-  `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。
-  按文件抑制**不做**：Tatum 一次只编一个文件，`--suppress` 本来就是单文件
-  粒度（ADR-0059 D1）。
-- 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息
-  （启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成
-  `tatum-dbg: error[DB00x]: …`，语句本身的错仍是
-  `<dbg>:<会话语句序号>: error[ASxxx]: …`。**退出码不由诊断驱动**：会话里
-  出过错仍退 0，只有启动参数错才退 2；交互会话不设错误上限（连打多条错
-  命令不会被「too many errors」闸住）。码表与查码见
-  [`diagnostics.md`](./diagnostics.md)。
+  **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
+- 抑制统计（`--show-suppressed`，ADR-0059）：打开后运行末尾补一条 `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了 `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。按文件抑制**不做**：Tatum 一次只编一个文件，`--suppress` 本来就是单文件粒度（ADR-0059 D1）。
+- 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息（启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成 `tatum-dbg: error[DB00x]: …`，语句本身的错仍是 `<dbg>:<会话语句序号>: error[ASxxx]: …`。**退出码不由诊断驱动**：会话里出过错仍退 0，只有启动参数错才退 2；交互会话不设错误上限（连打多条错命令不会被「too many errors」闸住）。码表与查码见 [`diagnostics.md`](./diagnostics.md)。
 
 ## 8. 备份与容灾
 
-副本有两处：本地 git 仓库 + 工作区，以及远端 `origin`
-（`https://github.com/hexminds/tatum.git`）。**只提交不推送等于仍然只有
-一份**——2026-11-21 曾积压 13 个提交未推，这正是当时记录的「最大的运维
-风险」；现在口径是**收口即推送**：一个批次（或一张卡）提交完就 `git push`，
-不要攒。
+副本有两处：本地 git 仓库 + 工作区，以及远端 `origin`（`https://github.com/hexminds/tatum.git`）。**只提交不推送等于仍然只有一份**——2026-11-21 曾积压 13 个提交未推，这正是当时记录的「最大的运维风险」；现在口径是**收口即推送**：一个批次（或一张卡）提交完就 `git push`，不要攒。
 
-并发开发的注意事项：`master` 与实验分支（如 `exp/modern-macro`）各自跟踪
-远端同名分支，推送前用 `git status -sb` 确认 `ahead` 数量与当前分支。
+并发开发的注意事项：`master` 与实验分支（如 `exp/modern-macro`）各自跟踪远端同名分支，推送前用 `git status -sb` 确认 `ahead` 数量与当前分支。

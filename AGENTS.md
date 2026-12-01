@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,8 +10,7 @@ source_of_truth: false
 
 # AGENTS.md — AI 协作契约
 
-**本文件是任何 AI 协作者进入本仓库的第一份、也是强制的一份文档。**
-这里只放摘要与速查；权威定义见所链接的文档。冲突时按 §1 的顺序处理。
+**本文件是任何 AI 协作者进入本仓库的第一份、也是强制的一份文档。**这里只放摘要与速查；权威定义见所链接的文档。冲突时按 §1 的顺序处理。
 
 ## 1. 优先级（冲突时从高到低）
 
@@ -27,8 +26,7 @@ docs/01-charter.md（范围 / 原则 / 不变量）
   > 本文件（摘要）
 ```
 
-发现任何层级不一致时，按 §10 处理，**不要自行「顺手统一」**。修改上述
-任一受控文档需走 [`docs/process/change-control.md`](docs/process/change-control.md)。
+发现任何层级不一致时，按 §10 处理，**不要自行「顺手统一」**。修改上述任一受控文档需走 [`docs/process/change-control.md`](docs/process/change-control.md)。
 
 ## 2. 每次任务前必做
 
@@ -36,37 +34,25 @@ docs/01-charter.md（范围 / 原则 / 不变量）
 2. 按 [`docs/process/ai-workflow.md`](docs/process/ai-workflow.md) §3 的上下文加载矩阵读文档（≤ 6 份）。
 3. 复述目标与关联 FR / INV / ADR；含糊处先提问，**不猜**。
 4. 判定变更级别 L0–L3（§5）；L2/L3 标记「需 ADR」。
-5. **先定设计方案，再建任务卡**（§2.1、[`docs/process/task-card.md`](docs/process/task-card.md)）；
-   黄区及以上要等卡 `status: Confirmed` 之后才写实现代码。
-6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试
-   （[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
+5. **先定设计方案，再建任务卡**（§2.1、[`docs/process/task-card.md`](docs/process/task-card.md)）；黄区及以上要等卡 `status: Confirmed` 之后才写实现代码。
+6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试（[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
 7. 按 §2.2 的验证矩阵执行验证；失败按 [`tdd-policy.md`](docs/process/tdd-policy.md) §8 处理。
-8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、
-   按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行
-   （阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
-9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)（现象 / 根因 / 修复 / 验证 /
-   教训，append-only）；交接记录只写 ID。
+8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行（阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
+9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)（现象 / 根因 / 修复 / 验证 / 教训，append-only）；交接记录只写 ID。
 
 ### 2.1 编码前必须定好设计方案（硬约束）
 
-**没有写进任务卡「设计方案」一节的改动，不得写实现代码。** 这是
-[`process/definition-of-ready.md`](docs/process/definition-of-ready.md) 六项条件的落地形式，也是本项目最容易
-漏的一条：跳过方案的改动往往不是写错代码，而是做错了事（补数据行 vs
-改形式模型、改实现 vs 改规范）。
+**没有写进任务卡「设计方案」一节的改动，不得写实现代码。** 这是 [`process/definition-of-ready.md`](docs/process/definition-of-ready.md) 六项条件的落地形式，也是本项目最容易漏的一条：跳过方案的改动往往不是写错代码，而是做错了事（补数据行 vs 改形式模型、改实现 vs 改规范）。
 
 方案至少写清五项，缺一项即视为没有方案：
 
 1. **改动点与文件**：每个文件改什么，一句话一个文件。
-2. **取向**：数据结构 / 接口 / 编码路径 / 段内偏移与重定位怎么定；
-   复用哪个模块、新增在哪一层。
-3. **兼容性与影响面**：会不会改到既有字节、公共 API、CLI 契约或生成物；
-   会的话影响哪些既有 Golden。
+2. **取向**：数据结构 / 接口 / 编码路径 / 段内偏移与重定位怎么定；复用哪个模块、新增在哪一层。
+3. **兼容性与影响面**：会不会改到既有字节、公共 API、CLI 契约或生成物；会的话影响哪些既有 Golden。
 4. **被否决的方案与理由**：至少一条。没有备选的方案不是方案。
-5. **验证方式**：用例名 + 期望值来源（SDM 表号 / NASM / iced-x86 /
-   手工推导）。
+5. **验证方式**：用例名 + 期望值来源（SDM 表号 / NASM / iced-x86 / 手工推导）。
 
-L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现与方案不符
-时**先改方案**并在卡末「偏离项」记录，不得按实现回填让两者看起来一致。
+L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现与方案不符时**先改方案**并在卡末「偏离项」记录，不得按实现回填让两者看起来一致。
 
 ### 2.2 验证矩阵速查（权威出处：[`docs/testing.md`](docs/testing.md) §1.1）
 
@@ -82,14 +68,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 改了测试、生成物、配置或代码就不再是纯文档；边界见 [`testing.md`](docs/testing.md) §1.1。
 
-**对拍脚本必须入库、必须随编码改动运行。** 两路并列：
-`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比
-字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`
-（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时
-SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是
-「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异
-留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，
-不默认 NASM 那侧对（NASM 自身有缺陷，见 [`.ai/bug-log.md`](.ai/bug-log.md) BUG-015）。
+**对拍脚本必须入库、必须随编码改动运行。** 两路并列：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，不默认 NASM 那侧对（NASM 自身有缺陷，见 [`.ai/bug-log.md`](.ai/bug-log.md) BUG-015）。
 
 ## 3. 硬约束速查（完整版 [`docs/01-charter.md`](docs/01-charter.md) §5）
 
@@ -106,11 +85,8 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 
 以下三条与 INV 同等效力，出处分散但不可协商：
 
-- **生成物**：清单与检查脚本见 [`docs/00-index.md`](docs/00-index.md) §1.4；只改源头，
-  重新生成并跑 `--check`，不得手改产物。
-- **配置**：改任一配置项必须同四处一起改——内置默认值、合并逻辑
-  （命令行 > 配置文件 > 默认）、文档（[`keywords.md`](docs/keywords.md) §7）、测试
-  （`--show-config` Golden 与优先级用例）。
+- **生成物**：清单与检查脚本见 [`docs/00-index.md`](docs/00-index.md) §1.4；只改源头，重新生成并跑 `--check`，不得手改产物。
+- **配置**：改任一配置项必须同四处一起改——内置默认值、合并逻辑（命令行 > 配置文件 > 默认）、文档（[`keywords.md`](docs/keywords.md) §7）、测试（`--show-config` Golden 与优先级用例）。
 - **诊断**：文案与格式是用户可见接口，改它必须同步 Golden 与文档。
 
 ## 4. 权限三级
@@ -150,22 +126,18 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 | 构建命令、环境限制、跨平台约定 | [`docs/09-operations.md`](docs/09-operations.md)（跨平台另见 [`05-high-level-design.md`](docs/05-high-level-design.md) §7） |
 | 验证矩阵与测试策略 | [`docs/testing.md`](docs/testing.md) §1.1 |
 | 文档地图与阅读顺序 | [`docs/00-index.md`](docs/00-index.md) |
+| 文档写作约定（中文折行） | [`docs/00-index.md`](docs/00-index.md) §5 |
 | 生成物与生成器 | [`docs/00-index.md`](docs/00-index.md) §1.4 |
 | 当前状态 | [`docs/development-status.md`](docs/development-status.md) |
 | 历史事实 | [`docs/development-log.md`](docs/development-log.md)（append-only） |
 | 任务授权与设计方案 | `.ai/task-cards/*` |
 | 缺陷记录 | [`.ai/bug-log.md`](.ai/bug-log.md) |
 
-运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](docs/development-status.md) 维护，
-必须由命令实测，不得凭记忆填写。
+运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](docs/development-status.md) 维护，必须由命令实测，不得凭记忆填写。
 
 ## 7. 术语红线
 
-只能用 [`docs/02-glossary.md`](docs/02-glossary.md) 里的名称。常见误用：把「指令形式」说成
-「变体」、把「门控」说成「CPU 检查」、把「记号」说成「符号」、把
-「Golden」说成「基准」、把「门禁」说成「校验」、把「生成物」说成
-「自动文件」、把「单一事实源」说成「主文档」。需要新术语 → 先加术语表
-（L2，需 ADR）。
+只能用 [`docs/02-glossary.md`](docs/02-glossary.md) 里的名称。常见误用：把「指令形式」说成「变体」、把「门控」说成「CPU 检查」、把「记号」说成「符号」、把「Golden」说成「基准」、把「门禁」说成「校验」、把「生成物」说成「自动文件」、把「单一事实源」说成「主文档」。需要新术语 → 先加术语表（L2，需 ADR）。
 
 ## 8. 绝对禁止
 
@@ -173,12 +145,10 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 - 不读代码 / 文档 / 测试就断言功能存在或已完成。
 - 为通过测试更新 Golden、放宽判据、删用例、跳过测试；伪造测试记录或结果。
 - 手改生成物而不重新生成并跑对应 `--check`。
-- 引入 [`04-tech-selection.md`](docs/04-tech-selection.md) §5 暂不引入清单里的依赖；把 NASM 等外部
-  汇编器的行为当成本项目的设计标准。
+- 引入 [`04-tech-selection.md`](docs/04-tech-selection.md) §5 暂不引入清单里的依赖；把 NASM 等外部汇编器的行为当成本项目的设计标准。
 - 关闭警告、降低警告级别掩盖问题；为过测试绕过功能逻辑。
 - 覆盖用户未提交的修改；做与任务无关的改动或重构。
-- 未获 §9 授权就提交、推送，或执行破坏性 Git 操作（`reset --hard`、
-  `push --force`）。
+- 未获 §9 授权就提交、推送，或执行破坏性 Git 操作（`reset --hard`、`push --force`）。
 - 把遗留问题留在对话里，不写进 status / log。
 - 未提交就二次升级文档版本，或用 `--no-verify` 绕过钩子。
 - 自行把 ADR 状态改为 Accepted，或删除任何受控文档。
@@ -190,25 +160,15 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 <type>(<scope>): <编号锚点> <描述>
 ```
 
-`type`：feat | fix | perf | refactor | test | docs | build | ci | chore |
-style | revert。`scope`：lang-asm | lexer | parser | expr | macro | cli |
-obj | diag | docs | build | tests。正文空行后用 bullet 展开改了什么、
-验证结果与核对方式；编号锚点（TC-x / ADR-x / INV-xx / 版本变化）必填。
+`type`：feat | fix | perf | refactor | test | docs | build | ci | chore | style | revert。`scope`：lang-asm | lexer | parser | expr | macro | cli | obj | diag | docs | build | tests。正文空行后用 bullet 展开改了什么、验证结果与核对方式；编号锚点（TC-x / ADR-x / INV-xx / 版本变化）必填。
 
-**提交授权**（原 §11.4）仅来自：用户当次明确要求，或用户已批准的计划中
-明确写有「每批一个提交 / 每批次以独立提交结束」。未获授权不得提交，
-授权仅限该计划范围。
+**提交授权**（原 §11.4）仅来自：用户当次明确要求，或用户已批准的计划中明确写有「每批一个提交 / 每批次以独立提交结束」。未获授权不得提交，授权仅限该计划范围。
 
-提交前必须通过 `.githooks/pre-commit`（`check_docs.py` +
-`gen_test_docs.py --check` + `doc_version.py --check`）。钩子是本地配置，
-克隆后执行一次 `git config core.hooksPath .githooks`。受控文档先升版再
-提交，同一提交内不得二次升版（[`process/document-versioning.md`](docs/process/document-versioning.md)）。
+提交前必须通过 `.githooks/pre-commit`（`check_docs.py` + `gen_test_docs.py --check` + `doc_version.py --check`）。钩子是本地配置，克隆后执行一次 `git config core.hooksPath .githooks`。受控文档先升版再提交，同一提交内不得二次升版（[`process/document-versioning.md`](docs/process/document-versioning.md)）。
 
 ## 10. 发现不一致时
 
 1. 停止实现。
-2. 记录「偏离项」到当前交接记录（`.ai/sessions/`），涉及任务卡的同步
-   写进卡的「实际改动 / 偏离项」。
-3. 说明冲突的两个出处、你判断的优先级、建议动作（补 ADR / 修文档 /
-   回滚代码）。
+2. 记录「偏离项」到当前交接记录（`.ai/sessions/`），涉及任务卡的同步写进卡的「实际改动 / 偏离项」。
+3. 说明冲突的两个出处、你判断的优先级、建议动作（补 ADR / 修文档 / 回滚代码）。
 4. 等人工决策。**不要自行选择一边改掉，让「看起来一致」。**

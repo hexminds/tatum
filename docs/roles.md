@@ -1,23 +1,18 @@
 ---
 title: 角色与职责
 doc_id: ROLES
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 角色与职责
 
-> 本文件定义项目**内部**的读者/贡献者角色，回答三件事：谁负责什么、
-> 谁有什么决策权、进入项目先读什么。角色是「帽子」不是编制：按
-> [`process/ai-workflow.md`](./process/ai-workflow.md) §1，当前由 funnyddq
-> 与 AI 协作承担，一个人可以同时戴多顶帽子。
+> 本文件定义项目**内部**的读者/贡献者角色，回答三件事：谁负责什么、谁有什么决策权、进入项目先读什么。角色是「帽子」不是编制：按 [`process/ai-workflow.md`](./process/ai-workflow.md) §1，当前由 funnyddq 与 AI 协作承担，一个人可以同时戴多顶帽子。
 >
-> 术语定义见 [`02-glossary.md`](./02-glossary.md) §5；权限分级见
-> [`../AGENTS.md`](../AGENTS.md) §4；外部用户角色见
-> [`03-requirements.md`](./03-requirements.md) §3，不要与本文件混用。
+> 术语定义见 [`02-glossary.md`](./02-glossary.md) §5；权限分级见 [`../AGENTS.md`](../AGENTS.md) §4；外部用户角色见 [`03-requirements.md`](./03-requirements.md) §3，不要与本文件混用。
 
 ## 1. 角色总表
 
@@ -36,8 +31,7 @@ source_of_truth: true
 | `PERF` | 性能 / 基准负责人（按需） | 性能基线、基准脚本与回归解释；可并入 `REL`/`ARCH` | 性能回归的判断建议 |
 | `OPS` | 运维（按需） | 服务器、站点、部署环境与证书；可并入 `REL` | 运维变更建议 |
 
-`PERF`、`OPS` 当前不单列人员，职责由 `REL`/`ARCH` 兼任；只有在出现
-独立负责人或跨环境运维需求时再拆开，避免角色表膨胀。
+`PERF`、`OPS` 当前不单列人员，职责由 `REL`/`ARCH` 兼任；只有在出现独立负责人或跨环境运维需求时再拆开，避免角色表膨胀。
 
 ## 2. 阅读路径与首个任务
 
@@ -56,14 +50,10 @@ source_of_truth: true
 
 ## 3. 决策权边界
 
-- **L0/L1**：`D`/`T`/`DOC` 在任务卡白名单内自主执行；`A` 按
-  `AGENTS.md` §4 的绿区/黄区规则执行。
-- **L2**：必须有 `Accepted` 的 ADR 与 `Confirmed` 的任务卡；`ARCH`
-  负责架构评审，`OWNER` 批准，`A` 不得自行接受 ADR。
-- **L3**：除 ADR 外还需 `OWNER` 明确批准；`ARCH` 只能给出建议，不能
-  单独把 L3 标为 `Accepted`。
-- **安全与发布**：`SEC`/`REL` 的意见是阻断建议，不是替代 `OWNER` 的
-  最终决策；最终发布决定仍由 `OWNER` 做出。
+- **L0/L1**：`D`/`T`/`DOC` 在任务卡白名单内自主执行；`A` 按 `AGENTS.md` §4 的绿区/黄区规则执行。
+- **L2**：必须有 `Accepted` 的 ADR 与 `Confirmed` 的任务卡；`ARCH` 负责架构评审，`OWNER` 批准，`A` 不得自行接受 ADR。
+- **L3**：除 ADR 外还需 `OWNER` 明确批准；`ARCH` 只能给出建议，不能单独把 L3 标为 `Accepted`。
+- **安全与发布**：`SEC`/`REL` 的意见是阻断建议，不是替代 `OWNER` 的最终决策；最终发布决定仍由 `OWNER` 做出。
 - 角色冲突或边界不清时，按 `AGENTS.md` §4「判断不清按高一级处理」。
 
 ## 4. 与外部用户角色的区别
@@ -76,18 +66,11 @@ source_of_truth: true
 | 宏库作者 | 多行宏、条件汇编、局部标签与递归保护 |
 | 工具链集成者 | CLI 契约、ELF64 输出与构建流程稳定性 |
 
-它们不是项目贡献者角色，不需要读取 `process/`；项目内部角色也不应把
-外部用户的期望直接当成实现约束，需求仍以 `03-requirements.md` 的
-FR/NFR 为准。
+它们不是项目贡献者角色，不需要读取 `process/`；项目内部角色也不应把外部用户的期望直接当成实现约束，需求仍以 `03-requirements.md` 的 FR/NFR 为准。
 
 ## 5. 维护规则
 
-1. 新增、删除或重命名角色属于 L2，必须有 `Accepted` 的 ADR，并同步
-   本文件、`00-index.md` §2、`process/ai-workflow.md` §1 与
-   `02-glossary.md` §5。
-2. 角色职责调整但不改变决策权边界时，可走 L1 任务卡；一旦改变批准权
-   或红线，按 L3 处理。
-3. 本文件不绑定具体姓名；当前人员映射由 `development-status.md` 与
-   `.ai/sessions/` 交接记录维护，人员变动不应导致本文件失效。
-4. 发现角色描述与 `AGENTS.md` §4 或 `change-control.md` §1 冲突时，
-   按 `AGENTS.md` §10 停手记录，不要自行统一。
+1. 新增、删除或重命名角色属于 L2，必须有 `Accepted` 的 ADR，并同步本文件、`00-index.md` §2、`process/ai-workflow.md` §1 与 `02-glossary.md` §5。
+2. 角色职责调整但不改变决策权边界时，可走 L1 任务卡；一旦改变批准权或红线，按 L3 处理。
+3. 本文件不绑定具体姓名；当前人员映射由 `development-status.md` 与 `.ai/sessions/` 交接记录维护，人员变动不应导致本文件失效。
+4. 发现角色描述与 `AGENTS.md` §4 或 `change-control.md` §1 冲突时，按 `AGENTS.md` §10 停手记录，不要自行统一。

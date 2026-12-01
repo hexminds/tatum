@@ -1,19 +1,16 @@
 ---
 title: 环境与首次构建
 doc_id: ONBOARDING-ENV
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
 # 环境与首次构建
 
-> 适用：已获书面授权、可以克隆/构建/运行 Tatum 的人。外部读者先读
-> [`README.md`](./README.md) §0 的许可边界；未获授权只阅读，不执行构建。
-> 构建与环境的权威细节是 [`../09-operations.md`](../09-operations.md)；
-> 本文给新人最短路径与排错入口。
+> 适用：已获书面授权、可以克隆/构建/运行 Tatum 的人。外部读者先读 [`README.md`](./README.md) §0 的许可边界；未获授权只阅读，不执行构建。构建与环境的权威细节是 [`../09-operations.md`](../09-operations.md)；本文给新人最短路径与排错入口。
 
 ## 1. 你要准备什么
 
@@ -27,8 +24,7 @@ source_of_truth: false
 | iced-x86 | Python 包 | 反汇编核对 | 可选；缺失时相关用例 SKIP 77 |
 | Node.js | 20+ | 文档中心、词法差分 | 可选 |
 
-不要安装 `04-tech-selection.md` §5 的「暂不引入」依赖；不要为了跑通而
-关闭警告或改编译器选项。
+不要安装 `04-tech-selection.md` §5 的「暂不引入」依赖；不要为了跑通而关闭警告或改编译器选项。
 
 ## 2. 十分钟检查环境
 
@@ -46,8 +42,7 @@ Windows（PowerShell）检查编译器：
 cl
 ```
 
-如果 `cl` 不是内部或外部命令，打开「Developer PowerShell for VS 2026」
-再试。Linux/macOS：
+如果 `cl` 不是内部或外部命令，打开「Developer PowerShell for VS 2026」再试。Linux/macOS：
 
 ```sh
 cc --version
@@ -61,8 +56,7 @@ python -c "import iced_x86; print(iced_x86.__version__)"
 node --version
 ```
 
-**Windows 找不到 `cmake` 是常见情况**：VS 自带一份，但不在 PATH。用
-`vswhere` 找到它：
+**Windows 找不到 `cmake` 是常见情况**：VS 自带一份，但不在 PATH。用 `vswhere` 找到它：
 
 ```powershell
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -71,8 +65,7 @@ $cmake = Join-Path $root "Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin
 & $cmake --version
 ```
 
-后面凡是写 `cmake`/`ctest` 的地方，都可以用 `& $cmake` / `& $ctest`
-替代。
+后面凡是写 `cmake`/`ctest` 的地方，都可以用 `& $cmake` / `& $ctest` 替代。
 
 ## 3. 获取代码与启用钩子
 
@@ -83,9 +76,7 @@ git config core.hooksPath .githooks
 git status
 ```
 
-预期：`git status` 显示 `On branch master` 且工作区干净。钩子只需配置
-一次；它会在提交前跑 `check_docs.py`、`gen_test_docs.py --check`、
-`doc_version.py --check`。
+预期：`git status` 显示 `On branch master` 且工作区干净。钩子只需配置一次；它会在提交前跑 `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`。
 
 ## 4. 第一次构建
 
@@ -95,8 +86,7 @@ git status
 tools/build.sh
 ```
 
-它做三件事：清理会干扰构建的代理变量与 `PYTHONPATH`、设置并行度、
-构建 Debug 全量。预期退出码 0，产物在：
+它做三件事：清理会干扰构建的代理变量与 `PYTHONPATH`、设置并行度、构建 Debug 全量。预期退出码 0，产物在：
 
 ```text
 build/bin/Debug/tatum        # Linux / macOS
@@ -136,14 +126,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel 6
 ```
 
-**第一次构建会比较慢**：`lang_asm.c` 单次编译约数分钟，多个测试目标
-链接也会串行。判断是否在推进，看产物时间戳，不要因为几分钟没输出就
-杀进程。更多耗时解释见 [`../09-operations.md`](../09-operations.md) §3。
+**第一次构建会比较慢**：`lang_asm.c` 单次编译约数分钟，多个测试目标链接也会串行。判断是否在推进，看产物时间戳，不要因为几分钟没输出就杀进程。更多耗时解释见 [`../09-operations.md`](../09-operations.md) §3。
 
 ## 5. 第一次运行
 
-新建 `hi.asm`（下面命令以 bash/Git Bash 为例；Windows PowerShell 用
-编辑器创建文件，运行路径改为 `.\build\bin\Debug\tatum.exe`）：
+新建 `hi.asm`（下面命令以 bash/Git Bash 为例；Windows PowerShell 用编辑器创建文件，运行路径改为 `.\build\bin\Debug\tatum.exe`）：
 
 ```asm
 // hi.asm
@@ -232,8 +219,7 @@ python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 ```
 
-预期：CTest 全绿；缺 NASM 或 iced-x86 时，相关对拍用例显示 `SKIP 77`
-而不是失败；三条文档门禁都打印 OK。
+预期：CTest 全绿；缺 NASM 或 iced-x86 时，相关对拍用例显示 `SKIP 77` 而不是失败；三条文档门禁都打印 OK。
 
 ## 7. 常见环境坑
 
@@ -252,12 +238,9 @@ python tests/doc_version.py --check
 
 ## 8. IDE 建议
 
-- VS Code：装 C/C++ 与 CMake Tools，选择 `build/CMakeCache.txt` 所在
-  目录；需要 clangd 时在配置阶段加 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`。
-- Visual Studio：直接打开仓库根目录，选择 `build/` 下已有配置；不要
-  另建一套 `.sln` 覆盖项目配置。
-- 调试 CLI：先跑 `tatum --help` 与 `-E`，再进 `tatum-dbg`；命令参考见
-  [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
+- VS Code：装 C/C++ 与 CMake Tools，选择 `build/CMakeCache.txt` 所在目录；需要 clangd 时在配置阶段加 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`。
+- Visual Studio：直接打开仓库根目录，选择 `build/` 下已有配置；不要另建一套 `.sln` 覆盖项目配置。
+- 调试 CLI：先跑 `tatum --help` 与 `-E`，再进 `tatum-dbg`；命令参考见 [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
 
 ## 9. 本页完成标准
 
@@ -266,7 +249,6 @@ python tests/doc_version.py --check
 - [ ] 全量 Debug CTest 跑过一次，知道 SKIP 77 的含义；
 - [ ] `hi.asm` 产出 `48 69`；
 - [ ] 三条文档门禁跑过；
-- [ ] 遇到构建错误时，能先查 §7 与 `09-operations.md` §3，而不是改
-      编译器选项或跳过测试。
+- [ ] 遇到构建错误时，能先查 §7 与 `09-operations.md` §3，而不是改编译器选项或跳过测试。
 
 下一步：[`02-workflow.md`](./02-workflow.md)。

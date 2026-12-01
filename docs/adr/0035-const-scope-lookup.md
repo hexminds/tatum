@@ -1,10 +1,10 @@
 ---
 title: `#const` 作用域查找的规模化（小作用域线性、大作用域哈希）
 adr_id: ADR-0035
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-19
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -22,10 +22,7 @@ source_of_truth: true
 struct Scope { Scope *parent; Binding *v; size_t n, cap; };
 ```
 
-`scope_lookup` / `scope_find` 沿父链走，每一层都是**线性扫全部绑定**
-（`strcmp` 逐个比）。宏观调用与表达式求值都会命中它，而全局作用域恰好是
-「所有 `#const` / 全局 `%define` 都塞在同一个 Scope 里」——常量一多，
-每次引用都要扫一遍全表。
+`scope_lookup` / `scope_find` 沿父链走，每一层都是**线性扫全部绑定**（`strcmp` 逐个比）。宏观调用与表达式求值都会命中它，而全局作用域恰好是「所有 `#const` / 全局 `%define` 都塞在同一个 Scope 里」——常量一多，每次引用都要扫一遍全表。
 
 实测（Release，`#const C_i = i` × N 后跟 `dw C_i` × N，是线性扫的最坏情况）：
 
@@ -44,13 +41,10 @@ struct Scope { Scope *parent; Binding *v; size_t n, cap; };
 
 `Scope` 增 `ScopeSlot *tab` + `nbuckets`（2 的幂）。**不无条件建表**：
 
-- `n <= 16`（`SCOPE_MAX_LINEAR`）：继续线性扫。作用域里三层五项的场合，
-  一次哈希 + 取模不比几个 `strcmp` 便宜，还要多一次 `malloc`。
+- `n <= 16`（`SCOPE_MAX_LINEAR`）：继续线性扫。作用域里三层五项的场合，一次哈希 + 取模不比几个 `strcmp` 便宜，还要多一次 `malloc`。
 - 第 17 个绑定起建表（32 槽），此后全部走哈希；装载因子 0.7 时翻倍。
 
-关键事实：**99% 的作用域是宏/表达式调用帧**（参数 + 局部 `#const`，
-通常 1–5 项）。给每个帧都分配一张表是纯亏——`#macro` 循环里每次调用都要
-`calloc` + `free`。全局作用域才是唯一会大的那个，而它只分配一次。
+关键事实：**99% 的作用域是宏/表达式调用帧**（参数 + 局部 `#const`，通常 1–5 项）。给每个帧都分配一张表是纯亏——`#macro` 循环里每次调用都要 `calloc` + `free`。全局作用域才是唯一会大的那个，而它只分配一次。
 
 ### D2 表项存「名字指针 + 绑定下标」，不复制名字
 
@@ -62,14 +56,11 @@ typedef struct { const char *name; uint32_t slot; uint64_t hash; } ScopeSlot;
 - `slot` 是 `v[]` 的下标而不是指针——`v` 会随 xrealloc 搬家，下标不受影响；
 - 哈希用 FNV-1a，与符号表（`lang_symbol.c`）、交叉引用（ADR-0034）同一套。
 
-同作用域内**不允许重定义**（`scope_define` 拒绝重复），所以索引一旦写入
-就不需要失效或删除；增长只有「追加」一种。
+同作用域内**不允许重定义**（`scope_define` 拒绝重复），所以索引一旦写入就不需要失效或删除；增长只有「追加」一种。
 
 ### D3 查找沿父链逐层走，索引是每层私有的
 
-`scope_lookup` 的语义（就近遮蔽）不变：仍从当前作用域往父链找，只是每层
-内部的「怎么找」换了。不做「把所有父链合并成一张扁平表」——那会破坏
-`#local` 的新鲜名与宏帧的遮蔽语义，收益也只在深嵌套时才有。
+`scope_lookup` 的语义（就近遮蔽）不变：仍从当前作用域往父链找，只是每层内部的「怎么找」换了。不做「把所有父链合并成一张扁平表」——那会破坏 `#local` 的新鲜名与宏帧的遮蔽语义，收益也只在深嵌套时才有。
 
 ### D4 本批不做
 
@@ -89,24 +80,19 @@ typedef struct { const char *name; uint32_t slot; uint64_t hash; } ScopeSlot;
 
 ## 4. 后果
 
-- **产物零变化**：作用域解析结果与原来逐字相同（同层唯一、就近遮蔽），
-  golden 与单测期望不改。
-- 复杂度：单层查找从 O(n) 降到 O(1) 摊销（大作用域），小作用域维持 O(n)
-  但 n ≤ 16。
+- **产物零变化**：作用域解析结果与原来逐字相同（同层唯一、就近遮蔽），golden 与单测期望不改。
+- 复杂度：单层查找从 O(n) 降到 O(1) 摊销（大作用域），小作用域维持 O(n) 但 n ≤ 16。
 - 内存：大作用域多一张表（`32 × 24B` 起，按绑定数翻倍）；小作用域零增量。
-- 顺带的收益：`subst_tokens`（宏体里每个记号都要查一次绑定）与
-  `binding_as_value` 的惰性解析都走同一个入口，一起变快。
+- 顺带的收益：`subst_tokens`（宏体里每个记号都要查一次绑定）与 `binding_as_value` 的惰性解析都走同一个入口，一起变快。
 
 ## 5. 复审触发条件
 
-- 若出现「宏帧里绑定数常年 > 16」的写法（例如把大表定义在 `#macro` 内部），
-  阈值要重新实测；
+- 若出现「宏帧里绑定数常年 > 16」的写法（例如把大表定义在 `#macro` 内部），阈值要重新实测；
 - 若引入父链扁平化，D1 的阈值与表结构都要重估；
 - 若 `#const` 支持重定义（现在不允许），索引需要失效机制。
 
 ## 6. 依据
 
 - 分析稿结论已转正：`docs/comparison/nasm-gap-analysis-2026-11.md` §4.2。
-- 实测脚本一次性的（`temp/bench_const.py`，不入库；与
-  `tools/bench_assemble.py` 一样不进 CTest）。
+- 实测脚本一次性的（`temp/bench_const.py`，不入库；与 `tools/bench_assemble.py` 一样不进 CTest）。
 - 实测见 `docs/development-log.md` 的 TC-036 条目。

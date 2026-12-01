@@ -1,32 +1,23 @@
 ---
 title: 80386 指令集补完（阶段一：32 位操作数尺寸）
 adr_id: ADR-0020
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # ADR-0020 80386 指令集补完（阶段一：32 位操作数尺寸）
 
-- **状态**：Accepted（2026-11-18 用户批准，TC-020 已按本 ADR 落地；实施
-  偏离见 §7）
+- **状态**：Accepted（2026-11-18 用户批准，TC-020 已按本 ADR 落地；实施偏离见 §7）
 - **日期**：2026-11-18
-- **影响范围**：`tools/insns.dat`（`push`/`pop`/`jmp`/`call` 的 r32 行、
-  `mov` 的 `moffs32` 两行）、`tools/gen_insn_tables.py`（`N64` 旗标、
-  `moffs32` 类型词、`MOFFS.o32`）、`src/lang_insn_tables.h`（生成物）、
-  `src/lang_asm.c`（32 位门控、`0x66` 判据、`in`/`out` 累加器、
-  `xchg` 短形式、`emit_moffs_form`）、`tests/unit/test_lang_asm.c`、
-  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md` §5
-- **相关**：ADR-0012（8086 完整性，§4 把 `bits 32` 列为未覆盖）、
-  ADR-0010（`FIXED` 的 `o16`/`o32`）、ADR-0011（`0F` 宽形式与
-  `allow_wide`）、ADR-0018（`8C`/`8E` 的位宽语义，同属「32 位形式」缺口）
+- **影响范围**：`tools/insns.dat`（`push`/`pop`/`jmp`/`call` 的 r32 行、`mov` 的 `moffs32` 两行）、`tools/gen_insn_tables.py`（`N64` 旗标、`moffs32` 类型词、`MOFFS.o32`）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（32 位门控、`0x66` 判据、`in`/`out` 累加器、`xchg` 短形式、`emit_moffs_form`）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md` §5
+- **相关**：ADR-0012（8086 完整性，§4 把 `bits 32` 列为未覆盖）、ADR-0010（`FIXED` 的 `o16`/`o32`）、ADR-0011（`0F` 宽形式与 `allow_wide`）、ADR-0018（`8C`/`8E` 的位宽语义，同属「32 位形式」缺口）
 
 ## 1. 背景与问题
 
-用户要求「完成 80386 的全部指令」。这句话在实现上不是一个改动，而是
-五个互相独立、规模差一个数量级的工程。本节先把边界钉死，再只决定第一段。
+用户要求「完成 80386 的全部指令」。这句话在实现上不是一个改动，而是五个互相独立、规模差一个数量级的工程。本节先把边界钉死，再只决定第一段。
 
 ### 1.1 「80386 的全部指令」的五段
 
@@ -38,9 +29,7 @@ source_of_truth: true
 | **S4 32 位地址尺寸** | `0x67` 前缀 + `[eax]`、`[eax+ebx*4+disp]`（SIB） | `address register must be bx, bp, si or di` | **大** |
 | **S5 `bits 32` 模式** | 默认操作数/地址尺寸为 32、`0x66` 语义反转 | `32-bit output is not implemented yet` | **大** |
 
-S5 是 roadmap 的 G4；S4 是 G4 的前置（`bits 32` 没有 32 位寻址就没有意义）。
-S1 是 S3 的前置（`mov eax, cr0` 的寄存器是 r32）。S2 与 S1 独立，但
-`shld eax, ebx, 4`、`lfs eax, [bx]` 这类「386 唯一有价值的写法」都要 S1。
+S5 是 roadmap 的 G4；S4 是 G4 的前置（`bits 32` 没有 32 位寻址就没有意义）。S1 是 S3 的前置（`mov eax, cr0` 的寄存器是 r32）。S2 与 S1 独立，但 `shld eax, ebx, 4`、`lfs eax, [bx]` 这类「386 唯一有价值的写法」都要 S1。
 
 ### 1.2 当前实测（`temp/build-v2`，2026-11-18，`bits 16` + `cpu 386`）
 
@@ -62,12 +51,8 @@ S1 是 S3 的前置（`mov eax, cr0` 的寄存器是 r32）。S2 与 S1 独立�
 
 ### 1.3 为什么先做 S1
 
-- 它是「32 位」的**共同底座**：S3 的 `mov eax, cr0`、S2 的
-  `shld eax, ebx, 4`、S4 的 `[eax]` 都要它先成立。
-- 它的机制**大部分已经在位**：`gprW`/`gprmW` 类型词、`iz`/`io` 立即数、
-  `emit_modrm` 的 16 位寻址都不区分 16/32；`FIXED.o32`（`cwde`/`cdq`）、
-  `enc_string`（`movsd`）、`allow_wide`（`smsw`）三条路径已经各自实现了
-  「32 位发 `66`」。缺的是一条**统一判据**与一道**人为闸门**。
+- 它是「32 位」的**共同底座**：S3 的 `mov eax, cr0`、S2 的 `shld eax, ebx, 4`、S4 的 `[eax]` 都要它先成立。
+- 它的机制**大部分已经在位**：`gprW`/`gprmW` 类型词、`iz`/`io` 立即数、`emit_modrm` 的 16 位寻址都不区分 16/32；`FIXED.o32`（`cwde`/`cdq`）、`enc_string`（`movsd`）、`allow_wide`（`smsw`）三条路径已经各自实现了「32 位发 `66`」。缺的是一条**统一判据**与一道**人为闸门**。
 - 风险可控：改动落在「宽度 → 前缀」的判据上，不触碰 ModRM 计算。
 
 ## 2. 决定
@@ -84,24 +69,19 @@ static bool want_size_prefix(const Asm *a, int width) {
 }
 ```
 
-宽度 1（8 位操作数）与宽度 8（由 REX.W 表达）恒不发 `0x66`，直接短路，
-不依赖 `bits` 的取值。
+宽度 1（8 位操作数）与宽度 8（由 REX.W 表达）恒不发 `0x66`，直接短路，不依赖 `bits` 的取值。
 - `bits 16`：默认 16，宽度 4 才发 `66`（宽度 8 不可用，由守卫拦）。
 - `bits 64`：默认 32，宽度 2 发 `66`；宽度 8 走 REX.W，不发 `66`。
-- `bits 32`：默认 32，宽度 2 发 `66`——本轮不支持 `bits 32`，
-  但写成上面的形式后 S5 落地时这一处**不需要再改**。
+- `bits 32`：默认 32，宽度 2 发 `66`——本轮不支持 `bits 32`，但写成上面的形式后 S5 落地时这一处**不需要再改**。
 
-`f->no66`（描述符类指令：「宽度 2 也不发 `66`」）在判据之后单独生效，
-语义不变（ADR-0018 已固定 `8C`/`8E` 两行的取值）。
+`f->no66`（描述符类指令：「宽度 2 也不发 `66`」）在判据之后单独生效，语义不变（ADR-0018 已固定 `8C`/`8E` 两行的取值）。
 
 ### D2 移除 `emit_gpr_form` 的 32 位闸门，并给手写路径补门控
 
 ```c
     if (a->bits == 16 && (width == 4 || width == 8)) { ... }
 ```
-改为只拦宽度 8（`64-bit operand is not available in 16-bit mode`，
-与 `smsw`/`str` 那条既有文案同口径）。宽度 4 交给 D1 的前缀判据，另加
-386 门控（判据收在一处）：
+改为只拦宽度 8（`64-bit operand is not available in 16-bit mode`，与 `smsw`/`str` 那条既有文案同口径）。宽度 4 交给 D1 的前缀判据，另加 386 门控（判据收在一处）：
 
 ```c
 static bool width_needs_i386(const Asm *a, int width) {
@@ -109,21 +89,13 @@ static bool width_needs_i386(const Asm *a, int width) {
 }
 ```
 
-**手写路径要各判一次**（实施中补上）：`in`/`out`（`enc_in_out`）与
-描述符类（`enc_desc_rm`：`sldt`/`str`/`smsw`）不经过数据表的 feature
-门控，删掉原来那句硬报错之后 `0x66` 会静默发到 8086/286 上。三处共用
-上面同一个判据函数，文案统一为
-`32-bit operand of '<mn>' requires 80386 or later`。
+**手写路径要各判一次**（实施中补上）：`in`/`out`（`enc_in_out`）与描述符类（`enc_desc_rm`：`sldt`/`str`/`smsw`）不经过数据表的 feature 门控，删掉原来那句硬报错之后 `0x66` 会静默发到 8086/286 上。三处共用上面同一个判据函数，文案统一为 `32-bit operand of '<mn>' requires 80386 or later`。
 
 ### D3 `push`/`pop`/`jmp`/`call` 的 r32 形式需要「非 64 位模式」旗标
 
-这四个助记符现在是「一行 16 位 + 一行 64 位」，**32 位形式在 64 位模式下
-不可编码**（`push eax` 在 64 位里不存在，`50` 是 `push rax`），
-故不能直接换成 `gprW`。
+这四个助记符现在是「一行 16 位 + 一行 64 位」，**32 位形式在 64 位模式下不可编码**（`push eax` 在 64 位里不存在，`50` 是 `push rax`），故不能直接换成 `gprW`。
 
-`FIXED` 已有 `n64`（「非 64 位模式才可编码」，TC-014/ADR-0012）。
-给 `GPR` 形式加同名旗标 `.N64`，语义与判据与 `FIXED` 完全一致，
-发射阶段复用同一句守卫（在 `only64` 旁边）。新增数据行：
+`FIXED` 已有 `n64`（「非 64 位模式才可编码」，TC-014/ADR-0012）。给 `GPR` 形式加同名旗标 `.N64`，语义与判据与 `FIXED` 完全一致，发射阶段复用同一句守卫（在 `only64` 旁边）。新增数据行：
 
 ```
 push        gpr32             GPR.N64.NONE:50/o         i386
@@ -132,17 +104,11 @@ jmp         gpr32             GPR.N64.NONE:FF/4         i386
 call        gpr32             GPR.N64.NONE:FF/2         i386
 ```
 
-行序：`push`/`pop` 的 r32 行放在 `gpr16` 之后、`gpr64` 之前（同宽度
-互斥，行序不影响）；`jmp`/`call` 的 r32 行必须放在 `rm64` 之前
-（既有注释已写「`mfar`/`m16` 必须在 `rm64` 之前」的理由：`rm64` 的
-`D64` 会先匹配未写宽度的内存操作数）。
+行序：`push`/`pop` 的 r32 行放在 `gpr16` 之后、`gpr64` 之前（同宽度互斥，行序不影响）；`jmp`/`call` 的 r32 行必须放在 `rm64` 之前（既有注释已写「`mfar`/`m16` 必须在 `rm64` 之前」的理由：`rm64` 的 `D64` 会先匹配未写宽度的内存操作数）。
 
 ### D4 `moffs32`：32 位累加器的绝对地址形式
 
-`mov eax, [0x1234]` = `66 A1 34 12`。新增类型词 `moffs32`（与
-`moffs8`/`moffs16` 同一个匹配器，只用于让 `gpr32` 行有对称的操作数类型），
-并给 `MOFFS` 编码串加可选 `o32`（复用 `FIXED` 的 `o32` 语义：
-`bits == 16` 时先发 `0x66`）：
+`mov eax, [0x1234]` = `66 A1 34 12`。新增类型词 `moffs32`（与 `moffs8`/`moffs16` 同一个匹配器，只用于让 `gpr32` 行有对称的操作数类型），并给 `MOFFS` 编码串加可选 `o32`（复用 `FIXED` 的 `o32` 语义：`bits == 16` 时先发 `0x66`）：
 
 ```
 mov         gpr32,moffs32     MOFFS.o32.B16.A1          i386
@@ -153,17 +119,13 @@ mov         moffs32,gpr32     MOFFS.o32.B16.A3          i386
 
 ### D5 `in`/`out` 的 32 位累加器
 
-`enc_in_out` 里 `bits 16 && w == 4` 的错误删掉，`size_pfx` 改用 D1 判据
-（`66 ED`/`66 EF`）。端口寄存器仍只允许 `dx`（不变）。
+`enc_in_out` 里 `bits 16 && w == 4` 的错误删掉，`size_pfx` 改用 D1 判据（`66 ED`/`66 EF`）。端口寄存器仍只允许 `dx`（不变）。
 
 ### D6 `xchg` 的短形式
 
 `xchg eax, ebx` = `66 93`：既有「`90 + r`」特例路径要按 D1 补 `0x66`。
 
-**实测修正**：该路径不是宽度无关的特例，而是两条数据行
-（`xchg gpr16,ax` / `xchg ax,gpr16`），宽度写死在类型词里，`0x66`
-由 D1 判据自动给出。故 32 位形式必须补两行数据（见 §7 偏离 3），
-补后 `bits 64` 的 `xchg eax, r8d` 也从 `44 87 C0` 变成更短的 `41 90`。
+**实测修正**：该路径不是宽度无关的特例，而是两条数据行（`xchg gpr16,ax` / `xchg ax,gpr16`），宽度写死在类型词里，`0x66` 由 D1 判据自动给出。故 32 位形式必须补两行数据（见 §7 偏离 3），补后 `bits 64` 的 `xchg eax, r8d` 也从 `44 87 C0` 变成更短的 `41 90`。
 
 ### D7 32 位**地址**明确不支持
 
@@ -210,11 +172,7 @@ bits 64`，S5 处理。本 ADR 的所有改动都在 `bits 16` 与 `bits 64` 两
 | ctest | Debug 与 Release 各 232 用例全过（用例数不新增 ctest 项） |
 | 文档 | `syntax-v0.1.md` §9.6 补「32 位操作数（`0x66`）」小节 + §9.7 缺口收窄；`design-insn-tables.md` §5 一条实施记录；ADR-0012 §4 的 `bits 32` 条目不动（S5 才动） |
 
-**实际结果**（2026-11-18）：形式 2214 → **2237**（计划 2218，多出的 19 条
-是把累加器短形式一并补齐，见 §7 偏离 1–3）、助记符 1043（不变）、类型词
-75 → **76**（计划里的 `moffs32` 之外另加 `eax`）；单测 7312 → **7430**；
-`nasm_diff_8086` 303 例与 `iced_check_8086` 276 例**零变化**；
-ctest 232/232（Debug 与 Release 均全过）。
+**实际结果**（2026-11-18）：形式 2214 → **2237**（计划 2218，多出的 19 条是把累加器短形式一并补齐，见 §7 偏离 1–3）、助记符 1043（不变）、类型词 75 → **76**（计划里的 `moffs32` 之外另加 `eax`）；单测 7312 → **7430**；`nasm_diff_8086` 303 例与 `iced_check_8086` 276 例**零变化**；ctest 232/232（Debug 与 Release 均全过）。
 
 ## 6. 落地顺序
 
@@ -239,15 +197,10 @@ ctest 232/232（Debug 与 Release 均全过）。
 | 7 | `report_match_error` 文案 | 未列 | `bd->reg_w` → `bd->reg_w * 8` | 既有 bug：`reg_w` 单位是字节，文案打印成「2-bit general register」 |
 | 8 | 32 位闸门的位置 | D2 只写「改 `emit_insn_form` 那一句」 | 判据收成 `width_needs_i386()`，**三处共用**（`emit_gpr_form`/`enc_in_out`/`enc_desc_rm`） | 删掉 `enc_in_out` 的硬报错后 `cpu 80286` + `in eax, dx` 静默编出 `66 ED`（实测）；描述符类同样不经过数据表 feature 门控 |
 
-**回滚项**：`push imm32`（`GPR.B16.NONE:68/n+id`）。加上之后 `push 0xFFFF`
-从 `6A FF` 变 `68 FF FF`、`push 0x10000` 反而报错（NASM 分别 `6A FF` /
-`6A 00`）——共享宽度的 `gw` 推导把立即数选宽了。**已回滚**，留到
-「立即数宽度择优」解决后再做。
+**回滚项**：`push imm32`（`GPR.B16.NONE:68/n+id`）。加上之后 `push 0xFFFF` 从 `6A FF` 变 `68 FF FF`、`push 0x10000` 反而报错（NASM 分别 `6A FF` / `6A 00`）——共享宽度的 `gw` 推导把立即数选宽了。**已回滚**，留到「立即数宽度择优」解决后再做。
 
 **顺带发现但未修的既有缺陷**（与 32 位操作数无关）：
-- `rep` 前缀顺序：`rep movsd` 在 `bits 16` 得 `F3 66 A5`，NASM `66 F3 A5`；
-  `rep movsw` 在 `bits 64` 同样。
+- `rep` 前缀顺序：`rep movsd` 在 `bits 16` 得 `F3 66 A5`，NASM `66 F3 A5`；`rep movsw` 在 `bits 64` 同样。
 - 段前缀词 `es mov eax, [bx]`：`bits 16` 被拒、`bits 64` 接受，行为不一致。
 
-**本 ADR 只覆盖 §1.1 的 S1**。S2（386 新增指令）、S3（控制/调试/测试
-寄存器）、S4（32 位地址）、S5（`bits 32`）各自需要独立 ADR。
+**本 ADR 只覆盖 §1.1 的 S1**。S2（386 新增指令）、S3（控制/调试/测试寄存器）、S4（32 位地址）、S5（`bits 32`）各自需要独立 ADR。

@@ -1,7 +1,7 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,27 +10,19 @@ source_of_truth: true
 
 # Tatum 目标文件输出设计（P9：ELF64 与 COFF）
 
-> 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核
-> 对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构
-> 另行实施。语言行为以本文档与 [`docs/syntax-v0.1.md`](syntax-v0.1.md)（实施后同步
-> 更新）为准。状态：**已定稿**。
+> 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构另行实施。语言行为以本文档与 [`docs/syntax-v0.1.md`](syntax-v0.1.md)（实施后同步更新）为准。状态：**已定稿**。
 
 - 更新日期：2026-11-10
-- 依据：[`docs/plan/roadmap.md`](plan/roadmap.md) §12（P9）、[`docs/05-high-level-design.md`](05-high-level-design.md)、
-  [`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节、ELF64 System V ABI 规范。
+- 依据：[`docs/plan/roadmap.md`](plan/roadmap.md) §12（P9）、[`docs/05-high-level-design.md`](05-high-level-design.md)、[`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节、ELF64 System V ABI 规范。
 
 ## 1. 范围与验收基准
 
-- **目标**：产出标准 ELF64 ET_REL 目标文件，可被 GNU ld / lld 链接成
-  可执行文件或共享库。
+- **目标**：产出标准 ELF64 ET_REL 目标文件，可被 GNU ld / lld 链接成可执行文件或共享库。
 - **验收基准**：
-  1. 与 NASM `-f elf64` 输出做结构交叉核对（节/符号/重定位语义一致，
-     文件布局不必逐字节相同）；
+  1. 与 NASM `-f elf64` 输出做结构交叉核对（节/符号/重定位语义一致，文件布局不必逐字节相同）；
   2. 实际链接冒烟测试（ld 或 lld 链接本汇编器产出的目标文件）；
   3. 全部既有测试不回归（flat binary 字节行为不变）。
-- **不纳入本阶段**：ET_EXEC 可执行输出、Mach-O、elf32、16/32 位输出、
-  common 符号、TLS。符号 `type` 指令已随 ADR-0046 于 2026-11-19 落地
-  （见 §3.1），COFF 见 §7。
+- **不纳入本阶段**：ET_EXEC 可执行输出、Mach-O、elf32、16/32 位输出、common 符号、TLS。符号 `type` 指令已随 ADR-0046 于 2026-11-19 落地（见 §3.1），COFF 见 §7。
 
 ## 2. 已定设计决策（用户已确认）
 
@@ -51,63 +43,34 @@ source_of_truth: true
 
 ### 3.1 `global` / `extern`
 
-- 语法：`global name[, name...]`、`extern name[, name...]`，逗号分隔
-  标识符列表；`.name` 形式按 9.4 引用规则先归属到当前归属基。
+- 语法：`global name[, name...]`、`extern name[, name...]`，逗号分隔标识符列表；`.name` 形式按 9.4 引用规则先归属到当前归属基。
 - **声明与引用的顺序**：
-  - `global x` 允许写在 `x:` 定义之前（前置声明）；第一趟末校验
-    `x` 在文件中有定义。
-  - `extern` 是文件作用域声明：对符号的引用可以出现在 `extern`
-    声明之前；声明顺序不影响输出（符号表与重定位与顺序无关）。
-  - 两趟架构下 `undefined symbol` 在第一趟末统一判定：符号既无
-    定义、也无 extern 声明才报错（与现有标签前向引用规则一致）。
+  - `global x` 允许写在 `x:` 定义之前（前置声明）；第一趟末校验 `x` 在文件中有定义。
+  - `extern` 是文件作用域声明：对符号的引用可以出现在 `extern` 声明之前；声明顺序不影响输出（符号表与重定位与顺序无关）。
+  - 两趟架构下 `undefined symbol` 在第一趟末统一判定：符号既无定义、也无 extern 声明才报错（与现有标签前向引用规则一致）。
 - 校验规则（第一趟末统一执行）：
-  1. `global x` 且 `x` 未在文件中定义 → 报
-     `global symbol 'x' is not defined`。
+  1. `global x` 且 `x` 未在文件中定义 → 报 `global symbol 'x' is not defined`。
   2. `extern x` 且 `x` 在文件中有定义 → 报错（extern 与定义冲突）。
   3. 同一符号同时 `global` 和 `extern` → 报错。
   4. 重复 `extern x` / 重复 `global x` → 幂等，允许。
-  5. 无隐式 extern：未定义且未声明 extern 的符号引用维持现有
-     `undefined symbol` 报错。
-- 符号表：声明的 extern 即进符号表（`SHN_UNDEF`），即使从未被
-  引用；被引用时按 3.3 规则生成重定位。
-- `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL。
-  符号 type 默认 `STT_NOTYPE`，由 `type name kind` 指令改写
-  （ADR-0046）：`function` → `STT_FUNC`、COFF `Type = 0x0020`；
-  `object` → `STT_OBJECT`、COFF `Type = 0`。可作用于任意符号
-  （定义或 extern），不要求 `global`；`st_size` 仍恒 0。
-- flat binary 下 `global`/`extern` 一律报错
-  （`'global' requires an object format (elf64 or win64)`，与 D4 的 org
-  报错一致）；COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，
-  本地为 `STATIC`（见 §7.4）。
+  5. 无隐式 extern：未定义且未声明 extern 的符号引用维持现有 `undefined symbol` 报错。
+- 符号表：声明的 extern 即进符号表（`SHN_UNDEF`），即使从未被引用；被引用时按 3.3 规则生成重定位。
+- `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL。符号 type 默认 `STT_NOTYPE`，由 `type name kind` 指令改写（ADR-0046）：`function` → `STT_FUNC`、COFF `Type = 0x0020`；`object` → `STT_OBJECT`、COFF `Type = 0`。可作用于任意符号（定义或 extern），不要求 `global`；`st_size` 仍恒 0。
+- flat binary 下 `global`/`extern` 一律报错（`'global' requires an object format (elf64 or win64)`，与 D4 的 org 报错一致）；COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，本地为 `STATIC`（见 §7.4）。
 
 ### 3.2 节属性语义
 
 - 属性集（初版）：
-  - 类型：`progbits`（默认，有文件内容）| `nobits`（无文件内容，
-    仅占大小）；互斥，同现报错。
+  - 类型：`progbits`（默认，有文件内容）| `nobits`（无文件内容，仅占大小）；互斥，同现报错。
   - 旗标：`exec`、`write`、`alloc`；布尔，独立覆盖默认值。
   - `align=N`：N 为正的 2 的幂，默认取该节的自然对齐（见规则 2）。
 - 规则：
-  1. 属性只在节首次出现时声明；重开已有节时再写属性报错
-     `section '.x' attributes already declared`（防静默覆盖）；
-     重开时不写属性 = 纯切换（现状行为不变）。
-  2. 公认默认（D5）：精确拼写 `.text`→exec+alloc（自然对齐 16）、
-     `.data`→write+alloc、`.bss`→nobits+write+alloc（自然对齐 8）、
-     `.rodata`→alloc（自然对齐 8），均为 progbits 类型（`.bss` 除外）；
-     其余节名（节名区分大小写，与现状一致）统一默认 alloc/
-     progbits/noexec/nowrite/align=1。**内容抬升**（ADR-0031 D6）：
-     `db`/`dw`/`dd`/`dq` 与 `float`/`double` 把当前节的 `max_align`
-     抬到元素宽度 1/2/4/8，最终 `sh_addralign` 取三者最大值。
-     显式属性独立覆盖。
-  3. 隐式默认节（从不写 `section`）即 `.text`，沿用其公认默认：
-     零属性源文件用 `-f elf64` 汇编即得可链接、可运行的代码节。
-  4. `resb` 系列：`nobits` 节中不写文件字节、仅增大 `sh_size`；
-     `progbits` 节中写零（与 flat binary 现状一致）；`align` 的填充
-     字节在 `nobits` 节中同样不写文件字节。
-  5. 节内 `align n`：elf64 下 `sh_addralign` 取节内最大对齐值；
-     文件内仍填 fill 字节。
-  6. flat binary 下写节属性报错
-     `section attributes require elf64 output`（与 D4 同风格）。
+  1. 属性只在节首次出现时声明；重开已有节时再写属性报错 `section '.x' attributes already declared`（防静默覆盖）；重开时不写属性 = 纯切换（现状行为不变）。
+  2. 公认默认（D5）：精确拼写 `.text`→exec+alloc（自然对齐 16）、`.data`→write+alloc、`.bss`→nobits+write+alloc（自然对齐 8）、`.rodata`→alloc（自然对齐 8），均为 progbits 类型（`.bss` 除外）；其余节名（节名区分大小写，与现状一致）统一默认 alloc/ progbits/noexec/nowrite/align=1。**内容抬升**（ADR-0031 D6）：`db`/`dw`/`dd`/`dq` 与 `float`/`double` 把当前节的 `max_align` 抬到元素宽度 1/2/4/8，最终 `sh_addralign` 取三者最大值。显式属性独立覆盖。
+  3. 隐式默认节（从不写 `section`）即 `.text`，沿用其公认默认：零属性源文件用 `-f elf64` 汇编即得可链接、可运行的代码节。
+  4. `resb` 系列：`nobits` 节中不写文件字节、仅增大 `sh_size`；`progbits` 节中写零（与 flat binary 现状一致）；`align` 的填充字节在 `nobits` 节中同样不写文件字节。
+  5. 节内 `align n`：elf64 下 `sh_addralign` 取节内最大对齐值；文件内仍填 fill 字节。
+  6. flat binary 下写节属性报错 `section attributes require elf64 output`（与 D4 同风格）。
 
 ### 3.3 寻址默认与重定位产生规则
 
@@ -136,126 +99,70 @@ source_of_truth: true
 | `[abs sym]`（显式绝对） | `R_X86_64_32S` | 0 |
 | `$` 写入数据/立即数 | 对节符号（SECTION 符号）重定位，类型按宽度 | 偏移值 |
 
-- elf64 下**任何**符号引用（含本地标签）都产生重定位，不消解
-  （本地标签同样产生重定位，不消解；与 NASM 的本地标签消解及
-  `call extern` 默认 PC32 不同，差异见第 6 节交叉核对）；唯一消解语境
-  是"同节标签差"。
-- 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有
-  值域检查。
+- elf64 下**任何**符号引用（含本地标签）都产生重定位，不消解（本地标签同样产生重定位，不消解；与 NASM 的本地标签消解及 `call extern` 默认 PC32 不同，差异见第 6 节交叉核对）；唯一消解语境是"同节标签差"。
+- 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有值域检查。
 - `float`/`double`、指令 imm8 等含符号引用一律报错。
-- PC 相关公式：`addend = 字段值 − 4`（disp 字段写用户位移，addend
-  补偿 RIP 的 +4）。
-- rel8 短分支：本地标签松弛照旧（两趟后距离确定 → 直接编码，无
-  重定位）；extern 目标固定 near。
+- PC 相关公式：`addend = 字段值 − 4`（disp 字段写用户位移，addend 补偿 RIP 的 +4）。
+- rel8 短分支：本地标签松弛照旧（两趟后距离确定 → 直接编码，无重定位）；extern 目标固定 near。
 
 **C. 寻址默认**：
 
-- elf64 下内存操作数默认 RIP-relative（`mov rax, [sym]` 即
-  `[rel sym]`），显式覆盖 `[rel ...]`/`[abs ...]`；flat binary 保持
-  现有绝对寻址不变。
-- 与 NASM/GAS 默认 abs 不同：SysV x86-64 惯例（PIE 友好、代码更
-  小）；交叉核对时 NASM 侧写 `default rel`。此差异写入规范。
+- elf64 下内存操作数默认 RIP-relative（`mov rax, [sym]` 即 `[rel sym]`），显式覆盖 `[rel ...]`/`[abs ...]`；flat binary 保持现有绝对寻址不变。
+- 与 NASM/GAS 默认 abs 不同：SysV x86-64 惯例（PIE 友好、代码更小）；交叉核对时 NASM 侧写 `default rel`。此差异写入规范。
 
 ## 4. 输出生成架构（方案 D6 展开）
 
-- `lang_asm_assemble` 增加格式参数（`opt->format`: `BIN`/`ELF64`）。
-  两趟期间地址计算处区分格式：elf64 下符号值 = 节内偏移
-  （`org_base=0`、`file_off=0`），bin 模式保持现状。
+- `lang_asm_assemble` 增加格式参数（`opt->format`: `BIN`/`ELF64`）。两趟期间地址计算处区分格式：elf64 下符号值 = 节内偏移（`org_base=0`、`file_off=0`），bin 模式保持现状。
 - 第二趟产出中间表示：
   - 节数组：`{名称, 字节, 属性, 重定位表}`；
   - 符号表：`{名称, (节, 偏移) | UNDEF, 绑定}`；
   - 每节的 SECTION 符号。
-- 新模块 `src/lang_obj.h/.c`（输出生成独立模块，符合 AGENTS.md
-  模块职责）：中间表示类型 + `bin` writer（节按首现顺序拼接，字节
-  与现状一致）+ `elf64` writer。
+- 新模块 `src/lang_obj.h/.c`（输出生成独立模块，符合 AGENTS.md 模块职责）：中间表示类型 + `bin` writer（节按首现顺序拼接，字节与现状一致）+ `elf64` writer。
 - 新语法的解析位置（不动 parser/IR）：
-  - `section name(...)` 属性在 `asm_section` 解析（lang_asm.c 内
-    直接消费语句 IR token，与现状 `section`/`cpu` 分发一致）；
+  - `section name(...)` 属性在 `asm_section` 解析（lang_asm.c 内直接消费语句 IR token，与现状 `section`/`cpu` 分发一致）；
   - `global`/`extern` 在语句分发处新增分支；
   - `[rel]/[abs]` 前缀加在内存操作数解析处。
-- 重定位收集点：第二趟各"写值"处（数据伪指令、指令立即数、分支、
-  内存操作数）检查表达式是否带符号引用并记录
-  `{节内偏移, 类型, 符号, 加数}`；侵入面全部在 lang_asm.c 内。
+- 重定位收集点：第二趟各"写值"处（数据伪指令、指令立即数、分支、内存操作数）检查表达式是否带符号引用并记录 `{节内偏移, 类型, 符号, 加数}`；侵入面全部在 lang_asm.c 内。
 
 ## 5. ELF64 writer 细节
 
 - ELF header：ET_REL、EM_X86_64、ELFCLASS64、LSB、无程序头。
-- 节布局（自定，与 NASM 不必逐字节一致）：NULL → 用户节按首现
-  顺序（含空节与 nobits 节，全部输出）→ `.rela.<name>` 紧随对应
-  节 → `.symtab` → `.strtab` → `.shstrtab`。
-- 属性映射：`progbits/nobits` → `SHT_PROGBITS/NOBITS`；
-  `exec/write/alloc` → `SHF_EXECINSTR/WRITE/ALLOC`；
-  `sh_addralign` = max(属性 `align=N`, 节内 `align` 指令值,
-  数据的自然对齐)；
-  `.rela.*` 为 SHT_RELA（entsize 24）、`.symtab` SHT_SYMTAB
-  （entsize 24）；sh_link/sh_info 按 ELF 规则。
-- 符号表顺序（NASM 风格）：NULL 符号 → 各节 SECTION 符号 → 用户
-  符号按出现序（binding：global 标签=GLOBAL、其余=LOCAL、
-  extern=GLOBAL+SHN_UNDEF）；`st_value`=节内偏移，`st_size=0`
-  （不算标签距离，链接器不依赖；`type` 只改 `st_info` 的类型半字节，
-  见 ADR-0046 D6）。节符号恒 `STT_SECTION`，用户符号取 `LANG_SYM_*`：
-  `NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)/`IFUNC`(10)，与 `STT_*` 数值对齐。
-  `st_info` 的绑定半字节取 `LANG_BIND_*`（LOCAL/GLOBAL/WEAK，对齐
-  `STB_*`），`st_other` 取 `LANG_VIS_*`（DEFAULT/INTERNAL/HIDDEN/
-  PROTECTED，对齐 `STV_*`）——二者由 NASM 的 `weak` 与
-  `hidden`/`protected`/`internal`/`default` 声明改写（TC-129 /
-  ADR-0093），默认 GLOBAL/DEFAULT。
+- 节布局（自定，与 NASM 不必逐字节一致）：NULL → 用户节按首现顺序（含空节与 nobits 节，全部输出）→ `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab` → `.shstrtab`。
+- 属性映射：`progbits/nobits` → `SHT_PROGBITS/NOBITS`；`exec/write/alloc` → `SHF_EXECINSTR/WRITE/ALLOC`；`sh_addralign` = max(属性 `align=N`, 节内 `align` 指令值, 数据的自然对齐)；`.rela.*` 为 SHT_RELA（entsize 24）、`.symtab` SHT_SYMTAB（entsize 24）；sh_link/sh_info 按 ELF 规则。
+- 符号表顺序（NASM 风格）：NULL 符号 → 各节 SECTION 符号 → 用户符号按出现序（binding：global 标签=GLOBAL、其余=LOCAL、extern=GLOBAL+SHN_UNDEF）；`st_value`=节内偏移，`st_size=0`（不算标签距离，链接器不依赖；`type` 只改 `st_info` 的类型半字节，见 ADR-0046 D6）。节符号恒 `STT_SECTION`，用户符号取 `LANG_SYM_*`：`NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)/`IFUNC`(10)，与 `STT_*` 数值对齐。`st_info` 的绑定半字节取 `LANG_BIND_*`（LOCAL/GLOBAL/WEAK，对齐 `STB_*`），`st_other` 取 `LANG_VIS_*`（DEFAULT/INTERNAL/HIDDEN/ PROTECTED，对齐 `STV_*`）——二者由 NASM 的 `weak` 与 `hidden`/`protected`/`internal`/`default` 声明改写（TC-129 / ADR-0093），默认 GLOBAL/DEFAULT。
 - `nobits` 节字节不写入文件（resb 只增长 sh_size）。
 - 字符串表初版不去重，直接追加。
-- 符号表分组（对"用户符号按出现序"的澄清）：NULL → 各节 SECTION 符号
-  → 用户 LOCAL 符号按出现序 → 用户 GLOBAL 符号按出现序。
-  sh_info = 首个 GLOBAL 符号下标（ELF 要求 LOCAL 符号连续在前，
-  NASM 同款分组）。
-- `.rela.<name>` 仅在该节存在重定位项时输出（NASM 同款）；
-  节布局序列中"紧随对应节"指相对顺序。
+- 符号表分组（对"用户符号按出现序"的澄清）：NULL → 各节 SECTION 符号 → 用户 LOCAL 符号按出现序 → 用户 GLOBAL 符号按出现序。sh_info = 首个 GLOBAL 符号下标（ELF 要求 LOCAL 符号连续在前，NASM 同款分组）。
+- `.rela.<name>` 仅在该节存在重定位项时输出（NASM 同款）；节布局序列中"紧随对应节"指相对顺序。
 
 ## 6. 测试方案与 CLI
 
-**CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；
-`--format=elf64` 要求会汇编的前端（`--frontend=lang`，或 `--assemble`
-先预处理再汇编；纯 `preproc` 前端输出文本，不能产目标文件），
-与 `--emit-asm` 互斥报错。
+**CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；`--format=elf64` 要求会汇编的前端（`--frontend=lang`，或 `--assemble` 先预处理再汇编；纯 `preproc` 前端输出文本，不能产目标文件），与 `--emit-asm` 互斥报错。
 
 **测试组成**：
 
-1. **单元测试**（新增 `test_lang_obj.c`）：elf64 writer 字节级
-   golden（布局确定，可精确断言）；错误路径负例全覆盖：`org` 在
-   elf64 下报错、节属性在 flat 下报错、跨节差、extern 与定义冲突、
-   global 未定义、extern 参与算术、`float`/指令 imm8 带符号引用、
-   rel8 遇 extern 强制 near 等。
-2. **交叉核对**：等价源码分别用 Tatum `-f elf64` 与 NASM `-f elf64`
-   汇编（NASM 侧写 `default rel`），用 MSYS2 `readelf -S/-s/-r` 输出
-   对比节（名/类型/旗标/对齐）、符号（名/绑定/shndx/值）、重定位
-   （偏移/类型/目标符号/加数）语义一致。
-3. **链接冒烟**：MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum
-   产出的目标文件，验收 = 成功产出 ET_EXEC 且无错误（已用 NASM
-   对象验证本机工具链可用；Windows 无法运行 ELF 可执行，运行验证
-   留 Linux 侧）。
+1. **单元测试**（新增 `test_lang_obj.c`）：elf64 writer 字节级 golden（布局确定，可精确断言）；错误路径负例全覆盖：`org` 在 elf64 下报错、节属性在 flat 下报错、跨节差、extern 与定义冲突、global 未定义、extern 参与算术、`float`/指令 imm8 带符号引用、rel8 遇 extern 强制 near 等。
+2. **交叉核对**：等价源码分别用 Tatum `-f elf64` 与 NASM `-f elf64` 汇编（NASM 侧写 `default rel`），用 MSYS2 `readelf -S/-s/-r` 输出对比节（名/类型/旗标/对齐）、符号（名/绑定/shndx/值）、重定位（偏移/类型/目标符号/加数）语义一致。
+3. **链接冒烟**：MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum 产出的目标文件，验收 = 成功产出 ET_EXEC 且无错误（已用 NASM 对象验证本机工具链可用；Windows 无法运行 ELF 可执行，运行验证留 Linux 侧）。
 4. **CTest golden 用例** + 既有用例全量回归（flat binary 字节行为不变）。
-5. **符号类型**：单元测试直接断言 `st_info` 的类型半字节与 COFF `Type`；
-   与 NASM 的语义核对走 `tests/manual/check_elf64_cross.py`（人工步骤），
-   该类用例两侧源不同，用 `--nasm-src` 传入 NASM 侧源码。
+5. **符号类型**：单元测试直接断言 `st_info` 的类型半字节与 COFF `Type`；与 NASM 的语义核对走 `tests/manual/check_elf64_cross.py`（人工步骤），该类用例两侧源不同，用 `--nasm-src` 传入 NASM 侧源码。
 
 **工具路径**（本机已验证）：
 
 - NASM：`C:/Users/marcv/github/netwide-assembler/nasm/build/Release/nasm.exe`
 - readelf/objdump：`C:/Users/marcv/Tools/msys64/usr/bin/readelf.exe` 等
-- 链接器：`C:/Users/marcv/Tools/msys64/clang64/bin/ld.lld.exe`
-  （`-m elf_x86_64`）
+- 链接器：`C:/Users/marcv/Tools/msys64/clang64/bin/ld.lld.exe`（`-m elf_x86_64`）
 
 **文档同步清单**（AGENTS.md 第 9 节，实施时随代码更新）：
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md)：§9.3 节属性语法与默认规则、§9.4 符号解析
-  （global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与
-  flat 的边界）。
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md)：§9.3 节属性语法与默认规则、§9.4 符号解析（global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与 flat 的边界）。
 - [`docs/05-high-level-design.md`](05-high-level-design.md)：模块列表新增 `lang_obj`（输出生成）。
 - [`docs/plan/roadmap.md`](plan/roadmap.md) §12：P9 从「展望」转为进行中/完成记录。
 - [`docs/testing.md`](testing.md)：测试规模数字同步。
 
 ## 7. COFF（win64）writer 细节
 
-`-f win64` 产出 COFF AMD64（`Machine = 0x8664`），与 ELF64 共用同一份
-`LangObj` 中间表示。决策依据见 ADR-0045，这里只记实现口径。
+`-f win64` 产出 COFF AMD64（`Machine = 0x8664`），与 ELF64 共用同一份 `LangObj` 中间表示。决策依据见 ADR-0045，这里只记实现口径。
 
 ### 7.1 文件布局
 
@@ -268,23 +175,19 @@ source_of_truth: true
 | 符号表 | 18 × M | 空符号 → 每节 STATIC 节符号 + 1 个 aux → 其余符号 |
 | 字符串表 | 4 + Σ(名+1) | 首 4 字节为表长（含自身），长名字在这里 |
 
-节头字段：`VirtualSize` 恒 0（对象文件）；`SizeOfRawData` 对 `PROGBITS`
-写实际字节数、对 `NOBITS` 写节大小且 `PointerToRawData = 0`（NASM 同）。
+节头字段：`VirtualSize` 恒 0（对象文件）；`SizeOfRawData` 对 `PROGBITS` 写实际字节数、对 `NOBITS` 写节大小且 `PointerToRawData = 0`（NASM 同）。
 
 ### 7.2 节特征
 
 `Characteristics = 对齐特征 | 内容特征 | 访问特征`：
 
 - 对齐：`align` 折算成 `IMAGE_SCN_ALIGN_*`（1…8192，越界按 8192）；
-- 内容：`.text`（IR 带 `SHF_EXECINSTR`）→ `CNT_CODE`；`NOBITS` →
-  `CNT_UNINITIALIZED_DATA`；其余 → `CNT_INITIALIZED_DATA`；
-- 访问：代码节 `MEM_EXECUTE|MEM_READ`，可写节 `MEM_READ|MEM_WRITE`，
-  只读数据 `MEM_READ`。
+- 内容：`.text`（IR 带 `SHF_EXECINSTR`）→ `CNT_CODE`；`NOBITS` → `CNT_UNINITIALIZED_DATA`；其余 → `CNT_INITIALIZED_DATA`；
+- 访问：代码节 `MEM_EXECUTE|MEM_READ`，可写节 `MEM_READ|MEM_WRITE`，只读数据 `MEM_READ`。
 
 ### 7.3 重定位与加数
 
-COFF 没有显式加数，加数隐含在被重定位字段里。现有发射点写进字段的值
-恰好就是加数，因此 writer **只换类型、不改字段**：
+COFF 没有显式加数，加数隐含在被重定位字段里。现有发射点写进字段的值恰好就是加数，因此 writer **只换类型、不改字段**：
 
 | IR 类型（ELF 常量） | COFF 类型 | 说明 |
 | --- | --- | --- |
@@ -293,23 +196,14 @@ COFF 没有显式加数，加数隐含在被重定位字段里。现有发射点
 | `R_X86_64_PC32` / `PLT32` | `REL32` (0x04) | `[sym]`（RIP 相对）、`call`/`jmp` 外部目标 |
 | `R_X86_64_8` / `16` | 无 | **发射阶段报错**：`COFF (win64) has no 8/16-bit relocation` |
 
-PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A − P`），COFF 的
-`REL32` 公式是 `S + A − (P + 4)`，字段里的常量直接就是 A，所以丢掉那个
-−4 即可，最终位移一致。
+PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A − P`），COFF 的 `REL32` 公式是 `S + A − (P + 4)`，字段里的常量直接就是 A，所以丢掉那个 −4 即可，最终位移一致。
 
 ### 7.4 符号表
 
 - 空符号占下标 0（18 字节全 0）；
-- 每个节一个 `IMAGE_SYM_CLASS_STATIC` 符号（`SectionNumber = 节序 + 1`，
-  `Value = 0`）+ 1 个 aux 节定义（`Length`、`RelocCount`、行号数 0、
-  `CheckSum = 0`、`Number = 0`、`Selection = 0`）——链接器做 `SECTION`/
-  `SECREL` 与 `/Gy` 折叠要读它；
-- `section < 0`（extern）→ `EXTERNAL` + 节号 0；`global` → `EXTERNAL` +
-  节号；其余本地符号 → `STATIC` + 节号；
-- `Type` 字段：`function` 写 `0x0020`（`DTYPE_FUNCTION << 4`），其余写 0。
-  NASM 的 win64 后端只认 `function`、拒收 `object`，本实现接受并把
-  `Type` 写 0（ADR-0046 D4）——`IMAGE_SYM_TYPE_*` 是调试符号的基本
-  类型码，链接器不读，MSVC 对数据符号同样写 0；
+- 每个节一个 `IMAGE_SYM_CLASS_STATIC` 符号（`SectionNumber = 节序 + 1`，`Value = 0`）+ 1 个 aux 节定义（`Length`、`RelocCount`、行号数 0、`CheckSum = 0`、`Number = 0`、`Selection = 0`）——链接器做 `SECTION`/ `SECREL` 与 `/Gy` 折叠要读它；
+- `section < 0`（extern）→ `EXTERNAL` + 节号 0；`global` → `EXTERNAL` + 节号；其余本地符号 → `STATIC` + 节号；
+- `Type` 字段：`function` 写 `0x0020`（`DTYPE_FUNCTION << 4`），其余写 0。NASM 的 win64 后端只认 `function`、拒收 `object`，本实现接受并把 `Type` 写 0（ADR-0046 D4）——`IMAGE_SYM_TYPE_*` 是调试符号的基本类型码，链接器不读，MSVC 对数据符号同样写 0；
 - 名字 ≤ 8 字节内联，超过写 `/偏移` 指向字符串表（节名同理）。
 
 ### 7.5 与 ELF64 的差异清单
@@ -324,18 +218,11 @@ PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A �
 
 ### 7.6 验证口径
 
-**不做整文件逐字节对拍**：NASM 写 `TimeDateStamp`（每次不同）与记录源码
-绝对路径的 `.file` 符号，逐字节比较必然失败。改为结构对拍
-（`tests/compare_nasm/coff_struct.py`）：同名的节字节、重定位四元组
-`(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值, Type)`
-三张表相等；`NOBITS` 比大小不比字节。符号 Type 一并比较，`type` 指令
-（ADR-0046）因此也被覆盖；该类用例两侧源不同（Tatum 写 `type f function`，
-NASM 只能写 `global f:function`），脚本对每个用例接受可选的第二份源。
+**不做整文件逐字节对拍**：NASM 写 `TimeDateStamp`（每次不同）与记录源码绝对路径的 `.file` 符号，逐字节比较必然失败。改为结构对拍（`tests/compare_nasm/coff_struct.py`）：同名的节字节、重定位四元组 `(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值, Type)` 三张表相等；`NOBITS` 比大小不比字节。符号 Type 一并比较，`type` 指令（ADR-0046）因此也被覆盖；该类用例两侧源不同（Tatum 写 `type f function`，NASM 只能写 `global f:function`），脚本对每个用例接受可选的第二份源。
 
 ## 8. Mach-O（macho64）writer 细节
 
-`-f macho64` 产出 Mach-O x86-64 对象（`MH_OBJECT`），同样消费同一份
-`LangObj`。决策依据见 ADR-0047，这里只记实现口径。
+`-f macho64` 产出 Mach-O x86-64 对象（`MH_OBJECT`），同样消费同一份 `LangObj`。决策依据见 ADR-0047，这里只记实现口径。
 
 ### 8.1 文件布局
 
@@ -349,15 +236,9 @@ NASM 只能写 `global f:function`），脚本对每个用例接受可选的第�
 | 符号表 | 16 × M | `nlist_64`，本地定义 → 全局定义 → 未定义 |
 | 字符串表 | 1 + Σ(名+1) | 首字节 `\0`，按符号表顺序追加，不去重 |
 
-`vmsize = 末节 addr + 末节 size`；`filesize` 覆盖从 `fileoff` 到最后一个
-progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节头的 `align` 字段
-写 `log2(节 align)`；`zerofill` 节 `offset = 0`。
+`vmsize = 末节 addr + 末节 size`；`filesize` 覆盖从 `fileoff` 到最后一个 progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节头的 `align` 字段写 `log2(节 align)`；`zerofill` 节 `offset = 0`。
 
-头的 `flags` 只有一位会置：写了 `%pragma macho subsections_via_symbols`
-（ADR-0094）时写 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），其余情况恒 0。
-同一个 pragma 还按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，
-见 [`syntax-v0.1.md`](syntax-v0.1.md) §9.5）；两者是同一开关的两半，writer 只看对象上的
-`macho_subsections_via_symbols` 字段。macho32 同款。
+头的 `flags` 只有一位会置：写了 `%pragma macho subsections_via_symbols`（ADR-0094）时写 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），其余情况恒 0。同一个 pragma 还按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，见 [`syntax-v0.1.md`](syntax-v0.1.md) §9.5）；两者是同一开关的两半，writer 只看对象上的 `macho_subsections_via_symbols` 字段。macho32 同款。
 
 ### 8.2 节名映射
 
@@ -369,9 +250,7 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 | `.rodata` | `__TEXT` | `__const` | `S_REGULAR` |
 | 其余 `.foo` | `__DATA`（IR 带 `SHF_EXECINSTR` 则 `__TEXT`） | `__foo` | 同上规则 |
 
-节内有重定位时追加 `LOC_RELOC | EXT_RELOC`（NASM 同）。拼接后的节名
-（含 `__` 前缀）超过 15 字符时报
-`section name '__…' is longer than 15 characters in Mach-O`，不截断。
+节内有重定位时追加 `LOC_RELOC | EXT_RELOC`（NASM 同）。拼接后的节名（含 `__` 前缀）超过 15 字符时报 `section name '__…' is longer than 15 characters in Mach-O`，不截断。
 
 ### 8.3 重定位与加数
 
@@ -383,29 +262,17 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 | `R_X86_64_32` / `32S` | 无 | — | — | **发射阶段报错**：`has no 32-bit absolute relocation` |
 | `R_X86_64_8` / `16` | 无 | — | — | **发射阶段报错**：`has no 8/16-bit relocation` |
 
-`info` 字的打包：`symnum` 低 24 位、`pcrel` bit24、`length` bit25–26、
-`extern` bit27、`type` bit28–31。`extern = 0` 时低 24 位放**节号**（1 基），
-那是「重定位目标是节符号」的本地形式。
+`info` 字的打包：`symnum` 低 24 位、`pcrel` bit24、`length` bit25–26、`extern` bit27、`type` bit28–31。`extern = 0` 时低 24 位放**节号**（1 基），那是「重定位目标是节符号」的本地形式。
 
-**加数不重写**：Mach-O 没有显式 addend，`SIGNED`/`BRANCH` 的语义是
-「从**指令末尾**起的 32 位位移」（`S + A − (P + 4)`，同 COFF `REL32`），
-字段里就是 A，因此 writer 不动节字节。
+**加数不重写**：Mach-O 没有显式 addend，`SIGNED`/`BRANCH` 的语义是「从**指令末尾**起的 32 位位移」（`S + A − (P + 4)`，同 COFF `REL32`），字段里就是 A，因此 writer 不动节字节。
 
-32 位绝对寻址的诊断与其他格式共用 `reloc_add()` 这一个关口（`reloc_type_supported()`），
-所以 `dd sym`、`mov eax, sym`、`[abs sym]` 三条路径都会在发射期带行列号报错。
+32 位绝对寻址的诊断与其他格式共用 `reloc_add()` 这一个关口（`reloc_type_supported()`），所以 `dd sym`、`mov eax, sym`、`[abs sym]` 三条路径都会在发射期带行列号报错。
 
 ### 8.4 符号表
 
-`nlist_64`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` +
-`n_value u64`。`n_type`：本地定义 `N_SECT`(0x0e)、全局定义
-`N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；NASM `private_extern`
-只给**已定义**符号再加 `N_PEXT`(0x10) → `0x1f`，未定义的 extern 仍是
-`0x01`（TC-129 / ADR-0093）；`n_sect` 为 1 基节号，
-未定义写 0；`n_desc` 恒 0。节符号不进 Mach-O 符号表（那边没有这个概念），
-只写用户符号。
+`nlist_64`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` + `n_value u64`。`n_type`：本地定义 `N_SECT`(0x0e)、全局定义 `N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；NASM `private_extern` 只给**已定义**符号再加 `N_PEXT`(0x10) → `0x1f`，未定义的 extern 仍是 `0x01`（TC-129 / ADR-0093）；`n_sect` 为 1 基节号，未定义写 0；`n_desc` 恒 0。节符号不进 Mach-O 符号表（那边没有这个概念），只写用户符号。
 
-`type` 指令（ADR-0046）在 macho64 下**接受但不产生任何字节**：`nlist_64`
-没有 size 字段，也没有函数/对象类型位。
+`type` 指令（ADR-0046）在 macho64 下**接受但不产生任何字节**：`nlist_64` 没有 size 字段，也没有函数/对象类型位。
 
 ### 8.5 与 NASM 的差异清单
 
@@ -418,20 +285,13 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 
 ### 8.6 验证口径
 
-不做整文件逐字节对拍：上面第 1、2 两条使 `addr`/`offset`/`vmsize`/
-`filesize` 全部错位。改为结构对拍（`tests/compare_nasm/macho_struct.py`），
-比五组事实：头字段（`magic` 到 `sizeofcmds`）、单个无名段的
-`vmaddr`/`maxprot`/`initprot`、节的 `(sectname, segname, size, flags, 字节)`、
-重定位**集合** `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、
-符号**集合** `(名字, n_type, 节名, n_value − 节 addr)`。
+不做整文件逐字节对拍：上面第 1、2 两条使 `addr`/`offset`/`vmsize`/ `filesize` 全部错位。改为结构对拍（`tests/compare_nasm/macho_struct.py`），比五组事实：头字段（`magic` 到 `sizeofcmds`）、单个无名段的 `vmaddr`/`maxprot`/`initprot`、节的 `(sectname, segname, size, flags, 字节)`、重定位**集合** `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、符号**集合** `(名字, n_type, 节名, n_value − 节 addr)`。
 
-`type` 用例两侧源不同：Tatum 写 `type f function`，NASM 的 macho64 没有
-符号类型语法，断言的是「加了 `type` 产物逐字节不变」。
+`type` 用例两侧源不同：Tatum 写 `type f function`，NASM 的 macho64 没有符号类型语法，断言的是「加了 `type` 产物逐字节不变」。
 
 ## 9. 32 位目标文件（elf32 / win32 / macho32）
 
-`-f elf32` / `-f win32` / `-f macho32` 产出 i386 对象，消费同一份 `LangObj`。
-决策依据见 ADR-0048，这里只记实现口径。
+`-f elf32` / `-f win32` / `-f macho32` 产出 i386 对象，消费同一份 `LangObj`。决策依据见 ADR-0048，这里只记实现口径。
 
 ### 9.1 共同口径
 
@@ -445,9 +305,7 @@ progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节�
 | 加数 | ELF32 的 REL 无显式加数 → writer 把 `addend` 回填进字段；COFF/Mach-O 仍「加数不重写」 |
 | 对齐与排序 | 沿用 64 位口径：节 `addr`/`offset` 按 `align` 上抬填零、节内重定位按 `addr` 升序 |
 
-COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
-`macho_write(obj, out, is64)` 的 `is64 = false` 分支——**同形结构只有一份代码**，
-差异只有几个常量和一张重定位映射表。
+COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)` 的 `is64 = false` 分支——**同形结构只有一份代码**，差异只有几个常量和一张重定位映射表。
 
 ### 9.2 ELF32（elf32）
 
@@ -459,8 +317,7 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
 | `.symtab` | 16 × N | `Elf32_Sym`：`name/value/size u32` + `info/other u8` + `shndx u16` |
 | `.strtab` / `.shstrtab` | 1 + Σ | 与 64 位同构 |
 
-节顺序：NULL → 用户节（IR 首现顺序）→ `.rel.<name>` → `.symtab` → `.strtab`
-→ `.shstrtab`（与 ELF64 writer 一致；NASM 的节序号不同，但序号无语义）。
+节顺序：NULL → 用户节（IR 首现顺序）→ `.rel.<name>` → `.symtab` → `.strtab` → `.shstrtab`（与 ELF64 writer 一致；NASM 的节序号不同，但序号无语义）。
 
 `r_info` 是 `sym << 8 | type`（**不是** ELF64 的 `sym << 32`）。
 
@@ -473,8 +330,7 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
 | `Machine` | `0x014C` |
 | 重定位类型 | `R_X86_64_32`/`32S` → `IMAGE_REL_I386_DIR32`(0x6)、`PC32`/`PLT32` → `IMAGE_REL_I386_REL32`(0x14)；8/16 位没有可用类型（发射期拒收） |
 
-`TimeDateStamp = 0`、不写 `.file`（可复现）；空符号 + 每节 1 个 `STATIC`
-节符号 + 1 aux 与 win64 共用同一段代码。
+`TimeDateStamp = 0`、不写 `.file`（可复现）；空符号 + 每节 1 个 `STATIC` 节符号 + 1 aux 与 win64 共用同一段代码。
 
 ### 9.4 Mach-O i386（macho32）
 
@@ -509,20 +365,15 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` /
 | COFF 的 `.rodata` 节 flags | 数据/可读 | 当代码节（`0x60500020`） |
 | COFF 空符号 | 写（`IMAGE_SYM_CLASS_NULL`） | 不写 |
 
-前三条都只影响字段里的加数/目标编码，**重定位语义等价**；有 ld 真机验证后按
-实际接受情况统一（ADR-0048 §5 第 3、4 条）。
+前三条都只影响字段里的加数/目标编码，**重定位语义等价**；有 ld 真机验证后按实际接受情况统一（ADR-0048 §5 第 3、4 条）。
 
 ### 9.6 验证口径
 
-同一份源喂三种格式，与 NASM 同格式产物比结构（`tests/compare_nasm/obj32_struct.py`，
-4 个用例 × 3 格式）：格式标识与结构尺寸、节的 `(名字, 大小, 字节)`、
-重定位集合 `(节名, 字段偏移, 归一类型, 目标)`、符号集合
-`(名字, 绑定, 所在节, 节内值[, COFF Type])`。
+同一份源喂三种格式，与 NASM 同格式产物比结构（`tests/compare_nasm/obj32_struct.py`，4 个用例 × 3 格式）：格式标识与结构尺寸、节的 `(名字, 大小, 字节)`、重定位集合 `(节名, 字段偏移, 归一类型, 目标)`、符号集合 `(名字, 绑定, 所在节, 节内值[, COFF Type])`。
 
 - **重定位字段先清零再比字节**：加数放哪儿是格式细节（9.5 前三条）。
 - 已定义目标折成「节 + 节内有效偏移（符号值 + 字段值）」，未定义目标比符号名。
-- 不比 `align`、节文件偏移、Mach-O 的 `addr` 与节 flags 的 `LOC/EXT_RELOC` 位、
-  COFF 的节 flags（ALIGN 位 + `.rodata` 归类差异）。
+- 不比 `align`、节文件偏移、Mach-O 的 `addr` 与节 flags 的 `LOC/EXT_RELOC` 位、COFF 的节 flags（ALIGN 位 + `.rodata` 归类差异）。
 - win32 的 16/8 位用例要求两侧**都失败**（NASM 也不支持）。
 
 ## 10. 未决事项

@@ -1,17 +1,16 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.33
+version: 0.34
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 测试策略与测试规范
 
-> **读者**：测试人员、开发者；AI Agent 按本文件与 `AGENTS.md` §2.2
-> 执行。
+> **读者**：测试人员、开发者；AI Agent 按本文件与 `AGENTS.md` §2.2 执行。
 
 ## 1. 目标与范围
 
@@ -24,13 +23,11 @@ source_of_truth: true
 - 诊断信息的内容与源位置。
 - 命令行解析、输出文件安全与退出码。
 
-任何代码修改都必须按 §1.1 的验证矩阵执行构建与测试，并在
-修改报告中如实说明测试结果。
+任何代码修改都必须按 §1.1 的验证矩阵执行构建与测试，并在修改报告中如实说明测试结果。
 
 ## 1.1 变更分级与验证矩阵
 
-「每次修改都要验证」不等于「所有修改都跑同一套」。按变更类型执行下表
-的必做项；未列出的项目仍按 `process/ai-workflow.md` §2 的流程执行。
+「每次修改都要验证」不等于「所有修改都跑同一套」。按变更类型执行下表的必做项；未列出的项目仍按 `process/ai-workflow.md` §2 的流程执行。
 
 | 变更类型 | 除构建外的必做验证 |
 | --- | --- |
@@ -43,14 +40,9 @@ source_of_truth: true
 | CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；新增或修改诊断码时 `gen_diag_codes.py --check`（CTest: `diag_codes_check`）；文档同步 |
 | sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；另加 UBSan report 树：`-DTATUM_SANITIZE=undefined-report` 后构建 `ubsan_probe`，人工核对源码行号（ADR-0107 §8.1）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2、ADR-0107 §8）。**本机注意**：MSVC 工具链升级后 `-DTATUM_FUZZ=ON` 树已不可链接，原版 harness 同样失败，修复归 TC-149（ADR-0107 §8.2） |
 
-纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。
-纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档
-检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应
-行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md`
-等，清单见 `00-index.md` §1.4）的改动不属于纯文档。
+纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md` 等，清单见 `00-index.md` §1.4）的改动不属于纯文档。
 
-验证矩阵是「跑哪些验证」的唯一出处；变更级别（L0–L3，决定要不要 ADR
-与任务卡）见 `process/change-control.md` §1，两者独立，不要混用。
+验证矩阵是「跑哪些验证」的唯一出处；变更级别（L0–L3，决定要不要 ADR 与任务卡）见 `process/change-control.md` §1，两者独立，不要混用。
 
 ## 2. 测试目录组织
 
@@ -102,12 +94,9 @@ tests/
     └── case.template.html 用例详情页模板
 ```
 
-单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行；
-`check_doc_cpu_names.py` 为只读的文档一致性脚本，同样由 CTest 注册。
+单元测试与 Golden 测试均通过 CTest 注册，统一由 `ctest` 执行；`check_doc_cpu_names.py` 为只读的文档一致性脚本，同样由 CTest 注册。
 
-**NASM 对拍矩阵（`tests/compare_nasm/nasm_diff.py`）是常设约束，不是
-一次性探针。** 任何改动编码或指令数据的批次都必须跑它；它按脚本内的
-`EXPECT` 表判定每条用例属于哪一类：
+**NASM 对拍矩阵（`tests/compare_nasm/nasm_diff.py`）是常设约束，不是一次性探针。** 任何改动编码或指令数据的批次都必须跑它；它按脚本内的 `EXPECT` 表判定每条用例属于哪一类：
 
 | 标签 | 含义 |
 | --- | --- |
@@ -117,24 +106,11 @@ tests/
 | `tatum_err` / `nasm_err` | 单侧拒绝（缺口或 Tatum 过宽） |
 | `both_err` | 两侧都拒绝（非法写法，用来锁住能力门控） |
 
-缺口修掉后必须同步把标签改成 `same`（或 `both_err`），否则用例失败
-——这是刻意设计，防止「缺口悄悄变成永久差异」。
+缺口修掉后必须同步把标签改成 `same`（或 `both_err`），否则用例失败——这是刻意设计，防止「缺口悄悄变成永久差异」。
 
-**判责靠 iced-x86，不靠 NASM。** `tests/compare_nasm/iced_check.py`
-（CTest: `iced_check_8086`，缺 Python 包 `iced-x86` 时 SKIP 77）用第三方
-解码器反汇编 Tatum 自己的产物，核对四条判据：解码长度之和等于代码
-长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、源码写出的
-通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默
-降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷
-（`.ai/bug-log.md` BUG-015），所以字节差先解码判责，再决定改谁。
+**判责靠 iced-x86，不靠 NASM。** `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，缺 Python 包 `iced-x86` 时 SKIP 77）用第三方解码器反汇编 Tatum 自己的产物，核对四条判据：解码长度之和等于代码长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、源码写出的通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷（`.ai/bug-log.md` BUG-015），所以字节差先解码判责，再决定改谁。
 
-**真实程序验证（`tools/bios-port/`，不进 CTest）** 用 IBM 5150 BIOS
-（ROM 日期 `04/24/81`）做端到端校验：`masm2tatum.py` 把 MASM 源码翻成
-`lang` 前端可编译的 `.tasm`，`cmp_rom.py` 用 iced-x86 把 Tatum 产物与原始
-8KB ROM 逐条比对。输入材料是外部文件、不入库（默认放 `temp/bios/`，可用
-`TATUM_BIOS_DIR` 覆盖），所以不注册成用例；判据是「8192 字节、复位向量与
-ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下必然分叉，不作判据。
-用法与当前结果见 `tools/bios-port/README.md`。
+**真实程序验证（`tools/bios-port/`，不进 CTest）** 用 IBM 5150 BIOS（ROM 日期 `04/24/81`）做端到端校验：`masm2tatum.py` 把 MASM 源码翻成 `lang` 前端可编译的 `.tasm`，`cmp_rom.py` 用 iced-x86 把 Tatum 产物与原始 8KB ROM 逐条比对。输入材料是外部文件、不入库（默认放 `temp/bios/`，可用 `TATUM_BIOS_DIR` 覆盖），所以不注册成用例；判据是「8192 字节、复位向量与 ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下必然分叉，不作判据。用法与当前结果见 `tools/bios-port/README.md`。
 
 ## 3. 单元测试
 
@@ -145,8 +121,7 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 - `CHECK(cond)`：断言条件为真。
 - `CHECK_STR(got, want)`：断言字符串相等。
 - `CHECK_I64(got, want)`：断言整数值相等。
-- `TEST_MAIN()`：生成 `main`，运行 `run_tests()` 并汇总
-  “N checks passed” / “M of N checks failed”。
+- `TEST_MAIN()`：生成 `main`，运行 `run_tests()` 并汇总“N checks passed” / “M of N checks failed”。
 
 每个单元测试可执行文件是单一翻译单元，失败时返回非零退出码。
 
@@ -171,9 +146,7 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 | `test_opts` | 短选项聚簇、粘连/分离参数、长选项 `--name=value`、唯一前缀缩写、歧义、`--` 终止与错误消息 |
 | `test_config` | JSONC 默认值、`comments` 规则表（行/块 × 保留/不保留四种组合、`keep` 缺省、空数组、互斥键、重复起始符）、旧键 `comment`、`comment-priority`（合法值、非法值、重复键、类型错误）、`whitespace`（`normalize`/`preserve`、非法值、重复键、类型错误）、`comment-nesting`（布尔值、非法值、重复键）、`max-depth`/`max-include`/`max-rep`（正整数、边界 1 与 1000000000、0/负数/小数/字符串/超上限非法值、重复键）、`branch-relax`（`auto`/`none`、非法值、重复键）、`config_print` 输出（默认/自定义/空规则 JSON 可被重新解析且字段一致）、尾逗号、BOM、转义、未知键/重复键/类型错误、非法字符值、注释符与前缀相同、文件读取与不存在 |
 
-`test_opts` 与 `test_config` 直接编译 `src/opts.c`、`src/config.c`，
-其余单元测试链接 `tatum_core`，并通过其 PUBLIC include 目录访问
-`src/` 与 `include/`。
+`test_opts` 与 `test_config` 直接编译 `src/opts.c`、`src/config.c`，其余单元测试链接 `tatum_core`，并通过其 PUBLIC include 目录访问 `src/` 与 `include/`。
 
 ## 4. Golden 测试
 
@@ -181,11 +154,7 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 
 - 输入：`tests/golden/cases/<name>.tasm`。
 - 期望：`tests/golden/expected/<name>.asm`。
-- 驱动：`run_case.cmake`。ARGS 没点名前端或执行模式时**先补 `-E`**
-  （ADR-0072 起默认前端是 `asm`，会真的汇编出产物，而这套用例比较的是
-  预处理展开文本），再以 `-o <构建目录>/<name>.out` 运行 `tatum <case>`，
-  随后比较输出与期望文件。`-E` 与 `--frontend=preproc` 同义，用短形式是为了
-  让测试报告里显示的命令与手工输入一致（报告生成器复现的是同一条判据）。
+- 驱动：`run_case.cmake`。ARGS 没点名前端或执行模式时**先补 `-E`**（ADR-0072 起默认前端是 `asm`，会真的汇编出产物，而这套用例比较的是预处理展开文本），再以 `-o <构建目录>/<name>.out` 运行 `tatum <case>`，随后比较输出与期望文件。`-E` 与 `--frontend=preproc` 同义，用短形式是为了让测试报告里显示的命令与手工输入一致（报告生成器复现的是同一条判据）。
 
 驱动脚本支持的参数：
 
@@ -200,11 +169,9 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 | `HEX` | 非空时按字节内容的小写十六进制比较（flat binary 等二进制输出；期望文件保存十六进制文本，忽略其中空白） |
 | `COMPARE` | 比较该文件而不是 `OUT`（用于 `-l` 清单等由其他选项写出的副产物文件） |
 
-比较前统一把 `\r\n` 归一化为 `\n`。运行成功后还会检查
-`<output>.tmp` 不存在，确保原子输出不残留临时文件。
+比较前统一把 `\r\n` 归一化为 `\n`。运行成功后还会检查 `<output>.tmp` 不存在，确保原子输出不残留临时文件。
 
-`-M` 依赖用例由 `run_deps.cmake` 驱动：以 `GOLDEN_DIR` 为工作目录
-运行 `tatum -M`，比较依赖规则文本。支持的参数：
+`-M` 依赖用例由 `run_deps.cmake` 驱动：以 `GOLDEN_DIR` 为工作目录运行 `tatum -M`，比较依赖规则文本。支持的参数：
 
 | 参数 | 作用 |
 | --- | --- |
@@ -215,10 +182,7 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 ### 4.2 错误用例
 
 - 输入：`tests/golden/fail_cases/<name>.tasm`。
-- 驱动：`run_fail.cmake`。与正常用例同样先补 `-E`（ARGS 未点名前端或执行
-  模式时；负向用例绝大多数钉的是预处理阶段的诊断），要求进程以非零退出码
-  结束，并把捕获的 stderr 输出到 stdout，供 CTest 的
-  `PASS_REGULAR_EXPRESSION` 匹配错误消息。
+- 驱动：`run_fail.cmake`。与正常用例同样先补 `-E`（ARGS 未点名前端或执行模式时；负向用例绝大多数钉的是预处理阶段的诊断），要求进程以非零退出码结束，并把捕获的 stderr 输出到 stdout，供 CTest 的 `PASS_REGULAR_EXPRESSION` 匹配错误消息。
 
 驱动脚本支持的参数：
 
@@ -237,207 +201,69 @@ ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下�
 
 ### 4.3 当前规模
 
-- 正常用例 95 个（新增 `lang_facilities`：`$` 当前位置、`align`
-  对齐与填充、`res*` 预留空间、`db` 字符串与字符常量，经 `HEX`
-  参数按十六进制比较；`lang_bin`：新语言前端的 flat binary 输出——
-  数据伪指令、标签、局部标签、前向引用、`org`/`section`；
-  `lang_elf64_basic`：`-f elf64` 端到端——节属性、global/extern、
-  数据/立即数/内存/分支重定位，经 `HEX` 参数按十六进制比较 ELF64
-  字节；`lang_basic`：
-  常量、表达式、
-  变量、循环、宏与 `#local` 规范化输出；其余含 `%include` 搜索路径与字符串宏参数、
-  `%pathsearch`、`%depend`/`-M` 依赖输出、`%local` 局部标识符、
-  `%unmacro` 与 `%ifmacro`/`%ifnmacro`、多行宏重载
-  （`macro_overload`）、行首标签链调用（`macro_label_chain`）、
-  `%ifenv` 环境变量条件（含空值场景）、`-p` 自定义前缀、命名空间、
-  `-D` 预定义、长选项、
-  标准输入、GNU 排列、`--line-markers`，以及 `--config`、
-  默认配置与 `--no-config` 的配置加载用例）。
-- 注释相关正常用例：`comment_block`（`/** **/` 不可保留块注释被
-  移除且保留行数）、`comment_block_scope`（字符串内与 `%if`/`%macro`
-  体内的块注释不干扰伪指令识别）、`comment_block_keep`（默认表中的
-  `;;` 丢弃行注释与 `/* */` 保留块注释）；另有四种默认表示方式的
-  独立用例 `comment_keep_line`（`;`）、`comment_drop_line`（`;;`）、
-  `comment_keep_block`（`/* */`）、`comment_drop_block`（`/** **/`），
-  均使用默认配置；`comment_priority_keep` 通过
-  `--comment-priority=keep` 验证冲突时优先可保留规则；
-  `comment_nesting_default`、`comment_nesting_cli` 与
-  `comment_nesting_config` 分别验证块注释默认不嵌套、命令行与配置
-  文件开启嵌套后的逐层配对；
-  `whitespace_preserve` 通过 `--whitespace=preserve` 验证原地替换时
-  记号间原始空白的保留（空宏删除后空白并入下一记号）；
-  `config_whitespace_preserve` 验证配置文件 `"whitespace":
+- 正常用例 95 个（新增 `lang_facilities`：`$` 当前位置、`align` 对齐与填充、`res*` 预留空间、`db` 字符串与字符常量，经 `HEX` 参数按十六进制比较；`lang_bin`：新语言前端的 flat binary 输出——数据伪指令、标签、局部标签、前向引用、`org`/`section`；`lang_elf64_basic`：`-f elf64` 端到端——节属性、global/extern、数据/立即数/内存/分支重定位，经 `HEX` 参数按十六进制比较 ELF64 字节；`lang_basic`：常量、表达式、变量、循环、宏与 `#local` 规范化输出；其余含 `%include` 搜索路径与字符串宏参数、`%pathsearch`、`%depend`/`-M` 依赖输出、`%local` 局部标识符、`%unmacro` 与 `%ifmacro`/`%ifnmacro`、多行宏重载（`macro_overload`）、行首标签链调用（`macro_label_chain`）、`%ifenv` 环境变量条件（含空值场景）、`-p` 自定义前缀、命名空间、`-D` 预定义、长选项、标准输入、GNU 排列、`--line-markers`，以及 `--config`、默认配置与 `--no-config` 的配置加载用例）。
+- 注释相关正常用例：`comment_block`（`/** **/` 不可保留块注释被移除且保留行数）、`comment_block_scope`（字符串内与 `%if`/`%macro` 体内的块注释不干扰伪指令识别）、`comment_block_keep`（默认表中的 `;;` 丢弃行注释与 `/* */` 保留块注释）；另有四种默认表示方式的独立用例 `comment_keep_line`（`;`）、`comment_drop_line`（`;;`）、`comment_keep_block`（`/* */`）、`comment_drop_block`（`/** **/`），均使用默认配置；`comment_priority_keep` 通过 `--comment-priority=keep` 验证冲突时优先可保留规则；`comment_nesting_default`、`comment_nesting_cli` 与 `comment_nesting_config` 分别验证块注释默认不嵌套、命令行与配置文件开启嵌套后的逐层配对；`whitespace_preserve` 通过 `--whitespace=preserve` 验证原地替换时记号间原始空白的保留（空宏删除后空白并入下一记号）；`config_whitespace_preserve` 验证配置文件 `"whitespace":
   "preserve"` 与命令行等价；`empty_ws_keep` 与 `empty_ws_drop`
-  分别验证空宏前后均有空白时默认保留后继空白、`--empty-ws=drop`
-  只保留前导空白；`config_empty_ws_drop` 验证配置文件
-  `"empty-ws": "drop"` 与命令行等价；`show_config_default`、
-  `show_config_actual_default`、`show_config_actual_merged` 分别验证
-  `--show-config default` 的内置默认值、`--show-config actual
+  分别验证空宏前后均有空白时默认保留后继空白、`--empty-ws=drop` 只保留前导空白；`config_empty_ws_drop` 验证配置文件 `"empty-ws": "drop"` 与命令行等价；`show_config_default`、`show_config_actual_default`、`show_config_actual_merged` 分别验证 `--show-config default` 的内置默认值、`--show-config actual
   --no-config` 的默认合并结果，以及配置文件 + 命令行覆盖后的实际
-  配置 JSON 输出；`max_rep_cli` 与 `max_rep_config` 分别验证
-  命令行 `--max-rep=5` 与配置文件 `"max-rep": 5` 下迭代次数等于
-  上限时允许（边界值）。
-- 错误用例 93 个（新增 `lang_align_invalid`：`align 3` 不是 2 的幂；
-  elf64 负例：`lang_elf64_org`（elf64 下 `org` 报错）、
-  `lang_elf64_imm_sym`（非 mov 指令立即数引用符号报错）、
-  `lang_elf64_cross_diff`（跨节标签差报错）；
-  新语言前端的用法错误：默认模式遇指令语句报
-  `unsupported instruction`（替代原缺 `--emit-asm` 用例——
-  `--frontend=lang` 现在默认汇编为 flat binary）、
-  `--emit-asm` 非 lang、非法 `--frontend`、lang 与 `-M` 互斥；执行期
-  错误：同作用域重定义、循环外 `#break`、宏展开链回溯；汇编期错误：
-  未定义符号、重复定义、值超出 `db` 取值范围；其余含表达式错误、指令错误、宏参数/递归错误、
-  宏重载范围重叠、无匹配重载、重载大小写敏感性冲突、
-  `%pathsearch`/`%depend` 未找到、`%local` 在宏外或重复声明、
-  `%unmacro`/`%ifmacro` 缺少参数、`%ifenv` 缺少参数、非法 `-p`
-  前缀、自定义前缀下的未知指令、`%fatal` 立即终止、字符串指令错误、
-  `%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖、
-  配置文件缺失/非法/互斥参数/非法注释符、`--comment-priority`、
-  `--whitespace`、`--empty-ws`、`--comment-nesting`、`--show-config` 与
-  `--max-depth`/`--max-include`/`--max-rep` 非法取值，以及
-  `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、
-  `--max-include=1` 自包含超限，同文件拒写、重复
-  `-o` 与输出不可写三个 CLI 安全用例）。
-- 用例总数（Golden、单元测试、Python/文档检查各多少条）只在
-  [`development-status.md`](./development-status.md) 维护，本文件不复制运行
-  数字。Python/文档检查类用例包括 `doc_cpu_names`、`insn_tables_gen`、
-  `lexer_dfa_gen`、`lexer_dfa_diff`、`unit_python`、`unit_dbg`、
-  `test_docs_sync`；其中 `unit_dbg` 覆盖交互式前端 `tatum-dbg` 的命令契约
-  （见 [`reference/tatum-dbg.md`](./reference/tatum-dbg.md)）。
-  其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`
-  （标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，
-  在报告中也会以 `macro_` 前缀显示。
-- elf64 的 P9 验收另有两项不进 CTest 的人工步骤（设计文档
-  `docs/design-object-files.md` 第 6 节）：NASM 交叉核对
-  （`tests/manual/check_elf64_cross.py`：等价源码分别用 Tatum
-  `-f elf64` 与 NASM `-f elf64`（`default rel`）汇编，readelf
-  `-S/-s/-r` 归一化后对比节/符号/重定位语义）与链接冒烟
-  （MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum 目标文件，
-  验收 = 成功产出 ET_EXEC 且无错误）。
+  配置 JSON 输出；`max_rep_cli` 与 `max_rep_config` 分别验证命令行 `--max-rep=5` 与配置文件 `"max-rep": 5` 下迭代次数等于上限时允许（边界值）。
+- 错误用例 93 个（新增 `lang_align_invalid`：`align 3` 不是 2 的幂；elf64 负例：`lang_elf64_org`（elf64 下 `org` 报错）、`lang_elf64_imm_sym`（非 mov 指令立即数引用符号报错）、`lang_elf64_cross_diff`（跨节标签差报错）；新语言前端的用法错误：默认模式遇指令语句报 `unsupported instruction`（替代原缺 `--emit-asm` 用例——`--frontend=lang` 现在默认汇编为 flat binary）、`--emit-asm` 非 lang、非法 `--frontend`、lang 与 `-M` 互斥；执行期错误：同作用域重定义、循环外 `#break`、宏展开链回溯；汇编期错误：未定义符号、重复定义、值超出 `db` 取值范围；其余含表达式错误、指令错误、宏参数/递归错误、宏重载范围重叠、无匹配重载、重载大小写敏感性冲突、`%pathsearch`/`%depend` 未找到、`%local` 在宏外或重复声明、`%unmacro`/`%ifmacro` 缺少参数、`%ifenv` 缺少参数、非法 `-p` 前缀、自定义前缀下的未知指令、`%fatal` 立即终止、字符串指令错误、`%rep` 迭代上限、`-M` 的 CLI 用法错误与出错时不输出依赖、配置文件缺失/非法/互斥参数/非法注释符、`--comment-priority`、`--whitespace`、`--empty-ws`、`--comment-nesting`、`--show-config` 与 `--max-depth`/`--max-include`/`--max-rep` 非法取值，以及 `--max-rep=10` 超过上限、`--max-depth=1` 递归超限、`--max-include=1` 自包含超限，同文件拒写、重复 `-o` 与输出不可写三个 CLI 安全用例）。
+- 用例总数（Golden、单元测试、Python/文档检查各多少条）只在 [`development-status.md`](./development-status.md) 维护，本文件不复制运行数字。Python/文档检查类用例包括 `doc_cpu_names`、`insn_tables_gen`、`lexer_dfa_gen`、`lexer_dfa_diff`、`unit_python`、`unit_dbg`、`test_docs_sync`；其中 `unit_dbg` 覆盖交互式前端 `tatum-dbg` 的命令契约（见 [`reference/tatum-dbg.md`](./reference/tatum-dbg.md)）。其中 NASM 移植的宏用例以 CTest 用例名 `macro_nasm_macros`（标签 `macro`）独立分类，可直接用 `ctest -L macro` 单独筛选，在报告中也会以 `macro_` 前缀显示。
+- elf64 的 P9 验收另有两项不进 CTest 的人工步骤（设计文档 `docs/design-object-files.md` 第 6 节）：NASM 交叉核对（`tests/manual/check_elf64_cross.py`：等价源码分别用 Tatum `-f elf64` 与 NASM `-f elf64`（`default rel`）汇编，readelf `-S/-s/-r` 归一化后对比节/符号/重定位语义）与链接冒烟（MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum 目标文件，验收 = 成功产出 ET_EXEC 且无错误）。
 
 ### 4.4 附加脚本检查：文档与数据一致性
 
-`doc_cpu_names`（[check_doc_cpu_names.py](../tests/check_doc_cpu_names.py)）
-校验 `docs/syntax-v0.1.md` 的 9.3 节与 `tools/cpus.dat` 一致，防止
-文档写出数据表并不接受的 cpu/isa 键名，或新增型号后漏写文档：
+`doc_cpu_names`（[check_doc_cpu_names.py](../tests/check_doc_cpu_names.py)）校验 `docs/syntax-v0.1.md` 的 9.3 节与 `tools/cpus.dat` 一致，防止文档写出数据表并不接受的 cpu/isa 键名，或新增型号后漏写文档：
 
-- 正向：文档中以反引号书写的每个 cpu/isa 名称都必须能在 `[isa]`、
-  `[cpu]` 表及其 `alias` 中解析（名称比较忽略大小写与 `-`、`_`、`.`）。
-  典型回归：把键名 `amd3dnow` 写成 `3dnow`，后者会被词法分析当作
-  数字字面量，`cpu 3dnow` 报 `invalid numeric literal`。
-- 反向：`[isa]` 的每个键与 `[cpu]` 的每个型号都必须出现在文档中
-  （底层键 `x87`、`mmx`、`i8086`…`i686` 逐项列出，避免用区间省略）。
-- 可用性：每个型号与 ISA 键至少要有一个词法上可用的写法。以数字开头
-  且含字母的记号（如 `386dx`）会被当作数字字面量而报
-  `invalid numeric literal`，因此 `cpus.dat` 为这类型号补充字母别名
-  （`i386dx`、`i386sx`、`i486dx`、`i486sx`、`i486dx2`、`i486dx4`），
-  文档同时注明该写法。
+- 正向：文档中以反引号书写的每个 cpu/isa 名称都必须能在 `[isa]`、`[cpu]` 表及其 `alias` 中解析（名称比较忽略大小写与 `-`、`_`、`.`）。典型回归：把键名 `amd3dnow` 写成 `3dnow`，后者会被词法分析当作数字字面量，`cpu 3dnow` 报 `invalid numeric literal`。
+- 反向：`[isa]` 的每个键与 `[cpu]` 的每个型号都必须出现在文档中（底层键 `x87`、`mmx`、`i8086`…`i686` 逐项列出，避免用区间省略）。
+- 可用性：每个型号与 ISA 键至少要有一个词法上可用的写法。以数字开头且含字母的记号（如 `386dx`）会被当作数字字面量而报 `invalid numeric literal`，因此 `cpus.dat` 为这类型号补充字母别名（`i386dx`、`i386sx`、`i486dx`、`i486sx`、`i486dx2`、`i486dx4`），文档同时注明该写法。
 
-该用例只读、不依赖构建产物，由 `tests/CMakeLists.txt` 在找到 Python
-解释器时注册；未找到 Python 时跳过并在配置阶段给出提示。
+该用例只读、不依赖构建产物，由 `tests/CMakeLists.txt` 在找到 Python 解释器时注册；未找到 Python 时跳过并在配置阶段给出提示。
 
-`lexer_dfa_gen`（[check_lexer_dfa.py](../tests/check_lexer_dfa.py)）
-校验词法 DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json`
-重新生成，必须与已提交的 `docs/web/js/lexer-dfa.js`、
-`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg` 及
-`docs/syntax-v0.1.md` §2.5 的 AUTOGEN 区域逐字节一致；未知字符类、
-缺少见证、孤立状态等非法数据必须被干净拒绝。
+`lexer_dfa_gen`（[check_lexer_dfa.py](../tests/check_lexer_dfa.py)）校验词法 DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json` 重新生成，必须与已提交的 `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg` 及 `docs/syntax-v0.1.md` §2.5 的 AUTOGEN 区域逐字节一致；未知字符类、缺少见证、孤立状态等非法数据必须被干净拒绝。
 
-`lexer_dfa_diff`（[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）
-是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误
-路径），真 `tatum --frontend=lang --dump-tokens` 的输出必须与
-`lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），
-保证规范文档、网站演示器与 C 实现三方同步。依赖 Node 运行 JS 侧；
-未找到 Node 时以 77 退出按跳过处理。
+`lexer_dfa_diff`（[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误路径），真 `tatum --frontend=lang --dump-tokens` 的输出必须与 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），保证规范文档、网站演示器与 C 实现三方同步。依赖 Node 运行 JS 侧；未找到 Node 时以 77 退出按跳过处理。
 
-`fuzz_smoke`（[fuzz_smoke.py](../tests/fuzz/fuzz_smoke.py)）是**变异 fuzz
-冒烟**（ADR-0055 / TC-072、TC-085）。每轮先掷**出口**，两条都要打到：
+`fuzz_smoke`（[fuzz_smoke.py](../tests/fuzz/fuzz_smoke.py)）是**变异 fuzz 冒烟**（ADR-0055 / TC-072、TC-085）。每轮先掷**出口**，两条都要打到：
 
-- **汇编（约 2/3）**：把 `tests/fuzz/seeds/` 的四个种子（64 位 GPR、16 位
-  实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异——单字节替换（含
-  非 UTF-8 与 NUL）、词汇片段插入、区间删除、块复制、整行增删——喂给
-  `tatum`，前端在 `lang`/`preproc` 之间轮换、输出格式在 `bin`/`elf64`
-  之间轮换。
-- **反汇编（约 1/3，TC-085 起）**：反汇编的输入不要求是文本，所以直接造
-  **任意字节**——纯随机、前缀密集（`66/67/F2/F3/REX/C4/C5/62` 一类，越界与
-  截断最容易藏在这里）、两者混合、整块重复 `endbr64`，长度含 **0**（空文件
-  早退）；命令行随机配 `--disasm-bits 16|32|64`、`--base`、
-  `--suppress=DS00x|DS|IO`、`--show-suppressed`，并周期性把输入文件名指向
-  **不存在的路径**（打 `read_all` 失败那条早退）。
+- **汇编（约 2/3）**：把 `tests/fuzz/seeds/` 的四个种子（64 位 GPR、16 位实模式、VEX/EVEX 向量、preproc 宏）做确定性随机变异——单字节替换（含非 UTF-8 与 NUL）、词汇片段插入、区间删除、块复制、整行增删——喂给 `tatum`，前端在 `lang`/`preproc` 之间轮换、输出格式在 `bin`/`elf64` 之间轮换。
+- **反汇编（约 1/3，TC-085 起）**：反汇编的输入不要求是文本，所以直接造**任意字节**——纯随机、前缀密集（`66/67/F2/F3/REX/C4/C5/62` 一类，越界与截断最容易藏在这里）、两者混合、整块重复 `endbr64`，长度含 **0**（空文件早退）；命令行随机配 `--disasm-bits 16|32|64`、`--base`、`--suppress=DS00x|DS|IO`、`--show-suppressed`，并周期性把输入文件名指向**不存在的路径**（打 `read_all` 失败那条早退）。
 
-两条出口**共用同一份判据**（`check_result`），只判三条：退出码属于
-`{0,1,2}`、stderr 不含 `AddressSanitizer` 或 `runtime error`、单轮不超时。
-**它不比对诊断文本、不要求一定编出字节**：找语义错误是 Golden 与对拍的活。
+两条出口**共用同一份判据**（`check_result`），只判三条：退出码属于 `{0,1,2}`、stderr 不含 `AddressSanitizer` 或 `runtime error`、单轮不超时。**它不比对诊断文本、不要求一定编出字节**：找语义错误是 Golden 与对拍的活。
 
-默认 120 轮、固定 `--seed 20261121`，出口配比由 `--disasm-share` 控制
-（默认 1/3；强制单出口验证时可设 1.0 / 0）。**确定性口径是「同一 seed +
-同一版脚本」**：改脚本（增删出口、改消费顺序）会换序列，要复现旧样本得用
-当时那版脚本。判红时把变体与 stderr 写到 `<构建目录>/fuzz-failures/`
-（汇编样本 `.asm`、反汇编样本 `.bin`），并打印可直接粘贴执行的复现命令。
-在 `-DTATUM_SANITIZE=address` 的构建树上跑同一脚本即同时是内存安全验证
-（`tests/CMakeLists.txt` 会自动把 ASan 运行时目录前置到 `PATH`，缺了它
-进程会以 127 无输出退出）。
+默认 120 轮、固定 `--seed 20261121`，出口配比由 `--disasm-share` 控制（默认 1/3；强制单出口验证时可设 1.0 / 0）。**确定性口径是「同一 seed + 同一版脚本」**：改脚本（增删出口、改消费顺序）会换序列，要复现旧样本得用当时那版脚本。判红时把变体与 stderr 写到 `<构建目录>/fuzz-failures/`（汇编样本 `.asm`、反汇编样本 `.bin`），并打印可直接粘贴执行的复现命令。在 `-DTATUM_SANITIZE=address` 的构建树上跑同一脚本即同时是内存安全验证（`tests/CMakeLists.txt` 会自动把 ASan 运行时目录前置到 `PATH`，缺了它进程会以 127 无输出退出）。
 
-`fuzz_short`（[fuzz_tatum.c](../tests/fuzz/fuzz_tatum.c)）是**覆盖率引导 fuzz**
-（ADR-0105 / TC-145），与上面的黑盒变异互补：
+`fuzz_short`（[fuzz_tatum.c](../tests/fuzz/fuzz_tatum.c)）是**覆盖率引导 fuzz**（ADR-0105 / TC-145），与上面的黑盒变异互补：
 
-- **只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树里注册**。默认 MSVC 树与 CI 没有
-  `clang_rt.fuzzer`，注册上去只会永远 SKIP，所以这条**不进默认 CTest 数字**。
-- 进程内调用：按输入首字节 `% 3` 分派到 `asm` 全前端、`lang` 前端、
-  `lang_disasm_one()` 逐条解码（比例 2/3 + 1/3，与 `fuzz_smoke` 同口径）。
-  汇编侧走公共 `tatum_run_stream()`，并校验「返回 0 就不允许出现 ERROR 诊断」。
-- **不带 ASan**：本机 LLVM 23 只有动态 ASan，与自带静态 CRT 的 libFuzzer
-  运行时混链会在 libFuzzer 内部假崩（ADR-0105 §7.2）。所以长出来的语料要
-  拿回 ASan 树回放，命令见 `09-operations.md`。
-- 语料是只读输入：CTest 会把它复制到构建目录再跑，仓库里的
-  `tests/fuzz/corpus` 不会被 fuzz 写脏；崩溃产物 `crash-*` 落在构建目录。
+- **只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树里注册**。默认 MSVC 树与 CI 没有 `clang_rt.fuzzer`，注册上去只会永远 SKIP，所以这条**不进默认 CTest 数字**。
+- 进程内调用：按输入首字节 `% 3` 分派到 `asm` 全前端、`lang` 前端、`lang_disasm_one()` 逐条解码（比例 2/3 + 1/3，与 `fuzz_smoke` 同口径）。汇编侧走公共 `tatum_run_stream()`，并校验「返回 0 就不允许出现 ERROR 诊断」。
+- **不带 ASan**：本机 LLVM 23 只有动态 ASan，与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩（ADR-0105 §7.2）。所以长出来的语料要拿回 ASan 树回放，命令见 `09-operations.md`。
+- 语料是只读输入：CTest 会把它复制到构建目录再跑，仓库里的 `tests/fuzz/corpus` 不会被 fuzz 写脏；崩溃产物 `crash-*` 落在构建目录。
 
-UBSan（陷阱与行定位两种模式）与 libFuzzer 现已纳入，但不带 ASan，且本机
-Windows 版 ASan 无 LSan（ADR-0055 §2 D7、ADR-0105 §7.2、ADR-0107 §8）。
-另需如实说明：TC-148 的结构化变异器由 TC-149 恢复链接后已实测接管
-（2 万轮全绿、同 seed 两次 `cov`/`ft` 一致，ADR-0107 §8.2）。因此
-「fuzz 零发现」的准确含义是**那轮没有崩溃、没有越界读写、没有 UAF**，
-**不含内存泄漏**；Linux / macOS 的 fuzz 树未在本机验证。
+UBSan（陷阱与行定位两种模式）与 libFuzzer 现已纳入，但不带 ASan，且本机 Windows 版 ASan 无 LSan（ADR-0055 §2 D7、ADR-0105 §7.2、ADR-0107 §8）。另需如实说明：TC-148 的结构化变异器由 TC-149 恢复链接后已实测接管（2 万轮全绿、同 seed 两次 `cov`/`ft` 一致，ADR-0107 §8.2）。因此「fuzz 零发现」的准确含义是**那轮没有崩溃、没有越界读写、没有 UAF**，**不含内存泄漏**；Linux / macOS 的 fuzz 树未在本机验证。
 
-`diag_codes_check`（[gen_diag_codes.py](../tests/gen_diag_codes.py)）
-校验诊断错误码表与源码的一致性（ADR-0056 D6）。单一数据源是
-`src/diag_codes.def`（每行 `DIAG_CODE(码, 级别, 描述)`），生成
-[`docs/diagnostics.md`](diagnostics.md)。校验五条：码格式合法（两字母
-阶段前缀 + 三位序号）、同前缀内无重复且无空洞、源码里出现的码都已登记、
-已登记的码至少有一个调用点（防僵尸码）、一个码只对应一个级别；最后比对
-生成文档与数据源一致。脚本自带 `--self-test`，对四类违规各构造一例并
-断言判红（含正例与覆盖率门禁，共 6 项）。
+`diag_codes_check`（[gen_diag_codes.py](../tests/gen_diag_codes.py)）校验诊断错误码表与源码的一致性（ADR-0056 D6）。单一数据源是 `src/diag_codes.def`（每行 `DIAG_CODE(码, 级别, 描述)`），生成 [`docs/diagnostics.md`](diagnostics.md)。校验五条：码格式合法（两字母阶段前缀 + 三位序号）、同前缀内无重复且无空洞、源码里出现的码都已登记、已登记的码至少有一个调用点（防僵尸码）、一个码只对应一个级别；最后比对生成文档与数据源一致。脚本自带 `--self-test`，对四类违规各构造一例并断言判红（含正例与覆盖率门禁，共 6 项）。
 
-覆盖率（已打码调用点 / 总调用点）由同一脚本统计并写进生成文档，且是**硬
-门禁**：覆盖不足即判红——码是必需契约，不存在无码输出路径（ADR-0056 D9）。
+覆盖率（已打码调用点 / 总调用点）由同一脚本统计并写进生成文档，且是**硬门禁**：覆盖不足即判红——码是必需契约，不存在无码输出路径（ADR-0056 D9）。
 
 ### 4.5 用例说明文档
 
-每个 CTest 用例的说明（测试目的、测试条件、可能出现的测试结果）以
-[`tests/test-cases.cmake`](../tests/test-cases.cmake) 为单一数据源，
-每用例一条 `tatum_case_descr()` 记录。数据由两个消费方读取：
+每个 CTest 用例的说明（测试目的、测试条件、可能出现的测试结果）以 [`tests/test-cases.cmake`](../tests/test-cases.cmake) 为单一数据源，每用例一条 `tatum_case_descr()` 记录。数据由两个消费方读取：
 
-- [`docs/test-cases.md`](test-cases.md)：逐用例说明文档，由
-  `python tests/gen_test_docs.py` 重新生成，请勿手工编辑；
-- `python tests/gen_test_report.py`：把同一说明（经
-  `gen_test_docs.parse_entries` 解析，与上一项共用解析器）渲染到
-  HTML 测试报告（`test-report` 目标）的用例详情页「用例说明」面板。
+- [`docs/test-cases.md`](test-cases.md)：逐用例说明文档，由 `python tests/gen_test_docs.py` 重新生成，请勿手工编辑；
+- `python tests/gen_test_report.py`：把同一说明（经 `gen_test_docs.parse_entries` 解析，与上一项共用解析器）渲染到 HTML 测试报告（`test-report` 目标）的用例详情页「用例说明」面板。
 
-CTest 用例 `test_docs_sync` 校验：数据文件覆盖全部注册用例且无多余
-条目、分组合法、重新生成的文档与已提交版本逐字节一致。
+CTest 用例 `test_docs_sync` 校验：数据文件覆盖全部注册用例且无多余条目、分组合法、重新生成的文档与已提交版本逐字节一致。
 
 ## 5. 报告
 
-`tests/gen_test_report.py` 运行 CTest（`--output-junit` 取结果）并生成
-自包含 HTML 报告；版式在 `tests/report/template.html` 与
-`case.template.html` 中，脚本只负责取数与拼装：
+`tests/gen_test_report.py` 运行 CTest（`--output-junit` 取结果）并生成自包含 HTML 报告；版式在 `tests/report/template.html` 与 `case.template.html` 中，脚本只负责取数与拼装：
 
 - 主报告：`tests/report/index.html`（统计、类型分布、筛选、分页）。
-- 每个用例的详情页：`tests/report/cases/<name>.html`，包含说明、测试
-  命令、输入、期望结果与实际输出；失败时附失败信息。
+- 每个用例的详情页：`tests/report/cases/<name>.html`，包含说明、测试命令、输入、期望结果与实际输出；失败时附失败信息。
 
-报告即使存在失败用例也会生成，构建目标不会因测试失败而中断（脚本默认
-退出码 0，需要让 CI 感知失败时加 `--strict`）。
+报告即使存在失败用例也会生成，构建目标不会因测试失败而中断（脚本默认退出码 0，需要让 CI 感知失败时加 `--strict`）。
 
 也可脱离 CMake 直接运行，常用参数：
 
@@ -447,12 +273,7 @@ python tests/gen_test_report.py -C Release               # 同一棵树的 Relea
 python tests/gen_test_report.py --no-run                 # 复用已有 junit.xml 重新渲染
 ```
 
-在客户端沙箱里直接跑时，先 `unset PYTHONPATH`：注入的 safe-delete shim 有
-一道批量删除闸（阈值 50，按被删路径整棵树计数），一轮全量测试要删
-150~200 个临时产物，无人值守时会被判 `SystemExit(1)`。`tools/build.sh`
-已固化该清理；**「把临时产物放进一个目录再删目录」绕不过**（闸会递归数
-目录内的文件）。要干净的全量结果，用普通终端或 CI 跑
-`ctest`——那里不注入这两个环境变量。详见 `09-operations.md` §3。
+在客户端沙箱里直接跑时，先 `unset PYTHONPATH`：注入的 safe-delete shim 有一道批量删除闸（阈值 50，按被删路径整棵树计数），一轮全量测试要删 150~200 个临时产物，无人值守时会被判 `SystemExit(1)`。`tools/build.sh` 已固化该清理；**「把临时产物放进一个目录再删目录」绕不过**（闸会递归数目录内的文件）。要干净的全量结果，用普通终端或 CI 跑 `ctest`——那里不注入这两个环境变量。详见 `09-operations.md` §3。
 
 ## 6. 执行方式
 
@@ -469,11 +290,7 @@ Windows（Visual Studio 多配置生成器）：
 
 单配置生成器（Makefile/Ninja）省略 `--config`/`-C` 即可。
 
-clang-cl 验证树与 UBSan 树（ADR-0067 / TC-099）：编译器不同，**各自独立一树**，
-不共 `CMakeCache`。`clang-cl` 由参数显式给出（或放 `PATH`）；用 Ninja 生成器时
-还要让 `rc.exe` 可见——否则配置会卡在 `try_compile` 的 RC 步骤
-（`RC Pass 1: command "rc /fo ..." failed`），把 Windows SDK 的 `bin/<ver>/x64`
-与 MSVC 的 `bin/Hostx64/x64` 补进 `PATH` 即可。
+clang-cl 验证树与 UBSan 树（ADR-0067 / TC-099）：编译器不同，**各自独立一树**，不共 `CMakeCache`。`clang-cl` 由参数显式给出（或放 `PATH`）；用 Ninja 生成器时还要让 `rc.exe` 可见——否则配置会卡在 `try_compile` 的 RC 步骤（`RC Pass 1: command "rc /fo ..." failed`），把 Windows SDK 的 `bin/<ver>/x64` 与 MSVC 的 `bin/Hostx64/x64` 补进 `PATH` 即可。
 
 ```sh
 cmake -S . -B build-clang -G Ninja -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe
@@ -486,9 +303,7 @@ cmake --build build-ubsan
 ctest --test-dir build-ubsan -j 4                 # 命中 UB 的用例以 0xC000001D 失败
 ```
 
-UBSan 是**陷阱模式**：不带运行时、没有诊断文字，命中 UB 的进程以
-`0xC000001D`（`STATUS_ILLEGAL_INSTRUCTION`）终止，失败信息里只有用例名；
-陷阱进程直接终止，没有可反查的故障地址。要源码行另建 report 模式树：
+UBSan 是**陷阱模式**：不带运行时、没有诊断文字，命中 UB 的进程以 `0xC000001D`（`STATUS_ILLEGAL_INSTRUCTION`）终止，失败信息里只有用例名；陷阱进程直接终止，没有可反查的故障地址。要源码行另建 report 模式树：
 
 ```sh
 cmake -S . -B build-ubsan-report -G Ninja -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe \
@@ -497,10 +312,7 @@ cmake --build build-ubsan-report --target ubsan_probe
 # stderr: runtime error: signed integer overflow at .../tests/ubsan/probe.c:12:11
 ```
 
-它用自定义 `__ubsan_handle_*` 顶掉本机链不上的官方运行时（19 个 handler，
-清单见 ADR-0107 §8.1），全量 CTest 与陷阱树零 UB 触发。`TATUM_SANITIZE`
-的四个取值中，`undefined` / `undefined-report` 只接受 clang 编译器，
-`address` 只接受 MSVC，用错会在配置阶段 `FATAL_ERROR`。
+它用自定义 `__ubsan_handle_*` 顶掉本机链不上的官方运行时（19 个 handler，清单见 ADR-0107 §8.1），全量 CTest 与陷阱树零 UB 触发。`TATUM_SANITIZE` 的四个取值中，`undefined` / `undefined-report` 只接受 clang 编译器，`address` 只接受 MSVC，用错会在配置阶段 `FATAL_ERROR`。
 
 按名称筛选：
 
@@ -510,29 +322,19 @@ cmake --build build-ubsan-report --target ubsan_probe
 
 ## 7. 新增测试的要求
 
-新增指令的完整操作流程（编码核对、数据行、生成物、回归）见
-`docs/guide-add-instruction.md`；本节只列测试侧的强制要求。
+新增指令的完整操作流程（编码核对、数据行、生成物、回归）见 `docs/guide-add-instruction.md`；本节只列测试侧的强制要求。
 
 1. 新增功能必须提供对应测试；修复 Bug 必须提供能复现原问题的用例。
 2. 修改已有行为时同步更新受影响的用例与期望文件。
-3. 优先在单元测试中覆盖纯逻辑与边界条件；跨模块、命令行与输出
-   文件行为使用 Golden 用例。
+3. 优先在单元测试中覆盖纯逻辑与边界条件；跨模块、命令行与输出文件行为使用 Golden 用例。
 4. 错误用例必须断言退出码与关键错误消息，不能只断言“非零退出”。
 5. 不得删除测试或修改期望值来规避失败；失败原因必须分析并修复。
 6. 新增源文件或测试文件时必须同步更新 CMake 构建配置。
-7. 新增、改名或删除 CTest 用例时，必须同步维护
-   `tests/test-cases.cmake` 中的用例说明，并运行
-   `python tests/gen_test_docs.py` 重新生成 `docs/test-cases.md`
-   （`test_docs_sync` 强制校验覆盖与同步，见 §4.5）。
+7. 新增、改名或删除 CTest 用例时，必须同步维护 `tests/test-cases.cmake` 中的用例说明，并运行 `python tests/gen_test_docs.py` 重新生成 `docs/test-cases.md`（`test_docs_sync` 强制校验覆盖与同步，见 §4.5）。
 
 ## 8. 跨平台注意
 
-- 用例文件统一使用 LF（由仓库根 `.gitattributes` 强制）；比较前仍会
-  归一化 CRLF。
+- 用例文件统一使用 LF（由仓库根 `.gitattributes` 强制）；比较前仍会归一化 CRLF。
 - 路径相关期望值通过 `NORMALIZE` 归一化，避免写入绝对路径。
-- 输出文件安全用例依赖同名文件检测与临时文件替换，须在
-  Windows/Linux/macOS 上保持相同语义。
-- **编译器维度由 clang-cl 树覆盖**（ADR-0067）：同一套用例要过 MSVC 与
-  clang-cl 两个编译器，判据是「全量绿 + golden 逐字节一致」（不一致即说明
-  依赖了未定义行为）。clang 的警告集与 MSVC `/W4` 不是同一套——新增代码
-  两边都要过，但**不为消警告改动语义**。操作系统维度（Linux/macOS）仍未覆盖。
+- 输出文件安全用例依赖同名文件检测与临时文件替换，须在 Windows/Linux/macOS 上保持相同语义。
+- **编译器维度由 clang-cl 树覆盖**（ADR-0067）：同一套用例要过 MSVC 与 clang-cl 两个编译器，判据是「全量绿 + golden 逐字节一致」（不一致即说明依赖了未定义行为）。clang 的警告集与 MSVC `/W4` 不是同一套——新增代码两边都要过，但**不为消警告改动语义**。操作系统维度（Linux/macOS）仍未覆盖。

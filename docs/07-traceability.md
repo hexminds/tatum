@@ -1,20 +1,18 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.70
+version: 0.71
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
 # 追踪矩阵
 
-> 需求（[`03-requirements.md`](./03-requirements.md)）→ 设计 → ADR → 实现 → 测试
-> 的全链路对照。
+> 需求（[`03-requirements.md`](./03-requirements.md)）→ 设计 → ADR → 实现 → 测试的全链路对照。
 >
-> **校验**：`tests/check_docs.py` 要求 `03-requirements.md` 中定义的每个
-> FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
+> **校验**：`tests/check_docs.py` 要求 `03-requirements.md` 中定义的每个 FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
 | FR-90 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0060 | ADR-0060（Accepted，2026-11-21；D1 默认追加不加开关、D2 一列字节三列「条」不混单位、D3 类别在分派点标注、D4 `nobits` 与空段照列、D5 位置与列宽、§4 清单哨兵改按节头定位） | `src/lang_asm.c`（`LST_KIND_*`、`LstRec.kind`、`Asm.cur_kind`、`asm_stmt_inner` 十二个分派点、`render_listing_stats`）、`tests/unit/test_lang_asm.c`（`list_find_section` + 5 处哨兵改造 + 统计断言）、`tests/golden/expected/lang_listing.lst`（追加一节） | `test_lang_asm`（8588 → **8611**）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
 | FR-91 | `syntax` §9.7、ADR-0061 | ADR-0061（Accepted，2026-11-21；D1 三条句法（必须占满）、D2 按元素宽度取低位、D3 六条边界、D4 新码 `AS239` 一类三文案、D5 与 `strict` 不交叉、D6 与 `& 0xFF` 同字节） | `src/lang_asm.c`（`asm_data` 的 `trunc(...)` 外壳剥离、`emit_data_value`/`emit_value` 的 `wrap`、`diag_codes.def` 的 `AS239`）、`tests/unit/test_lang_asm.c`（四宽度与算术写法并列 + 七条边界 + `db foo(1)` 回归） | `test_lang_asm`（8629 → **8657**）、Debug/Release ctest 262/262 | 已实现 |
 | FR-92 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0062 | ADR-0062（Accepted，2026-11-21；D1 `行:列` 格式、D2 列号取标识符起始列、D3 去重键扩到列（修订 ADR-0034 D1）、D4 两级排序同步、D5 槽位零增长、D6 不兼容范围、D7 仍不覆盖读写区分） | `src/lang_asm.c`（`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 加列、`xref_hash`、`asm_note_ref` 调用点、两个比较器、xref 渲染 `%d:%d`）、`tests/unit/test_lang_asm.c`（16 位 bin 的 `4:13` + ADR-0034 三条性质改写）、`tests/golden/expected/lang_listing.lst` | `test_lang_asm`（8657 → **8656**，删掉「\`7, 7\` 不存在」一条）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
@@ -32,9 +30,7 @@ source_of_truth: true
 
 ## 1. 功能需求矩阵
 
-缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，
-`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `05-high-level-design.md`，
-`obj` = `design-object-files.md`，`roadmap` = `plan/roadmap.md`。
+缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `05-high-level-design.md`，`obj` = `design-object-files.md`，`roadmap` = `plan/roadmap.md`。
 
 | FR | 设计出处 | ADR | 实现 | 测试 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -146,8 +142,7 @@ source_of_truth: true
 
 ## 3. 覆盖缺口
 
-以下条目在需求表里是「未实现」或「部分」，此处集中说明影响，避免在矩阵
-里被当成已完成：
+以下条目在需求表里是「未实现」或「部分」，此处集中说明影响，避免在矩阵里被当成已完成：
 
 | 条目 | 缺口 | 影响 | 去向 |
 | --- | --- | --- | --- |
@@ -155,11 +150,9 @@ source_of_truth: true
 
 ## 4. 维护规则
 
-1. `03-requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py`
-   会检查覆盖。
+1. `03-requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py` 会检查覆盖。
 2. 状态变更两处同时改；只改一处即视为文档不一致。
 3. 测试列写**用例名**，不写「已测试」。新增用例覆盖旧缺口时同步更新。
 4. 「未实现」条目的去向必须在 `plan/roadmap.md` 有对应任务组。
 5. 本文件不复制用例说明——用例语义在 `test-cases.md`（生成物）。
-6. 流程、角色与文档框架类 ADR（如 ADR-0128）不映射到 FR/NFR，
-   登记在 `adr/README.md` 索引与 `00-index.md` 即可。
+6. 流程、角色与文档框架类 ADR（如 ADR-0128）不映射到 FR/NFR，登记在 `adr/README.md` 索引与 `00-index.md` 即可。

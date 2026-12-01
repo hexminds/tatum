@@ -1,10 +1,10 @@
 ---
 title: 16 位段超越与远指针的语法与编码边界
 adr_id: ADR-0009
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-01
 source_of_truth: true
 ---
 
@@ -12,71 +12,46 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-11-18 经 funnyddq 确认，随 TC-002 落地）
 - **日期**：2026-11-18
-- **影响范围**：`src/lang_asm.c`、`src/lang_asm.h`、`tools/insns.dat`、
-  `tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成物）、
-  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`
-- **相关**：FR-65（`bits 16` 与 8086 支持）、`docs/plan/roadmap.md` §8 G2、
-  ADR-0001（三层边界）、ADR-0002（首匹配顺序）
+- **影响范围**：`src/lang_asm.c`、`src/lang_asm.h`、`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（生成物）、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`
+- **相关**：FR-65（`bits 16` 与 8086 支持）、`docs/plan/roadmap.md` §8 G2、ADR-0001（三层边界）、ADR-0002（首匹配顺序）
 
 ## 1. 背景与问题
 
-`bits 16` 已支持 SDM 表 2-2 的 8 种 16 位 rm 形态、rel16 分支与段寄存器
-操作数（`mov ax, es`、`push ds`），但明确不支持两类 8086 常用写法
-（`syntax-v0.1.md` §9.7 记为缺口，roadmap G2 待办）：
+`bits 16` 已支持 SDM 表 2-2 的 8 种 16 位 rm 形态、rel16 分支与段寄存器操作数（`mov ax, es`、`push ds`），但明确不支持两类 8086 常用写法（`syntax-v0.1.md` §9.7 记为缺口，roadmap G2 待办）：
 
-1. **段超越前缀**：`es:[bx]`、`ss:[bp]` —— 需要把段前缀字节
-   （`26`/`2E`/`36`/`3E`）发在指令最前。
-2. **远指针**：`jmp 0x1234:0x5678`、`call far [bx]`、`les`/`lds` ——
-   需要操作数内的 `:`、`far` 修饰符与 `EA`/`9A`/`FF /5`/`FF /3`/`C4`/`C5`
-   六种编码。
+1. **段超越前缀**：`es:[bx]`、`ss:[bp]` —— 需要把段前缀字节（`26`/`2E`/`36`/`3E`）发在指令最前。
+2. **远指针**：`jmp 0x1234:0x5678`、`call far [bx]`、`les`/`lds` ——需要操作数内的 `:`、`far` 修饰符与 `EA`/`9A`/`FF /5`/`FF /3`/`C4`/`C5` 六种编码。
 
-难点不在编码（表 2-2 的路径已就位），而在**语法归属**：`:` 目前只用于
-语句标签，`far` 不是关键字，`[...]` 内的地址表达式没有段维度。三条
-路都能通向同一串字节，但语法一改就是语言可见行为（L2），必须先定边界。
+难点不在编码（表 2-2 的路径已就位），而在**语法归属**：`:` 目前只用于语句标签，`far` 不是关键字，`[...]` 内的地址表达式没有段维度。三条路都能通向同一串字节，但语法一改就是语言可见行为（L2），必须先定边界。
 
 ## 2. 决策
 
-**（1）段超越写成 `es:[bx]`（段前缀在方括号外）**，与 roadmap 既有
-表述一致。规则：
+**（1）段超越写成 `es:[bx]`（段前缀在方括号外）**，与 roadmap 既有表述一致。规则：
 
-- 只允许 `es`/`cs`/`ss`/`ds`（`tools/regs.dat` 现有四个；`fs`/`gs`
-  本批不做，见 §2(5)）。
-- 必须紧跟一个内存操作数 `[...]`；没有内存操作数（`es mov ax, bx`）报错，
-  不按 NASM 的「前缀语句」语义处理。
+- 只允许 `es`/`cs`/`ss`/`ds`（`tools/regs.dat` 现有四个；`fs`/`gs` 本批不做，见 §2(5)）。
+- 必须紧跟一个内存操作数 `[...]`；没有内存操作数（`es mov ax, bx`）报错，不按 NASM 的「前缀语句」语义处理。
 - 只允许一个段前缀；重复（`es ds:[bx]`）报错。
-- 只在 `bits 16` 生效；`bits 64` 下出现段超越直接报错，不静默丢弃
-  （64 位模式只有 `fs`/`gs` 有意义，而它们尚未定义）。
+- 只在 `bits 16` 生效；`bits 64` 下出现段超越直接报错，不静默丢弃（64 位模式只有 `fs`/`gs` 有意义，而它们尚未定义）。
 
-**（2）远指针立即数写成 `jmp <seg>:<off>` / `call <seg>:<off>`**，
-也接受冗余的 `jmp far <seg>:<off>`（NASM 3.02 对两者输出相同字节，见 §6）。
+**（2）远指针立即数写成 `jmp <seg>:<off>` / `call <seg>:<off>`**，也接受冗余的 `jmp far <seg>:<off>`（NASM 3.02 对两者输出相同字节，见 §6）。
 
-- `seg` 与 `off` 必须是 16 位常量（`0..0xFFFF`）；符号、表达式、寄存器
-  一律报错。理由：bin 输出下无重定位概念，elf64 的 64 位模式不接受
-  `EA`/`9A`，可判定性优先于表达力。
-- 编码为 `EA`/`9A` + **off16 在前、seg16 在后**（NASM 实测
-  `ea 78 56 34 12` 对应 `jmp 0x1234:0x5678`）。
-- 数据表侧新增类型词 `ptr1616` 与编码规格 `FAR.<操作码>`
-  （语义固定：操作码 + off16 + seg16，操作数表恰一个 `ptr1616`）。
+- `seg` 与 `off` 必须是 16 位常量（`0..0xFFFF`）；符号、表达式、寄存器一律报错。理由：bin 输出下无重定位概念，elf64 的 64 位模式不接受 `EA`/`9A`，可判定性优先于表达力。
+- 编码为 `EA`/`9A` + **off16 在前、seg16 在后**（NASM 实测 `ea 78 56 34 12` 对应 `jmp 0x1234:0x5678`）。
+- 数据表侧新增类型词 `ptr1616` 与编码规格 `FAR.<操作码>`（语义固定：操作码 + off16 + seg16，操作数表恰一个 `ptr1616`）。
 
-**（3）远间接跳转写成 `jmp far [mem]` / `call far [mem]`**
-（`FF /5`、`FF /3`）：
+**（3）远间接跳转写成 `jmp far [mem]` / `call far [mem]`**（`FF /5`、`FF /3`）：
 
-- `far` 是**操作数修饰符**，与 `strict`、`byte/word/dword/qword` 同级，
-  只允许出现在内存操作数前；修饰立即数以外的非内存操作数报错。
+- `far` 是**操作数修饰符**，与 `strict`、`byte/word/dword/qword` 同级，只允许出现在内存操作数前；修饰立即数以外的非内存操作数报错。
 - 数据表侧新增类型词 `mfar`（`m16:16`，4 字节、仅内存、宽度前缀可省略）。
 
-**（4）`les` / `lds` 走 GPR 规格**：`les r16, mfar` → `GPR.NONE:C4/r`，
-`lds r16, mfar` → `GPR.NONE:C5/r`；16 位模式下 GPR 路径不发 `0x66`
-（`lang_asm.c` 的既有判断），32 位模式将来由 GPR 路径自然补 `66`。
-门控 `i8086`，与 `push`/`pop` 同族。
+**（4）`les` / `lds` 走 GPR 规格**：`les r16, mfar` → `GPR.NONE:C4/r`，`lds r16, mfar` → `GPR.NONE:C5/r`；16 位模式下 GPR 路径不发 `0x66`（`lang_asm.c` 的既有判断），32 位模式将来由 GPR 路径自然补 `66`。门控 `i8086`，与 `push`/`pop` 同族。
 
 **（5）本批 Non-goals（写进 `syntax-v0.1.md` §9.7，不静默）**：
 
 - `fs`/`gs` 段前缀（`regs.dat` 未定义，64 位模式才有意义）。
 - 远指针的符号与重定位（`jmp 0x1234:label`、elf64 场景）。
 - 32 位段偏移的远指针（依赖 `bits 32`，属 G4）。
-- `moffs` 形式（`A0`–`A3`）与段前缀的组合（`mov al, es:[0x1234]` 目前走
-  ModRM 的 disp16 绝对地址形式，G3 实现 moffs 后由同一前缀路径自动适用）。
+- `moffs` 形式（`A0`–`A3`）与段前缀的组合（`mov al, es:[0x1234]` 目前走 ModRM 的 disp16 绝对地址形式，G3 实现 moffs 后由同一前缀路径自动适用）。
 
 ## 3. 备选方案与否决理由
 
@@ -93,21 +68,15 @@ source_of_truth: true
 
 **正面**
 
-- 三条指令路径都由数据表驱动，新增的 `FAR` 规格只服务 `jmp`/`call`
-  两条，发射函数约 30 行。
-- 段超越只需在「前缀区」插一个字节，不触碰 `mem_analyze` 的 mod/rm
-  计算，16 位寻址的既有 8 种形态零风险。
-- 错误路径全部可判定：段/偏移越界、缺内存操作数、重复前缀、非 16 位
-  模式、`far` 修饰非内存操作数，各有一条负例。
+- 三条指令路径都由数据表驱动，新增的 `FAR` 规格只服务 `jmp`/`call` 两条，发射函数约 30 行。
+- 段超越只需在「前缀区」插一个字节，不触碰 `mem_analyze` 的 mod/rm 计算，16 位寻址的既有 8 种形态零风险。
+- 错误路径全部可判定：段/偏移越界、缺内存操作数、重复前缀、非 16 位模式、`far` 修饰非内存操作数，各有一条负例。
 
 **负面与代价**
 
-- 与 NASM 的两处刻意偏离：不接受「前缀语句」形式；远指针不收符号。
-  两处都写进 `syntax-v0.1.md` §9.7，避免使用者按 NASM 习惯误判。
-- 编码规格从 7 类变 8 类，`design-insn-tables.md` §2/§3 与
-  `check_insn_tables.py` 的合法规则要同步。
-- `Operand` 结构新增 `seg` 与远指针字段，`parse_operand` 增加一条
-  段前缀分支与一条远指针分支，`lang_asm.h` 与单元测试同步。
+- 与 NASM 的两处刻意偏离：不接受「前缀语句」形式；远指针不收符号。两处都写进 `syntax-v0.1.md` §9.7，避免使用者按 NASM 习惯误判。
+- 编码规格从 7 类变 8 类，`design-insn-tables.md` §2/§3 与 `check_insn_tables.py` 的合法规则要同步。
+- `Operand` 结构新增 `seg` 与远指针字段，`parse_operand` 增加一条段前缀分支与一条远指针分支，`lang_asm.h` 与单元测试同步。
 
 ## 5. 复审触发条件
 
@@ -118,8 +87,7 @@ source_of_truth: true
 
 ## 6. 依据
 
-NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）
-实测，`bits 16`，`-f bin`，`ndisasm -b16` 反汇编核对：
+NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）实测，`bits 16`，`-f bin`，`ndisasm -b16` 反汇编核对：
 
 | 源码 | 字节 |
 | --- | --- |
@@ -146,6 +114,5 @@ NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）
 - `docs/syntax-v0.1.md` §9.7（当前缺口表）、`docs/plan/roadmap.md` §8 G2。
 - `docs/design-insn-tables.md` §2（编码规格七类）、§3（三层边界）。
 - FR-65 验收：16 位寻址按 SDM 表 2-2 编码，近分支 rel16。
-- 现有代码：`mem_analyze` 的 16 位分支（表 2-2 八形态、`[bp]` 特例）、
-  `emit_modrm`、GPR/legacy 前缀区、`insns.dat` 的 `GPR`/`BR` 规格解析。
+- 现有代码：`mem_analyze` 的 16 位分支（表 2-2 八形态、`[bp]` 特例）、`emit_modrm`、GPR/legacy 前缀区、`insns.dat` 的 `GPR`/`BR` 规格解析。
 - 用户 2026-11-18 选择「G2 建 TC-002（先方案后代码）」。

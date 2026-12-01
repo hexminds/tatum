@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.41
+version: 0.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -10,25 +10,13 @@ source_of_truth: true
 
 # 文档索引
 
-> **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实
-> 源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按
-> [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行
-> 「顺手统一」。
+> **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行「顺手统一」。
 
-文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不
-改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于
-任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与
-`compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线
-文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、
-§1.7 按真实目录登记，协作运行时在 §1.8。
+文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与 `compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。
 
 ## 1. 文档地图
 
-读者/贡献者角色缩写：**OWNER** = 项目负责人；**A** = AI Agent；
-**ARCH** = 架构设计师；**D** = 开发者；**T** = 测试人员；**REV** =
-评审者；**SEC** = 安全评审者；**DOC** = 文档维护者；**REL** = 发布 /
-维护负责人；**CONTRIB** = 新贡献者。职责、决策权与阅读路径见
-[`roles.md`](./roles.md)；外部用户角色见 [`03-requirements.md`](./03-requirements.md) §3。
+读者/贡献者角色缩写：**OWNER** = 项目负责人；**A** = AI Agent；**ARCH** = 架构设计师；**D** = 开发者；**T** = 测试人员；**REV** = 评审者；**SEC** = 安全评审者；**DOC** = 文档维护者；**REL** = 发布 / 维护负责人；**CONTRIB** = 新贡献者。职责、决策权与阅读路径见 [`roles.md`](./roles.md)；外部用户角色见 [`03-requirements.md`](./03-requirements.md) §3。
 
 ### 1.1 基线编号（00–09）
 
@@ -46,10 +34,7 @@ source_of_truth: true
 | 08 | [`08-security-privacy.md`](./08-security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
 | 09 | [`09-operations.md`](./09-operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
-**06 为什么是七份文件**：本项目的低层契约分为语言行为、宏语义、指令表、
-目标文件四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。
-因此 `06` 是**角色编号**，由七份主题文档共同承担；索引在此登记，不另造
-空的 `06-*.md` 目录页。
+**06 为什么是七份文件**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。因此 `06` 是**角色编号**，由七份主题文档共同承担；索引在此登记，不另造空的 `06-*.md` 目录页。
 
 ### 1.2 增补文档（本项目特有）
 
@@ -82,10 +67,7 @@ source_of_truth: true
 | `adr/0001` 起 | 全部决策记录；逐份标题、状态与替代关系见索引 | Accepted / Superseded | **是（决策理由）** |
 | [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
 
-> ADR 不逐份抄进本表：新增 ADR 时只更新 [`adr/README.md`](adr/README.md)，本表保持一行。
-> [`reference/tatum-dbg.md`](reference/tatum-dbg.md) 是工具手册，见 §1.7。
-> 历史 ADR 与编年中的工具路径是决策/记录时路径；工具目录迁移后的旧→新
-> 映射见 [`tools/README.md`](../tools/README.md)。
+> ADR 不逐份抄进本表：新增 ADR 时只更新 [`adr/README.md`](adr/README.md)，本表保持一行。[`reference/tatum-dbg.md`](reference/tatum-dbg.md) 是工具手册，见 §1.7。历史 ADR 与编年中的工具路径是决策/记录时路径；工具目录迁移后的旧→新映射见 [`tools/README.md`](../tools/README.md)。
 
 ### 1.4 计划与流程
 
@@ -115,16 +97,11 @@ source_of_truth: true
 | `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | [`tools/e2e/README.md`](../tools/e2e/README.md) |
 | `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
 
-**三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的
-手动对拍在 `tools/e2e/`（其中 `nasm_syntax_corpus.py` 也已注册为
-CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` 或
-`compatibility/`，`source_of_truth: false`；临时分析稿在结论形成后要么
-转正、要么删除。真实语料输入在 `tests/corpus/`。
+**三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的手动对拍在 `tools/e2e/`（其中 `nasm_syntax_corpus.py` 也已注册为 CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` 或 `compatibility/`，`source_of_truth: false`；临时分析稿在结论形成后要么转正、要么删除。真实语料输入在 `tests/corpus/`。
 
 ### 1.6 测试与质量门禁
 
-测试策略的唯一出处是 [`testing.md`](./testing.md)；本节只登记入口与
-运行方式，不重复策略正文。
+测试策略的唯一出处是 [`testing.md`](./testing.md)；本节只登记入口与运行方式，不重复策略正文。
 
 | 路径 | 类型 | 入口 / 检查 | CTest | 说明 |
 | --- | --- | --- | --- | --- |
@@ -168,8 +145,7 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 | `tools/um/` | 手册校验 | 用户手册示例检查 | 手动 |
 | [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | 工具手册 | `tatum-dbg` 启动选项、命令表、回显与回滚、转储、退出码、已知限制（决策见 ADR-0052） | Draft |
 
-> 取证类工具 `tools/probes/`、`tools/e2e/`、`tools/bios-port/` 归入
-> §1.5，不在这里重复登记。
+> 取证类工具 `tools/probes/`、`tools/e2e/`、`tools/bios-port/` 归入 §1.5，不在这里重复登记。
 
 ### 1.8 协作运行时
 
@@ -220,13 +196,9 @@ CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` �
 
 ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/README.md) §2。
 
-**回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是
-2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在
-[`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
+**回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在 [`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
 
-**2026-11-18 改名说明**：基线文档改为 `01`–`09` 编号命名，全仓
-引用已同步更新。历史记录（[`development-log.md`](development-log.md) 旧条目与 `.ai/sessions/` 旧
-交接）中的旧文件名保留原样，只作历史事实，不再指向现存文件。
+**2026-11-18 改名说明**：基线文档改为 `01`–`09` 编号命名，全仓引用已同步更新。历史记录（[`development-log.md`](development-log.md) 旧条目与 `.ai/sessions/` 旧交接）中的旧文件名保留原样，只作历史事实，不再指向现存文件。
 
 ## 4. Frontmatter 约定
 
@@ -247,24 +219,18 @@ source_of_truth: true | false
 规则：
 
 1. `doc_id` 全局唯一，ADR 用 `adr_id: ADR-0001` 且与文件名一致。
-2. 修改 `Accepted` 文档的实质内容时**同时**更新 `version`（+0.1）与
-   `last_reviewed`。
-3. 生成物（[`test-cases.md`](test-cases.md)）的 frontmatter 由生成器输出，**不得手改**；
-   改头部格式须改 `tests/gen_test_docs.py`。
+2. 修改 `Accepted` 文档的实质内容时**同时**更新 `version`（+0.1）与 `last_reviewed`。
+3. 生成物（[`test-cases.md`](test-cases.md)）的 frontmatter 由生成器输出，**不得手改**；改头部格式须改 `tests/gen_test_docs.py`。
 4. 模板文件（[`adr/0000-template.md`](adr/0000-template.md)）的占位 `doc_id` 跳过唯一性检查。
 5. 编号只用于基线文档；新增的增补文档不占编号，直接在 §1.2 登记。
 
 ## 5. 维护规则
 
-1. 新增文档：在本文件 §1 登记一行，补齐 frontmatter；基线编号不复用，
-   增补文档不编号。
+1. 新增文档：在本文件 §1 登记一行，补齐 frontmatter；基线编号不复用，增补文档不编号。
 2. 新增 ADR：更新 [`adr/README.md`](adr/README.md) 索引，编号四位递增、永不复用。
 3. 废弃文档：标 `Deprecated` 并指向替代者，**不删除**。
-4. 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](development-status.md)
-   维护，且必须由命令实测（[`AGENTS.md`](../AGENTS.md) §6）。
+4. 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](development-status.md) 维护，且必须由命令实测（[`AGENTS.md`](../AGENTS.md) §6）。
 5. 文档地图只在本文件维护；其他文档不重复列表，改为链接本文件。
-6. 每次改动后按 [`testing.md`](testing.md) §1.1 的验证矩阵执行：纯文档改动跑
-   `python tests/check_docs.py` 与相关文档检查，不重跑构建。
-7. 提交前由 `.githooks/pre-commit` 自动跑文档门禁；钩子是本地配置，
-   克隆仓库后执行一次 `git config core.hooksPath .githooks` 启用。规则
-   细节见 [`process/document-versioning.md`](process/document-versioning.md)。
+6. 每次改动后按 [`testing.md`](testing.md) §1.1 的验证矩阵执行：纯文档改动跑 `python tests/check_docs.py` 与相关文档检查，不重跑构建。
+7. 提交前由 `.githooks/pre-commit` 自动跑文档门禁；钩子是本地配置，克隆仓库后执行一次 `git config core.hooksPath .githooks` 启用。规则细节见 [`process/document-versioning.md`](process/document-versioning.md)。
+8. 中文写作不按列宽折行：新写或改写的中文段落一段一行；确需换行时只在标点后，禁止在句子中间断行（Markdown 会把单个换行渲染成空格）。
