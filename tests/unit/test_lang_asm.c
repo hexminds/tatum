@@ -7685,6 +7685,87 @@ static void run_tests(void) {
     asm_fail("cpu avx512f\nvpslldq zmm1, zmm2, 4\n");                /* 需 avx512bw */
     asm_fail("cpu avx512f\nvpshufd ymm16, ymm2, 0x1B\n");            /* 需 avx512vl */
 
+    /* ---------------- TC-224：AVX-512 EVEX 尾差（P20 审计收口） ----------------
+     * 期望字节由 NASM 3.02 对拍（ADR-0164 §2）：六个 EVEX move 的寄存器源、
+     * vpalignr 的 EVEX 形态、以及 vpsllq/vpsrlq/vpsraq 的 xmm/m128 可变计数。 */
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7D, 0x08, 0x6F, 0xC1};
+        asm_ok("cpu skylake-avx512\nvmovdqa32 xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x28, 0x6F, 0xC1};
+        asm_ok("cpu skylake-avx512\nvmovdqa64 ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7F, 0x0A, 0x6F, 0xC3};
+        asm_ok("cpu skylake-avx512\nvmovdqu8 xmm0{k2}, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x48, 0x6F, 0xC1};
+        asm_ok("cpu avx512bw\nvmovdqu16 zmm0, zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x28, 0x6F, 0xC1};
+        asm_ok("cpu skylake-avx512\nvmovdqu32 ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFE, 0x08, 0x6F, 0xC1};
+        asm_ok("cpu skylake-avx512\nvmovdqu64 xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x48, 0x0F, 0xC2, 0x01};
+        asm_ok("cpu avx512f\nvpalignr zmm0, zmm1, zmm2, 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0x62, 0xF3, 0x75, 0xC9,
+                                   0x0F, 0x00, 0x01};
+        asm_ok("cpu avx512f\nvpalignr zmm0{k1}{z}, zmm1, [eax], 1\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x89, 0x0F, 0xC2, 0x01};
+        asm_ok("cpu avx512vl\nvpalignr xmm0{k1}{z}, xmm1, xmm2, 1\n",
+               w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x48, 0xF3, 0xC2};
+        asm_ok("cpu avx512f\nvpsllq zmm0, zmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x48, 0xD3, 0xC4};
+        asm_ok("cpu avx512f\nvpsrlq zmm0, zmm1, xmm4\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x48, 0xE2, 0xC3};
+        asm_ok("cpu avx512f\nvpsraq zmm0, zmm1, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x28, 0xE2, 0xC2};
+        asm_ok("cpu avx512vl\nvpsraq ymm0, ymm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x08, 0xE2, 0xC1};
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("cpu avx512vl\nvpsraq xmm0, xmm1\n", &aopt, w, sizeof w);
+        asm_fail("cpu avx512vl\nvpsraq xmm0, xmm1\n"); /* tatum 方言要三操作数 */
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x48, 0xF3, 0x40, 0x01};
+        asm_ok("cpu avx512f\nvpsllq zmm0, zmm1, [rax+16]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xF5, 0x89, 0xE2, 0xC2};
+        asm_ok("cpu avx512vl\nvpsraq xmm0{k1}{z}, xmm1, xmm2\n", w, sizeof w);
+    }
+    /* 负例：计数源必须 xmm/m128、宽度一致、能力键 */
+    asm_fail("cpu avx512f\nvpsllq zmm0, zmm1, zmm2\n");
+    asm_fail("cpu avx512f\nvpalignr zmm0, zmm1, ymm2, 1\n");
+    asm_fail("cpu avx512f\nvmovdqa32 zmm0, xmm1\n");
+    asm_fail("cpu avx512f\nvmovdqu8 zmm0, zmm1\n");
+    asm_fail("cpu avx2\nvpalignr zmm0, zmm1, zmm2, 1\n");
+
     /* ---------------- AVX-512 B1.2：移位与旋转（P8） ----------------
      * 全部期望字节经本机 NASM 2.16+ 与 iced-x86 双重核对。
      * qword 形式为 EVEX.W1；旋转含 imm8 与变量计数两种形式。 */
@@ -7801,7 +7882,7 @@ static void run_tests(void) {
     }
     /* 错误路径 */
     asm_fail("cpu avx512f\nvpsllq zmm1, zmm2, 256\n");         /* imm8 越界 */
-    asm_fail("cpu avx512f\nvpsllq zmm0, zmm1, zmm2\n");        /* 移位量仅 imm8 */
+    asm_fail("cpu avx512f\nvpsllq zmm0, zmm1, zmm2\n");        /* 计数源须 xmm/m128 */
     asm_fail("cpu avx512f\nvpsllvq zmm0, ymm1, zmm2\n");       /* 宽度不一致 */
     asm_fail("cpu avx512f\nvpsllq zmm0, zmm1{k1}, 4\n");       /* 装饰符仅目的 */
     asm_fail("cpu avx512f\nvpsllq xmm0, xmm1{k1}, xmm2\n");   /* 装饰符+无 EVEX

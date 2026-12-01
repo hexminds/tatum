@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.305
+version: 0.306
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5403,3 +5403,10 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 同批订正移植侧过期措辞：BUG-018(a) 已由 TC-015 / ADR-0015（2026-11-18）修复——实测 `cs: xlatb` 报 `AS001 label name 'cs' is a register`、`ax:` 同拒、`cs xlatb` 仍为 `2E D7`；`tools/bios-port/README.md` 的「未解决」改为「已修项与遗留说明」，`bios-5150-port-report.md` 的 §1 提要、§5.6 标题与对照表、§8 遗留表同步。`.ai/bug-log.md` 原文按 append-only 不动（其 2026-11-18T11:55 追记已记修复）。
 - 同批修正 `development-status.md`「最近完成（倒序）」：TC-223 记录由重号的 `178.` 改为 `194.` 并移回 193 之上，本次验收记录顺延为 `195.`。
 - 版本：`development-status.md` 2.122→2.123、`development-log.md` 0.304→0.305、`comparison/bios-5150-port-report.md` 0.7→0.8。
+
+## 2026-12-01 P20 第四十一批：AVX-512 EVEX 尾差（TC-224 / ADR-0164）
+
+- 用户经选项卡片选定「AVX-512 EVEX 尾差」。先对审计剩余 47 条候选逐条复核：AADD/AAND/AOR/AXOR 与 push2/pop2/pushp/popp 属 APX（需 REX2/EVEX map4），`movsxb`/`movzxw`/`salx` 是 NASM 别名，`do/dy/dz`/零操作数 `db`/`o16`/`o32` 是数据或前缀语法糖，`bswap ax`/`lea eax,1`/`jmpe` 等是 NASM 怪例，均不纳入；真实缺口是 AVX-512 EVEX 三处。
+- 数据：6 个 EVEX move 载入行放开寄存器源（`mvzx`→`vzx/mvzx`）、`vpalignr` 补 EVEX 行（`.TFV`）、`vpsllq`/`vpsrlq`/`vpsraq` 补 `xmm/m128` 可变计数 EVEX 行（`.T16`）；`vpsraq` 访存分类改为 `- r r`。C 代码零改动，两操作数简写由既有 NASM 方言「省略中位」规则自动覆盖。
+- 验证：`test_lang_asm` 12566→**12610**、`test_lang_disasm` 7397→**7583**；16 个新形态与 NASM 3.02 逐字节一致；矩阵新增 `tc224-*` 16 条全 `same`；审计候选 47→**44**、两侧成功 1231→**1234**；Debug/Release 各 **284/284**。形式 3499→**3503**、`insns.dat` 4256→**4260** 行，助记符 1692、能力键 97、类型词 91 不变。
+- 版本：`development-status.md` 2.123→2.124、`development-log.md` 0.305→0.306、ADR 索引 1.89→1.90、ADR-0164 0.1（Accepted）、审计报告 0.2→0.3。

@@ -884,7 +884,7 @@ vpsllvq              - - r
 vpsllvw              - - r
 vpsllw               - r r
 vpsrad               - r r
-vpsraq               - r -
+vpsraq               - r r
 vpsravd              - - r
 vpsravq              - - r
 vpsravw              - - r

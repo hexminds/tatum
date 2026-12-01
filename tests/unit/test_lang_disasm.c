@@ -441,6 +441,26 @@ static const DecCase DEC_CASES[] = {
     {64, "62 F2 6D 48 36 CB", "vpermd zmm1, zmm2, zmm3", false},
     {64, "62 F1 7E 48 6F 08", "vmovdqu32 zmm1, [rax]", false},
     {64, "62 F1 7F CA 6F 08", "vmovdqu8 zmm1{k2}{z}, [rax]", false},
+    /* --- TC-224：EVEX move 的寄存器源（ADR-0164） --- */
+    {64, "62 F1 7D 08 6F C1", "vmovdqa32 xmm0, xmm1", false},
+    {64, "62 F1 FD 28 6F C1", "vmovdqa64 ymm0, ymm1", false},
+    {64, "62 F1 7F 0A 6F C3", "vmovdqu8 xmm0{k2}, xmm3", false},
+    {64, "62 F1 FF 48 6F C1", "vmovdqu16 zmm0, zmm1", false},
+    {64, "62 F1 7E 28 6F C1", "vmovdqu32 ymm0, ymm1", false},
+    {64, "62 F1 FE 08 6F C1", "vmovdqu64 xmm0, xmm1", false},
+    /* --- TC-224：vpalignr EVEX 与可变计数移位（计数源 xmm/m128，disp8×16） --- */
+    {64, "62 F3 75 48 0F C2 01", "vpalignr zmm0, zmm1, zmm2, 0x1", false},
+    {64, "67 62 F3 75 C9 0F 00 01",
+     "vpalignr zmm0{k1}{z}, zmm1, [eax], 0x1", false},
+    {64, "62 F3 75 89 0F C2 01",
+     "vpalignr xmm0{k1}{z}, xmm1, xmm2, 0x1", false},
+    {64, "62 F1 F5 48 F3 C2", "vpsllq zmm0, zmm1, xmm2", false},
+    {64, "62 F1 F5 48 D3 C4", "vpsrlq zmm0, zmm1, xmm4", false},
+    {64, "62 F1 F5 48 E2 C3", "vpsraq zmm0, zmm1, xmm3", false},
+    {64, "62 F1 F5 28 E2 C2", "vpsraq ymm0, ymm1, xmm2", false},
+    {64, "62 F1 FD 08 E2 C1", "vpsraq xmm0, xmm0, xmm1", false},
+    {64, "62 F1 F5 48 F3 40 01", "vpsllq zmm0, zmm1, [rax+0x10]", false},
+    {64, "62 F1 F5 89 E2 C2", "vpsraq xmm0{k1}{z}, xmm1, xmm2", false},
 
     /* --- disp8 × N 元组：TFV(64) / T64 / T4 --- */
     {64, "62 F1 6C 48 58 48 01", "vaddps zmm1, zmm2, [rax+0x40]", false},

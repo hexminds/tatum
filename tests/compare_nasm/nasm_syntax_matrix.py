@@ -1455,6 +1455,26 @@ CASES = [
     ('tc219-rowd-hi-i', 'bits 64\ntcvtrowd2ps zmm31, tmm7, 0x7F\n'),
     ('tc219-movrow-hi-r', 'bits 64\ntilemovrow zmm31, tmm7, r13d\n'),
     ('tc219-movrow-hi-i', 'bits 64\ntilemovrow zmm31, tmm7, 0x7F\n'),
+    # TC-224 / ADR-0164：AVX-512 EVEX 尾差（move 寄存器源、vpalignr EVEX、
+    # 可变计数移位的 xmm/m128 计数源）。
+    ('tc224-movdqa32-reg', 'bits 64\nvmovdqa32 xmm0, xmm1\n'),
+    ('tc224-movdqa64-reg', 'bits 64\nvmovdqa64 ymm0, ymm1\n'),
+    ('tc224-movdqu8-reg-mask', 'bits 64\nvmovdqu8 xmm0{k2}, xmm3\n'),
+    ('tc224-movdqu16-reg', 'bits 64\nvmovdqu16 zmm0, zmm1\n'),
+    ('tc224-movdqu32-reg', 'bits 64\nvmovdqu32 ymm0, ymm1\n'),
+    ('tc224-movdqu64-reg', 'bits 64\nvmovdqu64 xmm0, xmm1\n'),
+    ('tc224-vpalignr-zmm', 'bits 64\nvpalignr zmm0, zmm1, zmm2, 1\n'),
+    ('tc224-vpalignr-mem-mask',
+     'bits 64\nvpalignr zmm0{k1}{z}, zmm1, [eax], 1\n'),
+    ('tc224-vpalignr-xmm-mask',
+     'bits 64\nvpalignr xmm0{k1}{z}, xmm1, xmm2, 1\n'),
+    ('tc224-vpsllq-var', 'bits 64\nvpsllq zmm0, zmm1, xmm2\n'),
+    ('tc224-vpsrlq-var', 'bits 64\nvpsrlq zmm0, zmm1, xmm4\n'),
+    ('tc224-vpsraq-var', 'bits 64\nvpsraq zmm0, zmm1, xmm3\n'),
+    ('tc224-vpsraq-var-ymm', 'bits 64\nvpsraq ymm0, ymm1, xmm2\n'),
+    ('tc224-vpsraq-short', 'bits 64\nvpsraq xmm0, xmm1\n'),
+    ('tc224-vpsllq-mem16', 'bits 64\nvpsllq zmm0, zmm1, [rax+16]\n'),
+    ('tc224-vpsraq-mask', 'bits 64\nvpsraq xmm0{k1}{z}, xmm1, xmm2\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

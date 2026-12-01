@@ -483,6 +483,7 @@ vpsllq      vx,vx,xmm/m128  VEX.NDS.66.0F:F3/r    avx2
 vpsllq      vx,vx,imm8  VEX.NDD.66.0F:73/6+ib avx2
 vpsllq      vzx,vzx/mvzx,imm8 EVEX.NDD.W.66.0F:73/6+ib.TFV avx512f
 vpsllq      vzx,m64bcst,imm8  EVEX.NDD.W.66.0F:73/6+ib.T8 avx512f
+vpsllq      vzx,vzx,xmm/m128  EVEX.NDS.W.66.0F:F3/r.T16 avx512f
 vpsrlw      vx,vx,xmm/m128  VEX.NDS.66.0F:D1/r    avx2
 vpsrlw      vx,vx,imm8  VEX.NDD.66.0F:71/2+ib avx2
 vpsrlw      vzx,vzx,xmm/m128 EVEX.NDS.66.0F:D1/r.T16 avx512bw
@@ -495,6 +496,7 @@ vpsrlq      vx,vx,xmm/m128  VEX.NDS.66.0F:D3/r    avx2
 vpsrlq      vx,vx,imm8  VEX.NDD.66.0F:73/2+ib avx2
 vpsrlq      vzx,vzx/mvzx,imm8 EVEX.NDD.W.66.0F:73/2+ib.TFV avx512f
 vpsrlq      vzx,m64bcst,imm8  EVEX.NDD.W.66.0F:73/2+ib.T8 avx512f
+vpsrlq      vzx,vzx,xmm/m128  EVEX.NDS.W.66.0F:D3/r.T16 avx512f
 vpsraw      vx,vx,xmm/m128  VEX.NDS.66.0F:E1/r    avx2
 vpsraw      vx,vx,imm8  VEX.NDD.66.0F:71/4+ib avx2
 vpsraw      vzx,vzx,xmm/m128 EVEX.NDS.66.0F:E1/r.T16 avx512bw
@@ -508,6 +510,7 @@ vpsrad      vzx,m32bcst,imm8  EVEX.NDD.66.0F:72/4+ib.T4  avx512f
 
 vpsraq      vzx,vzx/mvzx,imm8 EVEX.NDD.W.66.0F:72/4+ib.TFV avx512f
 vpsraq      vzx,m64bcst,imm8  EVEX.NDD.W.66.0F:72/4+ib.T8 avx512f
+vpsraq      vzx,vzx,xmm/m128  EVEX.NDS.W.66.0F:E2/r.T16 avx512f
 
 vpsllvd     vx,vx,vx/mvx   VEX.NDS.66.0F38:47/r    avx2
 vpsllvd     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:47/r.TFV avx512f
@@ -1056,6 +1059,7 @@ vperm2f128  ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:06/r+ib avx
 vperm2i128  ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:46/r+ib avx2
 vpalignr    xmm,xmm,xmm/m128,imm8  VEX.NDS.66.0F3A:0F/r+ib avx
 vpalignr    ymm,ymm,ymm/m256,imm8  VEX.NDS.66.0F3A:0F/r+ib avx2
+vpalignr    vzx,vzx,vzx/mvzx,imm8  EVEX.NDS.66.0F3A:0F/r+ib.TFV avx512f
 
 vpermilps   vx,vx/mvx,imm8  VEX.66.0F3A:04/r+ib  avx
 vpermilps   vzx,vzx/mvzx,imm8 EVEX.66.0F3A:04/r+ib.TFV avx512f
@@ -2417,9 +2421,9 @@ vpandd      vzx,vzx,m32bcst  EVEX.NDS.66.0F:DB/r.T4  avx512f
 vpord       vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EB/r.TFV avx512f
 vpxord      vzx,vzx,vzx/mvzx EVEX.NDS.66.0F:EF/r.TFV avx512f
 # EVEX 掩码传送（load/store，FV 元组 disp8×64）
-vmovdqu32   vzx,mvzx        EVEX.F3.0F:6F/r.TFV   avx512f
+vmovdqu32   vzx,vzx/mvzx        EVEX.F3.0F:6F/r.TFV   avx512f
 vmovdqu32   mvzx,vzx        EVEX.F3.0F:7F/s.TFV   avx512f
-vmovdqu8    vzx,mvzx        EVEX.F2.0F:6F/r.TFV   avx512bw
+vmovdqu8    vzx,vzx/mvzx        EVEX.F2.0F:6F/r.TFV   avx512bw
 vmovdqu8    mvzx,vzx        EVEX.F2.0F:7F/s.TFV   avx512bw
 
 
@@ -2609,13 +2613,13 @@ vpmovq2m    k,vzx   EVEX.NM.W.F3.0F38:39/r   avx512dq
 
 # ---------------- AVX-512 C2 + B1.1：传送与广播 ----------------
 # vmovdqu16/32/64、vmovdqa32/64 使用 FVM 全向量元组（TFV）。
-vmovdqa32   vzx,mvzx        EVEX.66.0F:6F/r.TFV      avx512f
+vmovdqa32   vzx,vzx/mvzx        EVEX.66.0F:6F/r.TFV      avx512f
 vmovdqa32   mvzx,vzx        EVEX.66.0F:7F/s.TFV      avx512f
-vmovdqa64   vzx,mvzx        EVEX.W.66.0F:6F/r.TFV    avx512f
+vmovdqa64   vzx,vzx/mvzx        EVEX.W.66.0F:6F/r.TFV    avx512f
 vmovdqa64   mvzx,vzx        EVEX.W.66.0F:7F/s.TFV    avx512f
-vmovdqu16   vzx,mvzx        EVEX.W.F2.0F:6F/r.TFV    avx512bw
+vmovdqu16   vzx,vzx/mvzx        EVEX.W.F2.0F:6F/r.TFV    avx512bw
 vmovdqu16   mvzx,vzx        EVEX.W.F2.0F:7F/s.TFV    avx512bw
-vmovdqu64   vzx,mvzx        EVEX.W.F3.0F:6F/r.TFV    avx512f
+vmovdqu64   vzx,vzx/mvzx        EVEX.W.F3.0F:6F/r.TFV    avx512f
 vmovdqu64   mvzx,vzx        EVEX.W.F3.0F:7F/s.TFV    avx512f
 # 广播族**先 VEX 后 EVEX**：xmm/ymm 目的在 AVX2 就有 VEX 编码（5 字节），
 # NASM 也优先用它；只有 zmm 目的与 GPR 源才落 EVEX（6 字节）。表序即
