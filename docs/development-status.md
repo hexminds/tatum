@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.107
+version: 2.108
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -82,6 +82,7 @@ source_of_truth: true
 
 ## 最近完成（倒序）
 
+180. **2026-12-01 P20 第二十八批：HINT_NOP 前半段（TC-206 / ADR-0149）**：用户确认「按方案开工」。接 ADR-0141 预留，补 20 个助记符 / 60 个形式——`hint_nop1`～`hint_nop7`（`0F18 /1`～`/7`）、`hint_nop8`～`hint_nop15`（`0F19 /0`～`/7`）、`hint_nop16`～`hint_nop20`（`0F1A /0`～`/4`），每个三行 `r16/m16`（`SSE.66.0F`）、`r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），空能力键 `-`、xref 记 `a`。`0F18 /1`～`/4`、`/6`、`/7` 与既有 prefetch 六行共用编码：汇编按助记符区分，反汇编按行序把无 66 的内存形判给 prefetch、寄存器形判给本族，往返字节不变。`hint_nop0` 与 44～63 留作后续。形式 3208→**3268**、助记符 1542→**1562**、键仍 81；矩阵 979→**1010**（986 条 `same`、不符 0）；`test_lang_asm` **11822**、`test_lang_disasm` **6087**；审计 1156 / 122 / 599 不变（`--check` 一致）。
 179. **2026-12-01 P20 第二十七批：AVX10.2 饱和转换与 AVX-512F 无符号转换（TC-205 / ADR-0148）**：用户确认「按方案开工」。补 14 个助记符 / 44 个形式：AVX10.2 的 `vcvttpd2{dqs,qqs,udqs,uqqs}`、`vcvttps2{dqs,qqs,udqs,uqqs}` 与标量 `vcvttss/sd2{sis,usis}`（`M5`，`6D` 有符号/`6C` 无符号，`np`/`66`，pd `W1`/ps `W0`，挂 `avx10-2`），以及 AVX-512F 的 `vcvtps2udq`/`vcvttps2udq`（`0F:79/78`，`ER`/`SAE`，挂 `avx512f`）。要点：收窄（pd→dqs/udqs）与加宽（ps→qq/uqq）形式按目的宽度派生 LL 会错，逐行显式 `L0/L1/L2`；同宽复用 `TFV`；广播用 `BC2/4/8`；广播行不带 `SAE`。红阶段 `test_lang_asm` 36/11710、`test_lang_disasm` 24/5820 失败；绿阶段 **11746** / **5820**，矩阵 942→**979**（955 条 `same`、不符 0）。形式 3164→**3208**、助记符 1528→**1542**、键仍 81；审计两侧成功 1142→**1156**、候选 136→**122**、未定 599，`--check` 逐字节一致；两条 AVX-512F 形式经 iced-x86 复核，MAP5 12 条登记 iced 不可解。
 178. **2026-12-01 P20 第二十六批：AVX-512 FP16 收尾补码（TC-204 / ADR-0147）**：用户确认「按方案开工」。补 4 个助记符 / 6 个形式，全部挂既有 `avx512fp16`：`vgetmantph`（`SAE.NP.0F3A:26` 的 `TFV` + `m16bcst` `T2`）、`vgetmantsh`（`NDS.LIG.SAE.NP.0F3A:27`，按 SDM 三操作数）、`vcmpph`（`NDS.SAE.NP.0F3A:C2` 的 `TFV` + `m16bcst` `T2`）与 `vcmpsh`（`NDS.LIG.SAE.F3.0F3A:C2`）。要点：`vgetmant*` 与打包比较用 **NP**，只有标量 `vcmpsh` 用 **F3**；`{sae}` 只登记在 512 位打包行与标量行，广播行不带（与 EVEX.b 互斥，非 512 打包形式按既有 AS224 拒收）。红阶段 `test_lang_asm` 21/11627、`test_lang_disasm` 7/5683 失败；绿阶段 **11648** / **5773**，矩阵 921→**942**（918 条 `same`、不符 0）。形式 3158→**3164**、助记符 1524→**1528**、键仍 81；审计 1142/136/599 均不变，`--check` 逐字节一致。
 177. **2026-12-01 中文文档按段合行（L0 文档，方案 B）**：按用户选择对 `AGENTS.md` + `docs/` 209 份文档（除生成物 `test-cases.md`、`diagnostics.md`）合并段内软换行，净减 25102 行；CJK/全角标点之间直接拼接，其余保留一个空格；AUTOGEN 区域逐字节不变，结构计数与 HEAD 一致，残留 84 处均为跨行行内代码/表格续行。`check_docs`、`doc_version --check`、`gen_test_docs --check`、`check_doc_links`、`npm run docs:build` 全绿；构建 HTML 抽查「修改上述 任一」已消失；写作约定已写入 `00-index.md` §5（`AGENTS.md` §6 登记指针）：中文段落一段一行，确需折行只在标点后。生成器同步修正：`gen_test_docs.py`、`gen_diag_codes.py` 模板改为一段一行并重新生成，两份生成物断行为 0。
@@ -473,7 +474,7 @@ source_of_truth: true
 
 ## 下一步（建议顺序）
 
-1. **P20 下一批（2026-12-01 之后）**：FP16 向量/标量转换、FMA、AVX10.1/10.2 FP8/饱和转换、AVX512-BF16 转换与 NE-CONVERT、AVX10.2 浮点非转换（TC-190～TC-195）、AVX10.2 整数 VNNI/媒体（TC-196）、AVX512-FP16 遗留非转换（TC-197）、HINT_NOP 保留 NOP 族（TC-198）、XSAVE64/MOVRS/PREFETCH 访存小族（TC-199）、NASM `{vex}` 前置（TC-200）、AVX-VNNI VEX 族（TC-201）、零扩展部分向量拷贝（TC-202）、AVX-512 FP16 遗留非转换第二批（TC-203）、FP16 收尾的 getmant/compare（TC-204）与 AVX10.2 饱和转换（TC-205）均已落地。下一步候选是复数 FMA、NASM F.1.103 的掩码 VMOVW、TBM/XOP、KeyLocker、AMX、`hint_nop1`～`hint_nop20`、`vcvtps2ibs` 族。审计剩余候选 **122** 条，「未定」599 条（模板未覆盖的形态）。
+1. **P20 下一批（2026-12-01 之后）**：FP16 向量/标量转换、FMA、AVX10.1/10.2 FP8/饱和转换、AVX512-BF16 转换与 NE-CONVERT、AVX10.2 浮点非转换（TC-190～TC-195）、AVX10.2 整数 VNNI/媒体（TC-196）、AVX512-FP16 遗留非转换（TC-197）、HINT_NOP 保留 NOP 族（TC-198）、XSAVE64/MOVRS/PREFETCH 访存小族（TC-199）、NASM `{vex}` 前置（TC-200）、AVX-VNNI VEX 族（TC-201）、零扩展部分向量拷贝（TC-202）、AVX-512 FP16 遗留非转换第二批（TC-203）、FP16 收尾的 getmant/compare（TC-204）与 AVX10.2 饱和转换（TC-205）、HINT_NOP 前半段（TC-206）均已落地。下一步候选是 NASM F.1.103 的掩码 VMOVW、x87 零操作数隐式形式、TBM/XOP、KeyLocker、AMX、`hint_nop0` 与 `hint_nop44`～`hint_nop63`。审计剩余候选 **122** 条，「未定」599 条（模板未覆盖的形态）。
 2. **指令集侧已无已知的与 NASM 等长的缺口**（ADR-0025 收口）：短形式择优与「立即数宽度择优」（含 ADR-0020 §7 回滚的 `push imm32`）由 TC-026 一并做完——`bits 32`/`bits 64` 的 `add al, 1`（`04 01`）、`test al, 1`（`A8 01`）、`inc ax`（`66 40`）、`shl eax, 1`（`D1 E0`）、`xchg ax, cx`（`66 91`）现在都与 NASM 逐字节一致，`push 0xFFFF` 也从 `68 FF FF` 收成 `6A FF`。三模式 sweep 里剩下的差异只有两类**刻意偏离**：超宽立即数报错（NASM 静默截断）与 `xchg al, bl` 的等价编码（`86 D8` vs `86 C3`，TC-031 复核后仍不做）。80286 系统指令族的缺口由 TC-027 收口（`lar`/`lsl`/`arpl` + `invlpg` 门控），下一步只剩可选项。
 2. **16 位/32 位边角已全部落地，无实质缺口**：远指针的符号求值由 TC-028 / ADR-0027 收口（偏移侧收符号、段侧仍须常量），重定位在当前输出格式下不存在（`elf64` 恒为 `bits 64`）；`enter`（TC-019）、`fs`/`gs` 段前缀（TC-017）、`moffs` 符号偏移（TC-016）、远指针的 `seg:off32` 与远间接 m16:32/m16:64（TC-025）、`push imm32`（TC-026）均已落地。`xchg r64` 的短形式、`les`/`lds` 的显式宽度与清单 `seg:off` 的排版由 TC-031 收口；剩下的两条（`xchg` 的寄存器定向、`rep` 与 `0x66`/`0x67` 的位次）是**等价编码**，已在 `syntax` §9.7 写明不做及其理由。
 3. **F 性能已收口（TC-030 / ADR-0029）**：先建基线脚本 `tools/bench/bench_assemble.py`（不入 CTest），再把 `reg_lookup` 改成生成期排序索引 + 二分——Release 200k 行 `int` 画像 −23.7%、`vec` 画像 −33.4%；F2 按实测数据判定**不做**（形式匹配每语句只扫 4.67 个 form）。P8 计划内已无剩余批次，之后的候选见 `plan/roadmap.md` §12 展望项，每一项都需先补设计文档再立 ADR。P9/P10 已落地，P13 由 TC-057 / ADR-0049 以决策批收口（四项不纳入），P15 由 TC-061 / ADR-0052 落地（交互式前端 `tatum-dbg`），P12 的**第一批**由 TC-063 / ADR-0053 落地（传统映射 + 手写分派族，两个出口已接通）、**第二批之一**由 TC-064 落地（VEX）、**第二批之二**由 TC-065 落地（EVEX），**§12 的展望项至此全部收口**；其后 TC-066 做首批缺陷清口（传统映射十二组，残余 12 条表达力边界），P12 不再有已知缺陷。**反汇编侧的性能线索已查到根并收口**（TC-089 定位 `def_of_form()` 线性扫描 → TC-090 换 `form→def` 平坦表，`design-disassembler.md` §8.5–§8.6）：`roundtrip` 2.6→4.7 MB/s、`random` 1.8→3.4，组扩展族形态 2.3–6.1 倍。**仍无 NFR**，所以这是「免费拿到的」而不是「达标」；`random` 3.4 MB/s 之后被什么限住未测，再往上先立需求。
@@ -533,7 +534,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` 数据行 | 3915 行（含注释）；3208 个形式、1542 个助记符、81 个能力键 |
+| `insns.dat` 数据行 | 3976 行（含注释）；3268 个形式、1562 个助记符、81 个能力键 |
 | 操作数类型词 | 87 个 |
 | 编码规格 | 11 类（VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR / MOFFS / ENTER / 3DNOW） |
 | CTest 用例 | **284**（Debug/Release 均 284/284；另有 `fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册、TC-149 后 2 万轮实测全绿，不计入此数；单元测试 21 个（新增 `test_exec`，**164** checks）+ Python 黑盒 **652** 条与 `tatum-dbg` **70** 条 + 对拍/检查脚本） |

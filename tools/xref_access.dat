@@ -1308,3 +1308,23 @@ vcvttss2sis   - r
 vcvttss2usis  - r
 vcvtps2udq    - r
 vcvttps2udq   - r
+hint_nop1    a
+hint_nop2    a
+hint_nop3    a
+hint_nop4    a
+hint_nop5    a
+hint_nop6    a
+hint_nop7    a
+hint_nop8    a
+hint_nop9    a
+hint_nop10   a
+hint_nop11   a
+hint_nop12   a
+hint_nop13   a
+hint_nop14   a
+hint_nop15   a
+hint_nop16   a
+hint_nop17   a
+hint_nop18   a
+hint_nop19   a
+hint_nop20   a

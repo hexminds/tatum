@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.289
+version: 0.290
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5248,3 +5248,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 判据：NASM 3.02 逐字节（ADR-0148 §2 表）+ NASM 源码 opcode/元组约束；`6D`/`6C` 区分有符号/无符号目的，`np`/`66` 对应 dword/qword 目的，pd 行 `W1`、ps 行 `W0`，标量 `sd` 用 `F2`、`ss` 用 `F3`。收窄/加宽形式必须显式 `L`，同宽复用 `TFV`；广播行不标 `SAE`。iced-x86 1.22 对 MAP5 12 条不可解（登记边界），两条 AVX-512F 形式经 iced 复核。
 - 验证：红阶段 `test_lang_asm` 36/11710、`test_lang_disasm` 24/5820 失败；绿阶段 11746 / 5820；矩阵 942→979（955 `same`、不符 0）；Debug/Release 各 284/284；审计 1142→1156 / 136→122 / 599，`--check` 逐字节一致；`check_insn_tables.py`、文档门禁全绿。
 - 版本：`development-status.md` 2.106→2.107、`development-log.md` 0.288→0.289、`plan/roadmap.md` 0.134→0.135、`syntax-v0.1.md` 1.37→1.38、ADR 索引 1.73→1.74、ADR-0148 0.1→0.2（Accepted）、审计报告 1.2→1.3。
+## 2026-12-01 P20 第二十八批：HINT_NOP 前半段（TC-206 / ADR-0149）
+
+用户确认「按方案开工」。
+
+- `tools/insns.dat` 追加 60 行：`hint_nop1`～`hint_nop7` 落 `0F18 /1`～`/7`，`hint_nop8`～`hint_nop15` 落 `0F19 /0`～`/7`，`hint_nop16`～`hint_nop20` 落 `0F1A /0`～`/4`；每个三行 `r16/m16`（`SSE.66.0F`）、`r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），空能力键 `-`，重生成 `src/lang_insn_tables.h`（1562 助记符 / 3268 形式）。
+- `tools/xref_access.dat` 追加 20 条 `a`（SDM 明确 NOP 不发起内存操作）。
+- `tests/unit/test_lang_asm.c` 增 20 个 `ax` 代表形 + 11 条边界正例与 7 条负例（删除 TC-198 的 `hint_nop20 ax` 负例）；`test_lang_disasm.c` 增 14 条 DecCase 与整段往返；`nasm_syntax_matrix.py` 增 31 条 `tc206-*`，全部 `same`。
+- 判据：NASM 3.02 逐字节（ADR-0149 §2 表）与 `x86/preinsns.pl` 的 `0f (0x18 + (i >> 3)) / (i & 7)` 生成规则。`0F18 /1`～`/4`、`/6`、`/7` 与既有 prefetch 六行共用编码：汇编按助记符区分，反汇编按行序把无 66 的内存形判给 prefetch、寄存器形与 `0F18 /5` 判给本族，往返字节不变。
+- 验证：红阶段 `test_lang_asm` 31/11791、`test_lang_disasm` 13/6006 失败、矩阵 31 条不符；绿阶段 **11822** / **6087** 全绿；矩阵 979→**1010**（986 `same`、不符 0）；Debug 284/284；审计 1156 / 122 / 599 不变，`--check` 逐字节一致；`check_insn_tables.py` 与文档门禁全绿。
+- 版本：`development-status.md` 2.107→2.108、`development-log.md` 0.289→0.290、`plan/roadmap.md` 0.135→0.136、`syntax-v0.1.md` 1.38→1.39、`design-insn-tables.md` 0.79→0.80、ADR 索引 1.74→1.75、ADR-0149 0.1→0.2（Accepted）。

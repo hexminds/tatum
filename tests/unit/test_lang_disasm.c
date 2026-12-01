@@ -1059,6 +1059,21 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F1 7C 18 79 C1", "vcvtps2udq zmm0{rn-sae}, zmm1", false},
         {64, "62 F1 7C 18 78 C1", "vcvttps2udq zmm0{sae}, zmm1", false},
         {64, "62 F1 7C 08 78 C1", "vcvttps2udq xmm0, xmm1", false},
+    /* TC-206 / ADR-0149：HINT_NOP 前半段的宽度、opcode 组与 prefetch 行序裁决 */
+        {64, "66 0F 18 C8", "hint_nop1 ax", false},
+        {64, "0F 18 C8", "hint_nop1 eax", false},
+        {64, "48 0F 18 C8", "hint_nop1 rax", false},
+        {64, "66 0F 18 08", "hint_nop1 word [rax]", false},
+        {64, "0F 18 08", "prefetcht0 [rax]", false},
+        {64, "66 41 0F 18 C8", "hint_nop1 r8w", false},
+        {64, "0F 18 20", "prefetchrst2 [rax]", false},
+        {64, "66 0F 18 20", "hint_nop4 word [rax]", false},
+        {64, "0F 18 28", "hint_nop5 dword [rax]", false},
+        {64, "66 0F 19 00", "hint_nop8 word [rax]", false},
+        {64, "0F 19 F8", "hint_nop15 eax", false},
+        {64, "48 0F 1A C0", "hint_nop16 rax", false},
+        {64, "66 0F 1A E0", "hint_nop20 ax", false},
+        {64, "0F 1A E0", "hint_nop20 eax", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1618,6 +1633,18 @@ static const RtCase RT_CASES[] = {
      "vcvtps2udq zmm0, dword [rax]{1to16}\n"
      "vcvttps2udq xmm0, xmm1\n",
      "cpu avx10-2\n"},
+    /* TC-206 / ADR-0149：HINT_NOP 前半段整段往返，跨 0F18/0F19/0F1A 三组。 */
+    {64,
+     "hint_nop1 ax\n"
+     "hint_nop1 eax\n"
+     "hint_nop1 rax\n"
+     "hint_nop1 word [rax]\n"
+     "hint_nop4 word [rax]\n"
+     "hint_nop5 dword [rax]\n"
+     "hint_nop8 word [rax]\n"
+     "hint_nop15 eax\n"
+     "hint_nop16 rax\n"
+     "hint_nop20 ax\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

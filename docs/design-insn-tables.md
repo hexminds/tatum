@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.79
+version: 0.80
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1587,3 +1587,9 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `vmovsh` 三行：`NDS.LIG.F3.M5:10`（三操作数寄存器）、`LIG.F3.M5:10`（load）、`LIG.F3.M5:11/s`（store）。两操作数寄存器简写与 `vmovss` 同口径拒收；两操作数内存 load 在 NASM 语法前置端受既有简写规则限制，矩阵不登记。
 - `xref_access.dat` 追加 10 条：`vgetexpph`/`vrcpph`/`vrcpsh`/ `vrsqrtph`/`vrsqrtsh` 为 `- r`；`vgetexpsh`/`vscalefph`/ `vscalefsh` 为 `- - r`；`vfpclassph`/`vfpclasssh` 为 `- r -`；`vmovsh:2` 为 `w r`。
 - 助记符 1513→**1524**、形式 3138→**3158**、键仍 81、数据行 3835→**3857**（含注释）。审计重生成：两侧成功 1142、候选 136、未定 599 均不变（模板未覆盖这批形态），`--check` 逐字节一致。红阶段 `test_lang_asm` 31/11553、`test_lang_disasm` 21/5530 失败、矩阵 `tc203-*` 22 条不符；绿阶段 **11584** / **5670**，矩阵 900→**921** 条（897 条 `same`、不符 0）。
+## 2026-12-01：HINT_NOP 前半段（TC-206 / ADR-0149）
+
+- 接 ADR-0141 预留，追加 60 行 / 20 个助记符：`hint_nop1`～`7` 落 `0F18 /1`～`/7`，`hint_nop8`～`15` 落 `0F19 /0`～`/7`，`hint_nop16`～`20` 落 `0F1A /0`～`/4`；`SSE.66.0F` / `SSE.NP.0F` / `SSE.W.NP.0F` 三宽度各一行，与 TC-198 同构。空能力键 `-`，xref 分类 `a`。
+- `0F 18 /1`～`/4`、`/6`、`/7` 与既有 prefetch 六行共用编码：助记符不同，汇编匹配互不干扰；反汇编按行序，无 66 的内存形命中更早的 prefetch 行，寄存器形与 `0F18 /5` 命中本族，往返字节不变。
+- `hint_nop0` 与 `hint_nop44`～`hint_nop63` 不在本批：前者与 `PREFETCHNTA` 共用 `0F18 /0`，后两者不在 NASM 文档 1～43 清单内。
+- 红阶段 `test_lang_asm` 31/11791、`test_lang_disasm` 13/6006 失败、矩阵 `tc206-*` 31 条不符；绿阶段 **11822** / **6087** 全绿，矩阵 979→**1010** 条（986 条 `same`、不符 0）；助记符 1542→**1562**、形式 3208→**3268**；审计两侧成功 1156、候选 122、未定 599 均不变（`--check` 逐字节一致）。
