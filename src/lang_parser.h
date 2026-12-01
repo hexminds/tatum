@@ -29,6 +29,11 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out);
 bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
                             LangExpr **out);
 
+/* ASM86 方言的表达式切片解析（ADR-0162 D2）：与上一函数相同，但把
+ * `OFFSET x` 解析为 unary op="offset"（符号值本身已是段内偏移）。 */
+bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n,
+                                  LangExpr **out);
+
 /* 解析切片开头的**一个前缀表达式**，不要求吃完整个切片：成功时 *out 是
  * 表达式、*used 是消耗的记号数，剩余记号留给调用方。供 `times <count>
  * <statement>` 在一条语句内部找分界用（ADR-0073 D1）。空切片报错。 */

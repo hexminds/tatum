@@ -67,6 +67,10 @@ static const OptSpec OPTIONS[] = {
     {"dependencies", 'M', false},
     {"frontend", 0, true},
     {"syntax", 0, true},
+    {"compat", 0, true},
+    {"rom-size", 0, true},
+    {"rom-fill", 0, true},
+    {"rom-checksum", 0, false},
     {"assemble", 'a', false},
     {"preprocess", 'E', false},
     {"emit-asm", 0, false},
@@ -167,10 +171,25 @@ static void usage(FILE *fp) {
         "                           preproc = expand macros only, lang = only\n"
         "                           assemble already-expanded input, asm =\n"
         "                           preprocess then assemble in one run\n"
-        "      --syntax <tatum|nasm>\n"
+        "      --syntax <tatum|nasm|asm86>\n"
         "                           assembly syntax dialect (default: tatum)\n"
         "                           nasm = NASM 3.02 compatible lexing plus\n"
         "                           equ / section align= / bare-memory width\n"
+        "                           asm86 = Intel ASM86/MASM compatible subset\n"
+        "      --compat <none|asm86>  encoding compatibility (orthogonal to"
+        " --syntax);\n"
+        "                           asm86 = reproduce ASM86 form choices"
+        " (e.g. reg,reg direction)\n"
+        "      --rom-size <n>       asm86 + -f bin: emit exactly n bytes (power"
+        " of two),\n"
+        "                           window aligned down from the first"
+        " initialised byte\n"
+        "      --rom-fill <0..255>  fill byte for the ROM window (default: 0xFF"
+        " with\n"
+        "                           --rom-size, 0x00 otherwise)\n"
+        "      --rom-checksum       asm86 + -f bin: make the last byte the"
+        " two's-complement\n"
+        "                           checksum of all preceding bytes\n"
         "  -a, --assemble           same as --frontend=asm, stated explicitly\n"
         "  -E, --preprocess         stop after macro expansion: write the\n"
         "                           expanded text (the only way to get it)\n"
@@ -543,6 +562,10 @@ int cli_main(int argc, char **argv) {
     int branch_relax = -1;          /* -1 表示命令行未指定 */
     int number_overflow = -1;       /* -1 表示命令行未指定 */
     int syntax = TATUM_SYNTAX_TATUM; /* 语法方言（ADR-0074），默认 tatum */
+    int compat = TATUM_COMPAT_NONE;   /* 编码兼容（ADR-0162 D3），默认无 */
+    unsigned long long rom_size = 0;  /* ASM86 ROM 映像（ADR-0162） */
+    int rom_fill = -1;                /* -1 = 未指定 */
+    int rom_checksum = 0;
     int show_config = 0;            /* 0=无，1=默认配置，2=实际配置 */
     /* 配色（ADR-0103 D2）：--color 显式值 > 主题文件 "color" > 环境变量。
      * color_given 区分「用户给了 auto」与「没给」，前者压过主题文件。 */
@@ -892,13 +915,62 @@ int cli_main(int argc, char **argv) {
                     syntax = TATUM_SYNTAX_TATUM;
                 } else if (strcmp(r.arg, "nasm") == 0) {
                     syntax = TATUM_SYNTAX_NASM;
+                } else if (strcmp(r.arg, "asm86") == 0) {
+                    syntax = TATUM_SYNTAX_ASM86;
                 } else {
                     diag_tool_error_c("CL001", "invalid syntax '%s' "
-                                      "(expected 'tatum' or 'nasm')", r.arg);
+                                      "(expected 'tatum', 'nasm' or 'asm86')", r.arg);
                     usage(stderr);
                     rc = 2;
                     goto done;
                 }
+                break;
+            }
+            if (r.name && strcmp(r.name, "compat") == 0) {
+                if (strcmp(r.arg, "none") == 0) {
+                    compat = TATUM_COMPAT_NONE;
+                } else if (strcmp(r.arg, "asm86") == 0) {
+                    compat = TATUM_COMPAT_ASM86;
+                } else {
+                    diag_tool_error_c("CL001", "invalid compat '%s' "
+                                      "(expected 'none' or 'asm86')", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                break;
+            }
+            if (r.name && strcmp(r.name, "rom-size") == 0) {
+                char *end = NULL;
+                errno = 0;
+                unsigned long long v = strtoull(r.arg, &end, 0);
+                if (!end || *end != '\0' || errno != 0 || v == 0) {
+                    diag_tool_error_c("CL004", "invalid --rom-size '%s' "
+                                      "(expected a positive power of two)",
+                                      r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                rom_size = v;
+                break;
+            }
+            if (r.name && strcmp(r.name, "rom-fill") == 0) {
+                char *end = NULL;
+                errno = 0;
+                long v = strtol(r.arg, &end, 0);
+                if (!end || *end != '\0' || errno != 0 || v < 0 || v > 255) {
+                    diag_tool_error_c("CL004", "invalid --rom-fill '%s' "
+                                      "(expected 0..255)", r.arg);
+                    usage(stderr);
+                    rc = 2;
+                    goto done;
+                }
+                rom_fill = (int)v;
+                break;
+            }
+            if (r.name && strcmp(r.name, "rom-checksum") == 0) {
+                rom_checksum = 1;
                 break;
             }
             if (r.name && strcmp(r.name, "show-config") == 0) {
@@ -1409,6 +1481,27 @@ int cli_main(int argc, char **argv) {
         rc = 2;
         goto done;
     }
+    /* ASM86 的绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4）。 */
+    if (syntax == TATUM_SYNTAX_ASM86 && format != TATUM_FORMAT_BIN) {
+        diag_tool_error_c("CL006", "--syntax=asm86 requires -f bin");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if (compat != TATUM_COMPAT_NONE && syntax != TATUM_SYNTAX_ASM86) {
+        diag_tool_error_c("CL006", "--compat=%s requires --syntax=asm86",
+                          compat == TATUM_COMPAT_ASM86 ? "asm86" : "?");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
+    if ((rom_size != 0 || rom_fill >= 0 || rom_checksum) &&
+        (syntax != TATUM_SYNTAX_ASM86 || format != TATUM_FORMAT_BIN)) {
+        diag_tool_error_c("CL006", "--rom-* requires --syntax=asm86 and -f bin");
+        usage(stderr);
+        rc = 2;
+        goto done;
+    }
     if (format != TATUM_FORMAT_BIN && emit_asm) {
         diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", tatum_format_name(format));
         usage(stderr);
@@ -1454,6 +1547,11 @@ int cli_main(int argc, char **argv) {
     opt.number_overflow = cfg.number_overflow;
     opt.frontend = frontend;
     opt.syntax = syntax;
+    opt.compat = compat;
+    opt.rom_size = rom_size;
+    opt.rom_fill = rom_fill;
+    opt.rom_fill_set = rom_fill >= 0 ? 1 : 0;
+    opt.rom_checksum = rom_checksum;
     opt.emit_asm = emit_asm ? 1 : 0;
     opt.dump_tokens = dump_tokens ? 1 : 0;
     opt.format = format;

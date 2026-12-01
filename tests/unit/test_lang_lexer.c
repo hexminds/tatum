@@ -25,6 +25,29 @@ static int lex_with_prefix(const char *src, char prefix, LangTokVec *tv) {
     return lang_lex("<test>", src, &opt, g_pool, tv) ? (int)tv->n : -1;
 }
 
+static int lex_asm86(const char *src, LangTokVec *tv) {
+    LangLexOptions opt;
+
+    lang_lex_options_init(&opt);
+    opt.asm86 = true;
+    lang_tokvec_init(tv);
+    return lang_lex("<test>", src, &opt, g_pool, tv) ? (int)tv->n : -1;
+}
+
+static void check_fail_asm86(const char *src) {
+    LangLexOptions opt;
+    LangTokVec tv;
+
+    lang_lex_options_init(&opt);
+    opt.asm86 = true;
+    lang_tokvec_init(&tv);
+    diag_reset();
+    CHECK(!lang_lex("<test>", src, &opt, g_pool, &tv));
+    CHECK(diag_error_count() == 1);
+    diag_reset();
+    lang_tokvec_free(&tv);
+}
+
 static void check_tok(const LangTok *t, LangTokKind kind, const char *text) {
     CHECK(t->kind == kind);
     CHECK_STR(t->text, text);
@@ -186,6 +209,48 @@ static void run_tests(void) {
     check_tok(&tv.v[1], LANG_TOK_PUNCT, "+");
     check_tok(&tv.v[2], LANG_TOK_NUMBER, "1");
     lang_tokvec_free(&tv);
+
+    /* ASM86 方言（ADR-0162）：`;` 注释、H/Q/B/D/T/O 数字后缀、
+     * `$TITLE(...)` 吞行、单引号多字符串（含 `;`）。
+     * `12Q` = 10、`10110110B` = 0xB6（解码在 test_lang_asm 覆盖）。 */
+    CHECK(lex_asm86("PORT_A EQU 60H\n", &tv) == 5);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "PORT_A");
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "EQU");
+    check_tok(&tv.v[2], LANG_TOK_NUMBER, "60H");
+    check_tok(&tv.v[3], LANG_TOK_NEWLINE, "\n");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex_asm86("12Q 10110110B 0FFH 10D\n", &tv) == 6);
+    check_tok(&tv.v[0], LANG_TOK_NUMBER, "12Q");
+    check_tok(&tv.v[1], LANG_TOK_NUMBER, "10110110B");
+    check_tok(&tv.v[2], LANG_TOK_NUMBER, "0FFH");
+    check_tok(&tv.v[3], LANG_TOK_NUMBER, "10D");
+    lang_tokvec_free(&tv);
+
+    /* 字符串里的 `;` 不是注释 */
+    CHECK(lex_asm86("DB 'asdfghjkl;' ; tail\n", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "DB");
+    check_tok(&tv.v[1], LANG_TOK_STRING, "'asdfghjkl;'");
+    check_tok(&tv.v[2], LANG_TOK_NEWLINE, "\n");
+    lang_tokvec_free(&tv);
+
+    /* `$TITLE(...)` 整行吞掉，不产生记号 */
+    CHECK(lex_asm86("$TITLE(ROM BIOS FOR IBM PERSONAL COMPUTER)\nMOV AX,BX\n",
+                    &tv) == 7);
+    check_tok(&tv.v[0], LANG_TOK_NEWLINE, "\n");
+    CHECK(tv.v[1].line == 2);
+    check_tok(&tv.v[1], LANG_TOK_IDENT, "MOV");
+    lang_tokvec_free(&tv);
+
+    /* 非 `$TITLE` 的 `$` 仍是当前位置记号 */
+    CHECK(lex_asm86("$ + 1\n", &tv) == 5);
+    check_tok(&tv.v[0], LANG_TOK_PUNCT, "$");
+    lang_tokvec_free(&tv);
+
+    check_fail_asm86("60X");
+    check_fail_asm86("129Q");
+    check_fail_asm86("1012B");
+    check_fail_asm86("0FF");
 
     /* 字符串：单双引号、反斜杠转义、原文保留 */
     CHECK(lex("\"abc\" 'x'", &tv) == 3);

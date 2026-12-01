@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.87
+version: 1.88
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -210,6 +210,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0158](0158-keylocker.md) | P20 第三十七批：Intel Key Locker（TC-216，**2026-12-01 用户确认「按方案开工」**）：补 11 助记符 / 11 形式——`encodekey128/256`（`r32,r32`）、`loadiwkey`（`xmm,xmm`）、`aesenc/dec128kl`（`xmm,m384`）、`aesenc/dec256kl`（`xmm,m512`）、`aesenc/decwide128kl` 与 `aesenc/decwide256kl`（单内存 `m384/m512`，扩展号 `/0`～`/3`）；新增类型词 `m384` 与能力键 `kl`/`aeskle`/`widekl`，挂 `tigerlake`/`alderlake`/`raptorlake`；全部复用 `SSE` 传统编码，不改 C 代码 |
 | [ADR-0160](0160-amx-complex-tf32.md) | P20 第三十九批：Intel AMX-COMPLEX 与 AMX-TF32（TC-218，**2026-12-01 用户选定「COMPLEX + TF32」范围**）：补 3 助记符 / 3 形式——`tcmmimfp16ps`/`tcmmrlfp16ps`（`VEX.B64.NDS3.L0.66/NP.0F38:6C`）与 `tmmultf32ps`（`VEX.B64.NDS3.L0.66.0F38:48`）；新增能力键 `amx-complex`/`amx-tf32`（父 `amx-tile`），不挂型号；更正 ADR-0159「NASM 3.02 不认 AMX-COMPLEX」的事实前提；登记 NASM 对 `TMMULTF32PS` 缺 `LONG` 元数据的 BUG-045；编码器/反汇编预期零改动 | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / 两张生成表 / `tests/` / `.ai/nasm-bugs.md` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | [ADR-0161](0161-amx-avx512.md) | P20 第四十批：Intel AMX-AVX512（TC-219，**2026-12-01 用户选定「AMX-AVX512」范围**）：补 6 助记符 / 12 形式——`tcvtrowd2ps`/`tcvtrowps2bf16h/l`/`tcvtrowps2phh/phl`/`tilemovrow`，每个含 `zmm,tmm,r32`（GPR 在 EVEX.vvvv）与 `zmm,tmm,imm8`（vvvv 保留）；新增能力键 `amx-avx512`（父级 `amx-tile,avx512f`，键 96→97），不挂型号；编码器放行 EVEX 的 GPR `vvvv` 与 tmm `rm`，反汇编加 GPR 编号守卫；登记 NASM 对 `AMXAVX512` 缺 `LONG` 元数据的 BUG-046 | Proposed | `tools/insns.dat` / `tools/cpus.dat` / `src/lang_asm.c` / `src/lang_disasm.c` / 两张生成表 / `tests/` / `.ai/nasm-bugs.md` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+| [ADR-0162](0162-asm86-rom-byte-identical.md) | 原生编译 IBM 5150 BIOS（TC-220/221/222，**2026-12-01 用户确认「确认，开始实现」**）：新增 `--syntax asm86`（第三个方言，覆盖 PCBIOS.ASM 用到的 Intel ASM86/MASM 公共子集）、`SEGMENT AT` 绝对段与 `--rom-size/--rom-fill/--rom-checksum` ROM 映像、`--compat asm86`（方向位取目的在 reg、禁用 83 短立即数、ASM86 前向分支布局与 6 处 NOP 填充）；端到端判据为 `PCBIOS.ASM` 直编产物与 8192 字节原始 ROM 逐字节一致；ROM/源受版权保护不入库，CI 只跑合成用例 | Accepted | `include/tatum/tatum.h` / `src/cli.c` / `src/config.c` / `src/lang_lexer.c` / `src/lang_parser.c` / `src/lang_asm.c` / `src/lang_run.c` / `src/diag_codes.def` / `tools/gen_insn_tables.py` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

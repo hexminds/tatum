@@ -46,6 +46,53 @@ bool lang_parse_int(const char *s, int64_t *out) {
     return true;
 }
 
+/* ASM86/MASM 数字：默认十进制；末位字母是进制后缀（H/Q/B/D/T/O）。与 NASM 不同，
+ * 前导 0 不切换八进制，也没有 `_` 分隔符或 `0x`/`0b` 前缀。 */
+bool lang_parse_int_asm86(const char *s, int64_t *out) {
+    int         base = 10;
+    const char *p = s;
+    size_t      len;
+    uint64_t    acc = 0;
+
+    if (!s || !*s) {
+        return false;
+    }
+    len = strlen(s);
+    switch (s[len - 1]) {
+    case 'h': case 'H': base = 16; len--; break;
+    case 'q': case 'Q':
+    case 'o': case 'O': base = 8;  len--; break;
+    case 'b': case 'B': base = 2;  len--; break;
+    case 'd': case 'D':
+    case 't': case 'T': base = 10; len--; break;
+    default: break;
+    }
+    if (len == 0) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++, p++) {
+        int d;
+        if (*p >= '0' && *p <= '9') {
+            d = *p - '0';
+        } else if (*p >= 'a' && *p <= 'f') {
+            d = *p - 'a' + 10;
+        } else if (*p >= 'A' && *p <= 'F') {
+            d = *p - 'A' + 10;
+        } else {
+            return false;
+        }
+        if (d >= base) {
+            return false;
+        }
+        if (acc > (UINT64_MAX - (uint64_t)d) / (uint64_t)base) {
+            return false;
+        }
+        acc = acc * (uint64_t)base + (uint64_t)d;
+    }
+    *out = (int64_t)acc;
+    return true;
+}
+
 bool lang_eval_unary(const char *op, int64_t v, int64_t *out) {
     if (strcmp(op, "+") == 0) {
         *out = v;

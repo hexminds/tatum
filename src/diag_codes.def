@@ -513,6 +513,10 @@ DIAG_CODE(AS256, error, NASM wrt 修饰不可用：特殊符号不支持、输�
 DIAG_CODE(AS257, error, 同一符号声明了两个不同的特殊属性（bind/visibility/private_extern 与类型词不可混用）)
 DIAG_CODE(AS258, error, 目的寄存器选择的地址尺寸与内存操作数的地址寄存器不一致)
 DIAG_CODE(AS259, error, NASM {vex} 前缀不能用于该指令或位置)
+DIAG_CODE(AS260, error, ASM86 子集不支持的语句/修饰词)
+DIAG_CODE(AS261, error, ASM86 SEGMENT 必须是 `SEGMENT AT <常量段落>`)
+DIAG_CODE(AS262, error, ASM86 绝对段的初始化区间重叠或超出 ROM 窗口)
+DIAG_CODE(AS263, error, ASM86 ROM 参数非法（尺寸非 2 的幂、DUP 计数为负等）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

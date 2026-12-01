@@ -147,6 +147,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
     lopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+    lopt.asm86 = (opt && opt->syntax == TATUM_SYNTAX_ASM86);
 
     /* 早表只活到正式 lex 结束（ADR-0097 D2）：试扫用的记号数组随即释放，
      * 表里的文件/链字符串仍借用 pool，因此 pool 留到最后释放。 */
@@ -241,6 +242,12 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
         aopt.max_rep = opt ? opt->max_rep : 0;
         aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
+        aopt.asm86 = (opt && opt->syntax == TATUM_SYNTAX_ASM86);
+        aopt.compat_asm86 = (opt && opt->compat == TATUM_COMPAT_ASM86);
+        aopt.rom_size = opt ? (uint64_t)opt->rom_size : 0;
+        aopt.rom_fill = opt ? opt->rom_fill : -1;
+        aopt.rom_fill_set = opt ? opt->rom_fill_set : 0;
+        aopt.rom_checksum = opt ? opt->rom_checksum : 0;
         /* `%pragma macho subsections_via_symbols`（ADR-0094）：头 flags 与
          * 跳转短形择优都由这一个开关控制。 */
         aopt.macho_subsections_via_symbols =

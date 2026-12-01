@@ -56,6 +56,19 @@ extern "C" {
  * 只影响汇编前端（lang / asm），不影响预处理器。 */
 #define TATUM_SYNTAX_TATUM 0
 #define TATUM_SYNTAX_NASM  1
+/* ASM86：按 Intel ASM86 的字符表与数字规则复刻的兼容方言（ADR-0162）——
+ * `;` 是行注释、数字用 H/Q/B/D/T/O 后缀、单引号可包多字符、
+ * 接受 `SEGMENT AT`/`PROC`/`ASSUME`/`LABEL`/`EQU`/`OFFSET`/`PTR` 等子集。
+ * 只影响汇编前端（lang / asm），不影响预处理器。 */
+#define TATUM_SYNTAX_ASM86  2
+
+/* 编码兼容性（TatumOptions.compat，ADR-0162 D3）。与 syntax 正交：
+ * NONE  ：tatum 的规范编码，默认；
+ * ASM86 ：在与 `syntax=asm86` 同时使用时，按 1981 年 Intel ASM86 的
+ *         编码习惯选择等价形式（目前实现 `op reg,reg` 的方向位）。
+ * 只影响汇编后端的编码选择，不参与词法/语法。 */
+#define TATUM_COMPAT_NONE  0
+#define TATUM_COMPAT_ASM86 1
 
 /* 前端选择（TatumOptions.frontend）。0 是结构体零值（% 前缀预处理器）；
  * CLI 的默认值是 TATUM_FRONTEND_ASM，见 ADR-0072。 */
@@ -146,9 +159,21 @@ typedef struct TatumOptions {
                                       * TATUM_FRONTEND_LANG（只汇编）或
                                       * TATUM_FRONTEND_ASM（预处理 + 汇编，
                                       * CLI 默认，ADR-0071/0072） */
-    int syntax;                      /* TATUM_SYNTAX_TATUM（零值，默认）或
-                                      * TATUM_SYNTAX_NASM，仅汇编前端
-                                      * （ADR-0074） */
+    int syntax;                      /* TATUM_SYNTAX_TATUM（零值，默认）、
+                                      * TATUM_SYNTAX_NASM 或
+                                      * TATUM_SYNTAX_ASM86，仅汇编前端
+                                      * （ADR-0074/0162） */
+    int compat;                      /* TATUM_COMPAT_NONE（零值，默认）或
+                                      * TATUM_COMPAT_ASM86：后端编码兼容
+                                      * （ADR-0162 D3），与 syntax 正交 */
+    /* ASM86 绝对段 ROM 映像（ADR-0162 D4，仅 `-f bin` + syntax=asm86）。
+     * rom_size 为 0：紧凑输出 [最小初始化地址, 最大结束地址]；
+     * rom_fill_set 为 0 时有 rom_size 用 0xFF、否则用 0x00；
+     * rom_checksum 非 0：末字节写成其余字节和的二进制补码。 */
+    unsigned long long rom_size;
+    int rom_fill;
+    int rom_fill_set;
+    int rom_checksum;
     int emit_asm;                    /* 非 0：lang 前端把语句 IR 渲染为规范化
                                       * 汇编文本；0：汇编为 flat binary（默认） */
     int dump_tokens;                 /* 非 0：lang 前端词法后转储记号流

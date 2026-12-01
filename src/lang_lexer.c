@@ -13,6 +13,7 @@ typedef struct {
     int         line;       /* 当前行号，从 1 开始 */
     int         depth;      /* () 与 [] 的嵌套深度 */
     bool        nasm;       /* 按 NASM 方言扫描（ADR-0074 D2） */
+    bool        asm86;      /* 按 ASM86 方言扫描（ADR-0162） */
     bool        quiet;      /* 静默试扫：不报 LX…（ADR-0097 D1） */
     const char *file;
     LangPool   *pool; /* 记号文本驻留于此（ADR-0037） */
@@ -60,6 +61,7 @@ static void push_tok(Lexer *lx, LangTokVec *out, LangTokKind kind,
 void lang_lex_options_init(LangLexOptions *opt) {
     opt->meta_prefix = '#';
     opt->nasm = false;
+    opt->asm86 = false;
     opt->quiet = false;
 }
 
@@ -341,6 +343,76 @@ static bool scan_number_nasm(Lexer *lx, LangTokVec *out) {
     return true;
 }
 
+/* MASM 数字：从首位数字起吃掉连续的字母数字，再按 H/Q/B/D/T/O 后缀
+ * 校验（lang_parse_int_asm86）。非法时按既有恢复策略产出 0 值记号，
+ * 避免次生诊断。 */
+static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
+    const char *s = lx->p;
+    int line = lx->line;
+    int col = (int)(lx->p - lx->line_start) + 1;
+    const char *p = lx->p;
+    int64_t     v = 0;
+    char        buf[128];
+    size_t      n;
+
+    while (is_id_char((unsigned char)*p)) {
+        p++;
+    }
+    n = (size_t)(p - s);
+    if (n == 0 || n >= sizeof buf) {
+        if (!lx->quiet) {
+            diag_error_c_at("LX003", lx->file, line, col,
+                            "invalid numeric literal");
+        }
+        lx->p = p;
+        push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+        return true;
+    }
+    memcpy(buf, s, n);
+    buf[n] = '\0';
+    if (!lang_parse_int_asm86(buf, &v)) {
+        if (!lx->quiet) {
+            diag_error_c_at("LX003", lx->file, line, col,
+                            "invalid numeric literal");
+        }
+        lx->p = p;
+        push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+        return true;
+    }
+    lx->p = p;
+    push_tok(lx, out, LANG_TOK_NUMBER, s, (size_t)(p - s), line, col);
+    return true;
+}
+
+/* `$TITLE(text)`：整行标题伪指令，接受并忽略（ADR-0162 D1）。返回 true
+ * 表示已识别并吞到行尾；不是 `$TITLE` 时返回 false 且不移动指针。 */
+static bool scan_asm86_title(Lexer *lx) {
+    static const char title[] = "$TITLE";
+    const char *p = lx->p;
+
+    for (size_t i = 0; title[i]; i++) {
+        char c = p[i];
+        if (c >= 'a' && c <= 'z') {
+            c = (char)(c - 'a' + 'A');
+        }
+        if (c != title[i]) {
+            return false;
+        }
+    }
+    p += sizeof title - 1;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p != '(') {
+        return false;
+    }
+    while (*p && *p != '\n' && *p != '\r') {
+        p++;
+    }
+    lx->p = p;
+    return true;
+}
+
 static bool scan_number(Lexer *lx, LangTokVec *out) {
     const char *s = lx->p;
     int line = lx->line;
@@ -550,6 +622,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
     lx.line = 1;
     lx.depth = 0;
     lx.nasm = opt->nasm;
+    lx.asm86 = opt->asm86;
     lx.quiet = opt->quiet;
     lx.file = file;
     lx.pool = pool;
@@ -592,12 +665,17 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
             continue;
         }
 
-        /* NASM 方言：`;` 是行注释（asm/stdscan.c 遇 ';' 直接返回 EOS）。
-         * tatum 方言里 `;` 仍是同行语句分隔符。 */
-        if (lx.nasm && c == ';') {
+        /* NASM / MASM 方言：`;` 是行注释（asm/stdscan.c 遇 ';' 直接返回
+         * EOS；MASM 同义）。tatum 方言里 `;` 仍是同行语句分隔符。 */
+        if ((lx.nasm || lx.asm86) && c == ';') {
             if (!scan_line_comment(&lx, 1)) {
                 return false;
             }
+            continue;
+        }
+
+        /* MASM 的 `$TITLE(text)`：整行标题伪指令，不产生记号与字节。 */
+        if (lx.asm86 && c == '$' && scan_asm86_title(&lx)) {
             continue;
         }
 
@@ -632,6 +710,10 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
         if (is_digit((unsigned char)c)) {
             if (lx.nasm) {
                 if (!scan_number_nasm(&lx, out)) {
+                    return false;
+                }
+            } else if (lx.asm86) {
+                if (!scan_number_asm86(&lx, out)) {
                     return false;
                 }
             } else if (!scan_number(&lx, out)) {

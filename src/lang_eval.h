@@ -13,6 +13,11 @@
  * 错误信息。 */
 bool lang_parse_int(const char *text, int64_t *out);
 
+/* 解析 MASM 数字字面量（ADR-0162）：默认十进制，后缀 H/Q/B/D/T/O
+ * 指定十六/八/二/十/十进制；前导 0 不改变进制。非法字符、数位越界或
+ * 超出 64 位范围时返回 false（不上报诊断）。 */
+bool lang_parse_int_asm86(const char *text, int64_t *out);
+
 /* 一元运算 + - ~ !。不会失败；op 由语法分析保证属于该闭集。 */
 bool lang_eval_unary(const char *op, int64_t v, int64_t *out);
 

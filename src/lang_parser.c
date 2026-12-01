@@ -1,5 +1,6 @@
 #include "lang_parser.h"
 
+#include "compat.h"
 #include "diag.h"
 #include "strutil.h"
 
@@ -18,6 +19,9 @@ typedef struct {
     /* true = 普通语句的记号直接别名词法向量（模块解析）；
      * false = 切片解析（记号实参），语句必须自己复制（ADR-0038 D1/D4）。 */
     bool           borrow_raw;
+    /* true = ASM86 方言切片：把 `OFFSET expr` 解析成一元运算
+     * op="offset"（ADR-0162）。模块解析恒为 false。 */
+    bool           asm86;
 } Parser;
 
 typedef struct {
@@ -35,6 +39,7 @@ typedef struct {
 static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block);
 static bool parse_block(Parser *p, LangStmtList *out);
 static bool parse_expr(Parser *p, LangExpr **out);
+static bool parse_unary(Parser *p, LangExpr **out);
 static bool parse_params(Parser *p, LangParam **out, size_t *out_n);
 static bool parse_if_tail(Parser *p, LangStmt *node);
 
@@ -260,6 +265,36 @@ static bool parse_atom(Parser *p, LangExpr **out) {
         LangExpr *e = new_expr(kind, t->line, t->col);
         e->u.text = t->text;
         p->i++;
+        *out = e;
+        return true;
+    }
+
+    if (p->asm86 && t->kind == LANG_TOK_IDENT &&
+        strcasecmp(t->text, "not") == 0) {
+        /* MASM 的 `NOT expr` 是逐位取反（不是 NOT 指令），映射到既有的
+         * 一元 `~`（ADR-0162 D2）。 */
+        LangExpr *e = new_expr(LANG_EXPR_UNARY, t->line, t->col);
+        e->u.unary.op = "~";
+        p->i++;
+        if (!parse_unary(p, &e->u.unary.operand)) {
+            lang_expr_free(e);
+            return false;
+        }
+        *out = e;
+        return true;
+    }
+
+    if (p->asm86 && t->kind == LANG_TOK_IDENT &&
+        strcasecmp(t->text, "offset") == 0) {
+        /* ASM86 的 `OFFSET sym`（ADR-0162 D2）：一元 op，值由汇编器
+         * 取符号的段内偏移。绑定比加减更紧，与 MASM 一致。 */
+        LangExpr *e = new_expr(LANG_EXPR_UNARY, t->line, t->col);
+        e->u.unary.op = "offset";
+        p->i++;
+        if (!parse_unary(p, &e->u.unary.operand)) {
+            lang_expr_free(e);
+            return false;
+        }
         *out = e;
         return true;
     }
@@ -1194,10 +1229,11 @@ static void init_slice_parser(const char *file, const LangTok *v, size_t n,
     p->n = n + 1;
     p->i = 0;
     p->borrow_raw = false; /* 切片缓冲是临时的，语句必须自己复制 */
+    p->asm86 = false;
 }
 
-bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
-                            LangExpr **out) {
+static bool parse_expr_slice(const char *file, const LangTok *v, size_t n,
+                             LangExpr **out, bool asm86) {
     LangTok *buf;
     Parser   p;
     LangExpr *e = NULL;
@@ -1212,6 +1248,7 @@ bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
         diag_oom();
     }
     init_slice_parser(file, v, n, buf, &p);
+    p.asm86 = asm86;
     if (!parse_expr(&p, &e)) {
         free(buf);
         return false;
@@ -1226,6 +1263,16 @@ bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
     free(buf);
     *out = e;
     return true;
+}
+
+bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
+                            LangExpr **out) {
+    return parse_expr_slice(file, v, n, out, false);
+}
+
+bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n,
+                                  LangExpr **out) {
+    return parse_expr_slice(file, v, n, out, true);
 }
 
 /* 解析切片开头的**一个前缀表达式**，把「吃掉几个记号」写给 used，剩下的

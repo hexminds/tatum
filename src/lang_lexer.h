@@ -58,6 +58,7 @@ typedef struct {
 typedef struct {
     char meta_prefix; /* 元语句前缀，0 表示使用默认 '#' */
     bool nasm;        /* 非 0：按 NASM 方言词法扫描（ADR-0074 D2） */
+    bool asm86;       /* 非 0：按 ASM86 方言词法扫描（ADR-0162） */
     /* ADR-0097 D1：仅供 lang_run 建早表时的静默试扫；库调用方必须保持
      * false，否则会丢掉 LX001–LX004 诊断。 */
     bool quiet;
@@ -74,6 +75,11 @@ void lang_lex_options_init(LangLexOptions *opt);
  * h/x=16、d/t=10），前缀与后缀同时出现时取较大基数。整串必须被吃掉且每
  * 位数在基数范围内，否则返回 false（由调用方报非法字面量）。 */
 bool lang_parse_int_nasm(const char *text, int64_t *out);
+
+/* 按 MASM 规则解码整数字面量（ADR-0162）：默认十进制，后缀 H/Q/B/D/T/O
+ * 指定十六/八/二/十/十进制；前导 0 不改变进制。整串必须被吃掉且每位数
+ * 在基数范围内，否则返回 false（由调用方报非法字面量）。 */
+bool lang_parse_int_asm86(const char *text, int64_t *out);
 
 /* 扫描完整源码并把记号追加到 out（out 由调用方初始化）。记号文本驻留
  * 在 pool 里并在记号生命周期内借用它，因此 pool 必须晚于 out 释放。

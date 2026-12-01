@@ -55,6 +55,21 @@ typedef struct {
     /* 非 0：按 NASM 方言汇编（ADR-0074 D3）——`equ`、`section .name align=N`、
      * 裸内存默认 byte、`align` 默认填 0x90、`d16` 取模式默认宽度。 */
     int          nasm;
+    /* 非 0：按 ASM86/MASM 方言汇编（ADR-0162）。影响 `;` 之外的语法子集、
+     * 裸数据符号的「内存」默认、`SEGMENT AT` 绝对段与 `OFFSET` 取值。 */
+    int          asm86;
+    /* 非 0：后端编码按 ASM86 兼容习惯选择等价形式（ADR-0162 D3），
+     * 与 asm86（词法/语法方言）正交。目前只影响 `op reg,reg` 的方向位。 */
+    int          compat_asm86;
+    /* ASM86 绝对段的 ROM 映像（ADR-0162 D4）：rom_size 为 0 时按
+     * [最小初始化地址, 最大结束地址] 紧凑输出；非 0 时必须是 2 的幂，
+     * 窗口起点按 min/N*N 下取整。rom_fill_set 为 0 时，有 rom_size 用
+     * 0xFF、无 rom_size 用 0x00。rom_checksum 非 0 时把末字节写成
+     * 「其余字节和的二进制补码」。 */
+    uint64_t     rom_size;
+    int          rom_fill;
+    int          rom_fill_set;
+    int          rom_checksum;
     /* `incbin` 的文件搜索目录（ADR-0085 D4）：先按字面路径找，再依次
      * 尝试这些目录。借用 TatumOptions 的数组，调用方保证生命周期。 */
     const char *const *include_dirs;

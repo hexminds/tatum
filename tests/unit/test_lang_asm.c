@@ -67,6 +67,10 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
         opt.syntax = TATUM_SYNTAX_NASM;
         lex_opt.nasm = 1;
     }
+    if (aopt && aopt->asm86) {
+        opt.syntax = TATUM_SYNTAX_ASM86;
+        lex_opt.asm86 = 1;
+    }
     lang_tokvec_init(&tv);
     diag_reset();
     if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
@@ -20192,6 +20196,125 @@ static void run_tests(void) {
                  "requires AMX-AVX512");
     asm_fail_msg("cpu nehalem\ntilemovrow zmm0, tmm1, 3\n",
                  "requires AMX-AVX512");
+    /* ---------------- TC-221 / ADR-0162：ASM86 子集与 ROM 映像 -------- */
+    {
+        LangAsmOptions ao;
+        memset(&ao, 0, sizeof ao);
+        ao.asm86 = 1;
+
+        /* 绝对段 + EQU + PROC + 紧凑 ROM：ORG 把代码放到 0E000H，
+         * 输出起点 = 0F0000H + 0E000H。 */
+        {
+            const unsigned char want[] = {0xB8, 0x05, 0x00, 0xC3, 0x41, 0x42};
+            asm_ok_opt("ABS0 SEGMENT AT 0\n"
+                       "X EQU 5\n"
+                       "ABS0 ENDS\n"
+                       "CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "F0 PROC NEAR\n"
+                       "MOV AX,X\n"
+                       "RET\n"
+                       "F0 ENDP\n"
+                       "DB 'AB'\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        /* --rom-size 16：窗口按 16 下取整到 0FE000H，空位填 0xFF。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x05, 0x00, 0xC3, 0x41, 0x42, 0xFF, 0xFF,
+                0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+            LangAsmOptions ro = ao;
+            ro.rom_size = 16;
+            asm_ok_opt("ABS0 SEGMENT AT 0\n"
+                       "X EQU 5\n"
+                       "ABS0 ENDS\n"
+                       "CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "F0 PROC NEAR\n"
+                       "MOV AX,X\n"
+                       "RET\n"
+                       "F0 ENDP\n"
+                       "DB 'AB'\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ro, want, sizeof want);
+        }
+        /* FAR 过程 RET/RET n、NOT 掩码、TEST reg,mem 交换、LODS 隐式宽度、
+         * OFFSET 与跨段 JMP 的远形式。 */
+        {
+            const unsigned char want[] = {
+                0x24, 0xF7,             /* and al, NOT 08H */
+                0x84, 0x26, 0x00, 0x00, /* test ah, KB_FLAG_1（交换后 mem,reg） */
+                0xAC,                   /* lodsb NEC_STATUS */
+                0xBB, 0x01, 0x00,       /* mov bx, OFFSET NEC_STATUS */
+                0xCA, 0x02, 0x00,       /* ret 2（FAR 过程 → RETF imm16） */
+                0xEA, 0x00, 0x7C, 0x00, 0x00 /* jmp BOOT_LOCN（跨段 EA） */
+            };
+            asm_ok_opt("ABS0 SEGMENT AT 0\n"
+                       "KB_FLAG_1 DB ?\n"
+                       "NEC_STATUS DB 2 DUP(?)\n"
+                       "ORG 7C00H\n"
+                       "BOOT_LOCN LABEL FAR\n"
+                       "ABS0 ENDS\n"
+                       "CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "FPROC PROC FAR\n"
+                       "AND AL,NOT 08H\n"
+                       "TEST AH,KB_FLAG_1\n"
+                       "LODS NEC_STATUS\n"
+                       "MOV BX,OFFSET NEC_STATUS\n"
+                       "RET 2\n"
+                       "FPROC ENDP\n"
+                       "JMP BOOT_LOCN\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        /* 段超越裸表达式、XLAT 段前缀、SHORT 分支。 */
+        {
+            const unsigned char want[] = {0x26, 0xC7, 0x06, 0x02, 0x00, 0x00,
+                                          0xF0, 0x2E, 0xD7, 0xEB, 0x01, 0x00};
+            asm_ok_opt("ABS0 SEGMENT AT 0\n"
+                       "NMI_PTR LABEL WORD\n"
+                       "K11 DB ?\n"
+                       "ABS0 ENDS\n"
+                       "CODE SEGMENT AT 0F000H\n"
+                       "ORG 0E000H\n"
+                       "MOV ES:NMI_PTR+2,CODE\n"
+                       "XLAT CS:K11\n"
+                       "JMP SHORT L1\n"
+                       "DB 0\n"
+                       "L1:\n"
+                       "CODE ENDS\n"
+                       "END\n",
+                       &ao, want, sizeof want);
+        }
+        /* `--compat asm86` 与 `--syntax asm86` 正交：同一个 `MOV BX,CX`
+         * 在纯语法方言下用 tatum 方向（89 CB），兼容编码下用原汇编器
+         * 方向（8B D9）。 */
+        {
+            const unsigned char want_syntax[] = {0x89, 0xCB, 0xC3};
+            const unsigned char want_compat[] = {0x8B, 0xD9, 0xC3};
+            LangAsmOptions co = ao;
+            const char *src = "ABS0 SEGMENT AT 0\n"
+                              "ABS0 ENDS\n"
+                              "CODE SEGMENT AT 0F000H\n"
+                              "ORG 0E000H\n"
+                              "MOV BX,CX\n"
+                              "RET\n"
+                              "CODE ENDS\n"
+                              "END\n";
+            asm_ok_opt(src, &ao, want_syntax, sizeof want_syntax);
+            co.compat_asm86 = 1;
+            asm_ok_opt(src, &co, want_compat, sizeof want_compat);
+        }
+        /* SEGMENT 缺少 AT 报 AS261。 */
+        asm_fail_msg_opt("C1 SEGMENT\nC1 ENDS\n", &ao,
+                         "SEGMENT requires 'AT");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }
