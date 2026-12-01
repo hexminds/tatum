@@ -1,10 +1,10 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.10
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
@@ -18,6 +18,8 @@ source_of_truth: false
 2. **外部工具是核对手段，不是设计标准**：NASM/iced-x86 的行为差异只在能解释清楚时接受（[`AGENTS.md`](../../AGENTS.md) §8 明令不得擅自把其他汇编器行为当标准）。
 3. 工具版本必须写进测试注释或 [`development-log.md`](../development-log.md)；只有版本号、没有校验和锁定的工具不得成为构建依赖（[`00-index.md`](../00-index.md) §1.4）。
 4. 被否决的方案记在 §4，避免"翻案式复活"——重开讨论必须先读该条。
+5. **本机路径一律写 `~/...`**：文档与脚本里引用本机检出、工具或手册时，不写含用户名的绝对路径（`C:/Users/<name>/...`、`/home/<name>/...`）。文档用 `~/github/...` 这类相对家目录的写法；脚本用 `Path.home()` / `os.path.expanduser()` 或环境变量（如 `NASM_EXE`、`NASMDOC_PDF`）兜底，保证换机器可跑、随仓库发布不带出用户名。
+6. **两家厂商手册按"谁定义谁为准"取用**：Intel 起源的编码以 S-01 为准；AMD 起源的扩展（3DNow!、SSE4a、XOP/TBM/LWP、`clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）以 S-10 为准。同一编码两家形式表不一致时，先看硬件实测（ADR-0054 §9 的取证层级）；仍无法裁决则以 S-02 的字节为对拍基线，并在 ADR 里登记偏离。AMD 手册修订滞后于 Intel——AVX-512、APX、AVX10 只认 S-01。
 
 ## 2. 来源登记
 
@@ -31,6 +33,8 @@ source_of_truth: false
 | S-06 | Node.js | 版本随开发机；未锁定 | 词法 DFA 的 C/JS 差分测试运行器（缺失时 CTest SKIP 77） | 中（仅测试期） |
 | S-07 | Graphviz `dot` | 版本随开发机；未锁定 | `docs/web/img/*.svg` 重新渲染 | 中（仅生成期） |
 | S-08 | NASM 测试套件（`nasm/test/*.asm`） | BSD-2-Clause | 宏与预处理器用例移植（`test_nasm_macros`） | 中（改写为本项目语义） |
+| S-09 | Intel XED（x86 编解码库） | `v2026.11.29`，本地检出 `~/github/intelxed/xed`，HEAD `65b44ab`；Apache-2.0 | 字段语义裁决与规则核对（APX 的 ND/NF/SCC 重解释、ModRM/SIB 边角、往返差异属性 dump）；明细见 [`comparison/intelxed-crosscheck-2026-12.md`](../comparison/intelxed-crosscheck-2026-12.md) | 中高（厂商实现的第三方旁证，不进三判据；编码选择策略与 NASM 不同，只借结构不搬数据） |
+| S-10 | *AMD64 Architecture Programmer's Manual*（Vol 1–5） | Vol 1 `24592` 应用编程、Vol 2 `24593` 系统编程、Vol 3 `24594` 通用与系统指令（Rev 3.37，2025-07）、Vol 4 `26568` 128/256 位媒体指令、Vol 5 `26569` 64 位媒体与 x87；AMD 开发者站点按卷发布，修订号随下载页更新 | AMD 起源扩展的规范依据（3DNow!、SSE4a、XOP/TBM/LWP、`clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）；Intel SDM 缺档或写法歧义处的补证（如 `8C`/`8E` 内存目的恒 2 字节的 `r32/m16`/`r64/m16` 记法、XOP 用 8/9/10 三个 map） | 高（厂商规范，与 S-01 同级）；但**修订滞后**：AVX-512、APX、AVX10 仍以 S-01 为准 |
 
 ## 3. 关键结论摘录
 
@@ -47,6 +51,9 @@ source_of_truth: false
 | NASM 3.02 拒绝 `vcvt{s,d}2usi` 的 `{rn-sae}` 与 `vcvtt{s,d}2usi` 的 `{sae}`（`not an expected decorator`），但裸字节与 tatum 一致；iced-x86 对同一字节解码出相应装饰符 | S-02 实测 + S-03 解码判责（BUG-038） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-038、ADR-0132 §1/§D4 |
 | NASM 3.02 把 AVX512-FP16 的 `vmaxsh`/`vminsh`/`vsqrtsh` 标量与全部 `*ph` 的 `m16bcst` 广播按 4 字节元组压缩 disp8（SDM 为 2 字节），`+2` 退成 disp32、`+4` 编成 disp8=01；tatum 按 T2 编出 `01`/`02`，iced-x86 回读地址正确 | S-02 实测 + S-03 解码判责（BUG-040） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-040、ADR-0133 §1/§D2 |
 | NASM 3.02 拒绝 FP16 转换的 5 条 128 位 `m16bcst` 广播、`vcvtuqq2ph` 全部广播与 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`（共 10 条）；iced-x86 1.22 按 SDM 编码/解码正确 | S-02 实测 + S-03 编码判责（BUG-041） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-041、ADR-0134 §1/§D5 |
+| APX 的 EVEX.b 是 **ND** 位（3 操作数 NDD 的形式取 1），EVEX.aaa[2] 是 **NF**，aaa 低两位必须为 0；XED 在 `EVAPX()` 里以 `MASK=0 / MASK=4` 硬拒绝其它取值 | S-09（`datafiles/apx-f/apx-evex-dec.txt`、`apx-fields.txt`）+ S-02 实测（`push2 rax{k5}, rbx` 被 NASM 拒绝） | [`comparison/intelxed-crosscheck-2026-12.md`](../comparison/intelxed-crosscheck-2026-12.md) §3.2/§3.3 |
+| 描述符族的 `8C`/`8E` 内存目的恒为 2 字节，`66`/`REX.W` 只改寄存器侧位宽；AMD 的 `r32/m16`/`r64/m16` 记法比 Intel SDM 的两行（`r/m16`、`REX.W + r/m64`）准确 | S-10 记法 + 硬件实测（探针见 ADR-0018 §1.4；ADR-0054 §9 的取证层级：硬件 > 手册） | ADR-0018 §1.4/§D4、TC-068、[`development-status.md`](../development-status.md) 第 27 条 |
+| 3DNow! 不在 Intel SDM 内，助记符以 AMD 手册为准（`pmulhrw` 而非 NASM 3.02 的 `pmulhrwa`）；NASM 删掉某个词条不构成"该指令不存在"的证据 | S-10 + S-02 实测（`0F 0F CA B7` 字节一致、词条名不同）+ S-03 回读 | ADR-0043 §D6 与 2026-11-20 补记、[`comparison/nasm-gap-analysis-2026-11.md`](../comparison/nasm-gap-analysis-2026-11.md) §7.1 |
 
 ## 4. 备选与否决记录（防止方案无记录复活）
 
@@ -61,5 +68,7 @@ source_of_truth: false
 ## 5. 待补充
 
 - S-01 的具体页码/表号只在 [`design-insn-tables.md`](../design-insn-tables.md) §5 零散出现，未逐条登记。
+- **S-10 属追溯补登**（2026-12-02）：ADR-0018（`r32/m16` 记法）、ADR-0043 §D6（3DNow! 命名）、ADR-0054 §9（手册层级）、ADR-0153（XOP 的 8/9/10 三个 map）、ADR-0154 早已直接引用 AMD 手册而未在 §2 登记。补登只补登记、不改任何既有结论，形式为"先引用后登记"。此后引用先查 §2（§1 第 1 条）。
+- **卷号待订正**：ADR-0043 §D6 写"3DNow! 权威是 AMD APM Vol 3"，但 3DNow! 的指令参考在 **Vol 5**（"64-Bit Media and x87 Floating-Point Instructions"）；Vol 3 是通用与系统指令，只覆盖同族的 `prefetch`（`0F 0D /0`）。ADR 是冻结文档，未径改，待下次修订 ADR-0043 时一并订正。
 - S-02/S-03 只记版本号，没有校验和；若将来进入 CI 固定环境，应补锁定方式。
 - 缺"Linux 平台上 NASM 与 Tatum 的差异抽样"记录（当前对拍在 Windows 完成，[`05-high-level-design.md`](../05-high-level-design.md) §7 要求声明未验证范围）。

@@ -1293,3 +1293,44 @@
      可以由 `m64` 内存合法表达，`bits 32` 也能编。
   3. 补新编码种类（如 XOP）时，应同时问一句「它继承的共用路径缺哪些
      模式判定」，否则新形式会复制旧缺口。
+
+## BUG-049 APX map4 未禁掩码装饰符，`push2 rax{k5}, rbx` 被接受
+
+- **日期**：2026-12-02T07:51:23+08:00
+- **类别**：本项目缺陷（编码器 / 反汇编的 APX 语义校验）。
+- **现象**：四条 APX EVEX map4 形式接受并编出 AVX-512 掩码装饰符：
+
+  ```text
+  push2 rax{k5}, rbx   → 62 f4 7c 1d ff f3   （NASM 3.02 报
+                                              error: mask not permitted on this operand）
+  62 f4 7c 1d ff f3    → push2 rax{k5}, rbx  （反汇编同样接受）
+  62 f4 7c 1c ff f3    → push2 rax{k4}, rbx  （aaa=4 实为 NF=1）
+  ```
+
+  受影响助记符：`push2` / `pop2` / `push2p` / `pop2p`（`tools/insns.dat:4302-4305`）。
+- **触发条件**：APX map4 形式带 `{k1}`–`{k7}`；或反汇编上下文 `aaa != 0`。
+- **根因**：`nomask` 只在数据行标了 `NM` 时生效
+  （`tools/gen_insn_tables.py:1105,1164`；编码器注释见 `src/lang_asm.c:7742-7744`，
+  反汇编判定见 `src/lang_disasm.c:1812`）。四条 APX 行只标了 `B1`/`LIG`，
+  漏了 `NM`。而 APX 的 `EVEX.aaa` 与 AVX-512 同字段不同语义：低两位必须为 0，
+  bit2 是 NF（XED `EVAPX()` 的 `MASK=0 / MASK=4` 之外一律 error）。
+- **修复（待实施）**：四条行加 `NM`（纯数据改动，编码器与反汇编零改动）：
+
+  ```text
+  push2    r64,r64  EVEX.LIG.NDD.B1.NM.NP.M4:FF/6    apx
+  push2p   r64,r64  EVEX.LIG.NDD.B1.NM.W.NP.M4:FF/6  apx
+  pop2     r64,r64  EVEX.LIG.NDD.B1.NM.NP.M4:8F/0    apx
+  pop2p    r64,r64  EVEX.LIG.NDD.B1.NM.W.NP.M4:8F/0  apx
+  ```
+
+  副作用：`aaa=4`（NF=1）今后按不可解码退回 db。本项目尚未建模 NF，拒绝
+  比静默当掩码正确；将来做 NF 时须改成「低两位为 0、bit2 允许」的专门校验。
+- **验证（待补）**：矩阵负例 `push2 rax{k5}, rbx`（NASM 侧拒绝、本项目须报
+  同等错误）；反汇编负例三条字节；`test_lang_asm`/`test_lang_disasm` 各一条；
+  生成物 `--check`、四判据与审计不退化。
+- **教训**：
+  1. 「同字段不同语义」不能靠默认不校验兜底。EVEX 的 `aaa`/`b` 在 APX 下
+     变成 NF/ND，AVX-512 的掩码与广播在此空间全部不成立；新增编码空间时
+     要专门问一句「哪些既有装饰符在这里不成立」。
+  2. 数据行的拒绝能力是**逐行声明**的（`NM`），不是按 kind 继承的。加 APX
+     形式时照抄 `B1`/`LIG` 而漏 `NM`，得到的是「能编但编错语义」。

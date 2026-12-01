@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.101
+version: 0.102
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -15,7 +15,7 @@ source_of_truth: true
 > 本文档记录指令模式数据驱动架构的设计分析、与 NASM 实现的对比结论，以及改进计划的实施状态，为后续设计改进提供痕迹。只陈述事实与已明确的决策；未实施条目一律标注为"计划"，不得当作已实现功能引用。
 
 - 记录日期：2026-11-10
-- 参考：`docs/05-high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、NASM 源码（`C:\Users\marcv\github\netwide-assembler\nasm`）与 NASM 用户手册（`C:\Users\marcv\技术资料\NASM\nasmdoc.pdf`）
+- 参考：`docs/05-high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、NASM 源码（`~/github/netwide-assembler/nasm`）与 NASM 用户手册（`~/技术资料/NASM/nasmdoc.pdf`）
 
 ## 1. 背景
 

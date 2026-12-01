@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.133
+version: 2.134
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -553,7 +553,7 @@ D 组（D1–D6）六批的经验对后续仍直接适用：一是「同族不�
 origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm`
 **8495** 项检查；生成物与检查脚本一致（`insns.dat` ↔ `lang_insn_tables.h` 双向核对通过）；`.githooks/pre-commit` 已在本仓启用。
 
-> **本机构建注意**：项目已从 `C:/Users/marcv/src/tatum` 迁到 `C:/Users/marcv/src/hexminds/tatum`。**构建目录统一是仓库根的 `build/`**（TC-062，2026-11-20）：Debug 与 Release 共用这一棵 VS 多配置树，产物在 `build/bin/<Config>/`、单测在 `build/tests/unit/<Config>/`，可直接 `cmake --build build`。此前的 `temp/build-v2`/`temp/build-rel` 与迁移期的 `temp/build-legacy-*` 都只作历史留档，不再更新。构建前仍须 `unset https_proxy http_proxy`，跑 Python 测试前 `unset PYTHONPATH`（详见 `docs/09-operations.md` §3 与 `.ai/bug-log.md` BUG-001~003）。
+> **本机构建注意**：项目已从 `~/src/tatum` 迁到 `~/src/hexminds/tatum`。**构建目录统一是仓库根的 `build/`**（TC-062，2026-11-20）：Debug 与 Release 共用这一棵 VS 多配置树，产物在 `build/bin/<Config>/`、单测在 `build/tests/unit/<Config>/`，可直接 `cmake --build build`。此前的 `temp/build-v2`/`temp/build-rel` 与迁移期的 `temp/build-legacy-*` 都只作历史留档，不再更新。构建前仍须 `unset https_proxy http_proxy`，跑 Python 测试前 `unset PYTHONPATH`（详见 `docs/09-operations.md` §3 与 `.ai/bug-log.md` BUG-001~003）。
 
 ## 关键数字（2026-12-02）
 

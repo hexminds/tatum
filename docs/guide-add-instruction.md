@@ -1,10 +1,10 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
@@ -54,8 +54,8 @@ source_of_truth: false
 
 三路交叉，缺一不可：
 
-1. **NASM 源码数据**（静态参考）：`C:\Users\marcv\github\netwide-assembler\nasm\x86\insns.dat`
-2. **本机 NASM 实际汇编**（动态事实）：`C:\Users\marcv\AppData\Local\Programs\NASM\nasm.exe`
+1. **NASM 源码数据**（静态参考）：`~/github/netwide-assembler/nasm/x86/insns.dat`
+2. **本机 NASM 实际汇编**（动态事实）：`~/AppData/Local/Programs/NASM/nasm.exe`
 3. **iced-x86 解码**（第三方复核）：Python 包 `iced-x86`（当前 1.22.0；模块没有 `__version__` 属性，用 `pip show iced-x86` 查）。
 
 需要记录的事实：
@@ -78,7 +78,7 @@ source_of_truth: false
 
 ```sh
 printf 'bits 64\nvpaddb zmm1, zmm2, zmm3\n' > temp/probe.asm
-"/c/Users/marcv/AppData/Local/Programs/NASM/nasm.exe" \
+"$HOME/AppData/Local/Programs/NASM/nasm.exe" \
     -f bin -o temp/probe.bin temp/probe.asm
 python -c "print(open('temp/probe.bin','rb').read().hex())"
 ```

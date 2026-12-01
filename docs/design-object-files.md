@@ -1,10 +1,10 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
@@ -149,9 +149,9 @@ source_of_truth: true
 
 **工具路径**（本机已验证）：
 
-- NASM：`C:/Users/marcv/github/netwide-assembler/nasm/build/Release/nasm.exe`
-- readelf/objdump：`C:/Users/marcv/Tools/msys64/usr/bin/readelf.exe` 等
-- 链接器：`C:/Users/marcv/Tools/msys64/clang64/bin/ld.lld.exe`（`-m elf_x86_64`）
+- NASM：`~/github/netwide-assembler/nasm/build/Release/nasm.exe`
+- readelf/objdump：`~/Tools/msys64/usr/bin/readelf.exe` 等
+- 链接器：`~/Tools/msys64/clang64/bin/ld.lld.exe`（`-m elf_x86_64`）
 
 **文档同步清单**（AGENTS.md 第 9 节，实施时随代码更新）：
 
