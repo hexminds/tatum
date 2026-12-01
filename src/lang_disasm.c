@@ -96,7 +96,7 @@ static const char *const SREG[8] = {"es", "cs", "ss", "ds", "fs", "gs", "?", "?"
 static const char *const SEG_PREFIX_NAME[6] = {"es", "cs", "ss", "ds", "fs", "gs"};
 
 typedef struct {
-    int  code;   /* 0..15 */
+    int  code;   /* 0..15；APX 路径可到 31（EGPR，ADR-0172） */
     int  width;  /* 字节数；0 表示不是通用寄存器 */
     int  cls;    /* 0=gpr、1=sreg、2=cr、3=dr、4=tr、5=mm、6=xmm、7=ymm、8=st、9=k、
                   * 10=zmm、11=tmm */
@@ -170,6 +170,20 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
         return true;
     default: return false;
     }
+}
+
+/* APX 上下文的 GPR 渲染（ADR-0172 D4）：R16–R31 是 EGPR，只在 apx
+ * 相关编码里合法，其它路径仍按 render_reg() 的 0..15 口径拒绝。NASM
+ * 在本族只收 r64 名字，故只放行 width == 8。 */
+static bool render_reg_apx(Out *o, const RegRef *r, int bits) {
+    if (r->cls != 0 || r->code <= 15) {
+        return render_reg(o, r, bits);
+    }
+    if (bits != 64 || r->code > 31 || r->width != 8) {
+        return false;
+    }
+    out_fmt(o, "r%d", r->code);
+    return true;
 }
 
 /* ================================================================
@@ -1006,7 +1020,9 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     if (r.width == 0 && r.cls == 0) {
         return false;
     }
-    return render_reg(o, &r, c->bits);
+    /* APX EVEX map4 的 GPR 可以是 EGPR（r16–r31，ADR-0172 D4）。 */
+    return c->map == 4 ? render_reg_apx(o, &r, c->bits)
+                       : render_reg(o, &r, c->bits);
 }
 
 /* GPR 族（kind 4）：/r、/s、/N、/n、/o、/f 六路。 */
@@ -1444,7 +1460,11 @@ static bool parse_evex(Ctx *c) {
     }
     int mm = p0 & 7;
     int ll = (p2 >> 5) & 3;
-    if (mm == 0 || mm == 7 || (p0 & 0x08) != 0 || (p1 & 0x04) == 0) {
+    /* APX map4（ADR-0172 D2）把 P0 bit3 借作 rm 的 bit4（B4 补码），
+     * 其它映射下它仍是必须为 0 的保留位。 */
+    bool apx_m4 = mm == 4;
+    if (mm == 0 || mm == 7 || (!apx_m4 && (p0 & 0x08) != 0) ||
+        (p1 & 0x04) == 0) {
         /* 不是合法 EVEX（mm=0/7 / P0 保留位 / P1 固定位）。mm=4 是 APX
          * EVEX map4（PUSH2/POP2，ADR-0170），不是保留值。游标留在
          * 前缀+操作码之后，让上层把「62 + 前缀 + 操作码」整体按 db 输出。 */
@@ -1455,11 +1475,13 @@ static bool parse_evex(Ctx *c) {
      * 已经解出 rm 是内存还是寄存器。 */
 
     /* 四个补码位：R̄/X̄/B̄ 是常规的 bit3 扩展，R̄' 补 reg 的 bit4；
-     * 寄存器直连时 X̄ 改去补 rm 的 bit4（见 decode_modrm）。 */
+     * 寄存器直连时 X̄ 改去补 rm 的 bit4（见 decode_modrm）；APX map4
+     * 改由 P0 bit3 补 rm 的 bit4（ADR-0172 D2）。 */
     int r3 = (p0 & 0x80) ? 0 : 4;  /* REX.R */
     int x3 = (p0 & 0x40) ? 0 : 2;  /* REX.X */
     int b3 = (p0 & 0x20) ? 0 : 1;  /* REX.B */
-    int x5 = (p0 & 0x40) ? 0 : 16; /* 寄存器直连 rm 的 bit4 */
+    int x5 = apx_m4 ? ((p0 & 0x08) ? 16 : 0)
+                    : ((p0 & 0x40) ? 0 : 16); /* 寄存器直连 rm 的 bit4 */
     int r5 = (p0 & 0x10) ? 0 : 16; /* reg 的 bit4 */
     int w = (p1 >> 7) & 1;
     int vvvv = (~p1 >> 3) & 0xF;
@@ -2297,10 +2319,12 @@ static int seg_prefix_index(int b) {
     }
 }
 
-/* APX REX2（ADR-0171 D4）：D5 之后还有 payload 与 base|reg3 两个字节。
- * 批次二只认 payload 08/09（W=1、R=reg[3]，R' 与 X/B 位为 0），
- * 且操作码必须是 50–57 / 58–5F；不满足就把游标退回 D5 之后，
- * 让上层按未知字节 db 输出。c->opc 改存**基**操作码，便于按桶匹配。 */
+/* APX REX2（ADR-0171 D4 / ADR-0172 D3）：D5 之后还有 payload 与
+ * base|reg3 两个字节。payload 只认 08/09（R0–15）与 18/19（R16–31）：
+ * bit0 = 寄存器号 bit3，bit4 = bit4，bit3 是 W 恒 1，其余位本批仍要求
+ * 为 0（X/B 只服务双寄存器形式，留白）。操作码必须是 50–57 / 58–5F；
+ * 不满足就把游标退回 D5 之后，让上层按未知字节 db 输出。c->opc 改存
+ * **基**操作码，便于按桶匹配。 */
 static bool parse_rex2(Ctx *c) {
     size_t save = c->i;
     if (c->bits != 64) {
@@ -2312,14 +2336,15 @@ static bool parse_rex2(Ctx *c) {
         c->i = save;
         return false;
     }
-    if ((payload != 0x08 && payload != 0x09) ||
+    if ((payload != 0x08 && payload != 0x09 && payload != 0x18 &&
+         payload != 0x19) ||
         ((opc & 0xF8) != 0x50 && (opc & 0xF8) != 0x58)) {
         c->i = save;
         return false;
     }
     c->rex2 = true;
     c->rex2_payload = payload;
-    c->rex2_reg = (opc & 7) | ((payload & 1) << 3);
+    c->rex2_reg = (opc & 7) | ((payload & 1) << 3) | (payload & 0x10);
     c->map = 0;
     c->opc = opc & 0xF8;
     return true;
@@ -2425,7 +2450,7 @@ static bool render_kind12(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     RegRef r = {c->rex2_reg, 8, 0, true};
     out_str(o, d->mn);
     out_str(o, " ");
-    return render_reg(o, &r, c->bits);
+    return render_reg_apx(o, &r, c->bits);
 }
 
 /* 命中后的渲染分派。 */

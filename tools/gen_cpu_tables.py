@@ -172,6 +172,10 @@ def load_regs() -> list[dict]:
         if w not in (0, 1, 2, 4, 8, 16, 32, 64):
             fail("register width of '%s' must be 0/1/2/4/8/16/32/64" % name,
                  lineno, REGS_PATH)
+        # `-` 是「无标志」占位（与 xref_access.dat 同口径），只用于要给
+        # 第 5 列 cpu 却不带任何标志的行（如 APX 的 r16–r31）。
+        if flags == "-":
+            flags = ""
         if flags not in ("", "h", "r", "m", "s", "c", "d", "t", "T"):
             fail("unknown register flag '%s' for '%s'" % (flags, name),
                  lineno, REGS_PATH)

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.99
+version: 0.100
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1742,3 +1742,12 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 生成器新增 `ENC_REX2_RE` 与 kind=12 的校验；编码器 `emit_rex2_form()` 只在 64 位模式发射并检查 `code < 16`（EGPR 批次未开，不能静默截断）。反汇编 `parse_rex2()` 严格只收 payload `08`/`09`，把 `c->opc` 归一成**基操作码**再查桶；因 `50`/`58` 与传统 push/pop 重叠，索引 `BUCKET_CLASSES` 由 4 扩到 5，kind=12 独占 class 4，`render_kind12()` 用 `render_reg()` 渲染 r64，不经过 ModRM。
 - 取证（`temp/probe_rex2.py`）：`pushp rax`=`d5 08 50`、`pushp r8`=`d5 09 50`、`popp r15`=`d5 09 5f`；`pushp r16`=`d5 18 50` 说明 payload bit4 是 reg[4]，本批按 ADR-0171 D4 拒绝（`db`），留给 EGPR 批次。NASM 的双操作数 `pushp rax,rbx` 实为 `push2p` 改名，不在审计模板内，登记为已知偏离。
 - 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 `tc231-*` 6 条不符；绿阶段 `test_lang_asm` 12881→**12911**、`test_lang_disasm` 7865→**7923**，矩阵 1313→**1319**（1295 `same`、不符 0）；助记符 1711→**1713**、形式 3527→**3529**、键 103 不变、`insns.dat` 4300→**4302** 行；审计 1262/16/599→**1264/14/599**，`--check` 一致；Debug/Release 各 **284/284**、0 warning。
+
+## 2026-12-02：APX EGPR R16–R31（TC-232 / ADR-0172）
+
+- 只加数据行与扩展位，不加助记符/形式/能力键：`tools/regs.dat` 新增 `r16`–`r31` 十六行（宽度 8、编码 16–31、第 5 列 `apx`），生成表 `REGS[]` 由 212 增到 **228** 个寄存器。为让「无标志但带 cpu 列」可写，`gen_cpu_tables.py` 接受 `-` 作无标志占位（与 `xref_access.dat` 同口径）。不登记 `r16d`/`r16w`/`r16b`：NASM 在本族拒收，且 `regs.dat` 是全局名字表，加进去会打开其它指令的非预期编码路径。
+- EVEX map4 的扩展位落点与向量形式不同（NASM 3.02 实测）：vvvv 的 bit4 仍由 P2 bit3（V'，补码）承载；`ModRM.rm` 的 bit4 落 **P0 bit3**（B4，**非补码**：`r16`/`r31` 为 1、`rax` 为 0），该映射下 X3（bit6）恒置 1。`emit_evex_prefix()` 的 P0 掩码按 `map == 4` 取 `0xF8`，其它映射仍 `0xF0`（bit3 恒 0，字节不变）；`parse_evex()` 反向只对 map4 放行 bit3 并据此还原 rm 的 bit4。
+- REX2 放开高位：payload 公式加 `(code >> 4) << 4`，即 `08/09`（R0–15）与 `18/19`（R16–31）；反汇编 `parse_rex2()` 接受这两种并还原 `reg = (opc & 7) | ((payload & 1) << 3) | (payload & 0x10)`。
+- 反汇编只在 APX 上下文放行 GPR `code > 15`：新增 `render_reg_apx()`（`kind=12` 与 `map == 4` 的 GPR 路径各一处），`render_reg()` 的 0..15 口径与所有既有调用点不变——否则普通解码会把非法字节解成 `r16`–`r31`，破坏「解码结果能重编」。
+- 内存寻址仍不支持（ADR-0172 §6）：`emit_modrm()` 只发 `code & 7`，EGPR 作基址/变址会静默编成错误地址，因此在 `dispatch_insn()` 统一入口拦下并报新诊断 `AS264`（只针对宽度 1/2/4/8 的通用寄存器，VSIB 的向量变址可达 31 不受影响）。
+- 验证：红阶段 11 条矩阵不符、23 项汇编与 8 项反汇编失败；绿阶段 `test_lang_asm` 12911→**12949**、`test_lang_disasm` 7923→**8023**，矩阵 1319→**1330**（1306 `same`、不符 0）；助记符 1713 / 形式 3529 不变、`insns.dat` 仍 4300 行、键仍 103，诊断码 504→**505**（覆盖 882/882）；审计 1264/14/599 与 `--check` 均不变（模板只用 R0–R15）；Debug/Release 各 **284/284**、0 warning。

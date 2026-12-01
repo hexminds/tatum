@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.313
+version: 0.314
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5485,3 +5485,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 `tc231-*` 6 条不符；绿阶段 `test_lang_asm` 12881→**12911**、`test_lang_disasm` 7865→**7923**，矩阵 1313→**1319**（1295 `same`、不符 0）；审计 1262/16/599→**1264/14/599**，`--check` 一致；助记符 1711→**1713**、形式 3527→**3529**、键 103 不变、`insns.dat` 4300→**4302** 行；Debug/Release 各 **284/284**、0 warning。
 - 留白：EGPR R16–R31 的 `regs.dat` 门控与两路编码、冒号别名、显式 `{evex}`/`{rex2}` 前缀仍另案。
 - 版本：`development-status.md` 2.130→2.131、`development-log.md` 0.312→0.313、`plan/roadmap.md` 0.156→0.157、`design-insn-tables.md` 0.98→0.99、`syntax-v0.1.md` 1.54→1.55、ADR 索引 1.98→1.99、ADR-0171 0.1→0.2（Accepted）、审计报告 0.9→1.0。
+
+## 2026-12-02 P20 第四十七批批次三：APX EGPR R16–R31（TC-232 / ADR-0172）
+
+- 用户经选项卡片选定「EGPR R16–R31」并确认「按方案开工」。取证脚本 `temp/probe_apx_egpr.py`（NASM 3.02）给出 `push2 r16,r17`=`62 fc 7c 10 ff f1`、`push2 r31,r31`=`62 dc 04 10 ff f7`、`push2 rax,r16`=`62 fc 7c 18 ff f0`、`pushp r16`=`d5 18 50`、`popp r31`=`d5 19 5f`，据此定出两路字段：map4 的 rm bit4 → P0 bit3（**非补码**，X3 槽位恒 1），vvvv bit4 → P2 bit3；REX2 payload = `08|reg[3]|(reg[4]<<4)`。
+- 只动数据与扩展位：`tools/regs.dat` 加 `r16`–`r31` 十六行（r64、第五列 `apx`），`gen_cpu_tables.py` 接受 `-` 作无标志占位；`emit_evex_prefix()` 的 P0 掩码按 `map == 4` 取 `0xF8`，`emit_evex_modrm()` 在 map4 下把 rm bit4 写 0x08 并把 X3 置 1；`emit_rex2_form()` 上限 15→31；`parse_evex()` 只对 map4 放行 P0 bit3，`parse_rex2()` 收 `18/19`。
+- 反汇编放开 code>15 的方式改为 `render_reg_apx()`（`kind=12` 与 `map == 4` 两处调用），不改 `RegRef` 结构——加字段会触发 `-Wextra` 的缺字段初始化警告，破坏 0 warning 基线。
+- 实现期补 D7 / `AS264`：`regs.dat` 是全局名字表，`mov rax, [r16]` 会落到 `emit_modrm()` 的 `code & 7` 静默编成 `[rax]`；在 `dispatch_insn()` 入口拦下 EGPR 作基址/变址（只限宽度 1/2/4/8 的 GPR，VSIB 向量变址不受影响）。已回写 ADR §3 D7、§7 与任务卡。
+- 验证：红阶段 11 条矩阵不符、23 项汇编失败、8 项反汇编失败；绿阶段 `test_lang_asm` 12911→**12949**、`test_lang_disasm` 7923→**8023**，矩阵 1319→**1330**（1306 `same`、不符 0）；审计 1264/14/599 与 `--check` 均不变（模板只用 R0–R15）；`REGS[]` 212→**228**、诊断码 504→**505**（覆盖 882/882），助记符 1713 / 形式 3529 / 键 103 / `insns.dat` 4302 行均不变；Debug/Release 各 **284/284**、0 warning（两次全量各出现一次 golden 写盘瞬态，单跑与整轮重跑均恢复，判为 `-j 16` 并发写盘竞争）。
+- 版本：`development-status.md` 2.131→2.132、`development-log.md` 0.313→0.314、`plan/roadmap.md` 0.157→0.158、`design-insn-tables.md` 0.99→0.100、`syntax-v0.1.md` 1.55→1.56、ADR 索引 1.100→1.101、ADR-0172 0.1→0.2（Accepted）、`diagnostics.md` 由 `gen_diag_codes.py` 重生成（多一枚 `AS264`，frontmatter 仍 0.1）。

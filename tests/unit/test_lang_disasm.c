@@ -1394,6 +1394,18 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 09 57", "pushp r15", false},
         {64, "D5 08 58", "popp rax", false},
         {64, "D5 09 5F", "popp r15", false},
+    /* TC-232 / ADR-0172：EGPR R16–R31，EVEX map4 与 REX2 两路。 */
+        {64, "62 FC 7C 10 FF F1", "push2 r16, r17", false},
+        {64, "62 DC 04 10 FF F7", "push2 r31, r31", false},
+        {64, "62 FC 7C 18 FF F0", "push2 rax, r16", false},
+        {64, "62 F4 7C 10 FF F0", "push2 r16, rax", false},
+        {64, "62 FC FC 10 FF F1", "push2p r16, r17", false},
+        {64, "62 FC 7C 10 8F C1", "pop2 r16, r17", false},
+        {64, "62 FC FC 10 8F C1", "pop2p r16, r17", false},
+        {64, "D5 18 50", "pushp r16", false},
+        {64, "D5 19 57", "pushp r31", false},
+        {64, "D5 18 58", "popp r16", false},
+        {64, "D5 19 5F", "popp r31", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2070,6 +2082,20 @@ static const RtCase RT_CASES[] = {
      "pushp r15\n"
      "popp rax\n"
      "popp r15\n",
+     "cpu apx\n"},
+    /* TC-232 / ADR-0172：EGPR 两路整段往返。 */
+    {64,
+     "cpu apx\n"
+     "push2 r16, r17\n"
+     "push2 r31, r31\n"
+     "push2 rax, r16\n"
+     "push2p r16, r17\n"
+     "pop2 r16, r17\n"
+     "pop2p r16, r17\n"
+     "pushp r16\n"
+     "pushp r31\n"
+     "popp r16\n"
+     "popp r31\n",
      "cpu apx\n"},
 };
 

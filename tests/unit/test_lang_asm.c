@@ -20939,6 +20939,44 @@ static void run_tests(void) {
         asm_fail("cpu x86-64\npushp rax\n");
     }
 
+    /* ---------------- TC-232 / ADR-0172：APX EGPR R16–R31 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_apx_egpr.py）。 */
+        const unsigned char push2_16_17[] = {0x62, 0xFC, 0x7C, 0x10, 0xFF, 0xF1};
+        const unsigned char push2_31_31[] = {0x62, 0xDC, 0x04, 0x10, 0xFF, 0xF7};
+        const unsigned char push2_rax_16[] = {0x62, 0xFC, 0x7C, 0x18, 0xFF, 0xF0};
+        const unsigned char push2_16_rax[] = {0x62, 0xF4, 0x7C, 0x10, 0xFF, 0xF0};
+        const unsigned char push2p_16_17[] = {0x62, 0xFC, 0xFC, 0x10, 0xFF, 0xF1};
+        const unsigned char pop2_16_17[]  = {0x62, 0xFC, 0x7C, 0x10, 0x8F, 0xC1};
+        const unsigned char pop2p_16_17[] = {0x62, 0xFC, 0xFC, 0x10, 0x8F, 0xC1};
+        const unsigned char pushp_16[] = {0xD5, 0x18, 0x50};
+        const unsigned char pushp_31[] = {0xD5, 0x19, 0x57};
+        const unsigned char popp_16[]  = {0xD5, 0x18, 0x58};
+        const unsigned char popp_31[]  = {0xD5, 0x19, 0x5F};
+
+        asm_ok("cpu apx\npush2 r16, r17\n", push2_16_17, sizeof push2_16_17);
+        asm_ok("cpu apx\npush2 r31, r31\n", push2_31_31, sizeof push2_31_31);
+        asm_ok("cpu apx\npush2 rax, r16\n", push2_rax_16, sizeof push2_rax_16);
+        asm_ok("cpu apx\npush2 r16, rax\n", push2_16_rax, sizeof push2_16_rax);
+        asm_ok("cpu apx\npush2p r16, r17\n", push2p_16_17, sizeof push2p_16_17);
+        asm_ok("cpu apx\npop2 r16, r17\n", pop2_16_17, sizeof pop2_16_17);
+        asm_ok("cpu apx\npop2p r16, r17\n", pop2p_16_17, sizeof pop2p_16_17);
+        asm_ok("cpu apx\npushp r16\n", pushp_16, sizeof pushp_16);
+        asm_ok("cpu apx\npushp r31\n", pushp_31, sizeof pushp_31);
+        asm_ok("cpu apx\npopp r16\n", popp_16, sizeof popp_16);
+        asm_ok("cpu apx\npopp r31\n", popp_31, sizeof popp_31);
+
+        /* 负例：r16d/w/b 不被 NASM 接受；内存/双操作数/非 64 位/门控缺失。 */
+        asm_fail("cpu apx\npush2 r16d, r17d\n");
+        asm_fail("cpu apx\npush2 r16w, r17w\n");
+        asm_fail("cpu apx\npushp r16b\n");
+        asm_fail("cpu apx\npush2 [r16]\n");
+        asm_fail("cpu apx\npushp r16, r17\n");
+        asm_fail("bits 32\npush2 r16, r17\n");
+        asm_fail("cpu x86-64\npush2 r16, r17\n");
+        asm_fail("cpu x86-64\npushp r31\n");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

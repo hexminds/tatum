@@ -5937,8 +5937,12 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
 static void emit_evex_prefix(SBuf *b, int map, int pp, bool w, int ll,
                              int vvvv, int p0_ext, bool v4, bool br, bool z,
                              int aaa) {
+    /* P0 bit3 在常规 EVEX 里是保留位（必须为 0），只有 APX map4 把它
+     * 借作 rm 的 bit4（B4 补码，ADR-0172 D2）。掩码按 map 分开取，
+     * 其它映射的 bit3 恒不参与，字节与放宽前一致。 */
+    int p0_mask = map == 4 ? 0xF8 : 0xF0;
     put8(b, 0x62);
-    put8(b, (unsigned)((p0_ext & 0xF0) | (map & 0x0F)));
+    put8(b, (unsigned)((p0_ext & p0_mask) | (map & 0x0F)));
     put8(b, (unsigned)((w ? 0x80 : 0) | 0x04 | ((~vvvv & 0xF) << 3) |
                        (pp & 3)));
     put8(b, (unsigned)((z ? 0x80 : 0) | ((ll & 3) << 5) | (br ? 0x10 : 0x00) |
@@ -6042,8 +6046,17 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
     int p0_ext = (reg_field & 8 ? 0x00 : 0x80) |
                  (reg_field & 16 ? 0x00 : 0x10);
     if (rm->kind == OP_REG) {
-        p0_ext |= (rm->reg->code & 8 ? 0x00 : 0x20) |
-                  (rm->reg->code & 16 ? 0x00 : 0x40);
+        /* APX map4（ADR-0172 D2）：rm 的 bit4 走 P0 bit3，且**不取补**
+         * （NASM 实测：r16/r31 该位为 1，rax 为 0），也不占用向量形式的
+         * X3（bit6）槽位。 */
+        if (map == 4) {
+            /* X3 槽位不参与（恒置 1），rm 的 bit4 直接落 P0 bit3。 */
+            p0_ext |= 0x40 | (rm->reg->code & 8 ? 0x00 : 0x20) |
+                      (rm->reg->code & 16 ? 0x08 : 0x00);
+        } else {
+            p0_ext |= (rm->reg->code & 8 ? 0x00 : 0x20) |
+                      (rm->reg->code & 16 ? 0x00 : 0x40);
+        }
     } else {
         p0_ext |= (rm->base && (rm->base->code & 8) ? 0x00 : 0x20) |
                   (rm->index && (rm->index->code & 8) ? 0x00 : 0x40);
@@ -7438,20 +7451,20 @@ static bool emit_enter_form(Asm *a, SBuf *b, const InsnForm *f,
     return true;
 }
 
-/* APX REX2（ADR-0171 D3）：`D5 <payload> <base|reg3>`。payload 的 bit3
- * 是 W（恒 1），bit0 是寄存器号的 bit3；bit4（R'）要等 ADR-0170 D6
- * 的 EGPR 批次才启用，这里限定 R0–R15，不能静默截断到低 4 位。 */
+/* APX REX2（ADR-0171 D3 / ADR-0172 D3）：`D5 <payload> <base|reg3>`。
+ * payload 的 bit3 是 W（恒 1），bit0 是寄存器号的 bit3，bit4 是 R'，
+ * 即寄存器号的 bit4——EGPR 批次起放开到 R16–R31（`18/19`）。 */
 static bool emit_rex2_form(SBuf *b, const InsnForm *f,
                            const OperandList *ol) {
     if (ol->n != 1 || ol->ops[0].kind != OP_REG || !ol->ops[0].reg) {
         return false;
     }
     int code = ol->ops[0].reg->code;
-    if (code < 0 || code > 15) {
+    if (code < 0 || code > 31) {
         return false;
     }
     put8(b, 0xD5);
-    put8(b, (unsigned)(0x08 | ((code >> 3) & 1)));
+    put8(b, (unsigned)(0x08 | ((code >> 3) & 1) | ((code >> 4) & 1) << 4));
     put8(b, (unsigned)(f->opc | (code & 7)));
     return true;
 }
@@ -8893,6 +8906,33 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         const Operand *op = &ol->ops[k];
         if (op->kind == OP_REG &&
             !reg_cpu_allows(a, op->reg, op->line, op->col)) {
+            return false;
+        }
+    }
+
+    /* APX 扩展寄存器（r16–r31）目前只支持寄存器直连编码：作内存基址/
+     * 变址要用 X'/B' 位，而 `emit_modrm()` 只发 `code & 7`，放过去就会
+     * 静默编成低 3 位的错误地址（ADR-0172 §6）。宁可在入口拒绝。
+     * 只看通用寄存器（宽度 1/2/4/8）：VSIB 的向量变址本来就能到 31。 */
+    for (int k = 0; k < (int)ol->n; k++) {
+        const Operand *op = &ol->ops[k];
+        if (op->kind != OP_MEM) {
+            continue;
+        }
+        const RegDef *bad = NULL;
+        const RegDef *cand[2] = {op->base, op->index};
+        for (int j = 0; j < 2 && !bad; j++) {
+            const RegDef *r = cand[j];
+            if (r && r->code > 15 && (r->width == 1 || r->width == 2 ||
+                                      r->width == 4 || r->width == 8)) {
+                bad = r;
+            }
+        }
+        if (bad) {
+            diag_error_c_at("AS264", a->file, op->line, op->col,
+                            "extended general-purpose register '%s' is not "
+                            "usable as a memory base or index",
+                            bad->name);
             return false;
         }
     }
