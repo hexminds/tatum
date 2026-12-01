@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.98
+version: 0.99
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1735,3 +1735,10 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `NDD`（role=2）对应实测字段归属：vvvv=首操作数，ModRM.rm=次操作数；固定 `/6`/`/0` 不能写 `/r`。**两个实现期新增标志**：`B1` 使 EVEX.b 恒为 1（NASM 实测 P2=`18`，非广播/舍入），在 `InsnForm` 增加 `evexb` 字段并让反汇编不渲染 `{sae}`；`LIG` 避免 GPR 操作数被推导成 LL=0 而误报需 AVX-512VL。仅 B1 行输出新字段，生成表 diff 保持很小。
 - `pushp`/`popp` 的 REX2 `D5 <payload> <opc>` 路径与 EGPR R16–R31 另批；冒号别名（`pop2 rax:rbx` 与逗号字节不同）与显式 `{evex}`/`{rex2}` 留白。
 - 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 `tc230-*` 6 条不符；绿阶段 `test_lang_asm` 12848→**12881**、`test_lang_disasm` 7816→**7865**，矩阵 1307→**1313**（1289 `same`、不符 0）；助记符 1707→**1711**、形式 3523→**3527**、键 102→**103**、`insns.dat` 4292→**4300** 行；审计 1258/20/599→**1262/16/599**，`--check` 一致。
+
+## 2026-12-02：APX REX2 两条（TC-231 / ADR-0171）
+
+- 新增**第十二种编码种类** `kind=12`（`REX2.<base>/r`），对应 `D5 <payload> <base|reg3>`：payload 的 bit3 是 W（恒 1）、bit0 是 reg 的 bit3，操作码低 3 位是 reg 的 bit2:0。`pushp`/`popp` 各一行（`opc` 存基操作码 `50`/`58`），挂现有 `apx` 键、单 `r64` 操作数，不加能力键也不改 `InsnForm` 字段。
+- 生成器新增 `ENC_REX2_RE` 与 kind=12 的校验；编码器 `emit_rex2_form()` 只在 64 位模式发射并检查 `code < 16`（EGPR 批次未开，不能静默截断）。反汇编 `parse_rex2()` 严格只收 payload `08`/`09`，把 `c->opc` 归一成**基操作码**再查桶；因 `50`/`58` 与传统 push/pop 重叠，索引 `BUCKET_CLASSES` 由 4 扩到 5，kind=12 独占 class 4，`render_kind12()` 用 `render_reg()` 渲染 r64，不经过 ModRM。
+- 取证（`temp/probe_rex2.py`）：`pushp rax`=`d5 08 50`、`pushp r8`=`d5 09 50`、`popp r15`=`d5 09 5f`；`pushp r16`=`d5 18 50` 说明 payload bit4 是 reg[4]，本批按 ADR-0171 D4 拒绝（`db`），留给 EGPR 批次。NASM 的双操作数 `pushp rax,rbx` 实为 `push2p` 改名，不在审计模板内，登记为已知偏离。
+- 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 `tc231-*` 6 条不符；绿阶段 `test_lang_asm` 12881→**12911**、`test_lang_disasm` 7865→**7923**，矩阵 1313→**1319**（1295 `same`、不符 0）；助记符 1711→**1713**、形式 3527→**3529**、键 103 不变、`insns.dat` 4300→**4302** 行；审计 1262/16/599→**1264/14/599**，`--check` 一致；Debug/Release 各 **284/284**、0 warning。

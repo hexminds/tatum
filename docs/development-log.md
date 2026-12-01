@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.312
+version: 0.313
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5477,3 +5477,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 6 条不符；绿阶段 `test_lang_asm` 12848→**12881**、`test_lang_disasm` 7816→**7865**，矩阵 1307→**1313**（1289 `same`、不符 0）；审计 1258/20/599→**1262/16/599**，`--check` 一致；助记符 1707→**1711**、形式 3523→**3527**、键 102→**103**、`insns.dat` 4292→**4300** 行；Debug/Release 各 **284/284**、0 warning。
 - 留白：`pushp`/`popp` 的 REX2 路径、EGPR R16–R31、冒号别名与显式 `{evex}`/`{rex2}` 前缀另批；ADR-0170 草案未预见的 `B1`/`LIG` 已回写 ADR、任务卡、语法与设计文档。
 - 版本：`development-status.md` 2.129→2.130、`development-log.md` 0.311→0.312、`plan/roadmap.md` 0.155→0.156、`design-insn-tables.md` 0.97→0.98、`syntax-v0.1.md` 1.53→1.54、ADR 索引 1.95→1.97、ADR-0170 0.1→0.3（Accepted）、审计报告 0.8→0.9。
+
+## 2026-12-02 P20 第四十七批批次二：APX REX2 `pushp`/`popp`（TC-231 / ADR-0171）
+
+- 用户经选项卡片先选「REX2 pushp/popp」，再确认「按方案开工」。取证脚本 `temp/probe_rex2.py`（NASM 3.02）确定 `pushp rax`=`d5 08 50`、`pushp r8`=`d5 09 50`、`popp r15`=`d5 09 5f`：payload=`08|reg[3]`（bit3 是 W 恒 1、bit0 是 R），操作码=`50|58 + reg[2:0]`；`r16` 起 payload bit4 置 1，留 EGPR 批次。NASM 的双操作数 `pushp rax,rbx` 实为 `push2p` 改名，登记为已知偏离。
+- 新增第十二种编码种类 `kind=12`：生成器 `ENC_REX2_RE` 与 `REX2.50/r`/`REX2.58/r` 两行数据，挂现有 `apx` 键；编码器 `emit_rex2_form()` 只发 3 字节（`D5`, payload, `opc|reg3`）且仅 64 位、`code<16`。反汇编 `parse_rex2()` 严格只收 payload 08/09、`D5` 后的操作码必须在 50–57/58–5F，并把 `c->opc` 归一成基操作码；因 50/58 与传统 push/pop 重叠，`BUCKET_CLASSES` 4→5 让 kind=12 独占 class 4，`render_kind12()` 用 `render_reg()` 渲染 r64，不经 ModRM。
+- 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 `tc231-*` 6 条不符；绿阶段 `test_lang_asm` 12881→**12911**、`test_lang_disasm` 7865→**7923**，矩阵 1313→**1319**（1295 `same`、不符 0）；审计 1262/16/599→**1264/14/599**，`--check` 一致；助记符 1711→**1713**、形式 3527→**3529**、键 103 不变、`insns.dat` 4300→**4302** 行；Debug/Release 各 **284/284**、0 warning。
+- 留白：EGPR R16–R31 的 `regs.dat` 门控与两路编码、冒号别名、显式 `{evex}`/`{rex2}` 前缀仍另案。
+- 版本：`development-status.md` 2.130→2.131、`development-log.md` 0.312→0.313、`plan/roadmap.md` 0.156→0.157、`design-insn-tables.md` 0.98→0.99、`syntax-v0.1.md` 1.54→1.55、ADR 索引 1.98→1.99、ADR-0171 0.1→0.2（Accepted）、审计报告 0.9→1.0。

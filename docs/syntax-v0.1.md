@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.54
+version: 1.55
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -857,7 +857,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 - SHA-512 / SM3 / SM4 扩展（TC-225 / ADR-0165）：`vsha512msg1`（`ymm` 目的 + `xmm` 源）、`vsha512msg2`（`ymm, ymm`）与 `vsha512rnds2`（`ymm, ymm, xmm`）为 VEX.256（pp=`F2`，map `0F38`），门控 `sha512`；`vsm3msg1`/`vsm3msg2`（`xmm, xmm, xmm`）与带 imm8 的 `vsm3rnds2`，VEX.128（`0F38`/`0F3A`，pp=`66`），门控 `sm3`；`vsm4key4`（pp=`F3`）与 `vsm4rnds4`（pp=`F2`）接受等宽的 `xmm`/`ymm` 三操作数，第三操作数可为同宽内存，门控 `sm4`。SHA512 与 SM3 只接受寄存器源；SDM 没有这些指令的 EVEX/zmm 形态。
 - Intel RAO-INT（TC-226 / ADR-0166）：`aadd`/`aand`/`aor`/`axor` 以内存为读改写目的、GPR 为源，操作码 `0F 38 FC`，pp 依次为 `NP`/`66`/`F2`/`F3`，门控 `rao-int`；每个助记符有 `m32,r32` 与 `m64,r64` 两个形式（64 位行的 REX.W 显式给出），内存宽度前缀可省略、由源操作数定宽，寄存器不能作目的。
 - 未来 ISA 三条（TC-229 / ADR-0169）：`urdmsr`/`uwrmsr` 是 `0F 38 F8` 的非特权 MSR 访问，两个 r64 操作数：`urdmsr` 用 `F2` 前缀、首操作数在 ModRM.rm（`/s`），`uwrmsr` 用 `F3` 前缀、首操作数在 ModRM.reg（`/r`）；门控现有 `x86-64`。vbitrev（AVX-512BMM）是 EVEX map6 的向量按位反转，vbitrev vzx,vzx/mvzx，xmm/ymm/zmm 等宽三档，收 `{k}{z}`、内存源按 TFV 压缩 disp8，门控 `avx512bmm`（双父级 `avx512f,avx512vl`）。三条都只有寄存器-寄存器这一种源形态，NASM 手册另列的 imm/APX 变体不在本仓范围。
-- APX 双寄存器栈操作（首批，TC-230 / ADR-0170）：`push2`/`push2p`/`pop2`/`pop2p` 接受两个 r64 操作数，走 EVEX map4（NP，固定 `FF /6` 与 `8F /0`），W 位区分 p 后缀；首操作数编码在 vvvv、次操作数在 ModRM.rm，EVEX.b 固定为 1，门控 `apx`（父级 `x86-64`）。只支持 R0–R15；`pushp`/`popp` 的 REX2 路径与 EGPR R16–R31 另批，冒号写法与显式 `{evex}`/`{rex2}` 前缀暂不收。
+- APX 双寄存器栈操作（首批，TC-230 / ADR-0170）：`push2`/`push2p`/`pop2`/`pop2p` 接受两个 r64 操作数，走 EVEX map4（NP，固定 `FF /6` 与 `8F /0`），W 位区分 p 后缀；首操作数编码在 vvvv、次操作数在 ModRM.rm，EVEX.b 固定为 1，门控 `apx`（父级 `x86-64`）。只支持 R0–R15。批次二（TC-231 / ADR-0171）补 `pushp`/`popp` 的单操作数 REX2 形式：`pushp r64` 编为 `D5 <08|reg[3]> <50|reg[2:0]>`、`popp r64` 编为 `D5 <08|reg[3]> <58|reg[2:0]>`，仅 64 位模式、同样门控 `apx`、同样只支持 R0–R15；NASM 的 `pushp rax, rbx`（编成 `push2p`）属双操作数改名，本实现拒收。EGPR R16–R31、冒号写法与显式 `{evex}`/`{rex2}` 前缀仍暂不收。
 - 浮点/整数传送（SSE/SSE2）：`movlps`/`movhps`/`movhlps`/`movlhps`（SSE）、`movlpd`/`movhpd`（SSE2），以及非临时存储 `movntdq`/`movnti` 与 `maskmovdqu`；`clflush`、`prefetchnta`/ `prefetcht0`/`prefetcht1`/`prefetcht2` 要求内存操作数。
 - 内存屏障与等待：`lfence`/`mfence`/`sfence`、`pause`。
 - 字符串指令（仅无操作数形式）：`movsb`/`movsw`/`movsd`/`movsq`、`stosb`/`stosw`/`stosd`/`stosq`、`lodsb`/`lodsw`/`lodsd`/`lodsq`、`cmpsb`/`cmpsw`/`cmpsd`/`cmpsq`、`scasb`/`scasw`/`scasd`/`scasq`。宽度由助记符后缀决定：`b` 无前缀，`w` 为 `66`，`d` 无前缀，`q` 为 REX.W。`movsd`/`cmpsd` 带操作数时仍按同名 SSE 指令编码。

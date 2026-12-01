@@ -222,7 +222,9 @@ static int fixed_split(const InsnForm *f, int *map, int *opc) {
     return k + 1;
 }
 
-#define BUCKET_CLASSES 4
+/* class 0 传统、1 VEX/XOP、2 EVEX、3 3DNow!、4 APX REX2（ADR-0171）。
+ * REX2 的 50/58 与传统 push/pop 同操作码，必须单开一类，不能靠 map 区分。 */
+#define BUCKET_CLASSES 5
 /* map 0..10：合法值是 1/2/3（0F/0F38/0F3A）、5/6（MAP5/MAP6，ADR-0133）
  * 与 8/9/10（XOP，ADR-0153），4 与 7 保留；桶按 map 直接索引，故上限取 11。 */
 #define BUCKET_MAPS 11
@@ -284,7 +286,7 @@ static int form_keys(const InsnForm *f, int *maps, int *opcs) {
     return n;
 }
 
-/* kind → 索引分类：0 传统、1 VEX/XOP、2 EVEX、3 3DNow!。
+/* kind → 索引分类：0 传统、1 VEX/XOP、2 EVEX、3 3DNow!、4 APX REX2。
  * 3DNow! 单独一类是因为它的 (map=1, opc=0x0F) 与传统映射的 `0F 0F`
  * 在字节上重叠，靠 class 区分而不是靠 opc。XOP 与 VEX 同类：两者的
  * map 值域（1–3 与 8–10）不重叠，桶本身就能分开。 */
@@ -294,6 +296,7 @@ static int kind_class(unsigned kind) {
     case 6: return 2;
     case 10: return 3;
     case 11: return 1;
+    case 12: return 4;
     default: return 0;
     }
 }
@@ -477,6 +480,9 @@ typedef struct {
     int                  pp;   /* 0、1=66、2=F3、3=F2 */
     int                  vl;   /* L / LL：0=128、1=256、2=512 */
     int                  vvvv; /* 第二源寄存器；-1 = 无 */
+    bool                 rex2; /* APX REX2（D5）已识别（ADR-0171） */
+    int                  rex2_payload; /* REX2 payload，本批仅 0x08/0x09 */
+    int                  rex2_reg;     /* 由 payload.R 与操作码低 3 位还原 */
     int                  evex_aaa; /* EVEX.aaa：0 = 无掩码，否则 kN */
     bool                 evex_z;   /* EVEX.z：零合并 */
     bool                 evex_b;   /* EVEX.b：广播或舍入/SAE */
@@ -2291,6 +2297,34 @@ static int seg_prefix_index(int b) {
     }
 }
 
+/* APX REX2（ADR-0171 D4）：D5 之后还有 payload 与 base|reg3 两个字节。
+ * 批次二只认 payload 08/09（W=1、R=reg[3]，R' 与 X/B 位为 0），
+ * 且操作码必须是 50–57 / 58–5F；不满足就把游标退回 D5 之后，
+ * 让上层按未知字节 db 输出。c->opc 改存**基**操作码，便于按桶匹配。 */
+static bool parse_rex2(Ctx *c) {
+    size_t save = c->i;
+    if (c->bits != 64) {
+        return false;
+    }
+    int payload = rd8(c);
+    int opc = rd8(c);
+    if (payload < 0 || opc < 0) {
+        c->i = save;
+        return false;
+    }
+    if ((payload != 0x08 && payload != 0x09) ||
+        ((opc & 0xF8) != 0x50 && (opc & 0xF8) != 0x58)) {
+        c->i = save;
+        return false;
+    }
+    c->rex2 = true;
+    c->rex2_payload = payload;
+    c->rex2_reg = (opc & 7) | ((payload & 1) << 3);
+    c->map = 0;
+    c->opc = opc & 0xF8;
+    return true;
+}
+
 /* 前缀扫描。返回 false 表示字节不足以构成指令。 */
 static bool scan_prefixes(Ctx *c) {
     c->seg = -1;
@@ -2383,6 +2417,17 @@ static bool store_mem_width_differs(const Ctx *c, const InsnForm *f) {
            !(rd->flags & (1 | 64)) && rd->reg_w != rd->mem_w;
 }
 
+/* APX REX2（kind 12）：寄存器在 payload.R + 操作码低 3 位，没有 ModRM。 */
+static bool render_kind12(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    if (!c->rex2 || c->bits != 64 || c->opc != f->opc) {
+        return false;
+    }
+    RegRef r = {c->rex2_reg, 8, 0, true};
+    out_str(o, d->mn);
+    out_str(o, " ");
+    return render_reg(o, &r, c->bits);
+}
+
 /* 命中后的渲染分派。 */
 static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     switch (f->kind) {
@@ -2398,6 +2443,7 @@ static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     case 9: return render_kind9(c, f, d, o);
     case 10: return render_kind10(c, f, d, o);
     case 11: return render_kind0(c, f, d, o);
+    case 12: return render_kind12(c, f, d, o);
     default: return false;
     }
 }
@@ -2464,6 +2510,8 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     } else if (opc == 0x8F && parse_xop(&c)) {
         /* XOP：三字节前缀 + 操作码都在 parse_xop 里吃完；失败时回退到
          * 传统映射的 `pop r/m`（parse_xop 已把游标复位）。 */
+    } else if (opc == 0xD5 && parse_rex2(&c)) {
+        /* APX REX2：payload 与操作码都在 parse_rex2 里吃完（ADR-0171）。 */
     } else if (opc == 0x0F) {
         int b2 = rd8(&c);
         if (b2 < 0) {
@@ -2537,7 +2585,10 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             /* 3DNow! 的 (map=1, opc=0F) 与传统 `0F 0F` 字节重叠，靠 class
              * 分开（kind_class 已把 kind=10 归到 3）。 */
             int cls;
-            if (t.evex) {
+            if (t.rex2) {
+                /* REX2 的 50/58 与传统 push/pop 操作码重叠，靠 class 分开。 */
+                cls = 4;
+            } else if (t.evex) {
                 /* EVEX 的 map 1/2/3 与 VEX、传统映射同号但字节不同。 */
                 cls = 2;
             } else if (t.vex) {

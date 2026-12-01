@@ -4298,3 +4298,5 @@ push2            r64,r64           EVEX.LIG.NDD.B1.NP.M4:FF/6    apx
 push2p           r64,r64           EVEX.LIG.NDD.B1.W.NP.M4:FF/6  apx
 pop2             r64,r64           EVEX.LIG.NDD.B1.NP.M4:8F/0    apx
 pop2p            r64,r64           EVEX.LIG.NDD.B1.W.NP.M4:8F/0  apx
+pushp            r64               REX2.50/r                 apx
+popp             r64               REX2.58/r                 apx

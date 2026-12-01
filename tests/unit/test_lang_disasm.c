@@ -1387,6 +1387,13 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F4 FC 18 FF F3", "push2p rax, rbx", false},
         {64, "62 F4 7C 18 8F C3", "pop2 rax, rbx", false},
         {64, "62 F4 FC 18 8F C3", "pop2p rax, rbx", false},
+    /* TC-231 / ADR-0171：REX2 两条，payload 08/09 + 50/58 基操作码。 */
+        {64, "D5 08 50", "pushp rax", false},
+        {64, "D5 08 53", "pushp rbx", false},
+        {64, "D5 09 50", "pushp r8", false},
+        {64, "D5 09 57", "pushp r15", false},
+        {64, "D5 08 58", "popp rax", false},
+        {64, "D5 09 5F", "popp r15", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2053,6 +2060,16 @@ static const RtCase RT_CASES[] = {
      "push2p rax, rbx\n"
      "pop2 rax, rbx\n"
      "pop2p rax, rbx\n",
+     "cpu apx\n"},
+    /* TC-231 / ADR-0171：REX2 两条整段往返。 */
+    {64,
+     "cpu apx\n"
+     "pushp rax\n"
+     "pushp rbx\n"
+     "pushp r8\n"
+     "pushp r15\n"
+     "popp rax\n"
+     "popp r15\n",
      "cpu apx\n"},
 };
 

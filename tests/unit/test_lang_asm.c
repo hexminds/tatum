@@ -20905,8 +20905,38 @@ static void run_tests(void) {
         asm_fail("push2 eax, ebx\n");
         asm_fail("push2 ax, bx\n");
         asm_fail("bits 32\npush2 rax, rbx\n");
-        asm_fail("pushp rax\n");
-        asm_fail("popp rax\n");
+    }
+
+    /* ---------------- TC-231 / ADR-0171：APX REX2 pushp/popp 两条 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_rex2.py）：payload = 08|reg[3]，
+         * 操作码 = 50|58 + reg[2:0]。 */
+        const unsigned char pushp_rax[] = {0xD5, 0x08, 0x50};
+        const unsigned char pushp_rbx[] = {0xD5, 0x08, 0x53};
+        const unsigned char pushp_r8[]  = {0xD5, 0x09, 0x50};
+        const unsigned char pushp_r15[] = {0xD5, 0x09, 0x57};
+        const unsigned char popp_rax[]  = {0xD5, 0x08, 0x58};
+        const unsigned char popp_r15[]  = {0xD5, 0x09, 0x5F};
+
+        asm_ok("pushp rax\n", pushp_rax, sizeof pushp_rax);
+        asm_ok("pushp rbx\n", pushp_rbx, sizeof pushp_rbx);
+        asm_ok("pushp r8\n", pushp_r8, sizeof pushp_r8);
+        asm_ok("pushp r15\n", pushp_r15, sizeof pushp_r15);
+        asm_ok("popp rax\n", popp_rax, sizeof popp_rax);
+        asm_ok("popp r15\n", popp_r15, sizeof popp_r15);
+        asm_ok("cpu apx\npushp rax\n", pushp_rax, sizeof pushp_rax);
+        asm_ok("cpu x86-64\ncpu apx\npopp r15\n", popp_r15, sizeof popp_r15);
+
+        /* 负例：非 64 位模式、错误宽度、内存/立即数/零或双操作数、缺门控。 */
+        asm_fail("bits 32\npushp rax\n");
+        asm_fail("pushp eax\n");
+        asm_fail("pushp ax\n");
+        asm_fail("pushp [rax]\n");
+        asm_fail("pushp 1\n");
+        asm_fail("pushp\n");
+        asm_fail("pushp rax, rbx\n");
+        asm_fail("popp rax, rbx\n");
+        asm_fail("cpu x86-64\npushp rax\n");
     }
 
     lang_pool_free(g_pool);

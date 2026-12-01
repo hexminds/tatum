@@ -7438,6 +7438,24 @@ static bool emit_enter_form(Asm *a, SBuf *b, const InsnForm *f,
     return true;
 }
 
+/* APX REX2（ADR-0171 D3）：`D5 <payload> <base|reg3>`。payload 的 bit3
+ * 是 W（恒 1），bit0 是寄存器号的 bit3；bit4（R'）要等 ADR-0170 D6
+ * 的 EGPR 批次才启用，这里限定 R0–R15，不能静默截断到低 4 位。 */
+static bool emit_rex2_form(SBuf *b, const InsnForm *f,
+                           const OperandList *ol) {
+    if (ol->n != 1 || ol->ops[0].kind != OP_REG || !ol->ops[0].reg) {
+        return false;
+    }
+    int code = ol->ops[0].reg->code;
+    if (code < 0 || code > 15) {
+        return false;
+    }
+    put8(b, 0xD5);
+    put8(b, (unsigned)(0x08 | ((code >> 3) & 1)));
+    put8(b, (unsigned)(f->opc | (code & 7)));
+    return true;
+}
+
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
@@ -7569,6 +7587,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
     if (f->kind == 9) {
         return emit_enter_form(a, b, f, ol);
+    }
+    if (f->kind == 12) {
+        return emit_rex2_form(b, f, ol);
     }
     if (f->kind == 2) {
         /* FIXED：忽略操作数（如 ax），按序发射固定字节。
@@ -8359,7 +8380,9 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
              * `vaesenc zmm1, zmm2, zmm3` 会静默编出 `62 …` 这种在实机上
              * 必然 #UD 的字节（TC-048 实测，连既有 AVX-512 行同病）。
              * VEX（kind 2/7）在 32 位模式合法，不受影响。 */
-            (f->kind == 6 && a->bits != 64)) {
+            (f->kind == 6 && a->bits != 64) ||
+            /* REX2（kind 12）只在长模式成立：bits 16/32 下的 D5 不是前缀。 */
+            (f->kind == 12 && a->bits != 64)) {
             mode_skip = true;
             continue;
         }

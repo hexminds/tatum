@@ -1559,6 +1559,12 @@ CASES = [
     ('tc230-push2p-rax-rbx', 'bits 64\npush2p rax, rbx\n'),
     ('tc230-pop2-rax-rbx', 'bits 64\npop2 rax, rbx\n'),
     ('tc230-pop2p-rax-rbx', 'bits 64\npop2p rax, rbx\n'),
+    ('tc231-pushp-rax', 'bits 64\npushp rax\n'),
+    ('tc231-pushp-rbx', 'bits 64\npushp rbx\n'),
+    ('tc231-pushp-r8', 'bits 64\npushp r8\n'),
+    ('tc231-pushp-r15', 'bits 64\npushp r15\n'),
+    ('tc231-popp-rax', 'bits 64\npopp rax\n'),
+    ('tc231-popp-r15', 'bits 64\npopp r15\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

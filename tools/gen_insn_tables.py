@@ -516,6 +516,11 @@ ENC_X87_RE = re.compile(
 #   只允许 /r：3DNow! 没有存储形式、没有 /N 组号、没有可组合前缀。
 ENC_3DNOW_RE = re.compile(r"^3DNOW\.([0-9A-Fa-f]{2})/r$")
 
+# APX REX2 形式（ADR-0171）：`D5 <payload> <base|reg3>`，payload 的 W 位
+# 恒 1、R 位取寄存器 bit3；基操作码由模板给出（50=pushp、58=popp），
+# 低 3 位在发射期填寄存器号。kind=12，不复用 FIXED（后者只能发固定字节）。
+ENC_REX2_RE = re.compile(r"^REX2\.([0-9A-Fa-f]{2})/r$")
+
 # 通用寄存器形式：GPR.[D64.|D16.][N66.][B16.|B64.]<映射>:<操作码>
 #                    (/r|/N|/n|/o|/s|/f)[+立即数]。
 #   /r  ModRM.reg = 第一操作数，rm = 最后一个非立即数操作数；
@@ -1315,6 +1320,17 @@ def parse() -> list[Form]:
                                         w = 0
                                         l = L_AUTO
                                 if not m:
+                                    m = ENC_REX2_RE.match(enc)
+                                    if m:
+                                        kind = 12
+                                        opc = int(m.group(1), 16)
+                                        flags = []
+                                        pp = map_ = 0
+                                        store = nomodrm = ib = False
+                                        ext = 0xFF
+                                        w = 0
+                                        l = L_AUTO
+                                if not m:
                                     m = ENC_GPR_RE.match(enc)
                                     if not m:
                                         fail(lineno,
@@ -1510,6 +1526,10 @@ def parse() -> list[Form]:
             if len(ops) != 2 or ops[0] != "mm" or \
                     ops[1] not in ("mm", "mm/m64"):
                 fail(lineno, "3DNOW forms must be written as 'mm,mm/m64'")
+        elif kind == 12:
+            # REX2：单 r64 操作数；批次二只做 R0–R15（ADR-0171 D1）。
+            if len(ops) != 1 or ops[0] != "r64":
+                fail(lineno, "REX2 forms need exactly one 'r64' operand")
         elif nomodrm:
             if ops:
                 fail(lineno, "/n forms must not declare operands")

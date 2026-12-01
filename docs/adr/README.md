@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.97
+version: 1.99
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -219,6 +219,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0168](0168-empty-data-and-standalone-oprefix.md) | P20 第四十五批：空数据声明、空 `org` 与独立 `o16`/`o32` 前缀（TC-228，**2026-12-01 用户选定**）：8 条空 `d*` 声明、1 条空 `org`、2 条独立前缀行按模式发 `66`；不改指令编码表/诊断码/生成物；审计候选预期 34→23 | Accepted | `src/lang_asm.c` / `tests/` / `docs/` |
 | [ADR-0169](0169-future-isa-msr-and-bitrev.md) | P20 第四十六批：未来 ISA 三条（TC-229，**2026-12-01 用户选定并确认开工**）：`urdmsr`/`uwrmsr`（SSE 0F38:F8，F2/F3 + `/s`/`/r`，挂现有 `x86-64`）与 `vbitrev`（EVEX.M6:81/r.TFV，`vzx` 三档）；新增 `avx512bmm` 键不挂现有 CPU 型号；审计候选预期 23→20 | Accepted | `tools/` / 生成表 / `tests/` / `docs/` |
 | [ADR-0170](0170-apx-push2-pop2-prelude.md) | P20 第四十七批前置方案：APX PUSH2/POP2 族（TC-230，**2026-12-02 用户选定「APX push2 前置方案」**）：六条候选拆三批——EVEX map4 四条（NDD，`FF /6`/`8F /0`，W 区分 p 后缀）、REX2 两条、EGPR R16–R31；首批只做 R0–R15，新增 `apx` 键并放行生成器/`parse_evex()` 的 map4；审计候选预期 20→16 | Accepted | `tools/gen_insn_tables.py` / `src/lang_disasm.c` / `tools/` / 生成表 / `tests/` / `docs/` |
+| [ADR-0171](0171-apx-rex2-push-pop.md) | P20 第四十七批批次二：APX REX2 `pushp` / `popp`（TC-231，**2026-12-02 用户选定**）：新增 kind=12 表达 `D5 <payload> <50+r|58+r>`，只做 R0–R15 单操作数，反汇编严格校验 payload 08/09；审计候选预期 16→14 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则
