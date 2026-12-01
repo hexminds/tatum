@@ -5313,6 +5313,17 @@ static void emit_vex_prefix(SBuf *b, int map, int pp, bool w, int l,
     }
 }
 
+/* 发射 XOP 前缀（3 字节：8F R̄X̄B̄|map | W v̄vvv L pp）。字段语义与 VEX
+ * 三字节形式相同，只是首字节为 0x8F、map 取 8/9/10（ADR-0153）。 */
+static void emit_xop_prefix(SBuf *b, int map, int pp, bool w, int l,
+                            int vvvv, bool r, bool x, bool bl) {
+    put8(b, 0x8F);
+    put8(b, (unsigned)(((r ? 0 : 1) << 7) | ((x ? 0 : 1) << 6) |
+                       ((bl ? 0 : 1) << 5) | (map & 0x1F)));
+    put8(b, (unsigned)((w ? 0x80 : 0) | ((~vvvv & 0xF) << 3) |
+                       (l << 2) | pp));
+}
+
 /* VEX 前缀 + 可选操作码 + ModRM。
  *
  * map：1=0F、2=0F38、3=0F3A；pp：0、1=66、2=F3、3=F2。
@@ -5321,11 +5332,11 @@ static void emit_vex_prefix(SBuf *b, int map, int pp, bool w, int l,
  * vec_rm：rm 必须是向量寄存器；kreg_rm：rm 必须是掩码寄存器；
  * 两者都为 false 时 rm 必须是通用寄存器。rm_vec_w：向量 rm 的期望
  * 宽度（0 表示随 l）；mem_w：内存期望宽度（0 表示随向量宽度，
- * -1 表示不检查）。 */
+ * -1 表示不检查）。xop 为真时发射 XOP 前缀（map 8/9/10）。 */
 static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
                            int vvvv, int reg_field, const unsigned char *opc,
                            int nopc, const Operand *rm, bool vec_rm,
-                           bool kreg_rm, int rm_vec_w, int mem_w,
+                           bool kreg_rm, int rm_vec_w, int mem_w, bool xop,
                            const char *mn, int line, int col) {
     if (reg_field < 0 || reg_field > 15 || vvvv < 0 || vvvv > 15) {
         diag_error_c_at("AS187", a->file, line, col,
@@ -5400,10 +5411,15 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
         use_me = true;
     }
 
-    emit_vex_prefix(b, map, pp, w, l, vvvv, reg_field >= 8,
-                    use_me && me.rex_x,
-                    rm->kind == OP_REG ? rm->reg->code >= 8
-                                       : (use_me && me.rex_b));
+    bool ext_r = reg_field >= 8;
+    bool ext_x = use_me && me.rex_x;
+    bool ext_b = rm->kind == OP_REG ? rm->reg->code >= 8
+                                    : (use_me && me.rex_b);
+    if (xop) {
+        emit_xop_prefix(b, map, pp, w, l, vvvv, ext_r, ext_x, ext_b);
+    } else {
+        emit_vex_prefix(b, map, pp, w, l, vvvv, ext_r, ext_x, ext_b);
+    }
     for (int i = 0; i < nopc; i++) {
         put8(b, opc[i]);
     }
@@ -6989,8 +7005,13 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
     if (f->nops == 0) {
         /* /n：无 ModRM，直接发射前缀与操作码。 */
-        emit_vex_prefix(b, f->map, f->pp, f->w != 0, f->l, 0, false, false,
-                        false);
+        if (f->kind == 11) {
+            emit_xop_prefix(b, f->map, f->pp, f->w != 0, f->l, 0, false,
+                            false, false);
+        } else {
+            emit_vex_prefix(b, f->map, f->pp, f->w != 0, f->l, 0, false,
+                            false, false);
+        }
         put8(b, f->opc);
         return true;
     }
@@ -7252,7 +7273,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                         opc, 1, rm,
                         (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
                         f->ops[rm_idx] == INSN_OP_K, rm_vec_w,
-                        rm_mem_w < 0 ? 0 : rm_mem_w, d->mn, line, col)) {
+                        rm_mem_w < 0 ? 0 : rm_mem_w, f->kind == 11, d->mn,
+                        line, col)) {
         return false;
     }
     return emit_trailing_imm8(a, f, ol, b, line, col);

@@ -4060,3 +4060,27 @@ hint_nop62  r64/m64          SSE.W.NP.0F:1F/6     -
 hint_nop63  r16/m16          SSE.66.0F:1F/7       -
 hint_nop63  r32/m32          SSE.NP.0F:1F/7       -
 hint_nop63  r64/m64          SSE.W.NP.0F:1F/7     -
+# TC-210 / ADR-0153：XOP 编码种类（0x8F + map 9）与 TBM/LWP 指令族。
+# TBM 的目的在 vvvv（NDD），源在 rm；LWP 两者都是纯寄存器 rm。
+blcfill     r32,r32/m32     XOP.NDD.NP.M9:01/1   tbm
+blcfill     r64,r64/m64     XOP.NDD.W.NP.M9:01/1 tbm
+blsfill     r32,r32/m32     XOP.NDD.NP.M9:01/2   tbm
+blsfill     r64,r64/m64     XOP.NDD.W.NP.M9:01/2 tbm
+blcs        r32,r32/m32     XOP.NDD.NP.M9:01/3   tbm
+blcs        r64,r64/m64     XOP.NDD.W.NP.M9:01/3 tbm
+tzmsk       r32,r32/m32     XOP.NDD.NP.M9:01/4   tbm
+tzmsk       r64,r64/m64     XOP.NDD.W.NP.M9:01/4 tbm
+blcic       r32,r32/m32     XOP.NDD.NP.M9:01/5   tbm
+blcic       r64,r64/m64     XOP.NDD.W.NP.M9:01/5 tbm
+blsic       r32,r32/m32     XOP.NDD.NP.M9:01/6   tbm
+blsic       r64,r64/m64     XOP.NDD.W.NP.M9:01/6 tbm
+t1mskc      r32,r32/m32     XOP.NDD.NP.M9:01/7   tbm
+t1mskc      r64,r64/m64     XOP.NDD.W.NP.M9:01/7 tbm
+blcmsk      r32,r32/m32     XOP.NDD.NP.M9:02/1   tbm
+blcmsk      r64,r64/m64     XOP.NDD.W.NP.M9:02/1 tbm
+blci        r32,r32/m32     XOP.NDD.NP.M9:02/6   tbm
+blci        r64,r64/m64     XOP.NDD.W.NP.M9:02/6 tbm
+llwpcb      r32              XOP.NP.M9:12/0       lwp
+llwpcb      r64              XOP.W.NP.M9:12/0     lwp
+slwpcb      r32              XOP.NP.M9:12/1       lwp
+slwpcb      r64              XOP.W.NP.M9:12/1     lwp

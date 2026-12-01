@@ -405,7 +405,8 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
 X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m80", "m", "m16"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
-MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3, "M5": 5, "M6": 6}
+MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3,
+       "M5": 5, "M6": 6, "M8": 8, "M9": 9, "M10": 10}
 # 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)
 ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3}
 
@@ -414,6 +415,17 @@ L_AUTO = 0xFF
 ENC_RE = re.compile(
     r"^VEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
     r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib2?)?$"
+)
+
+# XOP 前缀形式（AMD TBM/LWP 与 XOP 向量族）：XOP.[flag.]*<pp>.<映射>:<操作码>
+#                    (/r|/N)[+ib|+ib2]。
+#   前缀字节为 8F（三字节），第二字节低 5 位是映射号 8/9/10；其余字段
+#   （R/X/B 取反、W、vvvv、L、pp）与 VEX 同义。映射号与 VEX 的 1/2/3 不冲突，
+#   解码时按第二字节低 5 位 >= 8 与 0x8F 的 pop 形式区分（ADR-0153）。
+#   与 VEX 一样，本族没有 /s 与 /n：XOP 形式的目的恒在寄存器侧。
+ENC_XOP_RE = re.compile(
+    r"^XOP\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(M8|M9|M10):"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7])(\+ib2?)?$"
 )
 
 # EVEX 前缀形式（AVX-512）：EVEX.[flag.]*<pp>.<映射>:<操作码>
@@ -1007,8 +1019,12 @@ def parse() -> list[Form]:
         modrm = 1
         br = 0
         opc2 = 0
-        m = ENC_RE.match(enc)
+        m = ENC_XOP_RE.match(enc)
+        is_xop = m is not None
+        if not m:
+            m = ENC_RE.match(enc)
         if m:
+            kind = 11 if is_xop else 0
             flag_text = m.group(1)
             flags = [s for s in flag_text.split(".") if s]
             for flag in flags:
@@ -1582,14 +1598,15 @@ typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
-    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6 */
+    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6、
+                           * 8/9/10=XOP 映射 */
     unsigned char opc;    /* map 后的操作码字节 */
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
     unsigned char ext;    /* ModRM.reg 组扩展；0xFF 表示 /r（reg=第一操作数） */
     unsigned char ib;     /* 末尾追加的 imm8 个数（0/1/2） */
-    unsigned char w;      /* VEX.W */
-    unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L */
+    unsigned char w;      /* VEX.W / XOP.W */
+    unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L / XOP.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
     unsigned char kind;   /* 0=VEX 前缀、1=传统 SSE 前缀（pp 为强制前缀）、
                            * 2=固定字节序列（无 ModRM）、3=x87、
@@ -1598,7 +1615,8 @@ typedef struct {
                            * 7=远指针立即跳转（FAR.：opcode+off16+seg16）、
                            * 8=绝对地址内存（MOFFS.：opcode+offs16，无 ModRM）、
                            * 9=双立即数（ENTER.：opcode+imm16+imm8）、
-                           * 10=3DNow!（0F 0F /r + ModRM + 后缀 imm8） */
+                           * 10=3DNow!（0F 0F /r + ModRM + 后缀 imm8）、
+                           * 11=XOP 前缀（8F + map 8/9/10） */
     unsigned char nfix;   /* kind=2：固定字节个数（1..4） */
     unsigned char fix[4]; /* kind=2：按序发射的固定字节 */
     unsigned char esc;    /* kind=3：x87 转义字节 D8–DF */

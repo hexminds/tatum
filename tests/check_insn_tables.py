@@ -42,7 +42,7 @@ GEN_FILES = ("gen_insn_tables.py", "gen_cpu_tables.py", "insns.dat",
 # 「可访存的形式必须有访问类」（ADR-0065 D3），这里按行的操作数个数补
 # 一条全 `x` 的存根——`x` 只是占位，用例断言的是其它字段。
 _ENC_FIRST = ("FIXED", "GPR", "VEX", "EVEX", "SSE", "3DNOW", "MOFFS",
-              "FAR", "ENTER", "BR", "void")
+              "FAR", "ENTER", "BR", "XOP", "void")
 
 
 def _stub_letter(nops: int) -> str:

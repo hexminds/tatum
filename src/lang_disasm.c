@@ -213,9 +213,9 @@ static int fixed_split(const InsnForm *f, int *map, int *opc) {
 }
 
 #define BUCKET_CLASSES 4
-/* map 0..6：合法值是 1/2/3（0F/0F38/0F3A）与 5/6（MAP5/MAP6，ADR-0133），
- * 4 与 7 保留；桶按 map 直接索引，故上限取 7。 */
-#define BUCKET_MAPS 7
+/* map 0..10：合法值是 1/2/3（0F/0F38/0F3A）、5/6（MAP5/MAP6，ADR-0133）
+ * 与 8/9/10（XOP，ADR-0153），4 与 7 保留；桶按 map 直接索引，故上限取 11。 */
+#define BUCKET_MAPS 11
 
 typedef struct {
     bool     built;
@@ -274,14 +274,16 @@ static int form_keys(const InsnForm *f, int *maps, int *opcs) {
     return n;
 }
 
-/* kind → 索引分类：0 传统、1 VEX、2 EVEX、3 3DNow!。
+/* kind → 索引分类：0 传统、1 VEX/XOP、2 EVEX、3 3DNow!。
  * 3DNow! 单独一类是因为它的 (map=1, opc=0x0F) 与传统映射的 `0F 0F`
- * 在字节上重叠，靠 class 区分而不是靠 opc。 */
+ * 在字节上重叠，靠 class 区分而不是靠 opc。XOP 与 VEX 同类：两者的
+ * map 值域（1–3 与 8–10）不重叠，桶本身就能分开。 */
 static int kind_class(unsigned kind) {
     switch (kind) {
     case 0: return 1;
     case 6: return 2;
     case 10: return 3;
+    case 11: return 1;
     default: return 0;
     }
 }
@@ -459,7 +461,7 @@ typedef struct {
     int                  rex;   /* -1 或 0x40..0x4F（VEX/EVEX 由前缀合成） */
     int                  map;
     int                  opc;
-    /* VEX / EVEX 前缀（ADR-0053 D7 第二批） */
+    /* VEX / EVEX / XOP 前缀（ADR-0053 D7 第二批，ADR-0153） */
     bool                 vex;
     bool                 evex;
     int                  pp;   /* 0、1=66、2=F3、3=F2 */
@@ -1362,6 +1364,46 @@ static bool parse_vex(Ctx *c, int lead) {
     return true;
 }
 
+/* XOP 前缀（3 字节：8F R̄X̄B̄|map | W vvvv L pp）。判别规则：0x8F 的第二
+ * 字节低 5 位（map）为 8/9/10 时按 XOP 解析；`pop r/m` 的 ModRM.reg 恒为
+ * 0（唯一合法组号），低 5 位因而恒在 0–7，不会误判（ADR-0153）。NASM
+ * 实测 XOP 在 16/32/64 位模式都可用，故不做模式门控。 */
+static bool parse_xop(Ctx *c) {
+    size_t start = c->i;
+    int    b2 = rd8(c);
+    if (b2 < 0) {
+        c->i = start;
+        return false;
+    }
+    int map = b2 & 0x1F;
+    if (map < 8 || map > 10) {
+        c->i = start;
+        return false;
+    }
+    int b3 = rd8(c);
+    int opc = rd8(c);
+    if (b3 < 0 || opc < 0) {
+        c->i = start;
+        return false;
+    }
+    int r = (b2 & 0x80) ? 0 : 1;
+    int x = (b2 & 0x40) ? 0 : 1;
+    int b = (b2 & 0x20) ? 0 : 1;
+    int w = (b3 >> 7) & 1;
+    int vvvv = (~b3 >> 3) & 0xF;
+    int l = (b3 >> 2) & 1;
+    int pp = b3 & 3;
+
+    c->vex = true;
+    c->map = map;
+    c->opc = opc;
+    c->pp = pp;
+    c->vl = l;
+    c->vvvv = vvvv;
+    c->rex = 0x40 | (w << 3) | (r << 2) | (x << 1) | b;
+    return true;
+}
+
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。位域紧贴编码器 emit_evex_prefix()：
  *   P0 = R̄X̄B̄R̄' 0 mmm    mmm 3 位（1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6；
  *                        0/4/7 非法，bit3 仍必须为 0，ADR-0133）
@@ -1486,7 +1528,8 @@ static bool form_rm_ok(const InsnForm *f, int rm_idx, bool mem) {
     return true;
 }
 
-/* VEX 形式（kind 0）：前缀已解析，操作数按 role/store 定位。
+/* VEX / XOP 形式（kind 0 / 11）：前缀已解析，操作数按 role/store 定位。
+ * XOP 的字段语义与 VEX 相同（只换前缀字节与 map 值域），故共用本函数。
  *
  * 位置规则来自编码器（`enc_vex_form`，design-disassembler.md §7.2）：
  *   role 0    → 无 vvvv，reg = 第一个、rm = 最后一个非立即数
@@ -2292,6 +2335,7 @@ static bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     case 8: return render_kind8(c, f, d, o);
     case 9: return render_kind9(c, f, d, o);
     case 10: return render_kind10(c, f, d, o);
+    case 11: return render_kind0(c, f, d, o);
     default: return false;
     }
 }
@@ -2355,6 +2399,9 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         /* VEX 前缀已经吃掉了操作码，直接进候选循环。 */
     } else if (opc == 0x62 && parse_evex(&c)) {
         /* EVEX：四个前缀字节 + 操作码都在 parse_evex 里吃完。 */
+    } else if (opc == 0x8F && parse_xop(&c)) {
+        /* XOP：三字节前缀 + 操作码都在 parse_xop 里吃完；失败时回退到
+         * 传统映射的 `pop r/m`（parse_xop 已把游标复位）。 */
     } else if (opc == 0x0F) {
         int b2 = rd8(&c);
         if (b2 < 0) {
@@ -2458,8 +2505,8 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 if (best_rank == 1 && f->kind != 2) {
                     continue;
                 }
-                /* VEX 形式只与 VEX 前缀匹配；第二趟（66 当宽度）与它无关。 */
-                if (f->kind == 0 || f->kind == 6) {
+                /* VEX / XOP 形式只与前缀匹配；第二趟（66 当宽度）与它们无关。 */
+                if (f->kind == 0 || f->kind == 6 || f->kind == 11) {
                     if (pass == 1) {
                         continue;
                     }

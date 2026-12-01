@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.83
+version: 0.84
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1607,6 +1607,15 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `fld`/`fst`/`fstp` 因此多出 0 操作数个数，`xref_access.dat` 的三个既有键改写为 `fld:1`/`fst:1`/`fstp:1`；零操作数形式无可访存操作数，不需要新条目。
 - 反汇编：`FIXED` 行以 rank 0 且同字节按行序取靠前行，22 个字节模式统一渲染零操作数文本（含 `DE C1` 的 `fadd` 而非 `faddp`）；重编字节不变，22 条 DecCase + 整段往返覆盖。
 - 验证：红阶段 `test_lang_asm` 22/11862、`test_lang_disasm` 17/6260 失败、矩阵 22 条不符；绿阶段 **11884** / **6329**，矩阵 1038 条（1014 条 `same`、不符 0）；Debug/Release 各 284/284；审计两侧成功 1176、候选 102、未定 599。
+
+## 2026-12-01：XOP 编码种类地基与 TBM/LWP（TC-210 / ADR-0153）
+
+- 新增编码种类 `kind=11`：三字节 XOP 前缀 `8F R̄X̄B̄|map | W v̄vvv L pp`，map 取 8/9/10。生成器新增 `XOP.<flags>.<pp>.M8/M9/M10:<opc>/(/r|/N)[+ib]` 规格，`InsnForm` 不加字段；`XOP` 进 `check_insn_tables.py` 的编码首词表，头文件 kind/map/w/l 注释同步。
+- 编码器新增 `emit_xop_prefix()`，`emit_vex_modrm()` 加 `xop` 参数换前缀；XOP 不额外发 REX，R/X/B 扩展仍由前缀承载。反汇编新增 `parse_xop()`：`0x8F` 后第二字节低 5 位为 8/9/10 才按 XOP 解析，失败复位游标回退 `pop r/m`（`pop` 的 ModRM.reg 恒为 0，低 5 位恒 0–7，不与 XOP 冲突）；XOP 归 VEX 索引类，`BUCKET_MAPS` 7→**11**，`render_form` 的 `case 11` 复用 `render_kind0`，第二趟「66 当宽度」跳过 11。
+- 数据 22 行：TBM 9 个助记符各 `r32,r32/m32` 与 `r64,r64/m64` 两行（`XOP.NDD[.W].NP.M9:<opc>/<ext>`，目的在 vvvv、源在 rm）；`llwpcb`/`slwpcb` 各 `r32`/`r64`（`XOP[.W].NP.M9:12/0`、`/1`，纯寄存器 rm）。`xref_access.dat` 追加 9 条 `- r`；LWP 无可访存操作数不登记。
+- 能力键新增 `tbm`（`CPUID 8000_0001H:ECX[21]`）与 `lwp`（bit 15），型号 `bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 81→**83**。不建单一 `xop` 键：XOP 是编码前缀，向量族另批按 bit 11 建键。
+- 验证：红阶段 `test_lang_asm` 23 条失败、`test_lang_disasm` 23 条失败、矩阵 `tc210-*` 21 条不符；绿阶段 **12032** / **6676** 全绿，矩阵 1070→**1091** 条（1067 条 `same`、不符 0）；助记符 1583→**1594**、形式 3353→**3375**、`insns.dat` 4062→**4086** 行；审计两侧成功 1176→**1187**、候选 102→**91**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。22 个形式的字节与 NASM 3.02、iced-x86 1.22 三方一致。
+- 已知边界：VEX 与 XOP 共用的匹配层尚未按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此），另案处理。
 
 ## 2026-12-01：HINT_NOP 收尾（TC-209 / ADR-0152）
 

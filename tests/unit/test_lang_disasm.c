@@ -1117,6 +1117,32 @@ static const DecCase DEC_CASES[] = {
         {64, "66 0F 1F F8", "hint_nop63 ax", false},
         {64, "48 0F 1F F8", "hint_nop63 rax", false},
         {64, "66 0F 1F 38", "hint_nop63 word [rax]", false},
+    /* TC-210 / ADR-0153：XOP（TBM/LWP）与 0x8F 的 pop 判别 */
+        {64, "8F E9 78 01 CB", "blcfill eax, ebx", false},
+        {64, "8F E9 F8 01 CB", "blcfill rax, rbx", false},
+        {64, "8F E9 78 01 08", "blcfill eax, dword [rax]", false},
+        {64, "8F E9 F8 01 08", "blcfill rax, qword [rax]", false},
+        {64, "8F E9 78 02 F3", "blci eax, ebx", false},
+        {64, "8F E9 78 01 EB", "blcic eax, ebx", false},
+        {64, "8F E9 78 02 CB", "blcmsk eax, ebx", false},
+        {64, "8F E9 78 01 DB", "blcs eax, ebx", false},
+        {64, "8F E9 78 01 D3", "blsfill eax, ebx", false},
+        {64, "8F E9 78 01 F3", "blsic eax, ebx", false},
+        {64, "8F E9 78 01 FB", "t1mskc eax, ebx", false},
+        {64, "8F E9 78 01 E3", "tzmsk eax, ebx", false},
+        {64, "8F C9 78 01 C8", "blcfill eax, r8d", false},
+        {64, "8F E9 38 01 C8", "blcfill r8d, eax", false},
+        {64, "8F E9 78 12 C0", "llwpcb eax", false},
+        {64, "8F E9 F8 12 C0", "llwpcb rax", false},
+        {64, "8F C9 78 12 C0", "llwpcb r8d", false},
+        {64, "8F E9 78 12 C8", "slwpcb eax", false},
+        {64, "8F E9 F8 12 C8", "slwpcb rax", false},
+        {64, "8F C9 78 12 C8", "slwpcb r8d", false},
+        {32, "8F E9 78 01 CB", "blcfill eax, ebx", false},
+        {16, "8F E9 78 01 CB", "blcfill eax, ebx", false},
+        /* 0x8F 的 pop 路径不受 XOP 判别影响 */
+        {64, "8F 00", "pop qword [rax]", false},
+        {64, "66 8F 00", "pop word [rax]", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1719,6 +1745,23 @@ static const RtCase RT_CASES[] = {
      "hint_nop56 dword [rax]\n"
      "hint_nop63 rax\n"
      "hint_nop63 word [rax]\n"},
+    /* TC-210 / ADR-0153：XOP（TBM/LWP）整段往返，覆盖两种宽度与内存形。 */
+    {64,
+     "blcfill eax, ebx\n"
+     "blcfill rax, rbx\n"
+     "blcfill eax, dword [rax]\n"
+     "blci eax, ebx\n"
+     "blcic eax, ebx\n"
+     "blcmsk eax, ebx\n"
+     "blcs eax, ebx\n"
+     "blsfill eax, ebx\n"
+     "blsic eax, ebx\n"
+     "t1mskc eax, ebx\n"
+     "tzmsk eax, ebx\n"
+     "llwpcb eax\n"
+     "llwpcb rax\n"
+     "slwpcb eax\n"
+     "slwpcb rax\n"},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,

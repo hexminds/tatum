@@ -19629,6 +19629,54 @@ static void run_tests(void) {
     asm_fail("hint_nop1 ax, bx\n");
     asm_fail("hint_nop1 byte [rax]\n");
     asm_fail("hint_nop1 1\n");
+    /* ---------------- TC-210 / ADR-0153：XOP（TBM/LWP） ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[8];
+            int           n;
+        } cases[] = {
+        /* TBM 9 个助记符的 32 位代表形式 */
+        {"blcfill eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xCB}, 5},
+        {"blci eax, ebx\n", {0x8F, 0xE9, 0x78, 0x02, 0xF3}, 5},
+        {"blcic eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xEB}, 5},
+        {"blcmsk eax, ebx\n", {0x8F, 0xE9, 0x78, 0x02, 0xCB}, 5},
+        {"blcs eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xDB}, 5},
+        {"blsfill eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xD3}, 5},
+        {"blsic eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xF3}, 5},
+        {"t1mskc eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xFB}, 5},
+        {"tzmsk eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xE3}, 5},
+        /* 64 位宽度、内存源、REX.R/REX.B 扩展（XOP 前缀自带） */
+        {"blcfill rax, rbx\n", {0x8F, 0xE9, 0xF8, 0x01, 0xCB}, 5},
+        {"blcfill eax, [rax]\n", {0x8F, 0xE9, 0x78, 0x01, 0x08}, 5},
+        {"blcfill rax, [rax]\n", {0x8F, 0xE9, 0xF8, 0x01, 0x08}, 5},
+        {"blcfill eax, r8d\n", {0x8F, 0xC9, 0x78, 0x01, 0xC8}, 5},
+        {"blcfill r8d, eax\n", {0x8F, 0xE9, 0x38, 0x01, 0xC8}, 5},
+        /* LWP：只有寄存器形式，W 位区分 32/64 */
+        {"llwpcb eax\n", {0x8F, 0xE9, 0x78, 0x12, 0xC0}, 5},
+        {"llwpcb rax\n", {0x8F, 0xE9, 0xF8, 0x12, 0xC0}, 5},
+        {"llwpcb r8d\n", {0x8F, 0xC9, 0x78, 0x12, 0xC0}, 5},
+        {"slwpcb eax\n", {0x8F, 0xE9, 0x78, 0x12, 0xC8}, 5},
+        {"slwpcb rax\n", {0x8F, 0xE9, 0xF8, 0x12, 0xC8}, 5},
+        {"slwpcb r8d\n", {0x8F, 0xC9, 0x78, 0x12, 0xC8}, 5},
+        /* XOP 在 16/32 位模式下同样可用，字节与 64 位相同 */
+        {"bits 16\nblcfill eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xCB}, 5},
+        {"bits 32\nblcfill eax, ebx\n", {0x8F, 0xE9, 0x78, 0x01, 0xCB}, 5},
+        {"bits 32\nblcfill eax, [ebx]\n", {0x8F, 0xE9, 0x78, 0x01, 0x0B}, 5},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 负例：无 16 位宽度、无内存/高位寄存器形式、缺 tbm/lwp 能力键时拒绝。
+     * `bits 32` 下的 `r64` 不在本批断言：VEX/XOP 共用的匹配层尚未做
+     * 模式判定（既有缺口，见本批交接记录的偏离项）。 */
+    asm_fail("blcfill ax, bx\n");
+    asm_fail("blcfill eax, ah\n");
+    asm_fail("llwpcb [rax]\n");
+    asm_fail("slwpcb [rax]\n");
+    asm_fail("cpu sse2\nblcfill eax, ebx\n");
+    asm_fail("cpu sse2\nllwpcb eax\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

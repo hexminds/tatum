@@ -1349,3 +1349,13 @@ hint_nop60   a
 hint_nop61   a
 hint_nop62   a
 hint_nop63   a
+# TC-210 / ADR-0153：TBM 目的为寄存器、源可访存（LWP 纯寄存器，无需登记）。
+blcfill      - r
+blci         - r
+blcic        - r
+blcmsk       - r
+blcs         - r
+blsfill      - r
+blsic        - r
+t1mskc       - r
+tzmsk        - r

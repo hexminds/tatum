@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.293
+version: 0.294
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5290,3 +5290,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 测试：`test_lang_asm` 新增 39 条正例、6 条 `hint_nop0` 负例，TC-198 块的原 `hint_nop44` 负例改为 `hint_nop64`；`test_lang_disasm` 新增 17 条 DecCase 与整段往返；矩阵新增 32 条 `tc209-*`。
 - 验证：红阶段 `test_lang_asm` 42/11934、`test_lang_disasm` 17/6368 失败、矩阵 32 条不符；绿阶段 **11974** / **6483**、矩阵 1070 条（1046 `same`、不符 0）；Debug/Release 各 284/284；审计 102 / 599 不变，`--check` 一致；`check_insn_tables.py` 与文档门禁全绿。
 - 版本：`development-status.md` 2.110→2.111、`development-log.md` 0.292→0.293、`plan/roadmap.md` 0.138→0.139、`syntax-v0.1.md` 1.41→1.42、`design-insn-tables.md` 0.82→0.83、ADR 索引 1.77→1.78、ADR-0152 0.1→0.2（Accepted）。
+
+## 2026-12-01 P20 第三十二批：XOP 编码种类地基与 TBM/LWP（TC-210 / ADR-0153）
+
+- 用户确认「按方案开工」，ADR-0153 转 Accepted、TC-210 转 Confirmed。新增编码种类 `kind=11`（XOP，三字节前缀 `8F` + map 8/9/10）；生成器新增 `XOP.<flags>.<pp>.M8/M9/M10:<opc>/(/r|/N)[+ib]` 规格，`InsnForm` 不加字段，`check_insn_tables.py` 的编码首词表加 `XOP`。
+- `tools/insns.dat` 追加 22 行 / 11 个助记符：TBM 9 条 `blcfill`/`blci`/`blcic`/`blcmsk`/`blcs`/`blsfill`/`blsic`/`t1mskc`/`tzmsk`，各 `r32,r32/m32` 与 `r64,r64/m64`（`XOP.NDD[.W].NP.M9:<opc>/<ext>`，目的在 vvvv）；LWP `llwpcb`/`slwpcb` 各 `r32`/`r64`（`XOP[.W].NP.M9:12/0`、`/1`）。`tools/xref_access.dat` 追加 9 条 `- r`。
+- 能力键：新增 `tbm`（`CPUID 8000_0001H:ECX[21]`）与 `lwp`（bit 15），`bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 81→**83**。不建单一 `xop` 键，XOP 向量族另批按 bit 11 建键。
+- 编码器：新增 `emit_xop_prefix()`，`emit_vex_modrm()` 加 `xop` 参数换前缀；XOP 不额外发 REX。反汇编：新增 `parse_xop()`（第二字节低 5 位 ≥ 8 才按 XOP，失败复位回退 `pop r/m`），`kind_class(11)=1`、`BUCKET_MAPS` 7→11、`render_form` 的 `case 11` 复用 `render_kind0`、第二趟跳过 11。
+- 测试：`test_lang_asm` 新增 25 条正例与 7 条负例（16 位宽度、高位寄存器、LWP 内存形、缺键门控），`test_lang_disasm` 新增 23 条 DecCase 与整段往返（含 `pop qword [rax]`/`pop word [rax]` 的 0x8F 回归），矩阵新增 21 条 `tc210-*`。
+- 验证：红阶段 `test_lang_asm` 23 条失败、`test_lang_disasm` 23 条失败、矩阵 21 条不符；绿阶段 **12032** / **6676**、矩阵 1091 条（1067 `same`、不符 0）；Debug/Release 各 284/284；审计两侧成功 1176→**1187**、候选 102→**91**、未定 599，`--check` 一致；22 个形式 bytes 与 NASM 3.02、iced-x86 1.22 三方一致。
+- 已知边界：VEX/XOP 共用匹配层不按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此），未在本批修，交接记录已登记待另案。
+- 版本：`development-status.md` 2.111→2.112、`development-log.md` 0.293→0.294、`plan/roadmap.md` 0.139→0.140、`syntax-v0.1.md` 1.42→1.43、`design-insn-tables.md` 0.83→0.84、ADR 索引 1.78→1.79、ADR-0153 0.1→0.2（Accepted）。
