@@ -1,7 +1,7 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -18,7 +18,7 @@ source_of_truth: false
 
 - 绿区动作（跑检查、补测试、文档措辞、格式）可免卡；**黄区及以上
   无 `status: Confirmed` 的卡不得写实现代码**（权限分级见
-  `../AGENTS.md` §4，无卡不得写实现见 §2）。
+  [`AGENTS.md`](../../AGENTS.md) §4，无卡不得写实现见 §2）。
 - `level` 的 L0–L3 含义与判定依据见 [`change-control.md`](change-control.md) §1；卡内只记结论，
   不复述分级规则。
 - 卡状态：`Draft` = 方案未定或未获授权；`Confirmed` = 已批准，可写实现

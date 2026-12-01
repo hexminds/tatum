@@ -6,8 +6,8 @@
  *     否则严格 YAML 解析（VitePress 的搜索索引）会失败；
  *  2. 修复少量既有 Markdown 缺陷（CommonMark 不支持代码段内用 \` 转义），
  *     这些行会让表格串列或端口渲染出裸标签；
- *  3. 把仓库根 AGENTS.md 复制为镜像根 AGENTS.md，并把指向它的链接改到
- *     站内 /AGENTS（避免同一份契约在站点里以 GitHub 外链呈现）。
+ *  3. 把仓库根 AGENTS.md 改写为镜像根 AGENTS.md：仓库相对链接映射到站内
+ *     路由（docs/ 之外改 GitHub），指向它的链接改到站内 /AGENTS。
  * 副本是生成物，已加入 .gitignore，每次构建前重建。
  */
 import fs from 'node:fs'
@@ -113,8 +113,7 @@ function rewriteOneLink(relPath, target) {
 /**
  * docs/ 之外的链接（AGENTS.md、源码、脚本、任务卡等）和没有站点入口页的
  * 目录链接，在镜像里改写为 GitHub 链接；源文档保持相对路径不变。
- */
-function rewriteRepoLinks(relPath, source) {
+ */function rewriteRepoLinks(relPath, source) {
   let fence = ''
   return source
     .split('\n')
@@ -129,6 +128,72 @@ function rewriteRepoLinks(relPath, source) {
       if (fence) return line
       return line.replace(/\]\(([^)\s]+)\)/g, (whole, target) => {
         const rewritten = rewriteOneLink(relPath, target)
+        return rewritten === target ? whole : `](${rewritten})`
+      })
+    })
+    .join('\n')
+}
+
+/** docs/ 下的 README/00-index 在镜像里的落地路由，与 config.mts 的 rewrites 一致。 */
+const docsRouteOverrides = {
+  '00-index.md': '/',
+  'adr/README.md': '/adr/',
+  'comparison/README.md': '/comparison/',
+  'onboarding/README.md': '/onboarding/'
+}
+
+function docsRoute(relInDocs, hash) {
+  const override = docsRouteOverrides[relInDocs]
+  return override ? `${override}${hash}` : `/${relInDocs.replace(/\.md$/, '')}${hash}`
+}
+
+/**
+ * AGENTS.md 在仓库根，链接写法是仓库相对路径（如 docs/01-charter.md）。
+ * 站点里它位于镜像根，docs/ 的内容也挂在根上，因此 docs 内文件要映射成
+ * 站内路由；docs 之外的目标（源码、任务卡、缺陷记录）仍改 GitHub。
+ */
+function rewriteAgentsLink(target) {
+  if (/^(?:https?:|mailto:|#|data:|\/)/.test(target)) return target
+  if (target.includes('{') || target.includes('<')) return target
+  const hashAt = target.indexOf('#')
+  const rawPath = hashAt === -1 ? target : target.slice(0, hashAt)
+  const hash = hashAt === -1 ? '' : target.slice(hashAt)
+  if (!rawPath) return target
+
+  const resolved = path.resolve(repoRoot, rawPath)
+  if (!fs.existsSync(resolved)) return target
+  if (resolved === path.join(repoRoot, 'AGENTS.md')) return '/AGENTS'
+
+  const stat = fs.statSync(resolved)
+  if (isInsideDocs(resolved)) {
+    const relInDocs = path.relative(sourceDir, resolved).split(path.sep).join('/')
+    if (!stat.isDirectory()) return docsRoute(relInDocs, hash)
+    const hasSiteIndex =
+      fs.existsSync(path.join(resolved, 'index.md')) ||
+      (README_REWRITE_DIRS.has(relInDocs) && fs.existsSync(path.join(resolved, 'README.md')))
+    if (hasSiteIndex) return `/${relInDocs}/${hash}`
+  }
+
+  const relRepo = path.relative(repoRoot, resolved).split(path.sep).join('/')
+  const kind = stat.isDirectory() ? 'tree' : 'blob'
+  return `${repoUrl}/${kind}/${repoBranch}/${relRepo}${hash}`
+}
+
+function rewriteAgentsSource(source) {
+  let fence = ''
+  return source
+    .split('\n')
+    .map((line) => {
+      const matched = /^\s*(`{3,}|~{3,})/.exec(line)
+      if (matched) {
+        const marker = matched[1][0]
+        if (!fence) fence = marker
+        else if (fence === marker) fence = ''
+        return line
+      }
+      if (fence) return line
+      return line.replace(/\]\(([^)\s]+)\)/g, (whole, target) => {
+        const rewritten = rewriteAgentsLink(target)
         return rewritten === target ? whole : `](${rewritten})`
       })
     })
@@ -169,8 +234,13 @@ function copyDir(from, to, rel = '') {
 fs.rmSync(targetDir, { recursive: true, force: true })
 copyDir(sourceDir, targetDir)
 // 仓库根的 AGENTS.md 不属于 docs/，但文档中心把它作为可站内阅读的契约页；
-// 正文没有 Markdown 链接，直接复制即可（无需 frontmatter 修复或链接改写）。
-fs.copyFileSync(path.join(repoRoot, 'AGENTS.md'), path.join(targetDir, 'AGENTS.md'))
+// 它的链接以仓库根为基准，需要走 AGENTS 专用的路由映射后再写入镜像。
+const agentsSource = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8')
+fs.writeFileSync(
+  path.join(targetDir, 'AGENTS.md'),
+  rewriteAgentsSource(agentsSource),
+  'utf8'
+)
 
 const count = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {

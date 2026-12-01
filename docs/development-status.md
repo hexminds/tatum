@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.102
+version: 2.104
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -519,6 +519,23 @@ TC-030 / ADR-0029 收口 F 组（先建基线，再按数据把 `reg_lookup`
 
 ## 最近完成（倒序）
 
+176. **2026-12-01 AGENTS.md 内链与站点改写（L1 工具链 + 文档）**：
+     `AGENTS.md` 的 43 处文档引用改为仓库相对链接（围栏内优先级清单
+     不动），frontmatter 0.7→0.8；`prepare-docs.mjs` 新增
+     `docsRoute`/`rewriteAgentsSource`，把 AGENTS 的 docs 内链接映射
+     到站内路由、docs 外目标映射到 GitHub，镜像生成改为改写后写入。
+     `prepare-docs` 生成 215 篇、站外改写 54 处；`npm run docs:build`
+     通过（VitePress 死链检查通过）；`check_docs`（213 docs /
+     887 links）、`doc_version --check`、`gen_test_docs --check`、
+     `check_doc_links` 全绿。
+175. **2026-12-01 修正三处既有错误相对路径（L0 文档）**：
+     `guide-add-instruction.md` 的 `../00-index.md`、`../testing.md`
+     改为同目录相对路径并转链接；`process/task-card.md` 的
+     `../AGENTS.md` 改为 `../../AGENTS.md` 并转链接。onboarding 的
+     `temp/onboarding-journal.md` 是明确不入库的本地记录，保持原样、
+     不转链接。`check_docs`（213 docs / 844 links / 4173 id refs）、
+     `doc_version --check`（4 份）、`gen_test_docs --check`、
+     `check_doc_links` 全绿。
 174. **2026-12-01 文档中心引用修正与读者向文档补链（L0 文档）**：
      用户指出 `00-index.md` 把「单一事实源」出处指向
      `01-charter.md` §6（实际是「成功指标」）。核对提交历史后确认是

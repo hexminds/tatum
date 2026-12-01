@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -28,29 +28,29 @@ docs/01-charter.md（范围 / 原则 / 不变量）
 ```
 
 发现任何层级不一致时，按 §10 处理，**不要自行「顺手统一」**。修改上述
-任一受控文档需走 `docs/process/change-control.md`。
+任一受控文档需走 [`docs/process/change-control.md`](docs/process/change-control.md)。
 
 ## 2. 每次任务前必做
 
-1. 读本文件 + `docs/development-status.md` + `.ai/sessions/` 最新一份交接。
-2. 按 `docs/process/ai-workflow.md` §3 的上下文加载矩阵读文档（≤ 6 份）。
+1. 读本文件 + [`docs/development-status.md`](docs/development-status.md) + `.ai/sessions/` 最新一份交接。
+2. 按 [`docs/process/ai-workflow.md`](docs/process/ai-workflow.md) §3 的上下文加载矩阵读文档（≤ 6 份）。
 3. 复述目标与关联 FR / INV / ADR；含糊处先提问，**不猜**。
 4. 判定变更级别 L0–L3（§5）；L2/L3 标记「需 ADR」。
-5. **先定设计方案，再建任务卡**（§2.1、`docs/process/task-card.md`）；
+5. **先定设计方案，再建任务卡**（§2.1、[`docs/process/task-card.md`](docs/process/task-card.md)）；
    黄区及以上要等卡 `status: Confirmed` 之后才写实现代码。
 6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试
-   （`docs/process/tdd-policy.md`）。
-7. 按 §2.2 的验证矩阵执行验证；失败按 `tdd-policy.md` §8 处理。
-8. 勾 DoD（`process/definition-of-done.md`）、同步文档、写交接记录、
-   按 §9 提交；交互按 `process/notification-protocol.md` 的三档执行
+   （[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
+7. 按 §2.2 的验证矩阵执行验证；失败按 [`tdd-policy.md`](docs/process/tdd-policy.md) §8 处理。
+8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、
+   按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行
    （阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
-9. 缺陷根因确认后立即记入 `.ai/bug-log.md`（现象 / 根因 / 修复 / 验证 /
+9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)（现象 / 根因 / 修复 / 验证 /
    教训，append-only）；交接记录只写 ID。
 
 ### 2.1 编码前必须定好设计方案（硬约束）
 
 **没有写进任务卡「设计方案」一节的改动，不得写实现代码。** 这是
-`process/definition-of-ready.md` 六项条件的落地形式，也是本项目最容易
+[`process/definition-of-ready.md`](docs/process/definition-of-ready.md) 六项条件的落地形式，也是本项目最容易
 漏的一条：跳过方案的改动往往不是写错代码，而是做错了事（补数据行 vs
 改形式模型、改实现 vs 改规范）。
 
@@ -68,7 +68,7 @@ docs/01-charter.md（范围 / 原则 / 不变量）
 L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现与方案不符
 时**先改方案**并在卡末「偏离项」记录，不得按实现回填让两者看起来一致。
 
-### 2.2 验证矩阵速查（权威出处：`docs/testing.md` §1.1）
+### 2.2 验证矩阵速查（权威出处：[`docs/testing.md`](docs/testing.md) §1.1）
 
 | 变更类型 | 除构建外的必做验证 |
 | --- | --- |
@@ -77,10 +77,10 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | 编码器/词法/解析器/执行器核心代码 | 先写失败测试 + 模块测试 + 完整 Debug/Release ctest |
 | 配置项/默认值/合并逻辑 | `--show-config` Golden + 优先级测试 + 文档同步 |
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py` + C/JS 差分 + `--dump-tokens` Golden |
-| 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake` + 重生成 `docs/test-cases.md` 并 `--check` |
+| 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake` + 重生成 [`docs/test-cases.md`](docs/test-cases.md) 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径 Golden + stdout/stderr/rc 契约测试 + 文档同步 |
 
-改了测试、生成物、配置或代码就不再是纯文档；边界见 `testing.md` §1.1。
+改了测试、生成物、配置或代码就不再是纯文档；边界见 [`testing.md`](docs/testing.md) §1.1。
 
 **对拍脚本必须入库、必须随编码改动运行。** 两路并列：
 `tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比
@@ -89,9 +89,9 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是
 「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异
 留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，
-不默认 NASM 那侧对（NASM 自身有缺陷，见 `.ai/bug-log.md` BUG-015）。
+不默认 NASM 那侧对（NASM 自身有缺陷，见 [`.ai/bug-log.md`](.ai/bug-log.md) BUG-015）。
 
-## 3. 硬约束速查（完整版 `docs/01-charter.md` §5）
+## 3. 硬约束速查（完整版 [`docs/01-charter.md`](docs/01-charter.md) §5）
 
 | ID | 一句话 |
 | --- | --- |
@@ -106,10 +106,10 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 
 以下三条与 INV 同等效力，出处分散但不可协商：
 
-- **生成物**：清单与检查脚本见 `docs/00-index.md` §1.4；只改源头，
+- **生成物**：清单与检查脚本见 [`docs/00-index.md`](docs/00-index.md) §1.4；只改源头，
   重新生成并跑 `--check`，不得手改产物。
 - **配置**：改任一配置项必须同四处一起改——内置默认值、合并逻辑
-  （命令行 > 配置文件 > 默认）、文档（`keywords.md` §7）、测试
+  （命令行 > 配置文件 > 默认）、文档（[`keywords.md`](docs/keywords.md) §7）、测试
   （`--show-config` Golden 与优先级用例）。
 - **诊断**：文案与格式是用户可见接口，改它必须同步 Golden 与文档。
 
@@ -123,7 +123,7 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 
 判断不清按高一级处理。红区动作无论是否已在计划中，都要先确认。
 
-## 5. 变更分级速查（完整触发清单 `docs/process/change-control.md` §1）
+## 5. 变更分级速查（完整触发清单 [`docs/process/change-control.md`](docs/process/change-control.md) §1）
 
 | 级别 | 触发 | ADR |
 | --- | --- | --- |
@@ -138,30 +138,30 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 
 | 事实 | 唯一出处 |
 | --- | --- |
-| 范围 / 原则 / 不变量 | `docs/01-charter.md` |
-| 术语含义 | `docs/02-glossary.md` |
-| 需求与验收 | `docs/03-requirements.md` |
+| 范围 / 原则 / 不变量 | [`docs/01-charter.md`](docs/01-charter.md) |
+| 术语含义 | [`docs/02-glossary.md`](docs/02-glossary.md) |
+| 需求与验收 | [`docs/03-requirements.md`](docs/03-requirements.md) |
 | 决策理由 | `docs/adr/*`（仅 Accepted 具有约束力） |
-| 技术选型与暂不引入 | `docs/04-tech-selection.md` |
-| 分层、模块职责、公共 API 与诊断 | `docs/05-high-level-design.md` |
-| 语言行为 / 宏语义 / 关键字 / 指令表 / 目标文件 | `docs/syntax-v0.1.md`、`macro-system.md`、`keywords.md`、`design-insn-tables.md`、`design-object-files.md`、`language-spec.md` |
-| 追踪关系 | `docs/07-traceability.md` |
-| 安全边界与威胁模型 | `docs/08-security-privacy.md` |
-| 构建命令、环境限制、跨平台约定 | `docs/09-operations.md`（跨平台另见 `05-high-level-design.md` §7） |
-| 验证矩阵与测试策略 | `docs/testing.md` §1.1 |
-| 文档地图与阅读顺序 | `docs/00-index.md` |
-| 生成物与生成器 | `docs/00-index.md` §1.4 |
-| 当前状态 | `docs/development-status.md` |
-| 历史事实 | `docs/development-log.md`（append-only） |
+| 技术选型与暂不引入 | [`docs/04-tech-selection.md`](docs/04-tech-selection.md) |
+| 分层、模块职责、公共 API 与诊断 | [`docs/05-high-level-design.md`](docs/05-high-level-design.md) |
+| 语言行为 / 宏语义 / 关键字 / 指令表 / 目标文件 | [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md)、[`macro-system.md`](docs/macro-system.md)、[`keywords.md`](docs/keywords.md)、[`design-insn-tables.md`](docs/design-insn-tables.md)、[`design-object-files.md`](docs/design-object-files.md)、[`language-spec.md`](docs/language-spec.md) |
+| 追踪关系 | [`docs/07-traceability.md`](docs/07-traceability.md) |
+| 安全边界与威胁模型 | [`docs/08-security-privacy.md`](docs/08-security-privacy.md) |
+| 构建命令、环境限制、跨平台约定 | [`docs/09-operations.md`](docs/09-operations.md)（跨平台另见 [`05-high-level-design.md`](docs/05-high-level-design.md) §7） |
+| 验证矩阵与测试策略 | [`docs/testing.md`](docs/testing.md) §1.1 |
+| 文档地图与阅读顺序 | [`docs/00-index.md`](docs/00-index.md) |
+| 生成物与生成器 | [`docs/00-index.md`](docs/00-index.md) §1.4 |
+| 当前状态 | [`docs/development-status.md`](docs/development-status.md) |
+| 历史事实 | [`docs/development-log.md`](docs/development-log.md)（append-only） |
 | 任务授权与设计方案 | `.ai/task-cards/*` |
-| 缺陷记录 | `.ai/bug-log.md` |
+| 缺陷记录 | [`.ai/bug-log.md`](.ai/bug-log.md) |
 
-运行数字（用例数、形式数、检查项数）只在 `development-status.md` 维护，
+运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](docs/development-status.md) 维护，
 必须由命令实测，不得凭记忆填写。
 
 ## 7. 术语红线
 
-只能用 `docs/02-glossary.md` 里的名称。常见误用：把「指令形式」说成
+只能用 [`docs/02-glossary.md`](docs/02-glossary.md) 里的名称。常见误用：把「指令形式」说成
 「变体」、把「门控」说成「CPU 检查」、把「记号」说成「符号」、把
 「Golden」说成「基准」、把「门禁」说成「校验」、把「生成物」说成
 「自动文件」、把「单一事实源」说成「主文档」。需要新术语 → 先加术语表
@@ -173,7 +173,7 @@ SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相
 - 不读代码 / 文档 / 测试就断言功能存在或已完成。
 - 为通过测试更新 Golden、放宽判据、删用例、跳过测试；伪造测试记录或结果。
 - 手改生成物而不重新生成并跑对应 `--check`。
-- 引入 `04-tech-selection.md` §5 暂不引入清单里的依赖；把 NASM 等外部
+- 引入 [`04-tech-selection.md`](docs/04-tech-selection.md) §5 暂不引入清单里的依赖；把 NASM 等外部
   汇编器的行为当成本项目的设计标准。
 - 关闭警告、降低警告级别掩盖问题；为过测试绕过功能逻辑。
 - 覆盖用户未提交的修改；做与任务无关的改动或重构。
@@ -202,7 +202,7 @@ obj | diag | docs | build | tests。正文空行后用 bullet 展开改了什么
 提交前必须通过 `.githooks/pre-commit`（`check_docs.py` +
 `gen_test_docs.py --check` + `doc_version.py --check`）。钩子是本地配置，
 克隆后执行一次 `git config core.hooksPath .githooks`。受控文档先升版再
-提交，同一提交内不得二次升版（`process/document-versioning.md`）。
+提交，同一提交内不得二次升版（[`process/document-versioning.md`](docs/process/document-versioning.md)）。
 
 ## 10. 发现不一致时
 

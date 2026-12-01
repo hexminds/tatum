@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.284
+version: 0.286
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -11205,3 +11205,48 @@ SDM 行没有 `{sae}`，NASM 3.02 标量多给，本批不跟随；
   `adr/README.md` 1.70→1.71、`development-status.md`
   2.101→2.102、`development-log.md` 0.283→0.284，其余 21 份
   各 +0.1（清单见 `git diff`）。
+
+## 2026-12-01 修正三处既有错误相对路径
+
+承接 SESSION-20261201-05 的遗留清单：
+
+- `docs/guide-add-instruction.md`：`../00-index.md` → `00-index.md`、
+  `../testing.md` → `testing.md`（该文件在 `docs/` 根，`../` 会指向
+  仓库根）；两处同时改为可点击链接。
+- `docs/process/task-card.md`：`../AGENTS.md` → `../../AGENTS.md`
+  （`docs/process/` 上两级才是仓库根，与同文件 §2.2/§8 的写法一致），
+  改为链接。
+- `docs/onboarding/04-tutorial-30-days.md` 的
+  `temp/onboarding-journal.md` **不是错误路径**：原文明确「`temp/`
+  不入库」，它是本地学习记录，保持行内代码、不转链接。
+- 验证：`check_docs` OK（213 docs / 844 links / 4173 id refs /
+  146 ADRs）；`doc_version --check` OK（4 份已升级）；
+  `gen_test_docs --check` OK；`check_doc_links` OK。
+- 版本变化：`guide-add-instruction.md` 0.23→0.24、
+  `process/task-card.md` 0.5→0.6、`development-status.md`
+  2.102→2.103、`development-log.md` 0.284→0.285。
+
+## 2026-12-01 AGENTS.md 内链与站点改写
+
+用户选定「AGENTS.md 加链接 + 站点脚本改写」方案，让契约页在
+IDE、GitHub 与文档中心都能点击：
+
+- `AGENTS.md`：43 处文档引用改为仓库相对链接（`docs/...`、
+  `.ai/bug-log.md`）；§1 优先级清单在代码围栏内，保持纯文本。
+  frontmatter 0.7→0.8、`last_reviewed` 2026-12-01。
+- `website/scripts/prepare-docs.mjs`：
+  - 新增 `docsRouteOverrides` / `docsRoute`，把 docs 内 `.md`
+    映射为站内路由（`00-index.md`→`/`、`adr/README.md`→`/adr/`
+    等，与 `config.mts` 的 `rewrites` 一致）。
+  - 新增 `rewriteAgentsLink` / `rewriteAgentsSource`：以仓库根解析
+    AGENTS 链接；docs 内文件→站内路由，有入口页的目录→`/dir/`，
+    其余（源码、任务卡、缺陷记录等）→GitHub；围栏代码块不改。
+  - 镜像生成由「原样复制」改为「读取→改写→写入」，
+    同步更新头部与生成处注释。
+- 验证：`prepare-docs` 生成 215 篇、站外改写 54 处；
+  `npm run docs:build` 通过（14.35s，VitePress 死链检查通过）；
+  `check_docs`（213 docs / 887 links / 4173 id refs / 146 ADRs）、
+  `doc_version --check`、`gen_test_docs --check`、
+  `check_doc_links` 全绿。
+- 版本：`AGENTS.md` 0.7→0.8、`development-status.md`
+  2.103→2.104、`development-log.md` 0.285→0.286。
