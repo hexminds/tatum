@@ -478,6 +478,19 @@ static const DecCase DEC_CASES[] = {
     {64, "C4 42 7F CC C1", "vsha512msg1 ymm8, xmm9", false},
     {64, "C4 C2 38 DA C7", "vsm3msg1 xmm0, xmm8, xmm15", false},
     {64, "C4 E3 71 DE C2 FF", "vsm3rnds2 xmm0, xmm1, xmm2, -0x1", false},
+    /* --- TC-226：Intel RAO-INT（ADR-0166） --- */
+    {64, "48 0F 38 FC 00", "aadd qword [rax], rax", false},
+    {64, "67 0F 38 FC 00", "aadd dword [eax], eax", false},
+    {64, "66 48 0F 38 FC 00", "aand qword [rax], rax", false},
+    {64, "67 66 0F 38 FC 00", "aand dword [eax], eax", false},
+    {64, "F2 48 0F 38 FC 00", "aor qword [rax], rax", false},
+    {64, "67 F2 0F 38 FC 00", "aor dword [eax], eax", false},
+    {64, "F3 48 0F 38 FC 00", "axor qword [rax], rax", false},
+    {64, "67 F3 0F 38 FC 00", "axor dword [eax], eax", false},
+    {64, "48 0F 38 FC 58 08", "aadd qword [rax+0x8], rbx", false},
+    {64, "67 F3 0F 38 FC 48 10", "axor dword [eax+0x10], ecx", false},
+    {64, "0F 38 FC 00", "aadd dword [rax], eax", false},
+    {64, "66 0F 38 FC 00", "aand dword [rax], eax", false},
 
     /* --- disp8 × N 元组：TFV(64) / T64 / T4 --- */
     {64, "62 F1 6C 48 58 48 01", "vaddps zmm1, zmm2, [rax+0x40]", false},

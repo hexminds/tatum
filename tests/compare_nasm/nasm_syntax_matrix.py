@@ -1492,6 +1492,19 @@ CASES = [
     ('tc225-sha512msg1-hi', 'bits 64\nvsha512msg1 ymm8, xmm9\n'),
     ('tc225-sm3msg1-hi', 'bits 64\nvsm3msg1 xmm0, xmm8, xmm15\n'),
     ('tc225-sm3rnds2-ff', 'bits 64\nvsm3rnds2 xmm0, xmm1, xmm2, 0xFF\n'),
+    # TC-226 / ADR-0166：Intel RAO-INT。
+    ('tc226-aadd-q', 'bits 64\naadd [rax], rax\n'),
+    ('tc226-aadd-d', 'bits 64\naadd [eax], eax\n'),
+    ('tc226-aand-q', 'bits 64\naand [rax], rax\n'),
+    ('tc226-aand-d', 'bits 64\naand [eax], eax\n'),
+    ('tc226-aor-q', 'bits 64\naor [rax], rax\n'),
+    ('tc226-aor-d', 'bits 64\naor [eax], eax\n'),
+    ('tc226-axor-q', 'bits 64\naxor [rax], rax\n'),
+    ('tc226-axor-d', 'bits 64\naxor [eax], eax\n'),
+    ('tc226-aadd-disp', 'bits 64\naadd [rax+8], rbx\n'),
+    ('tc226-axor-disp', 'bits 64\naxor [eax+16], ecx\n'),
+    ('tc226-aadd-m32', 'bits 64\naadd [rax], eax\n'),
+    ('tc226-aand-m32', 'bits 64\naand [rax], eax\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

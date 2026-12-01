@@ -1457,3 +1457,9 @@ tmmultf32ps          w r r
 # TC-225 / ADR-0165：SM4 的第三操作数可为内存（SHA512/SM3 无内存源）。
 vsm4key4             - r r
 vsm4rnds4            - r r
+
+# TC-226 / ADR-0166：RAO-INT 的内存目的先读后写。
+aadd                 x r
+aand                 x r
+aor                  x r
+axor                 x r

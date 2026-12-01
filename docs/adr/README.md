@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.91
+version: 1.92
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -214,6 +214,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0163](0163-asm86-v2-compat-profile.md) | ASM86 V2.0 兼容档 `--compat asm86-v2`（TC-223，**2026-12-01 用户选定「新增兼容档」**）：在 ADR-0162 的 `asm86` 档之外新增级别 2，复刻 V2.0 的 `disp8` 压缩、`DWORD PTR` 远调用、`LABEL FAR` 远分支与 `ORG` 空洞填充，使 1982 `PCBIOSV3.ASM` 直编产物与 8192 字节固件逐字节一致；`--compat asm86`（V1.0）继续保证 1981 ROM 差异 0 | Accepted | `include/tatum/tatum.h` / `src/cli.c` / `src/lang_run.c` / `src/lang_asm.c` / `tests/unit/test_lang_asm.c` / `docs/` |
 | [ADR-0164](0164-avx512-evex-tail.md) | P20 第四十一批：AVX-512 EVEX 尾差（TC-224，**2026-12-01 用户选定「AVX-512 EVEX 尾差」**）：六个 EVEX move 载入行放开寄存器源（`mvzx`→`vzx/mvzx`）、补 `vpalignr` 的 EVEX 形态与 `vpsllq`/`vpsrlq`/`vpsraq` 的 `xmm/m128` 可变计数 EVEX 形态；不新增编码种类、类型词或能力键；审计候选 47→**44** | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / 生成表 / `tests/` / `docs/` |
 | [ADR-0165](0165-sha512-sm3-sm4.md) | P20 第四十二批：SHA512 / SM3 / SM4 指令族（TC-225，**2026-12-01 用户选定**）：补 8 个助记符（VEX.256 的 SHA512、VEX.128 的 SM3、VEX.128/256 的 SM4），新增 `sha512`/`sm3`/`sm4` 三键且不挂型号；审计候选 44→**43**、两侧成功 1234→**1235** | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / 生成表 / `tests/` / `docs/` |
+| [ADR-0166](0166-rao-int.md) | P20 第四十三批：Intel RAO-INT 指令族（TC-226，**2026-12-01 用户选定**）：补 `aadd`/`aand`/`aor`/`axor` 四助记符、8 个形式（`0F 38 FC`，pp NP/66/F2/F3，内存目的、同宽 GPR 源），新增 `rao-int` 键（父级 `i686`）且不挂型号；审计候选 43→**39**、两侧成功 1235→**1239** | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

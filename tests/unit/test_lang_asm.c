@@ -20339,6 +20339,50 @@ static void run_tests(void) {
     asm_fail_msg("cpu avx2\nvsha512msg1 ymm0, xmm1\n", "requires SHA512");
     asm_fail_msg("cpu avx2\nvsm3msg1 xmm0, xmm1, xmm2\n", "requires SM3");
     asm_fail_msg("cpu avx2\nvsm4key4 xmm0, xmm1, xmm2\n", "requires SM4");
+    /* ---------------- TC-226 / ADR-0166：Intel RAO-INT ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[7];
+            int           n;
+        } cases[] = {
+            {"aadd [rax], rax\n",
+             {0x48, 0x0F, 0x38, 0xFC, 0x00}, 5},
+            {"aadd [eax], eax\n",
+             {0x67, 0x0F, 0x38, 0xFC, 0x00}, 5},
+            {"aand [rax], rax\n",
+             {0x66, 0x48, 0x0F, 0x38, 0xFC, 0x00}, 6},
+            {"aand [eax], eax\n",
+             {0x67, 0x66, 0x0F, 0x38, 0xFC, 0x00}, 6},
+            {"aor [rax], rax\n",
+             {0xF2, 0x48, 0x0F, 0x38, 0xFC, 0x00}, 6},
+            {"aor [eax], eax\n",
+             {0x67, 0xF2, 0x0F, 0x38, 0xFC, 0x00}, 6},
+            {"axor [rax], rax\n",
+             {0xF3, 0x48, 0x0F, 0x38, 0xFC, 0x00}, 6},
+            {"axor [eax], eax\n",
+             {0x67, 0xF3, 0x0F, 0x38, 0xFC, 0x00}, 6},
+            {"aadd [rax+8], rbx\n",
+             {0x48, 0x0F, 0x38, 0xFC, 0x58, 0x08}, 6},
+            {"axor [eax+16], ecx\n",
+             {0x67, 0xF3, 0x0F, 0x38, 0xFC, 0x48, 0x10}, 7},
+            {"aadd [rax], eax\n",
+             {0x0F, 0x38, 0xFC, 0x00}, 4},
+            {"aand [rax], eax\n",
+             {0x66, 0x0F, 0x38, 0xFC, 0x00}, 5},
+        };
+        size_t i;
+        for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, cases[i].n);
+        }
+    }
+    asm_ok("cpu rao-int\naadd [rax], rax\n",
+           "\x48\x0F\x38\xFC\x00", 5);
+    asm_fail("aadd eax, ebx\n");
+    asm_fail("aand eax, ebx\n");
+    asm_fail("aadd [rax], ax\n");
+    asm_fail("axor [rax], rax, 1\n");
+    asm_fail_msg("cpu avx2\naadd [rax], rax\n", "requires RAO-INT");
     /* ---------------- TC-221 / ADR-0162：ASM86 子集与 ROM 映像 -------- */
     {
         LangAsmOptions ao;

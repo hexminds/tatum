@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,18 +22,14 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1235 |
-| 候选缺口 | 43 |
+| 两侧都成功（非缺口） | 1239 |
+| 候选缺口 | 39 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
 
 | 源码（`bits 64`） | tatum 诊断 |
 | --- | --- |
-| `aadd [eax], eax` | 2:1: error[AS121]: unsupported instruction 'aadd' |
-| `aand [eax], eax` | 2:1: error[AS121]: unsupported instruction 'aand' |
-| `aor [eax], eax` | 2:1: error[AS121]: unsupported instruction 'aor' |
-| `axor [eax], eax` | 2:1: error[AS121]: unsupported instruction 'axor' |
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
 | `cvtsi2sd xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2sd' (add dword or qword) |
 | `cvtsi2ss xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2ss' (add dword or qword) |
@@ -678,7 +674,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1235 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1239 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

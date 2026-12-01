@@ -4270,3 +4270,15 @@ vsm3msg2         xmm,xmm,xmm       VEX.NDS.66.0F38:DA/r    sm3
 vsm3rnds2        xmm,xmm,xmm,imm8  VEX.NDS.66.0F3A:DE/r+ib sm3
 vsm4key4         vx,vx,vx/mvx      VEX.NDS.F3.0F38:DA/r    sm4
 vsm4rnds4        vx,vx,vx/mvx      VEX.NDS.F2.0F38:DA/r    sm4
+# RAO-INT（ADR-0166）
+# 目的恒为内存、源为同宽 GPR；0F 38 FC，pp 区分四种运算。64 位行的
+# REX.W 由 SSE.W 显式给出。NASM 在 bits 32/16 拒绝，但 LLVM 的 i686
+# 测试与 iced 的 16/32 位解码都认；本仓不限制模式，键 min_bits 32。
+aadd             m32,r32           SSE.NP.0F38:FC/s        rao-int
+aadd             m64,r64           SSE.W.NP.0F38:FC/s      rao-int
+aand             m32,r32           SSE.66.0F38:FC/s        rao-int
+aand             m64,r64           SSE.W.66.0F38:FC/s      rao-int
+aor              m32,r32           SSE.F2.0F38:FC/s        rao-int
+aor              m64,r64           SSE.W.F2.0F38:FC/s      rao-int
+axor             m32,r32           SSE.F3.0F38:FC/s        rao-int
+axor             m64,r64           SSE.W.F3.0F38:FC/s      rao-int

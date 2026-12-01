@@ -150,6 +150,8 @@ amx-avx512     AMX-AVX512     amx-tile,avx512f     ortho 64
 sha512         SHA512         avx          ext   64
 sm3            SM3            avx          ext   64
 sm4            SM4            avx          ext   64
+# RAO-INT（ADR-0166）：CPUID.(EAX=7,ECX=1):EAX[3]；无型号证据，不挂型号。
+rao-int        RAO-INT        i686         ortho 32
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
 8086            -                intel    1978  16    16    20    i8086
