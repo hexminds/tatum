@@ -1,7 +1,7 @@
 ---
 title: IBM 5150 BIOS 移植报告：8KB ROM 的语义等价验证
 doc_id: REPORT-BIOS-5150
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -12,7 +12,7 @@ source_of_truth: false
 
 > 本文件是一份**验证报告**，不是任何行为事实的权威来源。编码规则以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md) 为准；运行数字以 [`../development-status.md`](../development-status.md) 为唯一出处。本文的数字是**本份材料的一次性实测**（脚本与输入材料不入库），复现步骤见 §9，与 status 的回归数字不是同一套口径，不要互相覆盖。
 >
-> 涉及的三条缺陷记录在 [`../../.ai/bug-log.md`](../../.ai/bug-log.md)（BUG-016 已修、BUG-017 已修、BUG-018 未修）。操作手册见 [`../../tools/bios-port/README.md`](../../tools/bios-port/README.md)。
+> 涉及的三条缺陷记录在 [`../../.ai/bug-log.md`](../../.ai/bug-log.md)（BUG-016 已修、BUG-017 已修、BUG-018 已修）。操作手册见 [`../../tools/bios-port/README.md`](../../tools/bios-port/README.md)。
 
 ## 1. 结论
 
@@ -198,7 +198,7 @@ for disp16`），而 SDM 的 ModRM 表把 disp16 定义为**无符号** 16 位�
 
 源里有 3 处 `RET 2`，全部位于 `PROC FAR` 内。MASM 按**过程属性**决定远近（`CA`/`C3`），源码上完全看不出来；逐行直译会编成 `C2 02 00`（近返回），栈上少弹一个 CS，中断返回即崩。修复后 3 处与原始 ROM 的 3 个 `CA` 一一对应。判据：**遇到 `RET` 必须查所在过程是 NEAR 还是 FAR**，不能只看助记符。
 
-**BUG-018：三家的段超越写法各不相同，Tatum 把非法的那种静默吃掉了（问题 (a) 未修，能力部分已由 TC-012 补上）**
+**BUG-018：三家的段超越写法各不相同，Tatum 曾把非法的那种静默吃掉（问题 (a) 已由 TC-015 修复，能力部分由 TC-012 补上）**
 
 这条要先把三家的写法分开，混为一谈会得出错误结论：
 
@@ -206,7 +206,7 @@ for disp16`），而 SDM 的 ModRM 表把 disp16 定义为**无符号** 16 位�
 | --- | --- | --- | --- |
 | `xlatb` | `D7` | `XLAT` → `D7` | `D7` |
 | `cs xlatb` | `2E D7` | 不支持 | `2E D7`（TC-012 之后；此前报 `unsupported instruction 'cs'`） |
-| `cs: xlatb` | **报错**（`expected ':'`） | 不适用 | **静默编 `D7`**（`cs:` 当标签定义） |
+| `cs: xlatb` | **报错**（`expected ':'`） | 不适用 | **报错** `label name 'cs' is a register`（TC-015 之后；此前静默编 `D7`） |
 | `XLAT CS:表` | 语法不同 | `2E D7` | 报错（`xlat` 期望 0 操作数） |
 
 NASM 对段超越有**两种**合法写法：前缀词 `cs xlatb` 与方括号内 `mov al, [cs:bx]`（实测前者 `2E D7`、后者 `2E 8A 07`）。Tatum 两条都支持，但分工明确：有显式操作数时写 `cs:[bx]`（`[cs:bx]` 报 `segment override must be written outside the
@@ -247,7 +247,7 @@ NASM 的前缀词还可以独占一行（`cs` 换行 `xlatb`，字节与 `cs xla
 
 | 项 | 性质 | 状态 |
 | --- | --- | --- |
-| BUG-018 标签定义不校验寄存器名 | 诊断缺陷，可直接开卡 | 未修（`cs: xlatb` 静默编 `D7`） |
+| BUG-018 标签定义不校验寄存器名 | 诊断缺陷 | **已修**：TC-015 / ADR-0015 在标签定义处校验寄存器名与宽度词（`AS001`）；`cs xlatb` 仍为 `2E D7` |
 | 隐含寻址指令的段超越（`xlat`/串指令） | 能力缺口，需 ADR | **已解决**：ADR-0013 / TC-012 落地段前缀词，移植侧改直译 `cs xlatb`（TC-013），产物与原始 ROM 那两处逐字节一致 |
 | BUG-016 的 32 位部分 | `bits 32` 尚未实现（G4） | 推迟，无样本可验 |
 | 26 条 `len` 差异 | `nasm_diff_8086` 里的已知项 | TC-010（`0F` 门控 + 长条件分支） |
@@ -333,6 +333,30 @@ length=8192 diff=0 sha256=a259306c47b43e14ef6378d7bdeff67331a2519d363bc36b3f354b
 ```
 
 判据达成：长度 8192、差异 **0**、SHA-256 与输入 ROM 相同。同轮回归：`test_lang_asm` 12554 项、Debug / Release 全量 CTest 各 **284/284** 通过。
+
+### 1981 版（10/19，ASM86 V1.0 兼容档）
+
+1981-10-19 的 `PCBIOSV2.ASM` 是同一份 BIOS 的 version 2（源码自带 `PCBIOS.TXT` 注明由 ASM86 V1.0 汇编），仍用 V1.0 兼容档：
+
+```bash
+tatum --no-config --syntax asm86 --compat asm86 \
+      --rom-size 8192 --rom-fill 0xff --rom-checksum \
+      -f bin temp/BIOS/1981-10-19/PCBIOSV2.ASM -o temp/BIOS/1981-10-19/pcbiosv2.bin
+```
+
+结果：产物 8192 字节，与 `BIOS_IBM5150_19OCT81_5700671_U33.BIN` **逐字节一致**（差异 0），SHA-256 为 `0932D30F91DF12761E05BB0229508B4255329990E76264FDC8F1CDC3BF07C0E4`。
+
+运行记录（2026-12-01，Windows / Release 构建）：
+
+```text
+$ build\bin\Release\tatum.exe --no-config --syntax asm86 --compat asm86 ^
+      --rom-size 8192 --rom-fill 0xff --rom-checksum ^
+      -f bin temp\BIOS\1981-10-19\PCBIOSV2.ASM -o temp\BIOS\1981-10-19\pcbiosv2.bin
+（无诊断输出，退出码 0）
+len 8192  diff 0  sha256=0932d30f91df12761e05bb0229508b4255329990e76264fdc8f1cdc3bf07c0e4
+```
+
+三份 5150 BIOS 至此都做到逐字节一致：04/24/81 与 10/19/81 用 `--compat asm86`，10/27/82 用 `--compat asm86-v2`；同次复核三份产物差异均为 0。
 
 ### 1982 版（ASM86 V2.0 兼容档）
 

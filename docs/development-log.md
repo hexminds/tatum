@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.304
+version: 0.305
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5393,3 +5393,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 实现：`LangAsmOptions.compat_asm86` 由布尔改为 0/1/2 级别；`mem_analyze()` 在 V2 + bin + 16 位寻址且符号值已知时选 disp8；新增 `Asm.sym_far` 表记录 `LABEL FAR/NEAR`，`encode_insn()` 对同段 FAR 标签的直接 `JMP/CALL` 发 `EA/9A`（段取 `abs_base >> 4`）；`emit_seg_prefix()` 在 ASM86 下跳过与默认段相同的 DS/SS 超越；`ORG` 空洞填充复用既有 `bin_gap_fill`。
 - 验证：`test_lang_asm` 12554→**12566**（新增 FAR/NEAR 直接分支、冗余段省略、V1/V2 disp8 对照）；1982 产物 8192 字节、差异 **0**、SHA-256 `3700C345F3DCB76039986429ADE9FF0CFFBC2F0CAE535B987B95A5DE8AA0094F`；1981 产物差异 **0**、SHA-256 `A259306C47B43E14EF6378D7BDEFF67331A2519D363BC36B3F354BC91A6874C8`；Debug/Release 全量 CTest 各 **284/284**。
 - 版本：`development-status.md` 2.121→2.122、`development-log.md` 0.303→0.304、`comparison/bios-5150-port-report.md` 0.6→0.7、ADR 索引 1.88（补 ADR-0163 行）。
+
+## 2026-12-01 1981-10-19 PCBIOS 逐字节验收（L0 文档）
+
+- 补测第三份 5150 ROM：`temp/BIOS/1981-10-19/PCBIOSV2.ASM`（源码 `PCBIOS.TXT` 注明是 ASM86 V1.0 汇编的 BIOS version 2）。
+- 命令沿用 1981-04-24：`--no-config --syntax asm86 --compat asm86 --rom-size 8192 --rom-fill 0xff --rom-checksum -f bin`；无诊断输出，退出码 0。
+- 结果：产物 8192 字节，与 `BIOS_IBM5150_19OCT81_5700671_U33.BIN` 差异 **0**，SHA-256 `0932D30F91DF12761E05BB0229508B4255329990E76264FDC8F1CDC3BF07C0E4`。同次复核 04/24/81（`asm86`）与 10/27/82（`asm86-v2`）差异仍为 0。
+- 三份 5150 BIOS（04/24/81、10/19/81、10/27/82）至此全部逐字节一致。无代码改动，纯文档，未重跑构建与 ctest。
+- 同批订正移植侧过期措辞：BUG-018(a) 已由 TC-015 / ADR-0015（2026-11-18）修复——实测 `cs: xlatb` 报 `AS001 label name 'cs' is a register`、`ax:` 同拒、`cs xlatb` 仍为 `2E D7`；`tools/bios-port/README.md` 的「未解决」改为「已修项与遗留说明」，`bios-5150-port-report.md` 的 §1 提要、§5.6 标题与对照表、§8 遗留表同步。`.ai/bug-log.md` 原文按 append-only 不动（其 2026-11-18T11:55 追记已记修复）。
+- 同批修正 `development-status.md`「最近完成（倒序）」：TC-223 记录由重号的 `178.` 改为 `194.` 并移回 193 之上，本次验收记录顺延为 `195.`。
+- 版本：`development-status.md` 2.122→2.123、`development-log.md` 0.304→0.305、`comparison/bios-5150-port-report.md` 0.7→0.8。
