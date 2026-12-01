@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.294
+version: 0.295
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5301,3 +5301,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：红阶段 `test_lang_asm` 23 条失败、`test_lang_disasm` 23 条失败、矩阵 21 条不符；绿阶段 **12032** / **6676**、矩阵 1091 条（1067 `same`、不符 0）；Debug/Release 各 284/284；审计两侧成功 1176→**1187**、候选 102→**91**、未定 599，`--check` 一致；22 个形式 bytes 与 NASM 3.02、iced-x86 1.22 三方一致。
 - 已知边界：VEX/XOP 共用匹配层不按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此），未在本批修，交接记录已登记待另案。
 - 版本：`development-status.md` 2.111→2.112、`development-log.md` 0.293→0.294、`plan/roadmap.md` 0.139→0.140、`syntax-v0.1.md` 1.42→1.43、`design-insn-tables.md` 0.83→0.84、ADR 索引 1.78→1.79、ADR-0153 0.1→0.2（Accepted）。
+
+## 2026-12-01 修复 `bits 32`/`16` 下 VEX/EVEX/XOP 接受 64 位通用寄存器（TC-211 / BUG-043）
+
+- 用户指定「先修复 bits 32 下 r64 的匹配问题」；L0，无 ADR。
+- `src/lang_asm.c`：`dispatch_insn` 在匹配成功、发射之前，对 `kind=0/6/11`（VEX/EVEX/XOP）遍历操作数；若为 `OP_REG` 的通用寄存器且宽度 8、`a->bits != 64`，按该操作数位置报 `AS185`。只看 `OP_REG`，不按 `f->w` 拒绝——`m64` 内存形式在 32 位模式合法。SSE 路径不动，`umonitor rax` 仍报更具体的 AS234；legacy 继续 AS185。
+- 单测：新增 5 条负例（`bits 32` 的 `andn rax,...`、`vcvtss2si rax, xmm0`、`blcfill rax,...`、`llwpcb rax`，`bits 16` 的 `blcfill rax,...`）与 4 条正例（`andn eax,...`、`llwpcb eax`、`movsd xmm0, qword [eax]`、`fld qword [eax]`，字节与 NASM 3.02 一致）。
+- 验证：`test_lang_asm` 12032→**12050**；Debug/Release 各 **284/284**；矩阵 1091 条（1071 通过、1067 逐字节相同、不符 0）；审计 `--check` 一致（1187/91/599）。新增一个 AS185 调用点，`gen_diag_codes.py` 重新生成 `docs/diagnostics.md`（856→857）。
+- 版本：`development-status.md` 2.112→2.113、`development-log.md` 0.294→0.295、`plan/roadmap.md` 0.140→0.141、`design-insn-tables.md` 0.84→0.85。

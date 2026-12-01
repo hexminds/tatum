@@ -7655,6 +7655,26 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             }
         }
         if (tag == MATCH_OK) {
+            /* 64 位通用寄存器在非 64 位模式下没有编码路径（`bits 32`/`16`
+             * 没有 REX）。legacy/GPR 与 SSE 的发射路径已有自己的宽度/模式
+             * 判定（AS185、AS105 等；`umonitor rax` 的 AS234 更具体），
+             * 只有 VEX/EVEX/XOP 这条共用路径缺一道统一的模式门。只看
+             * OP_REG：`m64` 内存操作数（`fld qword [eax]` 等）在 32 位
+             * 模式合法，不能按 f->w 一刀切。 */
+            if ((f->kind == 0 || f->kind == 6 || f->kind == 11) &&
+                a->bits != 64) {
+                for (int p = 0; p < (int)ol->n; p++) {
+                    const Operand *op = &ol->ops[p];
+                    if (op->kind == OP_REG && op->reg &&
+                        reg_is_gpr(op->reg) && op->reg->width == 8) {
+                        diag_error_c_at("AS185", a->file, op->line, op->col,
+                                        "64-bit operand is not available in "
+                                        "%d-bit mode",
+                                        a->bits);
+                        return false;
+                    }
+                }
+            }
             int sel = insn_imm_selectable(a, f, ol, gw, &imm_range_v);
             if (sel != IMM_SEL_OK) {
                 if (sel == IMM_SEL_RANGE) {

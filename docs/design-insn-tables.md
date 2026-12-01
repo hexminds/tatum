@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.84
+version: 0.85
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1615,7 +1615,7 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 数据 22 行：TBM 9 个助记符各 `r32,r32/m32` 与 `r64,r64/m64` 两行（`XOP.NDD[.W].NP.M9:<opc>/<ext>`，目的在 vvvv、源在 rm）；`llwpcb`/`slwpcb` 各 `r32`/`r64`（`XOP[.W].NP.M9:12/0`、`/1`，纯寄存器 rm）。`xref_access.dat` 追加 9 条 `- r`；LWP 无可访存操作数不登记。
 - 能力键新增 `tbm`（`CPUID 8000_0001H:ECX[21]`）与 `lwp`（bit 15），型号 `bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 81→**83**。不建单一 `xop` 键：XOP 是编码前缀，向量族另批按 bit 11 建键。
 - 验证：红阶段 `test_lang_asm` 23 条失败、`test_lang_disasm` 23 条失败、矩阵 `tc210-*` 21 条不符；绿阶段 **12032** / **6676** 全绿，矩阵 1070→**1091** 条（1067 条 `same`、不符 0）；助记符 1583→**1594**、形式 3353→**3375**、`insns.dat` 4062→**4086** 行；审计两侧成功 1176→**1187**、候选 102→**91**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。22 个形式的字节与 NASM 3.02、iced-x86 1.22 三方一致。
-- 已知边界：VEX 与 XOP 共用的匹配层尚未按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此），另案处理。
+- 已知边界（已由 TC-211 收口）：VEX 与 XOP 共用的匹配层原先未按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此）。TC-211 在 `dispatch_insn` 的统一入口对 `kind=0/6/11` 补 `AS185` 门控：只查 `OP_REG` 通用寄存器宽度 8，不看 `f->w`（`m64` 内存形式合法），SSE/legacy 的既有诊断不变。
 
 ## 2026-12-01：HINT_NOP 收尾（TC-209 / ADR-0152）
 

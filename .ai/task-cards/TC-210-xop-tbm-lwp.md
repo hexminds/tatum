@@ -144,5 +144,5 @@ L2：新增语言可见助记符、两种能力键与一个编码种类，改变
 - 实际改动与方案一致：`kind=11`、22 行数据、`tbm`/`lwp` 两键、`emit_xop_prefix()`、`parse_xop()`、`BUCKET_MAPS` 7→11、`kind_class(11)=1`、`render_kind0` 复用、第二趟跳过 11、`_ENC_FIRST` 加 `XOP`。
 - 偏离 1（已回写方案）：TBM 的操作数类型是 `r32,r32/m32`（目的恒为寄存器），初稿误写成 `r32/m32`；ADR §2/§3 与本卡目标已修正。生成器的 `NDD` 校验要求目的为纯寄存器类型，按现写法一次通过。
 - 偏离 2（事实订正）：初稿称 iced-x86 1.22 不认 LWP，实测能解出 `llwpcb`/`slwpcb` 全部样本；ADR §2/§5 已改为三方一致，复审触发条件删除该条。
-- 未纳入（既有缺口，另案）：VEX/XOP 共用的匹配层不按模式拒绝 `r64`——`bits 32` 的 `blcfill rax, rbx`（以及既有 `andn rax, rbx, rcx`）会被接受并编出 REX.W 形式，NASM 拒绝。非本批引入；为避免扩大改动面，未在本批修，也未在 `bits 32` 上加断言。`bug-log` 不在本卡白名单，记录暂放在交接记录，待另案立卡时补 BUG 条目。
+- 已收口（TC-211 / BUG-043）：VEX/XOP 共用的匹配层原先不按模式拒绝 `r64`——`bits 32` 的 `blcfill rax, rbx`（以及既有 `andn rax, rbx, rcx`）会被接受并编出 REX.W 形式，NASM 拒绝。该缺口由 TC-211 在 `dispatch_insn` 的统一入口补 `AS185` 门控修复（仅 `kind=0/6/11`），并补 `bits 32` 负例。
 - 实测计数：`test_lang_asm` 12032、`test_lang_disasm` 6676、矩阵 1091（1067 `same`）、审计 1187 / 91 / 599、Debug/Release 各 284/284。

@@ -19677,6 +19677,23 @@ static void run_tests(void) {
     asm_fail("slwpcb [rax]\n");
     asm_fail("cpu sse2\nblcfill eax, ebx\n");
     asm_fail("cpu sse2\nllwpcb eax\n");
+    /* ---------------- TC-211：非 64 位模式的 64 位通用寄存器必须拒绝 ---------------- */
+    asm_fail("bits 32\nandn rax, rbx, rcx\n");
+    asm_fail("bits 32\nvcvtss2si rax, xmm0\n");
+    asm_fail("bits 32\nblcfill rax, rbx\n");
+    asm_fail("bits 32\nllwpcb rax\n");
+    asm_fail("bits 16\nblcfill rax, rbx\n");
+    /* 正例：32 位模式的 r32 与 m64 内存形式字节不变 */
+    {
+        static const unsigned char andn32[] = {0xC4, 0xE2, 0x60, 0xF2, 0xC1};
+        static const unsigned char llw32[] = {0x8F, 0xE9, 0x78, 0x12, 0xC0};
+        static const unsigned char movsd[] = {0xF2, 0x0F, 0x10, 0x00};
+        static const unsigned char fld64[] = {0xDD, 0x00};
+        asm_ok("bits 32\nandn eax, ebx, ecx\n", andn32, sizeof andn32);
+        asm_ok("bits 32\nllwpcb eax\n", llw32, sizeof llw32);
+        asm_ok("bits 32\nmovsd xmm0, qword [eax]\n", movsd, sizeof movsd);
+        asm_ok("bits 32\nfld qword [eax]\n", fld64, sizeof fld64);
+    }
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

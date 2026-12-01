@@ -1528,3 +1528,36 @@
      并引用同源 BUG，不能拿 NASM 字节当标准。
   3. 单测可以断言 SDM 字节，矩阵则应避开未定的非零位移，二者分工要写清。
 
+## BUG-043 `bits 32`/`16` 下 VEX/EVEX/XOP 形式接受 64 位通用寄存器
+- **日期**：2026-12-01T00:00:00+08:00
+- **类别**：本项目缺陷（编码器匹配层）。
+- **现象**：`bits 32` 下下列写法被接受并编出带 REX.W 的形式，而 NASM 3.02
+  一律拒绝（`instruction not supported in 32-bit mode`）：
+  1. `andn rax, rbx, rcx` → `C4 E2 E0 F2 C1`（VEX）
+  2. `vcvtss2si rax, xmm0` → `C4 E1 FA 2D C0`（VEX）
+  3. `blcfill rax, rbx` → `8F E9 F8 01 CB`（XOP）
+  4. `llwpcb rax` → `8F E9 F8 12 C0`（XOP）
+  `bits 16` 同样接受 `blcfill rax, rbx`。
+- **触发条件**：非 64 位模式下，形式匹配到 `kind=0/6/11` 且操作数里含
+  64 位通用寄存器。legacy/GPR（AS185）、SSE（AS105/AS234）、MOFFS 等
+  路径已有自己的模式判定，不受影响。
+- **根因**：`dispatch_insn` 选行时只比较操作数类型与宽度，没有检查
+  `a->bits`；VEX/EVEX/XOP 的发射路径也不像 legacy 那样补模式判定。
+  `f->w` 不能作为判据——`m64` 内存形式在 32 位模式合法。
+- **修复**：在匹配成功分支、发射之前，对 `kind=0/6/11` 遍历操作数；
+  若为 `OP_REG` 的通用寄存器且宽度为 8、当前模式不是 64，就在该操作数
+  位置报 `AS185`（与 legacy 同文案）。SSE 的 `umonitor rax` 仍走原路径，
+  保留更具体的 AS234。
+- **验证**：新增 5 条 `bits 32`/`bits 16` 负例（VEX/XOP）与 4 条正例
+  （`andn eax,...`、`llwpcb eax`、`movsd xmm0, qword [eax]`、
+  `fld qword [eax]`，字节与 NASM 3.02 一致）；`test_lang_asm` 12050 条、
+  Debug/Release 全量 CTest、矩阵 1091 条、审计 1187/91/599 均通过；
+  合法输入字节与反汇编不变。
+- **教训**：
+  1. 模式门应放在「匹配成功后的统一入口」，按 kind 各补一份迟早会漏；
+     但要避开已有更具体诊断的路径，先确认各发射器的既有判定。
+  2. 判据看操作数是不是 `OP_REG` 的 GPR，而不是 `f->w`：64 位数据宽度
+     可以由 `m64` 内存合法表达，`bits 32` 也能编。
+  3. 补新编码种类（如 XOP）时，应同时问一句「它继承的共用路径缺哪些
+     模式判定」，否则新形式会复制旧缺口。
+
