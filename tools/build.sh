@@ -4,8 +4,9 @@
 #
 # 为什么存在：本机「改一行数据表要构建近一小时」的主因是构建系统默认**串行**
 # 重链接 16 个单测可执行文件与 tatum（每条 1–3 分钟）。实测串行 54 分 51 秒、
-# 6 路并行 12 分 29 秒。并行度与环境清理都写死在这里，免得每次手敲 export
-# 漏一条就退回到一小时。口径与坑见 docs/09-operations.md §2、§3。
+# 6 路并行 12 分 29 秒。构建并行度默认 6、ctest 并行度默认 16，与环境清理
+# 一起写死在这里，免得每次手敲 export 漏一条就退回到一小时。
+# 口径与坑见 docs/09-operations.md §2、§3。
 #
 # 用法：
 #   tools/build.sh                          # Debug 全量（默认）
@@ -13,12 +14,14 @@
 #   tools/build.sh -t test_lang_asm         # 开发期定向构建，收口才全量
 #   tools/build.sh -c both --test           # 两配置构建 + 各自全量 ctest
 #   tools/build.sh --asan --test            # ASan 树（build-asan）+ 跑 fuzz_smoke
-#   tools/build.sh -j 8 -d build-dev        # 覆盖并行度与构建目录
+#   tools/build.sh -j 8 -d build-dev        # 覆盖构建并行度与构建目录
+#   CTEST_PARALLEL_LEVEL=8 tools/build.sh --test  # 覆盖 ctest 并行度（默认 16）
 #
 # 选项：
 #   -c, --config <debug|release|both>  默认 debug
 #   -t, --target <name>                cmake --build 的目标，默认全量
-#   -j, --jobs <n>                     并行度，默认 6（可用 CMAKE_BUILD_PARALLEL_LEVEL 覆盖）
+#   -j, --jobs <n>                     cmake --build 并行度，默认 6（CMAKE_BUILD_PARALLEL_LEVEL 覆盖）
+#   CTEST_PARALLEL_LEVEL               ctest 并行度，默认 16（2026-12-02 实测两配置各 284/284）
 #   -d, --dir <path>                   构建目录，默认 build（--asan 时 build-asan）
 #       --asan                         打开 -DTATUM_SANITIZE=address（ADR-0055）；
 #                                      目录未配置时自动配置，--test 只跑 fuzz_smoke
@@ -42,6 +45,7 @@ BUILD_DIR=""
 RUN_TEST=0
 ASAN=0
 JOBS=${CMAKE_BUILD_PARALLEL_LEVEL:-6}
+CTEST_JOBS=${CTEST_PARALLEL_LEVEL:-16}
 
 # 构建目录只有一个：`build/`（与 docs/09-operations.md §2 的原始命令一致）。
 # 默认生成器是 VS 多配置树，Debug 与 Release 的产物落在同一棵树的
@@ -163,7 +167,7 @@ for cfg in $CONFIGS; do
     if [ "$RUN_TEST" = 1 ]; then
         # stdin 必须重定向：tests/unit_tests.py 会执行 `tatum --no-config -`
         # 读 stdin，后台管道不回 EOF 就整个挂住（§3 最后一行）。
-        test_args=(--test-dir "$dir" -C "$cfg" --output-on-failure)
+        test_args=(--test-dir "$dir" -C "$cfg" --output-on-failure -j "$CTEST_JOBS")
         if [ "$ASAN" = 1 ]; then
             # ASan 树不跑全套：16 个单测可执行文件在插桩下慢一个数量级，
             # 而它们查的是语义不是内存（ADR-0055 D6）。
