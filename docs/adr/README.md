@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.82
+version: 1.83
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -205,6 +205,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0154](0154-xop-vector-family.md) | P20 第三十三批：XOP 向量族（TC-212，**2026-12-01 用户确认「按方案开工」**）：补 31 助记符 / 47 形式——`vfrczps/pd`（`vx,vx/mvx`，`XOP.NP.M9:80/81`）、`vfrczss/sd`（`xmm,xmm/m32`、`xmm,xmm/m64`）、`vphadd*` 12 条、`vphsub*` 3 条（`xmm,xmm/m128`，map 9 `C1-C3/C6-C7/CB/D1-D3/D6-D7/DB/E1-E3`）、`vprotb/w/d/q` 各 3 行（rmv=`NDS3` W0、rvm=`NDS.W`、imm8=`M8:C0-C3+ib`）、`vpshab/w/d/q` 与 `vpshlb/w/d/q` 各 2 行（rmv/rvm，**无立即数形式**）；新增 `xop` 键（CPUID `8000_0001H:ECX[11]`）并挂 `bulldozer`/`piledriver`/`steamroller`/`excavator`，`[isa]` 83→84；两操作数简写由 ADR-0074 D3 自动生效；反汇编复用 ADR-0153 的 kind=11 设施，预期零代码改动；审计候选 91→60 | Accepted | `tools/cpus.dat` / `tools/insns.dat` / `tools/xref_access.dat` / 两张生成表 / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | [ADR-0155](0155-xop-vpcom.md) | P20 第三十四批：XOP 比较族（TC-213，**2026-12-01 用户确认「按方案开工」**）：补 8 助记符 / 8 形式——`vpcomb`/`vpcomw`/`vpcomd`/`vpcomq`（map 8 `CC`–`CF`）与 `vpcomub`/`vpcomuw`/`vpcomud`/`vpcomuq`（`EC`–`EF`），统一 `xmm,xmm,xmm/m128,imm8`、`XOP.NDS.NP.M8:<opc>/r+ib`，挂既有 `xop` 键；省略第二源由 ADR-0074 D3 自动生效；反汇编复用 ADR-0153 的 kind=11 设施，预期零代码改动；不新增能力键/类型词/诊断码；`/is4` 族另批 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/design-insn-tables.md` / `docs/plan/roadmap.md` |
 | [ADR-0156](0156-xop-is4.md) | P20 第三十五批：XOP `/is4` 四操作数族（TC-214，**2026-12-01 用户确认「按方案开工」**）：补 14 助记符 / 16 形式——`vpcmov`（`A2`，`vx` 共享 128/256、W0/W1 两行）、`vpperm`（`A3`，128 位、W1 规范形先于 W0）、12 条 `vpmac*`（`85/86/87/8E/8F/95/96/97/9E/9F/A6/B6`，仅 W0）；新增生成器 `IS4` 旗标与 `Form.is4`，编码器把第四寄存器写进 `imm8[7:4]`、`rm` 按 W 定位，反汇编按同口径把 `imm8[7:4]` 还原为寄存器；挂既有 `xop` 键；不新增能力键/类型词/诊断码；审计计数不变 | Accepted | `tools/gen_insn_tables.py` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/design-insn-tables.md` |
+| [ADR-0157](0157-tbm-bextr.md) | P20 第三十六批：TBM `bextr` 立即数形式（TC-215，**2026-12-01 用户确认「按方案开工」**）：补 2 形式 `r32,r32/m32,imm32` / `r64,r64/m64,imm32`（`XOP.L0[.W].NP.M10:10/r+id`）；生成器新增 `+id` 后缀、类型词 `imm32` 与 `Form/InsnForm.ibw`，编码器按 `ibw` 发射并做 32 位值域检查（对象格式符号立即数报 `AS199`），反汇编按 `ibw` 读回；挂既有 `tbm` 键，不动 `xref_access.dat`；不新增能力键/诊断码；审计计数不变 | Accepted | `tools/gen_insn_tables.py` / `tools/insns.dat` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 

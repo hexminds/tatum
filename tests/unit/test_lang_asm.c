@@ -19903,6 +19903,53 @@ static void run_tests(void) {
     asm_fail("vpcmov eax, ebx, ecx, edx\n");
     asm_fail("vpcmov xmm0, xmm1, xmm2, xmm16\n");
     asm_fail("cpu sse2\nvpcmov xmm0, xmm1, xmm2, xmm3\n");
+
+    /* ---------------- TC-215 / ADR-0157：TBM bextr（XOP M10 + imm32） ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[9];
+        } cases[] = {
+            {"bextr eax, ebx, 0x12345678\n",
+             {0x8F, 0xEA, 0x78, 0x10, 0xC3, 0x78, 0x56, 0x34, 0x12}},
+            {"bextr rax, rbx, 0x12345678\n",
+             {0x8F, 0xEA, 0xF8, 0x10, 0xC3, 0x78, 0x56, 0x34, 0x12}},
+            {"bextr eax, [rbx], 0x12345678\n",
+             {0x8F, 0xEA, 0x78, 0x10, 0x03, 0x78, 0x56, 0x34, 0x12}},
+            {"bextr rax, [rbx], 0x12345678\n",
+             {0x8F, 0xEA, 0xF8, 0x10, 0x03, 0x78, 0x56, 0x34, 0x12}},
+            {"bextr r8, r9, 0x12345678\n",
+             {0x8F, 0x4A, 0xF8, 0x10, 0xC1, 0x78, 0x56, 0x34, 0x12}},
+            {"bits 32\nbextr eax, ebx, 0x12345678\n",
+             {0x8F, 0xEA, 0x78, 0x10, 0xC3, 0x78, 0x56, 0x34, 0x12}},
+            {"bits 16\nbextr eax, ebx, 0x12345678\n",
+             {0x8F, 0xEA, 0x78, 0x10, 0xC3, 0x78, 0x56, 0x34, 0x12}},
+        };
+        size_t i;
+        for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, sizeof cases[i].want);
+        }
+    }
+    /* 能力按形式分族：tbm 只开 imm 形式、bmi1 只开寄存器控制形式。
+     * bulldozer 有 tbm 而无 bmi1；bmi1 只有 bmi1 而缺 tbm。 */
+    {
+        const unsigned char w[] = {0x8F, 0xEA, 0x78, 0x10, 0xC3,
+                                   0x78, 0x56, 0x34, 0x12};
+        asm_ok("cpu bulldozer\nbextr eax, ebx, 0x12345678\n", w, sizeof w);
+    }
+    asm_fail_msg("cpu bulldozer\nbextr eax, ebx, ecx\n", "requires BMI1");
+    asm_fail_msg("cpu bmi1\nbextr eax, ebx, 0x12345678\n", "requires TBM");
+    asm_fail("cpu sse2\nbextr eax, ebx, 0x12345678\n");
+    asm_fail("bextr ax, bx, 1\n");
+    asm_fail("bextr eax, ebx, 0x100000000\n");
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        asm_fail_msg_opt("bits 64\nbextr eax, ebx, target\ntarget:\n", &aopt,
+                         "symbol reference is not allowed in the "
+                         "immediate operand of 'bextr'");
+    }
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

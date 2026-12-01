@@ -1376,6 +1376,13 @@ CASES = [
     ('tc214-vpmadcswd-mem', 'bits 64\nvpmadcswd xmm0, xmm1, [rax], xmm3\n'),
     ('tc214-vpcmov-short', 'bits 64\nvpcmov xmm0, xmm1, xmm2\n'),
     ('tc214-bits32-vpcmov', 'bits 32\nvpcmov xmm0, xmm1, xmm2, xmm3\n'),
+    ('tc215-bextr32', 'bits 64\nbextr eax, ebx, 0x12345678\n'),
+    ('tc215-bextr64', 'bits 64\nbextr rax, rbx, 0x12345678\n'),
+    ('tc215-bextr32-mem', 'bits 64\nbextr eax, [rbx], 0x12345678\n'),
+    ('tc215-bextr64-mem', 'bits 64\nbextr rax, [rbx], 0x12345678\n'),
+    ('tc215-bextr-hi', 'bits 64\nbextr r8, r9, 0x12345678\n'),
+    ('tc215-bits32-bextr', 'bits 32\nbextr eax, ebx, 0x12345678\n'),
+    ('tc215-bits16-bextr', 'bits 16\nbextr eax, ebx, 0x12345678\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

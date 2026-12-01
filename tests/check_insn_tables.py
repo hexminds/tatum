@@ -190,8 +190,8 @@ GOOD_ROWS = [
      ".kind = 10,"),
     ("3DNOW 的后缀落进 suffix 字段，操作码固定为 0F 0F（ADR-0043）",
      "vfoo mm,mm/m64 3DNOW.9E/r -",
-     ".map = 1, .opc = 0x0F, .role = 0, .ext = 0xFF, .ib = 0, .w = 0, "
-     ".l = 0xFF, .store = 0, .kind = 10,"),
+     ".map = 1, .opc = 0x0F, .role = 0, .ext = 0xFF, .ib = 0, .ibw = 1, "
+     ".w = 0, .l = 0xFF, .store = 0, .kind = 10,"),
 ]
 
 

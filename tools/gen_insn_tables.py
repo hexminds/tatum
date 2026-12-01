@@ -184,6 +184,11 @@ TYPE_WORDS = {
                 K_VPATH, 0, 8, 0, 8, E_GPR_REGMEM, E_GPR, H_DWQ),
     "imm8":    ("INSN_OP_IMM8", "8 位立即数（值域在编码阶段检查）",
                 K_IMM, 0, 0, 0, 0, E_IMM8, E_IMM8, H_DWQ),
+    # 32 位立即数（XOP 的 +id，TBM bextr）：与 imm8 同为「只判种类」的
+    # K_IMM，宽度由形式后缀决定、值域在编码阶段检查；单词独立存在是为了
+    # 让 rm 角色校验与诊断指称宽度时不再借用 imm8 的语义。
+    "imm32":   ("INSN_OP_IMM32", "32 位立即数（XOP +id；值域在编码阶段检查）",
+                K_IMM, 0, 0, 0, 0, E_IMM, E_IMM, H_DWQ),
     "gpr8":    ("INSN_OP_GPR8", "8 位通用寄存器",
                 K_GPATH, F_REG_ONLY, 1, 0, 0, E_GPR, E_GPR, H_DWQ),
     "gpr16":   ("INSN_OP_GPR16", "16 位通用寄存器",
@@ -377,7 +382,8 @@ GPR_O_TYPES = {w for w, t in TYPE_WORDS.items()
 # 掩码寄存器（k）可作 rm（kmov 的 k↔GPR、k↔k 与掩码算术的第三源）。
 # 控制/调试/测试寄存器（ADR-0022）只能出现在 ModRM.reg 位置：
 # 它们没有 rm 角色，`mov cr0, cr1` 一类必须被数据行校验挡下。
-RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm", "cl", "cr", "dr", "tr"}
+RM_TYPES = set(OPERAND_TYPES) - {"imm8", "imm32", "imm", "cl", "cr", "dr",
+                                 "tr"}
 
 # 存储形式（/s）首操作数（ModRM.rm 目的）可用的类型词。除仅内存/内存
 # 兼容词外，还包括固定向量寄存器：窄化存储（vpmovdb 等）与 compress 的
@@ -425,7 +431,7 @@ ENC_RE = re.compile(
 #   与 VEX 一样，本族没有 /s 与 /n：XOP 形式的目的恒在寄存器侧。
 ENC_XOP_RE = re.compile(
     r"^XOP\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(M8|M9|M10):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7])(\+ib2?)?$"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7])(\+ib2?|\+id)?$"
 )
 
 # EVEX 前缀形式（AVX-512）：EVEX.[flag.]*<pp>.<映射>:<操作码>
@@ -749,7 +755,8 @@ class Form:
                  sae: int = 0, op16: int = 0, op32: int = 0,
                  only64: int = 0, b16: int = 0, b64: int = 0,
                  b32: int = 0, d16: int = 0, n64: int = 0,
-                 ia: int = 0, suffix: int = 0, is4: int = 0) -> None:
+                 ia: int = 0, suffix: int = 0, is4: int = 0,
+                 ibw: int = 1) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -791,6 +798,7 @@ class Form:
         self.d16 = d16
         self.suffix = suffix
         self.is4 = is4
+        self.ibw = ibw
 
 
 # ---------------------------------------------------------------------------
@@ -1018,6 +1026,7 @@ def parse() -> list[Form]:
         imm = 0
         suffix = 0
         is4 = 0
+        ibw = 1
         modrm = 1
         br = 0
         opc2 = 0
@@ -1064,6 +1073,7 @@ def parse() -> list[Form]:
             ext = 0xFF if rm_token == "/r" else (
                 0 if (store or nomodrm) else int(rm_token[1:]))
             ib = ib_count(m.group(6))
+            ibw = 4 if m.group(6) == "+id" else 1
             w = 1 if "W" in flags else 0
             l = 1 if "L1" in flags else (0 if "L0" in flags else L_AUTO)
         else:
@@ -1511,9 +1521,19 @@ def parse() -> list[Form]:
                     fail(lineno, "IS4 requires the %s operand to be a "
                          "register type (imm8[7:4])"
                          % ("third" if w else "fourth"))
-            if ib and ops[-ib:] != ["imm8"] * ib:
+            if ibw == 4:
+                # +id：XOP 的 32 位尾随立即数（TBM bextr）。VEX/SSE 的正则
+                # 不接受该后缀，这里再挡一次，避免以后放宽正则时静默串味。
+                if not is_xop:
+                    fail(lineno, "+id is only valid for XOP forms")
+                if ops[-ib:] != ["imm32"] * ib:
+                    fail(lineno, "+id requires the last operand to be "
+                         "'imm32'")
+            elif ib and ops[-ib:] != ["imm8"] * ib:
                 fail(lineno, "+ib/+ib2 require the last %s operand(s) to be "
                      "'imm8'" % ib)
+            if "imm32" in ops and ibw != 4:
+                fail(lineno, "'imm32' requires the '+id' immediate suffix")
             rm_idx = 0 if store else (len(ops) - 1 - ib)
             if rm_idx < 0 or ops[rm_idx] not in RM_TYPES:
                 fail(lineno, "no operand can serve as ModRM.rm")
@@ -1536,7 +1556,7 @@ def parse() -> list[Form]:
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
-                          b32=b32, ia=ia, suffix=suffix, is4=is4))
+                          b32=b32, ia=ia, suffix=suffix, is4=is4, ibw=ibw))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1630,7 +1650,9 @@ typedef struct {
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
     unsigned char ext;    /* ModRM.reg 组扩展；0xFF 表示 /r（reg=第一操作数） */
-    unsigned char ib;     /* 末尾追加的 imm8 个数（0/1/2） */
+    unsigned char ib;     /* 末尾追加的立即数操作数个数（0/1/2） */
+    unsigned char ibw;    /* 尾随立即数的字节宽度：1=imm8（+ib/+ib2）、
+                           * 4=+id（XOP 的 imm32） */
     unsigned char w;      /* VEX.W / XOP.W */
     unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L / XOP.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
@@ -1760,6 +1782,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
                      ".opc = 0x%02X, .role = %d, .ext = 0x%02X, .ib = %d, "
+                     ".ibw = %d, "
                      ".w = %d, .l = 0x%02X, .store = %d, .kind = %d, "
                      ".nfix = %d, .fix = {%s}, .esc = 0x%02X, .x87mode = %d, "
                      ".wait = %d, .d64 = %d, .no66 = %d, .op16 = %d, "
@@ -1776,7 +1799,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                      ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
-                        f.role, f.ext, f.ib, f.w, f.l,
+                        f.role, f.ext, f.ib, f.ibw, f.w, f.l,
                         1 if f.store else 0, f.kind, len(f.fix),
                         ", ".join(fix), f.esc, f.x87mode,
                         1 if f.wait else 0, f.d64, f.no66, f.op16,

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.88
+version: 0.89
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1651,3 +1651,12 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 接受范围判据由「NASM 文档 1～43 清单」升格为「NASM 3.02 实际接受集 0～63」：`preinsns.pl` 生成 0～63，实测拒绝 `hint_nop64`。
 - `hint_nop0` 与 `prefetchnta`（`0F18 /0`，仅 `m`、`NP`）按行序裁决：无 66 的内存形仍命中 `prefetchnta`，带 66 的内存形与全部寄存器形命中本族；`0F 1F /0` 即 SDM 的多字节 `NOP`，`nop` 仍只承载 `90`。
 - 红阶段 `test_lang_asm` 42/11934、`test_lang_disasm` 17/6368 失败、矩阵 `tc209-*` 32 条不符；绿阶段 **11974** / **6483** 全绿，矩阵 1038→**1070** 条（1046 条 `same`、不符 0）；助记符 1562→**1583**、形式 3290→**3353**；审计候选 102、未定 599 均不变（`--check` 一致）。
+
+## 2026-12-01：TBM `bextr` 立即数形式（TC-215 / ADR-0157）
+
+- 追加 2 行，挂既有 `tbm` 键：`bextr r32,r32/m32,imm32`（`XOP.L0.NP.M10:10/r+id`）与 `bextr r64,r64/m64,imm32`（`XOP.L0.W.NP.M10:10/r+id`），紧接 BMI1 的同名两行（同助记符必须连续）；BMI1 的寄存器控制形式保持在先，首匹配与既有字节不变。第三操作数是立即数时 BMI1 行种类失配，落到 TBM 行。
+- 生成器新增 XOP 尾随立即数后缀 `+id`（32 位）与类型词 `imm32`（`K_IMM`、`E_IMM`），并给 `Form`/生成头 `InsnForm` 增加 `ibw`（尾随立即数字节宽度，`+ib`/`+ib2` 为 1、`+id` 为 4）；`ib` 仍是「尾随操作数个数」，`last = nops-1-ib` 与 `+ib2` 循环不受影响。生成期校验 `+id` 仅 XOP、末位必须是 `imm32`、`imm32` 必须带 `+id`，`RM_TYPES` 排除 `imm32`。
+- 编码器 `emit_trailing_imm8` 泛化为 `emit_trailing_imm`，按 `f->ibw` 发射；`+id` 走 `xop_imm32_operand()`：常量按 32 位无符号值域检查（越界 `AS023`），对象格式符号引用报 `AS199`。`insn_imm_selectable` 的 `strict` 判据改用 `f->ibw`。反汇编 `render_kind0` 按 `f->ibw` 读回（4 字节）。
+- `L0` 显式写出（LZ）：编码恒 `L=0`，反汇编借 `form_l_expected()` 拒绝 `L=1`（iced-x86 1.22 同判无效）。`pp=NP`、map M10、opcode `10`、`vvvv` 保留、`ModRM.reg` = 目的、`rm` = 源。
+- `xref_access.dat` 既有 `bextr - r -` 同时覆盖两族（第三操作数在 BMI1 是寄存器、在 TBM 是立即数，都不访存），**不新增行**；能力键、型号、诊断码均不变。
+- 验证：红阶段 `test_lang_asm` 10/12278、`test_lang_disasm` 8/7069 失败；绿阶段 **12286** / **7115** 全绿，矩阵 1143→**1150** 条（1126 条 `same`、不符 0）；助记符 1647 **不变**、形式 3446→**3448**、`insns.dat` 4169→**4179** 行（+2 数据行、+2 注释、+5 XOP 规格块、+1 类型词）、类型词 87→**88**、键仍 84；审计 1218/60/599 **不变**（报告未列 `bextr`），`--check` 内容一致；Debug/Release 各 **284/284**。7 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致（`Code=4171/4172`）。

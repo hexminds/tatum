@@ -1186,6 +1186,16 @@ static const DecCase DEC_CASES[] = {
         {64, "8F E8 70 85 C2 30", "vpmacssww xmm0, xmm1, xmm2, xmm3", false},
         {64, "8F E8 70 8F C2 30", "vpmacssdqh xmm0, xmm1, xmm2, xmm3", false},
         {64, "8F E8 70 B6 C2 30", "vpmadcswd xmm0, xmm1, xmm2, xmm3", false},
+    /* TC-215 / ADR-0157：TBM bextr（XOP M10，尾随 imm32） */
+        {64, "8F EA 78 10 C3 78 56 34 12", "bextr eax, ebx, 0x12345678", false},
+        {64, "8F EA F8 10 C3 78 56 34 12", "bextr rax, rbx, 0x12345678", false},
+        {64, "8F EA 78 10 03 78 56 34 12",
+         "bextr eax, dword [rbx], 0x12345678", false},
+        {64, "8F EA F8 10 03 78 56 34 12",
+         "bextr rax, qword [rbx], 0x12345678", false},
+        {64, "8F 4A F8 10 C1 78 56 34 12", "bextr r8, r9, 0x12345678", false},
+        {32, "8F EA 78 10 C3 78 56 34 12", "bextr eax, ebx, 0x12345678", false},
+        {16, "8F EA 78 10 C3 78 56 34 12", "bextr eax, ebx, 0x12345678", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1855,6 +1865,13 @@ static const RtCase RT_CASES[] = {
      "vpmacssww xmm0, xmm1, xmm2, xmm3\n"
      "vpmacssdqh xmm0, xmm1, [rax], xmm3\n"
      "vpmadcswd xmm0, xmm1, xmm2, xmm3\n"},
+    /* TC-215 / ADR-0157：TBM bextr（XOP M10 + imm32）整段往返。 */
+    {64,
+     "bextr eax, ebx, 0x12345678\n"
+     "bextr rax, rbx, 0x12345678\n"
+     "bextr eax, dword [rbx], 0x12345678\n"
+     "bextr rax, qword [rbx], 0x12345678\n"
+     "bextr r8, r9, 0x12345678\n"},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,

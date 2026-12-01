@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.298
+version: 0.299
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5336,3 +5336,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 行序：`vpcmov` 先 W0、`vpperm` 先 W1（规范形在前，两寄存器写法才与 NASM 默认一致）；`vpmac*` 只写 W0。`xref_access.dat`：`vpcmov`/`vpperm` 各 `- - r r`，12 条 `vpmac*` 各 `- - r -`。
 - 验证：红阶段新增 22 条汇编用例、12 条反汇编用例失败、矩阵 `tc214-*` 不符；绿阶段 **12258** / **7054**、矩阵 1131→**1143**（1119 `same`、不符 0）；Debug/Release 各 **284/284**；审计 1218/60/599 **不变**（试探模板集无「四操作数 + imm4 寄存器」形态），`--check` 内容一致；23 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3430→**3446**、助记符 1633→**1647**、`insns.dat` 4149→**4169** 行、键仍 84。
 - 版本：`development-status.md` 2.115→2.116（含「关键数字」表刷新：4169/3446/1647/84、12258、7054、223 份文档与 156 ADR）、`development-log.md` 0.297→0.298、`plan/roadmap.md` 0.143→0.144、`design-insn-tables.md` 0.87→0.88、ADR 索引 1.81→1.82、ADR-0156 0.2（Accepted）。
+
+## 2026-12-01 TBM bextr 立即数形式（TC-215 / ADR-0157）
+
+- 用户确认「按方案开工」；L2，ADR-0157。补 2 个形式，挂既有 `tbm` 键：`bextr r32,r32/m32,imm32`（`XOP.L0.NP.M10:10/r+id`）与 `bextr r64,r64/m64,imm32`（`XOP.L0.W.NP.M10:10/r+id`），紧接 BMI1 同名两行，寄存器控制形式仍在前。
+- 取证（NASM 3.02 `-f bin` + iced-x86 1.22）：`8F EA 78 10 C3 78 56 34 12`（r32/r32/imm32）与 `8F EA F8 ...`（r64）；第二字节低 5 位 map=10，第三字节 W 选 32/64、vvvv 保留、L=0、pp=NP，尾随 **imm32** 而非 imm8；`bits 16/32/64` 同字节（无 0x66/REX），高位寄存器形 `8F 4A F8 10 C1 ...`。iced `Code=4171/4172`，`L=1` 变体判无效。NASM 标 obsolete 但仍编码，`cpu x64` 拒绝；tatum 按 `tbm` 键门控。
+- 生成器新增 `+id` 后缀（仅 XOP）与类型词 `imm32`（`K_IMM`、`E_IMM`），`Form`/`InsnForm` 增加 `ibw`（1/4）；`ib` 仍表示尾随操作数个数。编码器 `emit_trailing_imm8` 泛化为 `emit_trailing_imm`，`+id` 用 32 位值域（越界 `AS023`）、对象格式符号引用报 `AS199`；反汇编 `render_kind0` 按 `ibw` 读回。`L0` 显式（LZ）使反汇编拒绝 `L=1`。`xref_access.dat` 既有 `bextr - r -` 覆盖两族，不改；不新增能力键/诊断码。
+- 验证：红阶段 `test_lang_asm` 10/12278、`test_lang_disasm` 8/7069 失败；绿阶段 **12286** / **7115**、矩阵 1143→**1150**（1126 `same`、不符 0）；Debug/Release 各 **284/284**；审计 1218/60/599 **不变**（报告未列 `bextr`），`--check` 内容一致；7 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3446→**3448**、助记符 1647 不变、`insns.dat` 4169→**4179**、类型词 87→**88**、键 84 不变。
+- 版本：`development-status.md` 2.116→2.117（含「关键数字」表刷新：4179/3448/1647/88/84、12286、7115、224 份文档与 157 ADR）、`development-log.md` 0.298→0.299、`plan/roadmap.md` 0.144→0.145、`design-insn-tables.md` 0.88→0.89、ADR 索引 1.82→1.83、ADR-0157 0.1→0.2（Accepted）。

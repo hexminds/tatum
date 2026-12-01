@@ -1626,7 +1626,8 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     for (int k = 0; k < n_imm; k++) {
         out_str(o, ", ");
-        if (!render_imm(c, o, 1, f)) {
+        /* +ib/+ib2 是 1 字节，+id（XOP 的 imm32）是 4 字节。 */
+        if (!render_imm(c, o, f->ibw ? (int)f->ibw : 1, f)) {
             return false;
         }
     }

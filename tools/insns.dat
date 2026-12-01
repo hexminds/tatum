@@ -42,6 +42,7 @@
 #     r32/m32 32 位通用寄存器，或 32 位内存（前缀可省略）；r64/m64
 #             同理。
 #     imm8    8 位立即数；值域在编码阶段统一检查（匹配只看种类）。
+#     imm32   32 位立即数（只用于 XOP 的 +id；值域在编码阶段检查）。
 #     st      x87 栈寄存器 st(0)..st(7)（源码中 st 即 st(0)）。
 #     st0     仅 x87 栈顶 st(0)。
 #     ax      固定 16 位累加器 ax，不参与编码（用于 fstsw ax 等）。
@@ -70,7 +71,7 @@
 #             （编码 EVEX.b）。
 #     m16bcst  16 位内存广播（AVX10 FP16，ADR-0133），必须带
 #             {1toN}；元素 2 字节，disp8 元组为 T2。
-# - 编码规格分十一类：VEX / EVEX / SSE / FIXED / X87 / GPR / BR / FAR /
+# - 编码规格分十二类：VEX / XOP / EVEX / SSE / FIXED / X87 / GPR / BR / FAR /
 #   MOFFS / ENTER / 3DNOW——见下：
 #   VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s|/n)[+ib]
 #     flag    NDS | NDD | NDS3 | W | L0 | L1，可组合、顺序无关：
@@ -91,6 +92,11 @@
 #     /n      无 ModRM、无操作数（如 vzeroupper/vzeroall），须显式给出 L0 或 L1。
 #     +ib     末尾追加一个 imm8 操作数的字节；+ib2 追加两个（按
 #             操作数书写顺序，SSE4a 的 EXTRQ/INSERTQ 使用）。
+#   XOP.[flag.]*<pp>.(M8|M9|M10):<操作码>(/r|/N)[+ib|+ib2|+id]
+#     AMD XOP（0x8F 前缀，ADR-0153）：flag/pp/W/L 与 VEX 同义，map 取
+#     第二字节低 5 位的 8/9/10；本族没有 /s 与 /n，目的恒在寄存器侧。
+#     +id 末尾追加一个 32 位（4 字节）立即数，只用于 TBM bextr；对应
+#     尾随操作数的类型词写 imm32（ADR-0157）。
 #   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2][.TN]
 #     AVX-512 形式（4 字节 62 前缀）。flag：NDS/NDD/W/L0/L1 与
 #     VEX 相同，另加 L2（强制 512 位，LL=10）、LIG（LL 被硬件忽略
@@ -3042,6 +3048,10 @@ andn    r32,r32,r32/m32   VEX.NDS.L0.NP.0F38:F2/r     bmi1
 andn    r64,r64,r64/m64   VEX.NDS.L0.W.NP.0F38:F2/r   bmi1
 bextr   r32,r32/m32,r32   VEX.NDS3.L0.NP.0F38:F7/r    bmi1
 bextr   r64,r64/m64,r64   VEX.NDS3.L0.W.NP.0F38:F7/r  bmi1
+# TBM 的 bextr 与上方 BMI1 同名不同编码（XOP map 10 + imm32，
+# ADR-0157）：第三操作数是立即数时落到本族，寄存器控制形式仍走 VEX。
+bextr   r32,r32/m32,imm32  XOP.L0.NP.M10:10/r+id     tbm
+bextr   r64,r64/m64,imm32  XOP.L0.W.NP.M10:10/r+id   tbm
 blsi    r32,r32/m32       VEX.NDD.L0.NP.0F38:F3/3     bmi1
 blsi    r64,r64/m64       VEX.NDD.L0.W.NP.0F38:F3/3   bmi1
 blsmsk  r32,r32/m32       VEX.NDD.L0.NP.0F38:F3/2     bmi1

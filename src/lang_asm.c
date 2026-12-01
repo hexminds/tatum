@@ -5044,6 +5044,25 @@ static bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col,
     return true;
 }
 
+/* 提取 32 位立即数（XOP 的 +id，TBM bextr）并校验范围；成功时 *v 为值。
+ * 对象格式下拒绝符号引用，与 VEX/XOP 的 +ib 口径一致（AS199 的文案不
+ * 绑定立即数宽度）；常量按无符号 32 位值域检查。 */
+static bool xop_imm32_operand(Asm *a, const Operand *imm, const char *mn,
+                              int line, int col, int64_t *v) {
+    if (lang_fmt_is_obj(a->format) && imm->kind == OP_IMM &&
+        expr_has_symbol(a, imm->imm)) {
+        diag_error_c_at("AS199", a->file, imm->line, imm->col,
+                        "symbol reference is not allowed in the immediate "
+                        "operand of '%s'", mn);
+        return false;
+    }
+    if (!eval_maybe_symbol(a, imm->imm, v, REF_ACC_ADDR) ||
+        !check_value(a, *v, 32, false, line, col, "immediate")) {
+        return false;
+    }
+    return true;
+}
+
 /* ================================================================
  * 整数扩展指令编码
  * ================================================================ */
@@ -6683,17 +6702,25 @@ static bool form_is_vsib(const InsnForm *f) {
     return false;
 }
 
-/* 发射形式末尾的 imm8 操作数：`+ib` 一个、`+ib2` 两个（SSE4a 的
- * EXTRQ/INSERTQ 连续两个立即数）。两个字节按操作数书写顺序发出。 */
-static bool emit_trailing_imm8(Asm *a, const InsnForm *f, OperandList *ol,
-                               SBuf *b, int line, int col) {
-    int first = (int)f->nops - f->ib;
+/* 发射形式末尾的立即数操作数：`+ib` 一个 imm8、`+ib2` 两个 imm8
+ * （SSE4a 的 EXTRQ/INSERTQ 连续两个立即数）、`+id` 一个 imm32（XOP
+ * 的 TBM bextr）。宽度取 f->ibw；多个立即数按操作数书写顺序发出。 */
+static bool emit_trailing_imm(Asm *a, const InsnForm *f, OperandList *ol,
+                              SBuf *b, const char *mn, int line, int col) {
+    int first = (int)f->nops - (int)f->ib;
+    int w = f->ibw ? (int)f->ibw : 1;
     for (int i = 0; i < (int)f->ib; i++) {
         int64_t imm;
-        if (!sse_imm8_operand(a, &ol->ops[first + i], line, col, &imm)) {
+        if (w == 4) {
+            if (!xop_imm32_operand(a, &ol->ops[first + i], mn, line, col,
+                                   &imm)) {
+                return false;
+            }
+        } else if (!sse_imm8_operand(a, &ol->ops[first + i], line, col,
+                                     &imm)) {
             return false;
         }
-        put8(b, (unsigned)imm);
+        put_le(b, (uint64_t)imm, w);
     }
     return true;
 }
@@ -7055,7 +7082,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     if (f->kind == 10) {
         /* 3DNow!：`0F 0F /r` 之后跟一个**固定**后缀字节（指令身份），
          * 它排在 ModRM/SIB/disp **之后**，所以既不能走 +ib（那是操作数），
-         * 也不能走 emit_trailing_imm8（它从操作数取值）。`0F 0F` 就是
+         * 也不能走 emit_trailing_imm（它从操作数取值）。`0F 0F` 就是
          * 「0F 转义 + 操作码 0F」，因此 ModRM 发射直接复用 SSE 那条路径，
          * 这里只补后缀一个字节。REX 不会发射（mm 只有 0–7），0x66 也不会
          * 发射（pp=NP）。ADR-0043。 */
@@ -7078,7 +7105,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                                d->mn, line, col)) {
             return false;
         }
-        return emit_trailing_imm8(a, f, ol, b, line, col);
+        return emit_trailing_imm(a, f, ol, b, d->mn, line, col);
     }
 
     if (f->kind == 6) {
@@ -7276,7 +7303,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 return false;
             }
         }
-        return emit_trailing_imm8(a, f, ol, b, line, col);
+        return emit_trailing_imm(a, f, ol, b, d->mn, line, col);
     }
 
     if (!emit_vex_modrm(a, b, f->map, f->pp, f->w != 0, l, vvvv, reg_field,
@@ -7300,7 +7327,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         put8(b, (unsigned)(code << 4));
         return true;
     }
-    return emit_trailing_imm8(a, f, ol, b, line, col);
+    return emit_trailing_imm(a, f, ol, b, d->mn, line, col);
 }
 
 static void report_match_error(Asm *a, const InsnDef *d,
@@ -7366,10 +7393,12 @@ static bool ol_uses_high_vec(const OperandList *ol) {
 static int insn_imm_selectable(Asm *a, const InsnForm *f,
                                const OperandList *ol, int gw, int64_t *range_v) {
     if (f->ib) {
-        /* +ib/+ib2：末尾的每个 imm8 都要满足显式宽度的约束 */
+        /* +ib/+ib2（imm8）与 +id（imm32）：末尾每个立即数都要满足显式
+         * 宽度的约束；宽度由 f->ibw 给出。 */
+        int w = f->ibw ? (int)f->ibw : 1;
         for (int i = (int)f->nops - f->ib; i < (int)f->nops; i++) {
             const Operand *p = &ol->ops[i];
-            if (p->kind == OP_IMM && p->strict && p->width != 1) {
+            if (p->kind == OP_IMM && p->strict && p->width != w) {
                 return IMM_SEL_BLOCKED;
             }
         }
