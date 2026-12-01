@@ -171,6 +171,31 @@ static const DecCase DEC_CASES[] = {
     {16, "DB 2F", "fld tword [bx]", false},
     {16, "9B", "fwait", false},
     {16, "DF E0", "fnstsw", false},
+    /* TC-208 / ADR-0151：x87 零操作数隐含形式。新增 FIXED 行在桶内以
+     * rank 0 胜出，同字节的既有 `p` 行按行序被前者压住，因此全部 22
+     * 个字节模式都渲染成零操作数写法。 */
+    {16, "D9 C1", "fld", false},
+    {16, "DD D1", "fst", false},
+    {16, "DD D9", "fstp", false},
+    {16, "DD C1", "ffree", false},
+    {16, "DB F1", "fcomi", false},
+    {16, "DF F1", "fcomip", false},
+    {16, "DB E9", "fucomi", false},
+    {16, "DF E9", "fucomip", false},
+    {16, "DA C1", "fcmovb", false},
+    {16, "DA C9", "fcmove", false},
+    {16, "DA D1", "fcmovbe", false},
+    {16, "DA D9", "fcmovu", false},
+    {16, "DB C1", "fcmovnb", false},
+    {16, "DB C9", "fcmovne", false},
+    {16, "DB D1", "fcmovnbe", false},
+    {16, "DB D9", "fcmovnu", false},
+    {16, "DE C1", "fadd", false},
+    {16, "DE C9", "fmul", false},
+    {16, "DE E9", "fsub", false},
+    {16, "DE E1", "fsubr", false},
+    {16, "DE F9", "fdiv", false},
+    {16, "DE F1", "fdivr", false},
 
     /* --- 3DNow! 与 MMX --- */
     {64, "0F 0F C1 9E", "pfadd mm0, mm1", false},
@@ -1658,6 +1683,31 @@ static const RtCase RT_CASES[] = {
      "hint_nop15 eax\n"
      "hint_nop16 rax\n"
      "hint_nop20 ax\n"},
+    /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
+     * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
+    {64,
+     "fadd\n"
+     "fmul\n"
+     "fsub\n"
+     "fsubr\n"
+     "fdiv\n"
+     "fdivr\n"
+     "fld\n"
+     "fst\n"
+     "fstp\n"
+     "ffree\n"
+     "fcomi\n"
+     "fcomip\n"
+     "fucomi\n"
+     "fucomip\n"
+     "fcmovb\n"
+     "fcmove\n"
+     "fcmovbe\n"
+     "fcmovu\n"
+     "fcmovnb\n"
+     "fcmovne\n"
+     "fcmovnbe\n"
+     "fcmovnu\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

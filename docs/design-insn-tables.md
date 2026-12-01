@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.81
+version: 0.82
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1599,3 +1599,11 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 掩码只落在加载方向；存储（`EVEX.NM.66.M5:7E/s.T2`）与向量-向量（`EVEX.NM.F3.M5:6E/r.T2`）保持 `NM`，NASM 3.02 对这两个方向均报 `mask not permitted`。
 - 反汇编：无 aaa 渲染无装饰符，aaa≠0 渲染 `{k}`/`{k}{z}`；`{1toN}` 由 `m16` 类型词拒绝，`{z}` 无 `{k}` 由既有 EVEX 校验拒绝。
 - 验证：红阶段 `test_lang_asm` 7/11833、`test_lang_disasm` 5/6096 失败、矩阵 6 条不符；绿阶段 **11840** / **6127** 全绿，矩阵 1016 条（992 条 `same`、不符 0）；形式仍 3268；审计 1156 / 122 / 599 不变（`--check` 一致）。
+
+## 2026-12-01：x87 零操作数隐式形式（TC-208 / ADR-0151）
+
+- 22 个助记符各加 1 条 `void FIXED.<bytes> -`：`fld`/`fst`/`fstp`、`ffree`/`fcomi`/`fcomip`/`fucomi`/`fucomip` 与 8 条 `fcmov*` 的隐含操作数是 `st(1)`；`fadd`/`fmul`/`fsub`/`fsubr`/`fdiv`/`fdivr` 的隐含操作数是 `p` 形式的 `st(1), st(0)`（`DE C1`/`DE C9`/`DE E9`/`DE E1`/`DE F9`/`DE F1`）。
+- 沿用既有 `fcom void`/`faddp void` 的 `FIXED` 模式，不改编码器、匹配器、类型词与诊断码；能力键写 `-`，与全部 x87 行一致。
+- `fld`/`fst`/`fstp` 因此多出 0 操作数个数，`xref_access.dat` 的三个既有键改写为 `fld:1`/`fst:1`/`fstp:1`；零操作数形式无可访存操作数，不需要新条目。
+- 反汇编：`FIXED` 行以 rank 0 且同字节按行序取靠前行，22 个字节模式统一渲染零操作数文本（含 `DE C1` 的 `fadd` 而非 `faddp`）；重编字节不变，22 条 DecCase + 整段往返覆盖。
+- 验证：红阶段 `test_lang_asm` 22/11862、`test_lang_disasm` 17/6260 失败、矩阵 22 条不符；绿阶段 **11884** / **6329**，矩阵 1038 条（1014 条 `same`、不符 0）；Debug/Release 各 284/284；审计两侧成功 1176、候选 102、未定 599。

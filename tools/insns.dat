@@ -1580,13 +1580,16 @@ fwait     void FIXED.9B -
 
 # ---------------- x87 装载与存储 ----------------
 
+fld       void   FIXED.D9C1 -
 fld       st     X87.D9:C0+st -
 fld       m32!   X87.D9:0/m -
 fld       m64!   X87.DD:0/m -
 fld       m80!   X87.DB:5/m -
+fst       void   FIXED.DDD1 -
 fst       st     X87.DD:D0+st -
 fst       m32!   X87.D9:2/m -
 fst       m64!   X87.DD:2/m -
+fstp      void   FIXED.DDD9 -
 fstp      st     X87.DD:D8+st -
 fstp      m32!   X87.D9:3/m -
 fstp      m64!   X87.DD:3/m -
@@ -1607,31 +1610,37 @@ fisttp    m64!   X87.DD:1/m sse3
 
 # ---------------- x87 算术（寄存器与内存，含 p 变体） ----------------
 
+fadd      void   FIXED.DEC1 -
 fadd      st0,st X87.D8:C0+st -
 fadd      st,st0 X87.DC:C0+st -
 fadd      st     X87.D8:C0+st -
 fadd      m32!   X87.D8:0/m -
 fadd      m64!   X87.DC:0/m -
+fmul      void   FIXED.DEC9 -
 fmul      st0,st X87.D8:C8+st -
 fmul      st,st0 X87.DC:C8+st -
 fmul      st     X87.D8:C8+st -
 fmul      m32!   X87.D8:1/m -
 fmul      m64!   X87.DC:1/m -
+fsub      void   FIXED.DEE9 -
 fsub      st0,st X87.D8:E0+st -
 fsub      st,st0 X87.DC:E8+st -
 fsub      st     X87.D8:E0+st -
 fsub      m32!   X87.D8:4/m -
 fsub      m64!   X87.DC:4/m -
+fsubr     void   FIXED.DEE1 -
 fsubr     st0,st X87.D8:E8+st -
 fsubr     st,st0 X87.DC:E0+st -
 fsubr     st     X87.D8:E8+st -
 fsubr     m32!   X87.D8:5/m -
 fsubr     m64!   X87.DC:5/m -
+fdiv      void   FIXED.DEF9 -
 fdiv      st0,st X87.D8:F0+st -
 fdiv      st,st0 X87.DC:F8+st -
 fdiv      st     X87.D8:F0+st -
 fdiv      m32!   X87.D8:6/m -
 fdiv      m64!   X87.DC:6/m -
+fdivr     void   FIXED.DEF1 -
 fdivr     st0,st X87.D8:F8+st -
 fdivr     st,st0 X87.DC:F0+st -
 fdivr     st     X87.D8:F8+st -
@@ -1686,16 +1695,21 @@ fucom     void   FIXED.DDE1 -
 fucom     st     X87.DD:E0+st -
 fucomp    void   FIXED.DDE9 -
 fucomp    st     X87.DD:E8+st -
+fcomi     void   FIXED.DBF1 -
 fcomi     st0,st X87.DB:F0+st -
 fcomi     st     X87.DB:F0+st -
+fcomip    void   FIXED.DFF1 -
 fcomip    st0,st X87.DF:F0+st -
 fcomip    st     X87.DF:F0+st -
+fucomi    void   FIXED.DBE9 -
 fucomi    st0,st X87.DB:E8+st -
 fucomi    st     X87.DB:E8+st -
+fucomip   void   FIXED.DFE9 -
 fucomip   st0,st X87.DF:E8+st -
 fucomip   st     X87.DF:E8+st -
 fxch      void   FIXED.D9C9 -
 fxch      st     X87.D9:C8+st -
+ffree     void   FIXED.DDC1 -
 ffree     st     X87.DD:C0+st -
 fnstsw    void   FIXED.DFE0 -
 fnstsw    ax     FIXED.DFE0 -
@@ -1713,13 +1727,21 @@ fldcw     m16    X87.D9:5/m -
 # C0=cc0、C8=cc1、D0=cc2、D8=cc3。**行序不能按助记符字典序排**——
 # `fcmove` 的基字节是 C8 而 `fcmovbe` 是 D0（SDM 的 FCMOVcc 表如此），
 # 两者按条件码顺序写才读得懂。
+fcmovb    void   FIXED.DAC1 -
 fcmovb    st0,st X87.DA:C0+st -
+fcmove    void   FIXED.DAC9 -
 fcmove    st0,st X87.DA:C8+st -
+fcmovbe   void   FIXED.DAD1 -
 fcmovbe   st0,st X87.DA:D0+st -
+fcmovu    void   FIXED.DAD9 -
 fcmovu    st0,st X87.DA:D8+st -
+fcmovnb   void   FIXED.DBC1 -
 fcmovnb   st0,st X87.DB:C0+st -
+fcmovne   void   FIXED.DBC9 -
 fcmovne   st0,st X87.DB:C8+st -
+fcmovnbe  void   FIXED.DBD1 -
 fcmovnbe  st0,st X87.DB:D0+st -
+fcmovnu   void   FIXED.DBD9 -
 fcmovnu   st0,st X87.DB:D8+st -
 
 # ---------------- x87 环境与状态块 ----------------

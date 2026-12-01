@@ -3316,6 +3316,96 @@ static void run_tests(void) {
         const unsigned char w[] = {0xDE, 0xF1};
         asm_ok("fdivrp st(1), st(0)\n", w, sizeof w);
     }
+    /* TC-208 / ADR-0151：x87 零操作数隐式形式（NASM 3.02 实测）。
+     * 算术族落到 p 形式的 `st(1), st(0)`，其余落到 `st(1)`。 */
+    {
+        const unsigned char w[] = {0xDE, 0xC1};
+        asm_ok("fadd\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xC9};
+        asm_ok("fmul\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xE9};
+        asm_ok("fsub\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xE1};
+        asm_ok("fsubr\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xF9};
+        asm_ok("fdiv\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDE, 0xF1};
+        asm_ok("fdivr\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xD9, 0xC1};
+        asm_ok("fld\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xD1};
+        asm_ok("fst\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xD9};
+        asm_ok("fstp\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDD, 0xC1};
+        asm_ok("ffree\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xF1};
+        asm_ok("fcomi\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0xF1};
+        asm_ok("fcomip\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xE9};
+        asm_ok("fucomi\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDF, 0xE9};
+        asm_ok("fucomip\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0xC1};
+        asm_ok("fcmovb\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0xC9};
+        asm_ok("fcmove\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0xD1};
+        asm_ok("fcmovbe\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDA, 0xD9};
+        asm_ok("fcmovu\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xC1};
+        asm_ok("fcmovnb\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xC9};
+        asm_ok("fcmovne\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xD1};
+        asm_ok("fcmovnbe\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xDB, 0xD9};
+        asm_ok("fcmovnu\n", w, sizeof w);
+    }
     {
         const unsigned char w[] = {0xDA, 0x00};
         asm_ok("fiadd dword [rax]\n", w, sizeof w);

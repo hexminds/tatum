@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.76
+version: 1.77
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -199,6 +199,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0148](0148-avx10-2-saturating-conversions.md) | P20 第二十七批：AVX10.2 饱和转换与 AVX-512F 无符号转换补码（TC-205，**2026-12-01 用户确认「按方案开工」**）：补 14 个助记符 / 44 个形式，清空审计候选表的全部转换类候选——AVX10.2 的 `vcvttpd2{dqs,qqs,udqs,uqqs}`、`vcvttps2{dqs,qqs,udqs,uqqs}`（`M5`，`6D`/`6C`，`np`/`66`，pd `W1`/ps `W0`）与标量 `vcvtt{sd,ss}2{sis,usis}`（`LIG.NM.SAE`，`F2`/`F3`），挂既有 `avx10-2`；顺带补 AVX-512F 的 `vcvtps2udq`/`vcvttps2udq`（`0F:79/78`，`ER`/`SAE`），挂既有 `avx512f`；收窄/加宽显式 `L0/L1/L2`，同宽复用 `TFV`，广播用 `BC2/4/8`；不新增能力键/类型词/诊断码 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/plan/roadmap.md` |
 | [ADR-0149](0149-hint-nop-first-half.md) | P20 第二十八批：HINT_NOP 保留 NOP 族补口（TC-206，**2026-12-01 用户确认「按方案开工」**）：补 20 个助记符 / 60 个形式——`hint_nop1`～`hint_nop7`（`0F18 /1`～`/7`）、`hint_nop8`～`hint_nop15`（`0F19 /0`～`/7`）、`hint_nop16`～`hint_nop20`（`0F1A /0`～`/4`），各 3 行（`r16/m16` 66 前缀、`r32/m32` 无前缀、`r64/m64` REX.W），全部挂空能力键 `-`，xref 记 `a`；`hint_nop0` 与 44～63 留作后续；与既有 prefetch 行按行序裁决，往返字节不变；审计计数不变 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 | [ADR-0150](0150-masked-vmovw-load.md) | P20 第二十九批：掩码 VMOVW 加载形式（TC-207，**2026-12-01 用户确认「按方案开工」**）：把既有 `vmovw xmm,r16/m16` 的 `NM` 去掉，支持 `{k}{z}`——NASM 3.02 实测 `vmovw xmm1{k1}{z}, word [rax]`=`62 F5 7D 89 6E 08`；存储与向量-向量（F3）方向 NASM 报 `mask not permitted`，保持 `NM`；生成器禁止同助记符同签名重复行，故采用单行改写而非新增行；不新增能力键/类型词/诊断码；审计计数不变 | Accepted | `tools/insns.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
+| [ADR-0151](0151-x87-implicit-zero-operand.md) | P20 第三十批：x87 零操作数隐式形式（TC-208，**2026-12-01 用户确认「按方案开工」**）：补 22 个助记符的零操作数写法——`fld`/`fst`/`fstp`（隐含 `st(1)`）、`fadd`/`fmul`/`fsub`/`fsubr`/`fdiv`/`fdivr`（隐含 `p` 形式 `st(1), st(0)`）、`ffree`/`fcomi`/`fcomip`/`fucomi`/`fucomip` 与 8 条 `fcmov*`，各 1 条 `void FIXED.<bytes> -`；字节全部按 NASM 3.02 实测；不新增能力键/类型词/诊断码；反汇编文本对 14 个字节模式改用零操作数写法，重编字节不变 | Accepted | `tools/insns.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 

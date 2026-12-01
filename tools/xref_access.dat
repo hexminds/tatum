@@ -162,7 +162,7 @@ fistp                w
 fisttp               w
 fisub                r
 fisubr               r
-fld                  r
+fld:1                r
 fldcw                r
 fldenv               r
 fmul:1               r
@@ -172,10 +172,10 @@ fnstenv              w
 fnstsw:1             w
 frstor               r
 fsave                w
-fst                  w
+fst:1                w
 fstcw                w
 fstenv               w
-fstp                 w
+fstp:1               w
 fstsw:1              w
 fsub:1               r
 fsubr:1              r

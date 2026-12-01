@@ -344,6 +344,30 @@ CASES = [
     ('x87-ficom-d', 'bits 64\nficom dword [eax]\n'),
     ('x87-ficomp-d', 'bits 64\nficomp dword [eax]\n'),
 
+    # TC-208 / ADR-0151：x87 零操作数隐式形式（NASM 3.02 实测字节）。
+    ('x87-implicit-fadd', 'bits 64\nfadd\n'),
+    ('x87-implicit-fmul', 'bits 64\nfmul\n'),
+    ('x87-implicit-fsub', 'bits 64\nfsub\n'),
+    ('x87-implicit-fsubr', 'bits 64\nfsubr\n'),
+    ('x87-implicit-fdiv', 'bits 64\nfdiv\n'),
+    ('x87-implicit-fdivr', 'bits 64\nfdivr\n'),
+    ('x87-implicit-fld', 'bits 64\nfld\n'),
+    ('x87-implicit-fst', 'bits 64\nfst\n'),
+    ('x87-implicit-fstp', 'bits 64\nfstp\n'),
+    ('x87-implicit-ffree', 'bits 64\nffree\n'),
+    ('x87-implicit-fcomi', 'bits 64\nfcomi\n'),
+    ('x87-implicit-fcomip', 'bits 64\nfcomip\n'),
+    ('x87-implicit-fucomi', 'bits 64\nfucomi\n'),
+    ('x87-implicit-fucomip', 'bits 64\nfucomip\n'),
+    ('x87-implicit-fcmovb', 'bits 64\nfcmovb\n'),
+    ('x87-implicit-fcmove', 'bits 64\nfcmove\n'),
+    ('x87-implicit-fcmovbe', 'bits 64\nfcmovbe\n'),
+    ('x87-implicit-fcmovu', 'bits 64\nfcmovu\n'),
+    ('x87-implicit-fcmovnb', 'bits 64\nfcmovnb\n'),
+    ('x87-implicit-fcmovne', 'bits 64\nfcmovne\n'),
+    ('x87-implicit-fcmovnbe', 'bits 64\nfcmovnbe\n'),
+    ('x87-implicit-fcmovnu', 'bits 64\nfcmovnu\n'),
+
     # TC-171 / ADR-0123：VEX 遗留移动与 MXCSR 状态族（VEX.128）。
     # 后四条是 NASM 的省略中位缩写（展开为「目的兼作中位源」）。
     ('vex-movhlps', 'bits 64\nvmovhlps xmm0, xmm1, xmm2\n'),

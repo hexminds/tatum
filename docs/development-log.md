@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.291
+version: 0.292
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5268,3 +5268,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 测试：`test_lang_asm` 新增 7 条正例、3 条负例并翻转 TC-202 的 `vmovw xmm0{k1}, ax`；`test_lang_disasm` 增 4 条 DecCase 与 3 行往返；矩阵增 6 条 `tc207-*`。
 - 验证：红阶段 `test_lang_asm` 7/11833、`test_lang_disasm` 5/6096 失败、矩阵 6 条不符；绿阶段 **11840** / **6127**、矩阵 1016 条（992 `same`、不符 0）；Debug/Release 各 284/284；审计 1156 / 122 / 599 不变，`--check` 一致。
 - 版本：`development-status.md` 2.108→2.109、`development-log.md` 0.290→0.291、`plan/roadmap.md` 0.136→0.137、`syntax-v0.1.md` 1.39→1.40、`design-insn-tables.md` 0.80→0.81、ADR 索引 1.75→1.76、ADR-0150 0.1→0.2（Accepted）。
+
+## 2026-12-01 P20 第三十批：x87 零操作数隐式形式（TC-208 / ADR-0151）
+
+用户确认「按方案开工」。
+
+- `tools/insns.dat` 追加 22 行 `void FIXED.<bytes> -`：`fld`=`D9C1`、`fst`=`DDD1`、`fstp`=`DDD9`、`fadd`=`DEC1`、`fmul`=`DEC9`、`fsub`=`DEE9`、`fsubr`=`DEE1`、`fdiv`=`DEF9`、`fdivr`=`DEF1`、`ffree`=`DDC1`、`fcomi`=`DBF1`、`fcomip`=`DFF1`、`fucomi`=`DBE9`、`fucomip`=`DFE9` 与 8 条 `fcmov*`（`DAC1`/`DAC9`/`DAD1`/`DAD9`/`DBC1`/`DBC9`/`DBD1`/`DBD9`）；重生成 `src/lang_insn_tables.h`（1562 助记符 / 3290 形式）。
+- `tools/xref_access.dat`：`fld`/`fst`/`fstp` 因多出 0 操作数个数，既有键改写为 `fld:1`/`fst:1`/`fstp:1`（语义不变）。
+- 判据：22 个助记符全部按 NASM 3.02 零操作数实测字节（ADR-0151 §2 表）；`fadd` 一族落到 `p` 形式 `st(1), st(0)`，`fld`/`fst`/`fstp`/`ffree`/`fcomi*`/`fcmov*` 落到 `st(1)`。
+- 反汇编：新增 `FIXED` 行以 rank 0 且行序靠前胜出，22 个字节模式改渲染零操作数文本；新增 22 条 DecCase 与整段往返，重编字节不变。
+- 验证：红阶段 `test_lang_asm` 22/11862、`test_lang_disasm` 17/6260 失败、矩阵 22 条不符；绿阶段 **11884** / **6329**、矩阵 1038 条（1014 `same`、不符 0）；Debug/Release 各 284/284；审计两侧成功 1156→**1176**、候选 122→**102**、未定 599，`--check` 逐字节一致；`check_insn_tables.py` 与文档门禁全绿。
+- 版本：`development-status.md` 2.109→2.110、`development-log.md` 0.291→0.292、`plan/roadmap.md` 0.137→0.138、`syntax-v0.1.md` 1.40→1.41、`design-insn-tables.md` 0.81→0.82、ADR 索引 1.76→1.77、ADR-0151 0.1→0.2（Accepted）、审计报告 1.3→1.4。

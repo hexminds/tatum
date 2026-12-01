@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-12-01）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.3
+version: 1.4
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1156 |
-| 候选缺口 | 122 |
+| 两侧都成功（非缺口） | 1176 |
+| 候选缺口 | 102 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -62,28 +62,8 @@ source_of_truth: false
 | `dz` | 2:1: error[AS121]: unsupported instruction 'dz' |
 | `encodekey128 eax, ebx` | 2:1: error[AS121]: unsupported instruction 'encodekey128' |
 | `encodekey256 eax, ebx` | 2:1: error[AS121]: unsupported instruction 'encodekey256' |
-| `fadd` | 2:1: error[AS081]: instruction 'fadd' expects 2 operands, got 0 |
-| `fcmovb` | 2:1: error[AS081]: instruction 'fcmovb' expects 2 operands, got 0 |
-| `fcmovbe` | 2:1: error[AS081]: instruction 'fcmovbe' expects 2 operands, got 0 |
-| `fcmove` | 2:1: error[AS081]: instruction 'fcmove' expects 2 operands, got 0 |
-| `fcmovnb` | 2:1: error[AS081]: instruction 'fcmovnb' expects 2 operands, got 0 |
-| `fcmovnbe` | 2:1: error[AS081]: instruction 'fcmovnbe' expects 2 operands, got 0 |
-| `fcmovne` | 2:1: error[AS081]: instruction 'fcmovne' expects 2 operands, got 0 |
-| `fcmovnu` | 2:1: error[AS081]: instruction 'fcmovnu' expects 2 operands, got 0 |
-| `fcmovu` | 2:1: error[AS081]: instruction 'fcmovu' expects 2 operands, got 0 |
-| `fcomi` | 2:1: error[AS081]: instruction 'fcomi' expects 2 operands, got 0 |
-| `fcomip` | 2:1: error[AS081]: instruction 'fcomip' expects 2 operands, got 0 |
-| `fdiv` | 2:1: error[AS081]: instruction 'fdiv' expects 2 operands, got 0 |
-| `fdivr` | 2:1: error[AS081]: instruction 'fdivr' expects 2 operands, got 0 |
-| `ffree` | 2:1: error[AS081]: instruction 'ffree' expects 1 operand, got 0 |
 | `fiadd [eax]` | 2:7: error[AS119]: operand size required for 'fiadd' (add word) |
 | `ficom [eax]` | 2:7: error[AS119]: operand size required for 'ficom' (add word) |
-| `fst` | 2:1: error[AS081]: instruction 'fst' expects 1 operand, got 0 |
-| `fstp` | 2:1: error[AS081]: instruction 'fstp' expects 1 operand, got 0 |
-| `fsub` | 2:1: error[AS081]: instruction 'fsub' expects 2 operands, got 0 |
-| `fsubr` | 2:1: error[AS081]: instruction 'fsubr' expects 2 operands, got 0 |
-| `fucomi` | 2:1: error[AS081]: instruction 'fucomi' expects 2 operands, got 0 |
-| `fucomip` | 2:1: error[AS081]: instruction 'fucomip' expects 2 operands, got 0 |
 | `jmpe ax` | 2:1: error[AS121]: unsupported instruction 'jmpe' |
 | `ldtilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'ldtilecfg' |
 | `lea eax, 1` | 2:10: error[AS103]: operand 2 of 'lea' must be a memory operand |
@@ -757,7 +737,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1156 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1176 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 
