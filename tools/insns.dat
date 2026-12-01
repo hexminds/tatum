@@ -3855,3 +3855,11 @@ vfpclasssh  k,xmm/m16,imm8   EVEX.LIG.NP.0F3A:67/r+ib.T2 avx512fp16
 vmovsh      xmm,xmm,xmm      EVEX.NDS.LIG.F3.M5:10/r.T2  avx512fp16
 vmovsh      xmm,m16          EVEX.LIG.F3.M5:10/r.T2      avx512fp16
 vmovsh      m16,xmm          EVEX.LIG.F3.M5:11/s.T2      avx512fp16
+
+# ---------------- TC-204 / ADR-0147: AVX-512 FP16 收尾补码（getmant / compare） ----------------
+vgetmantph  vzx,vzx/mvzx,imm8 EVEX.SAE.NP.0F3A:26/r+ib.TFV  avx512fp16
+vgetmantph  vzx,m16bcst,imm8  EVEX.NP.0F3A:26/r+ib.T2       avx512fp16
+vgetmantsh  xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.SAE.NP.0F3A:27/r+ib.T2 avx512fp16
+vcmpph      k,vzx,vzx/mvzx,imm8 EVEX.NDS.SAE.NP.0F3A:C2/r+ib.TFV avx512fp16
+vcmpph      k,vzx,m16bcst,imm8  EVEX.NDS.NP.0F3A:C2/r+ib.T2   avx512fp16
+vcmpsh      k,xmm,xmm/m16,imm8  EVEX.NDS.LIG.SAE.F3.0F3A:C2/r+ib.T2 avx512fp16

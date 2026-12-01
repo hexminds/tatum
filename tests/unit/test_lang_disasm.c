@@ -1016,6 +1016,19 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F5 7E 08 11 00", "vmovsh word [rax], xmm0", false},
         {64, "62 F5 7E 09 11 08",
          "vmovsh word [rax]{k1}, xmm1", false},
+    /* TC-204 / ADR-0147：AVX-512 FP16 收尾补码（getmant / compare） */
+        {64, "62 F3 7C 48 26 E5 05",
+         "vgetmantph zmm4, zmm5, 0x5", false},
+        {64, "62 F3 7C 18 26 C1 05",
+         "vgetmantph zmm0{sae}, zmm1, 0x5", false},
+        {64, "62 F3 74 18 27 C2 00",
+         "vgetmantsh xmm0{sae}, xmm1, xmm2, 0x0", false},
+        {64, "62 F3 5C 48 C2 DD 02",
+         "vcmpph k3, zmm4, zmm5, 0x2", false},
+        {64, "62 F3 5C 18 C2 DD 02",
+         "vcmpph k3{sae}, zmm4, zmm5, 0x2", false},
+        {64, "62 F3 6E 18 C2 CB 05",
+         "vcmpsh k1{sae}, xmm2, xmm3, 0x5", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1478,6 +1491,29 @@ static const RtCase RT_CASES[] = {
      "vmovsh xmm0, word [rax]\n"
      "vmovsh word [rax], xmm0\n"
      "vmovsh word [rax]{k1}, xmm1\n"},
+    /* TC-204 / ADR-0147：AVX-512 FP16 收尾补码整段往返。 */
+    {64,
+     "vgetmantph xmm0, xmm1, 0x0\n"
+     "vgetmantph ymm2, ymm3, 0x3\n"
+     "vgetmantph zmm4, zmm5, 0x5\n"
+     "vgetmantph zmm0{sae}, zmm1, 0x5\n"
+     "vgetmantph ymm1{k3}{z}, ymm2, 0x1\n"
+     "vgetmantph zmm0, word [rax]{1to32}, 0x2\n"
+     "vgetmantsh xmm0, xmm1, xmm2, 0x0\n"
+     "vgetmantsh xmm0{sae}, xmm1, xmm2, 0x0\n"
+     "vgetmantsh xmm0, xmm1, word [rax], 0x3\n"
+     "vgetmantsh xmm3{k2}, xmm4, word [rax], 0x3\n"
+     "vcmpph k1, xmm2, xmm3, 0x0\n"
+     "vcmpph k2, ymm3, ymm4, 0x1\n"
+     "vcmpph k3, zmm4, zmm5, 0x2\n"
+     "vcmpph k3{sae}, zmm4, zmm5, 0x2\n"
+     "vcmpph k4, zmm6, word [rax]{1to32}, 0x3\n"
+     "vcmpph k2, ymm3, word [rax]{1to16}, 0x1\n"
+     "vcmpph k1{k2}, xmm2, xmm3, 0x4\n"
+     "vcmpsh k1, xmm2, xmm3, 0x0\n"
+     "vcmpsh k1{sae}, xmm2, xmm3, 0x5\n"
+     "vcmpsh k1, xmm2, word [rax], 0x0\n"
+     "vcmpsh k1{k2}, xmm2, word [rax], 0x5\n"},
     /* TC-198 / ADR-0141：HINT_NOP 整段往返，跨 opcode 组防前缀串味。 */
     {64,
      "hint_nop21 ax\n"

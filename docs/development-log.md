@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.287
+version: 0.288
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5227,3 +5227,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 生成器同步：`tests/gen_test_docs.py` 与 `tests/gen_diag_codes.py` 的输出模板改为一段一行，重新生成 `test-cases.md`、`diagnostics.md`，两份生成物复查断行为 0；`gen_lexer_dfa.py` 的 AUTOGEN 区域无中文折行，无需改动。
 - 同时明确写作约定：新写或改写的中文段落一段一行，确需换行时只在标点后；写入 `00-index.md` §5，并在 `AGENTS.md` §6 增加指针。
 - 版本：全部被改文档各 +0.1（`AGENTS.md` 0.8→0.9、`development-status.md` 2.104→2.105、`development-log.md` 0.286→0.287）。
+
+## 2026-12-01 P20 第二十六批：AVX-512 FP16 收尾补码（TC-204 / ADR-0147）
+
+用户确认「按方案开工」。
+
+- `tools/insns.dat` 追加 6 行：`vgetmantph`（`EVEX.SAE.NP.0F3A:26/r+ib.TFV` + `m16bcst` `T2`）、`vgetmantsh`（`EVEX.NDS.LIG.SAE.NP.0F3A:27/r+ib.T2`，按 SDM 三操作数）、`vcmpph`（`EVEX.NDS.SAE.NP.0F3A:C2/r+ib.TFV` + `m16bcst` `T2`）与 `vcmpsh`（`EVEX.NDS.LIG.SAE.F3.0F3A:C2/r+ib.T2`）；全部挂既有 `avx512fp16`，重生成 `src/lang_insn_tables.h`（1528 助记符 / 3164 形式）。
+- `tools/xref_access.dat` 追加 `vgetmantph - r -`、`vgetmantsh - - r -`、`vcmpph - - r -`、`vcmpsh - - r -`。
+- `tests/unit/test_lang_asm.c` 增 21 正例 + 11 负例；`test_lang_disasm.c` 增 6 条 DecCase 与整段往返；`nasm_syntax_matrix.py` 增 21 条 `tc204-*`，全部 `same`。
+- 判据：NASM 3.02 逐字节（ADR-0147 §2 表）+ SDM opcode/元组；`vgetmant*`/`vcmpph` 为 NP、`vcmpsh` 为 F3；`{sae}` 只在 512/标量。iced-x86 1.22 对 AVX512-FP16 不可解，沿用先例。
+- 验证：红阶段 `test_lang_asm` 21/11627、`test_lang_disasm` 7/5683 失败；绿阶段 11648 / 5773；矩阵 921→942（918 `same`、不符 0）；Debug/Release 各 284/284；审计 1142/136/599 不变，`--check` 逐字节一致。
+- 版本：`development-status.md` 2.105→2.106、`development-log.md` 0.287→0.288、`plan/roadmap.md` 0.133→0.134、`syntax-v0.1.md` 1.36→1.37、ADR 索引 1.72→1.73、ADR-0147 0.1→0.2（Accepted）。

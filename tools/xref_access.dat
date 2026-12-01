@@ -1289,3 +1289,8 @@ vrsqrtsh     - r
 vfpclassph   - r -
 vfpclasssh   - r -
 vmovsh:2     w r
+
+vgetmantph   - r -
+vgetmantsh   - - r -
+vcmpph       - - r -
+vcmpsh       - - r -
