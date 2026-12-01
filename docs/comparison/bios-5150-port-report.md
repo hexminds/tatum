@@ -1,7 +1,7 @@
 ---
 title: IBM 5150 BIOS 移植报告：8KB ROM 的语义等价验证
 doc_id: REPORT-BIOS-5150
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -290,3 +290,32 @@ python tools/bios-port/verify_rom.py \
 环境要求：Python 3 与 `iced-x86` 包（校验脚本依赖它反汇编）；输入材料放在 `temp/bios/`（可用 `TATUM_BIOS_DIR` 指向别处），不入库。
 
 期望输出：`语义差异 0 组`、`结构差异 6 段`、`数据区 13 段，共 1663 字节`。
+
+## 10. 原生编译（2026-12-01）
+
+在 `--syntax asm86 --compat asm86` 下，Tatum 可直接编译 `PCBIOS.ASM`，不再经
+`masm2tatum.py` 翻译：
+
+```bash
+tatum --no-config --syntax asm86 --compat asm86 \
+      --rom-size 8192 --rom-fill 0xff --rom-checksum \
+      -f bin temp/BIOS/PCBIOS.ASM -o temp/BIOS/pcbios.bin
+```
+
+结果：产物 8192 字节，与 `BIOS_IBM5150_24APR81_5700051_U33.BIN` **逐字节一致**
+（差异 0），SHA-256 同为
+`A259306C47B43E14EF6378D7BDEFF67331A2519D363BC36B3F354BC91A6874C8`。
+
+原汇编器的编码偏好按 ADR-0162 D3 落在 `--compat asm86`，实现见 TC-222：
+
+- `op reg,reg` 方向位：目的/首操作数编进 `ModRM.reg`（`MOV BX,CX` → `8B D9`，
+  `TEST AX,CX` → `85 C1`）；
+- 逻辑组 `AND/OR/XOR` 不用符号扩展的 `83`，一律 `81`；算术/比较组在数值
+  立即数放得下时用 `83`；AX 目的优先累加器短形（`CMP AX,20H` → `3D 20 00`）；
+- 前向普通 `JMP` 占 3 字节：同 PROC 段 `EB rel8 90`，跨段 `E9 rel16`；
+  显式 `JMP SHORT` 仍 2 字节；
+- 前向 `Jcc` 后紧跟引用同一目标的 `MOV reg,OFFSET` 时补 1 个 `nop`
+  （原 ROM 的 `0xDAB`）；
+- 裸数据符号及其 `符号+常量` 作内存操作数（`MOV AL,NEC_STATUS+3` → `A0 03 E0`）。
+
+`tools/bios-port/verify_native.py` 可复核长度、SHA-256 与首个差异偏移。

@@ -241,6 +241,16 @@ typedef struct {
         int         epoch;
     } *phase;
     size_t      n_phase, cap_phase;
+    /* 前向 `OFFSET` 的相位补偿（原 ASM86 行为，TC-222）：`Jcc` 之后紧跟
+     * 一条引用同一（前向）标签的 `OFFSET` 指令时，指令后多写一个 `nop`。
+     * `pending_jcc` 在当前语句发出 `Jcc` 时记下目标；下一条指令若带
+     * `OFFSET <同名>` 就把语句下标登记进 `extra_nop`，第二趟据此补字节。 */
+    const char *pending_jcc;   /* 上一条指令是前向 Jcc 时的目标名，借用池 */
+    const char *pending_saved; /* 当前指令开始时待检查的前向 Jcc 目标 */
+    int         consume_pending;
+    int         nop_after;     /* 当前指令要求尾随 0x90（第一趟判定） */
+    size_t     *extra_nop;
+    size_t      n_extra_nop, cap_extra_nop;
     int         default_mode; /* NASM `default rel|abs`：-1 未声明、
                                * 0 abs、1 rel（ADR-0083 D2） */
     /* `incbin` 的文件搜索目录（ADR-0085 D4），借用调用方数组。 */
@@ -852,6 +862,26 @@ static void asm86_note_label(Asm *a, const char *name) {
     }
 }
 
+/* 前向 `OFFSET` 相位补偿的语句表（TC-222）：登记与查询需要尾随 `nop`
+ * 的语句下标。数量很小，线性查找即可。 */
+static void asm86_extra_nop_add(Asm *a, size_t stmt) {
+    if (a->n_extra_nop == a->cap_extra_nop) {
+        size_t ncap = a->cap_extra_nop ? a->cap_extra_nop * 2 : 8;
+        a->extra_nop = xrealloc(a->extra_nop, ncap * sizeof *a->extra_nop);
+        a->cap_extra_nop = ncap;
+    }
+    a->extra_nop[a->n_extra_nop++] = stmt;
+}
+
+static bool asm86_extra_nop_has(const Asm *a, size_t stmt) {
+    for (size_t k = 0; k < a->n_extra_nop; k++) {
+        if (a->extra_nop[k] == stmt) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* `DB/DW/DD` 标签与 `LABEL BYTE/WORD/
  * DWORD` 记录宽度，裸符号作内存操作数时用它选择 8/16 位形式。名字借用
  * 驻留池。 */
@@ -897,6 +927,32 @@ static int asm86_width_of_expr(const Asm *a, const LangExpr *e) {
     }
     default:
         return 0;
+    }
+}
+
+/* ASM86 里裸数据符号（含 `符号+常量`）是内存操作数，而不是立即数；
+ * `EQU`/段名求出的常量仍按立即数，`OFFSET`/`SEG` 取地址也按立即数
+ * （ADR-0162 D2）。用于把 `MOV AL,NEC_STATUS+3` 认成内存读。 */
+static bool asm86_expr_refs_data_label(const Asm *a, const LangExpr *e) {
+    if (!e) {
+        return false;
+    }
+    switch (e->kind) {
+    case LANG_EXPR_IDENT: {
+        int64_t v;
+        return !asm_equ_find(a, e->u.text, &v);
+    }
+    case LANG_EXPR_UNARY:
+        if (strcasecmp(e->u.unary.op, "offset") == 0 ||
+            strcasecmp(e->u.unary.op, "seg") == 0) {
+            return false;
+        }
+        return asm86_expr_refs_data_label(a, e->u.unary.operand);
+    case LANG_EXPR_BINARY:
+        return asm86_expr_refs_data_label(a, e->u.binary.lhs) ||
+               asm86_expr_refs_data_label(a, e->u.binary.rhs);
+    default:
+        return false;
     }
 }
 
@@ -3962,24 +4018,21 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         return false;
     }
     /* ASM86：裸数据符号是**内存操作数**（`MOV BX,RESET_FLAG`、
-     * `INC MFG_TST`），不是立即数；直接分支/调用的目标仍按立即数
-     * （`asm86_branch`）。带宽度前缀且表达式含符号时同样按内存处理
-     * （`BYTE PTR EQUIP_FLAG+1`）。`EQU`/段名是常量，不在此列。 */
+     * `INC MFG_TST`、`MOV AL,NEC_STATUS+3`），不是立即数；直接分支/调用
+     * 的目标仍按立即数（`asm86_branch`）。带宽度前缀且表达式含符号时同样
+     * 按内存处理（`BYTE PTR EQUIP_FLAG+1`）。`EQU`/段名是常量，
+     * `OFFSET`/`SEG` 取地址也按立即数。 */
     if (a->asm86 && !a->asm86_branch &&
-        (e->kind == LANG_EXPR_IDENT ||
-         (op->width > 0 && expr_has_symbol(a, e)))) {
-        int64_t dummy = 0;
-        if (e->kind != LANG_EXPR_IDENT ||
-            !asm_equ_find(a, e->u.text, &dummy)) {
-            op->kind = OP_MEM;
-            op->scale = 1;
-            op->disp = e;
-            op->disp_has_symbol = expr_has_symbol(a, e);
-            if (!op->width && !a->asm86_no_width) {
-                op->width = asm86_width_of_expr(a, e);
-            }
-            return true;
+        ((op->width > 0 && expr_has_symbol(a, e)) ||
+         asm86_expr_refs_data_label(a, e))) {
+        op->kind = OP_MEM;
+        op->scale = 1;
+        op->disp = e;
+        op->disp_has_symbol = expr_has_symbol(a, e);
+        if (!op->width && !a->asm86_no_width) {
+            op->width = asm86_width_of_expr(a, e);
         }
+        return true;
     }
     op->kind = OP_IMM;
     op->imm = e;
@@ -7280,6 +7333,33 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
      * 序号；`asm_stmt_inner()` 每条语句开头清空。 */
     a->cur_ol = ol;
     a->cur_acc = f->acc;
+    /* ASM86 前向 `OFFSET` 相位（TC-222）：源 `PCBIOS.TXT` 指出原汇编器在
+     * `JC J17` 之后的 `MOV SI,OFFSET J17` 后多写一个 `nop`，理由是「前向
+     * 引用」。这里只认这一形态：当前指令带 `OFFSET <名>`，而前一条指令是
+     * 目标为同一前向标签的 `Jcc`。第一趟登记语句，第二趟按表补字节。 */
+    if (a->compat_asm86) {
+        if (f->kind == 5 && f->br == 2 && a->pass == 1 && ol->n == 1 &&
+            ol->ops[0].kind == OP_IMM && ol->ops[0].imm &&
+            ol->ops[0].imm->kind == LANG_EXPR_IDENT &&
+            asm86_epoch_find(a, ol->ops[0].imm->u.text) < 0) {
+            const char *nm = ol->ops[0].imm->u.text;
+            a->pending_jcc = lang_pool_intern(a->pool, nm, strlen(nm));
+        } else if (a->consume_pending && a->pending_saved) {
+            for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+                if (ol->ops[i].kind != OP_IMM) {
+                    continue;
+                }
+                const LangExpr *e = ol->ops[i].imm;
+                if (e && e->kind == LANG_EXPR_UNARY &&
+                    strcmp(e->u.unary.op, "offset") == 0 &&
+                    e->u.unary.operand->kind == LANG_EXPR_IDENT &&
+                    strcmp(e->u.unary.operand->u.text, a->pending_saved) == 0) {
+                    a->nop_after = 1;
+                    break;
+                }
+            }
+        }
+    }
     /* n64：16/32 位合法、64 位拒绝。原本只属于 FIXED（push/pop 段寄存器
      * 的单字节形式 06/07/0E/16/17/1E/1F），ADR-0020 D3 把它扩到 GPR
      * 形式——`push eax`/`jmp eax` 的 32 位行在 64 位模式不可编码
@@ -7857,6 +7937,28 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
         return v == 1 ? IMM_SEL_OK : IMM_SEL_BLOCKED;
     }
     if (imm == IMM_IBS) {
+        /* ASM86 兼容偏好（ADR-0162 D3）：逻辑组（OR/AND/XOR）一律用全宽
+         * `81 /x`，从不使用符号扩展的 `83 /x`（`AND DX,0EH`、`AND DI,30H`
+         * 在原 5150 ROM 里都是 `81`）；算术/比较组（ADD/ADC/SBB/SUB/CMP）
+         * 在数值立即数放得下时用 `83`（`ADD BX,4`、`CMP DI,30H`，内存目的
+         * 亦然，如 `CMP WORD PTR [6EH],18H`）。符号立即数已由下面的
+         * `expr_has_symbol` 分支排除。组号来自数据行的 `ext`，不按助记符
+         * 字符串判断。 */
+        if (a->compat_asm86 && f->kind == 4 && f->map == 0 &&
+            f->opc == 0x83) {
+            unsigned ext = f->ext & 7u;
+            if (ext == 1u /* or */ || ext == 4u /* and */ ||
+                ext == 6u /* xor */) {
+                return IMM_SEL_BLOCKED;
+            }
+            /* 累加器 AX 目的：原汇编器优先 `05/0D/…/3D iw` 短形
+             * （`CMP AX,20H` → `3D 20 00`，不是 `83 F8 20`）。跳过 83
+             * 后形式表里的 `ax,imm` 行正好排在 `81` 之前。 */
+            if (ol->ops[0].kind == OP_REG && ol->ops[0].reg &&
+                ol->ops[0].reg->code == 0 && ol->ops[0].reg->width == 2) {
+                return IMM_SEL_BLOCKED;
+            }
+        }
         int64_t v;
         if (expr_has_symbol(a, iop->imm) ||
             !eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR) ||
@@ -8070,6 +8172,26 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 (INSN_OP_DESCS[f->ops[0]].flags & 2) &&
                 form_matches_kinds_only(ol, f)) {
                 asm86_reg_first = true;
+                break;
+            }
+        }
+    }
+    /* 形式表里没有「首操作数只收寄存器」的变体时（如 `TEST gprmW,gprW`
+     * 只有 `85 /r` 一个方向），ASM86 仍把**第一个**寄存器编进 ModRM.reg：
+     * 两个操作数交换后交给 `rm,reg` 形式即可得到同一字节（`TEST AX,CX`
+     * → `85 C1` 而非 `85 C8`）。TEST/XCHG 一类两个寄存器对称，交换不影响
+     * 语义。 */
+    if (a->compat_asm86 && !asm86_reg_first && ol->n == 2 &&
+        ol->ops[0].kind == OP_REG && ol->ops[1].kind == OP_REG) {
+        for (unsigned k = 0; k < d->n_forms; k++) {
+            const InsnForm *f = &INSN_FORMS[d->first_form + k];
+            if (f->nops == 2 &&
+                !(INSN_OP_DESCS[f->ops[0]].flags & 2) &&
+                (INSN_OP_DESCS[f->ops[1]].flags & 2) &&
+                form_matches_kinds_only(ol, f)) {
+                Operand t = ol->ops[0];
+                ol->ops[0] = ol->ops[1];
+                ol->ops[1] = t;
                 break;
             }
         }
@@ -10397,6 +10519,13 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->phase = NULL;
     a->n_phase = 0;
     a->cap_phase = 0;
+    a->pending_jcc = NULL;
+    a->pending_saved = NULL;
+    a->consume_pending = 0;
+    a->nop_after = 0;
+    a->extra_nop = NULL;
+    a->n_extra_nop = 0;
+    a->cap_extra_nop = 0;
     a->default_mode = -1;
     a->include_dirs = include_dirs;
     a->n_include_dirs = n_include_dirs;
@@ -10473,6 +10602,9 @@ static void asm_dispose(Asm *a) {
     free(a->phase);
     a->phase = NULL;
     a->n_phase = a->cap_phase = 0;
+    free(a->extra_nop);
+    a->extra_nop = NULL;
+    a->n_extra_nop = a->cap_extra_nop = 0;
     lang_symtab_free(&a->syms); /* last_label 借用池，不释放 */
     for (size_t k = 0; k < a->n_sym_order; k++) {
         free(a->sym_order[k].name);
@@ -11900,10 +12032,28 @@ do_insn:
     a->cur_kind = LST_KIND_INSN;
     SBuf tmp;
     sbuf_init(&tmp);
+    /* 前向 Jcc 的 pending 只对紧随的这条指令有效（第一趟据此判定）。 */
+    a->pending_saved = a->pending_jcc;
+    a->pending_jcc = NULL;
+    a->consume_pending = (a->compat_asm86 && a->pass == 1 &&
+                          a->pending_saved != NULL);
+    a->nop_after = 0;
     bool ok2 = encode_insn(a, s, body, &tmp, vex_tok != NULL,
                            vex_tok ? vex_tok->line : 0,
                            vex_tok ? vex_tok->col : 0);
     if (ok2) {
+        bool extra_nop = false;
+        if (a->pass == 1) {
+            if (a->nop_after) {
+                asm86_extra_nop_add(a, a->cur_index);
+                extra_nop = true;
+            }
+        } else if (asm86_extra_nop_has(a, a->cur_index)) {
+            extra_nop = true; /* 第一趟已登记：补 0x90，保持地址与两趟一致 */
+        }
+        if (extra_nop) {
+            put8(&tmp, 0x90);
+        }
         if (a->pass == 1) {
             a->secs[sec].size += (uint64_t)tmp.len;
         } else if (tmp.len > 0) {

@@ -20377,6 +20377,79 @@ static void run_tests(void) {
                            "END\n",
                            &co, want, sizeof want);
             }
+            /* 逻辑组不用符号扩展的 83：`AND DX,0EH` → `81 E2 0E 00`。 */
+            {
+                const unsigned char want[] = {0x81, 0xE2, 0x0E, 0x00};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "AND DX,0EH\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* AX 目的优先累加器短形：`CMP AX,20H` → `3D 20 00`。 */
+            {
+                const unsigned char want[] = {0x3D, 0x20, 0x00};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "CMP AX,20H\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 两寄存器的对称形式没有「首操作数在 reg」变体时，把第一个
+             * 寄存器编进 ModRM.reg：`TEST AX,CX` → `85 C1`。 */
+            {
+                const unsigned char want[] = {0x85, 0xC1};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "TEST AX,CX\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 裸数据符号的 `符号+常量` 是内存操作数：
+             * `MOV AL,NEC_STATUS+3` → `A0 03 00`（MOFFS 直址）。 */
+            {
+                const unsigned char want[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                              0x00, 0xA0, 0x03, 0xE0};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "NEC_STATUS DB 0,0,0,0,0,0\n"
+                           "MOV AL,NEC_STATUS+3\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 前向 `Jcc` 之后的 `MOV reg,OFFSET <同目标>` 多补一个 `nop`
+             * （原 ROM 的 0xDAB 处）：L1 在偏移 0xE006。 */
+            {
+                const unsigned char want[] = {0x72, 0x04, 0xBE, 0x06,
+                                              0xE0, 0x90, 0xC3};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "START PROC NEAR\n"
+                           "JC L1\n"
+                           "MOV SI,OFFSET L1\n"
+                           "L1:\n"
+                           "RET\n"
+                           "START ENDP\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 没有前向 `Jcc` 时，前向 `OFFSET` 不补 `nop`。 */
+            {
+                const unsigned char want[] = {0xB8, 0x03, 0xE0, 0xC3};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "MOV AX,OFFSET L1\n"
+                           "L1:\n"
+                           "RET\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
         }
         /* SEGMENT 缺少 AT 报 AS261。 */
         asm_fail_msg_opt("C1 SEGMENT\nC1 ENDS\n", &ao,

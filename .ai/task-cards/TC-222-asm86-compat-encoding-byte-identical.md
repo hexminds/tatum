@@ -2,7 +2,7 @@
 card_id: TC-222
 title: ASM86 兼容编码、分支布局与 PCBIOS 逐字节验收
 level: L2
-status: In progress
+status: Done
 owner: funnyddq
 created: 2026-12-01
 related_adr: [ADR-0162]
@@ -242,4 +242,29 @@ L2：新增语言可见的编码偏好档与布局语义，改变 16 位传统�
   `CMP BX,OFFSET KB_BUFFER_END`）也用 `81`。下一步按形式元数据落实该判据。
 - 尚未实现：`81/83` 判据、被前向 `Jcc` 跨过的 `JMP`/`OFFSET` 后补 `nop`
   （`0xDAB` 一处）。
+
+### 收口（2026-12-01 续）
+
+在上述基础上补齐剩余判据，PCBIOS 已**逐字节一致**：
+
+- `81/83`：逻辑组 `OR/AND/XOR` 在 `--compat asm86` 下跳过符号扩展的 `83 /x`
+  形式（`f->opc==0x83 && f->ext∈{1,4,6}`），落回 `81`；判据用的是数据行的
+  `ext` 组号，不按助记符字符串。
+- AX 目的：跳过 `83`，让形式表里排在 `81` 之前的累加器短形接住
+  （`CMP AX,20H` → `3D 20 00`）。
+- `TEST` 一类只有 `rm,reg` 一个方向的两寄存器形式：`--compat asm86` 下交换
+  操作数，把第一个寄存器编进 `ModRM.reg`（`TEST AX,CX` → `85 C1`）。
+- 裸数据符号的 `符号+常量` 也按内存操作数解析
+  （`MOV AL,NEC_STATUS+3` → `A0 03 E0`，MOFFS 直址），不再误当立即数。
+- 前向 `Jcc` 后紧跟 `MOV reg,OFFSET <同一目标>` 时补一个 `nop`：第一趟在
+  语句表里登记，第二趟补字节（原 ROM 的 `0xDAB`）；无前向 `Jcc` 时前向
+  `OFFSET` 不补。
+- 合成用例再增 6 组（`81` 逻辑、AX 累加器、`TEST` 方向、符号+常量内存、
+  前向 `OFFSET` 补/不补 `nop`）；`test_lang_asm` **12554** 项全绿。
+- 端到端：8192 字节，差异 **0**，SHA-256
+  `A259306C47B43E14EF6378D7BDEFF67331A2519D363BC36B3F354BC91A6874C8`
+  与原 ROM 相同。Debug / Release 全量 CTest 各 **284/284**。
+- 未跑（收口批次再做）：全量 NASM 矩阵、`nasm_diff_8086` / `iced_check_8086`、
+  `development-status.md` / `development-log.md` 同步。
+
 
