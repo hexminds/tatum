@@ -1,10 +1,10 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.2
+version: 0.1
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-11-30
 source_of_truth: false
 ---
 
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1218 |
-| 候选缺口 | 60 |
+| 两侧都成功（非缺口） | 1229 |
+| 候选缺口 | 49 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -32,14 +32,6 @@ source_of_truth: false
 | --- | --- |
 | `aadd [eax], eax` | 2:1: error[AS121]: unsupported instruction 'aadd' |
 | `aand [eax], eax` | 2:1: error[AS121]: unsupported instruction 'aand' |
-| `aesdec128kl xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'aesdec128kl' |
-| `aesdec256kl xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'aesdec256kl' |
-| `aesdecwide128kl [eax]` | 2:1: error[AS121]: unsupported instruction 'aesdecwide128kl' |
-| `aesdecwide256kl [eax]` | 2:1: error[AS121]: unsupported instruction 'aesdecwide256kl' |
-| `aesenc128kl xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'aesenc128kl' |
-| `aesenc256kl xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'aesenc256kl' |
-| `aesencwide128kl [eax]` | 2:1: error[AS121]: unsupported instruction 'aesencwide128kl' |
-| `aesencwide256kl [eax]` | 2:1: error[AS121]: unsupported instruction 'aesencwide256kl' |
 | `aor [eax], eax` | 2:1: error[AS121]: unsupported instruction 'aor' |
 | `axor [eax], eax` | 2:1: error[AS121]: unsupported instruction 'axor' |
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
@@ -53,14 +45,11 @@ source_of_truth: false
 | `dw` | 2:1: error[AS127]: dw requires at least one operand |
 | `dy` | 2:1: error[AS121]: unsupported instruction 'dy' |
 | `dz` | 2:1: error[AS121]: unsupported instruction 'dz' |
-| `encodekey128 eax, ebx` | 2:1: error[AS121]: unsupported instruction 'encodekey128' |
-| `encodekey256 eax, ebx` | 2:1: error[AS121]: unsupported instruction 'encodekey256' |
 | `fiadd [eax]` | 2:7: error[AS119]: operand size required for 'fiadd' (add word) |
 | `ficom [eax]` | 2:7: error[AS119]: operand size required for 'ficom' (add word) |
 | `jmpe ax` | 2:1: error[AS121]: unsupported instruction 'jmpe' |
 | `ldtilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'ldtilecfg' |
 | `lea eax, 1` | 2:10: error[AS103]: operand 2 of 'lea' must be a memory operand |
-| `loadiwkey xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'loadiwkey' |
 | `movabs eax, 1` | 2:8: error[AS105]: operand 1 of 'movabs' must be a 64-bit general register |
 | `movsx ax, bx` | 2:11: error[AS105]: operand 2 of 'movsx' must be a 8-bit general register |
 | `movsxb eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movsxb' |
@@ -695,7 +684,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1218 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1229 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

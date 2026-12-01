@@ -36,8 +36,16 @@ addsubpd             - r
 addsubps             - r
 adox                 - r
 aesdec               - r
+aesdec128kl          - r
+aesdec256kl          - r
+aesdecwide128kl      r
+aesdecwide256kl      r
 aesdeclast           - r
 aesenc               - r
+aesenc128kl          - r
+aesenc256kl          - r
+aesencwide128kl      r
+aesencwide256kl      r
 aesenclast           - r
 aesimc               - r
 aeskeygenassist      - r -

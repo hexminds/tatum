@@ -131,6 +131,9 @@ avxvnniint16  AVX-VNNI-INT16  avx         ortho   32
 tbm           TBM            -           ortho   32
 lwp           LWP            -           ortho   32
 xop           XOP            -           ortho   32
+kl            KeyLocker       -           ortho   32
+aeskle        AESKLE          kl          ortho   32
+widekl        WIDE_KL         aeskle      ortho   32
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
@@ -167,9 +170,9 @@ kabylake        -                intel    2016  64    64    39    x86-64,x87,mmx
 coffeelake      -                intel    2017  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,aes,prefetchw
 icelake         -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect,prefetchw,gfni,vpclmulqdq,avx512vbmi2,avx512bitalg,avx512vpopcntdq,avx512vnni
 cometlake       -                intel    2019  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,aes,prefetchw
-tigerlake       -                intel    2020  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect,prefetchw,gfni,vpclmulqdq
-alderlake       -                intel    2021  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,aes,vaes,prefetchw,gfni,avxvnni
-raptorlake      -                intel    2022  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,aes,vaes,prefetchw,gfni,avxvnni
+tigerlake       -                intel    2020  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect,prefetchw,gfni,vpclmulqdq,kl,aeskle,widekl
+alderlake       -                intel    2021  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,aes,vaes,prefetchw,gfni,avxvnni,kl,aeskle,widekl
+raptorlake      -                intel    2022  64    64    39    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,aes,vaes,prefetchw,gfni,avxvnni,kl,aeskle,widekl
 skylake-avx512  avx512           intel    2017  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,pclmul,adx,prefetchw
 cascadelake     -                intel    2019  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,pclmul,adx,prefetchw
 sapphirerapids  -                intel    2023  64    64    46    x86-64,x87,mmx,avx2,bmi2,fma,f16c,movbe,rdseed,pku,avx512f,avx512cd,avx512bw,avx512dq,avx512vl,aes,vaes,avx512ifma,avx512vbmi,avx512vp2intersect,prefetchw,gfni,vpclmulqdq,avx512vbmi2,avx512bitalg,avx512vpopcntdq,avx512vnni,avx512fp16,avx512bf16,avxneconvert,avxvnni

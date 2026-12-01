@@ -354,6 +354,13 @@ TYPE_WORDS = {
     "m16bcst": ("INSN_OP_M16_BCST", "16 位内存，{1toN} 广播（EVEX.b）",
                 K_VPATH, F_MEM_ONLY | F_BCST, -1, 0, 2,
                 E_MEM, E_VEC_ANY, H_DWQ),
+    # 384 位内存块（Key Locker，ADR-0158）：aesenc/dec*k l 的句柄是
+    # 48 字节，aesenc/decwide*k l 也是。宽度前缀可省略；显式宽度不等于
+    # 48 报 AS235（与 m512 的口径一致）。F_NOSHARE：不与目的 xmm 的
+    # 16 字节共享宽度。
+    "m384":    ("INSN_OP_M384", "384 位内存块（宽度前缀可省略）",
+                K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 48,
+                E_MEM, E_VEC_ANY, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。

@@ -19950,6 +19950,76 @@ static void run_tests(void) {
                          "symbol reference is not allowed in the "
                          "immediate operand of 'bextr'");
     }
+
+    /* ---------------- TC-216 / ADR-0158：Intel Key Locker ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[7];
+            int           n;
+        } cases[] = {
+            {"encodekey128 eax, ebx\n",
+             {0xF3, 0x0F, 0x38, 0xFA, 0xC3}, 5},
+            {"encodekey128 r8d, r9d\n",
+             {0xF3, 0x45, 0x0F, 0x38, 0xFA, 0xC1}, 6},
+            {"encodekey256 eax, ebx\n",
+             {0xF3, 0x0F, 0x38, 0xFB, 0xC3}, 5},
+            {"loadiwkey xmm1, xmm2\n",
+             {0xF3, 0x0F, 0x38, 0xDC, 0xCA}, 5},
+            {"loadiwkey xmm8, xmm9\n",
+             {0xF3, 0x45, 0x0F, 0x38, 0xDC, 0xC1}, 6},
+            {"aesenc128kl xmm0, [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xDC, 0x00}, 5},
+            {"aesenc128kl xmm8, [rax]\n",
+             {0xF3, 0x44, 0x0F, 0x38, 0xDC, 0x00}, 6},
+            {"aesenc128kl xmm0, [r8+16]\n",
+             {0xF3, 0x41, 0x0F, 0x38, 0xDC, 0x40, 0x10}, 7},
+            {"aesdec128kl xmm0, [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xDD, 0x00}, 5},
+            {"aesenc256kl xmm0, [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xDE, 0x00}, 5},
+            {"aesdec256kl xmm0, [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xDF, 0x00}, 5},
+            {"aesencwide128kl [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xD8, 0x00}, 5},
+            {"aesdecwide128kl [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xD8, 0x08}, 5},
+            {"aesencwide256kl [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xD8, 0x10}, 5},
+            {"aesdecwide256kl [rax]\n",
+             {0xF3, 0x0F, 0x38, 0xD8, 0x18}, 5},
+            {"bits 32\naesencwide128kl [eax+ebx*4]\n",
+             {0xF3, 0x0F, 0x38, 0xD8, 0x04, 0x98}, 6},
+            {"bits 16\naesencwide128kl [bx+si]\n",
+             {0xF3, 0x0F, 0x38, 0xD8, 0x00}, 5},
+            {"bits 16\nencodekey128 eax, ebx\n",
+             {0xF3, 0x0F, 0x38, 0xFA, 0xC3}, 5},
+        };
+        size_t i;
+        for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, cases[i].n);
+        }
+    }
+    {
+        const unsigned char w128[] = {0xF3, 0x0F, 0x38, 0xDC, 0x00};
+        const unsigned char wwide[] = {0xF3, 0x0F, 0x38, 0xD8, 0x18};
+        const unsigned char wek[] = {0xF3, 0x0F, 0x38, 0xFB, 0xC3};
+        const unsigned char wli[] = {0xF3, 0x0F, 0x38, 0xDC, 0xCA};
+        asm_ok("cpu tigerlake\naesenc128kl xmm0, [rax]\n", w128, sizeof w128);
+        asm_ok("cpu raptorlake\naesdecwide256kl [rax]\n", wwide, sizeof wwide);
+        asm_ok("cpu alderlake\nencodekey256 eax, ebx\n", wek, sizeof wek);
+        asm_ok("cpu tigerlake\nloadiwkey xmm1, xmm2\n", wli, sizeof wli);
+    }
+    asm_fail_msg("cpu nehalem\nencodekey128 eax, ebx\n", "requires KeyLocker");
+    asm_fail_msg("cpu nehalem\naesencwide128kl [rax]\n", "requires KeyLocker");
+    asm_fail("encodekey128 rax, rbx\n");
+    asm_fail("encodekey128 eax, [rax]\n");
+    asm_fail("loadiwkey xmm1, [rax]\n");
+    asm_fail("aesenc128kl xmm0, xmm1\n");
+    asm_fail("aesencwide128kl xmm0, [rax]\n");
+    asm_fail("aesenc128kl xmm16, [rax]\n");
+    asm_fail_msg("aesenc128kl xmm0, qword [rax]\n", "48-byte");
+    asm_fail_msg("aesencwide256kl qword [rax]\n", "64-byte");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

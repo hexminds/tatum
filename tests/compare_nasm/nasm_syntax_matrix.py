@@ -1383,6 +1383,22 @@ CASES = [
     ('tc215-bextr-hi', 'bits 64\nbextr r8, r9, 0x12345678\n'),
     ('tc215-bits32-bextr', 'bits 32\nbextr eax, ebx, 0x12345678\n'),
     ('tc215-bits16-bextr', 'bits 16\nbextr eax, ebx, 0x12345678\n'),
+    ('tc216-encodekey128', 'bits 64\nencodekey128 eax, ebx\n'),
+    ('tc216-encodekey128-hi', 'bits 64\nencodekey128 r8d, r9d\n'),
+    ('tc216-encodekey256', 'bits 64\nencodekey256 eax, ebx\n'),
+    ('tc216-loadiwkey', 'bits 64\nloadiwkey xmm1, xmm2\n'),
+    ('tc216-loadiwkey-hi', 'bits 64\nloadiwkey xmm8, xmm9\n'),
+    ('tc216-aesenc128kl', 'bits 64\naesenc128kl xmm0, [rax]\n'),
+    ('tc216-aesenc128kl-hi', 'bits 64\naesenc128kl xmm8, [r8+16]\n'),
+    ('tc216-aesdec128kl', 'bits 64\naesdec128kl xmm0, [rax]\n'),
+    ('tc216-aesenc256kl', 'bits 64\naesenc256kl xmm0, [rax]\n'),
+    ('tc216-aesdec256kl', 'bits 64\naesdec256kl xmm0, [rax]\n'),
+    ('tc216-aesencwide128kl', 'bits 64\naesencwide128kl [rax]\n'),
+    ('tc216-aesdecwide128kl', 'bits 64\naesdecwide128kl [rax]\n'),
+    ('tc216-aesencwide256kl', 'bits 64\naesencwide256kl [rax]\n'),
+    ('tc216-aesdecwide256kl', 'bits 64\naesdecwide256kl [rax]\n'),
+    ('tc216-bits32-wide', 'bits 32\naesencwide128kl [eax+ebx*4]\n'),
+    ('tc216-bits16-enc', 'bits 16\nencodekey128 eax, ebx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

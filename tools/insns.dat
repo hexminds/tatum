@@ -35,6 +35,8 @@
 #     mK      仅 K 位内存（K ∈ 8/16/32/64/128），宽度前缀可省略。
 #     m512    仅 512 位内存块（64 字节），宽度前缀可省略；不参与
 #             共享宽度（用于 movdir64b/enqcmd(s) 的源操作数，ADR-0126）。
+#     m384    仅 384 位内存块（48 字节），宽度前缀可省略；不参与
+#             共享宽度（用于 Key Locker 的 aesenc/dec*k l，ADR-0158）。
 #     m       仅内存操作数，不限制宽度（用于 clflush/prefetch 等）。
 #     mK!     仅 K 位内存（K ∈ 16/32/64/80），必须写宽度前缀（用于
 #             无法从其他操作数推断宽度或大小写法的场景）。
@@ -2995,6 +2997,21 @@ aesdec              xmm,xmm/m128            SSE.66.0F38:DE/r     aes
 aesdeclast          xmm,xmm/m128            SSE.66.0F38:DF/r     aes
 aesimc              xmm,xmm/m128            SSE.66.0F38:DB/r     aes
 aeskeygenassist     xmm,xmm/m128,imm8       SSE.66.0F3A:DF/r+ib  aes
+
+# Key Locker（ADR-0158）：F3 0F 38 传统映射。encodekey* 只收两个 r32；
+# loadiwkey 与 aesenc128kl 共用 DC（前者 mod=3，后者必须访存）；四个
+# wide 形式只有内存操作数，ModRM.reg 是扩展号 0..3。
+encodekey128        r32,r32                 SSE.F3.0F38:FA/r    kl+aeskle
+encodekey256        r32,r32                 SSE.F3.0F38:FB/r    kl+aeskle
+loadiwkey           xmm,xmm                 SSE.F3.0F38:DC/r    kl
+aesenc128kl         xmm,m384                SSE.F3.0F38:DC/r    kl+aeskle
+aesdec128kl         xmm,m384                SSE.F3.0F38:DD/r    kl+aeskle
+aesenc256kl         xmm,m512                SSE.F3.0F38:DE/r    kl+aeskle
+aesdec256kl         xmm,m512                SSE.F3.0F38:DF/r    kl+aeskle
+aesencwide128kl     m384                    SSE.F3.0F38:D8/0    kl+aeskle+widekl
+aesdecwide128kl     m384                    SSE.F3.0F38:D8/1    kl+aeskle+widekl
+aesencwide256kl     m512                    SSE.F3.0F38:D8/2    kl+aeskle+widekl
+aesdecwide256kl     m512                    SSE.F3.0F38:D8/3    kl+aeskle+widekl
 
 vaesenc             vx,vx,vx/mvx            VEX.NDS.66.0F38:DC/r  vaes
 vaesenc             vzx,vzx,vzx/mvzx        EVEX.NDS.NM.66.0F38:DC/r.TFV  vaes+avx512f

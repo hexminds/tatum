@@ -151,6 +151,9 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_TBM cpu_feat_bit(81)
 #define CPU_FEAT_LWP cpu_feat_bit(82)
 #define CPU_FEAT_XOP cpu_feat_bit(83)
+#define CPU_FEAT_KL cpu_feat_bit(84)
+#define CPU_FEAT_AESKLE cpu_feat_bit(85)
+#define CPU_FEAT_WIDEKL cpu_feat_bit(86)
 
 typedef struct {
     const char *name;
@@ -214,9 +217,9 @@ static const CpuDef CPU_DEFS[] = {
     {"coffeelake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"icelake", {{0x01BC0E7BE7FFFFFFull, 0x000000000000000Full}}, 64},
     {"cometlake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"tigerlake", {{0x01BC0E7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"alderlake", {{0x00A00607E3FFFFFFull, 0x0000000000004000ull}}, 64},
-    {"raptorlake", {{0x00A00607E3FFFFFFull, 0x0000000000004000ull}}, 64},
+    {"tigerlake", {{0x01BC0E7FE7FFFFFFull, 0x0000000000700000ull}}, 64},
+    {"alderlake", {{0x00A00607E3FFFFFFull, 0x0000000000704000ull}}, 64},
+    {"raptorlake", {{0x00A00607E3FFFFFFull, 0x0000000000704000ull}}, 64},
     {"skylake-avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
     {"cascadelake", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
@@ -337,6 +340,9 @@ static const CpuDef ISA_DEFS[] = {
     {"tbm", {{0x0000000000000000ull, 0x0000000000020000ull}}, 64},
     {"lwp", {{0x0000000000000000ull, 0x0000000000040000ull}}, 64},
     {"xop", {{0x0000000000000000ull, 0x0000000000080000ull}}, 64},
+    {"kl", {{0x0000000000000000ull, 0x0000000000100000ull}}, 64},
+    {"aeskle", {{0x0000000000000000ull, 0x0000000000300000ull}}, 64},
+    {"widekl", {{0x0000000000000000ull, 0x0000000000700000ull}}, 64},
 };
 
 typedef struct {
@@ -722,6 +728,9 @@ static const char *const CPU_FEAT_NAMES[] = {
     "TBM",
     "LWP",
     "XOP",
+    "KeyLocker",
+    "AESKLE",
+    "WIDE_KL",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

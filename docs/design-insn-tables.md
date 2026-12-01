@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.89
+version: 0.90
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1660,3 +1660,13 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `L0` 显式写出（LZ）：编码恒 `L=0`，反汇编借 `form_l_expected()` 拒绝 `L=1`（iced-x86 1.22 同判无效）。`pp=NP`、map M10、opcode `10`、`vvvv` 保留、`ModRM.reg` = 目的、`rm` = 源。
 - `xref_access.dat` 既有 `bextr - r -` 同时覆盖两族（第三操作数在 BMI1 是寄存器、在 TBM 是立即数，都不访存），**不新增行**；能力键、型号、诊断码均不变。
 - 验证：红阶段 `test_lang_asm` 10/12278、`test_lang_disasm` 8/7069 失败；绿阶段 **12286** / **7115** 全绿，矩阵 1143→**1150** 条（1126 条 `same`、不符 0）；助记符 1647 **不变**、形式 3446→**3448**、`insns.dat` 4169→**4179** 行（+2 数据行、+2 注释、+5 XOP 规格块、+1 类型词）、类型词 87→**88**、键仍 84；审计 1218/60/599 **不变**（报告未列 `bextr`），`--check` 内容一致；Debug/Release 各 **284/284**。7 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致（`Code=4171/4172`）。
+
+## 2026-12-01：Intel Key Locker（TC-216 / ADR-0158）
+
+- 追加 11 行 / 11 个助记符，全部走既有 `SSE`（`F3 0F 38`）传统编码，`lang_asm.c`/`lang_disasm.c` **零改动**：`encodekey128`/`encodekey256`（`r32,r32`，`FA`/`FB`）、`loadiwkey`（`xmm,xmm`，`DC`）、`aesenc/dec128kl`（`xmm,m384`，`DC`/`DD`）、`aesenc/dec256kl`（`xmm,m512`，`DE`/`DF`）、`aesenc/decwide128kl`（`m384`，`D8 /0`/`/1`）与 `aesenc/decwide256kl`（`m512`，`D8 /2`/`/3`）。
+- 新增类型词 `m384`（`K_VPATH`、`F_MEM_ONLY | F_NOSHARE`、48 字节、`E_MEM/E_VEC_ANY/H_DWQ`）：`aes*kl` 的句柄是 384 位内存块，`aes*256kl` 复用既有 `m512`。裸内存可省略宽度前缀，显式宽度不符报 `AS235`（与 `m512` 同口径）。
+- `DC` 的寄存器/内存二义由助记符分组与 `form_rm_ok` 消解：`loadiwkey` 的 `rm` 是 `xmm`（`mod=3`），`aesenc128kl` 的 `rm` 是 `m384`（必须访存）；反汇编 `render_kind1` 无需特判，`m384` 不落任何宽度关键字，输出裸 `[mem]`。
+- 能力键新增 `kl`（`CPUID.07H:ECX[23]`）、`aeskle`（`CPUID.19H:EBX[0]`，父 `kl`）与 `widekl`（`CPUID.19H:EBX[2]`，父 `aeskle`）；数据行按 SDM 分级：`loadiwkey` 用 `kl`，`encodekey*`/`aes*kl` 用 `kl+aeskle`，四个 wide 形式再用 `kl+aeskle+widekl`。`CR4.KL` 是 OS 开关，不建模。型号只挂证据明确的 `tigerlake`/`alderlake`/`raptorlake`；`sapphirerapids` 待数据表逐项证据（ADR-0158 §6）。键 84→**87**。
+- `xref_access.dat` 追加 8 条：四个 `aes*kl` 是 `- r`，四个 wide 是 `r`；`encodekey*` 与 `loadiwkey` 无可访存操作数，不登记。
+- NASM 3.02 对这批行的显式宽度前缀完全不校验（`oword`/`dword` 都接受），且 `cpu ivybridge` 也接受、`tigerlake` 等型号名不认识；能力与宽度口径均按 SDM 自定，不跟随 NASM。
+- 验证：红阶段 `test_lang_asm` 25 条 FAIL、`test_lang_disasm` 17/7149 失败；绿阶段 **12350** / **7149** 全绿，矩阵 1150→**1166** 条（1142 条 `same`、不符 0）；助记符 1647→**1658**、形式 3448→**3459**、`insns.dat` 4179→**4196** 行、类型词 88→**89**、键 84→**87**；审计两侧成功 1218→**1229**、候选 60→**49**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。17 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致（`Code` 4283～4293）。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.299
+version: 0.300
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5344,3 +5344,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 生成器新增 `+id` 后缀（仅 XOP）与类型词 `imm32`（`K_IMM`、`E_IMM`），`Form`/`InsnForm` 增加 `ibw`（1/4）；`ib` 仍表示尾随操作数个数。编码器 `emit_trailing_imm8` 泛化为 `emit_trailing_imm`，`+id` 用 32 位值域（越界 `AS023`）、对象格式符号引用报 `AS199`；反汇编 `render_kind0` 按 `ibw` 读回。`L0` 显式（LZ）使反汇编拒绝 `L=1`。`xref_access.dat` 既有 `bextr - r -` 覆盖两族，不改；不新增能力键/诊断码。
 - 验证：红阶段 `test_lang_asm` 10/12278、`test_lang_disasm` 8/7069 失败；绿阶段 **12286** / **7115**、矩阵 1143→**1150**（1126 `same`、不符 0）；Debug/Release 各 **284/284**；审计 1218/60/599 **不变**（报告未列 `bextr`），`--check` 内容一致；7 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3446→**3448**、助记符 1647 不变、`insns.dat` 4169→**4179**、类型词 87→**88**、键 84 不变。
 - 版本：`development-status.md` 2.116→2.117（含「关键数字」表刷新：4179/3448/1647/88/84、12286、7115、224 份文档与 157 ADR）、`development-log.md` 0.298→0.299、`plan/roadmap.md` 0.144→0.145、`design-insn-tables.md` 0.88→0.89、ADR 索引 1.82→1.83、ADR-0157 0.1→0.2（Accepted）。
+
+## 2026-12-01 Intel Key Locker（TC-216 / ADR-0158）
+
+- 用户确认「按方案开工」；L2，ADR-0158。补 11 个助记符 / 11 个形式，全部走既有 `SSE`（`F3 0F 38`）传统映射、`lang_asm.c`/`lang_disasm.c` 零改动：`encodekey128`/`encodekey256`（`r32,r32`，`FA`/`FB`）、`loadiwkey`（`xmm,xmm`，`DC`）、`aesenc/dec128kl`（`xmm,m384`，`DC`/`DD`）、`aesenc/dec256kl`（`xmm,m512`，`DE`/`DF`）、`aesenc/decwide128kl`（`m384`，`D8 /0`/`/1`）与 `aesenc/decwide256kl`（`m512`，`D8 /2`/`/3`）。
+- 取证（NASM 3.02 `-f bin` + iced-x86 1.22）：11 个助记符全部接受；字节见 ADR-0158 §2。`DC` 由 `mod` 区分 `loadiwkey`（`mod=3`）与 `aesenc128kl`（必须访存）；四个 wide 的 `ModRM.reg` 是扩展号 0..3；`bits 16/32` 的 32 位寄存器形不发 `0x66`。iced 解为 `Code` 4283～4293，内存尺寸 384/512。NASM 对这批行的显式宽度前缀完全不校验（`oword`/`dword` 都收），`cpu ivybridge` 也放行；宽度与能力按 SDM 自定。
+- 新增类型词 `m384`（48 字节，`F_MEM_ONLY|F_NOSHARE`，`E_MEM/E_VEC_ANY/H_DWQ`）；能力键 `kl`（`CPUID.07H:ECX[23]`）、`aeskle`（`CPUID.19H:EBX[0]`，父 `kl`）、`widekl`（`CPUID.19H:EBX[2]`，父 `aeskle`），`[isa]` 84→**87**；数据行按 SDM 分级 `kl`、`kl+aeskle`、`kl+aeskle+widekl`。型号只挂 `tigerlake`/`alderlake`/`raptorlake`，`sapphirerapids` 待证据（ADR-0158 §6）。`xref_access.dat` 追加 8 条（四个 `aes*kl` 记 `- r`，四个 wide 记 `r`）。
+- 验证：红阶段 `test_lang_asm` 25 条 FAIL、`test_lang_disasm` 17/7149 失败；绿阶段 **12350** / **7149**、矩阵 1150→**1166**（1142 `same`、不符 0）；Debug/Release 各 **284/284**；审计两侧成功 1218→**1229**、候选 60→**49**、未定 599，`--check` 一致；17 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3448→**3459**、助记符 1647→**1658**、`insns.dat` 4179→**4196** 行、类型词 88→**89**、键 84→**87**。
+- 版本：`development-status.md` 2.117→2.118（含「关键数字」表刷新：4196/3459/1658/89/87、12350、7149、225 份文档与 158 ADR）、`development-log.md` 0.299→0.300、`plan/roadmap.md` 0.145→0.146、`design-insn-tables.md` 0.89→0.90、ADR 索引 1.83→1.84、ADR-0158 0.1→0.2（Accepted）、审计报告重新生成。
