@@ -1463,3 +1463,5 @@ aadd                 x r
 aand                 x r
 aor                  x r
 axor                 x r
+# TC-229 / ADR-0169：VBITREV 目的写、向量源读（URDMSR/UWRMSR 为纯寄存器形式）。
+vbitrev              w r

@@ -2291,6 +2291,9 @@ enqcmd      r64,m512          SSE.A64.F2.0F38:F8/r    enqcmd
 enqcmds     r16,m512          SSE.A16.F3.0F38:F8/r    enqcmd
 enqcmds     r32,m512          SSE.A32.F3.0F38:F8/r    enqcmd
 enqcmds     r64,m512          SSE.A64.F3.0F38:F8/r    enqcmd
+# TC-229 / ADR-0169：URDMSR 首操作数在 rm（/s），UWRMSR 首操作数在 reg（/r）。
+urdmsr      r64,r64           SSE.F2.0F38:F8/s        x86-64
+uwrmsr      r64,r64           SSE.F3.0F38:F8/r        x86-64
 
 # ---------------- 8086 固定编码 ----------------
 # 无操作数的经典 8086 指令；o16 表示「本形式的操作数宽度是 16」（默认
@@ -3722,6 +3725,8 @@ vgetmantbf16    vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:26/r+ib.TFV             
 vgetmantbf16    vzx,m16bcst,imm8           EVEX.F2.0F3A:26/r+ib.T2              avx10-2
 vreducebf16     vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:56/r+ib.TFV             avx10-2
 vreducebf16     vzx,m16bcst,imm8           EVEX.F2.0F3A:56/r+ib.T2              avx10-2
+# TC-229 / ADR-0169：AVX512BMM 的按位反转，vzx 覆盖 128/256/512 三档。
+vbitrev         vzx,vzx/mvzx               EVEX.NP.M6:81/r.TFV                  avx512bmm
 vrndscalebf16   vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:08/r+ib.TFV             avx10-2
 vrndscalebf16   vzx,m16bcst,imm8           EVEX.F2.0F3A:08/r+ib.T2              avx10-2
 # BF16 三源、k 目的与标量比较。

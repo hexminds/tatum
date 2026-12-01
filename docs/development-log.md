@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.310
+version: 0.311
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
@@ -5444,3 +5444,28 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：红阶段 18/12797 失败、矩阵 18 条不符；绿阶段 `test_lang_asm` 12771→**12815**，矩阵新增 `tc228-*` 18 条全 `same`、全量 1278→**1296**（1272 条 `same`、不符 0）；审计两侧成功 1244→**1255**、候选 34→**23**、未定 599，`--check` 一致；调用点 883→**881**（码仍 504、覆盖 100%）；Debug/Release 各 **284/284**、0 warning。
 - 偏离：增量编译暴露既有两处 C4057 警告（TC-225/226 的字符串字面量传给 `const unsigned char *`），本批用显式强转消除；Debug 构建出现一次 `LNK1235` 环境瞬态，串行重建恢复。
 - 版本：`development-status.md` 2.127→2.128、`development-log.md` 0.309→0.310、`plan/roadmap.md` 0.153→0.154、`syntax-v0.1.md` 1.51→1.52、ADR 索引 1.93→1.94、ADR-0168 0.1→0.2（Accepted）、审计报告 0.6→0.7。
+
+## 2026-12-01 P20 第四十六批：未来 ISA 三条 MSR 与位反转（TC-229 / ADR-0169）
+
+- 用户经选项卡片先放弃 APX push2 族（需 REX2 + EGPR 词法 + EVEX map4/12，属 L2/L3 多 ADR 改造），
+  改选未来 ISA 三条并确认方案。按 NASM 3.02 逐字节实测补 3 行数据：
+  `urdmsr r64,r64 SSE.F2.0F38:F8/s`（首操作数在 ModRM.rm）、
+  `uwrmsr r64,r64 SSE.F3.0F38:F8/r`（首操作数在 ModRM.reg）、
+  `vbitrev vzx,vzx/mvzx EVEX.NP.M6:81/r.TFV`（xmm/ymm/zmm 三档 + 掩码 + TFV disp8）。
+- 新增 `avx512bmm` 能力键（双父级 `avx512f,avx512vl`，不挂型号；必须追加在 `[isa]` 末尾），
+  `xref_access.dat` 记 `vbitrev w r`；编码器、反汇编器、词法层与诊断码零改动。
+  父级从草案的 `avx512f` 修正为双父级：`vzx` 含 xmm/ymm，单父级会在
+  `cpu avx512bmm` 下报需 AVX-512VL，与 `avx10-1` 同构；已回写 ADR、卡与相关文档。
+- 验证：红阶段 12 项汇编失败、矩阵 `tc229-*` 11 条不符；绿阶段
+  `test_lang_asm` 12815→**12848**、`test_lang_disasm` 7763→**7816**，
+  矩阵 1296→**1307**（1283 `same`、不符 0）；审计两侧成功 1255→**1258**、
+  候选 23→**20**、未定 599，`--check` 一致；助记符 1704→**1707**、
+  形式 3520→**3523**、键 101→**102**、`insns.dat` 4287→**4292** 行；
+  Debug/Release 各 **284/284**、0 warning。
+- 偏离与留白：草案父级修正已同步文档（非未记录偏离）；
+  `UWRMSR imm32,reg64` / `URDMSR reg64,imm32` 因 imm 在前、本仓形式模型
+  不能表达且审计模板未覆盖，维持留白；APX push2 族另开 ADR/TC。
+- 版本：`development-status.md` 2.128→2.129、`development-log.md` 0.310→0.311、
+  `plan/roadmap.md` 0.154→0.155、`design-insn-tables.md` 0.96→0.97、
+  `syntax-v0.1.md` 1.52→1.53、ADR 索引 1.94→1.95、ADR-0169 0.1→0.3（Accepted）、
+  审计报告 0.7→0.8。

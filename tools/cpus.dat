@@ -152,6 +152,11 @@ sm3            SM3            avx          ext   64
 sm4            SM4            avx          ext   64
 # RAO-INT（ADR-0166）：CPUID.(EAX=7,ECX=1):EAX[3]；无型号证据，不挂型号。
 rao-int        RAO-INT        i686         ortho 32
+# TC-229 / ADR-0169：AVX512BMM（手册 F.1.115），CPUID.(EAX=7,ECX=1):EAX[6]。
+# 双父级 avx512f,avx512vl：vbitrev 的 vzx 三档含 xmm/ymm，需 VL 门控
+# （与 avx10-1 同构）；现有型号无逐项实装证据，不挂任何型号。
+# 必须追加在 [isa] 末尾：位序即声明顺序，插入中间会改变既有掩码值。
+avx512bmm      AVX512BMM      avx512f,avx512vl ortho 64
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
 8086            -                intel    1978  16    16    20    i8086

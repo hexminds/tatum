@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1255 |
-| 候选缺口 | 23 |
+| 两侧都成功（非缺口） | 1258 |
+| 候选缺口 | 20 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -48,9 +48,6 @@ source_of_truth: false
 | `push2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2' |
 | `push2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2p' |
 | `pushp rax` | 2:1: error[AS121]: unsupported instruction 'pushp' |
-| `urdmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'urdmsr' |
-| `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
-| `vbitrev xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vbitrev' |
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
 
@@ -658,7 +655,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1255 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1258 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

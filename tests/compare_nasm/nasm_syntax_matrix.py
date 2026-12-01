@@ -1542,6 +1542,17 @@ CASES = [
     ('tc228-o32-16', 'bits 16\no32\n'),
     ('tc228-o16-twice', 'bits 64\no16\no16\n'),
     ('tc228-o16-not-persistent', 'bits 64\no16\nmov eax, 1\n'),
+    ('tc229-urdmsr-rax-rbx', 'bits 64\nurdmsr rax, rbx\n'),
+    ('tc229-urdmsr-rbx-rax', 'bits 64\nurdmsr rbx, rax\n'),
+    ('tc229-uwrmsr-rax-rbx', 'bits 64\nuwrmsr rax, rbx\n'),
+    ('tc229-uwrmsr-rbx-rax', 'bits 64\nuwrmsr rbx, rax\n'),
+    ('tc229-vbitrev-xmm', 'bits 64\nvbitrev xmm0, xmm1\n'),
+    ('tc229-vbitrev-ymm', 'bits 64\nvbitrev ymm0, ymm1\n'),
+    ('tc229-vbitrev-zmm', 'bits 64\nvbitrev zmm0, zmm1\n'),
+    ('tc229-vbitrev-mask-z', 'bits 64\nvbitrev xmm0{k1}{z}, xmm1\n'),
+    ('tc229-vbitrev-disp8-xmm', 'bits 64\nvbitrev xmm0, [rax+128]\n'),
+    ('tc229-vbitrev-disp8-ymm', 'bits 64\nvbitrev ymm0, [rax+128]\n'),
+    ('tc229-vbitrev-disp8-zmm', 'bits 64\nvbitrev zmm0, [rax+128]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

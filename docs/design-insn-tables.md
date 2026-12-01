@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.96
+version: 0.97
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
@@ -1721,3 +1721,10 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 不登记 SDM 未定义的 `MOVSX/MOVZX r16, r/m16`：`movsx ax, bx`（`66 0F BF`）虽被 NASM 与 iced 接受，但 Intel SDM 没有该形式；`movsxw ax, *`/`movzxw ax, *` 因此报 `AS105`，审计里这两条 16 位目标留作候选。
 - 判责：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）、`jmpe ax` 编成 `66 0F 00 F0`（`0F 00 /6` 未分配，iced 解 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-048，本仓维持拒绝。
 - 验证：红阶段 6 个别名 `AS121`、`movsxd eax` `AS105`；绿阶段 `test_lang_asm` 12710→**12771**、`test_lang_disasm` 7751→**7763**，矩阵新增 `tc227-*` 15 条全 `same`；助记符 1704 不变、形式 3519→**3520**、`insns.dat` 4284→**4287** 行、类型词 91 不变、键 101 不变；审计候选 39→**34**、两侧成功 1239→**1244**、未定 599，`--check` 一致。
+## 2026-12-01：未来 ISA 三条 MSR 与位反转（TC-229 / ADR-0169）
+
+- 数据层追加 3 行：`urdmsr r64,r64 SSE.F2.0F38:F8/s`（首操作数在 ModRM.rm）与 `uwrmsr r64,r64 SSE.F3.0F38:F8/r`（首操作数在 ModRM.reg）挂现有 `x86-64` 键，两者方向相反、只差 F2/F3；`vbitrev vzx,vzx/mvzx EVEX.NP.M6:81/r.TFV` 挂新键 `avx512bmm`。编码器、反汇编器、词法层零改动。
+- 新增能力键 `avx512bmm`（手册 F.1.115；`CPUID.(EAX=7,ECX=1):EAX[6]`）双父级 `avx512f,avx512vl`：`vbitrev` 的 `vzx` 三档含 xmm/ymm，只挂 `avx512f` 会在 `cpu avx512bmm` 下报「requires AVX-512VL」（与 `avx10-1` 同构）。键必须写在 `[isa]` 末尾（`rao-int` 之后、`[cpu]` 之前），插入到中间会重排后续所有掩码位、放大生成物 diff。不挂任何现有 CPU 型号。
+- `vbitrev` 的 disp8 实测按 TFV 缩放（xmm/ymm/zmm 的 `[rax+128]` 分别是 disp8 `08`/`04`/`02`），`{k}{z}` 由 EVEX.aaa/z 承载，不加 `NM`；`xref_access.dat` 记 `w r`。
+- `URDMSR reg64,imm32` 与 `UWRMSR imm32,reg64` 是 VEX 编码且立即数在前的方向，本仓形式模型不能表达，审计模板也未覆盖，留白不补。
+- 验证：红阶段 12 项汇编失败、矩阵 `tc229-*` 11 条不符；绿阶段 `test_lang_asm` 12815→**12848**、`test_lang_disasm` 7763→**7816**，矩阵 1296→**1307**（1283 `same`、不符 0）；助记符 1704→**1707**、形式 3520→**3523**、键 101→**102**；审计候选 23→20、两侧成功 1255→1258，未定 599，`--check` 一致。

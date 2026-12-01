@@ -20838,6 +20838,45 @@ static void run_tests(void) {
         asm_ok("db 1\n", one, sizeof one);
     }
 
+    /* ---------------- TC-229 / ADR-0169：未来 ISA 三条 ---------------- */
+    {
+        /* 字节全部取自 NASM 3.02 -f bin 实测（temp/probe-apx/g*.asm）。 */
+        const unsigned char urdmsr_ab[] = {0xF2, 0x0F, 0x38, 0xF8, 0xD8};
+        const unsigned char urdmsr_ba[] = {0xF2, 0x0F, 0x38, 0xF8, 0xC3};
+        const unsigned char uwrmsr_ab[] = {0xF3, 0x0F, 0x38, 0xF8, 0xC3};
+        const unsigned char uwrmsr_ba[] = {0xF3, 0x0F, 0x38, 0xF8, 0xD8};
+        const unsigned char vbitrev_x[] = {0x62, 0xF6, 0x7C, 0x08, 0x81, 0xC1};
+        const unsigned char vbitrev_y[] = {0x62, 0xF6, 0x7C, 0x28, 0x81, 0xC1};
+        const unsigned char vbitrev_z[] = {0x62, 0xF6, 0x7C, 0x48, 0x81, 0xC1};
+        const unsigned char vbitrev_kz[] = {0x62, 0xF6, 0x7C, 0x89, 0x81, 0xC1};
+        const unsigned char vbitrev_dx[] = {0x62, 0xF6, 0x7C, 0x08, 0x81, 0x40, 0x08};
+        const unsigned char vbitrev_dy[] = {0x62, 0xF6, 0x7C, 0x28, 0x81, 0x40, 0x04};
+        const unsigned char vbitrev_dz[] = {0x62, 0xF6, 0x7C, 0x48, 0x81, 0x40, 0x02};
+
+        /* /s 与 /r 方向相反，只差 F2/F3。 */
+        asm_ok("urdmsr rax, rbx\n", urdmsr_ab, sizeof urdmsr_ab);
+        asm_ok("urdmsr rbx, rax\n", urdmsr_ba, sizeof urdmsr_ba);
+        asm_ok("uwrmsr rax, rbx\n", uwrmsr_ab, sizeof uwrmsr_ab);
+        asm_ok("uwrmsr rbx, rax\n", uwrmsr_ba, sizeof uwrmsr_ba);
+        /* vzx 三档 + 掩码 + disp8 元组。 */
+        asm_ok("vbitrev xmm0, xmm1\n", vbitrev_x, sizeof vbitrev_x);
+        asm_ok("vbitrev ymm0, ymm1\n", vbitrev_y, sizeof vbitrev_y);
+        asm_ok("vbitrev zmm0, zmm1\n", vbitrev_z, sizeof vbitrev_z);
+        asm_ok("vbitrev xmm0{k1}{z}, xmm1\n", vbitrev_kz, sizeof vbitrev_kz);
+        asm_ok("vbitrev xmm0, [rax+128]\n", vbitrev_dx, sizeof vbitrev_dx);
+        asm_ok("vbitrev ymm0, [rax+128]\n", vbitrev_dy, sizeof vbitrev_dy);
+        asm_ok("vbitrev zmm0, [rax+128]\n", vbitrev_dz, sizeof vbitrev_dz);
+        /* 显式 cpu 门控（源码 cpu 伪指令）。 */
+        asm_ok("cpu avx512bmm\nvbitrev xmm0, xmm1\n",
+               vbitrev_x, sizeof vbitrev_x);
+        /* 负例：内存操作数 / 错误宽度 / 立即数 / imm 在前。 */
+        asm_fail("urdmsr rax, [rbx]\n");
+        asm_fail("uwrmsr [rax], rbx\n");
+        asm_fail("urdmsr eax, ebx\n");
+        asm_fail("vbitrev xmm0, 1\n");
+        asm_fail("uwrmsr 1, rax\n");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

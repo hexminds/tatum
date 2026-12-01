@@ -1376,6 +1376,11 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F5 7D 09 6E 08", "vmovw xmm1{k1}, word [rax]", false},
         {64, "62 F5 7D 89 6E C0", "vmovw xmm0{k1}{z}, ax", false},
         {64, "62 D5 7D 8B 6E C1", "vmovw xmm0{k3}{z}, r9w", false},
+    /* TC-229 / ADR-0169：未来 ISA 三条，均可按源码往返。 */
+        {64, "F2 0F 38 F8 D8", "urdmsr rax, rbx", false},
+        {64, "F3 0F 38 F8 C3", "uwrmsr rax, rbx", false},
+        {64, "62 F6 7C 08 81 C1", "vbitrev xmm0, xmm1", false},
+        {64, "62 F6 7C 48 81 C1", "vbitrev zmm0, zmm1", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2021,6 +2026,19 @@ static const RtCase RT_CASES[] = {
      "fcmovne\n"
      "fcmovnbe\n"
      "fcmovnu\n"},
+    /* TC-229 / ADR-0169：三条新指令整段往返；vbitrev 由 avx512bmm 放行。 */
+    {64,
+     "urdmsr rax, rbx\n"
+     "urdmsr rbx, rax\n"
+     "uwrmsr rax, rbx\n"
+     "uwrmsr rbx, rax\n",
+     NULL},
+    {64,
+     "cpu avx512bmm\n"
+     "vbitrev xmm0, xmm1\n"
+     "vbitrev ymm0, ymm1\n"
+     "vbitrev zmm0, zmm1\n",
+     "cpu avx512bmm\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

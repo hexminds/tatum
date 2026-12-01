@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.94
+version: 1.95
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -217,6 +217,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0166](0166-rao-int.md) | P20 第四十三批：Intel RAO-INT 指令族（TC-226，**2026-12-01 用户选定**）：补 `aadd`/`aand`/`aor`/`axor` 四助记符、8 个形式（`0F 38 FC`，pp NP/66/F2/F3，内存目的、同宽 GPR 源），新增 `rao-int` 键（父级 `i686`）且不挂型号；审计候选 43→**39**、两侧成功 1235→**1239** | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / 生成表 / `tests/` / `docs/` |
 | [ADR-0167](0167-nasm-aliases-movsxd.md) | P20 第四十四批：NASM 别名与 `movsxd r32`（TC-227，**2026-12-01 用户选定**）：4 个宽度固定别名（`movsxb`/`movsxw`/`movzxb`/`movzxw`）、2 个纯改名别名（`salx`→`shlx`、`vbcstnebf16ps`→`vbcstnebf162ps`）、1 行 `movsxd gpr32,rm32`（`63 /r`、仅长模式）；审计候选 39→**34**、两侧成功 1239→**1244** | Accepted | `tools/insns.dat` / `src/lang_asm.c` / 生成表 / `tests/` / `docs/` |
 | [ADR-0168](0168-empty-data-and-standalone-oprefix.md) | P20 第四十五批：空数据声明、空 `org` 与独立 `o16`/`o32` 前缀（TC-228，**2026-12-01 用户选定**）：8 条空 `d*` 声明、1 条空 `org`、2 条独立前缀行按模式发 `66`；不改指令编码表/诊断码/生成物；审计候选预期 34→23 | Accepted | `src/lang_asm.c` / `tests/` / `docs/` |
+| [ADR-0169](0169-future-isa-msr-and-bitrev.md) | P20 第四十六批：未来 ISA 三条（TC-229，**2026-12-01 用户选定并确认开工**）：`urdmsr`/`uwrmsr`（SSE 0F38:F8，F2/F3 + `/s`/`/r`，挂现有 `x86-64`）与 `vbitrev`（EVEX.M6:81/r.TFV，`vzx` 三档）；新增 `avx512bmm` 键不挂现有 CPU 型号；审计候选预期 23→20 | Accepted | `tools/` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则
