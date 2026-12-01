@@ -1162,6 +1162,18 @@ static const DecCase DEC_CASES[] = {
         {64, "8F E9 F0 98 00", "vpshab xmm0, xmm1, [rax]", false},
         {64, "8F E9 70 98 00", "vpshab xmm0, [rax], xmm1", false},
         {64, "8F E9 68 94 C1", "vpshlb xmm0, xmm1, xmm2", false},
+    /* TC-213 / ADR-0155：XOP 比较族（map 8 CC-CF / EC-EF，NDS + imm8） */
+        {64, "8F E8 70 CC C2 03", "vpcomb xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 CD C2 03", "vpcomw xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 CE C2 03", "vpcomd xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 CF C2 03", "vpcomq xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 EC C2 03", "vpcomub xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 ED C2 03", "vpcomuw xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 EE C2 03", "vpcomud xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 EF C2 03", "vpcomuq xmm0, xmm1, xmm2, 0x3", false},
+        {64, "8F E8 70 CC 00 03", "vpcomb xmm0, xmm1, [rax], 0x3", false},
+        /* 省略第二源的字节：反汇编按完整四操作数文本还原 */
+        {64, "8F E8 78 CC C2 03", "vpcomb xmm0, xmm0, xmm2, 0x3", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1809,6 +1821,17 @@ static const RtCase RT_CASES[] = {
      "vpshlw xmm0, xmm1, xmm2\n"
      "vpshld xmm0, xmm1, xmm2\n"
      "vpshlq xmm0, xmm1, xmm2\n"},
+    /* TC-213 / ADR-0155：XOP 比较族整段往返（8 个 map 8 谓词 + 内存第三源）。 */
+    {64,
+     "vpcomb xmm0, xmm1, xmm2, 3\n"
+     "vpcomw xmm0, xmm1, xmm2, 3\n"
+     "vpcomd xmm0, xmm1, xmm2, 3\n"
+     "vpcomq xmm0, xmm1, xmm2, 3\n"
+     "vpcomub xmm0, xmm1, xmm2, 3\n"
+     "vpcomuw xmm0, xmm1, xmm2, 3\n"
+     "vpcomud xmm0, xmm1, xmm2, 3\n"
+     "vpcomuq xmm0, xmm1, xmm2, 3\n"
+     "vpcomb xmm0, xmm1, [rax], 3\n"},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,

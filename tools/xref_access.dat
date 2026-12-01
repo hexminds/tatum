@@ -1393,3 +1393,12 @@ vpshlb       - r r
 vpshlw       - r r
 vpshld       - r r
 vpshlq       - r r
+
+vpcomb       - - r -
+vpcomw       - - r -
+vpcomd       - - r -
+vpcomq       - - r -
+vpcomub      - - r -
+vpcomuw      - - r -
+vpcomud      - - r -
+vpcomuq      - - r -

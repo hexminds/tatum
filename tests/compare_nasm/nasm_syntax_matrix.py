@@ -1351,6 +1351,19 @@ CASES = [
     ('tc212-vpshlw-short', 'bits 64\nvpshlw xmm0, xmm1\n'),
     ('tc212-vpshlq-rvm-mem', 'bits 64\nvpshlq xmm0, xmm1, [rax]\n'),
     ('tc212-bits32-vfrczps', 'bits 32\nvfrczps xmm0, xmm1\n'),
+    ('tc213-vpcomb', 'bits 64\nvpcomb xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomw', 'bits 64\nvpcomw xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomd', 'bits 64\nvpcomd xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomq', 'bits 64\nvpcomq xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomub', 'bits 64\nvpcomub xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomuw', 'bits 64\nvpcomuw xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomud', 'bits 64\nvpcomud xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomuq', 'bits 64\nvpcomuq xmm0, xmm1, xmm2, 3\n'),
+    ('tc213-vpcomb-mem', 'bits 64\nvpcomb xmm0, xmm1, [rax], 3\n'),
+    ('tc213-vpcomq-mem', 'bits 64\nvpcomq xmm0, xmm1, [rax], 0x7f\n'),
+    ('tc213-vpcomb-short', 'bits 64\nvpcomb xmm0, xmm2, 3\n'),
+    ('tc213-vpcomb-short-mem', 'bits 64\nvpcomb xmm0, [rax], 3\n'),
+    ('tc213-bits32-vpcomb', 'bits 32\nvpcomb xmm0, xmm1, xmm2, 0\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

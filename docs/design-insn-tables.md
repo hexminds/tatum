@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.86
+version: 0.87
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1616,6 +1616,15 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 能力键新增 `tbm`（`CPUID 8000_0001H:ECX[21]`）与 `lwp`（bit 15），型号 `bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 81→**83**。不建单一 `xop` 键：XOP 是编码前缀，向量族另批按 bit 11 建键。
 - 验证：红阶段 `test_lang_asm` 23 条失败、`test_lang_disasm` 23 条失败、矩阵 `tc210-*` 21 条不符；绿阶段 **12032** / **6676** 全绿，矩阵 1070→**1091** 条（1067 条 `same`、不符 0）；助记符 1583→**1594**、形式 3353→**3375**、`insns.dat` 4062→**4086** 行；审计两侧成功 1176→**1187**、候选 102→**91**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。22 个形式的字节与 NASM 3.02、iced-x86 1.22 三方一致。
 - 已知边界（已由 TC-211 收口）：VEX 与 XOP 共用的匹配层原先未按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此）。TC-211 在 `dispatch_insn` 的统一入口对 `kind=0/6/11` 补 `AS185` 门控：只查 `OP_REG` 通用寄存器宽度 8，不看 `f->w`（`m64` 内存形式合法），SSE/legacy 的既有诊断不变。
+
+## 2026-12-01：XOP 比较族（TC-213 / ADR-0155）
+
+- 追加 8 行 / 8 个助记符，全部挂既有 `xop` 键、同一签名 `xmm,xmm,xmm/m128,imm8`：`vpcomb`/`vpcomw`/`vpcomd`/`vpcomq` 用 map 8 的 `CC`/`CD`/`CE`/`CF`，无符号版 `vpcomub`/`vpcomuw`/`vpcomud`/`vpcomuq` 用 `EC`/`ED`/`EE`/`EF`；规格统一 `XOP.NDS.NP.M8:<opc>/r+ib`（`pp=NP`、`W=0`、`L=0`）。
+- 操作数角色：目的进 ModRM.reg、第二源进 vvvv（`NDS`）、第三源在 ModRM.rm，`imm8` 谓词尾随；`last = nops-1-ib = 2` 让 rm 落在第三操作数，编码器与反汇编器**零改动**。
+- 省略第二源（`vpcomb xmm0, xmm2, 3` ≡ `vpcomb xmm0, xmm0, xmm2, 3`）由 ADR-0074 D3 的「`f->nops == ol->n + 1` 且 `role != 0`」自动生效，NASM 字节为 `8F E8 78 CC C2 03`；tatum 方言仍按个数拒绝。
+- `xref_access.dat` 追加 8 条 `- - r -`：只有第三操作数可访存且只读。
+- 该族**没有** 256 位、W=1 或 `/is4` 形式：NASM 3.02 拒绝 `vpcomb ymm0, ymm1, ymm2, 3`，iced-x86 1.22 把 `CC`–`CF`/`EC`–`EF` 全部解回 `vpcom*`。`/is4`（`vpcmov`/`vpperm`/`vpmac*`）另开卡。
+- 验证：红阶段 `test_lang_asm` 14/12184、`test_lang_disasm` 11/6887 失败、矩阵 13 条 `tc213-*` 在 tatum 侧 `AS121`；绿阶段 **12198** / **6957** 全绿，矩阵 1118→**1131** 条（1107 条 `same`、不符 0）；助记符 1625→**1633**、形式 3422→**3430**、`insns.dat` 4138→**4149** 行；审计计数 1218/60/599 **不变**（试探模板集无四操作数形态，`vpcom*` 归「未定」），`--check` 内容一致；Debug/Release 各 **284/284**。8 条寄存器形与 3 条内存/简写代表字节与 NASM 3.02、iced-x86 1.22 三方一致。
 
 ## 2026-12-01：XOP 向量族（TC-212 / ADR-0154）
 

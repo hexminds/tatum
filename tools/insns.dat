@@ -4136,3 +4136,14 @@ vpshld       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:96/r  xop
 vpshld       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:96/r xop
 vpshlq       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:97/r  xop
 vpshlq       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:97/r xop
+
+# TC-213 / ADR-0155：XOP 比较族（SSE5）。全部 map 8、pp=NP、W=0、L=0，
+# 三操作数 + imm8 谓词：目的进 ModRM.reg、第二源进 vvvv、第三源在 rm。
+vpcomb       xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:CC/r+ib   xop
+vpcomw       xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:CD/r+ib   xop
+vpcomd       xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:CE/r+ib   xop
+vpcomq       xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:CF/r+ib   xop
+vpcomub      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EC/r+ib   xop
+vpcomuw      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:ED/r+ib   xop
+vpcomud      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EE/r+ib   xop
+vpcomuq      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EF/r+ib   xop

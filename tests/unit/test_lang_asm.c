@@ -19779,6 +19779,52 @@ static void run_tests(void) {
     asm_fail("vpshab ymm0, ymm1, ymm2\n");
     asm_fail("vfrczss ymm0, ymm1\n");
     asm_fail("cpu sse2\nvfrczps xmm0, xmm1\n");
+    /* ---------------- TC-213 / ADR-0155：XOP 比较族（VPCOM） ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[8];
+            int           n;
+        } cases[] = {
+        {"vpcomb xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xCC, 0xC2, 0x03}, 6},
+        {"vpcomw xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xCD, 0xC2, 0x03}, 6},
+        {"vpcomd xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xCE, 0xC2, 0x03}, 6},
+        {"vpcomq xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xCF, 0xC2, 0x03}, 6},
+        {"vpcomub xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xEC, 0xC2, 0x03}, 6},
+        {"vpcomuw xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xED, 0xC2, 0x03}, 6},
+        {"vpcomud xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xEE, 0xC2, 0x03}, 6},
+        {"vpcomuq xmm0, xmm1, xmm2, 3\n", {0x8F, 0xE8, 0x70, 0xEF, 0xC2, 0x03}, 6},
+        /* 第三源在内存：xmm/m128 无宽度前缀 */
+        {"vpcomb xmm0, xmm1, [rax], 3\n", {0x8F, 0xE8, 0x70, 0xCC, 0x00, 0x03}, 6},
+        {"vpcomq xmm0, xmm1, [rax], 0x7F\n",
+         {0x8F, 0xE8, 0x70, 0xCF, 0x00, 0x7F}, 6},
+        /* imm8 边界 */
+        {"vpcomb xmm0, xmm1, xmm2, 0\n", {0x8F, 0xE8, 0x70, 0xCC, 0xC2, 0x00}, 6},
+        {"vpcomb xmm0, xmm1, xmm2, 255\n", {0x8F, 0xE8, 0x70, 0xCC, 0xC2, 0xFF}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 省略第二源（NASM 方言，ADR-0074 D3）：目的复制进 vvvv。 */
+    {
+        static const unsigned char vpcomb_reg[] =
+            {0x8F, 0xE8, 0x78, 0xCC, 0xC2, 0x03};
+        static const unsigned char vpcomb_mem[] =
+            {0x8F, 0xE8, 0x78, 0xCC, 0x00, 0x03};
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("vpcomb xmm0, xmm2, 3\n", &aopt, vpcomb_reg, sizeof vpcomb_reg);
+        asm_ok_opt("vpcomb xmm0, [rax], 3\n", &aopt, vpcomb_mem, sizeof vpcomb_mem);
+        /* tatum 方言不做简写：三操作数按个数拒绝。 */
+        asm_fail("vpcomb xmm0, xmm2, 3\n");
+    }
+    /* 负例：缺 imm8、无 256 位、无 GPR 形式、缺 `xop` 能力键。 */
+    asm_fail("vpcomb xmm0, xmm1, xmm2\n");
+    asm_fail("vpcomb ymm0, ymm1, ymm2, 3\n");
+    asm_fail("vpcomb eax, ebx, ecx, 0\n");
+    asm_fail("cpu sse2\nvpcomb xmm0, xmm1, xmm2, 3\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

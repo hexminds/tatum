@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.296
+version: 0.297
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5319,3 +5319,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 能力键：新增 `xop`（`CPUID 8000_0001H:ECX[11]`），`bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 83→**84**。`xref_access.dat` 两操作数族 `- r`（19 条）、三操作数族 `- r r`（12 条）。
 - 验证：红阶段 `test_lang_asm` 46 条、`test_lang_disasm` 19 条失败、矩阵 `tc212-*` 不符；绿阶段 **12160** / **6866**、矩阵 1091→**1118**（1094 `same`、不符 0）；Debug/Release 各 **284/284**；审计两侧成功 1187→**1218**、候选 91→**60**、未定 599，`--check` 一致；80 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3375→**3422**、助记符 1594→**1625**、`insns.dat` 4086→**4138** 行。
 - 版本：`development-status.md` 2.113→2.114、`development-log.md` 0.295→0.296、`plan/roadmap.md` 0.141→0.142、`syntax-v0.1.md` 1.43→1.44、`design-insn-tables.md` 0.85→0.86、ADR 索引 1.79→1.80、ADR-0154 0.1→0.2（Accepted）。
+
+## 2026-12-01 XOP 比较族（TC-213 / ADR-0155）
+
+- 用户确认「按方案开工」；L2，ADR-0155。
+- 数据 8 行 / 8 个助记符，全部挂既有 `xop` 键、同一签名 `xmm,xmm,xmm/m128,imm8`：`vpcomb`/`vpcomw`/`vpcomd`/`vpcomq` 走 map 8 `CC`/`CD`/`CE`/`CF`，`vpcomub`/`vpcomuw`/`vpcomud`/`vpcomuq` 走 `EC`/`ED`/`EE`/`EF`；规格 `XOP.NDS.NP.M8:<opc>/r+ib`（`pp=NP`、`W=0`、`L=0`）。目的进 ModRM.reg、第二源进 vvvv、第三源在 rm，`imm8` 谓词尾随。
+- 省略第二源（`vpcomb xmm0, xmm2, 3` ≡ `vpcomb xmm0, xmm0, xmm2, 3`）由 ADR-0074 D3 自动生效，NASM 字节 `8F E8 78 CC C2 03`；tatum 方言仍按个数拒绝。编码器与反汇编零改动；`xref_access.dat` 追加 8 条 `- - r -`。
+- 边界：该族没有 256 位、W=1 或 `/is4` 形式。NASM 3.02 拒绝 `vpcomb ymm0, ymm1, ymm2, 3`；iced-x86 1.22 把 `CC`–`CF`、`EC`–`EF` 全部解回 `vpcom*`。`/is4`（`vpcmov`/`vpperm`/`vpmac*`）另开卡。
+- 验证：红阶段 `test_lang_asm` 14/12184、`test_lang_disasm` 11/6887 失败、矩阵 13 条 `tc213-*` 在 tatum 侧 `AS121`；绿阶段 **12198** / **6957**、矩阵 1118→**1131**（1107 `same`、不符 0）；Debug/Release 各 **284/284**；审计 1218/60/599 **不变**（试探模板集无四操作数形态，`vpcom*` 归「未定」），`--check` 内容一致；8 条寄存器形与 3 条内存/简写代表字节与 NASM 3.02、iced-x86 1.22 三方一致。形式 3422→**3430**、助记符 1625→**1633**、`insns.dat` 4138→**4149** 行。
+- 版本：`development-status.md` 2.114→2.115（含「关键数字」表刷新：4149/3430/1633/84、12198、6957、222 份文档与 155 ADR）、`development-log.md` 0.296→0.297、`plan/roadmap.md` 0.142→0.143、`design-insn-tables.md` 0.86→0.87、ADR 索引 1.80→1.81、ADR-0155 0.1→0.2（Accepted）。
