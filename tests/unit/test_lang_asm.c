@@ -20101,6 +20101,41 @@ static void run_tests(void) {
              {0xC4, 0xE2, 0x50, 0x6C, 0xFB}, 5},
             {"tmmultf32ps tmm1, tmm6, tmm7\n",
              {0xC4, 0xE2, 0x41, 0x48, 0xCE}, 5},
+            /* TC-219 / ADR-0161：AMX-AVX512（6 助记符 × reg32/imm8） */
+            {"tcvtrowd2ps zmm0, tmm1, eax\n",
+             {0x62, 0xF2, 0x7E, 0x48, 0x4A, 0xC1}, 6},
+            {"tcvtrowd2ps zmm0, tmm1, 3\n",
+             {0x62, 0xF3, 0x7E, 0x48, 0x07, 0xC1, 0x03}, 7},
+            {"tcvtrowps2bf16h zmm0, tmm1, eax\n",
+             {0x62, 0xF2, 0x7F, 0x48, 0x6D, 0xC1}, 6},
+            {"tcvtrowps2bf16h zmm0, tmm1, 3\n",
+             {0x62, 0xF3, 0x7F, 0x48, 0x07, 0xC1, 0x03}, 7},
+            {"tcvtrowps2bf16l zmm0, tmm1, eax\n",
+             {0x62, 0xF2, 0x7E, 0x48, 0x6D, 0xC1}, 6},
+            {"tcvtrowps2bf16l zmm0, tmm1, 3\n",
+             {0x62, 0xF3, 0x7E, 0x48, 0x77, 0xC1, 0x03}, 7},
+            {"tcvtrowps2phh zmm0, tmm1, eax\n",
+             {0x62, 0xF2, 0x7C, 0x48, 0x6D, 0xC1}, 6},
+            {"tcvtrowps2phh zmm0, tmm1, 3\n",
+             {0x62, 0xF3, 0x7C, 0x48, 0x07, 0xC1, 0x03}, 7},
+            {"tcvtrowps2phl zmm0, tmm1, eax\n",
+             {0x62, 0xF2, 0x7D, 0x48, 0x6D, 0xC1}, 6},
+            {"tcvtrowps2phl zmm0, tmm1, 3\n",
+             {0x62, 0xF3, 0x7F, 0x48, 0x77, 0xC1, 0x03}, 7},
+            {"tilemovrow zmm0, tmm1, eax\n",
+             {0x62, 0xF2, 0x7D, 0x48, 0x4A, 0xC1}, 6},
+            {"tilemovrow zmm0, tmm1, 3\n",
+             {0x62, 0xF3, 0x7D, 0x48, 0x07, 0xC1, 0x03}, 7},
+            {"tcvtrowd2ps zmm31, tmm7, r13d\n",
+             {0x62, 0x62, 0x16, 0x48, 0x4A, 0xFF}, 6},
+            {"tcvtrowd2ps zmm31, tmm7, 0x7F\n",
+             {0x62, 0x63, 0x7E, 0x48, 0x07, 0xFF, 0x7F}, 7},
+            {"tilemovrow zmm31, tmm7, r13d\n",
+             {0x62, 0x62, 0x15, 0x48, 0x4A, 0xFF}, 6},
+            {"tilemovrow zmm31, tmm7, 0x7F\n",
+             {0x62, 0x63, 0x7D, 0x48, 0x07, 0xFF, 0x7F}, 7},
+            {"tcvtrowps2bf16h zmm31, tmm7, 0x7F\n",
+             {0x62, 0x63, 0x7F, 0x48, 0x07, 0xFF, 0x7F}, 7},
         };
         size_t i;
         for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
@@ -20144,6 +20179,19 @@ static void run_tests(void) {
                  "requires AMX-COMPLEX");
     asm_fail_msg("cpu sapphirerapids\ntmmultf32ps tmm0, tmm1, tmm2\n",
                  "requires AMX-TF32");
+    /* TC-219 / ADR-0161：AMX-AVX512 */
+    asm_fail("tcvtrowd2ps tmm0, zmm1, eax\n");
+    asm_fail("tcvtrowd2ps zmm0, tmm1\n");
+    asm_fail("tcvtrowd2ps zmm0, tmm8, eax\n");
+    asm_fail("tcvtrowd2ps zmm0, tmm1, ax\n");
+    asm_fail("tilemovrow zmm0, tmm1, 256\n");
+    asm_fail("tcvtrowd2ps zmm0{k1}, tmm1, eax\n");
+    asm_fail("bits 32\ntcvtrowd2ps zmm0, tmm1, eax\n");
+    asm_fail("bits 16\ntilemovrow zmm0, tmm1, 3\n");
+    asm_fail_msg("cpu sapphirerapids\ntcvtrowd2ps zmm0, tmm1, eax\n",
+                 "requires AMX-AVX512");
+    asm_fail_msg("cpu nehalem\ntilemovrow zmm0, tmm1, 3\n",
+                 "requires AMX-AVX512");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

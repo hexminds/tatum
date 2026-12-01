@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.302
+version: 0.303
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5370,3 +5370,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - NASM 元数据缺口：`tmmultf32ps`（以及既有 `tdpbf8ps`、`ttransposed`）在 `bits 16`/`bits 32` 下被接受且字节与 64 位相同；SDM 规定 AMX 仅限 64 位模式，本仓按 `B64` 拒绝，记 BUG-045。
 - 验证：红阶段 `test_lang_asm` 8 项失败、`test_lang_disasm` 3 条 DecCase 失败；绿阶段 **12466** / **7415**、矩阵 1197→**1203**（1179 条逐字节相同、EXPECT 不符 0）；Debug/Release 各 **284/284**；审计 1231/47/599 **不变**（试探模板不含 `tmm` 操作数，三条归「未定」）、`--check` 逐字节一致。助记符 1683→**1686**、形式 3484→**3487**、`insns.dat` 4237→**4241** 行、类型词 91 不变、键 94→**96**、寄存器 212 不变。
 - 版本：`development-status.md` 2.119→2.120（关键数字表刷新：4241/3487/1686/91/96、12466、7415、227 份文档与 160 ADR）、`development-log.md` 0.301→0.302、`plan/roadmap.md` 0.147→0.148、`design-insn-tables.md` 0.91→0.92、`syntax-v0.1.md` 1.46→1.47、ADR 索引 1.85→1.86、ADR-0160 0.1（Accepted）、审计报告重新生成。
+
+## 2026-12-01 缺陷台账拆分：NASM 外部工具缺陷单独成册（用户指示）
+
+- 按用户指示，把 `.ai/bug-log.md` 中 9 条 NASM 缺陷（BUG-015/033/038/040/041/042/044/045/046）整批迁至 `.ai/nasm-bugs.md`，编号不变；bug-log 自此只收本仓代码缺陷，并在顶部留迁移指针、规则 3 增加外部工具去向。
+- `tests/check_docs.py` 同时扫描两个台账，历史 `BUG-NNN` 引用继续有效；AGENTS.md、`00-index.md`、`process/session-handoff.md`、`process/tdd-policy.md`、`process/ai-workflow.md`、`testing.md`、`reference/sources.md` 与 ADR-0160/0161、TC-218/219、SESSION-20261201-23 的路径已同步。
+- 版本：AGENTS.md 0.9→0.10、00-index 0.42→0.43、session-handoff 0.4→0.5、tdd-policy 0.7→0.8、ai-workflow 0.7→0.8、testing 0.34→0.35、sources 0.9→0.10、ADR-0160 0.1→0.2。
+
+## 2026-12-01 Intel AMX-AVX512（TC-219 / ADR-0161）
+
+- 用户确认「确认，开始实现」；L2。补 6 助记符 / 12 形式：`tcvtrowd2ps`/`tcvtrowps2bf16h/l`/`tcvtrowps2phh/phl`/`tilemovrow`，每个含 `zmm,tmm,r32`（GPR 在 EVEX.vvvv）与 `zmm,tmm,imm8`（vvvv 保留）；`zmm` 在 ModRM.reg、`tmm` 在 ModRM.rm。
+- 首次在 EVEX 上放行 `B64`、GPR `vvvv` 与 tmm `rm`：`gen_insn_tables.py` 放行 EVEX 的 B64；`emit_evex_modrm` 放行 tmm；EVEX vvvv 检查放行 `reg_is_gpr()`；反汇编 `render_reg` 的 GPR 分支拒绝 code>15。
+- pp 编码为 00=NP/01=66/10=F3/11=F2；初稿把 F2/F3 写反，红阶段字节比对发现后订正（rowd/bf16l 为 F3，bf16h/phl-imm 为 F2，phh 为 NP，phl-reg/tilemovrow 为 66）。
+- 能力键 `amx-avx512`（父级 `amx-tile,avx512f`，键 96→**97**），不挂型号；无内存操作数，不新增 xref。NASM 缺 LONG 元数据（bits 16/32 误接受），记 BUG-046。
+- 验证：红阶段 19 项汇编失败、12 条 DecCase 失败；绿阶段 **12520/7487**，矩阵 1203→**1219**（1195 条逐字节相同、不符 0）；Debug/Release 各 **284/284**；审计 1231/47/599 不变、`--check` 一致。助记符 1686→**1692**、形式 3487→**3499**、`insns.dat` 4241→**4256** 行、类型词 91 不变、键 96→**97**、寄存器 212 不变。
+- 版本：`development-status.md` 2.120→2.121、`development-log.md` 0.302→0.303、`plan/roadmap.md` 0.148→0.149、`design-insn-tables.md` 0.92→0.93、`syntax-v0.1.md` 1.47→1.48、ADR 索引 1.86→1.87、ADR-0161 0.1（Accepted）、审计报告重新生成（正文不变）。

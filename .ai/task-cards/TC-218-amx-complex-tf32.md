@@ -53,7 +53,7 @@ L2：新增 3 个语言可见助记符与 2 个语言可见能力键（`cpu` 指
    - `tests/unit/test_lang_asm.c`：3 条正例、模式/操作数/能力负例。
    - `tests/unit/test_lang_disasm.c`：3 条 DecCase（含整段往返）。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc218-*`。
-   - `.ai/bug-log.md`：追加 BUG-045（NASM 对 `TMMULTF32PS`/`TDPBF8PS`/`TTRANSPOSED`
+   - `.ai/nasm-bugs.md`：追加 BUG-045（NASM 对 `TMMULTF32PS`/`TDPBF8PS`/`TTRANSPOSED`
      缺 `LONG`/`PROT` 元数据，`bits 16`/`bits 32` 误接受）。
    - 文档：ADR-0160、`docs/adr/README.md`、`docs/design-insn-tables.md`、
      `docs/syntax-v0.1.md`（键名清单）、`docs/plan/roadmap.md`、
@@ -103,7 +103,7 @@ L2：新增 3 个语言可见助记符与 2 个语言可见能力键（`cpu` 指
 - `tests/unit/test_lang_asm.c`
 - `tests/unit/test_lang_disasm.c`
 - `tests/compare_nasm/nasm_syntax_matrix.py`
-- `.ai/bug-log.md`
+- `.ai/nasm-bugs.md`
 - `docs/design-insn-tables.md`
 - `docs/syntax-v0.1.md`
 - `docs/plan/roadmap.md`
@@ -160,7 +160,7 @@ L2：新增 3 个语言可见助记符与 2 个语言可见能力键（`cpu` 指
 - [x] `docs/plan/roadmap.md`（0.147→0.148）
 - [x] `docs/development-status.md`（2.119→2.120）
 - [x] `docs/development-log.md`（0.301→0.302）
-- [x] `.ai/bug-log.md`（BUG-045，append-only）
+- [x] `.ai/nasm-bugs.md`（BUG-045，append-only）
 
 ## 实际改动 / 偏离项（完成后填写）
 

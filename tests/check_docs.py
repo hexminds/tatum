@@ -237,9 +237,11 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
         nums = REF_RE["INV"].findall(charter.read_text(encoding="utf-8"))
         defined["INV"] = {f"INV-{n}" for n in nums}
 
-    bug_log = root / ".ai" / "bug-log.md"
-    if bug_log.is_file():
-        defined["BUG"] = set(BUG_HEADING_RE.findall(bug_log.read_text(encoding="utf-8")))
+    for bug_name in ("bug-log.md", "nasm-bugs.md"):
+        bug_file = root / ".ai" / bug_name
+        if bug_file.is_file():
+            defined["BUG"] |= set(
+                BUG_HEADING_RE.findall(bug_file.read_text(encoding="utf-8")))
 
     sessions = root / ".ai" / "sessions"
     if sessions.is_dir():

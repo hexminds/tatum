@@ -144,6 +144,7 @@ amx-transpose  AMX-TRANSPOSE  amx-tile     ortho 32
 amx-movrs      AMX-MOVRS      amx-tile     ortho 32
 amx-complex    AMX-COMPLEX    amx-tile     ortho 32
 amx-tf32       AMX-TF32       amx-tile     ortho 32
+amx-avx512     AMX-AVX512     amx-tile,avx512f     ortho 64
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
 8086            -                intel    1978  16    16    20    i8086

@@ -1125,8 +1125,6 @@ def parse() -> list[Form]:
                         fail(lineno, "unknown encoding flag '%s'" % flag)
                 if len(flags) != len(set(flags)):
                     fail(lineno, "duplicate encoding flag in '%s'" % enc)
-                if "B64" in flags:
-                    fail(lineno, "B64 is only valid for VEX forms")
                 if "NDS" in flags and "NDD" in flags:
                     fail(lineno, "NDS and NDD are mutually exclusive")
                 if sum(1 for f in ("L0", "L1", "L2", "LIG") if f in flags) > 1:

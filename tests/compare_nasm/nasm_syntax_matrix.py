@@ -1438,6 +1438,23 @@ CASES = [
     ('tc218-tcmmrlfp16ps-hi', 'bits 64\ntcmmrlfp16ps tmm7, tmm3, tmm5\n'),
     ('tc218-tmmultf32ps', 'bits 64\ntmmultf32ps tmm0, tmm1, tmm2\n'),
     ('tc218-tmmultf32ps-hi', 'bits 64\ntmmultf32ps tmm1, tmm6, tmm7\n'),
+    # TC-219 / ADR-0161：Intel AMX-AVX512。
+    ('tc219-tcvtrowd2ps-r', 'bits 64\ntcvtrowd2ps zmm0, tmm1, eax\n'),
+    ('tc219-tcvtrowd2ps-i', 'bits 64\ntcvtrowd2ps zmm0, tmm1, 3\n'),
+    ('tc219-tcvtrowps2bf16h-r', 'bits 64\ntcvtrowps2bf16h zmm0, tmm1, eax\n'),
+    ('tc219-tcvtrowps2bf16h-i', 'bits 64\ntcvtrowps2bf16h zmm0, tmm1, 3\n'),
+    ('tc219-tcvtrowps2bf16l-r', 'bits 64\ntcvtrowps2bf16l zmm0, tmm1, eax\n'),
+    ('tc219-tcvtrowps2bf16l-i', 'bits 64\ntcvtrowps2bf16l zmm0, tmm1, 3\n'),
+    ('tc219-tcvtrowps2phh-r', 'bits 64\ntcvtrowps2phh zmm0, tmm1, eax\n'),
+    ('tc219-tcvtrowps2phh-i', 'bits 64\ntcvtrowps2phh zmm0, tmm1, 3\n'),
+    ('tc219-tcvtrowps2phl-r', 'bits 64\ntcvtrowps2phl zmm0, tmm1, eax\n'),
+    ('tc219-tcvtrowps2phl-i', 'bits 64\ntcvtrowps2phl zmm0, tmm1, 3\n'),
+    ('tc219-tilemovrow-r', 'bits 64\ntilemovrow zmm0, tmm1, eax\n'),
+    ('tc219-tilemovrow-i', 'bits 64\ntilemovrow zmm0, tmm1, 3\n'),
+    ('tc219-rowd-hi-r', 'bits 64\ntcvtrowd2ps zmm31, tmm7, r13d\n'),
+    ('tc219-rowd-hi-i', 'bits 64\ntcvtrowd2ps zmm31, tmm7, 0x7F\n'),
+    ('tc219-movrow-hi-r', 'bits 64\ntilemovrow zmm31, tmm7, r13d\n'),
+    ('tc219-movrow-hi-i', 'bits 64\ntilemovrow zmm31, tmm7, 0x7F\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

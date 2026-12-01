@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -38,7 +38,7 @@ docs/01-charter.md（范围 / 原则 / 不变量）
 6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试（[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
 7. 按 §2.2 的验证矩阵执行验证；失败按 [`tdd-policy.md`](docs/process/tdd-policy.md) §8 处理。
 8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行（阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
-9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)（现象 / 根因 / 修复 / 验证 / 教训，append-only）；交接记录只写 ID。
+9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)；NASM 等外部工具自身的缺陷记入 [`.ai/nasm-bugs.md`](.ai/nasm-bugs.md)（现象 / 根因 / 修复 / 验证 / 教训，append-only）；交接记录只写 ID。
 
 ### 2.1 编码前必须定好设计方案（硬约束）
 
@@ -68,7 +68,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 改了测试、生成物、配置或代码就不再是纯文档；边界见 [`testing.md`](docs/testing.md) §1.1。
 
-**对拍脚本必须入库、必须随编码改动运行。** 两路并列：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，不默认 NASM 那侧对（NASM 自身有缺陷，见 [`.ai/bug-log.md`](.ai/bug-log.md) BUG-015）。
+**对拍脚本必须入库、必须随编码改动运行。** 两路并列：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，不默认 NASM 那侧对（NASM 自身有缺陷，见 [`.ai/nasm-bugs.md`](.ai/nasm-bugs.md) BUG-015）。
 
 ## 3. 硬约束速查（完整版 [`docs/01-charter.md`](docs/01-charter.md) §5）
 
@@ -131,7 +131,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | 当前状态 | [`docs/development-status.md`](docs/development-status.md) |
 | 历史事实 | [`docs/development-log.md`](docs/development-log.md)（append-only） |
 | 任务授权与设计方案 | `.ai/task-cards/*` |
-| 缺陷记录 | [`.ai/bug-log.md`](.ai/bug-log.md) |
+| 缺陷记录 | [`.ai/bug-log.md`](.ai/bug-log.md)（本仓代码）/ [`.ai/nasm-bugs.md`](.ai/nasm-bugs.md)（NASM 等外部工具） |
 
 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](docs/development-status.md) 维护，必须由命令实测，不得凭记忆填写。
 

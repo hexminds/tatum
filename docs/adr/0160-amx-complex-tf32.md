@@ -1,7 +1,7 @@
 ---
 title: P20 第三十九批：Intel AMX-COMPLEX 与 AMX-TF32
 adr_id: ADR-0160
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -16,7 +16,7 @@ source_of_truth: false
   `tools/xref_access.dat`（3 条）、`src/lang_insn_tables.h` 与
   `src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
   `tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `.ai/bug-log.md`（BUG-045）、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
+  `.ai/nasm-bugs.md`（BUG-045）、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
   `docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、
   `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
 - **相关**：ADR-0159（上一批 AMX，本批基础）、ADR-0001（数据驱动）、

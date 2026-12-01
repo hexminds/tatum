@@ -1,7 +1,7 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -42,11 +42,11 @@ source_of_truth: false
 | `loop`/`jcxz` 只有 rel8，不参与分支松弛 | S-01 | [`design-insn-tables.md`](../design-insn-tables.md) §5（G1） |
 | 段寄存器宽度 2 但编码域独立，不能当通用寄存器 | S-01（`8C`/`8E`、`06`/`0E`…） | [`design-insn-tables.md`](../design-insn-tables.md) §5、[`guide-add-instruction.md`](../guide-add-instruction.md) 陷阱 50 |
 | 与本项目不同的编码选择一律写进对拍差异分类，不静默接受 | S-02 | [`development-log.md`](../development-log.md) G1 条目（122 例：114 相同、7 等价、1 关键字差异） |
-| NASM 3.02 对 `smsw r16` 不发 `0x66`（32/64 位默认宽度下变成 `smsw eax`），描述符族的 64 位形式不发 `REX.W`（`sldt rax` → `sldt eax`），两者都静默无告警 | S-02 实测 + S-03 解码判责（BUG-015） | [`.ai/bug-log.md`](../../.ai/bug-log.md) BUG-015、[`syntax-v0.1.md`](../syntax-v0.1.md) §9.7、ADR-0011 §3 |
-| NASM 3.02 在 `bits 16` 把 `movdir64b eax, [bx]` 的 `[bx]` 静默编成 `[edi]`（发 `0x67` 后仍按 16 位基址求值），在 `bits 32` 误拒合法的 `enqcmd eax, [ebx]`（报 `invalid 16-bit effective address`） | S-02 实测 + S-03 解码判责（BUG-033） | [`.ai/bug-log.md`](../../.ai/bug-log.md) BUG-033、ADR-0126 §1 |
-| NASM 3.02 拒绝 `vcvt{s,d}2usi` 的 `{rn-sae}` 与 `vcvtt{s,d}2usi` 的 `{sae}`（`not an expected decorator`），但裸字节与 tatum 一致；iced-x86 对同一字节解码出相应装饰符 | S-02 实测 + S-03 解码判责（BUG-038） | [`.ai/bug-log.md`](../../.ai/bug-log.md) BUG-038、ADR-0132 §1/§D4 |
-| NASM 3.02 把 AVX512-FP16 的 `vmaxsh`/`vminsh`/`vsqrtsh` 标量与全部 `*ph` 的 `m16bcst` 广播按 4 字节元组压缩 disp8（SDM 为 2 字节），`+2` 退成 disp32、`+4` 编成 disp8=01；tatum 按 T2 编出 `01`/`02`，iced-x86 回读地址正确 | S-02 实测 + S-03 解码判责（BUG-040） | [`.ai/bug-log.md`](../../.ai/bug-log.md) BUG-040、ADR-0133 §1/§D2 |
-| NASM 3.02 拒绝 FP16 转换的 5 条 128 位 `m16bcst` 广播、`vcvtuqq2ph` 全部广播与 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`（共 10 条）；iced-x86 1.22 按 SDM 编码/解码正确 | S-02 实测 + S-03 编码判责（BUG-041） | [`.ai/bug-log.md`](../../.ai/bug-log.md) BUG-041、ADR-0134 §1/§D5 |
+| NASM 3.02 对 `smsw r16` 不发 `0x66`（32/64 位默认宽度下变成 `smsw eax`），描述符族的 64 位形式不发 `REX.W`（`sldt rax` → `sldt eax`），两者都静默无告警 | S-02 实测 + S-03 解码判责（BUG-015） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-015、[`syntax-v0.1.md`](../syntax-v0.1.md) §9.7、ADR-0011 §3 |
+| NASM 3.02 在 `bits 16` 把 `movdir64b eax, [bx]` 的 `[bx]` 静默编成 `[edi]`（发 `0x67` 后仍按 16 位基址求值），在 `bits 32` 误拒合法的 `enqcmd eax, [ebx]`（报 `invalid 16-bit effective address`） | S-02 实测 + S-03 解码判责（BUG-033） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-033、ADR-0126 §1 |
+| NASM 3.02 拒绝 `vcvt{s,d}2usi` 的 `{rn-sae}` 与 `vcvtt{s,d}2usi` 的 `{sae}`（`not an expected decorator`），但裸字节与 tatum 一致；iced-x86 对同一字节解码出相应装饰符 | S-02 实测 + S-03 解码判责（BUG-038） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-038、ADR-0132 §1/§D4 |
+| NASM 3.02 把 AVX512-FP16 的 `vmaxsh`/`vminsh`/`vsqrtsh` 标量与全部 `*ph` 的 `m16bcst` 广播按 4 字节元组压缩 disp8（SDM 为 2 字节），`+2` 退成 disp32、`+4` 编成 disp8=01；tatum 按 T2 编出 `01`/`02`，iced-x86 回读地址正确 | S-02 实测 + S-03 解码判责（BUG-040） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-040、ADR-0133 §1/§D2 |
+| NASM 3.02 拒绝 FP16 转换的 5 条 128 位 `m16bcst` 广播、`vcvtuqq2ph` 全部广播与 `vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 `{rn-sae}`（共 10 条）；iced-x86 1.22 按 SDM 编码/解码正确 | S-02 实测 + S-03 编码判责（BUG-041） | [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) BUG-041、ADR-0134 §1/§D5 |
 
 ## 4. 备选与否决记录（防止方案无记录复活）
 

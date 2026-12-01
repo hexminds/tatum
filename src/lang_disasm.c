@@ -111,6 +111,9 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
     }
     switch (r->cls) {
     case 0:
+        if (r->code > 15) {
+            return false; /* GPR 只有 0..15；EVEX.V' 不能把它扩到 31 */
+        }
         if (r->width == 1) {
             if (r->code < 8) {
                 out_str(o, r->rex ? GPR8_REX[r->code] : GPR8_LEGACY[r->code]);

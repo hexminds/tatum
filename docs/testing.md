@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.34
+version: 0.35
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -108,7 +108,7 @@ tests/
 
 缺口修掉后必须同步把标签改成 `same`（或 `both_err`），否则用例失败——这是刻意设计，防止「缺口悄悄变成永久差异」。
 
-**判责靠 iced-x86，不靠 NASM。** `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，缺 Python 包 `iced-x86` 时 SKIP 77）用第三方解码器反汇编 Tatum 自己的产物，核对四条判据：解码长度之和等于代码长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、源码写出的通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷（`.ai/bug-log.md` BUG-015），所以字节差先解码判责，再决定改谁。
+**判责靠 iced-x86，不靠 NASM。** `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，缺 Python 包 `iced-x86` 时 SKIP 77）用第三方解码器反汇编 Tatum 自己的产物，核对四条判据：解码长度之和等于代码长度、解出且仅解出一条指令、助记符与源码一致（别名归一）、源码写出的通用寄存器出现在解码结果里。最后一条是「写 16 位、编 32 位」这类静默降级的探针（BUG-012 即此法发现）；NASM 自己也在这类宽度上有缺陷（`.ai/nasm-bugs.md` BUG-015），所以字节差先解码判责，再决定改谁。
 
 **真实程序验证（`tools/bios-port/`，不进 CTest）** 用 IBM 5150 BIOS（ROM 日期 `04/24/81`）做端到端校验：`masm2tatum.py` 把 MASM 源码翻成 `lang` 前端可编译的 `.tasm`，`cmp_rom.py` 用 iced-x86 把 Tatum 产物与原始 8KB ROM 逐条比对。输入材料是外部文件、不入库（默认放 `temp/bios/`，可用 `TATUM_BIOS_DIR` 覆盖），所以不注册成用例；判据是「8192 字节、复位向量与 ROM 日期一致、代码段逐条同构」，数据表区在线性反汇编下必然分叉，不作判据。用法与当前结果见 `tools/bios-port/README.md`。
 

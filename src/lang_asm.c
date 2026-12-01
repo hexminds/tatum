@@ -5519,6 +5519,8 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
                                 "operand size mismatch in '%s'", mn);
                 return false;
             }
+        } else if (rm->reg && rm->reg->tmm && rm->reg->code <= 7) {
+            /* AMX-AVX512（ADR-0161）：tmm 直接编码在 ModRM.rm 的 3 位中。 */
         } else if (!reg_is_gpr(rm->reg) || rm->reg->high8) {
             diag_error_c_at("AS190", a->file, rm->line, rm->col,
                             "'%s' requires a general-purpose register or memory "
@@ -7182,7 +7184,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         if (f->role == 1 || f->role == 2 || f->role == 3) {
             int vsrc = f->role == 3 ? 2 : (f->role == 1 ? 1 : 0);
             if (ol->ops[vsrc].kind != OP_REG ||
-                !is_vec_reg_any(&ol->ops[vsrc])) {
+                (!is_vec_reg_any(&ol->ops[vsrc]) &&
+                 !reg_is_gpr(ol->ops[vsrc].reg))) {
                 diag_error_c_at("AS214",
                                 a->file, ol->ops[vsrc].line, ol->ops[vsrc].col,
                                 "VVVV source of '%s' must be an xmm, ymm or "

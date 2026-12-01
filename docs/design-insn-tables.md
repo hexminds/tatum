@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.92
+version: 0.93
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1687,3 +1687,12 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 能力键新增 `amx-complex`、`amx-tf32`（父级 `amx-tile`，`[isa]` 94→**96**），不挂任何型号；`sapphirerapids` 仍只具 `amx-tile`/`amx-int8`/`amx-bf16`，因此拒绝这三条。
 - 更正 ADR-0159 的事实前提：本机 NASM 3.02 能汇编这三条，`ndisasm -b 64` 也能原样解回。NASM 对 `tmmultf32ps`（以及既有 `tdpbf8ps`、`ttransposed`）缺 `LONG` 元数据，`bits 16`/`bits 32` 误接受；本仓按 SDM 用 `B64` 拒绝，记 BUG-045。
 - 验证：红阶段 `test_lang_asm` 8 项失败、`test_lang_disasm` 3 条 DecCase 失败；绿阶段 **12466** / **7415** 全绿，矩阵 1197→**1203** 条（1179 条逐字节相同、与 EXPECT 不符 0）；助记符 1683→**1686**、形式 3484→**3487**、`insns.dat` 4237→**4241** 行、类型词 91 不变、键 94→**96**、寄存器 212 不变；审计候选 47、两侧成功 1231、未定 599 均不变（试探模板不含 `tmm` 操作数，三条归「未定」），`--check` 逐字节一致。
+
+## 2026-12-01：Intel AMX-AVX512（TC-219 / ADR-0161）
+
+- 追加 12 行 / 6 个助记符：`tcvtrowd2ps`/`tcvtrowps2bf16h/l`/`tcvtrowps2phh/phl`/`tilemovrow`，每个含 `zmm,tmm,r32`（GPR 在 `EVEX.vvvv`）与 `zmm,tmm,imm8`（`vvvv` 保留）。`zmm` 在 `ModRM.reg`、`tmm` 在 `ModRM.rm`；全部 `B64.NM`，`P2=48`（LL=2、`V'=1`、aaa=0）。
+- 首次在 EVEX 上使用 `B64`、GPR `vvvv` 与 tmm `rm`：生成器放行 EVEX 的 `B64`；`emit_evex_modrm` 放行 `RegDef.tmm`（code≤7）；EVEX `vvvv` 检查放行 `reg_is_gpr()`；反汇编 `render_reg` 的 GPR 分支拒绝 code>15。
+- pp 编码为 `00=NP/01=66/10=F3/11=F2`；实测 `rowd`/`bf16l` 为 F3，`bf16h`/`phl-imm` 为 F2，`phh` 为 NP，`phl-reg`/`tilemovrow` 为 66。初稿曾把 F2/F3 写反，红阶段字节比对发现后已订正。
+- 能力键 `amx-avx512`（父级 `amx-tile,avx512f`，键 96→**97**），不挂型号；`sapphirerapids` 仍拒绝。
+- 无内存操作数，不新增 xref 条目。NASM 对 `AMXAVX512` 缺 `LONG` 元数据，`bits 16/32` 误接受，本仓按 SDM 用 `B64` 拒绝，记 BUG-046。
+- 验证：红阶段 `test_lang_asm` 19 项失败（17 条正例 + 2 条能力负例）、`test_lang_disasm` 12 条 DecCase 失败；绿阶段 **12520** / **7487** 全绿，矩阵 1203→**1219** 条（1195 条逐字节相同、与 EXPECT 不符 0）；助记符 1686→**1692**、形式 3487→**3499**、`insns.dat` 4241→**4256** 行、类型词 91 不变、键 96→**97**、寄存器 212 不变；审计候选 47、两侧成功 1231、未定 599 不变（试探模板不含 `zmm`+`tmm`），`--check` 逐字节一致。
