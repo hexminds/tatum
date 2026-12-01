@@ -19694,6 +19694,91 @@ static void run_tests(void) {
         asm_ok("bits 32\nmovsd xmm0, qword [eax]\n", movsd, sizeof movsd);
         asm_ok("bits 32\nfld qword [eax]\n", fld64, sizeof fld64);
     }
+    /* ---------------- TC-212 / ADR-0154：XOP 向量族 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[8];
+            int           n;
+        } cases[] = {
+        /* VFRCZ：xmm/ymm 两宽度与标量 m32/m64 */
+        {"vfrczps xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0x80, 0xC1}, 5},
+        {"vfrczps ymm0, ymm1\n", {0x8F, 0xE9, 0x7C, 0x80, 0xC1}, 5},
+        {"vfrczps xmm0, [rax]\n", {0x8F, 0xE9, 0x78, 0x80, 0x00}, 5},
+        {"vfrczps ymm0, [rax]\n", {0x8F, 0xE9, 0x7C, 0x80, 0x00}, 5},
+        {"vfrczpd xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0x81, 0xC1}, 5},
+        {"vfrczpd ymm0, [rax]\n", {0x8F, 0xE9, 0x7C, 0x81, 0x00}, 5},
+        {"vfrczss xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0x82, 0xC1}, 5},
+        {"vfrczss xmm0, [rax]\n", {0x8F, 0xE9, 0x78, 0x82, 0x00}, 5},
+        {"vfrczsd xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0x83, 0xC1}, 5},
+        {"vfrczsd xmm0, [rax]\n", {0x8F, 0xE9, 0x78, 0x83, 0x00}, 5},
+        /* VPHADD：12 个助记符，map 9 的 C1-C3/C6-C7/CB/D1-D3/D6-D7/DB */
+        {"vphaddbw xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xC1, 0xC1}, 5},
+        {"vphaddbd xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xC2, 0xC1}, 5},
+        {"vphaddbq xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xC3, 0xC1}, 5},
+        {"vphaddwd xmm0, [rax]\n", {0x8F, 0xE9, 0x78, 0xC6, 0x00}, 5},
+        {"vphaddwq xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xC7, 0xC1}, 5},
+        {"vphadddq xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xCB, 0xC1}, 5},
+        {"vphaddubw xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xD1, 0xC1}, 5},
+        {"vphaddubd xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xD2, 0xC1}, 5},
+        {"vphaddubq xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xD3, 0xC1}, 5},
+        {"vphadduwd xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xD6, 0xC1}, 5},
+        {"vphadduwq xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xD7, 0xC1}, 5},
+        {"vphaddudq xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xDB, 0xC1}, 5},
+        /* VPHSUB：E1/E2/E3 */
+        {"vphsubbw xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xE1, 0xC1}, 5},
+        {"vphsubwd xmm0, xmm1\n", {0x8F, 0xE9, 0x78, 0xE2, 0xC1}, 5},
+        {"vphsubdq xmm0, [rax]\n", {0x8F, 0xE9, 0x78, 0xE3, 0x00}, 5},
+        /* VPROT：rmv（W0）、rvm（W1）与 map 8 立即数三种形式 */
+        {"vprotb xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x90, 0xC1}, 5},
+        {"vprotb xmm0, [rax], xmm1\n", {0x8F, 0xE9, 0x70, 0x90, 0x00}, 5},
+        {"vprotb xmm0, xmm1, [rax]\n", {0x8F, 0xE9, 0xF0, 0x90, 0x00}, 5},
+        {"vprotb xmm0, xmm1, 5\n", {0x8F, 0xE8, 0x78, 0xC0, 0xC1, 0x05}, 6},
+        {"vprotw xmm0, xmm1, 5\n", {0x8F, 0xE8, 0x78, 0xC1, 0xC1, 0x05}, 6},
+        {"vprotd xmm0, xmm1, 5\n", {0x8F, 0xE8, 0x78, 0xC2, 0xC1, 0x05}, 6},
+        {"vprotq xmm0, xmm1, 5\n", {0x8F, 0xE8, 0x78, 0xC3, 0xC1, 0x05}, 6},
+        /* VPSHA / VPSHL：只有 rmv 与 rvm，没有立即数形式 */
+        {"vpshab xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x98, 0xC1}, 5},
+        {"vpshab xmm0, [rax], xmm1\n", {0x8F, 0xE9, 0x70, 0x98, 0x00}, 5},
+        {"vpshab xmm0, xmm1, [rax]\n", {0x8F, 0xE9, 0xF0, 0x98, 0x00}, 5},
+        {"vpshaw xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x99, 0xC1}, 5},
+        {"vpshad xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x9A, 0xC1}, 5},
+        {"vpshaq xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x9B, 0xC1}, 5},
+        {"vpshlb xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x94, 0xC1}, 5},
+        {"vpshlw xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x95, 0xC1}, 5},
+        {"vpshld xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x96, 0xC1}, 5},
+        {"vpshlq xmm0, xmm1, xmm2\n", {0x8F, 0xE9, 0x68, 0x97, 0xC1}, 5},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* NASM 方言的两操作数简写（ADR-0074 D3）：目的复制到第二操作数。 */
+    {
+        static const unsigned char vprot_reg[] = {0x8F, 0xE9, 0x70, 0x90, 0xC0};
+        static const unsigned char vprot_mem[] = {0x8F, 0xE9, 0xF8, 0x90, 0x00};
+        static const unsigned char vpsha_reg[] = {0x8F, 0xE9, 0x70, 0x98, 0xC0};
+        static const unsigned char vpshl_mem[] = {0x8F, 0xE9, 0xF8, 0x95, 0x00};
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("vprotb xmm0, xmm1\n", &aopt, vprot_reg, sizeof vprot_reg);
+        asm_ok_opt("vprotb xmm0, [rax]\n", &aopt, vprot_mem, sizeof vprot_mem);
+        asm_ok_opt("vpshab xmm0, xmm1\n", &aopt, vpsha_reg, sizeof vpsha_reg);
+        asm_ok_opt("vpshlw xmm0, [rax]\n", &aopt, vpshl_mem, sizeof vpshl_mem);
+        /* tatum 方言不做简写：两操作数按个数拒绝。 */
+        asm_fail("vprotb xmm0, xmm1\n");
+        asm_fail("vpshab xmm0, xmm1\n");
+    }
+    /* 负例：该两族无立即数形式、无 GPR 形式、无 256 位/三操作数标量形式；
+     * 缺 `xop` 能力键时拒绝。 */
+    asm_fail("vpshab xmm0, xmm1, 5\n");
+    asm_fail("vpshlw xmm0, xmm1, 5\n");
+    asm_fail("vprotb eax, ebx, ecx\n");
+    asm_fail("vfrczps xmm0, xmm1, xmm2\n");
+    asm_fail("vpshab ymm0, ymm1, ymm2\n");
+    asm_fail("vfrczss ymm0, ymm1\n");
+    asm_fail("cpu sse2\nvfrczps xmm0, xmm1\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

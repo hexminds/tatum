@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.295
+version: 0.296
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5309,3 +5309,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 单测：新增 5 条负例（`bits 32` 的 `andn rax,...`、`vcvtss2si rax, xmm0`、`blcfill rax,...`、`llwpcb rax`，`bits 16` 的 `blcfill rax,...`）与 4 条正例（`andn eax,...`、`llwpcb eax`、`movsd xmm0, qword [eax]`、`fld qword [eax]`，字节与 NASM 3.02 一致）。
 - 验证：`test_lang_asm` 12032→**12050**；Debug/Release 各 **284/284**；矩阵 1091 条（1071 通过、1067 逐字节相同、不符 0）；审计 `--check` 一致（1187/91/599）。新增一个 AS185 调用点，`gen_diag_codes.py` 重新生成 `docs/diagnostics.md`（856→857）。
 - 版本：`development-status.md` 2.112→2.113、`development-log.md` 0.294→0.295、`plan/roadmap.md` 0.140→0.141、`design-insn-tables.md` 0.84→0.85。
+
+## 2026-12-01 XOP 向量族（TC-212 / ADR-0154）
+
+- 用户确认「按方案开工」；L2，ADR-0154。
+- 数据 47 行 / 31 个助记符，全部挂新键 `xop`：`vfrczps/pd` 用 `vx,vx/mvx` 覆盖 xmm/ymm（map 9 `80/81`），`vfrczss/sd` 用 `xmm,xmm/m32`、`xmm,xmm/m64`（`82/83`）；`vphadd*` 12 条与 `vphsub*` 3 条用 `xmm,xmm/m128`（`C1-C3`/`C6-C7`/`CB`/`D1-D3`/`D6-D7`/`DB`/`E1-E3`）。
+- `vprotb/w/d/q` 各 3 行：rmv（`XOP.NDS3.NP.M9:90-93/r`，W=0）、rvm（`XOP.NDS.W.NP.M9:90-93/r`，W=1）与 imm8（`XOP.NP.M8:C0-C3/r+ib`）；`vpshab/w/d/q` 与 `vpshlb/w/d/q` 各 2 行（rmv/rvm）。W 位是源顺序选择位，rmv 行必须排在 rvm 行前。`vpsha`/`vpshl` 无立即数形式（NASM 3.02 拒绝；iced 把 map 8 `C8..CB` 解为 `(bad)`，`CC..CF` 是 `vpcom*`）。
+- 两操作数简写（`vprotb xmm0, xmm1` ≡ `vprotb xmm0, xmm0, xmm1`）由 ADR-0074 D3 自动生效；`vprotb xmm0, [rax]` 自动落 rvm 行。编码器与反汇编零改动。
+- 能力键：新增 `xop`（`CPUID 8000_0001H:ECX[11]`），`bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 83→**84**。`xref_access.dat` 两操作数族 `- r`（19 条）、三操作数族 `- r r`（12 条）。
+- 验证：红阶段 `test_lang_asm` 46 条、`test_lang_disasm` 19 条失败、矩阵 `tc212-*` 不符；绿阶段 **12160** / **6866**、矩阵 1091→**1118**（1094 `same`、不符 0）；Debug/Release 各 **284/284**；审计两侧成功 1187→**1218**、候选 91→**60**、未定 599，`--check` 一致；80 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3375→**3422**、助记符 1594→**1625**、`insns.dat` 4086→**4138** 行。
+- 版本：`development-status.md` 2.113→2.114、`development-log.md` 0.295→0.296、`plan/roadmap.md` 0.141→0.142、`syntax-v0.1.md` 1.43→1.44、`design-insn-tables.md` 0.85→0.86、ADR 索引 1.79→1.80、ADR-0154 0.1→0.2（Accepted）。

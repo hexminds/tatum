@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.85
+version: 0.86
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1616,6 +1616,16 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 能力键新增 `tbm`（`CPUID 8000_0001H:ECX[21]`）与 `lwp`（bit 15），型号 `bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 81→**83**。不建单一 `xop` 键：XOP 是编码前缀，向量族另批按 bit 11 建键。
 - 验证：红阶段 `test_lang_asm` 23 条失败、`test_lang_disasm` 23 条失败、矩阵 `tc210-*` 21 条不符；绿阶段 **12032** / **6676** 全绿，矩阵 1070→**1091** 条（1067 条 `same`、不符 0）；助记符 1583→**1594**、形式 3353→**3375**、`insns.dat` 4062→**4086** 行；审计两侧成功 1176→**1187**、候选 102→**91**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。22 个形式的字节与 NASM 3.02、iced-x86 1.22 三方一致。
 - 已知边界（已由 TC-211 收口）：VEX 与 XOP 共用的匹配层原先未按模式拒绝 `r64`（`bits 32` 的 `blcfill rax, rbx` 被接受，NASM 拒绝；既有 VEX 形式同样如此）。TC-211 在 `dispatch_insn` 的统一入口对 `kind=0/6/11` 补 `AS185` 门控：只查 `OP_REG` 通用寄存器宽度 8，不看 `f->w`（`m64` 内存形式合法），SSE/legacy 的既有诊断不变。
+
+## 2026-12-01：XOP 向量族（TC-212 / ADR-0154）
+
+- 追加 47 行 / 31 个助记符，全部挂新能力键 `xop`：`vfrczps`/`vfrczpd` 用 `vx,vx/mvx` 一行覆盖 xmm 与 ymm（L 由操作数宽度推出，与 VEX 族同口径），`vfrczss`/`vfrczsd` 用 `xmm,xmm/m32`、`xmm,xmm/m64`；`vphadd*` 12 条与 `vphsub*` 3 条用 `xmm,xmm/m128`，map 9 的 `C1-C3`/`C6-C7`/`CB`/`D1-D3`/`D6-D7`/`DB`/`E1-E3`。
+- `vprotb/w/d/q` 各 3 行：rmv（`XOP.NDS3.NP.M9:90-93/r`，W=0）、rvm（`XOP.NDS.W.NP.M9:90-93/r`，W=1）与 imm8（`XOP.NP.M8:C0-C3/r+ib`）；`vpshab/w/d/q` 与 `vpshlb/w/d/q` 各 2 行（rmv/rvm）。`vprot`/`vpsha`/`vpshl` 的 W 位是源顺序选择位而非数据宽度；rmv 行必须排在 rvm 行前，寄存器-寄存器写法才取 W=0 并与 NASM 一致。
+- `vpsha`/`vpshl` **没有立即数形式**：NASM 3.02 对 `vpshab xmm0, xmm1, 5` 报 `invalid combination`，iced-x86 1.22 把 `8F E8 78 C8..CB` 解为 `(bad)`（`CC..CF` 是 `vpcom*`）。
+- 两操作数简写（`vprotb xmm0, xmm1` ≡ `vprotb xmm0, xmm0, xmm1`）由既有 ADR-0074 D3 规则自动生效，编码器与匹配器零改动；`vprotb xmm0, [rax]` 自动落到 rvm 行（W=1）。反汇编沿用 `kind=11` 的 `parse_xop`/`render_kind0`，本批**零代码改动**。
+- `xref_access.dat`：两操作数族 19 条 `- r`；三操作数族 12 条 `- r r`（rmv/rvm 的内存可能落在第二或第三位，两个位置都记读）。
+- 能力键新增 `xop`（`CPUID 8000_0001H:ECX[11]`），型号 `bulldozer`/`piledriver`/`steamroller`/`excavator` 追加；键 83→**84**。
+- 验证：红阶段 `test_lang_asm` 46/12114、`test_lang_disasm` 19/6713 失败、矩阵 `tc212-*` 不符；绿阶段 **12160** / **6866** 全绿，矩阵 1091→**1118** 条（1094 条 `same`、不符 0）；助记符 1594→**1625**、形式 3375→**3422**、`insns.dat` 4086→**4138** 行；审计两侧成功 1187→**1218**、候选 91→**60**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。80 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。
 
 ## 2026-12-01：HINT_NOP 收尾（TC-209 / ADR-0152）
 

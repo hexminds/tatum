@@ -1143,6 +1143,25 @@ static const DecCase DEC_CASES[] = {
         /* 0x8F 的 pop 路径不受 XOP 判别影响 */
         {64, "8F 00", "pop qword [rax]", false},
         {64, "66 8F 00", "pop word [rax]", false},
+    /* TC-212 / ADR-0154：XOP 向量族（map 8/9/10，rmv/rvm/imm8） */
+        {64, "8F E9 78 80 C1", "vfrczps xmm0, xmm1", false},
+        {64, "8F E9 7C 80 C1", "vfrczps ymm0, ymm1", false},
+        {64, "8F E9 78 80 00", "vfrczps xmm0, [rax]", false},
+        {64, "8F E9 7C 81 00", "vfrczpd ymm0, [rax]", false},
+        {64, "8F E9 78 82 00", "vfrczss xmm0, dword [rax]", false},
+        {64, "8F E9 78 83 00", "vfrczsd xmm0, qword [rax]", false},
+        {64, "8F E9 78 C1 C1", "vphaddbw xmm0, xmm1", false},
+        {64, "8F E9 78 CB C1", "vphadddq xmm0, xmm1", false},
+        {64, "8F E9 78 DB C1", "vphaddudq xmm0, xmm1", false},
+        {64, "8F E9 78 E3 C1", "vphsubdq xmm0, xmm1", false},
+        {64, "8F E9 68 90 C1", "vprotb xmm0, xmm1, xmm2", false},
+        {64, "8F E9 F0 90 00", "vprotb xmm0, xmm1, [rax]", false},
+        {64, "8F E9 70 90 00", "vprotb xmm0, [rax], xmm1", false},
+        {64, "8F E8 78 C0 C1 05", "vprotb xmm0, xmm1, 0x5", false},
+        {64, "8F E9 68 98 C1", "vpshab xmm0, xmm1, xmm2", false},
+        {64, "8F E9 F0 98 00", "vpshab xmm0, xmm1, [rax]", false},
+        {64, "8F E9 70 98 00", "vpshab xmm0, [rax], xmm1", false},
+        {64, "8F E9 68 94 C1", "vpshlb xmm0, xmm1, xmm2", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1762,6 +1781,34 @@ static const RtCase RT_CASES[] = {
      "llwpcb rax\n"
      "slwpcb eax\n"
      "slwpcb rax\n"},
+    /* TC-212 / ADR-0154：XOP 向量族整段往返，覆盖 rmv/rvm/imm8 与两宽度。 */
+    {64,
+     "vfrczps xmm0, xmm1\n"
+     "vfrczps ymm0, ymm1\n"
+     "vfrczpd xmm0, xmm1\n"
+     "vfrczss xmm0, xmm1\n"
+     "vfrczsd xmm0, xmm1\n"
+     "vphaddbw xmm0, xmm1\n"
+     "vphadddq xmm0, xmm1\n"
+     "vphaddudq xmm0, xmm1\n"
+     "vphsubbw xmm0, xmm1\n"
+     "vphsubdq xmm0, xmm1\n"
+     "vprotb xmm0, xmm1, xmm2\n"
+     "vprotb xmm0, xmm1, [rax]\n"
+     "vprotb xmm0, [rax], xmm1\n"
+     "vprotb xmm0, xmm1, 5\n"
+     "vprotw xmm0, xmm1, xmm2\n"
+     "vprotd xmm0, xmm1, 5\n"
+     "vprotq xmm0, xmm1, xmm2\n"
+     "vpshab xmm0, xmm1, xmm2\n"
+     "vpshab xmm0, xmm1, [rax]\n"
+     "vpshaw xmm0, xmm1, xmm2\n"
+     "vpshad xmm0, xmm1, xmm2\n"
+     "vpshaq xmm0, xmm1, xmm2\n"
+     "vpshlb xmm0, xmm1, xmm2\n"
+     "vpshlw xmm0, xmm1, xmm2\n"
+     "vpshld xmm0, xmm1, xmm2\n"
+     "vpshlq xmm0, xmm1, xmm2\n"},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,

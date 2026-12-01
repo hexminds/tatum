@@ -1,10 +1,10 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1187 |
-| 候选缺口 | 91 |
+| 两侧都成功（非缺口） | 1218 |
+| 候选缺口 | 60 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -86,39 +86,8 @@ source_of_truth: false
 | `vbitrev xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vbitrev' |
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
-| `vfrczpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczpd' |
-| `vfrczps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczps' |
-| `vfrczsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczsd' |
-| `vfrczss xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczss' |
 | `vmovdqu8 xmm0, xmm1` | 2:16: error[AS103]: operand 2 of 'vmovdqu8' must be a memory operand |
 | `vpalignr zmm0, [eax], 1` | 2:10: error[AS108]: operand 1 of 'vpalignr' must be a xmm register |
-| `vphaddbd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbd' |
-| `vphaddbq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbq' |
-| `vphaddbw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddbw' |
-| `vphadddq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphadddq' |
-| `vphaddubd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddubd' |
-| `vphaddubq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddubq' |
-| `vphaddubw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddubw' |
-| `vphaddudq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddudq' |
-| `vphadduwd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphadduwd' |
-| `vphadduwq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphadduwq' |
-| `vphaddwd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddwd' |
-| `vphaddwq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphaddwq' |
-| `vphsubbw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphsubbw' |
-| `vphsubdq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphsubdq' |
-| `vphsubwd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vphsubwd' |
-| `vprotb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotb' |
-| `vprotd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotd' |
-| `vprotq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotq' |
-| `vprotw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vprotw' |
-| `vpshab xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshab' |
-| `vpshad xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshad' |
-| `vpshaq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshaq' |
-| `vpshaw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshaw' |
-| `vpshlb xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlb' |
-| `vpshld xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshld' |
-| `vpshlq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlq' |
-| `vpshlw xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vpshlw' |
 | `vpsraq xmm0, xmm1` | 2:14: error[AS096]: instruction requires an 8-bit immediate operand |
 | `vsha512msg2 ymm0, ymm1` | 2:1: error[AS121]: unsupported instruction 'vsha512msg2' |
 
@@ -726,7 +695,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1187 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1218 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

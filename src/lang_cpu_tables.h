@@ -150,6 +150,7 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_AVXVNNIINT16 cpu_feat_bit(80)
 #define CPU_FEAT_TBM cpu_feat_bit(81)
 #define CPU_FEAT_LWP cpu_feat_bit(82)
+#define CPU_FEAT_XOP cpu_feat_bit(83)
 
 typedef struct {
     const char *name;
@@ -236,11 +237,11 @@ static const CpuDef CPU_DEFS[] = {
     {"athlon64", {{0x0020040008001FFFull, 0x0000000000000000ull}}, 64},
     {"k10", {{0x0020040018003FFFull, 0x0000000000000000ull}}, 64},
     {"phenom", {{0x0020040018003FFFull, 0x0000000000000000ull}}, 64},
-    {"bulldozer", {{0x00200401107FFFFFull, 0x0000000000060000ull}}, 64},
-    {"fx", {{0x00200401107FFFFFull, 0x0000000000060000ull}}, 64},
-    {"piledriver", {{0x0020040171FFFFFFull, 0x0000000000060000ull}}, 64},
-    {"steamroller", {{0x0020040171FFFFFFull, 0x0000000000060000ull}}, 64},
-    {"excavator", {{0x0020040171FFFFFFull, 0x0000000000060000ull}}, 64},
+    {"bulldozer", {{0x00200401107FFFFFull, 0x00000000000E0000ull}}, 64},
+    {"fx", {{0x00200401107FFFFFull, 0x00000000000E0000ull}}, 64},
+    {"piledriver", {{0x0020040171FFFFFFull, 0x00000000000E0000ull}}, 64},
+    {"steamroller", {{0x0020040171FFFFFFull, 0x00000000000E0000ull}}, 64},
+    {"excavator", {{0x0020040171FFFFFFull, 0x00000000000E0000ull}}, 64},
     {"zen", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"zen2", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
     {"zen3", {{0x00200603F3FFFFFFull, 0x0000000000000000ull}}, 64},
@@ -335,6 +336,7 @@ static const CpuDef ISA_DEFS[] = {
     {"avxvnniint16", {{0x00000400003FFE3Full, 0x0000000000010000ull}}, 64},
     {"tbm", {{0x0000000000000000ull, 0x0000000000020000ull}}, 64},
     {"lwp", {{0x0000000000000000ull, 0x0000000000040000ull}}, 64},
+    {"xop", {{0x0000000000000000ull, 0x0000000000080000ull}}, 64},
 };
 
 typedef struct {
@@ -719,6 +721,7 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AVX-VNNI-INT16",
     "TBM",
     "LWP",
+    "XOP",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

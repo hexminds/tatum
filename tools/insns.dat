@@ -4084,3 +4084,55 @@ llwpcb      r32              XOP.NP.M9:12/0       lwp
 llwpcb      r64              XOP.W.NP.M9:12/0     lwp
 slwpcb      r32              XOP.NP.M9:12/1       lwp
 slwpcb      r64              XOP.W.NP.M9:12/1     lwp
+
+# TC-212 / ADR-0154：XOP 向量族（SSE5）。全部 map 9，pp=NP、W=0；
+# vprot 另有 map 8 的 imm8 形式。vprot/vpsha/vpshl 的 W 位是源顺序选择位：
+# rmv 行（NDS3，W=0）必须排在 rvm 行（NDS.W，W=1）之前，寄存器-寄存器
+# 写法才会取 W=0 并与 NASM 3.02 字节一致。vpsha/vpshl 没有立即数形式。
+vfrczps      vx,vx/mvx           XOP.NP.M9:80/r       xop
+vfrczpd      vx,vx/mvx           XOP.NP.M9:81/r       xop
+vfrczss      xmm,xmm/m32         XOP.NP.M9:82/r       xop
+vfrczsd      xmm,xmm/m64         XOP.NP.M9:83/r       xop
+vphaddbw     xmm,xmm/m128        XOP.NP.M9:C1/r       xop
+vphaddbd     xmm,xmm/m128        XOP.NP.M9:C2/r       xop
+vphaddbq     xmm,xmm/m128        XOP.NP.M9:C3/r       xop
+vphaddwd     xmm,xmm/m128        XOP.NP.M9:C6/r       xop
+vphaddwq     xmm,xmm/m128        XOP.NP.M9:C7/r       xop
+vphadddq     xmm,xmm/m128        XOP.NP.M9:CB/r       xop
+vphaddubw    xmm,xmm/m128        XOP.NP.M9:D1/r       xop
+vphaddubd    xmm,xmm/m128        XOP.NP.M9:D2/r       xop
+vphaddubq    xmm,xmm/m128        XOP.NP.M9:D3/r       xop
+vphadduwd    xmm,xmm/m128        XOP.NP.M9:D6/r       xop
+vphadduwq    xmm,xmm/m128        XOP.NP.M9:D7/r       xop
+vphaddudq    xmm,xmm/m128        XOP.NP.M9:DB/r       xop
+vphsubbw     xmm,xmm/m128        XOP.NP.M9:E1/r       xop
+vphsubwd     xmm,xmm/m128        XOP.NP.M9:E2/r       xop
+vphsubdq     xmm,xmm/m128        XOP.NP.M9:E3/r       xop
+vprotb       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:90/r  xop
+vprotb       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:90/r xop
+vprotb       xmm,xmm/m128,imm8   XOP.NP.M8:C0/r+ib    xop
+vprotw       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:91/r  xop
+vprotw       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:91/r xop
+vprotw       xmm,xmm/m128,imm8   XOP.NP.M8:C1/r+ib    xop
+vprotd       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:92/r  xop
+vprotd       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:92/r xop
+vprotd       xmm,xmm/m128,imm8   XOP.NP.M8:C2/r+ib    xop
+vprotq       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:93/r  xop
+vprotq       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:93/r xop
+vprotq       xmm,xmm/m128,imm8   XOP.NP.M8:C3/r+ib    xop
+vpshab       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:98/r  xop
+vpshab       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:98/r xop
+vpshaw       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:99/r  xop
+vpshaw       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:99/r xop
+vpshad       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:9A/r  xop
+vpshad       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:9A/r xop
+vpshaq       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:9B/r  xop
+vpshaq       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:9B/r xop
+vpshlb       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:94/r  xop
+vpshlb       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:94/r xop
+vpshlw       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:95/r  xop
+vpshlw       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:95/r xop
+vpshld       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:96/r  xop
+vpshld       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:96/r xop
+vpshlq       xmm,xmm/m128,xmm    XOP.NDS3.NP.M9:97/r  xop
+vpshlq       xmm,xmm,xmm/m128    XOP.NDS.W.NP.M9:97/r xop

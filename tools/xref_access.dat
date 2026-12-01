@@ -1359,3 +1359,37 @@ blsfill      - r
 blsic        - r
 t1mskc       - r
 tzmsk        - r
+# TC-212 / ADR-0154：XOP 向量族。两操作数族源在第二位；三操作数族的
+# rmv/rvm 两种形式让内存可能落在第二或第三位，故两个位置都记 `r`，
+# 非访存位置的多余字母不参与 xref。
+vfrczps      - r
+vfrczpd      - r
+vfrczss      - r
+vfrczsd      - r
+vphaddbw     - r
+vphaddbd     - r
+vphaddbq     - r
+vphaddwd     - r
+vphaddwq     - r
+vphadddq     - r
+vphaddubw    - r
+vphaddubd    - r
+vphaddubq    - r
+vphadduwd    - r
+vphadduwq    - r
+vphaddudq    - r
+vphsubbw     - r
+vphsubwd     - r
+vphsubdq     - r
+vprotb       - r r
+vprotw       - r r
+vprotd       - r r
+vprotq       - r r
+vpshab       - r r
+vpshaw       - r r
+vpshad       - r r
+vpshaq       - r r
+vpshlb       - r r
+vpshlw       - r r
+vpshld       - r r
+vpshlq       - r r

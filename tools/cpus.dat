@@ -130,6 +130,7 @@ avxvnniint8   AVX-VNNI-INT8   avx         ortho   32
 avxvnniint16  AVX-VNNI-INT16  avx         ortho   32
 tbm           TBM            -           ortho   32
 lwp           LWP            -           ortho   32
+xop           XOP            -           ortho   32
 
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
@@ -184,10 +185,10 @@ athlon          k7               amd      1999  32    64    36    i686,x87,mmx,a
 athlon-xp       -                amd      2001  32    64    36    i686,x87,mmx,amd3dnow,sse,prefetchw
 k8              athlon64         amd      2003  64    64    40    x86-64,x87,mmx,amd3dnow,sse,prefetchw
 k10             phenom           amd      2007  64    64    48    x86-64,x87,mmx,amd3dnow,sse3,sse4a,prefetchw
-bulldozer       fx               amd      2011  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,prefetchw,tbm,lwp
-piledriver      -                amd      2012  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp
-steamroller     -                amd      2014  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp
-excavator       -                amd      2015  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp
+bulldozer       fx               amd      2011  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,prefetchw,tbm,lwp,xop
+piledriver      -                amd      2012  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop
+steamroller     -                amd      2014  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop
+excavator       -                amd      2015  64    64    48    x86-64,x87,mmx,sse4a,sse42,avx,xsave,aes,fma,f16c,bmi1,prefetchw,tbm,lwp,xop
 zen             -                amd      2017  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,prefetchw
 zen2            -                amd      2019  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,prefetchw
 zen3            -                amd      2020  64    64    48    x86-64,x87,mmx,sse4a,avx2,bmi2,fma,f16c,movbe,aes,rdseed,vaes,prefetchw
