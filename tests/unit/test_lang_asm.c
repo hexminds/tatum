@@ -1789,7 +1789,8 @@ static void run_tests(void) {
         const unsigned char w[] = {0x48, 0x63, 0x00};
         asm_ok("movsx rax, dword [rax]\n", w, sizeof w);
     }
-    /* movsxd 是 63 /r 的别名（ADR-0031 D4），字节与 movsx rax, r/m32 相同 */
+    /* movsxd 是 63 /r 的别名（ADR-0031 D4、ADR-0167）：gpr64 与
+     * `movsx rax, r/m32` 同字节；gpr32 是 SDM 的 MOVSXD r32, r/m32。 */
     {
         const unsigned char w[] = {0x48, 0x63, 0xC0};
         asm_ok("movsxd rax, eax\n", w, sizeof w);
@@ -1798,8 +1799,13 @@ static void run_tests(void) {
         const unsigned char w[] = {0x48, 0x63, 0x00};
         asm_ok("movsxd rax, dword [rax]\n", w, sizeof w);
     }
-    asm_fail("movsxd eax, ebx\n");   /* 目标必须是 64 位 */
+    {
+        const unsigned char w[] = {0x63, 0xC3};
+        asm_ok("movsxd eax, ebx\n", w, sizeof w);
+    }
     asm_fail("movsxd rax, [rax]\n"); /* 与 movsx 一致：内存源要宽度词 */
+    asm_fail("movsxd eax, [rax]\n");
+    asm_fail("bits 32\nmovsxd eax, ebx\n"); /* 32 位形式仅长模式 */
     {
         const unsigned char w[] = {0x66, 0x41, 0x0F, 0xB6, 0x00};
         asm_ok("movzx ax, byte [r8]\n", w, sizeof w);
@@ -1810,6 +1816,85 @@ static void run_tests(void) {
     asm_fail("movsx al, byte [rax]\n");
     asm_fail("movzx eax, [rax]\n");   /* 内存源缺少宽度前缀 */
     asm_fail("movzx eax, 1\n");
+
+    /* TC-227 / ADR-0167：NASM 的宽度固定别名与纯改名别名。宽度固定
+     * 别名等价于给源操作数写 byte/word；纯改名别名字节全同基础指令。 */
+    {
+        const unsigned char w[] = {0x67, 0x0F, 0xBE, 0x03};
+        asm_ok("movsxb eax, [ebx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xBE, 0xC3};
+        asm_ok("movsxb eax, bl\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0x66, 0x0F, 0xBE, 0x03};
+        asm_ok("movsxb ax, [ebx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xBF, 0xC3};
+        asm_ok("movsxw eax, bx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0x0F, 0xBF, 0x03};
+        asm_ok("movsxw eax, [ebx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xBF, 0x04, 0x0B};
+        asm_ok("movsxw rax, [rbx+rcx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0x0F, 0xB6, 0x03};
+        asm_ok("movzxb eax, [ebx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xB7, 0xC3};
+        asm_ok("movzxw eax, bx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xB7, 0x04, 0x0B};
+        asm_ok("movzxw rax, [rbx+rcx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xB6, 0xC3};
+        asm_ok("movzxb ax, bl\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0xF7, 0xC3};
+        asm_ok("cpu bmi2\nsalx eax, ebx, ecx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0xF1, 0xF7, 0xC3};
+        asm_ok("cpu bmi2\nsalx rax, rbx, rcx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE2, 0x7A, 0xB1, 0x00};
+        asm_ok("cpu avxneconvert\nvbcstnebf16ps xmm0, [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE2, 0x7E, 0xB1, 0x00};
+        asm_ok("cpu avxneconvert\nvbcstnebf16ps ymm0, [eax]\n", w, sizeof w);
+    }
+    asm_fail("movsxb eax, bx\n");
+    asm_fail("movsxw eax, bl\n");
+    asm_fail("movzxb eax, bx\n");
+    asm_fail("movzxw eax, bl\n");
+    asm_fail("movsxb eax, word [ebx]\n");
+    asm_fail("movsxw eax, byte [ebx]\n");
+    asm_fail("movsxw ax, bx\n"); /* SDM 无 MOVSX r16, r/m16 形式 */
+    asm_fail("movzxw ax, bx\n");
+    asm_fail("cpu bmi2\nsalx eax, ebx, 3\n");
+    asm_fail("cpu bmi2\nsalx ax, bx, cx\n");
+    asm_fail("movsxb eax\n");
+    {
+        CHECK(lang_is_mnemonic("movsxb"));
+        CHECK(lang_is_mnemonic("MOVSXW"));
+        CHECK(lang_is_mnemonic("movzxb"));
+        CHECK(lang_is_mnemonic("movzxw"));
+        CHECK(lang_is_mnemonic("salx"));
+        CHECK(lang_is_mnemonic("vbcstnebf16ps"));
+        CHECK(!lang_is_mnemonic("movsxx"));
+    }
 
     /* imul：单操作数 / 双操作数 / 三操作数（立即数固定 0x69） */
     {

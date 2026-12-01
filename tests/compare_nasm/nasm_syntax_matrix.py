@@ -1505,6 +1505,23 @@ CASES = [
     ('tc226-axor-disp', 'bits 64\naxor [eax+16], ecx\n'),
     ('tc226-aadd-m32', 'bits 64\naadd [rax], eax\n'),
     ('tc226-aand-m32', 'bits 64\naand [rax], eax\n'),
+
+    # TC-227 / ADR-0167：NASM 宽度固定别名、纯改名别名与 movsxd r32。
+    ('tc227-movsxb-mem', 'bits 64\nmovsxb eax, [ebx]\n'),
+    ('tc227-movsxb-reg', 'bits 64\nmovsxb eax, bl\n'),
+    ('tc227-movsxb-ax', 'bits 64\nmovsxb ax, [ebx]\n'),
+    ('tc227-movsxw-reg', 'bits 64\nmovsxw eax, bx\n'),
+    ('tc227-movsxw-mem', 'bits 64\nmovsxw eax, [ebx]\n'),
+    ('tc227-movsxw-q', 'bits 64\nmovsxw rax, [rbx+rcx]\n'),
+    ('tc227-movzxb-mem', 'bits 64\nmovzxb eax, [ebx]\n'),
+    ('tc227-movzxw-reg', 'bits 64\nmovzxw eax, bx\n'),
+    ('tc227-movzxw-q', 'bits 64\nmovzxw rax, [rbx+rcx]\n'),
+    ('tc227-movsxd-r32', 'bits 64\nmovsxd eax, ebx\n'),
+    ('tc227-movsxd-r64', 'bits 64\nmovsxd rax, ebx\n'),
+    ('tc227-salx-32', 'bits 64\nsalx eax, ebx, ecx\n'),
+    ('tc227-salx-64', 'bits 64\nsalx rax, rbx, rcx\n'),
+    ('tc227-vbcstnebf16ps-xmm', 'bits 64\nvbcstnebf16ps xmm0, [eax]\n'),
+    ('tc227-vbcstnebf16ps-ymm', 'bits 64\nvbcstnebf16ps ymm0, [eax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

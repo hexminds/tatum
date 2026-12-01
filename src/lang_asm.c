@@ -5145,6 +5145,39 @@ static bool pclmul_alias_parse(const char *mn, InsnAlias *out) {
     return false;
 }
 
+/* TC-227 / ADR-0167：NASM 的两类源码层别名。
+ *   宽度固定：movsxb/movsxw/movzxb/movzxw —— 改写为基础指令，并把**源**
+ *             操作数固定为 8/16 位（内存源可省略宽度词，等价 `byte`/`word`）。
+ *   纯改名：  salx→shlx、vbcstnebf16ps→vbcstnebf162ps —— 操作数与字节全同。
+ * 与 cmp/pclmul 别名一样只在源码层接受，反汇编仍输出基础助记符。 */
+typedef struct {
+    const char *alias;
+    const char *base;
+    int         src_w; /* 0=纯改名；1/2=固定源操作数宽度（字节） */
+} RenameAlias;
+
+static const RenameAlias RENAME_ALIASES[] = {
+    {"movsxb", "movsx", 1},
+    {"movsxw", "movsx", 2},
+    {"movzxb", "movzx", 1},
+    {"movzxw", "movzx", 2},
+    {"salx", "shlx", 0},
+    {"vbcstnebf16ps", "vbcstnebf162ps", 0},
+};
+
+static const RenameAlias *rename_alias_lookup(const char *mn) {
+    if (mn == NULL || mn[0] == '\0') {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof RENAME_ALIASES / sizeof RENAME_ALIASES[0];
+         i++) {
+        if (strcasecmp(mn, RENAME_ALIASES[i].alias) == 0) {
+            return &RENAME_ALIASES[i];
+        }
+    }
+    return NULL;
+}
+
 /* 只读名字判定（ADR-0103 D6）：显示层（配色分类器）复用这里的表，
  * 不再维护第二份寄存器/助记符名单。两个查找都忽略大小写，与汇编器
  * 的接受口径一致；不检查 CPU 能力，也不产生诊断。 */
@@ -5158,7 +5191,8 @@ bool lang_is_mnemonic(const char *name) {
     }
     InsnAlias alias;
     return insn_db_lookup(name) != NULL || string_lookup(name) != NULL ||
-           cmp_alias_parse(name, &alias) || pclmul_alias_parse(name, &alias);
+           cmp_alias_parse(name, &alias) || pclmul_alias_parse(name, &alias) ||
+           rename_alias_lookup(name) != NULL;
 }
 
 static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
@@ -8844,6 +8878,52 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     if (str && (ol->n == 0 || (strcasecmp(mn, "movsd") != 0 &&
                                strcasecmp(mn, "cmpsd") != 0))) {
         return enc_string(a, ol, str, b, line, col);
+    }
+
+    /* TC-227 / ADR-0167：NASM 别名。宽度固定别名在匹配前把源操作数的
+     * 宽度补上（等价于写 byte/word），并校验寄存器源；纯改名别名直接
+     * 换成基础助记符。诊断一律用别名原文。 */
+    const RenameAlias *ra = rename_alias_lookup(mn);
+    if (ra) {
+        if (ra->src_w != 0) {
+            if (ol->n != 2) {
+                return expect_nops(a, mn, ol->n, 2, line, col);
+            }
+            Operand *src = &ol->ops[1];
+            if (src->kind == OP_MEM) {
+                if (src->width == 0) {
+                    src->width = ra->src_w;
+                } else if (src->width != ra->src_w) {
+                    diag_error_c_at("AS120", a->file, line, col,
+                                    "operand size mismatch in '%s'", mn);
+                    return false;
+                }
+            } else if (src->kind == OP_REG) {
+                if (!reg_is_gpr(src->reg) || src->reg->width != ra->src_w) {
+                    diag_error_c_at(
+                        "AS105", a->file, src->line, src->col,
+                        "operand 2 of '%s' must be a %d-bit general register",
+                        mn, ra->src_w * 8);
+                    return false;
+                }
+            }
+            /* movsxw/movzxw 的 16 位目标：SDM 没有 r16,r/m16 形式。 */
+            if (ra->src_w == 2 && ol->ops[0].kind == OP_REG &&
+                ol->ops[0].reg && ol->ops[0].reg->width == 2) {
+                diag_error_c_at(
+                    "AS105", a->file, ol->ops[0].line, ol->ops[0].col,
+                    "operand 1 of '%s' must be a 32-bit or 64-bit general "
+                    "register",
+                    mn);
+                return false;
+            }
+        }
+        const InsnDef *base = insn_db_lookup(ra->base);
+        if (base) {
+            return enc_insn_db(a, base, ol, b, line, col, force_vex, vex_line,
+                               vex_col);
+        }
+        /* 不可达：别名表只登记数据表中存在的基础助记符。 */
     }
 
     /* 别名：把隐含 imm8 注入操作数表后走基础指令的通用编码。

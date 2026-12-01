@@ -1930,9 +1930,12 @@ movsx       gpr32,rm16        GPR.0F:BF/r              i386
 movsx       gpr64,rm8         GPR.0F:BE/r              i386
 movsx       gpr64,rm16        GPR.0F:BF/r              i386
 movsx       gpr64,rm32        GPR.NONE:63/r            -
-# movsxd 是 `63 /r` 的助记符别名（ADR-0031 D4）：反汇编文本与编译器产物
-# 用这个名字，语义与 `movsx rax, ebx` 完全相同。与既有的 movsx 行一样，
-# 内存源要求显式宽度词（`movsxd rax, dword [rbx]`；`[rbx]` 报错）。
+# movsxd 是 `63 /r` 的助记符别名（ADR-0031 D4、ADR-0167）：反汇编文本与
+# 编译器产物用这个名字。`gpr64,rm32` 与 `movsx rax, ebx` 同字节；
+# `gpr32,rm32` 是 SDM 的 `MOVSXD r32, r/m32`（无 REX.W，仅长模式）。
+# 与既有的 movsx 行一样，内存源要求显式宽度词
+# （`movsxd rax, dword [rbx]`；`[rbx]` 报错）。
+movsxd      gpr32,rm32        GPR.B64.NONE:63/r        -
 movsxd      gpr64,rm32        GPR.NONE:63/r            -
 
 movzx       gpr16,rm8         GPR.0F:B6/r              i386

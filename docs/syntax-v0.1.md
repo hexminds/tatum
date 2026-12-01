@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.50
+version: 1.51
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -829,7 +829,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 
 - 数据传送：`mov`、`movabs`、`lea`、`push`、`pop`。
 - 算术/逻辑：`add`、`adc`、`sub`、`sbb`、`and`、`or`、`xor`、`cmp`、`test`、`inc`、`dec`、`neg`、`not`。
-- 整数扩展：`movsx`/`movzx`（源宽度由寄存器或内存宽度前缀决定，`movsx` 的 dword 源只支持 64 位目标；`movsxd` 是 `63 /r` 的别名，与 `movsx rax, r/m32` 同字节，ADR-0031 D4）、`imul`（单、双、三操作数）、`mul`/`div`/`idiv`、`shl`/`sal`/`shr`/`sar`/`rol`/`ror`/`rcl`/`rcr`（计数为 `cl` 或 imm8；`sal` 与 `shl` 同编码，`rcl`/`rcr` 为带进位的循环移位）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、`bswap`。
+- 整数扩展：`movsx`/`movzx`（源宽度由寄存器或内存宽度前缀决定，`movsx` 的 dword 源只支持 64 位目标；`movsxd` 是 `63 /r` 的别名，`gpr64` 形式与 `movsx rax, r/m32` 同字节（ADR-0031 D4），`gpr32` 形式是 SDM 的 `MOVSXD r32, r/m32`、仅长模式（ADR-0167））、`imul`（单、双、三操作数）、`mul`/`div`/`idiv`、`shl`/`sal`/`shr`/`sar`/`rol`/`ror`/`rcl`/`rcr`（计数为 `cl` 或 imm8；`sal` 与 `shl` 同编码，`rcl`/`rcr` 为带进位的循环移位）、`cmovcc`、`setcc`（条件码与 `jcc` 相同）、`xchg`、`bswap`。
 - 位操作与转换：`bt`/`bts`/`btr`/`btc`（位索引为寄存器或 imm8，支持 16/32/64 位）、`bsf`/`bsr`、`cbw`/`cwde`/`cdqe`、`cwd`/`cdq`/`cqo`。
 - 过程帧：`enter imm16, imm8`（`C8 iw ib`——帧大小 16 位、嵌套层数 8 位，两个立即数的宽度固定、不随模式变化，`bits 16` 与 `bits 64` 字节相同；帧大小接受符号引用与 `-0x8000..0xFFFF`，层数接受 `-0x80..0xFF`，越界报错而不是截断）与 `leave`（`C9`）。两者都是 80186 起，`cpu 8086` 下报 `instruction '...' requires 80186`。
 - 无操作数指令：`int3`、`hlt`、`ud2`、`clc`/`stc`/`cmc`、`cld`/`std`、`lahf`/`sahf`、`xlat`/`xlatb`（`D7`，两者同编码：按 `ds:[bx+al]` 取字节到 `al`，无操作数写法固定用 `bx`）。
@@ -842,6 +842,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   ymm2` 编 `C5 F4 C2 C2 01`、`vcmpeqps k1, xmm0, xmm1` 编 EVEX 形式
   `62 F1 7C 08 C2 C9 00`。别名只在源码层接受，反汇编仍输出基础助记符与 imm8；CPU 门控与基础指令相同（`sse`/`sse2`/`avx`）。
 - PCLMULQDQ 别名（TC-169 / ADR-0121）：`pclmul{lq,hq}{lq,hq}dq` 与加 `v` 前缀的 VEX/EVEX 版共 8 个名字，等价于 `pclmulqdq`（或 `vpclmulqdq`）加固定 imm8——名字里首段 `lq`/`hq` 选 imm8 的 bit0、次段选 bit4，即 `lqlq`=`00h`、`hqlq`=`01h`、`lqhq`=`10h`、`hqhq`=`11h`。例如 `pclmulhqhqdq xmm0, xmm1` 编 `66 0F 3A 44 C1 11`、`vpclmulhqhqdq zmm0, zmm1, zmm2` 编 `62 F3 75 48 44 C2 11`。别名不接受立即数操作数（`pclmulhqhqdq xmm0, xmm1, 0x11` 报错，与 NASM 相同），反汇编仍输出基础助记符与 imm8；门控随基础指令（`pclmul`/`avx`）。
+- 宽度固定与改名别名（TC-227 / ADR-0167）：`movsxb`/`movsxw`/`movzxb`/`movzxw` 等价于 `movsx`/`movzx` 并把**源**宽度固定为 8/16 位，内存源可省略宽度词（`movsxb eax, [ebx]` 编 `67 0F BE 03`、`movsxw eax, bx` 编 `0F BF C3`）；寄存器源必须是同宽 GPR，显式内存宽度与固定宽度冲突时拒绝。SDM 没有 `MOVSX/MOVZX r16, r/m16` 形式，`movsxw ax, bx`/`movzxw ax, bx` 报错。`salx` 等价于 `shlx`（BMI2），`vbcstnebf16ps` 等价于 `vbcstnebf162ps`（`avxneconvert`），字节、门控与反汇编均与基础指令相同；反汇编仍输出基础助记符。
 - 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、`movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、`paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/ `psubq`、`paddsb`/`paddsw`/`paddusb`/`paddusw`、`psubsb`/ `psubsw`/`psubusb`/`psubusw`、`pmullw`/`pmulhw`/`pmulhuw`/ `pmuludq`/`pmaddwd`/`psadbw`、`pand`/`pandn`/`por`/`pxor`、`pcmpeqb`/`pcmpeqw`/`pcmpeqd`、`pcmpgtb`/`pcmpgtw`/`pcmpgtd`、`punpcklbw`/`punpcklwd`/`punpckldq`/`punpcklqdq` 与 `punpckhbw`/`punpckhwd`/`punpckhdq`/`punpckhqdq`、`packsswb`/`packssdw`/`packuswb`、`pavgb`/`pavgw`、`pminsw`/ `pmaxsw`、`pminub`/`pmaxub`、`psllw`/`pslld`/`psllq`、`psrlw`/`psrld`/`psrlq`、`psraw`/`psrad`（第二操作数为 xmm/m128 或 imm8）、`pslldq`/`psrldq`（第二操作数为 imm8）、`pshufd`/`pshuflw`/`pshufhw`（第三操作数为 imm8）。
 - 打包浮点与重复传送（SSE3）：`addsubps`/`addsubpd`、`haddps`/`haddpd`、`hsubps`/`hsubpd`、`movsldup`/`movshdup`/ `movddup`、`lddqu`（仅内存源）、`fisttp`（x87 截断存储整数）、`monitor`/`mwait`。
 - 打包整数（SSSE3）：`pshufb`、`phaddw`/`phaddd`/`phaddsw`、`phsubw`/`phsubd`/`phsubsw`、`pmaddubsw`/`pmulhrsw`、`psignb`/`psignw`/`psignd`、`pabsb`/`pabsw`/`pabsd`、`palignr`（第三操作数为 imm8）。

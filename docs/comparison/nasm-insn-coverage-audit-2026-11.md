@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1239 |
-| 候选缺口 | 39 |
+| 两侧都成功（非缺口） | 1244 |
+| 候选缺口 | 34 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -47,12 +47,9 @@ source_of_truth: false
 | `lea eax, 1` | 2:10: error[AS103]: operand 2 of 'lea' must be a memory operand |
 | `movabs eax, 1` | 2:8: error[AS105]: operand 1 of 'movabs' must be a 64-bit general register |
 | `movsx ax, bx` | 2:11: error[AS105]: operand 2 of 'movsx' must be a 8-bit general register |
-| `movsxb eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movsxb' |
-| `movsxd eax, ebx` | 2:8: error[AS105]: operand 1 of 'movsxd' must be a 64-bit general register |
-| `movsxw ax, bx` | 2:1: error[AS121]: unsupported instruction 'movsxw' |
+| `movsxw ax, bx` | 2:8: error[AS105]: operand 1 of 'movsxw' must be a 32-bit or 64-bit general register |
 | `movzx ax, bx` | 2:11: error[AS105]: operand 2 of 'movzx' must be a 8-bit general register |
-| `movzxb eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'movzxb' |
-| `movzxw ax, bx` | 2:1: error[AS121]: unsupported instruction 'movzxw' |
+| `movzxw ax, bx` | 2:8: error[AS105]: operand 1 of 'movzxw' must be a 32-bit or 64-bit general register |
 | `o16` | 2:1: error[AS121]: unsupported instruction 'o16' |
 | `o32` | 2:1: error[AS121]: unsupported instruction 'o32' |
 | `org` | 2:1: error[AS143]: org requires an expression |
@@ -62,10 +59,8 @@ source_of_truth: false
 | `push2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2' |
 | `push2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2p' |
 | `pushp rax` | 2:1: error[AS121]: unsupported instruction 'pushp' |
-| `salx eax, ebx` | 2:1: error[AS121]: unsupported instruction 'salx' |
 | `urdmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'urdmsr' |
 | `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
-| `vbcstnebf16ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf16ps' |
 | `vbitrev xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vbitrev' |
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
@@ -674,7 +669,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1239 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1244 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

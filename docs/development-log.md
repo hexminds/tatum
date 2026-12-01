@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.308
+version: 0.309
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5427,3 +5427,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 能力键新增 `rao-int`（父级 `i686`、`ortho`、`min_bits 32`，`[isa]` 100→**101**），不挂任何型号；`xref_access.dat` 追加四条 `x r`。
 - 验证：红阶段 4 个助记符全部 `AS121`；绿阶段 `test_lang_asm` 12674→**12710**、`test_lang_disasm` 7679→**7751**，矩阵新增 `tc226-*` 12 条全 `same`；审计候选 43→**39**、两侧成功 1235→**1239**、未定 599，`--check` 一致；助记符 1700→**1704**、形式 3511→**3519**、`insns.dat` 4272→**4284** 行，类型词 91 不变。
 - 版本：`development-status.md` 2.125→2.126、`development-log.md` 0.307→0.308、`plan/roadmap.md` 0.151→0.152、`design-insn-tables.md` 0.94→0.95、`syntax-v0.1.md` 1.49→1.50、ADR 索引 1.91→1.92、ADR-0166 0.1（Accepted）、审计报告 0.4→0.5。
+
+## 2026-12-01 P20 第四十四批：NASM 别名与 movsxd r32（TC-227 / ADR-0167）
+
+- 用户经选项卡片选定「别名与小补口批」。补 6 个源码层别名与 1 行数据：`movsxb`/`movsxw`/`movzxb`/`movzxw` 是宽度固定别名（等价 `movsx`/`movzx` 加显式源宽度，内存源可省略宽度词），`salx`→`shlx`、`vbcstnebf16ps`→`vbcstnebf162ps` 是纯改名别名；`movsxd gpr32,rm32`（`63 /r`、无 `REX.W`、仅长模式）是 SDM 明列的 `MOVSXD r32, r/m32`。编码器、反汇编与生成器零改动。
+- 取向：别名只在源码层接受——宽度固定别名在匹配前把源操作数的 `width` 补成 1/2，寄存器源校验同宽，显式内存宽度冲突报 `AS120`；纯改名别名换助记符后直接走既有数据表。反汇编仍输出基础助记符，`lang_is_mnemonic()` 同步识别。
+- 判读：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）、`jmpe ax` 编成 `66 0F 00 F0`（`0F 00 /6` 未分配，iced 解 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-048，本仓维持拒绝；`movsx ax, bx`/`movzx ax, bx` 的 `66 0F BF/B7` 虽被 NASM 与 iced 接受，但 SDM 没有 `MOVSX/MOVZX r16, r/m16` 形式，故 `movsxw ax, *`/`movzxw ax, *` 报 `AS105`，审计里这两条 16 位目标留作候选。
+- 验证：红阶段 6 个别名 `AS121`、`movsxd eax` `AS105`；绿阶段 `test_lang_asm` 12710→**12771**、`test_lang_disasm` 7751→**7763**，矩阵新增 `tc227-*` 15 条全 `same`；审计候选 39→**34**、两侧成功 1239→**1244**、未定 599，`--check` 一致；助记符 1704 不变、形式 3519→**3520**、`insns.dat` 4284→**4287** 行，类型词 91、能力键 101 不变；Debug/Release 各 **284/284**。
+- 版本：`development-status.md` 2.126→2.127、`development-log.md` 0.308→0.309、`plan/roadmap.md` 0.152→0.153、`design-insn-tables.md` 0.95→0.96、`syntax-v0.1.md` 1.50→1.51、ADR 索引 1.92→1.93、ADR-0167 0.1（Accepted）、审计报告 0.5→0.6。

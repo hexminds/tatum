@@ -379,6 +379,8 @@ static const DecCase DEC_CASES[] = {
     {64, "8E 00", "mov es, word [rax]", false},
     {32, "63 CB", "arpl bx, cx", false},       /* N66 + N64 */
     {32, "63 08", "arpl word [eax], cx", false},
+    {64, "63 C3", "movsxd eax, ebx", false},   /* TC-227：MOVSXD r32, r/m32 */
+    {64, "67 63 03", "movsxd eax, dword [ebx]", false},
     {32, "0F 02 C3", "lar eax, bx", false},    /* 宽度由目的决定 */
     {64, "48 0F 02 C3", "lar rax, bx", false},
     {64, "0F 03 00", "lsl eax, word [rax]", false},

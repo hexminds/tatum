@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.95
+version: 0.96
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1713,3 +1713,11 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 模式口径：NASM 3.02 在 `bits 32`/`bits 16` 拒绝（元数据含 `LONG`），而 LLVM 的 `i686` MC 测试与 iced 的 16/32/64 位解码都接受；本仓按「编码无模式限制」处理，不新增 SSE 的 `B64`。
 - 能力键新增 `rao-int`（父级 `i686`、`ortho`、`min_bits 32`，`[isa]` 100→**101**），不挂任何型号；`xref_access.dat` 追加四条 `x r`（目的先读后写）。
 - 验证：红阶段 4 个助记符全部 `AS121`；绿阶段 `test_lang_asm` 12674→**12710**、`test_lang_disasm` 7679→**7751**，矩阵新增 `tc226-*` 12 条全 `same`；助记符 1700→**1704**、形式 3511→**3519**、`insns.dat` 4272→**4284** 行、类型词 91 不变、键 100→**101**；审计候选 43→**39**、两侧成功 1235→**1239**、未定 599，`--check` 一致。
+
+## 2026-12-01：NASM 别名与 movsxd r32（TC-227 / ADR-0167）
+
+- 数据层只追加 1 行：`movsxd gpr32,rm32 GPR.B64.NONE:63/r`，即 SDM 的 `MOVSXD r32, r/m32`（无 `REX.W`、仅长模式）；与 `arpl` 的 `N64` 互补，`bits 32` 的 `63 /r` 仍解为 `arpl`。
+- 别名层在 `lang_asm.c` 新增 6 项静态表：4 个宽度固定别名（`movsxb`/`movsxw`/`movzxb`/`movzxw`）在匹配前把源操作数的 `width` 补成 1/2（内存源等价写 `byte`/`word`），寄存器源校验同宽；2 个纯改名别名（`salx`→`shlx`、`vbcstnebf16ps`→`vbcstnebf162ps`）只换助记符后走既有数据表。两者都只在源码层接受，反汇编仍输出基础助记符，`lang_is_mnemonic()` 同步识别。
+- 不登记 SDM 未定义的 `MOVSX/MOVZX r16, r/m16`：`movsx ax, bx`（`66 0F BF`）虽被 NASM 与 iced 接受，但 Intel SDM 没有该形式；`movsxw ax, *`/`movzxw ax, *` 因此报 `AS105`，审计里这两条 16 位目标留作候选。
+- 判责：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）、`jmpe ax` 编成 `66 0F 00 F0`（`0F 00 /6` 未分配，iced 解 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-048，本仓维持拒绝。
+- 验证：红阶段 6 个别名 `AS121`、`movsxd eax` `AS105`；绿阶段 `test_lang_asm` 12710→**12771**、`test_lang_disasm` 7751→**7763**，矩阵新增 `tc227-*` 15 条全 `same`；助记符 1704 不变、形式 3519→**3520**、`insns.dat` 4284→**4287** 行、类型词 91 不变、键 101 不变；审计候选 39→**34**、两侧成功 1239→**1244**、未定 599，`--check` 一致。
