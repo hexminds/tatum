@@ -1,7 +1,7 @@
 ---
 title: IBM 5150 BIOS 移植报告：8KB ROM 的语义等价验证
 doc_id: REPORT-BIOS-5150
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -319,3 +319,19 @@ tatum --no-config --syntax asm86 --compat asm86 \
 - 裸数据符号及其 `符号+常量` 作内存操作数（`MOV AL,NEC_STATUS+3` → `A0 03 E0`）。
 
 `tools/bios-port/verify_native.py` 可复核长度、SHA-256 与首个差异偏移。
+
+### 运行记录（2026-12-01，Windows / Debug 构建）
+
+```text
+$ build\bin\Debug\tatum.exe --no-config --syntax asm86 --compat asm86 ^
+      --rom-size 8192 --rom-fill 0xff --rom-checksum ^
+      -f bin temp\BIOS\PCBIOS.ASM -o temp\BIOS\pcbios.bin
+（无诊断输出，退出码 0）
+
+$ python -c "...比对 pcbios.bin 与 BIOS_IBM5150_24APR81_5700051_U33.BIN..."
+length=8192 diff=0 sha256=a259306c47b43e14ef6378d7bdeff67331a2519d363bc36b3f354bc91a6874c8
+```
+
+判据达成：长度 8192、差异 **0**、SHA-256 与输入 ROM 相同。同轮回归：
+`test_lang_asm` 12554 项、Debug / Release 全量 CTest 各 **284/284** 通过。
+
