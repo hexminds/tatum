@@ -3863,3 +3863,53 @@ vgetmantsh  xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.SAE.NP.0F3A:27/r+ib.T2 avx512fp16
 vcmpph      k,vzx,vzx/mvzx,imm8 EVEX.NDS.SAE.NP.0F3A:C2/r+ib.TFV avx512fp16
 vcmpph      k,vzx,m16bcst,imm8  EVEX.NDS.NP.0F3A:C2/r+ib.T2   avx512fp16
 vcmpsh      k,xmm,xmm/m16,imm8  EVEX.NDS.LIG.SAE.F3.0F3A:C2/r+ib.T2 avx512fp16
+# ---------------- TC-205 / ADR-0148 AVX10.2 饱和转换与 AVX-512F 无符号转换 ----------------
+# 收窄：pd 源全宽 → 目的半宽，显式 L0/L1/L2，元组按源元素 T16/T32/T64；
+# 广播行 BC2/4/8（m64bcst、T8）。SAE 只登记 512 行，广播行不标。
+vcvttpd2dqs xmm,xmm/m128   EVEX.W.L0.NP.M5:6D/r.T16       avx10-2
+vcvttpd2dqs xmm,ymm/m256   EVEX.W.L1.NP.M5:6D/r.T32       avx10-2
+vcvttpd2dqs ymm,zmm/m512   EVEX.W.L2.SAE.NP.M5:6D/r.T64   avx10-2
+vcvttpd2dqs xmm,m64bcst    EVEX.W.L0.BC2.NP.M5:6D/r.T8    avx10-2
+vcvttpd2dqs xmm,m64bcst    EVEX.W.L1.BC4.NP.M5:6D/r.T8    avx10-2
+vcvttpd2dqs ymm,m64bcst    EVEX.W.L2.BC8.NP.M5:6D/r.T8    avx10-2
+# 同宽：TFV，LL 由目的宽度派生；广播数量由生成器派生校验。
+vcvttpd2qqs vzx,vzx/mvzx   EVEX.W.SAE.66.M5:6D/r.TFV      avx10-2
+vcvttpd2qqs vzx,m64bcst    EVEX.W.66.M5:6D/r.T8           avx10-2
+vcvttpd2udqs xmm,xmm/m128  EVEX.W.L0.NP.M5:6C/r.T16       avx10-2
+vcvttpd2udqs xmm,ymm/m256  EVEX.W.L1.NP.M5:6C/r.T32       avx10-2
+vcvttpd2udqs ymm,zmm/m512  EVEX.W.L2.SAE.NP.M5:6C/r.T64   avx10-2
+vcvttpd2udqs xmm,m64bcst   EVEX.W.L0.BC2.NP.M5:6C/r.T8    avx10-2
+vcvttpd2udqs xmm,m64bcst   EVEX.W.L1.BC4.NP.M5:6C/r.T8    avx10-2
+vcvttpd2udqs ymm,m64bcst   EVEX.W.L2.BC8.NP.M5:6C/r.T8    avx10-2
+vcvttpd2uqqs vzx,vzx/mvzx  EVEX.W.SAE.66.M5:6C/r.TFV      avx10-2
+vcvttpd2uqqs vzx,m64bcst   EVEX.W.66.M5:6C/r.T8           avx10-2
+vcvttps2dqs vzx,vzx/mvzx   EVEX.SAE.NP.M5:6D/r.TFV        avx10-2
+vcvttps2dqs vzx,m32bcst    EVEX.NP.M5:6D/r.T4             avx10-2
+vcvttps2qqs xmm,xmm/m64    EVEX.L0.66.M5:6D/r.T8          avx10-2
+vcvttps2qqs ymm,xmm/m128   EVEX.L1.66.M5:6D/r.T16         avx10-2
+vcvttps2qqs zmm,ymm/m256   EVEX.L2.SAE.66.M5:6D/r.T32     avx10-2
+vcvttps2qqs xmm,m32bcst    EVEX.L0.BC2.66.M5:6D/r.T4      avx10-2
+vcvttps2qqs ymm,m32bcst    EVEX.L1.BC4.66.M5:6D/r.T4      avx10-2
+vcvttps2qqs zmm,m32bcst    EVEX.L2.BC8.66.M5:6D/r.T4      avx10-2
+vcvttps2udqs vzx,vzx/mvzx  EVEX.SAE.NP.M5:6C/r.TFV        avx10-2
+vcvttps2udqs vzx,m32bcst   EVEX.NP.M5:6C/r.T4             avx10-2
+vcvttps2uqqs xmm,xmm/m64   EVEX.L0.66.M5:6C/r.T8          avx10-2
+vcvttps2uqqs ymm,xmm/m128  EVEX.L1.66.M5:6C/r.T16         avx10-2
+vcvttps2uqqs zmm,ymm/m256  EVEX.L2.SAE.66.M5:6C/r.T32     avx10-2
+vcvttps2uqqs xmm,m32bcst   EVEX.L0.BC2.66.M5:6C/r.T4      avx10-2
+vcvttps2uqqs ymm,m32bcst   EVEX.L1.BC4.66.M5:6C/r.T4      avx10-2
+vcvttps2uqqs zmm,m32bcst   EVEX.L2.BC8.66.M5:6C/r.T4      avx10-2
+# 标量：LIG.NM.SAE，目的 GPR 两档 W；sd 用 F2、ss 用 F3。
+vcvttsd2sis  r32,xmm/m64   EVEX.LIG.NM.SAE.F2.M5:6D/r.T8   avx10-2
+vcvttsd2sis  r64,xmm/m64   EVEX.W.LIG.NM.SAE.F2.M5:6D/r.T8 avx10-2
+vcvttsd2usis r32,xmm/m64   EVEX.LIG.NM.SAE.F2.M5:6C/r.T8   avx10-2
+vcvttsd2usis r64,xmm/m64   EVEX.W.LIG.NM.SAE.F2.M5:6C/r.T8 avx10-2
+vcvttss2sis  r32,xmm/m32   EVEX.LIG.NM.SAE.F3.M5:6D/r.T4   avx10-2
+vcvttss2sis  r64,xmm/m32   EVEX.W.LIG.NM.SAE.F3.M5:6D/r.T4 avx10-2
+vcvttss2usis r32,xmm/m32   EVEX.LIG.NM.SAE.F3.M5:6C/r.T4   avx10-2
+vcvttss2usis r64,xmm/m32   EVEX.W.LIG.NM.SAE.F3.M5:6C/r.T4 avx10-2
+# AVX-512F 无符号 dword 转换：0F map，512 行分别 ER/SAE。
+vcvtps2udq   vzx,vzx/mvzx  EVEX.ER.NP.0F:79/r.TFV          avx512f
+vcvtps2udq   vzx,m32bcst   EVEX.NP.0F:79/r.T4              avx512f
+vcvttps2udq  vzx,vzx/mvzx  EVEX.SAE.NP.0F:78/r.TFV         avx512f
+vcvttps2udq  vzx,m32bcst   EVEX.NP.0F:78/r.T4              avx512f

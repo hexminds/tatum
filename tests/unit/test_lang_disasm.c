@@ -1029,6 +1029,36 @@ static const DecCase DEC_CASES[] = {
          "vcmpph k3{sae}, zmm4, zmm5, 0x2", false},
         {64, "62 F3 6E 18 C2 CB 05",
          "vcmpsh k1{sae}, xmm2, xmm3, 0x5", false},
+    /* TC-205 / ADR-0148：AVX10.2 饱和转换 + AVX-512F 无符号转换 */
+        {64, "62 F5 FC 08 6D C1", "vcvttpd2dqs xmm0, xmm1", false},
+        {64, "62 F5 FC 28 6D C1", "vcvttpd2dqs xmm0, ymm1", false},
+        {64, "62 F5 FC 48 6D C1", "vcvttpd2dqs ymm0, zmm1", false},
+        {64, "62 F5 FC 18 6D C1", "vcvttpd2dqs ymm0{sae}, zmm1", false},
+        {64, "62 F5 FC 18 6D 00",
+         "vcvttpd2dqs xmm0, qword [rax]{1to2}", false},
+        {64, "62 F5 FC 58 6D 00",
+         "vcvttpd2dqs ymm0, qword [rax]{1to8}", false},
+        {64, "62 F5 FC CB 6D CA", "vcvttpd2dqs ymm1{k3}{z}, zmm2", false},
+        {64, "62 F5 FD 48 6D C1", "vcvttpd2qqs zmm0, zmm1", false},
+        {64, "62 F5 FC 48 6C C1", "vcvttpd2udqs ymm0, zmm1", false},
+        {64, "62 F5 FD 58 6C 00",
+         "vcvttpd2uqqs zmm0, qword [rax]{1to8}", false},
+        {64, "62 F5 7C 08 6D C1", "vcvttps2dqs xmm0, xmm1", false},
+        {64, "62 F5 7C 58 6D 00",
+         "vcvttps2dqs zmm0, dword [rax]{1to16}", false},
+        {64, "62 F5 7D 48 6D C1", "vcvttps2qqs zmm0, ymm1", false},
+        {64, "62 F5 7D 58 6C 00",
+         "vcvttps2uqqs zmm0, dword [rax]{1to8}", false},
+        {64, "62 F5 7F 08 6D C1", "vcvttsd2sis eax, xmm1", false},
+        {64, "62 F5 FF 18 6D C1", "vcvttsd2sis rax{sae}, xmm1", false},
+        {64, "62 F5 7F 08 6C C1", "vcvttsd2usis eax, xmm1", false},
+        {64, "62 F5 7E 08 6D C1", "vcvttss2sis eax, xmm1", false},
+        {64, "62 F5 FE 08 6C 00",
+         "vcvttss2usis rax, dword [rax]", false},
+        {64, "62 F1 7C 08 79 C1", "vcvtps2udq xmm0, xmm1", false},
+        {64, "62 F1 7C 18 79 C1", "vcvtps2udq zmm0{rn-sae}, zmm1", false},
+        {64, "62 F1 7C 18 78 C1", "vcvttps2udq zmm0{sae}, zmm1", false},
+        {64, "62 F1 7C 08 78 C1", "vcvttps2udq xmm0, xmm1", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1564,6 +1594,29 @@ static const RtCase RT_CASES[] = {
      "vmovw xmm0, xmm1\n"
      "vmovw xmm0, ax\n"
      "vmovw ax, xmm0\n",
+     "cpu avx10-2\n"},
+    /* TC-205 / ADR-0148：AVX10.2 饱和转换与 AVX-512F 无符号转换整段往返；
+     * `cpu avx10-2` 经 avx10-1 继承 avx512f/avx512vl，两条 0F 行也一并放行。 */
+    {64,
+     "cpu avx10-2\n"
+     "vcvttpd2dqs xmm0, xmm1\n"
+     "vcvttpd2dqs ymm0, zmm1\n"
+     "vcvttpd2dqs ymm0{sae}, zmm1\n"
+     "vcvttpd2dqs ymm0, qword [rax]{1to8}\n"
+     "vcvttpd2qqs zmm0, zmm1\n"
+     "vcvttpd2udqs ymm0, zmm1\n"
+     "vcvttpd2uqqs zmm0, qword [rax]{1to8}\n"
+     "vcvttps2dqs zmm0{sae}, zmm1\n"
+     "vcvttps2qqs zmm0, ymm1\n"
+     "vcvttps2udqs zmm0, dword [rax]{1to16}\n"
+     "vcvttps2uqqs zmm0, ymm1\n"
+     "vcvttsd2sis rax{sae}, xmm1\n"
+     "vcvttsd2usis eax, xmm1\n"
+     "vcvttss2sis eax, xmm1\n"
+     "vcvttss2usis rax, dword [rax]\n"
+     "vcvtps2udq zmm0{rn-sae}, zmm1\n"
+     "vcvtps2udq zmm0, dword [rax]{1to16}\n"
+     "vcvttps2udq xmm0, xmm1\n",
      "cpu avx10-2\n"},
 };
 

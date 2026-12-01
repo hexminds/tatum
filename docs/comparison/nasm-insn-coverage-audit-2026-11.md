@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-12-01）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.2
+version: 1.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1142 |
-| 候选缺口 | 136 |
+| 两侧都成功（非缺口） | 1156 |
+| 候选缺口 | 122 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -115,22 +115,8 @@ source_of_truth: false
 | `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
 | `vbcstnebf16ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf16ps' |
 | `vbitrev xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vbitrev' |
-| `vcvtps2udq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvtps2udq' |
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
-| `vcvttpd2dqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttpd2dqs' |
-| `vcvttpd2qqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttpd2qqs' |
-| `vcvttpd2udqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttpd2udqs' |
-| `vcvttpd2uqqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttpd2uqqs' |
-| `vcvttps2dqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttps2dqs' |
-| `vcvttps2qqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttps2qqs' |
-| `vcvttps2udq xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttps2udq' |
-| `vcvttps2udqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttps2udqs' |
-| `vcvttps2uqqs xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vcvttps2uqqs' |
-| `vcvttsd2sis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttsd2sis' |
-| `vcvttsd2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttsd2usis' |
-| `vcvttss2sis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2sis' |
-| `vcvttss2usis eax, [ebx]` | 2:1: error[AS121]: unsupported instruction 'vcvttss2usis' |
 | `vfrczpd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczpd' |
 | `vfrczps xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczps' |
 | `vfrczsd xmm0, xmm1` | 2:1: error[AS121]: unsupported instruction 'vfrczsd' |
@@ -771,7 +757,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1142 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1156 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

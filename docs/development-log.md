@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.288
+version: 0.289
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5238,3 +5238,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 判据：NASM 3.02 逐字节（ADR-0147 §2 表）+ SDM opcode/元组；`vgetmant*`/`vcmpph` 为 NP、`vcmpsh` 为 F3；`{sae}` 只在 512/标量。iced-x86 1.22 对 AVX512-FP16 不可解，沿用先例。
 - 验证：红阶段 `test_lang_asm` 21/11627、`test_lang_disasm` 7/5683 失败；绿阶段 11648 / 5773；矩阵 921→942（918 `same`、不符 0）；Debug/Release 各 284/284；审计 1142/136/599 不变，`--check` 逐字节一致。
 - 版本：`development-status.md` 2.105→2.106、`development-log.md` 0.287→0.288、`plan/roadmap.md` 0.133→0.134、`syntax-v0.1.md` 1.36→1.37、ADR 索引 1.72→1.73、ADR-0147 0.1→0.2（Accepted）。
+## 2026-12-01 P20 第二十七批：AVX10.2 饱和转换与 AVX-512F 无符号转换（TC-205 / ADR-0148）
+
+用户确认「按方案开工」。
+
+- `tools/insns.dat` 追加 44 行：AVX10.2 的 `vcvttpd2dqs`/`vcvttpd2udqs`（收窄，6 行）与 `vcvttps2qqs`/`vcvttps2uqqs`（加宽，6 行）各含显式 `L0/L1/L2` 与三档广播；`vcvttpd2qqs`/`vcvttpd2uqqs`/`vcvttps2dqs`/`vcvttps2udqs` 同宽（`TFV` + 广播，2 行）；标量 `vcvttsd2sis`/`vcvttsd2usis`/`vcvttss2sis`/`vcvttss2usis` 各 2 行（`r32`/`r64`）；两条 AVX-512F 的 `vcvtps2udq`（`ER`）/`vcvttps2udq`（`SAE`）各 2 行。全部挂既有 `avx10-2`/`avx512f`，重生成 `src/lang_insn_tables.h`（1542 助记符 / 3208 形式）。
+- `tools/xref_access.dat` 追加 14 条 `- r`。
+- `tests/unit/test_lang_asm.c` 增 37 正例 + 13 负例；`test_lang_disasm.c` 增 23 条 DecCase 与整段往返；`nasm_syntax_matrix.py` 增 37 条 `tc205-*`，全部 `same`。
+- 判据：NASM 3.02 逐字节（ADR-0148 §2 表）+ NASM 源码 opcode/元组约束；`6D`/`6C` 区分有符号/无符号目的，`np`/`66` 对应 dword/qword 目的，pd 行 `W1`、ps 行 `W0`，标量 `sd` 用 `F2`、`ss` 用 `F3`。收窄/加宽形式必须显式 `L`，同宽复用 `TFV`；广播行不标 `SAE`。iced-x86 1.22 对 MAP5 12 条不可解（登记边界），两条 AVX-512F 形式经 iced 复核。
+- 验证：红阶段 `test_lang_asm` 36/11710、`test_lang_disasm` 24/5820 失败；绿阶段 11746 / 5820；矩阵 942→979（955 `same`、不符 0）；Debug/Release 各 284/284；审计 1142→1156 / 136→122 / 599，`--check` 逐字节一致；`check_insn_tables.py`、文档门禁全绿。
+- 版本：`development-status.md` 2.106→2.107、`development-log.md` 0.288→0.289、`plan/roadmap.md` 0.134→0.135、`syntax-v0.1.md` 1.37→1.38、ADR 索引 1.73→1.74、ADR-0148 0.1→0.2（Accepted）、审计报告 1.2→1.3。

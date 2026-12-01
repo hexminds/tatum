@@ -19292,6 +19292,111 @@ static void run_tests(void) {
         asm_fail("vmovw xmm0{k1}, ax\n");
         asm_fail("vmovw xmm0{k1}, xmm1\n");
     }
+    /* ---------------- TC-205 / ADR-0148：AVX10.2 饱和转换 + AVX-512F 无符号转换 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[12];
+            int           n;
+        } cases[] = {
+        /* 收窄（pd 源全宽 → 目的半宽）：显式 L0/L1/L2 与 BC2/4/8 */
+        {"cpu avx10-2\nvcvttpd2dqs xmm0, xmm1\n",
+         {0x62, 0xF5, 0xFC, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs xmm0, ymm1\n",
+         {0x62, 0xF5, 0xFC, 0x28, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs ymm0, zmm1\n",
+         {0x62, 0xF5, 0xFC, 0x48, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs ymm0, zmm1, {sae}\n",
+         {0x62, 0xF5, 0xFC, 0x18, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs xmm0, [rax]{1to2}\n",
+         {0x62, 0xF5, 0xFC, 0x18, 0x6D, 0x00}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs xmm0, [rax]{1to4}\n",
+         {0x62, 0xF5, 0xFC, 0x38, 0x6D, 0x00}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs ymm0, [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFC, 0x58, 0x6D, 0x00}, 6},
+        {"cpu avx10-2\nvcvttpd2dqs ymm1{k3}{z}, zmm2\n",
+         {0x62, 0xF5, 0xFC, 0xCB, 0x6D, 0xCA}, 6},
+        {"cpu avx10-2\nvcvttpd2udqs ymm0, zmm1\n",
+         {0x62, 0xF5, 0xFC, 0x48, 0x6C, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2udqs ymm0, [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFC, 0x58, 0x6C, 0x00}, 6},
+        /* 同宽（TFV）：LL 由目的宽度派生 */
+        {"cpu avx10-2\nvcvttpd2qqs xmm0, xmm1\n",
+         {0x62, 0xF5, 0xFD, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2qqs zmm0, zmm1\n",
+         {0x62, 0xF5, 0xFD, 0x48, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2qqs zmm0, [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFD, 0x58, 0x6D, 0x00}, 6},
+        {"cpu avx10-2\nvcvttpd2uqqs zmm0, zmm1\n",
+         {0x62, 0xF5, 0xFD, 0x48, 0x6C, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttpd2uqqs zmm0, [rax]{1to8}\n",
+         {0x62, 0xF5, 0xFD, 0x58, 0x6C, 0x00}, 6},
+        {"cpu avx10-2\nvcvttps2dqs xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7C, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttps2dqs zmm0, zmm1, {sae}\n",
+         {0x62, 0xF5, 0x7C, 0x18, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttps2dqs zmm0, [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x6D, 0x00}, 6},
+        {"cpu avx10-2\nvcvttps2udqs ymm0, ymm1\n",
+         {0x62, 0xF5, 0x7C, 0x28, 0x6C, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttps2udqs zmm0, [rax]{1to16}\n",
+         {0x62, 0xF5, 0x7C, 0x58, 0x6C, 0x00}, 6},
+        /* 加宽（ps 源半宽 → 目的全宽）：显式 L 与 BC2/4/8 */
+        {"cpu avx10-2\nvcvttps2qqs xmm0, xmm1\n",
+         {0x62, 0xF5, 0x7D, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttps2qqs zmm0, ymm1\n",
+         {0x62, 0xF5, 0x7D, 0x48, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttps2qqs zmm0, [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x6D, 0x00}, 6},
+        {"cpu avx10-2\nvcvttps2uqqs zmm0, ymm1\n",
+         {0x62, 0xF5, 0x7D, 0x48, 0x6C, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttps2uqqs zmm0, [rax]{1to8}\n",
+         {0x62, 0xF5, 0x7D, 0x58, 0x6C, 0x00}, 6},
+        /* 标量：LIG.NM.SAE，W0/W1 两档目的寄存器 */
+        {"cpu avx10-2\nvcvttsd2sis eax, xmm1\n",
+         {0x62, 0xF5, 0x7F, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttsd2sis rax, xmm1\n",
+         {0x62, 0xF5, 0xFF, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttsd2sis rax, xmm1, {sae}\n",
+         {0x62, 0xF5, 0xFF, 0x18, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttsd2usis eax, xmm1\n",
+         {0x62, 0xF5, 0x7F, 0x08, 0x6C, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttss2sis eax, xmm1\n",
+         {0x62, 0xF5, 0x7E, 0x08, 0x6D, 0xC1}, 6},
+        {"cpu avx10-2\nvcvttss2usis rax, [rax]\n",
+         {0x62, 0xF5, 0xFE, 0x08, 0x6C, 0x00}, 6},
+        /* AVX-512F 无符号 dword 转换：0F map、ER/SAE、广播 */
+        {"cpu skylake-avx512\nvcvtps2udq xmm0, xmm1\n",
+         {0x62, 0xF1, 0x7C, 0x08, 0x79, 0xC1}, 6},
+        {"cpu skylake-avx512\nvcvtps2udq zmm0, zmm1, {rn-sae}\n",
+         {0x62, 0xF1, 0x7C, 0x18, 0x79, 0xC1}, 6},
+        {"cpu skylake-avx512\nvcvtps2udq zmm0, [rax]{1to16}\n",
+         {0x62, 0xF1, 0x7C, 0x58, 0x79, 0x00}, 6},
+        {"cpu skylake-avx512\nvcvttps2udq zmm0, zmm1, {sae}\n",
+         {0x62, 0xF1, 0x7C, 0x18, 0x78, 0xC1}, 6},
+        {"cpu skylake-avx512\nvcvttps2udq ymm0, ymm1\n",
+         {0x62, 0xF1, 0x7C, 0x28, 0x78, 0xC1}, 6},
+        {"cpu skylake-avx512\nvcvttps2udq xmm0, [rax]{1to4}\n",
+         {0x62, 0xF1, 0x7C, 0x18, 0x78, 0x00}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 负例：能力门控、非 512 装饰符、广播计数、内存源加 SAE、目的宽度 */
+    asm_fail("cpu avx512f\nvcvttpd2dqs xmm0, xmm1\n");
+    asm_fail("cpu avx512f\nvcvttsd2sis eax, xmm1\n");
+    asm_fail("cpu avx2\nvcvtps2udq xmm0, xmm1\n");
+    asm_fail("cpu avx10-2\nvcvttpd2dqs xmm0, xmm1, {sae}\n");
+    asm_fail("cpu avx10-2\nvcvttpd2dqs ymm0, [rax]{1to8}, {sae}\n");
+    asm_fail("cpu avx10-2\nvcvttpd2dqs xmm0, [rax]{1to16}\n");
+    asm_fail("cpu avx10-2\nvcvttps2qqs ymm0, ymm1\n");
+    asm_fail("cpu avx10-2\nvcvttpd2qqs zmm0, [rax]{1to16}\n");
+    asm_fail("cpu avx10-2\nvcvttpd2qqs zmm0, zmm1, {rn-sae}\n");
+    asm_fail("cpu avx10-2\nvcvttsd2sis eax{k1}, xmm1\n");
+    asm_fail("cpu avx10-2\nvcvttsd2sis eax, [rax]{1to2}\n");
+    asm_fail("cpu avx10-2\nvcvttsd2sis eax, [rax], {sae}\n");
+    asm_fail("cpu avx10-2\nvcvttsd2sis xmm0, xmm1\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

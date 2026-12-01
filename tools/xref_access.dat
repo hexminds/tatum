@@ -1294,3 +1294,17 @@ vgetmantph   - r -
 vgetmantsh   - - r -
 vcmpph       - - r -
 vcmpsh       - - r -
+vcvttpd2dqs   - r
+vcvttpd2qqs   - r
+vcvttpd2udqs  - r
+vcvttpd2uqqs  - r
+vcvttps2dqs   - r
+vcvttps2qqs   - r
+vcvttps2udqs  - r
+vcvttps2uqqs  - r
+vcvttsd2sis   - r
+vcvttsd2usis  - r
+vcvttss2sis   - r
+vcvttss2usis  - r
+vcvtps2udq    - r
+vcvttps2udq   - r
