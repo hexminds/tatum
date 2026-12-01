@@ -20088,6 +20088,19 @@ static void run_tests(void) {
              {0xC4, 0xE2, 0x7B, 0x4A, 0x04, 0x18}, 6},
             {"tileloaddrst1 tmm0, [rax+rbx]\n",
              {0xC4, 0xE2, 0x79, 0x4A, 0x04, 0x18}, 6},
+            /* TC-218 / ADR-0160：AMX-COMPLEX 与 AMX-TF32 */
+            {"tcmmimfp16ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE2, 0x69, 0x6C, 0xC1}, 5},
+            {"tcmmrlfp16ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE2, 0x68, 0x6C, 0xC1}, 5},
+            {"tmmultf32ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE2, 0x69, 0x48, 0xC1}, 5},
+            {"tcmmimfp16ps tmm7, tmm3, tmm5\n",
+             {0xC4, 0xE2, 0x51, 0x6C, 0xFB}, 5},
+            {"tcmmrlfp16ps tmm7, tmm3, tmm5\n",
+             {0xC4, 0xE2, 0x50, 0x6C, 0xFB}, 5},
+            {"tmmultf32ps tmm1, tmm6, tmm7\n",
+             {0xC4, 0xE2, 0x41, 0x48, 0xCE}, 5},
         };
         size_t i;
         for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
@@ -20120,6 +20133,17 @@ static void run_tests(void) {
                  "requires AMX-FP16");
     asm_fail_msg("cpu sapphirerapids\ntdpbf8ps tmm0, tmm1, tmm2\n",
                  "requires AMX-FP8");
+    /* TC-218 / ADR-0160：AMX-COMPLEX 与 AMX-TF32 */
+    asm_fail("tcmmimfp16ps tmm8, tmm1, tmm2\n");
+    asm_fail("tcmmimfp16ps tmm0, tmm1\n");
+    asm_fail("tmmultf32ps tmm0, tmm1, [rax]\n");
+    asm_fail("tcmmrlfp16ps tmm0, xmm1, tmm2\n");
+    asm_fail("bits 32\ntcmmimfp16ps tmm0, tmm1, tmm2\n");
+    asm_fail("bits 16\ntmmultf32ps tmm0, tmm1, tmm2\n");
+    asm_fail_msg("cpu nehalem\ntcmmimfp16ps tmm0, tmm1, tmm2\n",
+                 "requires AMX-COMPLEX");
+    asm_fail_msg("cpu sapphirerapids\ntmmultf32ps tmm0, tmm1, tmm2\n",
+                 "requires AMX-TF32");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

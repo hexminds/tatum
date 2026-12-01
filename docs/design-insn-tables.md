@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.91
+version: 0.92
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1680,3 +1680,10 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 反汇编：`parse_vex` 放行 map 5/6；`tmm` 渲染为 `tmm%d`（cls=11，code>7 拒绝）；`render_kind0` 增加 `b64` 模式校验与 `R0` 分支（读并校验 `mod=11`、`rm=0`，无操作数时要求 `reg=0`）。
 - 能力键新增 7 个：`amx-tile`（根）、`amx-int8`/`amx-bf16`/`amx-fp16`/`amx-fp8`/`amx-transpose`/`amx-movrs`（父级 `amx-tile`）；型号只把前三者挂到 `sapphirerapids`。`xref_access.dat` 追加 24 条（`tilerelease` 无操作数不登记）。
 - 验证：红阶段 `test_lang_asm` 36 项失败、`test_lang_disasm` 30 条 DecCase 全失败；绿阶段 **12438** / **7397** 全绿，矩阵 1166→**1197** 条（1173 条逐字节相同、与 EXPECT 不符 0）；助记符 1658→**1683**、形式 3459→**3484**、`insns.dat` 4196→**4237** 行、类型词 89→**91**、键 87→**94**、寄存器 204→**212**；审计两侧成功 1229→**1231**、候选 49→**47**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。30 条 DecCase 与 NASM 3.02 逐字节一致。
+
+## 2026-12-01：Intel AMX-COMPLEX 与 AMX-TF32（TC-218 / ADR-0160）
+
+- 追加 3 行 / 3 个助记符：`tcmmimfp16ps`/`tcmmrlfp16ps`（AMX-COMPLEX，`VEX.B64.NDS3.L0.66/NP.0F38:6C`）与 `tmmultf32ps`（AMX-TF32，`VEX.B64.NDS3.L0.66.0F38:48`）。编码器、反汇编与生成器零改动：复用 ADR-0159 的 `tmm`、`NDS3`、`B64` 与 VEX map 2（`0F38:48` 未被占用，`0F38:6C` 仅 `ttdpbf16ps` 的 F3）。
+- 能力键新增 `amx-complex`、`amx-tf32`（父级 `amx-tile`，`[isa]` 94→**96**），不挂任何型号；`sapphirerapids` 仍只具 `amx-tile`/`amx-int8`/`amx-bf16`，因此拒绝这三条。
+- 更正 ADR-0159 的事实前提：本机 NASM 3.02 能汇编这三条，`ndisasm -b 64` 也能原样解回。NASM 对 `tmmultf32ps`（以及既有 `tdpbf8ps`、`ttransposed`）缺 `LONG` 元数据，`bits 16`/`bits 32` 误接受；本仓按 SDM 用 `B64` 拒绝，记 BUG-045。
+- 验证：红阶段 `test_lang_asm` 8 项失败、`test_lang_disasm` 3 条 DecCase 失败；绿阶段 **12466** / **7415** 全绿，矩阵 1197→**1203** 条（1179 条逐字节相同、与 EXPECT 不符 0）；助记符 1683→**1686**、形式 3484→**3487**、`insns.dat` 4237→**4241** 行、类型词 91 不变、键 94→**96**、寄存器 212 不变；审计候选 47、两侧成功 1231、未定 599 均不变（试探模板不含 `tmm` 操作数，三条归「未定」），`--check` 逐字节一致。

@@ -1451,3 +1451,6 @@ t2rpntlvwz1          w r
 t2rpntlvwz1t1        w r
 tileloaddrs          w r
 tileloaddrst1        w r
+tcmmimfp16ps         w r r
+tcmmrlfp16ps         w r r
+tmmultf32ps          w r r

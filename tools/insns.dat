@@ -4235,3 +4235,7 @@ t2rpntlvwz1      tmm,m512sib       VEX.B64.L0.66.0F38:6E/r     amx-transpose
 t2rpntlvwz1t1    tmm,m512sib       VEX.B64.L0.66.0F38:6F/r     amx-transpose
 tileloaddrs      tmm,m512sib       VEX.B64.L0.F2.0F38:4A/r     amx-movrs
 tileloaddrst1    tmm,m512sib       VEX.B64.L0.66.0F38:4A/r     amx-movrs
+# AMX-COMPLEX / AMX-TF32（ADR-0160）：3 操作数 NDS3，全部只限长模式。
+tcmmimfp16ps     tmm,tmm,tmm       VEX.B64.NDS3.L0.66.0F38:6C/r  amx-complex
+tcmmrlfp16ps     tmm,tmm,tmm       VEX.B64.NDS3.L0.NP.0F38:6C/r  amx-complex
+tmmultf32ps      tmm,tmm,tmm       VEX.B64.NDS3.L0.66.0F38:48/r  amx-tf32

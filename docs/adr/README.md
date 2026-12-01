@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.85
+version: 1.86
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -208,6 +208,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0157](0157-tbm-bextr.md) | P20 第三十六批：TBM `bextr` 立即数形式（TC-215，**2026-12-01 用户确认「按方案开工」**）：补 2 形式 `r32,r32/m32,imm32` / `r64,r64/m64,imm32`（`XOP.L0[.W].NP.M10:10/r+id`）；生成器新增 `+id` 后缀、类型词 `imm32` 与 `Form/InsnForm.ibw`，编码器按 `ibw` 发射并做 32 位值域检查（对象格式符号立即数报 `AS199`），反汇编按 `ibw` 读回；挂既有 `tbm` 键，不动 `xref_access.dat`；不新增能力键/诊断码；审计计数不变 | Accepted | `tools/gen_insn_tables.py` / `tools/insns.dat` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/design-insn-tables.md` |
 | [ADR-0159](0159-amx.md) | P20 第三十八批：Intel AMX（TC-217，**2026-12-01 用户确认「按方案全做」**）：新增 `tmm0`–`tmm7` 寄存器类与类型词 `tmm`/`m512sib`（强制 SIB），补 25 助记符 / 25 形式——AMX-TILE 7、AMX-INT8 4、AMX-BF16 1、AMX-FP16 1、AMX-FP8 4（VEX MAP5）、AMX-TRANSPOSE 6、AMX-MOVRS 2；生成器让 VEX 接受 `B64`/`M5`/`M6` 并新增 `R0`（rm 固定 0），编码器新增 `OPF_SIB` 强制 SIB；新增 7 个能力键，`sapphirerapids` 挂 tile/int8/bf16 |
 | [ADR-0158](0158-keylocker.md) | P20 第三十七批：Intel Key Locker（TC-216，**2026-12-01 用户确认「按方案开工」**）：补 11 助记符 / 11 形式——`encodekey128/256`（`r32,r32`）、`loadiwkey`（`xmm,xmm`）、`aesenc/dec128kl`（`xmm,m384`）、`aesenc/dec256kl`（`xmm,m512`）、`aesenc/decwide128kl` 与 `aesenc/decwide256kl`（单内存 `m384/m512`，扩展号 `/0`～`/3`）；新增类型词 `m384` 与能力键 `kl`/`aeskle`/`widekl`，挂 `tigerlake`/`alderlake`/`raptorlake`；全部复用 `SSE` 传统编码，不改 C 代码 |
+| [ADR-0160](0160-amx-complex-tf32.md) | P20 第三十九批：Intel AMX-COMPLEX 与 AMX-TF32（TC-218，**2026-12-01 用户选定「COMPLEX + TF32」范围**）：补 3 助记符 / 3 形式——`tcmmimfp16ps`/`tcmmrlfp16ps`（`VEX.B64.NDS3.L0.66/NP.0F38:6C`）与 `tmmultf32ps`（`VEX.B64.NDS3.L0.66.0F38:48`）；新增能力键 `amx-complex`/`amx-tf32`（父 `amx-tile`），不挂型号；更正 ADR-0159「NASM 3.02 不认 AMX-COMPLEX」的事实前提；登记 NASM 对 `TMMULTF32PS` 缺 `LONG` 元数据的 BUG-045；编码器/反汇编预期零改动 | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / 两张生成表 / `tests/` / `.ai/bug-log.md` / `docs/syntax-v0.1.md` / `docs/design-insn-tables.md` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

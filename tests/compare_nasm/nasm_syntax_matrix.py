@@ -1431,6 +1431,13 @@ CASES = [
     ('tc217-t2rpntlvwz1t1', 'bits 64\nt2rpntlvwz1t1 tmm0, [rax+rbx]\n'),
     ('tc217-tileloaddrs', 'bits 64\ntileloaddrs tmm0, [rax+rbx]\n'),
     ('tc217-tileloaddrst1', 'bits 64\ntileloaddrst1 tmm0, [rax+rbx]\n'),
+    # TC-218 / ADR-0160：Intel AMX-COMPLEX 与 AMX-TF32。
+    ('tc218-tcmmimfp16ps', 'bits 64\ntcmmimfp16ps tmm0, tmm1, tmm2\n'),
+    ('tc218-tcmmimfp16ps-hi', 'bits 64\ntcmmimfp16ps tmm7, tmm3, tmm5\n'),
+    ('tc218-tcmmrlfp16ps', 'bits 64\ntcmmrlfp16ps tmm0, tmm1, tmm2\n'),
+    ('tc218-tcmmrlfp16ps-hi', 'bits 64\ntcmmrlfp16ps tmm7, tmm3, tmm5\n'),
+    ('tc218-tmmultf32ps', 'bits 64\ntmmultf32ps tmm0, tmm1, tmm2\n'),
+    ('tc218-tmmultf32ps-hi', 'bits 64\ntmmultf32ps tmm1, tmm6, tmm7\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

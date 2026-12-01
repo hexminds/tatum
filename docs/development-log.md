@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.301
+version: 0.302
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5361,3 +5361,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 能力键 7 个：`amx-tile`（根）、`amx-int8`/`amx-bf16`/`amx-fp16`/`amx-fp8`/`amx-transpose`/`amx-movrs`（父级 `amx-tile`）；`sapphirerapids` 只挂前三者。`xref_access.dat` 追加 24 条（`tilerelease` 无操作数不登记）；`k` 的匹配排除 `tmm`。
 - 验证：红阶段 `test_lang_asm` 36 项失败、`test_lang_disasm` 30 条 DecCase 全失败；绿阶段 **12438** / **7397**、矩阵 1166→**1197**（1173 条逐字节相同、EXPECT 不符 0）；Debug/Release 各 **284/284**；审计两侧成功 1229→**1231**、候选 49→**47**、未定 599，`--check` 一致；30 条 DecCase 与 NASM 3.02 逐字节一致。形式 3459→**3484**、助记符 1658→**1683**、`insns.dat` 4196→**4237** 行、类型词 89→**91**、键 87→**94**、寄存器 204→**212**。
 - 版本：`development-status.md` 2.118→2.119（含「关键数字」表刷新：4226/3484/1683/91/94、12438、7397、226 份文档与 159 ADR、诊断 860/860）、`development-log.md` 0.300→0.301、`plan/roadmap.md` 0.146→0.147、`design-insn-tables.md` 0.90→0.91、`syntax-v0.1.md` 1.45→1.46、ADR-0159 0.2→0.3、审计报告重新生成、`diagnostics.md` 重新生成（覆盖 860/860）。
+
+## 2026-12-01 Intel AMX-COMPLEX 与 AMX-TF32（TC-218 / ADR-0160）
+
+- 用户确认「确认，开始实现」；L2，ADR-0160。补 3 个助记符 / 3 个形式，全部复用 ADR-0159 的 `tmm`、`VEX.NDS3` 与 `B64`，编码器与反汇编零改动：`tcmmimfp16ps`（`C4 E2 69 6C C1`）与 `tcmmrlfp16ps`（`C4 E2 68 6C C1`）挂 `amx-complex`，二者共用 opcode `6C`、靠 pp（66/NP）区分；`tmmultf32ps`（`C4 E2 69 48 C1`）挂 `amx-tf32`。
+- 取证：NASM 3.02 `-f bin` 实测三条全部接受，`ndisasm -b 64` 原样解回；手册 F.1.102 标 `TCMMIMFP16PS`/`TCMMRLFP16PS` 为 `LONG,PROT,AMXCOMPLEX,X86_64`、`TMMULTF32PS` 为 `AMXTF32`。据此更正 ADR-0159「NASM 3.02 不认 AMX-COMPLEX」的事实前提（不改变其编码决策）。
+- 能力键 `amx-complex`/`amx-tf32`（父级 `amx-tile`，`[isa]` 94→**96**），不挂任何型号；`sapphirerapids` 仍只具 `amx-tile`/`amx-int8`/`amx-bf16`，因此拒绝这三条。`xref_access.dat` 追加 3 条 `w r r`。
+- NASM 元数据缺口：`tmmultf32ps`（以及既有 `tdpbf8ps`、`ttransposed`）在 `bits 16`/`bits 32` 下被接受且字节与 64 位相同；SDM 规定 AMX 仅限 64 位模式，本仓按 `B64` 拒绝，记 BUG-045。
+- 验证：红阶段 `test_lang_asm` 8 项失败、`test_lang_disasm` 3 条 DecCase 失败；绿阶段 **12466** / **7415**、矩阵 1197→**1203**（1179 条逐字节相同、EXPECT 不符 0）；Debug/Release 各 **284/284**；审计 1231/47/599 **不变**（试探模板不含 `tmm` 操作数，三条归「未定」）、`--check` 逐字节一致。助记符 1683→**1686**、形式 3484→**3487**、`insns.dat` 4237→**4241** 行、类型词 91 不变、键 94→**96**、寄存器 212 不变。
+- 版本：`development-status.md` 2.119→2.120（关键数字表刷新：4241/3487/1686/91/96、12466、7415、227 份文档与 160 ADR）、`development-log.md` 0.301→0.302、`plan/roadmap.md` 0.147→0.148、`design-insn-tables.md` 0.91→0.92、`syntax-v0.1.md` 1.46→1.47、ADR 索引 1.85→1.86、ADR-0160 0.1（Accepted）、审计报告重新生成。

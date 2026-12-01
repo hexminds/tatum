@@ -1600,3 +1600,30 @@
      特例是 base=101。该误判已在 ADR-0159 §2 与 §4 撤回，未作为缺陷登记。
   3. 判责顺序固定为「SDM 原文 → 第二种解码器 → 实测字节」，三者不一致时
      先怀疑自己的读法。
+
+## BUG-045 NASM 3.02 的 AMX-FP8/AMX-TF32/AMX-TRANSPOSE 缺少 LONG/PROT 元数据
+
+- **日期**：2026-12-01T00:00:00+08:00
+- **类别**：环境 / 外部工具（S-02 NASM 3.02，`nasm -v` 报
+  `NASM version 3.02 compiled on Jun 28 2026`）——**不是本仓代码缺陷**。
+- **现象**（`-f bin` 实测）：`bits 16` 与 `bits 32` 下，下列 AMX 指令被接受，
+  且编出的字节与 `bits 64` 完全相同：
+  1. `tmmultf32ps tmm0, tmm1, tmm2` → `C4 E2 69 48 C1`；
+  2. `tdpbf8ps tmm0, tmm1, tmm2` → `C4 E5 68 FD C1`；
+  3. `ttransposed tmm0, tmm1` → `C4 E2 7A 5F C1`。
+  同族的 `tcmmimfp16ps`/`tcmmrlfp16ps`、`tdpfp16ps`、`tdpbf16ps`、
+  `tileloaddrs` 在 `bits 16`/`bits 32` 下均被正确拒绝
+  （`instruction not supported in ... mode`）。
+- **判责依据**：SDM Vol.2A 的 AMX 章节规定这些指令只在 64 位模式合法
+  （`tmm` 寄存器只存在于 64 位模式）；NASM 手册 F.1.102 中
+  `TCMMIMFP16PS`/`TCMMRLFP16PS` 带 `LONG,PROT,X86_64`，而
+  `TMMULTF32PS`、`TDPBF8PS`、`TTRANSPOSED` 缺少 `LONG`/`PROT`，
+  NASM 只是忠实执行了自己不完整的元数据。
+- **本仓口径**（ADR-0159、ADR-0160）：AMX 全部形式带 `B64`，`bits 16`/`bits 32`
+  一律拒绝；不跟随 NASM 的接受范围。
+- **验证**：NASM 3.02 逐条实测（上列字节与报错原文）；`ndisasm -b 64` 对
+  `bits 64` 字节原样解回。
+- **教训**：
+  1. NASM 的 `LONG` 元数据在同一族内也可能不一致；新模式族要逐条核对
+     `bits 16`/`bits 32`，不能只抽一条代表。
+  2. 「NASM 接受了」不等于「模式合法」；AMX 的模式判据以 SDM 为准。

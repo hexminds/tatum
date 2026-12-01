@@ -1250,6 +1250,11 @@ static const DecCase DEC_CASES[] = {
         {64, "C4 E2 79 6F 04 18", "t2rpntlvwz1t1 tmm0, [rax+rbx]", false},
         {64, "C4 E2 7B 4A 04 18", "tileloaddrs tmm0, [rax+rbx]", false},
         {64, "C4 E2 79 4A 04 18", "tileloaddrst1 tmm0, [rax+rbx]", false},
+    /* TC-218 / ADR-0160：Intel AMX-COMPLEX 与 AMX-TF32 */
+        /* 6C 一码三义：F3=ttdpbf16ps、66=tcmmimfp16ps、NP=tcmmrlfp16ps */
+        {64, "C4 E2 69 6C C1", "tcmmimfp16ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E2 68 6C C1", "tcmmrlfp16ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E2 69 48 C1", "tmmultf32ps tmm0, tmm1, tmm2", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
