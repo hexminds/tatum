@@ -2,7 +2,7 @@
 card_id: TC-230
 title: P20 第四十七批（首批）：APX PUSH2/POP2 的 EVEX map4 四形式
 level: L3
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-12-02
 related_adr: [ADR-0170]
@@ -17,6 +17,8 @@ related_inv: [INV-01, INV-02, INV-03]
 Confirmed（2026-12-02T00:27:19+08:00 用户经选项卡片选定「APX push2
 前置方案」，2026-12-02T00:51:35+08:00 确认「按方案开工」；ADR-0170
 已置 Accepted，可以写实现代码）
+Completed（2026-12-02T01:27:37+08:00 用户授权提交推送，提交 `bfb642a`，
+`origin/master...HEAD` = 0/0；卡内实现与验证均已收口）
 
 ## 目标
 
