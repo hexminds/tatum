@@ -1406,6 +1406,15 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 19 57", "pushp r31", false},
         {64, "D5 18 58", "popp r16", false},
         {64, "D5 19 5F", "popp r31", false},
+    /* TC-233 / ADR-0173：movsx/movzx 的 r16 目的。66 必须改变目的宽度，
+     * 否则解码结果重编会丢掉前缀（往返断裂）。 */
+        {64, "66 0F BF C3", "movsx ax, bx", false},
+        {64, "0F BF C3", "movsx eax, bx", false},
+        {64, "66 0F B7 C3", "movzx ax, bx", false},
+        {64, "66 0F BE C3", "movsx ax, bl", false},
+        {64, "66 0F BF 03", "movsx ax, word [rbx]", false},
+        {64, "66 0F B7 03", "movzx ax, word [rbx]", false},
+        {64, "66 45 0F BF C1", "movsx r8w, r9w", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2083,6 +2092,17 @@ static const RtCase RT_CASES[] = {
      "popp rax\n"
      "popp r15\n",
      "cpu apx\n"},
+    /* TC-233 / ADR-0173：r16 目的的整段往返。`movsx ax, bx` 带 66，
+     * `movsx eax, bx` 不带——两条必须各自回到原字节。 */
+    {64,
+     "movsx ax, bx\n"
+     "movsx eax, bx\n"
+     "movzx ax, bx\n"
+     "movzx eax, bx\n"
+     "movsx ax, bl\n"
+     "movsx ax, word [rbx]\n"
+     "movsx r8w, r9w\n",
+     NULL},
     /* TC-232 / ADR-0172：EGPR 两路整段往返。 */
     {64,
      "cpu apx\n"

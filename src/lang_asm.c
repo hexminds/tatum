@@ -8972,16 +8972,6 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                     return false;
                 }
             }
-            /* movsxw/movzxw 的 16 位目标：SDM 没有 r16,r/m16 形式。 */
-            if (ra->src_w == 2 && ol->ops[0].kind == OP_REG &&
-                ol->ops[0].reg && ol->ops[0].reg->width == 2) {
-                diag_error_c_at(
-                    "AS105", a->file, ol->ops[0].line, ol->ops[0].col,
-                    "operand 1 of '%s' must be a 32-bit or 64-bit general "
-                    "register",
-                    mn);
-                return false;
-            }
         }
         const InsnDef *base = insn_db_lookup(ra->base);
         if (base) {

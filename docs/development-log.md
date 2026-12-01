@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.314
+version: 0.315
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5494,3 +5494,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 实现期补 D7 / `AS264`：`regs.dat` 是全局名字表，`mov rax, [r16]` 会落到 `emit_modrm()` 的 `code & 7` 静默编成 `[rax]`；在 `dispatch_insn()` 入口拦下 EGPR 作基址/变址（只限宽度 1/2/4/8 的 GPR，VSIB 向量变址不受影响）。已回写 ADR §3 D7、§7 与任务卡。
 - 验证：红阶段 11 条矩阵不符、23 项汇编失败、8 项反汇编失败；绿阶段 `test_lang_asm` 12911→**12949**、`test_lang_disasm` 7923→**8023**，矩阵 1319→**1330**（1306 `same`、不符 0）；审计 1264/14/599 与 `--check` 均不变（模板只用 R0–R15）；`REGS[]` 212→**228**、诊断码 504→**505**（覆盖 882/882），助记符 1713 / 形式 3529 / 键 103 / `insns.dat` 4302 行均不变；Debug/Release 各 **284/284**、0 warning（两次全量各出现一次 golden 写盘瞬态，单跑与整轮重跑均恢复，判为 `-j 16` 并发写盘竞争）。
 - 版本：`development-status.md` 2.131→2.132、`development-log.md` 0.313→0.314、`plan/roadmap.md` 0.157→0.158、`design-insn-tables.md` 0.99→0.100、`syntax-v0.1.md` 1.55→1.56、ADR 索引 1.100→1.101、ADR-0172 0.1→0.2（Accepted）、`diagnostics.md` 由 `gen_diag_codes.py` 重生成（多一枚 `AS264`，frontmatter 仍 0.1）。
+
+## 2026-12-02 P20 第四十八批：movsx / movzx 的 r16 目的形式（TC-233 / ADR-0173）
+
+- 用户「继续」后，先把剩余 14 条审计候选全量分族取证（`temp/probe_movsx16.py`、`temp/probe_rest14.py`、`temp/probe_d2.py`，NASM 3.02 `-f bin`），四族结论：`movsx`/`movzx` 的 r16 目的 4 条为真缺口；`cvtsi2s*`/`vcvtsi2s*` 缺省宽度 4 条（NASM 静默取 dword，与 ADR-0122 D6 的 x87 口径绑定）；x87 `fiadd`/`ficom` 2 条为已登记偏离；`bswap ax`（`86 c4`，改写成 `xchg ah,al`）、`lea eax,1`（`8d 04 25 ..`，隐式 abs）、`movabs eax,1`（`b8 ..`，放宽到 r32）、`jmpe ax`（`66 0f 00 f0`，真指令 `0F 00 /6`）为 NASM 特例。
+- 取证推翻一处源码注释：`lang_asm.c` 的宽度别名分支断言「SDM 没有 r16,r/m16 形式」。SDM Vol.2B 的 MOVSX/MOVZX 条目明确列出 `0F BF /r MOVSX r16, r/m16` 与 `0F B7 /r MOVZX r16, r/m16`，NASM 手册附录 F（审计模板来源）与实测 `movsx ax, bx`=`66 0f bf c3`、`movzx ax, bx`=`66 0f b7 c3`、`movsx ax, word [rbx]`=`66 0f bf 03`、`movsx r8w, r9w`=`66 45 0f bf c1` 三方一致。
+- 实现只有两处：`tools/insns.dat` 加 `movsx gpr16,rm16 GPR.0F:BF/r` 与 `movzx gpr16,rm16 GPR.0F:B7/r`（各贴同助记符的 `gpr16,rm8` 之后）；`src/lang_asm.c` 删除那段硬编码拒绝。编码器路径零改动——16 位目的沿用既有 66 前缀逻辑（`movsx ax, bl` 早已可用）。
+- 反汇编不改匹配器：新行在第一趟以 `width_ok(2)` 命中。此前 `66 0F BF C3` 第一趟无行可命中，落到第二趟「把 66 当纯前缀」匹配 `gpr32,rm16`，输出 `movsx eax, bx`，重编得 `0F BF C3`（往返断裂）；补行后解成 `movsx ax, bx`，往返复原。同批翻转两条同源错误的旧断言：`movzx ax, ax`（NASM 编 `66 0F B7 C0`）与 `movsxw/movzxw ax, bx`。
+- 裸内存仍要求显式宽度词：`movsx ax, [rbx]` 报 `AS119`，与 NASM 的 `invalid operand sizes` 同口径；不做「按目的宽度推源宽度」的推断。`AS119` 的提示仍取单一 `size_hint`（只写 `add byte`），文案改进属 L0，另案。
+- 验证：红阶段 8 项汇编失败、16 项反汇编失败（含两条往返断裂）、9 条矩阵不符；绿阶段 `test_lang_asm` 12949→**12981**、`test_lang_disasm` 8023→**8090**，矩阵 1330→**1340**（1316 `same`、1320 条 NASM 通过、不符 0）；审计 1264/14/599→**1268/10/599** 且 `--check` 一致；诊断调用点 882→**881**（删掉一处 `AS105` 调用点，覆盖率仍 100%）、码仍 505；形式 3529→**3531**、助记符 1713 / 键 103 不变、`insns.dat` 4302→**4307** 行；Debug/Release 各 **284/284**、0 warning。
+- 版本：`development-status.md` 2.132→2.133、`development-log.md` 0.314→0.315、`plan/roadmap.md` 0.158→0.159、`design-insn-tables.md` 0.100→0.101、`syntax-v0.1.md` 1.56→1.57、ADR 索引 1.102→1.103、ADR-0173 0.1→0.2（Accepted）、审计报告 1.0→1.1。

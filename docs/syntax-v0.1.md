@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.56
+version: 1.57
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -844,7 +844,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   ymm2` 编 `C5 F4 C2 C2 01`、`vcmpeqps k1, xmm0, xmm1` 编 EVEX 形式
   `62 F1 7C 08 C2 C9 00`。别名只在源码层接受，反汇编仍输出基础助记符与 imm8；CPU 门控与基础指令相同（`sse`/`sse2`/`avx`）。
 - PCLMULQDQ 别名（TC-169 / ADR-0121）：`pclmul{lq,hq}{lq,hq}dq` 与加 `v` 前缀的 VEX/EVEX 版共 8 个名字，等价于 `pclmulqdq`（或 `vpclmulqdq`）加固定 imm8——名字里首段 `lq`/`hq` 选 imm8 的 bit0、次段选 bit4，即 `lqlq`=`00h`、`hqlq`=`01h`、`lqhq`=`10h`、`hqhq`=`11h`。例如 `pclmulhqhqdq xmm0, xmm1` 编 `66 0F 3A 44 C1 11`、`vpclmulhqhqdq zmm0, zmm1, zmm2` 编 `62 F3 75 48 44 C2 11`。别名不接受立即数操作数（`pclmulhqhqdq xmm0, xmm1, 0x11` 报错，与 NASM 相同），反汇编仍输出基础助记符与 imm8；门控随基础指令（`pclmul`/`avx`）。
-- 宽度固定与改名别名（TC-227 / ADR-0167）：`movsxb`/`movsxw`/`movzxb`/`movzxw` 等价于 `movsx`/`movzx` 并把**源**宽度固定为 8/16 位，内存源可省略宽度词（`movsxb eax, [ebx]` 编 `67 0F BE 03`、`movsxw eax, bx` 编 `0F BF C3`）；寄存器源必须是同宽 GPR，显式内存宽度与固定宽度冲突时拒绝。SDM 没有 `MOVSX/MOVZX r16, r/m16` 形式，`movsxw ax, bx`/`movzxw ax, bx` 报错。`salx` 等价于 `shlx`（BMI2），`vbcstnebf16ps` 等价于 `vbcstnebf162ps`（`avxneconvert`），字节、门控与反汇编均与基础指令相同；反汇编仍输出基础助记符。
+- 宽度固定与改名别名（TC-227 / ADR-0167）：`movsxb`/`movsxw`/`movzxb`/`movzxw` 等价于 `movsx`/`movzx` 并把**源**宽度固定为 8/16 位，内存源可省略宽度词（`movsxb eax, [ebx]` 编 `67 0F BE 03`、`movsxw eax, bx` 编 `0F BF C3`）；寄存器源必须是同宽 GPR，显式内存宽度与固定宽度冲突时拒绝。`movsx`/`movzx` 的 16 位目的形式（`66 0F BF C3` / `66 0F B7 C3`）自 ADR-0173 起支持：`movsx ax, bx`、`movsxw ax, bx` 都编成 `66 0F BF C3`，裸内存 `movsx ax, [rbx]` 仍要显式宽度词（源可为 byte 或 word）。`salx` 等价于 `shlx`（BMI2），`vbcstnebf16ps` 等价于 `vbcstnebf162ps`（`avxneconvert`），字节、门控与反汇编均与基础指令相同；反汇编仍输出基础助记符。
 - 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、`movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、`paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/ `psubq`、`paddsb`/`paddsw`/`paddusb`/`paddusw`、`psubsb`/ `psubsw`/`psubusb`/`psubusw`、`pmullw`/`pmulhw`/`pmulhuw`/ `pmuludq`/`pmaddwd`/`psadbw`、`pand`/`pandn`/`por`/`pxor`、`pcmpeqb`/`pcmpeqw`/`pcmpeqd`、`pcmpgtb`/`pcmpgtw`/`pcmpgtd`、`punpcklbw`/`punpcklwd`/`punpckldq`/`punpcklqdq` 与 `punpckhbw`/`punpckhwd`/`punpckhdq`/`punpckhqdq`、`packsswb`/`packssdw`/`packuswb`、`pavgb`/`pavgw`、`pminsw`/ `pmaxsw`、`pminub`/`pmaxub`、`psllw`/`pslld`/`psllq`、`psrlw`/`psrld`/`psrlq`、`psraw`/`psrad`（第二操作数为 xmm/m128 或 imm8）、`pslldq`/`psrldq`（第二操作数为 imm8）、`pshufd`/`pshuflw`/`pshufhw`（第三操作数为 imm8）。
 - 打包浮点与重复传送（SSE3）：`addsubps`/`addsubpd`、`haddps`/`haddpd`、`hsubps`/`hsubpd`、`movsldup`/`movshdup`/ `movddup`、`lddqu`（仅内存源）、`fisttp`（x87 截断存储整数）、`monitor`/`mwait`。
 - 打包整数（SSSE3）：`pshufb`、`phaddw`/`phaddd`/`phaddsw`、`phsubw`/`phsubd`/`phsubsw`、`pmaddubsw`/`pmulhrsw`、`psignb`/`psignw`/`psignd`、`pabsb`/`pabsw`/`pabsd`、`palignr`（第三操作数为 imm8）。

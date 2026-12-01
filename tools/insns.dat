@@ -1925,6 +1925,9 @@ bswap       gpr32             GPR.0F:C8/o              i486
 bswap       gpr64             GPR.0F:C8/o              i486
 
 movsx       gpr16,rm8         GPR.0F:BE/r              i386
+# `0F BF /r` 的 16 位目的形式（`66 0F BF C3` = `movsx ax, bx`，ADR-0173）。
+# SDM Vol.2B 明确列出 MOVSX r16, r/m16，NASM 手册附录 F 与实测字节一致。
+movsx       gpr16,rm16        GPR.0F:BF/r              i386
 movsx       gpr32,rm8         GPR.0F:BE/r              i386
 movsx       gpr32,rm16        GPR.0F:BF/r              i386
 movsx       gpr64,rm8         GPR.0F:BE/r              i386
@@ -1939,6 +1942,8 @@ movsxd      gpr32,rm32        GPR.B64.NONE:63/r        -
 movsxd      gpr64,rm32        GPR.NONE:63/r            -
 
 movzx       gpr16,rm8         GPR.0F:B6/r              i386
+# 同 movsx：`66 0F B7 C3` = `movzx ax, bx`（ADR-0173）。
+movzx       gpr16,rm16        GPR.0F:B7/r              i386
 movzx       gpr32,rm8         GPR.0F:B6/r              i386
 movzx       gpr32,rm16        GPR.0F:B7/r              i386
 movzx       gpr64,rm8         GPR.0F:B6/r              i386

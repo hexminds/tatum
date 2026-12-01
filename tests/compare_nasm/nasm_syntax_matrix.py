@@ -1576,6 +1576,16 @@ CASES = [
     ('tc232-pushp-r31', 'bits 64\npushp r31\n'),
     ('tc232-popp-r16', 'bits 64\npopp r16\n'),
     ('tc232-popp-r31', 'bits 64\npopp r31\n'),
+    ('tc233-movsx-ax-bx', 'bits 64\nmovsx ax, bx\n'),
+    ('tc233-movzx-ax-bx', 'bits 64\nmovzx ax, bx\n'),
+    ('tc233-movsxw-ax-bx', 'bits 64\nmovsxw ax, bx\n'),
+    ('tc233-movzxw-ax-bx', 'bits 64\nmovzxw ax, bx\n'),
+    ('tc233-movsx-ax-word-mem', 'bits 64\nmovsx ax, word [rbx]\n'),
+    ('tc233-movzx-ax-word-mem', 'bits 64\nmovzx ax, word [rbx]\n'),
+    ('tc233-movsx-ax-bl', 'bits 64\nmovsx ax, bl\n'),
+    ('tc233-movsx-r8w-r9w', 'bits 64\nmovsx r8w, r9w\n'),
+    ('tc233-movsx-bits16', 'bits 16\nmovsx ax, bx\n'),
+    ('tc233-movsx-bits32', 'bits 32\nmovzx ax, bx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

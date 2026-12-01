@@ -1814,7 +1814,12 @@ static void run_tests(void) {
     }
     asm_fail("movzx rax, eax\n");     /* movzx 无 32 位源 */
     asm_fail("movsx eax, eax\n");     /* movsx 32 位源仅支持 64 位目标 */
-    asm_fail("movzx ax, ax\n");       /* 目标宽度必须大于源 */
+    {
+        /* ADR-0173：r16 目的形式存在，同宽（无意义但合法）也照 NASM 接受。
+         * 原先这里按「目标宽度必须大于源」判负，前提同样不成立。 */
+        const unsigned char w[] = {0x66, 0x0F, 0xB7, 0xC0};
+        asm_ok("movzx ax, ax\n", w, sizeof w);
+    }
     asm_fail("movsx al, byte [rax]\n");
     asm_fail("movzx eax, [rax]\n");   /* 内存源缺少宽度前缀 */
     asm_fail("movzx eax, 1\n");
@@ -1883,8 +1888,14 @@ static void run_tests(void) {
     asm_fail("movzxw eax, bl\n");
     asm_fail("movsxb eax, word [ebx]\n");
     asm_fail("movsxw eax, byte [ebx]\n");
-    asm_fail("movsxw ax, bx\n"); /* SDM 无 MOVSX r16, r/m16 形式 */
-    asm_fail("movzxw ax, bx\n");
+    {
+        /* ADR-0173 翻转这两条：SDM Vol.2B 确有 MOVSX/MOVZX r16, r/m16，
+         * NASM 实测与 TC-233 正例同字节。 */
+        const unsigned char msx[] = {0x66, 0x0F, 0xBF, 0xC3};
+        const unsigned char mzx[] = {0x66, 0x0F, 0xB7, 0xC3};
+        asm_ok("movsxw ax, bx\n", msx, sizeof msx);
+        asm_ok("movzxw ax, bx\n", mzx, sizeof mzx);
+    }
     asm_fail("cpu bmi2\nsalx eax, ebx, 3\n");
     asm_fail("cpu bmi2\nsalx ax, bx, cx\n");
     asm_fail("movsxb eax\n");
@@ -20975,6 +20986,43 @@ static void run_tests(void) {
         asm_fail("bits 32\npush2 r16, r17\n");
         asm_fail("cpu x86-64\npush2 r16, r17\n");
         asm_fail("cpu x86-64\npushp r31\n");
+    }
+
+    /* ---------------- TC-233 / ADR-0173：movsx/movzx 的 r16 目的 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_movsx16.py）。66 前缀随「模式默认
+         * 操作数尺寸 ≠ 16」出现，与既有 gpr16 形式同规则。 */
+        const unsigned char movsx_ax_bx[]  = {0x66, 0x0F, 0xBF, 0xC3};
+        const unsigned char movzx_ax_bx[]  = {0x66, 0x0F, 0xB7, 0xC3};
+        const unsigned char movsx_ax_bl[]  = {0x66, 0x0F, 0xBE, 0xC3};
+        const unsigned char movsx_ax_mw[]  = {0x66, 0x0F, 0xBF, 0x03};
+        const unsigned char movzx_ax_mw[]  = {0x66, 0x0F, 0xB7, 0x03};
+        const unsigned char movsx_ax_mb[]  = {0x66, 0x0F, 0xBE, 0x03};
+        const unsigned char movsx_r8w_r9w[] = {0x66, 0x45, 0x0F, 0xBF, 0xC1};
+        const unsigned char movsx_ax_bx_16[] = {0x0F, 0xBF, 0xC3};
+
+        asm_ok("movsx ax, bx\n", movsx_ax_bx, sizeof movsx_ax_bx);
+        asm_ok("movzx ax, bx\n", movzx_ax_bx, sizeof movzx_ax_bx);
+        /* movsxw/movzxw 是源码层宽度别名：把**源**固定成 2，字节同上。 */
+        asm_ok("movsxw ax, bx\n", movsx_ax_bx, sizeof movsx_ax_bx);
+        asm_ok("movzxw ax, bx\n", movzx_ax_bx, sizeof movzx_ax_bx);
+        asm_ok("movsx ax, bl\n", movsx_ax_bl, sizeof movsx_ax_bl);
+        asm_ok("movsx ax, word [rbx]\n", movsx_ax_mw, sizeof movsx_ax_mw);
+        asm_ok("movzx ax, word [rbx]\n", movzx_ax_mw, sizeof movzx_ax_mw);
+        asm_ok("movsx ax, byte [rbx]\n", movsx_ax_mb, sizeof movsx_ax_mb);
+        asm_ok("movsx r8w, r9w\n", movsx_r8w_r9w, sizeof movsx_r8w_r9w);
+        /* 16 位模式默认就是 16 位操作数，不发 0x66。 */
+        asm_ok("bits 16\nmovsx ax, bx\n", movsx_ax_bx_16,
+               sizeof movsx_ax_bx_16);
+
+        /* 负例：裸内存仍要显式宽度词；别名固定源宽后尺寸不匹配要拒；
+         * 目的/源宽度必须成对（16 位目的不能配 32 位源）。 */
+        asm_fail("movsx ax, [rbx]\n");
+        asm_fail("movzx ax, [rbx]\n");
+        asm_fail("movsxw ax, bl\n");
+        asm_fail("movsx ax, eax\n");
+        asm_fail("movzx ax, eax\n");
+        asm_fail("bits 32\nmovsx ax, r8w\n");
     }
 
     lang_pool_free(g_pool);

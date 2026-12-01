@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.101
+version: 1.103
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -220,7 +220,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0169](0169-future-isa-msr-and-bitrev.md) | P20 第四十六批：未来 ISA 三条（TC-229，**2026-12-01 用户选定并确认开工**）：`urdmsr`/`uwrmsr`（SSE 0F38:F8，F2/F3 + `/s`/`/r`，挂现有 `x86-64`）与 `vbitrev`（EVEX.M6:81/r.TFV，`vzx` 三档）；新增 `avx512bmm` 键不挂现有 CPU 型号；审计候选预期 23→20 | Accepted | `tools/` / 生成表 / `tests/` / `docs/` |
 | [ADR-0170](0170-apx-push2-pop2-prelude.md) | P20 第四十七批前置方案：APX PUSH2/POP2 族（TC-230，**2026-12-02 用户选定「APX push2 前置方案」**）：六条候选拆三批——EVEX map4 四条（NDD，`FF /6`/`8F /0`，W 区分 p 后缀）、REX2 两条、EGPR R16–R31；首批只做 R0–R15，新增 `apx` 键并放行生成器/`parse_evex()` 的 map4；审计候选预期 20→16 | Accepted | `tools/gen_insn_tables.py` / `src/lang_disasm.c` / `tools/` / 生成表 / `tests/` / `docs/` |
 | [ADR-0171](0171-apx-rex2-push-pop.md) | P20 第四十七批批次二：APX REX2 `pushp` / `popp`（TC-231，**2026-12-02 用户选定**）：新增 kind=12 表达 `D5 <payload> <50+r|58+r>`，只做 R0–R15 单操作数，反汇编严格校验 payload 08/09；审计候选预期 16→14 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
-| [ADR-0172](0172-apx-egpr.md) | P20 第四十七批批次三：APX EGPR R16–R31（TC-232，**2026-12-02 用户选定**）：`regs.dat` 只加 r16–r31 的 r64 名字并挂 `apx`；EVEX map4 的 rm bit4 落 P0 bit3、vvvv bit4 仍落 P2 bit3，REX2 payload 扩到 18/19；实现期新增 `AS264` 拦下 EGPR 作内存基址/变址，审计候选实际保持 14 | Accepted | `tools/regs.dat` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
+| [ADR-0172](0172-apx-egpr.md) | P20 第四十七批批次三：APX EGPR R16–R31（TC-232，**2026-12-02 用户选定**）：`regs.dat` 只加 r16–r31 的 r64 名字并挂 `apx`；EVEX map4 的 rm bit4 落 P0 bit3、vvvv bit4 仍落 P2 bit3，REX2 payload 扩到 18/19；实现期新增 `AS264` 拦下 EGPR 作内存基址/变址，审计候选实际保持 14 | Accepted |
+| [ADR-0173](0173-movsx-movzx-r16-dest.md) | P20 第四十八批：`movsx` / `movzx` 的 r16 目的形式（TC-233，**2026-12-02 用户选定「清理其它候选」后取证分族**）：补 `gpr16,rm16` 两行（`0F BF` / `0F B7`），删掉 `lang_asm.c` 里基于错误断言「SDM 无 r16,r/m16 形式」的硬编码拒绝，顺带修掉 `66 0F BF C3` 解成 `movsx eax, bx` 的往返断裂；审计候选预期 14→10 | Accepted | `tools/regs.dat` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则
