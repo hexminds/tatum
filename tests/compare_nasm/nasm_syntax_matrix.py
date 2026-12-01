@@ -1241,6 +1241,12 @@ CASES = [
     ('tc206-hn15-eax', 'bits 64\nhint_nop15 eax\n'),
     ('tc206-hn16-rax', 'bits 64\nhint_nop16 rax\n'),
     ('tc206-hn20-eax', 'bits 64\nhint_nop20 eax\n'),
+    ('tc207-vmovw-k-ax', 'bits 64\nvmovw xmm0{k1}, ax\n'),
+    ('tc207-vmovw-kz-ax', 'bits 64\nvmovw xmm0{k1}{z}, ax\n'),
+    ('tc207-vmovw-k-mem', 'bits 64\nvmovw xmm1{k1}, word [rax]\n'),
+    ('tc207-vmovw-kz-mem', 'bits 64\nvmovw xmm1{k1}{z}, word [rax]\n'),
+    ('tc207-vmovw-kz-mem-default', 'bits 64\nvmovw xmm0{k1}{z}, [rax]\n'),
+    ('tc207-vmovw-kz-r9w', 'bits 64\nvmovw xmm0{k3}{z}, r9w\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

@@ -1125,6 +1125,11 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F5 7E 08 6E C1", "vmovw xmm0, xmm1", false},
         {64, "62 F5 7D 08 6E C0", "vmovw xmm0, ax", false},
         {64, "62 F5 7D 08 7E C0", "vmovw ax, xmm0", false},
+    /* TC-207 / ADR-0150：掩码 VMOVW 只落在加载方向；无 aaa 仍走 NM 行。 */
+        {64, "62 F5 7D 89 6E 08", "vmovw xmm1{k1}{z}, word [rax]", false},
+        {64, "62 F5 7D 09 6E 08", "vmovw xmm1{k1}, word [rax]", false},
+        {64, "62 F5 7D 89 6E C0", "vmovw xmm0{k1}{z}, ax", false},
+        {64, "62 D5 7D 8B 6E C1", "vmovw xmm0{k3}{z}, r9w", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -1609,6 +1614,14 @@ static const RtCase RT_CASES[] = {
      "vmovw xmm0, xmm1\n"
      "vmovw xmm0, ax\n"
      "vmovw ax, xmm0\n",
+     "cpu avx10-2\n"},
+    /* TC-207 / ADR-0150：掩码 VMOVW 加载方向整段往返，重编需恢复门控。 */
+    {64,
+     "cpu avx10-2\n"
+     "vmovw xmm0{k1}, ax\n"
+     "vmovw xmm0{k1}{z}, ax\n"
+     "vmovw xmm1{k1}{z}, word [rax]\n"
+     "vmovw xmm0{k3}{z}, r9w\n",
      "cpu avx10-2\n"},
     /* TC-205 / ADR-0148：AVX10.2 饱和转换与 AVX-512F 无符号转换整段往返；
      * `cpu avx10-2` 经 avx10-1 继承 avx512f/avx512vl，两条 0F 行也一并放行。 */

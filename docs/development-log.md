@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.290
+version: 0.291
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5258,3 +5258,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 判据：NASM 3.02 逐字节（ADR-0149 §2 表）与 `x86/preinsns.pl` 的 `0f (0x18 + (i >> 3)) / (i & 7)` 生成规则。`0F18 /1`～`/4`、`/6`、`/7` 与既有 prefetch 六行共用编码：汇编按助记符区分，反汇编按行序把无 66 的内存形判给 prefetch、寄存器形与 `0F18 /5` 判给本族，往返字节不变。
 - 验证：红阶段 `test_lang_asm` 31/11791、`test_lang_disasm` 13/6006 失败、矩阵 31 条不符；绿阶段 **11822** / **6087** 全绿；矩阵 979→**1010**（986 `same`、不符 0）；Debug 284/284；审计 1156 / 122 / 599 不变，`--check` 逐字节一致；`check_insn_tables.py` 与文档门禁全绿。
 - 版本：`development-status.md` 2.107→2.108、`development-log.md` 0.289→0.290、`plan/roadmap.md` 0.135→0.136、`syntax-v0.1.md` 1.38→1.39、`design-insn-tables.md` 0.79→0.80、ADR 索引 1.74→1.75、ADR-0149 0.1→0.2（Accepted）。
+## 2026-12-01 P20 第二十九批：掩码 VMOVW 加载（TC-207 / ADR-0150）
+
+用户确认「按方案开工」。
+
+- `tools/insns.dat` 改写 1 行：`vmovw xmm,r16/m16` 的 `EVEX.NM.66.M5:6E/r.T2` 去掉 `NM`，支持 `{k}{z}`；重生成 `src/lang_insn_tables.h`（1562 助记符 / 3268 形式，数量不变）。
+- 方案偏离：原计划「新增 1 行与 `NM` 行并存」被生成器拒绝（同助记符、同操作数签名判 ambiguous），改为单行改写；ADR-0150 §3/§4 与本卡已同步。
+- 掩码只落在加载方向；存储（`EVEX.NM.66.M5:7E/s.T2`）与向量-向量（`EVEX.NM.F3.M5:6E/r.T2`）保持 `NM`，NASM 3.02 对这两个方向均报 `mask not permitted`；`{1toN}` 由 `m16` 类型词拒绝。
+- 测试：`test_lang_asm` 新增 7 条正例、3 条负例并翻转 TC-202 的 `vmovw xmm0{k1}, ax`；`test_lang_disasm` 增 4 条 DecCase 与 3 行往返；矩阵增 6 条 `tc207-*`。
+- 验证：红阶段 `test_lang_asm` 7/11833、`test_lang_disasm` 5/6096 失败、矩阵 6 条不符；绿阶段 **11840** / **6127**、矩阵 1016 条（992 `same`、不符 0）；Debug/Release 各 284/284；审计 1156 / 122 / 599 不变，`--check` 一致。
+- 版本：`development-status.md` 2.108→2.109、`development-log.md` 0.290→0.291、`plan/roadmap.md` 0.136→0.137、`syntax-v0.1.md` 1.39→1.40、`design-insn-tables.md` 0.80→0.81、ADR 索引 1.75→1.76、ADR-0150 0.1→0.2（Accepted）。

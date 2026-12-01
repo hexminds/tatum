@@ -19273,6 +19273,35 @@ static void run_tests(void) {
             const unsigned char w[] = {0x62, 0xC5, 0x7D, 0x08, 0x7E, 0xC1};
             asm_ok("vmovw r9w, xmm16\n", w, sizeof w);
         }
+        /* TC-207 / ADR-0150：加载方向收 {k}{z}，存储与向量-向量方向仍不收。 */
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x09, 0x6E, 0xC0};
+            asm_ok("vmovw xmm0{k1}, ax\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x89, 0x6E, 0xC0};
+            asm_ok("vmovw xmm0{k1}{z}, ax\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x89, 0x6E, 0xC8};
+            asm_ok("vmovw xmm1{k1}{z}, ax\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x89, 0x6E, 0x08};
+            asm_ok("vmovw xmm1{k1}{z}, word [rax]\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x09, 0x6E, 0x08};
+            asm_ok("vmovw xmm1{k1}, word [rax]\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xF5, 0x7D, 0x89, 0x6E, 0x00};
+            asm_ok("vmovw xmm0{k1}{z}, [rax]\n", w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x62, 0xD5, 0x7D, 0x8B, 0x6E, 0xC1};
+            asm_ok("vmovw xmm0{k3}{z}, r9w\n", w, sizeof w);
+        }
         /* 既有 vmovd 的 VEX 短形与 EVEX(66) 行必须逐字节不变。 */
         {
             const unsigned char w[] = {0xC5, 0xF9, 0x6E, 0xC0};
@@ -19288,8 +19317,10 @@ static void run_tests(void) {
         asm_fail("vmovd zmm0, zmm1\n");
         asm_fail("vmovw zmm0, zmm1\n");
         asm_fail("vmovd xmm0{k1}, xmm1\n");
-        asm_fail("vmovw xmm0{k1}, ax\n");
         asm_fail("vmovw xmm0{k1}, xmm1\n");
+        asm_fail("vmovw ax{k1}, xmm0\n");
+        asm_fail("vmovw xmm0{k1}, eax\n");
+        asm_fail("vmovw xmm0{k1}, [rax]{1to8}\n");
     }
     /* ---------------- TC-205 / ADR-0148：AVX10.2 饱和转换 + AVX-512F 无符号转换 ---------------- */
     {
