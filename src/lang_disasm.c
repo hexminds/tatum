@@ -1568,8 +1568,19 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         return false;
     }
 
+    /* XOP /is4：ModRM 之后还有一个 imm8，高 4 位是第四寄存器号（低 4 位
+     * 保留为 0）。低 4 位非 0 的字节无法用 tatum 语法重编，按不解处理。 */
+    int is4_val = -1;
+    if (f->is4) {
+        is4_val = rd8(c);
+        if (is4_val < 0 || (is4_val & 0x0F) != 0) {
+            return false;
+        }
+    }
+
     int reg_idx = -1;
     int rm_idx;
+    int is4_idx = -1;
     /* `/s` 的 ext 也是 0，所以必须先判 store 再判组号，否则 `vmovss m32,xmm`
      * 会被组号校验(reg==0)挡掉。 */
     if (f->store) {
@@ -1583,7 +1594,12 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         rm_idx = (f->role == 3) ? last - 1 : last;
     } else {
         reg_idx = 0;
-        rm_idx = (f->role == 3) ? last - 1 : last;
+        if (f->is4) {
+            rm_idx = f->w ? last : last - 1;
+            is4_idx = f->w ? last - 1 : last;
+        } else {
+            rm_idx = (f->role == 3) ? last - 1 : last;
+        }
     }
     int vvvv_idx = (f->role == 1) ? 1 : (f->role == 2 ? 0 : (f->role == 3 ? 2 : -1));
     if (vvvv_idx >= 0 && f->role != 0 && c->vvvv < 0) {
@@ -1602,6 +1618,7 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         int code = (i == reg_idx) ? c->reg
                  : (i == rm_idx)  ? c->rm
                  : (i == vvvv_idx) ? c->vvvv
+                 : (i == is4_idx)  ? (is4_val >> 4)
                                    : c->reg;
         if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
             return false;

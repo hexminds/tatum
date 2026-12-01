@@ -7017,8 +7017,18 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
 
     int last = f->nops - 1 - f->ib;
-    /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。 */
-    int rm_idx = f->store ? 0 : (f->role == 3 ? last - 1 : last);
+    /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。
+     * is4：W 位选操作数顺序——W0 时 rm=第三、第四进 imm8[7:4]；W1 时相反。 */
+    int is4_idx = -1;
+    int rm_idx;
+    if (f->store) {
+        rm_idx = 0;
+    } else if (f->is4) {
+        rm_idx = f->w ? last : last - 1;
+        is4_idx = f->w ? last - 1 : last;
+    } else {
+        rm_idx = (f->role == 3) ? last - 1 : last;
+    }
     int reg_idx = f->store ? last : 0;
 
     int l = form_ll(f, ol, vw);
@@ -7276,6 +7286,19 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                         rm_mem_w < 0 ? 0 : rm_mem_w, f->kind == 11, d->mn,
                         line, col)) {
         return false;
+    }
+    if (f->is4) {
+        /* XOP /is4：尾随 imm8 的高 4 位是第四个寄存器号，低 4 位保留为 0。
+         * 非 EVEX 的 XOP 只有 0–15 号寄存器，第五位寄存器不能静默截断。 */
+        int code = ol->ops[is4_idx].reg->code;
+        if (code < 0 || code > 15) {
+            diag_error_c_at("AS187", a->file, ol->ops[is4_idx].line,
+                            ol->ops[is4_idx].col,
+                            "invalid VEX register encoding");
+            return false;
+        }
+        put8(b, (unsigned)(code << 4));
+        return true;
     }
     return emit_trailing_imm8(a, f, ol, b, line, col);
 }

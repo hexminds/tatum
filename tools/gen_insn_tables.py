@@ -749,7 +749,7 @@ class Form:
                  sae: int = 0, op16: int = 0, op32: int = 0,
                  only64: int = 0, b16: int = 0, b64: int = 0,
                  b32: int = 0, d16: int = 0, n64: int = 0,
-                 ia: int = 0, suffix: int = 0) -> None:
+                 ia: int = 0, suffix: int = 0, is4: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -790,6 +790,7 @@ class Form:
         self.b64 = b64
         self.d16 = d16
         self.suffix = suffix
+        self.is4 = is4
 
 
 # ---------------------------------------------------------------------------
@@ -1016,6 +1017,7 @@ def parse() -> list[Form]:
         sae = 0
         imm = 0
         suffix = 0
+        is4 = 0
         modrm = 1
         br = 0
         opc2 = 0
@@ -1028,12 +1030,19 @@ def parse() -> list[Form]:
             flag_text = m.group(1)
             flags = [s for s in flag_text.split(".") if s]
             for flag in flags:
-                if flag not in FLAGS:
+                # IS4（XOP /is4：第四寄存器在 imm8[7:4]）只属于 XOP；
+                # 放在这里特判而不是加进 FLAGS，避免 VEX/EVEX 误收。
+                if flag not in FLAGS and not (is_xop and flag == "IS4"):
                     fail(lineno, "unknown encoding flag '%s'" % flag)
             if len(flags) != len(set(flags)):
                 fail(lineno, "duplicate encoding flag in '%s'" % enc)
             if "NDS" in flags and "NDD" in flags:
                 fail(lineno, "NDS and NDD are mutually exclusive")
+            is4 = 1 if (is_xop and "IS4" in flags) else 0
+            if is4 and "NDS" not in flags:
+                fail(lineno, "IS4 requires NDS")
+            if is4 and "NDS3" in flags:
+                fail(lineno, "IS4 cannot be combined with NDS3")
             if "L0" in flags and "L1" in flags:
                 fail(lineno, "L0 and L1 are mutually exclusive")
             if "L2" in flags:
@@ -1485,6 +1494,23 @@ def parse() -> list[Form]:
                 if ops[2] not in REG_TYPES:
                     fail(lineno, "NDS3 requires the third operand to be a "
                          "register type (VEX.vvvv)")
+            # IS4：第四寄存器在 imm8[7:4]，rm 与 imm4 的位置由 W 决定。
+            #   W=0：op2 进 ModRM.rm、op3 进 imm8[7:4]；
+            #   W=1：op3 进 ModRM.rm、op2 进 imm8[7:4]。
+            # 与 NDS 一样 vvvv 取第二操作数，故 role 必须为 1（已在上方校验）。
+            if is4:
+                if len(ops) != 4 or store or ib:
+                    fail(lineno, "IS4 requires exactly four operands "
+                         "without /s or +ib")
+                rm_i = 3 if w else 2
+                imm_i = 2 if w else 3
+                if ops[rm_i] not in RM_TYPES:
+                    fail(lineno, "IS4 requires the %s operand to be "
+                         "ModRM.rm-capable" % ("fourth" if w else "third"))
+                if ops[imm_i] not in REG_TYPES:
+                    fail(lineno, "IS4 requires the %s operand to be a "
+                         "register type (imm8[7:4])"
+                         % ("third" if w else "fourth"))
             if ib and ops[-ib:] != ["imm8"] * ib:
                 fail(lineno, "+ib/+ib2 require the last %s operand(s) to be "
                      "'imm8'" % ib)
@@ -1510,7 +1536,7 @@ def parse() -> list[Form]:
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
-                          b32=b32, ia=ia, suffix=suffix))
+                          b32=b32, ia=ia, suffix=suffix, is4=is4))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1651,6 +1677,10 @@ typedef struct {
     unsigned char sae;    /* kind=6：接受裸 {sae} */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
+    unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
+                           * 高 4 位是第四个寄存器号（低 4 位恒 0），
+                           * 且 rm/imm4 的位置由 w 决定（W0：rm=op2、
+                           * imm4=op3；W1：rm=op3、imm4=op2） */
     unsigned char imm_short; /* kind=4：同助记符下存在能接住 int8 值的 `ibs`
                               * 形式（操作数也兼容）。反汇编对这类长立即数
                               * 必须输出 `strict <w>`，否则重编会择优变短
@@ -1740,6 +1770,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                      ".modrm = %d, .br = %d, .ia = %d, .opc2 = 0x%02X, "
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
                      ".er = %d, .sae = %d, .suffix = 0x%02X, "
+                     ".is4 = %d, "
                      ".imm_short = %d, "
                      ".acc = 0x%03X, "
                      ".feat = %s },"
@@ -1755,6 +1786,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.br, f.ia, f.opc2, f.tuple, f.nomask, f.lig,
                         f.bcst,
                         f.er, f.sae, f.suffix,
+                        f.is4,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], feat_expr(f.feat), f.mn))
     lines.append("};\n\n")

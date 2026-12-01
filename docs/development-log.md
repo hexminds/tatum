@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.297
+version: 0.298
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5328,3 +5328,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 边界：该族没有 256 位、W=1 或 `/is4` 形式。NASM 3.02 拒绝 `vpcomb ymm0, ymm1, ymm2, 3`；iced-x86 1.22 把 `CC`–`CF`、`EC`–`EF` 全部解回 `vpcom*`。`/is4`（`vpcmov`/`vpperm`/`vpmac*`）另开卡。
 - 验证：红阶段 `test_lang_asm` 14/12184、`test_lang_disasm` 11/6887 失败、矩阵 13 条 `tc213-*` 在 tatum 侧 `AS121`；绿阶段 **12198** / **6957**、矩阵 1118→**1131**（1107 `same`、不符 0）；Debug/Release 各 **284/284**；审计 1218/60/599 **不变**（试探模板集无四操作数形态，`vpcom*` 归「未定」），`--check` 内容一致；8 条寄存器形与 3 条内存/简写代表字节与 NASM 3.02、iced-x86 1.22 三方一致。形式 3422→**3430**、助记符 1625→**1633**、`insns.dat` 4138→**4149** 行。
 - 版本：`development-status.md` 2.114→2.115（含「关键数字」表刷新：4149/3430/1633/84、12198、6957、222 份文档与 155 ADR）、`development-log.md` 0.296→0.297、`plan/roadmap.md` 0.142→0.143、`design-insn-tables.md` 0.86→0.87、ADR 索引 1.80→1.81、ADR-0155 0.1→0.2（Accepted）。
+
+## 2026-12-01 XOP /is4 四操作数族（TC-214 / ADR-0156）
+
+- 用户确认「按方案开工」；L2，ADR-0156。补 14 个助记符 / 16 个形式，全部挂既有 `xop` 键：`vpcmov`（`M8:A2`，`vx` 共享 128/256）与 `vpperm`（`M8:A3`，128 位）各 W0/W1 两行，12 条 `vpmac*`（`85/86/87/8E/8F/95/96/97/9E/9F/A6/B6`）仅 W0。
+- 取证（NASM 3.02 `-f bin` + iced-x86 1.22）：目的进 ModRM.reg、第二源进 vvvv；第四个寄存器操作数在 `imm8[7:4]`（低 4 位为 0）。W 位是操作数顺序选择器——W0 时 rm=第三、imm4=第四，W1 时相反；`vpcmov`/`vpperm` 在 iced 中各有两个 `Code`，`vpmac*` 的 W=1 无有效编码。故新增生成器 `IS4` 旗标与 `Form`/`InsnForm.is4` 字段，编码器按 W 定位 `rm`/`imm4` 并在 ModRM 后追加 `imm8`（`imm4` 号 > 15 报 `AS187`），反汇编读回 `imm8`、低 4 位非 0 退 `db`、高 4 位按 W 还原；`vpcmov` 的 L 由 `vx` 宽度推出。
+- 行序：`vpcmov` 先 W0、`vpperm` 先 W1（规范形在前，两寄存器写法才与 NASM 默认一致）；`vpmac*` 只写 W0。`xref_access.dat`：`vpcmov`/`vpperm` 各 `- - r r`，12 条 `vpmac*` 各 `- - r -`。
+- 验证：红阶段新增 22 条汇编用例、12 条反汇编用例失败、矩阵 `tc214-*` 不符；绿阶段 **12258** / **7054**、矩阵 1131→**1143**（1119 `same`、不符 0）；Debug/Release 各 **284/284**；审计 1218/60/599 **不变**（试探模板集无「四操作数 + imm4 寄存器」形态），`--check` 内容一致；23 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3430→**3446**、助记符 1633→**1647**、`insns.dat` 4149→**4169** 行、键仍 84。
+- 版本：`development-status.md` 2.115→2.116（含「关键数字」表刷新：4169/3446/1647/84、12258、7054、223 份文档与 156 ADR）、`development-log.md` 0.297→0.298、`plan/roadmap.md` 0.143→0.144、`design-insn-tables.md` 0.87→0.88、ADR 索引 1.81→1.82、ADR-0156 0.2（Accepted）。

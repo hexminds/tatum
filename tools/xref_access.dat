@@ -1402,3 +1402,17 @@ vpcomub      - - r -
 vpcomuw      - - r -
 vpcomud      - - r -
 vpcomuq      - - r -
+vpcmov       - - r r
+vpperm       - - r r
+vpmacssww    - - r -
+vpmacsswd    - - r -
+vpmacssdql   - - r -
+vpmacssdd    - - r -
+vpmacssdqh   - - r -
+vpmacsww     - - r -
+vpmacswd     - - r -
+vpmacsdql    - - r -
+vpmacsdd     - - r -
+vpmacsdqh    - - r -
+vpmadcsswd   - - r -
+vpmadcswd    - - r -

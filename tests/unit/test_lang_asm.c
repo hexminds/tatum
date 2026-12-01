@@ -19825,6 +19825,84 @@ static void run_tests(void) {
     asm_fail("vpcomb ymm0, ymm1, ymm2, 3\n");
     asm_fail("vpcomb eax, ebx, ecx, 0\n");
     asm_fail("cpu sse2\nvpcomb xmm0, xmm1, xmm2, 3\n");
+    /* ---------------- TC-214 / ADR-0156：XOP /is4 四操作数族 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[8];
+            int           n;
+        } cases[] = {
+        /* vpcmov：W0 规范形（rm=op3、imm4=op4） */
+        {"vpcmov xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0xA2, 0xC2, 0x30}, 6},
+        {"vpcmov xmm0, xmm1, [rax], xmm3\n",
+         {0x8F, 0xE8, 0x70, 0xA2, 0x00, 0x30}, 6},
+        {"vpcmov ymm0, ymm1, ymm2, ymm3\n",
+         {0x8F, 0xE8, 0x74, 0xA2, 0xC2, 0x30}, 6},
+        {"vpcmov ymm0, ymm1, [rax], ymm3\n",
+         {0x8F, 0xE8, 0x74, 0xA2, 0x00, 0x30}, 6},
+        /* vpcmov：W1（rm=op4、imm4=op3） */
+        {"vpcmov xmm0, xmm1, xmm2, [rax]\n",
+         {0x8F, 0xE8, 0xF0, 0xA2, 0x00, 0x20}, 6},
+        /* vpperm：W1 规范形（rm=op4）与 W0（rm=op3） */
+        {"vpperm xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0xF0, 0xA3, 0xC3, 0x20}, 6},
+        {"vpperm xmm0, xmm1, xmm2, [rax]\n",
+         {0x8F, 0xE8, 0xF0, 0xA3, 0x00, 0x20}, 6},
+        {"vpperm xmm0, xmm1, [rax], xmm3\n",
+         {0x8F, 0xE8, 0x70, 0xA3, 0x00, 0x30}, 6},
+        /* 12 条 vpmac*：仅 W0，rm=op3、imm4=op4 */
+        {"vpmacssww xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x85, 0xC2, 0x30}, 6},
+        {"vpmacsswd xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x86, 0xC2, 0x30}, 6},
+        {"vpmacssdql xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x87, 0xC2, 0x30}, 6},
+        {"vpmacssdd xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x8E, 0xC2, 0x30}, 6},
+        {"vpmacssdqh xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x8F, 0xC2, 0x30}, 6},
+        {"vpmacsww xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x95, 0xC2, 0x30}, 6},
+        {"vpmacswd xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x96, 0xC2, 0x30}, 6},
+        {"vpmacsdql xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x97, 0xC2, 0x30}, 6},
+        {"vpmacsdd xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x9E, 0xC2, 0x30}, 6},
+        {"vpmacsdqh xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x9F, 0xC2, 0x30}, 6},
+        {"vpmadcsswd xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0xA6, 0xC2, 0x30}, 6},
+        {"vpmadcswd xmm0, xmm1, xmm2, xmm3\n",
+         {0x8F, 0xE8, 0x70, 0xB6, 0xC2, 0x30}, 6},
+        {"vpmacssww xmm0, xmm1, [rax], xmm3\n",
+         {0x8F, 0xE8, 0x70, 0x85, 0x00, 0x30}, 6},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, (size_t)cases[i].n);
+        }
+    }
+    /* 省略第二源（NASM 方言，ADR-0074 D3）：目的复制进 vvvv。 */
+    {
+        static const unsigned char vpcmov_reg[] =
+            {0x8F, 0xE8, 0x78, 0xA2, 0xC1, 0x20};
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("vpcmov xmm0, xmm1, xmm2\n", &aopt, vpcmov_reg,
+                   sizeof vpcmov_reg);
+        asm_fail("vpcmov xmm0, xmm1, xmm2\n");
+    }
+    /* 负例：缺第四源、256 位限 vpcmov、vpmac 内存只能第三位、无 GPR、
+     * 无第五位寄存器、缺 `xop` 能力键。 */
+    asm_fail("vpcmov xmm0, xmm1, xmm2, xmm3, xmm4\n");
+    asm_fail("vpperm ymm0, ymm1, ymm2, ymm3\n");
+    asm_fail("vpmacssww ymm0, ymm1, ymm2, ymm3\n");
+    asm_fail("vpmacssww xmm0, xmm1, xmm2, [rax]\n");
+    asm_fail("vpcmov eax, ebx, ecx, edx\n");
+    asm_fail("vpcmov xmm0, xmm1, xmm2, xmm16\n");
+    asm_fail("cpu sse2\nvpcmov xmm0, xmm1, xmm2, xmm3\n");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

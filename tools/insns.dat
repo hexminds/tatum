@@ -4147,3 +4147,23 @@ vpcomub      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EC/r+ib   xop
 vpcomuw      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:ED/r+ib   xop
 vpcomud      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EE/r+ib   xop
 vpcomuq      xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EF/r+ib   xop
+
+# TC-214 / ADR-0156：XOP /is4 四操作数族（SSE5）。全部 map 8、pp=NP；目的进
+# ModRM.reg、第二源进 vvvv；第四寄存器在 imm8[7:4]（低 4 位为 0），另一边在
+# ModRM.rm。W 位选操作数顺序：W0 时 rm=第三、imm4=第四；W1 时相反。
+vpcmov      vx,vx,vx/mvx,vx          XOP.NDS.IS4.NP.M8:A2/r      xop
+vpcmov      vx,vx,vx,vx/mvx          XOP.NDS.W.IS4.NP.M8:A2/r    xop
+vpperm      xmm,xmm,xmm,xmm/m128     XOP.NDS.W.IS4.NP.M8:A3/r    xop
+vpperm      xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:A3/r      xop
+vpmacssww   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:85/r      xop
+vpmacsswd   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:86/r      xop
+vpmacssdql  xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:87/r      xop
+vpmacssdd   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:8E/r      xop
+vpmacssdqh  xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:8F/r      xop
+vpmacsww    xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:95/r      xop
+vpmacswd    xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:96/r      xop
+vpmacsdql   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:97/r      xop
+vpmacsdd    xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:9E/r      xop
+vpmacsdqh   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:9F/r      xop
+vpmadcsswd  xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:A6/r      xop
+vpmadcswd   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:B6/r      xop

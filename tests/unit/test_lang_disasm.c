@@ -1174,6 +1174,18 @@ static const DecCase DEC_CASES[] = {
         {64, "8F E8 70 CC 00 03", "vpcomb xmm0, xmm1, [rax], 0x3", false},
         /* 省略第二源的字节：反汇编按完整四操作数文本还原 */
         {64, "8F E8 78 CC C2 03", "vpcomb xmm0, xmm0, xmm2, 0x3", false},
+    /* TC-214 / ADR-0156：XOP /is4 四操作数族（imm8 高 4 位为寄存器） */
+        {64, "8F E8 70 A2 C2 30", "vpcmov xmm0, xmm1, xmm2, xmm3", false},
+        {64, "8F E8 70 A2 00 30", "vpcmov xmm0, xmm1, [rax], xmm3", false},
+        {64, "8F E8 F0 A2 00 20", "vpcmov xmm0, xmm1, xmm2, [rax]", false},
+        {64, "8F E8 74 A2 C2 30", "vpcmov ymm0, ymm1, ymm2, ymm3", false},
+        {64, "8F E8 74 A2 00 30", "vpcmov ymm0, ymm1, [rax], ymm3", false},
+        {64, "8F E8 F0 A3 C3 20", "vpperm xmm0, xmm1, xmm2, xmm3", false},
+        {64, "8F E8 F0 A3 00 20", "vpperm xmm0, xmm1, xmm2, [rax]", false},
+        {64, "8F E8 70 A3 00 30", "vpperm xmm0, xmm1, [rax], xmm3", false},
+        {64, "8F E8 70 85 C2 30", "vpmacssww xmm0, xmm1, xmm2, xmm3", false},
+        {64, "8F E8 70 8F C2 30", "vpmacssdqh xmm0, xmm1, xmm2, xmm3", false},
+        {64, "8F E8 70 B6 C2 30", "vpmadcswd xmm0, xmm1, xmm2, xmm3", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1832,6 +1844,17 @@ static const RtCase RT_CASES[] = {
      "vpcomud xmm0, xmm1, xmm2, 3\n"
      "vpcomuq xmm0, xmm1, xmm2, 3\n"
      "vpcomb xmm0, xmm1, [rax], 3\n"},
+    /* TC-214 / ADR-0156：XOP /is4 四操作数族整段往返（W0/W1、内存、ymm）。 */
+    {64,
+     "vpcmov xmm0, xmm1, xmm2, xmm3\n"
+     "vpcmov xmm0, xmm1, [rax], xmm3\n"
+     "vpcmov xmm0, xmm1, xmm2, [rax]\n"
+     "vpcmov ymm0, ymm1, ymm2, ymm3\n"
+     "vpperm xmm0, xmm1, xmm2, xmm3\n"
+     "vpperm xmm0, xmm1, [rax], xmm3\n"
+     "vpmacssww xmm0, xmm1, xmm2, xmm3\n"
+     "vpmacssdqh xmm0, xmm1, [rax], xmm3\n"
+     "vpmadcswd xmm0, xmm1, xmm2, xmm3\n"},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,
